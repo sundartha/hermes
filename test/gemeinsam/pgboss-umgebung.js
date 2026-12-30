@@ -46,6 +46,12 @@ export async function pgBossUmgebung(t, optionen = {}) {
   return { db, queue: weitereQueue(), weitereQueue };
 }
 
+export function warteschlangeAnAdresse(t, adresse) {
+  const queue = withConfigOverrides({ queueBackend: "pgboss" }, () => createQueue({ connectionString: adresse }));
+  t.after(() => queue.stop());
+  return queue;
+}
+
 export async function pgliteUmgebung(t, optionen = {}) {
   const queues = [];
   t.after(async () => {

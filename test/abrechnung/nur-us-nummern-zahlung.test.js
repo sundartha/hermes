@@ -1,13 +1,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
-import { starteHermesMitPglite } from "./server-mit-testdatenbank.js";
+import { sqlWieHermes, starteHermesMitPglite } from "./server-mit-testdatenbank.js";
 import { STRIPE_NUR_US_SCHLUESSEL, STRIPE_ROUTEN_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
+import { stripeKundeVerarbeitet } from "../gemeinsam/stripe-kunden-warteschlange.js";
 
 const WEBHOOK_PFAD = "/webhooks/stripe";
 const KAUFLAND = "US";
 const PLATTFORMLAND = "DE";
 const MS_PER_S = 1000;
+const ZEITGRENZE_MS = 60_000;
 const NUMMERN_OBERGRENZE = 100;
 const KUNDENLAENDER = [
   { land: "DE", sprache: "de", kaufland: KAUFLAND },
@@ -70,15 +72,17 @@ async function mitStripeAbo(tenantId, ablauf) {
   }
 }
 
-async function zahlungSenden(hermes, tenantId) {
+async function zahlungSendenUndVerarbeiten(t, hermes, tenantId) {
   const rumpf = zahlungsEreignis(tenantId);
   const zeit = Math.floor(Date.now() / MS_PER_S);
   const mac = crypto.createHmac("sha256", STRIPE_ROUTEN_GEHEIMNIS).update(`${zeit}.${rumpf}`).digest("hex");
-  return hermes.anfrage(WEBHOOK_PFAD, {
+  const antwort = await hermes.anfrage(WEBHOOK_PFAD, {
     method: "POST",
     headers: { "content-type": "application/json", "stripe-signature": `t=${zeit},v1=${mac}` },
     body: rumpf,
   });
+  await hermes.warteBis(t, () => stripeKundeVerarbeitet(sqlWieHermes, stripeKunde(tenantId)));
+  return antwort;
 }
 
 async function kundeAnlegen(tenantId, land) {
@@ -96,7 +100,7 @@ async function nummernVon(tenantId) {
 
 for (const { land, kaufland } of KUNDENLAENDER) {
   for (const schalter of SCHALTER_WERTE) {
-    test(`Zahlung: Kunde mit Land ${land ?? "(leer)"} und FORCE_NUMBER_COUNTRY "${schalter}" bekommt Nummer mit Land ${kaufland}`, async () => {
+    test(`Zahlung: Kunde mit Land ${land ?? "(leer)"} und FORCE_NUMBER_COUNTRY "${schalter}" bekommt Nummer mit Land ${kaufland}`, { timeout: ZEITGRENZE_MS }, async (t) => {
       const hermes = laufendesHermes();
       Object.assign(config.billing, {
         stripeWebhookSecret: STRIPE_ROUTEN_GEHEIMNIS,
@@ -112,7 +116,7 @@ for (const { land, kaufland } of KUNDENLAENDER) {
       const tenantId = `t_zahlung_${land ?? "ohne"}_${schalter || "leer"}`;
       await kundeAnlegen(tenantId, land);
 
-      const antwort = await mitStripeAbo(tenantId, () => zahlungSenden(hermes, tenantId));
+      const antwort = await mitStripeAbo(tenantId, () => zahlungSendenUndVerarbeiten(t, hermes, tenantId));
 
       assert.equal(antwort.status, 200);
       const nummern = await nummernVon(tenantId);

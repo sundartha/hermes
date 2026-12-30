@@ -8,6 +8,7 @@ import { makeBillingRoutes } from "../../src/routes/api-billing.ts";
 import { makeStripeWebhookRoute } from "../../src/routes/stripe-webhook.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 import { STRIPE_FALSCHES_GEHEIMNIS, STRIPE_ROUTEN_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import { operatorAuthPassThrough } from "../operator-route-app.js";
 import { legeMandantAn, makePgTestStore } from "../pg-helpers.js";
@@ -90,48 +91,51 @@ const ABO_ENDE = JSON.stringify({
   data: { object: { id: "sub_fehlerkennung", customer: STRIPE_KUNDE, metadata: { tenant: MANDANT } } },
 });
 
-const STRIPE_SCHEITERT = {
-  listCustomerSubscriptions: async () => {
-    throw new Error("Stripe nicht erreichbar");
-  },
-};
-
 async function kundeAnlegen(store) {
   await legeMandantAn(store, MANDANT);
   await store.setTenantStripe(MANDANT, { customerId: STRIPE_KUNDE });
 }
 
+async function meldungAnRoute(t, store, { rohkoerper, geheimnis }) {
+  t.mock.method(console, "error", () => {});
+  t.mock.timers.enable({ apis: ["Date"], now: FESTE_ZEIT_MS });
+  await kundeAnlegen(store);
+  const route = makeStripeWebhookRoute({
+    mandantFuerStripeKunde: (kunde) => store.findTenantByCustomer(kunde),
+    sendeAlarm: () => {},
+    config: withConfigNamespaces(EINGESCHALTET),
+    store,
+    audit: () => {},
+    accounts: {},
+    sessions: {},
+    billing: {},
+    reiheStripeKundeEin: async () => {},
+    provision: async () => {},
+  });
+  const res = antwortAttrappe();
+  await route({ rawBody: Buffer.from(rohkoerper), headers: { "stripe-signature": stripeSignatur(rohkoerper, geheimnis) } }, res);
+  return { status: res.statusCode, koerper: res.body };
+}
+
 const WEBHOOK_FAELLE = [
-  { ausloeser: "falsche Signatur", konfig: EINGESCHALTET, stripeScheitert: false, rohkoerper: ABO_ENDE, geheimnis: STRIPE_FALSCHES_GEHEIMNIS, status: HTTP_BAD_REQUEST, kennung: "invalid_signature" },
-  { ausloeser: "unlesbarer Körper", konfig: EINGESCHALTET, stripeScheitert: false, rohkoerper: "kein-json", geheimnis: STRIPE_ROUTEN_GEHEIMNIS, status: HTTP_BAD_REQUEST, kennung: "bad_payload" },
-  { ausloeser: "Stripe nicht erreichbar, Ereignis nicht angewendet", konfig: EINGESCHALTET, stripeScheitert: true, rohkoerper: ABO_ENDE, geheimnis: STRIPE_ROUTEN_GEHEIMNIS, status: HTTP_UNAVAILABLE, kennung: "event_not_applied" },
+  { ausloeser: "falsche Signatur", rohkoerper: ABO_ENDE, geheimnis: STRIPE_FALSCHES_GEHEIMNIS, kennung: "invalid_signature" },
+  { ausloeser: "unlesbarer Körper", rohkoerper: "kein-json", geheimnis: STRIPE_ROUTEN_GEHEIMNIS, kennung: "bad_payload" },
 ];
 
-for (const fall of WEBHOOK_FAELLE) {
-  test(`POST /webhooks/stripe, ${fall.ausloeser}: ${String(fall.status)} mit der Kennung ${fall.kennung}`, async (t) => {
+for (const { ausloeser, kennung, ...meldung } of WEBHOOK_FAELLE) {
+  test(`POST /webhooks/stripe, ${ausloeser}: 400 mit der Kennung ${kennung}`, async (t) => {
     const { store } = await makePgTestStore();
-    t.mock.method(console, "error", () => {});
-    t.mock.timers.enable({ apis: ["Date"], now: FESTE_ZEIT_MS });
-    await kundeAnlegen(store);
-    const route = makeStripeWebhookRoute({
-      mandantFuerStripeKunde: (kunde) => store.findTenantByCustomer(kunde),
-      sendeAlarm: () => {},
-      config: withConfigNamespaces(fall.konfig),
-      store,
-      audit: () => {},
-      accounts: {},
-      sessions: {},
-      billing: fall.stripeScheitert ? STRIPE_SCHEITERT : {},
-      provision: async () => {},
-    });
-    const req = {
-      rawBody: Buffer.from(fall.rohkoerper),
-      headers: { "stripe-signature": stripeSignatur(fall.rohkoerper, fall.geheimnis) },
-    };
-    const res = antwortAttrappe();
-    await route(req, res);
-    assert.equal(res.statusCode, fall.status);
-    assert.match(res.body.error, KENNUNG, `error ist eine Kennung, kein Satz: ${res.body.error}`);
-    assert.deepEqual(res.body, { error: fall.kennung }, `erwartet { error: "${fall.kennung}" }`);
+
+    assert.deepEqual(await meldungAnRoute(t, store, meldung), { status: HTTP_BAD_REQUEST, koerper: { error: kennung } });
   });
 }
+
+test("POST /webhooks/stripe, Meldung nicht speicherbar: 503 mit der Kennung event_not_applied", async (t) => {
+  const { store, db } = await makePgTestStore();
+  const stoerung = await stoereDatenbank(t, (text, werte) => db.query(text, werte), { tabelle: "stripe_kunde_abgleich", bei: "INSERT" });
+
+  const antwort = await meldungAnRoute(t, store, { rohkoerper: ABO_ENDE, geheimnis: STRIPE_ROUTEN_GEHEIMNIS });
+  await stoerung.beheben();
+
+  assert.deepEqual(antwort, { status: HTTP_UNAVAILABLE, koerper: { error: "event_not_applied" } });
+});

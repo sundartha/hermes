@@ -2,6 +2,7 @@ import { test, before } from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import express from "express";
+import { stripeKundenWarteschlangeFuer } from "../gemeinsam/stripe-kunden-warteschlange.js";
 import { importNachUmgebung } from "../gemeinsam/umgebung-import.js";
 import anfrageMitFrist from "../gemeinsam/anfrage-mit-frist.mjs";
 import { STRIPE_ROUTEN_GEHEIMNIS, WEB_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
@@ -93,7 +94,8 @@ async function kundeOhneAbo(store, runner) {
 async function hermesStarten({ store, runner, protokoll }) {
   const app = express();
   installGlobalMiddleware({ app, config });
-  await wireWebLogin({
+  const mitWarteschlange = await stripeKundenWarteschlangeFuer(wireWebLogin);
+  const { arbeiteStripeKundenAb } = await mitWarteschlange({
     sendeAlarm: () => {},
     app,
     config,
@@ -107,7 +109,7 @@ async function hermesStarten({ store, runner, protokoll }) {
   const server = await new Promise((fertig) => {
     const laufend = app.listen(0, "127.0.0.1", () => fertig(laufend));
   });
-  return { basis: `${LOKAL}${server.address().port}`, schliessen: () => new Promise((zu) => server.close(zu)) };
+  return { basis: `${LOKAL}${server.address().port}`, arbeiteStripeKundenAb, schliessen: () => new Promise((zu) => server.close(zu)) };
 }
 
 function signiertSenden(basis, ereignis) {
@@ -139,8 +141,12 @@ function mitHermes(fn) {
     const { store, runner } = await makePgTestStore();
     const protokoll = [];
     const { accounts } = await kundeOhneAbo(store, runner);
-    const { basis, schliessen } = await hermesStarten({ store, runner, protokoll });
-    const sendeSigniert = (ereignis) => signiertSenden(basis, ereignis);
+    const { basis, arbeiteStripeKundenAb, schliessen } = await hermesStarten({ store, runner, protokoll });
+    const sendeSigniert = async (ereignis) => {
+      const antwort = await signiertSenden(basis, ereignis);
+      await arbeiteStripeKundenAb();
+      return antwort;
+    };
     try {
       return await fn({ store, accounts, protokoll, stripe, sendeSigniert });
     } finally {

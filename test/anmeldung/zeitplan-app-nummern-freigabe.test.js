@@ -14,6 +14,7 @@ import {
   WEB_SITZUNGS_GEHEIMNIS,
 } from "../gemeinsam/erfundene-geheimnisse.js";
 import { PERIODE, PREIS_JE_TARIF, stripeAbo } from "../helpers/abo-abgleich-mit-liste.js";
+import { stripeKundenWarteschlange } from "../gemeinsam/stripe-kunden-warteschlange.js";
 import { kundeKommtVomTestSelbst } from "../helpers/mandant-aufloesen.js";
 
 const TEMP_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "zeitplan-app-nummern-"));
@@ -45,7 +46,7 @@ const SITZUNG_DAUER_S = 3600;
 const HTTP_OK = 200;
 const HTTP_NICHT_GEFUNDEN = 404;
 
-const [{ config }, { buildApp }, { makePgTestStore }, webAuth, { mitTexterzeugung }, { mitAbrechnungsverfolgung }] = await importNachKonfiguration(
+const [{ config }, { buildApp }, { makePgTestStore }, webAuth, { mitTexterzeugung }, { mitAbrechnungsverfolgung }, { makeMemoryQueue }] = await importNachKonfiguration(
   { DATA_DIR: TEMP_DATA_DIR },
   {
     auth: { sessionSecret: WEB_SITZUNGS_GEHEIMNIS },
@@ -66,6 +67,7 @@ const [{ config }, { buildApp }, { makePgTestStore }, webAuth, { mitTexterzeugun
   () => import("../../src/kundenkonto/web-auth.js"),
   () => import("../helpers/texterzeugung.js"),
   () => import("../helpers/abrechnungsverfolgung.js"),
+  () => import("../../src/nummern/eingang.ts"),
 );
 
 config.voice.elevenLabsOutbound = {
@@ -116,7 +118,17 @@ function anbieterAttrappe() {
   return stand;
 }
 
-function abhaengigkeiten({ store, runner }, laeufe) {
+function stripeKundenAblauf() {
+  const { reiheStripeKundeEin, arbeiteAb } = stripeKundenWarteschlange(makeMemoryQueue);
+  let verarbeite;
+  return {
+    reiheStripeKundeEin,
+    stripeKundeVerdrahtung: { setzeHandler: (handler) => (verarbeite = handler) },
+    arbeiteStripeKundenAb: () => arbeiteAb(verarbeite),
+  };
+}
+
+function abhaengigkeiten({ store, runner }, laeufe, { reiheStripeKundeEin, stripeKundeVerdrahtung }) {
   return {
     config,
     store,
@@ -125,6 +137,7 @@ function abhaengigkeiten({ store, runner }, laeufe) {
     lifecycle: { armMaxDurationTimer: noop, armReserveReleaseTimer: noop, reattachActiveCallByControlId: asyncNoop },
     provisioning: {
       triggerTenantProvisioning: asyncNoop,
+      reiheStripeKundeEin,
       plane: async (name, intervallMs, lauf) => laeufe.set(name, { intervallMs, lauf }),
     },
     outboundGates: [],
@@ -139,6 +152,7 @@ function abhaengigkeiten({ store, runner }, laeufe) {
     messaging: {},
     consultDelivery: {},
     createPortalRunner: async () => runner,
+    stripeKundeVerdrahtung,
   };
 }
 
@@ -156,12 +170,13 @@ async function hermesStarten(t, { bereitstellung = true } = {}) {
   });
   const pg = await makePgTestStore();
   const laeufe = new Map();
+  const stripeKunden = stripeKundenAblauf();
   const { log, error, warn } = console;
   Object.assign(console, { log: noop, error: noop, warn: noop });
   t.after(() => Object.assign(console, { log, error, warn }));
-  const { app, zeitplaeneAnmelden } = await buildApp(mitAbrechnungsverfolgung(mitTexterzeugung(abhaengigkeiten(pg, laeufe))));
+  const { app, zeitplaeneAnmelden } = await buildApp(mitAbrechnungsverfolgung(mitTexterzeugung(abhaengigkeiten(pg, laeufe, stripeKunden))));
   await zeitplaeneAnmelden();
-  return { ...pg, app, telnyx: anbieter, anbieter, laeufe };
+  return { ...pg, app, telnyx: anbieter, anbieter, laeufe, arbeiteStripeKundenAb: stripeKunden.arbeiteStripeKundenAb };
 }
 
 async function kundeMitBeendetemVertrag({ store, db }) {
@@ -295,6 +310,7 @@ test("Zeitplan-App-Nummern-2: vom echten Start aus ist abgleich-nummern täglich
 test("Zeitplan-App-Nummern-3: vom echten Start aus gibt die Stripe-Meldung customer.subscription.deleted die Nummer bei Telnyx frei und löscht ihre Registrierung bei ElevenLabs", async (t) => {
   await mitLaufendemServer(t, async (hermes) => {
     assert.equal((await aboEndeMelden(hermes.basis)).status, HTTP_OK, "die signierte Stripe-Meldung wird angenommen");
+    await hermes.arbeiteStripeKundenAb();
 
     assert.deepEqual(hermes.telnyx.freigaben, [ANBIETER_NUMMER_ID], "das Abo-Ende aus der Stripe-Meldung gibt die Nummer bei Telnyx frei");
     await pruefeRegistrierungGeloescht(hermes);
@@ -351,6 +367,7 @@ test("Zeitplan-App-Nummern-7: ist die Bereitstellung aus, gibt die Stripe-Meldun
     t,
     async (hermes) => {
       assert.equal((await aboEndeMelden(hermes.basis)).status, HTTP_OK, "die signierte Stripe-Meldung wird angenommen");
+      await hermes.arbeiteStripeKundenAb();
 
       await pruefeFreigabeOhneElevenlabs(hermes);
     },

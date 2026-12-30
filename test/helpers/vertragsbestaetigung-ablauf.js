@@ -4,6 +4,7 @@ import { EventEmitter } from "node:events";
 import { readFileSync } from "node:fs";
 import express from "express";
 import { importNachUmgebung } from "../gemeinsam/umgebung-import.js";
+import { stripeKundenWarteschlange } from "../gemeinsam/stripe-kunden-warteschlange.js";
 import request from "../gemeinsam/testserver-anfrage.mjs";
 import anfrageMitFrist from "../gemeinsam/anfrage-mit-frist.mjs";
 import {
@@ -56,7 +57,8 @@ let config,
   makePgStoreMitSperre,
   warteBis,
   withStripeStub,
-  sendBootstrapAlertSms;
+  sendBootstrapAlertSms,
+  makeMemoryQueue;
 
 async function laden() {
   if (config) return;
@@ -67,6 +69,7 @@ async function laden() {
     webAuth,
     { makePgTestStore, makePgStoreMitSperre, warteBis },
     { sendBootstrapAlertSms },
+    { makeMemoryQueue },
   ] = await importNachUmgebung(
     { VOICE_TARIFF_DEFAULT_CENTS: "6" },
     () => import("../../src/config.ts"),
@@ -75,6 +78,7 @@ async function laden() {
     () => import("../../src/kundenkonto/web-auth.js"),
     () => import("../pg-helpers.js"),
     () => import("../../src/anrufe/eingang.ts"),
+    () => import("../../src/nummern/eingang.ts"),
   );
   const { makeStripeStub } = await import("../helpers.js");
   Object.assign(config.billing, {
@@ -318,7 +322,8 @@ async function hermesStarten(
 ) {
   const app = express();
   installGlobalMiddleware({ app, config });
-  const { zeitplaeneAnmelden } = await wireWebLogin({
+  const stripeKunden = stripeKundenWarteschlange(makeMemoryQueue);
+  const { zeitplaeneAnmelden, verarbeiteStripeKunde } = await wireWebLogin({
     sendeAlarm: (alarm) => {
       alarme.push(alarm);
       return sendBootstrapAlertSms(alarm);
@@ -336,12 +341,19 @@ async function hermesStarten(
     appPath: "/app",
     messaging: () => ({ sendSms: async () => {} }),
     zeitplan,
+    reiheStripeKundeEin: stripeKunden.reiheStripeKundeEin,
   });
   const server = await new Promise((fertig) => {
     const laufend = app.listen(0, LOKAL, () => fertig(laufend));
   });
   t.after(() => new Promise((zu) => server.close(zu)));
-  return { basis: `http://${LOKAL}:${server.address().port}`, zeitplaeneAnmelden };
+  const basis = `http://${LOKAL}:${server.address().port}`;
+  const sende = async (ereignis) => {
+    const antwort = await signiertSenden(basis, ereignis);
+    await stripeKunden.arbeiteAb(verarbeiteStripeKunde);
+    return antwort;
+  };
+  return { basis, sende, zeitplaeneAnmelden, arbeiteEingereihteAb: () => stripeKunden.arbeiteAb(verarbeiteStripeKunde) };
 }
 
 async function signiertSenden(basis, ereignis) {
@@ -395,7 +407,11 @@ function instanzSteuerung(t, hermes, zeitplan) {
     basis: hermes.basis,
     anmelden,
     lauf,
-    sende: (ereignis) => signiertSenden(hermes.basis, ereignis),
+    sende: hermes.sende,
+    holeOffeneKundenNach: async () => {
+      await lauf("stripe-offen");
+      await hermes.arbeiteEingereihteAb();
+    },
   };
 }
 
@@ -512,6 +528,7 @@ async function mitHermesUndMailversand(t, { abos, laufendesAbo, zweiteInstanz },
       kontoAdresseEntfernen: () => kontoAdresseEntfernen(pg.db),
       zweite,
       sende: erste.sende,
+      holeOffeneKundenNach: erste.holeOffeneKundenNach,
       kundenmailLauf,
       kundenmailLaufOhneWarten: (instanz = erste) => instanz.lauf("kundenmail"),
       warteBisGilt: (bedingung) => warteBis(t, { quellen: [aenderungen] }, bedingung),

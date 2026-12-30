@@ -6,13 +6,16 @@ import { stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 import { WORKOS_VERWALTUNG_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
 import { aboVon, kennungenVon, postenZu, STARTER } from "../gemeinsam/stripe-bestand.js";
 import { FEHLER_VON_WORKOS, MERKMAL_OHNE_KONTO, starteKaufOhneAnmeldung, WORKOS_NUTZER } from "./kauf-ohne-anmeldung-ablauf.js";
+import { offeneKundenAblauf } from "./offene-kunden-ablauf.js";
 
 const NUTZER_ANLEGEN = Object.freeze({ methode: "POST", pfad: WORKOS_NUTZER });
 
+const hermes = await starteKaufOhneAnmeldung({ after });
 const {
   aboWird, angemeldeterBesucher, kauft, kontenZu, kundenbereich, legeKasseAn, legeStripeKundenAn, legeWorkosNutzerAn, mailsAn, mandantenZu,
   meldetSichAn, nachbau, neuerBrowser, nummerBestelltFuer, protokoll, sql, stripeMeldetAbo, stripeMeldetKauf, stuendlicherAbgleich, workos,
-} = await starteKaufOhneAnmeldung({ after });
+} = hermes;
+const { minutenVergehen } = offeneKundenAblauf(hermes);
 
 const auftraegeAnWorkos = async (name) =>
   (await nachbau.anfragen(NUTZER_ANLEGEN)).map(({ inhalt }) => JSON.parse(inhalt)).filter(({ email }) => email === mailadresseVon(name));
@@ -102,26 +105,27 @@ test("Ein angemeldeter Kunde hat bezahlt, aber Hermes kennt seinen Stripe-Kunden
   assert.deepEqual(await auftraegeAnWorkos("angemeldet_unbekannt"), []);
 });
 
-test("WorkOS antwortet mit 500: Stripe soll die Meldung mit 503 wiederholen, es entsteht nichts Halbes, der Schlüssel steht nicht im Protokoll, und der stündliche Abgleich holt das Konto nach", async (t) => {
+test("WorkOS antwortet mit 500: Die Meldung ist angenommen, es entsteht nichts Halbes, der Schlüssel steht nicht im Protokoll, und eine Minute später holt Hermes das Konto selbst nach", async (t) => {
   const zeilen = [];
   for (const art of ["log", "warn", "error"]) t.mock.method(console, art, (...teile) => zeilen.push(teile.join(" ")));
   const { kasse } = await kauft("workos_gestoert");
   await nachbau.bestelle({ ...NUTZER_ANLEGEN, enthaelt: mailadresseVon("workos_gestoert"), ...FEHLER_VON_WORKOS });
 
-  assert.equal(await stripeMeldetKauf(kasse), 503);
+  assert.equal(await stripeMeldetKauf(kasse), 200);
   await hatNichtsBekommen("workos_gestoert", kasse);
   assert.equal([...zeilen, ...protokoll].join("\n").includes(WORKOS_VERWALTUNG_SCHLUESSEL), false);
 
-  await stuendlicherAbgleich();
+  await minutenVergehen(1);
   await hatGenauEinKonto("workos_gestoert", kasse);
 });
 
-test("WorkOS legt den Nutzer an, aber die Antwort geht verloren: Die nächste Meldung benutzt diesen Nutzer für das Konto", async () => {
+test("WorkOS legt den Nutzer an, aber die Antwort geht verloren: Beim nächsten Versuch benutzt Hermes diesen Nutzer für das Konto", async () => {
   const { kasse } = await kauft("antwort_verloren");
   await nachbau.bestelle({ ...NUTZER_ANLEGEN, enthaelt: mailadresseVon("antwort_verloren"), ...FEHLER_VON_WORKOS, wirkt: "sofort" });
 
-  assert.equal(await stripeMeldetKauf(kasse), 503);
   assert.equal(await stripeMeldetKauf(kasse), 200);
+  await hatNichtsBekommen("antwort_verloren", kasse);
+  await minutenVergehen(1);
 
   await hatGenauEinKonto("antwort_verloren", kasse);
 });
@@ -129,16 +133,16 @@ test("WorkOS legt den Nutzer an, aber die Antwort geht verloren: Die nächste Me
 async function speichernScheitert(t, name) {
   const { kasse } = await kauft(name);
   const stoerung = await stoereDatenbank(t, sql, { tabelle: "account", bei: "INSERT", wenn: `NEW.email = '${mailadresseVon(name)}'` });
-  assert.equal(await stripeMeldetKauf(kasse), 503, "scheitert das Speichern, wiederholt Stripe die Meldung");
+  assert.equal(await stripeMeldetKauf(kasse), 200, "die Meldung ist gespeichert, Stripe muss sie nicht erneut zustellen");
   await hatNichtsBekommen(name, kasse);
   await stoerung.beheben();
   return kasse;
 }
 
-test("Hermes kann das Konto nicht speichern, nachdem WorkOS den Nutzer angelegt hat: Es bleibt nichts Halbes zurück, und die nächste Meldung benutzt denselben Nutzer", async (t) => {
+test("Hermes kann das Konto nicht speichern, nachdem WorkOS den Nutzer angelegt hat: Es bleibt nichts Halbes zurück, und eine Minute später benutzt Hermes denselben Nutzer für das Konto", async (t) => {
   const kasse = await speichernScheitert(t, "speichern_scheitert");
 
-  assert.equal(await stripeMeldetKauf(kasse), 200);
+  await minutenVergehen(1);
 
   await hatGenauEinKonto("speichern_scheitert", kasse);
   assert.equal((await auftraegeAnWorkos("speichern_scheitert")).length, 1);
@@ -149,7 +153,7 @@ test("Der Käufer meldet sich nach einem gescheiterten Speichern selbst an: Sein
   await meldetSichAn(mailadresseVon("meldet_sich_selbst_an"));
   const [{ mandant: vorher }] = await kontenZu(mailadresseVon("meldet_sich_selbst_an"));
 
-  assert.equal(await stripeMeldetKauf(kasse), 200);
+  await minutenVergehen(1);
 
   assert.equal((await hatGenauEinKonto("meldet_sich_selbst_an", kasse)).id, vorher);
   assert.equal(await willkommensmails("meldet_sich_selbst_an"), 1);
@@ -208,15 +212,15 @@ test("Die bezahlte E-Mail gehört nur zu einem geschlossenen Konto: Der Käufer 
   assert.deepEqual({ ...rows[0] }, { status: "closed", kunde: null });
 });
 
-test("Der Preis des bezahlten Abos gehört zu keinem Tarif: Es entsteht kein Konto, Stripe wiederholt die Meldung, und sobald der Preis stimmt, entsteht es", async () => {
+test("Der Preis des bezahlten Abos gehört zu keinem Tarif: Es entsteht kein Konto, und sobald der Preis stimmt, legt Hermes es beim nächsten Versuch an", async () => {
   const { kasse } = await kauft("preis_unbekannt");
   await aboWird(kasse, { items: postenZu({ id: "price_unbekannt" }) });
 
-  assert.equal(await stripeMeldetKauf(kasse), 503);
+  assert.equal(await stripeMeldetKauf(kasse), 200);
   await hatNichtsBekommen("preis_unbekannt", kasse);
 
   await aboWird(kasse, { items: postenZu(STARTER) });
-  assert.equal(await stripeMeldetKauf(kasse), 200);
+  await minutenVergehen(1);
   await hatGenauEinKonto("preis_unbekannt", kasse);
 });
 
