@@ -20,6 +20,7 @@ export {
   securityHeaders,
   sende429WennGesperrt,
 } from "./middleware.ts";
+export type { ZaehleVersuch } from "./middleware.ts";
 export {
   RENDER_API_BASE,
   leseRenderDienst,

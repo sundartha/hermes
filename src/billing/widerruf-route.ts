@@ -2,6 +2,7 @@ import { Router, type NextFunction, type RequestHandler, type Request, type Resp
 import { z } from "zod";
 import { WIDERRUF_ANGABEN_PATH, WIDERRUF_PATH, WIDERRUF_RUECKGAENGIG_PATH } from "../begriffe/eingang.ts";
 import {
+  createGeteilterRateLimiter,
   createRateLimiter,
   RATE_LIMIT_BODY,
   respondTooManyRequests,
@@ -14,6 +15,7 @@ import {
   MS_PER_MINUTE,
   MS_PER_SECOND,
   jetztDatum,
+  type ZaehleVersuch,
 } from "../utils/eingang.ts";
 import { fehlerKennung } from "./mail-hilfen.ts";
 import { darfAntwortLesen, darfKundenangabenLesen, ERKLAERUNG, RUECKNAHME, vertragsName } from "./widerruf-eingaben.ts";
@@ -26,6 +28,7 @@ export interface KundenAngaben {
   planSlug: string | null;
 }
 
+const VERSUCHE_JE_FENSTER = 10;
 const DROSSEL_FENSTER_MINUTEN = 15;
 const DROSSEL_FENSTER_MS = DROSSEL_FENSTER_MINUTEN * MS_PER_MINUTE;
 const NICHT_GESPEICHERT = "not_saved";
@@ -62,11 +65,11 @@ function erlaubeWebsiteMitCookies(req: Request, res: Response, next: NextFunctio
 
 export function makeWiderrufRoutes({
   dienste,
-  versucheJeFenster,
+  zaehleVersuch,
   angaben,
 }: {
   dienste: ZustellDienste;
-  versucheJeFenster: number;
+  zaehleVersuch: ZaehleVersuch;
   angaben: {
     webAuthPendingMw: RequestHandler;
     abrufeJeMinute: number;
@@ -105,7 +108,12 @@ export function makeWiderrufRoutes({
     if (ruecknahme.neu) await meldeRueckgaengig(dienste, ruecknahme.widerruf);
   }
 
-  const drossel = createRateLimiter(versucheJeFenster, { windowMs: DROSSEL_FENSTER_MS });
+  const drossel = createGeteilterRateLimiter({
+    zaehlen: zaehleVersuch,
+    zweck: "widerruf",
+    limit: VERSUCHE_JE_FENSTER,
+    windowMs: DROSSEL_FENSTER_MS,
+  });
   const nimmAn = (pfad: string, ablauf: (req: Request, res: Response) => Promise<void>): void => {
     router.post(pfad, erlaubeWebsite, drossel, (req, res) => {
       ablauf(req, res).catch((err: unknown) => {
