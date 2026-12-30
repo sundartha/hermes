@@ -51,9 +51,7 @@ import { scheduleSessionRetention } from "../kundenkonto/session-aufbewahrung.ts
 const limitJeInstanz = () =>
   anteiligesLimit(globaleConfig.safety.rateLimitPerMin, globaleConfig.safety.serverInstanzen);
 
-const WIDERRUF_VERSUCHE_JE_FENSTER = 10;
-
-function verdrahteWiderruf({ app, runner, store, mailer, webAuthPendingMw }) {
+function verdrahteWiderruf({ app, runner, store, mailer, webAuthPendingMw, zaehleVersuch }) {
   return mountWiderruf({
     app,
     runner,
@@ -61,7 +59,7 @@ function verdrahteWiderruf({ app, runner, store, mailer, webAuthPendingMw }) {
     mailer,
     webAuthPendingMw,
     abrufeJeMinute: limitJeInstanz(),
-    versucheJeFenster: anteiligesLimit(WIDERRUF_VERSUCHE_JE_FENSTER, globaleConfig.safety.serverInstanzen),
+    zaehleVersuch,
   });
 }
 
@@ -283,13 +281,13 @@ export async function wireWebLogin({
   app.use(makeAdminRoutes({ accounts, sessions, audit: auditStore, webAuthMw, adminMw, store }));
 
   mountCookieConsentLog({ app, runner: portalRunner });
-  const widerrufNachlauf = verdrahteWiderruf({ app, runner: portalRunner, store, mailer, webAuthPendingMw });
+  const widerrufNachlauf = verdrahteWiderruf({ app, runner: portalRunner, store, mailer, webAuthPendingMw, zaehleVersuch });
   const wuenscheAufraeumen = mountKundenwunsch({
     app,
     runner: portalRunner,
     mailer,
     publicUrl: config.server.publicUrl,
-    instanzen: config.safety.serverInstanzen,
+    zaehleVersuch,
     operatorAuth: { webAuthMw, adminMw },
   });
 

@@ -10,14 +10,11 @@ import {
   HTTP_SERVICE_UNAVAILABLE,
   MS_PER_DAY,
   MS_PER_MINUTE,
-  anteiligesLimit,
   antworteFehler,
-  createRateLimiter,
+  createGeteilterRateLimiter,
   jetztDatum,
-  makeFixedWindowCounter,
   operatorRoutes,
-  RATE_SWEEP_INTERVAL_MS,
-  sende429WennGesperrt,
+  type ZaehleVersuch,
 } from "../utils/eingang.ts";
 import { makeWunschAblage, type Runner, type WunschAblage } from "./kundenwunsch-ablage.ts";
 
@@ -68,10 +65,22 @@ async function melde({ mailer, publicUrl }: Dienste): Promise<void> {
   }
 }
 
-function annahme(dienste: Dienste, instanzen: number): RequestHandler {
-  const zaehle = makeFixedWindowCounter({ windowMs: MS_PER_DAY, limit: anteiligesLimit(WUENSCHE_AM_TAG, instanzen), sweepMs: RATE_SWEEP_INTERVAL_MS });
+function annahme(dienste: Dienste, zaehleVersuch: ZaehleVersuch): RequestHandler {
+  const tagesgrenze = createGeteilterRateLimiter({
+    zaehlen: zaehleVersuch,
+    zweck: "wunsch-tag",
+    limit: WUENSCHE_AM_TAG,
+    windowMs: MS_PER_DAY,
+    schluessel: () => "alle",
+  });
 
-  async function nimmEntgegen(req: Request, res: Response): Promise<void> {
+  async function speichere(wunsch: z.infer<typeof WUNSCH>, res: Response): Promise<void> {
+    await dienste.ablage.anlegen(wunsch, jetztDatum());
+    res.status(HTTP_NO_CONTENT).end();
+    await melde(dienste);
+  }
+
+  return (req, res, next) => {
     const { data: wunsch } = WUNSCH.safeParse(req.body);
     if (!wunsch) {
       antworteFehler(res, HTTP_BAD_REQUEST, UNGUELTIG);
@@ -81,16 +90,15 @@ function annahme(dienste: Dienste, instanzen: number): RequestHandler {
       res.status(HTTP_NO_CONTENT).end();
       return;
     }
-    if (!sende429WennGesperrt(res, zaehle(WUNSCH_PATH))) return;
-    await dienste.ablage.anlegen(wunsch, jetztDatum());
-    res.status(HTTP_NO_CONTENT).end();
-    await melde(dienste);
-  }
-
-  return (req, res) => {
-    nimmEntgegen(req, res).catch((err: unknown) => {
-      console.error(`[wunsch] nicht gespeichert: ${fehlerKennung(err)}`);
-      antworteFehler(res, HTTP_SERVICE_UNAVAILABLE, NICHT_GESPEICHERT);
+    tagesgrenze(req, res, (fehler?: unknown) => {
+      if (fehler) {
+        next(fehler);
+        return;
+      }
+      speichere(wunsch, res).catch((err: unknown) => {
+        console.error(`[wunsch] nicht gespeichert: ${fehlerKennung(err)}`);
+        antworteFehler(res, HTTP_SERVICE_UNAVAILABLE, NICHT_GESPEICHERT);
+      });
     });
   };
 }
@@ -107,7 +115,7 @@ function fuerBetreiber(bearbeite: (req: Request, res: Response) => Promise<void>
 export function mountKundenwunsch({
   app,
   runner,
-  instanzen,
+  zaehleVersuch,
   operatorAuth,
   ...versand
 }: {
@@ -115,7 +123,7 @@ export function mountKundenwunsch({
   runner: Runner;
   mailer: Mailer | null;
   publicUrl: string;
-  instanzen: number;
+  zaehleVersuch: ZaehleVersuch;
   operatorAuth: { webAuthMw: RequestHandler; adminMw: RequestHandler };
 }): () => Promise<void> {
   const router = Router();
@@ -125,8 +133,8 @@ export function mountKundenwunsch({
   router.post(
     WUNSCH_PATH,
     erlaubeWebsite,
-    createRateLimiter(anteiligesLimit(VERSUCHE_JE_FENSTER, instanzen), { windowMs: FENSTER_MS }),
-    annahme({ ablage, ...versand }, instanzen),
+    createGeteilterRateLimiter({ zaehlen: zaehleVersuch, zweck: "wunsch", limit: VERSUCHE_JE_FENSTER, windowMs: FENSTER_MS }),
+    annahme({ ablage, ...versand }, zaehleVersuch),
   );
   betreiber.get(
     WUENSCHE_BETREIBER_PATH,

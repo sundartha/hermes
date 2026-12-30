@@ -307,6 +307,8 @@ export function createRateLimiter(
   };
 }
 
+export type ZaehleVersuch = (args: { schluessel: string; nowMs: number; windowMs: number }) => Promise<{ anzahl: number; beginnMs: number }>;
+
 export function createGeteilterRateLimiter({
   zaehlen,
   zweck,
@@ -314,16 +316,17 @@ export function createGeteilterRateLimiter({
   windowMs = RATE_WINDOW_MS,
   schluessel = keyByIp,
 }: {
-  zaehlen: (args: { schluessel: string; nowMs: number; windowMs: number }) => Promise<{ anzahl: number; beginnMs: number }>;
+  zaehlen: ZaehleVersuch;
   zweck: string;
   limit: number;
   windowMs?: number;
   schluessel?: (req: Request) => string | undefined;
-}): (req: Request, res: Response, next: NextFunction) => Promise<void> {
+}): (req: Request, res: Response, next: NextFunction) => void {
   const fensterS = windowMs / MS_PER_SECOND;
-  return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+
+  async function bremse(req: Request, res: Response, next: NextFunction): Promise<void> {
     const nowMs = jetztMs();
-    let treffer: Awaited<ReturnType<typeof zaehlen>>;
+    let treffer: Awaited<ReturnType<ZaehleVersuch>>;
     try {
       treffer = await zaehlen({ schluessel: `${zweck}:${String(schluessel(req))}`, nowMs, windowMs });
     } catch (err) {
@@ -339,6 +342,10 @@ export function createGeteilterRateLimiter({
     const verbleibendS = Math.ceil((treffer.beginnMs + windowMs - nowMs) / MS_PER_SECOND);
     const retryAfterS = Math.min(fensterS, Math.max(1, verbleibendS));
     respondTooManyRequests(res, { retryAfterS, body: RATE_LIMIT_BODY });
+  }
+
+  return (req, res, next) => {
+    bremse(req, res, next).catch(next);
   };
 }
 
