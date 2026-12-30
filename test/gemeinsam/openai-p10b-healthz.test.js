@@ -51,7 +51,7 @@ async function startDeployInfoApp() {
   };
 }
 
-test("P10b: deploy-info liefert genau {commit, configHash} hinter Admin-Sitzung", async () => {
+test("P10b: deploy-info liefert genau {commit, configHash}", async () => {
   const app = await startDeployInfoApp();
   try {
     const res = await abrufMitFrist(`${app.base}${DEPLOY_INFO_PATH}`);

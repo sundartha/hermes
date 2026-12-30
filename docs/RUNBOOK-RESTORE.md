@@ -201,9 +201,19 @@ Statement zu treffen — sonst stellt man den Schaden mit wieder her.
 ## 6. Web-Service auf die neue Instanz umhaengen
 
 1. **Render-Dashboard -> Web-Service (der `sundartha/hermes` deployt) -> Environment.**
-2. `DATABASE_URL` auf den **Internal Connection String der neuen Instanz** setzen.
-3. Ohne `DATABASE_URL` startet Hermes nicht (`src/utils/pg-pool.ts`); `STORE_BACKEND` wird ignoriert.
-4. **Manuellen Redeploy** ausloesen (Render: "Manual Deploy -> Deploy latest commit"). Der Start
+2. **Erst den Verbindungsverteiler klaeren.** Ist `DATABASE_POOLER_URL` bei Render leer oder
+   nicht gesetzt, weiter mit Schritt 3. Sonst nimmt Hermes daraus den Port (6432) und den Rest aus
+   `DATABASE_URL`. Eine neue Instanz ohne Verteiler antwortet dort nicht, und Hermes wird **nicht
+   gesund**. Einen der beiden Wege gehen:
+   - **Im Notfall: `DATABASE_POOLER_URL` leeren.** Hermes spricht dann direkt mit der neuen
+     Instanz. Hoechstens drei Server laufen lassen, sonst reichen die Verbindungen nicht.
+   - **Oder den Verteiler an der neuen Instanz einschalten** (Dashboard -> neue Instanz ->
+     Connection Pooling) und den Neustart der Datenbank abwarten, einige Minuten. `DATABASE_POOLER_URL`
+     bleibt, wie sie ist. Noetig, wenn mehr als drei Server laufen muessen.
+3. `DATABASE_URL` auf den **Internal Connection String der neuen Instanz** setzen: die direkte
+   Adresse mit Port 5432, nie die des Verteilers.
+4. Ohne `DATABASE_URL` startet Hermes nicht (`src/utils/pg-pool.ts`); `STORE_BACKEND` wird ignoriert.
+5. **Manuellen Redeploy** ausloesen (Render: "Manual Deploy -> Deploy latest commit"). Der Start
    traegt jede Migrationsdatei mit Name und Pruefsumme in `schema_migrations` ein und fuehrt
    eingetragene Dateien **nicht erneut** aus. Ein erneuter Lauf gegen die wiederhergestellte
    Instanz veraendert vorhandene Daten nicht.
@@ -228,7 +238,14 @@ Statement zu treffen — sonst stellt man den Schaden mit wieder her.
      laeuft die Migration + DB-Erreichbarkeitspruefung **vor** Go-Live; schlaegt sie fehl,
      bricht der Deploy ab und der **alte** Service laeuft weiter (kein Halb-Zustand).
    - Bis dahin migriert der Boot selbst (`src/store/eingang.js` Top-Level-Import).
-5. **Noch KEINEN Inbound-Traffic / keine Nummer freigeben** — zuerst Abschnitt 7.
+6. **Noch KEINEN Inbound-Traffic / keine Nummer freigeben** — zuerst Abschnitt 7.
+7. **Blueprint nachziehen, vorher nichts freigeben.** `render.yaml` nennt weiter `hermes-db`: Der
+   naechste Sync setzt einen geleerten Wert von `DATABASE_POOLER_URL` wieder, und ist die alte
+   Instanz geloescht, legt er eine neue, leere an. Deshalb per Pull Request den Namen der neuen
+   Instanz an beiden Stellen eintragen (`databases` und `fromDatabase` von `DATABASE_POOLER_URL`),
+   Region und Version pruefen und `test/start/blueprint-wie-bei-render.test.js` anpassen. Die
+   naechste Freigabe schaltet dann den Verteiler an der neuen Instanz ein, falls er noch aus ist:
+   dafuer `docs/RUNBOOK-LAB-LIVE.md`, "Verbindungsverteiler einschalten", gehen.
 
 > **Frische/leere DB (GAP-38):** eine Instanz ganz ohne Bestandsdaten heilt sich beim
 > **ersten Boot selbst**, sofern `BOOTSTRAP_E164` (E.164 einer echten Provider-DID) und
@@ -331,12 +348,13 @@ Region-/Account-/Provider-Totalausfall **nicht** ab. Gegenmassnahme:
   und Pruefsumme. Ein Restore auf einen alten Stand bringt auch den alten Stand dieser
   Tabelle zurueck; der Start fuehrt danach nur die Dateien aus, die dort fehlen. Ein
   Neustart repariert beschaedigte, schon eingetragene Migrationen nicht mehr (Abschnitt 6,
-  Schritt 4).
+  Schritt 5).
 - **Migrationssperre:** `migrate()` (`src/db/migrate.js`, `MIGRATION_LOCK_KEY`) haelt waehrend
   des ganzen Laufs eine Advisory-Sperre auf Sitzungsebene und gibt sie danach frei. Eine
   zweite Instanz meldet `Migrationssperre belegt` und wartet. Das setzt eine direkte
   Sitzungsverbindung voraus; ein Pooler im Transaktionsmodus (pgBouncer) trennt Sperre und
-  Verbindung und ist fuer `DATABASE_URL` nicht zulaessig.
+  Verbindung und ist fuer `DATABASE_URL` nicht zulaessig. Die Adresse des Verteilers gehoert nur in
+  `DATABASE_POOLER_URL`; Migration, Abfragefrist und Startsperre laufen immer direkt.
 - **Bereich und Frist der Migration:** `migrate()` stellt vor jeder Migrationsdatei den Bereich auf
   `BOOTSTRAP_TENANT_ID`. Die Uebernahme einer Datenbank ohne `schema_migrations` bricht nach
   `TAKEOVER_LOCK_TIMEOUT` (`src/db/migrate.js`) ab, wenn eine andere Sitzung eine Tabelle haelt;
