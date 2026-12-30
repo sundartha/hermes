@@ -146,8 +146,9 @@ for (const { fall, lege, leitung, danach } of FAELLIGE)
     );
   });
 
+const eineMinute = { stripePlanSlug: "starter", stripeCurrentPeriodStart: Math.floor(Date.parse(isoVor(VOR_FUENF_TAGEN_S)) / 1_000) };
+
 test("Zwei Kunden zugleich: sind ihre Minuten aufgebraucht, beendet Hermes beide Anrufe, der eines dritten Kunden mit Restminuten läuft weiter", GRENZE, async (t) => {
-  const eineMinute = { stripePlanSlug: "starter", stripeCurrentPeriodStart: Math.floor(Date.parse(isoVor(VOR_FUENF_TAGEN_S)) / 1_000) };
   const hermes = await starteHermes(t, {
     tenants: [kunde(KUNDE_A, eineMinute), kunde(KUNDE_B, eineMinute), kunde(KUNDE_MIT_RESTMINUTEN)],
     env: { MINUTEN_STARTER: "1" },
@@ -172,6 +173,41 @@ test("Zwei Kunden zugleich: sind ihre Minuten aufgebraucht, beendet Hermes beide
     { a: beendet, b: beendet, rest: laeuft },
   );
 });
+
+const ANDERER_SERVER = "anderer-server:7d0c1c9e-3f52-4b0e-9a53-2f6f0f6f1a11";
+
+async function gehoertAnderemLebendenServer(srv, callId) {
+  await srv.sql("INSERT INTO instanz_lebenszeichen (kennung, gemeldet_um) VALUES ($1, now() + interval '1 hour')", [ANDERER_SERVER]);
+  await srv.sql("UPDATE call SET instanz = $1 WHERE id = $2", [ANDERER_SERVER, callId]);
+}
+
+const VOM_ANDEREN_SERVER_NICHT_BEENDET = [
+  {
+    fall: "einen Anruf über seiner Höchstdauer",
+    tarif: kontingentSaat(),
+    zeiten: { begonnenVor: 605, abgehobenVor: 601, dauerS: 600 },
+    grund: "max-duration-cap",
+  },
+  {
+    fall: "einen Anruf, dessen Kunde keine Minuten mehr hat,",
+    tarif: eineMinute,
+    zeiten: { begonnenVor: 155, abgehobenVor: 150 },
+    grund: "budget-exhausted",
+  },
+];
+
+for (const { fall, tarif, zeiten, grund } of VOM_ANDEREN_SERVER_NICHT_BEENDET)
+  test(`Führt ein anderer, noch lebender Server ${fall} und beendet ihn nicht, legt dieser Server auf`, GRENZE, async (t) => {
+    const hermes = await starteHermes(t, { tenants: [kunde(KUNDE_A, tarif)], env: { MINUTEN_STARTER: "1" } });
+    await legeAusgehende(hermes.srv, [ausgehend("call_a", KUNDE_A, zeiten)]);
+    await gehoertAnderemLebendenServer(hermes.srv, "call_a");
+
+    await fristenlauf(hermes.srv);
+
+    assert.deepEqual(await sicht(hermes, "call_a", calleeVon("call_a")), {
+      status: "completed", grund, ergebnis: null, aufgelegt: true, umgeleitet: false,
+    });
+  });
 
 const BEANSPRUCHEN_FUER_KUNDE_B_SCHEITERT_SQL = [
   `CREATE FUNCTION beanspruchen_scheitert() RETURNS trigger LANGUAGE plpgsql AS $f$ BEGIN RAISE EXCEPTION 'Testaufbau: Beanspruchen gestört'; END $f$`,
