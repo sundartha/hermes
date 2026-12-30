@@ -46,6 +46,7 @@ const NICHT_BESTAETIGT = [
   ["die Gespraechsdauer als Text", "gespraechMs", "50000"],
   ["ausgeschaltete Wartezeiten", "wartezeiten", "aus"],
   ["keine Wartezeiten", "wartezeiten", undefined],
+  ["eingeschaltete Grenzen von Stripe", "stripeGrenzen", "echt"],
 ];
 
 for (const [name, feld, ist] of NICHT_BESTAETIGT) {

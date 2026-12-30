@@ -117,14 +117,10 @@ test("Ansturm im Nachbau: 3 Käufer kaufen bei zwei Hermes und einer Datenbank i
     assert.deepEqual(empfaenger.sort(), ["kaeufer-0@last.invalid", "kaeufer-1@last.invalid", "kaeufer-2@last.invalid"]);
   });
 
-  await t.test("Hermes bremst wie in der Produktion, und die Anbieter antworten so langsam wie echte und ohne Fehler", () => {
+  await t.test("Hermes bremst wie in der Produktion, und die Anbieter antworten so langsam wie echte, ohne Fehler und mit den Grenzen von Stripe", () => {
     const { RATE_LIMIT_PER_MIN, LOGIN_RATE_LIMIT_PER_MIN } = beobachtung.container.hermes.umgebung;
     assert.deepEqual({ RATE_LIMIT_PER_MIN, LOGIN_RATE_LIMIT_PER_MIN }, { RATE_LIMIT_PER_MIN: undefined, LOGIN_RATE_LIMIT_PER_MIN: undefined }, "ohne eigene Werte gelten die Standardbremsen des Codes");
-    assert.deepEqual(beobachtung.ersatzWerte, WERTE_DER_LASTLAEUFE);
-  });
-
-  await t.test("während der Käufe begrenzt der Ersatz-Server die Aufrufe wie Stripe", () => {
-    assert.equal(beobachtung.stripeGrenzen, "echt");
+    assert.deepEqual(beobachtung.ersatzWerte, { ...WERTE_DER_LASTLAEUFE, stripeGrenzen: "echt" });
   });
 
   await t.test("danach läuft kein Container und kein Prozess des Aufbaus mehr", () => {
