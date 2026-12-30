@@ -13,7 +13,7 @@ import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { MS_PER_SECOND } from "../../src/utils/eingang.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { baueElMitStore, isoVor, leererZustand, seedAusgehenderElCall } from "../_iel-inbound-harness.js";
-import { starteElAttrappe } from "../abrechnung/elevenlabs-gespraeche-attrappe.js";
+import { GELOESCHT, starteElAttrappe } from "../abrechnung/elevenlabs-gespraeche-attrappe.js";
 import { storeOpsFacade, withFetch } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID, starteHermesAufTestdatenbank, warteBis } from "../pg-helpers.js";
 import { CONVERSATION_DONE_WITH_ANALYSIS, CONVERSATION_DONE_WITH_DATA_COLLECTION, CONVERSATION_IN_PROGRESS, ERROR_ENVELOPES } from "../fixtures/elevenlabs-conversations.js";
@@ -500,6 +500,10 @@ describe("Hermes auf der Testdatenbank, ElevenLabs nachgebaut", { timeout: ZEITG
     return { status, grund, buchungen, minuten };
   }
 
+  const amAnruf = async (id, spalten) => (await srv.sql(`SELECT ${spalten} FROM call WHERE id = $1`, [id])).rows[0];
+  const termin = (id) => amAnruf(id, "appointment_date, appointment_time");
+  const grundDerUnklarenAnnahme = async (id) => (await amAnruf(id, "answered_unclear_reason")).answered_unclear_reason;
+
   const brichAb = (id) => abrufMitFrist(`${srv.localUrl}/api/calls/${id}/cancel`, { method: "POST" });
 
   const STORNIERT_UND_GEBUCHT = { status: "cancelled", grund: null, buchungen: 1, minuten: MINUTEN_BEI_90_S };
@@ -522,25 +526,22 @@ describe("Hermes auf der Testdatenbank, ElevenLabs nachgebaut", { timeout: ZEITG
       assert.deepEqual(elevenLabs.loeschungen(gespraechId), versuche);
     });
 
-  test("Abbruch durch den Kunden: Hermes holt das Gespraech, bevor es bei ElevenLabs geloescht wird, und der vereinbarte Termin ist gespeichert", async (t) => {
+  test("Abbruch durch den Kunden: Der vereinbarte Termin ist schon gespeichert, wenn Hermes das Gespraech bei ElevenLabs loescht, und bleibt es danach", async () => {
     const { id, gespraechId } = await laufendesGespraech("call_erst_holen");
     elevenLabs.antworte(gespraechId, { status: HTTP_OK, koerper: CONVERSATION_DONE_WITH_DATA_COLLECTION });
-    const antworten = elevenLabs.halte(gespraechId);
-    t.after(antworten);
+    const beimLoeschen = [];
+    elevenLabs.antworteAufLoeschen(gespraechId, { ...GELOESCHT, vorher: async () => beimLoeschen.push(await termin(id)) });
 
-    const abbruch = brichAb(id);
-    await srv.warteBis(t, () => elevenLabs.wartende(gespraechId) > 0, [elevenLabs.ereignisse]);
-    assert.equal(elevenLabs.abrufe(gespraechId), 1, "die erste Anfrage an ElevenLabs holt das Gespraech");
-    antworten();
-    assert.equal((await abbruch).status, HTTP_OK);
+    assert.equal((await brichAb(id)).status, HTTP_OK);
     await srv.hintergrund.abwarten();
 
-    const { rows } = await srv.sql("SELECT appointment_date, appointment_time FROM call WHERE id = $1", [id]);
-    assert.deepEqual(rows, [{ appointment_date: "March 3", appointment_time: "2:30 PM" }]);
+    const vereinbart = { appointment_date: "March 3", appointment_time: "2:30 PM" };
+    assert.deepEqual(beimLoeschen, [vereinbart], "der Termin steht in der Datenbank, wenn der Loeschbefehl ankommt");
+    assert.deepEqual(await termin(id), vereinbart);
     assert.deepEqual(elevenLabs.loeschungen(gespraechId), [200]);
   });
 
-  test("Abbruch durch den Kunden: nennt ElevenLabs keine Gespraechsdauer, ist der Anruf storniert, ab dem Abheben gebucht und bei ElevenLabs geloescht", async () => {
+  test("Abbruch durch den Kunden: nennt ElevenLabs keine Gespraechsdauer, ist der Anruf storniert, ab dem Abheben gebucht und bei ElevenLabs geloescht, und am Anruf steht, dass die Dauer fehlt", async () => {
     const { id, gespraechId } = await laufendesGespraech("call_ohne_dauer");
     elevenLabs.antworte(gespraechId, { status: HTTP_OK, koerper: { status: "done", transcript: [], metadata: {}, analysis: {} } });
 
@@ -548,6 +549,7 @@ describe("Hermes auf der Testdatenbank, ElevenLabs nachgebaut", { timeout: ZEITG
     await srv.hintergrund.abwarten();
 
     assert.deepEqual(await gespeichert(id), STORNIERT_UND_GEBUCHT);
+    assert.equal(await grundDerUnklarenAnnahme(id), "call_duration_secs_unusable");
     assert.deepEqual(elevenLabs.loeschungen(gespraechId), [200]);
   });
 
@@ -556,11 +558,11 @@ describe("Hermes auf der Testdatenbank, ElevenLabs nachgebaut", { timeout: ZEITG
   const STOERUNG = { status: HTTP_SERVER_ERROR, koerper: {} };
   const FERTIG = { status: HTTP_OK, koerper: CONVERSATION_DONE_WITH_ANALYSIS };
 
-  for (const { fall, id, antworten, verlauf, grund } of [
-    { fall: "Antwortet ElevenLabs dreimal in Folge mit 404, endet der Anruf erst nach der dritten Abfrage", id: "call_abfrage_404", antworten: [UNBEKANNT, UNBEKANNT, UNBEKANNT], verlauf: ["active", "active", "failed"], grund: "result-unknown:poll-provider-404" },
-    { fall: "Antwortet ElevenLabs dreimal in Folge mit 401, endet der Anruf erst nach der dritten Abfrage", id: "call_abfrage_401", antworten: [FALSCHER_SCHLUESSEL, FALSCHER_SCHLUESSEL, FALSCHER_SCHLUESSEL], verlauf: ["active", "active", "failed"], grund: "result-unknown:poll-provider-401" },
-    { fall: "Unterbricht ein 500 eine Reihe von 404, beginnt die Zaehlung neu, und der Anruf endet erst nach drei weiteren 404", id: "call_abfrage_unterbrochen", antworten: [UNBEKANNT, UNBEKANNT, STOERUNG, UNBEKANNT, UNBEKANNT, UNBEKANNT], verlauf: ["active", "active", "active", "active", "active", "failed"], grund: "result-unknown:poll-provider-404" },
-    { fall: "Antwortet ElevenLabs dreimal mit 500 und danach mit dem fertigen Gespraech, endet der Anruf regulaer", id: "call_abfrage_erholt", antworten: [STOERUNG, STOERUNG, STOERUNG, FERTIG], verlauf: ["active", "active", "active", "completed"], grund: null },
+  for (const { fall, id, antworten, verlauf, grund, unklareAnnahme } of [
+    { fall: "Antwortet ElevenLabs dreimal in Folge mit 404, endet der Anruf erst nach der dritten Abfrage", id: "call_abfrage_404", antworten: [UNBEKANNT, UNBEKANNT, UNBEKANNT], verlauf: ["active", "active", "failed"], grund: "result-unknown:poll-provider-404", unklareAnnahme: "poll_permanent_provider_error" },
+    { fall: "Antwortet ElevenLabs dreimal in Folge mit 401, endet der Anruf erst nach der dritten Abfrage", id: "call_abfrage_401", antworten: [FALSCHER_SCHLUESSEL, FALSCHER_SCHLUESSEL, FALSCHER_SCHLUESSEL], verlauf: ["active", "active", "failed"], grund: "result-unknown:poll-provider-401", unklareAnnahme: "poll_permanent_provider_error" },
+    { fall: "Unterbricht ein 500 eine Reihe von 404, beginnt die Zaehlung neu, und der Anruf endet erst nach drei weiteren 404", id: "call_abfrage_unterbrochen", antworten: [UNBEKANNT, UNBEKANNT, STOERUNG, UNBEKANNT, UNBEKANNT, UNBEKANNT], verlauf: ["active", "active", "active", "active", "active", "failed"], grund: "result-unknown:poll-provider-404", unklareAnnahme: "poll_permanent_provider_error" },
+    { fall: "Antwortet ElevenLabs dreimal mit 500 und danach mit dem fertigen Gespraech, endet der Anruf regulaer", id: "call_abfrage_erholt", antworten: [STOERUNG, STOERUNG, STOERUNG, FERTIG], verlauf: ["active", "active", "active", "completed"], grund: null, unklareAnnahme: null },
   ])
     test(`Ergebnisabfrage: ${fall}`, async () => {
       const { gespraechId } = await laufendesGespraech(id);
@@ -577,6 +579,7 @@ describe("Hermes auf der Testdatenbank, ElevenLabs nachgebaut", { timeout: ZEITG
       assert.deepEqual(gesehen, verlauf);
       const { grund: gespeicherterGrund, buchungen } = await gespeichert(id);
       assert.deepEqual({ grund: gespeicherterGrund, buchungen }, { grund, buchungen: 1 });
+      assert.equal(await grundDerUnklarenAnnahme(id), unklareAnnahme);
     });
 });
 
