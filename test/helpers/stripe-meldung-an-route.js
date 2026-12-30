@@ -67,7 +67,10 @@ export async function stripeMeldungSenden(t, { koerper, kopf, abos = [], ...abha
   });
   const app = express();
   installGlobalMiddleware({ app, config: ROUTEN_KONFIG });
-  app.post(STRIPE_WEBHOOK_PFAD, route);
+  let verarbeitung;
+  app.post(STRIPE_WEBHOOK_PFAD, (req, res) => {
+    verarbeitung = route(req, res);
+  });
   const server = await new Promise((resolve) => {
     const laufend = app.listen(0, "127.0.0.1", () => resolve(laufend));
   });
@@ -78,6 +81,7 @@ export async function stripeMeldungSenden(t, { koerper, kopf, abos = [], ...abha
       headers: { "content-type": "application/json", "stripe-signature": kopf ?? signaturKopf(koerper) },
       body: koerper,
     });
+    await verarbeitung;
     return { statusCode: antwort.status, body: await antwort.json() };
   } finally {
     t.mock.timers.reset();
