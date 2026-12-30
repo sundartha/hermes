@@ -153,8 +153,6 @@ services:
         value: "false"
       - key: SELF_SERVICE_ENABLED
         value: "true"
-      - key: SERVER_INSTANCES
-        value: "2"
       - key: SESSION_SECRET
         sync: false
       - key: SMTP_HOST

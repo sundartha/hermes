@@ -66,7 +66,6 @@ async function wirksameGrenzen({ safety, billing, store: anbieterPlaetze, auth }
     FRISTEN_TAKT_MS: fristenEinstellungen.fristenTaktMs,
     RATE_LIMIT_PER_MIN: safety.rateLimitPerMin,
     LOGIN_RATE_LIMIT_PER_MIN: auth.loginRateLimitPerMin,
-    SERVER_INSTANCES: safety.serverInstanzen,
     ELEVENLABS_PLAETZE: anbieterPlaetze.elevenLabsPlaetze,
     ELEVENLABS_PLAETZE_RESERVE: anbieterPlaetze.elevenLabsPlaetzeReserve,
     TELNYX_PLAETZE: anbieterPlaetze.telnyxPlaetze,

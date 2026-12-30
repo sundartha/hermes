@@ -83,8 +83,8 @@ export function sollDerArt(art) {
   return anrufProfil(art).grenzen ? sollGrenzen() : SOLL_OHNE_GRENZEN;
 }
 
-function lastwerteAmDienst({ instanzen, werte }) {
-  const alle = { ...SOLL_OHNE_GRENZEN.werte, ...werte, ...NUR_AM_DIENST, SERVER_INSTANCES: instanzen };
+function lastwerteAmDienst({ werte }) {
+  const alle = { ...SOLL_OHNE_GRENZEN.werte, ...werte, ...NUR_AM_DIENST };
   return Object.fromEntries(Object.entries(alle).map(([name, wert]) => [name, String(wert)]));
 }
 
@@ -107,7 +107,7 @@ function normalwerteAmDienst() {
 
 function modusAmDienst(instanzen, werte) {
   const meldbar = Object.entries(werte).filter(([name, wert]) => wert !== undefined && !Object.hasOwn(NUR_AM_DIENST, name));
-  return { instanzen, werte, gemeldet: { instanzen, werte: Object.fromEntries(meldbar) } };
+  return { instanzen, werte, gemeldet: Object.fromEntries(meldbar) };
 }
 
 export function normalmodusAmDienst() {
@@ -120,11 +120,11 @@ export function lastmodusAmDienst(art) {
   return modusAmDienst(soll.instanzen, { ...normalwerteAmDienst(), ...lastwerte });
 }
 
-export function abweichendeWerte({ instanzen, werte }, gemeldet) {
-  return Object.entries({ ...werte, SERVER_INSTANCES: instanzen }).filter(([name, soll]) => genannt(gemeldet?.[name]) !== String(soll));
+export function abweichendeWerte(werte, gemeldet) {
+  return Object.entries(werte).filter(([name, soll]) => genannt(gemeldet?.[name]) !== String(soll));
 }
 
-export function abweichungenVomSoll({ regeln, ...soll }, gemeldet) {
+export function abweichungenVomSoll({ werte, regeln }, gemeldet) {
   const grenzwerte = gemeldet ?? {};
-  return [...abweichendeWerte(soll, grenzwerte).map(([name, wert]) => `${name} ist ${genannt(grenzwerte[name])}, soll ${wert}`), ...regeln(grenzwerte)];
+  return [...abweichendeWerte(werte, grenzwerte).map(([name, wert]) => `${name} ist ${genannt(grenzwerte[name])}, soll ${wert}`), ...regeln(grenzwerte)];
 }

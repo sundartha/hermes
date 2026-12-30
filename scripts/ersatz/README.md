@@ -133,7 +133,7 @@ Jeder Lastlauf und der Nachbau fahren mit `wartezeiten: echt`, der Bestand wird 
 
 ### Soll je Art
 
-Vor jeder Art liest der Lauf die Zahl der laufenden Instanzen bei Render und die wirksamen Grenzwerte jeder Instanz aus `GET /intern/status` (Feld `grenzen`). Beides muss dem Soll in `scripts/last/soll.mjs` entsprechen, und `SERVER_INSTANCES` der Zahl der Instanzen. Im Lastmodus steht am Dienst außerdem `DATABASE_URL` mit der Datenbank `hermes_last` und `RETENTION_DAYS=0`, damit Hermes keine Anrufe des Bestands wegen ihres Alters löscht. Alle Arten außer `grenzen` haben dasselbe Soll mit einer Instanz; für `grenzen` siehe „Art `grenzen`“.
+Vor jeder Art liest der Lauf die Zahl der laufenden Instanzen bei Render und die wirksamen Grenzwerte jeder Instanz aus `GET /intern/status` (Feld `grenzen`). Beides muss dem Soll in `scripts/last/soll.mjs` entsprechen. Im Lastmodus steht am Dienst außerdem `DATABASE_URL` mit der Datenbank `hermes_last` und `RETENTION_DAYS=0`, damit Hermes keine Anrufe des Bestands wegen ihres Alters löscht. Alle Arten außer `grenzen` haben dasselbe Soll mit einer Instanz; für `grenzen` siehe „Art `grenzen`“.
 
 `node scripts/last/modus.mjs` stellt `hermes-staging` um und liefert aus, wenn etwas abweicht. Es ändert die Variablengruppe, die Werte am Dienst und die Zahl der Instanzen; Werte am Dienst gehen denen der Gruppe vor. In `DATABASE_URL` tauscht es nur den Datenbanknamen.
 
@@ -144,7 +144,7 @@ Der Ablauf „Lasttest“ ruft beides selbst auf (siehe „Reihe gegen Staging�
 
 Auf dem Staging-Hermes muss `LOGIN_RATE_LIMIT_PER_MIN` (Quelle: `src/konfiguration/rohwerte-auth.ts`) höher stehen als das Doppelte der höchsten Kundenrate je Minute der gewählten Art (Quelle: `scripts/last/arten.mjs`): Jeder Kunde schickt zwei `/auth`-Anfragen von derselben Adresse (Start und Rückleitung des Logins), jeder Web-Besuch noch einmal zwei (die Besuche steigen mit der Zahl der angelegten Kunden, Anteil: `ANTEILE` in `scripts/last/arten.mjs`), dazu kommt die eine Vorabprüfung. In `spitze` melden sich außerdem die Neukunden der Welle (Szenario `neukunden`) zugleich an. Sonst endet jeder Kunde über der Grenze mit `login_begrenzt`.
 
-Alle Kunden kommen von einer Adresse. Darum zählt auch die allgemeine Drossel je Adresse: `RATE_LIMIT_PER_MIN` (Quelle: `src/app.js`, gilt je Instanz, bei mehreren Instanzen `SERVER_INSTANCES` beachten) muss über den Anfragen je Minute liegen, die der Lauf schickt. Das sind die höchste Kundenrate je Minute mal rund 15 Kontostand-Abfragen je Minute (eine alle 4 s) mal die Minuten bis zur Nummer, dazu Login und Token je Kunde und bei neuen Kunden drei Anfragen für das Abo (Kasse öffnen, zustimmen, zurückkommen). Wird sie überschritten, melden die Kunden `kontostand_begrenzt`, `abo_begrenzt` oder `login_begrenzt`.
+Alle Kunden kommen von einer Adresse. Darum zählt auch die allgemeine Drossel je Adresse: `RATE_LIMIT_PER_MIN` (Quelle: `src/app.js`, gilt je Instanz) muss über den Anfragen je Minute liegen, die der Lauf schickt. Das sind die höchste Kundenrate je Minute mal rund 15 Kontostand-Abfragen je Minute (eine alle 4 s) mal die Minuten bis zur Nummer, dazu Login und Token je Kunde und bei neuen Kunden drei Anfragen für das Abo (Kasse öffnen, zustimmen, zurückkommen). Wird sie überschritten, melden die Kunden `kontostand_begrenzt`, `abo_begrenzt` oder `login_begrenzt`.
 
 ## Bestandskunden im Staging-Lastlauf
 
@@ -271,7 +271,7 @@ Nur in einem vertrauenswürdigen Netz starten: Hermes und der Ersatz-Server sind
 
 Die Art prüft die Grenzen je Kunde und braucht diese Werte. Die ersten drei Punkte und die Drosseln stellt `scripts/last/modus.mjs` ein (siehe „Soll je Art“), die Plätze stehen in `staging-last`:
 
-- genau zwei Instanzen und `SERVER_INSTANCES=2`
+- genau zwei Instanzen
 - `MAX_CALLS_PER_HOUR`, `PER_TARGET_WINDOW_MS` und `MINUTEN_STARTER` wie in der Produktion (Wert aus `render.yaml`, sonst der Standard im Code), `MINUTEN_STARTER` als ganze Liste. Neue Kunden laufen auf dem verkauften Preis und haben den ersten Wert.
 - `PER_TARGET_CALL_CAP` über 0 und unter `MAX_CALLS_PER_HOUR`, eingestellt wird 3: Das Stundenlimit greift zuerst, sonst bliebe die Zielgrenze ungeprüft.
 - `ELEVENLABS_PLAETZE` und `TELNYX_PLAETZE`: abzüglich der jeweiligen Reserve mindestens `GRENZ_PLATZ_BEDARF` (Quelle: `scripts/last/arten.mjs`), sonst reiht Hermes Anrufe ein und die Grenze bleibt ungeprüft

@@ -113,10 +113,9 @@ ohne die Var bricht der Build ab).
      der Produktion".
    - **Zahl der Instanzen:** Ein Rollback nimmt die Umgebungswerte des
      Ziel-Deploys, aber nicht dessen Instanzzahl. Fehlt dem Ziel-Deploy
-     `SERVER_INSTANCES`, `Hermes` direkt danach im Render-Dashboard auf eine
+     `QUEUE_BACKEND`, `Hermes` direkt danach im Render-Dashboard auf eine
      Instanz stellen ("Compute", "Manual Scaling"), auch nach dem Workflow
-     `notfall`. Sonst gelten die Anfragegrenzen je Server voll, und ohne
-     `QUEUE_BACKEND` hat jeder Server eine eigene Warteschlange im Speicher.
+     `notfall`. Sonst hat jeder Server eine eigene Warteschlange im Speicher.
      Zurueck auf zwei geht es ueber "Einen Wert der Produktion aendern".
    - **Edge Caching:** Vor einem Rollback auf einen Stand ohne `no-store` bei
      404 zuerst ausschalten, siehe "Edge Caching bei Render".
@@ -362,7 +361,7 @@ Dienste an. Befehle und Verhalten: https://render.com/docs/cli-reference
    - Der in Schritt 4 notierte Commit: `Hermes` wurde nicht neu ausgeliefert.
      Neue Werte wirken erst mit einem Deploy, deshalb den in Staging geprueften
      Commit sofort nach "Ablauf", Schritt 4, ausliefern. Startet er nicht, laeuft
-     der alte Stand mit zwei Instanzen weiter: Fehlt ihm `SERVER_INSTANCES`, gilt
+     der alte Stand mit zwei Instanzen weiter: Fehlt ihm `QUEUE_BACKEND`, gilt
      "Zahl der Instanzen" aus "Ablauf", Schritt 6.
    - Der in Staging gepruefte Commit: in Ordnung.
    - Nur bei einem dritten Commit gilt "Ablauf", Schritt 6 (Rollback).
@@ -378,8 +377,7 @@ Gilt, sobald der Blueprint verbunden ist. Fuer die Produktion gilt
 `render.yaml`. Auto Sync ist aus, ein Merge allein aendert bei Render nichts.
 
 1. Pull Request an `render.yaml`, Merge, danach ein gruener Handstart-Lauf von
-   `staging` fuer die Spitze von `master`. `numInstances` und `SERVER_INSTANCES`
-   immer zusammen aendern.
+   `staging` fuer die Spitze von `master`.
 2. `render blueprints plan <Blueprint-ID>` holt den Plan und wendet nichts an.
 3. Den Plan lesen. Bei `Hermes` ist nur erwartet, was dieser Diff zeigt, mit
    genau dem Wert aus der Datei:
