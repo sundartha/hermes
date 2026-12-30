@@ -27,6 +27,7 @@ const { faelltAus, minutenVergehen, zeitVergeht } = offeneKundenAblauf(hermes);
 const alleErledigen = (t) => t.after(() => sql("DELETE FROM stripe_kunde_abgleich"));
 const alarmeMit = (text) => alarmEingang.meldungen.map((meldung) => meldung.text).filter((zeile) => zeile.includes(text));
 const alarmeZu = ({ customer }) => alarmeMit(customer);
+const vorfaelleZu = ({ customer }) => new Set(alarmEingang.meldungen.filter(({ text }) => text.includes(customer)).map(({ id }) => id));
 const tarifVon = async ({ customer }) => (await mandantenZu(customer)).map(({ stripe_plan_slug: tarif }) => tarif);
 const anfragenBeiStripe = async () => (await nachbau.anfragen()).filter(({ pfad }) => pfad.startsWith("/v1/")).length;
 
@@ -109,6 +110,19 @@ test("Während Hermes einen Kunden nachholt und noch Starter liest, wechselt der
   assert.deepEqual(await tarifVon(kasse), ["business"]);
 });
 
+test("Die Uhr der Datenbank springt zurück, und die Meldung eines Kunden liegt dadurch eine Stunde in der Zukunft: Hermes liest seine Abos einmal und wartet dann, statt Stripe ohne Pause zu fragen", ZEITGRENZE, async (t) => {
+  alleErledigen(t);
+  const { kasse } = await kauftUndKehrtZurueck("uhr_springt_zurueck");
+  await vermerkeMeldung(kasse.customer);
+  await sql("UPDATE stripe_kunde_abgleich SET gemeldet_am = clock_timestamp() + interval '1 hour' WHERE kunde = $1", [kasse.customer]);
+  await hermes.reiheOffeneKundenEin();
+  const bisher = (await nachbau.anfragen(ABOS_AUFLISTEN)).length;
+
+  await Promise.race([hermes.arbeiteEingereihteAb(), nachbau.warteAufAnfragen(t, ABOS_AUFLISTEN, bisher + 2)]);
+
+  assert.equal((await nachbau.anfragen(ABOS_AUFLISTEN)).length - bisher, 1);
+});
+
 test("Ein Kunde ist zum Nachholen eingereiht, wird aber vorher durch eine neue Meldung erledigt: Hermes ruft Stripe für ihn nicht noch einmal auf", ZEITGRENZE, async (t) => {
   alleErledigen(t);
   const { kasse } = await kauft("schon_erledigt");
@@ -178,7 +192,7 @@ test("Schon das Lesen der Kassen scheitert, auch bei neuen Meldungen: Nach vier 
   assert.deepEqual({ nachVier, nachFuenf, spaeter: alarmeZu(kasse).length }, { nachVier: 0, nachFuenf: 1, spaeter: 1 });
 });
 
-test("Ein Kunde ist nach dem Alarm wieder erfolgreich und scheitert später erneut fünfmal: Der Betreiber bekommt einen zweiten Alarm", ZEITGRENZE, async (t) => {
+test("Ein Kunde ist nach dem Alarm wieder erfolgreich und scheitert später erneut fünfmal: Der Betreiber bekommt einen zweiten Alarm, und der ist ein eigener Vorfall", ZEITGRENZE, async (t) => {
   alleErledigen(t);
   const { kasse } = await kauftUndKehrtZurueck("alarm_nach_erfolg");
   const ersterAusfall = await faelltAus(t, ABOS_AUFLISTEN);
@@ -192,7 +206,7 @@ test("Ein Kunde ist nach dem Alarm wieder erfolgreich und scheitert später erne
   await stripeMeldetAbo(kasse, "updated");
   await minutenVergehen(60);
 
-  assert.equal(alarmeZu(kasse).length, 2);
+  assert.deepEqual({ alarme: alarmeZu(kasse).length, vorfaelle: vorfaelleZu(kasse).size }, { alarme: 2, vorfaelle: 2 });
 });
 
 test("Der Alarm-Eingang nimmt den Alarm über einen gescheiterten Kunden nicht an: Hermes sendet ihn beim nächsten Minutenlauf noch einmal und danach nicht mehr", ZEITGRENZE, async (t) => {
@@ -211,7 +225,7 @@ test("Der Alarm-Eingang nimmt den Alarm über einen gescheiterten Kunden nicht a
   assert.deepEqual({ abgelehnt, danach: alarmeZu(kasse).length - abgelehnt }, { abgelehnt: 1, danach: 1 });
 });
 
-test("40 Kunden scheitern in derselben Minute zum fünften Mal: Der Betreiber bekommt einen einzigen Alarm mit der Anzahl 40 und einem Kunden als Beispiel", ZEITGRENZE, async (t) => {
+test("40 Kunden scheitern in derselben Minute zum fünften Mal: Der Betreiber bekommt einen einzigen Alarm mit dem Wortlaut aus dem Runbook, der Anzahl 40 und einem Kunden als Beispiel", ZEITGRENZE, async (t) => {
   alleErledigen(t);
   await faelltAus(t, KASSEN_AUFLISTEN);
   for (let nummer = 1; nummer <= 40; nummer += 1) await vermerkeMeldung(`cus_sammelalarm_${nummer}`);
@@ -220,11 +234,12 @@ test("40 Kunden scheitern in derselben Minute zum fünften Mal: Der Betreiber be
 
   const alarme = alarmeMit("cus_sammelalarm_");
   assert.equal(alarme.length, 1, `genau ein Alarm, bekommen: ${JSON.stringify(alarme)}`);
+  assert.match(alarme[0], /\[stripe-offen\] Stripe-Kunden nach mindestens 5 Versuchen nicht abgeglichen/);
   assert.match(alarme[0], /\b40\b/);
   assert.equal(alarme[0].match(/cus_sammelalarm_\d+/g).length, 1, `ein Kunde als Beispiel: ${alarme[0]}`);
 });
 
-test("Der Auftrag für die Nummer eines Käufers lässt sich einmal nicht speichern: Hermes holt es nach, und der Käufer ist eine Minute später freigeschaltet, ohne neue Meldung", ZEITGRENZE, async (t) => {
+test("Der Auftrag für die Nummer eines Käufers lässt sich einmal nicht speichern: Hermes holt es nach, und der Käufer ist eine Minute später freigeschaltet, ohne neue Meldung und ohne Alarm an den Betreiber", ZEITGRENZE, async (t) => {
   alleErledigen(t);
   const ablehnungen = [];
   const server = await startetHermes(async () => ablehnungen.shift() ?? NUMMER_BESTELLT, abrechnung);
@@ -236,6 +251,8 @@ test("Der Auftrag für die Nummer eines Käufers lässt sich einmal nicht speich
   await minutenVergehen(1, server);
 
   assert.deepEqual(await zustandVon(kasse), { status: "active", zustand: "aktiv" });
+  const [{ id: mandant }] = await mandantenZu(kasse.customer);
+  assert.deepEqual(alarmeMit(`tenant=${mandant} `), []);
 });
 
 test("Ein Käufer hat schon so viele Nummern wie erlaubt: Das ist kein Fehler zum Wiederholen, der Alarm „Aktivierung wartet“ kommt einmal, und Hermes versucht es nicht jede Viertelstunde neu", ZEITGRENZE, async (t) => {

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { mock, test } from "node:test";
 
+import { stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 import { neueUhr, pgBossUmgebung } from "../gemeinsam/pgboss-umgebung.js";
 import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helper.js";
 import { makePgTestStore, warteBis } from "../pg-helpers.js";
@@ -117,6 +118,28 @@ for (const { name, baue } of BACKENDS) {
     assert.deepEqual([...verhalten.fertig].sort(), [...SIEBEN, "cus_spaeter"]);
   });
 
+  test(`Fünf Takte lang wartet kein Kunde, dann kommen sieben (${name}): Der Server beginnt fünf zugleich, denn ein leerer Abruf belegt keinen Platz`, ZEITGRENZE, async (t) => {
+    const queue = await baue(t);
+    const taktVergeht = takteSimulieren(t);
+    const verhalten = verarbeitung({ haengt: SIEBEN });
+    const server = await starteServer(t, queue, verhalten);
+    await server.reiheEin(["cus_zuvor"]);
+    taktVergeht();
+    await verhalten.bisFertig(t, 1);
+    await warteschlangeKommtZurRuhe(queue);
+    for (let takt = 0; takt < 5; takt += 1) {
+      taktVergeht();
+      await warteschlangeKommtZurRuhe(queue);
+    }
+
+    await server.reiheEin(SIEBEN);
+    taktVergeht();
+    await verhalten.bisBegonnen(t, 1 + 5);
+    await warteschlangeKommtZurRuhe(queue);
+
+    assert.equal(verhalten.begonnen.length, 1 + 5, `cus_zuvor und fünf der sieben begonnen: ${verhalten.begonnen}`);
+  });
+
   test(`Hermes wird abgeschaltet, während fünf Kunden laufen und zwei warten (${name}): Er beendet die fünf und beginnt die zwei nicht mehr`, ZEITGRENZE, async (t) => {
     const queue = await baue(t);
     const taktVergeht = takteSimulieren(t);
@@ -134,6 +157,27 @@ for (const { name, baue } of BACKENDS) {
     assert.deepEqual([...verhalten.begonnen].sort(), laufende);
   });
 }
+
+test("Sieben Kunden warten, und fünfmal scheitert das Abholen an der Datenbank: In der Zeit beginnt keiner, und danach beginnt der Server fünf zugleich", ZEITGRENZE, async (t) => {
+  const { db, queue } = await pgBossUmgebung(t);
+  const taktVergeht = takteSimulieren(t);
+  const verhalten = verarbeitung({ haengt: SIEBEN });
+  const server = await starteServer(t, queue, verhalten);
+  await server.reiheEin(SIEBEN);
+  const stoerung = await stoereDatenbank(t, db.abfragen, { tabelle: "pgboss.job", bei: "UPDATE", wenn: "NEW.state = 'active'" });
+  for (let takt = 0; takt < 5; takt += 1) {
+    taktVergeht();
+    await warteschlangeKommtZurRuhe(queue);
+  }
+  assert.deepEqual(verhalten.begonnen, [], "solange das Abholen scheitert, beginnt kein Kunde");
+
+  await stoerung.beheben();
+  taktVergeht();
+  await verhalten.bisBegonnen(t, 5);
+  await warteschlangeKommtZurRuhe(queue);
+
+  assert.equal(verhalten.begonnen.length, 5, `zugleich begonnen: ${verhalten.begonnen}`);
+});
 
 test("Ein Server hängt mit fünf Kunden: Die wartenden zwei übernimmt ein anderer Server", ZEITGRENZE, async (t) => {
   const { queue, weitereQueue } = await pgBossUmgebung(t);
