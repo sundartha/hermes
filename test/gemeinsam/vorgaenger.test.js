@@ -70,6 +70,12 @@ test(
 const FRISTEN_SQL = `SELECT c.id, array_agg(f.art ORDER BY f.art) AS arten FROM call c JOIN anruf_frist f ON f.call_id = c.id
   WHERE c.twilio_sid = $1 AND c.answered_at IS NOT NULL GROUP BY c.id`;
 const ENDE_SQL = "SELECT status, failure_reason FROM call WHERE id = $1 AND status <> 'active'";
+const HOECHSTDAUER_OFFEN_SQL = "SELECT 1 FROM anruf_frist WHERE call_id = $1 AND art = 'hoechstdauer' AND faellig_um > now()";
+
+async function hoechstdauerAuchNachDemHintergrundschreibenAufJetzt(sql, callId) {
+  const { rows } = await sql.query(HOECHSTDAUER_OFFEN_SQL, [callId]);
+  if (rows.length > 0) await setzeFrist((text, werte) => sql.query(text, werte), { callId, art: "hoechstdauer", inZeit: "0 seconds" });
+}
 
 test(
   "Deploy: Der alte Stand hebt auf der Datenbank des neuen einen Anruf ab und legt ihn bei der Höchstdauer genau einmal auf",
@@ -98,8 +104,10 @@ test(
       const abgehoben = await bis("der alte Stand hebt den Anruf ab, und seine Fristen stehen in anruf_frist", async () => (await sql.query(FRISTEN_SQL, [LEITUNG])).rows[0]);
       assert.deepEqual(abgehoben.arten, ["beginn", "geld", "hoechstdauer"], "ab dem Abheben laufen Höchstdauer und Minutengrenze");
 
-      await setzeFrist((text, werte) => sql.query(text, werte), { callId: abgehoben.id, art: "hoechstdauer", inZeit: "0 seconds" });
-      const ende = await bis("der alte Stand legt bei erreichter Höchstdauer auf und beendet den Anruf", async () => telnyx.auflegen(LEITUNG) > 0 && (await sql.query(ENDE_SQL, [abgehoben.id])).rows[0]);
+      const ende = await bis("der alte Stand legt bei erreichter Höchstdauer auf und beendet den Anruf", async () => {
+        await hoechstdauerAuchNachDemHintergrundschreibenAufJetzt(sql, abgehoben.id);
+        return telnyx.auflegen(LEITUNG) > 0 && (await sql.query(ENDE_SQL, [abgehoben.id])).rows[0];
+      });
       assert.equal(ende.failure_reason, "max-duration-cap");
       assert.equal(telnyx.auflegen(LEITUNG), 1, "der alte Stand legt bei Telnyx genau einmal auf");
     }),
