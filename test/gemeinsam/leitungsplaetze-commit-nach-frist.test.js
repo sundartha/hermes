@@ -2,89 +2,80 @@ import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import test from "node:test";
 
-import { LEITUNGSPLATZ_DB_FRIST_MS } from "../../src/begriffe/speicher.ts";
 import { makePostgresLeitungsplaetze } from "../../src/store/eingang.js";
 import { legeLaufendenAnrufAn } from "../anrufe/laufender-anruf.js";
-import { makePgTestStore, warteBis } from "../pg-helpers.js";
+import { bisDatenbankRuhig, makePgTestStore, warteBis } from "../pg-helpers.js";
+import { stoereDatenbank } from "./datenbank-stoerung.js";
 
 const CALL_ID = "call_commit_nach_frist";
 const BELEGEN = Object.freeze({ callId: CALL_ID, tenantId: "tenant_cnf", weg: "elevenlabs", hoechstzahlKunde: 2 });
-const FREIGEBEN = "DELETE FROM leitungsplatz WHERE call_id = $1";
+const BEIDE_PLAETZE = [
+  { callId: CALL_ID, anbieter: "elevenlabs" },
+  { callId: CALL_ID, anbieter: "telnyx" },
+];
+const FREIGEBEN_SCHEITERT = Object.freeze({ tabelle: "leitungsplatz", bei: "DELETE", wenn: `OLD.call_id = '${CALL_ID}'` });
+const FRIST_MS = 5_000;
 const ZEITGRENZE_MS = 120_000;
 
-const weiter = () => new Promise((fertig) => setImmediate(fertig));
-
-async function runnerMitOffenemCommit({ freigabeFehler = false } = {}) {
-  const { runner: testdatenbank, db } = await makePgTestStore();
-  await legeLaufendenAnrufAn((text, werte) => db.query(text, werte), BELEGEN);
-  const aufrufe = [];
-  const zustand = { commitFertig: null, ereignisse: new EventEmitter() };
-  const steuere = (echt) => ({
-    query(text, parameter) {
-      aufrufe.push({ text, parameter });
+async function belegenMitGehaltenemCommit(t, { stoerung } = {}) {
+  t.after(() => t.mock.timers.reset());
+  const { runner, db } = await makePgTestStore();
+  const sql = (text, werte) => db.query(text, werte);
+  await legeLaufendenAnrufAn(sql, BELEGEN);
+  const gestoert = stoerung && (await stoereDatenbank(t, sql, stoerung));
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const ereignisse = new EventEmitter();
+  const freigabe = Promise.withResolvers();
+  let commitWartet = false;
+  const haeltCommit = (client) => ({
+    ...client,
+    async query(text, werte) {
       if (text === "COMMIT") {
-        return new Promise((fertig) => {
-          zustand.commitFertig = fertig;
-          zustand.ereignisse.emit("aenderung", "commit");
-        });
+        commitWartet = true;
+        ereignisse.emit("aenderung");
+        await freigabe.promise;
       }
-      if (text === FREIGEBEN) zustand.ereignisse.emit("aenderung", "freigabe");
-      if (text === FREIGEBEN && freigabeFehler) return Promise.reject(new Error("Freigabe kaputt"));
-      return echt.query(text, parameter);
+      return client.query(text, werte);
     },
   });
-  return { aufrufe, zustand, runner: { withClient: (arbeit) => testdatenbank.withClient((echt) => arbeit(steuere(echt))) } };
+  const plaetze = makePostgresLeitungsplaetze({ withClient: (arbeit) => runner.withClient((client) => arbeit(haeltCommit(client))) });
+  const antwort = plaetze.belegenAusgehend(BELEGEN);
+  await warteBis(t, { quellen: [ereignisse] }, () => commitWartet);
+  return {
+    antwort,
+    gestoert,
+    async commitAusfuehren() {
+      freigabe.resolve();
+      await bisDatenbankRuhig(runner);
+    },
+    async belegtePlaetze() {
+      const { rows } = await sql('SELECT call_id AS "callId", anbieter FROM leitungsplatz ORDER BY anbieter');
+      return rows;
+    },
+  };
 }
 
-function bisCommitOffen(t, zustand) {
-  return warteBis(t, { quellen: [zustand.ereignisse] }, () => zustand.commitFertig);
-}
-
-const freigaben = (aufrufe) => aufrufe.filter((a) => a.text === FREIGEBEN);
-
-test("belegenAusgehend: COMMIT nach der Frist gibt den Platz der callId wieder frei", { timeout: ZEITGRENZE_MS }, async (t) => {
-  t.mock.timers.enable({ apis: ["setTimeout"] });
-  t.after(() => t.mock.timers.reset());
-  const { runner, aufrufe, zustand } = await runnerMitOffenemCommit();
-  const lauf = makePostgresLeitungsplaetze(runner).belegenAusgehend(BELEGEN);
-  await bisCommitOffen(t, zustand);
-  t.mock.timers.tick(LEITUNGSPLATZ_DB_FRIST_MS);
-  assert.deepEqual(await lauf, { entscheidung: "anbieter_voll" });
-  t.mock.timers.reset();
-  assert.equal(freigaben(aufrufe).length, 0);
-  zustand.commitFertig({ rows: [] });
-  await warteBis(t, { quellen: [zustand.ereignisse] }, () => freigaben(aufrufe).length > 0);
-  assert.deepEqual(freigaben(aufrufe).map((a) => a.parameter), [[CALL_ID]]);
+test("Speichert die Datenbank die Leitungsplaetze erst nach der Frist, ist der Anruf abgelehnt und kein Platz bleibt belegt", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const { antwort, commitAusfuehren, belegtePlaetze } = await belegenMitGehaltenemCommit(t);
+  t.mock.timers.tick(FRIST_MS);
+  assert.deepEqual(await antwort, { entscheidung: "anbieter_voll" });
+  await commitAusfuehren();
+  assert.deepEqual(await belegtePlaetze(), []);
 });
 
-test("COMMIT rechtzeitig: nichts wird freigegeben, Entscheidung frei", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const { runner, aufrufe, zustand } = await runnerMitOffenemCommit();
-  const lauf = makePostgresLeitungsplaetze(runner).belegenAusgehend(BELEGEN);
-  await bisCommitOffen(t, zustand);
-  zustand.commitFertig({ rows: [] });
-  assert.deepEqual(await lauf, { entscheidung: "frei" });
-  await weiter();
-  assert.equal(freigaben(aufrufe).length, 0);
+test("Speichert die Datenbank die Leitungsplaetze rechtzeitig, darf der Anruf starten und seine Plaetze bleiben belegt", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const { antwort, commitAusfuehren, belegtePlaetze } = await belegenMitGehaltenemCommit(t);
+  t.mock.timers.tick(FRIST_MS - 1);
+  await commitAusfuehren();
+  assert.deepEqual(await antwort, { entscheidung: "frei" });
+  assert.deepEqual(await belegtePlaetze(), BEIDE_PLAETZE);
 });
 
-test("Freigabe nach spaetem COMMIT scheitert: Antwort bleibt anbieter_voll, Fehler ohne Wurf protokolliert", { timeout: ZEITGRENZE_MS }, async (t) => {
-  t.mock.timers.enable({ apis: ["setTimeout"] });
-  t.after(() => t.mock.timers.reset());
-  const meldungGeschrieben = new EventEmitter();
-  let meldungenGeschrieben = 0;
-  const protokoll = t.mock.method(console, "error", () => {
-    meldungenGeschrieben += 1;
-    meldungGeschrieben.emit("aenderung", "meldung");
-  });
-  const { runner, aufrufe, zustand } = await runnerMitOffenemCommit({ freigabeFehler: true });
-  const lauf = makePostgresLeitungsplaetze(runner).belegenAusgehend(BELEGEN);
-  await bisCommitOffen(t, zustand);
-  t.mock.timers.tick(LEITUNGSPLATZ_DB_FRIST_MS);
-  assert.deepEqual(await lauf, { entscheidung: "anbieter_voll" });
-  t.mock.timers.reset();
-  zustand.commitFertig({ rows: [] });
-  await warteBis(t, { quellen: [zustand.ereignisse, meldungGeschrieben] }, () => freigaben(aufrufe).length > 0 && meldungenGeschrieben > 0);
-  assert.equal(freigaben(aufrufe).length, 1);
-  const meldungen = protokoll.mock.calls.map((c) => c.arguments.join(" "));
-  assert.ok(meldungen.some((m) => m.includes("Freigabe kaputt") && m.includes("[leitungsplaetze]")));
+test("Scheitert nach der Frist auch das Freigeben der Leitungsplaetze, bleibt der Anruf abgelehnt und Hermes laeuft weiter", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const { antwort, gestoert, commitAusfuehren, belegtePlaetze } = await belegenMitGehaltenemCommit(t, { stoerung: FREIGEBEN_SCHEITERT });
+  t.mock.timers.tick(FRIST_MS);
+  assert.deepEqual(await antwort, { entscheidung: "anbieter_voll" });
+  await commitAusfuehren();
+  assert.deepEqual(await belegtePlaetze(), BEIDE_PLAETZE);
+  await gestoert.beheben();
 });

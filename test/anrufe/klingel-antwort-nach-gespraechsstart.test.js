@@ -7,6 +7,8 @@ import { makePgTestStore, starteHermesAufTestdatenbank } from "../pg-helpers.js"
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { beinLegtAuf, elGewaehlt, initInhaltFuer } from "../gemeinsam/vorspann-fahrzeug.js";
 import { KLINGEL_WERKZEUG_TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
+import { uhrAnhalten, uhrVorstellen } from "../helpers/test-uhr.js";
+import { HALTEZEIT_MS, rundenDerAbfrage } from "../rueckfrage/zusammenfassung-bei-done-anruf.js";
 
 const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
@@ -286,23 +288,42 @@ function assertKlingelAntwortZugestellt(ergebnis) {
 
 test("Klingel-Antwort nach dem Gespraechsstart mit offenen Rueckfrage-Toren", async (ctx) => {
   await mitServer({ ...RUECKFRAGE_ENV, IN_CALL_CONSULT_ENABLED: "true" }, async (srv) => {
-    await ctx.test("K7+K1: fremde Abrufe bekommen nichts, der echte Abruf holt die spaete Klingel-Antwort ohne neue Rueckfrage", async (t) => {
-      const { callId, eventId, conversationId } = await gebundeneKlingelAntwortNachStart(srv, t);
+    await ctx.test("K7: ein Abruf mit falschem Werkzeug-Token wird abgelehnt, und die spaete Klingel-Antwort bleibt fuer den echten Abruf", async (t) => {
+      const { conversationId } = await gebundeneKlingelAntwortNachStart(srv, t);
 
-      const ohneToken = await abruf(srv, { conversationId, token: "falsches-werkzeug-token" });
-      assert.equal(ohneToken.status, HTTP_FORBIDDEN, ohneToken.text);
-      assert.ok(!enthaeltKlingelAntwort(ohneToken.text), ohneToken.text);
-      const ungebunden = await abruf(srv, { conversationId: "conv_7658_unbekannt" });
-      assert.equal(ungebunden.status, HTTP_NOT_FOUND, ungebunden.text);
-      assert.deepEqual(ungebunden.body, { error: "kein_laufender_anruf" });
-      const fremderMandant = await abruf(srv, { conversationId, tenantToken: FREMDES_MANDANTEN_TOKEN });
-      assert.equal(fremderMandant.status, HTTP_NOT_FOUND, fremderMandant.text);
-      assert.deepEqual(fremderMandant.body, { error: "kein_laufender_anruf" });
+      const fremd = await abruf(srv, { conversationId, token: "falsches-werkzeug-token" });
+
+      assert.equal(fremd.status, HTTP_FORBIDDEN, fremd.text);
+      assert.ok(!enthaeltKlingelAntwort(fremd.text), fremd.text);
+      assertKlingelAntwortZugestellt(await abruf(srv, { conversationId }));
+    });
+
+    await ctx.test("K7: ein Abruf fuer ein unbekanntes Gespraech findet keinen Anruf, und die spaete Klingel-Antwort bleibt fuer den echten Abruf", async (t) => {
+      const { conversationId } = await gebundeneKlingelAntwortNachStart(srv, t);
+
+      const fremd = await abruf(srv, { conversationId: "conv_7658_unbekannt" });
+
+      assert.equal(fremd.status, HTTP_NOT_FOUND, fremd.text);
+      assert.deepEqual(fremd.body, { error: "kein_laufender_anruf" });
+      assertKlingelAntwortZugestellt(await abruf(srv, { conversationId }));
+    });
+
+    await ctx.test("K7: ein Abruf mit dem Token eines anderen Mandanten findet keinen Anruf, und die spaete Klingel-Antwort bleibt fuer den echten Abruf", async (t) => {
+      const { conversationId } = await gebundeneKlingelAntwortNachStart(srv, t);
+
+      const fremd = await abruf(srv, { conversationId, tenantToken: FREMDES_MANDANTEN_TOKEN });
+
+      assert.equal(fremd.status, HTTP_NOT_FOUND, fremd.text);
+      assert.deepEqual(fremd.body, { error: "kein_laufender_anruf" });
+      assertKlingelAntwortZugestellt(await abruf(srv, { conversationId }));
+    });
+
+    await ctx.test("K1: der Abruf nach dem Gespraechsstart holt die spaete Klingel-Antwort, ohne eine neue Rueckfrage zu stellen", async (t) => {
+      const { callId, conversationId } = await gebundeneKlingelAntwortNachStart(srv, t);
 
       assertKlingelAntwortZugestellt(await abruf(srv, { conversationId }));
-      assert.equal((await rueckfragenVon(srv, callId)).length, 1, "der Abruf stellt keine neue Rueckfrage");
-      const ereignis = await naechstesEreignis(srv, { callId, nachEreignis: eventId });
-      assert.equal(ereignis, "none", "await_call_event liefert bis zur Frist kein weiteres Rueckfrage-Ereignis");
+
+      assert.equal((await rueckfragenVon(srv, callId)).length, 1);
     });
 
     await ctx.test("K2: die Klingel-Antwort wird genau einmal zugestellt, der zweite Abruf stellt wie heute eine neue Rueckfrage", async (t) => {
@@ -347,6 +368,21 @@ test("Klingel-Antwort nach dem Gespraechsstart mit offenen Rueckfrage-Toren", as
       assert.ok(ergebnis.body.answer.includes(KLINGEL_FRAGE), `der Abruf nennt die Klingelfrage, zu der die Antwort gehoert (${ergebnis.text})`);
       assert.equal((await rueckfragenVon(srv, ANRUF_ANTWORT_ZUR_BINDUNG)).length, 1, "der Abruf stellt keine neue Rueckfrage");
     });
+  });
+});
+
+test("K1: hat der Agent die spaete Klingel-Antwort geholt, wartet await_call_event die Haltezeit von 22 s ab und meldet dem Assistenten none", { timeout: ZEITGRENZE_MS }, async (t) => {
+  await mitServer({ ...RUECKFRAGE_ENV, IN_CALL_CONSULT_ENABLED: "true" }, async (srv) => {
+    const { callId, eventId, conversationId } = await gebundeneKlingelAntwortNachStart(srv, { after: () => {} });
+    assertKlingelAntwortZugestellt(await abruf(srv, { conversationId }));
+    await uhrAnhalten(srv);
+    const runden = await rundenDerAbfrage(srv, callId);
+
+    const ereignis = naechstesEreignis(srv, { callId, nachEreignis: eventId });
+    await runden.abwarten(t, 2);
+    await uhrVorstellen(srv, HALTEZEIT_MS);
+
+    assert.equal(await ereignis, "none");
   });
 });
 

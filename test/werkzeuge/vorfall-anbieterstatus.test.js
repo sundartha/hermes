@@ -2,11 +2,12 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { after, test } from "node:test";
 
+import { anbieterStoerungen } from "../../tools/deploy-weg/netz.mjs";
+import { antwortetNie, mitKurzerFrist } from "../gemeinsam/kurze-antwortfrist.mjs";
 import { skriptLauf } from "../gemeinsam/skript-lauf.js";
 
 const COMMIT = "e".repeat(40);
 const MINUTE = 60 * 1000;
-const ZEITGRENZE_MS = 120_000;
 const server = [];
 
 after(() => {
@@ -28,7 +29,6 @@ function dienstStarten(behandeln) {
 
 function statusDienst(verhalten) {
   return dienstStarten((_anfrage, _roh, rueckgabe) => {
-    if (verhalten === "haengt") return;
     if (verhalten === "503") {
       rueckgabe.writeHead(503, { "content-type": "application/json" });
       return rueckgabe.end(JSON.stringify({ status: { indicator: "major" } }));
@@ -64,9 +64,8 @@ async function aufrufen({ telnyx = "none", elevenlabs = "none", anlass = "nachtl
     STATUS_ELEVENLABS_URL: `http://127.0.0.1:${elevenPort}/api/v2/status.json`,
   };
   const argumente = ["tools/deploy-weg.mjs", "hoertest", "--anlass", anlass, "--commit", COMMIT, "--teile", ""];
-  const start = Date.now();
   const { status: code } = await skriptLauf("deploy-weg hoertest", ["node", ...argumente], { env });
-  return { empfangen, schreibend, code, dauer: Date.now() - start };
+  return { empfangen, schreibend, code };
 }
 
 const OHNE = "Anbieter meldet gerade Störung";
@@ -107,13 +106,19 @@ test("Status none, andere Stufe oder kaputte Antwort: keine Anbieterzeile, Text 
   }
 });
 
-test("Statusseite antwortet nicht: Meldung kommt trotzdem, ohne Anbieterzeile, sobald die Frist von 5 s abgelaufen ist", { timeout: ZEITGRENZE_MS }, async () => {
-  const { empfangen, code, dauer } = await aufrufen({ telnyx: "haengt", elevenlabs: "major" });
-  assert.equal(code, 0);
-  assert.equal(empfangen.length, 1);
-  assert.ok(!empfangen[0].text.includes("Telnyx"));
-  assert.ok(empfangen[0].text.includes("ElevenLabs"));
-  assert.ok(dauer >= 4500, `Frist zu kurz: ${dauer}`);
+test("Antwortet eine Statusseite 5 Sekunden lang nicht, gilt ihr Anbieter nicht als gestört, und die Störung des anderen wird trotzdem genannt", async (t) => {
+  t.mock.method(globalThis, "fetch", async (adresse, init) =>
+    adresse === "https://status.telnyx.example" ? antwortetNie(adresse, init) : Response.json({ status: { indicator: "major" } }),
+  );
+  let gestoert;
+  const fristen = await mitKurzerFrist(async () => {
+    gestoert = await anbieterStoerungen([
+      { name: "Telnyx", url: "https://status.telnyx.example" },
+      { name: "ElevenLabs", url: "https://status.elevenlabs.example" },
+    ]);
+  });
+  assert.deepEqual(gestoert, ["ElevenLabs"]);
+  assert.deepEqual(fristen, [5000, 5000], "jede Statusseite hat 5 Sekunden Zeit");
 });
 
 test("Entprellt: auch bei Störung geht keine Meldung raus, das Issue bleibt ein Ersetzen", async () => {

@@ -28,7 +28,7 @@ export function baueErsatz({ vorher = {}, cpu = () => CPU_PROZENT, setzen, statu
   };
   const wege = {
     [`POST ${SETZEN_PFAD}`]: setzen ?? setze,
-    "GET /status": () => status({ cpu: cpu(), offeneAnfragen: 0, ...werte, gescheiterteAuflegebefehle: auflegebefehle.gescheitert, commit, unbekanntePfade: [], fehlerVonHermes: [] }),
+    "GET /status": () => status({ cpu: cpu(), offeneAnfragen: 0, ...werte, gescheiterteAuflegebefehle: auflegebefehle.gescheitert, commit, unbekanntePfade: [], startkennung: "start-des-ersatzes", fehlerVonHermes: [] }),
   };
   return {
     aufrufe,

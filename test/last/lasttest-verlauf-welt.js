@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { fristImKindUmgebung } from "../gemeinsam/frist-im-kind.mjs";
 import { neuerTempOrdner } from "../gemeinsam/temp-ordner.mjs";
 import { artJobs, ladeLasttest, lastlaufSchritt, umgebungImSchritt, VON_HAND } from "../helpers/lasttest-reihe.js";
 import { bashSchritt, GRUEN, laeuft, ROT, runnerUmgebung } from "../helpers/workflow-ausdruck.js";
@@ -18,6 +19,7 @@ const DIESER_LAUF = 4711;
 const HERMES = 1000;
 const FORK = 2000;
 const HEX = 16;
+const FRIST_DES_VERLAUFS_MS = 120_000;
 const SPALTEN = {
   letzter: /letzter Lauf/i,
   durchschnitt: /Durchschnitt der letzten/i,
@@ -95,7 +97,7 @@ function legeErgebnisDiesesLaufsAb({ ordner, datei, art, dieser }) {
   for (const [name, inhalt] of Object.entries(dateienDesLaufs({ art, commit: COMMIT }, dieser))) writeFileSync(join(ziel, name), inhalt);
 }
 
-function bereiteRunnerVor({ ordner, artefakte, github, fristMs, skriptStuerztAb }) {
+function bereiteRunnerVor({ ordner, artefakte, github, fristLaeuftBeimHaengenAb, skriptStuerztAb }) {
   const artefakteDatei = join(ordner, "artefakte.json");
   writeFileSync(artefakteDatei, JSON.stringify(wieGithubSieNennt(artefakte)));
   const seite = join(ordner, "seite.md");
@@ -114,7 +116,7 @@ function bereiteRunnerVor({ ordner, artefakte, github, fristMs, skriptStuerztAb 
     TEST_ARTEFAKTE_DATEI: artefakteDatei,
     TEST_GITHUB: github,
     TEST_LAUF_TOKEN: LAUF_TOKEN,
-    ...(fristMs === undefined ? {} : { VERLAUF_FRIST_MS: String(fristMs) }),
+    ...(fristLaeuftBeimHaengenAb ? fristImKindUmgebung(FRIST_DES_VERLAUFS_MS) : {}),
   };
   return { seite, umgebungFuer: (ausDemAblauf) => runnerUmgebung({ ...vomRunner, ...ausDemAblauf, ...vomTest }) };
 }
@@ -146,7 +148,7 @@ async function fuehreSchritteAus(schritte, { ordner, umgebungFuer }) {
   return { enden, hochgeladen };
 }
 
-export async function zeigeVerlauf({ art = "last", vorher = [], andereArten = {}, dieser, lastlauf = GRUEN, github = "antwortet", fristMs, skriptStuerztAb = false }) {
+export async function zeigeVerlauf({ art = "last", vorher = [], andereArten = {}, dieser, lastlauf = GRUEN, github = "antwortet", fristLaeuftBeimHaengenAb = false, skriptStuerztAb = false }) {
   const ablauf = ladeLasttest();
   const job = jobFuer(ablauf, art);
   const ordner = neuerTempOrdner();
@@ -156,7 +158,7 @@ export async function zeigeVerlauf({ art = "last", vorher = [], andereArten = {}
   const datei = umgebungImSchritt({ ablauf, job, schritt: messung }, lage).ERGEBNIS_DATEI;
   legeErgebnisDiesesLaufsAb({ ordner, datei, art, dieser });
   const artefakte = Object.entries({ ...andereArten, [art]: vorher }).flatMap(([name, laeufe]) => laeufe.map((lauf, stelle) => alsArtefakt(lauf, stelle, name)));
-  const { seite, umgebungFuer } = bereiteRunnerVor({ ordner, artefakte, github, fristMs, skriptStuerztAb });
+  const { seite, umgebungFuer } = bereiteRunnerVor({ ordner, artefakte, github, fristLaeuftBeimHaengenAb, skriptStuerztAb });
 
   const danach = job.steps.slice(job.steps.indexOf(messung) + 1).filter((schritt) => (schritt.run || laedtHoch(schritt)) && laeuft(schritt.if, lage, lastlauf));
   assert.ok(danach.some(({ run }) => run), `nach dem Lastlauf ${art} läuft ein Schritt, der den Verlauf auf die Seite des Jobs schreibt`);

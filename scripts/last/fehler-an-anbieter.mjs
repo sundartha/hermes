@@ -9,16 +9,15 @@ const NICHT_GEMESSEN = "nicht gemessen";
 
 export async function leseFehlerVonHermes({ abfrage, ersatz, uhr }) {
   const { wert } = await abwarten({ uhr, taktMs: TAKT_MS, schutzgrenzeMs: LESE_FRIST_MS }, async () => (await frageErsatz({ abfrage, ersatz })).status);
-  return Array.isArray(wert?.fehlerVonHermes) ? wert.fehlerVonHermes : undefined;
+  const { startkennung, fehlerVonHermes: fehler } = wert ?? {};
+  return typeof startkennung === "string" && Array.isArray(fehler) ? { startkennung, fehler } : undefined;
 }
 
 const anzahlIn = (fehler, { pfad, antwort }) => fehler.find((einer) => einer.pfad === pfad && einer.antwort === antwort)?.anzahl ?? 0;
 
 export function neueFehlerVonHermes(vorher, nachher) {
-  if (vorher === undefined || nachher === undefined) return undefined;
-  const neuGestartet = vorher.some((fehler) => anzahlIn(nachher, fehler) < fehler.anzahl);
-  if (neuGestartet) return undefined;
-  return nachher.map((fehler) => ({ ...fehler, anzahl: fehler.anzahl - anzahlIn(vorher, fehler) })).filter(({ anzahl }) => anzahl > 0);
+  if (vorher === undefined || nachher === undefined || vorher.startkennung !== nachher.startkennung) return undefined;
+  return nachher.fehler.map((fehler) => ({ ...fehler, anzahl: fehler.anzahl - anzahlIn(vorher.fehler, fehler) })).filter(({ anzahl }) => anzahl > 0);
 }
 
 const mit503 = ({ antwort }) => antwort === NICHT_VERFUEGBAR;
