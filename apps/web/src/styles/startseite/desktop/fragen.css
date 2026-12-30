@@ -370,7 +370,7 @@
 
   [data-fassung="desktop"] .fragen-rechts {
     align-self: center;
-    padding: calc(0.4 * var(--innen)) var(--rand) calc(100lvh - 100svh + 0.6 * var(--innen));
+    padding: calc(0.4 * var(--innen)) var(--rand) calc(0.6 * var(--innen));
   }
 }
 

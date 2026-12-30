@@ -2,8 +2,8 @@ const EIN_HALT_GENUEGT = 0.1;
 const RUNDUNG_PX = 2;
 const HALB = 2;
 
-export function zoneAus({ von, bis, letzter, hoehe }) {
-  if (bis - von > EIN_HALT_GENUEGT * hoehe) return [von, bis];
+export function zoneAus({ von, bis, letzter, hoehe, spiel = 0 }) {
+  if (bis - von > Math.max(EIN_HALT_GENUEGT * hoehe, spiel + RUNDUNG_PX)) return [von, bis];
   const halt = letzter ? bis : (von + bis) / HALB;
   return [halt, halt];
 }
