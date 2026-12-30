@@ -14,7 +14,6 @@ import {
 } from "../../src/kundenkonto/web-auth.js";
 import { makeSelfServiceRoutes } from "../../src/kundenkonto/routen/self-service-routes.js";
 import { abgleichMitAbos, stripeAbo } from "../helpers/abo-abgleich-mit-liste.js";
-import { PLAN_CATALOG } from "../../src/begriffe/plans.ts";
 import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
@@ -116,7 +115,6 @@ async function setup({ activated = false } = {}) {
   const billingSpy = {};
   const app = express();
   app.use(express.json());
-  app.get("/api/plans", (_req, res) => res.json(PLAN_CATALOG));
   app.use(
     makeSelfServiceRoutes({
       store,
@@ -164,26 +162,6 @@ async function seedVoiceMinute(store, tenantId, quantity) {
     occurredAt: USAGE_OCCURRED_AT,
   });
 }
-
-test("(1) GET /api/plans (pre-Auth) liefert den Katalog ohne PII", async () => {
-  const s = await setup();
-  try {
-    const res = await request("GET", `${s.base}/api/plans`);
-    assert.equal(res.status, 200);
-    const plans = JSON.parse(res.body);
-    assert.equal(plans.length, 3);
-    assert.deepEqual(
-      plans.map((p) => p.slug),
-      ["starter", "plus", "business"],
-    );
-    assert.equal(
-      plans.every((p) => p.currency === "eur"),
-      true,
-    );
-  } finally {
-    await s.close();
-  }
-});
 
 test("(2) /state vor Abo -> kein Plan, kein quota, keine Nummer, keine Karte", async () => {
   const s = await setup({ activated: true });

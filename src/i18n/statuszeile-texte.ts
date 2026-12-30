@@ -18,7 +18,7 @@ export interface StatuszeilenTexte {
   nummer: (e164: string) => string;
   nummerWirdEingerichtet: string;
   keineNummer: string;
-  minuten: (anzahl: number) => string;
+  gespraechszeit: (prozent: number) => string;
   keineMinuten: string;
   naechsterSchritt: (text: string) => string;
   kontakt: (adresse: string) => string;
@@ -44,7 +44,7 @@ const EN: StatuszeilenTexte = {
   nummer: (e164) => `Number ${e164}`,
   nummerWirdEingerichtet: "Number being set up",
   keineNummer: "No number",
-  minuten: (anzahl) => `${String(anzahl)} minutes left`,
+  gespraechszeit: (prozent) => `${String(prozent)}% of talk time left`,
   keineMinuten: "No minutes",
   naechsterSchritt: (text) => `Next: ${text}`,
   kontakt: (adresse) => `Contact: ${adresse}`,
@@ -70,7 +70,7 @@ const DE: StatuszeilenTexte = {
   nummer: (e164) => `Nummer ${e164}`,
   nummerWirdEingerichtet: "Nummer wird eingerichtet",
   keineNummer: "Keine Nummer",
-  minuten: (anzahl) => `${String(anzahl)} Minuten übrig`,
+  gespraechszeit: (prozent) => `${String(prozent)} % der Gesprächszeit übrig`,
   keineMinuten: "Keine Minuten",
   naechsterSchritt: (text) => `Nächster Schritt: ${text}`,
   kontakt: (adresse) => `Kontakt: ${adresse}`,

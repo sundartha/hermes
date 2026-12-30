@@ -2,14 +2,14 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 
-import { makeStripeWebhookRoute } from "../../src/routes/stripe-webhook.ts";
 import { STRIPE_ROUTEN_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
+import { stripeRouteMitVerarbeitung } from "../gemeinsam/stripe-route-mit-verarbeitung.js";
 import { makePgStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
+import { KONTINGENT_JE_TARIF } from "../helpers/freie-minuten.js";
 import { stripeAboAttrappe } from "../helpers/stripe-abo-attrappe.js";
 import { jetztMs } from "../../src/utils/zeitquelle.ts";
 
 const HTTP_OK = 200;
-const HTTP_UNAVAILABLE = 503;
 const MS_JE_SEKUNDE = 1_000;
 const STARTER_PREIS = "price_starter_stripe_suche";
 const STRIPE_KONFIG = Object.freeze({
@@ -17,11 +17,13 @@ const STRIPE_KONFIG = Object.freeze({
   stripeWebhookSecret: STRIPE_ROUTEN_GEHEIMNIS,
   stripeStarterPriceId: STARTER_PREIS,
   stripeBusinessPriceId: "price_business_stripe_suche",
+  minutenJeTarif: KONTINGENT_JE_TARIF,
 });
 const PERIODENBEGINN = 1_893_456_000;
 const PERIODENENDE = 1_896_134_400;
 const ZEILE_SQL = `SELECT abo_zustand, stripe_plan_slug, stripe_subscription_id, stripe_payment_method_id, kyc_level, suspended_at
   FROM tenant WHERE id = $1`;
+const OFFEN_SQL = "SELECT gelesen_am FROM stripe_kunde_abgleich WHERE kunde = $1";
 const KUNDENSUCHE = /WHERE\s+stripe_customer_id\s*=/i;
 const ABO_LESEN = /^\s*SELECT\b[\s\S]*\babo_zustand\b[\s\S]*\bFROM\s+tenant\s+WHERE\s+id\s*=/i;
 const ABO_SCHREIBEN = /^\s*UPDATE\s+tenant\s+SET\b/i;
@@ -96,7 +98,6 @@ function signiert(meldung) {
 
 async function meldungAn(speicher, meldung, { abos = [] } = {}) {
   const { rumpf, signatur } = signiert(meldung);
-  const audits = [];
   const statusWechsel = [];
   const antwort = {};
   const res = {
@@ -110,13 +111,13 @@ async function meldungAn(speicher, meldung, { abos = [] } = {}) {
       return this;
     },
   };
-  const route = makeStripeWebhookRoute({
+  const { route, eineMinuteVergeht } = stripeRouteMitVerarbeitung({
     mandantFuerStripeKunde: (kunde) => speicher.findTenantByCustomer(kunde),
     config: { billing: STRIPE_KONFIG, server: { publicUrl: "https://hermes.stripe-suche.invalid" } },
     store: speicher,
     messaging: null,
     sendeAlarm: () => {},
-    audit: (aktion, _req, detail) => audits.push(`${aktion} ${detail}`),
+    audit: () => {},
     billing: stripeAboAttrappe((kunde) => abos.filter((abo) => abo.customer === kunde)),
     accounts: { setStatus: async (tenant, status) => statusWechsel.push([tenant, status]) },
     sessions: { invalidateByTenant: async () => {} },
@@ -126,12 +127,10 @@ async function meldungAn(speicher, meldung, { abos = [] } = {}) {
     auditStore: { record: async () => {} },
   });
   await route({ rawBody: Buffer.from(rumpf), headers: { "stripe-signature": signatur } }, res);
-  return { ...antwort, audits, statusWechsel };
+  return { ...antwort, statusWechsel, eineMinuteVergeht };
 }
 
-const fehlerausgabeMitschreiben = (t) => t.mock.method(console, "error", () => {});
-const protokolliert = (fehlerausgabe, teil) =>
-  fehlerausgabe.mock.calls.some(({ arguments: teile }) => teile.map(String).join(" ").includes(teil));
+const fehlerausgabeStumm = (t) => t.mock.method(console, "error", () => {});
 
 test("Stripe-Kundennummer von B gesetzt, nachdem A gestartet ist: die Meldung an A schreibt Abo, Tarif und Zahlart aus Stripe in die Zeile", async () => {
   const { tenant, kunde } = neuerName("nachher");
@@ -145,7 +144,6 @@ test("Stripe-Kundennummer von B gesetzt, nachdem A gestartet ist: die Meldung an
 
   assert.equal(antwort.status, HTTP_OK);
   assert.deepEqual(antwort.koerper, { received: true });
-  assert.ok(!antwort.audits.some((eintrag) => eintrag.includes("no_tenant")), `A kennt den Kunden, Audit: ${antwort.audits.join(" | ")}`);
   const danach = await zeile(tenant);
   assert.equal(danach.abo_zustand, "aktiv");
   assert.equal(danach.stripe_plan_slug, "starter");
@@ -160,7 +158,7 @@ test("Kunde von B erst nach dem Start von A angelegt: eine Meldung aktiv an A sc
 
   const antwort = await meldungAn(a, ereignis("evt_neu_aktiv", kunde), { abos: [stripeAbo({ id: `sub_${kunde}`, kunde })] });
 
-  assert.equal(antwort.status, HTTP_OK, "keine Wiederholungsschleife mit 503");
+  assert.equal(antwort.status, HTTP_OK);
   assert.deepEqual(antwort.koerper, { received: true });
   const danach = await zeile(tenant);
   assert.equal(danach.kyc_level, "card");
@@ -218,8 +216,8 @@ test("Auf tenant.stripe_customer_id liegt der Index tenant_stripe_customer_idx",
   assert.equal(rows.length, 1);
 });
 
-test("Zwei Zeilen mit derselben Kundennummer: Hermes wendet nichts an, protokolliert Kundennummer mehrfach und antwortet 503", async (t) => {
-  const fehlerausgabe = fehlerausgabeMitschreiben(t);
+test("Zwei Zeilen mit derselben Kundennummer: Hermes nimmt die Meldung an, wendet sie auf keinen der beiden an und behält den Kunden offen", async (t) => {
+  fehlerausgabeStumm(t);
   const { kunde } = neuerName("doppelt");
   const erster = neuerName("doppelt_eins").tenant;
   const zweiter = neuerName("doppelt_zwei").tenant;
@@ -229,16 +227,16 @@ test("Zwei Zeilen mit derselben Kundennummer: Hermes wendet nichts an, protokoll
 
   const antwort = await meldungAn(a, ereignis("evt_doppelt", kunde), { abos: [stripeAbo({ id: `sub_${kunde}`, kunde })] });
 
-  assert.equal(antwort.status, HTTP_UNAVAILABLE);
-  assert.deepEqual(antwort.koerper, { error: "event_not_applied" });
-  assert.ok(protokolliert(fehlerausgabe, "Kundennummer mehrfach"), "das Log nennt die doppelte Kundennummer");
+  assert.equal(antwort.status, HTTP_OK, "die Meldung ist gespeichert, Stripe muss sie nicht erneut zustellen");
+  await antwort.eineMinuteVergeht();
   assert.equal((await zeile(erster)).abo_zustand, null);
   assert.equal((await zeile(zweiter)).abo_zustand, null);
   assert.deepEqual(antwort.statusWechsel, [], "kein Konto wird aktiviert");
+  assert.deepEqual((await gemeinsam.query(OFFEN_SQL, [kunde])).rows, [{ gelesen_am: null }], "der Kunde bleibt offen, Hermes versucht es weiter");
 });
 
-test("Ist das Abo des Kunden nicht lesbar, antwortet die Meldung 503 und abo_zustand bleibt unverändert", async (t) => {
-  fehlerausgabeMitschreiben(t);
+test("Ist das Abo des Kunden nicht lesbar, bleibt abo_zustand unverändert, und eine Minute später schaltet Hermes ihn selbst frei", async (t) => {
+  fehlerausgabeStumm(t);
   const { tenant, kunde } = neuerName("lesen_kaputt");
   await kundeEintragen(tenant, { stripe_customer_id: kunde, abo_zustand: "zahlung_offen" });
   const zustand = { kaputt: false };
@@ -252,18 +250,21 @@ test("Ist das Abo des Kunden nicht lesbar, antwortet die Meldung 503 und abo_zus
   const antwort = await meldungAn(a, ereignis("evt_lesen_kaputt", kunde), { abos: [stripeAbo({ id: `sub_${kunde}`, kunde })] });
   zustand.kaputt = false;
 
-  assert.equal(antwort.status, HTTP_UNAVAILABLE, "Stripe stellt die Meldung erneut zu");
-  assert.deepEqual(antwort.koerper, { error: "event_not_applied" });
+  assert.equal(antwort.status, HTTP_OK, "die Meldung ist gespeichert, Stripe muss sie nicht erneut zustellen");
   assert.equal((await zeile(tenant)).abo_zustand, "zahlung_offen");
   assert.deepEqual(antwort.statusWechsel, []);
+
+  await antwort.eineMinuteVergeht();
+  assert.equal((await zeile(tenant)).abo_zustand, "aktiv");
+  assert.deepEqual(antwort.statusWechsel, [[tenant, "active"]]);
 });
 
 for (const { stripeStatus, art, vorher, nachher } of [
   { stripeStatus: "active", art: "customer.subscription.updated", vorher: "zahlung_offen", nachher: "aktiv" },
   { stripeStatus: "paused", art: "customer.subscription.paused", vorher: "aktiv", nachher: "zahlung_offen" },
 ]) {
-  test(`Meldet Stripe ${stripeStatus} und scheitert das Schreiben des Abos eines Kunden, den B angelegt hat, antwortet die Meldung 503; nach der erneuten Zustellung steht ${nachher}`, async (t) => {
-    fehlerausgabeMitschreiben(t);
+  test(`Meldet Stripe ${stripeStatus} und scheitert das Schreiben des Abos eines Kunden, den B angelegt hat, bleibt ${vorher}, und eine Minute später steht durch Hermes selbst ${nachher}`, async (t) => {
+    fehlerausgabeStumm(t);
     const { tenant, kunde } = neuerName("schreiben_kaputt");
     const zustand = { kaputt: false };
     const a = await instanz(
@@ -280,12 +281,10 @@ for (const { stripeStatus, art, vorher, nachher } of [
     const antwort = await meldungAn(a, meldung, { abos });
     zustand.kaputt = false;
 
-    assert.equal(antwort.status, HTTP_UNAVAILABLE);
-    assert.deepEqual(antwort.koerper, { error: "event_not_applied" });
+    assert.equal(antwort.status, HTTP_OK, "die Meldung ist gespeichert, Stripe muss sie nicht erneut zustellen");
     assert.equal((await zeile(tenant)).abo_zustand, vorher);
 
-    const erneut = await meldungAn(a, meldung, { abos });
-    assert.equal(erneut.status, HTTP_OK);
+    await antwort.eineMinuteVergeht();
     assert.equal((await zeile(tenant)).abo_zustand, nachher);
   });
 }

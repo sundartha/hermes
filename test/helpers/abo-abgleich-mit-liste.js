@@ -1,4 +1,5 @@
 import { aboAbgleichen } from "../../src/billing/eingang.ts";
+import { KONTINGENT_JE_TARIF } from "./freie-minuten.js";
 
 export const PREIS_JE_TARIF = Object.freeze({ starter: "price_test_starter", business: "price_test_business" });
 
@@ -8,6 +9,7 @@ export const ABGLEICH_KONFIG = Object.freeze({
   billing: Object.freeze({
     stripeStarterPriceId: PREIS_JE_TARIF.starter,
     stripeBusinessPriceId: PREIS_JE_TARIF.business,
+    minutenJeTarif: KONTINGENT_JE_TARIF,
   }),
 });
 

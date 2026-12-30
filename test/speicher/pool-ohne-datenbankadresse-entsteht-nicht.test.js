@@ -5,7 +5,6 @@ import express from "express";
 import pg from "pg";
 
 import { config } from "../../src/config.ts";
-import { hauptPoolOptionen } from "../../src/utils/pg-pool.ts";
 import { wireWebLogin } from "../../src/wiring/web-login.js";
 import { BASE_ENV, ROOT, makeConfigOverrides, tempDataDir } from "../helpers.js";
 import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
@@ -96,7 +95,7 @@ test("Speicher ohne Datenbankadresse: oeffneSpeicher bricht mit DATABASE_URL ab 
   assert.deepEqual(pools, [], "erwartet: ohne Datenbankadresse entsteht kein pg.Pool");
 });
 
-test("Speicher mit Datenbankadresse: genau ein Pool mit den Optionen des Haupt-Pools", { timeout: ZEITGRENZE_MS }, async () => {
+test("Speicher mit Datenbankadresse: genau ein Pool mit dieser Adresse, höchstens 6 Verbindungen, 10 s Frist für den Aufbau und 30 s je Anweisung", { timeout: ZEITGRENZE_MS }, async () => {
   const { ausgabe, pools } = await speicherOeffnenImKind(ADRESSE);
-  assert.deepEqual(pools, [hauptPoolOptionen(ADRESSE)], `erwartet: genau ein Pool mit hauptPoolOptionen der Adresse:\n${ausgabe}`);
+  assert.deepEqual(pools, [{ connectionString: ADRESSE, max: 6, connectionTimeoutMillis: 10_000, statement_timeout: 30_000 }], `erwartet: genau ein Pool mit diesen Optionen:\n${ausgabe}`);
 });

@@ -106,9 +106,9 @@ const SERVER_PAGE = Object.freeze({ headers: { "Content-Type": "text/html; chars
 export const READY_TO_PAY = json(HTTP.ok, { bereit: true });
 export const DONE = json(HTTP.ok, { status: "done" });
 export const PLAN_PRICES = json(HTTP.ok, [
-  { slug: "starter", name: "Starter", amountCents: 511, currency: "eur", cadence: "month", includedMinutes: 30 },
-  { slug: "plus", name: "Plus", amountCents: 811, currency: "eur", cadence: "month", includedMinutes: 60 },
-  { slug: "business", name: "Pro", amountCents: 1031, currency: "eur", cadence: "month", includedMinutes: 120 },
+  { slug: "starter", name: "Starter", amountCents: 511, currency: "eur", cadence: "month", talkTimeRatio: 1, numberCount: 1, featured: false },
+  { slug: "plus", name: "Plus", amountCents: 811, currency: "eur", cadence: "month", talkTimeRatio: 2.5, numberCount: 1, featured: true },
+  { slug: "business", name: "Pro", amountCents: 1031, currency: "eur", cadence: "month", talkTimeRatio: 5, numberCount: 1, featured: false },
 ]);
 export const NOT_ACTIVATED = json(HTTP.forbidden, { error: "tenant_not_active" });
 export const upgradePreview = (amountCents, prorationDate, creditCents = 0) => json(HTTP.ok, { amountCents, creditCents, currency: "eur", prorationDate });

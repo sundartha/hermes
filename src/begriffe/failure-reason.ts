@@ -52,6 +52,8 @@ export const AT_CAPACITY = "at-capacity";
 
 export const CONTENT_GUARDRAIL = "content-guardrail";
 export const PROVIDER_ERROR = "provider-error";
+export const CAP_FAILURE_REASON = "max-duration-cap";
+export const BUDGET_FAILURE_REASON = "budget-exhausted";
 
 const GUARDRAIL_MARK = /guardrail/i;
 const PROVIDER_FAILED_STATUS = "failed";
@@ -81,6 +83,14 @@ export const FAILURE_REASON_BASE_TOKENS = Object.freeze([
   UNREACHABLE,
   RESULT_UNKNOWN,
   AT_CAPACITY,
+]);
+
+export const GRUENDE_NACH_ABHEBEN = Object.freeze([
+  ...FAILURE_REASON_BASE_TOKENS,
+  PROVIDER_ERROR,
+  CONTENT_GUARDRAIL,
+  CAP_FAILURE_REASON,
+  BUDGET_FAILURE_REASON,
 ]);
 
 const SOURCE_START = "start";

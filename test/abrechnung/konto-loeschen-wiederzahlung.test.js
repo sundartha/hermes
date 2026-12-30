@@ -2,6 +2,7 @@ import { test, before } from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import express from "express";
+import { stripeKundenWarteschlangeFuer } from "../gemeinsam/stripe-kunden-warteschlange.js";
 import { importNachUmgebung } from "../gemeinsam/umgebung-import.js";
 import anfrageMitFrist from "../gemeinsam/anfrage-mit-frist.mjs";
 import request from "../gemeinsam/testserver-anfrage.mjs";
@@ -180,7 +181,8 @@ async function hermesStarten({ db, store, runner }) {
   const app = express();
   installGlobalMiddleware({ app, config });
   const laeufe = new Map();
-  const { zeitplaeneAnmelden } = await wireWebLogin({
+  const mitWarteschlange = await stripeKundenWarteschlangeFuer(wireWebLogin);
+  const { zeitplaeneAnmelden, arbeiteStripeKundenAb } = await mitWarteschlange({
     sendeAlarm: () => {},
     app,
     config,
@@ -200,6 +202,7 @@ async function hermesStarten({ db, store, runner }) {
   });
   return {
     basis: `${LOKAL}${server.address().port}`,
+    arbeiteStripeKundenAb,
     lauf: async (name) => {
       const lauf = laeufe.get(name);
       assert.equal(typeof lauf, "function", `wireWebLogin meldet den Zeitplan ${name} an`);
@@ -247,18 +250,24 @@ function mitHermes(ablauf) {
     const store = makePgStoreMitSperre(runner);
     await store.init();
     const hermes = await hermesStarten({ db, store, runner });
+    const melde = async (ereignis) => {
+      const antwort = await signiertSenden(hermes.basis, ereignis);
+      await hermes.arbeiteStripeKundenAb();
+      return antwort;
+    };
     try {
       await kundeMitAboUndNummer({ db, store, runner });
       return await ablauf({
         db,
         anbieter,
         basis: hermes.basis,
+        melde,
         anmelden: async () => {
           const { id } = await webAuth.makeSessions(runner).create({ sub: SUB, tenantId: TENANT, ttlSeconds: SITZUNG_TTL_S });
           return `${webAuth.SESSION_COOKIE_NAME}=${encodeURIComponent(webAuth.signValue(id, WEB_SITZUNGS_GEHEIMNIS))}`;
         },
         sende: async (ereignis) => {
-          const antwort = await signiertSenden(hermes.basis, ereignis);
+          const antwort = await melde(ereignis);
           assert.equal(antwort.status, HTTP_OK, `der Stripe-Webhook nimmt ${ereignis.type} an`);
         },
         abgleich: async (ereignisse) => {
@@ -359,7 +368,7 @@ test("Meldet Stripe eine Zahlung, während WorkOS gerade die Anmeldung des Kunde
     let zahlungsmeldung;
     h.anbieter.waehrendWorkosLoescht(async () => {
       h.anbieter.setzeAbos([stripeAbo({ id: ERSTES_ABO, status: "canceled" }), stripeAbo({ id: NEUES_ABO })]);
-      zahlungsmeldung = signiertSenden(h.basis, checkoutBezahlt());
+      zahlungsmeldung = h.melde(checkoutBezahlt());
       await Promise.race([zahlungsmeldung, verstrichen(GEGENSEITE_DARF_ARBEITEN_MS)]);
     });
 

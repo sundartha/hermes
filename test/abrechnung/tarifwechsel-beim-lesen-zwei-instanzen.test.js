@@ -5,7 +5,7 @@ import { jetztMs } from "../../src/utils/zeitquelle.ts";
 import { STRIPE_ROUTEN_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import { PLAN_PRICE_BOOT_ENV } from "../helpers.js";
 import { aboGemeldet, ABOS_LESEN, kaufGemeldet } from "../helpers/kauf-ohne-anmeldung-anbieter.js";
-import { aufbau, KUNDE, melde, SPERREN_ABLAUFEN_LASSEN } from "../helpers/kauf-ohne-anmeldung-zwei-instanzen.js";
+import { aufbau, bisVerarbeitet, KUNDE, melde, meldeUndVerarbeite, SPERREN_ABLAUFEN_LASSEN } from "../helpers/kauf-ohne-anmeldung-zwei-instanzen.js";
 import { signiertSenden } from "../helpers/stripe-meldung-senden.js";
 import { warteBis } from "../pg-helpers.js";
 
@@ -35,7 +35,7 @@ async function meldungBeimLesen(t, welt) {
 async function kundeMitStarter(t) {
   const welt = await aufbau(t);
   if (!welt) return null;
-  assert.equal((await melde(welt.b, kaufGemeldet(welt.kauf))).status, HTTP_OK);
+  assert.equal((await meldeUndVerarbeite(t, welt, { an: welt.b, ereignis: kaufGemeldet(welt.kauf) })).status, HTTP_OK);
   assert.deepEqual(await tarifVon(welt), ["starter"]);
   return welt;
 }
@@ -49,10 +49,12 @@ test("Die Uhr des lesenden Servers geht zehn Minuten vor, der Tarif wechselt bei
   const lesen = anbieter.anhalten(ABOS_LESEN, { nachAusfuehrung: true });
   const vorgehend = { basis: a.localUrl, pfad: "/webhooks/stripe", geheimnis: STRIPE_ROUTEN_GEHEIMNIS, jetztMs: jetztMs() + ZEHN_MINUTEN_MS };
   const ersteMeldung = signiertSenden(vorgehend, aboGemeldet(kauf));
-  await Promise.race([lesen.angekommen, ersteMeldung]);
+  await lesen.angekommen;
   const zweiteMeldung = await meldungBeimLesen(t, welt).finally(lesen.weiter);
 
   assert.deepEqual([(await ersteMeldung).status, (await zweiteMeldung.antwort).status], [HTTP_OK, HTTP_OK], `--- A ---\n${a.stdout}\n--- B ---\n${b.stdout}`);
+  await bisVerarbeitet(t, welt);
+  await a.stop();
   assert.deepEqual(await tarifVon(welt), ["business"]);
 });
 
@@ -62,14 +64,15 @@ test("Ein Server wartet so lange auf Stripe, dass seine Sperre abläuft, und der
   const { a, b, sql, anbieter, kauf } = welt;
   const lesen = anbieter.anhalten(ABOS_LESEN, { nachAusfuehrung: true });
   const ersteMeldung = melde(a, aboGemeldet(kauf));
-  await Promise.race([lesen.angekommen, ersteMeldung]);
+  await lesen.angekommen;
   await sql(SPERREN_ABLAUFEN_LASSEN);
 
   wechseltZuPro(welt);
-  assert.equal((await melde(b, aboGemeldet(kauf))).status, HTTP_OK);
+  assert.equal((await meldeUndVerarbeite(t, welt, { an: b, ereignis: aboGemeldet(kauf) })).status, HTTP_OK);
   assert.deepEqual(await tarifVon(welt), ["business"], "der andere Server hat Pro übernommen");
   lesen.weiter();
 
   assert.equal((await ersteMeldung).status, HTTP_OK);
+  await a.stop();
   assert.deepEqual(await tarifVon(welt), ["business"]);
 });

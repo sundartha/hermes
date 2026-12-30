@@ -2,10 +2,12 @@ import express from "express";
 
 import { config } from "../../src/config.ts";
 import { sendeVorfall } from "../../src/anrufe/eingang.ts";
+import { makeMemoryQueue } from "../../src/nummern/eingang.ts";
 import { makeOnboardRoutes } from "../../src/kundenkonto/routen/api-onboard.js";
 import { makeBillingRoutes } from "../../src/routes/api-billing.ts";
 import { wireWebLogin } from "../../src/wiring/web-login.js";
 import { STRIPE_GRUNDUMGEBUNG_SCHLUESSEL, STRIPE_ROUTEN_GEHEIMNIS, WORKOS_VERWALTUNG_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
+import { stripeKundenWarteschlange } from "../gemeinsam/stripe-kunden-warteschlange.js";
 import request from "../gemeinsam/testserver-anfrage.mjs";
 import { webLoginBasisKonfiguration } from "../gemeinsam/web-login-konfiguration.js";
 import { makeStripeStub } from "../helpers.js";
@@ -66,6 +68,7 @@ async function starten(t, anbieter, einstellungen) {
   const { store, db, runner } = await makePgTestStore();
   const bestellt = [];
   const audits = [];
+  const stripeKunden = stripeKundenWarteschlange(makeMemoryQueue);
   const protokollieren = (aktion, _req, einzelheit) => audits.push(`${aktion} ${einzelheit}`);
   const app = express();
   app.set("trust proxy", 1);
@@ -85,6 +88,7 @@ async function starten(t, anbieter, einstellungen) {
     sendeAlarm: () => {},
     sendeVorfall,
     zeitplan: { plane: async () => {} },
+    reiheStripeKundeEin: stripeKunden.reiheStripeKundeEin,
   });
   app.use(makeBillingRoutes({ config: eigene, store, operatorAuth: betreiberzugang }));
   const provisioning = { queueProvisioning: async () => ({ ok: true, wert: { jobId: "job_test" } }), runProvisioningDrainExclusive: async () => {} };
@@ -107,7 +111,11 @@ async function starten(t, anbieter, einstellungen) {
     audits,
     anbieter,
     bestand: () => bestandLesen(db, anbieter),
-    stripeMeldet: (ereignis) => danachRuhig(() => signiertSenden({ basis, pfad: STRIPE_PFAD, geheimnis: STRIPE_ROUTEN_GEHEIMNIS }, ereignis)),
+    stripeMeldet: (ereignis) => danachRuhig(async () => {
+      const antwort = await signiertSenden({ basis, pfad: STRIPE_PFAD, geheimnis: STRIPE_ROUTEN_GEHEIMNIS }, ereignis);
+      await stripeKunden.arbeiteAb(betreiberzugang.verarbeiteStripeKunde);
+      return antwort;
+    }),
     anmelden: (nutzer) => danachRuhig(() => ueberWorkosAnmelden(basis, anbieter, nutzer)),
     abmelden: (cookies) => danachRuhig(() => abmelden(basis, cookies)),
     neuerBrowser: (anschluss) => neuerBrowser({ basis, publicUrl: PUBLIC_URL, danachRuhig }, anschluss),

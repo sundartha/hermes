@@ -6,8 +6,8 @@ import { mitVerbindung } from "../gemeinsam/echtes-postgres.js";
 import { WEB_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import request from "../gemeinsam/testserver-anfrage.mjs";
 import { MCP_AUDIENCE, mcpPost, startIdp, toolCall } from "../helpers.js";
-import { ANLEGEN, kaufGemeldet } from "../helpers/kauf-ohne-anmeldung-anbieter.js";
-import { aufbau, bisHinterDerSperreGewartetWird, genauEinKonto, KUNDE, melde, wartetVergeblichAufDieSperre } from "../helpers/kauf-ohne-anmeldung-zwei-instanzen.js";
+import { aboGemeldet, ANLEGEN, kaufGemeldet } from "../helpers/kauf-ohne-anmeldung-anbieter.js";
+import { aufbau, bisHinterDerSperreGewartetWird, bisVerarbeitet, genauEinKonto, KUNDE, melde, meldeUndVerarbeite, wartetVergeblichAufDieSperre } from "../helpers/kauf-ohne-anmeldung-zwei-instanzen.js";
 import { kaufCookie, meldetAn, meldetNichtAn, ueberWorkosAnmelden, ZIEL, ZUSTAND, zurueckkehren } from "../helpers/rueckkehr-nach-kauf.js";
 
 const ZEITGRENZE = { timeout: 240_000 };
@@ -25,18 +25,19 @@ async function antwortet({ prozess, sitzung }, status, grund) {
   assert.equal((await request("GET", `${prozess.localUrl}${ZUSTAND}`, { cookie: sitzung })).status, status, `${grund}\n${prozess.stdout}`);
 }
 
-test("Kommen Rückkehr und Stripe-Meldung gleichzeitig und mehrfach an zwei Instanzen an, entsteht genau ein Konto mit einer Nummernbestellung, und jede Rückkehr meldet an", ZEITGRENZE, async (t) => {
-  const welt = await aufbau(t, SELBSTBEDIENUNG);
+test("Meldet Stripe einen Kauf dreimal kurz nacheinander an zwei Server und kommt der Käufer zugleich zurück, entsteht genau ein Konto mit einer Nummernbestellung und einer Willkommensmail, und jede Rückkehr meldet an", ZEITGRENZE, async (t) => {
+  const welt = await aufbau(t, { ...SELBSTBEDIENUNG, QUEUE_BACKEND: "pgboss" });
   if (!welt) return;
   const { a, b, kauf } = welt;
 
   const [meldungen, rueckkehren] = await Promise.all([
-    Promise.all([a, b].map((prozess) => melde(prozess, kaufGemeldet(kauf)))),
+    Promise.all([melde(a, kaufGemeldet(kauf)), melde(b, aboGemeldet(kauf)), melde(a, aboGemeldet(kauf))]),
     Promise.all([a, b, a, b].map((prozess) => zurueck(prozess, welt))),
   ]);
 
-  assert.deepEqual(meldungen.map(({ status }) => status), [HTTP_OK, HTTP_OK]);
+  assert.deepEqual(meldungen.map(({ status }) => status), [HTTP_OK, HTTP_OK, HTTP_OK]);
   for (const antwort of rueckkehren) await antwortet({ prozess: b, sitzung: meldetAn(antwort) }, HTTP_OK, "jede ausgegebene Sitzung gilt auf beiden Instanzen");
+  await bisVerarbeitet(t, welt);
   await genauEinKonto(welt);
 });
 
@@ -47,11 +48,12 @@ test("Bearbeitet die andere Instanz den Kauf noch, wird der Käufer vertröstet,
   await Promise.all([a.uhr.anhalten(), b.uhr.anhalten()]);
   const langsam = anbieter.anhalten(ANLEGEN);
   const meldung = melde(a, kaufGemeldet(kauf));
-  await Promise.race([langsam.angekommen, meldung]);
+  await langsam.angekommen;
 
   const vertroestet = await wartetVergeblichAufDieSperre(welt, () => zurueck(b, welt));
   langsam.weiter();
   assert.equal((await meldung).status, HTTP_OK);
+  await bisVerarbeitet(t, welt);
 
   meldetNichtAn(vertroestet, ZIEL.GLEICH, "wer nicht an die Reihe kommt, hört, dass die Nummer gleich kommt");
   meldetAn(await zurueck(b, welt));
@@ -67,7 +69,7 @@ test("Meldet sich der Inhaber der E-Mail an, während die Rückkehr gerade eine 
   const welt = await aufbau(t, SELBSTBEDIENUNG);
   if (!welt) return;
   const { a, b, kauf, sql, verwaltung } = welt;
-  assert.equal((await melde(a, kaufGemeldet(kauf))).status, HTTP_OK);
+  assert.equal((await meldeUndVerarbeite(t, welt, { an: a, ereignis: kaufGemeldet(kauf) })).status, HTTP_OK);
   await sql(SITZUNG_ANLEGEN_ANHALTEN);
 
   const [rueckkehr, angemeldet] = await mitVerbindung(verwaltung, async (halter) => {

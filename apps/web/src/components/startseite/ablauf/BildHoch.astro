@@ -1,6 +1,7 @@
 ---
 // Der Ablauf im Hochformat: das quere Bild in zwei Bühnen untereinander, jede mit eigenem Boden und Bildunterschrift.
-// Oben Caesar und der Chat, unten Hermes und die Taverne. Eine Schnur bringt den Auftrag vom Chat zu Hermes.
+// Oben Caesar und der Chat, unten Hermes und die Taverne. Der Zettel mit dem Auftrag reist vom Chat über Hermes zur Taverne
+// und denselben Weg zurück.
 // Es steht am Handy, in halb breiten Fenstern und auf Tablets; FORMEN nennt je Form die Maße (handy: unter 560 px).
 // Die Zeichnung zeigt im Markup das fertige Bild; den Ablauf beim ersten Erscheinen spielt CSS
 // (scripts/startseite/einmal-sichtbar.js). Vorgelesen wird nur die Bildbeschreibung.
@@ -12,7 +13,7 @@ import Schatten from "../Schatten.astro";
 import Taverne from "./Taverne.astro";
 import Zettel from "./Zettel.astro";
 import { GROSS, KLEIN } from "../../../lib/startseite/ablauf-schatten.js";
-import { hinterDieKarte } from "../../../lib/startseite/ablauf-weg.js";
+import { reiseDesZettels } from "../../../lib/startseite/ablauf-weg.js";
 import { t } from "../../../lib/i18n.js";
 import "../../../styles/startseite/ablauf.css";
 import "../../../styles/startseite/ablauf-handy.css";
@@ -27,8 +28,8 @@ const FORMEN = {
     taverne: { x: 366, mass: 0.9 },
     schild: { x: 478.5, y: 304.5, breite: 132, hoehe: 34 },
     hermes: { x: 142, mass: 0.96 },
-    imChat: [186, 180],
-    hinweg: "M186 206C186 262 128 252 88 284C44 320 40 410 64 480",
+    hinweg: "M186 226C186 266 128 254 88 284C44 320 40 410 64 480",
+    zurTaverne: "C100 492 130 448 164 452C196 456 214 522 270 520C330 518 370 446 440 478",
     schnur: "M168.900 399.900C180 474 214 522 270 520C340 516 356 494 386 493",
     blase: { pfad: "M202 274h158v66H346l14 24-38-24H202z", x: 281, zeilen: [301, 327] },
     unterschriften: { x: [376, 142, 478], grundlinie: 28 },
@@ -42,8 +43,8 @@ const FORMEN = {
     taverne: { x: 192, mass: 0.76 },
     schild: { x: 287, y: 270, breite: 118, hoehe: 30 },
     hermes: { x: 104, mass: 0.84 },
-    imChat: [164, 150],
-    hinweg: "M134 180C134 232 62 212 42 250C24 284 22 350 36 414",
+    hinweg: "M134 199C134 236 62 214 42 250C24 284 22 350 36 414",
+    zurTaverne: "C58 424 90 396 118 400C140 404 150 458 178 458C202 456 212 400 258 416",
     schnur: "M127.5 344.2C138 412 150 460 178 458C198 456 194 430 209 428.5",
     blase: { pfad: "M46 238h142v50H172l14 20-36-20H46z", x: 117, zeilen: [259, 280] },
     unterschriften: { x: [248, 98, 290], grundlinie: 26 },
@@ -51,7 +52,7 @@ const FORMEN = {
 };
 
 const { vorsilbe, form = "hoch", ...rest } = Astro.props;
-const { breite: BREITE, hoehe: HOEHE, boden, band, karte, taverne, schild, hermes, imChat, hinweg, schnur, blase, unterschriften } = FORMEN[form];
+const { breite: BREITE, hoehe: HOEHE, boden, band, karte, taverne, schild, hermes, hinweg, zurTaverne, schnur, blase, unterschriften } = FORMEN[form];
 const [ax, ay, ab, ah] = karte.auftrag;
 const [ersteZeile] = karte.zeilen;
 const bilder = "/assets/gestaltung/geschichte";
@@ -70,8 +71,7 @@ const satz = ["duSagstGanz", "hermesRuft", "taverneSagtZu"];
   <img class="ab-caesar" src={`${bilder}/bueste-caesar.png`} alt="" loading="lazy" />
   <img class="ab-marcus" src={`${bilder}/bueste-marcus.png`} alt="" loading="lazy" />
   <svg class="ab-l" viewBox={`0 0 ${BREITE} ${HOEHE}`} aria-hidden="true" focusable="false">
-    <path class="ab-schnur ab-c1" d={hinweg}/>
-    <Zettel class="ab-her" weg={hinterDieKarte(hinweg, imChat)} />
+    <path class="ab-schnur ab-c1" d={hinweg.replace(/^M(\S+) /, `M$1 ${karte.hoehe}L$1 `)}/>
     <g transform={`translate(${karte.x} 0)`}>
       <Schatten {...GROSS}><rect width={karte.breite} height={karte.hoehe} rx="14" fill="#fbf6ea"/></Schatten>
       <Text tag="text" class="ab-c-kopf" x={karte.name[0]} y={karte.name[1]} schluessel="ablauf.deinAssistent" />
@@ -91,7 +91,7 @@ const satz = ["duSagstGanz", "hermesRuft", "taverneSagtZu"];
     </g>
     <path class="ab-schnur ab-c2" d={schnur}/>
     <Anrufer vorsilbe={vorsilbe} transform={`translate(${hermes.x} ${boden[1]}) scale(${hermes.mass}) translate(-641 -500)`} schnur="M659 321Q668 326 676 318" />
-    <Zettel class="ab-hin" weg={hinweg} />
+    <Zettel {...reiseDesZettels(hinweg, zurTaverne)} />
     <g class="ab-s5" data-kehrt-zurueck>
       <Schatten {...GROSS}><path d={blase.pfad} fill="#fbf6ea"/></Schatten>
       {blase.zeilen.map((y, zeile) => <Text tag="text" class="ab-b-text" x={blase.x} y={y} text-anchor="middle" schluessel={`ablauf.wirt${zeile + 1}`} />)}

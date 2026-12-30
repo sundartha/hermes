@@ -5,20 +5,20 @@ import { aboNeu, erzeugeAbos, istAboVollstaendig } from "./stripe-abos.mjs";
 import { erzeugeAnfangsbestand } from "./stripe-anfangsbestand.mjs";
 import { aufGebaut, fehltBeiStripe, jetztS, kennung, liste, stempel, unterfelder, WAEHRUNG, zeigeAufgeklappt } from "./stripe-bestand.mjs";
 import { einmalrechnungsWege } from "./stripe-einmalrechnung.mjs";
+import { erzeugeGrenzen } from "./stripe-grenzen.mjs";
 import { erzeugeKasse } from "./stripe-kasse.mjs";
 import { erzeugeKunden } from "./stripe-kunden.mjs";
 import { erzeugeMonatswechsel } from "./stripe-monatswechsel.mjs";
 import { erzeugeRechnungsBezahlung } from "./stripe-rechnung-bezahlen.mjs";
-import { erzeugeRechnungen, rechnungNeu } from "./stripe-rechnungen.mjs";
+import { erzeugeRechnungen, ersteRechnung, rechnungNeu } from "./stripe-rechnungen.mjs";
 import { erzeugeTarifwechsel } from "./stripe-tarifwechsel.mjs";
 import { erzeugeWiederholung } from "./stripe-wiederholung.mjs";
 import { erzeugeZahlungen } from "./stripe-zahlungen.mjs";
 import { erzeugeEinrichtungen, zahlungsmittelNeu } from "./stripe-zahlungsmittel.mjs";
 import { erzeugeZeitplaene, istZeitplanVollstaendig, zeitplanNeu } from "./stripe-zeitplaene.mjs";
 
-const EREIGNISSE_HOECHSTENS = 10_000;
+const EREIGNISSE_HOECHSTENS = 30_000;
 const MELDUNG_PFAD = "/webhooks/stripe";
-const EREIGNIS_ART = "checkout.session.completed";
 const PERIODE_TAGE = 30;
 const SEKUNDEN_JE_TAG = 86_400;
 const PREIS_STARTER_CENT = 799;
@@ -146,6 +146,24 @@ function meldungsZusteller(hermes, geheimnis, { abgewieseneMeldungen, offeneMeld
   };
 }
 
+function erzeugeEreignisse(meldeAnHermes) {
+  const ereignisse = [];
+  const lege = (type, objekt) => {
+    const ereignis = { id: kennung("evt"), object: "event", type, ...stempel(), pending_webhooks: 1, data: { object: objekt } };
+    if (ereignisse.length >= EREIGNISSE_HOECHSTENS) ereignisse.shift();
+    ereignisse.push(ereignis);
+    meldeAnHermes(ereignis);
+  };
+  return {
+    ereignisse,
+    meldeKauf(sitzung, abo) {
+      lege("customer.subscription.created", abo);
+      lege("invoice.paid", ersteRechnung(abo));
+      lege("checkout.session.completed", sitzung);
+    },
+  };
+}
+
 const zeigeEinzeln = (antwort, speicher, id) => {
   const eintrag = speicher.get(id);
   return eintrag ? antworteJson(antwort, HTTP_OK, eintrag) : fehltBeiStripe(antwort);
@@ -171,23 +189,15 @@ function betragJePreis(umgebung) {
   return (id) => betraege.get(id) ?? PREIS_STARTER_CENT;
 }
 
-export function erzeugeStripe(umgebung, { abgewieseneMeldungen, offeneMeldungen }) {
+export function erzeugeStripe(umgebung, { werte, abgewieseneAufrufe, abgewieseneMeldungen, offeneMeldungen }) {
   const kunden = erzeugeKunden();
   const abos = new Map();
   const zahlungsmittel = new Map();
   const preise = new Map();
   const zeitplaene = new Map();
   const rechnungen = new Map();
-  const ereignisse = [];
   const sitzungen = new Map();
-  const meldeAnHermes = meldungsZusteller(hermesAdresse(umgebung), umgebung.ERSATZ_STRIPE_GEHEIMNIS, { abgewieseneMeldungen, offeneMeldungen });
-
-  const legeEreignisAn = (sitzung) => {
-    const ereignis = { id: kennung("evt"), object: "event", type: EREIGNIS_ART, ...stempel(), pending_webhooks: 1, data: { object: sitzung } };
-    if (ereignisse.length >= EREIGNISSE_HOECHSTENS) ereignisse.shift();
-    ereignisse.push(ereignis);
-    return ereignis;
-  };
+  const { ereignisse, meldeKauf } = erzeugeEreignisse(meldungsZusteller(hermesAdresse(umgebung), umgebung.ERSATZ_STRIPE_GEHEIMNIS, { abgewieseneMeldungen, offeneMeldungen }));
 
   const betragVon = betragJePreis(umgebung);
   const preisZu = (id) => preise.get(id) ?? preisNeu({ id, unit_amount: betragVon(id) });
@@ -204,12 +214,6 @@ export function erzeugeStripe(umgebung, { abgewieseneMeldungen, offeneMeldungen 
     });
     abos.set(abo.id, abo);
     return abo;
-  };
-
-  const meldeKauf = (antwort, sitzung) => {
-    const ereignis = legeEreignisAn(sitzung);
-    antworteJson(antwort, HTTP_OK, sitzung);
-    return meldeAnHermes(ereignis);
   };
 
   const aboPlatzFrei = () => Boolean(aufGebaut(abos) && aufGebaut(zahlungsmittel));
@@ -268,7 +272,8 @@ export function erzeugeStripe(umgebung, { abgewieseneMeldungen, offeneMeldungen 
     [weg("POST", EINGABE_VORLAGE), ({ antwort, pfad, roh }) => einrichtungen.gibEin(antwort, decodeURIComponent(EINGABE_MUSTER.exec(pfad)[1]), roh)],
     [weg("GET", PREIS_VORLAGE), ({ antwort, pfad }) => antworteJson(antwort, HTTP_OK, preisZu(decodeURIComponent(PREIS_MUSTER.exec(pfad)[1])))],
   ];
-  const finde = findeInRouten(behandler);
+  const finde = findeInRouten(behandler.map(([eintrag, fuehreAus]) => [eintrag, { art: `${eintrag.methode} ${eintrag.vorlage}`, fuehreAus }]));
+  const begrenze = erzeugeGrenzen(werte, abgewieseneAufrufe);
   const einmalJeSchluessel = erzeugeWiederholung();
 
   return {
@@ -276,6 +281,10 @@ export function erzeugeStripe(umgebung, { abgewieseneMeldungen, offeneMeldungen 
     fehler: (antwort) => antworteJson(antwort, HTTP_FEHLER, { error: { type: "api_error", message: "Ersatz: erfundener Fehler" } }),
     zugang: (methode, pfad) => (pfad.startsWith("/v1/") || EIGENE_WEGE.has(pfad) ? "bearer" : null),
     wege: behandler.map(([eintrag]) => eintrag),
-    behandle: (kontext) => einmalJeSchluessel(kontext, finde(kontext.methode, kontext.pfad).ziel),
+    behandle(kontext) {
+      const { art, fuehreAus } = finde(kontext.methode, kontext.pfad).ziel;
+      const beantworte = () => einmalJeSchluessel(kontext, fuehreAus);
+      return EIGENE_WEGE.has(kontext.pfad) ? beantworte() : begrenze(kontext.antwort, art, beantworte);
+    },
   };
 }

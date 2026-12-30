@@ -10,6 +10,7 @@ import {
   WEB_SITZUNGS_GEHEIMNIS,
   WORKOS_VERWALTUNG_SCHLUESSEL,
 } from "../gemeinsam/erfundene-geheimnisse.js";
+import { stripeKundeVerarbeitet } from "../gemeinsam/stripe-kunden-warteschlange.js";
 import request from "../gemeinsam/testserver-anfrage.mjs";
 import { BASE_ENV, PLAN_PRICE_BOOT_ENV } from "../helpers.js";
 import { neuerBrowser } from "../helpers/kasse-im-browser.js";
@@ -23,6 +24,7 @@ const HTTP_NICHT_ANGEMELDET = 401;
 const STRIPE_MELDUNG_PFAD = "/webhooks/stripe";
 const BEZAHLEN_PFAD = "/ersatz/kasse-bezahlen";
 const BERICHTIGEN_PFAD = "/api/self-service/konto-email";
+const GEMELDETER_KUNDE_SQL = "SELECT kunde FROM stripe_kunde_abgleich";
 const EMAIL = "kaeufer@last.invalid";
 const BERICHTIGT = "kaeufer.richtig@last.invalid";
 
@@ -60,7 +62,12 @@ async function mitHermesAmErsatz(t, ablauf) {
       );
       assert.equal(meldung.status, HTTP_OK, "Hermes nimmt die Meldung des Ersatzes über den Kauf an");
     };
-    await ablauf({ ersatz, basis: srv.localUrl, browser, gemeldeterKauf });
+    const verarbeiteterKauf = async () => {
+      await gemeldeterKauf();
+      const { rows: [{ kunde }] } = await srv.sql(GEMELDETER_KUNDE_SQL);
+      await srv.warteBis(t, () => stripeKundeVerarbeitet(srv.sql, kunde));
+    };
+    await ablauf({ ersatz, basis: srv.localUrl, browser, gemeldeterKauf, verarbeiteterKauf });
     assert.deepEqual((await ersatz.status()).unbekanntePfade, [], "Hermes ruft beim Kauf nichts auf, was der Ersatz nicht kennt");
   } finally {
     await srv.stop();
@@ -112,9 +119,9 @@ test("Gegen den Ersatz-Server kauft ein Besucher ohne Anmeldung: öffnen, zustim
 });
 
 test("Schließt der Käufer gegen den Ersatz-Server nach dem Bezahlen den Browser, entsteht sein Konto aus der Meldung des Ersatzes, und er findet das Abo nach der Anmeldung mit seiner E-Mail", ZEITGRENZE, async (t) => {
-  await mitHermesAmErsatz(t, async ({ ersatz, basis, browser, gemeldeterKauf }) => {
+  await mitHermesAmErsatz(t, async ({ ersatz, basis, browser, verarbeiteterKauf }) => {
     await bezahlteKasse({ ersatz, browser });
-    await gemeldeterKauf();
+    await verarbeiteterKauf();
     await siehtSeinAbo(basis, { sitzung: await meldeAnUeberNachbau(basis, EMAIL), email: EMAIL });
   });
 });

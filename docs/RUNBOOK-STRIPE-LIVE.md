@@ -67,6 +67,10 @@ Dashboard -> Entwickler -> Webhooks -> Endpoint hinzufuegen (im LIVE-Modus):
   - `invoice.paid`
   - `invoice.payment_failed`
   - `invoice.payment_action_required`
+- **Was die Antwort heisst:** 2xx heisst „angenommen“, nicht „angewendet“. Hermes speichert die Meldung,
+  antwortet und liest den Kunden danach im Hintergrund bei Stripe. Gelingt das nicht, wiederholt Hermes es
+  selbst und meldet sich mit dem Alarm aus Abschnitt 13. Ein 503 (`event_not_applied`) heisst: nicht
+  gespeichert, Stripe stellt erneut zu.
 - Das **Signing-Secret `whsec_...` notieren** (Live-Secret; das Test-Secret ist ein anderes!).
 
 **Check:** Endpoint steht im Live-Modus auf "Aktiv".
@@ -117,7 +121,7 @@ Im Render-Log KEINE `[Konfiguration]`/Boot-Refusal-Zeilen zu Payment.
 
 1. Als neuer Kunde `/app/bezahlen?tarif=starter` oeffnen: Das Zahlungsfeld erscheint auf unserer Seite.
 2. Starter mit der eigenen Karte kaufen. Erwartung: Abbuchung ueber den Live-Price, danach `/app?sub=ok`, Tenant-Plan aktiv.
-3. Stripe-Dashboard -> Webhook-Endpoint -> Ereignisse: `customer.subscription.created` mit **HTTP 2xx** zugestellt (nicht "Fehlgeschlagen"). Ein 4xx heisst fast immer: Test-`whsec` statt Live-`whsec` in Render.
+3. Stripe-Dashboard -> Webhook-Endpoint -> Ereignisse: `customer.subscription.created` mit **HTTP 2xx** zugestellt (nicht "Fehlgeschlagen"). Ein 4xx heisst fast immer: Test-`whsec` statt Live-`whsec` in Render. Ob die Meldung wirkte, zeigt nicht diese Liste, sondern der aktive Plan aus Punkt 2.
 4. Nummern-Onboarding: Hermes reserviert und bucht nichts ueber PaymentIntents; die Nummer wird nach aktivem Abo gekauft.
 5. Nummer existiert real beim Provider (Telnyx-Portal) — echter Kauf, echte Kosten.
 6. (entfaellt: Hermes meldet keinen Verbrauch an Stripe.)
@@ -305,8 +309,9 @@ betroffenen Mandanten. Die E-Mail steht beim Kunden im Stripe-Dashboard. Je
 Kunde und Ursache kommt ein Alarm; den Vermerk `alarm_<ursache>` trägt die
 Checkout-Sitzung in ihren Metadaten.
 
-Stripe wiederholt eine Meldung nur begrenzt lange. Nach dem Beheben deshalb im
-Dashboard das Ereignis `checkout.session.completed` erneut senden.
+Hermes holt den Kunden von selbst nach, spätestens rund 17 Minuten nach dem Beheben. Im Dashboard ist
+nichts erneut zu senden: Die Meldung ist gespeichert, auch wenn Stripe sie als zugestellt zeigt.
+Nur bei `konto_vergeben` versucht Hermes es nicht erneut.
 
 ### `konto_vergeben`
 
@@ -321,14 +326,27 @@ zu keinem Tarif gehört. Bei einem unbekannten Preis die fehlende Kennung in
 `STRIPE_STARTER_PRICE_ID`, `STRIPE_PLUS_PRICE_ID` oder `STRIPE_BUSINESS_PRICE_ID` in `render.yaml` hinten
 ergänzen, nicht die vorhandene ersetzen (Abschnitt 14), und nach `docs/RUNBOOK-LAB-LIVE.md`, „Einen Wert der
 Produktion aendern“, ausliefern. Bei mehreren Abos die überzähligen
-kündigen und erstatten. Danach das Ereignis erneut senden.
+kündigen und erstatten.
 
 ### `konto_gescheitert`
 
 WorkOS, Stripe oder die Datenbank hat nicht mitgemacht. Im Log nach dem
 Stripe-Kunden suchen, die Störung beheben (bei WorkOS auch
-`WORKOS_MANAGEMENT_API_KEY` und sein Schreibrecht prüfen) und das Ereignis erneut
-senden.
+`WORKOS_MANAGEMENT_API_KEY` und sein Schreibrecht prüfen).
+
+### „Stripe-Kunden nach mindestens 5 Versuchen nicht abgeglichen“
+
+Hermes hat eine Meldung von Stripe vermerkt, kann den Stand des Kunden aber nicht lesen oder
+anwenden. Der Alarm (`[stripe-offen]`) nennt die Anzahl der Kunden und eine Kundennummer als
+Beispiel. Er kommt je Kunde einmal bis zum nächsten Erfolg. Hermes versucht es weiter, höchstens
+alle 15 Minuten und ohne Ende.
+
+1. Viele Kunden auf einmal: Meist ist Stripe, WorkOS oder die Datenbank gestört. Statusseiten und
+   `STRIPE_SECRET_KEY` prüfen. Danach holt Hermes alle von selbst nach.
+2. Einzelner Kunde: Im Log nach der Kundennummer suchen. Der Grund steht hinter
+   `Kunde nicht abgeglichen`.
+3. Alle offenen Kunden zeigt
+   `SELECT kunde, gemeldet_am, versuche, naechster_versuch_am FROM stripe_kunde_abgleich WHERE gelesen_am IS NULL OR gelesen_am < gemeldet_am`.
 
 ## 14. Preis eines Tarifs ändern
 
@@ -523,7 +541,8 @@ Preis-Wächter kann eine Abweichung melden.
 **Produktion, erst wenn #10249 und #10250 gemergt sind:** Den Blueprint freigeben, `Hermes` ausliefern,
 direkt danach `hermes-web` (`docs/RUNBOOK-LAB-LIVE.md`, „Einen Wert der Produktion aendern“ und „Website
 live“). Danach muss `/intern/status` `[20,25,30]`, `[50,60]` und `[100,120]` melden. Dann der Check aus
-Abschnitt 14.
+Abschnitt 14. Zwischen `Hermes` und `hermes-web` keine Pause lassen: Solange die bisherige Website läuft,
+und danach in noch offenen Tabs, steht im Angebot zum Hochstufen „undefined Minuten“. Preis und Betrag stimmen.
 
 **Zurück zum alten Betrag mit heutigem Code:** Ein Pull Request nach Abschnitt 14, die alte Kennung nach
 vorn, die neue dahinter. Die Minuten sind dann `MINUTEN_STARTER=25,20,30`, `MINUTEN_PLUS=60,50,60` und
@@ -535,6 +554,9 @@ Der Knopf „Rollback“ nimmt die alten Werte selbst mit. Vor einem „Manual D
 - `MINUTEN_STARTER=25`, `MINUTEN_BESTAND_STARTER=30`, `MINUTEN_PLUS=60`, `MINUTEN_PRO=120`.
 - Die drei Preislisten ohne die neue Kennung. Hat schon jemand zum neuen Preis gekauft, die neue Kennung
   hinten anhängen, sonst gilt dieses Abo als unklar.
+
+Direkt nach `Hermes` auch `hermes-web` auf den alten Stand setzen. Sonst wirbt die Website mit den neuen
+Preisen und Minuten, während der Server die alten berechnet.
 
 Das ist ein Notbehelf: Der nächste Sync stellt die Werte aus `render.yaml` wieder her. Für noch ältere Stände
 gelten die Hinweise in Abschnitt 14 und 15.

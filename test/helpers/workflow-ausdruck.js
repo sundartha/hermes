@@ -81,7 +81,7 @@ export function laeuft(bedingung, kontext, status = GRUEN) {
 }
 
 export function textMitAusdruecken(vorlage, kontext, status = GRUEN) {
-  return String(vorlage).replace(/\$\{\{([\s\S]*?)\}\}/g, (ganz, ausdruck) => {
+  return String(vorlage).replace(/\$\{\{((?:'[^']*'|[^'])*?)\}\}/g, (ganz, ausdruck) => {
     const wert = auswerten(ausdruck, kontext, status);
     return wert === undefined || wert === null ? "" : String(wert);
   });

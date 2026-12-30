@@ -26,7 +26,7 @@ const PERIODENANFANG = Date.UTC(2026, 0, 1) / SEKUNDEN_PRO_MS;
 const PERIODENENDE = Date.UTC(2027, 0, 31) / SEKUNDEN_PRO_MS;
 const VERBRAUCH_ZEITPUNKT = "2026-01-02T00:00:00.000Z";
 const BUSINESS_MINUTEN = 120;
-const MINUTEN_JE_TARIF = kontingentAus({ MINUTEN_STARTER: "30", MINUTEN_PRO: "120" });
+const MINUTEN_JE_TARIF = kontingentAus({ MINUTEN_STARTER: "30", MINUTEN_PLUS: "50", MINUTEN_PRO: "120" });
 const VERBRAUCHT_BEI_RESTMINUTEN_112 = 8;
 const SITZUNG_TTL_S = 3600;
 const WORKOS_BASIS = "https://api.workos.test";
@@ -66,12 +66,31 @@ const laufendesAbo = (zustand, kuendigungVorgemerkt = false) => ({
 
 const FAELLE = [
   {
+    fall: "aktiv, 10 von 50 Minuten im Tarif verbraucht",
+    abo: { ...laufendesAbo("aktiv"), planSlug: "plus" },
+    nummer: "active",
+    verbraucht: 10,
+    en: `Active · Number ${NUMMER} · 80% of talk time left · ${NAECHSTER_AKTIV_EN} · ${KONTAKT_EN}`,
+    de: `Aktiv · Nummer ${NUMMER} · 80 % der Gesprächszeit übrig · ${NAECHSTER_AKTIV_DE} · ${KONTAKT_DE}`,
+    link: DEIN_ABO,
+  },
+  {
+    fall: "aktiv, 50 Minuten im Tarif und 10 dazugebucht, 15 verbraucht",
+    abo: { ...laufendesAbo("aktiv"), planSlug: "plus" },
+    nummer: "active",
+    zehnMinutenDazugebucht: true,
+    verbraucht: 15,
+    en: `Active · Number ${NUMMER} · 75% of talk time left · ${NAECHSTER_AKTIV_EN} · ${KONTAKT_EN}`,
+    de: `Aktiv · Nummer ${NUMMER} · 75 % der Gesprächszeit übrig · ${NAECHSTER_AKTIV_DE} · ${KONTAKT_DE}`,
+    link: DEIN_ABO,
+  },
+  {
     fall: "aktiv mit 112 Restminuten",
     abo: laufendesAbo("aktiv"),
     nummer: "active",
     verbraucht: VERBRAUCHT_BEI_RESTMINUTEN_112,
-    en: `Active · Number ${NUMMER} · 112 minutes left · ${NAECHSTER_AKTIV_EN} · ${KONTAKT_EN}`,
-    de: `Aktiv · Nummer ${NUMMER} · 112 Minuten übrig · ${NAECHSTER_AKTIV_DE} · ${KONTAKT_DE}`,
+    en: `Active · Number ${NUMMER} · 93% of talk time left · ${NAECHSTER_AKTIV_EN} · ${KONTAKT_EN}`,
+    de: `Aktiv · Nummer ${NUMMER} · 93 % der Gesprächszeit übrig · ${NAECHSTER_AKTIV_DE} · ${KONTAKT_DE}`,
     link: DEIN_ABO,
   },
   {
@@ -79,8 +98,8 @@ const FAELLE = [
     abo: laufendesAbo("aktiv"),
     nummer: "active",
     verbraucht: BUSINESS_MINUTEN,
-    en: `Active · Number ${NUMMER} · 0 minutes left · ${NAECHSTER_AKTIV_EN} · ${KONTAKT_EN}`,
-    de: `Aktiv · Nummer ${NUMMER} · 0 Minuten übrig · ${NAECHSTER_AKTIV_DE} · ${KONTAKT_DE}`,
+    en: `Active · Number ${NUMMER} · 0% of talk time left · ${NAECHSTER_AKTIV_EN} · ${KONTAKT_EN}`,
+    de: `Aktiv · Nummer ${NUMMER} · 0 % der Gesprächszeit übrig · ${NAECHSTER_AKTIV_DE} · ${KONTAKT_DE}`,
     link: DEIN_ABO,
   },
   {
@@ -88,8 +107,8 @@ const FAELLE = [
     abo: laufendesAbo("aktiv", true),
     nummer: "active",
     verbraucht: VERBRAUCHT_BEI_RESTMINUTEN_112,
-    en: `Active until 2027-01-31 · Number ${NUMMER} · 112 minutes left · Next: you can withdraw the cancellation under “Your subscription” · ${KONTAKT_EN}`,
-    de: `Aktiv bis 2027-01-31 · Nummer ${NUMMER} · 112 Minuten übrig · Nächster Schritt: Kündigung unter „Dein Abo“ zurücknehmen · ${KONTAKT_DE}`,
+    en: `Active until 2027-01-31 · Number ${NUMMER} · 93% of talk time left · Next: you can withdraw the cancellation under “Your subscription” · ${KONTAKT_EN}`,
+    de: `Aktiv bis 2027-01-31 · Nummer ${NUMMER} · 93 % der Gesprächszeit übrig · Nächster Schritt: Kündigung unter „Dein Abo“ zurücknehmen · ${KONTAKT_DE}`,
     link: DEIN_ABO,
   },
   {
@@ -97,8 +116,8 @@ const FAELLE = [
     abo: laufendesAbo("zahlung_offen"),
     nummer: "active",
     verbraucht: VERBRAUCHT_BEI_RESTMINUTEN_112,
-    en: `Payment due · Number ${NUMMER} · 112 minutes left · Next: pay the open invoice under “Your subscription” · ${KONTAKT_EN}`,
-    de: `Zahlung offen · Nummer ${NUMMER} · 112 Minuten übrig · Nächster Schritt: offene Rechnung unter „Dein Abo“ bezahlen · ${KONTAKT_DE}`,
+    en: `Payment due · Number ${NUMMER} · 93% of talk time left · Next: pay the open invoice under “Your subscription” · ${KONTAKT_EN}`,
+    de: `Zahlung offen · Nummer ${NUMMER} · 93 % der Gesprächszeit übrig · Nächster Schritt: offene Rechnung unter „Dein Abo“ bezahlen · ${KONTAKT_DE}`,
     link: DEIN_ABO,
   },
   {
@@ -142,8 +161,8 @@ const FAELLE = [
     abo: laufendesAbo("aktiv"),
     nummer: "provisioning",
     verbraucht: VERBRAUCHT_BEI_RESTMINUTEN_112,
-    en: `Active · Number being set up · 112 minutes left · ${NAECHSTER_AKTIV_EN} · ${KONTAKT_EN}`,
-    de: `Aktiv · Nummer wird eingerichtet · 112 Minuten übrig · ${NAECHSTER_AKTIV_DE} · ${KONTAKT_DE}`,
+    en: `Active · Number being set up · 93% of talk time left · ${NAECHSTER_AKTIV_EN} · ${KONTAKT_EN}`,
+    de: `Aktiv · Nummer wird eingerichtet · 93 % der Gesprächszeit übrig · ${NAECHSTER_AKTIV_DE} · ${KONTAKT_DE}`,
     link: DEIN_ABO,
   },
   {
@@ -193,8 +212,8 @@ const FAELLE = [
     abo: laufendesAbo("zahlung_offen"),
     nummer: "active",
     verbraucht: VERBRAUCHT_BEI_RESTMINUTEN_112,
-    en: `Payment due · Number ${NUMMER} · 112 minutes left · Next: pay the open invoice under “Your subscription” · ${KONTAKT_EN}`,
-    de: `Zahlung offen · Nummer ${NUMMER} · 112 Minuten übrig · Nächster Schritt: offene Rechnung unter „Dein Abo“ bezahlen · ${KONTAKT_DE}`,
+    en: `Payment due · Number ${NUMMER} · 93% of talk time left · Next: pay the open invoice under “Your subscription” · ${KONTAKT_EN}`,
+    de: `Zahlung offen · Nummer ${NUMMER} · 93 % der Gesprächszeit übrig · Nächster Schritt: offene Rechnung unter „Dein Abo“ bezahlen · ${KONTAKT_DE}`,
     link: DEIN_ABO,
   },
 ];
@@ -216,6 +235,21 @@ async function verbrauchBuchen(store, verbraucht) {
     costCents: 0,
     occurredAt: VERBRAUCH_ZEITPUNKT,
   });
+}
+
+async function zehnMinutenDazubuchen(store) {
+  const gekauftAm = new Date(VERBRAUCH_ZEITPUNKT);
+  await store.minutenpaketAnlegen(TENANT, {
+    rechnung: "in_statuszeile",
+    auftrag: "7f3b0f52-6f0e-4a55-9d43-0a1f6b1d8c11",
+    paket: "small",
+    minuten: 10,
+    preisCents: 599,
+    sprache: "de",
+    bestelltAt: gekauftAm,
+    zustimmungWortlaut: "Zustimmung",
+  });
+  await store.minutenpaketGutschreiben(TENANT, "in_statuszeile", gekauftAm);
 }
 
 const NUR_DIESER_MANDANT = {
@@ -247,6 +281,7 @@ async function setup(fall) {
   await accounts.upsertOnFirstLogin({ sub: SUB, email: "statuszeile@kunde.de" });
   await accounts.setStatus(TENANT, fall.konto ?? "active");
   await verbrauchBuchen(store, fall.verbraucht);
+  if (fall.zehnMinutenDazugebucht) await zehnMinutenDazubuchen(store);
   if (fall.nummer) await db.query(NUMMER_ANLEGEN_SQL, [TENANT, NUMMER, fall.nummer]);
   const { id } = await sessions.create({ sub: SUB, tenantId: TENANT, ttlSeconds: SITZUNG_TTL_S });
   const server = await new Promise((fertig) => {

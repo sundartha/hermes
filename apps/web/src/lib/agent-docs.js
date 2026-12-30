@@ -1,4 +1,4 @@
-import { PLAN_CATALOG, SETUP_FEE_CENTS, formatPlanPrice } from "./plans.js";
+import { PLAN_CATALOG, SETUP_FEE_CENTS, formatPlanPrice, formatTalkTimeRatio } from "./plans.js";
 
 export const SITE_URL = "https://sundartha.com";
 export const MCP_URL = "https://app.sundartha.com/mcp";
@@ -45,11 +45,16 @@ const SETUP_FEE = `one-time setup fee of ${formatPlanPrice(SETUP_FEE_CENTS, "eur
 const OUT_OF_MINUTES = "When the minutes are used up, Hermes stops making and answering calls until they renew. There is never an automatic surcharge.";
 const HIGHER_USE = `Some destinations use several minutes per minute of talk time. Minutes used by country: ${SITE_URL}/minutenverbrauch`;
 
+export function talkTimeFact(plan) {
+  const ratio = formatTalkTimeRatio(plan, "en");
+  return ratio === "1" ? "Talk time for every month" : `${ratio}× the talk time of Starter every month`;
+}
+
 function planFacts(checkoutUrl) {
   return PLAN_CATALOG.map((plan) => ({
     name: plan.name,
     price: formatPlanPrice(plan.amountCents, plan.currency, "en"),
-    minutes: plan.includedMinutes,
+    talkTime: talkTimeFact(plan),
     url: checkoutUrl(plan.slug),
   }));
 }
@@ -57,7 +62,7 @@ function planFacts(checkoutUrl) {
 function pricingTable(checkoutUrl) {
   const rows = planFacts(checkoutUrl).map(
     (plan) =>
-      `| ${plan.name} | ${plan.price} / month | ${plan.minutes} minutes of calls per month | [Choose ${plan.name}](${plan.url}) |`,
+      `| ${plan.name} | ${plan.price} / month | ${plan.talkTime} | [Choose ${plan.name}](${plan.url}) |`,
   );
   return ["| Plan | Price | Included | Checkout |", "|---|---|---|---|", ...rows].join("\n");
 }
@@ -97,7 +102,7 @@ Three plans, plus a ${SETUP_FEE}. Cancel any month.
 
 ${pricingTable(checkoutUrl)}
 
-All plans include a phone number for your assistant. In every plan Hermes makes calls on your assistant's behalf, answers your calls and summarizes every call. The plans differ only in the minutes.
+All plans include a phone number for your assistant. In every plan Hermes makes calls on your assistant's behalf, answers your calls and summarizes every call. The plans differ only in the talk time per month.
 
 ${HIGHER_USE}
 
@@ -132,7 +137,7 @@ export function buildLlmsTxt({ checkoutUrl }) {
   const plans = planFacts(checkoutUrl)
     .map(
       (plan) =>
-        `  - ${plan.name}: ${plan.price} per month, ${plan.minutes} minutes of calls per month. Checkout: ${plan.url}`,
+        `  - ${plan.name}: ${plan.price} per month. ${plan.talkTime}. Checkout: ${plan.url}`,
     )
     .join("\n");
   return `# Hermes by Sundartha
@@ -143,7 +148,7 @@ Key facts:
 
 - Plans (monthly, cancel any month):
 ${plans}
-- All plans include a phone number, outgoing calls, answering incoming calls and a summary of every call. They differ only in the minutes.
+- All plans include a phone number, outgoing calls, answering incoming calls and a summary of every call. They differ only in the talk time per month.
 - On top of the monthly price there is a ${SETUP_FEE}.
 - ${HIGHER_USE}
 - ${OUT_OF_MINUTES}

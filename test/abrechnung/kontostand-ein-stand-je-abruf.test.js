@@ -164,10 +164,13 @@ test("Wechselt der Tarif während des Abrufs, nennen Abo, Kontingent und Statusz
 
   assert.equal(status, HTTP_OK, text);
   assert.ok(wechsel.anzahl > 0, "Ausgangslage: der Tarif hat während des Abrufs gewechselt");
-  const enthalten = { starter: 30, business: 120 }[body.subscription.planSlug];
+  const erwartet = {
+    starter: { enthalten: 30, prozentLautStatuszeile: 67 },
+    business: { enthalten: 120, prozentLautStatuszeile: 92 },
+  }[body.subscription.planSlug];
   assert.deepEqual(
-    { enthalten: body.quota.includedMinutes, restLautStatuszeile: Number(/(\d+) Minuten/.exec(body.statusLine)?.[1]) },
-    { enthalten, restLautStatuszeile: enthalten - GEBUCHTE_MINUTEN },
+    { enthalten: body.quota.includedMinutes, prozentLautStatuszeile: Number(/(\d+) % der Gesprächszeit übrig/.exec(body.statusLine)?.[1]) },
+    erwartet,
     `Tarif laut Abo: ${body.subscription.planSlug}, Statuszeile: ${body.statusLine}`,
   );
 });

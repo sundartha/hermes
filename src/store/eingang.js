@@ -1,6 +1,8 @@
 import { macheSpeicherSperre } from "./sperre.js";
 import { macheAnrufStaende } from "./anruf-stand-sql.ts";
 import { macheTagessummen } from "./tagessummen-sql.ts";
+import { macheKundenkennzahlen } from "./kundenkennzahlen-sql.ts";
+import { macheDatenbankzustand } from "./datenbankzustand-sql.ts";
 import { rueckfrageLeser } from "./rueckfrage-sql.js";
 import { besitzLage as besitzLageVon, makeInstanzTakt, uebernimmAnruf as uebernimmAnrufVon } from "./instanz-besitz.js";
 import { macheFristenSql } from "./fristen-sql.js";
@@ -103,6 +105,8 @@ async function createPgBackend() {
     starteInstanzTakt,
     anrufStaende: macheAnrufStaende(runner),
     tagessummen: macheTagessummen(runner),
+    ...macheKundenkennzahlen(runner, { kennung, aufbewahrungTage: config.privacy.retentionDays }),
+    datenbankzustand: macheDatenbankzustand(runner),
     ...rueckfrageLeser(macheRueckfrageSql({ runner, schreiber })),
   };
 }
@@ -143,6 +147,12 @@ export const stripeAbgleich = {
   uhr: () => aktiverStripeAbgleich().uhr(),
   ergebnisSeit: (kunde, zeit) => aktiverStripeAbgleich().ergebnisSeit(kunde, zeit),
   erledige: (kunde, gelesen) => aktiverStripeAbgleich().erledige(kunde, gelesen),
+  lage: (kunde) => aktiverStripeAbgleich().lage(kunde),
+  vermerkeFehlversuch: (kunde, versuch) => aktiverStripeAbgleich().vermerkeFehlversuch(kunde, versuch),
+  faellige: (jetzt) => aktiverStripeAbgleich().faellige(jetzt),
+  zuAlarmieren: (abVersuchen) => aktiverStripeAbgleich().zuAlarmieren(abVersuchen),
+  vermerkeAlarm: (kunden, jetzt) => aktiverStripeAbgleich().vermerkeAlarm(kunden, jetzt),
+  loescheErledigte: (vor) => aktiverStripeAbgleich().loescheErledigte(vor),
 };
 
 export const texteErzeugt = macheTexteFassade(() => offenesBackend?.texteErzeugt);
@@ -159,7 +169,7 @@ export const preisliste = {
   uebernimm: (fassung) => aktivePreisliste().uebernimm(fassung),
 };
 
-export { makePostgresAnrufstartMarker, makePostgresLeitungsplaetze, makePostgresPreisliste, macheTagessummen };
+export { makePostgresAnrufstartMarker, makePostgresLeitungsplaetze, makePostgresPreisliste, macheTagessummen, macheDatenbankzustand };
 
 export const ttsAblage = {
   ablegen: (token, audio, optionen) => offenesBackend.ttsAblage.ablegen(token, audio, optionen),
@@ -268,6 +278,9 @@ export const {
   rueckfrageGelesen,
   anrufStaende,
   tagessummen,
+  kundenkennzahlen,
+  kundenkennzahlenFesthalten,
+  datenbankzustand,
   ausfallSql,
   nummernSql,
   nummernkaufSql,

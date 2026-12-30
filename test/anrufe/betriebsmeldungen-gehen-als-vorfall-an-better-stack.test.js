@@ -2,12 +2,13 @@ import assert from "node:assert/strict";
 import { createHash, createHmac, randomUUID } from "node:crypto";
 import { mock, test } from "node:test";
 
-import { makeStripeWebhookRoute } from "../../src/routes/stripe-webhook.ts";
 import { sendBootstrapAlertSms } from "../../src/anrufe/eingang.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { STRIPE_ALARM_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import { starteBetterStackAttrappe } from "../gemeinsam/better-stack-attrappe.mjs";
+import { stripeRouteMitVerarbeitung } from "../gemeinsam/stripe-route-mit-verarbeitung.js";
 import { makePgTestStore } from "../pg-helpers.js";
+import { KONTINGENT_JE_TARIF } from "../helpers/freie-minuten.js";
 import { stripeAboAttrappe } from "../helpers/stripe-abo-attrappe.js";
 
 const FRIST = { timeout: 5000 };
@@ -19,6 +20,7 @@ const STARTER_PREIS = "price_starter_vorfall";
 const STRIPE_KONFIG = {
   stripeStarterPriceId: STARTER_PREIS,
   stripeBusinessPriceId: "price_business_vorfall",
+  minutenJeTarif: KONTINGENT_JE_TARIF,
 };
 const MELDEZEILE_VOR_MANDANT = "[Hermes] Aktivierung wartet auf Provisioning: tenant=";
 const MELDEZEILE_NACH_MANDANT = " provision=withheld:tenant_cap";
@@ -63,7 +65,7 @@ async function melde({ adresse, mandant = "t_vorfall1" }) {
   const rumpf = JSON.stringify(ereignis);
   const zeit = Math.floor(Date.now() / 1000);
   const mac = createHmac("sha256", STRIPE_ALARM_GEHEIMNIS).update(`${zeit}.${rumpf}`).digest("hex");
-  const route = makeStripeWebhookRoute({
+  const { route } = stripeRouteMitVerarbeitung({
     mandantFuerStripeKunde: (kunde) => store.findTenantByCustomer(kunde),
     sendeAlarm: sendBootstrapAlertSms,
     config: withConfigNamespaces({ paymentEnabled: true, stripeWebhookSecret: STRIPE_ALARM_GEHEIMNIS, betterstackAlertUrl: adresse, ...STRIPE_KONFIG }),

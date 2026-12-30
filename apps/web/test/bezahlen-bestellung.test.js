@@ -38,6 +38,8 @@ const PRO = { month: amount("10,31 €"), setup: amount("2,22 €"), today: amou
 const PUBLIC_SITES = ["https://sundartha.com", "https://app.sundartha.com"];
 const visit = paymentPage();
 
+const TALK_TIME_BARS = `[...document.querySelectorAll(".menge .balken i")].map((bar) => getComputedStyle(bar).backgroundColor === "rgba(0, 0, 0, 0)" ? "leer" : "voll")`;
+
 const leadsToPrices = ({ href }) => /^#(?:preise|pricing)$/.test(new URL(href).hash) || new URL(href).pathname === "/preise";
 
 function pricesInWindow(prices) {
@@ -131,11 +133,13 @@ describe("/app/bezahlen: Was der Tarif enthält und der Weg zurück", { skip: SK
     { lang: "de", browserLanguage: "de-DE", size: DESKTOP, minutes: "Minuten im Monat", back: /^Zurück zu den Preisen$/ },
     { lang: "en", browserLanguage: "en-US", size: PHONE, minutes: "minutes of calls a month", back: /^Back to pricing$/ },
   ]) {
-    test(`${lang}, ${size.width} px: Die Bestellung nennt die Minuten des gewählten Tarifs: Starter 20, Plus 50, Pro 100`, async () => {
-      for (const [tarif, expected] of [["starter", "20"], ["plus", "50"], ["business", "100"]]) {
+    test(`${lang}, ${size.width} px: Die Bestellung nennt die Minuten des gewählten Tarifs und füllt im selben Verhältnis Balken: Starter 20 und 2 von 10, Plus 50 und 5, Pro 100 und 10`, async () => {
+      for (const [tarif, expected, filled] of [["starter", "20", "2 von 10"], ["plus", "50", "5 von 10"], ["business", "100", "10 von 10"]]) {
         await visit({ search: `?tarif=${tarif}`, browserLanguage, size }, async ({ tab }) => {
           const { text } = await shownOrder(tab);
           assert.deepEqual([...text.matchAll(new RegExp(`(\\d+) ${minutes}`, "g"))].map(([, found]) => found), [expected], `${tarif} (gesehen: „${text}“)`);
+          const bars = await tab.evaluate(TALK_TIME_BARS);
+          assert.equal(`${bars.filter((bar) => bar === "voll").length} von ${bars.length}`, filled, `${tarif}: gefüllte Balken`);
         });
       }
     });

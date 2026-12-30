@@ -23,7 +23,7 @@ const proAbo = (weiteres = {}) =>
 const betreffe = (mails) => JSON.stringify(mails.map((mail) => mail.subject));
 const hatZeile = (mail, zeile) => mail.text.split("\n").includes(zeile);
 
-test("Kündigung, zu der Stripe keinen Kündigungszeitpunkt nennt, deren erste Zustellung scheitert und die Minuten später erneut kommt: der Kunde bekommt genau eine Bestätigung", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Kündigung, zu der Stripe keinen Kündigungszeitpunkt nennt, deren Speichern zuerst scheitert und die Hermes Minuten später nachholt: der Kunde bekommt genau eine Bestätigung", { timeout: ZEITGRENZE_MS }, async (t) => {
   t.mock.method(console, "error", () => {});
   t.mock.method(console, "warn", () => {});
   steuereTestUhr({ art: "anhalten" });
@@ -40,15 +40,15 @@ test("Kündigung, zu der Stripe keinen Kündigungszeitpunkt nennt, deren erste Z
     const heilen = hermes.kopieStuerztAb();
     const erste = await hermes.sende(meldung);
     assert.ok(heilen() > 0, "Testaufbau: das Schreiben der Abo-Kopie wurde versucht und ist gescheitert");
-    assert.notEqual(erste.status, HTTP_OK, "Testaufbau: ohne geschriebene Kopie meldet der Webhook nicht 200, damit Stripe wiederholt");
+    assert.equal(erste.status, HTTP_OK, "die Meldung ist gespeichert, Stripe muss sie nicht erneut zustellen");
 
     steuereTestUhr({ art: "vorstellen", ms: ZWEI_MINUTEN_MS });
-    assert.equal((await hermes.sende(meldung)).status, HTTP_OK, "die erneute Zustellung wird angenommen");
+    await hermes.holeOffeneKundenNach();
     await hermes.kundenmailLauf();
     await hermes.kundenmailLauf();
 
     const mails = hermes.mailsAnKunden().filter((mail) => mail.subject === BETREFF_DE);
-    assert.equal(mails.length, 1, `dieselbe Kündigung wird einmal bestätigt, auch wenn Stripe sie später erneut zustellt; alle Mails: ${betreffe(hermes.mailsAnKunden())}`);
+    assert.equal(mails.length, 1, `dieselbe Kündigung wird einmal bestätigt, auch wenn Hermes sie erst beim zweiten Versuch speichert; alle Mails: ${betreffe(hermes.mailsAnKunden())}`);
     assert.ok(hatZeile(mails[0], "Endet am: 24.01.2027"), `die Bestätigung nennt das Periodenende: ${mails[0].text}`);
   });
 });

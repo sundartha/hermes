@@ -18,7 +18,7 @@ test("Stripe meldet den Wechsel von Starter zu Pro: der Kunde bekommt genau eine
   assert.deepEqual(await betreffeAn("zu_pro"), [VERTRAG, JETZT_PRO]);
   const { text } = (await mailsAn("zu_pro")).at(-1);
   const angaben = text.split("\n").filter((zeile) => /^(Bisher|Jetzt|Preis|Enthalten):/.test(zeile));
-  assert.deepEqual(angaben, ["Bisher: Hermes Starter", "Jetzt: Hermes Pro", "Preis: 9,99 € im Monat", "Enthalten: 100 Gesprächsminuten im Monat"]);
+  assert.deepEqual(angaben, ["Bisher: Hermes Starter", "Jetzt: Hermes Pro", "Preis: 9,99 € im Monat", "Enthalten: 120 Gesprächsminuten im Monat"]);
 });
 
 test("Starter, Pro, Starter, Pro, jede Meldung kommt doppelt, die Mails gehen nach jedem Wechsel hinaus: je Wechsel genau eine Mail", async () => {

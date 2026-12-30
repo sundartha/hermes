@@ -1,6 +1,6 @@
 import { fetchPlans, fetchUpgradePreview } from "../../../lib/api.js";
 import { fuelleText, getLang, t } from "../../../lib/i18n.js";
-import { PLAN_CATALOG, formatPlanPrice, planName } from "../../../lib/plans.js";
+import { PLAN_CATALOG, findPlan, formatPlanPrice, planName } from "../../../lib/plans.js";
 import { fill, periodEndDay } from "../../../lib/subscribe.js";
 
 const element = (id) => document.getElementById(id);
@@ -38,7 +38,7 @@ function zeichneHochstufung(tarif, angebot) {
   const { betrag, abzug, creditCents, hebtKuendigungAuf } = angebot;
   const ziel = planName(tarif.slug);
   const preis = geld(tarif);
-  const { includedMinutes: minuten } = tarif;
+  const { includedMinutes: minuten } = findPlan(tarif.slug);
   const ort = block("hochstufung", tarif.slug);
   hochstufungen.set(tarif.slug, angebot);
   trageEin(ort, { preis, menge: fill(t("buchen.menge"), { minuten }) });

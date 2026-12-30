@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { findPlan, istHoehererTarif } from "../begriffe/eingang.ts";
 import { datumFormat } from "./mail-hilfen.ts";
-import { KUNDENBEREICH, absatz, gestalteKundenmail, preiszeile, type Mailtext } from "./kundenmail-gestaltung.ts";
+import { KUNDENBEREICH, absatz, enthaltenzeile, gestalteKundenmail, preiszeile, type Mailtext } from "./kundenmail-gestaltung.ts";
 import type { OffeneKundenmail } from "./kundenmail-lauf.ts";
 
 const ENDE_DATEN = z.object({ beendetAm: z.coerce.date() });
@@ -69,7 +69,6 @@ const TARIF_WORTE = {
     einleitung: "dein Tarif ist gewechselt.",
     bisher: "Bisher",
     jetzt: "Jetzt",
-    enthalten: (minuten: number) => ["Enthalten", `${String(minuten)} Gesprächsminuten im Monat`] as const,
     neuerMonat: "Mit dem Wechsel hat ein neuer Abrechnungsmonat begonnen, mit allen Minuten.",
     schluss: "Alles andere in deinem Vertrag bleibt gleich. Die Rechnung kommt getrennt.",
     knopf: "Zum Kundenbereich",
@@ -83,7 +82,6 @@ const TARIF_WORTE = {
     einleitung: "your plan has changed.",
     bisher: "Previous",
     jetzt: "Now",
-    enthalten: (minuten: number) => ["Included", `${String(minuten)} call minutes per month`] as const,
     neuerMonat: "A new billing month started with the switch, with all your minutes.",
     schluss: "Everything else in your contract stays the same. The invoice comes separately.",
     knopf: "Go to your account",
@@ -113,7 +111,7 @@ export function tarifwechsel({ sprache, planSlug, daten }: OffeneKundenmail): Ma
           [worte.bisher, alt ? `Hermes ${alt.name}` : "Hermes"],
           [worte.jetzt, `Hermes ${neu.name}`],
           ...preiszeile(daten, sprache),
-          worte.enthalten(neu.includedMinutes),
+          ...enthaltenzeile(daten, sprache),
         ],
       },
       ...(aufstiegVon ? [absatz(worte.neuerMonat)] : []),

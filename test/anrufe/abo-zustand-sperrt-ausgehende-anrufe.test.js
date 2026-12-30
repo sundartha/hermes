@@ -6,6 +6,7 @@ import { once } from "node:events";
 import { seedState, mcpPost, toolCall, readToolResult } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { stripeKundeVerarbeitet } from "../gemeinsam/stripe-kunden-warteschlange.js";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { STRIPE_ROUTEN_GEHEIMNIS, STRIPE_SPERRE_ABO_SCHLUESSEL, WEB_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import { HTTP_FORBIDDEN, HTTP_OK, BASIS_ENV, ZIEL, aufbau, mitServer, rufe, anrufeVon } from "../helpers/ausgehende-sperren.js";
@@ -162,6 +163,7 @@ test("Kriterium 8: nach einer weiteren Meldung ist die Kopie wieder aktiv und de
         body: rumpf,
       });
       assert.equal(eingang.status, HTTP_OK, "die Meldung wird angenommen");
+      await srv.warteBis(t, () => stripeKundeVerarbeitet(srv.sql, STRIPE_KUNDE));
       assert.equal(await kopieLesen(srv, "t-zurueck"), "aktiv", "die Kopie ist nach der Meldung wieder aktiv");
       const danach = await rufe(srv, "zurueck");
       assert.notEqual(danach.body.reason, "abo", `nach der Meldung nicht mehr wegen abo abgelehnt: ${JSON.stringify(danach.body)}`);

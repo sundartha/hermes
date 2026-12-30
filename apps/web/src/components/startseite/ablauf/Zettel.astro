@@ -1,13 +1,13 @@
 ---
-// Der Zettel mit dem Auftrag, Mitte bei 0/0. Er reist auf der Schnur, deren Bahn in weg steht; wohin, sagt ablauf.css.
+// Der Zettel mit dem Auftrag, Mitte bei 0/0. Er reist auf weg; beiHermes sagt, an welcher Stelle Hermes steht. Wann, sagt ablauf.css.
 // Der Haken kommt dazu, wenn die Taverne zugesagt hat.
 import Schatten from "../Schatten.astro";
 import { KLEIN } from "../../../lib/startseite/ablauf-schatten.js";
 
-const { class: klasse, weg } = Astro.props;
+const { weg, beiHermes } = Astro.props;
 ---
 
-<g class={`ab-zettel ${klasse}`} data-kehrt-zurueck style={`offset-path:path("${weg}")`}>
+<g class="ab-zettel" data-kehrt-zurueck style={`offset-path:path("${weg}");--bei-hermes:${beiHermes}`}>
   <g transform="rotate(-12)">
     <Schatten {...KLEIN}><rect x="-20" y="-14" width="40" height="28" fill="#fbf6ea"/></Schatten>
     <rect x="-20" y="-14" width="40" height="5" fill="#c9993f"/>

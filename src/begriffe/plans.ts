@@ -31,6 +31,12 @@ export const PLAN_CATALOG = Object.freeze([
   }),
 ]);
 
+const KLEINSTE_MINUTEN = Math.min(...PLAN_CATALOG.map((plan) => plan.includedMinutes));
+
+export const OEFFENTLICHER_TARIFKATALOG = Object.freeze(
+  PLAN_CATALOG.map(({ includedMinutes, ...plan }) => Object.freeze({ ...plan, talkTimeRatio: includedMinutes / KLEINSTE_MINUTEN })),
+);
+
 export const EINRICHTUNG_RUFNUMMER = Object.freeze({ amountCents: 200 });
 
 export const CATALOG_SLUGS: readonly string[] = Object.freeze(PLAN_CATALOG.map((plan) => plan.slug));
