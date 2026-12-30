@@ -498,6 +498,12 @@ Bezahlt wird eine eigene Stripe-Rechnung mit dem Zahlungsmittel des Abos. Gutges
 einmal je Rechnung: sofort nach dem Kauf, sonst über den Webhook oder den stündlichen Abgleich. Der
 bricht auch Rechnungen ab, deren Freigabe bei der Bank liegen geblieben ist.
 
+Zahlungsarten wie Klarna, die den Kunden weiterleiten können, verlangen eine Rückkehradresse. Stripe nimmt
+sie weder beim Bezahlen einer Rechnung noch beim Tarifwechsel an; die Zahlung bleibt dann auf
+`requires_confirmation` stehen. Hermes bestätigt sie deshalb in einem zweiten Schritt und nennt dabei den
+Kundenbereich als Rückkehradresse (`zahlungAbschliessen` in `src/billing/rechnung-bezahlen.ts`). Das gilt für
+Minutenpakete, Tarifwechsel und offene Rechnungen.
+
 Widerruft ein Kunde ein Paket, erstattet es ein Mensch im Stripe-Dashboard; einen Knopf dafür gibt es
 noch nicht. Die Minuten nimmt Hermes nach einer Erstattung nicht von selbst zurück.
 

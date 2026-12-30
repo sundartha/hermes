@@ -36,6 +36,7 @@ const VORGANG_JE_METHODE = [
   ["rechnungsposten-anlegen", () => stripeBilling.addInvoiceItem({ kunde: "cus_1", rechnung: "in_1", preis: "price_small", schluessel: "kauf_1:posten" })],
   ["rechnung-abschliessen", () => stripeBilling.finalizeInvoice("in_1")],
   ["rechnung-bezahlen", () => stripeBilling.payInvoice("in_1", "pm_1")],
+  ["zahlung-bestaetigen", () => stripeBilling.confirmPayment({ zahlung: "pi_1", zahlungsmittel: "pm_1" })],
   ["zahlungsmittel-einrichtung-anlegen", () => stripeBilling.createSetupIntent("cus_1")],
   ["zahlungsmittel-einrichtung-lesen", () => stripeBilling.retrieveSetupIntent("seti_1")],
   ["abo-zahlungsmittel-setzen", () => stripeBilling.setSubscriptionPaymentMethod("sub_1", "pm_1")],
