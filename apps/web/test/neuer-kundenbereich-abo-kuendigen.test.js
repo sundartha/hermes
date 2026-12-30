@@ -169,9 +169,16 @@ describe("/app, Fenster „Dein Abo“: Der Kunde kündigt", { skip: SKIP }, () 
   });
 
   test("Kennt der Server das Enddatum nicht, kann der Kunde trotzdem kündigen und sieht kein erfundenes Datum", async () => {
-    await visit({ search: CANCEL_HASH, subscription: runningSubscription({ ...PAYMENT_OPEN, currentPeriodEnd: null }) }, async ({ tab }) => {
-      await cancelAreaOpen(tab);
+    const answers = changesTo(runningSubscription({ ...PAYMENT_OPEN, currentPeriodEnd: null }), runningSubscription({ ...PAYMENT_OPEN, ...CANCELLED }), { order: "cancel" });
+    await visit({ search: CANCEL_HASH, ...answers }, async ({ tab, cancelRequests }) => {
+      const area = await cancelAreaText(tab, "de");
+      assert.match(area, /Starter endet dann mit dem laufenden Abrechnungsmonat\./);
+      assert.doesNotMatch(area, /\d/, "Im Kündigungsbereich steht ein Datum, das der Server nicht genannt hat");
       await shownManagement(tab);
+
+      await pressWithKeyboard(tab, CANCEL_NOW.de);
+      await shownEnd(tab);
+      assert.deepEqual(cancelRequests.map(({ method }) => method), ["POST"]);
     });
   });
 });
