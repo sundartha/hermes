@@ -161,6 +161,21 @@ test("Cookie-Einwilligung: der geplante Lauf loescht nur Zeilen, die aelter als 
   assert.deepEqual(await alterDerZeilen(db), [DAYS_INSIDE_RETENTION]);
 });
 
+test("Cookie-Einwilligung: das Log nennt die Zahl der geloeschten Zeilen, und ein Lauf ohne Abgelaufenes schreibt nichts", async (t) => {
+  const log = t.mock.method(console, "log", () => {});
+  const { store, db, runner } = await makePgTestStore();
+  await zeileMitAlter(db, DAYS_OVER_RETENTION);
+  await zeileMitAlter(db, DAYS_OVER_RETENTION);
+  const { zeitplaeneAnmelden } = await websiteDienst({ store, runner });
+  await zeitplaeneAnmelden();
+
+  await starteGeplantenLauf(LAUF);
+  await starteGeplantenLauf(LAUF);
+
+  const zeilen = log.mock.calls.map(({ arguments: [zeile] }) => String(zeile));
+  assert.deepEqual(zeilen.filter((zeile) => zeile.startsWith("[cookie-consent]")), ["[cookie-consent] 2 Protokollzeilen nach Fristablauf geloescht"]);
+});
+
 test("Cookie-Einwilligung: laufen zwei Server, raeumt nur einer von ihnen das Protokoll auf, und zwar einmal am Tag und nicht beim Start", async (t) => {
   t.mock.method(console, "log", () => {});
   const { store, db, runner } = await makePgTestStore();
