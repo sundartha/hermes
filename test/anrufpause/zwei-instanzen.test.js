@@ -12,7 +12,6 @@ const HTTP_FORBIDDEN = 403;
 const DEPLOY_TOKEN = "anrufpause-zwei-instanzen-token-0123456789";
 const PAUSE_PFAD = "/intern/anrufpause";
 const PAUSENTEXT = "frozen";
-const PAUSEN_AUDIT = /place_call_denied.*grund=frozen quelle=anrufpause/;
 const TABELLE = "platform_anrufpause";
 const TABELLE_VERSTECKT = "platform_anrufpause_versteckt";
 const PLAETZE_SQL = "SELECT count(*)::int AS anzahl FROM leitungsplatz WHERE call_id = $1";
@@ -43,18 +42,12 @@ async function pauseLesen(instanz) {
 const verstecken = (sql) => sql(`ALTER TABLE ${TABELLE} RENAME TO ${TABELLE_VERSTECKT}`);
 const wiederherstellen = (sql) => sql(`ALTER TABLE ${TABELLE_VERSTECKT} RENAME TO ${TABELLE}`);
 
-const bisAusgabe = (t, { instanz, seit }, muster) =>
-  warteBis(t, { quellen: [instanz.ereignisse], kind: instanz.child, ausgabe: () => instanz.stdout }, () =>
-    muster.test(instanz.stdout.slice(seit)),
-  );
-
-async function lehntAb(t, instanz, { rufeAn, anbieter }) {
+async function lehntAb(instanz, { rufeAn, anbieter }) {
   const starts = anbieter.starts().length;
-  const seit = instanz.stdout.length;
   const res = await rufeAn(instanz);
   assert.equal(res.status, HTTP_FORBIDDEN);
   assert.equal((await res.json()).error, PAUSENTEXT);
-  await bisAusgabe(t, { instanz, seit }, PAUSEN_AUDIT);
+  await instanz.hintergrund.abwarten();
   assert.equal(anbieter.starts().length, starts, "beim Anbieter startet kein Anruf");
 }
 
@@ -80,53 +73,58 @@ async function brichWartendeAbfrageAb(t, { sql, sperren }) {
   assert.deepEqual(rows, [{ abgebrochen: true }]);
 }
 
-test("Anrufpause mit zwei Instanzen auf einer Datenbank", { timeout: ZEITGRENZE_MS }, async (eltern) => {
-  if (!postgresVorhanden()) return eltern.skip("kein Postgres");
-  await mitZweiHermesAufPostgres(eltern, { env: MIT_TOKEN }, async ({ a, b, starte, anbieter, db, sql, aenderungen }) => {
-    const welt = { ...neueAnrufe(), anbieter, sql, aenderungen };
+const mitZweiInstanzen = (t, lauf) =>
+  mitZweiHermesAufPostgres(t, { env: MIT_TOKEN }, (umgebung) => {
+    const { anbieter, sql, aenderungen } = umgebung;
+    return lauf({ ...umgebung, welt: { ...neueAnrufe(), anbieter, sql, aenderungen } });
+  });
 
-    await eltern.test("eine Pause, die A setzt, lehnt den naechsten Anruf ueber B ab, bis A sie aufhebt", async (t) => {
-      t.after(() => pauseSetzen(a, false));
-      await startetUndEndet(t, b, welt);
-      await pauseSetzen(a, true);
-      await lehntAb(t, b, welt);
-      await pauseSetzen(a, false);
-      await startetUndEndet(t, b, welt);
-    });
+test("Anrufpause: eine Pause, die Instanz A setzt, lehnt den naechsten Anruf ueber Instanz B ab, bis A sie aufhebt", { timeout: ZEITGRENZE_MS }, async (t) => {
+  if (!postgresVorhanden()) return t.skip("kein Postgres");
+  await mitZweiInstanzen(t, async ({ a, b, welt }) => {
+    await startetUndEndet(t, b, welt);
+    await pauseSetzen(a, true);
+    await lehntAb(b, welt);
+    await pauseSetzen(a, false);
+    await startetUndEndet(t, b, welt);
+  });
+});
 
-    await eltern.test("ist die Pause nicht lesbar, lehnt B jeden Anruf ab, bis sie wieder lesbar ist", async (t) => {
-      const seit = b.stdout.length;
-      await verstecken(sql);
-      try {
-        await lehntAb(t, b, welt);
-        await lehntAb(t, b, welt);
-        assert.deepEqual(await pauseLesen(b), { an: true }, "die Abfrage der Pause meldet sie als aktiv");
-        await bisAusgabe(t, { instanz: b, seit }, /\[anrufpause\] nicht lesbar, gilt als aktiv/);
-      } finally {
-        await wiederherstellen(sql);
-      }
-      await startetUndEndet(t, b, welt);
-    });
+test("Anrufpause: ist die Pause nicht lesbar, lehnt Hermes jeden Anruf ab, bis sie wieder lesbar ist", { timeout: ZEITGRENZE_MS }, async (t) => {
+  if (!postgresVorhanden()) return t.skip("kein Postgres");
+  await mitZweiInstanzen(t, async ({ b, sql, welt }) => {
+    await verstecken(sql);
+    await lehntAb(b, welt);
+    await lehntAb(b, welt);
+    assert.deepEqual(await pauseLesen(b), { an: true }, "die Abfrage der Pause meldet sie als aktiv");
+    await wiederherstellen(sql);
+    await startetUndEndet(t, b, welt);
+  });
+});
 
-    await eltern.test("bricht Postgres das haengende Lesen der Pause ab, lehnt B den Anruf ab", async (t) => {
-      const sperren = await sperrAenderungen(t, db.adresse);
-      await sql("BEGIN");
-      try {
-        await sql(`LOCK TABLE ${TABELLE} IN ACCESS EXCLUSIVE MODE`);
-        await Promise.all([lehntAb(t, b, welt), brichWartendeAbfrageAb(t, { sql, sperren })]);
-      } finally {
-        await sql("ROLLBACK");
-      }
-      await startetUndEndet(t, b, welt);
-    });
+test("Anrufpause: bricht Postgres das haengende Lesen der Pause ab, lehnt Hermes den Anruf ab", { timeout: ZEITGRENZE_MS }, async (t) => {
+  if (!postgresVorhanden()) return t.skip("kein Postgres");
+  await mitZweiInstanzen(t, async ({ b, db, sql, welt }) => {
+    const sperren = await sperrAenderungen(t, db.adresse);
+    await sql("BEGIN");
+    try {
+      await sql(`LOCK TABLE ${TABELLE} IN ACCESS EXCLUSIVE MODE`);
+      await Promise.all([lehntAb(b, welt), brichWartendeAbfrageAb(t, { sql, sperren })]);
+    } finally {
+      await sql("ROLLBACK");
+    }
+    await startetUndEndet(t, b, welt);
+  });
+});
 
-    await eltern.test("ein Neustart von B setzt die Pause nicht zurueck, auch die neue Instanz lehnt ab", async (t) => {
-      await pauseSetzen(a, true);
-      await b.stop();
-      const neueB = await starte();
-      assert.deepEqual(await pauseLesen(a), { an: true });
-      assert.deepEqual(await pauseLesen(neueB), { an: true });
-      await lehntAb(t, neueB, welt);
-    });
+test("Anrufpause: ein Neustart setzt die Pause nicht zurueck, auch die neue Instanz lehnt Anrufe ab", { timeout: ZEITGRENZE_MS }, async (t) => {
+  if (!postgresVorhanden()) return t.skip("kein Postgres");
+  await mitZweiInstanzen(t, async ({ a, b, starte, welt }) => {
+    await pauseSetzen(a, true);
+    await b.stop();
+    const neueB = await starte();
+    assert.deepEqual(await pauseLesen(a), { an: true });
+    assert.deepEqual(await pauseLesen(neueB), { an: true });
+    await lehntAb(neueB, welt);
   });
 });

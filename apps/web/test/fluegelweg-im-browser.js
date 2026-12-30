@@ -254,17 +254,17 @@ function wrongAboutWingOnTitle() {
   return Object.keys(wrong).filter((fault) => wrong[fault]);
 }
 
-function wrongAboutWingOverWishHeading() {
-  const SMALLEST_PER_LETTER = 3;
+function wrongAboutWingBesideWishHeading() {
   const wing = flyingWingInWindow();
   if (!wing) return [NOT_SEEN];
-  const heading = sectionOf("wuensche").querySelector("h2");
   const words = document.createRange();
-  words.selectNodeContents(heading);
+  words.selectNodeContents(sectionOf("wuensche").querySelector("h2"));
+  const lines = [...words.getClientRects()];
   const wrong = {
-    "nicht frei über der Überschrift": wing.bottom >= words.getBoundingClientRect().top,
+    "auf der Überschrift": lines.some((line) => line.left < wing.right && line.right > wing.left && line.top < wing.bottom && line.bottom > wing.top),
     "oben angeschnitten": wing.top <= sectionOf("wuensche").getBoundingClientRect().top,
-    "zu klein für die Überschrift": wing.height < SMALLEST_PER_LETTER * parseFloat(getComputedStyle(heading).fontSize),
+    "nicht rechts neben der Überschrift": wing.left < Math.max(...lines.map((line) => line.right)),
+    "tiefer als die Überschrift": wing.top > Math.max(...lines.map((line) => line.bottom)),
   };
   return Object.keys(wrong).filter((fault) => wrong[fault]);
 }
@@ -293,7 +293,7 @@ const CONSTANTS = `const SEATS = ${JSON.stringify(SEATS)}; const FLYING = ${JSON
 const SECTIONS_WITH_FIXED_WING = ${JSON.stringify(SECTIONS_WITH_FIXED_WING)};`;
 const FUNCTIONS = [
   CONSTANTS, ...WING_FUNCTIONS, wrongAboutWingInCorner, sectionOf, isAtMiddleOfWindow, sitsInCorner, abovePlans, atQuestions, aboveWishNote, largeInClosing,
-  seatNameOf, flyingWingInWindow, fixedWingsInSections, textsUnder, wingComesToRest, describeWing, wingAt, scrollToFixedWing, wingsInWindow, wingPlaceIn, isCutOff, watchWay, facesUnder, watchFaces, watchExits, isAtEndOfStory, goToEndOfStory, wrongAboutWingOnTitle, wrongAboutWingOverWishHeading, isAtStop, textsUnderWingUntilHeadingIsGone,
+  seatNameOf, flyingWingInWindow, fixedWingsInSections, textsUnder, wingComesToRest, describeWing, wingAt, scrollToFixedWing, wingsInWindow, wingPlaceIn, isCutOff, watchWay, facesUnder, watchFaces, watchExits, isAtEndOfStory, goToEndOfStory, wrongAboutWingOnTitle, wrongAboutWingBesideWishHeading, isAtStop, textsUnderWingUntilHeadingIsGone,
 ];
 
 const ask = (tab, call) => tab.evaluate(inPage(call, { functions: FUNCTIONS }));
@@ -410,18 +410,21 @@ export async function assertWingFollowsNewHeading(tab) {
   }
 }
 
-export async function assertWingKeepsPlaceBetweenPlansAndQuestions(tab) {
+export async function assertWingKeepsPlaceBetweenPlansQuestionsAndWishes(tab) {
   const HOVERS_PX = 8;
-  const [atPlans, atList] = [await ask(tab, `wingPlaceIn("preise")`), await ask(tab, `wingPlaceIn("fragen")`)];
-  const moved = Object.keys(atPlans).filter((side) => Math.abs(atPlans[side] - atList[side]) > HOVERS_PX);
-  assert.deepEqual(moved, [], `Der Flügel steht bei den Tarifen anders als bei den Fragen: ${JSON.stringify({ atPlans, atList })}`);
+  const atPlans = await ask(tab, `wingPlaceIn("preise")`);
+  for (const [stop, name] of [["fragen", "bei den Fragen"], ["wuensche", "bei den Wünschen"]]) {
+    const there = await ask(tab, `wingPlaceIn(${JSON.stringify(stop)})`);
+    const moved = Object.keys(atPlans).filter((side) => Math.abs(atPlans[side] - there[side]) > HOVERS_PX);
+    assert.deepEqual(moved, [], `Der Flügel steht bei den Tarifen anders als ${name}: ${JSON.stringify({ atPlans, there })}`);
+  }
 }
 
-export async function assertWingHoversOverWishHeading(tab, langs) {
+export async function assertWingSitsBesideWishHeading(tab, langs) {
   for (const lang of langs) {
     await chooseLanguage(tab, lang);
     await ask(tab, `wingAt("wuensche")`);
-    assert.deepEqual(await ask(tab, "wrongAboutWingOverWishHeading()"), [], `Auf „${lang}“ schwebt der Flügel falsch über „Wir hören dir zu.“`);
+    assert.deepEqual(await ask(tab, "wrongAboutWingBesideWishHeading()"), [], `Auf „${lang}“ sitzt der Flügel falsch neben „Wir hören dir zu.“`);
   }
 }
 
