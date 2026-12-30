@@ -63,8 +63,6 @@ before(async () => {
 
 function anbieterAttrappe(abosBeiStripe) {
   const stand = { abos: abosBeiStripe, telnyxStatus: HTTP_OK, telnyxFreigaben: [], workosLoeschungen: [] };
-  const anlaufGeprueft = Promise.withResolvers();
-  stand.anlaufGeprueft = anlaufGeprueft.promise;
   stand.setzeAbos = (liste) => {
     stand.abos = liste;
   };
@@ -75,10 +73,7 @@ function anbieterAttrappe(abosBeiStripe) {
     stand.telnyxFreigaben.length = 0;
   };
   const aboListe = () => Response.json({ object: "list", data: stand.abos, has_more: false });
-  const ereignisListe = () => {
-    anlaufGeprueft.resolve();
-    return Response.json({ object: "list", data: [], has_more: false });
-  };
+  const ereignisListe = () => Response.json({ object: "list", data: [], has_more: false });
   const nummerFreigeben = (ziel) => {
     stand.telnyxFreigaben.push(ziel.pathname.split("/").pop());
     return Response.json({}, { status: stand.telnyxStatus });
@@ -204,7 +199,6 @@ function mitHermes({ abos, kopie }, ablauf) {
   return withStripeStub(anbieter.fetch, async () => {
     const pg = await makePgTestStore();
     const hermes = await hermesStarten(pg);
-    await anbieter.anlaufGeprueft;
     await kundeMitNummer(pg, kopie);
     const einzelwert = async (sql) => {
       const { rows } = await pg.db.query(sql, [KUNDE_TENANT]);
