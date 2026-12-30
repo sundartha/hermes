@@ -15,7 +15,7 @@ const ZEILE_ANLEGEN = {
   leitung_auflegen: `INSERT INTO leitung_auflegen (leitung, weg, call_id, tenant_id, faellig_um) VALUES ($1, 'callControl', $1, $2, ${SPAETER})`,
   kundenmail: `INSERT INTO kundenmail (abo_kennung, anlass, thema, tenant_id, sprache, vertragsschluss_at, angelegt_at, zustellung_ab)
     VALUES ($1, 'willkommen', 'willkommen', $2, 'de', ${SPAETER}, ${SPAETER}, ${SPAETER})`,
-  zusammenfassung_uebersetzt: "INSERT INTO zusammenfassung_uebersetzt (call_id, sprache, tenant_id, text) VALUES ($1, 'de', $2, 'Termin am Donnerstag vereinbart.')",
+  zusammenfassung_uebersetzt: `INSERT INTO zusammenfassung_uebersetzt (call_id, sprache, tenant_id, texte) VALUES ($1, 'de', $2, '{"Moved.":"Verlegt."}')`,
   profile: "INSERT INTO profile (tenant_id, data) VALUES ($2, jsonb_build_object('firstName', $1::text))",
 };
 const TABELLEN = Object.keys(ZEILE_ANLEGEN);
