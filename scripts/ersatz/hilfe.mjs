@@ -57,6 +57,8 @@ export function jsonVon(roh) {
 const UMLEITUNG_AB = 300;
 const UMLEITUNG_BIS = 400;
 
+export const hermesAdresse = (umgebung) => (umgebung.HERMES_ADRESSE ?? "").replace(/\/+$/, "");
+
 export async function sendeAnHermesMitText(hermes, { pfad, kopf = {}, roh, fristMs = HERMES_FRIST_MS }) {
   const antwort = await fetch(`${hermes}${pfad}`, { method: "POST", headers: kopf, body: roh, redirect: "manual", signal: AbortSignal.timeout(fristMs) });
   const text = await antwort.text();

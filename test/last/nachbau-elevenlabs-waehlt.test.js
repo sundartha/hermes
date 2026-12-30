@@ -7,6 +7,7 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { leseAnfragen } from "../gemeinsam/nachbau.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { BASE_ENV } from "../helpers.js";
+import { gespraechsabrufe, wartendAufMeldung } from "./ersatz-gespraech-gemeldet.js";
 import { starteDurchleitung, starteErsatz } from "./ersatz-starten.js";
 import { bezahleUeberStripe, KURZE_GESPRAECHE, meldeBeiHermesAn, meldeMcpClientAn, rufeAnBisErgebnis, SPRACHE, warteAufNummer, werkzeug } from "./kundenweg-gegen-ersatz.js";
 
@@ -19,13 +20,13 @@ function hermesWieImNachbau({ ersatz, telnyxSchluessel }) {
   return Object.fromEntries(Object.entries(werte).filter(([name, wert]) => wert !== undefined && !VOM_TESTSERVER.has(name)));
 }
 
-async function wahlenAm(ersatz) {
+async function anfragenAn(ersatz) {
   const anfragen = await leseAnfragen(ersatz);
   const anzahl = (gesucht) => anfragen.filter(({ methode, pfad }) => methode === "POST" && pfad === gesucht).length;
-  return { ueberElevenLabs: anzahl("/v1/convai/sip-trunk/outbound-call"), ueberTelnyx: anzahl("/v2/calls") };
+  return { ueberElevenLabs: anzahl("/v1/convai/sip-trunk/outbound-call"), ueberTelnyx: anzahl("/v2/calls"), gespraechsabrufe: await gespraechsabrufe(ersatz) };
 }
 
-test("Im Nachbau des Lasttests wählt ElevenLabs: Der Anruf eines neuen Kunden endet completed mit Ergebnis, und Hermes wählt nie selbst über Telnyx", ZEITGRENZE, async (t) => {
+test("Im Nachbau des Lasttests wählt ElevenLabs: Der Anruf eines neuen Kunden endet completed, sein Ergebnis entsteht aus dem gemeldeten Gespräch ohne Abruf, und Hermes wählt nie selbst über Telnyx", ZEITGRENZE, async (t) => {
   if (!postgresVorhanden()) return t.skip("kein Postgres");
   const durchleitung = await starteDurchleitung(t);
   const ersatz = await starteErsatz(t, ersatzEinstellungen({ hermes: durchleitung.url }), { ...KURZE_GESPRAECHE, mitschrift: "an" });
@@ -40,11 +41,12 @@ test("Im Nachbau des Lasttests wählt ElevenLabs: Der Anruf eines neuen Kunden e
   await bezahleUeberStripe(hermes, ersatz, sitzung);
   await warteAufNummer(t, quellen, { hermes, sitzung });
   const mcp = { srv, token: await meldeMcpClientAn(ersatz, KUNDEN_MAIL) };
+  await srv.hintergrund.anhalten();
 
-  const { callId } = await rufeAnBisErgebnis(t, quellen, mcp);
+  const { callId } = await wartendAufMeldung(t, durchleitung, () => rufeAnBisErgebnis(t, quellen, mcp));
 
   const { daten } = await werkzeug(mcp, "list_calls", { language: SPRACHE });
   assert.equal(daten.calls.find(({ id }) => id === callId).status, "completed");
-  assert.deepEqual(await wahlenAm(ersatz), { ueberElevenLabs: 1, ueberTelnyx: 0 });
+  assert.deepEqual(await anfragenAn(ersatz), { ueberElevenLabs: 1, ueberTelnyx: 0, gespraechsabrufe: 0 });
   assert.deepEqual((await ersatz.status()).unbekanntePfade, [], "Hermes ruft nichts auf, was der Ersatz-Server nicht kennt");
 });
