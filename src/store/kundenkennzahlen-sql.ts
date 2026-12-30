@@ -1,9 +1,11 @@
-import { ANRUF_AKTIV, AUSWERTUNG, BOOTSTRAP_TENANT_ID, KUNDENZUSTAND, type Erreicht } from "../begriffe/eingang.ts";
+import { ANRUF_AKTIV, AUSWERTUNG, BOOTSTRAP_TENANT_ID, KUNDENZUSTAND, LEBENSZEICHEN_FRIST_S, type Erreicht } from "../begriffe/eingang.ts";
 import { liesUeberAlleKunden, type Leser } from "../db/ueber-alle-kunden.ts";
 import { fehlerText, jetztDatum } from "../utils/eingang.ts";
-import { istReif, letzteBeendeteWoche, type Woche } from "./kundenkennzahlen.ts";
+import { LEBENDE_SQL } from "./instanz-besitz.js";
+import { ZAEHLBEGINN, istReif, offeneWochen, utcTag, type Woche } from "./kundenkennzahlen.ts";
 
 const EXPORT_FRIST_MS = 2000;
+const EXPORT_WOCHEN = 12;
 const MENSCH: Erreicht = "person";
 
 const BEGINN = `$1::text`;
@@ -57,8 +59,8 @@ const KUNDEN_MIT_ERGEBNIS_SQL = `SELECT 'gesamt' AS merkmal, 'gesamt' AS ausprae
 
 const KENNZAHLEN = [{ name: "kunden_mit_ergebnis", sql: KUNDEN_MIT_ERGEBNIS_SQL }];
 
-const FESTGEHALTEN_SQL = `SELECT kennzahl FROM kundenkennzahl
-  WHERE zeitraum = $1::date AND merkmal = 'gesamt' AND auspraegung = 'gesamt'`;
+const FESTGEHALTEN_SQL = `SELECT kennzahl, zeitraum::text AS zeitraum FROM kundenkennzahl
+  WHERE merkmal = 'gesamt' AND auspraegung = 'gesamt'`;
 
 const FESTHALTEN_SQL = `WITH zeilen AS (
     SELECT merkmal, auspraegung, zaehler, nenner
@@ -72,7 +74,9 @@ const FESTHALTEN_SQL = `WITH zeilen AS (
   SELECT gesamt.zeitraum, $2, merkmal, auspraegung, zaehler, nenner FROM zeilen CROSS JOIN gesamt WHERE merkmal <> 'gesamt'`;
 
 const FUER_EXPORT_SQL = `SELECT zeitraum::text AS zeitraum, kennzahl, merkmal, auspraegung, zaehler::float8 AS zaehler, nenner::float8 AS nenner
-  FROM kundenkennzahl WHERE nenner > 0`;
+  FROM (SELECT *, dense_rank() OVER (PARTITION BY kennzahl ORDER BY zeitraum DESC) AS rang FROM kundenkennzahl) festgehalten
+  WHERE nenner > 0 AND rang <= $3
+    AND $2 = (SELECT min(kennung) FROM (${LEBENDE_SQL}) lebende)`;
 
 interface Summe {
   merkmal: string;
@@ -95,15 +99,14 @@ export interface Kundenkennzahlen {
   kundenkennzahlenFesthalten: () => Promise<void>;
 }
 
-const utcTag = (zeitpunkt: Date): string => zeitpunkt.toISOString().slice(0, "JJJJ-MM-TT".length);
+interface Angaben {
+  kennung: string;
+  aufbewahrungTage: number;
+}
+
+type Kennzahl = (typeof KENNZAHLEN)[number];
 
 const grenzen = ({ beginn, ende }: Woche): string[] => [beginn.toISOString(), ende.toISOString()];
-
-async function offeneKennzahlen(runner: Laeufer, woche: Woche): Promise<typeof KENNZAHLEN> {
-  const zeilen = await liesUeberAlleKunden<{ kennzahl: string }>(runner, FESTGEHALTEN_SQL, { werte: [utcTag(woche.beginn)] });
-  const festgehalten = new Set(zeilen.map(({ kennzahl }) => kennzahl));
-  return KENNZAHLEN.filter(({ name }) => !festgehalten.has(name));
-}
 
 async function zaehleOffeneAnrufe(runner: Laeufer, woche: Woche): Promise<number> {
   const [zeile] = await liesUeberAlleKunden<{ anzahl: number }>(runner, OFFENE_ANRUFE_SQL, { werte: grenzen(woche) });
@@ -111,26 +114,33 @@ async function zaehleOffeneAnrufe(runner: Laeufer, woche: Woche): Promise<number
   return zeile.anzahl;
 }
 
-async function halteFest(runner: Laeufer, woche: Woche, { name, sql }: (typeof KENNZAHLEN)[number]): Promise<void> {
+async function halteFest(runner: Laeufer, woche: Woche, { name, sql }: Kennzahl): Promise<void> {
   const summen = await liesUeberAlleKunden<Summe>(runner, sql, { werte: grenzen(woche) });
   await runner.withClient((client) => client.query(FESTHALTEN_SQL, [utcTag(woche.beginn), name, JSON.stringify(summen)]));
 }
 
-async function festhalten(runner: Laeufer): Promise<void> {
+async function halteFestWennReif(runner: Laeufer, woche: Woche, { kennzahl, jetzt }: { kennzahl: Kennzahl; jetzt: Date }): Promise<void> {
+  const offeneAnrufe = await zaehleOffeneAnrufe(runner, woche);
+  if (istReif({ ende: woche.ende, jetzt, offeneAnrufe })) await halteFest(runner, woche, kennzahl);
+}
+
+async function festhalten(runner: Laeufer, aufbewahrungTage: number): Promise<void> {
   const jetzt = jetztDatum();
-  const woche = letzteBeendeteWoche(jetzt);
-  if (!woche) return;
-  const offen = await offeneKennzahlen(runner, woche);
-  if (offen.length === 0) return;
-  if (!istReif({ ende: woche.ende, jetzt, offeneAnrufe: await zaehleOffeneAnrufe(runner, woche) })) return;
+  const festgehalten = await liesUeberAlleKunden<{ kennzahl: string; zeitraum: string }>(runner, FESTGEHALTEN_SQL);
   const gescheitert: string[] = [];
-  for (const kennzahl of offen) {
-    await halteFest(runner, woche, kennzahl).catch((fehler: unknown) => gescheitert.push(`${kennzahl.name}: ${fehlerText(fehler)}`));
+  for (const kennzahl of KENNZAHLEN) {
+    const erledigt = festgehalten.filter((zeile) => zeile.kennzahl === kennzahl.name).map(({ zeitraum }) => zeitraum);
+    for (const woche of offeneWochen({ zaehlbeginn: ZAEHLBEGINN, jetzt, aufbewahrungTage, erledigt })) {
+      await halteFestWennReif(runner, woche, { kennzahl, jetzt }).catch((fehler: unknown) =>
+        gescheitert.push(`${kennzahl.name} ab ${utcTag(woche.beginn)}: ${fehlerText(fehler)}`),
+      );
+    }
   }
   if (gescheitert.length > 0) throw new Error(gescheitert.join("; "));
 }
 
-export const macheKundenkennzahlen = (runner: Laeufer): Kundenkennzahlen => ({
-  kundenkennzahlen: () => liesUeberAlleKunden<Kundenkennzahl>(runner, FUER_EXPORT_SQL, { fristMs: EXPORT_FRIST_MS }),
-  kundenkennzahlenFesthalten: () => festhalten(runner),
+export const macheKundenkennzahlen = (runner: Laeufer, { kennung, aufbewahrungTage }: Angaben): Kundenkennzahlen => ({
+  kundenkennzahlen: () =>
+    liesUeberAlleKunden<Kundenkennzahl>(runner, FUER_EXPORT_SQL, { werte: [LEBENSZEICHEN_FRIST_S, kennung, EXPORT_WOCHEN], fristMs: EXPORT_FRIST_MS }),
+  kundenkennzahlenFesthalten: () => festhalten(runner, aufbewahrungTage),
 });
