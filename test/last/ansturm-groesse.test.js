@@ -11,6 +11,10 @@ for (const [plan, erwartet] of [
   ["0.5c-1g", { cpu: 0.5, speicherMb: 1024 }],
   ["2c-4g", { cpu: 2, speicherMb: 4096 }],
   ["16c-32gb", { cpu: 16, speicherMb: 32_768 }],
+  ["basic_256mb", { cpu: 0.1, speicherMb: 256 }],
+  ["basic_1gb", { cpu: 0.5, speicherMb: 1024 }],
+  ["pro_4gb", { cpu: 1, speicherMb: 4096 }],
+  ["basic_4gb", { cpu: 2, speicherMb: 4096 }],
 ]) {
   test(`Größe aus dem Plan von Render: ${plan} sind ${erwartet.cpu} CPU und ${erwartet.speicherMb} MB`, () => {
     assert.deepEqual(groesseAusPlan(plan), erwartet);
@@ -18,7 +22,7 @@ for (const [plan, erwartet] of [
 }
 
 for (const [plan, genannt] of [
-  ["basic_256mb", "basic_256mb"],
+  ["pro_999gb", "pro_999gb"],
   ["starter", "starter"],
   ["x0.5c-512mb", "x0.5c-512mb"],
   ["0.5c-512mb-neu", "0.5c-512mb-neu"],
@@ -37,7 +41,7 @@ const GESTOERT = Object.freeze({ status: 500, koerper: { message: "failed" } });
 
 for (const [fall, beiRender, grund] of [
   ["kennt der Lasttest den Plan des Servers nicht", { produktion: mitServer({ plan: "starter" }) }, /starter/],
-  ["kennt der Lasttest den Plan der Datenbank nicht", { produktion: { ...GELESEN, datenbanken: [produktionsDatenbank({ plan: "basic_256mb" })] } }, /basic_256mb/],
+  ["kennt der Lasttest den Plan der Datenbank nicht", { produktion: { ...GELESEN, datenbanken: [produktionsDatenbank({ plan: "pro_999gb" })] } }, /pro_999gb/],
   ["gibt Render den Server nicht heraus", { produktion: { ...GELESEN, dienst: GESTOERT } }, /HTTP 500/],
   ["gibt Render die Datenbank nicht heraus", { produktion: { ...GELESEN, datenbank: GESTOERT } }, /HTTP 500/],
   ["nennt Render keine Zahl der Server", { produktion: mitServer({ numInstances: undefined }) }, /Render nennt keinen Wert/],
