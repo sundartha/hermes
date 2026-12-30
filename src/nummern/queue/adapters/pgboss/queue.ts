@@ -1,5 +1,5 @@
 import type { Clock, ConstructorOptions, Job, PgBoss } from "pg-boss";
-import { ANRUFSTART_JOB, STRIPE_KUNDE_JOB } from "../../../../begriffe/eingang.ts";
+import { ANRUFSTART_JOB, AUFTRAG_ZURUECK, STRIPE_KUNDE_JOB } from "../../../../begriffe/eingang.ts";
 import {
   MS_PER_HOUR,
   MS_PER_MINUTE,
@@ -180,18 +180,29 @@ async function wartendeJeArt(instance: PgBoss, schema: string, kind: string): Pr
   return { laenge: Number(Reflect.get(Object(zeile), "laenge")), aeltesteMs: aeltesteMs === null ? null : Number(aeltesteMs) };
 }
 
+async function gibZurueck(instance: PgBoss, job: Job<JobDaten>): Promise<void> {
+  await instance.cancel(job.name, job.id);
+  await instance.resume(job.name, job.id);
+}
+
 async function settle(instance: PgBoss, job: Job<JobDaten>, handler: Handler): Promise<void> {
+  let ergebnis: unknown;
   try {
-    await handler(toQueuedJob(job));
-    await instance.complete(job.name, job.id);
+    ergebnis = await handler(toQueuedJob(job));
+    if (ergebnis !== AUFTRAG_ZURUECK) await instance.complete(job.name, job.id);
   } catch (err) {
     await instance.fail(job.name, job.id, { message: String(Reflect.get(Object(err), "message") ?? err) });
   }
+  if (ergebnis === AUFTRAG_ZURUECK) await gibZurueck(instance, job);
 }
 
-async function holeUndStarte(instance: PgBoss, kind: string, { handler, gleichzeitig, laufend }: { handler: Handler; gleichzeitig: boolean; laufend: Promise<void>[] }): Promise<number> {
+async function holeUndStarte(
+  instance: PgBoss,
+  kind: string,
+  { handler, gleichzeitig, laufend, abbruch }: { handler: Handler; gleichzeitig: boolean; laufend: Promise<void>[]; abbruch: AbortSignal | undefined },
+): Promise<number> {
   let processed = 0;
-  for (;;) {
+  while (!abbruch?.aborted) {
     const jobs = await instance.fetch<JobDaten>(kind, { batchSize: FETCH_BATCH_SIZE });
     if (jobs.length === 0) return processed;
     for (const job of jobs) {
@@ -203,6 +214,7 @@ async function holeUndStarte(instance: PgBoss, kind: string, { handler, gleichze
     }
     processed += jobs.length;
   }
+  return processed;
 }
 
 interface Plaetze {
@@ -246,7 +258,7 @@ async function drainKind(
 ): Promise<number> {
   if (typeof gleichzeitig === "number") return fuellePlaetze(instance, kind, { handler, plaetze: { grenze: gleichzeitig, belegt, abbruch } });
   const laufend: Promise<void>[] = [];
-  const abholen = holeUndStarte(instance, kind, { handler, gleichzeitig, laufend });
+  const abholen = holeUndStarte(instance, kind, { handler, gleichzeitig, laufend, abbruch });
   await Promise.allSettled([abholen]);
   await Promise.allSettled(laufend);
   await Promise.all(laufend);
