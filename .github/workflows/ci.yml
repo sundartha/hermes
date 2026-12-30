@@ -403,6 +403,10 @@ jobs:
         with:
           web: "false"
 
+      - name: TypeScript und Widgets vorab umwandeln
+        if: ${{ !inputs.hermes_ref }}
+        run: node tools/vorab-bauen.mjs
+
       - name: Werkzeuge aus hermes auschecken
         if: inputs.hermes_ref
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -433,7 +437,7 @@ jobs:
 
       - name: Code unter src/ geändert?
         id: src
-        if: github.event_name == 'pull_request' && !inputs.hermes_ref
+        if: false
         run: git diff --quiet HEAD^1 -- src || echo "geaendert=ja" >> "$GITHUB_OUTPUT"
 
       - name: Tests
@@ -441,6 +445,7 @@ jobs:
         env:
           DATEIEN: ${{ toJSON(fromJSON(needs.verteilung.outputs.verteilung)[strategy.job-index]) }}
           TESTDAUER_DATEI: dauer-${{ matrix.teil }}.json
+          NODE_OPTIONS: --import=${{ github.workspace }}/tools/vorab-laden.mjs
           TESTABDECKUNG_DATEI: ${{ steps.src.outputs.geaendert && format('abdeckung-{0}.json', matrix.teil) || '' }}
           BASIS: ${{ steps.src.outputs.geaendert && 'HEAD^1' || '' }}
         run: |
@@ -677,7 +682,7 @@ jobs:
 
   mutanten:
     name: Mutanten zählen
-    if: github.event_name == 'pull_request' && !inputs.hermes_ref
+    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

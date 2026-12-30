@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 import { buildSync, type BuildOptions } from "esbuild";
@@ -55,14 +55,24 @@ function buendeln(arbeitsordner: string, { name, einstieg, zusatz }: Buendel): s
   return ausgabe.text.trimEnd();
 }
 
+function vorabGebaut(arbeitsordner: string, buendel: Buendel): string {
+  const { VORAB_WIDGETS, VORAB_WIDGETS_SCHREIBEN } = process.env;
+  if (VORAB_WIDGETS === undefined || arbeitsordner !== ARBEITSORDNER) return buendeln(arbeitsordner, buendel);
+  const datei = path.join(VORAB_WIDGETS, `${buendel.name}${buendel.zusatz?.minifyWhitespace ? "-klein" : ""}.js`);
+  if (existsSync(datei)) return readFileSync(datei, "utf8");
+  const code = buendeln(arbeitsordner, buendel);
+  if (VORAB_WIDGETS_SCHREIBEN === "ja") writeFileSync(datei, code);
+  return code;
+}
+
 function widgetBuendel(arbeitsordner: string, widget: string, zusatz: Buendel["zusatz"] = {}): string {
-  return buendeln(arbeitsordner, { name: widget, einstieg: `${widget}/start.ts`, zusatz });
+  return vorabGebaut(arbeitsordner, { name: widget, einstieg: `${widget}/start.ts`, zusatz });
 }
 
 export function gemeinsamesSkript(modul: string, globalName: string): string {
   namePruefen(modul);
   const einstieg = `gemeinsam/${modul}.ts`;
-  return buendeln(ARBEITSORDNER, { name: modul, einstieg, zusatz: { globalName, minifyWhitespace: true } });
+  return vorabGebaut(ARBEITSORDNER, { name: modul, einstieg, zusatz: { globalName, minifyWhitespace: true } });
 }
 
 export function widgetSkript(widget: string): string {
