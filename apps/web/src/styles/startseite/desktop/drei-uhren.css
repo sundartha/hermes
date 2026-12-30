@@ -238,8 +238,9 @@
   translate: -50% 0;
 }
 
-/* Unter dem Brett: der Name, dann der Preis. */
+/* Unter dem Brett: der Name, dann der Preis. Der Name liegt vor der Uhr: Dreht sie sich beim Wählen um, ragt ihre Ecke kurz bis zu ihm. */
 [data-fassung="desktop"] .uhren .uhr-name {
+  z-index: 1;
   padding-top: calc(var(--brett) + var(--luecke));
   font: 600 var(--f-name) / 1.2 var(--sans);
   letter-spacing: 0.14em;
@@ -388,7 +389,7 @@
 /* Quer: links das Regal, rechts unten, was in allen Tarifen steckt. Der Flügel sitzt frei oben rechts. */
 @media (min-aspect-ratio: 1001/1000) {
   [data-fassung="desktop"] .uhren {
-    --uh: calc(16.5 * var(--e));
+    --uh: calc(17.3 * var(--e));
     --kopf: calc(2.4 * var(--e));
     --brett: calc(0.5 * var(--e));
     --luecke: calc(0.9 * var(--e));
