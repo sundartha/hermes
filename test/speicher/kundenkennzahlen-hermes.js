@@ -10,11 +10,11 @@ const LEITZAHL = "kunden_mit_ergebnis";
 const GESAMT = "gesamt";
 const VERTRAG_VOR_DER_WOCHE = "2027-01-02T10:00:00.000Z";
 
-const KUNDE_SQL = "INSERT INTO tenant (id, status, stripe_subscription_id, stripe_plan_slug, abo_zustand) VALUES ($1, 'active', $2, 'starter', $3)";
+const KUNDE_SQL = "INSERT INTO tenant (id, status, stripe_subscription_id, stripe_plan_slug, abo_zustand, timezone) VALUES ($1, 'active', $2, $3, $4, $5)";
 const KUNDENMAIL_SQL = `INSERT INTO kundenmail (tenant_id, abo_kennung, anlass, sprache, vertragsschluss_at, angelegt_at, freigegeben_at, zustellung_ab)
   VALUES ($1, $2, $3, 'de', $4, $5, $6, $5)`;
-const ANRUF_SQL = `INSERT INTO call (id, tenant_id, stream_token, direction, status, started_at, answered_at, ended_at, to_e164, summary, result, auswertung, diagnostic, failure_reason)
-  VALUES ($1, $2, $1, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11, $12, $13)`;
+const ANRUF_SQL = `INSERT INTO call (id, tenant_id, stream_token, direction, status, started_at, answered_at, ended_at, to_e164, summary, result, auswertung, diagnostic, failure_reason, language, consults)
+  VALUES ($1, $2, $1, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11, $12, $13, $14, $15::jsonb)`;
 
 export const GELUNGENER_ANRUF = Object.freeze({
   richtung: "outbound",
@@ -28,11 +28,13 @@ export const GELUNGENER_ANRUF = Object.freeze({
   auswertung: "fertig",
   diagnose: false,
   fehlergrund: null,
+  sprache: "de",
+  rueckfragen: null,
 });
 
 export function bestandUeber(sql) {
   const kundenmail = ({ kunde, abo, anlass, am, angelegt = am, freigegeben = angelegt }) => sql(KUNDENMAIL_SQL, [kunde, abo, anlass, am, angelegt, freigegeben]);
-  const legeKundenAn = (id, { abo = null, aboZustand = null } = {}) => sql(KUNDE_SQL, [id, abo, aboZustand]);
+  const legeKundenAn = (id, { abo = null, aboZustand = null, tarif = "starter", zeitzone = null } = {}) => sql(KUNDE_SQL, [id, abo, tarif, aboZustand, zeitzone]);
   return {
     kundenmail,
     legeKundenAn,
@@ -45,6 +47,7 @@ export function bestandUeber(sql) {
       return sql(ANRUF_SQL, [
         id, kunde, anruf.richtung, anruf.status, anruf.beginn, anruf.abgehoben, anruf.ende, anruf.nummer,
         anruf.zusammenfassung, anruf.ergebnis && JSON.stringify(anruf.ergebnis), anruf.auswertung, anruf.diagnose, anruf.fehlergrund,
+        anruf.sprache, anruf.rueckfragen && JSON.stringify(anruf.rueckfragen),
       ]);
     },
     async leere() {
