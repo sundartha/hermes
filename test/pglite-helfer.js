@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 
+import { angehalteneZeit, jetztMs, monotonMs } from "../src/utils/zeitquelle.ts";
 import { abfragenZaehlendeHuelle, abwartenBisNichtsMehrLaeuft } from "./gemeinsam/pglite-instanz.js";
 import { testdatenbankenAufPostgres } from "./gemeinsam/postgres-datenbank.js";
 import { testkostenZaehler } from "./testkosten.js";
@@ -22,7 +23,8 @@ function pruefwert(schluesselTeile) {
   return hash.digest("hex");
 }
 
-const postgres = await testdatenbankenAufPostgres({ pruefwert, jetzt: () => Date.now() });
+const echteOderVerstellteZeit = () => (angehalteneZeit() === null ? jetztMs() : performance.timeOrigin + monotonMs());
+const postgres = await testdatenbankenAufPostgres({ pruefwert, jetzt: echteOderVerstellteZeit });
 
 export const { hermesVerbindungUhrStellen } = postgres;
 
@@ -68,11 +70,11 @@ export function aufraeumenVormerken(storeHolen) {
   };
   nachDemLauf(() => aufraeumen(eintrag));
   return async (abbild) => {
-    const beginn = performance.now();
+    const beginn = monotonMs();
     try {
       eintrag.pg = await postgres.oeffnen(abbild);
     } finally {
-      datenbankStarts.zaehle(performance.now() - beginn);
+      datenbankStarts.zaehle(monotonMs() - beginn);
     }
     offene.add(eintrag);
     return abfragenZaehlendeHuelle(eintrag.pg, eintrag.laufend);

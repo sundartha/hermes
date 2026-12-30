@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
+import { jetztMs } from "../../src/utils/zeitquelle.ts";
 import { pgSpeicherUmgebung } from "./pg-start-umgebung.js";
 import { setzeFrist } from "./frist-setzen.js";
 import { oeffneSpeicherAn } from "./speicher-oeffnen.js";
@@ -52,7 +53,7 @@ test("Fristen: findet faellige aktive Anrufe aller Mandanten, nicht beendete, ni
   const b = treffer.find((eintrag) => eintrag.callId === "b_faellig");
   assert.equal(b.tenantId, B);
   assert.equal(b.versuche, 1);
-  assert.ok(Date.parse(b.faelligAt) < Date.now() - 3_600_000);
+  assert.ok(Date.parse(b.faelligAt) < jetztMs() - 3_600_000);
 });
 
 test("Fristen: der Lauf laesst keinen Mandanten-Kontext in der Sitzung stehen", async () => {

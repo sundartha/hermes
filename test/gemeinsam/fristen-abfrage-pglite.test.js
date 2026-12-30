@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
+import { jetztMs } from "../../src/utils/zeitquelle.ts";
 import { pgSpeicherUmgebung } from "./pg-start-umgebung.js";
 import { setzeFrist } from "./frist-setzen.js";
 import { oeffneSpeicherAn } from "./speicher-oeffnen.js";
@@ -67,7 +68,7 @@ test("Abfrage-Frist: findet faellige Abfragen aktiver Anrufe aller Mandanten, ni
   const b = treffer.find((eintrag) => eintrag.callId === "f_b_aktiv");
   assert.equal(b.tenantId, B);
   assert.equal(b.versuche, 1);
-  assert.ok(Date.parse(b.faelligAt) < Date.now() - 3_600_000);
+  assert.ok(Date.parse(b.faelligAt) < jetztMs() - 3_600_000);
 });
 
 test("Abfrage-Frist: das Holen setzt eine eigene Lease und zaehlt einen Versuch, die anderen Fristen bleiben unberuehrt; zwei Holer bekommen die Zeile nicht beide", async () => {

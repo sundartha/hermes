@@ -13,12 +13,13 @@ const CALL = {
   startedAt: new Date(FEST_MS).toISOString(),
 };
 
-function aufbau({ unsichtbarFuer, beendenScheitert = false }) {
+function aufbau({ unsichtbarFuer, beendenScheitert = false, lesefehler = null, abschaltend = () => false }) {
   const protokoll = { lesen: 0, starts: [], beendet: [], gewartet: [] };
   const abhaengigkeiten = {
     store: {
       leseCall: async () => {
         protokoll.lesen += 1;
+        if (lesefehler) throw lesefehler;
         return protokoll.lesen > unsichtbarFuer ? CALL : null;
       },
       anderesAnrufMitKonversation: async () => false,
@@ -30,7 +31,7 @@ function aufbau({ unsichtbarFuer, beendenScheitert = false }) {
     anbieterGespraeche: { liste: async () => null, hole: async () => null },
     haltAnrufStartFest: () => {},
     beendeStartUnklar: async () => {},
-    sperren: { eingefroren: () => false, pausiert: () => false, abgebrochen: () => false },
+    sperren: { eingefroren: () => false, pausiert: () => false, abgebrochen: () => false, abschaltend: () => abschaltend(protokoll) },
     platz: {
       belege: async () => true,
       beendeNachWartefrist: async () => {},
@@ -131,3 +132,19 @@ test("Anrufstart-Auftrag: ein Fehler beim Beenden des unlesbaren Anrufs steht mi
   }
   assert.deepEqual(zeilen, ["[anrufstart] Beenden des unlesbaren Anrufs gescheitert call=call-rennen: Speicher weg"]);
 });
+
+const UNLESBAR_BEIM_ABSCHALTEN = [
+  { name: "ist der Anruf noch nicht zu sehen", gewartet: [], abschaltend: () => true },
+  { name: "antwortet die Datenbank mit einem Fehler", gewartet: [], lesefehler: new Error("Datenbank nicht erreichbar"), abschaltend: () => true },
+  { name: "beginnt das Abschalten zwischen zwei Leseversuchen", gewartet: [WARTE_TAKT_MS], abschaltend: ({ gewartet }) => gewartet.length > 0 },
+];
+
+for (const { name, gewartet, ...fall } of UNLESBAR_BEIM_ABSCHALTEN)
+  test(`Anrufstart-Auftrag beim Abschalten: ${name}, geht er ohne weiteres Warten zurueck in die Warteschlange und der Anruf endet nicht`, async () => {
+    const { protokoll, auftrag } = aufbau({ unsichtbarFuer: 100, ...fall });
+    const ausgang = await auftrag({ payload: { callId: CALL.id } }).catch((fehler) => fehler.message);
+    assert.equal(ausgang, "auftrag-zurueck");
+    assert.deepEqual(protokoll.gewartet, gewartet);
+    assert.deepEqual(protokoll.beendet, []);
+    assert.deepEqual(protokoll.starts, []);
+  });
