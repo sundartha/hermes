@@ -2,8 +2,7 @@ import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import test from "node:test";
 
-import { makePostgresLeitungsplaetze } from "../../src/store/eingang.js";
-import { createPgPoolRunner } from "../../src/store/pg-runner.js";
+import { createPgPoolRunner, makePostgresLeitungsplaetze } from "../../src/store/eingang.js";
 import { mitVerbindung } from "./postgres-datenbank.js";
 import { starteWeiche } from "./einfrierbare-leitung.js";
 import { echteDatenbankMitRolle, verwaltungArbeitetFuer } from "./test-rolle.js";
