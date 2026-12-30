@@ -107,10 +107,9 @@ test("Gibt es zu einem Anruf nur eine früher gespeicherte Übersetzung der Zusa
 });
 
 const andereInstanzSpeichert = (callId, texte) =>
-  lage.srv.sql("INSERT INTO zusammenfassung_uebersetzt (call_id, tenant_id, sprache, text, texte) VALUES ($1, $2, 'de', $3, $4::jsonb)", [
+  lage.srv.sql("INSERT INTO zusammenfassung_uebersetzt (call_id, tenant_id, sprache, texte) VALUES ($1, $2, 'de', $3::jsonb)", [
     callId,
     BOOTSTRAP_TENANT_ID,
-    texte[ZUSAMMENFASSUNG],
     JSON.stringify(texte),
   ]);
 
@@ -191,6 +190,16 @@ async function mitEigenemHermes(t, anrufe, env) {
   t.after(() => srv.stop());
   return { eigenesModell, srv };
 }
+
+test("Fehlt der Datenbank die alte Spalte text, kommt ein übersetztes Ergebnis trotzdem auf Deutsch und nach einem Neustart ohne neue Modellanfrage wieder", START, async (t) => {
+  const { eigenesModell, srv } = await mitEigenemHermes(t, [eingehenderAnruf("call_ohne_alte_spalte")]);
+  await srv.sql("ALTER TABLE zusammenfassung_uebersetzt DROP COLUMN IF EXISTS text");
+  assert.deepEqual(await ergebnisVon(srv, "call_ohne_alte_spalte"), ERGEBNIS_DEUTSCH, "erster Abruf");
+  const neuGestartet = await srv.neustart();
+  t.after(() => neuGestartet.stop());
+  assert.deepEqual(await ergebnisVon(neuGestartet, "call_ohne_alte_spalte"), ERGEBNIS_DEUTSCH, "nach dem Neustart");
+  assert.equal(eigenesModell.ergebnisAnfragen().length, 1, "Anfragen an das Modell");
+});
 
 test("Braucht das Modell für ein großes Ergebnis 12 Sekunden, kommt es trotzdem übersetzt", START, async (t) => {
   const { eigenesModell, srv } = await mitEigenemHermes(t, [eingehenderAnruf("call_langsam")], {
