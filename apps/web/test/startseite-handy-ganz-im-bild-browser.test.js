@@ -24,6 +24,8 @@ const HEADING_REACHES_AT_LEAST = 0.75;
 const HEADING_WIDTHS = ["11ch", "12ch", "13ch", "14ch", "15ch", "16ch", "17ch", "18ch", "20ch", "22ch", "24ch"];
 const LINKS_IN_FOOTER = 6;
 const FINGER_PX = 44;
+const CONTRACT_BUTTONS = 2;
+const PHONE_HELD_SIDEWAYS = Object.freeze({ width: 667, height: 375 });
 const SAFARI_BAR_PX = 42;
 const SMALLEST_PHONE = Object.freeze({ width: 320, height: 454 });
 const PHONES_AND_COMPUTERS = [...PHONES, { width: 430, height: 739 }, { width: 500, height: 860 }, ...COMPUTERS];
@@ -341,6 +343,15 @@ function footerOnPhoneTests(onHome) {
           assert.deepEqual(fields.filter(({ height }) => height < FINGER_PX), [], `Niedriger als ${FINGER_PX} px`);
         }));
     }
+  }
+
+  for (const size of [...PHONES, PHONE_HELD_SIDEWAYS]) {
+    test(`${size.width}×${size.height}: Am Handy sind „Verträge hier kündigen“ und „Vertrag widerrufen“ im Fuß groß genug für den Finger`, () =>
+      onHome({ ...size, browserLanguage: "de-DE" }, async (tab) => {
+        const buttons = await tab.evaluate(inPage('footerFields(".fu-recht a")'));
+        assert.equal(buttons.length, CONTRACT_BUTTONS, JSON.stringify(buttons));
+        assert.deepEqual(buttons.filter(({ height }) => height < FINGER_PX), [], `Niedriger als ${FINGER_PX} px`);
+      }));
   }
 
   for (const size of PHONES) {

@@ -265,32 +265,47 @@ body:where(:has([data-fassung="desktop"])) > .fu nav a:nth-child(6) {
   --mitte: 0.5;
 }
 
-/* Kündigen und Widerruf: zwei dunkle Knöpfe mit hartem Schatten, wie „Wunsch abschicken“. Pflichtangaben, deshalb nie kleiner als auf den Unterseiten. */
+/* Kündigen und Widerruf: zwei dunkle Knöpfe mit hartem Schatten, wie „Wunsch abschicken“, jeder mit eigener feiner Linie
+   umrandet. Pflichtangaben: Zum Antippen sind sie überall 2.75rem hoch wie auf den Unterseiten. Kleiner sieht nur der
+   Knopf aus, der Rest der Höhe ist ein durchsichtiger Rand, in dem unten und rechts der Schatten als zwei Streifen liegt
+   (--oben, --schatten). Die Farbe des Knopfs reicht nur bis zu diesem Rand, weil die letzte Schicht dort endet. */
 body:where(:has([data-fassung="desktop"])) > .fu .fu-recht {
+  --schatten: calc(0.1875 * var(--e));
+  --oben: max(0px, 2.75rem - var(--knopf) - var(--schatten));
   grid-area: recht;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: calc(0.5 * var(--e));
-  margin: calc(0.5 * var(--e)) 0 0;
+  gap: calc(0.5 * var(--e) - var(--schatten));
+  margin: calc(0.5 * var(--e) - var(--oben)) calc(-1 * var(--schatten)) calc(-1 * var(--schatten)) 0;
 }
 
 body:where(:has([data-fassung="desktop"])) > .fu .fu-recht a {
-  min-height: var(--knopf, 2.75rem);
+  min-height: 2.75rem;
   padding: 0 calc(0.25 * var(--e));
+  border: solid transparent;
+  border-width: var(--oben) var(--schatten) var(--schatten) 0;
   border-radius: 0;
-  background: var(--aubergine);
-  box-shadow: calc(0.1875 * var(--e)) calc(0.1875 * var(--e)) 0 rgba(30, 27, 23, 0.3);
+  background-color: var(--aubergine);
+  background-image:
+    linear-gradient(var(--schattenfarbe, rgba(30, 27, 23, 0.3)), var(--schattenfarbe, rgba(30, 27, 23, 0.3))),
+    linear-gradient(var(--schattenfarbe, rgba(30, 27, 23, 0.3)), var(--schattenfarbe, rgba(30, 27, 23, 0.3))),
+    none;
+  background-position: right bottom, right calc(var(--oben) + var(--schatten)), 0 0;
+  background-size: calc(100% - var(--schatten)) var(--schatten), var(--schatten) calc(100% - var(--oben) - 2 * var(--schatten)), auto;
+  background-repeat: no-repeat;
+  background-origin: border-box;
+  background-clip: border-box, border-box, padding-box;
+  box-shadow: inset 0 0 0 1px rgba(227, 185, 106, 0.6);
   color: var(--wandweiss);
   font: 400 max(0.9rem, min(1.0625 * var(--e), 4.2vw)) / 1.1 var(--serif);
   letter-spacing: 0.01em;
   white-space: nowrap;
-  transition: transform 0.12s, box-shadow 0.12s;
+  transition: transform 0.12s;
 }
 
 body:where(:has([data-fassung="desktop"])) > .fu .fu-recht a:active {
-  background: var(--aubergine);
-  box-shadow: 0 0 0 rgba(30, 27, 23, 0.3);
-  transform: translate(calc(0.1875 * var(--e)), calc(0.1875 * var(--e)));
+  --schattenfarbe: transparent;
+  transform: translate(var(--schatten), var(--schatten));
 }
 
 body:where(:has([data-fassung="desktop"])) > .fu .fu-knoepfe {
@@ -372,14 +387,15 @@ body:where(:has([data-fassung="desktop"])) > .fu :is(a, button):focus-visible {
   }
 
   body:where(:has([data-fassung="desktop"])) > .fu .fu-recht {
+    --oben: var(--schatten);
     display: flex;
     flex-wrap: nowrap;
-    gap: calc(0.75 * var(--e));
-    margin: 0;
+    gap: calc(0.75 * var(--e) - var(--schatten));
+    margin: 0 calc(-1 * var(--schatten)) 0 0;
   }
 
   body:where(:has([data-fassung="desktop"])) > .fu .fu-recht a {
-    min-height: calc(var(--zeile) - 0.375 * var(--e));
+    height: var(--zeile);
     padding: 0 calc(1.25 * var(--e));
     font-size: max(0.9rem, 1.125 * var(--e));
   }
@@ -434,7 +450,7 @@ body:where(:has([data-fassung="desktop"])) > .fu :is(a, button):focus-visible {
   }
 
   body:where(:has([data-fassung="desktop"])) > .fu .fu-recht a:hover {
-    background: var(--rot);
+    background-color: var(--rot);
   }
 }
 
