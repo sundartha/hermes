@@ -1,5 +1,6 @@
 import { ANRUF_STEUERN_FRIST_MS } from "../begriffe/eingang.ts";
-import { MS_PER_MINUTE, MS_PER_SECOND } from "../utils/eingang.ts";
+import { MS_PER_SECOND } from "../utils/eingang.ts";
+import { naechsterVersuchInMs } from "./auflegen-abstand.ts";
 import { legeAnrufAuf, type VoiceControl } from "./call-termination.ts";
 
 const LOG_TAG = "[auflegen]";
@@ -7,8 +8,6 @@ const SPIEL_MS = MS_PER_SECOND;
 const ANFRAGEN_JE_VERSUCH = 2;
 const LIMIT = 50;
 const OFFEN_BIS_FEHLER = 5;
-const GRENZE_ERNEUT_MS = MS_PER_MINUTE;
-const VERDOPPLUNG = 2;
 
 export const AUFLEGEN_ERGEBNIS = Object.freeze({ ANGENOMMEN: "angenommen", BEENDET: "beendet", UNBEKANNT: "unbekannt" });
 
@@ -48,10 +47,6 @@ export interface LeitungAuflegen {
 }
 
 const text = (fehler: unknown) => String(Reflect.get(Object(fehler), "message"));
-
-export function naechsterVersuchInMs({ erneutMs, versuche }: { erneutMs: number; versuche: number }): number {
-  return Math.min(erneutMs * VERDOPPLUNG ** (versuche - 1), GRENZE_ERNEUT_MS);
-}
 
 export function makeLeitungAuflegen({ store, voiceControl, taktMs, erneutMs }: { store: LeitungAuflegenSpeicher; voiceControl: (provider: string | undefined) => Steuerung; taktMs: number; erneutMs: number }): LeitungAuflegen {
   let empfaenger: ((ende: Leitungsende) => Promise<void>) | undefined;
