@@ -2,6 +2,7 @@ import pg from "pg";
 
 import { startCountingAnthropicMock } from "../_outbound-harness.js";
 import { POSTGRES_VARIABLE } from "../gemeinsam/postgres-datenbank.js";
+import { verteilerUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { makeTelnyxSigner } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
@@ -48,7 +49,7 @@ export async function mitInstanzenAufEchtemPostgres(t, { anzahl = 2, anrufe = []
   const db = await echteDatenbankMitRolle(t);
   const verwaltung = new pg.Client({ connectionString: adminAdresse(db.adresse) });
   await verwaltung.connect();
-  const { signer, modell, umgebung } = await vorbereiten(db.adresse, env);
+  const { signer, modell, umgebung } = await vorbereiten(db.adresse, { ...verteilerUmgebung(), ...env });
   const sql = (text, parameter) => verwaltung.query(text, parameter);
   const instanzen = [];
   try {
@@ -101,7 +102,7 @@ export async function mitDatenbankVorDemStart(t, { anrufe = [], env = {} }, lauf
   await verwaltung.connect();
   const signer = makeTelnyxSigner();
   const modell = await startCountingAnthropicMock({ failFirst: NIE_SCHEITERN });
-  const umgebung = startUmgebung(signer, modell, env);
+  const umgebung = startUmgebung(signer, modell, { ...verteilerUmgebung(), ...env });
   const sql = (text, parameter) => verwaltung.query(text, parameter);
   const gestartet = [];
   const starte = async () => {

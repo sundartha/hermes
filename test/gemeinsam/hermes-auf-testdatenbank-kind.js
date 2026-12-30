@@ -6,12 +6,12 @@ import pg from "pg";
 import { BOOTSTRAP_TENANT_ID, KYC_LEVEL } from "../../src/begriffe/mandant.ts";
 import { serverImportieren } from "../abrechnung/server-mit-testdatenbank.js";
 import { HERMES_VERBINDUNGEN, neueHermesDatenbank } from "../pg-helpers.js";
-import { hermesVerbindungUhrStellen } from "../pglite-helfer.js";
+import { hermesVerbindungUhrStellen } from "../testdatenbank.js";
 import { haeltGeradeAntworten, haltAnzahl, haltFreigeben, halteEreignisse, poolMitAntwortHalt } from "./antwort-halt.js";
 import { auftraegeBedienen, hintergrundAuftraege, uhrAuftraege } from "./auftraege-bedienen.js";
 import { starteElternwaechter } from "./elternwaechter.mjs";
 import { keineLesefristDurchUhrsprungAusloesen, offeneZugriffeNeuPruefen, zugriffZaehlen } from "./offene-zugriffe.js";
-import { leseBestand, saeeBestand } from "./pglite-bestand.js";
+import { leseBestand, saeeBestand } from "./testdatenbank-bestand.js";
 import { mitEigenenRollen } from "./postgres-datenbank.js";
 import { aenderungAnEltern, meldeNachSchreiben } from "../helpers/speicher-aenderung-melden.js";
 

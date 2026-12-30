@@ -9,7 +9,7 @@ import { elVon, setzeVorAuflegenHaken } from "./el-bein-attrappe.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { beinLegtAuf, vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
-import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
+import { initInhaltAufTestdatenbank } from "./init-inhalt-testdatenbank.js";
 
 const HTTP_OK = 200;
 const WARTERUNDEN_MS = 2_500;
@@ -126,7 +126,7 @@ test("S17: cancel_call bei einem ElevenLabs-Anruf mit laufendem Gespraech gibt d
     const wartendeId = await assertWartet(srv, 900);
     const { calls } = await srv.leseSpeicher();
     const erster = calls.find((call) => call.tenantId === kundeVon(0));
-    await initInhaltAufPglite(srv, { callId: erster.id, agentId: EL_ENV.ELEVENLABS_AGENT_ID });
+    await initInhaltAufTestdatenbank(srv, { callId: erster.id, agentId: EL_ENV.ELEVENLABS_AGENT_ID });
     const abbruch = await abrufMitFrist(`${srv.localUrl}/api/calls/${erster.id}/cancel`, {
       method: "POST",
       headers: { "X-Internal-Tenant": erster.tenantId },

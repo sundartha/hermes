@@ -5,11 +5,11 @@ import express from "express";
 import { registerPublicRoutes } from "../../src/app.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
 import { mitRoutenServer } from "../anrufe/routen-server.js";
-import { oeffneFassadeAufPglite } from "../pg-helpers.js";
+import { oeffneFassadeAufTestdatenbank } from "../pg-helpers.js";
 
 const HTTP_OK = 200;
 const CONFIG = { server: { deployedCommit: "b8c0ffee", webDistDir: "kein-web" } };
-const { speicher } = await oeffneFassadeAufPglite();
+const { speicher } = await oeffneFassadeAufTestdatenbank();
 
 async function healthz(healthzOptionen) {
   const router = express.Router();

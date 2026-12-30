@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { neueHermesDatenbank, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
-const ABBILD_VARIABLE = "HERMES_PGLITE_ABBILD";
+const ABBILD_VARIABLE = "HERMES_TESTDATENBANK_ABBILD";
 const KIND_ROLLE = "hermes_dienst";
 
 const MARKER_SAAT_SQL = `INSERT INTO outage_alert

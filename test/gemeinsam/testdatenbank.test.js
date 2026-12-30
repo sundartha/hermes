@@ -1,13 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
-import { makePgStore } from "../../src/store/pg.js";
-import { makePgTestStore } from "../pg-helpers.js";
-import { aufraeumenVormerken, neuePglite, vorlage } from "../pglite-helfer.js";
+import { makePgStore, makePgTestStore } from "../pg-helpers.js";
+import { aufraeumenVormerken, neueTestdatenbank, vorlage } from "../testdatenbank.js";
 import { skriptLauf } from "./skript-lauf.js";
 
 const ZEITGRENZE_MS = 120_000;
-const KIND = fileURLToPath(new URL("../pglite-helfer-kind.js", import.meta.url));
+const KIND = fileURLToPath(new URL("../testdatenbank-kind.js", import.meta.url));
 const FRISCH_VARIABLE = "TESTVORLAGEN_FRISCH";
 
 const TABELLE_ZAEHLEN =
@@ -33,13 +32,13 @@ test("Isolation B: neuer Speicher sieht weder Zeile noch Tabelle", async () => {
 });
 
 test("Isolation C: direkte Datenbank legt Tabelle an", async () => {
-  const db = await neuePglite();
+  const db = await neueTestdatenbank();
   await db.exec("CREATE TABLE isolationsprobe (wert int)");
   assert.equal(await anzahl(db, TABELLE_ZAEHLEN), 1);
 });
 
 test("Isolation D: neue direkte Datenbank sieht die Tabelle nicht", async () => {
-  const db = await neuePglite();
+  const db = await neueTestdatenbank();
   assert.equal(await anzahl(db, TABELLE_ZAEHLEN), 0);
 });
 
@@ -107,21 +106,21 @@ for (const { sql, erwartet } of [
   { sql: "'1 day'::interval", erwartet: "1 day" },
 ]) {
   test(`Werte: ${sql} kommt aus der Testdatenbank als ${typeof erwartet === "object" ? erwartet.constructor.name : typeof erwartet}`, async () => {
-    const db = await neuePglite();
+    const db = await neueTestdatenbank();
     const { rows } = await db.query(`SELECT ${sql} AS wert`);
     assert.deepEqual(rows, [{ wert: erwartet }]);
   });
 }
 
 test("Uhr: verstellt ein Test Date, liefert now() in der Testdatenbank die verstellte Zeit", async (t) => {
-  const db = await neuePglite();
+  const db = await neueTestdatenbank();
   t.mock.timers.enable({ apis: ["Date"], now: new Date("2031-05-06T07:08:09.000Z") });
   const { rows } = await db.query("SELECT now() AS zeit");
   assert.deepEqual(rows, [{ zeit: new Date("2031-05-06T07:08:09.000Z") }]);
 });
 
 async function kindAusfuehren(fall) {
-  const { status, ausgabe } = await skriptLauf(`pglite-helfer-kind.js ${fall}`, [process.execPath, KIND, fall]);
+  const { status, ausgabe } = await skriptLauf(`testdatenbank-kind.js ${fall}`, [process.execPath, KIND, fall]);
   assert.equal(status, 0, `Kind ${fall} endete rot:\n${ausgabe}`);
 }
 
@@ -177,7 +176,7 @@ async function beschreibung(db) {
 }
 
 test("Gleichheit: Schema-Vorlage plus init gleicht frischer Datenbank plus init", async () => {
-  const frisch = await neuePglite();
+  const frisch = await neueTestdatenbank();
   const frischerStore = makePgStore({ withClient: (fn) => fn(frisch) });
   await frischerStore.init();
   const ausVorlage = await makePgTestStore();
@@ -196,7 +195,7 @@ test("Gleichheit: Schema-Vorlage plus init gleicht frischer Datenbank plus init"
 });
 
 test("Versionstabelle: nach init gibt es schema_migrations mit version, name und checksum", async () => {
-  const frisch = await neuePglite();
+  const frisch = await neueTestdatenbank();
   const frischerStore = makePgStore({ withClient: (fn) => fn(frisch) });
   await frischerStore.init();
 

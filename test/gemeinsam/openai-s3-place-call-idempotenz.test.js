@@ -6,8 +6,8 @@ import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mitSperreGelesen } from "../gemeinsam/sperre-gelesen-attrappe.js";
 import { vorspannDiAttrappe, vorspannKonfig, vorspannMandantenUmgebung, vorspannSeedNummer } from "./vorspann-fahrzeug.js";
-import { BOOTSTRAP_TENANT_ID, oeffneFassadeAufPglite, starteHermesAufTestdatenbank } from "../pg-helpers.js";
-import { saeeBestand } from "./pglite-bestand.js";
+import { BOOTSTRAP_TENANT_ID, oeffneFassadeAufTestdatenbank, starteHermesAufTestdatenbank } from "../pg-helpers.js";
+import { saeeBestand } from "./testdatenbank-bestand.js";
 import { starteAttrappe } from "../anrufe/attrappen-server.js";
 import { makeTelnyxSigner, vorspannUmgebung } from "../anrufe/el-bein-attrappe.js";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
@@ -133,7 +133,7 @@ test("A4: ein beendeter (nicht mehr aktiver) Anruf sperrt das Ziel NICHT - Posit
   }
 });
 
-const { speicher: speicherTeilB, db: datenbankTeilB } = await oeffneFassadeAufPglite();
+const { speicher: speicherTeilB, db: datenbankTeilB } = await oeffneFassadeAufTestdatenbank();
 await saeeBestand(datenbankTeilB, seedState({ tenants: MANDANTEN_TEIL_B.map((id) => ({ id, status: "active" })) }));
 
 function kettenStoreTeilB(speicher, tenant, overrides = {}) {

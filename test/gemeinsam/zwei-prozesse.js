@@ -1,10 +1,10 @@
 import { abrufMitFrist } from "./antwortfrist.mjs";
-import { pgStartUmgebung } from "./pg-start-umgebung.js";
+import { pgStartUmgebung, verteilerUmgebung } from "./pg-start-umgebung.js";
 
 const DEPLOY_TOKEN = "s1-zwei-prozesse-deploy-token-mindestens-32";
 
 export function gemeinsameUmgebung(adresse, env) {
-  return pgStartUmgebung(adresse, { HERMES_DEPLOY_TOKEN: DEPLOY_TOKEN, ...env });
+  return pgStartUmgebung(adresse, { HERMES_DEPLOY_TOKEN: DEPLOY_TOKEN, ...verteilerUmgebung(), ...env });
 }
 
 export function anfrage(prozess, pfad, { methode = "GET", koerper, kopfzeilen = {} } = {}) {

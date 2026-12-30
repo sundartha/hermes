@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { makePgStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
+import { makePgStore, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 const KUNDE_A = "cus_A";
 const ZAHLART_B = "pm_B";
@@ -25,7 +25,7 @@ async function instanz(runner) {
   return speicher;
 }
 
-const gemeinsam = await pgliteAlsRolleOhneSuperuser();
+const gemeinsam = await testdatenbankAlsRolleOhneSuperuser();
 await instanz(runnerFuer(gemeinsam));
 let laufendeNummer = 0;
 

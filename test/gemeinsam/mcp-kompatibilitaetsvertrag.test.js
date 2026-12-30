@@ -10,10 +10,10 @@ import { CALL_PURPOSE_EXCLUSIONS, CALL_PURPOSE_RULE, CALL_PURPOSE_SHORT_RULE } f
 import { ROOT } from "../helpers.js";
 import { commitAll, probeDirectory, probeRepository, runIn } from "./umgebung.mjs";
 import {
-  legacySnapshotPglite,
-  oauthSnapshotPglite,
+  legacySnapshotTestdatenbank,
+  oauthSnapshotTestdatenbank,
   stdioSnapshot,
-  tokenSnapshotPglite,
+  tokenSnapshotTestdatenbank,
   CONSULT_ON,
   OAUTH_SUBJECT,
   NO_TENANT_SUBJECT,
@@ -60,26 +60,26 @@ const alteAdressen = (widgetId) => ["v68", FREMDE_KENNUNG].map((kennung) => `ui:
 const MIT_RESSOURCEN = Object.freeze({ ressourcen: true, zusatzUris: HERMES_WIDGETS.flatMap(alteAdressen) });
 
 const PROFILE = Object.freeze([
-  { id: "http-legacy", messen: () => legacySnapshotPglite({}, MIT_RESSOURCEN) },
-  { id: "http-legacy-consult", messen: () => legacySnapshotPglite(CONSULT_ON, MIT_RESSOURCEN) },
-  { id: "http-legacy-ui", ui: true, messen: () => legacySnapshotPglite(UI_ON, MIT_RESSOURCEN) },
-  { id: "http-token", messen: () => tokenSnapshotPglite({}, MIT_RESSOURCEN) },
-  { id: "http-oauth", messen: () => oauthSnapshotPglite({ subject: OAUTH_SUBJECT, ...MIT_RESSOURCEN }) },
+  { id: "http-legacy", messen: () => legacySnapshotTestdatenbank({}, MIT_RESSOURCEN) },
+  { id: "http-legacy-consult", messen: () => legacySnapshotTestdatenbank(CONSULT_ON, MIT_RESSOURCEN) },
+  { id: "http-legacy-ui", ui: true, messen: () => legacySnapshotTestdatenbank(UI_ON, MIT_RESSOURCEN) },
+  { id: "http-token", messen: () => tokenSnapshotTestdatenbank({}, MIT_RESSOURCEN) },
+  { id: "http-oauth", messen: () => oauthSnapshotTestdatenbank({ subject: OAUTH_SUBJECT, ...MIT_RESSOURCEN }) },
   {
     id: "http-oauth-consult",
-    messen: () => oauthSnapshotPglite({ subject: OAUTH_SUBJECT, env: CONSULT_ON, ...MIT_RESSOURCEN }),
+    messen: () => oauthSnapshotTestdatenbank({ subject: OAUTH_SUBJECT, env: CONSULT_ON, ...MIT_RESSOURCEN }),
   },
   {
     id: "http-oauth-consult-ui",
     ui: true,
-    messen: () => oauthSnapshotPglite({ subject: OAUTH_SUBJECT, env: { ...CONSULT_ON, ...UI_ON }, ...MIT_RESSOURCEN }),
+    messen: () => oauthSnapshotTestdatenbank({ subject: OAUTH_SUBJECT, env: { ...CONSULT_ON, ...UI_ON }, ...MIT_RESSOURCEN }),
   },
-  { id: "http-oauth-ui", ui: true, messen: () => oauthSnapshotPglite({ subject: OAUTH_SUBJECT, env: UI_ON, ...MIT_RESSOURCEN }) },
-  { id: "http-oauth-ohne-mandant", messen: () => oauthSnapshotPglite({ subject: NO_TENANT_SUBJECT, ...MIT_RESSOURCEN }) },
+  { id: "http-oauth-ui", ui: true, messen: () => oauthSnapshotTestdatenbank({ subject: OAUTH_SUBJECT, env: UI_ON, ...MIT_RESSOURCEN }) },
+  { id: "http-oauth-ohne-mandant", messen: () => oauthSnapshotTestdatenbank({ subject: NO_TENANT_SUBJECT, ...MIT_RESSOURCEN }) },
   {
     id: "http-oauth-ohne-mandant-ui",
     ui: true,
-    messen: () => oauthSnapshotPglite({ subject: NO_TENANT_SUBJECT, env: UI_ON, ...MIT_RESSOURCEN }),
+    messen: () => oauthSnapshotTestdatenbank({ subject: NO_TENANT_SUBJECT, env: UI_ON, ...MIT_RESSOURCEN }),
   },
   { id: "stdio", messen: () => stdioSnapshot({}, MIT_RESSOURCEN) },
   { id: "stdio-consult-env", messen: () => stdioSnapshot(CONSULT_ON, MIT_RESSOURCEN) },
@@ -256,7 +256,7 @@ test("Kompatibilitaetsvertrag: jedes Widget ruft und nennt nur Werkzeuge, die da
 });
 
 test("Kompatibilitaetsvertrag: mit MCP_AUTH=off sagt jedes Werkzeug, dass es keine Anmeldung braucht", async () => {
-  const { tools } = await legacySnapshotPglite({ MCP_AUTH: "off" });
+  const { tools } = await legacySnapshotTestdatenbank({ MCP_AUTH: "off" });
   assert.ok(tools.length > 0, "tools/list liefert Werkzeuge");
   for (const werkzeug of tools) {
     assert.deepEqual(werkzeug.securitySchemes, [{ type: "noauth" }], `${werkzeug.name}: securitySchemes`);

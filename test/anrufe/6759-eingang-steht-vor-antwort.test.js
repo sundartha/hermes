@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { LOCALES } from "../../src/i18n/locales.ts";
-import { starteHermesMitPglite } from "../abrechnung/server-mit-testdatenbank.js";
+import { starteHermesImTestprozess } from "../abrechnung/server-mit-testdatenbank.js";
 import { halteDatenbankAn, hermesImSelbenProzess, stoereDatenbank, sucheUeberAlleKunden } from "../gemeinsam/datenbank-stoerung.js";
 import { fehlerzeilen } from "../gemeinsam/fehlerzeilen.js";
 import { OWNER_TEST_NUMBER } from "../helpers.js";
@@ -29,8 +29,8 @@ const PROBE_SQL = `CREATE TABLE anlegen_probe (anweisung text, sperre text, mand
   RETURN NEW; END $$ LANGUAGE plpgsql;
   CREATE TRIGGER anlegen_beobachten BEFORE INSERT ON call FOR EACH ROW EXECUTE FUNCTION anlegen_beobachten()`;
 
-const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "" });
-const { makePgStore, pgliteAlsRolleOhneSuperuser, warteBis } = await import("../pg-helpers.js");
+const laufendesHermes = await starteHermesImTestprozess({ alarmPostfach: "" });
+const { makePgStore, testdatenbankAlsRolleOhneSuperuser, warteBis } = await import("../pg-helpers.js");
 
 const instanzAuf = async (db, optionen) => {
   const store = makePgStore({ withClient: (fn) => fn({ query: (text, werte) => db.query(text, werte), exec: (sql) => db.exec(sql) }) }, optionen);
@@ -134,7 +134,7 @@ test("6759 K4: beim Antworten traegt die Anrufzeile schon das Kostenprofil, auch
 });
 
 async function mitKunde() {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   await instanzAuf(db);
   await alsKunde(db, KUNDE);
   await db.query(`INSERT INTO tenant (id, status, idp_subject) VALUES ($1, 'active', $1)`, [KUNDE]);

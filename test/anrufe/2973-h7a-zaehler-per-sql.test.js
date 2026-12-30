@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { stoereDatenbank, sucheUeberAlleKunden } from "../gemeinsam/datenbank-stoerung.js";
-import { makePgStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
+import { makePgStore, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 const KUNDE = "t_h7a_kunde";
 const FREMD = "t_h7a_fremd";
@@ -23,7 +23,7 @@ async function neueInstanz(db) {
 }
 
 async function zweiInstanzen() {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   await neueInstanz(db);
   for (const id of [KUNDE, FREMD]) {
     await setzeKontext(db, id);

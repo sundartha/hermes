@@ -51,9 +51,9 @@ process.env.ANTHROPIC_API_KEY = "test-p8-breaker-key";
 process.env.PRECALL_BRIEFING_ENABLED = "true";
 process.env.ASSISTANT_CONTEXT_ENABLED = "true";
 process.env.LLM_BREAKER_THRESHOLD = "1";
-const { oeffneFassadeAufPglite } = await import("../pg-helpers.js");
-const { saeeBestand } = await import("../gemeinsam/pglite-bestand.js");
-const { speicher, db } = await oeffneFassadeAufPglite();
+const { oeffneFassadeAufTestdatenbank } = await import("../pg-helpers.js");
+const { saeeBestand } = await import("../gemeinsam/testdatenbank-bestand.js");
+const { speicher, db } = await oeffneFassadeAufTestdatenbank();
 await saeeBestand(
   db,
   seedState({

@@ -9,8 +9,8 @@ import {
   seedWithTelnyxNumber,
 } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { legeNummernAn, pgliteAlsRolleOhneSuperuser, speicherMitNummern, starteHermesAufTestdatenbank, warteBis } from "../pg-helpers.js";
-import { neuePglite } from "../pglite-helfer.js";
+import { legeNummernAn, testdatenbankAlsRolleOhneSuperuser, speicherMitNummern, starteHermesAufTestdatenbank, warteBis } from "../pg-helpers.js";
+import { neueTestdatenbank } from "../testdatenbank.js";
 import { ohne as ohneFeld } from "../gemeinsam/umgebung.mjs";
 
 let beleg, ops, makePgStore, speicherBereiche, NUMBER_STATUS, BOOTSTRAP, pfad;
@@ -302,7 +302,7 @@ test("IEX-A8-7: die Freigabe einer Nummer entfernt den Beleg zusammen mit der Re
 });
 
 async function makePgTestStore() {
-  const db = await neuePglite();
+  const db = await neueTestdatenbank();
   const runner = {
     withClient: (fn) => fn({ query: (text, params) => db.query(text, params), exec: (sql) => db.exec(sql) }),
   };
@@ -668,7 +668,7 @@ const SWEEP_KUNDE = "tenant_a8";
 const SWEEP_ANDERER = "tenant_a8_anderer";
 
 async function sweepDatenbank() {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const runner = { withClient: (arbeit) => arbeit({ query: (text, werte) => db.query(text, werte), exec: (sql) => db.exec(sql) }) };
   const instanzStarten = async () => {
     const store = makePgStore(runner);

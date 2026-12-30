@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mock, test } from "node:test";
 import pg from "pg";
 
-import { starteHermesMitPglite } from "../abrechnung/server-mit-testdatenbank.js";
+import { starteHermesImTestprozess } from "../abrechnung/server-mit-testdatenbank.js";
 import { liestUeber, zugriffeDerAbfragen } from "../gemeinsam/abfrageplan.js";
 import { SYSTEM_LESER } from "../gemeinsam/system-leser.js";
 
@@ -20,7 +20,7 @@ const ZWANZIG_NEUE_KUNDEN_IM_JANUAR = `INSERT INTO kundenmail (tenant_id, abo_ke
 const BUCHUNGEN_IM_FEBRUAR = `INSERT INTO usage_event (id, tenant_id, kind, quantity, cost_cents, occurred_at)
   SELECT 'beleg-' || n, 'bucht-' || (n % 1999), 'voice_minute', 2, 0, '2027-02-10T10:00:00.000Z' FROM generate_series(1, 20000) AS n`;
 
-const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "", ohneStartanruf: true });
+const laufendesHermes = await starteHermesImTestprozess({ alarmPostfach: "", ohneStartanruf: true });
 
 async function abfragenWaehrend(arbeit) {
   const gesendet = [];

@@ -5,8 +5,8 @@ import { schalteNebenkanaeleAb, seedState, seedCall } from "../helpers.js";
 import {
   BOOTSTRAP_TENANT_ID,
   makePgStoreMitSperre,
-  oeffneFassadeAufPglite,
-  pgliteAlsRolleOhneSuperuser,
+  oeffneFassadeAufTestdatenbank,
+  testdatenbankAlsRolleOhneSuperuser,
   starteHermesAufTestdatenbank,
 } from "../pg-helpers.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
@@ -86,7 +86,7 @@ before(async () => {
   const { config } = await import("../../src/config.ts");
   config.tenancy.consultEnabled = true;
   config.tenancy.assistantContextEnabled = true;
-  ({ speicher } = await oeffneFassadeAufPglite());
+  ({ speicher } = await oeffneFassadeAufTestdatenbank());
   ({ makeCallRoutes } = await import("../../src/anrufe/routen/api-calls.ts"));
 });
 
@@ -140,7 +140,7 @@ const KUNDE_LESEN = /^\s*SELECT\b[\s\S]*\bprivate_number\b/i;
 const KUNDE_LESEN_LOG = "[pg] kunde lesen fehlgeschlagen";
 
 async function kundeMitFreigabeNichtLesbar() {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const kaputt = { an: false };
   const client = {
     query: async (text, werte) => {

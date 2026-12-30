@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { pgliteAenderungen } from "../gemeinsam/pglite-instanz.js";
-import { neuePglite } from "../pglite-helfer.js";
+import { testdatenbankAenderungen } from "../gemeinsam/testdatenbank-instanz.js";
+import { neueTestdatenbank } from "../testdatenbank.js";
 
 import {
   EREIGNIS_HEILUNG,
@@ -230,10 +230,10 @@ test("Eine schreibende Anfrage im Kind meldet dem Elternprozess eine Änderung, 
 });
 
 test("Eine Lese-Anfrage über lies meldet an der Datenbank-Hülle des Kinds keine Änderung, eine schreibende Anfrage meldet eine", async () => {
-  const db = await neuePglite();
+  const db = await neueTestdatenbank();
   const gemeldet = [];
   const merken = (quelle) => gemeldet.push(quelle);
-  pgliteAenderungen.on("aenderung", merken);
+  testdatenbankAenderungen.on("aenderung", merken);
   try {
     const zeilen = await liesAlsMandant(db, { mandant: MANDANT_A, text: "SELECT current_setting('app.current_tenant') AS mandant", werte: [] });
     assert.deepEqual(zeilen, [{ mandant: MANDANT_A }]);
@@ -242,6 +242,6 @@ test("Eine Lese-Anfrage über lies meldet an der Datenbank-Hülle des Kinds kein
     await db.exec("CREATE TABLE beleg (wert int); INSERT INTO beleg VALUES (1)");
     assert.deepEqual(gemeldet, ["datenbank"], "Eine schreibende Anfrage meldet genau eine Änderung");
   } finally {
-    pgliteAenderungen.off("aenderung", merken);
+    testdatenbankAenderungen.off("aenderung", merken);
   }
 });

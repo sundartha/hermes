@@ -3,10 +3,10 @@ import { istSchreibend, schreibBeobachter } from "../helpers/speicher-aenderung-
 
 const EREIGNIS_AENDERUNG = "aenderung";
 
-export const pgliteAenderungen = new EventEmitter();
-pgliteAenderungen.setMaxListeners(0);
+export const testdatenbankAenderungen = new EventEmitter();
+testdatenbankAenderungen.setMaxListeners(0);
 
-const aenderungMelden = () => pgliteAenderungen.emit(EREIGNIS_AENDERUNG, "datenbank");
+const aenderungMelden = () => testdatenbankAenderungen.emit(EREIGNIS_AENDERUNG, "datenbank");
 
 const sqlText = (teile) => (Array.isArray(teile) ? teile.join(" ") : teile);
 

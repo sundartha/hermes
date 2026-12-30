@@ -6,7 +6,7 @@ import { registerTools } from "../../src/mcp/mcp-tools.js";
 import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 import { mcpPost, readRpcMessage, readToolResult, seedState } from "../helpers.js";
 import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
-import { legacySnapshotPglite } from "../mcp-draht-pfade.js";
+import { legacySnapshotTestdatenbank } from "../mcp-draht-pfade.js";
 import { widgetUriTeile } from "../mcp-vertrag-pruefung.js";
 import { kindUmgebung } from "./kind-umgebung.mjs";
 import { skriptLauf } from "./skript-lauf.js";
@@ -75,7 +75,7 @@ test("Widget-Kennung: _meta.ui.resourceUri der vier Werkzeuge nennt die Adresse 
 });
 
 test("Widget-Kennung: am Draht von http-legacy-ui nennen resources/list und tools/list die Adresse mit Kennung der gelesenen Bytes", async () => {
-  const draht = await legacySnapshotPglite({ MCP_UI_ENABLED: "true" }, { ressourcen: true });
+  const draht = await legacySnapshotTestdatenbank({ MCP_UI_ENABLED: "true" }, { ressourcen: true });
   const gelistet = draht.resources.map((eintrag) => eintrag.uri).sort();
   const erwartet = Object.entries(draht.inhalte).map(([uri, html]) => adresseMitKennung(widgetUriTeile(uri)?.widgetId, html));
   assert.deepEqual(gelistet, erwartet.sort(), "resources/list nennt je Widget die Adresse mit dem SHA-256 der gelesenen Bytes");

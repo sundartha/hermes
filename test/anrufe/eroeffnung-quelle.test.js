@@ -6,7 +6,7 @@ import { vorspannMandanten } from "../gemeinsam/vorspann-fahrzeug.js";
 import { seedState } from "../helpers.js";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
-import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
+import { initInhaltAufTestdatenbank } from "./init-inhalt-testdatenbank.js";
 
 const HTTP_OK = 200;
 const AUFTRAGGEBER = "Jonas Beispiel";
@@ -45,7 +45,7 @@ describe("Eröffnung an Dritte: Anlass, KI im Namen des Auftraggebers, für wen 
     });
     const text = await antwort.text();
     assert.equal(antwort.status, HTTP_OK, text);
-    const inhalt = await initInhaltAufPglite(srv, { callId: JSON.parse(text).callId, signal: t.signal });
+    const inhalt = await initInhaltAufTestdatenbank(srv, { callId: JSON.parse(text).callId, signal: t.signal });
     return { gesagt: inhalt.dynamic_variables.eroeffnung_gesagt, anlass: inhalt.dynamic_variables.opening_line, agent: inhalt.conversation_config_override.agent };
   }
 

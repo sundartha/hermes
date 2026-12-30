@@ -12,8 +12,8 @@ import { mitAntwortfrist } from "../gemeinsam/antwortfrist.mjs";
 import { stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 import { setzeFrist } from "../gemeinsam/frist-setzen.js";
 import { sitzungsSperre } from "../gemeinsam/sitzungs-sperre.js";
-import { aufraeumenVormerken, vorlage } from "../pglite-helfer.js";
-import { poolAufPglite, serverImportieren, sqlWieHermes, zwischenAusleihen } from "../abrechnung/server-mit-testdatenbank.js";
+import { aufraeumenVormerken, vorlage } from "../testdatenbank.js";
+import { poolAufTestdatenbank, serverImportieren, sqlWieHermes, zwischenAusleihen } from "../abrechnung/server-mit-testdatenbank.js";
 import { steuereTestUhr } from "../../src/utils/zeitquelle.ts";
 
 const MANDANT = "t_wache_rueckfall";
@@ -56,7 +56,7 @@ async function datenbankAnlegen(storeHolen) {
     GRANT CREATE, USAGE ON SCHEMA public TO wache_rueckfall_app;
     SET ROLE wache_rueckfall_app;`);
   const ausleihen = sitzungsSperre();
-  poolAufPglite(db, { ausleihen });
+  poolAufTestdatenbank(db, { ausleihen });
   return zwischenAusleihen(db, ausleihen);
 }
 

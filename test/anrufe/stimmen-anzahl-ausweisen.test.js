@@ -9,7 +9,7 @@ import { CONVERSATION_DONE_WITH_ANALYSIS } from "../fixtures/elevenlabs-conversa
 import { EL_OUTBOUND_AGENT_ID_BEISPIEL } from "../gemeinsam/erfundene-geheimnisse.js";
 import { setzeFrist } from "../gemeinsam/frist-setzen.js";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
-import { fuegeBestandszeileEin } from "../gemeinsam/pglite-bestand.js";
+import { fuegeBestandszeileEin } from "../gemeinsam/testdatenbank-bestand.js";
 import { EL_OUTBOUND_BOOT_ENV, mcpPost, readToolResult, seedState, startIdp, toolCall } from "../helpers.js";
 import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { neueAnrufNummer } from "./el-bein-attrappe.js";

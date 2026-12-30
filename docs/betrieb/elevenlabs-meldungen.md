@@ -49,7 +49,7 @@ Ist das Gespräch unbekannt oder das Ergebnis schon erledigt, antwortet Hermes m
 
 ## Es kommt nichts an
 
-Ergebnisse gehen dabei nicht verloren, sie kommen nur später: Hermes liest das Gespräch 60 Sekunden nach dem Auflegen selbst. Ist es dann noch nicht fertig oder scheitert das Lesen oder Speichern, liest Hermes es ein letztes Mal am Ende der Wartezeit (`ERGEBNIS_WARTEZEIT_MS`, Vorgabe 10 Minuten). Dazwischen fragt es nicht. Ist das Gespräch auch dann nicht fertig, ist keine Auswertung möglich.
+Ergebnisse kommen dann später: Hermes liest das Gespräch 60 Sekunden nach dem Auflegen selbst. Ist es dann noch nicht fertig oder scheitert das Lesen oder Speichern, liest Hermes es ein letztes Mal am Ende der Wartezeit (`ERGEBNIS_WARTEZEIT_MS`, Vorgabe 10 Minuten). Dazwischen fragt es nicht. Ist das Gespräch auch dann nicht fertig oder scheitert dieser letzte Abruf, ist keine Auswertung möglich.
 
 1. Zuerst bei ElevenLabs nachsehen, ob der Webhook noch eingeschaltet ist, und ihn sonst wieder einschalten.
 2. Steht im Log `[el-meldung] abgelehnt grund=signatur`, passen die Geheimnisse nicht zusammen: `ELEVENLABS_WEBHOOK_SECRET` bei Render fehlt, ist noch nicht ausgerollt oder gehört zum Webhook der anderen Umgebung.

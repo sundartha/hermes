@@ -15,7 +15,7 @@ const KONTO_EMAIL_KLEIN = "inhaber@beispiel.test";
 const ERSTE_DREI = ["0001_ausgang", "0002_versionstabelle", "0003_bestaetigungscodes"];
 const nummerImNamen = (name) => String(Number(name.split("_")[0]));
 
-async function eingetragenAufPglite() {
+async function eingetragenAufTestdatenbank() {
   const { db } = await makePgTestStore();
   const { rows } = await db.query(
     "SELECT version::text AS version, name, checksum FROM schema_migrations ORDER BY schema_migrations.version",
@@ -24,7 +24,7 @@ async function eingetragenAufPglite() {
 }
 
 async function erwarteteMigrationen() {
-  return (await eingetragenAufPglite()).map(({ version, name }) => ({ version, name }));
+  return (await eingetragenAufTestdatenbank()).map(({ version, name }) => ({ version, name }));
 }
 
 async function kontenZaehlen(verbindung) {
@@ -163,7 +163,7 @@ test(
 );
 
 test("S1/S13/S3: Start trägt je Migrationsdatei die Zahl aus dem Namen als Version, den Namen ohne .sql und eine sha256-Prüfsumme ein (ohne echtes Postgres)", async () => {
-  const zeilen = await eingetragenAufPglite();
+  const zeilen = await eingetragenAufTestdatenbank();
   assert.deepEqual(
     zeilen.slice(0, ERSTE_DREI.length).map(({ name }) => name),
     ERSTE_DREI,

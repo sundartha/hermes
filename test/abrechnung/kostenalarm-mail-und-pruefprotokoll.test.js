@@ -1,12 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { starteHermesMitPglite, LOGIN_SUB } from "./server-mit-testdatenbank.js";
+import { starteHermesImTestprozess, LOGIN_SUB } from "./server-mit-testdatenbank.js";
 
 const HTTP_FOUND = 302;
 const ALARM_POSTFACH = "postfach@kv2.invalid";
 const ZEITGRENZE_MS = 120_000;
 
-const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: ALARM_POSTFACH, eingang: true });
+const laufendesHermes = await starteHermesImTestprozess({ alarmPostfach: ALARM_POSTFACH, eingang: true });
 
 test("KV2-1 (e) Verhalten: Web-Anmeldung über den Rückruf gibt eine Sitzung und schreibt 'login' ins Prüfprotokoll", { timeout: ZEITGRENZE_MS }, async (t) => {
   const hermes = laufendesHermes();

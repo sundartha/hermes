@@ -5,7 +5,7 @@ import { createQueue } from "../../src/nummern/eingang.ts";
 import { diag, DiagLogLevel } from "@opentelemetry/api";
 import { starteTelemetrie } from "../../src/utils/telemetrie.ts";
 import { makeConfigOverrides } from ".././helpers.js";
-import { neuePglite } from ".././pglite-helfer.js";
+import { neueTestdatenbank } from ".././testdatenbank.js";
 import { messwerte, startEmpfaenger, warteAufExport, wert } from ".././gemeinsam/otlp-empfaenger.js";
 import { bossDatenbank, neueUhr, pgBossUmgebung, wackeligeWarteschlange } from ".././gemeinsam/pgboss-umgebung.js";
 
@@ -149,7 +149,7 @@ test("K4-5b: ohne Messmöglichkeit wird für die Warteschlange nichts beobachtet
 });
 
 test("K4-6b: eine kurze Seite wartender Aufträge kostet genau eine Abfrage je Auftragsart", async (t) => {
-  const eingebettet = await neuePglite();
+  const eingebettet = await neueTestdatenbank();
   const echt = bossDatenbank(eingebettet);
   let abfragen = 0;
   const db = {

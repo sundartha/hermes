@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { makePgStoreMitSperre, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
+import { makePgStoreMitSperre, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 const E164 = "+15005550006";
 const ZWEITE = "+15005550007";
@@ -27,7 +27,7 @@ const binden = (store, e164, { purpose = ZWECK, note = null } = {}) =>
 const loesen = (store, purpose = ZWECK) => store.plattformBindungenAbgleichen([{ purpose, e164: null, provider: "telnyx" }]);
 
 test("Eine Instanz, die vorher nie gelesen hat, loescht beim Abgleich eines anderen Zwecks die Bindung der anderen nicht", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const a = await neueInstanz(db);
   const b = await neueInstanz(db);
   await binden(a, E164);
@@ -40,7 +40,7 @@ test("Eine Instanz, die vorher nie gelesen hat, loescht beim Abgleich eines ande
 });
 
 test("Eine neue Bindung und das Schliessen einer Bindung stehen sofort in der Datenbank", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const a = await neueInstanz(db);
   await binden(a, E164);
   await binden(a, ZWEITE, { purpose: ANDERER_ZWECK });
@@ -65,7 +65,7 @@ const runnerMitTextZeiten = (db) => ({
 });
 
 test("Scheitert beim Wechsel der Plattform-Nummer das Anlegen der neuen Bindung, kommt der Fehler an und die alte Nummer bleibt gebunden", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const store = await neueInstanz(db);
   await binden(store, E164);
   await db.exec(`ALTER TABLE platform_number_use ADD CONSTRAINT neue_nummer_gesperrt CHECK (e164 <> '${ZWEITE}')`);
@@ -74,7 +74,7 @@ test("Scheitert beim Wechsel der Plattform-Nummer das Anlegen der neuen Bindung,
 });
 
 test("Zeiten, die die Datenbank als Text liefert, bleiben beim Lesen und Schliessen unveraendert", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const b = makePgStoreMitSperre(runnerMitTextZeiten(db));
   await b.init();
   await db.query(SAEEN_SQL, [`pnu_${E164}`, E164, ZWECK, "t_text", null, "2026-11-21T10:00:00.000Z"]);
@@ -86,7 +86,7 @@ test("Zeiten, die die Datenbank als Text liefert, bleiben beim Lesen und Schlies
 });
 
 test("Lesen liefert die Bindung der anderen Instanz neben der eigenen", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const a = await neueInstanz(db);
   const b = await neueInstanz(db);
   await binden(b, E164);
@@ -95,14 +95,14 @@ test("Lesen liefert die Bindung der anderen Instanz neben der eigenen", async ()
 });
 
 test("Die Notiz einer Bindung steht nach dem Abgleich in der Datenbank", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const a = await neueInstanz(db);
   await binden(a, E164, { note: "Testnotiz" });
   assert.deepEqual((await db.query("SELECT note FROM platform_number_use")).rows, [{ note: "Testnotiz" }]);
 });
 
 test("Eine geschlossene Bindung derselben Nummer neben einer offenen bleibt mit Freigabezeit gespeichert", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const a = await neueInstanz(db);
   const b = await neueInstanz(db);
   await binden(a, E164);
@@ -115,7 +115,7 @@ test("Eine geschlossene Bindung derselben Nummer neben einer offenen bleibt mit 
 });
 
 test("Die Anbieter-Kennung einer Bindung steht in der Tabelle und kommt beim Lesen auf der anderen Instanz zurueck", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const b = await neueInstanz(db);
   await db.query(SAEEN_SQL, [`pnu_${E164}`, E164, ZWECK, "t_1", "pn_123", "2026-11-21T10:00:00.000Z"]);
   const [gelesen] = await b.plattformBindungenLesen();

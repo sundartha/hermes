@@ -66,8 +66,8 @@ Object.assign(process.env, {
 const { BASE_ENV } = await import("../helpers.js");
 BASE_ENV.ANTHROPIC_BASE_URL = llmAdresse;
 BASE_ENV.ELEVENLABS_API_BASE = gespraeche.env.ELEVENLABS_API_BASE;
-const { starteHermesMitPglite } = await import("./server-mit-testdatenbank.js");
-const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "postfach@kv2.invalid", ohneStartanruf: true });
+const { starteHermesImTestprozess } = await import("./server-mit-testdatenbank.js");
+const laufendesHermes = await starteHermesImTestprozess({ alarmPostfach: "postfach@kv2.invalid", ohneStartanruf: true });
 const store = await import("../../src/store/eingang.js");
 
 const STOERUNG_SQL = `CREATE TABLE ki_ausfall (an boolean);

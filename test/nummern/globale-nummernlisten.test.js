@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { speicherBereiche } from "../../src/store/eingang.js";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
-import { makePgStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
+import { makePgStore, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 const GROSSZUEGIGE_FRIST_MS = 60_000;
 const KUNDE = "t_global_kunde";
@@ -55,7 +55,7 @@ async function freigeben(db, { id, mandant }) {
 }
 
 async function datenbank() {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   await instanz(db);
   return db;
 }

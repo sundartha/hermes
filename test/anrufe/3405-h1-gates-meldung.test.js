@@ -2,7 +2,7 @@ import { test, before } from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
 import { schalteNebenkanaeleAb, EL_OUTBOUND_CONFIG } from "../helpers.js";
-import { oeffneFassadeAufPglite } from "../pg-helpers.js";
+import { oeffneFassadeAufTestdatenbank } from "../pg-helpers.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mitSperreGelesen } from "../gemeinsam/sperre-gelesen-attrappe.js";
@@ -19,7 +19,7 @@ let makeLeitungsplaetze;
 
 before(async () => {
   schalteNebenkanaeleAb();
-  ({ speicher: { makeLeitungsplaetze } } = await oeffneFassadeAufPglite());
+  ({ speicher: { makeLeitungsplaetze } } = await oeffneFassadeAufTestdatenbank());
   ({ makeCallRoutes } = await import("../../src/anrufe/routen/api-calls.ts"));
 });
 

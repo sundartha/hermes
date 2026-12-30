@@ -4,7 +4,7 @@ import { makeReadRoutes } from "../../src/anrufe/routen/api-read.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { startRouterApp } from "../operator-route-app.js";
 import { eigeneNummerVerbinden } from "../helpers/eigene-nummer-verbinden.js";
-import { neuePglite } from "../pglite-helfer.js";
+import { neueTestdatenbank } from "../testdatenbank.js";
 import { makePgStore, BOOTSTRAP_TENANT_ID } from "../../src/store/pg.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
 
@@ -20,7 +20,7 @@ async function reopen(db) {
 }
 
 async function frischerSpeicher() {
-  const db = await neuePglite();
+  const db = await neueTestdatenbank();
   return { db, store: await reopen(db) };
 }
 
@@ -76,7 +76,7 @@ test("AK4: Loesch-Zaehler ist PII-frei (Zahl, nicht der Nummern-Wert)", async ()
 });
 
 test("Erase persistiert ueber Restart, auch ohne Calls", async () => {
-  const db = await neuePglite();
+  const db = await neueTestdatenbank();
   const store = await reopen(db);
   await eigeneNummerVerbinden(store, BOOTSTRAP_TENANT_ID, NUM);
 

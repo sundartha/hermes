@@ -11,7 +11,7 @@ import {
   CONVERSATION_FAILED_INVALID_DESTINATION,
   JOIN_SCHLUESSEL_ANRUF_2,
 } from "../fixtures/elevenlabs-conversations.js";
-import { neuePglite } from "../pglite-helfer.js";
+import { neueTestdatenbank } from "../testdatenbank.js";
 import { warteBis } from "../pg-helpers.js";
 import { fehlerausgabeVon } from "../gemeinsam/fehlerausgabe.js";
 
@@ -219,7 +219,7 @@ test("ein Wert in fremder Form belegt den set-once-Platz nicht und wird laut gem
 });
 
 test("der Schluessel ueberlebt den Neustart", async () => {
-  const db = await neuePglite();
+  const db = await neueTestdatenbank();
   const runner = {
     withClient: (fn) =>
       fn({ query: (sql, params) => db.query(sql, params), exec: (sql) => db.exec(sql) }),

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { makePgStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
+import { makePgStore, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 const MANDANTEN = ["t_ende_a", "t_ende_b"];
 const ZIEL = "+4915112349944";
@@ -28,7 +28,7 @@ async function legeAn(store, tenantId) {
 }
 
 test("BEENDEN-2: ein laufender Anruf wird nur in seinem eigenen Mandanten gefunden, nach dem Ende auch dort nicht mehr", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   await mitMandanten(db);
   const [besitzer, pruefer] = [await neueInstanz(db), await neueInstanz(db)];
   const call = await legeAn(besitzer, "t_ende_b");
@@ -40,7 +40,7 @@ test("BEENDEN-2: ein laufender Anruf wird nur in seinem eigenen Mandanten gefund
 });
 
 test("BEENDEN-3: hat ein anderer Prozess den Anruf beendet, zeigt der Spiegel des Besitzers Status, Endzeit und Grund der Datenbankzeile", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   await mitMandanten(db);
   const [besitzer, pruefer] = [await neueInstanz(db), await neueInstanz(db)];
   const call = await legeAn(besitzer, "t_ende_b");

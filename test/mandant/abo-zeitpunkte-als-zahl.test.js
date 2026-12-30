@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { makePgStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
+import { makePgStore, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 const PERIODE_ENDE = 1_900_000_000;
 const PERIODE_START = 1_897_000_000;
@@ -42,7 +42,7 @@ async function instanz(runner) {
   return speicher;
 }
 
-const db = await pgliteAlsRolleOhneSuperuser();
+const db = await testdatenbankAlsRolleOhneSuperuser();
 const runner = runnerWieNodePostgres(db);
 await instanz(runner);
 const TENANT = "t_abo_zahl";

@@ -38,7 +38,7 @@ function abbruchBeiTabellenanlage(verbindung) {
       WHEN TAG IN ('CREATE TABLE') EXECUTE FUNCTION s6_abbruch();`);
 }
 
-async function pgliteMitVerbundenerMigration() {
+async function testdatenbankMitVerbundenerMigration() {
   const { db } = await makePgTestStore();
   return db;
 }
@@ -126,7 +126,7 @@ test(
 );
 
 test("S5 (ohne echtes Postgres): abweichende Prüfsumme bricht der Start ab und nennt 0001_ausgang.sql", async () => {
-  const db = await pgliteMitVerbundenerMigration();
+  const db = await testdatenbankMitVerbundenerMigration();
   await db.query("UPDATE schema_migrations SET checksum = $1 WHERE version = 1", [
     FALSCHE_PRUEFSUMME,
   ]);
@@ -134,7 +134,7 @@ test("S5 (ohne echtes Postgres): abweichende Prüfsumme bricht der Start ab und 
 });
 
 test("S5 (ohne echtes Postgres): passende Prüfsummen lassen den Start durchlaufen", async () => {
-  const db = await pgliteMitVerbundenerMigration();
+  const db = await testdatenbankMitVerbundenerMigration();
   const vorher = await db.query("SELECT count(*)::int AS anzahl FROM schema_migrations");
   await neuStarten(db);
   const { rows } = await db.query("SELECT count(*)::int AS anzahl FROM schema_migrations");
@@ -142,7 +142,7 @@ test("S5 (ohne echtes Postgres): passende Prüfsummen lassen den Start durchlauf
 });
 
 test("S6 (ohne echtes Postgres): scheitert 0002, nennt der Start die Datei und lässt Nummer 2 ungeschrieben", async () => {
-  const db = await pgliteMitVerbundenerMigration();
+  const db = await testdatenbankMitVerbundenerMigration();
   await db.query("DELETE FROM schema_migrations WHERE version = $1", [NUMMER_ZWEI]);
 
   await assert.rejects(
@@ -157,7 +157,7 @@ test("S6 (ohne echtes Postgres): scheitert 0002, nennt der Start die Datei und l
 });
 
 test("S7 (ohne echtes Postgres): ein Eintrag ohne Datei wird im Log genannt und bricht der Start nicht ab", async (t) => {
-  const db = await pgliteMitVerbundenerMigration();
+  const db = await testdatenbankMitVerbundenerMigration();
   await db.query(
     "INSERT INTO schema_migrations (version, name, checksum) VALUES ($1, $2, $3)",
     [NUMMER_OHNE_DATEI, VERWAISTER_NAME, FALSCHE_PRUEFSUMME],
@@ -171,7 +171,7 @@ test("S7 (ohne echtes Postgres): ein Eintrag ohne Datei wird im Log genannt und 
 });
 
 test("S7 (ohne echtes Postgres): ein umbenannter Eintrag unter einer vorhandenen Nummer bricht den Start ab und nennt die Datei", async () => {
-  const db = await pgliteMitVerbundenerMigration();
+  const db = await testdatenbankMitVerbundenerMigration();
   await db.query("UPDATE schema_migrations SET name = $1 WHERE version = $2", [
     "0009_spaeter",
     NUMMER_NEUN,

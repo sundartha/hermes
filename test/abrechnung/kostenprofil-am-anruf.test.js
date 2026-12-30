@@ -4,12 +4,12 @@ import { test } from "node:test";
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { config } from "../../src/config.ts";
-import { oeffneFassadeAufPglite } from "../pg-helpers.js";
+import { oeffneFassadeAufTestdatenbank } from "../pg-helpers.js";
 
 const DATENBANKFRIST_IM_TEST_MS = 120_000;
 config.store.webhookZustellungZugriffFristMs = DATENBANKFRIST_IM_TEST_MS;
 
-const { speicher } = await oeffneFassadeAufPglite();
+const { speicher } = await oeffneFassadeAufTestdatenbank();
 
 async function neuerAnruf() {
   const call = speicher.createCall({ direction: "outbound", from: "+49", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });

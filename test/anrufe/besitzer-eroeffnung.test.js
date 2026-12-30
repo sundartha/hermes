@@ -9,7 +9,7 @@ import { beinLegtAuf, vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fa
 import { BASIS_ENV, aufbau, rufe } from "../helpers/ausgehende-sperren.js";
 import { elInboundInitSpawnEnv, initBindungsKoerper, spawnSeedWartenderElCall } from "../_iel-inbound-harness.js";
 import { elVon } from "./el-bein-attrappe.js";
-import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
+import { initInhaltAufTestdatenbank } from "./init-inhalt-testdatenbank.js";
 
 const HTTP_OK = 200;
 const ZEITGRENZE = { timeout: 120_000 };
@@ -137,7 +137,7 @@ async function gesagtNachAbheben(t, { name, ziel, sprache, auftrag, anlass }) {
   const { status, body } = await rufe(srv, name, { to: ziel, objective: auftrag, opening_sentence: anlass, language: sprache });
   assert.equal(status, HTTP_OK, JSON.stringify(body));
   t.after(() => beideLeitungenAuflegen(t, body.callId));
-  const daten = await initInhaltAufPglite(srv, { callId: body.callId, agentId: AGENT_ID, signal: t.signal });
+  const daten = await initInhaltAufTestdatenbank(srv, { callId: body.callId, agentId: AGENT_ID, signal: t.signal });
   assert.equal(daten.conversation_config_override.agent.first_message, "", "nach dem Vorspann ist die erste Nachricht des Agenten leer");
   assert.equal(daten.dynamic_variables.eroeffnung, "", "nach dem Vorspann hat der Agent keine Eröffnung mehr zu sprechen");
   return daten.dynamic_variables.eroeffnung_gesagt;

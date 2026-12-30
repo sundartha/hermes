@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { oeffneFassadeAufPglite } from "../pg-helpers.js";
+import { oeffneFassadeAufTestdatenbank } from "../pg-helpers.js";
 import { ausfallSpeicher } from "../gemeinsam/ausfall-speicher.js";
 
 const {
   speicher: { speicherBereiche },
-} = await oeffneFassadeAufPglite();
+} = await oeffneFassadeAufTestdatenbank();
 
 function marker(code, felder = {}) {
   return {

@@ -1,6 +1,6 @@
 import test, { before } from "node:test";
 import assert from "node:assert/strict";
-import { neuePglite } from "../pglite-helfer.js";
+import { neueTestdatenbank } from "../testdatenbank.js";
 
 let makePgStore, views, BOOTSTRAP, WEBHOOK_ANCHOR_HISTORY;
 before(async () => {
@@ -12,7 +12,7 @@ before(async () => {
 });
 
 async function makePgTestStore() {
-  const db = await neuePglite();
+  const db = await neueTestdatenbank();
   const runner = {
     withClient: (fn) => fn({ query: (text, params) => db.query(text, params), exec: (sql) => db.exec(sql) }),
   };

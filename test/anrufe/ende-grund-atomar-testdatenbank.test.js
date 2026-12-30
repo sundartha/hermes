@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { makePgStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
+import { makePgStore, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 const KUNDE = "t_ende_grund_kunde";
 const ZIEL = "+4915112349933";
@@ -39,7 +39,7 @@ async function zeile(db, callId) {
 }
 
 test("Ende-Grund: steht der Status beendet, steht der Grund im selben Schreibvorgang in der Datenbank", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const store = await mitKunden(db);
   const call = await legeAn(store);
   await store.recordFailureReason(call.id, "budget-exhausted");
@@ -48,7 +48,7 @@ test("Ende-Grund: steht der Status beendet, steht der Grund im selben Schreibvor
 });
 
 test("Ende-Grund: endCallRecord schreibt den Grund ebenso, und ohne Grund bleibt die Spalte leer", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const store = await mitKunden(db);
   const mit = await legeAn(store);
   await store.recordFailureReason(mit.id, "max-duration");

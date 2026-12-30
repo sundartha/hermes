@@ -5,7 +5,7 @@ import express from "express";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { makeReadRoutes } from "../../src/anrufe/routen/api-read.ts";
 import { seedCall, seedState } from "../helpers.js";
-import { makePgStore, pgliteAlsRolleOhneSuperuser, starteHermesAufTestdatenbank } from "../pg-helpers.js";
+import { makePgStore, testdatenbankAlsRolleOhneSuperuser, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
 const KUNDE = "t_6759_h14_zeile";
 const ABSENDER = "+4930555006759";
@@ -35,7 +35,7 @@ async function neueInstanz(db, lage) {
 }
 
 async function datenbankMitKunde() {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   await neueInstanz(db);
   await setzeKontext(db, KUNDE);
   await db.query(`INSERT INTO tenant (id, status, idp_subject) VALUES ($1, 'active', $1)`, [KUNDE]);

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { makePgStoreMitSperre, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
+import { makePgStoreMitSperre, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 const MANDANT = "t_auftrag_instanz";
 const NUMMER_ID = "num_auftrag_instanz";
@@ -26,7 +26,7 @@ async function besitzerDesAuftrags(db) {
 }
 
 async function aufbau(optionen = { kennung: KENNUNG_A }) {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const runner = einzelverbindung(db);
   await makePgStoreMitSperre(runner).init();
   await db.query("SELECT set_config('app.current_tenant', $1, false)", [MANDANT]);

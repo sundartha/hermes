@@ -11,10 +11,10 @@ import {
   poolFehlerZeile,
   portalPoolOptionen,
 } from "../../src/utils/pg-pool.ts";
-import { hauptPoolAus, poolAufPglite } from "../abrechnung/server-mit-testdatenbank.js";
+import { hauptPoolAus, poolAufTestdatenbank } from "../abrechnung/server-mit-testdatenbank.js";
 import { ROOT } from "../helpers.js";
 import { kindUmgebung } from "./kind-umgebung.mjs";
-import { neuePglite } from "../pglite-helfer.js";
+import { neueTestdatenbank } from "../testdatenbank.js";
 import { echteDatenbank } from "./postgres-datenbank.js";
 import { fehlerausgabeVon } from "./fehlerausgabe.js";
 import { webLoginBasisKonfiguration } from "./web-login-konfiguration.js";
@@ -221,10 +221,10 @@ async function mitErsetztemPool(ersetzen, aufgabe) {
 }
 
 async function hauptPoolUeberSpeicher() {
-  const db = await neuePglite();
+  const db = await neueTestdatenbank();
   let speicher;
   const angelegt = await mitErsetztemPool(
-    () => poolAufPglite(db),
+    () => poolAufTestdatenbank(db),
     async () => {
       Object.assign(process.env, pgSpeicherUmgebung(UNERREICHBAR));
       speicher = await import("../../src/store/eingang.js").then(oeffneSpeicherAn);
@@ -255,10 +255,10 @@ async function portalPoolUeberWebLogin() {
   );
 }
 
-let speicherAufPglite;
+let speicherAufTestdatenbank;
 function speicherOhnePostgres() {
-  speicherAufPglite ??= hauptPoolUeberSpeicher();
-  return speicherAufPglite;
+  speicherAufTestdatenbank ??= hauptPoolUeberSpeicher();
+  return speicherAufTestdatenbank;
 }
 
 let portalPools;
@@ -330,11 +330,11 @@ const FRIST_MERKEN = [
 
 async function speicherStartenAuf(db, starten) {
   Object.assign(process.env, pgSpeicherUmgebung(UNERREICHBAR));
-  await mitErsetztemPool(() => poolAufPglite(db), starten);
+  await mitErsetztemPool(() => poolAufTestdatenbank(db), starten);
 }
 
 async function fristenBeimStartOhnePostgres() {
-  const db = await neuePglite();
+  const db = await neueTestdatenbank();
   await speicherStartenAuf(db, () => import("../../src/store/eingang.js?startfrist-schema").then(oeffneSpeicherAn));
   for (const anweisung of FRIST_MERKEN) await db.query(anweisung);
   await db.query("SET statement_timeout = 0");

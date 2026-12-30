@@ -14,9 +14,9 @@ process.env.TELNYX_API_BASE = "https://telnyx.test";
 process.env.TELNYX_API_KEY = "KEYtest-kauf-key-frist";
 
 const { numberProvisioning } = await import("../../src/telephony/registry.ts");
-const { legeNummernAn, oeffneFassadeAufPglite } = await import("../pg-helpers.js");
+const { legeNummernAn, oeffneFassadeAufTestdatenbank } = await import("../pg-helpers.js");
 const { kaufAn } = await import("./kauf-hilfen.js");
-const { speicher, db } = await oeffneFassadeAufPglite();
+const { speicher, db } = await oeffneFassadeAufTestdatenbank();
 const kaufe = kaufAn(speicher);
 const { NUMBER_STATUS } = speicher;
 

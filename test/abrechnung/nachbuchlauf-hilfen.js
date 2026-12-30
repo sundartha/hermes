@@ -13,7 +13,7 @@ import { pgStartUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { ausgabeSammeln, startAbwarten } from "../gemeinsam/serverstart.js";
 import { BASE_ENV, OWNER_TEST_NUMBER, ROOT, elFakeFuerStart } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID, legeNummernAn, makePgStoreMitSperre, warteBis } from "../pg-helpers.js";
-import { neuePglite } from "../pglite-helfer.js";
+import { neueTestdatenbank } from "../testdatenbank.js";
 
 export const MANDANT_A = "tenant_nachbuch_a";
 export const MANDANT_B = "tenant_nachbuch_b";
@@ -78,7 +78,7 @@ async function speicherMitMandanten(db) {
 }
 
 export async function abzugMit(einrichten, { stoerung } = {}) {
-  const db = await neuePglite();
+  const db = await neueTestdatenbank();
   const speicher = await speicherMitMandanten(db);
   const anrufe = await einrichten({ speicher, db });
   await db.exec(FEHLER_FUNKTION_SQL);

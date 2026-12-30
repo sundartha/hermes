@@ -4,7 +4,7 @@ import { seedState, seedCall } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { KEY_FACTS_LIMITS } from "../../src/begriffe/anrufe.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { neuePglite } from "../pglite-helfer.js";
+import { neueTestdatenbank } from "../testdatenbank.js";
 import { uhrAnhalten } from "../helpers/test-uhr.js";
 import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
@@ -93,7 +93,7 @@ before(async () => {
 });
 
 async function makePgTestStore() {
-  const db = await neuePglite();
+  const db = await neueTestdatenbank();
   const runner = {
     withClient: (fn) => fn({ query: (sql, params) => db.query(sql, params), exec: (sql) => db.exec(sql) }),
   };

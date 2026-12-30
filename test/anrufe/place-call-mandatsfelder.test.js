@@ -3,7 +3,7 @@ import { after, before, test } from "node:test";
 
 import { vorspannMandanten } from "../gemeinsam/vorspann-fahrzeug.js";
 import { mcpPost, readRpcMessage, seedState, startIdp, toolCall } from "../helpers.js";
-import { CONSULT_ON, httpToolsList, legacySnapshotPglite, NO_TENANT_SUBJECT, OAUTH_SUBJECT, oauthSnapshotPglite, stdioSnapshot } from "../mcp-draht-pfade.js";
+import { CONSULT_ON, httpToolsList, legacySnapshotTestdatenbank, NO_TENANT_SUBJECT, OAUTH_SUBJECT, oauthSnapshotTestdatenbank, stdioSnapshot } from "../mcp-draht-pfade.js";
 import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
 const ZIEL = "+4915112340097";
@@ -44,10 +44,10 @@ const angemeldeteWerkzeuge = async (sub) => httpToolsList(mcpUrl(), await idp.si
 const werkzeugeAus = async (snapshot) => (await snapshot).tools;
 
 const WEGE = [
-  ["HTTP ohne Anmeldung, ohne Consult", () => werkzeugeAus(legacySnapshotPglite({}))],
-  ["HTTP ohne Anmeldung, mit Consult", () => werkzeugeAus(legacySnapshotPglite(CONSULT_ON))],
+  ["HTTP ohne Anmeldung, ohne Consult", () => werkzeugeAus(legacySnapshotTestdatenbank({}))],
+  ["HTTP ohne Anmeldung, mit Consult", () => werkzeugeAus(legacySnapshotTestdatenbank(CONSULT_ON))],
   ["HTTP OAuth, ohne Consult", () => angemeldeteWerkzeuge(subjectVon(mandanten.naechster()))],
-  ["HTTP OAuth, mit Consult", () => werkzeugeAus(oauthSnapshotPglite({ subject: OAUTH_SUBJECT, env: CONSULT_ON }))],
+  ["HTTP OAuth, mit Consult", () => werkzeugeAus(oauthSnapshotTestdatenbank({ subject: OAUTH_SUBJECT, env: CONSULT_ON }))],
   ["HTTP OAuth, ohne Mandant", () => angemeldeteWerkzeuge(NO_TENANT_SUBJECT)],
   ["stdio, ohne Consult", () => werkzeugeAus(stdioSnapshot({}))],
   ["stdio, mit Consult", () => werkzeugeAus(stdioSnapshot(CONSULT_ON))],

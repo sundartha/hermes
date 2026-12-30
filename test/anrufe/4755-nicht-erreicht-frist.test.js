@@ -7,7 +7,7 @@ import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { isoVor } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { setzeFrist } from "../gemeinsam/frist-setzen.js";
-import { fuegeBestandszeileEin } from "../gemeinsam/pglite-bestand.js";
+import { fuegeBestandszeileEin } from "../gemeinsam/testdatenbank-bestand.js";
 import { uhrVorstellen } from "../helpers/test-uhr.js";
 import { BOOTSTRAP_TENANT_ID, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { neueAnrufNummer } from "./el-bein-attrappe.js";

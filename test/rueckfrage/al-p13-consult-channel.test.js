@@ -16,8 +16,8 @@ const QUESTIONS = ["Wie heisst der Hund?", "Ab wann darf der Termin sein?"];
 const UMGEBUNG = Object.freeze({ CONSULT_ENABLED: "true", ASSISTANT_CONTEXT_ENABLED: "true" });
 
 await importNachUmgebung(UMGEBUNG);
-const { oeffneFassadeAufPglite, starteHermesAufTestdatenbank } = await import("../pg-helpers.js");
-const { db: datenbank } = await oeffneFassadeAufPglite();
+const { oeffneFassadeAufTestdatenbank, starteHermesAufTestdatenbank } = await import("../pg-helpers.js");
+const { db: datenbank } = await oeffneFassadeAufTestdatenbank();
 
 let ops;
 let defaults;

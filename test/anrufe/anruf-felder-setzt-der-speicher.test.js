@@ -6,8 +6,8 @@ import { starteAnbieterServer } from "../gemeinsam/anbieter-attrappe.mjs";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mitGespraech, starteFertigeGespraeche } from "../gemeinsam/fertige-gespraeche.js";
 import { seedCall, seedLaufenderAnruf, seedState } from "../helpers.js";
-import { oeffneFassadeAufPglite, starteHermesAufTestdatenbank } from "../pg-helpers.js";
-import { saeeBestand } from "../gemeinsam/pglite-bestand.js";
+import { oeffneFassadeAufTestdatenbank, starteHermesAufTestdatenbank } from "../pg-helpers.js";
+import { saeeBestand } from "../gemeinsam/testdatenbank-bestand.js";
 
 const ZEITGRENZE_MS = 120_000;
 const ENDE = "2026-03-03T10:00:00.000Z";
@@ -70,7 +70,7 @@ async function zusammenfassungenNachDemAbschluss(t) {
   });
 }
 
-const { speicher: store, db } = await oeffneFassadeAufPglite();
+const { speicher: store, db } = await oeffneFassadeAufTestdatenbank();
 await saeeBestand(db, seedState({ calls: Object.values(KENNUNGEN).map((id) => seedCall({ id })) }));
 for (const callId of Object.values(KENNUNGEN)) await store.attachActiveCall(callId);
 

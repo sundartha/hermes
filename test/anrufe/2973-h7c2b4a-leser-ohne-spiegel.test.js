@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { speicherBereiche } from "../../src/store/eingang.js";
 import { stoereDatenbank, sucheUeberAlleKunden } from "../gemeinsam/datenbank-stoerung.js";
-import { makePgStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
+import { makePgStore, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 const KUNDE = "t_h7c2b4a_kunde";
 const FREMD = "t_h7c2b4a_fremd";
@@ -24,7 +24,7 @@ async function neueInstanz(db) {
 }
 
 async function aufbau() {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   await neueInstanz(db);
   for (const id of [KUNDE, FREMD]) {
     await kontext(db, id);

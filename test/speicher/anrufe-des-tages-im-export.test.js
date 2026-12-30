@@ -5,7 +5,7 @@ import { starteTelemetrie } from "../../src/utils/telemetrie.ts";
 import { jetztMs, steuereTestUhr } from "../../src/utils/zeitquelle.ts";
 import { OTLP_MESSWERTE_TOKEN as TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
 import { messwerte, startEmpfaenger } from "../gemeinsam/otlp-empfaenger.js";
-import { oeffneFassadeAufPglite } from "../pg-helpers.js";
+import { oeffneFassadeAufTestdatenbank } from "../pg-helpers.js";
 
 const ZEITGRENZE = { timeout: 120_000 };
 const ANRUFE_HEUTE = "hermes.today.calls";
@@ -31,7 +31,7 @@ const ERGEBNISSE = [
 ];
 const ALLE_REIHEN_NULL = Object.fromEntries(RICHTUNGEN.flatMap((richtung) => ERGEBNISSE.map((ergebnis) => [`${richtung} ${ergebnis}`, 0])));
 
-const { speicher, db } = await oeffneFassadeAufPglite();
+const { speicher, db } = await oeffneFassadeAufTestdatenbank();
 await db.query("INSERT INTO tenant (id, status) VALUES ($1, 'active'), ($2, 'active')", [KUNDE_A, KUNDE_B]);
 
 function stelleUhrAuf(zeitpunkt) {

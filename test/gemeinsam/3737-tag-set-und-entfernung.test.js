@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { seedState } from "../helpers.js";
-import { oeffneFassadeAufPglite } from "../pg-helpers.js";
-import { saeeBestand } from "./pglite-bestand.js";
+import { oeffneFassadeAufTestdatenbank } from "../pg-helpers.js";
+import { saeeBestand } from "./testdatenbank-bestand.js";
 
-const { speicher: store, db } = await oeffneFassadeAufPglite();
+const { speicher: store, db } = await oeffneFassadeAufTestdatenbank();
 await saeeBestand(db, seedState({ tenants: [{ id: "tenant-3737", status: "active" }] }));
 
 const neuerAnruf = () =>

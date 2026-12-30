@@ -11,10 +11,10 @@ const ANRUF = "call_abfrage_reserviert";
 const TAKT_MS = 5_000;
 
 Object.assign(process.env, pgSpeicherUmgebung("postgres://attrappe.invalid/hermes"));
-const { pgliteAlsRolleOhneSuperuser } = await import("../pg-helpers.js");
-const { poolAufPglite } = await import("../abrechnung/server-mit-testdatenbank.js");
-const db = await pgliteAlsRolleOhneSuperuser();
-poolAufPglite(db);
+const { testdatenbankAlsRolleOhneSuperuser } = await import("../pg-helpers.js");
+const { poolAufTestdatenbank } = await import("../abrechnung/server-mit-testdatenbank.js");
+const db = await testdatenbankAlsRolleOhneSuperuser();
+poolAufTestdatenbank(db);
 const speicher = await import("../../src/store/eingang.js").then(oeffneSpeicherAn);
 const { makeFristenLauf } = await import("../../src/anrufe/eingang.ts");
 

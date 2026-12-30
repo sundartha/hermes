@@ -13,8 +13,8 @@ import {
   seedState,
   voiceAttrappenOhneSignatur,
 } from "../helpers.js";
-import { oeffneFassadeAufPglite, warteBis } from "../pg-helpers.js";
-import { saeeBestand } from "../gemeinsam/pglite-bestand.js";
+import { oeffneFassadeAufTestdatenbank, warteBis } from "../pg-helpers.js";
+import { saeeBestand } from "../gemeinsam/testdatenbank-bestand.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { vorspannDiAttrappe, vorspannKonfig, vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
 import { auflegenUeber } from "./auflegen-ueber-attrappe.js";
@@ -39,7 +39,7 @@ let webhookEvents;
 let withConfigNamespaces;
 
 schalteNebenkanaeleAb();
-const { speicher: store, db } = await oeffneFassadeAufPglite();
+const { speicher: store, db } = await oeffneFassadeAufTestdatenbank();
 await saeeBestand(
   db,
   seedState({

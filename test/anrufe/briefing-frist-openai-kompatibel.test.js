@@ -29,8 +29,8 @@ const ohneAntwortBisAbbruch = (signal) =>
 globalThis.fetch = async (_url, { signal }) =>
   ablehnen ? new Response("{}", { status: HTTP_BAD_REQUEST }) : ohneAntwortBisAbbruch(signal);
 
-const { oeffneFassadeAufPglite } = await import("../pg-helpers.js");
-const { speicher, db } = await oeffneFassadeAufPglite();
+const { oeffneFassadeAufTestdatenbank } = await import("../pg-helpers.js");
+const { speicher, db } = await oeffneFassadeAufTestdatenbank();
 await db.query(`INSERT INTO tenant (id, status, owner_name) VALUES ($1, 'active', $2)`, [MANDANT, "Jonas Beispiel"]);
 const { makeCallRoutes } = await import("../../src/anrufe/routen/api-calls.ts");
 

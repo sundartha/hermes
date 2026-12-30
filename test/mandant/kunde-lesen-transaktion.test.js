@@ -3,13 +3,13 @@ import { test } from "node:test";
 
 import { speicherBereiche } from "../../src/store/eingang.js";
 import { eigeneNummerVerbinden } from "../helpers/eigene-nummer-verbinden.js";
-import { legeMandantAn, makePgStoreMitSperre, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
+import { legeMandantAn, makePgStoreMitSperre, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 const FREMDER_KONTEXT = "t_fremd";
 const NUMMER = "+4915100000002";
 const KUNDE_VORHER = { country: "DE", timezone: "Europe/Berlin", settings: { agentName: "Iris", allowBankData: true } };
 
-const db = await pgliteAlsRolleOhneSuperuser();
+const db = await testdatenbankAlsRolleOhneSuperuser();
 const speicher = makePgStoreMitSperre({
   withClient: (arbeit) => arbeit({ query: (text, werte) => db.query(text, werte), exec: (sql) => db.exec(sql) }),
 });

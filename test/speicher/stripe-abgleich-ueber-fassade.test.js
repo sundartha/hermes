@@ -3,12 +3,12 @@ import { beforeEach, test } from "node:test";
 
 import { runOffeneKundenLauf, verarbeiteKunde } from "../../src/billing/eingang.ts";
 import { jetztMs, steuereTestUhr } from "../../src/utils/zeitquelle.ts";
-import { oeffneFassadeAufPglite } from "../pg-helpers.js";
+import { oeffneFassadeAufTestdatenbank } from "../pg-helpers.js";
 
 const MINUTE_MS = 60_000;
 const STUNDE_MS = 3_600_000;
 
-const { speicher, db } = await oeffneFassadeAufPglite();
+const { speicher, db } = await oeffneFassadeAufTestdatenbank();
 const { stripeAbgleich } = speicher;
 
 beforeEach(async () => {

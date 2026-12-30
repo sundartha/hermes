@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { speicherBereiche } from "../../src/store/eingang.js";
-import { makePgStoreMitSperre, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
+import { makePgStoreMitSperre, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 const FREMDER_KONTEXT = "t_fremd";
 const STANDARD_ANRUFE_JE_STUNDE = 0;
@@ -48,7 +48,7 @@ async function neuerKunde() {
   laufendeNummer += 1;
   const sub = `sub-direkt-${laufendeNummer}`;
   const tenant = `t_${sub}`;
-  db.aktuell = await pgliteAlsRolleOhneSuperuser();
+  db.aktuell = await testdatenbankAlsRolleOhneSuperuser();
   await instanz(runnerFuer());
   await gemeinsam.query(`INSERT INTO tenant (id, status, idp_subject, country) VALUES ($1, 'active', $2, 'DE')`, [tenant, sub]);
   await alsMandant(tenant);

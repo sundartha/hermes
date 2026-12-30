@@ -3,7 +3,7 @@ import { test } from "node:test";
 import pg from "pg";
 
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
-import { starteHermesMitPglite, LOGIN_SUB } from "../abrechnung/server-mit-testdatenbank.js";
+import { starteHermesImTestprozess, LOGIN_SUB } from "../abrechnung/server-mit-testdatenbank.js";
 
 const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
@@ -15,9 +15,9 @@ const BESETZT = "busy";
 process.env.ELEVENLABS_OUTBOUND_ENABLED = "true";
 process.env.FRISTEN_TAKT_MS = "40";
 
-const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "" });
+const laufendesHermes = await starteHermesImTestprozess({ alarmPostfach: "" });
 const speicher = await import("../../src/store/eingang.js");
-const { makePgStore, pgliteAlsRolleOhneSuperuser } = await import("../pg-helpers.js");
+const { makePgStore, testdatenbankAlsRolleOhneSuperuser } = await import("../pg-helpers.js");
 
 const GRUND_ALLEIN_ABGELEHNT_SQL = `CREATE FUNCTION grund_allein_abgelehnt() RETURNS trigger AS $$ BEGIN
   IF NEW.status = OLD.status AND NEW.failure_reason IS DISTINCT FROM OLD.failure_reason THEN
@@ -166,7 +166,7 @@ async function zeileDirekt(db, callId) {
 }
 
 test("Ende-Grund allein: lehnt die Datenbank das Schreiben nur des Grunds ab, schreibt endCallRecord Status und Grund in einem Statement", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const store = await mitKunden(db);
   const call = await legeAn(store);
   await grundAlleinAbgelehnt(store, db, call.id);
@@ -175,7 +175,7 @@ test("Ende-Grund allein: lehnt die Datenbank das Schreiben nur des Grunds ab, sc
 });
 
 test("Ende-Grund allein: lehnt die Datenbank das Schreiben nur des Grunds ab, schreibt beendeAnrufMitGrund Status und Grund in einem Statement", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const store = await mitKunden(db);
   const call = await legeAn(store);
   await grundAlleinAbgelehnt(store, db, call.id);

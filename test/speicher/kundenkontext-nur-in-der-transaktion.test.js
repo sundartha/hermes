@@ -5,7 +5,7 @@ import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { speicherBereiche } from "../../src/store/eingang.js";
 import { jetztMs, steuereTestUhr } from "../../src/utils/zeitquelle.ts";
 import { eigeneNummerVerbinden } from "../helpers/eigene-nummer-verbinden.js";
-import { makePgStore, pgliteAlsRolleOhneSuperuser, schemaMitStartdatenAnlegen } from "../pg-helpers.js";
+import { makePgStore, testdatenbankAlsRolleOhneSuperuser, schemaMitStartdatenAnlegen } from "../pg-helpers.js";
 
 const ABSENDER = "+493055580001";
 const ZIEL = "+4915112348322";
@@ -53,7 +53,7 @@ const poolMitEinerVerbindung = (db) => ({
 });
 
 async function welt() {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const runner = poolMitEinerVerbindung(db);
   const store = makePgStore(runner);
   await store.init();
@@ -311,7 +311,7 @@ async function gespraechBinden({ store, call }) {
 }
 
 test("kundenkontext: nach dem Start an einer leeren Datenbank und nach einem weiteren Start hängt kein Kunde an der Verbindung", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   await makePgStore(poolMitEinerVerbindung(db)).init();
   assert.equal(await kundeAnDerVerbindung(db), "", KEIN_KUNDE);
   await ohneKontext(db);

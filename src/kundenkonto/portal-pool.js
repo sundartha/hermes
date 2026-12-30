@@ -1,7 +1,7 @@
 import pg from "pg";
 import { config } from "../config.ts";
 import { mitSchritten } from "../store/eingang.js";
-import { poolFehlerZeile, portalPoolOptionen, ueberwacheClients } from "../utils/eingang.ts";
+import { laufendeAdresse, poolFehlerZeile, portalPoolOptionen, ueberwacheClients } from "../utils/eingang.ts";
 
 const IS_SUPERUSER_ON = "on";
 
@@ -38,7 +38,7 @@ export async function assertNoBypassRls(client) {
 }
 
 function neuerPortalPool() {
-  const pool = new pg.Pool(portalPoolOptionen(config.store.databaseUrl));
+  const pool = new pg.Pool(portalPoolOptionen(laufendeAdresse(config.store)));
   pool.on("error", (err) => console.error(poolFehlerZeile("portal", err)));
   ueberwacheClients(pool, "portal");
   return pool;

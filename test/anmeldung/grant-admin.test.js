@@ -3,13 +3,13 @@ import assert from "node:assert/strict";
 import express from "express";
 import { createRateLimiter } from "../../src/utils/middleware.ts";
 import http from "node:http";
-import { neuePglite } from "../pglite-helfer.js";
+import { neueTestdatenbank } from "../testdatenbank.js";
 import { applySchema } from "../../src/db/migrate.js";
 import { makeAccounts, adminOnly } from "../../src/kundenkonto/web-auth.js";
 import { mitAntwortfrist } from "../gemeinsam/antwortfrist.mjs";
 
 async function setup() {
-  const db = await neuePglite();
+  const db = await neueTestdatenbank();
   await applySchema({ query: (t, p) => db.query(t, p), exec: (s) => db.exec(s) });
   const accounts = makeAccounts({ withClient: (fn) => fn({ query: (t, p) => db.query(t, p) }) });
   return { db, accounts };

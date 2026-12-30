@@ -10,7 +10,7 @@ import {
 import { makePostgresAnrufstartMarker } from "../../src/store/eingang.js";
 import { seedCall, seedState } from "../helpers.js";
 import { makePgTestStore } from "../pg-helpers.js";
-import { saeeBestand } from "../gemeinsam/pglite-bestand.js";
+import { saeeBestand } from "../gemeinsam/testdatenbank-bestand.js";
 import { WARTEFRIST_REASON, failureReasonBase, meldetAlsNichtGestartet } from "../../src/begriffe/failure-reason.ts";
 
 const MS_JE_SEKUNDE = 1000;

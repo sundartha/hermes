@@ -9,7 +9,7 @@ import { vorspannMandanten } from "../gemeinsam/vorspann-fahrzeug.js";
 import { EL_INBOUND_ACCESS_BOOT_ENV, postTelnyxIncoming, seedState } from "../helpers.js";
 import { ABGEWIESEN, HANDY_UMGEBUNG, anmeldenAls, bestaetige, fensterOeffnen, rufeAn } from "../helpers/handy-verbinden.js";
 import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
-import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
+import { initInhaltAufTestdatenbank } from "./init-inhalt-testdatenbank.js";
 
 const GRENZE = { timeout: 120_000 };
 const HTTP_OK = 200;
@@ -60,7 +60,7 @@ async function ersterSatzBeimAnrufAn(t, kunde, to) {
   });
   const koerper = await antwort.json();
   assert.equal(antwort.status, HTTP_OK, JSON.stringify(koerper));
-  const inhalt = await initInhaltAufPglite(hermes, { callId: koerper.callId, agentId: AGENT_ID, signal: t.signal });
+  const inhalt = await initInhaltAufTestdatenbank(hermes, { callId: koerper.callId, agentId: AGENT_ID, signal: t.signal });
   return inhalt.dynamic_variables.eroeffnung_gesagt;
 }
 

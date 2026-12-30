@@ -7,7 +7,7 @@ import { abrufMitFrist } from "./antwortfrist.mjs";
 
 const ADRESSE = "postgres://hilfe@127.0.0.1:5432/hermes";
 
-test("prodEnv traegt ohne Vorgabe keine Datenbank-Adresse und ueberschreibt die der pglite-Hilfe nicht", () => {
+test("prodEnv traegt ohne Vorgabe keine Datenbank-Adresse und ueberschreibt die der Testdatenbank-Hilfe nicht", () => {
   assert.equal("DATABASE_URL" in prodEnv(), false);
   assert.equal(pgStartUmgebung(ADRESSE, prodEnv()).DATABASE_URL, ADRESSE);
 });
@@ -16,7 +16,7 @@ test("prodEnv gibt eine ausdruecklich gesetzte Datenbank-Adresse unveraendert we
   assert.equal(prodEnv({ DATABASE_URL: ADRESSE }).DATABASE_URL, ADRESSE);
 });
 
-test("Hermes bootet auf pglite unter den ausgelieferten Live-Werten", async () => {
+test("Hermes bootet auf der Testdatenbank unter den ausgelieferten Live-Werten", async () => {
   const srv = await starteHermesAufTestdatenbank({ env: prodEnv() });
   try {
     const health = await abrufMitFrist(`${srv.localUrl}/healthz`);

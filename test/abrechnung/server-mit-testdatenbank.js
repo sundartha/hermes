@@ -4,7 +4,7 @@ import { EventEmitter, once } from "node:events";
 import { createHash } from "node:crypto";
 import pg from "pg";
 import { BASE_ENV, EL_INBOUND_ACCESS_BOOT_ENV, EL_OUTBOUND_ZUGANG_BOOT_ENV, DOMESTIC_TEST_NUMBER, OWNER_TEST_NUMBER, STRIPE_BOOT_ENV, tempDataDir } from "../helpers.js";
-import { aufraeumenVormerken, vorlage } from "../pglite-helfer.js";
+import { aufraeumenVormerken, vorlage } from "../testdatenbank.js";
 import { mitAntwortHalt } from "../gemeinsam/antwort-halt.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { warteAuf } from "../gemeinsam/instanz-ausgabe.js";
@@ -15,7 +15,7 @@ import { POOL_GRENZEN } from "../../src/utils/pg-pool.ts";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { saeeFestePreisliste } from "../gemeinsam/preisliste-saat.js";
 import { oeffneSpeicherAn } from "../gemeinsam/speicher-oeffnen.js";
-import { pgliteAenderungen } from "../gemeinsam/pglite-instanz.js";
+import { testdatenbankAenderungen } from "../gemeinsam/testdatenbank-instanz.js";
 import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { inAusleihe, sitzungsSperre } from "../gemeinsam/sitzungs-sperre.js";
 
@@ -221,10 +221,10 @@ async function ausgelieheneVerbindung(abfrage, ausleihen) {
 
 export const hauptPoolAus = (pools) => pools.find(({ optionen }) => optionen.max === POOL_GRENZEN.maxHaupt);
 
-export function poolAufPglite(db, { exklusiv = true, ausleihen = sitzungsSperre() } = {}) {
+export function poolAufTestdatenbank(db, { exklusiv = true, ausleihen = sitzungsSperre() } = {}) {
   const angelegt = [];
   const abfrage = abfrageAn(db);
-  pg.Pool = class PglitePool extends EventEmitter {
+  pg.Pool = class TestdatenbankPool extends EventEmitter {
     waitingCount = 0;
     totalCount = 0;
 
@@ -306,7 +306,7 @@ function cookiesAus(antwort) {
   return antwort.headers.getSetCookie().map((zeile) => zeile.split(";")[0]);
 }
 
-export async function starteHermesMitPglite(optionen) {
+export async function starteHermesImTestprozess(optionen) {
   const start = await hermesAufbauen(optionen).then((hermes) => ({ hermes }), (startfehler) => ({ startfehler }));
   let abgefragt = false;
   after(() => {
@@ -342,8 +342,8 @@ async function anrufwegAufwaermen(aktiv, { anmelden, betreiberDarfAnrufen, anfra
 function aenderungenBuendeln() {
   const ereignisse = new EventEmitter();
   const weitergeben = (quelle) => ereignisse.emit(EREIGNIS_AENDERUNG, quelle);
-  pgliteAenderungen.on(EREIGNIS_AENDERUNG, weitergeben);
-  after(() => pgliteAenderungen.off(EREIGNIS_AENDERUNG, weitergeben));
+  testdatenbankAenderungen.on(EREIGNIS_AENDERUNG, weitergeben);
+  after(() => testdatenbankAenderungen.off(EREIGNIS_AENDERUNG, weitergeben));
   return ereignisse;
 }
 
@@ -391,7 +391,7 @@ async function hermesAufbauen({
   vorspannLehntWahlAb(vorspannWahlAbgelehnt);
   const sitzung = await datenbankOhneSonderrechte(() => store);
   const ausleihen = sitzungsSperre();
-  poolAufPglite(sitzung, { ausleihen });
+  poolAufTestdatenbank(sitzung, { ausleihen });
   ohneStartanrufAktiv = ohneStartanruf;
   const db = zwischenAusleihen(sitzung, ausleihen);
   aussenweltAbfangen(testPostfach, vorfaelle, ereignisse);

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { makePgStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
+import { makePgStore, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 const KUNDE = "t_bewacht_kunde";
 const ZIEL = "+4915112349944";
@@ -31,14 +31,14 @@ async function legeAn(store, tenantId = KUNDE) {
 }
 
 test("BEWACHT-1: ein angelegter Anruf gilt auf dieser Instanz als bewacht, eine unbekannte Kennung nicht", async () => {
-  const a = await mitKunde(await pgliteAlsRolleOhneSuperuser());
+  const a = await mitKunde(await testdatenbankAlsRolleOhneSuperuser());
   const call = await legeAn(a);
   assert.equal(a.anrufHierBewacht(call.id), true);
   assert.equal(a.anrufHierBewacht("call_gibt_es_nicht"), false);
 });
 
 test("BEWACHT-2: ein Anruf, dessen Zeile nicht gespeichert werden konnte, ist nicht bewacht", async () => {
-  const a = await mitKunde(await pgliteAlsRolleOhneSuperuser());
+  const a = await mitKunde(await testdatenbankAlsRolleOhneSuperuser());
   const call = a.createCall({ direction: "outbound", from: "+4930555000310", to: ZIEL, goal: "Test", tenantId: "t_bewacht_unbekannt" });
   assert.equal(a.anrufHierBewacht(call.id), true);
   await assert.rejects(a.persistCall(call.id));
@@ -46,21 +46,21 @@ test("BEWACHT-2: ein Anruf, dessen Zeile nicht gespeichert werden konnte, ist ni
 });
 
 test("BEWACHT-3: endCallRecord loest die Bewachung", async () => {
-  const a = await mitKunde(await pgliteAlsRolleOhneSuperuser());
+  const a = await mitKunde(await testdatenbankAlsRolleOhneSuperuser());
   const call = await legeAn(a);
   await a.endCallRecord(call.id, "completed");
   assert.equal(a.anrufHierBewacht(call.id), false);
 });
 
 test("BEWACHT-4: setCallEndedAt loest die Bewachung", async () => {
-  const a = await mitKunde(await pgliteAlsRolleOhneSuperuser());
+  const a = await mitKunde(await testdatenbankAlsRolleOhneSuperuser());
   const call = await legeAn(a);
   await a.setCallEndedAt(call.id, "failed", ALT);
   assert.equal(a.anrufHierBewacht(call.id), false);
 });
 
 test("BEWACHT-5: die Uebernahme eines laufenden Anrufs einer anderen Instanz bindet ihn", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const a = await mitKunde(db);
   const b = await neueInstanz(db);
   const call = await legeAn(a);
@@ -70,7 +70,7 @@ test("BEWACHT-5: die Uebernahme eines laufenden Anrufs einer anderen Instanz bin
 });
 
 test("BEWACHT-6: ein Anruf, der schon im Spiegel steht, wird bei der Uebernahme trotzdem gebunden; ein nur gelesener bleibt ungebunden", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const a = await mitKunde(db);
   const [b, c, d] = [await neueInstanz(db), await neueInstanz(db), await neueInstanz(db)];
   const call = await legeAn(a);
@@ -85,7 +85,7 @@ test("BEWACHT-6: ein Anruf, der schon im Spiegel steht, wird bei der Uebernahme 
 });
 
 test("BEWACHT-7: ein beendeter Anruf einer anderen Instanz wird bei der Uebernahme nicht gebunden", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const a = await mitKunde(db);
   const b = await neueInstanz(db);
   const call = await legeAn(a);
@@ -95,14 +95,14 @@ test("BEWACHT-7: ein beendeter Anruf einer anderen Instanz wird bei der Uebernah
 });
 
 test("BEWACHT-8: eraseTenantData loest die Bewachung der geloeschten Anrufe, auch eines laufenden", async () => {
-  const a = await mitKunde(await pgliteAlsRolleOhneSuperuser());
+  const a = await mitKunde(await testdatenbankAlsRolleOhneSuperuser());
   const call = await legeAn(a);
   await a.eraseTenantData(KUNDE);
   assert.equal(a.anrufHierBewacht(call.id), false);
 });
 
 test("BEWACHT-9: pruneOldData loest die Bewachung eines abgelaufenen Anrufs, den nur der Spiegel noch als gebunden kennt", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const a = await mitKunde(db);
   const call = await legeAn(a);
   const eigener = await legeAn(a);
@@ -115,7 +115,7 @@ test("BEWACHT-9: pruneOldData loest die Bewachung eines abgelaufenen Anrufs, den
 });
 
 test("BEWACHT-10: nach einem Neuaufbau des Zustands ist kein Anruf mehr gebunden, bis er uebernommen wird", async () => {
-  const a = await mitKunde(await pgliteAlsRolleOhneSuperuser());
+  const a = await mitKunde(await testdatenbankAlsRolleOhneSuperuser());
   const call = await legeAn(a);
   await a.init();
   assert.equal(a.anrufHierBewacht(call.id), false);
@@ -124,7 +124,7 @@ test("BEWACHT-10: nach einem Neuaufbau des Zustands ist kein Anruf mehr gebunden
 });
 
 test("6579: die Uebernahme im Mandanten liefert und bindet nur einen laufenden Anruf", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const a = await mitKunde(db);
   const [b, c] = [await neueInstanz(db), await neueInstanz(db)];
   const call = await legeAn(a);
@@ -155,7 +155,7 @@ function runnerLoeschtVorAbheben(db) {
 }
 
 test("7868: verschwindet die Anrufzeile zwischen Lesen und Schreiben von markAnswered, endet die Bewachung", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   await mitKunde(db);
   const { runner, geloescht } = runnerLoeschtVorAbheben(db);
   const a = makePgStore(runner);
@@ -168,14 +168,14 @@ test("7868: verschwindet die Anrufzeile zwischen Lesen und Schreiben von markAns
 });
 
 test("7868: bleibt die Anrufzeile bei markAnswered erhalten, bleibt der Anruf bewacht", async () => {
-  const a = await mitKunde(await pgliteAlsRolleOhneSuperuser());
+  const a = await mitKunde(await testdatenbankAlsRolleOhneSuperuser());
   const call = await legeAn(a);
   await a.markAnswered(call.id);
   assert.equal(a.anrufHierBewacht(call.id), true);
 });
 
 test("8438: verschwindet die Anrufzeile zwischen Lesen und Schreiben von markAnswered, faellt nur dieser Anruf aus der Bewachung, ohne Fehler", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   await mitKunde(db);
   const { runner, geloescht } = runnerLoeschtVorAbheben(db);
   const a = makePgStore(runner);
@@ -214,7 +214,7 @@ function runnerLoeschtVorZeileLesen(db) {
 }
 
 test("8455: verschwindet die Anrufzeile zwischen Schluesselsuche und Lesen der Zeile, liefert leseCall null statt eines Fehlers", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   await mitKunde(db);
   const { runner, scharf, geloescht } = runnerLoeschtVorZeileLesen(db);
   const a = makePgStore(runner);
