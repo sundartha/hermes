@@ -16,18 +16,22 @@ const CONFIG_AUS = Object.freeze({
   billing: { ...CONFIG.billing, outageAlertSelfTestIntervalMs: 0 },
   mail: CONFIG.mail,
 });
+const AUSFALL = "not-placed:invite-403";
+const CONFIG_MIT_AUSFALLWACHE = Object.freeze({
+  billing: { ...CONFIG.billing, outageAlertWindowMs: 3600000, outageAlertDebounceMs: 21600000, outageAlertRetryMs: 900000 },
+  mail: CONFIG.mail,
+});
 const SENDER_E164 = "+15005550006";
 const NOW_ISO = "2026-08-27T16:45:00Z";
 const NOW_MS = Date.parse(NOW_ISO);
-const ONE_SECOND_MS = 1000;
 const echtesFetch = globalThis.fetch;
 
 afterEach(() => {
   globalThis.fetch = echtesFetch;
 });
 
-function makeStore({ outageAlerts = [], platformNumberUse = [] } = {}) {
-  return ausfallSpeicher({ calls: [], outageAlerts, zustand: { platformNumberUse } });
+function makeStore({ calls = [], outageAlerts = [], platformNumberUse = [] } = {}) {
+  return ausfallSpeicher({ calls, outageAlerts, zustand: { platformNumberUse } });
 }
 
 function boundSender() {
@@ -73,13 +77,13 @@ test("S1: kein Marker (nie gelaufen) -> Selbsttest feuert genau einmal als Vorfa
   assert.ok(marker.reportedAt, "reportedAt gesetzt (Eingang hat angenommen)");
 });
 
-test("S2: NOCH nicht faellig (letzter Versuch vor Kurzem) -> kein zweiter Versand", async () => {
+test("S2: NOCH nicht faellig (letzter Versuch vor 30 Tagen minus 1 ms) -> kein zweiter Versand", async () => {
   const spies = makeSpies();
-  const kuerzlich = new Date(NOW_MS - ONE_SECOND_MS).toISOString();
+  const knappZuFrueh = new Date(NOW_MS - 2591999999).toISOString();
   const { store } = await makeStore({
     outageAlerts: [{
-      id: "otg_st", code: "self-test:alert-channel", firstSeenAt: kuerzlich, lastSeenAt: kuerzlich,
-      lastAttemptAt: kuerzlich, reportedAt: kuerzlich, deliveredChannels: "mail", closedAt: null,
+      id: "otg_st", code: "self-test:alert-channel", firstSeenAt: knappZuFrueh, lastSeenAt: knappZuFrueh,
+      lastAttemptAt: knappZuFrueh, reportedAt: knappZuFrueh, deliveredChannels: "mail", closedAt: null,
     }],
     platformNumberUse: boundSender(),
   });
@@ -132,27 +136,31 @@ test("S5 (G26-Muster): zwei gleichzeitige Sweep-Ticks senden GENAU EINMAL (Reser
   assert.equal(spies.smsCalls.length, 0, "keine SMS");
 });
 
-test("S7 (B1-Fix, Review-Blocker Runde 3): der Erholungs-Sweep und der Selbsttest laufen "
-  + "MEHRFACH hintereinander gegen denselben Store - genau EIN Selbsttest-Versand ueber "
-  + "5 simulierte Stunden-Ticks (30-Tage-Intervall), NIE eine outage_recovered-Zeile fuer "
-  + "den Selbsttest-Marker", async () => {
+function gelungenerAnruf(id, endedAt) {
+  return { id, tenantId: "t_user_01ABC", direction: "outbound", to: "+12025550199", answeredAt: endedAt, endedAt, failureReason: null };
+}
+
+test("S7: laufen Selbsttest und Erholungspruefung fuenf Stunden lang stuendlich, meldet Hermes die Erholung "
+  + "eines echten Ausfalls, den Selbsttest aber nur einmal und nie als erholt", async () => {
   const spies = makeSpies();
-  const { store, marken } = await makeStore({ platformNumberUse: boundSender() });
-  const STUNDEN_TAKT_MS = 3600000;
-  const SIMULIERTE_TICKS = 5;
-  for (let tick = 0; tick < SIMULIERTE_TICKS; tick += 1) {
-    const nowMs = NOW_MS + tick * STUNDEN_TAKT_MS;
-    await runOutageRecoverySweep({ store, config: CONFIG, audit: spies.audit });
-    await runAlertChannelSelfTest({
-      store, config: CONFIG, audit: spies.audit, messaging: spies.messaging, mailer: spies.mailer, nowMs,
-    });
+  const stunden = ["2026-08-27T16:45:00Z", "2026-08-27T17:45:00Z", "2026-08-27T18:45:00Z", "2026-08-27T19:45:00Z", "2026-08-27T20:45:00Z"];
+  const { store, marken } = await makeStore({
+    calls: stunden.map((endedAt, nummer) => gelungenerAnruf(`call_${nummer}`, endedAt)),
+    outageAlerts: [{ id: "otg_ausfall", code: AUSFALL, firstSeenAt: "2026-08-27T15:00:00Z", lastAttemptAt: "2026-08-27T15:00:00Z", reportedAt: "2026-08-27T15:00:00Z" }],
+    platformNumberUse: boundSender(),
+  });
+  for (const stunde of stunden) {
+    const lauf = { store, config: CONFIG_MIT_AUSFALLWACHE, audit: spies.audit, messaging: spies.messaging, mailer: spies.mailer, nowMs: Date.parse(stunde) };
+    await runAlertChannelSelfTest(lauf);
+    await runOutageRecoverySweep(lauf);
   }
-  assert.equal(spies.vorfaelle.length, 1, "genau EIN Selbsttest-Versand ueber 5 Ticks (30-Tage-Intervall)");
+  assert.deepEqual(spies.vorfaelle.map(({ id, status }) => ({ id, status })), [
+    { id: "self-test:alert-channel", status: "alert" },
+    { id: AUSFALL, status: "resolved" },
+  ]);
   assert.equal(spies.smsCalls.length, 0, "keine Selbsttest-SMS");
-  const recoveredZeilen = spies.auditCalls.filter((call) => call.action === "outage_recovered");
-  assert.equal(recoveredZeilen.length, 0, "der Selbsttest-Marker darf NIE outage_recovered ausloesen");
-  const marker = (await marken()).find((alert) => alert.code === "self-test:alert-channel");
-  assert.equal(marker.closedAt, null, "der Selbsttest-Marker bleibt offen - der Sweep darf ihn nicht schliessen");
+  const offen = (await marken()).filter(({ closedAt }) => closedAt === null).map(({ code }) => code);
+  assert.deepEqual(offen, ["self-test:alert-channel"]);
 });
 
 test("S6: PII-Regex - der Selbsttest-Body traegt keine Rufnummer/Tenant-ID", async () => {
