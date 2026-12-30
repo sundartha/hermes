@@ -35,7 +35,8 @@ test("Lasttest: haben beide Stände gleich viele Fehler bei verschieden vielen A
   const fehler = { ablauf_fehler: 2, anrufe_beendet: 59 };
   const lauf = await vergleicheStaende(t, { [ALT]: { ms: 10, fehler: { 1: fehler } }, [NEU]: { ms: 1000, fehler: { 3: { ...fehler, http_reqs: 1100 } } } });
   assert.equal(lauf.status, 0, `langsamer allein macht den Lauf nicht rot:\n${lauf.ausgabe}`);
-  assert.match(lauf.satz, /schlechter: Durchschnitt route_/i);
+  assert.match(lauf.satz, /schlechter/i);
+  assert.match(lauf.zusammenfassung, /^\| route_\w+ \| 10 ms \| 1000 ms \| \+9900 % \| schlechter \|/m);
   assert.match(lauf.zusammenfassung, /^\| Fehler \| .* \| kein Unterschied \|$/m);
   assert.match(lauf.zusammenfassung, /^\| verlorene Anrufe \| .* \| kein Unterschied \|$/m);
 });
