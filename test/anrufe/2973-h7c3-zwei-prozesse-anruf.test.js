@@ -3,7 +3,7 @@ import test from "node:test";
 import pg from "pg";
 
 import { BOOTSTRAP_TENANT_ID, makePgStore } from "../pg-helpers.js";
-import { POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
+import { POSTGRES_VARIABLE } from "../gemeinsam/postgres-datenbank.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import {
   anrufAnBis,
@@ -172,18 +172,17 @@ test(
 );
 
 test(
-  "H7C3-AUFBEWAHRUNG: der Aufbewahrungslauf beim Start von Prozess B loescht einen abgelaufenen Anruf samt Zeilen in der Datenbank, danach sehen ihn beide Prozesse nicht mehr",
+  "H7C3-AUFBEWAHRUNG: der Aufbewahrungslauf in Prozess B loescht einen abgelaufenen Anruf samt Zeilen in der Datenbank, danach sehen ihn beide Prozesse nicht mehr",
   { timeout: ZEITGRENZE_MS },
   async (t) => {
-    await mitZweiProzessen(t, async ({ a, b, starte, sql }) => {
+    await mitZweiProzessen(t, async ({ a, b, sql }) => {
       const id = "call_h7c3_alt";
       await altenAnrufAnlegen(sql, id);
       assert.ok(anrufVon(await holeZustand(a, MANDANT_A), id));
       assert.deepEqual(await inDatenbank(sql, id), { anrufe: 1, zeilen: GESPRAECH.length });
-      await b.stop();
-      const neuB = await starte();
+      await b.hintergrund.starte("aufbewahrung");
       assert.deepEqual(await inDatenbank(sql, id), { anrufe: 0, zeilen: 0 });
-      assert.equal(anrufVon(await holeZustand(neuB, MANDANT_A), id), undefined);
+      assert.equal(anrufVon(await holeZustand(b, MANDANT_A), id), undefined);
       assert.equal(anrufVon(await holeZustand(a, MANDANT_A), id), undefined);
     });
   },

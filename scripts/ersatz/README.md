@@ -23,6 +23,7 @@ Die Namen, die der Ersatz liest, stehen auch in der Namensliste `tools/geheimnis
 | `ERSATZ_ZUGANG` | zufällig erzeugt, etwa `openssl rand -hex 32`; nie ein echter Anbieter-Schlüssel |
 | `ELEVENLABS_TOOL_TOKEN` | zufällig erzeugt |
 | `ELEVENLABS_INIT_WEBHOOK_TOKEN` | zufällig erzeugt |
+| `ELEVENLABS_WEBHOOK_SECRET` | zufällig erzeugt; damit signiert der Ersatz die fertigen Gespräche. Fehlt es, sagt er das beim Start und meldet keine, der Lasttest misst dann den Weg ohne Meldung |
 | `ELEVENLABS_AGENT_ID` | frei gewählte Kennung |
 | `TELNYX_SIP_TRUNK_CONNECTION_ID` | frei gewählte Kennung der SIP-Verbindung, über die ElevenLabs wählt; nur an ihr erkennt Hermes die Meldungen zu diesen Anrufen als eigene. Für `OUTBOUND_WEG=elevenlabs` nötig |
 | `STRIPE_STARTER_PRICE_ID`, `STRIPE_PLUS_PRICE_ID`, `STRIPE_BUSINESS_PRICE_ID` | frei gewählte, verschiedene Kennungen, je Tarif genau eine; eine Liste mit Komma versteht der Ersatz nicht |
@@ -375,6 +376,10 @@ Nach dem Ende meldet der Ersatz die Kosten wie Telnyx mit eingeschaltetem „Ena
 
 Die Beträge sind fest und hängen nicht von der Dauer ab. Telnyx meldet rund eine Sekunde nach dem Auflegen, der Ersatz sofort nach der Ende-Meldung.
 
+## Fertiges Gespräch
+
+Endet ein Gespräch, ein- oder ausgehend, schickt der Ersatz es wie ElevenLabs als `post_call_transcription` an `/webhooks/elevenlabs/meldungen` (`scripts/ersatz/elevenlabs-meldung.mjs`), signiert mit `ELEVENLABS_WEBHOOK_SECRET`. `data` hat denselben Inhalt wie `GET /v1/convai/conversations/{conversation_id}` mit Schlüssel. ElevenLabs meldet erst nach einigen Sekunden, der Ersatz sofort. Die Meldung kann Hermes deshalb vor dem Auflegen erreichen und bekommt dann `503`, das ist normal.
+
 ## Preisliste
 
 `GET /v2/tariffs` verlangt den Schlüssel und nennt unter `data.global_conversational.tariff_link` die Adresse `/telnyx/preisliste.csv` am Ersatz selbst (`ERSATZ_ADRESSE`). Diese Datei gibt es ohne Schlüssel. Sie enthält wenige Zeilen der echten Liste, siehe `scripts/ersatz/telnyx-preisliste.mjs`.
@@ -382,6 +387,8 @@ Die Beträge sind fest und hängen nicht von der Dauer ab. Telnyx meldet rund ei
 ## Erneute Zustellung
 
 Beantwortet Hermes ein Ereignis an `/voice/vorspann` oder eine Meldung an `/voice/status` (Endstatus, Kosten) mit einem Status ab `500` oder gar nicht (Verbindungsfehler, Zeitüberschreitung), stellt der Ersatz denselben Körper mit neuem Zeitstempel und neuer Signatur erneut zu. Anzahl und Pause: `stelleZu` in `scripts/ersatz/hilfe.mjs`. Andere Status und TeXML-Abrufe wie `/voice/incoming` wiederholt er nicht. Nimmt Hermes die Ende-Meldung nie an, schickt er die Kosten trotzdem. Telnyx dokumentiert Anzahl und Abstände nicht, die Werte sind also gewählt, nicht gemessen.
+
+Für ein fertiges Gespräch gilt dasselbe, nur mit mehr Versuchen (`ZUSTELLUNGEN_HOECHSTENS` in `scripts/ersatz/elevenlabs-meldung.mjs`), weil Hermes die Ende-Meldung des Anrufs unter Last später verarbeiten kann. ElevenLabs wartet zwischen den Versuchen länger (30 s, 2, 8 und 30 min).
 
 ## `POST /ersatz/einstellungen`
 

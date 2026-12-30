@@ -3,7 +3,7 @@ import { EventEmitter } from "node:events";
 import { createServer } from "node:http";
 import { test } from "node:test";
 
-import { mitVerbindung, POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
+import { mitVerbindung, POSTGRES_VARIABLE } from "../gemeinsam/postgres-datenbank.js";
 import { setzeFrist } from "../gemeinsam/frist-setzen.js";
 import { TELNYX_MESSZEILE_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
 import { postgresAenderungen, starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";

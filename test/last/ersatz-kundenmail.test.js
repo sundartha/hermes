@@ -5,7 +5,7 @@ import { postgresAenderungen, postgresVorhanden, starteHermesAufEchtemPostgres }
 import { umleitungVonBrevo } from "../anrufe/mail-attrappe.js";
 import { MINUTENTAKT_AUF_SIGNAL, starteMinutenlauf } from "../anrufe/transkript-lauf-hilfen.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { mitVerbindung } from "../gemeinsam/echtes-postgres.js";
+import { mitVerbindung } from "../gemeinsam/postgres-datenbank.js";
 import { ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { warteBis } from "../pg-helpers.js";

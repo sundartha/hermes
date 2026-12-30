@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 
 import { angehalteneZeit, jetztMs, monotonMs } from "../src/utils/zeitquelle.ts";
 import { abfragenZaehlendeHuelle, abwartenBisNichtsMehrLaeuft } from "./gemeinsam/pglite-instanz.js";
-import { testdatenbankenAufPostgres } from "./gemeinsam/postgres-datenbank.js";
+import { echteZeitMs, testdatenbankenAufPostgres } from "./gemeinsam/postgres-datenbank.js";
 import { testkostenZaehler } from "./testkosten.js";
 
 const FRISCH_VARIABLE = "TESTVORLAGEN_FRISCH";
@@ -23,7 +23,7 @@ function pruefwert(schluesselTeile) {
   return hash.digest("hex");
 }
 
-const echteOderVerstellteZeit = () => (angehalteneZeit() === null ? jetztMs() : performance.timeOrigin + monotonMs());
+const echteOderVerstellteZeit = () => (angehalteneZeit() === null ? jetztMs() : echteZeitMs());
 const postgres = await testdatenbankenAufPostgres({ pruefwert, jetzt: echteOderVerstellteZeit });
 
 export const { hermesVerbindungUhrStellen } = postgres;

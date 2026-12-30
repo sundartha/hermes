@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import pg from "pg";
 
-import { echteDatenbank } from "./echtes-postgres.js";
+import { echteDatenbank } from "./postgres-datenbank.js";
 import { WEB_SITZUNGS_GEHEIMNIS } from "./erfundene-geheimnisse.js";
 import { warteAuf } from "./instanz-ausgabe.js";
 import { pgSpeicherKonfiguration } from "./pg-start-umgebung.js";

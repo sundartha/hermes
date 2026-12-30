@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
-import { POSTGRES_VARIABLE, mitVerbindung } from "../gemeinsam/echtes-postgres.js";
+import { POSTGRES_VARIABLE, mitVerbindung } from "../gemeinsam/postgres-datenbank.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { makeTelnyxSigner, nowSeconds } from "../helpers.js";
 import { warteBis } from "../pg-helpers.js";
@@ -43,7 +43,7 @@ export async function mitZweiInstanzen(t, lauf, envJeInstanz = [{}, {}]) {
     await sql(ZUSAMMENFASSUNGEN_AN_SQL, [BOOTSTRAP_TENANT_ID]);
     const instanzen = [await starte(envJeInstanz[0]), await starte(envJeInstanz[1])];
     const quellen = [aenderungen, anbieter.ereignisse, modell.ereignisse, ...instanzen.map(({ ereignisse }) => ereignisse)];
-    await lauf({ instanzen, sql, anbieter, modell, signer, warte: (bedingung) => warteBis(t, { quellen }, bedingung) });
+    await lauf({ instanzen, adresse: db.adresse, sql, anbieter, modell, signer, warte: (bedingung) => warteBis(t, { quellen }, bedingung) });
   });
 }
 

@@ -4,7 +4,7 @@ import test from "node:test";
 
 import { postgresVorhanden, starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { mitVerbindung, POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
+import { mitVerbindung, POSTGRES_VARIABLE } from "../gemeinsam/postgres-datenbank.js";
 import {
   ERSATZ_OIDC_CLIENT_GEHEIMNIS,
   ERSATZ_STRIPE_TESTGEHEIMNIS,

@@ -8,7 +8,7 @@ import pg from "pg";
 import { BASE_ENV, startIdp, startServer, mcpPost, toolCall, readToolResult } from "../helpers.js";
 import { kindUmgebung } from "./kind-umgebung.mjs";
 import { pgSpeicherUmgebung } from "./pg-start-umgebung.js";
-import { POSTGRES_VARIABLE } from "./echtes-postgres.js";
+import { POSTGRES_VARIABLE } from "./postgres-datenbank.js";
 import { skriptLauf } from "./skript-lauf.js";
 import { sperrAenderungen } from "./sperr-aenderungen.js";
 import { echteDatenbankMitRolle } from "./test-rolle.js";

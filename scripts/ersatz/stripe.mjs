@@ -1,6 +1,6 @@
 import { createHmac } from "node:crypto";
 
-import { antworteJson, HTTP_OK, HTTP_FEHLER, findeInRouten, HTTP_ZU_VIELE, jsonVon, musterVon, sendeAnHermes, weg } from "./hilfe.mjs";
+import { antworteJson, hermesAdresse, HTTP_OK, HTTP_FEHLER, findeInRouten, HTTP_ZU_VIELE, jsonVon, musterVon, sendeAnHermes, weg } from "./hilfe.mjs";
 import { aboNeu, erzeugeAbos, istAboVollstaendig } from "./stripe-abos.mjs";
 import { erzeugeAnfangsbestand } from "./stripe-anfangsbestand.mjs";
 import { aufGebaut, fehltBeiStripe, jetztS, kennung, liste, stempel, unterfelder, WAEHRUNG, zeigeAufgeklappt } from "./stripe-bestand.mjs";
@@ -119,8 +119,6 @@ export function signiere(geheimnis, roh) {
 export function stripeAbsender(nummer) {
   return WEBHOOK_ADRESSEN[nummer % WEBHOOK_ADRESSEN.length];
 }
-
-const hermesAdresse = (umgebung) => (umgebung.HERMES_ADRESSE ?? "").replace(/\/+$/, "");
 
 function meldungsZusteller(hermes, geheimnis, { abgewieseneMeldungen, offeneMeldungen }) {
   let gesendet = 0;

@@ -4,7 +4,7 @@ import { setTimeout as warte } from "node:timers/promises";
 
 import pg from "pg";
 
-import { adresseFuer, mitVerbindung } from "../../test/gemeinsam/echtes-postgres.js";
+import { adresseFuer, mitVerbindung } from "../../test/gemeinsam/postgres-datenbank.js";
 import { geschwaerztUndSummiert } from "./abfragen.mjs";
 import { ABLESE_FRIST_MS } from "./messwert.mjs";
 import { cgroupVon, serverName } from "./nachbau-container.mjs";

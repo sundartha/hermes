@@ -12,7 +12,7 @@ import {
   OWNER_TEST_REGISTRIERUNG,
   TELNYX_TEST_OWNER_NUMBER,
 } from "../helpers.js";
-import { echteDatenbank, mitVerbindung } from "../gemeinsam/echtes-postgres.js";
+import { echteDatenbank, mitVerbindung } from "../gemeinsam/postgres-datenbank.js";
 import { beobachterUmgebung, pruefeNurLokal } from "../gemeinsam/netz-beobachtung.js";
 import { setzeFrist } from "../gemeinsam/frist-setzen.js";
 import { pgStartUmgebung } from "../gemeinsam/pg-start-umgebung.js";

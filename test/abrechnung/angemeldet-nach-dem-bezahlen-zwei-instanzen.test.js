@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { mandantenAbruf } from "../anrufe/hermes-mit-postgres.js";
-import { mitVerbindung } from "../gemeinsam/echtes-postgres.js";
+import { mitVerbindung } from "../gemeinsam/postgres-datenbank.js";
 import { WEB_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import request from "../gemeinsam/testserver-anfrage.mjs";
 import { MCP_AUDIENCE, mcpPost, startIdp, toolCall } from "../helpers.js";

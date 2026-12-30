@@ -2,7 +2,7 @@ import { createServer } from "node:http";
 import { env } from "node:process";
 
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { mitVerbindung } from "../gemeinsam/echtes-postgres.js";
+import { mitVerbindung } from "../gemeinsam/postgres-datenbank.js";
 
 createServer((_anfrage, antwort) => antwort.end("ok")).listen(env.PORT, "127.0.0.1");
 

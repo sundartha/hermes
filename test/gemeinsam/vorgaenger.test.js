@@ -6,7 +6,7 @@ import { OWNER_TEST_NUMBER, ROOT, startServer } from "../helpers.js";
 import { warteBis } from "../pg-helpers.js";
 import { mitDatenbank, schemaAnlegen, starteTelnyxAttrappe } from "../start/hilfe-7305-uebernahme.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
-import { echteDatenbank } from "./echtes-postgres.js";
+import { echteDatenbank } from "./postgres-datenbank.js";
 import { TELNYX_MESSZEILE_SCHLUESSEL } from "./erfundene-geheimnisse.js";
 import { setzeFrist } from "./frist-setzen.js";
 import { warteAuf } from "./instanz-ausgabe.js";

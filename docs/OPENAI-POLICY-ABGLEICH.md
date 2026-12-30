@@ -548,8 +548,8 @@ Status: `teilweise`. Luecke 5 in Teil C.
 Grundlage fuer Datenschutzerklaerung und AGB. Alle Fristen sind **Code-Defaults**; jede ist per
 Umgebungsvariable einstellbar, der Produktionswert steht im Hosting-Dashboard und ist hier
 bewusst nicht genannt. Der Postgres-Speicher fuehrt den Loeschlauf aus
-(`src/store/pg.js#makePgStore.pruneOldData`). Der Loeschlauf laeuft beim Start und
-danach alle 6 Stunden (`src/boot.js#RETENTION_SWEEP_INTERVAL_HOURS`, `src/boot.js#bootServer`).
+(`src/store/pg.js#makePgStore.pruneOldData`). Der Loeschlauf laeuft
+alle 6 Stunden, nicht beim Start (`src/zeitsteuerung.js#RETENTION_SWEEP_INTERVAL_HOURS`, `src/boot.js#bootServer`).
 
 ### Datenkategorien
 
@@ -839,7 +839,7 @@ src/anrufe/outbound-weg.ts#outboundWegFuer | export function outboundWegFuer
 src/anrufe/routen/api-calls.ts#router.post("/api/calls") | const wahl = outboundWegFuer(
 src/elevenlabs/outbound.js#mandateText | function mandateText(mandate)
 src/store/pg.js#makePgStore.pruneOldData | pruneOldData(
-src/boot.js#RETENTION_SWEEP_INTERVAL_HOURS | const RETENTION_SWEEP_INTERVAL_HOURS = 6;
+src/zeitsteuerung.js#RETENTION_SWEEP_INTERVAL_HOURS | const RETENTION_SWEEP_INTERVAL_HOURS = 6;
 src/boot.js#bootServer | runRetention(store, config)
 src/db/migrations/0001_ausgang.sql#account | CREATE TABLE IF NOT EXISTS account
 src/kundenkonto/web-auth.js#makeAccounts.dropAccount | async dropAccount(sub)

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { echteDatenbank } from "../gemeinsam/echtes-postgres.js";
+import { echteDatenbank } from "../gemeinsam/postgres-datenbank.js";
 import { bestehenderMandant, starteHermes, starteZweiInstanzen } from "../helpers/willkommensmail-ablauf.js";
 
 const ZEITGRENZE_MS = 120_000;

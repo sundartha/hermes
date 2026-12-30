@@ -4,7 +4,7 @@ import { setTimeout as warte } from "node:timers/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
-import { mitVerbindung } from "../../test/gemeinsam/echtes-postgres.js";
+import { mitVerbindung } from "../../test/gemeinsam/postgres-datenbank.js";
 import { ERSATZ_WERTE_BESTAND } from "./arten.mjs";
 import { findeAbbildIn, nurFertigImZiel, schreibeBestandAbbild } from "./bestand-abbild.mjs";
 import { groesse, zaehleBestand } from "./bestand-datenbank.mjs";

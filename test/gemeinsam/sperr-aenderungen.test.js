@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { warteBis } from "../pg-helpers.js";
-import { echteDatenbank } from "./echtes-postgres.js";
+import { echteDatenbank } from "./postgres-datenbank.js";
 import { sperrAenderungen } from "./sperr-aenderungen.js";
 
 const ZEITGRENZE = { timeout: 30_000 };

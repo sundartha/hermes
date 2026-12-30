@@ -39,7 +39,7 @@ pg-Block `src/wiring/web-login.js`) schreibt eine append-only Zeile in
 `cookie_consent_log`: `at, consent_id, version, statistics, marketing, site`.
 **Keine IP, kein User-Agent, kein Account/Tenant.** `site` = Host aus dem Origin-Header
 (das Labor schreibt an den Staging-Gateway, nicht an die Produktion). Aufbewahrung
-3 Jahre (§ 195 BGB), taeglicher Sweep + Boot-Lauf.
+3 Jahre (§ 195 BGB), taeglicher Lauf `cookie-protokoll`, einmal fuer alle Server.
 
 Antwortet der Gateway nicht oder mit einem Fehler, bleibt die Entscheidung in
 `hermes.consent` unter `unlogged` stehen und geht beim naechsten Seitenaufruf erneut raus,

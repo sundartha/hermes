@@ -5,7 +5,7 @@ import { after, before, test } from "node:test";
 import { CONVERSATION_IN_PROGRESS } from "../fixtures/elevenlabs-conversations.js";
 import { stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 import { ELEVENLABS_AUFLEGEN_SCHLUESSEL, ELEVENLABS_MELDUNGEN_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
-import { mitVerbindung } from "../gemeinsam/echtes-postgres.js";
+import { mitVerbindung } from "../gemeinsam/postgres-datenbank.js";
 import { mandantenTokenFuer } from "../gemeinsam/mandanten-token.js";
 import { sperrAenderungen } from "../gemeinsam/sperr-aenderungen.js";
 import { makeTelnyxSigner } from "../helpers.js";

@@ -15,7 +15,7 @@ import {
   zaehleMarke,
 } from "./vorspann-zwei-instanzen-hilfen.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { echteDatenbank } from "../gemeinsam/echtes-postgres.js";
+import { echteDatenbank } from "../gemeinsam/postgres-datenbank.js";
 import { sperrAenderungen } from "../gemeinsam/sperr-aenderungen.js";
 
 const ZEITGRENZE_MS = 120_000;

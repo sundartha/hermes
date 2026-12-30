@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
 import { neueHermesDatenbank, starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
-import { echteDatenbank } from "./echtes-postgres.js";
+import { echteDatenbank } from "./postgres-datenbank.js";
 
 const ZEITGRENZE_MS = 180_000;
 const HTTP_OK = 200;

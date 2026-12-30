@@ -1,4 +1,4 @@
-import { fehlerText, imHintergrund, MS_PER_HOUR, zeitplanImProzess, type Zeitplaner } from "../utils/eingang.ts";
+import { fehlerText, MS_PER_HOUR, zeitplanImProzess, type Zeitplaner } from "../utils/eingang.ts";
 
 interface Verbindung {
   query: (sql: string, werte: number[]) => Promise<{ rows: unknown[] }>;
@@ -33,7 +33,5 @@ const meldeFehler = (err: unknown): void => {
 };
 
 export async function scheduleSessionRetention(runner: Ausfuehrer, zeitplan: Zeitplaner = zeitplanImProzess): Promise<void> {
-  const lauf = () => raeumeSessionsAuf(runner);
-  imHintergrund(lauf, meldeFehler);
-  await zeitplan.plane("session-aufbewahrung", SWEEP_INTERVAL_MS, { lauf, beiFehler: meldeFehler });
+  await zeitplan.plane("session-aufbewahrung", SWEEP_INTERVAL_MS, { lauf: () => raeumeSessionsAuf(runner), beiFehler: meldeFehler });
 }

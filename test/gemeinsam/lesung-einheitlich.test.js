@@ -3,7 +3,7 @@ import { EventEmitter } from "node:events";
 import { test } from "node:test";
 
 import { BOOTSTRAP_TENANT_ID as KUNDE, neueHermesDatenbank, warteBis } from "../pg-helpers.js";
-import { mitVerbindung } from "./echtes-postgres.js";
+import { mitVerbindung } from "./postgres-datenbank.js";
 import { fuegeBestandszeileEin, leseBestand } from "./pglite-bestand.js";
 import { sperrAenderungen } from "./sperr-aenderungen.js";
 

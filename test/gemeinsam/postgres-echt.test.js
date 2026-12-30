@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { ROOT } from "../helpers.js";
 import { kindUmgebung } from "./kind-umgebung.mjs";
-import { echteDatenbank, hauptversionLautSquawk, POSTGRES_VARIABLE } from "./echtes-postgres.js";
+import { echteDatenbank, hauptversionLautSquawk, POSTGRES_VARIABLE } from "./postgres-datenbank.js";
 import { pgSpeicherUmgebung } from "./pg-start-umgebung.js";
 import { skriptLauf } from "./skript-lauf.js";
 

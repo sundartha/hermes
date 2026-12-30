@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { startServer, startServerExpectExit } from "../helpers.js";
 import { makePgStore } from "../pg-helpers.js";
-import { echteDatenbank } from "./echtes-postgres.js";
+import { echteDatenbank } from "./postgres-datenbank.js";
 import { pgStartUmgebung } from "./pg-start-umgebung.js";
 
 const ZEITGRENZE_MS = 120_000;
