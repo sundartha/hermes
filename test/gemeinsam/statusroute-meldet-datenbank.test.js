@@ -6,7 +6,7 @@ import path from "node:path";
 import { performance } from "node:perf_hooks";
 
 import { neuePglite } from "../pglite-helfer.js";
-import { poolAufPglite } from "../abrechnung/server-mit-testdatenbank.js";
+import { hauptPoolAus, poolAufPglite } from "../abrechnung/server-mit-testdatenbank.js";
 import {
   STATUS_PATH,
   ANRUFE_LAUFEND_PATH,
@@ -60,7 +60,7 @@ Object.assign(config.auth, {
 });
 const speicher = await import("../../src/store/eingang.js").then(oeffneSpeicherAn);
 const { buildApp } = await import("../../src/app.js");
-const [pool] = pools;
+const pool = hauptPoolAus(pools);
 const { starteHermesAufPglite } = await import("../pg-helpers.js");
 
 after(() => fs.rmSync(DATENORDNER, { recursive: true, force: true }));
