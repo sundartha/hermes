@@ -32,14 +32,15 @@ const alteZeileWeg = (t, { sql, aenderungen }) =>
     return !anker.includes(ALTER_ANKER) && anker;
   });
 
-test("K10: eine Instanz ohne Schlüssel löscht beim Start abgelaufene Zeilen, eine Zeile von 4 min bleibt", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("K10: eine Instanz ohne Schlüssel löscht im geplanten Lauf abgelaufene Zeilen, eine Zeile von 4 min bleibt", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitDatenbankVorDemStart(
     t,
-    { env: { WEBHOOK_ZUSTELLUNG_SECRET: "" }, aenderungen: true },
+    { env: { WEBHOOK_ZUSTELLUNG_SECRET: "" } },
     async (hermes) => {
       await alteUndFrischeZeile(hermes.sql);
-      await hermes.starte();
-      assert.deepEqual(await alteZeileWeg(t, hermes), [FRISCHER_ANKER]);
+      const { hintergrund } = await hermes.starte();
+      await hintergrund.starte("webhook-zustellung");
+      assert.deepEqual(await ankerIn(hermes.sql), [FRISCHER_ANKER]);
     },
   );
 });

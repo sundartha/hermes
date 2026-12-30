@@ -6,10 +6,10 @@ import { bisDatenbankRuhig, makePgTestStore } from "../pg-helpers.js";
 
 export const COOKIE_CONSENT_PFAD = "/api/cookie-consent";
 
-export async function websiteDienst({ store, runner }) {
+export async function websiteDienst({ store, runner, zeitplan }) {
   const app = express();
   app.use(express.json());
-  await wireWebLogin({
+  const { zeitplaeneAnmelden } = await wireWebLogin({
     sendeAlarm: () => {},
     app,
     config: webLoginBasisKonfiguration("https://api.workos.test"),
@@ -19,13 +19,14 @@ export async function websiteDienst({ store, runner }) {
     createPortalRunner: () => runner,
     stripeWebhookPath: "/webhooks/stripe",
     appPath: "/app",
+    zeitplan,
   });
-  return app;
+  return { app, zeitplaeneAnmelden };
 }
 
 export async function mitCookieProtokoll(pruefe, { laeuferUmhuellen = (runner) => runner } = {}) {
   const { store, db, runner } = await makePgTestStore();
-  const app = await websiteDienst({ store, runner: laeuferUmhuellen(runner) });
+  const { app } = await websiteDienst({ store, runner: laeuferUmhuellen(runner) });
   const server = await new Promise((fertig) => {
     const lauschend = app.listen(0, "127.0.0.1", () => fertig(lauschend));
   });

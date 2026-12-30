@@ -4,7 +4,7 @@ import { after, test } from "node:test";
 
 import { widerrufZustimmung } from "../../src/i18n/eingang.ts";
 import { steuereTestUhr } from "../../src/utils/zeitquelle.ts";
-import { mandantVon, starteHermesMitNachbau } from "../gemeinsam/abo-kunde-am-nachbau.js";
+import { OEFFENTLICHE_ADRESSE, mandantVon, starteHermesMitNachbau } from "../gemeinsam/abo-kunde-am-nachbau.js";
 import { FOLGEPERIODE, GEKUENDIGT, PAKET_PREISE, PERIODE, STARTER, aboVon, gekuendigteKopieVon, kennungenVon, kopieVon, postenZu, starterBestand } from "../gemeinsam/stripe-bestand.js";
 
 const KAUFEN = "/api/self-service/billing/minute-packs";
@@ -15,6 +15,7 @@ const ZEITGRENZE = Object.freeze({ timeout: 60_000 });
 const RECHNUNG_ANLEGEN = Object.freeze({ methode: "POST", pfad: "/v1/invoices" });
 const RECHNUNG_LESEN = Object.freeze({ methode: "GET", pfad: "/v1/invoices/{invoice}" });
 const RECHNUNG_BEZAHLEN = Object.freeze({ methode: "POST", pfad: "/v1/invoices/{invoice}/pay" });
+const ZAHLUNG_BESTAETIGEN = Object.freeze({ methode: "POST", pfad: "/v1/payment_intents/{intent}/confirm" });
 const RECHNUNG_ABSCHLIESSEN = Object.freeze({ methode: "POST", pfad: "/v1/invoices/{invoice}/finalize" });
 const AUSFALL = Object.freeze({ status: 500, inhalt: JSON.stringify({ error: { type: "api_error", message: "interner Text von Stripe" } }) });
 
@@ -123,6 +124,67 @@ test("Die Bank verlangt eine Freigabe: der Kunde bekommt die Angaben dafür und 
   assert.deepEqual(await minutenVon(kunde), MIT_10_MEHR);
 });
 
+test("Ein Kunde zahlt sein Abo mit Klarna und kauft Minuten: Klarna zahlt einmal, und die Minuten stehen sofort in der Übersicht", async () => {
+  const kunde = await kundeMitStarter("klarna", karteGeht("klarna", "klarna"));
+
+  assert.deepEqual(await kaufe(kunde), ERLEDIGT_10);
+
+  assert.deepEqual(await rechnungenVon("klarna"), EINMAL_599);
+  assert.deepEqual(await minutenVon(kunde), MIT_10_MEHR);
+});
+
+test("Klarna verlangt eine Freigabe: der Kunde bekommt die Angaben dafür und kommt danach in seinen Kundenbereich zurück; nach der Freigabe schließt derselbe Auftrag den Kauf ab", async () => {
+  const kunde = await kundeMitStarter("klarna_freigabe", karteGeht("klarna_freigabe", "klarna_freigabe"));
+  const auftrag = randomUUID();
+
+  const { status, body } = await kaufe(kunde, { auftrag });
+  const [{ id }] = (await beiStripe("klarna_freigabe")).rechnungen;
+  const { client_secret: clientSecret, next_action: weiter } = await zahlungZu(id);
+  assert.deepEqual({ status, ergebnis: body.status, clientSecret: body.clientSecret }, { status: 200, ergebnis: "requires_action", clientSecret });
+  assert.equal(weiter.redirect_to_url.return_url, `${OEFFENTLICHE_ADRESSE}/app`);
+
+  await nachbau.schliesseZahlungAb(clientSecret);
+  assert.deepEqual(await kaufe(kunde, { auftrag }), ERLEDIGT_10);
+  assert.deepEqual(await rechnungenVon("klarna_freigabe"), EINMAL_599);
+});
+
+test("Klarna lehnt den Kauf ab: 402, keine Minuten, keine offene Rechnung", async () => {
+  const kunde = await kundeMitStarter("klarna_abgelehnt", karteGeht("klarna_abgelehnt", "klarna_abgelehnt"));
+
+  assert.deepEqual(await kaufe(kunde), ABGELEHNT);
+
+  assert.deepEqual(await rechnungenVon("klarna_abgelehnt"), [{ status: "void", bezahlt: 0 }]);
+  assert.deepEqual(await minutenVon(kunde), NUR_TARIF);
+});
+
+for (const { fall, name, wirkt } of [
+  { fall: "Stripe fällt aus, bevor Klarna zahlt", name: "klarna_ausfall", wirkt: {} },
+  { fall: "Klarna zahlt, aber die Antwort geht verloren", name: "klarna_verloren", wirkt: { wirkt: "sofort" } },
+]) {
+  test(`${fall}: der Kunde sieht einen Fehler, der zweite Klick bringt die Minuten mit einer einzigen Abbuchung`, async () => {
+    const kunde = await kundeMitStarter(name, karteGeht(name, "klarna"));
+    const auftrag = randomUUID();
+    await nachbau.bestelle({ ...ZAHLUNG_BESTAETIGEN, ...AUSFALL, ...wirkt });
+
+    assert.deepEqual(await kaufe(kunde, { auftrag }), NICHT_VERFUEGBAR);
+    assert.deepEqual(await kaufe(kunde, { auftrag }), ERLEDIGT_10);
+
+    assert.deepEqual(await rechnungenVon(name), EINMAL_599);
+    assert.deepEqual(await minutenVon(kunde), MIT_10_MEHR);
+  });
+}
+
+test("Stripe fällt aus, bevor Klarna zahlt, und der Kunde bestellt neu statt zu wiederholen: die erste Rechnung ist storniert, er zahlt nur die zweite", async () => {
+  const kunde = await kundeMitStarter("klarna_neu", karteGeht("klarna_neu", "klarna"));
+  await nachbau.bestelle({ ...ZAHLUNG_BESTAETIGEN, ...AUSFALL });
+  assert.deepEqual(await kaufe(kunde), NICHT_VERFUEGBAR);
+
+  assert.deepEqual(await kaufe(kunde), ERLEDIGT_10);
+
+  const rechnungen = await rechnungenVon("klarna_neu");
+  assert.deepEqual(rechnungen.toSorted((eine, andere) => eine.bezahlt - andere.bezahlt), [{ status: "void", bezahlt: 0 }, { status: "paid", bezahlt: 599 }]);
+});
+
 test("Der Kunde bricht die Freigabe ab und kauft neu: die erste Rechnung ist storniert, er zahlt nur die zweite", async () => {
   const kunde = await kundeMitStarter("abbruch", karteGeht("abbruch", "freigabe"));
   await kaufe(kunde);
@@ -143,6 +205,19 @@ test("Der Betreiber schreibt eine nie freigegebene Rechnung bei Stripe ab: der K
   assert.deepEqual(await kaufe(kunde), ERLEDIGT_10);
 
   assert.deepEqual(await minutenVon(kunde), MIT_10_MEHR);
+});
+
+test("Der Betreiber schreibt die Rechnung bei Stripe ab, und derselbe Auftrag kommt noch einmal: 402, keine Abbuchung, keine Minuten", async () => {
+  const kunde = await kundeMitStarter("abgeschrieben_erneut", karteGeht("abgeschrieben_erneut", "freigabe"));
+  const auftrag = randomUUID();
+  await kaufe(kunde, { auftrag });
+  const [rechnung] = (await beiStripe("abgeschrieben_erneut")).rechnungen;
+  await nachbau.legeStripeBestandAn({ rechnungen: [{ ...rechnung, status: "uncollectible" }] });
+
+  assert.deepEqual(await kaufe(kunde, { auftrag }), ABGELEHNT);
+
+  assert.deepEqual(await rechnungenVon("abgeschrieben_erneut"), [{ status: "uncollectible", bezahlt: 0 }]);
+  assert.deepEqual(await minutenVon(kunde), NUR_TARIF);
 });
 
 test("Eine Lastschrift läuft noch: „processing“, auch bei einem zweiten Kauf, ohne zweite Rechnung; kommt das Geld an, bringt Stripes Meldung die Minuten genau einmal", async () => {

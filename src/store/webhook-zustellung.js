@@ -132,12 +132,10 @@ export function loescheAbgelaufene(runner) {
 export async function planeLoeschtakt({ runner, taktMs, mitAblage, zeitplan }) {
   const meldeFehler = (err) =>
     console.error(`[webhook-zustellung] loeschen_fehlgeschlagen code=${loeschFehlercode(err)}`);
-  const loeschen = () => loescheAbgelaufene(runner);
   console.log(
     `[webhook-zustellung] loeschtakt_ms=${taktMs} ablage=${mitAblage ? "datenbank" : "speicher"}`,
   );
-  imHintergrund(loeschen, meldeFehler);
-  await zeitplan.plane("webhook-zustellung", taktMs, { lauf: loeschen, beiFehler: meldeFehler });
+  await zeitplan.plane("webhook-zustellung", taktMs, { lauf: () => loescheAbgelaufene(runner), beiFehler: meldeFehler });
 }
 
 export function makeWebhookZustellung({ runner, schluessel }) {

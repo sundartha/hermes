@@ -1,5 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+
+import { starteGeplantenLauf } from "../../src/utils/eingang.ts";
+import { neueUhr, pgBossUmgebung } from "../gemeinsam/pgboss-umgebung.js";
 import { mitCookieProtokoll, websiteDienst } from "../helpers/cookie-consent-dienst.js";
 import { bisDatenbankRuhig, makePgTestStore } from "../pg-helpers.js";
 
@@ -12,6 +15,7 @@ const OVERSIZED_BODY_BYTES = 2048;
 const RETENTION_DAYS = 1095;
 const DAYS_OVER_RETENTION = RETENTION_DAYS + 1;
 const DAYS_INSIDE_RETENTION = RETENTION_DAYS - 1;
+const LAUF = "cookie-protokoll";
 const EINE_MINUTE_MS = 60_000;
 const EIN_TAG_MS = 86_400_000;
 const HTTP_NO_CONTENT = 204;
@@ -146,32 +150,70 @@ async function alterDerZeilen(db) {
   return rows.map(({ tage }) => tage);
 }
 
-test("Cookie-Einwilligung: beim Start loescht der Dienst nur Zeilen, die aelter als 1095 Tage sind", async (t) => {
+test("Cookie-Einwilligung: der geplante Lauf loescht nur Zeilen, die aelter als 1095 Tage sind", async (t) => {
   t.mock.method(console, "log", () => {});
   const { store, db, runner } = await makePgTestStore();
   await zeileMitAlter(db, DAYS_OVER_RETENTION);
   await zeileMitAlter(db, DAYS_INSIDE_RETENTION);
-  await websiteDienst({ store, runner });
-  await bisDatenbankRuhig(runner);
+  const { zeitplaeneAnmelden } = await websiteDienst({ store, runner });
+  await zeitplaeneAnmelden();
+  await starteGeplantenLauf(LAUF);
   assert.deepEqual(await alterDerZeilen(db), [DAYS_INSIDE_RETENTION]);
 });
 
-test("[NIE1] Cookie-Einwilligung: die Bereinigung laeuft genau einmal je 86 400 000 ms", async (t) => {
+test("Cookie-Einwilligung: das Log nennt die Zahl der geloeschten Zeilen, und ein Lauf ohne Abgelaufenes schreibt nichts", async (t) => {
+  const log = t.mock.method(console, "log", () => {});
+  const { store, db, runner } = await makePgTestStore();
+  await zeileMitAlter(db, DAYS_OVER_RETENTION);
+  await zeileMitAlter(db, DAYS_OVER_RETENTION);
+  const { zeitplaeneAnmelden } = await websiteDienst({ store, runner });
+  await zeitplaeneAnmelden();
+
+  await starteGeplantenLauf(LAUF);
+  await starteGeplantenLauf(LAUF);
+
+  const zeilen = log.mock.calls.map(({ arguments: [zeile] }) => String(zeile));
+  assert.deepEqual(zeilen.filter((zeile) => zeile.startsWith("[cookie-consent]")), ["[cookie-consent] 2 Protokollzeilen nach Fristablauf geloescht"]);
+});
+
+test("Cookie-Einwilligung: laufen zwei Server, raeumt nur einer von ihnen das Protokoll auf, und zwar einmal am Tag und nicht beim Start", async (t) => {
   t.mock.method(console, "log", () => {});
   const { store, db, runner } = await makePgTestStore();
-  t.mock.timers.enable({ apis: ["setInterval"] });
-  await websiteDienst({ store, runner });
-  await bisDatenbankRuhig(runner);
   await zeileMitAlter(db, DAYS_OVER_RETENTION);
-  const nachWeiteren = async (ms) => {
-    t.mock.timers.tick(ms);
+  const clock = neueUhr();
+  const { queue, weitereQueue } = await pgBossUmgebung(t, { clock });
+  let laeufe = 0;
+  const nurDasCookieProtokoll = (warteschlange) => ({
+    plane: async (name, intervallMs, { lauf, beiFehler }) => {
+      if (name !== LAUF) return;
+      const gezaehlt = () => {
+        laeufe += 1;
+        return lauf();
+      };
+      await warteschlange.plane(name, intervallMs, { lauf: gezaehlt, beiFehler });
+    },
+  });
+  for (const warteschlange of [queue, weitereQueue()]) {
+    const { zeitplaeneAnmelden } = await websiteDienst({ store, runner, zeitplan: nurDasCookieProtokoll(warteschlange) });
+    await zeitplaeneAnmelden();
+  }
+  const stand = async () => {
     await bisDatenbankRuhig(runner);
-    return (await alterDerZeilen(db)).length;
+    return { laeufe, zeilen: await alterDerZeilen(db) };
   };
-  const verbleibend = [
-    await nachWeiteren(EINE_MINUTE_MS),
-    await nachWeiteren(EIN_TAG_MS - EINE_MINUTE_MS - 1),
-    await nachWeiteren(1),
-  ];
-  assert.deepEqual(verbleibend, [1, 1, 0], "nach einer Minute, kurz vor und nach genau einem Tag");
+  const bisKurzVorMitternacht = async () => {
+    await clock.setTime(Math.ceil(clock.now() / EIN_TAG_MS) * EIN_TAG_MS - 2 * EINE_MINUTE_MS);
+    await clock.tick(EINE_MINUTE_MS);
+  };
+  assert.deepEqual(await stand(), { laeufe: 0, zeilen: [DAYS_OVER_RETENTION] }, "nach dem Start beider Server");
+
+  await bisKurzVorMitternacht();
+  assert.deepEqual(await stand(), { laeufe: 0, zeilen: [DAYS_OVER_RETENTION] }, "kurz vor Mitternacht");
+  await clock.tick(2 * EINE_MINUTE_MS);
+  assert.deepEqual(await stand(), { laeufe: 1, zeilen: [] }, "nach Mitternacht");
+
+  await bisKurzVorMitternacht();
+  assert.equal((await stand()).laeufe, 1, "kurz vor der naechsten Mitternacht");
+  await clock.tick(2 * EINE_MINUTE_MS);
+  assert.equal((await stand()).laeufe, 2, "nach der naechsten Mitternacht");
 });

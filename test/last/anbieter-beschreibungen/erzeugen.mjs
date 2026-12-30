@@ -83,6 +83,7 @@ const AUSWAHL = Object.freeze({
       ["post", "/v1/setup_intents"],
       ["get", "/v1/setup_intents/{intent}"],
       ["post", "/v1/setup_intents/{intent}/confirm"],
+      ["post", "/v1/payment_intents/{intent}/confirm"],
       ["get", "/v1/events"],
       ["get", "/v1/payment_methods/{payment_method}"],
       ["get", "/v1/prices/{price}"],

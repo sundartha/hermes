@@ -1,6 +1,13 @@
 # Meldungen von ElevenLabs einrichten
 
-Lehnt Telnyx einen Anruf schon beim Wählen ab, meldet ElevenLabs das an `POST /webhooks/elevenlabs/meldungen`. Hermes beendet den Anruf dann sofort mit dem Grund (besetzt, keine Antwort, abgelehnt). Ohne diese Einrichtung startet Hermes normal, und ein solcher Anruf endet erst über die Frist von 268 Sekunden.
+ElevenLabs schickt zwei Ereignisse an `POST /webhooks/elevenlabs/meldungen`:
+
+| Ereignis in der Agent-Datei | Meldung | Was Hermes damit macht | Ohne die Meldung |
+|---|---|---|---|
+| `call_initiation_failure` | `call_initiation_failure`: Telnyx hat einen Anruf schon beim Wählen abgelehnt | beendet den Anruf sofort mit dem Grund (besetzt, keine Antwort, abgelehnt) | Der Anruf endet erst über die Frist von 268 Sekunden |
+| `transcript` | `post_call_transcription`: das fertige Gespräch samt Kosten | speichert Gespräch und Betrag und erstellt sofort das Ergebnis | Hermes liest das Gespräch selbst bei ElevenLabs, das Ergebnis kommt später |
+
+Das Ereignis `audio` bleibt aus: Hermes bekommt keine Tonaufnahmen. Ohne diese Einrichtung startet Hermes normal.
 
 Die Einrichtung ist Handarbeit, einmal je Umgebung, Staging zuerst. Staging und Produktion haben je einen eigenen Webhook und ein eigenes Geheimnis.
 
@@ -9,21 +16,36 @@ Die Einrichtung ist Handarbeit, einmal je Umgebung, Staging zuerst. Staging und 
 Die Reihenfolge zählt: Der Agent bekommt den Webhook erst, wenn Hermes das Geheimnis kennt. Sonst lehnt Hermes jede Meldung mit 403 ab, und ElevenLabs schaltet einen Webhook nach 10 oder mehr Fehlern in Folge ab, wenn die letzte erfolgreiche Zustellung mehr als 7 Tage zurückliegt oder es nie eine gab.
 
 1. Bei ElevenLabs einen Webhook mit HMAC-Signatur anlegen, Adresse `<Adresse des Servers>/webhooks/elevenlabs/meldungen`. Das Geheimnis zeigt ElevenLabs beim Anlegen an.
-2. Beim Webhook die Wiederholungen einschalten. Dann übersteht eine Meldung einen kurzen Ausfall (503). Doppelte Zustellung ist unschädlich.
+2. Beim Webhook die Wiederholungen einschalten. Hermes antwortet mit 503, wenn es kurz ausfällt oder der Anruf bei ihm noch läuft. ElevenLabs schickt die Meldung dann nach 30 s, 2, 8 und 30 min erneut. Doppelte Zustellung ist unschädlich.
 3. Das Geheimnis im Render-Dashboard beim Dienst des Servers als `ELEVENLABS_WEBHOOK_SECRET` eintragen und ausrollen.
 4. Erst danach den Webhook dem Agenten zuordnen: In `elevenlabs/agent_configs/<umgebung>.json` unter `platform_settings.workspace_overrides` ergänzen, mergen und ausrollen. Nur in der Oberfläche von ElevenLabs eingetragen, ginge die Zuordnung beim nächsten Ausrollen verloren.
 
    ```json
    "webhooks": {
      "post_call_webhook_id": "<Kennung des Webhooks>",
-     "events": ["call_initiation_failure"]
+     "events": ["call_initiation_failure", "transcript"]
    }
    ```
 
 ## Prüfen
 
 - Bei ElevenLabs steht der Webhook auf eingeschaltet, und die letzte Zustellung hat 200.
-- Im Log des Servers steht nach einem beendeten Anruf `[el-meldung] anrufstart gescheitert call=… grund=…`.
+- Im Log des Servers steht nach einem beim Wählen abgelehnten Anruf `[el-meldung] anrufstart gescheitert call=… grund=…`.
+- Nach einem geführten Gespräch steht dort `[el-meldung] gespraech uebernommen call=…`.
+
+## Protokollzeilen zum fertigen Gespräch
+
+Keine Zeile enthält Gesprächstext.
+
+| Zeile | Bedeutung |
+|---|---|
+| `[el-meldung] gespraech uebernommen call=…` | Gespräch gespeichert, das Ergebnis entsteht |
+| `[el-meldung] gespraech spaeter call=… grund=anruf_laeuft` | Der Anruf ist bei Hermes noch nicht beendet. Antwort 503, das ist normal: ElevenLabs schickt die Meldung erneut |
+| `[el-meldung] gespraech spaeter call=… grund=nicht_gesichert` | Das Speichern ist gescheitert, oder Hermes bearbeitet das Ergebnis gerade. Antwort 503 |
+| `[el-meldung] uebergangen grund=gespraech_nicht_fertig` | Die Meldung nennt kein beendetes Gespräch. Antwort 200 ohne Wirkung |
+| `[el-meldung] uebergangen grund=unbekannte_form` | Anderes Ereignis oder unlesbarer Inhalt. Antwort 200 ohne Wirkung |
+
+Ist das Gespräch unbekannt oder das Ergebnis schon erledigt, antwortet Hermes mit 200 und schreibt nichts.
 
 ## Es kommt nichts an
 

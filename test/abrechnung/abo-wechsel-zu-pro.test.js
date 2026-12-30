@@ -49,6 +49,7 @@ const { nachbau, angemeldeterKunde, beiStripe, mailsAn, meldeAboAenderung, proto
 const ABO_LISTE = Object.freeze({ methode: "GET", pfad: "/v1/subscriptions" });
 const RECHNUNG_LESEN = Object.freeze({ methode: "GET", pfad: "/v1/invoices/{invoice}" });
 const RECHNUNG_STORNIEREN = Object.freeze({ methode: "POST", pfad: "/v1/invoices/{invoice}/void" });
+const ZAHLUNG_BESTAETIGEN = Object.freeze({ methode: "POST", pfad: "/v1/payment_intents/{intent}/confirm" });
 const aboAendern = (name) => ({ methode: "POST", pfad: `/v1/subscriptions/${kennungenVon(name).abo}` });
 const zeitplanLoesen = (name) => ({ methode: "POST", pfad: `/v1/subscription_schedules/${kennungenVon(name).zeitplan}/release` });
 const TARIFWECHSEL = Object.freeze({ feld: "items[0][price]" });
@@ -241,6 +242,67 @@ test("Neuer Auftrag mit neuer Vorschau während der offenen Freigabe: die alte R
 
   await nachbau.schliesseZahlungAb(freigabe);
   assert.deepEqual(await abgebucht("freigabe_neu"), [297]);
+});
+
+test("Ein Kunde zahlt sein Abo mit Klarna und wechselt zu Pro: Klarna zahlt einmal, und Pro gilt sofort", async () => {
+  const kunde = await starterKunde("klarna", "klarna");
+
+  assert.deepEqual((await wechsle(kunde)).antwort, ERLEDIGT);
+
+  assert.deepEqual(await abgebucht("klarna"), [297]);
+  assert.deepEqual(await standVon(kunde), PRO_LAEUFT);
+});
+
+test("Klarna verlangt für den Wechsel eine Freigabe: der Kunde bekommt die Angaben dafür, bis zur Zahlung gilt Starter, danach Pro", async () => {
+  const kunde = await starterKunde("klarna_freigabe", "klarna_freigabe");
+
+  const freigabe = freigabeAus((await wechsle(kunde)).antwort);
+  assert.deepEqual(await standVon(kunde), STARTER_LAEUFT);
+
+  await nachbau.schliesseZahlungAb(freigabe);
+  await stripeMeldet("klarna_freigabe");
+  assert.deepEqual(await standVon(kunde), PRO_LAEUFT);
+  assert.deepEqual(await abgebucht("klarna_freigabe"), [297]);
+});
+
+test("Klarna lehnt den Wechsel ab: 402 payment_failed, Starter läuft weiter, die Rechnung ist storniert", async () => {
+  const kunde = await starterKunde("klarna_abgelehnt", "klarna_abgelehnt");
+
+  assert.deepEqual((await wechsle(kunde)).antwort, KARTE_ABGELEHNT);
+
+  assert.deepEqual(await standVon(kunde), STARTER_LAEUFT);
+  assert.deepEqual(await rechnungsstatus("klarna_abgelehnt"), ["void"]);
+});
+
+test("Stripe fällt aus, bevor Klarna den Wechsel zahlt: 502 billing_unavailable, derselbe Auftrag noch einmal meldet Erfolg mit einer einzigen Abbuchung", async () => {
+  const kunde = await starterKunde("klarna_ausfall", "klarna");
+  await nachbau.bestelle({ ...ZAHLUNG_BESTAETIGEN, ...FEHLER_VON_STRIPE });
+
+  const { angebot, antwort } = await wechsle(kunde);
+  assert.deepEqual(antwort, NICHT_VERFUEGBAR);
+
+  assert.deepEqual(await beauftrage(kunde, angebot), ERLEDIGT);
+  assert.deepEqual(await abgebucht("klarna_ausfall"), [297]);
+  assert.deepEqual(await standVon(kunde), PRO_LAEUFT);
+});
+
+test("Klarna hat den Wechsel bezahlt, aber Stripe zeigt am Abo noch Starter: „processing“ statt Erfolg, nach der Stripe-Meldung gilt Pro", ZEITGRENZE, async (t) => {
+  const kunde = await starterKunde("klarna_verzug", "klarna");
+  const angebot = await zeigeVorschau(kunde);
+  const bisher = (await nachbau.anfragen(ZAHLUNG_BESTAETIGEN)).length;
+  const angehalten = await nachbau.bestelle({ ...ZAHLUNG_BESTAETIGEN, ausbleibt: true });
+  const auftrag = beauftrage(kunde, angebot);
+  await nachbau.warteAufAnfragen(t, ZAHLUNG_BESTAETIGEN, bisher + 1);
+  const { abos: data } = await beiStripe("klarna_verzug");
+  const nochStarter = await nachbau.bestelle({ ...ABO_LISTE, status: 200, inhalt: JSON.stringify({ object: "list", has_more: false, url: "/v1/subscriptions", data }), anzahl: "alle" });
+  await nachbau.nimmZurueck(angehalten);
+  const antwort = await auftrag;
+  await nachbau.nimmZurueck(nochStarter);
+
+  assert.deepEqual(antwort, LAEUFT_NOCH);
+  await stripeMeldet("klarna_verzug");
+  assert.deepEqual(await standVon(kunde), PRO_LAEUFT);
+  assert.deepEqual(await abgebucht("klarna_verzug"), [297]);
 });
 
 test("Doppelklick auf Wechsel zu Pro: beide Antworten melden Erfolg, eine Abbuchung", async () => {

@@ -11,7 +11,7 @@ import {
   postgresVorhanden,
 } from "../anrufe/hermes-mit-postgres.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { ERSATZ_ZUGANG_FALSCH, ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
+import { ELEVENLABS_MELDUNGEN_GEHEIMNIS, ERSATZ_ZUGANG_FALSCH, ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { EL_INBOUND_ACCESS_BOOT_ENV } from "../helpers.js";
 import { warteBis } from "../pg-helpers.js";
@@ -656,7 +656,7 @@ for (const [fall, adresse] of [
   ["leerer", ""],
 ]) {
   test(`Mit ${fall} HERMES_ADRESSE sagt der Ersatz beim Start, dass er keine Anrufe durchspielt, und meldet auch bei Wahl und Auflegen keinen Fehler`, { timeout: ZEITGRENZE_MS }, async (t) => {
-    const ersatz = await starteErsatz(t, { HERMES_ADRESSE: adresse });
+    const ersatz = await starteErsatz(t, { HERMES_ADRESSE: adresse, ELEVENLABS_WEBHOOK_SECRET: ELEVENLABS_MELDUNGEN_GEHEIMNIS });
     for (const leitung of await waehleBeideLeitungen(ersatz, "ohnemeldung")) await steuere(ersatz, `${WAHL_PFAD}/${leitung}/actions/hangup`);
     await ersatz.stoppe();
     const zeilen = ersatz.ausgabe().split(/\r?\n/);

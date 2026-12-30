@@ -2,7 +2,7 @@ import { createPrivateKey, createPublicKey, generateKeyPairSync, randomUUID, sig
 
 import { erzeugeEingehend } from "./eingehend.mjs";
 import { erzeugeElevenlabsWaehlt, leitungsangaben } from "./elevenlabs-waehlt.mjs";
-import { antworteJson, HTTP_FEHLER, HTTP_NICHT_GEFUNDEN, HTTP_NICHT_VERARBEITBAR, HTTP_OK, HTTP_UNGUELTIG, HTTP_ZU_VIELE, jsonVon, musterVon, pfadMitAbfrage, sendeAnHermes, sendeAnHermesMitText, stelleZu, weg } from "./hilfe.mjs";
+import { antworteJson, hermesAdresse, HTTP_FEHLER, HTTP_NICHT_GEFUNDEN, HTTP_NICHT_VERARBEITBAR, HTTP_OK, HTTP_UNGUELTIG, HTTP_ZU_VIELE, jsonVon, musterVon, pfadMitAbfrage, sendeAnHermes, sendeAnHermesMitText, stelleZu, weg } from "./hilfe.mjs";
 import { PREISLISTE_PFAD, TARIFE_PFAD, zeigePreisliste, zeigeTarife } from "./telnyx-preisliste.mjs";
 import { erzeugeNummern } from "./telnyx-nummern.mjs";
 
@@ -253,8 +253,8 @@ const festeWegeVon = ({ umgebung, oeffentlich, eingehend, waehle }) =>
     [WAHL_PFAD, ({ roh, antwort }) => waehle(jsonVon(roh), antwort)],
   ]);
 
-function hermesAdresse(umgebung) {
-  const hermes = (umgebung.HERMES_ADRESSE ?? "").replace(/\/+$/, "");
+function hermesFuerAnrufe(umgebung) {
+  const hermes = hermesAdresse(umgebung);
   if (!hermes) console.warn("[ersatz] ohne HERMES_ADRESSE spielt der Ersatz keine Anrufe durch");
   else if (!umgebung.TELNYX_SIP_TRUNK_CONNECTION_ID) console.warn("[ersatz] ohne TELNYX_SIP_TRUNK_CONNECTION_ID ordnet Hermes Anrufe, die ElevenLabs waehlt, keiner Leitung zu");
   return hermes;
@@ -270,7 +270,7 @@ const erzeugeBeendigung = ({ anrufe, eingehend, legeAuf }) => (konversation) => 
 export function erzeugeTelnyx(umgebung, { elevenlabs, werte, gescheitertesAuflegen }) {
   const privat = privaterSchluessel(umgebung.ERSATZ_TELNYX_SCHLUESSEL);
   const oeffentlich = oeffentlichBase64(privat);
-  const hermes = hermesAdresse(umgebung);
+  const hermes = hermesFuerAnrufe(umgebung);
   const anrufe = new Map();
   const timer = new Map();
 

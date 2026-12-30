@@ -36,7 +36,7 @@ async function aufbewahrungslauf(store) {
   return actionItems;
 }
 
-test("Aufbewahrung im laufenden Dienst: 40 Tage alte Aufgaben sind bei jedem Kunden weg, auch offene, und list_action_items nennt nur noch die frische", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Aufbewahrung im laufenden Dienst: 40 Tage alte Aufgaben sind bei jedem Kunden weg, auch offene, und list_action_items nennt nur noch die frische", { timeout: ZEITGRENZE_MS }, async () => {
   const kunden = [BOOTSTRAP_TENANT_ID, ZWEITER_KUNDE];
   const gebliebenerAnruf = (tenantId) =>
     seedCall({ id: `call_${tenantId}`, tenantId, status: "completed", startedAt: vorTagen(1), endedAt: vorTagen(1) });
@@ -61,7 +61,7 @@ test("Aufbewahrung im laufenden Dienst: 40 Tage alte Aufgaben sind bei jedem Kun
     }),
   });
   try {
-    await srv.warteBis(t, () => srv.stdout.includes("[retention] geloescht"));
+    await srv.hintergrund.starte("aufbewahrung");
 
     const antwort = await readToolResult(await mcpPost(`${srv.localUrl}/mcp`, null, toolCall("list_action_items")));
     const liste = antwort.content.map((teil) => teil.text).join("\n");

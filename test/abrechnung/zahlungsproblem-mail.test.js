@@ -13,6 +13,7 @@ const KAUF_S = Date.UTC(2026, 11, 24, 10, 0) / 1000;
 const BETREFF_DE = "Deine Zahlung hat nicht geklappt";
 const BETREFF_EN = "Your payment didn't go through";
 const ALARM_PRAEFIX = "[Hermes] Kundenmail nicht zugestellt: ";
+const EMPFAENGER_SUCHEN = /\bFROM\s+account\s+WHERE\s+tenant_id\b/i;
 const ZAHLUNG_ZEILEN = "SELECT * FROM kundenmail WHERE tenant_id = $1 AND thema = 'zahlung' ORDER BY id";
 
 const abo = (weiteres = {}) => gekauftesAbo({ tarif: "business", abgeschlossen: KAUF_S, ...weiteres });
@@ -221,7 +222,7 @@ test("Zahlung kommt, während der Versandlauf die Zahlungsmail gerade vorbereite
     assert.ok(zeile, "Testaufbau: der Ausfall liegt in der Ausgangsliste");
     const zahlung = bezahlt({ latest_invoice: "in_1" });
     let statusDerZahlung = null;
-    hermes.vorDemBefehlEinmal(/SET empfaenger/, async () => {
+    hermes.vorDemBefehlEinmal(EMPFAENGER_SUCHEN, async () => {
       hermes.stripeMeldet([zahlung]);
       statusDerZahlung = (await hermes.sende(aboGeaendert(zahlung))).status;
     });
@@ -260,7 +261,7 @@ test("Zahlung kommt, während der Versandlauf die Zahlungsmail ablegen will, wei
     await stripeMeldet(hermes, offen("in_1"));
     await hermes.kontoAdresseEntfernen();
     let zahlungAngekommen = false;
-    hermes.vorDemBefehlEinmal(/UPDATE\s+kundenmail\b[\s\S]*\bentfallen_at\s*=/i, async () => {
+    hermes.vorDemBefehlEinmal(EMPFAENGER_SUCHEN, async () => {
       await stripeMeldet(hermes, bezahlt({ latest_invoice: "in_1" }));
       zahlungAngekommen = true;
     });
