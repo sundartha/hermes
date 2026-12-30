@@ -31,6 +31,14 @@ const NARROWEST_WITH_FOOTER_IN_ROWS = 660;
 const NARROWEST_WITH_NOTE_IN_ONE_LINE = 680;
 const LARGEST_GAP_IN_WINDOWS = 0.08;
 const FILLED_AT_LEAST = 0.85;
+const LARGEST_HEADING_STEP_PX = 4;
+const ABOVE_CAPITALS_EM = 0.27;
+const SAME_HEADING_HEIGHT = [
+  { width: 360, height: 640, names: ["Ablauf", "Schutz", "Tarife", "Wünsche", "Schluss"] },
+  { width: 390, height: 664, names: ["Ablauf", "Schutz", "Tarife", "Wünsche", "Schluss"] },
+  { width: 430, height: 932, names: ["Ablauf", "Schutz", "Tarife", "Wünsche", "Schluss"] },
+  { width: 740, height: 990, names: ["Ablauf", "Tarife", "Schluss"] },
+];
 const SECTIONS = Object.freeze({ Ablauf: "loslegen", Schutz: "schutz", Tarife: "preise", Fragen: "fragen", Wünsche: "wuensche" });
 
 function planPlaces() {
@@ -106,6 +114,15 @@ function widthsWithoutOwnLineForHighlight(widths) {
   });
 }
 
+function headingBelowTopEdge(id, aboveCapitals) {
+  const section = id ? document.getElementById(id) : [...document.querySelectorAll("section")].findLast(isShown);
+  const heading = section.querySelector("h2");
+  const text = document.createRange();
+  text.selectNodeContents(heading);
+  const topOfText = Math.min(...[...text.getClientRects()].map(({ top }) => top));
+  return Math.round(topOfText + aboveCapitals * Number.parseFloat(getComputedStyle(heading).fontSize) - section.getBoundingClientRect().top);
+}
+
 function placeOfSection(id) {
   const { top, bottom } = document.getElementById(id).getBoundingClientRect();
   return { top: top + scrollY, bottom: bottom + scrollY };
@@ -125,7 +142,7 @@ async function colorAtLeftEdge(tab, top) {
   return tab.evaluate(inPage(`meanColor(${JSON.stringify(data)})`));
 }
 
-const inPage = (call) => `(() => { ${[isShown, placeOfSection, meanColor, planPlaces, largestGapInPlans, linesOfSmallPrint, filledShareOfWindow, answersThatMakeQuestionsTallerThanWindow, tallerThanWindow, closingWithFooterIsTallerThanWindowBy, wrongAboutWingInClosing, widthsWithoutOwnLineForHighlight].map(String).join("\n")} return ${call}; })()`;
+const inPage = (call) => `(() => { ${[isShown, headingBelowTopEdge, placeOfSection, meanColor, planPlaces, largestGapInPlans, linesOfSmallPrint, filledShareOfWindow, answersThatMakeQuestionsTallerThanWindow, tallerThanWindow, closingWithFooterIsTallerThanWindowBy, wrongAboutWingInClosing, widthsWithoutOwnLineForHighlight].map(String).join("\n")} return ${call}; })()`;
 
 function halfWindowAndQuestionTests(onHome) {
   for (const size of HALF_WINDOWS) {
@@ -154,6 +171,19 @@ function halfWindowAndQuestionTests(onHome) {
       test(`${size.width}×${size.height}, ${browserLanguage}: Im halben Computerfenster steht das Kleingedruckte der Tarife in einer Zeile`, () =>
         onHome({ ...size, browserLanguage }, async (tab) => {
           assert.equal(await tab.evaluate(inPage("linesOfSmallPrint()")), 1);
+        }));
+    }
+  }
+}
+
+function headingHeightTests(onHome) {
+  for (const { names, ...size } of SAME_HEADING_HEIGHT) {
+    for (const browserLanguage of LANGUAGES) {
+      test(`${size.width}×${size.height}, ${browserLanguage}: Die Überschriften von ${names.join(", ")} beginnen auf gleicher Höhe`, () =>
+        onHome({ ...size, browserLanguage }, async (tab) => {
+          const heights = await Promise.all(names.map((name) => tab.evaluate(inPage(`headingBelowTopEdge(${JSON.stringify(SECTIONS[name] ?? null)}, ${ABOVE_CAPITALS_EM})`))));
+          const step = Math.max(...heights) - Math.min(...heights);
+          assert.ok(step <= LARGEST_HEADING_STEP_PX, `${names.join(", ")} beginnen ${heights.join(", ")} px unter dem oberen Rand, höchstens ${LARGEST_HEADING_STEP_PX} px Unterschied sind erlaubt`);
         }));
     }
   }
@@ -242,6 +272,7 @@ describe("Startseite: nichts ist angeschnitten", { skip: SKIP }, () => {
 
   halfWindowAndQuestionTests(onHome);
   edgeColorTests(onHome);
+  headingHeightTests(onHome);
 
   for (const size of [...PHONES, ...HALF_SCREENS_AND_TABLETS, ...COMPUTERS].filter(({ width }) => width <= WIDEST_PHONE || width >= NARROWEST_WITH_FOOTER_IN_ROWS)) {
     for (const browserLanguage of LANGUAGES) {
