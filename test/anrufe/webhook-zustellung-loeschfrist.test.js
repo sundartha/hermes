@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { echteDatenbank } from "../gemeinsam/echtes-postgres.js";
+import { echteDatenbank } from "../gemeinsam/postgres-datenbank.js";
 import { sperrAenderungen } from "../gemeinsam/sperr-aenderungen.js";
 import { sitzungenBeschrieben, wartendeAufAblage } from "./wartende-auf-ablage.js";
 import { mitInstanzenAufPostgres } from "./zwei-instanzen-postgres.js";

@@ -4,7 +4,7 @@ import test from "node:test";
 import { postgresAenderungen, postgresVorhanden, starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
 import { MINUTENTAKT_AUF_SIGNAL, starteMinutenlauf } from "../anrufe/transkript-lauf-hilfen.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { mitVerbindung } from "../gemeinsam/echtes-postgres.js";
+import { mitVerbindung } from "../gemeinsam/postgres-datenbank.js";
 import { ERSATZ_SIP_PASSWORT, ERSATZ_STRIPE_TESTGEHEIMNIS, ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { signiere } from "../../scripts/ersatz/stripe.mjs";

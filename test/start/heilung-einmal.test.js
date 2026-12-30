@@ -5,7 +5,7 @@ import pg from "pg";
 import { nebenherBis, starteHermesAufPostgresBisAustritt, starteHermesNebenher } from "../anrufe/hermes-mit-postgres.js";
 import { starteAnbieterServer } from "../gemeinsam/anbieter-attrappe.mjs";
 import { starteBetterStackAttrappe } from "../gemeinsam/better-stack-attrappe.mjs";
-import { POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
+import { POSTGRES_VARIABLE } from "../gemeinsam/postgres-datenbank.js";
 import { sperrAenderungen } from "../gemeinsam/sperr-aenderungen.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { START_ROUTINE, START_SPERRE_NAMENSRAUM } from "../../src/begriffe/speicher.ts";

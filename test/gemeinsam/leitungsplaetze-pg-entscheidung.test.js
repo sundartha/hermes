@@ -4,7 +4,7 @@ import { execFile } from "node:child_process";
 import test from "node:test";
 import { promisify } from "node:util";
 
-import { POSTGRES_VARIABLE } from "./echtes-postgres.js";
+import { POSTGRES_VARIABLE } from "./postgres-datenbank.js";
 import { pgStartUmgebung } from "./pg-start-umgebung.js";
 import { echteDatenbankMitRolle } from "./test-rolle.js";
 import { legeLaufendenAnrufAn } from "../anrufe/laufender-anruf.js";

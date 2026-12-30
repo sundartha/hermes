@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 
-import { echteDatenbank, mitVerbindung, POSTGRES_VARIABLE } from "./echtes-postgres.js";
+import { echteDatenbank, mitVerbindung, POSTGRES_VARIABLE } from "./postgres-datenbank.js";
 import { gibSystemLeser } from "./system-leser.js";
 import { nameMitProzess } from "./testdatenbank-namen.js";
 

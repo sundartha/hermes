@@ -4,7 +4,7 @@ import { spawn } from "node:child_process";
 import pg from "pg";
 import test from "node:test";
 
-import { POSTGRES_VARIABLE } from "./echtes-postgres.js";
+import { POSTGRES_VARIABLE } from "./postgres-datenbank.js";
 import { pgStartUmgebung } from "./pg-start-umgebung.js";
 import { echteDatenbankMitRolle } from "./test-rolle.js";
 import { postgresVorhanden } from "../anrufe/hermes-mit-postgres.js";

@@ -2,7 +2,7 @@ import { test, mock } from "node:test";
 import assert from "node:assert/strict";
 import pg from "pg";
 import { makePgTestStore, makePgStore } from "../pg-helpers.js";
-import { echteDatenbank } from "../gemeinsam/echtes-postgres.js";
+import { echteDatenbank } from "../gemeinsam/postgres-datenbank.js";
 
 const ZEITGRENZE_MS = 120_000;
 const SUMME_SQL = "SELECT kostenstelle_zeichen FROM platform_tts_usage";

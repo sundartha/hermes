@@ -2,7 +2,7 @@ import { statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { legeAbbildAb } from "../../scripts/last/nachbau.mjs";
-import { mitVerbindung } from "../gemeinsam/echtes-postgres.js";
+import { mitVerbindung } from "../gemeinsam/postgres-datenbank.js";
 import { neuerTempOrdner } from "../gemeinsam/temp-ordner.mjs";
 import { leseInhalt } from "./bestand-fuellen.mjs";
 

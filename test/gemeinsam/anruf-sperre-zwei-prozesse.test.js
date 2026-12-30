@@ -4,7 +4,7 @@ import pg from "pg";
 import test from "node:test";
 
 import { abrufMitFrist } from "./antwortfrist.mjs";
-import { POSTGRES_VARIABLE } from "./echtes-postgres.js";
+import { POSTGRES_VARIABLE } from "./postgres-datenbank.js";
 import { echteDatenbankMitRolle } from "./test-rolle.js";
 import { sperrAenderungen } from "./sperr-aenderungen.js";
 import {

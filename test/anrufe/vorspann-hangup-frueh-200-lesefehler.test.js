@@ -10,7 +10,7 @@ import { starteAttrappe } from "./attrappen-server.js";
 import { starteAnAnbieter, postgresAenderungen, postgresVorhanden } from "./hermes-mit-postgres.js";
 import { WEBHOOK_ZUSTELLUNG_SECRET } from "./zwei-instanzen-postgres.js";
 import { starteAnrufstartAttrappe } from "./elevenlabs-anrufstart-attrappe.js";
-import { POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
+import { POSTGRES_VARIABLE } from "../gemeinsam/postgres-datenbank.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 

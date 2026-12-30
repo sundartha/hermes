@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { startServerExpectExit } from "../helpers.js";
 import { makePgStore, makePgTestStore } from "../pg-helpers.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
-import { echteDatenbank } from "./echtes-postgres.js";
+import { echteDatenbank } from "./postgres-datenbank.js";
 import { mitGestartetemHermes, pgStartUmgebung } from "./pg-start-umgebung.js";
 
 const HTTP_OK = 200;

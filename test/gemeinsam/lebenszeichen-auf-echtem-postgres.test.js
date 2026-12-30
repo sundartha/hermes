@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { echteDatenbank } from "./echtes-postgres.js";
+import { echteDatenbank } from "./postgres-datenbank.js";
 import { MELDE_PFAD, antwortetMit, lebenszeichenZeilen, quellenVon, wirdWahr } from "./lebenszeichen-hilfe.mjs";
 
 const HTTP_OK = 200;

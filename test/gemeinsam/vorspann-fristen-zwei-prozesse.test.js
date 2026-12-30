@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { ROOT } from "../helpers.js";
-import { mitVerbindung } from "./echtes-postgres.js";
+import { mitVerbindung } from "./postgres-datenbank.js";
 import { setzeFrist } from "./frist-setzen.js";
 import { kindUmgebung } from "./kind-umgebung.mjs";
 import { pgSpeicherUmgebung } from "./pg-start-umgebung.js";

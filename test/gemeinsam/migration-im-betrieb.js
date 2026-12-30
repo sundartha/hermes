@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 
 import { adresseMitTls, KENNWORT } from "../last/lastdatenbank-welt.js";
 import { migrationenStarten } from "../pg-helpers.js";
-import { mitVerbindung } from "./echtes-postgres.js";
+import { mitVerbindung } from "./postgres-datenbank.js";
 import { neuerTempOrdner } from "./temp-ordner.mjs";
 
 const MIGRATIONEN = fileURLToPath(new URL("../../src/db/migrations", import.meta.url));

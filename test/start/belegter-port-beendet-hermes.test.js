@@ -4,7 +4,7 @@ import { createServer } from "node:net";
 import { test } from "node:test";
 
 import { starteHermesAufPostgresBisAustritt } from "../anrufe/hermes-mit-postgres.js";
-import { echteDatenbank } from "../gemeinsam/echtes-postgres.js";
+import { echteDatenbank } from "../gemeinsam/postgres-datenbank.js";
 import { pgStartUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 
 async function belegePortAufAllenAdressen(t) {

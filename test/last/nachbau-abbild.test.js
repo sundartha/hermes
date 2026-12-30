@@ -5,7 +5,7 @@ import { join } from "node:path";
 import test from "node:test";
 
 import { baueAb, messeLast, starteAufbau } from "../../scripts/last/nachbau.mjs";
-import { mitVerbindung } from "../gemeinsam/echtes-postgres.js";
+import { mitVerbindung } from "../gemeinsam/postgres-datenbank.js";
 import { neuerTempOrdner } from "../gemeinsam/temp-ordner.mjs";
 import { ROOT } from "../helpers.js";
 import { echtesDockerMitEingriff, mitBeobachter, nachbauBisZumEnde, ohneDocker } from "./nachbau-hilfe.js";

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 
-import { mitVerbindung } from "../gemeinsam/echtes-postgres.js";
+import { mitVerbindung } from "../gemeinsam/postgres-datenbank.js";
 import { HERMES, legeAnmeldungAn, legeDatenbankAn, migrationsordnerOhne, starte, waehrendDieMigrationWartet } from "../gemeinsam/migration-im-betrieb.js";
 import { ohnePostgresServer, starteServer } from "../last/lastdatenbank-welt.js";
 

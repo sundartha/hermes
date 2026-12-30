@@ -11,7 +11,7 @@ import { setTimeout as warte } from "node:timers/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs, promisify } from "node:util";
 
-import { mitVerbindung } from "../../test/gemeinsam/echtes-postgres.js";
+import { mitVerbindung } from "../../test/gemeinsam/postgres-datenbank.js";
 import { gibSystemLeser } from "../../test/gemeinsam/system-leser.js";
 import { anrufProfil, ART_ANSTURM, ART_STRESS, ersatzWerte, waehleArt, wechselPlan } from "./arten.mjs";
 import { laufeMitDateien } from "./lauf.mjs";
