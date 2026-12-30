@@ -63,7 +63,8 @@ const RESSOURCEN = Object.freeze({
 });
 const MESSUNG = Object.freeze({ gueltig: true, ressourcen: RESSOURCEN });
 const WEBSITE_DATEIEN = Object.freeze({ dateienJeKaeufer: 54, dateienAusZwischenspeicher: 43 });
-const text = (belege, abgewieseneStripeMeldungen = 0) => beschreibeAnsturm({ ...fasseAnsturmZusammen(nummeriert(belege), belege.length), groesse: PRODUKTIONSGROESSE, ...MESSUNG, ...WEBSITE_DATEIEN, abgewieseneStripeMeldungen });
+const NICHTS_ABGEWIESEN = Object.freeze({ abgewieseneStripeMeldungen: 0, abgewieseneStripeAufrufe: 0 });
+const text = (belege, abgewiesene = {}) => beschreibeAnsturm({ ...fasseAnsturmZusammen(nummeriert(belege), belege.length), groesse: PRODUKTIONSGROESSE, ...MESSUNG, ...WEBSITE_DATEIEN, ...NICHTS_ABGEWIESEN, ...abgewiesene });
 
 test("Der Text für den Betreiber nennt Ankunft, Wartezeit, Rufnummern und abgewiesene Stripe-Meldungen, auch wenn es keine gab", () => {
   const seite = text([angekommen(1000, 20_000), angekommen(3000, 95_000), angekommen(8000, 143_000)]);
@@ -74,11 +75,22 @@ test("Der Text für den Betreiber nennt Ankunft, Wartezeit, Rufnummern und abgew
 });
 
 test("Weist Hermes Stripe-Meldungen ab, nennt der Text ihre Zahl", () => {
-  assert.match(text([angekommen(1000, 20_000)], 7), /Abgewiesene Stripe-Meldungen: 7\b/);
+  assert.match(text([angekommen(1000, 20_000)], { abgewieseneStripeMeldungen: 7 }), /Abgewiesene Stripe-Meldungen: 7\b/);
 });
 
+for (const [fall, abgewieseneStripeAufrufe, erwartet] of [
+  ["gab es keine, steht dort 0", 0, "Abgewiesene Stripe-Aufrufe: 0\n"],
+  ["waren es 7, steht dort 7", 7, "Abgewiesene Stripe-Aufrufe: 7\n"],
+  ["ließen sie sich nicht abfragen, steht dort „nicht gemessen“ mit Grund", { nichtGemessen: "ersatz_nicht_erreichbar" }, "Abgewiesene Stripe-Aufrufe: nicht gemessen (ersatz_nicht_erreichbar)\n"],
+]) {
+  test(`Der Text nennt die Aufrufe von Hermes, die der Ersatz-Server wegen der Grenzen von Stripe abgewiesen hat: ${fall}`, () => {
+    const seite = text([angekommen(1000, 20_000)], { abgewieseneStripeAufrufe });
+    assert.ok(seite.includes(erwartet), `erwartet ist „${erwartet.trim()}“, da steht:\n${seite}`);
+  });
+}
+
 test("Ließ sich die Zahl der abgewiesenen Stripe-Meldungen nicht abfragen, steht im Text „nicht gemessen“ mit Grund, und die Zahlen der Käufer bleiben stehen", () => {
-  const seite = text([angekommen(1000, 20_000)], { nichtGemessen: "ersatz_nicht_erreichbar" });
+  const seite = text([angekommen(1000, 20_000)], { abgewieseneStripeMeldungen: { nichtGemessen: "ersatz_nicht_erreichbar" } });
   assert.match(seite, /Abgewiesene Stripe-Meldungen: nicht gemessen \(ersatz_nicht_erreichbar\)/);
   assert.match(seite, /1 von 1 Käufern kamen angemeldet in ihrem Konto an/);
 });
@@ -154,7 +166,7 @@ test("Scheitern Käufer, nennt der Text Schritt, Grund und Zahl", () => {
 
 test("Fehlt von Käufern jede Meldung, nennt der Text sie „ohne Ergebnis“ und erfindet keinen Schritt", () => {
   const ergebnis = fasseAnsturmZusammen(nummeriert([angekommen(1000, 20_000)]), 3);
-  const seite = beschreibeAnsturm({ ...ergebnis, groesse: PRODUKTIONSGROESSE, ...MESSUNG, ...WEBSITE_DATEIEN, abgewieseneStripeMeldungen: 0 });
+  const seite = beschreibeAnsturm({ ...ergebnis, groesse: PRODUKTIONSGROESSE, ...MESSUNG, ...WEBSITE_DATEIEN, ...NICHTS_ABGEWIESEN });
   assert.match(seite, /ohne Ergebnis[^\n\d]*2\b/);
   assert.doesNotMatch(seite, /undefined|null/);
 });
@@ -179,7 +191,7 @@ for (const [fall, groesse, erwartet] of [
   ["ein Server", { server: { anzahl: 1, cpu: 2, speicherMb: 4096 }, datenbank: { cpu: 0.5, speicherMb: 1024 } }, "Größe: 1 Server mit 2 CPU und 4096 MB, Datenbank mit 0,5 CPU und 1024 MB"],
 ]) {
   test(`Der Text nennt die gemessene Größe: ${fall}`, () => {
-    const seite = beschreibeAnsturm({ ...fasseAnsturmZusammen([angekommen(1000, 20_000)], 1), groesse, ...MESSUNG, ...WEBSITE_DATEIEN, abgewieseneStripeMeldungen: 0 });
+    const seite = beschreibeAnsturm({ ...fasseAnsturmZusammen([angekommen(1000, 20_000)], 1), groesse, ...MESSUNG, ...WEBSITE_DATEIEN, ...NICHTS_ABGEWIESEN });
     assert.ok(seite.includes(erwartet), `erwartet ist „${erwartet}“, da steht:\n${seite}`);
   });
 }
@@ -195,7 +207,7 @@ test("Der Text zeigt für Server und Datenbank die Tabelle „Ressourcen“ der 
 });
 
 const UNGUELTIG = Object.freeze({ gueltig: false, grund: "Ersatz-Server mit 91 % CPU über 80 %" });
-const ergebnisMit = (messung) => ({ ...fasseAnsturmZusammen([angekommen(1000, 20_000)], 1), groesse: PRODUKTIONSGROESSE, ...MESSUNG, ...messung, ...WEBSITE_DATEIEN, abgewieseneStripeMeldungen: 0 });
+const ergebnisMit = (messung) => ({ ...fasseAnsturmZusammen([angekommen(1000, 20_000)], 1), groesse: PRODUKTIONSGROESSE, ...MESSUNG, ...messung, ...WEBSITE_DATEIEN, ...NICHTS_ABGEWIESEN });
 
 test("Reichte der Rechner nicht aus, beginnt der Text mit „Ungültig“ und dem Grund, und die Zahlen bleiben lesbar", () => {
   const seite = beschreibeAnsturm(ergebnisMit(UNGUELTIG));

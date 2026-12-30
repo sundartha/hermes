@@ -16,6 +16,7 @@ import {
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { PLAN_PRICE_BOOT_ENV } from "../helpers.js";
 import { warteBis } from "../pg-helpers.js";
+import { alleStripeMeldungenZugestellt, KAUFMELDUNGEN } from "./ersatz-kauf-melden.js";
 import { antworteMit, ersatzStartEndet, legeVieleAn, starteDurchleitung, starteEmpfaenger, starteErsatz, ZUGANGS_KOPF } from "./ersatz-starten.js";
 import { bezahleUeberStripe } from "./kundenweg-gegen-ersatz.js";
 
@@ -99,6 +100,7 @@ const aboAbfrage = (kunde) => `${ABO_PFAD}?customer=${encodeURIComponent(kunde)}
 
 const istGanzeZahl = (wert) => Number.isInteger(wert);
 const kundeIm = (ereignis) => ereignis?.data?.object?.customer;
+const meldetBezahlteKasse = ({ pfad, daten }) => pfad === STRIPE_MELDUNG_PFAD && daten.type === CHECKOUT_EREIGNIS;
 const erstePosition = (abo) => abo.items?.data?.[0];
 const preisDes = (abo) => erstePosition(abo)?.price;
 
@@ -146,10 +148,9 @@ test("ERSATZ-STRIPE-2: Stripe-Pfade ohne Zugang oder mit falschem Zugang antwort
     assert.equal(ereignisse.status, HTTP_NICHT_BERECHTIGT, `GET ${EREIGNIS_PFAD} ${art} soll 401 antworten`);
   }
   assert.equal((await bezahle(ersatz, { kasse: kasse.id, ...KAEUFER })).status, HTTP_OK, "mit Zugang lässt sich dieselbe Kasse bezahlen");
-  await warteBis(t, { quellen: [empfaenger.quelle] }, () => empfaenger.meldungen().find((meldung) => meldung.pfad === STRIPE_MELDUNG_PFAD));
+  await alleStripeMeldungenZugestellt(ersatz);
   const stripeMeldungen = empfaenger.meldungen().filter((meldung) => meldung.pfad === STRIPE_MELDUNG_PFAD);
-  assert.equal(stripeMeldungen.length, 1, "an Hermes geht nur die Meldung der Zahlung mit gültigem Zugang");
-  assert.equal(kundeIm(stripeMeldungen[0].daten), kunde, "die einzige Meldung gehört zum Kunden der bezahlten Kasse");
+  assert.deepEqual(stripeMeldungen.map(({ daten }) => kundeIm(daten)), [kunde, kunde, kunde], "an Hermes gehen nur die drei Meldungen der Zahlung mit gültigem Zugang");
 });
 
 test("ERSATZ-STRIPE-3: Kunde, bezahlte Kasse, Abo und Zahlungsmittel antworten im Format, das Hermes liest", { timeout: ZEITGRENZE_MS }, async (t) => {
@@ -225,7 +226,7 @@ test("ERSATZ-STRIPE-5: nach dem Bezahlen der Kasse geht checkout.session.complet
   ziel.ersatz = await starteErsatz(t, { HERMES_ADRESSE: empfaenger.url });
   const { id: kunde } = await legeKundeAn(ziel.ersatz);
   await kaufe(ziel.ersatz, kunde);
-  const meldung = await warteBis(t, { quellen: [empfaenger.quelle] }, () => empfaenger.meldungen().find((eintrag) => eintrag.pfad === STRIPE_MELDUNG_PFAD));
+  const meldung = await warteBis(t, { quellen: [empfaenger.quelle] }, () => empfaenger.meldungen().find(meldetBezahlteKasse));
 
   pruefeMeldung(meldung, kunde);
 
@@ -238,6 +239,25 @@ test("ERSATZ-STRIPE-5: nach dem Bezahlen der Kasse geht checkout.session.complet
   assert.ok(gleichesEreignis, `GET ${EREIGNIS_PFAD} liefert das gemeldete Ereignis ${meldung.daten.id}`);
   assert.equal(gleichesEreignis.type, CHECKOUT_EREIGNIS, `das Ereignis in ${EREIGNIS_PFAD} ist ${CHECKOUT_EREIGNIS}`);
   assert.equal(kundeIm(gleichesEreignis), kunde, `das Ereignis in ${EREIGNIS_PFAD} trägt den Kunden der Sitzung`);
+});
+
+test("Nach einem Kauf meldet der Ersatz-Server Hermes wie Stripe die bezahlte Kasse, das neue Abo und die bezahlte Rechnung, alle drei mit demselben Kunden", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const empfaenger = await starteEmpfaenger(t, (meldung, antwort) => antworteMit(antwort, HTTP_OK, { received: true }));
+  const ersatz = await starteErsatz(t, { HERMES_ADRESSE: empfaenger.url });
+  const { id: kasse } = await oeffneKasse(ersatz);
+  const { sitzung } = await bezahle(ersatz, { kasse, ...KAEUFER });
+  await alleStripeMeldungenZugestellt(ersatz);
+
+  const { customer: kunde } = sitzung;
+  const gemeldete = empfaenger.meldungen().map(({ daten: { type, data } }) => ({ type, objekt: data.object.object, status: data.object.status, kunde: data.object.customer }));
+  assert.deepEqual(
+    gemeldete.sort((eine, andere) => eine.type.localeCompare(andere.type)),
+    [
+      { type: "checkout.session.completed", objekt: "checkout.session", status: "complete", kunde },
+      { type: "customer.subscription.created", objekt: "subscription", status: "active", kunde },
+      { type: "invoice.paid", objekt: "invoice", status: "paid", kunde },
+    ],
+  );
 });
 
 async function legeKundeMitAboAn(ersatz) {
@@ -299,9 +319,9 @@ test("ERSATZ-STRIPE-8: eine Kasse auf der eigenen Seite bleibt ohne Kunden offen
     "der Käufer hat genau ein Abo mit dem Tarif der Kasse",
   );
 
-  const meldung = await warteBis(t, { quellen: [empfaenger.quelle] }, () => empfaenger.meldungen().find((eintrag) => eintrag.pfad === STRIPE_MELDUNG_PFAD));
+  const meldung = await warteBis(t, { quellen: [empfaenger.quelle] }, () => empfaenger.meldungen().find(meldetBezahlteKasse));
   pruefeMeldung(meldung, bezahlt.customer);
-  assert.deepEqual((await gemeldet(ersatz)).map((ereignis) => ereignis.id), [meldung.daten.id], "der Kauf ist genau einmal gemeldet");
+  assert.deepEqual((await gemeldet(ersatz)).map((ereignis) => ereignis.type).sort(), KAUFMELDUNGEN, "jedes Ereignis des Kaufs ist genau einmal gemeldet");
 });
 
 test("ERSATZ-STRIPE-9: ein bekannter Kunde bezahlt die Kasse auf der eigenen Seite als derselbe Kunde, und eine ungültig gemachte Kasse nimmt kein Geld an", { timeout: ZEITGRENZE_MS }, async (t) => {
@@ -429,8 +449,8 @@ for (const [art, felder] of [
     const { id: naechster } = await legeKundeAn(ersatz);
     await kaufe(ersatz, naechster);
     await warteBis(t, { quellen: [empfaenger.quelle] }, () => empfaenger.meldungen().find((meldung) => kundeIm(meldung.daten) === naechster));
-    assert.deepEqual(empfaenger.meldungen().map((meldung) => kundeIm(meldung.daten)), [naechster], "Hermes erfährt nur vom Kauf über die Kasse");
-    assert.deepEqual((await gemeldet(ersatz)).map(kundeIm), [naechster], `auch ${EREIGNIS_PFAD} nennt nur diesen Kauf`);
+    assert.deepEqual([...new Set(empfaenger.meldungen().map((meldung) => kundeIm(meldung.daten)))], [naechster], "Hermes erfährt nur vom Kauf über die Kasse");
+    assert.deepEqual([...new Set((await gemeldet(ersatz)).map(kundeIm))], [naechster], `auch ${EREIGNIS_PFAD} nennt nur diesen Kauf`);
   });
 }
 

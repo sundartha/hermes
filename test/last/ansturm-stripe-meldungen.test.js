@@ -4,6 +4,7 @@ import test from "node:test";
 import * as ansturm from "../../scripts/last/ansturm.mjs";
 import { kaufeAmErsatz } from "./ersatz-kauf-melden.js";
 import { istNichtGemessen } from "./ressourcen-welt.js";
+import { rufeStripeMehrmals, starteErsatzMitStehenderUhr } from "./stripe-grenzen-welt.js";
 import { nachgestellterServer } from "./verteiler-welt.js";
 
 const ZEITGRENZE = { timeout: 60_000 };
@@ -16,16 +17,24 @@ for (const [fall, hermesAntwortet, abgewiesen] of [
 ]) {
   test(`Endet die Last direkt nach dem Bezahlen, zählt der Ansturm auch die Stripe-Meldungen, die Hermes erst danach abweist: ${fall}`, ZEITGRENZE, async (t) => {
     const { ersatz } = await kaufeAmErsatz(t, hermesAntwortet);
-    assert.equal(await ansturm.zaehleAbgewieseneStripeMeldungen({ ersatz: ersatz.url, signal: t.signal }), abgewiesen);
+    assert.deepEqual(await ansturm.zaehleAbgewiesene({ ersatz: ersatz.url, signal: t.signal }), { abgewieseneStripeMeldungen: abgewiesen, abgewieseneStripeAufrufe: 0 });
   });
 }
+
+test("Der Ansturm nennt, wie viele Aufrufe von Hermes der Ersatz-Server wegen der Grenzen von Stripe abgewiesen hat", ZEITGRENZE, async (t) => {
+  const ersatz = await starteErsatzMitStehenderUhr(t, { stripeGrenzen: "echt" });
+  await rufeStripeMehrmals(ersatz, 27, { pfad: "/v1/events" });
+  assert.deepEqual(await ansturm.zaehleAbgewiesene({ ersatz: ersatz.url, signal: t.signal }), { abgewieseneStripeMeldungen: 0, abgewieseneStripeAufrufe: 2 });
+});
 
 for (const [fall, antworte] of [
   ["antwortet er mit 500", ({ antwort }) => antwort.writeHead(500).end()],
   ["bricht er die Verbindung ab", ({ anfrage }) => anfrage.socket.destroy()],
 ]) {
-  test(`Nennt der Ersatz-Server nach der Last keinen Stand, ist die Zahl der abgewiesenen Stripe-Meldungen nicht gemessen, statt dass der Ansturm sein Ergebnis verliert: ${fall}`, ZEITGRENZE, async (t) => {
+  test(`Nennt der Ersatz-Server nach der Last keinen Stand, sind die abgewiesenen Stripe-Meldungen und Stripe-Aufrufe nicht gemessen, statt dass der Ansturm sein Ergebnis verliert: ${fall}`, ZEITGRENZE, async (t) => {
     const ersatz = await nachgestellterServer(t, antworte);
-    istNichtGemessen(await ansturm.zaehleAbgewieseneStripeMeldungen({ ersatz: ersatz.adresse, signal: t.signal }), "abgewiesene Stripe-Meldungen");
+    const { abgewieseneStripeMeldungen, abgewieseneStripeAufrufe } = await ansturm.zaehleAbgewiesene({ ersatz: ersatz.adresse, signal: t.signal });
+    istNichtGemessen(abgewieseneStripeMeldungen, "abgewiesene Stripe-Meldungen");
+    istNichtGemessen(abgewieseneStripeAufrufe, "abgewiesene Stripe-Aufrufe");
   });
 }
