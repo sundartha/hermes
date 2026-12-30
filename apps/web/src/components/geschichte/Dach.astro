@@ -7,6 +7,7 @@ const breite = bis - von + 2 * UEBERSTAND;
 ---
 
 <svg class="f-svg f-dach" viewBox="0 0 160 100">
+  <rect class="f-dach-hoch" x={links + 1} y="-39.8" width={breite - 2} height="40.2" fill={`url(#${ziegel})`} />
   <rect x={links + 1} y="0.2" width={breite - 2} height="6.6" fill={`url(#${ziegel})`} />
   <rect x={links} y="6.2" width={breite} height="4" fill="#6e3a2b" />
   <rect x={links} y="6.2" width={breite} height="1" fill="rgba(255,230,200,.18)" />

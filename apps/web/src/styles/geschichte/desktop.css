@@ -777,6 +777,11 @@
   [data-fassung="desktop"] .f-himmel {
     inset: calc(var(--bl) * -1) 0 calc(var(--bu) * -1);
   }
+
+  /* Das Dach reicht bis hinter die Uhr. */
+  [data-fassung="desktop"] .f-dach-hoch {
+    display: inline;
+  }
 }
 
 /* Der zweite Einrastpunkt: Wer von unten kommt, landet am Ende der Geschichte. Er ist nur eine Linie an ihrer Unterkante, denn

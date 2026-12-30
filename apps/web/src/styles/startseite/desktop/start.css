@@ -508,6 +508,7 @@
 /* Hinter der Leiste von Safari (grund.css) gehen die Stimmen weiter. */
 @media (max-aspect-ratio: 1/1) and (pointer: coarse) {
   [data-fassung="desktop"] .start {
+    --un: calc(5rem + var(--spiel));
     height: calc(max(100svh, 29rem) + var(--un));
     scroll-margin-bottom: calc(-1 * var(--un));
   }
