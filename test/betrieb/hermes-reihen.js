@@ -36,6 +36,8 @@ export function alleMessgroessen(dienst, { menge, dauerS }) {
   const gelingenMailbox = { ...gelingen, merkmal: "grund", auspraegung: "mailbox" };
   const nachfassen = { ...kundenMitErgebnis, kennzahl: "nachfassen" };
   const anrufeNachSprache = { ...kundenMitErgebnis, kennzahl: "anrufe", merkmal: "sprache", auspraegung: "de" };
+  const start = { ...kundenMitErgebnis, kennzahl: "start" };
+  const startErgebnis = { ...start, merkmal: "stufe", auspraegung: "ergebnis" };
   return [
     stand("hermes_today_calls", { ...ausgehend, ergebnis: "angenommen" }, menge),
     stand("hermes_today_calls", { ...ausgehend, ergebnis: "laufend" }, menge),
@@ -58,6 +60,10 @@ export function alleMessgroessen(dienst, { menge, dauerS }) {
     stand("hermes_customers_base", nachfassen, menge * 3),
     stand("hermes_customers_part", anrufeNachSprache, menge),
     stand("hermes_customers_base", anrufeNachSprache, menge * 2),
+    stand("hermes_customers_part", start, menge),
+    stand("hermes_customers_base", start, menge * 2),
+    stand("hermes_customers_part", startErgebnis, menge),
+    stand("hermes_customers_base", startErgebnis, menge * 2),
     stand("hermes_eventloop_delay_p99_milliseconds", {}, menge),
     stand("hermes_eventloop_delay_max_milliseconds", {}, menge),
     stand("hermes_db_pool_open", {}, menge),

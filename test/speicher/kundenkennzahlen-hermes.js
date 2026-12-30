@@ -17,6 +17,7 @@ const KUNDENMAIL_SQL = `INSERT INTO kundenmail (tenant_id, abo_kennung, anlass, 
   VALUES ($1, $2, $3, 'de', $4, $5, $6, $5)`;
 const ANRUF_SQL = `INSERT INTO call (id, tenant_id, stream_token, direction, status, started_at, answered_at, ended_at, to_e164, summary, result, auswertung, diagnostic, failure_reason, language, consults)
   VALUES ($1, $2, $1, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11, $12, $13, $14, $15::jsonb)`;
+const NUMMER_SQL = "INSERT INTO number (id, tenant_id, provider, status, created_at) VALUES ($1, $1, 'telnyx', $2, $3)";
 
 export const GELUNGENER_ANRUF = Object.freeze({
   richtung: "outbound",
@@ -40,6 +41,7 @@ export function bestandUeber(sql) {
   return {
     kundenmail,
     legeKundenAn,
+    legeNummerAn: (kunde, { status = "active", angelegt }) => sql(NUMMER_SQL, [kunde, status, angelegt]),
     async legeZahlendenKundenAn(id) {
       await legeKundenAn(id, { abo: `sub_${id}`, aboZustand: "aktiv" });
       await kundenmail({ kunde: id, abo: `sub_${id}`, anlass: "vertrag", am: VERTRAG_VOR_DER_WOCHE });

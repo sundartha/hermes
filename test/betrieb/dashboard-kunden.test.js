@@ -179,7 +179,43 @@ test("„Anteil der Anrufe mit Ergebnis nach Merkmal“ zeigt für die letzte Wo
   );
 });
 
-for (const titel of [HAEUFIGKEIT, HAEUFIGKEIT_NACH_RICHTUNG, GELINGEN, GRUENDE, NACHFASSEN, AUFTEILUNG]) {
+const START = "Neue Kunden mit Ergebnis in 7 Tagen";
+const STUFEN = "Wie weit neue Kunden in 7 Tagen kommen";
+
+const STUFE_IM_DASHBOARD = [
+  { stufe: "ergebnis", text: "Anruf mit Ergebnis", kunden: 28, anteil: "35 %" },
+  { stufe: "bezahlt", text: "Bezahlt, noch keine Nummer", kunden: 16, anteil: "20 %" },
+  { stufe: "erster_auftrag", text: "Erster Auftrag, noch kein Ergebnis", kunden: 14, anteil: "17.5 %" },
+  { stufe: "nummer_aktiv", text: "Nummer aktiv, noch kein Auftrag", kunden: 12, anteil: "15 %" },
+  { stufe: "andere", text: "Andere", kunden: 10, anteil: "12.5 %" },
+];
+
+const startMeldet = (instanz) => {
+  const summe = summenVon(instanz, "start");
+  return [
+    ...aufteilungMeldet(instanz),
+    ...summe("2027-01-18", ["gesamt", "gesamt"], [10, 12]),
+    ...summe("2027-01-25", ["gesamt", "gesamt"], [28, 80]),
+    ...STUFE_IM_DASHBOARD.toReversed().flatMap(({ stufe, kunden }) => summe("2027-01-25", ["stufe", stufe], [kunden, 80])),
+  ];
+};
+const START_VON_ZWEI_SERVERN = { umgebung: "Produktion", reihen: [...startMeldet("a"), ...startMeldet("b")] };
+
+test("„Neue Kunden mit Ergebnis in 7 Tagen“ zeigt je Woche den Anteil und beide Anzahlen, die neueste Woche oben, und zählt bei zwei Servern nichts doppelt", async () => {
+  assert.deepEqual(await zeige(START, START_VON_ZWEI_SERVERN), [
+    { "Woche ab": "2027-01-25", Anteil: "35 %", "Mit Ergebnis in 7 Tagen": 28, "Neue Kunden": 80 },
+    { "Woche ab": "2027-01-18", Anteil: "83.333 %", "Mit Ergebnis in 7 Tagen": 10, "Neue Kunden": 12 },
+  ]);
+});
+
+test("„Wie weit neue Kunden in 7 Tagen kommen“ zeigt für die letzte Woche jede Stufe in Worten mit Anteil und beiden Anzahlen, die häufigste oben", async () => {
+  assert.deepEqual(
+    await zeige(STUFEN, START_VON_ZWEI_SERVERN),
+    STUFE_IM_DASHBOARD.map(({ text, kunden, anteil }) => ({ "Woche ab": "2027-01-25", Stufe: text, Anteil: anteil, "Kunden auf dieser Stufe": kunden, "Neue Kunden": 80 })),
+  );
+});
+
+for (const titel of [HAEUFIGKEIT, HAEUFIGKEIT_NACH_RICHTUNG, GELINGEN, GRUENDE, NACHFASSEN, AUFTEILUNG, START, STUFEN]) {
   test(`Hat noch keine Woche einen Wert, bleibt „${titel}“ leer`, async () => {
     assert.deepEqual(await zeige(titel, { umgebung: "Produktion", reihen: [] }), []);
   });
