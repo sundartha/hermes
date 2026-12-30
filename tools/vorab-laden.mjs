@@ -1,17 +1,16 @@
-import { readFileSync } from "node:fs";
 import { enableCompileCache, registerHooks } from "node:module";
+import { join } from "node:path";
 import { env } from "node:process";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { KOMPILIERT, umgewandelteDatei } from "./vorab-ablage.mjs";
+import { KOMPILIERT, liesWennDa, umgewandelteDatei, WURZEL } from "./vorab-ablage.mjs";
+
+const WIDGET_BAU = pathToFileURL(join(WURZEL, "src/ui/widget-bauen.ts")).href;
+const VORAB_ESBUILD = import.meta.resolve("./vorab-esbuild.mjs");
 
 function umgewandelt(pfad) {
-  try {
-    return readFileSync(umgewandelteDatei(readFileSync(pfad)), "utf8");
-  } catch (fehler) {
-    if (fehler.code === "ENOENT") return undefined;
-    throw fehler;
-  }
+  const quelle = liesWennDa(pfad);
+  return quelle && liesWennDa(umgewandelteDatei(quelle))?.toString("utf8");
 }
 
 function ortWieBeiNode({ url, pfad, conditions }) {
@@ -19,6 +18,10 @@ function ortWieBeiNode({ url, pfad, conditions }) {
 }
 
 registerHooks({
+  resolve(ziel, kontext, weiter) {
+    const bautWidgets = ziel === "esbuild" && kontext.parentURL === WIDGET_BAU;
+    return bautWidgets ? { url: VORAB_ESBUILD, format: "module", shortCircuit: true } : weiter(ziel, kontext);
+  },
   load(url, kontext, weiter) {
     if (kontext.format !== "module-typescript" || !url.startsWith("file:")) return weiter(url, kontext);
     const pfad = fileURLToPath(url);

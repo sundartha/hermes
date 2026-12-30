@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { stripTypeScriptTypes } from "node:module";
 import { join, relative } from "node:path";
+import { pathToFileURL } from "node:url";
 
 import { TYPEN, umgewandelteDatei, VORAB, WURZEL } from "./vorab-ablage.mjs";
 
@@ -25,8 +26,22 @@ function wandleUm(pfad) {
   }
 }
 
+async function baueWidgets() {
+  const katalog = join(WURZEL, "src/ui/widget-catalog.ts");
+  if (!existsSync(katalog)) return 0;
+  await import("./vorab-laden.mjs");
+  const { buendelAblegen } = await import("./vorab-esbuild.mjs");
+  try {
+    return await buendelAblegen(() => import(pathToFileURL(katalog).href));
+  } catch (fehler) {
+    console.log(`Widgets ausgelassen, Hermes meldet den Fehler beim Laden: ${fehler.message}`);
+    return 0;
+  }
+}
+
 rmSync(VORAB, { recursive: true, force: true });
 mkdirSync(TYPEN, { recursive: true });
 const dateien = ["src", "test"].flatMap((ordner) => typescriptDateien(join(WURZEL, ordner)));
 const anzahl = dateien.filter(wandleUm).length;
 console.log(`${anzahl} TypeScript-Dateien vorab umgewandelt.`);
+console.log(`${await baueWidgets()} Widget-Bündel vorab gebaut.`);
