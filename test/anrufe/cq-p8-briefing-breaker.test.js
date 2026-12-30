@@ -112,6 +112,12 @@ test("BR1 ein fehlschlagender Briefing-Aufruf oeffnet den Briefing-Breaker: zwei
 });
 
 test("BR2 der Gespraechs-Breaker bleibt UNBERUEHRT: summarizeCall liefert weiterhin ein Ergebnis", async () => {
+  mode = "fail";
+  await fetchPrecallBriefing(briefingArgs());
+  const anfragenBisOffen = requestCount;
+  assert.equal(await fetchPrecallBriefing(briefingArgs()), null);
+  assert.equal(requestCount, anfragenBisOffen, "der Briefing-Breaker ist offen: ein weiterer Aufruf loest keine Anfrage aus");
+
   mode = "summary";
   const call = await store.leseCall(CALL_ID);
   const result = await summarizeCall(call);

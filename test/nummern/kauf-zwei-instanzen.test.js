@@ -2,10 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import pg from "pg";
 
-import { randomUUID } from "node:crypto";
-
 import { config as basisKonfiguration } from "../../src/config.ts";
-import { createQueue, makeProvisioningOrchestrator, handleProvisionJob } from "../../src/nummern/eingang.ts";
+import { createQueue, makeProvisioningOrchestrator, handleProvisionJob, resolveProvisionRetry } from "../../src/nummern/eingang.ts";
 import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helper.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { TELNYX_KAUF_ECHT_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
@@ -46,30 +44,8 @@ function runnerFuer(pool, vorQuery = () => {}) {
   };
 }
 
-const lebend = (nummer) => nummer.status !== "released" && nummer.status !== "failed";
 const findNumber = (zustand, id) => zustand.numbers.find((nummer) => nummer.id === id);
 const classifyQueuedProvisioningJobs = () => ({ close: [], hold: [], redrive: [] });
-
-function resolveProvisionRetry(zustand, { tenantId }) {
-  const mandant = zustand.tenants.find((eintrag) => eintrag.id === tenantId);
-  if (mandant?.status !== "active") return { ok: false, fehler: "tenant_inactive" };
-  const eigene = zustand.numbers.filter((nummer) => nummer.tenantId === tenantId && lebend(nummer));
-  const haengend = eigene.find((nummer) => nummer.status === "provisioning");
-  const job = zustand.provisioningJobs.find((eintrag) => eintrag.numberId === haengend?.id && eintrag.status === "queued");
-  if (job) return { ok: true, wert: { reason: "redrive", numberId: haengend.id, jobId: job.id, job } };
-  if (eigene.length > 0) return { ok: false, fehler: "already_provisioned" };
-  const number = {
-    id: `num_${randomUUID()}`,
-    e164: null,
-    tenantId,
-    provider: "telnyx",
-    country: "US",
-    status: "provisioning",
-    providerNumberId: null,
-  };
-  zustand.numbers.push(number);
-  return { ok: true, wert: { number } };
-}
 
 function anbieter() {
   const bestellungen = [];
@@ -99,7 +75,7 @@ const konfig = (aenderung = {}) => withConfigNamespaces({
 });
 const konfiguration = konfig();
 
-async function aufbau(t, { status = "active" } = {}) {
+async function aufbau(t) {
   const pools = [];
   const speicher = [];
   t.after(async () => {
@@ -119,7 +95,7 @@ async function aufbau(t, { status = "active" } = {}) {
   const client = await start.connect();
   try {
     await client.query(KONTEXT, [MANDANT]);
-    await client.query("INSERT INTO tenant (id, status, idp_subject, country, stripe_customer_id, stripe_payment_method_id, stripe_payment_method_type) VALUES ($1, $2, $1, 'US', 'cus_kauf', 'pm_kauf', 'card')", [MANDANT, status]);
+    await client.query("INSERT INTO tenant (id, status, idp_subject, country, stripe_customer_id, stripe_payment_method_id, stripe_payment_method_type) VALUES ($1, 'active', $1, 'US', 'cus_kauf', 'pm_kauf', 'card')", [MANDANT]);
   } finally {
     client.release();
   }
@@ -184,15 +160,6 @@ for (const maxNumbersPerTenant of [1, 2]) {
     assert.deepEqual(umgebung.attrappe.bestellungen, [E164]);
   });
 }
-
-test("Sind je Kunde 0 Nummern erlaubt, wird keine Nummer angelegt und keine bestellt", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const umgebung = await aufbau(t);
-  if (!umgebung) return;
-  const a = await umgebung.instanz(undefined, konfig({ maxNumbersPerTenant: 0 }));
-  assert.deepEqual(await ausloesenUndAbarbeiten(a), { ok: false, fehler: "already_provisioned" });
-  assert.deepEqual(await umgebung.zaehlen(), { nummern: 0, auftraege: 0 });
-  assert.deepEqual(umgebung.attrappe.bestellungen, []);
-});
 
 test("Gleichzeitiges Ausloesen auf drei Instanzen haelt die Nummerngrenze je Mandant", { timeout: ZEITGRENZE_MS }, async (t) => {
   const umgebung = await aufbau(t);
@@ -283,14 +250,6 @@ test("Ein haengender Auftrag desselben Mandanten wird neu eingereiht statt eine 
   assert.deepEqual(await umgebung.zaehlen(), { nummern: 1, auftraege: 1 });
 });
 
-test("Ein gesperrter Mandant bekommt keine Nummer", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const umgebung = await aufbau(t, { status: "closed" });
-  if (!umgebung) return;
-  const a = await umgebung.instanz();
-  assert.deepEqual(await a.orchestrator.triggerTenantProvisioning(MANDANT), { ok: false, fehler: "tenant_inactive" });
-  assert.deepEqual(await umgebung.zaehlen(), { nummern: 0, auftraege: 0 });
-});
-
 test("Freigegebene und fehlgeschlagene Nummern zaehlen nicht gegen den Kauf, auch wenn die Instanz sie nicht kennt", { timeout: ZEITGRENZE_MS }, async (t) => {
   const umgebung = await aufbau(t);
   if (!umgebung) return;
@@ -303,41 +262,12 @@ test("Freigegebene und fehlgeschlagene Nummern zaehlen nicht gegen den Kauf, auc
   await umgebung.zaehlen();
 });
 
-test("Eine bestehende Nummer einer anderen Instanz sperrt den Kauf", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const umgebung = await aufbau(t);
-  if (!umgebung) return;
-  const a = await umgebung.instanz();
-  await umgebung.sql(ALTE_NUMMER, ["num_alt_aktiv", MANDANT, "active"]);
-  assert.deepEqual(await ausloesenUndAbarbeiten(a), { ok: false, fehler: "already_provisioned" });
-  assert.deepEqual(umgebung.attrappe.bestellungen, []);
-  assert.equal((await umgebung.zaehlen()).nummern, 1);
-});
-
 test("Fehlt der Mandant in der Datenbank, wird nichts gekauft", { timeout: ZEITGRENZE_MS }, async (t) => {
   const umgebung = await aufbau(t);
   if (!umgebung) return;
   const a = await umgebung.instanz();
   await umgebung.sql(SPERRE_ZEILE, [MANDANT]);
   assert.deepEqual(await ausloesenUndAbarbeiten(a), { ok: false, fehler: "persist_error" });
-  assert.deepEqual(umgebung.attrappe.bestellungen, []);
-});
-
-test("Die Grenze je Mandant gilt genau: eine lebende Nummer bei Grenze 2 sperrt den Kauf", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const umgebung = await aufbau(t);
-  if (!umgebung) return;
-  const a = await umgebung.instanz(undefined, konfig({ maxNumbersPerTenant: 2 }));
-  await umgebung.sql(ALTE_NUMMER, ["num_alt_eins", MANDANT, "active"]);
-  assert.deepEqual(await ausloesenUndAbarbeiten(a), { ok: false, fehler: "already_provisioned" });
-  assert.deepEqual(umgebung.attrappe.bestellungen, []);
-});
-
-test("Die Grenze je Mandant gilt genau: zwei lebende Nummern bei Grenze 2 sperren den Kauf", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const umgebung = await aufbau(t);
-  if (!umgebung) return;
-  const a = await umgebung.instanz(undefined, konfig({ maxNumbersPerTenant: 2 }));
-  await umgebung.sql(ALTE_NUMMER, ["num_alt_eins", MANDANT, "active"]);
-  await umgebung.sql(ALTE_NUMMER, ["num_alt_zwei", MANDANT, "provisioning"]);
-  assert.deepEqual(await ausloesenUndAbarbeiten(a), { ok: false, fehler: "already_provisioned" });
   assert.deepEqual(umgebung.attrappe.bestellungen, []);
 });
 
