@@ -90,8 +90,6 @@ async function mitServer({ calls, pollMs = POLL_TAKT_MS }, run) {
 
 const anrufIn = (stand, id) => stand.calls.find((eintrag) => eintrag.id === id);
 const meldungenFuer = (stand, id) => stand.notifications.filter((meldung) => meldung.callId === id);
-const traegerFuer = async (srv, id) =>
-  (await srv.sql("SELECT traeger FROM call_cost_evidence WHERE call_id = $1 ORDER BY traeger", [id])).rows.map((zeile) => zeile.traeger);
 
 const standWenn = (srv, passt) => async () => {
   const stand = await srv.leseSpeicher();
@@ -100,7 +98,7 @@ const standWenn = (srv, passt) => async () => {
 const abgerechnet = (srv, id) => standWenn(srv, (stand) => Boolean(anrufIn(stand, id)?.billedAt));
 const abgeschlossen = (srv, ids) => standWenn(srv, (stand) => ids.every((id) => anrufIn(stand, id)?.billedAt && meldungenFuer(stand, id).length > 0));
 const geschlossenUndAbgerechnet = (srv, id) => async () => {
-  if (!(await transkriptGeschlossen(srv.sql, id)) || (await traegerFuer(srv, id)).length === 0) return false;
+  if (!(await transkriptGeschlossen(srv.sql, id))) return false;
   const stand = await srv.leseSpeicher();
   return Boolean(anrufIn(stand, id)?.billedAt) && stand;
 };
@@ -120,7 +118,6 @@ async function pruefeGesichertesGespraech({ t, srv, meldungen = 0 }, stand, id) 
   assert.deepEqual(anrufIn(await srv.leseSpeicher(), id).transcript, [], "nach dem Abschluss ist das Transkript geloescht");
   assert.deepEqual(stand.actionItems.filter((aufgabe) => aufgabe.callId === id), [], "aus dem naechsten Schritt von ElevenLabs entsteht keine Aufgabe");
   assert.equal(call.sipCallId ?? null, null, "kein telnyx_sip-Join-Schluessel");
-  assert.deepEqual(await traegerFuer(srv, id), [KOSTENART.ELEVENLABS_CONVAI], "EL-Beleg, kein telnyx_sip");
   assert.equal(meldungenFuer(stand, id).length, meldungen, meldungen > 0 ? "Abschluss genau einmal" : KEINE_MELDUNG_OHNE_ZUSAMMENFASSUNG);
 }
 

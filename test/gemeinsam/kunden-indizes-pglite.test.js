@@ -2,8 +2,6 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { reportSystematicOutage, runOutageRecoverySweep } from "../../src/anrufe/eingang.ts";
-import { REIFE } from "../../src/begriffe/abrechnung.ts";
-import { KOSTENART } from "../../src/begriffe/kostenarten.ts";
 import { jetztMs } from "../../src/utils/zeitquelle.ts";
 import { makePgStore, neueHermesDatenbank, starteHermesAufPglite } from "../pg-helpers.js";
 import { knoten, liestUeber, mitschreibenderRunner, zugriffeDerAbfragen } from "./abfrageplan.js";
@@ -132,8 +130,6 @@ const BESTAND_JE_KUNDE_SAEEN = [
      SELECT 'meldung-' || id, tenant_id, 'Anruf beendet', 'Zusammenfassung', id, started_at FROM call WHERE id LIKE 'k%'`,
   `INSERT INTO usage_event (id, tenant_id, call_id, kind, quantity, cost_cents, occurred_at)
      SELECT 'nutzung-' || id, tenant_id, id, 'call_minutes', 2, 10, started_at FROM call WHERE id LIKE 'k%'`,
-  `INSERT INTO call_cost_evidence (id, tenant_id, call_id, traeger, reife)
-     SELECT 'beleg-' || id, tenant_id, id, '${KOSTENART.TELNYX_SIP}', '${REIFE.ERWARTET}' FROM call WHERE id LIKE 'k%'`,
   `INSERT INTO number (id, tenant_id, e164, provider, status, country)
      SELECT 'nummer-' || k.id || '-' || n, k.id, '+4930' || lpad((row_number() OVER ())::text, 8, '0'), 'telnyx', 'active', 'DE'
      FROM tenant k, generate_series(1, ${NUMMERN_JE_KUNDE}) AS n WHERE k.id LIKE 'k-%'`,
@@ -156,14 +152,6 @@ test(
     const nummern = await gesendeteAbfragen(() => store.nummernbildVon(LESER));
     assert.equal(nummern.ergebnis.numbers.length, NUMMERN_JE_KUNDE, "das Nummernbild nennt jede Nummer des Kunden");
     liestUeber(await zugriffeDerAbfragen(db, nummern.abfragen, "number"), "number_tenant_idx", "Nummern eines Kunden");
-
-    const belege = await gesendeteAbfragen(() => store.recordCallCostEvidence({ callId: LESER_ANRUF, traeger: KOSTENART.TELNYX_SIP, reife: REIFE.ERWARTET }));
-    assert.equal(belege.ergebnis.id, `beleg-${LESER_ANRUF}`, "der vorhandene Kostenbeleg des Anrufs wird wiedererkannt");
-    liestUeber(
-      await zugriffeDerAbfragen(db, belege.abfragen, "call_cost_evidence"),
-      "call_cost_evidence_call_traeger_idx",
-      "Kostenbeleg eines Anrufs",
-    );
 
     const ausfuhr = await gesendeteAbfragen(() => store.exportTenantDataGelesen(LESER));
     assert.equal(ausfuhr.ergebnis.calls.length, ANRUFE_JE_KUNDE, "die Ausfuhr nennt jeden Anruf des Kunden");

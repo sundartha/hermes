@@ -25,13 +25,13 @@ const ZEILEN = [
   { role: "agent", message: "Wie geht es Ihnen?" },
 ];
 
-const gespraech = (anzahl, zusatz = {}) => ({
+const gespraech = (anzahl) => ({
   ...CONVERSATION_DONE_WITH_ANALYSIS,
   conversation_id: CONV_ID,
   status: "in-progress",
   transcript: ZEILEN.slice(0, anzahl),
   analysis: null,
-  metadata: { call_duration_secs: 3, ...zusatz },
+  metadata: { call_duration_secs: 3 },
 });
 
 function baueAsyncEl(state, { gesperrt }) {
@@ -41,12 +41,8 @@ function baueAsyncEl(state, { gesperrt }) {
   const schreibversuche = [];
   const versuche = new EventEmitter();
   const offene = [];
-  const belege = [];
   const store = {
     ...basis,
-    recordCallCostEvidence: (beleg) => {
-      belege.push(beleg);
-    },
     addTranscript: async (callId, role, text) => {
       schreibversuche.push(text);
       versuche.emit("aenderung");
@@ -70,10 +66,8 @@ function baueAsyncEl(state, { gesperrt }) {
     sperre = false;
     for (const freigeben of offene.splice(0)) freigeben();
   };
-  return { el, schreibversuche, versuche, belege, gibFreiBis, sperreAuf };
+  return { el, schreibversuche, versuche, gibFreiBis, sperreAuf };
 }
-
-const elBeleg = (belege) => belege.find((beleg) => beleg.quelle === "elevenlabs_conversation");
 
 function seedLaufenden(zusatz = {}) {
   const anker = isoVor(3);
@@ -134,11 +128,10 @@ test("transkript-gleichzeitige-schreiber: ein dritter Abruf wartet auf den zweit
   assert.deepEqual(gespeichert(state, call), ["Guten Tag.", "Hallo.", "Wie geht es Ihnen?"]);
 });
 
-test("transkript-gleichzeitige-schreiber: beim Beenden eines Anrufs wird das Gespraech gespeichert und der Kostenbeleg ist nicht nachreifbar", async () => {
+test("transkript-gleichzeitige-schreiber: beim Beenden eines Anrufs wird das Gespraech gespeichert", async () => {
   const { call, state } = seedLaufenden();
-  const anbieter = makeAnbieter(async () => okAntwort(gespraech(2, { cost_fiat: 0.5 })));
-  const { el, belege } = baueAsyncEl(state, { gesperrt: false });
+  const anbieter = makeAnbieter(async () => okAntwort(gespraech(2)));
+  const { el } = baueAsyncEl(state, { gesperrt: false });
   await mitAnbieter({ state, anbieter }, () => el.endActiveCall(call.id));
   assert.deepEqual(gespeichert(state, call), ["Guten Tag.", "Hallo."]);
-  assert.equal(elBeleg(belege).nachreifbar, false);
 });

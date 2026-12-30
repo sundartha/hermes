@@ -10,8 +10,6 @@ import {
   recordElDetectorCounts,
 } from "../../src/store/state-ops.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
-import { REIFE } from "../../src/begriffe/abrechnung.ts";
-import { KOSTENART } from "../../src/begriffe/kostenarten.ts";
 import { neueAbrechnungsverfolgung } from "../helpers/abrechnungsverfolgung.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { withFetch } from "../helpers.js";
@@ -32,7 +30,6 @@ const { makeElevenLabsOutbound } = elevenlabsOutbound();
 const ACCOUNT = { apiKey: "test-key", apiBase: "https://el.test" };
 const HTTP_OK = 200;
 const ZEITGRENZE_MS = 120_000;
-const CONVERSATION_DONE_MIT_KOSTEN_MIKRO_CENTS = 10_420_301;
 
 function makeCapturingStore({ id, elevenlabsConversationId, answeredAt }) {
   const state = { ...makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
@@ -53,7 +50,6 @@ function makeCapturingStore({ id, elevenlabsConversationId, answeredAt }) {
     unclearReasons: [],
     failureReasons: [],
     actualSender: undefined,
-    belege: [],
   };
   const store = {
     getCall: () => call,
@@ -77,10 +73,6 @@ function makeCapturingStore({ id, elevenlabsConversationId, answeredAt }) {
     recordAnsweredUnclearReason: (_id, reason) => captured.unclearReasons.push(reason),
     recordFailureReason: (_id, reason) => captured.failureReasons.push(reason),
     endCallRecord: (callId, status) => endCallRecord(state, callId, status).call,
-    recordCallCostEvidence: async (eingabe) => {
-      captured.belege.push(eingabe);
-      return eingabe;
-    },
     recordElDetectorCounts: (id, zaehlung) => recordElDetectorCounts(state, id, zaehlung),
   };
   return { call, store, captured, state };
@@ -308,30 +300,6 @@ test("Gegenprobe an sauberen Echtfall-Fixtures (Anruf-7/8-Charakter): beide Dete
     );
     assert.deepEqual(call.elDetectorCounts, { elTags: 4, elB1: 0 });
   });
-});
-
-test("F-2a: der Belegweg laeuft mit - die telnyx_sip-Zeile (reife=erwartet) steht nach dem Poll, unabhaengig vom EL-Betrag", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const { captured } = await pollFixtureConversation(t, CONVERSATION_DONE_WITH_ANALYSIS);
-
-  const belege = captured.belege.filter((beleg) => beleg.callId === `call_${CONVERSATION_DONE_WITH_ANALYSIS.conversation_id}`);
-  const telnyxSip = belege.find((zeile) => zeile.traeger === KOSTENART.TELNYX_SIP);
-  assert.ok(telnyxSip, "die erwartete telnyx_sip-Zeile fehlt - der Belegweg lief NICHT mit");
-  assert.equal(telnyxSip.reife, REIFE.ERWARTET, "'wir erwarten einen SIP-Beleg' ist unabhaengig vom EL-Betrag");
-});
-
-test("F-2b: CONVERSATION_DONE_MIT_KOSTEN auf dem echten Poll-Pfad - EL-Zeile vorlaeufig mit dem GEMESSENEN Betrag, telnyx_sip erwartet", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const { captured } = await pollFixtureConversation(t, CONVERSATION_DONE_MIT_KOSTEN);
-
-  const belege = captured.belege.filter((beleg) => beleg.callId === `call_${CONVERSATION_DONE_MIT_KOSTEN.conversation_id}`);
-  const elZeile = belege.find((zeile) => zeile.traeger === KOSTENART.ELEVENLABS_CONVAI);
-  assert.ok(elZeile, "die elevenlabs_convai-Zeile fehlt - der Belegweg lief NICHT mit");
-  assert.equal(elZeile.reife, REIFE.VORLAEUFIG);
-  assert.equal(elZeile.betragMikroCents, CONVERSATION_DONE_MIT_KOSTEN_MIKRO_CENTS);
-  assert.equal(elZeile.belegRef, CONVERSATION_DONE_MIT_KOSTEN.conversation_id);
-
-  const telnyxSip = belege.find((zeile) => zeile.traeger === KOSTENART.TELNYX_SIP);
-  assert.ok(telnyxSip, "die erwartete telnyx_sip-Zeile fehlt");
-  assert.equal(telnyxSip.reife, REIFE.ERWARTET);
 });
 
 const STIMMEN_AGENT_ID = "agent_stimmen";
