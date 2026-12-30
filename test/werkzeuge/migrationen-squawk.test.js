@@ -454,7 +454,8 @@ test("Das Löschen der Fristspalten in einer anderen Datei braucht die Freigabe"
 const FUNKTIONEN_ENDE = "_alte_merklisten_funktionen_loeschen.sql";
 const MERKLISTEN_ENDE = "_alte_merklisten_tabellen_loeschen.sql";
 const TRANSKRIPTFRIST_ENDE = "_alte_transkriptfrist_loeschen.sql";
-const MERKLISTEN_ZEITPUNKT = "20261230130000";
+const UEBERSETZUNG_ENDE = "_alte_uebersetzungsspalte_loeschen.sql";
+const FREIGABE_ZEITPUNKT = "20261230130000";
 const ALTE_FUNKTIONEN = [
   "anruf_schluessel_pflegen()",
   "mandant_arbeit_anruf()",
@@ -471,8 +472,9 @@ const ALTE_MERKLISTEN = ["mandant_arbeit", "anruf_schluessel", "nummer_schluesse
 const FUNKTIONEN_FREIGEGEBEN = `${KOPF}\n${ALTE_FUNKTIONEN.map(funktionLoeschen).join("")}`;
 const MERKLISTEN_FREIGEGEBEN = `${KOPF}LOCK TABLE call IN ACCESS EXCLUSIVE MODE;\n\n${ALTE_MERKLISTEN.map(tabelleLoeschen).join("")}`;
 const TRANSKRIPTFRIST_FREIGEGEBEN = `${KOPF}\n${spalteLoeschen("call.transcript_delete_by")}`;
+const UEBERSETZUNG_FREIGEGEBEN = `${KOPF}\n${spalteLoeschen("zusammenfassung_uebersetzt.text")}`;
 
-const MERKLISTEN_FREIGABEN = [
+const LOESCHFREIGABEN = [
   {
     was: "der zehn Funktionen der alten Merklisten",
     ende: FUNKTIONEN_ENDE,
@@ -509,10 +511,22 @@ const MERKLISTEN_FREIGABEN = [
       ["Tabelle aus der anderen Freigabe", tabelleLoeschen("mandant_arbeit")],
     ],
   },
+  {
+    was: "der alten Spalte der übersetzten Ergebnisse",
+    ende: UEBERSETZUNG_ENDE,
+    freigegeben: UEBERSETZUNG_FREIGEGEBEN,
+    andereDatei: TRANSKRIPTFRIST_ENDE,
+    nichtFreigegeben: [
+      ["andere Spalte", spalteLoeschen("zusammenfassung_uebersetzt.texte")],
+      ["abhängige Objekte mitlöschen", spalteLoeschen("zusammenfassung_uebersetzt.text CASCADE")],
+      ["gleichnamige Spalte einer anderen Tabelle", spalteLoeschen("transcript_segment.text")],
+      ["Spalte aus der anderen Freigabe", spalteLoeschen("call.transcript_delete_by")],
+    ],
+  },
 ];
 
-for (const { was, ende, freigegeben, andereDatei, nichtFreigegeben } of MERKLISTEN_FREIGABEN) {
-  const name = `${MERKLISTEN_ZEITPUNKT}${ende}`;
+for (const { was, ende, freigegeben, andereDatei, nichtFreigegeben } of LOESCHFREIGABEN) {
+  const name = `${FREIGABE_ZEITPUNKT}${ende}`;
   const spaetererName = `${ANDERER_ZEITPUNKT}${ende}`;
 
   test(`Das freigegebene Löschen ${was} ist grün, gleich mit welchem Zeitpunkt`, (context) => {
@@ -527,7 +541,7 @@ for (const { was, ende, freigegeben, andereDatei, nichtFreigegeben } of MERKLIST
   });
 
   test(`Das Löschen ${was} in einer anderen oder zweiten Datei braucht die Freigabe`, (context) => {
-    const namen = [`${MERKLISTEN_ZEITPUNKT}_x.sql`, `${MERKLISTEN_ZEITPUNKT}_x${ende}`, `${MERKLISTEN_ZEITPUNKT}${andereDatei}`, `alt/${name}`];
+    const namen = [`${FREIGABE_ZEITPUNKT}_x.sql`, `${FREIGABE_ZEITPUNKT}_x${ende}`, `${FREIGABE_ZEITPUNKT}${andereDatei}`, `alt/${name}`];
     for (const datei of namen) brauchtFreigabe(mitNeuen(context, migration(datei, freigegeben)), datei);
     const basisDateien = { ...BASIS_DATEIEN, ...migration(name, freigegeben) };
     brauchtFreigabe(mitNeuen(context, migration(spaetererName, freigegeben), basisDateien), "zweite Migration mit demselben Namensende");

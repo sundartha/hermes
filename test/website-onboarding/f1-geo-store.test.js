@@ -189,8 +189,7 @@ test("Die Migration lässt das gespeicherte Land einer Nummer unverändert, auch
       { id: "num_fr", country: "FR" },
       { id: "num_us", country: "US" },
     ],
-    "die franzoesische und die US-Zeile sprechen weiter Deutsch, weil es keinen Backfill gibt - " +
-      "AT ist die Gegenprobe gegen Kollateralschaden",
+    "die Migration laesst das gespeicherte Land jeder Nummer unveraendert",
   );
 
   await migrate(conn, LEGACY_TENANT);
