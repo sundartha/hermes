@@ -9,6 +9,7 @@ import {
   newConsentId,
   shouldPrompt,
 } from "./consent-core.js";
+import { cleanPayload } from "./statistik-core.js";
 
 const KEY = "hermes.consent";
 const LOG_TYPE = "text/plain";
@@ -231,6 +232,8 @@ function init() {
     ask();
   }
 }
+
+window.hermesStatistik = (_type, payload) => cleanPayload(payload, window.location.origin);
 
 window.hermesConsent = {
   get: readConsent,

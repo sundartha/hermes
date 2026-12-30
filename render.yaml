@@ -220,6 +220,12 @@ services:
     envVars:
       - key: PUBLIC_GATEWAY_URL
         value: "https://app.sundartha.com"
+      - key: PUBLIC_ANALYTICS_PROVIDER
+        value: umami
+      - key: PUBLIC_ANALYTICS_HOST
+        value: "https://cloud.umami.is"
+      - key: PUBLIC_ANALYTICS_ID
+        value: "b1e2f65d-3c4a-4e22-9599-9396e3ca68ac"
     buildFilter:
       paths:
         - "apps/web/**"
@@ -242,7 +248,7 @@ services:
         value: "max-age=15552000; includeSubDomains"
       - path: /*
         name: Content-Security-Policy
-        value: "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://app.sundartha.com https://api.elevenlabs.io https://livekit.rtc.elevenlabs.io wss://livekit.rtc.elevenlabs.io; frame-ancestors 'none'; base-uri 'self'; object-src 'none'"
+        value: "default-src 'self'; script-src 'self' https://cloud.umami.is; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://app.sundartha.com https://gateway.umami.is https://api.elevenlabs.io https://livekit.rtc.elevenlabs.io wss://livekit.rtc.elevenlabs.io; frame-ancestors 'none'; base-uri 'self'; object-src 'none'"
 
 databases:
   - name: hermes-db

@@ -26,8 +26,9 @@ das notwendige Sitzungs-Cookie.
   laedt die Seite neu (ein geladenes Skript laesst sich nicht entladen).
 - Notwendig (ohne Einwilligung, § 25 Abs. 2 Nr. 2 TDDDG): `hermes.lang.v2`
   (Sprachwahl), `hermes.consent` (die Entscheidung selbst), Sitzungs-Cookie im Kundenbereich.
-- Statistik / Marketing: heute KEIN Dienst aktiv. Der Banner ist die Vorsorge,
-  damit ein spaeterer Dienst nicht ohne Einwilligung startet.
+- Statistik: Umami Cloud (Datenregion EU, Frankfurt), nur auf sundartha.com und nur nach
+  Einwilligung. Siehe "Umami auf sundartha.com".
+- Marketing: heute KEIN Dienst aktiv.
 
 ## Einwilligungs-Protokoll (Nachweis, Art. 7 Abs. 1 DSGVO)
 
@@ -78,6 +79,24 @@ mit. Inline-Code geht NICHT (CSP `script-src 'self'`) — nur `data-src`.
 Zusaetzlich: `document`-Event `hermes:consent` (detail = Entscheidung) und
 `window.hermesConsent.get()` / `.open()`.
 
+## Umami auf sundartha.com
+
+- Eingeschaltet wird es nur ueber die drei `PUBLIC_ANALYTICS_*`-Werte am Static-Service.
+  Das Website-Build des Gateways (`app.sundartha.com`) hat sie nicht und misst nichts:
+  Dort liegen Anmeldung, Kundenbereich und Bezahlseite, ein fremdes Skript hat da nichts zu suchen.
+- Zwei Hosts in der CSP: das Skript kommt von `https://cloud.umami.is` (`script-src`), die
+  Zahlen gehen an `https://gateway.umami.is` (`connect-src`).
+- `data-domains` laesst nur `sundartha.com` zaehlen. Im Labor laedt das Skript nach der
+  Zustimmung, schickt aber nichts.
+- `window.hermesStatistik` (`scripts/statistik-core.js`) kuerzt jede Adresse vor dem Senden:
+  nur `utm_*` bleibt, andere Angaben und alles hinter `#` fallen weg. Eine Seite mit einem
+  Schluessel in der Adresse bekommt trotzdem `statistik={false}` (`layouts/Rahmen.astro`).
+- Ereignisse: `Anmelden` und `Tarif gewählt` (Angabe `tarif`), gesetzt mit `data-umami-event`.
+- Wer erst auf einer spaeteren Seite zustimmt, wird ohne Kampagne und Herkunft gezaehlt. Sie vor
+  der Zustimmung zu merken waere selbst einwilligungspflichtig.
+- Tarif Hobby: 100.000 Ereignisse im Monat, danach pausiert die Zaehlung. Daten bleiben 6 Monate;
+  bei einem anderen Tarif die Frist im Datenschutztext anpassen.
+
 ## Reichweitenmessung einschalten (Plausible oder Umami)
 
 `components/site/AnalyticsSlot.astro` rendert den Platzhalter aus drei
@@ -96,8 +115,9 @@ Build-Zeit-Variablen (Astro inlinet `PUBLIC_*`). Ohne sie wird nichts gerendert.
      value: sundartha.com        # Plausible: data-domain; Umami: Website-ID
    ```
 3. **CSP nachziehen** (sonst blockiert der Browser das Skript still): im selben
-   Service unter `headers` den Host (z. B. `https://plausible.io`) in `script-src`
-   UND `connect-src` anhaengen. Alle vorhandenen Adressen bleiben stehen: der Gateway
+   Service unter `headers` den Host des Skripts in `script-src` und den Host, der die Zahlen
+   annimmt, in `connect-src` anhaengen (Plausible: beide Male `https://plausible.io`; Umami:
+   siehe oben). Alle vorhandenen Adressen bleiben stehen: der Gateway
    fuer das Einwilligungs-Protokoll, ElevenLabs fuer das Gespraech auf der Startseite.
 4. Datenschutzerklaerung (`src/data/legal/privacy.de.json`, Abschnitt "Cookies und
    lokale Speicherung"): den Satz "Statistik- oder Marketing-Dienste ... setzen wir
