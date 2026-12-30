@@ -11,9 +11,9 @@ export const messwerteUmgebung = (empfaenger) => ({
   METRIKEN_INTERVALL_MS: "50",
 });
 
-export function exportNachJetzt(t, empfaenger) {
+export function exportNachJetzt(t, empfaenger, passt = () => true) {
   const sicherDanachErfasst = empfaenger.exporte.length + 1;
-  return warteBis(t, { quellen: [empfaenger.ereignisse] }, () => empfaenger.exporte[sicherDanachErfasst]);
+  return warteBis(t, { quellen: [empfaenger.ereignisse] }, () => empfaenger.exporte.slice(sicherDanachErfasst).find(passt));
 }
 
 export const wartezeitMetrik = (export_) => metrikenVon(export_).find(({ name }) => name === WARTEZEIT);

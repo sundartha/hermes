@@ -2,11 +2,13 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { mitVerbindung } from "../gemeinsam/echtes-postgres.js";
+import { warteAuf } from "../gemeinsam/instanz-ausgabe.js";
 import { startEmpfaenger } from "../gemeinsam/otlp-empfaenger.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
-import { exportNachJetzt, messwerteUmgebung } from "../gemeinsam/wartezeit-export.js";
+import { messwerteUmgebung } from "../gemeinsam/wartezeit-export.js";
 import { prozessAnAdresse } from "../gemeinsam/zwei-prozesse-an-adresse.js";
-import { bestandUeber, LAUF, leitzahl } from "./kundenkennzahlen-hermes.js";
+import { warteBis } from "../pg-helpers.js";
+import { ANMELDUNGEN, bestandUeber, enthaelt, LAUF, leitzahl, naechsterExportMit, ZAHLENDE } from "./kundenkennzahlen-hermes.js";
 
 const ZEITGRENZE = { timeout: 180_000 };
 const WOCHE = "2027-01-04";
@@ -24,10 +26,24 @@ async function serverMitExport(t, adresse, name) {
   return {
     name,
     starteLauf: () => prozess.hintergrund.starte(LAUF),
-    gesendet: async () => leitzahl(await exportNachJetzt(t, empfaenger), WOCHE),
+    ereignisse: empfaenger.ereignisse,
+    sendetWochenwerte: () => empfaenger.exporte.some((export_) => enthaelt(export_, ZAHLENDE)),
+    naechsteWerte: async () => leitzahl(await naechsterExportMit(t, empfaenger, ZAHLENDE), WOCHE),
+    async alleBisherigenWerte() {
+      await naechsterExportMit(t, empfaenger, ANMELDUNGEN);
+      const werte = empfaenger.exporte.map((export_) => leitzahl(export_, WOCHE));
+      return { mitErgebnis: werte.flatMap(({ mitErgebnis }) => mitErgebnis), zahlende: werte.flatMap(({ zahlende }) => zahlende) };
+    },
     beenden: () => prozess.stop(),
   };
 }
+
+const ersterSendender = (t, server) =>
+  warteAuf(
+    () => `eine Meldung mit ${ZAHLENDE} von einem der Server`,
+    () => warteBis(t, { quellen: server.map(({ ereignisse }) => ereignisse) }, () => server.find(({ sendetWochenwerte }) => sendetWochenwerte())),
+    t.signal,
+  );
 
 test("Leben zwei Server, sendet nur einer die Wochenwerte, und fällt er aus, sendet nach 30 Sekunden ohne Lebenszeichen der andere", ZEITGRENZE, async (t) => {
   const db = await echteDatenbankMitRolle(t);
@@ -41,14 +57,15 @@ test("Leben zwei Server, sendet nur einer die Wochenwerte, und fällt er aus, se
     await bestand.legeAnrufAn("anruf-gemeinsam", "kunde-gemeinsam");
     await a.starteLauf();
 
-    const staende = [{ server: a, werte: await a.gesendet() }, { server: b, werte: await b.gesendet() }];
-    const [sendender, stiller] = staende.toSorted((eins, zwei) => zwei.werte.zahlende.length - eins.werte.zahlende.length);
-    assert.deepEqual([sendender.werte, stiller.werte], [{ mitErgebnis: [1], zahlende: [1] }, { mitErgebnis: [], zahlende: [] }], "Werte der beiden lebenden Server");
+    const sendender = await ersterSendender(t, [a, b]);
+    const [stiller] = [a, b].filter((server) => server !== sendender);
+    const werte = [await sendender.naechsteWerte(), await stiller.alleBisherigenWerte()];
+    assert.deepEqual(werte, [{ mitErgebnis: [1], zahlende: [1] }, { mitErgebnis: [], zahlende: [] }], "Werte der beiden lebenden Server");
 
-    const { rows } = await verbindung.query(KENNUNG_SQL, [sendender.server.name]);
-    await sendender.server.beenden();
+    const { rows } = await verbindung.query(KENNUNG_SQL, [sendender.name]);
+    await sendender.beenden();
     await verbindung.query(ZURUECKGELASSENES_LEBENSZEICHEN_SQL, [rows[0].kennung]);
 
-    assert.deepEqual(await stiller.server.gesendet(), { mitErgebnis: [1], zahlende: [1] }, "Werte des anderen Servers nach dem Ausfall");
+    assert.deepEqual(await stiller.naechsteWerte(), { mitErgebnis: [1], zahlende: [1] }, "Werte des anderen Servers nach dem Ausfall");
   });
 });
