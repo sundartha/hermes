@@ -201,8 +201,9 @@ export const PUBLIC_ROUTES = Object.freeze([
       "HANDLER-INTERNE AUTH: ElevenLabs meldet serverseitig, ohne Sitzung. Sicherung ist die " +
       "HMAC-Signaturpruefung (hmacSignaturGueltig, hoechstens 30 Minuten alt) gegen " +
       "ELEVENLABS_WEBHOOK_SECRET; leer -> 403 fuer JEDEN Aufruf, SKIP_TWILIO_SIGNATURE_CHECK wirkt " +
-      "hier nicht. Eine Meldung kann nur einen laufenden ausgehenden Anruf ohne Leitungskennung " +
-      "beenden, nie einen Anruf ausloesen. Antwort und Log ohne Rufnummern und Inhalte.",
+      "hier nicht. Geprueft wird vor dem Parsen, der Koerper ist auf 5 MB begrenzt. Eine Meldung kann nur " +
+      "einen laufenden ausgehenden Anruf ohne Leitungskennung beenden oder einem beendeten Anruf sein " +
+      "ausstehendes Ergebnis geben, nie einen Anruf ausloesen. Antwort und Log ohne Rufnummern und Inhalte.",
   },
   {
     method: "GET",

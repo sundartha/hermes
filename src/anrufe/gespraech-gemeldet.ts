@@ -1,0 +1,58 @@
+import { ANRUF_AKTIV, AUSWERTUNG, fertigesAnbieterErgebnis } from "../begriffe/eingang.ts";
+
+interface Lage {
+  status: string;
+  auswertung: string | null;
+  gespraechGesichert: boolean;
+}
+
+interface Anruf extends Lage {
+  id: string;
+  tenantId: string;
+  endedAt: string;
+}
+
+export interface GemeldetesGespraech {
+  conversation_id: string;
+  status?: unknown;
+}
+
+interface Wege {
+  store: { anrufZumGespraech: (conversationId: string) => Promise<Anruf | null> };
+  uebernimmGespraech: (call: Anruf, gespraech: GemeldetesGespraech) => Promise<boolean>;
+}
+
+export interface GespraechGemeldet {
+  melde: (gespraech: GemeldetesGespraech) => Promise<{ spaeterNochmal: boolean }>;
+}
+
+type Folge = "uebergehen" | "spaeter" | "verarbeiten";
+
+const ERLEDIGT = { spaeterNochmal: false };
+const SPAETER_NOCHMAL = { spaeterNochmal: true };
+
+export function folgeDerGespraechsmeldung(anruf: Lage | null): Folge {
+  if (!anruf) return "uebergehen";
+  if (anruf.status === ANRUF_AKTIV) return "spaeter";
+  return anruf.auswertung === AUSWERTUNG.OFFEN && !anruf.gespraechGesichert ? "verarbeiten" : "uebergehen";
+}
+
+export function makeGespraechGemeldet({ store, uebernimmGespraech }: Wege): GespraechGemeldet {
+  return {
+    async melde(gespraech) {
+      if (!fertigesAnbieterErgebnis(gespraech)) {
+        console.log("[el-meldung] uebergangen grund=gespraech_nicht_fertig");
+        return ERLEDIGT;
+      }
+      const anruf = await store.anrufZumGespraech(gespraech.conversation_id);
+      const folge = folgeDerGespraechsmeldung(anruf);
+      if (!anruf || folge === "uebergehen") return ERLEDIGT;
+      if (folge === "verarbeiten" && (await uebernimmGespraech(anruf, gespraech))) {
+        console.log(`[el-meldung] gespraech uebernommen call=${anruf.id}`);
+        return ERLEDIGT;
+      }
+      console.log(`[el-meldung] gespraech spaeter call=${anruf.id} grund=${folge === "spaeter" ? "anruf_laeuft" : "nicht_gesichert"}`);
+      return SPAETER_NOCHMAL;
+    },
+  };
+}

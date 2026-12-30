@@ -1,6 +1,6 @@
 import { ANBIETER_GESPRAECH_DONE, fertigesAnbieterErgebnis } from "../begriffe/eingang.ts";
 import { ergebnisWartezeitMs } from "../config.ts";
-import { jetztMs } from "../utils/eingang.ts";
+import { fehlerKennung, jetztMs } from "../utils/eingang.ts";
 
 interface Anruf {
   id: string;
@@ -17,9 +17,17 @@ interface BetragFehlt {
   nachholbar: boolean;
 }
 
+interface Stand {
+  gespraechGesichert: boolean;
+  auswertbar: boolean;
+}
+
+type Beanspruchen = (call: Anruf, bis: string) => Promise<Stand | null>;
+
 interface ErgebnisWege<Art extends Gespraech> {
   store: {
-    ergebnisBeanspruchen: (call: Anruf, bis: string) => Promise<{ gespraechGesichert: boolean; auswertbar: boolean } | null>;
+    ergebnisBeanspruchen: Beanspruchen;
+    ergebnisFuerMeldungBeanspruchen: Beanspruchen;
     ergebnisVerschieben: (call: Anruf, faelligAt: string) => Promise<unknown>;
   };
   holeGespraech: (call: Anruf) => Promise<Art | null>;
@@ -61,7 +69,7 @@ async function holeUndSichere<Art extends Gespraech>(wege: ErgebnisWege<Art>, ca
     if (gespraech) return await sichere(wege, call, gespraech);
     return nachWartezeit(call, gelesen ? "gespraech_nicht_fertig" : "gespraech_nicht_gelesen");
   } catch (fehler) {
-    console.error(`[ergebnis] Gespraech sichern fehlgeschlagen call=${call.id}:`, String(fehler));
+    console.error(`[ergebnis] Gespraech sichern fehlgeschlagen call=${call.id}: ${fehlerKennung(fehler)}`);
     return nachWartezeit(call, "gespraech_nicht_gesichert");
   }
 }
@@ -69,21 +77,37 @@ async function holeUndSichere<Art extends Gespraech>(wege: ErgebnisWege<Art>, ca
 async function ermittleAusgang<Art extends Gespraech>(
   wege: ErgebnisWege<Art>,
   call: Anruf,
-  { gespraechGesichert, auswertbar }: { gespraechGesichert: boolean; auswertbar: boolean },
+  { gespraechGesichert, auswertbar }: Stand,
 ): Promise<Ausgang> {
   if (gespraechGesichert) return { lage: auswertbar ? "auswertbar" : "nicht-auswertbar", betragFehlt: null };
   return auswertbar ? holeUndSichere(wege, call) : { lage: "nicht-auswertbar", betragFehlt: "gespraech_nicht_gelesen" };
 }
 
-export async function ergebnisSchritt<Art extends Gespraech>(wege: ErgebnisWege<Art>, call: Anruf): Promise<void> {
-  const { store } = wege;
-  const stand = await store.ergebnisBeanspruchen(call, inMs(wege.schrittMs));
-  if (!stand) return;
-  const { lage, betragFehlt } = await ermittleAusgang(wege, call, stand);
-  if (lage === "noch-nicht-da") {
-    await store.ergebnisVerschieben(call, inMs(wege.abstandMs()));
-    return;
-  }
+async function sichereOderVerschiebe<Art extends Gespraech>(wege: ErgebnisWege<Art>, call: Anruf, stand: Stand): Promise<Ausgang | null> {
+  const ausgang = await ermittleAusgang(wege, call, stand);
+  if (ausgang.lage !== "noch-nicht-da") return ausgang;
+  await wege.store.ergebnisVerschieben(call, inMs(wege.abstandMs()));
+  return null;
+}
+
+async function schliesseAb<Art extends Gespraech>(wege: ErgebnisWege<Art>, call: Anruf, { lage, betragFehlt }: Ausgang): Promise<void> {
   if (betragFehlt) await wege.meldeBetragFehlt(call, betragFehlt);
   await wege.ergebnisSchreiben(call.id, { auswertbar: lage === "auswertbar" });
+}
+
+export async function ergebnisSchritt<Art extends Gespraech>(wege: ErgebnisWege<Art>, call: Anruf): Promise<void> {
+  const stand = await wege.store.ergebnisBeanspruchen(call, inMs(wege.schrittMs));
+  const ausgang = stand && (await sichereOderVerschiebe(wege, call, stand));
+  if (ausgang) await schliesseAb(wege, call, ausgang);
+}
+
+export async function sichereGemeldetesGespraech<Art extends Gespraech>(
+  wege: ErgebnisWege<Art>,
+  call: Anruf,
+  gespraech: Art,
+): Promise<(() => Promise<void>) | null> {
+  const stand = await wege.store.ergebnisFuerMeldungBeanspruchen(call, inMs(wege.schrittMs));
+  const mitGespraech = { ...wege, holeGespraech: () => Promise.resolve(gespraech) };
+  const ausgang = stand && (await sichereOderVerschiebe(mitGespraech, call, stand));
+  return ausgang && (() => schliesseAb(wege, call, ausgang));
 }

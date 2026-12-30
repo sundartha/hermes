@@ -40,10 +40,6 @@ export function isCorrectionCents(cents: unknown): boolean {
   return Number.isFinite(cents) && Number.isInteger(cents);
 }
 
-export function isProviderMicroCents(wert: unknown): boolean {
-  return typeof wert === "number" && Number.isSafeInteger(wert) && wert >= 0;
-}
-
 export const MIKRO_USD_JE_USD = 1_000_000;
 
 export const TOKENS_PER_M_TOK = 1_000_000;
