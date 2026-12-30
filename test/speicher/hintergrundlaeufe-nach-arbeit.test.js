@@ -24,7 +24,7 @@ async function datenbankOeffnen() {
   await makePgStore(runner).init();
   const { rows } = await db.query(
     `SELECT current_user AS rolle, string_agg(quote_ident(tablename), ', ') AS tabellen FROM pg_tables
-      WHERE schemaname = 'public' AND tablename NOT IN ('schema_migrations', 'nummer_lebend_zahl')`,
+      WHERE schemaname = 'public' AND tablename <> 'schema_migrations'`,
   );
   return { db, runner, ...rows[0] };
 }
@@ -59,8 +59,7 @@ async function alsBetreiber(db, sql, werte) {
 async function datenbankLeeren({ db, rolle, tabellen }) {
   await db.exec("ROLLBACK");
   await db.exec(`SET ROLE ${rolle};
-    TRUNCATE ${tabellen};
-    UPDATE nummer_lebend_zahl SET anzahl = 0;`);
+    TRUNCATE ${tabellen};`);
 }
 
 async function datenbankMitKunden(anzahl) {
@@ -208,8 +207,6 @@ async function loeschenGesperrt(t, { welt, tabelle, tenantId, vergleich = "=" })
   return freigeben;
 }
 
-const vormerkungenLeeren = (welt) => alsBetreiber(welt.db, "DELETE FROM mandant_arbeit");
-
 const vorspannAnlegen = (welt, { tenantId, callId, ablauf }) =>
   imKunden(welt.db, tenantId, [
     `INSERT INTO vorspann_zustand (call_id, tenant_id, token, text, expires_at) VALUES ($1, $2, $3, $4, now() + $5::interval)`,
@@ -278,12 +275,11 @@ test("Vorspann-Aufräumen: der Lauf löscht nur Abgelaufenes und später die kü
   assert.deepEqual(await vorspannZeilen(welt, A), ["vs_a_spaet"], "A: die noch gültige Zeile bleibt");
 });
 
-test("Vorspann-Aufräumen: der Lauf löscht die abgelaufenen Zeilen von zwei der drei Kunden, auch wenn für keinen Kunden Arbeit vorgemerkt ist", async () => {
+test("Vorspann-Aufräumen: der Lauf löscht die abgelaufenen Zeilen von zwei der drei Kunden", async () => {
   const welt = await datenbankMitKunden(3);
   await vorspannAnlegen(welt, { tenantId: kunde(0), callId: "vs_alt_0", ablauf: "-1 hour" });
   await vorspannAnlegen(welt, { tenantId: kunde(1), callId: "vs_gueltig_1", ablauf: "1 hour" });
   await vorspannAnlegen(welt, { tenantId: kunde(2), callId: "vs_alt_2", ablauf: "-1 hour" });
-  await vormerkungenLeeren(welt);
 
   await vorspannAufraeumen(welt);
 
@@ -324,12 +320,11 @@ test("Startprüfung: hat ein Kunde eine Nummer, auch eine freigegebene, ist die 
   }
 });
 
-test("Startprüfung: hat einer von drei Kunden eine Nummer, ist die Antwort true, auch wenn für keinen Kunden Arbeit vorgemerkt ist", async (t) => {
+test("Startprüfung: hat einer von drei Kunden eine Nummer, ist die Antwort true", async (t) => {
   for (const status of ["active", "released"])
     await t.test(`Nummer mit Status ${status}`, async () => {
       const welt = await datenbankMitKunden(3);
       await nummerAnlegen(welt, { tenantId: kunde(1), e164: "+4930555800777", status });
-      await vormerkungenLeeren(welt);
       assert.equal((await nummernPruefen(welt)).ergebnis, true, `Kunde 1 hat eine Nummer mit Status ${status}`);
     });
 });
@@ -670,14 +665,13 @@ test("Sprachminuten: haben 10 oder 200 Kunden je einen offenen Anruf, findet der
   assert.deepEqual(kundenVon(anrufe(viele)), alleKunden(VIELE), "bei 200 Kunden kommt von jedem genau ein Anruf");
 });
 
-test("Sprachminuten: der Nachbuchlauf findet genau die offenen Anrufe von zwei der drei Kunden, auch wenn für keinen Kunden Arbeit vorgemerkt ist", async () => {
+test("Sprachminuten: der Nachbuchlauf findet genau die offenen Anrufe von zwei der drei Kunden", async () => {
   const welt = await datenbankMitKunden(3);
   const endeIso = iso(T - STUNDE_MS);
   const ersterAnruf = await gesprochenerAnruf(welt, { tenantId: kunde(0), endeIso });
   const abgerechnet = await gesprochenerAnruf(welt, { tenantId: kunde(1), endeIso });
   await welt.store.markBilled(abgerechnet.id);
   const dritterAnruf = await gesprochenerAnruf(welt, { tenantId: kunde(2), endeIso, ereignis: false });
-  await vormerkungenLeeren(welt);
 
   assert.deepEqual(sprachOffen((await offeneSprachminutenLesen(welt, T)).ergebnis), [
     [kunde(0), ersterAnruf.id, true],
@@ -787,7 +781,7 @@ test("Ausfall-Wächter: haben 10 oder 200 Kunden je einen Anruf im Fenster, lies
   assert.deepEqual(kundenVon(viele), alleKunden(VIELE), "bei 200 Kunden kommt von jedem genau ein Anruf");
 });
 
-test("Ausfall-Wächter: er liest genau die Anrufe im Fenster von allen Kunden, auch wenn für keinen Kunden Arbeit vorgemerkt ist", async () => {
+test("Ausfall-Wächter: er liest genau die Anrufe im Fenster von allen Kunden", async () => {
   const welt = await datenbankMitKunden(MIT_ANRUFEN);
   const imFenster = [
     [kunde(3), iso(T - 3 * MINUTE_MS)],
@@ -796,7 +790,6 @@ test("Ausfall-Wächter: er liest genau die Anrufe im Fenster von allen Kunden, a
   ];
   for (const [tenantId, ende] of imFenster) await beendeterAnruf(welt, tenantId, ende);
   await beendeterAnruf(welt, kunde(9), "2020-01-01T10:00:00.000Z");
-  await vormerkungenLeeren(welt);
 
   assert.deepEqual(kundeUndEnde((await fensterLesen(welt)).ergebnis), imFenster, "der Anruf von Kunde 9 aus 2020 liegt nicht im Fenster");
 });
@@ -945,14 +938,13 @@ test("Aufbewahrung: der Lauf löscht genau das Abgelaufene bei A und B, bei kein
   assert.deepEqual(await bestandVon(welt, C), vorherC, "C ist erst 2 Tage alt und bleibt");
 });
 
-test("Aufbewahrung: der Lauf löscht die 31 Tage alten Anrufe, Aufgaben und Meldungen von zwei der drei Kunden, auch wenn für keinen Kunden Arbeit vorgemerkt ist", async () => {
+test("Aufbewahrung: der Lauf löscht die 31 Tage alten Anrufe, Aufgaben und Meldungen von zwei der drei Kunden", async () => {
   steuereTestUhr({ art: "anhalten" });
   const welt = await datenbankMitKunden(3);
   for (const nr of [0, 2]) await postfachAmAnruf(welt, await jetztBeendeterAnruf(welt, kunde(nr)));
   zeitVergeht(31 * TAG_MS);
   const frisch = await jetztBeendeterAnruf(welt, kunde(1));
   await postfachAmAnruf(welt, frisch);
-  await vormerkungenLeeren(welt);
 
   const { ergebnis } = await aufbewahren(welt);
 
@@ -963,13 +955,12 @@ test("Aufbewahrung: der Lauf löscht die 31 Tage alten Anrufe, Aufgaben und Meld
   assert.deepEqual(await bestandVon(welt, kunde(2)), leer, "Kunde 2: alles 31 Tage alt");
 });
 
-test("Aufbewahrung: der Lauf entfernt die 8 Tage alten Belege von zwei der drei Kunden, auch wenn für keinen Kunden Arbeit vorgemerkt ist", async () => {
+test("Aufbewahrung: der Lauf entfernt die 8 Tage alten Belege von zwei der drei Kunden", async () => {
   steuereTestUhr({ art: "anhalten" });
   const welt = await datenbankMitKunden(3);
   for (const nr of [0, 2]) await jetztBeendeterAnruf(welt, kunde(nr), { beleg: true });
   zeitVergeht(8 * TAG_MS);
   await jetztBeendeterAnruf(welt, kunde(1), { beleg: true });
-  await vormerkungenLeeren(welt);
 
   const { ergebnis } = await aufbewahren(welt);
 
@@ -1089,14 +1080,13 @@ test("Transkript-Lauf: bei 10 und bei 200 Kunden mit je einem frisch beendeten A
   assert.equal(await transkriptZeilen(welten[1], VIELE - 1), 1, "das noch nicht fällige Transkript bleibt");
 });
 
-test("Transkript-Lauf: der Lauf löscht die Transkripte von zwei Kunden 24 Stunden und 1 Minute nach dem Anruf, das eines dritten nach 23 Stunden nicht, auch wenn für keinen Kunden Arbeit vorgemerkt ist", async () => {
+test("Transkript-Lauf: der Lauf löscht die Transkripte von zwei Kunden 24 Stunden und 1 Minute nach dem Anruf, das eines dritten nach 23 Stunden nicht", async () => {
   steuereTestUhr({ art: "anhalten" });
   const welt = await datenbankMitKunden(3);
   for (const nr of [0, 2]) await beendeterAnrufMitTranskript(welt, kunde(nr));
   zeitVergeht(STUNDE_MS + MINUTE_MS);
   await beendeterAnrufMitTranskript(welt, kunde(1));
   zeitVergeht(23 * STUNDE_MS);
-  await vormerkungenLeeren(welt);
 
   await transkripteAufraeumen(welt);
 
@@ -1110,16 +1100,6 @@ const beenden = (welt, call) => welt.store.endCallRecord(call.id);
 const FRISTFAELLE = [
   { fall: "genau 24 Stunden nach dem Ende des Anrufs ist das Transkript gelöscht", vorher: beenden, vergangenMs: FRIST_24_STUNDEN_MS, zeilen: 0, geschlossen: true },
   { fall: "1 ms vor Ablauf der 24 Stunden steht das Transkript noch", vorher: beenden, vergangenMs: FRIST_24_STUNDEN_MS - 1, zeilen: 1, geschlossen: false },
-  {
-    fall: "das Transkript eines Anrufs von vor dem 25.12.2026, für den keine Löschfrist gespeichert ist, ist 48 Stunden nach dem Ende gelöscht",
-    vorher: async (welt, call) => {
-      await beenden(welt, call);
-      await imKunden(welt.db, call.tenantId, ["UPDATE call SET transcript_delete_by = NULL WHERE id = $1", [call.id]]);
-    },
-    vergangenMs: 2 * FRIST_24_STUNDEN_MS,
-    zeilen: 0,
-    geschlossen: true,
-  },
   { fall: "das Transkript eines Anrufs, der vor 48 Stunden begann und noch läuft, bleibt", vorher: async () => {}, vergangenMs: 2 * FRIST_24_STUNDEN_MS, zeilen: 1, geschlossen: false },
 ];
 

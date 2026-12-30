@@ -99,7 +99,6 @@ const plaetze = async (callId) => (await ausDatenbank(PLAETZE_SQL, callId)).anza
 
 test("ElevenLabs meldet „besetzt“: Der Anruf endet sofort, der Kunde bekommt eine Benachrichtigung mit dem Grund, der Leitungsplatz ist frei und keine Minute ist gebucht", GRENZE, async () => {
   await umgebung.srv.sql(PLATZ_SQL, [BESETZT, seedCall().tenantId]);
-  await umgebung.srv.sql("DELETE FROM anruf_schluessel WHERE art = 'el_konversation' AND call_id = $1", [BESETZT]);
   assert.equal(await plaetze(BESETZT), 1, "Vorbedingung: der Anruf belegt einen Leitungsplatz");
 
   assert.equal((await melde(startGescheitert(BESETZT))).status, 200);

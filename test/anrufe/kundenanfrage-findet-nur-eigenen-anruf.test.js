@@ -44,8 +44,7 @@ async function anrufVon(store, tenantId, felder = {}) {
 
 const beendeterAnruf = (store) => anrufVon(store, KUNDE_A, { twilioSid: ANBIETERKENNUNG, status: "completed", endedAt: BEENDET });
 
-async function sucheUeberAlleKundenFaelltAus(t, { db, sql, b }) {
-  await db.query("DELETE FROM anruf_schluessel");
+async function sucheUeberAlleKundenFaelltAus(t, { sql, b }) {
   const stoerung = await stoereDatenbank(t, sql, sucheUeberAlleKunden("call"));
   await assert.rejects(b.numberHasActiveCall("+4915112349340"), { message: stoerung.meldung }, "Ausgangslage: die Suche ueber alle Kunden ist gestoert");
   return stoerung;
