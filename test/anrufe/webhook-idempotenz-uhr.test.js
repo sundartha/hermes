@@ -134,3 +134,18 @@ test("Doppelte Zustellung, nach Ablauf der Wartezeit übernimmt ein anderer Proz
   assert.equal(status, HTTP_OK);
   assert.equal(text, FREMDE_ANTWORT);
 });
+
+test("Doppelte Zustellung, das Lesen der ersten Antwort scheitert an der Datenbank, die Antwort liegt aber vor: Die zweite bekommt sie sofort", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const ablage = {
+    ...ersteZustellungLaeuftSeit(5_000, { uebernahme: anderswoUebernommen() }),
+    lies: async () => {
+      throw new Error("Connection terminated unexpectedly");
+    },
+  };
+
+  const { nachMs, status, text } = await zweiteZustellung(t, ablage);
+
+  assert.equal(text, FREMDE_ANTWORT);
+  assert.equal(status, HTTP_OK);
+  assert.equal(nachMs, 0);
+});
