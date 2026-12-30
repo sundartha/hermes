@@ -328,7 +328,8 @@
 [data-fassung="desktop"] .uhren:has(.u-0 input:checked) .uhr-alle .alle-0,
 [data-fassung="desktop"] .uhren:has(.u-1 input:checked) .uhr-alle .alle-1,
 [data-fassung="desktop"] .uhren:has(.u-2 input:checked) .uhr-alle .alle-2 {
-  display: block;
+  display: flex;
+  align-items: center;
 }
 
 /* Die Zahl läuft beim Wechsel zur neuen, wie Sand durch die Uhr: --minuten ist eine ganze Zahl, die der Browser stufenlos überblendet. */
@@ -448,6 +449,85 @@
   border: solid var(--aubergine);
   border-width: 0 0 0.14em 0.14em;
   rotate: -45deg;
+}
+
+/* Hochkant und am Handy ist der Zettel so breit wie das Regal. Dort ist er eine Karte mit Abschnitt, wie eine Eintrittskarte:
+   links der Abschnitt mit Stempel und Minuten, dahinter die Abrisslinie mit zwei Kerben im Papier, rechts die vier Punkte.
+   --abschnitt-anteil ist der feste Anteil des Abschnitts an der Breite, damit die Linie beim Wechsel des Tarifs nicht wandert. */
+@media (max-aspect-ratio: 1/1), (max-width: 559.98px) {
+  [data-fassung="desktop"] .uhren .uhr-alle {
+    --kerbe: 0.42em;
+    display: grid;
+    grid-template-columns: calc((100% - 2 * var(--zettel-seite)) * var(--abschnitt-anteil)) minmax(0, 1fr);
+    column-gap: calc(2 * var(--zettel-seite));
+    align-items: center;
+    padding-inline: var(--zettel-seite);
+    font-size: var(--f-punkt);
+  }
+
+  [data-fassung="desktop"] .uhren .uhr-alle::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: calc(2 * var(--zettel-seite) + (100% - 4 * var(--zettel-seite)) * var(--abschnitt-anteil));
+    width: calc(2 * var(--kerbe));
+    background:
+      radial-gradient(circle at 50% 0, var(--aubergine) var(--kerbe), transparent calc(var(--kerbe) + 0.5px)),
+      radial-gradient(circle at 50% 100%, var(--aubergine) var(--kerbe), transparent calc(var(--kerbe) + 0.5px)),
+      radial-gradient(circle, color-mix(in srgb, var(--aubergine) 55%, var(--papier)) 0.075em, transparent 0.09em) 50% 0.2em / 100% 0.42em repeat-y;
+    translate: -50% 0;
+  }
+
+  /* Die Nadel steckt über den Punkten, nicht neben der Kerbe. */
+  [data-fassung="desktop"] .uhren .uhr-alle::before {
+    left: calc(100% - var(--zettel-seite) - (100% - 4 * var(--zettel-seite)) * (1 - var(--abschnitt-anteil)) / 2);
+  }
+
+  [data-fassung="desktop"] .uhren .uhr-alle h3 {
+    padding-bottom: 0;
+    border-bottom: 0;
+  }
+
+  [data-fassung="desktop"] .uhren:has(.u-0 input:checked) .uhr-alle .alle-0,
+  [data-fassung="desktop"] .uhren:has(.u-1 input:checked) .uhr-alle .alle-1,
+  [data-fassung="desktop"] .uhren:has(.u-2 input:checked) .uhr-alle .alle-2 {
+    display: grid;
+    justify-items: center;
+    row-gap: var(--abschnitt-luft);
+  }
+
+  /* Im Abschnitt steht alles untereinander und mittig: der Stempel mit Luft zur Zahl, die Zahl, „Minuten“, „im Monat“. */
+  [data-fassung="desktop"] .uhren .alle-stempel {
+    position: static;
+    padding-block: 0.4em 0.36em;
+    font-size: max(var(--f-klein), 0.7em);
+    rotate: -4deg;
+  }
+
+  [data-fassung="desktop"] .uhren .alle-minuten {
+    grid-template-columns: auto;
+    justify-items: center;
+  }
+
+  [data-fassung="desktop"] .uhren .alle-minuten b {
+    grid-row: auto;
+    font-size: 3em;
+  }
+
+  [data-fassung="desktop"] .uhren .alle-minuten i {
+    margin-top: 0.12em;
+  }
+
+  [data-fassung="desktop"] .uhren .alle-minuten small {
+    grid-column: 1;
+    margin-top: 0.2em;
+  }
+
+  [data-fassung="desktop"] .uhren .uhr-alle ul {
+    grid-template-columns: minmax(0, 1fr);
+    margin: 0;
+  }
 }
 
 /* Unter dem Zettel, als Fußnote: Mehrwertsteuer, Setup-Gebühr und der Verweis auf den Verbrauch je Ziel gelten für alle drei Tarife. */
@@ -591,8 +671,11 @@
     --f-preis: calc(46 * var(--h));
     --f-klein: max(0.6875rem, calc(14.5 * var(--h)));
     --f-punkt: calc(19 * var(--h));
-    --punkt-abstand: calc(11 * var(--h)) calc(28 * var(--h));
+    --punkt-abstand: calc(12 * var(--h)) calc(28 * var(--h));
     --zettel-rand: calc(18 * var(--h)) calc(24 * var(--h)) calc(16 * var(--h));
+    --zettel-seite: calc(24 * var(--h));
+    --abschnitt-anteil: 0.31;
+    --abschnitt-luft: calc(17 * var(--h));
     --vor-klein: calc(18 * var(--h));
   }
 
@@ -610,12 +693,11 @@
     min-height: calc(50 * var(--h));
   }
 
+  /* Hochkant ist die Karte so breit, wie ihr Inhalt braucht, liegt mittig unter dem Regal und leicht schräg wie der Zettel im Querformat. */
   [data-fassung="desktop"] .uhren .uhr-alle {
-    margin-top: calc(26 * var(--h));
-  }
-
-  [data-fassung="desktop"] .uhren .uhr-alle ul {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: min(100%, calc(540 * var(--h)));
+    margin: calc(21 * var(--h)) auto 0;
+    rotate: -1deg;
   }
 }
 
@@ -646,7 +728,10 @@
     --f-klein: max(0.6875rem, calc(12 * var(--u)));
     --f-punkt: max(0.6875rem, calc(12.5 * var(--u)));
     --punkt-abstand: calc(8 * var(--u) + 0.012 * var(--luft)) calc(8 * var(--u));
-    --zettel-rand: calc(13 * var(--u) + 0.015 * var(--luft)) calc(11 * var(--u)) calc(12 * var(--u) + 0.015 * var(--luft));
+    --zettel-rand: calc(11 * var(--u) + 0.015 * var(--luft)) calc(11 * var(--u)) calc(10 * var(--u) + 0.015 * var(--luft));
+    --zettel-seite: calc(11 * var(--u));
+    --abschnitt-anteil: 0.3;
+    --abschnitt-luft: calc(10 * var(--u));
     --vor-klein: calc(13 * var(--u) + 0.03 * var(--luft));
   }
 
@@ -716,11 +801,6 @@
 
   [data-fassung="desktop"] .uhren .uhr-alle {
     margin-top: calc(32 * var(--u) + 0.1 * var(--luft));
-  }
-
-  [data-fassung="desktop"] .uhren .uhr-alle ul {
-    grid-template-columns: auto auto;
-    justify-content: space-between;
   }
 
   [data-fassung="desktop"] .uhren .uhr-alle li {

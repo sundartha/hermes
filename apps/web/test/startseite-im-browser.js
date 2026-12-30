@@ -5,7 +5,7 @@ import { STRINGS } from "../src/lib/i18n.js";
 
 const MIN_FONT_PX = 9;
 export const NAME_ON_BUST = "MIDAS";
-const ROUNDING_PX = 1;
+export const ROUNDING_PX = 1;
 export const HALF = 2;
 const RATING = /[★☆⭐]|\bstars?\b|\bsterne?\b|\d[.,]\d\s*(?:\/|von|out of)\s*5/iu;
 

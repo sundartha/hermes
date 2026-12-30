@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { builtSite, removeBuild } from "./gebaute-seite.js";
 import { clickByText, findChrome, isShown, serveSite, shownText, startBrowser } from "./neue-seite-im-browser.js";
-import { HALF, assertAmountsFit, assertReadable, inPage, inScope, isCovered, isOnlyForScreenReaders, scrollToSection } from "./startseite-im-browser.js";
+import { HALF, ROUNDING_PX, assertAmountsFit, assertReadable, inPage, inScope, isCovered, isOnlyForScreenReaders, scrollToSection } from "./startseite-im-browser.js";
 
 const APP = "https://app.sundartha.com";
 const HOME = "/";
@@ -13,15 +13,21 @@ const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 const COMPUTER = Object.freeze({ width: 1440, height: 900 });
 const PHONE = Object.freeze({ width: 390, height: 764 });
 const PLANS = "#preise";
-const SIZES = [
+const UPRIGHT_SIZES = [
   { width: 360, height: 640 },
   { width: 390, height: 764 },
   { width: 430, height: 932 },
   { width: 740, height: 990 },
   { width: 900, height: 1043 },
+];
+const WIDE_SIZES = [
   { width: 1366, height: 600 },
   { width: 1440, height: 900 },
 ];
+const SIZES = [...UPRIGHT_SIZES, ...WIDE_SIZES];
+const ON_PAPER = { stampClearOfMinutes: true, insidePaper: true };
+const AS_TICKET = { ...ON_PAPER, leftOfThePoints: true, aboveThePoints: false };
+const AS_NOTE = { ...ON_PAPER, leftOfThePoints: false, aboveThePoints: true };
 const AMOUNTS = { "en-US": ["€7.99", "€14.99", "€27.99"], "de-DE": ["7,99 €", "14,99 €", "27,99 €"] };
 
 const IN_EVERY_PLAN = {
@@ -129,18 +135,20 @@ function linesOfEach(sentence) {
   });
 }
 
-function stampBesideMinutes() {
+function noteLayout() {
+  const apart = (one, other) => one.right <= other.left + ROUNDING_PX || other.right <= one.left + ROUNDING_PX || one.bottom <= other.top + ROUNDING_PX || other.bottom <= one.top + ROUNDING_PX;
   return inScope("h3").filter(isShown).map((head) => {
     const [stamp, minutes] = [...head.children];
     const words = [...minutes.children].map((word) => word.getBoundingClientRect());
-    const ink = stamp.getBoundingClientRect();
+    const ink = [stamp.getBoundingClientRect(), ...words];
     const note = head.parentElement;
     const paper = note.getBoundingClientRect();
     const points = note.querySelector("ul").getBoundingClientRect();
     return {
-      stampRightOfMinutes: Math.max(...words.map((word) => word.right)) <= ink.left,
-      insidePaper: Math.min(...words.map((word) => word.left)) >= paper.left && ink.right <= paper.right && ink.top >= paper.top,
-      aboveThePoints: ink.bottom <= points.top,
+      stampClearOfMinutes: words.every((word) => apart(ink[0], word)),
+      insidePaper: ink.every((mark) => mark.left >= paper.left && mark.right <= paper.right && mark.top >= paper.top && mark.bottom <= paper.bottom),
+      leftOfThePoints: ink.every((mark) => mark.right <= points.left),
+      aboveThePoints: ink.every((mark) => mark.bottom <= points.top),
     };
   });
 }
@@ -151,7 +159,7 @@ function tapHourglass(name) {
   document.elementFromPoint(box.left + box.width / HALF, box.top + box.height / HALF).dispatchEvent(new MouseEvent("click", { bubbles: true }));
 }
 
-const ask = (tab, call, scope = PLANS) => tab.evaluate(inPage(call, { scope, functions: [linesUnder, plans, reachableLinks, tagsOnShelf, linesOfEach, stampBesideMinutes, tapHourglass] }));
+const ask = (tab, call, scope = PLANS) => tab.evaluate(inPage(call, { scope, functions: [linesUnder, plans, reachableLinks, tagsOnShelf, linesOfEach, noteLayout, tapHourglass] }));
 
 async function afterTapping(tab, names) {
   for (const name of names) {
@@ -182,13 +190,28 @@ function noteTests(onHome) {
           assert.deepEqual(noteHead, [NOTE_HEAD[browserLanguage].plus]);
         }));
 
-    for (const size of SIZES)
+    for (const size of UPRIGHT_SIZES)
+      test(`${size.width}×${size.height}, ${browserLanguage}: Ist Starter gewählt, ist der Zettel eine Karte mit Abschnitt: links Stempel und 20 Minuten, rechts daneben die vier Punkte`, () =>
+        onHome({ ...size, browserLanguage }, async (tab) => {
+          await scrollToSection(tab, "preise");
+          assert.deepEqual(await noteHeadAfterTapping(tab, "STARTER"), [NOTE_HEAD[browserLanguage].starter]);
+          assert.deepEqual(await ask(tab, "noteLayout()"), [AS_TICKET]);
+        }));
+
+    for (const size of WIDE_SIZES)
       test(`${size.width}×${size.height}, ${browserLanguage}: Ist Starter gewählt, steht sein Stempel auf dem Zettel neben den 20 Minuten und über den vier Punkten`, () =>
         onHome({ ...size, browserLanguage }, async (tab) => {
           await scrollToSection(tab, "preise");
           assert.deepEqual(await noteHeadAfterTapping(tab, "STARTER"), [NOTE_HEAD[browserLanguage].starter]);
-          assert.deepEqual(await ask(tab, "stampBesideMinutes()"), [{ stampRightOfMinutes: true, insidePaper: true, aboveThePoints: true }]);
+          assert.deepEqual(await ask(tab, "noteLayout()"), [AS_NOTE]);
         }));
+
+    test(`Handy, ${browserLanguage}: Auch bei Pro mit 100 Minuten bleiben Stempel und Zahl im Abschnitt links von den Punkten`, () =>
+      onHome({ ...PHONE, browserLanguage }, async (tab) => {
+        await scrollToSection(tab, "preise");
+        await noteHeadAfterTapping(tab, "PRO");
+        assert.deepEqual(await ask(tab, "noteLayout()"), [AS_TICKET]);
+      }));
   }
 
   for (const [visitor, options] of Object.entries({ "": {}, "Ohne JavaScript: ": { scripts: false } })) {
