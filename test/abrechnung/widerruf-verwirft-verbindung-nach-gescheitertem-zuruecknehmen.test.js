@@ -3,7 +3,9 @@ import { test } from "node:test";
 import { Router } from "express";
 
 import { mountWiderruf } from "../../src/billing/eingang.ts";
+import { makeLoginBremse } from "../../src/store/eingang.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { WEB_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import { runnerMitAbrissBeimZuruecknehmen } from "../helpers/abriss-beim-zuruecknehmen.js";
 import { operatorAuthPassThrough, startRouterApp } from "../operator-route-app.js";
 import { makePgTestStore } from "../pg-helpers.js";
@@ -25,7 +27,7 @@ test("scheitert das Speichern eines Widerrufs und danach auch das Zuruecknehmen,
     mailer: null,
     webAuthPendingMw: operatorAuthPassThrough().webAuthMw,
     abrufeJeMinute: 10,
-    versucheJeFenster: 10,
+    zaehleVersuch: makeLoginBremse({ withClient: (arbeit) => arbeit(db) }, WEB_SITZUNGS_GEHEIMNIS).zaehlen,
   });
   const { base, close } = await startRouterApp(app);
   t.after(close);
