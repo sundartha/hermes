@@ -482,11 +482,11 @@
     --zahl: 3;
     --satz: clamp(1.0625rem, min(((100cqh - (var(--zahl) - 1) * var(--fuge)) / var(--zahl) - 2.75rem) / 3.2, (100cqw - 3.75rem) / 13.5), 2.25rem);
     --muenze: calc(var(--satz) * 2.6);
-    grid-template: minmax(calc(var(--satz) * 0.5), 1fr) auto auto minmax(calc(var(--satz) * 0.1), 1fr) / var(--muenze) minmax(0, 1fr);
+    grid-template: minmax(calc(var(--satz) * 0.5), 1fr) auto auto minmax(calc(var(--satz) * 0.1 + 0.75rem), 1fr) / var(--muenze) minmax(0, 1fr);
   }
 
   /* Hier trägt die Zeile das Papier der Sprechblase, damit Satz und „Satz kopieren“ zusammen in ihrer Mitte stehen, auch wenn die Blase hoch ist. */
-  .kb-rolle > .kb-ideen .kb-idee::after {
+  :is(.kb-rolle > .kb-ideen, .kb-probe) .kb-idee::after {
     content: "";
     grid-area: 1 / 2 / -1 / 3;
     align-self: stretch;
@@ -494,27 +494,58 @@
     box-shadow: 0.25rem 0.25rem 0 rgba(60, 35, 10, 0.2);
   }
 
-  .kb-rolle > .kb-ideen .kb-idee q {
+  :is(.kb-rolle > .kb-ideen, .kb-probe) .kb-idee q {
     z-index: 1;
     grid-area: 2 / 2;
-    padding: 0 1.25rem;
     background: none;
     box-shadow: none;
     font-size: var(--satz);
   }
 
-  .kb-rolle > .kb-ideen .kb-idee .kb-muenze {
+  .kb-rolle > .kb-ideen .kb-idee q {
+    padding: 0 1.25rem;
+  }
+
+  :is(.kb-rolle > .kb-ideen, .kb-probe) .kb-idee .kb-muenze {
     grid-area: 1 / 1 / -1 / 2;
   }
 
-  .kb-rolle > .kb-ideen .kb-idee::before {
+  :is(.kb-rolle > .kb-ideen, .kb-probe) .kb-idee::before {
     grid-area: 1 / 2 / -1 / 3;
   }
 
-  .kb-rolle > .kb-ideen .kb-idee button {
+  :is(.kb-rolle > .kb-ideen, .kb-probe) .kb-idee button {
     z-index: 1;
     grid-area: 3 / 2;
-    margin: calc(var(--satz) * 0.1) 0 0 1.25rem;
+  }
+
+  .kb-rolle > .kb-ideen .kb-idee button {
+    margin: calc(var(--satz) * 0.1) 0 -0.75rem 1.25rem;
+  }
+
+  /* Auf dem kleinsten Notebook ist die Spalte so schmal, dass nur mit kurzer Überschrift eine ganze Sprechblase unter zwei Anrufe passt. */
+  @container (max-width: 20rem) {
+    .kb-rolle > .kb-ideen {
+      margin-top: 1rem;
+      padding-top: 1.125rem;
+    }
+
+    .kb-rolle > .kb-ideen h3 {
+      font-size: 1.5rem;
+    }
+
+    .kb-rolle > .kb-ideen p {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      margin: 0;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+
+    .kb-rolle > .kb-ideen ul {
+      margin-top: 0.875rem;
+    }
   }
 
   @container ideen (max-height: 19.25rem) {

@@ -11,6 +11,11 @@ const LARGE_SCREEN = Object.freeze({ width: 1920, height: 1080 });
 const SMALL_NOTEBOOK = Object.freeze({ width: 1200, height: 700 });
 const HALF_SCREEN = Object.freeze({ width: 900, height: 1043 });
 const TALL_PHONE = Object.freeze({ width: 440, height: 795 });
+const LONG_REQUEST = "Tisch für vier am Freitag um acht Uhr reservieren";
+const TWO_LONG_CALLS = Object.freeze([
+  { ...CALL, id: "erster-anruf", goal: LONG_REQUEST },
+  { ...CALL, id: "zweiter-anruf", goal: LONG_REQUEST },
+]);
 const EXAMPLE = "Ruf beim Friseur an und verschieb meinen Termin.";
 const COPY = "Satz kopieren";
 const COPIED_HINT = "Der Satz liegt in deiner Zwischenablage. Füg ihn jetzt bei deinem Assistenten ein.";
@@ -72,6 +77,18 @@ const talkTimeCard = inPage(`(() => {
   };
 })()`);
 
+const exampleBox = inPage(`(() => {
+  const sentence = [...document.querySelectorAll("main q")].find(isShown);
+  const bubble = sentence.parentElement.getBoundingClientRect();
+  const choice = [...sentence.closest("section").querySelectorAll("button")].filter(isShown).map((button) => button.getBoundingClientRect());
+  return {
+    height: Math.round(bubble.height),
+    emptyBelow: Math.round(document.querySelector("footer").getBoundingClientRect().top - bubble.bottom),
+    endsBesideChoice: Math.round(bubble.right - Math.max(...choice.map((button) => button.right))),
+    pageScrolls: document.documentElement.scrollHeight > innerHeight,
+  };
+})()`);
+
 const copyExample = `[...document.querySelectorAll("main q")].find((one) => one.checkVisibility() && one.innerText.includes(${JSON.stringify(EXAMPLE)})).parentElement.querySelector("button").click()`;
 
 async function withDashboard({ size, shown, scripts, ...options }, check) {
@@ -95,9 +112,14 @@ function stackedIdeaTests() {
     });
   }
 
-  for (const size of [MAC, LARGE_SCREEN, SMALL_NOTEBOOK]) {
-    test(`${size.width} × ${size.height} px: Die Ideen füllen den Platz unter dem Anruf bis zum Fuß, ohne dass die Seite scrollt`, async () => {
-      await withDashboard({ size, shown: IDEAS[0], calls: [CALL] }, async (tab) => {
+  for (const [size, calls, under] of [
+    [MAC, [CALL], "einem Anruf"],
+    [LARGE_SCREEN, [CALL], "einem Anruf"],
+    [SMALL_NOTEBOOK, [CALL], "einem Anruf"],
+    [SMALL_NOTEBOOK, TWO_LONG_CALLS, "zwei Anrufen mit zweizeiligem Anliegen"],
+  ]) {
+    test(`${size.width} × ${size.height} px: Die Ideen füllen den Platz unter ${under} bis zum Fuß, ohne dass die Seite scrollt`, async () => {
+      await withDashboard({ size, shown: IDEAS[0], calls }, async (tab) => {
         const { boxes, footerTop, pageScrolls } = await tab.evaluate(ideaBoxes);
         const last = boxes.at(-1);
         const emptyBelow = footerTop - last.bottom;
@@ -110,6 +132,17 @@ function stackedIdeaTests() {
 }
 
 function exampleTests() {
+  for (const size of [MAC, LARGE_SCREEN, SMALL_NOTEBOOK]) {
+    test(`${size.width} × ${size.height} px: Ohne Anrufe reicht der Beispielsatz bis vor den Fuß und endet rechts mit der Wahl darüber, ohne dass die Seite scrollt`, async () => {
+      await withDashboard({ size, shown: CONNECT_TITLE, calls: [] }, async (tab) => {
+        const { height, emptyBelow, endsBesideChoice, pageScrolls } = await tab.evaluate(exampleBox);
+        assert.ok(emptyBelow >= 0 && emptyBelow < height, `Unter der Sprechblase sind ${emptyBelow} px frei, sie ist ${height} px hoch`);
+        assert.equal(endsBesideChoice, 0, `Die Sprechblase endet ${endsBesideChoice} px neben der Wahl`);
+        assert.equal(pageScrolls, false, "Die Seite scrollt");
+      });
+    });
+  }
+
   for (const size of [PHONE, MAC]) {
     test(`${size.width} px: Ohne Anrufe legt „${COPY}“ genau den Beispielsatz in die Zwischenablage und sagt, was damit zu tun ist`, async () => {
       await withDashboard({ size, shown: CONNECT_TITLE, calls: [], scripts: [CLIPBOARD_ALLOWED] }, async (tab) => {
