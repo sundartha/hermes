@@ -228,11 +228,16 @@ test("frist-alarm-annahme-abschluss: ohne Messwerte endet ein Anruf ohne Annahme
   });
 });
 
-test("frist-alarm-annahme-abschluss: wirft die Messung, nennt das Log den Messpunkt der Frist", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("frist-alarm-annahme-abschluss: wirft die Messung, endet ein Anruf ohne Annahme trotzdem als gescheitert, und der Angerufene wird aufgelegt", { timeout: ZEITGRENZE_MS }, async (t) => {
   const umgebung = { NODE_OPTIONS: `--import=data:text/javascript,${encodeURIComponent(WERFENDER_ZAEHLER)}` };
   await mitDienst(t, { fristMs: LANGE_FRIST_MS, umgebung }, async (dienst) => {
-    await wartet(dienst, () => /\[betriebsmessung\] anruf_frist_versaeumt fehlgeschlagen: zaehler kaputt/.test(dienst.srv.stdout));
-    const antwort = await abrufMitFrist(`${dienst.srv.localUrl}/healthz`);
-    assert.equal(antwort.status, HTTP_OK);
+    const start = await exportMit(dienst.t, dienst.empfaenger, (e) => metrikenVon(e).length > 0);
+    assert.deepEqual(versaeumt(start), {}, "Vorbedingung: kein Zaehler nimmt einen Wert an");
+    const callId = await rufOhneAnnahme(dienst);
+    await dienst.srv.hintergrund.abwarten();
+    const { status, failureReason } = await anrufIn(dienst, callId);
+    assert.equal(status, "failed");
+    assert.match(failureReason, /^el_uebergabe_gescheitert:/);
+    assert.ok(dienst.attrappe.pfade.includes(`/v2/calls/${calleeVon(callId)}/actions/hangup`), "der Angerufene wird aufgelegt und haengt nicht in einer stillen Leitung");
   });
 });

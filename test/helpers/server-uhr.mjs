@@ -5,8 +5,9 @@ const SPRUNG_SCHLUESSEL = "SERVER_UHR_SPRUNG_MS";
 const NUR_DATE_NOW_SCHLUESSEL = "SERVER_UHR_NUR_DATE_NOW";
 const SPRUNG_SIGNAL = "SIGUSR2";
 const NACH_HOECHSTDAUER_MS = 7_300_000;
-const MELDUNG = "[test-uhr] versatz_ms=";
-const GEMELDETE_VERSAETZE = /\[test-uhr\] versatz_ms=(\d+)\n/g;
+const MS_JE_SEKUNDE = 1000;
+const MELDUNG = "[test-uhr] versatz_s=";
+const GEMELDETE_VERSAETZE = /\[test-uhr\] versatz_s=([\d.]+)\n/g;
 const EREIGNIS_AENDERUNG = "aenderung";
 const ECHTE_UHR = Date;
 
@@ -24,7 +25,7 @@ function stelleServerUhrAuf(sprungMs, nurDateNow) {
   globalThis.Date = VorgestelltesDatum;
   process.on(SPRUNG_SIGNAL, () => {
     versatz += sprungMs;
-    process.stdout.write(`${MELDUNG}${versatz}\n`);
+    process.stdout.write(`${MELDUNG}${versatz / MS_JE_SEKUNDE}\n`);
   });
 }
 
@@ -40,7 +41,7 @@ export const serverUhrUmgebung = (sprungMs = NACH_HOECHSTDAUER_MS, { nurDateNow 
 
 export function serverUhrVersatzMs(srv) {
   const letzteMeldung = [...srv.stdout.matchAll(GEMELDETE_VERSAETZE)].at(-1);
-  return Number(letzteMeldung?.[1] ?? 0);
+  return Math.round(Number(letzteMeldung?.[1] ?? 0) * MS_JE_SEKUNDE);
 }
 
 export async function stelleServerUhrVor(srv) {
