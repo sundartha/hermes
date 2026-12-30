@@ -78,14 +78,14 @@ function orteBei(anteil, { ab, an, hindernisse, ganz, fenster, darfHinaus }) {
   });
 }
 
-function besterVorgaenger(ort, vorher, fenster) {
+function besterVorgaenger(ort, vorher, { fenster, ruhe }) {
   const jeFenster = MASS.schritte / fenster;
   let bester = null;
   let kleinste = Infinity;
   for (const davor of vorher) {
     const quer = (ort.links - davor.links) * jeFenster;
     const wachsen = (ort.groesse - davor.groesse) * MASS.schritte;
-    const summe = davor.summe + GEWICHT.weg * quer * quer + GEWICHT.wachsen * wachsen * wachsen;
+    const summe = davor.summe + ruhe.weg * quer * quer + GEWICHT.wachsen * wachsen * wachsen;
     if (summe >= kleinste) continue;
     kleinste = summe;
     bester = davor;
@@ -93,9 +93,9 @@ function besterVorgaenger(ort, vorher, fenster) {
   return { ...ort, davor: bester, summe: kleinste + ort.kosten };
 }
 
-function glaette(werte) {
+function glaette(werte, runden) {
   let glatte = werte;
-  for (let runde = 0; runde < MASS.glaetten; runde += 1) {
+  for (let runde = 0; runde < runden; runde += 1) {
     const [vorher, letzter] = [glatte, glatte.length - 1];
     glatte = vorher.map((wert, nummer) => (nummer === 0 || nummer === letzter ? wert : HALB * wert + VIERTEL * (vorher[nummer - 1] + vorher[nummer + 1])));
   }
@@ -106,11 +106,11 @@ export function planeUmweg(auftrag) {
   const flug = { ...auftrag, hindernisse: auftrag.hindernisse.map(mitAbstand) };
   const anteile = schritteBis(MASS.schritte);
   let orte = orteBei(0, flug).map((ort) => ({ ...ort, summe: 0, davor: null }));
-  for (const anteil of anteile.slice(1)) orte = orteBei(anteil, flug).map((ort) => besterVorgaenger(ort, orte, flug.fenster));
+  for (const anteil of anteile.slice(1)) orte = orteBei(anteil, flug).map((ort) => besterVorgaenger(ort, orte, flug));
   const weg = [];
   for (let ort = orte[0]; ort; ort = ort.davor) weg.unshift(ort);
-  const versatz = glaette(weg.map(({ links }, nummer) => links - geradeausBei(flug.ab, flug.an, anteile[nummer]).links));
-  const [groesse, hinaus] = ["groesse", "hinaus"].map((art) => glaette(weg.map((ort) => ort[art])));
+  const versatz = glaette(weg.map(({ links }, nummer) => links - geradeausBei(flug.ab, flug.an, anteile[nummer]).links), flug.ruhe.glaetten);
+  const [groesse, hinaus] = ["groesse", "hinaus"].map((art) => glaette(weg.map((ort) => ort[art]), flug.ruhe.glaetten));
   return (anteil) => {
     const stelle = Math.min(MASS.schritte - 1, Math.floor(anteil * MASS.schritte));
     return [versatz, groesse, hinaus].map((werte) => mische(werte[stelle], werte[stelle + 1], anteil * MASS.schritte - stelle));

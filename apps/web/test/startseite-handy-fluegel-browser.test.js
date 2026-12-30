@@ -35,6 +35,8 @@ const SHORT_WAY_BACK_PX = 24;
 const HOVER_PX = 25;
 const WELL_VISIBLE_PX = 10;
 const SWIPE_BACK_PX = 180;
+const PERCENT = 100;
+const CALM_SHARE_OF_WINDOW = 0.25;
 
 function letteringOfSignIn() {
   const link = [...document.querySelectorAll("header a")].find((element) => ["Sign in", "Anmelden"].includes(element.textContent.trim()));
@@ -86,6 +88,12 @@ async function placesWhileStanding() {
   return places;
 }
 
+async function shareAcrossWindowAt(place) {
+  scrollTo({ top: place, behavior: "instant" });
+  await framesPass(FRAMES_TO_CATCH_UP);
+  return middleOf(wingInWindow()).left / innerWidth;
+}
+
 function noteWing(wing) {
   const { route, doubled, overSignIn, onLetters } = window.flight;
   if (route.includes(NAME)) onLetters.push(...lettersUnderWing());
@@ -115,7 +123,7 @@ const CONSTANTS = `const LOGO = ${JSON.stringify(LOGO)}; const NAME = ${JSON.str
 const FRAMES_TO_CATCH_UP = ${FRAMES_TO_CATCH_UP}; const FRAMES_WATCHED = ${FRAMES_WATCHED};`;
 const FUNCTIONS = [
   CONSTANTS, ...CALLER_FUNCTIONS, ...WING_FUNCTIONS, wrongAboutWingInCorner, letteringOfSignIn,
-  isOverSignIn, seatOf, wingInWindow, storyFillsWindow, isFlyingAlone, framesPass, wingsAtStop, placesWhileStanding, noteWing, watchWing,
+  isOverSignIn, seatOf, wingInWindow, storyFillsWindow, isFlyingAlone, framesPass, shareAcrossWindowAt, wingsAtStop, placesWhileStanding, noteWing, watchWing,
 ];
 
 function condition(call, scope = START) {
@@ -203,6 +211,16 @@ function flyingAlongTests(onPhone) {
       await untilWingSitsInCorner(tab, "Unten angekommen");
       assertOneWingAtMost(await walk(places.toReversed()), "Hinauf");
       await untilWingSitsOnName(tab, "Wieder oben");
+    }));
+
+  test("Auf dem Weg vom Startbildschirm zur Geschichte gleitet der Flügel an Telefon und Kopf vorbei und springt nirgends zur Seite", () =>
+    onPhone({ touch: false }, async (tab) => {
+      await untilWingSitsOnName(tab, "Nach dem Laden");
+      const story = await tab.evaluate(`document.querySelector('${STORY}').getBoundingClientRect().top + scrollY`);
+      const shares = [];
+      for (let stop = 0; stop < STOPS_ON_THE_WAY; stop += 1) shares.push(await ask(tab, `shareAcrossWindowAt(${(story * stop) / STOPS_ON_THE_WAY})`));
+      const leap = Math.max(...shares.slice(1).map((share, stop) => Math.abs(share - shares[stop])));
+      assert.ok(leap <= CALM_SHARE_OF_WINDOW, `Der Flügel springt um ${Math.round(leap * PERCENT)} % der Fensterbreite zur Seite, erwartet sind höchstens ${CALM_SHARE_OF_WINDOW * PERCENT} %`);
     }));
 
   test("Hält man den Finger kurz vor dem Schutz still, bleibt der Flügel dort sichtbar und fast auf der Stelle", () =>
