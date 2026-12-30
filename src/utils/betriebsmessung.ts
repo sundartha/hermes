@@ -449,11 +449,8 @@ export function zaehleWerkzeugaufruf({ werkzeug, ergebnis, assistent }: Werkzeug
   fangeFehler("werkzeugaufruf", () => werkzeugZaehler?.add(1, { werkzeug, ergebnis, assistent }));
 }
 
-function anweisungsMessung(meter: Meter): Beenden {
+function anweisungsMessung(meter: Meter): void {
   anweisungsZaehler = meter.createCounter(NAMEN.datenbankanweisungen);
-  return () => {
-    anweisungsZaehler = null;
-  };
 }
 
 export function zaehleDatenbankanweisung(): void {
@@ -519,8 +516,8 @@ export function schalteScharf({ meter, poolZustand, warteschlangeZustand, leitun
     const beendeSpeichern = speichernMessung(meter);
     const beendeWartezeit = wartezeitMessung(meter);
     const beendeWerkzeuge = werkzeugMessung(meter);
-    const beendeAnweisungen = anweisungsMessung(meter);
     const beendeEventloop = eventloopMessung(meter);
+    anweisungsMessung(meter);
     fristenRundeMessung(meter);
     poolMessung(meter, poolZustand);
     warteschlangeMessung(meter, warteschlangeZustand);
@@ -533,7 +530,6 @@ export function schalteScharf({ meter, poolZustand, warteschlangeZustand, leitun
       beendeSpeichern();
       beendeWartezeit();
       beendeWerkzeuge();
-      beendeAnweisungen();
       beendeEventloop();
     };
   });
