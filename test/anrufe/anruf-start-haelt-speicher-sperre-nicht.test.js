@@ -23,8 +23,8 @@ Object.assign(process.env, {
   CONSULT_ENABLED: "false",
   METRICS_ENABLED: "false",
 });
-const { oeffneFassadeAufPglite } = await import("../pg-helpers.js");
-const { speicher, db } = await oeffneFassadeAufPglite();
+const { oeffneFassadeAufTestdatenbank } = await import("../pg-helpers.js");
+const { speicher, db } = await oeffneFassadeAufTestdatenbank();
 const { withConfigNamespaces } = await import("../config-namespaces-helper.js");
 const { makeCallRoutes } = await import("../../src/anrufe/routen/api-calls.ts");
 

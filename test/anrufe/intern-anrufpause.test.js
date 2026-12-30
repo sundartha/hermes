@@ -13,7 +13,7 @@ import {
 import { makeInternAnrufpauseRoutes } from "../../src/routes/intern-anrufpause.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mitRoutenServer } from "./routen-server.js";
-import { nummernIn, oeffneFassadeAufPglite, starteHermesAufTestdatenbank, warteBis } from "../pg-helpers.js";
+import { nummernIn, oeffneFassadeAufTestdatenbank, starteHermesAufTestdatenbank, warteBis } from "../pg-helpers.js";
 import { kundeKommtVomTestSelbst } from "../helpers/mandant-aufloesen.js";
 
 const HTTP_OK = 200;
@@ -55,7 +55,7 @@ const DATENORDNER = fs.mkdtempSync(path.join(os.tmpdir(), "intern-anrufpause-"))
 const { config } = await import("../../src/config.ts");
 Object.assign(config.server, { dataDir: DATENORDNER, webDistDir: path.join(DATENORDNER, "web") });
 config.auth.deployToken = TOKEN;
-const { speicher, db } = await oeffneFassadeAufPglite();
+const { speicher, db } = await oeffneFassadeAufTestdatenbank();
 const { buildApp } = await import("../../src/app.js");
 const { mitTexterzeugung } = await import("../helpers/texterzeugung.js");
 const { mitAbrechnungsverfolgung } = await import("../helpers/abrechnungsverfolgung.js");

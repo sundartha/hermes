@@ -1,6 +1,6 @@
 import test, { before } from "node:test";
 import assert from "node:assert/strict";
-import { neuePglite } from "../pglite-helfer.js";
+import { neueTestdatenbank } from "../testdatenbank.js";
 
 const MANDATE = {
   decide_freely: "Termin an einem Werktag zwischen 9 und 12 Uhr, bis 60 Euro",
@@ -15,7 +15,7 @@ before(async () => {
 });
 
 async function makePgTestStore() {
-  const db = await neuePglite();
+  const db = await neueTestdatenbank();
   const runner = {
     withClient: (fn) => fn({ query: (t, p) => db.query(t, p), exec: (sql) => db.exec(sql) }),
   };

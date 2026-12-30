@@ -77,9 +77,9 @@ const helfer = await import("../helpers.js");
 const { seedCall, seedState, schalteNebenkanaeleAb } = helfer;
 const MANDANT = seedCall().tenantId;
 schalteNebenkanaeleAb();
-const { makePgTestStore, oeffneFassadeAufPglite, warteBis } = await import("../pg-helpers.js");
-const { saeeBestand } = await import("../gemeinsam/pglite-bestand.js");
-const { speicher: store, db } = await oeffneFassadeAufPglite();
+const { makePgTestStore, oeffneFassadeAufTestdatenbank, warteBis } = await import("../pg-helpers.js");
+const { saeeBestand } = await import("../gemeinsam/testdatenbank-bestand.js");
+const { speicher: store, db } = await oeffneFassadeAufTestdatenbank();
 await saeeBestand(
   db,
   seedState({

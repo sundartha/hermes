@@ -1,10 +1,10 @@
-import { neuePglite } from "../pglite-helfer.js";
+import { neueTestdatenbank } from "../testdatenbank.js";
 
 let db = null;
 
 const AUFTRAEGE = {
   async oeffnen() {
-    db = await neuePglite();
+    db = await neueTestdatenbank();
   },
   abfragen: async ({ text }) => (await db.query(text)).rows,
   ausfuehren: async ({ text }) => {

@@ -7,7 +7,7 @@ import { mitAbfrage } from "../gemeinsam/abfragen-zaehlen.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { starteSelfServiceApp } from "../gemeinsam/self-service-app.js";
 import { KONTINGENT_JE_TARIF } from "../helpers/freie-minuten.js";
-import { fuegeBestandszeileEin } from "../gemeinsam/pglite-bestand.js";
+import { fuegeBestandszeileEin } from "../gemeinsam/testdatenbank-bestand.js";
 import { startRouterApp } from "../operator-route-app.js";
 import { makePgStore, makePgTestStore } from "../pg-helpers.js";
 

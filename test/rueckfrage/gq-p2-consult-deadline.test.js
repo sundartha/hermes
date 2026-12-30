@@ -39,8 +39,8 @@ async function vorbereiten() {
   process.env.CONSULT_ENABLED = "true";
   process.env.ASSISTANT_CONTEXT_ENABLED = "true";
   ({ config } = await import("../../src/config.ts"));
-  const { oeffneFassadeAufPglite } = await import("../pg-helpers.js");
-  ({ speicher: store, db } = await oeffneFassadeAufPglite());
+  const { oeffneFassadeAufTestdatenbank } = await import("../pg-helpers.js");
+  ({ speicher: store, db } = await oeffneFassadeAufTestdatenbank());
   await db.query("UPDATE tenant SET owner_name = $2 WHERE id = $1", [BOOTSTRAP_TENANT_ID, "Jonas Beispiel"]);
   defaults = await import("../../src/begriffe/rueckfrage.ts");
   inCall = await import("../../src/consult/in-call.ts");

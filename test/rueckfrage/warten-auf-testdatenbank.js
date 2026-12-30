@@ -9,13 +9,13 @@ export const FRAGEN = ["Passt Donnerstag um zehn?"];
 const RUHIGE_RUNDEN = 5;
 
 Object.assign(process.env, pgSpeicherUmgebung("postgres://attrappe.invalid/hermes"));
-const { pgliteAlsRolleOhneSuperuser } = await import("../pg-helpers.js");
-const { poolAufPglite, sqlWieHermes } = await import("../abrechnung/server-mit-testdatenbank.js");
-poolAufPglite(await pgliteAlsRolleOhneSuperuser());
+const { testdatenbankAlsRolleOhneSuperuser } = await import("../pg-helpers.js");
+const { poolAufTestdatenbank, sqlWieHermes } = await import("../abrechnung/server-mit-testdatenbank.js");
+poolAufTestdatenbank(await testdatenbankAlsRolleOhneSuperuser());
 
 export const datenbank = { ausgeliehen: 0, offen: 0 };
-const PglitePool = pg.Pool;
-pg.Pool = class GezaehlterPool extends PglitePool {
+const TestdatenbankPool = pg.Pool;
+pg.Pool = class GezaehlterPool extends TestdatenbankPool {
   async connect() {
     datenbank.ausgeliehen += 1;
     datenbank.offen += 1;

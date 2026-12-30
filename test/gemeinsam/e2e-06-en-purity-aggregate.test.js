@@ -12,7 +12,7 @@ import { makeCallFinish } from "../../src/anrufe/eingang.ts";
 import { signValue, makeWebAuthRoutes } from "../../src/kundenkonto/web-auth.js";
 import express from "express";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { gateRejectionTextsAufPglite, mcpErrorTexts } from "../gemeinsam/ausgelieferte-ablehnungen.js";
+import { gateRejectionTextsAufTestdatenbank, mcpErrorTexts } from "../gemeinsam/ausgelieferte-ablehnungen.js";
 
 const TENANT_EN = "t_e2e06_en";
 
@@ -74,7 +74,7 @@ test("Sprachreinheit: germanLeakCount ueber sechs Kanaele ist 0 fuer einen EN-Te
   leaksOf("summarySms", sms[0] || "", leaks);
   leaksOf("notificationTitle", notify[0] || "", leaks);
 
-  leaksOf("gateRejectionLiterals", (await gateRejectionTextsAufPglite()).join(" "), leaks);
+  leaksOf("gateRejectionLiterals", (await gateRejectionTextsAufTestdatenbank()).join(" "), leaks);
   leaksOf("mcpErrorLiterals", (await mcpErrorTexts()).join(" "), leaks);
 
   const app = express();

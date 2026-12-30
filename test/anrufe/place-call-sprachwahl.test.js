@@ -8,7 +8,7 @@ import { TELNYX_TEST_PEER_NUMBER, seedState } from "../helpers.js";
 import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { vorspannMandanten } from "../gemeinsam/vorspann-fahrzeug.js";
-import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
+import { initInhaltAufTestdatenbank } from "./init-inhalt-testdatenbank.js";
 
 const { callLocaleOf } = elevenlabsOutbound();
 
@@ -54,7 +54,7 @@ async function rufeAn(kunde, optionen) {
   return JSON.parse(antwort).callId;
 }
 
-const vorspannInit = async (kunde, optionen) => initInhaltAufPglite(srv, { callId: await rufeAn(kunde, optionen) });
+const vorspannInit = async (kunde, optionen) => initInhaltAufTestdatenbank(srv, { callId: await rufeAn(kunde, optionen) });
 
 const anrufeVon = async (kunde) => (await srv.leseSpeicher()).calls.filter(({ tenantId }) => tenantId === kunde.id);
 const sprachenDerAnrufe = async (kunde) => (await anrufeVon(kunde)).map(({ language }) => language);
@@ -66,7 +66,7 @@ describe("P4a-A: der Sprachwunsch ueber die echte HTTP-Route", () => {
     const kunde = mandanten.naechster();
     const callId = await rufeAn(kunde, { language: "fr" });
     assert.equal(wahlenVon(kunde).length, 1);
-    const inhalt = await initInhaltAufPglite(srv, { callId });
+    const inhalt = await initInhaltAufTestdatenbank(srv, { callId });
     assert.deepEqual(await sprachenDerAnrufe(kunde), ["fr"]);
     assert.equal(inhalt.conversation_config_override.agent.language, "fr");
   });

@@ -13,7 +13,7 @@ import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { eineZeile, tabelle } from "../helpers/abfragen-tabelle.js";
 import { artJobs, ladeLasttest, spieltEin, VON_HAND } from "../helpers/lasttest-reihe.js";
 import { GRUEN, laeuft, ROT, runnerUmgebung } from "../helpers/workflow-ausdruck.js";
-import { neuePgliteMitAbfragestatistik } from "../pglite-helfer.js";
+import { neueTestdatenbankMitAbfragestatistik } from "../testdatenbank.js";
 import { STAGING_ARTEN } from "../../scripts/last/arten.mjs";
 import { oeffneBestandDatenbank, zaehleBestand } from "../../scripts/last/bestand-datenbank.mjs";
 import { K6_GESTARTET, starteLauf } from "./staging-welt.js";
@@ -85,7 +85,7 @@ function oeffnerFuer(adresse, { rolle, stoere, liefere = (antwort) => antwort, m
 const verschiedene = (nummer, name) => `SELECT ${"1, ".repeat(nummer)}2 AS ${name}`;
 
 async function mitStatistik() {
-  const db = await neuePgliteMitAbfragestatistik();
+  const db = await neueTestdatenbankMitAbfragestatistik();
   return { db, adresse: await db.adresse() };
 }
 

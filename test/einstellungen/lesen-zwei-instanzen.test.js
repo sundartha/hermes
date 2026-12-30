@@ -5,7 +5,7 @@ import { eigeneNummerVerbinden } from "../helpers/eigene-nummer-verbinden.js";
 import {
   BOOTSTRAP_TENANT_ID,
   makePgStore,
-  pgliteAlsRolleOhneSuperuser,
+  testdatenbankAlsRolleOhneSuperuser,
   warteBis,
 } from "../pg-helpers.js";
 import { makeReadRoutes } from "../../src/anrufe/routen/api-read.ts";
@@ -118,7 +118,7 @@ function haengendesLesen() {
 }
 
 test("Kriterium 7: GET /api/self-service/state auf B liefert nach einer Aenderung auf A die neuen Werte", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const runner = runnerFuer(db);
   const a = await mitMandant(db, runner);
   await a.updateSettings(TENANT_ID, { agentName: "Alt" });
@@ -136,7 +136,7 @@ test("Kriterium 7: GET /api/self-service/state auf B liefert nach einer Aenderun
 });
 
 test("Kriterium 7: GET /api/state auf B liefert nach einer Aenderung auf A die neuen Werte", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const runner = runnerFuer(db);
   const a = await mitMandant(db, runner);
   await a.updateSettings(TENANT_ID, { agentName: "Alt" });
@@ -162,7 +162,7 @@ test("Kriterium 7: GET /api/state auf B liefert nach einer Aenderung auf A die n
 });
 
 test("Kriterium 6: Sprache einer veralteten Instanz folgt der Datenbank (Nachstellung #3305, Fall 2)", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const runner = runnerFuer(db);
   const a = await instanz(runner);
   await a.updateSettings(BOOTSTRAP_TENANT_ID, { agentName: "Alt" });
@@ -173,7 +173,7 @@ test("Kriterium 6: Sprache einer veralteten Instanz folgt der Datenbank (Nachste
 });
 
 test("Kriterium 9: scheitert das Lesen, gelten alle Rechte-Felder als false, der alte Stand gilt nicht, das Log meldet es und der naechste Leser heilt", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   let lesenKaputt = false;
   const runner = runnerFuer(db, async (text) => {
     if (lesenKaputt && KUNDE_ODER_EINSTELLUNGEN_LESEN.test(text)) throw new Error("Datenbank weg");
@@ -215,7 +215,7 @@ test("Kriterium 9: scheitert das Lesen, gelten alle Rechte-Felder als false, der
 });
 
 test("Kriterium 9: haengt das Lesen, bricht es nach der Frist ab und der Leser bekommt abgeschaltete Rechte", async (t) => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const lesen = haengendesLesen();
   const runner = runnerFuer(db, lesen.vorQuery);
   const a = await instanz(runner);
@@ -244,7 +244,7 @@ test("Kriterium 9: haengt das Lesen, bricht es nach der Frist ab und der Leser b
 });
 
 test("Kriterium 11: POST /api/self-service/settings prueft die Nur-Abschalten-Felder gegen den Stand der Datenbank", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const runner = runnerFuer(db);
   const a = await mitMandant(db, runner);
   await a.updateSettings(TENANT_ID, { allowBankData: true });
@@ -265,7 +265,7 @@ test("Kriterium 11: POST /api/self-service/settings prueft die Nur-Abschalten-Fe
 });
 
 test("Kriterium 11: ist der Stand nicht lesbar, wird ein true fuer ein Nur-Abschalten-Feld abgelehnt", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   let lesenKaputt = false;
   const runner = runnerFuer(db, async (text) => {
     if (lesenKaputt && KUNDE_LESEN.test(text)) throw new Error("Datenbank weg");
@@ -294,7 +294,7 @@ test("Kriterium 11: ist der Stand nicht lesbar, wird ein true fuer ein Nur-Absch
 });
 
 test("Kriterium 11: ist der Stand nicht lesbar, wird ein gesendetes false fuer ein Nur-Abschalten-Feld trotzdem gespeichert", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   let lesenKaputt = false;
   const runner = runnerFuer(db, async (text) => {
     if (lesenKaputt && KUNDE_LESEN.test(text)) throw new Error("Datenbank weg");
@@ -321,7 +321,7 @@ test("Kriterium 11: ist der Stand nicht lesbar, wird ein gesendetes false fuer e
 });
 
 test("Kunde ohne hinterlegten Namen: GET /api/self-service/state nennt als Inhaber des Agenten einen leeren Text", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const runner = runnerFuer(db);
   const store = await mitMandant(db, runner);
   const app = await startApp(store, runner);
@@ -334,7 +334,7 @@ test("Kunde ohne hinterlegten Namen: GET /api/self-service/state nennt als Inhab
 });
 
 test("Einstellungen speichern: das Audit nennt geaenderte und abgelehnte Felder, ein Strich steht fuer keine", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const runner = runnerFuer(db);
   const store = await mitMandant(db, runner);
   const audits = [];

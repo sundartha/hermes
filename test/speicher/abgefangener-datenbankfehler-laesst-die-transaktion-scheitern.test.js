@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { inEigenerTransaktion, makePortalStore } from "../../src/store/eingang.js";
-import { neuePglite } from "../pglite-helfer.js";
+import { neueTestdatenbank } from "../testdatenbank.js";
 
 const KUNDE = "t_abgefangener_fehler";
 const GRUND = "Die Testnotiz muss sofort sichtbar sein";
@@ -20,7 +20,7 @@ const WEGE = [
 ];
 
 async function datenbankMitNotizen() {
-  const db = await neuePglite();
+  const db = await neueTestdatenbank();
   await db.exec("CREATE TABLE notiz (text text PRIMARY KEY)");
   return db;
 }

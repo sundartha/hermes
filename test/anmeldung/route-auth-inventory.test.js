@@ -411,8 +411,8 @@ test("Routen-Inventar: die echte App gibt /intern/status Konfiguration und Speic
   kontext.after(() => {
     config.auth.statusToken = vorherigerSchluessel;
   });
-  const { oeffneFassadeAufPglite } = await import("../pg-helpers.js");
-  const { speicher } = await oeffneFassadeAufPglite();
+  const { oeffneFassadeAufTestdatenbank } = await import("../pg-helpers.js");
+  const { speicher } = await oeffneFassadeAufTestdatenbank();
   const app = await buildAppFor({ ...inventoryDeps(), store: speicher });
   const [ohneSchluessel, mitSchluessel] = await mitRoutenServer(app, async (basis) => [
     await withSilencedConsole(() => abrufMitFrist(`${basis}${STATUS_PATH}`)),

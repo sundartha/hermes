@@ -7,7 +7,7 @@ import { tenantIdForSubject } from "../../src/begriffe/mandant.ts";
 import { operatorAuthPassThrough } from "../operator-route-app.js";
 import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { makePgStoreMitSperre, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
+import { makePgStoreMitSperre, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 const ZEILE_SQL = `SELECT idp_subject FROM tenant WHERE id = $1`;
 
@@ -28,7 +28,7 @@ async function instanz(runner) {
   return speicher;
 }
 
-const gemeinsam = await pgliteAlsRolleOhneSuperuser();
+const gemeinsam = await testdatenbankAlsRolleOhneSuperuser();
 await instanz(runnerFuer(gemeinsam));
 let laufendeNummer = 0;
 

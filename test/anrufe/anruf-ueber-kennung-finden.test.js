@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { test } from "node:test";
 
-import { makePgStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
+import { makePgStore, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 const KUNDE_A = "t_kennung_a";
 const KUNDE_B = "t_kennung_b";
@@ -32,7 +32,7 @@ async function instanzAuf(runner) {
 }
 
 async function zweiInstanzenUndZweiKunden() {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const runner = nurEineVerbindung(db);
   const a = await instanzAuf(runner);
   for (const kunde of [KUNDE_A, KUNDE_B]) {

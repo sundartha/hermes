@@ -16,7 +16,7 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { beinLegtAuf, starteSchaltbarenAnbieter } from "../gemeinsam/vorspann-fahrzeug.js";
 import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { calleeVon, elVon, meldePfad } from "./el-bein-attrappe.js";
-import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
+import { initInhaltAufTestdatenbank } from "./init-inhalt-testdatenbank.js";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 const ZEITGRENZE_MS = 120_000;
@@ -127,7 +127,7 @@ async function gebrueckterAnruf(t, { srv, befehle, wahlen }) {
   const res = await placeCall(srv);
   assert.equal(res.status, HTTP_OK, "Vorbedingung: der Anruf muss ueberhaupt starten");
   const { callId } = await res.json();
-  await initInhaltAufPglite(srv, { callId, agentId: `agent_${KENNUNG}` });
+  await initInhaltAufTestdatenbank(srv, { callId, agentId: `agent_${KENNUNG}` });
   await srv.warteBis(t, () => befehle.some((befehl) => befehl.endsWith("-el")), [wahlen]);
   await sendeEreignis(srv, { callId, typ: "call.playback.ended", bein: calleeVon(callId), status: "completed" });
   await sendeEreignis(srv, { callId, typ: "call.answered", bein: elVon(callId) });

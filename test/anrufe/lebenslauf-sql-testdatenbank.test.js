@@ -4,7 +4,7 @@ import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { nowSeconds } from "../helpers.js";
-import { makePgStore, pgliteAlsRolleOhneSuperuser, warteBis } from "../pg-helpers.js";
+import { makePgStore, testdatenbankAlsRolleOhneSuperuser, warteBis } from "../pg-helpers.js";
 import { postgresAenderungen } from "./hermes-mit-postgres.js";
 import { mitInstanzHinterDatenbankRelais } from "./instanzen-auf-echtem-postgres.js";
 
@@ -52,7 +52,7 @@ async function zeile(db, tenantId, callId) {
 }
 
 test("LEBENSLAUF-1: markAnswered steht nach dem Warten in der Datenbank, nur einmal, und eine zweite Instanz sieht es", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const a = await mitKunden(db);
   const b = await neueInstanz(db);
   const call = await legeAn(a);
@@ -66,7 +66,7 @@ test("LEBENSLAUF-1: markAnswered steht nach dem Warten in der Datenbank, nur ein
 });
 
 test("LEBENSLAUF-3: recordAnsweredUnclearReason steht in der Datenbank und bleibt beim zweiten Aufruf beim ersten Wert", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const a = await mitKunden(db);
   const call = await legeAn(a);
   await a.recordAnsweredUnclearReason(call.id, "stille");
@@ -75,7 +75,7 @@ test("LEBENSLAUF-3: recordAnsweredUnclearReason steht in der Datenbank und bleib
 });
 
 test("LEBENSLAUF-4: endCallRecord schliesst einmal ab und laesst offene Rueckfragen verfallen", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const a = await mitKunden(db);
   const call = await legeAn(a);
   await a.emitConsult(call.id, ["Passt Donnerstag?"]);
@@ -92,7 +92,7 @@ test("LEBENSLAUF-4: endCallRecord schliesst einmal ab und laesst offene Rueckfra
 });
 
 test("LEBENSLAUF-5: setCallEndedAt schreibt den genannten Endzeitpunkt, und ein Standardaufruf endet mit completed", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const a = await mitKunden(db);
   const eins = await legeAn(a);
   await a.setCallEndedAt(eins.id, "completed", SPAETER);
@@ -106,7 +106,7 @@ test("LEBENSLAUF-5: setCallEndedAt schreibt den genannten Endzeitpunkt, und ein 
 });
 
 test("LEBENSLAUF-6: Mandant Fremd sieht die Zeile nicht, auch wenn die Verbindung mit fremdem Kontext schreibt", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const a = await mitKunden(db);
   const call = await legeAn(a);
   await setzeKontext(db, FREMD);
@@ -116,7 +116,7 @@ test("LEBENSLAUF-6: Mandant Fremd sieht die Zeile nicht, auch wenn die Verbindun
 });
 
 test("LEBENSLAUF-7: ein Schreibfehler wirft und laesst den Anruf unveraendert", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const a = await mitKunden(db);
   const call = await legeAn(a);
   await a.markAnswered(call.id);
@@ -133,14 +133,14 @@ test("LEBENSLAUF-7: ein Schreibfehler wirft und laesst den Anruf unveraendert", 
 });
 
 test("LEBENSLAUF-8: ein unbekannter Anruf liefert wie bisher nichts und schreibt nichts", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const a = await mitKunden(db);
   assert.equal(await a.markAnswered("call_unbekannt"), null);
   assert.equal(await a.endCallRecord("call_unbekannt"), null);
 });
 
 test("LEBENSLAUF-9: eine Instanz mit altem Stand ueberschreibt weder Abheben, Grund noch Ende einer anderen Instanz", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const a = await mitKunden(db);
   const b = await neueInstanz(db);
   const call = await legeAn(a);
@@ -160,7 +160,7 @@ test("LEBENSLAUF-9: eine Instanz mit altem Stand ueberschreibt weder Abheben, Gr
 });
 
 test("LEBENSLAUF-13: scheitert das Schreiben, laesst jede Anrufart ihre Felder auf der Zeile unveraendert", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const a = await mitKunden(db);
   const eins = await legeAn(a);
   const drei = await legeAn(a);

@@ -7,7 +7,7 @@ before(async () => {
   ({ makePgTestStore } = await import(".././pg-helpers.js"));
 });
 
-test("Fassade pg.js (pglite) exportiert tenantContext, leerer Owner-Fallback (P2b)", async () => {
+test("Fassade pg.js (Testdatenbank) exportiert tenantContext, leerer Owner-Fallback (P2b)", async () => {
   const { store } = await makePgTestStore();
   assert.equal(
     typeof store.tenantContext,
@@ -17,7 +17,7 @@ test("Fassade pg.js (pglite) exportiert tenantContext, leerer Owner-Fallback (P2
   assert.equal((await store.tenantContext(BOOTSTRAP_TENANT_ID)).ownerName, "");
 });
 
-test("Fassade pg.js (pglite) exportiert seedBootstrapNumber -> Bestandsnummer routbar", async () => {
+test("Fassade pg.js (Testdatenbank) exportiert seedBootstrapNumber -> Bestandsnummer routbar", async () => {
   const { store } = await makePgTestStore();
   const E164 = "+13125550199";
   assert.equal((await store.numberRecordByE164(E164))?.tenantId ?? null, null, "vor dem Seed routet die Nummer nicht");
@@ -29,7 +29,7 @@ test("Fassade pg.js (pglite) exportiert seedBootstrapNumber -> Bestandsnummer ro
   );
 });
 
-test("Fassade pg.js (pglite) exportiert usageOf und liefert nie undefined", async () => {
+test("Fassade pg.js (Testdatenbank) exportiert usageOf und liefert nie undefined", async () => {
   const { store } = await makePgTestStore();
   assert.equal(typeof store.usageOf, "function", "pg.usageOf fehlt (Re-Export-Landmine)");
   assert.ok(await store.usageOf(BOOTSTRAP_TENANT_ID), "Owner-Bucket vorhanden");

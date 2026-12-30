@@ -33,7 +33,7 @@ const HTTP_BAD_GATEWAY = 502;
 const NUMMER_EINGEREIHT = { ok: true, wert: { reason: "queued" } };
 const ABRECHNUNG_NICHT_ERREICHBAR = { error: "billing_unavailable" };
 
-const [{ config }, { wireWebLogin }, { installGlobalMiddleware }, webAuth, { oeffneFassadeAufPglite }, { sendBootstrapAlertSms }] =
+const [{ config }, { wireWebLogin }, { installGlobalMiddleware }, webAuth, { oeffneFassadeAufTestdatenbank }, { sendBootstrapAlertSms }] =
   await importNachUmgebung(
     { VOICE_TARIFF_DEFAULT_CENTS: "6" },
     () => import("../../src/config.ts"),
@@ -181,7 +181,7 @@ async function kundeAnmelden(db, runner, { sub, stripeKunde }) {
 const protokoll = [];
 
 async function hermesStarten() {
-  const { speicher, db } = await oeffneFassadeAufPglite();
+  const { speicher, db } = await oeffneFassadeAufTestdatenbank();
   assert.ok(speicher.stripeEreignisRegister, "Testaufbau: der Speicher wie im Betrieb bringt das Register mit");
   const runner = runnerAuf(db);
   const cookie = await kundeAnmelden(db, runner, { sub: KUNDE_SUB, stripeKunde: STRIPE_KUNDE });

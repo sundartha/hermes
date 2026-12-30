@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { starteHermesMitPglite } from "../abrechnung/server-mit-testdatenbank.js";
+import { starteHermesImTestprozess } from "../abrechnung/server-mit-testdatenbank.js";
 import {
   SWEEP_FINGERABDRUCK,
   abweichendeLeitung,
@@ -12,7 +12,7 @@ const ANGELEGT_AM = "2026-12-02T10:00:00.000Z";
 const GEPRUEFT_AM = "2026-12-03T11:00:00.000Z";
 const SCHREIBFEHLER = "Testaufbau: gesperrt";
 
-const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "" });
+const laufendesHermes = await starteHermesImTestprozess({ alarmPostfach: "" });
 const { legeNummernAn } = await import("../pg-helpers.js");
 const store = await import("../../src/store/eingang.js");
 

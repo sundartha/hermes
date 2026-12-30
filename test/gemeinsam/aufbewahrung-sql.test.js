@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { makePgStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
+import { makePgStore, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 const KUNDE = "t_auf_kunde";
 const FREMD = "t_auf_fremd";
@@ -25,7 +25,7 @@ function runnerFuer(db, vorQuery = () => {}, vorVerbindung = async () => {}) {
 }
 
 async function aufbau(vorQuery, vorVerbindung) {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const roh = makePgStore(runnerFuer(db));
   await roh.init();
   for (const id of [KUNDE, FREMD]) {

@@ -4,9 +4,9 @@ import express from "express";
 import { once } from "node:events";
 import { abrufMitFrist } from "./antwortfrist.mjs";
 import { eigeneNummerVerbinden } from "../helpers/eigene-nummer-verbinden.js";
-import { makePgStoreMitSperre, oeffneFassadeAufPglite } from "../pg-helpers.js";
+import { makePgStoreMitSperre, oeffneFassadeAufTestdatenbank } from "../pg-helpers.js";
 
-const { speicher: store, db } = await oeffneFassadeAufPglite();
+const { speicher: store, db } = await oeffneFassadeAufTestdatenbank();
 
 async function zweiteInstanz() {
   const speicher = makePgStoreMitSperre({

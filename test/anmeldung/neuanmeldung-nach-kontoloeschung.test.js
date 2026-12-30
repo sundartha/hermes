@@ -28,10 +28,10 @@ const ALT = "t_alt_geloescht";
 const ALT_KUNDE = "cus_alt_geloescht";
 const ALT_NUMMER = "+4930555000991";
 
-let config, wireWebLogin, installGlobalMiddleware, webAuth, makePgStoreMitSperre, pgliteAlsRolleOhneSuperuser, withStripeStub, steuereTestUhr, jetztMs;
+let config, wireWebLogin, installGlobalMiddleware, webAuth, makePgStoreMitSperre, testdatenbankAlsRolleOhneSuperuser, withStripeStub, steuereTestUhr, jetztMs;
 
 before(async () => {
-  [{ config }, { wireWebLogin }, { installGlobalMiddleware }, webAuth, { makePgStoreMitSperre, pgliteAlsRolleOhneSuperuser }, { steuereTestUhr, jetztMs }] = await importNachUmgebung(
+  [{ config }, { wireWebLogin }, { installGlobalMiddleware }, webAuth, { makePgStoreMitSperre, testdatenbankAlsRolleOhneSuperuser }, { steuereTestUhr, jetztMs }] = await importNachUmgebung(
     { VOICE_TARIFF_DEFAULT_CENTS: "6" },
     () => import("../../src/config.ts"),
     () => import("../../src/wiring/web-login.js"),
@@ -196,7 +196,7 @@ test("K9: nach der Löschung meldet sich dieselbe E-Mail-Adresse mit neuer WorkO
   const anbieter = anbieterAttrappe();
   await withStripeStub(anbieter.fetch, async () => {
     stelleUhr(START);
-    const db = await pgliteAlsRolleOhneSuperuser();
+    const db = await testdatenbankAlsRolleOhneSuperuser();
     const runner = { withClient: (fn) => fn({ query: (t, p) => db.query(t, p), exec: (sql) => db.exec(sql) }) };
     const store = makePgStoreMitSperre(runner);
     await store.init();

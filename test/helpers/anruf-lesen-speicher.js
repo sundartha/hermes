@@ -1,6 +1,6 @@
 import { EventEmitter } from "node:events";
 
-import { makePgStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
+import { makePgStore, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 export const ANRUFZEILE_LESEN_SQL = "SELECT * FROM call WHERE id = $1";
 const ANRUFER = "+4915112347859";
@@ -23,7 +23,7 @@ export async function instanzAuf(db) {
 }
 
 export async function datenbankMitKunde(kunde) {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   await instanzAuf(db);
   await alsKunde(db, kunde);
   await db.query(`INSERT INTO tenant (id, status, idp_subject) VALUES ($1, 'active', $1)`, [kunde]);

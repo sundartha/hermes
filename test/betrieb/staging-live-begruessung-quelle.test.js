@@ -4,7 +4,7 @@ import { after, before, test } from "node:test";
 import { initBindungsKoerper } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { EL_OUTBOUND_SCHLUESSEL_BEISPIEL, VERGLEICH_ELEVENLABS_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
-import { initInhaltAufPglite } from "../anrufe/init-inhalt-pglite.js";
+import { initInhaltAufTestdatenbank } from "../anrufe/init-inhalt-testdatenbank.js";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import {
   EL_INBOUND_ACCESS_BOOT_ENV,
@@ -94,7 +94,7 @@ async function ausgehenderStart({ seite, srv }, sprache) {
     body: JSON.stringify({ to: "+4915112340095", objective: "Termin vereinbaren", opening_sentence: satzAusAuftrag("Termin vereinbaren", sprache), language: sprache }),
   });
   const { callId } = await gestartet.json();
-  const inhalt = await initInhaltAufPglite(srv, { callId, agentId: seite.ELEVENLABS_AGENT_ID });
+  const inhalt = await initInhaltAufTestdatenbank(srv, { callId, agentId: seite.ELEVENLABS_AGENT_ID });
   const { language, first_message } = inhalt.conversation_config_override.agent;
   return { language, first_message, eroeffnung: inhalt.dynamic_variables.eroeffnung_gesagt };
 }

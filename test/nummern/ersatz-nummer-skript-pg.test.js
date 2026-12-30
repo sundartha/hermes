@@ -8,7 +8,7 @@ import { BASE_ENV } from "../helpers.js";
 import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
 import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { BOOTSTRAP_TENANT_ID, makePgStoreMitSperre } from "../pg-helpers.js";
-import { neuePglite } from "../pglite-helfer.js";
+import { neueTestdatenbank } from "../testdatenbank.js";
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const FREMD = "fremd-a";
@@ -31,7 +31,7 @@ async function instanz(db) {
 }
 
 async function aufbau({ mitSpur }) {
-  const db = await neuePglite();
+  const db = await neueTestdatenbank();
   await db.exec("CREATE ROLE migrations_rolle NOLOGIN NOSUPERUSER NOBYPASSRLS CREATEROLE; GRANT CREATE ON SCHEMA public TO migrations_rolle; SET ROLE migrations_rolle;");
   await instanz(db);
   for (const [mandant, alt, neu] of [[BOOTSTRAP_TENANT_ID, ALT, NEU], [FREMD, FREMD_ALT, FREMD_NEU]]) {

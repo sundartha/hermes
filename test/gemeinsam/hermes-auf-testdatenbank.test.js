@@ -10,7 +10,7 @@ import { vorspannSeedNummer } from "./vorspann-fahrzeug.js";
 const HTTP_OK = 200;
 const HTTP_WEITERLEITUNG = 302;
 const HTTP_NICHT_GEFUNDEN = 404;
-const WORKOS_BASIS = "https://workos.hermes-pglite.invalid";
+const WORKOS_BASIS = "https://workos.hermes-testdatenbank.invalid";
 const MANDANTEN = Object.freeze(["tenant_a", "tenant_b", "tenant_c"]);
 const ANFRAGEN_JE_MANDANT = 21;
 const WIEDERHOLUNGEN = 20;

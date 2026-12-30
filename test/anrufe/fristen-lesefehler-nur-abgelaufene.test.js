@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { pgliteAenderungen } from "../gemeinsam/pglite-instanz.js";
+import { testdatenbankAenderungen } from "../gemeinsam/testdatenbank-instanz.js";
 import { fristBootPgStarten } from "./frist-boot-pg-aufbau.mjs";
 
 const MANDANT = "t_lesefehler_nur_abgelaufene";
@@ -49,7 +49,7 @@ test("Kriterium 7: bei nicht lesbarer Frist endet nur der abgelaufene Anruf, ein
     const call = await store.leseCallUngebunden(abgelaufen.id);
     return call?.status === "completed" && Boolean(call.billedAt);
   };
-  await warteBis(t, { quellen: [pgliteAenderungen] }, beendetUndAbgerechnet);
+  await warteBis(t, { quellen: [testdatenbankAenderungen] }, beendetUndAbgerechnet);
   const lesefehlerBisEnde = fehlerzeilen.filter((eintrag) => eintrag === LESEFEHLER_ZEILE).length;
   assert.equal((await store.leseCallUngebunden(laeuft.id)).status, "active");
   assert.deepEqual(aufgelegt, [CARRIER_ID]);

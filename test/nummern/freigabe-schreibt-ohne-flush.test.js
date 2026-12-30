@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { starteHermesMitPglite } from "../abrechnung/server-mit-testdatenbank.js";
+import { starteHermesImTestprozess } from "../abrechnung/server-mit-testdatenbank.js";
 
 const alteNummer = (nr) => `+491579998${String(nr).padStart(4, "0")}`;
 const ersatzNummer = (nr) => `+1202558${String(nr).padStart(4, "0")}`;
 
-const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "" });
+const laufendesHermes = await starteHermesImTestprozess({ alarmPostfach: "" });
 const { config } = await import("../../src/config.ts");
 const store = await import("../../src/store/eingang.js");
 const { runNummerntausch } = await import("../../src/nummern/eingang.ts");

@@ -3,14 +3,14 @@ import assert from "node:assert/strict";
 
 import { abrufMitFrist } from "./antwortfrist.mjs";
 import { appOhneAbhaengigkeiten } from "./app-ohne-abhaengigkeiten.js";
-import { oeffneFassadeAufPglite } from "../pg-helpers.js";
+import { oeffneFassadeAufTestdatenbank } from "../pg-helpers.js";
 
 const HTTP_OK = 200;
 const HTTP_SERVICE_UNAVAILABLE = 503;
 const POOL_STAU_MS = 300_000;
 
 const { config } = await import("../../src/config.ts");
-const { speicher } = await oeffneFassadeAufPglite();
+const { speicher } = await oeffneFassadeAufTestdatenbank();
 
 async function healthzDerApp(t, zusatz) {
   const basis = await appOhneAbhaengigkeiten(t, { config, audit: () => {}, ...zusatz });

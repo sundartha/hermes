@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { BOOTSTRAP_TENANT_ID, migrationenStarten, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, migrationenStarten, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
 import { datenbankVorDemAusrollen } from "./datenbank-vor-dem-ausrollen.js";
 
 const ZEITGRENZE = { timeout: 120_000 };
@@ -26,7 +26,7 @@ async function alsVerwalter({ db, hermes }, sql) {
 }
 
 async function datenbankMitAltemZugang(t) {
-  const db = await datenbankVorDemAusrollen(t, LETZTE_MIGRATION_DAVOR, pgliteAlsRolleOhneSuperuser);
+  const db = await datenbankVorDemAusrollen(t, LETZTE_MIGRATION_DAVOR, testdatenbankAlsRolleOhneSuperuser);
   const { rows } = await db.query("SELECT current_user AS hermes, current_database() AS name");
   const [{ hermes, name }] = rows;
   await alsVerwalter({ db, hermes }, `CREATE ROLE ${ROLLE} NOLOGIN; GRANT CREATE ON DATABASE "${name}" TO ${hermes};`);

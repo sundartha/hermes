@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { OWNER_TEST_FIRST_NAME, OWNER_TEST_LAST_NAME, mcpPost, readRpcMessage, seedState, toolCall } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
+import { initInhaltAufTestdatenbank } from "./init-inhalt-testdatenbank.js";
 
 const HTTP_OK = 200;
 const HTTP_BAD_REQUEST = 400;
@@ -71,7 +71,7 @@ async function perMcp(srv, briefing) {
 }
 
 async function hintergrundImAnrufstart(srv, callId) {
-  const start = await initInhaltAufPglite(srv, { callId });
+  const start = await initInhaltAufTestdatenbank(srv, { callId });
   return start.dynamic_variables.background;
 }
 

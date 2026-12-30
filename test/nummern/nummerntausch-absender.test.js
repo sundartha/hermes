@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { starteHermesMitPglite, vorspannBelegFelder, LOGIN_SUB } from "../abrechnung/server-mit-testdatenbank.js";
+import { starteHermesImTestprozess, vorspannBelegFelder, LOGIN_SUB } from "../abrechnung/server-mit-testdatenbank.js";
 
 const HTTP_OK = 200;
 const HTTP_BAD_GATEWAY = 502;
@@ -14,7 +14,7 @@ const ERSATZ_NUMMERN = ["+12025550141", "+12025550142", "+12025550143"];
 const MONATSBELEG = "number_month";
 
 process.env.OUTAGE_ALERT_WINDOW_MS = "0";
-const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "", vorspannWahlAbgelehnt: true, anrufwegWaermen: true });
+const laufendesHermes = await starteHermesImTestprozess({ alarmPostfach: "", vorspannWahlAbgelehnt: true, anrufwegWaermen: true });
 const { config } = await import("../../src/config.ts");
 const store = await import("../../src/store/eingang.js");
 const { legeMandantAn, legeNummernAn } = await import("../pg-helpers.js");

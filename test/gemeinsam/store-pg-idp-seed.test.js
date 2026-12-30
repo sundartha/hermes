@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { neuePglite } from "../pglite-helfer.js";
+import { neueTestdatenbank } from "../testdatenbank.js";
 import { config } from "../../src/config.ts";
 import { KYC_LEVEL } from "../../src/begriffe/mandant.ts";
 import { makePgStore, BOOTSTRAP_TENANT_ID } from "../../src/store/pg.js";
@@ -54,7 +54,7 @@ async function dbIdpSubject(db) {
 const eintraege = async (db) => (await db.query("SELECT wert FROM test_anmeldung_eintraege")).rows.map(({ wert }) => wert);
 
 async function datenbankNachErstemStart() {
-  const db = await neuePglite();
+  const db = await neueTestdatenbank();
   await starte(db, "");
   await db.exec(EINTRAEGE_MITZAEHLEN);
   return db;

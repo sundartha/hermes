@@ -6,7 +6,7 @@ import { runNummerntausch } from "../../src/nummern/eingang.ts";
 import { andereInstanzSchreibtZuerst, haeltZeilenGesperrt, stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { nummerEinfuegen, tauschspurEinfuegen } from "../helpers/nummern-in-datenbank.js";
-import { makePgStoreMitSperre, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
+import { makePgStoreMitSperre, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 const GRENZE = { timeout: 20_000 };
 const KUNDE = "t_tausch_db";
@@ -98,7 +98,7 @@ async function serverStarten(runner) {
 async function datenbankMitAlterNummer(t) {
   t.mock.method(console, "log", () => {});
   t.mock.method(console, "error", () => {});
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const runner = runnerOhneVerschraenkteTransaktionen(db);
   await makePgStoreMitSperre(runner).init();
   const sql = (text) => db.query(text);

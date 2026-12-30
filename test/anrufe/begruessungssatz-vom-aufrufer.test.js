@@ -5,7 +5,7 @@ import { after, before, test } from "node:test";
 import { OWNER_TEST_FIRST_NAME, OWNER_TEST_LAST_NAME, mcpPost, readRpcMessage, seedState, toolCall } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
+import { initInhaltAufTestdatenbank } from "./init-inhalt-testdatenbank.js";
 
 const HTTP_OK = 200;
 const ZEITGRENZE_MS = 120_000;
@@ -131,7 +131,7 @@ async function perMcp(srv, satz) {
 const modellAnfragenZurAnlasszeile = () => modell.anfragen.filter((roh) => roh.includes(MODELL_WERKZEUG));
 
 async function vorspannText(srv, callId) {
-  const start = await initInhaltAufPglite(srv, { callId });
+  const start = await initInhaltAufTestdatenbank(srv, { callId });
   return start.dynamic_variables.eroeffnung_gesagt;
 }
 

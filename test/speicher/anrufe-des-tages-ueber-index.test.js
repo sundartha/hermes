@@ -4,7 +4,7 @@ import { mock, test } from "node:test";
 import { jetztMs, steuereTestUhr } from "../../src/utils/zeitquelle.ts";
 import { knoten } from "../gemeinsam/abfrageplan.js";
 import { SYSTEM_LESER } from "../gemeinsam/system-leser.js";
-import { oeffneFassadeAufPglite } from "../pg-helpers.js";
+import { oeffneFassadeAufTestdatenbank } from "../pg-helpers.js";
 
 const ZEITGRENZE = { timeout: 180_000 };
 const ANRUFE_AUS_20_TAGEN = `INSERT INTO call (id, tenant_id, stream_token, direction, status, started_at)
@@ -13,7 +13,7 @@ const ANRUFE_AUS_20_TAGEN = `INSERT INTO call (id, tenant_id, stream_token, dire
   FROM generate_series(1, 20000) AS n`;
 
 test("Bei 20.000 Anrufen findet Hermes die Anrufe des Tages über den Index auf ihrem Beginn, ohne alle Anrufe zu lesen", ZEITGRENZE, async () => {
-  const { speicher, db } = await oeffneFassadeAufPglite();
+  const { speicher, db } = await oeffneFassadeAufTestdatenbank();
   await db.query("INSERT INTO tenant (id, status) SELECT 'kunde-' || n, 'active' FROM generate_series(0, 1998) AS n");
   await db.query(ANRUFE_AUS_20_TAGEN);
   await db.query("ANALYZE call");

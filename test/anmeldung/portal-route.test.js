@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
-import { neuePglite } from "../pglite-helfer.js";
+import { neueTestdatenbank } from "../testdatenbank.js";
 import { applySchema, seedDefaults } from "../../src/db/migrate.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { SESSION_COOKIE_NAME, webAuth, makeAccounts, makeSessions, signValue } from "../../src/kundenkonto/web-auth.js";
@@ -11,7 +11,7 @@ import { get } from "../gemeinsam/testserver-anfrage.mjs";
 const SECRET = "portal-route-secret-0123456789";
 
 async function setup() {
-  const db = await neuePglite();
+  const db = await neueTestdatenbank();
   const q = (t, p) => db.query(t, p);
   await applySchema({ query: q, exec: (s) => db.exec(s) });
   await q(`SELECT set_config('app.current_tenant', $1, false)`, [BOOTSTRAP_TENANT_ID]);

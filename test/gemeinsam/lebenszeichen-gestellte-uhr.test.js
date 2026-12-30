@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { starteLebenszeichen } from "../../src/betrieb/eingang.ts";
 import { warteBis } from "../pg-helpers.js";
-import { neuePglite } from "../pglite-helfer.js";
+import { neueTestdatenbank } from "../testdatenbank.js";
 import { pgSpeicherKonfiguration } from "./pg-start-umgebung.js";
 
 const ZEITGRENZE_MS = 120_000;
@@ -41,7 +41,7 @@ function gestellteUhr() {
 }
 
 async function pgSpeicher() {
-  const db = await neuePglite();
+  const db = await neueTestdatenbank();
   return pgSpeicherKonfiguration(await db.adresse());
 }
 

@@ -5,8 +5,8 @@ const MANDANT_GESPERRT = "t_6811_a";
 const MANDANT_DANACH = "t_6811_b";
 const SPERRE = "test_sperre_6811";
 
-const { starteHermesMitPglite } = await import("../abrechnung/server-mit-testdatenbank.js");
-const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "postfach@abgleich.invalid", ohneStartanruf: true });
+const { starteHermesImTestprozess } = await import("../abrechnung/server-mit-testdatenbank.js");
+const laufendesHermes = await starteHermesImTestprozess({ alarmPostfach: "postfach@abgleich.invalid", ohneStartanruf: true });
 const { OHNE_EL_ZUGANG, withConfigNamespaces } = await import("../config-namespaces-helper.js");
 const speicher = await import("../../src/store/eingang.js");
 const { legeNummernAn } = await import("../pg-helpers.js");

@@ -158,7 +158,7 @@ function warteschlange() {
   };
 }
 
-function wieVonPglite(antwort) {
+function wieVonTestdatenbank(antwort) {
   let affectedRows = 0;
   return [antwort].flat().map(({ command, rowCount, rows, fields }) => {
     if (ZAEHLT_ALS_AENDERUNG.has(command)) affectedRows += rowCount;
@@ -357,7 +357,7 @@ function abfragenAn(sitzung, vorJeder) {
       const { verbindung } = sitzung;
       const uebersetzt = anfrageFuerServer(anfrage, verbindung);
       await uhrStellen(sitzung);
-      return wieVonPglite(await absenden(verbindung, uebersetzt, onNotice));
+      return wieVonTestdatenbank(await absenden(verbindung, uebersetzt, onNotice));
     });
   const query = async (text, werte = [], { rowMode, onNotice } = {}) => (await senden({ text, values: werte, rowMode, queryMode: "extended" }, onNotice))[0];
   return {

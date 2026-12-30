@@ -49,9 +49,9 @@ async function umgebungAufbauen() {
 
   process.env.ANTHROPIC_BASE_URL = `http://127.0.0.1:${server.address().port}`;
   process.env.ANTHROPIC_API_KEY = "test-c1-key";
-  const { oeffneFassadeAufPglite } = await import("../pg-helpers.js");
-  const { saeeBestand } = await import("./pglite-bestand.js");
-  const { speicher, db } = await oeffneFassadeAufPglite();
+  const { oeffneFassadeAufTestdatenbank } = await import("../pg-helpers.js");
+  const { saeeBestand } = await import("./testdatenbank-bestand.js");
+  const { speicher, db } = await oeffneFassadeAufTestdatenbank();
   await saeeBestand(
     db,
     seedState({

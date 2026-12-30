@@ -8,7 +8,7 @@ import {
   passendeLeitung,
   sweepeLeitungen,
 } from "../gemeinsam/trunk-sweep-lauf.js";
-import { makePgStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
+import { makePgStore, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 const KUNDE = "t_beleg_kunde";
 const NEUER_KUNDE = "t_beleg_neu";
@@ -21,7 +21,7 @@ const ANDERER_FINGERABDRUCK = "fp_vor_dem_wechsel";
 const OHNE_BELEG = { zeitpunkt: null, fingerabdruck: null };
 
 async function datenbank() {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const runner = {
     withClient: (arbeit) => arbeit({ query: (text, werte) => db.query(text, werte), exec: (sql) => db.exec(sql) }),
   };

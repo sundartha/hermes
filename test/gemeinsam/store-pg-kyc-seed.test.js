@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { neuePglite } from "../pglite-helfer.js";
+import { neueTestdatenbank } from "../testdatenbank.js";
 import { makePgStore, BOOTSTRAP_TENANT_ID } from "../../src/store/pg.js";
 import { KYC_LEVEL } from "../../src/begriffe/mandant.ts";
 
@@ -15,7 +15,7 @@ async function dbKycLevel(db) {
 }
 
 test("pg: init() heilt den Owner auf id_verified, persistiert + idempotent re-hydriert", async () => {
-  const db = await neuePglite();
+  const db = await neueTestdatenbank();
   const store = makePgStore(runnerFor(db));
   await store.init();
   assert.equal(await store.kycReached(BOOTSTRAP_TENANT_ID, KYC_LEVEL.CARD), true, "Owner passiert KYC");
@@ -28,7 +28,7 @@ test("pg: init() heilt den Owner auf id_verified, persistiert + idempotent re-hy
 });
 
 test("pg: explizit gesetztes kyc_level (card) wird vom Boot-Seed NICHT ueberschrieben", async () => {
-  const db = await neuePglite();
+  const db = await neueTestdatenbank();
   const store = makePgStore(runnerFor(db));
   await store.init();
   await store.setKycLevel(BOOTSTRAP_TENANT_ID, KYC_LEVEL.CARD);

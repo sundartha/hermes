@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
 import { makeCallFinish } from "../../src/anrufe/eingang.ts";
-import { legeAnrufeAn, makePgStoreMitSperre, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
+import { legeAnrufeAn, makePgStoreMitSperre, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
 import { bisAngehalten, ohneZuWarten } from "../gemeinsam/speicher-mit-haltestellen.js";
 import { markeSaeen, markenLesen } from "../gemeinsam/ausfall-speicher.js";
 
@@ -114,7 +114,7 @@ function runnerMitHaltbaremAnruf(db) {
   };
 }
 
-const db = await pgliteAlsRolleOhneSuperuser();
+const db = await testdatenbankAlsRolleOhneSuperuser();
 const runner = runnerMitHaltbaremAnruf(db);
 const a = makePgStoreMitSperre(runner);
 await a.init();

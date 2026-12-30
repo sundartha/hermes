@@ -2,13 +2,13 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { mitKurzerFrist } from "../gemeinsam/kurze-antwortfrist.mjs";
-import { starteHermesMitPglite } from "./server-mit-testdatenbank.js";
+import { starteHermesImTestprozess } from "./server-mit-testdatenbank.js";
 
 const ZEITGRENZE = { timeout: 120_000 };
 const HTTP_OK = 200;
 const RUNDEN_FUER_EINEN_ABBRUCH = 20;
 
-const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "" });
+const laufendesHermes = await starteHermesImTestprozess({ alarmPostfach: "" });
 
 const naechsteRunde = () => new Promise((fertig) => setImmediate(fertig));
 

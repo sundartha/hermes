@@ -2,12 +2,12 @@ import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { BASE_ENV } from "../helpers.js";
-import { pgliteAenderungen } from "../gemeinsam/pglite-instanz.js";
+import { testdatenbankAenderungen } from "../gemeinsam/testdatenbank-instanz.js";
 import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { setzeFrist } from "../gemeinsam/frist-setzen.js";
 import { sitzungsSperre } from "../gemeinsam/sitzungs-sperre.js";
-import { aufraeumenVormerken, vorlage } from "../pglite-helfer.js";
-import { poolAufPglite, serverImportieren, zwischenAusleihen } from "../abrechnung/server-mit-testdatenbank.js";
+import { aufraeumenVormerken, vorlage } from "../testdatenbank.js";
+import { poolAufTestdatenbank, serverImportieren, zwischenAusleihen } from "../abrechnung/server-mit-testdatenbank.js";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 
 const MANDANT = "t_uebergabe_boot";
@@ -33,7 +33,7 @@ async function datenbankAnlegen(storeHolen) {
     GRANT CREATE, USAGE ON SCHEMA public TO uebergabe_boot_app;
     SET ROLE uebergabe_boot_app;`);
   const ausleihen = sitzungsSperre();
-  poolAufPglite(db, { ausleihen });
+  poolAufTestdatenbank(db, { ausleihen });
   return zwischenAusleihen(db, ausleihen);
 }
 
@@ -103,7 +103,7 @@ test("Kriterium 6: scheitert die Umleitung eines Anrufs, den dieser Prozess nie 
   assert.ok(anfragen.some((anfrage) => anfrage.url === `${BASE_ENV.PUBLIC_URL}/voice/el-rueckfall?callId=${ANRUF}&quelle=frist`), JSON.stringify(anfragen));
   await warteBis(
     t,
-    { quellen: [pgliteAenderungen] },
+    { quellen: [testdatenbankAenderungen] },
     async () => (await imMandanten(db, "SELECT 1 FROM anruf_frist WHERE call_id = $1 AND art = 'uebergabe'", [ANRUF])).length === 0,
   );
 });

@@ -6,7 +6,7 @@ import { vorspannMandanten } from "../gemeinsam/vorspann-fahrzeug.js";
 import { seedState } from "../helpers.js";
 import { PORTUGIESISCH, starteBegruessungsUebersetzer } from "../helpers/begruessung-uebersetzer.js";
 import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
-import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
+import { initInhaltAufTestdatenbank } from "./init-inhalt-testdatenbank.js";
 
 const HTTP_OK = 200;
 const GRUND_PT = "Estou a ligar para marcar uma consulta.";
@@ -47,7 +47,7 @@ describe("Übersetzte Begrüßung: Wer pt wählt, bekommt pt, egal in welches La
       });
       const text = await antwort.text();
       assert.equal(antwort.status, HTTP_OK, text);
-      const inhalt = await initInhaltAufPglite(srv, { callId: JSON.parse(text).callId, signal: t.signal });
+      const inhalt = await initInhaltAufTestdatenbank(srv, { callId: JSON.parse(text).callId, signal: t.signal });
       const gesagt = inhalt.dynamic_variables.eroeffnung_gesagt;
       assert.equal(inhalt.conversation_config_override.agent.language, "pt", "Sprache, die der Agent spricht");
       assert.ok(gesagt.startsWith(PT_BEGINN), `die Begrüßung kommt auf pt: ${gesagt}`);

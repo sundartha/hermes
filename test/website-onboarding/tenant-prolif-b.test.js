@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { neuePglite } from ".././pglite-helfer.js";
+import { neueTestdatenbank } from ".././testdatenbank.js";
 import { makePgStore } from "../../src/store/pg.js";
 import { makeAccounts } from "../../src/kundenkonto/web-auth.js";
 import { tenantIdForSubject } from "../../src/begriffe/mandant.ts";
@@ -16,7 +16,7 @@ const SUB_2 = "u2";
 const TENANT_1 = tenantIdForSubject(SUB_1);
 
 test("tenant-prolif-b: nach einem Neustart loest der gemergte sub2 ueber die Datenbank kanonisch auf", async () => {
-  const db = await neuePglite();
+  const db = await neueTestdatenbank();
   const boot = makePgStore(runnerFor(db));
   await boot.init();
   const accounts = makeAccounts(runnerFor(db));
@@ -34,7 +34,7 @@ test("tenant-prolif-b: nach einem Neustart loest der gemergte sub2 ueber die Dat
 });
 
 test("tenant-prolif-b: ein Login nach dem Start ist ohne Neustart und ohne Bindung im Speicher aufloesbar (kein Race)", async () => {
-  const db = await neuePglite();
+  const db = await neueTestdatenbank();
   const store = makePgStore(runnerFor(db));
   await store.init();
   const accounts = makeAccounts(runnerFor(db));
@@ -45,7 +45,7 @@ test("tenant-prolif-b: ein Login nach dem Start ist ohne Neustart und ohne Bindu
 });
 
 test("tenant-prolif-b: Onboard-Guard-Bedingung - mandantZuAnmeldung(gemergt) != tenantIdForSubject", async () => {
-  const db = await neuePglite();
+  const db = await neueTestdatenbank();
   const boot = makePgStore(runnerFor(db));
   await boot.init();
   const accounts = makeAccounts(runnerFor(db));
@@ -63,7 +63,7 @@ test("tenant-prolif-b: Onboard-Guard-Bedingung - mandantZuAnmeldung(gemergt) != 
 });
 
 test("checkSubAlreadyMerged: gemergter Zweit-sub -> 409 + Kennung sub_already_merged (blockt den Zweit-Tenant-Kauf)", async () => {
-  const db = await neuePglite();
+  const db = await neueTestdatenbank();
   const boot = makePgStore(runnerFor(db));
   await boot.init();
   const accounts = makeAccounts(runnerFor(db));
@@ -80,7 +80,7 @@ test("checkSubAlreadyMerged: gemergter Zweit-sub -> 409 + Kennung sub_already_me
 });
 
 test("checkSubAlreadyMerged: Primaer-sub (canonical === tenantId) -> null (kein falscher 409)", async () => {
-  const db = await neuePglite();
+  const db = await neueTestdatenbank();
   const boot = makePgStore(runnerFor(db));
   await boot.init();
   const accounts = makeAccounts(runnerFor(db));

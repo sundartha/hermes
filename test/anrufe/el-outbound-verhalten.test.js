@@ -6,7 +6,7 @@ import { BOOTSTRAP_TENANT_ID, starteHermesAufTestdatenbank } from "../pg-helpers
 import { TELNYX_TEST_OWNER_NUMBER, seedState } from "../helpers.js";
 import { abrufOhnePool } from "../gemeinsam/abruf-ohne-pool.mjs";
 import { EL_R5_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
-import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
+import { initInhaltAufTestdatenbank } from "./init-inhalt-testdatenbank.js";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 const HTTP_OK = 200;
@@ -104,7 +104,7 @@ async function mitVorspann({ env = {} }, lauf) {
 async function vorspannInit(srv, koerper) {
   const antwort = await rufe(srv, koerper);
   assert.equal(antwort.status, HTTP_OK, JSON.stringify(antwort.body));
-  return initInhaltAufPglite(srv, { callId: antwort.body.callId });
+  return initInhaltAufTestdatenbank(srv, { callId: antwort.body.callId });
 }
 
 async function einAnruf(optionen, koerper) {

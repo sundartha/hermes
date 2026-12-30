@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import express from "express";
 import { schalteNebenkanaeleAb, EL_OUTBOUND_CONFIG } from "../helpers.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
-import { legeMandantAn, makePgTestStore, oeffneFassadeAufPglite } from "../pg-helpers.js";
+import { legeMandantAn, makePgTestStore, oeffneFassadeAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mitSperreGelesen } from "../gemeinsam/sperre-gelesen-attrappe.js";
 import { vorspannDiAttrappe, vorspannKonfig, vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
@@ -31,7 +31,7 @@ let makeCallRoutes;
 
 before(async () => {
   schalteNebenkanaeleAb();
-  await oeffneFassadeAufPglite();
+  await oeffneFassadeAufTestdatenbank();
   ({ makeCallRoutes } = await import("../../src/anrufe/routen/api-calls.ts"));
 });
 

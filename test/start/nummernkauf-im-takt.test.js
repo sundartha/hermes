@@ -2,8 +2,8 @@ import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { BASE_ENV } from "../helpers.js";
-import { aufraeumenVormerken, vorlage } from "../pglite-helfer.js";
-import { poolAufPglite, serverImportieren } from "../abrechnung/server-mit-testdatenbank.js";
+import { aufraeumenVormerken, vorlage } from "../testdatenbank.js";
+import { poolAufTestdatenbank, serverImportieren } from "../abrechnung/server-mit-testdatenbank.js";
 import { starteNachbau } from "../gemeinsam/nachbau.js";
 import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 
@@ -34,7 +34,7 @@ async function datenbankAnlegen(storeHolen) {
   await db.exec(`CREATE ROLE kauf_takt_app NOSUPERUSER NOBYPASSRLS CREATEROLE;
     GRANT CREATE, USAGE ON SCHEMA public TO kauf_takt_app;
     SET ROLE kauf_takt_app;`);
-  poolAufPglite(db);
+  poolAufTestdatenbank(db);
   return db;
 }
 

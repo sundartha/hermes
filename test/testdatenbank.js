@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 
 import { angehalteneZeit, jetztMs, monotonMs } from "../src/utils/zeitquelle.ts";
-import { abfragenZaehlendeHuelle, abwartenBisNichtsMehrLaeuft } from "./gemeinsam/pglite-instanz.js";
+import { abfragenZaehlendeHuelle, abwartenBisNichtsMehrLaeuft } from "./gemeinsam/testdatenbank-instanz.js";
 import { echteZeitMs, testdatenbankenAufPostgres } from "./gemeinsam/postgres-datenbank.js";
 import { testkostenZaehler } from "./testkosten.js";
 
@@ -81,7 +81,7 @@ export function aufraeumenVormerken(storeHolen) {
   };
 }
 
-export function neuePglite() {
+export function neueTestdatenbank() {
   return aufraeumenVormerken()(LEERE_VORLAGE);
 }
 
@@ -94,8 +94,8 @@ async function abfragestatistikEinschalten(db) {
   await db.exec(`SET ${ABFRAGESTATISTIK}.track = 'top'`);
 }
 
-export async function neuePgliteMitAbfragestatistik() {
-  const db = await neuePglite();
+export async function neueTestdatenbankMitAbfragestatistik() {
+  const db = await neueTestdatenbank();
   await abfragestatistikEinschalten(db);
   return db;
 }

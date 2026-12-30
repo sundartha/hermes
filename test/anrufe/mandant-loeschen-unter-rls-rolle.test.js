@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { BOOTSTRAP_TENANT_ID, makePgStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, makePgStore, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 const KUNDE = "t_loeschen_kunde";
 const ANDERER = "t_loeschen_anderer";
@@ -37,7 +37,7 @@ async function anzahl(db, tabelle, tenantId) {
 }
 
 test("LOESCHEN-RLS-1: unter einer Rolle ohne RLS-Umgehung und fremdem Kontext zaehlt und entfernt eraseTenantData die Anrufe des Kunden, die eines anderen bleiben", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const store = makePgStore(runnerFuer(db));
   await store.init();
   await mandantMitAnrufen(db, KUNDE, { call_k1: ["a", "b"], call_k2: ["c"] });

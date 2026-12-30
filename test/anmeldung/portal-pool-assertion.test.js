@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import pg from "pg";
 import { fehlerausgabeVon, fehlerausgabeVonAsync } from "../gemeinsam/fehlerausgabe.js";
-import { neuePglite } from "../pglite-helfer.js";
+import { neueTestdatenbank } from "../testdatenbank.js";
 import { createPortalRunner } from "../../src/kundenkonto/eingang.ts";
 import { makePortalStore } from "../../src/store/eingang.js";
 import { portalPoolOptionen } from "../../src/utils/pg-pool.ts";
@@ -169,7 +169,7 @@ test("B8-Portal: der Pool der Anmeldung loggt verlorene Leerlauf-Verbindungen st
 });
 
 test("Portal-Pool: echte Datenbankrolle app_user mit NOBYPASSRLS -> kein Fehler", async () => {
-  const db = await neuePglite();
+  const db = await neueTestdatenbank();
   await db.exec(`CREATE ROLE app_user NOLOGIN NOBYPASSRLS;`);
   await db.query(`SET ROLE app_user`);
   try {

@@ -7,8 +7,8 @@ const FEHLERTEXT = { error: "persistence_failed" };
 const PRIVATE_NUMMER = "+4917312345690";
 
 
-const { starteHermesMitPglite, LOGIN_SUB } = await import("../abrechnung/server-mit-testdatenbank.js");
-const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "postfach@onboard.invalid", ohneStartanruf: true });
+const { starteHermesImTestprozess, LOGIN_SUB } = await import("../abrechnung/server-mit-testdatenbank.js");
+const laufendesHermes = await starteHermesImTestprozess({ alarmPostfach: "postfach@onboard.invalid", ohneStartanruf: true });
 const speicher = await import("../../src/store/eingang.js");
 const { tenantIdForSubject } = await import("../../src/begriffe/mandant.ts");
 

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import express from "express";
 
-import { starteHermesMitPglite } from "../abrechnung/server-mit-testdatenbank.js";
+import { starteHermesImTestprozess } from "../abrechnung/server-mit-testdatenbank.js";
 import { OWNER_TEST_NUMBER } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
@@ -11,7 +11,7 @@ const SID = "v3:6630-h1-ohne-spalten";
 const HTTP_OK = 200;
 const ENTFERNTE_SPALTEN = ["summary_sms_sent_at", "summary_mail_sent_at", "not_placed_mail_sent_at"];
 
-const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "" });
+const laufendesHermes = await starteHermesImTestprozess({ alarmPostfach: "" });
 const { makePgStore } = await import("../pg-helpers.js");
 const { makeReadRoutes } = await import("../../src/anrufe/routen/api-read.ts");
 

@@ -40,7 +40,7 @@ Object.assign(process.env, {
   PLATFORM_SPEND_WARN_PERCENT: "0",
 });
 
-const { starteHermesMitPglite } = await import("../abrechnung/server-mit-testdatenbank.js");
+const { starteHermesImTestprozess } = await import("../abrechnung/server-mit-testdatenbank.js");
 const { warteAuf } = await import("../gemeinsam/instanz-ausgabe.js");
 const { mitVergehendenPausen } = await import("../helpers/pausen-vergehen.js");
 const { starteTelemetrie } = await import("../../src/utils/telemetrie.ts");
@@ -59,7 +59,7 @@ const boot = await mitTelemetrie(starteTelemetrie, async ({ telemetrie, exporte 
     });
   });
   await mitVergehendenPausen(async () => {
-    const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "" });
+    const laufendesHermes = await starteHermesImTestprozess({ alarmPostfach: "" });
     laufendesHermes();
     await warteAuf(() => "Meldung der Preisprobe beim Start", () => sondeGemeldet);
   });

@@ -11,7 +11,7 @@ import { fakeBilling, makeConfigOverrides } from "../helpers.js";
 import { abgleichMitAbos, stripeAbo } from "../helpers/abo-abgleich-mit-liste.js";
 import { BESTELLSTATUS } from "../helpers/telnyx-bestellungen.js";
 import { operatorAuthPassThrough, startRouterApp } from "../operator-route-app.js";
-import { legeNummernAn, makePgStoreMitSperre, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
+import { legeNummernAn, makePgStoreMitSperre, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 const { withConfigOverrides } = makeConfigOverrides(basisKonfiguration);
 export const MANDANT = "t_ausloesen";
@@ -214,7 +214,7 @@ function nummernanlageAnhalten(eingriff) {
 
 export async function aufbau(t, { provisioningEnabled = true, mitMiete = false, mitElevenlabs = false } = {}) {
   for (const art of ["log", "warn", "error"]) t.mock.method(console, art, () => {});
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const allein = nacheinander();
   const imMandanten = (tenantId, arbeit) =>
     allein(async () => {

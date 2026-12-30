@@ -1,10 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { starteHermesMitPglite } from "../abrechnung/server-mit-testdatenbank.js";
+import { starteHermesImTestprozess } from "../abrechnung/server-mit-testdatenbank.js";
 
 const TRIGGER = "number_platform_binding_guard";
 
-const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "" });
+const laufendesHermes = await starteHermesImTestprozess({ alarmPostfach: "" });
 
 async function triggerVorhanden(db) {
   const { rows } = await db.query("SELECT count(*)::int AS anzahl FROM pg_trigger WHERE tgname = $1", [TRIGGER]);

@@ -45,10 +45,10 @@ const MANDANTEN_TABELLEN = [
   "profile",
 ];
 
-let config, wireWebLogin, makePgStoreMitSperre, pgliteAlsRolleOhneSuperuser, withStripeStub, steuereTestUhr, jetztMs, starteTelemetrie;
+let config, wireWebLogin, makePgStoreMitSperre, testdatenbankAlsRolleOhneSuperuser, withStripeStub, steuereTestUhr, jetztMs, starteTelemetrie;
 
 before(async () => {
-  [{ config }, { wireWebLogin }, { makePgStoreMitSperre, pgliteAlsRolleOhneSuperuser }, { steuereTestUhr, jetztMs }, { starteTelemetrie }] = await importNachUmgebung(
+  [{ config }, { wireWebLogin }, { makePgStoreMitSperre, testdatenbankAlsRolleOhneSuperuser }, { steuereTestUhr, jetztMs }, { starteTelemetrie }] = await importNachUmgebung(
     { VOICE_TARIFF_DEFAULT_CENTS: "6" },
     () => import("../../src/config.ts"),
     () => import("../../src/wiring/web-login.js"),
@@ -323,7 +323,7 @@ function mitHermes(aufbau, ablauf) {
   const anbieter = anbieterAttrappe();
   return withStripeStub(anbieter.fetch, async () => {
     stelleUhr(START);
-    const db = await pgliteAlsRolleOhneSuperuser();
+    const db = await testdatenbankAlsRolleOhneSuperuser();
     const hermes = await hermesStarten(db);
     await aufbau(db);
     await hermes.store.init();

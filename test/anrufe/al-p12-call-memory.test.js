@@ -1,15 +1,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { seedState } from "../helpers.js";
-import { oeffneFassadeAufPglite } from "../pg-helpers.js";
-import { saeeBestand } from "../gemeinsam/pglite-bestand.js";
+import { oeffneFassadeAufTestdatenbank } from "../pg-helpers.js";
+import { saeeBestand } from "../gemeinsam/testdatenbank-bestand.js";
 import { defaultSettings } from "../../src/store/eingang.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { selfServicePatch } from "../../src/kundenkonto/self-service.js";
 
 const OWNER = "Jonas Beispiel";
 
-const { db } = await oeffneFassadeAufPglite();
+const { db } = await oeffneFassadeAufTestdatenbank();
 await saeeBestand(db, seedState({ tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: OWNER }] }));
 
 test("AL-P12-1 defaultSettings().allowCallMemory === false", () => {
