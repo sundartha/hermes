@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import pg from "pg";
+
 import { config } from "../../src/config.ts";
-import { abfragefristAnRolleSetzen } from "../../src/db/abfragefrist.ts";
 import { createPortalRunner } from "../../src/kundenkonto/eingang.ts";
 import { echteDatenbank, mitVerbindung, POSTGRES_VARIABLE } from "../gemeinsam/postgres-datenbank.js";
 import { fehlerausgabeVonAsync } from "../gemeinsam/fehlerausgabe.js";
@@ -172,24 +173,26 @@ test("kann Hermes die Abfragefrist beim Start nicht setzen, beendet es sich, sta
 test("hat die Datenbank noch keine Abfragefrist und haelt eine andere Verbindung das Setzen beim Start auf, wartet Hermes darauf hoechstens 30 Sekunden", ZEITGRENZE, async (t) => {
   const db = await echteDatenbank(t);
   if (!db) return;
+  const vorher = await fristNeuerVerbindung(db.adresse);
   const fremder = await db.verbinden();
   await fremder.query(WARTENDE_ABWARTEN_SQL);
   await fremder.query("BEGIN");
   await fremder.query("LOCK TABLE pg_db_role_setting IN SHARE MODE");
-  const verbindung = await db.verbinden();
-  const vorher = await fristAuf(verbindung);
+  const startWartet = fremder.query("SELECT pg_temp.wartende_abwarten(1) AS wartende");
+  const { query } = pg.Client.prototype;
   let fristDerLaufendenAnweisung;
-
-  const setzen = abfragefristAnRolleSetzen({
-    async query(sql, werte) {
-      fristDerLaufendenAnweisung = await fristAuf(verbindung);
-      return verbindung.query(sql, werte);
-    },
+  const mitlesen = t.mock.method(pg.Client.prototype, "query", async function mitFrist(...angaben) {
+    const { rows } = await query.call(this, FRIST_SQL);
+    fristDerLaufendenAnweisung = rows[0].frist;
+    return query.apply(this, angaben);
   });
-  const { rows } = await fremder.query("SELECT pg_temp.wartende_abwarten(1) AS wartende");
+
+  const start = starteSpeicher(db.adresse, () => import("../../src/store/eingang.js?ohne-frist-aufgehalten"));
+  const { rows } = await startWartet;
   const fristBeimWarten = fristDerLaufendenAnweisung;
+  mitlesen.mock.restore();
   await fremder.query("COMMIT");
-  await setzen;
+  await start;
 
   assert.equal(vorher, "0", "Frist vor dem Setzen");
   assert.equal(rows[0].wartende, 1, "wartende Verbindungen");
