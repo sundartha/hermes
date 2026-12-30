@@ -3,6 +3,7 @@ import {
   HTTP_UNAUTHORIZED,
   MS_PER_SECOND,
   anfrage as anfrageNachAussen,
+  fehlerKennung,
   imHintergrund,
   jetztDatum,
   jetztMs,
@@ -642,7 +643,7 @@ async function finishFromConversationOnce({ store, beendeAnruf, terminateAndBill
     await persistProviderResult({ store, callId, conversation, stimmenAnzahlFuer });
   } catch (fehler) {
     if (Reflect.get(Object(fehler), "frist")) throw fehler;
-    console.error(ERGEBNIS_SICHERN_FEHLER, `(call=${callId})`, String(fehler));
+    console.error(ERGEBNIS_SICHERN_FEHLER, `(call=${callId})`, fehlerKennung(fehler));
   }
   const vorlaeufig = ankerFuerPolitik(politik, answeredAnchorOutcome(new Date(nowMs).toISOString(), conversation));
   const { grund, status } = endeEntscheidung(call, vorlaeufig, conversation);
