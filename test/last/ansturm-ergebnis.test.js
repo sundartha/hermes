@@ -1,11 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 
 import * as ansturmErgebnis from "../../scripts/last/ansturm-ergebnis.mjs";
 import * as belegzeilen from "../../scripts/last/ergebnis.js";
+import { laufeMitDateien } from "../../scripts/last/lauf.mjs";
 import { nenntZahl, ressourcenTabelle } from "./ressourcen-welt.js";
 
 const { beschreibeAnsturm, fasseAnsturmZusammen } = ansturmErgebnis;
+const K6_ATTRAPPE = fileURLToPath(new URL("./k6-attrappe.mjs", import.meta.url));
 const angekommen = (wartezeitMs, rufnummerNachMs) => ({ angekommen: true, wartezeitMs, rufnummerNachMs });
 const gescheitert = (schritt, grund) => ({ angekommen: false, schritt, grund });
 const ABGEWIESEN = "abgewiesen (HTTP 429)";
@@ -154,8 +157,8 @@ for (const [fall, belege, kaeufer, erwartet] of [
   });
 }
 
-test("Meldet der Lasttreiber keinen einzigen Käufer, ist die Messung gescheitert und nicht „0 von 3 angekommen“", () => {
-  assert.throws(() => fasseAnsturmZusammen([], 3), /Der Lasttreiber hat keinen der 3 Käufer gemeldet/);
+test("Meldet der Lasttreiber keinen einzigen Käufer, ist die Messung gescheitert und nicht „0 von 3 angekommen“", async () => {
+  await assert.rejects(laufeMitDateien([process.execPath, K6_ATTRAPPE], { kaeufer: 3, ergebnis: { verpassteStarts: 0 } }), /Der Lasttreiber hat keinen der 3 Käufer gemeldet/);
 });
 
 test("Scheitern Käufer, nennt der Text Schritt, Grund und Zahl", () => {

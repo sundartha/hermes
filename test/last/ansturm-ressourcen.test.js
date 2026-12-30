@@ -40,6 +40,7 @@ async function messeAnsturm(t, { takte = [...WAEHREND_DES_KAUFENS, NACH_DEM_KAUF
   t.mock.timers.enable({ apis: ["setInterval", "setTimeout", "Date"], now: LAST_BEGINN });
   const rechner = stelleRechner();
   let jetzt = RUHIG;
+  let vergangenS = 0;
   const container = (waehle, grenzen) => {
     const stand = { cpuMs: 0 };
     return {
@@ -61,7 +62,7 @@ async function messeAnsturm(t, { takte = [...WAEHREND_DES_KAUFENS, NACH_DEM_KAUF
     },
     servermeldungen: { werte: async (kaufphase) => fasseServermeldungenZusammen(MELDUNGEN, { server: 2, ...kaufphase }) },
     ersatz: "http://ersatz.example.invalid",
-    abfrage: ersatzAntwortet ?? (async () => json({ cpu: jetzt.ersatz, cpuAnzahl: 1, offeneAnfragen: 1, unbekanntePfade: [] })),
+    abfrage: async () => (ersatzAntwortet ? ersatzAntwortet(vergangenS) : json({ cpu: jetzt.ersatz, cpuAnzahl: 1, offeneAnfragen: 1, unbekanntePfade: [] })),
     kerne: rechner.lies,
   };
   return mitRessourcenDesNachbaus(quellen, async () => {
@@ -70,6 +71,7 @@ async function messeAnsturm(t, { takte = [...WAEHREND_DES_KAUFENS, NACH_DEM_KAUF
       jetzt = takt;
       rechner.arbeite(TAKT_MS, takt.rechner);
       for (const teil of [...server, datenbank]) teil.arbeite();
+      vergangenS += TAKT_MS / 1000;
       t.mock.timers.tick(TAKT_MS);
       await ruhe();
     }
@@ -121,6 +123,33 @@ for (const [fall, auslastung, grund] of [
 
 test("Gültigkeit des Ansturms: genau 80 % CPU am Ersatz-Server und am Rechner reichen noch aus", async (t) => {
   const { gueltig, grund } = await messeAnsturm(t, { takte: mitLast({ ersatz: 80, rechner: 80 }) });
+  assert.deepEqual({ gueltig, grund }, { gueltig: true, grund: undefined });
+});
+
+const BEREIT = Object.freeze({ cpu: 10, cpuAnzahl: 1, offeneAnfragen: 1, unbekanntePfade: [] });
+const ersatzGestoertNach = (sekunden, stoerung) => async (vergangenS) => (sekunden.includes(vergangenS) ? stoerung() : json(BEREIT));
+
+for (const [fall, ersatzAntwortet, grund] of [
+  ["ist er in einem Messtakt nicht erreichbar, steht 1 im Grund", ersatzGestoertNach([20], scheitert), /Ersatz-Server.*\b1\b/],
+  ["antwortet er in zwei Messtakten mit HTTP 500, steht 2 im Grund", ersatzGestoertNach([10, 30], () => json({}, 500)), /Ersatz-Server.*\b2\b/],
+  ["schickt er in einem Messtakt etwas Unlesbares, steht 1 im Grund", ersatzGestoertNach([30], () => new Response("<html>")), /Ersatz-Server.*\b1\b/],
+  ["antwortet er nie, stehen alle 3 Messtakte der Kaufphase im Grund", scheitert, /Ersatz-Server.*\b3\b/],
+]) {
+  test(`Ohne Antwort des Ersatz-Servers, während Käufer kaufen, ist der Ansturm ungültig: ${fall}`, async (t) => {
+    const { gueltig, grund: genannt, kaeuferBelege } = await messeAnsturm(t, { ersatzAntwortet });
+    assert.equal(gueltig, false, "der Lauf ist ungültig");
+    assert.match(genannt, grund);
+    assert.deepEqual(kaeuferBelege, KAEUFER, "die Zahlen der Käufer bleiben erhalten");
+  });
+}
+
+test("Antwortet der Ersatz-Server erst nach dem letzten Käufer nicht mehr, bleibt der Ansturm gültig", async (t) => {
+  const { gueltig, grund } = await messeAnsturm(t, { ersatzAntwortet: ersatzGestoertNach([40, 50], scheitert) });
+  assert.deepEqual({ gueltig, grund }, { gueltig: true, grund: undefined });
+});
+
+test("Sind alle Käufer vor dem ersten vollen Messtakt fertig, bleibt der Ansturm auch ohne jede Antwort des Ersatz-Servers gültig", async (t) => {
+  const { gueltig, grund } = await messeAnsturm(t, { ersatzAntwortet: scheitert, kaeuferBelege: [{ kaeufer: 0, angekommen: true, wartezeitMs: 0, fertigUm: nach(5) }] });
   assert.deepEqual({ gueltig, grund }, { gueltig: true, grund: undefined });
 });
 
