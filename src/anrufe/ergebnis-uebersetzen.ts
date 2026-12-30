@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { type AnrufMitErgebnis, ergebnisAnsicht, ergebnisMitTexten, ergebnisTexte } from "../begriffe/eingang.ts";
+import { type AnrufMitErgebnis, ergebnisMitTexten, ergebnisTexte } from "../begriffe/eingang.ts";
 import { kiAntwortErfassen } from "../billing/eingang.ts";
 import { config } from "../config.ts";
 import { spracheVon } from "../i18n/eingang.ts";
@@ -31,7 +31,6 @@ interface Auftrag {
   callId: string;
   nach: string;
   texte: string[];
-  zusammenfassung: string;
 }
 
 interface Lauf {
@@ -82,10 +81,7 @@ async function erzeugen(auftrag: Auftrag, sperre: Sperre, schluessel: string): P
     const vorhanden = nurVollstaendig(abgelegt.get(callId), texte);
     if (vorhanden) return vorhanden;
     const uebersetzt = await vomModell(auftrag);
-    if (uebersetzt) {
-      const zusammenfassung = uebersetzt[auftrag.zusammenfassung] ?? "";
-      return await store.ergebnisUebersetzt.ablegen({ tenantId, callId, sprache }, { texte: uebersetzt, zusammenfassung });
-    }
+    if (uebersetzt) return await store.ergebnisUebersetzt.ablegen({ tenantId, callId, sprache }, uebersetzt);
     console.warn(`[ergebnis-uebersetzen] unbrauchbare Antwort (anruf=${callId}, sprache=${sprache})`);
     sperre.setzen(schluessel);
   } catch (err) {
@@ -99,8 +95,7 @@ function auftragFuer(anruf: UebersetzbarerAnruf, tenantId: string, nach: string)
   if (spracheVon(anruf.language) === nach) return null;
   const texte = [...new Set(ergebnisTexte(anruf).map(maskRestrictedText))];
   if (texte.length === 0) return null;
-  const zusammenfassung = maskRestrictedText(ergebnisAnsicht(anruf).result_summary ?? "");
-  return { tenantId, callId: anruf.id, nach, texte, zusammenfassung };
+  return { tenantId, callId: anruf.id, nach, texte };
 }
 
 function eingesetzt<T extends UebersetzbarerAnruf>(anruf: T, uebersetzung: Texte): T {
