@@ -328,23 +328,29 @@ for (const page of ["impressum/index.html", "legal/imprint/index.html"]) {
 }
 
 for (const page of ["agb/index.html", "legal/terms/index.html"]) {
-  for (const { heading, plan, plans } of [
+  for (const { heading, plans } of [
     {
       heading: "Tarife und Vergütung",
-      plan: /(?:Starter|Plus|Pro) zu .+? Gesprächsminuten/g,
-      plans: ["Starter zu 7,99 € je Monat mit 20 Gesprächsminuten", "Plus zu 14,99 € je Monat mit 50 Gesprächsminuten", "Pro zu 27,99 € je Monat mit 100 Gesprächsminuten"],
+      plans: [
+        "Starter zu 7,99 € je Monat",
+        "Plus zu 14,99 € je Monat mit 2,5-mal so viel Gesprächszeit wie Starter",
+        "Pro zu 27,99 € je Monat mit 5-mal so viel Gesprächszeit wie Starter",
+      ],
     },
     {
       heading: "Plans and fees",
-      plan: /(?:Starter|Plus|Pro) at .+? call minutes/g,
-      plans: ["Starter at €7.99 per month with 20 call minutes", "Plus at €14.99 per month with 50 call minutes", "Pro at €27.99 per month with 100 call minutes"],
+      plans: [
+        "Starter at €7.99 per month",
+        "Plus at €14.99 per month with 2.5 times as much talk time as Starter",
+        "Pro at €27.99 per month with 5 times as much talk time as Starter",
+      ],
     },
   ]) {
-    test(`AGB: /${page.replace("/index.html", "")} nennt unter "${heading}" alle drei Tarife mit Preis und Minuten: ${plans.join(", ")}`, () => {
+    test(`AGB: /${page.replace("/index.html", "")} nennt unter "${heading}" alle drei Tarife mit Preis und dem Verhältnis zu Starter, ohne Minutenzahl: ${plans.join(", ")}`, () => {
       const title = [...pageDocument(page).querySelectorAll("main h2")].find((node) => node.textContent.trim() === heading);
       assert.ok(title, `Abschnitt "${heading}" fehlt`);
-      const text = title.nextElementSibling.textContent;
-      assert.deepEqual(text.replace(/\s+/g, " ").match(plan), plans);
+      const items = [...title.nextElementSibling.querySelectorAll("li")].map((item) => item.textContent.replace(/\s+/g, " ").trim());
+      assert.deepEqual(items, plans);
     });
   }
 }

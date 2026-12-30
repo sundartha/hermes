@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { CANCEL_BUTTON_LABEL, CANCEL_BUTTON_LABEL_EN, mehrverbrauch, quotaUsedPercent } from "../src/lib/subscribe.js";
+import { CANCEL_BUTTON_LABEL, CANCEL_BUTTON_LABEL_EN, mehrverbrauch, quotaUsedPercent, talkTimeSentence } from "../src/lib/subscribe.js";
+import { findPlan } from "../src/lib/plans.js";
 import { withLang } from "./lang-helper.js";
 
 test("quotaUsedPercent: verbrauchter Anteil in Prozent, gerundet", () => {
@@ -38,5 +39,18 @@ for (const { lang, talkedMinutes, usedMinutes, sentence } of [
 ]) {
   test(`${lang}: Bei ${talkedMinutes} gesprochenen und ${usedMinutes} verbrauchten Minuten ist der Satz zum Mehrverbrauch „${sentence}“`, () => {
     withLang(lang, () => assert.equal(mehrverbrauch({ talkedMinutes, usedMinutes }), sentence));
+  });
+}
+
+for (const { lang, slug, sentence } of [
+  { lang: "de", slug: "starter", sentence: "Gesprächszeit für jeden Monat" },
+  { lang: "de", slug: "plus", sentence: "2,5-mal so viel Gesprächszeit wie Starter, jeden Monat" },
+  { lang: "de", slug: "business", sentence: "5-mal so viel Gesprächszeit wie Starter, jeden Monat" },
+  { lang: "en", slug: "starter", sentence: "Talk time for every month" },
+  { lang: "en", slug: "plus", sentence: "2.5 times as much talk time as Starter, every month" },
+  { lang: "en", slug: "business", sentence: "5 times as much talk time as Starter, every month" },
+]) {
+  test(`${lang}: Wer den Tarif ${slug} bestellt, liest über seine Gesprächszeit „${sentence}“`, () => {
+    withLang(lang, () => assert.equal(talkTimeSentence(findPlan(slug)), sentence));
   });
 }
