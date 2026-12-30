@@ -59,9 +59,9 @@ test("Ansturm im Nachbau: 3 Käufer kaufen bei zwei Hermes und einer Datenbank i
     assert.deepEqual(einstellungen, [{ SERVER_INSTANCES: "2", QUEUE_BACKEND: "pgboss" }, { SERVER_INSTANCES: "2", QUEUE_BACKEND: "pgboss" }]);
   });
 
-  await t.test("alle 3 kommen in ihrem Konto an, und Hermes weist keine Stripe-Meldung ab", () => {
-    const { kaeufer, angekommen, abgewieseneStripeMeldungen } = ergebnis;
-    assert.deepEqual({ kaeufer, angekommen, abgewieseneStripeMeldungen }, { kaeufer: 3, angekommen: 3, abgewieseneStripeMeldungen: 0 }, lauf.ausgabe);
+  await t.test("alle 3 kommen in ihrem Konto an, und weder Hermes noch der Ersatz-Server weist dabei etwas ab", () => {
+    const { kaeufer, angekommen, abgewieseneStripeMeldungen, abgewieseneStripeAufrufe } = ergebnis;
+    assert.deepEqual({ kaeufer, angekommen, abgewieseneStripeMeldungen, abgewieseneStripeAufrufe }, { kaeufer: 3, angekommen: 3, abgewieseneStripeMeldungen: 0, abgewieseneStripeAufrufe: 0 }, lauf.ausgabe);
   });
 
   await t.test("das Ergebnis nennt Durchschnitt und p95 der Wartezeit nach dem Bezahlen", () => {
@@ -121,6 +121,10 @@ test("Ansturm im Nachbau: 3 Käufer kaufen bei zwei Hermes und einer Datenbank i
     const { RATE_LIMIT_PER_MIN, LOGIN_RATE_LIMIT_PER_MIN } = beobachtung.container.hermes.umgebung;
     assert.deepEqual({ RATE_LIMIT_PER_MIN, LOGIN_RATE_LIMIT_PER_MIN }, { RATE_LIMIT_PER_MIN: undefined, LOGIN_RATE_LIMIT_PER_MIN: undefined }, "ohne eigene Werte gelten die Standardbremsen des Codes");
     assert.deepEqual(beobachtung.ersatzWerte, WERTE_DER_LASTLAEUFE);
+  });
+
+  await t.test("während der Käufe begrenzt der Ersatz-Server die Aufrufe wie Stripe", () => {
+    assert.equal(beobachtung.stripeGrenzen, "echt");
   });
 
   await t.test("danach läuft kein Container und kein Prozess des Aufbaus mehr", () => {

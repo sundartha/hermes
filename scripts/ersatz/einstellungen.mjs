@@ -8,6 +8,7 @@ const STARTWERTE = Object.freeze({
   rueckfrageAnteil: 0,
   gespraechMs: 50_000,
   wartezeiten: "aus",
+  stripeGrenzen: "aus",
   mitschrift: "aus",
 });
 const PROZENT_HOECHSTENS = 100;
@@ -39,14 +40,15 @@ export function liesEinstellungen() {
 const istProzent = (wert) => Number.isFinite(wert) && wert >= 0 && wert <= PROZENT_HOECHSTENS;
 const istGespraechsdauer = (wert) =>
   Number.isFinite(wert) && wert > 0 && wert <= GESPRAECH_HOECHSTENS_MS;
-const istWartezeiten = (wert) => wert === "echt" || wert === "aus";
+const istEchtOderAus = (wert) => wert === "echt" || wert === "aus";
 const istMitschrift = (wert) => wert === "an" || wert === "aus";
 
 const REGELN = new Map([
   ["fehlerquote", istProzent],
   ["rueckfrageAnteil", istProzent],
   ["gespraechMs", istGespraechsdauer],
-  ["wartezeiten", istWartezeiten],
+  ["wartezeiten", istEchtOderAus],
+  ["stripeGrenzen", istEchtOderAus],
   ["mitschrift", istMitschrift],
 ]);
 const istGueltig = ([name, wert]) => REGELN.get(name)?.(wert) ?? false;

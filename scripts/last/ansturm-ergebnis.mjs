@@ -69,7 +69,7 @@ function beschreibeGroesse({ server, datenbank }) {
 
 const ungueltigText = (grund) => `Ungültig: ${grund}`;
 
-export function beschreibeAnsturm({ gueltig, grund, ressourcen, groesse, kaeufer, angekommen, gescheitert, wartezeitMs, rufnummern, dateienJeKaeufer, dateienAusZwischenspeicher, gescheiterteLadevorgaenge, abgewieseneStripeMeldungen }) {
+export function beschreibeAnsturm({ gueltig, grund, ressourcen, groesse, kaeufer, angekommen, gescheitert, wartezeitMs, rufnummern, dateienJeKaeufer, dateienAusZwischenspeicher, gescheiterteLadevorgaenge, abgewieseneStripeMeldungen, abgewieseneStripeAufrufe }) {
   const wartezeit = beschreibe(wartezeitMs, ({ durchschnitt, p95 }) => `Durchschnitt ${alsSekunden(durchschnitt)}, p95 ${alsSekunden(p95)}`);
   const nummern = beschreibe(rufnummern, ({ anzahl, alleNachMs }) =>
     alleNachMs === null ? `${anzahl} von ${angekommen} Käufern haben nach ${NUMMER_FRIST_MIN} Minuten eine Rufnummer` : `alle nach ${alsSekunden(alleNachMs)} ab Beginn der Last`,
@@ -85,6 +85,7 @@ export function beschreibeAnsturm({ gueltig, grund, ressourcen, groesse, kaeufer
     `- Dateien der Website je Käufer: ${dateienJeKaeufer}, davon ${dateienAusZwischenspeicher} wie in der Produktion aus dem Zwischenspeicher und nicht von Hermes`,
     `- Gescheiterte Ladevorgänge: ${gescheiterteLadevorgaenge}`,
     `- Abgewiesene Stripe-Meldungen: ${beschreibe(abgewieseneStripeMeldungen, String)}`,
+    `- Abgewiesene Stripe-Aufrufe: ${beschreibe(abgewieseneStripeAufrufe, String)}`,
     "",
     "## Ressourcen",
     "",

@@ -51,6 +51,11 @@ export const aboDer = (rechnung) => rechnung.parent?.subscription_details?.subsc
 
 const nettoVon = (posten) => posten.reduce((summe, { price, quantity }) => summe + price.unit_amount * quantity, 0);
 
+const stammtAusAbo = (abo) => ({ type: "subscription_details", subscription_details: { subscription: abo.id } });
+
+export const ersteRechnung = (abo) =>
+  rechnungNeu({ customer: abo.customer, parent: stammtAusAbo(abo), billing_reason: "subscription_create", currency: abo.currency, total: nettoVon(abo.items.data) });
+
 function naechsteRechnung(abo, { zeitplan, preisZu }) {
   const [{ current_period_start: beginn, current_period_end: ende }] = abo.items.data;
   const folgephase = zeitplan?.phases.find((phase) => phase.start_date <= ende && ende < phase.end_date);
@@ -60,7 +65,7 @@ function naechsteRechnung(abo, { zeitplan, preisZu }) {
   return rechnungNeu({
     id: kennung("upcoming_in"),
     customer: abo.customer,
-    parent: { type: "subscription_details", subscription_details: { subscription: abo.id } },
+    parent: stammtAusAbo(abo),
     automatic_tax: { enabled: abo.automatic_tax.enabled },
     created: ende,
     currency: abo.currency,
