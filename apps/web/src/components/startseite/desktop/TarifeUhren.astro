@@ -1,13 +1,13 @@
 ---
 // Drei Tarife als drei Sanduhren auf einem Regal: klein, mittel und groß, je nach Gesprächszeit. An den größeren hängt ein Schild,
-// das sagt, wie viel mehr sie fassen als die kleinste (für Vorleseprogramme steht derselbe Satz unsichtbar dabei). Die Tarife
-// unterscheiden sich nur in Minuten und Preis, deshalb steht alles Übrige einmal daneben: der Zettel und darunter das Kleingedruckte. Die Wahl läuft über
+// das sagt, wie viel mehr sie fassen als die kleinste (für Vorleseprogramme steht derselbe Satz unsichtbar dabei).
+// Womit die Schilder vergleichen, steht einmal unter der Frage. Die Tarife unterscheiden sich nur in Gesprächszeit und Preis, deshalb steht alles Übrige einmal daneben: der Zettel und darunter das Kleingedruckte. Die Wahl läuft über
 // Radioknöpfe und CSS (:has), also auch ohne JavaScript. Am Handy zeigt nur die gewählte Uhr ihren Knopf.
 import Text from "../../geschichte/Text.astro";
 import Sanduhr from "./Sanduhr.astro";
 import { t } from "../../../lib/i18n.js";
 import { planCheckoutUrl } from "../../../lib/routes.js";
-import { TARIFE, anteilDerMeistenMinuten, hatMehrAlsDerKleinste as hatMehr } from "../../../lib/startseite/tarife.js";
+import { TARIFE, anteilDerMeistenGespraechszeit, hatMehrAlsDerKleinste as hatMehr } from "../../../lib/startseite/tarife.js";
 import "../../../styles/startseite/knoepfe.css";
 import "../../../styles/startseite/desktop/tarife.css";
 import "../../../styles/startseite/desktop/drei-uhren.css";
@@ -15,7 +15,7 @@ import "../../../styles/startseite/desktop/drei-uhren.css";
 const points = ["drei.punkt2", "drei.punkt1", "drei.punkt3", "drei.punkt4"];
 const KLEINER_JE_HALBIERUNG = 0.17;
 const SAND_OBEN = 0.86;
-const groesse = (tarif) => (1 + KLEINER_JE_HALBIERUNG * Math.log2(anteilDerMeistenMinuten(tarif))).toFixed(3);
+const groesse = (tarif) => (1 + KLEINER_JE_HALBIERUNG * Math.log2(anteilDerMeistenGespraechszeit(tarif))).toFixed(3);
 ---
 
 <div class="band" aria-hidden="true"></div>
@@ -24,6 +24,7 @@ const groesse = (tarif) => (1 + KLEINER_JE_HALBIERUNG * Math.log2(anteilDerMeist
     <Text tag="h2" schluessel="drei.titel" />
     <span class="tarif-flugplatz" aria-hidden="true"></span>
     <Text tag="p" class="uhr-frage" schluessel="drei.frage" />
+    <Text tag="p" class="uhr-vergleich" schluessel="drei.vergleich" />
     <div class="regal" role="radiogroup" aria-label={t("drei.wahlAria", "en")} data-i18n-attr="aria-label:drei.wahlAria">
       {TARIFE.map((tarif, index) => (
         <article class={`uhr u-${index}`} style={`--gr:${groesse(tarif)}`}>
@@ -31,7 +32,6 @@ const groesse = (tarif) => (1 + KLEINER_JE_HALBIERUNG * Math.log2(anteilDerMeist
             <input type="radio" name="tarif-uhr" value={tarif.slug} checked={tarif.featured} />
             <span class="uhr-glas"><Sanduhr kennung={`sanduhr-regal-${tarif.slug}`} anteil={SAND_OBEN} schild={hatMehr(tarif) && { zahl: `drei.mal.${tarif.slug}`, wort: "drei.soViel" }} /></span>
             {hatMehr(tarif) && <Text class="uhr-vorlesen" schluessel={`drei.vielfach.${tarif.slug}`} />}
-            <Text class="minuten" schluessel={`drei.minuten.${tarif.slug}`} />
             <Text class="uhr-name" schluessel={`drei.name.${tarif.slug}`} />
             <span class="uhr-preis"><Text tag="b" schluessel={`drei.preis.${tarif.slug}`} /><Text schluessel="tarif.imMonat" /></span>
           </label>

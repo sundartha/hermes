@@ -50,18 +50,15 @@ async function anrufVon(store, tenantId, felder = {}) {
   return call.id;
 }
 
-const ohneNebentabelle = (db) => db.query("DELETE FROM anruf_schluessel");
-
 async function zeilenVon(db, kunde, sql) {
   await alsKunde(db, kunde);
   return (await db.query(sql)).rows;
 }
 
 test("Eine andere Instanz findet einen Anruf ueber Anruf-Id und Anbieterkennung, ueber eine unbekannte Kennung keinen", async () => {
-  const { db, a, b } = await zweiInstanzenUndZweiKunden();
+  const { a, b } = await zweiInstanzenUndZweiKunden();
   await anrufVon(a, KUNDE_A, { twilioSid: "v3:kennung-eines-anderen" });
   const callId = await anrufVon(a, KUNDE_B, { twilioSid: ANBIETERKENNUNG });
-  await ohneNebentabelle(db);
   const gefunden = [];
   for (const kennung of [callId, ANBIETERKENNUNG, "v3:gibt-es-nicht"]) {
     const anruf = await b.leseCall(kennung);
@@ -82,17 +79,15 @@ test("Eine Kennung mit Nullzeichen gilt als unbekannt, statt einen Datenbankfehl
 });
 
 test("Ist eine Kennung die Id eines Anrufs und die Anbieterkennung eines anderen, gewinnt der Anruf mit dieser Id", async () => {
-  const { db, a, b } = await zweiInstanzenUndZweiKunden();
+  const { a, b } = await zweiInstanzenUndZweiKunden();
   const callId = await anrufVon(a, KUNDE_B);
   await anrufVon(a, KUNDE_A, { id: "call_0_steht_vorn", twilioSid: callId });
-  await ohneNebentabelle(db);
   assert.equal((await b.leseCall(callId))?.id, callId);
 });
 
 test("Eine andere Instanz uebernimmt einen laufenden Anruf nur ueber seine Anruf-Id, nicht ueber die Anbieterkennung", async () => {
-  const { db, a, b } = await zweiInstanzenUndZweiKunden();
+  const { a, b } = await zweiInstanzenUndZweiKunden();
   const callId = await anrufVon(a, KUNDE_A, { twilioSid: ANBIETERKENNUNG });
-  await ohneNebentabelle(db);
   assert.equal(await b.attachActiveCall(ANBIETERKENNUNG), null);
   assert.equal((await b.attachActiveCall(callId))?.id, callId);
 });
@@ -129,7 +124,6 @@ for (const { was, schreibe, lesen, wert } of SCHREIBT_ZUM_ANRUF)
     const { db, a, b } = await zweiInstanzenUndZweiKunden();
     await anrufVon(a, KUNDE_A);
     const callId = await anrufVon(a, KUNDE_B);
-    await ohneNebentabelle(db);
     await schreibe(b, "call_gibt_es_nicht");
     await schreibe(b, callId);
     assert.deepEqual(

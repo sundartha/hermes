@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 
-import { KOSTENART, KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
+import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { isoVor } from "../_iel-inbound-harness.js";
 import { CONVERSATION_IN_PROGRESS } from "../fixtures/elevenlabs-conversations.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
@@ -27,8 +27,8 @@ const METADATEN = {
 };
 
 const FAELLE = [
-  { name: "das Transkript fehlt", id: "ohne_transkript", transcript: undefined, metadata: METADATEN, saetze: [], absender: ABSENDER, belege: [KOSTENART.ELEVENLABS_CONVAI] },
-  { name: "die Metadaten fehlen", id: "ohne_metadaten", transcript: [AGENT_ZEILE], metadata: null, saetze: [BEGRUESSUNG], absender: null, belege: [] },
+  { name: "das Transkript fehlt", id: "ohne_transkript", transcript: undefined, metadata: METADATEN, saetze: [], absender: ABSENDER, betragMikroUsd: 120_000 },
+  { name: "die Metadaten fehlen", id: "ohne_metadaten", transcript: [AGENT_ZEILE], metadata: null, saetze: [BEGRUESSUNG], absender: null, betragMikroUsd: null },
   {
     name: "die Redezeit ist keine Zahl",
     id: "ohne_redezeit",
@@ -36,7 +36,7 @@ const FAELLE = [
     metadata: METADATEN,
     saetze: [BEGRUESSUNG],
     absender: ABSENDER,
-    belege: [KOSTENART.ELEVENLABS_CONVAI],
+    betragMikroUsd: 120_000,
   },
   {
     name: "der Gesprächsstart fehlt",
@@ -45,7 +45,7 @@ const FAELLE = [
     metadata: { ...METADATEN, start_time_unix_secs: null },
     saetze: [BEGRUESSUNG],
     absender: ABSENDER,
-    belege: [KOSTENART.ELEVENLABS_CONVAI],
+    betragMikroUsd: 120_000,
   },
   {
     name: "ein Eintrag des Transkripts ist leer",
@@ -54,7 +54,7 @@ const FAELLE = [
     metadata: METADATEN,
     saetze: [BEGRUESSUNG],
     absender: ABSENDER,
-    belege: [KOSTENART.ELEVENLABS_CONVAI],
+    betragMikroUsd: 120_000,
   },
   {
     name: "der Agent hat keinen Text",
@@ -63,7 +63,7 @@ const FAELLE = [
     metadata: METADATEN,
     saetze: [ANRUFER_ZEILE.message],
     absender: ABSENDER,
-    belege: [KOSTENART.ELEVENLABS_CONVAI],
+    betragMikroUsd: 120_000,
   },
 ];
 
@@ -137,9 +137,9 @@ const abgerechneterAnrufMitErgebnis = (callId) => async () => {
   return anruf?.billedAt ? anruf : null;
 };
 
-async function kostenbelege(callId) {
-  const { rows } = await umgebung.srv.sql("SELECT traeger FROM call_cost_evidence WHERE call_id = $1 ORDER BY traeger", [callId]);
-  return rows.map(({ traeger }) => traeger);
+async function betragVonElevenLabs(callId) {
+  const { rows } = await umgebung.srv.sql("SELECT elevenlabs_mikro_usd::float8 AS betrag FROM anruf_kosten_gesamt WHERE call_id = $1", [callId]);
+  return rows[0].betrag;
 }
 
 for (const fall of FAELLE) {
@@ -153,7 +153,7 @@ for (const fall of FAELLE) {
     assert.equal(anruf.status, "completed");
     const zeilen = await geschriebeneZeilen(umgebung.srv.sql, callId);
     assert.deepEqual(zeilen.map(({ text }) => text), fall.saetze, "das Transkript enthält genau die gelieferten Sätze");
-    assert.deepEqual(await kostenbelege(callId), fall.belege, "die gemeldeten Kosten sind belegt");
+    assert.equal(await betragVonElevenLabs(callId), fall.betragMikroUsd, "der von ElevenLabs gemeldete Betrag steht am Anruf");
     assert.equal(anruf.fromActualE164 ?? null, fall.absender, "der von ElevenLabs gemeldete Absender steht am Anruf");
   });
 }

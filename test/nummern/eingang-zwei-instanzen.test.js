@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import { test } from "node:test";
 import express from "express";
 
@@ -17,12 +16,11 @@ import { KONTINGENT_JE_TARIF } from "../helpers/freie-minuten.js";
 import { stoereDatenbank, sucheUeberAlleKunden } from "../gemeinsam/datenbank-stoerung.js";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { inAusleihe, sitzungsSperre } from "../gemeinsam/sitzungs-sperre.js";
-import { legeNummernAn, makePgStore, neueHermesDatenbank, pgliteAlsRolleOhneSuperuser, schemaErneutAnwenden } from "../pg-helpers.js";
+import { legeNummernAn, makePgStore, neueHermesDatenbank, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 const MANDANT = "t_eingang_a";
 const FREMD = "t_eingang_fremd";
 const E164 = "+12025550191";
-const NEU = "+12025550192";
 const UNBEKANNT = "+12025550199";
 const ABSENDER = "+4930555000330";
 const UNERREICHBAR = LOCALES.en.nummerNichtErreichbar;
@@ -31,7 +29,6 @@ const istStoerungsansage = (text) => text.includes(LOCALES.en.turnErrorSpeech);
 const KURZE_FRIST_MS = 60;
 const GROSSZUEGIGE_FRIST_MS = 60_000;
 const LIEST_NUMMERN = /\bFROM number\b/;
-const hash = (wert) => createHash("sha256").update(wert, "utf8").digest("hex");
 
 const ausleihenJeDatenbank = new WeakMap();
 
@@ -154,13 +151,11 @@ async function ohneLog(arbeit) {
 }
 
 const angenommen = (ergebnis) => !istUnerreichbar(ergebnis.text) && !ergebnis.audits.includes("inbound_unrouted");
-const schluessel = async (db) => (await db.query("SELECT e164_hash, tenant_id FROM nummer_schluessel ORDER BY e164_hash")).rows;
 
 test("28a: eine auf A gekaufte aktive Nummer nimmt auf B ohne Neustart an", async () => {
   const db = await aufbau();
   const b = await instanz(db);
   await nummerKaufenAufA(db);
-  await db.exec("DELETE FROM nummer_schluessel");
   const ergebnis = await anrufAn(b, E164);
   assert.equal(angenommen(ergebnis), true, ergebnis.text);
   assert.equal((await b.exportTenantDataGelesen(MANDANT)).calls.some((anruf) => anruf.tenantId === MANDANT && anruf.to === E164), true);
@@ -236,46 +231,12 @@ test("28c: antwortet die Suche nach der Nummer 13,5 s lang nicht, hoert der Anru
   assert.deepEqual(ergebnis.audits, []);
 });
 
-test("SG-38 Unter der App-Rolle ist keine Nummer eines fremden Mandanten lesbar und die Schluesseltabelle hat nur Hash und Mandant", async () => {
+test("SG-38 Unter der App-Rolle ist keine Nummer eines fremden Mandanten lesbar", async () => {
   const db = await aufbau();
   await mandantAnlegen(db, FREMD);
   await nummerKaufenAufA(db);
   await kontext(db, FREMD);
   assert.deepEqual((await db.query("SELECT id FROM number")).rows, []);
-  const spalten = await db.query("SELECT column_name FROM information_schema.columns WHERE table_name = 'nummer_schluessel' ORDER BY column_name");
-  assert.deepEqual(spalten.rows.map((zeile) => zeile.column_name), ["e164_hash", "tenant_id"]);
-  assert.deepEqual(await schluessel(db), [{ e164_hash: hash(E164), tenant_id: MANDANT }]);
-});
-
-test("28b: Aendern der Nummer und Loeschen der Zeile pflegen die Schluesseltabelle", async () => {
-  const db = await aufbau();
-  await nummerKaufenAufA(db);
-  await kontext(db, MANDANT);
-  await db.query("UPDATE number SET e164 = $1 WHERE id = 'num_eingang'", [NEU]);
-  assert.deepEqual(await schluessel(db), [{ e164_hash: hash(NEU), tenant_id: MANDANT }]);
-  await db.query("UPDATE number SET e164 = NULL WHERE id = 'num_eingang'");
-  assert.deepEqual(await schluessel(db), []);
-  await db.query("UPDATE number SET e164 = $1 WHERE id = 'num_eingang'", [E164]);
-  assert.deepEqual(await schluessel(db), [{ e164_hash: hash(E164), tenant_id: MANDANT }]);
-  await db.query("DELETE FROM number WHERE id = 'num_eingang'");
-  assert.deepEqual(await schluessel(db), []);
-});
-
-test("28b: Nummern, die schon vor der Migration in der Datenbank standen, stehen danach in der Schluesseltabelle", async () => {
-  const db = await aufbau();
-  await mandantAnlegen(db, FREMD);
-  await nummerKaufenAufA(db);
-  await nummerKaufenAufA(db, { id: "num_fremd", e164: NEU, mandant: FREMD });
-  await db.exec("DELETE FROM nummer_schluessel");
-  await db.exec("DELETE FROM schema_migrations WHERE version = 30");
-  await schemaErneutAnwenden(db);
-  assert.deepEqual(
-    await schluessel(db),
-    [
-      { e164_hash: hash(E164), tenant_id: MANDANT },
-      { e164_hash: hash(NEU), tenant_id: FREMD },
-    ].sort((links, rechts) => links.e164_hash.localeCompare(rechts.e164_hash)),
-  );
 });
 
 test("28a: stand die Nummer beim Start von B noch als beantragt in der Datenbank und ist inzwischen aktiv, nimmt B den Anruf an", async () => {
@@ -470,7 +431,6 @@ test("Bei 2.000 Nummern findet Hermes den Kunden einer angerufenen Nummer ueber 
   await db.query("INSERT INTO tenant (id, status) SELECT 'k-' || n, 'active' FROM generate_series(1, 200) AS n");
   await db.query(`INSERT INTO number (id, tenant_id, e164, provider, status, country)
     SELECT 'num-' || n, 'k-' || (n % 200 + 1), '+1202' || (5550000 + n), 'telnyx', 'active', 'US' FROM generate_series(1, 2000) AS n`);
-  await db.query("DELETE FROM nummer_schluessel");
   await db.query("ANALYZE number");
   const { runner, gesendeteAbfragen } = mitschreibenderRunner(db);
   const store = makePgStore(runner, { einstellungenFristMs: GROSSZUEGIGE_FRIST_MS });

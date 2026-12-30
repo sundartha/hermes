@@ -1,6 +1,5 @@
 import { test, before } from "node:test";
 import assert from "node:assert/strict";
-import { kostenbelegeVon } from "../pg-helpers.js";
 import { neuePglite } from "../pglite-helfer.js";
 
 let makePgStore, BOOTSTRAP;
@@ -18,7 +17,7 @@ async function makePgTestStore() {
   };
   const store = makePgStore(runner);
   await store.init();
-  return { store, runner, db };
+  return { store, runner };
 }
 
 const newCall = (over = {}) => ({
@@ -79,56 +78,4 @@ test("costProfile: eine Altzeile ohne das Feld hydriert auf null", async () => {
   const { store } = await makePgTestStore();
   const pgCreated = store.createCall(newCall());
   assert.equal((await store.leseCall(pgCreated.id)).costProfile, null, "pg: nie gesetzt -> null");
-});
-
-const EVIDENCE_FIXTURE = Object.freeze({
-  traeger: "ai_token",
-  reife: "vorlaeufig",
-  betragMikroCents: 12_345,
-  waehrung: "USD",
-  quelle: "kv2_3_test",
-  belegRef: "conv_abc123",
-  versuche: 2,
-  gemessenAt: "2026-08-31T10:00:00.000Z",
-  abstandZumGespraechsendeS: 4,
-  detail: { llm_price: 0.05, tier: "starter" },
-  nachreifbar: false,
-});
-
-async function pgCostEvidenceRoundtrip() {
-  const { store, db } = await makePgTestStore();
-  const created = store.createCall(newCall());
-  await store.recordCallCostEvidence({ callId: created.id, ...EVIDENCE_FIXTURE });
-  return kostenbelegeVon(db, created.id);
-}
-
-test("Kostenbeleg: jede gebuchte Angabe steht unveraendert in der Datenbank", async () => {
-  const [zeile] = await pgCostEvidenceRoundtrip();
-  assert.ok(zeile, "Zeile vorhanden");
-  for (const [feld, wert] of Object.entries(EVIDENCE_FIXTURE)) {
-    if (feld === "detail") {
-      assert.deepStrictEqual(zeile.detail, EVIDENCE_FIXTURE.detail);
-      continue;
-    }
-    assert.equal(zeile[feld], wert, `Feld ${feld}`);
-  }
-});
-
-test("Kostenbeleg: nicht genannte Angaben stehen als NULL in der Datenbank, und der Beleg ist nachreifbar", async () => {
-  const { store, db } = await makePgTestStore();
-  const pgCreated = store.createCall(newCall());
-  await store.recordCallCostEvidence({ callId: pgCreated.id, traeger: "ai_token", reife: "erwartet" });
-  const [pgZeile] = await kostenbelegeVon(db, pgCreated.id);
-  for (const feld of [
-    "betragMikroCents",
-    "waehrung",
-    "quelle",
-    "belegRef",
-    "gemessenAt",
-    "abstandZumGespraechsendeS",
-    "detail",
-  ]) {
-    assert.equal(pgZeile[feld], null, `pg: ${feld} ist null`);
-  }
-  assert.equal(pgZeile.nachreifbar, true, "pg: Default TRUE, nie null");
 });

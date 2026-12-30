@@ -33,9 +33,7 @@ async function laufeMitSchreibfehler(t, ausfall) {
   const state = leererZustand();
   const call = seedAusgehenderElCall(state, { answeredVorS: LAUFZEIT_S, mitGespraech: true });
   const { el, store, gebucht, ereignisse } = baueHarness(state);
-  const belege = [];
   const sipKennungen = [];
-  store.recordCallCostEvidence = (eingabe) => belege.push(eingabe);
   store.recordSipCallId = (id, sip) => sipKennungen.push([id, sip]);
   store[ausfall] = () => {
     throw new Error("db weg 5747");
@@ -49,21 +47,19 @@ async function laufeMitSchreibfehler(t, ausfall) {
       },
     ),
   );
-  return { call, zeilen, belege, sipKennungen };
+  return { call, zeilen, sipKennungen };
 }
 
 test("recordProviderCollectedFields scheitert im Abfrage-Weg: SIP-Kennung und Absender sind trotzdem gespeichert, Fehler wird gemeldet, Anruf beendet", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const { call, zeilen, belege, sipKennungen } = await laufeMitSchreibfehler(t, "recordProviderCollectedFields");
+  const { call, zeilen, sipKennungen } = await laufeMitSchreibfehler(t, "recordProviderCollectedFields");
   assert.deepEqual(sipKennungen, [[call.id, SIP_KENNUNG]]);
   assert.equal(call.fromActualE164, ABSENDER);
-  assert.ok(belege.some((beleg) => beleg.traeger === "elevenlabs_convai"));
   assert.ok(zeilen.some((z) => z.includes("[el-nachlauf] Anbieter-Ergebnis nicht gesichert") && z.includes("db weg 5747")), zeilen.join("\n"));
   assert.equal(call.status, "completed");
 });
 
-test("6759: recordSipCallId scheitert im Abfrage-Weg: Fehler wird gemeldet, EL-Kostenbeleg ist gebucht, Anruf beendet", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const { call, zeilen, belege } = await laufeMitSchreibfehler(t, "recordSipCallId");
+test("6759: recordSipCallId scheitert im Abfrage-Weg: Fehler wird gemeldet, Anruf beendet", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const { call, zeilen } = await laufeMitSchreibfehler(t, "recordSipCallId");
   assert.ok(zeilen.some((z) => z.includes("[el-nachlauf] Anbieter-Ergebnis nicht gesichert") && z.includes("db weg 5747")), zeilen.join("\n"));
-  assert.ok(belege.some((beleg) => beleg.traeger === "elevenlabs_convai"));
   assert.equal(call.status, "completed");
 });

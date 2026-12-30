@@ -27,7 +27,6 @@ const LAUFZEIT_S = 60;
 const ANBIETER_DAUER_S = 30;
 const ENDE = "2026-08-15T10:00:00.000Z";
 const ZWEITES_GESPRAECH = "conv_zweiter_anruf";
-const KOSTEN_USD = 0.1;
 const HTTP_ABGELEHNT = 422;
 const ABRUFE_BIS_AUFGABE = 3;
 const ZEITGRENZE_MS = 120_000;
@@ -39,7 +38,7 @@ function aufbau({ eingehend = false } = {}) {
   const state = leererZustand();
   const call = eingehend ? seedInboundElCall(state, { answeredVorS: LAUFZEIT_S }) : seedAusgehenderElCall(state, { answeredVorS: LAUFZEIT_S, mitGespraech: true });
   const { store } = baueHarness(state);
-  const gespeichert = { zaehlungen: [], anker: [], belege: [], fristen: [] };
+  const gespeichert = { zaehlungen: [], anker: [], fristen: [] };
   const { beendeAnrufEinmal } = store;
   const abfrage = new EventEmitter();
   const melde = (ergebnis) => {
@@ -49,7 +48,6 @@ function aufbau({ eingehend = false } = {}) {
   Object.assign(store, {
     recordElDetectorCounts: (_id, zahlen) => gespeichert.zaehlungen.push(zahlen),
     trueUpAnsweredAt: (_id, iso) => gespeichert.anker.push(iso),
-    recordCallCostEvidence: (beleg) => gespeichert.belege.push(beleg),
     setzeAbfrageFrist: async (frist) => melde(gespeichert.fristen.push(frist)),
     beendeAnrufEinmal: async (id, ende) => melde(await beendeAnrufEinmal(id, ende)),
   });
@@ -102,19 +100,18 @@ test("Beim Beenden zieht die Anbieter-Dauer den Beginn der Buchung nicht nach, o
   assert.equal(call.objectiveAchieved ?? null, null);
 });
 
-test("Ein eingehender Anruf uebernimmt keine Anbieter-Zusammenfassung und reift den Kostenbeleg nach", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Ein eingehender Anruf uebernimmt keine Anbieter-Zusammenfassung", { timeout: ZEITGRENZE_MS }, async (t) => {
   const gespraech = fertigesGespraech({
     transcript: [{ role: "user", message: "Auf Wiederhoeren" }],
     analysis: { transcript_summary: "Nicht uebernehmen." },
-    metadata: { call_duration_secs: ANBIETER_DAUER_S, cost_fiat: KOSTEN_USD },
+    metadata: { call_duration_secs: ANBIETER_DAUER_S },
   });
-  const { call, el, gespeichert, abfrage } = aufbau({ eingehend: true });
+  const { call, el, abfrage } = aufbau({ eingehend: true });
 
   await beimAnbieter({ gespraech }, () => abfragenBis(t, { el, abfrage, callId: call.id }, () => call.status !== "active"));
 
   assert.equal(call.summary, null);
   assert.deepEqual(zeilenDes(call), [["caller", "Auf Wiederhoeren"]]);
-  assert.deepEqual(gespeichert.belege.filter(({ betragMikroCents }) => betragMikroCents > 0).map(({ nachreifbar }) => nachreifbar), [true]);
 });
 
 test("Nur Anbieter-Zeilen mit Text werden Transkript, leere und fehlende Eintraege nicht", async () => {

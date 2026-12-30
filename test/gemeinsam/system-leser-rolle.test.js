@@ -1,20 +1,14 @@
 import assert from "node:assert/strict";
-import { cpSync, readdirSync, rmSync } from "node:fs";
-import { join } from "node:path";
 import { after, before, test } from "node:test";
-import { fileURLToPath } from "node:url";
 
 import { befuelle } from "../last/bestand-welt.js";
-import { adresseMitTls, KENNWORT, ohnePostgresServer, starteServer } from "../last/lastdatenbank-welt.js";
-import { migrationenStarten } from "../pg-helpers.js";
+import { ohnePostgresServer, starteServer } from "../last/lastdatenbank-welt.js";
 import { mitVerbindung } from "./echtes-postgres.js";
+import { alsVerwalter, HERMES, legeAnmeldungAn, legeDatenbankAn, migrationsordnerOhne, starte, waehrendDieMigrationWartet } from "./migration-im-betrieb.js";
 import { gibSystemLeser, SYSTEM_LESER } from "./system-leser.js";
-import { neuerTempOrdner } from "./temp-ordner.mjs";
 
-const MIGRATIONEN = fileURLToPath(new URL("../../src/db/migrations", import.meta.url));
 const DATEI_ENDUNG = "_system_leser.sql";
 const FEHLENDES_RECHT = "42501";
-const HERMES = "hermes";
 const GLEICHZEITIG = ["hermes_1", "hermes_2", "hermes_3"];
 const EIN_ANRUF_JE_KUNDE = ["kunde-a", "kunde-b"].map((mandant) => ({ mandant, konten: [`${mandant}@example.invalid`], anrufe: 1 }));
 
@@ -45,29 +39,12 @@ const ZEILEN_JE_KUNDE = [
   "INSERT INTO usage_event (id, tenant_id, kind, quantity, cost_cents, occurred_at) VALUES ($1 || '-verbrauch', $1, 'voice_minute', 1, 1, '2026-01-01T00:00:00Z')",
 ];
 
+const vorigerStand = () => migrationsordnerOhne((datei) => datei.endsWith(DATEI_ENDUNG));
 const jeTabelle = (wert) => Object.fromEntries(TABELLEN.map((tabelle) => [tabelle, wert]));
-const alsVerwalter = (server, arbeit, datenbank) => mitVerbindung(server.verwaltung(datenbank), arbeit);
-
-const legeAnmeldungAn = (server, name, rollenrecht) =>
-  alsVerwalter(server, (verwaltung) => verwaltung.query(`CREATE ROLE ${name} LOGIN NOSUPERUSER NOBYPASSRLS ${rollenrecht} PASSWORD '${KENNWORT}'`));
-
-async function legeDatenbankAn(server, datenbank, anmeldung = HERMES) {
-  await alsVerwalter(server, (verwaltung) => verwaltung.query(`CREATE DATABASE ${datenbank} OWNER ${anmeldung}`));
-  return adresseMitTls(server, datenbank, { rolle: anmeldung });
-}
 
 async function ohneRollenrecht(server, name) {
   await legeAnmeldungAn(server, name, "NOCREATEROLE");
-  return legeDatenbankAn(server, name, name);
-}
-
-const starte = (adresse, ordner) => mitVerbindung(adresse, (verbindung) => migrationenStarten({ query: (text, werte) => verbindung.query(text, werte), exec: (sql) => verbindung.query(sql) }, ordner));
-
-function vorigerStand() {
-  const ordner = join(neuerTempOrdner(), "migrations");
-  cpSync(MIGRATIONEN, ordner, { recursive: true });
-  for (const name of readdirSync(ordner).filter((datei) => datei.endsWith(DATEI_ENDUNG))) rmSync(join(ordner, name));
-  return ordner;
+  return legeDatenbankAn(server, name, { anmeldung: name });
 }
 
 function imSelbenMoment(server, starteAlle) {
@@ -89,33 +66,17 @@ function imSelbenMoment(server, starteAlle) {
   });
 }
 
-async function bisMigrationWartetAuf(verwaltung, tabelle, lauf) {
-  let fertig = false;
-  lauf.finally(() => {
-    fertig = true;
-  });
-  let wartet = false;
-  while (!fertig && !wartet) {
-    const { rows } = await verwaltung.query("SELECT 1 FROM pg_locks WHERE relation = $1::regclass AND NOT granted", [tabelle]);
-    wartet = rows.length > 0;
-  }
-  assert.ok(wartet, `die Migration wartet auf ${tabelle}, solange Hermes dort schreibt, war: ${await Promise.race([lauf, "läuft"])}`);
-}
-
-const ergebnisVon = (arbeit) => arbeit.then(() => "gelungen", (fehler) => fehler.message);
-
 async function schreibeWaehrendDerMigration(datenbank, adresse, tabelle) {
   await mitVerbindung(adresse, (verbindung) => verbindung.query("DELETE FROM schema_migrations WHERE name LIKE '%\\_system\\_leser'"));
-  return mitVerbindung(adresse, async (verbindung) => {
-    await verbindung.query("BEGIN");
-    await verbindung.query("SELECT set_config('app.current_tenant', 'kunde-a', true)");
-    await verbindung.query(`DELETE FROM ${tabelle} WHERE tenant_id = 'ohne-treffer'`);
-    const lauf = ergebnisVon(starte(adresse));
-    await alsVerwalter(server, (verwaltung) => bisMigrationWartetAuf(verwaltung, tabelle, lauf), datenbank);
-    const hermesSchreibt = await ergebnisVon(kundenJeTabelle(verbindung));
-    await verbindung.query("COMMIT");
-    return { hermesSchreibt, migration: await lauf };
+  const { hermes: hermesSchreibt, migration } = await waehrendDieMigrationWartet(server, {
+    datenbank,
+    adresse,
+    mandant: "kunde-a",
+    zuerst: `DELETE FROM ${tabelle} WHERE tenant_id = 'ohne-treffer'`,
+    wartetAuf: tabelle,
+    danach: kundenJeTabelle,
   });
+  return { hermesSchreibt, migration };
 }
 
 async function mitZweiKunden(server, datenbank) {

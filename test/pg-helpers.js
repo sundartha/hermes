@@ -185,12 +185,6 @@ export async function legeTerminAn(speicherOderDb, { tenantId, title, start, end
   return termin;
 }
 
-export async function kostenbelegeVon(speicherOderDb, callId) {
-  const { leseKostenbelege } = await import("./gemeinsam/pglite-bestand.js");
-  const db = datenbankJeSpeicher.get(speicherOderDb) ?? speicherOderDb;
-  return (await leseKostenbelege(db)).filter((beleg) => beleg.callId === callId);
-}
-
 const OHNE_SPALTE_IN_CALL = new Set(["transcript", "actionItemIds"]);
 const mitMillisekunden = (zeitpunkt) => (zeitpunkt ? new Date(zeitpunkt).toISOString() : null);
 

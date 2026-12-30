@@ -163,6 +163,49 @@ const FREIGEGEBENE_LOESCHUNGEN = [
       ],
     ]),
   },
+  {
+    ende: "_alte_merklisten_funktionen_loeschen.sql",
+    stellen: ZEITPUNKT_STELLEN,
+    anweisungen: new Map([
+      [
+        FUNKTION_LOESCHEN,
+        new Set([
+          "DROP FUNCTION IF EXISTS anruf_schluessel_pflegen();",
+          "DROP FUNCTION IF EXISTS mandant_arbeit_anruf();",
+          "DROP FUNCTION IF EXISTS mandant_arbeit_transkript_frist();",
+          "DROP FUNCTION IF EXISTS mandant_arbeit_transkript_zeile();",
+          "DROP FUNCTION IF EXISTS mandant_arbeit_tabelle();",
+          "DROP FUNCTION IF EXISTS mandant_arbeit_melden(TEXT, TEXT, TIMESTAMPTZ);",
+          "DROP FUNCTION IF EXISTS nummer_schluessel_pflegen();",
+          "DROP FUNCTION IF EXISTS nummer_lebend_pflegen();",
+          "DROP FUNCTION IF EXISTS nummern_lebend_gesamt();",
+          "DROP FUNCTION IF EXISTS offener_auftrag_schluessel_pflegen();",
+        ]),
+      ],
+    ]),
+  },
+  {
+    ende: "_alte_merklisten_tabellen_loeschen.sql",
+    stellen: ZEITPUNKT_STELLEN,
+    anweisungen: new Map([
+      [
+        TABELLE_LOESCHEN,
+        new Set([
+          "DROP TABLE IF EXISTS mandant_arbeit;",
+          "DROP TABLE IF EXISTS anruf_schluessel;",
+          "DROP TABLE IF EXISTS nummer_schluessel;",
+          "DROP TABLE IF EXISTS offener_auftrag_schluessel;",
+          "DROP TABLE IF EXISTS konsult_platz;",
+          "DROP TABLE IF EXISTS nummer_lebend_zahl;",
+        ]),
+      ],
+    ]),
+  },
+  {
+    ende: "_alte_transkriptfrist_loeschen.sql",
+    stellen: ZEITPUNKT_STELLEN,
+    anweisungen: new Map([[SPALTE_LOESCHEN, new Set(["ALTER TABLE call DROP COLUMN IF EXISTS transcript_delete_by;"])]]),
+  },
 ];
 const SQL_KOMMENTAR = /"(?:[^"]|"")*"|'(?:[^']|'')*'|--[^\n]*|\/\*[\s\S]*?\*\//g;
 const UNSICHERES_SQL = /\$|\\|\/\*(?:(?!\*\/)[\s\S])*\/\*/;
@@ -1288,7 +1331,7 @@ function wiederholungPruefen(basis) {
   const aufrufe = wiederholungsAufrufe(dateien);
   console.log(`Wiederholung: ${dateien.length} Testdateien`);
   if (!aufrufe.every((aufruf) => lauf("npm", ["test", "--", ...aufruf.dateien, "--", WIEDERHOLUNG_PROZESSE], { env: aufruf.umgebung }))) {
-    console.log("Wiederholung rot: Die CI wiederholt auf echtem Postgres. Ist der Test dort immer rot, stell ihn lokal mit HERMES_TESTDATENBANK=postgres nach (README.md, Abschnitt 3d). Ist er mit demselben Code mal rot und mal grün, wackelt er. Behebe in beiden Fällen die Ursache.");
+    console.log("Wiederholung rot: Ist der Test immer rot, stell ihn lokal nach: Starte Postgres und setze HERMES_TEST_POSTGRES_URL auf seine Adresse (README.md, Abschnitt 3d). Ist er mit demselben Code mal rot und mal grün, wackelt er. Behebe in beiden Fällen die Ursache.");
     return false;
   }
   console.log(`Wiederholung: ${dateien.length} Testdateien grün.`);

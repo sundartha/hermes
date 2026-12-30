@@ -3,7 +3,8 @@ import { test } from "node:test";
 
 import { adresseFuer, mitVerbindung, POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
-import { DATENBANK_ADRESSE, DATENBANK_KENNWORT, gestellterBestand, MESSUNG, verbunden } from "./bestand-welt.js";
+import { DATENBANK_ADRESSE, DATENBANK_KENNWORT } from "./bestand-adressen.js";
+import { gestellterBestand, MESSUNG, verbunden } from "./bestand-welt.js";
 import { DATENBANK_BEI_RENDER, DATENBANK_ID, renderMetriken, stelleRender } from "./render-metriken.js";
 import { GRUEN, istNichtGemessen, laufe, nenntZahl, ressourcenTabelle, ruhe, TAKT_MS, teil } from "./ressourcen-welt.js";
 
