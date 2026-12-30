@@ -24,6 +24,7 @@ const HTTP_OK = 200;
 const HTTP_WEITERLEITUNG = 302;
 const HTTP_UNBEKANNT = 404;
 const HTTP_GATEWAY = 502;
+const HTTP_NICHT_VERFUEGBAR = 503;
 const WELT_STELLE = 2;
 const BESTAND_EMAIL = /^k6-bestand-(\d+)@last\.invalid$/;
 const BESTAND_VORWAHL = "+4930";
@@ -85,6 +86,7 @@ function agentVon(email) {
 const auslastung = () => werkzeugFehler(konfig.ablehnungstexte[0]);
 const STOERUNGEN = {
   gateway: () => antwort(HTTP_GATEWAY, { body: "Bad Gateway" }),
+  nichtVerfuegbar: () => antwort(HTTP_NICHT_VERFUEGBAR, { body: "Service Unavailable" }),
   verbindungWeg: () => antwort(0, { body: null }),
   leer: () => antwort(HTTP_OK),
   abgeschnitten: () => antwort(HTTP_OK, { body: '{"jsonrpc":"2.0","id":1,"resu' }),

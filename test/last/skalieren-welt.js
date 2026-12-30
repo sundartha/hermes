@@ -29,6 +29,7 @@ const GEHALTEN = Object.freeze({
   verloreneAnrufe: 0,
   unklareAnrufstarts: 0,
   abgelehnt: 0,
+  antworten503: 0,
   wartezeitSekunden: 3,
   verpassteStarts: 0,
   kundenwege: { bestandskunden: 500, neukunden: 1 },
@@ -52,14 +53,18 @@ async function fahreEchtenKundenweg(t, konfiguration, { kunden = KUNDEN, faelle 
   return { ergebnis, anrufe: JSON.parse(await readFile(protokoll, "utf8")).anrufe };
 }
 
-export async function laufeSkalieren(t, { server = WAECHST_IN_DER_ERSTEN_STUFE, datenbankProzent = 85, k6 = () => ({}), faelle, bereiche, skalierungAntwort = () => Response.json({}), instanzenStoerung, beimSchrumpfen = {} } = {}) {
+export async function laufeSkalieren(t, { server = WAECHST_IN_DER_ERSTEN_STUFE, datenbankProzent = 85, k6 = () => ({}), faelle, bereiche, skalierungAntwort = () => Response.json({}), instanzenStoerung, ersatzStatus = () => ({}), beimSchrumpfen = {} } = {}) {
   const gestellt = stelleUhr();
   const { uhr } = gestellt;
   const stand = { echterProzess: undefined };
   const stufen = [];
   const schrumpfphasen = [];
   const { antworte: render, aenderungen } = baueSkalierRender({ uhr, stufen, schrumpfphasen, server, datenbankProzent, skalierungAntwort, instanzenStoerung, beimSchrumpfen });
-  const staging = baueStaging({ art: ART_SKALIEREN, ersatz: baueErsatz().abfrage, werte: LEITUNGEN });
+  const status = (koerper) => {
+    const antwort = ersatzStatus({ stufen: stufen.length, schrumpfphasen: schrumpfphasen.length, auftraege: aenderungen.length });
+    return antwort instanceof Response ? antwort : Response.json({ ...koerper, ...antwort });
+  };
+  const staging = baueStaging({ art: ART_SKALIEREN, ersatz: baueErsatz({ status }).abfrage, werte: LEITUNGEN });
   const mitBewegung = (antworte) => async (adresse, optionen = {}) => {
     gestellt.stand.bewegung += 1;
     return antworte(adresse, optionen);
