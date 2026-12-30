@@ -15,6 +15,9 @@ const INTERNE_FELDER = [
   "_finished",
   "summarySmsSentAt",
   "summaryMailSentAt",
+  "notPlacedMailSentAt",
+  "bridgedAt",
+  "elCallControlId",
   "telnyxConversationId",
   "callerTurns",
   "actualCostMicroCents",
@@ -29,6 +32,7 @@ const INTERNE_FELDER = [
   "webhookAnchors",
   "elBoundAt",
   "elFallbackAt",
+  "instanz",
 ];
 
 function anrufMitInternenFeldern() {
@@ -64,7 +68,7 @@ async function liesEinzelanruf(anruf) {
   }
 }
 
-test("Anrufansicht: GET /api/calls/:id zeigt keines der 21 internen Felder und lässt den Rest unverändert", async () => {
+test("Anrufansicht: GET /api/calls/:id zeigt keines der internen Felder und lässt den Rest unverändert", async () => {
   const ansicht = await liesEinzelanruf(anrufMitInternenFeldern());
 
   assert.deepEqual(ansicht, {
