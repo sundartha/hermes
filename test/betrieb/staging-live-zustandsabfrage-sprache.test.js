@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 
 import { mcpPost, readToolResult, seedCall, seedState, startIdp, toolCall } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
 const TENANT = "t_zustandssprache";
 const SUB = "sub-zustandssprache";
@@ -46,7 +46,7 @@ let hermes;
 before(
   async () => {
     idp = await startIdp();
-    hermes = await starteHermesAufPglite({
+    hermes = await starteHermesAufTestdatenbank({
       env: { MCP_AUTH: "oauth", OAUTH_ISSUER_URL: idp.issuer, MULTI_TENANT: "true" },
       seed: saat(),
     });

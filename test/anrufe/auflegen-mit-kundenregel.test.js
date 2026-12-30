@@ -8,7 +8,7 @@ import { verlangeEingestelltenKunden } from "../gemeinsam/kundenregel.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { zweiProzesseAnAdresse } from "../gemeinsam/zwei-prozesse-an-adresse.js";
 import { makeTelnyxSigner, nowSeconds, seedCall, seedState } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { isoVor } from "../_iel-inbound-harness.js";
 import { legeAnruf } from "./el-bein-attrappe.js";
 import { adminAdresse } from "./hermes-mit-postgres.js";
@@ -38,7 +38,7 @@ const umgebungFuer = (telnyx, signer) => nachfrageUmgebung({ attrappe: telnyx, s
 async function starteHermes(t, { calls, env = {} }) {
   const telnyx = await starteTelnyx(t);
   const signer = makeTelnyxSigner();
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: { ...umgebungFuer(telnyx, signer), ...env },
     seed: seedState({ tenants: [BOOTSTRAP_TENANT_ID, ANDERER_KUNDE].map((id) => ({ id, status: "active", ownerName: "Jonas Beispiel", firstName: "Jonas" })), calls }),
   });

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { seedCall, seedState } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { starteAufzeichnendeAttrappe } from "../helpers/aufzeichnende-attrappe.js";
 import {
   CONVERSATION_FAILED_UNVERIFIED_ORIGINATION,
@@ -52,7 +52,7 @@ const aktiverElAnruf = (id) => {
 
 async function mitElevenLabsAttrappe(antwort, id, ablauf) {
   const attrappe = await starteAufzeichnendeAttrappe(antwort);
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: {
       ELEVENLABS_API_BASE: attrappe.url,
       ELEVENLABS_API_KEY: "test-key",
@@ -70,7 +70,7 @@ async function mitElevenLabsAttrappe(antwort, id, ablauf) {
 }
 
 test("/voice/status mit failed: der Grund steht am Anruf, bevor Ende und Buchung die Benachrichtigung bauen", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     seed: seedState({ calls: [seedCall({ id: "status_failed", provider: "telnyx" })] }),
   });
   try {

@@ -4,7 +4,7 @@ import { createMetrics } from "../../src/elevenlabs/registry.ts";
 import { makeOutboundGates } from "../../src/anrufe/eingang.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { seedState, placeCall } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 
 test("createMetrics bietet ein Ablehnungs-Ereignis an (GAP-35)", () => {
@@ -151,7 +151,7 @@ test("eine Land-Ablehnung erzeugt eine call_denied-Zeile mit Land und Sprache (G
       },
     ],
   });
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: { METRICS_ENABLED: "true", ALLOWED_COUNTRY_CODES: "+49" },
     seed,
   });

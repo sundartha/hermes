@@ -3,7 +3,7 @@ import http from "node:http";
 import { after, before, test } from "node:test";
 
 import { OWNER_TEST_FIRST_NAME, OWNER_TEST_LAST_NAME, mcpPost, readRpcMessage, seedState, toolCall } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const HTTP_OK = 200;
@@ -68,7 +68,7 @@ after(async () => {
 });
 
 async function mitHermes(lauf) {
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: {
       ELEVENLABS_OUTBOUND_ENABLED: "true",
       ELEVENLABS_OUTBOUND_UEBER_TELNYX: "true",

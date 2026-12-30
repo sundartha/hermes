@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
 const WENIGE_KUNDEN = 10;
 const VIELE_KUNDEN = 500;
@@ -14,7 +14,7 @@ const KUNDEN_SQL = [
 ];
 
 async function abfragenBeimStart(kundenzahl) {
-  const srv = await starteHermesAufPglite({ vorStart: KUNDEN_SQL.map((text) => ({ text, werte: [kundenzahl] })) });
+  const srv = await starteHermesAufTestdatenbank({ vorStart: KUNDEN_SQL.map((text) => ({ text, werte: [kundenzahl] })) });
   try {
     const { rows } = await srv.sql("SELECT count(*)::int AS anzahl FROM call WHERE id LIKE 'call_start_%'");
     assert.equal(rows[0].anzahl, kundenzahl, "Ausgangslage: die Kunden stehen mit Nummer und Anruf in der Datenbank");

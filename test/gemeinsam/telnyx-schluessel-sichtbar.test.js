@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import { test } from "node:test";
 
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
 import {
   HTTP_OK,
@@ -80,7 +80,7 @@ const START_FAELLE = [
 
 for (const { env, gewarnt } of START_FAELLE) {
   test(`Start warnt genau vor leeren oder ungültigen Schlüsseln (${gewarnt.join(", ")}), kein Wert steht im Log`, async () => {
-    const srv = await starteHermesAufPglite({ env });
+    const srv = await starteHermesAufTestdatenbank({ env });
     try {
       assert.equal((await abrufMitFrist(`${srv.localUrl}/healthz`)).status, HTTP_OK);
       const warnungen = srv.stdout.split("\n").filter((zeile) => zeile.startsWith("[boot] Konfig-Warnung"));

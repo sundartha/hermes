@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import { startIdp, mcpPost, seedState } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const ZEITGRENZE_MS = 120_000;
@@ -34,7 +34,7 @@ const oauthEnv = (idp) => ({ MCP_AUTH: "oauth", OAUTH_ISSUER_URL: idp.issuer, MU
 test("2717: Frist in der Metadaten-Suche -> Audit grund=TimeoutError, Antwort bleibt 401 invalid_token", { timeout: ZEITGRENZE_MS }, async (t) => {
   const idp = await startStummenIdp();
   const signierer = await startIdp();
-  const srv = await starteHermesAufPglite({ env: oauthEnv(idp), seed: seedState({}) });
+  const srv = await starteHermesAufTestdatenbank({ env: oauthEnv(idp), seed: seedState({}) });
   try {
     const token = await signierer.sign({ sub: "user-1" });
     const res = await abrufMitFrist(
@@ -63,7 +63,7 @@ test("2717: Frist in der Metadaten-Suche -> Audit grund=TimeoutError, Antwort bl
 
 test("2717: string-wertiger code bleibt der Audit-Grund (Signatur falsch)", { timeout: ZEITGRENZE_MS }, async (t) => {
   const idp = await startIdp();
-  const srv = await starteHermesAufPglite({ env: oauthEnv(idp), seed: seedState({}) });
+  const srv = await starteHermesAufTestdatenbank({ env: oauthEnv(idp), seed: seedState({}) });
   try {
     const token = await idp.sign({ sub: "user-1" }, { key: idp.wrongKey });
     const res = await mcpPost(`${srv.localUrl}/mcp`, token);

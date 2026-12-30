@@ -10,7 +10,7 @@ import { ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
 import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
 import { BASE_ENV } from "../helpers.js";
 import { ZAHLUNGSSTATUS } from "../helpers/rueckkehr-nach-kauf.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { starteDurchleitung, starteErsatz, ZUGANGS_KOPF } from "./ersatz-starten.js";
 import { meldeBeiHermesAn } from "./kundenweg-gegen-ersatz.js";
 
@@ -37,7 +37,7 @@ test("Kauft ein neuer Lasttest-Kunde im Nachbau über die Kasse auf unserer Seit
   const durchleitung = await starteDurchleitung(t);
   const ersatz = await starteErsatz(t, ersatzEinstellungen({ hermes: durchleitung.url }));
   const telnyxSchluessel = (await (await ersatz.hole("/ersatz/telnyx-schluessel")).text()).trim();
-  const srv = await starteHermesAufPglite({ env: umgebungWieImNachbau({ ersatz, telnyxSchluessel }) });
+  const srv = await starteHermesAufTestdatenbank({ env: umgebungWieImNachbau({ ersatz, telnyxSchluessel }) });
   try {
     durchleitung.zeigeAuf(srv.localUrl);
 

@@ -1,7 +1,7 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { seedState } from "../helpers.js";
-import { starteHermesAufPgliteMitNutzungsereignissen } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbankMitNutzungsereignissen } from "../pg-helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
@@ -73,7 +73,7 @@ let starter30Business120;
 let starter40Business100;
 
 async function starteMitKontingent(attrappe, { starter, business }) {
-  const start = starteHermesAufPgliteMitNutzungsereignissen({
+  const start = starteHermesAufTestdatenbankMitNutzungsereignissen({
     env: { ...attrappe.env, MULTI_TENANT: "true", MINUTEN_STARTER: starter, MINUTEN_PRO: business },
     seed: bestand(),
   });

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { seedState, seedCall } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { uhrAnhalten } from "../helpers/test-uhr.js";
 
@@ -51,7 +51,7 @@ const frage = (srv, body, token = TOOL_TOKEN) =>
   });
 
 async function mitServer(run) {
-  const srv = await starteHermesAufPglite({ env: ENV, seed: seed() });
+  const srv = await starteHermesAufTestdatenbank({ env: ENV, seed: seed() });
   try {
     return await run(srv);
   } finally {
@@ -129,7 +129,7 @@ test("3395-C4: stellt der Agent in fünf Anrufen eines Kunden gleichzeitig eine 
   const antworten = ["Montag passt.", "Dienstag passt.", "Mittwoch passt.", "Donnerstag passt.", "Freitag passt."];
   const anrufe = antworten.map((antwort, nr) => ({ callId: `${CALL_ID}_${nr}`, conversationId: `${CONVERSATION_ID}_${nr}`, antwort }));
   const seedFuenf = seedState({ calls: anrufe.map(({ callId, conversationId }) => laufenderAnruf(callId, conversationId)) });
-  const srv = await starteHermesAufPglite({ env: ENV, seed: seedFuenf });
+  const srv = await starteHermesAufTestdatenbank({ env: ENV, seed: seedFuenf });
   try {
     await uhrAnhalten(srv);
     const gestellt = anrufe.map((anruf) => ({

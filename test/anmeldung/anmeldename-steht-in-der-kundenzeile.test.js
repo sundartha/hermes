@@ -4,7 +4,7 @@ import { test } from "node:test";
 
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { WEB_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
 const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
@@ -40,7 +40,7 @@ async function anmelden(srv) {
 
 test("Anmeldung: der Name aus der ersten Anmeldung steht in der Kundenzeile, eine spaetere Anmeldung mit anderem Namen aendert ihn nicht", { timeout: ZEITGRENZE_MS }, async (t) => {
   const dienst = await starteAnmeldedienst(t);
-  const srv = await starteHermesAufPglite({ env: { MULTI_TENANT: "true", SESSION_SECRET: WEB_SITZUNGS_GEHEIMNIS, WORKOS_API_BASE: dienst.url } });
+  const srv = await starteHermesAufTestdatenbank({ env: { MULTI_TENANT: "true", SESSION_SECRET: WEB_SITZUNGS_GEHEIMNIS, WORKOS_API_BASE: dienst.url } });
   const gespeicherterName = async () => (await srv.sql(NAME_LESEN, [MAIL])).rows.map((zeile) => ({ ...zeile }));
   try {
     dienst.nutzer = { id: "user_anmeldename", email: MAIL, email_verified: true, first_name: "Ada", last_name: "Lovelace" };

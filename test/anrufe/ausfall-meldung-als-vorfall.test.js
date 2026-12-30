@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { after, test } from "node:test";
 
 import { seedState, seedCall, DOMESTIC_TEST_NUMBER } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { starteBetterStackAttrappe, starteEingangOhneAnnahme } from "../gemeinsam/better-stack-attrappe.mjs";
 import { TELNYX_MESSZEILE_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
@@ -95,7 +95,7 @@ function umgebung({ telnyx, brevo, adresse, zusatz = {} }) {
 }
 
 async function mitServer({ nachStart = async (srv) => srv, ...optionen }, ablauf) {
-  let srv = await starteHermesAufPglite(optionen);
+  let srv = await starteHermesAufTestdatenbank(optionen);
   try {
     srv = await nachStart(srv);
     return await ablauf(srv);

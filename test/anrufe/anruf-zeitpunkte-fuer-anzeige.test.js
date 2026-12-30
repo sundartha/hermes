@@ -5,7 +5,7 @@ import { registerTools } from "../../src/mcp/mcp-tools.js";
 import { DOMESTIC_TEST_NUMBER } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { starteJsonAttrappe } from "./attrappen-server.js";
-import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 
@@ -154,7 +154,7 @@ test("Ausgabe-Schema: alte Antwort ohne die drei Felder bleibt gueltig, neue Fel
 });
 
 test("POST /api/calls nennt startedAt des Anrufs, auch bei deduplicated", async () => {
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     ownerNumber: DOMESTIC_TEST_NUMBER,
     env: { ALLOWED_COUNTRY_CODES: "*", ...vorspannMandantenUmgebung([BOOTSTRAP_TENANT_ID]) },
   });

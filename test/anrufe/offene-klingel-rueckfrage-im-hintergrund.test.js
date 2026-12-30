@@ -6,7 +6,7 @@ import { EL_CALL_BINDING_SIP_HEADER } from "../../src/elevenlabs/inbound-sip-uri
 import { ELEVENLABS_INIT_PATH, INIT_TOKEN_HEADER } from "../../src/begriffe/anrufe.ts";
 import { LOCALES } from "../../src/i18n/locales.ts";
 import { EL_INBOUND_ACCESS_BOOT_ENV, begruessungszeile, seedCall } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { elInboundInitSpawnEnv, isoVor, spawnSeedWartenderElCall } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
@@ -109,7 +109,7 @@ async function oeffneGeseedeteKlingelRueckfragen(srv, anrufe) {
 }
 
 async function mitServer(env, anrufe, lauf) {
-  const srv = await starteHermesAufPglite({ env: { ...env, ...elInboundInitSpawnEnv(AGENT_ID) }, seed: seedMit(anrufe) });
+  const srv = await starteHermesAufTestdatenbank({ env: { ...env, ...elInboundInitSpawnEnv(AGENT_ID) }, seed: seedMit(anrufe) });
   try {
     await oeffneGeseedeteKlingelRueckfragen(srv, anrufe);
     return await lauf(srv);

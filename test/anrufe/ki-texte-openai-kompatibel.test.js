@@ -7,7 +7,7 @@ import { mitGespraech, starteFertigeGespraeche } from "../gemeinsam/fertige-gesp
 import { starteOpenaiAnbieter, textAntwort, werkzeugAntwort } from "../gemeinsam/openai-anbieter.js";
 import { uebersetzungNachSchema } from "../helpers/uebersetzung-nach-schema.js";
 import { TELNYX_TEST_SIGNATURE_HEADERS, seedCall, seedLaufenderAnruf, seedState, seedWithTelnyxNumber } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
 const ZEITGRENZE_MS = 240_000;
 const HTTP_OK = 200;
@@ -73,7 +73,7 @@ let hermes;
 before(async () => {
   anbieter = await starteOpenaiAnbieter(antworteWieModell, { verbrauch: VERBRAUCH });
   gespraeche = await starteFertigeGespraeche([laufend, abgerechnet]);
-  hermes = await starteHermesAufPglite({
+  hermes = await starteHermesAufTestdatenbank({
     seed: {
       ...seedState({ ...seedWithTelnyxNumber(), calls: [laufend, abgerechnet, fertig] }),
       settings: { [BOOTSTRAP_TENANT_ID]: { allowSummaries: true } },

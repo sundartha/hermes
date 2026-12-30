@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { makeInternStatusRoutes } from "../../src/routes/intern-status.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
 import { konfigurationMit } from "./konfiguration-mit.js";
@@ -131,7 +131,7 @@ for (const { name, umgebung, erwartet, laden } of ENV_FAELLE) {
 }
 
 test("Statusroute am laufenden Server meldet die Anruflage aus der Umgebung: OUTBOUND_FROZEN gesetzt", ZEITGRENZE, async () => {
-  const server = await starteHermesAufPglite({ env: { HERMES_STATUS_TOKEN: SCHLUESSEL, ...GESPERRT } });
+  const server = await starteHermesAufTestdatenbank({ env: { HERMES_STATUS_TOKEN: SCHLUESSEL, ...GESPERRT } });
   try {
     assert.deepEqual(await leseAnruflage(server.localUrl), { status: HTTP_OK, wert: "gesperrt" });
   } finally {

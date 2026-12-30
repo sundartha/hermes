@@ -8,7 +8,7 @@ import { starteAnbieterServer } from "../gemeinsam/anbieter-attrappe.mjs";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mitGespraech, starteFertigeGespraeche } from "../gemeinsam/fertige-gespraeche.js";
 import { seedState, seedLaufenderAnruf } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 
 const speicherStand = (t, srv, genug) =>
@@ -139,7 +139,7 @@ before(async (t) => {
   const ohneText = anrufZu(OHNE_MODELL_TEXT, OHNE_TEXT_FALL);
   const calls = [...Object.entries(FAELLE).map(([name, fall]) => anrufZu(name, fall)), abbruch, ohneText];
   gespraeche = await starteFertigeGespraeche(calls);
-  srv = await starteHermesAufPglite({
+  srv = await starteHermesAufTestdatenbank({
     env: {
       ...gespraeche.env,
       ANTHROPIC_BASE_URL: modell.url,

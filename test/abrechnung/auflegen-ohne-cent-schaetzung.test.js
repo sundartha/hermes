@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { seedState, seedLaufenderAnruf, DOMESTIC_TEST_NUMBER } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const VOR_250_SEKUNDEN_ABGEHOBEN_SQL = "UPDATE call SET answered_at = now() - interval '250 seconds' WHERE id = $1";
@@ -53,7 +53,7 @@ const bisAbgerechnet = (t, srv, callId) =>
   });
 
 test("Beim Auflegen werden in jeder Richtung nur die Minuten ab dem Abheben gebucht, keine Cent-Schätzung, auch wenn Tarife gesetzt sind", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const srv = await starteHermesAufPglite({ env: TARIF_UMGEBUNG, seed: seedState({ calls: ANRUFE.map(seedLaufenderAnruf) }) });
+  const srv = await starteHermesAufTestdatenbank({ env: TARIF_UMGEBUNG, seed: seedState({ calls: ANRUFE.map(seedLaufenderAnruf) }) });
   try {
     for (const anruf of ANRUFE) await auflegen(srv, anruf.id);
 

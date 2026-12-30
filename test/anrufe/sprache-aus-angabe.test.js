@@ -17,7 +17,7 @@ import {
   seedState,
   toolCall,
 } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { CONV_ID } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
@@ -88,7 +88,7 @@ async function mitGesamtweg(lauf) {
   const signer = makeTelnyxSigner();
   let srv;
   try {
-    srv = await starteHermesAufPglite({
+    srv = await starteHermesAufTestdatenbank({
       env: {
         ...vorspannUmgebung({ attrappe: telnyx, signer, publicUrl: "https://agent.test", kennung: KENNUNG }),
         ANTHROPIC_BASE_URL: modell.url,
@@ -191,7 +191,7 @@ async function startAnfrage(srv, language) {
 }
 
 test("POST /api/calls: language de_AT! antwortet 400 wie bisher ohne Anruf, DE-AT wird angenommen", { timeout: ZEITGRENZE_MS }, async () => {
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: { ELEVENLABS_OUTBOUND_ENABLED: "true", ELEVENLABS_OUTBOUND_UEBER_TELNYX: "true", ELEVENLABS_OUTBOUND_VORSPANN: "true" },
     ownerNumber: TELNYX_TEST_OWNER_NUMBER,
   });

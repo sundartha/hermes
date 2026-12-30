@@ -6,7 +6,7 @@ import { mcpPost, readToolResult, seedState, startIdp, toolCall } from "../helpe
 import { initInhaltFuer, vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
 const TENANT = "t_rueckfrage_zwei";
 const SUB = "sub-rueckfrage-zwei";
@@ -40,7 +40,7 @@ async function mitInstanzB(lauf) {
   const idp = await startIdp();
   let srv = null;
   try {
-    srv = await starteHermesAufPglite({
+    srv = await starteHermesAufTestdatenbank({
       env: {
         MCP_AUTH: "oauth",
         OAUTH_ISSUER_URL: idp.issuer,

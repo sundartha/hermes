@@ -4,7 +4,7 @@ import { after, before, test } from "node:test";
 import { angerufenerHebtAb, elGewaehlt, meldeEreignis, vorspannMandanten } from "../gemeinsam/vorspann-fahrzeug.js";
 import { seedState } from "../helpers.js";
 import { uhrAnhalten, uhrVorstellen } from "../helpers/test-uhr.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { calleeVon, elVon, legeAnruf, neueAnrufNummer } from "./el-bein-attrappe.js";
 
 const GRENZE = { timeout: 120_000 };
@@ -18,7 +18,7 @@ const mandanten = vorspannMandanten({ kennung: "uhr_vorspann", anzahl: 1, angabe
 let srv;
 
 before(async () => {
-  srv = await starteHermesAufPglite({ env: { ELEVENLABS_OUTBOUND_ENABLED: "true", ...mandanten.env }, seed: seedState(mandanten.saat) });
+  srv = await starteHermesAufTestdatenbank({ env: { ELEVENLABS_OUTBOUND_ENABLED: "true", ...mandanten.env }, seed: seedState(mandanten.saat) });
   await uhrAnhalten(srv);
 }, GRENZE);
 

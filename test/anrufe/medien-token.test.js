@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { seedState, seedCall } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const TOKEN_LAENGE = 32;
@@ -12,7 +12,7 @@ const TOKEN = "a".repeat(TOKEN_LAENGE);
 const CALL_ID = "call_test1";
 
 test("streamToken erscheint in keiner API-Antwort (Regel 4)", async () => {
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     seed: seedState({ calls: [seedCall({ id: CALL_ID, streamToken: TOKEN })] }),
   });
   try {

@@ -14,7 +14,7 @@ import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { vorspannMandantenUmgebung, vorspannSeedNummer } from "./vorspann-fahrzeug.js";
 import { kontingentSaat } from "./kontingent-saat.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { anrufOhneMandantAbgelehnt, anrufMitMandantAnlegen } from "../helpers/anruf-ohne-mandant.js";
 
 const TENANT_A = "t_a",
@@ -85,7 +85,7 @@ nachAllenFaellen(async () => {
 });
 const RUECKFRAGEN_AN = { CONSULT_ENABLED: "true", ASSISTANT_CONTEXT_ENABLED: "true" };
 const startAB = () =>
-  gemeinsamerStart("A und B", () => starteHermesAufPglite({ env: RUECKFRAGEN_AN, seed: seedTwoTenants() }));
+  gemeinsamerStart("A und B", () => starteHermesAufTestdatenbank({ env: RUECKFRAGEN_AN, seed: seedTwoTenants() }));
 
 test("E4-10: /api/state ist tenant-gescoped, OHNE MULTI_TENANT gesetzt zu haben", async () => {
   const srv = await startAB();
@@ -172,7 +172,7 @@ const oauthEnv = (idp) => ({ MCP_AUTH: "oauth", OAUTH_ISSUER_URL: idp.issuer });
 async function startOAuth() {
   const idp = await startIdp();
   try {
-    const srv = await starteHermesAufPglite({ env: oauthEnv(idp), seed: seedTwoTenants() });
+    const srv = await starteHermesAufTestdatenbank({ env: oauthEnv(idp), seed: seedTwoTenants() });
     return { srv, idp, stop: async () => (await srv.stop(), await idp.close()) };
   } catch (fehler) {
     await idp.close();
@@ -222,7 +222,7 @@ const ANRUF_ENV = {
   ELEVENLABS_PLAETZE: "100",
 };
 const anrufStart = () =>
-  gemeinsamerStart("Anrufe", () => starteHermesAufPglite({ env: ANRUF_ENV, seed: seedTwoTenants() }));
+  gemeinsamerStart("Anrufe", () => starteHermesAufTestdatenbank({ env: ANRUF_ENV, seed: seedTwoTenants() }));
 
 async function placeCallAndRead({ identity = null, to }) {
   const srv = await anrufStart();

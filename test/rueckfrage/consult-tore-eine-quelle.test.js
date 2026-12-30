@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { nowSeconds, seedCall, seedState } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
 const HTTP_OK = 200;
 const HTTP_FORBIDDEN = 403;
@@ -45,7 +45,7 @@ async function beantworte(srv, { tenantId, callId }) {
 
 test("consult-tore: am selben Hermes beantwortet nur der Mandant mit Rueckfrage-Recht seine Rueckfrage, auch bei geschlossenem In-Call-Tor", { timeout: ZEITGRENZE_MS }, async () => {
   const bestand = [MIT_RECHT, OHNE_RECHT].map(mandantMitAnruf);
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: { CONSULT_ENABLED: "true", ASSISTANT_CONTEXT_ENABLED: "true", IN_CALL_CONSULT_ENABLED: "false" },
     seed: seedState({
       tenants: bestand.map(({ tenant }) => tenant),

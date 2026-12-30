@@ -10,7 +10,7 @@ import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { exporteAbJetzt, metrikenVon, startEmpfaenger } from "../gemeinsam/otlp-empfaenger.js";
 import { vorspannMandantenUmgebung, vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
 import { EL_INBOUND_ACCESS_BOOT_ENV, postTelnyxIncoming, seedState } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
 const GRENZE = { timeout: 120_000 };
 const HTTP_OK = 200;
@@ -36,7 +36,7 @@ const umgebung = {};
 
 before(async () => {
   umgebung.empfaenger = await startEmpfaenger();
-  umgebung.srv = await starteHermesAufPglite({
+  umgebung.srv = await starteHermesAufTestdatenbank({
     env: {
       ...vorspannMandantenUmgebung(KUNDEN_IDS),
       MULTI_TENANT: "true",

@@ -5,7 +5,7 @@ import { after, before, test } from "node:test";
 import { registerTools } from "../../src/mcp/mcp-tools.js";
 import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 import { seedCall, seedState } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 
@@ -177,7 +177,7 @@ let srv;
 
 before(async () => {
   const beendet = seedCall({ id: KONSULT_ANRUF, status: "completed", endedAt: "2026-12-01T10:00:00.000Z" });
-  srv = await starteHermesAufPglite({
+  srv = await starteHermesAufTestdatenbank({
     env: ENV,
     seed: seedState({ calls: [beendet], profiles: { [MANDANT]: { allowConsult: true } } }),
   });

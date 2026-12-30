@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { nowSeconds, seedCall, seedState } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
 const HTTP_OK = 200;
 const HTTP_FORBIDDEN = 403;
@@ -32,7 +32,7 @@ async function abfrageZeitpunkt(srv) {
 const vorSekunden = (sekunden) => new Date((nowSeconds() - sekunden) * MS_JE_S).toISOString();
 
 async function mitOffenerRueckfrage(lauf) {
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: UMGEBUNG,
     seed: seedState({
       tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active" }],

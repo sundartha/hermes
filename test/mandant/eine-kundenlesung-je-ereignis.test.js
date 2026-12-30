@@ -11,7 +11,7 @@ import { setzeFrist } from "../gemeinsam/frist-setzen.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { initInhaltFuer, vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { elInboundInitSpawnEnv, initBindungsKoerper, spawnSeedWartenderElCall } from "../_iel-inbound-harness.js";
-import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
 const TENANT = BOOTSTRAP_TENANT_ID;
 const ZEITGRENZE_MS = 120_000;
@@ -29,7 +29,7 @@ const STAMMDATEN = [
 ];
 
 async function mitHermes({ env, seed }, lauf) {
-  const srv = await starteHermesAufPglite({ env, seed, vorStart: STAMMDATEN });
+  const srv = await starteHermesAufTestdatenbank({ env, seed, vorStart: STAMMDATEN });
   try {
     await srv.leseSpeicher();
     return await lauf(srv);

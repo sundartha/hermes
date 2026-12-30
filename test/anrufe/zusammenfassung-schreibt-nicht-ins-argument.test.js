@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import { mitGespraech, starteFertigeGespraeche } from "../gemeinsam/fertige-gespraeche.js";
 import { seedState, seedLaufenderAnruf, DOMESTIC_TEST_NUMBER } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const HTTP_OK = 200;
@@ -64,7 +64,7 @@ async function beendeAnruf(t) {
   });
   const gespraeche = await starteFertigeGespraeche([anruf]);
   t.after(() => gespraeche.close());
-  const srv = await starteHermesAufPglite({ env: { ...gespraeche.env, ANTHROPIC_BASE_URL: `http://127.0.0.1:${stub.address().port}` }, seed });
+  const srv = await starteHermesAufTestdatenbank({ env: { ...gespraeche.env, ANTHROPIC_BASE_URL: `http://127.0.0.1:${stub.address().port}` }, seed });
   try {
     const res = await abrufMitFrist(`${srv.localUrl}/voice/status?callId=zsa_2520`, {
       method: "POST",

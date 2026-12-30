@@ -5,7 +5,7 @@ import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { isoVor } from "../_iel-inbound-harness.js";
 import { ANRUF_ANLEGEN_SQL } from "../anrufe/transkript-lauf-hilfen.js";
 import { seedState } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
 
 const GRENZE = { timeout: 120_000 };
@@ -16,7 +16,7 @@ const ANDERE_INSTANZ = "andere-instanz";
 let srv;
 
 before(async () => {
-  srv = await starteHermesAufPglite({
+  srv = await starteHermesAufTestdatenbank({
     seed: seedState({ tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: "Jonas Beispiel" }] }),
   });
   await srv.sql("INSERT INTO instanz_lebenszeichen (kennung, gemeldet_um) VALUES ($1, now() + interval '1 hour')", [ANDERE_INSTANZ]);

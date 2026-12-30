@@ -9,7 +9,7 @@ import { config } from "../../src/config.ts";
 import { SUPPORTED_LANGUAGES, localeFor } from "../../src/i18n/locales.ts";
 import { MCP_TEXTS, MCP_ERROR_CODE } from "../../src/i18n/eingang.ts";
 import { makeConfigOverrides, seedState, seedCall, mcpPost, toolCall, readToolResult } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { STATUSFELDER } from "../helpers/statusfelder.js";
 import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 
@@ -257,7 +257,7 @@ test("/mcp get_call_status liefert die Rollen als Kennwort, auch bei Startsprach
   const seed = seedState({
     calls: [seedCall({ language: "en", transcript: [{ role: "agent", text: "Hello" }, { role: "callee", text: "Hi" }] })],
   });
-  const srv = await starteHermesAufPglite({ seed });
+  const srv = await starteHermesAufTestdatenbank({ seed });
   try {
     const res = await mcpPost(`${srv.localUrl}/mcp`, null, toolCall("get_call_status", { call_id: "call_test1", language: "en" }));
     assert.equal(res.status, HTTP_OK);

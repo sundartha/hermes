@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
 import { externalIp, seedState } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { makeBillingRoutes } from "../../src/routes/api-billing.ts";
 import { operatorAuthPassThrough } from "../operator-route-app.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
@@ -119,7 +119,7 @@ test(
   "GET /api/billing/platform-costs extern ohne Admin-Sitzung -> 404 (Route ohne operatorAuth nicht gemountet)",
   { skip: !EXTERNAL_IP && "keine externe Interface-IP" },
   async () => {
-    const srv = await starteHermesAufPglite({ env: { DASHBOARD_PASSWORD: "test-geheim" } });
+    const srv = await starteHermesAufTestdatenbank({ env: { DASHBOARD_PASSWORD: "test-geheim" } });
     try {
       const res = await abrufMitFrist(`${srv.externalUrl}/api/billing/platform-costs`);
       assert.equal(res.status, 404);

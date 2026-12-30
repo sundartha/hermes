@@ -4,7 +4,7 @@ import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 
 import { TELNYX_TEST_SIGNATURE_HEADERS, TELNYX_TEST_TENANT_NUMBER, seedCall, seedState, seedWithTelnyxNumber } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mitGespraech, starteFertigeGespraeche } from "../gemeinsam/fertige-gespraeche.js";
 import { startEmpfaenger } from "../gemeinsam/otlp-empfaenger.js";
@@ -62,7 +62,7 @@ async function beendeAnruf(t, env) {
   const empfaenger = await startEmpfaenger();
   const anruf = anrufMitTranskript();
   const gespraeche = await starteFertigeGespraeche([anruf]);
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     seed: seedState({ ...seedWithTelnyxNumber(), calls: [anruf] }),
     env: { ...BASIS_ENV, ...gespraeche.env, METRIKEN_OTLP_URL: empfaenger.url, ...env },
   });

@@ -3,7 +3,7 @@ import { EventEmitter } from "node:events";
 import http from "node:http";
 import { test } from "node:test";
 
-import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { TELNYX_TEST_OWNER_NUMBER, seedState } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { uhrAnhalten, uhrVorstellen } from "../helpers/test-uhr.js";
@@ -84,7 +84,7 @@ async function metrikDesBriefings(t, srv) {
 async function briefingMitAngehaltenerUhr(t, { vorstellenMs, antworte }) {
   const modell = await starteHaltendeAttrappe();
   try {
-    const srv = await starteHermesAufPglite({
+    const srv = await starteHermesAufTestdatenbank({
       env: { ...ANRUF_ENV, ANTHROPIC_BASE_URL: modell.url },
       seed: seedState({
         tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active" }],

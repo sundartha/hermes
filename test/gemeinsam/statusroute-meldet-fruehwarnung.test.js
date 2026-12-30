@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
 import { nowSeconds, seedCall } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
 import { bearer, SCHLUESSEL, STATUS_PATH } from "./statusroute-hilfe.mjs";
 
@@ -57,7 +57,7 @@ async function fremderWebhook({ srv }) {
 function einHermes(optionen) {
   const umgebung = {};
   before(async () => {
-    umgebung.srv = await starteHermesAufPglite({ env: ENV, ...optionen });
+    umgebung.srv = await starteHermesAufTestdatenbank({ env: ENV, ...optionen });
   }, GRENZE);
   after(() => umgebung.srv?.stop(), GRENZE);
   return umgebung;

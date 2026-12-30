@@ -8,7 +8,7 @@ import { halteDatenbankAn, sucheUeberAlleKunden } from "../gemeinsam/datenbank-s
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { vorspannMandantenUmgebung, vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
 import { OWNER_TEST_NUMBER, postTelnyxIncoming, seedState } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
 const GRENZE = { timeout: 60_000 };
 const KEINE_ANTWORT_NACH_MS = 15_000;
@@ -31,7 +31,7 @@ const KUNDEN_IDS = KUNDEN.map(({ id }) => id);
 const umgebung = {};
 
 before(async () => {
-  umgebung.srv = await starteHermesAufPglite({
+  umgebung.srv = await starteHermesAufTestdatenbank({
     env: {
       ...vorspannMandantenUmgebung([...KUNDEN_IDS, BETREIBER.id]),
       MULTI_TENANT: "true",

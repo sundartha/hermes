@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { TELNYX_TEST_OWNER_NUMBER, mcpPost, readToolResult, seedCall, seedState, toolCall } from "../helpers.js";
-import { makePgTestStore, starteHermesAufPglite } from "../pg-helpers.js";
+import { makePgTestStore, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { beinLegtAuf, elGewaehlt, initInhaltFuer } from "../gemeinsam/vorspann-fahrzeug.js";
 import { KLINGEL_WERKZEUG_TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
@@ -193,7 +193,7 @@ const gerisseneDecke = () => ({
 
 async function mitServer(env, lauf, { anrufe = seedAnrufe(), usage } = {}) {
   const seed = seedState({ tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active" }], calls: anrufe });
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env,
     seed: usage ? { ...seed, usage } : seed,
     ownerNumber: TELNYX_TEST_OWNER_NUMBER,
@@ -422,7 +422,7 @@ test("Klingel-Antwort nach dem Gespraechsstart ohne Rueckfragen im Gespraech (IN
 
 test("Klingel-Antwort nach dem Gespraechsstart: nach einem Neustart des Dienstes bleibt sie zugestellt", async () => {
   const seed = seedState({ tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active" }], calls: [] });
-  let srv = await starteHermesAufPglite({ env: { ...RUECKFRAGE_ENV, IN_CALL_CONSULT_ENABLED: "false" }, seed, ownerNumber: TELNYX_TEST_OWNER_NUMBER });
+  let srv = await starteHermesAufTestdatenbank({ env: { ...RUECKFRAGE_ENV, IN_CALL_CONSULT_ENABLED: "false" }, seed, ownerNumber: TELNYX_TEST_OWNER_NUMBER });
   try {
     const auftrag = await auftragMitKlingelRueckfrage(srv, { after: () => {} });
     await initInhaltFuer(srv, { callId: auftrag.callId });

@@ -1,7 +1,7 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { seedCall, seedState } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import {
   FAILURE_REASON_BASE_TOKENS,
@@ -163,7 +163,7 @@ const telnyxAnruf = (id, language = "de") => seedCall({ id, provider: "telnyx", 
 let telnyxServer;
 
 before(async () => {
-  telnyxServer = await starteHermesAufPglite({
+  telnyxServer = await starteHermesAufTestdatenbank({
     seed: seedState({
       calls: [
         telnyxAnruf("kg_403"),

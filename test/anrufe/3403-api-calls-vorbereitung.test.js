@@ -8,7 +8,7 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { vorspannDiAttrappe, vorspannMandanten } from "../gemeinsam/vorspann-fahrzeug.js";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 import { schalteNebenkanaeleAb, seedCall, seedState } from "../helpers.js";
-import { oeffneFassadeAufPglite, starteHermesAufPglite } from "../pg-helpers.js";
+import { oeffneFassadeAufPglite, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { calleeVon } from "./el-bein-attrappe.js";
 
 const GRENZE = { timeout: 120_000 };
@@ -51,7 +51,7 @@ const starte = (kunde, body) => sende("/api/calls", kunde, body);
 const gespeichert = async (callId) => (await srv.leseSpeicher()).calls.find(({ id }) => id === callId);
 
 before(async () => {
-  srv = await starteHermesAufPglite({
+  srv = await starteHermesAufTestdatenbank({
     env: {
       ALLOWED_COUNTRY_CODES: "+49",
       PRECALL_BRIEFING_ENABLED: "false",

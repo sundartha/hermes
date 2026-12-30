@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { seedCall, seedState } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { CONV_ID, isoVor, starteAnbieterAttrappe } from "../_iel-inbound-harness.js";
 import { setzeFrist } from "../gemeinsam/frist-setzen.js";
 import { geschriebeneZeilen, protokolliereTranskript, transkriptGeschlossen } from "./transkript-protokoll.js";
@@ -61,7 +61,7 @@ async function mitLaufendemAnruf(lauf, bisher = [{ role: "agent", text: VORSPANN
     elevenlabsConversationId: CONV_ID,
     transcript: bisher.map((zeile) => ({ ...zeile, at: answeredAt })),
   });
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: { ELEVENLABS_API_BASE: el.url, ELEVENLABS_API_KEY: "test-key", ELEVENLABS_RESULT_POLL_MS: String(POLL_TAKT_MS), FRISTEN_TAKT_MS: String(FRISTEN_TAKT_MS) },
     seed: seedState({ settings: { allowSummaries: false }, calls: [call] }),
   });

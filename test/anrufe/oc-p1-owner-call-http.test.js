@@ -5,7 +5,7 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { ohne } from "../gemeinsam/umgebung.mjs";
 import { vorspannMandanten } from "../gemeinsam/vorspann-fahrzeug.js";
 import { seedState } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
 const GRENZE = { timeout: 120_000 };
 const HTTP_OK = 200;
@@ -33,7 +33,7 @@ const eigeneNummerVon = (id) => Object.values(KUNDE).find((mandant) => mandant.i
 
 let srv;
 before(async () => {
-  srv = await starteHermesAufPglite({
+  srv = await starteHermesAufTestdatenbank({
     env: {
       ...mandanten.env,
       MULTI_TENANT: "true",

@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { OTLP_MESSWERTE_TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
 import { startEmpfaenger } from "../gemeinsam/otlp-empfaenger.js";
 import { seedState } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import {
   LOESCHEN_GESPERRT_TEXT,
   MINUTENTAKT_AUF_SIGNAL,
@@ -36,7 +36,7 @@ const ohneSchliessen = (srv, name, tenantId = BOOTSTRAP_TENANT_ID) =>
 const fehlzeilen = (srv) => zeilenMit(srv.stdout, LOESCHEN_GESPERRT_TEXT);
 
 async function mitHermes(env, ablauf) {
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     seed: seedState({ settings: { allowSummaries: false } }),
     env: { ...env, ...MINUTENTAKT_AUF_SIGNAL },
   });

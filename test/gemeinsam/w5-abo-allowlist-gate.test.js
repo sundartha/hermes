@@ -1,7 +1,7 @@
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { seedState, seedCall } from ".././helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { abrufMitFrist } from ".././gemeinsam/antwortfrist.mjs";
 import { starteAbbrechendeAttrappe } from "./vorspann-fahrzeug.js";
@@ -62,7 +62,7 @@ const recent = () => new Date().toISOString();
 const MT = { MULTI_TENANT: "true" };
 
 test("W5-1: aktiver Subscriber (kyc=card) waehlt beliebiges Ziel OHNE ALLOWED_NUMBERS-Eintrag", async () => {
-  const srv = await starteHermesAufPglite({ env: { ...abbrechend.env, ...MT }, seed: seed({ kycLevel: "card" }) });
+  const srv = await starteHermesAufTestdatenbank({ env: { ...abbrechend.env, ...MT }, seed: seed({ kycLevel: "card" }) });
   try {
     const res = await placeCall(srv, SUB_A);
     assert.equal(res.status, 500, "Abo+KYC ersetzt die statische Allowlist -> alle Gates passiert");
@@ -76,7 +76,7 @@ test("W5-1: aktiver Subscriber (kyc=card) waehlt beliebiges Ziel OHNE ALLOWED_NU
 });
 
 test("W5-2: aktiver Subscriber -> Notruf trotzdem 400, Bezahlnummer trotzdem 403, kein Call", async () => {
-  const srv = await starteHermesAufPglite({ env: { FAKE_ORIGINATE_ELEVENLABS: "false", ...MT }, seed: seed({ kycLevel: "card" }) });
+  const srv = await starteHermesAufTestdatenbank({ env: { FAKE_ORIGINATE_ELEVENLABS: "false", ...MT }, seed: seed({ kycLevel: "card" }) });
   try {
     const notruf = await placeCall(srv, SUB_A, DENY_EMERGENCY);
     assert.equal(notruf.status, 400, "der Notruf wird trotz Abo abgelehnt");
@@ -91,7 +91,7 @@ test("W5-2: aktiver Subscriber -> Notruf trotzdem 400, Bezahlnummer trotzdem 403
 });
 
 test("W5-3: suspendierter Tenant -> 403 (Defense-in-depth), auch mit unrestricted-Profil", async () => {
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: { FAKE_ORIGINATE_ELEVENLABS: "false", ...MT },
     seed: seed({ kycLevel: "card", status: "suspended", profiles: { [A]: { unrestricted: true, maxCallsPerHour: null } } }),
   });
@@ -106,7 +106,7 @@ test("W5-3: suspendierter Tenant -> 403 (Defense-in-depth), auch mit unrestricte
 });
 
 test("W5-4: aktiver Subscriber kyc<card (otp) -> 403 KYC, Lockerung greift NICHT", async () => {
-  const srv = await starteHermesAufPglite({ env: { FAKE_ORIGINATE_ELEVENLABS: "false", ...MT }, seed: seed({ kycLevel: "otp" }) });
+  const srv = await starteHermesAufTestdatenbank({ env: { FAKE_ORIGINATE_ELEVENLABS: "false", ...MT }, seed: seed({ kycLevel: "otp" }) });
   try {
     const res = await placeCall(srv, SUB_A);
     assert.equal(res.status, 403, "otp < card -> KYC-Gate sperrt, Abo-Lockerung verlangt card");
@@ -118,7 +118,7 @@ test("W5-4: aktiver Subscriber kyc<card (otp) -> 403 KYC, Lockerung greift NICHT
 });
 
 test("W5-5a: Owner ist via Boot-Seed Subscriber -> passiert OHNE ALLOWED_NUMBERS (Pfad 2, 500)", async () => {
-  const srv = await starteHermesAufPglite({ env: abbrechend.env, seed: seed({}) });
+  const srv = await starteHermesAufTestdatenbank({ env: abbrechend.env, seed: seed({}) });
   try {
     const res = await placeCall(srv, null);
     assert.equal(res.status, 500, "Owner als Subscriber -> Allowlist-Bypass (Pfad 2), bis Originate");
@@ -129,7 +129,7 @@ test("W5-5a: Owner ist via Boot-Seed Subscriber -> passiert OHNE ALLOWED_NUMBERS
 });
 
 test("W5-6a: aktiver Subscriber -> Land-Gate greift weiter (US -> 403 grund=land)", async () => {
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: { FAKE_ORIGINATE_ELEVENLABS: "false", ...MT, ALLOWED_COUNTRY_CODES: "+49" },
     seed: seed({ kycLevel: "card" }),
   });
@@ -144,7 +144,7 @@ test("W5-6a: aktiver Subscriber -> Land-Gate greift weiter (US -> 403 grund=land
 });
 
 test("W5-6b: aktiver Subscriber -> Stundenlimit (pro Tenant) greift weiter (429)", async () => {
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: { FAKE_ORIGINATE_ELEVENLABS: "false", ...MT, MAX_CALLS_PER_HOUR: "1" },
     seed: seed({
       kycLevel: "card",

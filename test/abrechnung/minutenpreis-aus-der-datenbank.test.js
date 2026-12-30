@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { starteNachbau } from "../gemeinsam/nachbau.js";
 import { LEERE_PREISLISTE } from "../gemeinsam/preisliste-saat.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { KOPFZEILE, sendeGanz, starteTelnyxMitPreisliste } from "./preisliste-anbieter.js";
 
 const ZEITGRENZE = Object.freeze({ timeout: 120_000 });
@@ -14,7 +14,7 @@ GB,United Kingdom,,448001111,United Kingdom - Special,60,60,0.0700,,YES
 `;
 
 async function starteHermes(t, env) {
-  const srv = await starteHermesAufPglite({ env, vorStart: LEERE_PREISLISTE });
+  const srv = await starteHermesAufTestdatenbank({ env, vorStart: LEERE_PREISLISTE });
   t.after(() => srv.stop());
   await srv.hintergrund.abwarten();
   return srv;

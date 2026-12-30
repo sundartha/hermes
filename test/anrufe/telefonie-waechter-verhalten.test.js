@@ -5,7 +5,7 @@ import { EventEmitter } from "node:events";
 import { sendBootstrapAlertSms } from "../../src/anrufe/eingang.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { seedState, seedCall, DOMESTIC_TEST_NUMBER } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID, legeNummernAn, oeffneFassadeAufPglite, starteHermesAufPglite, warteBis } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, legeNummernAn, oeffneFassadeAufPglite, starteHermesAufTestdatenbank, warteBis } from "../pg-helpers.js";
 import { saeeBestand } from "../gemeinsam/pglite-bestand.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { KONTINGENT_JE_TARIF } from "../helpers/freie-minuten.js";
@@ -111,7 +111,7 @@ function haltStand({ selbsttestMarker } = {}) {
   return { seed, vorStart };
 }
 async function mitServer(optionen, ablauf) {
-  const srv = await starteHermesAufPglite(optionen);
+  const srv = await starteHermesAufTestdatenbank(optionen);
   try {
     return await ablauf(srv);
   } catch (fehler) {

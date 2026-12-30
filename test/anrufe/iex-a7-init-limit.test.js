@@ -18,7 +18,7 @@ import {
 } from "../../src/anrufe/routen/webhooks-elevenlabs-init.ts";
 import { MS_PER_SECOND } from "../../src/utils/eingang.ts";
 import { captureConsole } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { elInboundInitSpawnEnv, initBindungsKoerper, spawnSeedWartenderElCall } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
@@ -293,7 +293,7 @@ test("IEX-A7-8: Pfadvarianten erreichen weder Schranke noch Handler, die exakte 
 });
 
 async function mitSpawnServer(env, run) {
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: { ...elInboundInitSpawnEnv(AGENT_ID), ...env },
     seed: spawnSeedWartenderElCall({ callId: SPAWN_CALL_ID, bindungsToken: SPAWN_BINDUNGS_TOKEN, answeredVorS: FRISCH_BEANTWORTET_S }),
   });

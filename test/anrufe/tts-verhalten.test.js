@@ -6,7 +6,7 @@ import http from "node:http";
 import { FAKE_FIRST_CHUNK, FAKE_REST_CHUNK } from "../helpers/fake-tts-stream.mjs";
 import { TELNYX_TEST_SIGNATURE_HEADERS, seedWithTelnyxNumber, postTelnyxIncoming, postElRueckfall } from "../helpers.js";
 import { uhrAnhalten, uhrVorstellen } from "../helpers/test-uhr.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { playTtsEnv } from "../gemeinsam/play-tts-server.mjs";
 
@@ -56,7 +56,7 @@ async function startAnbieter() {
 
 before(async () => {
   umgebung.anbieter = await startAnbieter();
-  umgebung.srv = await starteHermesAufPglite({
+  umgebung.srv = await starteHermesAufTestdatenbank({
     seed: seedWithTelnyxNumber(),
     env: {
       ...playTtsEnv(umgebung.anbieter.url),

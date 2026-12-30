@@ -8,7 +8,7 @@ import {
   nowSeconds,
   DOMESTIC_TEST_NUMBER,
 } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { starteAnbieterServer } from "../gemeinsam/anbieter-attrappe.mjs";
 import { mitGespraech, starteFertigeGespraeche } from "../gemeinsam/fertige-gespraeche.js";
@@ -85,7 +85,7 @@ const hinweiseBis = (t, srv, bedingung) => srv.warteBis(t, async () => bedingung
 
 async function mitAnruf({ calls, actionItems = [], env = {} }, pruefe) {
   const telnyx = await starteSmsEmpfaenger();
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     seed: zustand(calls, actionItems),
     env: {
       SEND_SMS_SUMMARY: "true",

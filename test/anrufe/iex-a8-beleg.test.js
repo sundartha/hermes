@@ -9,7 +9,7 @@ import {
   seedWithTelnyxNumber,
 } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { legeNummernAn, pgliteAlsRolleOhneSuperuser, speicherMitNummern, starteHermesAufPglite, warteBis } from "../pg-helpers.js";
+import { legeNummernAn, pgliteAlsRolleOhneSuperuser, speicherMitNummern, starteHermesAufTestdatenbank, warteBis } from "../pg-helpers.js";
 import { neuePglite } from "../pglite-helfer.js";
 import { ohne as ohneFeld } from "../gemeinsam/umgebung.mjs";
 
@@ -576,7 +576,7 @@ test("IEX-A8-19: Spawn E2E - Dienst antwortet, waehrend der stuendliche Lauf auf
   seed.numbers[0].providerAgentPhoneNumberId = "phnum_a8";
   let srv;
   try {
-    srv = await starteHermesAufPglite({
+    srv = await starteHermesAufTestdatenbank({
       env: {
         ELEVENLABS_INBOUND_ENABLED: "true",
         ELEVENLABS_INBOUND_TENANT_IDS: BOOTSTRAP,

@@ -5,7 +5,7 @@ import { after, before, test } from "node:test";
 import { registerTools } from "../../src/mcp/mcp-tools.js";
 import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 import { seedCall, seedState } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { starteAttrappe } from "./attrappen-server.js";
 import { makeTelnyxSigner, vorspannUmgebung } from "./el-bein-attrappe.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
@@ -122,7 +122,7 @@ let srv;
 
 before(async () => {
   anbieter = await starteAttrappe(anbieterAntwort);
-  srv = await starteHermesAufPglite({
+  srv = await starteHermesAufTestdatenbank({
     env: {
       ...vorspannUmgebung({ attrappe: anbieter, signer: makeTelnyxSigner(), publicUrl: "https://agent.test", kennung: "akk" }),
       ...vorspannMandantenUmgebung([BOOTSTRAP_TENANT_ID]),

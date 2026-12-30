@@ -4,7 +4,7 @@ import http from "node:http";
 
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { seedCall, seedState } from "../helpers.js";
-import { starteHermesAufPglite, warteBis } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank, warteBis } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { startEmpfaenger } from "../gemeinsam/otlp-empfaenger.js";
 import { exportNachJetzt } from "../gemeinsam/wartezeit-export.js";
@@ -82,7 +82,7 @@ async function starteAnbieter(gespraeche) {
 async function mitAnbieter({ gespraeche, anrufe }, lauf) {
   const anbieter = await starteAnbieter(gespraeche);
   const empfaenger = await startEmpfaenger();
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: { ...EL_ENV, ELEVENLABS_API_BASE: anbieter.url, METRIKEN_OTLP_URL: empfaenger.url, FRISTEN_TAKT_MS: "40" },
     seed: seedState({ calls: anrufe }),
   });

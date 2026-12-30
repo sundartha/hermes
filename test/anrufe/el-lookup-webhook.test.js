@@ -6,7 +6,7 @@ import { after, before, test } from "node:test";
 import { planProfileFor } from "../../src/begriffe/plans.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { seedCall, seedState } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
 const GRENZE = { timeout: 120_000 };
 const HTTP_OK = 200;
@@ -83,7 +83,7 @@ async function starteSuchdienst() {
 const umgebung = {};
 
 const starteHermes = (toolToken) =>
-  starteHermesAufPglite({
+  starteHermesAufTestdatenbank({
     env: {
       EXA_API_KEY: "exa-test-key",
       EXA_API_BASE: umgebung.suchdienst.url,

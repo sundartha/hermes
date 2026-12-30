@@ -9,7 +9,7 @@ import { DEFAULT_TIMEZONE } from "../../src/begriffe/sprache-zeit.ts";
 import { countryForE164 } from "../../src/begriffe/rufnummern.ts";
 import { TELNYX_TEST_OWNER_NUMBER, TELNYX_TEST_PEER_NUMBER, seedState } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
 import { AGENT_DATEIEN, agentKonfig, ladeAgentDatei } from "../helpers/el-vorlage-variablen.mjs";
 
@@ -47,7 +47,7 @@ const VORSPANN_ENV = Object.freeze({
 });
 
 async function withVorspann(options, run) {
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: { ...VORSPANN_ENV, ...options.env },
     seed: options.seed,
     ownerNumber: options.ownerNumber,

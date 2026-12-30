@@ -4,7 +4,7 @@ import { after, before, test } from "node:test";
 import { ABGEWIESEN, GESPRAECH, HANDY_UMGEBUNG, anmeldenAls, entferne, fensterOeffnen, kundenbereich, rufeAn, sendeAlsKunde } from "../helpers/handy-verbinden.js";
 import { vorspannMandanten } from "../gemeinsam/vorspann-fahrzeug.js";
 import { seedState } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
 const GRENZE = { timeout: 120_000 };
 const HTTP_OK = 200;
@@ -21,7 +21,7 @@ const mandanten = vorspannMandanten({ kennung: "handy_weg", anzahl: 10, angaben:
 
 let hermes;
 before(async () => {
-  hermes = await starteHermesAufPglite({
+  hermes = await starteHermesAufTestdatenbank({
     env: { ...mandanten.env, ...HANDY_UMGEBUNG },
     seed: seedState(mandanten.saat),
     vorStart: [{ text: "UPDATE tenant SET abo_zustand = 'aktiv'", werte: [] }],

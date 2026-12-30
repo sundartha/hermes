@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { makeTelnyxSigner, nowSeconds } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { config } from "../../src/config.ts";
 import { inboundSignatureVerifier } from "../../src/telephony/registry.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
@@ -43,7 +43,7 @@ const post = (srv, path, headers) =>
   });
 
 test("OBS-3: ungueltige Inbound-Signatur -> 403 + PII-freie Logzeile mit Provider-Herkunft", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const srv = await starteHermesAufPglite({ env: { SKIP_TWILIO_SIGNATURE_CHECK: "false" } });
+  const srv = await starteHermesAufTestdatenbank({ env: { SKIP_TWILIO_SIGNATURE_CHECK: "false" } });
   try {
     const rTelnyx = await post(srv, "/voice/call-control?callId=x", {
       "telnyx-signature-ed25519": BOGUS_TELNYX_SIG,
@@ -78,7 +78,7 @@ test("OBS-3: ungueltige Inbound-Signatur -> 403 + PII-freie Logzeile mit Provide
 });
 
 test("OBS-3: uebersprungene Signaturpruefung (skip=true) erzeugt KEINE [voice-signature]-Zeile", async () => {
-  const srv = await starteHermesAufPglite();
+  const srv = await starteHermesAufTestdatenbank();
   try {
     const res = await post(srv, "/voice/status?callId=nope", {});
     assert.notEqual(res.status, HTTP_FORBIDDEN, "skip=true darf nicht am Signatur-Gate 403en");
@@ -93,7 +93,7 @@ test("OBS-3: uebersprungene Signaturpruefung (skip=true) erzeugt KEINE [voice-si
 
 test("OBS-3 Gegenprobe: gueltige Telnyx-Signatur passiert das Signatur-Gate ohne [voice-signature]-Zeile", async () => {
   const signer = makeTelnyxSigner();
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: { SKIP_TWILIO_SIGNATURE_CHECK: "false", TELNYX_PUBLIC_KEY: signer.publicKeyBase64 },
   });
   try {

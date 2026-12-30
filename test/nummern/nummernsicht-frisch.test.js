@@ -5,7 +5,7 @@ import { HTTP_OK, aufbau, mitServer } from "../helpers/ausgehende-sperren.js";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mcpPost, readToolResult, seedState, toolCall } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite, makePgTestStore } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufTestdatenbank, makePgTestStore } from "../pg-helpers.js";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import express from "express";
 import request from "../gemeinsam/testserver-anfrage.mjs";
@@ -117,7 +117,7 @@ const MCP_TAUSCH_SQL = `INSERT INTO provisioning_job (id, tenant_id, number_id, 
   VALUES ('job-mcp-tausch', $1, 'num-mcp-neu', 'number_swap', 'done', $2, 1)`;
 
 test("Kriterium 1: get_agent_number über MCP nennt die Ersatznummer, die eine andere Instanz nach dem Start eingetauscht hat", async () => {
-  const srv = await starteHermesAufPglite({ env: { ...vorspannMandantenUmgebung([BOOTSTRAP_TENANT_ID]) }, seed: MCP_SEED() });
+  const srv = await starteHermesAufTestdatenbank({ env: { ...vorspannMandantenUmgebung([BOOTSTRAP_TENANT_ID]) }, seed: MCP_SEED() });
   try {
     const { rows } = await srv.sql("SELECT id FROM number WHERE tenant_id = $1 AND status = 'active'", [BOOTSTRAP_TENANT_ID]);
     assert.equal(rows.length, 1, "Ausgangslage: der Mandant hat beim Start genau eine aktive Nummer");

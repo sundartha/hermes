@@ -13,7 +13,7 @@ import {
   postTelnyxIncoming,
   seedWithTelnyxNumber,
 } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
 const HTTP_OK = 200;
 const ZEITGRENZE_MS = 120_000;
@@ -35,7 +35,7 @@ const umgebung = () => ({
 });
 
 const starteMitKundeOhneNamenUndNummer = () =>
-  starteHermesAufPglite({
+  starteHermesAufTestdatenbank({
     env: umgebung(),
     seed: seedWithTelnyxNumber(),
     vorStart: [

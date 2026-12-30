@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { nowSeconds, seedState, seedCall } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { uhrAnhalten } from "../helpers/test-uhr.js";
 import { ENV, rundenDerAbfrage } from "./zusammenfassung-bei-done-anruf.js";
@@ -30,7 +30,7 @@ async function hermesMitAngehaltenerUhr({ anruf = {}, settings = {}, wirdAusgewe
       }),
     ],
   });
-  const srv = await starteHermesAufPglite({ env: ENV, seed });
+  const srv = await starteHermesAufTestdatenbank({ env: ENV, seed });
   await uhrAnhalten(srv);
   if (wirdAusgewertet) await srv.sql(WIRD_AUSGEWERTET_SQL, [ANRUF]);
   return srv;

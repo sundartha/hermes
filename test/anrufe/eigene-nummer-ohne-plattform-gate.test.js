@@ -6,7 +6,7 @@ import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
-import { makePgTestStore, starteHermesAufPglite, legeMandantAn } from "../pg-helpers.js";
+import { makePgTestStore, starteHermesAufTestdatenbank, legeMandantAn } from "../pg-helpers.js";
 import { seedState } from "../helpers.js";
 import { nummerEinfuegen } from "../helpers/nummern-in-datenbank.js";
 
@@ -50,7 +50,7 @@ async function startMit(nummern, env = {}) {
   });
   stand.outageAlerts = [{ code: "drift:ownership_lost", closedAt: null, lastSeenAt: new Date().toISOString() }];
   const { outageAlerts: meldungen, ...saat } = stand;
-  let srv = await starteHermesAufPglite({
+  let srv = await starteHermesAufTestdatenbank({
     seed: saat,
     env: { ...vorspannMandantenUmgebung([MANDANT]), VOICE_TARIFF_DEFAULT_CENTS: "30", VOICE_TARIFF_DOMESTIC_CENTS: "30", ...env },
   });
@@ -111,7 +111,7 @@ test("Absender: ohne eigene aktive Nummer bricht der Anruf mit 403 ab, auch wenn
 });
 
 test("Start: PLATFORM_ANI_E164 wird nicht mehr gelesen, keine Warnung dazu im Log", async () => {
-  const srv = await starteHermesAufPglite({ seed: seedState({}), env: { PLATFORM_ANI_E164: "015112345678" } });
+  const srv = await starteHermesAufTestdatenbank({ seed: seedState({}), env: { PLATFORM_ANI_E164: "015112345678" } });
   try {
     assert.doesNotMatch(srv.stdout, /PLATFORM_ANI_E164/);
   } finally {

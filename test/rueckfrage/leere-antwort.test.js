@@ -2,7 +2,7 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { seedState, seedCall, anthropicAttrappe } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { starteErfolgreicheAttrappe } from "../gemeinsam/vorspann-fahrzeug.js";
 import { captureToolHandlers } from "../gemeinsam/werkzeug-registrierung.js";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
@@ -49,7 +49,7 @@ let gatewayVorher;
 const offeneWebhooks = [];
 
 before(async () => {
-  srv = await starteHermesAufPglite({
+  srv = await starteHermesAufTestdatenbank({
     env: RUECKFRAGE_AN,
     seed: seedState({ calls: [ANRUF_LEER, ANRUF_ARBEITET, ANRUF_ROUTE, ANRUF_QUITTUNG].map(laufenderAnruf) }),
   });
@@ -119,7 +119,7 @@ const TELNYX_BESITZER = { e164: "+13125550100", provider: "telnyx", providerAgen
 
 async function placeCallMitBriefing(context) {
   const sprache = await starteErfolgreicheAttrappe("leere", [BOOTSTRAP_TENANT_ID]);
-  const anrufServer = await starteHermesAufPglite({
+  const anrufServer = await starteHermesAufTestdatenbank({
     env: {
       ...sprache.env,
       ELEVENLABS_OPENING_LINE_LLM_ENABLED: "false",

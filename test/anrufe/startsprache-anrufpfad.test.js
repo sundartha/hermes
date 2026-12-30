@@ -5,7 +5,7 @@ import express from "express";
 
 import { planProfileFor } from "../../src/begriffe/plans.ts";
 import { mcpPost, readToolResult, seedState, startIdp, toolCall } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { INIT_WEBHOOK_TOKEN_MIN_LENGTH } from "../../src/begriffe/inbound-path-decision.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { disclosurePrefixFor, LOCALES } from "../../src/i18n/locales.ts";
@@ -57,7 +57,7 @@ function seed() {
 
 async function mitServer(lauf) {
   const idp = await startIdp();
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: { MCP_AUTH: "oauth", OAUTH_ISSUER_URL: idp.issuer, MULTI_TENANT: "true", ...VORSPANN_ENV, ...vorspannMandantenUmgebung([TENANT]) },
     seed: seed(),
   });

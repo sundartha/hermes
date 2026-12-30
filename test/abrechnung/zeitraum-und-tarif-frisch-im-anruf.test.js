@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import { seedState, postTelnyxIncoming, PLAN_PRICE_BOOT_ENV } from "../helpers.js";
-import { starteHermesAufPgliteMitNutzungsereignissen } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbankMitNutzungsereignissen } from "../pg-helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
 import { LOCALES } from "../../src/i18n/locales.ts";
@@ -94,7 +94,7 @@ const tarifAufA = (plan) => (srv) => srv.sql(TARIF_SCHREIBEN_SQL, [KUNDE, plan])
 const aboNichtLesbar = (srv) => srv.stoeren.mitFehler(ABO_LESEN);
 
 async function eingehendAufB({ seed, nachDemStart }) {
-  const srv = await starteHermesAufPgliteMitNutzungsereignissen({ env: UMGEBUNG, seed });
+  const srv = await starteHermesAufTestdatenbankMitNutzungsereignissen({ env: UMGEBUNG, seed });
   try {
     await srv.sql(ZUSTAND_AKTIV_SQL, [KUNDE]);
     await nachDemStart(srv);
@@ -124,7 +124,7 @@ function ausgehendAn(srv) {
 
 async function ausgehendAufB({ seed, nachDemStart }) {
   const attrappe = await starteAbbrechendeAttrappe("zeitraum", seed.tenants.map((eintrag) => eintrag.id));
-  const srv = await starteHermesAufPgliteMitNutzungsereignissen({ env: { ...attrappe.env, ...UMGEBUNG }, seed });
+  const srv = await starteHermesAufTestdatenbankMitNutzungsereignissen({ env: { ...attrappe.env, ...UMGEBUNG }, seed });
   try {
     await srv.sql(ZUSTAND_AKTIV_SQL, [KUNDE]);
     await nachDemStart(srv);

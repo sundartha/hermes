@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mitHermes, sende, zahlungsstatus } from "../helpers/eigene-kasse.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
 const HTTP_NOT_FOUND = 404;
 
@@ -41,7 +41,7 @@ for (const { weg, methode, pfad, body } of GELOESCHT) {
 }
 
 test("Interne Karten-Routen sind gelöscht: POST /api/billing/setup-checkout und GET /api/billing/checkout-return antworten auch vom eigenen Rechner 404", async () => {
-  const srv = await starteHermesAufPglite();
+  const srv = await starteHermesAufTestdatenbank();
   try {
     const sitzung = await abrufMitFrist(`${srv.localUrl}/api/billing/setup-checkout`, {
       method: "POST",

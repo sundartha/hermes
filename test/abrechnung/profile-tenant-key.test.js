@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { seedState, startIdp, mcpPost, toolCall } from "../helpers.js";
-import { starteHermesAufPglite, makePgTestStore } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank, makePgTestStore } from "../pg-helpers.js";
 import { maskNumber } from "../../src/utils/eingang.ts";
 import { KYC_LEVEL } from "../../src/begriffe/mandant.ts";
 import { planProfileFor } from "../../src/begriffe/plans.ts";
@@ -29,7 +29,7 @@ function subscriberTenant(id, idpSubject) {
 
 test("(a) Subscriber sub-only passiert das Profil-Gate -> keine_tenant_nummer, NICHT stundenlimit", { timeout: ZEITGRENZE_MS }, async (t) => {
   const idp = await startIdp();
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: oauthEnv(idp),
     seed: seedState({
       tenants: [subscriberTenant("t_sub", "sub-sub")],
@@ -58,7 +58,7 @@ test("(a) Subscriber sub-only passiert das Profil-Gate -> keine_tenant_nummer, N
 
 test("(b) Owner sub-only nicht per Stundenlimit gesperrt (R2-Regressionsriegel)", { timeout: ZEITGRENZE_MS }, async (t) => {
   const idp = await startIdp();
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: oauthEnv(idp, { OWNER_IDP_SUBJECT: "owner-sub" }),
   });
   try {
@@ -83,7 +83,7 @@ test("(b) Owner sub-only nicht per Stundenlimit gesperrt (R2-Regressionsriegel)"
 
 test("(c) Profilloser Tenant -> stundenlimit (DEFAULT_PROFILE greift, kein Leck)", { timeout: ZEITGRENZE_MS }, async (t) => {
   const idp = await startIdp();
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: oauthEnv(idp),
     seed: seedState({
       tenants: [subscriberTenant("t_np", "sub-np")],

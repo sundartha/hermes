@@ -1,12 +1,12 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 let hermes;
 
 before(async () => {
-  hermes = await starteHermesAufPglite();
+  hermes = await starteHermesAufTestdatenbank();
 });
 
 after(() => hermes?.stop());

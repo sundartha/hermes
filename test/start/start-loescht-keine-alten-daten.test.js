@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { WEB_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import { UHR_STEHT_AB_DEM_START } from "../gemeinsam/uhr-steht-ab-dem-start.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
 const ZEITGRENZE = Object.freeze({ timeout: 120_000 });
 
@@ -32,7 +32,7 @@ const ALLES = ["alt", "frisch"];
 const NUR_FRISCHES = ["frisch"];
 
 test("Startet ein Server, löscht er weder alte Anrufe noch Sitzungen, Webhooks oder Cookie-Entscheidungen; das macht erst der geplante Lauf für jede Art, und Frisches bleibt", ZEITGRENZE, async (t) => {
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: { RETENTION_DAYS: "30", SESSION_SECRET: WEB_SITZUNGS_GEHEIMNIS, ...UHR_STEHT_AB_DEM_START },
     vorStart: ALTE_UND_FRISCHE_DATEN,
   });

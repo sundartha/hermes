@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { seedState, seedCall } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
@@ -21,7 +21,7 @@ const asTenant = (sub) => ({ "X-Internal-Identity": sub });
 const tenantB = () => ({ id: TENANT_B, status: "active", idpSubject: SUB_B });
 
 test("I6/L5 Flag AN: Cancel ist tenant-gescopt (fremd -> 404) + requestedBy im Audit", async (t) => {
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: { MULTI_TENANT: "true" },
     seed: seedState({
       tenants: [tenantB()],
@@ -61,7 +61,7 @@ test("I6/L5 Flag AN: Cancel ist tenant-gescopt (fremd -> 404) + requestedBy im A
 });
 
 test("I6/L6 Flag AN: Export ist tenant-gescopt (nur eigene Calls, kein streamToken); REJECT -> 403", async (t) => {
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: { MULTI_TENANT: "true" },
     seed: seedState({
       tenants: [tenantB()],

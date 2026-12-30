@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { seedWithTelnyxNumber, TELNYX_TEST_PEER_NUMBER, TELNYX_TEST_SIGNATURE_HEADERS, TELNYX_TEST_TENANT_NUMBER } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
 const HTTP_OK = 200;
 const ZWEI_STUNDEN_S = 7200;
@@ -11,7 +11,7 @@ const NUMMERNSUCHE = /FROM number\b/;
 let srv;
 
 before(async () => {
-  srv = await starteHermesAufPglite({ seed: seedWithTelnyxNumber() });
+  srv = await starteHermesAufTestdatenbank({ seed: seedWithTelnyxNumber() });
 });
 
 after(() => srv?.stop());

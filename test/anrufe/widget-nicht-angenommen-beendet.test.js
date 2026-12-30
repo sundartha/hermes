@@ -3,7 +3,7 @@ import { afterEach, beforeEach, test } from "node:test";
 import vm from "node:vm";
 
 import { OWNER_TEST_FIRST_NAME, mcpPost, readToolResult, seedCall, seedState, toolCall } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { ausgelieferteWidgets } from "../gemeinsam/ausgelieferte-widgets.js";
 import { kartenSkript } from "../gemeinsam/hilfe-7235-widgets.js";
 import { legeAnruf, makeTelnyxSigner, neueAnrufNummer, starteAttrappe, vorspannUmgebung } from "./el-bein-attrappe.js";
@@ -34,7 +34,7 @@ beforeEach(async () => {
     FRISTEN_TAKT_MS: "200",
   };
   const seed = seedState({ tenants: [{ id: TENANT_ID, status: "active", ownerName: "Jonas Beispiel", firstName: OWNER_TEST_FIRST_NAME }] });
-  umgebung.srv = await starteHermesAufPglite({ env, seed });
+  umgebung.srv = await starteHermesAufTestdatenbank({ env, seed });
 }, GRENZE);
 
 afterEach(async () => {

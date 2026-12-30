@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import { test } from "node:test";
 
-import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { TELNYX_TEST_OWNER_NUMBER, seedState } from "../helpers.js";
 import { abrufOhnePool } from "../gemeinsam/abruf-ohne-pool.mjs";
 import { EL_R5_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
@@ -49,7 +49,7 @@ const EL_ENV = {
 
 async function mitElevenLabs({ env = {} }, lauf) {
   const el = await startElevenLabsAttrappe();
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: { ...EL_ENV, ELEVENLABS_API_BASE: el.url, ...env },
     seed: seedState({
       tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active" }],
@@ -86,7 +86,7 @@ const VORSPANN_ENV = {
 };
 
 async function mitVorspann({ env = {} }, lauf) {
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: { ...VORSPANN_ENV, ...env },
     seed: seedState({
       tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active" }],

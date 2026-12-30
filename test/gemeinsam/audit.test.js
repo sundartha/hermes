@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { externalIp, seedState, seedCall } from "../helpers.js";
 import { maskNumber } from "../../src/utils/eingang.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { starteAbbrechendeAttrappe } from "./vorspann-fahrzeug.js";
 
 const ZEITGRENZE_MS = 120_000;
@@ -20,7 +20,7 @@ const sternImMuster = (text) => text.replace(/\*/g, "\\*");
 
 test("Audit-Zeilen fuer Call-Aktionen und Settings", async (t) => {
   const abbrechend = await starteAbbrechendeAttrappe("audit", [BOOTSTRAP_TENANT_ID]);
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: { ...abbrechend.env, ALLOWED_NUMBERS: "+4915112345678" },
     seed: seedState({ calls: [seedCall({ id: "call_audit1", to: "+4915199999999" })] }),
   });
@@ -72,7 +72,7 @@ test("Audit-Zeilen fuer Call-Aktionen und Settings", async (t) => {
 });
 
 test("Audit-Zeilen fuer fehlgeschlagene Auth-Versuche", async (t) => {
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: { DASHBOARD_PASSWORD: "super-geheim-pw", MCP_AUTH_TOKEN: "geheimes-mcp-token" },
   });
   try {

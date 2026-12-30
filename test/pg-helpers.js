@@ -406,16 +406,16 @@ async function kindNeuStarten({ child, vorbereitet, env }) {
   return kindStarten({ ...vorbereitet, bestand: {}, vorStart: [], optionen: { ...optionen, env: { ...optionen.env, ...env, [ABBILD_VARIABLE]: abbild } } });
 }
 
-export async function starteHermesAufPglite(optionen = {}) {
+export async function starteHermesAufTestdatenbank(optionen = {}) {
   return kindStarten(await kindVorbereiten(optionen));
 }
 
 const NUTZUNGSEREIGNIS_SQL = `INSERT INTO usage_event (id, tenant_id, call_id, kind, quantity, cost_cents, occurred_at, stripe_meter_sent)
   VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`;
 
-export async function starteHermesAufPgliteMitNutzungsereignissen({ seed, ...optionen }) {
+export async function starteHermesAufTestdatenbankMitNutzungsereignissen({ seed, ...optionen }) {
   const { usageEvents = [], ...bestand } = seed;
-  const srv = await starteHermesAufPglite({ ...optionen, seed: bestand });
+  const srv = await starteHermesAufTestdatenbank({ ...optionen, seed: bestand });
   try {
     for (const e of usageEvents) {
       await srv.sql(NUTZUNGSEREIGNIS_SQL, [e.id, e.tenantId, e.callId, e.kind, e.quantity, e.costCents, e.occurredAt, e.stripeMeterSent]);
@@ -427,7 +427,7 @@ export async function starteHermesAufPgliteMitNutzungsereignissen({ seed, ...opt
   return srv;
 }
 
-export async function starteHermesAufPgliteBisAbbruch(optionen = {}) {
+export async function starteHermesAufTestdatenbankBisAbbruch(optionen = {}) {
   const vorbereitet = await kindVorbereiten(optionen);
   const child = spawn(process.execPath, [KIND_SKRIPT], vorbereitet.optionen);
   const gesammelt = kindAusgabeSammeln(child);

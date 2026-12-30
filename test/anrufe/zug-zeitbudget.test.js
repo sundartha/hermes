@@ -7,7 +7,7 @@ import {
   turnBudgetMs,
   turnBudgetOverrun,
 } from "../../src/begriffe/turn-budget.ts";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { gebauteKonfiguration } from "../gemeinsam/gebaute-konfiguration.js";
 
 const DREI_RETRIES_BUDGET_MS = 4700;
@@ -94,7 +94,7 @@ test("mit den ausgelieferten Werten antwortet Hermes samt Sprachausgabe, bevor d
 
 test("Boot warnt bei gesprengtem Turn-Budget", async (kontext) => {
   await kontext.test("ausgelieferte Defaults: keine Turn-Budget-WARN", async () => {
-    const srv = await starteHermesAufPglite({});
+    const srv = await starteHermesAufTestdatenbank({});
     try {
       assert.doesNotMatch(srv.stdout, /Turn-Budget \d+ ms ueberschreitet/);
     } finally {
@@ -105,7 +105,7 @@ test("Boot warnt bei gesprengtem Turn-Budget", async (kontext) => {
   await kontext.test(
     "ELEVENLABS_SYNTH_TIMEOUT_MS=9000 sprengt das Budget -> genau eine WARN-Zeile",
     async () => {
-      const srv = await starteHermesAufPglite({ env: { ELEVENLABS_SYNTH_TIMEOUT_MS: "9000" } });
+      const srv = await starteHermesAufTestdatenbank({ env: { ELEVENLABS_SYNTH_TIMEOUT_MS: "9000" } });
       try {
         const matches = srv.stdout.match(
           /\[boot\] Konfig-Warnung: Turn-Budget \d+ ms ueberschreitet den Provider-Hardcut 15000 ms/g,

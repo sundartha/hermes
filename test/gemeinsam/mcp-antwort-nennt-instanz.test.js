@@ -3,7 +3,7 @@ import { after, test } from "node:test";
 
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { seedState, startIdp } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
 
 const KOPF = "x-hermes-instanz";
@@ -14,7 +14,7 @@ const KUNDEN = ["a", "b", "c"];
 const INITIALISIEREN = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize" });
 
 const idp = await startIdp();
-const server = await starteHermesAufPglite({
+const server = await starteHermesAufTestdatenbank({
   env: { MCP_AUTH: "oauth", OAUTH_ISSUER_URL: idp.issuer, RENDER_INSTANCE_ID: INSTANZ, RATE_LIMIT_PER_MIN: String(ANFRAGEN_JE_MINUTE) },
   seed: seedState({
     tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active" }, ...KUNDEN.map((name) => ({ id: `t_${name}`, status: "active", idpSubject: `sub-${name}` }))],

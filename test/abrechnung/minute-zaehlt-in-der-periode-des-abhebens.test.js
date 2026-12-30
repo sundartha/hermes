@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { seedState } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
 import { isoVor } from "../_iel-inbound-harness.js";
@@ -72,7 +72,7 @@ async function aufgelegtNachDemPeriodenwechsel(t, srv, wechsel) {
 
 test("Abheben 10 s vor dem Periodenwechsel, Auflegen danach: die gebuchte Minute traegt den Zeitpunkt des Abhebens", { timeout: ZEITGRENZE_MS }, async (t) => {
   const wechsel = periodenwechsel();
-  const srv = await starteHermesAufPglite({ env: { MULTI_TENANT: "true" }, seed: saat(wechsel) });
+  const srv = await starteHermesAufTestdatenbank({ env: { MULTI_TENANT: "true" }, seed: saat(wechsel) });
   try {
     const abgehoben = await aufgelegtNachDemPeriodenwechsel(t, srv, wechsel);
     const minuten = (await srv.sql(MINUTEN_SQL, [ANRUF])).rows;
@@ -89,7 +89,7 @@ test("Abheben 10 s vor dem Periodenwechsel, Auflegen danach: die gebuchte Minute
 
 test("Abheben 10 s vor dem Periodenwechsel, Auflegen danach: die neue Periode beginnt mit vollem Kontingent", { timeout: ZEITGRENZE_MS }, async (t) => {
   const wechsel = periodenwechsel();
-  const srv = await starteHermesAufPglite({ env: { MULTI_TENANT: "true" }, seed: saat(wechsel) });
+  const srv = await starteHermesAufTestdatenbank({ env: { MULTI_TENANT: "true" }, seed: saat(wechsel) });
   try {
     await aufgelegtNachDemPeriodenwechsel(t, srv, wechsel);
     const antwort = await abrufMitFrist(`${srv.localUrl}/api/state`, { headers: { "X-Internal-Identity": IDENTITAET } });

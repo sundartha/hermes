@@ -5,7 +5,7 @@ import { assertEroeffnungGeprueft } from "../../src/elevenlabs/eroeffnungs-waech
 import { elevenlabsOutbound } from "../../src/elevenlabs/registry.ts";
 import { disclosurePrefixFor } from "../../src/i18n/locales.ts";
 import { TELNYX_TEST_PEER_NUMBER, seedState } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { vorspannMandanten } from "../gemeinsam/vorspann-fahrzeug.js";
 import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
@@ -23,7 +23,7 @@ const mandanten = vorspannMandanten({ kennung: "sprachwahl", anzahl: ANZAHL_ANRU
 let srv;
 
 before(async () => {
-  srv = await starteHermesAufPglite({
+  srv = await starteHermesAufTestdatenbank({
     env: { ELEVENLABS_OUTBOUND_ENABLED: "true", ...mandanten.env },
     seed: seedState(mandanten.saat),
   });

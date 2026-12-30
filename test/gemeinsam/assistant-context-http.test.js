@@ -2,7 +2,7 @@ import { after, before, describe, test } from "node:test";
 import assert from "node:assert/strict";
 
 import { seedState } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { gewaehlterAnruf, kundenJeFall, pruefeAbgelehnt, sendeAuftrag } from "./auftrag-am-anruf-eingang.js";
 import { starteAbbrechendeAttrappe, starteErfolgreicheAttrappe } from "./vorspann-fahrzeug.js";
 
@@ -34,7 +34,7 @@ function einHermes(starteAnbieter, schalter) {
     const attrappe = await starteAnbieter("kontext", tenantIds);
     umgebung.schliesseAnbieter = attrappe.close;
     umgebung.anbieter = attrappe.attrappe ?? attrappe;
-    umgebung.srv = await starteHermesAufPglite({
+    umgebung.srv = await starteHermesAufTestdatenbank({
       env: { ...attrappe.env, ...mandanten.env, ...schalter },
       seed: seedState(mandanten.saat),
     });

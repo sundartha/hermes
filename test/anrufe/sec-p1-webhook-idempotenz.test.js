@@ -7,7 +7,7 @@ import {
   nowSeconds,
   OWNER_TEST_NUMBER,
 } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { incomingAnchors } from "../../src/anrufe/eingang.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
@@ -36,7 +36,7 @@ function deliver(srv, url, envelope) {
 
 test("SEC-P1-1: /voice/incoming zweimal zugestellt -> EIN Anruf-Datensatz, beide 200", async () => {
   const signer = makeTelnyxSigner();
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: { SKIP_TWILIO_SIGNATURE_CHECK: "false", TELNYX_PUBLIC_KEY: signer.publicKeyBase64 },
   });
   try {
@@ -61,7 +61,7 @@ test("SEC-P1-1: /voice/incoming zweimal zugestellt -> EIN Anruf-Datensatz, beide
 
 test("SEC-P1-9: /voice/incoming nach Neustart - der Anruf-Datensatz IST der Anker", async () => {
   const signer = makeTelnyxSigner();
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: { SKIP_TWILIO_SIGNATURE_CHECK: "false", TELNYX_PUBLIC_KEY: signer.publicKeyBase64 },
     seed: seedState({
       calls: [

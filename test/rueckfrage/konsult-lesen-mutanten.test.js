@@ -4,7 +4,7 @@ import { after, before, test } from "node:test";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { seedCall, seedState } from "../helpers.js";
 import { uhrAnhalten } from "../helpers/test-uhr.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { ENV, rundenDerAbfrage } from "./zusammenfassung-bei-done-anruf.js";
 
 const ZEITGRENZE_MS = 120_000;
@@ -20,7 +20,7 @@ const UNBEKANNT = "call_klm_unbekannt";
 let hermes;
 before(
   async () => {
-    hermes = await starteHermesAufPglite({
+    hermes = await starteHermesAufTestdatenbank({
       env: ENV,
       seed: seedState({
         calls: [

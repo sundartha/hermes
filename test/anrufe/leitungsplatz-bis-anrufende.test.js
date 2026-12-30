@@ -9,7 +9,7 @@ import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { beinLegtAuf, gespraechVerbinden, meldeEreignis, starteSchaltbarenAnbieter, vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 import { seedState } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { speichernDesEndes, stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 import { calleeVon, elVon } from "./el-bein-attrappe.js";
 import { fehler, TEXML_UNBEKANNT, texmlBeendet, texmlStatus } from "./leitung-nachfrage-attrappe.js";
@@ -110,7 +110,7 @@ const seed = () =>
 const KUNDEN_AKTIV = { text: "UPDATE tenant SET abo_zustand = 'aktiv' WHERE id = ANY($1)", werte: [KUNDEN] };
 
 const starteHermes = (plaetze = {}) =>
-  starteHermesAufPglite({
+  starteHermesAufTestdatenbank({
     env: { ...umgebung.anbieter.env, FRISTEN_TAKT_MS: String(TAKT_MS), AUFLEGEN_ERNEUT_MS: String(ERNEUT_MS), ...plaetze },
     seed: seed(),
     vorStart: [KUNDEN_AKTIV],

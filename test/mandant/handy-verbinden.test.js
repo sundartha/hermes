@@ -4,7 +4,7 @@ import { after, before, test } from "node:test";
 import { ABGEWIESEN, ANSAGE, GESPRAECH, HANDY_UMGEBUNG, anmeldenAls, fensterOeffnen, gemerkt, klicke, kundenbereich, rufeAn } from "../helpers/handy-verbinden.js";
 import { vorspannMandanten } from "../gemeinsam/vorspann-fahrzeug.js";
 import { seedState } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
 const GRENZE = { timeout: 120_000 };
 const HTTP_UNAUTHORIZED = 401;
@@ -19,7 +19,7 @@ const HANDY_SPALTE = /handy_anrufer/;
 const mandanten = vorspannMandanten({ kennung: "handy", anzahl: 16, angaben: { country: "DE" } });
 
 const starteHermes = () =>
-  starteHermesAufPglite({
+  starteHermesAufTestdatenbank({
     env: { ...mandanten.env, ...HANDY_UMGEBUNG },
     seed: seedState(mandanten.saat),
     vorStart: [{ text: "UPDATE tenant SET abo_zustand = 'aktiv'", werte: [] }],

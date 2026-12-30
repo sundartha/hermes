@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { starteHermesAufPglite, starteHermesAufPgliteBisAbbruch } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank, starteHermesAufTestdatenbankBisAbbruch } from "../pg-helpers.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
 import { startpruefungMit } from "./startpruefung-mit.js";
 
@@ -81,7 +81,7 @@ for (const { fall, status, deploy, laden } of ERLAUBTE_SCHLUESSEL) {
 }
 
 test("Start mit gleichem Schlüssel samt Leerraum: Exit 1, eine Zeile nennt beide Namen, der Wert steht nirgends", async () => {
-  const { code, output } = await starteHermesAufPgliteBisAbbruch({
+  const { code, output } = await starteHermesAufTestdatenbankBisAbbruch({
     env: { HERMES_STATUS_TOKEN: `${GEMEINSAMER_SCHLUESSEL} `, HERMES_DEPLOY_TOKEN: `\n${GEMEINSAMER_SCHLUESSEL}` },
   });
   assert.equal(code, 1, `erwartet Exit 1, Ausgabe:\n${output}`);
@@ -91,7 +91,7 @@ test("Start mit gleichem Schlüssel samt Leerraum: Exit 1, eine Zeile nennt beid
 });
 
 test("verschiedene Schlüssel: Hermes startet, Status- und Deploy-Weg nehmen nur ihren eigenen Schlüssel an", async (t) => {
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: { HERMES_STATUS_TOKEN: STATUS_SCHLUESSEL, HERMES_DEPLOY_TOKEN: DEPLOY_SCHLUESSEL },
   });
   t.after(() => srv.stop());

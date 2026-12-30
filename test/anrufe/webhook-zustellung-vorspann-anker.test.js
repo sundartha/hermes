@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
 const HTTP_OK = 200;
 const OHNE_ZEITSTEMPEL = { "Content-Type": "application/json" };
@@ -18,7 +18,7 @@ const senden = async (srv, callId) =>
   ).status;
 
 test("Vorspann-Zustellungen ohne Zeitstempel: jede wird verarbeitet, keine als Doppelzustellung verschluckt", async () => {
-  const srv = await starteHermesAufPglite({});
+  const srv = await starteHermesAufTestdatenbank({});
   try {
     assert.equal(await senden(srv, "call_ohne_anker_1"), HTTP_OK);
     assert.equal(await senden(srv, "call_ohne_anker_2"), HTTP_OK);

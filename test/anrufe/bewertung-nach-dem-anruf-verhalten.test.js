@@ -5,7 +5,7 @@ import { isoVor } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mitGespraech, starteFertigeGespraeche } from "../gemeinsam/fertige-gespraeche.js";
 import { seedCall, seedState } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { starteAttrappe } from "./attrappen-server.js";
 
 const HTTP_OK = 200;
@@ -91,7 +91,7 @@ before(async () => {
   });
   const calls = Object.entries(ENDE_FAELLE).map(laufenderAnruf);
   umgebung.gespraeche = await starteFertigeGespraeche(calls);
-  umgebung.srv = await starteHermesAufPglite({
+  umgebung.srv = await starteHermesAufTestdatenbank({
     env: {
       ANTHROPIC_BASE_URL: umgebung.modell.url,
       ...umgebung.gespraeche.env,

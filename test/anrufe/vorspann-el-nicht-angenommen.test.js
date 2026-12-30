@@ -3,7 +3,7 @@ import { after, before, describe, it } from "node:test";
 
 import { abhebenBisElGewaehlt, beinLegtAuf, meldeEreignis, vorspannMandanten } from "../gemeinsam/vorspann-fahrzeug.js";
 import { seedState } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { calleeVon, elVon, legeAnruf, neueAnrufNummer } from "./el-bein-attrappe.js";
 import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
 
@@ -29,7 +29,7 @@ describe("ElevenLabs nimmt den Anruf nicht an, während der Angerufene die Ansag
   let nummer = 0;
 
   before(async () => {
-    srv = await starteHermesAufPglite({
+    srv = await starteHermesAufTestdatenbank({
       env: { ELEVENLABS_OUTBOUND_ENABLED: "true", RENDER_INSTANCE_ID: INSTANZ, ...mandanten.env },
       seed: seedState(mandanten.saat),
     });

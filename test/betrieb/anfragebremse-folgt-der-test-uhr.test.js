@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { uhrAnhalten, uhrVorstellen } from "../helpers/test-uhr.js";
 
@@ -28,7 +28,7 @@ async function gebremst(srv) {
 }
 
 test("anfragebremse-folgt-der-test-uhr: bei angehaltener Uhr nennt die Bremse nach 25 s vorgestellter Zeit noch 35 s Wartezeit und laesst nach weiteren 35 s wieder durch", KIND_FRIST, async () => {
-  const srv = await starteHermesAufPglite({ env: BREMSE_ENV });
+  const srv = await starteHermesAufTestdatenbank({ env: BREMSE_ENV });
   try {
     await uhrAnhalten(srv);
     for (let anfrage = 0; anfrage < ANFRAGEN_JE_MINUTE; anfrage += 1) {

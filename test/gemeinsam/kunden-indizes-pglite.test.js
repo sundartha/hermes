@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { reportSystematicOutage, runOutageRecoverySweep } from "../../src/anrufe/eingang.ts";
 import { jetztMs } from "../../src/utils/zeitquelle.ts";
-import { makePgStore, neueHermesDatenbank, starteHermesAufPglite } from "../pg-helpers.js";
+import { makePgStore, neueHermesDatenbank, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { knoten, liestUeber, mitschreibenderRunner, zugriffeDerAbfragen } from "./abfrageplan.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
 import { markeSaeen } from "./ausfall-speicher.js";
@@ -96,7 +96,7 @@ test(
   "Kriterium 3: startet Hermes ein zweites Mal auf derselben Datenbank, bleibt jeder Index einmal und gültig und die Migration einmal eingetragen",
   { timeout: ZEITGRENZE_MS },
   async (t) => {
-    const erster = await starteHermesAufPglite();
+    const erster = await starteHermesAufTestdatenbank();
     const zweiter = await erster.neustart();
     t.after(() => zweiter.stop());
     assert.equal((await abrufMitFrist(`${zweiter.localUrl}/healthz`)).status, HTTP_OK);
@@ -353,7 +353,7 @@ test(
   "der Index auf Kunde und Anrufende steht nach dem Start gültig da, ein zweiter Start baut ihn nicht neu, und kein anderer Index deckt dieselben Spalten",
   { timeout: ZEITGRENZE_MS },
   async (t) => {
-    let hermes = await starteHermesAufPglite();
+    let hermes = await starteHermesAufTestdatenbank();
     t.after(() => hermes.stop());
     const abfrage = (text, werte) => hermes.sql(text, werte);
     const indexLesen = async () => (await abfrage(ANRUFENDE_INDEX_SQL, [ANRUFENDE_INDEX])).rows;

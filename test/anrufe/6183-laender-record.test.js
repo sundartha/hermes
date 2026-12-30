@@ -5,7 +5,7 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { vorspannMandanten } from "../gemeinsam/vorspann-fahrzeug.js";
 import { seedState } from "../helpers.js";
 import { PORTUGIESISCH, starteBegruessungsUebersetzer } from "../helpers/begruessung-uebersetzer.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
 
 const HTTP_OK = 200;
@@ -27,7 +27,7 @@ describe("Übersetzte Begrüßung: Wer pt wählt, bekommt pt, egal in welches La
 
   before(async () => {
     modell = await starteBegruessungsUebersetzer();
-    srv = await starteHermesAufPglite({
+    srv = await starteHermesAufTestdatenbank({
       env: { ELEVENLABS_OUTBOUND_ENABLED: "true", ...mandanten.env, ANTHROPIC_BASE_URL: modell.url },
       seed: seedState(mandanten.saat),
     });

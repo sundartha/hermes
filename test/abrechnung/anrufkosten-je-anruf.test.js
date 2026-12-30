@@ -5,7 +5,7 @@ import { beginneMinutenlauf, bisMinutenlaufFertig } from "../anrufe/minutenlauf-
 import { MINUTENTAKT_AUF_SIGNAL, starteMinutenlauf } from "../anrufe/transkript-lauf-hilfen.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
-import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { GELOESCHT, gespraech, starteElAttrappe } from "./elevenlabs-gespraeche-attrappe.js";
 
 const ZEITGRENZE_MS = 180_000;
@@ -57,7 +57,7 @@ async function starteDienst() {
     await attrappe.close();
   };
   try {
-    srv = await starteHermesAufPglite({ env: { ELEVENLABS_API_BASE: attrappe.url, ...MINUTENTAKT_AUF_SIGNAL } });
+    srv = await starteHermesAufTestdatenbank({ env: { ELEVENLABS_API_BASE: attrappe.url, ...MINUTENTAKT_AUF_SIGNAL } });
     await uhrStellen();
   } catch (fehler) {
     await beenden();

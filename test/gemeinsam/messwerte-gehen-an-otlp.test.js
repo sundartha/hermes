@@ -11,7 +11,7 @@ import { installGlobalMiddleware } from "../../src/app.js";
 import { KEINE_TELEMETRIE, anfrageMessung, starteTelemetrie } from "../../src/utils/telemetrie.ts";
 import { mitRoutenServer } from "../anrufe/routen-server.js";
 import { externalIp, postTelnyxIncoming } from "../helpers.js";
-import { starteHermesAufPglite, warteBis } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank, warteBis } from "../pg-helpers.js";
 import { startHermesMitAnmeldung } from "../sicherheit/hermes-mit-anmeldung.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
 import { OTLP_MESSWERTE_TOKEN as TOKEN } from "./erfundene-geheimnisse.js";
@@ -83,7 +83,7 @@ let geteilteMessung;
 async function starteGeteilteMessung() {
   const empfaenger = await startEmpfaenger();
   try {
-    const srv = await starteHermesAufPglite({ env: messUmgebung(empfaenger, { LOG_REQUEST_ID: "true" }) });
+    const srv = await starteHermesAufTestdatenbank({ env: messUmgebung(empfaenger, { LOG_REQUEST_ID: "true" }) });
     return { srv, empfaenger, gesendet: 0 };
   } catch (fehler) {
     await empfaenger.stop();
@@ -152,7 +152,7 @@ test("Messwerte: startet Hermes am selben Ort neu, sendet jeder Start unter eine
     await zweiterStart?.stop();
     await zweiterEmpfaenger.stop();
   });
-  zweiterStart = await starteHermesAufPglite({ env: messUmgebung(zweiterEmpfaenger) });
+  zweiterStart = await starteHermesAufTestdatenbank({ env: messUmgebung(zweiterEmpfaenger) });
   await abrufMitFrist(`${zweiterStart.localUrl}/healthz`);
   await mitGeteilterMessung(t, async ({ empfaenger, abruf }) => {
     await abruf("/healthz");
@@ -244,7 +244,7 @@ test("[NIE1] mit Token, aber unverschluesselter Adresse ausserhalb von Loopback,
     await srv?.stop();
     await fremderEmpfaenger.stop();
   });
-  srv = await starteHermesAufPglite({ env: messUmgebung(fremderEmpfaenger) });
+  srv = await starteHermesAufTestdatenbank({ env: messUmgebung(fremderEmpfaenger) });
   const antwort = await abrufMitFrist(`${srv.localUrl}/healthz`);
   assert.equal(antwort.status, HTTP_OK);
   await nachTaktenDerGeteiltenMessung(t);

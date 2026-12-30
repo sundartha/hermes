@@ -5,7 +5,7 @@ import express from "express";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { makeReadRoutes } from "../../src/anrufe/routen/api-read.ts";
 import { seedCall, seedState } from "../helpers.js";
-import { makePgStore, pgliteAlsRolleOhneSuperuser, starteHermesAufPglite } from "../pg-helpers.js";
+import { makePgStore, pgliteAlsRolleOhneSuperuser, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
 const KUNDE = "t_6759_h14_zeile";
 const ABSENDER = "+4930555006759";
@@ -104,7 +104,7 @@ test("6759 H14-2: B hat den Anruf gelesen, A schreibt Zusammenfassung, erfasste 
 });
 
 test("6759 H14-3: nach einem Neustart liefert GET /api/calls/:id den laufenden Anruf als active, und der Fristen-Lauf beendet ihn bei Hoechstdauer", { timeout: KAPPUNG_ZEITGRENZE_MS }, async (t) => {
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: { FRISTEN_TAKT_MS: FRISTEN_TAKT_MS },
     seed: seedState({ calls: [seedCall({ id: LAUFENDER_ANRUF, status: "active", answeredAt: null, maxDurationS: HOECHSTDAUER_S })] }),
   });

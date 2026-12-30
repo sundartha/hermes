@@ -5,7 +5,7 @@ import { seedState } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { starteAblehnendeAttrappe, vorspannMandanten } from "../gemeinsam/vorspann-fahrzeug.js";
 import { eigeneNummerVerbinden } from "../helpers/eigene-nummer-verbinden.js";
-import { makePgStoreMitSperre, pgliteAlsRolleOhneSuperuser, starteHermesAufPglite } from "../pg-helpers.js";
+import { makePgStoreMitSperre, pgliteAlsRolleOhneSuperuser, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
 const HTTP_OK = 200;
 const HTTP_BAD_REQUEST = 400;
@@ -50,7 +50,7 @@ const FALL = Object.freeze({
 });
 
 const starteInstanzB = (env = {}) =>
-  starteHermesAufPglite({
+  starteHermesAufTestdatenbank({
     env: {
       ...mandanten.env,
       MULTI_TENANT: "true",

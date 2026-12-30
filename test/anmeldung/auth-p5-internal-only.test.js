@@ -12,7 +12,7 @@ import {
   captureConsole,
   assertGateAbsent,
 } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const ZEITGRENZE_MS = 120_000;
@@ -67,7 +67,7 @@ before(async () => {
   for (const multiTenant of MANDANTEN_EINSTELLUNGEN) {
     starts.set(
       multiTenant,
-      starteHermesAufPglite({
+      starteHermesAufTestdatenbank({
         env: { MULTI_TENANT: multiTenant },
         seed: seedState({ calls: [seedCall({ id: "call_p5", status: "active" })] }),
       }),

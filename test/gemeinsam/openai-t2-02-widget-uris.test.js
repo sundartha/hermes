@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { registerTools } from "../../src/mcp/mcp-tools.js";
 import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 import { mcpPost, readRpcMessage, readToolResult, seedState } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { legacySnapshotPglite } from "../mcp-draht-pfade.js";
 import { widgetUriTeile } from "../mcp-vertrag-pruefung.js";
 import { kindUmgebung } from "./kind-umgebung.mjs";
@@ -105,7 +105,7 @@ test("Widget-Kennung: ein geaendertes Zeichen im Aussehen der Anrufliste aendert
 });
 
 async function widgetServer(t) {
-  const srv = await starteHermesAufPglite({ seed: seedState({}), env: { MCP_UI_ENABLED: "true" } });
+  const srv = await starteHermesAufTestdatenbank({ seed: seedState({}), env: { MCP_UI_ENABLED: "true" } });
   t.after(() => srv.stop());
   const sende = (method, params) => mcpPost(`${srv.localUrl}/mcp`, null, { jsonrpc: "2.0", id: 1, method, params });
   return {

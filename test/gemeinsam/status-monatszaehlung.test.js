@@ -1,7 +1,7 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { seedState, seedCall } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { captureToolHandlers } from "./werkzeug-registrierung.js";
 import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 
@@ -23,7 +23,7 @@ function anrufe() {
 }
 
 before(async () => {
-  srv = await starteHermesAufPglite({ seed: seedState({ calls: anrufe() }) });
+  srv = await starteHermesAufTestdatenbank({ seed: seedState({ calls: anrufe() }) });
   gatewayVorher = process.env.GATEWAY_URL;
   process.env.GATEWAY_URL = srv.localUrl;
 });

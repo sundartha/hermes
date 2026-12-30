@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { OWNER_TEST_FIRST_NAME, OWNER_TEST_LAST_NAME, mcpPost, readRpcMessage, seedState, toolCall } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
 
@@ -19,7 +19,7 @@ const BRIEFING_HOECHSTLAENGE_TEXT = briefingMitLaenge(BRIEFING_HOECHSTLAENGE);
 const BRIEFING_ZU_LANG = briefingMitLaenge(BRIEFING_HOECHSTLAENGE + 1);
 
 function starteHermes() {
-  return starteHermesAufPglite({
+  return starteHermesAufTestdatenbank({
     env: {
       ELEVENLABS_OUTBOUND_ENABLED: "true",
       ELEVENLABS_OUTBOUND_UEBER_TELNYX: "true",

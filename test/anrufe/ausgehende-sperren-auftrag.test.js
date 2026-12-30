@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { seedState, mcpPost, toolCall, readToolResult } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import {
@@ -66,7 +66,7 @@ const deutschSeed = () =>
 
 test("3395-R4: place_call ueber MCP - Betreiber-Sperre und gesperrte Nummer nennen den Grund, kein Anruf entsteht", async () => {
   const env = { ...BASIS_ENV, ...vorspannMandantenUmgebung([BOOTSTRAP_TENANT_ID]), MULTI_TENANT: "false", FAKE_ORIGINATE: "false" };
-  const frozen = await starteHermesAufPglite({ env: { ...env, OUTBOUND_FROZEN: "true" }, seed: deutschSeed() });
+  const frozen = await starteHermesAufTestdatenbank({ env: { ...env, OUTBOUND_FROZEN: "true" }, seed: deutschSeed() });
   try {
     const ergebnis = await readToolResult(
       await mcpPost(`${frozen.localUrl}/mcp`, null, toolCall("place_call", { to: ZIEL, objective: "Termin", opening_sentence: "Es geht um Folgendes: Termin.", language: "de" })),
@@ -82,7 +82,7 @@ test("3395-R4: place_call ueber MCP - Betreiber-Sperre und gesperrte Nummer nenn
   } finally {
     await frozen.stop();
   }
-  const offen = await starteHermesAufPglite({ env, seed: deutschSeed() });
+  const offen = await starteHermesAufTestdatenbank({ env, seed: deutschSeed() });
   try {
     const mcp = async (to) =>
       readToolResult(await mcpPost(`${offen.localUrl}/mcp`, null, toolCall("place_call", { to, objective: "Termin", opening_sentence: "Es geht um Folgendes: Termin.", language: "de" })));

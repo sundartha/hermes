@@ -4,7 +4,7 @@ import http from "node:http";
 import { z } from "zod";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { startIdp, mcpPost, readRpcMessage, readToolResult, seedState, externalIp, stdioServerTransport } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { chatgptEgressStand } from "../../src/ui/registry.ts";
 import { woerterbuch } from "../helpers/widget-uebersetzung.js";
@@ -164,7 +164,7 @@ describe("Widgets mit OAuth-Anmeldung", () => {
 
   before(async () => {
     idp = await startIdp();
-    srv = await starteHermesAufPglite({
+    srv = await starteHermesAufTestdatenbank({
       seed: twoTenantSeed(),
       env: { ...UMGEBUNG, MCP_AUTH: "oauth", OAUTH_ISSUER_URL: idp.issuer, MULTI_TENANT: "true" },
     });
@@ -240,7 +240,7 @@ describe("Widgets mit festem Token", () => {
 
   before(async () => {
     gateway = await starteGatewayAttrappe();
-    srv = await starteHermesAufPglite({
+    srv = await starteHermesAufTestdatenbank({
       seed: seedState({}),
       env: { ...UMGEBUNG, MCP_AUTH: "token", MCP_AUTH_TOKEN: TEST_TOKEN, GATEWAY_URL: gateway.url },
     });
@@ -316,7 +316,7 @@ describe("Widgets ohne Anmeldung, ueber HTTP und stdio", () => {
 
   before(async () => {
     gateway = await starteGatewayAttrappe();
-    srv = await starteHermesAufPglite({ seed: seedState({}), env: UMGEBUNG });
+    srv = await starteHermesAufTestdatenbank({ seed: seedState({}), env: UMGEBUNG });
     client = await verbindeStdio({ ...UMGEBUNG, GATEWAY_URL: gateway.url }, SKYBRIDGE_CAPABILITIES);
     wege = { HTTP: httpAnfrage(srv.localUrl), stdio: stdioAnfrage(client) };
   });

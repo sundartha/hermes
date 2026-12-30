@@ -5,7 +5,7 @@ import { planProfileFor } from "../../src/begriffe/plans.ts";
 import { KYC_LEVEL } from "../../src/begriffe/mandant.ts";
 import { TELNYX_TEST_OWNER_NUMBER, placeCall, seedState, EL_OUTBOUND_BOOT_ENV } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 
@@ -24,7 +24,7 @@ const CUSTOMER_SUBJECT = "sub-sg09";
 const hermes = {};
 
 before(async () => {
-  hermes.srv = await starteHermesAufPglite({
+  hermes.srv = await starteHermesAufTestdatenbank({
     env: { ...EL_OUTBOUND_BOOT_ENV, ...vorspannMandantenUmgebung([BOOTSTRAP_TENANT_ID, CUSTOMER]), MAX_CALLS_PER_HOUR: CALLS_PER_HOUR },
     ownerNumber: TELNYX_TEST_OWNER_NUMBER,
     seed: seedState({

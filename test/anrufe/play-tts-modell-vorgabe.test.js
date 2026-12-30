@@ -5,7 +5,7 @@ import http from "node:http";
 
 import { FAKE_FIRST_CHUNK } from "../helpers/fake-tts-stream.mjs";
 import { seedWithTelnyxNumber, postTelnyxIncoming, TELNYX_TEST_SIGNATURE_HEADERS } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { playTtsEnv } from "../gemeinsam/play-tts-server.mjs";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
@@ -45,7 +45,7 @@ async function postElRueckfallFuerLetztenAnruf(srv) {
 
 async function synthetisiereMit(modellEnv) {
   const origin = await startAufzeichnenderOrigin();
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     seed: seedWithTelnyxNumber(),
     env: { ...playTtsEnv(origin.url), ELEVENLABS_MODEL: modellEnv },
   });

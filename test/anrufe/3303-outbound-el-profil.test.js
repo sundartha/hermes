@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { EL_INBOUND_ACCESS_BOOT_ENV, seedCall, seedState } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { setzeFrist } from "../gemeinsam/frist-setzen.js";
 import { BRIDGE_STATE, bridgeStateOf, uebergabeGescheitert } from "../../src/begriffe/inbound-bridge-state.ts";
 import { AUSFALL_KLASSE } from "../../src/anrufe/outage-classes.ts";
@@ -59,7 +59,7 @@ function neustartSeed() {
 }
 
 test("3303-K6: Neustart re-armiert nur den abgehobenen ausgehenden Anruf, der klingelnde loest keine Umleitung aus", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: {
       FAKE_ORIGINATE: "true",
       FRISTEN_TAKT_MS: String(FRISTEN_TAKT_MS),
