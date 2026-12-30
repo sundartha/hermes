@@ -109,32 +109,39 @@
 /* Im halb breiten Fenster am Computer und auf dem Tablet füllt die Überschrift die Breite. */
 @media (min-width: 560px) and (max-aspect-ratio: 1/1) {
   [data-fassung="desktop"] > .schluss {
-    justify-content: center;
-    padding: calc(2 * var(--e)) 0;
+    --titel: min(14.6vw, (100vh - var(--fuss)) * 0.138);
+    justify-content: flex-start;
+    padding: calc(6.3vh - 0.1 * var(--titel)) 0 calc(2 * var(--e));
   }
 
   [data-fassung="desktop"] .schluss h2 {
-    font-size: min(14.6vw, (100vh - var(--fuss)) * 0.138);
+    font-size: var(--titel);
     line-height: 0.96;
+  }
+
+  [data-fassung="desktop"] .schluss .verbinden {
+    margin-top: calc(0.09 * (100vh - var(--fuss)));
   }
 }
 
 /* Bis hierhin steht der Fuß in einer Spalte und ist höher (--fuss: rahmen.css). */
 @media (min-width: 560px) and (max-width: 659.98px) and (max-aspect-ratio: 1/1) {
-  [data-fassung="desktop"] .schluss h2 {
-    font-size: min(14.6vw, (100vh - var(--fuss)) * 0.118);
+  [data-fassung="desktop"] > .schluss {
+    --titel: min(14.6vw, (100vh - var(--fuss)) * 0.118);
   }
 }
 
 /* Am Handy steht der Flügel wie in den anderen Abschnitten oben rechts neben der Überschrift: Der Knopf ist fast so breit wie das Fenster. */
 @media (max-width: 559.98px) {
   [data-fassung="desktop"] > .schluss {
-    justify-content: center;
-    padding: calc(1.25 * var(--e)) 0 calc(0.75 * var(--e));
+    --titel: min(11.8vw, 3.75 * var(--e));
+    justify-content: flex-start;
+    /* Die Seite endet hier: Klappt die Leiste ein, rückt der Schluss um die ganze Höhe der Leiste nach unten, nicht um die halbe. */
+    padding: calc(var(--titel-oben) - 0.13 * var(--titel) - min(0.25 * var(--spiel, 0px), 0.625rem)) 0 calc(0.75 * var(--e));
   }
 
   [data-fassung="desktop"] .schluss .verbinden {
-    margin-top: calc(1.75 * var(--e));
+    margin-top: max(1.5 * var(--e), 0.46 * (100svh - var(--fuss) - 22.5 * var(--e)));
   }
 
   [data-fassung="desktop"] .schluss-mit {
@@ -150,7 +157,7 @@
   }
 
   [data-fassung="desktop"] .schluss h2 {
-    font-size: min(11.8vw, 3.75 * var(--e));
+    font-size: var(--titel);
   }
 
   [data-fassung="desktop"] .schluss h2 em {
@@ -158,7 +165,7 @@
   }
 
   [data-fassung="desktop"] .schluss-fluegel {
-    top: calc(-1.75 * var(--e));
+    top: calc(-0.5 * var(--e));
     right: 0;
     bottom: auto;
     width: 22vw;
