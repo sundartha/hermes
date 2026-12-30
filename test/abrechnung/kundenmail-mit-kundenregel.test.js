@@ -4,7 +4,7 @@ import { after, beforeEach, test } from "node:test";
 import { adminAdresse } from "../anrufe/hermes-mit-postgres.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
-import { mitVerbindung } from "../gemeinsam/echtes-postgres.js";
+import { mitVerbindung } from "../gemeinsam/postgres-datenbank.js";
 import {
   BREVO_ABO_MESSUNG_SCHLUESSEL,
   ERSATZ_OIDC_CLIENT_GEHEIMNIS,
