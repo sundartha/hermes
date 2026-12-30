@@ -66,21 +66,29 @@ function beschreibeGroesse({ server, datenbank }) {
   return `${server.anzahl} Server mit ${server.anzahl > 1 ? "je " : ""}${beschreibeGrenze(server)}, Datenbank mit ${beschreibeGrenze(datenbank)}`;
 }
 
-const ungueltigText = (grund) => `Ungültig: ${grund}`;
+export const ungueltigText = (grund) => `Ungültig: ${grund}`;
 
-export function beschreibeAnsturm({ gueltig, grund, ressourcen, groesse, kaeufer, angekommen, gescheitert, wartezeitMs, rufnummern, dateienJeKaeufer, dateienAusZwischenspeicher, gescheiterteLadevorgaenge, abgewieseneStripeMeldungen, abgewieseneStripeAufrufe }) {
-  const wartezeit = beschreibe(wartezeitMs, ({ durchschnitt, p95 }) => `Durchschnitt ${alsSekunden(durchschnitt)}, p95 ${alsSekunden(p95)}`);
-  const nummern = beschreibe(rufnummern, ({ anzahl, alleNachMs }) =>
+export function beschreibeWartezeit({ wartezeitMs }) {
+  return beschreibe(wartezeitMs, ({ durchschnitt, p95 }) => `Durchschnitt ${alsSekunden(durchschnitt)}, p95 ${alsSekunden(p95)}`);
+}
+
+export function beschreibeRufnummern({ rufnummern, angekommen }) {
+  return beschreibe(rufnummern, ({ anzahl, alleNachMs }) =>
     alleNachMs === null ? `${anzahl} von ${angekommen} Käufern haben nach ${NUMMER_FRIST_MIN} Minuten eine Rufnummer` : `alle nach ${alsSekunden(alleNachMs)} ab Beginn der Last`,
   );
+}
+
+export const warneUngueltig = (grund) => `::warning title=Ansturm::${ungueltigText(grund)}`;
+
+export function beschreibeAnsturm({ gueltig, grund, ressourcen, groesse, kaeufer, angekommen, gescheitert, wartezeitMs, rufnummern, dateienJeKaeufer, dateienAusZwischenspeicher, gescheiterteLadevorgaenge, abgewieseneStripeMeldungen, abgewieseneStripeAufrufe }) {
   return [
     ...(gueltig ? [] : [ungueltigText(grund), ""]),
     `${angekommen} von ${kaeufer} Käufern kamen angemeldet in ihrem Konto an.`,
     "",
     ...beschreibeGescheiterte(gescheitert),
     `- Größe: ${beschreibeGroesse(groesse)}`,
-    `- Wartezeit nach dem Bezahlen: ${wartezeit}`,
-    `- Rufnummern: ${nummern}`,
+    `- Wartezeit nach dem Bezahlen: ${beschreibeWartezeit({ wartezeitMs })}`,
+    `- Rufnummern: ${beschreibeRufnummern({ rufnummern, angekommen })}`,
     `- Dateien der Website je Käufer: ${dateienJeKaeufer}, davon ${dateienAusZwischenspeicher} wie in der Produktion aus dem Zwischenspeicher und nicht von Hermes`,
     `- Gescheiterte Ladevorgänge: ${gescheiterteLadevorgaenge}`,
     `- Abgewiesene Stripe-Meldungen: ${beschreibe(abgewieseneStripeMeldungen, String)}`,
@@ -98,6 +106,6 @@ export function beschreibeAnsturm({ gueltig, grund, ressourcen, groesse, kaeufer
 export function meldeAnsturm(ergebnis, { seite, ausgabe }) {
   const text = beschreibeAnsturm(ergebnis);
   ausgabe(text);
-  if (!ergebnis.gueltig) ausgabe(`::warning title=Ansturm::${ungueltigText(ergebnis.grund)}`);
+  if (!ergebnis.gueltig) ausgabe(warneUngueltig(ergebnis.grund));
   seite(text);
 }

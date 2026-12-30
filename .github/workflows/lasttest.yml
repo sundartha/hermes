@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       was:
-        description: Was gemessen wird (vergleich misst zwei Stände im Nachbau, ansturm schickt neue Käufer durch den Nachbau, alles andere fährt gegen Staging und hält es belegt; nacht und voll sind Reihen, eine einzelne Art läuft nach kurz)
+        description: Was gemessen wird (vergleich misst zwei Stände im Nachbau, ansturm schickt in fünf Durchgängen neue Käufer durch den Nachbau, alles andere fährt gegen Staging und hält es belegt; nacht und voll sind Reihen, eine einzelne Art läuft nach kurz)
         type: choice
         default: vergleich
         options:
@@ -44,7 +44,7 @@ on:
           - S1:S3
           - S2:S3
       kaeufer:
-        description: Nur für ansturm, Zahl der neuen Käufer innerhalb von 60 Sekunden (ganze Zahl von 1 bis 5000)
+        description: Nur für ansturm, Zahl der neuen Käufer je Durchgang innerhalb von 60 Sekunden (ganze Zahl von 1 bis 5000)
         type: string
         default: "1000"
 
@@ -99,7 +99,7 @@ jobs:
 
   groesse:
     name: Größe der Produktion lesen
-    if: inputs.was == 'ansturm'
+    if: (github.event_name == 'schedule' && github.event.schedule != '41 21 * * *') || inputs.was == 'ansturm'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:
@@ -122,11 +122,15 @@ jobs:
         run: node scripts/last/produktionsgroesse.mjs
 
   ansturm:
-    name: Ansturm neuer Käufer
+    name: Ansturm neuer Käufer, Durchgang ${{ matrix.durchgang }}
     needs: groesse
-    if: inputs.was == 'ansturm'
+    if: (github.event_name == 'schedule' && github.event.schedule != '41 21 * * *') || inputs.was == 'ansturm'
     runs-on: ubuntu-24.04
     timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        durchgang: [1, 2, 3, 4, 5]
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -146,16 +150,53 @@ jobs:
 
       - name: Käufer durch den Nachbau schicken und das Ergebnis schreiben
         env:
-          KAEUFER: ${{ inputs.kaeufer }}
+          DURCHGANG: ${{ matrix.durchgang }}
+          KAEUFER: ${{ github.event_name == 'schedule' && '1000' || inputs.kaeufer }}
           GROESSE: ${{ needs.groesse.outputs.groesse }}
-        run: node scripts/last/ansturm.mjs --kaeufer="$KAEUFER" --groesse="$GROESSE" --ergebnisse lasttest-ergebnisse
+        run: node scripts/last/ansturm.mjs --kaeufer="$KAEUFER" --groesse="$GROESSE" --ergebnisse "lasttest-ergebnisse/durchgang-$DURCHGANG"
 
-      - name: Ergebnis ablegen
+      - name: Ergebnis des Durchgangs ablegen
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: lasttest-ansturm-durchgang-${{ matrix.durchgang }}
+          path: lasttest-ergebnisse
+          overwrite: true
+
+  ansturm_zusammenfassung:
+    name: Durchgänge des Ansturms zusammenfassen
+    needs: [groesse, ansturm]
+    if: ${{ !cancelled() && needs.groesse.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Node 22 und npm ci
+        uses: ./.github/actions/node-npm-ci
+        with:
+          web: "false"
+
+      - name: Ergebnisse der Durchgänge laden
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: lasttest-ansturm-durchgang-*
+          path: lasttest-ergebnisse
+          merge-multiple: true
+
+      - name: Durchschnitt und Durchgänge auf die Seite des Laufs schreiben
+        run: node scripts/last/ansturm-lauf.mjs lasttest-ergebnisse lasttest-lauf
+
+      - name: Gemeinsames Ergebnis ablegen
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: lasttest-ansturm
-          path: lasttest-ergebnisse
+          path: lasttest-lauf
+          overwrite: true
 
   reihe:
     name: Reihe festlegen
