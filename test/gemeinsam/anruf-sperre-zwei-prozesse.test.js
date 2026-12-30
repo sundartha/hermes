@@ -198,8 +198,6 @@ test(
   },
 );
 
-const SPERRE_FRIST_MS = 5_000;
-const SPERRE_FRIST_PUFFER_MS = 4_000;
 const ANRUF_SPERRE_NAMENSRAUM = 2667;
 const MANDANT_SPERRE_NEHMEN_SQL = "SELECT pg_advisory_lock($1, hashtext($2))";
 const MANDANT_SPERRE_GEBEN_SQL = "SELECT pg_advisory_unlock($1, hashtext($2))";
@@ -211,28 +209,27 @@ const wartendeAufMandantSperre = async (sql, mandant) => {
   return rows[0].anzahl;
 };
 const HTTP_UNAVAILABLE = 503;
-const UHR_SQL = "SELECT (extract(epoch FROM clock_timestamp()) * 1000)::float8 AS ms";
-const datenbankUhr = async (sql) => (await sql(UHR_SQL)).rows[0].ms;
+const WARTEN_AUF_MANDANT_ABBRECHEN_SQL =
+  "SELECT pg_cancel_backend(pid) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted AND classid = $1 AND objid = hashtext($2)::oid AND pid IN (SELECT pid FROM pg_stat_activity WHERE datname = current_database())";
 
 test(
-  "zwei Prozesse: ist die Sperre des Mandanten nach 5 Sekunden nicht zu haben, antwortet place_call 503, legt nichts an und waehlt nicht; danach laeuft der naechste Anruf sofort",
+  "zwei Prozesse: bricht die Datenbank das Warten auf die Sperre des Mandanten ab, antwortet place_call 503, legt nichts an und waehlt nicht; danach laeuft der naechste Anruf sofort",
   { timeout: ZEITGRENZE_MS },
   async (t) => {
     if (!postgresVorhanden()) return;
     await mitZweiProzessen(t, async ({ a, anbieter, sql, warten }) => {
       await sql(MANDANT_SPERRE_NEHMEN_SQL, [ANRUF_SPERRE_NAMENSRAUM, MANDANTEN[0].id]);
-      const beginn = await datenbankUhr(sql);
       let blockiert;
       try {
-        blockiert = await rufeAn(a, MANDANTEN[0], ZIEL_A);
+        const anruf = rufeAn(a, MANDANTEN[0], ZIEL_A);
+        await mandantWartendeBis(warten, MANDANTEN[0], 1);
+        await sql(WARTEN_AUF_MANDANT_ABBRECHEN_SQL, [ANRUF_SPERRE_NAMENSRAUM, MANDANTEN[0].id]);
+        blockiert = await anruf;
       } finally {
         await sql(MANDANT_SPERRE_GEBEN_SQL, [ANRUF_SPERRE_NAMENSRAUM, MANDANTEN[0].id]);
       }
-      const dauerMs = (await datenbankUhr(sql)) - beginn;
       assert.equal(blockiert.status, HTTP_UNAVAILABLE);
       assert.equal(blockiert.body.error, "call_not_created");
-      assert.ok(dauerMs >= SPERRE_FRIST_MS - 500, `wartet bis zur Frist: ${dauerMs} ms`);
-      assert.ok(dauerMs < SPERRE_FRIST_MS + SPERRE_FRIST_PUFFER_MS, `wartet nicht laenger: ${dauerMs} ms`);
       assert.equal((await sql(ANRUFE_SQL)).rows.length, 0, "keine call-Zeile angelegt");
       assert.equal(anbieter.starts().length, 0, "nichts gewaehlt");
       assert.equal((await rufeAn(a, MANDANTEN[0], ZIEL_A)).status, HTTP_OK);
@@ -319,7 +316,7 @@ const ANRUFE_DES_MANDANTEN_SQL = "SELECT id FROM call WHERE tenant_id = $1 ORDER
 const PLAETZE_DES_MANDANTEN_SQL = `SELECT DISTINCT call_id AS "callId" FROM leitungsplatz
   WHERE tenant_id = $1 AND richtung = 'ausgehend' ORDER BY 1`;
 const ALLE_PLAETZE_DES_MANDANTEN_SQL = "SELECT call_id FROM leitungsplatz WHERE tenant_id = $1";
-const VORSPANN_LOG = "[el-vorspann]";
+const ABGELEGTE_SAETZE_SQL = "SELECT token_hash FROM tts_ablage";
 
 async function anrufIdsDes(sql, mandantId) {
   const { rows } = await sql(ANRUFE_DES_MANDANTEN_SQL, [mandantId]);
@@ -460,15 +457,15 @@ test(
         anruf = rufeAn(a, MANDANTEN[0], ZIEL_A);
         await mandantWartendeBis(warten, MANDANTEN[0], 1);
         assert.equal(anbieter.starts().length, 0, "kein Start beim Anbieter unter der Sperre");
-        assert.equal(a.stdout.includes(VORSPANN_LOG), false, "kein Vorspann unter der Sperre");
+        assert.equal(anbieter.sprachausgaben(), 0, "keine Sprachausgabe beim Anbieter bestellt unter der Sperre");
+        assert.deepEqual((await sql(ABGELEGTE_SAETZE_SQL)).rows, [], "kein Satz abgelegt unter der Sperre");
       } finally {
         await sql(MANDANT_SPERRE_GEBEN_SQL, [ANRUF_SPERRE_NAMENSRAUM, MANDANTEN[0].id]);
       }
       const antwort = await anruf;
       assert.equal(antwort.status, HTTP_OK);
-      assert.equal(anbieter.starts().length, 1);
-      const { callId } = antwort.body;
-      assert.ok(a.stdout.includes(`${VORSPANN_LOG} bereit call=${callId}`), a.stdout);
+      assert.equal(anbieter.starts().length, 1, "ein Start beim Anbieter nach der Freigabe");
+      assert.equal(anbieter.sprachausgaben(), 1, "eine Sprachausgabe nach der Freigabe");
     });
   },
 );

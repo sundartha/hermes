@@ -1,113 +1,109 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { EventEmitter } from "node:events";
 import test from "node:test";
 
-import { LEITUNGSPLATZ_DB_FRIST_MS } from "../../src/begriffe/speicher.ts";
+import { makePostgresLeitungsplaetze } from "../../src/store/eingang.js";
+import { createPgPoolRunner } from "../../src/store/pg-runner.js";
 import { mitVerbindung } from "./postgres-datenbank.js";
 import { starteWeiche } from "./einfrierbare-leitung.js";
-import { pgStartUmgebung } from "./pg-start-umgebung.js";
 import { echteDatenbankMitRolle, verwaltungArbeitetFuer } from "./test-rolle.js";
 import { legeLaufendenAnrufAn } from "../anrufe/laufender-anruf.js";
 import { adminAdresse, postgresVorhanden, starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
+import { warteBis } from "../pg-helpers.js";
 
 const ZEITGRENZE_MS = 120_000;
-const PUFFER_MS = 1_500;
-const ANFRAGE = Object.freeze({ tenantId: "tenant_frist", weg: "elevenlabs", hoechstzahlKunde: 2 });
+const FRIST_MS = 5_000;
+const OFFEN = "noch keine Antwort";
 const BELEGEN = Object.freeze({ callId: "call_frist", tenantId: "tenant_frist", weg: "elevenlabs", hoechstzahlKunde: 2 });
-const STORE_URL = new URL("../../src/store/eingang.js", import.meta.url).href;
-const KIND_SKRIPT = `
-const speicher = await import(${JSON.stringify(STORE_URL)});
-await speicher.oeffneSpeicher();
-await speicher.pruefeVerbindung();
-process.stdout.write("bereit\\n");
-const [aktion, anfrage] = [process.argv[1], JSON.parse(process.argv[2])];
-await new Promise((weiter) => process.stdin.once("data", weiter));
-if (process.argv[3] === "verworfen") await speicher.pruefeVerbindung().catch(() => {});
-const frei = [];
-if (process.argv[3] === "erschoepft") {
-  const belegt = [1, 2, 3, 4, 5, 6].map(() => new Promise((belegtMeldung) => {
-    speicher.imArbeitsschritt({ tenantId: anfrage.tenantId }, () => new Promise((loesen) => { frei.push(loesen); belegtMeldung(); }));
-  }));
-  await Promise.all(belegt);
-  setTimeout(() => frei[0](), ${LEITUNGSPLATZ_DB_FRIST_MS + 1000});
-}
-const beginn = Date.now();
-const ergebnis = await speicher.leitungsplaetze[aktion](anfrage);
-const dauerMs = Date.now() - beginn;
-if (process.argv[3] === "erschoepft") {
-  await new Promise((weiter) => setTimeout(weiter, 2000));
-  const belegung = await speicher.leitungsplaetze.belegung();
-  process.stdout.write(JSON.stringify({ ergebnis, dauerMs, belegung }) + "\\n");
-  process.exit(0);
-}
-process.stdout.write(JSON.stringify({ ergebnis, dauerMs }) + "\\n");
-process.exit(0);
-`;
 
-async function frageBeiEingefrorenerDatenbank(t, { aktion, anfrage, abreissen }) {
-  const db = await echteDatenbankMitRolle(t);
-  await (await starteHermesAufEchtemPostgres(db.adresse)).stop();
-  await mitVerbindung(adminAdresse(db.adresse), async (verbindung) => {
+const antwortOderOffen = (lauf) => Promise.race([lauf, new Promise((fertig) => setImmediate(fertig, OFFEN))]);
+
+async function antwortetGenauNachDerFrist(t, lauf, erwartet) {
+  t.mock.timers.tick(FRIST_MS - 1);
+  assert.deepEqual(await antwortOderOffen(lauf), OFFEN, "Antwort nach 4.999 ms");
+  t.mock.timers.tick(1);
+  assert.deepEqual(await antwortOderOffen(lauf), erwartet, "Antwort nach 5.000 ms");
+}
+
+async function poolUeberWeiche(t) {
+  const { adresse } = await echteDatenbankMitRolle(t);
+  const weiche = await starteWeiche(new URL(adresse));
+  const ueber = new URL(adresse);
+  ueber.hostname = "127.0.0.1";
+  ueber.port = String(weiche.port);
+  const pool = await createPgPoolRunner(ueber.href);
+  t.after(async () => {
+    weiche.schliessen();
+    await pool.close();
+  });
+  return { weiche, runner: pool.runner };
+}
+
+async function beginHaengt(t) {
+  const { weiche, runner } = await poolUeberWeiche(t);
+  await runner.withClient((client) => client.query("SELECT 1"));
+  weiche.einfrieren();
+  return { runner, haengt: () => warteBis(t, { quellen: [weiche.ereignisse] }, () => weiche.zurueckgehalten() > 0) };
+}
+
+async function verbindungsaufbauHaengt(t) {
+  const { weiche, runner } = await poolUeberWeiche(t);
+  weiche.einfrieren();
+  return { runner, haengt: () => warteBis(t, { quellen: [weiche.ereignisse] }, () => weiche.angenommen() > 0) };
+}
+
+for (const [name, stelleHer] of [
+  ["Antwortet die Datenbank auf einer offenen Verbindung nicht mehr", beginHaengt],
+  ["Kommt keine Verbindung zur Datenbank zustande", verbindungsaufbauHaengt],
+]) {
+  for (const [aktion, erwartet] of [
+    ["pruefenAusgehend", "anbieter_voll"],
+    ["belegenAusgehend", { entscheidung: "anbieter_voll" }],
+  ]) {
+    test(`${name}, lehnt ${aktion} den Anruf nach genau 5 Sekunden ab`, { timeout: ZEITGRENZE_MS }, async (t) => {
+      if (!postgresVorhanden()) return;
+      const { runner, haengt } = await stelleHer(t);
+      t.mock.timers.enable({ apis: ["setTimeout"] });
+      const lauf = makePostgresLeitungsplaetze(runner)[aktion](BELEGEN);
+      await haengt();
+      await antwortetGenauNachDerFrist(t, lauf, erwartet);
+    });
+  }
+}
+
+test("Wird erst nach 5 Sekunden eine Verbindung frei, ist der Anruf abgelehnt und belegt auch spaeter keinen Leitungsplatz", { timeout: ZEITGRENZE_MS }, async (t) => {
+  if (!postgresVorhanden()) return;
+  const { adresse } = await echteDatenbankMitRolle(t);
+  await (await starteHermesAufEchtemPostgres(adresse)).stop();
+  await mitVerbindung(adminAdresse(adresse), async (verbindung) => {
     const sql = (text, werte) => verbindung.query(text, werte);
     await verwaltungArbeitetFuer(sql, BELEGEN.tenantId);
     await legeLaufendenAnrufAn(sql, BELEGEN);
   });
-  const ziel = new URL(db.adresse);
-  const weiche = await starteWeiche(ziel);
-  t.after(() => weiche.schliessen());
-  const ueber = new URL(db.adresse);
-  ueber.hostname = "127.0.0.1";
-  ueber.port = String(weiche.port);
-  const kind = spawn(process.execPath, ["--input-type=module", "-e", KIND_SKRIPT, aktion, JSON.stringify(anfrage), abreissen === "erschoepft" ? "erschoepft" : abreissen ? "verworfen" : "gehalten"], {
-    env: { ...process.env, ...pgStartUmgebung(ueber.href) },
-    stdio: ["pipe", "pipe", "inherit"],
+  const { runner, poolZustand, close } = await createPgPoolRunner(adresse, { max: 1 });
+  t.after(close);
+  const einzigeVerbindung = Promise.withResolvers();
+  const belegt = Promise.withResolvers();
+  const halter = runner.withClient(() => {
+    belegt.resolve();
+    return einzigeVerbindung.promise;
   });
-  t.after(() => kind.kill());
-  let ausgabe = "";
-  const zeile = (muster) =>
-    new Promise((fertig) => {
-      const pruefe = () => {
-        const treffer = ausgabe.split("\n").find((eintrag) => muster.test(eintrag));
-        if (treffer) fertig(treffer);
-      };
-      kind.stdout.on("data", (daten) => {
-        ausgabe += daten;
-        pruefe();
-      });
-      pruefe();
-    });
-  await zeile(/^bereit$/);
-  if (abreissen !== "erschoepft") weiche.einfrieren();
-  if (abreissen === true) weiche.abreissen();
-  kind.stdin.write("los\n");
-  return JSON.parse(await zeile(/^\{/));
-}
-
-for (const [name, abreissen] of [
-  ["BEGIN haengt auf einer vorhandenen Verbindung", false],
-  ["Verbindungsaufbau antwortet nicht", true],
-]) {
-  test(`${name}: Pruefen lehnt nach der Frist ab, nicht erst nach 10 Sekunden`, { timeout: ZEITGRENZE_MS }, async (t) => {
-    if (!postgresVorhanden()) return;
-    const { ergebnis, dauerMs } = await frageBeiEingefrorenerDatenbank(t, { aktion: "pruefenAusgehend", anfrage: ANFRAGE, abreissen });
-    assert.equal(ergebnis, "anbieter_voll");
-    assert.ok(dauerMs >= LEITUNGSPLATZ_DB_FRIST_MS - 500, `wartet bis zur Frist: ${dauerMs} ms`);
-    assert.ok(dauerMs < LEITUNGSPLATZ_DB_FRIST_MS + PUFFER_MS, `wartet nicht laenger: ${dauerMs} ms`);
+  await belegt.promise;
+  const ereignisse = new EventEmitter();
+  const plaetze = makePostgresLeitungsplaetze({
+    withClient(arbeit) {
+      const lauf = runner.withClient(arbeit);
+      ereignisse.emit("aenderung");
+      return lauf;
+    },
   });
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const lauf = plaetze.belegenAusgehend(BELEGEN);
+  await warteBis(t, { quellen: [ereignisse] }, () => poolZustand().wartend === 1);
 
-  test(`${name}: Belegen liefert anbieter_voll nach der Frist`, { timeout: ZEITGRENZE_MS }, async (t) => {
-    if (!postgresVorhanden()) return;
-    const { ergebnis, dauerMs } = await frageBeiEingefrorenerDatenbank(t, { aktion: "belegenAusgehend", anfrage: BELEGEN, abreissen });
-    assert.deepEqual(ergebnis, { entscheidung: "anbieter_voll" });
-    assert.ok(dauerMs < LEITUNGSPLATZ_DB_FRIST_MS + PUFFER_MS, `wartet nicht laenger: ${dauerMs} ms`);
-  });
-}
+  await antwortetGenauNachDerFrist(t, lauf, { entscheidung: "anbieter_voll" });
+  einzigeVerbindung.resolve();
+  await halter;
 
-test("Pool erschoepft, Verbindung wird nach der Frist frei: anbieter_voll und kein leitungsplatz-Eintrag", { timeout: ZEITGRENZE_MS }, async (t) => {
-  if (!postgresVorhanden()) return;
-  const { ergebnis, dauerMs, belegung } = await frageBeiEingefrorenerDatenbank(t, { aktion: "belegenAusgehend", anfrage: BELEGEN, abreissen: "erschoepft" });
-  assert.deepEqual(ergebnis, { entscheidung: "anbieter_voll" });
-  assert.ok(dauerMs >= LEITUNGSPLATZ_DB_FRIST_MS - 500, `wartet bis zur Frist: ${dauerMs} ms`);
-  assert.ok(dauerMs < LEITUNGSPLATZ_DB_FRIST_MS + PUFFER_MS, `wartet nicht laenger: ${dauerMs} ms`);
-  assert.deepEqual(belegung.map((eintrag) => eintrag.belegt), belegung.map(() => 0));
+  assert.deepEqual((await plaetze.belegung()).map(({ belegt: anzahl }) => anzahl), [0, 0]);
 });
