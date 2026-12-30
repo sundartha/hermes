@@ -484,7 +484,7 @@ jobs:
           )
           bash -c "$TEST_BEFEHL \"\$@\"" testlauf "${reporter[@]}" "${dateien[@]}"
 
-      - name: Server-Logs von Postgres und PgBouncer bei Rot sichern
+      - name: Server-Log von Postgres bei Rot sichern
         if: failure()
         run: |
           mkdir -p .pruefung
