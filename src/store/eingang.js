@@ -19,14 +19,14 @@ import { fristenEintraege, macheVorspannFristenSql } from "./vorspann-fristen-sq
 import { makePostgresVorspannZustand } from "./vorspann-zustand.js";
 import { macheLeitungAuflegenSql } from "./leitung-auflegen-sql.ts";
 import { macheLeitungNachfrageSql } from "./leitung-nachfrage-sql.ts";
-import { createPgPoolRunner } from "./pg-runner.js";
+import { createPgPoolRunner, mitDirekterVerbindung } from "./pg-runner.js";
 export { makeAuditStore } from "./audit-store.js";
 export { makeDurableAudit } from "./durable-audit.js";
 
-async function oeffnePgSpeicher(makePgStore, runner, schreibvorgaenge) {
+async function oeffnePgSpeicher(makePgStore, { runner, schreibvorgaenge, direkt }) {
   const wache = macheWacheRegister();
   const store = makePgStore(runner, { wache, schreibvorgaenge });
-  await store.init();
+  await direkt((startRunner) => store.init(startRunner));
   return store;
 }
 
@@ -55,9 +55,10 @@ async function createPgBackend() {
   const { makeStripeEreignisRegister } = await import("./stripe-ereignis-register.js");
   const { makePostgresTtsAblage } = await import("./tts-ablage.js");
   const { runner, poolZustand } = await createPgPoolRunner(config.store.databaseUrl);
+  const direkt = (arbeit) => mitDirekterVerbindung(config.store.databaseUrl, arbeit);
   const schreibvorgaenge = macheSchreibvorgaenge();
   const schreiber = schreibvorgaenge.laeufer(runner);
-  const store = await oeffnePgSpeicher(makePgStore, runner, schreibvorgaenge);
+  const store = await oeffnePgSpeicher(makePgStore, { runner, schreibvorgaenge, direkt });
   const zustellungsSchluessel = leiteSchluesselAb(config.auth.webhookZustellungSecret);
   const webhookZustellung = zustellungsSchluessel
     ? makeWebhookZustellung({ runner: schreiber, schluessel: zustellungsSchluessel })
@@ -69,7 +70,7 @@ async function createPgBackend() {
       taktMs: config.store.webhookZustellungLoeschtaktMs,
       mitAblage: Boolean(webhookZustellung),
     });
-  const mitStartSperre = (routine, arbeit) => startSperre.mitStartSperre(runner, routine, arbeit);
+  const mitStartSperre = (routine, arbeit) => direkt((startRunner) => startSperre.mitStartSperre(startRunner, routine, arbeit));
   const nummernVorhanden = () => startSperre.nummernVorhanden(runner);
   const startBestand = () => startSperre.startBestand(runner);
   const uebernimmAnruf = (anfrage) => uebernimmAnrufVon(schreiber, { ...anfrage, kennung });
