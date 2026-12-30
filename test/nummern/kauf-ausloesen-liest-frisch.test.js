@@ -222,17 +222,15 @@ test("Nach einer Zahlung kehrt der Abo-Abgleich erst zurueck, wenn die Nummer de
   const umgebung = await aufbau(t);
   const a = await umgebung.server();
   const nummernanlage = a.nummernanlageAnhalten();
-  let zurueck = false;
-  const abgleich = a.bezahltesAboAbgleichen().finally(() => {
-    zurueck = true;
-  });
+  const reihenfolge = [];
+  nummernanlage.geschrieben.then(() => reihenfolge.push("Nummer geschrieben"));
+  const abgleich = a.bezahltesAboAbgleichen().finally(() => reihenfolge.push("Abgleich zurueck"));
 
   await Promise.race([nummernanlage.erreicht, abgleich]);
-  for (let runde = 0; runde < 50; runde += 1) await new Promise((weiter) => setImmediate(weiter));
-  assert.equal(zurueck, false, "der Abgleich ist zurueckgekehrt, waehrend die Nummer noch geschrieben wird");
-
   nummernanlage.weiter();
   const { ergebnis } = await abgleich;
+
+  assert.deepEqual(reihenfolge, ["Nummer geschrieben", "Abgleich zurueck"]);
   assert.equal(ergebnis, "aktiv");
   assert.equal((await umgebung.lesen(NUMMERN)).length, 1);
 });
