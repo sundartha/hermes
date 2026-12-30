@@ -6,7 +6,7 @@ import { runNummernAbgleich, runNummerntausch } from "../../src/nummern/eingang.
 import { runStuendlicherAbgleich } from "../../src/billing/eingang.ts";
 import { runPlatformHoldEscalationSweep } from "../../src/anrufe/eingang.ts";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
-import { makePgStoreMitSperre, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
+import { makePgStoreMitSperre, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 const GROSSZUEGIGE_FRIST_MS = 60_000;
 const KUNDE = "t_abo_db_kunde";
@@ -39,7 +39,7 @@ function runnerFuer(db, zustand) {
 const kontext = (db, mandant) => db.query("SELECT set_config('app.current_tenant', $1, false)", [mandant]);
 
 async function datenbank() {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   await instanzA(db);
   return db;
 }

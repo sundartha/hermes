@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { oeffneFassadeAufPglite } from "../pg-helpers.js";
+import { oeffneFassadeAufTestdatenbank } from "../pg-helpers.js";
 
-const { speicher: store, db } = await oeffneFassadeAufPglite();
+const { speicher: store, db } = await oeffneFassadeAufTestdatenbank();
 
 async function gespeicherterMandant(id, kycLevel = null) {
   await db.query("INSERT INTO tenant (id, status, kyc_level) VALUES ($1, 'active', $2)", [id, kycLevel]);

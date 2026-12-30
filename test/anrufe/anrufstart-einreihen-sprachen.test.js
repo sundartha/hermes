@@ -4,8 +4,8 @@ import assert from "node:assert/strict";
 import express from "express";
 import { schalteNebenkanaeleAb, seedState, EL_OUTBOUND_CONFIG } from "../helpers.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
-import { legeMandantAn, makePgTestStore, oeffneFassadeAufPglite } from "../pg-helpers.js";
-import { saeeBestand } from "../gemeinsam/pglite-bestand.js";
+import { legeMandantAn, makePgTestStore, oeffneFassadeAufTestdatenbank } from "../pg-helpers.js";
+import { saeeBestand } from "../gemeinsam/testdatenbank-bestand.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 import { mitSperreGelesen } from "../gemeinsam/sperre-gelesen-attrappe.js";
@@ -21,7 +21,7 @@ const WARTEPLATZ_SQL = `INSERT INTO leitungsplatz (call_id, anbieter, tenant_id,
 let makeCallRoutes;
 
 schalteNebenkanaeleAb();
-const { db } = await oeffneFassadeAufPglite();
+const { db } = await oeffneFassadeAufTestdatenbank();
 await saeeBestand(db, seedState({}));
 
 before(async () => {

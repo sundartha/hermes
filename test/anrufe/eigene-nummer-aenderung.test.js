@@ -19,8 +19,8 @@ Object.assign(process.env, {
   SELF_SERVICE_ENABLED: "true",
 });
 
-const { starteHermesMitPglite, LOGIN_SUB } = await import("../abrechnung/server-mit-testdatenbank.js");
-const laufendesHermes = await starteHermesMitPglite({
+const { starteHermesImTestprozess, LOGIN_SUB } = await import("../abrechnung/server-mit-testdatenbank.js");
+const laufendesHermes = await starteHermesImTestprozess({
   alarmPostfach: "postfach@en.invalid",
   vorspannWahlAbgelehnt: true,
 });

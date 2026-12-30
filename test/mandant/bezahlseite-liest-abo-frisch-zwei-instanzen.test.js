@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { makePgStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
+import { makePgStore, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
 import { starteSelfServiceApp } from "../gemeinsam/self-service-app.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
@@ -43,7 +43,7 @@ async function instanz(runner) {
   return speicher;
 }
 
-const gemeinsam = await pgliteAlsRolleOhneSuperuser();
+const gemeinsam = await testdatenbankAlsRolleOhneSuperuser();
 await instanz(runnerFuer(gemeinsam));
 let laufendeNummer = 0;
 

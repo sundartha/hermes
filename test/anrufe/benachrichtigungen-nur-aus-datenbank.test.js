@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { makePgStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
+import { makePgStore, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 const KUNDE = "t_6759_h3e_kunde";
 const ABSENDER = "+4930555006793";
@@ -30,7 +30,7 @@ async function neueInstanz(runner) {
 
 async function aufbau(t) {
   const fehler = t.mock.method(console, "error", () => {});
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const runner = runnerFuer(db);
   await neueInstanz(runner);
   await setzeKontext(db, KUNDE);

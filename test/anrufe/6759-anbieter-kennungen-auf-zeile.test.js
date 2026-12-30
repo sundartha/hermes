@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
-import { makePgStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
+import { makePgStore, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 const KUNDE = "t_6759_h4_kunde";
 const ANDERER = "t_6759_h4_anderer";
@@ -30,7 +30,7 @@ async function neueInstanz(db, mitschrift) {
 }
 
 async function mitAnruf(mitschrift) {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   await neueInstanz(db);
   for (const mandant of [KUNDE, ANDERER]) {
     await setzeKontext(db, mandant);

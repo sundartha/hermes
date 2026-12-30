@@ -2,13 +2,13 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { beendeAnrufOhneLeitung, legeLaufendenAnrufAn } from "../anrufe/laufender-anruf.js";
-import { BOOTSTRAP_TENANT_ID, oeffneFassadeAufPglite } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, oeffneFassadeAufTestdatenbank } from "../pg-helpers.js";
 
 const BELEGUNGEN = 3;
 const LESUNGEN = 3;
 const MANDANT = "tenant_wecker";
 
-const { speicher, db } = await oeffneFassadeAufPglite();
+const { speicher, db } = await oeffneFassadeAufTestdatenbank();
 
 const sql = (text, werte) => db.query(text, werte);
 const laufendeWecker = () => process.getActiveResourcesInfo().filter((art) => art === "Timeout").length;

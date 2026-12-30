@@ -19,7 +19,7 @@ import { frageKind, hintergrundDesKindes, uhrDesKindes } from "./gemeinsam/kind-
 import { saeeFestePreisliste } from "./gemeinsam/preisliste-saat.js";
 import { inAusleihe, sitzungsSperre } from "./gemeinsam/sitzungs-sperre.js";
 import { ausgabeSammeln, kindBeenden, portAusStartzeile, startAbwarten } from "./gemeinsam/serverstart.js";
-import { aufraeumenVormerken, neuePglite, vorlage } from "./pglite-helfer.js";
+import { aufraeumenVormerken, neueTestdatenbank, vorlage } from "./testdatenbank.js";
 
 const AUSGABE_LETZTE_ZEILEN = 30;
 
@@ -162,7 +162,7 @@ const NUMMER_VORGABE = Object.freeze({ provider: "telnyx" });
 const auftragVorgabe = ({ numberId }) => ({ kind: "provision_number", status: "queued", idempotencyKey: `provision_${numberId}` });
 
 export async function legeNummernAn(speicherOderDb, { numbers = [], provisioningJobs = [] }) {
-  const { fuegeBestandszeileEin } = await import("./gemeinsam/pglite-bestand.js");
+  const { fuegeBestandszeileEin } = await import("./gemeinsam/testdatenbank-bestand.js");
   const db = datenbankJeSpeicher.get(speicherOderDb) ?? speicherOderDb;
   for (const tenantId of new Set([...numbers, ...provisioningJobs].map((zeile) => zeile.tenantId)))
     await db.query("INSERT INTO tenant (id, status) VALUES ($1, 'active') ON CONFLICT (id) DO NOTHING", [tenantId]);
@@ -177,7 +177,7 @@ export async function legeNummernAn(speicherOderDb, { numbers = [], provisioning
 }
 
 export async function legeTerminAn(speicherOderDb, { tenantId, title, start, end }) {
-  const { schreibeKalender } = await import("./gemeinsam/pglite-bestand.js");
+  const { schreibeKalender } = await import("./gemeinsam/testdatenbank-bestand.js");
   const db = datenbankJeSpeicher.get(speicherOderDb) ?? speicherOderDb;
   const termin = { id: `ev_${title}`, title, start, end };
   await db.query("SELECT set_config('app.current_tenant', $1, false)", [tenantId]);
@@ -189,7 +189,7 @@ const OHNE_SPALTE_IN_CALL = new Set(["transcript", "actionItemIds"]);
 const mitMillisekunden = (zeitpunkt) => (zeitpunkt ? new Date(zeitpunkt).toISOString() : null);
 
 export async function legeAnrufeAn(db, calls) {
-  const { fuegeBestandszeileEin } = await import("./gemeinsam/pglite-bestand.js");
+  const { fuegeBestandszeileEin } = await import("./gemeinsam/testdatenbank-bestand.js");
   for (const [index, call] of calls.entries()) {
     const anruf = Object.fromEntries(Object.entries(call).filter(([feld]) => !OHNE_SPALTE_IN_CALL.has(feld)));
     const endedAt = mitMillisekunden(anruf.endedAt);
@@ -212,8 +212,8 @@ export async function speicherMitNummern(bestand) {
   return { store, db, runner };
 }
 
-export async function pgliteAlsRolleOhneSuperuser() {
-  const db = await neuePglite();
+export async function testdatenbankAlsRolleOhneSuperuser() {
+  const db = await neueTestdatenbank();
   await db.exec(
     `CREATE ROLE ${ROLLE_OHNE_SUPERUSER} NOLOGIN NOSUPERUSER NOBYPASSRLS CREATEROLE;
      GRANT CREATE ON SCHEMA public TO ${ROLLE_OHNE_SUPERUSER};
@@ -244,21 +244,21 @@ export const schemaMitStartdatenAnlegen = (db) =>
 export const migrationenStarten = (db, ordner) =>
   migrate({ query: (text, werte) => db.query(text, werte), exec: (sql) => db.exec(sql) }, BOOTSTRAP_TENANT_ID, ordner);
 
-const FASSADE_DATENBANK = "postgres://fassade-pglite.invalid/hermes";
+const FASSADE_DATENBANK = "postgres://fassade-testdatenbank.invalid/hermes";
 
-export async function oeffneFassadeAufPglite() {
+export async function oeffneFassadeAufTestdatenbank() {
   const { pgSpeicherKonfiguration } = await import("./gemeinsam/pg-start-umgebung.js");
   const { config } = await import("../src/config.ts");
   Object.assign(config.store, pgSpeicherKonfiguration(FASSADE_DATENBANK));
   const db = await neueHermesDatenbank();
-  const { poolAufPglite } = await import("./abrechnung/server-mit-testdatenbank.js");
-  poolAufPglite(db);
+  const { poolAufTestdatenbank } = await import("./abrechnung/server-mit-testdatenbank.js");
+  poolAufTestdatenbank(db);
   const { oeffneSpeicherAn } = await import("./gemeinsam/speicher-oeffnen.js");
   const speicher = await oeffneSpeicherAn(await import("../src/store/eingang.js"));
   return { speicher, db };
 }
 
-const ABBILD_VARIABLE = "HERMES_PGLITE_ABBILD";
+const ABBILD_VARIABLE = "HERMES_TESTDATENBANK_ABBILD";
 const KIND_ROLLE = "hermes_dienst";
 export const HERMES_VERBINDUNGEN = "hermes";
 
@@ -276,8 +276,8 @@ export async function neueHermesDatenbank() {
   return db;
 }
 
-const KIND_SKRIPT = "test/gemeinsam/hermes-auf-pglite-kind.js";
-const KIND_DATENBANK = "postgres://hermes-pglite.invalid/hermes";
+const KIND_SKRIPT = "test/gemeinsam/hermes-auf-testdatenbank-kind.js";
+const KIND_DATENBANK = "postgres://hermes-testdatenbank.invalid/hermes";
 
 async function kindVorbereiten({ env = {}, seed, ownerNumber, vorStart = [] }) {
   const helfer = await import("./helpers.js");
@@ -288,7 +288,7 @@ async function kindVorbereiten({ env = {}, seed, ownerNumber, vorStart = [] }) {
   const fahrzeug = await vorspannFuerStart(env);
   const ohneStartnummer = ownerNumber === null ? { BOOTSTRAP_E164: "", BOOTSTRAP_PROVIDER: "" } : {};
   const dienst = helfer.elFakeFuerStart(pgStartUmgebung(KIND_DATENBANK, { ...ohneStartnummer, ...fahrzeug.env }));
-  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "hermes-pglite-"));
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "hermes-testdatenbank-"));
   return {
     fahrzeug,
     dataDir,
@@ -316,7 +316,7 @@ async function kindHochfahren(child, gesammelt, { bestand, vorStart = [] }) {
   });
   const bereit = Promise.all([gemeldet, portAusStartzeile(gesammelt)]).then(([start]) => start);
   try {
-    return await startAbwarten(child, gesammelt, { name: "Hermes auf pglite", bereit });
+    return await startAbwarten(child, gesammelt, { name: "Hermes auf der Testdatenbank", bereit });
   } catch (fehler) {
     throw new Error(`${fehler.message}${grund}`, { cause: fehler });
   }
@@ -439,7 +439,7 @@ export async function starteHermesAufTestdatenbankBisAbbruch(optionen = {}) {
   );
   await kindUndFahrzeugBeenden(child, vorbereitet.fahrzeug);
   const [code] = await geschlossen;
-  assert.equal(gestartet, false, `Hermes auf pglite gestartet, Abbruch erwartet. Ausgabe:\n${ausgabe.text}`);
+  assert.equal(gestartet, false, `Hermes auf der Testdatenbank gestartet, Abbruch erwartet. Ausgabe:\n${ausgabe.text}`);
   return { code, output: ausgabe.text };
 }
 

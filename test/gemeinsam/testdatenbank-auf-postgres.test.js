@@ -12,7 +12,7 @@ import { nameMitProzess } from "./testdatenbank-namen.js";
 
 const PROZESS = "HERMES_TESTDATENBANK_PROZESS";
 const KIND = fileURLToPath(new URL("./testdatenbank-auf-postgres-kind.js", import.meta.url));
-const PGLITE_TESTS = fileURLToPath(new URL("./pglite-helfer.test.js", import.meta.url));
+const TESTDATENBANK_TESTS = fileURLToPath(new URL("./testdatenbank.test.js", import.meta.url));
 const ECHTES_POSTGRES_TESTS = fileURLToPath(new URL("./postgres-echt.test.js", import.meta.url));
 const ZEITGRENZE_MS = 120_000;
 const LESEROLLE = "kennzahlen_leser";
@@ -175,7 +175,7 @@ test("Ohne HERMES_TEST_POSTGRES_URL überspringen Tests mit echteDatenbank, stat
 });
 
 test("Ohne HERMES_TEST_POSTGRES_URL scheitert der Lauf und sagt, was zu tun ist", { timeout: ZEITGRENZE_MS }, async () => {
-  const { code, ausgabe, uebersprungen } = await testdateiLaufenLassen(PGLITE_TESTS, { [POSTGRES_VARIABLE]: undefined });
+  const { code, ausgabe, uebersprungen } = await testdateiLaufenLassen(TESTDATENBANK_TESTS, { [POSTGRES_VARIABLE]: undefined });
   assert.notEqual(code, 0, ausgabe);
   assert.match(ausgabe, /Tests brauchen HERMES_TEST_POSTGRES_URL\. Starte Postgres und setze HERMES_TEST_POSTGRES_URL auf seine Adresse, siehe README\.md, Abschnitt 3d\./);
   assert.equal(uebersprungen, 0, ausgabe);

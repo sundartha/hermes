@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
-import { initInhaltAufPglite } from "../anrufe/init-inhalt-pglite.js";
+import { initInhaltAufTestdatenbank } from "../anrufe/init-inhalt-testdatenbank.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { TELNYX_TEST_PEER_NUMBER } from "../helpers.js";
 import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
@@ -52,7 +52,7 @@ export async function vorspannInit(srv, identity, auftrag = {}) {
   const antwort = await res.text();
   assert.equal(res.status, HTTP_OK, `Vorbedingung: der Anruf muss ueberhaupt starten: ${antwort}`);
   assert.ok(srv.vorspannAttrappe.pfade.includes("/v2/calls"), "Vorbedingung: der Vorspann-Anruf wurde gewaehlt");
-  return initInhaltAufPglite(srv, { callId: JSON.parse(antwort).callId });
+  return initInhaltAufTestdatenbank(srv, { callId: JSON.parse(antwort).callId });
 }
 
 function stringBlaetter(wert) {

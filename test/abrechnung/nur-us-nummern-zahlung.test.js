@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
-import { sqlWieHermes, starteHermesMitPglite } from "./server-mit-testdatenbank.js";
+import { sqlWieHermes, starteHermesImTestprozess } from "./server-mit-testdatenbank.js";
 import { STRIPE_NUR_US_SCHLUESSEL, STRIPE_ROUTEN_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import { stripeKundeVerarbeitet } from "../gemeinsam/stripe-kunden-warteschlange.js";
 
@@ -21,7 +21,7 @@ const SCHALTER_WERTE = ["", "US"];
 const STRIPE_BASIS = "https://stripe.nur-us.invalid";
 const STARTER_PREIS = "price_starter_nur_us";
 
-const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "" });
+const laufendesHermes = await starteHermesImTestprozess({ alarmPostfach: "" });
 const { config } = await import("../../src/config.ts");
 const store = await import("../../src/store/eingang.js");
 const { legeMandantAn } = await import("../pg-helpers.js");

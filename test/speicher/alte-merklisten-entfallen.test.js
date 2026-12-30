@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { datenbankVorDemAusrollen } from "../gemeinsam/datenbank-vor-dem-ausrollen.js";
-import { migrationenStarten, neueHermesDatenbank, pgliteAlsRolleOhneSuperuser, schemaErneutAnwenden } from "../pg-helpers.js";
+import { migrationenStarten, neueHermesDatenbank, testdatenbankAlsRolleOhneSuperuser, schemaErneutAnwenden } from "../pg-helpers.js";
 
 const ZEITGRENZE = { timeout: 120_000 };
 const LETZTE_MIGRATION_DAVOR = 20261230115046;
@@ -76,7 +76,7 @@ const HERMES_ARBEITET_WEITER = {
 };
 
 async function datenbankMitBestand(t) {
-  const db = await datenbankVorDemAusrollen(t, LETZTE_MIGRATION_DAVOR, pgliteAlsRolleOhneSuperuser);
+  const db = await datenbankVorDemAusrollen(t, LETZTE_MIGRATION_DAVOR, testdatenbankAlsRolleOhneSuperuser);
   await db.query("SELECT set_config('app.current_tenant', $1, false)", [KUNDE]);
   await db.exec(BESTAND_ANLEGEN);
   assert.deepEqual(await vorhanden(db), ALLES_DA, "Vorbedingung: vor dem Ausrollen gibt es alle alten Merklisten");

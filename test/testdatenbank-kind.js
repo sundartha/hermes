@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { makePgTestStore, BOOTSTRAP_TENANT_ID } from "./pg-helpers.js";
-import { neuePglite } from "./pglite-helfer.js";
+import { neueTestdatenbank } from "./testdatenbank.js";
 
 function laufenderSpeichervorgang() {
   test("Speichervorgang laeuft bei Testende", async () => {
@@ -12,7 +12,7 @@ function laufenderSpeichervorgang() {
 
 function laufendeAbfrageOhneSpeicher() {
   test("Abfrage laeuft bei Testende", async () => {
-    const db = await neuePglite();
+    const db = await neueTestdatenbank();
     await db.exec("CREATE TABLE probe (wert int)");
     db.query("INSERT INTO probe VALUES (1)");
   });

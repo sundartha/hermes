@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { makePgStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
+import { makePgStore, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 const KUNDE = "t_6778_kunde";
 const ABGELEHNT = /anlegen gesperrt/;
@@ -16,7 +16,7 @@ const instanzAuf = async (db) => {
 };
 
 async function storeMitKunde() {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   await instanzAuf(db);
   await db.query(`SELECT set_config('app.current_tenant', $1, false)`, [KUNDE]);
   await db.query(`INSERT INTO tenant (id, status, idp_subject) VALUES ($1, 'active', $1)`, [KUNDE]);

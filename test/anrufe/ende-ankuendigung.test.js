@@ -4,7 +4,7 @@ import test from "node:test";
 import { OWNER_TEST_FIRST_NAME, OWNER_TEST_LAST_NAME, seedState } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
+import { initInhaltAufTestdatenbank } from "./init-inhalt-testdatenbank.js";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 import { AGENT_DATEIEN, agentKonfig } from "../helpers/el-vorlage-variablen.mjs";
 
@@ -38,7 +38,7 @@ async function ausgehenderAnruf() {
     const antwort = await res.text();
     assert.equal(res.status, HTTP_OK, antwort);
     const { callId } = JSON.parse(antwort);
-    const daten = await initInhaltAufPglite(srv, { callId });
+    const daten = await initInhaltAufTestdatenbank(srv, { callId });
     const anruf = (await srv.leseSpeicher()).calls.find((eintrag) => eintrag.id === callId);
     return { daten, grenzeS: anruf.maxDurationS };
   } finally {

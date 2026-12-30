@@ -5,7 +5,7 @@ import { config as basisKonfiguration } from "../../src/config.ts";
 import { createQueue, makeProvisioningOrchestrator, handleProvisionJob } from "../../src/nummern/eingang.ts";
 import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helper.js";
 import { fakeBilling, makeConfigOverrides } from "../helpers.js";
-import { makePgStoreMitSperre, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
+import { makePgStoreMitSperre, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 const { withConfigOverrides } = makeConfigOverrides(basisKonfiguration);
 const MANDANT = "t_kauf_besitz";
@@ -54,7 +54,7 @@ async function besitzerDesAuftrags(db) {
 }
 
 async function aufbau() {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const runner = einzelverbindung(db);
   await makePgStoreMitSperre(runner).init();
   await kontext(db);

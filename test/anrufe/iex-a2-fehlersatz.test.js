@@ -30,7 +30,7 @@ import { neueAbrechnungsverfolgung } from "../helpers/abrechnungsverfolgung.js";
 import { DIRECTIVE, hangup, say } from "../../src/begriffe/directives.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { kundeAusZustand, storeOpsFacade } from "../helpers.js";
-import { makePgStoreMitSperre, pgliteAlsRolleOhneSuperuser, warteBis } from "../pg-helpers.js";
+import { makePgStoreMitSperre, testdatenbankAlsRolleOhneSuperuser, warteBis } from "../pg-helpers.js";
 import { CONV_ID, INBOUND_FROM, INBOUND_TO, isoVor, seedInboundElCall, seedWartenderElCall } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { kundenkontextAusZustand } from "../gemeinsam/kundenkontext-aus-zustand.js";
@@ -306,7 +306,7 @@ const KUNDE_LESEN = /^\s*SELECT\b[\s\S]*\bprivate_number\b/i;
 const KUNDE_LESEN_LOG = "[pg] kunde lesen fehlgeschlagen";
 
 async function speicherMitNichtLesbaremKunden() {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const kaputt = { an: false };
   const client = {
     query: async (text, werte) => {
@@ -341,7 +341,7 @@ test("8323: ist die Kundenzeile nicht lesbar, antwortet der Rückfall trotzdem m
 });
 
 async function speicherMitAlterKopieUndNichtLesbaremKunden() {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const kaputt = { an: false };
   const client = {
     query: async (text, werte) => {

@@ -6,7 +6,7 @@ import { maskRestrictedText } from "../../src/sperrdaten/restricted-data.ts";
 import { makeJsonMessage, text, toolUse } from "../anthropic-sse-fixtures.js";
 import { starteAnbieterServer } from "../gemeinsam/anbieter-attrappe.mjs";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { saeeBestand } from "../gemeinsam/pglite-bestand.js";
+import { saeeBestand } from "../gemeinsam/testdatenbank-bestand.js";
 import { sprachcodeDerAnweisung } from "../helpers/sprachcode-der-anweisung.js";
 import { uebersetzungNachSchema } from "../helpers/uebersetzung-nach-schema.js";
 import { readToolResult, seedCall, seedState, startIdp, toolCall } from "../helpers.js";

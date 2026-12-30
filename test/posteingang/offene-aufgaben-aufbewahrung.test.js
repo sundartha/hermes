@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mcpPost, readToolResult, seedCall, seedState, toolCall } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID, makePgStore, pgliteAlsRolleOhneSuperuser, starteHermesAufTestdatenbank } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, makePgStore, testdatenbankAlsRolleOhneSuperuser, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { jetztMs, steuereTestUhr } from "../../src/utils/zeitquelle.ts";
 
 const FRIST_TAGE = 30;
@@ -81,7 +81,7 @@ test("Aufbewahrung im laufenden Dienst: 40 Tage alte Aufgaben sind bei jedem Kun
 test("Aufbewahrung: eine offene und eine erledigte Aufgabe bleiben bis genau 30 Tage und verschwinden danach", async () => {
   steuereTestUhr({ art: "anhalten" });
   const zeitVergeht = (ms) => steuereTestUhr({ art: "vorstellen", ms });
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const store = makePgStore(laeuferFuer(db));
   await store.init();
   await kundeAnlegen(db, KUNDE);
@@ -103,7 +103,7 @@ test("Aufbewahrung: eine offene und eine erledigte Aufgabe bleiben bis genau 30 
 
 test("Aufbewahrung: lässt ein Lauf eine jüngere offene Aufgabe stehen, löscht ein späterer Lauf sie nach ihren 30 Tagen, ohne dass der Kunde noch etwas tut", async () => {
   steuereTestUhr({ art: "anhalten" });
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const store = makePgStore(laeuferFuer(db));
   await store.init();
   await kundeAnlegen(db, KUNDE);

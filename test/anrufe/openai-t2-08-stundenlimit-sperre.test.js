@@ -11,8 +11,8 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { mitSperreGelesen } from "../gemeinsam/sperre-gelesen-attrappe.js";
 import { vorspannDiAttrappe, vorspannKonfig, vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
-import { BOOTSTRAP_TENANT_ID, oeffneFassadeAufPglite, starteHermesAufTestdatenbank } from "../pg-helpers.js";
-import { saeeBestand } from "../gemeinsam/pglite-bestand.js";
+import { BOOTSTRAP_TENANT_ID, oeffneFassadeAufTestdatenbank, starteHermesAufTestdatenbank } from "../pg-helpers.js";
+import { saeeBestand } from "../gemeinsam/testdatenbank-bestand.js";
 import { KONTINGENT_JE_TARIF, aboMitFreienMinuten, keineGebuchtenMinuten } from "../helpers/freie-minuten.js";
 
 const STUNDENLIMIT_KENNUNG = "stundenlimit";
@@ -214,7 +214,7 @@ function testConfig(overrides = {}) {
   });
 }
 
-const { speicher, db } = await oeffneFassadeAufPglite();
+const { speicher, db } = await oeffneFassadeAufTestdatenbank();
 await saeeBestand(db, seedState({ tenants: MANDANTEN_T3_BIS_T6.map((id) => ({ id, status: "active" })) }));
 
 function speicherMitGates({ numbers }) {

@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { poolAufPglite, sqlWieHermes } from "../abrechnung/server-mit-testdatenbank.js";
-import { pgliteAlsRolleOhneSuperuser, starteHermesAufTestdatenbank } from "../pg-helpers.js";
+import { poolAufTestdatenbank, sqlWieHermes } from "../abrechnung/server-mit-testdatenbank.js";
+import { testdatenbankAlsRolleOhneSuperuser, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { andereInstanzSchreibtZuerst, haeltZeilenGesperrt, halteDatenbankAn, hermesImSelbenProzess, liestNur, stoereDatenbank, sucheUeberAlleKunden } from "./datenbank-stoerung.js";
 import { skriptLauf } from "./skript-lauf.js";
 import { SYSTEM_LESER } from "./system-leser.js";
@@ -12,9 +12,9 @@ const KIND = fileURLToPath(new URL("./datenbank-stoerung-kind.js", import.meta.u
 const GRENZE = { timeout: 120_000 };
 const GELINGT = "gelingt";
 
-const db = await pgliteAlsRolleOhneSuperuser();
+const db = await testdatenbankAlsRolleOhneSuperuser();
 const sql = (text) => db.query(text);
-poolAufPglite(db);
+poolAufTestdatenbank(db);
 let tabellen = 0;
 
 async function tabelleMitXundY() {

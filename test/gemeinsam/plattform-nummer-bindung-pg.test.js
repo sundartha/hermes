@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { neuePglite } from "../pglite-helfer.js";
+import { neueTestdatenbank } from "../testdatenbank.js";
 import { applySchema } from "../../src/db/migrate.js";
 import { makePgStore } from "../../src/store/pg.js";
 import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
@@ -137,8 +137,8 @@ test("P7: Teilindex - zweite offene Bindung fuer (e164, purpose) wird abgewiesen
   assert.equal(openRows.length, 1, "genau eine offene Bindung nach Unbind+Rebind");
 });
 
-test("P8: Schema-Idempotenz mit Trigger - applySchema zweimal auf frischer PGlite wirft nicht", async () => {
-  const db = await neuePglite();
+test("P8: Schema-Idempotenz mit Trigger - applySchema zweimal auf frischer Testdatenbank wirft nicht", async () => {
+  const db = await neueTestdatenbank();
   const conn = { query: (text, params) => db.query(text, params), exec: (sql) => db.exec(sql) };
   await applySchema(conn);
   await applySchema(conn);
@@ -146,7 +146,7 @@ test("P8: Schema-Idempotenz mit Trigger - applySchema zweimal auf frischer PGlit
 });
 
 test("P9: Bindungstabelle ist global lesbar - RLS ENABLE+FORCE, nur die globale Policy, auch nach einer alten tenant_isolation-Policy", async () => {
-  const db = await neuePglite();
+  const db = await neueTestdatenbank();
   const conn = { query: (text, params) => db.query(text, params), exec: (sql) => db.exec(sql) };
   await applySchema(conn);
   await db.exec(`CREATE POLICY tenant_isolation ON platform_number_use USING (false)`);

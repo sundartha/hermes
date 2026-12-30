@@ -41,8 +41,8 @@ export const PROD_DUMMY_SECRETS = Object.freeze({
 });
 
 export const PROD_ENV_EXEMPTIONS = Object.freeze({
-  DATABASE_URL: "die Adresse kommt vom Speicher der Testhilfe (pglite) oder vom Aufrufer, nie aus dem Blueprint",
-  QUEUE_BACKEND: "pg-boss braucht echtes Postgres, pglite reicht nicht; k4-verdrahtung-serverstart startet mit dem ausgelieferten Wert",
+  DATABASE_URL: "die Adresse kommt vom Speicher der Testhilfe oder vom Aufrufer, nie aus dem Blueprint",
+  QUEUE_BACKEND: "Tests laufen ohne pg-boss, außer sie prüfen es; k4-verdrahtung-serverstart startet mit dem ausgelieferten Wert",
   WEB_DIST_DIR: "setzt einen apps/web-Build voraus, der in der Suite nicht existiert",
 });
 

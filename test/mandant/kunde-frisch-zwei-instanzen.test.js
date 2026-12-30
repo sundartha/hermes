@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { speicherBereiche } from "../../src/store/eingang.js";
 import { anruferImFenster, eigeneNummerVerbinden } from "../helpers/eigene-nummer-verbinden.js";
-import { makePgStoreMitSperre, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
+import { makePgStoreMitSperre, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
 import { starteSelfServiceApp } from "../gemeinsam/self-service-app.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
@@ -54,7 +54,7 @@ async function einstellungSetzen(tenantId, agentName) {
 }
 
 async function zweiInstanzen(vorQueryB) {
-  db.aktuell = await pgliteAlsRolleOhneSuperuser();
+  db.aktuell = await testdatenbankAlsRolleOhneSuperuser();
   await instanz(runnerFuer(gemeinsam));
   const sub = SUB;
   const tenant = TENANT;

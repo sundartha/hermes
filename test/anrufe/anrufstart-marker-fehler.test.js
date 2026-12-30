@@ -3,8 +3,8 @@ import { test } from "node:test";
 
 import * as auftragsModul from "../../src/elevenlabs/anrufstart-auftrag.ts";
 import { seedState } from "../helpers.js";
-import { oeffneFassadeAufPglite } from "../pg-helpers.js";
-import { saeeBestand } from "../gemeinsam/pglite-bestand.js";
+import { oeffneFassadeAufTestdatenbank } from "../pg-helpers.js";
+import { saeeBestand } from "../gemeinsam/testdatenbank-bestand.js";
 import { kundeKommtVomTestSelbst } from "../helpers/mandant-aufloesen.js";
 
 const { ANRUFSTART_AUSGANG, ANRUFSTART_GRUND, makeAnrufstartAuftrag } = auftragsModul;
@@ -13,7 +13,7 @@ const ANGELEGT_MS = Date.parse("2026-11-18T10:00:00.000Z");
 const CALL_ID = "call_marker_1";
 const MANDANT = "t_marker";
 
-const { speicher, db } = await oeffneFassadeAufPglite();
+const { speicher, db } = await oeffneFassadeAufTestdatenbank();
 
 const call = {
   id: CALL_ID,
@@ -83,7 +83,7 @@ const leererDienst = new Proxy(function leererDienst() {}, {
   apply: () => leererDienst,
 });
 
-async function appAufPglite(t, abhaengigkeiten) {
+async function appAufTestdatenbank(t, abhaengigkeiten) {
   const { buildApp } = await import("../../src/app.js");
   const { mitTexterzeugung } = await import("../helpers/texterzeugung.js");
   const { mitAbrechnungsverfolgung } = await import("../helpers/abrechnungsverfolgung.js");
@@ -135,7 +135,7 @@ test("Anrufstart ohne Orchestrator: bei voller Plattform antwortet POST /api/cal
     },
     leitungsplaetze: { ...speicher.leitungsplaetze, pruefenAusgehend: async () => ANBIETER_VOLL },
   };
-  const basis = await appAufPglite(t, {
+  const basis = await appAufTestdatenbank(t, {
     config,
     store,
     audit: () => {},

@@ -8,7 +8,7 @@ import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helpe
 import { mitAusgang } from "../gemeinsam/auftrag-ausgang.js";
 import { fakeBilling, makeConfigOverrides } from "../helpers.js";
 import { BESTELLSTATUS } from "../helpers/telnyx-bestellungen.js";
-import { legeNummernAn, makePgStoreMitSperre, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
+import { legeNummernAn, makePgStoreMitSperre, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 const { withConfigOverrides } = makeConfigOverrides(basisKonfiguration);
 const MANDANT = "t_kauf_frisch";
@@ -66,7 +66,7 @@ function anbieter() {
 
 async function aufbau(t) {
   for (const art of ["log", "warn", "error"]) t.mock.method(console, art, () => {});
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const allein = nacheinander(db);
   await makePgStoreMitSperre({ withClient: allein }).init();
   const telnyx = anbieter();

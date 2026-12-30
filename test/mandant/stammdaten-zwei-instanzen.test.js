@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 
 import { speicherBereiche } from "../../src/store/eingang.js";
 import { eigeneNummerVerbinden } from "../helpers/eigene-nummer-verbinden.js";
-import { makePgStoreMitSperre, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
+import { makePgStoreMitSperre, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 const STAMMDATEN_SQL = `SELECT owner_name, first_name, country, timezone, private_number FROM tenant WHERE id = $1`;
 const EIGENE_NUMMER = "+4915123456789";
@@ -26,7 +26,7 @@ async function instanz(runner) {
   return speicher;
 }
 
-const gemeinsam = await pgliteAlsRolleOhneSuperuser();
+const gemeinsam = await testdatenbankAlsRolleOhneSuperuser();
 await instanz(runnerFuer(gemeinsam));
 let laufendeNummer = 0;
 

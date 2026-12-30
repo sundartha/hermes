@@ -97,9 +97,9 @@ process.env.PRECALL_BRIEFING_TIMEOUT_MS = String(BRIEFING_TEST_TIMEOUT_MS);
 process.env.LLM_BREAKER_THRESHOLD = "10";
 process.env.RESEARCH_ENABLED = "true";
 process.env.RESEARCH_SEARCH_FEE_CENTS = "1";
-const { oeffneFassadeAufPglite } = await import("../pg-helpers.js");
-const { saeeBestand } = await import("../gemeinsam/pglite-bestand.js");
-const { speicher, db } = await oeffneFassadeAufPglite();
+const { oeffneFassadeAufTestdatenbank } = await import("../pg-helpers.js");
+const { saeeBestand } = await import("../gemeinsam/testdatenbank-bestand.js");
+const { speicher, db } = await oeffneFassadeAufTestdatenbank();
 await saeeBestand(
   db,
   seedState({

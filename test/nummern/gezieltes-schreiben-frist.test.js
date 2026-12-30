@@ -5,13 +5,13 @@ import { json } from "node:stream/consumers";
 import { test } from "node:test";
 import pg from "pg";
 
-import { poolAufPglite } from "../abrechnung/server-mit-testdatenbank.js";
+import { poolAufTestdatenbank } from "../abrechnung/server-mit-testdatenbank.js";
 import { mitAntwortfrist } from "../gemeinsam/antwortfrist.mjs";
 import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { oeffneSpeicherAn } from "../gemeinsam/speicher-oeffnen.js";
 import { SWEEP_FINGERABDRUCK, passendeLeitung, sweepeLeitungen } from "../gemeinsam/trunk-sweep-lauf.js";
 import { operatorAuthPassThrough, startRouterApp } from "../operator-route-app.js";
-import { neuePglite } from "../pglite-helfer.js";
+import { neueTestdatenbank } from "../testdatenbank.js";
 
 const ADRESSE = "postgres://postgres@127.0.0.1:1/postgres";
 const STARTNUMMER_ANLEGEN = /^\s*INSERT\s+INTO\s+number\b/i;
@@ -21,7 +21,7 @@ const SCHREIBFRIST_MS = 120_000;
 const FRIST_MELDUNG = "[pg] gezieltes Schreiben der Nummern: Frist abgelaufen";
 const RUNDEN_NACH_DER_FRIST = 200;
 
-const db = await neuePglite();
+const db = await neueTestdatenbank();
 const haengende = [];
 const freigaben = [];
 const aenderungen = new EventEmitter();
@@ -32,9 +32,9 @@ function haengenLoesen() {
   for (const ablehnen of haengende.splice(0)) ablehnen(new Error("Testaufbau: Verbindung beendet"));
 }
 
-poolAufPglite(db, { exklusiv: false });
-const PoolAufPglite = pg.Pool;
-pg.Pool = class HaengenderPool extends PoolAufPglite {
+poolAufTestdatenbank(db, { exklusiv: false });
+const PoolAufTestdatenbank = pg.Pool;
+pg.Pool = class HaengenderPool extends PoolAufTestdatenbank {
   async connect() {
     const client = await super.connect();
     return {

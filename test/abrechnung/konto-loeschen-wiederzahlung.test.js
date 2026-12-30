@@ -43,11 +43,11 @@ const ZWOELF_MONATE_NACH_ERSTER_SPERRE = "2026-12-24T10:00:00.000Z";
 const TAG_VOR_ABLAUF_DER_NEUEN_SPERRE = "2027-06-23T10:00:00.000Z";
 const ZWOELF_MONATE_NACH_NEUER_SPERRE = "2027-06-24T10:00:00.000Z";
 
-let config, wireWebLogin, installGlobalMiddleware, webAuth, makePgStoreMitSperre, pgliteAlsRolleOhneSuperuser, nummernFreigabe, runNummernAbgleich;
+let config, wireWebLogin, installGlobalMiddleware, webAuth, makePgStoreMitSperre, testdatenbankAlsRolleOhneSuperuser, nummernFreigabe, runNummernAbgleich;
 let withStripeStub, steuereTestUhr, jetztMs;
 
 before(async () => {
-  [{ config }, { wireWebLogin }, { installGlobalMiddleware }, webAuth, { makePgStoreMitSperre, pgliteAlsRolleOhneSuperuser }, { nummernFreigabe, runNummernAbgleich }, { steuereTestUhr, jetztMs }] =
+  [{ config }, { wireWebLogin }, { installGlobalMiddleware }, webAuth, { makePgStoreMitSperre, testdatenbankAlsRolleOhneSuperuser }, { nummernFreigabe, runNummernAbgleich }, { steuereTestUhr, jetztMs }] =
     await importNachUmgebung(
       { VOICE_TARIFF_DEFAULT_CENTS: "6" },
       () => import("../../src/config.ts"),
@@ -245,7 +245,7 @@ function mitHermes(ablauf) {
   const anbieter = anbieterAttrappe();
   return withStripeStub(anbieter.fetch, async () => {
     stelleUhr(START);
-    const db = await pgliteAlsRolleOhneSuperuser();
+    const db = await testdatenbankAlsRolleOhneSuperuser();
     const runner = { withClient: (fn) => fn({ query: (t, p) => db.query(t, p), exec: (sql) => db.exec(sql) }) };
     const store = makePgStoreMitSperre(runner);
     await store.init();

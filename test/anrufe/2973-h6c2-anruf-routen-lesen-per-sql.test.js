@@ -6,7 +6,7 @@ import { config } from "../../src/config.ts";
 import { makeCallRoutes } from "../../src/anrufe/routen/api-calls.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { lesenDesAnrufs, stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
-import { makePgStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
+import { makePgStore, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 config.tenancy.consultEnabled = true;
 config.tenancy.assistantContextEnabled = true;
@@ -29,7 +29,7 @@ async function neueInstanz(db) {
 }
 
 async function zweiInstanzen() {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   await neueInstanz(db);
   for (const id of [KUNDE, FREMD]) {
     await setzeKontext(db, id);

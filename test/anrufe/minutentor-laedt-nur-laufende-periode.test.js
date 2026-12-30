@@ -15,8 +15,8 @@ Object.assign(process.env, {
   PLATFORM_SPEND_WARN_PERCENT: "0",
 });
 
-const { starteHermesMitPglite, LOGIN_SUB } = await import("../abrechnung/server-mit-testdatenbank.js");
-const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "postfach@kv2.invalid", ohneStartanruf: true });
+const { starteHermesImTestprozess, LOGIN_SUB } = await import("../abrechnung/server-mit-testdatenbank.js");
+const laufendesHermes = await starteHermesImTestprozess({ alarmPostfach: "postfach@kv2.invalid", ohneStartanruf: true });
 const { USAGE_EVENT_KIND } = await import("../../src/begriffe/abrechnung.ts");
 const { makePgStore } = await import("../pg-helpers.js");
 const store = await import("../../src/store/eingang.js");

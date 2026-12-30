@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { speicherBereiche } from "../../src/store/eingang.js";
-import { makePgStoreMitSperre, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
+import { makePgStoreMitSperre, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 const SCHREIBFEHLER_LOG = "[pg] ausfall schreiben fehlgeschlagen:";
 const OFFENE_SQL = `SELECT id, code, last_seen_at, last_attempt_at, reported_at, delivered_channels FROM outage_alert
@@ -12,7 +12,7 @@ const JETZT_MS = Date.parse("2026-09-01T10:00:00.000Z");
 const FENSTER_MS = 3_600_000;
 const FRUEHER_MS = JETZT_MS - 60_000;
 
-const gemeinsam = await pgliteAlsRolleOhneSuperuser();
+const gemeinsam = await testdatenbankAlsRolleOhneSuperuser();
 let schlange = Promise.resolve();
 
 function runnerFuer(vorQuery = () => {}) {

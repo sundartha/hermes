@@ -5,7 +5,7 @@ import { mcpPost, readToolResult, seedCall, seedState, startIdp, toolCall } from
 import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { stdioSnapshot } from "../mcp-draht-pfade.js";
 import { vorspannMandanten } from "../gemeinsam/vorspann-fahrzeug.js";
-import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
+import { initInhaltAufTestdatenbank } from "./init-inhalt-testdatenbank.js";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 const PEER = "+4915112340094";
@@ -170,6 +170,6 @@ test("bei einem deutschen Anruf tragen alle Werkzeuge die Widget-Sprache de, sta
   const callId = platziert.structuredContent.call_id;
   const angelegt = (await anrufeVon(kunde)).find((call) => call.id === callId);
   assert.equal(angelegt.language, "de", "der Anruf ist deutsch");
-  const inhalt = await initInhaltAufPglite(srv, { callId });
+  const inhalt = await initInhaltAufTestdatenbank(srv, { callId });
   assert.equal(inhalt.conversation_config_override.agent.language, "de", "der Anruf startet auf de");
 });

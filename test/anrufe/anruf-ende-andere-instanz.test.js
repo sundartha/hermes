@@ -3,7 +3,7 @@ import { test } from "node:test";
 import express from "express";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { makeReadRoutes } from "../../src/anrufe/routen/api-read.ts";
-import { makePgStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
+import { makePgStore, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 const KUNDE = "t_ende_andere_instanz";
 const ZIEL = "+4915112349955";
@@ -38,7 +38,7 @@ async function abfrage(store, callId) {
 }
 
 test("Der Anruf endet auf der anderen Instanz: die anlegende Instanz zeigt sofort completed", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   await neueInstanz(db);
   await db.query(`SELECT set_config('app.current_tenant', $1, false)`, [KUNDE]);
   await db.query(`INSERT INTO tenant (id, status, idp_subject) VALUES ($1, 'active', $1)`, [KUNDE]);

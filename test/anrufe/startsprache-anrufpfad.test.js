@@ -16,7 +16,7 @@ import { baueInitZustand, initBindungsKoerper } from "../_iel-inbound-harness.js
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
-import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
+import { initInhaltAufTestdatenbank } from "./init-inhalt-testdatenbank.js";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 const TENANT = "t_startsprache";
@@ -74,7 +74,7 @@ async function anrufStarten({ srv, toMcp }, { sprache, ziel = PEER } = {}) {
   const eingabe = { to: ziel, objective: "Termin vereinbaren", opening_sentence: satzAusAuftrag("Termin vereinbaren", sprache), ...(sprache === undefined ? {} : { language: sprache }) };
   const result = await toMcp(toolCall("place_call", eingabe));
   assert.notEqual(result.isError, true, JSON.stringify(result));
-  return initInhaltAufPglite(srv, { callId: result.structuredContent.call_id });
+  return initInhaltAufTestdatenbank(srv, { callId: result.structuredContent.call_id });
 }
 
 test("SA-1: place_call ohne language wird abgelehnt, mit de startet er auf Deutsch, egal was fuer Mandant und Nummer gespeichert ist", async () => {

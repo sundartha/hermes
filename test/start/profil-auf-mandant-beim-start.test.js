@@ -2,13 +2,13 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { schemaMitStartdatenAnlegen } from "../pg-helpers.js";
-import { neuePglite } from "../pglite-helfer.js";
+import { neueTestdatenbank } from "../testdatenbank.js";
 
 const starten = schemaMitStartdatenAnlegen;
 const profileIn = async (db) => (await db.query("SELECT tenant_id, data FROM profile ORDER BY tenant_id")).rows.map((zeile) => ({ ...zeile }));
 
 test("Beim Start zieht ein Profil von der E-Mail auf den Mandanten des Kontos um, ein Profil ohne Konto bleibt, ein weiterer Start ändert nichts", async () => {
-  const db = await neuePglite();
+  const db = await neueTestdatenbank();
   await starten(db);
   await db.query("INSERT INTO tenant (id, status) VALUES ('t_x', 'active')");
   await db.query("INSERT INTO account (sub, email, tenant_id) VALUES ('sub-x', 'x@mail', 't_x')");

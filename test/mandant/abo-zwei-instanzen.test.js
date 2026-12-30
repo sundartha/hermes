@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { makePgStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
+import { makePgStore, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 const ABO_ZEILE_SQL = `SELECT stripe_subscription_id, stripe_plan_slug, stripe_current_period_end, stripe_current_period_start, stripe_cancel_at_period_end, abo_zustand FROM tenant WHERE id = $1`;
 const PERIODE_ENDE = 1_900_000_000;
@@ -25,7 +25,7 @@ async function instanz(runner) {
   return speicher;
 }
 
-const gemeinsam = await pgliteAlsRolleOhneSuperuser();
+const gemeinsam = await testdatenbankAlsRolleOhneSuperuser();
 await instanz(runnerFuer(gemeinsam));
 let laufendeNummer = 0;
 

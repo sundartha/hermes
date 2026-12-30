@@ -62,7 +62,7 @@ globalThis.fetch = async (url, opts = {}) => {
   return echtesFetch(url, opts);
 };
 
-async function makePgliteRunner() {
+async function makeTestdatenbankRunner() {
   const { runner } = await makePgTestStore();
   return runner;
 }
@@ -144,7 +144,7 @@ function captureConsole() {
 
 async function boot(overrides = {}) {
   stub = neuerStub(overrides.stub);
-  const runner = overrides.runner ?? (await makePgliteRunner());
+  const runner = overrides.runner ?? (await makeTestdatenbankRunner());
   const { store, state, log } = overrides.fake ?? (await makeStore());
   const app = express();
   app.use(
@@ -412,7 +412,7 @@ test("Portal-Status: liefert Tenant und Anrufliste des eingeloggten Tenants", as
 });
 
 test("Portal-Status: Lesefehler -> 500 mit der Kennung internal_error und Logeintrag", async () => {
-  const runner = await makePgliteRunner();
+  const runner = await makeTestdatenbankRunner();
   const w = await boot({ runner, deps: { config: devConfig } });
   const capture = captureConsole();
   try {
@@ -561,7 +561,7 @@ test("Beim Start laeuft kein Hintergrundlauf: Der Abgleich fragt Stripe jede Stu
 test("Hintergrundlaeufe halten den Prozess nicht am Leben", async (t) => {
   const takte = t.mock.method(globalThis, "setInterval");
   t.after(() => takte.mock.calls.forEach(({ result }) => clearInterval(result)));
-  const runner = await makePgliteRunner();
+  const runner = await makeTestdatenbankRunner();
   const fake = await makeStore();
   const vorher = aktiveTimer();
   const w = await boot({ fake, runner, deps: { config: mitZahlung, zeitplan: zeitplanImProzess } });

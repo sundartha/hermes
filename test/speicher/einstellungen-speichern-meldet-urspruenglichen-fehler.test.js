@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { runnerMitAbrissBeimZuruecknehmen } from "../helpers/abriss-beim-zuruecknehmen.js";
-import { makePgStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
+import { makePgStore, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 const KUNDE = "t_einstellungen_abriss";
 const SPEICHERN_SCHEITERT_SQL = `CREATE FUNCTION einstellungen_gesperrt() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -10,7 +10,7 @@ const SPEICHERN_SCHEITERT_SQL = `CREATE FUNCTION einstellungen_gesperrt() RETURN
   CREATE TRIGGER einstellungen_gesperrt BEFORE INSERT OR UPDATE ON settings FOR EACH ROW EXECUTE FUNCTION einstellungen_gesperrt()`;
 
 async function kundeMitGestoerterDatenbank() {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const verworfen = [];
   const store = makePgStore(runnerMitAbrissBeimZuruecknehmen(db, verworfen));
   await store.init();

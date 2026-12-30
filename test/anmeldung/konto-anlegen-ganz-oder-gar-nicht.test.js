@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { makeAccounts } from "../../src/kundenkonto/web-auth.js";
 import { runnerMitAbrissBeimZuruecknehmen } from "../helpers/abriss-beim-zuruecknehmen.js";
 import { schemaErneutAnwenden } from "../pg-helpers.js";
-import { neuePglite } from "../pglite-helfer.js";
+import { neueTestdatenbank } from "../testdatenbank.js";
 
 const ERSTE_ANMELDUNG = { sub: "neu", email: "neu@kunde.example" };
 const KONTO_SCHEITERT_SQL = `CREATE FUNCTION konto_gesperrt() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -12,7 +12,7 @@ const KONTO_SCHEITERT_SQL = `CREATE FUNCTION konto_gesperrt() RETURNS trigger LA
   CREATE TRIGGER konto_gesperrt BEFORE INSERT ON account FOR EACH ROW EXECUTE FUNCTION konto_gesperrt()`;
 
 async function leereDatenbank() {
-  const db = await neuePglite();
+  const db = await neueTestdatenbank();
   await schemaErneutAnwenden(db);
   return db;
 }

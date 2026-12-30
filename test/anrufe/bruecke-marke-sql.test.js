@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { makePgStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
+import { makePgStore, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 const KUNDE = "t_bruecke_kunde";
 const FREMD = "t_bruecke_fremd";
@@ -43,7 +43,7 @@ async function bridgedAt(db, tenantId, callId) {
 }
 
 test("BRUECKE-1: recordBridgedAt schreibt bridged_at in die Datenbank und ein zweiter Aufruf aendert den Wert nicht", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const a = await mitKunden(db);
   const call = await legeAn(a, KUNDE);
   assert.equal(await bridgedAt(db, KUNDE, call.id), null);
@@ -55,7 +55,7 @@ test("BRUECKE-1: recordBridgedAt schreibt bridged_at in die Datenbank und ein zw
 });
 
 test("BRUECKE-2: die Marke eines Anrufs beruehrt weder einen anderen Anruf noch einen anderen Mandanten", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const a = await mitKunden(db);
   const eigener = await legeAn(a, KUNDE);
   const zweiter = await legeAn(a, KUNDE);
@@ -66,7 +66,7 @@ test("BRUECKE-2: die Marke eines Anrufs beruehrt weder einen anderen Anruf noch 
 });
 
 test("BRUECKE-3: ein unbekannter Anruf liefert nichts", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   const a = await mitKunden(db);
   assert.equal(await a.recordBridgedAt("call_unbekannt", ERSTER), null);
 });

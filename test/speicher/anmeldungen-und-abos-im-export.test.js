@@ -3,11 +3,11 @@ import { beforeEach, test } from "node:test";
 
 import { jetztMs, steuereTestUhr } from "../../src/utils/zeitquelle.ts";
 import { abosJeTarif, anmeldungenHeute, merkmaleVon, punkteVon, starteTageszahlenExport } from "../gemeinsam/tageszahlen-export.js";
-import { oeffneFassadeAufPglite } from "../pg-helpers.js";
+import { oeffneFassadeAufTestdatenbank } from "../pg-helpers.js";
 
 const ZEITGRENZE = { timeout: 120_000 };
 
-const { speicher, db } = await oeffneFassadeAufPglite();
+const { speicher, db } = await oeffneFassadeAufTestdatenbank();
 
 beforeEach(() => db.query("DELETE FROM tenant WHERE id LIKE 'kunde-%'"));
 

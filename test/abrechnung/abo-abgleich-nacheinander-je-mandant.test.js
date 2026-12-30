@@ -35,7 +35,7 @@ const [
   { wireWebLogin },
   { installGlobalMiddleware },
   webAuth,
-  { oeffneFassadeAufPglite },
+  { oeffneFassadeAufTestdatenbank },
   { sendBootstrapAlertSms },
 ] = await importNachUmgebung(
   { VOICE_TARIFF_DEFAULT_CENTS: "6" },
@@ -228,7 +228,7 @@ async function hermesStarten({ store, runner }) {
 }
 
 async function hermesAufGemeinsamerDatenbank() {
-  const { speicher, db } = await oeffneFassadeAufPglite();
+  const { speicher, db } = await oeffneFassadeAufTestdatenbank();
   assert.ok(
     speicher.stripeEreignisRegister,
     "Testaufbau: der Speicher wie im Betrieb bringt das Register mit",

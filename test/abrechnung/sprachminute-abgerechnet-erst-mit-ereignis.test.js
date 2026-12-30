@@ -15,7 +15,7 @@ import { setzeFrist } from "../gemeinsam/frist-setzen.js";
 import { pgStartUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { BASE_ENV, OWNER_TEST_NUMBER, ROOT, elFakeFuerStart } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID, legeMandantAn, legeNummernAn, makePgStoreMitSperre, makePgTestStore } from "../pg-helpers.js";
-import { neuePglite } from "../pglite-helfer.js";
+import { neueTestdatenbank } from "../testdatenbank.js";
 import { kindAnbinden } from "./nachbuchlauf-hilfen.js";
 
 const MANDANT = "tenant_sprachminute";
@@ -69,7 +69,7 @@ async function anrufAnlegen({ speicher, db }, angenommen) {
 }
 
 async function abzugMitAnruf({ angenommen = isoVor(GESPRAECH_KNAPP_UEBER_4_MINUTEN_S) } = {}) {
-  const db = await neuePglite();
+  const db = await neueTestdatenbank();
   await db.exec(`CREATE ROLE migrations_rolle NOLOGIN NOSUPERUSER NOBYPASSRLS CREATEROLE;
     GRANT CREATE ON SCHEMA public TO migrations_rolle;
     SET ROLE migrations_rolle;`);

@@ -25,7 +25,7 @@ const TENANT_ADAPTER = "b4a_adapter";
 const TENANT_LEDGER = "b4a_ledger";
 const TENANT_GATE = "b4a_gate";
 
-const [, { oeffneFassadeAufPglite }, { bookTokenUsage }, { createLlmProvider }] =
+const [, { oeffneFassadeAufTestdatenbank }, { bookTokenUsage }, { createLlmProvider }] =
   await importNachUmgebung(
     { PAYMENT_ENABLED: "true", PROVIDER_TO_BUCKET_RATE_MICRO: USD_TO_EUR_MICRO },
     () => import("../../src/config.ts"),
@@ -33,7 +33,7 @@ const [, { oeffneFassadeAufPglite }, { bookTokenUsage }, { createLlmProvider }] 
     () => import("../../src/billing/eingang.ts"),
     () => import("../../src/elevenlabs/llm/registry.ts"),
   );
-const { speicher: store, db } = await oeffneFassadeAufPglite();
+const { speicher: store, db } = await oeffneFassadeAufTestdatenbank();
 for (const id of [TENANT_CONTRACT, TENANT_ADAPTER, TENANT_LEDGER, TENANT_GATE]) {
   await db.query(`INSERT INTO tenant (id, status) VALUES ($1, 'active')`, [id]);
   await store.ensureTenant(id);

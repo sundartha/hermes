@@ -1,6 +1,6 @@
 import { test, before } from "node:test";
 import assert from "node:assert/strict";
-import { neuePglite } from "../pglite-helfer.js";
+import { neueTestdatenbank } from "../testdatenbank.js";
 import { makeDefaultState, requestNumber } from "../../src/store/state-ops.js";
 import { BOOTSTRAP_TENANT_ID, TENANT_STATUS } from "../../src/begriffe/mandant.ts";
 import { DEFAULT_COUNTRY } from "../../src/begriffe/sprache-zeit.ts";
@@ -156,7 +156,7 @@ const LEGACY_AT_E164 = "+436601234567";
 const LEGACY_DE_E164 = "+4915112340001";
 
 async function seedAndMigrate(numbers) {
-  const conn = await neuePglite();
+  const conn = await neueTestdatenbank();
   await applySchema(conn);
   await conn.query(`INSERT INTO tenant (id, status) VALUES ($1, $2)`, [
     LEGACY_TENANT,
@@ -213,7 +213,7 @@ test("Fehlt das Land, ergibt es sich aus der Vorwahl, ohne Nummer bleibt es leer
 });
 
 test("Geo-Backfill Regression (Review-Blocker R1 zu GAP-34) - Kauf-Land US ueberstimmt NICHT die Sprache eines deutschen Tenants", async () => {
-  const conn = await neuePglite();
+  const conn = await neueTestdatenbank();
   await applySchema(conn);
   await conn.query(
     `INSERT INTO tenant (id, status, country) VALUES ($1, $2, $3)`,
@@ -262,7 +262,7 @@ test("pg: updateSettings nimmt language nicht an", async () => {
 });
 
 test("pg: doppelter applySchema/init bleibt fehlerfrei (idempotente ADD COLUMN IF NOT EXISTS)", async () => {
-  const db = await neuePglite();
+  const db = await neueTestdatenbank();
   await reopen(db);
   const second = await reopen(db);
   assert.equal("language" in (await einstellungenVon(second)), false);

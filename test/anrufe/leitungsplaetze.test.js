@@ -12,7 +12,7 @@ import { captureToolHandlers } from "../gemeinsam/werkzeug-registrierung.js";
 import * as speicher from "../../src/store/eingang.js";
 import { beinLegtAuf, starteSchaltbarenAnbieter, vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
 import { calleeVon, elVon } from "./el-bein-attrappe.js";
-import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
+import { initInhaltAufTestdatenbank } from "./init-inhalt-testdatenbank.js";
 
 const HTTP_OK = 200;
 const HTTP_TOO_MANY_REQUESTS = 429;
@@ -187,7 +187,7 @@ test("Anbieter voll: ein erneuter Start desselben Ziels meldet den laufenden Anr
 });
 
 async function gespraechMitSitzung(t, srv, callId) {
-  await initInhaltAufPglite(srv, { callId, agentId: `agent_${KENNUNG}`, signal: t.signal });
+  await initInhaltAufTestdatenbank(srv, { callId, agentId: `agent_${KENNUNG}`, signal: t.signal });
   await srv.warteBis(t, async () => (await anrufzeile(srv, callId)).el_call_control_id);
   return {
     angerufener: { callId, vomElBein: false, leitung: calleeVon(callId) },

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { test } from "node:test";
 
-import { starteHermesMitPglite, LOGIN_SUB } from "../abrechnung/server-mit-testdatenbank.js";
+import { starteHermesImTestprozess, LOGIN_SUB } from "../abrechnung/server-mit-testdatenbank.js";
 import { halteDatenbankAn, hermesImSelbenProzess, stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 import { fehlerzeilen } from "../gemeinsam/fehlerzeilen.js";
 import { OWNER_TEST_NUMBER } from "../helpers.js";
@@ -22,8 +22,8 @@ process.env.ELEVENLABS_OUTBOUND_UEBER_TELNYX = "true";
 process.env.ELEVENLABS_OUTBOUND_VORSPANN = "true";
 process.env.ELEVENLABS_RESULT_POLL_MS = "60000";
 
-const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "", vorspannWahlAbgelehnt: true });
-const { makePgStore, pgliteAlsRolleOhneSuperuser, warteBis } = await import("../pg-helpers.js");
+const laufendesHermes = await starteHermesImTestprozess({ alarmPostfach: "", vorspannWahlAbgelehnt: true });
+const { makePgStore, testdatenbankAlsRolleOhneSuperuser, warteBis } = await import("../pg-helpers.js");
 
 const GRUND_SCHREIBEN = Object.freeze({ tabelle: "call", bei: "UPDATE", wenn: "NEW.failure_reason IS DISTINCT FROM OLD.failure_reason AND NEW.status = OLD.status" });
 
@@ -57,7 +57,7 @@ const neuerAnruf = (store) =>
   store.createCall({ direction: "outbound", from: "+4930555006759", to: "+4915112346700", goal: "Test", tenantId: KUNDE, provider: "telnyx" });
 
 async function mitAnruf(mitschrift) {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   await neueInstanz(db);
   for (const mandant of [KUNDE, ANDERER]) {
     await setzeKontext(db, mandant);

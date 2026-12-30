@@ -5,8 +5,8 @@ import os from "node:os";
 import path from "node:path";
 import { performance } from "node:perf_hooks";
 
-import { neuePglite } from "../pglite-helfer.js";
-import { hauptPoolAus, poolAufPglite } from "../abrechnung/server-mit-testdatenbank.js";
+import { neueTestdatenbank } from "../testdatenbank.js";
+import { hauptPoolAus, poolAufTestdatenbank } from "../abrechnung/server-mit-testdatenbank.js";
 import {
   STATUS_PATH,
   ANRUFE_LAUFEND_PATH,
@@ -43,7 +43,7 @@ import {
 import { oeffneSpeicherAn } from "./speicher-oeffnen.js";
 import { pgSpeicherUmgebung } from "./pg-start-umgebung.js";
 
-const pools = poolAufPglite(await neuePglite());
+const pools = poolAufTestdatenbank(await neueTestdatenbank());
 Object.assign(process.env, pgSpeicherUmgebung("postgres://attrappe.invalid/hermes"));
 const DATENORDNER = fs.mkdtempSync(path.join(os.tmpdir(), "statusroute-"));
 const { config } = await import("../../src/config.ts");

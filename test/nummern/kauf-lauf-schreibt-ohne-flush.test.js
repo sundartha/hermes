@@ -8,8 +8,8 @@ const MANDANT_NACH_KAUF = "t_k10_nach_kauf";
 const MANDANT_ABGLEICH = "t_k9_abgleich";
 const SETUP_GEBUEHR_CENT = 500;
 
-const { starteHermesMitPglite } = await import("../abrechnung/server-mit-testdatenbank.js");
-const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "postfach@kauf.invalid", ohneStartanruf: true });
+const { starteHermesImTestprozess } = await import("../abrechnung/server-mit-testdatenbank.js");
+const laufendesHermes = await starteHermesImTestprozess({ alarmPostfach: "postfach@kauf.invalid", ohneStartanruf: true });
 const { OHNE_EL_ZUGANG, withConfigNamespaces } = await import("../config-namespaces-helper.js");
 const { fakeBilling, fakeProvisioner } = await import("../helpers.js");
 const { BESTELLSTATUS } = await import("../helpers/telnyx-bestellungen.js");

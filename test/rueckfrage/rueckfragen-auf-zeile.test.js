@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { CONSULT_ANSWER } from "../../src/begriffe/rueckfrage.ts";
 import { speicherBereiche } from "../../src/store/eingang.js";
-import { makePgStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
+import { makePgStore, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 const KUNDE = "t_6759_rueckfrage_kunde";
 const OFFEN_MS = 60_000;
@@ -51,7 +51,7 @@ async function neueInstanz(db) {
 }
 
 async function mitAnruf() {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   await neueInstanz(db);
   await setzeKontext(db, KUNDE);
   await db.query(`INSERT INTO tenant (id, status, idp_subject) VALUES ($1, 'active', $1)`, [KUNDE]);

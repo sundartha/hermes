@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { skriptLaufGegenPglite } from "./skript-lauf-pg.js";
+import { skriptLaufGegenTestdatenbank } from "./skript-lauf-pg.js";
 import { makePgStoreMitSperre } from "../pg-helpers.js";
-import { neuePglite } from "../pglite-helfer.js";
+import { neueTestdatenbank } from "../testdatenbank.js";
 
 const SKRIPT = "scripts/erase-tenant.js";
 const MANDANT = "t_loeschen";
@@ -29,7 +29,7 @@ const HANDY_GEMERKT_SQL = "UPDATE tenant SET handy_fenster_bis = now() + interva
 const HANDY_SQL = "SELECT private_number, handy_fenster_bis, handy_anrufer FROM tenant WHERE id = $1";
 
 async function datenbank() {
-  const db = await neuePglite();
+  const db = await neueTestdatenbank();
   await db.exec("CREATE ROLE migrations_rolle NOLOGIN NOSUPERUSER NOBYPASSRLS CREATEROLE; GRANT CREATE ON SCHEMA public TO migrations_rolle; SET ROLE migrations_rolle;");
   const runner = { withClient: (arbeit) => arbeit({ query: (t, w) => db.query(t, w), exec: (sql) => db.exec(sql) }) };
   await makePgStoreMitSperre(runner).init();
@@ -72,7 +72,7 @@ function ohnePersonendaten(ausgabe) {
 test("mit --confirm: Anruf und zwei Transkriptzeilen sind aus der Datenbank geloescht, die Zaehlerzeile nennt calls=1 und transcriptSegments=2, Exit 0", async () => {
   const db = await datenbank();
   await mandantMitGespraech(db);
-  const ergebnis = await skriptLaufGegenPglite(db, [SKRIPT, MANDANT, "--confirm"]);
+  const ergebnis = await skriptLaufGegenTestdatenbank(db, [SKRIPT, MANDANT, "--confirm"]);
   assert.equal(ergebnis.status, EXIT_OK, ergebnis.ausgabe);
   assert.doesNotMatch(ergebnis.ausgabe, /undefined/, `die Zaehlerzeile muss echte Zahlen aus der Datenbank nennen: ${ergebnis.ausgabe}`);
   assert.match(ergebnis.ausgabe, /geloescht:.*calls=1 transcriptSegments=2/s, `die Zaehlerzeile muss calls=1 und transcriptSegments=2 nennen: ${ergebnis.ausgabe}`);
@@ -85,7 +85,7 @@ test("mit --confirm: der Anruf eines anderen Mandanten bleibt beim Loeschen des 
   const db = await datenbank();
   await mandantMitGespraech(db);
   await mandantMitAnruf(db, ANDERER_MANDANT, { anrufId: "call_bleibt_1", zeilen: [["caller", ZWEITER_TEXT]] });
-  const ergebnis = await skriptLaufGegenPglite(db, [SKRIPT, MANDANT, "--confirm"]);
+  const ergebnis = await skriptLaufGegenTestdatenbank(db, [SKRIPT, MANDANT, "--confirm"]);
   assert.equal(ergebnis.status, EXIT_OK, ergebnis.ausgabe);
   assert.match(ergebnis.ausgabe, /calls=1 transcriptSegments=2/, `nur der Anruf des geloeschten Mandanten wird gezaehlt: ${ergebnis.ausgabe}`);
   assert.deepEqual(await imMandanten(db, ANDERER_MANDANT, [ANRUFE_SQL, [ANDERER_MANDANT]]), [{ id: "call_bleibt_1" }]);
@@ -95,7 +95,7 @@ test("mit --confirm: der Anruf eines anderen Mandanten bleibt beim Loeschen des 
 test("mit --confirm und hinterlegter eigener Nummer: danach ist die eigene Nummer in der Datenbank leer und die Zeile nennt privateNumber=1", async () => {
   const db = await datenbank();
   await mandantMitGespraech(db, { eigeneNummer: EIGENE_NUMMER });
-  const ergebnis = await skriptLaufGegenPglite(db, [SKRIPT, MANDANT, "--confirm"]);
+  const ergebnis = await skriptLaufGegenTestdatenbank(db, [SKRIPT, MANDANT, "--confirm"]);
   assert.equal(ergebnis.status, EXIT_OK, ergebnis.ausgabe);
   assert.match(ergebnis.ausgabe, /geloescht:.*calls=1 transcriptSegments=2.*privateNumber=1/s, `die Zaehlerzeile muss die echten Zahlen nennen: ${ergebnis.ausgabe}`);
   assert.deepEqual(await imMandanten(db, MANDANT, [EIGENE_NUMMER_SQL, [MANDANT]]), [{ private_number: null }]);
@@ -106,12 +106,12 @@ test("mit --confirm und nur gemerktem Anrufer vom Handy-Verbinden: danach sind F
   const db = await datenbank();
   await mandantMitGespraech(db);
   await imMandanten(db, MANDANT, [HANDY_GEMERKT_SQL, [MANDANT, EIGENE_NUMMER]]);
-  const erster = await skriptLaufGegenPglite(db, [SKRIPT, MANDANT, "--confirm"]);
+  const erster = await skriptLaufGegenTestdatenbank(db, [SKRIPT, MANDANT, "--confirm"]);
   assert.equal(erster.status, EXIT_OK, erster.ausgabe);
   assert.match(erster.ausgabe, /geloescht:.*privateNumber=1/s, `die Zaehlerzeile nennt die geloeschte Nummer: ${erster.ausgabe}`);
   assert.deepEqual(await imMandanten(db, MANDANT, [HANDY_SQL, [MANDANT]]), [{ private_number: null, handy_fenster_bis: null, handy_anrufer: null }]);
   ohnePersonendaten(erster.ausgabe);
-  const zweiter = await skriptLaufGegenPglite(db, [SKRIPT, MANDANT, "--confirm"]);
+  const zweiter = await skriptLaufGegenTestdatenbank(db, [SKRIPT, MANDANT, "--confirm"]);
   assert.equal(zweiter.status, EXIT_OK, zweiter.ausgabe);
   assert.match(zweiter.ausgabe, /geloescht:.*privateNumber=0/s, `beim zweiten Lauf gibt es nichts mehr zu loeschen: ${zweiter.ausgabe}`);
 });
@@ -120,7 +120,7 @@ test("verweigert die Datenbank das Loeschen der Anrufe, endet das Skript ohne Er
   const db = await datenbank();
   await mandantMitGespraech(db, { eigeneNummer: EIGENE_NUMMER });
   await verbieten(db, "call", "DELETE");
-  const ergebnis = await skriptLaufGegenPglite(db, [SKRIPT, MANDANT, "--confirm"]);
+  const ergebnis = await skriptLaufGegenTestdatenbank(db, [SKRIPT, MANDANT, "--confirm"]);
   assert.doesNotMatch(ergebnis.ausgabe, /geloescht:/, `scheitert das Loeschen, darf das Skript keinen Erfolg melden: ${ergebnis.ausgabe}`);
   assert.notEqual(ergebnis.status, EXIT_OK, `scheitert das Loeschen, muss das Skript mit Fehler enden: ${ergebnis.ausgabe}`);
   assert.ok(ergebnis.ausgabe.trim().length > 0, "scheitert das Loeschen, muss das Skript eine Fehlermeldung ausgeben");
@@ -133,7 +133,7 @@ test("bleibt die eigene Nummer stehen, weil das Schreiben des Mandanten scheiter
   const db = await datenbank();
   await mandantMitGespraech(db, { eigeneNummer: EIGENE_NUMMER });
   await verbieten(db, "tenant", "UPDATE");
-  const ergebnis = await skriptLaufGegenPglite(db, [SKRIPT, MANDANT, "--confirm"]);
+  const ergebnis = await skriptLaufGegenTestdatenbank(db, [SKRIPT, MANDANT, "--confirm"]);
   assert.doesNotMatch(ergebnis.ausgabe, /geloescht:/, `bleibt die eigene Nummer stehen, darf das Skript keinen Erfolg melden: ${ergebnis.ausgabe}`);
   assert.notEqual(ergebnis.status, EXIT_OK, `bleibt die eigene Nummer stehen, muss das Skript mit Fehler enden: ${ergebnis.ausgabe}`);
   assert.ok(ergebnis.ausgabe.trim().length > 0, "bleibt die eigene Nummer stehen, muss das Skript eine Fehlermeldung ausgeben");
@@ -143,7 +143,7 @@ test("bleibt die eigene Nummer stehen, weil das Schreiben des Mandanten scheiter
 test("ohne --confirm: Exit 1, Aufrufzeile in der Ausgabe, Anruf, Transkript und eigene Nummer bleiben", async () => {
   const db = await datenbank();
   await mandantMitGespraech(db, { eigeneNummer: EIGENE_NUMMER });
-  const ergebnis = await skriptLaufGegenPglite(db, [SKRIPT, MANDANT]);
+  const ergebnis = await skriptLaufGegenTestdatenbank(db, [SKRIPT, MANDANT]);
   assert.equal(ergebnis.status, EXIT_VERWEIGERT, ergebnis.ausgabe);
   assert.match(ergebnis.ausgabe, /Aufruf: node scripts\/erase-tenant\.js/);
   assert.deepEqual(await imMandanten(db, MANDANT, [ANRUFE_SQL, [MANDANT]]), [{ id: "call_loeschen_1" }]);

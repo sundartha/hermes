@@ -6,7 +6,7 @@ import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { placeCall, seedState, TELNYX_TEST_OWNER_NUMBER } from "../helpers.js";
 import { starteHermesAufTestdatenbank, starteHermesAufTestdatenbankBisAbbruch } from "../pg-helpers.js";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
-import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
+import { initInhaltAufTestdatenbank } from "./init-inhalt-testdatenbank.js";
 
 const HTTP_OK = 200;
 const BOOT_VERWEIGERT = 1;
@@ -69,7 +69,7 @@ async function vorspannInitMit(env) {
     const res = await placeCall(srv);
     const antwort = await res.text();
     assert.equal(res.status, HTTP_OK, antwort);
-    return await initInhaltAufPglite(srv, { callId: JSON.parse(antwort).callId });
+    return await initInhaltAufTestdatenbank(srv, { callId: JSON.parse(antwort).callId });
   } finally {
     await srv.stop();
   }

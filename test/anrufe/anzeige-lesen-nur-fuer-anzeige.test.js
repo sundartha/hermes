@@ -3,7 +3,7 @@ import { mock, test } from "node:test";
 import express from "express";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { makeReadRoutes } from "../../src/anrufe/routen/api-read.ts";
-import { makePgStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
+import { makePgStore, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 const KUNDE = "t_anzeige_lesen";
 const ZIEL = "+4915112349966";
@@ -67,7 +67,7 @@ async function abfrage(store, callId) {
 }
 
 async function zweiInstanzen() {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   await anrufAnlegen(db);
   const zustand = neuerZustand();
   const a = await neueInstanz(db, zustand);
@@ -114,7 +114,7 @@ test("leseCallUngebunden liest auch für einen eigenen Anruf die Datenbankzeile"
 });
 
 test("leseCallUngebunden liest einen fremden Anruf aus der Datenbank", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   await anrufAnlegen(db);
   const a = await neueInstanz(db);
   const zustand = neuerZustand();
@@ -133,7 +133,7 @@ test("Anzeige: unbekannter Anruf ergibt 404", async () => {
 });
 
 async function beendetVonAnderer(status) {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   await anrufAnlegen(db);
   const zustand = neuerZustand();
   const a = await neueInstanz(db, zustand);
@@ -174,7 +174,7 @@ test("Anzeige: leseCallUngebunden liefert auf der Instanz mit Kopie den Stand de
 });
 
 test("Anzeige: Kopie und Zeile active -> Spiegelstand", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   await anrufAnlegen(db);
   const a = await neueInstanz(db);
   const call = a.createCall({ direction: "outbound", from: "+4930555000322", to: ZIEL, goal: "Test", tenantId: KUNDE });
@@ -185,7 +185,7 @@ test("Anzeige: Kopie und Zeile active -> Spiegelstand", async () => {
 });
 
 test("Anzeige: Kopie schon beendet -> die Route zeigt die abweichende Zeile, nicht die eigene Kopie", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   await anrufAnlegen(db);
   const a = await neueInstanz(db);
   const b = await neueInstanz(db);
@@ -208,7 +208,7 @@ test("Anzeige: Kopie schon beendet -> die Route zeigt die abweichende Zeile, nic
 });
 
 test("Anzeige: Zeile fehlt -> 404 ohne Fehlerzeile, nie der Spiegelstand", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   await anrufAnlegen(db);
   const a = await neueInstanz(db);
   const call = a.createCall({ direction: "outbound", from: "+4930555000322", to: ZIEL, goal: "Test", tenantId: KUNDE });
@@ -225,7 +225,7 @@ test("Anzeige: Zeile fehlt -> 404 ohne Fehlerzeile, nie der Spiegelstand", async
 });
 
 test("Anzeige: Kopie und Zeile active mit abweichenden Werten -> die Route zeigt die Werte der Zeile", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   await anrufAnlegen(db);
   const a = await neueInstanz(db);
   const call = a.createCall({ direction: "outbound", from: "+4930555000322", to: ZIEL, goal: "Test", tenantId: KUNDE });
@@ -246,7 +246,7 @@ test("Anzeige: Kopie und Zeile active mit abweichenden Werten -> die Route zeigt
 });
 
 test("Anzeige: Kopie schon beendet und Zeile mit gleich vielen Transkriptzeilen -> die Route zeigt die Zusammenfassung der Zeile, keinen Gesprächsverlauf (#8555)", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   await anrufAnlegen(db);
   const a = await neueInstanz(db);
   const call = a.createCall({ direction: "outbound", from: "+4930555000322", to: ZIEL, goal: "Test", tenantId: KUNDE });
@@ -264,7 +264,7 @@ test("Anzeige: Kopie schon beendet und Zeile mit gleich vielen Transkriptzeilen 
 });
 
 async function eigenerGespeicherterAnruf() {
-  const db = await pgliteAlsRolleOhneSuperuser();
+  const db = await testdatenbankAlsRolleOhneSuperuser();
   await anrufAnlegen(db);
   const a = await neueInstanz(db);
   const call = a.createCall({ direction: "outbound", from: "+4930555000322", to: ZIEL, goal: "Test", tenantId: KUNDE });

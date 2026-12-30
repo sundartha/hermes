@@ -31,7 +31,7 @@ const FREMDE_ADRESSE = "203.0.113.9";
 
 const emailVon = (nummer) => `k6-${AUFRUFKENNUNG}-kaeufer-${nummer}@last.invalid`;
 
-async function starteNachbauAufPglite(t, auswahl) {
+async function starteNachbauAufTestdatenbank(t, auswahl) {
   const durchleitung = await starteDurchleitung(t);
   const ersatz = await starteErsatz(t, ersatzEinstellungen({ hermes: durchleitung.url }));
   const telnyxSchluessel = (await (await ersatz.hole("/ersatz/telnyx-schluessel")).text()).trim();
@@ -71,7 +71,7 @@ async function oeffneKasseVonEinerAdresse(srv) {
 }
 
 test("Kauft ein Besucher im Ansturm ohne Anmeldung, ist er nach dem Bezahlen in seinem Konto angemeldet, hat Tarif starter mit Karte, und Hermes ruft beim Ersatz nichts Unbekanntes auf", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const nachbau = await starteNachbauAufPglite(t, {});
+  const nachbau = await starteNachbauAufTestdatenbank(t, {});
 
   const { kaeufer, fehlerzeilen } = await kaufeMitDemLasttreiber(nachbau, { anzahl: 1 });
 
@@ -88,7 +88,7 @@ test("Kauft ein Besucher im Ansturm ohne Anmeldung, ist er nach dem Bezahlen in 
 });
 
 test("Kaufen 30 Käufer kurz nacheinander bei eingeschalteten Bremsen", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const nachbau = await starteNachbauAufPglite(t, { bremsenWieProduktion: true });
+  const nachbau = await starteNachbauAufTestdatenbank(t, { bremsenWieProduktion: true });
   const vonEinerAdresse = [];
   for (let versuch = 0; versuch <= KASSEN_JE_ADRESSE; versuch += 1) vonEinerAdresse.push(await oeffneKasseVonEinerAdresse(nachbau.srv));
   assert.deepEqual(vonEinerAdresse, [...Array(KASSEN_JE_ADRESSE).fill(HTTP_OK), HTTP_ZU_VIELE], "die Bremse der Kasse ist an und lässt je Adresse 20 Aufrufe zu");

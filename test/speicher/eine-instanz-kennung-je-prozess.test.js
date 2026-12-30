@@ -3,9 +3,9 @@ import { test } from "node:test";
 
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { config } from "../../src/config.ts";
-import { oeffneFassadeAufPglite } from "../pg-helpers.js";
+import { oeffneFassadeAufTestdatenbank } from "../pg-helpers.js";
 
-const { speicher, db } = await oeffneFassadeAufPglite();
+const { speicher, db } = await oeffneFassadeAufTestdatenbank();
 
 const MANDANT = BOOTSTRAP_TENANT_ID;
 const VERWAISTER_BESITZER = "alt-host:00000000-0000-4000-8000-000000000021";

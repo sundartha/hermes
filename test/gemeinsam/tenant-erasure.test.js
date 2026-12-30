@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { seedState, seedCall } from ".././helpers.js";
 import { makePgTestStore } from "../pg-helpers.js";
-import { saeeBestand } from "./pglite-bestand.js";
+import { saeeBestand } from "./testdatenbank-bestand.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 
 const AT = "2026-01-01T00:00:00Z";
