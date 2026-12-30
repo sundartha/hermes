@@ -89,6 +89,25 @@ test("Lehnt Telnyx das Auflegen zweier Leitungen von zwei Kunden mit 500 ab, leg
   assert.deepEqual(telnyx.alleAufgelegten().toSorted(), ["cc_a", "cc_a", "cc_b", "cc_b"], "Auflegebefehle nach dem fälligen Takt");
 });
 
+async function taktNachWeiteren(srv, sekunden) {
+  await srv.sql("UPDATE leitung_auflegen SET faellig_um = faellig_um - $1 * interval '1 second'", [sekunden]);
+  await srv.hintergrund.starte("fristen");
+}
+
+test("Lehnt Telnyx bei 25 Sekunden Grundabstand auch den zweiten Auflegebefehl ab, kommt der dritte nicht schon nach 30, sondern erst nach 50 Sekunden", GRENZE, async (t) => {
+  const hermes = await starteHermes(t, { calls: [beendeterAnruf("call_a", BOOTSTRAP_TENANT_ID)], env: { AUFLEGEN_ERNEUT_MS: "25000" } });
+  const { srv, telnyx } = hermes;
+  telnyx.antworteAufAuflegen("cc_a", fehler(500));
+  await meldeLeitung(hermes, { callId: "call_a", leitung: "cc_a", ereignis: "call.answered" });
+  await taktNachWeiteren(srv, 25);
+  assert.equal(telnyx.aufgelegt("cc_a"), 2, "Vorbedingung: der zweite Befehl kommt nach dem Grundabstand von 25 Sekunden");
+
+  await taktNachWeiteren(srv, 30);
+  assert.equal(telnyx.aufgelegt("cc_a"), 2, "Auflegebefehle 30 Sekunden nach dem zweiten");
+  await taktNachWeiteren(srv, 20);
+  assert.equal(telnyx.aufgelegt("cc_a"), 3, "Auflegebefehle 50 Sekunden nach dem zweiten");
+});
+
 const BESTAETIGUNGEN = [
   {
     fall: "call.hangup für eine Leitung der Anrufsteuerung",
