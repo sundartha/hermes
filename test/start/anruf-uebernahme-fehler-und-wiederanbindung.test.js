@@ -3,6 +3,7 @@ import { test } from "node:test";
 
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { warteAuf } from "../gemeinsam/instanz-ausgabe.js";
+import { setzeFrist } from "../gemeinsam/frist-setzen.js";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { warteBis } from "../pg-helpers.js";
 import { anrufAnlegen, beobachtung, EINMAL, frageGeschlossen, HOECHSTDAUER_GRUND, HTTP_OK, lebendeInstanz, mitDatenbank, neueInstanzMitKennung, schemaAnlegen, starteTelnyxAttrappe, zeile, ZEITGRENZE_MS } from "./hilfe-7305-uebernahme.js";
@@ -49,9 +50,10 @@ test("Uebernahme: scheitert die Eintragung, steht der Fehler im Log, und B versu
 );
 
 const NEUER_KUNDE = "t_nach_start_von_b";
-const HOECHSTDAUER_S = 30;
-const LAEUFT_SCHON_S = 20;
-const GESPRAECHSDAUER_SQL = "SELECT EXTRACT(EPOCH FROM ended_at::timestamptz - answered_at::timestamptz)::float AS sekunden FROM call WHERE id = $1";
+const HOECHSTDAUER_S = 3600;
+const LAEUFT_SCHON_S = 2400;
+const HOECHSTDAUER_ENDE_SQL = `SELECT f.faellig_um AS geplant, c.answered_at::timestamptz + c.max_duration_s * interval '1 second' AS erwartet
+  FROM call c LEFT JOIN anruf_frist f ON f.call_id = c.id AND f.art = 'hoechstdauer' WHERE c.id = $1`;
 
 async function statusereignisAnBFuerNeuenKunden(t, { db, sql }, { id, ...anruf }) {
   const attrappe = await starteTelnyxAttrappe(t);
@@ -64,13 +66,14 @@ async function statusereignisAnBFuerNeuenKunden(t, { db, sql }, { id, ...anruf }
     stripeCurrentPeriodStart,
   ]);
   await anrufAnlegen(sql, { id, besitzer: "andere-instanz", mandant: NEUER_KUNDE, ...anruf });
+  await instanz.uhr.anhalten();
   const antwort = await abrufMitFrist(`${instanz.localUrl}/voice/status?callId=${id}`, {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
     body: `CallStatus=in-progress&CallSid=CA_${id}`,
   });
   assert.equal(antwort.status, HTTP_OK);
-  return async function beendetWegenHoechstdauer() {
+  const beendetWegenHoechstdauer = async () => {
     const beendetUndAufgelegt = async () => {
       const stand = await zeile(sql, id);
       return stand.status !== "active" && attrappe.auflegen(`CA_${id}`) > 0 && stand;
@@ -83,11 +86,12 @@ async function statusereignisAnBFuerNeuenKunden(t, { db, sql }, { id, ...anruf }
     assert.equal(ende.failure_reason, HOECHSTDAUER_GRUND);
     assert.equal(attrappe.auflegen(`CA_${id}`), EINMAL, "B legt beim Anbieter genau einmal auf");
   };
+  return { instanz, attrappe, beendetWegenHoechstdauer };
 }
 
 test("Wiederanbindung: ist der Anruf eines Kunden, der nach dem Start von B entstanden ist, ueber der Hoechstdauer, legt B beim Statusereignis auf und beendet ihn", { timeout: ZEITGRENZE_MS }, (t) =>
   mitDatenbank(t, async (umgebung) => {
-    const beendetWegenHoechstdauer = await statusereignisAnBFuerNeuenKunden(t, umgebung, { id: "call_neuer_kunde_abgelaufen", maxDauerS: 60, laeuftSeitS: 600 });
+    const { beendetWegenHoechstdauer } = await statusereignisAnBFuerNeuenKunden(t, umgebung, { id: "call_neuer_kunde_abgelaufen", maxDauerS: 60, laeuftSeitS: 600 });
     await beendetWegenHoechstdauer();
   }),
 );
@@ -95,9 +99,14 @@ test("Wiederanbindung: ist der Anruf eines Kunden, der nach dem Start von B ents
 test("Wiederanbindung: hat der Anruf eines Kunden, der nach dem Start von B entstanden ist, beim Statusereignis schon den groessten Teil seiner Zeit hinter sich, beendet B ihn erst bei Hoechstdauer", { timeout: ZEITGRENZE_MS }, (t) =>
   mitDatenbank(t, async (umgebung) => {
     const id = "call_neuer_kunde_laufend";
-    const beendetWegenHoechstdauer = await statusereignisAnBFuerNeuenKunden(t, umgebung, { id, maxDauerS: HOECHSTDAUER_S, laeuftSeitS: LAEUFT_SCHON_S });
+    const { sql } = umgebung;
+    const { instanz, attrappe, beendetWegenHoechstdauer } = await statusereignisAnBFuerNeuenKunden(t, umgebung, { id, maxDauerS: HOECHSTDAUER_S, laeuftSeitS: LAEUFT_SCHON_S });
+    await instanz.hintergrund.abwarten();
+    const { rows } = await sql.query(HOECHSTDAUER_ENDE_SQL, [id]);
+    assert.deepEqual(rows[0].geplant, rows[0].erwartet, "das Ende ist fuer Abheben plus Hoechstdauer geplant");
+    assert.equal((await zeile(sql, id)).status, "active", "vor der Hoechstdauer laeuft das Gespraech weiter");
+    assert.equal(attrappe.auflegen(`CA_${id}`), 0, "vor der Hoechstdauer legt B nicht auf");
+    await setzeFrist((text, werte) => sql.query(text, werte), { callId: id, art: "hoechstdauer", inZeit: "0 seconds" });
     await beendetWegenHoechstdauer();
-    const { rows } = await umgebung.sql.query(GESPRAECHSDAUER_SQL, [id]);
-    assert.ok(rows[0].sekunden >= HOECHSTDAUER_S, `das Gespraech endete nach ${rows[0].sekunden} s, vor der Hoechstdauer`);
   }),
 );
