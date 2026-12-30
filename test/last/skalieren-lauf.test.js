@@ -2,15 +2,19 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { STAGING_DIENST } from "../../scripts/last/ziel.mjs";
-import { BLEIBT_BEI_ZWEI, laufeBisZumErgebnis, laufeSkalieren } from "./skalieren-welt.js";
+import { BLEIBT_BEI_ZWEI, BLEIBT_GROSS, CPU_BEIM_SCHRUMPFEN } from "./skalieren-render.js";
+import { laufeBisZumErgebnis, laufeSkalieren } from "./skalieren-welt.js";
 import { UNKLARE_STARTMELDUNGEN } from "./unklare-startmeldungen.js";
 
 const GRUEN = Object.freeze({ gruen: true, gruende: [] });
+const OHNE_WARTENDEN = /Beenden keines Servers wartete ein Anruf/;
+const AUTOSKALIERUNG = `PUT /services/${STAGING_DIENST}/autoscaling`;
+const mitMindestens = (min) => ({ enabled: true, min, max: 4, criteria: { cpu: { enabled: true, percentage: 60 }, memory: { enabled: false, percentage: 60 } } });
 const EINGEHEND = 0;
 const AUSGEHEND = 1;
 const ZWEITER_AUSGEHENDER = 2;
 
-const nenntServer = (seite, zahlen) => assert.match(seite, new RegExp(`Server[^\\n]*(?<![\\d,] ?)${zahlen}(?!,? ?\\d)`), "die Seite des Laufs nennt die Serverzahlen in ihrer Reihenfolge");
+const nenntServer = (seite, zahlen) => assert.match(seite, new RegExp(`Server[^\\n]*(?<![\\d,] ?)${zahlen}(?!,? ?\\d)`), `die Seite des Laufs nennt die Serverzahlen ${zahlen}, war:\n${seite}`);
 
 function istRotWegen({ code, urteil }, ...muster) {
   assert.equal(code, 1, `der Lauf ist rot, war: ${JSON.stringify(urteil)}`);
@@ -18,16 +22,17 @@ function istRotWegen({ code, urteil }, ...muster) {
   for (const eines of muster) assert.ok(urteil.gruende.some((grund) => eines.test(grund)), `ein Grund passt auf ${eines}, genannt sind: ${urteil.gruende.join(" | ")}`);
 }
 
-test("Skalieren: startet Render während der Last einen dritten Server, ist der Lauf grün und nennt die Serverzahlen 2, 3", async (t) => {
+test("Skalieren: startet Render während der Last einen dritten Server und nimmt ihn beim Schrumpfen wieder weg, ist der Lauf grün und nennt die Serverzahlen 2, 3, 2", async (t) => {
   const { code, urteil, seite } = await laufeBisZumErgebnis(t);
   assert.deepEqual(urteil, GRUEN);
   assert.equal(code, 0);
-  nenntServer(seite, "2, 3");
+  nenntServer(seite, "2, 3, 2");
 });
 
-test("Skalieren: läuft der dritte Server nur mitten in einer Stufe, gilt Staging als gewachsen, und der Lauf nennt 2, 3, 2", async (t) => {
+test("Skalieren: läuft der dritte Server nur mitten in einer Stufe, gilt Staging als gewachsen, aber ohne Verkleinern unter wartenden Anrufen ist der Lauf rot", async (t) => {
   const { urteil, seite } = await laufeBisZumErgebnis(t, { server: ({ stufe, minute }) => (stufe === 1 && minute >= 2 && minute < 3 ? 3 : 2) });
-  assert.deepEqual(urteil, GRUEN);
+  assert.equal(urteil.gruende.length, 1, `genau ein Grund, genannt sind: ${urteil.gruende.join(" | ")}`);
+  assert.match(urteil.gruende[0], OHNE_WARTENDEN);
   nenntServer(seite, "2, 3, 2");
 });
 
@@ -45,15 +50,8 @@ test("Skalieren: die Stufe, in der ein Server dazukommt, läuft noch einmal, und
 
 test("Skalieren: Render bekommt vor der ersten Last genau einen Auftrag: zwei bis vier Server, Ziel 60 % CPU, Arbeitsspeicher zählt nicht", async (t) => {
   const { stufen, aenderungen } = await laufeBisZumErgebnis(t);
-  assert.deepEqual(
-    aenderungen.map(({ weg, koerper }) => ({ weg, koerper })),
-    [
-      {
-        weg: `PUT /services/${STAGING_DIENST}/autoscaling`,
-        koerper: { enabled: true, min: 2, max: 4, criteria: { cpu: { enabled: true, percentage: 60 }, memory: { enabled: false, percentage: 60 } } },
-      },
-    ],
-  );
+  const { weg, koerper } = aenderungen[0];
+  assert.deepEqual({ weg, koerper }, { weg: AUTOSKALIERUNG, koerper: mitMindestens(2) });
   assert.equal(stufen[0].aenderungenDavor, 1, "der Auftrag ist vor der ersten Last bei Render");
 });
 
@@ -79,7 +77,7 @@ test("Skalieren: gibt Render die laufenden Server einen Takt lang nicht heraus, 
   const instanzenStoerung = (abruf) => (abruf === 10 ? Response.json({ message: "Server Error" }, { status: 500 }) : undefined);
   const { urteil, seite } = await laufeBisZumErgebnis(t, { instanzenStoerung });
   assert.deepEqual(urteil, GRUEN);
-  nenntServer(seite, "2, 3");
+  nenntServer(seite, "2, 3, 2");
 });
 
 for (const [fall, faelle, anzahl] of [
@@ -140,4 +138,88 @@ test("Skalieren: ist eine Route langsamer als ihr Zeitbudget, bleibt der Lauf gr
 test("Skalieren: jede Stufe beginnt bei dem Bestandskunden, bei dem die vorige aufhörte, damit kein Kunde an sein Stundenlimit kommt", async (t) => {
   const { stufen } = await laufeBisZumErgebnis(t, { bereiche: [{ ab: 0, kunden: 1000 }] });
   assert.equal(stufen[1].start - stufen[0].start, 500, "die erste Stufe hat 500 Bestandskunden verbraucht");
+});
+
+for (const [fall, server, mindestens] of [
+  ["am Ende der Stufen drei Server", undefined, 3],
+  ["am Ende der Stufen vier Server", ({ stufe, minute }) => (stufe === 1 && minute < 2 ? 2 : 4), 4],
+  ["am Ende der Stufen wieder zwei Server", ({ stufe, minute }) => (stufe === 1 && minute >= 2 && minute < 3 ? 3 : 2), 2],
+]) {
+  test(`Schrumpfen: laufen ${fall}, hält Render mindestens diese Zahl, bis Anrufe warten, und darf nach vier Minuten wieder auf zwei verkleinern`, async (t) => {
+    const { schrumpfphasen, aenderungen } = await laufeBisZumErgebnis(t, { server });
+    assert.deepEqual(
+      aenderungen.map(({ weg, koerper }) => ({ weg, koerper })),
+      [mitMindestens(2), mitMindestens(mindestens), mitMindestens(2)].map((koerper) => ({ weg: AUTOSKALIERUNG, koerper })),
+    );
+    assert.equal(schrumpfphasen[0].aenderungenDavor, 2, "die Zahl ist festgehalten, bevor die Schrumpfphase beginnt");
+    const freigabeNachS = (aenderungen[2].um - schrumpfphasen[0].um) / 1000;
+    assert.ok(freigabeNachS >= 240 && freigabeNachS <= 250, `die Freigabe kommt 240 bis 250 s nach Beginn der Phase, war ${freigabeNachS} s`);
+  });
+}
+
+test("Schrumpfen: mit 60 freien Leitungen rufen 68 Kunden gleichzeitig an", async (t) => {
+  const { schrumpfphasen } = await laufeBisZumErgebnis(t);
+  assert.deepEqual(schrumpfphasen.map(({ gleichzeitigeKunden }) => gleichzeitigeKunden), [68]);
+});
+
+test("Schrumpfen: ist Staging nicht gewachsen, entfällt die Phase, und Render bekommt keinen weiteren Auftrag", async (t) => {
+  const { schrumpfphasen, aenderungen } = await laufeBisZumErgebnis(t, { server: BLEIBT_BEI_ZWEI });
+  assert.deepEqual(schrumpfphasen, []);
+  assert.equal(aenderungen.length, 1);
+});
+
+test("Schrumpfen: behält Render drei Server, ist der Lauf rot und nennt die Zahl und die CPU der Server in dieser Phase", async (t) => {
+  const lauf = await laufeBisZumErgebnis(t, { beimSchrumpfen: { hoechstensNachFreigabe: BLEIBT_GROSS } });
+  istRotWegen(lauf, new RegExp(`Staging ist nicht auf zwei Server zurückgegangen, es laufen noch 3\\b.*\\b${CPU_BEIM_SCHRUMPFEN} %`));
+});
+
+test("Schrumpfen: steht zu einem verschwundenen Server kein Abschaltsignal im Log, ist der Lauf rot und nennt das", async (t) => {
+  const lauf = await laufeBisZumErgebnis(t, { beimSchrumpfen: { logs: () => [] } });
+  istRotWegen(lauf, /Zeitpunkt des Beendens fehlt/);
+});
+
+test("Schrumpfen: gibt Render die laufenden Server einen Takt lang nicht heraus, zählt kein Server als verschwunden, und der Lauf bleibt grün", async (t) => {
+  const instanzenStoerung = (abruf) => (abruf === 10 ? Response.json({ message: "Server Error" }, { status: 500 }) : undefined);
+  const { urteil } = await laufeBisZumErgebnis(t, { beimSchrumpfen: { instanzenStoerung } });
+  assert.deepEqual(urteil, GRUEN);
+});
+
+for (const [fall, stufe, phase, muster] of [
+  ["gehen nur beim Schrumpfen zwei Anrufe verloren", {}, { verloreneAnrufe: 2 }, /verloren.*\b2\b/i],
+  ["bleibt nur beim Schrumpfen ein Anrufstart unklar", {}, { unklareAnrufstarts: 1 }, /verloren.*\b1\b/i],
+  ["geht in der Stufe ein Anruf verloren und beim Schrumpfen gehen es zwei", { verloreneAnrufe: 1 }, { verloreneAnrufe: 2 }, /verloren.*\b3\b/i],
+  ["sind verlorene Anrufe beim Schrumpfen nicht gemessen", {}, { verloreneAnrufe: undefined }, /verloren.*nicht gemessen/i],
+  ["erreicht die Fehlerquote nur beim Schrumpfen 0,5 %", {}, { fehlerquoteProzent: 0.5 }, /fehlerquote/i],
+]) {
+  test(`Schrumpfen: ${fall}, ist der Lauf rot und nennt das`, async (t) => {
+    istRotWegen(await laufeBisZumErgebnis(t, { k6: () => stufe, beimSchrumpfen: { k6: phase } }), muster);
+  });
+}
+
+for (const [fall, abgelehnter, muster] of [
+  ["die Zahl der Server festzuhalten", 2, /festhalten.*HTTP 500/i],
+  ["das Verkleinern wieder zu erlauben", 3, /verkleinern.*HTTP 500/i],
+]) {
+  test(`Schrumpfen: lehnt Render es ab, ${fall}, endet der Lauf mit seinen Messwerten rot und nennt Schritt und Status`, async (t) => {
+    const skalierungAntwort = (auftrag) => Response.json({}, { status: auftrag === abgelehnter ? 500 : 200 });
+    istRotWegen(await laufeBisZumErgebnis(t, { skalierungAntwort }), muster);
+  });
+}
+
+test("Schrumpfen: ein Anruf, der 110 s auf eine Leitung wartet, 120 s spricht und 40 s ausgewertet wird, zählt als beendet, und nur seine Wartezeit steht im Ergebnis", async (t) => {
+  const faelle = { [AUSGEHEND]: { wartetAufLeitungMs: 110_000, ergebnisOffenMs: 40_000 } };
+  const { schrumpfphasen } = await laufeBisZumErgebnis(t, { bereiche: [{ ab: 0, kunden: 1000 }], beimSchrumpfen: { echteKunden: { faelle } } });
+  const [{ ergebnis, anrufe }] = schrumpfphasen;
+  assert.deepEqual(anrufe.map(({ dauerMs }) => dauerMs), [120_000, 120_000, 120_000], "jedes Gespräch dauert 120 s");
+  assert.equal(ergebnis.verloreneAnrufe, 0);
+  const { ausgeloest } = anrufe[AUSGEHEND];
+  assert.deepEqual(ergebnis.wartendeAnrufe, [{ von: ausgeloest, bis: ausgeloest + 110_000 }]);
+});
+
+test("Schrumpfen: es rufen nur Bestandskunden an, niemand wird angerufen, und niemand kauft neu", async (t) => {
+  const kunden = [0, 1, 5, 19, 20, 39];
+  const { schrumpfphasen } = await laufeBisZumErgebnis(t, { bereiche: [{ ab: 0, kunden: 1000 }], beimSchrumpfen: { echteKunden: { kunden, faelle: {} } } });
+  const [{ anrufe }] = schrumpfphasen;
+  assert.deepEqual(anrufe.map(({ richtung }) => richtung), kunden.map(() => "ausgehend"));
+  assert.deepEqual(anrufe.filter(({ kunde }) => !/^k6-bestand-\d+@/.test(kunde)), [], "Anrufe von anderen als Bestandskunden");
 });
