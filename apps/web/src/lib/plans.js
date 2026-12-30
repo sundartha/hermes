@@ -5,7 +5,7 @@ export const PLAN_CATALOG = Object.freeze([
     amountCents: 799,
     currency: "eur",
     cadence: "month",
-    includedMinutes: 20,
+    talkTimeRatio: 1,
     numberCount: 1,
     featured: false,
   }),
@@ -15,7 +15,7 @@ export const PLAN_CATALOG = Object.freeze([
     amountCents: 1499,
     currency: "eur",
     cadence: "month",
-    includedMinutes: 50,
+    talkTimeRatio: 2.5,
     numberCount: 1,
     featured: true,
   }),
@@ -25,7 +25,7 @@ export const PLAN_CATALOG = Object.freeze([
     amountCents: 2799,
     currency: "eur",
     cadence: "month",
-    includedMinutes: 100,
+    talkTimeRatio: 5,
     numberCount: 1,
     featured: false,
   }),
@@ -51,22 +51,20 @@ export function findPlan(slug) {
   return PLAN_CATALOG.find((p) => p.slug === slug) ?? null;
 }
 
-const planMinutes = PLAN_CATALOG.map((plan) => plan.includedMinutes);
-const smallestMinutes = Math.min(...planMinutes);
-const mostMinutes = Math.max(...planMinutes);
+const mostTalkTime = Math.max(...PLAN_CATALOG.map((plan) => plan.talkTimeRatio));
 const TALK_TIME_BARS = 10;
 
 export function formatTalkTimeRatio(plan, lang) {
-  const ratio = `${plan.includedMinutes / smallestMinutes}`;
+  const ratio = `${plan.talkTimeRatio}`;
   return lang === "en" ? ratio : ratio.replace(".", ",");
 }
 
-export const hasMoreTalkTime = (plan) => plan.includedMinutes > smallestMinutes;
+export const hasMoreTalkTime = (plan) => plan.talkTimeRatio > 1;
 
-export const shareOfMostMinutes = (plan) => plan.includedMinutes / mostMinutes;
+export const shareOfMostTalkTime = (plan) => plan.talkTimeRatio / mostTalkTime;
 
 export function talkTimeBars(plan) {
-  return Math.round(shareOfMostMinutes(plan) * TALK_TIME_BARS);
+  return Math.round(shareOfMostTalkTime(plan) * TALK_TIME_BARS);
 }
 
 export function planName(slug) {

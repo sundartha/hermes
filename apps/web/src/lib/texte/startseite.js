@@ -9,8 +9,8 @@ const price = (cents, lang) => formatPlanPrice(cents, "eur", lang);
 const setupEuros = SETUP_FEE_CENTS / CENTS_PER_EURO;
 
 const WORTE = {
-  en: { empfohlen: "recommended", minuten: " minutes", knopf: (name) => `Choose ${name}`, vielfach: (mal, kleinster) => `${mal} times as much talk time as ${kleinster}` },
-  de: { empfohlen: "empfohlen", minuten: " Minuten", knopf: (name) => `${name} wählen`, vielfach: (mal, kleinster) => `${mal}-mal so viel Gesprächszeit wie ${kleinster}` },
+  en: { empfohlen: "recommended", knopf: (name) => `Choose ${name}`, vielfach: (mal, kleinster) => `${mal} times as much talk time as ${kleinster}` },
+  de: { empfohlen: "empfohlen", knopf: (name) => `${name} wählen`, vielfach: (mal, kleinster) => `${mal}-mal so viel Gesprächszeit wie ${kleinster}` },
 };
 
 const KLEINSTER = TARIFE.find((tarif) => !hatMehrAlsDerKleinste(tarif));
@@ -18,7 +18,7 @@ const KLEINSTER = TARIFE.find((tarif) => !hatMehrAlsDerKleinste(tarif));
 const dreiTarife = (lang) =>
   Object.fromEntries(
     TARIFE.flatMap((tarif) => {
-      const { slug, name, amountCents, includedMinutes, featured } = tarif;
+      const { slug, name, amountCents, featured } = tarif;
       const worte = WORTE[lang];
       const mal = malGeschrieben(tarif, lang);
       return [
@@ -26,7 +26,6 @@ const dreiTarife = (lang) =>
         [`drei.vielfach.${slug}`, worte.vielfach(mal, KLEINSTER.name)],
         [`drei.name.${slug}`, featured ? [`${name} `, { tag: "small", text: worte.empfohlen }] : name],
         [`drei.preis.${slug}`, price(amountCents, lang)],
-        [`drei.minuten.${slug}`, [{ tag: "b", text: String(includedMinutes) }, { tag: "i", text: worte.minuten }]],
         [`drei.knopf.${slug}`, worte.knopf(name)],
       ];
     }),
@@ -119,6 +118,7 @@ export default {
     ...dreiTarife("en"),
     "drei.titel": ["Three plans. ", { tag: "em", text: "Cancel any month." }],
     "drei.frage": "How much talk time do you need?",
+    "drei.vergleich": "Talk time compared to Starter, per month",
     "drei.wahlAria": "Choose a plan",
     "drei.soViel": "as much",
     "drei.inAllen": "In all three plans",
@@ -262,6 +262,7 @@ export default {
     ...dreiTarife("de"),
     "drei.titel": ["Drei Tarife. ", { tag: "em", text: "Jeden Monat kündbar." }],
     "drei.frage": "Wie viel Gesprächszeit brauchst du?",
+    "drei.vergleich": "Gesprächszeit im Vergleich zu Starter, je Monat",
     "drei.wahlAria": "Tarif wählen",
     "drei.soViel": "so viel",
     "drei.inAllen": "In allen drei Tarifen",
