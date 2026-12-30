@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { neueUhr, pgBossUmgebung, pgliteUmgebung } from "../gemeinsam/pgboss-umgebung.js";
+import { neueUhr, pgBossUmgebung, pgBossUmgebungAufTestdatenbank } from "../gemeinsam/pgboss-umgebung.js";
 
 const NAME = "plane";
 const MINUTE_MS = 60_000;
@@ -49,7 +49,7 @@ test("trägt die Warteschlange noch die alte Frist von einer Stunde, startet nac
 test("war die Warteschlange noch ohne Herzschlag angelegt und stürzt die Instanz nach dem erneuten Anmelden mitten im Lauf ab, läuft der nächste Takt auf der anderen Instanz statt erst nach 24 Stunden", async (t) => {
   const { zustand, lauf } = blockierterLauf(t);
   const clock = neueUhr();
-  const umgebung = await pgliteUmgebung(t, { clock });
+  const umgebung = await pgBossUmgebungAufTestdatenbank(t, { clock });
   await altbestand(umgebung, "heartbeat_seconds = NULL");
   const { bossOptions } = umgebung.db.queueOptionen;
   const echt = bossOptions.db;
