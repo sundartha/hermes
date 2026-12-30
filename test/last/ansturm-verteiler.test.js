@@ -1,58 +1,16 @@
 import assert from "node:assert/strict";
-import { randomBytes } from "node:crypto";
-import { once } from "node:events";
-import { createServer } from "node:http";
-import { connect } from "node:net";
 import test from "node:test";
 
-import * as container from "../../scripts/last/nachbau-container.mjs";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { warteAuf } from "../gemeinsam/instanz-ausgabe.js";
 import { ohneDocker } from "./nachbau-hilfe.js";
-import { mitReserviertemPort } from "./reservierter-port.js";
+import { mitVerteiler, nachgestellterServer } from "./verteiler-welt.js";
 
 const ZEITGRENZE_MS = 120_000;
-const KENNUNG_BYTES = 6;
 const KAEUFER_ADRESSE = "203.0.113.7";
 
-async function nachgestellterServer(t, { ersterAufrufScheitert = false } = {}) {
-  const aufrufe = [];
-  const server = createServer((anfrage, antwort) => {
-    aufrufe.push(anfrage.headers);
-    if (ersterAufrufScheitert && aufrufe.length === 1) anfrage.socket.destroy();
-    else antwort.end("ok");
-  });
-  server.listen(0, "127.0.0.1");
-  await once(server, "listening");
-  t.after(() => {
-    server.close();
-    server.closeAllConnections();
-  });
-  return { port: server.address().port, aufrufe };
-}
-
-async function nimmtVerbindungenAn(port) {
-  const verbindung = connect(port, "127.0.0.1");
-  try {
-    await once(verbindung, "connect");
-    return true;
-  } catch {
-    return false;
-  } finally {
-    verbindung.destroy();
-  }
-}
-
-async function mitVerteiler(t, server, arbeit) {
-  const kennung = randomBytes(KENNUNG_BYTES).toString("hex");
-  t.after(() => container.entferneContainer(kennung));
-  await mitReserviertemPort(async (port) => {
-    await container.starteVerteiler({ kennung, port, serverPorts: server.map((einer) => einer.port), signal: t.signal });
-    await warteAuf("der Verteiler nimmt Verbindungen an", async (abbruch) => {
-      while (!(await nimmtVerbindungenAn(port))) abbruch.throwIfAborted();
-    });
-    await arbeit(`http://127.0.0.1:${port}`);
-  });
+function ersterAufrufScheitert({ anfrage, antwort, nummer }) {
+  if (nummer === 1) anfrage.socket.destroy();
+  else antwort.end("ok");
 }
 
 async function rufeAuf(adresse, anzahl) {
@@ -67,7 +25,7 @@ async function rufeAuf(adresse, anzahl) {
 
 test("Verteiler im Nachbau: scheitert auf jedem Server ein Aufruf, wird keiner wiederholt, und die nächsten 10 erreichen wieder beide Server und gelingen", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (ohneDocker(t)) return;
-  const server = [await nachgestellterServer(t, { ersterAufrufScheitert: true }), await nachgestellterServer(t, { ersterAufrufScheitert: true })];
+  const server = [await nachgestellterServer(t, ersterAufrufScheitert), await nachgestellterServer(t, ersterAufrufScheitert)];
   await mitVerteiler(t, server, async (adresse) => {
     const gescheitert = await rufeAuf(adresse, 2);
     const jeServer = server.map(({ aufrufe }) => aufrufe.length);
@@ -85,7 +43,7 @@ test("Verteiler im Nachbau: Hermes sieht die Adresse des Käufers und den Host s
   const server = await nachgestellterServer(t);
   await mitVerteiler(t, [server], async (adresse) => {
     await (await abrufMitFrist(adresse, { headers: { "x-forwarded-for": KAEUFER_ADRESSE } })).text();
-    const [{ host, "x-forwarded-for": absender }] = server.aufrufe;
+    const [{ kopf: { host, "x-forwarded-for": absender } }] = server.aufrufe;
     assert.deepEqual({ host, absender }, { host: new URL(adresse).host, absender: KAEUFER_ADRESSE });
   });
 });

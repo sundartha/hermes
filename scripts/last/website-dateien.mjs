@@ -3,7 +3,7 @@ import { extname, join } from "node:path";
 
 import { buildSync } from "esbuild";
 
-import { KAUFSEITEN } from "./arten.mjs";
+import { KAUFSEITEN, UNVERAENDERLICHER_ORDNER } from "./arten.mjs";
 
 const URSPRUNG = "http://website.invalid";
 const BAUBEFEHL = "PUBLIC_GATEWAY_URL=https://app.sundartha.com npm --prefix apps/web run build";
@@ -111,6 +111,10 @@ export function leseWebsite(ordner) {
   const fehlend = seiten.map((seite) => seitendatei(ordner, seite)).find((datei) => !existsSync(datei));
   if (fehlend) throw new Error(`Die gebaute Website fehlt (${fehlend}). Zuerst bauen: ${BAUBEFEHL}`);
   return Object.fromEntries(seiten.map((seite) => [seite, dateienDerSeite(ordner, seite)]));
+}
+
+export function unveraenderlicheDateien(website) {
+  return [...new Set(Object.values(website).flat())].filter((datei) => datei.startsWith(UNVERAENDERLICHER_ORDNER));
 }
 
 export function zaehleDateien(website) {

@@ -66,7 +66,7 @@ function beschreibeGroesse({ server, datenbank }) {
   return `${server.anzahl} Server mit ${server.anzahl > 1 ? "je " : ""}${beschreibeGrenze(server)}, Datenbank mit ${beschreibeGrenze(datenbank)}`;
 }
 
-export function beschreibeAnsturm({ groesse, kaeufer, angekommen, gescheitert, wartezeitMs, rufnummern, dateienJeKaeufer, gescheiterteLadevorgaenge, abgewieseneStripeMeldungen }) {
+export function beschreibeAnsturm({ groesse, kaeufer, angekommen, gescheitert, wartezeitMs, rufnummern, dateienJeKaeufer, dateienAusZwischenspeicher, gescheiterteLadevorgaenge, abgewieseneStripeMeldungen }) {
   const wartezeit = beschreibe(wartezeitMs, ({ durchschnitt, p95 }) => `Durchschnitt ${alsSekunden(durchschnitt)}, p95 ${alsSekunden(p95)}`);
   const nummern = beschreibe(rufnummern, ({ anzahl, alleNachMs }) =>
     alleNachMs === null ? `${anzahl} von ${angekommen} Käufern haben nach ${NUMMER_FRIST_MIN} Minuten eine Rufnummer` : `alle nach ${alsSekunden(alleNachMs)} ab Beginn der Last`,
@@ -78,7 +78,7 @@ export function beschreibeAnsturm({ groesse, kaeufer, angekommen, gescheitert, w
     `- Größe: ${beschreibeGroesse(groesse)}`,
     `- Wartezeit nach dem Bezahlen: ${wartezeit}`,
     `- Rufnummern: ${nummern}`,
-    `- Dateien der Website je Käufer: ${dateienJeKaeufer}`,
+    `- Dateien der Website je Käufer: ${dateienJeKaeufer}, davon ${dateienAusZwischenspeicher} wie in der Produktion aus dem Zwischenspeicher und nicht von Hermes`,
     `- Gescheiterte Ladevorgänge: ${gescheiterteLadevorgaenge}`,
     `- Abgewiesene Stripe-Meldungen: ${abgewieseneStripeMeldungen}`,
     "",

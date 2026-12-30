@@ -8,7 +8,8 @@ import { parseArgs } from "node:util";
 import { beschreibeAnsturm, fasseAnsturmZusammen } from "./ansturm-ergebnis.mjs";
 import { HOECHSTENS_SERVER, messeLast, mitAufbau, STANDARD_GROESSE, starteAlsProgramm } from "./nachbau.mjs";
 import { leseErsatzStatus } from "./vorab.mjs";
-import { leseWebsite, zaehleDateien } from "./website-dateien.mjs";
+import { leseWebsite, unveraenderlicheDateien, zaehleDateien } from "./website-dateien.mjs";
+import { fuelleZwischenspeicher } from "./zwischenspeicher.mjs";
 
 const WURZEL = fileURLToPath(new URL("../..", import.meta.url));
 const WEBSITE_DES_STANDS = join(WURZEL, "apps/web/dist");
@@ -71,9 +72,11 @@ export async function zaehleAbgewieseneStripeMeldungen({ ersatz, signal }) {
 }
 
 async function messeAnsturm(aufbau, { kaeufer, groesse, website, k6Befehl, signal }) {
+  await fuelleZwischenspeicher({ hermes: aufbau.hermes, website, signal });
   const { kaeuferBelege, commit } = await messeLast(aufbau, { kaeufer, website, k6Befehl, signal });
   const ergebnis = fasseAnsturmZusammen(kaeuferBelege, kaeufer);
-  return { commit, groesse, ...ergebnis, dateienJeKaeufer: zaehleDateien(website), abgewieseneStripeMeldungen: await zaehleAbgewieseneStripeMeldungen({ ersatz: aufbau.ersatz, signal }) };
+  const dateien = { dateienJeKaeufer: zaehleDateien(website), dateienAusZwischenspeicher: unveraenderlicheDateien(website).length };
+  return { commit, groesse, ...ergebnis, ...dateien, abgewieseneStripeMeldungen: await zaehleAbgewieseneStripeMeldungen({ ersatz: aufbau.ersatz, signal }) };
 }
 
 function legeBerichtAn(ergebnisse) {
