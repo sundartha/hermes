@@ -112,6 +112,18 @@ describe("Startseite: Die Figuren der Geschichte sprechen", { skip: SKIP }, () =
       await heardAll(tab, ["en-a1.mp3", "en-a2.mp3", "en-a3.mp3", "en-b1.mp3"]);
     }));
 
+  test("Wer den Ton abgestellt hat, sieht nach „Play the story“ die Geschichte weiter stumm", () =>
+    inTab(async (tab) => {
+      await tab.evaluate(goTo(SCENES.bedroom));
+      await tab.evaluate(`${SOUND}.click()`);
+      await heardAll(tab, ["en-a1.mp3"]);
+      await tab.evaluate(`${SOUND}.click()`);
+      await tab.evaluate(`${PLAY}.click()`);
+      await tab.until("Die Geschichte ist in der Taverne", `${openBubbles}.includes("b1")`);
+      assert.deepEqual(await tab.evaluate(HEARD_IN_STORY), ["en-a1.mp3"], "Nach dem Abstellen spricht noch jemand");
+      assert.equal(await tab.evaluate(`${SOUND}.getAttribute("aria-pressed")`), "false", "Der Ton ist wieder an");
+    }));
+
   test("Im Senat zeigt Caesars Telefon dieselbe Uhrzeit wie das Schild oben links", () =>
     inTab(async (tab) => {
       await tab.evaluate(goTo(SCENES.senate));
