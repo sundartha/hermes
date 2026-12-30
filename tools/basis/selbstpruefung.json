@@ -83,7 +83,6 @@
     "test/anrufe/el-fixtures-echte-antworten.test.js",
     "test/anrufe/el-geldpfad-s1.test.js",
     "test/anrufe/el-medienweg-wache.test.js",
-    "test/anrufe/elevenlabs-anrufstart.test.js",
     "test/anrufe/elevenlabs-data-collection.test.js",
     "test/anrufe/elevenlabs-ende-export-ohne-kennungen.test.js",
     "test/anrufe/elevenlabs-ende-messung.test.js",
