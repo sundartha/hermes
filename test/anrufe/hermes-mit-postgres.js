@@ -552,7 +552,7 @@ async function starteLaufMitGespraechsende(db, env, warten) {
   return { srv, anbieter };
 }
 
-const GROSSZUEGIGE_ZUGRIFFSFRIST_MS = "10000";
+export const GROSSZUEGIGE_ZUGRIFFSFRIST_MS = "10000";
 
 export async function mitHermesAufPostgresMitMandanten(t, { env: zusatz = {}, mandanten }, lauf) {
   const env = {

@@ -29,6 +29,7 @@ const LESER_UEBER_ALLE_KUNDEN = [
   "src/store/ausfall-sql.ts",
   "src/store/kunde-mit-faelligem.ts",
   "src/store/kundenkennzahlen-sql.ts",
+  "src/store/leitung-auflegen-sql.ts",
   "src/store/nummern-sql.js",
   "src/store/offene-auftraege-sql.js",
   "src/store/offene-sprachminuten-sql.ts",
@@ -120,7 +121,7 @@ for (const von of KUNDENWEGE) {
   });
 }
 
-test("Lesen über alle Kunden: in src/ importieren nur Anrufsuche, Anrufstand, Anrufkosten, Ausfall-Wächter, Aufräumläufe, Kundenkennzahlen, Nummernsuche, Auftragsabgleich, Sprachminuten, Startprüfung, Tagessummen und src/store/pg.js die Funktion, jeder weitere Nutzer wird hier bewusst eingetragen", ZEITGRENZE, async () => {
+test("Lesen über alle Kunden: in src/ importieren nur Anrufsuche, Anrufstand, Anrufkosten, Ausfall-Wächter, Aufräumläufe, Kundenkennzahlen, Auflegen offener Leitungen, Nummernsuche, Auftragsabgleich, Sprachminuten, Startprüfung, Tagessummen und src/store/pg.js die Funktion, jeder weitere Nutzer wird hier bewusst eingetragen", ZEITGRENZE, async () => {
   const nutzer = (await module()).filter(({ dependencies }) => dependencies.some(({ resolved }) => resolved === UEBER_ALLE_KUNDEN));
   assert.deepEqual(nutzer.map(({ source }) => source).sort(), LESER_UEBER_ALLE_KUNDEN);
 });

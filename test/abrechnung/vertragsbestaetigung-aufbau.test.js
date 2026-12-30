@@ -31,7 +31,7 @@ for (const { fall, kauf, betreff, zeilen } of [
       "Vertragsschluss: 24.12.2026",
       "Preis: 4,99 € im Monat",
       "Einrichtung, einmalig: 2,00 €",
-      "Enthalten: 1 Rufnummer, 30 Gesprächsminuten im Monat",
+      "Enthalten: 1 Rufnummer",
       "Laufzeit: 1 Monat, verlängert sich monatlich",
       "Kündigen: jederzeit zum Ende des Zeitraums",
       "Alle Preise inklusive Mehrwertsteuer. Hast du einen Gutschein eingelöst, steht der tatsächlich abgebuchte Betrag auf deiner Rechnung.",
@@ -52,7 +52,7 @@ for (const { fall, kauf, betreff, zeilen } of [
       "Vertragsschluss: 24.12.2026",
       "Preis: 19,99 € im Monat",
       "Einrichtung, einmalig: 2,00 €",
-      "Enthalten: 1 Rufnummer, 120 Gesprächsminuten im Monat",
+      "Enthalten: 1 Rufnummer",
       "Laufzeit: 1 Monat, verlängert sich monatlich",
       "Kündigen: jederzeit zum Ende des Zeitraums",
       "Alle Preise inklusive Mehrwertsteuer. Hast du einen Gutschein eingelöst, steht der tatsächlich abgebuchte Betrag auf deiner Rechnung.",
@@ -73,7 +73,7 @@ for (const { fall, kauf, betreff, zeilen } of [
       "Date of contract: 24 Dec 2026",
       "Price: €4.99 per month",
       "Set-up, one-off: €2.00",
-      "Included: 1 phone number, 30 call minutes per month",
+      "Included: 1 phone number",
       "Term: 1 month, renews monthly",
       "Cancellation: any time, effective at the end of the billing period",
       "All prices include VAT. If you redeemed a voucher, the amount actually charged is shown on your invoice.",
@@ -94,7 +94,7 @@ for (const { fall, kauf, betreff, zeilen } of [
       "Date of contract: 24 Dec 2026",
       "Price: €19.99 per month",
       "Set-up, one-off: €2.00",
-      "Included: 1 phone number, 120 call minutes per month",
+      "Included: 1 phone number",
       "Term: 1 month, renews monthly",
       "Cancellation: any time, effective at the end of the billing period",
       "All prices include VAT. If you redeemed a voucher, the amount actually charged is shown on your invoice.",
@@ -111,16 +111,43 @@ for (const { fall, kauf, betreff, zeilen } of [
   });
 }
 
-for (const { tarif, planSlug, preisCents, minuten, deutsch, englisch } of [
-  { tarif: "Starter für 7,99 €", planSlug: "starter", preisCents: 799, minuten: 20, deutsch: "Enthalten: 1 Rufnummer, 20 Gesprächsminuten im Monat", englisch: "Included: 1 phone number, 20 call minutes per month" },
-  { tarif: "Starter für 9,99 €", planSlug: "starter", preisCents: 999, minuten: 25, deutsch: "Enthalten: 1 Rufnummer, 25 Gesprächsminuten im Monat", englisch: "Included: 1 phone number, 25 call minutes per month" },
-  { tarif: "Plus für 14,99 €", planSlug: "plus", preisCents: 1499, minuten: 50, deutsch: "Enthalten: 1 Rufnummer, 50 Gesprächsminuten im Monat", englisch: "Included: 1 phone number, 50 call minutes per month" },
-  { tarif: "Plus für 19,99 €", planSlug: "plus", preisCents: 1999, minuten: 60, deutsch: "Enthalten: 1 Rufnummer, 60 Gesprächsminuten im Monat", englisch: "Included: 1 phone number, 60 call minutes per month" },
-  { tarif: "Pro für 27,99 €", planSlug: "business", preisCents: 2799, minuten: 100, deutsch: "Enthalten: 1 Rufnummer, 100 Gesprächsminuten im Monat", englisch: "Included: 1 phone number, 100 call minutes per month" },
+const enthalten = (kauf) => vertragsmail(kauf).text.split("\n").filter((text) => /^(Enthalten|Included):/.test(text));
+
+for (const { tarif, kauf, deutsch, englisch } of [
+  {
+    tarif: "Starter für 7,99 €",
+    kauf: { planSlug: "starter", preisCents: 799, minuten: 20 },
+    deutsch: "Enthalten: 1 Rufnummer, Gesprächszeit für jeden Monat",
+    englisch: "Included: 1 phone number, talk time for every month",
+  },
+  {
+    tarif: "Plus für 14,99 €",
+    kauf: { planSlug: "plus", preisCents: 1499, minuten: 50 },
+    deutsch: "Enthalten: 1 Rufnummer, 2,5-mal so viel Gesprächszeit wie Starter, jeden Monat",
+    englisch: "Included: 1 phone number, 2.5 times as much talk time as Starter, every month",
+  },
+  {
+    tarif: "Pro für 27,99 €",
+    kauf: { planSlug: "business", preisCents: 2799, minuten: 100 },
+    deutsch: "Enthalten: 1 Rufnummer, 5-mal so viel Gesprächszeit wie Starter, jeden Monat",
+    englisch: "Included: 1 phone number, 5 times as much talk time as Starter, every month",
+  },
 ]) {
-  test(`${tarif}: die Vertragsbestätigung nennt auf Deutsch und Englisch die ${minuten} Minuten, die zu diesem Preis gehören`, () => {
-    const enthalten = ["de", "en"].map((sprache) => vertragsmail({ sprache, planSlug, preisCents, minuten }).text.split("\n").filter((text) => /^(Enthalten|Included):/.test(text)));
-    assert.deepEqual(enthalten, [[deutsch], [englisch]]);
+  test(`${tarif}, der heutige Preis: die Vertragsbestätigung nennt auf Deutsch und Englisch die Gesprächszeit im Vergleich zu Starter statt der Minuten`, () => {
+    assert.deepEqual(enthalten({ ...kauf, sprache: "de" }), [deutsch]);
+    assert.deepEqual(enthalten({ ...kauf, sprache: "en" }), [englisch]);
+  });
+}
+
+for (const { tarif, kauf } of [
+  { tarif: "Starter für 4,99 € mit 30 Minuten", kauf: { planSlug: "starter", preisCents: 499, minuten: 30 } },
+  { tarif: "Starter für 9,99 € mit 25 Minuten", kauf: { planSlug: "starter", preisCents: 999, minuten: 25 } },
+  { tarif: "Plus für 19,99 € mit 60 Minuten", kauf: { planSlug: "plus", preisCents: 1999, minuten: 60 } },
+  { tarif: "Pro für 36,99 € mit 120 Minuten", kauf: { planSlug: "business", preisCents: 3699, minuten: 120 } },
+]) {
+  test(`${tarif}, ein früherer Preis: die Vertragsbestätigung nennt nur die Rufnummer, denn der Vergleich mit dem heutigen Starter wäre falsch`, () => {
+    assert.deepEqual(enthalten({ ...kauf, sprache: "de" }), ["Enthalten: 1 Rufnummer"]);
+    assert.deepEqual(enthalten({ ...kauf, sprache: "en" }), ["Included: 1 phone number"]);
   });
 }
 

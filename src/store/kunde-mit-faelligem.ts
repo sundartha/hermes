@@ -1,20 +1,19 @@
-import { imMandantenArbeit } from "../db/im-mandanten-arbeit.ts";
-import { liesUeberAlleKunden } from "../db/ueber-alle-kunden.ts";
+import { imMandantenArbeit, inEigenerTransaktion, kundeFestlegen } from "../db/im-mandanten-arbeit.ts";
+import { liesUeberAlleKunden, type Leser } from "../db/ueber-alle-kunden.ts";
 import { fehlerText } from "../utils/eingang.ts";
 
 const PORTION = 500;
 
-interface Zeile {
-  id: string;
+interface Kundenzeile {
   tenant_id: string;
 }
 
-interface Verbindung {
-  query: (sql: string, werte?: unknown[]) => Promise<{ rows: Zeile[] }>;
+interface Zeile extends Kundenzeile {
+  id: string;
 }
 
-interface Laeufer {
-  withClient: <T>(arbeit: (client: Verbindung) => Promise<T>) => Promise<T>;
+interface Laeufer<Gelesen = Zeile> {
+  withClient: <T>(arbeit: (client: Leser<Gelesen>) => Promise<T>) => Promise<T>;
 }
 
 interface Auftrag {
@@ -24,15 +23,45 @@ interface Auftrag {
   werte?: unknown[];
 }
 
+interface Anspruch<Gefunden, Beansprucht> {
+  grund: string;
+  suche: string;
+  werte: unknown[];
+  beanspruchen: (client: Leser<Beansprucht>, kunde: { tenantId: string; zeilen: Gefunden[] }) => Promise<{ rows: Beansprucht[] }>;
+}
+
 interface Ergebnis {
   kennungen: string[];
   fehler: unknown[];
 }
 
-function jeKunde(zeilen: Zeile[]): Map<string, string[]> {
-  const kunden = new Map<string, string[]>();
-  for (const { id, tenant_id: tenantId } of zeilen) kunden.set(tenantId, [...(kunden.get(tenantId) ?? []), id]);
+function jeKunde<Gefunden extends Kundenzeile>(zeilen: Gefunden[]): Map<string, Gefunden[]> {
+  const kunden = new Map<string, Gefunden[]>();
+  for (const zeile of zeilen) {
+    const eigene = kunden.get(zeile.tenant_id);
+    if (eigene) eigene.push(zeile);
+    else kunden.set(zeile.tenant_id, [zeile]);
+  }
   return kunden;
+}
+
+export async function beanspruecheJeKunde<Gefunden extends Kundenzeile, Beansprucht>(
+  { runner, schreiber }: { runner: Laeufer<Gefunden>; schreiber: Laeufer<Beansprucht> },
+  { grund, suche, werte, beanspruchen }: Anspruch<Gefunden, Beansprucht>,
+): Promise<Beansprucht[]> {
+  const gefunden = await liesUeberAlleKunden(runner, suche, { werte });
+  if (gefunden.length === 0) return [];
+  return schreiber.withClient((client) =>
+    inEigenerTransaktion(client, { grund }, async () => {
+      const beansprucht: Beansprucht[] = [];
+      for (const [tenantId, zeilen] of jeKunde(gefunden)) {
+        await kundeFestlegen(client, tenantId);
+        const { rows } = await beanspruchen(client, { tenantId, zeilen });
+        beansprucht.push(...rows);
+      }
+      return beansprucht;
+    }),
+  );
 }
 
 export async function* faelligeInPortionen(runner: Laeufer, suche: string, werte: unknown[]): AsyncGenerator<Zeile[]> {
@@ -67,7 +96,7 @@ export async function jeKundeMitFaelligem(
   };
   try {
     for await (const zeilen of faelligeInPortionen(runner, suche, werte)) {
-      for (const [tenantId, ids] of jeKunde(zeilen)) await schreibe(tenantId, ids);
+      for (const [tenantId, eigene] of jeKunde(zeilen)) await schreibe(tenantId, eigene.map(({ id }) => id));
     }
   } catch (fehler) {
     scheitert("Suche", fehler);

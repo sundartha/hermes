@@ -38,7 +38,9 @@ export function makePostgresErgebnisUebersetzt(runner: Runner): UebersetzungAbla
     },
     ablegen: async ({ tenantId, callId, sprache }, texte) => {
       const werte = [callId, sprache, tenantId, JSON.stringify(texte)];
-      const { rows } = await runner.withClient((client) => client.query(ABLEGEN_SQL, werte));
+      const { rows } = await runner.withClient((client) =>
+        imMandantenArbeit(client, { tenantId }, () => client.query(ABLEGEN_SQL, werte)),
+      );
       return rows[0]?.texte ?? texte;
     },
   };
