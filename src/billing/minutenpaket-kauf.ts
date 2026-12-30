@@ -97,7 +97,7 @@ async function fortsetzen(kasse: Kasse, bestellt: BestelltesPaket): Promise<Pake
   const gelesen = await billing.retrieveInvoice(bestellt.rechnung);
   const befund = paketBefundAus(gelesen);
   if (befund.art === "entwurf") return berechnenUndBezahlen(kasse, bestellt);
-  if (befund.art === "abgelehnt" && unbestaetigteZahlung(gelesen)) return ausgang(kasse, bestellt, await zahlungAbschliessen({ tenant, billing }, bestellt.rechnung));
+  if (unbestaetigteZahlung(gelesen)) return ausgang(kasse, bestellt, await zahlungAbschliessen({ tenant, billing }, bestellt.rechnung));
   return ausgang(kasse, bestellt, befund);
 }
 

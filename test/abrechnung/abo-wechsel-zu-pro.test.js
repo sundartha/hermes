@@ -286,6 +286,25 @@ test("Stripe fällt aus, bevor Klarna den Wechsel zahlt: 502 billing_unavailable
   assert.deepEqual(await standVon(kunde), PRO_LAEUFT);
 });
 
+test("Klarna hat den Wechsel bezahlt, aber Stripe zeigt am Abo noch Starter: „processing“ statt Erfolg, nach der Stripe-Meldung gilt Pro", ZEITGRENZE, async (t) => {
+  const kunde = await starterKunde("klarna_verzug", "klarna");
+  const angebot = await zeigeVorschau(kunde);
+  const bisher = (await nachbau.anfragen(ZAHLUNG_BESTAETIGEN)).length;
+  const angehalten = await nachbau.bestelle({ ...ZAHLUNG_BESTAETIGEN, ausbleibt: true });
+  const auftrag = beauftrage(kunde, angebot);
+  await nachbau.warteAufAnfragen(t, ZAHLUNG_BESTAETIGEN, bisher + 1);
+  const { abos: data } = await beiStripe("klarna_verzug");
+  const nochStarter = await nachbau.bestelle({ ...ABO_LISTE, status: 200, inhalt: JSON.stringify({ object: "list", has_more: false, url: "/v1/subscriptions", data }), anzahl: "alle" });
+  await nachbau.nimmZurueck(angehalten);
+  const antwort = await auftrag;
+  await nachbau.nimmZurueck(nochStarter);
+
+  assert.deepEqual(antwort, LAEUFT_NOCH);
+  await stripeMeldet("klarna_verzug");
+  assert.deepEqual(await standVon(kunde), PRO_LAEUFT);
+  assert.deepEqual(await abgebucht("klarna_verzug"), [297]);
+});
+
 test("Doppelklick auf Wechsel zu Pro: beide Antworten melden Erfolg, eine Abbuchung", async () => {
   const kunde = await starterKunde("doppelklick");
   const angebot = await zeigeVorschau(kunde);

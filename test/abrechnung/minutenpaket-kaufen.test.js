@@ -207,6 +207,19 @@ test("Der Betreiber schreibt eine nie freigegebene Rechnung bei Stripe ab: der K
   assert.deepEqual(await minutenVon(kunde), MIT_10_MEHR);
 });
 
+test("Der Betreiber schreibt die Rechnung bei Stripe ab, und derselbe Auftrag kommt noch einmal: 402, keine Abbuchung, keine Minuten", async () => {
+  const kunde = await kundeMitStarter("abgeschrieben_erneut", karteGeht("abgeschrieben_erneut", "freigabe"));
+  const auftrag = randomUUID();
+  await kaufe(kunde, { auftrag });
+  const [rechnung] = (await beiStripe("abgeschrieben_erneut")).rechnungen;
+  await nachbau.legeStripeBestandAn({ rechnungen: [{ ...rechnung, status: "uncollectible" }] });
+
+  assert.deepEqual(await kaufe(kunde, { auftrag }), ABGELEHNT);
+
+  assert.deepEqual(await rechnungenVon("abgeschrieben_erneut"), [{ status: "uncollectible", bezahlt: 0 }]);
+  assert.deepEqual(await minutenVon(kunde), NUR_TARIF);
+});
+
 test("Eine Lastschrift läuft noch: „processing“, auch bei einem zweiten Kauf, ohne zweite Rechnung; kommt das Geld an, bringt Stripes Meldung die Minuten genau einmal", async () => {
   const kunde = await kundeMitStarter("lastschrift", karteGeht("lastschrift", "laeuft"));
 
