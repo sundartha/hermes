@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { seedCall, seedState } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { starteNachbau } from "../gemeinsam/nachbau.js";
 import { MS_PER_SECOND } from "../../src/utils/eingang.ts";
 import { CONVERSATION_DONE_WITH_ANALYSIS } from "../fixtures/elevenlabs-conversations.js";
@@ -44,7 +44,7 @@ function activeElCallSeed() {
 test("EL-BOOT-REARM: ein aktiver EL-Call mit conversation_id wird nach dem Boot als gefuehrtes Gespraech beendet, ohne den Text von ElevenLabs zu uebernehmen", { timeout: ZEITGRENZE_MS }, async (t) => {
   const nachbau = await starteNachbau(t);
   await nachbau.bestelle({ ...ABRUF, status: 200, inhalt: JSON.stringify(CONVERSATION_DONE_WITH_ANALYSIS), anzahl: "alle" });
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: { ELEVENLABS_API_BASE: nachbau.url, ELEVENLABS_API_KEY: nachbau.umgebungFuerHermes.ELEVENLABS_API_KEY, FRISTEN_TAKT_MS: String(FRISTEN_TAKT_MS) },
     seed: activeElCallSeed(),
   });

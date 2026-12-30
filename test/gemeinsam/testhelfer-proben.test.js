@@ -4,11 +4,11 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { importNachUmgebung } from "./umgebung-import.js";
 
 test("Nach neustart() ist der erste Hermes-Prozess beendet, und ein anderer läuft", async (t) => {
-  const erste = await starteHermesAufPglite();
+  const erste = await starteHermesAufTestdatenbank();
   t.after(() => erste.stop());
   const zweite = await erste.neustart();
   t.after(() => zweite.stop());

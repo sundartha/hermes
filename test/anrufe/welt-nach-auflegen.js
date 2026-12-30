@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 
 import { OWNER_TEST_FIRST_NAME, makeTelnyxSigner, nowSeconds, seedCall, seedState } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { warteAuf } from "../gemeinsam/instanz-ausgabe.js";
 import {
   AUFGABE, ZUSAMMENFASSUNG,
@@ -40,7 +40,7 @@ export async function starteWelt({ allowSummaries = true, uhrVorMs = 0, env = {}
     await modell.close();
   };
   try {
-    const srv = await starteHermesAufPglite({
+    const srv = await starteHermesAufTestdatenbank({
       env: { ...umgebungNachAuflegen({ anbieter, modell, signer, taktMs: TAKT_MS, pollMs: ABFRAGE_IM_GESPRAECH_MS }), ...MINUTENTAKT_AUF_SIGNAL, ...env },
       seed: seedState({
         settings: { allowSummaries },

@@ -6,7 +6,7 @@ import { medienwegAus, medienwegZeilen } from "../../src/elevenlabs/medienweg.ts
 import { CONVERSATION_DONE_WITH_ANALYSIS, JOIN_SCHLUESSEL_ANRUF_2 } from "../fixtures/elevenlabs-conversations.js";
 import { gebauteKonfiguration } from "../gemeinsam/gebaute-konfiguration.js";
 import { seedCall, seedState } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
 const ZEITGRENZE_MS = 120_000;
 
@@ -71,7 +71,7 @@ async function ausgabeNachErgebnisabruf(t, gespraech) {
   const mock = await startResultMock(gespraech);
   const jetzt = new Date().toISOString();
   const aktiverAnruf = seedCall({ id: CALL_ID, provider: "telnyx", status: "active", answeredAt: jetzt, startedAt: jetzt, fristAbfrageAt: jetzt, maxDurationS: 3600, elevenlabsConversationId: CONVERSATION_ID });
-  const srv = await starteHermesAufPglite({ env: { ELEVENLABS_API_BASE: mock.url, ELEVENLABS_API_KEY: "test-key", FRISTEN_TAKT_MS: "40" }, seed: seedState({ calls: [aktiverAnruf] }) });
+  const srv = await starteHermesAufTestdatenbank({ env: { ELEVENLABS_API_BASE: mock.url, ELEVENLABS_API_KEY: "test-key", FRISTEN_TAKT_MS: "40" }, seed: seedState({ calls: [aktiverAnruf] }) });
   try {
     await speicherStandBis(t, srv, (state) => state.calls.find((eintrag) => eintrag.id === CALL_ID)?.status !== "active");
     return srv.stdout;

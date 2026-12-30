@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { startServer, startServerExpectExit } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
 import { echteDatenbank } from "./postgres-datenbank.js";
 import { mitKurzerFrist } from "./kurze-antwortfrist.mjs";
@@ -23,7 +23,7 @@ const AUF_POSTGRES = {
   prozessAnAdresse,
   vorgaengerStarten: (t, adresse, env) => vorgaengerStarten(t, { adresse, env, festgelegt: "HEAD" }),
 };
-const STARTWEGE = { ...AUF_POSTGRES, starteHermesAufPglite: (_t, _adresse, env) => starteHermesAufPglite({ env }) };
+const STARTWEGE = { ...AUF_POSTGRES, starteHermesAufTestdatenbank: (_t, _adresse, env) => starteHermesAufTestdatenbank({ env }) };
 
 const ABSTURZ = `
 import { spawn } from "node:child_process";
@@ -83,8 +83,8 @@ for (const [name, starte] of Object.entries(STARTWEGE)) {
   });
 }
 
-test("starteHermesAufPglite: wirft Hermes beim Hochfahren einen Fehler, nennt der Test Exit-Code und Grund", ZEITGRENZE, async () => {
-  await assert.rejects(starteHermesAufPglite({ env: WIRFT_BEIM_LAUSCHEN }), ({ message }) => {
+test("starteHermesAufTestdatenbank: wirft Hermes beim Hochfahren einen Fehler, nennt der Test Exit-Code und Grund", ZEITGRENZE, async () => {
+  await assert.rejects(starteHermesAufTestdatenbank({ env: WIRFT_BEIM_LAUSCHEN }), ({ message }) => {
     assert.match(message, /beendet \(code 1\)/);
     assert.match(message, /Lauschen gescheitert/);
     return true;

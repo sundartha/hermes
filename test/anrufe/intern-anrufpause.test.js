@@ -13,7 +13,7 @@ import {
 import { makeInternAnrufpauseRoutes } from "../../src/routes/intern-anrufpause.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mitRoutenServer } from "./routen-server.js";
-import { nummernIn, oeffneFassadeAufPglite, starteHermesAufPglite, warteBis } from "../pg-helpers.js";
+import { nummernIn, oeffneFassadeAufPglite, starteHermesAufTestdatenbank, warteBis } from "../pg-helpers.js";
 import { kundeKommtVomTestSelbst } from "../helpers/mandant-aufloesen.js";
 
 const HTTP_OK = 200;
@@ -614,7 +614,7 @@ test("[NIE3] die Statuscodes der Deploy-Token-Routen kommen unveraendert an", as
 });
 
 test("[NIE3] eine Identitaet ohne Tenant bekommt am laufenden Server 403 mit dem bisherigen Text", async () => {
-  const server = await starteHermesAufPglite();
+  const server = await starteHermesAufTestdatenbank();
   try {
     const antwort = await abrufMitFrist(`${server.localUrl}/api/inbox/poll`, {
       method: "POST",

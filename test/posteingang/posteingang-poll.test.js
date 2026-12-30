@@ -1,7 +1,7 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { seedState, seedCall } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const HTTP_OK = 200;
@@ -51,7 +51,7 @@ let srv;
 
 before(async () => {
   const kunden = Object.values(KUNDEN);
-  srv = await starteHermesAufPglite({
+  srv = await starteHermesAufTestdatenbank({
     env: { MULTI_TENANT: "true" },
     seed: seedState({
       tenants: kunden.map(({ tenantId, identitaet }) => ({ id: tenantId, status: "active", idpSubject: identitaet })),

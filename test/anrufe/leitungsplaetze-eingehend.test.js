@@ -3,7 +3,7 @@ import test from "node:test";
 
 import { makeLeitungsplaetze } from "../../src/store/eingang.js";
 import { normalizeIncomingTexml, seedState } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
@@ -68,7 +68,7 @@ const KUNDEN_AKTIV_SQL = "UPDATE tenant SET abo_zustand = 'aktiv' WHERE id = ANY
 
 async function mitServer(lauf) {
   const kunden = Array.from({ length: KUNDEN }, (_, index) => kundeVon(index));
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: vorspannMandantenUmgebung(kunden),
     seed: seedKunden(KUNDEN),
     vorStart: [{ text: KUNDEN_AKTIV_SQL, werte: [kunden] }],

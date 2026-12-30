@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { pathToFileURL } from "node:url";
 
 import { OWNER_TEST_FIRST_NAME, nowSeconds, seedCall, seedLaufenderAnruf, seedState } from "../helpers.js";
-import { starteHermesAufPglite, warteBis } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank, warteBis } from "../pg-helpers.js";
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { serverUhrUmgebung, stelleServerUhrVor } from "../helpers/server-uhr.mjs";
@@ -63,7 +63,7 @@ async function mitDienst(t, { fristMs, vorElAntwort, umgebung = {}, calls = [] }
   const seed = seedState({ tenants: [{ id: TENANT_ID, status: "active", ownerName: "Jonas Beispiel", firstName: OWNER_TEST_FIRST_NAME }], calls });
   let srv;
   try {
-    srv = await starteHermesAufPglite({ env, seed });
+    srv = await starteHermesAufTestdatenbank({ env, seed });
     await lauf({ t, srv, attrappe, empfaenger, signer });
   } finally {
     await srv?.stop();

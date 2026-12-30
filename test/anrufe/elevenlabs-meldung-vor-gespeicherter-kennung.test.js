@@ -9,7 +9,7 @@ import { mitVerbindung } from "../gemeinsam/postgres-datenbank.js";
 import { mandantenTokenFuer } from "../gemeinsam/mandanten-token.js";
 import { sperrAenderungen } from "../gemeinsam/sperr-aenderungen.js";
 import { makeTelnyxSigner } from "../helpers.js";
-import { starteHermesAufPglite, warteBis } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank, warteBis } from "../pg-helpers.js";
 import { ENDET_BESETZT, kundeSieht, LAEUFT, sendeMeldung, signaturkopf, startGescheitert } from "./elevenlabs-meldung-senden.js";
 import { adminAdresse, mitZweiHermesAufPostgres, neueAnrufe, postgresVorhanden } from "./hermes-mit-postgres.js";
 import { gespraechVon, nachfrageUmgebung, starteTelnyxUndElevenLabs } from "./leitung-nachfrage-attrappe.js";
@@ -109,7 +109,7 @@ const umgebung = {};
 
 before(async () => {
   umgebung.anbieter = await starteAnbieter();
-  umgebung.srv = await starteHermesAufPglite({ env: umgebungFuer(umgebung.anbieter) });
+  umgebung.srv = await starteHermesAufTestdatenbank({ env: umgebungFuer(umgebung.anbieter) });
   umgebung.sql = umgebung.srv.sql;
   await jederStartGiltAlsVersucht(umgebung.sql);
 }, START);

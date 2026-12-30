@@ -38,7 +38,7 @@ process.env.TELNYX_API_KEY = "KEYtest-anbieter-messung";
 
 const { withFetch } = await import("../helpers.js");
 const { withConfigNamespaces } = await import("../config-namespaces-helper.js");
-const { makePgTestStore, starteHermesAufPglite } = await import("../pg-helpers.js");
+const { makePgTestStore, starteHermesAufTestdatenbank } = await import("../pg-helpers.js");
 const { starteTelemetrie } = await import("../../src/utils/telemetrie.ts");
 const { makeOnboardRoutes } = await import("../../src/kundenkonto/routen/api-onboard.js");
 const { kaufAn } = await import("../nummern/kauf-hilfen.js");
@@ -277,7 +277,7 @@ test("B2: wirft das Erfassen bei jedem Messwert, ist die Antwort an den Kunden g
 
 test("B4: ein Status-Webhook CallStatus=completed erzeugt keinen Telnyx-Zaehler", async () => {
   const empfaenger = await startEmpfaenger();
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: {
       METRIKEN_OTLP_URL: empfaenger.url,
       METRIKEN_OTLP_BENUTZER: BENUTZER,

@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { starteNachbau } from "../gemeinsam/nachbau.js";
 import { LEERE_PREISLISTE } from "../gemeinsam/preisliste-saat.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import {
   anfragenNachDerPreisliste,
   DREI_ZEILEN,
@@ -19,7 +19,7 @@ const HTTP_OK = 200;
 const ZEILEN_VOR_DEM_ABBRUCH = 20_000;
 
 async function starteHermes(t, env) {
-  const srv = await starteHermesAufPglite({ env, vorStart: LEERE_PREISLISTE });
+  const srv = await starteHermesAufTestdatenbank({ env, vorStart: LEERE_PREISLISTE });
   t.after(() => srv.stop());
   await srv.hintergrund.abwarten();
   return srv;

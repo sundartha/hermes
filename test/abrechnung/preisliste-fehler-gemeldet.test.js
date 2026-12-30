@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { starteBetterStackAttrappe } from "../gemeinsam/better-stack-attrappe.mjs";
 import { ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
 import { LEERE_PREISLISTE } from "../gemeinsam/preisliste-saat.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import {
   KOPFZEILE,
   PREISLISTE_ERFRAGEN,
@@ -41,7 +41,7 @@ async function starteMitPreisliste(t, sende, env = {}) {
   const betterStack = await starteBetterStackAttrappe();
   t.after(() => betterStack.close());
   const telnyx = await starteTelnyxMitPreisliste(t, sende);
-  const srv = await starteHermesAufPglite({ vorStart: LEERE_PREISLISTE, env: { ...telnyx.umgebung, BETTERSTACK_ALERT_URL: betterStack.url, ...env } });
+  const srv = await starteHermesAufTestdatenbank({ vorStart: LEERE_PREISLISTE, env: { ...telnyx.umgebung, BETTERSTACK_ALERT_URL: betterStack.url, ...env } });
   t.after(() => srv.stop());
   await srv.hintergrund.abwarten();
   await srv.hintergrund.anhalten();

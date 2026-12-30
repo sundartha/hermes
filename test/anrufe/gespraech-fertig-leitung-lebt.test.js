@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { makeTelnyxSigner, seedCall, seedState } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { isoVor } from "../_iel-inbound-harness.js";
 import { WEB_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import { uhrVorstellen } from "../helpers/test-uhr.js";
@@ -22,7 +22,7 @@ test("Ein Anruf läuft weiter, solange seine Leitung laut Telnyx lebt, auch wenn
   attrappe.antworte(calleeVon(ANRUF), LEBT);
   let srv;
   try {
-    srv = await starteHermesAufPglite({
+    srv = await starteHermesAufTestdatenbank({
       env: {
         ...nachfrageUmgebung({ attrappe, signer: makeTelnyxSigner(), kennung: "9011_fertig", taktMs: TAKT_MS }),
         SESSION_SECRET: WEB_SITZUNGS_GEHEIMNIS,

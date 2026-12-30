@@ -12,7 +12,7 @@ import { KONTINGENT_JE_TARIF } from "../helpers/freie-minuten.js";
 import { stripeKundeVerarbeitet } from "../gemeinsam/stripe-kunden-warteschlange.js";
 import { stripeAboFuer } from "../helpers/abo-ueber-abgleich.js";
 import { PLAN_PRICE_BOOT_ENV, seedState } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID, legeMandantAn, makePgTestStore, starteHermesAufPglite } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, legeMandantAn, makePgTestStore, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
 const HTTP_OK = 200;
 const HTTP_FOUND = 302;
@@ -150,7 +150,7 @@ async function serverZeitS(srv) {
 
 test("Stripe-Webhook mit PAYMENT_ENABLED=false: signiertes Ereignis wird angewendet, falsche Signatur abgelehnt", { timeout: ZEITGRENZE_MS }, async (t) => {
   const stripeAdresse = await stripeMitOffenemAbo(t);
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: { ...ZAHLUNG_UMGEBUNG, STRIPE_API_BASE: stripeAdresse },
     seed: seedState({ tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "suspended", stripeCustomerId: KUNDE }] }),
   });

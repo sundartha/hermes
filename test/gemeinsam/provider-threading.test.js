@@ -4,7 +4,7 @@ import { providerFromHeaders } from "../../src/telephony/registry.ts";
 import { makeDefaultState, createCall } from "../../src/store/state-ops.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { PROVIDER, DEFAULT_PROVIDER } from "../../src/begriffe/nummern-vergabe.ts";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const TELNYX_NR = "+13125550100";
@@ -77,7 +77,7 @@ test("createCall mit explizitem tenantId -> Call dem Tenant zugeordnet (P3)", ()
 });
 
 test("Telnyx-Inbound -> TeXML-Greeting (kein speechModel) + call.provider=telnyx", async () => {
-  const srv = await starteHermesAufPglite({ ownerNumber: { e164: TELNYX_NR, provider: PROVIDER.TELNYX } });
+  const srv = await starteHermesAufTestdatenbank({ ownerNumber: { e164: TELNYX_NR, provider: PROVIDER.TELNYX } });
   try {
     const res = await abrufMitFrist(`${srv.localUrl}/voice/incoming`, {
       method: "POST",
@@ -102,7 +102,7 @@ test("Telnyx-Inbound -> TeXML-Greeting (kein speechModel) + call.provider=telnyx
 });
 
 test("C-P1 B: Inbound ohne Provider-Header -> Telnyx-Pfad (TeXML, kein speechModel)", async () => {
-  const srv = await starteHermesAufPglite({ ownerNumber: { e164: TELNYX_NR, provider: PROVIDER.TELNYX } });
+  const srv = await starteHermesAufTestdatenbank({ ownerNumber: { e164: TELNYX_NR, provider: PROVIDER.TELNYX } });
   try {
     const res = await abrufMitFrist(`${srv.localUrl}/voice/incoming`, {
       method: "POST",

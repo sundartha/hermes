@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { SESSION_COOKIE_NAME, signValue } from "../../src/kundenkonto/web-auth.js";
 import { DOMESTIC_TEST_NUMBER, seedCall, seedState } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { WEB_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import { uhrAnhalten, uhrVorstellen } from "../helpers/test-uhr.js";
@@ -63,7 +63,7 @@ const rufeGeschuetzteRouteAuf = (srv, cookie) =>
   abrufMitFrist(`${srv.localUrl}${GESCHUETZTE_ROUTE}`, { headers: { cookie } });
 
 test("sitzung-ablauf-folgt-der-test-uhr: bei angehaltener Uhr gilt die Sitzung 1 ms vor ihrem Ablauf noch und ist genau am Ablauf abgewiesen", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const srv = await starteHermesAufPglite({ env: umgebung(), seed: bestand() });
+  const srv = await starteHermesAufTestdatenbank({ env: umgebung(), seed: bestand() });
   try {
     await uhrAnhalten(srv);
     const angehaltenUm = await zeitpunktEinesHinweises(t, srv);

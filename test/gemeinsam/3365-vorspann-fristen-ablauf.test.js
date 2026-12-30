@@ -10,7 +10,7 @@ import {
   nowSeconds,
   seedState,
 } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
 import { calleeVon, elVon, meldePfad } from "../anrufe/el-bein-attrappe.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
@@ -175,7 +175,7 @@ function einHermesFuerAlleFaelle({ kennung, faelle, auflegenErneutMs }) {
     });
     eigene.attrappe = await starteAttrappe();
     eigene.signer = makeTelnyxSigner();
-    eigene.srv = await starteHermesAufPglite(serverEinstellungen(eigene, auflegenErneutMs));
+    eigene.srv = await starteHermesAufTestdatenbank(serverEinstellungen(eigene, auflegenErneutMs));
     umgebung = eigene;
   });
   after(async () => {

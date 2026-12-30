@@ -5,7 +5,7 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 import { WEB_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import { UHR_STEHT_AB_DEM_START } from "../gemeinsam/uhr-steht-ab-dem-start.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
 const ZEITGRENZE = Object.freeze({ timeout: 120_000 });
 const LAUF = "cookie-protokoll";
@@ -18,7 +18,7 @@ const ALTE_ENTSCHEIDUNG = {
 };
 
 test("Lässt sich das Cookie-Protokoll nicht aufräumen, steht der Fehler mit [cookie-consent] im Log, und /healthz zählt den Lauf 24 h 16 min nach dem Serverstart als überfällig, bis er Erfolg hat", ZEITGRENZE, async (t) => {
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: { SESSION_SECRET: WEB_SITZUNGS_GEHEIMNIS, ...UHR_STEHT_AB_DEM_START },
     vorStart: [ALTE_ENTSCHEIDUNG],
   });

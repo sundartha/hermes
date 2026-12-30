@@ -1,7 +1,7 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { seedState, seedCall, makeTelnyxSigner, nowSeconds, DOMESTIC_TEST_NUMBER } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { starteBetterStackAttrappe } from "../gemeinsam/better-stack-attrappe.mjs";
 
@@ -48,7 +48,7 @@ function melde({ srv, signer }, id, { signatur, zeit = String(nowSeconds()) } = 
 test("Anrufende mit scharfer Signaturpruefung: abgewiesen ohne Wirkung, echt signiert Erstbefund still, genau ein Vorfall, outage_detected", { timeout: ZEITGRENZE_MS }, async (t) => {
   const signer = makeTelnyxSigner();
   const eingang = await starteEingang();
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: {
       SKIP_TWILIO_SIGNATURE_CHECK: "false",
       TELNYX_PUBLIC_KEY: signer.publicKeyBase64,

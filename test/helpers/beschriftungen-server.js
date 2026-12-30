@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 
 import { planProfileFor } from "../../src/begriffe/plans.ts";
 import { readToolResult, seedCall, seedState, startIdp, toolCall } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { beinLegtAuf, vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
@@ -87,7 +87,7 @@ export async function mitBeschriftungsServer(calls, lauf) {
   const modell = await starteUebersetzungsmodell();
   const lage = { srv: null };
   try {
-    lage.srv = await starteHermesAufPglite({
+    lage.srv = await starteHermesAufTestdatenbank({
       env: {
         MCP_AUTH: "oauth",
         OAUTH_ISSUER_URL: idp.issuer,

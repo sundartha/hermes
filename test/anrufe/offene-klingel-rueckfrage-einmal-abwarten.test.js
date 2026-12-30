@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { LOCALES } from "../../src/i18n/locales.ts";
 import { TELNYX_TEST_OWNER_NUMBER, mcpPost, readToolResult, seedCall, seedState } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { beinLegtAuf, elGewaehlt, initInhaltFuer } from "../gemeinsam/vorspann-fahrzeug.js";
 import { KLINGEL_WERKZEUG_TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
@@ -98,7 +98,7 @@ async function oeffneGeseedeteKlingelRueckfragen(srv, anrufe) {
 
 async function mitServer(env, lauf, { anrufe = [], usage, mandanten = [], profiles = {} } = {}) {
   const seed = seedState({ tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active" }, ...mandanten], calls: anrufe, profiles });
-  const srv = await starteHermesAufPglite({ env, seed: usage ? { ...seed, usage } : seed, ownerNumber: TELNYX_TEST_OWNER_NUMBER });
+  const srv = await starteHermesAufTestdatenbank({ env, seed: usage ? { ...seed, usage } : seed, ownerNumber: TELNYX_TEST_OWNER_NUMBER });
   try {
     await oeffneGeseedeteKlingelRueckfragen(srv, anrufe);
     return await lauf(srv);

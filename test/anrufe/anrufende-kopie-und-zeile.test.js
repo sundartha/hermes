@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { jetztMs, steuereTestUhr } from "../../src/utils/zeitquelle.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
-import { BOOTSTRAP_TENANT_ID, makePgStore, pgliteAlsRolleOhneSuperuser, starteHermesAufPglite } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, makePgStore, pgliteAlsRolleOhneSuperuser, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { makeTelnyxSigner, vorspannUmgebung } from "./el-bein-attrappe.js";
 
 const KUNDE = "t_7826_kunde";
@@ -172,7 +172,7 @@ const umgebungMitAbgelehntemStart = (anbieter) => ({
 test("Anrufende: lehnt der Anbieter den Start ab, endet der Anruf mit Endzeitpunkt und Grund", async (t) => {
   const anbieter = await anbieterLehntStartAb();
   t.after(() => anbieter.close());
-  const srv = await starteHermesAufPglite({ env: umgebungMitAbgelehntemStart(anbieter), ownerNumber: TELNYX_ABSENDER });
+  const srv = await starteHermesAufTestdatenbank({ env: umgebungMitAbgelehntemStart(anbieter), ownerNumber: TELNYX_ABSENDER });
   t.after(() => srv.stop());
   const antwort = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
     method: "POST",

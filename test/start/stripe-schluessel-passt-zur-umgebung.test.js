@@ -16,7 +16,7 @@ import { fehlerausgabeVon } from "../gemeinsam/fehlerausgabe.js";
 import { pgSpeicherKonfiguration } from "../gemeinsam/pg-start-umgebung.js";
 import { CONFIG_REQUIRED_OK, makeConfigOverrides } from "../helpers.js";
 import { mitPflichtwertenInDerUmgebung } from "../helpers/pflicht-umgebung.js";
-import { starteHermesAufPgliteBisAbbruch } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbankBisAbbruch } from "../pg-helpers.js";
 
 const HOSTING_ADRESSE = "https://agent.onrender.com";
 const ALARM_ADRESSE = "https://in.logs.betterstack.com/erfundener-eingang";
@@ -39,7 +39,7 @@ const withConfigOverrides = mitPflichtwertenInDerUmgebung(makeConfigOverrides(co
 
 async function startversuch(env) {
   try {
-    return await starteHermesAufPgliteBisAbbruch({ env: { ...HOSTING_UMGEBUNG, ...env } });
+    return await starteHermesAufTestdatenbankBisAbbruch({ env: { ...HOSTING_UMGEBUNG, ...env } });
   } catch (fehler) {
     return { code: null, output: fehler.message };
   }

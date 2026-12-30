@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { seedState } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
@@ -63,7 +63,7 @@ test("Anrufstart: bei voller Plattform antwortet der Anruf sofort mit 200 dialin
   };
   let srv = null;
   try {
-    srv = await starteHermesAufPglite({ env, seed: seedKunden() });
+    srv = await starteHermesAufTestdatenbank({ env, seed: seedKunden() });
     for (let nummer = 0; nummer < PLAETZE; nummer += 1) {
       const antwort = await rufeAn(srv, nummer, zielVon(nummer));
       assert.equal(antwort.status, HTTP_OK, JSON.stringify([nummer, antwort.body]));

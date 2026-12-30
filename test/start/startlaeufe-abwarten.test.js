@@ -6,7 +6,7 @@ import { BREVO_ABO_MESSUNG_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse
 import { starteNachbau } from "../gemeinsam/nachbau.js";
 import { UHR_STEHT_AB_DEM_START } from "../gemeinsam/uhr-steht-ab-dem-start.js";
 import { STRIPE_BOOT_ENV } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
 const ZEITGRENZE = Object.freeze({ timeout: 120_000 });
 const HTTP_OK = 200;
@@ -30,7 +30,7 @@ for (const { lauf, dienst, anfrage, env } of STARTLAEUFE) {
   test(`Beim Start wartet ${lauf} auf ${dienst}: Hermes nimmt schon Anfragen an, und das Abwarten der Hintergrundarbeit endet erst nach der Antwort`, ZEITGRENZE, async (t) => {
     const nachbau = await starteNachbau(t);
     const gehalten = await nachbau.bestelle({ ...anfrage, ausbleibt: true });
-    const srv = await starteHermesAufPglite({ env: { ...env, ...nachbau.umgebungFuerHermes, ...UHR_STEHT_AB_DEM_START } });
+    const srv = await starteHermesAufTestdatenbank({ env: { ...env, ...nachbau.umgebungFuerHermes, ...UHR_STEHT_AB_DEM_START } });
     t.after(() => srv.stop());
     await nachbau.warteAufAnfragen(t, anfrage);
 

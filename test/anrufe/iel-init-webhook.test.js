@@ -32,7 +32,7 @@ import {
   captureConsole,
   storeOpsFacade,
 } from ".././helpers.js";
-import { starteHermesAufPglite } from ".././pg-helpers.js";
+import { starteHermesAufTestdatenbank } from ".././pg-helpers.js";
 import {
   INBOUND_FROM,
   INBOUND_TO,
@@ -648,7 +648,7 @@ const SPAWN_CALL_ID = "call_iel_b6_init";
 const SPAWN_BINDUNGS_TOKEN = "fedcba9876543210fedcba9876543210";
 
 test("IEL-B6-14: am echten Server ist die Route gemountet - ohne Init-Token 403, mit Bindungs-Token 200 und gebunden", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: elInboundInitSpawnEnv(AGENT_ID),
     seed: spawnSeedWartenderElCall({
       callId: SPAWN_CALL_ID,

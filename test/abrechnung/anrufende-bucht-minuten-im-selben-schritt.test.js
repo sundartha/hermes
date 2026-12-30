@@ -10,7 +10,7 @@ import {
   legeMandantAn,
   makePgStoreMitSperre,
   makePgTestStore,
-  starteHermesAufPglite,
+  starteHermesAufTestdatenbank,
   warteBis,
 } from "../pg-helpers.js";
 import { starteAttrappe } from "../anrufe/attrappen-server.js";
@@ -522,7 +522,7 @@ async function starteServerMitWaechter() {
       maxDurationS: LANGE_FRIST_S,
       ...weiteres,
     });
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: {
       FAKE_ORIGINATE: "true",
       FRISTEN_TAKT_MS: "40",
@@ -647,7 +647,7 @@ test(
       res.end(JSON.stringify({ data: { result: "ok" } }));
     });
     t.after(() => anbieter.close());
-    const srv = await starteHermesAufPglite({
+    const srv = await starteHermesAufTestdatenbank({
       env: { FRISTEN_TAKT_MS: "40", TELNYX_API_BASE: anbieter.url, TELNYX_API_KEY: "test" },
       seed: seedState({
         calls: [
@@ -705,7 +705,7 @@ test(
     });
     t.after(() => anbieter.close());
     const abgehoben = isoVor(61);
-    const srv = await starteHermesAufPglite({
+    const srv = await starteHermesAufTestdatenbank({
       env: { FRISTEN_TAKT_MS: "40", TELNYX_API_BASE: anbieter.url, TELNYX_API_KEY: "test" },
       seed: seedState({
         calls: [

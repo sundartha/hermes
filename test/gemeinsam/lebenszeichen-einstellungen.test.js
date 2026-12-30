@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { starteHermesAufPglite, starteHermesAufPgliteBisAbbruch } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank, starteHermesAufTestdatenbankBisAbbruch } from "../pg-helpers.js";
 import { starteAnbieterServer } from "./anbieter-attrappe.mjs";
 import { abrufMitFrist } from "./antwortfrist.mjs";
 
@@ -80,7 +80,7 @@ test("Lebenszeichen: ungültige Werte verweigern den Start, die Ausgabe nennt je
     res.end();
   });
   try {
-    const { code, output } = await starteHermesAufPgliteBisAbbruch({
+    const { code, output } = await starteHermesAufTestdatenbankBisAbbruch({
       env: { [TAKT]: "0", [VERZUG]: "-1", [FRIST]: "keine-zahl", [ADRESSE]: empfaenger.url },
     });
     assert.equal(code, 1, `erwartet Exit 1, Ausgabe:\n${output}`);
@@ -135,7 +135,7 @@ test("Lebenszeichen: die Adresse kommt unverändert in die Einstellung, ohne Wer
 });
 
 test("Lebenszeichen: Hermes startet mit den kleinsten erlaubten Werten", async () => {
-  const srv = await starteHermesAufPglite({ env: umgebungAusWerten(({ untergrenze }) => untergrenze) });
+  const srv = await starteHermesAufTestdatenbank({ env: umgebungAusWerten(({ untergrenze }) => untergrenze) });
   try {
     assert.equal((await abrufMitFrist(`${srv.localUrl}/healthz`)).status, 200);
   } finally {

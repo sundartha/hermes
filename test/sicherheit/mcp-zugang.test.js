@@ -14,7 +14,7 @@ import {
   toolCall,
   EL_OUTBOUND_BOOT_ENV,
 } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 const HTTP_OK = 200;
@@ -59,7 +59,7 @@ const hermes = {};
 
 before(async () => {
   hermes.idp = await startIdp();
-  hermes.srv = await starteHermesAufPglite({
+  hermes.srv = await starteHermesAufTestdatenbank({
     env: {
       MCP_AUTH: "oauth",
       OAUTH_ISSUER_URL: hermes.idp.issuer,

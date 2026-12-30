@@ -3,7 +3,7 @@ import test, { after, before } from "node:test";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 import { seedState, withFetch } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { captureToolHandlers } from "../gemeinsam/werkzeug-registrierung.js";
 import { makeLeitungsplaetze } from "../../src/store/eingang.js";
@@ -53,7 +53,7 @@ let modell;
 let srv;
 
 const starteHermes = (env) =>
-  starteHermesAufPglite({
+  starteHermesAufTestdatenbank({
     env: { ...mandanten.env, ANTHROPIC_BASE_URL: modell.url, PRECALL_BRIEFING_ENABLED: "true", ASSISTANT_CONTEXT_ENABLED: "true", ...env },
     seed: seedState(mandanten.saat),
   });

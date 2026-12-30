@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 
 import { seedCall, seedState } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { maskNumber } from "../../src/utils/eingang.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
@@ -30,7 +30,7 @@ before(async () => {
     status: "completed",
     summary: KUNDENDATEN_MARKER,
   });
-  hermes = await starteHermesAufPglite({ seed: seedState({ calls: [storedCall] }) });
+  hermes = await starteHermesAufTestdatenbank({ seed: seedState({ calls: [storedCall] }) });
 });
 
 after(() => hermes.stop());

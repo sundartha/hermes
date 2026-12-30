@@ -5,7 +5,7 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { vorspannMandanten } from "../gemeinsam/vorspann-fahrzeug.js";
 import { TELNYX_TEST_PEER_NUMBER, seedState } from "../helpers.js";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
 
 const HTTP_OK = 200;
@@ -46,7 +46,7 @@ describe("Begrüßung und Gespräch folgen der gewählten Anrufsprache, nie dem 
   let srv;
 
   before(async () => {
-    srv = await starteHermesAufPglite({
+    srv = await starteHermesAufTestdatenbank({
       env: { ELEVENLABS_OUTBOUND_ENABLED: "true", ...mandanten.env },
       seed: seedState(mandanten.saat),
     });

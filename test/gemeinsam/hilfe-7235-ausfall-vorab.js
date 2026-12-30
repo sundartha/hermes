@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { neueHermesDatenbank, starteHermesAufPglite } from "../pg-helpers.js";
+import { neueHermesDatenbank, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
 const ABBILD_VARIABLE = "HERMES_PGLITE_ABBILD";
 const KIND_ROLLE = "hermes_dienst";
@@ -27,13 +27,13 @@ async function abbildMitMarkern(outageAlerts, ordner) {
   return datei;
 }
 
-export async function starteHermesAufPgliteMitAusfallVorab({ seed, env = {}, ...optionen }) {
+export async function starteHermesAufTestdatenbankMitAusfallVorab({ seed, env = {}, ...optionen }) {
   const { outageAlerts = [], ...bestand } = seed;
   const ordner = fs.mkdtempSync(path.join(os.tmpdir(), "hermes-7235-ausfall-"));
   const aufraeumen = () => fs.rmSync(ordner, { recursive: true, force: true });
   try {
     const abbild = await abbildMitMarkern(outageAlerts, ordner);
-    const srv = await starteHermesAufPglite({ ...optionen, seed: bestand, env: { ...env, [ABBILD_VARIABLE]: abbild } });
+    const srv = await starteHermesAufTestdatenbank({ ...optionen, seed: bestand, env: { ...env, [ABBILD_VARIABLE]: abbild } });
     const stoppen = srv.stop;
     srv.stop = () => stoppen().finally(aufraeumen);
     return srv;

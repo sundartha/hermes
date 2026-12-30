@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { mcpPost, toolCall } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
@@ -15,7 +15,7 @@ const ENV = Object.freeze({
 });
 
 async function rufeMitFragen(env) {
-  const srv = await starteHermesAufPglite({ env });
+  const srv = await starteHermesAufTestdatenbank({ env });
   try {
     const antwort = await mcpPost(
       `${srv.localUrl}/mcp`,

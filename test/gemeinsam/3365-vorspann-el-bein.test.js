@@ -10,7 +10,7 @@ import {
   nowSeconds,
   seedState,
 } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { serverUhrUmgebung, stelleServerUhrVor } from "../helpers/server-uhr.mjs";
@@ -139,7 +139,7 @@ before(async () => {
   umgebung.mandanten = vorspannMandanten({ kennung: "elbein", anzahl: MANDANTEN_ANZAHL, angaben: { ownerName: "Jonas Beispiel", firstName: OWNER_TEST_FIRST_NAME } });
   umgebung.attrappe = await starteAttrappe();
   umgebung.signer = makeTelnyxSigner();
-  umgebung.srv = await starteHermesAufPglite({ env: serverEnv(umgebung), seed: seedState(umgebung.mandanten.saat) });
+  umgebung.srv = await starteHermesAufTestdatenbank({ env: serverEnv(umgebung), seed: seedState(umgebung.mandanten.saat) });
 });
 
 beforeEach(() => {

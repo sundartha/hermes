@@ -26,6 +26,8 @@ const SMALL_DESKTOP = Object.freeze({ width: 1001, height: 640 });
 const TABLET_SIDEWAYS = Object.freeze({ width: 1024, height: 768 });
 const COMMON_PHONE = Object.freeze({ width: 390, height: 844 });
 const LANGUAGES = Object.freeze({ de: "de-DE", en: "en-US" });
+const HALF_SCREEN = Object.freeze({ width: 900, height: 1043 });
+const CENTRED_WITHIN_PX = 3;
 
 const LOGO_IN_HEAD_AND_FOOTER = 2;
 const MIN_FIELD_FONT_PX = 16;
@@ -133,10 +135,22 @@ function stopMotionsAt(share) {
   }
 }
 
+function footerLines() {
+  const parts = [...document.querySelectorAll("footer a[href], footer p")].filter((part) => isShown(part) && !part.querySelector("a")).map((part) => ({ text: shownText(part), ...edges(part) }));
+  const lines = [];
+  for (const part of parts) {
+    const middle = (part.top + part.bottom) / HALF;
+    const line = lines.find((one) => middle > one.top && middle < one.bottom);
+    if (line) Object.assign(line, { left: Math.min(line.left, part.left), right: Math.max(line.right, part.right), texts: [...line.texts, part.text] });
+    else lines.push({ top: part.top, bottom: part.bottom, left: part.left, right: part.right, texts: [part.text] });
+  }
+  return lines.map((line) => ({ texts: line.texts.join(" "), middle: (line.left + line.right) / HALF }));
+}
+
 const inTheCheckout = (call) =>
   inPage(call, {
     scope: "main, footer",
-    functions: [...LOOK_FUNCTIONS, orderCard, textsOnCard, edges, logo, inWindowAndUncovered, hiddenAmounts, unreachableFooterLinks, cardTextPlaces, hideCardText, stopMotionsAt],
+    functions: [...LOOK_FUNCTIONS, orderCard, textsOnCard, edges, logo, inWindowAndUncovered, hiddenAmounts, unreachableFooterLinks, cardTextPlaces, hideCardText, stopMotionsAt, footerLines],
   });
 const backLink = (label) => `[...document.querySelectorAll("main a")].find((link) => isShown(link) && shownText(link) === ${JSON.stringify(label)})`;
 
@@ -278,6 +292,20 @@ describe("/app/bezahlen am Rechner: Die Schrift wächst mit dem Fenster, wird ab
         await shownMessage(tab);
         const { texts } = await tab.evaluate(inTheCheckout("whatIsShown()"));
         assert.deepEqual(tooSmall(texts), [], "Diese Texte der Störungsansicht sind zu klein");
+      });
+    });
+  }
+});
+
+describe("/app/bezahlen am halben Bildschirm und am Handy: Der Fuß steht mittig wie im Kundenbereich", { skip: SKIP }, () => {
+  for (const [lang, size] of [["de", HALF_SCREEN], ["en", HALF_SCREEN], ["de", COMMON_PHONE], ["en", COMMON_PHONE]]) {
+    test(`${nameOfSize(size)} (${lang}): Verweise, die zwei Knöpfe zum Kündigen und Widerrufen und die Marke stehen je Zeile mittig im schwarzen Balken`, { timeout: ZEITGRENZE_MS }, async () => {
+      await visit({ size, browserLanguage: LANGUAGES[lang] }, async ({ tab }) => {
+        await shownOrder(tab);
+        const lines = await tab.evaluate(inTheCheckout("footerLines()"));
+        const offCentre = lines.filter((line) => Math.abs(line.middle - size.width / HALF) > CENTRED_WITHIN_PX);
+        assert.ok(lines.length > 1, `Im Fuß steht nur eine Zeile: ${JSON.stringify(lines)}`);
+        assert.deepEqual(offCentre, [], `Mitte des Fensters bei ${size.width / HALF} px`);
       });
     });
   }

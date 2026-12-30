@@ -18,7 +18,7 @@ import {
   seedState,
   seedWithTelnyxNumber,
 } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
 const ZEITGRENZE_MS = 240_000;
 const HTTP_OK = 200;
@@ -174,7 +174,7 @@ const anfragenFuer = (zweck, callText) =>
   modell.anfragen.filter((eintrag) => eintrag.zweck === zweck && (callText === undefined || eintrag.texte.includes(callText)));
 
 async function mitDienst(optionen, ablauf) {
-  const srv = await starteHermesAufPglite(optionen);
+  const srv = await starteHermesAufTestdatenbank(optionen);
   try {
     await ablauf(srv);
   } finally {

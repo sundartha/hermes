@@ -8,7 +8,7 @@ import { CONVERSATION_DONE_WITH_ANALYSIS } from "../fixtures/elevenlabs-conversa
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { starteNachbau } from "../gemeinsam/nachbau.js";
 import { EL_INBOUND_ACCESS_BOOT_ENV, OWNER_TEST_FIRST_NAME, nowSeconds, seedCall, seedState } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { calleeVon, elVon, makeTelnyxSigner, neueAnrufNummer, vorspannUmgebung } from "./el-bein-attrappe.js";
 import { geschriebeneZeilen, protokolliereTranskript, transkriptGeschlossen } from "./transkript-protokoll.js";
 import { ERSTER_ABRUF_NACH_MS, LETZTER_ABRUF_NACH_MS, SEKUNDE_MS } from "./welt-nach-auflegen.js";
@@ -60,7 +60,7 @@ before(async () => {
     AUFLEGEN_ERNEUT_MS: String(WIEDERHOLTES_AUFLEGEN_ERST_NACH_DEM_ZAEHLEN_MS),
   };
   const seed = seedState({ tenants: [{ id: TENANT_ID, status: "active", ownerName: "Jonas Beispiel", firstName: OWNER_TEST_FIRST_NAME }] });
-  umgebung.srv = await starteHermesAufPglite({ env, seed });
+  umgebung.srv = await starteHermesAufTestdatenbank({ env, seed });
   await vergehen(0);
   await protokolliereTranskript(umgebung.srv.sql);
 }, GRENZE);

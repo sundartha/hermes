@@ -23,9 +23,14 @@ import { isShown } from "./neue-seite-im-browser.js";
 import { inPage, inScope } from "./startseite-im-browser.js";
 
 const SMALL_DESKTOP = Object.freeze({ width: 1001, height: 640 });
-const WIDEST_STACKED = Object.freeze({ width: 1000, height: 800 });
+const WIDEST_STACKED = Object.freeze({ width: 639, height: 800 });
 const COMMON_PHONE = Object.freeze({ width: 390, height: 844 });
+const WIDEST_BAND = Object.freeze({ width: 1000, height: 800 });
+const HALF_SCREEN = Object.freeze({ width: 900, height: 1043 });
+const NARROW_HALF_SCREEN = Object.freeze({ width: 740, height: 990 });
+const NARROWEST_BAND = Object.freeze({ width: 640, height: 900 });
 const SIDE_BY_SIDE = Object.freeze([DESKTOP, SMALL_DESKTOP]);
+const IN_BAND = Object.freeze([WIDEST_BAND, HALF_SCREEN, NARROW_HALF_SCREEN, NARROWEST_BAND]);
 const STACKED = Object.freeze([WIDEST_STACKED, COMMON_PHONE, PHONE]);
 const LOW_WINDOWS = Object.freeze([{ width: 1100, height: 360 }, { width: 1100, height: 400 }, { width: 1100, height: 440 }, { width: 1280, height: 480 }, { width: 1920, height: 400 }]);
 const LANGUAGES = Object.freeze({ de: "de-DE", en: "en-US" });
@@ -94,9 +99,12 @@ function places() {
   const others = textPlaces().filter(({ box, isOnSign }) => !isOnSign && box.width > 0);
   const inFooter = document.querySelector("footer").getBoundingClientRect().top;
   const amounts = others.filter(({ text, box }) => /€/.test(text) && box.right <= exhibit().getBoundingClientRect().right);
+  const formTop = Math.min(...inScope("h2").map((heading) => heading.getBoundingClientRect().top));
   return {
     picture: edges(exhibit()),
     sign: edges(sign()),
+    formTop,
+    orderRight: Math.max(...amounts.filter(({ box }) => box.bottom <= formTop).map(({ box }) => box.right)),
     lowestAmount: Math.max(...amounts.map(({ box }) => box.bottom)),
     lowestText: Math.max(...others.filter(({ box }) => box.top < inFooter).map(({ box }) => box.bottom)),
     footerTop: inFooter,
@@ -183,6 +191,25 @@ describe("/app/bezahlen: Midas steht da und stört nicht", { skip: SKIP }, () =>
         });
       }
     });
+
+    for (const size of IN_BAND) {
+      test(`${what}, ${nameOfSize(size)}: Er steht oben im Band rechts neben den Beträgen und über dem Formular, sein Schild liegt als Streifen unter ihm, er verdeckt keinen Text und nimmt keine Klicks an`, async () => {
+        for (const browserLanguage of Object.values(LANGUAGES)) {
+          await visit({ ...given, size, browserLanguage }, async ({ tab }) => {
+            await reach(tab);
+            await exhibitThere(tab);
+            await signThere(tab);
+            const seen = await tab.evaluate(inExhibit("places()"));
+            const { picture, sign: plate, formTop, orderRight } = seen;
+            assert.ok(picture.top >= 0 && picture.bottom <= formTop, `Er steht nicht ganz über dem Formular: ${JSON.stringify(seen)}`);
+            assert.ok(picture.right > orderRight && picture.right <= size.width + ROUNDING_PX, `Er steht nicht rechts neben den Beträgen im Fenster: ${JSON.stringify(seen)}`);
+            assert.ok(plate.top >= picture.bottom - ROUNDING_PX && plate.bottom <= formTop, `Das Schild liegt nicht unter ihm über dem Formular: ${JSON.stringify(seen)}`);
+            assert.deepEqual(await tab.evaluate(inExhibit("[...textsUnderDrawing(), ...textsUnderSign()]")), [], "Midas oder sein Schild liegt auf diesen Texten");
+            assert.equal(await tab.evaluate(inExhibit("catchesClicks()")), false, "Midas oder sein Schild fängt Klicks ab");
+          });
+        }
+      });
+    }
 
     for (const size of STACKED) {
       test(`${what}, ${nameOfSize(size)}: Er ist der letzte Abschnitt vor dem Fuß, ganz zu sehen, und verdeckt keinen Text, auch nicht sein Schild`, async () => {

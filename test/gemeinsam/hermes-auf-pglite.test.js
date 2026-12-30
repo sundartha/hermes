@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { seedCall, seedState } from "../helpers.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
 import { WEB_SITZUNGS_GEHEIMNIS } from "./erfundene-geheimnisse.js";
@@ -42,7 +42,7 @@ let hermes;
 
 before(async () => {
   const env = { SESSION_SECRET: WEB_SITZUNGS_GEHEIMNIS, WORKOS_API_BASE: WORKOS_BASIS, RATE_LIMIT_PER_MIN: "100000" };
-  hermes = await starteHermesAufPglite({ env, seed: mandantenBestand() });
+  hermes = await starteHermesAufTestdatenbank({ env, seed: mandantenBestand() });
 });
 
 after(() => hermes?.stop());

@@ -4,7 +4,7 @@ import { after, before, test } from "node:test";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
 import { OWNER_TEST_FIRST_NAME, OWNER_TEST_NUMBER, nowSeconds, seedState } from "../helpers.js";
-import { starteHermesAufPgliteMitNutzungsereignissen } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbankMitNutzungsereignissen } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { halteDatenbankAn, speichernDesEndes } from "../gemeinsam/datenbank-stoerung.js";
 import { vorspannMandantenUmgebung, vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
@@ -102,7 +102,7 @@ before(async () => {
     MINUTEN_STARTER: String(KONTINGENT_STARTER),
     FRISTEN_TAKT_MS: String(FRISTENLAUF_TAKT_MS),
   };
-  umgebung.srv = await starteHermesAufPgliteMitNutzungsereignissen({ env, seed: saat() });
+  umgebung.srv = await starteHermesAufTestdatenbankMitNutzungsereignissen({ env, seed: saat() });
   await umgebung.srv.sql("UPDATE tenant SET abo_zustand = 'aktiv' WHERE id = ANY($1)", [KUNDEN.map(({ id }) => id)]);
   await uhrAnhalten(umgebung.srv);
 }, GRENZE);

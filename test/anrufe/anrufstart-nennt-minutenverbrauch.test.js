@@ -9,7 +9,7 @@ import { captureToolHandlers } from "../gemeinsam/werkzeug-registrierung.js";
 import { uhrAnhalten, uhrVorstellen } from "../helpers/test-uhr.js";
 import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 import { mcpPost, readToolResult, seedState, startIdp, toolCall, withFetch } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
 const GRENZE = { timeout: 120_000 };
 const DEUTSCHES_HANDY_FAKTOR_1 = "+4915112345678";
@@ -48,7 +48,7 @@ let srv;
 before(async () => {
   idp = await startIdp();
   const { tenants, numbers, profiles } = kundenMitUsNummer.saat;
-  srv = await starteHermesAufPglite({
+  srv = await starteHermesAufTestdatenbank({
     env: {
       ...kundenMitUsNummer.env,
       ...vorspannMandantenUmgebung([BETREIBER.id, ...tenants.map(({ id }) => id)]),

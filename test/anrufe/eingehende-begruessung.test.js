@@ -8,7 +8,7 @@ import {
 } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { stimmeDerAnsage } from "../helpers/gesprochene-saetze.js";
 
 async function postElRueckfallDerLetztenAnrufs(srv) {
@@ -44,7 +44,7 @@ function seedWithB() {
 }
 
 test("Inbound auf Tenant-B-Nummer -> Begruessung nennt B's ownerName", async () => {
-  const srv = await starteHermesAufPglite({ seed: seedWithB(), vorStart: KUNDE_B_AKTIV });
+  const srv = await starteHermesAufTestdatenbank({ seed: seedWithB(), vorStart: KUNDE_B_AKTIV });
   try {
     const res = await abrufMitFrist(`${srv.localUrl}/voice/incoming`, {
       method: "POST",
@@ -59,7 +59,7 @@ test("Inbound auf Tenant-B-Nummer -> Begruessung nennt B's ownerName", async () 
 });
 
 test("Inbound auf Owner-Nummer -> Begruessung nennt weiter Jonas (byte-identisch)", async () => {
-  const srv = await starteHermesAufPglite({ seed: seedWithB(), vorStart: KUNDE_B_AKTIV });
+  const srv = await starteHermesAufTestdatenbank({ seed: seedWithB(), vorStart: KUNDE_B_AKTIV });
   try {
     const res = await abrufMitFrist(`${srv.localUrl}/voice/incoming`, {
       method: "POST",
@@ -90,7 +90,7 @@ async function inbound(srv, { callSid }) {
 }
 
 test("Ohne ElevenLabs-Env: Telnyx-Inbound bleibt byte-identisch auf dem Azure-Bestand", async () => {
-  const srv = await starteHermesAufPglite({ seed: seedWithB(), vorStart: KUNDE_B_AKTIV });
+  const srv = await starteHermesAufTestdatenbank({ seed: seedWithB(), vorStart: KUNDE_B_AKTIV });
   try {
     const xml = await inbound(srv, { callSid: "CAel3" });
     assert.equal(stimmeDerAnsage(xml), ENGLISCHE_AZURE_STIMME, `Azure-Stimme der Eingangssprache en: ${xml}`);

@@ -4,7 +4,7 @@ import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { initInhaltAufPglite } from "../anrufe/init-inhalt-pglite.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { TELNYX_TEST_PEER_NUMBER } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { agentKonfig, rendern } from "./el-vorlage-variablen.mjs";
 
 const HTTP_OK = 200;
@@ -35,7 +35,7 @@ const VORSPANN_ENV = Object.freeze({
 });
 
 export async function withVorspann(options, run) {
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: { ...VORSPANN_ENV, ...options.env },
     seed: options.seed,
     ownerNumber: options.ownerNumber,

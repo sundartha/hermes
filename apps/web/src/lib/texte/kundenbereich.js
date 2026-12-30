@@ -4,7 +4,7 @@ export default {
     "konto.karte": "Your Hermes",
     "konto.nummerTitel": "Hermes’s number",
     "konto.nummerLand": "Number’s country: {land}",
-    "konto.gehtRan": "Hermes answers when someone calls this number.",
+    "konto.gehtRan": "Hermes answers calls to this number.",
     "konto.niemandZahlung": "Nobody is answering here right now. A payment is outstanding.",
     "konto.niemandZeit": "Nobody is answering here right now. Your talk time is used up.",
     "konto.nummerFehlt": "No number has been assigned to your account yet.",

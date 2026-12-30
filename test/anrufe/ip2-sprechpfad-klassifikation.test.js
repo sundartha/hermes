@@ -4,7 +4,7 @@ import { renderDirectives } from "../../src/telephony/adapters/telnyx/render.ts"
 import { say } from "../../src/begriffe/directives.ts";
 import { seedWithTelnyxNumber, postTelnyxIncoming, TELNYX_TEST_SIGNATURE_HEADERS } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { stimmeDerAnsage } from "../helpers/gesprochene-saetze.js";
 import { LOCALES } from "../../src/i18n/locales.ts";
 
@@ -21,7 +21,7 @@ async function postElRueckfallDerLetztenAnrufs(srv) {
 }
 
 test("Faellt der Sprachagent bei einem eingehenden Anruf aus, spricht Hermes mit den Standardeinstellungen in der englischen Stimme", async () => {
-  const srv = await starteHermesAufPglite({ seed: seedWithTelnyxNumber() });
+  const srv = await starteHermesAufTestdatenbank({ seed: seedWithTelnyxNumber() });
   try {
     const res = await postTelnyxIncoming(srv, { callSid: "CAip2test" });
     assert.equal(res.status, HTTP_OK);

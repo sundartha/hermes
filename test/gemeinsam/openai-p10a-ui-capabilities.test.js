@@ -2,7 +2,7 @@ import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { mcpServerOptions } from "../../src/mcp/mcp-server-info.js";
 import { seedState, mcpPost, readToolResult } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { ersteStdioAntwort } from "../gemeinsam/stdio-antwort.js";
 
 const ZEITGRENZE_MS = 120_000;
@@ -19,8 +19,8 @@ let uiAn;
 
 before(async () => {
   [uiAus, uiAn] = await Promise.all([
-    starteHermesAufPglite({ seed: seedState({}), env: { CONSULT_ENABLED: "true", ASSISTANT_CONTEXT_ENABLED: "true" } }),
-    starteHermesAufPglite({ seed: seedState({}), env: { MCP_UI_ENABLED: "true" } }),
+    starteHermesAufTestdatenbank({ seed: seedState({}), env: { CONSULT_ENABLED: "true", ASSISTANT_CONTEXT_ENABLED: "true" } }),
+    starteHermesAufTestdatenbank({ seed: seedState({}), env: { MCP_UI_ENABLED: "true" } }),
   ]);
 }, { timeout: ZEITGRENZE_MS });
 

@@ -1,7 +1,7 @@
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { seedState } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { starteAbbrechendeAttrappe, vorspannSeedNummer } from "./vorspann-fahrzeug.js";
 import { kontingentSaat } from "./kontingent-saat.js";
@@ -46,7 +46,7 @@ const outboundCalls = async (srv) =>
   (await srv.leseSpeicher()).calls.filter((c) => c.direction === "outbound" && c.to === TO);
 
 test("Flag an: Tenant kyc_level<card (otp) -> 403 KYC-Reject, KEIN Call", async () => {
-  const srv = await starteHermesAufPglite({ env: FLAG_ON, seed: seedKyc("otp") });
+  const srv = await starteHermesAufTestdatenbank({ env: FLAG_ON, seed: seedKyc("otp") });
   try {
     const res = await placeCall(srv, SUB_A);
     assert.equal(res.status, 403, "otp < card -> Reject");
@@ -58,7 +58,7 @@ test("Flag an: Tenant kyc_level<card (otp) -> 403 KYC-Reject, KEIN Call", async 
 });
 
 test("Flag an: Tenant kyc_level>=card -> KYC passiert (erreicht Originate, offline 500)", async () => {
-  const srv = await starteHermesAufPglite({ env: FLAG_ON, seed: seedKyc("card") });
+  const srv = await starteHermesAufTestdatenbank({ env: FLAG_ON, seed: seedKyc("card") });
   try {
     const res = await placeCall(srv, SUB_A);
     assert.equal(
@@ -75,7 +75,7 @@ test("Flag an: Tenant kyc_level>=card -> KYC passiert (erreicht Originate, offli
 });
 
 test("Flag an: Gate-Schnittmenge - kyc<card sperrt, OBWOHL alle anderen Gates frei waeren", async () => {
-  const srv = await starteHermesAufPglite({ env: FLAG_ON, seed: seedKyc("none") });
+  const srv = await starteHermesAufTestdatenbank({ env: FLAG_ON, seed: seedKyc("none") });
   try {
     const res = await placeCall(srv, SUB_A);
     assert.equal(res.status, 403, "none sperrt trotz freier Nummer/Budget (Schnittmenge)");
@@ -86,7 +86,7 @@ test("Flag an: Gate-Schnittmenge - kyc<card sperrt, OBWOHL alle anderen Gates fr
 });
 
 test("Flag an: Tenant OHNE kyc_level (Nicht-Subscriber, eigene Nummer) -> 403 (Toll-Fraud-Riegel)", async () => {
-  const srv = await starteHermesAufPglite({ env: FLAG_ON, seed: seedKyc(null) });
+  const srv = await starteHermesAufTestdatenbank({ env: FLAG_ON, seed: seedKyc(null) });
   try {
     const res = await placeCall(srv, SUB_A);
     assert.equal(res.status, 403, "fehlendes kyc_level -> fail-closed am KYC-Gate");
@@ -98,7 +98,7 @@ test("Flag an: Tenant OHNE kyc_level (Nicht-Subscriber, eigene Nummer) -> 403 (T
 });
 
 test("Betreiber-Kanal (keine Identitaet): Owner-Pfad passiert via Boot-Seed id_verified (kein Selbst-Aussperren)", async () => {
-  const srv = await starteHermesAufPglite({ env: { ...abbrechend.env, ALLOWED_NUMBERS: TO }, seed: seedKyc("none") });
+  const srv = await starteHermesAufTestdatenbank({ env: { ...abbrechend.env, ALLOWED_NUMBERS: TO }, seed: seedKyc("none") });
   try {
     const res = await placeCall(srv, null);
     assert.equal(res.status, 500, "identitaetslos -> tenantId=owner, Boot-Seed id_verified -> KYC passiert");

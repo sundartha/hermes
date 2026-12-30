@@ -5,7 +5,7 @@ import {
   seedCall,
   DOMESTIC_TEST_NUMBER,
 } from ".././helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 
 const FRISTEN_TAKT_MS = 40;
@@ -35,7 +35,7 @@ const speicherBis = (t, srv, erfuellt) =>
   });
 
 test("R1: Fristen-Lauf terminalisiert einen C-Telnyx-Zombie (callControlId, kein twilioSid) gekappt + gebucht", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: TARIFF_ENV,
     seed: seedState({
       calls: [
@@ -83,7 +83,7 @@ test("R1: Fristen-Lauf terminalisiert einen C-Telnyx-Zombie (callControlId, kein
 
 test("R2: Fristen-Lauf laesst einen aktiven C-Telnyx-Call mit Restzeit active, waehrend er den abgelaufenen beendet", { timeout: ZEITGRENZE_MS }, async (t) => {
   const answeredAt = new Date(Date.now() - 10_000).toISOString();
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: TARIFF_ENV,
     seed: seedState({
       calls: [

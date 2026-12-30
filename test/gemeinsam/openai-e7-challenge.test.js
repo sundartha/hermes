@@ -4,7 +4,7 @@ import express from "express";
 
 import { registerPublicRoutes } from "../../src/app.js";
 import { mitRoutenServer } from "../anrufe/routen-server.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
 import { konfigurationMit } from "./konfiguration-mit.js";
 
@@ -21,8 +21,8 @@ let ohneToken;
 
 before(async () => {
   [mitToken, ohneToken] = await Promise.all([
-    starteHermesAufPglite({ env: { OPENAI_APPS_CHALLENGE_TOKEN: TOKEN_MIT_LEERRAUM } }),
-    starteHermesAufPglite(),
+    starteHermesAufTestdatenbank({ env: { OPENAI_APPS_CHALLENGE_TOKEN: TOKEN_MIT_LEERRAUM } }),
+    starteHermesAufTestdatenbank(),
   ]);
 }, GRENZE);
 

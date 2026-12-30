@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { config } from "../../src/config.ts";
 import { sttProfileFindings, unpricedModels } from "../../src/konfiguration/boot-guard.ts";
-import { starteHermesAufPglite, starteHermesAufPgliteBisAbbruch } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank, starteHermesAufTestdatenbankBisAbbruch } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const STARTABBRUECHE = [
@@ -41,7 +41,7 @@ const STARTABBRUECHE = [
 
 for (const { grund, optionen, nennt } of STARTABBRUECHE) {
   test(`Startabbruch: ${grund} -> Exit 1, eine Startmeldung nennt die Ursache`, async () => {
-    const { code, output } = await starteHermesAufPgliteBisAbbruch(optionen);
+    const { code, output } = await starteHermesAufTestdatenbankBisAbbruch(optionen);
     assert.equal(code, 1, `erwartet Exit 1, Ausgabe:\n${output}`);
     const startmeldungen = output.split("\n").filter((zeile) => zeile.startsWith("[boot]"));
     assert.ok(
@@ -72,7 +72,7 @@ test("Sprachprofil: nur das bekannte Profil ist ohne Befund, jedes andere verhin
 });
 
 test("Start mit gültiger Konfiguration: /healthz 200, das Log nennt die Preisstaffel jedes Modells", async () => {
-  const srv = await starteHermesAufPglite({});
+  const srv = await starteHermesAufTestdatenbank({});
   try {
     assert.equal((await abrufMitFrist(`${srv.localUrl}/healthz`)).status, 200);
     for (const modell of ["claude-haiku-4-5", "claude-sonnet-5"]) {
@@ -95,7 +95,7 @@ const ENTFALLENE_VARIABLEN = {
 };
 
 test("Entfallene Variablen verhindern den Start nicht und kommen im Log nicht vor", async () => {
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: {
       ...ENTFALLENE_VARIABLEN,
       SKIP_TWILIO_SIGNATURE_CHECK: "false",

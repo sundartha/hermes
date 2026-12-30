@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { mcpPost, readToolResult } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
 const CALL_WIDGET_URI = /^ui:\/\/hermes\/call\//;
 
@@ -31,7 +31,7 @@ function gefundeneSpuren(html, muster) {
 }
 
 async function callWidgetHtml() {
-  const srv = await starteHermesAufPglite({ env: { MCP_UI_ENABLED: "true" } });
+  const srv = await starteHermesAufTestdatenbank({ env: { MCP_UI_ENABLED: "true" } });
   try {
     const url = `${srv.localUrl}/mcp`;
     const liste = await readToolResult(

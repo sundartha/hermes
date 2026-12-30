@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { config, assertConfig } from "../../src/config.ts";
 import { makeConfigOverrides, CONFIG_REQUIRED_OK } from "../helpers.js";
 import { mitPflichtwertenInDerUmgebung } from "../helpers/pflicht-umgebung.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { STRIPE_START_LIVE_SCHLUESSEL } from "./erfundene-geheimnisse.js";
 import { fehlerausgabeVon } from "./fehlerausgabe.js";
 import { pgSpeicherKonfiguration } from "./pg-start-umgebung.js";
@@ -29,7 +29,7 @@ const PRODUKTIV_OK = {
 const GUELTIGE_URL = "https://in.logs.betterstack.com/geheimes-token-4711";
 
 async function hochgefahren(t, env) {
-  const srv = await starteHermesAufPglite({ env });
+  const srv = await starteHermesAufTestdatenbank({ env });
   await srv.warteBis(t, () => /laeuft auf/.test(srv.stdout));
   return srv;
 }

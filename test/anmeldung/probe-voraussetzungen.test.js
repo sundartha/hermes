@@ -3,7 +3,7 @@ import { after, before, test } from "node:test";
 
 import { readToolResult, seedState, EL_OUTBOUND_BOOT_ENV } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { probeAgentFuerDatei } from "../helpers/probe-agent-attrappe.mjs";
 import {
   PROBE_ZUGANG_SCHLUESSEL as TOKEN,
@@ -45,7 +45,7 @@ let ohneWert;
 let zuKurzerWert;
 
 function starte(env = {}) {
-  const start = starteHermesAufPglite({
+  const start = starteHermesAufTestdatenbank({
     env: { HERMES_PROBE_TOKEN: TOKEN, MULTI_TENANT: "true", ...EL_OUTBOUND_BOOT_ENV, ELEVENLABS_API_BASE: PROBE_AGENT.url, ...env },
     seed: seedState({ tenants: [{ id: "owner", ...GUT }, FREMDER_MANDANT], numbers: [BETREIBER_NUMMER] }),
     ownerNumber: null,

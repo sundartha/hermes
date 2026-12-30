@@ -12,7 +12,7 @@ import {
 import { DISCLOSURE_JONAS, KI_HINWEIS_JONAS } from "../_outbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { serverUhrUmgebung, stelleServerUhrVor } from "../helpers/server-uhr.mjs";
-import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { gespraechVerbinden, vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { calleeVon, elVon, setzeVorAuflegenHaken } from "./el-bein-attrappe.js";
 import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
@@ -32,7 +32,7 @@ const EL_WEG = Object.freeze({
 });
 
 async function aufDemElWeg({ env = {}, seed = seedState() } = {}, lauf) {
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: { ...EL_WEG, ...vorspannMandantenUmgebung([BOOTSTRAP_TENANT_ID]), ...env },
     seed,
     ownerNumber: TELNYX_TEST_OWNER_NUMBER,

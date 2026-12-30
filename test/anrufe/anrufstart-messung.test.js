@@ -11,7 +11,7 @@ import {
   seedCall,
   seedWithTelnyxNumber,
 } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { startEmpfaenger } from "../gemeinsam/otlp-empfaenger.js";
 import { MEHRERE_MANDANTEN_ENV, nummerAnKundenOhneRestminuten } from "../helpers/kunde-ohne-restminuten.js";
@@ -51,7 +51,7 @@ async function mitServer(optionen, lauf) {
   const empfaenger = await startEmpfaenger();
   let srv = null;
   try {
-    srv = await starteHermesAufPglite({ ...optionen, env: { ...BASIS_ENV, METRIKEN_OTLP_URL: empfaenger.url, ...optionen.env } });
+    srv = await starteHermesAufTestdatenbank({ ...optionen, env: { ...BASIS_ENV, METRIKEN_OTLP_URL: empfaenger.url, ...optionen.env } });
     return await lauf({ srv, empfaenger });
   } finally {
     await srv?.stop();

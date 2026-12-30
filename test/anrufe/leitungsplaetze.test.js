@@ -3,7 +3,7 @@ import { EventEmitter } from "node:events";
 import { after, before, test } from "node:test";
 
 import { seedState, withFetch } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { RENDER_ENV } from "../prod-env.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
@@ -82,7 +82,7 @@ const seed = () =>
   });
 
 const umgebung = {};
-const starteHermes = (env) => starteHermesAufPglite({ env: { ...umgebung.anbieter.env, ...env }, seed: seed() });
+const starteHermes = (env) => starteHermesAufTestdatenbank({ env: { ...umgebung.anbieter.env, ...env }, seed: seed() });
 
 before(async () => {
   umgebung.anbieter = await starteSchaltbarenAnbieter(beantworte, KENNUNG, KUNDEN);

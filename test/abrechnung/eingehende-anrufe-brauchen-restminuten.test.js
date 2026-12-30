@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 
 import { seedState, postTelnyxIncoming } from "../helpers.js";
-import { starteHermesAufPgliteMitNutzungsereignissen, starteHermesAufPgliteBisAbbruch } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbankMitNutzungsereignissen, starteHermesAufTestdatenbankBisAbbruch } from "../pg-helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
 import { LOCALES } from "../../src/i18n/locales.ts";
@@ -81,7 +81,7 @@ let starter40Business100;
 let ohneKontingent;
 
 async function starteMitKontingent({ starter, business }) {
-  const start = starteHermesAufPgliteMitNutzungsereignissen({
+  const start = starteHermesAufTestdatenbankMitNutzungsereignissen({
     env: { MULTI_TENANT: "true", MINUTEN_STARTER: starter, MINUTEN_PRO: business },
     seed: bestand(),
   });
@@ -191,7 +191,7 @@ test("Der Betreiber-Mandant ist ausgenommen: ohne Kontingent, Abo und Periode wi
   wirdDurchgestellt(ohneKontingent, BOOTSTRAP_TENANT_ID));
 
 test("Ein Start mit MINUTEN_STARTER=abc bricht ab und nennt die Variable", async () => {
-  const { code, output } = await starteHermesAufPgliteBisAbbruch({ env: { MINUTEN_STARTER: "abc" } });
+  const { code, output } = await starteHermesAufTestdatenbankBisAbbruch({ env: { MINUTEN_STARTER: "abc" } });
   assert.notEqual(code, 0, `der Start endet mit Fehler, Ausgabe:\n${output}`);
   assert.match(output, /MINUTEN_STARTER/);
 });

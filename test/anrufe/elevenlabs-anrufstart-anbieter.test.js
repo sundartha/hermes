@@ -14,7 +14,7 @@ import {
 import { CONVERSATION_DONE_WITH_ANALYSIS, ERROR_ENVELOPES } from "../fixtures/elevenlabs-conversations.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { beinLegtAuf, starteSchaltbarenAnbieter } from "../gemeinsam/vorspann-fahrzeug.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { calleeVon, elVon, meldePfad } from "./el-bein-attrappe.js";
 import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
@@ -99,7 +99,7 @@ async function withAnbieter(options, run) {
   const befehle = [];
   const wahlen = new EventEmitter();
   const anbieter = await starteSchaltbarenAnbieter(anbieterVerhalten({ modus, befehle, wahlen }), KENNUNG, [BOOTSTRAP_TENANT_ID]);
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: { ...anbieter.env, ELEVENLABS_RESULT_POLL_MS: RESULT_POLL_MS, ...options.env },
     seed: options.seed,
     ownerNumber: options.ownerNumber,

@@ -4,7 +4,7 @@ import http from "node:http";
 
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { seedCall, seedState } from "../helpers.js";
-import { starteHermesAufPglite, warteBis } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank, warteBis } from "../pg-helpers.js";
 import { startEmpfaenger } from "../gemeinsam/otlp-empfaenger.js";
 import { OTLP_MESSWERTE_TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
 
@@ -58,7 +58,7 @@ test("EL-Ende S14b: Export mit Annahmezeit enthaelt weder Anruf-ID, Mandanten-ID
   });
   await new Promise((resolve) => anbieter.listen(0, "127.0.0.1", resolve));
   const empfaenger = await startEmpfaenger();
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: {
       ELEVENLABS_OUTBOUND_ENABLED: "true",
       ELEVENLABS_API_KEY: "el-ende-schluessel",

@@ -8,7 +8,7 @@ import { preislisteSaat } from "../gemeinsam/preisliste-saat.js";
 import { angerufenerHebtAb, beinLegtAuf, gespraechVerbinden, vorspannMandanten } from "../gemeinsam/vorspann-fahrzeug.js";
 import { uhrAnhalten, uhrVorstellen } from "../helpers/test-uhr.js";
 import { seedState } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { calleeVon, starteAnruf } from "./el-bein-attrappe.js";
 
 const GRENZE = { timeout: 120_000 };
@@ -58,7 +58,7 @@ const kundenMitUsNummer = vorspannMandanten({
 let srv;
 
 before(async () => {
-  srv = await starteHermesAufPglite({
+  srv = await starteHermesAufTestdatenbank({
     env: { ...kundenMitUsNummer.env, ELEVENLABS_OUTBOUND_ENABLED: "true", MULTI_TENANT: "true", MINUTEN_STARTER: "30", ELEVENLABS_RESULT_POLL_MS: "60000" },
     seed: seedState(kundenMitUsNummer.saat),
     vorStart: preislisteSaat(PREISE_MIKRO_USD),

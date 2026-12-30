@@ -4,7 +4,7 @@ import { after, before, describe, it } from "node:test";
 import { abhebenBisElGewaehlt, angerufenerHebtAb, beinLegtAuf, meldeEreignis, vorspannMandanten } from "../gemeinsam/vorspann-fahrzeug.js";
 import { seedState } from "../helpers.js";
 import { uhrAnhalten, uhrVorstellen } from "../helpers/test-uhr.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { calleeVon, elVon, legeAnruf, neueAnrufNummer } from "./el-bein-attrappe.js";
 
 const GRENZE = { timeout: 120_000 };
@@ -28,7 +28,7 @@ describe("Der Angerufene hört die Ansage mit dem KI-Hinweis nicht: Hermes legt 
   let nummer = 0;
 
   before(async () => {
-    srv = await starteHermesAufPglite({
+    srv = await starteHermesAufTestdatenbank({
       env: { ELEVENLABS_OUTBOUND_ENABLED: "true", VORSPANN_WIEDERGABE_FRIST_MS: String(WIEDERGABE_FRIST_MS), FRISTEN_TAKT_MS: "200", ...mandanten.env },
       seed: seedState(mandanten.saat),
     });

@@ -65,8 +65,8 @@ function textsBeforeBuying(label) {
 }
 
 const TERMS = {
-  de: { renews: /verlängert sich/i, cancel: /kündbar|kündigen/i, account: /Konto/i, haveAccount: /schon ein Konto/i, signIn: "Anmelden" },
-  en: { renews: /renews/i, cancel: /cancel/i, account: /account/i, haveAccount: /already have an account/i, signIn: "Sign in" },
+  de: { renews: /verlängert sich/i, cancel: /kündbar|kündigen/i, account: /Konto anlegen/i, haveAccount: /schon ein Konto/i, signIn: "Anmelden" },
+  en: { renews: /renews/i, cancel: /cancel/i, account: /sign up/i, haveAccount: /already have an account/i, signIn: "Sign in" },
 };
 const PRIVACY_PATHS = Object.values(LEGAL_DOCUMENTS.find(({ slug }) => slug === "privacy").paths);
 
@@ -230,7 +230,8 @@ describe("/app/bezahlen: Was der Käufer vor dem Klick weiß", { skip: SKIP }, (
         await shownOrder(tab);
         const summary = await bookingSummary(tab, lang);
         assertSummary(summary, { plan, amounts });
-        assert.match(summary.text, TERMS[lang].account, "Der Satz sagt nicht, dass die Buchung ein Konto anlegt");
+        const before = await tab.evaluate(`(${textsBeforeBuying})(${JSON.stringify(BUY[lang])})`);
+        assert.ok(before.some(({ text }) => TERMS[lang].account.test(text)), "Vor dem Kaufknopf steht nicht, dass die Buchung ein Konto anlegt");
       });
     });
   }

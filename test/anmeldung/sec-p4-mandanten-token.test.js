@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import http from "node:http";
 
 import { seedState, seedCall } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import {
   TENANT_TOKEN_VERDICT,
   elevenlabsOutbound,
@@ -109,7 +109,7 @@ let riegelAn;
 async function starte(env) {
   const exa = await startExaFake();
   aufraeumen.push(exa.close);
-  const start = starteHermesAufPglite({ env: { ...P4_ENV, EXA_API_BASE: exa.url, ...env }, seed: p4Seed() });
+  const start = starteHermesAufTestdatenbank({ env: { ...P4_ENV, EXA_API_BASE: exa.url, ...env }, seed: p4Seed() });
   aufraeumen.push(() => start.then((srv) => srv.stop(), () => undefined));
   return { srv: await start, exa };
 }

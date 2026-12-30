@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { test } from "node:test";
 import { seedState, seedCall } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { starteAufzeichnendeAttrappe } from "../helpers/aufzeichnende-attrappe.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
@@ -51,7 +51,7 @@ async function mitTelnyxAttrappe(anrufe, ablauf, antwortFuer = () => AUFGELEGT) 
     anfragenQuelle.emit("aenderung");
     return antwortFuer(pfad);
   });
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: {
       TELNYX_API_KEY: "KEYtest-secret",
       TELNYX_CONNECTION_ID: "conn_test",

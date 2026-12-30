@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import express from "express";
 import { externalIp, ROOT } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { operatorAuthPassThrough } from "../operator-route-app.js";
 import { makeDeployInfoRoutes, DEPLOY_INFO_PATH } from "../../src/routes/api-deploy-info.js";
 import { SECURITY_TXT_PATH, SECURITY_CONTACT } from "../../src/app.js";
@@ -24,8 +24,8 @@ let mitPasswort;
 
 before(async () => {
   [ohnePasswort, mitPasswort] = await Promise.all([
-    starteHermesAufPglite(),
-    starteHermesAufPglite({ env: { DASHBOARD_PASSWORD: DASHBOARD_PASSWORT } }),
+    starteHermesAufTestdatenbank(),
+    starteHermesAufTestdatenbank({ env: { DASHBOARD_PASSWORD: DASHBOARD_PASSWORT } }),
   ]);
 }, GRENZE);
 

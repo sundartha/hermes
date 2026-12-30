@@ -5,7 +5,7 @@ import { test, before, after } from "node:test";
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { isoVor } from "../_iel-inbound-harness.js";
 import { seedCall, seedState } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 
 const speicherStand = (t, srv, genug) =>
@@ -98,7 +98,7 @@ before(async (t) => {
       fristAbfrageAt: isoVor(ANRUF_VOR_S),
     }),
   );
-  srv = await starteHermesAufPglite({
+  srv = await starteHermesAufTestdatenbank({
     env: {
       ANTHROPIC_BASE_URL: `http://127.0.0.1:${model.address().port}`,
       ANTHROPIC_API_KEY: "test-4059-key",

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { after, test } from "node:test";
 
 import { seedState } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { starteBetterStackAttrappe } from "../gemeinsam/better-stack-attrappe.mjs";
 
 const ZEITGRENZE_MS = 120_000;
@@ -38,7 +38,7 @@ test("eine Hold-Meldung in Zustellung wird im Lauf nach der Wiederholfrist nicht
     INBOUND_OUTAGE_ALERT_WINDOW_MS: "0",
     BETTERSTACK_ALERT_URL: eingang.url,
   };
-  const srv = await starteHermesAufPglite({ env, seed: haltStand() });
+  const srv = await starteHermesAufTestdatenbank({ env, seed: haltStand() });
   try {
     await srv.hintergrund.anhalten();
     await srv.uhr.anhalten();

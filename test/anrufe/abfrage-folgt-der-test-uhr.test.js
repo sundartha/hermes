@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { mcpPost, readToolResult, seedCall, seedState, toolCall } from "../helpers.js";
 import { uhrAnhalten, uhrVorstellen } from "../helpers/test-uhr.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { CONV_ID, isoVor, starteAnbieterAttrappe } from "../_iel-inbound-harness.js";
 import { setzeFrist } from "../gemeinsam/frist-setzen.js";
 import { warteAuf } from "../gemeinsam/instanz-ausgabe.js";
@@ -80,7 +80,7 @@ async function nachErsterAbfrage(t, { abstandMs, taktMs }, weiter) {
   const el = await starteAnbieterAttrappe();
   t.after(() => el.close());
   el.setzeAntwort(laufendesGespraech(ZEILEN.slice(0, 2)));
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: {
       MCP_AUTH: "token",
       MCP_AUTH_TOKEN: MCP_TOKEN,

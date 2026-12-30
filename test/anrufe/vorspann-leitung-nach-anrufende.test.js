@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { OWNER_TEST_FIRST_NAME, makeTelnyxSigner, nowSeconds, seedCall, seedState } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { starteAttrappe } from "./attrappen-server.js";
@@ -116,7 +116,7 @@ before(async () => {
     tenants: [{ id: seedCall().tenantId, status: "active", ownerName: "Jonas Beispiel", firstName: OWNER_TEST_FIRST_NAME }],
     calls: [...JE_ENDZUSTAND.map(({ call }) => call), EL_LEITUNG, DOPPELT, SCHON_WEG, AUFLEGEN_SCHEITERT, NICHTS_ZU_TUN, AKTIV_OHNE_ZUSTAND],
   });
-  umgebung.srv = await starteHermesAufPglite({ env, seed });
+  umgebung.srv = await starteHermesAufTestdatenbank({ env, seed });
 });
 
 after(async () => {

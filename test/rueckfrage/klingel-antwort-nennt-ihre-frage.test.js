@@ -3,7 +3,7 @@ import { after, before, test } from "node:test";
 
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { TELNYX_TEST_OWNER_NUMBER, mcpPost, nowSeconds, readToolResult, seedCall, seedState } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { uhrAnhalten, uhrVorstellen } from "../helpers/test-uhr.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { KLINGEL_WERKZEUG_TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
@@ -84,7 +84,7 @@ const laufenderAnruf = ({ id, sprache }, nummer) =>
 let srv;
 
 before(async () => {
-  srv = await starteHermesAufPglite({
+  srv = await starteHermesAufTestdatenbank({
     env: UMGEBUNG,
     seed: seedState({
       tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active" }],

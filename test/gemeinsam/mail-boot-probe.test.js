@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { probeMailBoot } from "../../src/betrieb/eingang.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { pruefeNaht } from "./naht-frist.mjs";
 
@@ -284,7 +284,7 @@ test("Pflichttest 6c: err.message (kann Nutzer/Adresse/Anbieterdetails tragen) l
 });
 
 test("Boot-Integration: nichts konfiguriert (Auslieferungszustand) -> Sonden-Zeile, Boot laeuft durch", async () => {
-  const srv = await starteHermesAufPglite({});
+  const srv = await starteHermesAufTestdatenbank({});
   try {
     const res = await abrufMitFrist(`${srv.localUrl}/healthz`);
     assert.equal(res.status, 200);
@@ -299,7 +299,7 @@ test("Boot-Integration: nichts konfiguriert (Auslieferungszustand) -> Sonden-Zei
 });
 
 test("Boot-Integration: nur SMTP konfiguriert, Server nicht erreichbar -> Fehlschlag-Zeile mit Code, Boot laeuft TROTZDEM durch", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: {
       SMTP_HOST: "127.0.0.1",
       SMTP_PORT: "1",

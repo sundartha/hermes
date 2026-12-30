@@ -5,7 +5,7 @@ import express from "express";
 import { LEITUNGSPLATZ_ENTSCHEIDUNG } from "../../src/store/eingang.js";
 import { schalteNebenkanaeleAb, EL_OUTBOUND_CONFIG, seedCall, seedState } from "../helpers.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
-import { makePgStore, makePgStoreMitSperre, pgliteAlsRolleOhneSuperuser, starteHermesAufPglite } from "../pg-helpers.js";
+import { makePgStore, makePgStoreMitSperre, pgliteAlsRolleOhneSuperuser, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mitSperreGelesen } from "../gemeinsam/sperre-gelesen-attrappe.js";
 import { vorspannDiAttrappe, vorspannKonfig, vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
@@ -220,7 +220,7 @@ const GEKAPPT_AM = "2026-01-01T00:00:02.000Z";
 const GRUND_GESPERRT_ANWEISUNGEN = GRUND_GESPERRT_SQL.split(/;\s*(?=CREATE TRIGGER)/).map((text) => ({ text, werte: [] }));
 
 test("Ende-Grund: der Fristen-Lauf kappt einen angenommenen Anruf an der Hoechstdauer und das Grund-Schreiben wird abgelehnt, die Zeile endet mit der gekappten Endezeit und max-duration-cap", { timeout: KAPPUNG_ZEITGRENZE_MS }, async (t) => {
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: { FRISTEN_TAKT_MS: "40" },
     seed: seedState({ calls: [seedCall({ id: GEKAPPTER_ANRUF, answeredAt: ANGENOMMEN_AM, maxDurationS: HOECHSTDAUER_S })] }),
     vorStart: GRUND_GESPERRT_ANWEISUNGEN,

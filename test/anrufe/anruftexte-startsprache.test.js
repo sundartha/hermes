@@ -3,7 +3,7 @@ import http from "node:http";
 import { test } from "node:test";
 
 import { startIdp, seedState, mcpPost, toolCall, readToolResult } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { PROBE_ZUGANG_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
 import { registerTools } from "../../src/mcp/mcp-tools.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
@@ -101,7 +101,7 @@ test("get_call_status: Sprecherrollen der letzten Zeilen stehen als Kennwort, gl
 });
 
 test("/mcp list_calls: Leerliste ohne Anruf ist englisch, Widget-Sprache deutsch, auch bei Weltstandard en", { timeout: ZEITGRENZE_MS }, async () => {
-  const srv = await starteHermesAufPglite({ env: { MCP_AUTH: "token", MCP_AUTH_TOKEN: "t-startsprache-probe", MCP_UI_ENABLED: "true" } });
+  const srv = await starteHermesAufTestdatenbank({ env: { MCP_AUTH: "token", MCP_AUTH_TOKEN: "t-startsprache-probe", MCP_UI_ENABLED: "true" } });
   try {
     const antwort = await readToolResult(await mcpPost(`${srv.localUrl}/mcp`, "t-startsprache-probe", toolCall("list_calls", { language: "de" })));
     assert.equal(antwort.content[0].text, HINWEIS_KEINE_ANRUFE, "die Leerliste an die KI ist englisch");
@@ -113,7 +113,7 @@ test("/mcp list_calls: Leerliste ohne Anruf ist englisch, Widget-Sprache deutsch
 
 test("Probe-MCP list_calls: Leerliste ohne Anruf ist englisch, auch bei Weltstandard en", { timeout: ZEITGRENZE_MS }, async () => {
   const idp = await startIdp();
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: { MCP_AUTH: "oauth", OAUTH_ISSUER_URL: idp.issuer, HERMES_PROBE_TOKEN: PROBE_ZUGANG_SCHLUESSEL },
     seed: seedState({}),
   });
@@ -143,7 +143,7 @@ async function postAnruf(srv, zusatz) {
 }
 
 test("Land-Gate ueber /api/calls: die Ablehnung nennt in jeder Startsprache die Kennung land, auch ohne Startsprache", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const srv = await starteHermesAufPglite({ env: { ALLOWED_COUNTRY_CODES: "+49", METRICS_ENABLED: "true" } });
+  const srv = await starteHermesAufTestdatenbank({ env: { ALLOWED_COUNTRY_CODES: "+49", METRICS_ENABLED: "true" } });
   try {
     const fr = await postAnruf(srv, { language: "fr" });
     const ohne = await postAnruf(srv, {});

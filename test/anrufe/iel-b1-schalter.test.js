@@ -12,7 +12,7 @@ import {
 } from "../../src/begriffe/inbound-path-decision.ts";
 import { EL_INBOUND_ACCESS_FINDING } from "../../src/konfiguration/boot-guard.ts";
 import { BASE_ENV, ROOT, EL_INBOUND_ACCESS_BOOT_ENV } from "../helpers.js";
-import { starteHermesAufPglite, starteHermesAufPgliteBisAbbruch } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank, starteHermesAufTestdatenbankBisAbbruch } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
 
@@ -102,7 +102,7 @@ test("IEL-B1-3c: Benutzer leer + Passwort/Token zu kurz - genau ein Sentinel-Bef
 });
 
 test("IEL-B1-4: Schalter an, Token fehlt - Boot-Refusal nennt genau diesen Schluessel", async () => {
-  const { code, output } = await starteHermesAufPgliteBisAbbruch({
+  const { code, output } = await starteHermesAufTestdatenbankBisAbbruch({
     env: {
       ELEVENLABS_INBOUND_ENABLED: "true",
       ELEVENLABS_INBOUND_SIP_USER: EL_INBOUND_ACCESS_BOOT_ENV.ELEVENLABS_INBOUND_SIP_USER,
@@ -116,7 +116,7 @@ test("IEL-B1-4: Schalter an, Token fehlt - Boot-Refusal nennt genau diesen Schlu
 });
 
 test("IEL-B1-4 Gegenprobe: Schalter an mit vollstaendigem Zugang startet Hermes", async () => {
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: { ELEVENLABS_INBOUND_ENABLED: "true", ...EL_INBOUND_ACCESS_BOOT_ENV },
   });
   try {
@@ -129,7 +129,7 @@ test("IEL-B1-4 Gegenprobe: Schalter an mit vollstaendigem Zugang startet Hermes"
 });
 
 test("IEL-B1-5: Schalter an, Passwort 31 Zeichen - Boot-Refusal ohne den Sentinel-Wert im Log", async () => {
-  const { code, output } = await starteHermesAufPgliteBisAbbruch({
+  const { code, output } = await starteHermesAufTestdatenbankBisAbbruch({
     env: {
       ELEVENLABS_INBOUND_ENABLED: "true",
       ELEVENLABS_INBOUND_SIP_USER: EL_INBOUND_ACCESS_BOOT_ENV.ELEVENLABS_INBOUND_SIP_USER,
@@ -143,7 +143,7 @@ test("IEL-B1-5: Schalter an, Passwort 31 Zeichen - Boot-Refusal ohne den Sentine
 });
 
 test("IEL-B1-6: Schalter an, Token 31 Zeichen - Boot-Refusal ohne den Sentinel-Wert im Log", async () => {
-  const { code, output } = await starteHermesAufPgliteBisAbbruch({
+  const { code, output } = await starteHermesAufTestdatenbankBisAbbruch({
     env: {
       ELEVENLABS_INBOUND_ENABLED: "true",
       ELEVENLABS_INBOUND_SIP_USER: EL_INBOUND_ACCESS_BOOT_ENV.ELEVENLABS_INBOUND_SIP_USER,

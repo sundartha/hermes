@@ -10,7 +10,7 @@ import { ausgelieferteWidgets } from "../gemeinsam/hilfe-7235-widgets.js";
 import { anrufkarte, fachNachDemErgebnis } from "../helpers/anrufkarte-ergebniszeile.js";
 import { sprachcodeDerAnweisung, textDerAnweisung } from "../helpers/sprachcode-der-anweisung.js";
 import { mcpPost, readToolResult, seedCall, seedState, toolCall, seedLaufenderAnruf } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
 const WIDGETS = await ausgelieferteWidgets();
 const ZEITGRENZE_MS = 120_000;
@@ -181,7 +181,7 @@ before(async (t) => {
     summary: null,
   });
   gespraeche = await starteFertigeGespraeche(calls);
-  srv = await starteHermesAufPglite({
+  srv = await starteHermesAufTestdatenbank({
     env: { ...gespraeche.env, ANTHROPIC_BASE_URL: modell.url, ANTHROPIC_API_KEY: "test-7652-key", MCP_UI_ENABLED: "true" },
     seed: seedState({
       tenants: [{ id: TENANT, status: "active", ownerName: "Jonas Beispiel" }],

@@ -6,7 +6,7 @@ import { starteAnbieterServer } from "../gemeinsam/anbieter-attrappe.mjs";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mitGespraech, starteFertigeGespraeche } from "../gemeinsam/fertige-gespraeche.js";
 import { seedCall, seedState, seedLaufenderAnruf } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
 const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
@@ -99,7 +99,7 @@ before(async (t) => {
     res.end(JSON.stringify(modellAntwort([text(antwort)])));
   });
   gespraeche = await starteFertigeGespraeche(ANRUFE.map(({ anruf }) => anruf));
-  const erster = await starteHermesAufPglite({
+  const erster = await starteHermesAufTestdatenbank({
     env: { ...gespraeche.env, ANTHROPIC_BASE_URL: modell.url, ANTHROPIC_API_KEY: "test-7882-key" },
     seed: seedState({ settings: { allowSummaries: true }, calls: ANRUFE.map(({ anruf }) => anruf) }),
   });

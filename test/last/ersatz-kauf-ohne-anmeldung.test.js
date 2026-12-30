@@ -15,7 +15,7 @@ import request from "../gemeinsam/testserver-anfrage.mjs";
 import { BASE_ENV, PLAN_PRICE_BOOT_ENV } from "../helpers.js";
 import { neuerBrowser } from "../helpers/kasse-im-browser.js";
 import { meldetAn, ZAHLUNGSSTATUS, ZUSTAND } from "../helpers/rueckkehr-nach-kauf.js";
-import { starteHermesAufPglite, warteBis } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank, warteBis } from "../pg-helpers.js";
 import { starteDurchleitung, starteErsatz, ZUGANGS_KOPF } from "./ersatz-starten.js";
 
 const ZEITGRENZE = { timeout: 180_000 };
@@ -52,7 +52,7 @@ function hermesUmgebung(ersatz) {
 async function mitHermesAmErsatz(t, ablauf) {
   const durchleitung = await starteDurchleitung(t);
   const ersatz = await starteErsatz(t, { HERMES_ADRESSE: durchleitung.url });
-  const srv = await starteHermesAufPglite({ env: hermesUmgebung(ersatz) });
+  const srv = await starteHermesAufTestdatenbank({ env: hermesUmgebung(ersatz) });
   try {
     durchleitung.zeigeAuf(srv.localUrl);
     const browser = neuerBrowser({ basis: srv.localUrl, publicUrl: BASE_ENV.PUBLIC_URL, danachRuhig: (arbeit) => arbeit() });

@@ -6,7 +6,7 @@ import { isoVor } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mitGespraech, starteFertigeGespraeche } from "../gemeinsam/fertige-gespraeche.js";
 import { mcpPost, readToolResult, seedCall, seedState, toolCall } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
 const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
@@ -83,7 +83,7 @@ async function starte(t, name, { allowSummaries = true } = {}) {
   const anruf = laufenderAnruf(name);
   const gespraeche = await starteFertigeGespraeche([anruf]);
   t.after(() => gespraeche.close());
-  return starteHermesAufPglite({
+  return starteHermesAufTestdatenbank({
     env: {
       ...gespraeche.env,
       ANTHROPIC_BASE_URL: `http://127.0.0.1:${modellServer.address().port}`,

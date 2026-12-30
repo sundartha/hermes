@@ -17,7 +17,7 @@ import {
   readToolResult,
   stdioServerTransport,
 } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 import { mitTexterzeugung } from "../helpers/texterzeugung.js";
@@ -131,7 +131,7 @@ test("P5b (O-13 Teil 2, Fall E): detailfreie Token reisen unveraendert durch - d
 
 test("P5b (O-13 Teil 2, Fall B, HTTP): der echte Serverprozess kuerzt failure_reason im Tool-Output, /api/calls/:id traegt das volle Token weiter", async () => {
   const rohesToken = `${NOT_PLACED}:start-403`;
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     seed: seedState({
       calls: [
         seedCall({

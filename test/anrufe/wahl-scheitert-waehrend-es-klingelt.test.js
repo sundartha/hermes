@@ -4,7 +4,7 @@ import { after, before, describe, it } from "node:test";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { vorspannMandanten } from "../gemeinsam/vorspann-fahrzeug.js";
 import { seedState } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import {
   calleeAdresse,
   calleeVon,
@@ -36,7 +36,7 @@ function halteWahlantwortZurueck(callId, res) {
 
 before(async () => {
   attrappe = await starteAttrappe(undefined, null, halteWahlantwortZurueck);
-  srv = await starteHermesAufPglite({
+  srv = await starteHermesAufTestdatenbank({
     env: { ...vorspannUmgebung({ attrappe, signer, publicUrl: "https://agent.test", kennung: "wahl_scheitert" }), ...mandanten.env },
     seed: seedState(mandanten.saat),
   });

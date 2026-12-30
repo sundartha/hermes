@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { planProfileFor } from "../../src/begriffe/plans.ts";
 import { mcpPost, readToolResult, seedState, startIdp, toolCall } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
@@ -44,7 +44,7 @@ async function mitAnrufkarte(lauf) {
   const idp = await startIdp();
   let srv = null;
   try {
-    srv = await starteHermesAufPglite({
+    srv = await starteHermesAufTestdatenbank({
       env: {
         MCP_AUTH: "oauth",
         OAUTH_ISSUER_URL: idp.issuer,

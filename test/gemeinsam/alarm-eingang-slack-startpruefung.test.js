@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { starteHermesAufPglite, starteHermesAufPgliteBisAbbruch } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank, starteHermesAufTestdatenbankBisAbbruch } from "../pg-helpers.js";
 import { SLACK_WEBHOOK_ADRESSE, SLACK_WEBHOOK_GEHEIMER_TEIL, SLACK_WEBHOOK_PFAD, STRIPE_START_LIVE_SCHLUESSEL } from "./erfundene-geheimnisse.js";
 
 const ZEITGRENZE_MS = 120_000;
@@ -27,7 +27,7 @@ const VERWORFEN = [
 ];
 
 test("Produktion mit Slack-Webhook als Alarm-Eingang startet, die Adresse steht nicht im Log", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const srv = await starteHermesAufPglite({ env: { ...PRODUKTION, BETTERSTACK_ALERT_URL: SLACK_WEBHOOK_ADRESSE } }).catch((fehler) =>
+  const srv = await starteHermesAufTestdatenbank({ env: { ...PRODUKTION, BETTERSTACK_ALERT_URL: SLACK_WEBHOOK_ADRESSE } }).catch((fehler) =>
     assert.fail(`Produktion mit Slack-Eingang muss starten: ${fehler.message.replaceAll(SLACK_WEBHOOK_GEHEIMER_TEIL, "…")}`),
   );
   try {
@@ -45,7 +45,7 @@ for (const adresse of VERWORFEN) {
     `Produktion mit verworfener Slack-Form startet nicht: ${adresse.replace(SLACK_WEBHOOK_GEHEIMER_TEIL, "…")}`,
     { timeout: ZEITGRENZE_MS },
     async () => {
-      const { code, output } = await starteHermesAufPgliteBisAbbruch({ env: { ...PRODUKTION, BETTERSTACK_ALERT_URL: adresse } });
+      const { code, output } = await starteHermesAufTestdatenbankBisAbbruch({ env: { ...PRODUKTION, BETTERSTACK_ALERT_URL: adresse } });
       assert.equal(code, 1, "die Startpruefung verweigert den Start ohne gueltigen Eingang");
       assert.match(output, /\[boot\] Start abgebrochen/);
       assert.match(output, /BETTERSTACK_ALERT_URL ist leer/);

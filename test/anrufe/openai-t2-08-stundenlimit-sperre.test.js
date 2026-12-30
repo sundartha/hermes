@@ -11,7 +11,7 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { mitSperreGelesen } from "../gemeinsam/sperre-gelesen-attrappe.js";
 import { vorspannDiAttrappe, vorspannKonfig, vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
-import { BOOTSTRAP_TENANT_ID, oeffneFassadeAufPglite, starteHermesAufPglite } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, oeffneFassadeAufPglite, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { saeeBestand } from "../gemeinsam/pglite-bestand.js";
 import { KONTINGENT_JE_TARIF, aboMitFreienMinuten, keineGebuchtenMinuten } from "../helpers/freie-minuten.js";
 
@@ -92,7 +92,7 @@ test("T1: N parallele place_call eines Mandanten am Stundenlimit -> hoechstens L
   const TOTAL_REQUESTS = HOUR_LIMIT_T1_REQUESTS;
   const llm = startDelayedLlmMock(LLM_MOCK_DELAY_MS);
   await llm.listen();
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     ownerNumber: DOMESTIC_TEST_NUMBER,
     env: { ...briefingEnv(llm.server.address().port), MAX_CALLS_PER_HOUR: String(LIMIT) },
   });
@@ -158,7 +158,7 @@ test("T2: Stundenlimit gilt weiterhin PRO Tenant, auch mit geoeffnetem Rennfenst
     ],
     profiles: { "tenant-t208-a": { maxCallsPerHour: null }, "tenant-t208-b": { maxCallsPerHour: null } },
   });
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     seed,
     env: {
       ...briefingEnv(llm.server.address().port, [BOOTSTRAP_TENANT_ID, "tenant-t208-a", "tenant-t208-b"]),

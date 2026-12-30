@@ -7,7 +7,7 @@ import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { fakeBilling, fakeProvisioner } from "../helpers.js";
 import { starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { auftraegeIn, nummernIn, speicherMitNummern, starteHermesAufPglite } from "../pg-helpers.js";
+import { auftraegeIn, nummernIn, speicherMitNummern, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helper.js";
 import { makeGracefulShutdown } from "../../src/abschalten.js";
 import { makeProvisioningOrchestrator, handleProvisionJob } from "../../src/nummern/eingang.ts";
@@ -314,7 +314,7 @@ test(
   "K1b-A6: mit memory steht keine Warteschlangen-Zeile im Abschalt-Log, Exit 0",
   { timeout: ZEITGRENZE_MS },
   async (t) => {
-    const srv = await starteHermesAufPglite({ env: { QUEUE_BACKEND: "memory" } });
+    const srv = await starteHermesAufTestdatenbank({ env: { QUEUE_BACKEND: "memory" } });
     t.after(() => srv.stop());
     await srv.stop();
     assert.ok(srv.stdout.includes(FLUSH_FERTIG), `Abschalten nicht gelaufen:\n${srv.stdout}`);

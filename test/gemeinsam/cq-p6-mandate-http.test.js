@@ -2,7 +2,7 @@ import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 
 import { seedState } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { gewaehlterAnruf, kundenJeFall, pruefeAbgelehnt, sendeAuftrag } from "./auftrag-am-anruf-eingang.js";
 import { starteAbbrechendeAttrappe } from "./vorspann-fahrzeug.js";
 
@@ -19,7 +19,7 @@ const umgebung = { mandanten };
 
 before(async () => {
   umgebung.anbieter = await starteAbbrechendeAttrappe("mandat", mandanten.saat.tenants.map(({ id }) => id));
-  umgebung.srv = await starteHermesAufPglite({
+  umgebung.srv = await starteHermesAufTestdatenbank({
     env: { ...umgebung.anbieter.env, ...mandanten.env },
     seed: seedState(mandanten.saat),
   });

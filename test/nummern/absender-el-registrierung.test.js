@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 
 import { seedState } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { makeTelnyxSigner, starteAnruf, starteAttrappe, vorspannUmgebung } from "../anrufe/el-bein-attrappe.js";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { vorspannMandantenUmgebung, vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
@@ -36,7 +36,7 @@ const aufraeumen = [];
 async function starte(env) {
   const anbieter = await starteAttrappe();
   aufraeumen.push(anbieter.close);
-  const start = starteHermesAufPglite({
+  const start = starteHermesAufTestdatenbank({
     env: {
       ...vorspannUmgebung({ attrappe: anbieter, signer: makeTelnyxSigner(), publicUrl: "https://agent.test", kennung: "b" }),
       ...vorspannMandantenUmgebung(KUNDEN.map(({ id }) => id)),

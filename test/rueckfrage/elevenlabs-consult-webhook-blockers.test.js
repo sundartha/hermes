@@ -6,7 +6,7 @@ import { KEY_FACTS_LIMITS } from "../../src/begriffe/anrufe.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { neuePglite } from "../pglite-helfer.js";
 import { uhrAnhalten } from "../helpers/test-uhr.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
 const HTTP_NOT_FOUND = 404;
 const ZEITGRENZE_MS = 120_000;
@@ -197,7 +197,7 @@ async function pruefeJedeAntwortKommtAn(srv, runden) {
 }
 
 test("EL-CONSULT BL-2: der Agent darf in einem Anruf mehrmals nacheinander rueckfragen und bekommt zu jeder Frage deren eigene Antwort", { timeout: ZEITGRENZE_MS }, async () => {
-  const srv = await starteHermesAufPglite({ env: BEANTWORTBAR_ENV, seed: outboundSeed() });
+  const srv = await starteHermesAufTestdatenbank({ env: BEANTWORTBAR_ENV, seed: outboundSeed() });
   try {
     await pruefeJedeAntwortKommtAn(srv, [
       { frage: QUESTION, antworten: ["Donnerstag passt."] },
@@ -211,7 +211,7 @@ test("EL-CONSULT BL-2: der Agent darf in einem Anruf mehrmals nacheinander rueck
 
 test("EL-CONSULT BL-2b: auch bei einem Briefing mit der hoechsten erlaubten Faktenzahl erreicht jede Antwort den Agenten vollstaendig", { timeout: ZEITGRENZE_MS }, async () => {
   const volleFakten = Array.from({ length: KEY_FACTS_LIMITS.maxItems }, (_, i) => `Briefing-Fakt ${i}`);
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: BEANTWORTBAR_ENV,
     seed: outboundSeed({ context: { key_facts: volleFakten } }),
   });
@@ -226,7 +226,7 @@ test("EL-CONSULT BL-2b: auch bei einem Briefing mit der hoechsten erlaubten Fakt
 });
 
 test("EL-CONSULT BL-3: ein INBOUND-Anruf wird abgelehnt, auch bei gueltigem Token und laufendem Gespraech", async (ctx) => {
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: WEBHOOK_ENV,
     seed: seedState({
       calls: [
@@ -270,7 +270,7 @@ test("EL-CONSULT BL-4: stellt der Agent in einem Anruf drei Rückfragen gleichze
     "Darf es auch etwas teurer werden?": "Etwas teurer ist in Ordnung.",
     "Soll ich deine Adresse nennen?": "Die Adresse bleibt privat.",
   };
-  const srv = await starteHermesAufPglite({ env: BEANTWORTBAR_ENV, seed: outboundSeed() });
+  const srv = await starteHermesAufTestdatenbank({ env: BEANTWORTBAR_ENV, seed: outboundSeed() });
   try {
     await uhrAnhalten(srv);
     const agent = Object.keys(antwortAuf).map((question) =>
@@ -362,7 +362,7 @@ const recherche = (conversationId, query, token = TOOL_TOKEN) => ({
 });
 
 test("[NIE1] Konsultations- und Recherche-Webhook antworten mit 403, 404, 400 und 500 samt bisherigem Text, nie mit 200", async () => {
-  const srv = await starteHermesAufPglite({ env: SCHUTZ_WEBHOOK_ENV, seed: schutzSeed() });
+  const srv = await starteHermesAufTestdatenbank({ env: SCHUTZ_WEBHOOK_ENV, seed: schutzSeed() });
   try {
     const verweigert = { status: SCHUTZ_HTTP_FORBIDDEN, body: { error: "token" } };
     const ohneAnruf = { status: HTTP_NOT_FOUND, body: { error: "kein_laufender_anruf" } };
@@ -447,7 +447,7 @@ const initAntwort = async (srv, { token, bindung }) => {
 
 test("[NIE2] Init-Webhook antwortet mit 403 verweigert, 404 kein_laufender_anruf und 500 intern", async () => {
   const env = elInboundInitSpawnEnv(INIT_AGENT_ID);
-  const srv = await starteHermesAufPglite({ env, seed: initSeedMitNummer() });
+  const srv = await starteHermesAufTestdatenbank({ env, seed: initSeedMitNummer() });
   try {
     const falschesToken = await initAntwort(srv, {
       token: "f".repeat(env.ELEVENLABS_INIT_WEBHOOK_TOKEN.length),
@@ -482,7 +482,7 @@ test("[NIE2] Init-Webhook antwortet mit 403 verweigert, 404 kein_laufender_anruf
 });
 
 test("[NIE3] Sprachroute antwortet mit 404 fuer fehlendes Audio und 403 ohne Signatur", async () => {
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: { SKIP_TWILIO_SIGNATURE_CHECK: "false", MULTI_TENANT: "true" },
   });
   try {

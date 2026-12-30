@@ -9,7 +9,7 @@ import { CONVERSATION_FAILED_INVALID_DESTINATION } from "../fixtures/elevenlabs-
 import { starteAnbieterServer } from "../gemeinsam/anbieter-attrappe.mjs";
 import { starteAufzeichnendeAttrappe } from "../helpers/aufzeichnende-attrappe.js";
 import { mcpPost, readToolResult, seedCall, seedState, toolCall } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
 const HTTP_OK = 200;
 const HTTP_NOT_FOUND = 404;
@@ -151,7 +151,7 @@ before(async (t) => {
     res.end(JSON.stringify(modellAntwort([text(JSON.stringify(MODELL_URTEIL))])));
   });
   elevenlabs = await starteAufzeichnendeAttrappe(gespraechZuPfad);
-  srv = await starteHermesAufPglite({
+  srv = await starteHermesAufTestdatenbank({
     env: {
       ANTHROPIC_BASE_URL: modell.url,
       ANTHROPIC_API_KEY: "test-7656-key",

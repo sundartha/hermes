@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { seedState } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 
@@ -73,7 +73,7 @@ export function aufbau(zeilen, { calls = [], profile = {} } = {}) {
 
 export async function mitServer({ env = {}, seed }, lauf) {
   const mandanten = vorspannMandantenUmgebung(seed.tenants.map((eintrag) => eintrag.id));
-  const srv = await starteHermesAufPglite({ env: { ...BASIS_ENV, ...mandanten, ...env }, seed });
+  const srv = await starteHermesAufTestdatenbank({ env: { ...BASIS_ENV, ...mandanten, ...env }, seed });
   try {
     return await lauf(srv);
   } finally {

@@ -11,7 +11,7 @@ import { elInboundInitSpawnEnv, isoVor } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { EXA_SCHLUESSEL_BEISPIEL } from "../gemeinsam/erfundene-geheimnisse.js";
 import { EL_INBOUND_ACCESS_BOOT_ENV, begruessungszeile, seedCall, seedState } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
 const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
@@ -107,7 +107,7 @@ function saat(tarif) {
 async function mitServer({ tarif = "starter", exaSchluessel = EXA_SCHLUESSEL_BEISPIEL } = {}, lauf) {
   const exa = await starteExaAttrappe();
   try {
-    const srv = await starteHermesAufPglite({
+    const srv = await starteHermesAufTestdatenbank({
       env: {
         ...elInboundInitSpawnEnv(AGENT_ID),
         ELEVENLABS_TOOL_TOKEN: TOOL_TOKEN,

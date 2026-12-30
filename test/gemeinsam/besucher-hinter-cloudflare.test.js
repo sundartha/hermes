@@ -1,7 +1,7 @@
 import { after, before, describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { uhrStellen } from "../helpers/test-uhr.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
 import { OIDC_KAUF_ECHT_GEHEIMNIS, WEB_SITZUNGS_GEHEIMNIS } from "./erfundene-geheimnisse.js";
 
@@ -23,7 +23,7 @@ describe("Grenzen je Adresse hinter Cloudflare: 3 Aufrufe und 2 Anmeldungen pro 
   let srv;
 
   before(async () => {
-    srv = await starteHermesAufPglite({
+    srv = await starteHermesAufTestdatenbank({
       env: {
         RATE_LIMIT_PER_MIN: "3",
         LOGIN_RATE_LIMIT_PER_MIN: "2",
@@ -93,7 +93,7 @@ describe("Interne Schnittstelle /api/state: nur für Aufrufe vom eigenen Rechner
   let srv;
 
   before(async () => {
-    srv = await starteHermesAufPglite();
+    srv = await starteHermesAufTestdatenbank();
   });
   after(() => srv?.stop());
 

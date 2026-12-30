@@ -8,7 +8,7 @@ import { elInboundInitSpawnEnv, isoVor, spawnSeedWartenderElCall } from "../_iel
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { starteSchaltbarenAnbieter, vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
 import { EL_INBOUND_ACCESS_BOOT_ENV, seedCall, seedState } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
 const MODELL_OHNE_TAGS = "eleven_v4_turbo";
 const GRUND = "klammer_im_sprechtext";
@@ -36,7 +36,7 @@ async function amServer({ seed, env = {} }, lauf) {
     antwort.end();
   };
   const anbieter = await starteSchaltbarenAnbieter(protokolliere, KENNUNG, [MANDANT]);
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: { ...anbieter.env, ...elInboundInitSpawnEnv(AGENT_ID), ELEVENLABS_MODEL: MODELL_OHNE_TAGS, ...env },
     seed,
   });

@@ -6,7 +6,7 @@ import { starteAnbieterServer } from "../gemeinsam/anbieter-attrappe.mjs";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mitGespraech, starteFertigeGespraeche } from "../gemeinsam/fertige-gespraeche.js";
 import { seedCall, seedLaufenderAnruf, seedState } from "../helpers.js";
-import { oeffneFassadeAufPglite, starteHermesAufPglite } from "../pg-helpers.js";
+import { oeffneFassadeAufPglite, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { saeeBestand } from "../gemeinsam/pglite-bestand.js";
 
 const ZEITGRENZE_MS = 120_000;
@@ -48,7 +48,7 @@ const laufend = ([id, { marke }]) =>
 async function zusammenfassungenNachDemAbschluss(t) {
   const calls = Object.entries(MODELL).map(laufend);
   gespraeche = await starteFertigeGespraeche(calls);
-  srv = await starteHermesAufPglite({
+  srv = await starteHermesAufTestdatenbank({
     env: { ...gespraeche.env, ANTHROPIC_BASE_URL: modell.url, ANTHROPIC_API_KEY: "test-anruf-felder-key" },
     seed: seedState({
       tenants: [{ id: TENANT, status: "active", ownerName: "Jonas Beispiel" }],

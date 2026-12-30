@@ -331,7 +331,7 @@
   }
 }
 
-/* Breit: die Säule. Sie bleibt beim Scrollen stehen, Konto und E-Mail stehen oben rechts über dem Blatt. */
+/* Breit: die Säule. Konto und E-Mail stehen oben rechts über dem Blatt. Die Säule klebt nicht, sonst läge das Konto beim Scrollen über der Karte. */
 @media (min-width: 1200px) and (min-aspect-ratio: 1/1) {
   .kb-band {
     --boden: 3.5rem;
@@ -342,8 +342,6 @@
   }
 
   .kb-innen {
-    position: sticky;
-    top: 0;
     display: flex;
     flex-direction: column;
     height: calc(100vh - var(--fuss) - var(--kachel));
@@ -358,7 +356,7 @@
 
   .kb-konto {
     position: absolute;
-    top: 3.25rem;
+    top: 2rem;
     left: calc(var(--konto-rechts) - 25rem);
     justify-content: flex-end;
     width: 25rem;
@@ -371,6 +369,19 @@
 
   .kb-abmelden {
     box-shadow: inset 0 0 0 1px rgba(30, 27, 23, 0.5);
+  }
+
+  /* Liegen die Zettel auf der dunkelroten Wand (grund.css), steht das Konto hell darüber wie im Band. */
+  body.kb:has(.kb-karte:not([hidden])) .kb-konto {
+    color: inherit;
+  }
+
+  body.kb:has(.kb-karte:not([hidden])) .kb-email {
+    color: #dcc8bd;
+  }
+
+  body.kb:has(.kb-karte:not([hidden])) .kb-abmelden {
+    box-shadow: inset 0 0 0 1px rgba(239, 231, 216, 0.6);
   }
 
   .kb-kopf {
@@ -434,6 +445,32 @@
   .kb-schild b + b::after {
     content: "\a";
     white-space: pre;
+  }
+}
+
+/* Steht die Seite fest (grund.css), füllt die Säule genau die Höhe neben dem Blatt. */
+@media (min-width: 1200px) and (min-aspect-ratio: 1/1) and (min-height: 41em) {
+  .kb-band {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .kb-innen {
+    flex: 1 1 0;
+    height: auto;
+    min-height: 0;
+  }
+}
+
+@media (min-width: 1200px) and (min-aspect-ratio: 1/1) and (min-height: 41em) and (max-height: 56.24em) {
+  .kb-konto {
+    top: 1.5rem;
+  }
+}
+
+@media (min-width: 1200px) and (min-aspect-ratio: 1/1) and (min-height: 41em) and (max-height: 52.4em) {
+  .kb-konto {
+    top: 1.25rem;
   }
 }
 

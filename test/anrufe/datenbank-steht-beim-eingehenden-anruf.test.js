@@ -6,7 +6,7 @@ import { halteDatenbankAn } from "../gemeinsam/datenbank-stoerung.js";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { vorspannMandantenUmgebung, vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
 import { postTelnyxIncoming, seedState } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { WEBHOOK_ZUSTELLUNG_SECRET } from "./zwei-instanzen-postgres.js";
 
 const GRENZE = { timeout: 120_000 };
@@ -20,7 +20,7 @@ const ANNAHME_DER_MELDUNG = { tabelle: "webhook_zustellung", bei: "INSERT" };
 const umgebung = {};
 
 before(async () => {
-  umgebung.srv = await starteHermesAufPglite({
+  umgebung.srv = await starteHermesAufTestdatenbank({
     env: {
       ...vorspannMandantenUmgebung([KUNDE]),
       MULTI_TENANT: "true",

@@ -4,7 +4,7 @@ import http from "node:http";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { registerTools } from "../../src/mcp/mcp-tools.js";
 import { seedState, mcpPost, toolCall, readToolResult, stdioServerTransport } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { STATUSFELDER } from "../helpers/statusfelder.js";
 import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
@@ -16,7 +16,7 @@ const TOOLS_LIST_BODY = { jsonrpc: "2.0", id: 2, method: "tools/list" };
 let srv;
 
 before(async () => {
-  srv = await starteHermesAufPglite({ seed: seedState({}) });
+  srv = await starteHermesAufTestdatenbank({ seed: seedState({}) });
 }, GRENZE);
 
 after(() => srv?.stop(), GRENZE);

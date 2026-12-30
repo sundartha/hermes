@@ -10,7 +10,7 @@ import {
 } from "../anrufe/welt-nach-auflegen.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { seedCall, seedState } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
 const START = { timeout: 120_000 };
 const GRENZE = { timeout: 60_000 };
@@ -134,7 +134,7 @@ const imPosteingang = (id, stelle, felder) =>
   });
 
 test("stehen 20 Anrufe in Auswertung, kommen neuere Anrufe mit feststehendem Ergebnis trotzdem beim nächsten Abruf, und remaining zählt, was fehlt", START, async (t) => {
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: { MULTI_TENANT: "true" },
     seed: seedState({
       tenants: [{ id: VERDECKT.id, status: "active", idpSubject: VERDECKT.sub }],

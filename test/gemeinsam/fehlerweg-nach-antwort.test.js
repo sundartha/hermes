@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { errorHandler } from "../../src/utils/middleware.ts";
 import { fehlerausgabeVon } from "./fehlerausgabe.js";
 import { seedState, seedCall } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
 const HTTP_OK = 200;
 const ZEITGRENZE_MS = 120_000;
@@ -87,7 +87,7 @@ function anfrage(agent, url) {
 }
 
 test("/voice/status bei Altdaten-Provider: Verbindung bleibt nach dem 200 bestehen", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     seed: seedState({
       calls: [seedCall({ id: "st_alt", provider: "altanbieter", status: "active" })],
     }),

@@ -5,7 +5,7 @@ import express from "express";
 import { STATE_CALLS, makeReadRoutes } from "../../src/anrufe/routen/api-read.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { kundeAttrappe, seedState } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mitAboGelesen } from "../helpers/abo-gelesen-attrappe.js";
@@ -84,7 +84,7 @@ const statusFolge = async (url, anzahl, optionen = {}) => {
 };
 
 test("am echten Server: RATE_LIMIT_PER_MIN begrenzt auch die lokalen Aufrufe von Zustandsansicht und Export", async () => {
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: { RATE_LIMIT_PER_MIN: String(GRENZE) },
     seed: seedState({}),
   });

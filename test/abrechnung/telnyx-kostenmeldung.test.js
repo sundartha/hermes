@@ -7,7 +7,7 @@ import { stoereDatenbank, sucheUeberAlleKunden } from "../gemeinsam/datenbank-st
 import { OTLP_MESSWERTE_TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
 import { exporteAbJetzt, metrikenVon, startEmpfaenger, wert } from "../gemeinsam/otlp-empfaenger.js";
 import { makeTelnyxSigner, nowSeconds, seedCall, seedState } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
 const GRENZE = { timeout: 120_000 };
 const HTTP_OK = 200;
@@ -86,7 +86,7 @@ const umgebung = {};
 before(async () => {
   umgebung.signer = makeTelnyxSigner();
   umgebung.empfaenger = await startEmpfaenger();
-  umgebung.srv = await starteHermesAufPglite({
+  umgebung.srv = await starteHermesAufTestdatenbank({
     seed: seedState({
       calls: [ZWEI_BEINE, ZWEIMAL, LAUFEND, OHNE_BETRAG, ZWEIMAL_OHNE_BETRAG, VERMERK_GESTOERT, SCHREIBEN_GESTOERT, LESEN_GESTOERT, KOSTENLOS, JSON_AN_STATUS, ...EINGEHENDE],
     }),

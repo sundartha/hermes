@@ -1,7 +1,7 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { EL_OUTBOUND_BOOT_ENV, seedState } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { starteAttrappe } from "./attrappen-server.js";
 import { vorspannMandantenUmgebung, vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
@@ -55,7 +55,7 @@ const LOOKUP_VERFUEGBAR = { EXA_API_KEY: EXA_SCHLUESSEL_BEISPIEL };
 
 async function systemtextDesBriefings(env, { kopfzeilen = {} } = {}) {
   anfragen = [];
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: { ANTHROPIC_BASE_URL: attrappe.url, ...BRIEFING_ENV, ...env },
     seed: seedState({
       tenants: [

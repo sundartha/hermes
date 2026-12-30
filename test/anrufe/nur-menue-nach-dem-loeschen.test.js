@@ -5,7 +5,7 @@ import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { isoVor } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mcpPost, readToolResult, seedCall, seedState, toolCall } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
 const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
@@ -50,7 +50,7 @@ function anrufZu(name, fall) {
 }
 
 async function mitServer(name, lauf) {
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     seed: seedState({ settings: { allowSummaries: false }, calls: [anrufZu(name, FAELLE[name])] }),
   });
   try {

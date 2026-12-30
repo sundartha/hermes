@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { seedState, seedCall } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const BEKANNTE_STATUSFAELLE = 5;
@@ -28,7 +28,7 @@ const laufenderAnruf = (id, angaben = { provider: "telnyx" }) =>
 let srv;
 
 before(async () => {
-  srv = await starteHermesAufPglite({
+  srv = await starteHermesAufTestdatenbank({
     seed: seedState({
       calls: [
         laufenderAnruf("st_tnx_done"),

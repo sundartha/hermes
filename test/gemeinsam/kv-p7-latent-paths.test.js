@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { latentCostPathFindings, LATENT_COST_PATH_FINDING } from "../../src/konfiguration/boot-guard.ts";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const ENTFALLENE_EINSTELLUNGEN = Object.freeze({
@@ -31,7 +31,7 @@ test("KV-P7-2 (Gegenbeispiel): ELEVENLABS_PLAY_TTS_ENABLED=false, Budget-Engine 
 });
 
 test("KV-P7-15: Standardkonfiguration (alle Flags aus) -> kein neuer Befund, /healthz 200", async () => {
-  const srv = await starteHermesAufPglite();
+  const srv = await starteHermesAufTestdatenbank();
   try {
     const res = await abrufMitFrist(`${srv.localUrl}/healthz`);
     assert.equal(res.status, 200);
@@ -42,7 +42,7 @@ test("KV-P7-15: Standardkonfiguration (alle Flags aus) -> kein neuer Befund, /he
 });
 
 test("Stehen die entfallenen Einstellungen der Zeichengrenze noch mit unsinnigen Werten in der Umgebung, startet Hermes normal und erwaehnt sie nicht", async () => {
-  const srv = await starteHermesAufPglite({ env: ENTFALLENE_EINSTELLUNGEN });
+  const srv = await starteHermesAufTestdatenbank({ env: ENTFALLENE_EINSTELLUNGEN });
   try {
     const res = await abrufMitFrist(`${srv.localUrl}/healthz`);
     assert.equal(res.status, 200);

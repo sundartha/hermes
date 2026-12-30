@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { seedCall, seedLaufenderAnruf, seedState } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
 const FRISTEN_TAKT_MS = 40;
 const ZEITGRENZE_MS = 120_000;
@@ -11,7 +11,7 @@ const SPAETER_ABGELAUFEN = "boot_zombie_spaeter";
 const JUENGER = "boot_lebend";
 
 test("3395-R1-5: der Fristen-Lauf beendet einen Anruf ueber der Hoechstdauer mit max-duration-cap, ein juengerer Anruf bleibt aktiv", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: { FRISTEN_TAKT_MS: String(FRISTEN_TAKT_MS) },
     seed: seedState({
       calls: [

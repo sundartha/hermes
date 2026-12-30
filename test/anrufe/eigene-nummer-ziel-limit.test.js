@@ -3,7 +3,7 @@ import { after, before, test } from "node:test";
 
 import { seedState } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { starteAblehnendeAttrappe, vorspannMandanten } from "../gemeinsam/vorspann-fahrzeug.js";
 
 const HTTP_GATE_PASSIERT = 502;
@@ -38,7 +38,7 @@ const umgebung = { server: [] };
 before(async () => {
   umgebung.anbieter = await starteAblehnendeAttrappe(HTTP_BAD_REQUEST, "enzl", []);
   const starte = async (env) => {
-    const srv = await starteHermesAufPglite({
+    const srv = await starteHermesAufTestdatenbank({
       env: {
         ...umgebung.anbieter.env,
         ...mandanten.env,

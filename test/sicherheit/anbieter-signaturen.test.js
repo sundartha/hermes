@@ -8,7 +8,7 @@ import { createRateLimiter } from "../../src/utils/middleware.ts";
 import { makeStripeWebhookRoute } from "../../src/routes/stripe-webhook.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { OWNER_TEST_NUMBER, makeTelnyxSigner, nowSeconds } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const HTTP_OK = 200;
@@ -48,7 +48,7 @@ function stripeOnly() {
 }
 
 before(async () => {
-  hermes.srv = await starteHermesAufPglite({
+  hermes.srv = await starteHermesAufTestdatenbank({
     env: { SKIP_TWILIO_SIGNATURE_CHECK: "false", TELNYX_PUBLIC_KEY: telnyx.publicKeyBase64 },
   });
   hermes.stripe = await stripeOnly();

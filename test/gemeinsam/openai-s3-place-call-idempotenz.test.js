@@ -6,7 +6,7 @@ import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mitSperreGelesen } from "../gemeinsam/sperre-gelesen-attrappe.js";
 import { vorspannDiAttrappe, vorspannKonfig, vorspannMandantenUmgebung, vorspannSeedNummer } from "./vorspann-fahrzeug.js";
-import { BOOTSTRAP_TENANT_ID, oeffneFassadeAufPglite, starteHermesAufPglite } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, oeffneFassadeAufPglite, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { saeeBestand } from "./pglite-bestand.js";
 import { starteAttrappe } from "../anrufe/attrappen-server.js";
 import { makeTelnyxSigner, vorspannUmgebung } from "../anrufe/el-bein-attrappe.js";
@@ -43,7 +43,7 @@ const post = (url, to) =>
   });
 
 test("A1: zwei gleichzeitige place_call auf dasselbe Ziel -> genau EIN Datensatz", async () => {
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     ownerNumber: DOMESTIC_TEST_NUMBER,
     env: VORSPANN_ENV,
   });
@@ -62,7 +62,7 @@ test("A1: zwei gleichzeitige place_call auf dasselbe Ziel -> genau EIN Datensatz
 });
 
 test("A2: sequenziell auf dasselbe Ziel WAEHREND der erste laeuft -> dedupliziert, kein zweiter Datensatz", async () => {
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     ownerNumber: DOMESTIC_TEST_NUMBER,
     env: VORSPANN_ENV,
   });
@@ -84,7 +84,7 @@ test("A2: sequenziell auf dasselbe Ziel WAEHREND der erste laeuft -> deduplizier
 });
 
 test("A3: zwei gleichzeitige place_call auf VERSCHIEDENE Ziele -> zwei Datensaetze, kein Dedup", async () => {
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     ownerNumber: DOMESTIC_TEST_NUMBER,
     env: VORSPANN_ENV,
   });
@@ -109,7 +109,7 @@ test("A4: ein beendeter (nicht mehr aktiver) Anruf sperrt das Ziel NICHT - Posit
     res.writeHead(HTTP_OK, { "content-type": "audio/mpeg" });
     res.end(Buffer.alloc(AUDIO_BYTES, 1));
   });
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     ownerNumber: DOMESTIC_TEST_NUMBER,
     env: {
       ...vorspannUmgebung({ attrappe: anbieter, signer: makeTelnyxSigner(), publicUrl: "https://agent.test", kennung: "s3" }),

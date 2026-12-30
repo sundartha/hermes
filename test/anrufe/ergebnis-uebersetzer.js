@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 
 import { mcpPost, readToolResult, seedState, toolCall } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { ergebnisFelder } from "./ergebnis-ueber-werkzeuge.js";
 
 export { DEUTSCH, VIER_TEXTE, WOERTERBUCH, ZUSAGE, deutschGespeichert, eingehenderAnruf, starteUebersetzer, unveraendert } from "./uebersetzer-attrappe.js";
@@ -31,7 +31,7 @@ export const ERGEBNIS_DEUTSCH = Object.freeze({
 });
 
 export const starteHermes = (modell, anrufe, env = {}) =>
-  starteHermesAufPglite({
+  starteHermesAufTestdatenbank({
     env: { ANTHROPIC_BASE_URL: modell.url, ANTHROPIC_API_KEY: "test-ganzes-ergebnis", LLM_BREAKER_THRESHOLD: "1000", RETENTION_DAYS: "3650", MCP_UI_ENABLED: "true", ...env },
     seed: seedState({ tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: "Jonas Beispiel" }], calls: anrufe }),
   });

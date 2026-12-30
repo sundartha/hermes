@@ -4,7 +4,7 @@ import { after, before, test } from "node:test";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { EL_OUTBOUND_BOOT_ENV, seedState } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { starteAttrappe } from "./attrappen-server.js";
 import { neueAnrufNummer } from "./el-bein-attrappe.js";
 
@@ -53,7 +53,7 @@ before(async () => {
       res.end(JSON.stringify(antwort.body));
     });
   });
-  umgebung.srv = await starteHermesAufPglite({
+  umgebung.srv = await starteHermesAufTestdatenbank({
     env: {
       ANTHROPIC_BASE_URL: umgebung.modell.url,
       ...vorspannMandantenUmgebung([BOOTSTRAP_TENANT_ID]),

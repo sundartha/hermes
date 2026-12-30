@@ -9,7 +9,7 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { setzeFrist } from "../gemeinsam/frist-setzen.js";
 import { fuegeBestandszeileEin } from "../gemeinsam/pglite-bestand.js";
 import { uhrVorstellen } from "../helpers/test-uhr.js";
-import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { neueAnrufNummer } from "./el-bein-attrappe.js";
 
 const GRENZE = { timeout: 120_000 };
@@ -58,7 +58,7 @@ async function starteAnbieter() {
 
 before(async () => {
   umgebung.anbieter = await starteAnbieter();
-  umgebung.srv = await starteHermesAufPglite({
+  umgebung.srv = await starteHermesAufTestdatenbank({
     env: {
       ELEVENLABS_API_BASE: umgebung.anbieter.url,
       ELEVENLABS_API_KEY: "test-key",

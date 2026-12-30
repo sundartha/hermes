@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { seedState, OWNER_TEST_NUMBER } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { BOOTSTRAP_TENANT_ID, startInboundHarness } from "../helpers/inbound-router-harness.js";
 import * as utils from "../../src/utils/eingang.ts";
@@ -14,7 +14,7 @@ const AKTIVE_ANRUFZEILE_SQL = `SELECT c.started_at, c.answered_at, c.max_duratio
   FROM call c LEFT JOIN anruf_frist f ON f.call_id = c.id AND f.art = 'hoechstdauer' WHERE c.status = 'active'`;
 
 async function starteHermes(t) {
-  const srv = await starteHermesAufPglite({ seed: seedState() });
+  const srv = await starteHermesAufTestdatenbank({ seed: seedState() });
   t.after(() => srv.stop());
   return srv;
 }

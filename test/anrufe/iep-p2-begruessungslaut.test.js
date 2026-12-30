@@ -7,7 +7,7 @@ import { leseWav } from "../../scripts/iel-mess-audio.mjs";
 import { EL_BEGRUESSUNGSLAUT_PFAD } from "../../src/begriffe/anrufe.ts";
 import { config } from "../../src/config.ts";
 import { BASE_ENV, ROOT } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { gebauteKonfiguration } from "../gemeinsam/gebaute-konfiguration.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
@@ -161,7 +161,7 @@ test("IEP-P2c-A6: die Schranken beissen - vier verfaelschte Fassungen fallen an 
 });
 
 test("IEP-P2c-A7: der bestehende public-Mount liefert das Asset ohne jede Auth aus", async () => {
-  const srv = await starteHermesAufPglite();
+  const srv = await starteHermesAufTestdatenbank();
   try {
     const res = await abrufMitFrist(`${srv.localUrl}${EL_BEGRUESSUNGSLAUT_PFAD}`);
     assert.equal(res.status, HTTP_OK);

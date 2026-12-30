@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { seedCall, seedState } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mandantenTokenFuer } from "../gemeinsam/mandanten-token.js";
 
@@ -57,7 +57,7 @@ function werkzeugSeed() {
 }
 
 async function mitWerkzeugServer(tenantTokenRequired, run) {
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: { ...WERKZEUG_ENV, ELEVENLABS_TENANT_TOKEN_REQUIRED: String(tenantTokenRequired) },
     seed: werkzeugSeed(),
   });

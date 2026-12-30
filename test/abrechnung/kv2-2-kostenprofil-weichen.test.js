@@ -5,7 +5,7 @@ import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { starteErfolgreicheAttrappe } from "../gemeinsam/vorspann-fahrzeug.js";
 import { TELNYX_TEST_OWNER_NUMBER, placeCall, postTelnyxIncoming } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
 const HTTP_OK = 200;
 const EINGEHENDER_ANRUF = "CAkostenprofil";
@@ -14,7 +14,7 @@ const umgebung = {};
 
 before(async () => {
   umgebung.anbieter = await starteErfolgreicheAttrappe("kv22", [BOOTSTRAP_TENANT_ID]);
-  umgebung.srv = await starteHermesAufPglite({
+  umgebung.srv = await starteHermesAufTestdatenbank({
     env: { ...umgebung.anbieter.env, SKIP_TWILIO_SIGNATURE_CHECK: "true" },
     ownerNumber: TELNYX_TEST_OWNER_NUMBER,
   });

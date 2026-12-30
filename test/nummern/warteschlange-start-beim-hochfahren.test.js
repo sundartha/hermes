@@ -6,7 +6,7 @@ import { pgStartUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { starteHermesAufEchtemPostgres, starteHermesAufPostgresBisAustritt } from "../anrufe/hermes-mit-postgres.js";
 import { makeConfigOverrides } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { config } from "../../src/config.ts";
 import { createQueue } from "../../src/nummern/eingang.ts";
 
@@ -102,7 +102,7 @@ test(
   "K1b-M: memory startet ohne Datenbank, kein Verbindungsversuch, /healthz 200",
   { timeout: ZEITGRENZE_MS },
   async (t) => {
-    const srv = await starteHermesAufPglite({ env: { QUEUE_BACKEND: "memory", DATABASE_URL: UNERREICHBAR } });
+    const srv = await starteHermesAufTestdatenbank({ env: { QUEUE_BACKEND: "memory", DATABASE_URL: UNERREICHBAR } });
     t.after(() => srv.stop());
     assert.equal(await healthzStatus(srv), HTTP_OK);
     assert.ok(!srv.stdout.includes(ABBRUCH_MELDUNG));

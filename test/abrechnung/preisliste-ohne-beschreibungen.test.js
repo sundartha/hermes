@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { starteBetterStackAttrappe } from "../gemeinsam/better-stack-attrappe.mjs";
 import { LEERE_PREISLISTE } from "../gemeinsam/preisliste-saat.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { KOPFZEILE, sendeGanz, sendeNichtGefunden, starteTelnyxMitPreisliste } from "./preisliste-anbieter.js";
 
 const ZEITGRENZE = Object.freeze({ timeout: 120_000 });
@@ -32,7 +32,7 @@ async function starteMitListeVomAltenCode(t, sende) {
 }
 
 async function starteHermes(t, optionen) {
-  const srv = await starteHermesAufPglite(optionen);
+  const srv = await starteHermesAufTestdatenbank(optionen);
   t.after(() => srv.stop());
   await srv.hintergrund.abwarten();
   return srv;

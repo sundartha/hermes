@@ -9,7 +9,7 @@ import { CATALOG_SLUGS, PLAN_CATALOG } from "../../src/begriffe/plans.ts";
 import { NOT_PLACED } from "../../src/begriffe/failure-reason.ts";
 import { meldeBetreiberNotiz, meldeVollBefund } from "../../src/anrufe/eingang.ts";
 import { makeStripeStub } from "../helpers.js";
-import { makePgTestStore, starteHermesAufPgliteBisAbbruch } from "../pg-helpers.js";
+import { makePgTestStore, starteHermesAufTestdatenbankBisAbbruch } from "../pg-helpers.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { anrufLesungenBeobachten, ausfallSpeicher } from "../gemeinsam/ausfall-speicher.js";
 import { EINGANG_URL, fangeVorfaelle } from "../gemeinsam/vorfall-fang.js";
@@ -238,7 +238,7 @@ test("GP-P6: P6-3c ein unbekannter Lauf schliesst einen offenen Preis-Befund NIC
 });
 
 test("GP-P6: P6-4 Katalog-Slug ohne Price-Id -> Boot-Refusal VOR app.listen", async () => {
-  const { code, output } = await starteHermesAufPgliteBisAbbruch({
+  const { code, output } = await starteHermesAufTestdatenbankBisAbbruch({
     env: { PAYMENT_ENABLED: "false", STRIPE_BUSINESS_PRICE_ID: "" },
   });
   assert.equal(code, 1, `erwartet exit(1), Ausgabe:\n${output}`);

@@ -4,7 +4,7 @@ import { after, before, test } from "node:test";
 import { vorspannMandanten } from "../gemeinsam/vorspann-fahrzeug.js";
 import { mcpPost, readRpcMessage, seedState, startIdp, toolCall } from "../helpers.js";
 import { CONSULT_ON, httpToolsList, legacySnapshotPglite, NO_TENANT_SUBJECT, OAUTH_SUBJECT, oauthSnapshotPglite, stdioSnapshot } from "../mcp-draht-pfade.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
 const ZIEL = "+4915112340097";
 const SPIELRAUM = "bis 60 Euro";
@@ -28,7 +28,7 @@ let srv;
 before(async () => {
   idp = await startIdp();
   const { tenants, ...saat } = mandanten.saat;
-  srv = await starteHermesAufPglite({
+  srv = await starteHermesAufTestdatenbank({
     env: { MCP_AUTH: "oauth", OAUTH_ISSUER_URL: idp.issuer, MULTI_TENANT: "true", ...mandanten.env },
     seed: seedState({ ...saat, tenants: tenants.map((mandant) => ({ ...mandant, idpSubject: subjectVon(mandant) })) }),
   });

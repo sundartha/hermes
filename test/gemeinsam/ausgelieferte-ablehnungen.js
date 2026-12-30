@@ -6,7 +6,7 @@ import { preislisteSaat } from "./preisliste-saat.js";
 import { captureToolHandlers } from "./werkzeug-registrierung.js";
 import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 import { vorspannMandantenUmgebung } from "./vorspann-fahrzeug.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
 const HTTP_OK = 200;
 const HTTP_BAD_REQUEST = 400;
@@ -135,7 +135,7 @@ const pgGateSeed = (faelle) =>
 
 export async function gateRejectionTextsAufPglite() {
   const mandanten = GATE_CASES.map((_, index) => tenantIdOf(index));
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     seed: pgGateSeed(GATE_CASES),
     vorStart: preislisteSaat(PREISE_USA_UND_DEUTSCHLAND),
     env: { ...GATE_SERVER_ENV, ...vorspannMandantenUmgebung(mandanten) },

@@ -5,7 +5,7 @@ import { OWNER_TEST_FIRST_NAME, nowSeconds, seedState } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { stoereDatenbank, sucheUeberAlleKunden } from "../gemeinsam/datenbank-stoerung.js";
 import { vorspannMandanten } from "../gemeinsam/vorspann-fahrzeug.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { calleeVon, elVon, makeTelnyxSigner, meldePfad, neueAnrufNummer, starteAnruf, starteAttrappe, verbindungen, vorspannUmgebung } from "./el-bein-attrappe.js";
 
 const START = { timeout: 120_000 };
@@ -23,7 +23,7 @@ before(async () => {
   umgebung.mandanten = vorspannMandanten({ kennung: "bestaetigt", anzahl: MANDANTEN_ANZAHL, angaben: { ownerName: "Jonas Beispiel", firstName: OWNER_TEST_FIRST_NAME } });
   umgebung.attrappe = await starteAttrappe();
   umgebung.signer = makeTelnyxSigner();
-  umgebung.srv = await starteHermesAufPglite({
+  umgebung.srv = await starteHermesAufTestdatenbank({
     env: {
       ...vorspannUmgebung({ attrappe: umgebung.attrappe, signer: umgebung.signer, publicUrl: "https://agent.test", kennung: "9467" }),
       ...umgebung.mandanten.env,
