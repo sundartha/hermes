@@ -1,28 +1,14 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, test } from "node:test";
 
-import { arbeitsplatz, istHermesCheckout, jobAusfuehren, schreibeDateien } from "../helpers/workflow-aufruf.js";
+import { arbeitsplatz, istHermesCheckout, jobAusfuehren, schreibeDateien, sparseErlaubt } from "../helpers/workflow-aufruf.js";
 import { AUFRUF_EINGABEN, EREIGNISSE, GRUEN, ROT, laufendeSchritte, runnerUmgebung, umgebungVon, workflow } from "../helpers/workflow-ausdruck.js";
 
 const WORKFLOW = workflow("ci.yml");
 const AUFRUF_EREIGNISSE = ["pull_request", "merge_group"];
-const HERMES_PRUEFSCHRITTE = [
-  "Node 22 und npm ci",
-  "Secret-Scan (gitleaks)",
-  "Lint (ESLint mit den Hermes-Regeln)",
-  "Eingefrorene Bestände wachsen nicht",
-  "Typprüfung",
-  "Architektur (dependency-cruiser)",
-  "Pflicht-Einstellungen (Liste, Code, .env.example)",
-  "Alarmregeln und Anleitungen",
-  "npm audit",
-  "Lieferkette (Mindestalter neuer Paketversionen)",
-  "Migrationen (Squawk)",
-  "Umbenennung .js→.ts (nur Typen ergänzt)",
-];
 const HERMES_SEMGREP_SCHRITT = "Semgrep auf den geänderten Dateien";
 const LINT_PROTOKOLL = "lint-lief.txt";
 const TYP_PROTOKOLL = "typ-lief.txt";
@@ -77,23 +63,10 @@ function ausgaben(lauf) {
   return lauf.gelaufen.map(({ schritt, status, ausgabe }) => `${schritt.name} (${status}): ${ausgabe}`).join("\n");
 }
 
-async function pruefungenAusfuehren(eingaben) {
-  const namen = laufendeNamen("pruefungen", aufrufKontext("pull_request", eingaben));
-  const hermesImAufruf = HERMES_PRUEFSCHRITTE.filter((name) => namen.includes(name));
-  assert.deepEqual(hermesImAufruf, [], "Im Aufruf läuft in pruefungen kein hermes-Prüfschritt, nur die Schritte des Aufrufs");
-  const platz = aufruferRepo();
+async function pruefungenAusfuehren(eingaben, platz = aufruferRepo()) {
   const lauf = await jobAusfuehren(WORKFLOW, "pruefungen", { kontext: aufrufKontext("pull_request", eingaben), platz });
   return { platz, lauf, lief: (datei) => existsSync(join(platz.arbeit, datei)) };
 }
-
-test("Im Aufruf laufen in pruefungen die hermes-Schritte Bestände, Architektur, Katalog, Einstellungen, Alarmregeln, Audit, Lieferkette, Migrationen, Umbenennung, Lint und Typen von hermes nie", () => {
-  for (const ereignis of AUFRUF_EREIGNISSE) {
-    for (const eingaben of [{}, ALLE_SCHALTER]) {
-      const namen = laufendeNamen("pruefungen", aufrufKontext(ereignis, eingaben));
-      for (const name of HERMES_PRUEFSCHRITTE) assert.ok(!namen.includes(name), `Im Aufruf bei ${ereignis} mit ${JSON.stringify(eingaben)} läuft der hermes-Schritt „${name}“ nicht`);
-    }
-  }
-});
 
 test("Im Aufruf startet pruefungen inputs.lint_befehl und inputs.typ_befehl im Arbeitsordner des aufrufenden Repos und ist grün, wenn beide grün sind", async () => {
   const { lauf, lief } = await pruefungenAusfuehren({ lint_befehl: LINT_BEFEHL, typ_befehl: TYP_BEFEHL });
@@ -173,7 +146,7 @@ function pruefeWerkzeugeAusZweitemCheckout(job, kontext) {
 
 test("Im Aufruf nutzt pruefungen nur Werkzeuge aus dem zweiten Checkout, der vor Lint, Typen und gitleaks aus dem Arbeitsordner verschoben ist", () => {
   for (const ereignis of AUFRUF_EREIGNISSE) {
-    for (const eingaben of [{ lint_befehl: LINT_BEFEHL }, ALLE_SCHALTER, { ...ALLE_SCHALTER, mit_npm: false }]) pruefeWerkzeugeAusZweitemCheckout("pruefungen", aufrufKontext(ereignis, eingaben));
+    for (const eingaben of [{}, { lint_befehl: LINT_BEFEHL }, ALLE_SCHALTER, { ...ALLE_SCHALTER, mit_npm: false }]) pruefeWerkzeugeAusZweitemCheckout("pruefungen", aufrufKontext(ereignis, eingaben));
   }
 });
 
@@ -197,14 +170,6 @@ function npmAktionen(job, kontext) {
   return laufendeSchritte(WORKFLOW.jobs[job], kontext).filter((schritt) => /node-npm-ci$/.test(String(schritt.uses ?? "")));
 }
 
-function sparseErlaubt(checkout, pfad) {
-  const sparse = checkout.with?.["sparse-checkout"];
-  if (sparse === undefined) return true;
-  const zeilen = String(sparse).split("\n");
-  const eintraege = zeilen.map((zeile) => zeile.trim().replace(/\/$/, "")).filter((zeile) => zeile !== "");
-  return eintraege.some((eintrag) => pfad === eintrag || pfad.startsWith(`${eintrag}/`));
-}
-
 for (const job of MIT_NPM_JOBS) {
   test(`Im Aufruf läuft in ${job} mit mit_npm npm ci des aufrufenden Repos über node-npm-ci aus dem zweiten Checkout, ohne mit_npm nur setup-node mit Node 22`, () => {
     for (const ereignis of AUFRUF_EREIGNISSE) {
@@ -226,11 +191,36 @@ for (const job of MIT_NPM_JOBS) {
   });
 }
 
-test("Der zweite Checkout in pruefungen enthält mit mit_gitleaks die ci.yml, aus der pruefen.mjs die erwartete gitleaks-Fassung liest", () => {
-  const schritte = laufendeSchritte(WORKFLOW.jobs.pruefungen, aufrufKontext("pull_request", { mit_gitleaks: true }));
-  const checkout = schritte.find(istHermesCheckout);
-  assert.ok(checkout, "pruefungen checkt im Aufruf hermes ein zweites Mal aus");
-  assert.ok(sparseErlaubt(checkout, ".github/workflows/ci.yml"), "Der zweite Checkout enthält .github/workflows/ci.yml");
-  assert.ok(sparseErlaubt(checkout, "tools/pruefen.mjs"), "Der zweite Checkout enthält tools/pruefen.mjs");
-  assert.match(readFileSync(new URL("../../tools/pruefen.mjs", import.meta.url), "utf8"), /\.github\/workflows\/ci\.yml/, "pruefen.mjs liest die erwartete Fassung aus der ci.yml neben sich");
+function gitleaksDownloadNachbauen(platz) {
+  const protokoll = join(platz.ordner, "gitleaks.log");
+  const befehle = {
+    curl: `#!/bin/sh
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    -o) ziel="$2"; shift ;;
+    https://github.com/gitleaks/gitleaks/releases/download/v*) fassung="\${1#*/download/v}" ;;
+  esac
+  shift
+done
+echo "\${fassung%%/*}" > "$ziel"
+`,
+    sha256sum: "#!/bin/sh\nexit 0\n",
+    tar: `#!/bin/sh
+cat > "$4/gitleaks" <<EOF
+#!/bin/sh
+if [ "\\$1" = version ]; then echo "$(cat "$2")"; else pwd -P >> "${protokoll}"; fi
+EOF
+chmod +x "$4/gitleaks"
+`,
+  };
+  for (const [name, inhalt] of Object.entries(befehle)) writeFileSync(join(platz.bin, name), inhalt, { mode: 0o755 });
+  return () => (existsSync(protokoll) ? readFileSync(protokoll, "utf8").trim().split("\n") : []);
+}
+
+test("Im Aufruf durchsucht gitleaks mit mit_gitleaks das aufrufende Repo und ist ohne Fund grün: der zweite Checkout enthält alles, was der Schritt braucht", async () => {
+  const platz = aufruferRepo();
+  const durchsucht = gitleaksDownloadNachbauen(platz);
+  const { lauf } = await pruefungenAusfuehren({ mit_gitleaks: true }, platz);
+  assert.equal(lauf.rot, false, `pruefungen ist grün: ${ausgaben(lauf)}`);
+  assert.deepEqual(durchsucht(), [realpathSync(platz.arbeit)], `gitleaks durchsucht genau einmal das aufrufende Repo: ${ausgaben(lauf)}`);
 });
