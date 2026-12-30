@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { mandantVon, starteHermes } from "../helpers/willkommensmail-ablauf.js";
 
 const ZEITGRENZE_MS = 120_000;
+const VOR_DEM_NAECHSTEN_VERSUCH_MIN = 4;
 const NACH_DER_RESERVIERUNG_MIN = 6;
 const KURZ_VOR_DER_STUNDE_MIN = 59;
 const BIS_UEBER_DIE_STUNDE_MIN = 2;
@@ -24,11 +25,17 @@ test("Lehnt der Mailanbieter ab, gelingt die Anmeldung ohne auf ihn zu warten, u
   assert.deepEqual(empfaenger(hermes.brevo), []);
 
   hermes.brevo.lehntAb = false;
-  for (let lauf = 0; lauf < 2; lauf += 1) {
-    hermes.zeitVergeht(NACH_DER_RESERVIERUNG_MIN);
-    await hermes.kundenmailLauf();
-  }
-  assert.deepEqual(empfaenger(hermes.brevo), [[ANNA.email]]);
+  hermes.zeitVergeht(VOR_DEM_NAECHSTEN_VERSUCH_MIN);
+  await hermes.kundenmailLauf();
+  assert.equal(hermes.brevo.anfragen, 1, "nach 4 Minuten versucht Hermes es noch nicht wieder");
+
+  hermes.zeitVergeht(NACH_DER_RESERVIERUNG_MIN - VOR_DEM_NAECHSTEN_VERSUCH_MIN);
+  await hermes.kundenmailLauf();
+  assert.deepEqual(empfaenger(hermes.brevo), [[ANNA.email]], "nach 6 Minuten ist die Mail da");
+
+  hermes.zeitVergeht(NACH_DER_RESERVIERUNG_MIN);
+  await hermes.kundenmailLauf();
+  assert.deepEqual(empfaenger(hermes.brevo), [[ANNA.email]], "ein späterer Lauf schickt keine zweite Mail");
 });
 
 test("Ohne eingerichteten Mailversand gelingt die Anmeldung, und die Willkommensmail kommt genau einmal, sobald er eingerichtet ist", { timeout: ZEITGRENZE_MS }, async (t) => {
