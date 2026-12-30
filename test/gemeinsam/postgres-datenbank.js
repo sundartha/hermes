@@ -1,10 +1,15 @@
+import { readFileSync } from "node:fs";
 import pg from "pg";
 
 import { monotonMs } from "../../src/utils/zeitquelle.ts";
-import { adresseFuer, mitVerbindung, POSTGRES_VARIABLE, resteEinmalLoeschen } from "./echtes-postgres.js";
 import { SYSTEM_LESER } from "./system-leser.js";
-import { datenbankLoeschenWennFrei, nameMitProzess, rolleLoeschenWennFrei, unterSperre } from "./testdatenbank-namen.js";
+import { datenbankLoeschenWennFrei, nameMitProzess, resteLoeschen, rolleLoeschenWennFrei, unterSperre } from "./testdatenbank-namen.js";
 
+export const POSTGRES_VARIABLE = "HERMES_TEST_POSTGRES_URL";
+const OHNE_POSTGRES = `kein Postgres, übersprungen (${POSTGRES_VARIABLE} fehlt)`;
+const SQUAWK = readFileSync(new URL("../../tools/basis/squawk.toml", import.meta.url), "utf8");
+const HAUPTVERSION = /^pg_version = "(\d+)\./m;
+const aufgeraeumt = new Map();
 const { Client } = pg;
 const { arrayParser, builtins } = pg.types;
 const BYTEA_KENNUNG = "\\x";
@@ -41,6 +46,79 @@ const LESEROLLE = "kennzahlen_leser";
 const NICHTS_TUN = "DO $hermes$ BEGIN END $hermes$";
 const ZAEHLT_ALS_AENDERUNG = new Set(["INSERT", "UPDATE", "DELETE", "COPY", "MERGE"]);
 const FELDTYPEN_DER_LISTEN = "SELECT typarray::int AS liste, oid::int AS element FROM pg_type WHERE typarray <> 0";
+
+export function hauptversionLautSquawk() {
+  return Number(HAUPTVERSION.exec(SQUAWK)[1]);
+}
+
+async function verbunden(adresse) {
+  const verbindung = new Client({ connectionString: adresse });
+  verbindung.on("error", () => undefined);
+  await verbindung.connect();
+  return verbindung;
+}
+
+export async function mitVerbindung(adresse, arbeit) {
+  const verbindung = await verbunden(adresse);
+  try {
+    return await arbeit(verbindung);
+  } finally {
+    await verbindung.end();
+  }
+}
+
+function resteEinmalLoeschen(adresse) {
+  if (!aufgeraeumt.has(adresse)) aufgeraeumt.set(adresse, mitVerbindung(adresse, resteLoeschen));
+  return aufgeraeumt.get(adresse);
+}
+
+export function adresseFuer(adresse, datenbank) {
+  const url = new URL(adresse);
+  url.pathname = `/${datenbank}`;
+  return url.href;
+}
+
+async function aufraeumen(verwaltung, offene, datenbank) {
+  await Promise.allSettled(offene.map((verbindung) => verbindung.end()));
+  try {
+    await verwaltung.query(`DROP DATABASE IF EXISTS ${datenbank} WITH (FORCE)`);
+  } finally {
+    await verwaltung.end();
+  }
+}
+
+export function adresseOderUeberspringen(t) {
+  const adresse = process.env[POSTGRES_VARIABLE];
+  if (adresse) return adresse;
+  t.diagnostic(OHNE_POSTGRES);
+  t.skip(OHNE_POSTGRES);
+  return null;
+}
+
+export async function echteDatenbank(t) {
+  const adresse = adresseOderUeberspringen(t);
+  if (!adresse) return null;
+  await resteEinmalLoeschen(adresse);
+  const verwaltung = await verbunden(adresse);
+  const datenbank = nameMitProzess("test");
+  try {
+    await verwaltung.query(`CREATE DATABASE ${datenbank}`);
+  } catch (fehler) {
+    await verwaltung.end();
+    throw fehler;
+  }
+  const offene = [];
+  t.after(() => aufraeumen(verwaltung, offene, datenbank));
+  const eigene = adresseFuer(adresse, datenbank);
+  return {
+    adresse: eigene,
+    async verbinden() {
+      const verbindung = await verbunden(eigene);
+      offene.push(verbindung);
+      return verbindung;
+    },
+  };
+}
 
 function adresseLesen() {
   const adresse = process.env[POSTGRES_VARIABLE];
@@ -410,10 +488,12 @@ async function verbinden(adresse) {
 
 const UHR_ABWEICHUNG_MS = 50;
 
+export const echteZeitMs = () => performance.timeOrigin + monotonMs();
+
 function uhrFuerHermes(jetzt) {
   const gestellt = new WeakSet();
   return async function hermesVerbindungUhrStellen(verbindung, senden) {
-    const verstellt = Math.abs(jetzt() - (performance.timeOrigin + monotonMs())) > UHR_ABWEICHUNG_MS;
+    const verstellt = Math.abs(jetzt() - echteZeitMs()) > UHR_ABWEICHUNG_MS;
     if (!verstellt && !gestellt.has(verbindung)) return;
     const zeit = verstellt ? new Date(jetzt()).toISOString() : "";
     if (verstellt) gestellt.add(verbindung);

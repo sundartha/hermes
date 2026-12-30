@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { mitVerbindung } from "../gemeinsam/echtes-postgres.js";
+import { mitVerbindung } from "../gemeinsam/postgres-datenbank.js";
 import { warteAuf } from "../gemeinsam/instanz-ausgabe.js";
 import { verlangeEingestelltenKunden } from "../gemeinsam/kundenregel.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";

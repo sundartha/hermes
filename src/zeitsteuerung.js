@@ -12,7 +12,6 @@ const FRISTEN_LAUF_NAME = "fristen";
 const RETENTION_SWEEP_INTERVAL_MS = RETENTION_SWEEP_INTERVAL_HOURS * MINUTES_PER_HOUR * MS_PER_MINUTE;
 
 export async function starteAufbewahrung(aufraeumen, zeitplan) {
-  await aufraeumen();
   await zeitplan.plane(RETENTION_SWEEP_NAME, RETENTION_SWEEP_INTERVAL_MS, aufraeumen);
 }
 

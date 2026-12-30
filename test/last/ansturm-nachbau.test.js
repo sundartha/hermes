@@ -54,9 +54,8 @@ test("Ansturm im Nachbau: 3 Käufer kaufen bei zwei Hermes und einer Datenbank i
     assert.deepEqual({ antwortende: instanzen.length, ersatzKenntHermesUnterDerselbenAdresse }, { antwortende: 2, ersatzKenntHermesUnterDerselbenAdresse: true }, `/healthz nannte die Instanzen ${instanzen.join(", ")}`);
   });
 
-  await t.test("beide Server wissen, dass sie zu zweit sind, und teilen sich wie in der Produktion eine Warteschlange in der Datenbank", () => {
-    const einstellungen = beobachtung.server.map(({ umgebung: { SERVER_INSTANCES, QUEUE_BACKEND } }) => ({ SERVER_INSTANCES, QUEUE_BACKEND }));
-    assert.deepEqual(einstellungen, [{ SERVER_INSTANCES: "2", QUEUE_BACKEND: "pgboss" }, { SERVER_INSTANCES: "2", QUEUE_BACKEND: "pgboss" }]);
+  await t.test("beide Server teilen sich wie in der Produktion eine Warteschlange in der Datenbank", () => {
+    assert.deepEqual(beobachtung.server.map(({ umgebung }) => umgebung.QUEUE_BACKEND), ["pgboss", "pgboss"]);
   });
 
   await t.test("alle 3 kommen in ihrem Konto an, und weder Hermes noch der Ersatz-Server weist dabei etwas ab", () => {

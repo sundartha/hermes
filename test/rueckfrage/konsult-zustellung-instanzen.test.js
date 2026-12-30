@@ -5,7 +5,7 @@ import test from "node:test";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { setzeFrist } from "../gemeinsam/frist-setzen.js";
 import { gemeinsameAbfragenMelden } from "../gemeinsam/gemeinsame-abfrage-gemeldet.js";
-import { POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
+import { POSTGRES_VARIABLE } from "../gemeinsam/postgres-datenbank.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { sperrAenderungen } from "../gemeinsam/sperr-aenderungen.js";
 import { postgresAenderungen, postgresVorhanden, seedeMandant, starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";

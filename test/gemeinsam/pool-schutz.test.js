@@ -15,7 +15,7 @@ import { hauptPoolAus, poolAufPglite } from "../abrechnung/server-mit-testdatenb
 import { ROOT } from "../helpers.js";
 import { kindUmgebung } from "./kind-umgebung.mjs";
 import { neuePglite } from "../pglite-helfer.js";
-import { echteDatenbank } from "./echtes-postgres.js";
+import { echteDatenbank } from "./postgres-datenbank.js";
 import { fehlerausgabeVon } from "./fehlerausgabe.js";
 import { webLoginBasisKonfiguration } from "./web-login-konfiguration.js";
 import { oeffneSpeicherAn } from "./speicher-oeffnen.js";

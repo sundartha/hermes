@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { externalIp } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { uhrAnhalten } from "../helpers/test-uhr.js";
 
 const EXTERNAL_IP = externalIp();
 const LIMIT = 3;
@@ -55,6 +56,33 @@ test("Rate-Limiting: Loopback-Socket mit X-Forwarded-For ist NICHT ausgenommen (
       statuses.push(res.status);
     }
     assert.deepEqual(statuses, [200, 200, 200, 429]);
+  } finally {
+    await srv.stop();
+  }
+});
+
+const rufeAufVon = (srv, adresse) => abrufMitFrist(`${srv.localUrl}/healthz`, { headers: { "X-Forwarded-For": adresse } });
+
+test("Ohne eigene Einstellung beantwortet ein Server je Absender 60 Aufrufe in der Minute, der 61. bekommt 429 mit Retry-After, und ein anderer Absender kommt weiter durch", async () => {
+  const srv = await starteHermesAufPglite({ env: { RATE_LIMIT_PER_MIN: undefined } });
+  try {
+    await uhrAnhalten(srv);
+    const antworten = [];
+    for (let aufruf = 1; aufruf <= 61; aufruf += 1) antworten.push(await rufeAufVon(srv, "203.0.113.60"));
+    const andererAbsender = await rufeAufVon(srv, "203.0.113.61");
+
+    assert.deepEqual(antworten.map(({ status }) => status), [...Array(60).fill(200), 429]);
+    assert.equal(antworten[60].headers.get("retry-after"), "60", "die Uhr steht, also ist die ganze Minute offen");
+    assert.equal(andererAbsender.status, 200);
+  } finally {
+    await srv.stop();
+  }
+});
+
+test("Mit RATE_LIMIT_PER_MIN=0 weist Hermes schon den ersten Aufruf eines Absenders mit 429 ab", async () => {
+  const srv = await starteHermesAufPglite({ env: { RATE_LIMIT_PER_MIN: "0" } });
+  try {
+    assert.equal((await rufeAufVon(srv, "203.0.113.62")).status, 429);
   } finally {
     await srv.stop();
   }

@@ -17,7 +17,6 @@ const BESUCHER = { "CF-Connecting-IP": "203.0.113.1" };
 
 const BREMSE_ENV = {
   RATE_LIMIT_PER_MIN: String(ANFRAGEN_JE_MINUTE),
-  SERVER_INSTANCES: "1",
 };
 
 const ruftAuf = (srv) => abrufMitFrist(`${srv.localUrl}/healthz`, { headers: BESUCHER });

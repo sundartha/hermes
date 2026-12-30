@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import pg from "pg";
 
-import { POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
+import { POSTGRES_VARIABLE } from "../gemeinsam/postgres-datenbank.js";
 import { OTLP_MESSWERTE_TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
 import { exporteAbJetzt, startEmpfaenger } from "../gemeinsam/otlp-empfaenger.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";

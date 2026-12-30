@@ -6,7 +6,7 @@ import { CONSULT_STATUS } from "../../src/begriffe/rueckfrage.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { LEBENSZEICHEN_FRIST_S } from "../../src/begriffe/speicher.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
+import { POSTGRES_VARIABLE } from "../gemeinsam/postgres-datenbank.js";
 import { gemeinsameAbfragenMelden } from "../gemeinsam/gemeinsame-abfrage-gemeldet.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { postgresAenderungen, postgresVorhanden, starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";

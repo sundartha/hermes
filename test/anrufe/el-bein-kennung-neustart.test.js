@@ -5,7 +5,7 @@ import pg from "pg";
 
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
-import { POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
+import { POSTGRES_VARIABLE } from "../gemeinsam/postgres-datenbank.js";
 import { sperrAenderungen } from "../gemeinsam/sperr-aenderungen.js";
 import { BOOTSTRAP_TENANT_ID, warteBis } from "../pg-helpers.js";
 import { postgresAenderungen, starteHermesAufEchtemPostgres } from "./hermes-mit-postgres.js";

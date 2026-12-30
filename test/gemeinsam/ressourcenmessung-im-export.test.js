@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { startServer } from "../helpers.js";
 import { warteBis } from "../pg-helpers.js";
 import { starteTelemetrie } from "../../src/utils/telemetrie.ts";
-import { echteDatenbank } from "./echtes-postgres.js";
+import { echteDatenbank } from "./postgres-datenbank.js";
 import { pgStartUmgebung } from "./pg-start-umgebung.js";
 import { messwerte, startEmpfaenger, warteAufExport, wert } from "./otlp-empfaenger.js";
 

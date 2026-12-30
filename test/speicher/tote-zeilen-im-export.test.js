@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { adresseFuer, mitVerbindung, POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
+import { adresseFuer, mitVerbindung, POSTGRES_VARIABLE } from "../gemeinsam/postgres-datenbank.js";
 import { merkmaleVon, punkteVon, starteExport, zahl } from "../gemeinsam/tageszahlen-export.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 

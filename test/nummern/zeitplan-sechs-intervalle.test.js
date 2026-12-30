@@ -10,7 +10,7 @@ import { config } from "../../src/config.ts";
 import { makeConfigOverrides } from "../helpers.js";
 import { starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { mitVerbindung } from "../gemeinsam/echtes-postgres.js";
+import { mitVerbindung } from "../gemeinsam/postgres-datenbank.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { webLoginBasisKonfiguration } from "../gemeinsam/web-login-konfiguration.js";
 
@@ -22,7 +22,7 @@ const VIERTELSTUNDE_MS = 15 * MINUTE_MS;
 const STUNDE_MS = 60 * MINUTE_MS;
 const SECHS_STUNDEN_MS = 6 * STUNDE_MS;
 const TAG_MS = 24 * STUNDE_MS;
-const TAKT_JE_ZEITPLAN = { abgleich: STUNDE_MS, "abgleich-nummern": TAG_MS, "konto-loeschen": TAG_MS, kundenmail: MINUTE_MS, kundenwunsch: TAG_MS, "stripe-offen": MINUTE_MS, widerruf: VIERTELSTUNDE_MS };
+const TAKT_JE_ZEITPLAN = { abgleich: STUNDE_MS, "abgleich-nummern": TAG_MS, "cookie-protokoll": TAG_MS, "konto-loeschen": TAG_MS, kundenmail: MINUTE_MS, kundenwunsch: TAG_MS, "stripe-offen": MINUTE_MS, widerruf: VIERTELSTUNDE_MS };
 
 function aufzeichnung() {
   const plaene = [];
@@ -57,12 +57,12 @@ async function webLogin(zeitplan, billing) {
   }
 }
 
-test("Sechs-Intervalle-1: auch mit PAYMENT_ENABLED=false meldet das Web-Login seine Sweeps, den stuendlichen Abgleich, den Tageslauf abgleich-nummern und die Session-Aufbewahrung an, den Abgleich mit Takt 1 Stunde, den Tageslauf und das Loeschen alter Kundenwuensche mit 24 Stunden, den Widerruf-Nachlauf mit 15 Minuten, den Versand der Kundenmails und das Nachholen offener Stripe-Kunden mit 1 Minute, die uebrigen mit 6 Stunden", async () => {
+test("Sechs-Intervalle-1: auch mit PAYMENT_ENABLED=false meldet das Web-Login seine Sweeps, den stuendlichen Abgleich, den Tageslauf abgleich-nummern und die Session-Aufbewahrung an, den Abgleich mit Takt 1 Stunde, den Tageslauf und das Loeschen alter Kundenwuensche und alter Cookie-Entscheidungen mit 24 Stunden, den Widerruf-Nachlauf mit 15 Minuten, den Versand der Kundenmails und das Nachholen offener Stripe-Kunden mit 1 Minute, die uebrigen mit 6 Stunden", async () => {
   const zeitplan = aufzeichnung();
   await webLogin(zeitplan, { paymentEnabled: false });
   assert.deepEqual(
     zeitplan.plaene.map((p) => p.name).sort(),
-    ["abgleich", "abgleich-nummern", "contract-end", "konto-loeschen", "kundenmail", "kundenwunsch", "session-aufbewahrung", "stripe-offen", "widerruf"],
+    ["abgleich", "abgleich-nummern", "contract-end", "cookie-protokoll", "konto-loeschen", "kundenmail", "kundenwunsch", "session-aufbewahrung", "stripe-offen", "widerruf"],
     "der stuendliche Abgleich und der Tageslauf abgleich-nummern muessen auch mit PAYMENT_ENABLED=false geplant sein",
   );
   for (const p of zeitplan.plaene) assert.equal(p.intervallMs, TAKT_JE_ZEITPLAN[p.name] ?? SECHS_STUNDEN_MS, p.name);
@@ -75,6 +75,7 @@ test("Sechs-Intervalle-2: mit aktiver Zahlung kommen der stuendliche Abgleich mi
     "abgleich",
     "abgleich-nummern",
     "contract-end",
+    "cookie-protokoll",
     "konto-loeschen",
     "kundenmail",
     "kundenwunsch",
@@ -95,7 +96,7 @@ test("Sechs-Intervalle-3: scheitert ein Sweep, nennt der Zeitplan ihn mit seinem
     const zeilen = fehler.mock.calls.map((a) => a.arguments.join(" "));
     assert.deepEqual(
       zeilen.sort(),
-      ["[abgleich-nummern] kaputt", "[abgleich] kaputt", "[contract-end] kaputt", "[konto-loeschen] kaputt", "[kundenmail] kaputt", "[kundenwunsch] kaputt", "[stripe-offen] kaputt", "[widerruf] kaputt"],
+      ["[abgleich-nummern] kaputt", "[abgleich] kaputt", "[contract-end] kaputt", "[cookie-consent] kaputt", "[konto-loeschen] kaputt", "[kundenmail] kaputt", "[kundenwunsch] kaputt", "[stripe-offen] kaputt", "[widerruf] kaputt"],
     );
   } finally {
     fehler.mock.restore();

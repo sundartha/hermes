@@ -3,7 +3,7 @@ import { once } from "node:events";
 import { test } from "node:test";
 
 import { adminAdresse, starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
-import { mitVerbindung } from "../gemeinsam/echtes-postgres.js";
+import { mitVerbindung } from "../gemeinsam/postgres-datenbank.js";
 import { hintergrundDesKindes, speicherSpitzeDesKindes } from "../gemeinsam/kind-fragen.js";
 import { starteNachbau } from "../gemeinsam/nachbau.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";

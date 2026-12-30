@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { lesenDesAnrufs, stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 import { nowSeconds } from "../helpers.js";
-import { POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
+import { POSTGRES_VARIABLE } from "../gemeinsam/postgres-datenbank.js";
 import { BOOTSTRAP_TENANT_ID, warteBis } from "../pg-helpers.js";
 import { postgresAenderungen } from "./hermes-mit-postgres.js";
 import { mitInstanzenAufEchtemPostgres } from "./instanzen-auf-echtem-postgres.js";

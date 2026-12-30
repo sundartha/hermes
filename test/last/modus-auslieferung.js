@@ -69,7 +69,7 @@ function laufendeInstanzen(uhr, deploys, { alteMs = 0 }) {
 function gemeldeteGrenzen({ werte }) {
   const eigene = Object.fromEntries(GEMELDETE_WERTE.map((name) => [name, Number(werte[name])]));
   const MINUTEN_STARTER = werte.MINUTEN_STARTER.split(",").map(Number);
-  return { ...WIRKSAM, ...eigene, MINUTEN_STARTER, SERVER_INSTANCES: Number(werte.SERVER_INSTANCES ?? 1) };
+  return { ...WIRKSAM, ...eigene, MINUTEN_STARTER };
 }
 
 function baueStagingAntwort({ uhr, lage, commit, status = () => undefined }) {

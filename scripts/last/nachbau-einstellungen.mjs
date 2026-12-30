@@ -82,7 +82,7 @@ const ERFUNDENE_ZUGAENGE = Object.freeze({
 
 const mailversandUeber = (ersatz) => ({ BREVO_API_BASE: ersatz, BREVO_API_KEY: ERSATZ_ZUGANG, MAIL_FROM: "hermes@last.invalid" });
 
-const serverImVerbund = ({ anzahl, nummer }) => ({ SERVER_INSTANCES: String(anzahl), QUEUE_BACKEND: "pgboss", RENDER_INSTANCE_ID: `nachbau-${nummer}` });
+const serverImVerbund = ({ nummer }) => ({ QUEUE_BACKEND: "pgboss", RENDER_INSTANCE_ID: `nachbau-${nummer}` });
 
 const servermeldungenAn = (url) => ({ METRIKEN_OTLP_URL: url, METRIKEN_OTLP_TOKEN: OTLP_MESSWERTE_TOKEN });
 

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import pg from "pg";
 import test from "node:test";
 
-import { POSTGRES_VARIABLE } from "./echtes-postgres.js";
+import { POSTGRES_VARIABLE } from "./postgres-datenbank.js";
 import { pgStartUmgebung } from "./pg-start-umgebung.js";
 import { skriptLauf } from "./skript-lauf.js";
 import { echteDatenbankMitRolle } from "./test-rolle.js";

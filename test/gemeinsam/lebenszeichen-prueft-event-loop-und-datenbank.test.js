@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import net from "node:net";
 import pg from "pg";
 import { echtWarten } from "../echt-warten.js";
-import { POSTGRES_VARIABLE, echteDatenbank } from "./echtes-postgres.js";
+import { POSTGRES_VARIABLE, echteDatenbank } from "./postgres-datenbank.js";
 import {
   antwortetMit,
   lebenszeichenZeilen,

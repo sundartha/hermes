@@ -3,7 +3,7 @@ import { spawn } from "node:child_process";
 import test from "node:test";
 
 import { LEITUNGSPLATZ_DB_FRIST_MS } from "../../src/begriffe/speicher.ts";
-import { mitVerbindung } from "./echtes-postgres.js";
+import { mitVerbindung } from "./postgres-datenbank.js";
 import { starteWeiche } from "./einfrierbare-leitung.js";
 import { pgStartUmgebung } from "./pg-start-umgebung.js";
 import { echteDatenbankMitRolle } from "./test-rolle.js";

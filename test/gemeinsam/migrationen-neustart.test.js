@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { startServerExpectExit } from "../helpers.js";
-import { echteDatenbank } from "./echtes-postgres.js";
+import { echteDatenbank } from "./postgres-datenbank.js";
 import { mitGestartetemHermes, pgStartUmgebung } from "./pg-start-umgebung.js";
 
 const ZEITGRENZE_MS = 90_000;

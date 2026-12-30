@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { config } from "../../src/config.ts";
 import { START_ROUTINE, START_SPERRE_NAMENSRAUM } from "../../src/begriffe/speicher.ts";
-import { echteDatenbank } from "../gemeinsam/echtes-postgres.js";
+import { echteDatenbank } from "../gemeinsam/postgres-datenbank.js";
 import { fehlerausgabeVonAsync } from "../gemeinsam/fehlerausgabe.js";
 import { pgSpeicherKonfiguration } from "../gemeinsam/pg-start-umgebung.js";
 

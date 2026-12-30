@@ -9,7 +9,7 @@ import { anbieterStoerung } from "../../scripts/ausfallproben/proben/anbieter-st
 import { SCHWELLEN } from "../../scripts/ausfallproben/schwellen.mjs";
 import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
 import { AUSFALLPROBE_MARKER } from "../gemeinsam/erfundene-geheimnisse.js";
-import { POSTGRES_VARIABLE, echteDatenbank, mitVerbindung } from "../gemeinsam/echtes-postgres.js";
+import { POSTGRES_VARIABLE, echteDatenbank, mitVerbindung } from "../gemeinsam/postgres-datenbank.js";
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const SCHWELLE_MS = 2000;

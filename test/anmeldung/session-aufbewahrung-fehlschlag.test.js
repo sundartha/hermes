@@ -1,12 +1,10 @@
 import { test, mock } from "node:test";
 import assert from "node:assert/strict";
-import { EventEmitter } from "node:events";
 import express from "express";
 import { wireWebLogin } from "../../src/wiring/web-login.js";
-import { makePgTestStore, warteBis } from "../pg-helpers.js";
+import { makePgTestStore } from "../pg-helpers.js";
 import { webLoginBasisKonfiguration } from "../gemeinsam/web-login-konfiguration.js";
 
-const ZEITGRENZE_MS = 120_000;
 const ABGELAUFEN_NACH_TAGEN = 30;
 const SECHS_STUNDEN_MS = 6 * 60 * 60 * 1000;
 const FEHLER_ZEILE = ["[retention] Session-Aufraeumen fehlgeschlagen:", "verbindung weg"];
@@ -48,7 +46,6 @@ async function hochfahren(runner, store) {
     zeitplan,
   });
   await zeitplaeneAnmelden();
-  await new Promise((fertig) => setImmediate(fertig));
   return zeitplan.angemeldet.get("session-aufbewahrung");
 }
 
@@ -75,25 +72,7 @@ test("Fehler im periodischen Lauf wird ueber beiFehler geloggt", async () => {
   const fehler = mock.method(console, "error", () => {});
   try {
     const plan = await hochfahren(ausfallRunner(runner), store);
-    fehler.mock.resetCalls();
     plan.lauf.beiFehler(new Error("verbindung weg"));
-    assert.deepEqual(retentionZeilen(fehler), [FEHLER_ZEILE]);
-  } finally {
-    fehler.mock.restore();
-  }
-});
-
-test("Start-Lauf bei Boot loggt den Fehler einmal und wirft nicht ungefangen", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const { store, runner } = await makePgTestStore();
-  const gemeldet = new EventEmitter();
-  let zeilen = 0;
-  const fehler = mock.method(console, "error", () => {
-    zeilen += 1;
-    gemeldet.emit("aenderung");
-  });
-  try {
-    await hochfahren(ausfallRunner(runner), store);
-    await warteBis(t, { quellen: [gemeldet] }, () => zeilen > 0);
     assert.deepEqual(retentionZeilen(fehler), [FEHLER_ZEILE]);
   } finally {
     fehler.mock.restore();
@@ -116,9 +95,8 @@ test("Erfolgreicher periodischer Lauf loescht nach 30 Tagen, loggt die Zahl und 
   const log = mock.method(console, "log", () => {});
   try {
     const plan = await hochfahren(zaehlender, store);
-    log.mock.resetCalls();
     assert.equal(await plan.lauf.lauf(), 2);
-    assert.deepEqual(parameter.at(-1), [ABGELAUFEN_NACH_TAGEN]);
+    assert.deepEqual(parameter, [[ABGELAUFEN_NACH_TAGEN]]);
     assert.deepEqual(retentionZeilen(log), [[`[retention] 2 Sessions geloescht (aelter als ${ABGELAUFEN_NACH_TAGEN} Tage)`]]);
   } finally {
     log.mock.restore();

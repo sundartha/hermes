@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 
 import { entfernePostgresAenderungen, postgresAenderungen } from "../anrufe/hermes-mit-postgres.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
+import { POSTGRES_VARIABLE } from "../gemeinsam/postgres-datenbank.js";
 import { ZUGANGS_KOPF } from "./ersatz-starten.js";
 import { bezahleUeberStripe, HTTP_OK, KURZE_GESPRAECHE, meldeBeiHermesAn, meldeMcpClientAn, rufeAnBisErgebnis, warteAufNummer, zustand } from "./kundenweg-gegen-ersatz.js";
 

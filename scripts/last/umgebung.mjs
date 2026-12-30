@@ -1,7 +1,7 @@
 import pg from "pg";
 
 import { LASTLAUF_WERKZEUG_TOKEN, WEB_SITZUNGS_GEHEIMNIS } from "../../test/gemeinsam/erfundene-geheimnisse.js";
-import { POSTGRES_VARIABLE } from "../../test/gemeinsam/echtes-postgres.js";
+import { POSTGRES_VARIABLE } from "../../test/gemeinsam/postgres-datenbank.js";
 import { verwaltungsAdresse } from "../../test/gemeinsam/verwaltungsadresse.js";
 import { echteDatenbankMitRolle } from "../../test/gemeinsam/test-rolle.js";
 import { mitKontext, seedeMandant, starteAnAnbieter } from "../../test/anrufe/hermes-mit-postgres.js";

@@ -1,4 +1,4 @@
-import { HTTP_BAD_REQUEST, HTTP_NO_CONTENT, HTTP_SERVER_ERROR, MS_PER_DAY, imHintergrund, stelleTakt } from "../utils/eingang.ts";
+import { HTTP_BAD_REQUEST, HTTP_NO_CONTENT, HTTP_SERVER_ERROR } from "../utils/eingang.ts";
 import express from "express";
 import { z } from "zod";
 
@@ -7,7 +7,6 @@ export const COOKIE_CONSENT_PATH = "/api/cookie-consent";
 const DAYS_PER_YEAR = 365;
 const RETENTION_YEARS = 3;
 export const COOKIE_CONSENT_RETENTION_DAYS = RETENTION_YEARS * DAYS_PER_YEAR;
-const RETENTION_SWEEP_INTERVAL_MS = MS_PER_DAY;
 
 const BODY_LIMIT = "1kb";
 const BEACON_CONTENT_TYPE = "text/plain";
@@ -75,15 +74,9 @@ export function makeCookieConsentLog(runner) {
   };
 }
 
-export function scheduleCookieConsentRetention(consentLog) {
-  const aufraeumen = async () => {
-    const removed = await consentLog.pruneOlderThanDays(COOKIE_CONSENT_RETENTION_DAYS);
-    if (removed > 0) console.log(`[cookie-consent] ${removed} Protokollzeilen nach Fristablauf geloescht`);
-  };
-  const meldeFehler = (err) => console.error("[cookie-consent] Aufbewahrungs-Sweep fehlgeschlagen:", err.message);
-  const run = () => imHintergrund(aufraeumen, meldeFehler);
-  run();
-  stelleTakt(run, RETENTION_SWEEP_INTERVAL_MS).unref();
+async function loescheAbgelaufene(consentLog) {
+  const removed = await consentLog.pruneOlderThanDays(COOKIE_CONSENT_RETENTION_DAYS);
+  if (removed > 0) console.log(`[cookie-consent] ${removed} Protokollzeilen nach Fristablauf geloescht`);
 }
 
 export function makeCookieConsentRoutes({ consentLog }) {
@@ -112,6 +105,6 @@ export function makeCookieConsentRoutes({ consentLog }) {
 
 export function mountCookieConsentLog({ app, runner }) {
   const consentLog = makeCookieConsentLog(runner);
-  scheduleCookieConsentRetention(consentLog);
   app.use(makeCookieConsentRoutes({ consentLog }));
+  return () => loescheAbgelaufene(consentLog);
 }

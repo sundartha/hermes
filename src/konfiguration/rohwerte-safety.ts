@@ -40,7 +40,6 @@ export function rohwerteSafety(
     PER_TARGET_CALL_CAP?: string | undefined;
     PER_TARGET_WINDOW_MS?: string | undefined;
     RATE_LIMIT_PER_MIN?: string | undefined;
-    SERVER_INSTANCES?: string | undefined;
     CSRF_ENFORCE?: string | undefined;
     MCP_ALLOWED_ORIGINS?: string | undefined;
     MCP_ORIGIN_ENFORCE?: string | undefined;
@@ -55,7 +54,6 @@ export function rohwerteSafety(
   perTargetCallCap: number;
   perTargetWindowMs: number;
   rateLimitPerMin: number;
-  serverInstanzen: number;
   csrfEnforce: boolean;
   mcpAllowedOrigins: string[];
   mcpOriginEnforce: boolean;
@@ -78,10 +76,9 @@ export function rohwerteSafety(
       min: 1,
     }),
     rateLimitPerMin: numEnv("RATE_LIMIT_PER_MIN", env.RATE_LIMIT_PER_MIN, {
-      fallback: 120,
+      fallback: 60,
       min: 0,
     }),
-    serverInstanzen: numEnv("SERVER_INSTANCES", env.SERVER_INSTANCES, { fallback: 1, min: 1 }),
     csrfEnforce: boolEnv("CSRF_ENFORCE", env.CSRF_ENFORCE, { fallback: true }),
     mcpAllowedOrigins: csvEnv(env.MCP_ALLOWED_ORIGINS),
     mcpOriginEnforce: boolEnv("MCP_ORIGIN_ENFORCE", env.MCP_ORIGIN_ENFORCE, {

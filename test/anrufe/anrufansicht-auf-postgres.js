@@ -4,7 +4,7 @@ import pg from "pg";
 
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufOhnePool } from "../gemeinsam/abruf-ohne-pool.mjs";
-import { adresseFuer, POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
+import { adresseFuer, POSTGRES_VARIABLE } from "../gemeinsam/postgres-datenbank.js";
 import { pgSpeicherKonfiguration } from "../gemeinsam/pg-start-umgebung.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { importNachKonfiguration } from "../gemeinsam/umgebung-import.js";

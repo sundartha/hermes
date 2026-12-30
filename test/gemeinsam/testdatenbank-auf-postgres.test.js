@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { skriptLauf } from "./skript-lauf.js";
-import { adresseOderUeberspringen, hauptversionLautSquawk, mitVerbindung, POSTGRES_VARIABLE } from "./echtes-postgres.js";
+import { adresseOderUeberspringen, hauptversionLautSquawk, mitVerbindung, POSTGRES_VARIABLE } from "./postgres-datenbank.js";
 import { nameMitProzess } from "./testdatenbank-namen.js";
 
 const PROZESS = "HERMES_TESTDATENBANK_PROZESS";

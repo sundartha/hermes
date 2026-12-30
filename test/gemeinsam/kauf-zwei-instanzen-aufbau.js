@@ -1,6 +1,6 @@
 import { mandantenAbruf, postgresAenderungen, starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
 import { starteAnbieterServer } from "./anbieter-attrappe.mjs";
-import { mitVerbindung, POSTGRES_VARIABLE } from "./echtes-postgres.js";
+import { mitVerbindung, POSTGRES_VARIABLE } from "./postgres-datenbank.js";
 import { echteDatenbankMitRolle } from "./test-rolle.js";
 import { gemeinsameUmgebung } from "./zwei-prozesse.js";
 import { startTelnyxProvisioningMock } from "../helpers.js";

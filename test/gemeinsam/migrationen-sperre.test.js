@@ -4,7 +4,7 @@ import { test } from "node:test";
 
 import { makePgStore, warteBis } from "../pg-helpers.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
-import { echteDatenbank } from "./echtes-postgres.js";
+import { echteDatenbank } from "./postgres-datenbank.js";
 import { POOL_GRENZEN } from "../../src/utils/pg-pool.ts";
 import { steuereTestUhr } from "../../src/utils/zeitquelle.ts";
 import { sperrAenderungen } from "./sperr-aenderungen.js";

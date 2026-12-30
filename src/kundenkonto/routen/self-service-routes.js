@@ -6,7 +6,6 @@ import {
   createGeteilterRateLimiter,
   createRateLimiter,
   createSameOriginGuard,
-  anteiligesLimit,
   jetztDatum,
   HTTP_BAD_GATEWAY,
   HTTP_BAD_REQUEST,
@@ -644,9 +643,7 @@ export function makeSelfServiceRoutes({
 
 export function mountSelfServiceRoutes(deps) {
   const guarded = Router();
-  const begrenzer = createRateLimiter(
-    anteiligesLimit(config.safety.rateLimitPerMin, config.safety.serverInstanzen),
-  );
+  const begrenzer = createRateLimiter(config.safety.rateLimitPerMin);
   guarded.use(
     "/api/self-service",
     begrenzer,
