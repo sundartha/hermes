@@ -1,29 +1,5 @@
 ---
-// Startseite: eine Fassung für alle Fenstergrößen, vom Handy bis zum großen Bildschirm.
-import Rahmen from "../layouts/Rahmen.astro";
-import Desktop from "../components/startseite/Desktop.astro";
-import Verbinden from "../components/startseite/Verbinden.astro";
-import VerbindenKnopf from "../components/startseite/VerbindenKnopf.astro";
-import HomeHeadData from "../components/site/HomeHeadData.astro";
-import { t } from "../lib/i18n.js";
-
-const description = t("startseite.beschreibung", "en");
+import Startseite from "../components/startseite/Startseite.astro";
 ---
 
-<Rahmen
-  title={t("startseite.titel", "en")}
-  titleKey="startseite.titel"
-  description={description}
-  descriptionKey="startseite.beschreibung"
-  randlos
-  grosserFluegel
-  eigenerCookiePlatz
->
-  <HomeHeadData slot="head" description={description} />
-  <VerbindenKnopf slot="kopf" class="k k-glas k-klein" />
-  <Desktop />
-  <Verbinden />
-  <script>
-    import "../scripts/startseite/fassung.js";
-  </script>
-</Rahmen>
+<Startseite />
