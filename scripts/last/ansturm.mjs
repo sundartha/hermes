@@ -5,10 +5,13 @@ import { setTimeout as warte } from "node:timers/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
-import { beschreibeAnsturm, fasseAnsturmZusammen } from "./ansturm-ergebnis.mjs";
+import { fasseAnsturmZusammen, meldeAnsturm } from "./ansturm-ergebnis.mjs";
+import { nichtGemessen } from "./messwert.mjs";
 import { HOECHSTENS_SERVER, messeLast, mitAufbau, STANDARD_GROESSE, starteAlsProgramm } from "./nachbau.mjs";
+import { starteServermeldungen } from "./servermeldungen.mjs";
 import { leseErsatzStatus } from "./vorab.mjs";
-import { leseWebsite, unveraenderlicheDateien, zaehleDateien } from "./website-dateien.mjs";
+import { leseWebsite, zaehleDateien } from "./website-dateien.mjs";
+import { LastlaufAbbruch } from "./ziel.mjs";
 import { fuelleZwischenspeicher } from "./zwischenspeicher.mjs";
 
 const WURZEL = fileURLToPath(new URL("../..", import.meta.url));
@@ -16,6 +19,7 @@ const WEBSITE_DES_STANDS = join(WURZEL, "apps/web/dist");
 const HOECHSTENS_KAEUFER = 5000;
 const STANDARD_KAEUFER = "1000";
 const GANZE_ZAHL = /^\d+$/;
+const ERSATZ_KERNE = 1;
 const JSON_EINRUECKUNG = 2;
 const MELDUNGEN_TAKT_MS = 500;
 const AUFRUF = `Aufruf: ansturm.mjs [--kaeufer=<ganze Zahl von 1 bis ${HOECHSTENS_KAEUFER}>] [--groesse=<JSON>] [--website=<Ordner der gebauten Website>] --ergebnisse <Ordner> [-- <k6-Befehl>]`;
@@ -63,7 +67,7 @@ function leseArgumente(argumente) {
   return { kaeufer: values.kaeufer, groesse: values.groesse, ergebnisse: values.ergebnisse, webQuelle: resolve(values.website), k6Befehl: positionals.length > 0 ? positionals : undefined };
 }
 
-export async function zaehleAbgewieseneStripeMeldungen({ ersatz, signal }) {
+async function warteAufStripeMeldungen({ ersatz, signal }) {
   for (;;) {
     const { offeneStripeMeldungen, abgewieseneStripeMeldungen } = await leseErsatzStatus({ abfrage: fetch, ersatz });
     if (offeneStripeMeldungen === 0) return abgewieseneStripeMeldungen;
@@ -71,12 +75,21 @@ export async function zaehleAbgewieseneStripeMeldungen({ ersatz, signal }) {
   }
 }
 
+export async function zaehleAbgewieseneStripeMeldungen(angaben) {
+  try {
+    return await warteAufStripeMeldungen(angaben);
+  } catch (fehler) {
+    if (fehler instanceof LastlaufAbbruch) return nichtGemessen(fehler.grund);
+    throw fehler;
+  }
+}
+
 async function messeAnsturm(aufbau, { kaeufer, groesse, website, k6Befehl, signal }) {
-  await fuelleZwischenspeicher({ hermes: aufbau.hermes, website, signal });
-  const { kaeuferBelege, commit } = await messeLast(aufbau, { kaeufer, website, k6Befehl, signal });
+  const dateienAusZwischenspeicher = await fuelleZwischenspeicher({ hermes: aufbau.hermes, website, signal });
+  const { kaeuferBelege, commit, gueltig, grund, ressourcen } = await messeLast(aufbau, { kaeufer, website, k6Befehl, signal });
   const ergebnis = fasseAnsturmZusammen(kaeuferBelege, kaeufer);
-  const dateien = { dateienJeKaeufer: zaehleDateien(website), dateienAusZwischenspeicher: unveraenderlicheDateien(website).length };
-  return { commit, groesse, ...ergebnis, ...dateien, abgewieseneStripeMeldungen: await zaehleAbgewieseneStripeMeldungen({ ersatz: aufbau.ersatz, signal }) };
+  const dateien = { dateienJeKaeufer: zaehleDateien(website), dateienAusZwischenspeicher };
+  return { commit, groesse, gueltig, grund, ...ergebnis, ressourcen, ...dateien, abgewieseneStripeMeldungen: await zaehleAbgewieseneStripeMeldungen({ ersatz: aufbau.ersatz, signal }) };
 }
 
 function legeBerichtAn(ergebnisse) {
@@ -96,14 +109,13 @@ async function main(argumente, signal) {
     const kaeufer = leseKaeufer(angabe);
     const groesse = leseGroesse(groessenAngabe);
     const website = leseWebsite(webQuelle);
-    await mitAufbau({ verzeichnis: WURZEL, webQuelle, groesse, verteiler: true, mailversand: true, bremsenWieProduktion: true, signal }, async (aufbau) => {
+    const servermeldungen = await starteServermeldungen({ server: groesse.server.anzahl, signal });
+    await mitAufbau({ verzeichnis: WURZEL, webQuelle, groesse, verteiler: true, mailversand: true, bremsenWieProduktion: true, servermeldungen, ersatzKerne: ERSATZ_KERNE, signal }, async (aufbau) => {
       const ergebnis = await messeAnsturm(aufbau, { kaeufer, groesse, website, k6Befehl, signal });
-      const text = beschreibeAnsturm(ergebnis);
-      console.log(text);
-      melde(text);
+      meldeAnsturm(ergebnis, { seite: melde, ausgabe: console.log });
       gescheitert = "\nDie Messung ist fertig, danach ist der Lauf gescheitert.";
       writeFileSync(join(ergebnisse, "ergebnis.json"), `${JSON.stringify(ergebnis, null, JSON_EINRUECKUNG)}\n`);
-    });
+    }).finally(servermeldungen.beende);
   } catch (fehler) {
     const grund = signal.aborted ? signal.reason : fehler;
     const [ersteZeile] = grund.message.split("\n");

@@ -9,8 +9,8 @@ const WURZEL = fileURLToPath(new URL("../..", import.meta.url));
 const PROGRAMM = fileURLToPath(new URL("../ersatz/server.mjs", import.meta.url));
 const LAUSCHT = /^\[ersatz\] lauscht auf (\d+)\r?\n/m;
 
-export function starteErsatz(hermes) {
-  const prozess = spawn(process.execPath, [PROGRAMM], { cwd: WURZEL, env: ersatzEinstellungen({ hermes }), stdio: ["ignore", "pipe", "pipe"] });
+export function starteErsatz({ hermes, kerne }) {
+  const prozess = spawn(process.execPath, [PROGRAMM], { cwd: WURZEL, env: ersatzEinstellungen({ hermes, kerne }), stdio: ["ignore", "pipe", "pipe"] });
   let laeuft = true;
   let port;
   let protokoll = "";

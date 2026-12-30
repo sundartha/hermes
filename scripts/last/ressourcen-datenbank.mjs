@@ -1,7 +1,8 @@
 import { festerGrund } from "./bestand-datenbank.mjs";
-import { ABLESE_FRIST_MS, fasseAblesungenZusammen, nichtGemessen } from "./messwert.mjs";
+import { ABLESE_FRIST_MS, bisZum, fasseAblesungenZusammen, nichtGemessen } from "./messwert.mjs";
 
 const STATISTIK_BEGANN_VON_VORN = "statistik_begann_von_vorn";
+const NUR_EINE_ABLESUNG = "nur_eine_ablesung";
 const MESSUNG_NAME = "lastlauf-messung";
 const IM_TAKT = Object.freeze(["verbindungenOffen", "verbindungenAktiv", "verbindungenWartend", "laengsteTransaktionS", "toteZeilen", "groesseBytes"]);
 const ZAEHLER = Object.freeze(["abgebrocheneTransaktionen", "deadlocks"]);
@@ -34,8 +35,10 @@ async function innerhalbDerFrist(arbeit) {
   }
 }
 
-function zunahme(name, erste, letzte) {
-  const grund = erste.grund ?? letzte.grund;
+function zunahme(name, ablesungen) {
+  const erste = ablesungen[0];
+  const letzte = ablesungen.at(-1);
+  const grund = erste.grund ?? letzte.grund ?? (ablesungen.length === 1 ? NUR_EINE_ABLESUNG : undefined);
   if (grund !== undefined) return nichtGemessen(grund);
   const wert = letzte.werte[name] - erste.werte[name];
   return wert < 0 || letzte.werte.zaehltSeit !== erste.werte.zaehltSeit ? nichtGemessen(STATISTIK_BEGANN_VON_VORN) : { wert };
@@ -46,7 +49,7 @@ function fasseZusammen(ablesungen) {
   const grund = ablesungen.findLast((ablesung) => ablesung.grund !== undefined)?.grund;
   return Object.fromEntries([
     ...IM_TAKT.map((name) => [name, fasseAblesungenZusammen(gelungene.map(({ werte }) => werte[name]), grund)]),
-    ...ZAEHLER.map((name) => [name, zunahme(name, ablesungen[0], ablesungen.at(-1))]),
+    ...ZAEHLER.map((name) => [name, zunahme(name, ablesungen)]),
     ["gescheiterteAblesungen", { wert: ablesungen.length - gelungene.length }],
   ]);
 }
@@ -63,6 +66,7 @@ export function sammleDatenbank({ oeffneDatenbank, adresse }) {
   };
   const schliesse = () => innerhalbDerFrist(trenne).catch(() => undefined);
   const lies = async () => {
+    const um = Date.now();
     try {
       const { rows } = await innerhalbDerFrist(async () => {
         verbindung ??= oeffneDatenbank(adresse);
@@ -70,9 +74,9 @@ export function sammleDatenbank({ oeffneDatenbank, adresse }) {
         await datenbank.abfrage(NAME_SQL);
         return datenbank.abfrage(ABLESUNG_SQL);
       });
-      ablesungen.push({ werte: rows[0] });
+      ablesungen.push({ um, werte: rows[0] });
     } catch (fehler) {
-      ablesungen.push({ grund: festerGrund(fehler).message });
+      ablesungen.push({ um, grund: festerGrund(fehler).message });
       void trenne();
     }
   };
@@ -88,11 +92,11 @@ export function sammleDatenbank({ oeffneDatenbank, adresse }) {
       await laufend;
       await schliesse();
     },
-    ende: async () => {
+    ende: async (_ergebnis, endeMs) => {
       await laufend;
       await lies();
       await schliesse();
-      return fasseZusammen(ablesungen);
+      return fasseZusammen(bisZum(ablesungen, endeMs));
     },
   };
 }
