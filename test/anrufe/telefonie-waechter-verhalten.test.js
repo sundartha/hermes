@@ -2,7 +2,6 @@ import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import { EventEmitter } from "node:events";
-import { makeStripeWebhookRoute } from "../../src/routes/stripe-webhook.ts";
 import { sendBootstrapAlertSms } from "../../src/anrufe/eingang.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { seedState, seedCall, DOMESTIC_TEST_NUMBER } from "../helpers.js";
@@ -13,6 +12,7 @@ import { stripeAboAttrappe } from "../helpers/stripe-abo-attrappe.js";
 import { starteAttrappe } from "./attrappen-server.js";
 import { starteBetterStackAttrappe } from "../gemeinsam/better-stack-attrappe.mjs";
 import { STRIPE_ALARM_GEHEIMNIS, TELNYX_MESSZEILE_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
+import { stripeRouteMitVerarbeitung } from "../gemeinsam/stripe-route-mit-verarbeitung.js";
 const HTTP_OK = 200;
 const HTTP_CREATED = 201;
 const KURZER_TAKT_MS = 50;
@@ -263,7 +263,7 @@ async function sendeAktivierungOhneNummer(messaging, betterstackAlertUrl) {
   const koerper = JSON.stringify(ereignis);
   const zeit = Math.floor(Date.now() / 1000);
   const mac = crypto.createHmac("sha256", STRIPE_ALARM_GEHEIMNIS).update(`${zeit}.${koerper}`).digest("hex");
-  const route = makeStripeWebhookRoute({
+  const { route } = stripeRouteMitVerarbeitung({
     mandantFuerStripeKunde: (kunde) => speicher.findTenantByCustomer(kunde),
     sendeAlarm: sendBootstrapAlertSms,
     config: withConfigNamespaces({ paymentEnabled: true, stripeWebhookSecret: STRIPE_ALARM_GEHEIMNIS, platformAlertSmsTo: SMS_ZIEL, betterstackAlertUrl, ...STRIPE_KONFIG }),

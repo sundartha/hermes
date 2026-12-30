@@ -7,8 +7,9 @@ import { once } from "node:events";
 import { mitZweiHermesAufPostgres, neueAnrufe, postgresVorhanden } from "../anrufe/hermes-mit-postgres.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { STRIPE_ROUTEN_GEHEIMNIS, WEB_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
+import { stripeKundeVerarbeitet } from "../gemeinsam/stripe-kunden-warteschlange.js";
 import { PLAN_PRICE_BOOT_ENV } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, warteBis } from "../pg-helpers.js";
 
 const HTTP_OK = 200;
 const HTTP_FORBIDDEN = 403;
@@ -101,7 +102,7 @@ test("Kriterium 15 und 17: eine Kopie zahlung_offen in der Datenbank lehnt B mit
 test("Kriterium 15: ein signiertes Stripe-Ereignis weckt A, Stripe meldet das Abo pausiert, B lehnt place_call mit Grund abo ab", async (t) => {
   if (!postgresVorhanden()) return t.skip("kein Postgres");
   const env = { ...ZAHLUNG_AN, STRIPE_API_BASE: await stripeMitPausiertemAbo(t) };
-  await mitZweiHermesAufPostgres(t, { env }, async ({ b, starte, anbieter, sql }) => {
+  await mitZweiHermesAufPostgres(t, { env }, async ({ b, starte, anbieter, sql, aenderungen }) => {
     const { rufeAn } = neueAnrufe();
     await sql(SPERRE_SETZEN_SQL, [BOOTSTRAP_TENANT_ID, "aktiv"]);
     await sql(KUNDE_SETZEN_SQL, [BOOTSTRAP_TENANT_ID, STRIPE_KUNDE]);
@@ -114,6 +115,7 @@ test("Kriterium 15: ein signiertes Stripe-Ereignis weckt A, Stripe meldet das Ab
       body: rumpf,
     });
     assert.equal(eingang.status, HTTP_OK, "A nimmt das Ereignis an");
+    await warteBis(t, { quellen: [aenderungen] }, () => stripeKundeVerarbeitet(sql, STRIPE_KUNDE));
 
     await abgelehntMit(b, { rufeAn, anbieter }, { status: HTTP_FORBIDDEN, audit: "grund=abo" });
     assert.equal(anbieter.starts().length, 0);
@@ -220,7 +222,7 @@ const aktivEreignis = (id) => ({
 test("Stripe-Kundennummer erst nach dem Start von A gesetzt: eine Meldung aktiv an A schreibt das Abo, danach startet B place_call", async (t) => {
   if (!postgresVorhanden()) return t.skip("kein Postgres");
   const env = { ...ZAHLUNG_AN, STRIPE_API_BASE: await stripeMitAktivemAbo(t) };
-  await mitZweiHermesAufPostgres(t, { env }, async ({ a, b, anbieter, sql }) => {
+  await mitZweiHermesAufPostgres(t, { env }, async ({ a, b, anbieter, sql, aenderungen }) => {
     const { rufeAn } = neueAnrufe();
     await sql(SPERRE_SETZEN_SQL, [BOOTSTRAP_TENANT_ID, "beendet"]);
     await sql(KUNDE_SETZEN_SQL, [BOOTSTRAP_TENANT_ID, AKTIVER_KUNDE]);
@@ -233,6 +235,7 @@ test("Stripe-Kundennummer erst nach dem Start von A gesetzt: eine Meldung aktiv 
       body: rumpf,
     });
     assert.equal(eingang.status, HTTP_OK, "A nimmt das Ereignis an");
+    await warteBis(t, { quellen: [aenderungen] }, () => stripeKundeVerarbeitet(sql, AKTIVER_KUNDE));
     assert.doesNotMatch(a.stdout, /stripe_webhook_ignored.*no_tenant/, "A findet den Kunden in der Datenbank");
     const { rows } = await sql(ABO_ZEILE_SQL, [BOOTSTRAP_TENANT_ID]);
     assert.equal(rows[0].abo_zustand, "aktiv");
@@ -285,7 +288,7 @@ async function webhookAn(instanz, ereignis) {
 test("Meldung bezahlt an A: Sperre und fehlende KYC-Stufe, die nach dem Start von A in die Datenbank kamen, sind aufgehoben, und B startet place_call", async (t) => {
   if (!postgresVorhanden()) return t.skip("kein Postgres");
   const env = { ...ZAHLUNG_AN, STRIPE_API_BASE: await stripeMitAktivemAbo(t) };
-  await mitZweiHermesAufPostgres(t, { env }, async ({ a, b, anbieter, sql }) => {
+  await mitZweiHermesAufPostgres(t, { env }, async ({ a, b, anbieter, sql, aenderungen }) => {
     const { rufeAn } = neueAnrufe();
     await sql(SUSPENDIEREN_SQL, [BOOTSTRAP_TENANT_ID, SUSPENDIERT]);
     await sql(KUNDE_SETZEN_SQL, [BOOTSTRAP_TENANT_ID, AKTIVER_KUNDE]);
@@ -294,6 +297,7 @@ test("Meldung bezahlt an A: Sperre und fehlende KYC-Stufe, die nach dem Start vo
 
     const eingang = await webhookAn(a, aktivEreignis("evt_bezahlt_nach_sperre"));
     assert.equal(eingang.status, HTTP_OK, "A nimmt das Ereignis an");
+    await warteBis(t, { quellen: [aenderungen] }, () => stripeKundeVerarbeitet(sql, AKTIVER_KUNDE));
 
     const { rows } = await sql(KYC_ZEILE_SQL, [BOOTSTRAP_TENANT_ID]);
     assert.equal(rows[0].kyc_level, "card");
@@ -307,7 +311,7 @@ test("Meldung bezahlt an A: Sperre und fehlende KYC-Stufe, die nach dem Start vo
 test("Meldung beendet an A: eine Sperre, die nach dem Start von A aufgehoben wurde, ist wieder gesetzt, und B lehnt place_call mit Grund abo ab", async (t) => {
   if (!postgresVorhanden()) return t.skip("kein Postgres");
   const env = { ...ZAHLUNG_AN, STRIPE_API_BASE: await stripeMitBeendetemAbo(t) };
-  await mitZweiHermesAufPostgres(t, { env }, async ({ b, starte, anbieter, sql }) => {
+  await mitZweiHermesAufPostgres(t, { env }, async ({ b, starte, anbieter, sql, aenderungen }) => {
     const { rufeAn } = neueAnrufe();
     await sql(ABO_BEENDET_SQL, [BOOTSTRAP_TENANT_ID, BEENDETER_KUNDE, BEENDETES_ABO]);
     await sql(SPERRZEIT_SETZEN_SQL, [BOOTSTRAP_TENANT_ID, SUSPENDIERT]);
@@ -319,6 +323,7 @@ test("Meldung beendet an A: eine Sperre, die nach dem Start von A aufgehoben wur
     ende.data = { object: { object: "subscription", id: BEENDETES_ABO, customer: BEENDETER_KUNDE } };
     const eingang = await webhookAn(a, ende);
     assert.equal(eingang.status, HTTP_OK, "A nimmt das Ereignis an");
+    await warteBis(t, { quellen: [aenderungen] }, () => stripeKundeVerarbeitet(sql, BEENDETER_KUNDE));
 
     const { rows } = await sql(KYC_ZEILE_SQL, [BOOTSTRAP_TENANT_ID]);
     assert.equal(rows[0].abo_zustand, "beendet");

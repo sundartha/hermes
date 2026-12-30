@@ -64,11 +64,11 @@ for (const { fall, name, ursache, eintreten } of [
     },
   },
 ]) {
-  test(`Bezahlt, aber ${fall}: genau ein Alarm ${ursache}, egal wie oft Stripe wiederholt, und keiner mehr, sobald das Konto entsteht`, async () => {
+  test(`Bezahlt, aber ${fall}: genau ein Alarm ${ursache}, egal wie oft Stripe etwas zu ihm meldet, und keiner mehr, sobald das Konto entsteht`, async () => {
     const { kasse } = await kauft(name);
     const beheben = await eintreten(kasse);
 
-    assert.deepEqual(await alleAnlaesse(kasse), [503, 503, 503, 503]);
+    assert.deepEqual(await alleAnlaesse(kasse), [200, 200, 200, 200]);
     genauEinAlarm(kasse, ursache);
 
     await beheben();
@@ -83,7 +83,7 @@ test("Zu den bezahlten Kassen eines Käufers laufen zwei Abos: Hermes legt sich 
   const offen = await legeKasseAn(erste.customer, MERKMAL_OHNE_KONTO);
   const zweite = await nachbau.bezahleKasse({ kasse: offen.id, email: mailadresseVon("zwei_abos") });
 
-  assert.equal(await stripeMeldetKauf(zweite), 503);
+  assert.equal(await stripeMeldetKauf(zweite), 200);
 
   assert.deepEqual(await kontenZu(mailadresseVon("zwei_abos")), []);
   const [{ text }, ...weitere] = alarmeZu(erste);
@@ -135,7 +135,7 @@ test("Stripe nimmt den Vermerk über den gesendeten Alarm nicht an: Der Alarm ko
   assert.equal(zweiter, erster);
 });
 
-test("Der Käufer hat schon einen Mandanten, an dem aber kein Konto mehr hängt: Stripe bekommt 200 statt einer Schleife aus 503, und es kommt genau ein Alarm konto_vergeben", async () => {
+test("Der Käufer hat schon einen Mandanten, an dem aber kein Konto mehr hängt: Die Meldungen sind angenommen, und es kommt genau ein Alarm konto_vergeben", async () => {
   const { kasse } = await kauft("mandant_ohne_konto");
   const email = mailadresseVon("mandant_ohne_konto");
   await legeWorkosNutzerAn(email, { external_id: kasse.customer });

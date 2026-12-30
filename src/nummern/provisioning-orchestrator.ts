@@ -43,11 +43,14 @@ interface Speicher {
 }
 
 
+type StripeKundeHandler = (kunde: string) => unknown;
+
 interface Orchestrator extends Vergabe, Ausloeser {
   startQueue: () => Promise<void>;
   stopQueue: () => Promise<boolean>;
   reiheAnrufstartEin: (callId: string) => unknown;
   reiheStripeKundeEin: (kunde: string) => unknown;
+  setzeStripeKundeHandler: (handler: StripeKundeHandler) => void;
   plane: (name: string, intervallMs: number, lauf: Lauf | LaufMitMeldung) => Promise<void>;
   ueberfaelligeZeitplaene: () => Promise<string[]>;
   runProvisioningDrainExclusive: () => Promise<void>;
@@ -68,7 +71,7 @@ interface Abhaengigkeiten {
     eingabe: { nowMs: number; maxAgeMs: number; kycMinLevel: string },
   ) => { close: Bereitstellung[]; hold: { job: Bereitstellung; reason: string }[]; redrive: Bereitstellung[] };
   anrufstartHandler?: ((job: WarteschlangenJob) => unknown) | null;
-  stripeKundeHandler?: ((kunde: string) => unknown) | null;
+  stripeKundeHandler?: StripeKundeHandler | null;
 }
 
 interface Warteschlange extends TaktWarteschlange {
@@ -96,10 +99,11 @@ export function makeProvisioningOrchestrator({
   audit,
   classifyQueuedProvisioningJobs,
   anrufstartHandler = null,
-  stripeKundeHandler = null,
+  stripeKundeHandler: anfangsHandler = null,
 }: Abhaengigkeiten): Orchestrator {
   const bereiche = speicherBereiche(store);
   let gestoppt = false;
+  let stripeKundeHandler = anfangsHandler;
 
   function stelleEin(auftrag: Auftrag) {
     if (gestoppt) return Promise.resolve(null);
@@ -170,7 +174,7 @@ export function makeProvisioningOrchestrator({
       config,
       queue,
       anrufstartHandler,
-      stripeKundeHandler,
+      holeStripeKundeHandler: () => stripeKundeHandler,
       runProvisioningDrainExclusive,
       starteTakt: stelleTakt,
       merkeStopp: () => {
@@ -179,6 +183,9 @@ export function makeProvisioningOrchestrator({
     }),
     reiheAnrufstartEin,
     reiheStripeKundeEin,
+    setzeStripeKundeHandler: (handler) => {
+      stripeKundeHandler = handler;
+    },
     plane,
     ueberfaelligeZeitplaene,
     queueProvisioning,

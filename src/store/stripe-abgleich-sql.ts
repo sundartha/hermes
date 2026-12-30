@@ -1,3 +1,7 @@
+import { STRIPE_EREIGNIS_ABFRAGE_FRIST_MS } from "../begriffe/eingang.ts";
+import { inEigenerTransaktion } from "../db/im-mandanten-arbeit.ts";
+
+const MELDEN_GRUND = "Stripe bekommt die Zusage erst, wenn die Meldung gespeichert ist";
 const MELDEN_SQL = `INSERT INTO stripe_kunde_abgleich AS a (kunde, gemeldet_am) VALUES ($1, clock_timestamp())
   ON CONFLICT (kunde) DO UPDATE SET gemeldet_am = greatest(a.gemeldet_am, clock_timestamp()), naechster_versuch_am = NULL
   RETURNING gemeldet_am::text AS zeit`;
@@ -51,14 +55,18 @@ interface Antwort<Ergebnis> {
 }
 
 export function makeStripeAbgleich<Ergebnis>({ runner, schreiber }: Record<"runner" | "schreiber", Laeufer<Antwort<Ergebnis>>>): StripeAbgleich<Ergebnis> {
-  const zeitpunkt = async (laeufer: Laeufer<Antwort<Ergebnis>>, sql: string, werte: unknown[] = []): Promise<string> => {
-    const { rows } = await laeufer.withClient((client) => client.query(sql, werte));
+  const zeitpunkt = ({ rows }: { rows: Antwort<Ergebnis>[] }): string => {
     if (!rows[0]) throw new Error("stripe_kunde_abgleich: Datenbank nennt keinen Zeitpunkt");
     return rows[0].zeit;
   };
   return {
-    melde: (kunde) => zeitpunkt(schreiber, MELDEN_SQL, [kunde]),
-    uhr: () => zeitpunkt(runner, UHR_SQL),
+    melde: async (kunde) =>
+      zeitpunkt(
+        await schreiber.withClient((client) =>
+          inEigenerTransaktion(client, { grund: MELDEN_GRUND, fristMs: STRIPE_EREIGNIS_ABFRAGE_FRIST_MS }, () => client.query(MELDEN_SQL, [kunde])),
+        ),
+      ),
+    uhr: async () => zeitpunkt(await runner.withClient((client) => client.query(UHR_SQL))),
     async ergebnisSeit(kunde, zeit) {
       const { rows } = await runner.withClient((client) => client.query(ERGEBNIS_SEIT_SQL, [kunde, zeit]));
       return rows[0]?.ergebnis ?? null;

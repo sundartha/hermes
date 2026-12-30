@@ -4,6 +4,7 @@ import crypto from "node:crypto";
 import http from "node:http";
 
 import { STRIPE_LESEN_SCHLUESSEL, STRIPE_ROUTEN_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
+import { stripeKundeVerarbeitet } from "../gemeinsam/stripe-kunden-warteschlange.js";
 import { dauerPunkte, mitTelemetrie, zaehlerPunkte } from "../gemeinsam/anbieter-messung-export.mjs";
 
 const HTTP_OK = 200;
@@ -16,6 +17,7 @@ const ABO = "sub_lesen";
 const FEHLERTEXT_MIT_429 = "interner Fehler 429 fuer kunde-lesen@example.test";
 const JSON_KOPF = { "content-type": "application/json" };
 const MS_JE_SEKUNDE = 1000;
+const ZEITGRENZE_MS = 60_000;
 const WEBHOOK_PFAD = "/webhooks/stripe";
 
 const KARTEN_PFAD = "/v1/payment_methods/";
@@ -39,7 +41,7 @@ await new Promise((bereit) => stripeStub.listen(0, "127.0.0.1", bereit));
 process.env.STRIPE_API_BASE = `http://127.0.0.1:${stripeStub.address().port}`;
 process.env.STRIPE_SECRET_KEY = STRIPE_LESEN_SCHLUESSEL;
 
-const { starteHermesMitPglite } = await import("../abrechnung/server-mit-testdatenbank.js");
+const { sqlWieHermes, starteHermesMitPglite } = await import("../abrechnung/server-mit-testdatenbank.js");
 const { mitVergehendenPausen } = await import("../helpers/pausen-vergehen.js");
 const { starteTelemetrie } = await import("../../src/utils/telemetrie.ts");
 
@@ -78,7 +80,7 @@ function ereignis({ id, tenantId }) {
   return JSON.stringify({ id, type: "customer.subscription.updated", created: Math.floor(Date.now() / MS_JE_SEKUNDE), data: { object: objekt } });
 }
 
-async function webhookLauf() {
+async function webhookLauf(t) {
   Object.assign(config.billing, { stripeWebhookSecret: STRIPE_ROUTEN_GEHEIMNIS, stripeStarterPriceId: STARTER_PREIS });
   zaehler += 1;
   const tenantId = `${TENANT}_${zaehler}`;
@@ -90,13 +92,15 @@ async function webhookLauf() {
   const body = ereignis({ id: `evt_lesen_${zaehler}`, tenantId });
   const zeit = Math.floor(Date.now() / MS_JE_SEKUNDE);
   const mac = crypto.createHmac("sha256", STRIPE_ROUTEN_GEHEIMNIS).update(`${zeit}.${body}`).digest("hex");
-  const res = await mitVergehendenPausen(() =>
-    laufendesHermes().anfrage(WEBHOOK_PFAD, {
+  const res = await mitVergehendenPausen(async () => {
+    const antwort = await laufendesHermes().anfrage(WEBHOOK_PFAD, {
       method: "POST",
       headers: { ...JSON_KOPF, "stripe-signature": `t=${zeit},v1=${mac}` },
       body,
-    }),
-  );
+    });
+    await laufendesHermes().warteBis(t, () => stripeKundeVerarbeitet(sqlWieHermes, kundeVon(tenantId)));
+    return antwort;
+  });
   return { status: res.status, koerper: await res.json() };
 }
 
@@ -110,10 +114,10 @@ async function gemessen(lauf) {
   });
 }
 
-async function ruf(fall, abweichung) {
+async function ruf(t, fall, abweichung) {
   stripeAntworten.abweichung = abweichung ? { ziel: fall.pfad, ...abweichung } : null;
   stripeAntworten.anfragen = [];
-  const messung = await gemessen(fall.lauf);
+  const messung = await gemessen(() => fall.lauf(t));
   return { ...messung, aufrufe: stripeAntworten.anfragen.filter((pfad) => pfad.startsWith(fall.pfad)).length };
 }
 
@@ -121,8 +125,8 @@ const zaehlungVon = (exporte, vorgang) => zaehlerPunkte(exporte).filter((p) => p
 const dauerVon = (exporte, vorgang) => dauerPunkte(exporte).filter((p) => p.attribute.vorgang === vorgang);
 
 for (const fall of FAELLE) {
-  test(`${fall.vorgang}: Erfolg zaehlt ok, genau ein Dauer-Eintrag je Aufruf mit nur anbieter und vorgang`, async () => {
-    const { exporte, aufrufe } = await ruf(fall);
+  test(`${fall.vorgang}: Erfolg zaehlt ok, genau ein Dauer-Eintrag je Aufruf mit nur anbieter und vorgang`, { timeout: ZEITGRENZE_MS }, async (t) => {
+    const { exporte, aufrufe } = await ruf(t, fall);
     assert.ok(aufrufe >= 1);
     assert.deepEqual(zaehlungVon(exporte, fall.vorgang), [
       { anbieter: "stripe", vorgang: fall.vorgang, ergebnis: "ok", wert: aufrufe },
@@ -132,20 +136,20 @@ for (const fall of FAELLE) {
     ]);
   });
 
-  test(`${fall.vorgang}: Stripe 500 zaehlt fehler, fuenfmal Stripe 429 zaehlt einmal 429`, async () => {
-    const fehler = await ruf(fall, { status: HTTP_FEHLER, text: "kaputt" });
+  test(`${fall.vorgang}: Stripe 500 zaehlt fehler, fuenfmal Stripe 429 zaehlt einmal 429`, { timeout: ZEITGRENZE_MS }, async (t) => {
+    const fehler = await ruf(t, fall, { status: HTTP_FEHLER, text: "kaputt" });
     assert.deepEqual(zaehlungVon(fehler.exporte, fall.vorgang), [
       { anbieter: "stripe", vorgang: fall.vorgang, ergebnis: "fehler", wert: fehler.aufrufe },
     ]);
-    const gedrosselt = await ruf(fall, { status: HTTP_ZU_VIELE, text: "zu viele" });
+    const gedrosselt = await ruf(t, fall, { status: HTTP_ZU_VIELE, text: "zu viele" });
     assert.equal(gedrosselt.aufrufe, 5, "Hermes wiederholt den abgewiesenen Aufruf viermal");
     assert.deepEqual(zaehlungVon(gedrosselt.exporte, fall.vorgang), [
       { anbieter: "stripe", vorgang: fall.vorgang, ergebnis: "429", wert: 1 },
     ]);
   });
 
-  test(`${fall.vorgang}: 500 mit 429 im Text zaehlt fehler, der Text steht nicht im Export`, async () => {
-    const { exporte, aufrufe } = await ruf(fall, { status: HTTP_FEHLER, text: FEHLERTEXT_MIT_429 });
+  test(`${fall.vorgang}: 500 mit 429 im Text zaehlt fehler, der Text steht nicht im Export`, { timeout: ZEITGRENZE_MS }, async (t) => {
+    const { exporte, aufrufe } = await ruf(t, fall, { status: HTTP_FEHLER, text: FEHLERTEXT_MIT_429 });
     assert.deepEqual(zaehlungVon(exporte, fall.vorgang), [
       { anbieter: "stripe", vorgang: fall.vorgang, ergebnis: "fehler", wert: aufrufe },
     ]);
@@ -155,28 +159,28 @@ for (const fall of FAELLE) {
   });
 }
 
-test("Antwort der Route bleibt mit und ohne Messung gleich, bei Erfolg und bei Stripe 429", async () => {
+test("Antwort der Route bleibt mit und ohne Messung gleich, bei Erfolg und bei Stripe 429", { timeout: ZEITGRENZE_MS }, async (t) => {
   for (const fall of FAELLE) {
     for (const abweichung of [undefined, { status: HTTP_ZU_VIELE, text: "zu viele" }]) {
       stripeAntworten.abweichung = abweichung ? { ziel: fall.pfad, ...abweichung } : null;
-      const ohne = await fall.lauf();
+      const ohne = await fall.lauf(t);
       assert.equal(ohne.status, HTTP_OK, fall.vorgang);
-      const { ergebnis } = await ruf(fall, abweichung);
+      const { ergebnis } = await ruf(t, fall, abweichung);
       assert.deepEqual(ergebnis, ohne, fall.vorgang);
     }
   }
 });
 
-test("Wirft das Erfassen, bleibt die Antwort gleich und die Logzeilen nennen nur anbieter und vorgang", async () => {
+test("Wirft das Erfassen, bleibt die Antwort gleich und die Logzeilen nennen nur anbieter und vorgang", { timeout: ZEITGRENZE_MS }, async (t) => {
   for (const fall of FAELLE) {
     stripeAntworten.abweichung = null;
-    const ohne = await fall.lauf();
+    const ohne = await fall.lauf(t);
     const { ergebnis } = await gemessen(async (telemetrie) => {
       mock.method(telemetrie, "messeAnbieter", () => {
         throw new Error("Erfassen kaputt kunde-lesen@example.test");
       });
       const warnung = mock.method(console, "warn", () => {});
-      const res = await fall.lauf();
+      const res = await fall.lauf(t);
       const zeilen = warnung.mock.calls.map((aufruf) => String(aufruf.arguments[0]));
       warnung.mock.restore();
       return { res, zeilen };

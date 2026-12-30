@@ -12,6 +12,7 @@ import {
   WEB_SITZUNGS_GEHEIMNIS,
 } from "../gemeinsam/erfundene-geheimnisse.js";
 import { kaufAufbau } from "../gemeinsam/kauf-zwei-instanzen-aufbau.js";
+import { stripeKundeVerarbeitet } from "../gemeinsam/stripe-kunden-warteschlange.js";
 import { PLAN_PRICE_BOOT_ENV } from "../helpers.js";
 import { warteBis } from "../pg-helpers.js";
 
@@ -133,7 +134,7 @@ for (const zahlungsart of ["klarna", "card"]) {
       await diagnose(() =>
         warteBis(t, { quellen: [aenderungen, a.ereignisse] }, async () => {
           const nummern = await sql(NUMMERN_SQL, [fall.mandant]);
-          return nummern.length > 0 && nummern.every((nummer) => ABGESCHLOSSENE_NUMMER.includes(nummer.status));
+          return nummern.length > 0 && nummern.every((nummer) => ABGESCHLOSSENE_NUMMER.includes(nummer.status)) && (await stripeKundeVerarbeitet(sql, fall.kunde));
         }),
       );
 

@@ -8,6 +8,7 @@ import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { STRIPE_LESEN_SCHLUESSEL, STRIPE_ROUTEN_GEHEIMNIS, STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH, WEB_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import { starteSelfServiceApp } from "../gemeinsam/self-service-app.js";
+import { stripeKundeVerarbeitet } from "../gemeinsam/stripe-kunden-warteschlange.js";
 import { stripeAboFuer } from "../helpers/abo-ueber-abgleich.js";
 import { PLAN_PRICE_BOOT_ENV, seedState } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID, legeMandantAn, makePgTestStore, starteHermesAufPglite } from "../pg-helpers.js";
@@ -167,6 +168,7 @@ test("Stripe-Webhook mit PAYMENT_ENABLED=false: signiertes Ereignis wird angewen
     const angenommen = await sendeEreignis(srv, `t=${zeit},v1=${pruefsumme}`);
     assert.equal(angenommen.status, HTTP_OK, "das signierte Ereignis wird angenommen");
     assert.deepEqual(await angenommen.json(), { received: true });
+    await srv.warteBis(t, () => stripeKundeVerarbeitet(srv.sql, KUNDE));
     assert.equal(await aboZustand(), "zahlung_offen", "das Ereignis weckt den Abgleich, Stripe liefert past_due");
   } finally {
     await srv.stop();

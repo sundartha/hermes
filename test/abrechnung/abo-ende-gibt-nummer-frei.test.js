@@ -2,6 +2,7 @@ import { test, before } from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import express from "express";
+import { stripeKundenWarteschlangeFuer } from "../gemeinsam/stripe-kunden-warteschlange.js";
 import { importNachUmgebung } from "../gemeinsam/umgebung-import.js";
 import anfrageMitFrist from "../gemeinsam/anfrage-mit-frist.mjs";
 import {
@@ -126,7 +127,8 @@ async function hermesStarten({ store, runner }) {
   const app = express();
   installGlobalMiddleware({ app, config });
   const laeufe = new Map();
-  const { zeitplaeneAnmelden } = await wireWebLogin({
+  const mitWarteschlange = await stripeKundenWarteschlangeFuer(wireWebLogin);
+  const { zeitplaeneAnmelden, arbeiteStripeKundenAb } = await mitWarteschlange({
     sendeAlarm: () => {},
     app,
     config,
@@ -146,6 +148,7 @@ async function hermesStarten({ store, runner }) {
   });
   return {
     basis: `${LOKAL}${server.address().port}`,
+    arbeiteStripeKundenAb,
     vertragsendeLauf: () => laeufe.get(VERTRAGSENDE_LAUF)(),
     schliessen: () => new Promise((zu) => server.close(zu)),
   };
@@ -207,12 +210,17 @@ function mitHermes({ abos, kopie }, ablauf) {
       const { rows } = await pg.db.query(sql, [KUNDE_TENANT]);
       return rows[0]?.wert;
     };
+    const melde = async (ereignis) => {
+      const antwort = await signiertSenden(hermes.basis, ereignis);
+      await hermes.arbeiteStripeKundenAb();
+      return antwort;
+    };
     const offeneFreigaben = () => pg.store.tenantsPendingContractEndCleanup();
     try {
       return await ablauf({
         ...pg,
         anbieter,
-        sende: (ereignis) => signiertSenden(hermes.basis, ereignis),
+        sende: melde,
         holeMitNeuerSitzung: async (pfad) =>
           anfrageSenden(hermes.basis, { pfad, methode: "GET", kopf: { Cookie: await sitzungsCookie(pg.runner) } }),
         vertragsendeLauf: hermes.vertragsendeLauf,

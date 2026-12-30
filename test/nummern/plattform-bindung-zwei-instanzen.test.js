@@ -7,11 +7,11 @@ import { config } from "../../src/config.ts";
 import { fakeProvisioner } from "../helpers.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { legeMandantAn, legeNummernAn, makePgStore, makePgTestStore } from "../pg-helpers.js";
-import { makeStripeWebhookRoute } from "../../src/routes/stripe-webhook.ts";
 import { stripeAboAttrappe } from "../helpers/stripe-abo-attrappe.js";
 import { TAUSCH_ERGEBNIS } from "../../src/store/eingang.js";
 import express from "express";
 import { webLoginBasisKonfiguration } from "../gemeinsam/web-login-konfiguration.js";
+import { stripeRouteMitVerarbeitung } from "../gemeinsam/stripe-route-mit-verarbeitung.js";
 import { wireWebLogin } from "../../src/wiring/web-login.js";
 import { runNummerntausch, nummernFreigabe, runNummernAbgleich } from "../../src/nummern/eingang.ts";
 
@@ -106,7 +106,7 @@ async function kuendigen(t, store) {
   await store.setTenantStripe(KUNDE, { customerId: STRIPE_KUNDE });
   await store.setTenantSubscription(KUNDE, { subscriptionId: ABO, cancelAtPeriodEnd: true, endetAm: KUENDIGUNG_ZUM_S, zustand: "aktiv" });
   const provisioner = fakeProvisioner();
-  const handler = makeStripeWebhookRoute({
+  const { route: handler } = stripeRouteMitVerarbeitung({
     mandantFuerStripeKunde: (kunde) => store.findTenantByCustomer(kunde),
     sendeAlarm: () => {},
     config: withConfigNamespaces({ paymentEnabled: true, stripeWebhookSecret: STRIPE_ROUTEN_GEHEIMNIS, ...STRIPE_KONFIG }),

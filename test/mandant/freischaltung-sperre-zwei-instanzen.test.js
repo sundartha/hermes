@@ -2,9 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 
-import { makeStripeWebhookRoute } from "../../src/routes/stripe-webhook.ts";
 import { makeOnboardRoutes } from "../../src/kundenkonto/routen/api-onboard.js";
 import { STRIPE_ROUTEN_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
+import { stripeRouteMitVerarbeitung } from "../gemeinsam/stripe-route-mit-verarbeitung.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { operatorAuthPassThrough, startRouterApp } from "../operator-route-app.js";
 import { makePgStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
@@ -106,7 +106,7 @@ async function meldungAn(speicher, meldung, { abos = [] } = {}) {
       return this;
     },
   };
-  const route = makeStripeWebhookRoute({
+  const { route, eineMinuteVergeht } = stripeRouteMitVerarbeitung({
     mandantFuerStripeKunde: (kunde) => speicher.findTenantByCustomer(kunde),
     config: { billing: STRIPE_KONFIG, server: { publicUrl: "https://hermes.freischaltung.invalid" } },
     store: speicher,
@@ -122,7 +122,7 @@ async function meldungAn(speicher, meldung, { abos = [] } = {}) {
     auditStore: { record: async () => {} },
   });
   await route({ rawBody: Buffer.from(rumpf), headers: { "stripe-signature": signatur } }, res);
-  return { ...antwort, statusWechsel };
+  return { ...antwort, statusWechsel, eineMinuteVergeht };
 }
 
 const bezahlt = (kunde, id) => meldungMitAbo({ id, kunde, type: "customer.subscription.updated", status: "active" });
@@ -176,7 +176,7 @@ test("Meldung beendet an A: ein Kunde, dessen Sperre B nach dem Start von A aufg
   assert.deepEqual(antwort.statusWechsel, [[tenant, "suspended"]]);
 });
 
-test("Scheitert beim Abo-Ende nur das Schreiben der Sperre, antwortet die Meldung 503; die erneute Zustellung sperrt den Kunden und beendet das Abo", async (t) => {
+test("Scheitert beim Abo-Ende nur das Schreiben der Sperre, sperrt Hermes den Kunden eine Minute später selbst und beendet das Abo", async (t) => {
   fehlerausgabeStumm(t);
   const { tenant, kunde } = neuerName("ende_kaputt");
   await kundeEintragen(tenant, {
@@ -191,19 +191,17 @@ test("Scheitert beim Abo-Ende nur das Schreiben der Sperre, antwortet die Meldun
   const antwort = await an(a, beendet(kunde, "evt_ende_kaputt"));
   await stoerung.beheben();
 
-  assert.equal(antwort.status, HTTP_UNAVAILABLE, "Stripe stellt die Meldung erneut zu");
-  assert.deepEqual(antwort.koerper, { error: "event_not_applied" });
+  assert.equal(antwort.status, HTTP_OK, "die Meldung ist gespeichert, Stripe muss sie nicht erneut zustellen");
   assert.equal((await zeile(tenant)).suspended_at, null);
 
-  const erneut = await an(a, beendet(kunde, "evt_ende_kaputt"));
-  assert.equal(erneut.status, HTTP_OK);
+  await antwort.eineMinuteVergeht();
   const danach = await zeile(tenant);
-  assert.ok(danach.suspended_at, "der Kunde ist nach der erneuten Zustellung gesperrt");
+  assert.ok(danach.suspended_at, "der Kunde ist nach dem nächsten Versuch von Hermes gesperrt");
   assert.equal(danach.abo_zustand, "beendet");
-  assert.deepEqual(erneut.statusWechsel, [[tenant, "suspended"]]);
+  assert.deepEqual(antwort.statusWechsel.at(-1), [tenant, "suspended"]);
 });
 
-test("Scheitert das Schreiben der KYC-Stufe, antwortet die Meldung bezahlt 503 und das Konto wird nicht aktiviert; die erneute Zustellung schaltet frei", async (t) => {
+test("Scheitert nach der Zahlung das Schreiben der KYC-Stufe, bleibt das Konto gesperrt, und eine Minute später schaltet Hermes es selbst frei", async (t) => {
   fehlerausgabeStumm(t);
   const { tenant, kunde } = neuerName("kyc_kaputt");
   await kundeEintragen(tenant, { stripe_customer_id: kunde });
@@ -213,18 +211,16 @@ test("Scheitert das Schreiben der KYC-Stufe, antwortet die Meldung bezahlt 503 u
   const antwort = await an(a, bezahlt(kunde, "evt_kyc_kaputt"));
   await stoerung.beheben();
 
-  assert.equal(antwort.status, HTTP_UNAVAILABLE, "Stripe stellt die Meldung erneut zu");
-  assert.deepEqual(antwort.koerper, { error: "event_not_applied" });
-  assert.deepEqual(antwort.statusWechsel, [], "accounts.setStatus active wird nicht aufgerufen");
+  assert.equal(antwort.status, HTTP_OK, "die Meldung ist gespeichert, Stripe muss sie nicht erneut zustellen");
+  assert.deepEqual(antwort.statusWechsel, [], "das Konto wird nicht aktiviert");
   assert.equal((await zeile(tenant)).kyc_level, null);
 
-  const erneut = await an(a, bezahlt(kunde, "evt_kyc_kaputt"));
-  assert.equal(erneut.status, HTTP_OK);
+  await antwort.eineMinuteVergeht();
   assert.equal((await zeile(tenant)).kyc_level, "card");
-  assert.deepEqual(erneut.statusWechsel, [[tenant, "active"]]);
+  assert.deepEqual(antwort.statusWechsel, [[tenant, "active"]]);
 });
 
-test("Scheitert das Aufheben der Sperre, antwortet die Meldung bezahlt 503 und das Konto wird nicht aktiviert; die erneute Zustellung hebt sie auf", async (t) => {
+test("Scheitert nach der Zahlung das Aufheben der Sperre, bleibt der Kunde gesperrt, und eine Minute später hebt Hermes sie selbst auf", async (t) => {
   fehlerausgabeStumm(t);
   const { tenant, kunde } = neuerName("sperre_kaputt");
   await kundeEintragen(tenant, { stripe_customer_id: kunde, suspended_at: SUSPENDIERT });
@@ -234,15 +230,13 @@ test("Scheitert das Aufheben der Sperre, antwortet die Meldung bezahlt 503 und d
   const antwort = await an(a, bezahlt(kunde, "evt_sperre_kaputt"));
   await stoerung.beheben();
 
-  assert.equal(antwort.status, HTTP_UNAVAILABLE);
-  assert.deepEqual(antwort.koerper, { error: "event_not_applied" });
+  assert.equal(antwort.status, HTTP_OK, "die Meldung ist gespeichert, Stripe muss sie nicht erneut zustellen");
   assert.deepEqual(antwort.statusWechsel, []);
   assert.equal((await zeile(tenant)).suspended_at, SUSPENDIERT);
 
-  const erneut = await an(a, bezahlt(kunde, "evt_sperre_kaputt"));
-  assert.equal(erneut.status, HTTP_OK);
+  await antwort.eineMinuteVergeht();
   assert.equal((await zeile(tenant)).suspended_at, null);
-  assert.deepEqual(erneut.statusWechsel, [[tenant, "active"]]);
+  assert.deepEqual(antwort.statusWechsel, [[tenant, "active"]]);
 });
 
 async function retryAn(speicher, tenant) {

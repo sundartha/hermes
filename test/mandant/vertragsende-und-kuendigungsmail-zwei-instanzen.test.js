@@ -2,16 +2,15 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 
-import { makeStripeWebhookRoute } from "../../src/routes/stripe-webhook.ts";
 import { runContractEndCleanupSweep } from "../../src/billing/eingang.ts";
 import { nummernFreigabe } from "../../src/nummern/eingang.ts";
 import { STRIPE_ROUTEN_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
+import { stripeRouteMitVerarbeitung } from "../gemeinsam/stripe-route-mit-verarbeitung.js";
 import { makePgStoreMitSperre, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
 import { stripeAboAttrappe } from "../helpers/stripe-abo-attrappe.js";
 import { jetztMs } from "../../src/utils/zeitquelle.ts";
 
 const HTTP_OK = 200;
-const HTTP_SERVICE_UNAVAILABLE = 503;
 const MS_JE_SEKUNDE = 1_000;
 const STARTER_PREIS = "price_starter_vertragsende";
 const STRIPE_KONFIG = Object.freeze({
@@ -122,9 +121,9 @@ const konten = {
   setStatus: async () => {},
 };
 
-async function meldungAn(speicher, { kunde, type, abo, ereignis = `evt_${kunde}_${type}_${crypto.randomUUID()}` }) {
+async function meldungAn(speicher, { kunde, type, abo }) {
   const meldung = {
-    id: ereignis,
+    id: `evt_${kunde}_${type}_${crypto.randomUUID()}`,
     type,
     created: Math.floor(jetztMs() / MS_JE_SEKUNDE),
     data: { object: { object: "subscription", id: `sub_${kunde}`, customer: kunde } },
@@ -142,7 +141,7 @@ async function meldungAn(speicher, { kunde, type, abo, ereignis = `evt_${kunde}_
       return this;
     },
   };
-  const route = makeStripeWebhookRoute({
+  const { route, eineMinuteVergeht } = stripeRouteMitVerarbeitung({
     mandantFuerStripeKunde: (kunde) => speicher.findTenantByCustomer(kunde),
     config: KONFIG,
     store: speicher,
@@ -159,7 +158,7 @@ async function meldungAn(speicher, { kunde, type, abo, ereignis = `evt_${kunde}_
     auditStore: { record: async () => {} },
   });
   await route({ rawBody: Buffer.from(rumpf), headers: { "stripe-signature": signatur } }, res);
-  return antwort;
+  return { ...antwort, eineMinuteVergeht };
 }
 
 const kuendigungZumEnde = (kunde) =>
@@ -286,51 +285,41 @@ async function webhookMitKaputtemVermerk(muster, kunde, meldung) {
       throw new Error("Datenbank weg");
     }),
   );
-  const ereignis = `evt_${kunde}_wiederholt_${crypto.randomUUID()}`;
   zustand.kaputt = true;
-  const erste = await meldungAn(a, { ...meldung(kunde), ereignis });
+  const antwort = await meldungAn(a, meldung(kunde));
   await Promise.allSettled([a.schreibvorgaengeAbwarten()]);
   zustand.kaputt = false;
   assert.ok(zustand.getroffen > 0, "Testaufbau: das Schreiben des Vermerks wurde versucht und ist gescheitert");
-  return { a, ereignis, erste };
+  return antwort;
 }
 
-test("Scheitert das Vormerken der Kündigungsbestätigung in der Ausgangsliste, antwortet der Webhook 503; stellt Stripe dieselbe Meldung erneut zu, liegt die Bestätigung genau einmal vor", async (t) => {
+test("Scheitert das Vormerken der Kündigungsbestätigung in der Ausgangsliste, holt Hermes es eine Minute später selbst nach, und die Bestätigung liegt genau einmal vor", async (t) => {
   fehlerausgabeStumm(t);
   const { tenant, kunde } = neuerName("kuendigungsmail_kaputt");
   await kundeEintragen(tenant, kunde);
-  const { a, ereignis, erste } = await webhookMitKaputtemVermerk(KUENDIGUNG_VORMERKEN, kunde, kuendigungZumEnde);
+  const antwort = await webhookMitKaputtemVermerk(KUENDIGUNG_VORMERKEN, kunde, kuendigungZumEnde);
 
-  assert.equal(
-    erste.status,
-    HTTP_SERVICE_UNAVAILABLE,
-    `ohne gespeicherten Vermerk darf der Webhook nicht 200 melden, sonst wiederholt Stripe nicht und die Bestätigung geht verloren: ${JSON.stringify(erste.koerper)}`,
-  );
+  assert.equal(antwort.status, HTTP_OK, "die Meldung ist gespeichert, Stripe muss sie nicht erneut zustellen");
+  assert.deepEqual(await kuendigungsZeilen(tenant), [], "nach dem gescheiterten Versuch liegt noch keine Bestätigung vor");
 
-  const zweite = await meldungAn(a, { ...kuendigungZumEnde(kunde), ereignis });
-  assert.equal(zweite.status, HTTP_OK, JSON.stringify(zweite.koerper));
+  await antwort.eineMinuteVergeht();
   const zeilen = await kuendigungsZeilen(tenant);
-  assert.equal(zeilen.length, 1, "nach der erneuten Zustellung liegt die Bestätigung genau einmal in der Ausgangsliste");
+  assert.equal(zeilen.length, 1, "nach dem nächsten Versuch von Hermes liegt die Bestätigung genau einmal in der Ausgangsliste");
   assert.ok(zeilen[0].freigegeben_at, "die Bestätigung ist zum Versand freigegeben");
 });
 
-test("Scheitert beim Vertragsende das Schreiben des Freigabe-Vermerks, antwortet der Webhook 503; stellt Stripe dieselbe Meldung erneut zu, gibt der Lauf auf B die Nummer frei", async (t) => {
+test("Scheitert beim Vertragsende das Schreiben des Freigabe-Vermerks, holt Hermes ihn eine Minute später selbst nach, und der Lauf auf B gibt die Nummer frei", async (t) => {
   fehlerausgabeStumm(t);
   const { tenant, kunde } = neuerName("freigabe_vermerk_kaputt");
   await kundeEintragen(tenant, kunde);
   const nummer = await nummerEintragen(tenant);
-  const { a, ereignis, erste } = await webhookMitKaputtemVermerk(FREIGABE_VERMERK_SCHREIBEN, kunde, vertragsende);
+  const antwort = await webhookMitKaputtemVermerk(FREIGABE_VERMERK_SCHREIBEN, kunde, vertragsende);
   const b = await instanz(runnerFuer(gemeinsam));
 
-  assert.equal(
-    erste.status,
-    HTTP_SERVICE_UNAVAILABLE,
-    `ohne gespeicherten Vermerk darf der Webhook nicht 200 melden, sonst bleibt die Nummer ohne Vermerk gebunden: ${JSON.stringify(erste.koerper)}`,
-  );
+  assert.equal(antwort.status, HTTP_OK, "die Meldung ist gespeichert, Stripe muss sie nicht erneut zustellen");
 
-  const zweite = await meldungAn(a, { ...vertragsende(kunde), ereignis });
-  assert.equal(zweite.status, HTTP_OK, JSON.stringify(zweite.koerper));
-  assert.equal((await vermerke(tenant)).number_release_pending, true, "die erneute Zustellung vermerkt die offene Freigabe in der Datenbank");
+  await antwort.eineMinuteVergeht();
+  assert.equal((await vermerke(tenant)).number_release_pending, true, "der nächste Versuch von Hermes vermerkt die offene Freigabe in der Datenbank");
 
   const anbieter = anbieterNummern();
   await vertragsendeLauf(b, anbieter);

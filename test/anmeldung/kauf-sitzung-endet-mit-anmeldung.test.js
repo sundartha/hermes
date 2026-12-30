@@ -10,7 +10,6 @@ const ZEITGRENZE = { timeout: 120_000 };
 const HTTP_OK = 200;
 const HTTP_NICHT_ANGEMELDET = 401;
 const HTTP_VERBOTEN = 403;
-const HTTP_NICHT_VERFUEGBAR = 503;
 const ANDERE_EMAIL = "zweite.adresse@kunde.de";
 const BETREIBERWEGE = ["/api/admin/tenants", "/api/billing/platform-costs"];
 
@@ -102,7 +101,8 @@ test("Hat sich der Käufer selbst angemeldet, bevor sein Kauf im Konto ankam, f�
   await mitHermes(t, async (hermes) => {
     const kauf = kaufe(hermes);
     await hermes.db.exec(KONTEN_SPERREN);
-    assert.equal((await hermes.stripeMeldet(kaufGemeldet(kauf))).status, HTTP_NICHT_VERFUEGBAR, "Ausgangslage: das Konto ließ sich noch nicht speichern");
+    assert.equal((await hermes.stripeMeldet(kaufGemeldet(kauf))).status, HTTP_OK, "Ausgangslage: Hermes nimmt die Meldung an");
+    assert.deepEqual((await hermes.bestand()).konten, [], "Ausgangslage: das Konto ließ sich noch nicht speichern");
     await hermes.db.exec(KONTEN_FREIGEBEN);
     const angemeldet = await hermes.anmelden(kaeufer(hermes));
 

@@ -11,10 +11,10 @@ import { starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js"
 import { fakeProvisioner, seedState } from "../helpers.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { legeMandantAn, legeNummernAn, makePgTestStore, starteHermesAufPglite, warteBis } from "../pg-helpers.js";
-import { makeStripeWebhookRoute } from "../../src/routes/stripe-webhook.ts";
 import { nummernFreigabe } from "../../src/nummern/eingang.ts";
 import { stripeAboAttrappe } from "../helpers/stripe-abo-attrappe.js";
 import { bindungSaeen } from "../gemeinsam/ausfall-speicher.js";
+import { stripeRouteMitVerarbeitung } from "../gemeinsam/stripe-route-mit-verarbeitung.js";
 import { BOOTSTRAP_TENANT_ID as BOOTSTRAP_MANDANT } from "../../src/begriffe/mandant.ts";
 
 const BOOTSTRAP_NUMMER = "+15005550006";
@@ -155,7 +155,7 @@ test("K2: Kuendigung des Bootstrap-Mandanten loest bei vorhandener Haltezeile ke
   await store.setTenantStripe(BOOTSTRAP_MANDANT, { customerId: STRIPE_KUNDE });
   await store.setTenantSubscription(BOOTSTRAP_MANDANT, GEKUENDIGTE_KOPIE);
   const provisioner = fakeProvisioner();
-  const handler = makeStripeWebhookRoute({
+  const { route: handler } = stripeRouteMitVerarbeitung({
     mandantFuerStripeKunde: (kunde) => store.findTenantByCustomer(kunde),
     sendeAlarm: () => {},
     config: withConfigNamespaces({ paymentEnabled: true, stripeWebhookSecret: STRIPE_ROUTEN_GEHEIMNIS, ...STRIPE_KONFIG }),
@@ -273,7 +273,7 @@ async function kuendigeMitStartzeilen(gestartet) {
   const vorher = offeneZeilen({ platformNumberUse: await store.plattformBindungenLesen() }, ALERT_ZWECK).length;
   const provisioner = fakeProvisioner();
   const eintraege = [];
-  const handler = makeStripeWebhookRoute({
+  const { route: handler } = stripeRouteMitVerarbeitung({
     mandantFuerStripeKunde: (kunde) => store.findTenantByCustomer(kunde),
     sendeAlarm: () => {},
     numberProvisioner: provisioner,
