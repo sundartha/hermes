@@ -500,12 +500,6 @@
   }
 }
 
-@media (max-width: 559.98px) {
-  .kb-anrufe .kb-zeile {
-    padding-block: 0.75rem;
-  }
-}
-
 @media (hover: hover) and (pointer: fine) {
   .kb-zeile:hover .kb-wer b {
     color: var(--aubergine);

@@ -2,10 +2,10 @@ import { createHash } from "node:crypto";
 
 const WORTLAUT = Object.freeze({
   de:
-    "Ich verlange ausdrücklich den Start vor Ende der Widerrufsfrist und weiß, dass mein Widerrufsrecht mit vollständiger Leistung erlischt. " +
+    "Ich verlange ausdrücklich den Start der Leistung vor Ende der Widerrufsfrist und weiß, dass mein Widerrufsrecht erlischt, sobald sie vollständig erbracht ist. " +
     "Ich nutze Hermes nur privat.",
   en:
-    "I expressly request the start before the withdrawal period ends and know that my right of withdrawal expires once the service is fully provided. " +
+    "I expressly request the start of the service before the withdrawal period ends and know that my right of withdrawal expires once it is fully provided. " +
     "I use Hermes for private purposes only.",
 });
 

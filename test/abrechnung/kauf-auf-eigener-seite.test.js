@@ -30,7 +30,7 @@ test("Kunde ohne Abo öffnet Starter: er bekommt die Zahlungsfelder seiner Kasse
   const { client_secret: clientSecret, status: kasse } = await kasseBeiStripe(body.kasse);
   assert.equal(kasse, "open");
   assert.deepEqual(zahlungsfelder, { kasse: body.kasse, clientSecret, publishableKey: STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH, email: mailadresseVon("oeffnen") });
-  assert.match(zustimmung.text, /^Ich verlange ausdrücklich den Start vor Ende der Widerrufsfrist /);
+  assert.match(zustimmung.text, /^Ich verlange ausdrücklich den Start der Leistung vor Ende der Widerrufsfrist /);
   assert.match(zustimmung.fassung, /^[0-9a-f]{16}$/);
   assert.deepEqual(nummernlaender.toSorted(), LAENDER_MIT_EIGENER_NUMMER);
 });

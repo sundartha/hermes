@@ -36,7 +36,7 @@ test("Zustimmung zum deutschen Wortlaut auf der englischen Seite: 409 consent_ou
   const kunde = await kundeOhneAbo("andere_fassung");
   const deutsch = await offeneKasse(kunde, { sprache: "de" });
   const englisch = await offeneKasse(kunde, { sprache: "en" });
-  assert.match(englisch.zustimmung.text, /^I expressly request the start before the withdrawal period ends/);
+  assert.match(englisch.zustimmung.text, /^I expressly request the start of the service before the withdrawal period ends/);
 
   const antwort = await drueckt(kunde, { ...englisch, zustimmung: deutsch.zustimmung }, "en");
 

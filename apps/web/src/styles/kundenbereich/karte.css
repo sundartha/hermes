@@ -349,14 +349,6 @@
   }
 }
 
-/* Am Handy rücken die Zettel näher an die Anrufe, damit man sie ohne Scrollen sieht. */
-@media (max-width: 559.98px) {
-  .kb-karte.kb-karte {
-    margin-top: 2.875rem;
-    clip-path: inset(-1.75rem -100vmax -2.5rem);
-  }
-}
-
 /* Handy: Sanduhr und Assistent stehen nebeneinander, solange beide da sind. */
 @media (max-width: 639.98px) {
   .kb-karte {
