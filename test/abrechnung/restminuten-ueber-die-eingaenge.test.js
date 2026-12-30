@@ -6,6 +6,7 @@ import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
 import { LOCALES } from "../../src/i18n/locales.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { liestNur, stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 import { vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
 import { postTelnyxIncoming, seedState, startIdp } from "../helpers.js";
 import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
@@ -245,14 +246,14 @@ test("Bucht eine andere Instanz die restlichen Minuten, meldet die Minuten-Wache
   });
 });
 
-test("Scheitert das Lesen der gebuchten Minuten, meldet die Minuten-Wache den laufenden Anruf als erschoepft", GRENZE, async (t) => {
+test("Scheitert das Lesen der gebuchten Minuten, beendet die Minuten-Wache den laufenden Anruf", GRENZE, async (t) => {
   await mitHermes(t, { gebucht: 10 }, async ({ srv }) => {
     const callId = "call_restminuten_eingaenge_lesefehler";
-    await gebuchteMinutenNichtLesbar(srv);
+    const stoerung = await stoereDatenbank(t, srv.sql, { tabelle: "usage_event", bei: "lesen", wenn: liestNur("usage_event") });
 
     await anrufLaeuft(srv, callId);
 
-    await srv.warteBis(t, () => srv.stdout.includes(wacheMeldetErschoepft(callId)));
-    assert.equal((await anrufzeile(srv, callId)).geld_geprueft_bis, null, "Lesefehler: die Wache traegt keine naechste Pruefung ein, als liefe der Anruf weiter");
+    vonDerWacheBeendet(await wacheHatGeprueft(t, srv, callId), "Lesefehler");
+    await stoerung.beheben();
   });
 });

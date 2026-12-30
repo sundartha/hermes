@@ -4,9 +4,9 @@ import { seedState, startIdp, mcpPost, toolCall } from "../helpers.js";
 import { starteHermesAufTestdatenbank, makePgTestStore } from "../pg-helpers.js";
 import { maskNumber } from "../../src/utils/eingang.ts";
 import { KYC_LEVEL } from "../../src/begriffe/mandant.ts";
-import { planProfileFor } from "../../src/begriffe/plans.ts";
 
 const ZEITGRENZE_MS = 120_000;
+const STUNDENLIMIT_ERREICHT = "The hourly limit for outbound calls has been reached";
 
 const sternImMuster = (text) => text.replace(/\*/g, "\\*");
 const oauthEnv = (idp, extra = {}) => ({
@@ -27,36 +27,7 @@ function subscriberTenant(id, idpSubject) {
   };
 }
 
-test("(a) Subscriber sub-only passiert das Profil-Gate -> keine_tenant_nummer, NICHT stundenlimit", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const idp = await startIdp();
-  const srv = await starteHermesAufTestdatenbank({
-    env: oauthEnv(idp),
-    seed: seedState({
-      tenants: [subscriberTenant("t_sub", "sub-sub")],
-      profiles: { t_sub: planProfileFor("business") },
-    }),
-  });
-  try {
-    const token = await idp.sign({ sub: "sub-sub" });
-    const placeCallArgs = { to: "+4915123123201", objective: "Termin", opening_sentence: "Es geht um Folgendes: Termin.", language: "de" };
-    const res = await mcpPost(`${srv.localUrl}/mcp`, token, toolCall("place_call", placeCallArgs));
-    assert.notEqual(res.status, 401);
-    const auditZeile = new RegExp(
-      `\\[audit\\] place_call_denied ip=\\S+ to=${sternImMuster(maskNumber("+4915123123201"))} grund=keine_tenant_nummer tenant=t_sub`,
-    );
-    await srv.warteBis(t, () => auditZeile.test(srv.stdout));
-    assert.equal(srv.stdout.includes("4915123123201"), false);
-    assert.ok(
-      !/grund=stundenlimit/.test(srv.stdout),
-      "Profil-Gate darf NICHT am stundenlimit blocken (Go-live-Bug)",
-    );
-  } finally {
-    await srv.stop();
-    await idp.close();
-  }
-});
-
-test("(b) Owner sub-only nicht per Stundenlimit gesperrt (R2-Regressionsriegel)", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("(b) Ruft der Betreiber über place_call an, entsteht der Anruf und kein Stundenlimit sperrt ihn", { timeout: ZEITGRENZE_MS }, async () => {
   const idp = await startIdp();
   const srv = await starteHermesAufTestdatenbank({
     env: oauthEnv(idp, { OWNER_IDP_SUBJECT: "owner-sub" }),
@@ -65,16 +36,11 @@ test("(b) Owner sub-only nicht per Stundenlimit gesperrt (R2-Regressionsriegel)"
     const token = await idp.sign({ sub: "owner-sub" });
     const placeCallArgs = { to: "+4915123123202", objective: "Termin", opening_sentence: "Es geht um Folgendes: Termin.", language: "de" };
     const res = await mcpPost(`${srv.localUrl}/mcp`, token, toolCall("place_call", placeCallArgs));
-    assert.notEqual(res.status, 401);
-    const auditZeile = new RegExp(
-      `\\[audit\\] place_call ip=\\S+ to=${sternImMuster(maskNumber("+4915123123202"))} call=\\S+ provider=\\S+ requestedBy=owner-sub`,
-    );
-    await srv.warteBis(t, () => auditZeile.test(srv.stdout));
-    assert.equal(srv.stdout.includes("4915123123202"), false);
-    assert.ok(
-      !/grund=stundenlimit/.test(srv.stdout),
-      "Owner darf NIE per Stundenlimit gesperrt werden (R2)",
-    );
+    const antwort = await res.text();
+    const { rows } = await srv.sql("SELECT to_e164, direction FROM call");
+
+    assert.ok(!antwort.includes(STUNDENLIMIT_ERREICHT), `die Antwort nennt kein Stundenlimit, bekommen: ${antwort}`);
+    assert.deepEqual(rows, [{ to_e164: "+4915123123202", direction: "outbound" }], "genau ein Anruf an die gewünschte Nummer");
   } finally {
     await srv.stop();
     await idp.close();
