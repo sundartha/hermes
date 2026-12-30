@@ -57,14 +57,20 @@ const TREIBER = Object.freeze({
   grenzen: () => import("../../scripts/last/ablaeufe.js?art=grenzen"),
   skalieren: () => import("../../scripts/last/ablaeufe.js?art=skalieren"),
   vergleich: () => import("../../scripts/last/ablaeufe.js?art=vergleich"),
+  schrumpfen: () => import("../../scripts/last/ablaeufe.js?art=schrumpfen"),
 });
 const STRESS_STUFEN = 13;
 const SKALIER_STUFEN_HOECHSTENS = 8;
 const HOECHSTE_RATE = Object.freeze({ stress: 100, skalieren: 200 });
 
-function treiberFuer(art) {
-  globalThis.open = () => JSON.stringify({ art, kundenweg: true, ziele: [STAGING_ADRESSE], ersatz: ERSATZ, ersatzZugang: ERSATZ_ZUGANG_TESTWERT, aufrufkennung: "1800000000000-0", rate: HOECHSTE_RATE[art] });
-  return TREIBER[art ?? "ohne"]();
+function treiberFuer(art, { treiber = art ?? "ohne", ...abweichend } = {}) {
+  globalThis.open = () => JSON.stringify({ art, kundenweg: true, ziele: [STAGING_ADRESSE], ersatz: ERSATZ, ersatzZugang: ERSATZ_ZUGANG_TESTWERT, aufrufkennung: "1800000000000-0", rate: HOECHSTE_RATE[art], ...abweichend });
+  return TREIBER[treiber]();
+}
+
+async function schrumpfSzenarien() {
+  const { options } = await treiberFuer("skalieren", { treiber: "schrumpfen", rate: undefined, gleichzeitigeKunden: 68 });
+  return options.scenarios;
 }
 
 async function kundenProfil(art) {
@@ -222,7 +228,11 @@ async function noetigInDerReiheS(art) {
   const profil = await kundenProfil(art);
   const auslaufS = sekunden(profil.gracefulStop);
   if (art === "stress") return AUSLIEFERN_HOECHSTENS_S + STRESS_STUFEN * (sekunden(profil.duration) + auslaufS) + (STRESS_NACHSCHAU_MIN + STRESS_RESERVE_MIN) * SEKUNDEN_JE.m;
-  if (art === "skalieren") return AUSLIEFERN_HOECHSTENS_S + SKALIER_STUFEN_HOECHSTENS * (sekunden(profil.duration) + auslaufS) + FRIST_RESERVE_MIN * SEKUNDEN_JE.m;
+  if (art === "skalieren") {
+    const { kunde: schrumpfen } = await schrumpfSzenarien();
+    const schrumpfenS = lastdauerS(schrumpfen) + sekunden(schrumpfen.gracefulStop);
+    return AUSLIEFERN_HOECHSTENS_S + SKALIER_STUFEN_HOECHSTENS * (sekunden(profil.duration) + auslaufS) + schrumpfenS + FRIST_RESERVE_MIN * SEKUNDEN_JE.m;
+  }
   const stufen = profil.stages ?? [{ duration: profil.duration }];
   const nachschauMin = art === "aufraeumen" ? AUFRAEUMEN_NACHSCHAU_MIN : 0;
   const einspielenMin = art === "kurz" ? NORMALMODUS_HOECHSTENS_MIN + EINSPIELEN_HOECHSTENS_MIN : 0;
@@ -249,6 +259,16 @@ for (const [art, anrufFristS] of ANRUF_FRISTEN) {
     assert.ok(sekunden(profil.gracefulStop) >= noetigS, `gracefulStop ${profil.gracefulStop} deckt ${noetigS} s fuer Nummernwarten, Anruf, letztes Warten auf ein Ereignis, Login, Abo und Token`);
   });
 }
+
+test("Schrumpfen: 68 Kunden kommen über 2 Minuten gestaffelt dazu und rufen dann 20 Minuten lang immer wieder an, ohne Web-Besuche daneben", async () => {
+  const szenarien = await schrumpfSzenarien();
+  assert.deepEqual(Object.keys(szenarien), ["kunde"]);
+  const { executor, startVUs, stages, gracefulStop } = szenarien.kunde;
+  assert.deepEqual(
+    { executor, startVUs, stufen: stages?.map(({ duration, target }) => [sekunden(duration), target]), auslaufS: sekunden(gracefulStop) },
+    { executor: "ramping-vus", startVUs: 0, stufen: [[120, 68], [1200, 68]], auslaufS: 600 },
+  );
+});
 
 test("H2 Anteile: eine Stelle nennt 20 Prozent eingehend, 10 Prozent mit Rueckfrage, einen Web-Besuch je Kunde in 10 Minuten und 5 Prozent neue Kunden", () => {
   assert.deepEqual({ ...arten.ANTEILE }, { eingehendProzent: 20, rueckfrageProzent: 10, webBesucheJeKundeJe10Min: 1, neukundenProzent: 5 });

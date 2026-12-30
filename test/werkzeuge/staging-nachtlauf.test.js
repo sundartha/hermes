@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
-import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { after, test } from "node:test";
 
 import { ausgabeAnlegen } from "../../tools/deploy-weg/ausgabe.mjs";
+import { einstellungenLesen } from "../../tools/deploy-weg/einstellungen.mjs";
 import { staging } from "../../tools/deploy-weg/staging.mjs";
+import { EREIGNISSE, laufendeSchritte, umgebungVon, workflow } from "../helpers/workflow-ausdruck.js";
 
-const WORKFLOW = readFileSync(new URL("../../.github/workflows/staging.yml", import.meta.url), "utf8");
 const COMMIT = "e".repeat(40);
 const STATUS_TOKEN = "s".repeat(40);
 const TESTSCHLUESSEL = crypto.generateKeyPairSync("ed25519");
@@ -99,21 +99,10 @@ for (const [name, abweichung] of ROT) {
   });
 }
 
-function job(name) {
-  const treffer = WORKFLOW.match(new RegExp(`^  ${name}:\\n([\\s\\S]*?)(?=^  [a-z]+:\\n|(?![\\s\\S]))`, "m"));
-  assert.ok(treffer, `Job ${name} fehlt`);
-  return treffer[1];
-}
-
-test("Workflow: der Zeitplan führt die Prüfung nach Deploy aus und keinen Lastlauf", () => {
-  assert.match(job("staging"), /^ {4}if: needs\.entscheiden\.outputs\.bauen == 'ja'$/m);
-  assert.equal([...WORKFLOW.matchAll(/^ {2}[a-z]+:\n {4}name: /gm)].length, 2, "nur entscheiden und staging, kein Lastlauf");
-});
-
-test("Workflow: ein roter Nachtlauf schreibt das Issue über den bestehenden Hörtest-Weg", () => {
-  const text = job("staging");
-  assert.match(text, /^ {4}permissions:\n {6}contents: read\n {6}issues: write$/m);
-  assert.match(text, /^ {8}if: failure\(\) && github\.event_name == 'schedule'$/m);
-  assert.match(text, /run: node tools\/deploy-weg\.mjs hoertest --anlass nachtlauf --commit "\$GITHUB_SHA" --teile ""$/m);
-  assert.ok(!/signierte Test-Webhooks/.test(WORKFLOW));
+test("Der Nachtlauf prüft Staging mit seinen Zugängen aus dem Ablauf und wird nicht absichtlich rot", () => {
+  const kontext = { github: { ...EREIGNISSE.schedule, token: "github-token" }, secrets: { STAGING_STATUS_TOKEN: STATUS_TOKEN, RENDER_API_KEY: "render-schluessel" } };
+  const pruefungen = laufendeSchritte(workflow("staging.yml").jobs.staging, kontext).filter(({ run }) => /^node tools\/deploy-weg\.mjs staging --commit "\$GITHUB_SHA"$/.test(run ?? ""));
+  assert.equal(pruefungen.length, 1, "im Zeitplan läuft die Prüfung von Staging genau einmal, für den Commit des Laufs");
+  const { githubToken, statusToken, renderSchluessel, absichtlichRot } = einstellungenLesen("staging", { GITHUB_REPOSITORY: "sundartha/hermes", ...umgebungVon(pruefungen[0], kontext) }, ausgabeAnlegen(() => undefined));
+  assert.deepEqual({ githubToken, statusToken, renderSchluessel, absichtlichRot }, { githubToken: "github-token", statusToken: STATUS_TOKEN, renderSchluessel: "render-schluessel", absichtlichRot: false });
 });
