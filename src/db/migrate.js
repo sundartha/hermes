@@ -73,13 +73,16 @@ export function schemaDdl() {
 }
 
 const ABGELEITETE_SICHTEN = Object.freeze(["anruf_kosten_gesamt"]);
+const GELOESCHTE_SPALTE_BEREITSTELLEN_SQL =
+  "ALTER TABLE IF EXISTS zusammenfassung_uebersetzt ADD COLUMN IF NOT EXISTS text TEXT NOT NULL DEFAULT ''";
 
-async function sichtenVorWiederholungEntfernen(db) {
+async function wiederholungVorbereiten(db) {
   for (const sicht of ABGELEITETE_SICHTEN) await db.query(`DROP VIEW IF EXISTS ${sicht}`);
+  await db.query(GELOESCHTE_SPALTE_BEREITSTELLEN_SQL);
 }
 
 export async function applySchema(db) {
-  await sichtenVorWiederholungEntfernen(db);
+  await wiederholungVorbereiten(db);
   for (const entry of migrationenLesen(MIGRATIONSORDNER)) {
     if (ohneTransaktion(entry)) await runWithoutTransaction(db, entry);
     else await db.exec(entry.read());
@@ -156,7 +159,7 @@ async function applyPendingMigrations(db, eintraege) {
   const { rows } = await db.query("SELECT version, name, checksum FROM schema_migrations");
   assertRecordedMatchFiles(rows, eintraege);
   const done = new Set(rows.map((row) => Number(row.version)));
-  if (done.size === 0) await sichtenVorWiederholungEntfernen(db);
+  if (done.size === 0) await wiederholungVorbereiten(db);
   for (const entry of eintraege) {
     if (!done.has(entry.version)) await applyOne(db, entry);
   }
@@ -168,7 +171,7 @@ async function applyFirstRun(db, entries) {
   await db.query("BEGIN");
   try {
     await db.query("SELECT set_config('lock_timeout', $1, true)", [TAKEOVER_LOCK_TIMEOUT]);
-    await sichtenVorWiederholungEntfernen(db);
+    await wiederholungVorbereiten(db);
     for (const entry of entries) await execInPlatformScope(db, entry);
     for (const entry of entries) await recordMigration(db, entry);
     await db.query("COMMIT");
