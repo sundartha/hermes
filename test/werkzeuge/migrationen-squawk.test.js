@@ -386,3 +386,67 @@ test("Das Löschen des Schemas kennzahlen in einer anderen Datei braucht die Fre
   const basisDateien = { ...BASIS_DATEIEN, ...migration(SCHEMA_NAME, SCHEMA_FREIGEGEBEN) };
   brauchtFreigabe(mitNeuen(context, zweite, basisDateien), "zweite Migration mit demselben Namensende");
 });
+
+const FRIST_ENDE = "_alte_fristspalten_loeschen.sql";
+const FRIST_NAME = `20261230120000${FRIST_ENDE}`;
+const FRISTSPALTEN = [
+  "call.frist_hoechstdauer_at",
+  "call.frist_lease_bis",
+  "call.frist_versuche",
+  "call.frist_geld_at",
+  "call.frist_geld_lease_bis",
+  "call.frist_geld_versuche",
+  "call.frist_abfrage_at",
+  "call.frist_abfrage_lease_bis",
+  "call.frist_abfrage_versuche",
+  "call.frist_uebergabe_at",
+  "call.frist_uebergabe_lease_bis",
+  "call.frist_uebergabe_versuche",
+  "vorspann_zustand.frist_klingel_at",
+  "vorspann_zustand.frist_klingel_lease_bis",
+  "vorspann_zustand.frist_klingel_versuche",
+  "vorspann_zustand.frist_wiedergabe_at",
+  "vorspann_zustand.frist_wiedergabe_lease_bis",
+  "vorspann_zustand.frist_wiedergabe_versuche",
+  "vorspann_zustand.frist_el_bein_at",
+  "vorspann_zustand.frist_el_bein_lease_bis",
+  "vorspann_zustand.frist_el_bein_versuche",
+];
+const FRISTFUNKTIONEN = ["anruf_frist_spiegel", "anruf_frist_vorspann_spiegel", "anruf_frist_vorspann_uebernehmen", "anruf_frist_uebernehmen"];
+const FUNKTION_ZEILE = "-- squawk-ignore ban-drop-function\n";
+const funktionLoeschen = (funktion) => `${FUNKTION_ZEILE}DROP FUNCTION IF EXISTS ${funktion};\n`;
+const FRIST_FREIGEGEBEN = `${KOPF}\n${FRISTFUNKTIONEN.map(funktionLoeschen).join("")}${FRISTSPALTEN.map(spalteLoeschen).join("")}`;
+
+test("Das freigegebene Löschen der alten Fristspalten und ihrer vier Funktionen ist grün, gleich mit welchem Zeitpunkt", (context) => {
+  for (const name of [FRIST_NAME, `${ANDERER_ZEITPUNKT}${FRIST_ENDE}`]) {
+    const ergebnis = mitNeuen(context, migration(name, FRIST_FREIGEGEBEN));
+    assert.equal(ergebnis.status, 0, `${name} löscht nur die freigegebenen Fristspalten und Funktionen und muss grün sein: ${ergebnis.ausgabe}`);
+  }
+});
+
+const NICHT_FREIGEGEBENE_FRISTEN = [
+  ["andere Spalte", spalteLoeschen("call.max_duration_s")],
+  ["Fristspalte in der falschen Tabelle", spalteLoeschen("call.frist_klingel_at")],
+  ["schon gelöschte Spalte aus der anderen Freigabe", spalteLoeschen("call.frist_reserve_at")],
+  ["Funktion, die bleibt", funktionLoeschen("anruf_frist_leben")],
+  ["abhängige Objekte mitlöschen", funktionLoeschen("anruf_frist_spiegel CASCADE")],
+  ["zweite Funktion in derselben Anweisung", funktionLoeschen("anruf_frist_spiegel, anruf_frist_leben")],
+  ["Regel für Spalten über einer Funktion", `${ERLAUBTE_ZEILE}DROP FUNCTION IF EXISTS anruf_frist_spiegel;\n`],
+  ["Regel für Funktionen über einer Spalte", `${FUNKTION_ZEILE}ALTER TABLE call DROP COLUMN IF EXISTS frist_geld_at;\n`],
+  ["zweite Anweisung auf derselben Zeile", `${spalteLoeschen("call.frist_geld_at").trimEnd()} ${FREMDE_SPALTE_LOESCHEN}`],
+  ["ganze Datei", `-- squawk-ignore-file\n${FREMDE_SPALTE_LOESCHEN}`],
+];
+
+test("Jede weitere Löschung in der Migration der Fristspalten braucht die Freigabe", (context) => {
+  for (const [fall, zusatz] of NICHT_FREIGEGEBENE_FRISTEN) {
+    brauchtFreigabe(mitNeuen(context, migration(FRIST_NAME, `${FRIST_FREIGEGEBEN}${zusatz}`)), fall);
+  }
+});
+
+test("Das Löschen der Fristspalten in einer anderen Datei braucht die Freigabe", (context) => {
+  const namen = [`${ANDERER_ZEITPUNKT}_x.sql`, `${ANDERER_ZEITPUNKT}_x${FRIST_ENDE}`, `0049${FRIST_ENDE}`, ABRECHNUNG_NAME, `alt/${FRIST_NAME}`];
+  for (const name of namen) brauchtFreigabe(mitNeuen(context, migration(name, FRIST_FREIGEGEBEN)), name);
+  const zweite = migration(`${ANDERER_ZEITPUNKT}${FRIST_ENDE}`, FRIST_FREIGEGEBEN);
+  const basisDateien = { ...BASIS_DATEIEN, ...migration(FRIST_NAME, FRIST_FREIGEGEBEN) };
+  brauchtFreigabe(mitNeuen(context, zweite, basisDateien), "zweite Migration mit demselben Namensende");
+});
