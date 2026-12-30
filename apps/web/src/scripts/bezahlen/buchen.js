@@ -1,7 +1,7 @@
 import { ApiError, HTTP_FORBIDDEN, HTTP_UNAUTHORIZED, confirmCheckoutReady, startCheckoutSession } from "../../lib/api.js";
 import { fuelleText, t } from "../../lib/i18n.js";
 import { ladeStripe, stripeAussehen } from "../../lib/stripe-laden.js";
-import { fill, landNamen } from "../../lib/subscribe.js";
+import { landNamen, talkTimeSentence } from "../../lib/subscribe.js";
 import { meldeFokusWieEinEigenesFeld } from "./benutzung.js";
 import { fuehrtVomKaufWeg, nachAblehnung } from "./hindernisse.js";
 import { bereiteFormularVor, melde } from "./kaufformular.js";
@@ -37,7 +37,7 @@ function trageNummernlandEin(nummernlaender) {
 
 function trageTarifEin(plan) {
   zeichneTarif(plan);
-  document.getElementById("menge").textContent = fill(t("buchen.menge"), { minuten: plan.includedMinutes });
+  document.getElementById("menge").textContent = talkTimeSentence(plan);
   for (const verweis of document.querySelectorAll("[data-anmelden]")) verweis.href = anmeldeAdresse(plan);
 }
 

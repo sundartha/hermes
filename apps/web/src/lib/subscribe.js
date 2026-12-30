@@ -1,7 +1,17 @@
 import { getLang, t } from "./i18n.js";
+import { formatTalkTimeRatio, hasMoreTalkTime } from "./plans.js";
 
 export function fill(text, values) {
   return Object.entries(values).reduce((out, [name, value]) => out.replace(`{${name}}`, () => String(value)), text);
+}
+
+export function talkTimeSentence(plan) {
+  if (!hasMoreTalkTime(plan)) return t("buchen.mengeStarter");
+  return fill(t("buchen.menge"), { verhaeltnis: formatTalkTimeRatio(plan, getLang()) });
+}
+
+export function paysTodaysPrice({ planSlug, priceCents }, plans) {
+  return plans.some(({ slug, amountCents }) => slug === planSlug && amountCents === priceCents);
 }
 
 const PERCENT_MIN = 0;
