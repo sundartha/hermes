@@ -18,6 +18,8 @@ const TRANSKRIPT_FRIST_UM_MS = 24 * STUNDE_MS + SEKUNDE_MS;
 const AUFGABEN_STOEREN_SQL = `CREATE FUNCTION aufgabe_gestoert() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'Datenbank gestoert'; END $$`;
 const aufgabenStoerenFuerSql = (callId) => `CREATE TRIGGER aufgabe_gestoert BEFORE INSERT ON action_item FOR EACH ROW WHEN (NEW.call_id = '${callId}') EXECUTE FUNCTION aufgabe_gestoert()`;
 const AUFGABEN_BEHEBEN_SQL = "DROP FUNCTION IF EXISTS aufgabe_gestoert() CASCADE";
+const DRITTER_VERSUCH_BELEGT_SQL = "UPDATE call SET summary_attempts = 3, summary_attempt_at = $2 WHERE id = $1";
+const NAECHSTER_TAKT_SQL = "UPDATE anruf_frist SET faellig_um = $2 WHERE call_id = $1 AND art = 'abfrage'";
 
 async function anrufMitErgebnis(t, welt, callId) {
   welt.anbieter.gespraechIst(callId, FERTIG);
@@ -253,6 +255,18 @@ test("startet Hermes während des dritten und letzten Bewertungsversuchs neu, wa
   eigene.srv = await eigene.srv.neustart();
   await eigene.vergehen(DRITTER_VERSUCH_NACH_MS);
   await erwarteKeineAuswertungMoeglich(t, eigene, { callId: id, modellaufrufe: 3 });
+});
+
+test("stirbt der Server während des dritten und letzten Bewertungsversuchs, wartet get_call_result nicht für immer, sondern sagt eine halbe Stunde später, dass keine Auswertung möglich ist", GRENZE, async (t) => {
+  const id = "call_server_stirbt_im_dritten_versuch";
+  welt.anbieter.gespraechIst(id, FERTIG);
+  await aufgelegt(welt, id);
+  await wartetAufNaechstenAbruf(t, welt, id);
+  await welt.srv.sql(DRITTER_VERSUCH_BELEGT_SQL, [id, new Date(welt.jetztMs).toISOString()]);
+  await welt.srv.sql(NAECHSTER_TAKT_SQL, [id, new Date(welt.jetztMs + 30 * MINUTE_MS).toISOString()]);
+  await erwarteNochOffen(welt, id);
+  await welt.vergehen(DRITTER_VERSUCH_NACH_MS);
+  await erwarteKeineAuswertungMoeglich(t, welt, { callId: id, modellaufrufe: 0 });
 });
 
 test("ist das Transkript nach 24 Stunden gelöscht, bevor eine Bewertung gelang, wartet get_call_result nicht für immer, sondern sagt, dass keine Auswertung möglich ist", START, async (t) => {
