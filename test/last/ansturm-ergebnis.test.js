@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { beschreibeAnsturm, fasseAnsturmZusammen } from "../../scripts/last/ansturm-ergebnis.mjs";
+import * as ansturmErgebnis from "../../scripts/last/ansturm-ergebnis.mjs";
 import * as belegzeilen from "../../scripts/last/ergebnis.js";
+import { nenntZahl, ressourcenTabelle } from "./ressourcen-welt.js";
 
+const { beschreibeAnsturm, fasseAnsturmZusammen } = ansturmErgebnis;
 const angekommen = (wartezeitMs, rufnummerNachMs) => ({ angekommen: true, wartezeitMs, rufnummerNachMs });
 const gescheitert = (schritt, grund) => ({ angekommen: false, schritt, grund });
 const ABGEWIESEN = "abgewiesen (HTTP 429)";
@@ -49,8 +51,19 @@ test("Kommt niemand an, sind Wartezeit und Rufnummern nicht gemessen statt 0", (
 });
 
 const PRODUKTIONSGROESSE = Object.freeze({ server: { anzahl: 2, cpu: 0.5, speicherMb: 512 }, datenbank: { cpu: 0.1, speicherMb: 256 } });
+const anteil = (durchschnittProzent, hoechstProzent) => ({ durchschnitt: 1, hoechst: 1, einheit: "", durchschnittProzent, hoechstProzent });
+const spanne = (durchschnitt, hoechst) => ({ durchschnitt, hoechst, messungen: 6 });
+const LEITUNGEN = Object.freeze({ belegt: spanne(0, 0), moeglich: spanne(500, 500) });
+const RESSOURCEN = Object.freeze({
+  server: { cpu: anteil(41, 97), speicher: anteil(52, 63), eventloopP99Ms: spanne(21, 188), dbPoolWartend: spanne(3, 14), warteschlangeAlterS: spanne(12, 57), versaeumteFristen: { wert: 0 }, abgelehnteAnrufe: { wert: 0 } },
+  leitungsplaetze: { telnyx: LEITUNGEN, elevenlabs: LEITUNGEN },
+  datenbank: { cpu: anteil(88, 99), speicher: anteil(71, 76), verbindungenOffen: spanne(18, 24), verbindungenAktiv: spanne(5, 11), groesseBytes: spanne(9_000_000, 9_000_000), verbindungenWartend: spanne(1, 7), laengsteTransaktionS: spanne(1, 2), toteZeilen: spanne(5, 5), abgebrocheneTransaktionen: { wert: 13 }, deadlocks: { wert: 2 }, gescheiterteAblesungen: { wert: 0 } },
+  ersatz: { cpuProzent: spanne(30, 45), cpuAnzahl: { wert: 1 }, offeneAnfragen: spanne(1, 3), unbekanntePfade: { wert: 0 } },
+  lasttreiber: { cpuProzent: spanne(35, 66), verpassteStarts: { wert: 0 } },
+});
+const MESSUNG = Object.freeze({ gueltig: true, ressourcen: RESSOURCEN });
 const WEBSITE_DATEIEN = Object.freeze({ dateienJeKaeufer: 54, dateienAusZwischenspeicher: 43 });
-const text = (belege, abgewieseneStripeMeldungen = 0) => beschreibeAnsturm({ ...fasseAnsturmZusammen(nummeriert(belege), belege.length), groesse: PRODUKTIONSGROESSE, ...WEBSITE_DATEIEN, abgewieseneStripeMeldungen });
+const text = (belege, abgewieseneStripeMeldungen = 0) => beschreibeAnsturm({ ...fasseAnsturmZusammen(nummeriert(belege), belege.length), groesse: PRODUKTIONSGROESSE, ...MESSUNG, ...WEBSITE_DATEIEN, abgewieseneStripeMeldungen });
 
 test("Der Text für den Betreiber nennt Ankunft, Wartezeit, Rufnummern und abgewiesene Stripe-Meldungen, auch wenn es keine gab", () => {
   const seite = text([angekommen(1000, 20_000), angekommen(3000, 95_000), angekommen(8000, 143_000)]);
@@ -62,6 +75,12 @@ test("Der Text für den Betreiber nennt Ankunft, Wartezeit, Rufnummern und abgew
 
 test("Weist Hermes Stripe-Meldungen ab, nennt der Text ihre Zahl", () => {
   assert.match(text([angekommen(1000, 20_000)], 7), /Abgewiesene Stripe-Meldungen: 7\b/);
+});
+
+test("Ließ sich die Zahl der abgewiesenen Stripe-Meldungen nicht abfragen, steht im Text „nicht gemessen“ mit Grund, und die Zahlen der Käufer bleiben stehen", () => {
+  const seite = text([angekommen(1000, 20_000)], { nichtGemessen: "ersatz_nicht_erreichbar" });
+  assert.match(seite, /Abgewiesene Stripe-Meldungen: nicht gemessen \(ersatz_nicht_erreichbar\)/);
+  assert.match(seite, /1 von 1 Käufern kamen angemeldet in ihrem Konto an/);
 });
 
 test("Fehlt nach 60 Minuten eine Rufnummer, nennt der Text die Zahl der Käufer mit Nummer und keine Zeit für alle", () => {
@@ -135,7 +154,7 @@ test("Scheitern Käufer, nennt der Text Schritt, Grund und Zahl", () => {
 
 test("Fehlt von Käufern jede Meldung, nennt der Text sie „ohne Ergebnis“ und erfindet keinen Schritt", () => {
   const ergebnis = fasseAnsturmZusammen(nummeriert([angekommen(1000, 20_000)]), 3);
-  const seite = beschreibeAnsturm({ ...ergebnis, groesse: PRODUKTIONSGROESSE, ...WEBSITE_DATEIEN, abgewieseneStripeMeldungen: 0 });
+  const seite = beschreibeAnsturm({ ...ergebnis, groesse: PRODUKTIONSGROESSE, ...MESSUNG, ...WEBSITE_DATEIEN, abgewieseneStripeMeldungen: 0 });
   assert.match(seite, /ohne Ergebnis[^\n\d]*2\b/);
   assert.doesNotMatch(seite, /undefined|null/);
 });
@@ -160,7 +179,48 @@ for (const [fall, groesse, erwartet] of [
   ["ein Server", { server: { anzahl: 1, cpu: 2, speicherMb: 4096 }, datenbank: { cpu: 0.5, speicherMb: 1024 } }, "Größe: 1 Server mit 2 CPU und 4096 MB, Datenbank mit 0,5 CPU und 1024 MB"],
 ]) {
   test(`Der Text nennt die gemessene Größe: ${fall}`, () => {
-    const seite = beschreibeAnsturm({ ...fasseAnsturmZusammen([angekommen(1000, 20_000)], 1), groesse, ...WEBSITE_DATEIEN, abgewieseneStripeMeldungen: 0 });
+    const seite = beschreibeAnsturm({ ...fasseAnsturmZusammen([angekommen(1000, 20_000)], 1), groesse, ...MESSUNG, ...WEBSITE_DATEIEN, abgewieseneStripeMeldungen: 0 });
     assert.ok(seite.includes(erwartet), `erwartet ist „${erwartet}“, da steht:\n${seite}`);
   });
 }
+
+test("Der Text zeigt für Server und Datenbank die Tabelle „Ressourcen“ der übrigen Testarten", () => {
+  const { ueberschrift, server, datenbank } = ressourcenTabelle(text([angekommen(1000, 20_000)]));
+  assert.match(ueberschrift ?? "", /Ressourcen/);
+  for (const zahl of [97, 41, 63, 52, 188]) nenntZahl(server().auslastung, zahl);
+  for (const zahl of [14, 57]) nenntZahl(server().stau, zahl);
+  for (const zahl of [99, 88, 76, 71, 24, 11]) nenntZahl(datenbank().auslastung, zahl);
+  nenntZahl(datenbank().stau, 7);
+  for (const zahl of [13, 2]) nenntZahl(datenbank().fehler, zahl);
+});
+
+const UNGUELTIG = Object.freeze({ gueltig: false, grund: "Ersatz-Server mit 91 % CPU über 80 %" });
+const ergebnisMit = (messung) => ({ ...fasseAnsturmZusammen([angekommen(1000, 20_000)], 1), groesse: PRODUKTIONSGROESSE, ...MESSUNG, ...messung, ...WEBSITE_DATEIEN, abgewieseneStripeMeldungen: 0 });
+
+test("Reichte der Rechner nicht aus, beginnt der Text mit „Ungültig“ und dem Grund, und die Zahlen bleiben lesbar", () => {
+  const seite = beschreibeAnsturm(ergebnisMit(UNGUELTIG));
+  assert.ok(seite.startsWith("Ungültig: Ersatz-Server mit 91 % CPU über 80 %\n"), `das steht in der ersten Zeile, war:\n${seite}`);
+  assert.match(seite, /1 von 1 Käufern kamen angemeldet in ihrem Konto an/);
+  ressourcenTabelle(seite).server();
+});
+
+test("Ein gültiger Lauf erwähnt keine Ungültigkeit", () => {
+  assert.doesNotMatch(beschreibeAnsturm(ergebnisMit({})), /ungültig/i);
+});
+
+for (const [fall, messung, erwartet] of [
+  ["Ein ungültiger Lauf zeigt bei GitHub genau eine Warnung mit dem Grund", UNGUELTIG, ["Ungültig: Ersatz-Server mit 91 % CPU über 80 %"]],
+  ["Ein gültiger Lauf zeigt bei GitHub keine Warnung", {}, []],
+]) {
+  test(fall, () => {
+    const zeilen = [];
+    ansturmErgebnis.meldeAnsturm(ergebnisMit(messung), { seite: () => undefined, ausgabe: (text) => zeilen.push(...text.split("\n")) });
+    assert.deepEqual(zeilen.filter((zeile) => zeile.startsWith("::")).map((zeile) => zeile.replace(/^::warning[^:]*::/, "")), erwartet);
+  });
+}
+
+test("Die Seite des Laufs bekommt den ganzen Text", () => {
+  const seiten = [];
+  ansturmErgebnis.meldeAnsturm(ergebnisMit(UNGUELTIG), { seite: (text) => seiten.push(text), ausgabe: () => undefined });
+  assert.equal(seiten.join(""), beschreibeAnsturm(ergebnisMit(UNGUELTIG)));
+});

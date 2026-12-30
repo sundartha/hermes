@@ -28,7 +28,8 @@ test("Zwischenspeicher im Nachbau: nach dem Abruf vor der Last laden 20 Käufer 
   if (ohneDocker(t)) return;
   const server = [await nachgestellterServer(t, liefereUnveraenderlich), await nachgestellterServer(t, liefereUnveraenderlich)];
   await mitVerteiler(t, server, async (adresse) => {
-    await fuelleZwischenspeicher({ hermes: adresse, website: leseWebsite(erfundeneWebsite()), signal: t.signal });
+    const gespeichert = await fuelleZwischenspeicher({ hermes: adresse, website: leseWebsite(erfundeneWebsite()), signal: t.signal });
+    assert.equal(gespeichert, 3, "für das Ergebnis zählen die Dateien, die der Zwischenspeicher wirklich ausliefert");
     assert.deepEqual(pfadeBei(server), UNVERAENDERLICHE_DATEIEN, "der Abruf vor der Last holt jede Datei unter /_astro/ einmal und sonst nichts");
 
     const abrufe = Array.from({ length: 20 }, () => UNVERAENDERLICHE_DATEIEN).flat();
@@ -90,5 +91,18 @@ for (const { fall, antworte, genannt } of [
 test("Abruf vor der Last: er gibt sich nicht als Käufer aus, damit er keine Bremse eines Käufers belastet", async (t) => {
   const hermes = await nachgestellterServer(t, liefereUnveraenderlich);
   await fuelleZwischenspeicher({ hermes: hermes.adresse, website: leseWebsite(erfundeneWebsite()), signal: t.signal });
-  assert.deepEqual(hermes.aufrufe.map(({ kopf }) => kopf["x-forwarded-for"]), [undefined, undefined, undefined]);
+  assert.deepEqual([...new Set(hermes.aufrufe.map(({ kopf }) => kopf["x-forwarded-for"]))], [undefined]);
+});
+
+test("Abruf vor der Last: liefert Hermes alle Dateien unter /_astro/ selbst aus, zählt keine als aus dem Zwischenspeicher geladen, und der Lauf geht weiter", async (t) => {
+  const hermes = await nachgestellterServer(t, liefereUnveraenderlich);
+  assert.equal(await fuelleZwischenspeicher({ hermes: hermes.adresse, website: leseWebsite(erfundeneWebsite()), signal: t.signal }), 0);
+});
+
+test("Zwischenspeicher im Nachbau: verliert eine von drei Dateien ihr Cache-Control, zählen nur die zwei anderen als aus dem Zwischenspeicher geladen", { timeout: ZEITGRENZE_MS }, async (t) => {
+  if (ohneDocker(t)) return;
+  const server = [await nachgestellterServer(t, (aufruf) => (aufruf.anfrage.url === "/_astro/konto.js" ? aufruf.antwort.end("Inhalt") : liefereUnveraenderlich(aufruf)))];
+  await mitVerteiler(t, server, async (adresse) => {
+    assert.equal(await fuelleZwischenspeicher({ hermes: adresse, website: leseWebsite(erfundeneWebsite()), signal: t.signal }), 2);
+  });
 });
