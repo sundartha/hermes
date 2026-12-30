@@ -45,6 +45,12 @@ async function oeffneWelt() {
   await store.init();
   const anrufA = await beendeterAnruf(store, KUNDE_A, "+493055580011");
   const anrufB = await beendeterAnruf(store, KUNDE_B, "+493055580012");
+  await db.query("BEGIN");
+  for (const { id, tenantId } of [anrufA, anrufB]) {
+    await db.query("SELECT set_config('app.current_tenant', $1, true)", [tenantId]);
+    await db.query("UPDATE call SET elevenlabs_conversation_id = 'conv_' || id WHERE id = $1", [id]);
+  }
+  await db.query("COMMIT");
   return { db, anrufkosten: speicher.anrufkosten, anrufA, anrufB };
 }
 
@@ -58,17 +64,17 @@ async function danach(w, weg) {
 test("kundenkontext: die Wege der Anrufkosten lassen keinen Kundenkontext an der Verbindung", async (t) => {
   const w = await oeffneWelt();
 
-  await t.test("nach dem Lesen offener Anrufkosten hängt kein Kundenkontext an der Verbindung", async () => {
+  await t.test("nach dem Ablegen der Anrufkosten hängt kein Kundenkontext an der Verbindung", async () => {
+    for (const { id: callId, tenantId } of [w.anrufA, w.anrufB]) {
+      const abgelegt = await danach(w, () => w.anrufkosten.ablegen({ tenantId, callId, elevenlabsMikroUsd: 0, elevenlabsLoeschenOffen: true }));
+      assert.equal(abgelegt.sichtbar, 0, KEIN_KONTEXT);
+    }
+  });
+
+  await t.test("nach dem Lesen offener Löschungen hängt kein Kundenkontext an der Verbindung", async () => {
     const { ergebnis, sichtbar } = await danach(w, () => w.anrufkosten.offeneAnrufe(ALLE_OFFENEN));
     assert.deepEqual(ergebnis.map((offen) => offen.id), [w.anrufA.id, w.anrufB.id]);
     assert.equal(sichtbar, 0, KEIN_KONTEXT);
-  });
-
-  await t.test("nach dem Ablegen der Anrufkosten hängt kein Kundenkontext an der Verbindung", async () => {
-    const abgelegt = await danach(w, () =>
-      w.anrufkosten.ablegen({ tenantId: KUNDE_A, callId: w.anrufA.id, elevenlabsMikroUsd: 0, elevenlabsLoeschenOffen: true }),
-    );
-    assert.equal(abgelegt.sichtbar, 0, KEIN_KONTEXT);
   });
 
   await t.test("nach dem Lesen und Vermerken fehlender Telnyx-Kosten hängt kein Kundenkontext an der Verbindung", async () => {

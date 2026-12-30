@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 
+import { beginneMinutenlauf, bisMinutenlaufFertig } from "../anrufe/minutenlauf-zeuge.js";
+import { MINUTENTAKT_AUF_SIGNAL, starteMinutenlauf, vorMs } from "../anrufe/transkript-lauf-hilfen.js";
 import { makeJsonMessage, toolUse } from "../anthropic-sse-fixtures.js";
 import { starteAnbieterServer } from "../gemeinsam/anbieter-attrappe.mjs";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
@@ -14,15 +16,14 @@ const ZEITGRENZE_MS = 240_000;
 const HTTP_OK = 200;
 const HTTP_STOERUNG = 500;
 const HTTP_NICHT_DA = 404;
-const MINUTENTAKT_MS = 60_000;
 const KENNZAHL = "hermes.cost.collect_failed";
-const NICHTS_FEHLT = Object.freeze({ elevenlabs: 0, telnyx: 0, ki: 0, speicher: 0, suche: 0 });
+const NICHTS_FEHLT = Object.freeze({ elevenlabs: 0, telnyx: 0, ki: 0, speicher: 0, suche: 0, loeschen: 0 });
 const ALTES_DATUM = "2020-01-01T00:00:00.000Z";
 const AUFBEWAHRUNG_TAGE = 3650;
 
 const GESPRAECH_61_S = 61;
 const DREI_MINUTEN_S = 180;
-const ZWEIEINHALB_MINUTEN_S = 150;
+const ZWEIEINHALB_MINUTEN_MS = 150_000;
 const INNERHALB_DES_FENSTERS_H = 71;
 const AUSSERHALB_DES_FENSTERS_H = 73;
 const EINE_STUNDE_H = 1;
@@ -30,19 +31,6 @@ const EINE_STUNDE_H = 1;
 const MOBILNUMMER = "+4915112345678";
 const MODELL = "claude-sonnet-5";
 const MODELL_OHNE_PREIS = "modell-ohne-preis";
-const BETRAG_USD = 0.12;
-const LAUFENDE = "call_af_laufende";
-
-const TAKT_AUF_SIGNAL = [
-  "const echt = globalThis.setInterval;",
-  "const laeufe = [];",
-  "globalThis.setInterval = (funktion, ms, ...rest) => {",
-  `  if (ms !== ${MINUTENTAKT_MS}) return echt(funktion, ms, ...rest);`,
-  "  laeufe.push(() => funktion(...rest));",
-  "  return echt(() => {}, ms);",
-  "};",
-  'process.on("SIGUSR2", () => { for (const lauf of laeufe) lauf(); });',
-].join("\n");
 
 const ZEITEN_SETZEN = `WITH basis AS (SELECT now() - make_interval(secs => $2::float8) AS ende)
   UPDATE call SET
@@ -50,6 +38,7 @@ const ZEITEN_SETZEN = `WITH basis AS (SELECT now() - make_interval(secs => $2::f
     answered_at = CASE WHEN $3::float8 IS NULL THEN NULL
       ELSE to_char((basis.ende - make_interval(secs => $3::float8)) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') END
   FROM basis WHERE call.id = $1`;
+const LOESCHEN_VORMERKEN = "INSERT INTO anruf_kosten (call_id, tenant_id, elevenlabs_mikro_usd, elevenlabs_loeschen_offen) VALUES ($1, $2, 120000, true)";
 const VERMERK_ANLEGEN = `INSERT INTO anruf_ki_offen (id, tenant_id, call_id, zweck, modell,
     eingabe_tokens, cache_schreib_tokens, cache_lese_tokens, ausgabe_tokens, grund, erfasst_am)
   VALUES ($1, $2, $1, 'briefing', $3, 1000, 0, 0, 500, $4, now() - make_interval(hours => $5::int))`;
@@ -78,26 +67,16 @@ const modell = await starteAnbieterServer(({ body, res }) => {
   res.end(JSON.stringify(nachricht));
 });
 
-const GESPRAECH_IN_ARBEIT = "conv_af_in_arbeit";
 const GESPRAECH_LOESCHEN_GESTOERT = "conv_af_loeschen_gestoert";
 const GESPRAECH_SCHON_WEG = "conv_af_schon_weg";
 const ZU_LOESCHEN = [GESPRAECH_LOESCHEN_GESTOERT, GESPRAECH_SCHON_WEG];
-const gespraeche = { status: HTTP_OK, inArbeit: false, loeschStatus: HTTP_OK, loeschungen: [] };
+const gespraeche = { loeschStatus: HTTP_OK, loeschungen: [] };
 const elevenlabs = await starteAnbieterServer(({ req, res }) => {
   const gespraechId = req.url.split("/").at(-1);
-  if (req.method === "DELETE") {
-    gespraeche.loeschungen.push(gespraechId);
-    res.writeHead(gespraechId === GESPRAECH_SCHON_WEG ? HTTP_NICHT_DA : gespraeche.loeschStatus, { "content-type": "application/json" });
-    return res.end("{}");
-  }
-  const inArbeit = gespraeche.inArbeit && req.url.endsWith(`/${GESPRAECH_IN_ARBEIT}`);
-  res.writeHead(inArbeit ? HTTP_OK : gespraeche.status, { "content-type": "application/json" });
-  const metadata = {
-    cost_fiat: BETRAG_USD,
-    call_duration_secs: GESPRAECH_61_S,
-    ...(ZU_LOESCHEN.includes(gespraechId) ? { deletion_settings: { delete_transcript_and_pii: true } } : {}),
-  };
-  return res.end(JSON.stringify({ status: inArbeit ? "processing" : "done", metadata }));
+  if (req.method === "DELETE") gespraeche.loeschungen.push(gespraechId);
+  const loeschStatus = { [GESPRAECH_LOESCHEN_GESTOERT]: gespraeche.loeschStatus, [GESPRAECH_SCHON_WEG]: HTTP_NICHT_DA };
+  res.writeHead(loeschStatus[gespraechId] ?? HTTP_OK, { "content-type": "application/json" });
+  res.end("{}");
 });
 
 after(async () => {
@@ -125,13 +104,13 @@ const setzeZeiten = (srv, callId, { endeVorSekunden, gespraechSekunden = null })
   srv.sql(ZEITEN_SETZEN, [callId, endeVorSekunden, gespraechSekunden]);
 
 async function mitDienst(t, anrufe, ablauf) {
-  Object.assign(gespraeche, { status: HTTP_OK, inArbeit: false, loeschStatus: HTTP_OK, loeschungen: [] });
+  Object.assign(gespraeche, { loeschStatus: HTTP_OK, loeschungen: [] });
   const empfaenger = await startEmpfaenger();
   let srv;
   try {
     srv = await starteHermesAufPglite({
       seed: {
-        ...seedState({ calls: [beendeterAnruf({ id: LAUFENDE }), ...anrufe] }),
+        ...seedState({ calls: anrufe }),
         settings: { [BOOTSTRAP_TENANT_ID]: { allowSummaries: true } },
       },
       env: {
@@ -143,12 +122,11 @@ async function mitDienst(t, anrufe, ablauf) {
         METRIKEN_OTLP_URL: empfaenger.url,
         METRIKEN_OTLP_TOKEN: OTLP_MESSWERTE_TOKEN,
         METRIKEN_INTERVALL_MS: "50",
-        NODE_OPTIONS: `--import=data:text/javascript,${encodeURIComponent(TAKT_AUF_SIGNAL)}`,
+        ...MINUTENTAKT_AUF_SIGNAL,
       },
     });
     const dienst = { t, srv, empfaenger };
     await erwarteFehlend(dienst, NICHTS_FEHLT, "nach dem Start steht jede Quelle von hermes.cost.collect_failed mit 0 im Export");
-    await setzeZeiten(srv, LAUFENDE, { endeVorSekunden: ZWEIEINHALB_MINUTEN_S });
     await ablauf(dienst);
   } finally {
     await srv?.stop();
@@ -171,50 +149,18 @@ async function erwarteFehlend({ t, srv, empfaenger }, erwartet, meldung) {
   const danachErfasste = exporteAbJetzt(empfaenger);
   const steht = (export_) => {
     const stand = fehlend(export_);
-    return Object.keys(stand).length === 0 || Object.entries(erwartet).every(([quelle, anzahl]) => stand[quelle] >= anzahl);
+    return Object.keys(stand).length === 0 || Object.entries(erwartet).every(([quelle, anzahl]) => !(quelle in stand) || stand[quelle] >= anzahl);
   };
   const export_ = await srv.warteBis(t, () => danachErfasste().findLast(steht), [empfaenger.ereignisse]);
   assert.deepEqual(fehlend(export_), erwartet, meldung);
 }
 
-const zeileSteht = async (srv, callId) => (await srv.sql("SELECT 1 FROM anruf_kosten WHERE call_id = $1", [callId])).rows.length === 1;
 const vermerkIds = async (srv) => (await srv.sql("SELECT id FROM anruf_ki_offen ORDER BY id")).rows.map(({ id }) => id);
 const kiZeilen = async (srv, callId) => (await srv.sql("SELECT 1 FROM anruf_ki_kosten WHERE call_id = $1", [callId])).rows.length;
 
-const starteLauf = ({ srv }) => srv.child.kill("SIGUSR2");
+const einLauf = async ({ t, srv }) => bisMinutenlaufFertig(t, srv, await beginneMinutenlauf(srv, { beendetUm: vorMs(ZWEIEINHALB_MINUTEN_MS) }));
 
-async function einLauf(dienst) {
-  await dienst.srv.sql("DELETE FROM anruf_kosten WHERE call_id = $1", [LAUFENDE]);
-  await setzeZeiten(dienst.srv, LAUFENDE, { endeVorSekunden: ZWEIEINHALB_MINUTEN_S });
-  starteLauf(dienst);
-  await dienst.srv.warteBis(dienst.t, () => zeileSteht(dienst.srv, LAUFENDE));
-}
-
-test("anrufkosten-fehlen: ElevenLabs zählt je Anruf und Lauf bei gestörtem Abruf und bei noch nicht fertigem Gespräch, nach Erfolg steigt nichts", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const anrufe = [
-    beendeterAnruf({ id: "call_af_gestoert", gespraechId: "conv_af_gestoert" }),
-    beendeterAnruf({ id: "call_af_in_arbeit", gespraechId: GESPRAECH_IN_ARBEIT }),
-  ];
-  await mitDienst(t, anrufe, async (dienst) => {
-    const { srv } = dienst;
-    Object.assign(gespraeche, { status: HTTP_STOERUNG, inArbeit: true });
-    await setzeZeiten(srv, "call_af_gestoert", { endeVorSekunden: DREI_MINUTEN_S, gespraechSekunden: GESPRAECH_61_S });
-    await setzeZeiten(srv, "call_af_in_arbeit", { endeVorSekunden: DREI_MINUTEN_S, gespraechSekunden: GESPRAECH_61_S });
-
-    await einLauf(dienst);
-    assert.equal(await zeileSteht(srv, "call_af_in_arbeit"), false, "solange ElevenLabs das Gespräch noch verarbeitet, steht keine Kostenzeile");
-    await erwarteFehlend(dienst, { ...NICHTS_FEHLT, elevenlabs: 2 }, "erster Lauf: ElevenLabs fehlt bei zwei Anrufen");
-    await einLauf(dienst);
-    await erwarteFehlend(dienst, { ...NICHTS_FEHLT, elevenlabs: 4 }, "zweiter Lauf: ElevenLabs zählt dieselben Anrufe noch einmal");
-
-    Object.assign(gespraeche, { status: HTTP_OK, inArbeit: false });
-    await einLauf(dienst);
-    for (const { id } of anrufe) assert.ok(await zeileSteht(srv, id), `Voraussetzung: ${id} hat jetzt eine Kostenzeile`);
-    await erwarteFehlend(dienst, { ...NICHTS_FEHLT, elevenlabs: 4 }, "gelingt alles, steigt nichts");
-  });
-});
-
-test("anrufkosten-fehlen: scheitert das Löschen des Gesprächs bei ElevenLabs, zählt es je Lauf einmal als elevenlabs; nach Erfolg und bei schon fehlendem Gespräch steigt nichts", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("anrufkosten-fehlen: scheitert das Löschen des Gesprächs bei ElevenLabs, zählt es je Lauf einmal als loeschen, nicht als fehlender Betrag; nach Erfolg und bei schon fehlendem Gespräch steigt nichts", { timeout: ZEITGRENZE_MS }, async (t) => {
   const anrufe = [
     beendeterAnruf({ id: "call_af_loeschen_gestoert", gespraechId: GESPRAECH_LOESCHEN_GESTOERT }),
     beendeterAnruf({ id: "call_af_schon_weg", gespraechId: GESPRAECH_SCHON_WEG }),
@@ -222,46 +168,37 @@ test("anrufkosten-fehlen: scheitert das Löschen des Gesprächs bei ElevenLabs, 
   await mitDienst(t, anrufe, async (dienst) => {
     const { srv } = dienst;
     gespraeche.loeschStatus = HTTP_STOERUNG;
-    for (const { id } of anrufe) await setzeZeiten(srv, id, { endeVorSekunden: DREI_MINUTEN_S, gespraechSekunden: GESPRAECH_61_S });
+    for (const { id } of anrufe) {
+      await setzeZeiten(srv, id, { endeVorSekunden: DREI_MINUTEN_S, gespraechSekunden: GESPRAECH_61_S });
+      await srv.sql(LOESCHEN_VORMERKEN, [id, BOOTSTRAP_TENANT_ID]);
+    }
 
     await einLauf(dienst);
-    for (const { id } of anrufe) assert.ok(await zeileSteht(srv, id), `Voraussetzung: ${id} hat eine Kostenzeile`);
-    assert.deepEqual(gespraeche.loeschungen.toSorted(), ZU_LOESCHEN, "der Lauf versucht, beide Gespräche bei ElevenLabs zu löschen");
-    await erwarteFehlend(dienst, { ...NICHTS_FEHLT, elevenlabs: 1 }, "erster Lauf: ein gescheitertes Löschen zählt einmal, ein schon fehlendes Gespräch nicht");
+    assert.deepEqual(gespraeche.loeschungen.filter((id) => ZU_LOESCHEN.includes(id)).toSorted(), ZU_LOESCHEN, "der Lauf versucht, beide Gespräche bei ElevenLabs zu löschen");
+    await erwarteFehlend(dienst, { ...NICHTS_FEHLT, loeschen: 1 }, "erster Lauf: ein gescheitertes Löschen zählt einmal, ein schon fehlendes Gespräch nicht");
     await einLauf(dienst);
-    await erwarteFehlend(dienst, { ...NICHTS_FEHLT, elevenlabs: 2 }, "zweiter Lauf: dasselbe offene Löschen zählt noch einmal");
+    await erwarteFehlend(dienst, { ...NICHTS_FEHLT, loeschen: 2 }, "zweiter Lauf: dasselbe offene Löschen zählt noch einmal");
 
     gespraeche.loeschStatus = HTTP_OK;
     await einLauf(dienst);
-    await erwarteFehlend(dienst, { ...NICHTS_FEHLT, elevenlabs: 2 }, "der Lauf, in dem das Löschen gelingt, zählt nichts");
+    await erwarteFehlend(dienst, { ...NICHTS_FEHLT, loeschen: 2 }, "der Lauf, in dem das Löschen gelingt, zählt nichts");
     await einLauf(dienst);
-    await erwarteFehlend(dienst, { ...NICHTS_FEHLT, elevenlabs: 2 }, "gelingt das Löschen, steigt nichts");
+    await erwarteFehlend(dienst, { ...NICHTS_FEHLT, loeschen: 2 }, "gelingt das Löschen, steigt nichts");
   });
 });
 
-test("anrufkosten-fehlen: scheitert Lesen oder Schreiben der Datenbank im Lauf, steigt speicher", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const gesperrt = beendeterAnruf({ id: "call_af_gesperrt" });
-  await mitDienst(t, [gesperrt], async (dienst) => {
+test("anrufkosten-fehlen: kann der Lauf die Datenbank nicht lesen, steigt speicher", { timeout: ZEITGRENZE_MS }, async (t) => {
+  await mitDienst(t, [], async (dienst) => {
     const { srv } = dienst;
-    await setzeZeiten(srv, gesperrt.id, { endeVorSekunden: DREI_MINUTEN_S });
-    await srv.sql(`ALTER TABLE anruf_kosten ADD CONSTRAINT test_sperre CHECK (call_id <> '${gesperrt.id}')`);
-    await einLauf(dienst);
-    await erwarteFehlend(dienst, { ...NICHTS_FEHLT, speicher: 1 }, "das Schreiben der Kostenzeile scheitert");
-
-    await srv.sql("ALTER TABLE anruf_kosten DROP CONSTRAINT test_sperre");
-    await einLauf(dienst);
-    assert.ok(await zeileSteht(srv, gesperrt.id), "Voraussetzung: ohne Störung steht die Kostenzeile");
-    await erwarteFehlend(dienst, { ...NICHTS_FEHLT, speicher: 1 }, "gelingt das Schreiben, steigt speicher nicht");
-
     await srv.sql("ALTER TABLE anruf_kosten RENAME TO anruf_kosten_weg");
-    starteLauf(dienst);
-    await erwarteFehlend(dienst, { ...NICHTS_FEHLT, speicher: 2 }, "das Lesen der offenen Anrufe scheitert");
+    starteMinutenlauf(srv);
+    await erwarteFehlend(dienst, { ...NICHTS_FEHLT, speicher: 1 }, "das Lesen der offenen Anrufe scheitert");
     await srv.sql("ALTER TABLE anruf_kosten_weg RENAME TO anruf_kosten");
 
     await srv.sql(VERMERK_ANLEGEN, ["ki_beim_lesefehler", BOOTSTRAP_TENANT_ID, MODELL, "nutzung", EINE_STUNDE_H]);
     await srv.sql("ALTER TABLE anruf_ki_offen RENAME TO anruf_ki_offen_weg");
     await einLauf(dienst);
-    await erwarteFehlend(dienst, { ...NICHTS_FEHLT, speicher: 3 }, "das Lesen der KI-Vermerke scheitert, die Anrufe laufen weiter");
+    await erwarteFehlend(dienst, { ...NICHTS_FEHLT, speicher: 2 }, "das Lesen der KI-Vermerke scheitert, die Anrufe laufen weiter");
   });
 });
 
@@ -360,7 +297,7 @@ test("anrufkosten-fehlen: scheitert das Ablegen eines KI-Vermerks, nennt die Mel
     await srv.sql(stoerungAn("anruf_ki_kosten", "ki_meldung"));
     await srv.sql(VERMERK_ANLEGEN, ["ki_meldung", BOOTSTRAP_TENANT_ID, MODELL, "speicher", EINE_STUNDE_H]);
 
-    starteLauf(dienst);
+    starteMinutenlauf(srv);
     assert.equal(
       await ersteSpeicherMeldung(dienst, "ki_meldung"),
       "[anrufkosten] quelle=speicher grund=test:_Schreiben_gestoert call=ki_meldung",
@@ -379,7 +316,7 @@ test("anrufkosten-fehlen: scheitert das Lesen der offenen Anrufe, nennt die Meld
     );
     assert.match(fehlertext, /\S\s+\S/, "Voraussetzung: der Fehlertext besteht aus mehreren Wörtern");
 
-    starteLauf(dienst);
+    starteMinutenlauf(srv);
     assert.equal(
       await ersteSpeicherMeldung(dienst, "-"),
       `[anrufkosten] quelle=speicher grund=${mitUnterstrichen(fehlertext)} call=-`,

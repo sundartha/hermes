@@ -8,7 +8,7 @@ import { mitVerbindung } from "../gemeinsam/echtes-postgres.js";
 import { neuerTempOrdner } from "../gemeinsam/temp-ordner.mjs";
 import { ROOT } from "../helpers.js";
 import { leseInhalt } from "./bestand-fuellen.mjs";
-import { baueBestand, KOSTENLAUF_NIMMT_DEN_ANRUF_SOFORT, pruefeEndeVorDemErstenContainer, pruefeOhneAbbild, starteBestand } from "./bestand-nachbau-hilfe.js";
+import { baueBestand, pruefeEndeVorDemErstenContainer, pruefeOhneAbbild, starteBestand } from "./bestand-nachbau-hilfe.js";
 import { ohneDocker } from "./nachbau-hilfe.js";
 
 const ZEITGRENZE_MS = 900_000;
@@ -17,7 +17,7 @@ const ANRUFE_JE_TEIL = 57_500;
 const TEIL_FEHLT = /\bTeil/;
 
 const kundeNummer = (nummer) => `k6-bestand-${nummer}@last.invalid`;
-const auftragMit = (nummer) => ({ echterKunde: kundeNummer(nummer), danach: [KOSTENLAUF_NIMMT_DEN_ANRUF_SOFORT] });
+const auftragMit = (nummer) => ({ echterKunde: kundeNummer(nummer) });
 const zahlen = ({ kunden, anrufe }) => ({ kunden, anrufe });
 const beschreibung = ({ ziel }) => JSON.parse(readFileSync(join(ziel, "beschreibung.json"), "utf8"));
 

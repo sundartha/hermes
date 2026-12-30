@@ -218,8 +218,8 @@ export const meldeEndstatus = (srv, { callId, signer, jetztMs, status = "complet
 export const meldeRueckfall = (srv, { callId, signer, jetztMs }) =>
   sendeTexml(srv, `/voice/el-rueckfall?callId=${callId}&quelle=frist`, { felder: { CallSid: sidVon(callId) }, signer, jetztMs });
 
-export async function meldeLeitungAufgelegt(srv, { callId, leitung, signer, jetztMs }) {
-  const roh = JSON.stringify({ data: { id: `evt_${leitung}`, event_type: "call.hangup", payload: { call_control_id: leitung, hangup_cause: "normal_clearing" } } });
+export async function meldeLeitungAufgelegt(srv, { callId, leitung, signer, jetztMs, ursache = "normal_clearing" }) {
+  const roh = JSON.stringify({ data: { id: `evt_${leitung}`, event_type: "call.hangup", payload: { call_control_id: leitung, hangup_cause: ursache } } });
   const zeit = String(Math.floor(jetztMs / MS_JE_S));
   const antwort = await abrufMitFrist(`${srv.localUrl}/voice/vorspann?callId=${callId}`, {
     method: "POST",

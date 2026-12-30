@@ -69,6 +69,9 @@ const VOLLSTAENDIGKEIT = [
   { fall: "ausgehend ohne Gespräch, die eine Leitung mit Betrag 0 gemeldet", kosten: { leitungen: NUR_ANGERUFENER, telnyx: { cc: 0 } }, vollstaendig: true },
   { fall: "ausgehend ohne bekannte Leitung, ein Betrag gemeldet", kosten: { ...MIT_GESPRAECH, telnyx: { a: 42_100 } }, vollstaendig: true },
   { fall: "ausgehend ohne bekannte Leitung, nichts gemeldet", kosten: MIT_GESPRAECH, vollstaendig: false },
+  { fall: "angenommen und die Leitung gemeldet, aber ohne Betrag von ElevenLabs", kosten: { gespraech: "conv_gesamt", leitungen: NUR_ANGERUFENER, telnyx: { cc: 42_100 } }, vollstaendig: false },
+  { fall: "nicht angenommen mit Gespräch bei ElevenLabs, die Leitung gemeldet, aber ohne Betrag von ElevenLabs", kosten: { angenommen: null, gespraech: "conv_gesamt", leitungen: NUR_ANGERUFENER, telnyx: { cc: 0 } }, vollstaendig: true },
+  { fall: "nicht angenommen mit Gespräch bei ElevenLabs, nichts gemeldet", kosten: { angenommen: null, gespraech: "conv_gesamt", leitungen: NUR_ANGERUFENER }, vollstaendig: false },
   { fall: "nicht angenommen, nichts gemeldet", kosten: { angenommen: null, leitungen: NUR_ANGERUFENER, elevenlabs: 0 }, vollstaendig: false },
 ];
 

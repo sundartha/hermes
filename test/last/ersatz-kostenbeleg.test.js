@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { mandantenAbruf, mitHermesAufPostgresMitMandanten, postgresVorhanden } from "../anrufe/hermes-mit-postgres.js";
-import { MINUTENTAKT_AUF_SIGNAL, starteMinutenlauf } from "../anrufe/transkript-lauf-hilfen.js";
 import { ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
 import { warteAuf } from "../gemeinsam/instanz-ausgabe.js";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
@@ -26,16 +25,10 @@ const EL_KOPF = Object.freeze({ "xi-api-key": ERSATZ_ZUGANG_TESTWERT });
 const MANDANT = Object.freeze({ id: "tenant_ersatz_kosten", sub: "sub-ersatz-kosten", e164: "+4930555000307", ...kontingentSaat() });
 
 const AUSGEWERTET_SQL = "SELECT status, failure_reason, auswertung, elevenlabs_conversation_id FROM call WHERE id = $1 AND status <> 'active' AND auswertung IS DISTINCT FROM 'offen'";
-const DREI_MINUTEN_FRUEHER_SQL = `UPDATE call SET answered_at = ${frueher("answered_at")}, ended_at = ${frueher("ended_at")} WHERE id = $1`;
 const KOSTEN_SQL = "SELECT elevenlabs_mikro_usd::float8 AS elevenlabs_mikro_usd FROM anruf_kosten WHERE call_id = $1";
 const GESAMT_SQL = "SELECT telnyx_mikro_usd::float8 AS telnyx_mikro_usd, vollstaendig FROM anruf_kosten_gesamt WHERE call_id = $1";
 
-function frueher(spalte) {
-  return `to_char((${spalte}::timestamptz - interval '3 minutes') AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`;
-}
-
 const hermesUmgebung = (ersatzUrl, schluessel) => ({
-  ...MINUTENTAKT_AUF_SIGNAL,
   TELNYX_API_BASE: ersatzUrl,
   TELNYX_API_KEY: ERSATZ_ZUGANG_TESTWERT,
   ELEVENLABS_API_BASE: ersatzUrl,
@@ -45,9 +38,6 @@ const hermesUmgebung = (ersatzUrl, schluessel) => ({
   ELEVENLABS_AGENT_ID: AGENT_ID,
   ELEVENLABS_RESULT_POLL_MS: "200",
 });
-
-const kostenMeldung = (srv, callId) =>
-  srv.stdout.split("\n").find((zeile) => zeile.includes("[anrufkosten] quelle=") && zeile.includes(`call=${callId}`));
 
 test("ERSATZ-KOSTEN-1: ein ausgehender Anruf gegen den Ersatz-Server hat am Ende einen Betrag von ElevenLabs und die gemeldeten 0,0433 USD von Telnyx, und seine Kosten gelten als vollständig", { timeout: ANRUF_ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return t.skip("kein Postgres");
@@ -67,14 +57,9 @@ test("ERSATZ-KOSTEN-1: ein ausgehender Anruf gegen den Ersatz-Server hat am Ende
     assert.equal(anruf.status, "completed", `der Anruf endet completed (Grund: ${anruf.failure_reason ?? "keiner"})`);
     assert.ok(anruf.elevenlabs_conversation_id, "der Anruf hat ein ElevenLabs-Gespräch");
 
-    await sql(DREI_MINUTEN_FRUEHER_SQL, [callId]);
-    starteMinutenlauf(srv);
-    const ergebnis = await warte(t, async () => {
-      const [beleg] = (await sql(KOSTEN_SQL, [callId])).rows;
-      return beleg ? { beleg } : kostenMeldung(srv, callId) && { meldung: kostenMeldung(srv, callId) };
-    });
-    assert.ok(ergebnis.beleg, `Hermes legt den Kostenbeleg ab, statt ihn abzulehnen: ${ergebnis.meldung}`);
-    assert.ok(ergebnis.beleg.elevenlabs_mikro_usd > 0, `der Beleg nennt einen Betrag über 0, bekam ${ergebnis.beleg.elevenlabs_mikro_usd}`);
+    const { rows: [betrag] } = await sql(KOSTEN_SQL, [callId]);
+    assert.ok(betrag, "mit dem Ergebnis steht auch der Betrag von ElevenLabs da");
+    assert.ok(betrag.elevenlabs_mikro_usd > 0, `der Betrag ist größer als 0, bekam ${betrag.elevenlabs_mikro_usd}`);
     const gelesen = {};
     const vollstaendig = async () => {
       [gelesen.kosten] = (await sql(GESAMT_SQL, [callId])).rows;
