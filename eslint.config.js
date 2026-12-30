@@ -113,6 +113,7 @@ const WORT_NUR_IN_EINTRAEGE = [
       "src/elevenlabs/time-context.ts",
       "src/kundenkonto/geo/resolve.js",
       "src/store/eingang.js",
+      "src/store/kundenkennzahlen-sql.ts",
       "src/begriffe/sprache-zeit.js",
       "src/store/pg.js",
       "src/store/state-ops.js",
