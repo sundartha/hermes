@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { env } from "node:process";
 import { setTimeout as warte } from "node:timers/promises";
 
+import { UNVERAENDERLICHER_ORDNER } from "./arten.mjs";
 import { fuehreBefehlAus } from "./befehl.mjs";
 
 const POSTGRES_IMAGE = "postgres:16.15@sha256:a902560563d3a5661228585f53474c5065e7f273b21ffd77e555a8b5682c5690";
@@ -117,26 +118,31 @@ events { worker_connections ${NGINX_VERBINDUNGEN}; }
 http {
   access_log off;
   client_max_body_size 0;
+  proxy_cache_path /var/cache/nginx/website keys_zone=website:1m inactive=2h;
   upstream hermes {
 ${serverPorts.map((serverPort) => `    server 127.0.0.1:${serverPort} max_fails=0;`).join("\n")}
     keepalive 256;
-    keepalive_timeout 4s;
+    keepalive_timeout 1s;
   }
   server {
     listen 127.0.0.1:${port};
+    proxy_http_version 1.1;
+    proxy_set_header Host $http_host;
+    proxy_set_header Connection "";
+    proxy_redirect off;
+    proxy_next_upstream off;
+    proxy_connect_timeout 75s;
+    proxy_send_timeout 120s;
+    proxy_read_timeout 120s;
+    proxy_buffer_size 32k;
+    proxy_buffers 8 32k;
+    proxy_max_temp_file_size 0;
     location / {
       proxy_pass http://hermes;
-      proxy_http_version 1.1;
-      proxy_set_header Host $http_host;
-      proxy_set_header Connection "";
-      proxy_redirect off;
-      proxy_next_upstream off;
-      proxy_connect_timeout 75s;
-      proxy_send_timeout 120s;
-      proxy_read_timeout 120s;
-      proxy_buffer_size 32k;
-      proxy_buffers 8 32k;
-      proxy_max_temp_file_size 0;
+    }
+    location ${UNVERAENDERLICHER_ORDNER} {
+      proxy_pass http://hermes;
+      proxy_cache website;
     }
   }
 }

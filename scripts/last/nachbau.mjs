@@ -167,7 +167,7 @@ export async function legeAbbildAb({ container }, { abbild, signal }) {
   }
 }
 
-async function hole(adresse, signal) {
+export async function hole(adresse, signal) {
   const antwort = await fetch(adresse, { signal: AbortSignal.any([signal, AbortSignal.timeout(ABFRAGE_FRIST_MS)]) });
   const text = await antwort.text();
   if (!antwort.ok) throw new Error(`${adresse} antwortet mit HTTP ${antwort.status}`);

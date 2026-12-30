@@ -11,6 +11,7 @@ export const STUFE_DAUER = "3m";
 export const GRENZ_VERSUCHE = 10;
 export const BROWSER_VERBINDUNGEN = 6;
 export const KAUFSEITEN = Object.freeze({ bezahlen: "/app/bezahlen", konto: "/app" });
+export const UNVERAENDERLICHER_ORDNER = "/_astro/";
 const JE_GRENZE = Object.freeze({ kunden: 3, versuche: GRENZ_VERSUCHE });
 const KURZES_GESPRAECH_MS = 10_000;
 export const GRENZEN = Object.freeze([
