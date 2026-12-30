@@ -1,7 +1,13 @@
-import { MIKRO_CENT_JE_MIKRO_USD, fertigesAnbieterErgebnis } from "../begriffe/eingang.ts";
+import {
+  KOSTENART,
+  MIKRO_CENT_JE_MIKRO_USD,
+  fertigesAnbieterErgebnis,
+  kostenprofilFuerAnruf,
+  parseDecimalToMicroCents,
+  pflichtTraegerFuerProfil,
+} from "../begriffe/eingang.ts";
 import { anrufkosten } from "../store/eingang.js";
 import { KOSTEN_QUELLE, fehlerText } from "../utils/eingang.ts";
-import { elBelegBetrag } from "./kosten-beleg.ts";
 import { meldeFehlt, meldeSpeicherfehler } from "./kosten-fehlen.ts";
 
 interface Anruf {
@@ -14,8 +20,46 @@ export interface BetragFehlt {
   nachholbar: boolean;
 }
 
+const BETRAG_ABLEHNUNG = Object.freeze({
+  FEHLT: "cost_fiat_fehlt",
+  KEIN_FLOAT: "cost_fiat_kein_float",
+  NEGATIV: "cost_fiat_negativ",
+  NULL_BEI_DAUER: "cost_fiat_null_bei_dauer_groesser_null",
+  NULL_DAUER_UNKLAR: "cost_fiat_null_bei_unbrauchbarer_dauer",
+  UNKONVERTIERBAR: "cost_fiat_nicht_in_mikro_cents_ueberfuehrbar",
+});
+
+export function anrufFuehrtTelnyxSip(call: Parameters<typeof kostenprofilFuerAnruf>[0]): boolean {
+  const profilFehlt = call?.costProfile == null;
+  if (profilFehlt) return true;
+  return pflichtTraegerFuerProfil(kostenprofilFuerAnruf(call)).includes(KOSTENART.TELNYX_SIP);
+}
+
+function istNichtNegativeGanzzahl(wert: unknown): boolean {
+  return Number.isSafeInteger(wert) && Number(wert) >= 0;
+}
+
+function betragBeiNullkosten(dauerSekunden: unknown): { ablehnung: string } | { mikroCents: number } {
+  if (!istNichtNegativeGanzzahl(dauerSekunden)) {
+    return { ablehnung: BETRAG_ABLEHNUNG.NULL_DAUER_UNKLAR };
+  }
+  if (Number(dauerSekunden) > 0) return { ablehnung: BETRAG_ABLEHNUNG.NULL_BEI_DAUER };
+  return { mikroCents: 0 };
+}
+
+function betragAusMetadaten(metadata: unknown): { ablehnung: string } | { mikroCents: number } {
+  const costFiat: unknown = Reflect.get(Object(metadata), "cost_fiat");
+  if (costFiat === undefined || costFiat === null) return { ablehnung: BETRAG_ABLEHNUNG.FEHLT };
+  if (typeof costFiat !== "number" || !Number.isFinite(costFiat))
+    return { ablehnung: BETRAG_ABLEHNUNG.KEIN_FLOAT };
+  if (costFiat < 0) return { ablehnung: BETRAG_ABLEHNUNG.NEGATIV };
+  if (costFiat === 0) return betragBeiNullkosten(Reflect.get(Object(metadata), "call_duration_secs"));
+  const mikroCents = parseDecimalToMicroCents(String(costFiat));
+  return mikroCents === null ? { ablehnung: BETRAG_ABLEHNUNG.UNKONVERTIERBAR } : { mikroCents };
+}
+
 export function gespraechskosten(metadata: unknown): { mikroUsd: number; loeschen: boolean } | { ablehnung: string } {
-  const betrag = elBelegBetrag(metadata);
+  const betrag = betragAusMetadaten(metadata);
   if ("ablehnung" in betrag) return betrag;
   const einstellungen: unknown = Reflect.get(Object(metadata), "deletion_settings");
   return {

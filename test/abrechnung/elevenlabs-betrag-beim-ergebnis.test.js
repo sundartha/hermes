@@ -25,6 +25,8 @@ const WARTEZEIT_MS = 600 * SEKUNDE_MS;
 const GESAMT_SQL = "SELECT elevenlabs_mikro_usd::float8 AS elevenlabs, vollstaendig FROM anruf_kosten_gesamt WHERE call_id = $1";
 const BEIDE_TELNYX_BETRAEGE_SQL = `INSERT INTO anruf_telnyx_kosten (call_id, bein, tenant_id, kosten_mikro_usd)
   SELECT id, unnest(ARRAY[COALESCE(call_control_id, 'leitung_a'), COALESCE(el_call_control_id, 'leitung_b')]), tenant_id, 1000 FROM call WHERE id = $1`;
+const ZEILEN_JE_TABELLE_SQL = `SELECT (SELECT count(*) FROM anruf_kosten WHERE call_id = $1)::int AS anruf_kosten,
+  (SELECT count(*) FROM call_cost_evidence WHERE call_id = $1)::int AS call_cost_evidence`;
 const NICHT_ANGENOMMEN_SQL = "UPDATE call SET answered_at = NULL, bridged_at = NULL WHERE id = $1";
 const TRANSKRIPT_SCHON_GELOESCHT_SQL = `WITH zeilen AS (DELETE FROM transcript_segment WHERE call_id = $1)
   UPDATE call SET transcript_closed_at = now() WHERE id = $1`;
@@ -36,6 +38,7 @@ const mitMetadaten = (antwort, metadaten, felder = {}) => (callId) => {
 const NOCH_IN_ARBEIT = mitMetadaten(FERTIG, { cost_fiat: 0.05 }, { status: "processing" });
 const NOCH_IM_GESPRAECH = mitMetadaten(FERTIG, { cost_fiat: 0.05 }, { status: "in-progress" });
 const OHNE_BETRAG = mitMetadaten(FERTIG, { cost_fiat: null });
+const MIT_ABSENDER = mitMetadaten(FERTIG, { phone_call: { direction: "outbound", agent_number: "+4930123456" } });
 const NICHT_LOESCHEN = mitMetadaten(FERTIG, { deletion_settings: { delete_transcript_and_pii: false } });
 const NIE_ZUSTANDE_GEKOMMEN = mitMetadaten(FERTIG, { cost: 0, cost_fiat: undefined, call_duration_secs: 0 }, { transcript: [] });
 const GESTOERT = () => ({ status: HTTP_STOERUNG, rumpf: { detail: "intern" } });
@@ -280,6 +283,27 @@ test("Kann Hermes nicht vermerken, dass ein Betrag fehlt, bekommt der Kunde sein
   await aufgelegt(welt, id);
 
   assert.equal((await ergebnisDa(t, welt, id)).result_summary, ZUSAMMENFASSUNG);
+});
+
+test("Lässt sich der von ElevenLabs gemeldete Absender nicht speichern, steht der Betrag des Gesprächs trotzdem da", GRENZE, async (t) => {
+  const id = "call_absender_nicht_speicherbar";
+  await stoereDatenbank(t, welt.srv.sql, { tabelle: "call", bei: "UPDATE", wenn: `NEW.id = '${id}' AND NEW.from_actual_e164 IS NOT NULL` });
+  welt.anbieter.gespraechIst(id, MIT_ABSENDER);
+  await aufgelegt(welt, id);
+
+  await gefragtOhneErgebnis(t, welt, id);
+
+  assert.equal((await kostenVon(id)).elevenlabs, 120_000);
+});
+
+test("Der Betrag eines Gesprächs steht nur in anruf_kosten, die unbenutzte Tabelle call_cost_evidence bekommt keine Zeile", GRENZE, async (t) => {
+  const id = "call_betrag_nur_einmal";
+  welt.anbieter.gespraechIst(id, FERTIG);
+  await aufgelegt(welt, id);
+  await ergebnisDa(t, welt, id);
+
+  const { rows } = await welt.srv.sql(ZEILEN_JE_TABELLE_SQL, [id]);
+  assert.deepEqual(rows, [{ anruf_kosten: 1, call_cost_evidence: 0 }]);
 });
 
 for (const { fall, id, antwort, geloescht } of [

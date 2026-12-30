@@ -16,17 +16,6 @@ export const KUNDENZUSTAND = Object.freeze({
   BEENDET: "beendet",
 });
 
-export const REIFE = Object.freeze({
-  ERWARTET: "erwartet",
-  VORLAEUFIG: "vorlaeufig",
-  BELEGT: "belegt",
-  STRUKTURELL_UNBESCHAFFBAR: "beleg_strukturell_unbeschaffbar",
-});
-
-export const REIFE_FORTSCHRITT = Object.freeze([REIFE.ERWARTET, REIFE.VORLAEUFIG, REIFE.BELEGT]);
-
-export const REIFE_TERMINAL = Object.freeze([REIFE.STRUKTURELL_UNBESCHAFFBAR]);
-
 export const CENTS_PER_EUR = 100;
 
 export const EUR_DECIMALS = 2;
@@ -75,12 +64,6 @@ export interface ModellPreis extends ModellRaten {
 export function ratenFuerPrompt(preis: ModellPreis, promptTokens: number): ModellRaten {
   const langerPrompt = Object.hasOwn(preis, "langerPrompt") ? preis.langerPrompt : undefined;
   return langerPrompt !== undefined && promptTokens > langerPrompt.ueberTokens ? langerPrompt : preis;
-}
-
-const BELEG_REF_MUSTER = /^[A-Za-z0-9_:=-]{1,128}$/;
-
-export function isBelegRef(wert: unknown): boolean {
-  return typeof wert === "string" && BELEG_REF_MUSTER.test(wert);
 }
 
 export function providerMicroCentsToBucketCents(providerMicroCents: number, rateMicro: number): number | null {

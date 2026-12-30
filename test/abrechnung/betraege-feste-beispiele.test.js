@@ -415,52 +415,6 @@ test("feste Beispiele: ein abgebrochener KI-Aufruf mit 10 Zeichen Prompt und 256
   );
 });
 
-const EL_BELEG_FAELLE = [
-  {
-    name: "cost_fiat 0.1234 (Währungseinheit)",
-    metadata: { cost_fiat: 0.1234 },
-    erwartet: { mikroCents: 12_340_000 },
-  },
-  {
-    name: "cost_fiat 12 (Währungseinheit)",
-    metadata: { cost_fiat: 12 },
-    erwartet: { mikroCents: 1_200_000_000 },
-  },
-  {
-    name: "cost_fiat 0 bei 0 Sekunden",
-    metadata: { cost_fiat: 0, call_duration_secs: 0 },
-    erwartet: { mikroCents: 0 },
-  },
-  {
-    name: "cost_fiat 0 bei 30 Sekunden",
-    metadata: { cost_fiat: 0, call_duration_secs: 30 },
-    erwartet: { ablehnung: "cost_fiat_null_bei_dauer_groesser_null" },
-  },
-  {
-    name: "cost_fiat 0 ohne Dauer",
-    metadata: { cost_fiat: 0 },
-    erwartet: { ablehnung: "cost_fiat_null_bei_unbrauchbarer_dauer" },
-  },
-  { name: "ohne Betrag", metadata: {}, erwartet: { ablehnung: "cost_fiat_fehlt" } },
-  {
-    name: "Betrag als Text",
-    metadata: { cost_fiat: "12" },
-    erwartet: { ablehnung: "cost_fiat_kein_float" },
-  },
-  {
-    name: "negativer Betrag",
-    metadata: { cost_fiat: -1 },
-    erwartet: { ablehnung: "cost_fiat_negativ" },
-  },
-];
-
-for (const { name, metadata, erwartet } of EL_BELEG_FAELLE) {
-  test(`feste Beispiele: der ElevenLabs-Beleg über ${name} ergibt ${JSON.stringify(erwartet)}`, async () => {
-    const elBelegBetrag = await rechenfunktion("elBelegBetrag");
-    assert.deepEqual(elBelegBetrag(metadata), erwartet);
-  });
-}
-
 const STARTER_IM_KATALOG = { slug: "starter", amountCents: STARTER_CENT, currency: "eur" };
 
 const PREISURTEIL_FAELLE = [
