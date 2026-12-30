@@ -49,6 +49,10 @@ export interface LeitungAuflegen {
 
 const text = (fehler: unknown) => String(Reflect.get(Object(fehler), "message"));
 
+export function naechsterVersuchInMs({ erneutMs, versuche }: { erneutMs: number; versuche: number }): number {
+  return Math.min(erneutMs * VERDOPPLUNG ** (versuche - 1), GRENZE_ERNEUT_MS);
+}
+
 export function makeLeitungAuflegen({ store, voiceControl, taktMs, erneutMs }: { store: LeitungAuflegenSpeicher; voiceControl: (provider: string | undefined) => Steuerung; taktMs: number; erneutMs: number }): LeitungAuflegen {
   let empfaenger: ((ende: Leitungsende) => Promise<void>) | undefined;
   const leaseMs = Math.max(taktMs, ANFRAGEN_JE_VERSUCH * ANRUF_STEUERN_FRIST_MS + SPIEL_MS);
@@ -93,7 +97,7 @@ export function makeLeitungAuflegen({ store, voiceControl, taktMs, erneutMs }: {
         fehler = { grund };
       }
     }
-    await store.verschiebeAuflegen({ leitung, tenantId, wartenMs: Math.min(erneutMs * VERDOPPLUNG ** (versuche - 1), GRENZE_ERNEUT_MS) });
+    await store.verschiebeAuflegen({ leitung, tenantId, wartenMs: naechsterVersuchInMs({ erneutMs, versuche }) });
     if (versuche === OFFEN_BIS_FEHLER) console.error(`${LOG_TAG} Auflegen nach ${String(OFFEN_BIS_FEHLER)} Versuchen nicht bestaetigt leitung=${leitung} call=${callId}`);
     if (fehler) throw fehler.grund;
   }
