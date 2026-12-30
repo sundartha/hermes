@@ -9,7 +9,7 @@ import { abrufMitFrist } from "./antwortfrist.mjs";
 import { STDIN_FUER_ELTERNWAECHTER } from "./elternwaechter.mjs";
 import { hintergrundDesKindes, uhrDesKindes } from "./kind-fragen.js";
 import { kindUmgebung } from "./kind-umgebung.mjs";
-import { pgStartUmgebung } from "./pg-start-umgebung.js";
+import { pgStartUmgebung, verteilerUmgebung } from "./pg-start-umgebung.js";
 import { ausgabeSammeln, startAbwarten } from "./serverstart.js";
 import { vorspannFuerStart } from "./vorspann-fahrzeug.js";
 
@@ -75,7 +75,8 @@ export async function prozessAnAdresse(t, adresse, env = {}) {
 }
 
 export async function zweiProzesseAnAdresse(t, adresse, env = {}) {
-  const a = await prozessAnAdresse(t, adresse, env);
-  const b = await prozessAnAdresse(t, adresse, env);
+  const umgebung = { ...verteilerUmgebung(), ...env };
+  const a = await prozessAnAdresse(t, adresse, umgebung);
+  const b = await prozessAnAdresse(t, adresse, umgebung);
   return { a, b };
 }

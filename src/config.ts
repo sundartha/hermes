@@ -211,7 +211,7 @@ export const CONFIG_NAMESPACES = Object.freeze({
   telephony: ["telnyxApiKey", "telnyxPublicKey", "telnyxApiBase", "telnyxConnectionId", "telnyxCallControlAppId", "telnyxSipTrunkConnectionId", "telnyxAccountSid"],
   tenancy: ["multiTenant", "mcpUiEnabled", "assistantContextEnabled", "selfServiceEnabled", "precallBriefingEnabled", "consultEnabled", "inCallConsultEnabled", "consultWaitMs", "consultOpenMs", "elConsultDeliveryMs", "elConsultAckMs", "elConsultAnswerMs"],
   server: ["port", "publicUrl", "publicUrlExplicit", "isProduction", "deployedCommit", "openaiAppsChallengeToken", "dataDir", "publicDir", "webDistDir", "shutdownDrainTimeoutMs", "herzschlagUrl", "herzschlagTaktMs", "herzschlagVerzugGrenzeMs", "herzschlagFristMs"],
-  store: ["databaseUrl", "queueBackend", "webhookZustellungLoeschtaktMs", "webhookZustellungZugriffFristMs", "elevenLabsPlaetze", "elevenLabsPlaetzeReserve", "telnyxPlaetze", "telnyxPlaetzeReserve"],
+  store: ["databaseUrl", "poolerUrl", "queueBackend", "webhookZustellungLoeschtaktMs", "webhookZustellungZugriffFristMs", "elevenLabsPlaetze", "elevenLabsPlaetzeReserve", "telnyxPlaetze", "telnyxPlaetzeReserve"],
   metrics: ["metricsEnabled", "logRequestId"],
   telemetry: ["telemetryOtlpUrl", "telemetryOtlpUser", "telemetryOtlpToken", "telemetryInstanceId", "telemetryIntervalMs"],
   privacy: ["retentionDays", "evidenceRetentionDays"],

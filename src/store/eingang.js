@@ -1,4 +1,5 @@
 import { abfragefristAnRolleSetzen } from "../db/abfragefrist.ts";
+import { laufendeAdresse } from "../utils/eingang.ts";
 import { macheSpeicherSperre } from "./sperre.js";
 import { macheAnrufStaende } from "./anruf-stand-sql.ts";
 import { macheTagessummen } from "./tagessummen-sql.ts";
@@ -58,7 +59,7 @@ async function createPgBackend() {
   const startSperre = await import("./start-sperre.js");
   const { makeStripeEreignisRegister } = await import("./stripe-ereignis-register.js");
   const { makePostgresTtsAblage } = await import("./tts-ablage.js");
-  const { runner, poolZustand } = await createPgPoolRunner(config.store.databaseUrl);
+  const { runner, poolZustand } = await createPgPoolRunner(laufendeAdresse(config.store));
   const direkt = (arbeit) => mitDirekterVerbindung(config.store.databaseUrl, arbeit);
   const schreibvorgaenge = macheSchreibvorgaenge();
   const schreiber = schreibvorgaenge.laeufer(runner);
