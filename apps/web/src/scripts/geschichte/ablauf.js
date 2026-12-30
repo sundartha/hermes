@@ -317,9 +317,9 @@ class Geschichte {
 
   schiebeBuehne() {
     const { ab, laenge } = this.schub;
-    const { style } = this.teile.buehne;
-    if (laenge > 0) style.setProperty("transform", `translateY(${Math.max(0, Math.min(laenge, this.ort.seite() - ab))}px)`);
-    else style.removeProperty("transform");
+    const { buehne, tasten } = this.teile;
+    const schub = laenge > 0 ? `translateY(${Math.max(0, Math.min(laenge, this.ort.seite() - ab))}px)` : "";
+    for (const { style } of [buehne, tasten]) style.setProperty("transform", schub);
   }
 
   spieltOhneScrollen(von, nach) {
