@@ -44,6 +44,7 @@ import {
 } from "./rechnung-ergebnis.ts";
 import { gutschriftFuer, type GutschriftAbhaengigkeiten } from "./wechselgutschrift-lesen.ts";
 import { gespraechLaeuft } from "./restminuten-lesen.ts";
+import { zahlungAbschliessen } from "./rechnung-bezahlen.ts";
 import { schreibeHerabstufung, type ZeitplanSchreiber } from "./herabstufung-vormerken.ts";
 import {
   zahlungsmittelUebernehmen,
@@ -187,20 +188,28 @@ async function folgeDesBefunds(
   return antwortZurZahlung(befund);
 }
 
+async function aboNachWechsel({ neuLesen }: Lage): Promise<LaufendesAbo> {
+  const frisch = await neuLesen();
+  if (!frisch) throw new Error("Abo nach dem Tarifwechsel nicht lesbar");
+  return frisch;
+}
+
 async function ausgangDesWechsels(
   lage: Lage,
   { plan, prorationDate }: Hochstufung,
   kuendigungStand: boolean,
 ): Promise<AuftragsErgebnis> {
-  const frisch = await lage.neuLesen();
-  if (!frisch) throw new Error("Abo nach dem Tarifwechsel nicht lesbar");
-  if (frisch.stand.planSlug === plan) {
-    const schritt = schrittZurAltenKuendigung(frisch, kuendigungStand);
-    return schrittAusfuehren({ ...lage, laufend: frisch }, schritt, prorationDate);
+  let frisch = await aboNachWechsel(lage);
+  if (frisch.stand.planSlug !== plan) {
+    const { latest_invoice: rechnung } = frisch.abo;
+    if (!rechnung) throw new Error("Tarifwechsel ohne Rechnung");
+    const befund = await zahlungAbschliessen(lage, rechnung);
+    if (befund.art !== "bezahlt") return folgeDesBefunds(lage, befund, rechnung);
+    frisch = await aboNachWechsel(lage);
+    if (frisch.stand.planSlug !== plan) return LAEUFT_NOCH;
   }
-  const { latest_invoice: rechnung } = frisch.abo;
-  if (!rechnung) throw new Error("Tarifwechsel ohne Rechnung");
-  return folgeDesBefunds(lage, befundAus(await lage.billing.retrieveInvoice(rechnung)), rechnung);
+  const schritt = schrittZurAltenKuendigung(frisch, kuendigungStand);
+  return schrittAusfuehren({ ...lage, laufend: frisch }, schritt, prorationDate);
 }
 
 async function umstellen(

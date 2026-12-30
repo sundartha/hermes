@@ -6,9 +6,19 @@ const LAEUFT = "processing";
 export const GELINGT = "gelingt";
 export const ABGELEHNT = "abgelehnt";
 export const FREIGABE = "freigabe";
-const STATUS_JE_AUSGANG = Object.freeze({ [GELINGT]: "succeeded", [ABGELEHNT]: "requires_payment_method", [FREIGABE]: "requires_action", laeuft: LAEUFT });
+export const UNBESTAETIGT = "requires_confirmation";
+const FREIGABESEITE = "https://freigabe.klarna.invalid";
+const NACH_BESTAETIGUNG = Object.freeze({ klarna: GELINGT, klarna_abgelehnt: ABGELEHNT, klarna_freigabe: FREIGABE });
+const STATUS_JE_AUSGANG = Object.freeze({
+  [GELINGT]: "succeeded",
+  [ABGELEHNT]: "requires_payment_method",
+  [FREIGABE]: "requires_action",
+  laeuft: LAEUFT,
+  ...Object.fromEntries(Object.keys(NACH_BESTAETIGUNG).map((ausgang) => [ausgang, UNBESTAETIGT])),
+});
 const UEBERFAELLIG = new Set(["past_due", "unpaid"]);
 
+export const brauchtBestaetigung = (ausgang) => Object.hasOwn(NACH_BESTAETIGUNG, ausgang);
 export const kenntAusgang = (ausgang) => Object.hasOwn(STATUS_JE_AUSGANG, ausgang);
 
 function zahlungNeu({ amount_remaining: amount, currency, customer }) {
@@ -38,6 +48,7 @@ function mitWartendemWechsel({ items, cancel_at_period_end: zumEnde, cancel_at: 
 export function erzeugeZahlungen({ abos, rechnungen }) {
   const zahlungen = new Map();
   const versuche = new Map();
+  const wartendeAusgaenge = new Map();
 
   const zahlungZu = (rechnungId) => zahlungen.get(versuche.get(rechnungId)?.payment.payment_intent);
   const laeuftFuer = (rechnungId) => zahlungZu(rechnungId)?.status === LAEUFT;
@@ -70,10 +81,13 @@ export function erzeugeZahlungen({ abos, rechnungen }) {
   const zieheEin = (rechnung, { ausgang = GELINGT, zahlungsmittel = null }) => {
     const zahlung = { ...(zahlungZu(rechnung.id) ?? zahlungNeu(rechnung)), payment_method: zahlungsmittel, status: STATUS_JE_AUSGANG[ausgang] };
     zahlungen.set(zahlung.id, zahlung);
+    if (brauchtBestaetigung(ausgang)) wartendeAusgaenge.set(zahlung.id, NACH_BESTAETIGUNG[ausgang]);
     if (!versuche.has(rechnung.id)) versuche.set(rechnung.id, versuchNeu(rechnung, zahlung));
     if (ausgang === GELINGT) bezahle(rechnung);
     return zahlung;
   };
+
+  const rechnungDer = (zahlungId) => rechnungen.get([...versuche.values()].find(({ payment }) => payment.payment_intent === zahlungId).invoice);
 
   return {
     speicher: zahlungen,
@@ -82,6 +96,13 @@ export function erzeugeZahlungen({ abos, rechnungen }) {
     listeZu: (rechnungId) => liste(`${RECHNUNGEN}/${rechnungId}/payments`, versuche.has(rechnungId) ? [versuche.get(rechnungId)] : []),
     zieheEin,
     bereiteVor: (rechnung) => zieheEin(rechnung, { ausgang: ABGELEHNT }),
+    bestaetige({ id, payment_method: zahlungsmittel }, rueckkehr) {
+      const ausgang = wartendeAusgaenge.get(id);
+      wartendeAusgaenge.delete(id);
+      zieheEin(rechnungDer(id), { ausgang, zahlungsmittel });
+      if (ausgang === FREIGABE) zahlungen.set(id, { ...zahlungen.get(id), next_action: { type: "redirect_to_url", redirect_to_url: { url: FREIGABESEITE, return_url: rueckkehr } } });
+      return { ausgang, zahlung: zahlungen.get(id) };
+    },
     storniere(rechnung) {
       const { id, status } = rechnung;
       if (status !== "open") return `nur eine offene Rechnung laesst sich stornieren, diese ist ${status}`;
@@ -94,11 +115,10 @@ export function erzeugeZahlungen({ abos, rechnungen }) {
     schliesseAb(antwort, { client_secret: geheimnis }) {
       const zahlung = [...zahlungen.values()].find(({ client_secret: eigenes }) => eigenes === geheimnis);
       if (!zahlung) return fehltBeiStripe(antwort);
-      const { invoice } = [...versuche.values()].find(({ payment }) => payment.payment_intent === zahlung.id);
-      const rechnung = rechnungen.get(invoice);
+      const rechnung = rechnungDer(zahlung.id);
       if (rechnung.status !== "open") return lehneAb(antwort, `die Rechnung der Zahlung ist nicht offen, sondern ${rechnung.status}`);
       bezahle(rechnung);
-      return antworteJson(antwort, HTTP_OK, rechnungen.get(invoice));
+      return antworteJson(antwort, HTTP_OK, rechnungen.get(rechnung.id));
     },
   };
 }

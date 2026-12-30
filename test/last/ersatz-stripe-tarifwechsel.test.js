@@ -108,6 +108,7 @@ for (const { fall, zahlung, beiStripe } of [
   { fall: "die Karte ist abgelehnt", zahlung: "abgelehnt", beiStripe: "requires_payment_method" },
   { fall: "die Bank verlangt eine Freigabe", zahlung: "freigabe", beiStripe: "requires_action" },
   { fall: "die Zahlung läuft noch", zahlung: "laeuft", beiStripe: "processing" },
+  { fall: "Klarna wartet auf eine Bestätigung mit Rückkehradresse", zahlung: "klarna", beiStripe: "requires_confirmation" },
 ]) {
   test(`Tarifwechsel, ${fall}: Starter bleibt, der Wechsel wartet am Abo, die Rechnung ist offen und ihre Zahlung steht auf ${beiStripe}`, async () => {
     const { items, pending_update: wartet, latest_invoice: letzte } = await wechsleZuPro(zahlung, zahlung);

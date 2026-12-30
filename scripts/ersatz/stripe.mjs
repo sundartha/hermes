@@ -1,6 +1,6 @@
 import { createHmac } from "node:crypto";
 
-import { antworteJson, HTTP_OK, HTTP_FEHLER, findeInRouten, HTTP_ZU_VIELE, jsonVon, musterVon, sendeAnHermes, weg } from "./hilfe.mjs";
+import { antworteJson, hermesAdresse, HTTP_OK, HTTP_FEHLER, findeInRouten, HTTP_ZU_VIELE, jsonVon, musterVon, sendeAnHermes, weg } from "./hilfe.mjs";
 import { aboNeu, erzeugeAbos, istAboVollstaendig } from "./stripe-abos.mjs";
 import { erzeugeAnfangsbestand } from "./stripe-anfangsbestand.mjs";
 import { aufGebaut, fehltBeiStripe, jetztS, kennung, liste, stempel, unterfelder, WAEHRUNG, zeigeAufgeklappt } from "./stripe-bestand.mjs";
@@ -13,6 +13,7 @@ import { erzeugeRechnungsBezahlung } from "./stripe-rechnung-bezahlen.mjs";
 import { erzeugeRechnungen, ersteRechnung, rechnungNeu } from "./stripe-rechnungen.mjs";
 import { erzeugeTarifwechsel } from "./stripe-tarifwechsel.mjs";
 import { erzeugeWiederholung } from "./stripe-wiederholung.mjs";
+import { bestaetigeZahlung } from "./stripe-zahlung-bestaetigen.mjs";
 import { erzeugeZahlungen } from "./stripe-zahlungen.mjs";
 import { erzeugeEinrichtungen, zahlungsmittelNeu } from "./stripe-zahlungsmittel.mjs";
 import { erzeugeZeitplaene, istZeitplanVollstaendig, zeitplanNeu } from "./stripe-zeitplaene.mjs";
@@ -91,6 +92,8 @@ const STORNO_VORLAGE = "/v1/invoices/{invoice}/void";
 const STORNO_MUSTER = musterVon(STORNO_VORLAGE);
 const RECHNUNG_BEZAHLEN_VORLAGE = "/v1/invoices/{invoice}/pay";
 const RECHNUNG_BEZAHLEN_MUSTER = musterVon(RECHNUNG_BEZAHLEN_VORLAGE);
+const BESTAETIGUNG_VORLAGE = "/v1/payment_intents/{intent}/confirm";
+const BESTAETIGUNG_MUSTER = musterVon(BESTAETIGUNG_VORLAGE);
 const VORSCHAU = "/v1/invoices/create_preview";
 
 const preisNeu = (angaben) => ({
@@ -119,8 +122,6 @@ export function signiere(geheimnis, roh) {
 export function stripeAbsender(nummer) {
   return WEBHOOK_ADRESSEN[nummer % WEBHOOK_ADRESSEN.length];
 }
-
-const hermesAdresse = (umgebung) => (umgebung.HERMES_ADRESSE ?? "").replace(/\/+$/, "");
 
 function meldungsZusteller(hermes, geheimnis, { abgewieseneMeldungen, offeneMeldungen }) {
   let gesendet = 0;
@@ -265,6 +266,7 @@ export function erzeugeStripe(umgebung, { werte, abgewieseneAufrufe, abgewiesene
     [weg("POST", VORSCHAU), ({ antwort, roh }) => rechnungsWege.vorschau(antwort, roh)],
     [weg("POST", STORNO_VORLAGE), ({ antwort, pfad }) => rechnungsWege.storniere(antwort, decodeURIComponent(STORNO_MUSTER.exec(pfad)[1]))],
     [weg("POST", RECHNUNG_BEZAHLEN_VORLAGE), ({ antwort, pfad, roh }) => bezahlung.bezahle(antwort, decodeURIComponent(RECHNUNG_BEZAHLEN_MUSTER.exec(pfad)[1]), roh)],
+    [weg("POST", BESTAETIGUNG_VORLAGE), ({ antwort, pfad, roh }) => bestaetigeZahlung(zahlungen)(antwort, decodeURIComponent(BESTAETIGUNG_MUSTER.exec(pfad)[1]), roh)],
     [weg("GET", EREIGNISSE), ({ antwort, abfrage }) => zeigeEreignisse(antwort, ereignisse, abfrage)],
     [weg("GET", ZAHLUNGSMITTEL_VORLAGE), ({ antwort, pfad }) => zeigeEinzeln(antwort, zahlungsmittel, decodeURIComponent(ZAHLUNGSMITTEL_MUSTER.exec(pfad)[1]))],
     [weg("POST", EINRICHTUNGEN), ({ antwort, roh }) => einrichtungen.legeAn(antwort, roh)],

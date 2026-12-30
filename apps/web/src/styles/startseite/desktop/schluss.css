@@ -131,25 +131,17 @@
   }
 }
 
-/* Am Handy steht der Flügel wie in den anderen Abschnitten oben rechts neben der Überschrift: Der Knopf ist fast so breit wie das Fenster. */
+/* Am Handy füllen Überschrift, Knopf und Text die Breite, der Flügel steht wie in den anderen Abschnitten oben rechts.
+   --platz: Höhe bis zum Fuß. --luft: was davon frei bleibt, es verteilt sich auf die Abstände. */
 @media (max-width: 559.98px) {
   [data-fassung="desktop"] > .schluss {
-    --titel: min(11.8vw, 3.75 * var(--e));
+    --platz: calc(100svh - var(--fuss));
+    --titel: min(14vw, 0.142 * var(--platz));
+    --oben: calc(var(--titel-oben) - 0.13 * var(--titel) - min(0.25 * var(--spiel, 0px), 0.625rem));
+    --luft: max(0px, var(--platz) - var(--oben) - 3.06 * var(--titel) - 13.5 * var(--e));
     justify-content: flex-start;
     /* Die Seite endet hier: Klappt die Leiste ein, rückt der Schluss um die ganze Höhe der Leiste nach unten, nicht um die halbe. */
-    padding: calc(var(--titel-oben) - 0.13 * var(--titel) - min(0.25 * var(--spiel, 0px), 0.625rem)) 0 calc(0.75 * var(--e));
-  }
-
-  [data-fassung="desktop"] .schluss .verbinden {
-    margin-top: max(1.5 * var(--e), 0.46 * (100svh - var(--fuss) - 22.5 * var(--e)));
-  }
-
-  [data-fassung="desktop"] .schluss-mit {
-    margin-top: calc(1.25 * var(--e));
-  }
-
-  [data-fassung="desktop"] .schluss-note {
-    margin-top: calc(0.625 * var(--e));
+    padding: var(--oben) 0 0;
   }
 
   [data-fassung="desktop"] .schluss .wrap {
@@ -164,11 +156,30 @@
     width: fit-content;
   }
 
+  [data-fassung="desktop"] .schluss .verbinden {
+    width: 100%;
+    justify-content: center;
+    margin-top: calc(1.25 * var(--e) + 0.36 * var(--luft));
+  }
+
+  [data-fassung="desktop"] .schluss-mit {
+    margin-top: calc(1.125 * var(--e) + 0.25 * var(--luft));
+    font-size: min(1.0625 * var(--e), 4.2vw);
+    line-height: 1.45;
+    text-wrap: wrap;
+  }
+
+  [data-fassung="desktop"] .schluss-note {
+    margin-top: calc(0.625 * var(--e) + 0.17 * var(--luft));
+    font: italic 400 min(1.5 * var(--e), 6vw) / 1.2 var(--serif);
+    color: #e8bd62;
+  }
+
   [data-fassung="desktop"] .schluss-fluegel {
-    top: calc(-0.5 * var(--e));
+    top: calc(-0.25 * var(--titel));
     right: 0;
     bottom: auto;
-    width: 22vw;
+    width: min(18vw, 1.3 * var(--titel));
   }
 
   [data-fassung="desktop"] :is(.schluss-mit, .schluss-note) {

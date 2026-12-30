@@ -202,7 +202,7 @@ async function abgelaufenesAufraeumen(laeufer, { retentionDays, evidenceRetentio
   const raeume = async (art, tage) => {
     const lauf = await jeKundeMitFaelligem(laeufer, { name: `aufbewahrung ${art}`, ...AUFBEWAHREN[art], werte: [GRENZE(tage)] });
     fehler.push(...lauf.fehler);
-    return lauf.kennungen;
+    return lauf.zeilen.map(({ id }) => id);
   };
   const raeumeNachFrist = async (art) => (retentionDays > 0 ? raeume(art, retentionDays) : []);
   const actionItems = (await raeumeNachFrist("aufgaben")).length;
