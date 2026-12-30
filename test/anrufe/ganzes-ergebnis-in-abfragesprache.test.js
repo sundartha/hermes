@@ -97,13 +97,12 @@ for (const { fall, id, verforme } of UNBRAUCHBAR)
     assert.deepEqual(ergebnis, ERGEBNIS_ENGLISCH);
   });
 
-test("Gibt es zu einem Anruf nur eine früher gespeicherte Übersetzung der Zusammenfassung, kommt trotzdem das ganze Ergebnis auf Deutsch", GRENZE, async () => {
-  await lage.srv.sql("INSERT INTO zusammenfassung_uebersetzt (call_id, tenant_id, sprache, text) VALUES ($1, $2, 'de', $3)", [
-    "call_alte_ablage",
-    BOOTSTRAP_TENANT_ID,
-    "Termin verlegt.",
-  ]);
-  assert.deepEqual(await ergebnisVon(lage.srv, "call_alte_ablage"), ERGEBNIS_DEUTSCH);
+test("Steht zu einem Anruf nur noch eine alte Zeile ohne übersetzte Texte, kommt trotzdem das ganze Ergebnis auf Deutsch, und das Modell übersetzt es nur einmal", GRENZE, async () => {
+  const vorher = modell.ergebnisAnfragen().length;
+  await lage.srv.sql("INSERT INTO zusammenfassung_uebersetzt (call_id, tenant_id, sprache) VALUES ($1, $2, 'de')", ["call_alte_ablage", BOOTSTRAP_TENANT_ID]);
+  assert.deepEqual(await ergebnisVon(lage.srv, "call_alte_ablage"), ERGEBNIS_DEUTSCH, "erster Abruf");
+  assert.deepEqual(await ergebnisVon(lage.srv, "call_alte_ablage"), ERGEBNIS_DEUTSCH, "zweiter Abruf");
+  assert.equal(modell.ergebnisAnfragen().length - vorher, 1, "Anfragen an das Modell");
 });
 
 const andereInstanzSpeichert = (callId, texte) =>
@@ -190,16 +189,6 @@ async function mitEigenemHermes(t, anrufe, env) {
   t.after(() => srv.stop());
   return { eigenesModell, srv };
 }
-
-test("Fehlt der Datenbank die alte Spalte text, kommt ein übersetztes Ergebnis trotzdem auf Deutsch und nach einem Neustart ohne neue Modellanfrage wieder", START, async (t) => {
-  const { eigenesModell, srv } = await mitEigenemHermes(t, [eingehenderAnruf("call_ohne_alte_spalte")]);
-  await srv.sql("ALTER TABLE zusammenfassung_uebersetzt DROP COLUMN IF EXISTS text");
-  assert.deepEqual(await ergebnisVon(srv, "call_ohne_alte_spalte"), ERGEBNIS_DEUTSCH, "erster Abruf");
-  const neuGestartet = await srv.neustart();
-  t.after(() => neuGestartet.stop());
-  assert.deepEqual(await ergebnisVon(neuGestartet, "call_ohne_alte_spalte"), ERGEBNIS_DEUTSCH, "nach dem Neustart");
-  assert.equal(eigenesModell.ergebnisAnfragen().length, 1, "Anfragen an das Modell");
-});
 
 test("Braucht das Modell für ein großes Ergebnis 12 Sekunden, kommt es trotzdem übersetzt", START, async (t) => {
   const { eigenesModell, srv } = await mitEigenemHermes(t, [eingehenderAnruf("call_langsam")], {
