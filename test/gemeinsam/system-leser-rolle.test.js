@@ -13,8 +13,7 @@ const GLEICHZEITIG = ["hermes_1", "hermes_2", "hermes_3"];
 const EIN_ANRUF_JE_KUNDE = ["kunde-a", "kunde-b"].map((mandant) => ({ mandant, konten: [`${mandant}@example.invalid`], anrufe: 1 }));
 
 const TABELLEN = ["action_item", "anruf_frist", "anruf_ki_kosten", "anruf_ki_offen", "anruf_kosten", "anruf_suche_kosten", "anruf_telnyx_kosten", "call", "leitung_auflegen", "notification", "number", "provisioning_job", "transcript_segment", "usage_event", "vorspann_zustand"];
-const REGEL_NOCH_OFFEN = ["anruf_frist", "leitung_auflegen"];
-const MIT_KUNDENREGEL = TABELLEN.filter((tabelle) => !REGEL_NOCH_OFFEN.includes(tabelle));
+const MIT_KUNDENREGEL = [...TABELLEN, "kundenmail"];
 const SICHTEN = ["anruf_kosten_gesamt", "anruf_telnyx_stand"];
 const SUMMEN_OHNE_KUNDEN = "kundenkennzahl";
 const NUR_EINZELNE_SPALTEN = {
@@ -41,6 +40,8 @@ const ZEILEN_JE_KUNDE = [
   "INSERT INTO usage_event (id, tenant_id, kind, quantity, cost_cents, occurred_at) VALUES ($1 || '-verbrauch', $1, 'voice_minute', 1, 1, '2026-01-01T00:00:00Z')",
   "INSERT INTO anruf_frist (call_id, art, tenant_id, faellig_um) VALUES ($1 || '-anruf-0', 'hoechstdauer', $1, '2099-01-01T00:00:00Z')",
   "INSERT INTO leitung_auflegen (leitung, weg, call_id, tenant_id, faellig_um) VALUES ($1 || '-leitung', 'callControl', $1 || '-anruf-0', $1, '2099-01-01T00:00:00Z')",
+  `INSERT INTO kundenmail (anlass, thema, tenant_id, abo_kennung, sprache, vertragsschluss_at, angelegt_at, zustellung_ab)
+    VALUES ('willkommen', 'willkommen', $1, $1, 'de', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', '2099-01-01T00:00:00Z')`,
 ];
 
 const vorigerStand = () => migrationsordnerOhne((datei) => datei.endsWith(DATEI_ENDUNG));
@@ -95,9 +96,9 @@ async function mitZweiKunden(server, datenbank) {
   return adresse;
 }
 
-async function kundenJeTabelle(verbindung, tabellen = TABELLEN) {
+async function kundenJeTabelle(verbindung) {
   const kunden = {};
-  for (const tabelle of tabellen) {
+  for (const tabelle of MIT_KUNDENREGEL) {
     const { rows } = await verbindung.query(`SELECT DISTINCT tenant_id FROM ${tabelle} ORDER BY tenant_id`);
     kunden[tabelle] = rows.map((zeile) => zeile.tenant_id);
   }
@@ -149,19 +150,19 @@ before(async () => {
 after(() => server?.stoppe());
 
 aufPostgres("Hermes liest ohne eingestellten Kunden aus keiner Tabelle eine Zeile", async () => {
-  assert.deepEqual(await mitVerbindung(hermes, (verbindung) => kundenJeTabelle(verbindung, MIT_KUNDENREGEL)), jeTabelle([], MIT_KUNDENREGEL));
+  assert.deepEqual(await mitVerbindung(hermes, kundenJeTabelle), jeTabelle([], MIT_KUNDENREGEL));
 });
 
 aufPostgres("Hermes liest mit eingestelltem Kunden nur dessen Zeilen", async () => {
   const gelesen = await mitVerbindung(hermes, async (verbindung) => {
     await verbindung.query("SELECT set_config('app.current_tenant', 'kunde-a', false)");
-    return kundenJeTabelle(verbindung, MIT_KUNDENREGEL);
+    return kundenJeTabelle(verbindung);
   });
   assert.deepEqual(gelesen, jeTabelle(["kunde-a"], MIT_KUNDENREGEL));
 });
 
 aufPostgres("Wechselt Hermes in die Systemrolle, liest es die Zeilen aller Kunden", async () => {
-  assert.deepEqual(await alsSystemLeser(hermes, kundenJeTabelle), jeTabelle(["kunde-a", "kunde-b"]));
+  assert.deepEqual(await alsSystemLeser(hermes, kundenJeTabelle), jeTabelle(["kunde-a", "kunde-b"], MIT_KUNDENREGEL));
 });
 
 aufPostgres("Die Systemrolle liest nur die fünfzehn freigegebenen Tabellen, den Stand der Telnyx-Kosten, die Gesamtkosten je Anruf, die Wochensummen ohne Kundenbezug, die Lebenszeichen der Server und Teile von Preisliste, Konten, Kundenmails und Mandanten", async () => {
@@ -250,7 +251,7 @@ aufPostgres("Läuft die Migration auf derselben Datenbank noch einmal, gelingt s
 
   await starte(adresse);
 
-  assert.deepEqual(await alsSystemLeser(adresse, kundenJeTabelle), jeTabelle(["kunde-a", "kunde-b"]));
+  assert.deepEqual(await alsSystemLeser(adresse, kundenJeTabelle), jeTabelle(["kunde-a", "kunde-b"], MIT_KUNDENREGEL));
 });
 
 aufPostgres("Fehlt die Rolle und darf die Anmeldung keine anlegen, nennt der Fehler die Migrationsdatei, und die Migration bleibt offen", async (t) => {
@@ -285,7 +286,7 @@ aufPostgres("Der vorige Stand ohne diese Migration startet auf der neuen Datenba
 
   const gelesen = await mitVerbindung(adresse, async (verbindung) => {
     await verbindung.query("SELECT set_config('app.current_tenant', 'kunde-b', false)");
-    return kundenJeTabelle(verbindung, MIT_KUNDENREGEL);
+    return kundenJeTabelle(verbindung);
   });
   assert.deepEqual(gelesen, jeTabelle(["kunde-b"], MIT_KUNDENREGEL));
 });

@@ -5,7 +5,7 @@ import { postgresAenderungen, starteHermesAufEchtemPostgres } from "../anrufe/he
 import { mitVerbindung, POSTGRES_VARIABLE } from "../gemeinsam/postgres-datenbank.js";
 import { TELNYX_MESSZEILE_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
 import { gemeinsameUmgebung } from "../gemeinsam/zwei-prozesse.js";
-import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
+import { echteDatenbankMitRolle, verwaltungArbeitetFuer } from "../gemeinsam/test-rolle.js";
 import { seedCall } from "../helpers.js";
 import { warteBis } from "../pg-helpers.js";
 
@@ -92,6 +92,7 @@ export async function neueInstanzMitKennung(t, { db, sql, attrappe, env, aenderu
 
 export async function anrufAnlegen(sql, { id, besitzer, maxDauerS = 3600, laeuftSeitS = 0, rueckfrage = false, mandant = MANDANT }) {
   const frage = { id: "c0", seq: 0, questions: ["Passt Donnerstag?"], status: "open", answeredAt: null, answeredFacts: 0 };
+  await verwaltungArbeitetFuer((text, werte) => sql.query(text, werte), mandant);
   await sql.query(
     `INSERT INTO call (id, tenant_id, stream_token, twilio_sid, direction, status, started_at, answered_at, provider, max_duration_s, consults, instanz)
      VALUES ($1, $2, $3, $4, 'inbound', 'active', (now() - $6 * interval '1 second')::text,

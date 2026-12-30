@@ -173,11 +173,13 @@ const warteAuf = (t, bedingung) => warteBis(t, { quellen: [aussenwelt] }, beding
 async function fristenHolenScheitert(t) {
   const vorher = fristenFehler();
   const stoerung = await stoereDatenbank(t, sqlWieHermes, { tabelle: "anruf_frist", bei: "UPDATE", wenn: "OLD.art = 'hoechstdauer'" });
-  await sqlWieHermes(`INSERT INTO anruf_frist (call_id, art, tenant_id, faellig_um)
+  await sqlWieHermes(`SELECT set_config('app.current_tenant', '${MANDANT}', true);
+    INSERT INTO anruf_frist (call_id, art, tenant_id, faellig_um)
     VALUES ('${FAELLIG_IN_JEDEM_TAKT}', 'hoechstdauer', '${MANDANT}', '2000-01-01T00:00:00Z')`);
   await warteAuf(t, () => fristenFehler() >= vorher + FEHLTAKTE_ABWARTEN);
   return async function fristenWiederHolbar() {
-    await sqlWieHermes(`DELETE FROM anruf_frist WHERE call_id = '${FAELLIG_IN_JEDEM_TAKT}'`);
+    await sqlWieHermes(`SELECT set_config('app.current_tenant', '${MANDANT}', true);
+      DELETE FROM anruf_frist WHERE call_id = '${FAELLIG_IN_JEDEM_TAKT}'`);
     await stoerung.beheben();
   };
 }

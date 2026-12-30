@@ -12,6 +12,7 @@ import {
   postgresVorhanden,
   sperreDatenbank,
 } from "./hermes-mit-postgres.js";
+import { verwaltungArbeitetFuer } from "../gemeinsam/test-rolle.js";
 
 const HTTP_OK = 200;
 const ZEITGRENZE_MS = 120_000;
@@ -33,6 +34,7 @@ const GESPRAECH = Object.freeze([
 
 async function legeAnrufAn(sql, mandant, anruf) {
   const { id, zeilen, status = "completed" } = anruf;
+  await verwaltungArbeitetFuer(sql, mandant.id);
   await sql(ANRUF_SQL, [id, mandant.id, `tok_${id}`, mandant.e164, "+4915112345678", new Date().toISOString(), status]);
   for (const [rolle, text] of zeilen) {
     await sql(SEGMENT_SQL, [id, mandant.id, rolle, text, new Date().toISOString()]);

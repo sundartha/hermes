@@ -23,7 +23,7 @@ const ZUKUNFT = "2099-01-01T00:00:00.000Z";
 const VIER_ARTEN = ["hoechstdauer", "geld", "abfrage", "uebergabe"];
 
 Object.assign(process.env, pgSpeicherUmgebung("postgres://attrappe.invalid/hermes"));
-const { testdatenbankAlsRolleOhneSuperuser } = await import("../pg-helpers.js");
+const { liesUeberAlleKunden, testdatenbankAlsRolleOhneSuperuser } = await import("../pg-helpers.js");
 const { poolAufTestdatenbank } = await import("../abrechnung/server-mit-testdatenbank.js");
 const db = await testdatenbankAlsRolleOhneSuperuser();
 poolAufTestdatenbank(db);
@@ -77,13 +77,9 @@ async function holen(art, limitJeMandant = OHNE_GRENZE) {
 
 const geholt = async (art, callId) => (await holen(art))(callId);
 
-async function zeilenVon(callId) {
-  const { rows } = await db.query(
-    "SELECT art, tenant_id, faellig_um, lease_bis, versuche::int AS versuche FROM anruf_frist WHERE call_id = $1 ORDER BY art",
-    [callId],
-  );
-  return rows;
-}
+const alleKunden = { withClient: (arbeit) => arbeit(db) };
+const zeilenVon = (callId) =>
+  liesUeberAlleKunden(alleKunden, "SELECT art, tenant_id, faellig_um, lease_bis, versuche::int AS versuche FROM anruf_frist WHERE call_id = $1 ORDER BY art", { werte: [callId] });
 
 async function maxDauer(tenantId, callId) {
   await kontext(tenantId);

@@ -2,7 +2,7 @@ import pg from "pg";
 
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { POSTGRES_VARIABLE } from "../gemeinsam/postgres-datenbank.js";
-import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
+import { echteDatenbankMitRolle, verwaltungArbeitetFuer } from "../gemeinsam/test-rolle.js";
 import { gemeinsameAbfragenMelden } from "../gemeinsam/gemeinsame-abfrage-gemeldet.js";
 import { seedeMandant, starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
 
@@ -41,6 +41,7 @@ export async function mitInstanzB(t, { anrufIds }, lauf) {
     await seedeMandant(sql, MANDANT);
     await seedeMandant(sql, FREMDER);
     const b = await starte();
+    await verwaltungArbeitetFuer(sql, MANDANT.id);
     for (const anrufId of anrufIds) await sql(ANRUF_SQL, [anrufId, MANDANT.id]);
     const langeAbfrage = async (instanz, anrufId) => {
       const antwort = await abrufMitFrist(`${instanz.localUrl}/api/calls/${anrufId}/consult`, {

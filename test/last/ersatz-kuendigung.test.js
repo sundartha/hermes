@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { postgresAenderungen, postgresVorhanden, starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
+import { adminAdresse, postgresAenderungen, postgresVorhanden, starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
 import { MINUTENTAKT_AUF_SIGNAL, starteMinutenlauf } from "../anrufe/transkript-lauf-hilfen.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mitVerbindung } from "../gemeinsam/postgres-datenbank.js";
@@ -71,7 +71,7 @@ async function starteWelt(t) {
   welt.quellen = () => ({ quellen: [welt.aenderungen, durchleitung.quelle], kind: welt.srv.child, ausgabe: () => welt.srv.stdout });
   welt.hermes = (pfad, optionen = {}) => abrufMitFrist(`${welt.srv.localUrl}${pfad}`, { redirect: "manual", ...optionen });
   welt.anfragen = async (passt) => (await gelesen(await ersatz.hole("/ersatz/anfragen", { headers: ZUGANGS_KOPF }))).filter(passt);
-  welt.offeneMails = () => mitVerbindung(db.adresse, async (verbindung) => (await verbindung.query(OFFENE_MAILS_SQL)).rowCount);
+  welt.offeneMails = () => mitVerbindung(adminAdresse(db.adresse), async (verbindung) => (await verbindung.query(OFFENE_MAILS_SQL)).rowCount);
   await welt.starteHermes();
   welt.aenderungen = await postgresAenderungen(t, db.adresse);
   return welt;

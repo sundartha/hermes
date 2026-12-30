@@ -28,7 +28,7 @@ for (const { fall, danach, nennt } of UNVOLLSTAENDIG) {
 }
 
 const OFFENE_ARBEIT = [
-  { was: "laufende Anrufe", wort: "laufend", anzahl: 2, sql: "UPDATE call SET status = 'active', ended_at = NULL WHERE id IN ('bestand-1-anruf-1', 'bestand-1-anruf-2')" },
+  { was: "laufende Anrufe", wort: "laufend", anzahl: 2, sql: "SELECT set_config('app.current_tenant', 'bestand-1', false); UPDATE call SET status = 'active', ended_at = NULL WHERE id IN ('bestand-1-anruf-1', 'bestand-1-anruf-2')" },
   { was: "Anrufe mit offener Auswertung", wort: "Auswertung", anzahl: 3, sql: "UPDATE call SET auswertung = 'offen' WHERE id IN ('bestand-2-anruf-1', 'bestand-2-anruf-2', 'bestand-2-anruf-3')" },
   {
     was: "Fristen, zwei davon von den laufenden Anrufen",

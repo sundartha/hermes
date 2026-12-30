@@ -4,7 +4,6 @@ import { test } from "node:test";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mitVerbindung } from "../gemeinsam/postgres-datenbank.js";
 import { warteAuf } from "../gemeinsam/instanz-ausgabe.js";
-import { verlangeEingestelltenKunden } from "../gemeinsam/kundenregel.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { zweiProzesseAnAdresse } from "../gemeinsam/zwei-prozesse-an-adresse.js";
 import { makeTelnyxSigner, nowSeconds, seedCall, seedState } from "../helpers.js";
@@ -43,7 +42,6 @@ async function starteHermes(t, { calls, env = {} }) {
     seed: seedState({ tenants: [BOOTSTRAP_TENANT_ID, ANDERER_KUNDE].map((id) => ({ id, status: "active", ownerName: "Jonas Beispiel", firstName: "Jonas" })), calls }),
   });
   t.after(() => srv.stop());
-  await verlangeEingestelltenKunden(srv.sql, ["leitung_auflegen"]);
   await srv.hintergrund.anhalten();
   return { srv, telnyx, signer };
 }
@@ -153,7 +151,6 @@ test("Takten zwei Instanzen gleichzeitig, während 20 Leitungen von 20 Kunden au
   const { a, b } = await zweiProzesseAnAdresse(t, db.adresse, umgebungFuer(telnyx, makeTelnyxSigner()));
   await Promise.all([a.hintergrund.anhalten(), b.hintergrund.anhalten()]);
   await mitVerbindung(adminAdresse(db.adresse), async (verwaltung) => {
-    await verlangeEingestelltenKunden((sql) => verwaltung.query(sql), ["leitung_auflegen"]);
     await verwaltung.query(FAELLIGE_SQL, [FAELLIGE_LEITUNGEN]);
   });
 
