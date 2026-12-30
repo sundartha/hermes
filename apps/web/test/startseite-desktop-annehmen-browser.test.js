@@ -42,11 +42,14 @@ async function assistantsAfter(tab, ms) {
 async function assertSameAssistant(tab, why) {
   const seen = await assistantsAfter(tab, LONGER_THAN_ONE_CHANGE_MS);
   assert.equal(seen.length, 1, `${why}: ${seen.join(", ")}`);
+  await tab.evaluate("window.callsSeen = null");
+  return seen[0];
 }
 
-async function assertNextAssistantCalls(tab, when) {
+async function assertNextAssistantCalls(tab, previous, when) {
+  await ask(tab, "watchAssistants()");
   const seen = await assistantsAfter(tab, LONGER_THAN_ONE_CHANGE_MS);
-  assert.ok(seen.length > 1, `${when} ruft kein anderer Assistent an, gesehen: ${seen.join(", ")}`);
+  assert.ok(seen.some((name) => name !== previous), `${when} ruft kein anderer Assistent an, gesehen: ${seen.join(", ")}`);
 }
 
 async function letCallEnd(tab) {
@@ -68,12 +71,12 @@ function pullTests(inTab) {
       await waitForText(tab, FIRST_SENTENCE);
       await tab.until("Überschrift und Telefon nennen denselben Assistenten", onStart("callerIsSteady()"));
       await ask(tab, "watchAssistants()");
-      await assertSameAssistant(tab, "Der Assistent wechselt mitten im Gespräch");
+      const caller = await assertSameAssistant(tab, "Der Assistent wechselt mitten im Gespräch");
 
       await letCallEnd(tab);
       await waitUntilRinging(tab);
       assertClockRan(await tab.evaluate("window.clockSeen"));
-      await assertNextAssistantCalls(tab, "Nach dem Gespräch");
+      await assertNextAssistantCalls(tab, caller, "Nach dem Gespräch");
       assert.deepEqual(tab.scriptErrors, [], "Ein Skript bricht ab");
       await assertClean(tab, { erlaubt: [CONSENT_LOG_ALLOWED_AFTER_DECISION] });
     }));
@@ -88,11 +91,11 @@ function pullTests(inTab) {
 
       await tab.until("Überschrift und Telefon nennen denselben Assistenten", onStart("callerIsSteady()"));
       await ask(tab, "watchAssistants()");
-      await assertSameAssistant(tab, "Der Assistent wechselt, während man den Knopf hält");
+      const caller = await assertSameAssistant(tab, "Der Assistent wechselt, während man den Knopf hält");
 
       await pull.release();
       await tab.until("Der Knopf steht wieder am Anfang", onStart(`Math.abs(placeOfKnob().left - ${pull.start.left}) <= ${CLOSE_PX}`));
-      await assertNextAssistantCalls(tab, "Nach dem Loslassen");
+      await assertNextAssistantCalls(tab, caller, "Nach dem Loslassen");
       assert.ok(await ask(tab, `Boolean(phoneButton(${JSON.stringify(WORDS.en.answer)})) && !isInCall("en")`), "Der Anruf ist angenommen, obwohl der Knopf nicht am Ende war");
     }));
 

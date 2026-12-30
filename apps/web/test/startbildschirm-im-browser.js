@@ -48,11 +48,13 @@ export function assistantOnPhone() {
 }
 
 function watchAssistants() {
-  window.callsSeen = [];
+  const seen = [];
+  window.callsSeen = seen;
   const look = () => {
+    if (window.callsSeen !== seen) return;
     const call = { headline: assistantInHeadline(), phone: assistantOnPhone() };
-    const last = window.callsSeen.at(-1);
-    if (call.headline && call.phone && !(last?.headline === call.headline && last?.phone === call.phone)) window.callsSeen.push(call);
+    const last = seen.at(-1);
+    if (call.headline && call.phone && !(last?.headline === call.headline && last?.phone === call.phone)) seen.push(call);
     requestAnimationFrame(look);
   };
   look();
