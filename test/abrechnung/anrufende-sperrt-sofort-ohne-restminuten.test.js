@@ -13,6 +13,8 @@ import { CONVERSATION_DONE_WITH_ANALYSIS } from "../fixtures/elevenlabs-conversa
 import { mcpPost, postTelnyxIncoming, readToolResult, seedCall, seedState, startIdp, toolCall } from "../helpers.js";
 import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { starteAttrappe } from "../anrufe/attrappen-server.js";
+import { ERSTER_ABRUF_NACH_MS } from "../anrufe/welt-nach-auflegen.js";
+import { uhrVorstellen } from "../helpers/test-uhr.js";
 import { isoVor } from "../_iel-inbound-harness.js";
 
 const ZEITGRENZE_MS = 120_000;
@@ -116,6 +118,12 @@ async function starteElAttrappe() {
   };
 }
 
+async function endetMitGehaltenemAbruf(t, srv, el) {
+  await srv.warteBis(t, async () => (await ersterAnrufBei(srv)).status !== "active");
+  await uhrVorstellen(srv, ERSTER_ABRUF_NACH_MS);
+  await srv.warteBis(t, () => el.gehalten() > 0, [el.ereignisse]);
+}
+
 async function mitBeendetemErstenAnruf(t, lauf, zusatzUmgebung = {}) {
   const el = await starteElAttrappe();
   const srv = await starteHermesAufTestdatenbank({
@@ -135,11 +143,7 @@ async function mitBeendetemErstenAnruf(t, lauf, zusatzUmgebung = {}) {
   });
   try {
     const ersterAnruf = async () => (await srv.sql(ANRUF_SQL, [ERSTER_ANRUF])).rows[0];
-    await srv.warteBis(
-      t,
-      async () => (await ersterAnruf()).status !== "active" && el.gehalten() > 0,
-      [el.ereignisse],
-    );
+    await endetMitGehaltenemAbruf(t, srv, el);
     await lauf({ srv, el, ersterAnruf });
     assert.equal(
       (await ersterAnruf()).auswertung,
@@ -147,6 +151,7 @@ async function mitBeendetemErstenAnruf(t, lauf, zusatzUmgebung = {}) {
       "Vorbedingung: das Gesprächsergebnis bei ElevenLabs stand während der Prüfung noch aus",
     );
   } finally {
+    el.freigeben();
     await srv.stop();
     await el.schliessen();
   }
@@ -296,11 +301,7 @@ test(
     });
     try {
       const ersterAnruf = async () => (await srv.sql(ANRUF_SQL, [ERSTER_ANRUF])).rows[0];
-      await srv.warteBis(
-        t,
-        async () => (await ersterAnruf()).status !== "active" && el.gehalten() > 0,
-        [el.ereignisse],
-      );
+      await endetMitGehaltenemAbruf(t, srv, el);
       const beimEnde = (await srv.sql(EREIGNISSE_SQL, [ERSTER_ANRUF])).rows;
 
       el.freigeben();
@@ -360,11 +361,7 @@ async function kontingentImSpiegel(srv, cookie) {
 }
 
 async function beendetMitGehaltenemErgebnis(t, srv, el) {
-  await srv.warteBis(
-    t,
-    async () => (await ersterAnrufBei(srv)).status !== "active" && el.gehalten() > 0,
-    [el.ereignisse],
-  );
+  await endetMitGehaltenemAbruf(t, srv, el);
   const beimEnde = (await srv.sql(EREIGNISSE_SQL, [ERSTER_ANRUF])).rows;
   assert.deepEqual(beimEnde, EIN_EREIGNIS_DES_ENDES, "Vorbedingung: das Ende der Wache hat die Minute gebucht");
   assert.equal(
@@ -436,6 +433,7 @@ test(
     await beendetMitGehaltenemErgebnis(t, erste, el);
     const cookie = await meldeKundenAn(erste);
 
+    await uhrVorstellen(erste, ERSTER_ABRUF_NACH_MS);
     srv = await erste.neustart();
     await srv.warteBis(t, async () => Boolean((await ersterAnrufBei(srv)).billed_at));
 

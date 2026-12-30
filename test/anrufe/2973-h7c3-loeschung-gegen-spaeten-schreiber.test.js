@@ -6,6 +6,7 @@ import { BOOTSTRAP_TENANT_ID, makePgStore, makePgTestStore, warteBis } from "../
 import { POSTGRES_VARIABLE } from "../gemeinsam/postgres-datenbank.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { starteAttrappe } from "./attrappen-server.js";
+import { ersterAbrufNachAuflegen } from "./erster-abruf-nach-auflegen.js";
 import {
   anrufAnBis,
   mandantenAbruf,
@@ -112,6 +113,7 @@ test(
     const env = {
       ELEVENLABS_INBOUND_TENANT_IDS: [BOOTSTRAP_TENANT_ID, MANDANT_A.id, MANDANT_B.id].join(","),
       ELEVENLABS_RESULT_POLL_MS: "200",
+      FRISTEN_TAKT_MS: "40",
       ANTHROPIC_BASE_URL: sprachmodell.url,
     };
     const prozesse = [];
@@ -132,6 +134,7 @@ test(
       await transkriptSql(sql, angelegt, { anzahl: VORSPANN_ZEILEN, t, aenderungen });
       const sperre = sprachmodell.halte();
       anbieter.beendeGespraech(angelegt.konversation, GESPRAECH);
+      await ersterAbrufNachAuflegen(t, { instanzen: [a], sql, aenderungen, callId: angelegt.id });
       await sperre.angefragt;
       const fertig = await anrufAnBis(sql, { ziel: ZIEL, genug: beendet, t, aenderungen });
       await transkriptSql(sql, fertig, { anzahl: GESPRAECH.length + VORSPANN_ZEILEN, t, aenderungen });
