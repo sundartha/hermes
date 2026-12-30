@@ -9,6 +9,7 @@ import {
   answerStateWith, assertTranslated, clickLanguage, comeBackAfterAMinute, linkIsShown, lookWhen, openPage, serverError, signedOut, startAccountSite,
   stopAccountSite, textIsShown, withTab,
 } from "./neuer-kundenbereich-im-browser.js";
+import { inPage as measuredInPage } from "./startseite-im-browser.js";
 
 const MORE = "Ältere Anrufe";
 const HALF_SCREEN = Object.freeze({ width: 900, height: 1043 });
@@ -175,6 +176,17 @@ async function openCall(tab, { name, says }) {
   await seeRow(tab, name);
   await tab.evaluate(clickRow(name));
   return lookWhen(tab, `Der Anruf „${name}“ ist in einem Fenster offen und zeigt „${says}“`, sheetSays(says));
+}
+
+const MEASURED_DETAILS = measuredInPage("visibleTexts()", { scope: "dialog[open]" });
+
+async function assertReadableInFull(tab, wanted) {
+  const found = (await tab.evaluate(MEASURED_DETAILS)).filter(({ text }) => text === wanted);
+  assert.deepEqual(
+    found.map(({ clipped, outside }) => ({ clipped, outside })),
+    [{ clipped: false, outside: false }],
+    `„${wanted}“ steht nicht genau einmal ganz lesbar im Fenster: Ein Teil ist abgeschnitten (clipped) oder ragt aus dem Bild (outside)`,
+  );
 }
 
 async function shownDetails(tab) {
@@ -639,6 +651,7 @@ function detailTests() {
           const details = await shownDetails(tab);
           assertSays(details, goal);
           assert.ok(details.includes(REQUEST_HEADING), `Die Überschrift „${REQUEST_HEADING}“ fehlt (gesehen: ${details.join(" | ")})`);
+          await assertReadableInFull(tab, goal);
         });
       });
     }
