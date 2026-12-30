@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { PLAN_CATALOG, CATALOG_SLUGS, EINRICHTUNG_RUFNUMMER } from "../../src/begriffe/plans.ts";
+import { PLAN_CATALOG, OEFFENTLICHER_TARIFKATALOG, CATALOG_SLUGS, EINRICHTUNG_RUFNUMMER } from "../../src/begriffe/plans.ts";
 import { PLAN_SLUGS, priceIdForPlan } from "../../src/billing/eingang.ts";
 import * as website from "../../apps/web/src/lib/plans.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
@@ -42,8 +42,8 @@ test("jeder Katalog-Slug hat einen aufloesbaren Stripe-Price-Config-Key", () => 
   }
 });
 
-test("Cross-Package-Drift: Marketing-Spiegel ist 1:1 zum Backend-Katalog", () => {
-  assert.deepEqual(website.PLAN_CATALOG, PLAN_CATALOG);
+test("Die Website nennt dieselben Tarife wie der Server, und ihr Verhältnis der Gesprächszeit passt zu seinen Minuten", () => {
+  assert.deepEqual(website.PLAN_CATALOG, OEFFENTLICHER_TARIFKATALOG);
 });
 
 test("Die Website nennt dieselbe einmalige Setup-Gebühr, die der Server berechnet", () => {
