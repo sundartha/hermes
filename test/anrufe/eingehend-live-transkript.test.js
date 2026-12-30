@@ -17,6 +17,8 @@ import { TRAEGER_SID, baueInitZustand, elInboundInitSpawnEnv, initBindungsKoerpe
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { warteAuf } from "../gemeinsam/instanz-ausgabe.js";
 import { TELNYX_FEHLERSERIE_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
+import { uhrVorstellen } from "../helpers/test-uhr.js";
+import { ERSTER_ABRUF_NACH_MS } from "./welt-nach-auflegen.js";
 
 const ZEITGRENZE_MS = 120_000;
 const POLL_TAKT_MS = 100;
@@ -252,6 +254,7 @@ test("Eingehend live K4: Telnyx-Ende und danach done vom Anbieter: genau ein Abs
     assert.equal(await buchungen(srv), EINMAL, "genau eine Buchung");
 
     el.setzeAntwort(gespraech("done", ZEILEN, 30));
+    await uhrVorstellen(srv, ERSTER_ABRUF_NACH_MS);
     await srv.warteBis(t, async () => (await anrufIn(srv)).transcript.length === 0);
 
     const zweiteMeldung = await postTelnyxEnde(srv);

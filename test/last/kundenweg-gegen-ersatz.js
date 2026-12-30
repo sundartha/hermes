@@ -3,6 +3,7 @@ import { createHash, randomBytes } from "node:crypto";
 
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import {
+  ELEVENLABS_MELDUNGEN_GEHEIMNIS,
   ERSATZ_OIDC_CLIENT_GEHEIMNIS,
   ERSATZ_SIP_PASSWORT,
   ERSATZ_STRIPE_TESTGEHEIMNIS,
@@ -76,6 +77,7 @@ export function hermesUmgebung(ersatz, telnyxSchluessel) {
     ELEVENLABS_OUTBOUND_VORSPANN: "true",
     ELEVENLABS_NUMBER_REGISTRATION_ENABLED: "true",
     ELEVENLABS_RESULT_POLL_MS: ERGEBNIS_ABFRAGE_MS,
+    ELEVENLABS_WEBHOOK_SECRET: ELEVENLABS_MELDUNGEN_GEHEIMNIS,
     ANTHROPIC_BASE_URL: ersatz.url,
     EXA_API_BASE: ersatz.url,
   };
@@ -87,6 +89,7 @@ export function ersatzUmgebung(hermesAdresse) {
     ELEVENLABS_AGENT_ID: AGENT_ID,
     ELEVENLABS_INIT_WEBHOOK_TOKEN: BASE_ENV.ELEVENLABS_INIT_WEBHOOK_TOKEN,
     ELEVENLABS_TOOL_TOKEN: ERSATZ_WERKZEUG_TOKEN,
+    ELEVENLABS_WEBHOOK_SECRET: ELEVENLABS_MELDUNGEN_GEHEIMNIS,
   };
 }
 

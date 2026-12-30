@@ -6,14 +6,13 @@ import { FERTIG, GESCHEITERT, NICHT_MEHR_DA, NUR_AGENT, NUR_EINE_ZEILE, OHNE_GES
 import { MINUTE_MS, STUNDE_MS, starteMinutenlauf } from "./transkript-lauf-hilfen.js";
 import { transkriptGeschlossen } from "./transkript-protokoll.js";
 import {
-  ABSTAND_MS, DRITTER_VERSUCH_NACH_MS, SEKUNDE_MS, ZWEITER_VERSUCH_NACH_MS,
-  aufgelegt, bewertungBegonnen, bewertungGescheitert, ergebnisDa, ergebnisVon, erwarteErgebnisAusGanzemGespraech, erwarteKeineAuswertungMoeglich, erwarteNochOffen, gefragtOhneErgebnis, kostenzeilen, legeAuf, minutenlauf, starteWelt, verbundenOhneZeilen, warte,
+  DRITTER_VERSUCH_NACH_MS, ERSTER_ABRUF_NACH_MS, LETZTER_ABRUF_NACH_MS, SEKUNDE_MS, ZWEITER_VERSUCH_NACH_MS,
+  aufgelegt, bewertungBegonnen, bewertungGescheitert, ergebnisDa, ergebnisVon, erwarteErgebnisAusGanzemGespraech, erwarteKeineAuswertungMoeglich, erwarteNochOffen, wartetAufNaechstenAbruf, kostenzeilen, legeAuf, minutenlauf, starteWelt, verbundenOhneZeilen, warte,
 } from "./welt-nach-auflegen.js";
 
 const START = { timeout: 120_000 };
 const GRENZE = { timeout: 60_000 };
-const WARTEZEIT_MS = 600 * SEKUNDE_MS;
-const KURZ_VOR_ABLAUF_MS = 590 * SEKUNDE_MS;
+const KURZ_VOR_DEM_LETZTEN_ABRUF_MS = 590 * SEKUNDE_MS;
 const TRANSKRIPT_FRIST_UM_MS = 24 * STUNDE_MS + SEKUNDE_MS;
 
 const AUFGABEN_STOEREN_SQL = `CREATE FUNCTION aufgabe_gestoert() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'Datenbank gestoert'; END $$`;
@@ -23,6 +22,7 @@ const AUFGABEN_BEHEBEN_SQL = "DROP FUNCTION IF EXISTS aufgabe_gestoert() CASCADE
 async function anrufMitErgebnis(t, welt, callId) {
   welt.anbieter.gespraechIst(callId, FERTIG);
   await aufgelegt(welt, callId);
+  await welt.vergehen(ERSTER_ABRUF_NACH_MS);
   await erwarteErgebnisAusGanzemGespraech(t, welt, { callId });
 }
 
@@ -36,58 +36,52 @@ after(() => welt?.stop());
 
 test("melden beide Leitungen „aufgelegt“, bevor ElevenLabs das Gespräch fertig hat, wird nichts bewertet und nichts gemeldet, und get_call_result sagt, dass das Ergebnis noch kommt", GRENZE, async (t) => {
   const id = await aufgelegt(welt, "call_noch_nicht_fertig");
-  await gefragtOhneErgebnis(t, welt, id);
-  await welt.vergehen(ABSTAND_MS);
-  await gefragtOhneErgebnis(t, welt, id);
+  await wartetAufNaechstenAbruf(t, welt, id);
+  await welt.vergehen(ERSTER_ABRUF_NACH_MS);
+  await wartetAufNaechstenAbruf(t, welt, id);
   await erwarteNochOffen(welt, id);
 });
 
-for (const { fall, id, nachMs } of [
-  { fall: "kurz nach dem Auflegen", id: "call_gleich_fertig", nachMs: ABSTAND_MS },
-  { fall: "erst 60 Sekunden nach dem Auflegen", id: "call_fertig_nach_60_s", nachMs: 60 * SEKUNDE_MS },
-])
-  test(`hat ElevenLabs das Gespräch ${fall} fertig, entstehen aus dem ganzen Gespräch genau ein Ergebnis, eine Meldung und eine Aufgabe`, GRENZE, async (t) => {
-    await aufgelegt(welt, id);
-    await gefragtOhneErgebnis(t, welt, id);
-    welt.anbieter.gespraechIst(id, FERTIG);
-    await welt.vergehen(nachMs);
-    await erwarteErgebnisAusGanzemGespraech(t, welt, { callId: id });
-  });
+test("hat ElevenLabs das Gespräch 60 Sekunden nach dem Auflegen fertig, entstehen aus dem ganzen Gespräch genau ein Ergebnis, eine Meldung und eine Aufgabe", GRENZE, async (t) => {
+  const id = await aufgelegt(welt, "call_fertig_nach_60_s");
+  await wartetAufNaechstenAbruf(t, welt, id);
+  welt.anbieter.gespraechIst(id, FERTIG);
+  await welt.vergehen(ERSTER_ABRUF_NACH_MS);
+  await erwarteErgebnisAusGanzemGespraech(t, welt, { callId: id });
+});
 
 test("besteht das fertige Gespräch nur aus einem Satz des Angerufenen, entsteht auch daraus genau ein Ergebnis, und das Transkript wird gelöscht", GRENZE, async (t) => {
   const id = await verbundenOhneZeilen(welt, "call_nur_eine_zeile");
   welt.anbieter.gespraechIst(id, NUR_EINE_ZEILE);
   await legeAuf(welt, id);
+  await welt.vergehen(ERSTER_ABRUF_NACH_MS);
   await erwarteErgebnisAusGanzemGespraech(t, welt, { callId: id });
 });
 
 test("braucht ElevenLabs drei Minuten, bewertet auch der Lauf, der jede Minute Transkripte aufräumt, das Gespräch nicht vorher", GRENZE, async (t) => {
   const id = await aufgelegt(welt, "call_fertig_nach_3_min");
-  await gefragtOhneErgebnis(t, welt, id);
+  await wartetAufNaechstenAbruf(t, welt, id);
   await welt.vergehen(3 * MINUTE_MS);
-  await gefragtOhneErgebnis(t, welt, id);
+  await wartetAufNaechstenAbruf(t, welt, id);
   await minutenlauf(t, welt);
   await minutenlauf(t, welt);
   assert.equal(welt.modell.aufrufe(id).length, 0, "der Minutenlauf darf nicht die bloße Begrüßung bewerten");
   welt.anbieter.gespraechIst(id, FERTIG);
-  await welt.vergehen(ABSTAND_MS);
+  await welt.vergehen(LETZTER_ABRUF_NACH_MS - 3 * MINUTE_MS);
   await erwarteErgebnisAusGanzemGespraech(t, welt, { callId: id });
 });
 
-test("hat ElevenLabs das Gespräch 600 Sekunden nach dem Auflegen nicht fertig, ist der Anruf beendet, ohne Auswertung und ohne Fehlermeldung; nach 590 Sekunden kommt das Ergebnis noch", GRENZE, async (t) => {
+test("hat ElevenLabs das Gespräch 600 Sekunden nach dem Auflegen nicht fertig, ist der Anruf beendet, ohne Auswertung und ohne Fehlermeldung; war es nach 590 Sekunden fertig, kommt das Ergebnis noch", GRENZE, async (t) => {
   const id = await aufgelegt(welt, "call_nie_fertig");
   const rechtzeitig = await aufgelegt(welt, "call_fertig_nach_590_s");
-  for (const callId of [id, rechtzeitig]) await gefragtOhneErgebnis(t, welt, callId);
-  await welt.vergehen(KURZ_VOR_ABLAUF_MS);
+  await welt.vergehen(KURZ_VOR_DEM_LETZTEN_ABRUF_MS);
   for (const callId of [id, rechtzeitig]) {
-    await gefragtOhneErgebnis(t, welt, callId);
+    await wartetAufNaechstenAbruf(t, welt, callId);
     await erwarteNochOffen(welt, callId);
   }
   welt.anbieter.gespraechIst(rechtzeitig, FERTIG);
-  await welt.vergehen(ABSTAND_MS);
+  await welt.vergehen(LETZTER_ABRUF_NACH_MS - KURZ_VOR_DEM_LETZTEN_ABRUF_MS);
   await erwarteErgebnisAusGanzemGespraech(t, welt, { callId: rechtzeitig });
-  await gefragtOhneErgebnis(t, welt, id);
-  await welt.vergehen(WARTEZEIT_MS - KURZ_VOR_ABLAUF_MS);
   await erwarteKeineAuswertungMoeglich(t, welt, { callId: id });
 });
 
@@ -95,9 +89,10 @@ for (const { fall, id, antwort } of [
   { fall: "das Gespräch als gescheitert", id: "call_bei_elevenlabs_gescheitert", antwort: GESCHEITERT },
   { fall: "ein fertiges Gespräch ohne gesprochene Zeile", id: "call_ohne_gesprochene_zeile", antwort: OHNE_GESPROCHENE_ZEILE },
 ])
-  test(`meldet ElevenLabs ${fall}, steht sofort fest, dass keine Auswertung möglich ist`, GRENZE, async (t) => {
+  test(`meldet ElevenLabs ${fall}, steht mit diesem Abruf fest, dass keine Auswertung möglich ist`, GRENZE, async (t) => {
     welt.anbieter.gespraechIst(id, antwort);
     await aufgelegt(welt, id);
+    await welt.vergehen(ERSTER_ABRUF_NACH_MS);
     await erwarteKeineAuswertungMoeglich(t, welt, { callId: id });
   });
 
@@ -106,6 +101,7 @@ test("scheitert die erste Bewertung und ist das Gespräch danach bei ElevenLabs 
   welt.anbieter.gespraechIst(id, FERTIG);
   welt.modell.stoere(id);
   await aufgelegt(welt, id);
+  await welt.vergehen(ERSTER_ABRUF_NACH_MS);
   await bewertungGescheitert(t, welt, { callId: id, aufrufe: 1 });
   welt.anbieter.gespraechIst(id, NICHT_MEHR_DA);
   welt.modell.behebe(id);
@@ -118,6 +114,7 @@ test("scheitert die Bewertung dreimal, wartet get_call_result nicht für immer, 
   welt.anbieter.gespraechIst(id, FERTIG);
   welt.modell.stoere(id);
   await aufgelegt(welt, id);
+  await welt.vergehen(ERSTER_ABRUF_NACH_MS);
   const erwarteKeinenTextVonElevenLabs = async () => {
     const liste = await werkzeug(welt.srv, "list_calls");
     assert.ok(JSON.stringify(liste).includes(id), "Vorbedingung: list_calls nennt den Anruf");
@@ -137,6 +134,7 @@ test("antwortet das Modell auf eine hängende Bewertung erst, wenn die nächste 
   welt.anbieter.gespraechIst(id, FERTIG);
   welt.modell.halteFest(id);
   await aufgelegt(welt, id);
+  await welt.vergehen(ERSTER_ABRUF_NACH_MS);
   await bewertungBegonnen(t, welt, { callId: id, aufrufe: 1 });
   welt.modell.antworteWieder(id);
   await welt.vergehen(ZWEITER_VERSUCH_NACH_MS);
@@ -153,6 +151,7 @@ test("meldet die Datenbank beim Speichern des Ergebnisses einmal einen Fehler, g
   await welt.srv.sql(aufgabenStoerenFuerSql(id));
   welt.anbieter.gespraechIst(id, FERTIG);
   await aufgelegt(welt, id);
+  await welt.vergehen(ERSTER_ABRUF_NACH_MS);
   await bewertungBegonnen(t, welt, { callId: id, aufrufe: 1 });
   await anrufMitErgebnis(t, welt, "call_waehrend_der_stoerung");
   await erwarteNochOffen(welt, id);
@@ -168,6 +167,7 @@ test("verlangt ElevenLabs, dass Hermes das Gespräch dort löscht, geschieht das
     welt.anbieter.gespraechIst(id, FERTIG);
     welt.modell.stoere(id);
     await aufgelegt(welt, id);
+    await welt.vergehen(ERSTER_ABRUF_NACH_MS);
     await bewertungGescheitert(t, welt, { callId: id, aufrufe: 1 });
   }
   await welt.vergehen(3 * MINUTE_MS);
@@ -192,20 +192,19 @@ test("startet Hermes zwischen dem Auflegen und dem fertigen Gespräch neu, entst
   const eigene = await starteWelt();
   t.after(() => eigene.stop());
   const id = await aufgelegt(eigene, "call_neustart");
-  await gefragtOhneErgebnis(t, eigene, id);
+  await wartetAufNaechstenAbruf(t, eigene, id);
   eigene.srv = await eigene.srv.neustart();
-  const vorher = eigene.anbieter.gefragt(id);
-  await warte(t, eigene, { worauf: `nach dem Neustart fragt Hermes ElevenLabs wieder nach ${id}`, bis: () => eigene.anbieter.gefragt(id) > vorher });
   await erwarteNochOffen(eigene, id);
   eigene.anbieter.gespraechIst(id, FERTIG);
+  await eigene.vergehen(ERSTER_ABRUF_NACH_MS);
   await erwarteErgebnisAusGanzemGespraech(t, eigene, { callId: id });
 });
 
 test("war Hermes nach dem Auflegen länger aus, als es auf ElevenLabs wartet, fragt es beim Start trotzdem zuerst nach und erstellt das Ergebnis", START, async (t) => {
-  const eigene = await starteWelt({ uhrVorMs: 2 * WARTEZEIT_MS });
+  const eigene = await starteWelt({ uhrVorMs: 2 * LETZTER_ABRUF_NACH_MS });
   t.after(() => eigene.stop());
   const id = await aufgelegt(eigene, "call_lange_aus");
-  await gefragtOhneErgebnis(t, eigene, id);
+  await wartetAufNaechstenAbruf(t, eigene, id);
   eigene.anbieter.gespraechIst(id, FERTIG);
   eigene.srv = await eigene.srv.neustart();
   await erwarteErgebnisAusGanzemGespraech(t, eigene, { callId: id });
@@ -215,10 +214,10 @@ test("hat der Kunde Zusammenfassungen abgeschaltet, wird nichts bewertet und nic
   const eigene = await starteWelt({ allowSummaries: false });
   t.after(() => eigene.stop());
   const id = await aufgelegt(eigene, "call_ohne_zusammenfassung");
-  await gefragtOhneErgebnis(t, eigene, id);
+  await wartetAufNaechstenAbruf(t, eigene, id);
   await erwarteNochOffen(eigene, id);
   eigene.anbieter.gespraechIst(id, FERTIG);
-  await eigene.vergehen(ABSTAND_MS);
+  await eigene.vergehen(ERSTER_ABRUF_NACH_MS);
   const ergebnis = await ergebnisDa(t, eigene, id);
   assert.equal(ergebnis.result_summary, null);
   assert.equal(eigene.modell.aufrufe(id).length, 0);
@@ -233,6 +232,7 @@ test("spricht im fertigen Gespräch nur der Agent, sagt get_call_result auch bei
   const id = "call_nur_menue_ohne_zusammenfassung";
   eigene.anbieter.gespraechIst(id, NUR_AGENT);
   await aufgelegt(eigene, id);
+  await eigene.vergehen(ERSTER_ABRUF_NACH_MS);
   assert.equal((await ergebnisDa(t, eigene, id)).reached, "nobody");
 });
 
@@ -243,6 +243,7 @@ test("startet Hermes während des dritten und letzten Bewertungsversuchs neu, wa
   eigene.anbieter.gespraechIst(id, FERTIG);
   eigene.modell.stoere(id);
   await aufgelegt(eigene, id);
+  await eigene.vergehen(ERSTER_ABRUF_NACH_MS);
   await bewertungGescheitert(t, eigene, { callId: id, aufrufe: 1 });
   await eigene.vergehen(ZWEITER_VERSUCH_NACH_MS);
   await bewertungGescheitert(t, eigene, { callId: id, aufrufe: 2 });
@@ -261,6 +262,7 @@ test("ist das Transkript nach 24 Stunden gelöscht, bevor eine Bewertung gelang,
   eigene.anbieter.gespraechIst(id, FERTIG);
   eigene.modell.stoere(id);
   await aufgelegt(eigene, id);
+  await eigene.vergehen(ERSTER_ABRUF_NACH_MS);
   await bewertungGescheitert(t, eigene, { callId: id, aufrufe: 1 });
   await eigene.vergehen(TRANSKRIPT_FRIST_UM_MS);
   await bewertungGescheitert(t, eigene, { callId: id, aufrufe: 2 });
@@ -276,5 +278,6 @@ test("haben frühere Anrufe eines Kunden ihr Ergebnis, halten sie das Ergebnis e
   for (const nr of [1, 2, 3, 4]) await anrufMitErgebnis(t, eigene, `call_frueher_${nr}`);
   eigene.srv = await eigene.srv.neustart();
   eigene.jetztMs = nowSeconds() * SEKUNDE_MS;
+  await eigene.vergehen(0);
   await anrufMitErgebnis(t, eigene, "call_spaeter");
 });

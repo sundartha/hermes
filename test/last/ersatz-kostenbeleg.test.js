@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { mandantenAbruf, mitHermesAufPostgresMitMandanten, postgresVorhanden } from "../anrufe/hermes-mit-postgres.js";
-import { ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
+import { ELEVENLABS_MELDUNGEN_GEHEIMNIS, ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
 import { warteAuf } from "../gemeinsam/instanz-ausgabe.js";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { EL_INBOUND_ACCESS_BOOT_ENV } from "../helpers.js";
@@ -37,6 +37,7 @@ const hermesUmgebung = (ersatzUrl, schluessel) => ({
   SKIP_TWILIO_SIGNATURE_CHECK: "false",
   ELEVENLABS_AGENT_ID: AGENT_ID,
   ELEVENLABS_RESULT_POLL_MS: "200",
+  ELEVENLABS_WEBHOOK_SECRET: ELEVENLABS_MELDUNGEN_GEHEIMNIS,
 });
 
 test("ERSATZ-KOSTEN-1: ein ausgehender Anruf gegen den Ersatz-Server hat am Ende einen Betrag von ElevenLabs und die gemeldeten 0,0433 USD von Telnyx, und seine Kosten gelten als vollständig", { timeout: ANRUF_ZEITGRENZE_MS }, async (t) => {
@@ -44,7 +45,7 @@ test("ERSATZ-KOSTEN-1: ein ausgehender Anruf gegen den Ersatz-Server hat am Ende
   const durchleitung = await starteDurchleitung(t);
   const ersatz = await starteErsatz(
     t,
-    { HERMES_ADRESSE: durchleitung.url, ELEVENLABS_INIT_WEBHOOK_TOKEN: INIT_TOKEN, ELEVENLABS_AGENT_ID: AGENT_ID },
+    { HERMES_ADRESSE: durchleitung.url, ELEVENLABS_INIT_WEBHOOK_TOKEN: INIT_TOKEN, ELEVENLABS_AGENT_ID: AGENT_ID, ELEVENLABS_WEBHOOK_SECRET: ELEVENLABS_MELDUNGEN_GEHEIMNIS },
     { gespraechMs: KURZES_GESPRAECH_MS },
   );
   const schluessel = (await (await ersatz.hole(SCHLUESSEL_PFAD)).text()).trim();

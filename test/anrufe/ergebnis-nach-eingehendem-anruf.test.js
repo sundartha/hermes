@@ -8,15 +8,14 @@ import { speichernDesEndes, stoereDatenbank } from "../gemeinsam/datenbank-stoer
 import { FERTIG, GESCHEITERT, LAEUFT_NOCH, ZUSAMMENFASSUNG, folgenVon, werkzeug } from "./gespraech-nach-auflegen.js";
 import { MINUTE_MS, ZEILE_ANLEGEN_SQL } from "./transkript-lauf-hilfen.js";
 import {
-  ABSTAND_MS, DRITTER_VERSUCH_NACH_MS, SEKUNDE_MS, ZWEITER_VERSUCH_NACH_MS,
-  bewertungBegonnen, bewertungGescheitert, eingehend, eingehendAufgelegt, endeVon, endstatus, ergebnisVon, erwarteErgebnisAusGanzemGespraech, erwarteKeineAuswertungMoeglich, erwarteNochOffen, gefragtOhneErgebnis, posteingang, starteWelt, verbunden, warte,
+  DRITTER_VERSUCH_NACH_MS, ERSTER_ABRUF_NACH_MS, LETZTER_ABRUF_NACH_MS, ZWEITER_VERSUCH_NACH_MS,
+  bewertungBegonnen, bewertungGescheitert, eingehend, eingehendAufgelegt, endeVon, endstatus, ergebnisVon, erwarteErgebnisAusGanzemGespraech, erwarteKeineAuswertungMoeglich, erwarteNochOffen, wartetAufNaechstenAbruf, posteingang, starteWelt, verbunden, warte,
 } from "./welt-nach-auflegen.js";
 
 const START = { timeout: 120_000 };
 const GRENZE = { timeout: 60_000 };
 const HTTP_OK = 200;
 const HTTP_NICHT_ERREICHBAR = 503;
-const WARTEZEIT_MS = 600 * SEKUNDE_MS;
 const MINUTEN_BIS_ZUM_AUFLEGEN = 2;
 const ANRUFER_MIT_ANLIEGEN = ["Ich wollte fragen, ob Sie Donnerstag Zeit haben.", "Bitte rufen Sie mich zurück."];
 const ANRUFER_OHNE_ANLIEGEN = ["Hallo?"];
@@ -54,7 +53,7 @@ after(() => welt?.stop());
 test("legt der Anrufer auf, bevor ElevenLabs das Gespräch fertig hat, ist der Anruf sofort beendet und bis zum Auflegen gebucht, und bewertet wird noch nichts", GRENZE, async (t) => {
   const id = await eingehendAufgelegt(welt, "call_eingehend_noch_nicht_fertig");
   assert.deepEqual(await endeVon(welt, id), beendetUm(welt.jetztMs));
-  await gefragtOhneErgebnis(t, welt, id);
+  await wartetAufNaechstenAbruf(t, welt, id);
   await erwarteNochOffen(welt, id);
   assert.deepEqual(await posteingang(welt, id), [], "im Posteingang steht das Gespräch erst mit seinem Ergebnis");
 });
@@ -63,11 +62,11 @@ test("hat ElevenLabs ein eingehendes Gespräch erst drei Minuten nach dem Aufleg
   const id = await eingehendAufgelegt(welt, "call_eingehend_fertig_nach_3_min");
   const ende = beendetUm(welt.jetztMs);
   assert.deepEqual(await endeVon(welt, id), ende);
-  await gefragtOhneErgebnis(t, welt, id);
+  await wartetAufNaechstenAbruf(t, welt, id);
   await welt.vergehen(3 * MINUTE_MS);
-  await gefragtOhneErgebnis(t, welt, id);
+  await wartetAufNaechstenAbruf(t, welt, id);
   welt.anbieter.gespraechIst(id, FERTIG);
-  await welt.vergehen(ABSTAND_MS);
+  await welt.vergehen(LETZTER_ABRUF_NACH_MS - 3 * MINUTE_MS);
   await erwarteErgebnisUndPosteingang(t, welt, { callId: id });
   assert.deepEqual(await endeVon(welt, id), ende);
 });
@@ -84,8 +83,9 @@ for (const { fall, id, nummern } of [
     await welt.vergehen(MINUTE_MS);
     assert.equal(await endstatus(welt, id, { nummer: nummern[1] }), HTTP_OK);
     assert.deepEqual(await endeVon(welt, id), ende);
+    await wartetAufNaechstenAbruf(t, welt, id);
     welt.anbieter.gespraechIst(id, FERTIG);
-    await welt.vergehen(ABSTAND_MS);
+    await welt.vergehen(LETZTER_ABRUF_NACH_MS - MINUTE_MS);
     await erwarteErgebnisUndPosteingang(t, welt, { callId: id });
     assert.deepEqual(await endeVon(welt, id), ende);
   });
@@ -93,19 +93,19 @@ for (const { fall, id, nummern } of [
 test("hat ElevenLabs ein eingehendes Gespräch auch 600 Sekunden nach dem Auflegen nicht fertig, bleibt der Anruf regulär beendet, und es ist keine Auswertung möglich", GRENZE, async (t) => {
   const id = await eingehendAufgelegt(welt, "call_eingehend_nie_fertig");
   const ende = beendetUm(welt.jetztMs);
-  await gefragtOhneErgebnis(t, welt, id);
-  await welt.vergehen(WARTEZEIT_MS);
+  await wartetAufNaechstenAbruf(t, welt, id);
+  await welt.vergehen(LETZTER_ABRUF_NACH_MS);
   await erwarteKeineAuswertungMoeglich(t, welt, { callId: id });
   assert.deepEqual(await endeVon(welt, id), ende);
 });
 
 for (const { fall, id, antwort, vergeht } of [
-  { fall: "hat ElevenLabs das Gespräch auch 600 Sekunden nach dem Auflegen nicht fertig", id: "call_eingehend_anliegen_nie_fertig", antwort: LAEUFT_NOCH, vergeht: WARTEZEIT_MS },
-  { fall: "meldet ElevenLabs das Gespräch als gescheitert", id: "call_eingehend_anliegen_gescheitert", antwort: GESCHEITERT, vergeht: ABSTAND_MS },
+  { fall: "hat ElevenLabs das Gespräch auch 600 Sekunden nach dem Auflegen nicht fertig", id: "call_eingehend_anliegen_nie_fertig", antwort: LAEUFT_NOCH, vergeht: LETZTER_ABRUF_NACH_MS },
+  { fall: "meldet ElevenLabs das Gespräch als gescheitert", id: "call_eingehend_anliegen_gescheitert", antwort: GESCHEITERT, vergeht: ERSTER_ABRUF_NACH_MS },
 ])
   test(`${fall}, steht ein Anrufer, der sein Anliegen genannt hat, trotzdem genau einmal im Posteingang, ohne Zusammenfassung`, GRENZE, async (t) => {
     await anruferSagtUndLegtAuf(id, ANRUFER_MIT_ANLIEGEN);
-    await gefragtOhneErgebnis(t, welt, id);
+    await wartetAufNaechstenAbruf(t, welt, id);
     welt.anbieter.gespraechIst(id, antwort);
     await welt.vergehen(vergeht);
     await erwarteKeineAuswertungMoeglich(t, welt, { callId: id });
@@ -116,6 +116,7 @@ test("hat der Anrufer nur „Hallo?“ gesagt und liefert ElevenLabs kein auswer
   const id = "call_eingehend_ohne_anliegen_gescheitert";
   welt.anbieter.gespraechIst(id, GESCHEITERT);
   await anruferSagtUndLegtAuf(id, ANRUFER_OHNE_ANLIEGEN);
+  await welt.vergehen(ERSTER_ABRUF_NACH_MS);
   await erwarteKeineAuswertungMoeglich(t, welt, { callId: id });
   assert.deepEqual(await posteingang(welt, id), []);
 });
@@ -129,7 +130,7 @@ test("kann Hermes das Ende eines eingehenden Anrufs nicht speichern, bekommt Tel
   assert.deepEqual(await endeVon(welt, id), beendetUm(welt.jetztMs));
   await erwarteNochOffen(welt, id);
   welt.anbieter.gespraechIst(id, FERTIG);
-  await welt.vergehen(ABSTAND_MS);
+  await welt.vergehen(ERSTER_ABRUF_NACH_MS);
   await erwarteErgebnisUndPosteingang(t, welt, { callId: id });
 });
 
@@ -139,10 +140,10 @@ test("beendet der Kunde ein eingehendes Gespräch mit cancel_call, ist es sofort
   const { status, ende, minuten, buchungen } = await endeVon(welt, id);
   assert.deepEqual({ ende, minuten, buchungen }, { ende: new Date(welt.jetztMs).toISOString(), minuten: MINUTEN_BIS_ZUM_AUFLEGEN, buchungen: 1 });
   assert.notEqual(status, "active");
-  await gefragtOhneErgebnis(t, welt, id);
+  await wartetAufNaechstenAbruf(t, welt, id);
   assert.equal((await ergebnisVon(welt, id)).result_pending, true);
   welt.anbieter.gespraechIst(id, FERTIG);
-  await welt.vergehen(ABSTAND_MS);
+  await welt.vergehen(ERSTER_ABRUF_NACH_MS);
   await erwarteErgebnisAusGanzemGespraech(t, welt, { callId: id, meldungenVorher: 1 });
 });
 
@@ -153,9 +154,9 @@ test("erreicht ein eingehendes Gespräch seine Höchstdauer, ist es sofort beend
   await warte(t, welt, { worauf: `die Höchstdauer beendet ${id}`, bis: async () => (await endeVon(welt, id)).status !== "active" });
   const ende = await endeVon(welt, id);
   assert.deepEqual([ende.status, ende.grund, ende.minuten, ende.buchungen], ["completed", CAP_FAILURE_REASON, 60, 1]);
-  await gefragtOhneErgebnis(t, welt, id);
+  await wartetAufNaechstenAbruf(t, welt, id);
   welt.anbieter.gespraechIst(id, FERTIG);
-  await welt.vergehen(ABSTAND_MS);
+  await welt.vergehen(LETZTER_ABRUF_NACH_MS);
   await erwarteErgebnisAusGanzemGespraech(t, welt, { callId: id });
   assert.deepEqual(await endeVon(welt, id), ende);
 });
@@ -165,9 +166,9 @@ test("fehlt an einem eingehenden Gespräch die Abhebezeit, weil ihr Speichern sc
   await welt.srv.sql("UPDATE call SET answered_at = NULL WHERE id = $1", [id]);
   assert.equal(await endstatus(welt, id), HTTP_OK);
   assert.equal((await endeVon(welt, id)).status, "completed");
-  await gefragtOhneErgebnis(t, welt, id);
+  await wartetAufNaechstenAbruf(t, welt, id);
   welt.anbieter.gespraechIst(id, FERTIG);
-  await welt.vergehen(ABSTAND_MS);
+  await welt.vergehen(ERSTER_ABRUF_NACH_MS);
   await erwarteErgebnisUndPosteingang(t, welt, { callId: id });
 });
 
@@ -176,6 +177,7 @@ test("scheitert die Bewertung eines eingehenden Gesprächs, steht der Anruf trot
   welt.anbieter.gespraechIst(id, FERTIG);
   welt.modell.stoere(id);
   await eingehendAufgelegt(welt, id);
+  await welt.vergehen(ERSTER_ABRUF_NACH_MS);
   await warte(t, welt, { worauf: `${id} steht im Posteingang`, bis: async () => (await posteingang(welt, id)).length === 1 });
   await bewertungGescheitert(t, welt, { callId: id, aufrufe: 1 });
   await welt.vergehen(ZWEITER_VERSUCH_NACH_MS);
@@ -190,6 +192,7 @@ test("löscht Hermes das Transkript eines eingehenden Gesprächs, während die B
   welt.anbieter.gespraechIst(id, FERTIG);
   welt.modell.halteFest(id);
   await eingehendAufgelegt(welt, id);
+  await welt.vergehen(ERSTER_ABRUF_NACH_MS);
   await bewertungBegonnen(t, welt, { callId: id, aufrufe: 1 });
   await welt.srv.sql(WIE_NACH_24_STUNDEN_GELOESCHT_SQL, [id, new Date(welt.jetztMs).toISOString()]);
   welt.modell.gibFrei();
@@ -203,6 +206,7 @@ test("kann Hermes den Eintrag im Posteingang nicht speichern, geht nichts verlor
   const stoerung = await stoereDatenbank(t, welt.srv.sql, { tabelle: "call", bei: "UPDATE", wenn: `NEW.id = '${id}' AND OLD.inbox_entry_at IS NULL AND NEW.inbox_entry_at IS NOT NULL` });
   welt.anbieter.gespraechIst(id, FERTIG);
   await eingehendAufgelegt(welt, id);
+  await welt.vergehen(ERSTER_ABRUF_NACH_MS);
   await warte(t, welt, { worauf: `Hermes will ${id} in den Posteingang legen`, bis: async () => (await stoerung.treffer()) > 0 });
   assert.equal((await ergebnisVon(welt, id)).result_pending, true, "Ergebnis und Eintrag gehören zusammen: Fehlt der Eintrag, ist auch das Ergebnis noch nicht fertig, sonst holt niemand Eintrag und Meldung nach");
   await stoerung.beheben();
@@ -231,6 +235,7 @@ test("hat der Kunde Zusammenfassungen abgeschaltet, steht auch ein Anrufer mit A
   const id = "call_eingehend_ohne_zusammenfassungen";
   eigene.anbieter.gespraechIst(id, FERTIG);
   await eingehendAufgelegt(eigene, id);
+  await eigene.vergehen(ERSTER_ABRUF_NACH_MS);
   await warte(t, eigene, { worauf: `das Ergebnis von ${id} steht fest`, bis: async () => (await ergebnisVon(eigene, id)).result_pending === false });
   assert.deepEqual(await posteingang(eigene, id), []);
   assert.equal(eigene.modell.aufrufe(id).length, 0);
@@ -242,12 +247,11 @@ test("startet Hermes nach dem Auflegen eines eingehenden Anrufs neu, entsteht da
   const id = await eingehendAufgelegt(eigene, "call_eingehend_neustart");
   const ende = beendetUm(eigene.jetztMs);
   assert.deepEqual(await endeVon(eigene, id), ende);
-  await gefragtOhneErgebnis(t, eigene, id);
+  await wartetAufNaechstenAbruf(t, eigene, id);
   eigene.srv = await eigene.srv.neustart();
-  const vorher = eigene.anbieter.gefragt(id);
-  await warte(t, eigene, { worauf: `nach dem Neustart fragt Hermes ElevenLabs wieder nach ${id}`, bis: () => eigene.anbieter.gefragt(id) > vorher });
   await erwarteNochOffen(eigene, id);
   eigene.anbieter.gespraechIst(id, FERTIG);
+  await eigene.vergehen(ERSTER_ABRUF_NACH_MS);
   await erwarteErgebnisUndPosteingang(t, eigene, { callId: id });
   assert.deepEqual(await endeVon(eigene, id), ende);
 });
@@ -265,10 +269,10 @@ test("sind die Minuten des Kunden verbraucht, endet sein laufendes eingehendes G
   await warte(t, eigene, { worauf: `die Minutengrenze beendet ${id}`, bis: async () => (await endeVon(eigene, id)).status !== "active" });
   const ende = await endeVon(eigene, id);
   assert.deepEqual([ende.grund, ende.ende, ende.buchungen], [ENDGRUND_MINUTEN_ERSCHOEPFT, new Date(eigene.jetztMs).toISOString(), 1]);
-  await gefragtOhneErgebnis(t, eigene, id);
+  await wartetAufNaechstenAbruf(t, eigene, id);
 
   eigene.anbieter.gespraechIst(id, FERTIG);
-  await eigene.vergehen(ABSTAND_MS);
+  await eigene.vergehen(ERSTER_ABRUF_NACH_MS);
   await warte(t, eigene, { worauf: `Meldung an den Kunden über das Ergebnis von ${id}`, bis: async () => {
     const { meldungen } = await folgenVon(eigene.srv.sql, id);
     return meldungen.some((meldung) => meldung.includes(ZUSAMMENFASSUNG));

@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { FERTIG } from "../anrufe/gespraech-nach-auflegen.js";
 import { mitInstanzenAufEchtemPostgres } from "../anrufe/instanzen-auf-echtem-postgres.js";
 import { MINUTENTAKT_AUF_SIGNAL, starteMinutenlauf } from "../anrufe/transkript-lauf-hilfen.js";
+import { ERSTER_ABRUF_NACH_MS } from "../anrufe/welt-nach-auflegen.js";
 import { auflegenAnBeidenInstanzen, bisGemeldet, mitZweiInstanzen } from "../anrufe/zwei-instanzen-nach-auflegen.js";
 import { OTLP_MESSWERTE_TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
 import { exporteAbJetzt, startEmpfaenger } from "../gemeinsam/otlp-empfaenger.js";
@@ -47,6 +48,7 @@ for (const { fall, antwort, betraege, fehlend } of [
     await mitZweiInstanzen(t, async (welt) => {
       for (const callId of anrufe) welt.anbieter.gespraechIst(callId, antwort);
       await auflegenAnBeidenInstanzen(welt, anrufe);
+      await welt.vergehen(ERSTER_ABRUF_NACH_MS);
       await bisGemeldet(welt, anrufe);
 
       const { rows } = await welt.sql(BETRAEGE_LESEN);
