@@ -70,7 +70,8 @@ export function erzeugeKasse({ sitzungen, kunden, aboPlatzFrei, legeAboAn, melde
         status: "complete",
         payment_status: "paid",
       });
-      return meldeKauf(antwort, sitzung);
+      meldeKauf(sitzung, abo);
+      return antworteJson(antwort, HTTP_OK, sitzung);
     },
     vermerke(antwort, id, roh) {
       const sitzung = sitzungen.get(id);

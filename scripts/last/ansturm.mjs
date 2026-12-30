@@ -69,18 +69,19 @@ function leseArgumente(argumente) {
 
 async function warteAufStripeMeldungen({ ersatz, signal }) {
   for (;;) {
-    const { offeneStripeMeldungen, abgewieseneStripeMeldungen } = await leseErsatzStatus({ abfrage: fetch, ersatz });
-    if (offeneStripeMeldungen === 0) return abgewieseneStripeMeldungen;
+    const { offeneStripeMeldungen, abgewieseneStripeMeldungen, abgewieseneStripeAufrufe } = await leseErsatzStatus({ abfrage: fetch, ersatz });
+    if (offeneStripeMeldungen === 0) return { abgewieseneStripeMeldungen, abgewieseneStripeAufrufe };
     await warte(MELDUNGEN_TAKT_MS, undefined, { signal });
   }
 }
 
-export async function zaehleAbgewieseneStripeMeldungen(angaben) {
+export async function zaehleAbgewiesene(angaben) {
   try {
     return await warteAufStripeMeldungen(angaben);
   } catch (fehler) {
-    if (fehler instanceof LastlaufAbbruch) return nichtGemessen(fehler.grund);
-    throw fehler;
+    if (!(fehler instanceof LastlaufAbbruch)) throw fehler;
+    const unbekannt = nichtGemessen(fehler.grund);
+    return { abgewieseneStripeMeldungen: unbekannt, abgewieseneStripeAufrufe: unbekannt };
   }
 }
 
@@ -89,7 +90,7 @@ async function messeAnsturm(aufbau, { kaeufer, groesse, website, k6Befehl, signa
   const { kaeuferBelege, commit, gueltig, grund, ressourcen } = await messeLast(aufbau, { kaeufer, website, k6Befehl, signal });
   const ergebnis = fasseAnsturmZusammen(kaeuferBelege, kaeufer);
   const dateien = { dateienJeKaeufer: zaehleDateien(website), dateienAusZwischenspeicher };
-  return { commit, groesse, gueltig, grund, ...ergebnis, ressourcen, ...dateien, abgewieseneStripeMeldungen: await zaehleAbgewieseneStripeMeldungen({ ersatz: aufbau.ersatz, signal }) };
+  return { commit, groesse, gueltig, grund, ...ergebnis, ressourcen, ...dateien, ...(await zaehleAbgewiesene({ ersatz: aufbau.ersatz, signal })) };
 }
 
 function legeBerichtAn(ergebnisse) {

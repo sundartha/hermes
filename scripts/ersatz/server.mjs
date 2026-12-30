@@ -97,6 +97,14 @@ function erzeugeZaehler() {
   };
 }
 
+const zaehlerStaende = (zaehler) => ({
+  gescheiterteAuflegebefehle: zaehler.gescheitertesAuflegen.anzahl(),
+  abgewieseneStripeAufrufe: zaehler.abgewieseneAufrufe.anzahl(),
+  abgewieseneStripeMeldungen: zaehler.abgewieseneMeldungen.anzahl(),
+  offeneStripeMeldungen: zaehler.offeneMeldungen.anzahl(),
+  nummernabfragen: zaehler.nummernabfragen.anzahl(),
+});
+
 function messeCpu(cpuAnzahl) {
   const messung = { wert: 0, zeit: process.hrtime.bigint(), cpu: process.cpuUsage() };
   const takt = setInterval(() => {
@@ -111,17 +119,17 @@ function messeCpu(cpuAnzahl) {
   return () => messung.wert;
 }
 
-function erzeugeAnbieter(umgebung, { werte, nummernabfragen, gescheitertesAuflegen, abgewieseneMeldungen, offeneMeldungen }) {
+function erzeugeAnbieter(umgebung, { werte, nummernabfragen, gescheitertesAuflegen, ...stripeZaehler }) {
   const elevenlabs = erzeugeElevenlabs(umgebung, { werte, nummernabfragen });
   const telnyx = erzeugeTelnyx(umgebung, { elevenlabs, werte, gescheitertesAuflegen });
-  const stripe = erzeugeStripe(umgebung, { abgewieseneMeldungen, offeneMeldungen });
+  const stripe = erzeugeStripe(umgebung, { werte, ...stripeZaehler });
   return [telnyx, elevenlabs, erzeugeAnthropic(umgebung), erzeugeWorkos(umgebung), stripe, erzeugeExa(), erzeugeBrevo()];
 }
 
 function erzeugeBehandlung(umgebung) {
   const werte = wirksameWerte(umgebung);
   const verzoegerung = erzeugeVerzoegerung(werte);
-  const zaehler = { nummernabfragen: erzeugeZaehler(), gescheitertesAuflegen: erzeugeZaehler(), abgewieseneMeldungen: erzeugeZaehler(), offeneMeldungen: erzeugeZaehler() };
+  const zaehler = { nummernabfragen: erzeugeZaehler(), gescheitertesAuflegen: erzeugeZaehler(), abgewieseneAufrufe: erzeugeZaehler(), abgewieseneMeldungen: erzeugeZaehler(), offeneMeldungen: erzeugeZaehler() };
   const anbieter = erzeugeAnbieter(umgebung, { werte, ...zaehler });
   const passtZuAnbieter = passtAufWege(anbieter.flatMap(({ wege }) => wege));
   const kenntWeg = (methode, pfad) => typeof pfad === "string" && !pfad.includes("?") && !istSteuerweg(pfad) && passtZuAnbieter(methode, pfad);
@@ -144,10 +152,7 @@ function erzeugeBehandlung(umgebung) {
       offeneAnfragen: offen.anzahl,
       gehalteneAnfragen: bestellungen.gehalteneAnfragen(),
       ...einstellbareWerte(werte),
-      gescheiterteAuflegebefehle: zaehler.gescheitertesAuflegen.anzahl(),
-      abgewieseneStripeMeldungen: zaehler.abgewieseneMeldungen.anzahl(),
-      offeneStripeMeldungen: zaehler.offeneMeldungen.anzahl(),
-      nummernabfragen: zaehler.nummernabfragen.anzahl(),
+      ...zaehlerStaende(zaehler),
       commit: umgebung.RENDER_GIT_COMMIT,
       unbekanntePfade: unbekannt.liste(),
     });

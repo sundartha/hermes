@@ -13,7 +13,7 @@ import { parseArgs, promisify } from "node:util";
 
 import { mitVerbindung } from "../../test/gemeinsam/echtes-postgres.js";
 import { gibSystemLeser } from "../../test/gemeinsam/system-leser.js";
-import { anrufProfil, ART_ANSTURM, ART_STRESS, ERSATZ_WERTE_LASTLAUF, waehleArt, wechselPlan } from "./arten.mjs";
+import { anrufProfil, ART_ANSTURM, ART_STRESS, ersatzWerte, waehleArt, wechselPlan } from "./arten.mjs";
 import { laufeMitDateien } from "./lauf.mjs";
 import { containerNamen, containerTeil, entferneContainer, pruefeDocker, schreibeAbbild, serverName, spieleAbbildEin, starteHermes, startePostgres, starteVerteiler, verteilerName, WEB_ORDNER, weiseContainernKerneZu } from "./nachbau-container.mjs";
 import { ERSATZ_ZUGANG, hermesEinstellungen } from "./nachbau-einstellungen.mjs";
@@ -324,8 +324,9 @@ async function weiseKerneZu({ container, ersatzServer }, zuweisung) {
 
 export async function messeLast(aufbau, { art, k6Befehl = ["k6"], kerne, bestandskunden, kaeufer, website, signal = new AbortController().signal }) {
   const { hermes, ersatz, ersatzZugang, commit, teile } = aufbau;
-  const konfiguration = baueKonfiguration({ basis: hermes, werte: { ersatzZugang }, art: kaeufer === undefined ? waehleNachbauArt(art) : ART_ANSTURM, ersatz });
-  await stelleErsatzEin({ abfrage: fetch, ersatz, zugang: ersatzZugang, werte: ERSATZ_WERTE_LASTLAUF });
+  const gefahren = kaeufer === undefined ? waehleNachbauArt(art) : ART_ANSTURM;
+  const konfiguration = baueKonfiguration({ basis: hermes, werte: { ersatzZugang }, art: gefahren, ersatz });
+  await stelleErsatzEin({ abfrage: fetch, ersatz, zugang: ersatzZugang, werte: ersatzWerte(gefahren) });
   if (kerne !== undefined) await weiseKerneZu(aufbau, { kerne, signal });
   const lastBefehl = kerne === undefined ? k6Befehl : ["taskset", "--cpu-list", kerne, ...k6Befehl];
   const last = () => laufeMitDateien(lastBefehl, { ...konfiguration, bestandskunden, kaeufer, website, aufrufkennung: String(Date.now()) }, { signal });
