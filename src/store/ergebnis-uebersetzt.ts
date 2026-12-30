@@ -44,9 +44,9 @@ export function makePostgresErgebnisUebersetzt(runner: Runner): UebersetzungAbla
   };
 }
 
-export function macheErgebnisUebersetztFassade(offenes: () => UebersetzungAblage | null | undefined): UebersetzungAblage {
+export function macheErgebnisUebersetztFassade(offenes: () => UebersetzungAblage): UebersetzungAblage {
   return {
-    lesen: (orte) => offenes()?.lesen(orte) ?? Promise.resolve(new Map()),
-    ablegen: (ort, texte) => offenes()?.ablegen(ort, texte) ?? Promise.resolve(texte),
+    lesen: (orte) => offenes().lesen(orte),
+    ablegen: (ort, texte) => offenes().ablegen(ort, texte),
   };
 }
