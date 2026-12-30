@@ -1,7 +1,7 @@
 import { HTTP_OK, ergebnisOderNull, imHintergrund } from "../utils/eingang.ts";
 import crypto from "node:crypto";
 import { z } from "zod";
-import { PROVIDER_WEBHOOK_HARDCUT_MS, nachschlagenBisMs, restfristMs } from "../begriffe/eingang.ts";
+import { PROVIDER_WEBHOOK_HARDCUT_MS, nachschlagenBisMs } from "../begriffe/eingang.ts";
 import { bisZeitpunkt } from "../store/eingang.js";
 import { escapeXml, TS_HEADER } from "../telephony/registry.ts";
 
@@ -326,10 +326,7 @@ async function annehmenOderNull(bedarf: Annahmebedarf): Promise<Annahme | null> 
 
 async function lesenBis(lesung: Zeitgeber & { ablage: Ablage; bis: Bis; kennung: string; bindung: Bindung; ende: number }): Promise<Antwort | null> {
   const { ablage, bis, kennung, bindung, ende, jetzt, pause } = lesung;
-  const lesevorgang = bis(ende, () => ablage.lies(kennung, bindung)).catch((err: unknown) => {
-    if (restfristMs({ endeMs: ende, jetztMs: jetzt() }) === null) return null;
-    throw err;
-  });
+  const lesevorgang = bis(ende, () => ablage.lies(kennung, bindung)).catch(() => null);
   const gelesen = await ergebnisOderNull(lesevorgang, ende - jetzt());
   if (!gelesen || gelesen.antwort || !gelesen.offen) return gelesen?.antwort ?? null;
   if (jetzt() + FREMDE_ANNAHME_TAKT_MS >= ende) return null;
