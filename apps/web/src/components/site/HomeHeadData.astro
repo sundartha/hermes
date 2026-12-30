@@ -1,9 +1,17 @@
 ---
 import { homeStructuredData } from "../../lib/structured-data.js";
+import { GERMAN_HOME_PATH, HOME_PATH } from "../../lib/routes.js";
 
-const { description } = Astro.props;
+const { description, lang } = Astro.props;
+// Suchmaschinen erfahren so, dass beide Adressen dieselbe Seite in zwei Sprachen sind.
+const fassungen = [
+  ["en", HOME_PATH],
+  ["de", GERMAN_HOME_PATH],
+  ["x-default", HOME_PATH],
+];
 ---
 
+{fassungen.map(([sprache, pfad]) => <link rel="alternate" hreflang={sprache} href={new URL(pfad, Astro.site)} />)}
 <link rel="alternate" type="text/markdown" href={new URL("/index.md", Astro.site)} title="This page as Markdown" />
 <link rel="alternate" type="text/markdown" href={new URL("/agents.md", Astro.site)} title="Setup guide for AI agents" />
-<script type="application/ld+json" set:html={JSON.stringify(homeStructuredData(description))}></script>
+<script type="application/ld+json" set:html={JSON.stringify(homeStructuredData(description, lang))}></script>

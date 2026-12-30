@@ -11,6 +11,7 @@ import { EL_INBOUND_ACCESS_BOOT_ENV, OWNER_TEST_FIRST_NAME, nowSeconds, seedCall
 import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { calleeVon, elVon, makeTelnyxSigner, neueAnrufNummer, vorspannUmgebung } from "./el-bein-attrappe.js";
 import { geschriebeneZeilen, protokolliereTranskript, transkriptGeschlossen } from "./transkript-protokoll.js";
+import { ERSTER_ABRUF_NACH_MS, LETZTER_ABRUF_NACH_MS, SEKUNDE_MS } from "./welt-nach-auflegen.js";
 
 const TENANT_ID = seedCall().tenantId;
 const GRENZE = { timeout: 120_000 };
@@ -20,6 +21,7 @@ const KENNUNG = "3603";
 const GESPRAECHSZEILEN = CONVERSATION_DONE_WITH_ANALYSIS.transcript.length;
 const EIGENE_ZUSAMMENFASSUNG = "Der Anrufer hat den Termin am Donnerstag bestaetigt.";
 const WIEDERHOLTES_AUFLEGEN_ERST_NACH_DEM_ZAEHLEN_MS = 60_000;
+const VOM_ERSTEN_ZUM_LETZTEN_ABRUF_MS = LETZTER_ABRUF_NACH_MS - ERSTER_ABRUF_NACH_MS;
 const BUCHUNGEN_SQL = "SELECT count(*)::int AS anzahl FROM usage_event WHERE call_id = $1 AND kind = 'voice_minute'";
 
 const FERTIG = { status: HTTP_OK, inhalt: JSON.stringify(CONVERSATION_DONE_WITH_ANALYSIS) };
@@ -30,7 +32,7 @@ const ABRUF_HAENGT = { ausbleibt: true };
 const AUFLEGEN_SCHEITERT = { status: HTTP_SERVER_FEHLER, inhalt: JSON.stringify({ errors: [{ code: "99", title: "Fehler" }] }) };
 const BEWERTUNG = { methode: "POST", pfad: "/v1/messages" };
 
-const umgebung = {};
+const umgebung = { jetztMs: nowSeconds() * SEKUNDE_MS };
 const nachbau = await starteNachbau({ after });
 let nummer = 0;
 let ereignisNummer = 0;
@@ -59,12 +61,24 @@ before(async () => {
   };
   const seed = seedState({ tenants: [{ id: TENANT_ID, status: "active", ownerName: "Jonas Beispiel", firstName: OWNER_TEST_FIRST_NAME }] });
   umgebung.srv = await starteHermesAufTestdatenbank({ env, seed });
+  await vergehen(0);
   await protokolliereTranskript(umgebung.srv.sql);
 }, GRENZE);
 
 after(async () => {
   await umgebung.srv?.stop();
 }, GRENZE);
+
+async function vergehen(ms) {
+  umgebung.jetztMs += ms;
+  await umgebung.srv.uhr.stellen(new Date(umgebung.jetztMs).toISOString());
+}
+
+async function ersterAbrufOhneErgebnis(t, callId) {
+  await vergehen(ERSTER_ABRUF_NACH_MS);
+  await nachbau.warteAufAnfragen(t, ergebnisAbruf(callId));
+  await umgebung.srv.hintergrund.abwarten();
+}
 
 const warteAuf = (t, bedingung) => umgebung.srv.warteBis(t, bedingung);
 const anrufIn = async (callId) => {
@@ -78,7 +92,7 @@ const modellHatBewertet = async (fall) => (await nachbau.anfragen(BEWERTUNG)).so
 async function sende(callId, typ, { bein = calleeVon(callId), status, signal } = {}) {
   const payload = { call_control_id: bein, ...(status ? { status } : {}) };
   const roh = JSON.stringify({ data: { id: `evt-${KENNUNG}-${(ereignisNummer += 1)}`, event_type: typ, payload } });
-  const zeit = String(nowSeconds());
+  const zeit = String(Math.floor(umgebung.jetztMs / SEKUNDE_MS));
   const antwort = await abrufMitFrist(`${umgebung.srv.localUrl}/voice/vorspann?callId=${callId}`, {
     method: "POST",
     headers: { "content-type": "application/json", "telnyx-timestamp": zeit, "telnyx-signature-ed25519": umgebung.signer.sign(zeit, roh) },
@@ -125,6 +139,7 @@ async function anrufWaehrendDerAnsage(t) {
   await nachbau.warteAufAnfragen(t, leitungsBefehl(calleeVon(callId), "playback_start"));
   await warteAuf(t, async () => (await anrufIn(callId)).elCallControlId === elVon(callId));
   await meldeGespraechsbeginn(callId);
+  await vergehen(SEKUNDE_MS);
   return { fall, callId };
 }
 
@@ -167,11 +182,12 @@ for (const { wer, bein } of [
     const nochNichtFertig = await bestelleErgebnisErstDannFertig(callId, NOCH_NICHT_FERTIG);
     await sende(callId, "call.hangup", { bein: bein(callId) });
     await pruefeBeendetUndAbgerechnet(t, callId);
-    await nachbau.warteAufAnfragen(t, ergebnisAbruf(callId), 2);
+    await ersterAbrufOhneErgebnis(t, callId);
     assert.equal(await modellHatBewertet(fall), false, "solange ElevenLabs das Gespräch nicht fertig meldet, bewertet Hermes nichts");
     assert.equal((await anrufIn(callId)).summary, null);
 
     await nachbau.nimmZurueck(nochNichtFertig);
+    await vergehen(VOM_ERSTEN_ZUM_LETZTEN_ABRUF_MS);
     await pruefeErgebnisUndEineBuchung(t, anruf);
   });
 }
@@ -182,6 +198,7 @@ test("Legt der Angerufene während der Ansage auf, ist der Anruf abgerechnet, un
   await bestelleImmer(ergebnisAbruf(anruf.callId), FERTIG);
   await sende(anruf.callId, "call.hangup");
   await pruefeBeendetUndAbgerechnet(t, anruf.callId);
+  await vergehen(ERSTER_ABRUF_NACH_MS);
   await pruefeErgebnisUndEineBuchung(t, anruf);
 });
 
@@ -190,6 +207,7 @@ test("Melden beide Leitungen ihr Ende, holt Hermes das Ergebnis genau einmal und
   const { callId } = anruf;
   await bestelleImmer(ergebnisAbruf(callId), FERTIG);
   await sende(callId, "call.hangup");
+  await vergehen(ERSTER_ABRUF_NACH_MS);
   await pruefeErgebnisUndEineBuchung(t, anruf);
   await sende(callId, "call.hangup", { bein: elVon(callId) });
   await pruefeErgebnisUndEineBuchung(t, anruf);
@@ -207,10 +225,11 @@ for (const { fall: name, beginne, ergebnis } of [
     const gescheitert = await bestelleErgebnisErstDannFertig(callId, ergebnis);
     await sende(callId, "call.hangup");
     await pruefeBeendetUndAbgerechnet(t, callId);
-    await nachbau.warteAufAnfragen(t, ergebnisAbruf(callId), 2);
+    await ersterAbrufOhneErgebnis(t, callId);
     assert.equal((await anrufIn(callId)).summary, null);
 
     await nachbau.nimmZurueck(gescheitert);
+    await vergehen(VOM_ERSTEN_ZUM_LETZTEN_ABRUF_MS);
     await pruefeErgebnisUndEineBuchung(t, anruf);
   });
 }
@@ -222,12 +241,15 @@ test("Hängt der Abruf des Ergebnisses, antwortet Hermes Telnyx innerhalb der Fr
   try {
     await sende(callId, "call.hangup", { signal: AbortSignal.timeout(PROVIDER_WEBHOOK_HARDCUT_MS) });
     await nachbau.warteAufAnfragen(t, leitungsBefehl(elVon(callId), "hangup"));
+    await vergehen(ERSTER_ABRUF_NACH_MS);
     await nachbau.warteAufAnfragen(t, ergebnisAbruf(callId));
     await pruefeBeendetUndAbgerechnet(t, callId);
     assert.equal((await anrufIn(callId)).summary, null, "abgerechnet wird, während der Abruf noch hängt");
   } finally {
     await nachbau.nimmZurueck(haengt);
   }
+  await umgebung.srv.hintergrund.abwarten();
+  await vergehen(VOM_ERSTEN_ZUM_LETZTEN_ABRUF_MS);
   await pruefeErgebnisUndEineBuchung(t, anruf);
   assert.equal(await befehle(elVon(callId), "hangup"), 1);
   assert.equal(await befehle(calleeVon(callId), "hangup"), 0, "die schon beendete Leitung wird nicht aufgelegt");
@@ -240,6 +262,7 @@ test("Scheitert das Auflegen der anderen Leitung bei Telnyx, wird der Anruf trot
   await bestelleImmer(ergebnisAbruf(callId), FERTIG);
   await sende(callId, "call.hangup");
   await pruefeBeendetUndAbgerechnet(t, callId);
+  await vergehen(ERSTER_ABRUF_NACH_MS);
   await pruefeErgebnisUndEineBuchung(t, anruf);
   assert.equal(await befehle(elVon(callId), "hangup"), 1);
 });

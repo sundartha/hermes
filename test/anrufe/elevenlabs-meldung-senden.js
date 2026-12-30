@@ -7,6 +7,8 @@ import { nowSeconds } from "../helpers.js";
 import { FERTIG } from "./gespraech-nach-auflegen.js";
 import { gespraechVon } from "./leitung-nachfrage-attrappe.js";
 
+const HTTP_OK = 200;
+const MS_JE_S = 1_000;
 const PFAD = "/webhooks/elevenlabs/meldungen";
 export const ANGERUFENE_NUMMER = "+4915799988877";
 export const ANRUFENDE_NUMMER = "+4930555444333";
@@ -59,6 +61,12 @@ export async function sendeMeldung(srv, rohtext, kopf) {
   const antwort = await stelleMeldungZu(srv, rohtext, kopf);
   await srv.hintergrund?.abwarten();
   return antwort;
+}
+
+export async function gespraechKommtAn({ srv, jetztMs }, callId, antwort = FERTIG) {
+  const rohtext = JSON.stringify(gespraechGemeldet(callId, antwort));
+  const { status } = await sendeMeldung(srv, rohtext, signaturkopf(rohtext, { jetztS: Math.floor(jetztMs / MS_JE_S) }));
+  assert.equal(status, HTTP_OK, `Antwort auf die Meldung von ElevenLabs über ${callId}`);
 }
 
 export async function ausApi(srv, pfad) {

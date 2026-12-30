@@ -23,7 +23,7 @@ Die Namen, die der Ersatz liest, stehen auch in der Namensliste `tools/geheimnis
 | `ERSATZ_ZUGANG` | zufällig erzeugt, etwa `openssl rand -hex 32`; nie ein echter Anbieter-Schlüssel |
 | `ELEVENLABS_TOOL_TOKEN` | zufällig erzeugt |
 | `ELEVENLABS_INIT_WEBHOOK_TOKEN` | zufällig erzeugt |
-| `ELEVENLABS_WEBHOOK_SECRET` | zufällig erzeugt; damit signiert der Ersatz die fertigen Gespräche. Fehlt es, sagt er das beim Start und meldet keine, der Lasttest misst dann den Weg ohne Meldung |
+| `ELEVENLABS_WEBHOOK_SECRET` | derselbe Wert wie am Dienst `hermes-staging`; damit signiert der Ersatz die fertigen Gespräche. Fehlt es, sagt er das beim Start und meldet keine, der Lasttest misst dann den Weg ohne Meldung |
 | `ELEVENLABS_AGENT_ID` | frei gewählte Kennung |
 | `TELNYX_SIP_TRUNK_CONNECTION_ID` | frei gewählte Kennung der SIP-Verbindung, über die ElevenLabs wählt; nur an ihr erkennt Hermes die Meldungen zu diesen Anrufen als eigene. Für `OUTBOUND_WEG=elevenlabs` nötig |
 | `STRIPE_STARTER_PRICE_ID`, `STRIPE_PLUS_PRICE_ID`, `STRIPE_BUSINESS_PRICE_ID` | frei gewählte, verschiedene Kennungen, je Tarif genau eine; eine Liste mit Komma versteht der Ersatz nicht |

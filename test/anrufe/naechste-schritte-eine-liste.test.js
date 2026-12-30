@@ -3,7 +3,7 @@ import { after, before, test } from "node:test";
 
 import { mcpPost, readToolResult, toolCall } from "../helpers.js";
 import { FERTIG } from "./gespraech-nach-auflegen.js";
-import { aufgelegt, eingehendAufgelegt, ergebnisDa, starteWelt, warte } from "./welt-nach-auflegen.js";
+import { ERSTER_ABRUF_NACH_MS, aufgelegt, eingehendAufgelegt, ergebnisDa, starteWelt, warte } from "./welt-nach-auflegen.js";
 
 const START = { timeout: 120_000 };
 const GRENZE = { timeout: 60_000 };
@@ -41,6 +41,7 @@ function modellAntwortet(callId, felder) {
 async function ausgewertet(t, callId, felder) {
   modellAntwortet(callId, felder);
   await aufgelegt(welt, callId);
+  await welt.vergehen(ERSTER_ABRUF_NACH_MS);
   await ergebnisDa(t, welt, callId);
   return callId;
 }
@@ -48,6 +49,7 @@ async function ausgewertet(t, callId, felder) {
 async function eingehendAusgewertet(t, callId, felder) {
   modellAntwortet(callId, felder);
   await eingehendAufgelegt(welt, callId);
+  await welt.vergehen(ERSTER_ABRUF_NACH_MS);
   await ergebnisDa(t, welt, callId);
   await warte(t, welt, { worauf: `${callId} steht im Posteingang`, bis: () => eintragImPosteingang(callId) });
   return callId;

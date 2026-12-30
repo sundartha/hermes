@@ -4,16 +4,17 @@ import { after, before, test } from "node:test";
 import { halteDatenbankAn } from "../gemeinsam/datenbank-stoerung.js";
 import { ELEVENLABS_MELDUNGEN_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import { gespraechGemeldet, sendeMeldung, signaturkopf, stelleMeldungZu } from "./elevenlabs-meldung-senden.js";
-import { AUFGABE, FERTIG, LAEUFT_NOCH, folgenVon, letzteZeile } from "./gespraech-nach-auflegen.js";
+import { AUFGABE, FERTIG, folgenVon, letzteZeile } from "./gespraech-nach-auflegen.js";
 import {
-  ABSTAND_MS, DRITTER_VERSUCH_NACH_MS, SEKUNDE_MS, ZWEITER_VERSUCH_NACH_MS,
-  aufgelegt, bewertungBegonnen, bewertungGescheitert, erwarteErgebnisAusGanzemGespraech, erwarteNochOffen, gefragtOhneErgebnis, kostenzeilen, starteWelt, warte,
+  DRITTER_VERSUCH_NACH_MS, ERSTER_ABRUF_NACH_MS, SEKUNDE_MS, ZWEITER_VERSUCH_NACH_MS,
+  aufgelegt, bewertungBegonnen, bewertungGescheitert, erwarteErgebnisAusGanzemGespraech, erwarteNochOffen, wartetAufNaechstenAbruf, kostenzeilen, starteWelt, warte,
 } from "./welt-nach-auflegen.js";
 import { auflegenAnBeidenInstanzen, bisGemeldet, mitZweiInstanzen } from "./zwei-instanzen-nach-auflegen.js";
 
 const START = { timeout: 120_000 };
 const GRENZE = { timeout: 60_000 };
 const ZWEI_SERVER = { timeout: 180_000 };
+const KURZ_VOR_DEM_ERSTEN_ABRUF_MS = 59 * SEKUNDE_MS;
 const MIT_GEHEIMNIS = { ELEVENLABS_WEBHOOK_SECRET: ELEVENLABS_MELDUNGEN_GEHEIMNIS };
 const ANRUFE = Array.from({ length: 10 }, (_leer, nr) => `call_meldung_zwei_server_${nr}_ende`);
 const KOSTENZEILEN_SQL = "SELECT count(*)::int AS anzahl FROM anruf_kosten WHERE call_id = $1";
@@ -42,6 +43,7 @@ test("Kommt die Meldung, während der Takt das Gespräch gerade bei ElevenLabs l
   welt.anbieter.gespraechIst(id, () => elevenLabs.promise);
   try {
     await aufgelegt(welt, id);
+    await welt.vergehen(ERSTER_ABRUF_NACH_MS);
     await warte(t, welt, { worauf: `der Takt liest ${id} bei ElevenLabs`, bis: () => welt.anbieter.gefragt(id) > 0 });
 
     assert.equal(await melde(id), 503);
@@ -57,20 +59,17 @@ test("Kommt die Meldung, während der Takt das Gespräch gerade bei ElevenLabs l
 
 test("Speichert Hermes gerade das gemeldete Gespräch, bekommt dieselbe Meldung ein zweites Mal 503, und der Takt liest nicht noch einmal; es entsteht genau ein Ergebnis", GRENZE, async (t) => {
   const id = "call_meldung_speichert_gerade";
-  const spaeter = "call_takt_laeuft_weiter";
-  welt.anbieter.gespraechIst(id, LAEUFT_NOCH);
-  await aufgelegt(welt, id);
-  await gefragtOhneErgebnis(t, welt, id);
-  const abrufeVorher = welt.anbieter.gefragt(id);
+  const zugleichBeendet = "call_zugleich_beendet";
+  for (const callId of [id, zugleichBeendet]) await aufgelegt(welt, callId);
+  await welt.vergehen(KURZ_VOR_DEM_ERSTEN_ABRUF_MS);
   const halt = await halteDatenbankAn(t, welt.srv, { tabelle: "anruf_kosten", bei: "INSERT", wenn: `NEW.call_id = '${id}'` });
   const erste = melde(id);
   await Promise.race([halt.erreicht(t), erste.then((status) => assert.fail(`Hermes antwortete mit ${status}, bevor das Gespräch gespeichert war`))]);
 
   assert.equal(await melde(id), 503);
-  await welt.vergehen(ABSTAND_MS);
-  await aufgelegt(welt, spaeter);
-  await gefragtOhneErgebnis(t, welt, spaeter);
-  assert.equal(welt.anbieter.gefragt(id), abrufeVorher, "der Takt fragte in der Zwischenzeit nach dem späteren Anruf, aber nicht nach diesem");
+  await welt.vergehen(ERSTER_ABRUF_NACH_MS - KURZ_VOR_DEM_ERSTEN_ABRUF_MS);
+  await wartetAufNaechstenAbruf(t, welt, zugleichBeendet);
+  assert.deepEqual([welt.anbieter.gefragt(zugleichBeendet), welt.anbieter.gefragt(id)], [1, 0], "60 Sekunden nach dem Auflegen liest der Takt den anderen Anruf einmal und diesen nicht");
 
   await halt.beheben();
   assert.equal(await erste, 200);
@@ -83,7 +82,7 @@ test("Kommt die Meldung während des dritten und letzten Bewertungsversuchs noch
   const id = "call_meldung_im_dritten_versuch";
   welt.modell.stoere(id);
   await aufgelegt(welt, id);
-  await gefragtOhneErgebnis(t, welt, id);
+  await wartetAufNaechstenAbruf(t, welt, id);
   assert.equal(await meldeUndWarte(id), 200);
   assert.equal(welt.modell.aufrufe(id).length, 1, "die Meldung löst die erste Bewertung aus");
   await bewertungGescheitert(t, welt, { callId: id, aufrufe: 1 });
@@ -111,6 +110,7 @@ test("Bekommen zwei Server dieselben Meldungen zugleich, während beide Takte la
     for (const callId of ANRUFE) anbieter.gespraechIst(callId, FERTIG);
 
     await auflegenAnBeidenInstanzen(server, ANRUFE);
+    await server.vergehen(ERSTER_ABRUF_NACH_MS);
     const erste = (await Promise.all(ANRUFE.map(meldeAnBeide))).flat();
     assert.deepEqual(erste.filter((status) => status !== 200 && status !== 503), [], "Antworten außer 200 und 503");
     await bisGemeldet(server, ANRUFE);

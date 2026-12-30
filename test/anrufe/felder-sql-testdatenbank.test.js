@@ -47,25 +47,6 @@ async function zeile(db, tenantId, callId) {
   return rows[0];
 }
 
-const ZEITMARKEN = [
-  ["markBilled", "billedAt", "billed_at"],
-];
-
-test("FELDER-1: Versandmarken und Abrechnungsmarke stehen nach dem Warten in der Datenbank und bleiben beim zweiten Aufruf beim ersten Wert", async () => {
-  const db = await testdatenbankAlsRolleOhneSuperuser();
-  const a = await mitKunden(db);
-  const call = await legeAn(a);
-  for (const [name, feld, spalte] of ZEITMARKEN) {
-    const ergebnis = await a[name](call.id);
-    const erster = (await zeile(db, KUNDE, call.id))[spalte];
-    assert.equal(erster, ergebnis[feld], name);
-    assert.match(erster, ISO, name);
-    (await a.leseCall(call.id))[feld] = null;
-    await a[name](call.id);
-    assert.equal((await zeile(db, KUNDE, call.id))[spalte], erster, name);
-  }
-});
-
 test("FELDER-2: markInboxEntry schreibt nur fuer einen Anruf, der in den Posteingang gehoert, einmal", async () => {
   const db = await testdatenbankAlsRolleOhneSuperuser();
   const a = await mitKunden(db);

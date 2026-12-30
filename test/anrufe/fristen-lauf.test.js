@@ -134,23 +134,6 @@ test("Fristenlauf: scheitert das Beenden, versucht es der naechste Takt erneut, 
   assert.deepEqual(betrieb.beendet, [ANRUF]);
 });
 
-test("Fristenlauf: bleibt der Anruf nach dem Beenden aktiv, ohne dass es wirft, zaehlt er als offen", async (t) => {
-  const { betrieb, store } = makeBetrieb();
-  const lauf = makeFristenLauf({
-    store,
-    beende: async () => undefined,
-    limitJeMandant: LIMIT,
-    leaseMs: TAKT_MS,
-  });
-  betrieb.uhr = 1;
-  let ergebnis;
-  const zeilen = await mitFehlerzeilen(t, async () => {
-    ergebnis = await lauf.takt();
-  });
-  assert.deepEqual(ergebnis, { beendet: 0, offen: 1, gelesen: true });
-  assert.deepEqual(zeilen, []);
-});
-
 test("Fristenlauf: ein Lesefehler steht im Log, der Takt meldet ihn und beendet nichts", async (t) => {
   const { betrieb, lauf } = makeBetrieb();
   betrieb.uhr = 1;

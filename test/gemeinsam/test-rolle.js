@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 
+import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { echteDatenbank, mitVerbindung, POSTGRES_VARIABLE } from "./postgres-datenbank.js";
 import { gibSystemLeser } from "./system-leser.js";
 import { nameMitProzess } from "./testdatenbank-namen.js";
@@ -16,6 +17,11 @@ function adresseMitRolle(adresse, rolle, kennwort) {
 function alsVerwaltung(arbeit) {
   return mitVerbindung(process.env[POSTGRES_VARIABLE], arbeit);
 }
+
+const verwaltungArbeitetFuerStartkunden = (verwaltung, datenbank) =>
+  verwaltung.query(`ALTER ROLE CURRENT_USER IN DATABASE ${datenbank} SET app.current_tenant = '${BOOTSTRAP_TENANT_ID}'`);
+
+export const verwaltungArbeitetFuer = (sql, kunde) => sql("SELECT set_config('app.current_tenant', $1, false)", [kunde]);
 
 export async function echteDatenbankMitRolle(t) {
   const db = await echteDatenbank(t);
@@ -35,6 +41,7 @@ export async function echteDatenbankMitRolle(t) {
     );
     await gibSystemLeser(verwaltung, rolle);
     await verwaltung.query(`ALTER DATABASE ${datenbank} OWNER TO ${rolle}`);
+    await verwaltungArbeitetFuerStartkunden(verwaltung, datenbank);
   });
   return {
     adresse: adresseMitRolle(db.adresse, rolle, kennwort),

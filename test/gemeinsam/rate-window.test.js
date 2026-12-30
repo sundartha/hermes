@@ -18,12 +18,14 @@ test("Schluessel-Isolation: zwei Keys teilen sich das Fenster nicht", () => {
   assert.equal(hit("b").allowed, true, "b hat einen eigenen Zaehler");
 });
 
-test("Window-Reset: nach Ablauf des Fensters startet der Zaehler neu", async () => {
-  const hit = makeFixedWindowCounter({ windowMs: 20, limit: 1, sweepMs: 300_000 });
-  assert.equal(hit("k").allowed, true);
-  assert.equal(hit("k").allowed, false, "innerhalb des Fensters geblockt");
-  await new Promise((r) => setTimeout(r, 40));
-  assert.equal(hit("k").allowed, true, "nach Fenster-Ablauf wieder erlaubt");
+test("Window-Reset: am Limit bleibt der Zaehler bis 59999 ms gesperrt und ist nach 60000 ms wieder frei", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 0 });
+  const hit = makeFixedWindowCounter({ windowMs: 60_000, limit: 1, sweepMs: 300_000 });
+  assert.equal(hit("k").allowed, true, "1. Treffer erlaubt");
+  t.mock.timers.setTime(59_999);
+  assert.equal(hit("k").allowed, false, "nach 59999 ms noch gesperrt");
+  t.mock.timers.setTime(60_000);
+  assert.equal(hit("k").allowed, true, "nach 60000 ms wieder erlaubt");
 });
 
 test("peek zaehlt nicht mit und sperrt erst, wenn das Fenster ausgeschoepft ist", () => {
