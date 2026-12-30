@@ -73,7 +73,11 @@ test("Anruf-Ende: 0 s Anbieterdauer mit gesprochenem Text bleibt completed, zaeh
   });
   try {
     const punkte = await endeExportBis(t, empfaenger);
-    await srv.warteBis(t, async () => (await gespeicherterAnruf(srv, "text"))?.status !== "active");
+    const anruf = await srv.warteBis(t, async () => {
+      const gelesen = await gespeicherterAnruf(srv, "text");
+      return gelesen?.status !== "active" && gelesen;
+    });
+    assert.equal(anruf.status, "completed", "Endstatus des Anrufs, in dem die KI gesprochen hat");
     assert.deepEqual(punkte, [{ labels: { direction: "outbound", ergebnis: "failed", grund: "no-answer" }, wert: 1 }]);
   } finally {
     await srv.stop();

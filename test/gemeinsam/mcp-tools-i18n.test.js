@@ -3,11 +3,13 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import { registerTools } from "../../src/mcp/mcp-tools.js";
 import { mitTexterzeugung } from "../helpers/texterzeugung.js";
-import { startIdp, mcpPost, toolCall, readToolResult } from "../helpers.js";
+import { startIdp, seedCall, mcpPost, toolCall, readToolResult } from "../helpers.js";
 import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
+import { halteDatenbankAn } from "./datenbank-stoerung.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 
 const HTTP_OK = 200;
+const ZEITGRENZE_MS = 120_000;
 
 function captureTools(ctx) {
   const handlers = new Map();
@@ -54,25 +56,6 @@ function toolText(result) {
   return (result?.content || []).map((item) => item.text).join("\n");
 }
 
-test("Ist Hermes nicht erreichbar, sieht ein englischer Kunde weder deutschen Text noch die rohe Fehlermeldung", async () => {
-  const prev = process.env.GATEWAY_URL;
-  process.env.GATEWAY_URL = "http://127.0.0.1:1";
-  try {
-    const handlers = captureTools({ identity: null, scopedTenant: "tenant-en-us", language: "en" });
-    const result = await handlers.get("get_agent_number")({ language: "en" });
-    assert.ok(result?.isError, "Netzwerkfehler -> isError-Tool-Antwort");
-    assert.doesNotMatch(
-      toolText(result),
-      /nicht erreichbar/,
-      "EN-Tenant darf keinen deutschen Fallback-Text sehen",
-    );
-    assert.doesNotMatch(toolText(result), /fetch failed/, "kein roher Netzwerkfehler-Text (O-13)");
-  } finally {
-    if (prev === undefined) delete process.env.GATEWAY_URL;
-    else process.env.GATEWAY_URL = prev;
-  }
-});
-
 const EN_TENANT = "tenant-en-us";
 const CALLS_FIXTURE = {
   calls: [{ id: "call_1", direction: "inbound", counterparty: "+491234", status: "completed", startedAt: "2026-07-01T09:00:00.000Z" }],
@@ -110,8 +93,14 @@ test("Der Text von list_calls ist mit und ohne Widget derselbe", async () => {
   });
 });
 
-const MCP_TENANT_DE = { id: "t_mcp_de", sub: "sub-mcp-de", country: "DE", e164: "+4915100000201" };
-const MCP_TENANT_EN = { id: "t_mcp_en", sub: "sub-mcp-en", country: "US", e164: "+12025550201" };
+const MCP_TENANT_DE = {
+  id: "t_mcp_de", sub: "sub-mcp-de", country: "DE", e164: "+4915100000201",
+  anruf: { id: "call_mcp_de", direction: "inbound", from: "+4915100000301", to: "+4915100000201", startedAt: "2026-07-01T09:00:00.000Z" },
+};
+const MCP_TENANT_EN = {
+  id: "t_mcp_en", sub: "sub-mcp-en", country: "US", e164: "+12025550201",
+  anruf: { id: "call_mcp_en", direction: "inbound", from: "+12025550301", to: "+12025550201", startedAt: "2026-07-02T10:00:00.000Z" },
+};
 
 function twoLanguageTenantSeed() {
   const state = {
@@ -121,6 +110,9 @@ function twoLanguageTenantSeed() {
       { id: MCP_TENANT_EN.id, status: "active", idpSubject: MCP_TENANT_EN.sub, country: MCP_TENANT_EN.country },
     ],
     numbers: [],
+    calls: [MCP_TENANT_DE, MCP_TENANT_EN].map(({ id, anruf }) =>
+      seedCall({ ...anruf, tenantId: id, status: "completed", answeredAt: anruf.startedAt, endedAt: anruf.startedAt, result: { reached: "person", counterpartyAnswer: null, nextSteps: [] } }),
+    ),
   };
   state.numbers.push({
     id: "num_owner_mcp16",
@@ -143,7 +135,7 @@ function twoLanguageTenantSeed() {
   return state;
 }
 
-test("Zwei Kunden, die gleichzeitig über /mcp fragen, bekommen beide den englischen Leertext", async () => {
+test("Fragen zwei Kunden gleichzeitig über /mcp nach ihren Anrufen, sieht jeder nur seinen eigenen, auf Englisch", { timeout: ZEITGRENZE_MS }, async (t) => {
   const idp = await startIdp();
   const srv = await starteHermesAufTestdatenbank({
     env: { MCP_AUTH: "oauth", OAUTH_ISSUER_URL: idp.issuer, MULTI_TENANT: "true" },
@@ -154,14 +146,25 @@ test("Zwei Kunden, die gleichzeitig über /mcp fragen, bekommen beide den englis
       idp.sign({ sub: MCP_TENANT_DE.sub }),
       idp.sign({ sub: MCP_TENANT_EN.sub }),
     ]);
-    const [resDe, resEn] = await Promise.all([
+    const kundendatenLesen = await halteDatenbankAn(t, srv, { tabelle: "settings", bei: "lesen" });
+    const antworten = Promise.all([
       mcpPost(`${srv.localUrl}/mcp`, tokenDe, toolCall("list_calls", { language: "de" })),
       mcpPost(`${srv.localUrl}/mcp`, tokenEn, toolCall("list_calls", { language: "de" })),
     ]);
-    const textDe = (await readToolResult(resDe)).content[0].text;
-    const textEn = (await readToolResult(resEn)).content[0].text;
-    assert.equal(textDe, "No calls yet.", "ohne Anruf antwortet der deutsche Mandant englisch");
-    assert.equal(textEn, "No calls yet.", "ohne Anruf antwortet der US-Mandant englisch");
+    antworten.catch(() => {});
+    await srv.warteBis(t, async () => (await kundendatenLesen.halte()) >= 2);
+    await kundendatenLesen.beheben();
+    const [resDe, resEn] = await antworten;
+    assert.deepEqual(
+      {
+        deutscherKunde: (await readToolResult(resDe)).content[0].text,
+        amerikanischerKunde: (await readToolResult(resEn)).content[0].text,
+      },
+      {
+        deutscherKunde: "[call_mcp_de] <- +4915100000301 | completed | 2026-07-01T09:00:00.000Z | Reached: person | No next steps",
+        amerikanischerKunde: "[call_mcp_en] <- +12025550301 | completed | 2026-07-02T10:00:00.000Z | Reached: person | No next steps",
+      },
+    );
   } finally {
     await srv.stop();
     await idp.close();

@@ -104,7 +104,7 @@ function anrufeDesLaufs() {
   });
 }
 
-function abschaltZeilen(instanz, sigterm, flush) {
+export function abschaltZeilen(instanz, sigterm, flush) {
   return [
     { um: sigterm, instanz, text: "[shutdown] Signal SIGTERM - draine in-flight Requests, dann laufende Schreibvorgänge" },
     { um: sigterm + 1, instanz, text: "[shutdown] Warteschlange gestoppt" },
@@ -159,7 +159,7 @@ function naechsterAusschnitt({ ab, bis, vorwaerts }, letzte) {
   return vorwaerts ? { ab: letzte.um + 1, bis } : { ab, bis: letzte.um };
 }
 
-function logSeite(zeilen, { suche, jetzt }) {
+export function logSeite(zeilen, { suche, jetzt }) {
   const frage = leseLogFrage(suche, jetzt);
   if (frage === undefined) return json({ message: "invalid request" }, HTTP_UNGUELTIG);
   const { ab, bis, hoechstens, vorwaerts, muster } = frage;

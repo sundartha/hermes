@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { POOL_GRENZEN } from "../../src/utils/pg-pool.ts";
 import { WEB_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
+import { mitVerbindung } from "../gemeinsam/postgres-datenbank.js";
 import request from "../gemeinsam/testserver-anfrage.mjs";
 import { ANMELDEN, KUNDEN_AENDERN, NUTZER_AENDERN } from "../helpers/kauf-ohne-anmeldung-anbieter.js";
-import { aufbau, berichtige, bisAngehalten, bisEineAnfrageBlockiertIst, EMAIL, KUNDE } from "../helpers/kauf-ohne-anmeldung-zwei-instanzen.js";
+import { aufbau, berichtige, bisAngehalten, bisEineAnfrageBlockiertIst, bisHinterDerSperreGewartetWird, EMAIL, KUNDE } from "../helpers/kauf-ohne-anmeldung-zwei-instanzen.js";
 import { kaufCookie, meldetAn, ueberWorkosAnmelden, ZUSTAND, zurueckkehren } from "../helpers/rueckkehr-nach-kauf.js";
 
 const ZEITGRENZE = { timeout: 240_000 };
@@ -13,8 +15,8 @@ const HTTP_NICHT_ANGEMELDET = 401;
 const HTTP_SCHON_BESTAETIGT = 409;
 const NEU = "richtig@kunde.de";
 const NOCHMAL_NEU = "ganz.richtig@kunde.de";
-const MEHR_ALS_EINE_INSTANZ_VERBINDUNGEN_HAT = 12;
-const BIS_ALLE_ANFRAGEN_ANGEKOMMEN_SIND = 20;
+const FREIE_VERBINDUNGEN = POOL_GRENZEN.maxPortal - 1;
+const MEHR_ALS_VERBINDUNGEN_FREI_SIND = FREIE_VERBINDUNGEN + 2;
 
 async function gekauft(t) {
   const welt = await aufbau(t, { MULTI_TENANT: "true", SELF_SERVICE_ENABLED: "true" });
@@ -24,10 +26,19 @@ async function gekauft(t) {
 }
 
 async function kundenbereichLaden(instanz, sitzung) {
-  for (let mal = 0; mal < BIS_ALLE_ANFRAGEN_ANGEKOMMEN_SIND; mal += 1) {
-    const { status, body } = await request("GET", `${instanz.localUrl}${ZUSTAND}`, { cookie: sitzung });
-    assert.equal(status, HTTP_OK, `der Kundenbereich öffnet sich: ${body}`);
-  }
+  const { status, body } = await request("GET", `${instanz.localUrl}${ZUSTAND}`, { cookie: sitzung });
+  assert.equal(status, HTTP_OK, `der Kundenbereich öffnet sich: ${body}`);
+}
+
+function waehrendGesperrtIst(welt, sperren, { anfragen, anzahl }) {
+  return mitVerbindung(welt.verwaltung, async (halter) => {
+    await halter.query("BEGIN");
+    await halter.query(sperren);
+    const gestellt = anfragen();
+    await bisHinterDerSperreGewartetWird(welt, { halter, anfrage: Promise.race(gestellt), anzahl });
+    await halter.query("COMMIT");
+    return gestellt;
+  });
 }
 
 for (const { wann, nachAusfuehrung, status, koerper, email } of [
@@ -65,14 +76,18 @@ test("Schickt ein Käufer viele Berichtigungen auf einmal, während WorkOS nicht
   const { a, anbieter, sitzung } = welt;
   const halt = anbieter.anhalten(NUTZER_AENDERN);
 
-  const berichtigungen = Array.from({ length: MEHR_ALS_EINE_INSTANZ_VERBINDUNGEN_HAT }, () => berichtige(a, sitzung, NEU));
-  const eineBeantwortet = Promise.race(berichtigungen);
-  await bisAngehalten(halt, eineBeantwortet);
-  const geladen = kundenbereichLaden(a, sitzung).then(() => true);
-  const erreichbar = await Promise.race([geladen, eineBeantwortet.then(() => false)]);
+  const erste = berichtige(a, sitzung, NEU);
+  await bisAngehalten(halt, erste);
+  const weitere = await waehrendGesperrtIst(welt, "LOCK TABLE session IN ACCESS EXCLUSIVE MODE", {
+    anfragen: () => Array.from({ length: MEHR_ALS_VERBINDUNGEN_FREI_SIND }, () => berichtige(a, sitzung, NEU)),
+    anzahl: FREIE_VERBINDUNGEN,
+  });
+  const berichtigungen = [erste, ...weitere];
+  const zweimalGeladen = kundenbereichLaden(a, sitzung).then(() => kundenbereichLaden(a, sitzung));
+  const erreichbar = await Promise.race([zweimalGeladen.then(() => true), Promise.race(berichtigungen).then(() => false)]);
   halt.weiter();
   const antworten = await Promise.all(berichtigungen);
-  await geladen;
+  await zweimalGeladen;
 
   assert.ok(erreichbar, "der Kundenbereich antwortet, ohne auf WorkOS zu warten");
   assert.deepEqual(antworten.map(({ status }) => status), berichtigungen.map(() => HTTP_OK), `jede Berichtigung gelingt, sobald WorkOS antwortet\n${a.stdout}`);
@@ -86,8 +101,10 @@ test("Berichtigt der Käufer seine E-Mail an der anderen Instanz noch einmal, w�
 
   const erste = berichtige(a, sitzung, NEU);
   await bisAngehalten(halt, erste);
-  const zweite = berichtige(b, sitzung, NOCHMAL_NEU);
-  await Promise.race([zweite, kundenbereichLaden(b, sitzung)]);
+  const [zweite] = await waehrendGesperrtIst(welt, "SELECT FROM stripe_ereignis_register WHERE schluessel LIKE 'konto-email:%' FOR UPDATE", {
+    anfragen: () => [berichtige(b, sitzung, NOCHMAL_NEU)],
+    anzahl: 1,
+  });
   halt.weiter();
   const antworten = await Promise.all([erste, zweite]);
   const konten = await sql("SELECT email FROM account");

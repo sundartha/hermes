@@ -32,13 +32,13 @@ function makeRafHarness() {
 }
 
 function makeCtx2dSpy() {
-  const calls = { clearRect: 0, drawImage: 0 };
+  const calls = { clearRect: 0 };
   return {
     calls,
     save() {}, restore() {}, beginPath() {}, moveTo() {}, lineTo() {}, closePath() {}, clip() {},
     setTransform() {},
     clearRect() { calls.clearRect += 1; },
-    drawImage() { calls.drawImage += 1; },
+    drawImage() {},
   };
 }
 
@@ -96,7 +96,7 @@ function makeIntersectionObserverHarness() {
 }
 
 function mountInSandbox({
-  reduce = false, size, grid, fpsCap, dpr = 1,
+  reduce = false, size, fpsCap, dpr = 1,
 } = {}) {
   assert.equal(typeof modul.mount, "function", `${MODUL} stellt mount(host, opts) bereit, die Flügel-Animation der Widgets`);
   const raf = makeRafHarness();
@@ -120,7 +120,7 @@ function mountInSandbox({
   });
 
   const handle = modul.mount(host, {
-    src: "data:image/png;base64,x", size, grid, fpsCap,
+    src: "data:image/png;base64,x", size, fpsCap,
   });
 
   return { handle, raf, ctx2d, canvas, doc, host, io, clockRef };
@@ -189,23 +189,22 @@ test("T-wing-mount-destroy: raeumt Loop, Observer und Canvas auf", () => {
   assert.equal(host.children.includes(canvas), false, "Canvas wird aus dem Host entfernt");
 });
 
-test("T-wing-mount-options: Nicht-Default size/grid/fpsCap werden uebernommen (H2-S1 Runde 3, T1c)", () => {
-  const grid = { x: 2, y: 3 };
-  const { canvas, ctx2d, raf, clockRef } = mountInSandbox({ size: 200, grid, fpsCap: 5, dpr: 3 });
+test("T-wing-mount-pixeldichte: Auf einem Bildschirm mit dreifacher Pixeldichte wird der Flügel nur mit doppelter Auflösung gezeichnet", () => {
+  const { canvas } = mountInSandbox({ size: 200, dpr: 3 });
+  assert.deepEqual(
+    { breite: canvas.width, hoehe: canvas.height, anzeigebreite: canvas.style.width, anzeigehoehe: canvas.style.height },
+    { breite: 400, hoehe: 400, anzeigebreite: "200px", anzeigehoehe: "200px" },
+  );
+});
 
-  assert.equal(canvas.width, 400, "DPR wird bei DPR_CAP=2 gekappt statt die volle devicePixelRatio(3) zu uebernehmen");
-  assert.equal(canvas.height, 400);
-  assert.equal(canvas.style.width, "200px", "CSS-Groesse folgt der logischen size, nicht der physischen Canvas-Dimension");
-
-  assert.equal(raf.pendingCount(), 1, "Loop laeuft (kein reduced motion)");
-
-  clockRef.value += 100;
-  raf.fire(clockRef.value);
-  assert.equal(ctx2d.calls.clearRect, 0, "1. Schritt (100ms) < konfiguriertes Budget (200ms) -> kein Render");
+test("T-wing-mount-bildrate: Bei höchstens fünf Bildern je Sekunde zeichnet der Flügel nach 100 ms noch nicht, nach 200 ms schon", () => {
+  const { raf, ctx2d, clockRef } = mountInSandbox({ fpsCap: 5 });
 
   clockRef.value += 100;
   raf.fire(clockRef.value);
-  assert.equal(ctx2d.calls.clearRect, 1, "kumuliert 200ms >= konfiguriertes Budget -> jetzt wird gezeichnet");
+  assert.equal(ctx2d.calls.clearRect, 0, "gezeichnete Bilder nach 100 ms");
 
-  assert.equal(ctx2d.calls.drawImage, 12, "explizites Gitter wurde uebernommen, nicht defaultGrid(size=200)=GRID_FINE(16x24)");
+  clockRef.value += 100;
+  raf.fire(clockRef.value);
+  assert.equal(ctx2d.calls.clearRect, 1, "gezeichnete Bilder nach 200 ms");
 });

@@ -93,12 +93,14 @@ const STOERUNGEN = {
 
 const eigeneAnrufe = () => anrufe.filter((anruf) => anruf.iteration === messwerte.iteration);
 
+const leitungFreiUm = (ausgeloest, { wartetAufLeitungMs = 0 }) => ausgeloest + wartetAufLeitungMs;
+
 function beginneAnruf(richtung, nummer, kunde) {
   const fruehere = eigeneAnrufe().length;
   const eigener = { ...fall(), ...fall().jeAnruf?.[fruehere] };
   const gemeldet = gemeldeteDauer.get(nummer);
   gemeldeteDauer.delete(nummer);
-  const beginn = uhr.ms + (eigener.klingelnMs ?? KLINGELN_MS);
+  const beginn = leitungFreiUm(uhr.ms, eigener) + (eigener.klingelnMs ?? KLINGELN_MS);
   const dauer = eigener.gespraechMs ?? gemeldet ?? UEBLICHES_GESPRAECH_MS;
   const id = `call_ausfall_${messwerte.iteration}${fruehere === 0 ? "" : `_${fruehere}`}`;
   const rueckfrage = eigener.rueckfrage ? { ab: beginn + dauer / HALB, danachMs: dauer / HALB } : null;
@@ -142,6 +144,7 @@ function kontingentAnsicht() {
 const beendet = (anruf) => anruf.ende !== null && uhr.ms >= anruf.ende;
 function statusVon(anruf) {
   if (beendet(anruf)) return anruf.fall.endstatus ?? "completed";
+  if (uhr.ms < leitungFreiUm(anruf.ausgeloest, anruf.fall)) return "queued";
   return uhr.ms < anruf.beginn ? "dialing" : "in_progress";
 }
 

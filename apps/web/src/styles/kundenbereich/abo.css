@@ -117,8 +117,9 @@
   margin-top: 14px;
 }
 
+/* Stripe rückt sein Feld an jeder Seite 4 px hinaus, damit der Schatten Platz hat. Auf 100 % begrenzt, endete es rechts 8 px zu früh. */
 .kb-abo #mittelfeld iframe {
-  max-width: 100%;
+  max-width: calc(100% + 8px);
 }
 
 .kb-abo .knoepfe {

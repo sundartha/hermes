@@ -15,7 +15,6 @@ const USD_TO_EUR_MICRO = "920000";
 const EXPECTED_MICRO_CENTS = 6900;
 const EXPECTED_QUANTITY = 132;
 const MICRO_CENTS_PER_CENT = 1_000_000;
-const BELEG_ABFRAGEN = 1000;
 
 const GATE_SCALE = 1_000_000;
 const EXPECTED_GATE_CENTS = 6900;
@@ -97,20 +96,16 @@ const AI_TOKEN_BELEGE_SQL = `SELECT quantity::bigint AS quantity, cost_micro_cen
   WHERE kind = $1 AND tenant_id = $2 ORDER BY id`;
 
 async function aiTokenBelege(tenantId) {
-  const belege = async () =>
-    (await db.query(AI_TOKEN_BELEGE_SQL, [USAGE_EVENT_KIND.AI_TOKEN, tenantId])).rows.map((zeile) => ({
-      quantity: Number(zeile.quantity),
-      costMicroCents: zeile.cost_micro_cents === null ? null : Number(zeile.cost_micro_cents),
-    }));
-  let gelesen = await belege();
-  for (let abfrage = 0; abfrage < BELEG_ABFRAGEN && gelesen.length === 0; abfrage += 1) {
-    gelesen = await belege();
-  }
-  return gelesen;
+  const { rows } = await db.query(AI_TOKEN_BELEGE_SQL, [USAGE_EVENT_KIND.AI_TOKEN, tenantId]);
+  return rows.map((zeile) => ({
+    quantity: Number(zeile.quantity),
+    costMicroCents: zeile.cost_micro_cents === null ? null : Number(zeile.cost_micro_cents),
+  }));
 }
 
 test("B4A-BUCH-3 (Ledger-Achse): derselbe Betrag im Stripe-Beleg, die MENGE unveraendert", async () => {
   await bookTokenUsage({ tenantId: TENANT_LEDGER, callId: "b4a_call_ledger", usage: contractUsage() });
+  await store.schreibvorgaengeAbwarten();
 
   const events = await aiTokenBelege(TENANT_LEDGER);
   assert.equal(events.length, 1, "genau ein ai_token-Beleg je Buchung");

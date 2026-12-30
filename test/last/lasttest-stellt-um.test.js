@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { minuten, STAGING_TAKTE } from "../../tools/deploy-weg/takt.mjs";
 import { artJobs, fahreAblauf, ladeLasttest, NACHTS, reiheNachts, VON_HAND, vorfahren, zurueckstellJob } from "../helpers/lasttest-reihe.js";
 import { fasseZusammen } from "./lasttest-zusammenfassung-welt.js";
 import { GRENZEN, LAST, NORMAL, pruefeOhneWerte, SKALIEREN, starteRender } from "./modus-welt.js";
@@ -9,7 +10,7 @@ import { COMMIT } from "./staging-zugaenge.js";
 
 const ARTEN = artJobs(ladeLasttest());
 const HTTP_SERVERFEHLER = 500;
-const UMSTELLEN_HOECHSTENS_MIN = 25;
+const VORBEREITUNG_MIN = 5;
 const GRUENE_MESSUNG = { ergebnis: { gueltig: true, fehlerquoteProzent: 0, verloreneAnrufe: 0, routen: [] }, urteil: { gruen: true, gruende: [] } };
 
 const sollFuer = (art) => ({ grenzen: GRENZEN, skalieren: SKALIEREN })[art] ?? LAST;
@@ -104,7 +105,8 @@ test("Lasttest: zurückgestellt wird nur nach einer Reihe, nicht nach einem Verg
   assert.equal(await stelltZurueck(VON_HAND("quatsch")), false, "nach einer unbekannten Auswahl");
 });
 
-test("Lasttest: die Frist des Zurückstellens reicht für 20 Minuten Ausliefern samt Vorbereitung, sonst endet es ohne Grund und mit altem Modus", () => {
+test("Lasttest: die Frist des Zurückstellens reicht, bis das Umstellen selbst aufgibt, samt 5 Minuten Vorbereitung, sonst endet es ohne Grund und mit altem Modus", () => {
   const { job } = zurueckstellJob(ladeLasttest());
-  assert.ok(job["timeout-minutes"] >= UMSTELLEN_HOECHSTENS_MIN, `Frist: ${job["timeout-minutes"]} Minuten`);
+  const noetig = minuten(STAGING_TAKTE.schutzgrenzeMs) + VORBEREITUNG_MIN;
+  assert.ok(job["timeout-minutes"] >= noetig, `Frist: ${job["timeout-minutes"]} Minuten, nötig: ${noetig}`);
 });

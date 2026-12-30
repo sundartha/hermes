@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { STAGING_ADRESSE } from "../../scripts/last/ziel.mjs";
+import { minuten, STAGING_TAKTE } from "../../tools/deploy-weg/takt.mjs";
 import { EREIGNISSE, workflow } from "../helpers/workflow-ausdruck.js";
 import { GRENZEN, LAST, NORMAL, pruefeOhneWerte, starteRender } from "./modus-welt.js";
 import { fahreJob } from "./reihe-modus-welt.js";
@@ -10,7 +11,6 @@ import { COMMIT, ZUGAENGE } from "./staging-zugaenge.js";
 const ABLAUF = workflow("staging.yml");
 const HTTP_SERVERFEHLER = 500;
 const FRIST_OHNE_ZURUECKSTELLEN_MIN = 30;
-const ZURUECKSTELLEN_HOECHSTENS_MIN = 20;
 
 const NORMALMODUS = "Staging in den Normalmodus stellen";
 const BAUEN = "Staging bauen";
@@ -124,7 +124,8 @@ test("Ablauf staging: nur die Probemeldung nach Slack fasst Staging nicht an, je
   assert.deepEqual(await stelltZurueck(NUR_ALARMPROBE), { anfragen: false, stand: LAST });
 });
 
-test("Ablauf staging: die Frist des Jobs reicht für 20 Minuten Zurückstellen zusätzlich zu Bau und Proben", () => {
+test("Ablauf staging: die Frist des Jobs reicht für 30 Minuten Bau und Proben, auch wenn das Zurückstellen erst an seiner eigenen Grenze aufgibt", () => {
   const frist = ABLAUF.jobs.staging["timeout-minutes"];
-  assert.ok(frist >= FRIST_OHNE_ZURUECKSTELLEN_MIN + ZURUECKSTELLEN_HOECHSTENS_MIN, `Frist: ${frist} Minuten`);
+  const noetig = FRIST_OHNE_ZURUECKSTELLEN_MIN + minuten(STAGING_TAKTE.schutzgrenzeMs);
+  assert.ok(frist >= noetig, `Frist: ${frist} Minuten, nötig: ${noetig}`);
 });

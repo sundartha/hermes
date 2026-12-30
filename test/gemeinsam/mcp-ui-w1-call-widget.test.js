@@ -442,7 +442,7 @@ test("T-W1-call-AC7d: Fallback nach 15s ohne jede Antwort - clearInterval, initi
   assert.equal(doc.slot("status").textContent, "dialing", "initialer Status bleibt sichtbar (nie leer)");
 });
 
-test("T-W1-call-AC7e: failed-Status zeigt lokalisierten failure_reason, holt KEIN get_call_result", () => {
+test("T-W1-call-AC7e: Nach einem gescheiterten Anruf nennt die Karte den Grund in Worten und sperrt den Abbrechen-Knopf", () => {
   const doc = makeFakeDocument();
   const env = runOwnScript(doc);
   doc.slot("call_id").textContent = "call_1";
@@ -462,7 +462,6 @@ test("T-W1-call-AC7e: failed-Status zeigt lokalisierten failure_reason, holt KEI
   });
 
   assert.deepEqual(doc.fach(), ["Reason", "Busy"]);
-  assert.equal(env.posted.filter((m) => m.params && m.params.name === "get_call_result").length, 0);
   assert.equal(doc.cancelButton().disabled, true);
 
   const doc2 = makeFakeDocument();

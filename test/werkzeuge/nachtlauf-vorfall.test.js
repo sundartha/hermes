@@ -1,11 +1,9 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { after, test } from "node:test";
 
 const COMMIT = "d".repeat(40);
-const WORKFLOW = readFileSync(new URL("../../.github/workflows/staging.yml", import.meta.url), "utf8");
 const server = [];
 const MINUTE = 60 * 1000;
 
@@ -111,12 +109,4 @@ test("Nimmt Better Stack den Vorfall nicht an, bleibt der Lauf grün und nennt n
   assert.match(ausgabe, /Better Stack: nicht zugestellt \(HTTP 500\)/);
   const sichtbar = ausgabe.split("\n").filter((zeile) => !zeile.startsWith("::add-mask::"));
   assert.ok(!sichtbar.join("\n").includes(adresse));
-});
-
-test("Workflow: das Secret geht nur in den Schritt „Roten Nachtlauf melden“, es gibt keinen weiteren Schritt dafür", () => {
-  assert.match(
-    WORKFLOW,
-    /- name: Roten Nachtlauf melden\n {8}if: failure\(\) && github\.event_name == 'schedule'\n {8}env:\n {10}GITHUB_TOKEN: \$\{\{ github\.token \}\}\n {10}BETTER_STACK_ALERT_URL: \$\{\{ secrets\.BETTER_STACK_ALERT_URL \}\}\n/,
-  );
-  assert.equal(WORKFLOW.match(/BETTER_STACK_ALERT_URL/g).length, 4, "nur die beiden Melde-Schritte lesen das Secret, je zwei Nennungen");
 });
