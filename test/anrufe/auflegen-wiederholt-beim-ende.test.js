@@ -10,6 +10,7 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { ELEVENLABS_AUFLEGEN_SCHLUESSEL, TELNYX_AUFLEGEN_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
 import { warteAuf } from "../gemeinsam/instanz-ausgabe.js";
 import { starteAttrappe } from "./attrappen-server.js";
+import { WARTEZEIT_VERGEHT_SQL } from "./leitung-nachfrage-attrappe.js";
 import { stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 
 const ZEITGRENZE_MS = 120_000;
@@ -203,9 +204,6 @@ const auflegeBefehle = (leitung) => telnyx.auflegen.filter((eintrag) => eintrag 
 const texmlBefehle = (sid) => telnyx.texml.filter((pfad) => pfad.includes(`${TEXML_ANRUF}${sid}`)).length;
 
 const fristenTakt = () => umgebung.ohneTakte.hintergrund.starte("fristen");
-
-const WARTEZEIT_VERGEHT_SQL = `UPDATE leitung_auflegen SET faellig_um = faellig_um - $2::int * interval '1 millisecond',
-  lease_bis = lease_bis - $2::int * interval '1 millisecond' WHERE call_id = $1`;
 
 async function taktNachDerWartezeit(callId) {
   await umgebung.ohneTakte.sql(WARTEZEIT_VERGEHT_SQL, [callId, WARTEZEIT_MS]);
