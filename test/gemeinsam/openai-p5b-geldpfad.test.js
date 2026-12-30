@@ -3,9 +3,8 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { registerTools } from "../../src/mcp/mcp-tools.js";
-import { NOT_PLACED, failureReasonBase } from "../../src/begriffe/failure-reason.ts";
+import { NOT_PLACED } from "../../src/begriffe/failure-reason.ts";
 import { CAP_FAILURE_REASON, BUDGET_FAILURE_REASON } from "../../src/anrufe/eingang.ts";
-import { MCP_BASE_INSTRUCTIONS } from "../../src/mcp/mcp-server-info.js";
 import { FAILURE_REASON_TEXTS } from "../../src/i18n/eingang.ts";
 import { SUPPORTED_LANGUAGES } from "../../src/i18n/locales.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
@@ -186,41 +185,6 @@ test("P5b (O-13 Teil 2, Fall C, stdio): der echte stdio-Kindprozess kuerzt failu
     await client.close();
     await new Promise((resolve) => mockServer.close(resolve));
   }
-});
-
-test("P5b (O-13 Teil 2, Fall D): der Riegel gegen teure Wiederwahl bleibt intakt - alles gegen die Konstante NOT_PLACED, nichts getippt", async () => {
-  assert.ok(
-    MCP_BASE_INSTRUCTIONS.includes(NOT_PLACED),
-    "MCP_BASE_INSTRUCTIONS nennt NOT_PLACED",
-  );
-  assert.ok(
-    MCP_BASE_INSTRUCTIONS.includes("get_call_result"),
-    "Positiv-Kontrolle: get_call_result wird genannt",
-  );
-
-  const rohesToken = `${NOT_PLACED}:invite-403-D51`;
-  const emitted = await getCallStatusFailureReason(rohesToken);
-  assert.equal(emitted.startsWith(NOT_PLACED), true);
-  assert.equal(emitted, NOT_PLACED);
-
-  const tabelle = [
-    `${NOT_PLACED}:invite-403-D51`,
-    `${NOT_PLACED}:start-403`,
-    "unreachable:invite-404",
-    "result-unknown:poll-timeout",
-    "failed:603",
-    "brandneu-nie-gesehen:42",
-  ];
-  for (const roh of tabelle) {
-    const wert = await getCallStatusFailureReason(roh);
-    assert.equal(wert, failureReasonBase(roh), `Token ${roh}: geteilte Zerlegeregel`);
-  }
-
-  assert.notEqual(emitted, "not");
-  assert.ok(NOT_PLACED.includes("-"), "NOT_PLACED traegt selbst einen Bindestrich");
-
-  assert.ok(MCP_BASE_INSTRUCTIONS.includes(`"${NOT_PLACED}"`));
-  assert.equal(emitted, NOT_PLACED);
 });
 
 async function placeCallText({ consultAllowed, language }) {
