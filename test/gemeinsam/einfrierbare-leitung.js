@@ -3,7 +3,7 @@ import net from "node:net";
 
 export async function starteWeiche(ziel) {
   const sockets = new Set();
-  const zustand = { eingefroren: false, angenommen: 0 };
+  const zustand = { eingefroren: false, angenommen: 0, zurueckgehalten: 0 };
   const ereignisse = new EventEmitter();
   const server = net.createServer((vorn) => {
     sockets.add(vorn);
@@ -13,6 +13,11 @@ export async function starteWeiche(ziel) {
     const hinten = net.connect(Number(ziel.port), ziel.hostname);
     sockets.add(hinten);
     const leite = (von, nach) => von.on("data", (daten) => !zustand.eingefroren && nach.write(daten));
+    vorn.on("data", () => {
+      if (!zustand.eingefroren) return;
+      zustand.zurueckgehalten += 1;
+      ereignisse.emit("aenderung");
+    });
     leite(vorn, hinten);
     leite(hinten, vorn);
     for (const socket of [vorn, hinten]) socket.on("error", () => socket.destroy());
@@ -22,6 +27,7 @@ export async function starteWeiche(ziel) {
     port: server.address().port,
     ereignisse,
     angenommen: () => zustand.angenommen,
+    zurueckgehalten: () => zustand.zurueckgehalten,
     einfrieren: () => {
       zustand.eingefroren = true;
     },
