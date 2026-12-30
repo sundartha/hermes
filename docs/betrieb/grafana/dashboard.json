@@ -1102,6 +1102,18 @@
                       "at-capacity": {
                         "text": "Hermes ausgelastet"
                       },
+                      "provider-error": {
+                        "text": "Fehler beim Sprachdienst"
+                      },
+                      "content-guardrail": {
+                        "text": "Von der Inhaltsprüfung beendet"
+                      },
+                      "max-duration-cap": {
+                        "text": "Höchstdauer erreicht"
+                      },
+                      "budget-exhausted": {
+                        "text": "Minuten aufgebraucht"
+                      },
                       "niemand": {
                         "text": "Abgehoben, niemand sprach"
                       },

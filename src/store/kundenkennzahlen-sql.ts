@@ -4,6 +4,7 @@ import {
   BOOTSTRAP_TENANT_ID,
   CANCELED,
   FAILURE_REASON_BASE_TOKENS,
+  GRUENDE_NACH_ABHEBEN,
   KUNDENZUSTAND,
   LEBENSZEICHEN_FRIST_S,
   type Erreicht,
@@ -80,13 +81,14 @@ const HAEUFIGKEIT_SQL = `WITH anrufe AS (
   FROM (${geschuetzteGruppen("SELECT * FROM anrufe")}) geschuetzt
   GROUP BY merkmal, gruppe`;
 
-const GRUND_OHNE_ABHEBEN = `coalesce(nullif(split_part(failure_reason, ':', 1), ''), CASE WHEN status = '${ABGEBROCHEN}' THEN '${CANCELED}' END)`;
-const BEKANNTE_GRUENDE = FAILURE_REASON_BASE_TOKENS.map((grund) => `'${grund}'`).join(", ");
+const GESPEICHERTER_GRUND = `coalesce(nullif(split_part(failure_reason, ':', 1), ''), CASE WHEN status = '${ABGEBROCHEN}' THEN '${CANCELED}' END)`;
+const gespeichertIst = (gruende: readonly string[]): string => `${GESPEICHERTER_GRUND} IN (${gruende.map((grund) => `'${grund}'`).join(", ")})`;
 
 const GRUND_OHNE_ERGEBNIS = `CASE
-    WHEN answered_at IS NULL THEN CASE WHEN ${GRUND_OHNE_ABHEBEN} IN (${BEKANNTE_GRUENDE}) THEN ${GRUND_OHNE_ABHEBEN} ELSE '${SONSTIGE}' END
+    WHEN answered_at IS NULL THEN CASE WHEN ${gespeichertIst(FAILURE_REASON_BASE_TOKENS)} THEN ${GESPEICHERTER_GRUND} ELSE '${SONSTIGE}' END
     WHEN result->>'reached' = '${MAILBOX}' THEN 'mailbox'
     WHEN result->>'reached' = '${NIEMAND}' THEN 'niemand'
+    WHEN ${gespeichertIst(GRUENDE_NACH_ABHEBEN)} THEN ${GESPEICHERTER_GRUND}
     WHEN coalesce(summary, '') = '' THEN 'ohne_zusammenfassung'
     ELSE 'unklar' END`;
 

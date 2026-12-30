@@ -2,6 +2,8 @@ import { liesRestsekunden } from "../billing/eingang.ts";
 import type { RestminutenSpeicher } from "../billing/eingang.ts";
 import {
   BOOTSTRAP_TENANT_ID,
+  BUDGET_FAILURE_REASON,
+  CAP_FAILURE_REASON,
   ELEVENLABS_HOECHSTDAUER_S,
   MINUTEN_LESEN_FRIST_MS,
   type AnrufZustand,
@@ -31,15 +33,11 @@ import type { LeitungAuflegen } from "./leitung-auflegen.ts";
 import { zeitenLautElevenLabs } from "./elevenlabs-waehlt.ts";
 import type { AnbieterGespraech } from "./elevenlabs-waehlt.ts";
 
-export const CAP_FAILURE_REASON = "max-duration-cap";
-
 const NICHT_ERREICHT_REASON = "no-answer";
 
 const ZOMBIE_ALTER_MINUTEN = 10;
 
 const ZOMBIE_ALTER_MS = ZOMBIE_ALTER_MINUTEN * MS_PER_MINUTE;
-
-export const BUDGET_FAILURE_REASON = "budget-exhausted";
 
 export const BUDGET_TERMINATION_ORIGIN = Object.freeze({
   REATTACH: "re-attach",
