@@ -187,7 +187,7 @@ test("Kommt dieselbe Meldung zweimal, bekommt ElevenLabs beide Male 200, der Anr
 
 const OHNE_WIRKUNG = [
   { fall: "zu einem unbekannten Gespräch", callId: UNBETEILIGT, meldung: () => startGescheitert("call_gibt_es_nicht") },
-  { fall: "eines anderen Typs", callId: ANDERER_TYP, meldung: () => ({ ...startGescheitert(ANDERER_TYP), type: "post_call_transcription" }) },
+  { fall: "eines anderen Typs", callId: ANDERER_TYP, meldung: () => ({ ...startGescheitert(ANDERER_TYP), type: "post_call_audio" }) },
   { fall: "ohne conversation_id", callId: OHNE_GESPRAECH, meldung: () => ({ type: "call_initiation_failure", data: { failure_reason: "busy" } }) },
 ];
 

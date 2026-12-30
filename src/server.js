@@ -27,6 +27,7 @@ import { makeOutboundGates, ausgehendGesperrt } from "./anrufe/outbound-gates.ts
 import { reattachActiveCall as reattachActiveCallCore } from "./anrufe/reattach.ts";
 import { makeCallLifecycle } from "./anrufe/call-lifecycle.ts";
 import { makeStartGescheitert } from "./anrufe/start-gescheitert.ts";
+import { makeGespraechGemeldet } from "./anrufe/gespraech-gemeldet.ts";
 import { classifyQueuedProvisioningJobs, makeDurableAudit } from "./store/eingang.js";
 import { classifyCallTime, cappedEndedAtMs } from "./begriffe/eingang.ts";
 import {
@@ -205,6 +206,7 @@ const lifecycle = makeCallLifecycle({
 });
 
 const startGescheitert = makeStartGescheitert({ store, beendeGescheitertenStart: lifecycle.beendeGescheitertenStart });
+const gespraechGemeldet = makeGespraechGemeldet({ store, uebernimmGespraech: elevenLabsOutbound.uebernimmGespraech });
 
 const inboundBridges = makeInboundBridges({
   store,
@@ -292,6 +294,7 @@ const deps = {
   callFinish,
   lifecycle,
   startGescheitert,
+  gespraechGemeldet,
   provisioning,
   outboundGates,
   callQuotaDenial,

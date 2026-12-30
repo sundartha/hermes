@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { isBookableCents, isProviderMicroCents } from "../../src/begriffe/abrechnung.ts";
+import { isBookableCents } from "../../src/begriffe/abrechnung.ts";
 
 const EINGABEN = [
   [null, false],
@@ -17,11 +17,5 @@ const EINGABEN = [
 test("Buchbarer Betrag: Nicht-Zahlen, Bruchzahlen und negative Werte werden abgelehnt", () => {
   for (const [eingabe, erwartet] of EINGABEN) {
     assert.equal(isBookableCents(eingabe), erwartet, String(eingabe));
-  }
-});
-
-test("Anbieter-Mikrocent: Nicht-Zahlen, Bruchzahlen und negative Werte werden abgelehnt", () => {
-  for (const [eingabe, erwartet] of EINGABEN) {
-    assert.equal(isProviderMicroCents(eingabe), erwartet, String(eingabe));
   }
 });

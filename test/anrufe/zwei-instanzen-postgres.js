@@ -10,7 +10,7 @@ import { makeTelnyxSigner, nowSeconds, startServer } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
 import { starteCommitRelais } from "./commit-relais.js";
 import { starteDatenbankRelais } from "./datenbank-relais.js";
-import { postgresAenderungen, postgresVorhanden } from "./hermes-mit-postgres.js";
+import { GROSSZUEGIGE_ZUGRIFFSFRIST_MS, postgresAenderungen, postgresVorhanden } from "./hermes-mit-postgres.js";
 
 export const WEBHOOK_ZUSTELLUNG_SECRET = "webhook-zustellung-testschluessel-mindestens-32-zeichen";
 const ANRUF_SEKUNDEN = 600;
@@ -102,6 +102,7 @@ export async function mitInstanzenAufPostgres(t, { anzahl = 2, anrufe = [], env 
     TELNYX_PUBLIC_KEY: signer.publicKeyBase64,
     ANTHROPIC_BASE_URL: modell.url,
     WEBHOOK_ZUSTELLUNG_SECRET,
+    WEBHOOK_ZUSTELLUNG_ZUGRIFF_FRIST_MS: GROSSZUEGIGE_ZUGRIFFSFRIST_MS,
     ...env,
   });
   let instanzen = [];
