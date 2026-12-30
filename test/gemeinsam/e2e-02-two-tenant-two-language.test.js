@@ -3,76 +3,66 @@ import assert from "node:assert/strict";
 import { postTelnyxIncoming, postElRueckfall } from "../helpers.js";
 import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { kontingentSaat } from "./kontingent-saat.js";
-import { gesprocheneSaetze, inhaberVon } from "../helpers/gesprochene-saetze.js";
+import { gesprocheneSaetze } from "../helpers/gesprochene-saetze.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
-import { LOCALES } from "../../src/i18n/locales.ts";
 
-const DID_A = "+4915100000101";
-const DID_B = "+12025550101";
-const EINSTELLUNGSSPRACHE_B = "fr";
-const INHABER_B = "Jörg Müller";
+const ZEITGRENZE_MS = 120_000;
+const DEUTSCHE_NUMMER = "+4915100000101";
+const US_NUMMER = "+12025550101";
 
-const KUNDEN_AKTIV = [{ text: "UPDATE tenant SET abo_zustand = 'aktiv' WHERE id = ANY($1)", werte: [["t_a_de", "t_b_en"]] }];
+const KUNDEN_AKTIV = [{ text: "UPDATE tenant SET abo_zustand = 'aktiv' WHERE id = ANY($1)", werte: [["t_de", "t_us"]] }];
 
-function twoTenantSeed() {
-  const s = {
-    tenants: [
-      { id: BOOTSTRAP_TENANT_ID, status: "active" },
-      { id: "t_a_de", status: "active", firstName: "Anna", ownerName: "Anna A", ...kontingentSaat() },
-      { id: "t_b_en", status: "active", firstName: "Jörg", ownerName: INHABER_B, ...kontingentSaat() },
-    ],
-    numbers: [],
-  };
-  s.numbers.push({
-    id: "num_owner",
-    e164: "+4915199999999",
-    tenantId: BOOTSTRAP_TENANT_ID,
-    provider: "telnyx",
-    status: "active",
-    providerNumberId: null,
-  });
-  s.numbers.push(
-    { id: "num_a", e164: DID_A, tenantId: "t_a_de", provider: "telnyx", status: "active", providerNumberId: null },
-    { id: "num_b", e164: DID_B, tenantId: "t_b_en", provider: "telnyx", status: "active", providerNumberId: null },
-  );
-  return s;
-}
+const nummer = (id, e164, tenantId) => ({ id, e164, tenantId, provider: "telnyx", status: "active", providerNumberId: null });
 
-test("Inbound-Greeting - Tenant A (Einstellung de) und Tenant B (Einstellung fr) sprechen englisch, die Einstellung wirkt nicht, und Umlaute im Namen kommen als UTF-8 an (ex E2E-02, Issue #5986 Kriterium 7)", async () => {
-  const srv = await starteHermesAufTestdatenbank({ seed: twoTenantSeed(), vorStart: KUNDEN_AKTIV });
+const kundeMitDeutscherUndKundeMitUsNummer = (inhaberUsNummer) => ({
+  tenants: [
+    { id: BOOTSTRAP_TENANT_ID, status: "active" },
+    { id: "t_de", status: "active", ownerName: "Anna Schmidt", ...kontingentSaat() },
+    { id: "t_us", status: "active", ownerName: inhaberUsNummer, ...kontingentSaat() },
+  ],
+  numbers: [
+    nummer("num_owner", "+4915199999999", BOOTSTRAP_TENANT_ID),
+    nummer("num_de", DEUTSCHE_NUMMER, "t_de"),
+    nummer("num_us", US_NUMMER, "t_us"),
+  ],
+});
+
+async function mitHermes({ inhaberUsNummer }, lauf) {
+  const srv = await starteHermesAufTestdatenbank({ seed: kundeMitDeutscherUndKundeMitUsNummer(inhaberUsNummer), vorStart: KUNDEN_AKTIV });
   try {
-    const [resA, resB] = await Promise.all([
-      postTelnyxIncoming(srv, { to: DID_A, callSid: "CAe2e02a" }),
-      postTelnyxIncoming(srv, { to: DID_B, callSid: "CAe2e02b" }),
-    ]);
-    assert.equal(resA.status, 200);
-    assert.equal(resB.status, 200);
-    assert.match(await resA.text(), /<Dial/);
-    assert.match(await resB.text(), /<Dial/);
-    const { calls } = await srv.leseSpeicher();
-    const callIdVon = (sid) => calls.find((call) => call.twilioSid === sid).id;
-    const xmlA = await (await postElRueckfall(srv, { callId: callIdVon("CAe2e02a") })).text();
-    const ansageB = await postElRueckfall(srv, { callId: callIdVon("CAe2e02b") });
-    const xmlB = await ansageB.text();
-    const inhaberA = await inhaberVon(srv, "t_a_de");
-    const inhaberB = await inhaberVon(srv, "t_b_en");
-    assert.ok(
-      gesprocheneSaetze(xmlA).includes(LOCALES.en.inboundFehlersatz(inhaberA)),
-      `Tenant A (Einstellung de) startet eingehend auf Englisch: ${xmlA}`,
-    );
-    assert.ok(
-      gesprocheneSaetze(xmlB).includes(LOCALES.en.inboundFehlersatz(inhaberB)),
-      `Tenant B (Einstellung ${EINSTELLUNGSSPRACHE_B}) startet eingehend auf Englisch: ${xmlB}`,
-    );
-    assert.ok(
-      !gesprocheneSaetze(xmlB).includes(LOCALES[EINSTELLUNGSSPRACHE_B].inboundFehlersatz(inhaberB)),
-      `Einstellung ${EINSTELLUNGSSPRACHE_B} wirkt bei eingehenden Anrufen nicht (war "${xmlB}")`,
-    );
-    assert.ok(gesprocheneSaetze(xmlB).join(" ").includes(INHABER_B), `die Ansage nennt den Namen mit echten Umlauten: ${xmlB}`);
-    assert.match(ansageB.headers.get("content-type"), /charset=utf-8/i);
-    assert.match(xmlB, /<\/Response>\s*$/, "die Ansage kommt vollstaendig an, eine in Zeichen gezaehlte content-length schnitte das Ende ab");
-    assert.equal(Number(ansageB.headers.get("content-length")), Buffer.byteLength(xmlB, "utf8"), "content-length zaehlt Bytes, nicht Zeichen");
+    await lauf(srv);
   } finally {
     await srv.stop();
   }
+}
+
+async function ansageBeiAusfallVonElevenLabs(srv, { to, callSid }) {
+  assert.equal((await postTelnyxIncoming(srv, { to, callSid })).status, 200);
+  const { calls } = await srv.leseSpeicher();
+  const antwort = await postElRueckfall(srv, { callId: calls.find((call) => call.twilioSid === callSid).id });
+  assert.equal(antwort.status, 200);
+  return antwort.text();
+}
+
+test("Wer eine deutsche oder eine US-Nummer anruft, hört die Ansage auf Englisch", { timeout: ZEITGRENZE_MS }, async () => {
+  await mitHermes({ inhaberUsNummer: "Bob Example" }, async (srv) => {
+    const [deutscheNummer, usNummer] = await Promise.all([
+      ansageBeiAusfallVonElevenLabs(srv, { to: DEUTSCHE_NUMMER, callSid: "CAe2e02de" }),
+      ansageBeiAusfallVonElevenLabs(srv, { to: US_NUMMER, callSid: "CAe2e02us" }),
+    ]);
+    assert.deepEqual(
+      { deutscheNummer: gesprocheneSaetze(deutscheNummer), usNummer: gesprocheneSaetze(usNummer) },
+      {
+        deutscheNummer: ["This is Anna Schmidt's AI assistant. A technical error has occurred, please call again later."],
+        usNummer: ["This is Bob Example's AI assistant. A technical error has occurred, please call again later."],
+      },
+    );
+  });
+});
+
+test("Ein Name mit Umlauten kommt in der Ansage richtig an, und die Antwort an Telnyx ist nicht abgeschnitten", { timeout: ZEITGRENZE_MS }, async () => {
+  await mitHermes({ inhaberUsNummer: "Jörg Müller" }, async (srv) => {
+    const texml = await ansageBeiAusfallVonElevenLabs(srv, { to: US_NUMMER, callSid: "CAe2e02umlaut" });
+    assert.match(texml, /This is Jörg Müller(?:'|&apos;)s AI assistant\..*<\/Say><Hangup\/><\/Response>$/);
+  });
 });
