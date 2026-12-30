@@ -215,7 +215,7 @@ test("Lasttest: er findet jeden Zweig und jeden Tag, weil der Checkout die ganze
   assert.equal(checkout.with["persist-credentials"], false, "der gemessene Code findet kein Token im ausgecheckten Repo");
 });
 
-const laedtErgebnisse = (ablauf) => [...reihenlage.artJobs(ablauf).map(({ name }) => name), reihenlage.zusammenfassungJob(ablauf)?.name];
+const laedtErgebnisse = (ablauf) => [...reihenlage.artJobs(ablauf).map(({ name }) => name), reihenlage.zusammenfassungJob(ablauf)?.name, reihenlage.zusammenfassungDesAnsturms(ablauf).name];
 
 test("Lasttest: der Vergleich nutzt kein Geheimnis und keine Variable, und der Ablauf darf im Repo nur lesen", () => {
   const ablauf = ladeAblauf();
@@ -237,9 +237,19 @@ test("Lasttest: der Vergleich darf zusätzlich die Artefakte des Repos lesen, un
   assert.doesNotMatch(JSON.stringify([job, ablauf.env ?? {}]), NUTZT_TOKEN);
 });
 
-test("Lasttest: die Arten und die Zusammenfassung der Reihe dürfen zusätzlich Läufe und ihre Artefakte lesen, und schreiben dürfen sie nichts", () => {
+test("Lasttest: die Arten und die Zusammenfassungen von Reihe und Ansturm dürfen zusätzlich Läufe und ihre Artefakte lesen, und schreiben dürfen sie nichts", () => {
   const ablauf = ladeAblauf();
   for (const name of laedtErgebnisse(ablauf)) assert.deepEqual(ablauf.jobs[name].permissions, { contents: "read", actions: "read" }, name);
+});
+
+test("Ansturm: die Zusammenfassung bekommt kein Geheimnis und keine Variable, und nur der Schritt, der mit früheren Läufen vergleicht, bekommt das Token", () => {
+  const ablauf = ladeAblauf();
+  const { steps, ...job } = reihenlage.zusammenfassungDesAnsturms(ablauf).job;
+  assert.doesNotMatch(JSON.stringify([job, steps]), NUTZT_GEHEIMNIS_ODER_VARIABLE);
+  const mitToken = steps.filter((schritt) => NUTZT_TOKEN.test(JSON.stringify(schritt)));
+  assert.deepEqual(mitToken.map(({ run }) => run?.includes("scripts/last/ansturm-lauf.mjs")), [true]);
+  assert.equal(mitToken[0].env.GITHUB_TOKEN, "${{ github.token }}", "die Abfrage der früheren Läufe und gh lesen das Token aus GITHUB_TOKEN");
+  assert.doesNotMatch(JSON.stringify([job, ablauf.env ?? {}]), NUTZT_TOKEN);
 });
 
 function gruppen(ablauf, lage) {
