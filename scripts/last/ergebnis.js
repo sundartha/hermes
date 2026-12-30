@@ -180,6 +180,7 @@ export function baueErgebnis(daten, liste = CI_ROUTEN, konfiguration = {}) {
     fehlerquoteProzent: fehlerquote(daten),
     verloreneAnrufe: verloreneAnrufe(daten),
     unklareAnrufstarts: messwert(daten, "anrufstarts_unklar", "count"),
+    antworten503: messwert(daten, "antworten_503", "count"),
     wartezeitSekunden: wartezeitSekunden(daten),
     verpassteStarts: messwert(daten, "dropped_iterations", "count") ?? 0,
     routen: routen(daten, liste, konfiguration),

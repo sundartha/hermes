@@ -29,9 +29,9 @@ const verbrauch = (prozentUm) => ({
   memory: { einheit: "GB", hoechstens: 1, instanzen: [verlaufVon(() => 0.5)] },
 });
 
-function beimSchrumpfenVonRender({ uhr, amEndeDerStufen, hoechstensNachFreigabe = SCHRUMPFT_AUF_ZWEI, logs = (zeilen) => zeilen }) {
+function beimSchrumpfenVonRender({ uhr, amEndeDerStufen, hoechstensVonBeginnAn = Infinity, hoechstensNachFreigabe = SCHRUMPFT_AUF_ZWEI, logs = (zeilen) => zeilen }) {
   const verschwunden = [];
-  let zuletzt = [];
+  let zuletzt;
   let freigegebenUm;
   const hoechstens = () => (freigegebenUm === undefined ? Infinity : hoechstensNachFreigabe((uhr.jetzt() - freigegebenUm) / MINUTE_MS));
   return {
@@ -39,7 +39,8 @@ function beimSchrumpfenVonRender({ uhr, amEndeDerStufen, hoechstensNachFreigabe 
       freigegebenUm ??= uhr.jetzt();
     },
     instanzen: () => {
-      const laufende = laufend(Math.min(amEndeDerStufen(), hoechstens()));
+      const laufende = laufend(Math.min(amEndeDerStufen(), hoechstensVonBeginnAn, hoechstens()));
+      zuletzt ??= laufend(amEndeDerStufen()).map(({ id }) => id);
       const ids = laufende.map(({ id }) => id);
       const sigterm = uhr.jetzt() - SIGTERM_VOR_DEM_VERSCHWINDEN_MS;
       verschwunden.push(...zuletzt.filter((id) => !ids.includes(id)).map((instanz) => ({ instanz, sigterm })));

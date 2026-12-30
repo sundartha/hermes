@@ -8,7 +8,7 @@ import { erzeugeBrevo } from "./brevo.mjs";
 import { erzeugeElevenlabs } from "./elevenlabs.mjs";
 import { erzeugeExa } from "./exa.mjs";
 import { einstellbareWerte, erzeugeEinstellungsWeg, liesEinstellungen, wirksameWerte } from "./einstellungen.mjs";
-import { antworteJson, antworteRoh, fangeAntwortAuf, HTTP_FEHLER, HTTP_NICHT_BERECHTIGT, HTTP_NICHT_UMGESETZT, HTTP_OK, HTTP_ZU_GROSS, passtAufWege, wartePause } from "./hilfe.mjs";
+import { antworteJson, antworteRoh, fangeAntwortAuf, fehlerVonHermes, HTTP_FEHLER, HTTP_NICHT_BERECHTIGT, HTTP_NICHT_UMGESETZT, HTTP_OK, HTTP_ZU_GROSS, passtAufWege, wartePause } from "./hilfe.mjs";
 import { erzeugeMitschrift } from "./mitschrift.mjs";
 import { erzeugeStripe } from "./stripe.mjs";
 import { erzeugeTelnyx } from "./telnyx.mjs";
@@ -155,6 +155,7 @@ function erzeugeBehandlung(umgebung) {
       ...zaehlerStaende(zaehler),
       commit: umgebung.RENDER_GIT_COMMIT,
       unbekanntePfade: unbekannt.liste(),
+      fehlerVonHermes: fehlerVonHermes(),
     });
 
   const zeigePfade = (antwort) => antworteJson(antwort, HTTP_OK, [...EIGENE_WEGE, ...DIENSTE.flatMap((dienst) => dienst.wege.map(({ methode, vorlage }) => ({ dienst: dienst.name, methode, vorlage })))]);

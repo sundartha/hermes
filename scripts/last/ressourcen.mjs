@@ -26,7 +26,7 @@ const GRUND = Object.freeze({
   ohneVerpassteStarts: "k6_meldet_keine_zahl",
 });
 
-async function frageErsatz({ abfrage, ersatz }) {
+export async function frageErsatz({ abfrage, ersatz }) {
   try {
     const antwort = await abfrage(`${ersatz}${ERSATZ_STATUS_PFAD}`, { redirect: "error", signal: AbortSignal.timeout(ABLESE_FRIST_MS) });
     if (antwort.status !== HTTP_OK) return { grund: `ersatz_status_http_${antwort.status}` };
