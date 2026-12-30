@@ -1,0 +1,195 @@
+import assert from "node:assert/strict";
+import { after, before, describe, test } from "node:test";
+import { CLIPBOARD_ALLOWED } from "./neue-seite-im-browser.js";
+import { inPage } from "./neuer-kundenbereich-blatt.js";
+import {
+  CALL, CONNECT_TITLE, NUMBER_SHOWN, PHONE, SKIP, account, lookWhen, openPage, startAccountSite, stopAccountSite, textIsShown, withTab,
+} from "./neuer-kundenbereich-im-browser.js";
+
+const MAC = Object.freeze({ width: 1470, height: 777 });
+const LARGE_SCREEN = Object.freeze({ width: 1920, height: 1080 });
+const SMALL_NOTEBOOK = Object.freeze({ width: 1200, height: 700 });
+const WIDE_WINDOW = Object.freeze({ width: 1800, height: 953 });
+const HALF_SCREEN = Object.freeze({ width: 900, height: 1043 });
+const TALL_PHONE = Object.freeze({ width: 440, height: 795 });
+const LONG_REQUEST = "Tisch für vier am Freitag um acht Uhr reservieren";
+const TWO_LONG_CALLS = Object.freeze([
+  { ...CALL, id: "erster-anruf", goal: LONG_REQUEST },
+  { ...CALL, id: "zweiter-anruf", goal: LONG_REQUEST },
+]);
+const THREE_CALLS = Object.freeze(["erster", "zweiter", "dritter"].map((id) => ({ ...CALL, id })));
+const EXAMPLE = "Ruf beim Friseur an und verschieb meinen Termin.";
+const COPY = "Satz kopieren";
+const COPIED_HINT = "Der Satz liegt in deiner Zwischenablage. Füg ihn jetzt bei deinem Assistenten ein.";
+const IDEAS = Object.freeze([
+  "Lass Hermes beim Zahnarzt einen Termin machen.",
+  "Lass Hermes beim Italiener für Samstag reservieren.",
+  "Lass Hermes fragen, ob mein Auto fertig ist.",
+]);
+const TITLES = Object.freeze({
+  "Hermes berichtet.": { calls: [CALL] },
+  "Hermes ist bereit.": { calls: [] },
+  "Willkommen bei Hermes.": { calls: [], numberStatus: "provisioning" },
+});
+const TALK_TIME = "Gesprächszeit übrig";
+const INCLUDED = 100;
+const HALF_LEFT = 53;
+const BREATHING_ROOM_PX = 8;
+const HEADING_TO_HOURGLASS_PX = 16;
+const ALIGNED_PX = 4;
+const PACKS = Object.freeze([{ id: "klein", minutes: 20, amountCents: 499, currency: "eur" }]);
+const having = (options) => ({ language }) => account({ language, ...options });
+
+const ideaBoxes = inPage(`(() => {
+  const ideas = [...document.querySelectorAll("main li")].filter((idea) => isShown(idea) && idea.querySelector("q"));
+  const footer = document.querySelector("footer").getBoundingClientRect();
+  return {
+    sentences: ideas.map((idea) => oneLine(idea.querySelector("q").innerText).replace(/^[„“"]|[“”"]$/g, "")),
+    boxes: ideas.map((idea) => { const { top, bottom } = idea.getBoundingClientRect(); return { top: Math.round(top), bottom: Math.round(bottom) }; }),
+    headLeftOfBubble: ideas.every((idea) => idea.querySelector("img").getBoundingClientRect().right <= idea.querySelector("q").getBoundingClientRect().left),
+    footerTop: Math.round(footer.top),
+    pageScrolls: document.documentElement.scrollHeight > innerHeight,
+  };
+})()`);
+
+const wingAndTitle = inPage(`(() => {
+  const wing = [...document.querySelectorAll("header img")].find((image) => isShown(image) && !image.closest("a, picture")).getBoundingClientRect();
+  const words = document.createRange();
+  words.selectNodeContents([...document.querySelectorAll("header h1")].find(isShown));
+  const lines = [...words.getClientRects()];
+  return {
+    wingMiddle: Math.round((wing.top + wing.bottom) / 2),
+    titleTop: Math.round(Math.min(...lines.map((line) => line.top))),
+    titleBottom: Math.round(Math.max(...lines.map((line) => line.bottom))),
+    roomBesideTitle: Math.round(wing.left - Math.max(...lines.map((line) => line.right))),
+  };
+})()`);
+
+const talkTimeCard = inPage(`(() => {
+  const cards = [...document.querySelectorAll("aside section")].filter(isShown);
+  const card = cards.find((one) => oneLine(one.innerText).includes(${JSON.stringify(TALK_TIME)}));
+  const beside = cards[cards.indexOf(card) + 1];
+  const heading = [...card.querySelectorAll("*")].find((one) => !one.children.length && oneLine(one.innerText) === ${JSON.stringify(TALK_TIME)}).getBoundingClientRect();
+  const glass = card.querySelector("svg").getBoundingClientRect();
+  const share = [...card.querySelectorAll("p")].find((one) => /^\\d+\\s?%$/.test(oneLine(one.innerText))).getBoundingClientRect();
+  return {
+    gapAboveHourglass: Math.round(glass.top - heading.bottom),
+    shareBelowMiddle: Math.round((share.top + share.bottom) / 2 - (glass.top + glass.bottom) / 2),
+    wider: Math.round(card.getBoundingClientRect().width - beside.getBoundingClientRect().width),
+  };
+})()`);
+
+const exampleBox = inPage(`(() => {
+  const sentence = [...document.querySelectorAll("main q")].find(isShown);
+  const bubble = sentence.parentElement.getBoundingClientRect();
+  const choice = [...sentence.closest("section").querySelectorAll("button")].filter(isShown).map((button) => button.getBoundingClientRect());
+  return {
+    height: Math.round(bubble.height),
+    emptyBelow: Math.round(document.querySelector("footer").getBoundingClientRect().top - bubble.bottom),
+    endsBesideChoice: Math.round(bubble.right - Math.max(...choice.map((button) => button.right))),
+    pageScrolls: document.documentElement.scrollHeight > innerHeight,
+  };
+})()`);
+
+const copyExample = `[...document.querySelectorAll("main q")].find((one) => one.checkVisibility() && one.innerText.includes(${JSON.stringify(EXAMPLE)})).parentElement.querySelector("button").click()`;
+
+async function withDashboard({ size, shown, scripts, ...options }, check) {
+  await withTab({ size, reply: having(options), beforeScripts: scripts }, async (tab) => {
+    await openPage(tab);
+    await lookWhen(tab, `„${shown}“ steht da`, textIsShown(shown));
+    await check(tab);
+  });
+}
+
+function stackedIdeaTests() {
+  for (const size of [MAC, LARGE_SCREEN, HALF_SCREEN]) {
+    test(`${size.width} × ${size.height} px: Unter einem einzigen Anruf stehen die drei Ideen untereinander, jede mit Kopf links und Sprechblase rechts`, async () => {
+      await withDashboard({ size, shown: IDEAS[0], calls: [CALL] }, async (tab) => {
+        const { sentences, boxes, headLeftOfBubble } = await tab.evaluate(ideaBoxes);
+        assert.deepEqual(sentences, IDEAS);
+        const [first, second, third] = boxes;
+        assert.ok(first.bottom <= second.top && second.bottom <= third.top, `Die Ideen stehen nicht untereinander: ${JSON.stringify(boxes)}`);
+        assert.ok(headLeftOfBubble, "Ein Kopf steht nicht links von seiner Sprechblase");
+      });
+    });
+  }
+
+  for (const [size, calls, under] of [
+    [MAC, [CALL], "einem Anruf"],
+    [LARGE_SCREEN, [CALL], "einem Anruf"],
+    [WIDE_WINDOW, THREE_CALLS, "drei Anrufen"],
+    [SMALL_NOTEBOOK, [CALL], "einem Anruf"],
+    [SMALL_NOTEBOOK, TWO_LONG_CALLS, "zwei Anrufen mit zweizeiligem Anliegen"],
+  ]) {
+    test(`${size.width} × ${size.height} px: Die Ideen füllen den Platz unter ${under} bis zum Fuß, ohne dass die Seite scrollt`, async () => {
+      await withDashboard({ size, shown: IDEAS[0], calls }, async (tab) => {
+        const { boxes, footerTop, pageScrolls } = await tab.evaluate(ideaBoxes);
+        const last = boxes.at(-1);
+        const emptyBelow = footerTop - last.bottom;
+        const oneBubble = last.bottom - last.top;
+        assert.ok(emptyBelow >= 0 && emptyBelow < oneBubble, `Unter der letzten Idee sind ${emptyBelow} px frei, eine Sprechblase ist ${oneBubble} px hoch`);
+        assert.equal(pageScrolls, false, "Die Seite scrollt");
+      });
+    });
+  }
+}
+
+function exampleTests() {
+  for (const size of [MAC, LARGE_SCREEN, SMALL_NOTEBOOK]) {
+    test(`${size.width} × ${size.height} px: Ohne Anrufe reicht der Beispielsatz bis vor den Fuß und endet rechts mit der Wahl darüber, ohne dass die Seite scrollt`, async () => {
+      await withDashboard({ size, shown: CONNECT_TITLE, calls: [] }, async (tab) => {
+        const { height, emptyBelow, endsBesideChoice, pageScrolls } = await tab.evaluate(exampleBox);
+        assert.ok(emptyBelow >= 0 && emptyBelow < height, `Unter der Sprechblase sind ${emptyBelow} px frei, sie ist ${height} px hoch`);
+        assert.equal(endsBesideChoice, 0, `Die Sprechblase endet ${endsBesideChoice} px neben der Wahl`);
+        assert.equal(pageScrolls, false, "Die Seite scrollt");
+      });
+    });
+  }
+
+  for (const size of [PHONE, MAC]) {
+    test(`${size.width} px: Ohne Anrufe legt „${COPY}“ genau den Beispielsatz in die Zwischenablage und sagt, was damit zu tun ist`, async () => {
+      await withDashboard({ size, shown: CONNECT_TITLE, calls: [], scripts: [CLIPBOARD_ALLOWED] }, async (tab) => {
+        await tab.evaluate(copyExample);
+        await tab.until("Die Seite sagt, dass der Satz in der Zwischenablage liegt", `document.body.textContent.includes(${JSON.stringify(COPIED_HINT)})`);
+        assert.deepEqual(await tab.evaluate("window.__kopiert"), [EXAMPLE]);
+      });
+    });
+  }
+}
+
+function wingTests() {
+  for (const size of [SMALL_NOTEBOOK, MAC, LARGE_SCREEN]) {
+    for (const [title, customer] of Object.entries(TITLES)) {
+      test(`${size.width} × ${size.height} px: Der Flügel schwebt auf Höhe von „${title}“ rechts daneben und berührt die Überschrift nicht`, async () => {
+        await withDashboard({ size, shown: title.split(" ").at(-1), ...customer }, async (tab) => {
+          const { wingMiddle, titleTop, titleBottom, roomBesideTitle } = await tab.evaluate(wingAndTitle);
+          assert.ok(wingMiddle > titleTop && wingMiddle < titleBottom, `Die Mitte des Flügels liegt bei ${wingMiddle} px, die Überschrift reicht von ${titleTop} bis ${titleBottom} px`);
+          assert.ok(roomBesideTitle >= BREATHING_ROOM_PX, `Zwischen Überschrift und Flügel sind ${roomBesideTitle} px, mindestens ${BREATHING_ROOM_PX} px sollen es sein`);
+        });
+      });
+    }
+  }
+}
+
+function talkTimeTests() {
+  for (const [size, left] of [[TALL_PHONE, HALF_LEFT], [PHONE, HALF_LEFT], [TALL_PHONE, INCLUDED], [PHONE, INCLUDED]]) {
+    test(`${size.width} × ${size.height} px, ${left} % übrig: Die Sanduhr beginnt gleich unter „${TALK_TIME}“, die Zahl steht auf ihrer halben Höhe, und die Karte ist so breit wie die daneben`, async () => {
+      await withDashboard({ size, shown: NUMBER_SHOWN, calls: [CALL], privateNumber: "+491701234567", includedMinutes: INCLUDED, remainingMinutes: left, minutePacks: { packs: PACKS } }, async (tab) => {
+        const { gapAboveHourglass, shareBelowMiddle, wider } = await tab.evaluate(talkTimeCard);
+        assert.ok(gapAboveHourglass <= HEADING_TO_HOURGLASS_PX, `Zwischen Überschrift und Sanduhr sind ${gapAboveHourglass} px frei, höchstens ${HEADING_TO_HOURGLASS_PX} px sollen es sein`);
+        assert.ok(Math.abs(shareBelowMiddle) <= ALIGNED_PX, `Die Zahl steht ${shareBelowMiddle} px unter der Mitte der Sanduhr, höchstens ${ALIGNED_PX} px Abweichung sollen es sein`);
+        assert.equal(wider, 0, "Die Karte mit der Gesprächszeit ist breiter als die Karte daneben");
+      });
+    });
+  }
+}
+
+describe("Neuer Kundenbereich /app: Sprechblasen, Flügel und Gesprächszeit füllen ihren Platz", { skip: SKIP }, () => {
+  before(startAccountSite);
+  after(stopAccountSite);
+
+  stackedIdeaTests();
+  exampleTests();
+  wingTests();
+  talkTimeTests();
+});

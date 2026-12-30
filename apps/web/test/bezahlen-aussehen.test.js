@@ -27,6 +27,9 @@ const TABLET_SIDEWAYS = Object.freeze({ width: 1024, height: 768 });
 const COMMON_PHONE = Object.freeze({ width: 390, height: 844 });
 const LANGUAGES = Object.freeze({ de: "de-DE", en: "en-US" });
 const HALF_SCREEN = Object.freeze({ width: 900, height: 1043 });
+const LARGE_WINDOW = Object.freeze({ width: 1800, height: 953 });
+const SMALLEST_PHONE = Object.freeze({ width: 360, height: 640 });
+const LINKS_BUTTONS_AND_LOGO = 3;
 const CENTRED_WITHIN_PX = 3;
 
 const LOGO_IN_HEAD_AND_FOOTER = 2;
@@ -297,8 +300,8 @@ describe("/app/bezahlen am Rechner: Die Schrift wächst mit dem Fenster, wird ab
   }
 });
 
-describe("/app/bezahlen am halben Bildschirm und am Handy: Der Fuß steht mittig wie im Kundenbereich", { skip: SKIP }, () => {
-  for (const [lang, size] of [["de", HALF_SCREEN], ["en", HALF_SCREEN], ["de", COMMON_PHONE], ["en", COMMON_PHONE]]) {
+describe("/app/bezahlen am Rechner, am halben Bildschirm und am Handy: Der Fuß steht mittig wie im Kundenbereich", { skip: SKIP }, () => {
+  for (const [lang, size] of [["de", LARGE_WINDOW], ["en", TABLET_SIDEWAYS], ["de", HALF_SCREEN], ["en", HALF_SCREEN], ["de", COMMON_PHONE], ["en", COMMON_PHONE]]) {
     test(`${nameOfSize(size)} (${lang}): Verweise, die zwei Knöpfe zum Kündigen und Widerrufen und die Marke stehen je Zeile mittig im schwarzen Balken`, { timeout: ZEITGRENZE_MS }, async () => {
       await visit({ size, browserLanguage: LANGUAGES[lang] }, async ({ tab }) => {
         await shownOrder(tab);
@@ -306,6 +309,16 @@ describe("/app/bezahlen am halben Bildschirm und am Handy: Der Fuß steht mittig
         const offCentre = lines.filter((line) => Math.abs(line.middle - size.width / HALF) > CENTRED_WITHIN_PX);
         assert.ok(lines.length > 1, `Im Fuß steht nur eine Zeile: ${JSON.stringify(lines)}`);
         assert.deepEqual(offCentre, [], `Mitte des Fensters bei ${size.width / HALF} px`);
+      });
+    });
+  }
+
+  for (const lang of ["de", "en"]) {
+    test(`${nameOfSize(SMALLEST_PHONE)} (${lang}): Die vier Verweise stehen in einer Zeile, darunter die zwei Knöpfe, darunter die Marke`, { timeout: ZEITGRENZE_MS }, async () => {
+      await visit({ size: SMALLEST_PHONE, browserLanguage: LANGUAGES[lang] }, async ({ tab }) => {
+        await shownOrder(tab);
+        const lines = await tab.evaluate(inTheCheckout("footerLines()"));
+        assert.equal(lines.length, LINKS_BUTTONS_AND_LOGO, `Im Fuß stehen diese Zeilen: ${lines.map(({ texts }) => texts).join(" | ")}`);
       });
     });
   }
