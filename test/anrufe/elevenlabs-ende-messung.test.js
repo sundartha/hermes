@@ -7,6 +7,7 @@ import { seedCall, seedState } from "../helpers.js";
 import { starteHermesAufPglite, warteBis } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { startEmpfaenger } from "../gemeinsam/otlp-empfaenger.js";
+import { exportNachJetzt } from "../gemeinsam/wartezeit-export.js";
 import { OTLP_MESSWERTE_TOKEN as TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
 
 const ZEITGRENZE_MS = 120_000;
@@ -177,8 +178,7 @@ test("EL-Ende S15: 0 s Dauer liefert weder Dauer noch Annahmezeit", { timeout: Z
   await mitAnbieter({ gespraeche, anrufe: [elAnruf("null", 5, { answeredAt: null })] }, async ({ srv, empfaenger }) => {
     await beendet(t, srv, "null");
     await endeExportBis(t, empfaenger);
-    const nachEnde = empfaenger.exporte.length;
-    await exportBis(t, empfaenger, () => (empfaenger.exporte.length >= nachEnde + 2 ? [true] : []));
+    await exportNachJetzt(t, empfaenger);
     assert.ok(empfaenger.exporte.every((e) => histogrammeVon(e, DAUER).length === 0 && histogrammeVon(e, ANNAHME).length === 0));
   });
 });
@@ -192,8 +192,7 @@ test("EL-Ende S16: laufendes Gespraech ohne Dauer, dann cancel_call: keine Dauer
     });
     assert.equal(abbruch.status, HTTP_OK);
     await endeExportBis(t, empfaenger);
-    const nachEnde = empfaenger.exporte.length;
-    await exportBis(t, empfaenger, () => (empfaenger.exporte.length >= nachEnde + 2 ? [true] : []));
+    await exportNachJetzt(t, empfaenger);
     assert.ok(empfaenger.exporte.every((e) => histogrammeVon(e, DAUER).length === 0 && histogrammeVon(e, ANNAHME).length === 0));
   });
 });

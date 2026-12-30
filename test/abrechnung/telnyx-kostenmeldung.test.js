@@ -5,7 +5,7 @@ import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { stoereDatenbank, sucheUeberAlleKunden } from "../gemeinsam/datenbank-stoerung.js";
 import { OTLP_MESSWERTE_TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
-import { metrikenVon, startEmpfaenger, wert } from "../gemeinsam/otlp-empfaenger.js";
+import { exporteAbJetzt, metrikenVon, startEmpfaenger, wert } from "../gemeinsam/otlp-empfaenger.js";
 import { makeTelnyxSigner, nowSeconds, seedCall, seedState } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 
@@ -165,11 +165,8 @@ function fehlendeTelnyxKosten(export_) {
 
 async function gezaehlteFehlende(t) {
   const { srv, empfaenger } = umgebung;
-  const nachLaufendemExport = empfaenger.exporte.length + 1;
-  const naechsterStand = () => {
-    const neue = empfaenger.exporte.slice(nachLaufendemExport);
-    return neue.map(fehlendeTelnyxKosten).find(Boolean);
-  };
+  const danachErfasste = exporteAbJetzt(empfaenger);
+  const naechsterStand = () => danachErfasste().map(fehlendeTelnyxKosten).find(Boolean);
   const stand = await srv.warteBis(t, naechsterStand, [empfaenger.ereignisse]);
   return stand.anzahl;
 }
