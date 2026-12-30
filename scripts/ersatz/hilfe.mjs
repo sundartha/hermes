@@ -59,11 +59,32 @@ const UMLEITUNG_BIS = 400;
 
 export const hermesAdresse = (umgebung) => (umgebung.HERMES_ADRESSE ?? "").replace(/\/+$/, "");
 
+const KEINE_ANTWORT = "keine";
+const fehlerJeAufruf = new Map();
+
+function zaehleFehlerVonHermes(pfadMitAbfrageteil, antwort) {
+  const [pfad] = pfadMitAbfrageteil.split("?");
+  const schluessel = `${antwort} ${pfad}`;
+  const anzahl = (fehlerJeAufruf.get(schluessel)?.anzahl ?? 0) + 1;
+  fehlerJeAufruf.set(schluessel, { pfad, antwort, anzahl });
+}
+
+export const fehlerVonHermes = () => [...fehlerJeAufruf.values()];
+
+async function frageHermes(adresse, optionen) {
+  const antwort = await fetch(adresse, optionen);
+  return { status: antwort.status, text: await antwort.text() };
+}
+
 export async function sendeAnHermesMitText(hermes, { pfad, kopf = {}, roh, fristMs = HERMES_FRIST_MS }) {
-  const antwort = await fetch(`${hermes}${pfad}`, { method: "POST", headers: kopf, body: roh, redirect: "manual", signal: AbortSignal.timeout(fristMs) });
-  const text = await antwort.text();
-  if (antwort.status >= UMLEITUNG_AB && antwort.status < UMLEITUNG_BIS) throw new Error(`Umleitung von Hermes (${antwort.status}) wird nicht verfolgt`);
-  return { status: antwort.status, text };
+  const anfrage = { method: "POST", headers: kopf, body: roh, redirect: "manual", signal: AbortSignal.timeout(fristMs) };
+  const { status, text } = await frageHermes(`${hermes}${pfad}`, anfrage).catch((fehler) => {
+    zaehleFehlerVonHermes(pfad, KEINE_ANTWORT);
+    throw fehler;
+  });
+  if (status >= HTTP_FEHLER) zaehleFehlerVonHermes(pfad, status);
+  if (status >= UMLEITUNG_AB && status < UMLEITUNG_BIS) throw new Error(`Umleitung von Hermes (${status}) wird nicht verfolgt`);
+  return { status, text };
 }
 
 export async function sendeAnHermes(hermes, optionen) {

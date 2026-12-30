@@ -71,6 +71,7 @@ export function erzeugeEingehend({ umgebung, hermes, elevenlabs, sendeSigniert }
     setTimeout(() => anrufe.delete(anruf.sid), BEHALTEN_MS).unref();
     const felder = { ...statusFelder(anruf, "completed"), CallDuration: String(sekunden) };
     await stelleZu(() => sendeFormular(STATUS_PFAD, felder)).catch(melde);
+    if (anruf.konversation) elevenlabs.meldeGespraech(anruf.konversation);
     const kosten = kostenFelder(anruf);
     await stelleZu(() => sendeFormular(STATUS_PFAD, kosten));
   }

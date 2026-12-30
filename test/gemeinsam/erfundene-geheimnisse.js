@@ -167,3 +167,4 @@ export const STRIPE_STARTBANNER_SCHLUESSEL = "sk_test_x";
 export const STRIPE_STARTBANNER_GEHEIMNIS = "whsec_test_x";
 export const ANTHROPIC_STARTBANNER_SCHLUESSEL = "sk-ant-kv-m0-secret-darf-nirgends-auftauchen";
 export const TELNYX_STARTBANNER_SCHLUESSEL = "kv-m0-telnyx-key-darf-nirgends-auftauchen";
+export const GITHUB_TOKEN_DER_UMGEBUNG = "github-token-der-umgebung-erfunden";

@@ -17,6 +17,7 @@ const HTTP_UNAUTHORIZED = 401;
 const LAST_BEGRUESSUNGSSATZ = "Ich rufe an, um einen Lasttest durchzuführen.";
 const HTTP_FORBIDDEN = 403;
 const HTTP_NOT_FOUND = 404;
+const HTTP_NICHT_VERFUEGBAR = 503;
 const INSTANZ_KOPF = "X-Hermes-Instanz";
 const ANRUF_FRIST_MS = 90000;
 const TAKT_S = 0.5;
@@ -31,6 +32,7 @@ const ablaufFehler = new Counter("ablauf_fehler");
 const abgelehnt = new Counter("abgelehnt");
 const gestartet = new Counter("anrufe_gestartet");
 const unklarGestartet = new Counter("anrufstarts_unklar");
+const antworten503 = new Counter("antworten_503");
 const beendet = new Counter("anrufe_beendet");
 const rueckfragen = new Counter("rueckfragen_beantwortet");
 const kundenwege = { bestandskunden: new Counter("kundenwege_bestandskunden"), neukunden: new Counter("kundenwege_neukunden") };
@@ -56,7 +58,7 @@ function szenarienFuerLauf() {
   if (konfig.nachschau) return { nachschau: nachschauSzenario(konfig.nachschau.length) };
   if (konfig.bestand) return { bestand: szenarioFuer(konfig.bestand) };
   if (konfig.kaeufer) return { kaeufer: kaeuferSzenario(konfig.kaeufer) };
-  return konfig.kundenweg === true ? kundenSzenarien(konfig.art, konfig.rate) : waehleSzenarien(SZENARIEN, konfig.szenarien);
+  return konfig.kundenweg === true ? kundenSzenarien(konfig.art, konfig.rate, konfig.gleichzeitigeKunden) : waehleSzenarien(SZENARIEN, konfig.szenarien);
 }
 
 const szenarien = szenarienFuerLauf();
@@ -68,6 +70,7 @@ export function setup() {
   abgelehnt.add(0);
   gestartet.add(0);
   unklarGestartet.add(0);
+  antworten503.add(0);
   beendet.add(0);
   rueckfragen.add(0);
 }
@@ -77,12 +80,19 @@ function anfrageAus({ methode = "POST", url, koerper = null, kopf, erwartet, ohn
   return [methode, url, koerper, { headers: kopf, redirects: 0, responseCallback: http.expectedStatuses(...[erwartet].flat()), ...inhalt }];
 }
 
+function zaehleAntwort(antwort) {
+  if (antwort.status === HTTP_NICHT_VERFUEGBAR) antworten503.add(1);
+}
+
 function sendenGleichzeitig(anfragen) {
-  return http.batch(anfragen.map(anfrageAus));
+  const antworten = http.batch(anfragen.map(anfrageAus));
+  antworten.forEach(zaehleAntwort);
+  return antworten;
 }
 
 function senden({ route, ...anfrage }) {
   const antwort = http.request(...anfrageAus(anfrage));
+  zaehleAntwort(antwort);
   if (route !== undefined) routen[route].add(antwort.timings.duration);
   return antwort;
 }

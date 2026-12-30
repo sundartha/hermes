@@ -1,4 +1,4 @@
-import { ECHTE_UHR } from "../../tools/deploy-weg/takt.mjs";
+import { abwarten, ECHTE_UHR } from "../../tools/deploy-weg/takt.mjs";
 import { RENDER_API_STANDARD, standardOderLoopback } from "../../tools/deploy-weg/einstellungen.mjs";
 import { renderKonto, renderZugang } from "../../tools/deploy-weg/netz.mjs";
 import { abbruch, STAGING_ADRESSE, STAGING_DIENST } from "./ziel.mjs";
@@ -95,11 +95,31 @@ export async function leseHealthz({ abfrage, basis }) {
   }
 }
 
+function leseAbschaltZeilen({ render, uhr }, abMs) {
+  return renderKonto(render).logs({
+    ownerId: render.ownerId,
+    resource: STAGING_DIENST,
+    text: LOG_SUCHE,
+    startTime: new Date(abMs).toISOString(),
+    endTime: new Date(uhr.jetzt()).toISOString(),
+  });
+}
+
 function zeitDer(zeilen, instanz, anfang) {
   const zeile = zeilen.find(
     ({ message, labels }) => String(message).startsWith(anfang) && labels?.some(({ name, value }) => name === "instance" && value === instanz),
   );
   return zeile === undefined ? undefined : Date.parse(zeile.timestamp);
+}
+
+export async function leseBeendet({ render, uhr }, instanzen, abMs) {
+  let beendet = instanzen.map((instanz) => ({ instanz, um: undefined }));
+  await abwarten({ uhr, taktMs: TAKT_MS, schutzgrenzeMs: LOG_FRIST_MS }, async () => {
+    const zeilen = (await leseAbschaltZeilen({ render, uhr }, abMs)) ?? [];
+    beendet = beendet.map(({ instanz, um }) => ({ instanz, um: um ?? zeitDer(zeilen, instanz, ZEILE_SIGTERM) }));
+    return beendet.every(({ um }) => um !== undefined) ? beendet : undefined;
+  });
+  return beendet;
 }
 
 async function sieheNach({ gesehen, neue, gruende }, { abfrage, basis, commit, uhr }) {
@@ -126,17 +146,10 @@ function umschaltSichtung({ plan, ausloesung }, neue) {
   return neue.find((um) => um >= ausloesung.um && um - ausloesung.um <= plan.umschaltenBisMs);
 }
 
-async function leseLogZeilen(wechsel, { neue }, { render, uhr }) {
+async function leseLogZeilen(wechsel, { neue }, mittel) {
   const sichtung = umschaltSichtung(wechsel, neue);
-  if (sichtung === undefined || uhr.jetzt() - sichtung > LOG_FRIST_MS) return wechsel.zeilen;
-  const zeilen = await renderKonto(render).logs({
-    ownerId: render.ownerId,
-    resource: STAGING_DIENST,
-    text: LOG_SUCHE,
-    startTime: new Date(wechsel.ausloesung.um).toISOString(),
-    endTime: new Date(uhr.jetzt()).toISOString(),
-  });
-  return zeilen ?? wechsel.zeilen;
+  if (sichtung === undefined || mittel.uhr.jetzt() - sichtung > LOG_FRIST_MS) return wechsel.zeilen;
+  return (await leseAbschaltZeilen(mittel, wechsel.ausloesung.um)) ?? wechsel.zeilen;
 }
 
 function abschaltzeiten({ ausloesung, zeilen }) {

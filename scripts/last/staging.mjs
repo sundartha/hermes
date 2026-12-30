@@ -111,7 +111,7 @@ export async function fuehreStagingLastlaufAus({
       if (art === ART_STRESS) {
         return laufeStufen({ fuehreAus: messeAus, k6Befehl, konfiguration, jetztMs });
       }
-      if (konfiguration.skalieren) return laufeSkalieren({ fuehreAus: messeAus, k6Befehl, konfiguration, jetztMs, render, uhr });
+      if (konfiguration.skalieren) return laufeSkalieren({ abfrage, ersatz, fuehreAus: messeAus, k6Befehl, konfiguration, grenzwerte, jetztMs, render, uhr });
       const lastlauf = () => messeAus(k6Befehl, { ...konfiguration, grenzwerte, aufrufkennung: `${jetztMs()}-${KURZLAUF_STUFE}` });
       if (plan !== undefined) {
         const { ergebnis, wechsel } = await mitInstanzwechseln(lastlauf, { plan, render, uhr, abfrage, basis, commit: werte.commit });

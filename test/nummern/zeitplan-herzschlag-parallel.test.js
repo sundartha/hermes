@@ -9,13 +9,8 @@ const MINUTE_MS = 60_000;
 const TAKT_MS = 15 * MINUTE_MS;
 const FRIST_MS = TAKT_MS + 15 * MINUTE_MS;
 const START_MS = Date.UTC(2026, 10, 1, 8, 5);
-const ABFRAGE_FRIST_MS = 2000;
 const ABFRAGE_DAUER_MS = 1000;
 const ZEITPLAENE = 16;
-
-async function bisTimerSteht() {
-  for (let i = 0; i < 50; i++) await new Promise((fertig) => setImmediate(fertig));
-}
 
 test("Herzschlag-Parallel: 16 Zeitplaene mit je 1 s Abfragedauer antworten vor der Frist und nennen nur die ueberfaelligen", { timeout: ZEITGRENZE_MS }, async (t) => {
   const clock = neueUhr();
@@ -38,21 +33,16 @@ test("Herzschlag-Parallel: 16 Zeitplaene mit je 1 s Abfragedauer antworten vor d
     ergebnis = liste;
     beantwortet.emit("aenderung");
   });
+  const quellen = [beantwortet, zustand.ankunft];
   try {
-    await bisTimerSteht();
+    await warteBis(t, { quellen }, () => zustand.wartende.length > 0);
     t.mock.timers.tick(ABFRAGE_DAUER_MS);
     zustand.freigeben();
-    await bisTimerSteht();
-    t.mock.timers.tick(ABFRAGE_FRIST_MS - ABFRAGE_DAUER_MS - 1);
-    await warteBis(t, { quellen: [beantwortet] }, () => ergebnis !== null);
-    assert.deepEqual(ergebnis, gescheitert);
+    await warteBis(t, { quellen }, () => ergebnis !== null || zustand.wartende.length > 0);
+    assert.deepEqual(ergebnis, gescheitert, "die Antwort steht nach einer Abfragedauer fest, ohne weitere Abfrage");
   } finally {
     zustand.verzoegert = false;
-    for (let i = 0; i < ZEITPLAENE * 3; i++) {
-      zustand.freigeben();
-      t.mock.timers.tick(ABFRAGE_DAUER_MS);
-      await bisTimerSteht();
-    }
+    zustand.freigeben();
     await antwort;
     t.mock.timers.reset();
   }

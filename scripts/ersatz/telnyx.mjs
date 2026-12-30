@@ -295,6 +295,7 @@ export function erzeugeTelnyx(umgebung, { elevenlabs, werte, gescheitertesAufleg
     anruf.aufgelegt.set(bein, Date.now());
     vergiss(anruf);
     await sendeEreignis(anruf, { bein, typ: "call.hangup" }).catch(meldeFehler);
+    elevenlabs.meldeGespraech(anruf.konversation);
     await sendeEreignis(anruf, { bein, typ: "call.cost", angaben: kostenAngaben(KOSTEN_USD[bein]) });
   }
 

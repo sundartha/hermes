@@ -1,7 +1,7 @@
 import { once } from "node:events";
 import { createServer } from "node:net";
 
-const ERSTER_PORT_OHNE_LINUX_VERGABE = 20_000;
+const ERSTER_PORT_UEBER_DEM_NACHBAU = 32_000;
 const LETZTER_PORT_OHNE_LINUX_VERGABE = 32_767;
 const RECHNER_IP = "127.0.0.1";
 const PLATZHALTER_FUER_ANDERE_TESTDATEIEN = "127.0.0.2";
@@ -28,7 +28,7 @@ async function istFrei(port) {
 }
 
 export async function mitReserviertemPort(arbeit) {
-  for (let port = ERSTER_PORT_OHNE_LINUX_VERGABE; port <= LETZTER_PORT_OHNE_LINUX_VERGABE; port += 1) {
+  for (let port = ERSTER_PORT_UEBER_DEM_NACHBAU; port <= LETZTER_PORT_OHNE_LINUX_VERGABE; port += 1) {
     const gibFrei = await lauscheFallsFrei(port, PLATZHALTER_FUER_ANDERE_TESTDATEIEN);
     if (!gibFrei) continue;
     try {
@@ -37,5 +37,5 @@ export async function mitReserviertemPort(arbeit) {
       await gibFrei();
     }
   }
-  throw new Error(`zwischen ${ERSTER_PORT_OHNE_LINUX_VERGABE} und ${LETZTER_PORT_OHNE_LINUX_VERGABE} ist auf ${RECHNER_IP} kein Port frei`);
+  throw new Error(`zwischen ${ERSTER_PORT_UEBER_DEM_NACHBAU} und ${LETZTER_PORT_OHNE_LINUX_VERGABE} ist auf ${RECHNER_IP} kein Port frei`);
 }

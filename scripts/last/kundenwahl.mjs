@@ -19,11 +19,14 @@ function neueVor(iteration) {
   return Math.floor((iteration * ANTEILE.neukundenProzent) / PROZENT);
 }
 
+export function waehleBestandskunde(nummerInGruppe, bestandskunden) {
+  const stelle = (bestandskunden.start + nummerInGruppe) % bestandAnzahl(bestandskunden);
+  return { istNeu: false, nummerInGruppe, bestandsnummer: bestandsnummerAn(bestandskunden, stelle) };
+}
+
 export function waehleKunde(iteration, bestandskunden) {
-  const anzahl = bestandAnzahl(bestandskunden);
-  if (anzahl === 0) return { istNeu: true, nummerInGruppe: iteration };
+  if (bestandAnzahl(bestandskunden) === 0) return { istNeu: true, nummerInGruppe: iteration };
   const neue = neueVor(iteration);
   if (neueVor(iteration + 1) > neue) return { istNeu: true, nummerInGruppe: neue };
-  const nummerInGruppe = iteration - neue;
-  return { istNeu: false, nummerInGruppe, bestandsnummer: bestandsnummerAn(bestandskunden, (bestandskunden.start + nummerInGruppe) % anzahl) };
+  return waehleBestandskunde(iteration - neue, bestandskunden);
 }
