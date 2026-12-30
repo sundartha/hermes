@@ -21,7 +21,7 @@ import {
   writeRegisteredDefinition,
 } from "../helpers/elevenlabs-gate-fixture.mjs";
 import { runPlayTtsProbe } from "../helpers/play-tts-stimm-probe.mjs";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
 const HTTP_OK = 200;
 const TMP_PREFIX = "elevenlabs-tts-modell-";
@@ -47,7 +47,7 @@ const umgebungMitTts = (tts, datei = "staging.json") => ({
 });
 
 async function startBricht(env, erwartet) {
-  const output = await starteHermesAufPglite({ env }).then(
+  const output = await starteHermesAufTestdatenbank({ env }).then(
     async (server) => {
       await server.stop();
       return `Dienst laeuft auf http://localhost:${server.port}`;
@@ -99,7 +99,7 @@ test("Start: ein unbekanntes TTS-Modell in produktion.json beendet den Dienst au
 });
 
 test("Start: ein Modell mit Tags und Tag-Liste laeuft", async () => {
-  const server = await starteHermesAufPglite({ env: umgebungMitTts({ model_id: MIT_TAGS, suggested_audio_tags: TAG_LISTE }) });
+  const server = await starteHermesAufTestdatenbank({ env: umgebungMitTts({ model_id: MIT_TAGS, suggested_audio_tags: TAG_LISTE }) });
   try {
     const antwort = await abrufMitFrist(`${server.localUrl}/healthz`);
     assert.equal(antwort.status, HTTP_OK);

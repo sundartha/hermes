@@ -3,7 +3,7 @@ import { after, before, test } from "node:test";
 
 import { NO_TENANT_SUBJECT, OAUTH_SUBJECT } from "../mcp-draht-pfade.js";
 import { readToolResult, seedCall, seedState, startIdp, toolCall } from "../helpers.js";
-import { starteHermesAufPglite, warteBis } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank, warteBis } from "../pg-helpers.js";
 import { PROBE_ZUGANG_SCHLUESSEL } from "./erfundene-geheimnisse.js";
 import { zaehlerWirft } from "./messung-wirft.js";
 import { metrikenVon, startEmpfaenger } from "./otlp-empfaenger.js";
@@ -21,7 +21,7 @@ const ERFUNDENE_NAMEN = Array.from({ length: 40 }, (_, nr) => `erfundenes_werkze
 async function starteWelt(zusatz = {}) {
   const empfaenger = await startEmpfaenger();
   const idp = await startIdp();
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     seed: seedState({ calls: [seedCall({ id: ANRUF, status: "completed", endedAt: "2026-12-29T10:00:00.000Z" })] }),
     env: {
       MCP_AUTH: "oauth",

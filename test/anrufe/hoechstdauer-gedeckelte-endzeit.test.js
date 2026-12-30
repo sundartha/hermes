@@ -1,7 +1,7 @@
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { gespraechVerbinden, vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { serverUhrUmgebung, stelleServerUhrVor } from "../helpers/server-uhr.mjs";
 
@@ -28,7 +28,7 @@ after(async () => {
 });
 
 async function starteHermes() {
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: { ...vorspannMandantenUmgebung([BOOTSTRAP_TENANT_ID]), ...serverUhrUmgebung(), FRISTEN_TAKT_MS: "40" },
   });
   gestartet.push(srv);

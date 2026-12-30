@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { LEERE_PREISLISTE } from "../gemeinsam/preisliste-saat.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import {
   anfragenNachDerPreisliste,
   PREISE_ALT,
@@ -21,7 +21,7 @@ const STUNDE_MS = 3_600_000;
 const TAG_MS = 24 * STUNDE_MS;
 
 async function starteHermes(t, env) {
-  const srv = await starteHermesAufPglite({ env, vorStart: LEERE_PREISLISTE });
+  const srv = await starteHermesAufTestdatenbank({ env, vorStart: LEERE_PREISLISTE });
   t.after(() => srv.stop());
   await srv.hintergrund.abwarten();
   await srv.hintergrund.anhalten();

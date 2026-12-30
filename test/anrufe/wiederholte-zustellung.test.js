@@ -6,7 +6,7 @@ import {
   makeTelnyxSigner,
   nowSeconds,
 } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
@@ -68,7 +68,7 @@ async function pruefeUnbelegtesProfil(srv, signer) {
 
 test("IE4-3/4/5: Wiederholungs-Antwort auf /voice/incoming - pfadgerecht je Kostenprofil", async (ctx) => {
   const signer = makeTelnyxSigner();
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: { SKIP_TWILIO_SIGNATURE_CHECK: "false", TELNYX_PUBLIC_KEY: signer.publicKeyBase64 },
     seed: seedState({
       calls: [

@@ -8,7 +8,7 @@ import { ELEVENLABS_INIT_PATH, INIT_TOKEN_HEADER } from "../../src/begriffe/anru
 import { INIT_ANTWORT } from "../../src/anrufe/routen/webhooks-elevenlabs-init.ts";
 import { LOCALES } from "../../src/i18n/locales.ts";
 import { EL_INBOUND_ACCESS_BOOT_ENV, OWNER_TEST_FIRST_NAME, OWNER_TEST_LAST_NAME, begruessungszeile, seedCall } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { INBOUND_FROM, INBOUND_TO, elInboundInitSpawnEnv, spawnSeedWartenderElCall } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
@@ -137,7 +137,7 @@ async function pruefeGespraechslage(ctx, srv) {
 }
 
 test("3303-Init-Outbound-Binding am echten Server", async (ctx) => {
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: { ...CONSULT_ENV, ...elInboundInitSpawnEnv(AGENT_ID), ELEVENLABS_TOOL_TOKEN: TOOL_TOKEN },
     seed: seedMitInbound(Object.values(CALLS)),
   });

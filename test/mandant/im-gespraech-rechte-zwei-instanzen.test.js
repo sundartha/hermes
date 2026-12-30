@@ -5,7 +5,7 @@ import { planProfileFor } from "../../src/begriffe/plans.ts";
 import { nowSeconds, seedCall, seedState } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
 const TENANT = "t_im_gespraech";
 const ZEITGRENZE_MS = 120_000;
@@ -56,7 +56,7 @@ function seed(rechte) {
 async function mitInstanzB(rechte, lauf) {
   let srv = null;
   try {
-    srv = await starteHermesAufPglite({ env: RECHTE_ENV, seed: seed(rechte) });
+    srv = await starteHermesAufTestdatenbank({ env: RECHTE_ENV, seed: seed(rechte) });
     await srv.leseSpeicher();
     return await lauf({ srv });
   } finally {

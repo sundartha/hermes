@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { seedState } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
@@ -120,7 +120,7 @@ for (const weg of WEGE)
         scheitertMit: fall.scheitertMit,
         erfolg: weg.erfolg,
       });
-      const srv = await starteHermesAufPglite({ env: weg.env(anbieter), seed: seedKunden(weg.kunden) });
+      const srv = await starteHermesAufTestdatenbank({ env: weg.env(anbieter), seed: seedKunden(weg.kunden) });
       try {
         await belegePlaetze(srv, weg.belegt);
         const fehlerNummer = weg.belegt + 1;

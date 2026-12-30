@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { BASE_ENV } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { maskRestrictedText } from "../../src/sperrdaten/restricted-data.ts";
 import { hashEmail, maskNumber, maskNumbersInText } from "../../src/utils/eingang.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
@@ -148,7 +148,7 @@ test("SG-13 jeder Logweg kommt maskiert an", { timeout: ZEITGRENZE_MS }, async (
 });
 
 test("SG-13 Server-Log enthält weder Nummer noch Token noch E-Mail im Klartext", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const srv = await starteHermesAufPglite();
+  const srv = await starteHermesAufTestdatenbank();
   try {
     const abgelehnt = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
       method: "POST",

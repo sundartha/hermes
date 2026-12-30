@@ -118,6 +118,12 @@ body:where(:has([data-fassung="desktop"])) > .borte {
   }
 }
 
+/* Unter dem Seitenende zeigt Safari hinter seiner Leiste die Farbe von body. Solange der Fuß im Bild ist (scripts/startseite/fuss.js),
+   ist es seine, sonst stünde ein weinroter Streifen unter dem schwarzen Fuß. Oben bleibt es die des Startbildschirms. */
+body.neu[data-am-fuss] {
+  background: var(--nacht);
+}
+
 /* Fuß: .fu-unten löst sich auf, damit Marke, Sprachwahl, Verweise und Kündigen in einem Raster liegen. */
 body:where(:has([data-fassung="desktop"])) > .fu {
   display: grid;

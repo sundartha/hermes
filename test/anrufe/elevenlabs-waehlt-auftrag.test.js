@@ -8,7 +8,7 @@ import { AGENT_DATEIEN, templatePlaceholderNames } from "../helpers/el-vorlage-v
 import { uhrAnhalten, uhrVorstellen } from "../helpers/test-uhr.js";
 import { mcpPost, readToolResult, seedCall, toolCall } from "../helpers.js";
 import { isoVor } from "../_iel-inbound-harness.js";
-import { BOOTSTRAP_TENANT_ID, starteHermesAufPgliteBisAbbruch } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufTestdatenbankBisAbbruch } from "../pg-helpers.js";
 import { NEUER_WEG, PRIVATE_NUMMER, starteHermes, WERKZEUG_GEHEIMNIS } from "./elevenlabs-waehlt-hermes.js";
 
 const ZEITGRENZE = { timeout: 120_000 };
@@ -181,7 +181,7 @@ test("Ohne OUTBOUND_WEG wählt Telnyx wie bisher, und ElevenLabs bekommt keinen 
 });
 
 test("Mit einem unbekannten Wert in OUTBOUND_WEG startet Hermes nicht und nennt die erlaubten Werte", ZEITGRENZE, async () => {
-  const { code, output } = await starteHermesAufPgliteBisAbbruch({ env: { OUTBOUND_WEG: "quatsch" } });
+  const { code, output } = await starteHermesAufTestdatenbankBisAbbruch({ env: { OUTBOUND_WEG: "quatsch" } });
 
   assert.equal(code, 1);
   assert.match(output, /OUTBOUND_WEG="quatsch" ist unbekannt \(gueltig: telnyx_vorspann\|elevenlabs\)/);

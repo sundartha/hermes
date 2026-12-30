@@ -15,6 +15,8 @@ import { wireSheet } from "./blatt.js";
 import { section } from "./sitzung.js";
 
 const SHOWN_AT_FIRST = 4;
+const SHOWN_ON_PHONE = 3;
+const PHONE = matchMedia("(max-width: 559.98px)");
 const STATUS_KEYS = Object.freeze({ failed: "konto.nichtZustande", cancelled: "konto.abgebrochen", active: "konto.laeuft" });
 const ANSWER_KEYS = Object.freeze({ agreed: "konto.zugesagt", declined: "konto.abgelehnt" });
 const HEADS = Object.freeze(["alexander", "aphrodite", "marcus", "napoleon", "socrates"]);
@@ -26,6 +28,7 @@ const byId = (id) => document.getElementById(id);
 const area = byId("kb-anrufe");
 const list = byId("kb-anrufliste");
 const more = byId("kb-mehr");
+const roll = byId("kb-anrufe-rolle");
 const sheet = byId("kb-anruf");
 const sheetTitle = byId("kb-anruf-titel");
 const sheetBody = byId("kb-anruf-rumpf");
@@ -185,9 +188,15 @@ function item(call) {
   return li;
 }
 
+function listScrollsInside() {
+  return getComputedStyle(roll).overflowY === "auto";
+}
+
 function applyVisibility() {
+  const everyCall = showAll || listScrollsInside();
+  const shownAtFirst = PHONE.matches ? SHOWN_ON_PHONE : SHOWN_AT_FIRST;
   for (const [index, entry] of [...list.children].entries()) {
-    entry.hidden = !showAll && index >= SHOWN_AT_FIRST && entry.dataset.id !== lastOpenedId;
+    entry.hidden = !everyCall && index >= shownAtFirst && entry.dataset.id !== lastOpenedId;
   }
   more.hidden = !list.querySelector(":scope > [hidden]");
 }
@@ -246,6 +255,8 @@ more.addEventListener("click", () => {
   applyVisibility();
   firstOlder?.querySelector(".kb-zeile").focus({ preventScroll: true });
 });
+
+addEventListener("resize", applyVisibility);
 
 sheet.addEventListener("close", () => {
   const id = openId;

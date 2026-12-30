@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { starteHermesAufPgliteBisAbbruch } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbankBisAbbruch } from "../pg-helpers.js";
 
 const GEHEIMER_PFAD = "geheimer-eingang-q7x9";
 const PROD_SAFE = {
@@ -17,7 +17,7 @@ const VERWORFEN = [
 
 for (const adresse of VERWORFEN) {
   test(`Produktion startet nicht mit verworfener Better-Stack-Adresse: ${adresse.replace(GEHEIMER_PFAD, "…")}`, async () => {
-    const { code, output } = await starteHermesAufPgliteBisAbbruch({
+    const { code, output } = await starteHermesAufTestdatenbankBisAbbruch({
       env: { ...PROD_SAFE, BETTERSTACK_ALERT_URL: adresse },
     });
     assert.equal(code, 1, `erwartet exit 1, Output:\n${output}`);

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { postTelnyxIncoming, postElRueckfall } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { kontingentSaat } from "./kontingent-saat.js";
 import { gesprocheneSaetze, inhaberVon } from "../helpers/gesprochene-saetze.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
@@ -39,7 +39,7 @@ function twoTenantSeed() {
 }
 
 test("Inbound-Greeting - Tenant A (Einstellung de) und Tenant B (Einstellung fr) sprechen englisch, die Einstellung wirkt nicht, und Umlaute im Namen kommen als UTF-8 an (ex E2E-02, Issue #5986 Kriterium 7)", async () => {
-  const srv = await starteHermesAufPglite({ seed: twoTenantSeed(), vorStart: KUNDEN_AKTIV });
+  const srv = await starteHermesAufTestdatenbank({ seed: twoTenantSeed(), vorStart: KUNDEN_AKTIV });
   try {
     const [resA, resB] = await Promise.all([
       postTelnyxIncoming(srv, { to: DID_A, callSid: "CAe2e02a" }),

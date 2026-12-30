@@ -10,7 +10,7 @@ import { saeeBestand } from "../gemeinsam/pglite-bestand.js";
 import { sprachcodeDerAnweisung } from "../helpers/sprachcode-der-anweisung.js";
 import { uebersetzungNachSchema } from "../helpers/uebersetzung-nach-schema.js";
 import { readToolResult, seedCall, seedState, startIdp, toolCall } from "../helpers.js";
-import { makePgTestStore, starteHermesAufPglite } from "../pg-helpers.js";
+import { makePgTestStore, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
 const ZEITGRENZE_MS = 180_000;
 const HTTP_OK = 200;
@@ -157,7 +157,7 @@ function bestand() {
 before(async () => {
   idp = await startIdp();
   modell = await starteAnbieterServer(behandle);
-  lage.srv = await starteHermesAufPglite({
+  lage.srv = await starteHermesAufTestdatenbank({
     env: {
       MCP_AUTH: "oauth",
       OAUTH_ISSUER_URL: idp.issuer,

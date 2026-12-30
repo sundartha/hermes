@@ -4,7 +4,7 @@ import { after, before, describe, it } from "node:test";
 import { vorspannMandanten } from "../gemeinsam/vorspann-fahrzeug.js";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 import { TELNYX_TEST_PEER_NUMBER, mcpPost, readToolResult, seedState, startIdp, toolCall } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
 const GRENZE = { timeout: 120_000 };
 const AUFTRAG = "Termin vereinbaren";
@@ -49,7 +49,7 @@ for (const { lage, kennung, env, faelle } of LAGEN)
     before(async () => {
       idp = await startIdp();
       const { tenants, profiles, numbers } = mandanten.saat;
-      srv = await starteHermesAufPglite({
+      srv = await starteHermesAufTestdatenbank({
         env: { MCP_AUTH: "oauth", OAUTH_ISSUER_URL: idp.issuer, MULTI_TENANT: "true", ...mandanten.env, ...env },
         seed: seedState({
           numbers,

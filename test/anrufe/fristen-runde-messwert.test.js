@@ -7,7 +7,7 @@ import { starteTelemetrie } from "../../src/utils/telemetrie.ts";
 import { halteDatenbankAn } from "../gemeinsam/datenbank-stoerung.js";
 import { OTLP_MESSWERTE_TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
 import { exporteAbJetzt, messwerte, startEmpfaenger, wert } from "../gemeinsam/otlp-empfaenger.js";
-import { starteHermesAufPglite, warteBis } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank, warteBis } from "../pg-helpers.js";
 
 const GRENZE = { timeout: 120_000 };
 const KENNZAHL = "hermes.deadline.round.max";
@@ -170,7 +170,7 @@ test("Fristen-Runde: am laufenden Hermes steigt der Messwert, solange die Datenb
   const empfaenger = await startEmpfaenger();
   let srv;
   try {
-    srv = await starteHermesAufPglite({
+    srv = await starteHermesAufTestdatenbank({
       env: { FRISTEN_TAKT_MS: "100", METRIKEN_OTLP_URL: empfaenger.url, METRIKEN_OTLP_TOKEN: OTLP_MESSWERTE_TOKEN, METRIKEN_INTERVALL_MS: "50" },
     });
     const neuerExport = (pruefung) => {

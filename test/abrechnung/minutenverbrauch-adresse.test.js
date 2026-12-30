@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { LEERE_PREISLISTE, leerePreisliste, preislisteSaat } from "../gemeinsam/preisliste-saat.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { KOPFZEILE, sendeGanz, starteTelnyxMitPreisliste } from "./preisliste-anbieter.js";
 
 const ZEITGRENZE = Object.freeze({ timeout: 120_000 });
@@ -53,7 +53,7 @@ async function speicherePreise(srv, preise) {
 }
 
 async function starteHermes(t, { env = { TELNYX_API_KEY: "" }, vorStart }) {
-  const srv = await starteHermesAufPglite({ env, vorStart });
+  const srv = await starteHermesAufTestdatenbank({ env, vorStart });
   t.after(() => srv.stop());
   await srv.hintergrund.abwarten();
   return srv;

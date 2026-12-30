@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { stoereDatenbank, sucheUeberAlleKunden } from "../gemeinsam/datenbank-stoerung.js";
 import { UHR_STEHT_AB_DEM_START } from "../gemeinsam/uhr-steht-ab-dem-start.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
 const ZEITGRENZE = Object.freeze({ timeout: 120_000 });
 const ALTER_ANRUF = [
@@ -13,7 +13,7 @@ const ALTER_ANRUF = [
 ].map((text) => ({ text, werte: [] }));
 
 async function serverMitAltemAnruf(t) {
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: { RETENTION_DAYS: "30", ...UHR_STEHT_AB_DEM_START },
     vorStart: ALTER_ANRUF,
   });

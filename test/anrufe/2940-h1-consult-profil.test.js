@@ -7,7 +7,7 @@ import {
   makePgStoreMitSperre,
   oeffneFassadeAufPglite,
   pgliteAlsRolleOhneSuperuser,
-  starteHermesAufPglite,
+  starteHermesAufTestdatenbank,
 } from "../pg-helpers.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
@@ -36,7 +36,7 @@ const seedMit = (profil) =>
   });
 
 async function mitServer(seed, run) {
-  const srv = await starteHermesAufPglite({ env: ENV, seed });
+  const srv = await starteHermesAufTestdatenbank({ env: ENV, seed });
   try {
     return await run(srv);
   } finally {

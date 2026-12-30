@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mcpPost, readToolResult } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
 const HTTP_OK = 200;
 const ANZEIGENAME = "Hermes";
@@ -20,7 +20,7 @@ const INITIALIZE_BODY = {
 };
 
 async function initializeServerInfo() {
-  const srv = await starteHermesAufPglite();
+  const srv = await starteHermesAufTestdatenbank();
   try {
     const res = await mcpPost(`${srv.localUrl}/mcp`, null, INITIALIZE_BODY);
     assert.equal(res.status, HTTP_OK);

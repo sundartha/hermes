@@ -8,7 +8,7 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mitGespraech, starteFertigeGespraeche } from "../gemeinsam/fertige-gespraeche.js";
 import { initInhaltFuer, vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { elInboundInitSpawnEnv, initBindungsKoerper, spawnSeedWartenderElCall } from "../_iel-inbound-harness.js";
-import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { starteGelingendesZusammenfassungsModell } from "../helpers/zusammenfassungs-modell.js";
 import { transkriptGeschlossen } from "../anrufe/transkript-protokoll.js";
 
@@ -42,7 +42,7 @@ const zusammenfassungenAufA = (srv, erlaubt) =>
   srv.sql("UPDATE settings SET allow_summaries = $2 WHERE tenant_id = $1", [TENANT, erlaubt]);
 
 async function mitInstanzB({ env, seed, vorStart = stammdatenVorDemStart(ALT) }, lauf) {
-  const srv = await starteHermesAufPglite({ env, seed, vorStart });
+  const srv = await starteHermesAufTestdatenbank({ env, seed, vorStart });
   try {
     await srv.leseSpeicher();
     return await lauf(srv);

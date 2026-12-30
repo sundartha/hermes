@@ -70,10 +70,22 @@ export async function tabUntil(tab, name, hasFocus) {
   assert.fail(`„${name}“ ist mit der Tabulatortaste nicht erreichbar`);
 }
 
+export async function wheelDownOver(tab, { left, right, top, bottom }) {
+  await tab.cdp("Input.dispatchMouseEvent", { type: "mouseWheel", ...pointAt(HALFWAY * (left + right), HALFWAY * (top + bottom)), deltaX: 0, deltaY: WHEEL_DOWN });
+}
+
 export async function assertPageScrolls(tab) {
   await tab.evaluate("scrollTo(0, 0)");
-  await tab.cdp("Input.dispatchMouseEvent", { type: "mouseWheel", ...pointAt(HALFWAY * PHONE.width, HALFWAY * PHONE.height), deltaX: 0, deltaY: WHEEL_DOWN });
+  await wheelDownOver(tab, { left: 0, right: PHONE.width, top: 0, bottom: PHONE.height });
   await tab.until("Die Seite lässt sich wieder scrollen", "scrollY > 0");
+}
+
+export async function assertCallListScrolls(tab, name) {
+  const row = `callRow(${JSON.stringify(name)})`;
+  const before = await tab.evaluate(inPage(`boxOf(${row})`));
+  await wheelDownOver(tab, before);
+  await tab.until("Die Liste der Anrufe lässt sich wieder scrollen", inPage(`${row}.getBoundingClientRect().top < ${before.top}`));
+  assert.equal(await tab.evaluate("scrollY"), 0, "Statt der Liste der Anrufe hat sich die ganze Seite bewegt");
 }
 
 export async function assertAtBottom(tab, message) {

@@ -13,7 +13,7 @@ import {
 } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
 
 const HTTP_OK = 200;
@@ -94,7 +94,7 @@ const VORSPANN_ENV = Object.freeze({
 });
 
 async function withVorspann(options, run) {
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: { ...VORSPANN_ENV, ...options.env },
     seed: options.seed,
     ownerNumber: options.ownerNumber,

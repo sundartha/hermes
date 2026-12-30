@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import http from "node:http";
 import test from "node:test";
-import { starteHermesAufPglite, warteBis } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank, warteBis } from "../pg-helpers.js";
 import { abrufMitFrist, mitAntwortfrist } from "./antwortfrist.mjs";
 import { warteAuf } from "./instanz-ausgabe.js";
 
@@ -26,7 +26,7 @@ function abbrechbareAnfrage(srv) {
 }
 
 test("B3: eine vom Client abgebrochene Anfrage haelt den Stopp nicht bis zur Teilfrist auf", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const srv = await starteHermesAufPglite({ env: { SHUTDOWN_DRAIN_TIMEOUT_MS: String(TEILFRIST_MS) } });
+  const srv = await starteHermesAufTestdatenbank({ env: { SHUTDOWN_DRAIN_TIMEOUT_MS: String(TEILFRIST_MS) } });
   t.after(() => {
     if (srv.child.exitCode === null) srv.child.kill("SIGKILL");
   });

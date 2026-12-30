@@ -6,7 +6,7 @@ import { starteAnbieterServer } from "../gemeinsam/anbieter-attrappe.mjs";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { EL_OUTBOUND_BOOT_ENV, seedState } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
 const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
@@ -53,7 +53,7 @@ const NUTZUNG_SQL = "SELECT input_tokens::int AS eingabe FROM usage WHERE tenant
 
 async function mitHermes(lauf) {
   const seed = seedState({ tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: "Jonas Beispiel" }] });
-  const srv = await starteHermesAufPglite({ seed, env: UMGEBUNG });
+  const srv = await starteHermesAufTestdatenbank({ seed, env: UMGEBUNG });
   try {
     return await lauf(srv);
   } finally {

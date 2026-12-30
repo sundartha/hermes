@@ -14,7 +14,7 @@ import {
   PFLICHT_SCHLUESSEL_GESETZT,
   PFLICHT_UMGEBUNG_GESETZT,
 } from "../helpers/pflicht-umgebung.js";
-import { starteHermesAufPglite, starteHermesAufPgliteBisAbbruch } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank, starteHermesAufTestdatenbankBisAbbruch } from "../pg-helpers.js";
 
 const ZEITGRENZE_MS = 120_000;
 const KUERZESTER_VERRATENER_TEIL = 8;
@@ -105,7 +105,7 @@ function verrateneTeile(ausgabe, werte) {
 }
 
 async function ausgabeNachStart(env) {
-  const srv = await starteHermesAufPglite({ env });
+  const srv = await starteHermesAufTestdatenbank({ env });
   try {
     return srv.stdout;
   } finally {
@@ -139,7 +139,7 @@ for (const [umgebungName, pflichtnamen] of Object.entries(PFLICHT_JE_UMGEBUNG)) 
 for (const [umgebungName, name] of Object.entries(ABBRUCH_JE_UMGEBUNG)) {
   test(`Start ${umgebungName} mit leerem ${name}: Hermes endet mit Exit 1, nennt den Namen und verrät keinen Wert`, { timeout: ZEITGRENZE_MS }, async () => {
     const env = { ...UMGEBUNGEN[umgebungName], [name]: "" };
-    const { code, output } = await starteHermesAufPgliteBisAbbruch({ env });
+    const { code, output } = await starteHermesAufTestdatenbankBisAbbruch({ env });
     assert.equal(code, 1, `erwartet: ohne ${name} endet der Start in ${umgebungName} mit Exit 1, Ausgabe:\n${output}`);
     assert.ok(output.includes(name), `erwartet: die Ausgabe nennt ${name}, Ausgabe:\n${output}`);
     const uebrigeWerte = Object.keys(PFLICHT_SCHLUESSEL_GESETZT).map((schluessel) => env[schluessel]);

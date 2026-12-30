@@ -8,7 +8,7 @@ import {
   OWNER_TEST_FIRST_NAME,
   seedState,
 } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { pruefeUhrVorAnrufstart, vorspannMandanten } from "./vorspann-fahrzeug.js";
@@ -107,7 +107,7 @@ const umgebung = {};
 before(async () => {
   umgebung.mandanten = vorspannMandanten({ kennung: "waehlen", anzahl: MANDANTEN_ANZAHL, angaben: { ownerName: "Jonas Beispiel", firstName: OWNER_TEST_FIRST_NAME } });
   umgebung.attrappe = await starteAttrappe();
-  umgebung.srv = await starteHermesAufPglite({
+  umgebung.srv = await starteHermesAufTestdatenbank({
     env: {
       ...elInboundInitSpawnEnv(AGENT_ID),
       ...umgebung.mandanten.env,

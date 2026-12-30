@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { seedCall, seedState } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
-import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { starteAbbrechendeAttrappe, vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
 import { isoVor } from "../_iel-inbound-harness.js";
 
@@ -38,7 +38,7 @@ let alleLaender;
 let nurUs;
 
 async function starte(attrappe, { laender, env = {}, ...rest }) {
-  const start = starteHermesAufPglite({ env: { ...attrappe.env, ALLOWED_COUNTRY_CODES: laender, ...env }, ...rest });
+  const start = starteHermesAufTestdatenbank({ env: { ...attrappe.env, ALLOWED_COUNTRY_CODES: laender, ...env }, ...rest });
   aufraeumen.push(() => start.then((srv) => srv.stop(), () => undefined));
   return start;
 }

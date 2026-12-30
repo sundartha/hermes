@@ -9,7 +9,7 @@ import { SUPPORTED_LANGUAGES } from "../../src/i18n/locales.ts";
 import { seedState, startIdp, mcpPost, toolCall, readToolResult, PLAN_PRICE_BOOT_ENV, stdioServerTransport } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
-import { starteHermesAufPglite, starteHermesAufPgliteMitNutzungsereignissen } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank, starteHermesAufTestdatenbankMitNutzungsereignissen } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
@@ -60,7 +60,7 @@ test("Ablehnungstexte: fuer den abgeschafften Zahlungs-Halt billing_hold gibt es
 });
 
 test("T3 (Draht HTTP /mcp, Legacy/Bootstrap): OUTBOUND_FROZEN liefert bei franzoesischem Auftrag den neutralen englischen Text, kein Env-Name", async () => {
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: { OUTBOUND_FROZEN: "true" },
   });
   try {
@@ -148,7 +148,7 @@ function t4MinutesExhaustedSeed() {
 
 test("T4 (Draht HTTP /mcp, OAuth, echtes Minuten-Gate): erschoepfte Plan-Minuten -> isError mit dem Tabellentext, REST 402 reason=minutes, kein Call", async () => {
   const idp = await startIdp();
-  const srv = await starteHermesAufPgliteMitNutzungsereignissen({
+  const srv = await starteHermesAufTestdatenbankMitNutzungsereignissen({
     env: {
       ...PLAN_PRICE_BOOT_ENV,
       MULTI_TENANT: "true",
@@ -196,7 +196,7 @@ test("T4 (Draht HTTP /mcp, OAuth, echtes Minuten-Gate): erschoepfte Plan-Minuten
 });
 
 test("S1 (REST): ein reiner 400-Formfehler (fehlendes Pflichtfeld) traegt KEIN reason-Feld", async () => {
-  const srv = await starteHermesAufPglite();
+  const srv = await starteHermesAufTestdatenbank();
   try {
     const res = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
       method: "POST",
@@ -447,7 +447,7 @@ const ANRUF_NICHT_GEFUNDEN =
   "No call with this ID was found for your account. list_calls shows the recent calls.";
 
 test("get_call_result mit unbekannter ID: ueber /mcp (Sitzungssprache de) und ueber stdio derselbe englische Text", async () => {
-  const srv = await starteHermesAufPglite();
+  const srv = await starteHermesAufTestdatenbank();
   try {
     const res = await mcpPost(`${srv.localUrl}/mcp`, null, toolCall("get_call_result", { call_id: UNBEKANNTE_ANRUF_ID, language: "de" }));
     const ueberHttp = await readToolResult(res);

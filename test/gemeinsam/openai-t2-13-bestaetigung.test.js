@@ -2,14 +2,14 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { stdioServerTransport } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { vorspannMandantenUmgebung } from "./vorspann-fahrzeug.js";
 
 const TARGET = "+4915112340099";
 const OBJECTIVE = "Termin vereinbaren";
 
 test("(h) stdio (echter Kindprozess): place_call Rundlauf ueber einen echten tools/call", async () => {
-  const gateway = await starteHermesAufPglite({
+  const gateway = await starteHermesAufTestdatenbank({
     env: {
       ...vorspannMandantenUmgebung([BOOTSTRAP_TENANT_ID]),
       ALLOWED_COUNTRY_CODES: "*",

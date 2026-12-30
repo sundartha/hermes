@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { seedState } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
@@ -70,7 +70,7 @@ test("Anrufstart: mit TELNYX_PLAETZE=3 und Reserve 0 werden 3 Anrufe gewaehlt, d
   };
   let srv = null;
   try {
-    srv = await starteHermesAufPglite({ env, seed: seedKunden() });
+    srv = await starteHermesAufTestdatenbank({ env, seed: seedKunden() });
     for (let index = 0; index < TELNYX_PLAETZE; index += 1) {
       const antwort = await rufeAn(srv, index, zielVon(index));
       assert.equal(antwort.status, HTTP_OK, JSON.stringify([index, antwort.body]));

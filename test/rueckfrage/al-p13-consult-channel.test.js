@@ -16,7 +16,7 @@ const QUESTIONS = ["Wie heisst der Hund?", "Ab wann darf der Termin sein?"];
 const UMGEBUNG = Object.freeze({ CONSULT_ENABLED: "true", ASSISTANT_CONTEXT_ENABLED: "true" });
 
 await importNachUmgebung(UMGEBUNG);
-const { oeffneFassadeAufPglite, starteHermesAufPglite } = await import("../pg-helpers.js");
+const { oeffneFassadeAufPglite, starteHermesAufTestdatenbank } = await import("../pg-helpers.js");
 const { db: datenbank } = await oeffneFassadeAufPglite();
 
 let ops;
@@ -731,7 +731,7 @@ test("6759 K15: expireOpenConsults liefert den Anruf, laesst die offene Rueckfra
 });
 
 test("AL-P13-34: Kanal aus -> Consult-Routen 404, Bestands-Routen unberuehrt", async () => {
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: { CONSULT_ENABLED: "false" },
     seed: seedState({ calls: [seedCall({ id: CALL_ID, status: "completed", endedAt: new Date().toISOString() })] }),
   });

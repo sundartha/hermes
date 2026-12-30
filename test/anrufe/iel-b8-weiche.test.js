@@ -50,7 +50,7 @@ import {
 } from ".././helpers.js";
 import { CONV_ID, INBOUND_FROM, INBOUND_TO, isoVor, seedInboundElCall, seedWartenderElCall, starteAnbieterAttrappe } from ".././_iel-inbound-harness.js";
 import { abrufMitFrist } from ".././gemeinsam/antwortfrist.mjs";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { setzeFrist } from "../gemeinsam/frist-setzen.js";
 import { sprachcodeNachVorgabe, textDerAnweisung } from "../helpers/sprachcode-der-anweisung.js";
 import { MEHRERE_MANDANTEN_ENV, nummerAnKundenOhneRestminuten } from "../helpers/kunde-ohne-restminuten.js";
@@ -287,7 +287,7 @@ const zeilenMit = (srv, marke) => srv.stdout.split(marke).length - EINMAL;
 const bindungsTokenAus = (texml) => texml.match(new RegExp(`${EL_CALL_BINDING_SIP_HEADER}=([0-9a-f]{32})`))[1];
 
 async function mitServer({ env = {}, seed }, run) {
-  const srv = await starteHermesAufPglite({ env, seed });
+  const srv = await starteHermesAufTestdatenbank({ env, seed });
   try {
     return await run(srv);
   } finally {
@@ -538,7 +538,7 @@ async function anrufSpaltenSetzen(srv, t, spalten) {
 }
 
 async function mitNeustart({ env, vorbereiten, bearbeiten = async () => {} }, run) {
-  let srv = await starteHermesAufPglite({ env, seed: seedWithTelnyxNumber() });
+  let srv = await starteHermesAufTestdatenbank({ env, seed: seedWithTelnyxNumber() });
   try {
     await vorbereiten(srv);
     srv = await srv.neustart();

@@ -1,7 +1,7 @@
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { seedState } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { starteAbbrechendeAttrappe, vorspannSeedNummer } from "./vorspann-fahrzeug.js";
@@ -52,7 +52,7 @@ const outboundCalls = async (srv) =>
   (await srv.leseSpeicher()).calls.filter((c) => c.direction === "outbound" && c.to === TO);
 
 test("Flag an: Tenant MIT ownerName passiert das Identitaets-Gate (erreicht Originate, offline 500)", async () => {
-  const srv = await starteHermesAufPglite({ env: FLAG_ON, seed: seedIdentity("Alice Anwender") });
+  const srv = await starteHermesAufTestdatenbank({ env: FLAG_ON, seed: seedIdentity("Alice Anwender") });
   try {
     const res = await placeCall(srv, SUB_A);
     assert.equal(
@@ -69,7 +69,7 @@ test("Flag an: Tenant MIT ownerName passiert das Identitaets-Gate (erreicht Orig
 });
 
 test("Flag an: Tenant OHNE ownerName -> 403 keine_identitaet, KEIN Call (fail-closed)", async () => {
-  const srv = await starteHermesAufPglite({ env: FLAG_ON, seed: seedIdentity(null) });
+  const srv = await starteHermesAufTestdatenbank({ env: FLAG_ON, seed: seedIdentity(null) });
   try {
     const res = await placeCall(srv, SUB_A);
     assert.equal(res.status, 403, "kein registrierter Auftraggeber-Name -> Reject");

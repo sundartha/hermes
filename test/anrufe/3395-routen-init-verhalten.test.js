@@ -11,7 +11,7 @@ import {
   istInitWebhookAnfrage,
 } from "../../src/anrufe/routen/webhooks-elevenlabs-init.ts";
 import { EL_INBOUND_ACCESS_BOOT_ENV, begruessungszeile, seedCall } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { INBOUND_TO, elInboundInitSpawnEnv, spawnSeedWartenderElCall } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
@@ -51,7 +51,7 @@ function seed() {
 }
 
 async function mitServer(run) {
-  const srv = await starteHermesAufPglite({ env: elInboundInitSpawnEnv(AGENT_ID), seed: seed() });
+  const srv = await starteHermesAufTestdatenbank({ env: elInboundInitSpawnEnv(AGENT_ID), seed: seed() });
   try {
     return await run(srv);
   } finally {

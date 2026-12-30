@@ -4,7 +4,7 @@ import http from "node:http";
 import { EventEmitter } from "node:events";
 
 import { OWNER_TEST_FIRST_NAME, VORSPANN_MESS_UHR_SCHRITT_MS, makeTelnyxSigner, nowSeconds, seedState, vorspannMessUhrUmgebung } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
 import { calleeVon, elVon, meldePfad } from "../anrufe/el-bein-attrappe.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
@@ -88,7 +88,7 @@ before(async () => {
     TELNYX_PUBLIC_KEY: umgebung.signer.publicKeyBase64,
     PUBLIC_URL: "https://agent.test",
   };
-  umgebung.srv = await starteHermesAufPglite({ env, seed: seedState(umgebung.mandanten.saat) });
+  umgebung.srv = await starteHermesAufTestdatenbank({ env, seed: seedState(umgebung.mandanten.saat) });
 });
 
 beforeEach(() => {

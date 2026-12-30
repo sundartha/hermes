@@ -7,7 +7,7 @@ import { isoVor } from "../_iel-inbound-harness.js";
 import { ANRUF_ANLEGEN_SQL } from "../anrufe/transkript-lauf-hilfen.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { seedState } from "../helpers.js";
-import { starteHermesAufPgliteMitNutzungsereignissen } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbankMitNutzungsereignissen } from "../pg-helpers.js";
 
 const GRENZE = { timeout: 120_000 };
 const HTTP_OK = 200;
@@ -19,7 +19,7 @@ const ANDERE_INSTANZ = "andere-instanz";
 let srv;
 
 before(async () => {
-  srv = await starteHermesAufPgliteMitNutzungsereignissen({
+  srv = await starteHermesAufTestdatenbankMitNutzungsereignissen({
     env: { MINUTEN_STARTER: "30" },
     seed: {
       ...seedState({

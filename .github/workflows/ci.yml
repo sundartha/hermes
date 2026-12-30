@@ -441,9 +441,14 @@ jobs:
         if: github.event_name == 'pull_request' && !inputs.hermes_ref
         run: git diff --quiet HEAD^1 -- src || echo "geaendert=ja" >> "$GITHUB_OUTPUT"
 
+      - name: TypeScript und Widgets vorab umwandeln
+        if: ${{ !inputs.hermes_ref }}
+        run: node tools/vorab-bauen.mjs
+
       - name: Tests
         if: ${{ !inputs.hermes_ref }}
         env:
+          NODE_OPTIONS: --import=${{ github.workspace }}/tools/vorab-laden.mjs
           DATEIEN: ${{ toJSON(fromJSON(needs.verteilung.outputs.verteilung)[strategy.job-index]) }}
           TESTDAUER_DATEI: dauer-${{ matrix.teil }}.json
           TESTABDECKUNG_DATEI: ${{ steps.src.outputs.geaendert && format('abdeckung-{0}.json', matrix.teil) || '' }}

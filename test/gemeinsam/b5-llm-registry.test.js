@@ -10,7 +10,7 @@ import { rohwerteLlm } from "../../src/konfiguration/rohwerte-llm.ts";
 import { umgebungMit } from "../../src/konfiguration/umgebung.ts";
 import { LLM_SCHLUESSEL_BEISPIEL } from "./erfundene-geheimnisse.js";
 import { OPENAI_KOMPATIBEL } from "./openai-anbieter.js";
-import { starteHermesAufPglite, starteHermesAufPgliteBisAbbruch } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank, starteHermesAufTestdatenbankBisAbbruch } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const { withConfig, withConfigOverrides } = makeConfigOverrides(config);
@@ -138,7 +138,7 @@ test("B5-P1: das punktweise Maximum ueber ALLE Staffeln ist je Rate identisch zu
 });
 
 test("B5-R4: der entfallene Wert LLM_PROVIDER=deepseek verweigert den Boot mit genanntem Wert - kein stiller Fallback", async () => {
-  const { code, output } = await starteHermesAufPgliteBisAbbruch({ env: { LLM_PROVIDER: "deepseek" } });
+  const { code, output } = await starteHermesAufTestdatenbankBisAbbruch({ env: { LLM_PROVIDER: "deepseek" } });
   assert.equal(code, 1);
   assert.match(output, /Boot wird verweigert/);
   assert.match(output, /LLM_PROVIDER="deepseek" ist unbekannt \(gueltig: anthropic\|openai-kompatibel\)/);
@@ -146,13 +146,13 @@ test("B5-R4: der entfallene Wert LLM_PROVIDER=deepseek verweigert den Boot mit g
 });
 
 test("Ein ungültiger Preis in LLM_PRICES verhindert den Start, und die Meldung nennt Einstellung und Eintrag", async () => {
-  const { code, output } = await starteHermesAufPgliteBisAbbruch({ env: { LLM_PRICES: "modell-a=billig/0.30" } });
+  const { code, output } = await starteHermesAufTestdatenbankBisAbbruch({ env: { LLM_PRICES: "modell-a=billig/0.30" } });
   assert.equal(code, 1, `erwartet Exit 1, Ausgabe:\n${output}`);
   assert.match(output, /LLM_PRICES.*modell-a=billig\/0\.30/);
 });
 
 test("B5-R5: Gegenprobe - mit gueltigem LLM_PROVIDER startet derselbe Dienst (sonst belegt R4 nur, dass nie etwas startet)", async () => {
-  const srv = await starteHermesAufPglite({ env: { LLM_PROVIDER: "anthropic" } });
+  const srv = await starteHermesAufTestdatenbank({ env: { LLM_PROVIDER: "anthropic" } });
   try {
     const res = await abrufMitFrist(`${srv.localUrl}/healthz`);
     assert.equal(res.status, 200);
@@ -174,7 +174,7 @@ const ALTE_ERSATZANBIETER_WERTE = [
 
 for (const [fall, alteWerte] of ALTE_ERSATZANBIETER_WERTE) {
   test(`#8649: der Dienst startet, auch wenn bei Render noch alte Werte stehen - ${fall}`, async () => {
-    const srv = await starteHermesAufPglite({ env: { LLM_PROVIDER: "anthropic", ...alteWerte } });
+    const srv = await starteHermesAufTestdatenbank({ env: { LLM_PROVIDER: "anthropic", ...alteWerte } });
     try {
       const res = await abrufMitFrist(`${srv.localUrl}/healthz`);
       assert.equal(res.status, 200);
@@ -185,7 +185,7 @@ for (const [fall, alteWerte] of ALTE_ERSATZANBIETER_WERTE) {
 }
 
 test("B5-R6: openai-kompatibel ohne Adresse, Schluessel und Modell verweigert den Boot und nennt alle drei Einstellungen", async () => {
-  const { code, output } = await starteHermesAufPgliteBisAbbruch({
+  const { code, output } = await starteHermesAufTestdatenbankBisAbbruch({
     env: { LLM_PROVIDER: "openai-kompatibel", LLM_BASE_URL: "", LLM_API_KEY: "", LLM_MODEL: "" },
   });
   assert.equal(code, 1);
@@ -195,7 +195,7 @@ test("B5-R6: openai-kompatibel ohne Adresse, Schluessel und Modell verweigert de
 });
 
 test("B5-R8: ohne LLM_PROVIDER gilt anthropic, und ein leerer ANTHROPIC_API_KEY verweigert den Boot", async () => {
-  const { code, output } = await starteHermesAufPgliteBisAbbruch({
+  const { code, output } = await starteHermesAufTestdatenbankBisAbbruch({
     env: { LLM_PROVIDER: undefined, ANTHROPIC_API_KEY: "" },
   });
   assert.equal(code, 1);
@@ -203,7 +203,7 @@ test("B5-R8: ohne LLM_PROVIDER gilt anthropic, und ein leerer ANTHROPIC_API_KEY 
 });
 
 test("B5-R7: der Anbieterwechsel ist eine reine Env-Operation - der Dienst startet ohne ANTHROPIC_API_KEY und hat Preise", async () => {
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: {
       ANTHROPIC_API_KEY: "",
       LLM_PROVIDER: "openai-kompatibel",

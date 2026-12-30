@@ -20,7 +20,7 @@ import { zweiProzesseAnAdresse } from "../gemeinsam/zwei-prozesse-an-adresse.js"
 import { signiertSenden } from "../helpers/stripe-meldung-senden.js";
 import { antworteMit, starteEmpfaenger } from "../last/ersatz-starten.js";
 import { meldeBeiHermesAn } from "../last/kundenweg-gegen-ersatz.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { KUENDIGUNG, RUECKNAHME, VERTRAG, starterAbo } from "./kundenmail-ablauf.js";
 
 const GRENZE = { timeout: 120_000 };
@@ -82,7 +82,7 @@ const MAILS_SQL = "SELECT tenant_id AS kunde, angelegt_at AS angelegt FROM kunde
 
 async function starteHermes(t) {
   const { nachbau, vorfaelle, env } = await starteDienste(t);
-  const srv = await starteHermesAufPglite({ env });
+  const srv = await starteHermesAufTestdatenbank({ env });
   t.after(() => srv.stop());
   await verlangeEingestelltenKunden(srv.sql, ["kundenmail"]);
   await srv.hintergrund.anhalten();

@@ -4,7 +4,7 @@ import crypto from "node:crypto";
 import http from "node:http";
 import { once } from "node:events";
 import { seedState, mcpPost, toolCall, readToolResult } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { stripeKundeVerarbeitet } from "../gemeinsam/stripe-kunden-warteschlange.js";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
@@ -65,7 +65,7 @@ test("Kriterium 8: Kopie zahlung_offen oder beendet lehnt den Anruf mit Grund ab
 test("Kriterium 8: place_call über MCP lehnt bei Kopie zahlung_offen ab, kein Anruf entsteht", async () => {
   const env = { ...BASIS_ENV, ...vorspannMandantenUmgebung([BOOTSTRAP_TENANT_ID]), MULTI_TENANT: "false" };
   const seed = seedState({ tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: "Jonas Beispiel" }] });
-  const srv = await starteHermesAufPglite({ env, seed });
+  const srv = await starteHermesAufTestdatenbank({ env, seed });
   try {
     await kopieSetzen(srv, BOOTSTRAP_TENANT_ID, "zahlung_offen");
     const ergebnis = await readToolResult(

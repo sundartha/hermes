@@ -61,7 +61,7 @@ Object.assign(config.auth, {
 const speicher = await import("../../src/store/eingang.js").then(oeffneSpeicherAn);
 const { buildApp } = await import("../../src/app.js");
 const pool = hauptPoolAus(pools);
-const { starteHermesAufPglite } = await import("../pg-helpers.js");
+const { starteHermesAufTestdatenbank } = await import("../pg-helpers.js");
 
 after(() => fs.rmSync(DATENORDNER, { recursive: true, force: true }));
 
@@ -115,7 +115,7 @@ test("Statusroute: Datenbank antwortet -> 200 mit datenbank true und commit, no-
 });
 
 test("Statusroute: der gestartete Server meldet mit Schluessel 200, datenbank true und den Commit aus RENDER_GIT_COMMIT", async (t) => {
-  const server = await starteHermesAufPglite({ env: { HERMES_STATUS_TOKEN: SCHLUESSEL, RENDER_GIT_COMMIT: COMMIT, RENDER_INSTANCE_ID: INSTANZ } });
+  const server = await starteHermesAufTestdatenbank({ env: { HERMES_STATUS_TOKEN: SCHLUESSEL, RENDER_GIT_COMMIT: COMMIT, RENDER_INSTANCE_ID: INSTANZ } });
   t.after(() => server.stop());
   pruefeZustand(await abrufen(server.localUrl), HTTP_OK, true);
 });

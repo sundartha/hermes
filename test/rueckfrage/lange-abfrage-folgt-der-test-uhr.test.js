@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { seedCall, seedState } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { uhrAnhalten, uhrVorstellen } from "../helpers/test-uhr.js";
 
@@ -43,7 +43,7 @@ const beendeterAnruf = () =>
   });
 
 async function mitServer(seed, ablauf) {
-  const srv = await starteHermesAufPglite({ env: RUECKFRAGE_ENV, seed });
+  const srv = await starteHermesAufTestdatenbank({ env: RUECKFRAGE_ENV, seed });
   try {
     return await ablauf(srv);
   } finally {

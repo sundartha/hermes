@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { BOOTSTRAP_TENANT_ID, KYC_LEVEL } from "../../src/begriffe/mandant.ts";
 import { PROVIDER } from "../../src/begriffe/nummern-vergabe.ts";
-import { makePgTestStore, starteHermesAufPglite } from "../pg-helpers.js";
+import { makePgTestStore, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const E164 = "+15005550006";
@@ -64,7 +64,7 @@ test("Boot-Gate: aktive Nummer eines BELIEBIGEN Tenants (nicht Bootstrap) -> Boo
       { id: "num_x", e164: E164, tenantId: "t_x", provider: "telnyx", status: "active", providerNumberId: null },
     ],
   };
-  const srv = await starteHermesAufPglite({ seed, ownerNumber: null });
+  const srv = await starteHermesAufTestdatenbank({ seed, ownerNumber: null });
   try {
     const res = await abrufMitFrist(`${srv.localUrl}/healthz`);
     assert.equal(res.status, 200, "beliebiger Tenant mit aktiver Nummer -> Boot gruen");

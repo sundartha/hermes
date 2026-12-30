@@ -3,7 +3,7 @@ import { EventEmitter } from "node:events";
 import test from "node:test";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { seedState, EL_OUTBOUND_BOOT_ENV } from "../helpers.js";
 import { elVon, setzeVorAuflegenHaken } from "./el-bein-attrappe.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
@@ -102,7 +102,7 @@ async function assertWartet(srv, nummer) {
 
 async function aufDemElWeg(t, { env = {}, seed }, lauf) {
   const kunden = Array.from({ length: KUNDEN }, (_, index) => kundeVon(index));
-  const srv = await starteHermesAufPglite({ env: { ...EL_ENV, ...vorspannMandantenUmgebung(kunden), ...env }, seed });
+  const srv = await starteHermesAufTestdatenbank({ env: { ...EL_ENV, ...vorspannMandantenUmgebung(kunden), ...env }, seed });
   const auflegen = new EventEmitter();
   setzeVorAuflegenHaken(async () => auflegen.emit("aenderung", "auflegen"));
   t.after(() => setzeVorAuflegenHaken(async () => {}));

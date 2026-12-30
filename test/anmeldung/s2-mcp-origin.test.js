@@ -13,7 +13,7 @@ import {
   mcpCorsOrigin,
 } from "../../src/utils/middleware.ts";
 import { angekuendigterOriginFindings, kanonischeAudience } from "../../src/konfiguration/boot-guard.ts";
-import { starteHermesAufPglite, starteHermesAufPgliteBisAbbruch } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank, starteHermesAufTestdatenbankBisAbbruch } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const ZEITGRENZE_MS = 120_000;
@@ -49,7 +49,7 @@ let tokenMitListe;
 let legacyMitListe;
 
 async function starte(env) {
-  const start = starteHermesAufPglite({ env });
+  const start = starteHermesAufTestdatenbank({ env });
   aufraeumen.push(() => start.then((srv) => srv.stop(), () => undefined));
   return start;
 }
@@ -370,7 +370,7 @@ test("E5-H15: Notventil MCP_ORIGIN_ENFORCE=false loest die Wache, schreibt keine
 });
 
 test("E5-B03: MCP_ALLOWED_ORIGINS ohne Schema -> Boot-Refusal, Wert nicht im Output", async () => {
-  const { code, output } = await starteHermesAufPgliteBisAbbruch({
+  const { code, output } = await starteHermesAufTestdatenbankBisAbbruch({
     env: { MCP_ALLOWED_ORIGINS: "agent.test" },
   });
   assert.equal(code, 1);

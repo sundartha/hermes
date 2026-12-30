@@ -11,7 +11,7 @@ import { mitGespraech, starteFertigeGespraeche } from "../gemeinsam/fertige-gesp
 import { starteErfolgreicheAttrappe } from "../gemeinsam/vorspann-fahrzeug.js";
 import { uebersetzungNachSchema } from "../helpers/uebersetzung-nach-schema.js";
 import { TELNYX_TEST_SIGNATURE_HEADERS, placeCall, seedCall, seedLaufenderAnruf, seedState, seedWithTelnyxNumber } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
 const ZEITGRENZE_MS = 240_000;
 const HTTP_OK = 200;
@@ -84,7 +84,7 @@ let gespraeche;
 let hermes;
 
 const starteHermes = (modell, env) =>
-  starteHermesAufPglite({
+  starteHermesAufTestdatenbank({
     seed: {
       ...seedState({ ...seedWithTelnyxNumber(), calls: [...GESPRAECHE.map(laufend), fertig] }),
       settings: { [BOOTSTRAP_TENANT_ID]: { allowSummaries: true } },

@@ -4,7 +4,7 @@ import test from "node:test";
 
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { placeCall, seedState, TELNYX_TEST_OWNER_NUMBER } from "../helpers.js";
-import { starteHermesAufPglite, starteHermesAufPgliteBisAbbruch } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank, starteHermesAufTestdatenbankBisAbbruch } from "../pg-helpers.js";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
 
@@ -17,7 +17,7 @@ const umgebungsFunde = ({ configFatalErrors }) =>
   configFatalErrors().filter((meldung) => meldung.includes(UMGEBUNG_VAR));
 
 test("EL-UMGEBUNG d: ein unbekannter Wert fuer ELEVENLABS_ENVIRONMENT verweigert den Start und nennt die Einstellung", async () => {
-  const { code, output } = await starteHermesAufPgliteBisAbbruch({
+  const { code, output } = await starteHermesAufTestdatenbankBisAbbruch({
     env: { ELEVENLABS_ENVIRONMENT: "Staging" },
   });
 
@@ -55,7 +55,7 @@ test("EL-UMGEBUNG e: config.js liest ELEVENLABS_ENVIRONMENT und meldet nur unbek
 });
 
 async function vorspannInitMit(env) {
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: {
       ELEVENLABS_OUTBOUND_ENABLED: "true",
       ELEVENLABS_RESULT_POLL_MS: "60000",

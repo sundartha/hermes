@@ -11,7 +11,7 @@ import { sperrAenderungen } from "../gemeinsam/sperr-aenderungen.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { UHR_STEHT_AB_DEM_START } from "../gemeinsam/uhr-steht-ab-dem-start.js";
 import { seedState } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
 const ZEITGRENZE = Object.freeze({ timeout: 120_000 });
 const MINUTE_MS = 60_000;
@@ -50,7 +50,7 @@ test("Liefert ElevenLabs die Nummernliste nicht, zählt /healthz die Prüfung 1 
     res.writeHead(antworteMitListe ? 200 : 503, { "content-type": "application/json" }).end(JSON.stringify(antworteMitListe ? [eintrag(1)] : { detail: "gestört" }));
   };
   const { umgebung } = await starteNummernkonto(t, { beantworteListe });
-  const srv = await starteHermesAufPglite({ env: { ...umgebung, ...UHR_STEHT_AB_DEM_START }, seed: seedState({ numbers: [nummer(1)] }) });
+  const srv = await starteHermesAufTestdatenbank({ env: { ...umgebung, ...UHR_STEHT_AB_DEM_START }, seed: seedState({ numbers: [nummer(1)] }) });
   t.after(() => srv.stop());
   const ueberfaellige = async () => (await (await abrufMitFrist(`${srv.localUrl}/healthz`)).json()).zeitplaeneUeberfaellig;
   await srv.hintergrund.anhalten();

@@ -3,7 +3,7 @@ import http from "node:http";
 import { after, before, test } from "node:test";
 
 import { OWNER_TEST_FIRST_NAME, OWNER_TEST_LAST_NAME, mcpPost, readRpcMessage, seedState, toolCall } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
 
@@ -75,7 +75,7 @@ after(async () => {
 });
 
 function starteHermes() {
-  return starteHermesAufPglite({
+  return starteHermesAufTestdatenbank({
     env: {
       ELEVENLABS_OUTBOUND_ENABLED: "true",
       ELEVENLABS_OUTBOUND_UEBER_TELNYX: "true",
@@ -208,7 +208,7 @@ test("Begrüßungssatz außerhalb der Formgrenze: HTTP 400 mit Hinweis auf openi
 test("Begrüßungssatz außerhalb der Formgrenze wird vor den Sicherheits-Gates abgelehnt: kein Gate protokolliert eine Ablehnung", { timeout: ZEITGRENZE_MS }, async (t) => {
   const fremdeNummer = "+4915112345678";
   const gateAblehnungen = (stdout) => stdout.match(/\[audit\] place_call_denied .*grund=frozen/g)?.length ?? 0;
-  const srv = await starteHermesAufPglite({ env: { OUTBOUND_FROZEN: "true" } });
+  const srv = await starteHermesAufTestdatenbank({ env: { OUTBOUND_FROZEN: "true" } });
   try {
     const post = (koerper) =>
       abrufMitFrist(`${srv.localUrl}/api/calls`, {

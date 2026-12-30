@@ -21,7 +21,7 @@ import {
   seedCall,
   seedState,
 } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 const HTTP_OK = 200;
@@ -118,7 +118,7 @@ async function mitServer({ env, seed }, lauf) {
     KENNUNG,
     WAHL_MANDANTEN.map(({ id }) => id),
   );
-  const srv = await starteHermesAufPglite({ env: { ...anbieter.env, ...env(anbieter.env) }, seed });
+  const srv = await starteHermesAufTestdatenbank({ env: { ...anbieter.env, ...env(anbieter.env) }, seed });
   try {
     await lauf({ srv, anfragen });
   } finally {

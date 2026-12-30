@@ -5,7 +5,7 @@ import { BREVO_ABO_MESSUNG_SCHLUESSEL, WEB_SITZUNGS_GEHEIMNIS } from "../gemeins
 import { warteAuf } from "../gemeinsam/instanz-ausgabe.js";
 import { starteNachbau } from "../gemeinsam/nachbau.js";
 import { liesHtml } from "../helpers/mail-html.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
 const WIDERRUF_PFAD = "/api/widerruf";
 export const RUECKGAENGIG_PFAD = "/api/widerruf/rueckgaengig";
@@ -33,7 +33,7 @@ export const angaben = (abweichend = {}) => ({
 });
 
 export async function starteHermesMitUhr(env, vorStart = []) {
-  const srv = await starteHermesAufPglite({ vorStart, env: { ...LOGIN_UMGEBUNG, ...env } });
+  const srv = await starteHermesAufTestdatenbank({ vorStart, env: { ...LOGIN_UMGEBUNG, ...env } });
   try {
     await srv.uhr.stellen(EINGANG_ISO);
   } catch (fehler) {

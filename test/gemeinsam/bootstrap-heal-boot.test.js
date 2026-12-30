@@ -2,7 +2,7 @@ import { test } from "node:test";
 import { mock, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { seedCall, seedState } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID, neueHermesDatenbank, starteHermesAufPglite, starteHermesAufPgliteBisAbbruch } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, neueHermesDatenbank, starteHermesAufTestdatenbank, starteHermesAufTestdatenbankBisAbbruch } from "../pg-helpers.js";
 import { poolAufPglite } from "../abrechnung/server-mit-testdatenbank.js";
 import { config } from "../../src/config.ts";
 import { pgSpeicherKonfiguration } from "./pg-start-umgebung.js";
@@ -19,7 +19,7 @@ const BOOTSTRAP_ENV = Object.freeze({
 const E164_LOG_LEAK = /\+1500/;
 
 test("leerer Store + gesetzte Deploy-Parameter: der Boot heilt sich selbst (kein preDeploy noetig)", async () => {
-  const srv = await starteHermesAufPglite({ ownerNumber: null, env: BOOTSTRAP_ENV });
+  const srv = await starteHermesAufTestdatenbank({ ownerNumber: null, env: BOOTSTRAP_ENV });
   try {
     const res = await abrufMitFrist(`${srv.localUrl}/healthz`);
     assert.equal(res.status, 200, "nach der Heilung muss der Dienst normal laufen");
@@ -34,7 +34,7 @@ test("leerer Store + gesetzte Deploy-Parameter: der Boot heilt sich selbst (kein
 });
 
 test("die Heilung laeuft genau einmal: ein zweiter Boot auf derselben Ablage schweigt", async () => {
-  const first = await starteHermesAufPglite({ ownerNumber: null, env: BOOTSTRAP_ENV });
+  const first = await starteHermesAufTestdatenbank({ ownerNumber: null, env: BOOTSTRAP_ENV });
   const second = await first.neustart();
   try {
     const res = await abrufMitFrist(`${second.localUrl}/healthz`);
@@ -46,7 +46,7 @@ test("die Heilung laeuft genau einmal: ein zweiter Boot auf derselben Ablage sch
 });
 
 test("gelebter Store ohne aktive Nummer wird NICHT geheilt (Proliferations-Schutz)", async () => {
-  const { code, output } = await starteHermesAufPgliteBisAbbruch({
+  const { code, output } = await starteHermesAufTestdatenbankBisAbbruch({
     seed: seedState({ calls: [seedCall()] }),
     ownerNumber: null,
     env: BOOTSTRAP_ENV,

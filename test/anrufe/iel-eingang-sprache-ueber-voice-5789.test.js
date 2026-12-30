@@ -6,7 +6,7 @@ import { LOCALES } from "../../src/i18n/locales.ts";
 import { ELEVENLABS_INIT_PATH, INIT_TOKEN_HEADER } from "../../src/begriffe/anrufe.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { EL_INBOUND_ACCESS_BOOT_ENV, TELNYX_TEST_TENANT_NUMBER, postTelnyxIncoming, seedWithTelnyxNumber } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const HTTP_OK = 200;
@@ -27,7 +27,7 @@ function seedMitKontoDe() {
 }
 
 async function starte({ mitNeustart }) {
-  const srv = await starteHermesAufPglite({ env: ENV, seed: seedMitKontoDe() });
+  const srv = await starteHermesAufTestdatenbank({ env: ENV, seed: seedMitKontoDe() });
   if (!mitNeustart) return srv;
   return srv.neustart();
 }

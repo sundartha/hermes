@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { makeConfigOverrides } from "../helpers.js";
-import { starteHermesAufPglite, warteBis } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank, warteBis } from "../pg-helpers.js";
 import { prodEnv, warteschlangeAus } from "../prod-env.js";
 import { starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
 import { config } from "../../src/config.ts";
@@ -69,7 +69,7 @@ async function mitServer(starte, umgebung, lauf) {
 const anbieterJePunkt = (punkte) => punkte.map((p) => p.attributes.map((a) => `${a.key}=${a.value.stringValue}`).join(","));
 
 test("Serverstart: der Export enthaelt Leitungsbelegung und Kapazitaet je Anbieter ohne weiteres Label", { timeout: ZEITGRENZE_MS }, async (t) => {
-  await mitServer((env) => starteHermesAufPglite({ env }), {}, async ({ exportMitAllen }) => {
+  await mitServer((env) => starteHermesAufTestdatenbank({ env }), {}, async ({ exportMitAllen }) => {
     const werte = await exportMitAllen(t, ["hermes.lines.occupied", "hermes.lines.capacity"]);
     for (const name of ["hermes.lines.occupied", "hermes.lines.capacity"]) {
       assert.deepEqual(anbieterJePunkt(werte[name].punkte).sort(), ANBIETER.map((a) => `anbieter=${a}`));
@@ -78,14 +78,14 @@ test("Serverstart: der Export enthaelt Leitungsbelegung und Kapazitaet je Anbiet
 });
 
 test("Serverstart: der Export enthält die Anrufe des Tages je Richtung und Ergebnis, ohne dass der Betreiber etwas einrichtet", { timeout: ZEITGRENZE_MS }, async (t) => {
-  await mitServer((env) => starteHermesAufPglite({ env }), {}, async ({ exportMitAllen }) => {
+  await mitServer((env) => starteHermesAufTestdatenbank({ env }), {}, async ({ exportMitAllen }) => {
     const werte = await exportMitAllen(t, ["hermes.today.calls"]);
     assert.equal(werte["hermes.today.calls"].punkte.length, 22, "zwei Richtungen mal elf Ergebnisse");
   });
 });
 
 test("Serverstart: der Export enthält belegte Datenbankverbindungen, ihre Grenze und das Alter der ältesten offenen Transaktion, ohne dass der Betreiber etwas einrichtet", { timeout: ZEITGRENZE_MS }, async (t) => {
-  await mitServer((env) => starteHermesAufPglite({ env }), {}, async ({ exportMitAllen }) => {
+  await mitServer((env) => starteHermesAufTestdatenbank({ env }), {}, async ({ exportMitAllen }) => {
     const namen = ["hermes.db.connections.used", "hermes.db.connections.limit", "hermes.db.transaction.oldest_age"];
     const werte = await exportMitAllen(t, namen);
     assert.deepEqual(namen.map((name) => anbieterJePunkt(werte[name].punkte)), [[""], [""], [""]], "je Messwert genau ein Wert ohne Merkmal");

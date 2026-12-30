@@ -10,7 +10,7 @@ import { ausgelieferteWidgets } from "../gemeinsam/hilfe-7235-widgets.js";
 import { fachNachDemErgebnis } from "../helpers/anrufkarte-ergebniszeile.js";
 import { sprachcodeNachVorgabe, textDerAnweisung } from "../helpers/sprachcode-der-anweisung.js";
 import { mcpPost, readToolResult, seedCall, seedState, toolCall, seedLaufenderAnruf } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
 const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
@@ -55,7 +55,7 @@ before(async (t) => {
     transcript: AUF_BAND,
   }));
   gespraeche = await starteFertigeGespraeche([laufend]);
-  srv = await starteHermesAufPglite({
+  srv = await starteHermesAufTestdatenbank({
     env: {
       ...gespraeche.env,
       WORLD_DEFAULT_LANGUAGE_ENABLED: "false",

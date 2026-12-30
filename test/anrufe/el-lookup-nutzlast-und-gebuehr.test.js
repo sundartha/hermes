@@ -2,7 +2,7 @@ import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import { seedState, seedCall } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { vorspannMandanten } from "../gemeinsam/vorspann-fahrzeug.js";
 
@@ -113,7 +113,7 @@ async function startExaFake() {
 }
 
 const starteHermes = (env = {}) =>
-  starteHermesAufPglite({
+  starteHermesAufTestdatenbank({
     env: { ...LOOKUP_ON_ENV, EXA_API_BASE: exa.url, ...env },
     seed: { ...seedState({ ...mandanten.saat, calls: anrufe }), usage: verbrauch },
   });

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { seedState, seedCall } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { anrufOhneMandantAbgelehnt, anrufMitMandantAnlegen } from "../helpers/anruf-ohne-mandant.js";
 
 const SUB_OWNER = "sub-owner",
@@ -88,7 +88,7 @@ const getJsonAs = async (srv, idpSub, path) => {
 const ids = (list) => list.map((item) => item.id);
 
 test("I5 /api/state ist tenant-gescoped: jede Identitaet sieht NUR ihre eigenen Daten", async () => {
-  const srv = await starteHermesAufPglite({ env: { MULTI_TENANT: "true" }, seed: seedTwoTenants() });
+  const srv = await starteHermesAufTestdatenbank({ env: { MULTI_TENANT: "true" }, seed: seedTwoTenants() });
   try {
     const { body: owner } = await getJsonAs(srv, SUB_OWNER, "/api/state");
     const { body: bodyB } = await getJsonAs(srv, SUB_B, "/api/state");
@@ -113,7 +113,7 @@ test("I5 /api/state ist tenant-gescoped: jede Identitaet sieht NUR ihre eigenen 
 });
 
 test("I5 /api/state agent-Block ist tenant-gescoped + fail-closed (Nummer/Owner/ownerNumber)", async () => {
-  const srv = await starteHermesAufPglite({ env: { MULTI_TENANT: "true" }, seed: seedTwoTenants() });
+  const srv = await starteHermesAufTestdatenbank({ env: { MULTI_TENANT: "true" }, seed: seedTwoTenants() });
   try {
     const { body: owner } = await getJsonAs(srv, SUB_OWNER, "/api/state");
     const { body: bodyB } = await getJsonAs(srv, SUB_B, "/api/state");
@@ -137,7 +137,7 @@ test("I5 /api/state agent-Block ist tenant-gescoped + fail-closed (Nummer/Owner/
 });
 
 test("I5 /api/calls/:id ist tenant-gescoped: fremder Call -> 404 (nicht 403), beide id-Achsen", async () => {
-  const srv = await starteHermesAufPglite({ env: { MULTI_TENANT: "true" }, seed: seedTwoTenants() });
+  const srv = await starteHermesAufTestdatenbank({ env: { MULTI_TENANT: "true" }, seed: seedTwoTenants() });
   try {
     assert.equal(
       (await getJsonAs(srv, SUB_OWNER, "/api/calls/call_owner")).status,
@@ -169,7 +169,7 @@ test("E4-Bestand: Legacy-Call OHNE tenantId ist fuer niemanden sichtbar (/api/st
     ],
   });
 
-  const srv = await starteHermesAufPglite({ seed });
+  const srv = await starteHermesAufTestdatenbank({ seed });
   try {
     await anrufOhneMandantAbgelehnt(srv, "call_legacy");
     const { body } = await getJsonAs(srv, SUB_OWNER, "/api/state");

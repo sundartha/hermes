@@ -9,7 +9,7 @@ import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 import { alleUhrenAnhalten, zeitVergeht } from "../helpers/test-uhr.js";
 import { TELNYX_TEST_OWNER_NUMBER, mcpPost, readToolResult, toolCall } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { starteAttrappe } from "./attrappen-server.js";
 import { calleeVon, elVon, hebeAb, makeTelnyxSigner, neueAnrufNummer, vorspannUmgebung } from "./el-bein-attrappe.js";
 
@@ -70,7 +70,7 @@ before(async () => {
   umgebung.attrappe = await starteAnbieter();
   umgebung.empfaenger = await startEmpfaenger();
   umgebung.signer = makeTelnyxSigner();
-  umgebung.srv = await starteHermesAufPglite({
+  umgebung.srv = await starteHermesAufTestdatenbank({
     env: {
       ...vorspannUmgebung({ attrappe: umgebung.attrappe, signer: umgebung.signer, publicUrl: "https://agent.test", kennung: "9280" }),
       ...vorspannMandantenUmgebung([BOOTSTRAP_TENANT_ID]),

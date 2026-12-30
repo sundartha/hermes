@@ -2,7 +2,7 @@ import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 
 import { OWNER_TEST_FIRST_NAME, seedCall, seedState } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { starteNachbau } from "../gemeinsam/nachbau.js";
@@ -25,7 +25,7 @@ const umgebung = {};
 const nachbau = await starteNachbau({ after });
 
 before(async () => {
-  umgebung.srv = await starteHermesAufPglite({
+  umgebung.srv = await starteHermesAufTestdatenbank({
     env: {
       ...elInboundInitSpawnEnv(AGENT_ID),
       ELEVENLABS_OUTBOUND_ENABLED: "true",

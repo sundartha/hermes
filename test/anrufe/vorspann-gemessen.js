@@ -5,7 +5,7 @@ import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { messwerteUmgebung, wartezeitenBisJetzt } from "../gemeinsam/wartezeit-export.js";
 import { uhrAnhalten, uhrVorstellen } from "../helpers/test-uhr.js";
 import { TELNYX_TEST_OWNER_NUMBER, nowSeconds } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { makeTelnyxSigner, starteAnruf, starteAttrappe, vorspannUmgebung } from "./el-bein-attrappe.js";
 import { meldeLeitungAufgelegt } from "./gespraech-nach-auflegen.js";
 
@@ -23,7 +23,7 @@ export async function starteVorspannWelt(zusatz = {}) {
   welt.wahlDauert = (ms) => {
     welt.beimWaehlen = gewaehltNach(ms);
   };
-  welt.srv = await starteHermesAufPglite({
+  welt.srv = await starteHermesAufTestdatenbank({
     env: {
       ...vorspannUmgebung({ attrappe: welt.telnyx, signer: welt.signer, publicUrl: "https://agent.test", kennung: "10112" }),
       ...vorspannMandantenUmgebung([BOOTSTRAP_TENANT_ID]),

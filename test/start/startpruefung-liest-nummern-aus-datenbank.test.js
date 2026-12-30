@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { seedState } from "../helpers.js";
-import { starteHermesAufPglite, starteHermesAufPgliteBisAbbruch } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank, starteHermesAufTestdatenbankBisAbbruch } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const FREMDER_MANDANT = "t_fremd_start";
@@ -25,7 +25,7 @@ function bestandMitFremderNummer(status) {
 }
 
 test("Start: steht in der Datenbank nur fuer einen anderen Mandanten als den Betreiber eine aktive Nummer, laeuft Hermes und antwortet", async () => {
-  const srv = await starteHermesAufPglite({ seed: bestandMitFremderNummer("active"), ownerNumber: null });
+  const srv = await starteHermesAufTestdatenbank({ seed: bestandMitFremderNummer("active"), ownerNumber: null });
   try {
     assert.equal((await abrufMitFrist(`${srv.localUrl}/healthz`)).status, 200);
     assert.doesNotMatch(srv.stdout, /Keine aktive Nummer im Store/, "eine aktive Nummer irgendeines Mandanten reicht fuer den Start");
@@ -35,7 +35,7 @@ test("Start: steht in der Datenbank nur fuer einen anderen Mandanten als den Bet
 });
 
 test("Start: steht in der Datenbank keine aktive Nummer, nur eine freigegebene, endet Hermes mit Code 1 und lauscht nicht", async () => {
-  const { code, output } = await starteHermesAufPgliteBisAbbruch({
+  const { code, output } = await starteHermesAufTestdatenbankBisAbbruch({
     seed: bestandMitFremderNummer("released"),
     ownerNumber: null,
   });

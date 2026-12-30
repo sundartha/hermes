@@ -7,7 +7,7 @@ import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mitGespraech, starteFertigeGespraeche } from "../gemeinsam/fertige-gespraeche.js";
 import { DOMESTIC_TEST_NUMBER, seedState, seedLaufenderAnruf } from "../helpers.js";
-import { makePgStore, pgliteAlsRolleOhneSuperuser, starteHermesAufPglite } from "../pg-helpers.js";
+import { makePgStore, pgliteAlsRolleOhneSuperuser, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
 const MODELL_URTEIL = {
   summary: "Termin am Dienstag vereinbart.",
@@ -270,7 +270,7 @@ test("6759 K6 / #8555: lehnt die Datenbank beim Abschluss ueber /voice/status da
   const seed = beendeterAnrufMitGespraech();
   const gespraeche = await starteFertigeGespraeche(seed.calls);
   t.after(() => gespraeche.close());
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: { ...gespraeche.env, ANTHROPIC_BASE_URL: `http://127.0.0.1:${modellServer.address().port}` },
     seed,
   });

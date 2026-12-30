@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { OWNER_TEST_FIRST_NAME, makeTelnyxSigner, nowSeconds, seedCall, seedState } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { ELEVENLABS_AUFLEGEN_SCHLUESSEL, TELNYX_AUFLEGEN_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
@@ -125,7 +125,7 @@ before(async () => {
     tenants: [MANDANT],
     calls: [NEUSTART, AUFGELEGT_BESTAETIGT, SCHON_WEG, NIE_GEKANNT, ANGENOMMEN, SPAET_GEMELDET, FUENF_VERSUCHE, TAKT_SCHEITERT],
   });
-  umgebung.srv = await starteHermesAufPglite({ env: umgebung.env, seed });
+  umgebung.srv = await starteHermesAufTestdatenbank({ env: umgebung.env, seed });
 }, GRENZE);
 
 after(async () => {
@@ -297,7 +297,7 @@ async function uhrzeitVonHermes(srv) {
 test("9029: scheitert das Auflegen, ist die Leitung sofort wieder frei und nach genau der eingestellten Wartezeit AUFLEGEN_ERNEUT_MS erneut faellig", GRENZE, async (t) => {
   const leitung = "cc_9029_wartezeit";
   telnyx.antworten.set(leitung, [SCHEITERT]);
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: { ...umgebung.env, AUFLEGEN_ERNEUT_MS: String(LANGE_WARTEZEIT_MS) },
     seed: seedState({ tenants: [MANDANT], calls: [WARTEZEIT] }),
   });

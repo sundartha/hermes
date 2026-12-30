@@ -6,7 +6,7 @@ import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 import { MCP_TEXTS } from "../../src/i18n/eingang.ts";
 import { SUPPORTED_LANGUAGES } from "../../src/i18n/locales.ts";
 import { seedState, seedCall, mcpPost, toolCall, readToolResult } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
 const HTTP_OK = 200;
 
@@ -133,7 +133,7 @@ test("INBOX-P3 (h): degradierte Gateway-Antwort wird in jeder Sprache zur sauber
 
 test("INBOX-P3 (i, E2E): erster Aufruf liefert den Eintrag, zweiter ist eindeutig leer, dritter mit include_seen liefert ihn erneut", async () => {
   const seed = seedState({ calls: [qualifiedCall({ transcript: [{ role: "caller", text: GESAGT }] })] });
-  const srv = await starteHermesAufPglite({ seed });
+  const srv = await starteHermesAufTestdatenbank({ seed });
   try {
     const first = await readToolResult(
       await mcpPost(`${srv.localUrl}/mcp`, null, toolCall("check_inbox", {})),

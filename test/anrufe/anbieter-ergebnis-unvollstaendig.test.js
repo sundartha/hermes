@@ -6,7 +6,7 @@ import { isoVor } from "../_iel-inbound-harness.js";
 import { CONVERSATION_IN_PROGRESS } from "../fixtures/elevenlabs-conversations.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { nowSeconds, seedCall, seedState, startTelnyxProvisioningMock } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { starteAttrappe } from "./attrappen-server.js";
 import { geschriebeneZeilen, protokolliereTranskript, transkriptAbgeschlossen } from "./transkript-protokoll.js";
 
@@ -105,7 +105,7 @@ const umgebung = {};
 before(async () => {
   umgebung.elevenlabs = await starteAttrappe(beantworteGespraech);
   umgebung.telnyx = await startTelnyxProvisioningMock();
-  umgebung.srv = await starteHermesAufPglite({
+  umgebung.srv = await starteHermesAufTestdatenbank({
     env: {
       ELEVENLABS_API_BASE: umgebung.elevenlabs.url,
       ELEVENLABS_API_KEY: "test-key",

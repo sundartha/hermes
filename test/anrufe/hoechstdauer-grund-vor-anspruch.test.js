@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 
 import { seedCall, seedState } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { starteAttrappe } from "./attrappen-server.js";
 
 const ZEITGRENZE_MS = 120_000;
@@ -46,7 +46,7 @@ before(async () => {
     res.writeHead(HTTP_OK, { "content-type": "application/json" });
     res.end(JSON.stringify({ data: { result: "ok" } }));
   });
-  srv = await starteHermesAufPglite({
+  srv = await starteHermesAufTestdatenbank({
     env: { FRISTEN_TAKT_MS: "15000", TELNYX_API_BASE: anbieter.url, TELNYX_API_KEY: "test" },
     seed: seedState({
       calls: [OHNE_STOERUNG, ENDE_SCHEITERT, ANDERE_INSTANZ_ZUERST].map((id) =>

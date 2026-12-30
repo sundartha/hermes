@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { prodEnv } from "../prod-env.js";
 import { pgStartUmgebung } from "./pg-start-umgebung.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
 
 const ADRESSE = "postgres://hilfe@127.0.0.1:5432/hermes";
@@ -17,7 +17,7 @@ test("prodEnv gibt eine ausdruecklich gesetzte Datenbank-Adresse unveraendert we
 });
 
 test("Hermes bootet auf pglite unter den ausgelieferten Live-Werten", async () => {
-  const srv = await starteHermesAufPglite({ env: prodEnv() });
+  const srv = await starteHermesAufTestdatenbank({ env: prodEnv() });
   try {
     const health = await abrufMitFrist(`${srv.localUrl}/healthz`);
     assert.equal(health.status, 200);

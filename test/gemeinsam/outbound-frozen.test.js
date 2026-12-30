@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { starteHermesAufPglite, BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank, BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
 import { starteAbbrechendeAttrappe } from "./vorspann-fahrzeug.js";
 import { maskNumber } from "../../src/utils/eingang.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
@@ -17,7 +17,7 @@ const post = (url, to = TO) =>
 const outbound = async (srv) => (await srv.leseSpeicher()).calls.filter((c) => c.direction === "outbound");
 
 test("OUTBOUND_FROZEN=true sperrt jeden Outbound sofort (403, kein Originate)", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const srv = await starteHermesAufPglite({ env: { OUTBOUND_FROZEN: "true" } });
+  const srv = await starteHermesAufTestdatenbank({ env: { OUTBOUND_FROZEN: "true" } });
   try {
     const res = await post(srv.localUrl);
     assert.equal(res.status, 403);
@@ -32,7 +32,7 @@ test("OUTBOUND_FROZEN=true sperrt jeden Outbound sofort (403, kein Originate)", 
 
 test("OUTBOUND_FROZEN default (false): Owner erreicht den Originate (Pfad 2, 500)", async () => {
   const abbrechend = await starteAbbrechendeAttrappe("frozen", [BOOTSTRAP_TENANT_ID]);
-  const srv = await starteHermesAufPglite({ env: abbrechend.env });
+  const srv = await starteHermesAufTestdatenbank({ env: abbrechend.env });
   try {
     assert.equal((await post(srv.localUrl)).status, 500);
   } finally {

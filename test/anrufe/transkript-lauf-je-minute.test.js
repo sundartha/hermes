@@ -6,7 +6,7 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { OTLP_MESSWERTE_TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
 import { exporteAbJetzt, startEmpfaenger } from "../gemeinsam/otlp-empfaenger.js";
 import { seedCall, seedState } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import {
   ANRUF_ANLEGEN_SQL,
   ANRUF_BEENDEN_SQL,
@@ -55,7 +55,7 @@ async function mitHermes(t, { anrufe = [], zusammenfassungErlaubt = false } = {}
   const empfaenger = await startEmpfaenger();
   let srv;
   try {
-    srv = await starteHermesAufPglite({
+    srv = await starteHermesAufTestdatenbank({
       seed: seedState({ settings: { allowSummaries: zusammenfassungErlaubt }, calls: anrufe }),
       env: {
         METRIKEN_OTLP_URL: empfaenger.url,

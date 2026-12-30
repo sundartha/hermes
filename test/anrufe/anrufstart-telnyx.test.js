@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { makeTelnyxSigner, vorspannUmgebung } from "./el-bein-attrappe.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { starteNachbau } from "../gemeinsam/nachbau.js";
@@ -42,7 +42,7 @@ const postJson = (url, body) =>
 test("Outbound-Gates greifen weiter: gesperrtes (Premium-)Ziel -> 403 (kein Telnyx-Call)", async (t) => {
   const nachbau = await starteNachbau(t);
   await nachbau.bestelle({ ...SPRACHAUSGABE, status: 500, anzahl: "alle" });
-  const srv = await starteHermesAufPglite({ env: TELNYX_ENV(nachbau), ownerNumber: TELNYX_OWNER });
+  const srv = await starteHermesAufTestdatenbank({ env: TELNYX_ENV(nachbau), ownerNumber: TELNYX_OWNER });
   try {
     const res = await postJson(`${srv.localUrl}/api/calls`, {
       to: "+4990090012345",
@@ -74,7 +74,7 @@ const TELNYX_ENV_MIT_NUMMER = (nachbau) => ({
 test("T-P2-11: Originate-Fehler -> kategorisierte 502 (Statusklasse sichtbar), kein Secret/Provider-Name/Twilio-Hint bei Telnyx", async (t) => {
   const nachbau = await starteNachbau(t);
   await nachbau.bestelle({ ...WAHL, status: HTTP_SERVICE_UNAVAILABLE, inhalt: JSON.stringify({ errors: [{ detail: "boom token=SECRET_DO_NOT_LEAK" }] }), anzahl: "alle" });
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: TELNYX_ENV_MIT_NUMMER(nachbau),
     ownerNumber: TELNYX_OWNER,
   });

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { EL_REGISTRIERUNG_BOOT_SCHLUESSEL, SIP_PASSWORT_BEISPIEL } from "../gemeinsam/erfundene-geheimnisse.js";
 
@@ -9,7 +9,7 @@ const EINGEHAENGT = /Nummernregistrierung: eingehaengt/;
 const NICHT_EINGEHAENGT = /Nummernregistrierung NICHT eingehaengt/;
 
 const starte = (provisioning) =>
-  starteHermesAufPglite({
+  starteHermesAufTestdatenbank({
     env: { PROVISIONING_ENABLED: provisioning, ELEVENLABS_API_KEY: EL_REGISTRIERUNG_BOOT_SCHLUESSEL, ELEVENLABS_AGENT_ID: "agent_boot" },
   });
 
@@ -47,7 +47,7 @@ const TRUNK_ZUGANG_FAELLE = [
 
 for (const { fall, benutzer, passwort, gemeldet } of TRUNK_ZUGANG_FAELLE) {
   test(`Zugangsdaten der Telnyx-Verbindung, ${fall}: Hermes startet und meldet genau die fehlenden Variablen, nie einen Wert`, { timeout: ZEITGRENZE_MS }, async (t) => {
-    const srv = await starteHermesAufPglite({
+    const srv = await starteHermesAufTestdatenbank({
       env: { TELNYX_SIP_TRUNK_USERNAME: benutzer, TELNYX_SIP_TRUNK_PASSWORD: passwort },
     });
     t.after(() => srv.stop());

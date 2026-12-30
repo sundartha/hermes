@@ -8,7 +8,7 @@ import { LOCALES } from "../../src/i18n/locales.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
 import { postTelnyxIncoming, seedState, startIdp } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { isoVor } from "../_iel-inbound-harness.js";
 
 const ZEITGRENZE_MS = 120_000;
@@ -76,7 +76,7 @@ function bestand() {
 async function mitHermes(t, { gebucht = 0 }, lauf) {
   const idp = await startIdp();
   t.after(() => idp.close());
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: {
       MULTI_TENANT: "true",
       MINUTEN_STARTER: String(KONTINGENT),

@@ -39,7 +39,7 @@ export function neueSzenen(szenen, { ton, spiel }, { fahrt, flug, fahreZu, beimA
 
   const spiele = () => {
     wiedergabe.spiele();
-    stimmen.stelleAn();
+    stimmen.stelleAnWennGewuenscht();
     beimAnstellen();
   };
 

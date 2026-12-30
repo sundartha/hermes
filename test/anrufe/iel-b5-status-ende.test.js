@@ -19,7 +19,7 @@ import {
   seedState,
   voiceAttrappenOhneSignatur,
 } from "../helpers.js";
-import { starteHermesAufPglite, warteBis } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank, warteBis } from "../pg-helpers.js";
 import {
   CONV_ID,
   INBOUND_FROM,
@@ -347,7 +347,7 @@ function gebundenerSeed({ answeredVorS = FRISCH_BEANTWORTET_S, maxDurationS = KU
 
 async function mitServer({ env, seed }, run) {
   const attrappe = await starteAnbieterAttrappe();
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: { ELEVENLABS_API_BASE: attrappe.url, ELEVENLABS_API_KEY: "test-key", FRISTEN_TAKT_MS: String(FRISTEN_TAKT_MS), ...env },
     seed,
   });

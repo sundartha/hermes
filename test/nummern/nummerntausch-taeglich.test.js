@@ -12,7 +12,7 @@ import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { UHR_STEHT_AB_DEM_START } from "../gemeinsam/uhr-steht-ab-dem-start.js";
 import { seedState } from "../helpers.js";
 import { ZUGANGS_KOPF } from "../last/ersatz-starten.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
 const ZEITGRENZE = Object.freeze({ timeout: 120_000 });
 const LAUF = "nummerntausch";
@@ -70,7 +70,7 @@ test("Hat ein Kunde eine Nummer außerhalb von +1, fragt ein startender Server T
   const nachbau = await starteNachbau(t);
   const alteId = await alteNummerKaufen(nachbau);
   const vorDemStart = (await nummernanfragen(nachbau)).length;
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: { ...nachbau.umgebungFuerHermes, ...TAUSCH_AN, ...UHR_STEHT_AB_DEM_START },
     seed: kundeMitDeutscherNummer(alteId),
   });
@@ -121,7 +121,7 @@ test("Laufen zwei Server und Telnyx lehnt den Kauf ab, verbraucht ein fälliger 
 });
 
 test("Sind die Nummern nicht lesbar, steht der Abbruch des Tauschs im Log, und /healthz zählt den Lauf 24 h 16 min nach dem Serverstart als überfällig, bis er Erfolg hat", ZEITGRENZE, async (t) => {
-  const srv = await starteHermesAufPglite({ env: { ...UHR_STEHT_AB_DEM_START } });
+  const srv = await starteHermesAufTestdatenbank({ env: { ...UHR_STEHT_AB_DEM_START } });
   t.after(() => srv.stop());
   const ueberfaellige = async () => (await (await abrufMitFrist(`${srv.localUrl}/healthz`)).json()).zeitplaeneUeberfaellig;
   await srv.hintergrund.anhalten();

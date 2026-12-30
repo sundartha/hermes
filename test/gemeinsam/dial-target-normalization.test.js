@@ -8,7 +8,7 @@ import {
   normNum,
 } from "../../src/begriffe/rufnummern.ts";
 import { seedState, OWNER_TEST_NUMBER } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { kontingentSaat } from "./kontingent-saat.js";
 import { starteAbbrechendeAttrappe, vorspannSeedNummer } from "./vorspann-fahrzeug.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
@@ -203,7 +203,7 @@ describe("POST /api/calls: nationale Schreibweise wird deterministisch normalisi
   let abbrechend;
   before(async () => {
     abbrechend = await starteAbbrechendeAttrappe("wahl", KUNDEN_IDS);
-    srv = await starteHermesAufPglite({ env: { ...abbrechend.env, ALLOWED_COUNTRY_CODES: "+1,+49" }, seed: saat() });
+    srv = await starteHermesAufTestdatenbank({ env: { ...abbrechend.env, ALLOWED_COUNTRY_CODES: "+1,+49" }, seed: saat() });
   });
   after(async () => {
     await srv?.stop();

@@ -3,7 +3,7 @@ import { after, before, test } from "node:test";
 
 import { ELEVENLABS_CONSULT_PATH } from "../../src/anrufe/routen/webhooks-elevenlabs.ts";
 import { seedCall, seedState } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const HTTP_FORBIDDEN = 403;
@@ -23,7 +23,7 @@ const elevenLabsCall = ({ id, conversation }, status) =>
 const hermes = {};
 
 before(async () => {
-  hermes.srv = await starteHermesAufPglite({
+  hermes.srv = await starteHermesAufTestdatenbank({
     env: {
       ELEVENLABS_TOOL_TOKEN: TOOL_TOKEN,
       CONSULT_ENABLED: "true",

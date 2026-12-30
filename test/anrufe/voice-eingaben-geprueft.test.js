@@ -3,7 +3,7 @@ import { test } from "node:test";
 import express from "express";
 
 import { seedState, seedCall } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { makeVoiceRoutes } from "../../src/anrufe/routen/voice.ts";
 import { webhookEvents } from "../../src/telephony/registry.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
@@ -90,7 +90,7 @@ test("voice-eingaben: ist die Audio-Ablage nicht lesbar, antwortet der Audio-Abr
 const anrufIn = (stand, id) => stand.calls.find((call) => call.id === id);
 
 async function mitServer(run) {
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     seed: seedState({ calls: ["call_vs_a", "call_vs_b"].map((id) => seedCall({ id, status: "active", provider: "telnyx" })) }),
   });
   try {

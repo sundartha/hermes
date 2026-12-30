@@ -10,7 +10,7 @@ import { vorspannMandantenUmgebung, vorspannSeedNummer } from "../gemeinsam/vors
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 import { initBindungsKoerper } from "../_iel-inbound-harness.js";
 import { EL_INBOUND_ACCESS_BOOT_ENV, mcpPost, postTelnyxIncoming, readToolResult, seedState, startIdp, toolCall } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
 const GRENZE = { timeout: 120_000 };
 const HTTP_OK = 200;
@@ -47,7 +47,7 @@ const umgebung = {};
 before(async () => {
   umgebung.idp = await startIdp();
   umgebung.empfaenger = await startEmpfaenger();
-  umgebung.srv = await starteHermesAufPglite({
+  umgebung.srv = await starteHermesAufTestdatenbank({
     env: {
       ...vorspannMandantenUmgebung(ALLE_KUNDEN),
       MULTI_TENANT: "true",

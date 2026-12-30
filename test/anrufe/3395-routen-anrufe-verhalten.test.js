@@ -1,7 +1,7 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { seedState, seedCall } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { beinLegtAuf, vorspannMandanten } from "../gemeinsam/vorspann-fahrzeug.js";
 
@@ -52,7 +52,7 @@ const umgebung = { server: [] };
 
 before(async () => {
   const starte = async (env, seed) => {
-    const srv = await starteHermesAufPglite({ env, seed });
+    const srv = await starteHermesAufTestdatenbank({ env, seed });
     umgebung.server.push(srv);
     return srv;
   };

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { seedState, seedCall } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from ".././gemeinsam/antwortfrist.mjs";
 
 const SEED_FROM = "+15005550006";
@@ -29,7 +29,7 @@ const anrufBis = (t, srv, callId, predicate) =>
   });
 
 test("/voice/status: Telnyx speak_failed -> [voice/speak]-Log, PII-frei, kein Lifecycle-Effekt", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     seed: seedState({
       calls: [seedCall({ id: "sp_failed", provider: "telnyx", status: "active" })],
     }),
@@ -67,7 +67,7 @@ test("/voice/status: Telnyx speak_failed -> [voice/speak]-Log, PII-frei, kein Li
 });
 
 test("/voice/status: Regression - Telnyx-Lifecycle (completed) endet den Call weiterhin", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     seed: seedState({
       calls: [seedCall({ id: "sp_lifecycle", provider: "telnyx", status: "active" })],
     }),

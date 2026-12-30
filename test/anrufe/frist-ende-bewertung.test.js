@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { seedCall, seedState } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
 const MAX_DAUER_S = 2;
 const ZEITGRENZE_MS = 120_000;
@@ -18,7 +18,7 @@ const NICHT_ERREICHBAR = "http://127.0.0.1:9";
 const anruf = (id, zusatz) => seedCall({ id, answeredAt: new Date().toISOString(), maxDurationS: MAX_DAUER_S, ...zusatz });
 
 test("Frist-Ende Bewertung: ein nach dem Start abgelaufener Anruf endet an der Hoechstdauer bei jeder Anrufart als completed", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: { FRISTEN_TAKT_MS: "40", ANTHROPIC_BASE_URL: NICHT_ERREICHBAR, ANTHROPIC_API_KEY: "test-frist-ende-key" },
     seed: seedState({
       calls: [
@@ -45,7 +45,7 @@ test("Frist-Ende Bewertung: ein nach dem Start abgelaufener Anruf endet an der H
 });
 
 test("Frist-Ende Bewertung: ein eingehender Anruf mit Anrufer-Zeilen endet an der Hoechstdauer als completed", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: { FRISTEN_TAKT_MS: "40", ANTHROPIC_BASE_URL: NICHT_ERREICHBAR, ANTHROPIC_API_KEY: "test-frist-ende-key" },
     seed: seedState({ calls: [anruf("call_eingehend", { direction: "inbound", transcript: CALLER_ZEILEN })] }),
   });

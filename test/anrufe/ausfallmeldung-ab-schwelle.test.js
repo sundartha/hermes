@@ -6,7 +6,7 @@ import { INBOUND_FROM, INBOUND_TO, isoVor, starteAnbieterAttrappe } from "../_ie
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { starteBetterStackAttrappe } from "../gemeinsam/better-stack-attrappe.mjs";
 import { seedCall, seedState } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
 const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
@@ -79,7 +79,7 @@ async function starteUmgebung(calls) {
   geoeffnet.push(eingang.close);
   const el = await starteAnbieterAttrappe();
   geoeffnet.push(el.close);
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: { ...SCHWELLEN_WIE_LIVE, BETTERSTACK_ALERT_URL: eingang.url, ELEVENLABS_API_BASE: el.url, ELEVENLABS_API_KEY: "test-key" },
     seed: { ...seedState({ settings: { allowSummaries: false }, calls }), outageAlerts: [] },
   });

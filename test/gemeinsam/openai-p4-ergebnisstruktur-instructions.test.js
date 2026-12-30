@@ -13,7 +13,7 @@ import {
   readToolResult,
   TOOLS_WITH_OUTPUT_SCHEMA,
 } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { STATUSFELDER } from "../helpers/statusfelder.js";
 import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 
@@ -187,7 +187,7 @@ const ANRUFE = [
 describe("get_call_result ueber /mcp", () => {
   let srv;
   before(async () => {
-    srv = await starteHermesAufPglite({
+    srv = await starteHermesAufTestdatenbank({
       seed: seedState({ calls: ANRUFE, tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active" }] }),
     });
   });

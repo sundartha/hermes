@@ -2,7 +2,7 @@ import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 
 import { e164Endung } from "../../src/begriffe/inbound-path-decision.ts";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { TELNYX_TEST_SIGNATURE_HEADERS, postTelnyxIncoming, seedState } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
@@ -43,7 +43,7 @@ const saat = () =>
 const umgebung = {};
 
 before(async () => {
-  umgebung.srv = await starteHermesAufPglite({ seed: saat(), env: { ...MEHRERE_MANDANTEN_ENV, LOG_REQUEST_ID: "true" } });
+  umgebung.srv = await starteHermesAufTestdatenbank({ seed: saat(), env: { ...MEHRERE_MANDANTEN_ENV, LOG_REQUEST_ID: "true" } });
   await umgebung.srv.sql("UPDATE tenant SET abo_zustand = 'aktiv' WHERE id = ANY($1)", [KUNDEN.map(({ id }) => id)]);
 }, GRENZE);
 

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const EXPECTED = {
@@ -24,7 +24,7 @@ const ELEVENLABS_GESPRAECH = [
 const HSTS_MIN_MAX_AGE_SECONDS = 15552000;
 
 test("Security-Header", async (t) => {
-  const srv = await starteHermesAufPglite();
+  const srv = await starteHermesAufTestdatenbank();
   try {
     await t.test("auf einer Nicht-API-Route gesetzt, CSP laesst ausser dem eigenen Server nur Stripe und Verbindungen fuer das Gespraech mit ElevenLabs zu + HSTS", async () => {
       const res = await abrufMitFrist(`${srv.localUrl}/healthz`);

@@ -11,7 +11,7 @@ import {
   toolCall,
   EL_OUTBOUND_BOOT_ENV,
 } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
@@ -53,7 +53,7 @@ function seed() {
 
 async function mitServer(t, lauf) {
   const idp = await startIdp();
-  let srv = await starteHermesAufPglite({
+  let srv = await starteHermesAufTestdatenbank({
     env: {
       MCP_AUTH: "oauth",
       OAUTH_ISSUER_URL: idp.issuer,

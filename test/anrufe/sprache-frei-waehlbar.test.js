@@ -4,7 +4,7 @@ import { after, before, describe, it } from "node:test";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { vorspannMandanten } from "../gemeinsam/vorspann-fahrzeug.js";
 import { TELNYX_TEST_PEER_NUMBER, seedState } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
 const HTTP_OK = 200;
 const HTTP_BAD_REQUEST = 400;
@@ -25,7 +25,7 @@ describe("Startsprache frei wählbar über POST /api/calls", () => {
   let srv;
 
   before(async () => {
-    srv = await starteHermesAufPglite({
+    srv = await starteHermesAufTestdatenbank({
       env: { ELEVENLABS_OUTBOUND_ENABLED: "true", ...mandanten.env },
       seed: seedState(mandanten.saat),
     });

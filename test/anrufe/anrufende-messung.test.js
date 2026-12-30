@@ -7,7 +7,7 @@ import { OTLP_MESSWERTE_TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
 import { exporteAbJetzt, startEmpfaenger } from "../gemeinsam/otlp-empfaenger.js";
 import { fuegeBestandszeileEin } from "../gemeinsam/pglite-bestand.js";
 import { TELNYX_TEST_SIGNATURE_HEADERS, seedState, seedWithTelnyxNumber } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { neueAnrufNummer } from "./el-bein-attrappe.js";
 
 const GRENZE = { timeout: 120_000 };
@@ -34,7 +34,7 @@ let nummer = 0;
 before(async () => {
   umgebung.empfaenger = await startEmpfaenger();
   const bestand = seedState(seedWithTelnyxNumber());
-  umgebung.srv = await starteHermesAufPglite({
+  umgebung.srv = await starteHermesAufTestdatenbank({
     seed: { ...bestand, settings: { ...bestand.settings, allowSummaries: false } },
     env: {
       ALLOWED_COUNTRY_CODES: "+49",

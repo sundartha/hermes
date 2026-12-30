@@ -1,4 +1,4 @@
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
 const MARKER_SAAT_SQL = `INSERT INTO outage_alert
     (id, code, first_seen_at, last_seen_at, last_attempt_at, reported_at, delivered_channels, closed_at)
@@ -13,9 +13,9 @@ async function saeeMarker(srv, outageAlerts) {
   }
 }
 
-export async function starteHermesAufPgliteGesaet({ seed, ...optionen }) {
+export async function starteHermesAufTestdatenbankGesaet({ seed, ...optionen }) {
   const { outageAlerts = [], ...bestand } = seed ?? {};
-  const gestartet = await starteHermesAufPglite({ ...optionen, seed: seed === undefined ? undefined : bestand });
+  const gestartet = await starteHermesAufTestdatenbank({ ...optionen, seed: seed === undefined ? undefined : bestand });
   if (outageAlerts.length === 0) return gestartet;
   try {
     await saeeMarker(gestartet, outageAlerts);

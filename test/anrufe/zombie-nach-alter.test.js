@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { isoVor } from "../_iel-inbound-harness.js";
 import { seedState, seedCall } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
 const MAX_S = 60;
 const SEKUNDEN_JE_MINUTE = 60;
@@ -23,7 +23,7 @@ function abgelaufenVorMinuten({ id, minuten }) {
 let srv;
 
 before(async () => {
-  srv = await starteHermesAufPglite({
+  srv = await starteHermesAufTestdatenbank({
     env: { FRISTEN_TAKT_MS },
     seed: seedState({ calls: FAELLE.map(abgelaufenVorMinuten) }),
   });
