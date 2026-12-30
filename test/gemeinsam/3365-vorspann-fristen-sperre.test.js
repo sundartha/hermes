@@ -15,6 +15,7 @@ import { starteHermesAufPglite } from "../pg-helpers.js";
 import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
 import { calleeVon, elVon, meldePfad } from "../anrufe/el-bein-attrappe.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { mitGesperrtemSpeicher } from "../gemeinsam/gesperrter-speicher.js";
 import { serverUhrUmgebung, serverUhrVersatzMs, stelleServerUhrVor } from "../helpers/server-uhr.mjs";
 
 const TENANT_ID = seedCall().tenantId;
@@ -55,34 +56,6 @@ const uhrUndTaktUmgebung = () => {
     NODE_OPTIONS: `${uhr.NODE_OPTIONS} --import=data:text/javascript,${encodeURIComponent(TAKT_VORLADEN)}`,
   };
 };
-
-const SPERRE_ANLEGEN = `CREATE FUNCTION test_speicher_gesperrt() RETURNS trigger LANGUAGE plpgsql AS $$
-DECLARE alt jsonb; neu jsonb; schluessel text;
-BEGIN
-  IF TG_OP = 'UPDATE' THEN
-    alt := to_jsonb(OLD); neu := to_jsonb(NEW);
-    FOR schluessel IN SELECT jsonb_object_keys(neu) LOOP
-      IF schluessel LIKE 'frist\\_%' THEN alt := alt - schluessel; neu := neu - schluessel; END IF;
-    END LOOP;
-    IF alt = neu THEN RETURN NEW; END IF;
-  END IF;
-  RAISE EXCEPTION 'speicher gesperrt';
-END $$`;
-const SPERRE_ANHAENGEN = `DO $$
-DECLARE tabelle text;
-BEGIN
-  FOR tabelle IN SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename NOT IN ('vorspann_zustand', 'anruf_frist', 'mandant_arbeit') LOOP
-    EXECUTE format('CREATE TRIGGER test_speicher_gesperrt BEFORE INSERT OR UPDATE OR DELETE ON public.%I FOR EACH ROW EXECUTE FUNCTION test_speicher_gesperrt()', tabelle);
-  END LOOP;
-END $$`;
-const SPERRE_ENTFERNEN = `DO $$
-DECLARE tabelle text;
-BEGIN
-  FOR tabelle IN SELECT tablename FROM pg_tables WHERE schemaname = 'public' LOOP
-    EXECUTE format('DROP TRIGGER IF EXISTS test_speicher_gesperrt ON public.%I', tabelle);
-  END LOOP;
-END $$`;
-const SPERRFUNKTION_ENTFERNEN = "DROP FUNCTION IF EXISTS test_speicher_gesperrt()";
 
 const warteAuf = (t, bedingung) => umgebung.srv.warteBis(t, bedingung, [umgebung.attrappe.ereignisse]);
 const wiedergabeFristAblaufen = () => stelleServerUhrVor(umgebung.srv);
@@ -262,24 +235,12 @@ async function abgehobenerAnruf(t) {
   return callId;
 }
 
-async function mitGesperrtemSpeicher(run) {
-  const { srv } = umgebung;
-  try {
-    await srv.sql(SPERRE_ANLEGEN);
-    await srv.sql(SPERRE_ANHAENGEN);
-    return await run();
-  } finally {
-    await srv.sql(SPERRE_ENTFERNEN);
-    await srv.sql(SPERRFUNKTION_ENTFERNEN);
-  }
-}
-
 const gleich = (attrappe, callId, soll) => aufleger(attrappe, callId).join() === soll.join();
 
 test("3365-F11d: scheitert das Speichern des Vermerks bei der Wiedergabe-Frist, werden beide Beine aufgelegt und der Fehler als vermerk protokolliert", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { attrappe, srv } = umgebung;
   const callId = await abgehobenerAnruf(t);
-  await mitGesperrtemSpeicher(async () => {
+  await mitGesperrtemSpeicher(umgebung.srv, async () => {
     await wiedergabeFristAblaufen();
     await warteAuf(t, () => gleich(attrappe, callId, [EINMAL, EINMAL]));
     await warteAuf(t, () => srv.stdout.includes(logZeileMit(callId, "vermerk")));
@@ -299,7 +260,7 @@ test("3365-F7a: scheitert das Speichern des Vermerks bei der EL-Frist, bleibt es
   const vorher = await kostenCents();
   await sende(callId, "call.playback.ended");
   await warteAuf(t, async () => (await anrufIn(callId)).transcript.length > 0);
-  await mitGesperrtemSpeicher(async () => {
+  await mitGesperrtemSpeicher(umgebung.srv, async () => {
     await elFristAblaufen();
     await warteAuf(t, () => gleich(attrappe, callId, [EINMAL, EINMAL]));
     await warteAuf(t, () => srv.stdout.includes(logZeileMit(callId, "vermerk")));
@@ -319,7 +280,7 @@ test("3365-F7: scheitert das Speichern des Endes nach der Wiedergabe-Frist, steh
   assert.equal(bruecken(attrappe, callId), NIE);
   const vorher = await kostenCents();
   let ende;
-  await mitGesperrtemSpeicher(async () => {
+  await mitGesperrtemSpeicher(umgebung.srv, async () => {
     ende = sende(callId, "call.hangup");
     await warteAuf(t, () => srv.stdout.includes(logZeileMit(callId, "ereignis")));
   });
