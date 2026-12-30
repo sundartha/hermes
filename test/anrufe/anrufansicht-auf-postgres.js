@@ -20,7 +20,7 @@ export const ZUSAMMENFASSUNG_DEUTSCH = "Die Zahnarztpraxis hat den Termin auf Do
 
 const NUMMER_SQL = "INSERT INTO number (id, tenant_id, e164, provider, status, country) VALUES ('num_' || $1, $1, $2, 'telnyx', 'active', 'DE')";
 const KONTO_SQL = "INSERT INTO account (sub, email, tenant_id) VALUES ('sub_' || $1, $1 || '@kunde.invalid', $1)";
-const UEBERSETZUNG_SQL = `INSERT INTO zusammenfassung_uebersetzt (call_id, sprache, tenant_id, texte, text) VALUES ($1, 'de', $2, $3, $4)`;
+const UEBERSETZUNG_SQL = `INSERT INTO zusammenfassung_uebersetzt (call_id, sprache, tenant_id, texte) VALUES ($1, 'de', $2, $3)`;
 const FRISTEN_SQL = "SELECT current_setting('statement_timeout') AS anweisung, current_setting('lock_timeout') AS sperre";
 const OFFENE_TRANSAKTIONEN_SQL = `SELECT query FROM pg_stat_activity
   WHERE datname = current_database() AND pid <> pg_backend_pid() AND state LIKE 'idle in transaction%'`;
@@ -108,7 +108,7 @@ export async function kundeMit({ app, speicher, verwaltung }, { kunde, nummer, a
 }
 
 export const uebersetzungLiegtVor = ({ verwaltung }, { kunde, callId }) =>
-  verwaltung.query(UEBERSETZUNG_SQL, [callId, kunde, JSON.stringify(DEUTSCH), ZUSAMMENFASSUNG_DEUTSCH]);
+  verwaltung.query(UEBERSETZUNG_SQL, [callId, kunde, JSON.stringify(DEUTSCH)]);
 
 export async function gemessen(datenbank, abruf) {
   Object.assign(datenbank, { anweisungen: [], verbindungen: 0 });

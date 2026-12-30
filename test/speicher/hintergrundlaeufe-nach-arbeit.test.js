@@ -1119,6 +1119,39 @@ test("Transkript-Lauf: der Lauf löscht die Transkripte von zwei Kunden 24 Stund
   assert.equal(await transkriptZeilen(welt, 2), 0, "Kunde 2: Anruf vor 24 Stunden und 1 Minute beendet");
 });
 
+const FRIST_24_STUNDEN_MS = 86_400_000;
+const beenden = (welt, call) => welt.store.endCallRecord(call.id);
+const FRISTFAELLE = [
+  { fall: "genau 24 Stunden nach dem Ende des Anrufs ist das Transkript gelöscht", vorher: beenden, vergangenMs: FRIST_24_STUNDEN_MS, zeilen: 0, geschlossen: true },
+  { fall: "1 ms vor Ablauf der 24 Stunden steht das Transkript noch", vorher: beenden, vergangenMs: FRIST_24_STUNDEN_MS - 1, zeilen: 1, geschlossen: false },
+  {
+    fall: "das Transkript eines Anrufs von vor dem 25.12.2026, für den keine Löschfrist gespeichert ist, ist 48 Stunden nach dem Ende gelöscht",
+    vorher: async (welt, call) => {
+      await beenden(welt, call);
+      await imKunden(welt.db, call.tenantId, ["UPDATE call SET transcript_delete_by = NULL WHERE id = $1", [call.id]]);
+    },
+    vergangenMs: 2 * FRIST_24_STUNDEN_MS,
+    zeilen: 0,
+    geschlossen: true,
+  },
+  { fall: "das Transkript eines Anrufs, der vor 48 Stunden begann und noch läuft, bleibt", vorher: async () => {}, vergangenMs: 2 * FRIST_24_STUNDEN_MS, zeilen: 1, geschlossen: false },
+];
+
+for (const { fall, vorher, vergangenMs, zeilen, geschlossen } of FRISTFAELLE)
+  test(`Transkript-Lauf: ${fall}`, async () => {
+    steuereTestUhr({ art: "anhalten" });
+    const welt = await datenbankMitKunden(1);
+    const call = await laufenderAnruf(welt, kunde(0));
+    await welt.store.addTranscript(call.id, "agent", "Guten Tag, hier spricht ein KI-Assistent.");
+    await vorher(welt, call);
+    zeitVergeht(vergangenMs);
+
+    await transkripteAufraeumen(welt);
+
+    const [stand] = await imKunden(welt.db, kunde(0), ["SELECT transcript_closed_at IS NOT NULL AS geschlossen FROM call WHERE id = $1", [call.id]]);
+    assert.deepEqual({ zeilen: await transkriptZeilen(welt, 0), geschlossen: stand.geschlossen }, { zeilen, geschlossen });
+  });
+
 test("Transkript-Lauf: scheitert das Löschen bei einem Kunden, sind die Transkripte der anderen trotzdem gelöscht, seines zählt als überfällig, und der nächste Lauf holt es nach", async (t) => {
   steuereTestUhr({ art: "anhalten" });
   const welt = await datenbankMitKunden(3);

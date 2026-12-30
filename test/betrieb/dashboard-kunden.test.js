@@ -134,7 +134,52 @@ test("„Erneut angerufen binnen 24 Stunden“ zeigt je Woche 25 % bei einem von
   ]);
 });
 
-for (const titel of [HAEUFIGKEIT, HAEUFIGKEIT_NACH_RICHTUNG, GELINGEN, GRUENDE, NACHFASSEN]) {
+const AUFTEILUNG = "Anteil der Anrufe mit Ergebnis nach Merkmal";
+
+const AUFTEILUNG_IM_DASHBOARD = [
+  { merkmal: "richtung", auspraegung: "outbound", zeile: ["Richtung", "Ausgehend"], mitErgebnis: 30, alle: 40, anteil: "75 %" },
+  { merkmal: "richtung", auspraegung: "inbound", zeile: ["Richtung", "Eingehend"], mitErgebnis: 10, alle: 20, anteil: "50 %" },
+  { merkmal: "rueckfragen", auspraegung: "0", zeile: ["Rückfragen", "0"], mitErgebnis: 27, alle: 45, anteil: "60 %" },
+  { merkmal: "rueckfragen", auspraegung: "1", zeile: ["Rückfragen", "1"], mitErgebnis: 13, alle: 15, anteil: "86.667 %" },
+  { merkmal: "sprache", auspraegung: "de", zeile: ["Sprache", "de"], mitErgebnis: 40, alle: 60, anteil: "66.667 %" },
+  { merkmal: "stunde", auspraegung: "09", zeile: ["Stunde beim Kunden", "09"], mitErgebnis: 28, alle: 35, anteil: "80 %" },
+  { merkmal: "stunde", auspraegung: "14", zeile: ["Stunde beim Kunden", "14"], mitErgebnis: 12, alle: 25, anteil: "48 %" },
+  { merkmal: "tarif", auspraegung: "starter", zeile: ["Tarif", "starter"], mitErgebnis: 36, alle: 48, anteil: "75 %" },
+  { merkmal: "tarif", auspraegung: "unbekannt", zeile: ["Tarif", "Unbekannt"], mitErgebnis: 4, alle: 12, anteil: "33.333 %" },
+  { merkmal: "zielland", auspraegung: "IT", zeile: ["Zielland", "IT"], mitErgebnis: 18, alle: 24, anteil: "75 %" },
+  { merkmal: "zielland", auspraegung: "andere", zeile: ["Zielland", "Andere"], mitErgebnis: 12, alle: 16, anteil: "75 %" },
+];
+
+const aufteilungMeldet = (instanz) => {
+  const summe = summenVon(instanz, "anrufe");
+  return [
+    ...nachfassenMeldet(instanz),
+    ...summe("2027-01-18", ["gesamt", "gesamt"], [5, 10]),
+    ...summe("2027-01-25", ["gesamt", "gesamt"], [40, 60]),
+    ...AUFTEILUNG_IM_DASHBOARD.toReversed().flatMap(({ merkmal, auspraegung, mitErgebnis, alle }) => summe("2027-01-25", [merkmal, auspraegung], [mitErgebnis, alle])),
+  ];
+};
+
+test("„Anteil der Anrufe mit Ergebnis nach Merkmal“ zeigt für die letzte Woche je Merkmal alle Ausprägungen beieinander, mit Anteil und beiden Anzahlen, und zählt bei zwei Servern nichts doppelt", async () => {
+  const zeilen = await zeige(AUFTEILUNG, { umgebung: "Produktion", reihen: [...aufteilungMeldet("a"), ...aufteilungMeldet("b")] });
+
+  assert.deepEqual(
+    zeilen.map((zeile) => zeile.Merkmal),
+    ["Richtung", "Richtung", "Rückfragen", "Rückfragen", "Sprache", "Stunde beim Kunden", "Stunde beim Kunden", "Tarif", "Tarif", "Zielland", "Zielland"],
+  );
+  assert.deepEqual(
+    zeilen.filter(({ Merkmal }) => Merkmal === "Stunde beim Kunden").map((zeile) => zeile["Ausprägung"]),
+    ["09", "14"],
+  );
+  assert.deepEqual(
+    new Set(zeilen),
+    new Set(AUFTEILUNG_IM_DASHBOARD.map(({ zeile: [merkmal, auspraegung], mitErgebnis, alle, anteil }) => ({
+      "Woche ab": "2027-01-25", Merkmal: merkmal, "Ausprägung": auspraegung, Anteil: anteil, "Anrufe mit Ergebnis": mitErgebnis, "Alle Anrufe": alle,
+    }))),
+  );
+});
+
+for (const titel of [HAEUFIGKEIT, HAEUFIGKEIT_NACH_RICHTUNG, GELINGEN, GRUENDE, NACHFASSEN, AUFTEILUNG]) {
   test(`Hat noch keine Woche einen Wert, bleibt „${titel}“ leer`, async () => {
     assert.deepEqual(await zeige(titel, { umgebung: "Produktion", reihen: [] }), []);
   });

@@ -3,6 +3,7 @@ import {
   AUSWERTUNG,
   BOOTSTRAP_TENANT_ID,
   CANCELED,
+  DEFAULT_TIMEZONE,
   ELEVENLABS_HOECHSTDAUER_S,
   FAILURE_REASON_BASE_TOKENS,
   GRUENDE_NACH_ABHEBEN,
@@ -14,6 +15,7 @@ import { liesUeberAlleKunden, type Leser } from "../db/ueber-alle-kunden.ts";
 import { MS_PER_HOUR, MS_PER_SECOND, fehlerText, jetztDatum } from "../utils/eingang.ts";
 import { LEBENDE_SQL } from "./instanz-besitz.js";
 import { ZAEHLBEGINN, geschuetzteGruppen, istReif, offeneWochen, utcTag, type Woche } from "./kundenkennzahlen.ts";
+import { ANZAHL_RUECKFRAGEN } from "./tagessummen-sql.ts";
 import { ABGEBROCHEN, SONSTIGE } from "./tagessummen.ts";
 
 const EXPORT_FRIST_MS = 2000;
@@ -118,6 +120,40 @@ const NACHFASSEN_SQL = `SELECT 'gesamt' AS merkmal, 'gesamt' AS auspraegung,
     ))::int AS zaehler, count(*)::int AS nenner
   FROM (SELECT tenant_id, to_e164, ended_at FROM ${ANRUFE_DER_WOCHE} AND direction = 'outbound' AND ${MIT_ERGEBNIS}) erster`;
 
+const UNBEKANNT = "unbekannt";
+const STUNDE_BEIM_KUNDEN = `to_char(started_at::timestamptz AT TIME ZONE coalesce(tenant.timezone, '${DEFAULT_TIMEZONE}'), 'HH24')`;
+const ZIELLAND = `(
+      SELECT land FROM telnyx_preis
+      WHERE NOT genau AND zielvorwahl = ANY(ARRAY(
+        SELECT left(ltrim(to_e164, '+'), laenge) FROM generate_series(1, length(ltrim(to_e164, '+'))) AS laenge
+      ))
+      ORDER BY length(zielvorwahl) DESC, land LIMIT 1
+    )`;
+
+const ANRUFE_SQL = `WITH anrufe AS (
+    SELECT tenant_id, direction, language, started_at, to_e164, consults, (${MIT_ERGEBNIS}) IS TRUE AS mit_ergebnis
+    FROM ${ANRUFE_DER_WOCHE}
+  ), nach_merkmal AS (
+    SELECT anrufe.tenant_id AS kunde, merkmal, auspraegung, mit_ergebnis
+    FROM anrufe JOIN tenant ON tenant.id = anrufe.tenant_id
+    CROSS JOIN LATERAL (VALUES
+      ('richtung', direction),
+      ('sprache', language),
+      ('tarif', coalesce(tenant.stripe_plan_slug, '${UNBEKANNT}')),
+      ('stunde', ${STUNDE_BEIM_KUNDEN}),
+      ('rueckfragen', (${ANZAHL_RUECKFRAGEN})::text),
+      ('zielland', CASE WHEN direction = 'outbound' THEN coalesce(${ZIELLAND}, '${UNBEKANNT}') END)
+    ) AS aufteilung(merkmal, auspraegung)
+    WHERE auspraegung IS NOT NULL
+  )
+  SELECT 'gesamt' AS merkmal, 'gesamt' AS auspraegung,
+    count(*) FILTER (WHERE mit_ergebnis)::int AS zaehler, count(*)::int AS nenner
+  FROM anrufe
+  UNION ALL
+  SELECT merkmal, gruppe, count(*) FILTER (WHERE mit_ergebnis)::int, count(*)::int
+  FROM (${geschuetzteGruppen("SELECT * FROM nach_merkmal")}) geschuetzt
+  GROUP BY merkmal, gruppe`;
+
 interface Kennzahl {
   name: string;
   sql: string;
@@ -129,6 +165,7 @@ const KENNZAHLEN: Kennzahl[] = [
   { name: "haeufigkeit", sql: HAEUFIGKEIT_SQL },
   { name: "gelingen", sql: GELINGEN_SQL },
   { name: "nachfassen", sql: NACHFASSEN_SQL, fruehestensNachStunden: NACHFASSEN_FRUEHESTENS_NACH_STUNDEN },
+  { name: "anrufe", sql: ANRUFE_SQL },
 ];
 
 const FESTGEHALTEN_SQL = `SELECT kennzahl, zeitraum::text AS zeitraum FROM kundenkennzahl

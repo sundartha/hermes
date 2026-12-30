@@ -4,12 +4,12 @@ Regel: `docs/betrieb/grafana/alarmregeln.json`, Eintrag `transkript-ueberfaellig
 
 ## Symptom
 
-Mindestens ein Transkript steht länger als 24 Stunden nach dem Ende des Anrufs (`call.transcript_delete_by`) oder nach dem Schließen (`call.transcript_closed_at`) noch in `transcript_segment`. Solange es steht, zählt jeder Lauf es erneut.
+Mindestens ein Transkript steht länger als 24 Stunden nach dem Ende des Anrufs (`call.ended_at`) oder nach dem Schließen (`call.transcript_closed_at`) noch in `transcript_segment`. Solange es steht, zählt jeder Lauf es erneut.
 
 ## Prüfen
 
 1. In den Render-Logs nach `[transkript] loeschen fehlgeschlagen call=` suchen; Anruf-Kennung und Fehler stehen in der Zeile. Bekommt der Lauf keine Verbindung zur Datenbank, bricht er nach der ersten solchen Zeile ab und zählt die übrigen gefundenen Anrufe mit. Steht dort stattdessen `[transkript] lesen fehlgeschlagen:`, scheiterte schon die Suche nach fälligen Transkripten.
-2. Offene Transkripte ansehen: `SELECT c.id, c.tenant_id, c.transcript_delete_by, c.transcript_closed_at FROM call c WHERE EXISTS (SELECT 1 FROM transcript_segment s WHERE s.call_id = c.id) AND (c.transcript_closed_at IS NOT NULL OR c.transcript_delete_by <= now())`.
+2. Offene Transkripte ansehen: `SELECT c.id, c.tenant_id, c.status, c.ended_at, c.transcript_closed_at FROM call c WHERE EXISTS (SELECT 1 FROM transcript_segment s WHERE s.call_id = c.id) AND (c.transcript_closed_at IS NOT NULL OR (c.status <> 'active' AND c.ended_at IS NOT NULL AND anruf_frist_lesbar(c.ended_at, '-infinity') <= now() - interval '24 hours'))`.
 
 ## Beheben
 
