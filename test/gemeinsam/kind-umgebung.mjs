@@ -11,8 +11,8 @@ function verketteNodeOptions(umgebung, zusatz) {
 }
 
 function testdatenbank() {
-  const { HERMES_TEST_POSTGRES_URL, HERMES_TESTDATENBANK_PROZESS = String(pid) } = env;
-  return { HERMES_TEST_POSTGRES_URL, HERMES_TESTDATENBANK_PROZESS };
+  const { HERMES_TEST_POSTGRES_URL, HERMES_TEST_PGBOUNCER_URL, HERMES_TESTDATENBANK_PROZESS = String(pid) } = env;
+  return { HERMES_TEST_POSTGRES_URL, HERMES_TEST_PGBOUNCER_URL, HERMES_TESTDATENBANK_PROZESS };
 }
 
 export function kindUmgebung(zusatz = {}) {

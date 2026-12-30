@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { POSTGRES_VARIABLE, mitVerbindung } from "../gemeinsam/postgres-datenbank.js";
+import { verteilerUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { makeTelnyxSigner, nowSeconds } from "../helpers.js";
 import { warteBis } from "../pg-helpers.js";
@@ -29,6 +30,7 @@ export async function mitZweiInstanzen(t, lauf, envJeInstanz = [{}, {}]) {
   const starte = async (env) => {
     const instanz = await starteHermesAufEchtemPostgres(db.adresse, {
       ...umgebungNachAuflegen({ anbieter, modell, signer, taktMs: TAKT_MS, pollMs: ABSTAND_MS }),
+      ...verteilerUmgebung(),
       ...env,
     });
     t.after(() => instanz.stop());

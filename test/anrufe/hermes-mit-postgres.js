@@ -10,7 +10,7 @@ import { BASE_ENV, OWNER_TEST_FIRST_NAME, OWNER_TEST_LAST_NAME, ROOT, startServe
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mitVerbindung, POSTGRES_VARIABLE } from "../gemeinsam/postgres-datenbank.js";
 import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
-import { pgSpeicherUmgebung, pgStartUmgebung } from "../gemeinsam/pg-start-umgebung.js";
+import { pgSpeicherUmgebung, pgStartUmgebung, verteilerUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { jeTabelleEineTransaktion } from "../gemeinsam/je-tabelle-eine-transaktion.js";
 import { STDIN_FUER_ELTERNWAECHTER } from "../gemeinsam/elternwaechter.mjs";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
@@ -295,7 +295,7 @@ export async function mitZweiHermesAufPostgres(t, { env = {}, envJeInstanz = [{}
   const gestartet = [];
   const warten = {};
   const starte = async (eigeneEnv) => {
-    const instanz = await starteMitWarten({ db, anbieter, env: mitPinnung({ ...env, ...eigeneEnv }, mandantGepinnt), warten });
+    const instanz = await starteMitWarten({ db, anbieter, env: mitPinnung({ ...verteilerUmgebung(), ...env, ...eigeneEnv }, mandantGepinnt), warten });
     gestartet.push(instanz);
     return instanz;
   };

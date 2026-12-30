@@ -13,15 +13,19 @@ const SCHRITTE = WORKFLOW.jobs.tests.steps;
 const AUSFUEHRBAR = 0o755;
 const REGRESSION = ".pruefung/regression.log";
 const POSTGRES = ".pruefung/postgres.log";
+const PGBOUNCER = ".pruefung/pgbouncer.log";
 const AUSGABE = "LOG:  Zeile auf stdout";
 const FEHLERAUSGABE = "ERROR:  deadlock detected auf stderr";
 const DOCKER = `#!/bin/sh
-if [ "$*" != "logs postgres" ]; then
-  echo "unerwarteter Aufruf: docker $*"
-  exit 64
-fi
-echo "${AUSGABE}"
-echo "${FEHLERAUSGABE}" >&2
+case "$*" in
+  "logs postgres" | "logs pgbouncer") ;;
+  *)
+    echo "unerwarteter Aufruf: docker $*"
+    exit 64
+    ;;
+esac
+echo "$2 ${AUSGABE}"
+echo "$2 ${FEHLERAUSGABE}" >&2
 `;
 
 function hochladen() {
@@ -60,35 +64,37 @@ function mitRotemJob(pruefe) {
   }
 }
 
-function postgresProtokoll(arbeit) {
+function serverProtokoll(arbeit, datei) {
   assert.ok(
-    hochladen().pfade.includes(POSTGRES),
-    `Das Artefakt nennt ${POSTGRES} nicht: ${hochladen().pfade.join(", ")}`,
+    hochladen().pfade.includes(datei),
+    `Das Artefakt nennt ${datei} nicht: ${hochladen().pfade.join(", ")}`,
   );
-  return readFileSync(join(arbeit, POSTGRES), "utf8");
+  return readFileSync(join(arbeit, datei), "utf8");
 }
 
-test("Roter Testjob: das Artefakt trägt neben regression.log das Server-Log von Postgres samt stderr", () => {
+test("Roter Testjob: das Artefakt trägt neben regression.log die Server-Logs von Postgres und PgBouncer samt stderr", () => {
   mitRotemJob((arbeit, jobWirdRot) => {
     mkdirSync(join(arbeit, ".pruefung"));
     writeFileSync(join(arbeit, REGRESSION), "roter Test\n");
 
     jobWirdRot();
 
-    assert.equal(postgresProtokoll(arbeit), `${AUSGABE}\n${FEHLERAUSGABE}\n`);
+    assert.equal(serverProtokoll(arbeit, POSTGRES), `postgres ${AUSGABE}\npostgres ${FEHLERAUSGABE}\n`);
+    assert.equal(serverProtokoll(arbeit, PGBOUNCER), `pgbouncer ${AUSGABE}\npgbouncer ${FEHLERAUSGABE}\n`);
     assert.equal(readFileSync(join(arbeit, REGRESSION), "utf8"), "roter Test\n");
     const { schritt, pfade } = hochladen();
-    assert.deepEqual(pfade.toSorted(), [POSTGRES, REGRESSION]);
+    assert.deepEqual(pfade.toSorted(), [PGBOUNCER, POSTGRES, REGRESSION]);
     assert.equal(schritt.if, "failure()");
     assert.equal(schritt.with.name, "protokoll-tests-${{ matrix.teil }}");
     assert.equal(schritt.with["retention-days"], 14);
   });
 });
 
-test("Roter Testjob ohne Verzeichnis .pruefung: das Server-Log von Postgres entsteht trotzdem", () => {
+test("Roter Testjob ohne Verzeichnis .pruefung: die Server-Logs von Postgres und PgBouncer entstehen trotzdem", () => {
   mitRotemJob((arbeit, jobWirdRot) => {
     jobWirdRot();
 
-    assert.equal(postgresProtokoll(arbeit), `${AUSGABE}\n${FEHLERAUSGABE}\n`);
+    assert.equal(serverProtokoll(arbeit, POSTGRES), `postgres ${AUSGABE}\npostgres ${FEHLERAUSGABE}\n`);
+    assert.equal(serverProtokoll(arbeit, PGBOUNCER), `pgbouncer ${AUSGABE}\npgbouncer ${FEHLERAUSGABE}\n`);
   });
 });
