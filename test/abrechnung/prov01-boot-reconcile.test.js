@@ -166,8 +166,6 @@ const ohneHaltWegenZustand = (srv, bedingung) => () => {
   return bedingung();
 };
 
-const settle = () => new Promise((r) => setTimeout(r, 400));
-
 test("scharf (maxAge=1h, PAYMENT): junge haengende Nummer -> active, die Vor-Order wird ueber die Kundenreferenz uebernommen, ohne Reservierung", { timeout: ZEITGRENZE_MS }, async (t) => {
   const telnyx = await startTelnyxOrderIdempotentMock({ seedPreOrder: true });
   const stripe = await startStripeHoldCaptureMock();
@@ -291,7 +289,7 @@ test("Dry-Run (PROVISIONING_ENABLED=false): Sweep No-op, KEIN Provider-Call", as
     },
   });
   try {
-    await settle();
+    await srv.hintergrund.abwarten();
     assert.equal((await srv.leseSpeicher()).numbers.find((n) => n.id === NUMBER_ID).status, "provisioning");
     assert.equal(telnyx.orderPosts.length, 0);
     assert.equal(stripe.captured.size, 0);

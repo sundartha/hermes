@@ -16,7 +16,6 @@ const HTTP_OK = 200;
 const HTTP_NICHT_ANGEMELDET = 401;
 const HTTP_NICHT_DA = 404;
 const HTTP_FEHLER = 500;
-const STARTLAUF_HAETTE_GELOESCHT_MS = 1000;
 const BETREIBER = "owner";
 const AUDIT_AKTION = "konto_geloescht_nach_frist";
 
@@ -45,16 +44,17 @@ const MANDANTEN_TABELLEN = [
   "profile",
 ];
 
-let config, wireWebLogin, makePgStoreMitSperre, testdatenbankAlsRolleOhneSuperuser, withStripeStub, steuereTestUhr, jetztMs, starteTelemetrie;
+let config, wireWebLogin, makePgStoreMitSperre, testdatenbankAlsRolleOhneSuperuser, withStripeStub, steuereTestUhr, jetztMs, starteTelemetrie, offeneArbeitAbwarten;
 
 before(async () => {
-  [{ config }, { wireWebLogin }, { makePgStoreMitSperre, testdatenbankAlsRolleOhneSuperuser }, { steuereTestUhr, jetztMs }, { starteTelemetrie }] = await importNachUmgebung(
+  [{ config }, { wireWebLogin }, { makePgStoreMitSperre, testdatenbankAlsRolleOhneSuperuser }, { steuereTestUhr, jetztMs }, { starteTelemetrie }, { offeneArbeitAbwarten }] = await importNachUmgebung(
     { VOICE_TARIFF_DEFAULT_CENTS: "6" },
     () => import("../../src/config.ts"),
     () => import("../../src/wiring/web-login.js"),
     () => import("../pg-helpers.js"),
     () => import("../../src/utils/zeitquelle.ts"),
     () => import("../../src/utils/telemetrie.ts"),
+    () => import("../../src/utils/eingang.ts"),
   );
   const { makeStripeStub } = await import("../helpers.js");
   Object.assign(config.billing, {
@@ -71,11 +71,6 @@ before(async () => {
 function stelleUhr(zeitpunkt) {
   steuereTestUhr({ art: "anhalten" });
   steuereTestUhr({ art: "vorstellen", ms: Date.parse(zeitpunkt) - jetztMs() });
-}
-
-function verstrichen(ms) {
-  const signal = AbortSignal.timeout(ms);
-  return new Promise((weiter) => signal.addEventListener("abort", weiter, { once: true }));
 }
 
 const kundeVon = (tenant) => `cus_${tenant}`;
@@ -793,14 +788,11 @@ test("Startet Hermes neu, während ein Konto zum Löschen fällig ist, wird beim
       await mandantAnlegen(db, FALL);
     },
     async (h) => {
-      const beimStartGeloescht = new Promise((geloescht) => {
-        h.anbieter.beimWorkosLoeschen.set(FALL_SUB, geloescht);
-      });
       stelleUhr(STICHTAG);
       await kontext(h.db, BETREIBER);
 
       const neuGestartet = await hermesStarten(h.db);
-      await Promise.race([beimStartGeloescht, verstrichen(STARTLAUF_HAETTE_GELOESCHT_MS)]);
+      await offeneArbeitAbwarten();
 
       assert.deepEqual(h.anbieter.workosLoeschungen(), [], "der Start schickt kein DELETE an WorkOS");
       assert.equal((await h.bestand(FALL)).tenant.length, 1, "nach dem Start ist der Mandant noch da");
