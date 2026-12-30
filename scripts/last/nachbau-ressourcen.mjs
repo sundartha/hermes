@@ -48,6 +48,10 @@ function sammleContainer(container) {
 
 const endeDerKaufphase = ({ kaeuferBelege }) => Math.max(...kaeuferBelege.map(({ fertigUm }) => fertigUm).filter(istZahl));
 
+function ersatzOhneAntwort({ ersatz: { takteOhneAntwort } }) {
+  return takteOhneAntwort.wert > 0 ? [`Ersatz-Server ohne lesbare Antwort, betroffene Messtakte: ${takteOhneAntwort.wert}`] : [];
+}
+
 export async function mitRessourcenDesNachbaus({ server, datenbank, servermeldungen, ersatz, abfrage, kerne }, arbeit) {
   const beginnMs = Date.now();
   const quellen = {
@@ -59,5 +63,5 @@ export async function mitRessourcenDesNachbaus({ server, datenbank, servermeldun
   const { ergebnis, ressourcen: gemessen } = await messeImTakt(quellen, arbeit, endeDerKaufphase);
   const gemeldet = await servermeldungen.werte({ beginnMs, endeMs: endeDerKaufphase(ergebnis) });
   const ressourcen = { ...gemessen, server: { ...gemessen.server, ...gemeldet.server }, leitungsplaetze: gemeldet.leitungsplaetze };
-  return { ...ergebnis, ...gueltigkeit(ungueltigWegen(ressourcen)), ressourcen };
+  return { ...ergebnis, ...gueltigkeit([...ungueltigWegen(ressourcen), ...ersatzOhneAntwort(ressourcen)]), ressourcen };
 }
