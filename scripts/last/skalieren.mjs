@@ -1,15 +1,18 @@
 import { renderZugang } from "../../tools/deploy-weg/netz.mjs";
 import { SCHRUMPFEN, SKALIERUNG } from "./arten.mjs";
-import { beschreibeFehlerAnAnbieter, gruendeDerFehlerAnAnbieter, leseFehlerVonHermes, neueFehlerVonHermes } from "./fehler-an-anbieter.mjs";
+import { gruendeDerFehlerAnAnbieter, leseFehlerVonHermes, neueFehlerVonHermes } from "./fehler-an-anbieter.mjs";
 import { aufZehntel, istZahl } from "./messwert.mjs";
 import { gueltigkeit } from "./ressourcen.mjs";
 import { MAX_FEHLERQUOTE_PROZENT } from "./schwellen.mjs";
 import { ABSCHALTFRIST_LASTMODUS_MS } from "./soll.mjs";
 import { gueltigkeitAllerStufen, messeStufe, mitFortlaufendemBestand } from "./stress.mjs";
-import { fuehreRenderSchritt, laufendeInstanzen, leseBeendet } from "./wechsel.mjs";
+import { fuehreRenderSchritt, leseBeendet, leseHealthz, leseInstanzen } from "./wechsel.mjs";
 import { LastlaufAbbruch, STAGING_DIENST } from "./ziel.mjs";
 
 const TAKT_MS = 5000;
+const MINUTE_MS = 60_000;
+const HEALTHZ_ANFRAGEN_JE_TAKT = 8;
+const LETZTE_ANTWORTEN_ABWARTEN_MS = 60_000;
 const LOG_VORLAUF_MS = ABSCHALTFRIST_LASTMODUS_MS + TAKT_MS;
 const NICHT_GEMESSEN = "nicht gemessen";
 const { serverMindestens, serverHoechstens, zielCpuProzent, raten, stufenHoechstens, datenbankCpuVollAbProzent } = SKALIERUNG;
@@ -43,17 +46,41 @@ export function gleichzeitigeKunden({ ELEVENLABS_PLAETZE, ELEVENLABS_PLAETZE_RES
   return freieLeitungen + SCHRUMPFEN.wartendeKunden;
 }
 
-function baueBeobachtung() {
+function baueServerliste() {
+  const ersteAntworten = new Map();
+  const neue = new Map();
+  let vonAnfangAn;
+  return {
+    merkeInstanzen: (instanzen) => {
+      vonAnfangAn ??= new Set(instanzen.map(({ id }) => id));
+      for (const { id, createdAt } of instanzen) if (!vonAnfangAn.has(id)) neue.set(id, Date.parse(createdAt));
+    },
+    merkeAntwort: (instanz, um) => {
+      if (!ersteAntworten.has(instanz)) ersteAntworten.set(instanz, um);
+    },
+    neueServer: () => vonAnfangAn && [...neue].map(([instanz, gestartet]) => ({ instanz, gestartet, ersteAntwort: ersteAntworten.get(instanz) })),
+  };
+}
+
+function baueBeobachtung({ jetzt }) {
+  const beginnMs = jetzt();
+  const serverliste = baueServerliste();
   const verlauf = [];
+  const wechsel = [];
   let laufende = [];
   let gesehen = new Set();
   let imTakt = async () => {};
   return {
     verlauf,
+    ergebnis: () => ({ server: verlauf, serverwechsel: wechsel, neueServer: serverliste.neueServer() }),
+    merkeAntwort: serverliste.merkeAntwort,
     merke: (instanzen) => {
-      laufende = instanzen;
+      serverliste.merkeInstanzen(instanzen);
+      laufende = instanzen.map(({ id }) => id);
       laufende.forEach((instanz) => gesehen.add(instanz));
-      if (laufende.length !== verlauf.at(-1)) verlauf.push(laufende.length);
+      if (laufende.length === verlauf.at(-1)) return;
+      verlauf.push(laufende.length);
+      wechsel.push({ minute: Math.floor((jetzt() - beginnMs) / MINUTE_MS), server: laufende.length });
     },
     beginnePhase: () => {
       gesehen = new Set(laufende);
@@ -66,12 +93,17 @@ function baueBeobachtung() {
   };
 }
 
-async function beobachteServer({ render, uhr }, arbeit) {
-  const beobachtung = baueBeobachtung();
-  const lies = async () => {
-    const laufende = await laufendeInstanzen(render).catch(() => undefined);
-    if (laufende !== undefined) beobachtung.merke(laufende);
+async function beobachteServer({ render, uhr, abfrage, basis }, arbeit) {
+  const beobachtung = baueBeobachtung(uhr);
+  const liesInstanzen = async () => {
+    const instanzen = await leseInstanzen(render).catch(() => undefined);
+    if (instanzen !== undefined) beobachtung.merke(instanzen);
   };
+  const siehNachWerAntwortet = async () => {
+    const instanz = (await leseHealthz({ abfrage, basis }))?.instanz;
+    if (typeof instanz === "string") beobachtung.merkeAntwort(instanz, uhr.jetzt());
+  };
+  const lies = () => Promise.all([liesInstanzen(), ...Array.from({ length: HEALTHZ_ANFRAGEN_JE_TAKT }, siehNachWerAntwortet)]);
   await lies();
   let laeuft = true;
   const beobachte = async () => {
@@ -85,7 +117,7 @@ async function beobachteServer({ render, uhr }, arbeit) {
     laeuft = false;
   });
   const [phasen] = await Promise.all([last, beobachte()]);
-  return { ...phasen, server: beobachtung.verlauf };
+  return { ...phasen, ...beobachtung.ergebnis() };
 }
 
 const verlorenIn = ({ verloreneAnrufe, unklareAnrufstarts }) => summeWennGemessen([verloreneAnrufe, unklareAnrufstarts]);
@@ -215,13 +247,14 @@ function langsamsteMessungJeRoute(messungen) {
   return [...jeRoute.values()];
 }
 
-export async function laufeSkalieren({ abfrage, ersatz, render, uhr, ...optionen }) {
+export async function laufeSkalieren({ abfrage, ersatz, basis, render, uhr, ...optionen }) {
   const dienst = renderZugang({ ...render, serviceId: STAGING_DIENST });
   await fuehreRenderSchritt({ text: "automatisches Skalieren einschalten", aendere: () => dienst.skalierungSetzen(auftragMit(serverMindestens)) });
   const umgebung = { ...optionen, dienst, render, uhr, fuehreAus: mitFortlaufendemBestand(optionen.fuehreAus) };
   const ersatzServer = { abfrage, ersatz, uhr };
   const fehlerVorher = await leseFehlerVonHermes(ersatzServer);
-  const { stufen, schrumpfung, server } = await beobachteServer({ render, uhr }, (beobachtung) => wachseUndSchrumpfe(umgebung, beobachtung));
+  const { stufen, schrumpfung, server, serverwechsel, neueServer } = await beobachteServer({ render, uhr, abfrage, basis }, (beobachtung) => wachseUndSchrumpfe(umgebung, beobachtung));
+  await uhr.warten(LETZTE_ANTWORTEN_ABWARTEN_MS);
   const fehlerAnAnbieter = neueFehlerVonHermes(fehlerVorher, await leseFehlerVonHermes(ersatzServer));
   const messungen = schrumpfung === undefined ? stufen : [...stufen, schrumpfung];
   const gruende = [
@@ -244,38 +277,12 @@ export async function laufeSkalieren({ abfrage, ersatz, render, uhr, ...optionen
       fehlerAnAnbieter,
       routen: langsamsteMessungJeRoute(messungen),
       server,
+      serverwechsel,
+      neueServer,
       stufen: stufen.map(({ punkt }) => punkt),
       schrumpfen: schrumpfung?.punkt,
     },
     urteil: { gruen: gruende.length === 0, gruende },
     letzteStufe: letzte.punkt,
   };
-}
-
-function beschreibeLangsameRouten(routen) {
-  const langsame = routen.filter(({ istMs, budgetMs }) => budgetMs !== null && istMs > budgetMs);
-  if (langsame.length === 0) return "Routen über ihrem Zeitbudget: keine";
-  const texte = langsame.map(({ name, istMs, budgetMs }) => `\`${name}\` ${aufZehntel(istMs)} statt höchstens ${budgetMs} ms`);
-  return `Routen über ihrem Zeitbudget (macht den Lauf nicht rot): ${texte.join(", ")}`;
-}
-
-function beschreibeSchrumpfen(schrumpfen) {
-  if (schrumpfen === undefined) return "Schrumpfphase: entfallen, weil Staging nicht gewachsen ist";
-  const { gleichzeitigeKunden: kunden, wartendeAnrufe, beendet } = schrumpfen;
-  return `Schrumpfphase: ${kunden} Kunden gleichzeitig, ${wartendeAnrufe.length} Anrufe warteten auf eine Leitung, beendete Server: ${beendet.length}`;
-}
-
-export function fasseSkalierenZusammen({ ergebnis, urteil }) {
-  const { server, stufen, schrumpfen, verloreneAnrufe, unklareAnrufstarts, abgelehnt, antworten503, fehlerAnAnbieter, routen } = ergebnis;
-  return [
-    urteil.gruen ? "Urteil: grün" : `Urteil: rot (${urteil.gruende.join("; ")})`,
-    `Server im Lauf: ${server.length === 0 ? NICHT_GEMESSEN : server.join(", ")}`,
-    `Stufen in Anrufen je Minute: ${stufen.map(({ anrufeJeMinute }) => anrufeJeMinute).join(", ")}`,
-    beschreibeSchrumpfen(schrumpfen),
-    `Verlorene Anrufe: ${verloreneAnrufe ?? NICHT_GEMESSEN}, davon Anrufversuche mit unklarem Ausgang: ${unklareAnrufstarts ?? NICHT_GEMESSEN}`,
-    ...beschreibeFehlerAnAnbieter(fehlerAnAnbieter),
-    `503-Antworten an Kunden: ${antworten503 ?? NICHT_GEMESSEN}`,
-    `Absagen, weil alles belegt war: ${abgelehnt ?? NICHT_GEMESSEN}`,
-    beschreibeLangsameRouten(routen),
-  ].join("\n\n");
 }

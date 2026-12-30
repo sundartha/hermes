@@ -1,4 +1,4 @@
-import { createHash, timingSafeEqual } from "node:crypto";
+import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import http from "node:http";
 import { exit } from "node:process";
 
@@ -15,6 +15,7 @@ import { erzeugeTelnyx } from "./telnyx.mjs";
 import { erzeugeVerzoegerung } from "./verzoegerung.mjs";
 import { erzeugeWorkos } from "./workos.mjs";
 
+const STARTKENNUNG = randomUUID();
 const STATUS_PFAD = "/status";
 const HILFSVORSATZ = "/ersatz/";
 const PFADE_PFAD = "/ersatz/pfade";
@@ -155,6 +156,7 @@ function erzeugeBehandlung(umgebung) {
       ...zaehlerStaende(zaehler),
       commit: umgebung.RENDER_GIT_COMMIT,
       unbekanntePfade: unbekannt.liste(),
+      startkennung: STARTKENNUNG,
       fehlerVonHermes: fehlerVonHermes(),
     });
 
