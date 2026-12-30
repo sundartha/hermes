@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { speicherBereiche } from "../../src/store/eingang.js";
-import { runNummernAbgleich, starteNummerntausch } from "../../src/nummern/eingang.ts";
+import { runNummernAbgleich, runNummerntausch } from "../../src/nummern/eingang.ts";
 import { runStuendlicherAbgleich } from "../../src/billing/eingang.ts";
 import { runPlatformHoldEscalationSweep } from "../../src/anrufe/eingang.ts";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
@@ -246,7 +246,7 @@ test("7f: ist die Kundentabelle nicht lesbar, setzt der stuendliche Abgleich kei
   assert.ok(enthaeltLesefehler(zeilen), `Log: ${JSON.stringify(zeilen)}`);
 });
 
-test("7f: ist die Kundentabelle nicht lesbar, tauscht der Nummerntausch nichts und schreibt den Fehler ins Log", async () => {
+test("7f: ist die Kundentabelle nicht lesbar, tauscht der Nummerntausch nichts und gilt als gescheitert", async () => {
   const db = await datenbank();
   await tauschkandidatAnlegen(db);
   const a = await instanzA(db);
@@ -255,8 +255,8 @@ test("7f: ist die Kundentabelle nicht lesbar, tauscht der Nummerntausch nichts u
   const anbieter = [];
   const numberProvisioning = () =>
     new Proxy({}, { get: (_ziel, name) => async () => { anbieter.push(String(name)); throw new Error("Anbieter darf nicht gerufen werden"); } });
-  const { zeilen, logger } = logSpion();
-  const ergebnis = await starteNummerntausch({
+  const { logger } = logSpion();
+  const lauf = runNummerntausch({
     store: a.store,
     config: { provisioning: { provisioningEnabled: true, maxNumbersPerTenant: 1 } },
     numberProvisioning,
@@ -264,9 +264,8 @@ test("7f: ist die Kundentabelle nicht lesbar, tauscht der Nummerntausch nichts u
     inboundTrunkSchreiber: null,
     logger,
   });
-  assert.equal(ergebnis, undefined, "der Lauf bricht ab, statt nach einem alten Stand zu tauschen");
+  await assert.rejects(lauf, { message: LESEFEHLER }, "der Lauf bricht ab, statt nach einem alten Stand zu tauschen");
   assert.deepEqual(anbieter, [], "beim Anbieter wird nichts gesucht oder gekauft");
-  assert.ok(enthaeltLesefehler(zeilen), `Log: ${JSON.stringify(zeilen)}`);
 });
 
 test("7f: ist die Kundentabelle nicht lesbar, meldet die HOLD-Eskalation nichts und schreibt den Fehler ins Betreiber-Log", async (t) => {

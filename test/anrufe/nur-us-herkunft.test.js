@@ -90,7 +90,7 @@ test("Herkunfts-Gate: DE-Mandant mit +33-Absender ruft +49 an - weiter 403 grund
   }
 });
 
-test("Start mit FORCE_NUMBER_COUNTRY=US: keine Warnung dazu, eine Logzeile mit der Zahl aktiver Kundennummern ausserhalb +1", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Mit FORCE_NUMBER_COUNTRY=US: keine Warnung dazu, der taegliche Nummerntausch schreibt eine Logzeile mit der Zahl aktiver Kundennummern ausserhalb +1", { timeout: ZEITGRENZE_MS }, async (t) => {
   const srv = await startMit(
     [MANDANT_DE],
     [
@@ -105,6 +105,7 @@ test("Start mit FORCE_NUMBER_COUNTRY=US: keine Warnung dazu, eine Logzeile mit d
     FORCE_US,
   );
   try {
+    await srv.hintergrund.starte("nummerntausch");
     await srv.warteBis(t, () => /\[kundennummern\] aktive_ausserhalb_plus1=\d+/.test(srv.stdout));
     assert.match(srv.stdout, /\[kundennummern\] aktive_ausserhalb_plus1=1\n/);
     assert.doesNotMatch(srv.stdout, /FORCE_NUMBER_COUNTRY/);
@@ -113,7 +114,7 @@ test("Start mit FORCE_NUMBER_COUNTRY=US: keine Warnung dazu, eine Logzeile mit d
   }
 });
 
-test("Start mit FORCE_NUMBER_COUNTRY=US: nur +1-Kundennummern ergeben die Zahl 0 (Deploy-Vorbedingung)", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Mit FORCE_NUMBER_COUNTRY=US: nur +1-Kundennummern ergeben beim taeglichen Nummerntausch die Zahl 0 (Deploy-Vorbedingung)", { timeout: ZEITGRENZE_MS }, async (t) => {
   const srv = await startMit(
     [MANDANT_US],
     [
@@ -127,6 +128,7 @@ test("Start mit FORCE_NUMBER_COUNTRY=US: nur +1-Kundennummern ergeben die Zahl 0
     FORCE_US,
   );
   try {
+    await srv.hintergrund.starte("nummerntausch");
     await srv.warteBis(t, () => /\[kundennummern\] aktive_ausserhalb_plus1=\d+/.test(srv.stdout));
     assert.match(srv.stdout, /\[kundennummern\] aktive_ausserhalb_plus1=0\n/);
   } finally {

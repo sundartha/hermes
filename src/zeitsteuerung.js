@@ -3,7 +3,7 @@ import { meldeMinutenverbrauchFehler } from "./billing/eingang.ts";
 import { PREISLISTE_TAKT_MS } from "./billing/preisliste-lauf.ts";
 import { NACHBUCHEN_LOG } from "./billing/sprachminute-nachbuchen.ts";
 import { starteFristenTakt as starteFristenTaktMitUhr } from "./anrufe/fristen-lauf.ts";
-import { imHintergrund, MS_PER_HOUR, MS_PER_MINUTE, zaehleTranskriptUeberfaellig, loescheTakt, stelleLauftakt } from "./utils/eingang.ts";
+import { imHintergrund, MS_PER_DAY, MS_PER_HOUR, MS_PER_MINUTE, zaehleTranskriptUeberfaellig, loescheTakt, stelleLauftakt } from "./utils/eingang.ts";
 
 const MINUTES_PER_HOUR = 60;
 const RETENTION_SWEEP_INTERVAL_HOURS = 6;
@@ -43,6 +43,13 @@ export async function starteNummernpruefung(sweep, zeitplan) {
   await zeitplan.plane("nummern-elevenlabs", MS_PER_HOUR, {
     lauf: sweep.pruefeNummern,
     beiFehler: () => console.error("[el-trunk] sweep fehler"),
+  });
+}
+
+export async function starteNummerntausch(tauschen, zeitplan) {
+  await zeitplan.plane("nummerntausch", MS_PER_DAY, {
+    lauf: tauschen,
+    beiFehler: (err) => console.error("[nummerntausch] Lauf abgebrochen:", err.message),
   });
 }
 
