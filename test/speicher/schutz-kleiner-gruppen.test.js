@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import * as kundenkennzahlen from "../../src/store/kundenkennzahlen-sql.ts";
+import * as kundenkennzahlen from "../../src/store/kundenkennzahlen.ts";
 import { neueHermesDatenbank } from "../pg-helpers.js";
 
 const db = await neueHermesDatenbank();
