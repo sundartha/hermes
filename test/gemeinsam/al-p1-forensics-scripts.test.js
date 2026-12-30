@@ -24,37 +24,23 @@ test("AL-P1-16: unaccountedMsOf -> undefined, wenn ein benannter Posten fehlt", 
   assert.equal(unaccountedMsOf(missingTotal), undefined, "fehlende Gesamtzahl -> undefined");
 });
 
-test("AL-P1-17: unaccountedVerdict kippt bei > 300ms auf exceedsTolerance", () => {
-  const rowsOk = [
-    {
-      transcription_duration_ms: 100,
-      llm_first_token_duration_ms: 800,
-      audio_first_token_duration_ms: 300,
-      start_speaking_plan_extra_wait_duration_ms: 0,
-      end_user_perceived_latency_ms: 1300,
-    },
-  ];
-  const verdictOk = unaccountedVerdict(rowsOk);
-  assert.equal(verdictOk.medianMs, 100);
-  assert.equal(verdictOk.exceedsTolerance, false);
-
-  const rowsExceed = [
-    {
-      transcription_duration_ms: 100,
-      llm_first_token_duration_ms: 800,
-      audio_first_token_duration_ms: 300,
-      start_speaking_plan_extra_wait_duration_ms: 0,
-      end_user_perceived_latency_ms: 1800,
-    },
-  ];
-  const verdictExceed = unaccountedVerdict(rowsExceed);
-  assert.equal(verdictExceed.medianMs, 600);
-  assert.equal(verdictExceed.exceedsTolerance, true);
-
-  const verdictEmpty = unaccountedVerdict([]);
-  assert.equal(verdictEmpty.medianMs, undefined, "leere Basis -> kein Urteil");
-  assert.equal(verdictEmpty.exceedsTolerance, false);
+const zeileMitUnerklaerterZeit = (ms) => ({
+  transcription_duration_ms: 100,
+  llm_first_token_duration_ms: 800,
+  audio_first_token_duration_ms: 300,
+  start_speaking_plan_extra_wait_duration_ms: 0,
+  end_user_perceived_latency_ms: 1200 + ms,
 });
+
+for (const { fall, zeilen, erwartet } of [
+  { fall: "300 ms sind noch im Rahmen", zeilen: [zeileMitUnerklaerterZeit(300)], erwartet: { medianMs: 300, exceedsTolerance: false } },
+  { fall: "301 ms sind zu viel", zeilen: [zeileMitUnerklaerterZeit(301)], erwartet: { medianMs: 301, exceedsTolerance: true } },
+  { fall: "ohne Messzeilen gibt es kein Urteil", zeilen: [], erwartet: { medianMs: undefined, exceedsTolerance: false } },
+]) {
+  test(`AL-P1-17: unerklärte Wartezeit im Anruf: ${fall}`, () => {
+    assert.deepEqual(unaccountedVerdict(zeilen), erwartet);
+  });
+}
 
 test("AL-P1-18: parseLatencyArgs unterscheidet UUID, --call und Fehlform", () => {
   assert.deepEqual(parseLatencyArgs(["node", "script.mjs", "conv-uuid-123"]), {

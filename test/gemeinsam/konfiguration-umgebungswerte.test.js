@@ -487,10 +487,11 @@ test("Umgebungsparser Routenkarte: kurzer Profilname mit Doppelpunkt an Stelle e
   ]);
 });
 
-test("Preise: todayIsoDate liefert den heutigen UTC-Tag als YYYY-MM-DD", () => {
-  const heute = todayIsoDate();
-  assert.match(heute, /^\d{4}-\d{2}-\d{2}$/);
-  assert.equal(heute, new Date().toISOString().slice(0, 10));
+test("Preise: todayIsoDate wechselt genau um Mitternacht UTC auf den naechsten Tag", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2027-01-01T23:59:59.999Z") });
+  assert.equal(todayIsoDate(), "2027-01-01");
+  t.mock.timers.setTime(Date.parse("2027-01-02T00:00:00.000Z"));
+  assert.equal(todayIsoDate(), "2027-01-02");
 });
 
 test("Preise: gebaute Staffeln und Kurs haben die festen Standardwerte", () => {

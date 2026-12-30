@@ -387,8 +387,6 @@ const STATUS_UND_KLASSE = [
   [600, "andere"],
 ];
 const VERZOEGERUNG_MS = 30;
-const MINDEST_DAUER_MS = 25;
-const HOECHST_DAUER_MS = 10_000;
 const NANOSEKUNDEN_JE_MS = 1_000_000n;
 const FESTE_WANDUHR_MS = 0;
 const STANDARD_INTERVALL_MS = 60_000;
@@ -465,12 +463,12 @@ test("Messwerte direkt: ohne Messung ruft anfrageMessung next, haengt nichts an 
   assert.equal(res.listenerCount("close"), 1, "die Antwort wird auch ohne Messung fuer die Langsam-Zeile beobachtet");
 });
 
-test("Messwerte direkt: eine Antwort, die nach etwa 30 ms schliesst, wird in Millisekunden gemessen", async () => {
+test("Messwerte direkt: eine Antwort, die nach 30 ms schliesst, steht mit genau 30 ms im Export", async () => {
   await mitDirekterMessung({}, async ({ telemetrie, empfaenger }) => {
     await messe(telemetrie, { verzoegert: true }).danach;
     await telemetrie.spuele();
     const [punkt] = punkteVon(JSON.parse(empfaenger.empfangen[0].text));
-    assert.ok(punkt.sum >= MINDEST_DAUER_MS && punkt.sum < HOECHST_DAUER_MS, `Dauer ${punkt.sum} ms`);
+    assert.equal(punkt.sum, 30);
   });
 });
 
