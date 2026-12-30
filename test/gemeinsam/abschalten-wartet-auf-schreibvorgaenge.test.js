@@ -418,6 +418,13 @@ const ANRUF_SCHREIBER = [
     beweis: ({ sql, callId }) => zeileDa(sql, "SELECT 1 FROM call WHERE id = $1 AND telnyx_kosten_fehlen_gemeldet_am IS NOT NULL", [callId]),
   },
   {
+    name: "der Vermerk, dass ein ElevenLabs-Betrag fehlt,",
+    schreibt: /UPDATE call SET elevenlabs_kosten_fehlen_gemeldet_am/,
+    vorher: ({ sql, callId }) => sql("UPDATE call SET answered_at = $2, elevenlabs_conversation_id = 'conv_ohne_betrag' WHERE id = $1", [callId, ZEITPUNKT]).then(() => ({})),
+    starte: ({ store, callId, tenantId }) => store.anrufkosten.elevenlabsFehltVermerken({ callId, tenantId }),
+    beweis: ({ sql, callId }) => zeileDa(sql, "SELECT 1 FROM call WHERE id = $1 AND elevenlabs_kosten_fehlen_gemeldet_am IS NOT NULL", [callId]),
+  },
+  {
     name: "der Vermerk, dass das Gespräch bei ElevenLabs gelöscht ist,",
     schreibt: /UPDATE anruf_kosten SET/,
     vorher: ({ store, callId, tenantId }) =>

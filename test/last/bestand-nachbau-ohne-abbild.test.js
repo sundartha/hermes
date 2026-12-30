@@ -42,7 +42,7 @@ const OFFENE_ARBEIT = [
     anzahl: 5,
     sql: "INSERT INTO leitung_auflegen (leitung, weg, call_id, tenant_id, faellig_um) SELECT 'leitung-' || n, 'callControl', 'bestand-4-anruf-' || n, 'bestand-4', '2100-01-01' FROM generate_series(1, 5) n",
   },
-  { was: "beendete Anrufe ohne Kostenbeleg", wort: "anruf_kosten", anzahl: 7, sql: "DELETE FROM anruf_kosten WHERE call_id IN (SELECT 'bestand-5-anruf-' || n FROM generate_series(1, 7) n)" },
+  { was: "vorgemerkte Löschungen bei ElevenLabs", wort: "anruf_kosten", anzahl: 7, sql: "UPDATE anruf_kosten SET elevenlabs_loeschen_offen = true WHERE call_id IN (SELECT 'bestand-5-anruf-' || n FROM generate_series(1, 7) n)" },
   { was: "Kundenmails, freigegeben und nicht verschickt", wort: "mail", anzahl: 8, sql: mailSql({ kunde: 6, werte: "now()", anzahl: 8 }) },
 ];
 

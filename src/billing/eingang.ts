@@ -19,6 +19,7 @@ export { runOffeneKundenLauf, verarbeiteKunde } from "./offene-kunden-lauf.ts";
 export { runContractEndCleanupSweep } from "./contract-end-cleanup.ts";
 export { kiAntwortErfassen, kiKostenMikroUsd } from "./ki-kosten.ts";
 export { sucheKostenErfassen, sucheKostenMikroUsd } from "./suche-kosten.ts";
+export { gespraechskosten, gespraechskostenErfassen, gespraechskostenFehlen } from "./gespraech-kosten.ts";
 export { telnyxKostenErfassen } from "./telnyx-kosten.ts";
 export type { Kostenmeldung } from "./telnyx-kosten.ts";
 export {

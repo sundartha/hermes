@@ -187,7 +187,7 @@ export const WARTESTRECKE = Object.freeze({
   auflegenBisErgebnis: "auflegen_bis_ergebnis",
 });
 
-export const KOSTEN_QUELLE = Object.freeze({ elevenlabs: "elevenlabs", telnyx: "telnyx", ki: "ki", speicher: "speicher", suche: "suche" });
+export const KOSTEN_QUELLE = Object.freeze({ elevenlabs: "elevenlabs", telnyx: "telnyx", ki: "ki", speicher: "speicher", suche: "suche", loeschen: "loeschen" });
 
 export const VERSAEUMTE_FRIST = Object.freeze({ annahme: "el_angenommen", abschluss: "abschluss" });
 

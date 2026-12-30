@@ -8,7 +8,8 @@ import {
   beideLeitungenAufgelegt, folgenVon, legeVerbundenenAnrufAn, legeEingehendenAnrufAn, letzteZeile, meldeEndstatus, starteModell, starteTelnyxUndGespraeche, umgebungNachAuflegen, werkzeug,
 } from "./gespraech-nach-auflegen.js";
 import { ENDE_SQL } from "./leitung-nachfrage-attrappe.js";
-import { ANRUF_ANLEGEN_SQL, MINUTENTAKT_AUF_SIGNAL, MINUTE_MS, ZEILE_ANLEGEN_SQL, starteMinutenlauf } from "./transkript-lauf-hilfen.js";
+import { legeZuletztBeendetenZeugenAn, zeugeIstDurch } from "./minutenlauf-zeuge.js";
+import { MINUTENTAKT_AUF_SIGNAL, MINUTE_MS, ZEILE_ANLEGEN_SQL, starteMinutenlauf } from "./transkript-lauf-hilfen.js";
 import { transkriptGeschlossen } from "./transkript-protokoll.js";
 
 const HTTP_OK = 200;
@@ -25,7 +26,7 @@ const REGULAER_BEENDET = Object.freeze({ status: "completed", grund: null });
 const NAECHSTE_ABFRAGE_SQL = `SELECT (extract(epoch FROM faellig_um) * 1000)::float8 AS ms FROM anruf_frist WHERE call_id = $1 AND art = 'abfrage'`;
 const ZEILEN_LOESCHEN_SQL = "DELETE FROM transcript_segment WHERE call_id = $1";
 const KOSTEN_SQL = "SELECT count(*)::int AS anzahl FROM anruf_kosten WHERE call_id = $1";
-const SCHEITERN_UND_SCHLIESSEN_SQL = "UPDATE call SET status = 'failed', ended_at = $2::text, transcript_closed_at = $2::text::timestamptz WHERE id = $1";
+const TRANSKRIPT_GESCHLOSSEN_SQL = "UPDATE call SET transcript_closed_at = $2 WHERE id = $1";
 
 export async function starteWelt({ allowSummaries = true, uhrVorMs = 0, env = {}, weitereMandanten = [] } = {}) {
   const anbieter = await starteTelnyxUndGespraeche();
@@ -46,14 +47,9 @@ export async function starteWelt({ allowSummaries = true, uhrVorMs = 0, env = {}
     const neu = {
       srv, anbieter, modell, signer,
       jetztMs: nowSeconds() * SEKUNDE_MS - uhrVorMs,
-      zeugen: 0,
       async vergehen(ms) {
         this.jetztMs += ms;
         await stelleUhr(this);
-      },
-      neuerZeuge() {
-        this.zeugen += 1;
-        return `call_zeuge_${this.zeugen}`;
       },
       async stop() {
         await this.srv.stop();
@@ -193,13 +189,12 @@ export async function bewertungGescheitert(t, welt, { callId, aufrufe }) {
 
 export async function minutenlauf(t, welt) {
   const { srv, jetztMs } = welt;
-  const zeuge = welt.neuerZeuge();
-  const vor = (ms) => new Date(jetztMs - ms).toISOString();
-  await srv.sql(ANRUF_ANLEGEN_SQL, [zeuge, BETREIBER, vor(KOSTENLAUF_AB_MS + MINUTE_MS)]);
-  await srv.sql(SCHEITERN_UND_SCHLIESSEN_SQL, [zeuge, vor(KOSTENLAUF_AB_MS)]);
-  await srv.sql(ZEILE_ANLEGEN_SQL, [zeuge, BETREIBER, "agent", "Guten Tag.", vor(KOSTENLAUF_AB_MS)]);
+  const beendetUm = new Date(jetztMs - KOSTENLAUF_AB_MS).toISOString();
+  const zeuge = await legeZuletztBeendetenZeugenAn(srv, { beendetUm });
+  await srv.sql(TRANSKRIPT_GESCHLOSSEN_SQL, [zeuge, beendetUm]);
+  await srv.sql(ZEILE_ANLEGEN_SQL, [zeuge, BETREIBER, "agent", "Guten Tag.", beendetUm]);
   starteMinutenlauf(srv);
-  await srv.warteBis(t, async () => (await kostenzeilen(srv, zeuge)) === 1 && transkriptGeschlossen(srv.sql, zeuge));
+  await srv.warteBis(t, async () => (await zeugeIstDurch(srv, zeuge)) && transkriptGeschlossen(srv.sql, zeuge));
 }
 
 export async function kostenzeilen(srv, callId) {

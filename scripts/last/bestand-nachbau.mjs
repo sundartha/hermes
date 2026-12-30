@@ -27,8 +27,7 @@ const OFFENE_ARBEIT_SQL = `SELECT
   (SELECT count(*)::int FROM call WHERE auswertung = 'offen') AS "Anrufe mit offener Auswertung",
   (SELECT count(*)::int FROM anruf_frist) AS "Zeilen in anruf_frist",
   (SELECT count(*)::int FROM leitung_auflegen) AS "Zeilen in leitung_auflegen",
-  (SELECT count(*)::int FROM call WHERE status <> 'active'
-    AND NOT EXISTS (SELECT 1 FROM anruf_kosten WHERE call_id = call.id AND NOT elevenlabs_loeschen_offen)) AS "beendete Anrufe ohne fertigen Beleg in anruf_kosten",
+  (SELECT count(*)::int FROM anruf_kosten WHERE elevenlabs_loeschen_offen) AS "Löschungen bei ElevenLabs offen in anruf_kosten",
   (SELECT count(*)::int FROM kundenmail WHERE freigegeben_at IS NOT NULL AND versendet_at IS NULL AND entfallen_at IS NULL) AS "Kundenmails ohne Versand"`;
 
 async function legeKundenAn({ hermes, ersatz, ersatzZugang, teile }, { stufe, abschnitt, k6Befehl, signal }) {

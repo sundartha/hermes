@@ -402,7 +402,7 @@ async function persistProviderResult({ store, callId, conversation, belegNachrei
   await schreibeNeueAnbieterZeilen(store, callId, zeilen);
   const speicherFehler = await sichereFelder({ store, callId, conversation });
   const call = await store.leseCall(callId);
-  const { anrufFuehrtTelnyxSip, recordElevenLabsKostenBelege } = await import("../billing/eingang.ts");
+  const { anrufFuehrtTelnyxSip, gespraechskostenErfassen, recordElevenLabsKostenBelege } = await import("../billing/eingang.ts");
   const fuehrtTelnyxSip = anrufFuehrtTelnyxSip(call);
   const kennungFehler = await sichereAnbieterKennungen({ store, callId, conversation, fuehrtTelnyxSip });
   await recordElevenLabsKostenBelege({
@@ -413,7 +413,9 @@ async function persistProviderResult({ store, callId, conversation, belegNachrei
     erwarteTelnyxSip: fuehrtTelnyxSip,
     jetzt: () => jetztDatum(),
   });
+  const betragFehlt = await gespraechskostenErfassen({ tenantId: call?.tenantId, callId, gespraech: conversation });
   if (speicherFehler ?? kennungFehler) throw (speicherFehler ?? kennungFehler).fehler;
+  return betragFehlt;
 }
 
 function ownerFirstMessage({ call, begruessung, firstName, openingLine }) {
@@ -861,6 +863,11 @@ function makeFetchConversationSoft({ settings, meldeMedienweg }) {
 const makeHoleGespraech = (fetchConversationSoft) => async ({ id, elevenlabsConversationId }) =>
   elevenlabsConversationId ? (await fetchConversationSoft(elevenlabsConversationId, id, EL_ABORT_PROVIDER_TIMEOUT_MS)).conversation : null;
 
+async function meldeBetragFehlt(call, grund) {
+  const { gespraechskostenFehlen } = await import("../billing/eingang.ts");
+  await gespraechskostenFehlen({ tenantId: call.tenantId, callId: call.id, grund });
+}
+
 function makeErgebnisSchritt({ store, ergebnisSchreiben, holeGespraech, stimmenAnzahlFuer, resultPollMs }) {
   const wege = {
     store,
@@ -868,6 +875,7 @@ function makeErgebnisSchritt({ store, ergebnisSchreiben, holeGespraech, stimmenA
     holeGespraech,
     sichereGespraech: (call, conversation) =>
       persistProviderResult({ store, callId: call.id, conversation, belegNachreifbar: true, stimmenAnzahlFuer }),
+    meldeBetragFehlt,
     hatGesprocheneZeile: (conversation) => spokenLines(conversation).length > 0,
     schrittMs: EL_ABORT_PROVIDER_TIMEOUT_MS + ABFRAGE_UEBERNAHME_MS,
     abstandMs: resultPollMs,
