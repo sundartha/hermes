@@ -355,7 +355,13 @@ async function beendeterAnruf(welt, tenantId, endeIso) {
   const call = await anrufAnlegen(welt, tenantId);
   await welt.store.markAnswered(call.id);
   await welt.store.endCallRecord(call.id);
-  await imKunden(welt.db, tenantId, ["UPDATE call SET ended_at = $1 WHERE id = $2", [endeIso, call.id]]);
+  await imKunden(welt.db, tenantId, ["UPDATE call SET ended_at = $1, elevenlabs_conversation_id = 'conv_' || id WHERE id = $2", [endeIso, call.id]]);
+  return call;
+}
+
+async function anrufMitOffenemLoeschen(welt, tenantId, endeIso) {
+  const call = await beendeterAnruf(welt, tenantId, endeIso);
+  await kostenAblegen(welt, call, { loeschenOffen: true });
   return call;
 }
 
@@ -405,8 +411,14 @@ async function welteMitBeendetenAnrufen(anzahl) {
   return welt;
 }
 
+async function welteMitOffenemLoeschen(anzahl) {
+  const welt = await datenbankMitKunden(anzahl);
+  await bestandVomErstenKundenAufAlleKopieren(welt, (tenantId) => anrufMitOffenemLoeschen(welt, tenantId, iso(T - STUNDE_MS)));
+  return welt;
+}
+
 async function welteMitLaufenderAuswertung(anzahl) {
-  const welt = await welteMitBeendetenAnrufen(anzahl);
+  const welt = await welteMitOffenemLoeschen(anzahl);
   await alsBetreiber(welt.db, "UPDATE call SET auswertung = 'offen'");
   return welt;
 }
@@ -424,9 +436,9 @@ async function welteMitKiVermerken(anzahl) {
 const alleKunden = (anzahl) => Array.from({ length: anzahl }, (_, nr) => kunde(nr));
 const kundenVon = (zeilen) => zeilen.map(({ tenantId }) => tenantId).sort();
 
-test("Anrufkosten: haben 10 oder 200 Kunden je einen fälligen Anruf, findet der Lauf alle, mit gleich vielen Abfragen", async () => {
-  const welten = await beideWelten(welteMitBeendetenAnrufen);
-  const [wenige, viele] = await gleichVieleAbfragen(welten, (welt) => offeneKostenLesen(welt, T), "je Kunde ein fälliger Anruf");
+test("Anrufkosten: haben 10 oder 200 Kunden je ein Gespräch bei ElevenLabs zu löschen, findet der Lauf alle, mit gleich vielen Abfragen", async () => {
+  const welten = await beideWelten(welteMitOffenemLoeschen);
+  const [wenige, viele] = await gleichVieleAbfragen(welten, (welt) => offeneKostenLesen(welt, T), "je Kunde ein offenes Löschen");
   assert.deepEqual(kundenVon(wenige), alleKunden(WENIGE), "bei 10 Kunden kommt von jedem genau ein Anruf");
   assert.deepEqual(kundenVon(viele), alleKunden(VIELE), "bei 200 Kunden kommt von jedem genau ein Anruf");
 });
@@ -452,7 +464,7 @@ test("KI-Kosten: haben 10 oder 200 Kunden je einen offenen Vermerk, findet der L
   assert.deepEqual(kundenVon(viele), alleKunden(VIELE), "bei 200 Kunden kommt von jedem genau ein Vermerk");
 });
 
-test("Anrufkosten: der Lauf liefert jeden Anruf, sobald er fällig ist, und lässt den Kunden los, wenn alles abgelegt ist", async () => {
+test("Anrufkosten: der Lauf liefert jeden Anruf mit offenem Löschen, sobald er fällig ist, und einen Anruf ohne Betrag nie", async () => {
   const welt = await datenbankMitKunden(WENIGE);
   await kostenLaeufeAufwaermen(welt, T);
   const leer = await offeneKostenLesen(welt, T);
@@ -460,18 +472,17 @@ test("Anrufkosten: der Lauf liefert jeden Anruf, sobald er fällig ist, und läs
 
   const A = kunde(2);
   const B = kunde(6);
-  const anrufA = await beendeterAnruf(welt, A, iso(T - 10 * MINUTE_MS));
-  const anrufB = await beendeterAnruf(welt, B, iso(T + 2 * STUNDE_MS));
+  const anrufA = await anrufMitOffenemLoeschen(welt, A, iso(T - 10 * MINUTE_MS));
+  const anrufB = await anrufMitOffenemLoeschen(welt, B, iso(T + 2 * STUNDE_MS));
+  await beendeterAnruf(welt, kunde(4), iso(T - 10 * MINUTE_MS));
 
   assert.deepEqual(offen((await offeneKostenLesen(welt, T - 9 * MINUTE_MS)).ergebnis), [], "noch ist keiner fällig");
   assert.deepEqual(offen((await offeneKostenLesen(welt, T)).ergebnis), [[A, anrufA.id]], "A ist fällig, B noch nicht");
   const spaeter = T + 3 * STUNDE_MS;
-  assert.deepEqual(offen((await offeneKostenLesen(welt, spaeter)).ergebnis), [[A, anrufA.id], [B, anrufB.id]], "beide sind fällig und ohne Kostenzeile");
+  assert.deepEqual(offen((await offeneKostenLesen(welt, spaeter)).ergebnis), [[A, anrufA.id], [B, anrufB.id]], "beide sind fällig, der Anruf ohne Betrag kommt nicht");
 
-  await kostenAblegen(welt, anrufA);
-  assert.deepEqual(offen((await offeneKostenLesen(welt, spaeter)).ergebnis), [[B, anrufB.id]], "A hat seine Kostenzeile und kommt nicht wieder");
-  await kostenAblegen(welt, anrufB);
-  assert.deepEqual((await offeneKostenLesen(welt, spaeter)).ergebnis, [], "nach dem Ablegen ist nichts mehr offen");
+  for (const { tenantId, id: callId } of [anrufA, anrufB]) await imDienstOhneMessung(welt, () => speicher.anrufkosten.gespraechGeloescht({ tenantId, callId }));
+  assert.deepEqual((await offeneKostenLesen(welt, spaeter)).ergebnis, [], "nach dem Löschen ist nichts mehr offen");
   const danach = await offeneKostenLesen(welt, spaeter);
   assert.deepEqual(danach.ergebnis, []);
   assert.equal(danach.abfragen, leer.abfragen, "A und B werden nicht mehr besucht");
@@ -507,8 +518,9 @@ test("Anrufkosten: ein Anruf ohne Ende-Zeit oder außerhalb des Fensters hält d
   const leer = await offeneKostenLesen(welt, T);
 
   const ohneEnde = await anrufAnlegen(welt, kunde(3));
-  await imKunden(welt.db, kunde(3), ["UPDATE call SET status = 'failed', ended_at = NULL WHERE id = $1", [ohneEnde.id]]);
-  await beendeterAnruf(welt, kunde(4), iso(T - KOSTEN_FENSTER_MS - STUNDE_MS));
+  await imKunden(welt.db, kunde(3), ["UPDATE call SET status = 'failed', ended_at = NULL, elevenlabs_conversation_id = 'conv_' || id WHERE id = $1", [ohneEnde.id]]);
+  await kostenAblegen(welt, ohneEnde, { loeschenOffen: true });
+  await anrufMitOffenemLoeschen(welt, kunde(4), iso(T - KOSTEN_FENSTER_MS - STUNDE_MS));
 
   assert.deepEqual((await offeneKostenLesen(welt, T)).ergebnis, [], "beide Anrufe liefert der Lauf wie heute nicht");
   const danach = await offeneKostenLesen(welt, T);
@@ -574,7 +586,9 @@ test("Anrufkosten: endet ein Anruf, während der Lauf läuft, liefert ihn späte
     await kostenLaeufeAufwaermen(welt, T);
     const laufend = await anrufAnlegen(welt, A);
     await welt.store.markAnswered(laufend.id);
-    const faellig = await beendeterAnruf(welt, B, iso(T - 30 * MINUTE_MS));
+    await imKunden(welt.db, A, ["UPDATE call SET elevenlabs_conversation_id = 'conv_' || id WHERE id = $1", [laufend.id]]);
+    await kostenAblegen(welt, laufend, { loeschenOffen: true });
+    const faellig = await anrufMitOffenemLoeschen(welt, B, iso(T - 30 * MINUTE_MS));
     return { welt, laufend, faellig };
   };
   const stellen = await anJederStelleDesLaufs(aufbauen, async ({ welt, laufend, faellig }, nachAbfrage) => {

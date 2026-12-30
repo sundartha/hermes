@@ -12,7 +12,6 @@ const STARTET_CONTAINER = /^(run|create|start)\b/m;
 const STAPELZEILE = /^\s+at .+:\d+:\d+\)?$/m;
 
 export const vorZeit = (spalte, dauer) => `to_char((${spalte}::timestamptz - interval '${dauer}') AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`;
-export const KOSTENLAUF_NIMMT_DEN_ANRUF_SOFORT = `UPDATE call SET answered_at = ${vorZeit("answered_at", "3 minutes")}, ended_at = ${vorZeit("ended_at", "3 minutes")} WHERE elevenlabs_conversation_id IS NOT NULL`;
 
 export function mailSql({ kunde, spalten = "freigegeben_at", werte = "NULL", anzahl = 1 }) {
   return `INSERT INTO kundenmail (anlass, tenant_id, abo_kennung, sprache, vertragsschluss_at, angelegt_at, zustellung_ab, ${spalten})
