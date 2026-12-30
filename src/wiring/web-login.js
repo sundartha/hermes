@@ -181,9 +181,10 @@ function verdrahteKauf({ store, accounts, config, sendeVorfall }) {
   return { workos, applyTenantIdentity, mandantFuerStripeKunde, emailDienste, alarm };
 }
 
-function loginBremseMiddleware(portalRunner, config) {
-  const { zaehlen } = makeLoginBremse(portalRunner, config.auth.sessionSecret);
-  return createGeteilterRateLimiter({ zaehlen, limitPerMin: config.auth.loginRateLimitPerMin });
+function mountLoginBremse({ app, runner, config }) {
+  const { zaehlen } = makeLoginBremse(runner, config.auth.sessionSecret);
+  app.use("/auth", createGeteilterRateLimiter({ zaehlen, zweck: "login", limit: config.auth.loginRateLimitPerMin }));
+  return zaehlen;
 }
 
 async function anmeldenZeitplaene({ alarmieren, zeitplan, portalRunner, store, config, telnyxProvisioner, auditStore, mailer, accounts, stripeWebhookDeps, abgleich, nummern, widerrufNachlauf, wuenscheAufraeumen, workos, offeneKunden }) {
@@ -251,12 +252,11 @@ export async function wireWebLogin({
   const telnyxProvisioner = numberProvisioning(PROVIDER.TELNYX);
   const mailer = selectMailer(config);
   const { workos, applyTenantIdentity, mandantFuerStripeKunde, emailDienste, alarm } = verdrahteKauf({ store, accounts, config, sendeVorfall });
-  const portalStore = makePortalStore(portalRunner);
   const webAuthMw = webAuth({ secret: config.auth.sessionSecret, sessions, accounts });
   const webAuthPendingMw = webAuthAllowPending({ secret: config.auth.sessionSecret, sessions, accounts });
   const adminMw = adminOnly({ adminEmails: config.auth.adminEmails });
 
-  app.use("/auth", loginBremseMiddleware(portalRunner, config));
+  const zaehleVersuch = mountLoginBremse({ app, runner: portalRunner, config });
   app.use(
     makeWebAuthRoutes({
       secret: config.auth.sessionSecret,
@@ -275,7 +275,7 @@ export async function wireWebLogin({
     }),
   );
 
-  mountPortalState({ app, webAuthMw, portalStore });
+  mountPortalState({ app, webAuthMw, portalStore: makePortalStore(portalRunner) });
 
   app.use(makeAdminRoutes({ accounts, sessions, audit: auditStore, webAuthMw, adminMw, store }));
 
@@ -304,6 +304,7 @@ export async function wireWebLogin({
         auditStore,
         mailer,
         sessions,
+        zaehleVersuch,
         numberProvisioner: telnyxProvisioner,
         nummernFreigabe: nummern?.freigabe,
         sipRegistrar: nummern?.sipRegistrar,
