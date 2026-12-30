@@ -77,7 +77,7 @@ const LONGEST_WATCH_MS = 15_000;
 const ASKED_SEVERAL_TIMES = 2;
 const LONGER_THAN_ONE_WAIT_MS = 100_000;
 const STEPS_UNTIL_IT_STOPS = 8;
-const STEPS_AFTERWARDS = 3;
+const STEPS_AFTERWARDS = 30;
 
 const visitWindow = subscriptionWindow();
 const visit = ({ lang = "de", ...given }, check) =>
