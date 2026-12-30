@@ -22,18 +22,21 @@ const OEFFENTLICH = [COMMIT, ERSATZ];
 const DATENBANK_ROLLE = "rolle_erfunden";
 const DATENBANK_KENNWORT_KODIERT = `${DATENBANK_KENNWORT}%2Fkodiert`;
 const DATENBANK_KENNUNG = "dpg-modusprobe0123456789-a";
+const ANDERE_DATENBANK_KENNUNG = "dpg-andereprobe987654321-a";
 export const RECHNER_VON_AUSSEN = `${DATENBANK_KENNUNG}.frankfurt-postgres.render.com`;
 const NORMALE_DATENBANK = "hermes_staging";
 
 export const adresseAmDienst = (datenbank) =>
   `postgresql://${DATENBANK_ROLLE}:${DATENBANK_KENNWORT_KODIERT}@${DATENBANK_KENNUNG}:5433/${datenbank}?sslmode=require&application_name=hermes`;
+const verteilerAdresse = (kennung) => `postgresql://${DATENBANK_ROLLE}:${DATENBANK_KENNWORT_KODIERT}@${kennung}:6432/${NORMALE_DATENBANK}`;
+export const VERTEILER_EINER_ANDEREN_DATENBANK = verteilerAdresse(ANDERE_DATENBANK_KENNUNG);
 export const adresseVonAussen = (datenbank = NORMALE_DATENBANK, rechner = RECHNER_VON_AUSSEN) =>
   `postgresql://${DATENBANK_ROLLE}:${DATENBANK_KENNWORT_KODIERT}@${rechner}/${datenbank}?sslmode=require`;
 
 export const ZUGAENGE = Object.freeze({ ...ZUGAENGE_ALLGEMEIN, STAGING_DATENBANK_URL: adresseVonAussen() });
-const AUS_DER_DATENBANKADRESSE = [DATENBANK_KENNUNG, DATENBANK_ROLLE, DATENBANK_KENNWORT, "postgresql://"];
+const AUS_DER_DATENBANKADRESSE = [DATENBANK_KENNUNG, ANDERE_DATENBANK_KENNUNG, DATENBANK_ROLLE, DATENBANK_KENNWORT, "postgresql://"];
 const GEHEIM = [TELNYX_RESERVIERUNG_SCHLUESSEL, ...AUS_DER_DATENBANKADRESSE, ...Object.values(ZUGAENGE).filter((wert) => !OEFFENTLICH.includes(wert))];
-const WARTEZEIT = /\b\d+ Minuten\b/g;
+const KEIN_UMGEBUNGSWERT = /\b\d+ Minuten\b|\bHTTP \d{3}\b/g;
 const DIENST_NAME = "hermes-staging";
 const FREMDER_DIENST = "srv-fremderfunden9";
 const HTTP_OK = 200;
@@ -74,7 +77,7 @@ function werteImNormalmodus() {
   return Object.fromEntries(envVars.filter(({ key }) => key !== undefined).map(({ key, value }) => [key, value ?? `erfunden-${key}`]));
 }
 
-const NORMALWERTE = Object.freeze({ ...werteImNormalmodus(), DATABASE_URL: adresseAmDienst(NORMALE_DATENBANK) });
+const NORMALWERTE = Object.freeze({ ...werteImNormalmodus(), DATABASE_URL: adresseAmDienst(NORMALE_DATENBANK), DATABASE_POOLER_URL: verteilerAdresse(DATENBANK_KENNUNG) });
 const AUF_DER_LASTDATENBANK = Object.freeze({ DATABASE_URL: adresseAmDienst("hermes_last") });
 export const NORMAL = Object.freeze({ gruppen: [GRUPPE_ECHT], instanzen: 1, werte: NORMALWERTE });
 export const LAST = Object.freeze({ gruppen: [GRUPPE_LAST], instanzen: 1, werte: Object.freeze({ ...NORMALWERTE, ...AUF_DER_LASTDATENBANK, ...WERTE_LAST }) });
@@ -86,8 +89,8 @@ const nieInDerAusgabe = [...UMGESTELLTE_WERTE].filter((wert) => wert?.length >= 
 
 export function pruefeOhneWerte(ausgabe) {
   for (const geheim of GEHEIM) assert.ok(!ausgabe.includes(geheim), `ein Schlüssel steht in der Ausgabe: ${ausgabe}`);
-  const ohneWartezeit = ausgabe.replace(WARTEZEIT, "");
-  for (const wert of nieInDerAusgabe) assert.doesNotMatch(ohneWartezeit, new RegExp(`(?<![\\w-])${wert}(?![\\w-])`), `der Wert ${wert} steht in der Ausgabe`);
+  const ohneAndereZahlen = ausgabe.replace(KEIN_UMGEBUNGSWERT, "");
+  for (const wert of nieInDerAusgabe) assert.doesNotMatch(ohneAndereZahlen, new RegExp(`(?<![\\w-])${wert}(?![\\w-])`), `der Wert ${wert} steht in der Ausgabe`);
 }
 
 function baueGruppen(verknuepft) {
@@ -174,6 +177,7 @@ function baueAntworten(stand, auslieferung, abbild) {
     [new RegExp(`^GET /services/${STAGING_DIENST}$`), () => stand.dienst.zeige()],
     [new RegExp(`^POST /services/${STAGING_DIENST}/scale$`), (_, { koerper }) => stand.dienst.skaliere(koerper)],
     [new RegExp(`^DELETE /services/${STAGING_DIENST}/autoscaling$`), () => stand.dienst.schalteSkalierungAb()],
+    [new RegExp(`^${DATENBANK_BEI_RENDER}$`), () => [HTTP_OK, { id: DATENBANK_KENNUNG, name: "hermes-staging-db-last", connectionPool: stand.connectionPool }]],
     ...deployWege(auslieferung, abbild),
   ];
   return (anfrage) => {
@@ -183,6 +187,7 @@ function baueAntworten(stand, auslieferung, abbild) {
   };
 }
 
+export const DATENBANK_BEI_RENDER = `GET /postgres/${DATENBANK_KENNUNG}`;
 export const alsAnfrage = ({ methode, pfad, suche }) => `${methode} ${pfad}${suche.has("name") ? `?name=${suche.get("name")}` : ""}`;
 
 const DEPLOY_AUFTRAG = /^\/services\/([\w-]+)\/deploys$/;
@@ -205,10 +210,10 @@ async function leiteWeiter({ abfrage }, { url, headers, methode, text }, ausgang
   }
 }
 
-export async function starteRender(t, { start = NORMAL, laeuft = start, dienst = {}, gruppen = (alle) => alle, stoerung = () => undefined, automatik, ...lage } = {}) {
+export async function starteRender(t, { start = NORMAL, laeuft = start, dienst = {}, gruppen = (alle) => alle, stoerung = () => undefined, automatik, connectionPool = "pgbouncer", ...lage } = {}) {
   const uhr = stelleUhr();
   const auslieferung = stelleAuslieferung(uhr, { laeuft, ...lage });
-  const stand = { werte: new Map(Object.entries(start.werte)), dienst: dienstWege({ instanzen: start.instanzen, dienst, skaliereLaufende: auslieferung.skaliere, automatik }), gruppen: gruppen(baueGruppen(start.gruppen)) };
+  const stand = { connectionPool, werte: new Map(Object.entries(start.werte)), dienst: dienstWege({ instanzen: start.instanzen, dienst, skaliereLaufende: auslieferung.skaliere, automatik }), gruppen: gruppen(baueGruppen(start.gruppen)) };
   const anfragen = [];
   const verknuepftNachher = [];
   const verknuepft = () => stand.gruppen.filter(({ dienste }) => dienste.has(STAGING_DIENST)).map(({ name }) => name);
