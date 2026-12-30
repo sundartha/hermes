@@ -84,8 +84,6 @@ const asyncNoop = async () => {};
 
 function anbieterAttrappe() {
   const stand = { freigaben: [], elevenlabs: [], listenAbrufe: 0, stripeEreignisse: [] };
-  const anlaufGeprueft = Promise.withResolvers();
-  stand.anlaufGeprueft = anlaufGeprueft.promise;
   const telnyx = (ziel, methode) => {
     if (methode === "DELETE") {
       stand.freigaben.push(ziel.pathname.split("/").pop());
@@ -99,7 +97,6 @@ function anbieterAttrappe() {
       return Response.json({ object: "list", data: [stripeAbo({ id: ABO, status: "canceled" })], has_more: false });
     }
     if (ziel.pathname === "/v1/events") {
-      anlaufGeprueft.resolve();
       return Response.json({ object: "list", data: stand.stripeEreignisse, has_more: false });
     }
     return Response.json({ object: "list", data: [], has_more: false });
@@ -213,7 +210,6 @@ async function kundeMitLaufendemAbo({ store, db, runner }) {
 
 async function mitLaufendemServer(t, ablauf, start) {
   const hermes = await hermesStarten(t, start);
-  await hermes.anbieter.anlaufGeprueft;
   await kundeMitLaufendemAbo(hermes);
   const server = await new Promise((fertig) => {
     const laufend = hermes.app.listen(0, "127.0.0.1", () => fertig(laufend));
@@ -331,7 +327,6 @@ test("Zeitplan-App-Nummern-4: vom echten Start aus gibt der Abgleich im Selbstbe
 
 test("Zeitplan-App-Nummern-5: vom echten Start aus gibt der stündliche Abgleich bei beendetem Abo die Nummer bei Telnyx frei und löscht ihre Registrierung bei ElevenLabs", async (t) => {
   const hermes = await hermesStarten(t);
-  await hermes.anbieter.anlaufGeprueft;
   await kundeMitLaufendemAbo(hermes);
   hermes.anbieter.stripeEreignisse = [
     {

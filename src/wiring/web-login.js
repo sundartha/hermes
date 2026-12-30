@@ -67,10 +67,10 @@ function verdrahteWiderruf({ app, runner, store, mailer, webAuthPendingMw }) {
 
 const CONTRACT_END_CLEANUP_INTERVAL_MS = 6 * MS_PER_HOUR;
 
-async function scheduleSweep(zeitplan, { name, logTag, intervalMs, ersterLauf: sofort = true }, sweep) {
-  const meldeFehler = (error) => console.error(logTag, error.message);
-  if (sofort) imHintergrund(sweep, meldeFehler);
-  await zeitplan.plane(name, intervalMs, { lauf: sweep, beiFehler: meldeFehler });
+const meldeSweepFehler = (logTag) => (error) => console.error(logTag, error.message);
+
+async function scheduleSweep(zeitplan, { name, logTag, intervalMs }, sweep) {
+  await zeitplan.plane(name, intervalMs, { lauf: sweep, beiFehler: meldeSweepFehler(logTag) });
 }
 
 function scheduleContractEndCleanup(zeitplan, deps) {
@@ -99,9 +99,12 @@ function scheduleKundenmail(zeitplan, dienste) {
 }
 
 const STRIPE_OFFEN_INTERVAL_MS = MS_PER_MINUTE;
+const STRIPE_OFFEN_LOG = "[stripe-offen]";
 
 function scheduleStripeOffen(zeitplan, dienste) {
-  return scheduleSweep(zeitplan, { name: "stripe-offen", logTag: "[stripe-offen]", intervalMs: STRIPE_OFFEN_INTERVAL_MS }, () => runOffeneKundenLauf(dienste));
+  const lauf = () => runOffeneKundenLauf(dienste);
+  imHintergrund(lauf, meldeSweepFehler(STRIPE_OFFEN_LOG));
+  return scheduleSweep(zeitplan, { name: "stripe-offen", logTag: STRIPE_OFFEN_LOG, intervalMs: STRIPE_OFFEN_INTERVAL_MS }, lauf);
 }
 
 const KUNDENWUNSCH_INTERVAL_MS = MS_PER_DAY;
@@ -113,7 +116,7 @@ function scheduleKundenwunsch(zeitplan, loescheAbgelaufene) {
 const KONTO_LOESCHEN_INTERVAL_MS = MS_PER_DAY;
 
 function scheduleKontoLoeschen(zeitplan, deps) {
-  return scheduleSweep(zeitplan, { name: "konto-loeschen", logTag: "[konto-loeschen]", intervalMs: KONTO_LOESCHEN_INTERVAL_MS, ersterLauf: false }, () => runKontoLoeschLauf(deps));
+  return scheduleSweep(zeitplan, { name: "konto-loeschen", logTag: "[konto-loeschen]", intervalMs: KONTO_LOESCHEN_INTERVAL_MS }, () => runKontoLoeschLauf(deps));
 }
 
 const NUMMERN_ABGLEICH_INTERVAL_MS = MS_PER_DAY;
@@ -121,7 +124,7 @@ const NUMMERN_ABGLEICH_INTERVAL_MS = MS_PER_DAY;
 function scheduleNummernAbgleich(zeitplan, deps, nummern) {
   return scheduleSweep(
     zeitplan,
-    { name: "abgleich-nummern", logTag: "[abgleich-nummern]", intervalMs: NUMMERN_ABGLEICH_INTERVAL_MS, ersterLauf: false },
+    { name: "abgleich-nummern", logTag: "[abgleich-nummern]", intervalMs: NUMMERN_ABGLEICH_INTERVAL_MS },
     async () => {
       if (!nummern?.abgleich) {
         console.warn("[abgleich-nummern] kein Abgleich injiziert - Lauf uebersprungen");
