@@ -5,7 +5,7 @@ import { datenbankVorDemAusrollen } from "../gemeinsam/datenbank-vor-dem-ausroll
 import { migrationenStarten, neueHermesDatenbank, pgliteAlsRolleOhneSuperuser, schemaErneutAnwenden } from "../pg-helpers.js";
 
 const ZEITGRENZE = { timeout: 120_000 };
-const LETZTE_MIGRATION_DAVOR = 20261230030202;
+const LETZTE_MIGRATION_DAVOR = 20261230112519;
 const KUNDE = "kunde-a";
 
 const TABELLEN = ["anruf_schluessel", "konsult_platz", "mandant_arbeit", "nummer_lebend_zahl", "nummer_schluessel", "offener_auftrag_schluessel"];
