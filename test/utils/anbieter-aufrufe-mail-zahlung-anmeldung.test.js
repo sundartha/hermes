@@ -94,7 +94,7 @@ function workosAntwort({ exchange = HTTP_OK, loeschen = HTTP_OK } = {}) {
     if (ziel.startsWith(`${WORKOS}/user_management/authenticate`)) {
       const sid = Buffer.from(JSON.stringify({ sid: "sess_messung" })).toString("base64url");
       const user = { id: WORKOS_NUTZER, email: "anna@example.test", email_verified: true };
-      return Response.json(exchange === HTTP_OK ? { user, access_token: `h.${sid}.s` } : {}, { status: exchange });
+      return Response.json(exchange === HTTP_OK ? { user, access_token: `h.${sid}.s` } : { message: FEHLERTEXT_MIT_429 }, { status: exchange });
     }
     assert.equal(init.method, "DELETE");
     return new Response("", { status: loeschen });
@@ -348,9 +348,9 @@ test("Die Login-Weiterleitung allein erzeugt keinen Messwert", async () => {
   assert.deepEqual(zaehlerPunkte(exporte), []);
 });
 
-test("S8: ein WorkOS-Fehler mit 429 im Text zaehlt fehler, die Antwort an den Browser bleibt gleich", async () => {
-  const ohne = await mitServer((s) => anmeldungDurchlaufen(s, HTTP_ZU_VIELE));
-  const { ergebnis, exporte } = await gemessen(() => mitServer((s) => anmeldungDurchlaufen(s, HTTP_ZU_VIELE)));
+test("S8: antwortet WorkOS beim Anmelden mit Status 500 und einer 429 im Fehlertext, zählt das als Fehler und nicht als Drosselung; der Browser bekommt dieselbe Antwort wie ohne Messung", async () => {
+  const ohne = await mitServer((s) => anmeldungDurchlaufen(s, HTTP_FEHLER));
+  const { ergebnis, exporte } = await gemessen(() => mitServer((s) => anmeldungDurchlaufen(s, HTTP_FEHLER)));
   assert.deepEqual(zaehlerPunkte(exporte), [
     { anbieter: "workos", vorgang: "anmeldung-tauschen", ergebnis: "fehler", wert: 1 },
   ]);
