@@ -50,13 +50,14 @@
   position: relative;
   grid-row: 1 / span 4;
   display: grid;
+  /* Die Zeichnung einer großen Uhr ist am Handy breiter als ihre Spalte: Sie ragt dann nach beiden Seiten gleich weit hinaus, statt alles nach rechts zu schieben. */
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: subgrid;
   justify-items: center;
   text-align: center;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
   touch-action: manipulation;
-  transition: opacity 0.4s;
 }
 
 [data-fassung="desktop"] .uhren .u-0 > * { grid-column: 1; }
@@ -136,6 +137,65 @@
   opacity: 0;
 }
 
+/* Das Schild an der Uhr sagt, wie viel mehr Gesprächszeit sie fasst als die kleinste. Es hängt wie ein Ladenschild an zwei Schnüren
+   an einem goldenen Nagel im rechten Holm: Papier wie der Zettel daneben, der Nagel golden wie dessen Nadel.
+   Kurz (nur die Zahl) ist die Regel. Wo die Uhren groß genug sind, dass auch das Wort lesbar bleibt, hängt das lange Schild:
+   Dort stehen --schild-kurz, --schild-lang, --schild-lage, --schild-zahl und --schild-zahl-hoehe am Abschnitt. */
+[data-fassung="desktop"] .uhren .su-nur-kurz { display: var(--schild-kurz, inline); }
+[data-fassung="desktop"] .uhren .su-nur-lang { display: var(--schild-lang, none); }
+[data-fassung="desktop"] .uhren .su-schild-lage { transform: var(--schild-lage, translate(51.25px, 45px) rotate(-3deg)); }
+
+[data-fassung="desktop"] .uhren .su-schnur {
+  fill: none;
+  stroke: var(--gold);
+  stroke-width: 0.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+[data-fassung="desktop"] .uhren :is(.su-schild-schatten, .su-nagel-schatten) { fill: rgba(20, 6, 10, 0.5); }
+[data-fassung="desktop"] .uhren .su-schild-papier { fill: var(--papier); }
+[data-fassung="desktop"] .uhren .su-schild-loch { fill: var(--aubergine-tief); }
+[data-fassung="desktop"] .uhren .su-nagel { fill: var(--gold); }
+[data-fassung="desktop"] .uhren .su-nagel-glanz { fill: rgba(255, 255, 255, 0.55); }
+
+/* Die feine Linie im Blatt und der Strich unter der Zahl: Gold, auf Papier etwas dunkler, damit es trägt. */
+[data-fassung="desktop"] .uhren :is(.su-schild-rand, .su-schild-strich) {
+  fill: none;
+  stroke: #c2944c;
+  stroke-width: 0.4;
+}
+
+[data-fassung="desktop"] .uhren .su-schild-zahl {
+  fill: var(--aubergine);
+  font: 400 var(--schild-zahl, 12.5px) / 1 var(--serif);
+  letter-spacing: -0.02em;
+  translate: 0 var(--schild-zahl-hoehe, 0);
+}
+
+/* Das Wort steht kursiv wie „Minuten“ unter dem Brett. */
+[data-fassung="desktop"] .uhren .su-schild-wort {
+  fill: var(--aubergine);
+  font: italic 400 7px / 1 var(--serif);
+}
+
+/* Derselbe Inhalt als Satz für Vorleseprogramme: Die Zeichnung selbst ist für sie ausgeblendet.
+   Er liegt winzig mitten in der Minutenzahl. Der Flügel weicht jeder Schrift aus, auch dieser:
+   Frei über der Uhr hätte der unsichtbare Satz seine Bahn verschoben. */
+[data-fassung="desktop"] .uhren .uhr-vorlesen {
+  position: absolute;
+  grid-row: 2 / 3;
+  bottom: 0.25rem;
+  left: 50%;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  font-size: 1px;
+  line-height: 1;
+  white-space: nowrap;
+}
+
 /* In der gewählten Uhr rieselt der Sand, beim Wählen dreht sie sich einmal um. */
 [data-fassung="desktop"] .uhren .uhr:has(input:checked) .su-strahl {
   opacity: 1;
@@ -146,7 +206,12 @@
   animation: uhr-wenden 0.9s var(--weich);
 }
 
-[data-fassung="desktop"] .uhren[data-fern] :is(.sanduhr, .su-strahl) {
+/* Hat sich die Uhr umgedreht, pendelt ihr Schild am Nagel aus. */
+[data-fassung="desktop"] .uhren .uhr:has(input:checked) .su-schild-blatt {
+  animation: uhr-schild-pendelt 1.5s 0.7s ease-in-out both;
+}
+
+[data-fassung="desktop"] .uhren[data-fern] :is(.sanduhr, .su-strahl, .su-schild-blatt) {
   animation-play-state: paused;
 }
 
@@ -406,10 +471,15 @@
   }
 }
 
-/* Quer mit mehr Höhe: größere Uhren. */
+/* Quer mit mehr Höhe: größere Uhren, und an ihnen das lange Schild. */
 @media (min-aspect-ratio: 1001/1000) and (min-height: 680px) {
   [data-fassung="desktop"] .uhren {
     --uh: calc(17.5 * var(--e));
+    --schild-kurz: none;
+    --schild-lang: inline;
+    --schild-lage: translate(51.6px, 40px) rotate(-3deg);
+    --schild-zahl: 13.5px;
+    --schild-zahl-hoehe: 0.3px;
   }
 }
 
@@ -462,6 +532,17 @@
   }
 }
 
+/* Hochkant in voller Größe (halber Bildschirm, Tablet): das lange Schild. */
+@media (min-width: 700px) and (min-height: 940px) and (max-aspect-ratio: 1/1) {
+  [data-fassung="desktop"] .uhren {
+    --schild-kurz: none;
+    --schild-lang: inline;
+    --schild-lage: translate(51.6px, 40px) rotate(-3deg);
+    --schild-zahl: 13.5px;
+    --schild-zahl-hoehe: 0.3px;
+  }
+}
+
 /* Handy: Antippen wählt eine Uhr. Die anderen treten zurück, und nur der Knopf der gewählten ist da. */
 @media (max-width: 559.98px) {
   [data-fassung="desktop"] .uhren {
@@ -497,16 +578,17 @@
     gap: 0;
   }
 
-  [data-fassung="desktop"] .uhren .uhr:not(:has(input:checked)) .uhr-wahl {
-    opacity: 0.74;
-  }
-
-  [data-fassung="desktop"] .uhren .sanduhr {
+  /* Die nicht gewählten Uhren treten samt ihrer Zeilen zurück. Ihr Schild bleibt hell, damit man es weiter lesen kann. */
+  [data-fassung="desktop"] .uhren :is(.su-uhr, .minuten, .uhr-name, .uhr-preis) {
     transition: opacity 0.4s;
   }
 
-  [data-fassung="desktop"] .uhren .uhr:not(:has(input:checked)) .sanduhr {
-    opacity: 0.7;
+  [data-fassung="desktop"] .uhren .uhr:not(:has(input:checked)) :is(.minuten, .uhr-name, .uhr-preis) {
+    opacity: 0.74;
+  }
+
+  [data-fassung="desktop"] .uhren .uhr:not(:has(input:checked)) .su-uhr {
+    opacity: 0.52;
   }
 
   [data-fassung="desktop"] .uhren .uhr-kauf {
@@ -576,12 +658,21 @@
   to { rotate: 0deg; }
 }
 
+@keyframes uhr-schild-pendelt {
+  0% { rotate: 0deg; }
+  22% { rotate: 10deg; }
+  46% { rotate: -6deg; }
+  68% { rotate: 3deg; }
+  86% { rotate: -1deg; }
+  100% { rotate: 0deg; }
+}
+
 @keyframes uhr-rieselt {
   to { stroke-dashoffset: -5.5; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  [data-fassung="desktop"] .uhren :is(.uhr-wahl, .uhr-glas::before, .uhr-kauf, .sanduhr, .su-strahl) {
+  [data-fassung="desktop"] .uhren :is(.uhr-glas::before, .uhr-kauf, .sanduhr, .su-uhr, .su-strahl, .su-schild-blatt, .minuten, .uhr-name, .uhr-preis) {
     transition: none !important;
     animation: none !important;
   }
