@@ -33,6 +33,13 @@ export const SKALIERUNG = Object.freeze({
   stufenHoechstens: 8,
   datenbankCpuVollAbProzent: 80,
 });
+export const SCHRUMPFEN = Object.freeze({
+  wartendeKunden: 8,
+  anlaufDauer: "2m",
+  dauer: "20m",
+  verkleinernNachMs: 240_000,
+  anrufProfil: Object.freeze({ gespraechMs: 120_000, anrufFristMs: 300_000 }),
+});
 export const RESTMINUTEN = Object.freeze({
   name: "minuten",
   szenario: "grenze_minuten",
@@ -219,7 +226,14 @@ export function pauseBisNaechsteAbfrageS(versuch) {
   return versuch <= NUMMER_VERSUCHE ? NUMMER_TAKT_S : NUMMER_TAKT_SPAETER_S;
 }
 
-export function kundenSzenarien(art, rate) {
+function gleichbleibendeKunden(anzahl) {
+  const { anlaufDauer, dauer } = SCHRUMPFEN;
+  const stages = [anlaufDauer, dauer].map((duration) => ({ duration, target: anzahl }));
+  return { [KUNDE]: { executor: "ramping-vus", startVUs: 0, stages, gracefulStop: AUSLAUF, exec: KUNDE } };
+}
+
+export function kundenSzenarien(art, rate, gleichzeitigeKunden) {
+  if (gleichzeitigeKunden !== undefined) return gleichbleibendeKunden(gleichzeitigeKunden);
   const name = waehleArt(art);
   const profil = profilFuer(name, rate);
   const verlauf = verlaufVon(profil);

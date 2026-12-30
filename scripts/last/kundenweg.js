@@ -6,8 +6,8 @@ import { b64encode } from "k6/encoding";
 
 import { absenderAdresse, ANTEILE, KAUFSEITEN, niedrigsteKundenRate, NUMMER_FRIST_MIN, NUMMER_TAKT_S, NUMMER_VERSUCHE, pauseBisNaechsteAbfrageS, startNachS, UNVERAENDERLICHER_ORDNER } from "./arten.mjs";
 import { ANRUFLISTE_TAKT_S, STATUS_TAKT_S, STUFEN } from "./bestand-stufen.mjs";
-import { belegZeile, grundFuer, kaeuferZeile, KAUFSCHRITTE, kundenZeile, ZEITUEBERSCHREITUNG } from "./ergebnis.js";
-import { bestandAnzahl, bestandsnummerAn, waehleKunde } from "./kundenwahl.mjs";
+import { belegZeile, grundFuer, kaeuferZeile, KAUFSCHRITTE, kundenZeile, warteZeile, ZEITUEBERSCHREITUNG } from "./ergebnis.js";
+import { bestandAnzahl, bestandsnummerAn, waehleBestandskunde, waehleKunde } from "./kundenwahl.mjs";
 
 const HTTP_OK = 200;
 const HTTP_DAUERHAFT_WEITER = 301;
@@ -275,16 +275,28 @@ export function frageStand(kunde, anruf) {
   return kunde.hilfen.werkzeugErgebnis({ ...anruf.zugang, route: "route_anruf_status", name: "get_call_status", argumente });
 }
 
+function meldeWartezeit({ konfig, hilfen }, von) {
+  if (konfig.gleichzeitigeKunden && von !== undefined) hilfen.meldeBeleg(warteZeile({ von, bis: Date.now() }));
+}
+
 function warteBisGespraech(kunde, anruf) {
   const { hilfen } = kunde;
+  let wartetSeit;
   while (inDerFrist(kunde, anruf)) {
     const stand = frageStand(kunde, anruf);
-    if (stand && stand.status !== "dialing" && stand.status !== "queued") {
-      hilfen.wartezeit.add(Date.now() - anruf.beginn);
-      return stand.status;
+    if (stand?.status === "queued") {
+      wartetSeit ??= Date.now();
+    } else if (stand) {
+      meldeWartezeit(kunde, wartetSeit);
+      wartetSeit = undefined;
+      if (stand.status !== "dialing") {
+        hilfen.wartezeit.add(Date.now() - anruf.beginn);
+        return stand.status;
+      }
     }
     sleep(STATUS_TAKT_S);
   }
+  meldeWartezeit(kunde, wartetSeit);
   return "dialing";
 }
 
@@ -638,7 +650,9 @@ function wirdAngerufen(nummerInGruppe) {
 }
 
 export function kundenweg(kunde) {
-  const { istNeu, nummerInGruppe, bestandsnummer } = waehleKunde(exec.scenario.iterationInTest, kunde.konfig.bestandskunden);
+  const { gleichzeitigeKunden, bestandskunden: bestand } = kunde.konfig;
+  const waehle = gleichzeitigeKunden ? waehleBestandskunde : waehleKunde;
+  const { istNeu, nummerInGruppe, bestandsnummer } = waehle(exec.scenario.iterationInTest, bestand);
   const { bestandskunden, neukunden } = kunde.hilfen.kundenwege;
   (istNeu ? neukunden : bestandskunden).add(1);
   const anrufer = istNeu ? neuerKunde(kunde, ueblicheEmail(kunde)) : vorhandenerKunde(kunde, bestandEmail(bestandsnummer));
@@ -646,7 +660,7 @@ export function kundenweg(kunde) {
   const token = holeToken(kunde, anrufer.email);
   if (!token) return;
   meldeKunden(kunde, { kunde: anrufer.email });
-  if (wirdAngerufen(nummerInGruppe)) lasseAnrufen(kunde, { ...anrufer, token }, mobilnummer());
+  if (!gleichzeitigeKunden && wirdAngerufen(nummerInGruppe)) lasseAnrufen(kunde, { ...anrufer, token }, mobilnummer());
   else rufeAn(kunde, { ...anrufer, token }, mobilnummer());
 }
 
