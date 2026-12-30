@@ -26,9 +26,8 @@ function steuerZusatz({ tax, total }) {
   return steuer > 0 ? t("buchen.steuerEnthalten") : "";
 }
 
-function trageKurzsatzEin({ plan, kontoEmail, werte: { betragMonat, betragSetup, betragHeute }, steuer }) {
-  const schluessel = kontoEmail ? "buchen.kurzAngemeldet" : "buchen.kurz";
-  fuelleText(document.getElementById("kurz"), schluessel, { tarif: plan.name, preis: betragMonat, setup: betragSetup, heute: betragHeute, steuer });
+function trageKurzsatzEin({ plan, werte: { betragMonat, betragSetup, betragHeute }, steuer }) {
+  fuelleText(document.getElementById("kurz"), "buchen.kurz", { tarif: plan.name, preis: betragMonat, setup: betragSetup, heute: betragHeute, steuer });
 }
 
 function trageNummernlandEin(nummernlaender) {
@@ -117,7 +116,7 @@ async function zeigeBestellung(plan, sitzung, ansicht) {
       return false;
     }
     trageEin(werte);
-    trageKurzsatzEin({ plan, kontoEmail: email, werte, steuer: steuerZusatz(stand) });
+    trageKurzsatzEin({ plan, werte, steuer: steuerZusatz(stand) });
     return true;
   };
   checkout.on("change", zeige);

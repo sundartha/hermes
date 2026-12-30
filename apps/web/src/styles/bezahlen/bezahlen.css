@@ -533,6 +533,7 @@
 
 .kauf .nummernland {
   margin-top: 1.25rem;
+  text-wrap: balance;
   font-size: max(0.9375rem, 12px);
 }
 

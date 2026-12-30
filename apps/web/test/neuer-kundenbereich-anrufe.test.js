@@ -137,6 +137,8 @@ const SIX = Object.freeze([
 ]);
 const NEWEST = Object.freeze(["Trattoria Lucullus", "Brutus", "Cicero", "Seneca"]);
 const OLDER = Object.freeze(["Livia", "Nerva"]);
+const NEWEST_ON_PHONE = Object.freeze(["Trattoria Lucullus", "Brutus", "Cicero"]);
+const OLDER_ON_PHONE = Object.freeze(["Seneca", "Livia", "Nerva"]);
 const JUST_ARRIVED = Object.freeze({ ...earlier("Augustus", "2027-01-09"), startedAt: "2027-01-10T14:58:00+01:00", answeredAt: null, endedAt: "2027-01-10T14:59:00+01:00", talkedMinutes: 0, usedMinutes: 0 });
 
 const having = (options) => ({ language } = {}) => account({ language, ...options });
@@ -214,17 +216,25 @@ function listTests() {
     });
   });
 
-  test("390 px: Von sechs Anrufen stehen die vier neuesten da. „Ältere Anrufe“ zeigt alle und verschwindet", async () => {
+  test("390 px: Von sechs Anrufen stehen die drei neuesten da. „Ältere Anrufe“ zeigt alle und verschwindet", async () => {
     await withCalls({ size: PHONE, calls: SIX }, async (tab) => {
       await seeRow(tab, MORE);
-      await assertRowsShown(tab, NEWEST, true);
-      await assertRowsShown(tab, OLDER, false);
+      await assertRowsShown(tab, NEWEST_ON_PHONE, true);
+      await assertRowsShown(tab, OLDER_ON_PHONE, false);
       await tab.evaluate(clickRow(MORE));
       const all = await seeRow(tab, OLDER.at(-1));
       await assertRowsShown(tab, [...NEWEST, ...OLDER], true);
       assertSilentAbout(all.texts, MORE);
       const tops = await tab.evaluate(inPage(`${JSON.stringify([...NEWEST, ...OLDER])}.map((name) => callRow(name).getBoundingClientRect().top)`));
       assert.deepEqual(tops, tops.toSorted((one, other) => one - other), "Die Anrufe stehen nicht vom neuesten zum ältesten");
+    });
+  });
+
+  test("390 px: Bei drei Anrufen stehen alle da, ohne „Ältere Anrufe“", async () => {
+    await withCalls({ size: PHONE, calls: SIX.slice(0, NEWEST_ON_PHONE.length) }, async (tab) => {
+      await seeRow(tab, NEWEST_ON_PHONE[0]);
+      await assertRowsShown(tab, NEWEST_ON_PHONE, true);
+      await assertRowsShown(tab, [MORE], false);
     });
   });
 
@@ -966,10 +976,15 @@ function refreshTests() {
         assert.ok(await tab.evaluate(sheetSays(OUTBOUND.summary)), "Der Anruf ist zugegangen");
       });
     });
+  }
 
-    test(`${size.width} px: Kommt ein neuer Anruf dazu, bleibt der offene offen, auch wenn er nicht mehr zu den vier neuesten gehört`, async () => {
+  for (const { size, newest } of [
+    { size: PHONE, newest: NEWEST_ON_PHONE },
+    { size: DESKTOP, newest: NEWEST },
+  ]) {
+    test(`${size.width} px: Kommt ein neuer Anruf dazu, bleibt der offene offen, auch wenn er nicht mehr zu den neuesten gehört`, async () => {
       await withCalls({ size, calls: SIX }, async (tab) => {
-        const lastShown = SIX[NEWEST.length - 1];
+        const lastShown = SIX[newest.length - 1];
         await openByKeyboard(tab, lastShown.recipientName);
         await lookWhen(tab, "Der Anruf ist offen", sheetSays(lastShown.summary));
         answerStateWith(having({ calls: [JUST_ARRIVED, ...SIX] }));
