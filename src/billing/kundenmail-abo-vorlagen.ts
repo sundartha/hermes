@@ -111,7 +111,7 @@ export function tarifwechsel({ sprache, planSlug, daten }: OffeneKundenmail): Ma
           [worte.bisher, alt ? `Hermes ${alt.name}` : "Hermes"],
           [worte.jetzt, `Hermes ${neu.name}`],
           ...preiszeile(daten, sprache),
-          ...enthaltenzeile(daten, sprache),
+          ...enthaltenzeile({ plan: neu, daten }, sprache),
         ],
       },
       ...(aufstiegVon ? [absatz(worte.neuerMonat)] : []),

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { KONTAKT_ADRESSE } from "../begriffe/eingang.ts";
+import { KONTAKT_ADRESSE, verhaeltnisZuStarter, type Tarif } from "../begriffe/eingang.ts";
 import { escapeXml } from "../utils/eingang.ts";
 
 export type Sprache = "de" | "en";
@@ -57,22 +57,35 @@ export function preiszeile(daten: Record<string, unknown>, sprache: Sprache): re
   return preisCents == null ? [] : [PREIS_WORTE[sprache](betrag(preisCents, sprache))];
 }
 
-const MINUTEN_DATEN = z.object({ minuten: GANZE_ZAHL.nullish().catch(null) });
+const MINUTEN_DATEN = z.object({ minuten: GANZE_ZAHL.nullable().catch(null) });
 
 const ENTHALTEN_WORTE = {
-  de: { name: "Enthalten", minuten: (anzahl: number) => `${String(anzahl)} Gesprächsminuten im Monat` },
-  en: { name: "Included", minuten: (anzahl: number) => `${String(anzahl)} call minutes per month` },
+  de: {
+    name: "Enthalten",
+    starter: "Gesprächszeit für jeden Monat",
+    mehrAlsStarter: (verhaeltnis: string) => `${verhaeltnis}-mal so viel Gesprächszeit wie Starter, jeden Monat`,
+  },
+  en: {
+    name: "Included",
+    starter: "talk time for every month",
+    mehrAlsStarter: (verhaeltnis: string) => `${verhaeltnis} times as much talk time as Starter, every month`,
+  },
 };
 
+function gespraechszeit(verhaeltnis: number, sprache: Sprache): string {
+  const worte = ENTHALTEN_WORTE[sprache];
+  return verhaeltnis > 1 ? worte.mehrAlsStarter(verhaeltnis.toLocaleString(sprache)) : worte.starter;
+}
+
 export function enthaltenzeile(
-  daten: Record<string, unknown>,
+  { plan, daten }: { plan: Tarif; daten: Record<string, unknown> },
   sprache: Sprache,
   ausserdem: readonly string[] = [],
 ): readonly (readonly [string, string])[] {
   const { minuten } = MINUTEN_DATEN.parse(daten);
-  const worte = ENTHALTEN_WORTE[sprache];
-  const enthalten = minuten == null ? ausserdem : [...ausserdem, worte.minuten(minuten)];
-  return enthalten.length === 0 ? [] : [[worte.name, enthalten.join(", ")]];
+  const verhaeltnis = verhaeltnisZuStarter(plan, minuten);
+  const enthalten = verhaeltnis == null ? ausserdem : [...ausserdem, gespraechszeit(verhaeltnis, sprache)];
+  return enthalten.length === 0 ? [] : [[ENTHALTEN_WORTE[sprache].name, enthalten.join(", ")]];
 }
 
 export const absatz = (text: string): Baustein => ({ art: "absatz", text });

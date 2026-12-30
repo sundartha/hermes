@@ -16,7 +16,8 @@ async function anfrage(geworfen) {
   const app = express();
   const bremse = createGeteilterRateLimiter({
     zaehlen: () => Promise.reject(geworfen),
-    limitPerMin: GRENZE,
+    zweck: "login",
+    limit: GRENZE,
   });
   app.get("/login", bremse, (_req, res) => res.json({ ok: true }));
   const server = await new Promise((resolve) => {
@@ -52,7 +53,8 @@ test("Login-Bremse: ohne Ausfall der Zählung läuft die Anfrage durch", async (
   const app = express();
   const bremse = createGeteilterRateLimiter({
     zaehlen: () => Promise.resolve({ anzahl: 1, beginnMs: Date.now() }),
-    limitPerMin: GRENZE,
+    zweck: "login",
+    limit: GRENZE,
   });
   app.get("/login", bremse, (_req, res) => res.json({ ok: true }));
   const server = await new Promise((resolve) => {

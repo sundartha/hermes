@@ -92,7 +92,7 @@ async function createPgBackend() {
     preisliste: makePostgresPreisliste(runner),
     ttsAblage: makePostgresTtsAblage(runner, { ttlMs: config.voice.elevenLabsPlayTts.tokenTtlMs }),
     vorspannZustand: makePostgresVorspannZustand({ runner, schreiber }),
-    ...macheLeitungAuflegenSql(schreiber),
+    ...macheLeitungAuflegenSql({ runner, schreiber }),
     ...macheLeitungNachfrageSql(schreiber),
     ...fristenEintraege({ vorspann: macheVorspannFristenSql({ runner, schreiber }), uebrige: makePostgresFristen(runner).faellige }),
     ...fristenSchreiber({ runner, store }),
@@ -262,6 +262,7 @@ export const {
   faelligeAuflegungen,
   verschiebeAuflegen,
   auflegenErledigt,
+  kundeDerLeitung,
   faelligeNachfragen,
   vermerkeLeitungLebt,
   setzeVorspannFrist,
@@ -355,6 +356,7 @@ export const {
   aktiveAnrufeAlle,
   laufendeAnrufBeginne,
   aktiveAnrufeMitSchluessel,
+  anrufZumGespraech,
   anderesAnrufMitKonversation,
   numberHasActiveCall,
   addResearchFeeCostCents,
@@ -447,6 +449,10 @@ export function zusammenfassungAbschliessen(callId, ergebnis) {
 
 export function ergebnisBeanspruchen(call, bis) {
   return backend.ergebnisBeanspruchen(call, bis);
+}
+
+export function ergebnisFuerMeldungBeanspruchen(call, bis) {
+  return backend.ergebnisFuerMeldungBeanspruchen(call, bis);
 }
 
 export function ergebnisVerschieben(call, faelligAt) {

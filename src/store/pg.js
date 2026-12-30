@@ -439,6 +439,7 @@ function anrufStatusMethoden({ wache, attachActiveCallRow, attachActiveCallImMan
         imPosteingang,
       }),
     ergebnisBeanspruchen: (call, bis) => anrufe.ergebnisBeanspruchen(call, bis),
+    ergebnisFuerMeldungBeanspruchen: (call, bis) => anrufe.ergebnisFuerMeldungBeanspruchen(call, bis),
     ergebnisVerschieben: (call, faelligAt) => anrufe.ergebnisVerschieben(call, faelligAt),
     ergebnisSchliessen: (call, auswertung) => anrufe.ergebnisSchliessen(call, auswertung),
     async markAnswered(callId, abgehobenUm) {
@@ -625,6 +626,7 @@ function kostenBudgetMethoden({ runner, schreiber, ttsZaehler, aktiveAnrufe, anr
     aktiveAnrufeAlle: () => aktiveAnrufe.alle(),
     laufendeAnrufBeginne: () => aktiveAnrufe.beginne(),
     aktiveAnrufeMitSchluessel: (schluessel, wert) => aktiveAnrufe.mitSchluessel(schluessel, wert),
+    anrufZumGespraech: (conversationId) => aktiveAnrufe.zumGespraech(conversationId),
     anderesAnrufMitKonversation: (callId, konversationId) =>
       anrufSuche.anderesMitKonversation(callId, konversationId),
     addResearchFeeCostCents: (tenantId, costCents) =>

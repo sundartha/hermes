@@ -21,7 +21,7 @@ import {
   STRIPE_GRUNDUMGEBUNG_SCHLUESSEL,
 } from "./gemeinsam/erfundene-geheimnisse.js";
 import { STDIN_FUER_ELTERNWAECHTER } from "./gemeinsam/elternwaechter.mjs";
-import { uhrDesKindes } from "./gemeinsam/kind-fragen.js";
+import { hintergrundDesKindes, uhrDesKindes } from "./gemeinsam/kind-fragen.js";
 import { kindUmgebung } from "./gemeinsam/kind-umgebung.mjs";
 import { vorspannFuerStart, vorspannSeedNummer } from "./gemeinsam/vorspann-fahrzeug.js";
 import { MCP_STDIO_ARGS } from "./gemeinsam/ppid-waechter.mjs";
@@ -940,6 +940,7 @@ export async function startServer({
     vorspannAttrappe: fahrzeug.attrappe,
     ereignisse,
     uhr: uhrDesKindes(child),
+    hintergrund: hintergrundDesKindes(child),
     get stdout() {
       return ausgabe.text;
     },

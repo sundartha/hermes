@@ -89,7 +89,7 @@ test("Login-Bremse aus der Fassade: zählt über den Speicher und liefert Anzahl
     { withClient: (arbeit) => arbeit(verbindung) },
     WEB_SITZUNGS_GEHEIMNIS,
   );
-  assert.deepEqual(await bremse.zaehlen({ ip: "203.0.113.7", nowMs: 2000, windowMs: 500 }), {
+  assert.deepEqual(await bremse.zaehlen({ schluessel: "203.0.113.7", nowMs: 2000, windowMs: 500 }), {
     anzahl: 3,
     beginnMs: 1000,
   });
