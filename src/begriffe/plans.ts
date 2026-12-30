@@ -37,6 +37,11 @@ export const OEFFENTLICHER_TARIFKATALOG = Object.freeze(
   PLAN_CATALOG.map(({ includedMinutes, ...plan }) => Object.freeze({ ...plan, talkTimeRatio: includedMinutes / KLEINSTE_MINUTEN })),
 );
 
+export function verhaeltnisZuStarter(slug: string, minutenDesAbos: number | null): number | null {
+  if (findPlan(slug)?.includedMinutes !== minutenDesAbos) return null;
+  return OEFFENTLICHER_TARIFKATALOG.find((plan) => plan.slug === slug)?.talkTimeRatio ?? null;
+}
+
 export const EINRICHTUNG_RUFNUMMER = Object.freeze({ amountCents: 200 });
 
 export const CATALOG_SLUGS: readonly string[] = Object.freeze(PLAN_CATALOG.map((plan) => plan.slug));
