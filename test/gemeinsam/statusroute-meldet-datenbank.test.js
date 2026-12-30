@@ -346,7 +346,7 @@ test("[NIE5] eine haengende Datenbankprobe belegt in der App hoechstens eine Ver
   let beantwortet = 0;
   const antworten = await mitAppMit({ config: konfigurationMitZaehler, speicher, buildApp }, async (basis) => {
     const abrufe = Array.from({ length: MEHRERE_ABRUFE }, () => abrufen(basis).finally(() => (beantwortet += 1)));
-    await warteAufErgebnis("drei angemeldete Abrufe an der Statusroute", () => dreiAbrufe, t.signal);
+    await warteAufErgebnis(() => "drei angemeldete Abrufe an der Statusroute", () => dreiAbrufe, t.signal);
     t.mock.timers.tick(STANDARD_FRIST_MS - 1);
     await abrufen(basis, { pfad: "/healthz" });
     assert.equal(beantwortet, 0, "nach 1999 ms ist noch kein Abruf beantwortet");

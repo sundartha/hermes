@@ -14,6 +14,7 @@ const TAKTE_JE_FENSTER = 20;
 const GRENZE_MS = 2000;
 const FENSTER_FOLGE = 6;
 const POOL_STAU_MS = 300_000;
+
 async function mitHealthz({ poolZustand, healthzOptionen }, aufruf) {
   const router = express.Router();
   registerPublicRoutes({ app: router, config: CONFIG, store: { poolZustand }, healthzOptionen });
