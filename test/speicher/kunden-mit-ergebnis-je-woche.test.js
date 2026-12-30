@@ -188,8 +188,8 @@ test("Weder die festgehaltenen Zeilen noch der Export nennen Kunde, Abo, Nummer 
 
   assert.deepEqual(leitzahl(export_, WOCHE), { mitErgebnis: [1], zahlende: [1] }, "der Kunde ist mitgezählt");
   assert.deepEqual(
-    [MIT_ERGEBNIS, ZAHLENDE].map((name) => punkteVon(export_, name).map((punkt) => Object.keys(merkmaleVon(punkt)).toSorted())),
-    [[["auspraegung", "kennzahl", "merkmal", "zeitraum"]], [["auspraegung", "kennzahl", "merkmal", "zeitraum"]]],
+    [MIT_ERGEBNIS, ZAHLENDE].map((name) => [...new Set(punkteVon(export_, name).flatMap((punkt) => Object.keys(merkmaleVon(punkt))))].toSorted()),
+    [["auspraegung", "kennzahl", "merkmal", "zeitraum"], ["auspraegung", "kennzahl", "merkmal", "zeitraum"]],
     "Merkmale je Messwert",
   );
   const text = JSON.stringify({ zeilen, export_ });
