@@ -1,8 +1,7 @@
 import { createHistogram } from "node:perf_hooks";
-import pg from "pg";
 import { config } from "../config.ts";
 import { fehlerart, verzugUeberGrenze } from "./lebenszeichen-regeln.js";
-import { anfrage, monotonMs, stelleTakt } from "../utils/eingang.ts";
+import { ZaehlenderClient, anfrage, monotonMs, stelleTakt } from "../utils/eingang.ts";
 
 const MESSTAKT_MS = 10;
 const NS_JE_MS = 1e6;
@@ -22,7 +21,7 @@ async function meldeHerzschlag(adresse, fristMs) {
 
 async function pruefeDatenbank(adresse, fristMs) {
   const beginn = monotonMs();
-  const client = new pg.Client({ connectionString: adresse, connectionTimeoutMillis: fristMs });
+  const client = new ZaehlenderClient({ connectionString: adresse, connectionTimeoutMillis: fristMs });
   client.on("error", () => {});
   try {
     await client.connect();

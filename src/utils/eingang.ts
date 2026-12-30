@@ -116,6 +116,7 @@ export { MS_PER_DAY, MS_PER_HOUR, MS_PER_MINUTE, MS_PER_SECOND } from "./timer.t
 export { sleep } from "./uhr-warten.ts";
 export { internalOnly, isLocalSocket, isTrustedLocalCaller } from "./vertrauter-aufruf.ts";
 export { abgewieseneWebhooks, zaehleAbgewiesenenWebhook } from "./webhook-abweisungen.ts";
+export { ZaehlenderClient } from "./zaehlender-client.ts";
 export { fuehreLaufAus, normalisiereLauf, zeitplanImProzess } from "./zeitplan-im-prozess.ts";
 export type { Lauf, LaufMitMeldung, Zeitplaner } from "./zeitplan-im-prozess.ts";
 export {
