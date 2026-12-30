@@ -3,6 +3,7 @@ import {
   HTTP_UNAUTHORIZED,
   MS_PER_SECOND,
   anfrage as anfrageNachAussen,
+  fehlerKennung,
   imHintergrund,
   jetztDatum,
   jetztMs,
@@ -57,7 +58,7 @@ import { spokenTimezoneName } from "./nanp-area-codes.ts";
 import { callTimeContext } from "./time-context.ts";
 import { begruessungHinweis } from "./begruessung-hinweis.ts";
 import { alsText, gespraechslage, mandatsRahmen, werkzeugTor } from "./gespraechslage.ts";
-import { ergebnisSchritt } from "./ergebnis-schritt.ts";
+import { ergebnisSchritt, sichereGemeldetesGespraech } from "./ergebnis-schritt.ts";
 import { permanentErrorStreakExceeded } from "./fehlerserie.ts";
 import { NICHT_ANGENOMMEN_GRUND, nichtErreichtNachFrist } from "./nicht-erreicht-frist.ts";
 import { meldeAgentErsteRede } from "./anrufstart-messung.ts";
@@ -642,7 +643,7 @@ async function finishFromConversationOnce({ store, beendeAnruf, terminateAndBill
     await persistProviderResult({ store, callId, conversation, stimmenAnzahlFuer });
   } catch (fehler) {
     if (Reflect.get(Object(fehler), "frist")) throw fehler;
-    console.error(ERGEBNIS_SICHERN_FEHLER, `(call=${callId})`, String(fehler));
+    console.error(ERGEBNIS_SICHERN_FEHLER, `(call=${callId})`, fehlerKennung(fehler));
   }
   const vorlaeufig = ankerFuerPolitik(politik, answeredAnchorOutcome(new Date(nowMs).toISOString(), conversation));
   const { grund, status } = endeEntscheidung(call, vorlaeufig, conversation);
@@ -860,8 +861,8 @@ async function meldeBetragFehlt(call, grund) {
   await gespraechskostenFehlen({ tenantId: call.tenantId, callId: call.id, grund });
 }
 
-function makeErgebnisSchritt({ store, ergebnisSchreiben, holeGespraech, stimmenAnzahlFuer, resultPollMs }) {
-  const wege = {
+function ergebnisWege({ store, ergebnisSchreiben, holeGespraech, stimmenAnzahlFuer, resultPollMs }) {
+  return {
     store,
     ergebnisSchreiben,
     holeGespraech,
@@ -872,7 +873,16 @@ function makeErgebnisSchritt({ store, ergebnisSchreiben, holeGespraech, stimmenA
     schrittMs: EL_ABORT_PROVIDER_TIMEOUT_MS + ABFRAGE_UEBERNAHME_MS,
     abstandMs: resultPollMs,
   };
-  return (call) => ergebnisSchritt(wege, call);
+}
+
+function makeUebernimmGespraech({ wege, meldeMedienweg, umhuelleAbschluss }) {
+  return async function uebernimmGespraech(call, conversation) {
+    meldeMedienweg({ conversation, callId: call.id, conversationId: conversation.conversation_id });
+    const schliesseAb = await sichereGemeldetesGespraech(wege, call, conversation);
+    if (!schliesseAb) return false;
+    imHintergrund(umhuelleAbschluss(schliesseAb), meldeErgebnisabrufFehler(call.id));
+    return true;
+  };
 }
 
 export function makeElevenLabsOutbound({
@@ -917,12 +927,12 @@ export function makeElevenLabsOutbound({
 
   const schreibeAbfrageFrist = makeAbfrageFrist(store);
   const haltAnrufStartFest = makeHaltAnrufStartFest({ store, settings, schreibeAbfrageFrist, wendeStartfehlerAn });
-  const schreibeErgebnis = umhuelleAbschluss(makeErgebnisSchritt({ store, ergebnisSchreiben, holeGespraech, stimmenAnzahlFuer, resultPollMs }));
+  const wege = ergebnisWege({ store, ergebnisSchreiben, holeGespraech, stimmenAnzahlFuer, resultPollMs });
 
   async function abfrageDurchLauf(callId) {
     const call = await store.leseCall(callId);
     if (call?.auswertung === AUSWERTUNG.OFFEN) {
-      imHintergrund(() => schreibeErgebnis(call), meldeErgebnisabrufFehler(callId));
+      imHintergrund(umhuelleAbschluss(() => ergebnisSchritt(wege, call)), meldeErgebnisabrufFehler(callId));
       return;
     }
     const conversationId = call?.elevenlabsConversationId;
@@ -980,6 +990,7 @@ export function makeElevenLabsOutbound({
     initInhaltFor,
     endActiveCall,
     holeGespraech,
+    uebernimmGespraech: makeUebernimmGespraech({ wege, meldeMedienweg, umhuelleAbschluss }),
     abfrageDurchLauf,
   };
 }
