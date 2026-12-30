@@ -31,15 +31,18 @@ export const PLAN_CATALOG = Object.freeze([
   }),
 ]);
 
+export type Tarif = (typeof PLAN_CATALOG)[number];
+
 const KLEINSTE_MINUTEN = Math.min(...PLAN_CATALOG.map((plan) => plan.includedMinutes));
 
+const verhaeltnisZurKleinstenMenge = (minuten: number): number => minuten / KLEINSTE_MINUTEN;
+
 export const OEFFENTLICHER_TARIFKATALOG = Object.freeze(
-  PLAN_CATALOG.map(({ includedMinutes, ...plan }) => Object.freeze({ ...plan, talkTimeRatio: includedMinutes / KLEINSTE_MINUTEN })),
+  PLAN_CATALOG.map(({ includedMinutes, ...plan }) => Object.freeze({ ...plan, talkTimeRatio: verhaeltnisZurKleinstenMenge(includedMinutes) })),
 );
 
-export function verhaeltnisZuStarter(slug: string, minutenDesAbos: number | null): number | null {
-  if (findPlan(slug)?.includedMinutes !== minutenDesAbos) return null;
-  return OEFFENTLICHER_TARIFKATALOG.find((plan) => plan.slug === slug)?.talkTimeRatio ?? null;
+export function verhaeltnisZuStarter({ includedMinutes }: Tarif, minutenDesAbos: number | null): number | null {
+  return includedMinutes === minutenDesAbos ? verhaeltnisZurKleinstenMenge(includedMinutes) : null;
 }
 
 export const EINRICHTUNG_RUFNUMMER = Object.freeze({ amountCents: 200 });
@@ -50,7 +53,7 @@ export function isKnownPlanSlug(slug: string): boolean {
   return CATALOG_SLUGS.includes(slug);
 }
 
-export function findPlan(slug: string): (typeof PLAN_CATALOG)[number] | null {
+export function findPlan(slug: string): Tarif | null {
   return PLAN_CATALOG.find((plan) => plan.slug === slug) ?? null;
 }
 
