@@ -7,7 +7,7 @@ export { searchParamsForCountry } from "./provisioning-geo.ts";
 export { createQueue } from "./queue/registry.ts";
 export { makeMemoryQueue } from "./queue/adapters/memory/queue.ts";
 export { loeschtaktBefund } from "./queue/takt-pruefung.ts";
-export { runNummerntausch, starteNummerntausch } from "./nummerntausch.ts";
+export { runNummerntausch } from "./nummerntausch.ts";
 export { makeProvisioningOrchestrator } from "./provisioning-orchestrator.ts";
 export { handleProvisionJob } from "./provisioning.ts";
 

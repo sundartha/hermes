@@ -48,6 +48,42 @@ export async function flick(tab, distanceDown) {
   return ask(tab, "whenScrollingRests()");
 }
 
+function swipeAsSafariReportsIt({ sidewaysPx, distanceDown, steps, fromEdge, middle }) {
+  const start = { clientX: innerWidth * middle, clientY: innerHeight * (1 - fromEdge) };
+  const target = document.elementFromPoint(start.clientX, start.clientY);
+  const send = (type, places) => {
+    const touches = places.map((place) => new Touch({ identifier: 1, target, ...place }));
+    target.dispatchEvent(new TouchEvent(type, { touches, changedTouches: touches, bubbles: true, cancelable: true }));
+  };
+  const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+  const reported = async (step) => {
+    if (step > steps) return send("touchend", []);
+    send("touchmove", [{ clientX: start.clientX + sidewaysPx, clientY: start.clientY - (distanceDown * step) / steps }]);
+    await nextFrame();
+    return reported(step + 1);
+  };
+  send("touchstart", [start]);
+  return reported(0);
+}
+
+export async function swipeWithEveryMoveReported(tab, distanceDown, sidewaysPx) {
+  await ask(tab, `swipeAsSafariReportsIt(${JSON.stringify({ sidewaysPx, distanceDown, steps: FLICK_STEPS, fromEdge: FLICK_FROM_EDGE, middle: MIDDLE })})`, [swipeAsSafariReportsIt]);
+  return ask(tab, "whenScrollingRests()");
+}
+
+export async function swipeStartingSideways(tab, distanceDown, sidewaysPx) {
+  const { width, height } = await tab.evaluate("({ width: innerWidth, height: innerHeight })");
+  const start = { "x": width * MIDDLE, "y": height * (distanceDown > 0 ? 1 - FLICK_FROM_EDGE : FLICK_FROM_EDGE) };
+  const touch = (type, touchPoints) => tab.cdp("Input.dispatchTouchEvent", { type, touchPoints });
+  await touch("touchStart", [start]);
+  await touch("touchMove", [{ ...start, "x": start.x + sidewaysPx }]);
+  for (let step = 1; step <= FLICK_STEPS; step += 1) {
+    await touch("touchMove", [{ "x": start.x + sidewaysPx, "y": start.y - (distanceDown * step) / FLICK_STEPS }]);
+  }
+  await touch("touchEnd", []);
+  return ask(tab, "whenScrollingRests()");
+}
+
 export async function goTo(tab, place) {
   await tab.evaluate(`scrollTo({ top: ${place}, behavior: "instant" })`);
   return ask(tab, "whenScrollingRests()");

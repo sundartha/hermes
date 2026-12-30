@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { legeMandantAn, makePgTestStore } from "../pg-helpers.js";
 import { bindungEinfuegen, nummerAendern, nummerEinfuegen } from "../helpers/nummern-in-datenbank.js";
-import { runNummerntausch, starteNummerntausch } from "../../src/nummern/eingang.ts";
+import { runNummerntausch } from "../../src/nummern/eingang.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 
 const TENANT_A = "t_tausch_a";
@@ -413,76 +413,43 @@ for (const fall of KEIN_KANDIDAT) {
   });
 }
 
-async function startMitFreigabe(store, anbieter, optionen = {}) {
-  const protokoll = logZeilen();
-  await starteNummerntausch({
-    store,
-    config: optionen.config ?? konfiguration(),
-    numberProvisioning: () => anbieter,
-    sipRegistrar: registrierung(),
-    inboundTrunkSchreiber: null,
-    audit: auditSenke(),
-    logger: protokoll.logger,
-  });
-  return protokoll.tausch();
-}
-
-test("Kriterium 8 beim Start: scheitert der Kauf, nimmt der naechste Start denselben Bestellschluessel wieder auf und tauscht", async () => {
+test("Kriterium 8 mit Freigabe: scheitert der Kauf, nimmt der naechste Lauf denselben Bestellschluessel wieder auf und tauscht", async () => {
   const store = await neuerLauf();
   await mandant(TENANT_A, ALT.a);
   const anbieter = attrappe({ bestellungScheitert: (anzahl) => anzahl === 1 });
 
-  const ersterStart = await startMitFreigabe(store, anbieter);
-  const zweiterStart = await startMitFreigabe(store, anbieter);
+  const { zeilen: ersterLauf } = await tauscheMitFreigabe(store, anbieter);
+  const { zeilen: zweiterLauf } = await tauscheMitFreigabe(store, anbieter);
 
-  assert.match(ersterStart[0], /ergebnis=kauf_fehlgeschlagen$/);
-  assert.match(zweiterStart[0], /ergebnis=getauscht$/);
+  assert.match(ersterLauf[0], /ergebnis=kauf_fehlgeschlagen$/);
+  assert.match(zweiterLauf[0], /ergebnis=getauscht$/);
   const [ersatz] = await ersatzNummern(TENANT_A);
   assert.deepEqual(anbieter.spur.bestellungen, [`hermes-${ersatz.id}`, `hermes-${ersatz.id}`]);
   assert.deepEqual(anbieter.spur.freigaben, [`pnum_alt_${TENANT_A}`]);
 });
 
-test("Kriterium 8 beim Start: nach 3 gescheiterten Starts ergebnis=manuell ohne Telnyx-Anfrage", async () => {
+test("Kriterium 8 mit Freigabe: nach 3 gescheiterten Laeufen ergebnis=manuell ohne Telnyx-Anfrage", async () => {
   const store = await neuerLauf();
   await mandant(TENANT_A, ALT.a);
   const scheiternd = attrappe({ bestellungScheitert: () => true });
-  for (let start = 0; start < VERSUCHE_JE_NUMMER; start += 1) await startMitFreigabe(store, scheiternd);
-  const vierterStart = attrappe();
+  for (let start = 0; start < VERSUCHE_JE_NUMMER; start += 1) await tauscheMitFreigabe(store, scheiternd);
+  const vierterLauf = attrappe();
 
-  const zeilen = await startMitFreigabe(store, vierterStart);
+  const { zeilen } = await tauscheMitFreigabe(store, vierterLauf);
 
-  ohneTelnyxAnfrage(vierterStart);
+  ohneTelnyxAnfrage(vierterLauf);
   assert.match(zeilen[0], /ergebnis=manuell$/);
 });
 
-test("Kriterium 11 beim Start: PROVISIONING_ENABLED=false loest keine Telnyx-Anfrage aus", async () => {
+test("Kriterium 11 mit Freigabe: PROVISIONING_ENABLED=false loest keine Telnyx-Anfrage aus", async () => {
   const store = await neuerLauf();
   await mandant(TENANT_A, ALT.a);
   const anbieter = attrappe();
 
-  const zeilen = await startMitFreigabe(store, anbieter, { config: konfiguration({ provisioningEnabled: false }) });
+  const { zeilen } = await tauscheMitFreigabe(store, anbieter, { config: konfiguration({ provisioningEnabled: false }) });
 
   ohneTelnyxAnfrage(anbieter);
   assert.match(zeilen[0], /ergebnis=dry_run$/);
-});
-
-test("Der Start scheitert nicht, wenn der Tausch insgesamt abbricht", async () => {
-  const store = await neuerLauf();
-  store.load = () => {
-    throw new Error("Speicher kaputt");
-  };
-  const fehler = [];
-
-  await assert.doesNotReject(
-    starteNummerntausch({
-      store,
-      config: konfiguration(),
-      numberProvisioning: () => attrappe(),
-      logger: { log() {}, warn() {}, error: (zeile) => fehler.push(zeile) },
-    }),
-  );
-  assert.equal(fehler.length, 1);
-  assert.match(fehler[0], /^\[nummerntausch\] Lauf abgebrochen/);
 });
 
 function anbieterMitScheiternderFreigabe() {

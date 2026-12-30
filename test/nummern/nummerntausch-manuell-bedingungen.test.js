@@ -94,8 +94,6 @@ test("Ersatznummer provisioning und nicht released -> wird erneut gekauft", asyn
   assert.equal(telnyx.spur.bestellungen, 2);
 });
 
-const { starteNummerntausch } = await import("../../src/nummern/eingang.ts");
-
 function konfiguration() {
   return withConfigNamespaces({ provisioningEnabled: true, maxNumbersPerTenant: 1, paymentEnabled: true });
 }
@@ -173,21 +171,11 @@ async function speicherFaelltAus(runner) {
   return store;
 }
 
-test("Bricht der Gesamtlauf ab, steht der Grund im Fehlerprotokoll", async () => {
+test("Bricht der Gesamtlauf ab, scheitert er mit dem Grund, statt still zu enden", async () => {
   const { runner } = await nachErstemFehlschlag();
   const store = await speicherFaelltAus(runner);
-  const fehler = [];
 
-  await starteNummerntausch({
-    store,
-    config: withConfigNamespaces({ provisioningEnabled: true, maxNumbersPerTenant: 1 }),
-    numberProvisioning: () => anbieter(),
-    sipRegistrar: null,
-    inboundTrunkSchreiber: null,
-    logger: { log() {}, warn() {}, error: (zeile) => fehler.push(zeile) },
-  });
-
-  assert.deepEqual(fehler, ["[nummerntausch] Lauf abgebrochen: Speicher kaputt"]);
+  await assert.rejects(protokollierterLauf({ store, telnyx: anbieter(), sipRegistrar: null }), { message: "Speicher kaputt" });
 });
 
 test("Fehlt der Registrierer, bleibt die Registrierung der Ersatznummer ohne Fehlerprotokoll offen", async () => {
