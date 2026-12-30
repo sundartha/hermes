@@ -12,6 +12,7 @@ const EINGEGANGEN = rechnung("open", versuch({ status: "succeeded" }));
 const ZWEITER_VERSUCH_LAEUFT = rechnung("open", versuch({ status: "canceled" }, "canceled"), versuch({ status: "processing" }));
 const FREIGABE = rechnung("open", versuch({ status: "requires_action" }));
 const ABGELEHNT = rechnung("open", versuch({ status: "requires_payment_method" }));
+const NIE_BESTAETIGT = rechnung("open", versuch({ id: "pi_1", status: "requires_confirmation", payment_method: "pm_klarna" }));
 const ABGEBROCHEN = rechnung("open", versuch({ status: "canceled" }));
 const STORNIERT = rechnung("void", versuch({ status: "canceled" }, "canceled"));
 
@@ -26,6 +27,7 @@ for (const { fall, beiStripe, antwort } of [
   { fall: "die Bank verlangt eine Freigabe: er bekommt, was er dafür braucht", beiStripe: FREIGABE, antwort: { ok: true, wert: { status: "requires_action", clientSecret: "pi_1_secret_erfunden" } } },
   { fall: "die Karte ist abgelehnt: gescheitert", beiStripe: ABGELEHNT, antwort: GESCHEITERT },
   { fall: "die Zahlung ist abgebrochen: gescheitert", beiStripe: ABGEBROCHEN, antwort: GESCHEITERT },
+  { fall: "die Zahlung wurde nie bestätigt, es ist kein Geld geflossen: gescheitert", beiStripe: NIE_BESTAETIGT, antwort: GESCHEITERT },
   { fall: "die Rechnung ist storniert: gescheitert", beiStripe: STORNIERT, antwort: GESCHEITERT },
 ]) {
   test(`Was der Kunde über seine Zahlung erfährt, ${fall}`, () => {
@@ -40,6 +42,7 @@ for (const { fall, beiStripe, unterwegs } of [
   { fall: "die Bank wartet auf eine Freigabe, ein neuer Auftrag darf sie ersetzen: nein", beiStripe: FREIGABE, unterwegs: false },
   { fall: "die Karte ist abgelehnt: nein", beiStripe: ABGELEHNT, unterwegs: false },
   { fall: "die Zahlung ist abgebrochen: nein", beiStripe: ABGEBROCHEN, unterwegs: false },
+  { fall: "die Zahlung wurde nie bestätigt: nein", beiStripe: NIE_BESTAETIGT, unterwegs: false },
   { fall: "die Rechnung ist storniert: nein", beiStripe: STORNIERT, unterwegs: false },
 ]) {
   test(`Ist schon Geld unterwegs, so dass Hermes kein zweites Mal abbuchen darf? ${fall}`, () => {
@@ -50,6 +53,7 @@ for (const { fall, beiStripe, unterwegs } of [
 for (const { fall, beiStripe, stornieren } of [
   { fall: "die Karte ist abgelehnt, eine später hinterlegte Karte soll den alten Wechsel nicht bezahlen: ja", beiStripe: ABGELEHNT, stornieren: true },
   { fall: "die Zahlung ist abgebrochen: ja", beiStripe: ABGEBROCHEN, stornieren: true },
+  { fall: "die Zahlung wurde nie bestätigt: ja", beiStripe: NIE_BESTAETIGT, stornieren: true },
   { fall: "der Kunde kann die Zahlung noch freigeben: nein", beiStripe: FREIGABE, stornieren: false },
   { fall: "die Zahlung läuft noch: nein", beiStripe: LAEUFT, stornieren: false },
   { fall: "die Rechnung ist bezahlt: nein", beiStripe: BEZAHLT, stornieren: false },

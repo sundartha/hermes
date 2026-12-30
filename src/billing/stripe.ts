@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import { KAUF_OHNE_KONTO_MERKMAL } from "../begriffe/eingang.ts";
+import { APP_PATH, KAUF_OHNE_KONTO_MERKMAL } from "../begriffe/eingang.ts";
 import { konfiguration } from "./konfiguration-bei-bedarf.ts";
 import { paymentMethodTypeOf } from "./webhook.ts";
 import type { Gutschrift, Tarifwechsel } from "./abo-entscheidung.ts";
+import type { UnbestaetigteZahlung } from "./rechnung-ergebnis.ts";
 import { CustomerMissingError, PaymentAuthenticationRequiredError } from "./errors.ts";
 import { declineOf, declineDetail, attachProviderDecline } from "./decline.ts";
 import { pauseVorVersuchMs } from "./pause-vor-versuch.ts";
@@ -93,6 +94,7 @@ const INVOICES_PATH = "/v1/invoices";
 const INVOICE_ITEMS_PATH = "/v1/invoiceitems";
 const SCHEDULES_PATH = "/v1/subscription_schedules";
 const SETUP_INTENTS_PATH = "/v1/setup_intents";
+const PAYMENT_INTENTS_PATH = "/v1/payment_intents";
 const CHECKOUT_SUBSCRIPTION_MODE = "subscription";
 const PAYMENT_METHOD_COLLECTION_ALWAYS = "always";
 const AUTOMATIC_TAX_ENABLED = "true";
@@ -507,6 +509,14 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
     await stripeJson("payInvoice", `${INVOICES_PATH}/${encodeURIComponent(invoiceId)}/pay`, {
       method: "POST",
       body: new URLSearchParams({ payment_method: paymentMethodId, off_session: "false" }),
+      fristMs: STRIPE_ZAHLUNG_SCHREIBEN_FRIST_MS,
+    });
+  },
+
+  async confirmPayment({ zahlung, zahlungsmittel }: UnbestaetigteZahlung): Promise<void> {
+    await stripeJson("confirmPayment", `${PAYMENT_INTENTS_PATH}/${encodeURIComponent(zahlung)}/confirm`, {
+      method: "POST",
+      body: new URLSearchParams({ payment_method: zahlungsmittel, return_url: `${konfiguration().server.publicUrl}${APP_PATH}` }),
       fristMs: STRIPE_ZAHLUNG_SCHREIBEN_FRIST_MS,
     });
   },

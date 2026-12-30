@@ -97,6 +97,15 @@ for (const status of ["past_due", "unpaid"]) {
   });
 }
 
+test("Zahlung offen, der Kunde hinterlegt Klarna: die offene Rechnung ist sofort damit bezahlt, und er ist wieder aktiv", async () => {
+  const kunde = await kundeMitSchulden("klarna", ausgang(aktuelleVon("klarna"), "klarna"));
+
+  assert.deepEqual(await uebernimm(kunde, "klarna"), ERLEDIGT);
+
+  assert.deepEqual(await abgebucht("klarna"), { [aktuelleVon("klarna")]: mitNeuerKarte("klarna") });
+  assert.deepEqual(await standVon(kunde), AKTIV);
+});
+
 test("Zwei Rechnungen sind offen, die neue Karte bezahlt nur die ältere: 402, die zweite bleibt offen; nach dem Aufladen bezahlt derselbe Auftrag nur noch sie", async () => {
   const [name, aktuelle, aeltere] = ["abgelehnt", aktuelleVon("abgelehnt"), aeltereVon("abgelehnt")];
   const kunde = await kundeMitSchulden(name, { ...zweiOffene(name), ...ausgang(aktuelle, "abgelehnt") });
