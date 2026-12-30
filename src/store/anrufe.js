@@ -247,7 +247,8 @@ async function transkriptSchliessenIn(client, call, { vollstaendig = true } = {}
 
 const TRANSKRIPT_FAELLIG_SQL = `SELECT DISTINCT call.id, call.tenant_id FROM transcript_segment s
   JOIN call ON call.id = s.call_id AND call.tenant_id = s.tenant_id
-  WHERE call.transcript_closed_at IS NOT NULL OR call.transcript_delete_by <= $3::timestamptz`;
+  WHERE call.transcript_closed_at IS NOT NULL OR (call.status <> 'active' AND call.ended_at IS NOT NULL
+    AND anruf_frist_lesbar(call.ended_at, '-infinity') <= $3::timestamptz - interval '24 hours')`;
 const VERSUCHE_JE_ANRUF = 3;
 const VERSUCH_ABSTAND = `CASE WHEN summary_attempts >= 2 THEN interval '30 minutes' ELSE interval '5 minutes' END`;
 const VERSUCH_FREI_AB = `COALESCE(summary_attempt_at + ${VERSUCH_ABSTAND}, '-infinity'::timestamptz)`;
