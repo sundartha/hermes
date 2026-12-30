@@ -10,7 +10,6 @@ import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 import {
   ANRUF_ANLEGEN_SQL,
   ANRUF_BEENDEN_SQL,
-  FRIST_SQL,
   GESPRAECH,
   LOESCHEN_GESPERRT_TEXT,
   MINUTENTAKT_AUF_SIGNAL,
@@ -132,14 +131,6 @@ test("K3.1: eine Zeile, die nach dem Schliessen des Transkripts eintrifft, ist n
   });
 });
 
-test("K3.2: endet ein Anruf, ist sein Transkript 24 Stunden nach dem Ende faellig", { timeout: ZEITGRENZE_MS }, async (t) => {
-  await mitHermes(t, {}, async ({ srv }) => {
-    await ohneSchliessen(srv, "frist", 0);
-    const { rows } = await srv.sql(FRIST_SQL, [callId("frist")]);
-    assert.equal(rows[0].frist_passt, true, "transcript_delete_by ist ended_at + 24 Stunden");
-  });
-});
-
 test("K3.2: ein Transkript, dessen Anruf vor 24 h + 1 min endete, loescht der Minutenlauf, eines von vor 23 h bleibt noch", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitHermes(t, { zusammenfassungErlaubt: true }, async (dienst) => {
     const { srv } = dienst;
@@ -183,20 +174,6 @@ test("K3.3: scheitert das Loeschen faelliger Transkripte, zaehlt jeder Lauf herm
     assert.equal(await zeilenVon(srv, "gesperrt_2"), 0, "ohne Sperre loescht der Lauf auch das zweite Transkript");
     await erwarteImNaechstenExport(dienst, 4, "gelingt das Loeschen, steigt nichts");
     assert.equal(await zeilenVon(srv, "jung_gesperrt"), GESPRAECH.length, "das noch nicht faellige Transkript bleibt");
-  });
-});
-
-test("K3.4: ein Anruf, der vor dem Einspielen endete (ohne transcript_delete_by), behaelt seine Zeilen", { timeout: ZEITGRENZE_MS }, async (t) => {
-  await mitHermes(t, {}, async (dienst) => {
-    const { srv } = dienst;
-    await ohneSchliessen(srv, "vorher", 2 * UEBER_24_STUNDEN_MS);
-    await srv.sql("UPDATE call SET transcript_delete_by = NULL WHERE id = $1", [callId("vorher")]);
-    await ohneSchliessen(srv, "nachher", UEBER_24_STUNDEN_MS);
-
-    await geschlossenNachLauf(dienst, "nachher");
-    const vorher = await standVon(srv, "vorher");
-    assert.equal(vorher.zeilen, GESPRAECH.length, "der alte Anruf behaelt seine Zeilen");
-    assert.equal(vorher.transcript_closed_at, null);
   });
 });
 

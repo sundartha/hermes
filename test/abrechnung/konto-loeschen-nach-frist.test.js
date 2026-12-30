@@ -40,10 +40,8 @@ const MANDANTEN_TABELLEN = [
   "usage",
   "usage_event",
   "call_cost_evidence",
-  "mandant_arbeit",
   "anruf_frist",
   "leitungsplatz",
-  "konsult_platz",
   "profile",
 ];
 
@@ -237,7 +235,6 @@ async function anrufMitFolgenAnlegen(db, tenant) {
   await db.query(`INSERT INTO call_cost_evidence (id, tenant_id, call_id, traeger, reife) VALUES ($1, $2, $3, 'telnyx', 'geschaetzt')`, [`cce_${tenant}`, tenant, anruf]);
   await db.query(`INSERT INTO anruf_frist (call_id, art, tenant_id, faellig_um) VALUES ($1, 'abfrage', $2, '2025-11-01T10:00:00Z') ON CONFLICT DO NOTHING`, [anruf, tenant]);
   await db.query(`INSERT INTO leitungsplatz (call_id, anbieter, tenant_id, ablauf_um) VALUES ($1, 'telnyx', $2, '2025-11-01T10:00:00Z')`, [anruf, tenant]);
-  await db.query(`INSERT INTO konsult_platz (call_id, tenant_id, ablauf_um) VALUES ($1, $2, '2025-11-01T10:00:00Z')`, [anruf, tenant]);
 }
 
 async function einstellungenAnlegen(db, tenant) {
@@ -248,7 +245,6 @@ async function einstellungenAnlegen(db, tenant) {
     [tenant],
   );
   await db.query(`INSERT INTO usage (tenant_id, calls) VALUES ($1, 1) ON CONFLICT (tenant_id) DO UPDATE SET calls = 1`, [tenant]);
-  await db.query(`INSERT INTO mandant_arbeit (art, tenant_id, ab) VALUES ('kosten', $1, '2025-11-01T09:05:00Z') ON CONFLICT (art, tenant_id) DO NOTHING`, [tenant]);
   await db.query(`INSERT INTO profile (tenant_id, data) VALUES ($1, $2) ON CONFLICT (tenant_id) DO UPDATE SET data = EXCLUDED.data`, [
     tenant,
     JSON.stringify({ firstName: p.vorname, lastName: p.name }),
@@ -379,6 +375,30 @@ test("K1, K10: 12 Monate nach Abo-Ende löscht der tägliche Lauf Mandant, alle 
       const verboten = [p.vorname, p.name, p.privat, p.nummer(0), ...KUNDE_SUBS, KUNDE_IDP_FRUEHER, ...KUNDE_SUBS.map(p.mail), "@"];
       for (const wert of verboten) assert.ok(!String(audit[0].detail ?? "").includes(wert), `detail im audit_log enthält nicht ${wert}`);
       assert.deepEqual(await auditZeilen(h.db, BLEIBT), [], "für den aktiven Mandanten steht keine Löschung im audit_log");
+    },
+  );
+});
+
+async function alteTabellenUnerreichbar(db) {
+  const { rows } = await db.query("SELECT current_user AS rolle");
+  await db.exec(`RESET ROLE;
+    ALTER TABLE konsult_platz RENAME TO konsult_platz_unerreichbar;
+    ALTER TABLE mandant_arbeit RENAME TO mandant_arbeit_unerreichbar;
+    SET ROLE ${rows[0].rolle};`);
+}
+
+test("Sind die alten Tabellen konsult_platz und mandant_arbeit nicht mehr erreichbar, löscht der tägliche Lauf ein abgelaufenes Konto trotzdem vollständig und vermerkt es einmal im audit_log", async () => {
+  await mitHermes(
+    async (db) => {
+      await mandantAnlegen(db, FALL);
+    },
+    async (h) => {
+      await alteTabellenUnerreichbar(h.db);
+
+      await h.lauf(STICHTAG);
+
+      await h.geloescht(FALL);
+      assert.equal((await auditZeilen(h.db, FALL)).length, 1, "die Löschung steht einmal im audit_log");
     },
   );
 });
@@ -750,7 +770,7 @@ test("Zahlt der Kunde, während seine Anmeldung bei WorkOS gelöscht wird, bleib
 
 const LOESCHEN_SCHEITERT = "test_tenant_loeschen_scheitert";
 
-test("K7: scheitert das Löschen in der Datenbank nach dem ersten DELETE, bleibt jede Zeile des Mandanten samt profile, mandant_arbeit und anruf_frist, ohne audit_log; der nächste Lauf löscht vollständig, und das 404 von WorkOS gilt dann als gelöscht", async () => {
+test("K7: scheitert das Löschen in der Datenbank nach dem ersten DELETE, bleibt jede Zeile des Mandanten samt profile und anruf_frist, ohne audit_log; der nächste Lauf löscht vollständig, und das 404 von WorkOS gilt dann als gelöscht", async () => {
   await mitHermes(
     async (db) => {
       await mandantAnlegen(db, FALL);
