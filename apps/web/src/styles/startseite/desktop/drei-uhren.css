@@ -48,7 +48,7 @@
 
 [data-fassung="desktop"] .uhren .uhr-wahl {
   position: relative;
-  grid-row: 1 / span 4;
+  grid-row: 1 / span 5;
   display: grid;
   /* Die Zeichnung einer großen Uhr ist am Handy breiter als ihre Spalte: Sie ragt dann nach beiden Seiten gleich weit hinaus, statt alles nach rechts zu schieben. */
   grid-template-columns: minmax(0, 1fr);
@@ -260,7 +260,9 @@
   color: var(--still);
 }
 
+/* Der Preis steht unter dem Knopf: Die Zeile dazwischen gehört dem Knopf, der neben der Wahl im Regal liegt. */
 [data-fassung="desktop"] .uhren .uhr-preis {
+  grid-row: 5;
   display: grid;
   margin-top: var(--vor-preis);
   font: 500 var(--f-klein) / 1.25 var(--sans);
@@ -274,9 +276,11 @@
   white-space: nowrap;
 }
 
-/* Kaufen: der Knopf. */
+/* Kaufen: der Knopf, zwischen Name und Preis. Er liegt über der Fläche der Wahl, damit ein Klick ihn trifft. */
 [data-fassung="desktop"] .uhren .uhr-kauf {
-  grid-row: 5;
+  position: relative;
+  z-index: 1;
+  grid-row: 4;
   display: grid;
   align-content: start;
   justify-items: center;
