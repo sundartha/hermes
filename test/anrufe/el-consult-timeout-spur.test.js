@@ -2,7 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
 import http from "node:http";
+import { EventEmitter, once } from "node:events";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { BEENDET, gestellteZeit } from "../rueckfrage/warten-mit-stehender-uhr.js";
 
 process.env.CONSULT_ENABLED = "true";
 process.env.ASSISTANT_CONTEXT_ENABLED = "true";
@@ -14,10 +16,13 @@ const { makeDurableAudit } = await import("../../src/store/eingang.js");
 const ops = await import("../../src/store/state-ops.js");
 const { CONSULT_TIMEOUT_REASON } = await import("../../src/begriffe/rueckfrage.ts");
 const { config } = await import("../../src/config.ts");
+const { jetztDatum, jetztMs, loescheWecker, stelleWecker } = await import("../../src/utils/zeitquelle.ts");
 
 const STAGES = Object.freeze({ deliveryDeadlineMs: 60, ackDeadlineMs: 120, answerDeadlineMs: 240 });
 const TICK_MS = 10;
+const ZWEI_TAKTE_MS = 2 * TICK_MS;
 const FRUEH_MARKIERT_MS = 20;
+const SPAETER_QUITTIERT_MS = 90;
 const ANTWORT_NACH_QUITTUNG_MS = 170;
 
 const TENANT_ID = "tenant_spur";
@@ -27,6 +32,7 @@ const CONSULT_ID = "c0";
 const TOOL_TOKEN = "spur-tool-token-testgeheim";
 const MARKER = "GEHEIME-MARKER-KETTE-7b2c";
 const HTTP_OK = 200;
+const ZEITGRENZE_MS = 120_000;
 const FELD_JE_SCHLUESSEL = { streamToken: "streamToken", konversation: "elevenlabsConversationId" };
 
 config.voice.elevenLabsToolToken = TOOL_TOKEN;
@@ -37,7 +43,8 @@ function nextIds() {
   return { callId: `${CALL_ID_PREFIX}${callSeq}`, conversationId: `${CONVERSATION_ID_PREFIX}${callSeq}` };
 }
 
-function storeDouble({ callId, conversationId, zustellenNachMs = null, quittierenNachMs = null, antwortNachMs = null } = {}) {
+function storeDouble(t, { callId, conversationId, zustellenNachMs = null, quittierenNachMs = null, antwortNachMs = null }) {
+  const zeit = gestellteZeit(t);
   const state = { calls: [] };
   state.calls.push({
     id: callId,
@@ -49,39 +56,35 @@ function storeDouble({ callId, conversationId, zustellenNachMs = null, quittiere
     context: { key_facts: [] },
     answeredAt: new Date(0).toISOString(),
   });
-  const timers = [];
 
   function consult() {
     const call = ops.getCall(state, callId);
     return call.consults.find((eintrag) => eintrag.id === CONSULT_ID);
   }
 
+  function nach(ms, ereignis) {
+    if (ms === null) return;
+    const wecker = stelleWecker(ereignis, ms);
+    t.after(() => loescheWecker(wecker));
+  }
+
   function stufenMarkerStarten() {
-    if (zustellenNachMs !== null)
-      timers.push(
-        setTimeout(() => {
-          consult().askDeliveredAt = new Date().toISOString();
-        }, zustellenNachMs),
-      );
-    if (quittierenNachMs !== null)
-      timers.push(
-        setTimeout(() => {
-          const eintrag = consult();
-          eintrag.askDeliveredAt ||= new Date().toISOString();
-          eintrag.ackedAt = new Date().toISOString();
-        }, quittierenNachMs),
-      );
-    if (antwortNachMs !== null)
-      timers.push(
-        setTimeout(() => {
-          ops.answerConsult(state, callId, {
-            eventId: CONSULT_ID,
-            facts: ["Donnerstag ab 15 Uhr passt."],
-            nowMs: Date.now(),
-            openMs: 999_999,
-          });
-        }, antwortNachMs),
-      );
+    nach(zustellenNachMs, () => {
+      consult().askDeliveredAt = jetztDatum().toISOString();
+    });
+    nach(quittierenNachMs, () => {
+      const eintrag = consult();
+      eintrag.askDeliveredAt ||= jetztDatum().toISOString();
+      eintrag.ackedAt = jetztDatum().toISOString();
+    });
+    nach(antwortNachMs, () => {
+      ops.answerConsult(state, callId, {
+        eventId: CONSULT_ID,
+        facts: ["Donnerstag ab 15 Uhr passt."],
+        nowMs: jetztMs(),
+        openMs: 999_999,
+      });
+    });
   }
 
   const store = {
@@ -102,7 +105,7 @@ function storeDouble({ callId, conversationId, zustellenNachMs = null, quittiere
     activeCallsForSql: async () => [],
     liveBudgetExceeded: () => false,
   };
-  return { state, store, cleanup: () => timers.forEach(clearTimeout) };
+  return { store, zeit };
 }
 
 function auditSpy({ wirft = false } = {}) {
@@ -122,13 +125,19 @@ function auditSpy({ wirft = false } = {}) {
 
 async function startRoute({ store, auditFor }) {
   const aenderungen = makeAnrufAenderungen({ liesStaende: store.anrufStaende, tickMs: TICK_MS });
+  const onConsultRaised = makeConsultRaised({ store, aenderungen, stages: STAGES, tickMs: TICK_MS });
+  const rueckfragen = new EventEmitter();
   const app = express();
   app.use(express.json());
   app.use(
     makeElevenLabsWebhookRoutes({
       store,
       config,
-      onConsultRaised: makeConsultRaised({ store, aenderungen, stages: STAGES, tickMs: TICK_MS }),
+      onConsultRaised: (eingabe) => {
+        const ergebnis = onConsultRaised(eingabe);
+        rueckfragen.emit("gestellt", ergebnis);
+        return ergebnis;
+      },
       auditFor,
     }),
   );
@@ -137,7 +146,11 @@ async function startRoute({ store, auditFor }) {
   const { port } = server.address();
   return {
     url: `http://127.0.0.1:${port}`,
-    close: () => new Promise((resolve) => server.close(resolve)),
+    rueckfragen,
+    close: () => {
+      server.closeAllConnections();
+      return new Promise((resolve) => server.close(resolve));
+    },
   };
 }
 
@@ -149,6 +162,16 @@ function post(url, body) {
   });
 }
 
+async function frageUndWarte({ url, rueckfragen, zeit }, { conversationId, question = "Frage?" }, ms) {
+  const gestellt = once(rueckfragen, "gestellt");
+  const antwort = post(url, { conversation_id: conversationId, question });
+  antwort.catch(() => undefined);
+  const [ergebnis] = await gestellt;
+  await zeit.vergehen(ms);
+  assert.equal(await zeit.stand(ergebnis), BEENDET, `nach ${ms} ms wartet die Rueckfrage nicht mehr`);
+  return antwort;
+}
+
 function detailFieldsOf(entry) {
   return Object.fromEntries(
     entry.detail.split(" ").map((feld) => {
@@ -158,15 +181,14 @@ function detailFieldsOf(entry) {
   );
 }
 
-test("P3-1: Stufe 0 (nicht zugestellt) - genau ein Eintrag mit tenantId, grund=not_delivered, kein zugestellt_nach_ms", async () => {
+test("P3-1: Stufe 0 (nicht zugestellt) - genau ein Eintrag mit tenantId, grund=not_delivered, kein zugestellt_nach_ms", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { callId, conversationId } = nextIds();
-  const { store, cleanup } = storeDouble({ callId, conversationId });
+  const { store, zeit } = storeDouble(t, { callId, conversationId });
   const { eintraege, auditFor } = auditSpy();
   const route = await startRoute({ store, auditFor });
   try {
-    const res = await post(route.url, { conversation_id: conversationId, question: "Frage?" });
+    const res = await frageUndWarte({ ...route, zeit }, { conversationId }, STAGES.deliveryDeadlineMs);
     assert.ok(res.ok);
-    cleanup();
 
     assert.equal(eintraege.length, 1, "genau ein durabler Eintrag");
     const [entry] = eintraege;
@@ -176,7 +198,7 @@ test("P3-1: Stufe 0 (nicht zugestellt) - genau ein Eintrag mit tenantId, grund=n
     assert.equal(felder.call, callId);
     assert.equal(felder.consult, CONSULT_ID);
     assert.equal(felder.grund, CONSULT_TIMEOUT_REASON.NOT_DELIVERED);
-    assert.ok(Number.isFinite(Number(felder.halt_ms)), "halt_ms ist eine Zahl");
+    assert.equal(felder.halt_ms, "60");
     assert.equal(felder.zugestellt_nach_ms, undefined, "Stufe 0 nie erreicht -> Schluessel fehlt");
     assert.equal(felder.quittiert_nach_ms, undefined);
   } finally {
@@ -184,49 +206,54 @@ test("P3-1: Stufe 0 (nicht zugestellt) - genau ein Eintrag mit tenantId, grund=n
   }
 });
 
-test("P3-2: Stufe 1 (zugestellt, nicht quittiert) - grund=not_acked, zugestellt_nach_ms vorhanden, quittiert_nach_ms fehlt", async () => {
+test("P3-2: Stufe 1 (zugestellt, nicht quittiert) - grund=not_acked, zugestellt_nach_ms=20, quittiert_nach_ms fehlt", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { callId, conversationId } = nextIds();
-  const { store, cleanup } = storeDouble({ callId, conversationId, zustellenNachMs: FRUEH_MARKIERT_MS });
+  const { store, zeit } = storeDouble(t, { callId, conversationId, zustellenNachMs: FRUEH_MARKIERT_MS });
   const { eintraege, auditFor } = auditSpy();
   const route = await startRoute({ store, auditFor });
   try {
-    const res = await post(route.url, { conversation_id: conversationId, question: "Frage?" });
+    const res = await frageUndWarte({ ...route, zeit }, { conversationId }, STAGES.ackDeadlineMs);
     assert.ok(res.ok);
-    cleanup();
 
     assert.equal(eintraege.length, 1);
     const felder = detailFieldsOf(eintraege[0]);
     assert.equal(felder.grund, CONSULT_TIMEOUT_REASON.NOT_ACKED);
-    assert.ok(Number.isFinite(Number(felder.zugestellt_nach_ms)));
+    assert.equal(felder.halt_ms, "120");
+    assert.equal(felder.zugestellt_nach_ms, "20");
     assert.equal(felder.quittiert_nach_ms, undefined);
   } finally {
     await route.close();
   }
 });
 
-test("P3-3: Stufe 2 (quittiert, keine Antwort) - grund=timeout, beide Spannen numerisch vorhanden", async () => {
+test("P3-3: Stufe 2 (quittiert, keine Antwort) - grund=timeout, zugestellt nach 20 ms, quittiert 70 ms spaeter", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { callId, conversationId } = nextIds();
-  const { store, cleanup } = storeDouble({ callId, conversationId, quittierenNachMs: FRUEH_MARKIERT_MS });
+  const { store, zeit } = storeDouble(t, {
+    callId,
+    conversationId,
+    zustellenNachMs: FRUEH_MARKIERT_MS,
+    quittierenNachMs: SPAETER_QUITTIERT_MS,
+  });
   const { eintraege, auditFor } = auditSpy();
   const route = await startRoute({ store, auditFor });
   try {
-    const res = await post(route.url, { conversation_id: conversationId, question: "Frage?" });
+    const res = await frageUndWarte({ ...route, zeit }, { conversationId }, STAGES.answerDeadlineMs);
     assert.ok(res.ok);
-    cleanup();
 
     assert.equal(eintraege.length, 1);
     const felder = detailFieldsOf(eintraege[0]);
     assert.equal(felder.grund, CONSULT_TIMEOUT_REASON.TIMEOUT);
-    assert.ok(Number.isFinite(Number(felder.zugestellt_nach_ms)));
-    assert.ok(Number.isFinite(Number(felder.quittiert_nach_ms)));
+    assert.equal(felder.halt_ms, "240");
+    assert.equal(felder.zugestellt_nach_ms, "20");
+    assert.equal(felder.quittiert_nach_ms, "70", "gezaehlt ab der Zustellung bei 20 ms");
   } finally {
     await route.close();
   }
 });
 
-test("P3-4: beantwortete Rueckfrage - kein Eintrag (E-2)", async () => {
+test("P3-4: beantwortete Rueckfrage - kein Eintrag (E-2)", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { callId, conversationId } = nextIds();
-  const { store, cleanup } = storeDouble({
+  const { store, zeit } = storeDouble(t, {
     callId,
     conversationId,
     quittierenNachMs: FRUEH_MARKIERT_MS,
@@ -235,9 +262,8 @@ test("P3-4: beantwortete Rueckfrage - kein Eintrag (E-2)", async () => {
   const { eintraege, auditFor } = auditSpy();
   const route = await startRoute({ store, auditFor });
   try {
-    const res = await post(route.url, { conversation_id: conversationId, question: "Frage?" });
+    const res = await frageUndWarte({ ...route, zeit }, { conversationId }, ANTWORT_NACH_QUITTUNG_MS + ZWEI_TAKTE_MS);
     const body = await res.json();
-    cleanup();
 
     assert.equal(body.status, CONSULT_RESULT.ANSWERED);
     assert.equal(eintraege.length, 0, "eine beantwortete Rueckfrage hinterlaesst keine Spur");
@@ -246,9 +272,9 @@ test("P3-4: beantwortete Rueckfrage - kein Eintrag (E-2)", async () => {
   }
 });
 
-test("P3-5: die Spur ist inhaltsfrei - der Fragetext steht in keinem Detail und in keiner Konsolenzeile (I-2)", async () => {
+test("P3-5: die Spur ist inhaltsfrei - der Fragetext steht in keinem Detail und in keiner Konsolenzeile (I-2)", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { callId, conversationId } = nextIds();
-  const { store, cleanup } = storeDouble({ callId, conversationId });
+  const { store, zeit } = storeDouble(t, { callId, conversationId });
   const { eintraege, auditFor } = auditSpy();
   const route = await startRoute({ store, auditFor });
 
@@ -258,12 +284,9 @@ test("P3-5: die Spur ist inhaltsfrei - der Fragetext steht in keinem Detail und 
   console.log = (...args) => konsole.push(args.join(" "));
   console.error = (...args) => konsole.push(args.join(" "));
   try {
-    const res = await post(route.url, {
-      conversation_id: conversationId,
-      question: `Soll ich zurueckrufen? ${MARKER}`,
-    });
+    const question = `Soll ich zurueckrufen? ${MARKER}`;
+    const res = await frageUndWarte({ ...route, zeit }, { conversationId, question }, STAGES.deliveryDeadlineMs);
     assert.ok(res.ok);
-    cleanup();
 
     const persistedCall = store.getCall(callId);
     const persistedConsult = persistedCall.consults.find((eintrag) => eintrag.id === CONSULT_ID);
@@ -286,9 +309,9 @@ test("P3-5: die Spur ist inhaltsfrei - der Fragetext steht in keinem Detail und 
   }
 });
 
-test("P3-6: Sink wirft synchron - HTTP bleibt der Timeout-Antwort, kein 500, genau eine Fehlerzeile (I-3)", async () => {
+test("P3-6: Sink wirft synchron - HTTP bleibt der Timeout-Antwort, kein 500, genau eine Fehlerzeile (I-3)", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { callId, conversationId } = nextIds();
-  const { store, cleanup } = storeDouble({ callId, conversationId });
+  const { store, zeit } = storeDouble(t, { callId, conversationId });
   const { auditFor } = auditSpy({ wirft: true });
   const route = await startRoute({ store, auditFor });
 
@@ -296,8 +319,7 @@ test("P3-6: Sink wirft synchron - HTTP bleibt der Timeout-Antwort, kein 500, gen
   const fehlerzeilen = [];
   console.error = (...args) => fehlerzeilen.push(args.join(" "));
   try {
-    const res = await post(route.url, { conversation_id: conversationId, question: "Frage?" });
-    cleanup();
+    const res = await frageUndWarte({ ...route, zeit }, { conversationId }, STAGES.deliveryDeadlineMs);
 
     assert.equal(res.status, HTTP_OK, "kein 500 durch einen Sink-Wurf");
     const body = await res.json();
@@ -315,15 +337,14 @@ test("P3-6: Sink wirft synchron - HTTP bleibt der Timeout-Antwort, kein 500, gen
   }
 });
 
-test("P3-8: die Anbieter-Antwort traegt exakt status/reason/answer - die Spur verlaesst den Server nicht", async () => {
+test("P3-8: die Anbieter-Antwort traegt exakt status/reason/answer - die Spur verlaesst den Server nicht", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { callId, conversationId } = nextIds();
-  const { store, cleanup } = storeDouble({ callId, conversationId });
+  const { store, zeit } = storeDouble(t, { callId, conversationId });
   const { auditFor } = auditSpy();
   const route = await startRoute({ store, auditFor });
   try {
-    const res = await post(route.url, { conversation_id: conversationId, question: "Frage?" });
+    const res = await frageUndWarte({ ...route, zeit }, { conversationId }, STAGES.deliveryDeadlineMs);
     const body = await res.json();
-    cleanup();
 
     assert.deepEqual(Object.keys(body).sort(), ["answer", "reason", "status"]);
   } finally {
