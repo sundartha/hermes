@@ -137,36 +137,46 @@
   opacity: 0;
 }
 
-/* Das Schild am Hals der Uhr sagt, wie viel mehr Gesprächszeit sie fasst als die kleinste. Papier wie der Zettel daneben, die Öse golden wie dessen Nadel.
-   Kurz (nur die Zahl, eng an der Uhr) ist die Regel. Wo die Uhren groß genug sind, dass auch das Wort lesbar bleibt, hängt das lange Schild
-   neben der Uhr: Dort stehen --schild-kurz, --schild-lang, --schild-lage und --schild-zahl am Abschnitt. */
+/* Das Schild an der Uhr sagt, wie viel mehr Gesprächszeit sie fasst als die kleinste. Es hängt wie ein Ladenschild an zwei Schnüren
+   an einem goldenen Nagel im rechten Holm: Papier wie der Zettel daneben, der Nagel golden wie dessen Nadel.
+   Kurz (nur die Zahl) ist die Regel. Wo die Uhren groß genug sind, dass auch das Wort lesbar bleibt, hängt das lange Schild:
+   Dort stehen --schild-kurz, --schild-lang, --schild-lage, --schild-zahl und --schild-zahl-hoehe am Abschnitt. */
 [data-fassung="desktop"] .uhren .su-nur-kurz { display: var(--schild-kurz, inline); }
 [data-fassung="desktop"] .uhren .su-nur-lang { display: var(--schild-lang, none); }
-[data-fassung="desktop"] .uhren .su-schild-lage { transform: var(--schild-lage, translate(49px, 55px) rotate(7deg)); }
+[data-fassung="desktop"] .uhren .su-schild-lage { transform: var(--schild-lage, translate(51.25px, 45px) rotate(-3deg)); }
 
 [data-fassung="desktop"] .uhren .su-schnur {
   fill: none;
-  stroke: var(--wandweiss);
+  stroke: var(--gold);
   stroke-width: 0.7;
   stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
-[data-fassung="desktop"] .uhren .su-schild-schatten { fill: rgba(20, 6, 10, 0.5); }
+[data-fassung="desktop"] .uhren :is(.su-schild-schatten, .su-nagel-schatten) { fill: rgba(20, 6, 10, 0.5); }
 [data-fassung="desktop"] .uhren .su-schild-papier { fill: var(--papier); }
-[data-fassung="desktop"] .uhren .su-schild-oese { fill: var(--gold); }
 [data-fassung="desktop"] .uhren .su-schild-loch { fill: var(--aubergine-tief); }
+[data-fassung="desktop"] .uhren .su-nagel { fill: var(--gold); }
+[data-fassung="desktop"] .uhren .su-nagel-glanz { fill: rgba(255, 255, 255, 0.55); }
+
+/* Die feine Linie im Blatt und der Strich unter der Zahl: Gold, auf Papier etwas dunkler, damit es trägt. */
+[data-fassung="desktop"] .uhren :is(.su-schild-rand, .su-schild-strich) {
+  fill: none;
+  stroke: #c2944c;
+  stroke-width: 0.4;
+}
 
 [data-fassung="desktop"] .uhren .su-schild-zahl {
   fill: var(--aubergine);
-  font: 400 13.5px / 1 var(--serif);
+  font: 400 var(--schild-zahl, 12.5px) / 1 var(--serif);
   letter-spacing: -0.02em;
-  translate: 0 var(--schild-zahl, 0);
+  translate: 0 var(--schild-zahl-hoehe, 0);
 }
 
+/* Das Wort steht kursiv wie „Minuten“ unter dem Brett. */
 [data-fassung="desktop"] .uhren .su-schild-wort {
-  fill: var(--tinte);
-  font: 600 5.3px / 1 var(--sans);
-  letter-spacing: 0.01em;
+  fill: var(--aubergine);
+  font: italic 400 7px / 1 var(--serif);
 }
 
 /* Derselbe Inhalt als Satz für Vorleseprogramme: Die Zeichnung selbst ist für sie ausgeblendet.
@@ -196,7 +206,7 @@
   animation: uhr-wenden 0.9s var(--weich);
 }
 
-/* Hat sich die Uhr umgedreht, pendelt ihr Schild an der Öse aus. */
+/* Hat sich die Uhr umgedreht, pendelt ihr Schild am Nagel aus. */
 [data-fassung="desktop"] .uhren .uhr:has(input:checked) .su-schild-blatt {
   animation: uhr-schild-pendelt 1.5s 0.7s ease-in-out both;
 }
@@ -467,8 +477,9 @@
     --uh: calc(17.5 * var(--e));
     --schild-kurz: none;
     --schild-lang: inline;
-    --schild-lage: translate(56px, 54.5px) rotate(8deg);
-    --schild-zahl: 2.8px;
+    --schild-lage: translate(51.6px, 40px) rotate(-3deg);
+    --schild-zahl: 13.5px;
+    --schild-zahl-hoehe: 0.3px;
   }
 }
 
@@ -526,8 +537,9 @@
   [data-fassung="desktop"] .uhren {
     --schild-kurz: none;
     --schild-lang: inline;
-    --schild-lage: translate(56px, 54.5px) rotate(8deg);
-    --schild-zahl: 2.8px;
+    --schild-lage: translate(51.6px, 40px) rotate(-3deg);
+    --schild-zahl: 13.5px;
+    --schild-zahl-hoehe: 0.3px;
   }
 }
 
