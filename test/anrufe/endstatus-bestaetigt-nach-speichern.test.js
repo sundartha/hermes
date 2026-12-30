@@ -144,7 +144,7 @@ for (const status of ["completed", "failed"])
     assert.deepEqual(await stand(id), ende, "sie aendert nichts mehr");
   });
 
-test("9011 Endstatus K2: laesst sich das Ende eines verbundenen eingehenden Anrufs nicht speichern, bekommt Telnyx 503; die naechste Zustellung bekommt 200, und der Anruf endet und bucht genau einmal, ohne auf ElevenLabs zu warten", GRENZE, async (t) => {
+test("9011 Endstatus K2: laesst sich das Ende eines verbundenen eingehenden Anrufs nicht speichern, bekommt Telnyx 503; die naechste Zustellung bekommt 200, und der Anruf endet und bucht genau einmal", GRENZE, async (t) => {
   const id = await laufenderAnruf({ verbunden: true });
   const stoerung = await stoereDatenbank(t, umgebung.srv.sql, speichernDesEndes(id));
   assert.equal(await meldeStatus(id), HTTP_NICHT_ERREICHBAR, "ohne gespeichertes Ende darf Telnyx die Meldung nicht fuer erledigt halten");

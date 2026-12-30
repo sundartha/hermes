@@ -51,15 +51,15 @@ test("Ist das Land nach einem Lesefehler wieder lesbar, kauft der naechste Ansto
   await eineGekaufteNummer(umgebung, antwort);
 });
 
-test("Aendert Server A das Land des Kunden nach dem Start von Server B, kauft B im Kaufland des neuen Landes (heute immer US)", async (t) => {
+test("Aendert Server A das Land des Kunden nach dem Start von Server B, kauft B im Kaufland des neuen Landes", async (t) => {
   const umgebung = await aufbau(t);
   const b = await umgebung.server();
-  await umgebung.ausfuehren(`UPDATE tenant SET country = 'DE', timezone = 'Europe/Berlin' WHERE id = '${MANDANT}'`);
+  await umgebung.ausfuehren(`UPDATE tenant SET country = 'CA', timezone = 'America/Toronto' WHERE id = '${MANDANT}'`);
 
   const antwort = await b.ausloesen();
   await b.abarbeiten();
 
   assert.equal(antwort.status, 200, JSON.stringify(antwort));
   await eineGekaufteNummer(umgebung, antwort);
-  assert.deepEqual(await umgebung.lesen("SELECT country FROM number"), [{ country: "US" }], "nur US ist kaufbar (KAUFBARE_LAENDER)");
+  assert.deepEqual(await umgebung.lesen("SELECT country FROM number"), [{ country: "CA" }]);
 });

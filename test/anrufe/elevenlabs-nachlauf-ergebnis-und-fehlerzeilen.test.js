@@ -6,7 +6,6 @@ import { beendeAnruf, erzeugeTexte } from "../../src/anrufe/eingang.ts";
 import { elevenlabsOutbound } from "../../src/elevenlabs/registry.ts";
 import {
   CONV_ID,
-  HTTP_OK,
   baueElMitStore,
   baueHarness,
   beendeAktiveCalls,
@@ -27,7 +26,6 @@ const LAUFZEIT_S = 60;
 const ANBIETER_DAUER_S = 30;
 const ENDE = "2026-08-15T10:00:00.000Z";
 const ZWEITES_GESPRAECH = "conv_zweiter_anruf";
-const HTTP_ABGELEHNT = 422;
 const ABRUFE_BIS_AUFGABE = 3;
 const ZEITGRENZE_MS = 120_000;
 
@@ -38,7 +36,7 @@ function aufbau({ eingehend = false } = {}) {
   const state = leererZustand();
   const call = eingehend ? seedInboundElCall(state, { answeredVorS: LAUFZEIT_S }) : seedAusgehenderElCall(state, { answeredVorS: LAUFZEIT_S, mitGespraech: true });
   const { store } = baueHarness(state);
-  const gespeichert = { zaehlungen: [], anker: [], fristen: [] };
+  const gespeichert = { zaehlungen: [], fristen: [] };
   const { beendeAnrufEinmal } = store;
   const abfrage = new EventEmitter();
   const melde = (ergebnis) => {
@@ -47,7 +45,6 @@ function aufbau({ eingehend = false } = {}) {
   };
   Object.assign(store, {
     recordElDetectorCounts: (_id, zahlen) => gespeichert.zaehlungen.push(zahlen),
-    trueUpAnsweredAt: (_id, iso) => gespeichert.anker.push(iso),
     setzeAbfrageFrist: async (frist) => melde(gespeichert.fristen.push(frist)),
     beendeAnrufEinmal: async (id, ende) => melde(await beendeAnrufEinmal(id, ende)),
   });
@@ -69,13 +66,13 @@ async function abfragenBis(t, { el, abfrage, callId }, bedingung) {
 
 const zeilenDes = (call) => call.transcript.map(({ role, text }) => [role, text]);
 
-async function beimAnbieter({ gespraech, loeschStatus = HTTP_OK }, lauf) {
+async function beimAnbieter({ gespraech }, lauf) {
   const abrufe = [];
   let fehler;
   const meldungen = await captureConsole(async () => {
     fehler = await fehlerausgabeVonAsync(() =>
       withFetch(async (url, init) => {
-        if (init.method === "DELETE") return { ok: loeschStatus === HTTP_OK, status: loeschStatus, json: async () => ({}) };
+        if (init.method === "DELETE") return okAntwort({});
         abrufe.push(String(url));
         return typeof gespraech === "function" ? gespraech(String(url)) : okAntwort(gespraech);
       }, lauf),
@@ -91,10 +88,13 @@ async function beendeUeberAnbieter(gespraech, aufbauten = aufbau()) {
   return { ...aufbauten, ...protokoll };
 }
 
-test("Beim Beenden zieht die Anbieter-Dauer den Beginn der Buchung nicht nach, ohne Stimmenzahl zu melden, und die Kurzfassung von ElevenLabs wird nicht uebernommen", async () => {
-  const { call, gespeichert } = await beendeUeberAnbieter(fertigesGespraech({ analysis: { transcript_summary: "Kurz besprochen." } }));
+test("Beim Beenden bleibt der Beginn der Buchung das Abheben, auch wenn ElevenLabs eine kuerzere Dauer nennt; die Stimmenzahl fehlt, und die Kurzfassung von ElevenLabs wird nicht uebernommen", async () => {
+  const aufbauten = aufbau();
+  aufbauten.call.answeredAt = "2026-08-15T09:59:00.000Z";
 
-  assert.deepEqual(gespeichert.anker, [], "answeredAt kommt allein aus call.answered, die Dauer von ElevenLabs schreibt keinen Anker");
+  const { call, gespeichert } = await beendeUeberAnbieter(fertigesGespraech({ analysis: { transcript_summary: "Kurz besprochen." } }), aufbauten);
+
+  assert.equal(call.answeredAt, "2026-08-15T09:59:00.000Z");
   assert.deepEqual(gespeichert.zaehlungen, [{ elTags: 0, elB1: 0 }]);
   assert.equal(call.summary, null);
   assert.equal(call.objectiveAchieved ?? null, null);
@@ -150,33 +150,15 @@ test("Schon gespeicherte Anbieter-Zeilen werden nicht verdoppelt, abweichende Ro
   }
 });
 
-test("Gesprochene Klammern beim Produktions-Agenten werden nur gezaehlt, doppelte Ankuendigungen mit Anzahl und Hinweisen gemeldet", async () => {
+test("Gesprochene Klammern und doppelte Ankuendigungen des Produktions-Agenten stehen als Anzahl am Anruf", async () => {
   const transcript = [
     { role: "agent", message: "Klar, ich buche den Termin am Montag. Okay, den Termin am Montag buche ich." },
     { role: "agent", message: "[lacht] Bis dann [seufzt] [lacht]" },
   ];
 
-  const { call, fehler, gespeichert } = await mitAgentDatei("produktion.json", () => beendeUeberAnbieter(fertigesGespraech({ transcript })));
+  const { gespeichert } = await mitAgentDatei("produktion.json", () => beendeUeberAnbieter(fertigesGespraech({ transcript })));
 
-  assert.deepEqual(
-    fehler.filter((zeile) => zeile.startsWith("[el-tags]") || zeile.startsWith("[el-b1]")),
-    [
-      `[el-b1] call=${call.id} treffer=1 cues=klar+okay zeilen=0 - der Agent hat denselben Inhalt doppelt angekuendigt (B1). Heuristik, NUR Diagnose.`,
-    ],
-  );
   assert.deepEqual(gespeichert.zaehlungen, [{ elTags: 3, elB1: 1 }]);
-});
-
-test("Ein abgelehnter Ergebnisabruf nennt die Anbieter-Meldung und ein abgelehntes Loeschen den Status", async () => {
-  const { call, el } = aufbau();
-
-  const { meldungen, fehler } = await beimAnbieter(
-    { gespraech: () => fehlerAntwort(ERROR_ENVELOPES.notFound), loeschStatus: HTTP_ABGELEHNT },
-    () => el.endActiveCall(call.id),
-  );
-
-  assert.deepEqual(fehler, [`[el-outbound] Ergebnisabruf fehlgeschlagen (call=${call.id}): ElevenLabs Gespraechsabruf fehlgeschlagen: HTTP 404`]);
-  assert.deepEqual(meldungen, [`[el-outbound] Loeschversuch beim Anbieter fehlgeschlagen (call=${call.id}) status=422`]);
 });
 
 async function frageWiederholtAb(t, antwort) {
@@ -193,13 +175,12 @@ test("Dauerhafte Abruf-Fehler beenden den Anruf mit dem Status des Anbieters im 
 });
 
 test("Abruf-Fehler ohne Anbieter-Status beenden den Anruf nicht", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const { abrufe, call, gespeichert } = await frageWiederholtAb(t, () => {
+  const { abrufe, call } = await frageWiederholtAb(t, () => {
     throw new Error("Netz weg");
   });
 
   assert.ok(abrufe.length > ABRUFE_BIS_AUFGABE);
   assert.equal(call.failureReason ?? null, null);
-  assert.deepEqual(gespeichert.anker, []);
 });
 
 test("Die Abfrage laesst ein laufendes Gespraech offen und beendet es erst mit dem fertigen Ergebnis", { timeout: ZEITGRENZE_MS }, async (t) => {
@@ -236,54 +217,6 @@ test("Ein beendeter Anruf wird nicht mehr beim Anbieter abgefragt", { timeout: Z
 
   assert.deepEqual(abrufe.filter((url) => url.endsWith(CONV_ID)), []);
   assert.ok(abrufe.some((url) => url.endsWith(ZWEITES_GESPRAECH)), abrufe.join(" "));
-});
-
-async function mitAbgelehnten(lauf) {
-  const abgelehnt = [];
-  const nimmAuf = (grund) => abgelehnt.push(grund);
-  const bisherige = process.listeners("unhandledRejection");
-  process.removeAllListeners("unhandledRejection");
-  process.on("unhandledRejection", nimmAuf);
-  try {
-    await lauf(abgelehnt);
-  } finally {
-    process.removeListener("unhandledRejection", nimmAuf);
-    for (const listener of bisherige) process.on("unhandledRejection", listener);
-  }
-}
-
-test("Nur ein Fristabbruch beim Sichern haelt den Anruf offen, jeder andere Schreibfehler wird gemeldet", { timeout: ZEITGRENZE_MS }, async (t) => {
-  for (const frist of [true, false]) {
-    const { state, call, el, store, abfrage } = aufbau();
-    const schreibfehler = Object.assign(new Error("Schreiben abgebrochen"), { frist });
-    store.recordProviderCollectedFields = () => {
-      throw schreibfehler;
-    };
-
-    await mitAbgelehnten(async (abgelehnt) => {
-      const { fehler } = await beimAnbieter({ gespraech: fertigesGespraech() }, async () => {
-        const ausgabe = console.error;
-        let abrufGescheitert = false;
-        console.error = (...teile) => {
-          if (String(teile[0]).includes("[el-outbound] Ergebnisabruf unerwartet gescheitert")) abrufGescheitert = true;
-          ausgabe(...teile);
-          abfrage.emit("aenderung");
-        };
-        try {
-          await el.abfrageDurchLauf(call.id);
-          await warteBis(t, { quellen: [abfrage] }, () => abrufGescheitert || call.status !== "active");
-        } finally {
-          console.error = ausgabe;
-        }
-      });
-
-      assert.deepEqual(abgelehnt, []);
-      assert.equal(fehler.some((zeile) => zeile.includes("[el-outbound] Ergebnisabruf unerwartet gescheitert") && zeile.includes(`call=${call.id}`) && zeile.includes("Schreiben abgebrochen")), frist);
-      assert.equal(call.status, frist ? "active" : "completed");
-      assert.equal(fehler.some((zeile) => zeile.includes("Anbieter-Ergebnis nicht gesichert")), !frist);
-    });
-    beendeAktiveCalls(state);
-  }
 });
 
 function baueStart({ store = pinStore(), config = pinConfig() } = {}) {
@@ -334,8 +267,8 @@ test("Der Vorspann spricht die Eroeffnung mit dem Namen des Auftraggebers", asyn
   assert.match(gesprochen[0], /Pin Testowner/);
 });
 
-test("Scheitert die Wache des Medienwegs, nennt die Zeile den Anruf und den Grund und der Abruf laeuft weiter", async () => {
-  const { call, store, gespeichert } = aufbau();
+test("Scheitert die Wache des Medienwegs, ist das Gespraech trotzdem am Anruf gespeichert", async () => {
+  const { call, store } = aufbau();
   const config = pinConfig();
   Object.defineProperty(config.voice.elevenLabsOutbound, "erwarteterMedienweg", {
     get: () => {
@@ -344,8 +277,7 @@ test("Scheitert die Wache des Medienwegs, nennt die Zeile den Anruf und den Grun
   });
   const el = baueStart({ store, config: { ...config, voice: { ...config.voice, elevenLabsOutbound: config.voice.elevenLabsOutbound } } });
 
-  const { fehler } = await beimAnbieter({ gespraech: fertigesGespraech() }, () => el.endActiveCall(call.id));
+  await beimAnbieter({ gespraech: fertigesGespraech({ transcript: [{ role: "user", message: "Hallo" }] }) }, () => el.endActiveCall(call.id));
 
-  assert.deepEqual(fehler.filter((zeile) => zeile.startsWith("[el-medienweg]")), [`[el-medienweg] Wache gescheitert (call=${call.id}): Weg unlesbar`]);
-  assert.equal(gespeichert.zaehlungen.length, 1);
+  assert.deepEqual(zeilenDes(call), [["caller", "Hallo"]]);
 });

@@ -17,9 +17,10 @@ export async function starteElAttrappe() {
   const loeschAntworten = new Map();
   const loeschungen = [];
   const ereignisse = new EventEmitter();
-  const beantworteLoeschen = (id, antwort) => {
+  const beantworteLoeschen = async (id, antwort) => {
     const vorgabe = loeschAntworten.get(id) ?? GELOESCHT;
     loeschungen.push({ id, status: vorgabe.status ?? null });
+    if (vorgabe.vorher) await vorgabe.vorher();
     if (vorgabe.abbruch) return antwort.destroy();
     antwort.writeHead(vorgabe.status, { "content-type": "application/json" });
     return antwort.end(JSON.stringify(vorgabe.koerper));
