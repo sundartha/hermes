@@ -12,7 +12,7 @@ import {
 } from "./http.ts";
 import { jetztMs, stelleTakt } from "./zeitquelle.ts";
 
-const LOGIN_BREMSE_RETRY_AFTER_S = 5;
+const ZAEHLUNG_AUSGEFALLEN_RETRY_AFTER_S = 5;
 
 const STRIPE_SKRIPTE = "https://js.stripe.com https://*.js.stripe.com";
 
@@ -309,28 +309,34 @@ export function createRateLimiter(
 
 export function createGeteilterRateLimiter({
   zaehlen,
-  limitPerMin,
+  zweck,
+  limit,
+  windowMs = RATE_WINDOW_MS,
+  schluessel = keyByIp,
 }: {
-  zaehlen: (args: { ip: string | undefined; nowMs: number; windowMs: number }) => Promise<{ anzahl: number; beginnMs: number }>;
-  limitPerMin: number;
+  zaehlen: (args: { schluessel: string; nowMs: number; windowMs: number }) => Promise<{ anzahl: number; beginnMs: number }>;
+  zweck: string;
+  limit: number;
+  windowMs?: number;
+  schluessel?: (req: Request) => string | undefined;
 }): (req: Request, res: Response, next: NextFunction) => Promise<void> {
-  const fensterS = RATE_WINDOW_MS / MS_PER_SECOND;
+  const fensterS = windowMs / MS_PER_SECOND;
   return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     const nowMs = jetztMs();
     let treffer: Awaited<ReturnType<typeof zaehlen>>;
     try {
-      treffer = await zaehlen({ ip: keyByIp(req), nowMs, windowMs: RATE_WINDOW_MS });
+      treffer = await zaehlen({ schluessel: `${zweck}:${String(schluessel(req))}`, nowMs, windowMs });
     } catch (err) {
-      console.error("[login-bremse]", maskNumbersInText(fehlerText(err)));
-      res.set("Retry-After", String(LOGIN_BREMSE_RETRY_AFTER_S));
+      console.error(`[${zweck}-bremse]`, maskNumbersInText(fehlerText(err)));
+      res.set("Retry-After", String(ZAEHLUNG_AUSGEFALLEN_RETRY_AFTER_S));
       res.status(HTTP_SERVICE_UNAVAILABLE).json({ error: "service unavailable" });
       return;
     }
-    if (treffer.anzahl <= limitPerMin) {
+    if (treffer.anzahl <= limit) {
       next();
       return;
     }
-    const verbleibendS = Math.ceil((treffer.beginnMs + RATE_WINDOW_MS - nowMs) / MS_PER_SECOND);
+    const verbleibendS = Math.ceil((treffer.beginnMs + windowMs - nowMs) / MS_PER_SECOND);
     const retryAfterS = Math.min(fensterS, Math.max(1, verbleibendS));
     respondTooManyRequests(res, { retryAfterS, body: RATE_LIMIT_BODY });
   };

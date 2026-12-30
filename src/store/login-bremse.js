@@ -10,14 +10,15 @@ const ZAEHL_FRIST_MS = 3000;
 const MAX_WARTEND = (MAX_GLEICHZEITIG * ZAEHL_FRIST_MS) / ZAEHLDAUER_ANNAHME_MS;
 
 const ZAEHLEN_SQL = `
-  INSERT INTO login_bremse AS b (schluessel, anzahl, beginn_ms)
-  VALUES ($1, 1, $2)
+  INSERT INTO login_bremse AS b (schluessel, anzahl, beginn_ms, fenster_ms)
+  VALUES ($1, 1, $2, $3)
   ON CONFLICT (schluessel) DO UPDATE SET
     anzahl = CASE WHEN b.beginn_ms + $3 <= $2 THEN 1 ELSE b.anzahl + 1 END,
-    beginn_ms = CASE WHEN b.beginn_ms + $3 <= $2 THEN $2 ELSE b.beginn_ms END
+    beginn_ms = CASE WHEN b.beginn_ms + $3 <= $2 THEN $2 ELSE b.beginn_ms END,
+    fenster_ms = $3
   RETURNING anzahl, beginn_ms`;
 
-const ABGELAUFENE_ENTFERNEN_SQL = `DELETE FROM login_bremse WHERE beginn_ms <= $1`;
+const ABGELAUFENE_ENTFERNEN_SQL = `DELETE FROM login_bremse WHERE fenster_ms = $1 AND beginn_ms <= $2`;
 
 function deriveLoginBremseKey(sessionSecret) {
   return Buffer.from(
@@ -27,12 +28,12 @@ function deriveLoginBremseKey(sessionSecret) {
 
 export function makeLoginBremse(runner, sessionSecret) {
   const key = deriveLoginBremseKey(sessionSecret);
-  const schluesselFuer = (ip) => createHmac("sha256", key).update(String(ip)).digest("hex");
+  const verschluesselt = (schluessel) => createHmac("sha256", key).update(schluessel).digest("hex");
 
-  const zaehleInDatenbank = async ({ ip, nowMs, windowMs }) => {
+  const zaehleInDatenbank = async ({ schluessel, nowMs, windowMs }) => {
     const { rows } = await runner.withClient(async (client) => {
-      await client.query(ABGELAUFENE_ENTFERNEN_SQL, [nowMs - windowMs]);
-      return client.query(ZAEHLEN_SQL, [schluesselFuer(ip), nowMs, windowMs]);
+      await client.query(ABGELAUFENE_ENTFERNEN_SQL, [windowMs, nowMs - windowMs]);
+      return client.query(ZAEHLEN_SQL, [verschluesselt(schluessel), nowMs, windowMs]);
     });
     return { anzahl: Number(rows[0].anzahl), beginnMs: Number(rows[0].beginn_ms) };
   };
