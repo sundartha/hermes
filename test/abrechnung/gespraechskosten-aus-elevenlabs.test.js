@@ -27,6 +27,7 @@ const FAELLE = [
   { fall: "Text statt Metadaten", metadata: "text", erwartet: { ablehnung: "cost_fiat_fehlt" } },
   { fall: "Betrag als Text", metadata: { cost_fiat: "0.12", call_duration_secs: 61 }, erwartet: { ablehnung: "cost_fiat_kein_float" } },
   { fall: "negativer Betrag", metadata: { cost_fiat: -1, call_duration_secs: 61 }, erwartet: { ablehnung: "cost_fiat_negativ" } },
+  { fall: "10 Milliarden USD, mehr als Hermes als Betrag führen kann", metadata: { cost_fiat: 10_000_000_000, call_duration_secs: 61 }, erwartet: { ablehnung: "cost_fiat_nicht_in_mikro_cents_ueberfuehrbar" } },
 ];
 
 for (const { fall, metadata, erwartet } of FAELLE)

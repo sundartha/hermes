@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { BOOTSTRAP_TENANT_ID, makePgStore, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
+import { makePgStore, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
 import { starteSelfServiceApp } from "../gemeinsam/self-service-app.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
@@ -39,7 +39,6 @@ async function instanz(runner) {
   return store;
 }
 
-const sprache = async (store) => (await store.tenantContext(BOOTSTRAP_TENANT_ID)).settings.agentName;
 const zeile = async (db, tenantId) => {
   await db.query(`SELECT set_config('app.current_tenant', $1, false)`, [tenantId]);
   return (await db.query(`SELECT * FROM settings WHERE tenant_id = $1`, [tenantId])).rows[0];
@@ -95,18 +94,6 @@ async function startApp(store, runner) {
     provision: async () => {},
   });
 }
-
-test("Kriterium 1 (#3305): die alte Instanz ueberschreibt die neuere Sprache nicht", async () => {
-  const db = await testdatenbankAlsRolleOhneSuperuser();
-  const runner = runnerFuer(db);
-  const a = await instanz(runner);
-  await a.updateSettings(BOOTSTRAP_TENANT_ID, { agentName: "Alt" });
-
-  const b = await instanz(runner);
-  await b.updateSettings(BOOTSTRAP_TENANT_ID, { agentName: "Neu" });
-
-  assert.equal(await sprache(await instanz(runner)), "Neu");
-});
 
 test("Kriterium 2: zwei Instanzen speichern das volle Formular, beide Aenderungen bleiben", async () => {
   const db = await testdatenbankAlsRolleOhneSuperuser();

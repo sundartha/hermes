@@ -348,7 +348,7 @@ test("Die Login-Weiterleitung allein erzeugt keinen Messwert", async () => {
   assert.deepEqual(zaehlerPunkte(exporte), []);
 });
 
-test("S8: ein WorkOS-Fehler mit 429 im Text zaehlt fehler, die Antwort an den Browser bleibt gleich", async () => {
+test("S8: lehnt WorkOS den Codetausch beim Anmelden mit Status 429 ab, zählt das als Fehler und nicht als Drosselung; der Browser bekommt dieselbe Antwort wie ohne Messung", async () => {
   const ohne = await mitServer((s) => anmeldungDurchlaufen(s, HTTP_ZU_VIELE));
   const { ergebnis, exporte } = await gemessen(() => mitServer((s) => anmeldungDurchlaufen(s, HTTP_ZU_VIELE)));
   assert.deepEqual(zaehlerPunkte(exporte), [

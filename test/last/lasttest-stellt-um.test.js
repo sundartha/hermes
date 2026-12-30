@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { artJobs, fahreAblauf, ladeLasttest, NACHTS, reiheNachts, VON_HAND, vorfahren, zurueckstellJob } from "../helpers/lasttest-reihe.js";
 import { fasseZusammen } from "./lasttest-zusammenfassung-welt.js";
-import { GRENZEN, LAST, NORMAL, pruefeOhneWerte, starteRender } from "./modus-welt.js";
+import { GRENZEN, LAST, NORMAL, pruefeOhneWerte, SKALIEREN, starteRender } from "./modus-welt.js";
 import { fahreJob } from "./reihe-modus-welt.js";
 import { COMMIT } from "./staging-zugaenge.js";
 
@@ -12,7 +12,7 @@ const HTTP_SERVERFEHLER = 500;
 const UMSTELLEN_HOECHSTENS_MIN = 25;
 const GRUENE_MESSUNG = { ergebnis: { gueltig: true, fehlerquoteProzent: 0, verloreneAnrufe: 0, routen: [] }, urteil: { gruen: true, gruende: [] } };
 
-const sollFuer = (art) => (art === "grenzen" ? GRENZEN : LAST);
+const sollFuer = (art) => ({ grenzen: GRENZEN, skalieren: SKALIEREN })[art] ?? LAST;
 const jobFuer = (gesucht) => ARTEN.find(({ art }) => art === gesucht).job;
 const gestoert = (anfang) => ({ stoerung: (anfrage) => (anfrage.startsWith(anfang) ? [HTTP_SERVERFEHLER, {}] : undefined) });
 
@@ -41,7 +41,7 @@ test("Lasttest: in der Reihe voll laufen zwei Instanzen nur während grenzen, un
     if (art !== undefined) instanzen[art] = beimLastlauf.instanzen;
     pruefeOhneWerte(ausgabe);
   }
-  assert.deepEqual(instanzen, Object.fromEntries(ARTEN.map(({ art }) => [art, sollFuer(art).instanzen])));
+  assert.deepEqual(instanzen, { kurz: 1, last: 1, spitze: 1, stress: 1, dauer: 1, ausfall: 1, aufraeumen: 1, grenzen: 2 });
   assert.deepEqual(render.stand(), NORMAL);
 });
 

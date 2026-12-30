@@ -55,13 +55,15 @@ const TREIBER = Object.freeze({
   ausfall: () => import("../../scripts/last/ablaeufe.js?art=ausfall"),
   aufraeumen: () => import("../../scripts/last/ablaeufe.js?art=aufraeumen"),
   grenzen: () => import("../../scripts/last/ablaeufe.js?art=grenzen"),
+  skalieren: () => import("../../scripts/last/ablaeufe.js?art=skalieren"),
   vergleich: () => import("../../scripts/last/ablaeufe.js?art=vergleich"),
 });
 const STRESS_STUFEN = 13;
-const HOECHSTE_STRESS_RATE = 100;
+const SKALIER_STUFEN_HOECHSTENS = 8;
+const HOECHSTE_RATE = Object.freeze({ stress: 100, skalieren: 200 });
 
 function treiberFuer(art) {
-  globalThis.open = () => JSON.stringify({ art, kundenweg: true, ziele: [STAGING_ADRESSE], ersatz: ERSATZ, ersatzZugang: ERSATZ_ZUGANG_TESTWERT, aufrufkennung: "1800000000000-0", ...(art === "stress" ? { rate: HOECHSTE_STRESS_RATE } : {}) });
+  globalThis.open = () => JSON.stringify({ art, kundenweg: true, ziele: [STAGING_ADRESSE], ersatz: ERSATZ, ersatzZugang: ERSATZ_ZUGANG_TESTWERT, aufrufkennung: "1800000000000-0", rate: HOECHSTE_RATE[art] });
   return TREIBER[art ?? "ohne"]();
 }
 
@@ -138,11 +140,12 @@ const PROFILE = [
   ["ausfall", { executor: "constant-arrival-rate", timeUnitS: 60, preAllocatedVUs: 10, maxVUs: 32, rate: 4, dauerS: 2100 }],
   ["aufraeumen", { executor: "constant-arrival-rate", timeUnitS: 60, preAllocatedVUs: 30, maxVUs: 120, rate: 15, dauerS: 900 }],
   ["grenzen", { executor: "constant-arrival-rate", timeUnitS: 60, preAllocatedVUs: 10, maxVUs: 32, rate: 4, dauerS: 1800 }],
+  ["skalieren", { executor: "constant-arrival-rate", timeUnitS: 60, preAllocatedVUs: 400, maxVUs: 1600, rate: 200, dauerS: 300 }],
   ["vergleich", { executor: "constant-arrival-rate", timeUnitS: 60, preAllocatedVUs: 60, maxVUs: 240, rate: 30, dauerS: 120 }],
 ];
 const NUR_IM_NACHBAU = "vergleich";
 const IM_WORKFLOW = PROFILE.filter(([art]) => art !== NUR_IM_NACHBAU);
-const NUR_SCHWELLEN = IM_WORKFLOW.filter(([art]) => !["ausfall", "aufraeumen", "grenzen"].includes(art));
+const NUR_SCHWELLEN = IM_WORKFLOW.filter(([art]) => !["ausfall", "aufraeumen", "grenzen", "skalieren"].includes(art));
 const ZUSAETZLICH = Object.freeze({ spitze: ["neukunden"], grenzen: ["grenze_gleichzeitig", "grenze_stunde", "grenze_ziel", "grenze_minuten"] });
 
 for (const [art, profil] of PROFILE) {
@@ -189,7 +192,7 @@ for (const art of ["Stress", "Last", "last ", "__proto__", "constructor", "alle"
   });
 }
 
-for (const art of ["kurz", "last", "spitze", "dauer", "ausfall", "aufraeumen", "grenzen", "vergleich"]) {
+for (const art of ["kurz", "last", "spitze", "dauer", "ausfall", "aufraeumen", "grenzen", "skalieren", "vergleich"]) {
   for (const adresse of PRODUKTION) {
     test(`SG-30 A8 Art ${art} bricht gegen ${adresse} vor dem ersten Request ab`, async () => {
       const { stand, optionen } = aufbau(art);
@@ -200,7 +203,7 @@ for (const art of ["kurz", "last", "spitze", "dauer", "ausfall", "aufraeumen", "
   }
 }
 
-const AUSLAEUFE = [...["kurz", "last", "spitze", "dauer", "stress", "aufraeumen", "grenzen", "vergleich"].map((art) => [art, AUSLAUF_MIN]), ["ausfall", AUSLAUF_AUSFALL_MIN]];
+const AUSLAEUFE = [...["kurz", "last", "spitze", "dauer", "stress", "aufraeumen", "grenzen", "skalieren", "vergleich"].map((art) => [art, AUSLAUF_MIN]), ["ausfall", AUSLAUF_AUSFALL_MIN]];
 
 for (const [art, minuten] of AUSLAEUFE) {
   test(`A2 Profil: in Art ${art} hat das Szenario kunde einen Auslauf von ${minuten} Minuten`, async () => {
@@ -219,13 +222,14 @@ async function noetigInDerReiheS(art) {
   const profil = await kundenProfil(art);
   const auslaufS = sekunden(profil.gracefulStop);
   if (art === "stress") return AUSLIEFERN_HOECHSTENS_S + STRESS_STUFEN * (sekunden(profil.duration) + auslaufS) + (STRESS_NACHSCHAU_MIN + STRESS_RESERVE_MIN) * SEKUNDEN_JE.m;
+  if (art === "skalieren") return AUSLIEFERN_HOECHSTENS_S + SKALIER_STUFEN_HOECHSTENS * (sekunden(profil.duration) + auslaufS) + FRIST_RESERVE_MIN * SEKUNDEN_JE.m;
   const stufen = profil.stages ?? [{ duration: profil.duration }];
   const nachschauMin = art === "aufraeumen" ? AUFRAEUMEN_NACHSCHAU_MIN : 0;
   const einspielenMin = art === "kurz" ? NORMALMODUS_HOECHSTENS_MIN + EINSPIELEN_HOECHSTENS_MIN : 0;
   return AUSLIEFERN_HOECHSTENS_S + stufen.reduce((summe, { duration }) => summe + sekunden(duration), 0) + auslaufS + (einspielenMin + nachschauMin + FRIST_RESERVE_MIN) * SEKUNDEN_JE.m;
 }
 
-for (const art of ["kurz", "last", "spitze", "stress", "dauer", "ausfall", "aufraeumen", "grenzen"]) {
+for (const art of ["kurz", "last", "spitze", "stress", "dauer", "ausfall", "aufraeumen", "grenzen", "skalieren"]) {
   test(`Lasttest: die Frist des Jobs für ${art} reicht für Normalmodus und Einspielen des Bestands (beides nur kurz), Ausliefern, Last, Auslauf, Nachschau und Reserve und bleibt unter den 6 Stunden, die GitHub einem Job gibt`, async () => {
     const frist = fristFuer(art);
     const noetigS = await noetigInDerReiheS(art);
@@ -234,7 +238,7 @@ for (const art of ["kurz", "last", "spitze", "stress", "dauer", "ausfall", "aufr
   });
 }
 
-const ANRUF_FRISTEN = [...["kurz", "last", "spitze", "dauer", "stress", "aufraeumen", "grenzen", "vergleich"].map((art) => [art, ANRUF_FRIST_S]), ["ausfall", ANRUF_FRIST_AUSFALL_S]];
+const ANRUF_FRISTEN = [...["kurz", "last", "spitze", "dauer", "stress", "aufraeumen", "grenzen", "skalieren", "vergleich"].map((art) => [art, ANRUF_FRIST_S]), ["ausfall", ANRUF_FRIST_AUSFALL_S]];
 
 for (const [art, anrufFristS] of ANRUF_FRISTEN) {
   test(`A2 Profil: in Art ${art} reicht der Auslauf eines Kunden fuer 90 Kontostand-Abfragen im Takt von 4 s mit je 1 s Antwortzeit, das Warten auf den Anruf, ein laufendes await_call_event und die uebrigen Anfragen`, async () => {
@@ -250,7 +254,7 @@ test("H2 Anteile: eine Stelle nennt 20 Prozent eingehend, 10 Prozent mit Rueckfr
   assert.deepEqual({ ...arten.ANTEILE }, { eingehendProzent: 20, rueckfrageProzent: 10, webBesucheJeKundeJe10Min: 1, neukundenProzent: 5 });
 });
 
-const ALLE_ARTEN = ["kurz", "last", "spitze", "dauer", "stress", "ausfall", "aufraeumen", "grenzen", "vergleich"];
+const ALLE_ARTEN = ["kurz", "last", "spitze", "dauer", "stress", "ausfall", "aufraeumen", "grenzen", "skalieren", "vergleich"];
 const WEB_START_S = 60;
 const NEUKUNDEN = 200;
 const NEUKUNDEN_START_S = 300;
@@ -334,7 +338,7 @@ for (const art of ALLE_ARTEN) {
   });
 }
 
-for (const art of ["kurz", "last", "dauer", "stress", "ausfall", "aufraeumen", "grenzen", "vergleich"]) {
+for (const art of ["kurz", "last", "dauer", "stress", "ausfall", "aufraeumen", "grenzen", "skalieren", "vergleich"]) {
   test(`H2 Profil: nur spitze hat die Neukunden-Welle, ${art} nicht`, async () => {
     const { neukunden } = await szenarienFuer(art);
     assert.equal(neukunden, undefined);

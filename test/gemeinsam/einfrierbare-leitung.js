@@ -1,10 +1,14 @@
+import { EventEmitter } from "node:events";
 import net from "node:net";
 
 export async function starteWeiche(ziel) {
   const sockets = new Set();
-  const zustand = { eingefroren: false };
+  const zustand = { eingefroren: false, angenommen: 0 };
+  const ereignisse = new EventEmitter();
   const server = net.createServer((vorn) => {
     sockets.add(vorn);
+    zustand.angenommen += 1;
+    ereignisse.emit("aenderung");
     if (zustand.eingefroren) return;
     const hinten = net.connect(Number(ziel.port), ziel.hostname);
     sockets.add(hinten);
@@ -16,6 +20,8 @@ export async function starteWeiche(ziel) {
   await new Promise((fertig) => server.listen(0, "127.0.0.1", fertig));
   return {
     port: server.address().port,
+    ereignisse,
+    angenommen: () => zustand.angenommen,
     einfrieren: () => {
       zustand.eingefroren = true;
     },

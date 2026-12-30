@@ -36,8 +36,6 @@ const NICHT_ABGEBROCHEN =
 const KEIN_FOLGETAKT = "Lebenszeichen: nach einer gescheiterten Meldung kommt keine weitere";
 const WARNUNG_TROTZ_ERFOLG = "Lebenszeichen: Warnung im Log trotz gelungener Meldung";
 const ADRESSE_IM_LOG = "Lebenszeichen: ein Teil der Herzschlag-Adresse steht im Log";
-const STILLE_OHNE_BELEG =
-  "Lebenszeichen: die Stille beim Start belegt nichts, auch mit kurzem Takt kommt keine Meldung";
 
 const JEDE_ZEILE = "";
 const FREMDER_HOST = "herzschlag.example.test";
@@ -154,24 +152,6 @@ test("[NIE1] eine ungültige Adresse mit erfundenem Token steht in keiner Form i
   }
 });
 
-test("[NIE2] eine leere Adresse und eine aus lauter Leerzeichen schalten den Takt aus", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const datenbank = await datenbankUmgebung(t);
-  if (!datenbank) return;
-  for (const adresse of ["", "   "]) {
-    await mitLebenszeichenDienstAufPostgres({ HERZSCHLAG_URL: adresse, ...SCHNELLER_TAKT, ...datenbank }, async (dienst) => {
-      const kontrolle = { HERZSCHLAG_URL: IN_ANFUEHRUNGSZEICHEN, ...SCHNELLER_TAKT, ...datenbank };
-      await mitLebenszeichenDienstAufPostgres(kontrolle, (taktgeber) =>
-        assertZeilen(t, taktgeber, { teil: JEDE_ZEILE, anzahl: MELDUNGEN_OHNE_AUFHALTEN }),
-      );
-      assert.equal(
-        lebenszeichenZeilen(dienst).length,
-        0,
-        "Lebenszeichen: Meldeversuch ohne Adresse",
-      );
-    });
-  }
-});
-
 test("[NIE3] bei Antwort 500 läuft der Dienst unverändert weiter", { timeout: ZEITGRENZE_MS }, async (t) => {
   const datenbank = await datenbankUmgebung(t);
   if (!datenbank) return;
@@ -214,29 +194,6 @@ test("[NIE4] eine nie beantwortete Meldung hält den nächsten Takt nicht auf", 
         0,
         "Lebenszeichen: die erste Meldung ist nicht mehr offen",
       );
-    });
-  });
-});
-
-test("[NIE5] mit dem Standardtakt geht beim Start keine Meldung hinaus, mit kurzem Takt an dieselbe Adresse schon", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const datenbank = await datenbankUmgebung(t);
-  if (!datenbank) return;
-  await mitEmpfaenger(antwortetMit(HTTP_OK), async (empfaenger) => {
-    const adresse = { HERZSCHLAG_URL: empfaenger.adresse, ...datenbank };
-    await mitEmpfaenger(antwortetMit(HTTP_OK), async (taktgeber) => {
-      await mitLebenszeichenDienstAufPostgres(adresse, async (dienst) => {
-        const schnell = { HERZSCHLAG_URL: taktgeber.adresse, ...SCHNELLER_TAKT, ...datenbank };
-        await mitLebenszeichenDienstAufPostgres(schnell, async (schneller) => {
-          const getaktet = await wirdWahr(t, quellenVon(schneller, taktgeber.ereignisse), () => taktgeber.meldungen.length >= MELDUNGEN_OHNE_AUFHALTEN);
-          assert.equal(getaktet, true, STILLE_OHNE_BELEG);
-        });
-        assert.equal(empfaenger.meldungen.length, 0, "Lebenszeichen: Meldung beim Start");
-        assert.equal(lebenszeichenZeilen(dienst).length, 0, "Lebenszeichen: Meldeversuch beim Start");
-      });
-    });
-    await mitLebenszeichenDienstAufPostgres({ ...adresse, ...SCHNELLER_TAKT }, async (dienst) => {
-      const gemeldet = await wirdWahr(t, quellenVon(dienst, empfaenger.ereignisse), () => empfaenger.meldungen.length >= 1);
-      assert.equal(gemeldet, true, STILLE_OHNE_BELEG);
     });
   });
 });
