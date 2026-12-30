@@ -5,7 +5,8 @@ import { fileURLToPath } from "node:url";
 import { oeffneBestandDatenbank } from "../../scripts/last/bestand-datenbank.mjs";
 import { STAGING_ADRESSE } from "../../scripts/last/ziel.mjs";
 import { skriptLauf } from "../gemeinsam/skript-lauf.js";
-import { DATENBANK_ADRESSE, DATENBANK_KENNWORT, gestellterBestand, statistikErlaubt, UNERREICHBARE_DATENBANK } from "./bestand-welt.js";
+import { DATENBANK_ADRESSE, DATENBANK_KENNWORT, UNERREICHBARE_DATENBANK } from "./bestand-adressen.js";
+import { gestellterBestand, statistikErlaubt } from "./bestand-welt.js";
 import { ARTEN, echterErsatzNachLetztemLauf, gruende, maengel, starteLauf, VOM_LETZTEN_LAUF } from "./staging-welt.js";
 import { messwertAntwort, ZUGAENGE } from "./staging-zugaenge.js";
 

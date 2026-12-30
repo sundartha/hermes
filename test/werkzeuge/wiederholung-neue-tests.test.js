@@ -200,7 +200,7 @@ test("Ändert ein PR keine Testdatei, startet der Job wiederholung weder Postgre
 });
 
 const NPM_MIT_DATENBANK_ATTRAPPE = `#!/bin/sh
-printf 'HERMES_TESTDATENBANK=%s HERMES_TEST_POSTGRES_URL=%s npm %s\\n' "$HERMES_TESTDATENBANK" "$HERMES_TEST_POSTGRES_URL" "$*" >> "$NPM_PROTOKOLL"
+printf 'HERMES_TEST_POSTGRES_URL=%s npm %s\\n' "$HERMES_TEST_POSTGRES_URL" "$*" >> "$NPM_PROTOKOLL"
 exit "$NPM_EXIT"
 `;
 
@@ -227,11 +227,11 @@ async function wiederholungsSchrittDerCi(geaenderte, { npmExit }) {
 test("Die CI wiederholt eine neue oder geänderte Testdatei auf dem echten Postgres des Jobs", async () => {
   const { status, ausgabe, aufrufe } = await wiederholungsSchrittDerCi(["test/b/a.test.js"], { npmExit: 0 });
   assert.equal(status, 0, ausgabe);
-  assert.deepEqual(aufrufe, ["HERMES_TESTDATENBANK=postgres HERMES_TEST_POSTGRES_URL=postgres://postgres@localhost:5432/postgres npm test -- test/b/a.test.js -- --test-concurrency=4"]);
+  assert.deepEqual(aufrufe, ["HERMES_TEST_POSTGRES_URL=postgres://postgres@localhost:5432/postgres npm test -- test/b/a.test.js -- --test-concurrency=4"]);
 });
 
 test("Ist eine geänderte Testdatei in der Wiederholung rot, wird der CI-Schritt rot und sagt, wie man sie lokal auf Postgres nachstellt", async () => {
   const { status, ausgabe } = await wiederholungsSchrittDerCi(["test/b/a.test.js"], { npmExit: 1 });
   assert.equal(status, 1, ausgabe);
-  assert.match(ausgabe, /HERMES_TESTDATENBANK=postgres/);
+  assert.match(ausgabe, /HERMES_TEST_POSTGRES_URL.*README\.md, Abschnitt 3d/);
 });

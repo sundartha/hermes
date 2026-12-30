@@ -5,12 +5,9 @@ import { fileURLToPath } from "node:url";
 import { poolAufPglite, sqlWieHermes } from "../abrechnung/server-mit-testdatenbank.js";
 import { pgliteAlsRolleOhneSuperuser, starteHermesAufPglite } from "../pg-helpers.js";
 import { andereInstanzSchreibtZuerst, haeltZeilenGesperrt, halteDatenbankAn, hermesImSelbenProzess, liestNur, stoereDatenbank, sucheUeberAlleKunden } from "./datenbank-stoerung.js";
-import { adresseOderUeberspringen } from "./echtes-postgres.js";
 import { skriptLauf } from "./skript-lauf.js";
 import { SYSTEM_LESER } from "./system-leser.js";
 
-const AUF_POSTGRES = process.env.HERMES_TESTDATENBANK === "postgres";
-const DIESE_DATEI = fileURLToPath(import.meta.url);
 const KIND = fileURLToPath(new URL("./datenbank-stoerung-kind.js", import.meta.url));
 const GRENZE = { timeout: 120_000 };
 const GELINGT = "gelingt";
@@ -40,9 +37,9 @@ const hatZeilenregeln = async (tabelle) => {
 };
 const KEINE_ZEILENREGELN = { an: false, erzwungen: false, regeln: 0 };
 
-const testlauf = (datei, zusatz = {}) =>
+const testlauf = (datei) =>
   skriptLauf(`Testlauf ${datei}`, [process.execPath, "--test", "--test-reporter=tap", datei], {
-    env: { ...process.env, NODE_ENV: "test", NODE_TEST_CONTEXT: undefined, HERMES_TESTDATENBANK_PROZESS: undefined, ...zusatz },
+    env: { ...process.env, NODE_ENV: "test", NODE_TEST_CONTEXT: undefined, HERMES_TESTDATENBANK_PROZESS: undefined },
   });
 
 test("Ist das Lesen von x gestört, scheitert das Lesen von x, und y bleibt lesbar", async (t) => {
@@ -462,9 +459,3 @@ for (const { weg, werte, bedingung } of [
     assert.deepEqual((await antwort).rows, [{ wert: 1 }]);
   });
 }
-
-test("Auf echtem Postgres gelten dieselben Fälle", { ...GRENZE, skip: AUF_POSTGRES && "läuft hier schon auf Postgres" }, async (t) => {
-  if (!adresseOderUeberspringen(t)) return;
-  const { status, ausgabe } = await testlauf(DIESE_DATEI, { HERMES_TESTDATENBANK: "postgres" });
-  assert.equal(status, 0, ausgabe);
-});

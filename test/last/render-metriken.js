@@ -1,5 +1,5 @@
 import { RENDER_SCHLUESSEL_BEISPIEL } from "../gemeinsam/erfundene-geheimnisse.js";
-import { DATENBANK_ADRESSE, DATENBANK_KENNWORT } from "./bestand-welt.js";
+import { DATENBANK_ADRESSE, DATENBANK_KENNWORT } from "./bestand-adressen.js";
 import { RENDER_LOKAL } from "./staging-zugaenge.js";
 
 const BEGINN_MS = 1_800_000_000_000;

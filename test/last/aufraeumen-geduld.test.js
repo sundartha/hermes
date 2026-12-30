@@ -9,7 +9,7 @@ import {
   OBERGRENZE_MIN,
   urteilVon,
 } from "./aufraeumen-welt.js";
-import { DATENBANK_KENNWORT } from "./bestand-welt.js";
+import { DATENBANK_KENNWORT } from "./bestand-adressen.js";
 
 const FEHLERQUOTE = 5;
 const TAKT_HOECHSTENS_MIN = 5;

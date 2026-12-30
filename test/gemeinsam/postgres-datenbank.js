@@ -6,6 +6,8 @@ import { SYSTEM_LESER } from "./system-leser.js";
 import { datenbankLoeschenWennFrei, nameMitProzess, rolleLoeschenWennFrei, unterSperre } from "./testdatenbank-namen.js";
 
 const { Client } = pg;
+const { arrayParser, builtins } = pg.types;
+const BYTEA_KENNUNG = "\\x";
 const PRUEFWERT_ZEICHEN = 32;
 const KENNUNG = "hermes-testdatenbank-auf-postgres:";
 const UNBENUTZT_NACH_TAGEN = 7;
@@ -43,7 +45,7 @@ const FELDTYPEN_DER_LISTEN = "SELECT typarray::int AS liste, oid::int AS element
 function adresseLesen() {
   const adresse = process.env[POSTGRES_VARIABLE];
   if (adresse) return adresse;
-  throw new Error(`HERMES_TESTDATENBANK=postgres braucht ${POSTGRES_VARIABLE}. Starte Postgres und setze ${POSTGRES_VARIABLE} auf seine Adresse, siehe README.md, Abschnitt 3d.`);
+  throw new Error(`Tests brauchen ${POSTGRES_VARIABLE}. Starte Postgres und setze ${POSTGRES_VARIABLE} auf seine Adresse, siehe README.md, Abschnitt 3d.`);
 }
 
 async function vorlagenAuflisten(verwaltung) {
@@ -89,7 +91,7 @@ function wieVonPglite(antwort) {
 
 function ablehnen(befehl) {
   throw new Error(
-    `"${befehl}" gilt auf Postgres für den ganzen Server und träfe andere Testläufe. Mit HERMES_TESTDATENBANK=postgres lehnt die Testhilfe deshalb ALTER ROLE auf geteilte Rollen und Rechte an fremden Datenbanken ab (Issue #8633).`,
+    `"${befehl}" gilt auf Postgres für den ganzen Server und träfe andere Testläufe. Die Testhilfe lehnt deshalb ALTER ROLE auf geteilte Rollen und Rechte an fremden Datenbanken ab (Issue #8633).`,
   );
 }
 
@@ -355,17 +357,40 @@ function testdatenbank(sitzung, nachDemTrennen) {
   };
 }
 
-function leserWieVonPglite(types) {
+const alsDatum = (text) => new Date(text);
+
+function alsGanzzahl(text) {
+  const zahl = Number(text);
+  return Number.isSafeInteger(zahl) ? zahl : BigInt(text);
+}
+
+const LESER_JE_FELDTYP = new Map([
+  [builtins.BOOL, (text) => text === "t"],
+  [builtins.BYTEA, (text) => Uint8Array.from(Buffer.from(text.slice(BYTEA_KENNUNG.length), "hex"))],
+  [builtins.INT8, alsGanzzahl],
+  [builtins.INT2, Number],
+  [builtins.INT4, Number],
+  [builtins.OID, Number],
+  [builtins.FLOAT4, Number],
+  [builtins.FLOAT8, Number],
+  [builtins.JSON, JSON.parse],
+  [builtins.JSONB, JSON.parse],
+  [builtins.DATE, alsDatum],
+  [builtins.TIMESTAMP, alsDatum],
+  [builtins.TIMESTAMPTZ, alsDatum],
+]);
+
+function feldtypenLeser() {
   const listen = new Map();
   const leser = (typ) => {
-    if (!listen.has(typ)) return types.parsers[typ] ?? String;
-    return (text) => types.arrayParser(text, leser(listen.get(typ)), typ);
+    if (!listen.has(typ)) return LESER_JE_FELDTYP.get(typ) ?? String;
+    return (text) => arrayParser.create(text, leser(listen.get(typ))).parse();
   };
   return { listen, getTypeParser: leser };
 }
 
-async function verbinden(adresse, types) {
-  const leser = leserWieVonPglite(types);
+async function verbinden(adresse) {
+  const leser = feldtypenLeser();
   const zeitzone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const verbindung = new Client({ connectionString: adresse, options: `-c TimeZone=${zeitzone}`, types: leser });
   verbindung.on("error", () => undefined);
@@ -395,11 +420,11 @@ const abbildVon = (name) => new Blob([`${KENNUNG}${name}`]);
 
 async function nameAus(abbild) {
   const inhalt = await abbild.text();
-  if (!inhalt.startsWith(KENNUNG)) throw new Error("Das Abbild stammt nicht von der Testhilfe für Postgres. Mit HERMES_TESTDATENBANK=postgres lassen sich keine Abbilder von PGlite laden.");
+  if (!inhalt.startsWith(KENNUNG)) throw new Error("Das Abbild stammt nicht von der Testhilfe für Postgres.");
   return inhalt.slice(KENNUNG.length);
 }
 
-export async function testdatenbankenAufPostgres({ pruefwert, types, jetzt }) {
+export async function testdatenbankenAufPostgres({ pruefwert, jetzt }) {
   const adresse = adresseLesen();
   const verwalten = (arbeit) => mitVerbindung(adresse, arbeit);
   const loeschen = (name) =>
@@ -419,7 +444,7 @@ export async function testdatenbankenAufPostgres({ pruefwert, types, jetzt }) {
     const kopierwege = { clone: () => kopieVon(name), dumpDataDir: async () => abbildVon(await datenbankAnlegen(alsKopieVon(name))) };
     try {
       const eigene = adresseFuer(adresse, name);
-      const sitzung = await neueSitzung({ jetzt, adresse: eigene, verbindungOeffnen: () => verbinden(eigene, types), kopierwege });
+      const sitzung = await neueSitzung({ jetzt, adresse: eigene, verbindungOeffnen: () => verbinden(eigene), kopierwege });
       return { name, datenbank: testdatenbank(sitzung, () => nachDemTrennen(name)) };
     } catch (fehler) {
       await loeschen(name);
