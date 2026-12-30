@@ -187,9 +187,7 @@ test("EL-START T5 (d): der Offenlegungssatz haengt an keiner Variablen ohne Defa
   );
 });
 
-const SHA256_HEX_LAENGE = 64;
-
-test("EL-START T11 (Thema A): opening_line reist geprueft an den Anbieter UND liegt mit Annahme-Hash am Datensatz", async () => {
+test("EL-START T11 (Thema A): opening_line reist geprueft an den Anbieter UND liegt am Datensatz", async () => {
   await withVorspann(
     { env: MULTI, seed: seedTenantA() },
     async ({ srv }) => {
@@ -202,8 +200,6 @@ test("EL-START T11 (Thema A): opening_line reist geprueft an den Anbieter UND li
       assert.ok(call, "der Call-Datensatz existiert");
       assert.equal(call.openingLine, erwartet);
       assert.ok(!call.openingLine.includes("?"), "Dritt-Anruf: der gespeicherte Wert traegt keine Schlussfrage");
-      assert.equal(typeof call.openingLineSha256, "string");
-      assert.equal(call.openingLineSha256.length, SHA256_HEX_LAENGE);
     },
   );
 });

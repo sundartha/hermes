@@ -4,23 +4,26 @@ import { seedState, OWNER_TEST_NUMBER } from "../helpers.js";
 import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { BOOTSTRAP_TENANT_ID, startInboundHarness } from "../helpers/inbound-router-harness.js";
+import { serverUhrUmgebung, stelleServerUhrVor } from "../helpers/server-uhr.mjs";
 import * as utils from "../../src/utils/eingang.ts";
 
 const ZEITGRENZE_MS = 120_000;
 const ZEITGRENZE_SCHREIBFEHLER_MS = 30_000;
 const SEKUNDE_MS = 1000;
+const EINE_STUNDE_UND_EINE_MINUTE_MS = 3_660_000;
 const SPIELRAUM_MS = 15 * SEKUNDE_MS;
 const AKTIVE_ANRUFZEILE_SQL = `SELECT c.started_at, c.answered_at, c.max_duration_s, f.faellig_um AS hoechstdauer_um
   FROM call c LEFT JOIN anruf_frist f ON f.call_id = c.id AND f.art = 'hoechstdauer' WHERE c.status = 'active'`;
 
-async function starteHermes(t) {
-  const srv = await starteHermesAufTestdatenbank({ seed: seedState() });
+async function starteHermes(t, env = {}) {
+  const srv = await starteHermesAufTestdatenbank({ env, seed: seedState() });
   t.after(() => srv.stop());
   return srv;
 }
 
 const alsAnruf = (zeile) =>
   zeile && { startedAt: zeile.started_at, answeredAt: zeile.answered_at, maxDurationS: zeile.max_duration_s, fristHoechstdauerAt: zeile.hoechstdauer_um && new Date(zeile.hoechstdauer_um).toISOString() };
+const anrufende = async (srv) => (await srv.sql("SELECT status, failure_reason, answered_at, max_duration_s FROM call")).rows[0];
 const aktiverAnruf = async (srv) => alsAnruf((await srv.sql(AKTIVE_ANRUFZEILE_SQL)).rows[0]);
 
 test("Eingehender Anruf: ist die Annahme fertig verarbeitet, sind das Abheben und die Hoechstdauer-Frist gespeichert, genau eine Hoechstdauer nach dem Start", { timeout: ZEITGRENZE_MS }, async (t) => {
@@ -39,8 +42,9 @@ test("Eingehender Anruf: ist die Annahme fertig verarbeitet, sind das Abheben un
   assert.ok(frist <= erwartetMin + SPIELRAUM_MS, `frist ${call.fristHoechstdauerAt} zu spaet`);
 });
 
-test("Eingehender Anruf: scheitert das Speichern des Abhebens, endet das Gespraech trotzdem nach der Hoechstdauer", { timeout: ZEITGRENZE_SCHREIBFEHLER_MS }, async (t) => {
-  const srv = await starteHermes(t);
+test("Eingehender Anruf: scheitert beim Abheben einmal das Speichern, endet das Gespraech trotzdem nach der Hoechstdauer von zwei Stunden", { timeout: ZEITGRENZE_SCHREIBFEHLER_MS }, async (t) => {
+  const srv = await starteHermes(t, serverUhrUmgebung(EINE_STUNDE_UND_EINE_MINUTE_MS));
+  await srv.hintergrund.anhalten();
   await srv.sql(`CREATE FUNCTION abheben_ablehnen() RETURNS trigger LANGUAGE plpgsql AS
     $$ BEGIN RAISE EXCEPTION 'Abheben laesst sich nicht speichern'; END $$`);
   await srv.sql(`CREATE TRIGGER abheben_ablehnen BEFORE UPDATE OF answered_at ON call
@@ -50,11 +54,17 @@ test("Eingehender Anruf: scheitert das Speichern des Abhebens, endet das Gesprae
     body: new URLSearchParams({ CallSid: "CAfrist2", From: "+15005550101", To: OWNER_TEST_NUMBER.e164 }),
   });
   await srv.hintergrund.abwarten();
-  const call = await aktiverAnruf(srv);
-  assert.equal(call.answeredAt, null, "das Abheben darf in diesem Fall nicht gespeichert sein");
-  assert.ok(call.maxDurationS > 0);
-  const abweichungMs = Date.parse(call.fristHoechstdauerAt) - (Date.parse(call.startedAt) + call.maxDurationS * SEKUNDE_MS);
-  assert.ok(Math.abs(abweichungMs) <= SPIELRAUM_MS, `die Frist liegt ${abweichungMs} ms neben Start plus Hoechstdauer`);
+  assert.deepEqual(await anrufende(srv), { status: "active", failure_reason: null, answered_at: null, max_duration_s: 7200 });
+  await srv.sql("DROP TRIGGER abheben_ablehnen ON call");
+
+  await stelleServerUhrVor(srv);
+  await srv.hintergrund.starte("fristen");
+  assert.equal((await anrufende(srv)).status, "active", "nach 61 Minuten laeuft das Gespraech noch");
+
+  await stelleServerUhrVor(srv);
+  await srv.hintergrund.starte("fristen");
+  const { status, failure_reason: grund } = await anrufende(srv);
+  assert.deepEqual({ status, grund }, { status: "completed", grund: "max-duration-cap" }, "nach 122 Minuten ist das Gespraech beendet");
 });
 
 test("Eingehender Anruf: solange das Abheben noch gespeichert wird, ist die Annahme nicht fertig verarbeitet", async (t) => {
