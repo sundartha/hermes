@@ -15,6 +15,7 @@ const WOCHE = "2027-01-04";
 const MITTWOCH_DANACH = "2027-01-13T10:00:00.000Z";
 const KENNUNG_SQL = "SELECT kennung FROM instanz_lebenszeichen WHERE kennung LIKE $1 || ':%'";
 const ZURUECKGELASSENES_LEBENSZEICHEN_SQL = "INSERT INTO instanz_lebenszeichen (kennung, gemeldet_um) VALUES ($1, now() - interval '31 seconds')";
+const ALTER_SQL = "SELECT extract(epoch FROM now() - gemeldet_um)::float8 AS sekunden FROM instanz_lebenszeichen WHERE kennung = $1";
 
 async function serverMitExport(t, adresse, name) {
   const empfaenger = await startEmpfaenger();
@@ -62,10 +63,12 @@ test("Leben zwei Server, sendet nur einer die Wochenwerte, und fällt er aus, se
     const werte = [await sendender.naechsteWerte(), await stiller.alleBisherigenWerte()];
     assert.deepEqual(werte, [{ mitErgebnis: [1], zahlende: [1] }, { mitErgebnis: [], zahlende: [] }], "Werte der beiden lebenden Server");
 
-    const { rows } = await verbindung.query(KENNUNG_SQL, [sendender.name]);
+    const { rows: [{ kennung }] } = await verbindung.query(KENNUNG_SQL, [sendender.name]);
     await sendender.beenden();
-    await verbindung.query(ZURUECKGELASSENES_LEBENSZEICHEN_SQL, [rows[0].kennung]);
+    await verbindung.query(ZURUECKGELASSENES_LEBENSZEICHEN_SQL, [kennung]);
 
     assert.deepEqual(await stiller.naechsteWerte(), { mitErgebnis: [1], zahlende: [1] }, "Werte des anderen Servers nach dem Ausfall");
+    const { rows: [alter] } = await verbindung.query(ALTER_SQL, [kennung]);
+    assert.ok(alter.sekunden < 45, `Der andere Server soll nach 30 Sekunden ohne Lebenszeichen senden, seine Werte kamen erst nach ${alter.sekunden} Sekunden`);
   });
 });
