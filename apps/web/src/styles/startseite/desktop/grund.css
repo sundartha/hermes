@@ -23,6 +23,14 @@ body:where(:has([data-fassung="desktop"])) > :is(.kopf, .borte, .fu) {
 }
 
 /* Überschriften und Absätze: Die Geschichte bringt ihre eigenen Regeln mit. :where hält die Spezifität klein. */
+/* Am Handy stehen die Überschriften aller Abschnitte gleich hoch: So weit unter dem oberen Rand beginnen ihre Großbuchstaben.
+   Bei einer Zeilenhöhe von 1.02 liegt darüber 0.13em Luft, bei 0.98 sind es 0.11em. */
+@media (max-width: 559.98px) {
+  [data-fassung="desktop"] {
+    --titel-oben: 3.3svh;
+  }
+}
+
 :where([data-fassung="desktop"] > :not([data-geschichte])) h1,
 :where([data-fassung="desktop"] > :not([data-geschichte])) h2,
 :where([data-fassung="desktop"] > :not([data-geschichte])) h3,
@@ -57,8 +65,12 @@ body:where(:has([data-fassung="desktop"])) > :is(.kopf, .borte, .fu) {
 [data-fassung="desktop"] > :is(.schutz, .preise, .ablauf, .fragen, .wuensche, .schluss) {
   display: flex;
   flex-direction: column;
-  justify-content: center;
   min-height: 100vh;
+}
+
+/* Mit :where, damit ein Abschnitt seinen Inhalt oben beginnen lassen kann: Diese Datei lädt nach denen der Abschnitte. */
+:where([data-fassung="desktop"] > :is(.preise, .ablauf, .fragen, .wuensche, .schluss)) {
+  justify-content: center;
 }
 
 [data-fassung="desktop"] > .schutz {

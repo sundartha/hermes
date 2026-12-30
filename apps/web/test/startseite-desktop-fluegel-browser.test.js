@@ -22,6 +22,7 @@ const LAPTOP = Object.freeze({ width: 1280, height: 800 });
 const HALF_WINDOW = Object.freeze({ width: 740, height: 990 });
 const HALF_LAPTOP_SCREEN = Object.freeze({ width: 900, height: 1043 });
 const PHONE = Object.freeze({ width: 390, height: 844 });
+const LARGE_PHONE = Object.freeze({ width: 430, height: 932 });
 const NARROW_PHONE = Object.freeze({ width: 360, height: 740 });
 const NO_ROOM_IN_HALF_WINDOW = ["schutz"];
 const WIDER_THAN_SCROLLBAR_PX = 16;
@@ -165,7 +166,7 @@ function wayTests(inTab) {
       }));
   }
 
-  for (const size of [LAPTOP, HALF_WINDOW, PHONE]) {
+  for (const size of [LAPTOP, HALF_WINDOW, PHONE, NARROW_PHONE, LARGE_PHONE]) {
     test(`${size.width}×${size.height}: Vom Ende der Geschichte zum Ablauf und zurück fliegt der Flügel vor keinem Gesicht vorbei`, () =>
       inTab({}, async (tab) => {
         await tab.resize(size);
