@@ -1,13 +1,16 @@
 import { renderZugang } from "../../tools/deploy-weg/netz.mjs";
 import { SCHRUMPFEN, SKALIERUNG } from "./arten.mjs";
+import { beschreibeFehlerAnAnbieter, gruendeDerFehlerAnAnbieter, leseFehlerVonHermes, neueFehlerVonHermes } from "./fehler-an-anbieter.mjs";
 import { aufZehntel, istZahl } from "./messwert.mjs";
 import { gueltigkeit } from "./ressourcen.mjs";
 import { MAX_FEHLERQUOTE_PROZENT } from "./schwellen.mjs";
+import { ABSCHALTFRIST_LASTMODUS_MS } from "./soll.mjs";
 import { gueltigkeitAllerStufen, messeStufe, mitFortlaufendemBestand } from "./stress.mjs";
 import { fuehreRenderSchritt, laufendeInstanzen, leseBeendet } from "./wechsel.mjs";
 import { LastlaufAbbruch, STAGING_DIENST } from "./ziel.mjs";
 
 const TAKT_MS = 5000;
+const LOG_VORLAUF_MS = ABSCHALTFRIST_LASTMODUS_MS + TAKT_MS;
 const NICHT_GEMESSEN = "nicht gemessen";
 const { serverMindestens, serverHoechstens, zielCpuProzent, raten, stufenHoechstens, datenbankCpuVollAbProzent } = SKALIERUNG;
 const auftragMit = (min) => ({
@@ -165,7 +168,7 @@ async function schrumpfe({ dienst, render, uhr, grenzwerte, fuehreAus, k6Befehl,
   const kunden = gleichzeitigeKunden(grenzwerte);
   const ergebnis = await fuehreAus(k6Befehl, { ...konfiguration, ...SCHRUMPFEN.anrufProfil, gleichzeitigeKunden: kunden, aufrufkennung: `${jetztMs()}-schrumpfen` });
   const server = verlauf.slice(ab);
-  const beendet = await leseBeendet({ render, uhr }, beobachtung.verschwundene(), beginnMs);
+  const beendet = await leseBeendet({ render, uhr }, beobachtung.verschwundene(), beginnMs - LOG_VORLAUF_MS);
   const { ressourcen, wartendeAnrufe, kundenwege, fehlerquoteProzent } = ergebnis;
   gruende.push(...gruendeDesSchrumpfens({ server, serverCpuProzent: ressourcen.server.cpu.durchschnittProzent, beendet, wartende: wartendeAnrufe }));
   return {
@@ -212,13 +215,22 @@ function langsamsteMessungJeRoute(messungen) {
   return [...jeRoute.values()];
 }
 
-export async function laufeSkalieren({ render, uhr, ...optionen }) {
+export async function laufeSkalieren({ abfrage, ersatz, render, uhr, ...optionen }) {
   const dienst = renderZugang({ ...render, serviceId: STAGING_DIENST });
   await fuehreRenderSchritt({ text: "automatisches Skalieren einschalten", aendere: () => dienst.skalierungSetzen(auftragMit(serverMindestens)) });
   const umgebung = { ...optionen, dienst, render, uhr, fuehreAus: mitFortlaufendemBestand(optionen.fuehreAus) };
+  const ersatzServer = { abfrage, ersatz, uhr };
+  const fehlerVorher = await leseFehlerVonHermes(ersatzServer);
   const { stufen, schrumpfung, server } = await beobachteServer({ render, uhr }, (beobachtung) => wachseUndSchrumpfe(umgebung, beobachtung));
+  const fehlerAnAnbieter = neueFehlerVonHermes(fehlerVorher, await leseFehlerVonHermes(ersatzServer));
   const messungen = schrumpfung === undefined ? stufen : [...stufen, schrumpfung];
-  const gruende = [...gruendeDerServer(server), ...(schrumpfung?.gruende ?? []), ...gruendeDerAnrufe(messungen), ...gruendeDerFehlerquote(messungen)];
+  const gruende = [
+    ...gruendeDerServer(server),
+    ...(schrumpfung?.gruende ?? []),
+    ...gruendeDerAnrufe(messungen),
+    ...gruendeDerFehlerquote(messungen),
+    ...gruendeDerFehlerAnAnbieter(fehlerAnAnbieter),
+  ];
   const letzte = stufen.at(-1);
   return {
     ergebnis: {
@@ -228,6 +240,8 @@ export async function laufeSkalieren({ render, uhr, ...optionen }) {
       verloreneAnrufe: summeWennGemessen(messungen.map(({ verloreneAnrufe }) => verloreneAnrufe)),
       unklareAnrufstarts: summeWennGemessen(messungen.map(({ ergebnis }) => ergebnis.unklareAnrufstarts)),
       abgelehnt: summeWennGemessen(messungen.map(({ ergebnis }) => ergebnis.abgelehnt)),
+      antworten503: summeWennGemessen(messungen.map(({ ergebnis }) => ergebnis.antworten503)),
+      fehlerAnAnbieter,
       routen: langsamsteMessungJeRoute(messungen),
       server,
       stufen: stufen.map(({ punkt }) => punkt),
@@ -252,13 +266,15 @@ function beschreibeSchrumpfen(schrumpfen) {
 }
 
 export function fasseSkalierenZusammen({ ergebnis, urteil }) {
-  const { server, stufen, schrumpfen, verloreneAnrufe, unklareAnrufstarts, abgelehnt, routen } = ergebnis;
+  const { server, stufen, schrumpfen, verloreneAnrufe, unklareAnrufstarts, abgelehnt, antworten503, fehlerAnAnbieter, routen } = ergebnis;
   return [
     urteil.gruen ? "Urteil: grün" : `Urteil: rot (${urteil.gruende.join("; ")})`,
     `Server im Lauf: ${server.length === 0 ? NICHT_GEMESSEN : server.join(", ")}`,
     `Stufen in Anrufen je Minute: ${stufen.map(({ anrufeJeMinute }) => anrufeJeMinute).join(", ")}`,
     beschreibeSchrumpfen(schrumpfen),
     `Verlorene Anrufe: ${verloreneAnrufe ?? NICHT_GEMESSEN}, davon Anrufversuche mit unklarem Ausgang: ${unklareAnrufstarts ?? NICHT_GEMESSEN}`,
+    ...beschreibeFehlerAnAnbieter(fehlerAnAnbieter),
+    `503-Antworten an Kunden: ${antworten503 ?? NICHT_GEMESSEN}`,
     `Absagen, weil alles belegt war: ${abgelehnt ?? NICHT_GEMESSEN}`,
     beschreibeLangsameRouten(routen),
   ].join("\n\n");

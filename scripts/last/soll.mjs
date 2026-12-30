@@ -23,8 +23,9 @@ const SOLL_OHNE_GRENZEN = Object.freeze({
 
 const SOLL_SKALIEREN = Object.freeze({ ...SOLL_OHNE_GRENZEN, instanzen: SKALIERUNG.serverMindestens });
 
+export const ABSCHALTFRIST_LASTMODUS_MS = 25_000;
 const NUR_AM_DIENST = Object.freeze({
-  SHUTDOWN_DRAIN_TIMEOUT_MS: 25_000,
+  SHUTDOWN_DRAIN_TIMEOUT_MS: ABSCHALTFRIST_LASTMODUS_MS,
   LLM_PROVIDER: "anthropic",
   LLM_MODEL: "claude-haiku-4-5",
   PRECALL_BRIEFING_MODEL: "claude-sonnet-5",
