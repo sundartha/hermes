@@ -7,6 +7,7 @@ import { nummernFreigabe } from "../../src/nummern/eingang.ts";
 import { STRIPE_ROUTEN_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import { stripeRouteMitVerarbeitung } from "../gemeinsam/stripe-route-mit-verarbeitung.js";
 import { makePgStoreMitSperre, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
+import { KONTINGENT_JE_TARIF } from "../helpers/freie-minuten.js";
 import { stripeAboAttrappe } from "../helpers/stripe-abo-attrappe.js";
 import { jetztMs } from "../../src/utils/zeitquelle.ts";
 
@@ -18,6 +19,7 @@ const STRIPE_KONFIG = Object.freeze({
   stripeWebhookSecret: STRIPE_ROUTEN_GEHEIMNIS,
   stripeStarterPriceId: STARTER_PREIS,
   stripeBusinessPriceId: "price_business_vertragsende",
+  minutenJeTarif: KONTINGENT_JE_TARIF,
 });
 const KONFIG = Object.freeze({
   billing: STRIPE_KONFIG,

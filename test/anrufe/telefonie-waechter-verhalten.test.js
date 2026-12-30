@@ -8,6 +8,7 @@ import { seedState, seedCall, DOMESTIC_TEST_NUMBER } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID, legeNummernAn, oeffneFassadeAufPglite, starteHermesAufPglite, warteBis } from "../pg-helpers.js";
 import { saeeBestand } from "../gemeinsam/pglite-bestand.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { KONTINGENT_JE_TARIF } from "../helpers/freie-minuten.js";
 import { stripeAboAttrappe } from "../helpers/stripe-abo-attrappe.js";
 import { starteAttrappe } from "./attrappen-server.js";
 import { starteBetterStackAttrappe } from "../gemeinsam/better-stack-attrappe.mjs";
@@ -245,7 +246,7 @@ const GELD_WARNUNG = "[stripe-money-event] Alarm-SMS fehlgeschlagen: sms kaputt"
 const { speicher, db } = await oeffneFassadeAufPglite();
 await saeeBestand(db, seedState({ tenants: [{ id: "t_waechter", stripeCustomerId: "cus_waechter", status: "active" }] }));
 const STARTER_PREIS = "price_starter_waechter";
-const STRIPE_KONFIG = { stripeStarterPriceId: STARTER_PREIS, stripeBusinessPriceId: "price_business_waechter" };
+const STRIPE_KONFIG = { stripeStarterPriceId: STARTER_PREIS, stripeBusinessPriceId: "price_business_waechter", minutenJeTarif: KONTINGENT_JE_TARIF };
 const aktivesAbo = () => ({
   id: "sub_waechter",
   object: "subscription",

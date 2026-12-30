@@ -1,7 +1,7 @@
 import { KONTAKT_ADRESSE, EINRICHTUNG_RUFNUMMER, findPlan } from "../begriffe/eingang.ts";
 import { datumFormat } from "./mail-hilfen.ts";
 import { aboEnde, kuendigung, ruecknahme, tarifwechsel, zahlungsproblem } from "./kundenmail-abo-vorlagen.ts";
-import { KUNDENBEREICH, absatz, betrag, gestalteKundenmail, preiszeile, type Mailtext, type Sprache } from "./kundenmail-gestaltung.ts";
+import { KUNDENBEREICH, absatz, betrag, enthaltenzeile, gestalteKundenmail, preiszeile, type Mailtext, type Sprache } from "./kundenmail-gestaltung.ts";
 import { minutenpaket } from "./kundenmail-minutenpaket.ts";
 import { hinweisAufRechtsanhang, rechtsanhang } from "./kundenmail-rechtsanhang.ts";
 import type { OffeneKundenmail } from "./kundenmail-lauf.ts";
@@ -24,8 +24,7 @@ const WORTE = {
     tarif: (name: string) => ["Tarif", `Hermes ${name}`] as const,
     datum: (datum: string) => ["Vertragsschluss", datum] as const,
     einrichtung: (preis: string) => ["Einrichtung, einmalig", preis] as const,
-    enthalten: (nummern: number, minuten: number) =>
-      ["Enthalten", `${String(nummern)} Rufnummer, ${String(minuten)} Gesprächsminuten im Monat`] as const,
+    rufnummer: (anzahl: number) => `${String(anzahl)} Rufnummer`,
     laufzeit: ["Laufzeit", "1 Monat, verlängert sich monatlich"],
     kuendigen: ["Kündigen", "jederzeit zum Ende des Zeitraums"],
     gutschein: "Alle Preise inklusive Mehrwertsteuer. Hast du einen Gutschein eingelöst, steht der tatsächlich abgebuchte Betrag auf deiner Rechnung.",
@@ -41,8 +40,7 @@ const WORTE = {
     tarif: (name: string) => ["Plan", `Hermes ${name}`] as const,
     datum: (datum: string) => ["Date of contract", datum] as const,
     einrichtung: (preis: string) => ["Set-up, one-off", preis] as const,
-    enthalten: (nummern: number, minuten: number) =>
-      ["Included", `${String(nummern)} phone number, ${String(minuten)} call minutes per month`] as const,
+    rufnummer: (anzahl: number) => `${String(anzahl)} phone number`,
     laufzeit: ["Term", "1 month, renews monthly"],
     kuendigen: ["Cancellation", "any time, effective at the end of the billing period"],
     gutschein: "All prices include VAT. If you redeemed a voucher, the amount actually charged is shown on your invoice.",
@@ -71,7 +69,7 @@ export function vertragsbestaetigung({ sprache, planSlug, vertragsschlussAt, dat
           worte.datum(datumFormat(sprache, false).format(vertragsschlussAt)),
           ...preiszeile(daten, sprache),
           worte.einrichtung(betrag(EINRICHTUNG_RUFNUMMER.amountCents, sprache)),
-          worte.enthalten(plan.numberCount, plan.includedMinutes),
+          ...enthaltenzeile(daten, sprache, [worte.rufnummer(plan.numberCount)]),
           worte.laufzeit,
           worte.kuendigen,
         ],

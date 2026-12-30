@@ -7,6 +7,7 @@ import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { SLACK_WEBHOOK_ADRESSE, SLACK_WEBHOOK_GEHEIMER_TEIL, STRIPE_ALARM_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import { stripeRouteMitVerarbeitung } from "../gemeinsam/stripe-route-mit-verarbeitung.js";
 import { makePgTestStore } from "../pg-helpers.js";
+import { KONTINGENT_JE_TARIF } from "../helpers/freie-minuten.js";
 import { stripeAboAttrappe } from "../helpers/stripe-abo-attrappe.js";
 
 const FRIST = { timeout: 5000 };
@@ -15,6 +16,7 @@ const STARTER_PREIS = "price_starter_slack";
 const STRIPE_KONFIG = {
   stripeStarterPriceId: STARTER_PREIS,
   stripeBusinessPriceId: "price_business_slack",
+  minutenJeTarif: KONTINGENT_JE_TARIF,
 };
 const MELDEZEILE_VOR_MANDANT = "[Hermes] Aktivierung wartet auf Provisioning: tenant=";
 const MELDEZEILE_NACH_MANDANT = " provision=withheld:tenant_cap";

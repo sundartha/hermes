@@ -5,6 +5,7 @@ import { makePgTestStore } from "../pg-helpers.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { starteSelfServiceApp } from "../gemeinsam/self-service-app.js";
 import { planProfileFor } from "../../src/begriffe/plans.ts";
+import { KONTINGENT_JE_TARIF } from "../helpers/freie-minuten.js";
 import { fuehrtAuf, mitTarif, ZIEL } from "../helpers/rueckkehr-ziel.js";
 
 const SECRET = "bk2-checkout-secret-0123456789";
@@ -47,6 +48,7 @@ const CONFIG = {
   publicUrl: "https://test.local",
   stripeStarterPriceId: "price_starter",
   stripeBusinessPriceId: "price_business",
+  minutenJeTarif: KONTINGENT_JE_TARIF,
   stripeNumberSetupPriceId: "price_einrichtung_rufnummer",
   stripeCustomerRetryDelayMs: 0,
 };

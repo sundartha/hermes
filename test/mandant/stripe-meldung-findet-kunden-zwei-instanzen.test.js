@@ -5,6 +5,7 @@ import crypto from "node:crypto";
 import { STRIPE_ROUTEN_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import { stripeRouteMitVerarbeitung } from "../gemeinsam/stripe-route-mit-verarbeitung.js";
 import { makePgStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
+import { KONTINGENT_JE_TARIF } from "../helpers/freie-minuten.js";
 import { stripeAboAttrappe } from "../helpers/stripe-abo-attrappe.js";
 import { jetztMs } from "../../src/utils/zeitquelle.ts";
 
@@ -16,6 +17,7 @@ const STRIPE_KONFIG = Object.freeze({
   stripeWebhookSecret: STRIPE_ROUTEN_GEHEIMNIS,
   stripeStarterPriceId: STARTER_PREIS,
   stripeBusinessPriceId: "price_business_stripe_suche",
+  minutenJeTarif: KONTINGENT_JE_TARIF,
 });
 const PERIODENBEGINN = 1_893_456_000;
 const PERIODENENDE = 1_896_134_400;

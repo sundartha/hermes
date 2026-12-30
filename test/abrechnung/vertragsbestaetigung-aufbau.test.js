@@ -10,8 +10,8 @@ const HINWEIS_AUF_PDF = Object.freeze({
   en: "The instructions on withdrawal and our terms are attached to this email as a PDF. It also records that we start right away at your request.",
 });
 
-const vertragsmail = ({ sprache = "de", planSlug = "starter", preisCents = 499, abgeschlossen = MITTAG }) =>
-  VORLAGEN.vertrag({ sprache, planSlug, vertragsschlussAt: new Date(abgeschlossen), daten: { preisCents } });
+const vertragsmail = ({ sprache = "de", planSlug = "starter", preisCents = 499, minuten = 30, abgeschlossen = MITTAG }) =>
+  VORLAGEN.vertrag({ sprache, planSlug, vertragsschlussAt: new Date(abgeschlossen), daten: { preisCents, minuten } });
 
 const zeilenVorDerFusszeile = ({ text }) => {
   const zeilen = text.split("\n").filter(Boolean);
@@ -21,7 +21,7 @@ const zeilenVorDerFusszeile = ({ text }) => {
 for (const { fall, kauf, betreff, zeilen } of [
   {
     fall: "Starter auf Deutsch",
-    kauf: { sprache: "de", planSlug: "starter", preisCents: 499 },
+    kauf: { sprache: "de", planSlug: "starter", preisCents: 499, minuten: 30 },
     betreff: "Deine Bestellbestätigung für Hermes",
     zeilen: [
       "Dein Vertrag mit Hermes.",
@@ -31,7 +31,7 @@ for (const { fall, kauf, betreff, zeilen } of [
       "Vertragsschluss: 24.12.2026",
       "Preis: 4,99 € im Monat",
       "Einrichtung, einmalig: 2,00 €",
-      "Enthalten: 1 Rufnummer, 20 Gesprächsminuten im Monat",
+      "Enthalten: 1 Rufnummer, 30 Gesprächsminuten im Monat",
       "Laufzeit: 1 Monat, verlängert sich monatlich",
       "Kündigen: jederzeit zum Ende des Zeitraums",
       "Alle Preise inklusive Mehrwertsteuer. Hast du einen Gutschein eingelöst, steht der tatsächlich abgebuchte Betrag auf deiner Rechnung.",
@@ -42,7 +42,7 @@ for (const { fall, kauf, betreff, zeilen } of [
   },
   {
     fall: "Pro auf Deutsch",
-    kauf: { sprache: "de", planSlug: "business", preisCents: 1999 },
+    kauf: { sprache: "de", planSlug: "business", preisCents: 1999, minuten: 120 },
     betreff: "Deine Bestellbestätigung für Hermes",
     zeilen: [
       "Dein Vertrag mit Hermes.",
@@ -52,7 +52,7 @@ for (const { fall, kauf, betreff, zeilen } of [
       "Vertragsschluss: 24.12.2026",
       "Preis: 19,99 € im Monat",
       "Einrichtung, einmalig: 2,00 €",
-      "Enthalten: 1 Rufnummer, 100 Gesprächsminuten im Monat",
+      "Enthalten: 1 Rufnummer, 120 Gesprächsminuten im Monat",
       "Laufzeit: 1 Monat, verlängert sich monatlich",
       "Kündigen: jederzeit zum Ende des Zeitraums",
       "Alle Preise inklusive Mehrwertsteuer. Hast du einen Gutschein eingelöst, steht der tatsächlich abgebuchte Betrag auf deiner Rechnung.",
@@ -63,7 +63,7 @@ for (const { fall, kauf, betreff, zeilen } of [
   },
   {
     fall: "Starter auf Englisch",
-    kauf: { sprache: "en", planSlug: "starter", preisCents: 499 },
+    kauf: { sprache: "en", planSlug: "starter", preisCents: 499, minuten: 30 },
     betreff: "Your Hermes order confirmation",
     zeilen: [
       "Your Hermes contract.",
@@ -73,7 +73,7 @@ for (const { fall, kauf, betreff, zeilen } of [
       "Date of contract: 24 Dec 2026",
       "Price: €4.99 per month",
       "Set-up, one-off: €2.00",
-      "Included: 1 phone number, 20 call minutes per month",
+      "Included: 1 phone number, 30 call minutes per month",
       "Term: 1 month, renews monthly",
       "Cancellation: any time, effective at the end of the billing period",
       "All prices include VAT. If you redeemed a voucher, the amount actually charged is shown on your invoice.",
@@ -84,7 +84,7 @@ for (const { fall, kauf, betreff, zeilen } of [
   },
   {
     fall: "Pro auf Englisch",
-    kauf: { sprache: "en", planSlug: "business", preisCents: 1999 },
+    kauf: { sprache: "en", planSlug: "business", preisCents: 1999, minuten: 120 },
     betreff: "Your Hermes order confirmation",
     zeilen: [
       "Your Hermes contract.",
@@ -94,7 +94,7 @@ for (const { fall, kauf, betreff, zeilen } of [
       "Date of contract: 24 Dec 2026",
       "Price: €19.99 per month",
       "Set-up, one-off: €2.00",
-      "Included: 1 phone number, 100 call minutes per month",
+      "Included: 1 phone number, 120 call minutes per month",
       "Term: 1 month, renews monthly",
       "Cancellation: any time, effective at the end of the billing period",
       "All prices include VAT. If you redeemed a voucher, the amount actually charged is shown on your invoice.",
@@ -108,6 +108,19 @@ for (const { fall, kauf, betreff, zeilen } of [
     const mail = vertragsmail(kauf);
     assert.equal(mail.subject, betreff);
     assert.deepEqual(zeilenVorDerFusszeile(mail), zeilen);
+  });
+}
+
+for (const { tarif, planSlug, preisCents, minuten, deutsch, englisch } of [
+  { tarif: "Starter für 7,99 €", planSlug: "starter", preisCents: 799, minuten: 20, deutsch: "Enthalten: 1 Rufnummer, 20 Gesprächsminuten im Monat", englisch: "Included: 1 phone number, 20 call minutes per month" },
+  { tarif: "Starter für 9,99 €", planSlug: "starter", preisCents: 999, minuten: 25, deutsch: "Enthalten: 1 Rufnummer, 25 Gesprächsminuten im Monat", englisch: "Included: 1 phone number, 25 call minutes per month" },
+  { tarif: "Plus für 14,99 €", planSlug: "plus", preisCents: 1499, minuten: 50, deutsch: "Enthalten: 1 Rufnummer, 50 Gesprächsminuten im Monat", englisch: "Included: 1 phone number, 50 call minutes per month" },
+  { tarif: "Plus für 19,99 €", planSlug: "plus", preisCents: 1999, minuten: 60, deutsch: "Enthalten: 1 Rufnummer, 60 Gesprächsminuten im Monat", englisch: "Included: 1 phone number, 60 call minutes per month" },
+  { tarif: "Pro für 27,99 €", planSlug: "business", preisCents: 2799, minuten: 100, deutsch: "Enthalten: 1 Rufnummer, 100 Gesprächsminuten im Monat", englisch: "Included: 1 phone number, 100 call minutes per month" },
+]) {
+  test(`${tarif}: die Vertragsbestätigung nennt auf Deutsch und Englisch die ${minuten} Minuten, die zu diesem Preis gehören`, () => {
+    const enthalten = ["de", "en"].map((sprache) => vertragsmail({ sprache, planSlug, preisCents, minuten }).text.split("\n").filter((text) => /^(Enthalten|Included):/.test(text)));
+    assert.deepEqual(enthalten, [[deutsch], [englisch]]);
   });
 }
 

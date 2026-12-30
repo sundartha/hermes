@@ -90,7 +90,7 @@ for (const { anlass, daten, zeilen } of [
       "Tarif: Hermes Pro",
       "Vertragsschluss: 24.12.2026",
       "Einrichtung, einmalig: 2,00 €",
-      "Enthalten: 1 Rufnummer, 100 Gesprächsminuten im Monat",
+      "Enthalten: 1 Rufnummer",
       "Laufzeit: 1 Monat, verlängert sich monatlich",
       "Kündigen: jederzeit zum Ende des Zeitraums",
     ],
@@ -98,7 +98,7 @@ for (const { anlass, daten, zeilen } of [
   {
     anlass: "tarifwechsel",
     daten: { alterTarif: "starter" },
-    zeilen: ["Bisher: Hermes Starter", "Jetzt: Hermes Pro", "Enthalten: 100 Gesprächsminuten im Monat"],
+    zeilen: ["Bisher: Hermes Starter", "Jetzt: Hermes Pro"],
   },
   {
     anlass: "ruecknahme",
@@ -106,7 +106,7 @@ for (const { anlass, daten, zeilen } of [
     zeilen: ["Tarif: Hermes Pro", "Nächste Abbuchung: 24.01.2027"],
   },
 ]) {
-  test(`Mail „${anlass}“, vorgemerkt bevor Hermes den Preis des Abos mitschrieb: sie nennt keinen Preis, alle anderen Angaben bleiben`, () => {
+  test(`Mail „${anlass}“, vorgemerkt bevor Hermes Preis und Minuten des Abos mitschrieb: sie nennt keines von beiden, alle anderen Angaben bleiben`, () => {
     const mail = VORLAGEN[anlass]({
       id: "1",
       anlass,
@@ -122,5 +122,17 @@ for (const { anlass, daten, zeilen } of [
       html: null,
     });
     assert.deepEqual(datenDerMail(mail), zeilen);
+  });
+}
+
+for (const { anlass, sprache, daten, zeilen } of [
+  { anlass: "vertrag", sprache: "de", daten: { preisCents: 999 }, zeilen: ["Preis: 9,99 € im Monat", "Enthalten: 1 Rufnummer"] },
+  { anlass: "vertrag", sprache: "en", daten: { preisCents: 999 }, zeilen: ["Price: €9.99 per month", "Included: 1 phone number"] },
+  { anlass: "tarifwechsel", sprache: "de", daten: { alterTarif: "business", preisCents: 999 }, zeilen: ["Preis: 9,99 € im Monat"] },
+  { anlass: "tarifwechsel", sprache: "en", daten: { alterTarif: "business", preisCents: 999 }, zeilen: ["Price: €9.99 per month"] },
+]) {
+  test(`Mail „${anlass}“ (${sprache}), vorgemerkt mit Preis, aber bevor Hermes die Minuten des Abos mitschrieb: sie nennt den Preis und keine Minutenzahl`, () => {
+    const { text } = VORLAGEN[anlass]({ sprache, planSlug: "starter", vertragsschlussAt: new Date("2026-12-24T10:00:00.000Z"), daten });
+    assert.deepEqual(text.split("\n").filter((zeile) => /^(Preis|Price|Enthalten|Included):/.test(zeile)), zeilen);
   });
 }
