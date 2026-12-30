@@ -2,16 +2,29 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } fr
 import { join } from "node:path";
 import { env } from "node:process";
 import { pathToFileURL } from "node:url";
+import { isDeepStrictEqual } from "node:util";
 
 import { beschreibeRufnummern, beschreibeWartezeit, ungueltigText, warneUngueltig } from "./ansturm-ergebnis.mjs";
+import { beurteileAnsturm } from "./ansturm-urteil.mjs";
+import { ladeFruehereErgebnisse, vergleichDerCommits } from "./artefakte.mjs";
 import { alsText, tabelle } from "./markdown.mjs";
+import { aufZehntel } from "./messwert.mjs";
 import { starteAlsProgramm } from "./nachbau.mjs";
 
 const ANZAHL_DURCHGAENGE = 5;
 const DURCHGAENGE = [...Array(ANZAHL_DURCHGAENGE).keys()].map((stelle) => stelle + 1);
 const MINDESTENS_GUELTIG = 3;
-const ZEHNTEL = 10;
 const JSON_EINRUECKUNG = 2;
+const ARTEFAKT = "lasttest-ansturm";
+const LAUF_DATEI = "lauf.json";
+const MASSSTAB_ZWEIG = "master";
+const HOECHSTENS_GELADEN = 30;
+const HOECHSTENS_GEZAEHLT = 5;
+const FRIST_STANDARD_MS = 300_000;
+const FRIST_MS = Number(env.VERLAUF_FRIST_MS ?? FRIST_STANDARD_MS);
+const FAST_NIEMAND_ANTEIL = 0.05;
+const FAST_NIEMAND = "In dieser Größe kommt fast niemand an, eine Verschlechterung ist kaum messbar.";
+const NOCH_KEIN_VERGLEICH = `Noch kein Vergleich: Unter den letzten ${HOECHSTENS_GELADEN} Läufen von ${MASSSTAB_ZWEIG} ist kein gültiger mit gleicher Größe und gleicher Zahl der Käufer.`;
 const NICHTS_ABGELEGT = "hat nichts abgelegt";
 const OHNE_WERT = "–";
 const SPALTEN = ["Durchgang", "Angekommen", "Wartezeit nach dem Bezahlen", "Rufnummern", "Ergebnis"];
@@ -26,7 +39,7 @@ export function fasseDurchgaengeZusammen(durchgaenge) {
   const summe = angekommen.reduce((gesamt, anzahl) => gesamt + anzahl, 0);
   return {
     gueltig: true,
-    durchschnitt: Math.round((summe / angekommen.length) * ZEHNTEL) / ZEHNTEL,
+    durchschnitt: aufZehntel(summe / angekommen.length),
     abstand: Math.max(...angekommen) - Math.min(...angekommen),
   };
 }
@@ -58,17 +71,66 @@ function beschreibeLauf({ gueltig, grund, kaeufer, durchschnitt, abstand, durchg
   return `${gueltig ? ankunft : ungueltigText(grund)}\n\n${tabelle(SPALTEN, durchgaenge.map(zeileFuer))}\n`;
 }
 
-function main([ergebnisse, ablage]) {
+function leseWennVergleichbar(ordner, { groesse, kaeufer }) {
+  const text = leseText(join(ordner, LAUF_DATEI));
+  if (!text) return undefined;
+  const lauf = JSON.parse(text);
+  return lauf.gueltig && lauf.kaeufer === kaeufer && isDeepStrictEqual(lauf.groesse, groesse) ? lauf : undefined;
+}
+
+function beschreibeUrteil(dieser, { rot, letzter, schwankung }) {
+  if (letzter === undefined) return NOCH_KEIN_VERGLEICH;
+  const [jetzt, zuvor] = [dieser, letzter].map(({ durchschnitt }) => EINE_NACHKOMMASTELLE.format(durchschnitt));
+  return [
+    `${rot ? "Schlechter als zuvor" : "Nicht schlechter als zuvor"}: Im Durchschnitt kamen ${jetzt} Käufer an, im letzten vergleichbaren Lauf ${zuvor}.`,
+    `Die übliche Schwankung liegt bei ${schwankung} Käufern.`,
+    ...(letzter.durchschnitt < letzter.kaeufer * FAST_NIEMAND_ANTEIL ? [FAST_NIEMAND] : []),
+    `${vergleichDerCommits(letzter.commit, dieser.commit)}.`,
+  ].join(" ");
+}
+
+async function vergleiche(dieser) {
+  try {
+    const fruehere = await ladeFruehereErgebnisse(ARTEFAKT, {
+      zweig: MASSSTAB_ZWEIG,
+      hoechstensGeladen: HOECHSTENS_GELADEN,
+      hoechstensGezaehlt: HOECHSTENS_GEZAEHLT,
+      fristMs: FRIST_MS,
+      leseWennGezaehlt: (ordner) => leseWennVergleichbar(ordner, dieser),
+    });
+    const urteil = beurteileAnsturm({ dieser, fruehere });
+    return { rot: urteil.rot, text: beschreibeUrteil(dieser, urteil) };
+  } catch (fehler) {
+    return { rot: true, text: `Der Vergleich mit früheren Läufen fehlt: ${alsText(fehler.message)}` };
+  }
+}
+
+function schreibeAufDieSeite(text) {
+  console.log(text);
+  if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, text);
+}
+
+function gruendeOhneErgebnis({ durchgaenge }) {
+  const gescheitert = durchgaenge.filter(({ ohneErgebnis }) => ohneErgebnis !== undefined);
+  if (gescheitert.length === 0) return [];
+  return [`Ohne Ergebnis: ${gescheitert.map(({ durchgang, ohneErgebnis }) => `Durchgang ${durchgang} (${ohneErgebnis})`).join(", ")}`];
+}
+
+async function main([ergebnisse, ablage]) {
   if (!ergebnisse || !ablage) throw new Error(AUFRUF);
   const lauf = fasseLaufZusammen(DURCHGAENGE.map((durchgang) => leseDurchgang(ergebnisse, durchgang)));
   mkdirSync(ablage, { recursive: true });
-  writeFileSync(join(ablage, "lauf.json"), `${JSON.stringify(lauf, null, JSON_EINRUECKUNG)}\n`);
-  const seite = beschreibeLauf(lauf);
-  console.log(seite);
-  if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, seite);
-  if (!lauf.gueltig) console.log(warneUngueltig(lauf.grund));
-  const gescheitert = lauf.durchgaenge.filter(({ ohneErgebnis }) => ohneErgebnis !== undefined);
-  if (gescheitert.length > 0) throw new Error(`Ohne Ergebnis: ${gescheitert.map(({ durchgang, ohneErgebnis }) => `Durchgang ${durchgang} (${ohneErgebnis})`).join(", ")}`);
+  writeFileSync(join(ablage, LAUF_DATEI), `${JSON.stringify(lauf, null, JSON_EINRUECKUNG)}\n`);
+  schreibeAufDieSeite(beschreibeLauf(lauf));
+  const rotWegen = gruendeOhneErgebnis(lauf);
+  if (lauf.gueltig) {
+    const { rot, text } = await vergleiche(lauf);
+    schreibeAufDieSeite(`\n${text}\n`);
+    if (rot) rotWegen.push(text);
+  } else {
+    console.log(warneUngueltig(lauf.grund));
+  }
+  if (rotWegen.length > 0) throw new Error(rotWegen.join("\n"));
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) await starteAlsProgramm("Zusammenfassung des Ansturms", main);

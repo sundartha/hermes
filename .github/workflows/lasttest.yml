@@ -169,6 +169,9 @@ jobs:
     if: ${{ !cancelled() && needs.groesse.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -187,7 +190,9 @@ jobs:
           path: lasttest-ergebnisse
           merge-multiple: true
 
-      - name: Durchschnitt und Durchgänge auf die Seite des Laufs schreiben
+      - name: Durchschnitt, Durchgänge und Vergleich mit früheren Läufen auf die Seite des Laufs schreiben
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: node scripts/last/ansturm-lauf.mjs lasttest-ergebnisse lasttest-lauf
 
       - name: Gemeinsames Ergebnis ablegen
