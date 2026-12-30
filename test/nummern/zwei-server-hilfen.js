@@ -23,8 +23,9 @@ export const NUMMERN = "SELECT id, status FROM number";
 export const AUFTRAEGE = "SELECT id, number_id FROM provisioning_job";
 export const ABO_LESEN = /^\s*SELECT[\s\S]*\babo_zustand\b[\s\S]*FROM tenant\b/;
 const LIEST_KUNDEN = /^\s*(?:SELECT|WITH)\b[\s\S]*\b(?:FROM|JOIN)\s+tenant\b/i;
+const NUMMER_ANLEGEN = /^\s*INSERT INTO number\b/;
 const ANGEHALTENE_SCHREIBWEGE = [
-  ["vorNummernanlage", /^\s*INSERT INTO number\b/],
+  ["vorNummernanlage", NUMMER_ANLEGEN],
   ["vorKaufanspruch", /^\s*UPDATE number\b[\s\S]*\bkauf_anspruch_bis = now\(\) \+/],
 ];
 export const ABO_BEENDEN = "UPDATE tenant SET abo_zustand = 'beendet', status = 'suspended', suspended_at = now(), stand = stand + 1;";
@@ -162,7 +163,7 @@ const abgleiche = (store, orchestrator) => ({
 
 function abfrageMitEingriffen(db) {
   const stoerung = { bei: null, warteschlange: false };
-  const eingriff = { vorNummernanlage: null, beiAnkunft: null, beimLesenDesAbos: null, vorKaufanspruch: null };
+  const eingriff = { vorNummernanlage: null, nachNummernanlage: null, beiAnkunft: null, beimLesenDesAbos: null, vorKaufanspruch: null };
   const query = async (text, werte) => {
     for (const [name, muster] of ANGEHALTENE_SCHREIBWEGE) {
       if (!muster.test(text)) continue;
@@ -176,7 +177,9 @@ function abfrageMitEingriffen(db) {
       eingreifen?.();
     }
     if (stoerung.bei?.test(text)) throw new Error("Datenbank antwortet nicht");
-    return db.query(text, werte);
+    const ergebnis = await db.query(text, werte);
+    if (NUMMER_ANLEGEN.test(text)) eingriff.nachNummernanlage?.();
+    return ergebnis;
   };
   return { stoerung, eingriff, query };
 }
@@ -203,13 +206,15 @@ function kundenLesungenBeobachten(db) {
 function nummernanlageAnhalten(eingriff) {
   const { promise: erreicht, resolve: melden } = Promise.withResolvers();
   const { promise: frei, resolve: weiter } = Promise.withResolvers();
+  const { promise: geschrieben, resolve: schreibenMelden } = Promise.withResolvers();
   Object.assign(eingriff, {
     vorNummernanlage: () => {
       melden();
       return frei;
     },
+    nachNummernanlage: schreibenMelden,
   });
-  return { erreicht, weiter };
+  return { erreicht, weiter, geschrieben };
 }
 
 export async function aufbau(t, { provisioningEnabled = true, mitMiete = false, mitElevenlabs = false } = {}) {

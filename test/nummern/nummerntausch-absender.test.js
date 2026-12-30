@@ -197,8 +197,9 @@ test("Kriterium 7: wechselt der Monat bei zwei aktiven Nummern, entsteht genau e
   assert.equal((await monatsbelegeVon(MANDANT_UNGEBUCHT)).length, 1);
 });
 
-test("Kriterium 6: ohne aktive Ersatznummer bleibt die alte Nummer der Absender und die aktive Nummer im Dashboard", async () => {
+test("Kriterium 6: ohne aktive Ersatznummer bleibt die alte Nummer der Absender und die aktive Nummer im Dashboard", async (t) => {
   const { alt, ersatz } = await paarVon(BETREIBER);
+  t.after(() => nummerAendern(ersatz, { status: "active" }));
   await nummerAendern(ersatz, { status: "failed" });
 
   assert.equal(await aktiveNummerImDashboard(), alt.e164);

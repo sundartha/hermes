@@ -35,11 +35,19 @@ export function schreibeDateien(ordner, dateien) {
   }
 }
 
-function hermesAuschecken(ziel) {
-  cpSync(join(WURZEL, "tools"), join(ziel, "tools"), { recursive: true });
+export function sparseErlaubt(checkout, pfad) {
+  const sparse = checkout.with?.["sparse-checkout"];
+  if (sparse === undefined) return true;
+  const zeilen = String(sparse).split("\n");
+  const eintraege = zeilen.map((zeile) => zeile.trim().replace(/\/$/, "")).filter((zeile) => zeile !== "");
+  return eintraege.some((eintrag) => pfad === eintrag || pfad.startsWith(`${eintrag}/`));
+}
+
+function hermesAuschecken(checkout, ziel) {
   cpSync(join(WURZEL, "package.json"), join(ziel, "package.json"));
-  mkdirSync(join(ziel, ".github/workflows"), { recursive: true });
-  cpSync(join(WURZEL, ".github/workflows/ci.yml"), join(ziel, ".github/workflows/ci.yml"));
+  for (const pfad of ["tools", ".github/workflows/ci.yml"]) {
+    if (sparseErlaubt(checkout, pfad)) cpSync(join(WURZEL, pfad), join(ziel, pfad), { recursive: true });
+  }
 }
 
 function grundUmgebung(platz) {
@@ -54,7 +62,7 @@ function ausgabenAus(datei) {
 
 async function schrittAusfuehren(schritt, { kontext, platz, workflowUmgebung, zusatzUmgebung }) {
   if (schritt.run === undefined) {
-    if (istHermesCheckout(schritt)) hermesAuschecken(join(platz.arbeit, String(schritt.with?.path ?? "")));
+    if (istHermesCheckout(schritt)) hermesAuschecken(schritt, join(platz.arbeit, String(schritt.with?.path ?? "")));
     return { status: 0, ausgabe: "", outputs: {} };
   }
   const ausgabeDatei = mkdtempSync(join(platz.ordner, "ausgabe-")) + "/ausgabe";

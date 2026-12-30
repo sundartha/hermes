@@ -7,6 +7,7 @@ import {
   WAITING_FOR_CALL, account, answerPhoneWith, answerStateWith, assertTranslated, callerSeen, clickLanguage, comeBackAfterAMinute, dialLinks, json,
   linkIsShown, lookWhen, noConnection, openPage, phoneRequests, serverError, signedOut, startAccountSite, stopAccountSite, textIsShown, withTab,
 } from "./neuer-kundenbereich-im-browser.js";
+import { ZEITGRENZE_MS } from "./neuer-kundenbereich-nach-kauf.js";
 
 const CONNECT = "Mein Handy verbinden";
 const YES = "Ja, das bin ich";
@@ -51,9 +52,9 @@ const CONNECT_IN_CARD = "Verbinden";
 const HTTP_OK = 200;
 const HTTP_CONFLICT = 409;
 const HTTP_UNAVAILABLE = 503;
-const SHORT_WAIT_MS = 400;
 const LONGEST_WAIT_MS = 5000;
 const CHECK_EVERY_MS = 25;
+const PHONE_REQUESTS = /\/private-number\//;
 
 const storageDown = () => json(HTTP_UNAVAILABLE, { error: "private_number_not_saved" });
 const notConfirmed = () => json(HTTP_CONFLICT, { error: "private_number_not_confirmed" });
@@ -120,9 +121,9 @@ async function assertPhoneRow(tab, { says, button, not = [] }) {
   for (const text of not) assert.ok(!row.includes(text), `In der Karte steht noch „${text}“ (gesehen: ${row})`);
 }
 
-async function withCustomer({ phone = () => ({}), size, lang, userAgent, beforeScripts = [], openWindow = true, ...options }, check) {
+async function withCustomer({ phone = () => ({}), size, lang, userAgent, beforeScripts = [], testuhr, openWindow = true, ...options }, check) {
   const server = customer(options);
-  await withTab({ size, lang, userAgent, reply: server.state, beforeScripts: [TAB_AND_CLOCK, ...beforeScripts] }, async (tab) => {
+  await withTab({ size, lang, userAgent, testuhr, reply: server.state, beforeScripts: [TAB_AND_CLOCK, ...beforeScripts] }, async (tab) => {
     answerPhoneWith({ ...server.phone, ...phone(server) });
     await openPage(tab);
     if (openWindow) await openPhoneWindow(tab);
@@ -534,16 +535,17 @@ function failureTests() {
   }
 
   for (const { action, label, options, after: viewAfter } of [START_CONNECTING, CONFIRM_NUMBER, REMOVE_NUMBER]) {
-    test(`Solange der Server auf „${label}“ nicht geantwortet hat, löst kein weiterer Klick etwas aus`, async () => {
-      let answer;
-      const answered = new Promise((resolve) => { answer = resolve; });
-      const slowly = ({ phone }) => ({ [action]: (sent) => answered.then(() => phone[action](sent)) });
-      await withCustomer({ ...options, phone: slowly }, async (tab) => {
+    test(`Solange der Server auf „${label}“ nicht geantwortet hat, löst kein weiterer Klick etwas aus`, { timeout: ZEITGRENZE_MS }, async () => {
+      await withCustomer({ ...options, testuhr: true }, async (tab) => {
+        const unanswered = tab.hold(PHONE_REQUESTS);
         await press(tab, label);
-        await untilRequested(1);
+        await tab.ruhe();
+        assert.equal(unanswered.count(), 1, `„${label}“ schickt nicht genau einen Auftrag`);
+
         await tab.evaluate(CLICK_EVERY_BUTTON);
-        await pause(SHORT_WAIT_MS);
-        answer();
+        await tab.ruhe();
+        unanswered.release();
+        await tab.ruhe();
         await showsExactly(tab, viewAfter);
         assert.deepEqual(phoneRequests().map((request) => request.action), [action]);
       });
