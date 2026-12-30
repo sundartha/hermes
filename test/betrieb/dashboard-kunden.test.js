@@ -120,7 +120,21 @@ test("„Warum Aufträge kein Ergebnis hatten“ zeigt für die letzte Woche jed
   );
 });
 
-for (const titel of [HAEUFIGKEIT, HAEUFIGKEIT_NACH_RICHTUNG, GELINGEN, GRUENDE]) {
+const NACHFASSEN = "Erneut angerufen binnen 24 Stunden";
+
+const nachfassenMeldet = (instanz) => {
+  const summe = summenVon(instanz, "nachfassen");
+  return [...gelingenMeldet(instanz), ...summe("2027-01-18", ["gesamt", "gesamt"], [1, 4]), ...summe("2027-01-25", ["gesamt", "gesamt"], [6, 60])];
+};
+
+test("„Erneut angerufen binnen 24 Stunden“ zeigt je Woche 25 % bei einem von vier Anrufen, daneben beide Anzahlen, die neueste Woche oben, und zählt bei zwei Servern nichts doppelt", async () => {
+  assert.deepEqual(await zeige(NACHFASSEN, { umgebung: "Produktion", reihen: [...nachfassenMeldet("a"), ...nachfassenMeldet("b")] }), [
+    { "Woche ab": "2027-01-25", Anteil: "10 %", "Erneut angerufen": 6, "Ausgehende Anrufe mit Ergebnis": 60 },
+    { "Woche ab": "2027-01-18", Anteil: "25 %", "Erneut angerufen": 1, "Ausgehende Anrufe mit Ergebnis": 4 },
+  ]);
+});
+
+for (const titel of [HAEUFIGKEIT, HAEUFIGKEIT_NACH_RICHTUNG, GELINGEN, GRUENDE, NACHFASSEN]) {
   test(`Hat noch keine Woche einen Wert, bleibt „${titel}“ leer`, async () => {
     assert.deepEqual(await zeige(titel, { umgebung: "Produktion", reihen: [] }), []);
   });

@@ -30,9 +30,16 @@ export function offeneWochen({ zaehlbeginn, jetzt, aufbewahrungTage, erledigt }:
   }).filter(({ beginn }) => beginn.getTime() >= anrufeAbMs && !erledigt.includes(utcTag(beginn)));
 }
 
-export function istReif({ ende, jetzt, offeneAnrufe }: { ende: Date; jetzt: Date; offeneAnrufe: number }): boolean {
+interface Reifelage {
+  ende: Date;
+  jetzt: Date;
+  offeneAnrufe: number;
+  fruehestensNachStunden?: number | undefined;
+}
+
+export function istReif({ ende, jetzt, offeneAnrufe, fruehestensNachStunden = FRUEHESTENS_NACH_STUNDEN }: Reifelage): boolean {
   const seitEndeMs = jetzt.getTime() - ende.getTime();
-  if (seitEndeMs < FRUEHESTENS_NACH_STUNDEN * MS_PER_HOUR) return false;
+  if (seitEndeMs < fruehestensNachStunden * MS_PER_HOUR) return false;
   return offeneAnrufe === 0 || seitEndeMs >= SPAETESTENS_NACH_STUNDEN * MS_PER_HOUR;
 }
 
