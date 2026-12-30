@@ -59,6 +59,13 @@ export async function leseRenderDienst(zugang) {
   return daten;
 }
 
+export async function leseWertAmDienst(zugang, name) {
+  const { status, daten } = await renderZugang({ ...zugang, serviceId: STAGING_DIENST }).wertLesen(name);
+  if (status === HTTP_UNBEKANNT) return undefined;
+  if (status !== HTTP_OK || typeof daten?.value !== "string") renderNichtLesbar(status, `den Wert ${name}`);
+  return daten.value;
+}
+
 export function pruefeAutoDeployAus(daten) {
   if (daten.autoDeployTrigger !== "off") {
     abbruch("autodeploy_an", "Bei hermes-staging Auto-Deploy in Render abschalten, sonst wechselt der Stand mitten im Lauf.");
