@@ -75,8 +75,10 @@ const GELINGEN = "Ausgehende Aufträge mit Ergebnis";
 const GRUENDE = "Warum Aufträge kein Ergebnis hatten";
 
 const GRUND_IM_DASHBOARD = [
-  { grund: "no-answer", text: "Keine Antwort", auftraege: 50, anteil: "25 %" },
+  { grund: "no-answer", text: "Keine Antwort", auftraege: 30, anteil: "15 %" },
   { grund: "mailbox", text: "Mailbox", auftraege: 20, anteil: "10 %" },
+  { grund: "provider-error", text: "Fehler beim Sprachdienst", auftraege: 16, anteil: "8 %" },
+  { grund: "content-guardrail", text: "Von der Inhaltsprüfung beendet", auftraege: 15, anteil: "7.5 %" },
   { grund: "busy", text: "Besetzt", auftraege: 14, anteil: "7 %" },
   { grund: "canceled", text: "Abgebrochen", auftraege: 13, anteil: "6.5 %" },
   { grund: "failed", text: "Fehlgeschlagen", auftraege: 12, anteil: "6 %" },
@@ -89,6 +91,8 @@ const GRUND_IM_DASHBOARD = [
   { grund: "unklar", text: "Unklar, wer dran war", auftraege: 5, anteil: "2.5 %" },
   { grund: "sonstige", text: "Nicht abgehoben, Grund unbekannt", auftraege: 4, anteil: "2 %" },
   { grund: "andere", text: "Andere", auftraege: 3, anteil: "1.5 %" },
+  { grund: "max-duration-cap", text: "Höchstdauer erreicht", auftraege: 2, anteil: "1 %" },
+  { grund: "budget-exhausted", text: "Minuten aufgebraucht", auftraege: 1, anteil: "0.5 %" },
 ];
 
 const gelingenMeldet = (instanz) => {
@@ -96,7 +100,7 @@ const gelingenMeldet = (instanz) => {
   return [
     ...haeufigkeitMeldet(instanz),
     ...summe("2027-01-18", ["gesamt", "gesamt"], [6, 10]),
-    ...summe("2027-01-25", ["gesamt", "gesamt"], [28, 200]),
+    ...summe("2027-01-25", ["gesamt", "gesamt"], [14, 200]),
     ...GRUND_IM_DASHBOARD.toReversed().flatMap(({ grund, auftraege }) => summe("2027-01-25", ["grund", grund], [auftraege, 200])),
   ];
 };
@@ -104,7 +108,7 @@ const GELINGEN_VON_ZWEI_SERVERN = { umgebung: "Produktion", reihen: [...gelingen
 
 test("„Ausgehende Aufträge mit Ergebnis“ zeigt je Woche 60 % bei sechs von zehn Aufträgen, daneben beide Anzahlen, die neueste Woche oben, und zählt bei zwei Servern nichts doppelt", async () => {
   assert.deepEqual(await zeige(GELINGEN, GELINGEN_VON_ZWEI_SERVERN), [
-    { "Woche ab": "2027-01-25", Anteil: "14 %", "Aufträge mit Ergebnis": 28, "Alle Aufträge": 200 },
+    { "Woche ab": "2027-01-25", Anteil: "7 %", "Aufträge mit Ergebnis": 14, "Alle Aufträge": 200 },
     { "Woche ab": "2027-01-18", Anteil: "60 %", "Aufträge mit Ergebnis": 6, "Alle Aufträge": 10 },
   ]);
 });

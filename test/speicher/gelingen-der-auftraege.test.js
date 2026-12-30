@@ -48,6 +48,7 @@ test("Haben sechs von zehn ausgehenden Aufträgen ein Ergebnis, hält Hermes 6 z
 });
 
 const OHNE_ZUSAMMENFASSUNG = { zusammenfassung: null };
+const ABGEHOBEN_ABGEBROCHEN = { status: "failed", ergebnis: null, auswertung: null, ...OHNE_ZUSAMMENFASSUNG };
 const GRUENDE = [
   { auftrag: "bei dem besetzt war,", angaben: { ...NICHT_ABGEHOBEN, fehlergrund: "busy" }, grund: "busy" },
   { auftrag: "bei dem niemand abhob,", angaben: { ...NICHT_ABGEHOBEN, fehlergrund: "no-answer" }, grund: "no-answer" },
@@ -64,6 +65,16 @@ const GRUENDE = [
   { auftrag: "der nach dem Abheben gar nicht ausgewertet wurde,", angaben: { ergebnis: null, ...OHNE_ZUSAMMENFASSUNG }, grund: "ohne_zusammenfassung" },
   { auftrag: "bei dem trotz Zusammenfassung unklar ist, wer dran war,", angaben: { ergebnis: { reached: null } }, grund: "unklar" },
   { auftrag: "der eine Zusammenfassung, aber kein Ergebnis hat,", angaben: { ergebnis: null }, grund: "unklar" },
+  { auftrag: "bei dem der Sprachdienst nach dem Abheben ausfiel,", angaben: { ...ABGEHOBEN_ABGEBROCHEN, fehlergrund: "provider-error" }, grund: "provider-error" },
+  { auftrag: "den die Inhaltsprüfung nach dem Abheben beendete,", angaben: { ...ABGEHOBEN_ABGEBROCHEN, fehlergrund: "content-guardrail" }, grund: "content-guardrail" },
+  { auftrag: "der nach dem Abheben die Höchstdauer erreichte,", angaben: { ...ABGEHOBEN_ABGEBROCHEN, status: "completed", fehlergrund: "max-duration-cap" }, grund: "max-duration-cap" },
+  { auftrag: "bei dem nach dem Abheben die Minuten aufgebraucht waren,", angaben: { ...ABGEHOBEN_ABGEBROCHEN, status: "completed", fehlergrund: "budget-exhausted" }, grund: "budget-exhausted" },
+  { auftrag: "dessen Ausgang nach dem Abheben nicht mehr zu erfahren war,", angaben: { ...ABGEHOBEN_ABGEBROCHEN, fehlergrund: "result-unknown:poll-timeout" }, grund: "result-unknown" },
+  { auftrag: "den der Kunde nach dem Abheben abbrach,", angaben: { ...ABGEHOBEN_ABGEBROCHEN, status: "cancelled" }, grund: "canceled" },
+  { auftrag: "der die Höchstdauer erreichte und trotz Zusammenfassung offen lässt, wer dran war,", angaben: { ergebnis: { reached: null }, fehlergrund: "max-duration-cap" }, grund: "max-duration-cap" },
+  { auftrag: "der nach dem Abheben mit einer unbekannten Angabe und ohne Zusammenfassung endete,", angaben: { ...ABGEHOBEN_ABGEBROCHEN, fehlergrund: "neue-angabe:invite-999" }, grund: "ohne_zusammenfassung" },
+  { auftrag: "der auf einer Mailbox die Höchstdauer erreichte,", angaben: { ...MAILBOX, fehlergrund: "max-duration-cap" }, grund: "mailbox" },
+  { auftrag: "bei dem niemand sprach, bis die Höchstdauer erreicht war,", angaben: { ergebnis: { reached: "nobody" }, fehlergrund: "max-duration-cap" }, grund: "niemand" },
 ];
 
 for (const { auftrag, angaben, grund } of GRUENDE) {
@@ -81,6 +92,15 @@ test("Aufträge mit Ergebnis und eingehende Anrufe ohne Ergebnis bekommen keinen
   await legeKundenAn(kundennummern(10));
   await jederTelefoniert(kundennummern(10), "ergebnis");
   await jederTelefoniert(kundennummern(10), "eingehend", EINGEHEND_OHNE_ERGEBNIS);
+
+  await hermes.laufAm(MITTWOCH_DANACH);
+
+  assert.deepEqual(await gelingenUeberall(t), inTabelleUndExport("2027-01-04 gesamt gesamt: 10 zu 10"));
+});
+
+test("Ein Auftrag mit Ergebnis bekommt auch dann keinen Grund, wenn das Gespräch an der Höchstdauer endete", ZEITGRENZE, async (t) => {
+  await legeKundenAn(kundennummern(10));
+  await jederTelefoniert(kundennummern(10), "ergebnis", { fehlergrund: "max-duration-cap" });
 
   await hermes.laufAm(MITTWOCH_DANACH);
 
