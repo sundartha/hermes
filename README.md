@@ -90,9 +90,17 @@ Prüft automatisch: Konfiguration und eingestellter KI-Anbieter (eine kleine, ko
 
 ### 3c. Tests
 
+Die Tests brauchen ein laufendes Postgres 16, seine Adresse steht in `HERMES_TEST_POSTGRES_URL`. Jede Testdatenbank entsteht dort. Mit Docker:
+
 ```bash
+docker run --detach --name hermes-test-postgres --publish 127.0.0.1:5432:5432 \
+  --env POSTGRES_HOST_AUTH_METHOD=trust postgres:16 \
+  -c shared_preload_libraries=pg_stat_statements -c pg_stat_statements.track=none -c fsync=off
+export HERMES_TEST_POSTGRES_URL=postgres://postgres@127.0.0.1:5432/postgres
 npm test          # Regressionsschutz, muss gruen sein
 ```
+
+Der Server läuft ohne Passwort und ist deshalb nur an `127.0.0.1` gebunden. Ein ohne Docker installiertes Postgres 16 geht auch, wenn es mit denselben drei `-c`-Einstellungen startet und die Locale `C.UTF-8` kennt (manche macOS-Fassung kennt sie nicht).
 
 ### 3d. Einrichtung für den Arbeitsweg
 
@@ -100,7 +108,7 @@ Der Arbeitsweg steht in `CLAUDE.md` (Abschnitt „Arbeitsweg“). Einrichtung:
 
 1. Node 22 (Fassung aus `engines` in `package.json`), dann `npm ci`.
 2. `git fetch` auf das Remote von `sundartha/hermes`: `npm run pruefen` vergleicht mit dessen `master` und fährt nur den schnellen Teilsatz (Lint, Bestände, Typen, Architektur, die im Zweig geänderten Testdateien mit 2 Prozessen); alle übrigen Tests, Semgrep und Mutation laufen nur in der CI.
-3. Postgres in der Hauptversion aus `tools/basis/squawk.toml` starten und `HERMES_TEST_POSTGRES_URL=postgres://<nutzer>:<port>/postgres` setzen. Dafür ein eigenes Postgres je Rechner nehmen und es nicht mit anderen Rechnern oder getrennten Containern teilen. Mit `HERMES_TESTDATENBANK=postgres` legt die Testhilfe (`test/pglite-helfer.js`) jede Testdatenbank dort an statt in PGlite. So führt auch der CI-Job „Wiederholung“ neue und geänderte Tests aus.
+3. Postgres 16 starten und `HERMES_TEST_POSTGRES_URL` setzen, beides wie in Abschnitt 3c. Die Hauptversion steht in `tools/basis/squawk.toml`. Ein eigenes Postgres je Rechner nehmen und es nicht mit anderen Rechnern oder getrennten Containern teilen.
 4. Optional semgrep 1.177.0 in den `PATH` bringen, um `node tools/pruefen.mjs semgrep` einzeln zu fahren; sonst prüft nur die CI es.
 5. `gh auth login`.
 
