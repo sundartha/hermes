@@ -127,26 +127,28 @@
    ihrer leeren oberen Kante hinter den Text. Auf hohen Handys verteilt sich die freie Höhe (--luft) zwischen den Teilen. */
 @media (max-width: 559.98px) {
   [data-fassung="desktop"] .schutz {
-    --kopf: calc(16.5 * var(--e));
+    --titel: min(2.375 * var(--e), 8.5vw);
+    --oben: calc(var(--titel-oben) - 0.13 * var(--titel));
+    --kopf: calc(15.375 * var(--e) + var(--oben));
     --bild: min(115vw, max(17rem, (100svh - var(--kopf)) / 0.935));
     --luft: max(0px, 100svh - var(--kopf) - var(--bild) * 0.935);
-    padding-top: calc(1.125 * var(--e) + 0.24 * var(--luft));
+    padding-top: var(--oben);
   }
 
   [data-fassung="desktop"] .schutz h2 {
-    font-size: min(2.375 * var(--e), 8.5vw);
+    font-size: var(--titel);
     line-height: 1.02;
   }
 
   [data-fassung="desktop"] .schutz-lede {
     max-width: calc(100% - 4.5 * var(--e));
-    margin-top: calc(0.625 * var(--e) + 0.12 * var(--luft));
+    margin-top: calc(0.625 * var(--e) + 0.17 * var(--luft));
     font-size: var(--e);
     line-height: 1.4;
   }
 
   [data-fassung="desktop"] .schutz .auswahl {
-    margin-top: calc(0.625 * var(--e) + 0.12 * var(--luft));
+    margin-top: calc(0.625 * var(--e) + 0.17 * var(--luft));
   }
 
   [data-fassung="desktop"] .schutz-fluegel {
@@ -157,7 +159,7 @@
 
   [data-fassung="desktop"] .sw-szene {
     width: var(--bild);
-    margin-top: calc(var(--bild) * -0.2313 + 0.5 * var(--luft));
+    margin-top: calc(var(--bild) * -0.2313 + 0.64 * var(--luft));
     margin-bottom: calc(var(--bild) * -0.0588);
     margin-left: calc((100vw - var(--bild)) * 0.55);
   }
@@ -172,28 +174,6 @@
 
   [data-fassung="desktop"] .sw-antwort {
     transform: translate(-40px, 40px);
-  }
-}
-
-/* Auf hohen Handys ist über der Überschrift Platz: Dort sitzt der Flügel oben rechts wie am Computer. */
-@media (max-width: 559.98px) and (min-height: 720px) and (max-aspect-ratio: 1/2) {
-  [data-fassung="desktop"] .schutz {
-    padding-top: calc(1.125 * var(--e) + min(var(--luft), 2.75 * var(--e)) + 0.12 * var(--luft));
-  }
-
-  [data-fassung="desktop"] .schutz-lede {
-    max-width: none;
-  }
-
-  [data-fassung="desktop"] .schutz-fluegel {
-    --breite: calc(3.75 * var(--e));
-    top: calc(-3.7 * var(--e));
-    right: calc(1.1 * var(--e));
-    bottom: auto;
-  }
-
-  [data-fassung="desktop"] .sw-szene {
-    margin-top: calc(var(--bild) * -0.2313 + 0.64 * var(--luft) - min(var(--luft), 2.75 * var(--e)));
   }
 }
 

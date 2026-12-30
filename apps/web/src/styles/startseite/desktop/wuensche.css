@@ -308,7 +308,7 @@
   }
 
   [data-fassung="desktop"] .wuensche h2 {
-    padding-top: calc(40 * var(--m));
+    padding-top: calc(var(--titel-oben) - 0.11 * 46 * var(--m));
     font-size: calc(46 * var(--m));
   }
 
