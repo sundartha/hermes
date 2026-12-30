@@ -13,7 +13,7 @@ import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { eineZeile, tabelle } from "../helpers/abfragen-tabelle.js";
 import { artJobs, ladeLasttest, spieltEin, VON_HAND } from "../helpers/lasttest-reihe.js";
 import { GRUEN, laeuft, ROT, runnerUmgebung } from "../helpers/workflow-ausdruck.js";
-import { datenbankAdresse, neuePgliteMitAbfragestatistik } from "../pglite-helfer.js";
+import { neuePgliteMitAbfragestatistik } from "../pglite-helfer.js";
 import { STAGING_ARTEN } from "../../scripts/last/arten.mjs";
 import { oeffneBestandDatenbank, zaehleBestand } from "../../scripts/last/bestand-datenbank.mjs";
 import { K6_GESTARTET, starteLauf } from "./staging-welt.js";
@@ -84,11 +84,9 @@ function oeffnerFuer(adresse, { rolle, stoere, liefere = (antwort) => antwort, m
 
 const verschiedene = (nummer, name) => `SELECT ${"1, ".repeat(nummer)}2 AS ${name}`;
 
-async function mitStatistik(t) {
+async function mitStatistik() {
   const db = await neuePgliteMitAbfragestatistik();
-  const { adresse, schliessen } = await datenbankAdresse(db);
-  t.after(schliessen);
-  return { db, adresse };
+  return { db, adresse: await db.adresse() };
 }
 
 const zurueckgesetzt = (adresse) => setzeZurueck({ oeffneDatenbank: oeffnerFuer(adresse) });
@@ -102,7 +100,7 @@ async function gemeldet(t, adresse, optionen) {
 const ungefaehr = (ist, soll, name) => assert.ok(Math.abs(ist - soll) < RUNDUNG_MS, `${name}: ${ist} ms in der Tabelle, ${soll} ms in der Datenbank`);
 
 test("Die Zusammenfassung nennt nur Abfragen seit dem Zurücksetzen, mit Aufrufen und Zeiten der Datenbank", async (t) => {
-  const { db, adresse } = await mitStatistik(t);
+  const { db, adresse } = await mitStatistik();
   await db.exec("CREATE EXTENSION pg_stat_statements");
   await db.query("SELECT 1 AS vor_dem_lauf");
   await zurueckgesetzt(adresse);
@@ -123,7 +121,7 @@ test("Die Zusammenfassung nennt nur Abfragen seit dem Zurücksetzen, mit Aufrufe
 });
 
 test("Zurücksetzen und Melden laufen über die Verbindung aus STAGING_DATENBANK_URL mit verifiziertem TLS, gemeldet werden die Abfragen in hermes_last", async (t) => {
-  const { db, adresse } = await mitStatistik(t);
+  const { db, adresse } = await mitStatistik();
   const verbinde = pg.Client.prototype.connect;
   const geoeffnet = [];
   t.mock.method(pg.Client.prototype, "connect", function (...argumente) {
@@ -147,7 +145,7 @@ test("Zurücksetzen und Melden laufen über die Verbindung aus STAGING_DATENBANK
 });
 
 test("Von mehr als 20 Abfragen stehen genau die 20 mit der größten Gesamtzeit da, die teuerste zuerst", async (t) => {
-  const { db, adresse } = await mitStatistik(t);
+  const { db, adresse } = await mitStatistik();
   await zurueckgesetzt(adresse);
   for (let nummer = 0; nummer < HOECHSTENS_ZEILEN + 5; nummer += 1) await db.query(verschiedene(nummer, `schnell_${nummer}`));
   await db.query("SELECT pg_sleep(0.12) AS einmal_lang");
@@ -163,7 +161,7 @@ test("Von mehr als 20 Abfragen stehen genau die 20 mit der größten Gesamtzeit 
 });
 
 test("Sonderzeichen, Zeilenumbrüche und lange Abfragen zerstören die Tabelle nicht", async (t) => {
-  const { db, adresse } = await mitStatistik(t);
+  const { db, adresse } = await mitStatistik();
   await db.exec("CREATE OPERATOR ` (LEFTARG = int, RIGHTARG = int, FUNCTION = int4pl)");
   await zurueckgesetzt(adresse);
   await db.query("SELECT 'a' || 'b' AS sonderzeichen,\n  1 ` 2 AS summe,\r\n  2 * 3 < 4 AS kleiner");
@@ -179,7 +177,7 @@ test("Sonderzeichen, Zeilenumbrüche und lange Abfragen zerstören die Tabelle n
 });
 
 test("Zwei lange Abfragen, die sich erst nach dem gekürzten Text unterscheiden, bleiben zwei Zeilen", async (t) => {
-  const { db, adresse } = await mitStatistik(t);
+  const { db, adresse } = await mitStatistik();
   await zurueckgesetzt(adresse);
   const lang = `SELECT ${Array.from({ length: 80 }, (_, nummer) => `2 AS spalte_${nummer}`).join(", ")}`;
   for (const ende of ["eins", "zwei"]) await db.query(`${lang}, 1 AS ${ende}${ende === "zwei" ? ", 2 AS drei" : ""}`);
@@ -190,7 +188,7 @@ test("Zwei lange Abfragen, die sich erst nach dem gekürzten Text unterscheiden,
 });
 
 test("Abfragen, deren Text die Rolle nicht lesen darf, erscheinen als eine sichtbare Zeile", async (t) => {
-  const { db, adresse } = await mitStatistik(t);
+  const { db, adresse } = await mitStatistik();
   await db.exec("CREATE ROLE ohne_leserecht");
   await zurueckgesetzt(adresse);
   for (const [nummer, name] of ["eins", "zwei", "drei"].entries()) await db.query(verschiedene(nummer, name));
@@ -203,7 +201,7 @@ test("Abfragen, deren Text die Rolle nicht lesen darf, erscheinen als eine sicht
 });
 
 test("Hat die Datenbank den Text einer Abfrage verloren, steht ihre Zeit trotzdem in der Tabelle", async (t) => {
-  const { db, adresse } = await mitStatistik(t);
+  const { db, adresse } = await mitStatistik();
   await zurueckgesetzt(adresse);
   await db.query("SELECT pg_sleep(0.05) AS text_geht_verloren");
   const ohneText = (zeile) => (zeile.query?.includes("text_geht_verloren") ? { ...zeile, query: null } : zeile);
@@ -214,7 +212,7 @@ test("Hat die Datenbank den Text einer Abfrage verloren, steht ihre Zeit trotzde
 });
 
 test("Kundendaten in Abfragen stehen nicht in der Zusammenfassung, der Befehl selbst schon", async (t) => {
-  const { db, adresse } = await mitStatistik(t);
+  const { db, adresse } = await mitStatistik();
   await db.exec("CREATE TABLE notiz (id int)");
   await zurueckgesetzt(adresse);
   await db.exec(`DO $$ BEGIN PERFORM '${EMAIL}'; END $$`);
@@ -297,8 +295,8 @@ async function pruefeAbbruch(erwartet, optionen) {
   });
 }
 
-test("Ohne vorgeladene Erweiterung startet kein Lastlauf", async (t) => {
-  const { adresse } = await mitStatistik(t);
+test("Ohne vorgeladene Erweiterung startet kein Lastlauf", async () => {
+  const { adresse } = await mitStatistik();
   await pruefeAbbruch(/abfragen_erweiterung_fehlt/, { oeffneDatenbank: oeffnerFuer(adresse, { stoere: wirf(PROBE, "55000") }) });
 });
 
@@ -343,8 +341,8 @@ test("Sind nur andere Rollen mit der Datenbank verbunden, startet nach höchsten
   assert.ok(gewartetMs > LEBENSZEICHEN_MS && gewartetMs <= LESERECHT_FRIST_MS, `gewartet wird länger als ein Lebenszeichen von Hermes und höchstens 20 s, waren ${gewartetMs} ms`);
 });
 
-test("Ohne Leserecht wird die Statistik nicht zurückgesetzt, auch wenn die Rolle es dürfte", async (t) => {
-  const { db, adresse } = await mitStatistik(t);
+test("Ohne Leserecht wird die Statistik nicht zurückgesetzt, auch wenn die Rolle es dürfte", async () => {
+  const { db, adresse } = await mitStatistik();
   await db.exec("CREATE EXTENSION pg_stat_statements; CREATE ROLE nur_ruecksetzen; GRANT EXECUTE ON FUNCTION pg_stat_statements_reset TO nur_ruecksetzen");
   await db.query("SELECT 1 AS fremde_messung");
   await pruefeAbbruch(/abfragen_leserecht_fehlt/, { oeffneDatenbank: oeffnerFuer(adresse, { rolle: "nur_ruecksetzen" }) });
@@ -353,8 +351,8 @@ test("Ohne Leserecht wird die Statistik nicht zurückgesetzt, auch wenn die Roll
   assert.deepEqual(rows, [{ calls: 1 }], "die vorhandene Messung steht noch da");
 });
 
-test("Darf die Rolle die Statistik nicht zurücksetzen, startet kein Lastlauf", async (t) => {
-  const { db, adresse } = await mitStatistik(t);
+test("Darf die Rolle die Statistik nicht zurücksetzen, startet kein Lastlauf", async () => {
+  const { db, adresse } = await mitStatistik();
   await db.exec("CREATE EXTENSION pg_stat_statements; CREATE ROLE nur_lesen; GRANT pg_read_all_stats TO nur_lesen");
   await pruefeAbbruch(/abfragen_ruecksetzrecht_fehlt/, { oeffneDatenbank: oeffnerFuer(adresse, { rolle: "nur_lesen" }) });
 });
@@ -375,23 +373,23 @@ function ohneAdresse(alles) {
 }
 
 for (const [name, code] of [["darf nicht angelegt werden", "42501"], ["wird nicht angeboten", "0A000"], ["fehlt auf dem Server", "58P01"]]) {
-  test(`Die Erweiterung ${name}: kein Lastlauf, der Grund nennt die Erweiterung`, async (t) => {
-    const { adresse } = await mitStatistik(t);
+  test(`Die Erweiterung ${name}: kein Lastlauf, der Grund nennt die Erweiterung`, async () => {
+    const { adresse } = await mitStatistik();
     await pruefeAbbruch(/abfragen_erweiterung_fehlt/, { oeffneDatenbank: oeffnerFuer(adresse, { stoere: wirf(ANLEGEN, code) }) });
   });
 }
 
 for (const [schritt, muster] of [["Anlegen", ANLEGEN], ["Zurücksetzen", RUECKSETZEN]]) {
   for (const [name, code] of [["eine Zeitüberschreitung", "57014"], ["ein Neustart der Datenbank", "57P01"], ["ein Netzfehler", "EPIPE"]]) {
-    test(`Beim ${schritt} ist ${name} kein fehlendes Recht`, async (t) => {
-      const { adresse } = await mitStatistik(t);
+    test(`Beim ${schritt} ist ${name} kein fehlendes Recht`, async () => {
+      const { adresse } = await mitStatistik();
       await pruefeAbbruch(/^datenbank_(nicht_erreichbar|fehler)$/, { oeffneDatenbank: oeffnerFuer(adresse, { stoere: wirf(muster, code) }) });
     });
   }
 }
 
 test("Scheitert das Lesen nach dem Lauf, nennt die Zusammenfassung den Grund, und der Lauf behält seine Farbe", async (t) => {
-  const { adresse } = await mitStatistik(t);
+  const { adresse } = await mitStatistik();
   await zurueckgesetzt(adresse);
   const lauf = await melde(t, { oeffneDatenbank: oeffnerFuer(adresse, { stoere: wirf(LESEN, "ECONNRESET") }) });
   assert.equal(lauf.code, 0);
@@ -468,7 +466,7 @@ for (const art of STAGING_ARTEN) {
 }
 
 test("Lastlauf gegen Staging: die teuersten Abfragen nennen, was während k6 lief, aber nicht das Zählen des Bestands davor", async (t) => {
-  const { db, adresse } = await mitStatistik(t);
+  const { db, adresse } = await mitStatistik();
   await db.exec("CREATE TABLE account (tenant_id text, email text); CREATE TABLE call (id text)");
   await db.exec("INSERT INTO account VALUES ('mandant-0', 'k6-bestand-0@last.invalid'); INSERT INTO call VALUES ('anruf-0')");
   const { meldung, k6 } = await starteLauf(t, {

@@ -1,5 +1,5 @@
 import { ERSATZ_ZUGANG_TESTWERT, RENDER_SCHLUESSEL_BEISPIEL } from "../gemeinsam/erfundene-geheimnisse.js";
-import { DATENBANK_ADRESSE } from "./bestand-welt.js";
+import { DATENBANK_ADRESSE } from "./bestand-adressen.js";
 
 export const COMMIT = "0123456789abcdef0123456789abcdef01234567";
 export const ERSATZ = "https://ersatz-last.example.invalid";

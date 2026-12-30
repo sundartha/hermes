@@ -8,7 +8,7 @@ import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { skriptLauf } from "../gemeinsam/skript-lauf.js";
 import { BASE_ENV, ROOT } from "../helpers.js";
 import { makePgStoreMitSperre } from "../pg-helpers.js";
-import { datenbankAdresse, neuePglite } from "../pglite-helfer.js";
+import { neuePglite } from "../pglite-helfer.js";
 import {
   EIGENE_VERBINDUNG,
   FREMDE_VERBINDUNG,
@@ -49,20 +49,16 @@ async function befehlAusfuehren(umgebung) {
 async function listeAbrufen(t, { nummern, telnyx = {}, aufbau = mitBekannterNummer, umgebung = {} }) {
   const { attrappe, basis } = await telnyxAttrappeStarten(t);
   Object.assign(attrappe, { nummern }, telnyx);
-  const { adresse, schliessen } = await datenbankAdresse(await datenbank(aufbau));
-  try {
-    const lauf = await befehlAusfuehren({
-      ...pgSpeicherUmgebung(adresse),
-      TELNYX_API_BASE: basis,
-      TELNYX_API_KEY: TELNYX_RESERVIERUNG_SCHLUESSEL,
-      TELNYX_CONNECTION_ID: EIGENE_VERBINDUNG,
-      ...umgebung,
-    });
-    assert.deepEqual(attrappe.schreibend, [], "der Befehl liest bei Telnyx nur");
-    return lauf;
-  } finally {
-    await schliessen();
-  }
+  const db = await datenbank(aufbau);
+  const lauf = await befehlAusfuehren({
+    ...pgSpeicherUmgebung(await db.adresse()),
+    TELNYX_API_BASE: basis,
+    TELNYX_API_KEY: TELNYX_RESERVIERUNG_SCHLUESSEL,
+    TELNYX_CONNECTION_ID: EIGENE_VERBINDUNG,
+    ...umgebung,
+  });
+  assert.deepEqual(attrappe.schreibend, [], "der Befehl liest bei Telnyx nur");
+  return lauf;
 }
 
 const gelisteteNummern = ({ zeilen }) => zeilen.flatMap((zeile) => RUFNUMMER.exec(zeile) ?? []).toSorted();

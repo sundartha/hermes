@@ -10,13 +10,13 @@ function verketteNodeOptions(umgebung, zusatz) {
   return { ...umgebung, NODE_OPTIONS: `${env.NODE_OPTIONS} ${zusatz.NODE_OPTIONS}` };
 }
 
-function testdatenbankAufPostgres() {
-  const { HERMES_TESTDATENBANK, HERMES_TEST_POSTGRES_URL, HERMES_TESTDATENBANK_PROZESS = String(pid) } = env;
-  return HERMES_TESTDATENBANK ? { HERMES_TESTDATENBANK, HERMES_TEST_POSTGRES_URL, HERMES_TESTDATENBANK_PROZESS } : {};
+function testdatenbank() {
+  const { HERMES_TEST_POSTGRES_URL, HERMES_TESTDATENBANK_PROZESS = String(pid) } = env;
+  return { HERMES_TEST_POSTGRES_URL, HERMES_TESTDATENBANK_PROZESS };
 }
 
 export function kindUmgebung(zusatz = {}) {
   const geerbt = Object.entries(env).filter(([name]) => WERKZEUG_UND_LAUFZEIT.test(name));
-  const umgebung = verketteNodeOptions({ ...Object.fromEntries(geerbt), ...testdatenbankAufPostgres(), ...zusatz }, zusatz);
+  const umgebung = verketteNodeOptions({ ...Object.fromEntries(geerbt), ...testdatenbank(), ...zusatz }, zusatz);
   return Object.fromEntries(Object.entries(umgebung).filter(([, wert]) => wert !== undefined));
 }

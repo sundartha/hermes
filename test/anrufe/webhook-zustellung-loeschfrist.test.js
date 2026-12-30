@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { POSTGRES_VARIABLE, echteDatenbank } from "../gemeinsam/echtes-postgres.js";
-import { kriteriumLauf } from "../gemeinsam/kriterium-lauf.mjs";
+import { echteDatenbank } from "../gemeinsam/echtes-postgres.js";
 import { sperrAenderungen } from "../gemeinsam/sperr-aenderungen.js";
 import { sitzungenBeschrieben, wartendeAufAblage } from "./wartende-auf-ablage.js";
 import { mitInstanzenAufPostgres } from "./zwei-instanzen-postgres.js";
@@ -21,7 +20,6 @@ const FRISCHER_ANKER = "anker_vier_minuten";
 const LOESCHFEHLER_ZEILE = "[webhook-zustellung] loeschen_fehlgeschlagen";
 const FRIST_CODE = /code=(frist|55P03)$/;
 const UNBEKANNTER_CODE = /code=unbekannt$/;
-const KRITERIUM_NAME = "L1";
 const ENV_KURZER_TAKT = { WEBHOOK_ZUSTELLUNG_LOESCHTAKT_MS: KURZER_TAKT_MS };
 const ZEITGRENZE_MS = 120_000;
 const ZEILE_ANLEGEN_SQL = `INSERT INTO webhook_zustellung (anker, kennung, angenommen_um)
@@ -135,13 +133,4 @@ test("L4: nach Ende der Sperre löscht der verkürzte Takt die Zeile von 5 min, 
     assert.deepEqual(uebrig, [FRISCHER_ANKER]);
     assert.ok(Date.now() - beginn < DEUTLICH_VOR_DEM_STANDARDTAKT_MS, "gelöscht hat nicht der verkürzte Takt, sondern der Standardtakt von 60 s");
   });
-});
-
-test("L5: unter CI und ohne Postgres-Adresse schlägt der Löschfrist-Abnahmetest fehl, statt zu überspringen", () => {
-  const umgebung = { ...process.env, CI: "true" };
-  delete umgebung[POSTGRES_VARIABLE];
-  delete umgebung.NODE_TEST_CONTEXT;
-  const lauf = kriteriumLauf("test/anrufe/webhook-zustellung-loeschfrist.test.js", `${KRITERIUM_NAME}:`, umgebung);
-  assert.notEqual(lauf.status, 0, `der Lauf darf nicht grün sein:\n${lauf.stdout}`);
-  assert.match(lauf.stdout + lauf.stderr, new RegExp(`${POSTGRES_VARIABLE} fehlt unter CI|braucht ${POSTGRES_VARIABLE}`));
 });

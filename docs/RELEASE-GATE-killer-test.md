@@ -1,7 +1,7 @@
 # Release-Gate: Killer-Test (Tenant-Isolation unter echtem Connection-Pooling)
 
-pglite ist single-connection und kann pgBouncer Transaction-Pooling NICHT
-reproduzieren. Der CI-Test (`test/portal-rls-killer.test.js`) beweist Isolation +
+Die Tests laufen auf echtem Postgres, aber ohne pgBouncer. Transaction-Pooling
+reproduzieren sie deshalb NICHT. Der CI-Test (`test/anmeldung/portal-rls-killer.test.js`) beweist Isolation +
 GUC-Reset-bei-ROLLBACK auf einer Verbindung. Vor jedem Production-Deploy zusaetzlich
 dieses Gate gegen die REALE Render-Topologie (Postgres + pgBouncer transaction mode):
 

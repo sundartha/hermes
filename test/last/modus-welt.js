@@ -10,7 +10,7 @@ import { parse } from "yaml";
 
 import { STAGING_ADRESSE, STAGING_DIENST } from "../../scripts/last/ziel.mjs";
 import { RENDER_SCHLUESSEL_BEISPIEL, TELNYX_RESERVIERUNG_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
-import { DATENBANK_KENNWORT } from "./bestand-welt.js";
+import { DATENBANK_KENNWORT } from "./bestand-adressen.js";
 import { DIENSTE, stelleAuslieferung } from "./modus-auslieferung.js";
 import { stelleUhr } from "./staging-welt.js";
 import { COMMIT, ERSATZ, ZUGAENGE as ZUGAENGE_ALLGEMEIN } from "./staging-zugaenge.js";
