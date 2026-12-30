@@ -22,7 +22,9 @@ import { CONV_ID } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { calleeVon, elVon, meldePfad, starteAttrappe, vorspannUmgebung } from "./el-bein-attrappe.js";
+import { ERSTER_ABRUF_NACH_MS } from "./welt-nach-auflegen.js";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
+import { uhrVorstellen } from "../helpers/test-uhr.js";
 import { starteGelingendesZusammenfassungsModell } from "../helpers/zusammenfassungs-modell.js";
 
 const ABSENDER = "+4915110007873";
@@ -94,6 +96,7 @@ async function mitGesamtweg(lauf) {
         ANTHROPIC_BASE_URL: modell.url,
         ELEVENLABS_API_BASE: el.url,
         ELEVENLABS_RESULT_POLL_MS: ABFRAGE_TAKT_MS,
+        FRISTEN_TAKT_MS: "40",
         ...vorspannMandantenUmgebung([BOOTSTRAP_TENANT_ID]),
       },
       seed: seed(),
@@ -172,6 +175,8 @@ test("place_call mit language de-AT: nach dem Gespraech traegt die Benachrichtig
 
     el.setzeAntwort(GESPRAECH_FERTIG);
     await telnyxEreignis({ srv, signer, callId }, "call.hangup");
+    await warteAuf(async () => Boolean((await anruf()).endedAt));
+    await uhrVorstellen(srv, ERSTER_ABRUF_NACH_MS);
     await warteAuf(async () => (await srv.leseSpeicher()).notifications.some((eintrag) => eintrag.callId === callId));
     assert.equal((await anruf()).summary, EIGENE_ZUSAMMENFASSUNG, "fertig ist die eigene Zusammenfassung, nicht die Kurzfassung von ElevenLabs");
     assert.deepEqual(
