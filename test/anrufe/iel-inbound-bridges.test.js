@@ -22,7 +22,7 @@ import {
   seedState,
   storeOpsFacade,
 } from "../helpers.js";
-import { starteHermesAufPglite, warteBis } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank, warteBis } from "../pg-helpers.js";
 import { setzeFrist } from "../gemeinsam/frist-setzen.js";
 import { CONV_ID, INBOUND_FROM, INBOUND_TO, TRAEGER_SID, seedWartenderElCall } from "../_iel-inbound-harness.js";
 
@@ -274,7 +274,7 @@ function abgelaufenerSeed(answeredAt) {
 
 test("IEL-B6-28: der Fristen-Lauf des Boots leitet die abgelaufene aeussere Frist um und die Wirkung laeuft ueber server.js", { timeout: ZEITGRENZE_MS }, async (t) => {
   const answeredAt = abgelaufenSeit();
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: {
       FAKE_ORIGINATE: "true",
       FRISTEN_TAKT_MS: String(FRISTEN_TAKT_MS),

@@ -6,7 +6,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import request from "../gemeinsam/testserver-anfrage.mjs";
-import { makePgTestStore, starteHermesAufPglite } from "../pg-helpers.js";
+import { makePgTestStore, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { WEB_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import { SESSION_COOKIE_NAME, webAuth, webAuthAllowPending, makeAccounts, makeSessions, signValue } from "../../src/kundenkonto/web-auth.js";
 import { makeSelfServiceRoutes } from "../../src/kundenkonto/routen/self-service-routes.js";
@@ -205,7 +205,7 @@ async function mitServerAufPglite({ settings = {}, anruf = {}, env = {}, zeilenI
     ...anruf,
   });
   try {
-    const srv = await starteHermesAufPglite({
+    const srv = await starteHermesAufTestdatenbank({
       env: {
         ELEVENLABS_API_BASE: el.url,
         ELEVENLABS_API_KEY: "test-key",

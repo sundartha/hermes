@@ -10,7 +10,7 @@ import {
   postTelnyxIncoming,
   seedWithTelnyxNumber,
 } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { MEHRERE_MANDANTEN_ENV, nummerAnKundenOhneRestminuten } from "../helpers/kunde-ohne-restminuten.js";
 
 const HTTP_OK = 200;
@@ -18,7 +18,7 @@ const ZEITGRENZE_MS = 120_000;
 const ZUGANG_MIN = 32;
 
 async function mitServer(optionen, lauf) {
-  const srv = await starteHermesAufPglite(optionen);
+  const srv = await starteHermesAufTestdatenbank(optionen);
   try {
     return await lauf(srv);
   } finally {

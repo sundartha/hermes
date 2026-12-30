@@ -13,7 +13,7 @@ import { LOCALES } from "../../src/i18n/locales.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
 const HTTP_OK = 200;
 const EIGENE_NUMMER = "+33123456789";
@@ -32,7 +32,7 @@ const seedNummerFr = () =>
   });
 
 test("5986-4a: Eingehender Anruf an eine franzoesische Nummer startet auf en, auch die Ansage bei einem Ausfall von ElevenLabs ist englisch", async () => {
-  const srv = await starteHermesAufPglite({ env: { ALLOWED_NUMBERS: ANRUFER }, seed: seedNummerFr() });
+  const srv = await starteHermesAufTestdatenbank({ env: { ALLOWED_NUMBERS: ANRUFER }, seed: seedNummerFr() });
   try {
     const antwort = await abrufMitFrist(`${srv.localUrl}/voice/incoming`, {
       method: "POST",
@@ -54,7 +54,7 @@ test("5986-4a: Eingehender Anruf an eine franzoesische Nummer startet auf en, au
 });
 
 test("5986-4b: Eingehender Anruf an einen Kunden ohne Restminuten wird auf englisch abgewiesen", async () => {
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: MEHRERE_MANDANTEN_ENV,
     seed: nummerAnKundenOhneRestminuten(seedWithTelnyxNumber(), TELNYX_TEST_TENANT_NUMBER),
   });

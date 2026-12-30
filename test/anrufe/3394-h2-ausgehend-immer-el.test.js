@@ -4,7 +4,7 @@ import { after, before, test } from "node:test";
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { vorspannMandanten } from "../gemeinsam/vorspann-fahrzeug.js";
 import { seedState } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { starteAnruf } from "./el-bein-attrappe.js";
 
 const HTTP_OK = 200;
@@ -14,7 +14,7 @@ const mandanten = vorspannMandanten({ kennung: "3394_h2", anzahl: 2, angaben: { 
 let srv;
 
 before(async () => {
-  srv = await starteHermesAufPglite({ env: mandanten.env, seed: seedState(mandanten.saat) });
+  srv = await starteHermesAufTestdatenbank({ env: mandanten.env, seed: seedState(mandanten.saat) });
 });
 
 after(() => srv?.stop());

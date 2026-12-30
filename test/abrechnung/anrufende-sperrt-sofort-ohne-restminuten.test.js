@@ -11,7 +11,7 @@ import { WEB_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import { vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
 import { CONVERSATION_DONE_WITH_ANALYSIS } from "../fixtures/elevenlabs-conversations.js";
 import { mcpPost, postTelnyxIncoming, readToolResult, seedCall, seedState, startIdp, toolCall } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { starteAttrappe } from "../anrufe/attrappen-server.js";
 import { isoVor } from "../_iel-inbound-harness.js";
 
@@ -118,7 +118,7 @@ async function starteElAttrappe() {
 
 async function mitBeendetemErstenAnruf(t, lauf, zusatzUmgebung = {}) {
   const el = await starteElAttrappe();
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: {
       MULTI_TENANT: "true",
       SELF_SERVICE_ENABLED: "true",
@@ -284,7 +284,7 @@ test(
   { timeout: ZEITGRENZE_MS },
   async (t) => {
     const el = await starteElAttrappe();
-    const srv = await starteHermesAufPglite({
+    const srv = await starteHermesAufTestdatenbank({
       env: {
         MULTI_TENANT: "true",
         MINUTEN_STARTER: String(KONTINGENT),
@@ -380,7 +380,7 @@ test(
   async (t) => {
     const el = await starteElAttrappe();
     t.after(() => el.schliessen());
-    const srv = await starteHermesAufPglite({
+    const srv = await starteHermesAufTestdatenbank({
       env: selbstbedienungsUmgebung(el),
       seed: bestand(),
       vorStart: ABSCHLUSS_STOERUNG,
@@ -430,7 +430,7 @@ test(
   async (t) => {
     const el = await starteElAttrappe();
     t.after(() => el.schliessen());
-    const erste = await starteHermesAufPglite({ env: selbstbedienungsUmgebung(el), seed: bestand() });
+    const erste = await starteHermesAufTestdatenbank({ env: selbstbedienungsUmgebung(el), seed: bestand() });
     let srv = erste;
     t.after(() => srv.stop());
     await beendetMitGehaltenemErgebnis(t, erste, el);

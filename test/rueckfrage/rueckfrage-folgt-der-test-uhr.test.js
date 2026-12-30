@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { nowSeconds, seedState, seedCall } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { uhrAnhalten, uhrVorstellen } from "../helpers/test-uhr.js";
 import { ELEVENLABS_TOOL_TOKEN_TEST_UHR } from "../gemeinsam/erfundene-geheimnisse.js";
@@ -105,7 +105,7 @@ const quittungGespeichertAbwarten = (t, srv, nr) =>
   });
 
 async function mitServer(env, anzahlAnrufe, ablauf) {
-  const srv = await starteHermesAufPglite({ env, seed: laufendeAnrufe(anzahlAnrufe) });
+  const srv = await starteHermesAufTestdatenbank({ env, seed: laufendeAnrufe(anzahlAnrufe) });
   try {
     return await ablauf(srv);
   } finally {
@@ -188,7 +188,7 @@ test(
   "bei angehaltener Test-Uhr und offener Rueckfrage endet der Server, ohne dass der Test die Uhr vorstellt",
   { timeout: ZEITGRENZE_MS },
   async (t) => {
-    const srv = await starteHermesAufPglite({
+    const srv = await starteHermesAufTestdatenbank({
       env: GLEICHE_ANTWORTFRIST_ENV,
       seed: laufendeAnrufe(1),
     });

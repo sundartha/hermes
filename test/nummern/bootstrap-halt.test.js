@@ -10,7 +10,7 @@ import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
 import { fakeProvisioner, seedState } from "../helpers.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
-import { legeMandantAn, legeNummernAn, makePgTestStore, starteHermesAufPglite, warteBis } from "../pg-helpers.js";
+import { legeMandantAn, legeNummernAn, makePgTestStore, starteHermesAufTestdatenbank, warteBis } from "../pg-helpers.js";
 import { nummernFreigabe } from "../../src/nummern/eingang.ts";
 import { stripeAboAttrappe } from "../helpers/stripe-abo-attrappe.js";
 import { bindungSaeen } from "../gemeinsam/ausfall-speicher.js";
@@ -192,7 +192,7 @@ async function haltelinien(srv) {
 }
 
 test("K3: der Start legt genau eine offene Haltezeile ohne Mandanten an, ein zweiter Start keine zweite", async () => {
-  const erster = await starteHermesAufPglite({ seed: bootstrapSeed(BOOTSTRAP_NUMMER), ownerNumber: null });
+  const erster = await starteHermesAufTestdatenbank({ seed: bootstrapSeed(BOOTSTRAP_NUMMER), ownerNumber: null });
   let laufend = erster;
   try {
     const halte = await haltelinien(erster);
@@ -209,7 +209,7 @@ test("K3: der Start legt genau eine offene Haltezeile ohne Mandanten an, ein zwe
 });
 
 test("K3: wechselt die Bootstrap-Nummer, ist die alte Haltezeile geschlossen und die neue offen", async () => {
-  const erster = await starteHermesAufPglite({ seed: bootstrapSeed(BOOTSTRAP_NUMMER), ownerNumber: null });
+  const erster = await starteHermesAufTestdatenbank({ seed: bootstrapSeed(BOOTSTRAP_NUMMER), ownerNumber: null });
   let laufend = erster;
   try {
     await erster.sql("UPDATE number SET e164 = $1 WHERE id = 'num_halt'", [ANDERE_NUMMER]);
@@ -243,7 +243,7 @@ function fremdSeed() {
 }
 
 test("K3: ohne aktive Bootstrap-Nummer entsteht beim Start keine Haltezeile, weder offen noch geschlossen", async () => {
-  const srv = await starteHermesAufPglite({ seed: fremdSeed(), ownerNumber: null });
+  const srv = await starteHermesAufTestdatenbank({ seed: fremdSeed(), ownerNumber: null });
   try {
     const zeilen = (await bestandVon(srv)).platformNumberUse.filter((zeile) => zeile.purpose === HALT_ZWECK);
     assert.deepEqual(zeilen, []);
@@ -295,7 +295,7 @@ async function kuendigeMitStartzeilen(gestartet) {
 }
 
 test("K2: nach dem Start haelt allein die abgeleitete Haltezeile die Bootstrap-Nummer bei der Kuendigung, Grund platform_number_in_use", async () => {
-  const srv = await starteHermesAufPglite({ seed: bootstrapSeed(BOOTSTRAP_NUMMER), ownerNumber: null });
+  const srv = await starteHermesAufTestdatenbank({ seed: bootstrapSeed(BOOTSTRAP_NUMMER), ownerNumber: null });
   let gestartet;
   try {
     gestartet = await bestandVon(srv);

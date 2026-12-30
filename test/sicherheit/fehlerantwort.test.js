@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const HTTP_SERVER_ERROR = 500;
@@ -18,7 +18,7 @@ const SECRETS = {
 const hermes = {};
 
 before(async () => {
-  hermes.srv = await starteHermesAufPglite({ env: SECRETS });
+  hermes.srv = await starteHermesAufTestdatenbank({ env: SECRETS });
 });
 
 after(async () => {

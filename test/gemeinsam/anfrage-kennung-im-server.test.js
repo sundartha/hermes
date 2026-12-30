@@ -7,7 +7,7 @@ import { starteJsonAttrappe } from "../anrufe/attrappen-server.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
 import { kundenJeFall } from "./auftrag-am-anruf-eingang.js";
 import { STATUSFELDER } from "../helpers/statusfelder.js";
-import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
 const GRENZE = { timeout: 120_000 };
 const KUNDEN_ANZAHL = 6;
@@ -49,7 +49,7 @@ async function ladeKonfigurationMit(wert, lade) {
 function einHermes(optionen) {
   const umgebung = { stdout: "", stderr: "" };
   before(async () => {
-    umgebung.srv = await starteHermesAufPglite(optionen);
+    umgebung.srv = await starteHermesAufTestdatenbank(optionen);
     const { child } = umgebung.srv;
     for (const strom of ["stdout", "stderr"]) child[strom].on("data", (stueck) => (umgebung[strom] += stueck.toString()));
   }, GRENZE);

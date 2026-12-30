@@ -3,7 +3,7 @@ import http from "node:http";
 import { test } from "node:test";
 
 import { OWNER_TEST_FIRST_NAME, seedCall, seedState } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { SIP_PASSWORT_BEISPIEL } from "../gemeinsam/erfundene-geheimnisse.js";
@@ -70,7 +70,7 @@ const nummer = (registrierung) => ({
 
 async function anrufMitServer(t, { umgebung = {}, numbers, ttsFehler = false, zusatz = {} }) {
   const attrappe = await starteAttrappe({ ttsFehler });
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: {
       ...elInboundInitSpawnEnv(AGENT_ID),
       TELNYX_CALL_CONTROL_APP_ID: "cc_app_4847_h2",

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
 import { seedState, TELNYX_TEST_SIGNATURE_HEADERS } from "../helpers.js";
-import { legeMandantAn, makePgTestStore, starteHermesAufPglite } from "../pg-helpers.js";
+import { legeMandantAn, makePgTestStore, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { nummerAendern } from "../helpers/nummern-in-datenbank.js";
 import { makeOnboardRoutes } from "../../src/kundenkonto/routen/api-onboard.js";
 import { operatorAuthPassThrough } from "../operator-route-app.js";
@@ -197,7 +197,7 @@ test("Identitaets-Kreis: onboard firstName + aktive Nummer -> Inbound nennt Mari
   const { ownerName, firstName, country } = await onboardApp.kunde("t_maria");
   const { rows } = await onboardApp.db.query("SELECT id, status FROM tenant WHERE id = 't_maria'");
   const mitKontingent = rows.map(({ id, status }) => ({ id, status, ownerName, firstName, country, ...kontingentSaat() }));
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     seed: seedState({ tenants: mitKontingent, numbers }),
     vorStart: [{ text: "UPDATE tenant SET abo_zustand = 'aktiv' WHERE id = $1", werte: ["t_maria"] }],
   });

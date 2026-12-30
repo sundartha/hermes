@@ -5,7 +5,7 @@ import { starteAttrappe } from "../anrufe/attrappen-server.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { anrufLesenDauertZuLange, anrufLesenWiederSchnell } from "../gemeinsam/lesefrist-ablaufen-lassen.js";
 import { mcpPost, readToolResult, seedCall, seedState, toolCall } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
 const ANRUF = "call_9482_beendet";
 const ENDE = "2026-12-28T10:00:00.000Z";
@@ -40,7 +40,7 @@ async function mitBeendetemAnruf(t, lauf) {
     antwort.end(await weitergereicht.text());
   });
   t.after(() => zwischenstation.close());
-  hermes = await starteHermesAufPglite({
+  hermes = await starteHermesAufTestdatenbank({
     env: { CONSULT_ENABLED: "true", ASSISTANT_CONTEXT_ENABLED: "true", GATEWAY_URL: zwischenstation.url },
     seed: seedState({
       calls: [seedCall({ id: ANRUF, status: "completed", endedAt: ENDE, summary: ZUSAMMENFASSUNG, auswertung: "fertig" })],

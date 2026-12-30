@@ -1,7 +1,7 @@
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { seedState } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { kontingentSaat } from "./kontingent-saat.js";
@@ -63,7 +63,7 @@ const outboundCallsTo = async (srv) =>
   (await srv.leseSpeicher()).calls.filter((c) => c.direction === "outbound" && c.to === TO);
 
 test("Flag an: Outbound attribuiert from + tenantId pro Tenant (A->A-Nummer/A-Budget, B->B-Nummer); B nicht geblockt", async () => {
-  const srv = await starteHermesAufPglite({ env: FLAG_ON, seed: seedTenants() });
+  const srv = await starteHermesAufTestdatenbank({ env: FLAG_ON, seed: seedTenants() });
   try {
     const resA = await placeCall(srv, SUB_A);
     const resB = await placeCall(srv, SUB_B);
@@ -92,7 +92,7 @@ test("Flag an: Outbound attribuiert from + tenantId pro Tenant (A->A-Nummer/A-Bu
 
 test("Flag an: Tenant ohne eigene AKTIVE Nummer -> 403 Reject, KEIN Call, NIE Owner-Nummer", async () => {
   const seed = seedTenants({ extraNumbers: [activeNumber("num_c", NUM_C, C, "suspended")] });
-  const srv = await starteHermesAufPglite({ env: FLAG_ON, seed });
+  const srv = await starteHermesAufTestdatenbank({ env: FLAG_ON, seed });
   try {
     const res = await placeCall(srv, SUB_C);
     assert.equal(res.status, 403, "keine aktive eigene Nummer -> Reject (NICHT Owner-Nummer)");
@@ -109,7 +109,7 @@ test("Flag an: Tenant ohne eigene AKTIVE Nummer -> 403 Reject, KEIN Call, NIE Ow
 });
 
 test("Flag an: unbekannte Identitaet -> 403 Reject (NIE Owner-Tenant)", async () => {
-  const srv = await starteHermesAufPglite({ env: FLAG_ON, seed: seedTenants() });
+  const srv = await starteHermesAufTestdatenbank({ env: FLAG_ON, seed: seedTenants() });
   try {
     const res = await placeCall(srv, "sub-voellig-unbekannt");
     assert.equal(res.status, 403, "unbekannter idpSubject -> Reject, kein Owner-Fallback");
@@ -123,7 +123,7 @@ test("KS-P9: die Plattform-Summe sperrt nicht mehr - A telefoniert trotz gerisse
   const seed = seedTenants({
     usage: { [BOOTSTRAP_TENANT_ID]: bucket(0), [A]: bucket(20), [B]: bucket(20) },
   });
-  const srv = await starteHermesAufPglite({ env: FLAG_ON, seed });
+  const srv = await starteHermesAufTestdatenbank({ env: FLAG_ON, seed });
   try {
     const res = await placeCall(srv, SUB_A);
     assert.equal(res.status, 500, "Gate-Kette durchlaufen, Originate offline erreicht");
@@ -136,7 +136,7 @@ test("KS-P9: die Plattform-Summe sperrt nicht mehr - A telefoniert trotz gerisse
 });
 
 test("Ohne MULTI_TENANT gesetzt: Identitaets-Header attribuiert unbedingt auf den echten Tenant, NIE auf den Owner", async () => {
-  const srv = await starteHermesAufPglite({ env: { ...abbrechend.env, ALLOWED_NUMBERS: TO }, seed: seedTenants() });
+  const srv = await starteHermesAufTestdatenbank({ env: { ...abbrechend.env, ALLOWED_NUMBERS: TO }, seed: seedTenants() });
   try {
     const res = await placeCall(srv, SUB_A);
     assert.equal(res.status, 500, "Tenant-A-Pfad erreicht den Originate (offline 500)");

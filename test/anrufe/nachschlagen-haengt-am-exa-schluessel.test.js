@@ -7,7 +7,7 @@ import { EL_CALL_BINDING_SIP_HEADER } from "../../src/elevenlabs/inbound-sip-uri
 import { ELEVENLABS_INIT_PATH, INIT_TOKEN_HEADER } from "../../src/begriffe/anrufe.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { EL_INBOUND_ACCESS_BOOT_ENV, begruessungszeile, seedCall, seedState } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { EXA_SCHLUESSEL_BEISPIEL } from "../gemeinsam/erfundene-geheimnisse.js";
@@ -102,7 +102,7 @@ async function gebuchtBeiMandant(srv) {
 async function mitServer(env, run) {
   const exa = await startExaFake();
   try {
-    const srv = await starteHermesAufPglite({
+    const srv = await starteHermesAufTestdatenbank({
       env: { ...elInboundInitSpawnEnv(AGENT_ID), ELEVENLABS_TOOL_TOKEN: TOOL_TOKEN, EXA_API_BASE: exa.url, ...env },
       seed: seedState({ calls: [ausgehenderAnruf()] }),
     });

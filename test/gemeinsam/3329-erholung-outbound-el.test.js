@@ -5,7 +5,7 @@ import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { seedCall, seedState } from "../helpers.js";
 import { CONV_ID, isoVor } from "../_iel-inbound-harness.js";
 import { PLATFORM_ALERT_SMS_TO_BEISPIEL } from "./erfundene-geheimnisse.js";
-import { starteHermesAufPgliteMitAusfallVorab } from "./hilfe-7235-ausfall-vorab.js";
+import { starteHermesAufTestdatenbankMitAusfallVorab } from "./hilfe-7235-ausfall-vorab.js";
 
 const AUSFALL_CODE = "outbound-el:uebergabe";
 const LAUF = "outage-recovery";
@@ -71,7 +71,7 @@ test(
   { timeout: ZEITGRENZE_MS },
   async () => {
     const calls = Array.from({ length: ANRUF_ANZAHL }, (_, i) => gebundenerAusgehenderElAnruf(`call_3329_${i}`));
-    const srv = await starteHermesAufPgliteMitAusfallVorab({
+    const srv = await starteHermesAufTestdatenbankMitAusfallVorab({
       env: SERVER_ENV,
       seed: { ...seedState({ calls }), outageAlerts: [offenerMarker()] },
     });

@@ -4,7 +4,7 @@ import http from "node:http";
 import { registerTools } from "../../src/mcp/mcp-tools.js";
 import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 import { startIdp, mcpPost, toolCall, readToolResult } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 
 const HTTP_OK = 200;
@@ -145,7 +145,7 @@ function twoLanguageTenantSeed() {
 
 test("Zwei Kunden, die gleichzeitig über /mcp fragen, bekommen beide den englischen Leertext", async () => {
   const idp = await startIdp();
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: { MCP_AUTH: "oauth", OAUTH_ISSUER_URL: idp.issuer, MULTI_TENANT: "true" },
     seed: twoLanguageTenantSeed(),
   });

@@ -12,7 +12,7 @@ import {
   postTelnyxIncoming,
   seedWithTelnyxNumber,
 } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 const MANDANT = "owner";
@@ -40,7 +40,7 @@ const LIVE = Object.freeze({
 
 const starteSeite = async (seite) => ({
   seite,
-  srv: await starteHermesAufPglite({
+  srv: await starteHermesAufTestdatenbank({
     env: {
       ELEVENLABS_INBOUND_ENABLED: "true",
       ELEVENLABS_OUTBOUND_ENABLED: "true",

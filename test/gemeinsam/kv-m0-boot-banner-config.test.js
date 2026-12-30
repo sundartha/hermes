@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { PLAN_PRICE_BOOT_ENV } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
 import {
   ANTHROPIC_STARTBANNER_SCHLUESSEL,
@@ -36,7 +36,7 @@ function bannerSectionFrom(stdout) {
 }
 
 test("Start mit allen Stripe-Schlüsseln: kein geheimer Wert steht im Log, das Startbanner zeigt nichts, was wie ein Geheimnis aussieht", async (t) => {
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: { ...PLAN_PRICE_BOOT_ENV, NUMBER_SETUP_FEE_CENTS: "500", ELEVENLABS_PLAY_TTS_ENABLED: "true", ...GEHEIME_WERTE },
   });
   t.after(() => srv.stop());

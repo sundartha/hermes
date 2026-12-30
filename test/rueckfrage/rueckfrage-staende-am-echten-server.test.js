@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { seedState, seedCall } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { uhrAnhalten, uhrVorstellen } from "../helpers/test-uhr.js";
 
@@ -89,7 +89,7 @@ async function gestellteFristen(t, srv) {
 }
 
 async function mitAbgeholterRueckfrage(t, ablauf, { env = RUECKFRAGE_ENV, seed = anrufMit({}) } = {}) {
-  const srv = await starteHermesAufPglite({ env, seed });
+  const srv = await starteHermesAufTestdatenbank({ env, seed });
   try {
     await uhrAnhalten(srv);
     const gestellt = rueckfrageStellen(srv);
@@ -141,7 +141,7 @@ test("eine Antwort nach Ablauf der Frist wird mit deadline_passed abgewiesen und
   ));
 
 test("beim Start werden offene Rueckfragen aus dem Gespraech verwaister Anrufe als expired gespeichert", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: RUECKFRAGE_ENV,
     seed: anrufMit({ answeredAt: new Date(Date.now() - MS_JE_MINUTE).toISOString(), consults: [offeneRueckfrage(new Date().toISOString())] }),
   });
@@ -154,7 +154,7 @@ test("beim Start werden offene Rueckfragen aus dem Gespraech verwaister Anrufe a
 });
 
 test("eine nie zugestellte Rueckfrage endet mit not_delivered, steht als timed_out im Speicher und als consult_timeout im Audit", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const srv = await starteHermesAufPglite({ env: RUECKFRAGE_ENV, seed: anrufMit({}) });
+  const srv = await starteHermesAufTestdatenbank({ env: RUECKFRAGE_ENV, seed: anrufMit({}) });
   try {
     await uhrAnhalten(srv);
     const gestellt = rueckfrageStellen(srv);

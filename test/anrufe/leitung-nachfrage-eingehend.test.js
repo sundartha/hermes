@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { OWNER_TEST_FIRST_NAME, makeTelnyxSigner, seedCall, seedState } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { isoVor } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { uhrVorstellen } from "../helpers/test-uhr.js";
@@ -83,7 +83,7 @@ before(async () => {
   umgebung.attrappe.antworte(HAENGT_SEIT_VOR_DEM_START.twilioSid, texmlBeendet("completed", LEITUNG_WEG_UM));
   umgebung.modell = await starteGelingendesZusammenfassungsModell(ZUSAMMENFASSUNG);
   umgebung.signer = makeTelnyxSigner();
-  umgebung.srv = await starteHermesAufPglite({
+  umgebung.srv = await starteHermesAufTestdatenbank({
     env: {
       ...nachfrageUmgebung({ attrappe: umgebung.attrappe, signer: umgebung.signer, kennung: "9011_eingehend", taktMs: TAKT_MS }),
       ANTHROPIC_BASE_URL: umgebung.modell.url,

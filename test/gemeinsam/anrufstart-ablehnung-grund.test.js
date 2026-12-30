@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
-import { starteHermesAufPglite, BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank, BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
 import { makeTelnyxSigner, vorspannUmgebung } from "../anrufe/el-bein-attrappe.js";
 import { vorspannMandantenUmgebung } from "./vorspann-fahrzeug.js";
 import { FAILURE_REASON_TEXTS } from "../../src/i18n/eingang.ts";
@@ -58,7 +58,7 @@ function notPlacedPhraseFor(language) {
 
 test("Start-Ablehnung des Anbieters (403): der Anruf traegt den Grund, die Antwort keinen Rohtext, und die Benachrichtigung nennt den Grund", async () => {
   const voiceMock = await startFailingVoiceMock();
-  const srv = await starteHermesAufPglite({ env: telnyxEnv(voiceMock), ownerNumber: TELNYX_OWNER });
+  const srv = await starteHermesAufTestdatenbank({ env: telnyxEnv(voiceMock), ownerNumber: TELNYX_OWNER });
   try {
     const res = await placeCall(srv);
     const body = await res.json();

@@ -4,7 +4,7 @@ import { pathToFileURL } from "node:url";
 import { after, before, test } from "node:test";
 
 import { ROOT, seedState, EL_OUTBOUND_BOOT_ENV } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import {
   agentAntwort,
   agentDateiKonfiguration,
@@ -67,7 +67,7 @@ function abweichend(paare) {
 async function starteDienst({ antworten, env = {} }) {
   const agent = await starteProbeAgent(antworten);
   try {
-    const srv = await starteHermesAufPglite({
+    const srv = await starteHermesAufTestdatenbank({
       env: { HERMES_PROBE_TOKEN: TOKEN, MULTI_TENANT: "true", ...EL_OUTBOUND_BOOT_ENV, ELEVENLABS_API_BASE: agent.url, ...env },
       seed: seedState({ tenants: [{ id: "owner", ...GUT }], numbers: [BETREIBER_NUMMER] }),
       ownerNumber: null,

@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { makeTelnyxSigner, nowSeconds, seedCall, seedWithTelnyxNumber, TELNYX_TEST_PEER_NUMBER, TELNYX_TEST_TENANT_NUMBER } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
 const HTTP_FORBIDDEN = 403;
 const ANRUF = "call_signatur";
@@ -30,7 +30,7 @@ const anrufStand = async (srv) => (await srv.leseSpeicher()).calls.map(({ id, st
 
 test("Jeder Anruf-Webhook unter /voice weist eine Zustellung ohne oder mit fremder Signatur mit 403 ab, ohne einen Anruf anzulegen oder zu beenden", async () => {
   const fremd = makeTelnyxSigner();
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: { SKIP_TWILIO_SIGNATURE_CHECK: "false", TELNYX_PUBLIC_KEY: makeTelnyxSigner().publicKeyBase64 },
     seed: { ...seedWithTelnyxNumber(), calls: [seedCall({ id: ANRUF, status: "active", provider: "telnyx" })] },
   });

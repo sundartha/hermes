@@ -10,7 +10,7 @@ import {
 } from "../helpers.js";
 import { starteAttrappe, vorspannUmgebung } from "./el-bein-attrappe.js";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
-import { makePgStore, makePgTestStore, BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
+import { makePgStore, makePgTestStore, BOOTSTRAP_TENANT_ID, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
@@ -90,7 +90,7 @@ async function mitTelnyx(lauf) {
   const attrappe = await starteTelnyxAttrappe();
   const servers = [];
   const starte = async (optionen = {}) => {
-    const srv = await starteHermesAufPglite({ env: telnyxEnv(attrappe), ownerNumber: TELNYX_OWNER, ...optionen });
+    const srv = await starteHermesAufTestdatenbank({ env: telnyxEnv(attrappe), ownerNumber: TELNYX_OWNER, ...optionen });
     servers.push(srv);
     return srv;
   };

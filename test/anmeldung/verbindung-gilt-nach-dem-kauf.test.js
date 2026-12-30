@@ -5,7 +5,7 @@ import { tenantIdForSubject } from "../../src/begriffe/mandant.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { WEB_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import { assertReauthChallenge, mcpPost, readToolResult, startIdp, toolCall } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
 const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
@@ -16,7 +16,7 @@ const NUMMER = "+4915110000095";
 async function starteMitAnmeldung(t) {
   const idp = await startIdp();
   t.after(() => idp.close());
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: {
       MULTI_TENANT: "true",
       SESSION_SECRET: WEB_SITZUNGS_GEHEIMNIS,

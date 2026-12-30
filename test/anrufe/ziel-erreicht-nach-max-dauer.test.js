@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { seedCall, seedState } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 
 const ZEITGRENZE_MS = 120_000;
@@ -69,7 +69,7 @@ before(async (t) => {
     res.setHeader("content-type", "application/json");
     res.end(JSON.stringify(conversationOf(aktiv ? "processing" : "done")));
   });
-  srv = await starteHermesAufPglite({
+  srv = await starteHermesAufTestdatenbank({
     env: {
       ANTHROPIC_BASE_URL: `http://127.0.0.1:${model.address().port}`,
       ANTHROPIC_API_KEY: "test-3491-key",

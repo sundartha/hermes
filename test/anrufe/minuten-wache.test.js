@@ -5,7 +5,7 @@ import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { LOCALES } from "../../src/i18n/locales.ts";
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
 import { OWNER_TEST_FIRST_NAME, OWNER_TEST_NUMBER, nowSeconds, seedState } from "../helpers.js";
-import { starteHermesAufPgliteMitNutzungsereignissen } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbankMitNutzungsereignissen } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { halteDatenbankAn } from "../gemeinsam/datenbank-stoerung.js";
 import { vorspannMandantenUmgebung, vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
@@ -95,7 +95,7 @@ beforeEach(async () => {
     MINUTEN_STARTER: String(KONTINGENT_STARTER),
     FRISTEN_TAKT_MS: "40",
   };
-  umgebung.srv = await starteHermesAufPgliteMitNutzungsereignissen({ env, seed: saat() });
+  umgebung.srv = await starteHermesAufTestdatenbankMitNutzungsereignissen({ env, seed: saat() });
   await umgebung.srv.sql("UPDATE tenant SET abo_zustand = $2 WHERE id = ANY($1)", [[KUNDE, KUNDE_OHNE_PERIODE], "aktiv"]);
 }, GRENZE);
 

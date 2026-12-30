@@ -11,7 +11,7 @@ import { ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
 import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
 import { BASE_ENV } from "../helpers.js";
 import { ZAHLUNGSSTATUS, ZUSTAND } from "../helpers/rueckkehr-nach-kauf.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { alleStripeMeldungenZugestellt } from "./ersatz-kauf-melden.js";
 import { starteDurchleitung, starteErsatz, ZUGANGS_KOPF } from "./ersatz-starten.js";
 import { erfundeneWebsite, KAUFSEITEN_UND_DATEIEN } from "./erfundene-website.js";
@@ -40,7 +40,7 @@ async function starteNachbauAufPglite(t, auswahl) {
   const vomTestserver = new Set(["PORT", "DATABASE_URL"]);
   const gesetzt = Object.entries(werte).filter(([name, wert]) => wert !== undefined && !vomTestserver.has(name));
   const env = { ...Object.fromEntries(gesetzt), RATE_LIMIT_PER_MIN: werte.RATE_LIMIT_PER_MIN, LOGIN_RATE_LIMIT_PER_MIN: werte.LOGIN_RATE_LIMIT_PER_MIN };
-  const srv = await starteHermesAufPglite({ env });
+  const srv = await starteHermesAufTestdatenbank({ env });
   t.after(() => srv.stop());
   durchleitung.zeigeAuf(srv.localUrl);
   return { srv, ersatz, durchleitung, website };

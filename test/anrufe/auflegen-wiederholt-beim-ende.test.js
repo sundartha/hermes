@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { OWNER_TEST_FIRST_NAME, makeTelnyxSigner, nowSeconds, seedCall, seedState } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { elInboundInitSpawnEnv, isoVor } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { ELEVENLABS_AUFLEGEN_SCHLUESSEL, TELNYX_AUFLEGEN_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
@@ -191,7 +191,7 @@ before(async () => {
     ],
     calls: [ABBRUCH, EINGEHEND_ABBRUCH, EINGEHEND_STATUS_MELDET_ENDE, EINGEHEND_UNBEKANNT, EINGEHEND_ABGELEHNT, MIT_LEITUNG_UND_SID, OHNE_KENNUNG],
   });
-  umgebung.srv = await starteHermesAufPglite({ env, seed });
+  umgebung.srv = await starteHermesAufTestdatenbank({ env, seed });
 }, GRENZE);
 
 after(async () => {

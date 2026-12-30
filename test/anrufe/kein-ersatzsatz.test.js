@@ -17,7 +17,7 @@ import {
   seedState,
   toolCall,
 } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { pinCall, pinStore } from "../helpers/elevenlabs-anrufstart-attrappe.mjs";
@@ -44,7 +44,7 @@ const ohneErsatzsatz = (text, fall) => {
 };
 
 function starteHermesMitEigenerNummer() {
-  return starteHermesAufPglite({
+  return starteHermesAufTestdatenbank({
     env: {
       ELEVENLABS_OUTBOUND_ENABLED: "true",
       ELEVENLABS_OUTBOUND_UEBER_TELNYX: "true",
@@ -145,7 +145,7 @@ async function init(srv, call) {
 }
 
 test("Fehlt die gespeicherte Zeile oder passt sie nicht zum Hash, antwortet der Init mit Fehler und spricht keinen Ersatzsatz", async () => {
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: elInboundInitSpawnEnv(AGENT_ID),
     seed: seedState({ calls: [ANRUF_OHNE_ZEILE, ANRUF_VERAENDERT] }),
   });

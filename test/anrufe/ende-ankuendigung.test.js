@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { OWNER_TEST_FIRST_NAME, OWNER_TEST_LAST_NAME, seedState } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
@@ -21,7 +21,7 @@ const EL_WEG = Object.freeze({
 });
 
 async function ausgehenderAnruf() {
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: EL_WEG,
     seed: seedState({
       tenants: [

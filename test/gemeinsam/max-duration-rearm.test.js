@@ -5,7 +5,7 @@ import {
   seedCall,
   DOMESTIC_TEST_NUMBER,
 } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 
 const DOMESTIC_TARIFF_CENTS = 20;
@@ -34,7 +34,7 @@ const speicherBis = (t, srv, erfuellt) =>
   });
 
 test("Boot-Re-Arm terminalisiert einen Zombie gekappt + gebucht (nie Boot-Zeit)", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: TARIFF_ENV,
     seed: seedState({
       calls: [
@@ -79,7 +79,7 @@ test("Boot-Re-Arm terminalisiert einen Zombie gekappt + gebucht (nie Boot-Zeit)"
 
 test("Fristen-Lauf laesst einen aktiven Call mit Restzeit active, waehrend er den abgelaufenen beendet", { timeout: ZEITGRENZE_MS }, async (t) => {
   const answeredAt = new Date(Date.now() - 10_000).toISOString();
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: TARIFF_ENV,
     seed: seedState({
       calls: [

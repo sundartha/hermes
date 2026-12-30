@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { DOMESTIC_TEST_NUMBER, makeTelnyxSigner, nowSeconds, seedCall, seedState } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { starteAblehnendeAttrappe } from "../gemeinsam/vorspann-fahrzeug.js";
 import { uhrAnhalten, uhrVorstellen } from "../helpers/test-uhr.js";
@@ -47,7 +47,7 @@ const mitBeendetemAnruf = () =>
   });
 
 async function mitSigniertemServer(pruefe) {
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     seed: mitBeendetemAnruf(),
     env: { SKIP_TWILIO_SIGNATURE_CHECK: "false", TELNYX_PUBLIC_KEY: signer.publicKeyBase64 },
   });
@@ -103,7 +103,7 @@ const mitMandant = () => seedState({ tenants: [{ id: BOOTSTRAP_TENANT_ID, status
 
 async function mitAnrufServer(pruefe) {
   const abgelehnt = await starteAblehnendeAttrappe(HTTP_BAD_REQUEST, "zielsperre", [BOOTSTRAP_TENANT_ID]);
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     seed: mitMandant(),
     env: {
       ...abgelehnt.env,

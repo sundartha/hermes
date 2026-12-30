@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const HTTP_OK = 200;
@@ -33,7 +33,7 @@ for (const font of FONTS) {
 
 let srv;
 before(async () => {
-  srv = await starteHermesAufPglite({ env: { WEB_DIST_DIR: WEB_DIST } });
+  srv = await starteHermesAufTestdatenbank({ env: { WEB_DIST_DIR: WEB_DIST } });
 });
 after(async () => {
   await srv?.stop();

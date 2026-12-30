@@ -2,7 +2,7 @@ import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { startIdp, mcpPost as post, readToolResult, MCP_AUDIENCE as AUDIENCE } from "../helpers.js";
 import { OAUTH_SCOPES, ENFORCED_OAUTH_SCOPES } from "../../src/kundenkonto/auth.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const ZEITGRENZE_MS = 120_000;
@@ -21,7 +21,7 @@ let oauthHermes;
 let tokenHermes;
 
 async function starte(env) {
-  const start = starteHermesAufPglite({ env });
+  const start = starteHermesAufTestdatenbank({ env });
   aufraeumen.push(() => start.then((srv) => srv.stop(), () => undefined));
   return start;
 }

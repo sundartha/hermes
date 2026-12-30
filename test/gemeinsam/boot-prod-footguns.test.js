@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { starteHermesAufPglite, starteHermesAufPgliteBisAbbruch } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank, starteHermesAufTestdatenbankBisAbbruch } from "../pg-helpers.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
 import { STRIPE_START_LIVE_SCHLUESSEL } from "./erfundene-geheimnisse.js";
 
@@ -15,14 +15,14 @@ const HOSTING_STARTFAEHIG = {
 };
 
 async function hochgefahren(t, env) {
-  const srv = await starteHermesAufPglite({ env });
+  const srv = await starteHermesAufTestdatenbank({ env });
   t.after(() => srv.stop());
   await srv.warteBis(t, () => /laeuft auf/.test(srv.stdout));
   return srv;
 }
 
 test("Hosting mit Sperrgrund (DASHBOARD_PASSWORD fehlt): Hermes endet mit Exit 1, nennt die Variable und läuft nicht", async () => {
-  const { code, output } = await starteHermesAufPgliteBisAbbruch({ env: { ...HOSTING_STARTFAEHIG, DASHBOARD_PASSWORD: "" } });
+  const { code, output } = await starteHermesAufTestdatenbankBisAbbruch({ env: { ...HOSTING_STARTFAEHIG, DASHBOARD_PASSWORD: "" } });
   assert.equal(code, 1, `erwartet Exit 1, Ausgabe:\n${output}`);
   assert.match(output, /\[boot\] Start abgebrochen/);
   assert.match(output, /DASHBOARD_PASSWORD/);

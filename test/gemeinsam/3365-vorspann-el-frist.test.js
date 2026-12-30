@@ -10,7 +10,7 @@ import {
   nowSeconds,
   seedState,
 } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
 import { calleeVon, elVon, meldePfad } from "../anrufe/el-bein-attrappe.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
@@ -149,7 +149,7 @@ async function starteHermes() {
     EL_BRIDGE_START_DEADLINE_MS: String(EL_FRIST_MS),
     FRISTEN_TAKT_MS: "200",
   };
-  umgebung.srv = await starteHermesAufPglite({ env, seed: seedState(umgebung.mandanten.saat) });
+  umgebung.srv = await starteHermesAufTestdatenbank({ env, seed: seedState(umgebung.mandanten.saat) });
 }
 
 async function stoppeHermes() {

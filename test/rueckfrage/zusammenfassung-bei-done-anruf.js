@@ -2,7 +2,7 @@ import { EventEmitter } from "node:events";
 import http from "node:http";
 
 import { seedState, seedCall, nowSeconds } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist, mitAntwortfrist } from "../gemeinsam/antwortfrist.mjs";
 import { registerTools } from "../../src/mcp/mcp-tools.js";
 import { uhrAnhalten, uhrVorstellen } from "../helpers/test-uhr.js";
@@ -105,7 +105,7 @@ export async function mitEndendemAnruf(t, { startVerzoegerungMs = 0 }, run) {
     res.end(JSON.stringify(gespraech(beendet ? "done" : "processing")));
   });
   const angelegtAm = new Date(nowSeconds() * MS_JE_S - startVerzoegerungMs).toISOString();
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: {
       ...ENV,
       ANTHROPIC_BASE_URL: `http://127.0.0.1:${modell.address().port}`,

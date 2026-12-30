@@ -9,7 +9,7 @@ import {
   seedState,
   seedWithTelnyxNumber,
 } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { OTLP_MESSWERTE_TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
 
@@ -47,7 +47,7 @@ test("Anrufende-Messung S6b: werfende Messung aendert Status und Abrechnung nich
     answeredAt: "2026-01-01T00:00:00.000Z",
     maxDurationS: 600,
   });
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     seed: seedState({ ...seedWithTelnyxNumber(), calls: [anruf] }),
     env: {
       ALLOWED_COUNTRY_CODES: "+49",

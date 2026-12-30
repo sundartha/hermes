@@ -2,7 +2,7 @@ import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 
 import { OWNER_TEST_FIRST_NAME, makeTelnyxSigner, seedCall, seedState } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { isoVor } from "../_iel-inbound-harness.js";
 import { ENDE_SQL, LEBT, OHNE_ANGABE, VERBUNDEN_SQL, beendetUm, calleeVon, fehler, nachfrageUmgebung, starteTelnyxUndElevenLabs } from "./leitung-nachfrage-attrappe.js";
 
@@ -20,7 +20,7 @@ const umgebung = {};
 
 before(async () => {
   umgebung.attrappe = await starteTelnyxUndElevenLabs();
-  umgebung.srv = await starteHermesAufPglite({
+  umgebung.srv = await starteHermesAufTestdatenbank({
     env: nachfrageUmgebung({ attrappe: umgebung.attrappe, signer: makeTelnyxSigner(), kennung: "9229_stoerung", taktMs: TAKT_MS }),
     seed: seedState({ tenants: [{ id: BETREIBER, status: "active", ownerName: "Jonas Beispiel", firstName: OWNER_TEST_FIRST_NAME }] }),
   });

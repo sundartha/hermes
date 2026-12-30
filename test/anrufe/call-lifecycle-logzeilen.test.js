@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { seedState, seedCall } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
 const DOMESTIC_TO = "+4915112345678";
 const TAKT_MS = 15000;
@@ -36,7 +36,7 @@ function aktiverAnruf(id, overrides = {}) {
 }
 
 test("Boot ohne Neuaufbau: nur der abgelaufene Anruf wird vom Fristen-Lauf beendet, laufende bleiben und das Betriebslog meldet keinen Neuaufbau", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: { FRISTEN_TAKT_MS: String(FRISTEN_TAKT_MS) },
     seed: seedState({
       calls: [
@@ -62,7 +62,7 @@ test("Boot ohne Neuaufbau: nur der abgelaufene Anruf wird vom Fristen-Lauf beend
 });
 
 test("scheitert die Terminalisierung eines Anrufs, steht die Fehlermeldung im Betriebslog", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: { FRISTEN_TAKT_MS: String(FRISTEN_TAKT_MS) },
     seed: seedState({ calls: [] }),
   });

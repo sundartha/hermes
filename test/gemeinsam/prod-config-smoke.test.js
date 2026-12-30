@@ -7,7 +7,7 @@ import { beobachterUmgebung, pruefeNurLokal } from "../gemeinsam/netz-beobachtun
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { makeTelnyxSigner, vorspannUmgebung } from "../anrufe/el-bein-attrappe.js";
 import { starteAnrufstartAttrappe } from "../anrufe/elevenlabs-anrufstart-attrappe.js";
-import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
 const TARGET_DOMESTIC = "+4915112345678";
 const TARGET_INTERNATIONAL = "+12025550143";
@@ -35,7 +35,7 @@ test("Produktionskonfiguration (GAP-33) Meta: prodEnv() setzt jeden in BASE_ENV 
 });
 
 test("Produktionskonfiguration (GAP-33): der Server bootet unter den ausgelieferten Live-Werten", async () => {
-  const srv = await starteHermesAufPglite({ env: prodEnv() });
+  const srv = await starteHermesAufTestdatenbank({ env: prodEnv() });
   try {
     const res = await abrufMitFrist(`${srv.localUrl}/healthz`);
     assert.equal(res.status, 200, "Boot unter ausgelieferten Werten muss /healthz bedienen");
@@ -50,7 +50,7 @@ for (const [ort, ziel] of [
 ]) {
   test(`Produktionskonfiguration (GAP-33): Einen Anruf ins ${ort} nimmt Hermes unter ausgelieferten Werten an, und ElevenLabs wählt ihn, nicht Telnyx`, async (t) => {
     const { attrappe, env } = await starteAnbieter(t);
-    const srv = await starteHermesAufPglite({ env: { ...prodEnv(), ...env } });
+    const srv = await starteHermesAufTestdatenbank({ env: { ...prodEnv(), ...env } });
     try {
       const res = await placeCall(srv, ziel);
       assert.equal(res.status, 200, await res.text());
@@ -71,7 +71,7 @@ test("Produktionskonfiguration: ein angenommener Auftrag spricht unter ausgelief
   const beobachter = beobachterUmgebung();
   const { env } = await starteAnbieter(t);
   const anfragenVorher = anthropicAttrappe.anfragen();
-  const srv = await starteHermesAufPglite({ env: { ...prodEnv({ PRECALL_BRIEFING_ENABLED: "true" }), ...env, ...beobachter.env } });
+  const srv = await starteHermesAufTestdatenbank({ env: { ...prodEnv({ PRECALL_BRIEFING_ENABLED: "true" }), ...env, ...beobachter.env } });
   try {
     const res = await placeCall(srv, TARGET_DOMESTIC);
     assert.equal(res.status, 200, await res.text());

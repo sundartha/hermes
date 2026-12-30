@@ -8,7 +8,7 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { vorspannMandanten } from "../gemeinsam/vorspann-fahrzeug.js";
 import { EL_INBOUND_ACCESS_BOOT_ENV, postTelnyxIncoming, seedState } from "../helpers.js";
 import { ABGEWIESEN, HANDY_UMGEBUNG, anmeldenAls, bestaetige, fensterOeffnen, rufeAn } from "../helpers/handy-verbinden.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
 
 const GRENZE = { timeout: 120_000 };
@@ -24,7 +24,7 @@ const mandanten = vorspannMandanten({
 
 let hermes;
 before(async () => {
-  hermes = await starteHermesAufPglite({
+  hermes = await starteHermesAufTestdatenbank({
     env: { ...elInboundInitSpawnEnv(AGENT_ID), ...mandanten.env, ...HANDY_UMGEBUNG, ALLOWED_COUNTRY_CODES: "+49" },
     seed: seedState(mandanten.saat),
     vorStart: [{ text: "UPDATE tenant SET abo_zustand = 'aktiv'", werte: [] }],

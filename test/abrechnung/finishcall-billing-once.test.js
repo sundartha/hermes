@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { seedState, DOMESTIC_TEST_NUMBER, seedLaufenderAnruf } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
@@ -62,7 +62,7 @@ async function gebuchteMinuten(srv) {
 test("finishCall bucht Voice-Minuten genau einmal ueber einen Prozess-Neustart hinweg", { timeout: ZEITGRENZE_MS }, async (t) => {
   const seed = seedState({ calls: [CALL_ID, KONTROLLANRUF_ID].map(laufenderAnruf) });
 
-  const srv1 = await starteHermesAufPglite({ env: TARIFF_ENV, seed });
+  const srv1 = await starteHermesAufTestdatenbank({ env: TARIFF_ENV, seed });
   let laufend = srv1;
   try {
     await srv1.sql(VOR_250_SEKUNDEN_ABGEHOBEN_SQL, [CALL_ID]);

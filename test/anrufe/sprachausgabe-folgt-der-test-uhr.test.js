@@ -3,7 +3,7 @@ import { EventEmitter } from "node:events";
 import http from "node:http";
 import { test } from "node:test";
 
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { TELNYX_TEST_SIGNATURE_HEADERS, postTelnyxIncoming, seedWithTelnyxNumber } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { playTtsEnv } from "../gemeinsam/play-tts-server.mjs";
@@ -60,7 +60,7 @@ async function rueckfall(srv) {
 async function mitSprachausgabe(lauf) {
   const anbieter = await starteHaltendeAttrappe();
   try {
-    const srv = await starteHermesAufPglite({
+    const srv = await starteHermesAufTestdatenbank({
       seed: seedWithTelnyxNumber(),
       env: { ...playTtsEnv(anbieter.url), ELEVENLABS_SYNTH_TOTAL_TIMEOUT_MS: String(GESAMTFRIST_SPRACHAUSGABE_MS) },
     });

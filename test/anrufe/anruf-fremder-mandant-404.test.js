@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { seedState, seedCall } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
@@ -24,7 +24,7 @@ test("anruf-fremder-mandant-404: GET /api/calls/:id liefert fuer den Anruf eines
       transcript: [{ role: "agent", text: "Geheimer Fremdtext" }],
     }),
   ];
-  const srv = await starteHermesAufPglite({ env: { FAKE_ORIGINATE: "true" }, seed: seedState({ calls, tenants: MANDANTEN }) });
+  const srv = await starteHermesAufTestdatenbank({ env: { FAKE_ORIGINATE: "true" }, seed: seedState({ calls, tenants: MANDANTEN }) });
   try {
     const fremd = await abrufMitFrist(`${srv.localUrl}/api/calls/call_fremd`);
     assert.equal(fremd.status, HTTP_NOT_FOUND);

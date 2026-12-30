@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { test } from "node:test";
 
-import { starteHermesAufPglite, warteBis } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank, warteBis } from "../pg-helpers.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
 
 const HTTP_SERVICE_UNAVAILABLE = 503;
@@ -35,7 +35,7 @@ function fehlerImLogOderEnde(t, hermes) {
 }
 
 test("Bleibt im Betrieb ein Fehler ungefangen, läuft Hermes weiter und /healthz meldet den Schaden mit 503", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const hermes = await starteHermesAufPglite({ env: SONDEN_UMGEBUNG });
+  const hermes = await starteHermesAufTestdatenbank({ env: SONDEN_UMGEBUNG });
   t.after(() => hermes.stop());
   await fehlerImLogOderEnde(t, hermes);
   assert.equal(exitCode(hermes), null, `Hermes muss nach dem ungefangenen Fehler weiterlaufen, Ausgabe:\n${hermes.stdout}`);

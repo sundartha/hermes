@@ -5,7 +5,7 @@ import {
   seedCall,
   postTelnyxIncoming,
 } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { GERMAN_STOPWORDS } from "../gemeinsam/deutsch-erkennung.mjs";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { makeCallFinish } from "../../src/anrufe/eingang.ts";
@@ -23,7 +23,7 @@ function leaksOf(label, text, leaks) {
 test("Sprachreinheit: germanLeakCount ueber sechs Kanaele ist 0 fuer einen EN-Tenant (ex E2E-06)", async () => {
   const leaks = [];
 
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     seed: seedState({
       tenants: [
         { id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: "Jonas Beispiel" },

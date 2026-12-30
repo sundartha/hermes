@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { BASE_ENV, EL_INBOUND_ACCESS_BOOT_ENV, PLAN_PRICE_BOOT_ENV, ROOT } from "../helpers.js";
-import { starteHermesAufPglite, starteHermesAufPgliteBisAbbruch } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank, starteHermesAufTestdatenbankBisAbbruch } from "../pg-helpers.js";
 
 const BEISPIEL = join(ROOT, ".env.example");
 const LOKALE_PFLICHTNAMEN = ["ANTHROPIC_API_KEY", "DATABASE_URL", "STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET"];
@@ -61,7 +61,7 @@ test("die Überschreibungen des lokalen Starts enthalten keinen Schlüssel für 
 });
 
 test("lokaler Start auf pglite mit .env.example und nur den genannten Überschreibungen meldet sich bereit", async (t) => {
-  const ergebnis = await starteHermesAufPglite({ env: startUmgebung() }).then(
+  const ergebnis = await starteHermesAufTestdatenbank({ env: startUmgebung() }).then(
     (srv) => ({ srv }),
     (fehler) => ({ fehler }),
   );
@@ -70,7 +70,7 @@ test("lokaler Start auf pglite mit .env.example und nur den genannten Überschre
 });
 
 test("fehlt im selben Aufbau der Platzhalter für STRIPE_WEBHOOK_SECRET, bricht der Start genau mit diesem Namen ab", async () => {
-  const { code, output } = await starteHermesAufPgliteBisAbbruch({ env: startUmgebung({ STRIPE_WEBHOOK_SECRET: "" }) });
+  const { code, output } = await starteHermesAufTestdatenbankBisAbbruch({ env: startUmgebung({ STRIPE_WEBHOOK_SECRET: "" }) });
   assert.notEqual(code, 0, output);
   assert.match(output, /Boot wird verweigert/, output);
   const fehlend = [...output.matchAll(FEHLT_ZEILE)].map(([, name]) => name);

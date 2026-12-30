@@ -7,7 +7,7 @@ import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { BASIS_ENV, anrufeVon, aufbau } from "../helpers/ausgehende-sperren.js";
 import { AGENT_DATEIEN } from "../helpers/el-vorlage-variablen.mjs";
 import { OBJECTIVE, materialMitAgentDatei, vorspannInit } from "../helpers/vorspann-init-material.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
 const GRENZE = { timeout: 120_000 };
 const GENUG_ELEVENLABS_PLAETZE = "100";
@@ -84,7 +84,7 @@ let srv;
 
 before(async () => {
   const seed = aufbau(AUFTRAEGE.map(({ name }) => ({ name, tenant: kontingentSaat() })));
-  srv = await starteHermesAufPglite({
+  srv = await starteHermesAufTestdatenbank({
     env: {
       ...BASIS_ENV,
       ...vorspannMandantenUmgebung(seed.tenants.map(({ id }) => id)),

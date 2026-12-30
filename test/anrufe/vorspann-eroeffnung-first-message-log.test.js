@@ -5,7 +5,7 @@ import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { EL_CALL_BINDING_SIP_HEADER } from "../../src/elevenlabs/inbound-sip-uri.ts";
 import { ELEVENLABS_INIT_PATH, INIT_TOKEN_HEADER } from "../../src/begriffe/anrufe.ts";
 import { EL_INBOUND_ACCESS_BOOT_ENV, OWNER_TEST_FIRST_NAME, begruessungszeile, seedCall } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { elInboundInitSpawnEnv, spawnSeedWartenderElCall } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
@@ -36,7 +36,7 @@ test("6125-A5: ohne gesagten Vorspann loggt der Init beim Anruf an die eigene Nu
     costProfile: KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI,
     streamToken: BINDUNG,
   });
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: { ...elInboundInitSpawnEnv(AGENT_ID), RENDER_INSTANCE_ID: INSTANZ },
     seed: {
       ...inbound,
@@ -77,7 +77,7 @@ test("6125-A6: ohne gesagten Vorspann und ohne first_message loggt der Init Laen
     costProfile: KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI,
     streamToken: BINDUNG,
   });
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: { ...elInboundInitSpawnEnv(AGENT_ID), RENDER_INSTANCE_ID: INSTANZ },
     seed: { ...inbound, calls: [...inbound.calls, anruf] },
   });

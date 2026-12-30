@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import { PLAN_PRICE_BOOT_ENV } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { NUMBER_STATUS, PROVISIONING_JOB_STATUS } from "../../src/begriffe/nummern.ts";
 import { TENANT_STATUS, KYC_LEVEL } from "../../src/begriffe/mandant.ts";
 import { PROVISION_NUMBER_JOB, PROVIDER } from "../../src/begriffe/nummern-vergabe.ts";
@@ -171,7 +171,7 @@ const settle = () => new Promise((r) => setTimeout(r, 400));
 test("scharf (maxAge=1h, PAYMENT): junge haengende Nummer -> active, die Vor-Order wird ueber die Kundenreferenz uebernommen, ohne Reservierung", { timeout: ZEITGRENZE_MS }, async (t) => {
   const telnyx = await startTelnyxOrderIdempotentMock({ seedPreOrder: true });
   const stripe = await startStripeHoldCaptureMock();
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     seed: seedStuck(),
     env: {
       ...PAY_ENV,
@@ -202,7 +202,7 @@ test("scharf (maxAge=1h, PAYMENT): junge haengende Nummer -> active, die Vor-Ord
 test("Observe-Only (maxAge=0): stuck bleibt 'provisioning', hold-Log, KEIN Kauf", { timeout: ZEITGRENZE_MS }, async (t) => {
   const telnyx = await startTelnyxOrderIdempotentMock();
   const stripe = await startStripeHoldCaptureMock();
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     seed: seedStuck(),
     env: {
       ...PAY_ENV,
@@ -227,7 +227,7 @@ test("Observe-Only (maxAge=0): stuck bleibt 'provisioning', hold-Log, KEIN Kauf"
 test("createdAt zu alt (> maxAge): stuck bleibt 'provisioning', hold-Log, KEIN Kauf", { timeout: ZEITGRENZE_MS }, async (t) => {
   const telnyx = await startTelnyxOrderIdempotentMock();
   const stripe = await startStripeHoldCaptureMock();
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     seed: seedStuck({ createdAt: new Date(Date.now() - 2 * ONE_HOUR_MS).toISOString() }),
     env: {
       ...PAY_ENV,
@@ -255,7 +255,7 @@ test("close-Korb: Nummer bereits 'active' -> Job wird 'done', KEIN Provider-Call
   const seed = seedStuck();
   seed.numbers[0].status = NUMBER_STATUS.ACTIVE;
   seed.numbers[0].e164 = ORDERED_E164;
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     seed,
     env: {
       ...PAY_ENV,
@@ -280,7 +280,7 @@ test("close-Korb: Nummer bereits 'active' -> Job wird 'done', KEIN Provider-Call
 test("Dry-Run (PROVISIONING_ENABLED=false): Sweep No-op, KEIN Provider-Call", async () => {
   const telnyx = await startTelnyxOrderIdempotentMock();
   const stripe = await startStripeHoldCaptureMock();
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     seed: seedStuck(),
     env: {
       ...PAY_ENV,

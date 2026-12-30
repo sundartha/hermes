@@ -1,7 +1,7 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { seedState, seedCall } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const HTTP_FORBIDDEN = 403;
@@ -84,7 +84,7 @@ async function logBarrier(t, srv) {
 
 describe("Rueckfrage-Webhook: Token", { concurrency: GLEICHZEITIGE_SERVER }, () => {
   test("EL-CONSULT S1: fehlender/gefaelschter Tool-Token -> 403, nichts aus der Nutzlast im Protokoll, keine Zustandsaenderung", { timeout: ZEITGRENZE_MS }, async (ctx) => {
-    const srv = await starteHermesAufPglite({
+    const srv = await starteHermesAufTestdatenbank({
       env: {
         ...CONSULT_ON_ENV,
         ELEVENLABS_TOOL_TOKEN: TOOL_TOKEN,
@@ -125,7 +125,7 @@ describe("Rueckfrage-Webhook: Token", { concurrency: GLEICHZEITIGE_SERVER }, () 
       await srv.stop();
     }
 
-    const offen = await starteHermesAufPglite({
+    const offen = await starteHermesAufTestdatenbank({
       env: { ...CONSULT_ON_ENV, ELEVENLABS_TOOL_TOKEN: "", ...SHORT_CONSULT_ENV },
       seed: seedOwnAndForeign(),
     });
@@ -151,7 +151,7 @@ describe("Rueckfrage-Webhook: Token", { concurrency: GLEICHZEITIGE_SERVER }, () 
 
 describe("Rueckfrage-Webhook: fremde Anrufe", { concurrency: GLEICHZEITIGE_SERVER }, () => {
   test("EL-CONSULT S2: fremde bzw. erfundene conversation_id -> 404, kein Zugriff auf einen fremden Anruf", async (ctx) => {
-    const srv = await starteHermesAufPglite({
+    const srv = await starteHermesAufTestdatenbank({
       env: { ...CONSULT_ON_ENV, ELEVENLABS_TOOL_TOKEN: TOOL_TOKEN, ...SHORT_CONSULT_ENV },
       seed: {
         ...seedState({
@@ -227,7 +227,7 @@ describe("Rueckfrage-Webhook: Protokoll", { concurrency: GLEICHZEITIGE_SERVER },
     const PII_INHALT = "Frau Sommer sagt, die Rechnung 4711 sei seit Mai offen";
     const PII_FRAGE = `Soll ich ${PII_NUMMER} zurueckrufen? ${PII_INHALT}`;
 
-    const srv = await starteHermesAufPglite({
+    const srv = await starteHermesAufTestdatenbank({
       env: {
         ...CONSULT_ON_ENV,
         ELEVENLABS_TOOL_TOKEN: TOOL_TOKEN,
@@ -268,7 +268,7 @@ describe("Rueckfrage-Webhook: Protokoll", { concurrency: GLEICHZEITIGE_SERVER },
 
 describe("Rueckfrage-Webhook: Gutfall und Betreiber-Anruf", { concurrency: GLEICHZEITIGE_SERVER }, () => {
   test("EL-CONSULT Gutfall: die erste Rueckfrage eines abgehobenen ausgehenden Anrufs wird angenommen und steht wortgleich nur an diesem Anruf", async (ctx) => {
-    const srv = await starteHermesAufPglite({
+    const srv = await starteHermesAufTestdatenbank({
       env: {
         ...CONSULT_ON_ENV,
         ELEVENLABS_TOOL_TOKEN: TOOL_TOKEN,
@@ -304,7 +304,7 @@ describe("Rueckfrage-Webhook: Gutfall und Betreiber-Anruf", { concurrency: GLEIC
   });
 
   test("EL-CONSULT S5: Rueckfrage auf einem OWNER-Anruf -> angenommen (#4395), mit Halt und mit Datensatz", { timeout: ZEITGRENZE_MS }, async (ctx) => {
-    const srv = await starteHermesAufPglite({
+    const srv = await starteHermesAufTestdatenbank({
       env: { ...CONSULT_ON_ENV, ELEVENLABS_TOOL_TOKEN: TOOL_TOKEN, ...SHORT_CONSULT_ENV },
       seed: seedState({
         calls: [
@@ -355,7 +355,7 @@ describe("Rueckfrage-Webhook: Gutfall und Betreiber-Anruf", { concurrency: GLEIC
 
 describe("Rueckfrage-Webhook: Nutzlast aus der Hand gegeben", { concurrency: GLEICHZEITIGE_SERVER }, () => {
   test("EL-CONSULT 3479-5a: conversation_id und Koerper aus der Hand gegeben -> 404, keine Rueckfrage", async (ctx) => {
-    const srv = await starteHermesAufPglite({
+    const srv = await starteHermesAufTestdatenbank({
       env: { ...CONSULT_ON_ENV, ELEVENLABS_TOOL_TOKEN: TOOL_TOKEN, ...SHORT_CONSULT_ENV },
       seed: seedOwnAndForeign(),
     });
@@ -380,7 +380,7 @@ describe("Rueckfrage-Webhook: Nutzlast aus der Hand gegeben", { concurrency: GLE
   });
 
   test("EL-CONSULT 3479-5b: ohne eine Frage als Text auf oberster Ebene -> 400 keine_frage, keine Rueckfrage", async (ctx) => {
-    const srv = await starteHermesAufPglite({
+    const srv = await starteHermesAufTestdatenbank({
       env: { ...CONSULT_ON_ENV, ELEVENLABS_TOOL_TOKEN: TOOL_TOKEN, ...SHORT_CONSULT_ENV },
       seed: seedOwnAndForeign(),
     });

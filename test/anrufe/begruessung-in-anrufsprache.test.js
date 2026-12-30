@@ -3,7 +3,7 @@ import { describe, it } from "node:test";
 
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { OWNER_TEST_FIRST_NAME, OWNER_TEST_LAST_NAME, TELNYX_TEST_OWNER_NUMBER, TELNYX_TEST_PEER_NUMBER, seedState } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { beinLegtAuf, elGewaehlt } from "../gemeinsam/vorspann-fahrzeug.js";
@@ -53,7 +53,7 @@ const mandant = (felder = {}) => ({ id: BOOTSTRAP_TENANT_ID, status: "active", o
 
 async function mitServer({ uebersetzer = {}, env = {}, seed = seedState({ tenants: [mandant()] }) } = {}, lauf) {
   const modell = await starteBegruessungsUebersetzer(uebersetzer);
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: { ...VORSPANN_ENV, ANTHROPIC_BASE_URL: modell.url, LLM_BREAKER_THRESHOLD: "1000", ...env },
     seed,
     ownerNumber: TELNYX_TEST_OWNER_NUMBER,

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import test from "node:test";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
 import { haengendeAnfrage } from "./haengende-anfrage.mjs";
 import { warteAuf } from "./instanz-ausgabe.js";
@@ -26,7 +26,7 @@ function raeumeAuf(t, srv, modell) {
 }
 
 test("B2: ohne offene Anfrage endet der Prozess sofort mit Exit 0", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const srv = await starteHermesAufPglite();
+  const srv = await starteHermesAufTestdatenbank();
   raeumeAuf(t, srv, null);
 
   const exitCode = await sendeSigterm(srv);
@@ -36,7 +36,7 @@ test("B2: ohne offene Anfrage endet der Prozess sofort mit Exit 0", { timeout: Z
 });
 
 test("B4: endet die erste von zwei offenen Anfragen, wartet der Stopp weiter auf die zweite", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const srv = await starteHermesAufPglite({ env: { SHUTDOWN_DRAIN_TIMEOUT_MS: String(ABSCHALTFRIST_MS) } });
+  const srv = await starteHermesAufTestdatenbank({ env: { SHUTDOWN_DRAIN_TIMEOUT_MS: String(ABSCHALTFRIST_MS) } });
   raeumeAuf(t, srv, null);
 
   const erste = haengendeAnfrage(srv);

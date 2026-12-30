@@ -5,7 +5,7 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { vorspannMandanten } from "../gemeinsam/vorspann-fahrzeug.js";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 import { TELNYX_TEST_PEER_NUMBER, mcpPost, readToolResult, seedState, startIdp, toolCall } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
 
 const GRENZE = { timeout: 120_000 };
@@ -37,7 +37,7 @@ describe("Die gewünschte Startsprache gilt für den Anruf", () => {
   before(async () => {
     idp = await startIdp();
     const { tenants, ...saat } = mandanten.saat;
-    srv = await starteHermesAufPglite({
+    srv = await starteHermesAufTestdatenbank({
       env: {
         MCP_AUTH: "oauth",
         OAUTH_ISSUER_URL: idp.issuer,

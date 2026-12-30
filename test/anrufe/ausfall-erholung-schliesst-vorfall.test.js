@@ -3,7 +3,7 @@ import { EventEmitter } from "node:events";
 import { after, test } from "node:test";
 
 import { seedCall, seedState } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { starteAttrappe } from "./attrappen-server.js";
 import { starteEingangOhneAnnahme } from "../gemeinsam/better-stack-attrappe.mjs";
 import { PLATFORM_ALERT_SMS_TO_BEISPIEL } from "../gemeinsam/erfundene-geheimnisse.js";
@@ -84,7 +84,7 @@ async function markerEintragen(srv, { code, firstSeenAt, lastSeenAt, lastAttempt
 }
 
 async function starteMitMarkern(env, { outageAlerts, ...seed }) {
-  const srv = await starteHermesAufPglite({ env, seed });
+  const srv = await starteHermesAufTestdatenbank({ env, seed });
   try {
     await srv.hintergrund.anhalten();
     for (const vorfall of outageAlerts) await markerEintragen(srv, vorfall);

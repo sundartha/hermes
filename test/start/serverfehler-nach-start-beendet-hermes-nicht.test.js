@@ -3,7 +3,7 @@ import { EventEmitter } from "node:events";
 import { test } from "node:test";
 
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { starteHermesAufPglite, warteBis } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank, warteBis } from "../pg-helpers.js";
 
 const HTTP_SERVICE_UNAVAILABLE = 503;
 const ZEITGRENZE_MS = 120_000;
@@ -30,7 +30,7 @@ const SONDE = [
 ].join("\n");
 
 test("Meldet der Webserver nach dem Start einen Fehler, laeuft Hermes weiter und /healthz nennt den Schaden", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const hermes = await starteHermesAufPglite({ env: { NODE_OPTIONS: `--import=data:text/javascript,${encodeURIComponent(SONDE)}` } });
+  const hermes = await starteHermesAufTestdatenbank({ env: { NODE_OPTIONS: `--import=data:text/javascript,${encodeURIComponent(SONDE)}` } });
   try {
     const prozessende = new EventEmitter();
     hermes.child.once("close", () => prozessende.emit("aenderung"));

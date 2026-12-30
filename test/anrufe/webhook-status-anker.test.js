@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { seedState, seedCall, makeTelnyxSigner, nowSeconds, DOMESTIC_TEST_NUMBER } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const HTTP_OK = 200;
@@ -15,7 +15,7 @@ test("Status-Meldungen mit gleichem Koerper und Zeitstempel fuer verschiedene An
   const s = seedState();
   const von = { from: DOMESTIC_TEST_NUMBER.e164, to: ZIEL, status: "active" };
   s.calls = ["call_anker_1", "call_anker_2"].map((id) => seedCall({ id, ...von }));
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: { SKIP_TWILIO_SIGNATURE_CHECK: "false", TELNYX_PUBLIC_KEY: signer.publicKeyBase64 },
     seed: s,
   });

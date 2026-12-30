@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { seedState } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const HTTP_NOT_FOUND = 404;
@@ -10,7 +10,7 @@ const asTenant = (sub) => ({ "X-Internal-Identity": sub });
 const tenantB = () => ({ id: "B", status: "active", idpSubject: "sub-b" });
 
 test("Flags an, aber ohne SESSION_SECRET (kein Web-Login): Self-Service-Routen sind 404", async (testlauf) => {
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: { MULTI_TENANT: "true", SELF_SERVICE_ENABLED: "true" },
     seed: seedState({ tenants: [tenantB()] }),
   });

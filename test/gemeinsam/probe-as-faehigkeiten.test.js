@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { ROOT, startIdp, MCP_AUDIENCE } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
 import { skriptLauf } from "../gemeinsam/skript-lauf.js";
 import {
@@ -267,7 +267,7 @@ async function runSonde(argv, env) {
 
 test("E1-13 gegen den echten Gateway: F1/F2/F3 und publicUrl stimmen", async () => {
   const idp = await startIdp();
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: { MCP_AUTH: "oauth", OAUTH_ISSUER_URL: idp.issuer, OAUTH_AUDIENCE: MCP_AUDIENCE },
   });
   try {

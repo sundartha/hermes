@@ -7,7 +7,7 @@ import {
   nowSeconds,
   DOMESTIC_TEST_NUMBER,
 } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const speicherStand = (t, srv, genug) =>
@@ -87,7 +87,7 @@ test(
       ],
       calls: [laufenderAnruf(GEBUCHT), laufenderAnruf(MARKE)],
     });
-    const srv = await starteHermesAufPglite({ seed, env: umgebung });
+    const srv = await starteHermesAufTestdatenbank({ seed, env: umgebung });
     let davor;
     let neu;
     try {

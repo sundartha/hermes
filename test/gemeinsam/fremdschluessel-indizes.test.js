@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
-import { neueHermesDatenbank, starteHermesAufPglite } from "../pg-helpers.js";
+import { neueHermesDatenbank, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
 import { echteDatenbank } from "./postgres-datenbank.js";
 
@@ -95,7 +95,7 @@ test(
   "startet Hermes ein zweites Mal auf derselben Datenbank, bleiben die Indizes der Fremdschlüssel dieselben und die Migration einmal eingetragen",
   { timeout: ZEITGRENZE_MS },
   async (t) => {
-    let hermes = await starteHermesAufPglite();
+    let hermes = await starteHermesAufTestdatenbank();
     t.after(() => hermes.stop());
     const abfrage = (text, werte) => hermes.sql(text, werte);
     const vorher = await indizes(abfrage);

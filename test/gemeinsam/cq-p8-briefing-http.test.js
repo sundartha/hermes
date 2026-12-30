@@ -2,7 +2,7 @@ import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { starteHermesAufPglite, BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank, BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
 import { starteAbbrechendeAttrappe, starteErfolgreicheAttrappe } from "./vorspann-fahrzeug.js";
 
 const TO = "+4915112345678";
@@ -100,7 +100,7 @@ const outboundCallsTo = async (srv) =>
 
 test("HP1 place_call ohne context + Briefing an: persistiert alle vier Kontextfelder, context_received.summary=true", async () => {
   const anthropicMock = await startBriefingMock();
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: { ...erfolgreich.env, ANTHROPIC_BASE_URL: anthropicMock.url, ...BRIEFING_ON },
   });
   try {
@@ -119,7 +119,7 @@ test("HP1 place_call ohne context + Briefing an: persistiert alle vier Kontextfe
 
 test("HP2 place_call MIT Owner-context: Mock-Request-Zaehler bleibt 0, persistierter Kontext == Owner-Eingabe (D2)", async () => {
   const anthropicMock = await startBriefingMock();
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: { ...abbrechend.env, ANTHROPIC_BASE_URL: anthropicMock.url, ...BRIEFING_ON },
   });
   try {
@@ -137,7 +137,7 @@ test("HP2 place_call MIT Owner-context: Mock-Request-Zaehler bleibt 0, persistie
 
 test("HP3 Briefing-Mock antwortet 500: Call wird trotzdem angelegt, context===null, mandate===null (Fail-Soft)", async () => {
   const anthropicMock = await startFailingBriefingMock();
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: { ...abbrechend.env, ANTHROPIC_BASE_URL: anthropicMock.url, ...BRIEFING_ON },
   });
   try {
@@ -155,7 +155,7 @@ test("HP3 Briefing-Mock antwortet 500: Call wird trotzdem angelegt, context===nu
 
 test("#8649: Anthropic lehnt das Briefing mit 402 (Guthaben leer) ab - der naechste Anruf fragt wieder Anthropic, beide Anrufe gehen raus", async () => {
   const anthropicMock = await startFailingBriefingMock({ status: 402, type: "billing_error", message: "credit balance is too low" });
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: { ...erfolgreich.env, ANTHROPIC_BASE_URL: anthropicMock.url, ...BRIEFING_ON },
   });
   try {
@@ -173,7 +173,7 @@ test("#8649: Anthropic lehnt das Briefing mit 402 (Guthaben leer) ab - der naech
 
 test("HP4 Flag PRECALL_BRIEFING_ENABLED aus: Mock-Zaehler 0, context===null (byte-identisches Bestandsverhalten)", async () => {
   const anthropicMock = await startBriefingMock();
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: { ...abbrechend.env, ANTHROPIC_BASE_URL: anthropicMock.url, ASSISTANT_CONTEXT_ENABLED: "true", ELEVENLABS_OPENING_LINE_LLM_ENABLED: "false" },
   });
   try {
@@ -191,7 +191,7 @@ test("HP4 Flag PRECALL_BRIEFING_ENABLED aus: Mock-Zaehler 0, context===null (byt
 
 test("HP5 Owner-mandate + Briefing liefert eigenes Mandat: persistiert wird das Owner-Mandat (D2)", async () => {
   const anthropicMock = await startBriefingMock(BRIEFED_MANDATE_INPUT);
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: { ...abbrechend.env, ANTHROPIC_BASE_URL: anthropicMock.url, ...BRIEFING_ON },
   });
   try {

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { starteHermesAufPglite, starteHermesAufPgliteBisAbbruch } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank, starteHermesAufTestdatenbankBisAbbruch } from "../pg-helpers.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
 import { PFLICHT_SCHLUESSEL_GESETZT } from "../helpers/pflicht-umgebung.js";
 
@@ -20,7 +20,7 @@ const HTTP_OK = 200;
 const ZEITGRENZE_MS = 120_000;
 
 async function startetMitHealthz(t, env) {
-  const srv = await starteHermesAufPglite({ env: { ...PRODUKTION, ...env } });
+  const srv = await starteHermesAufTestdatenbank({ env: { ...PRODUKTION, ...env } });
   try {
     await srv.warteBis(t, () => /laeuft auf/.test(srv.stdout));
     const antwort = await abrufMitFrist(`http://127.0.0.1:${srv.port}/healthz`);
@@ -55,7 +55,7 @@ for (const umgebung of ["production", undefined]) {
   test(`Live (ELEVENLABS_ENVIRONMENT=${umgebung ?? "ungesetzt"}) ohne Adresse: Start verweigert`, async () => {
     const env = { ...PRODUKTION, BETTERSTACK_ALERT_URL: "" };
     if (umgebung) env.ELEVENLABS_ENVIRONMENT = umgebung;
-    const { code, output } = await starteHermesAufPgliteBisAbbruch({ env });
+    const { code, output } = await starteHermesAufTestdatenbankBisAbbruch({ env });
     assert.equal(code, 1, output);
     assert.match(output, /BETTERSTACK_ALERT_URL/);
   });

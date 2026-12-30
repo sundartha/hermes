@@ -2,7 +2,7 @@ import { warteAuf } from "../gemeinsam/instanz-ausgabe.js";
 import { startEmpfaenger } from "../gemeinsam/otlp-empfaenger.js";
 import { merkmaleVon, punkteVon } from "../gemeinsam/tageszahlen-export.js";
 import { exportNachJetzt, messwerteUmgebung } from "../gemeinsam/wartezeit-export.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
 export const LAUF = "kundenkennzahlen";
 export const MIT_ERGEBNIS = "hermes.customers.part";
@@ -101,7 +101,7 @@ export function gesendeteSummen(export_, kennzahl) {
 export async function starteHermesMitExport(after, env = {}) {
   const empfaenger = await startEmpfaenger();
   after(() => empfaenger.stop());
-  const srv = await starteHermesAufPglite({ env: { ...messwerteUmgebung(empfaenger), ...env } });
+  const srv = await starteHermesAufTestdatenbank({ env: { ...messwerteUmgebung(empfaenger), ...env } });
   after(() => srv.stop());
   await srv.hintergrund.abwarten();
   await srv.hintergrund.anhalten();

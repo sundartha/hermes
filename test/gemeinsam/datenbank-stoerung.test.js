@@ -3,7 +3,7 @@ import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { poolAufPglite, sqlWieHermes } from "../abrechnung/server-mit-testdatenbank.js";
-import { pgliteAlsRolleOhneSuperuser, starteHermesAufPglite } from "../pg-helpers.js";
+import { pgliteAlsRolleOhneSuperuser, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { andereInstanzSchreibtZuerst, haeltZeilenGesperrt, halteDatenbankAn, hermesImSelbenProzess, liestNur, stoereDatenbank, sucheUeberAlleKunden } from "./datenbank-stoerung.js";
 import { skriptLauf } from "./skript-lauf.js";
 import { SYSTEM_LESER } from "./system-leser.js";
@@ -303,7 +303,7 @@ const MANDANT_LESEN = "SELECT current_setting('app.current_tenant', true) AS man
 let srv;
 
 before(async () => {
-  srv = await starteHermesAufPglite();
+  srv = await starteHermesAufTestdatenbank();
 }, GRENZE);
 after(() => srv?.stop());
 

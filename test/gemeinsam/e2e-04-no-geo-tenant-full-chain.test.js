@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { postTelnyxIncoming } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { requestNumberForPaidTenant } from "../../src/nummern/eingang.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 
@@ -48,7 +48,7 @@ test("Inbound-Greeting auf der resultierenden US-DID ist englisch (ex E2E-04)", 
   r.wert.number.status = "active";
   r.wert.number.e164 = "+12025550188";
 
-  const srv = await starteHermesAufPglite({ seed: s });
+  const srv = await starteHermesAufTestdatenbank({ seed: s });
   try {
     const res = await postTelnyxIncoming(srv, { to: "+12025550188", callSid: "CAe2e04" });
     assert.equal(res.status, 200);

@@ -11,7 +11,7 @@ import { fachNachDemErgebnis } from "../helpers/anrufkarte-ergebniszeile.js";
 import { sprachcodeDerAnweisung } from "../helpers/sprachcode-der-anweisung.js";
 import { uebersetzungNachSchema } from "../helpers/uebersetzung-nach-schema.js";
 import { mcpPost, readToolResult, seedCall, seedState, toolCall, seedLaufenderAnruf } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
 const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
@@ -125,7 +125,7 @@ before(async (t) => {
     transcript: AUF_BAND,
   }));
   gespraeche = await starteFertigeGespraeche([mailbox]);
-  srv = await starteHermesAufPglite({
+  srv = await starteHermesAufTestdatenbank({
     env: { ...gespraeche.env, ANTHROPIC_BASE_URL: modell.url, ANTHROPIC_API_KEY: "test-7882-h2-key", MCP_UI_ENABLED: "true" },
     seed: seedState({
       tenants: [{ id: TENANT, status: "active", ownerName: "Jonas Beispiel" }],

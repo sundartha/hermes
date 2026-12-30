@@ -8,7 +8,7 @@ import {
   readRpcMessage,
   stdioServerTransport,
 } from "./helpers.js";
-import { starteHermesAufPglite } from "./pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "./pg-helpers.js";
 
 export const CONSULT_ON = Object.freeze({ CONSULT_ENABLED: "true", ASSISTANT_CONTEXT_ENABLED: "true" });
 const TOOLS_LIST_BODY = { jsonrpc: "2.0", id: 1, method: "tools/list" };
@@ -115,7 +115,7 @@ export async function stdioSnapshot(env, { ressourcen = false, zusatzUris = [] }
 }
 
 export async function legacySnapshotPglite(env, optionen = {}) {
-  const srv = await starteHermesAufPglite({ seed: seedState({}), env });
+  const srv = await starteHermesAufTestdatenbank({ seed: seedState({}), env });
   try {
     return await httpSnapshot(`${srv.localUrl}/mcp`, null, optionen);
   } finally {
@@ -124,7 +124,7 @@ export async function legacySnapshotPglite(env, optionen = {}) {
 }
 
 export async function tokenSnapshotPglite(env = {}, optionen = {}) {
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     seed: seedState({}),
     env: { MCP_AUTH: "token", MCP_AUTH_TOKEN: TOKEN_FIXTURE, ...env },
   });
@@ -143,7 +143,7 @@ export async function tokenSnapshotPglite(env = {}, optionen = {}) {
 
 export async function oauthSnapshotPglite({ subject, env = {}, ressourcen = false, zusatzUris = [] }) {
   const idp = await startIdp();
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     seed: seedState({}),
     env: {
       MCP_AUTH: "oauth",

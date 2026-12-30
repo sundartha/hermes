@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { TELNYX_TEST_OWNER_NUMBER } from "../helpers.js";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { starteAttrappe } from "./attrappen-server.js";
 import { calleeVon, elVon, hebeAb, makeTelnyxSigner, neueAnrufNummer, vorspannUmgebung } from "./el-bein-attrappe.js";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
@@ -60,7 +60,7 @@ async function anbieterMitHebel(antwortAufWahl) {
 async function mitHaengenderWahl(t, antwortAufWahl, lauf) {
   const anbieter = await anbieterMitHebel(antwortAufWahl);
   const signer = makeTelnyxSigner();
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: {
       ...vorspannUmgebung({ attrappe: anbieter.attrappe, signer, publicUrl: "https://agent.test", kennung: "6222" }),
       ...vorspannMandantenUmgebung([BOOTSTRAP_TENANT_ID]),

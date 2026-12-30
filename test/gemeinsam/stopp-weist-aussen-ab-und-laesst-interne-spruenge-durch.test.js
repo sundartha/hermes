@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import test from "node:test";
 import { planProfileFor } from "../../src/begriffe/plans.ts";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import {
   readToolResult,
   seedState,
@@ -50,7 +50,7 @@ function warteAufEnde(srv) {
 }
 
 async function startOhneAnmeldung(t) {
-  const srv = await starteHermesAufPglite({ env: { SHUTDOWN_DRAIN_TIMEOUT_MS: String(GESAMTFRIST_MS) } });
+  const srv = await starteHermesAufTestdatenbank({ env: { SHUTDOWN_DRAIN_TIMEOUT_MS: String(GESAMTFRIST_MS) } });
   t.after(() => {
     if (srv.child.exitCode === null) srv.child.kill("SIGKILL");
   });
@@ -144,7 +144,7 @@ function sendeAufrufMitSpaeteremRumpf(srv, token, rumpf) {
 test("ein vor SIGTERM begonnener place_call wird nach dem Signal zu Ende gefuehrt und der Prozess endet mit Exit 0", { timeout: ZEITGRENZE_MS }, async (t) => {
   const idp = await startIdp();
   const erfolgreich = await starteErfolgreicheAttrappe("stopp", [TENANT]);
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: {
       MCP_AUTH: "oauth",
       OAUTH_ISSUER_URL: idp.issuer,

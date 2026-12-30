@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { seedState, seedCall, seedLaufenderAnruf, DOMESTIC_TEST_NUMBER } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mitGespraech, starteFertigeGespraeche } from "./fertige-gespraeche.js";
 import { starteGelingendesZusammenfassungsModell } from "../helpers/zusammenfassungs-modell.js";
@@ -51,7 +51,7 @@ async function starteMitGelingenderZusammenfassung(t, seed) {
   t.after(() => modell.close());
   const gespraeche = await starteFertigeGespraeche(seed.calls);
   t.after(() => gespraeche.close());
-  return starteHermesAufPglite({ env: { ...TARIFF_ENV, ...gespraeche.env, ANTHROPIC_BASE_URL: modell.url }, seed });
+  return starteHermesAufTestdatenbank({ env: { ...TARIFF_ENV, ...gespraeche.env, ANTHROPIC_BASE_URL: modell.url }, seed });
 }
 
 const klingelnderAnruf = (id, over = {}) => seedCall({ ...VERBINDUNG, id, ...over });

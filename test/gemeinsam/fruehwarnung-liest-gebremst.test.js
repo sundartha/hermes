@@ -3,7 +3,7 @@ import { after, afterEach, before, beforeEach, test } from "node:test";
 
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { nowSeconds, postTelnyxIncoming, TELNYX_TEST_OWNER_NUMBER, TELNYX_TEST_PEER_NUMBER } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
 import { halteDatenbankAn, liestNur, stoereDatenbank } from "./datenbank-stoerung.js";
 import { bearer, SCHLUESSEL, STATUS_PATH } from "./statusroute-hilfe.mjs";
@@ -92,7 +92,7 @@ async function healthzWaehrendDieLesungHaengt() {
 }
 
 before(async () => {
-  srv = await starteHermesAufPglite({ env: { HERMES_STATUS_TOKEN: SCHLUESSEL }, ownerNumber: TELNYX_TEST_OWNER_NUMBER });
+  srv = await starteHermesAufTestdatenbank({ env: { HERMES_STATUS_TOKEN: SCHLUESSEL }, ownerNumber: TELNYX_TEST_OWNER_NUMBER });
   await srv.uhr.stellen(jetzt());
 }, ZEITGRENZE);
 

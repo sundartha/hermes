@@ -12,7 +12,7 @@ import {
   TOOL_COUNT_WITHOUT_CONSULT,
   stdioServerTransport,
 } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { OAUTH_SCOPES } from "../../src/kundenkonto/auth.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 
@@ -116,7 +116,7 @@ let betreiberHermes;
 const oauthEnv = () => ({ MCP_AUTH: "oauth", OAUTH_ISSUER_URL: idp.issuer });
 
 function starte(env, seed) {
-  const start = starteHermesAufPglite({ env, seed, ownerNumber: { e164: OWNER_NUM, provider: "telnyx" } });
+  const start = starteHermesAufTestdatenbank({ env, seed, ownerNumber: { e164: OWNER_NUM, provider: "telnyx" } });
   aufraeumen.push(() => start.then((srv) => srv.stop(), () => undefined));
   return start;
 }

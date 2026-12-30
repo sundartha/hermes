@@ -19,7 +19,7 @@ import {
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { planProfileFor } from "../../src/begriffe/plans.ts";
-import { starteHermesAufPglite, starteHermesAufPgliteBisAbbruch } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank, starteHermesAufTestdatenbankBisAbbruch } from "../pg-helpers.js";
 
 const ZEITGRENZE_MS = 120_000;
 
@@ -84,7 +84,7 @@ before(async () => {
   const idp = await startIdp();
   aufraeumen.push(() => idp.close());
   const starte = (env = {}) => {
-    const start = starteHermesAufPglite({
+    const start = starteHermesAufTestdatenbank({
       env: {
         MCP_AUTH: "oauth",
         OAUTH_ISSUER_URL: idp.issuer,
@@ -279,7 +279,7 @@ test("SG-39 Der Probe-Zugang erreicht ohne gesetzten Wert nichts und mit Wert nu
 
 test("Start bricht ab, wenn HERMES_PROBE_TOKEN gleich HERMES_DEPLOY_TOKEN oder HERMES_STATUS_TOKEN ist", async () => {
   for (const schluessel of ["HERMES_DEPLOY_TOKEN", "HERMES_STATUS_TOKEN"]) {
-    const ergebnis = await starteHermesAufPgliteBisAbbruch({
+    const ergebnis = await starteHermesAufTestdatenbankBisAbbruch({
       env: { HERMES_PROBE_TOKEN: TOKEN, [schluessel]: TOKEN },
     });
     assert.notEqual(ergebnis.code, 0, schluessel);

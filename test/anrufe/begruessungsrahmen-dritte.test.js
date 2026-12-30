@@ -5,7 +5,7 @@ import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { EL_CALL_BINDING_SIP_HEADER } from "../../src/elevenlabs/inbound-sip-uri.ts";
 import { ELEVENLABS_INIT_PATH, INIT_TOKEN_HEADER } from "../../src/begriffe/anrufe.ts";
 import { EL_INBOUND_ACCESS_BOOT_ENV, begruessungszeile, mcpPost, readRpcMessage, seedCall, seedState, toolCall } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
@@ -68,7 +68,7 @@ describe("Begrüßung über place_call mit Vorspann", () => {
   let srv;
 
   beforeEach(async () => {
-    srv = await starteHermesAufPglite({
+    srv = await starteHermesAufTestdatenbank({
       env: {
         ELEVENLABS_OUTBOUND_ENABLED: "true",
         ELEVENLABS_OUTBOUND_UEBER_TELNYX: "true",
@@ -139,7 +139,7 @@ describe("Begrüßung im Weg ohne Vorspann über den Init-Webhook", () => {
   let srv;
 
   before(async () => {
-    srv = await starteHermesAufPglite({
+    srv = await starteHermesAufTestdatenbank({
       env: elInboundInitSpawnEnv(AGENT_ID),
       seed: seedState({ tenants: [mandant()], calls: [ANRUF_DRITTE, ANRUF_SPANISCH] }),
     });

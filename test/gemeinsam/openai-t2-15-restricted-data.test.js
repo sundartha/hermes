@@ -24,7 +24,7 @@ import {
 } from "../gemeinsam/erfundene-geheimnisse.js";
 import { starteAnbieterServer } from "../gemeinsam/anbieter-attrappe.mjs";
 import { captureToolHandlers } from "../gemeinsam/werkzeug-registrierung.js";
-import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { vorspannMandantenUmgebung } from "./vorspann-fahrzeug.js";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 import { neueAnrufNummer } from "../anrufe/el-bein-attrappe.js";
@@ -444,7 +444,7 @@ function tokenLeaks(token) {
 describe("T3 (Draht HTTP Legacy): place_call", () => {
   let srv;
   before(async () => {
-    srv = await starteHermesAufPglite({ env: { ...VORSPANN_ENV, ALLOWED_COUNTRY_CODES: "*", MCP_UI_ENABLED: "true" } });
+    srv = await starteHermesAufTestdatenbank({ env: { ...VORSPANN_ENV, ALLOWED_COUNTRY_CODES: "*", MCP_UI_ENABLED: "true" } });
   }, GRENZE);
   after(() => srv?.stop(), GRENZE);
 
@@ -582,7 +582,7 @@ function longTokenCalls() {
 describe("T4/T5 (Draht HTTP Legacy): Rueckfragen und Ausgaben", () => {
   let srv;
   before(async () => {
-    srv = await starteHermesAufPglite({
+    srv = await starteHermesAufTestdatenbank({
       env: { CONSULT_ENABLED: "true", ASSISTANT_CONTEXT_ENABLED: "true", MCP_UI_ENABLED: "true" },
       seed: seededTranscriptState([runningRestrictedCall(), ...longTokenCalls()]),
     });
@@ -644,7 +644,7 @@ test("T6 (Draht HTTP OAuth): place_call mit Karte/SSN/Passwort -> isError, kein 
   const OWNER_SUB = "owner-sub-t2-15";
   let srv;
   try {
-    srv = await starteHermesAufPglite({
+    srv = await starteHermesAufTestdatenbank({
       env: {
         MCP_AUTH: "oauth",
         OAUTH_ISSUER_URL: idp.issuer,
@@ -671,7 +671,7 @@ test("T6 (Draht HTTP OAuth): place_call mit Karte/SSN/Passwort -> isError, kein 
 });
 
 test("T7 (Draht stdio): place_call mit Karte/SSN/Passwort -> isError, kein Anruf; get_call_result maskiert", GRENZE, async () => {
-  const gateway = await starteHermesAufPglite({
+  const gateway = await starteHermesAufTestdatenbank({
     env: { ...VORSPANN_ENV, ALLOWED_COUNTRY_CODES: "*" },
     seed: seededTranscriptState(),
   });

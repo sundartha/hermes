@@ -1,7 +1,7 @@
 import { after, before, describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { findPlan, istHoehererTarif } from "../../src/begriffe/plans.ts";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const HTTP_OK = 200;
@@ -42,7 +42,7 @@ for (const { ziel, laufend, erwartet } of [
 describe("Katalog über HTTP", () => {
   let srv;
   before(async () => {
-    srv = await starteHermesAufPglite({ env: { DASHBOARD_PASSWORD: "s3cret" } });
+    srv = await starteHermesAufTestdatenbank({ env: { DASHBOARD_PASSWORD: "s3cret" } });
   });
   after(() => srv?.stop());
 

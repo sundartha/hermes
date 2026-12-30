@@ -10,7 +10,7 @@ import { makeVoiceRoutes } from "../../src/anrufe/routen/voice.ts";
 import { hangup } from "../../src/begriffe/directives.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { seedCall, seedState, startTelnyxProvisioningMock } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { CONV_ID, isoVor, starteAnbieterAttrappe } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { neueAbrechnungsverfolgung } from "../helpers/abrechnungsverfolgung.js";
@@ -71,7 +71,7 @@ async function mitServer({ calls, pollMs = POLL_TAKT_MS }, run) {
   const el = await starteAnbieterAttrappe();
   const telnyx = await startTelnyxProvisioningMock();
   const telnyxEnv = { TELNYX_API_BASE: telnyx.url, TELNYX_API_KEY: "KEYtest-3303", TELNYX_ACCOUNT_SID: "acct_3303" };
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: { ELEVENLABS_API_BASE: el.url, ELEVENLABS_API_KEY: "test-key", ELEVENLABS_RESULT_POLL_MS: String(pollMs), FRISTEN_TAKT_MS: String(FRISTEN_TAKT_MS), ...telnyxEnv },
     seed: seedState({ settings: { allowSummaries: false }, calls }),
   });

@@ -9,7 +9,7 @@ import { uhrVorstellen } from "../helpers/test-uhr.js";
 import { starteGelingendesZusammenfassungsModell } from "../helpers/zusammenfassungs-modell.js";
 import { CONVERSATION_DONE_WITH_ANALYSIS } from "../fixtures/elevenlabs-conversations.js";
 import { makeTelnyxSigner, seedState } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { isoVor } from "../_iel-inbound-harness.js";
 import { legeAnruf } from "./el-bein-attrappe.js";
 import {
@@ -36,7 +36,7 @@ async function starteHermes(t, { tenants = [kunde(KUNDE_A), kunde(KUNDE_B)], env
   telnyx.antworteSonst(LEBT);
   const modell = await starteGelingendesZusammenfassungsModell(ZUSAMMENFASSUNG);
   t.after(() => modell.close());
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: {
       ...nachfrageUmgebung({ attrappe: telnyx, signer: makeTelnyxSigner(), kennung: "fristen_kundenregel", taktMs: TAKT_MS }),
       ANTHROPIC_BASE_URL: modell.url,

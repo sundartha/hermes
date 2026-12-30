@@ -7,7 +7,7 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { OTLP_MESSWERTE_TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
 import { exporteAbJetzt, startEmpfaenger } from "../gemeinsam/otlp-empfaenger.js";
 import { TELNYX_TEST_SIGNATURE_HEADERS } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { starteElAttrappe } from "./elevenlabs-gespraeche-attrappe.js";
 import { ersterKostenstand } from "./fehlende-kosten.js";
 
@@ -39,7 +39,7 @@ async function minutenVergehen(minuten) {
 before(async () => {
   umgebung.elevenlabs = await starteElAttrappe();
   umgebung.empfaenger = await startEmpfaenger();
-  umgebung.srv = await starteHermesAufPglite({
+  umgebung.srv = await starteHermesAufTestdatenbank({
     env: {
       ELEVENLABS_API_BASE: umgebung.elevenlabs.url,
       METRIKEN_OTLP_URL: umgebung.empfaenger.url,

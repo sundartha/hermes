@@ -8,7 +8,7 @@ import { gespraechVon } from "../anrufe/leitung-nachfrage-attrappe.js";
 import { nowSeconds, seedCall, seedState } from "../helpers.js";
 import { signaturkopf as stripeSignatur } from "../helpers/stripe-meldung-senden.js";
 import { uhrAnhalten } from "../helpers/test-uhr.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
 import {
   ELEVENLABS_MELDUNGEN_FALSCHES_GEHEIMNIS,
@@ -43,7 +43,7 @@ const nachbau = await starteNachbau({ after });
 let srv;
 
 before(async () => {
-  srv = await starteHermesAufPglite({
+  srv = await starteHermesAufTestdatenbank({
     env: {
       ...nachbau.umgebungFuerHermes,
       ...elInboundInitSpawnEnv("agent_meldungen"),

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufen, bearer, FALSCHER_SCHLUESSEL, HTTP_OK, INSTANZ, pruefeAbgelehnt, SCHLUESSEL } from "./statusroute-hilfe.mjs";
 
 const AUSGEHEND_JE_KUNDE = 2;
@@ -22,7 +22,7 @@ const EINGESTELLT = Object.freeze({
 });
 const alsUmgebung = Object.fromEntries(Object.entries(EINGESTELLT).map(([name, wert]) => [name, String(wert)]));
 
-const server = await starteHermesAufPglite({ env: { HERMES_STATUS_TOKEN: SCHLUESSEL, RENDER_INSTANCE_ID: INSTANZ, ...alsUmgebung } });
+const server = await starteHermesAufTestdatenbank({ env: { HERMES_STATUS_TOKEN: SCHLUESSEL, RENDER_INSTANCE_ID: INSTANZ, ...alsUmgebung } });
 after(() => server.stop());
 
 test("Statusroute: nennt unter grenzen jeden wirksamen Grenzwert unter dem Namen seiner Einstellung, die Minuten je Tarif als Liste in der Reihenfolge der Preise", async () => {

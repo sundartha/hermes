@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { ELEVENLABS_INIT_PATH, INIT_TOKEN_HEADER } from "../../src/begriffe/anrufe.ts";
 import { eroeffnungsFelder } from "../../src/elevenlabs/registry.ts";
 import { EL_INBOUND_ACCESS_BOOT_ENV } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { elInboundInitSpawnEnv, initBindungsKoerper, spawnSeedWartenderElCall } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
@@ -20,7 +20,7 @@ const INHABER = `${VORNAME} ${NACHNAME}`;
 test("Eingehende Gesprächseröffnung: der Anrufer hört den Namen des Inhabers, im Protokoll steht weder Vor- noch Nachname", { timeout: ZEITGRENZE_MS }, async (t) => {
   const seed = spawnSeedWartenderElCall({ callId: "call_6166_ein", bindungsToken: BINDUNG, answeredVorS: 1 });
   seed.calls[0].language = "en";
-  const srv = await starteHermesAufPglite({ env: elInboundInitSpawnEnv(AGENT_ID), seed });
+  const srv = await starteHermesAufTestdatenbank({ env: elInboundInitSpawnEnv(AGENT_ID), seed });
   try {
     const antwort = await abrufMitFrist(`${srv.localUrl}${ELEVENLABS_INIT_PATH}`, {
       method: "POST",

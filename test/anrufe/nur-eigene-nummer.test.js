@@ -2,7 +2,7 @@ import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 
 import { seedState } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { CONVERSATION_IN_PROGRESS } from "../fixtures/elevenlabs-conversations.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
@@ -105,7 +105,7 @@ const alleAnfragen = ({ anbieter, telnyx }) => `${anbieter.kennungenAllerAnfrage
 async function rufeAn(eigeneKennung, { registrierungStatus, umgebung = {} } = {}) {
   const anbieter = await starteAnbieter(registrierungStatus);
   const telnyx = await starteTelnyxAttrappe();
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: {
       ...vorspannUmgebung({ attrappe: telnyx, signer: makeTelnyxSigner(), publicUrl: "https://agent.test", kennung: "k" }),
       ...vorspannMandantenUmgebung([TENANT]),

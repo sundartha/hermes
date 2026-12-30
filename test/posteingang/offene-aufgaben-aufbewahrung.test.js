@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mcpPost, readToolResult, seedCall, seedState, toolCall } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID, makePgStore, pgliteAlsRolleOhneSuperuser, starteHermesAufPglite } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, makePgStore, pgliteAlsRolleOhneSuperuser, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { jetztMs, steuereTestUhr } from "../../src/utils/zeitquelle.ts";
 
 const FRIST_TAGE = 30;
@@ -48,7 +48,7 @@ test("Aufbewahrung im laufenden Dienst: 40 Tage alte Aufgaben sind bei jedem Kun
     done: zustand === "erledigt",
     createdAt: vorTagen(tage),
   });
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: { RETENTION_DAYS: String(FRIST_TAGE) },
     seed: seedState({
       tenants: [{ id: ZWEITER_KUNDE, status: "active", ownerName: "Zweiter Kunde", kycLevel: "card" }],

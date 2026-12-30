@@ -3,7 +3,7 @@ import { after, before, test } from "node:test";
 
 import { CONVERSATION_IN_PROGRESS } from "../fixtures/elevenlabs-conversations.js";
 import { OWNER_TEST_FIRST_NAME, makeTelnyxSigner, nowSeconds, seedCall, seedState } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { isoVor } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { lesenDesAnrufs, speichernDesEndes, stoereDatenbank, sucheUeberAlleKunden } from "../gemeinsam/datenbank-stoerung.js";
@@ -36,7 +36,7 @@ before(async () => {
     },
   });
   umgebung.signer = makeTelnyxSigner();
-  umgebung.srv = await starteHermesAufPglite({
+  umgebung.srv = await starteHermesAufTestdatenbank({
     env: {
       ...nachfrageUmgebung({ attrappe: umgebung.attrappe, signer: umgebung.signer, kennung: "9011_endstatus", taktMs: RUHIGER_TAKT_MS }),
       ELEVENLABS_RESULT_POLL_MS: String(ERGEBNIS_ABSTAND_MS),

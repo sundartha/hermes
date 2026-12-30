@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { seedState, postTelnyxIncoming } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { LOCALES } from "../../src/i18n/locales.ts";
 import { vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
@@ -51,7 +51,7 @@ function gesprocheneTexte(texml) {
 }
 
 test("Restminuten aufgebraucht: eingehender Telnyx-Anruf eines aktiven Kunden hoert eine neutrale englische Ansage ohne Demo, Budget oder Betrag und wird aufgelegt", async () => {
-  const srv = await starteHermesAufPglite({ env: { MULTI_TENANT: "true" }, seed: kundeOhneRestminuten() });
+  const srv = await starteHermesAufTestdatenbank({ env: { MULTI_TENANT: "true" }, seed: kundeOhneRestminuten() });
   try {
     await srv.sql(KOPIE_AKTIV_SQL, [KUNDE]);
     const res = await postTelnyxIncoming(srv, { callSid: "CA7368neutral", from: ANRUFER, to: KUNDEN_NUMMER });

@@ -3,9 +3,9 @@ import { test } from "node:test";
 
 import { isoVor } from "../_iel-inbound-harness.js";
 import { seedCall, seedState } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { starteBetterStackAttrappe } from "./better-stack-attrappe.mjs";
-import { starteHermesAufPgliteMitAusfallVorab } from "./hilfe-7235-ausfall-vorab.js";
+import { starteHermesAufTestdatenbankMitAusfallVorab } from "./hilfe-7235-ausfall-vorab.js";
 
 const ZEITGRENZE_MS = 120_000;
 const GRUND = "not-placed:invite-403";
@@ -15,7 +15,7 @@ async function starteMitBeendetemAusfall(t) {
   const eingang = await starteBetterStackAttrappe();
   t.after(() => eingang.close());
   const vorhin = isoVor(60);
-  const srv = await starteHermesAufPgliteMitAusfallVorab({
+  const srv = await starteHermesAufTestdatenbankMitAusfallVorab({
     env: { OUTAGE_ALERT_WINDOW_MS: "3600000", BETTERSTACK_ALERT_URL: eingang.url },
     seed: {
       ...seedState({ calls: [seedCall({ id: "call_gelungen", status: "completed", startedAt: vorhin, answeredAt: vorhin, endedAt: vorhin })] }),
@@ -49,7 +49,7 @@ test("Ein unbekannter Laufname scheitert und nennt den falschen und die bekannte
 });
 
 test("Scheitert eine Runde, auf die der Fristen-Lauf selbst nicht wartet, erfährt der Aufrufer die Meldung der Datenbank, und nach der Behebung gelingt der nächste Lauf", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const srv = await starteHermesAufPglite();
+  const srv = await starteHermesAufTestdatenbank();
   t.after(() => srv.stop());
   await srv.hintergrund.anhalten();
   await srv.sql("ALTER TABLE leitung_auflegen RENAME TO leitung_auflegen_weg");

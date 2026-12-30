@@ -11,7 +11,7 @@ import { setzeFrist } from "../gemeinsam/frist-setzen.js";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { fuegeBestandszeileEin } from "../gemeinsam/pglite-bestand.js";
 import { EL_OUTBOUND_BOOT_ENV, mcpPost, readToolResult, seedState, startIdp, toolCall } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { neueAnrufNummer } from "./el-bein-attrappe.js";
 
 const GRENZE = { timeout: 120_000 };
@@ -60,7 +60,7 @@ async function starteAnbieter() {
 before(async () => {
   umgebung.anbieter = await starteAnbieter();
   umgebung.idp = await startIdp();
-  umgebung.srv = await starteHermesAufPglite({
+  umgebung.srv = await starteHermesAufTestdatenbank({
     env: {
       MCP_AUTH: "oauth",
       OAUTH_ISSUER_URL: umgebung.idp.issuer,

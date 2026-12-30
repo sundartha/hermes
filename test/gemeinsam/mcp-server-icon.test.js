@@ -5,7 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { mcpPost, readToolResult, externalIp, BASE_ENV, stdioServerTransport } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -43,7 +43,7 @@ async function stdioServerInfo() {
 }
 
 test("T-T3-AC2: der stdio-Server (Claude Desktop) meldet dieselbe serverInfo samt Icons wie POST /mcp", async () => {
-  const srv = await starteHermesAufPglite();
+  const srv = await starteHermesAufTestdatenbank();
   try {
     const res = await mcpPost(`${srv.localUrl}/mcp`, null, INITIALIZE_BODY);
     assert.equal(res.status, HTTP_OK);
@@ -58,7 +58,7 @@ const DATA_URI_PREFIX = "data:image/png;base64,";
 const MAX_DATA_URI_CHARS = 64_000;
 
 test("T-T3-AC3: echter initialize-Request ueber POST /mcp (Live-Connector-Pfad) traegt serverInfo.icons (data-URI zuerst, https-Fallback)", async () => {
-  const srv = await starteHermesAufPglite();
+  const srv = await starteHermesAufTestdatenbank();
   try {
     const res = await mcpPost(`${srv.localUrl}/mcp`, null, INITIALIZE_BODY);
     assert.equal(res.status, 200);
@@ -87,7 +87,7 @@ test("T-T3-AC3: echter initialize-Request ueber POST /mcp (Live-Connector-Pfad) 
 });
 
 test("T-T3-AC6a: GET /brand/hermes-icon.png liefert 200 + image/png", async () => {
-  const srv = await starteHermesAufPglite();
+  const srv = await starteHermesAufTestdatenbank();
   try {
     const res = await abrufMitFrist(`${srv.localUrl}/brand/hermes-icon.png`);
     assert.equal(res.status, 200);
@@ -101,7 +101,7 @@ test(
   "T-T3-AC6b: /brand/-Assets bleiben erreichbar (Produktions-Fall: DASHBOARD_PASSWORD gesetzt, externe IP)",
   { skip: !EXTERNAL_IP && "keine externe Interface-IP" },
   async () => {
-    const srv = await starteHermesAufPglite({ env: { DASHBOARD_PASSWORD: "super-geheim-pw" } });
+    const srv = await starteHermesAufTestdatenbank({ env: { DASHBOARD_PASSWORD: "super-geheim-pw" } });
     try {
       const res = await abrufMitFrist(`${srv.externalUrl}/brand/hermes-icon.png`);
       assert.equal(res.status, 200, "das Icon liegt oeffentlich unter public/, keine Ausnahme noetig");

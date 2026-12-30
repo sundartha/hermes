@@ -12,7 +12,7 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mitAboGelesen } from "../helpers/abo-gelesen-attrappe.js";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
-import { makePgTestStore, starteHermesAufPglite } from "../pg-helpers.js";
+import { makePgTestStore, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { makeTelnyxSigner, starteAttrappe, vorspannUmgebung } from "./el-bein-attrappe.js";
 import { beendeAnrufOhneLeitung, legeLaufendenAnrufAn } from "./laufender-anruf.js";
 import { mitTexterzeugung } from "../helpers/texterzeugung.js";
@@ -80,7 +80,7 @@ async function mitVollerPlattform(t, lauf) {
   };
   let srv = null;
   try {
-    srv = await starteHermesAufPglite({ env, seed: seedKunden() });
+    srv = await starteHermesAufTestdatenbank({ env, seed: seedKunden() });
     const laufende = [];
     for (let nummer = 0; nummer < PLAETZE; nummer += 1) laufende.push((await rufeAn(srv, nummer, zielVon(nummer))).callId);
     const wartend = (await rufeAn(srv, KUNDEN - 1, zielVon(900))).callId;

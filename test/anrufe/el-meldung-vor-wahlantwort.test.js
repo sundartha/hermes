@@ -3,7 +3,7 @@ import { after, before, describe, it } from "node:test";
 
 import { vorspannMandanten } from "../gemeinsam/vorspann-fahrzeug.js";
 import { seedState } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import {
   calleeAdresse,
   calleeVon,
@@ -44,7 +44,7 @@ let nummer = 0;
 
 before(async () => {
   attrappe = await starteAttrappe((res, callId) => new Promise((weiter) => offeneWahlen.set(callId, { res, weiter })));
-  srv = await starteHermesAufPglite({
+  srv = await starteHermesAufTestdatenbank({
     env: { ...vorspannUmgebung({ attrappe, signer, publicUrl: "https://agent.test", kennung: "vor_wahlantwort" }), ...mandanten.env },
     seed: seedState(mandanten.saat),
   });

@@ -4,7 +4,7 @@ import { after, before, test } from "node:test";
 import { isoVor } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mcpPost, readToolResult, seedCall, seedState, toolCall } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
 const HTTP_OK = 200;
 const BEGONNEN_VOR_S = 30;
@@ -42,7 +42,7 @@ before(async () => {
     maxDurationS: 3600,
     transcript: gespraech(MARKER_LAEUFT, begonnen),
   });
-  srv = await starteHermesAufPglite({ seed: seedState({ calls: [beendet, laeuft] }) });
+  srv = await starteHermesAufTestdatenbank({ seed: seedState({ calls: [beendet, laeuft] }) });
 });
 
 after(async () => {

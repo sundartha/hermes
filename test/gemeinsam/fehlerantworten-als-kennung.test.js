@@ -5,7 +5,7 @@ import { after, before, test } from "node:test";
 import { createGeteilterRateLimiter, createRateLimiter, sende429WennGesperrt } from "../../src/utils/middleware.ts";
 import { registerTools } from "../../src/mcp/mcp-tools.js";
 import { mitTexterzeugung } from "../helpers/texterzeugung.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
 
 const KENNUNG = /^[a-z0-9_]+$/;
@@ -84,7 +84,7 @@ const SERVER_FAELLE = [
 let srv;
 
 before(async () => {
-  srv = await starteHermesAufPglite({});
+  srv = await starteHermesAufTestdatenbank({});
 });
 
 after(async () => {

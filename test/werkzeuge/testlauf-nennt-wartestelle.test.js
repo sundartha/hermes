@@ -106,9 +106,9 @@ const STELLE_IM_BEFORE = /wartet auf: Antwort von Hermes \(.*haengt-im-before\.t
 test("Läuft ein Test beim Warten auf Hermes in seine Zeitgrenze, nennt der rote Lauf die Wartestelle, den zuletzt gelesenen Wert und die letzten Zeilen von Hermes", TESTFRIST, async (t) => {
   const { status, ausgabe, protokoll } = await testlauf(t, {
     "wartet.test.js": `import { after, before, test } from "node:test";
-import { starteHermesAufPglite } from ${JSON.stringify(PG_HELFER)};
+import { starteHermesAufTestdatenbank } from ${JSON.stringify(PG_HELFER)};
 let srv;
-before(async () => { srv = await starteHermesAufPglite(); });
+before(async () => { srv = await starteHermesAufTestdatenbank(); });
 after(() => srv.stop());
 test("wartet vergeblich", { timeout: 1000 }, async (t) => {
   await srv.warteBis(t, () => 0);
@@ -315,7 +315,7 @@ const STARTWEGE = {
   startServerExpectExit: [HELFER, "startServerExpectExit({ env: { DATABASE_URL: ADRESSE, ...env } })"],
   prozessAnAdresse: [ZWEI_PROZESSE, "prozessAnAdresse(t, ADRESSE, env)"],
   vorgaengerStarten: [VORGAENGER, 'vorgaengerStarten(t, { adresse: ADRESSE, env, festgelegt: "HEAD" })'],
-  starteHermesAufPglite: [PG_HELFER, "starteHermesAufPglite({ env })"],
+  starteHermesAufTestdatenbank: [PG_HELFER, "starteHermesAufTestdatenbank({ env })"],
 };
 
 for (const [name, [modul, aufruf]] of Object.entries(STARTWEGE)) {
@@ -470,9 +470,9 @@ test("sperrt vergeblich", { timeout: 3000 }, async () => {
 test("Stirbt Hermes nach dem Start von selbst, während ein Test wartet, nennt die Ausgabe an der Zeitgrenze sein Ende und seine letzten Zeilen", TESTFRIST, async (t) => {
   const { status, ausgabe } = await testlauf(t, {
     "gestorben.test.js": `${LADEN}import { once } from "node:events";
-import { starteHermesAufPglite } from ${JSON.stringify(PG_HELFER)};
+import { starteHermesAufTestdatenbank } from ${JSON.stringify(PG_HELFER)};
 let srv;
-before(async () => { srv = await starteHermesAufPglite(); });
+before(async () => { srv = await starteHermesAufTestdatenbank(); });
 after(() => srv.stop());
 test("wartet auf einen toten Hermes", { timeout: 5000 }, async (t) => {
   const beendet = once(srv.child, "exit");

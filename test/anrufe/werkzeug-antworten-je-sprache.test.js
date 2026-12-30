@@ -4,7 +4,7 @@ import { after, before, test } from "node:test";
 
 import { LOCALES } from "../../src/i18n/locales.ts";
 import { seedCall, seedState } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const ZEITGRENZE_MS = 120_000;
@@ -48,7 +48,7 @@ let srv;
 
 before(async () => {
   await new Promise((resolve) => exa.listen(0, "127.0.0.1", resolve));
-  srv = await starteHermesAufPglite({
+  srv = await starteHermesAufTestdatenbank({
     env: {
       EXA_API_KEY: "exa-test-key",
       EXA_API_BASE: `http://127.0.0.1:${exa.address().port}`,

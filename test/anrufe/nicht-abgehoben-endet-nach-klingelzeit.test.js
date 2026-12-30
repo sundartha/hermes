@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { OWNER_TEST_FIRST_NAME, nowSeconds, seedCall, seedState } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { isoVor } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
@@ -86,7 +86,7 @@ before(async () => {
     tenants: [mandant(BETREIBER), mandant(EINGANG_MANDANT), mandant(LIMIT_MANDANT)],
     calls: [NIE_GEWAEHLT, WARTEND, OHNE_KENNUNG, KLINGELND, KLINGELT_SEIT_60_S, WARTET_SEIT_100_S, ABGEHOBEN, EINGEHEND, LIMIT_EINGEHEND, LIMIT_AUSGEHEND],
   });
-  umgebung.srv = await starteHermesAufPglite({ env: hermesUmgebung("9011-h1"), seed });
+  umgebung.srv = await starteHermesAufTestdatenbank({ env: hermesUmgebung("9011-h1"), seed });
 }, MIT_START);
 
 after(async () => {
@@ -209,7 +209,7 @@ test("9011 H1 K6: ein spaetes call.hangup nach dem Ende aendert Status, Grund, E
 
 test("9011 H1 K8: die Grenze zaehlt nach Hermes' Uhr, und das Ende steht auf dem Moment des Beendens, nicht auf dem Beginn", MIT_START, async (t) => {
   const anruf = ausgehend("call_9011_app_uhr", { startedAt: isoVor(0) });
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: hermesUmgebung("9011-h1-uhr"),
     seed: seedState({ tenants: [mandant(BETREIBER)], calls: [anruf] }),
   });
@@ -240,7 +240,7 @@ const nichtAbgehobenAnlegen = (srv, { id, tenantId, startedAt }) =>
   srv.sql(NICHT_ABGEHOBEN_SQL, [id, tenantId, `token-${id}`, KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI, startedAt]);
 
 test("9160 K9/K10: ein nicht abgehobener ausgehender Anruf ohne Leitungskennung bleibt nach 265 s auf Hermes' Uhr active, waehrend aeltere schon enden, und endet nach gut 268 s als failed mit unklarem Start ohne Minute", MIT_START, async (t) => {
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: hermesUmgebung("9160-h1-grenze"),
     seed: seedState({ tenants: [mandant(BETREIBER), mandant(ZEUGEN_MANDANT)], calls: [] }),
   });

@@ -18,7 +18,7 @@ import {
   WEB_SITZUNGS_GEHEIMNIS,
 } from "../gemeinsam/erfundene-geheimnisse.js";
 import { PLAN_PRICE_BOOT_ENV } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import {
   ANBIETER,
   antwortVon,
@@ -864,7 +864,7 @@ test(
     const ersatz = await starteErsatz(t);
     const stripeWege = (await holePfade(ersatz)).filter((eintrag) => eintrag.dienst === "stripe");
     const stripe = await starteStripeMitschnitt(t, ersatz.url);
-    const srv = await starteHermesAufPglite({ env: hermesUmgebung({ ersatz, stripe }) });
+    const srv = await starteHermesAufTestdatenbank({ env: hermesUmgebung({ ersatz, stripe }) });
     try {
       const hermes = (pfad, optionen = {}) =>
         abrufMitFrist(`${srv.localUrl}${pfad}`, { redirect: "manual", ...optionen });

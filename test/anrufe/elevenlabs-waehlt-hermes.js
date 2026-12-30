@@ -1,6 +1,6 @@
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { makeTelnyxSigner, seedState } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { vorspannUmgebung } from "./el-bein-attrappe.js";
 import { starteAnrufstartAttrappe } from "./elevenlabs-anrufstart-attrappe.js";
 
@@ -30,7 +30,7 @@ export async function starteHermes(t, { env, calls = [], startantwort, gespraech
   const anbieter = await starteAnrufstartAttrappe({ t, gespraechskennung: "conv_1", startantwort, gespraeche, fertigeGespraeche, gespraechsantwort, nummernantworten, auflegeantworten, agent });
   t.after(() => anbieter.schliessen());
   const signer = makeTelnyxSigner();
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: {
       ...vorspannUmgebung({ attrappe: anbieter, signer, publicUrl: "https://agent.test", kennung: "9974" }),
       ...vorspannMandantenUmgebung([BOOTSTRAP_TENANT_ID]),

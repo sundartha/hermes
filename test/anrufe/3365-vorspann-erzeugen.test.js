@@ -14,7 +14,7 @@ import {
   seedCall,
   seedState,
 } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { gebauteKonfiguration } from "../gemeinsam/gebaute-konfiguration.js";
@@ -113,7 +113,7 @@ async function mitServer({ env = {}, seed, ttsModus }, run) {
     ...env,
   };
   const { platformTtsUsage, ...bestand } = seed ?? {};
-  const srv = await starteHermesAufPglite({ env: serverEnv, seed: seed && bestand });
+  const srv = await starteHermesAufTestdatenbank({ env: serverEnv, seed: seed && bestand });
   try {
     if (platformTtsUsage) await ttsVerbrauchSetzen(srv, platformTtsUsage);
     await run({ srv, attrappe });

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 
 import { FAKE_REST_CHUNK } from "../helpers/fake-tts-stream.mjs";
 import { playTtsEnv, startSyntheseOrigin } from "../gemeinsam/play-tts-server.mjs";
-import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import {
   EL_INBOUND_ACCESS_BOOT_ENV,
   TELNYX_TEST_PEER_NUMBER,
@@ -38,7 +38,7 @@ function beendeSynthese(ende) {
 
 async function mitSynthese({ ende, env, gesamtfristMs = KURZE_GESAMTFRIST_MS }, lauf) {
   const origin = await startSyntheseOrigin(beendeSynthese(ende));
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     seed: seedWithTelnyxNumber(),
     env: { ...env, ...playTtsEnv(origin.url), ELEVENLABS_SYNTH_TOTAL_TIMEOUT_MS: String(gesamtfristMs) },
   });

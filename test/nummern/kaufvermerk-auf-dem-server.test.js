@@ -5,7 +5,7 @@ import { SESSION_COOKIE_NAME, signValue } from "../../src/kundenkonto/web-auth.j
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { WEB_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import { seedWithTelnyxNumber } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
 const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
@@ -25,7 +25,7 @@ async function sitzungFuer(srv, { tenantId, email, rolle }) {
 }
 
 async function mitHermes(lauf) {
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: {
       MULTI_TENANT: "true",
       SELF_SERVICE_ENABLED: "true",

@@ -6,7 +6,7 @@ import { starteAnbieterServer } from "../gemeinsam/anbieter-attrappe.mjs";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mitGespraech, starteFertigeGespraeche } from "../gemeinsam/fertige-gespraeche.js";
 import { TELNYX_TEST_SIGNATURE_HEADERS, seedCall, seedState, seedWithTelnyxNumber } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
 const ZEITGRENZE_MS = 240_000;
 const HTTP_OK = 200;
@@ -88,7 +88,7 @@ for (const { modell, regel, faelle } of MODELLE) {
   test(`KI-Kosten eines Anrufs mit ${modell}: ${regel}`, { timeout: ZEITGRENZE_MS }, async (t) => {
     const gespraeche = await starteFertigeGespraeche(faelle.map(laufenderAnruf));
     t.after(() => gespraeche.close());
-    const srv = await starteHermesAufPglite({
+    const srv = await starteHermesAufTestdatenbank({
       seed: {
         ...seedState({ ...seedWithTelnyxNumber(), calls: faelle.map(laufenderAnruf) }),
         settings: { [BOOTSTRAP_TENANT_ID]: { allowSummaries: true } },

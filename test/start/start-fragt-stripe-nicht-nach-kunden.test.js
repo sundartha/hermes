@@ -6,7 +6,7 @@ import { starteNachbau } from "../gemeinsam/nachbau.js";
 import { aboVon, starterBestand } from "../gemeinsam/stripe-bestand.js";
 import { UHR_STEHT_AB_DEM_START } from "../gemeinsam/uhr-steht-ab-dem-start.js";
 import { seedState } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
 const ZEITGRENZE = Object.freeze({ timeout: 120_000 });
 const EREIGNISSE = "GET /v1/events";
@@ -30,7 +30,7 @@ test("Startet ein Server mit zahlenden Kunden, fragt er Stripe nach keinem Kunde
     (await nachbau.anfragen()).filter(({ pfad }) => KUNDENDATEN_BEI_STRIPE.test(pfad)).map(({ methode, pfad }) => `${methode} ${pfad}`);
   const vorDemStart = (await abfragenZuKunden()).length;
 
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: { ...nachbau.umgebungFuerHermes, SESSION_SECRET: WEB_SITZUNGS_GEHEIMNIS, ...UHR_STEHT_AB_DEM_START },
     seed: seedState({ tenants: KUNDEN }),
     vorStart: ZAHLUNGSSTAND,

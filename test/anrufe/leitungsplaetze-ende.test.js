@@ -3,7 +3,7 @@ import test from "node:test";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 import { seedState } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { beinLegtAuf, vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
@@ -84,7 +84,7 @@ async function meldeBein(srv, callId, { typ, bein = calleeVon(callId), status })
 test("Ende: ein aufgelegtes Gespraech gibt den Platz frei, sobald beide Leitungen weg sind, ein noch laufendes behaelt seinen", { timeout: ZEITGRENZE_MS }, async (t) => {
   const nachbau = await starteNachbau(t);
   await nachbau.bestelle(GESPRAECH_LAEUFT);
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: {
       ...vorspannUmgebung({ attrappe: nachbau, signer: makeTelnyxSigner(), publicUrl: "https://agent.test", kennung: AGENT_KENNUNG }),
       ...vorspannMandantenUmgebung(Array.from({ length: EL_PLAETZE_NUTZBAR + 1 }, (_, index) => kundeVon(index))),

@@ -7,7 +7,7 @@ import {
   seedCall,
   seedWithTelnyxNumber,
 } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
 const PUBLIC_URL = "https://agent.test";
 const EL_STILLE_PFAD = "/brand/hermes-stille.wav";
@@ -21,7 +21,7 @@ const EL_AN_ENV = Object.freeze({
 const LAUT_AUS = Object.freeze({ ELEVENLABS_INBOUND_BEGRUESSUNGSLAUT_ENABLED: "false" });
 
 async function mitServer({ env, seed }, run) {
-  const srv = await starteHermesAufPglite({ env, seed });
+  const srv = await starteHermesAufTestdatenbank({ env, seed });
   try {
     return await run(srv);
   } finally {

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { TELNYX_TEST_SIGNATURE_HEADERS, seedCall, seedState, seedWithTelnyxNumber } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const MS_JE_S = 1000;
@@ -20,7 +20,7 @@ test("annahmezeit-ohne-messung: ein angenommener Anruf endet ohne Messfehler, we
     answeredAt: vorSekunden(90),
     maxDurationS: 600,
   });
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     seed: seedState({ ...seedWithTelnyxNumber(), calls: [call] }),
     env: {
       ALLOWED_COUNTRY_CODES: "+49",

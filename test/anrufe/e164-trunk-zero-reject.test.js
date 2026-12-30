@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { E164 } from "../../src/begriffe/rufnummern.ts";
 import { E164_FORMAT_ERROR } from "../../src/anrufe/eingang.ts";
 import { placeCall } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { starteAblehnendeAttrappe } from "../gemeinsam/vorspann-fahrzeug.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
@@ -28,7 +28,7 @@ const CLEAN = ["+491713920012", "+33123456789", "+447400123456"];
 
 test("POST /api/calls: Trunk-0 -> 400, korrekte Nummer passiert (C4)", async (t) => {
   const abgelehnt = await starteAblehnendeAttrappe(400, "e164", [BOOTSTRAP_TENANT_ID]);
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: {
       ALLOWED_NUMBERS: [...TRUNK_ZERO, ...CLEAN].join(","),
       ALLOWED_COUNTRY_CODES: "+49,+33,+44",
@@ -60,7 +60,7 @@ test("POST /api/calls: Trunk-0 -> 400, korrekte Nummer passiert (C4)", async (t)
 });
 
 test("Eine Bezahlnummer ist gesperrt, und mit überzähliger Null nach der Landesvorwahl ist sie eine ungültige Nummer", async () => {
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: { ALLOWED_NUMBERS: "+4915112345678", ALLOWED_COUNTRY_CODES: "*" },
   });
   try {
@@ -114,7 +114,7 @@ async function antwortDesAnrufstarts(srv, to) {
 }
 
 test("POST /api/calls: Grenzfaelle am Format-Tor", async (t) => {
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: { ALLOWED_NUMBERS: "+4915112345678", ALLOWED_COUNTRY_CODES: "*" },
   });
   try {

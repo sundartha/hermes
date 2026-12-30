@@ -2,7 +2,7 @@ import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { seedCall, seedState } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { starteAblehnendeAttrappe } from "../gemeinsam/vorspann-fahrzeug.js";
 
 const TO = "+4915112345678";
@@ -22,8 +22,8 @@ let serverOhneMessung;
 
 before(async () => {
   const seed = () => seedState({ calls: ANRUF_IDS.map(telnyxAnruf) });
-  server = await starteHermesAufPglite({ seed: seed(), env: { METRICS_ENABLED: "true" } });
-  serverOhneMessung = await starteHermesAufPglite({ seed: seed() });
+  server = await starteHermesAufTestdatenbank({ seed: seed(), env: { METRICS_ENABLED: "true" } });
+  serverOhneMessung = await starteHermesAufTestdatenbank({ seed: seed() });
 });
 
 after(async () => {
@@ -66,7 +66,7 @@ test("Messzeile call_capacity: mit METRICS_ENABLED=false schweigt sie", { timeou
 
 test("POST /api/calls mit Anbieterstatus 429: Antwort bleibt 502, Anruf traegt at-capacity:start-429, eine Zeile call_capacity", { timeout: ZEITGRENZE_MS }, async (t) => {
   const mock = await starteAblehnendeAttrappe(HTTP_TOO_MANY_REQUESTS, "kgm", [BOOTSTRAP_TENANT_ID]);
-  const srv = await starteHermesAufPglite({
+  const srv = await starteHermesAufTestdatenbank({
     env: {
       ...mock.env,
       METRICS_ENABLED: "true",

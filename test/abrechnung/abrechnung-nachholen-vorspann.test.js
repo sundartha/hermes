@@ -11,7 +11,7 @@ import {
   seedCall,
   seedState,
 } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mitGesperrtemSpeicher } from "../gemeinsam/gesperrter-speicher.js";
@@ -146,7 +146,7 @@ const grundUmgebung = (signer, attrappe) => ({
 
 async function starteHermes(zusatz = {}) {
   umgebung.env = { ...grundUmgebung(umgebung.signer, umgebung.attrappe), ...zusatz };
-  umgebung.srv = await starteHermesAufPglite({
+  umgebung.srv = await starteHermesAufTestdatenbank({
     env: umgebung.env,
     seed: seedState({
       tenants: [
