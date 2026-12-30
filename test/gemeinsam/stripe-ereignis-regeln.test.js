@@ -1,18 +1,29 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { istAbgelaufen } from "../../src/store/stripe-ereignis-regeln.js";
+import { wartenBisFrei } from "../../src/store/stripe-ereignis-regeln.js";
+import { jumpClock } from "../fake-clock.js";
 
-const ENDE = 35_000;
+const HOECHSTENS_VERSUCHE = 300;
 
-test("Stripe-Register-Frist: eine Millisekunde vor dem Ende wartet die Sperre weiter", () => {
-  assert.equal(istAbgelaufen(ENDE, ENDE - 1), false);
+function gesperrtesEreignis({ freiNachMs }) {
+  const uhr = jumpClock(0);
+  let versuche = 0;
+  const versuch = async () => {
+    versuche += 1;
+    assert.ok(versuche <= HOECHSTENS_VERSUCHE, `wartet nach ${uhr.elapsedMs()} ms immer noch auf die Sperre, erwartet war Aufgeben nach 10000 ms`);
+    return uhr.elapsedMs() >= freiNachMs ? { id: "evt_1" } : null;
+  };
+  return { uhr, warten: () => wartenBisFrei({ versuch, jetzt: uhr.now, schlafen: uhr.sleep }) };
+}
+
+test("Ein gesperrtes Stripe-Ereignis, das nach 9900 ms frei wird, wird noch verarbeitet", async () => {
+  const { warten } = gesperrtesEreignis({ freiNachMs: 9900 });
+  assert.deepEqual(await warten(), { id: "evt_1" });
 });
 
-test("Stripe-Register-Frist: genau zum Ende gibt die Sperre auf", () => {
-  assert.equal(istAbgelaufen(ENDE, ENDE), true);
-});
-
-test("Stripe-Register-Frist: eine Millisekunde nach dem Ende gibt die Sperre auf", () => {
-  assert.equal(istAbgelaufen(ENDE, ENDE + 1), true);
+test("Ein Stripe-Ereignis, das gesperrt bleibt, scheitert nach 10000 ms, damit Stripe es erneut zustellt", async () => {
+  const { uhr, warten } = gesperrtesEreignis({ freiNachMs: Infinity });
+  await assert.rejects(warten(), { message: "stripe event lock busy" });
+  assert.equal(uhr.elapsedMs(), 10_000);
 });

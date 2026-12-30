@@ -41,6 +41,7 @@ async function setup() {
     const listening = app.listen(0, "127.0.0.1", () => resolve(listening));
   });
   return {
+    store,
     base: `http://127.0.0.1:${server.address().port}`,
     cookie: `${SESSION_COOKIE_NAME}=${encodeURIComponent(signValue(sessionId, SECRET))}`,
     close: () => new Promise((resolve) => server.close(resolve)),
@@ -58,9 +59,20 @@ async function fehlerCodeVon(body) {
   }
 }
 
-test("Einstellungen mit Array als Körper werden nicht als ungültiger Körper oder Agentenname abgelehnt", async () => {
-  const fehler = await fehlerCodeVon([]);
-  assert.equal(ABGELEHNT.includes(fehler), false, `unerwartet: ${fehler}`);
+test("Einstellungen mit Array als Körper: Hermes antwortet 200, und alle gespeicherten Einstellungen samt Agentenname bleiben unverändert", async () => {
+  const { store, base, cookie, close } = await setup();
+  try {
+    await store.updateSettings(TENANT, { agentName: "Mia" });
+    const vorher = (await store.kunde(TENANT)).settings;
+    assert.equal(vorher.agentName, "Mia", "Der Agentenname ist vor der Anfrage gespeichert");
+
+    const antwort = await request("POST", `${base}/api/self-service/settings`, { cookie, body: [] });
+
+    assert.equal(antwort.status, 200, antwort.body);
+    assert.deepEqual((await store.kunde(TENANT)).settings, vorher);
+  } finally {
+    await close();
+  }
 });
 
 test("Einstellungen mit agentName als Zahl werden nicht als ungültiger Körper oder Agentenname abgelehnt", async () => {

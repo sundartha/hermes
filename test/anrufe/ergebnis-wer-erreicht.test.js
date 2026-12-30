@@ -6,7 +6,7 @@ import {
   MIT_RUECKFRAGEN, ausgehendAusgewertet, eingehendAusgewertet, ergebnisTeile, ergebnisTeileMitPosteingang,
 } from "./ergebnis-ueber-werkzeuge.js";
 import { GESCHEITERT } from "./gespraech-nach-auflegen.js";
-import { aufgelegt, endstatus, ergebnisDa, starteWelt, verbundenOhneZeilen } from "./welt-nach-auflegen.js";
+import { ERSTER_ABRUF_NACH_MS, aufgelegt, endstatus, ergebnisDa, starteWelt, verbundenOhneZeilen } from "./welt-nach-auflegen.js";
 
 const START = { timeout: 120_000 };
 const GRENZE = { timeout: 60_000 };
@@ -78,6 +78,7 @@ test("wurde abgenommen, aber eine Auswertung ist nicht möglich, bleibt offen, w
   const id = "call_erreicht_ohne_auswertung";
   welt.anbieter.gespraechIst(id, GESCHEITERT);
   await aufgelegt(welt, id);
+  await welt.vergehen(ERSTER_ABRUF_NACH_MS);
   await ergebnisDa(t, welt, id);
   assert.equal(welt.modell.aufrufe(id).length, 0, "Vorbedingung: es gab keine Auswertung");
   assert.equal(await erreicht(id), null);

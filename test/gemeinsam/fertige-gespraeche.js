@@ -8,6 +8,8 @@ const GESPRAECH_PFAD = "/v1/convai/conversations/";
 const DAUER_S = 30;
 const ABFRAGE_LAUFENDER_ANRUFE_ERST_NACH_DEM_TEST_MS = 600_000;
 
+const ERGEBNIS_SOFORT_LESEN_MS = 1;
+
 const gespraechVon = (callId) => `conv_${callId}`;
 
 export function mitGespraech(anruf) {
@@ -49,6 +51,7 @@ export async function starteFertigeGespraeche(anrufe = []) {
       ELEVENLABS_API_KEY: ELEVENLABS_AUFLEGEN_SCHLUESSEL,
       ELEVENLABS_API_BASE: attrappe.url,
       ELEVENLABS_RESULT_POLL_MS: String(ABFRAGE_LAUFENDER_ANRUFE_ERST_NACH_DEM_TEST_MS),
+      ERGEBNIS_WARTEZEIT_MS: String(ERGEBNIS_SOFORT_LESEN_MS),
       FRISTEN_TAKT_MS: "50",
     },
   };

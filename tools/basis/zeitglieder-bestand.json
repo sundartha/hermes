@@ -12,6 +12,5 @@
   "test/anrufe/openai-t2-08-stundenlimit-sperre.test.js": 1,
   "test/abrechnung/prov01-boot-reconcile.test.js": 3,
   "test/nummern/prov01-drain-singleflight.test.js": 1,
-  "test/gemeinsam/rate-window.test.js": 1,
   "test/anrufe/reattach-active-call.test.js": 2
 }

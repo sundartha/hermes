@@ -4,6 +4,7 @@ import request from "../gemeinsam/testserver-anfrage.mjs";
 import express from "express";
 import { legeMandantAn, legeTerminAn, makePgTestStore } from "../pg-helpers.js";
 import { SESSION_COOKIE_NAME, webAuth, webAuthAllowPending, makeAccounts, makeSessions, signValue } from "../../src/kundenkonto/web-auth.js";
+import { selfServicePatch } from "../../src/kundenkonto/self-service.js";
 import { makeSelfServiceRoutes } from "../../src/kundenkonto/routen/self-service-routes.js";
 import { greetingTemplatesFor } from "../../src/i18n/eingang.ts";
 import { PERSONA_STYLE_IDS } from "../../src/i18n/locales.ts";
@@ -280,17 +281,11 @@ test("(d2) greeting-Vorlage wird akzeptiert", async () => {
   }
 });
 
-test("(e) Disclosure-Abschalt-Versuch wird abgelehnt (keine neuen Keys)", async () => {
-  const s = await setup();
-  try {
-    const res = await postSettings(s, { allowDisclosureOff: true, disclosure: "" });
-    assert.equal(res.status, 200);
-    const bucket = (await einstellungenVon(s.store, TENANT_B));
-    assert.equal("allowDisclosureOff" in bucket, false, "kein erfundenes Disclosure-Off-Feld");
-    assert.equal("disclosure" in bucket, false, "kein disclosure-Feld geschrieben");
-  } finally {
-    await s.close();
-  }
+test("(e) Ein Kunde kann die Offenlegung der KI nicht über seine Einstellungen abschalten oder leeren", () => {
+  assert.deepEqual(selfServicePatch({ disclosure: "", allowDisclosureOff: true }, {}), {
+    clean: {},
+    rejected: ["disclosure", "allowDisclosureOff"],
+  });
 });
 
 test("(f1) Fail-closed: ohne Session-Cookie -> 401, kein Datenleck", async () => {

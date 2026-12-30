@@ -3,7 +3,7 @@ import { after, before, test } from "node:test";
 
 import { mcpPost, readToolResult, toolCall } from "../helpers.js";
 import { FERTIG } from "./gespraech-nach-auflegen.js";
-import { aufgelegt, eingehendAufgelegt, ergebnisDa, starteWelt, warte } from "./welt-nach-auflegen.js";
+import { ERSTER_ABRUF_NACH_MS, aufgelegt, eingehendAufgelegt, ergebnisDa, starteWelt, warte } from "./welt-nach-auflegen.js";
 
 const START = { timeout: 120_000 };
 const GRENZE = { timeout: 60_000 };
@@ -48,6 +48,7 @@ async function eingehendAusgewertet(t, callId, felder) {
   welt.anbieter.gespraechIst(callId, FERTIG);
   modellAntwortet(callId, felder);
   await eingehendAufgelegt(welt, callId);
+  await welt.vergehen(ERSTER_ABRUF_NACH_MS);
   await ergebnisDa(t, welt, callId);
   return warte(t, welt, { worauf: `${callId} steht im Posteingang`, bis: () => eintragImPosteingang(callId) });
 }
@@ -65,6 +66,7 @@ test("offene Aufgaben sind genau die nächsten Schritte des Assistenten und des 
     actionItems: ["Praxis: Aufgabe aus einer zweiten Liste."],
   });
   await aufgelegt(welt, id);
+  await welt.vergehen(ERSTER_ABRUF_NACH_MS);
   await ergebnisDa(t, welt, id);
   assert.deepEqual(await offeneAufgabenMit(welt, "Praxis:"), ["Praxis: Morgen zurückrufen.", "Praxis: Unterlagen heraussuchen."]);
 });
@@ -86,6 +88,7 @@ test("eine offene Aufgabe nennt ihre Frist oder ihren vereinbarten Zeitpunkt", G
     ],
   });
   await aufgelegt(welt, id);
+  await welt.vergehen(ERSTER_ABRUF_NACH_MS);
   await ergebnisDa(t, welt, id);
   const aufgaben = await offeneAufgabenMit(welt, "Garage:");
   assert.equal(aufgaben.length, 2, `je Schritt eine Aufgabe: ${JSON.stringify(aufgaben)}`);
@@ -100,6 +103,7 @@ test("eine offene Aufgabe ohne Frist oder mit einem unmöglichen Datum besteht n
     next_steps: [schritt("customer", "Verein: Beitrag klären."), schritt("customer", "Verein: Halle reservieren.", "2026-02-30")],
   });
   await aufgelegt(welt, id);
+  await welt.vergehen(ERSTER_ABRUF_NACH_MS);
   await ergebnisDa(t, welt, id);
   assert.deepEqual(await offeneAufgabenMit(welt, "Verein:"), ["Verein: Beitrag klären.", "Verein: Halle reservieren."]);
 });
@@ -115,6 +119,7 @@ test("nennt ElevenLabs einen eigenen nächsten Schritt, entsteht daraus keine zu
   welt.anbieter.gespraechIst(id, mitSchrittVonElevenLabs("Werkstatt: Bring the registration."));
   modellAntwortet(id, { next_steps: [schritt("customer", "Werkstatt: Fahrzeugschein mitbringen.")] });
   await aufgelegt(welt, id);
+  await welt.vergehen(ERSTER_ABRUF_NACH_MS);
   await ergebnisDa(t, welt, id);
   assert.deepEqual(await offeneAufgabenMit(welt, "Werkstatt:"), ["Werkstatt: Fahrzeugschein mitbringen."]);
 });
@@ -125,6 +130,7 @@ test("hat der Kunde Zusammenfassungen abgeschaltet, entsteht nach dem Anruf kein
   const id = "call_aufgaben_abgeschaltet";
   ohneZusammenfassungen.anbieter.gespraechIst(id, mitSchrittVonElevenLabs("Friseur: Call back on Monday."));
   await aufgelegt(ohneZusammenfassungen, id);
+  await ohneZusammenfassungen.vergehen(ERSTER_ABRUF_NACH_MS);
   await ergebnisDa(t, ohneZusammenfassungen, id);
   assert.deepEqual(await offeneAufgabenMit(ohneZusammenfassungen, "Friseur:"), []);
 });

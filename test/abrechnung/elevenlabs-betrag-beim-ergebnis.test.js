@@ -7,8 +7,8 @@ import {
 } from "../anrufe/gespraech-nach-auflegen.js";
 import { MINUTE_MS } from "../anrufe/transkript-lauf-hilfen.js";
 import {
-  ABSTAND_MS, SEKUNDE_MS,
-  aufgelegt, eingehend, eingehendAufgelegt, endeVon, ergebnisDa, ergebnisVon, erwarteKeineAuswertungMoeglich, gefragtOhneErgebnis, minutenlauf, starteWelt, verbunden, warte,
+  ERSTER_ABRUF_NACH_MS, LETZTER_ABRUF_NACH_MS,
+  aufgelegt, eingehend, eingehendAufgelegt, endeVon, ergebnisDa, ergebnisVon, erwarteKeineAuswertungMoeglich, wartetAufNaechstenAbruf, minutenlauf, starteWelt, verbunden, warte,
 } from "../anrufe/welt-nach-auflegen.js";
 import { stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 import { OTLP_MESSWERTE_TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
@@ -20,7 +20,7 @@ const START = { timeout: 120_000 };
 const GRENZE = { timeout: 60_000 };
 const HTTP_OK = 200;
 const HTTP_STOERUNG = 500;
-const WARTEZEIT_MS = 600 * SEKUNDE_MS;
+const VOM_ERSTEN_ZUM_LETZTEN_ABRUF_MS = LETZTER_ABRUF_NACH_MS - ERSTER_ABRUF_NACH_MS;
 
 const GESAMT_SQL = "SELECT elevenlabs_mikro_usd::float8 AS elevenlabs, vollstaendig FROM anruf_kosten_gesamt WHERE call_id = $1";
 const BEIDE_TELNYX_BETRAEGE_SQL = `INSERT INTO anruf_telnyx_kosten (call_id, bein, tenant_id, kosten_mikro_usd)
@@ -90,6 +90,7 @@ for (const { richtung, kennung, legeUndBeende } of RICHTUNGEN)
     const id = `call_betrag_${kennung}`;
     welt.anbieter.gespraechIst(id, FERTIG);
     await legeUndBeende(welt, id);
+    await welt.vergehen(ERSTER_ABRUF_NACH_MS);
     await ergebnisDa(t, welt, id);
     assert.deepEqual(await kostenVon(id), { elevenlabs: 120_000, vollstaendig: false }, "0,12 USD von ElevenLabs, von Telnyx fehlt noch jeder Betrag");
 
@@ -129,10 +130,11 @@ for (const { richtung, kennung, lege } of RICHTUNGEN)
     welt.anbieter.gespraechIst(id, NOCH_IM_GESPRAECH);
     await lege(welt, id);
     await werkzeug(welt.srv, "cancel_call", { call_id: id });
-    await gefragtOhneErgebnis(t, welt, id);
+    await welt.vergehen(ERSTER_ABRUF_NACH_MS);
+    await wartetAufNaechstenAbruf(t, welt, id);
 
     welt.anbieter.gespraechIst(id, FERTIG);
-    await welt.vergehen(ABSTAND_MS);
+    await welt.vergehen(VOM_ERSTEN_ZUM_LETZTEN_ABRUF_MS);
     await ergebnisDa(t, welt, id);
 
     assert.equal((await kostenVon(id)).elevenlabs, 120_000);
@@ -152,11 +154,12 @@ test("Verarbeitet ElevenLabs das Gespräch noch, zählt der dabei genannte Betra
   const id = "call_erst_in_arbeit";
   welt.anbieter.gespraechIst(id, NOCH_IN_ARBEIT);
   await aufgelegt(welt, id);
-  await gefragtOhneErgebnis(t, welt, id);
+  await welt.vergehen(ERSTER_ABRUF_NACH_MS);
+  await wartetAufNaechstenAbruf(t, welt, id);
   assert.equal((await kostenVon(id)).elevenlabs, null, "0,05 USD sind nur ein Zwischenstand");
 
   welt.anbieter.gespraechIst(id, FERTIG);
-  await welt.vergehen(ABSTAND_MS);
+  await welt.vergehen(VOM_ERSTEN_ZUM_LETZTEN_ABRUF_MS);
   await ergebnisDa(t, welt, id);
 
   assert.equal((await kostenVon(id)).elevenlabs, 120_000);
@@ -167,6 +170,7 @@ test("Meldet ElevenLabs das Gespräch als gescheitert, ist keine Auswertung mög
   const vorher = await gezaehlt(t);
   welt.anbieter.gespraechIst(id, GESCHEITERT);
   await aufgelegt(welt, id);
+  await welt.vergehen(ERSTER_ABRUF_NACH_MS);
   await erwarteKeineAuswertungMoeglich(t, welt, { callId: id });
 
   assert.deepEqual({ betrag: (await kostenVon(id)).elevenlabs, alsFehlendGezaehlt: (await gezaehlt(t)) - vorher }, { betrag: 120_000, alsFehlendGezaehlt: 0 });
@@ -178,6 +182,7 @@ for (const { richtung, kennung, legeUndBeende } of RICHTUNGEN)
     const vorher = await gezaehlt(t);
     welt.anbieter.gespraechIst(id, OHNE_BETRAG);
     await legeUndBeende(welt, id);
+    await welt.vergehen(ERSTER_ABRUF_NACH_MS);
     assert.equal((await ergebnisDa(t, welt, id)).result_summary, ZUSAMMENFASSUNG);
     assert.equal((await gezaehlt(t)) - vorher, 1, "der fehlende Betrag zählt mit dem Ergebnis, nicht erst im Minutenlauf");
 
@@ -198,6 +203,7 @@ test("Startet Hermes neu, nachdem ein Betrag als fehlend gezählt ist, zählt un
   const vorher = await gezaehlt(t);
   welt.anbieter.gespraechIst(id, OHNE_BETRAG);
   await aufgelegt(welt, id);
+  await welt.vergehen(ERSTER_ABRUF_NACH_MS);
   await ergebnisDa(t, welt, id);
   assert.equal((await gezaehlt(t)) - vorher, 1, "Voraussetzung: vor dem Neustart ist der Betrag einmal gezählt");
 
@@ -216,10 +222,11 @@ for (const { fall, id, antwort, vorherSql } of [
     const vorher = await gezaehlt(t);
     welt.anbieter.gespraechIst(id, antwort);
     await aufgelegt(welt, id);
-    await gefragtOhneErgebnis(t, welt, id);
+    await welt.vergehen(ERSTER_ABRUF_NACH_MS);
+    await wartetAufNaechstenAbruf(t, welt, id);
     assert.equal((await gezaehlt(t)) - vorher, 0, "solange Hermes noch auf das Gespräch wartet, fehlt nichts");
     if (vorherSql) await welt.srv.sql(vorherSql, [id]);
-    await welt.vergehen(WARTEZEIT_MS);
+    await welt.vergehen(VOM_ERSTEN_ZUM_LETZTEN_ABRUF_MS);
     await erwarteKeineAuswertungMoeglich(t, welt, { callId: id });
     await telnyxNenntAlleBetraege(id);
     await dreiMinutenlaeufe(t);
@@ -236,18 +243,19 @@ async function betragNichtSpeicherbar(t, id) {
   const stoerung = await stoereDatenbank(t, welt.srv.sql, betragSpeichern(id));
   welt.anbieter.gespraechIst(id, FERTIG);
   await aufgelegt(welt, id);
+  await welt.vergehen(ERSTER_ABRUF_NACH_MS);
   await warte(t, welt, { worauf: `Hermes will den Betrag von ${id} speichern oder liefert schon das Ergebnis`, bis: async () => (await stoerung.treffer()) > 0 || (await ergebnisVon(welt, id)).result_pending === false });
   assert.equal((await ergebnisVon(welt, id)).result_pending, true, "ohne gespeicherten Betrag bleibt das Ergebnis innerhalb der Wartezeit offen, sonst holt niemand den Betrag nach");
   return stoerung;
 }
 
-test("Scheitert das Speichern des Betrags vorübergehend, wiederholt Hermes es innerhalb der Wartezeit; danach stehen ein Ergebnis und ein Betrag da", GRENZE, async (t) => {
+test("Scheitert das Speichern des Betrags vorübergehend, wiederholt Hermes es beim letzten Abruf am Ende der Wartezeit; danach stehen ein Ergebnis und ein Betrag da", GRENZE, async (t) => {
   const id = "call_betrag_spaeter_gespeichert";
   const vorher = await gezaehlt(t);
   const stoerung = await betragNichtSpeicherbar(t, id);
 
   await stoerung.beheben();
-  await welt.vergehen(ABSTAND_MS);
+  await welt.vergehen(VOM_ERSTEN_ZUM_LETZTEN_ABRUF_MS);
   await ergebnisDa(t, welt, id);
 
   assert.deepEqual(
@@ -261,7 +269,7 @@ test("Lässt sich der Betrag bis zum Ende der Wartezeit nicht speichern, bekommt
   const vorher = await gezaehlt(t);
   await betragNichtSpeicherbar(t, id);
 
-  await welt.vergehen(WARTEZEIT_MS);
+  await welt.vergehen(VOM_ERSTEN_ZUM_LETZTEN_ABRUF_MS);
   const { result_summary: zusammenfassung } = await ergebnisDa(t, welt, id);
   await telnyxNenntAlleBetraege(id);
 
@@ -281,6 +289,7 @@ test("Kann Hermes nicht vermerken, dass ein Betrag fehlt, bekommt der Kunde sein
   });
   welt.anbieter.gespraechIst(id, OHNE_BETRAG);
   await aufgelegt(welt, id);
+  await welt.vergehen(ERSTER_ABRUF_NACH_MS);
 
   assert.equal((await ergebnisDa(t, welt, id)).result_summary, ZUSAMMENFASSUNG);
 });
@@ -290,8 +299,9 @@ test("Lässt sich der von ElevenLabs gemeldete Absender nicht speichern, steht d
   await stoereDatenbank(t, welt.srv.sql, { tabelle: "call", bei: "UPDATE", wenn: `NEW.id = '${id}' AND NEW.from_actual_e164 IS NOT NULL` });
   welt.anbieter.gespraechIst(id, MIT_ABSENDER);
   await aufgelegt(welt, id);
+  await welt.vergehen(ERSTER_ABRUF_NACH_MS);
 
-  await gefragtOhneErgebnis(t, welt, id);
+  await wartetAufNaechstenAbruf(t, welt, id);
 
   assert.equal((await kostenVon(id)).elevenlabs, 120_000);
 });
@@ -300,6 +310,7 @@ test("Der Betrag eines Gesprächs steht nur in anruf_kosten, die unbenutzte Tabe
   const id = "call_betrag_nur_einmal";
   welt.anbieter.gespraechIst(id, FERTIG);
   await aufgelegt(welt, id);
+  await welt.vergehen(ERSTER_ABRUF_NACH_MS);
   await ergebnisDa(t, welt, id);
 
   const { rows } = await welt.srv.sql(ZEILEN_JE_TABELLE_SQL, [id]);
@@ -313,6 +324,7 @@ for (const { fall, id, antwort, geloescht } of [
   test(`${fall}, ohne es noch einmal zu lesen`, GRENZE, async (t) => {
     welt.anbieter.gespraechIst(id, antwort);
     await aufgelegt(welt, id);
+    await welt.vergehen(ERSTER_ABRUF_NACH_MS);
     await ergebnisDa(t, welt, id);
 
     await dreiMinutenlaeufe(t);
