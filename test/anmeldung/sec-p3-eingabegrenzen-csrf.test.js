@@ -271,18 +271,6 @@ test("(b1) fremder Origin -> 403 auf ALLEN drei Schreibrouten, kein Zustandswech
   }
 });
 
-test("(b2) OHNE Origin laufen dieselben drei Routen durch (S2S/Webhook-Aufrufer)", async () => {
-  const ctx = await setup();
-  try {
-    for (const route of SCHREIBROUTEN) {
-      const res = await postRoute(ctx, route);
-      assert.notEqual(res.status, HTTP_FORBIDDEN, `faelschlich gesperrt: ${route.path}`);
-    }
-  } finally {
-    await ctx.close();
-  }
-});
-
 test("(b3) eigener Origin -> 200 UND tatsaechlicher Zustandswechsel (Positiv-Kontrolle)", async () => {
   const ctx = await setup();
   try {

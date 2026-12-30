@@ -224,10 +224,13 @@ test("(8) numberSetupFeeCents/currency drift-frei zwischen /state und /billing/s
   const s = await setup();
   try {
     assert.equal((await bezahltUndZurueck(s, "starter")).status, 302);
-    const stateRes = await request("GET", `${s.base}/api/self-service/state`, { cookie: s.cookie });
-    const state = JSON.parse(stateRes.body);
-    assert.equal(state.numberSetupFeeCents, EINRICHTUNG_RUFNUMMER_CENT, "der Zustand nennt den Preis Einrichtung Rufnummer aus dem Katalog");
-    assert.equal(state.currency, "eur");
+    const preisVon = async (pfad) => {
+      const { numberSetupFeeCents, currency } = JSON.parse((await request("GET", `${s.base}${pfad}`, { cookie: s.cookie })).body);
+      return { numberSetupFeeCents, currency };
+    };
+    const preis = { numberSetupFeeCents: EINRICHTUNG_RUFNUMMER_CENT, currency: "eur" };
+    assert.deepEqual(await preisVon("/api/self-service/state"), preis, "der Kundenbereich nennt den Preis Einrichtung Rufnummer aus dem Katalog");
+    assert.deepEqual(await preisVon("/api/self-service/billing/status"), preis, "der Zahlungsstatus nennt denselben Preis");
   } finally {
     await s.close();
   }
