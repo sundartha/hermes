@@ -146,6 +146,7 @@ test("Fragen zwei Kunden gleichzeitig über /mcp nach ihren Anrufen, sieht jeder
       idp.sign({ sub: MCP_TENANT_DE.sub }),
       idp.sign({ sub: MCP_TENANT_EN.sub }),
     ]);
+    await srv.uhr.anhalten();
     const kundendatenLesen = await halteDatenbankAn(t, srv, { tabelle: "settings", bei: "lesen" });
     const antworten = Promise.all([
       mcpPost(`${srv.localUrl}/mcp`, tokenDe, toolCall("list_calls", { language: "de" })),

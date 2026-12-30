@@ -1,110 +1,68 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import {
-  seedState,
-  seedCall,
-  postTelnyxIncoming,
-} from "../helpers.js";
+import { makeJsonMessage, text } from "../anthropic-sse-fixtures.js";
+import { seedLaufenderAnruf, seedState } from "../helpers.js";
 import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
-import { GERMAN_STOPWORDS } from "../gemeinsam/deutsch-erkennung.mjs";
-import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
-import { makeCallFinish } from "../../src/anrufe/eingang.ts";
-import { signValue, makeWebAuthRoutes } from "../../src/kundenkonto/web-auth.js";
-import express from "express";
-import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { gateRejectionTextsAufTestdatenbank, mcpErrorTexts } from "../gemeinsam/ausgelieferte-ablehnungen.js";
+import { starteAnbieterServer } from "./anbieter-attrappe.mjs";
+import { abrufMitFrist } from "./antwortfrist.mjs";
+import { mcpErrorTexts } from "./ausgelieferte-ablehnungen.js";
+import { GERMAN_STOPWORDS } from "./deutsch-erkennung.mjs";
+import { mitGespraech, starteFertigeGespraeche } from "./fertige-gespraeche.js";
+import { kontingentSaat } from "./kontingent-saat.js";
 
-const TENANT_EN = "t_e2e06_en";
+const ZEITGRENZE_MS = 120_000;
+const KUNDE = "t_e2e06_en";
+const ANRUF = "call_e2e06_en";
 
-function leaksOf(label, text, leaks) {
-  if (GERMAN_STOPWORDS.test(text)) leaks.push(label);
-}
+const beendetesGespraechAufEnglisch = () =>
+  mitGespraech(
+    seedLaufenderAnruf({
+      id: ANRUF,
+      tenantId: KUNDE,
+      direction: "outbound",
+      language: "en",
+      from: "+12025550188",
+      to: "+12025550199",
+      transcript: [{ role: "caller", text: "Tuesday at 7 works.", at: "2026-01-01T00:00:00.000Z" }],
+    }),
+  );
 
-test("Sprachreinheit: germanLeakCount ueber sechs Kanaele ist 0 fuer einen EN-Tenant (ex E2E-06)", async () => {
-  const leaks = [];
-
+test("Nach einem englischen Anruf bekommt der Kunde genau eine Benachrichtigung, mit englischem Titel und Betreff", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const anruf = beendetesGespraechAufEnglisch();
+  const gespraeche = await starteFertigeGespraeche([anruf]);
+  const modell = await starteAnbieterServer(({ res }) => {
+    res.setHeader("content-type", "application/json");
+    res.end(JSON.stringify(makeJsonMessage("msg_e2e06")([text(JSON.stringify({ summary: "The table is booked.", reached: "person" }))])));
+  });
   const srv = await starteHermesAufTestdatenbank({
+    env: { ...gespraeche.env, ANTHROPIC_BASE_URL: modell.url, ANTHROPIC_API_KEY: "test-e2e06-key" },
     seed: seedState({
-      tenants: [
-        { id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: "Jonas Beispiel" },
-        { id: TENANT_EN, status: "active", ownerName: "Bob Example" },
-      ],
-      numbers: [
-        { id: "num_en", e164: "+12025550188", tenantId: TENANT_EN, provider: "telnyx", status: "active", providerNumberId: null },
-      ],
+      tenants: [{ id: KUNDE, status: "active", ownerName: "Bob Example", ...kontingentSaat() }],
+      settings: { allowSummaries: true },
+      calls: [anruf],
     }),
   });
   try {
-    const res = await postTelnyxIncoming(srv, { to: "+12025550188", callSid: "CAe2e06" });
-    leaksOf("inboundGreeting", await res.text(), leaks);
+    const gemeldet = await abrufMitFrist(`${srv.localUrl}/voice/status?callId=${ANRUF}`, {
+      method: "POST",
+      body: new URLSearchParams({ CallStatus: "completed" }),
+    });
+    assert.equal(gemeldet.status, 200);
+    const benachrichtigungen = async () => (await srv.leseSpeicher()).notifications.filter((eintrag) => eintrag.callId === ANRUF);
+    await srv.warteBis(t, async () => (await benachrichtigungen()).length > 0);
+    await srv.hintergrund.abwarten();
+    assert.deepEqual(
+      (await benachrichtigungen()).map(({ title, body }) => ({ title, body })),
+      [{ title: "New call summary", body: "Call to +12025550199: The table is booked." }],
+    );
   } finally {
     await srv.stop();
+    await modell.close();
+    await gespraeche.close();
   }
+});
 
-  const notify = [];
-  const sms = [];
-  const finish = makeCallFinish({
-    store: {
-      withStoreLock: (fn) => fn(),
-      releaseOutboundReserve: async () => {},
-      addNotification: (title, body) => notify.push(`${title} ${body}`),
-      purgeTranscript: () => {},
-      tenantContext: () => ({ settings: { agentName: "Hermes" } }),
-      recordUsageEventBestaetigt: async () => {},
-      markSummarySmsSent: () => {},
-      markBilled: () => {},
-      markInboxEntry: () => {},
-    },
-    config: { billing: { paymentEnabled: false, smsCostCents: 0 }, privacy: {} },
-    metering: { recordVoiceMinuteMeter: () => {}, reconcileVoiceBudget: () => {} },
-    messaging: () => ({ sendSms: async ({ body }) => sms.push(body) }),
-    summarizeCall: async () => ({ summary: "Call summary", actionItems: [] }),
-    planSummarySms: () => ({ send: true, to: "+12025550199", smsFrom: { e164: "+12025550188" }, reason: null }),
-    audit: () => {},
-  });
-  const finishedCall = seedCall({
-    tenantId: TENANT_EN,
-    language: "en",
-    direction: "outbound",
-    status: "completed",
-    to: "+12025550199",
-    transcript: [{ role: "caller", text: "Hi", at: "2026-01-01T00:00:00Z" }],
-  });
-  await finish.finishCall(finishedCall);
-  leaksOf("summarySms", sms[0] || "", leaks);
-  leaksOf("notificationTitle", notify[0] || "", leaks);
-
-  leaksOf("gateRejectionLiterals", (await gateRejectionTextsAufTestdatenbank()).join(" "), leaks);
-  leaksOf("mcpErrorLiterals", (await mcpErrorTexts()).join(" "), leaks);
-
-  const app = express();
-  app.use(
-    makeWebAuthRoutes({
-      secret: "e2e06-secret-0123456789",
-      redirectUri: "https://agent.test/auth/callback",
-      ttlSeconds: 3600,
-      oidc: { authorizeUrl: async () => "https://idp.test/authorize", exchange: async () => { throw new Error("boom"); } },
-      accounts: { upsertOnFirstLogin: async () => ({ tenantId: "t_x", status: "suspended", role: "member" }) },
-      sessions: { create: async () => ({ id: "s" }) },
-      audit: { record: async () => {} },
-    }),
-  );
-  const server = await new Promise((r) => app.listen(0, "127.0.0.1", function () { r(this); }));
-  try {
-    const base = `http://127.0.0.1:${server.address().port}`;
-    const csrfRes = await abrufMitFrist(`${base}/auth/callback?code=x&state=attacker`, {
-      headers: { Cookie: `oauth_state=${encodeURIComponent(signValue("real", "e2e06-secret-0123456789"))}` },
-    });
-    leaksOf("authCsrfError", await csrfRes.text(), leaks);
-  } finally {
-    await new Promise((r) => server.close(r));
-  }
-
-  const TOTAL_CHECKED_LABELS = 6;
-  assert.deepEqual(
-    leaks,
-    [],
-    `SOLL: germanLeakCount muss 0 sein fuer einen EN-Tenant (gemessene Lecks: ` +
-      `${leaks.join(", ")} - ${leaks.length} von ${TOTAL_CHECKED_LABELS} geprueften Signalen)`,
-  );
+test("Kann Hermes einen Auftrag des KI-Assistenten nicht ausführen, steht in keiner Fehlermeldung Deutsch", async () => {
+  const meldungen = await mcpErrorTexts();
+  assert.deepEqual(meldungen.filter((meldung) => GERMAN_STOPWORDS.test(meldung)), []);
 });

@@ -1,11 +1,10 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { STAGING_ADRESSE, fuehreAusWennErlaubt, zielErlaubt } from "../../scripts/last/ziel.mjs";
 import { bewerteLauf } from "../../scripts/last/schwellen.mjs";
+import { workflow } from "../helpers/workflow-ausdruck.js";
 
-const STAGING_WORKFLOW = readFileSync(new URL("../../.github/workflows/staging.yml", import.meta.url), "utf8");
 const PRODUKTION = ["https://hermes.sundartha.com", "https://vodafone-agent.onrender.com"];
 
 const ZIELE = [
@@ -34,8 +33,11 @@ const ZIELE = [
   [PRODUKTION[0], "toString", false],
 ];
 
-test("Staging-Adresse im Lastlauf ist die aus staging.yml", () => {
-  assert.ok(STAGING_WORKFLOW.includes(`STAGING_URL: ${STAGING_ADRESSE}\n`));
+test("Der Ablauf staging prüft überall dieselbe Adresse, gegen die auch der Lastlauf fährt", () => {
+  const ablauf = workflow("staging.yml");
+  const jobs = Object.values(ablauf.jobs);
+  const adressen = [ablauf, ...jobs, ...jobs.flatMap(({ steps }) => steps)].flatMap(({ env }) => env?.STAGING_URL ?? []);
+  assert.deepEqual([...new Set(adressen)], [STAGING_ADRESSE]);
 });
 
 for (const [adresse, umgebung, erwartet] of ZIELE) {
