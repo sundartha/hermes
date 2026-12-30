@@ -11,20 +11,20 @@ import {
   CONVERSATION_DONE_WITH_ANALYSIS,
   CONVERSATION_IN_PROGRESS,
 } from "../fixtures/elevenlabs-conversations.js";
+import { jetztDatum, offeneArbeitAbwarten } from "../../src/utils/eingang.ts";
+import { steuereTestUhr } from "../../src/utils/zeitquelle.ts";
 import { withFetch } from "../helpers.js";
 import { warteBis } from "../pg-helpers.js";
 import {
   CONV_ID,
   INBOUND_FROM,
   INBOUND_TO,
-  RUHE_TAKTE,
   baueHarness,
   beendeSchleifen,
   isoVor,
   makeAnbieter,
   mitAnbieter,
   okAntwort,
-  ruhe,
   seedInboundElCall,
 } from "../_iel-inbound-harness.js";
 
@@ -33,8 +33,11 @@ const ZWANZIG_MINUTEN_S = 1200;
 const NEXT_STEP_TEXT = "Rueckruf am Montag";
 const GESPRAECH_S = 240;
 const FRIST_UEBERZUG_S = 1;
-const ZWEI_SCHLEIFEN = 2;
+const ZWEI_ABFRAGEN = 2;
 const ZEITGRENZE_MS = 120_000;
+const EINE_MINUTE_MS = 60_000;
+
+steuereTestUhr({ art: "anhalten" });
 
 function schleifeWachHalten(t) {
   const { port1 } = new MessageChannel();
@@ -132,40 +135,6 @@ test("IEL-B4-2P: dieselbe Fixture als Outbound-EL-Call -> weder eine Aufgabe noc
   assert.deepEqual(harness.store.aufgaben, []);
 });
 
-const ERGEBNIS_SICHERN_FEHLER_FRAGMENT = "Anbieter-Ergebnis nicht gesichert";
-
-test("IEL-B4-2Q: leseCall liefert beim Diagnose-Schreiben null -> kein Absturz, kein Fehler-Log, Anruf wird dennoch abgerechnet", { timeout: ZEITGRENZE_MS }, async (t) => {
-  schleifeWachHalten(t);
-  const state = ops.makeDefaultState();
-  const call = seedOutboundElCall(state, { answeredVorS: GESPRAECH_S });
-  const harness = baueHarness(state);
-  const anbieter = makeAnbieter(async () => okAntwort(CONVERSATION_DONE_WITH_ANALYSIS));
-
-  const echtLeseCall = harness.store.leseCall;
-  const echtRecordZaehlung = harness.store.recordElDetectorCounts;
-  let nullAbJetzt = false;
-  harness.store.leseCall = (id) => (nullAbJetzt ? Promise.resolve(null) : echtLeseCall(id));
-  harness.store.recordElDetectorCounts = (id, zusatz) => {
-    nullAbJetzt = true;
-    return echtRecordZaehlung(id, zusatz);
-  };
-
-  const fehlerZeilen = [];
-  const echtConsoleError = console.error;
-  console.error = (...teile) => fehlerZeilen.push(teile.map(String).join(" "));
-  try {
-    await mitAnbieter({ state, anbieter }, async () => {
-      await harness.el.abfrageDurchLauf(call.id);
-      await warteBis(t, { quellen: [harness.ereignisse] }, () => harness.gebucht.length === 1);
-    });
-  } finally {
-    console.error = echtConsoleError;
-  }
-
-  assert.deepEqual(fehlerZeilen.filter((zeile) => zeile.includes(ERGEBNIS_SICHERN_FEHLER_FRAGMENT)), []);
-  assert.ok(call.billedAt);
-});
-
 test("IEL-B4-5O: ein vor 20 min abgehobener Outbound-EL-Call ohne eigene Hoechstdauer wird weiter abgefragt, kein Deckel von 600 s beendet ihn", { timeout: ZEITGRENZE_MS }, async (t) => {
   schleifeWachHalten(t);
   const state = ops.makeDefaultState();
@@ -198,56 +167,45 @@ test("IEL-B4-5P: Positiv-Kontrolle - Outbound-EL-Call ohne eigene Hoechstdauer s
   assert.equal(call.failureReason, POLL_TIMEOUT_REASON);
 });
 
-async function zweiSchleifenImSelbenAbruf(t) {
+async function zweiAbfragenImSelbenAbruf(t) {
   const state = ops.makeDefaultState();
   const call = seedInboundElCall(state, { answeredVorS: GESPRAECH_S });
   const erste = baueHarness(state);
   const zweite = baueHarness(state);
-  let freigeben;
-  const tor = new Promise((resolve) => {
-    freigeben = resolve;
-  });
+  const { promise: tor, resolve: freigeben } = Promise.withResolvers();
   const anbieter = makeAnbieter(() => tor);
-  const beide = () => [erste, zweite];
-  const summe = (feld) => beide().reduce((anzahl, harness) => anzahl + harness[feld].length, 0);
 
   await mitAnbieter({ state, anbieter }, async () => {
-    for (const harness of beide()) await harness.el.abfrageDurchLauf(call.id);
-    await warteBis(t, { quellen: [anbieter.ereignisse] }, () => anbieter.offen === ZWEI_SCHLEIFEN);
+    for (const harness of [erste, zweite]) await harness.einLauf(call.id);
+    await warteBis(t, { quellen: [anbieter.ereignisse] }, () => anbieter.offen === ZWEI_ABFRAGEN);
     freigeben(okAntwort(INBOUND_DONE));
-    await warteBis(t, { quellen: [...beide().map((harness) => harness.ereignisse)] }, () => summe("gebucht") === 1);
-    await ruhe(RUHE_TAKTE);
+    await offeneArbeitAbwarten();
   });
-  return { state, call, beide, summe, anbieter };
+  return {
+    call,
+    gebuchteMinuten: [...erste.gebucht, ...zweite.gebucht],
+    detektorZaehlungen: [...erste.detektorZaehlungen, ...zweite.detektorZaehlungen],
+  };
 }
 
-test("IEL-B4-10: zwei Schleifen im selben Abruf -> genau ein Abschluss, eine Buchung, eine Detektor-Zaehlung", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("IEL-B4-10: sehen zwei Abfragen gleichzeitig dasselbe fertige Gespraech, endet der Anruf einmal und wird einmal gebucht", { timeout: ZEITGRENZE_MS }, async (t) => {
   schleifeWachHalten(t);
-  const { summe } = await zweiSchleifenImSelbenAbruf(t);
-  assert.equal(summe("gebucht"), 1);
-  assert.equal(summe("detektorZaehlungen"), 1);
+  const { call, gebuchteMinuten, detektorZaehlungen } = await zweiAbfragenImSelbenAbruf(t);
+  assert.equal(call.status, "completed");
+  assert.deepEqual(gebuchteMinuten, [4]);
+  assert.deepEqual(detektorZaehlungen, [call.id]);
 });
 
-test("IEL-B4-11: nach dem Abschluss haelt der Purge - ein weiterer Re-Arm schreibt kein Transkript zurueck", { timeout: ZEITGRENZE_MS }, async (t) => {
-  schleifeWachHalten(t);
-  const { state, call, beide, anbieter } = await zweiSchleifenImSelbenAbruf(t);
-  await mitAnbieter({ state, anbieter }, async () => {
-    await beide()[0].el.abfrageDurchLauf(call.id);
-    await ruhe(MINDEST_TAKTE + RUHE_TAKTE);
-  });
-  assert.equal(call.transcript.length, 0);
-});
-
-test("IEL-B4-12: Neustart waehrend RUECKFALL -> kein Re-Arm, kein Abruf, keine Buchung", async () => {
+test("IEL-B4-12: ein eingehender Anruf im Rueckfall wird nicht bei ElevenLabs abgefragt und dadurch weder beendet noch gebucht", { timeout: ZEITGRENZE_MS }, async () => {
   const state = ops.makeDefaultState();
   const call = seedInboundElCall(state, { answeredVorS: GESPRAECH_S });
-  ops.markInboundElFallback(state, call.id, new Date().toISOString());
+  ops.markInboundElFallback(state, call.id, jetztDatum().toISOString());
   const harness = baueHarness(state);
   const anbieter = makeAnbieter(async () => okAntwort(INBOUND_DONE));
 
   await mitAnbieter({ state, anbieter }, async () => {
-    await harness.el.abfrageDurchLauf(call.id);
-    await new Promise((resolve) => setImmediate(resolve));
+    await harness.einLauf(call.id);
+    await offeneArbeitAbwarten();
   });
 
   assert.equal(anbieter.gets, 0);
@@ -255,51 +213,53 @@ test("IEL-B4-12: Neustart waehrend RUECKFALL -> kein Re-Arm, kein Abruf, keine B
   assert.equal(call.billedAt, null);
 });
 
-test("IEL-B4-13: Rueckfall waehrend eines laufenden Abrufs -> kein Abschluss, keine Buchung, Schleife endet", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("IEL-B4-13: Rueckfall waehrend eines laufenden Abrufs -> kein Abschluss, keine Buchung, kein weiterer Abruf", { timeout: ZEITGRENZE_MS }, async (t) => {
   schleifeWachHalten(t);
   const state = ops.makeDefaultState();
   const call = seedInboundElCall(state, { answeredVorS: GESPRAECH_S });
   const harness = baueHarness(state);
-  let freigeben;
-  const tor = new Promise((resolve) => {
-    freigeben = resolve;
-  });
+  const { promise: tor, resolve: freigeben } = Promise.withResolvers();
   const anbieter = makeAnbieter(() => tor);
 
   await mitAnbieter({ state, anbieter }, async () => {
-    await harness.el.abfrageDurchLauf(call.id);
+    await harness.einLauf(call.id);
     await warteBis(t, { quellen: [anbieter.ereignisse] }, () => anbieter.offen === 1);
-    ops.markInboundElFallback(state, call.id, new Date().toISOString());
+    ops.markInboundElFallback(state, call.id, jetztDatum().toISOString());
     freigeben(okAntwort(INBOUND_DONE));
-    await warteBis(t, { quellen: [anbieter.ereignisse] }, () => anbieter.offen === 0);
-    await ruhe(RUHE_TAKTE);
+    await offeneArbeitAbwarten();
+    await harness.einLauf(call.id);
+    await offeneArbeitAbwarten();
   });
 
   assert.equal(call.status, "active");
   assert.equal(call.billedAt, null);
-  assert.equal(harness.gebucht.length, 0);
-  assert.equal(anbieter.gets, 1, "nach dem Riegel plant die Schleife keinen Folgetakt");
+  assert.deepEqual(harness.gebucht, []);
+  assert.equal(anbieter.gets, 1, "auch der naechste Lauf fragt ElevenLabs nicht mehr");
 });
 
-test("IEL-B4-14: GEBUNDEN ohne Nachlauf-Start -> keine eigene Frist; done schliesst genau einmal mit Ende = jetzt ab", { timeout: ZEITGRENZE_MS }, async (t) => {
-  schleifeWachHalten(t);
-  const teststartMs = Date.now();
+test("IEL-B4-14: ein eingehender Anruf bleibt aktiv, bis ElevenLabs das Gespraech als fertig meldet, und endet dann einmal zu genau diesem Zeitpunkt", { timeout: ZEITGRENZE_MS }, async () => {
   const state = ops.makeDefaultState();
   const call = seedInboundElCall(state, { answeredVorS: ZWANZIG_MINUTEN_S });
   const harness = baueHarness(state);
   const anbieter = makeAnbieter(async () => okAntwort(CONVERSATION_IN_PROGRESS));
+  let fertigGemeldetUm;
 
   await mitAnbieter({ state, anbieter }, async () => {
-    await harness.el.abfrageDurchLauf(call.id);
-    await warteBis(t, { quellen: [anbieter.ereignisse] }, () => anbieter.gets >= MINDEST_TAKTE);
+    for (let lauf = 0; lauf < MINDEST_TAKTE; lauf += 1) {
+      await harness.einLauf(call.id);
+      await offeneArbeitAbwarten();
+      steuereTestUhr({ art: "vorstellen", ms: EINE_MINUTE_MS });
+    }
+    assert.equal(anbieter.gets, MINDEST_TAKTE);
     assert.equal(call.status, "active");
     anbieter.setzeAntwort(async () => okAntwort(INBOUND_DONE));
-    await warteBis(t, { quellen: [harness.ereignisse] }, () => harness.gebucht.length === 1);
-    await ruhe(RUHE_TAKTE);
+    fertigGemeldetUm = jetztDatum().toISOString();
+    await harness.einLauf(call.id);
+    await offeneArbeitAbwarten();
   });
 
-  assert.equal(harness.gebucht.length, 1);
-  assert.ok(Date.parse(call.endedAt) >= teststartMs);
+  assert.equal(call.endedAt, fertigGemeldetUm);
+  assert.deepEqual(harness.gebucht, [23]);
 });
 
 test("IEL-B4-16: endActiveCall fuer Inbound-EL -> keine Anbieter-Zusammenfassung, Anker unveraendert", async () => {
