@@ -12,6 +12,7 @@ import { starteAbbrechendeAttrappe, vorspannSeedNummer } from "../gemeinsam/vors
 
 const HTTP_OK = 200;
 const HTTP_PAYMENT_REQUIRED = 402;
+const HTTP_NICHT_VERFUEGBAR = 503;
 const GLEICHZEITIGE_SERVER = 3;
 const SEKUNDEN_JE_TAG = 86_400;
 const SEKUNDEN_JE_MINUTE = 60;
@@ -197,12 +198,13 @@ describe("Ist das Abo nicht lesbar, wird nicht telefoniert", { concurrency: GLEI
     assert.deepEqual(hoechstdauern, [], "ohne gelesenes Abo wird kein eingehender Anruf angelegt");
   });
 
-  test("Ausgehend: place_call wird abgelehnt und es wird nicht gewaehlt", async () => {
+  test("Ausgehend: der Anruf wird mit 503 gate_error abgelehnt und es wird nicht gewaehlt", async () => {
     const seed = saat({ plan: "starter", periodeSeitTagen: NEUER_ZEITRAUM_SEIT_TAGEN, buchungen: [] });
 
     const { status, body, anrufe } = await ausgehendAufB({ seed, nachDemStart: aboNichtLesbar });
 
-    assert.ok(status >= 400 && status !== 500, `erwartet eine Ablehnung vor dem Anrufstart, bekommen ${status} ${body}`);
+    assert.equal(status, HTTP_NICHT_VERFUEGBAR, `erwartet eine Ablehnung vor dem Anrufstart, bekommen ${status} ${body}`);
+    assert.equal(fehlerKennung(body), "gate_error");
     assert.equal(anrufe, 0, "kein Anruf angelegt");
   });
 });

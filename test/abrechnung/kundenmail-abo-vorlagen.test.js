@@ -264,6 +264,42 @@ const MAILS = [
     bueste: "marcus",
     knoepfe: [],
   },
+  {
+    fall: "Abo-Ende auf Deutsch",
+    anlass: "abo_ende",
+    auftrag: { sprache: "de", planSlug: "business", daten: { beendetAm: PERIODENENDE } },
+    betreff: "Dein Abo ist beendet",
+    titel: "Dein Abo ist beendet.",
+    schild: [],
+    zeilen: [
+      "Hallo,",
+      "dein Vertrag mit Hermes ist zu Ende. Dein Assistent führt keine Anrufe mehr, und es wird nichts mehr abgebucht.",
+      "Vertrag: Hermes Pro",
+      "Beendet am: 24.01.2027",
+      "Deine Hermes-Nummer wird freigegeben. Leitest du dein Handy noch auf sie um, schalt die Umleitung jetzt aus: Wähl ##61# oder ändere sie in der Telefon-App.",
+      "Du kannst dich weiter anmelden und wieder ein Abo abschließen. Du bekommst dann eine neue Nummer.",
+    ],
+    bueste: "marcus",
+    knoepfe: [],
+  },
+  {
+    fall: "Abo-Ende auf Englisch",
+    anlass: "abo_ende",
+    auftrag: { sprache: "en", planSlug: "business", daten: { beendetAm: PERIODENENDE } },
+    betreff: "Your subscription has ended",
+    titel: "Your subscription has ended.",
+    schild: [],
+    zeilen: [
+      "Hello,",
+      "your contract with Hermes has ended. Your assistant no longer makes calls, and nothing more will be charged.",
+      "Contract: Hermes Pro",
+      "Ended on: 24 Jan 2027",
+      "Your Hermes number is being released. If your phone still forwards calls to it, switch the forwarding off now: dial ##61# or change it in your phone app.",
+      "You can still sign in and take out a new subscription. You will then get a new number.",
+    ],
+    bueste: "marcus",
+    knoepfe: [],
+  },
 ];
 
 function zeilenOhneFuss({ text }) {

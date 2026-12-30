@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import pg from "pg";
+
 import { config } from "../../src/config.ts";
 import { createPortalRunner } from "../../src/kundenkonto/eingang.ts";
 import { echteDatenbank, mitVerbindung, POSTGRES_VARIABLE } from "../gemeinsam/postgres-datenbank.js";
@@ -166,4 +168,33 @@ test("kann Hermes die Abfragefrist beim Start nicht setzen, beendet es sich, sta
 
   assert.deepEqual(beenden.mock.calls.map((aufruf) => aufruf.arguments), [[1]], "Exit-Codes beim Start");
   assert.match(meldungen.join("\n"), /\[store\] FATAL: /);
+});
+
+test("hat die Datenbank noch keine Abfragefrist und haelt eine andere Verbindung das Setzen beim Start auf, wartet Hermes darauf hoechstens 30 Sekunden", ZEITGRENZE, async (t) => {
+  const db = await echteDatenbank(t);
+  if (!db) return;
+  const vorher = await fristNeuerVerbindung(db.adresse);
+  const fremder = await db.verbinden();
+  await fremder.query(WARTENDE_ABWARTEN_SQL);
+  await fremder.query("BEGIN");
+  await fremder.query("LOCK TABLE pg_db_role_setting IN SHARE MODE");
+  const startWartet = fremder.query("SELECT pg_temp.wartende_abwarten(1) AS wartende");
+  const { query } = pg.Client.prototype;
+  let fristDerLaufendenAnweisung;
+  const mitlesen = t.mock.method(pg.Client.prototype, "query", async function mitFrist(...angaben) {
+    const { rows } = await query.call(this, FRIST_SQL);
+    fristDerLaufendenAnweisung = rows[0].frist;
+    return query.apply(this, angaben);
+  });
+
+  const start = starteSpeicher(db.adresse, () => import("../../src/store/eingang.js?ohne-frist-aufgehalten"));
+  const { rows } = await startWartet;
+  const fristBeimWarten = fristDerLaufendenAnweisung;
+  mitlesen.mock.restore();
+  await fremder.query("COMMIT");
+  await start;
+
+  assert.equal(vorher, "0", "Frist vor dem Setzen");
+  assert.equal(rows[0].wartende, 1, "wartende Verbindungen");
+  assert.equal(fristBeimWarten, "30s", "Frist der wartenden Anweisung");
 });

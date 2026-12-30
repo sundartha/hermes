@@ -1,15 +1,17 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+import { uhrVorstellen } from "../../../test/helpers/test-uhr.js";
 import { DESKTOP, EMAIL, NAME, SKIP, buy, confirmedPurchases, fill, paymentPage, shownOrder } from "./bezahlseite.js";
-import { LONGER_THAN_THE_WAY_BACK_MS, SMALL_DESKTOP, WIDEST_STACKED, assertHidesNothing, assertNeverLeftLogo, flightSoFar, ofWing, orderingWithWing, untilAt, untilInLogo, wait } from "./fluegel-beim-bezahlen.js";
+import { LONGER_THAN_THE_WAY_BACK_MS, SMALL_DESKTOP, WIDEST_STACKED, assertHidesNothing, assertNeverLeftLogo, flightSoFar, ofWing, orderingWithWing, untilAt } from "./fluegel-beim-bezahlen.js";
+import { ZEITGRENZE_MS } from "./neuer-kundenbereich-nach-kauf.js";
 import { SAFARI_GIVES_CLICKED_BUTTONS_NO_FOCUS } from "./startseite-im-browser.js";
 import { FIELDS, LANGUAGES, REFUSED_FIELDS, clickInto, enterIsRefused, focusOn, leaveForm, nameOfSize, tabTo } from "./telefonat-im-browser.js";
 
 const LARGE_DESKTOP = Object.freeze({ width: 1920, height: 1080 });
 const COMMON_PHONE = Object.freeze({ width: 390, height: 844 });
 const FEWEST_PLACES_IN_FLIGHT = 3;
-const EARLIEST_WAY_BACK_MS = 1000;
-const LATEST_WAY_BACK_MS = 5000;
+const NOT_YET_BACK_MS = 1000;
+const REST_OF_THE_WAY_BACK_MS = 4000;
 
 const visit = paymentPage();
 const ordering = orderingWithWing(visit);
@@ -72,11 +74,11 @@ describe("/app/bezahlen: Beim Buchen fliegt der Flügel aus dem Logo mit", { ski
   });
 
   for (const refused of REFUSED_FIELDS) {
-    test(`Drückt der Kunde ${refused.what} Enter, bleibt er an diesem Feld und fliegt nicht zum Kaufknopf`, async () => {
-      await ordering({}, async ({ tab }) => {
+    test(`Drückt der Kunde ${refused.what} Enter, bleibt er an diesem Feld und fliegt nicht zum Kaufknopf`, { timeout: ZEITGRENZE_MS }, async () => {
+      await ordering({ testuhr: true }, async ({ tab }) => {
         const { which } = refused;
         await enterIsRefused(tab, refused, () => untilAt(tab, which, FIELDS[which]));
-        await wait(LONGER_THAN_THE_WAY_BACK_MS);
+        await uhrVorstellen(tab, LONGER_THAN_THE_WAY_BACK_MS);
         await untilAt(tab, `${which}, nach Enter`, FIELDS[which]);
         await flightSoFar(tab);
       });
@@ -84,17 +86,18 @@ describe("/app/bezahlen: Beim Buchen fliegt der Flügel aus dem Logo mit", { ski
   }
 
   for (const which of ["name", "payment"]) {
-    test(`Etwa zwei Sekunden nach dem Verlassen des Formulars (${which}) fliegt er ins Logo zurück`, async () => {
-      await ordering({}, async ({ tab }) => {
+    test(`Etwa zwei Sekunden nach dem Verlassen des Formulars (${which}) fliegt er ins Logo zurück`, { timeout: ZEITGRENZE_MS }, async () => {
+      await ordering({ testuhr: true }, async ({ tab }) => {
         await clickInto(tab, which);
         await untilAt(tab, which, FIELDS[which]);
-        await tab.evaluate(`addEventListener("mousedown", () => { window.leftAt = performance.now(); }, true)`);
         await leaveForm(tab);
-        await untilInLogo(tab);
-        const places = await flightSoFar(tab);
-        const leftAt = await tab.evaluate("window.leftAt");
-        const back = places.find(({ inLogo, since }) => inLogo && since > leftAt).since - leftAt;
-        assert.ok(back >= EARLIEST_WAY_BACK_MS && back <= LATEST_WAY_BACK_MS, `Er ist nach ${Math.round(back)} ms zurück`);
+        await uhrVorstellen(tab, NOT_YET_BACK_MS);
+        await tab.settle();
+        assert.equal(await tab.evaluate(ofWing(`isAt(${FIELDS[which]})`)), true, "Eine Sekunde nach dem Verlassen ist er nicht mehr am Feld");
+        await uhrVorstellen(tab, REST_OF_THE_WAY_BACK_MS);
+        await tab.settle();
+        assert.equal(await tab.evaluate(ofWing("onlyWingInLogo()")), true, "Fünf Sekunden nach dem Verlassen ist er nicht im Logo");
+        await flightSoFar(tab);
       });
     });
   }
