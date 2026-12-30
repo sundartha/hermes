@@ -79,7 +79,7 @@ for (const [von, start] of [["kurz", LAST], ["grenzen", GRENZEN]]) {
   test(`Normalmodus nach dem Lastmodus für ${von}: staging-echt ist wieder verknüpft, und am Dienst steht genau, was in render-staging.yaml steht`, async (t) => {
     const render = await starteRender(t, { start });
     const ausgabe = await stelltUm(render, { argumente: ["normal"], ziel: NORMAL });
-    assert.ok(ausgabe.includes("SERVER_INSTANCES"), `die Ausgabe nennt den entfernten Namen, war: ${ausgabe}`);
+    assert.ok(ausgabe.includes("PRECALL_BRIEFING_MODEL"), `die Ausgabe nennt den entfernten Namen, war: ${ausgabe}`);
   });
 }
 
@@ -123,7 +123,6 @@ for (const [abweichung, { start, auftrag, ziel, aenderung }] of Object.entries({
   "DATABASE_URL nennt im Normalmodus noch hermes_last": { start: mitWerten(NORMAL, { DATABASE_URL: LAST.werte.DATABASE_URL }), auftrag: AUFTRAG_NORMAL, ziel: NORMAL, aenderung: `PUT ${WERT}/DATABASE_URL` },
   "im Lastmodus steht noch die normale Aufbewahrung, mit der Hermes ältere Anrufe des Bestands löscht": { start: mitWerten(LAST, { RETENTION_DAYS: "30" }), auftrag: AUFTRAG_LAST, ziel: LAST, aenderung: `PUT ${WERT}/RETENTION_DAYS` },
   "im Normalmodus ist das Löschen alter Anrufe noch abgeschaltet": { start: mitWerten(NORMAL, { RETENTION_DAYS: "0" }), auftrag: AUFTRAG_NORMAL, ziel: NORMAL, aenderung: `PUT ${WERT}/RETENTION_DAYS` },
-  "SERVER_INSTANCES steht im Normalmodus noch am Dienst": { start: mitWerten(NORMAL, { SERVER_INSTANCES: "1" }), auftrag: AUFTRAG_NORMAL, ziel: NORMAL, aenderung: `DELETE ${WERT}/SERVER_INSTANCES` },
   "PRECALL_BRIEFING_MODEL steht im Normalmodus noch am Dienst": { start: mitWerten(NORMAL, { PRECALL_BRIEFING_MODEL: "claude-sonnet-5" }), auftrag: AUFTRAG_NORMAL, ziel: NORMAL, aenderung: `DELETE ${WERT}/PRECALL_BRIEFING_MODEL` },
   "die zweite Instanz läuft noch": { start: { ...NORMAL, instanzen: 2 }, auftrag: AUFTRAG_NORMAL, ziel: NORMAL, aenderung: `POST /services/${STAGING_DIENST}/scale` },
   "keine Gruppe ist verknüpft": { start: { ...NORMAL, gruppen: [] }, auftrag: AUFTRAG_NORMAL, ziel: NORMAL, aenderung: `POST /env-groups/evg-echt3/services/${STAGING_DIENST}` },

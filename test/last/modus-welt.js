@@ -59,7 +59,6 @@ export const WERTE_LAST = Object.freeze({
   LLM_MODEL: "claude-haiku-4-5",
   PRECALL_BRIEFING_MODEL: "claude-sonnet-5",
   RETENTION_DAYS: "0",
-  SERVER_INSTANCES: "1",
 });
 export const WERTE_GRENZEN = Object.freeze({
   ...WERTE_LAST,
@@ -67,7 +66,6 @@ export const WERTE_GRENZEN = Object.freeze({
   MAX_CALLS_PER_HOUR: "20",
   PER_TARGET_WINDOW_MS: "86400000",
   PER_TARGET_CALL_CAP: "3",
-  SERVER_INSTANCES: "2",
 });
 
 function werteImNormalmodus() {

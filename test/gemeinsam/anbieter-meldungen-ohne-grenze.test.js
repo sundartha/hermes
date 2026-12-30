@@ -48,7 +48,6 @@ before(async () => {
       ...nachbau.umgebungFuerHermes,
       ...elInboundInitSpawnEnv("agent_meldungen"),
       RATE_LIMIT_PER_MIN: GRENZE_JE_ADRESSE,
-      SERVER_INSTANCES: "1",
       SESSION_SECRET: WEB_SITZUNGS_GEHEIMNIS,
       PAYMENT_ENABLED: "true",
       STRIPE_WEBHOOK_SECRET: STRIPE_ROUTEN_GEHEIMNIS,

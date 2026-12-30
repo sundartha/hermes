@@ -72,8 +72,6 @@ for (const { kunde, planSlug, preis, minuten } of [
   });
 }
 
-test("render.yaml startet zwei Server, und jeder teilt die Anfragegrenzen durch zwei: numInstances und SERVER_INSTANCES ändern sich nur zusammen", () => {
-  const { numInstances } = gateway;
-  const SERVER_INSTANCES = gateway.envVars.find(({ key }) => key === "SERVER_INSTANCES")?.value;
-  assert.deepEqual({ numInstances, SERVER_INSTANCES }, { numInstances: 2, SERVER_INSTANCES: "2" });
+test("render.yaml startet die Produktion mit zwei Servern", () => {
+  assert.equal(gateway.numInstances, 2);
 });
