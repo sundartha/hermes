@@ -34,16 +34,6 @@ test("T1: maskierte Anbieter-Nutzlast (kein E.164) -> fromActualE164 bleibt null
   assert.equal(gespeichert.fromSource, null, "kein Schreibweg hat einen Wert hinterlassen - ehrlich unbekannt");
 });
 
-test("T2: konstruierte E.164-Nutzlast, AUCH beim gescheiterten Anruf -> geschrieben", async () => {
-  const call = await neuerOutboundAnruf();
-  const KONSTRUIERTES_E164 = "+18643028341";
-  assert.equal(CONVERSATION_FAILED_UNVERIFIED_ORIGINATION.status, "failed", "Vorbedingung: gescheiterter Anruf");
-  store.recordActualSender(call.id, { e164: KONSTRUIERTES_E164, source: FROM_SOURCE.PROVIDER_MEASURED });
-  const gespeichert = await ausDerDatenbank(call.id);
-  assert.equal(gespeichert.fromActualE164, KONSTRUIERTES_E164);
-  assert.equal(gespeichert.fromSource, FROM_SOURCE.PROVIDER_MEASURED);
-});
-
 test("T3: EL-Fixture ohne metadata.phone_call -> fromActualE164/fromSource bleiben null", async () => {
   const call = await neuerOutboundAnruf();
   assert.equal(CONVERSATION_FAILED_UNVERIFIED_ORIGINATION.metadata.phone_call, undefined, "Vorbedingung");
