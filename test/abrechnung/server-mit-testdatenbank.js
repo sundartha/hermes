@@ -174,7 +174,7 @@ function abfrageAn(db) {
 
 const HINTER_SPERRE = new Set(["query", "exec", "transaction"]);
 
-function zwischenAusleihen(db, ausleihen) {
+export function zwischenAusleihen(db, ausleihen) {
   return new Proxy(db, {
     get(ziel, name) {
       const wert = Reflect.get(ziel, name, ziel);
