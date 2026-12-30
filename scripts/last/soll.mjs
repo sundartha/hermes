@@ -5,7 +5,7 @@ import { parse } from "yaml";
 import { minutenJeTarif } from "../../src/konfiguration/minuten-je-tarif.ts";
 import { rohwerteSafety } from "../../src/konfiguration/rohwerte-safety.ts";
 import { umgebungMit } from "../../src/konfiguration/umgebung.ts";
-import { anrufProfil, GRENZ_INSTANZEN, GRENZ_PLATZ_BEDARF } from "./arten.mjs";
+import { anrufProfil, GRENZ_INSTANZEN, GRENZ_PLATZ_BEDARF, SKALIERUNG } from "./arten.mjs";
 import { abbruch } from "./ziel.mjs";
 
 const BLUEPRINT = new URL("../../render.yaml", import.meta.url);
@@ -20,6 +20,8 @@ const SOLL_OHNE_GRENZEN = Object.freeze({
   werte: Object.freeze({ MINUTEN_STARTER: 200, MAX_CALLS_PER_HOUR: 60, LOGIN_RATE_LIMIT_PER_MIN: 1000, RATE_LIMIT_PER_MIN: 20_000 }),
   regeln: () => [],
 });
+
+const SOLL_SKALIEREN = Object.freeze({ ...SOLL_OHNE_GRENZEN, instanzen: SKALIERUNG.serverMindestens });
 
 const NUR_AM_DIENST = Object.freeze({
   SHUTDOWN_DRAIN_TIMEOUT_MS: 25_000,
@@ -80,7 +82,9 @@ function sollGrenzen() {
 }
 
 export function sollDerArt(art) {
-  return anrufProfil(art).grenzen ? sollGrenzen() : SOLL_OHNE_GRENZEN;
+  const { grenzen, skalieren } = anrufProfil(art);
+  if (grenzen) return sollGrenzen();
+  return skalieren ? SOLL_SKALIEREN : SOLL_OHNE_GRENZEN;
 }
 
 function lastwerteAmDienst({ werte }) {

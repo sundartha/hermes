@@ -19,8 +19,6 @@ const speicherStandBis = (t, srv, genug) =>
   });
 
 const MS_JE_S = 1000;
-const ANGELEGT_VOR_S = 50;
-const KLINGELZEIT_S = 9;
 const HTTP_OK = 200;
 const ENDE = "hermes.call.ended";
 const DAUER = "hermes.call.duration";
@@ -159,17 +157,17 @@ test("EL-Ende S12/S13: Dauer ab dem Abheben nach Hermes' Uhr landet in den Eimer
   });
 });
 
-test("EL-Ende S14: Anruf vor 50 s angelegt, Anbieterdauer 42 s: genau eine Annahmezeit zwischen 8 und 10 s", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const gespraeche = { conv_ein: gespraech("ein", "done", { call_duration_secs: 42, error: null }) };
-  await mitAnbieter({ gespraeche, anrufe: [elAnruf("ein", ANGELEGT_VOR_S, { answeredAt: vorSekunden(ANGELEGT_VOR_S - KLINGELZEIT_S) })] }, async ({ srv, empfaenger }) => {
-    await beendet(t, srv, "ein");
-    const gespeichert = (await srv.leseSpeicher()).calls.find((c) => c.id === "ein");
-    const erwartet = (Date.parse(gespeichert.answeredAt) - Date.parse(gespeichert.startedAt)) / MS_JE_S;
+test("EL-Ende S14: klingelt ein Anruf 9 s bis zum Abheben, bekommt der Betreiber genau eine Annahmezeit von 9 s, ohne Rufnummer und Kennungen", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const id = "call_klingelt_9_s";
+  const angelegt = vorSekunden(50);
+  const abgehoben = new Date(Date.parse(angelegt) + 9_000).toISOString();
+  const gespraeche = { [`conv_${id}`]: gespraech(id, "done", { call_duration_secs: 42, error: null }) };
+  await mitAnbieter({ gespraeche, anrufe: [elAnruf(id, 50, { startedAt: angelegt, answeredAt: abgehoben })] }, async ({ srv, empfaenger }) => {
+    await beendet(t, srv, id);
     const [annahme] = await exportBis(t, empfaenger, (e) => histogrammeVon(e, ANNAHME));
-    assert.equal(annahme.anzahl, 1);
-    assert.ok(Math.abs(annahme.summe - erwartet) < 0.001, `Summe ${annahme.summe} statt ${erwartet}`);
+    assert.deepEqual({ anzahl: annahme.anzahl, summe: annahme.summe }, { anzahl: 1, summe: 9 });
     const text = JSON.stringify(empfaenger.exporte);
-    for (const verboten of ["+4915112345678", "conv_ein", "call_test1"]) assert.ok(!text.includes(verboten));
+    for (const verboten of ["+4915112345678", id]) assert.ok(!text.includes(verboten), `${verboten} steht in den Messwerten`);
   });
 });
 

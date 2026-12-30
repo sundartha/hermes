@@ -62,7 +62,7 @@ export const keineVerbindung = () => {
   throw new TypeError("fetch failed");
 };
 
-function stelleUhr() {
+export function stelleUhr() {
   const wecker = [];
   const stand = { jetzt: START_MS, bewegung: 0 };
   return {
@@ -191,7 +191,7 @@ function wegeAusserhalbVonRender({ sonst, ersatz: ersatzFall }) {
   );
 }
 
-async function treibe(lauf, gestellt, stand) {
+export async function treibe(lauf, gestellt, stand) {
   let fertig = false;
   const ende = () => {
     fertig = true;

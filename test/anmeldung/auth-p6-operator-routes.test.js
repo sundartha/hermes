@@ -126,7 +126,6 @@ async function setup() {
   return {
     base: `http://127.0.0.1:${server.address().port}`,
     db,
-    state,
     billingDouble,
     provisioningDouble,
     adminSession,
@@ -147,10 +146,10 @@ function request(app, route, sessionId) {
 }
 
 async function assertNoSideEffects(app) {
-  assert.ok(
-    !app.state.tenants.some((t) => t.id === PROBE_TENANT_ID),
-    "state.tenants enthaelt kein " + PROBE_TENANT_ID,
-  );
+  const { rows: kunden } = await app.db.query("SELECT id FROM tenant WHERE id = $1", [PROBE_TENANT_ID]);
+  assert.deepEqual(kunden, [], "die abgelehnte Anfrage hat keinen Kunden angelegt");
+  const { rows: nummern } = await app.db.query("SELECT id FROM number WHERE tenant_id = $1", [PROBE_TENANT_ID]);
+  assert.deepEqual(nummern, [], "die abgelehnte Anfrage hat keine Nummer angelegt");
   assert.deepEqual(app.billingDouble.log, [], "kein Billing-Double-Aufruf");
   assert.deepEqual(app.provisioningDouble.log, [], "kein Provisioning-Double-Aufruf");
 }

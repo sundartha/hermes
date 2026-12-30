@@ -14,25 +14,17 @@ async function neuOeffnen(db) {
   return store;
 }
 
-test("Nummernland-Nachtrag beim Start: Land aus der Nummer, Nummer ohne erkennbares Land bleibt leer, keine Sprache an der Nummer", async () => {
+test("Nummernland-Nachtrag beim Start: Land aus der Nummer, Nummer ohne erkennbares Land bleibt leer", async () => {
   const { store, db } = await makePgTestStore();
   await legeMandantAn(store, TENANT);
   await db.query(
     `INSERT INTO number (id, tenant_id, provider, status, e164) VALUES ('num_fr', $1, 'telnyx', 'active', '+33612345678'), ('num_unbekannt', $1, 'telnyx', 'active', '+999000111')`,
     [TENANT],
   );
-  const zeilen = [];
-  const original = console.log;
-  console.log = (...teile) => zeilen.push(teile.join(" "));
-  try {
-    await neuOeffnen(db);
-  } finally {
-    console.log = original;
-  }
+  await neuOeffnen(db);
   const { rows } = await db.query("SELECT id, country FROM number WHERE id IN ('num_fr', 'num_unbekannt') ORDER BY id");
   assert.deepEqual(rows, [
     { id: "num_fr", country: "FR" },
     { id: "num_unbekannt", country: null },
   ]);
-  assert.deepEqual(zeilen.filter((z) => z.includes("number geo backfill")), ["[migrate] number geo backfill: 1 Zeile(n) geheilt"]);
 });

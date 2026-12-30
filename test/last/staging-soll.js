@@ -9,6 +9,7 @@ const JE_KUNDE_GLEICHZEITIG = 2;
 const PLATZ_BEDARF = 60;
 const RESERVE = 10;
 export const ART_GRENZEN = "grenzen";
+export const ART_SKALIEREN = "skalieren";
 export const INSTANZ_A = "srv-last-a";
 export const INSTANZ_B = "srv-last-b";
 export const ZWEI_INSTANZEN = [INSTANZ_A, INSTANZ_B];
@@ -39,7 +40,7 @@ const OHNE_SOLL = Object.freeze({ PER_TARGET_WINDOW_MS: 3_600_001, ELEVENLABS_PL
 
 const json = (wert, { status = HTTP_OK, headers = {} } = {}) => new Response(JSON.stringify(wert), { status, headers: { "content-type": "application/json", ...headers } });
 
-export const instanzenDerArt = (art) => (art === ART_GRENZEN ? ZWEI_INSTANZEN : [INSTANZ_A]);
+export const instanzenDerArt = (art) => ([ART_GRENZEN, ART_SKALIEREN].includes(art) ? ZWEI_INSTANZEN : [INSTANZ_A]);
 export const werteDerArt = (art) => (art === ART_GRENZEN ? WIRKSAM : { ...WIRKSAM, ...OHNE_SOLL, ...SOLL_OHNE_GRENZEN });
 
 export function statusAntwort({ art, commit = COMMIT, instanz = INSTANZ_A, grenzen = werteDerArt(art), anrufe = "attrappe", status = HTTP_OK, datenbank = true } = {}) {
@@ -62,5 +63,6 @@ export function renderAntwort(adresse, { art, dienst = {}, details = {}, datenba
   }
   if (pathname.endsWith(`/postgres/${DATENBANK_ID}`)) return gestellt(datenbank, { id: DATENBANK_ID, name: "hermes-staging-db", plan: STAGING_STAND.datenbankPlan });
   if (pathname.endsWith(`/services/${STAGING_DIENST}/instances`)) return instanzenAntwort();
+  if (pathname.endsWith(`/services/${STAGING_DIENST}/autoscaling`)) return json({});
   return json({ message: "not found" }, { status: HTTP_UNBEKANNT });
 }

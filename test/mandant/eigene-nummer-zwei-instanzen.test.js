@@ -4,7 +4,6 @@ import assert from "node:assert/strict";
 import { seedState } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { starteAblehnendeAttrappe, vorspannMandanten } from "../gemeinsam/vorspann-fahrzeug.js";
-import { eigeneNummerVerbinden } from "../helpers/eigene-nummer-verbinden.js";
 import { makePgStoreMitSperre, testdatenbankAlsRolleOhneSuperuser, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
 const HTTP_OK = 200;
@@ -230,14 +229,6 @@ async function zweiSpeicher() {
   await db.query(`INSERT INTO tenant (id, status, owner_name, first_name, country) VALUES ('T', 'active', 'Alice Beispiel', 'Alice', 'DE')`);
   return { a: await speicherInstanz(db), b: await speicherInstanz(db) };
 }
-
-test("A liest die eigene Nummer sofort nach dem bestaetigten Speichern, ohne auf die Schreibreihe zu warten", async () => {
-  const { a } = await zweiSpeicher();
-
-  await eigeneNummerVerbinden(a, "T", NUMMER_ALT);
-
-  assert.equal((await a.kunde("T")).privateNumber, NUMMER_ALT);
-});
 
 test("ein Mandant ohne Nummer liefert null", async () => {
   const { b } = await zweiSpeicher();

@@ -1,16 +1,17 @@
-import { EventEmitter } from "node:events";
+import { EventEmitter, once } from "node:events";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { starteLebenszeichen } from "../../src/betrieb/eingang.ts";
 import { warteBis } from "../pg-helpers.js";
 import { neueTestdatenbank } from "../testdatenbank.js";
+import { starteWeiche } from "./einfrierbare-leitung.js";
 import { pgSpeicherKonfiguration } from "./pg-start-umgebung.js";
 
 const ZEITGRENZE_MS = 120_000;
 const TAKT_MS = 20;
 const GRENZE_MS = 20;
 const MESSTAKT_MS = 10;
-const SPRUNG_MS = 60;
+const SPRUNG_MS = GRENZE_MS + 1;
 const LANGER_TAKT_MS = 200;
 const HOEHERE_GRENZE_MS = 30;
 const ANHALTEN_MS = 50;
@@ -18,6 +19,7 @@ const ADRESSE = "http://127.0.0.1:9/herzschlag";
 const DATENBANKFRIST_MS = 1000;
 const KURZE_MELDEFRIST_MS = 50;
 const GESUNDE_TAKTE = 5;
+const TAKTE_WAEHREND_DIE_DATENBANK_HAENGT = 4;
 const HTTP_OK = 200;
 const HTTP_FEHLER = 500;
 
@@ -71,19 +73,19 @@ function datenbankfristAnhalten(t) {
 async function starteMitUhr(
   t,
   uhr,
-  { taktMs = TAKT_MS, grenzeMs = GRENZE_MS, fristMs = DATENBANKFRIST_MS, antworte = antwortetMit(HTTP_OK) } = {},
+  { adresse = ADRESSE, taktMs = TAKT_MS, grenzeMs = GRENZE_MS, fristMs = DATENBANKFRIST_MS, antworte = antwortetMit(HTTP_OK), speicher } = {},
 ) {
-  const speicher = await pgSpeicher();
+  const datenbank = speicher ?? (await pgSpeicher());
   const meldungen = meldungenAufzeichnen(t, antworte);
   datenbankfristAnhalten(t);
   starteLebenszeichen(
     {
-      herzschlagUrl: ADRESSE,
+      herzschlagUrl: adresse,
       herzschlagTaktMs: taktMs,
       herzschlagVerzugGrenzeMs: grenzeMs,
       herzschlagFristMs: fristMs,
     },
-    speicher,
+    datenbank,
     uhr.zeit,
   );
   return meldungen;
@@ -105,6 +107,54 @@ test("Lebenszeichen: vor dem ersten Takt geht keine Meldung hinaus, danach je ge
     uhr.stelle(TAKT_MS);
     await herzschlag();
     assert.deepEqual(meldungen, Array(takt).fill(ADRESSE), `Lebenszeichen: nach Takt ${takt} nicht genau ${takt} Meldungen`);
+  }
+});
+
+for (const { beschreibung, adresse } of [
+  { beschreibung: "ohne Adresse", adresse: "" },
+  { beschreibung: "mit einer Adresse aus lauter Leerzeichen", adresse: "   " },
+]) {
+  test(`Lebenszeichen: ${beschreibung} versucht Hermes keine Meldung`, async (t) => {
+    const warnungen = warnungenAufzeichnen(t);
+    const uhr = gestellteUhr();
+    const meldungen = await starteMitUhr(t, uhr, { adresse });
+    uhr.stelle(TAKT_MS);
+    for (const { aufgabe } of uhr.geplant) await aufgabe();
+    assert.deepEqual(meldungen, [], "Lebenszeichen: Meldung ohne Adresse");
+    assert.deepEqual(warnungen.zeilen, [], "Lebenszeichen: gescheiterter Meldeversuch ohne Adresse");
+  });
+}
+
+test("Lebenszeichen: solange die Datenbank hängt, bleibt es bei einer Prüfverbindung und keine Meldung geht hinaus", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const { databaseUrl } = await pgSpeicher();
+  const weiche = await starteWeiche(new URL(databaseUrl));
+  try {
+    const adresse = new URL(databaseUrl);
+    adresse.hostname = "127.0.0.1";
+    adresse.port = String(weiche.port);
+    const uhr = gestellteUhr();
+    const meldungen = await starteMitUhr(t, uhr, { speicher: pgSpeicherKonfiguration(adresse.href) });
+    const herzschlag = uhr.takt(TAKT_MS);
+    uhr.stelle(TAKT_MS);
+    await herzschlag();
+    assert.equal(meldungen.length, 1, "Lebenszeichen: gesunder Takt meldet nicht");
+
+    weiche.einfrieren();
+    const vorher = weiche.angenommen();
+    uhr.stelle(TAKT_MS);
+    const haengendePruefung = herzschlag();
+    await warteBis(t, { quellen: [weiche.ereignisse] }, () => weiche.angenommen() > vorher);
+    for (let takt = 1; takt <= TAKTE_WAEHREND_DIE_DATENBANK_HAENGT; takt += 1) {
+      uhr.stelle(TAKT_MS);
+      await Promise.race([herzschlag(), once(weiche.ereignisse, "aenderung")]);
+      assert.equal(weiche.angenommen() - vorher, 1, `Lebenszeichen: Prüfverbindungen nach ${takt} weiteren Takten bei hängender Datenbank`);
+    }
+
+    weiche.abreissen();
+    await haengendePruefung;
+    assert.equal(meldungen.length, 1, "Lebenszeichen: Meldung trotz hängender Datenbank");
+  } finally {
+    weiche.schliessen();
   }
 });
 

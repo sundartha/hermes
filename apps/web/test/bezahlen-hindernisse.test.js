@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+import { uhrVorstellen } from "../../../test/helpers/test-uhr.js";
 import {
   ANONYMOUS,
   CLIENT_SECRET,
@@ -36,12 +37,14 @@ import {
   wordsAtField,
 } from "./bezahlseite.js";
 import { NO_ANSWER, UNKNOWN_ADDRESS } from "./neue-seite-im-browser.js";
+import { ZEITGRENZE_MS } from "./neuer-kundenbereich-nach-kauf.js";
 import { STRIPE_CONFIRMATION, STRIPE_JS, amount, declineAtStripe, endSessionAtStripe, failPaymentField, seenByStripe } from "./stripe-attrappe.js";
 
 const STARTER_SEARCH = { search: "?tarif=starter" };
 const COMPLETE = { name: NAME, email: EMAIL, consent: true };
 const OTHER_EMAIL = "moritz@kunde.example";
-const LOOP_WOULD_SHOW_MS = 500;
+const STEPS_IN_A_MINUTE = 6;
+const STEP_MS = 10_000;
 const MOST_ORDERS_WITHOUT_LOOP = 2;
 const TWO_VISITS = 2;
 const DECLINED = "Deine Karte wurde abgelehnt (Wortlaut von Stripe).";
@@ -323,10 +326,10 @@ describe("/app/bezahlen: Schon bezahlt oder schon ein Abo", { skip: SKIP }, () =
     });
   });
 
-  test("Der Kauf meldet ein Abo, die Abfrage des Stands kennt es noch nicht: Meldung statt Kaufformular, und die Seite fragt nicht endlos nach", async () => {
-    await visit({ ...STARTER_SEARCH, subscription: WITHOUT_SUBSCRIPTION, checkout: subscriptionExists(null) }, async ({ tab, orders }) => {
+  test("Der Kauf meldet ein Abo, die Abfrage des Stands kennt es noch nicht: Meldung statt Kaufformular, und die Seite fragt nicht endlos nach", { timeout: ZEITGRENZE_MS }, async () => {
+    await visit({ ...STARTER_SEARCH, testuhr: true, subscription: WITHOUT_SUBSCRIPTION, checkout: subscriptionExists(null) }, async ({ tab, orders }) => {
       await shownMessage(tab);
-      await new Promise((resolve) => setTimeout(resolve, LOOP_WOULD_SHOW_MS));
+      for (let step = 0; step < STEPS_IN_A_MINUTE; step += 1) await uhrVorstellen(tab, STEP_MS);
       assertNoOrder(await shownMessage(tab));
       assert.ok(orders.length <= MOST_ORDERS_WITHOUT_LOOP, `Die Seite bestellt ${orders.length} Sitzungen`);
     });

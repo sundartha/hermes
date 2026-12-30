@@ -30,6 +30,7 @@ const JSON_KOPF = { "Content-Type": "application/json" };
 const ablaufFehler = new Counter("ablauf_fehler");
 const abgelehnt = new Counter("abgelehnt");
 const gestartet = new Counter("anrufe_gestartet");
+const unklarGestartet = new Counter("anrufstarts_unklar");
 const beendet = new Counter("anrufe_beendet");
 const rueckfragen = new Counter("rueckfragen_beantwortet");
 const kundenwege = { bestandskunden: new Counter("kundenwege_bestandskunden"), neukunden: new Counter("kundenwege_neukunden") };
@@ -66,6 +67,7 @@ export function setup() {
   ablaufFehler.add(0);
   abgelehnt.add(0);
   gestartet.add(0);
+  unklarGestartet.add(0);
   beendet.add(0);
   rueckfragen.add(0);
 }
@@ -268,7 +270,7 @@ export function appLogin() {
 }
 
 function alsKunde() {
-  return { konfig, hilfen: { senden, sendenGleichzeitig, werkzeugeGleichzeitig, werkzeugOhneZaehlung, werkzeugAntwort, werkzeugErgebnis, meldeFehler, meldeBeleg, gestartet, beendet, wartezeit, rueckfragen, kundenwege, nachschauErledigt } };
+  return { konfig, hilfen: { senden, sendenGleichzeitig, werkzeugeGleichzeitig, werkzeugOhneZaehlung, werkzeugAntwort, werkzeugErgebnis, meldeFehler, meldeBeleg, gestartet, unklarGestartet, beendet, wartezeit, rueckfragen, kundenwege, nachschauErledigt } };
 }
 
 export function kunde() {

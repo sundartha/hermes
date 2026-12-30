@@ -15,6 +15,7 @@ import {
   OHNE_JSON,
   pruefeOhneWerte,
   rufeAuf,
+  SKALIEREN,
   starteRender,
   stelleHer,
   WERTE_GRENZEN,
@@ -29,6 +30,7 @@ const HTTP_SERVERFEHLER = 500;
 const WERT = `/services/${STAGING_DIENST}/env-vars`;
 const AUFTRAG_LAST = Object.freeze({ modus: "last", art: "kurz" });
 const AUFTRAG_GRENZEN = Object.freeze({ modus: "last", art: "grenzen" });
+const AUFTRAG_SKALIEREN = Object.freeze({ modus: "last", art: "skalieren" });
 const AUFTRAG_NORMAL = Object.freeze({ modus: "normal" });
 
 function pruefeNieBeideGruppen({ verknuepftNachher }) {
@@ -73,6 +75,47 @@ for (const art of ARTEN_OHNE_GRENZEN) {
 test("Lastmodus für grenzen: Grenzen der Produktion, höchstens 3 Anrufe je Ziel und zwei Instanzen", async (t) => {
   const render = await starteRender(t);
   await stelltUm(render, { argumente: ["last"], art: "grenzen", ziel: GRENZEN });
+});
+
+test("Lastmodus für skalieren: Lastwerte und zwei Server, und das automatische Skalieren bleibt noch aus", async (t) => {
+  const render = await starteRender(t);
+  await stelltUm(render, { argumente: ["last"], art: "skalieren", ziel: SKALIEREN });
+  assert.equal(render.laufendeServer(), 2);
+  assert.equal(render.skalierung(), undefined, "an ist es erst nach den Prüfungen vor der Last, sonst löst schon der Start einen dritten Server aus");
+});
+
+const SKALIERUNG_AN = Object.freeze({ enabled: true, min: 2, max: 4, criteria: { cpu: { enabled: true, percentage: 60 }, memory: { enabled: false, percentage: 60 } } });
+const VIER_SERVER_LAUFEN = Object.freeze({ skalierung: SKALIERUNG_AN, laufend: 4 });
+
+for (const [name, { auftrag, start, ziel }] of Object.entries({
+  "Normalmodus nach skalieren": { auftrag: AUFTRAG_NORMAL, start: SKALIEREN, ziel: NORMAL },
+  "Normalmodus, bei Render ist schon ein Server eingetragen": { auftrag: AUFTRAG_NORMAL, start: NORMAL, ziel: NORMAL },
+  "Lastmodus für kurz nach einem gescheiterten Zurückstellen": { auftrag: AUFTRAG_LAST, start: SKALIEREN, ziel: LAST },
+  "Lastmodus für grenzen, bei Render sind schon zwei Server eingetragen": { auftrag: AUFTRAG_GRENZEN, start: SKALIEREN, ziel: GRENZEN },
+  "Lastmodus für skalieren, bei Render sind schon zwei Server eingetragen": { auftrag: AUFTRAG_SKALIEREN, start: SKALIEREN, ziel: SKALIEREN },
+})) {
+  test(`${name}: läuft Staging noch mit automatischem Skalieren und vier Servern, ist es danach aus, und es laufen ${ziel.instanzen}`, async (t) => {
+    const render = await starteRender(t, { start, automatik: VIER_SERVER_LAUFEN });
+    const { fehler } = await stelleHer(render, auftrag);
+    assert.equal(fehler, undefined);
+    assert.equal(render.skalierung(), undefined, "das automatische Skalieren ist aus");
+    assert.equal(render.laufendeServer(), ziel.instanzen);
+    assert.deepEqual(render.stand(), ziel);
+  });
+}
+
+test("Normalmodus: nennt Render das automatische Skalieren als ausgeschaltet, geht keine ändernde Anfrage an Render", async (t) => {
+  const render = await starteRender(t, { automatik: { skalierung: { ...SKALIERUNG_AN, enabled: false } } });
+  const { fehler } = await stelleHer(render, AUFTRAG_NORMAL);
+  assert.equal(fehler, undefined);
+  assert.deepEqual(render.aenderungen(), []);
+});
+
+test("Normalmodus: lässt sich das automatische Skalieren nicht abschalten, endet das Zurückstellen rot und nennt Schritt und HTTP-Status", async (t) => {
+  const abschalten = `DELETE /services/${STAGING_DIENST}/autoscaling`;
+  const render = await starteRender(t, { start: SKALIEREN, automatik: VIER_SERVER_LAUFEN, stoerung: (anfrage) => (anfrage === abschalten ? [HTTP_SERVERFEHLER, {}] : undefined) });
+  const { fehler } = await stelleHer(render, AUFTRAG_NORMAL);
+  assert.match(fehler?.message ?? "das Zurückstellen endete grün", /^Staging-Lastlauf abgebrochen: umstellen_gescheitert: .*Skalieren abschalten.*HTTP 500/);
 });
 
 for (const [von, start] of [["kurz", LAST], ["grenzen", GRENZEN]]) {

@@ -19,7 +19,7 @@ function hoechsterAnteilVonHermes(routen, konfiguration) {
   return Math.max(...bewertet.map((route) => Math.max(0, route.istMs - anbieterWartezeitMs(route.name, konfiguration))));
 }
 
-async function messeStufe({ rate, nummer, fuehreAus, k6Befehl, konfiguration, jetztMs }) {
+export async function messeStufe({ rate, nummer, fuehreAus, k6Befehl, konfiguration, jetztMs }) {
   const ergebnis = await fuehreAus(k6Befehl, { ...konfiguration, rate, aufrufkennung: `${jetztMs()}-${nummer}-${rate}` });
   const urteil = bewerteLauf(ergebnis);
   const { ressourcen } = ergebnis;
@@ -89,7 +89,7 @@ function urteileUeberLauf(ersteStufe, erholung) {
   return { gruen: gruende.length === 0, gruende };
 }
 
-function gueltigkeitAllerStufen(stufen) {
+export function gueltigkeitAllerStufen(stufen) {
   const ungueltige = stufen.filter(({ ergebnis }) => !ergebnis.gueltig);
   return gueltigkeit(
     ungueltige.map(({ ergebnis, punkt }) => {
@@ -99,7 +99,7 @@ function gueltigkeitAllerStufen(stufen) {
   );
 }
 
-function mitFortlaufendemBestand(fuehreAus) {
+export function mitFortlaufendemBestand(fuehreAus) {
   let verbraucht = 0;
   return async (befehl, konfiguration) => {
     const { bestandskunden } = konfiguration;

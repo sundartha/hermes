@@ -130,8 +130,6 @@
     "test/gemeinsam/eingabe-schema-webhooks.test.js",
     "test/gemeinsam/iel-inbound-werkzeuge.test.js",
     "test/gemeinsam/lebenszeichen-hilfe.mjs",
-    "test/gemeinsam/lebenszeichen-meldet-nur-gesund.test.js",
-    "test/gemeinsam/lebenszeichen-prueft-event-loop-und-datenbank.test.js",
     "test/gemeinsam/leitungsplaetze-eingehend-zwei-prozesse.test.js",
     "test/gemeinsam/leitungsplaetze-zwei-prozesse.test.js",
     "test/gemeinsam/max-duration-rearm.test.js",

@@ -27,6 +27,7 @@ const BEIDE_TELNYX_BETRAEGE_SQL = `INSERT INTO anruf_telnyx_kosten (call_id, bei
   SELECT id, unnest(ARRAY[COALESCE(call_control_id, 'leitung_a'), COALESCE(el_call_control_id, 'leitung_b')]), tenant_id, 1000 FROM call WHERE id = $1`;
 const ZEILEN_JE_TABELLE_SQL = `SELECT (SELECT count(*) FROM anruf_kosten WHERE call_id = $1)::int AS anruf_kosten,
   (SELECT count(*) FROM call_cost_evidence WHERE call_id = $1)::int AS call_cost_evidence`;
+const ABSENDER_SQL = "SELECT from_actual_e164 FROM call WHERE id = $1";
 const NICHT_ANGENOMMEN_SQL = "UPDATE call SET answered_at = NULL, bridged_at = NULL WHERE id = $1";
 const TRANSKRIPT_SCHON_GELOESCHT_SQL = `WITH zeilen AS (DELETE FROM transcript_segment WHERE call_id = $1)
   UPDATE call SET transcript_closed_at = now() WHERE id = $1`;
@@ -39,6 +40,7 @@ const NOCH_IN_ARBEIT = mitMetadaten(FERTIG, { cost_fiat: 0.05 }, { status: "proc
 const NOCH_IM_GESPRAECH = mitMetadaten(FERTIG, { cost_fiat: 0.05 }, { status: "in-progress" });
 const OHNE_BETRAG = mitMetadaten(FERTIG, { cost_fiat: null });
 const MIT_ABSENDER = mitMetadaten(FERTIG, { phone_call: { direction: "outbound", agent_number: "+4930123456" } });
+const GESCHEITERT_MIT_ABSENDER = mitMetadaten(GESCHEITERT, { phone_call: { direction: "outbound", agent_number: "+4930123456" } });
 const NICHT_LOESCHEN = mitMetadaten(FERTIG, { deletion_settings: { delete_transcript_and_pii: false } });
 const NIE_ZUSTANDE_GEKOMMEN = mitMetadaten(FERTIG, { cost: 0, cost_fiat: undefined, call_duration_secs: 0 }, { transcript: [] });
 const GESTOERT = () => ({ status: HTTP_STOERUNG, rumpf: { detail: "intern" } });
@@ -175,6 +177,17 @@ test("Meldet ElevenLabs das Gespräch als gescheitert, ist keine Auswertung mög
   await erwarteKeineAuswertungMoeglich(t, welt, { callId: id });
 
   assert.deepEqual({ betrag: (await kostenVon(id)).elevenlabs, alsFehlendGezaehlt: (await gezaehlt(t)) - vorher }, { betrag: 120_000, alsFehlendGezaehlt: 0 });
+});
+
+test("Meldet ElevenLabs das Gespräch als gescheitert, steht der gemeldete Absender am Anruf", GRENZE, async (t) => {
+  const id = "call_gescheitert_mit_absender";
+  welt.anbieter.gespraechIst(id, GESCHEITERT_MIT_ABSENDER);
+  await aufgelegt(welt, id);
+  await welt.vergehen(ERSTER_ABRUF_NACH_MS);
+  await erwarteKeineAuswertungMoeglich(t, welt, { callId: id });
+
+  const { rows } = await welt.srv.sql(ABSENDER_SQL, [id]);
+  assert.deepEqual(rows, [{ from_actual_e164: "+4930123456" }]);
 });
 
 for (const { richtung, kennung, legeUndBeende } of RICHTUNGEN)
