@@ -11,23 +11,23 @@ import {
   BELEG,
   FINGERABDRUCK,
   FRUEHER,
-  LAUF_ZU_ENDE,
+  LAUF_NUMMERNPRUEFUNG,
   MIT_TRUNK_ZUGANG,
   REPARATUR_AN,
   e164Von,
   eintrag,
-  gleicheBeimStartAb,
+  gleicheNummernAb,
   kennungVon,
   nummer,
 } from "../gemeinsam/start-abgleich.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 
 const ZEITGRENZE_MS = 120_000;
-test("Stehen alle 3.000 Nummern mit Eingang und Ausgang passend in der Liste, genügt nach dem Start eine einzige Anfrage bei ElevenLabs, auch wenn es den Benutzer am Ausgang nicht zeigt, und jede Nummer hat danach einen Beleg", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Stehen alle 3.000 Nummern mit Eingang und Ausgang passend in der Liste, genügt für den Lauf eine einzige Anfrage bei ElevenLabs, auch wenn es den Benutzer am Ausgang nicht zeigt, und jede Nummer hat danach einen Beleg", { timeout: ZEITGRENZE_MS }, async (t) => {
   const anzahl = 3000;
   const stellen = Array.from({ length: anzahl }, (_leer, index) => index + 1);
 
-  const { srv, anfragen, ergebnis } = await gleicheBeimStartAb(t, {
+  const { srv, anfragen, ergebnis } = await gleicheNummernAb(t, {
     liste: stellen.map((stelle) => eintrag(stelle, { outbound_trunk: vorhandenerAusgang({ username: null }) })),
     nummern: [nummer(1)],
     env: { ...REPARATUR_AN, ...MIT_TRUNK_ZUGANG },
@@ -53,7 +53,7 @@ for (const { fall, felder } of [
   { fall: "mit einem früheren Beleg für denselben Zugang", felder: BELEG },
 ]) {
   test(`Steht eine Nummer ${fall} mit falschem SIP-Benutzer in der Liste, repariert Hermes genau diese, und danach hat sie einen Beleg`, { timeout: ZEITGRENZE_MS }, async (t) => {
-    const { anfragen, protokoll, zeitpunktDesBelegs } = await gleicheBeimStartAb(t, {
+    const { anfragen, protokoll, zeitpunktDesBelegs } = await gleicheNummernAb(t, {
       nummern: [nummer(1), nummer(2, felder), nummer(3)],
       liste: [eintrag(1), eintrag(2, falscherSipBenutzer(e164Von(2))), eintrag(3)],
       env: REPARATUR_AN,
@@ -66,7 +66,7 @@ for (const { fall, felder } of [
 }
 
 test("Fehlt in der Liste die Leitung einer Nummer, liest Hermes nur diese Nummer einmal nach und ändert nichts, wenn sie passt", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const { anfragen, protokoll, zeitpunktDesBelegs } = await gleicheBeimStartAb(t, {
+  const { anfragen, protokoll, zeitpunktDesBelegs } = await gleicheNummernAb(t, {
     nummern: [nummer(1), nummer(2)],
     liste: [eintrag(1), eintrag(2, { inbound_trunk: undefined })],
     einzeln: { [kennungVon(2)]: eintrag(2) },
@@ -83,7 +83,7 @@ for (const { fall, liste, fehlend, ergebnis } of [
   { fall: "jede Nummer, weil sie leer ist", liste: [], fehlend: [1, 2], ergebnis: /sweep fertig aktiv=2 belegt=0 repariert=0 abweichung=2 / },
 ]) {
   test(`Fehlt in der Liste ${fall}, fragt Hermes nicht einzeln nach, und der Beleg der fehlenden ist weg`, { timeout: ZEITGRENZE_MS }, async (t) => {
-    const { anfragen, protokoll, zeitpunktDesBelegs } = await gleicheBeimStartAb(t, {
+    const { anfragen, protokoll, zeitpunktDesBelegs } = await gleicheNummernAb(t, {
       nummern: [nummer(1, BELEG), nummer(2, BELEG)],
       liste,
       env: REPARATUR_AN,
@@ -99,7 +99,7 @@ for (const { fall, liste, fehlend, ergebnis } of [
 }
 
 test("Scheitert das Nachlesen einer auffälligen Nummer, bleibt ihr Beleg stehen, und sie zählt als unbekannt", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const { anfragen, protokoll, zeitpunktDesBelegs } = await gleicheBeimStartAb(t, {
+  const { anfragen, protokoll, zeitpunktDesBelegs } = await gleicheNummernAb(t, {
     nummern: [nummer(1), nummer(2, BELEG)],
     liste: [eintrag(1), eintrag(2, falscherSipBenutzer(e164Von(2)))],
     einzeln: { [kennungVon(2)]: 503 },
@@ -112,7 +112,7 @@ test("Scheitert das Nachlesen einer auffälligen Nummer, bleibt ihr Beleg stehen
 });
 
 test("Nennt die Liste eine Kennung als Zahl, erkennt Hermes die Nummer trotzdem", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const { anfragen, protokoll } = await gleicheBeimStartAb(t, {
+  const { anfragen, protokoll } = await gleicheNummernAb(t, {
     nummern: [nummer(1, { providerAgentPhoneNumberId: "12345" })],
     liste: [nummernEintrag(12345, e164Von(1))],
   });
@@ -122,14 +122,14 @@ test("Nennt die Liste eine Kennung als Zahl, erkennt Hermes die Nummer trotzdem"
 });
 
 test("Ist keine aktive Nummer bei ElevenLabs registriert, fragt Hermes dort nichts ab", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const { anfragen, protokoll } = await gleicheBeimStartAb(t, { nummern: [nummer(1, { providerAgentPhoneNumberId: null })] });
+  const { anfragen, protokoll } = await gleicheNummernAb(t, { nummern: [nummer(1, { providerAgentPhoneNumberId: null })] });
 
   assert.deepEqual(anfragen, []);
   assert.match(protokoll, /sweep fertig aktiv=1 .*ohne_registrierung=1 /);
 });
 
-test("Stimmen Liste und Belege schon überein, schreibt der Start nichts an den Nummern", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const { srv, protokoll, zeitpunktDesBelegs } = await gleicheBeimStartAb(t, {
+test("Stimmen Liste und Belege schon überein, schreibt der Lauf nichts an den Nummern", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const { srv, protokoll, zeitpunktDesBelegs } = await gleicheNummernAb(t, {
     nummern: [nummer(1, BELEG), nummer(2, BELEG)],
     liste: [eintrag(1), eintrag(2)],
     vorStart: [
@@ -196,7 +196,7 @@ for (const { fall, belegt, liste, mitBeleg } of [
   { fall: "gesetzt", belegt: false, liste: Array.from({ length: VIELE }, (_leer, index) => eintrag(index + 1)), mitBeleg: VIELE },
   { fall: "gelöscht", belegt: true, liste: [], mitBeleg: 0 },
 ]) {
-  test(`Werden beim Start viele Belege ${fall} und ist die Datenbank langsam, kommen andere Zugriffe von Hermes durch, weil höchstens ${ERLAUBT_GLEICHZEITIG} Belege gleichzeitig geschrieben werden`, { timeout: ZEITGRENZE_MS }, async (t) => {
+  test(`Werden viele Belege ${fall} und ist die Datenbank langsam, kommen andere Zugriffe von Hermes durch, weil höchstens ${ERLAUBT_GLEICHZEITIG} Belege gleichzeitig geschrieben werden`, { timeout: ZEITGRENZE_MS }, async (t) => {
     const db = await echteDatenbankMitRolle(t);
     if (!db) return;
     await starteHermesAufPostgresBisAustritt(db.adresse);
@@ -212,12 +212,14 @@ for (const { fall, belegt, liste, mitBeleg } of [
 
       const [instanz] = starteHermesNebenher(t, db.adresse, [{ ...umgebung, HERMES_DEPLOY_TOKEN: DEPLOY_TOKEN }]);
       assert.equal(await instanz.bereit, true, instanz.ausgabe());
+      const nummernpruefung = instanz.hintergrund.starte(LAUF_NUMMERNPRUEFUNG);
+      nummernpruefung.catch(() => {});
       await nebenherBis(t, { instanzen: [instanz], quellen: [sperren] }, async () => (await schreibende()) >= ERLAUBT_GLEICHZEITIG);
       const andere = [];
       for (let zugriff = 0; zugriff < ANDERE_ZUGRIFFE; zugriff += 1) andere.push(await fragtDatenbankAb(instanz));
       const wartend = await schreibende();
       await verwaltung.query("SELECT pg_advisory_unlock($1::bigint)", [TOR_SPERRE]);
-      await nebenherBis(t, { instanzen: [instanz] }, () => LAUF_ZU_ENDE.test(instanz.ausgabe()));
+      await nummernpruefung;
 
       assert.deepEqual(andere, andere.map(() => 200), `andere Zugriffe kommen durch, während ${wartend} Belege geschrieben werden`);
       const { rows: [gemessen] } = await verwaltung.query("SELECT last_value::int AS hoechstens FROM probe_gleichzeitig");

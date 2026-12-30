@@ -11,6 +11,7 @@ import { warteAuf } from "../gemeinsam/instanz-ausgabe.js";
 import { planProfileFor } from "../../src/begriffe/plans.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { START_SPERRE_NAMENSRAUM } from "../../src/begriffe/speicher.ts";
+import { POOL_GRENZEN } from "../../src/utils/pg-pool.ts";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { saeeFestePreisliste } from "../gemeinsam/preisliste-saat.js";
 import { oeffneSpeicherAn } from "../gemeinsam/speicher-oeffnen.js";
@@ -217,6 +218,8 @@ async function ausgelieheneVerbindung(abfrage, ausleihen) {
     },
   };
 }
+
+export const hauptPoolAus = (pools) => pools.find(({ optionen }) => optionen.max === POOL_GRENZEN.maxHaupt);
 
 export function poolAufPglite(db, { exklusiv = true, ausleihen = sitzungsSperre() } = {}) {
   const angelegt = [];

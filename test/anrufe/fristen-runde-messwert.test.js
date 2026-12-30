@@ -4,6 +4,7 @@ import { test } from "node:test";
 
 import { starteFristenTakt } from "../../src/anrufe/eingang.ts";
 import { starteTelemetrie } from "../../src/utils/telemetrie.ts";
+import { halteDatenbankAn } from "../gemeinsam/datenbank-stoerung.js";
 import { OTLP_MESSWERTE_TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
 import { exporteAbJetzt, messwerte, startEmpfaenger, wert } from "../gemeinsam/otlp-empfaenger.js";
 import { starteHermesAufPglite, warteBis } from "../pg-helpers.js";
@@ -15,7 +16,7 @@ const KURZ_MS = 40;
 const MITTEL_MS = 1_500;
 const LANG_MS = 21_000;
 const HAENGT_MS = 1_000;
-const FAELLIGE_FRISTEN_LESEN = /WITH kandidaten AS/;
+const FRISTEN_LESEN = Object.freeze({ tabelle: "anruf_frist", bei: "lesen" });
 
 const naechsteRunde = () => new Promise((erfuellen) => setImmediate(erfuellen));
 
@@ -176,12 +177,12 @@ test("Fristen-Runde: am laufenden Hermes steigt der Messwert, solange die Datenb
       const danachErfasste = exporteAbJetzt(empfaenger);
       return warteBis(t, { quellen: [empfaenger.ereignisse], kind: srv.child, ausgabe: () => srv.stdout }, () => danachErfasste().map(messwerte).find(pruefung));
     };
-    await srv.stoeren.haengend(FAELLIGE_FRISTEN_LESEN);
-    await srv.warteBis(t, async () => (await srv.stoeren.gehalten()) > 0);
+    const lesen = await halteDatenbankAn(t, srv, FRISTEN_LESEN);
+    await lesen.erreicht(t);
     const beimHaengen = await neuerExport(() => true);
     assert.equal(beimHaengen[KENNZAHL]?.einheit, "ms", `Hermes sendet ${KENNZAHL} nicht, während eine Fristen-Runde hängt`);
     await neuerExport(({ [KENNZAHL]: messwert }) => messwert && wert(messwert.punkte) >= HAENGT_MS);
-    await srv.stoeren.aufheben();
+    await lesen.beheben();
     await neuerExport(({ [KENNZAHL]: messwert }) => messwert && wert(messwert.punkte) < HAENGT_MS);
   } finally {
     await srv?.stop();

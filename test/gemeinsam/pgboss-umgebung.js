@@ -1,9 +1,9 @@
-import { TestClock, fromPglite } from "pg-boss";
+import { TestClock } from "pg-boss";
 import { config } from "../../src/config.ts";
 import { createQueue } from "../../src/nummern/eingang.ts";
 import { makeConfigOverrides } from "../helpers.js";
 import { neuePglite } from "../pglite-helfer.js";
-import { POSTGRES_VARIABLE, echteDatenbank } from "./echtes-postgres.js";
+import { echteDatenbank } from "./echtes-postgres.js";
 
 const { withConfigOverrides } = makeConfigOverrides(config);
 
@@ -13,72 +13,80 @@ export function neueUhr() {
   return new TestClock(TESTBEGINN_MS);
 }
 
-async function datenbank(t) {
-  if (process.env[POSTGRES_VARIABLE]) {
-    const echt = await echteDatenbank(t);
-    const verbindung = await echt.verbinden();
-    return {
-      art: "postgres",
-      queueOptionen: { connectionString: echt.adresse },
-      abfragen: (sql, parameter) => verbindung.query(sql, parameter),
-    };
-  }
-  const eingebettet = await neuePglite();
-  return {
-    art: "pglite",
-    queueOptionen: { bossOptions: { db: fromPglite(eingebettet), backend: "pglite" } },
-    abfragen: (sql, parameter) => eingebettet.query(sql, parameter),
-  };
-}
-
-export async function pgBossUmgebung(t, optionen = {}) {
+function warteschlangenBau(t) {
   const queues = [];
   t.after(async () => {
     await Promise.all(queues.map((queue) => queue.stop()));
   });
-  const db = await datenbank(t);
-  const weitereQueue = (weitere = {}) =>
+  return (optionen) =>
     withConfigOverrides({ queueBackend: "pgboss" }, () => {
-      const queue = createQueue({ ...db.queueOptionen, ...optionen, ...weitere });
+      const queue = createQueue(optionen);
       queues.push(queue);
       return queue;
     });
+}
+
+export function bossDatenbank(db) {
+  const ausfuehren = async (text, werte) => {
+    if (werte?.length) return db.query(text, werte);
+    const ergebnisse = await db.exec(text);
+    return { rows: ergebnisse.flatMap(({ rows }) => rows) };
+  };
+  return {
+    async setSessionStatements(anweisungen) {
+      for (const anweisung of anweisungen) await db.exec(anweisung);
+    },
+    async executeSql(text, werte) {
+      try {
+        return await ausfuehren(text, werte);
+      } catch (fehler) {
+        await db.query("ROLLBACK").catch(() => {});
+        throw fehler;
+      }
+    },
+  };
+}
+
+async function eigeneDatenbank(t) {
+  const echt = await echteDatenbank(t);
+  const verbindung = await echt.verbinden();
+  return {
+    queueOptionen: { connectionString: echt.adresse },
+    abfragen: (sql, parameter) => verbindung.query(sql, parameter),
+  };
+}
+
+async function testdatenbank() {
+  const eingebettet = await neuePglite();
+  return {
+    queueOptionen: { bossOptions: { db: bossDatenbank(eingebettet) } },
+    abfragen: (sql, parameter) => eingebettet.query(sql, parameter),
+  };
+}
+
+async function umgebungAuf(t, datenbankOeffnen, optionen) {
+  const baue = warteschlangenBau(t);
+  const db = await datenbankOeffnen(t);
+  const weitereQueue = (weitere = {}) => baue({ ...db.queueOptionen, ...optionen, ...weitere });
   return { db, queue: weitereQueue(), weitereQueue };
+}
+
+export function pgBossUmgebung(t, optionen = {}) {
+  return umgebungAuf(t, eigeneDatenbank, optionen);
+}
+
+export function pgBossUmgebungAufTestdatenbank(t, optionen = {}) {
+  return umgebungAuf(t, testdatenbank, optionen);
 }
 
 export function warteschlangeAnAdresse(t, adresse) {
-  const queue = withConfigOverrides({ queueBackend: "pgboss" }, () => createQueue({ connectionString: adresse }));
-  t.after(() => queue.stop());
-  return queue;
-}
-
-export async function pgliteUmgebung(t, optionen = {}) {
-  const queues = [];
-  t.after(async () => {
-    await Promise.all(queues.map((queue) => queue.stop()));
-  });
-  const eingebettet = await neuePglite();
-  const db = {
-    art: "pglite",
-    queueOptionen: { bossOptions: { db: fromPglite(eingebettet), backend: "pglite" } },
-    abfragen: (sql, parameter) => eingebettet.query(sql, parameter),
-  };
-  const weitereQueue = (weitere = {}) =>
-    withConfigOverrides({ queueBackend: "pgboss" }, () => {
-      const queue = createQueue({ ...db.queueOptionen, ...optionen, ...weitere });
-      queues.push(queue);
-      return queue;
-    });
-  return { db, queue: weitereQueue(), weitereQueue };
+  return warteschlangenBau(t)({ connectionString: adresse });
 }
 
 export async function wackeligeWarteschlange(t) {
-  const queues = [];
-  t.after(async () => {
-    await Promise.all(queues.map((queue) => queue.stop()));
-  });
+  const baue = warteschlangenBau(t);
   const eingebettet = await neuePglite();
-  const echt = fromPglite(eingebettet);
+  const echt = bossDatenbank(eingebettet);
   const zustand = { ausfall: true };
   const db = {
     ...echt,
@@ -87,39 +95,27 @@ export async function wackeligeWarteschlange(t) {
         ? Promise.reject(new Error("Datenbank nicht erreichbar"))
         : echt.executeSql(...argumente),
   };
-  return withConfigOverrides({ queueBackend: "pgboss" }, () => {
-    const queue = createQueue({ bossOptions: { db, backend: "pglite" } });
-    queues.push(queue);
-    return { db: { abfragen: (sql, parameter) => eingebettet.query(sql, parameter) }, queue, zustand };
-  });
+  const queue = baue({ bossOptions: { db } });
+  return { db: { abfragen: (sql, parameter) => eingebettet.query(sql, parameter) }, queue, zustand };
 }
 
 export async function haengendeWarteschlange(t) {
-  const queues = [];
-  t.after(async () => {
-    await Promise.all(queues.map((queue) => queue.stop()));
-  });
+  const baue = warteschlangenBau(t);
   const eingebettet = await neuePglite();
-  const echt = fromPglite(eingebettet);
+  const echt = bossDatenbank(eingebettet);
   const zustand = { haengt: false };
   const db = {
     ...echt,
     executeSql: (...argumente) => (zustand.haengt ? new Promise(() => {}) : echt.executeSql(...argumente)),
   };
-  return withConfigOverrides({ queueBackend: "pgboss" }, () => {
-    const queue = createQueue({ bossOptions: { db, backend: "pglite" } });
-    queues.push(queue);
-    return { queue, zustand };
-  });
+  const queue = baue({ bossOptions: { db } });
+  return { queue, zustand };
 }
 
 export async function verzoegerteWarteschlange(t, optionen = {}) {
-  const queues = [];
-  t.after(async () => {
-    await Promise.all(queues.map((queue) => queue.stop()));
-  });
+  const baue = warteschlangenBau(t);
   const eingebettet = await neuePglite();
-  const echt = fromPglite(eingebettet);
+  const echt = bossDatenbank(eingebettet);
   const zustand = {
     verzoegert: false,
     wartende: [],
@@ -132,9 +128,6 @@ export async function verzoegerteWarteschlange(t, optionen = {}) {
       return echt.executeSql(...argumente);
     },
   };
-  return withConfigOverrides({ queueBackend: "pgboss" }, () => {
-    const queue = createQueue({ ...optionen, bossOptions: { db, backend: "pglite" } });
-    queues.push(queue);
-    return { queue, zustand };
-  });
+  const queue = baue({ ...optionen, bossOptions: { db } });
+  return { queue, zustand };
 }

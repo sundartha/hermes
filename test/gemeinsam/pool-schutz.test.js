@@ -11,7 +11,7 @@ import {
   poolFehlerZeile,
   portalPoolOptionen,
 } from "../../src/utils/pg-pool.ts";
-import { poolAufPglite } from "../abrechnung/server-mit-testdatenbank.js";
+import { hauptPoolAus, poolAufPglite } from "../abrechnung/server-mit-testdatenbank.js";
 import { ROOT } from "../helpers.js";
 import { kindUmgebung } from "./kind-umgebung.mjs";
 import { neuePglite } from "../pglite-helfer.js";
@@ -84,7 +84,9 @@ const gemeldet = new Promise((fertig) => {
     fertig(String(teile[0]));
   };
 });
-await (await import("./src/store/eingang.js")).oeffneSpeicher();
+const speicher = await import("./src/store/eingang.js");
+await speicher.oeffneSpeicher();
+await speicher.pruefeVerbindung();
 const probe = new pg.Client({ connectionString: process.env.DATABASE_URL });
 await probe.connect();
 await probe.query("SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid()");
@@ -275,7 +277,7 @@ function verlustZeilen(pool, fehler) {
 }
 
 test("Pool-Schutz ohne Postgres: ein Verlust im Leerlauf nennt bei Haupt- und Portal-Pool den Poolnamen", async () => {
-  const [hauptPool] = (await speicherOhnePostgres()).angelegt;
+  const hauptPool = hauptPoolAus((await speicherOhnePostgres()).angelegt);
   const [portalPool] = await portalPoolsOhnePostgres();
   const [hauptZeile] = verlustZeilen(hauptPool, new Error(VERLUST_URSACHE));
   const [portalZeile] = verlustZeilen(portalPool, new Error(VERLUST_URSACHE));
@@ -285,7 +287,7 @@ test("Pool-Schutz ohne Postgres: ein Verlust im Leerlauf nennt bei Haupt- und Po
 
 test("[NIE1] poolZustand() des pg-Speichers meldet wartend und offen des Haupt-Pools, und der Speicher bietet kein close", async () => {
   const { speicher, angelegt } = await speicherOhnePostgres();
-  const [hauptPool] = angelegt;
+  const hauptPool = hauptPoolAus(angelegt);
   hauptPool.waitingCount = WARTENDE_ANFRAGEN;
   hauptPool.totalCount = OFFENE_VERBINDUNGEN;
   try {
@@ -294,12 +296,11 @@ test("[NIE1] poolZustand() des pg-Speichers meldet wartend und offen des Haupt-P
     hauptPool.waitingCount = 0;
     hauptPool.totalCount = 0;
   }
-  assert.equal(angelegt.length, 1);
   assert.equal("close" in speicher, false);
 });
 
 test("[NIE2] ein Verlust im Leerlauf von Haupt- und Portal-Pool wird als genau eine Zeile mit Poolname und Ursache protokolliert und wirft nicht", async () => {
-  const [hauptPool] = (await speicherOhnePostgres()).angelegt;
+  const hauptPool = hauptPoolAus((await speicherOhnePostgres()).angelegt);
   const [portalPool] = await portalPoolsOhnePostgres();
   for (const [name, pool] of [
     ["haupt", hauptPool],
@@ -316,9 +317,8 @@ test("[NIE2] ein Verlust im Leerlauf von Haupt- und Portal-Pool wird als genau e
 test("[NIE3] ohne Postgres werden Haupt-Pool über den Speicher und Portal-Pool über wireWebLogin mit den Pool-Grenzen gebaut und melden einen Fehler als genau eine Zeile poolFehlerZeile", async () => {
   const { angelegt } = await speicherOhnePostgres();
   const portal = await portalPoolsOhnePostgres();
-  assert.equal(angelegt.length, 1);
   assert.equal(portal.length, 1);
-  const [hauptPool] = angelegt;
+  const hauptPool = hauptPoolAus(angelegt);
   const [portalPool] = portal;
   assert.deepEqual(hauptPool.optionen, hauptPoolOptionen(UNERREICHBAR));
   assert.deepEqual(portalPool.optionen, portalPoolOptionen(UNERREICHBAR));

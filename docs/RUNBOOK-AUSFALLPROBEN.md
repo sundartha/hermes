@@ -16,6 +16,10 @@ Ausgabe je Probe eine JSON-Zeile mit `probe`, `ergebnis` (`gruen` oder `rot`), `
 
 Die festen Schwellen stehen in `scripts/ausfallproben/schwellen.mjs`, je Probe unter ihrem Namen. Sie sind aus der Umgebung nicht aenderbar. Im Zweifel meldet eine Probe rot.
 
+## Anbieter-Stoerung
+
+`elevenlabs-aus` und `elevenlabs-langsam` brauchen einen Aufruf bei ElevenLabs. Der Start loest keinen aus. Die Proben legen deshalb vor dem zweiten Start einen faelligen Takt der stuendlichen Nummernpruefung (`nummern-elevenlabs`) in den gemeinsamen Zeitplan. Das Kind laeuft dafuer wie in Produktion mit `QUEUE_BACKEND=pgboss`.
+
 ## Postgres
 
 `postgres-neustart`, `instanz-tod` und `deploy-bei-anruf` brauchen ein lokales Postgres: Adresse in `HERMES_TEST_POSTGRES_URL` (Host `127.0.0.1` oder `localhost`, wie in `test/gemeinsam/echtes-postgres.js`). Ohne sie sind genau diese Proben rot mit Grund, sie werden nie uebersprungen. Die Proben legen eine eigene Datenbank an und loeschen sie wieder; `deploy-bei-anruf` legt dazu eine Rolle ohne Superuser an, weil der Web-Login von Hermes einen Superuser ablehnt (`src/konfiguration/boot-guard.ts`, Portal-Pool).

@@ -25,8 +25,8 @@ await new Promise((weiter) => process.stdin.once("data", weiter));
 if (process.argv[3] === "verworfen") await speicher.pruefeVerbindung().catch(() => {});
 const frei = [];
 if (process.argv[3] === "erschoepft") {
-  const belegt = [1, 2, 3, 4, 5, 6].map((routine) => new Promise((belegtMeldung) => {
-    speicher.mitStartSperre(routine, () => new Promise((loesen) => { frei.push(loesen); belegtMeldung(); }));
+  const belegt = [1, 2, 3, 4, 5, 6].map(() => new Promise((belegtMeldung) => {
+    speicher.imArbeitsschritt({ tenantId: anfrage.tenantId }, () => new Promise((loesen) => { frei.push(loesen); belegtMeldung(); }));
   }));
   await Promise.all(belegt);
   setTimeout(() => frei[0](), ${LEITUNGSPLATZ_DB_FRIST_MS + 1000});

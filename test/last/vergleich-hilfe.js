@@ -86,6 +86,10 @@ exec cp -a ${ohneCacheAndererTests} node_modules`;
   return befehlImPfad("npm", skript, pfad);
 }
 
+export function installierePaketeDesLaufs(verzeichnis) {
+  execFileSync("npm", ["ci"], { cwd: verzeichnis, env: { ...process.env, PATH: npmMitPaketenDesLaufs(process.env.PATH) } });
+}
+
 export function npmAufBeidenSeiten({ pfad, commit, tut }) {
   const mitschrift = join(neuerTempOrdner(), "staende");
   const skript = `stand=$(git rev-parse HEAD)

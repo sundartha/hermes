@@ -1,7 +1,6 @@
 import { HTTP_NOT_FOUND, hoechstensGleichzeitig } from "../utils/eingang.ts";
 import { isDeepStrictEqual } from "node:util";
 import {
-  START_ROUTINE,
   e164Endung,
   inboundElAccessDefects,
   istNichtLeererString,
@@ -69,7 +68,6 @@ interface SweepErgebnis {
 
 interface Logger {
   log: (zeile: string) => void;
-  error: (zeile: string) => void;
 }
 
 interface Reparatur {
@@ -105,16 +103,10 @@ interface SweepConfig {
   };
 }
 
-type StartSperre = (
-  routine: number,
-  arbeit: () => Promise<unknown>,
-) => Promise<{ uebersprungen: boolean }>;
-
 export const TRUNK_ABRUF_FRIST_MS = 10000;
 export const SWEEP_PARALLEL = 2;
 export const SONDE_MAX_ENDUNGEN = 10;
 const LOG_PRAEFIX = "[el-trunk]";
-const SWEEP_UEBERSPRUNGEN_ANDERE_INSTANZ = "andere_instanz";
 const SWEEP_UEBERSPRUNGEN_NUMMERNLISTE = "nummernliste";
 const ABRUF_STATUS_FRIST = "timeout";
 const ABRUF_STATUS_SONST = "fehler";
@@ -311,11 +303,6 @@ function makeBelegSchreiber({
   return { schreibe, pruefeGeschrieben };
 }
 
-const ohneStartSperre: StartSperre = async (_routine, arbeit) => ({
-  uebersprungen: false,
-  ergebnis: await arbeit(),
-});
-
 function makeNummernPruefung({
   config,
   elRead,
@@ -402,7 +389,6 @@ export function makeTrunkSweep({
   config,
   elRead,
   reparatur,
-  mitStartSperre = ohneStartSperre,
   logger = console,
   jetzt,
 }: {
@@ -410,31 +396,24 @@ export function makeTrunkSweep({
   config: SweepConfig;
   elRead: ElRead;
   reparatur?: Reparatur | null | undefined;
-  mitStartSperre?: StartSperre;
   logger?: Logger;
   jetzt: () => Date;
-}): { runBootSweep: () => Promise<void> } {
+}): { pruefeNummern: () => Promise<void> } {
   const pruefeNummer = makeNummernPruefung({ config, elRead, reparatur, logger });
 
-  async function laufe() {
+  async function pruefeNummern() {
     const hindernis = trunkSweepHindernis(config.voice);
     if (hindernis) {
       logger.log(`${LOG_PRAEFIX} sweep uebersprungen grund=${hindernis}`);
       return;
     }
     const aktive = await nummern.aktiveNummern();
-    const lauf = await mitStartSperre(START_ROUTINE.TRUNK_SWEEP, () => sweepeAktive(aktive));
-    if (lauf.uebersprungen)
-      logger.log(`${LOG_PRAEFIX} sweep uebersprungen grund=${SWEEP_UEBERSPRUNGEN_ANDERE_INSTANZ}`);
-  }
-
-  async function sweepeAktive(aktive: AktiveNummer[]) {
     let liste: Map<string, Registrierung>;
     try {
       liste = await holeListe(elRead, aktive);
     } catch (fehler) {
       logger.log(`${LOG_PRAEFIX} sweep uebersprungen grund=${SWEEP_UEBERSPRUNGEN_NUMMERNLISTE} status=${abrufStatus(fehler)}`);
-      return;
+      throw fehler;
     }
     const zugangFp = zugangsFingerabdruck(config.voice.elevenLabsInbound.sipUser);
     const { schreibe, pruefeGeschrieben } = makeBelegSchreiber({ nummern, zugangFp, jetzt });
@@ -448,13 +427,5 @@ export function makeTrunkSweep({
     pruefeGeschrieben();
   }
 
-  async function runBootSweep() {
-    try {
-      await laufe();
-    } catch {
-      logger.error(`${LOG_PRAEFIX} sweep fehler`);
-    }
-  }
-
-  return { runBootSweep };
+  return { pruefeNummern };
 }
