@@ -51,18 +51,28 @@
 }
 
 .kb-probe {
+  --muenze: 3.5rem;
+  position: relative;
   margin: 1.625rem 0 0;
   padding-top: 1.5rem;
   border-top: 1px solid var(--linie);
   color: var(--text);
 }
 
-.kb-probe q {
-  display: block;
-  margin-top: 0.25rem;
-  font: italic 400 1.875rem/1.2 var(--serif);
+/* Der Beispielsatz steht als Sprechblase neben einem Kopf, wie die Ideen unter den Anrufen. „Satz kopieren“ steht unten in der Blase. */
+.kb-probe p {
+  margin: 0;
+}
+
+.kb-probe .kb-idee {
+  max-width: 34rem;
+  margin-top: 0.875rem;
+}
+
+.kb-probe .kb-idee q {
+  padding: 0.875rem 1.125rem 3rem;
+  font-size: 1.5rem;
   color: var(--tinte);
-  text-wrap: balance;
 }
 
 .kb-vb-text {
@@ -113,9 +123,25 @@
     font-size: 1.125rem;
   }
 
-  .kb-probe q {
-    margin-top: 0.5rem;
-    font-size: 2.875rem;
-    line-height: 1.12;
+  /* Neben der Säule ist das Blatt mal schmal, mal breit: Schrift und Kopf richten sich nach seiner Breite, damit der Satz in zwei Zeilen passt. */
+  .kb-probe {
+    container-type: inline-size;
+  }
+
+  .kb-probe .kb-idee {
+    --satz: clamp(1.25rem, (100cqw - 3.875rem) / 12, 2rem);
+    --muenze: calc(var(--satz) * 2.25);
+    margin-top: 1.125rem;
+  }
+
+  .kb-probe .kb-idee q {
+    padding: calc(var(--satz) * 0.55) 1.375rem calc(var(--satz) * 0.3 + 2.75rem);
+    font-size: var(--satz);
+    line-height: 1.15;
+  }
+
+  .kb-neu .kb-idee button {
+    margin-left: 1.375rem;
+    font-size: 0.9375rem;
   }
 }

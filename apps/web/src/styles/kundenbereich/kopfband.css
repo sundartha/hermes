@@ -389,14 +389,26 @@
     padding: 3.25rem 0 0;
   }
 
-  .kb-titel {
-    font-size: 4.625rem;
+  /* Die Überschrift lässt rechts Platz für den Flügel: Auf schmalen Säulen und beim langen „Willkommen“ ist sie etwas kleiner. */
+  .kb-innen {
+    --weite: 3.45;
+    --titel: min(4.625rem, (var(--saeule) - var(--rand) - 6.25rem) / var(--weite));
   }
 
+  .kb-innen:has(.kb-titel.ist-lang) {
+    --weite: 4.3;
+  }
+
+  .kb-titel {
+    font-size: var(--titel);
+  }
+
+  /* Der Flügel schwebt rechts neben der Überschrift, mittig auf ihrer Höhe, so groß wie der Platz daneben es erlaubt. */
   .kb-fluegel {
-    top: 1.625rem;
-    right: 1.375rem;
-    width: 5.25rem;
+    --breit: clamp(3.75rem, var(--saeule) - var(--rand) - var(--titel) * var(--weite) - 2.5rem, 6.25rem);
+    top: calc(8.5625rem + var(--titel) * 0.98 - var(--breit) * 0.758);
+    right: 1.5rem;
+    width: var(--breit);
   }
 
   .kb-buehne {
@@ -471,14 +483,6 @@
 @media (min-width: 1200px) and (min-aspect-ratio: 1/1) and (min-height: 41em) and (max-height: 52.4em) {
   .kb-konto {
     top: 1.25rem;
-  }
-}
-
-/* Kleine Notebooks: Die Säule ist schmal, der Flügel schwebt unter der Marke neben „Hermes“. */
-@media (min-width: 1200px) and (max-width: 1439.98px) and (min-aspect-ratio: 1/1) {
-  .kb-fluegel {
-    top: 5.75rem;
-    width: 4.5rem;
   }
 }
 

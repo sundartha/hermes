@@ -240,8 +240,9 @@
   color: var(--aubergine);
 }
 
-/* Bei wenigen Anrufen stehen darunter drei Ideen für den nächsten Auftrag: Sprechblasen über denselben Münzen wie in der Liste. */
+/* Bei wenigen Anrufen stehen darunter drei Ideen für den nächsten Auftrag, untereinander: links der Kopf, rechts die Sprechblase mit „Satz kopieren“. */
 .kb-ideen {
+  --muenze: 3.5rem;
   margin-top: 1.5rem;
   padding-top: 1.75rem;
   border-top: 1px solid var(--linie);
@@ -260,92 +261,86 @@
 
 .kb-ideen ul {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 1.125rem;
-  margin: 1.375rem 0 0;
+  gap: 0.75rem;
+  margin: 1.25rem 0 0;
   padding: 0;
   list-style: none;
 }
 
 .kb-idee {
   display: grid;
-  grid-template: 1fr auto / auto minmax(0, 1fr);
-  gap: 1.125rem 0.75rem;
+  grid-template: 1fr auto / var(--muenze) minmax(0, 1fr);
+  gap: 0 1.125rem;
   align-items: center;
 }
 
 .kb-idee q {
-  grid-area: 1 / 1 / 2 / -1;
+  grid-area: 1 / 2 / 3 / 3;
   align-self: stretch;
-  padding: 1rem 1.125rem 1.125rem;
+  align-content: center;
+  padding: 0.75rem 1.125rem 2.75rem;
   background: var(--papier);
   box-shadow: 0.25rem 0.25rem 0 rgba(60, 35, 10, 0.2);
   font: italic 400 1.375rem/1.2 var(--serif);
+  text-wrap: balance;
 }
 
-/* Der Zipfel der Sprechblase zeigt auf die Münze. */
+.kb-idee .kb-muenze {
+  grid-area: 1 / 1 / 3 / 2;
+}
+
+/* Der Zipfel der Sprechblase zeigt auf den Kopf. */
 .kb-idee::before {
   content: "";
   z-index: 1;
-  grid-area: 1 / 1;
-  align-self: end;
-  width: 1.125rem;
-  height: 0.8125rem;
-  margin: 0 0 -0.75rem 1.25rem;
+  grid-area: 1 / 2 / 3 / 3;
+  width: 0.8125rem;
+  height: 1.125rem;
+  margin-left: -0.75rem;
   background: var(--papier);
-  clip-path: polygon(0 0, 100% 0, 15% 100%);
+  clip-path: polygon(100% 0, 100% 100%, 0 85%);
 }
 
-.kb-anrufe .kb-idee button {
+:is(.kb-anrufe, .kb-neu) .kb-idee button {
+  grid-area: 2 / 2;
+  align-self: end;
   justify-self: start;
   min-height: 44px;
+  margin-left: 1.125rem;
   padding: 0;
+  border: 0;
+  background: none;
   color: var(--aubergine);
+  cursor: pointer;
   white-space: nowrap;
   font: 600 0.875rem/1.3 var(--sans);
   text-decoration: underline 1px var(--ocker);
   text-underline-offset: 0.3em;
 }
 
-/* Ist neben der Karte wenig Platz, stehen zwei Ideen untereinander, die Münze links von der Sprechblase. */
-@container (max-width: 31rem) {
-  .kb-ideen ul {
-    grid-template-columns: 1fr;
-    gap: 0.75rem;
+/* Ist die Blase breit, steht „Satz kopieren“ rechts neben dem Satz, so bleibt jede Idee eine Zeile. */
+@container (min-width: 40rem) {
+  .kb-ideen .kb-idee {
+    grid-template: auto / var(--muenze) minmax(0, 1fr) auto;
   }
 
-  .kb-idee:nth-child(n + 3) {
-    display: none;
+  .kb-ideen .kb-idee q {
+    grid-area: 1 / 2 / 2 / 4;
+    padding: 1rem 9rem 1rem 1.25rem;
   }
 
-  .kb-idee {
-    grid-template: auto auto / var(--muenze) minmax(0, 1fr);
-    gap: 0 1.125rem;
+  .kb-ideen .kb-idee .kb-muenze {
+    grid-area: 1 / 1;
   }
 
-  .kb-idee q {
-    grid-area: 1 / 2 / 3 / 3;
-    padding: 0.75rem 1rem 2.75rem;
-    font-size: 1.25rem;
+  .kb-ideen .kb-idee::before {
+    grid-area: 1 / 2;
   }
 
-  .kb-idee .kb-muenze {
-    grid-area: 1 / 1 / 3 / 2;
-  }
-
-  .kb-idee::before {
-    grid-area: 1 / 2 / 3 / 3;
+  .kb-ideen .kb-idee button {
+    grid-area: 1 / 3;
     align-self: center;
-    width: 0.8125rem;
-    height: 1.125rem;
-    margin: 0 0 0 -0.75rem;
-    clip-path: polygon(100% 0, 100% 100%, 0 85%);
-  }
-
-  .kb-anrufe .kb-idee button {
-    grid-area: 2 / 2;
-    align-self: end;
-    margin-left: 1rem;
+    margin: 0 1.25rem 0 0;
   }
 }
 
@@ -432,10 +427,6 @@
   .kb-anrufe .kb-zeile {
     padding-block: 1.375rem;
   }
-
-  .kb-idee {
-    --muenze: 3.5rem;
-  }
 }
 
 /* Steht die Seite fest (grund.css), scrollt nur die Liste der Anrufe in sich. Sie zeigt dann alle Anrufe (anrufe.js).
@@ -459,6 +450,91 @@
     scrollbar-color: rgba(85, 34, 46, 0.4) transparent;
     -webkit-mask-image: linear-gradient(#000 calc(100% - 1.75rem), transparent);
     mask-image: linear-gradient(#000 calc(100% - 1.75rem), transparent);
+  }
+
+  /* Steht die Seite fest, füllen die Ideen genau den Platz unter den Anrufen: Sie teilen sich die Höhe, Schrift und Köpfe richten sich nach Höhe und Breite dieses Platzes.
+     Die Schrift ist so gewählt, dass jeder Satz in zwei Zeilen passt. Reicht die Höhe nicht für drei Ideen, stehen dort zwei oder eine. */
+  .kb-rolle:has(> .kb-ideen:not([hidden])) {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .kb-rolle > .kb-liste {
+    flex: none;
+  }
+
+  .kb-rolle > .kb-ideen:not([hidden]) {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+  }
+
+  .kb-rolle > .kb-ideen ul {
+    --fuge: clamp(0.5rem, 1.4vh, 1rem);
+    flex: 1 1 0;
+    grid-auto-rows: minmax(0, 1fr);
+    gap: var(--fuge);
+    min-height: 6rem;
+    container: ideen / size;
+  }
+
+  .kb-rolle > .kb-ideen .kb-idee {
+    --zahl: 3;
+    --satz: clamp(1.0625rem, min(((100cqh - (var(--zahl) - 1) * var(--fuge)) / var(--zahl) - 2.75rem) / 3.2, (100cqw - 3.75rem) / 13.5), 2.25rem);
+    --muenze: calc(var(--satz) * 2.6);
+    grid-template: minmax(calc(var(--satz) * 0.5), 1fr) auto auto minmax(calc(var(--satz) * 0.1), 1fr) / var(--muenze) minmax(0, 1fr);
+  }
+
+  /* Hier trägt die Zeile das Papier der Sprechblase, damit Satz und „Satz kopieren“ zusammen in ihrer Mitte stehen, auch wenn die Blase hoch ist. */
+  .kb-rolle > .kb-ideen .kb-idee::after {
+    content: "";
+    grid-area: 1 / 2 / -1 / 3;
+    align-self: stretch;
+    background: var(--papier);
+    box-shadow: 0.25rem 0.25rem 0 rgba(60, 35, 10, 0.2);
+  }
+
+  .kb-rolle > .kb-ideen .kb-idee q {
+    z-index: 1;
+    grid-area: 2 / 2;
+    padding: 0 1.25rem;
+    background: none;
+    box-shadow: none;
+    font-size: var(--satz);
+  }
+
+  .kb-rolle > .kb-ideen .kb-idee .kb-muenze {
+    grid-area: 1 / 1 / -1 / 2;
+  }
+
+  .kb-rolle > .kb-ideen .kb-idee::before {
+    grid-area: 1 / 2 / -1 / 3;
+  }
+
+  .kb-rolle > .kb-ideen .kb-idee button {
+    z-index: 1;
+    grid-area: 3 / 2;
+    margin: calc(var(--satz) * 0.1) 0 0 1.25rem;
+  }
+
+  @container ideen (max-height: 19.25rem) {
+    .kb-rolle > .kb-ideen .kb-idee {
+      --zahl: 2;
+    }
+
+    .kb-rolle > .kb-ideen .kb-idee:nth-child(n + 3) {
+      display: none;
+    }
+  }
+
+  @container ideen (max-height: 12.75rem) {
+    .kb-rolle > .kb-ideen .kb-idee {
+      --zahl: 1;
+    }
+
+    .kb-rolle > .kb-ideen .kb-idee:nth-child(n + 2) {
+      display: none;
+    }
   }
 }
 
