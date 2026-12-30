@@ -320,7 +320,7 @@ test("IEX-A10-8: Onboarding ohne Trunk-Schreiben - (a) ohne Registrierung, (b) l
   assert.equal(aktiviert.status, NUMBER_STATUS.ACTIVE);
   assert.equal(el.patches().length, 0);
   assert.deepEqual(logger.mit("[el-trunk]"), [
-    { stufe: "warn", zeile: `[el-trunk] onboarding FEHLGESCHLAGEN nummer_id=${gespeichert.id} - DID bleibt nutzbar, Boot-Sweep prueft erneut` },
+    { stufe: "warn", zeile: `[el-trunk] onboarding FEHLGESCHLAGEN nummer_id=${gespeichert.id} - DID bleibt nutzbar, der naechste stuendliche Lauf prueft erneut` },
   ]);
   ohneLeck(logger.text(), ["inboundTrunkKoerper", "Pflicht"]);
 });
@@ -365,7 +365,7 @@ async function sweepe({ numbers, el, reparaturAn = true, inbound = {} }) {
   const config = schreibConfig({ inbound });
   const reparatur = reparaturAn ? schreiberFuer({ fetchImpl: el.fetchImpl, logger, inbound }) : undefined;
   const sweep = makeTrunkSweep({ store, config, elRead: elReadVon(el.fetchImpl), reparatur, logger, jetzt: () => new Date(T0_ISO) });
-  await sweep.runBootSweep();
+  await sweep.pruefeNummern();
   const [ergebnisZeile] = logger.mit(SWEEP_ZEILE_PRAEFIX).map(({ zeile }) => zeile);
   return { store, logger, ergebnisZeile, nummer: store.state.numbers[0] };
 }

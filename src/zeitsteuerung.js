@@ -40,6 +40,13 @@ export async function starteKundenkennzahlen(festhalten, zeitplan) {
   });
 }
 
+export async function starteNummernpruefung(sweep, zeitplan) {
+  await zeitplan.plane("nummern-elevenlabs", MS_PER_HOUR, {
+    lauf: sweep.pruefeNummern,
+    beiFehler: () => console.error("[el-trunk] sweep fehler"),
+  });
+}
+
 const meldePreislisteFehler = (err) => console.error("[preisliste] Prüfung gescheitert:", err.message);
 
 export async function startePreisliste(preislisteLauf, zeitplan) {

@@ -8,7 +8,6 @@ const SIP_BENUTZER = "sip-benutzer-trunk-sweep";
 const AGENT = "agent_trunk_sweep";
 
 export const SWEEP_FINGERABDRUCK = zugangsFingerabdruck(SIP_BENUTZER);
-export const SWEEP_FEHLER = "[el-trunk] sweep fehler";
 
 export const passendeLeitung = (e164) => ({
   phone_number: e164,
@@ -45,6 +44,6 @@ export async function sweepeLeitungen({ nummern, leitungen, elRead = ausLeitunge
     logger: { log: notiere, error: notiere },
     jetzt: () => new Date(jetztIso),
   });
-  await sweep.runBootSweep();
-  return zeilen;
+  const gescheitert = await sweep.pruefeNummern().then(() => false, () => true);
+  return { zeilen, gescheitert };
 }

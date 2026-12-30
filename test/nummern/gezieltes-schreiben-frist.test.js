@@ -9,7 +9,7 @@ import { poolAufPglite } from "../abrechnung/server-mit-testdatenbank.js";
 import { mitAntwortfrist } from "../gemeinsam/antwortfrist.mjs";
 import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { oeffneSpeicherAn } from "../gemeinsam/speicher-oeffnen.js";
-import { SWEEP_FEHLER, SWEEP_FINGERABDRUCK, passendeLeitung, sweepeLeitungen } from "../gemeinsam/trunk-sweep-lauf.js";
+import { SWEEP_FINGERABDRUCK, passendeLeitung, sweepeLeitungen } from "../gemeinsam/trunk-sweep-lauf.js";
 import { operatorAuthPassThrough, startRouterApp } from "../operator-route-app.js";
 import { neuePglite } from "../pglite-helfer.js";
 
@@ -88,7 +88,7 @@ function ausgangVon(lauf) {
   return ausgang;
 }
 
-test("Haengt das Schreiben eines Trunk-Belegs, meldet der Sweep nach der Frist einen Fehler, die Verbindung wird verworfen und der naechste Sweep schreibt den Beleg", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Haengt das Schreiben eines Trunk-Belegs, gilt der Sweep nach der Frist als gescheitert, die Verbindung wird verworfen und der naechste Sweep schreibt den Beleg", { timeout: ZEITGRENZE_MS }, async (t) => {
   const tenantId = "t_frist_beleg";
   const e164 = "+12025558372";
   await db.query("INSERT INTO tenant (id, status) VALUES ($1, 'active')", [tenantId]);
@@ -109,27 +109,27 @@ test("Haengt das Schreiben eines Trunk-Belegs, meldet der Sweep nach der Frist e
   t.after(haengenLoesen);
   t.mock.timers.enable({ apis: ["setTimeout"] });
 
-  let zeilen = null;
+  let erster = null;
   const ersterSweep = sweepe().then((ergebnis) => {
-    zeilen = ergebnis;
+    erster = ergebnis;
     aenderungen.emit("aenderung");
   });
-  await warteBis(t, { quellen: [aenderungen] }, () => haengende.length > 0 || zeilen !== null);
-  assert.equal(haengende.length, 1, `der Sweep schreibt den Beleg in die Datenbank, stattdessen endete er mit: ${zeilen?.join(" | ")}`);
+  await warteBis(t, { quellen: [aenderungen] }, () => haengende.length > 0 || erster !== null);
+  assert.equal(haengende.length, 1, `der Sweep schreibt den Beleg in die Datenbank, stattdessen endete er mit: ${erster?.zeilen.join(" | ")}`);
   haengtBei = null;
 
   t.mock.timers.tick(SCHREIBFRIST_MS - 1);
   await runde();
-  assert.equal(zeilen, null, "vor Ablauf der Frist wartet der Sweep");
+  assert.equal(erster, null, "vor Ablauf der Frist wartet der Sweep");
   assert.deepEqual(verworfen(), []);
 
   t.mock.timers.tick(1);
   await ersterSweep;
-  assert.equal(zeilen.at(-1), SWEEP_FEHLER);
+  assert.equal(erster.gescheitert, true);
   assert.equal(verworfen().length, 1, "die haengende Verbindung geht nicht in den Pool zurueck");
 
   const zweiter = await sweepe();
-  assert.equal(zweiter.includes(SWEEP_FEHLER), false, zweiter.join(" | "));
+  assert.equal(zweiter.gescheitert, false, zweiter.zeilen.join(" | "));
   const { rows } = await db.query("SELECT el_inbound_trunk_zugang_fp AS fingerabdruck FROM number WHERE id = 'num_frist_beleg'");
   assert.deepEqual(rows, [{ fingerabdruck: SWEEP_FINGERABDRUCK }]);
 });

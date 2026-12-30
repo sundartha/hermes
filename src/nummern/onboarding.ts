@@ -273,7 +273,7 @@ async function schreibeInboundTrunkFailSoft(einrichtung: Einrichtung, agentNumme
     logger.log(`[el-trunk] onboarding nummer_id=${number.id} beleg=${beleg}`);
   } catch {
     logger.warn(
-      `[el-trunk] onboarding FEHLGESCHLAGEN nummer_id=${number.id} - DID bleibt nutzbar, Boot-Sweep prueft erneut`,
+      `[el-trunk] onboarding FEHLGESCHLAGEN nummer_id=${number.id} - DID bleibt nutzbar, der naechste stuendliche Lauf prueft erneut`,
     );
   }
 }

@@ -124,10 +124,8 @@ const inboundTrunkSweep = makeTrunkSweep({
   config,
   elRead,
   reparatur: elevenlabsNummern().inboundTrunkSchreiberWennErlaubt(config),
-  mitStartSperre: store.mitStartSperre,
   jetzt: jetztDatum,
 });
-
 
 const priceDriftWatch = makePriceDriftWatch({
   store,
