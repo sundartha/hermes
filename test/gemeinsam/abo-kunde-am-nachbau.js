@@ -34,6 +34,7 @@ export const mailadresseVon = (name) => `${name}@abo-kunde.invalid`;
 const umgebung = (nachbau) => ({
   ...nachbau.umgebungFuerHermes,
   MULTI_TENANT: "true",
+  RATE_LIMIT_PER_MIN: "1000",
   SELF_SERVICE_ENABLED: "true",
   PUBLIC_URL: OEFFENTLICHE_ADRESSE,
   SESSION_SECRET: WEB_SITZUNGS_GEHEIMNIS,
