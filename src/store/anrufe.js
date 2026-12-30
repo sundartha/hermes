@@ -37,10 +37,14 @@ const TRANSKRIPT_STAND_SQL = `SELECT transcript_closed_at IS NOT NULL AS closed 
 const ZUSAMMENFASSUNG_SQL = `UPDATE call SET summary = $3, result = $4::jsonb, inbox_entry_at = COALESCE(inbox_entry_at, $5),
   auswertung = CASE WHEN auswertung = '${AUSWERTUNG.OFFEN}' THEN '${AUSWERTUNG.FERTIG}' ELSE auswertung END
   WHERE tenant_id = $1 AND id = $2 AND transcript_closed_at IS NULL RETURNING auswertung`;
-const ERGEBNIS_BEANSPRUCHEN_SQL = `UPDATE anruf_frist f SET faellig_um = $3::timestamptz, lease_bis = NULL, versuche = 0 FROM call c
+const beanspruchenSql = (frei) => `UPDATE anruf_frist f SET faellig_um = $3::timestamptz, lease_bis = $3::timestamptz, versuche = 0 FROM call c
   WHERE c.tenant_id = $1 AND c.id = $2 AND c.auswertung = '${AUSWERTUNG.OFFEN}'
-    AND f.call_id = c.id AND f.art = 'abfrage' AND f.faellig_um <= COALESCE($4::timestamptz, now())
+    AND f.call_id = c.id AND f.art = 'abfrage' AND ${frei}
   RETURNING c.transcript_closed_at IS NOT NULL AS geschlossen, c.summary_attempts`;
+const ERGEBNIS_BEANSPRUCHEN_SQL = beanspruchenSql("f.faellig_um <= COALESCE($4::timestamptz, now())");
+const ERGEBNIS_FUER_MELDUNG_BEANSPRUCHEN_SQL = beanspruchenSql(
+  "c.summary_attempts = 0 AND (f.lease_bis IS NULL OR f.lease_bis <= COALESCE($4::timestamptz, now()))",
+);
 const ERGEBNIS_VERSCHIEBEN_SQL = `UPDATE anruf_frist SET faellig_um = $3::timestamptz, lease_bis = NULL WHERE tenant_id = $1 AND call_id = $2 AND art = 'abfrage'`;
 const ERGEBNIS_SCHLIESSEN_SQL = `UPDATE call SET auswertung = CASE WHEN summary IS NULL THEN $3 ELSE '${AUSWERTUNG.FERTIG}' END
   WHERE tenant_id = $1 AND id = $2 AND auswertung = '${AUSWERTUNG.OFFEN}' RETURNING auswertung`;
@@ -337,6 +341,13 @@ const SCHON_ABGESCHLOSSEN = new Error("Transkript schon geschlossen");
 
 function ergebnisSchritte({ schreibeMitVerbindung, anhaengen }) {
   const amAnruf = ({ id, tenantId }, arbeit) => schreibeMitVerbindung(id, (client) => imMandantenArbeit(client, { tenantId }, () => arbeit(client)));
+  const beanspruche = (sql) => (call, bis) =>
+    amAnruf(call, async (client) => {
+      const { rows } = await client.query(sql, [call.tenantId, call.id, bis, angehalteneZeit()]);
+      if (rows.length === 0) return null;
+      const versuche = Number(rows[0].summary_attempts);
+      return { gespraechGesichert: versuche > 0, auswertbar: !rows[0].geschlossen && versuche < VERSUCHE_JE_ANRUF };
+    });
   return {
     zusammenfassungAbschliessen: (callId, { summary, result, actionItems, imPosteingang }) =>
       schreibeMitVerbindung(callId, async (client) => {
@@ -354,13 +365,8 @@ function ergebnisSchritte({ schreibeMitVerbindung, anhaengen }) {
           throw fehler;
         });
       }),
-    ergebnisBeanspruchen: (call, bis) =>
-      amAnruf(call, async (client) => {
-        const { rows } = await client.query(ERGEBNIS_BEANSPRUCHEN_SQL, [call.tenantId, call.id, bis, angehalteneZeit()]);
-        if (rows.length === 0) return null;
-        const versuche = Number(rows[0].summary_attempts);
-        return { gespraechGesichert: versuche > 0, auswertbar: !rows[0].geschlossen && versuche < VERSUCHE_JE_ANRUF };
-      }),
+    ergebnisBeanspruchen: beanspruche(ERGEBNIS_BEANSPRUCHEN_SQL),
+    ergebnisFuerMeldungBeanspruchen: beanspruche(ERGEBNIS_FUER_MELDUNG_BEANSPRUCHEN_SQL),
     ergebnisVerschieben: (call, faelligAt) => amAnruf(call, (client) => client.query(ERGEBNIS_VERSCHIEBEN_SQL, [call.tenantId, call.id, faelligAt])),
     ergebnisSchliessen: (call, auswertung) =>
       amAnruf(call, async (client) => {

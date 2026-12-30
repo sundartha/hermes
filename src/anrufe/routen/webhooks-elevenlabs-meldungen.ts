@@ -1,9 +1,10 @@
 import { Router } from "express";
-import type { NextFunction, Request, Response } from "express";
+import type { NextFunction, Request, RequestHandler, Response } from "express";
 import { z } from "zod";
 import { anrufstartFehlerGrund, ELEVENLABS_MELDUNGEN_PATH } from "../../begriffe/eingang.ts";
 import {
   antworteFehler,
+  fehlerKennung,
   hmacSignaturGueltig,
   HTTP_FORBIDDEN,
   HTTP_SERVICE_UNAVAILABLE,
@@ -11,6 +12,7 @@ import {
   jetztMs,
   MS_PER_SECOND,
 } from "../../utils/eingang.ts";
+import type { GespraechGemeldet } from "../gespraech-gemeldet.ts";
 import type { StartGescheitert } from "../start-gescheitert.ts";
 
 const SIGNATUR_KOPF = "elevenlabs-signature";
@@ -27,15 +29,23 @@ const START_GESCHEITERT = z.object({
     metadata: METADATEN.optional().catch(undefined),
   }),
 });
+const GESPRAECH_FERTIG = z.object({
+  type: z.literal("post_call_transcription"),
+  data: z.object({ conversation_id: z.string().min(1) }).passthrough(),
+});
+const MELDUNG = z.discriminatedUnion("type", [START_GESCHEITERT, GESPRAECH_FERTIG]);
+type Meldung = z.infer<typeof MELDUNG>;
 
 interface Abhaengigkeiten {
+  bodyParser: RequestHandler;
   startGescheitert: StartGescheitert;
+  gespraechGemeldet: GespraechGemeldet;
   config: { voice: { elevenLabsWebhookSecret: string } };
 }
 
-function signaturGueltig(req: Request & { rawBody?: Buffer }, geheimnis: string): boolean {
+function signaturGueltig(req: Request, rohtext: Buffer, geheimnis: string): boolean {
   return hmacSignaturGueltig({
-    rohtext: req.rawBody,
+    rohtext,
     kopf: req.get(SIGNATUR_KOPF),
     geheimnis,
     schema: "v0",
@@ -44,10 +54,16 @@ function signaturGueltig(req: Request & { rawBody?: Buffer }, geheimnis: string)
   });
 }
 
-async function verarbeite(koerper: unknown, startGescheitert: StartGescheitert): Promise<void> {
-  const meldung = START_GESCHEITERT.safeParse(koerper);
-  if (!meldung.success) return;
-  const { conversation_id: conversationId, failure_reason: failureReason, metadata } = meldung.data.data;
+function meldungAus(rohtext: Buffer): Meldung | null {
+  try {
+    return MELDUNG.safeParse(JSON.parse(rohtext.toString("utf8"))).data ?? null;
+  } catch {
+    return null;
+  }
+}
+
+async function meldeStartGescheitert({ data }: z.infer<typeof START_GESCHEITERT>, startGescheitert: StartGescheitert): Promise<void> {
+  const { conversation_id: conversationId, failure_reason: failureReason, metadata } = data;
   const grund = anrufstartFehlerGrund({
     failureReason,
     sipStatus: metadata?.body?.sip_status_code,
@@ -56,25 +72,34 @@ async function verarbeite(koerper: unknown, startGescheitert: StartGescheitert):
   await startGescheitert.melde({ conversationId, grund });
 }
 
-async function handleMeldung(req: Request, res: Response, { config, startGescheitert }: Abhaengigkeiten): Promise<void> {
-  if (!signaturGueltig(req, config.voice.elevenLabsWebhookSecret)) {
+async function verarbeite(rohtext: Buffer, { startGescheitert, gespraechGemeldet }: Abhaengigkeiten): Promise<{ spaeterNochmal: boolean }> {
+  const meldung = meldungAus(rohtext);
+  if (meldung?.type === "post_call_transcription") return gespraechGemeldet.melde(meldung.data);
+  if (meldung) await meldeStartGescheitert(meldung, startGescheitert);
+  else console.log("[el-meldung] uebergangen grund=unbekannte_form");
+  return { spaeterNochmal: false };
+}
+
+async function handleMeldung(req: Request, res: Response, abhaengigkeiten: Abhaengigkeiten): Promise<void> {
+  const rohtext = Buffer.isBuffer(req.body) ? req.body : null;
+  if (!rohtext || !signaturGueltig(req, rohtext, abhaengigkeiten.config.voice.elevenLabsWebhookSecret)) {
     console.log("[el-meldung] abgelehnt grund=signatur");
     antworteFehler(res, HTTP_FORBIDDEN, "invalid_signature");
     return;
   }
   try {
-    await verarbeite(req.body, startGescheitert);
+    const { spaeterNochmal } = await verarbeite(rohtext, abhaengigkeiten);
+    if (spaeterNochmal) antworteFehler(res, HTTP_SERVICE_UNAVAILABLE, "event_not_applied");
+    else res.json({ received: true });
   } catch (fehler) {
-    console.error("[el-meldung] nicht verarbeitet:", fehler instanceof Error ? fehler.message : String(fehler));
+    console.error(`[el-meldung] nicht verarbeitet: ${fehlerKennung(fehler)}`);
     antworteFehler(res, HTTP_SERVICE_UNAVAILABLE, "event_not_applied");
-    return;
   }
-  res.json({ received: true });
 }
 
 export function makeElevenLabsMeldungenRoute(abhaengigkeiten: Abhaengigkeiten): Router {
   const router = Router();
-  router.post(ELEVENLABS_MELDUNGEN_PATH, (req: Request, res: Response, next: NextFunction): void => {
+  router.post(ELEVENLABS_MELDUNGEN_PATH, abhaengigkeiten.bodyParser, (req: Request, res: Response, next: NextFunction): void => {
     imHintergrund(() => handleMeldung(req, res, abhaengigkeiten), next);
   });
   return router;

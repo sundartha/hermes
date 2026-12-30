@@ -20,7 +20,8 @@ const FRISCHER_ANKER = "anker_vier_minuten";
 const LOESCHFEHLER_ZEILE = "[webhook-zustellung] loeschen_fehlgeschlagen";
 const FRIST_CODE = /code=(frist|55P03)$/;
 const UNBEKANNTER_CODE = /code=unbekannt$/;
-const ENV_KURZER_TAKT = { WEBHOOK_ZUSTELLUNG_LOESCHTAKT_MS: KURZER_TAKT_MS };
+const ZUGRIFFSFRIST_MS = "1000";
+const ENV_KURZER_TAKT = { WEBHOOK_ZUSTELLUNG_LOESCHTAKT_MS: KURZER_TAKT_MS, WEBHOOK_ZUSTELLUNG_ZUGRIFF_FRIST_MS: ZUGRIFFSFRIST_MS };
 const ZEITGRENZE_MS = 120_000;
 const ZEILE_ANLEGEN_SQL = `INSERT INTO webhook_zustellung (anker, kennung, angenommen_um)
   VALUES ($1, 'kennung_test', now() - make_interval(secs => $2))`;

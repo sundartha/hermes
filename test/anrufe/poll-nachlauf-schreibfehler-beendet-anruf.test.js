@@ -8,6 +8,7 @@ import { HTTP_OK, baueHarness, leererZustand, seedAusgehenderElCall } from "../_
 
 const ZEITGRENZE_MS = 120_000;
 const LAUFZEIT_S = 60;
+const PLATTE_VOLL = "53100";
 const ABGEHOBEN_VOR_S = 30;
 const EINE_ANGEFANGENE_MINUTE = 1;
 const NAECHSTER_SCHRITT = "Bring the vehicle registration to the appointment on March 3.";
@@ -23,12 +24,12 @@ const GESPRAECH = {
   metadata: { call_duration_secs: LAUFZEIT_S, termination_reason: "Client disconnected: 1000", error: null },
 };
 
-test("Schreibfehler beim Sichern des Anbieter-Ergebnisses im Nachlauf: Fehler wird gemeldet, Anrufende und Abrechnung laufen trotzdem", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Schreibfehler beim Sichern des Anbieter-Ergebnisses im Nachlauf: Fehler wird mit Anrufkennung und Datenbankcode, aber ohne Gesprächstext gemeldet, Anrufende und Abrechnung laufen trotzdem", { timeout: ZEITGRENZE_MS }, async (t) => {
   const state = leererZustand();
   const call = seedAusgehenderElCall(state, { answeredVorS: ABGEHOBEN_VOR_S, mitGespraech: true });
   const { el, store, gebucht, ereignisse } = baueHarness(state);
   store.recordProviderCollectedFields = () => {
-    throw new Error("db weg 5113");
+    throw Object.assign(new Error(`nicht gespeichert: ${NAECHSTER_SCHRITT}`), { code: PLATTE_VOLL });
   };
   const unbehandelt = [];
   const zaehler = (grund) => unbehandelt.push(String(grund));
@@ -48,7 +49,8 @@ test("Schreibfehler beim Sichern des Anbieter-Ergebnisses im Nachlauf: Fehler wi
     process.off("unhandledRejection", zaehler);
   }
 
-  assert.ok(zeilen.some((z) => z.includes("[el-nachlauf] Anbieter-Ergebnis nicht gesichert") && z.includes(`call=${call.id}`) && z.includes("db weg 5113")), zeilen.join("\n"));
+  assert.ok(zeilen.some((z) => z.includes("[el-nachlauf] Anbieter-Ergebnis nicht gesichert") && z.includes(`call=${call.id}`) && z.includes(PLATTE_VOLL)), zeilen.join("\n"));
+  assert.deepEqual(zeilen.filter((z) => z.includes(NAECHSTER_SCHRITT)), [], "kein Wort aus dem Gespräch steht im Protokoll");
   assert.equal(call.status, "completed");
   assert.ok(call.endedAt);
   assert.deepEqual(unbehandelt, []);

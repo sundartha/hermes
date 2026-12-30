@@ -21,6 +21,7 @@ interface Vermerk {
   weg: "callControl" | "texml";
   provider: string | null;
   callId: string;
+  tenantId: string;
   gewolltUm: string;
   versuche: number;
 }
@@ -30,8 +31,9 @@ export type Leitungsende = Pick<Vermerk, "leitung" | "weg" | "callId"> & { endeU
 interface LeitungAuflegenSpeicher {
   vermerkeAuflegen: (vermerk: { leitung: string; weg: "callControl" | "texml"; provider: string | undefined; callId: string; tenantId: string; leaseMs: number; meldetSichNoch: boolean }) => Promise<Vermerk | null>;
   faelligeAuflegungen: (anfrage: { limit: number; leaseMs: number }) => Promise<Vermerk[]>;
-  verschiebeAuflegen: (anfrage: { leitung: string; wartenMs: number }) => Promise<void>;
-  auflegenErledigt: (leitung: string) => Promise<void>;
+  verschiebeAuflegen: (anfrage: { leitung: string; tenantId: string; wartenMs: number }) => Promise<void>;
+  auflegenErledigt: (anfrage: { leitung: string; tenantId: string }) => Promise<void>;
+  kundeDerLeitung: (leitung: string) => Promise<string | undefined>;
 }
 
 export class AuflegenNichtVermerkt extends Error {}
@@ -71,8 +73,8 @@ export function makeLeitungAuflegen({ store, voiceControl, taktMs, erneutMs }: {
     }
   }
 
-  async function versuch(vermerk: Pick<Vermerk, "leitung" | "weg" | "provider" | "callId" | "gewolltUm" | "versuche">): Promise<void> {
-    const { leitung, callId, versuche } = vermerk;
+  async function versuch(vermerk: Vermerk): Promise<void> {
+    const { leitung, callId, tenantId, versuche } = vermerk;
     let fehler: { grund: unknown } | undefined;
     let ergebnis: unknown;
     try {
@@ -85,13 +87,13 @@ export function makeLeitungAuflegen({ store, voiceControl, taktMs, erneutMs }: {
       if (ergebnis === AUFLEGEN_ERGEBNIS.UNBEKANNT) console.warn(`${LOG_TAG} Telnyx kennt die Leitung nicht, nichts mehr zu tun leitung=${leitung} call=${callId}`);
       try {
         await empfaenger?.({ leitung, weg: vermerk.weg, callId, endeUm: vermerk.gewolltUm });
-        await store.auflegenErledigt(leitung);
+        await store.auflegenErledigt({ leitung, tenantId });
         return;
       } catch (grund) {
         fehler = { grund };
       }
     }
-    await store.verschiebeAuflegen({ leitung, wartenMs: Math.min(erneutMs * VERDOPPLUNG ** (versuche - 1), GRENZE_ERNEUT_MS) });
+    await store.verschiebeAuflegen({ leitung, tenantId, wartenMs: Math.min(erneutMs * VERDOPPLUNG ** (versuche - 1), GRENZE_ERNEUT_MS) });
     if (versuche === OFFEN_BIS_FEHLER) console.error(`${LOG_TAG} Auflegen nach ${String(OFFEN_BIS_FEHLER)} Versuchen nicht bestaetigt leitung=${leitung} call=${callId}`);
     if (fehler) throw fehler.grund;
   }
@@ -112,7 +114,10 @@ export function makeLeitungAuflegen({ store, voiceControl, taktMs, erneutMs }: {
     async legeUnbekannteAuf(leitung) {
       await befehl({ leitung, weg: "callControl", provider: undefined });
     },
-    bestaetige: (leitung) => store.auflegenErledigt(leitung),
+    async bestaetige(leitung) {
+      const tenantId = await store.kundeDerLeitung(leitung);
+      if (tenantId !== undefined) await store.auflegenErledigt({ leitung, tenantId });
+    },
     beiLeitungsende: (neu) => {
       empfaenger = neu;
     },
