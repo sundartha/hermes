@@ -107,6 +107,15 @@ test("K5b-1-c: ein Abruf je Art arbeitet nur Aufträge dieser Art ab (memory)", 
   assert.deepEqual(gesehen, [ANRUFSTART, PROVISION]);
 });
 
+test("Ein zurückgegebener Auftrag kommt beim nächsten Abruf wieder (memory)", async () => {
+  const queue = withConfigOverrides({ queueBackend: "memory" }, () => createQueue());
+  queue.enqueue(anrufAuftrag("call_zurueck"));
+  await queue.drain(async () => "auftrag-zurueck", ANRUFSTART, { gleichzeitig: true });
+  const gesehen = [];
+  await queue.drain(async (job) => gesehen.push(job.idempotencyKey), ANRUFSTART, { gleichzeitig: true });
+  assert.deepEqual(gesehen, ["call_zurueck"]);
+});
+
 test("K5b-1-d: der Anrufstart-Takt startet den Auftrag nach 2 s, auch ohne Provisioning, und der Nummernkauf bekommt ihn nicht", { timeout: ZEITGRENZE_MS }, async (t) => {
   const queue = withConfigOverrides({ queueBackend: "memory" }, () => createQueue());
   takteSimulieren(t);
