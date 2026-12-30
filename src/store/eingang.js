@@ -156,7 +156,7 @@ export const stripeAbgleich = {
 };
 
 export const texteErzeugt = macheTexteFassade(() => offenesBackend?.texteErzeugt);
-export const ergebnisUebersetzt = macheErgebnisUebersetztFassade(() => offenesBackend?.ergebnisUebersetzt);
+export const ergebnisUebersetzt = macheErgebnisUebersetztFassade(() => geoeffnetesBackend().ergebnisUebersetzt);
 export const anrufkosten = macheAnrufkostenFassade(() => geoeffnetesBackend().anrufkosten);
 
 const aktivePreisliste = () => geoeffnetesBackend().preisliste;

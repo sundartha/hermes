@@ -103,6 +103,7 @@ test("Nach done der Konversation bleibt completed und die echte Zusammenfassung 
       CALL_ID,
       anruf({
         status: "completed",
+        language: "de",
         summary: "Termin am Donnerstag",
         result: { reached: "person", counterpartyAnswer: null, nextSteps: [] },
       }),
