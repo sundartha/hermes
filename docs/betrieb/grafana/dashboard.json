@@ -1139,6 +1139,95 @@
       }
     },
     {
+      "type": "table",
+      "title": "Erneut angerufen binnen 24 Stunden",
+      "description": "Nach welchem Anteil der ausgehenden Anrufe mit Ergebnis der Kunde binnen 24 Stunden nach dem Gesprächsende dieselbe Nummer erneut anrufen ließ, die neueste Woche oben. Ein hoher Anteil kann heißen, dass ein Anruf sein Anliegen nicht erledigt hat. Mehrere weitere Aufträge zählen für einen Anruf einmal, auch wenn sie selbst kein Ergebnis hatten. Es zählt die Woche des ersten Anrufs. Was als Ergebnis zählt, erklärt „Kunden mit Ergebnis“. Eine Woche steht frühestens 26 Stunden und spätestens zwei Tage nach ihrem Ende fest. Wochen ohne ausgehende Anrufe mit Ergebnis fehlen.",
+      "gridPos": {
+        "h": 10,
+        "w": 12,
+        "x": 12,
+        "y": 46
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (zeitraum) (hermes_customers_part{instance=~\"${umgebung}-.+\", kennzahl=\"nachfassen\", merkmal=\"gesamt\"}) / max by (zeitraum) (hermes_customers_base{instance=~\"${umgebung}-.+\", kennzahl=\"nachfassen\", merkmal=\"gesamt\"})",
+          "format": "table",
+          "instant": true
+        },
+        {
+          "refId": "B",
+          "expr": "max by (zeitraum) (hermes_customers_part{instance=~\"${umgebung}-.+\", kennzahl=\"nachfassen\", merkmal=\"gesamt\"})",
+          "format": "table",
+          "instant": true
+        },
+        {
+          "refId": "C",
+          "expr": "max by (zeitraum) (hermes_customers_base{instance=~\"${umgebung}-.+\", kennzahl=\"nachfassen\", merkmal=\"gesamt\"})",
+          "format": "table",
+          "instant": true
+        }
+      ],
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "indexByName": {
+              "zeitraum": 0,
+              "Value #A": 1,
+              "Value #B": 2,
+              "Value #C": 3
+            },
+            "renameByName": {
+              "zeitraum": "Woche ab",
+              "Value #A": "Anteil",
+              "Value #B": "Erneut angerufen",
+              "Value #C": "Ausgehende Anrufe mit Ergebnis"
+            }
+          }
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "sortBy": [
+          {
+            "displayName": "Woche ab",
+            "desc": true
+          }
+        ]
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Anteil"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
       "type": "row",
       "title": "Heute",
       "collapsed": false,

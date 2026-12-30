@@ -3,6 +3,7 @@ import {
   AUSWERTUNG,
   BOOTSTRAP_TENANT_ID,
   CANCELED,
+  ELEVENLABS_HOECHSTDAUER_S,
   FAILURE_REASON_BASE_TOKENS,
   GRUENDE_NACH_ABHEBEN,
   KUNDENZUSTAND,
@@ -10,7 +11,7 @@ import {
   type Erreicht,
 } from "../begriffe/eingang.ts";
 import { liesUeberAlleKunden, type Leser } from "../db/ueber-alle-kunden.ts";
-import { fehlerText, jetztDatum } from "../utils/eingang.ts";
+import { MS_PER_HOUR, MS_PER_SECOND, fehlerText, jetztDatum } from "../utils/eingang.ts";
 import { LEBENDE_SQL } from "./instanz-besitz.js";
 import { ZAEHLBEGINN, geschuetzteGruppen, istReif, offeneWochen, utcTag, type Woche } from "./kundenkennzahlen.ts";
 import { ABGEBROCHEN, SONSTIGE } from "./tagessummen.ts";
@@ -104,10 +105,30 @@ const GELINGEN_SQL = `WITH auftraege AS (
   FROM (${geschuetzteGruppen("SELECT * FROM auftraege WHERE NOT mit_ergebnis")}) geschuetzt
   GROUP BY merkmal, gruppe`;
 
-const KENNZAHLEN = [
+const NACHFASSEN_STUNDEN = 24;
+const NACHFASSEN_FRUEHESTENS_NACH_STUNDEN = NACHFASSEN_STUNDEN + (ELEVENLABS_HOECHSTDAUER_S * MS_PER_SECOND) / MS_PER_HOUR;
+const NACHFASSEN_BIS = `to_char((erster.ended_at::timestamptz + interval '${String(NACHFASSEN_STUNDEN)} hours') AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`;
+
+const NACHFASSEN_SQL = `SELECT 'gesamt' AS merkmal, 'gesamt' AS auspraegung,
+    count(*) FILTER (WHERE EXISTS (
+      SELECT 1 FROM call zweiter
+      WHERE zweiter.tenant_id = erster.tenant_id AND zweiter.to_e164 = erster.to_e164
+        AND zweiter.direction = 'outbound' AND NOT zweiter.diagnostic
+        AND zweiter.started_at > erster.ended_at COLLATE "C" AND zweiter.started_at <= ${NACHFASSEN_BIS} COLLATE "C"
+    ))::int AS zaehler, count(*)::int AS nenner
+  FROM (SELECT tenant_id, to_e164, ended_at FROM ${ANRUFE_DER_WOCHE} AND direction = 'outbound' AND ${MIT_ERGEBNIS}) erster`;
+
+interface Kennzahl {
+  name: string;
+  sql: string;
+  fruehestensNachStunden?: number;
+}
+
+const KENNZAHLEN: Kennzahl[] = [
   { name: "kunden_mit_ergebnis", sql: KUNDEN_MIT_ERGEBNIS_SQL },
   { name: "haeufigkeit", sql: HAEUFIGKEIT_SQL },
   { name: "gelingen", sql: GELINGEN_SQL },
+  { name: "nachfassen", sql: NACHFASSEN_SQL, fruehestensNachStunden: NACHFASSEN_FRUEHESTENS_NACH_STUNDEN },
 ];
 
 const FESTGEHALTEN_SQL = `SELECT kennzahl, zeitraum::text AS zeitraum FROM kundenkennzahl
@@ -155,8 +176,6 @@ interface Angaben {
   aufbewahrungTage: number;
 }
 
-type Kennzahl = (typeof KENNZAHLEN)[number];
-
 const grenzen = ({ beginn, ende }: Woche): string[] => [beginn.toISOString(), ende.toISOString()];
 
 async function zaehleOffeneAnrufe(runner: Laeufer, woche: Woche): Promise<number> {
@@ -172,7 +191,7 @@ async function halteFest(runner: Laeufer, woche: Woche, { name, sql }: Kennzahl)
 
 async function halteFestWennReif(runner: Laeufer, woche: Woche, { kennzahl, jetzt }: { kennzahl: Kennzahl; jetzt: Date }): Promise<void> {
   const offeneAnrufe = await zaehleOffeneAnrufe(runner, woche);
-  if (istReif({ ende: woche.ende, jetzt, offeneAnrufe })) await halteFest(runner, woche, kennzahl);
+  if (istReif({ ende: woche.ende, jetzt, offeneAnrufe, fruehestensNachStunden: kennzahl.fruehestensNachStunden })) await halteFest(runner, woche, kennzahl);
 }
 
 async function festhalten(runner: Laeufer, aufbewahrungTage: number): Promise<void> {
