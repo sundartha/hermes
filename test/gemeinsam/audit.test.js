@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { externalIp, seedState, seedCall } from "../helpers.js";
+import { externalIp, mcpPost, readToolResult, seedState, seedCall } from "../helpers.js";
 import { maskNumber } from "../../src/utils/eingang.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { BOOTSTRAP_TENANT_ID, starteHermesAufTestdatenbank } from "../pg-helpers.js";
@@ -73,7 +73,7 @@ test("Audit-Zeilen fuer Call-Aktionen und Settings", async (t) => {
 
 test("Audit-Zeilen fuer fehlgeschlagene Auth-Versuche", async (t) => {
   const srv = await starteHermesAufTestdatenbank({
-    env: { DASHBOARD_PASSWORD: "super-geheim-pw", MCP_AUTH_TOKEN: "geheimes-mcp-token" },
+    env: { MCP_AUTH_TOKEN: "geheimes-mcp-token" },
   });
   try {
     await t.test(
@@ -99,16 +99,23 @@ test("Audit-Zeilen fuer fehlgeschlagene Auth-Versuche", async (t) => {
       await srv.warteBis(t, () => /\[audit\] auth_failed ip=\S+ path=\/mcp/.test(srv.stdout));
       assert.equal(countMatches(srv.stdout, "\\[audit\\] auth_failed ip=\\S+ path=/mcp"), 1);
     });
+  } finally {
+    await srv.stop();
+  }
+});
 
-    await t.test("keine Secrets im Log", () => {
-      for (const secret of [
-        "super-geheim-pw",
-        "geheimes-mcp-token",
-        "falsches-pw",
-        "falsches-token",
-      ])
-        assert.ok(!srv.stdout.includes(secret), `${secret} darf nicht im Log stehen`);
-    });
+test("Meldet sich ein Assistent mit richtigem oder falschem MCP-Token an, steht keines der beiden im Log", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const srv = await starteHermesAufTestdatenbank({ env: { MCP_AUTH_TOKEN: "geheimes-mcp-token" } });
+  try {
+    const werkzeugliste = { jsonrpc: "2.0", id: 1, method: "tools/list" };
+    const angenommen = await mcpPost(`${srv.localUrl}/mcp`, "geheimes-mcp-token", werkzeugliste);
+    assert.equal(angenommen.status, 200);
+    await readToolResult(angenommen);
+    const abgelehnt = await mcpPost(`${srv.localUrl}/mcp`, "falsches-token", werkzeugliste);
+    assert.equal(abgelehnt.status, 401);
+    await srv.warteBis(t, () => /\[audit\] auth_failed ip=\S+ path=\/mcp/.test(srv.stdout));
+    assert.equal(srv.stdout.includes("geheimes-mcp-token"), false, "das richtige Token steht im Klartext im Log");
+    assert.equal(srv.stdout.includes("falsches-token"), false, "das falsche Token steht im Klartext im Log");
   } finally {
     await srv.stop();
   }

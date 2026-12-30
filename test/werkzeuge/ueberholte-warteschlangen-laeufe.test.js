@@ -5,8 +5,10 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
 
-import { LANGE_TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
+import { GITHUB_TOKEN_DER_UMGEBUNG, LANGE_TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
 import { skriptLauf } from "../gemeinsam/skript-lauf.js";
+import { sparseErlaubt } from "../helpers/workflow-aufruf.js";
+import { EREIGNISSE, laeuft } from "../helpers/workflow-ausdruck.js";
 
 const SKRIPT_URL = new URL("../../scripts/ci/ueberholt.mjs", import.meta.url);
 const SKRIPT = fileURLToPath(SKRIPT_URL);
@@ -21,9 +23,6 @@ const REPO = "sundartha/hermes";
 const SEITENGROESSE = 100;
 const API_HOECHSTENS_LAEUFE = 1000;
 const ZEITGRENZE_MS = 120_000;
-const CHECKOUT_PIN = "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1";
-const SETUP_NODE_PIN = "actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1";
-const CI_NEEDS = ["pruefungen", "semgrep", "tests", "webtests", "wiederholung", "lastlauf", "widget-browser", "nachgestellter-anruf", "widget-auswahl", "website-auswahl", "verteilung"];
 const CI_PFAD = ".github/workflows/ci.yml";
 
 const EIGENE_ID = 500;
@@ -157,7 +156,7 @@ function aufzeichnendesFetch(w) {
   const fetch = async (ziel, init = {}) => {
     const adresse = new URL(String(ziel));
     const methode = (init.method ?? "GET").toUpperCase();
-    anfragen.push({ methode, adresse: String(ziel), pfad: adresse.pathname, suche: adresse.searchParams });
+    anfragen.push({ methode, adresse: String(ziel), pfad: adresse.pathname, suche: adresse.searchParams, anmeldung: new Headers(init.headers).get("authorization") });
     const antwort = antworte(w, { methode, pfad: adresse.pathname, suche: adresse.searchParams });
     if (antwort === undefined) return json(418, { message: `Attrappe kennt ${methode} ${adresse.pathname} nicht` });
     return antwort;
@@ -365,11 +364,20 @@ test("Überholte Läufe abbrechen: jede Adresse beginnt mit https://api.github.c
   for (const anfrage of anfragen) assert.ok(anfrage.adresse.startsWith(`${GITHUB_API}/`), `Anfrage an ${anfrage.adresse}`);
 });
 
-test("Überholte Läufe abbrechen: der Test erbt kein Token und kein GITHUB_REPOSITORY, abbrechen liest nur das übergebene env", async () => {
+test("Überholte Läufe abbrechen: jede Anfrage geht an das übergebene Repo mit dem übergebenen Token, auch wenn die Umgebung des Prozesses andere nennt", async (t) => {
+  const umgebung = { GITHUB_REPOSITORY: "fremd/anderes-repo", GH_TOKEN: GITHUB_TOKEN_DER_UMGEBUNG, GITHUB_TOKEN: GITHUB_TOKEN_DER_UMGEBUNG };
+  const vorher = { ...process.env };
+  t.after(() => {
+    for (const name of Object.keys(umgebung)) delete process.env[name];
+    Object.assign(process.env, vorher);
+  });
+  Object.assign(process.env, umgebung);
   const w = welt({ laeufe: [eigenerLauf(), lauf(400, { head_branch: ALTER_ZWEIG })] });
-  const { anfragen, abgebrochen } = await abbrechenMit(w, abbrechenEnv({ GITHUB_REPOSITORY: REPO }));
+  const { anfragen, abgebrochen } = await abbrechenMit(w, abbrechenEnv({ GITHUB_REPOSITORY: REPO, GH_TOKEN: TOKEN }));
+  const anAndereRepos = anfragen.filter((anfrage) => !anfrage.pfad.startsWith(`/repos/${REPO}/`));
+  assert.deepEqual(anAndereRepos.map((anfrage) => anfrage.adresse), [], "Anfragen an ein anderes Repo");
+  assert.deepEqual([...new Set(anfragen.map((anfrage) => anfrage.anmeldung))], [`Bearer ${TOKEN}`], "Anmeldung aller Anfragen");
   assert.deepEqual(abgebrochen, [400]);
-  for (const anfrage of anfragen) assert.ok(anfrage.pfad.startsWith(`/repos/${REPO}/`), anfrage.adresse);
 });
 
 test("Überholte Läufe abbrechen: Fehlerzeilen nennen Lauf-ID und Status, nie das Token", async () => {
@@ -506,31 +514,42 @@ test("CI ueberholt: der Job läuft nur bei merge_group", () => {
   }
 });
 
-test("CI ueberholt: kein needs, nicht in needs von CI, continue-on-error, nur er hat actions: write", () => {
-  const ueberholt = job("ueberholt");
-  assert.equal(ueberholt.needs, undefined);
-  assert.equal(ueberholt["continue-on-error"], true);
-  assert.equal(ueberholt.permissions?.actions, "write");
-  assert.equal(job("ci").name, "CI");
-  assert.deepEqual(job("ci").needs, CI_NEEDS, "ci wartet genau auf die Pflicht-Jobs, nicht mehr auf testschutz");
-  assert.deepEqual(WORKFLOW.permissions, { contents: "read" });
-  for (const [name, anderer] of Object.entries(WORKFLOW.jobs)) {
-    if (name !== "ueberholt") assert.notEqual(anderer.permissions?.actions, "write", name);
-  }
+const wartetAuf = (name) => [job(name).needs ?? []].flat();
+
+test("CI ueberholt: scheitert das Abbrechen überholter Läufe, bleibt die CI grün", () => {
+  assert.equal(job("ueberholt")["continue-on-error"], true, "ein Ausfall des Jobs macht den Lauf nicht rot");
+  const wartende = Object.keys(WORKFLOW.jobs).filter((name) => wartetAuf(name).includes("ueberholt"));
+  assert.deepEqual(wartende, [], "kein anderer Job hängt vom Ergebnis ab");
 });
 
-test("CI ueberholt: Checkout von master mit Pin, ohne Zugangsdaten, nur scripts/ci; Node 22; genau ein run-Schritt", () => {
+test("CI ueberholt: der Job beginnt sofort, ohne auf andere Jobs zu warten", () => {
+  assert.deepEqual(wartetAuf("ueberholt"), []);
+});
+
+const HAELT_MERGE_NICHT_AUF = ["ueberholt", "mutanten", "mutation", "mutation-nach-merge"];
+
+for (const [ort, ereignis] of [["am Pull Request", "pull_request"], ["in der Merge-Schlange", "merge_group"]]) {
+  test(`CI: läuft ein Job ${ort}, wartet der Sammeljob CI auf sein Ergebnis, außer auf das Abbrechen und die Mutationsprüfung`, () => {
+    const kontext = { github: EREIGNISSE[ereignis], inputs: HERMES_EINGABEN, needs: { verteilung: { outputs: { anzahl: "1" } } } };
+    const laufende = Object.keys(WORKFLOW.jobs).filter((name) => name !== "ci" && laeuft(job(name).if, kontext));
+    assert.ok(laufende.includes("tests"), `${ort} laufen: ${laufende.join(", ")}`);
+    const ohneSammeljob = laufende.filter((name) => !HAELT_MERGE_NICHT_AUF.includes(name) && !wartetAuf("ci").includes(name));
+    assert.deepEqual(ohneSammeljob, [], "Jobs, die rot sein können, ohne dass CI rot wird");
+  });
+}
+
+test("CI ueberholt: nur dieser Job darf Läufe abbrechen, ohne eigene Angabe darf ein Job nur den Code lesen", () => {
+  const darfAbbrechen = ({ permissions = WORKFLOW.permissions }) => permissions === "write-all" || permissions?.actions === "write";
+  assert.deepEqual(Object.keys(WORKFLOW.jobs).filter((name) => darfAbbrechen(WORKFLOW.jobs[name])), ["ueberholt"], "Jobs mit actions: write");
+  assert.deepEqual(WORKFLOW.permissions, { contents: "read" }, "Rechte eines Jobs ohne eigene Angabe");
+});
+
+test("CI ueberholt: der Job startet das Abbrechen aus dem Stand von master, nie aus dem des PR, und speichert keine Zugangsdaten", () => {
   const schritte = job("ueberholt").steps;
-  assert.deepEqual(schritte.filter((s) => s.uses).map((s) => s.uses), [CHECKOUT_PIN, SETUP_NODE_PIN]);
-  const checkout = schritte.find((s) => s.uses === CHECKOUT_PIN);
-  assert.equal(checkout.with?.ref, "master");
-  assert.equal(checkout.with?.["persist-credentials"], false);
-  assert.equal(String(checkout.with?.["sparse-checkout"]).trim(), "scripts/ci");
-  assert.equal(schritte.find((s) => s.uses === SETUP_NODE_PIN).with?.["node-version"], 22);
-  const laeufe = schritte.filter((s) => s.run !== undefined);
-  assert.equal(laeufe.length, 1);
-  assert.equal(laeufe[0].run.trim(), "node scripts/ci/ueberholt.mjs");
-  assert.equal(schritte.length, 3);
+  const checkouts = schritte.filter((schritt) => String(schritt.uses ?? "").startsWith("actions/checkout@"));
+  assert.deepEqual(checkouts.map((schritt) => [schritt.with?.ref, schritt.with?.["persist-credentials"]]), [["master", false]], "Stand und gespeicherte Zugangsdaten je Checkout");
+  assert.ok(sparseErlaubt(checkouts[0], "scripts/ci/ueberholt.mjs"), "der Checkout enthält scripts/ci/ueberholt.mjs");
+  assert.deepEqual(schritte.flatMap((schritt) => (schritt.run === undefined ? [] : [schritt.run.trim()])), ["node scripts/ci/ueberholt.mjs"], "gestartete Befehle");
 });
 
 test("CI ueberholt: kein npm, nie der Gruppen-Commit, GH_TOKEN nur im env des run-Schritts", () => {

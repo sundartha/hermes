@@ -94,7 +94,7 @@ test("updateSettings: Auswahl wird gross/klein-unabhaengig auf die Schreibweise 
   assert.equal((await einstellungenVon(store, TENANT_B)).agentStyle, STIL_WARM);
 });
 
-test("updateSettings: Nicht-Text und unbekannter Text bei einer Auswahl werden abgelehnt, nichts aendert sich", async () => {
+test("updateSettings: eine Zahl als Gespraechsstil und das abgeschaffte Feld language aendern nichts", async () => {
   const store = await speicherMitMandantB();
   await store.updateSettings(TENANT_B, { agentStyle: STIL_WARM });
   const ergebnis = await store.updateSettings(TENANT_B, { agentStyle: 5, language: "de" });
