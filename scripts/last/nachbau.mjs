@@ -18,7 +18,7 @@ import { laufeMitDateien } from "./lauf.mjs";
 import { containerNamen, containerTeil, entferneContainer, pruefeDocker, schreibeAbbild, serverName, spieleAbbildEin, starteHermes, startePostgres, starteVerteiler, verteilerName, WEB_ORDNER, weiseContainernKerneZu } from "./nachbau-container.mjs";
 import { ERSATZ_ZUGANG, hermesEinstellungen } from "./nachbau-einstellungen.mjs";
 import { starteErsatz } from "./nachbau-ersatz.mjs";
-import { ERWEITERUNG_SQL, messeWaehrend } from "./nachbau-messung.mjs";
+import { ERWEITERUNG_SQL, messeAnsturmWaehrend, messeWaehrend } from "./nachbau-messung.mjs";
 import { baueKonfiguration, stelleErsatzEin } from "./staging.mjs";
 
 const WEB_QUELLE = fileURLToPath(new URL("./nachbau-web", import.meta.url));
@@ -167,10 +167,15 @@ export async function legeAbbildAb({ container }, { abbild, signal }) {
   }
 }
 
-export async function hole(adresse, signal) {
+export async function rufeAb(adresse, signal) {
   const antwort = await fetch(adresse, { signal: AbortSignal.any([signal, AbortSignal.timeout(ABFRAGE_FRIST_MS)]) });
   const text = await antwort.text();
   if (!antwort.ok) throw new Error(`${adresse} antwortet mit HTTP ${antwort.status}`);
+  return { kopf: antwort.headers, text };
+}
+
+export async function hole(adresse, signal) {
+  const { text } = await rufeAb(adresse, signal);
   return text;
 }
 
@@ -219,12 +224,12 @@ async function pruefeAbgleichFertig({ ersatz, datenbank }, signal) {
 }
 
 async function starteServer({ kennung, commit, datenbankAlsHermes, hermes, ersatz }, { nummer, port, telnyxSchluessel }, angaben) {
-  const { verzeichnis, webQuelle, nodeVersion, groesse, verteiler, ohneCpuGrenze, mailversand, bremsenWieProduktion, signal } = angaben;
+  const { verzeichnis, webQuelle, nodeVersion, groesse, verteiler, ohneCpuGrenze, mailversand, bremsenWieProduktion, servermeldungen, signal } = angaben;
   const { anzahl, ...grenzen } = groesse.server;
   const name = serverName(kennung, nummer);
   const teil = containerTeil(anzahl === 1 ? "Hermes" : `Hermes ${nummer}`, name);
   const verbund = verteiler ? { anzahl, nummer } : undefined;
-  const umgebung = hermesEinstellungen({ hermes, port, ersatz, telnyxSchluessel, datenbank: datenbankAlsHermes, commit, webOrdner: WEB_ORDNER, mailversand, bremsenWieProduktion, verbund });
+  const umgebung = hermesEinstellungen({ hermes, port, ersatz, telnyxSchluessel, datenbank: datenbankAlsHermes, commit, webOrdner: WEB_ORDNER, mailversand, bremsenWieProduktion, verbund, meldungenAn: servermeldungen?.url });
   await starteContainerTeil(teil, () => starteHermes({ kennung, name, verzeichnis, nodeVersion, webQuelle, umgebung, groesse: grenzen, ohneCpuGrenze, signal }), {
     fristMs: HERMES_FRIST_MS,
     pruefe: () => hole(`${RECHNER}:${port}/healthz`, signal),
@@ -256,7 +261,7 @@ async function starteVerteilerTeil({ kennung, hermes }, { verteiler, serverPorts
   return [teil];
 }
 
-export async function starteAufbau({ verzeichnis, webQuelle = WEB_QUELLE, groesse = STANDARD_GROESSE, verteiler = false, abbild, ohneCpuGrenze = false, mailversand = false, bremsenWieProduktion = false, startabgleichFristS, signal = new AbortController().signal }) {
+export async function starteAufbau({ verzeichnis, webQuelle = WEB_QUELLE, groesse = STANDARD_GROESSE, verteiler = false, abbild, ohneCpuGrenze = false, mailversand = false, bremsenWieProduktion = false, servermeldungen, ersatzKerne, startabgleichFristS, signal = new AbortController().signal }) {
   await pruefeRechner(signal);
   const stand = resolve(verzeichnis);
   const { commit, nodeVersion } = await leseStand(stand);
@@ -266,6 +271,8 @@ export async function starteAufbau({ verzeichnis, webQuelle = WEB_QUELLE, groess
     kennung,
     portSperre,
     commit,
+    groesse,
+    servermeldungen,
     container: containerNamen(kennung),
     hermes: `${RECHNER}:${verteiler ? verteilerPort : serverPorts[0]}`,
     ersatzZugang: ERSATZ_ZUGANG,
@@ -275,9 +282,9 @@ export async function starteAufbau({ verzeichnis, webQuelle = WEB_QUELLE, groess
   let ersatzServer;
   try {
     const postgresTeil = await starteDatenbank(grundlage, { port: postgresPort, groesse: groesse.datenbank, abbild, ohneCpuGrenze, signal });
-    ersatzServer = starteErsatz(grundlage.hermes);
+    ersatzServer = starteErsatz({ hermes: grundlage.hermes, kerne: ersatzKerne });
     const ersatz = await warteBisBereit(ersatzServer, { fristMs: ERSATZ_FRIST_MS, pruefe: ersatzServer.adresse, signal });
-    const angaben = { verzeichnis: stand, webQuelle, nodeVersion, groesse, verteiler, serverPorts, ohneCpuGrenze, mailversand, bremsenWieProduktion, startabgleichFristS, signal };
+    const angaben = { verzeichnis: stand, webQuelle, nodeVersion, groesse, verteiler, serverPorts, ohneCpuGrenze, mailversand, bremsenWieProduktion, servermeldungen, startabgleichFristS, signal };
     const hermesTeile = await starteStand({ ...grundlage, ersatz }, angaben);
     const verteilerTeile = await starteVerteilerTeil(grundlage, angaben);
     return { ...grundlage, ersatz, ersatzServer, teile: [postgresTeil, ersatzServer, ...hermesTeile, ...verteilerTeile] };
@@ -324,12 +331,12 @@ export async function messeLast(aufbau, { art, k6Befehl = ["k6"], kerne, bestand
   const last = () => laufeMitDateien(lastBefehl, { ...konfiguration, bestandskunden, kaeufer, website, aufrufkennung: String(Date.now()) }, { signal });
   let messung;
   try {
-    messung = await messeWaehrend(aufbau, last);
+    messung = await (kaeufer === undefined ? messeWaehrend : messeAnsturmWaehrend)(aufbau, last);
   } finally {
     await pruefeObAllesLaeuft(teile);
   }
   signal.throwIfAborted();
-  return { ...messung.ergebnis, commit, ...messung.kennzahlen };
+  return { ...messung, commit };
 }
 
 function leseArgumente(argumente) {

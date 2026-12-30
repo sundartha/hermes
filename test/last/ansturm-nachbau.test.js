@@ -8,6 +8,7 @@ import { ROOT } from "../helpers.js";
 import { erfundeneWebsite, KAUFSEITEN_UND_DATEIEN } from "./erfundene-website.js";
 import { WERTE_DER_LASTLAEUFE } from "./ersatz-attrappe.js";
 import { dockerMitschrift, echtesDockerMitEingriff, mitBeobachter, nachbauBisZumEnde, ohneDocker } from "./nachbau-hilfe.js";
+import { ressourcenTabelle } from "./ressourcen-welt.js";
 
 const PROGRAMM = join(ROOT, "scripts/last/ansturm.mjs");
 const ZEITGRENZE_MS = 900_000;
@@ -21,6 +22,7 @@ const ERLAUBTER_BEREICH = /\b1\b.*\b5\.?000\b/;
 const BAUBEFEHL = /npm (?=.*apps\/web).*\brun build\b/;
 
 const MIB = 1024 * 1024;
+const HOECHSTENS_PROZENT = 110;
 const GROESSE_DER_PRODUKTION = Object.freeze({ server: { anzahl: 2, cpu: 0.5, speicherMb: 512 }, datenbank: { cpu: 0.1, speicherMb: 256 } });
 const ZWEI_SERVER = Object.freeze({ server: { anzahl: 2, cpu: 0.5, speicherMb: 512 }, datenbank: { cpu: 0.5, speicherMb: 1024 } });
 
@@ -76,6 +78,34 @@ test("Ansturm im Nachbau: 3 Käufer kaufen bei zwei Hermes und einer Datenbank i
   await t.test("jeder Käufer lädt die ganze Website ohne Fehler, und ihre 3 Dateien unter /_astro/ zählen als aus dem Zwischenspeicher geladen", () => {
     const { dateienJeKaeufer, dateienAusZwischenspeicher, gescheiterteLadevorgaenge } = ergebnis;
     assert.deepEqual({ dateienJeKaeufer, dateienAusZwischenspeicher, gescheiterteLadevorgaenge }, { dateienJeKaeufer: KAUFSEITEN_UND_DATEIEN.length, dateienAusZwischenspeicher: 3, gescheiterteLadevorgaenge: 0 });
+  });
+
+  await t.test("das Ergebnis nennt CPU und Speicher beider Server und der Datenbank in Prozent ihrer Grenze", () => {
+    const { server, datenbank } = ergebnis.ressourcen;
+    for (const [name, wert] of Object.entries({ serverCpu: server.cpu, serverSpeicher: server.speicher, datenbankCpu: datenbank.cpu, datenbankSpeicher: datenbank.speicher })) {
+      const { durchschnittProzent, hoechstProzent } = wert;
+      assert.ok(durchschnittProzent > 0 && hoechstProzent >= durchschnittProzent && hoechstProzent <= HOECHSTENS_PROZENT, `${name} liegt zwischen 0 und ${HOECHSTENS_PROZENT} %, war ${JSON.stringify(wert)}`);
+    }
+  });
+
+  await t.test("die Server melden Ereignisschleife, wartende Datenbankzugriffe und Warteschlange, und die Datenbank Verbindungen, Sperren, Abbrüche und Deadlocks", () => {
+    const { server, datenbank } = ergebnis.ressourcen;
+    const { eventloopP99Ms, dbPoolWartend, warteschlangeAlterS } = server;
+    const { verbindungenOffen, verbindungenWartend, abgebrocheneTransaktionen, deadlocks } = datenbank;
+    const werte = { eventloopP99Ms, dbPoolWartend, warteschlangeAlterS, verbindungenOffen, verbindungenWartend, abgebrocheneTransaktionen, deadlocks };
+    const fehlend = Object.entries(werte).filter(([, wert]) => !((wert?.hoechst ?? wert?.wert) >= 0));
+    assert.deepEqual(fehlend, []);
+    assert.ok(eventloopP99Ms.hoechst > 0 && verbindungenOffen.hoechst >= 1, `gemessen ist das laufende Hermes, war ${JSON.stringify(werte)}`);
+  });
+
+  await t.test("der Ersatz-Server rechnet seine CPU auf den einen Kern um, den er nutzen kann", () => {
+    assert.deepEqual(ergebnis.ressourcen.ersatz.cpuAnzahl, { wert: 1 });
+  });
+
+  await t.test("die Seite des Laufs zeigt die Tabelle mit den Messwerten", () => {
+    const tabelle = ressourcenTabelle(gelesen(zusammenfassung));
+    assert.match(tabelle.server().auslastung, /CPU: höchstens .+ %, im Durchschnitt .+ %/);
+    assert.match(tabelle.datenbank().auslastung, /CPU: höchstens .+ %, im Durchschnitt .+ %/);
   });
 
   await t.test("die Seite des Laufs sagt, wie viele ankamen", () => {

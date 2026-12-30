@@ -3,6 +3,8 @@ export const ABLESE_FRIST_MS = 5000;
 export const nichtGemessen = (grund) => ({ nichtGemessen: grund });
 export const istZahl = (wert) => Number.isFinite(wert);
 
+export const bisZum = (ablesungen, endeMs) => ablesungen.filter(({ um }) => um <= endeMs);
+
 export function fasseAblesungenZusammen(werte, grund) {
   const zahlen = werte.filter(istZahl);
   if (zahlen.length === 0) return nichtGemessen(grund);

@@ -4,6 +4,7 @@ import {
   ERSATZ_STRIPE_TESTGEHEIMNIS,
   ERSATZ_WERKZEUG_TOKEN,
   ERSATZ_ZUGANG_TESTWERT,
+  OTLP_MESSWERTE_TOKEN,
   STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH,
   WEB_SITZUNGS_GEHEIMNIS,
   WORKOS_VERWALTUNG_SCHLUESSEL,
@@ -83,7 +84,9 @@ const mailversandUeber = (ersatz) => ({ BREVO_API_BASE: ersatz, BREVO_API_KEY: E
 
 const serverImVerbund = ({ anzahl, nummer }) => ({ SERVER_INSTANCES: String(anzahl), QUEUE_BACKEND: "pgboss", RENDER_INSTANCE_ID: `nachbau-${nummer}` });
 
-export function hermesEinstellungen({ hermes, port = new URL(hermes).port, ersatz, telnyxSchluessel, datenbank, commit, webOrdner, mailversand, bremsenWieProduktion = false, verbund }) {
+const servermeldungenAn = (url) => ({ METRIKEN_OTLP_URL: url, METRIKEN_OTLP_TOKEN: OTLP_MESSWERTE_TOKEN });
+
+export function hermesEinstellungen({ hermes, port = new URL(hermes).port, ersatz, telnyxSchluessel, datenbank, commit, webOrdner, mailversand, bremsenWieProduktion = false, verbund, meldungenAn }) {
   return {
     ...OHNE_BREMSWERTE,
     ...(!bremsenWieProduktion && BREMSEN),
@@ -101,6 +104,7 @@ export function hermesEinstellungen({ hermes, port = new URL(hermes).port, ersat
     ...(mailversand && mailversandUeber(ersatz)),
     TELNYX_PUBLIC_KEY: telnyxSchluessel,
     ...(verbund && serverImVerbund(verbund)),
+    ...(meldungenAn && servermeldungenAn(meldungenAn)),
     PORT: port,
     PUBLIC_URL: hermes,
     DATABASE_URL: datenbank,
@@ -112,12 +116,13 @@ export function hermesEinstellungen({ hermes, port = new URL(hermes).port, ersat
   };
 }
 
-export function ersatzEinstellungen({ hermes }) {
+export function ersatzEinstellungen({ hermes, kerne }) {
   return {
     ...BEIDE_SEITEN,
     PORT: "0",
     HERMES_ADRESSE: hermes,
     ERSATZ_ZUGANG,
     ERSATZ_STRIPE_GEHEIMNIS: ERSATZ_STRIPE_TESTGEHEIMNIS,
+    ...(kerne && { RENDER_CPU_COUNT: String(kerne) }),
   };
 }
