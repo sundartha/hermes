@@ -8,7 +8,7 @@ import { gemeinsameAbfragenMelden } from "../gemeinsam/gemeinsame-abfrage-gemeld
 import { mitVerbindung, POSTGRES_VARIABLE } from "../gemeinsam/postgres-datenbank.js";
 import { anrufLesenDauertZuLange, anrufLesenWiederSchnell } from "../gemeinsam/lesefrist-ablaufen-lassen.js";
 import { sperrAenderungen } from "../gemeinsam/sperr-aenderungen.js";
-import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
+import { echteDatenbankMitRolle, verwaltungArbeitetFuer } from "../gemeinsam/test-rolle.js";
 import { uhrAnhalten, uhrVorstellen } from "../helpers/test-uhr.js";
 import { postgresAenderungen, postgresVorhanden, seedeMandant, starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
 import { warteBis } from "../pg-helpers.js";
@@ -101,6 +101,7 @@ async function mitInstanzen(t, { anrufId, mitA }, lauf) {
     await seedeMandant(sql, MANDANT);
     await seedeMandant(sql, FREMDER);
     const b = await starte(mitA ? {} : SCHNELLER_TAKT);
+    await verwaltungArbeitetFuer(sql, MANDANT.id);
     await sql(ANRUF_SQL, [anrufId, MANDANT.id]);
     await setzeFrist(sql, { callId: anrufId, art: "abfrage", inZeit: "-1 minute" });
     const a = mitA ? await starte(SCHNELLER_TAKT) : null;

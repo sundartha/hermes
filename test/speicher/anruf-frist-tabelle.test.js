@@ -15,7 +15,7 @@ const DAUER_S = 300;
 const MS_JE_S = 1000;
 
 Object.assign(process.env, pgSpeicherUmgebung("postgres://attrappe.invalid/hermes"));
-const { pgliteAlsRolleOhneSuperuser } = await import("../pg-helpers.js");
+const { liesUeberAlleKunden, pgliteAlsRolleOhneSuperuser } = await import("../pg-helpers.js");
 const { poolAufPglite } = await import("../abrechnung/server-mit-testdatenbank.js");
 const db = await pgliteAlsRolleOhneSuperuser();
 poolAufPglite(db);
@@ -30,13 +30,9 @@ for (const id of [A, B]) {
 
 const ms = (wert) => (wert === null ? null : new Date(wert).getTime());
 
-async function fristen(callId) {
-  const { rows } = await db.query(
-    "SELECT art, tenant_id, faellig_um, lease_bis, versuche::int AS versuche, instanz FROM anruf_frist WHERE call_id = $1 ORDER BY art",
-    [callId],
-  );
-  return rows;
-}
+const alleKunden = { withClient: (arbeit) => arbeit(db) };
+const fristen = (callId) =>
+  liesUeberAlleKunden(alleKunden, "SELECT art, tenant_id, faellig_um, lease_bis, versuche::int AS versuche, instanz FROM anruf_frist WHERE call_id = $1 ORDER BY art", { werte: [callId] });
 const arten = async (callId) => (await fristen(callId)).map((zeile) => zeile.art);
 const frist = async (callId, art) => (await fristen(callId)).find((zeile) => zeile.art === art);
 
@@ -186,11 +182,10 @@ test("Kriterium 6: wechselt der Besitz des Anrufs, tragen alle seine Fristen die
   assert.deepEqual([...new Set((await fristen(callId)).map((zeile) => zeile.instanz))], [neu]);
 });
 
-test("SG-40 Unter der App-Rolle ist ueber anruf_frist kein Anruf eines fremden Mandanten lesbar", async () => {
+test("SG-40 Unter der App-Rolle sind weder die Fristen noch der Anruf oder das Transkript eines fremden Mandanten lesbar", async () => {
   const callId = await abgehobenerAnruf(A);
   await kontext(B);
-  const { rows } = await db.query("SELECT * FROM anruf_frist WHERE call_id = $1 ORDER BY art", [callId]);
-  assert.deepEqual(rows.map((zeile) => zeile.art), ["beginn", "geld", "hoechstdauer"]);
-  assert.deepEqual((await db.query("SELECT id FROM call WHERE id = ANY($1)", [rows.map((zeile) => zeile.call_id)])).rows, []);
+  assert.deepEqual((await db.query("SELECT art FROM anruf_frist WHERE call_id = $1", [callId])).rows, []);
+  assert.deepEqual((await db.query("SELECT id FROM call WHERE id = $1", [callId])).rows, []);
   assert.deepEqual((await db.query("SELECT call_id FROM transcript_segment WHERE call_id = $1", [callId])).rows, []);
 });

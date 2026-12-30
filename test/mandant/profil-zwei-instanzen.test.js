@@ -35,6 +35,7 @@ async function zweiInstanzen(vorQuery) {
 }
 
 const gespeichert = async (tenantId) => {
+  await gemeinsam.query("SELECT set_config('app.current_tenant', $1, false)", [tenantId]);
   const { rows } = await gemeinsam.query(ZEILE_SQL, [tenantId]);
   return rows[0]?.data ?? null;
 };
@@ -111,4 +112,16 @@ test("Kriterium 5: ein Patch ohne erlaubte Schlüssel legt wie bisher ein leeres
 
   assert.deepEqual(ergebnis.changed, []);
   assert.deepEqual(await gespeichert(tenant), {});
+});
+
+test("Startet Hermes neu, gelten die gesetzten Rechte eines Kunden weiter, und ein anderer Kunde bekommt sie nicht", async () => {
+  const { a, tenant } = await zweiInstanzen();
+  const anderer = `${tenant}-anderer`;
+  await a.setProfile(tenant, { maxCallsPerHour: 7 });
+  await a.setProfile(anderer, { maxCallsPerHour: 3 });
+
+  const nachNeustart = await instanz(runnerFuer(gemeinsam));
+
+  const stundenlimits = [(await nachNeustart.resolveProfile(tenant)).maxCallsPerHour, (await nachNeustart.resolveProfile(anderer)).maxCallsPerHour];
+  assert.deepEqual(stundenlimits, [7, 3]);
 });

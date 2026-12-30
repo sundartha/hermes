@@ -11,7 +11,6 @@ import {
   ERSATZ_STRIPE_TESTGEHEIMNIS,
   WEB_SITZUNGS_GEHEIMNIS,
 } from "../gemeinsam/erfundene-geheimnisse.js";
-import { verlangeEingestelltenKunden } from "../gemeinsam/kundenregel.js";
 import { starteNachbau } from "../gemeinsam/nachbau.js";
 import { GEKUENDIGT, PRO, STARTER, kennungenVon, starterBestand } from "../gemeinsam/stripe-bestand.js";
 import { stripeKundeVerarbeitet } from "../gemeinsam/stripe-kunden-warteschlange.js";
@@ -84,7 +83,6 @@ async function starteHermes(t) {
   const { nachbau, vorfaelle, env } = await starteDienste(t);
   const srv = await starteHermesAufTestdatenbank({ env });
   t.after(() => srv.stop());
-  await verlangeEingestelltenKunden(srv.sql, ["kundenmail"]);
   await srv.hintergrund.anhalten();
   let meldungen = 0;
   return {
@@ -285,7 +283,6 @@ test("Verschicken zwei Instanzen gleichzeitig die fälligen Mails von 20 Kunden,
   await Promise.all([a.uhr.stellen(JETZT), b.uhr.stellen(JETZT)]);
   await mitVerbindung(adminAdresse(db.adresse), async (verwaltung) => {
     const sql = (text, werte) => verwaltung.query(text, werte);
-    await verlangeEingestelltenKunden(sql, ["kundenmail"]);
     const { legeKundenAn, legeMailAn } = bestandUeber(sql);
     for (const kunde of ZWANZIG_KUNDEN) {
       await legeKundenAn(kunde);

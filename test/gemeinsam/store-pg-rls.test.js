@@ -27,7 +27,7 @@ async function setup() {
      VALUES ('call_other', $1, 'caller', 'GEHEIM fremder Tenant', now()::text)`,
     [OTHER_TENANT_ID],
   );
-  await db.query(`INSERT INTO profile (tenant_id, data) VALUES ('fremd@x', '{"unrestricted":true}')`);
+  await db.query(`INSERT INTO profile (tenant_id, data) VALUES ($1, '{"unrestricted":true}'), ($2, '{"unrestricted":true}')`, [OTHER_TENANT_ID, BOOTSTRAP_TENANT_ID]);
   await db.query(
     `INSERT INTO call (id, tenant_id, stream_token, direction, status, started_at)
      VALUES ('call_owner', $1, 'tok', 'inbound', 'active', now()::text)`,
@@ -96,12 +96,12 @@ test("RLS: Transkripte des fremden Tenants sind nicht lesbar (Leak-Schutz)", asy
   assert.ok(!texts.join(" ").includes("GEHEIM"));
 });
 
-test("P5: Profile sind global (kein Tenant-Filter)", async () => {
+test("Die Datenbank zeigt einem Kunden nur sein eigenes Rechteprofil, nicht das eines anderen", async () => {
   const db = await setup();
   const keys = await asAppRole(db, async () =>
     (await db.query(`SELECT tenant_id FROM profile`)).rows.map((r) => r.tenant_id),
   );
-  assert.ok(keys.includes("fremd@x"), "Profil ist global sichtbar (kein Tenant-Filter)");
+  assert.deepEqual(keys, [BOOTSTRAP_TENANT_ID]);
 });
 
 test("RLS: number-Routing ist tenant-isoliert (Cross-Tenant-Read = leer)", async () => {

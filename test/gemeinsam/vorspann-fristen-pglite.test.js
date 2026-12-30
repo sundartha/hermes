@@ -12,7 +12,7 @@ const VERGANGEN = "2020-01-01T00:00:00.000Z";
 const ANFRAGE = { art: "vorspann", limitJeMandant: 10, leaseMs: LEASE_MS };
 
 Object.assign(process.env, pgSpeicherUmgebung("postgres://attrappe.invalid/hermes"));
-const { pgliteAlsRolleOhneSuperuser } = await import("../pg-helpers.js");
+const { liesUeberAlleKunden, pgliteAlsRolleOhneSuperuser } = await import("../pg-helpers.js");
 const { poolAufPglite } = await import("../abrechnung/server-mit-testdatenbank.js");
 const db = await pgliteAlsRolleOhneSuperuser();
 poolAufPglite(db);
@@ -35,12 +35,15 @@ async function zeileAnlegen(tenantId, callId, fristen = {}) {
   for (const [art, inZeit] of Object.entries(fristen)) await setzeFrist((text, werte) => db.query(text, werte), { callId, art, inZeit });
 }
 
+const alleKunden = { withClient: (arbeit) => arbeit(db) };
+
 async function fristen(callId) {
-  const { rows } = await db.query(
+  const rows = await liesUeberAlleKunden(
+    alleKunden,
     `SELECT art, faellig_um, versuche::int AS versuche,
        lease_bis > now() + interval '50 seconds' AND lease_bis < now() + interval '70 seconds' AS lease_etwa_eine_minute
      FROM anruf_frist WHERE call_id = $1`,
-    [callId],
+    { werte: [callId] },
   );
   return Object.fromEntries(rows.map(({ art, ...frist }) => [art, frist]));
 }

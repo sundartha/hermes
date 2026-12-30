@@ -40,6 +40,7 @@ async function einstellungenZeile(tenantId) {
 }
 
 async function profilZeile(tenantId) {
+  await alsMandant(tenantId);
   const { rows } = await gemeinsam.query(`SELECT data FROM profile WHERE tenant_id = $1`, [tenantId]);
   return rows[0]?.data ?? null;
 }

@@ -48,6 +48,7 @@ function insertCall(db, id, tenantId) {
 
 const TABELLEN_MIT_TENANT_ISOLATION = [
   "action_item",
+  "anruf_frist",
   "anruf_ki_kosten",
   "anruf_ki_offen",
   "anruf_kosten",
@@ -57,16 +58,20 @@ const TABELLEN_MIT_TENANT_ISOLATION = [
   "calendar_event",
   "call",
   "call_cost_evidence",
+  "kundenmail",
+  "leitung_auflegen",
   "minutenpaket",
   "minutenpaket_rest",
   "notification",
   "number",
   "number_assignment",
+  "profile",
   "provisioning_job",
   "settings",
   "transcript_segment",
   "usage",
   "usage_event",
+  "zusammenfassung_uebersetzt",
 ];
 
 test("AC1: alle tenant_isolation-Policies tragen ein explizites WITH CHECK", async () => {
