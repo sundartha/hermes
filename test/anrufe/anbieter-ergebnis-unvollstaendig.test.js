@@ -5,22 +5,27 @@ import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { isoVor } from "../_iel-inbound-harness.js";
 import { CONVERSATION_IN_PROGRESS } from "../fixtures/elevenlabs-conversations.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { uhrStellen, uhrVorstellen } from "../helpers/test-uhr.js";
 import { nowSeconds, seedCall, seedState, startTelnyxProvisioningMock } from "../helpers.js";
 import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { starteAttrappe } from "./attrappen-server.js";
+import { wiederholeFristenBis } from "./fristen-wiederholen.js";
 import { geschriebeneZeilen, protokolliereTranskript, transkriptAbgeschlossen } from "./transkript-protokoll.js";
 
 const HTTP_OK = 200;
 const ZEITGRENZE_MS = 120_000;
 const HOECHSTDAUER_S = 3600;
 const GESPRAECH_S = 60;
-const ABGEHOBEN = isoVor(GESPRAECH_S);
+const ERSTER_ABRUF_NACH_MS = 60_000;
+const AUFGELEGT_S = nowSeconds();
+const AUFGELEGT_MS = AUFGELEGT_S * 1000;
+const ABGEHOBEN = isoVor(GESPRAECH_S, AUFGELEGT_MS);
 const ABSENDER = "+4930123456";
 const BEGRUESSUNG = "Guten Tag, hier spricht ein KI-Assistent im Auftrag von Jonas Beispiel.";
 const AGENT_ZEILE = { role: "agent", message: BEGRUESSUNG, time_in_call_secs: 3 };
 const ANRUFER_ZEILE = { role: "user", message: "Hallo", time_in_call_secs: 1 };
 const METADATEN = {
-  start_time_unix_secs: nowSeconds() - GESPRAECH_S,
+  start_time_unix_secs: AUFGELEGT_S - GESPRAECH_S,
   call_duration_secs: GESPRAECH_S,
   cost_fiat: 0.12,
   phone_call: { direction: "inbound", call_id: "sip_unvollstaendig", agent_number: ABSENDER },
@@ -115,6 +120,8 @@ before(async () => {
     },
     seed: seedState({ settings: { allowSummaries: false }, calls: FAELLE.map(verbundenerAnruf) }),
   });
+  await umgebung.srv.hintergrund.anhalten();
+  await uhrStellen(umgebung.srv, new Date(AUFGELEGT_MS).toISOString());
   await protokolliereTranskript(umgebung.srv.sql);
 });
 
@@ -148,7 +155,16 @@ for (const fall of FAELLE) {
     beendeteGespraeche.add(fall.id);
     assert.equal((await telnyxMeldetEnde(callId)).status, HTTP_OK);
 
-    const anruf = await umgebung.srv.warteBis(t, abgerechneterAnrufMitErgebnis(callId));
+    await uhrVorstellen(umgebung.srv, ERSTER_ABRUF_NACH_MS - 1);
+    await umgebung.srv.hintergrund.starte("fristen");
+    await umgebung.srv.hintergrund.abwarten();
+    assert.equal(await transkriptAbgeschlossen(umgebung.srv.sql, callId), false, "vor der ersten Abfrage, eine Minute nach dem Auflegen, ist das Ergebnis noch offen");
+
+    await uhrVorstellen(umgebung.srv, 1);
+    const anruf = await wiederholeFristenBis(t, umgebung.srv, {
+      was: `Hermes holt das Ergebnis von ${callId} eine Minute nach dem Auflegen und rechnet den Anruf ab`,
+      bedingung: abgerechneterAnrufMitErgebnis(callId),
+    });
 
     assert.equal(anruf.status, "completed");
     const zeilen = await geschriebeneZeilen(umgebung.srv.sql, callId);
