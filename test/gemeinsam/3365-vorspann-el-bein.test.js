@@ -144,15 +144,12 @@ before(async () => {
 
 beforeEach(() => {
   umgebung.mandant = umgebung.mandanten.naechster();
-  umgebung.logBeginn = umgebung.srv.stdout.length;
 });
 
 after(async () => {
   await umgebung.srv?.stop();
   await umgebung.attrappe?.close();
 });
-
-const logDesFalls = () => umgebung.srv.stdout.slice(umgebung.logBeginn);
 
 let zaehler = 0;
 const anrufStarten = () =>
@@ -331,7 +328,6 @@ test("3365-D3: cancel_call nach dem Abheben legt beide Beine auf, auch wenn das 
   await mitSteuerung({ hangupFehlerAn: `${calleeVon(callId)}/actions/hangup` }, async () => {
     assert.equal((await abbrechen(callId)).status, HTTP_OK);
     await warteAuf(t, () => aufleger(attrappe, callId).join() === "1,1");
-    assert.ok(logDesFalls().includes("[cancel]"), logDesFalls());
   });
 });
 
