@@ -10,7 +10,7 @@ const ABLAUF = workflow("bestand.yml");
 const AUFBEWAHRUNG_TAGE = 90;
 const ZWISCHENSTAND_HOECHSTENS_TAGE = 7;
 const GESCHEITERTER_TEIL = 3;
-const STAGING_GRUPPE = "staging-belegt";
+const STAGING_GRUPPE = gruppe(workflow("staging.yml").jobs.staging.concurrency, { github: EREIGNISSE.push });
 const FREMDER_ZUGANG = /\b(?:secrets|vars)\b/;
 const EINMAL_JE_WOCHE = /^\d{1,2} \d{1,2} \* \* [0-7]$/;
 
