@@ -48,7 +48,8 @@ function wayIn(place, pattern) {
 }
 
 function shownWays(root) {
-  const ways = [...root.querySelectorAll("a[href], button")].filter(isShown);
+  const copiesTheSentenceBesideIt = (one) => Boolean(one.parentElement.querySelector(":scope > q"));
+  const ways = [...root.querySelectorAll("a[href], button")].filter((one) => isShown(one) && !copiesTheSentenceBesideIt(one));
   return ways.map((one) => oneLine(one.innerText));
 }
 

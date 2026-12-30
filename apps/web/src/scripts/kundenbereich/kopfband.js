@@ -13,10 +13,12 @@ const signOutButton = byId("kb-abmelden");
 const signOutFailed = byId("kb-abmelden-fehler");
 const title = byId("kb-titel");
 
+const WELCOME = "konto.titelWillkommen";
+
 function titleKey(data) {
   if (callsFrom(data).length) return "konto.titel";
   const ready = data.subscription?.zustand === "aktiv" && agentInfo(data).number && !nobodyAnswers(data);
-  return ready ? "konto.titelBereit" : "konto.titelWillkommen";
+  return ready ? "konto.titelBereit" : WELCOME;
 }
 
 function select({ state, data, expired, payment }) {
@@ -36,6 +38,7 @@ function draw(view) {
   notActivated.hidden = !view.notActivated;
   failure.hidden = !view.failed;
   title.hidden = !view.title;
+  title.classList.toggle("ist-lang", view.title === WELCOME);
   if (view.title) fuelleText(title, view.title, {});
   signOutButton.hidden = !view.signedIn;
   if (!view.signedIn) signOutFailed.hidden = true;
