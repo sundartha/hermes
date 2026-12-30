@@ -246,6 +246,18 @@ const AUFRUFE = Object.freeze({
       felder: { payment_method: kennungenVon("bezahlen").neueKarte, off_session: "false" },
     });
   },
+  "POST /v1/payment_intents/{intent}/confirm": async (ersatz) => {
+    const { rechnung, neueKarte } = kennungenVon("bestaetigen");
+    await legeStripeBestandAn(ersatz, mitEingerichteterKarte("bestaetigen", ueberfaelligerBestand("bestaetigen", { zahlungsausgaenge: [{ id: rechnung, zahlung: "klarna_freigabe" }] })));
+    await stripe(ersatz, { methode: "POST", pfad: `/v1/invoices/${rechnung}/pay`, felder: { payment_method: neueKarte, off_session: "false" } });
+    const { payments } = await (await stripe(ersatz, { pfad: `/v1/invoices/${rechnung}?expand[]=payments.data.payment.payment_intent` })).json();
+    const [{ payment }] = payments.data;
+    return stripe(ersatz, {
+      methode: "POST",
+      pfad: `/v1/payment_intents/${payment.payment_intent.id}/confirm`,
+      felder: { return_url: "https://kunde.test/app" },
+    });
+  },
   "POST /v1/invoices": (ersatz) => rechnungsentwurf(ersatz),
   "POST /v1/invoiceitems": async (ersatz) => {
     const { id } = await (await rechnungsentwurf(ersatz)).json();

@@ -191,6 +191,10 @@ class Anhalten {
     return null;
   }
 
+  gibAb() {
+    if (!this.fahrt) this.ueberlasseDemBrowser();
+  }
+
   drehe(ereignis) {
     if (this.ruhig.matches || !scrolltDieSeite(ereignis)) return;
     ereignis.preventDefault();

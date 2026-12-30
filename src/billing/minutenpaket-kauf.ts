@@ -6,8 +6,8 @@ import { gebuchtesAbo, type AboLeser } from "./abo-stand.ts";
 import { nacheinanderJeSchluessel, type SperreStore } from "./abrechnungs-sperre.ts";
 import { paketeKaufbar, preisDesPakets, type PaketKonfiguration } from "./minutenpaket-angebot.ts";
 import { paketBefundAus, paketGutschreiben, paketStornieren, type GutschriftDienste, type PaketBefund, type Paketkunde } from "./minutenpaket-gutschrift.ts";
-import { rechnungBezahlen, type RechnungsZahler } from "./rechnung-bezahlen.ts";
-import { ZAHLUNG_GESCHEITERT } from "./rechnung-ergebnis.ts";
+import { rechnungBezahlen, zahlungAbschliessen, type RechnungsZahler } from "./rechnung-bezahlen.ts";
+import { unbestaetigteZahlung, ZAHLUNG_GESCHEITERT } from "./rechnung-ergebnis.ts";
 import type { EinmalRechnung } from "./stripe.ts";
 
 const NICHT_KAUFBAR = "packs_unavailable";
@@ -93,8 +93,12 @@ async function berechnenUndBezahlen(kasse: Kasse, bestellt: BestelltesPaket): Pr
 async function fortsetzen(kasse: Kasse, bestellt: BestelltesPaket): Promise<PaketErgebnis> {
   if (bestellt.bezahltAt) return ok({ status: "done", minutes: bestellt.minuten });
   if (bestellt.storniertAt) return fehler(ZAHLUNG_GESCHEITERT);
-  const befund = paketBefundAus(await kasse.dienste.billing.retrieveInvoice(bestellt.rechnung));
-  return befund.art === "entwurf" ? berechnenUndBezahlen(kasse, bestellt) : ausgang(kasse, bestellt, befund);
+  const { dienste: { billing }, kunde: { tenant } } = kasse;
+  const gelesen = await billing.retrieveInvoice(bestellt.rechnung);
+  const befund = paketBefundAus(gelesen);
+  if (befund.art === "entwurf") return berechnenUndBezahlen(kasse, bestellt);
+  if (unbestaetigteZahlung(gelesen)) return ausgang(kasse, bestellt, await zahlungAbschliessen({ tenant, billing }, bestellt.rechnung));
+  return ausgang(kasse, bestellt, befund);
 }
 
 async function fruehereBestellungen(kasse: Kasse): Promise<PaketErgebnis | null> {

@@ -33,6 +33,7 @@ const LARGEST_GAP_IN_WINDOWS = 0.08;
 const FILLED_AT_LEAST = 0.85;
 const LARGEST_HEADING_STEP_PX = 4;
 const ABOVE_CAPITALS_EM = 0.27;
+const LARGEST_EMPTY_SHARE_BELOW_CLOSING = 0.1;
 const SAME_HEADING_HEIGHT = [
   { width: 360, height: 640, names: ["Ablauf", "Schutz", "Tarife", "Wünsche", "Schluss"] },
   { width: 390, height: 664, names: ["Ablauf", "Schutz", "Tarife", "Wünsche", "Schluss"] },
@@ -85,6 +86,19 @@ function tallerThanWindow(sections, tolerance) {
 function closingWithFooterIsTallerThanWindowBy() {
   const closing = [...document.querySelectorAll("section")].findLast(isShown);
   return Math.max(0, Math.round(document.documentElement.scrollHeight - scrollY - closing.getBoundingClientRect().top - innerHeight));
+}
+
+function closingOnPhone() {
+  const closing = [...document.querySelectorAll("section")].findLast(isShown);
+  closing.scrollIntoView({ block: "start", behavior: "instant" });
+  const [button, price] = [".verbinden", ".schluss-note"].map((part) => closing.querySelector(part).getBoundingClientRect());
+  const column = closing.querySelector(".wrap");
+  const { paddingLeft, paddingRight } = getComputedStyle(column);
+  return {
+    emptyBelowPricePx: Math.round(closing.getBoundingClientRect().bottom - price.bottom),
+    windowHeight: innerHeight,
+    buttonNarrowerThanTextColumnPx: Math.max(0, Math.round(column.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight) - button.width)),
+  };
 }
 
 function wrongAboutWingInClosing() {
@@ -142,7 +156,7 @@ async function colorAtLeftEdge(tab, top) {
   return tab.evaluate(inPage(`meanColor(${JSON.stringify(data)})`));
 }
 
-const inPage = (call) => `(() => { ${[isShown, headingBelowTopEdge, placeOfSection, meanColor, planPlaces, largestGapInPlans, linesOfSmallPrint, filledShareOfWindow, answersThatMakeQuestionsTallerThanWindow, tallerThanWindow, closingWithFooterIsTallerThanWindowBy, wrongAboutWingInClosing, widthsWithoutOwnLineForHighlight].map(String).join("\n")} return ${call}; })()`;
+const inPage = (call) => `(() => { ${[isShown, headingBelowTopEdge, placeOfSection, meanColor, planPlaces, largestGapInPlans, linesOfSmallPrint, filledShareOfWindow, answersThatMakeQuestionsTallerThanWindow, tallerThanWindow, closingWithFooterIsTallerThanWindowBy, closingOnPhone, wrongAboutWingInClosing, widthsWithoutOwnLineForHighlight].map(String).join("\n")} return ${call}; })()`;
 
 function halfWindowAndQuestionTests(onHome) {
   for (const size of HALF_WINDOWS) {
@@ -189,6 +203,25 @@ function headingHeightTests(onHome) {
   }
 }
 
+function closingOnPhoneTests(onHome) {
+  for (const size of PHONES) {
+    for (const browserLanguage of LANGUAGES) {
+      test(`${size.width}×${size.height}, ${browserLanguage}: Am Handy bleibt unter dem Preis im Schluss höchstens ein Zehntel des Bildschirms leer`, () =>
+        onHome({ ...size, browserLanguage }, async (tab) => {
+          const { emptyBelowPricePx, windowHeight } = await tab.evaluate(inPage("closingOnPhone()"));
+          const allowedPx = Math.round(windowHeight * LARGEST_EMPTY_SHARE_BELOW_CLOSING);
+          assert.ok(emptyBelowPricePx <= allowedPx, `Unter dem Preis sind ${emptyBelowPricePx} px leer, erlaubt sind ${allowedPx} px`);
+        }));
+
+      test(`${size.width}×${size.height}, ${browserLanguage}: Am Handy ist der Knopf im Schluss so breit wie die Textspalte`, () =>
+        onHome({ ...size, browserLanguage }, async (tab) => {
+          const { buttonNarrowerThanTextColumnPx } = await tab.evaluate(inPage("closingOnPhone()"));
+          assert.ok(buttonNarrowerThanTextColumnPx <= ROUNDING_PX, `Der Knopf ist ${buttonNarrowerThanTextColumnPx} px schmaler als die Textspalte`);
+        }));
+    }
+  }
+}
+
 function edgeColorTests(onHome) {
   const EDGES = [
     { name: "Schutz", where: "hinter der Uhr", edgeAndInside: ({ top }) => [top, top + BEHIND_CLOCK_PX] },
@@ -206,6 +239,24 @@ function edgeColorTests(onHome) {
         assert.ok(step <= LARGEST_COLOR_STEP, `Der Streifen hat die Farbe ${atEdge}, die Seite daneben ${atInside}`);
       }));
   }
+}
+
+function colorBesidePageTests(onHome) {
+  const BESIDE_PAGE = "getComputedStyle(document.body).backgroundColor";
+  const colorOf = (selector) => `getComputedStyle(document.querySelector('${selector}')).backgroundColor`;
+
+  test("Am Seitenende hat die Fläche unter der Seite, die Safari hinter seiner Leiste zeigt, die Farbe des Fußes, und zurück am Anfang wieder die des Startbildschirms", () =>
+    onHome({ width: 390, height: 664, browserLanguage: "de-DE", touch: true }, async (tab) => {
+      const footer = await tab.evaluate(colorOf("body > .fu"));
+      const start = await tab.evaluate(colorOf('[data-fassung="desktop"] .start'));
+      const besidePageAt = async (place) => {
+        await tab.evaluate(`scrollTo({ top: ${place}, behavior: "instant" })`);
+        await tab.settle();
+        return tab.evaluate(BESIDE_PAGE);
+      };
+      assert.equal(await besidePageAt("document.documentElement.scrollHeight"), footer, "Am Seitenende");
+      assert.equal(await besidePageAt(0), start, "Zurück am Anfang");
+    }));
 }
 
 describe("Startseite: nichts ist angeschnitten", { skip: SKIP }, () => {
@@ -272,6 +323,7 @@ describe("Startseite: nichts ist angeschnitten", { skip: SKIP }, () => {
 
   halfWindowAndQuestionTests(onHome);
   edgeColorTests(onHome);
+  colorBesidePageTests(onHome);
   headingHeightTests(onHome);
 
   for (const size of [...PHONES, ...HALF_SCREENS_AND_TABLETS, ...COMPUTERS].filter(({ width }) => width <= WIDEST_PHONE || width >= NARROWEST_WITH_FOOTER_IN_ROWS)) {
@@ -283,6 +335,8 @@ describe("Startseite: nichts ist angeschnitten", { skip: SKIP }, () => {
         }));
     }
   }
+
+  closingOnPhoneTests(onHome);
 
   for (const browserLanguage of LANGUAGES) {
     test(`${LOW_COMPUTER.width}×${LOW_COMPUTER.height}, ${browserLanguage}: Der farbige Teil der Überschrift im Schluss steht allein in einer Zeile, egal wie breit ein Browser ihre Schrift zeichnet`, () =>

@@ -46,10 +46,10 @@ import {
 } from "./store/eingang.js";
 import { priceIdForPlan } from "./billing/subscribe.ts";
 import { probeMailBoot, starteLebenszeichen } from "./betrieb/eingang.ts";
-import { elevenlabsNummern, starteNummerntausch, loeschtaktBefund } from "./nummern/eingang.ts";
+import { elevenlabsNummern, runNummerntausch, loeschtaktBefund } from "./nummern/eingang.ts";
 import { numberProvisioning, inboundSignatureVerifier } from "./telephony/registry.ts";
 import { makeGracefulShutdown } from "./abschalten.js";
-import { pruefePreislisteBeimStart, starteAnrufkosten, starteAufbewahrung, starteKundenkennzahlen, starteNummernpruefung, startePreisliste, starteTranskriptLauf, starteSweepTakt, starteFristenTakt } from "./zeitsteuerung.js";
+import { pruefePreislisteBeimStart, starteAnrufkosten, starteAufbewahrung, starteKundenkennzahlen, starteNummernpruefung, starteNummerntausch, startePreisliste, starteTranskriptLauf, starteSweepTakt, starteFristenTakt } from "./zeitsteuerung.js";
 import { starteKiNachholen } from "./billing/ki-kosten.ts";
 import { NACHBUCHEN_LOG } from "./billing/sprachminute-nachbuchen.ts";
 
@@ -563,6 +563,7 @@ export async function bootServer({
   await startePreisliste(preislisteLauf, provisioning);
   await starteKundenkennzahlen(store.kundenkennzahlenFesthalten, provisioning);
   await starteNummernpruefung(inboundTrunkSweep, provisioning);
+  await starteNummerntausch(() => runNummerntausch({ store, config, numberProvisioning, audit: auditStore }), provisioning);
   await starteKiNachholen();
 
   await starteSweepTakt(
@@ -585,8 +586,6 @@ export async function bootServer({
   const instanzTakt = await store.starteInstanzTakt({ nachMeldung: uebernimmVerwaisteArbeit });
 
   await expireOrphanedConsults(store);
-
-  imHintergrund(() => starteNummerntausch({ store, config, numberProvisioning, audit: auditStore }), meldeStartlaufFehler("[nummerntausch]"));
 
   const httpServer = app.listen(config.server.port, () => {
     httpServer.off("error", beendeBeiFehlerBeimBelegen);

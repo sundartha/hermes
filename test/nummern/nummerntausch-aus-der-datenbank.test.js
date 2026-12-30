@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { kundenreferenz } from "../../src/begriffe/nummern-vergabe.ts";
-import { runNummerntausch, starteNummerntausch } from "../../src/nummern/eingang.ts";
+import { runNummerntausch } from "../../src/nummern/eingang.ts";
 import { andereInstanzSchreibtZuerst, haeltZeilenGesperrt, stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { nummerEinfuegen, tauschspurEinfuegen } from "../helpers/nummern-in-datenbank.js";
@@ -91,7 +91,6 @@ async function serverStarten(runner) {
   });
   return {
     tausche: (provisioner) => runNummerntausch(optionen(provisioner)),
-    starte: (provisioner) => starteNummerntausch(optionen(provisioner)),
     ergebnisse: () => zeilen.filter((zeile) => zeile.startsWith("[nummerntausch] tenant=")).map((zeile) => zeile.split("ergebnis=")[1]),
   };
 }
@@ -191,13 +190,13 @@ test("Kriterium 3: Tauschen zwei Server gleichzeitig, gibt es eine Ersatznummer,
   assert.deepEqual(await welt.spuren(), [{ number_id: ersatz[0].id, attempts: 1 }]);
 });
 
-test("Kriterium 5: Antwortet die Datenbank beim Suchen der Kandidaten nicht, fragt der Tausch den Anbieter nichts und die alte Nummer bleibt aktiv", GRENZE, async (t) => {
+test("Kriterium 5: Antwortet die Datenbank beim Suchen der Kandidaten nicht, gilt der Lauf als gescheitert, fragt der Tausch den Anbieter nichts und die alte Nummer bleibt aktiv", GRENZE, async (t) => {
   const welt = await datenbankMitAlterNummer(t);
   const serverB = await welt.starten();
   const { spur, provisioner } = anbieter();
   const stoerung = await welt.stoeren({ tabelle: "number", bei: "lesen" });
 
-  await serverB.starte(provisioner);
+  await assert.rejects(serverB.tausche(provisioner), { message: stoerung.meldung }, "der Lauf gilt als gescheitert");
 
   await stoerung.beheben();
   ohneAnbieter(spur);
@@ -211,7 +210,7 @@ test("Kriterium 5: Antwortet die Datenbank beim Anfordern des Ersatzes nicht, fr
   const { spur, provisioner } = anbieter();
   const stoerung = await welt.stoeren({ tabelle: "number", bei: "INSERT" });
 
-  await serverB.starte(provisioner);
+  await serverB.tausche(provisioner);
 
   await stoerung.beheben();
   ohneAnbieter(spur);
@@ -307,7 +306,7 @@ for (const { wer, kunde, e164, status } of NACHBARN_OHNE_TAUSCHBEDARF)
     const { provisioner } = anbieter();
     const stoerung = await welt.stoeren({ tabelle: "provisioning_job", bei: "lesen", wenn: `gelesen.tenant_id = '${kunde}'` });
 
-    await serverB.starte(provisioner);
+    await serverB.tausche(provisioner);
 
     await assert.rejects(welt.spuren(kunde), /Lesen von provisioning_job .* gestört/, "die Daten des Nachbarn sind bis zum Ende des Tauschs nicht lesbar");
     await stoerung.beheben();
@@ -346,7 +345,7 @@ test("Ein Kunde, der erst nach dem Start des Servers in die Datenbank kam, wird 
   await nummerEinfuegen(welt.db, { id: "num_neuer_kunde", tenantId: NEUER_KUNDE, e164: "+4915799990080", country: "DE", providerNumberId: "pn_neuer_kunde" });
   const { spur, provisioner } = anbieter();
 
-  await serverB.starte(provisioner);
+  await serverB.tausche(provisioner);
 
   assert.deepEqual(serverB.ergebnisse(), ["ersatz_aktiv"]);
   assert.equal(spur.bestellungen.length, 1, "genau eine Bestellung beim Anbieter");

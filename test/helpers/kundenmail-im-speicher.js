@@ -12,14 +12,14 @@ export function kundenmailImSpeicher() {
       if (unveraendert || vertragWartet(auftrag.aboKennung)) return;
       zeilen.push({ daten: {}, ...auftrag, thema, stand, folge: Math.max(-1, ...desThemas.map((zeile) => zeile.folge)) + 1, freigegeben: auftrag.freigeben === true });
     },
-    kundenmailVerwerfen: async ({ thema, aboKennung, jetzt } = {}) => {
+    kundenmailVerwerfen: async ({ thema, tenantId, aboKennung, jetzt } = {}) => {
       for (const zeile of zeilen) {
-        if (zeile.thema === thema && zeile.aboKennung === aboKennung && !zeile.versendet) zeile.entfallen ??= jetzt ?? true;
+        if (zeile.thema === thema && zeile.tenantId === tenantId && zeile.aboKennung === aboKennung && !zeile.versendet) zeile.entfallen ??= jetzt ?? true;
       }
     },
     kundenmailFreigeben: async (freigabe) => {
       const auftrag = zeilen.find(
-        (zeile) => zeile.anlass === freigabe?.anlass && zeile.aboKennung === freigabe?.aboKennung && !zeile.freigegeben,
+        (zeile) => zeile.anlass === freigabe?.anlass && zeile.tenantId === freigabe?.tenantId && zeile.aboKennung === freigabe?.aboKennung && !zeile.freigegeben,
       );
       if (auftrag) Object.assign(auftrag, { freigegeben: true, planSlug: freigabe.planSlug ?? auftrag.planSlug, daten: freigabe.daten });
     },

@@ -123,14 +123,14 @@
   }
 }
 
-/* Am Handy steht derselbe Aufbau: Der Flügel sitzt rechts neben Satz und Fragen, die Zeichnung füllt die ganze Breite und reicht mit
+/* Am Handy steht derselbe Aufbau: Der Flügel sitzt rechts neben Satz und Fragen, die Zeichnung ist breiter als das Fenster, damit Hermes groß dasteht, und reicht mit
    ihrer leeren oberen Kante hinter den Text. Auf hohen Handys verteilt sich die freie Höhe (--luft) zwischen den Teilen. */
 @media (max-width: 559.98px) {
   [data-fassung="desktop"] .schutz {
     --titel: min(2.375 * var(--e), 8.5vw);
     --oben: calc(var(--titel-oben) - 0.13 * var(--titel));
     --kopf: calc(15.375 * var(--e) + var(--oben));
-    --bild: min(115vw, max(17rem, (100svh - var(--kopf)) / 0.935));
+    --bild: min(122vw, max(17rem, (100svh - var(--kopf)) / 0.935));
     --luft: max(0px, 100svh - var(--kopf) - var(--bild) * 0.935);
     padding-top: var(--oben);
   }
@@ -161,7 +161,7 @@
     width: var(--bild);
     margin-top: calc(var(--bild) * -0.2313 + 0.64 * var(--luft));
     margin-bottom: calc(var(--bild) * -0.0588);
-    margin-left: calc((100vw - var(--bild)) * 0.55);
+    margin-left: calc((100vw - var(--bild)) * 0.35);
   }
 
   [data-fassung="desktop"] .sw-mauer {
@@ -169,7 +169,7 @@
   }
 
   [data-fassung="desktop"] .sw-frage {
-    transform: translate(40px, 345px);
+    transform: translate(50px, 345px);
   }
 
   [data-fassung="desktop"] .sw-antwort {

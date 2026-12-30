@@ -12,10 +12,10 @@ export function saubereUmgebung(zusatz = {}) {
   return { ...umgebung, ...zusatz };
 }
 
-export async function testlaufMessen({ repo, basis, dateien, ablage, teil = 1 }) {
+export async function testlaufMessen({ repo, basis, dateien, ablage, teil = 1, umgebung: zusatz = {} }) {
   mkdirSync(ablage, { recursive: true });
   const ziel = join(ablage, `abdeckung-${teil}.json`);
-  const umgebung = saubereUmgebung({ NODE_ENV: "test", BASIS: basis, TESTABDECKUNG_DATEI: ziel, TESTDAUER_DATEI: join(ablage, `dauer-${teil}.json`) });
+  const umgebung = saubereUmgebung({ NODE_ENV: "test", BASIS: basis, TESTABDECKUNG_DATEI: ziel, TESTDAUER_DATEI: join(ablage, `dauer-${teil}.json`), ...zusatz });
   const lauf = await skriptLauf(`testbaenke-run.mjs regression ${dateien.join(" ")}`, [process.execPath, TESTLAUF, "regression", ...dateien, "--", "--test-concurrency=4"], { cwd: repo, env: umgebung });
   const protokoll = join(repo, ".pruefung/regression.log");
   const ausgabe = `${lauf.stdout}${lauf.stderr}${existsSync(protokoll) ? readFileSync(protokoll, "utf8") : ""}`;

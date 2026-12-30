@@ -1,3 +1,4 @@
+import { abfragefristAnRolleSetzen } from "../db/abfragefrist.ts";
 import { macheSpeicherSperre } from "./sperre.js";
 import { macheAnrufStaende } from "./anruf-stand-sql.ts";
 import { macheTagessummen } from "./tagessummen-sql.ts";
@@ -26,7 +27,10 @@ export { makeDurableAudit } from "./durable-audit.js";
 async function oeffnePgSpeicher(makePgStore, { runner, schreibvorgaenge, direkt }) {
   const wache = macheWacheRegister();
   const store = makePgStore(runner, { wache, schreibvorgaenge });
-  await direkt((startRunner) => store.init(startRunner));
+  await direkt(async (startRunner) => {
+    await startRunner.withClient(abfragefristAnRolleSetzen);
+    await store.init(startRunner);
+  });
   return store;
 }
 
@@ -492,7 +496,7 @@ export {
 } from "./state-ops.js";
 export { ANBIETER, AUSGEHEND_JE_KUNDE, LEITUNGSPLATZ_ENTSCHEIDUNG, WARTENDE_GESAMT, WARTENDE_JE_KUNDE, makeLeitungsplaetze } from "./leitungsplaetze.js";
 export { arbeitGehoertLebenderFremder, auftragHaltGrund } from "./zustand/besitz.js";
-export { makeKundenmailAblage } from "./kundenmail-sql.ts";
+export { kundenmailEintragen, makeKundenmailAblage } from "./kundenmail-sql.ts";
 export { bisZeitpunkt } from "../db/antwortfrist.ts";
 export { mitSchritten } from "../db/arbeitsschritt.ts";
 export { imMandantenArbeit, inEigenerTransaktion } from "../db/im-mandanten-arbeit.ts";

@@ -76,6 +76,77 @@ for (const { fall, zahlung, felder, code, beiStripe } of [
   });
 }
 
+const RUECKKEHR = "https://kunde.test/app";
+const bestaetige = (id, felder) => frage(`/v1/payment_intents/${id}/confirm`, { return_url: RUECKKEHR, ...felder });
+
+async function unbestaetigteZahlung(name, zahlung) {
+  await legeUeberfaelligenAn(name, ausgang(name, zahlung));
+  const { status, body } = await bezahle(name);
+  const { rechnung, zahlungen } = await rechnungMitZahlung(name);
+  return { antwort: { status, type: body.error.type, code: body.error.code }, rechnung, zahlung: zahlungen[0] };
+}
+
+test("Eine offene Rechnung mit Klarna bezahlen: 400, weil die Rückkehradresse fehlt, und die Zahlung wartet mit dem Zahlungsmittel auf ihre Bestätigung", async () => {
+  const { antwort, rechnung, zahlung } = await unbestaetigteZahlung("klarna_ohne_adresse", "klarna");
+
+  assert.deepEqual(antwort, { status: 400, type: "invalid_request_error", code: "payment_intent_redirect_confirmation_without_return_url" });
+  assert.deepEqual(rechnung, OFFEN);
+  assert.deepEqual({ status: zahlung.status, mit: zahlung.payment_method }, { status: "requires_confirmation", mit: kennungenVon("klarna_ohne_adresse").neueKarte });
+});
+
+test("Eine Zahlung mit Klarna bestätigen und die Rückkehradresse nennen: die Rechnung ist bezahlt, und das Abo ist wieder aktiv", async () => {
+  const { zahlung } = await unbestaetigteZahlung("klarna_bestaetigt", "klarna");
+
+  const { status, body } = await bestaetige(zahlung.id);
+
+  assert.deepEqual({ antwort: status, id: body.id, status: body.status }, { antwort: 200, id: zahlung.id, status: "succeeded" });
+  assert.deepEqual((await rechnungMitZahlung("klarna_bestaetigt")).rechnung, BEZAHLT);
+  assert.equal(await aboStatus("klarna_bestaetigt"), "active");
+});
+
+test("Klarna verlangt beim Bestätigen eine Freigabe: die Zahlung nennt die Weiterleitung und die Rückkehradresse, die Rechnung bleibt offen", async () => {
+  const { zahlung } = await unbestaetigteZahlung("klarna_freigabe", "klarna_freigabe");
+
+  const { status, body } = await bestaetige(zahlung.id);
+
+  assert.deepEqual({ antwort: status, status: body.status, art: body.next_action.type, zurueck: body.next_action.redirect_to_url.return_url }, { antwort: 200, status: "requires_action", art: "redirect_to_url", zurueck: RUECKKEHR });
+  assert.deepEqual((await rechnungMitZahlung("klarna_freigabe")).rechnung, OFFEN);
+});
+
+test("Klarna lehnt beim Bestätigen ab: 402 mit der Zahlung im Fehler, die Rechnung bleibt offen", async () => {
+  const { zahlung } = await unbestaetigteZahlung("klarna_abgelehnt", "klarna_abgelehnt");
+
+  const { status, body } = await bestaetige(zahlung.id);
+
+  assert.deepEqual({ antwort: status, status: body.error.payment_intent.status }, { antwort: 402, status: "requires_payment_method" });
+  assert.deepEqual((await rechnungMitZahlung("klarna_abgelehnt")).rechnung, OFFEN);
+});
+
+for (const { fall, name, felder } of [
+  { fall: "die Rückkehradresse fehlt", name: "ohne_rueckkehr", felder: { return_url: "" } },
+  { fall: "das Zahlungsmittel nicht dem Kunden gehört", name: "bestaetigen_fremd", felder: { payment_method: "pm_gibt_es_nicht" } },
+  { fall: "der Ersatz das Feld nicht kennt", name: "bestaetigen_feld", felder: { off_session: "true" } },
+]) {
+  test(`Eine Zahlung bestätigen: 400, und sie wartet weiter, wenn ${fall}`, async () => {
+    const { zahlung } = await unbestaetigteZahlung(name, "klarna");
+
+    assert.equal((await bestaetige(zahlung.id, felder)).status, 400);
+    assert.equal((await rechnungMitZahlung(name)).zahlungen[0].status, "requires_confirmation");
+  });
+}
+
+test("Eine Zahlung ein zweites Mal bestätigen: 400, und es bleibt bei der ersten Abbuchung", async () => {
+  const { zahlung } = await unbestaetigteZahlung("zweimal_bestaetigt", "klarna");
+  await bestaetige(zahlung.id);
+
+  assert.equal((await bestaetige(zahlung.id)).status, 400);
+  assert.deepEqual((await rechnungMitZahlung("zweimal_bestaetigt")).rechnung, BEZAHLT);
+});
+
+test("Eine Zahlung bestätigen, die es bei Stripe nicht gibt: 404", async () => {
+  assert.equal((await bestaetige("pi_gibt_es_nicht")).status, 404);
+});
+
 test("Sagt der Auftrag nicht, ob der Kunde da ist, gilt er wie bei Stripe als nicht da: die Bank lässt ihn nicht freigeben", async () => {
   await legeUeberfaelligenAn("ohne_angabe", ausgang("ohne_angabe", "freigabe"));
   const { body } = await frage(`${rechnungPfad("ohne_angabe")}/pay`, { payment_method: kennungenVon("ohne_angabe").neueKarte });

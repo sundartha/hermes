@@ -36798,6 +36798,30 @@
     }
    }
   },
+  "/v1/payment_intents/{intent}/confirm": {
+   "post": {
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/payment_intent"
+        }
+       }
+      }
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/v1/payment_methods/{payment_method}": {
    "get": {
     "responses": {

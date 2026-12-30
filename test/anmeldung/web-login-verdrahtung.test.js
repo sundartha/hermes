@@ -11,7 +11,7 @@ process.env.STRIPE_SECRET_KEY = "sk_test_x";
 const { wireWebLogin } = await import("../../src/wiring/web-login.js");
 const { SESSION_COOKIE_NAME } = await import("../../src/kundenkonto/web-auth.js");
 const { zeitplanImProzess } = await import("../../src/utils/eingang.ts");
-const { makePgTestStore, warteBis } = await import("../pg-helpers.js");
+const { bisDatenbankRuhig, makePgTestStore, warteBis } = await import("../pg-helpers.js");
 
 const echtesFetch = globalThis.fetch;
 const ZEITGRENZE_MS = 120_000;
@@ -588,6 +588,7 @@ test("Hintergrundlauf-Fehler wird mit seinem Kennzeichen geloggt statt geworfen,
     for (const tag of SWEEP_TAGS) assert.equal(vorkommen(ersterTakt.err, `[${tag}] sweep kaputt`), 1, `${tag} im ersten Takt`);
     const zweiterTakt = await zeitVorstellen(t, SECHS_STUNDEN_MS, (neue) => alleGemeldet(neue.err));
     for (const tag of SWEEP_TAGS) assert.equal(vorkommen(zweiterTakt.err, `[${tag}] sweep kaputt`), 1, `${tag} im zweiten Takt`);
+    await bisDatenbankRuhig(w.runner);
     const start = await abrufMitFrist(`${w.url}/auth/login`, { redirect: "manual" });
     assert.equal(start.status, 302);
   } finally {

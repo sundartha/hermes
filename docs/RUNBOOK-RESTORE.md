@@ -124,7 +124,7 @@ Wertvollste Daten: **`audit_log`** (immutable, append-only) und **`usage_event`*
       GROUP BY 1 ORDER BY 1;
      -- erwartet: account               | created_at, tenant_id
      --           instanz_lebenszeichen | gemeldet_um, kennung
-     --           kundenmail            | abo_kennung, angelegt_at, anlass, freigegeben_at, tenant_id, vertragsschluss_at
+     --           kundenmail            | abo_kennung, alarmiert_at, angelegt_at, anlass, entfallen_at, freigegeben_at, id, tenant_id, versendet_at, vertragsschluss_at, zustellung_ab
      --           telnyx_preis          | genau, land, zielvorwahl
      --           tenant                | abo_zustand, id, status, stripe_plan_slug, stripe_subscription_id, timezone
      ```
@@ -138,12 +138,13 @@ Wertvollste Daten: **`audit_log`** (immutable, append-only) und **`usage_event`*
      ausfuehren, ist `liest_gesamtkosten = f`, `GRANT SELECT ON anruf_kosten_gesamt TO hermes_system_leser;`.
      `kundenkennzahl` enthaelt nur Summen ohne Kundenbezug und hat ebenfalls keine Regel `system_leser`. Ist
      `liest_kundenkennzahl = f`, `GRANT SELECT ON kundenkennzahl TO hermes_system_leser;` ausfuehren.
-     `account`, `instanz_lebenszeichen`, `kundenmail`, `telnyx_preis` und `tenant` haben keine Regel `system_leser`, dort begrenzt allein das Recht je Spalte. Fehlt
+     `account`, `instanz_lebenszeichen`, `telnyx_preis` und `tenant` haben keine Regel `system_leser`, dort begrenzt allein das Recht je Spalte.
+     `kundenmail` hat die Regel, aber ebenfalls nur ein Recht je Spalte: nie Empfaenger, Betreff, Text, Daten oder Anhang. Fehlt
      eine der erwarteten Spalten oder die ganze Zeile, den passenden Befehl ausfuehren:
      ```sql
      GRANT SELECT (tenant_id, created_at) ON account TO hermes_system_leser;
      GRANT SELECT (kennung, gemeldet_um) ON instanz_lebenszeichen TO hermes_system_leser;
-     GRANT SELECT (tenant_id, abo_kennung, anlass, vertragsschluss_at, freigegeben_at, angelegt_at) ON kundenmail TO hermes_system_leser;
+     GRANT SELECT (id, tenant_id, abo_kennung, anlass, vertragsschluss_at, freigegeben_at, angelegt_at, zustellung_ab, versendet_at, entfallen_at, alarmiert_at) ON kundenmail TO hermes_system_leser;
      GRANT SELECT (land, zielvorwahl, genau) ON telnyx_preis TO hermes_system_leser;
      GRANT SELECT (id, status, abo_zustand, stripe_plan_slug, stripe_subscription_id, timezone) ON tenant TO hermes_system_leser;
      ```

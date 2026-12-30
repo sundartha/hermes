@@ -258,9 +258,3 @@ export async function runNummerntausch({
     ergebnisse.push(await tauscheEinen({ store, bereiche, config, deps }, alt));
   return ergebnisse;
 }
-
-export function starteNummerntausch({ logger = console, ...optionen }: Optionen): Promise<Eintrag[] | undefined> {
-  return runNummerntausch({ logger, ...optionen }).catch((err: unknown): undefined => {
-    logger.error(`${LOG_PREFIX} Lauf abgebrochen: ${String(Reflect.get(Object(err), "message"))}`);
-  });
-}

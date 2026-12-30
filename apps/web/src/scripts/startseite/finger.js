@@ -1,12 +1,25 @@
-import { rolltSelbst } from "./rollt-selbst.js";
+import { rolltQuer, rolltSelbst } from "./rollt-selbst.js";
 
 const FLINK_PX_JE_MS = 0.2;
 const WEIT_GENUG = 0.08;
 const TEMPO_AUS_MS = 80;
 const SCHWER_AB = 0.45;
+const QUER_AB_PX = 10;
+const FLACHER_ALS = 2;
 
-function gehoertAnderen(ereignis, quer, hoch) {
-  return ereignis.defaultPrevented || quer > hoch || (window.visualViewport?.scale ?? 1) > 1 || rolltSelbst(ereignis.target);
+function gehoertAnderen(ereignis) {
+  return ereignis.defaultPrevented || (window.visualViewport?.scale ?? 1) > 1 || rolltSelbst(ereignis.target);
+}
+
+function haltDenBrowserZurueck(ereignis) {
+  if (ereignis.cancelable) ereignis.preventDefault();
+}
+
+export function richtungDesFingers({ quer, hoch, rolltQuer: reiheRollt = false }) {
+  if (hoch >= quer) return "hoch";
+  if (reiheRollt) return "quer";
+  if (quer < QUER_AB_PX) return "offen";
+  return quer > FLACHER_ALS * hoch ? "quer" : "hoch";
 }
 
 export function zielNachDemLoslassen({ weg, tempo, hoehe }) {
@@ -43,10 +56,19 @@ export function lassMitFingerWischen(seite) {
     finger = { quer: clientX, hoch: clientY, art: "offen", spur: [{ hoch: clientY, zeit: timeStamp }] };
   };
 
-  const entscheide = (ereignis, { clientX, clientY }) => {
+  const gibDemBrowser = () => {
+    finger.art = "fremd";
+    seite.gibAb();
+  };
+
+  const entscheide = (ereignis, { clientX, clientY, target }) => {
     const hoch = finger.hoch - clientY;
-    if (hoch === 0 && clientX === finger.quer) return;
-    if (gehoertAnderen(ereignis, Math.abs(clientX - finger.quer), Math.abs(hoch))) return (finger.art = "fremd");
+    const quer = Math.abs(clientX - finger.quer);
+    if (hoch === 0 && quer === 0) return;
+    if (gehoertAnderen(ereignis)) return (finger.art = "fremd");
+    const richtung = richtungDesFingers({ quer, hoch: Math.abs(hoch), rolltQuer: rolltQuer(target) });
+    if (richtung === "quer") return gibDemBrowser();
+    if (richtung === "offen") return haltDenBrowserZurueck(ereignis);
     finger.grenzen = seite.uebernimm(Math.sign(hoch));
     finger.art = finger.grenzen ? "fuehrt" : "fremd";
   };

@@ -88,6 +88,7 @@ const ANBIETER: Readonly<Record<Anbietername, Readonly<Beschreibung>>> = Object.
       addInvoiceItem: "rechnungsposten-anlegen",
       finalizeInvoice: "rechnung-abschliessen",
       payInvoice: "rechnung-bezahlen",
+      confirmPayment: "zahlung-bestaetigen",
       createSetupIntent: "zahlungsmittel-einrichtung-anlegen",
       retrieveSetupIntent: "zahlungsmittel-einrichtung-lesen",
       setSubscriptionPaymentMethod: "abo-zahlungsmittel-setzen",

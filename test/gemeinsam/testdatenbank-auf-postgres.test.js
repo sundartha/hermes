@@ -107,6 +107,33 @@ mitPostgres("Zwei gleichzeitige Testprozesse haben je ihre eigene Leserolle, und
   await Promise.all(prozesse.map((prozess) => prozess.beenden()));
 });
 
+mitPostgres("Eine Einstellung der angemeldeten Rolle für die eigene Testdatenbank gilt dort und in keiner anderen Datenbank", async (t, adresse) => {
+  const prozess = await testprozess(t);
+  await prozess.frage("oeffnen");
+  const [{ datenbank }] = await prozess.frage("abfragen", { text: "SELECT current_database() AS datenbank" });
+
+  await prozess.frage("ausfuehren", { text: `ALTER ROLE CURRENT_USER IN DATABASE ${datenbank} SET statement_timeout = '17s'` });
+
+  const eingestellt = await abfrage(adresse, "SELECT datname FROM pg_db_role_setting JOIN pg_database d ON d.oid = setdatabase WHERE setconfig = '{statement_timeout=17s}'");
+  assert.deepEqual(eingestellt, [{ datname: datenbank }]);
+  await prozess.beenden();
+});
+
+for (const [umfang, befehl] of [
+  ["eine fremde Datenbank", "ALTER ROLE CURRENT_USER IN DATABASE postgres SET application_name = 'hermes_probe'"],
+  ["alle Datenbanken", "ALTER ROLE CURRENT_USER SET application_name = 'hermes_probe'"],
+]) {
+  mitPostgres(`Eine Einstellung der angemeldeten Rolle für ${umfang} lehnt die Testhilfe ab, denn sie träfe andere Testläufe`, async (t, adresse) => {
+    const prozess = await testprozess(t);
+    await prozess.frage("oeffnen");
+
+    await assert.rejects(prozess.frage("ausfuehren", { text: befehl }), { message: /träfe andere Testläufe/ });
+
+    assert.deepEqual(await abfrage(adresse, "SELECT setconfig FROM pg_db_role_setting WHERE setconfig = '{application_name=hermes_probe}'"), []);
+    await prozess.beenden();
+  });
+}
+
 mitPostgres("Schließt die Testdatenbank, ist ihre Leserolle samt Rechten vom Server weg", async (t, adresse) => {
   const prozess = await testprozess(t);
   await prozess.frage("oeffnen");
