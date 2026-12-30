@@ -1,12 +1,14 @@
 import { test, mock } from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
+import { starteGeplantenLauf } from "../../src/utils/eingang.ts";
 import { wireWebLogin } from "../../src/wiring/web-login.js";
 import { makeAccounts } from "../../src/kundenkonto/web-auth.js";
 import { makePgTestStore } from "../pg-helpers.js";
 import { webLoginBasisKonfiguration } from "../gemeinsam/web-login-konfiguration.js";
 
 const KUNDE_SUB = "sub-aufbewahrung";
+const LAUF = "session-aufbewahrung";
 const FRIST_TAGE = 30;
 const SECHS_STUNDEN_MS = 6 * 60 * 60 * 1000;
 
@@ -59,11 +61,12 @@ async function hochfahren({ store, runner }) {
   await zeitplaeneAnmelden();
 }
 
-test("Aufraeumlauf beim Start loescht Sessions nach Fristablauf, die uebrigen bleiben", async () => {
+test("Aufraeumlauf loescht Sessions nach Fristablauf, die uebrigen bleiben", async () => {
   const s = await aufbauen();
   const log = mock.method(console, "log", () => {});
   try {
     await hochfahren(s);
+    await starteGeplantenLauf(LAUF);
     assert.deepEqual(await vorhandene(s.runner), erwartet(true));
     assert.ok(
       log.mock.calls.some((aufruf) => aufruf.arguments[0] === `[retention] 2 Sessions geloescht (aelter als ${FRIST_TAGE} Tage)`),
@@ -74,7 +77,7 @@ test("Aufraeumlauf beim Start loescht Sessions nach Fristablauf, die uebrigen bl
   }
 });
 
-test("Aufraeumlauf wiederholt sich alle 6 Stunden, nicht frueher", async () => {
+test("Aufraeumlauf kommt nach 6 Stunden, nicht frueher", async () => {
   const s = await aufbauen();
   const stumm = [mock.method(console, "log", () => {}), mock.method(console, "error", () => {})];
   mock.timers.enable({ apis: ["setInterval"] });
@@ -86,14 +89,14 @@ test("Aufraeumlauf wiederholt sich alle 6 Stunden, nicht frueher", async () => {
     mock.timers.tick(SECHS_STUNDEN_MS - 1);
     assert.ok((await vorhandene(s.runner)).includes("s-aktiv"), "vor Ablauf der 6 Stunden kein Lauf");
     mock.timers.tick(1);
-    assert.ok(!(await vorhandene(s.runner)).includes("s-aktiv"), "nach 6 Stunden laeuft er erneut");
+    assert.ok(!(await vorhandene(s.runner)).includes("s-aktiv"), "nach 6 Stunden laeuft er");
   } finally {
     mock.timers.reset();
     for (const m of stumm) m.mock.restore();
   }
 });
 
-test("Fehler beim Aufraeumen wird mit [retention] geloggt, ohne Session-IDs, und wirft nicht", async () => {
+test("Fehler beim Aufraeumen wird einmal mit [retention] geloggt, ohne Session-IDs, und loescht nichts", async () => {
   const s = await aufbauen();
   const ausfallRunner = {
     withClient: (fn) =>
@@ -107,6 +110,7 @@ test("Fehler beim Aufraeumen wird mit [retention] geloggt, ohne Session-IDs, und
   const fehler = mock.method(console, "error", () => {});
   try {
     await hochfahren({ ...s, runner: ausfallRunner });
+    await assert.rejects(starteGeplantenLauf(LAUF), { message: "verbindung weg" });
     const zeilen = fehler.mock.calls.map((aufruf) => aufruf.arguments);
     assert.deepEqual(zeilen, [["[retention] Session-Aufraeumen fehlgeschlagen:", "verbindung weg"]]);
     assert.deepEqual(await vorhandene(s.runner), SITZUNGEN.map((x) => x.id).sort());
@@ -120,6 +124,7 @@ test("ohne abgelaufene Sessions schreibt der Lauf keine Retention-Zeile", async 
   const log = mock.method(console, "log", () => {});
   try {
     await hochfahren({ store, runner });
+    await starteGeplantenLauf(LAUF);
     await vorhandene(runner);
     assert.deepEqual(
       log.mock.calls.filter((aufruf) => String(aufruf.arguments[0]).startsWith("[retention]")),
