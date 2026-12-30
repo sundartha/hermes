@@ -79,6 +79,7 @@ export async function mitZweiInstanzenUndGespraechsende(t, lauf) {
     ELEVENLABS_INBOUND_TENANT_IDS: [BOOTSTRAP_TENANT_ID, MANDANT.id].join(","),
     ELEVENLABS_OUTBOUND_UEBER_TELNYX: "true",
     ELEVENLABS_OUTBOUND_VORSPANN: "true",
+    FRISTEN_TAKT_MS: "40",
     RETENTION_DAYS: "30",
   };
   const gestartet = [];
