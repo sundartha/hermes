@@ -59,6 +59,7 @@ const ZEITPUNKT_STELLEN = 14;
 const SPALTE_LOESCHEN = "-- squawk-ignore ban-drop-column";
 const TABELLE_LOESCHEN = "-- squawk-ignore ban-drop-table";
 const SCHEMA_LOESCHEN = "-- squawk-ignore ban-drop-schema";
+const FUNKTION_LOESCHEN = "-- squawk-ignore ban-drop-function";
 const FREIGEGEBENE_LOESCHUNGEN = [
   {
     ende: "_alte_sprachspalten_loeschen.sql",
@@ -109,6 +110,42 @@ const FREIGEGEBENE_LOESCHUNGEN = [
     stellen: ZEITPUNKT_STELLEN,
     ausnahme: SCHEMA_LOESCHEN,
     anweisungen: new Set(["DROP SCHEMA IF EXISTS kennzahlen CASCADE;"]),
+  },
+  {
+    ende: "_alte_merklisten_funktionen_loeschen.sql",
+    stellen: ZEITPUNKT_STELLEN,
+    ausnahme: FUNKTION_LOESCHEN,
+    anweisungen: new Set([
+      "DROP FUNCTION IF EXISTS anruf_schluessel_pflegen();",
+      "DROP FUNCTION IF EXISTS mandant_arbeit_anruf();",
+      "DROP FUNCTION IF EXISTS mandant_arbeit_transkript_frist();",
+      "DROP FUNCTION IF EXISTS mandant_arbeit_transkript_zeile();",
+      "DROP FUNCTION IF EXISTS mandant_arbeit_tabelle();",
+      "DROP FUNCTION IF EXISTS mandant_arbeit_melden(TEXT, TEXT, TIMESTAMPTZ);",
+      "DROP FUNCTION IF EXISTS nummer_schluessel_pflegen();",
+      "DROP FUNCTION IF EXISTS nummer_lebend_pflegen();",
+      "DROP FUNCTION IF EXISTS nummern_lebend_gesamt();",
+      "DROP FUNCTION IF EXISTS offener_auftrag_schluessel_pflegen();",
+    ]),
+  },
+  {
+    ende: "_alte_merklisten_tabellen_loeschen.sql",
+    stellen: ZEITPUNKT_STELLEN,
+    ausnahme: TABELLE_LOESCHEN,
+    anweisungen: new Set([
+      "DROP TABLE IF EXISTS mandant_arbeit;",
+      "DROP TABLE IF EXISTS anruf_schluessel;",
+      "DROP TABLE IF EXISTS nummer_schluessel;",
+      "DROP TABLE IF EXISTS offener_auftrag_schluessel;",
+      "DROP TABLE IF EXISTS konsult_platz;",
+      "DROP TABLE IF EXISTS nummer_lebend_zahl;",
+    ]),
+  },
+  {
+    ende: "_alte_transkriptfrist_loeschen.sql",
+    stellen: ZEITPUNKT_STELLEN,
+    ausnahme: SPALTE_LOESCHEN,
+    anweisungen: new Set(["ALTER TABLE call DROP COLUMN IF EXISTS transcript_delete_by;"]),
   },
 ];
 const SQL_KOMMENTAR = /"(?:[^"]|"")*"|'(?:[^']|'')*'|--[^\n]*|\/\*[\s\S]*?\*\//g;
