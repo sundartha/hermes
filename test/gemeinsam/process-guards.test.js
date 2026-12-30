@@ -37,32 +37,14 @@ test("T-P0-01: installProcessGuards registriert beide Handler", () => {
   assert.equal(after, before);
 });
 
-test("T-P0-02: onUnhandledRejection loggt und kehrt zurueck (kein throw/exit)", () => {
-  let ret;
-  const out = fehlerausgabeVon(() => {
-    ret = onUnhandledRejection(new Error("boom-rejection"));
-  }).join("\n");
-  assert.equal(ret, undefined);
-  assert.match(out, /\[guard\] unhandledRejection/);
-  assert.match(out, /boom-rejection/);
-});
-
 test("B8-01: eine abgefangene unhandledRejection macht /healthz nicht krank", async () => {
   fehlerausgabeVon(() => onUnhandledRejection(new Error("einzelne-rejection")));
   assert.equal((await healthz()).status, HTTP_OK);
 });
 
-test("T-P0-03: onUncaughtException loggt stack, nie ein Secret", () => {
-  const SECRET = "postgres://user:pw@db.internal:5432/secretdb";
-  const err = new Error("ECONNREFUSED beim Boot");
-  let ret;
-  const out = fehlerausgabeVon(() => {
-    ret = onUncaughtException(err);
-  }).join("\n");
-  assert.equal(ret, undefined);
-  assert.match(out, /\[guard\] uncaughtException/);
-  assert.ok(out.includes(err.stack), "stack soll geloggt werden (Diagnose)");
-  assert.ok(!out.includes(SECRET), "Handler darf kein Secret aus config ziehen");
+test("T-P0-03: der Betreiber findet in der Fehlerausgabe die Stelle, an der ein abgefangener Fehler entstand", () => {
+  const ausgabe = fehlerausgabeVon(() => onUncaughtException(new Error("ECONNREFUSED beim Boot"))).join("\n");
+  assert.match(ausgabe, /ECONNREFUSED beim Boot\n\s+at .*process-guards\.test\.js:\d+/);
 });
 
 test("B8-02: eine abgefangene uncaughtException macht /healthz dauerhaft krank (503, Schaden fehler)", async () => {

@@ -23,7 +23,6 @@ export const COMMIT = "b2c0ffee";
 export const INSTANZ = "srv-statusroute-1";
 export const KURZE_FRIST_MS = 5;
 export const STANDARD_FRIST_MS = 2000;
-export const FRIST_UNSCHAERFE_MS = 10;
 export const ABRUFE_PRO_MINUTE = 30;
 export const MEHRERE_ABRUFE = 3;
 export const FEHLERDETAIL = "verbindung_b2_geheim_kaputt";
