@@ -1,6 +1,7 @@
 import { NUMMER_FRIST_MIN } from "./arten.mjs";
 import { KAUFSCHRITTE } from "./ergebnis.js";
 import { istZahl, nichtGemessen } from "./messwert.mjs";
+import { ressourcenTabelle } from "./ressourcen.mjs";
 
 const P95_PROZENT = 95;
 const PROZENT = 100;
@@ -66,12 +67,15 @@ function beschreibeGroesse({ server, datenbank }) {
   return `${server.anzahl} Server mit ${server.anzahl > 1 ? "je " : ""}${beschreibeGrenze(server)}, Datenbank mit ${beschreibeGrenze(datenbank)}`;
 }
 
-export function beschreibeAnsturm({ groesse, kaeufer, angekommen, gescheitert, wartezeitMs, rufnummern, dateienJeKaeufer, dateienAusZwischenspeicher, gescheiterteLadevorgaenge, abgewieseneStripeMeldungen }) {
+const ungueltigText = (grund) => `Ungültig: ${grund}`;
+
+export function beschreibeAnsturm({ gueltig, grund, ressourcen, groesse, kaeufer, angekommen, gescheitert, wartezeitMs, rufnummern, dateienJeKaeufer, dateienAusZwischenspeicher, gescheiterteLadevorgaenge, abgewieseneStripeMeldungen }) {
   const wartezeit = beschreibe(wartezeitMs, ({ durchschnitt, p95 }) => `Durchschnitt ${alsSekunden(durchschnitt)}, p95 ${alsSekunden(p95)}`);
   const nummern = beschreibe(rufnummern, ({ anzahl, alleNachMs }) =>
     alleNachMs === null ? `${anzahl} von ${angekommen} Käufern haben nach ${NUMMER_FRIST_MIN} Minuten eine Rufnummer` : `alle nach ${alsSekunden(alleNachMs)} ab Beginn der Last`,
   );
   return [
+    ...(gueltig ? [] : [ungueltigText(grund), ""]),
     `${angekommen} von ${kaeufer} Käufern kamen angemeldet in ihrem Konto an.`,
     "",
     ...beschreibeGescheiterte(gescheitert),
@@ -80,7 +84,20 @@ export function beschreibeAnsturm({ groesse, kaeufer, angekommen, gescheitert, w
     `- Rufnummern: ${nummern}`,
     `- Dateien der Website je Käufer: ${dateienJeKaeufer}, davon ${dateienAusZwischenspeicher} wie in der Produktion aus dem Zwischenspeicher und nicht von Hermes`,
     `- Gescheiterte Ladevorgänge: ${gescheiterteLadevorgaenge}`,
-    `- Abgewiesene Stripe-Meldungen: ${abgewieseneStripeMeldungen}`,
+    `- Abgewiesene Stripe-Meldungen: ${beschreibe(abgewieseneStripeMeldungen, String)}`,
+    "",
+    "## Ressourcen",
+    "",
+    "Gemessen vom Beginn der Last, bis der letzte Käufer angekommen oder gescheitert ist.",
+    "",
+    ressourcenTabelle(ressourcen),
     "",
   ].join("\n");
+}
+
+export function meldeAnsturm(ergebnis, { seite, ausgabe }) {
+  const text = beschreibeAnsturm(ergebnis);
+  ausgabe(text);
+  if (!ergebnis.gueltig) ausgabe(`::warning title=Ansturm::${ungueltigText(ergebnis.grund)}`);
+  seite(text);
 }
