@@ -16,7 +16,6 @@ const NACHFRAGE_ABSTAND_MS = 61_000;
 const VOR_40_MINUTEN_S = 2_400;
 const HOECHSTDAUER_S = 36_000;
 const ANRUF = "call_9011_gespraech_fertig";
-const STUNDENABGLEICH_LIEF = "[abgleich] stripe";
 
 test("Ein Anruf läuft weiter, solange seine Leitung laut Telnyx lebt, auch wenn ElevenLabs das Gespräch schon als fertig meldet und der stündliche Abgleich gelaufen ist", ZEITGRENZE, async (t) => {
   const attrappe = await starteTelnyxUndElevenLabs({ gespraech: () => CONVERSATION_DONE_WITH_ANALYSIS });
@@ -48,8 +47,9 @@ test("Ein Anruf läuft weiter, solange seine Leitung laut Telnyx lebt, auch wenn
     });
     const lies = async () => (await srv.sql(ENDE_SQL, [ANRUF])).rows[0];
     const gefragtOderBeendet = (anzahl) =>
-      srv.warteBis(t, async () => srv.stdout.includes(STUNDENABGLEICH_LIEF) && (attrappe.gefragt(calleeVon(ANRUF)) >= anzahl || (await lies()).ended_at !== null));
+      srv.warteBis(t, async () => attrappe.gefragt(calleeVon(ANRUF)) >= anzahl || (await lies()).ended_at !== null);
 
+    await srv.hintergrund.starte("abgleich");
     await gefragtOderBeendet(1);
     await uhrVorstellen(srv, NACHFRAGE_ABSTAND_MS);
     await gefragtOderBeendet(2);
