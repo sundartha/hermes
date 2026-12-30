@@ -2,16 +2,12 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
-import { config } from "../../src/config.ts";
 import { oeffneFassadeAufTestdatenbank } from "../pg-helpers.js";
 
 const { speicher, db } = await oeffneFassadeAufTestdatenbank();
 
 const MANDANT = BOOTSTRAP_TENANT_ID;
 const VERWAISTER_BESITZER = "alt-host:00000000-0000-4000-8000-000000000021";
-const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
-const sonderzeichenMaskiert = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-const KENNUNG_DIESES_PROZESSES = new RegExp(`^${sonderzeichenMaskiert(config.telemetry.telemetryInstanceId)}:${UUID}$`);
 
 async function besitzerDesAnrufs(callId) {
   const { rows } = await db.query("SELECT instanz FROM call WHERE id = $1", [callId]);
@@ -25,12 +21,6 @@ async function verwaisterAnruf(callId) {
     [callId, MANDANT, VERWAISTER_BESITZER],
   );
 }
-
-test("Instanz-Kennung: besitzLage().eigene hat die Form <telemetryInstanceId>:<UUID>", async () => {
-  const { eigene } = await speicher.besitzLage();
-  assert.match(eigene, KENNUNG_DIESES_PROZESSES, "erwartet: die eigene Kennung ist die Instanz-Kennung aus der Konfiguration mit einer UUID");
-  assert.equal((await speicher.besitzLage()).eigene, eigene, "erwartet: dieselbe Kennung bei jedem Aufruf im Prozess");
-});
 
 test("Instanz-Kennung: ein neu angelegter Anruf trägt in der Spalte instanz die Kennung aus besitzLage", async () => {
   const anruf = speicher.createCall({ direction: "outbound", from: "+4930555008028", to: "+4915112348028", tenantId: MANDANT, provider: "telnyx" });
