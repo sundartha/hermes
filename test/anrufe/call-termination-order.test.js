@@ -75,17 +75,25 @@ test("Wer auf die offene Arbeit wartet, wartet auch auf eine angestossene Abrech
   await ende;
 });
 
-test("hangUp wird VOLLSTAENDIG abgewartet, BEVOR bill (Buchung/Summary/SMS) angestossen wird", async () => {
+test("hangUp wird VOLLSTAENDIG abgewartet, BEVOR bill (Buchung/Summary/SMS) angestossen wird", { timeout: ZEITGRENZE_MS }, async () => {
   const order = [];
-  await neueAbrechnungsverfolgung().terminateAndBillCall({
+  const begonnen = Promise.withResolvers();
+  const aufgelegt = Promise.withResolvers();
+  const ende = neueAbrechnungsverfolgung().terminateAndBillCall({
     persistEnd: () => order.push("persistEnd"),
     hangUp: async () => {
       order.push("hangUp-start");
-      await new Promise((resolve) => setTimeout(resolve, 10));
+      begonnen.resolve();
+      await aufgelegt.promise;
       order.push("hangUp-end");
     },
     bill: () => order.push("bill-start"),
   });
+  await begonnen.promise;
+  await new Promise((weiter) => setImmediate(weiter));
+  assert.deepEqual(order, ["persistEnd", "hangUp-start"], "solange das Auflegen laeuft, beginnt keine Abrechnung");
+  aufgelegt.resolve();
+  await ende;
   assert.deepEqual(
     order,
     ["persistEnd", "hangUp-start", "hangUp-end", "bill-start"],
@@ -93,21 +101,30 @@ test("hangUp wird VOLLSTAENDIG abgewartet, BEVOR bill (Buchung/Summary/SMS) ange
   );
 });
 
-test("bill wird NICHT awaited (fire-and-forget): terminateAndBillCall loest auf, ohne auf das Ende von bill zu warten", async () => {
+test("bill wird NICHT awaited (fire-and-forget): terminateAndBillCall loest auf, ohne auf das Ende von bill zu warten", { timeout: ZEITGRENZE_MS }, async () => {
   const order = [];
-  let billResolved = false;
-  await neueAbrechnungsverfolgung().terminateAndBillCall({
-    persistEnd: endeGespeichert,
-    hangUp: async () => order.push("hangUp"),
-    bill: async () => {
-      order.push("bill-start");
-      await new Promise((resolve) => setTimeout(resolve, 20));
-      billResolved = true;
-      order.push("bill-end");
-    },
-  });
-  assert.equal(billResolved, false, "bill laeuft nach der Rueckkehr von terminateAndBillCall noch weiter");
-  assert.deepEqual(order, ["hangUp", "bill-start"]);
+  const verfolgung = neueAbrechnungsverfolgung();
+  const begonnen = Promise.withResolvers();
+  const abgerechnet = Promise.withResolvers();
+  const ende = verfolgung
+    .terminateAndBillCall({
+      persistEnd: endeGespeichert,
+      hangUp: async () => order.push("hangUp"),
+      bill: async () => {
+        order.push("bill-start");
+        begonnen.resolve();
+        await abgerechnet.promise;
+        order.push("bill-end");
+      },
+    })
+    .then(() => order.push("zurueckgekehrt"));
+  await begonnen.promise;
+  await new Promise((weiter) => setImmediate(weiter));
+  assert.deepEqual(order, ["hangUp", "bill-start", "zurueckgekehrt"], "terminateAndBillCall ist zurueck, waehrend die Abrechnung noch laeuft");
+  abgerechnet.resolve();
+  await ende;
+  await verfolgung.warteAufOffeneAbrechnungen();
+  assert.deepEqual(order, ["hangUp", "bill-start", "zurueckgekehrt", "bill-end"]);
 });
 
 test("das Warten auf offene Abrechnungen kehrt erst zurueck, wenn die eigene laufende Abrechnung fertig ist, eine andere Verfolgung wartet nicht mit", { timeout: ZEITGRENZE_MS }, async () => {
