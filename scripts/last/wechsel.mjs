@@ -9,6 +9,7 @@ const HEALTHZ_FRIST_MS = 5000;
 const HTTP_OK = 200;
 const HTTP_ANGELEGT = 201;
 const HTTP_ANGENOMMEN = 202;
+const HTTP_ERFOLG_BIS = 300;
 const HTTP_UNBEKANNT = 404;
 const INSTANZ_LAEUFT = "RUNNING";
 const LOG_SUCHE = "shutdown";
@@ -38,6 +39,12 @@ export function leseRenderZugang(umgebung, renderSchluessel) {
 }
 
 export const antwortText = (status) => (status === 0 ? "keine Antwort" : `HTTP ${status}`);
+
+export async function fuehreRenderSchritt({ text, aendere }) {
+  const { status } = await aendere();
+  if (status >= HTTP_OK && status < HTTP_ERFOLG_BIS) return;
+  abbruch("umstellen_gescheitert", `Schritt „${text}“ bei Render: ${antwortText(status)}. Prüfen, ob RENDER_API_KEY hermes-staging ändern darf und ob Render gestört ist.`);
+}
 
 export function renderNichtLesbar(status, was = "den Dienst hermes-staging") {
   return abbruch("render_nicht_lesbar", `Render gibt ${was} nicht lesbar heraus (${antwortText(status)}). Prüfen, ob RENDER_API_KEY gültig ist und ob Render gestört ist.`);
