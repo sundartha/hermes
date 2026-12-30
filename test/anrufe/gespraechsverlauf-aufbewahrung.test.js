@@ -15,6 +15,7 @@ import { registerTools } from "../../src/mcp/mcp-tools.js";
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { seedCall, seedState } from "../helpers.js";
 import { CONV_ID, isoVor, starteAnbieterAttrappe } from "../_iel-inbound-harness.js";
+import { starteAnthropicAttrappe } from "../helpers/anthropic-attrappe.js";
 import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 
 const SECRET = WEB_SITZUNGS_GEHEIMNIS;
@@ -258,39 +259,36 @@ test("#8555: abgeschlossener Anruf mit Zusammenfassung behält keinen Gesprächs
   });
 });
 
-const ZUSAMMENFASSUNG_SCHEITERT_ENV = { ANTHROPIC_BASE_URL: "http://127.0.0.1:9" };
-const summaryZeileDa = (srv) => /\[summary\]/.test(srv.stdout);
+const beendet = (stand) => anrufIn(stand).status !== "active";
 
-const SCHEITERNDE_ZUSAMMENFASSUNG = [
-  ["mit vorläufiger Kurzfassung von ElevenLabs und ohne Kundenbereich", gespraech("done", SERVER_ZEILEN), "0"],
-  ["ohne Kurzfassung", gespraech("done", SERVER_ZEILEN, null), "30"],
-];
-
-for (const [name, antwort, retentionDays] of SCHEITERNDE_ZUSAMMENFASSUNG) {
-  test(`#8555 K4.1/K4.3: Anruf ${name}, die eigene Zusammenfassung scheitert -> das Transkript bleibt für den nächsten Versuch, keine Meldung`, { timeout: ZEITGRENZE_MS }, async (t) => {
-    await mitServerAufTestdatenbank(
-      { env: { ...ZUSAMMENFASSUNG_SCHEITERT_ENV, RETENTION_DAYS: retentionDays } },
-      async ({ srv, el }) => {
-        el.setzeAntwort(antwort);
-        await srv.warteBis(t, () => summaryZeileDa(srv));
-        await srv.hintergrund.abwarten();
-        const stand = await srv.leseSpeicher();
-        assert.notDeepEqual(texteIn(stand), [], "ohne gespeicherte Zusammenfassung bleibt das Transkript");
-        assert.equal(hatBenachrichtigung(stand), false, "keine Meldung trägt die Kurzfassung als Zusammenfassung");
-      },
-    );
+test("#8555 K4.1/K4.3: Liefert ElevenLabs eine Kurzfassung und scheitert die eigene Zusammenfassung, bekommt der Kunde keine Zusammenfassung und keine Meldung, und das Transkript bleibt vollständig für den nächsten Versuch", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const ablehnendesModell = await starteAnthropicAttrappe();
+  await mitServerAufTestdatenbank({ env: { ANTHROPIC_BASE_URL: ablehnendesModell.url, RETENTION_DAYS: "0" } }, async ({ srv, el }) => {
+    el.setzeAntwort(gespraech("done", SERVER_ZEILEN, "Kurzfassung von ElevenLabs."));
+    await speicherBis(t, srv, beendet);
+    await srv.hintergrund.abwarten();
+    const stand = await srv.leseSpeicher();
+    assert.equal(ablehnendesModell.anfragen(), 1, "Voraussetzung: Hermes hat das Modell um eine Zusammenfassung gebeten");
+    assert.equal(anrufIn(stand).status, "completed");
+    assert.equal(anrufIn(stand).summary, null);
+    assert.equal(hatBenachrichtigung(stand), false, "ohne eigene Zusammenfassung keine Meldung");
+    assert.deepEqual(texteIn(stand), [
+      "Guten Tag, hier spricht ein KI-Assistent.",
+      "KANARIENVOGEL-4284-Gespraechsinhalt Ja, bitte?",
+      "Danke, einen schönen Tag.",
+    ]);
   });
-}
+});
 
 test("#8555: ein Anruf mit Status failed behält das Transkript nicht", { timeout: ZEITGRENZE_MS }, async (t) => {
-  await mitServerAufTestdatenbank(
-    { env: { ...ZUSAMMENFASSUNG_SCHEITERT_ENV, RETENTION_DAYS: "30" } },
-    async ({ srv, el }) => {
-      el.setzeAntwort(gespraech("failed", SERVER_ZEILEN));
-      const stand = await speicherBis(t, srv, (bisher) => hatBenachrichtigung(bisher) && texteIn(bisher).length === 0);
-      assert.equal(anrufIn(stand).status, "failed");
-    },
-  );
+  await mitServerAufTestdatenbank({}, async ({ srv, el }) => {
+    el.setzeAntwort(gespraech("failed", SERVER_ZEILEN));
+    await speicherBis(t, srv, beendet);
+    await srv.hintergrund.abwarten();
+    const stand = await srv.leseSpeicher();
+    assert.equal(anrufIn(stand).status, "failed");
+    assert.deepEqual(texteIn(stand), []);
+  });
 });
 
 const BEENDET = {
