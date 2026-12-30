@@ -9,6 +9,7 @@ import { halteDatenbankAn } from "./datenbank-stoerung.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 
 const HTTP_OK = 200;
+const ZEITGRENZE_MS = 120_000;
 
 function captureTools(ctx) {
   const handlers = new Map();
@@ -134,7 +135,7 @@ function twoLanguageTenantSeed() {
   return state;
 }
 
-test("Fragen zwei Kunden gleichzeitig über /mcp nach ihren Anrufen, sieht jeder nur seinen eigenen, auf Englisch", async (t) => {
+test("Fragen zwei Kunden gleichzeitig über /mcp nach ihren Anrufen, sieht jeder nur seinen eigenen, auf Englisch", { timeout: ZEITGRENZE_MS }, async (t) => {
   const idp = await startIdp();
   const srv = await starteHermesAufTestdatenbank({
     env: { MCP_AUTH: "oauth", OAUTH_ISSUER_URL: idp.issuer, MULTI_TENANT: "true" },
