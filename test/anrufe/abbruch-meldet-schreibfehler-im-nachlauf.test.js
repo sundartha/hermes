@@ -10,6 +10,7 @@ const CONVERSATION_ID = "conv_nachlauf_schreibfehler_4739";
 const KOSTENPROFIL_OUTBOUND_EL = "telnyx_outbound_el_convai";
 const MANDANT = BOOTSTRAP_TENANT_ID;
 const ZEITGRENZE_MS = 120_000;
+const PLATTE_VOLL = "53100";
 
 const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "postfach@kv2.invalid", eingang: true });
 const store = await import("../../src/store/eingang.js");
@@ -27,18 +28,18 @@ const CONVERSATION = {
   metadata: { call_duration_secs: 42, termination_reason: "Client disconnected: 1000", error: null },
 };
 
-test("Schreibfehler beim Sichern der erhobenen Angaben im ElevenLabs-Nachlauf wird nach dem Abbruch mit der Anrufkennung gemeldet statt als unbehandelte Ablehnung verloren", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Schreibfehler beim Sichern der erhobenen Angaben im ElevenLabs-Nachlauf wird nach dem Abbruch mit Anrufkennung und Datenbankcode gemeldet statt als unbehandelte Ablehnung verloren", { timeout: ZEITGRENZE_MS }, async (t) => {
   const hermes = laufendesHermes();
   const call = store.createCall({ direction: "outbound", from: "+10000000000", to: "+10000000001", tenantId: MANDANT });
   await store.persistCall(call.id);
   await store.recordCostProfile(call.id, KOSTENPROFIL_OUTBOUND_EL);
   await store.markAnswered(call.id);
   await store.recordElevenlabsConversationId(call.id, CONVERSATION_ID);
-  await hermes.db.query("CREATE FUNCTION schreibfehler_4739() RETURNS trigger AS $$ BEGIN RAISE EXCEPTION 'db weg 4739'; END $$ LANGUAGE plpgsql");
+  await hermes.db.query(`CREATE FUNCTION schreibfehler_4739() RETURNS trigger AS $$ BEGIN RAISE EXCEPTION 'db weg 4739' USING ERRCODE = '${PLATTE_VOLL}'; END $$ LANGUAGE plpgsql`);
   await hermes.db.query("CREATE TRIGGER schreibfehler_4739 BEFORE UPDATE OF appointment_date ON call FOR EACH ROW EXECUTE FUNCTION schreibfehler_4739()");
 
   const zeilen = [];
-  const nenntSchreibfehler = (zeile) => /(gescheitert|fehlgeschlagen)/.test(zeile) && zeile.includes(`call=${call.id}`) && zeile.includes("db weg 4739");
+  const nenntSchreibfehler = (zeile) => /(gescheitert|fehlgeschlagen)/.test(zeile) && zeile.includes(`call=${call.id}`) && zeile.includes(PLATTE_VOLL);
   const fehlerzeilen = new EventEmitter();
   const unbehandelt = [];
   const zaehler = (grund) => unbehandelt.push(String(grund));

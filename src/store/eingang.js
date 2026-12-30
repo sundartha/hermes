@@ -355,6 +355,7 @@ export const {
   aktiveAnrufeAlle,
   laufendeAnrufBeginne,
   aktiveAnrufeMitSchluessel,
+  anrufZumGespraech,
   anderesAnrufMitKonversation,
   numberHasActiveCall,
   addResearchFeeCostCents,
@@ -447,6 +448,10 @@ export function zusammenfassungAbschliessen(callId, ergebnis) {
 
 export function ergebnisBeanspruchen(call, bis) {
   return backend.ergebnisBeanspruchen(call, bis);
+}
+
+export function ergebnisFuerMeldungBeanspruchen(call, bis) {
+  return backend.ergebnisFuerMeldungBeanspruchen(call, bis);
 }
 
 export function ergebnisVerschieben(call, faelligAt) {

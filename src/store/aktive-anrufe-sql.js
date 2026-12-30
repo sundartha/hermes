@@ -3,6 +3,8 @@ import { imMandanten } from "./fristen-sql.js";
 
 export const AKTIVE_SQL = `SELECT * FROM call WHERE tenant_id = $1 AND status = 'active' ORDER BY seq ASC`;
 const EINZELN_SQL = `SELECT * FROM call WHERE id = $1 AND tenant_id = $2 AND status = 'active'`;
+const ZUM_GESPRAECH_SQL = `SELECT id, tenant_id AS "tenantId", status, ended_at AS "endedAt", auswertung, summary_attempts > 0 AS "gespraechGesichert"
+  FROM call WHERE id = $1 AND tenant_id = $2`;
 const MANDANTEN_SQL = `SELECT DISTINCT tenant_id AS id FROM anruf_frist WHERE art = 'beginn' ORDER BY tenant_id`;
 const BEGINN_SQL = `SELECT call_id, tenant_id, faellig_um FROM anruf_frist WHERE art = 'beginn'`;
 const FEHLER = "[pg] aktive anrufe lesen fehlgeschlagen:";
@@ -14,16 +16,20 @@ export function macheAktiveAnrufeSql({ runner, anrufFinden, zeilenZuAnrufen }) {
   };
   const ausDatenbank = (tenantId) =>
     runner.withClient((client) => imMandanten(client, tenantId, [AKTIVE_SQL, [tenantId]])).catch(meldeFehler);
-  const ueberSchluessel = async (schluessel, wert) => {
+  const ueberSchluessel = async (schluessel, wert, sql) => {
     const zeilen = [];
     for (const { id, tenant_id: tenantId } of await anrufFinden.nachSchluessel(schluessel, wert)) {
-      zeilen.push(...(await runner.withClient((client) => imMandanten(client, tenantId, [EINZELN_SQL, [id, tenantId]]))));
+      zeilen.push(...(await runner.withClient((client) => imMandanten(client, tenantId, [sql, [id, tenantId]]))));
     }
     return zeilen;
   };
   return {
     async mitSchluessel(schluessel, wert) {
-      return zeilenZuAnrufen(await ueberSchluessel(schluessel, wert).catch(meldeFehler), [], []);
+      return zeilenZuAnrufen(await ueberSchluessel(schluessel, wert, EINZELN_SQL).catch(meldeFehler), [], []);
+    },
+    async zumGespraech(conversationId) {
+      const [anruf] = await ueberSchluessel("konversation", conversationId, ZUM_GESPRAECH_SQL);
+      return anruf ?? null;
     },
     async fuer(tenantId) {
       return zeilenZuAnrufen(await ausDatenbank(tenantId), [], []);

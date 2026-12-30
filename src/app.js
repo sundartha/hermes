@@ -68,13 +68,14 @@ import { makeMinutenverbrauchRoutes } from "./billing/eingang.ts";
 import { elevenlabsNummern, nummernFreigabe, runNummernAbgleich } from "./nummern/eingang.ts";
 
 const BODY_LIMIT = "100kb";
+const ELEVENLABS_MELDUNG_LIMIT = "5mb";
 const LOGIN_PATH = "/auth/login";
 const STRIPE_WEBHOOK_PATH = "/webhooks/stripe";
 const VOICE_PATH_PREFIX = "/voice";
 const WEBHOOKS_PATH_PREFIX = "/webhooks/";
 const OHNE_GRENZE_JE_ADRESSE = [VOICE_PATH_PREFIX, WEBHOOKS_PATH_PREFIX];
-const SIGNIERTE_PFADE = [STRIPE_WEBHOOK_PATH, ELEVENLABS_MELDUNGEN_PATH];
 const isMcpPost = (req) => req.method === "POST" && req.path === "/mcp";
+const hatEigenenParser = (req) => isMcpPost(req) || (req.method === "POST" && req.path === ELEVENLABS_MELDUNGEN_PATH);
 const INSTANZ_KOPF = "x-hermes-instanz";
 const OPENAI_CHALLENGE_PATH = "/.well-known/openai-apps-challenge";
 export const SECURITY_TXT_PATH = "/.well-known/security.txt";
@@ -83,7 +84,7 @@ export const SECURITY_TXT_EXPIRES = "2027-09-01T00:00:00.000Z";
 export const SECURITY_TXT_BODY =
   `Contact: ${SECURITY_CONTACT}\n` + `Expires: ${SECURITY_TXT_EXPIRES}\n` + `Preferred-Languages: de, en\n`;
 const captureRawBody = (req, _res, buf) => {
-  if (req.path.startsWith(VOICE_PATH_PREFIX) || SIGNIERTE_PFADE.includes(req.path))
+  if (req.path.startsWith(VOICE_PATH_PREFIX) || req.path === STRIPE_WEBHOOK_PATH)
     Object.assign(req, { rawBody: buf });
 };
 
@@ -151,8 +152,8 @@ export function installGlobalMiddleware({
   const jsonParser = withParserErrors(
     express.json({ limit: BODY_LIMIT, verify: captureRawBody }),
   );
-  app.use((req, res, next) => (isMcpPost(req) ? next() : urlencodedParser(req, res, next)));
-  app.use((req, res, next) => (isMcpPost(req) ? next() : jsonParser(req, res, next)));
+  app.use((req, res, next) => (hatEigenenParser(req) ? next() : urlencodedParser(req, res, next)));
+  app.use((req, res, next) => (hatEigenenParser(req) ? next() : jsonParser(req, res, next)));
 
   const mcpDrosseln = makeMcpDrosseln({ limitPerMin: limitJeInstanz });
 
@@ -347,6 +348,11 @@ function nummernFuerWebLogin(config) {
   };
 }
 
+function elevenLabsMeldungen({ config, startGescheitert, gespraechGemeldet }) {
+  const bodyParser = withParserErrors(express.raw({ type: () => true, limit: ELEVENLABS_MELDUNG_LIMIT }));
+  return makeElevenLabsMeldungenRoute({ config, bodyParser, startGescheitert, gespraechGemeldet });
+}
+
 export async function buildApp(deps) {
   const {
     config,
@@ -446,7 +452,7 @@ export async function buildApp(deps) {
 
   app.use(makeElevenLabsInitWebhookRoutes({ store, config, bridges: inboundBridges, outboundInitInhalt: elevenLabsOutbound?.initInhaltFor, vorspannText: vorspannAblauf?.gesagterText }));
 
-  app.use(makeElevenLabsMeldungenRoute({ config, startGescheitert: deps.startGescheitert }));
+  app.use(elevenLabsMeldungen(deps));
 
   registerApiRoutes({ app, deps: { ...deps, mcpDrosseln, limitJeInstanz, mcpBodyParsers }, operatorAuth });
 

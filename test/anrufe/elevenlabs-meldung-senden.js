@@ -4,6 +4,7 @@ import crypto from "node:crypto";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { ELEVENLABS_MELDUNGEN_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import { nowSeconds } from "../helpers.js";
+import { FERTIG } from "./gespraech-nach-auflegen.js";
 import { gespraechVon } from "./leitung-nachfrage-attrappe.js";
 
 const PFAD = "/webhooks/elevenlabs/meldungen";
@@ -34,20 +35,30 @@ export const startGescheitertImGespraech = (gespraech, { failure_reason = "busy"
 
 export const startGescheitert = (callId, angaben) => startGescheitertImGespraech(gespraechVon(callId), angaben);
 
-export function signaturkopf(rohtext, { geheimnis = ELEVENLABS_MELDUNGEN_GEHEIMNIS, alterS = 0 } = {}) {
-  const zeit = nowSeconds() - alterS;
+export const gespraechGemeldet = (callId, antwort = FERTIG) => ({
+  type: "post_call_transcription",
+  event_timestamp: nowSeconds(),
+  data: { agent_id: "agent_meldungen", ...antwort(callId).rumpf },
+});
+
+export function signaturkopf(rohtext, { geheimnis = ELEVENLABS_MELDUNGEN_GEHEIMNIS, alterS = 0, jetztS = nowSeconds() } = {}) {
+  const zeit = jetztS - alterS;
   return `t=${zeit},v0=${crypto.createHmac("sha256", geheimnis).update(`${zeit}.${rohtext}`).digest("hex")}`;
 }
 
-export async function sendeMeldung(srv, rohtext, kopf) {
+export async function stelleMeldungZu(srv, rohtext, kopf) {
   const antwort = await abrufMitFrist(`${srv.localUrl}${PFAD}`, {
     method: "POST",
     headers: { "content-type": "application/json", ...(kopf && { "elevenlabs-signature": kopf }) },
     body: rohtext,
   });
-  const koerper = await antwort.text();
+  return { status: antwort.status, koerper: await antwort.text() };
+}
+
+export async function sendeMeldung(srv, rohtext, kopf) {
+  const antwort = await stelleMeldungZu(srv, rohtext, kopf);
   await srv.hintergrund?.abwarten();
-  return { status: antwort.status, koerper };
+  return antwort;
 }
 
 export async function ausApi(srv, pfad) {
