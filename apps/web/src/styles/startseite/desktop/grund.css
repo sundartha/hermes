@@ -23,11 +23,23 @@ body:where(:has([data-fassung="desktop"])) > :is(.kopf, .borte, .fu) {
 }
 
 /* Überschriften und Absätze: Die Geschichte bringt ihre eigenen Regeln mit. :where hält die Spezifität klein. */
-/* Am Handy stehen die Überschriften aller Abschnitte gleich hoch: So weit unter dem oberen Rand beginnen ihre Großbuchstaben.
-   Bei einer Zeilenhöhe von 1.02 liegt darüber 0.13em Luft, bei 0.98 sind es 0.11em. */
+/* Die Überschriften aller Abschnitte stehen gleich hoch, nur hochkant die der Fragen neben ihrer Büste nicht: So weit unter dem
+   oberen Rand beginnen ihre Großbuchstaben. Bei einer Zeilenhöhe von 1.02 liegt darüber 0.13em Luft, bei 0.98 sind es 0.11em. */
 @media (max-width: 559.98px) {
   [data-fassung="desktop"] {
     --titel-oben: 3.3svh;
+  }
+}
+
+@media (min-width: 560px) and (max-aspect-ratio: 1/1) {
+  [data-fassung="desktop"] {
+    --titel-oben: 6.3vh;
+  }
+}
+
+@media (min-width: 560px) and (min-aspect-ratio: 1001/1000) {
+  [data-fassung="desktop"] {
+    --titel-oben: min(4.6vw, 7.85vh);
   }
 }
 

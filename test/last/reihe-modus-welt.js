@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 
 import { STAGING_ADRESSE } from "../../scripts/last/ziel.mjs";
 import { neuerTempOrdner } from "../gemeinsam/temp-ordner.mjs";
-import { ladeLasttest, lastlaufSchritt, umgebungImSchritt, VON_HAND } from "../helpers/lasttest-reihe.js";
+import { fahreAblauf, ladeLasttest, lastlaufSchritt, umgebungImSchritt, VON_HAND } from "../helpers/lasttest-reihe.js";
 import { bashSchritt, GRUEN, laeuft, ROT, runnerUmgebung, textMitAusdruecken } from "../helpers/workflow-ausdruck.js";
 import { ZUGAENGE } from "./modus-welt.js";
 import { COMMIT, ERSATZ } from "./staging-zugaenge.js";
@@ -42,11 +42,17 @@ function pruefeVorbereitet(job, schritt) {
 
 const alsFehlerAnmerkung = (ausgabe) => ausgabe.split("\n").filter((zeile) => zeile.startsWith("::error"));
 
-function stelleRunner(render, job, { ablauf, start, wirklich }) {
+async function leseReihe(job, start) {
+  if (![job.needs].flat().includes("reihe")) return {};
+  const { ergebnisse } = await fahreAblauf(start);
+  return { reihe: ergebnisse.reihe };
+}
+
+function stelleRunner(render, job, { ablauf, start, needs, wirklich }) {
   const ordner = neuerTempOrdner();
   const seite = join(ordner, "seite.md");
   writeFileSync(seite, "");
-  const lage = { ...start, github: { ...start.github, sha: COMMIT, workspace: ordner }, runner: { temp: ordner }, steps: {}, secrets: SECRETS, vars: { STAGING_ERSATZ_ADRESSE } };
+  const lage = { ...start, github: { ...start.github, sha: COMMIT, workspace: ordner }, needs, runner: { temp: ordner }, steps: {}, secrets: SECRETS, vars: { STAGING_ERSATZ_ADRESSE } };
   const vomRunner = { GITHUB_SHA, GITHUB_STEP_SUMMARY: seite, GITHUB_OUTPUT: join(ordner, "ausgaben"), PATH: `${legeNodeAn(ordner, render, wirklich)}${delimiter}${process.env.PATH}` };
   const lageIm = (schritt) => ({ ...lage, env: umgebungImSchritt({ ablauf, job, schritt }, lage) });
   return {
@@ -64,7 +70,7 @@ const inDerReihe = () => ({ ablauf: ladeLasttest(), start: VON_HAND("voll"), vor
 
 export async function fahreJob(render, job, lauf = {}) {
   const { ablauf, start, vorSchritt, wirklich } = { ...inDerReihe(), ...lauf };
-  const runner = stelleRunner(render, job, { ablauf, start, wirklich: [MODUS, ...wirklich] });
+  const runner = stelleRunner(render, job, { ablauf, start, needs: await leseReihe(job, start), wirklich: [MODUS, ...wirklich] });
   const lastlauf = lastlaufSchritt(job);
   const ergebnis = { ausgabe: "", beimLastlauf: undefined, artefakt: {} };
   let status = GRUEN;

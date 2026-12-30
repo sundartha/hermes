@@ -74,6 +74,32 @@
   }
 }
 
+/* Die Überschrift beginnt so hoch wie in den anderen Abschnitten. --luft: was bis zum Fuß frei bleibt, es verteilt sich auf die Abstände. */
+@media (min-width: 560px) and (min-aspect-ratio: 1001/1000) and (min-height: 640.02px) {
+  [data-fassung="desktop"] > .schluss {
+    --titel: min(6.4vw, 13vh, 8 * var(--e));
+    --oben: calc(var(--titel-oben) - 0.13 * var(--titel));
+    --luft: max(0px, 100vh - var(--fuss) - var(--oben) - 2.04 * var(--titel) - 14.5 * var(--e));
+    justify-content: flex-start;
+    padding: var(--oben) 0 0;
+  }
+
+  [data-fassung="desktop"] .schluss .verbinden {
+    margin-top: calc(1.5 * var(--e) + 0.36 * var(--luft));
+  }
+
+  [data-fassung="desktop"] .schluss-mit {
+    margin-top: calc(1.25 * var(--e) + 0.16 * var(--luft));
+    font-size: calc(1.125 * var(--e));
+  }
+
+  [data-fassung="desktop"] .schluss-note {
+    margin-top: calc(0.75 * var(--e) + 0.08 * var(--luft));
+    font: italic 400 calc(1.625 * var(--e)) / 1.2 var(--serif);
+    color: #e8bd62;
+  }
+}
+
 /* In niedrigen Fenstern rückt alles zusammen, damit die Überschrift über dem Fuß ganz zu sehen ist. */
 @media (min-aspect-ratio: 1001/1000) and (max-height: 640px) {
   [data-fassung="desktop"] > .schluss {
@@ -111,7 +137,7 @@
   [data-fassung="desktop"] .schluss-fluegel {
     top: auto;
     right: 7vw;
-    bottom: calc(2 * var(--e));
+    bottom: calc(3.5 * var(--e));
     width: min(30vw, 14 * var(--e));
     transform: none;
   }
@@ -137,6 +163,12 @@
 
   [data-fassung="desktop"] .schluss .verbinden {
     margin-top: calc(0.09 * (100vh - var(--fuss)));
+  }
+
+  [data-fassung="desktop"] .schluss-note {
+    max-width: none;
+    font: italic 400 min(1.5 * var(--e), 3.4vw) / 1.2 var(--serif);
+    color: #e8bd62;
   }
 }
 

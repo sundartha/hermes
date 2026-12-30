@@ -24,6 +24,8 @@ const HEADING_REACHES_AT_LEAST = 0.75;
 const HEADING_WIDTHS = ["11ch", "12ch", "13ch", "14ch", "15ch", "16ch", "17ch", "18ch", "20ch", "22ch", "24ch"];
 const LINKS_IN_FOOTER = 6;
 const FINGER_PX = 44;
+const CONTRACT_BUTTONS = 2;
+const PHONE_HELD_SIDEWAYS = Object.freeze({ width: 667, height: 375 });
 const SAFARI_BAR_PX = 42;
 const SMALLEST_PHONE = Object.freeze({ width: 320, height: 454 });
 const PHONES_AND_COMPUTERS = [...PHONES, { width: 430, height: 739 }, { width: 500, height: 860 }, ...COMPUTERS];
@@ -47,7 +49,13 @@ const SAME_HEADING_HEIGHT = [
   { width: 360, height: 640, names: ["Ablauf", "Schutz", "Tarife", "Wünsche", "Schluss"] },
   { width: 390, height: 664, names: ["Ablauf", "Schutz", "Tarife", "Wünsche", "Schluss"] },
   { width: 430, height: 932, names: ["Ablauf", "Schutz", "Tarife", "Wünsche", "Schluss"] },
-  { width: 740, height: 990, names: ["Ablauf", "Tarife", "Schluss"] },
+  { width: 740, height: 990, names: ["Ablauf", "Schutz", "Tarife", "Wünsche", "Schluss"] },
+  { width: 900, height: 1043, names: ["Ablauf", "Schutz", "Tarife", "Wünsche", "Schluss"] },
+  { width: 820, height: 1180, names: ["Ablauf", "Schutz", "Tarife", "Wünsche", "Schluss"] },
+  { width: 1024, height: 768, names: ["Ablauf", "Schutz", "Tarife", "Fragen", "Wünsche", "Schluss"] },
+  { width: 1280, height: 720, names: ["Ablauf", "Schutz", "Tarife", "Fragen", "Wünsche", "Schluss"] },
+  { width: 1440, height: 900, names: ["Ablauf", "Schutz", "Tarife", "Fragen", "Wünsche", "Schluss"] },
+  { width: 1920, height: 1080, names: ["Ablauf", "Schutz", "Tarife", "Fragen", "Wünsche", "Schluss"] },
 ];
 const SECTIONS = Object.freeze({ Ablauf: "loslegen", Schutz: "schutz", Tarife: "preise", Fragen: "fragen", Wünsche: "wuensche" });
 
@@ -147,6 +155,20 @@ function footerFields(selector) {
   });
 }
 
+function contractButtonsOnSeveralLines() {
+  const buttons = [...document.querySelectorAll("footer .fu-recht a")].filter(isShown);
+  return buttons.filter((link) => {
+    const lines = new Set();
+    const texts = document.createTreeWalker(link, NodeFilter.SHOW_TEXT);
+    while (texts.nextNode()) {
+      const text = document.createRange();
+      text.selectNodeContents(texts.currentNode);
+      for (const { top, width } of text.getClientRects()) if (width > 0) lines.add(Math.round(top));
+    }
+    return lines.size !== 1;
+  }).map((link) => link.innerText);
+}
+
 function closingHeading() {
   const closing = [...document.querySelectorAll("section")].findLast(isShown);
   const heading = closing.querySelector("h2");
@@ -206,7 +228,7 @@ async function colorAtLeftEdge(tab, top) {
   return tab.evaluate(inPage(`meanColor(${JSON.stringify(data)})`));
 }
 
-const inPage = (call) => `(() => { ${[isShown, headingBelowTopEdge, placeOfSection, meanColor, planPlaces, largestGapInPlans, linesOfSmallPrint, filledShareOfWindow, answersThatMakeQuestionsTallerThanWindow, tallerThanWindow, closingWithFooterIsTallerThanWindowBy, closingOnPhone, bubbleBoxes, wrongAboutWingInClosing, wingAboveScreenPx, footerFields, closingHeading, widthsWithoutOwnLineForHighlight].map(String).join("\n")} return ${call}; })()`;
+const inPage = (call) => `(() => { ${[isShown, headingBelowTopEdge, placeOfSection, meanColor, planPlaces, largestGapInPlans, linesOfSmallPrint, filledShareOfWindow, answersThatMakeQuestionsTallerThanWindow, tallerThanWindow, closingWithFooterIsTallerThanWindowBy, closingOnPhone, bubbleBoxes, wrongAboutWingInClosing, wingAboveScreenPx, footerFields, contractButtonsOnSeveralLines, closingHeading, widthsWithoutOwnLineForHighlight].map(String).join("\n")} return ${call}; })()`;
 
 function halfWindowAndQuestionTests(onHome) {
   for (const size of HALF_WINDOWS) {
@@ -323,10 +345,26 @@ function footerOnPhoneTests(onHome) {
     }
   }
 
-  test("Der Fuß am Handy hat oben dieselbe Farbe wie unten", () =>
+  for (const size of [...PHONES, PHONE_HELD_SIDEWAYS]) {
+    test(`${size.width}×${size.height}: Am Handy sind „Verträge hier kündigen“ und „Vertrag widerrufen“ im Fuß groß genug für den Finger`, () =>
+      onHome({ ...size, browserLanguage: "de-DE" }, async (tab) => {
+        const buttons = await tab.evaluate(inPage('footerFields(".fu-recht a")'));
+        assert.equal(buttons.length, CONTRACT_BUTTONS, JSON.stringify(buttons));
+        assert.deepEqual(buttons.filter(({ height }) => height < FINGER_PX), [], `Niedriger als ${FINGER_PX} px`);
+      }));
+  }
+
+  for (const size of PHONES) {
+    test(`${size.width}×${size.height}: Am Handy stehen „Cancel contracts here“ und „Withdraw from contract“ im Fuß je in einer Zeile`, () =>
+      onHome({ ...size, browserLanguage: "en-US" }, async (tab) => {
+        assert.deepEqual(await tab.evaluate(inPage("contractButtonsOnSeveralLines()")), []);
+      }));
+  }
+
+  test("Das Tuch im Fuß am Handy hat unter seiner Kante dieselbe Farbe wie unten", () =>
     onHome({ width: 390, height: 664, browserLanguage: "de-DE", touch: true }, async (tab) => {
-      const { top, bottom } = await tab.evaluate(`(() => { const { top, bottom } = document.querySelector("body > footer").getBoundingClientRect(); return { top: top + scrollY, bottom: bottom + scrollY }; })()`);
-      assert.deepEqual(await colorAtLeftEdge(tab, top + ROUNDING_PX), await colorAtLeftEdge(tab, bottom - STRIP_HEIGHT_PX));
+      const { belowHem, bottom } = await tab.evaluate(`(() => { const footer = document.querySelector("body > footer"); return { belowHem: footer.querySelector("nav").getBoundingClientRect().top + scrollY, bottom: footer.getBoundingClientRect().bottom + scrollY }; })()`);
+      assert.deepEqual(await colorAtLeftEdge(tab, belowHem + ROUNDING_PX), await colorAtLeftEdge(tab, bottom - STRIP_HEIGHT_PX));
     }));
 
   for (const { width, height } of [{ width: 390, height: 664 }, { width: 440, height: 796 }]) {

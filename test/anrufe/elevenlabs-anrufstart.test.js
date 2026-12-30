@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import test, { before, describe } from "node:test";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
-import { timezoneForCountry } from "../../src/kundenkonto/geo/resolve.ts";
 import { LOCALES } from "../../src/i18n/locales.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { DEFAULT_TIMEZONE } from "../../src/begriffe/sprache-zeit.ts";
@@ -11,6 +10,7 @@ import { TELNYX_TEST_OWNER_NUMBER, TELNYX_TEST_PEER_NUMBER, seedState } from "..
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { initInhaltAufTestdatenbank } from "./init-inhalt-testdatenbank.js";
+import { uhrStellen } from "../helpers/test-uhr.js";
 import { AGENT_DATEIEN, agentKonfig, ladeAgentDatei } from "../helpers/el-vorlage-variablen.mjs";
 
 const HTTP_OK = 200;
@@ -164,89 +164,36 @@ const enthaelt = (material, wortlaut) => material.toLowerCase().includes(wortlau
 
 const OWNER_TZ = "Asia/Tokyo";
 const CALLEE_NUMBER = "+33612345678";
-const CALLEE_TZ = timezoneForCountry(countryForE164(CALLEE_NUMBER));
 
-const DATUMS_SCHREIBWEISEN = Object.freeze([
-  ["en-CA", { year: "numeric", month: "2-digit", day: "2-digit" }],
-  ["en-US", { year: "numeric", month: "numeric", day: "numeric" }],
-  ["en-US", { year: "numeric", month: "long", day: "numeric" }],
-  ["en-GB", { year: "numeric", month: "long", day: "numeric" }],
-  ["de-DE", { year: "numeric", month: "2-digit", day: "2-digit" }],
-]);
+const TOKIO_SCHON_FREITAG_PARIS_NOCH_DONNERSTAG = "2026-03-12T20:00:00.000Z";
 
-const heuteIn = (zone) =>
-  DATUMS_SCHREIBWEISEN.map(([locale, form]) =>
-    new Intl.DateTimeFormat(locale, { ...form, timeZone: zone }).format(new Date()),
-  );
+describe("EL-START T7: Auftraggeber in Tokio, Angerufener in Frankreich, Anruf am 12.03.2026 um 20 Uhr UTC", () => {
+  let variablen;
 
-const tenantAusStore = async (srv, tenantId) =>
-  ((await srv.leseSpeicher()).tenants || []).find((tenant) => tenant.id === tenantId);
+  before(async () => {
+    await withVorspann(
+      { seed: seedOwner({ timezone: OWNER_TZ }), ownerNumber: TELNYX_TEST_OWNER_NUMBER },
+      async ({ srv }) => {
+        await uhrStellen(srv, TOKIO_SCHON_FREITAG_PARIS_NOCH_DONNERSTAG);
+        variablen = (await vorspannInit(srv, null, { to: CALLEE_NUMBER })).dynamic_variables;
+      },
+    );
+  });
 
-test("EL-START T7: die Zeitzone des Auftraggebers, die des Angerufenen und das heutige Datum reisen pro Anruf mit", async (ctx) => {
-  await withVorspann(
-    { seed: seedOwner({ timezone: OWNER_TZ }), ownerNumber: TELNYX_TEST_OWNER_NUMBER },
-    async ({ srv }) => {
-      const material = agentMaterial(await vorspannInit(srv, null, { to: CALLEE_NUMBER }));
+  test("der Agent bekommt das heutige Datum aus Sicht des Auftraggebers", () => {
+    assert.equal(variablen.today, "Friday, 13 March 2026");
+  });
 
-      await ctx.test(
-        "Vorbedingung: die Zeitzone des Auftraggebers steht am Tenant, gewaehlt wurde die Auslandsnummer",
-        async () => {
-          assert.equal((await tenantAusStore(srv, BOOTSTRAP_TENANT_ID))?.timezone, OWNER_TZ);
-          assert.equal((await ownCalls(srv))[0].to, CALLEE_NUMBER);
-        },
-      );
+  test("der Agent bekommt die Zeitzone des Auftraggebers", () => {
+    assert.equal(variablen.owner_timezone, "Asia/Tokyo");
+  });
 
-      await ctx.test(
-        "Positiv-Kontrolle: das Anliegen findet der Sucher im Agenten-Material",
-        () => {
-          assert.ok(
-            enthaelt(material, OBJECTIVE),
-            `der Sucher findet nicht einmal das Anliegen - Material: ${material}`,
-          );
-        },
-      );
-
-      await ctx.test("die Zeitzone des Auftraggebers erreicht den Agenten", () => {
-        assert.notEqual(
-          OWNER_TZ,
-          DEFAULT_TIMEZONE,
-          "Wache: waere die Zone des Auftraggebers der Festwert, bewiese ihr Fund nichts",
-        );
-        assert.ok(
-          enthaelt(material, OWNER_TZ),
-          `die Zeitzone des Auftraggebers (${OWNER_TZ}, am Tenant gesetzt) erreicht den Agenten NICHT - er terminiert nach dem Festwert der Agenten-Konfiguration (Europe/Berlin), egal wo der Auftraggeber sitzt. Material: ${material}`,
-        );
-      });
-
-      await ctx.test(
-        "die Zeitzone des Angerufenen erreicht den Agenten und ist von der des Auftraggebers unterscheidbar",
-        () => {
-          assert.notEqual(
-            CALLEE_TZ,
-            OWNER_TZ,
-            "Wache: mit zwei gleichen Zonen misst dieser Fall nichts - er kann dann nicht zeigen, dass BEIDE mitreisen",
-          );
-          assert.notEqual(
-            CALLEE_TZ,
-            DEFAULT_TIMEZONE,
-            `Wache: die Zone der Gegenstelle ist der Festwert - fuer ${CALLEE_NUMBER} laesst sich kein Land ableiten (countryForE164 -> null, z.B. jede +1-Nummer), timezoneForCountry faellt auf den Default zurueck und der Fund bewiese nichts`,
-          );
-          assert.ok(
-            enthaelt(material, CALLEE_TZ),
-            `die Zeitzone des Angerufenen (${CALLEE_TZ}, aus dem Land der gewaehlten Nummer ${CALLEE_NUMBER}) erreicht den Agenten NICHT - er kann eine genannte Uhrzeit nicht in die Zeit des Auftraggebers umrechnen und sagt einen Termin zu, den beide Seiten verschieden verstehen. Material: ${material}`,
-          );
-        },
-      );
-
-      await ctx.test("das heutige Datum erreicht den Agenten", () => {
-        const kandidaten = [...heuteIn(OWNER_TZ), ...heuteIn(CALLEE_TZ)];
-        assert.ok(
-          kandidaten.some((datum) => enthaelt(material, datum)),
-          `kein heutiges Datum im Agenten-Material - der Agent verhandelt Termine ohne zu wissen, welcher Tag ist, und kann "naechsten Donnerstag" nicht aufloesen. Gesucht (eine Schreibweise genuegt): ${kandidaten.join(" | ")}. Material: ${material}`,
-        );
-      });
-    },
-  );
+  test("der Agent bekommt die Zeitzone des Angerufenen", () => {
+    assert.equal(
+      variablen.callee_timezone,
+      "\nThe person you are calling is in the Europe/Paris time zone - convert every time you agree between those two zones and say which zone you mean.",
+    );
+  });
 });
 
 const HYPOTHESE_NUMMER = "+12125550147";
