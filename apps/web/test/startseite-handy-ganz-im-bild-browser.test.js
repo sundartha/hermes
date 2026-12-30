@@ -26,6 +26,7 @@ const STRIP_HEIGHT_PX = 56;
 const BEHIND_CLOCK_PX = 72;
 const BEHIND_BAR_PX = 104;
 const LARGEST_COLOR_STEP = 2;
+const BUBBLES_IN_PROTECTION = 2;
 const WIDEST_PHONE = 430;
 const NARROWEST_WITH_FOOTER_IN_ROWS = 660;
 const NARROWEST_WITH_NOTE_IN_ONE_LINE = 680;
@@ -101,6 +102,14 @@ function closingOnPhone() {
   };
 }
 
+function bubbleBoxes() {
+  const drawing = [...document.querySelectorAll('[data-anker="schutz"] figure svg')].find(isShown);
+  return [...drawing.querySelectorAll(".sw-blase")].map((bubble) => {
+    const { left, right } = bubble.getBoundingClientRect();
+    return { left, right };
+  });
+}
+
 function wrongAboutWingInClosing() {
   const closing = [...document.querySelectorAll("section")].findLast(isShown);
   closing.scrollIntoView({ block: "start", behavior: "instant" });
@@ -156,7 +165,7 @@ async function colorAtLeftEdge(tab, top) {
   return tab.evaluate(inPage(`meanColor(${JSON.stringify(data)})`));
 }
 
-const inPage = (call) => `(() => { ${[isShown, headingBelowTopEdge, placeOfSection, meanColor, planPlaces, largestGapInPlans, linesOfSmallPrint, filledShareOfWindow, answersThatMakeQuestionsTallerThanWindow, tallerThanWindow, closingWithFooterIsTallerThanWindowBy, closingOnPhone, wrongAboutWingInClosing, widthsWithoutOwnLineForHighlight].map(String).join("\n")} return ${call}; })()`;
+const inPage = (call) => `(() => { ${[isShown, headingBelowTopEdge, placeOfSection, meanColor, planPlaces, largestGapInPlans, linesOfSmallPrint, filledShareOfWindow, answersThatMakeQuestionsTallerThanWindow, tallerThanWindow, closingWithFooterIsTallerThanWindowBy, closingOnPhone, bubbleBoxes, wrongAboutWingInClosing, widthsWithoutOwnLineForHighlight].map(String).join("\n")} return ${call}; })()`;
 
 function halfWindowAndQuestionTests(onHome) {
   for (const size of HALF_WINDOWS) {
@@ -198,6 +207,19 @@ function headingHeightTests(onHome) {
           const heights = await Promise.all(names.map((name) => tab.evaluate(inPage(`headingBelowTopEdge(${JSON.stringify(SECTIONS[name] ?? null)}, ${ABOVE_CAPITALS_EM})`))));
           const step = Math.max(...heights) - Math.min(...heights);
           assert.ok(step <= LARGEST_HEADING_STEP_PX, `${names.join(", ")} beginnen ${heights.join(", ")} px unter dem oberen Rand, höchstens ${LARGEST_HEADING_STEP_PX} px Unterschied sind erlaubt`);
+        }));
+    }
+  }
+}
+
+function bubbleTests(onHome) {
+  for (const browserLanguage of LANGUAGES) {
+    for (const size of PHONES) {
+      test(`${size.width}×${size.height}, ${browserLanguage}: Am Handy sind im Schutz die Kästen von Frage und Antwort mit allen Rändern im Bild`, () =>
+        onHome({ ...size, touch: true, browserLanguage }, async (tab) => {
+          const boxes = await tab.evaluate(inPage("bubbleBoxes()"));
+          assert.equal(boxes.length, BUBBLES_IN_PROTECTION, "So viele Kästen hat das Bild zum Schutz");
+          boxes.forEach(({ left, right }) => assert.ok(left >= 0 && right <= size.width, `Ein Kasten reicht von ${Math.round(left)} bis ${Math.round(right)} px, das Bild von 0 bis ${size.width} px`));
         }));
     }
   }
@@ -325,6 +347,7 @@ describe("Startseite: nichts ist angeschnitten", { skip: SKIP }, () => {
   edgeColorTests(onHome);
   colorBesidePageTests(onHome);
   headingHeightTests(onHome);
+  bubbleTests(onHome);
 
   for (const size of [...PHONES, ...HALF_SCREENS_AND_TABLETS, ...COMPUTERS].filter(({ width }) => width <= WIDEST_PHONE || width >= NARROWEST_WITH_FOOTER_IN_ROWS)) {
     for (const browserLanguage of LANGUAGES) {

@@ -71,20 +71,22 @@ function sectionTests(onPhone) {
       }
     }));
 
-  test("Beginnt ein Wisch nach oben 3 px seitlich, führt er wie ein gerader Wisch genau einen Abschnitt weiter", () =>
-    onPhone(PHONE, async (tab) => {
-      await scrollToSection(tab, "schutz");
-      await swipeWithEveryMoveReported(tab, SHORT_SWIPE_PX, SLANTED_START_PX);
-      assert.equal(await assertOnePartFillsWindow(tab, "Wisch, der 3 px seitlich beginnt"), "Tarife");
-    }));
+  for (const sideways of [SLANTED_START_PX, SIDEWAYS_START_PX]) {
+    test(`Beginnt ein Wisch nach oben ${sideways} px seitlich, führt er wie ein gerader Wisch genau einen Abschnitt weiter`, () =>
+      onPhone(PHONE, async (tab) => {
+        await scrollToSection(tab, "schutz");
+        await swipeWithEveryMoveReported(tab, SHORT_SWIPE_PX, sideways);
+        assert.equal(await assertOnePartFillsWindow(tab, `Wisch, der ${sideways} px seitlich beginnt`), "Tarife");
+      }));
+  }
 
-  test("Wischt man nach geraden Wischen erst deutlich zur Seite und dann nach oben, füllt danach trotzdem genau ein Abschnitt das Fenster", () =>
+  test("Wischt man nach geraden Wischen erst deutlich zur Seite und dann nach oben, führt auch das genau einen Abschnitt weiter", () =>
     onPhone(PHONE, async (tab) => {
       await scrollToSection(tab, "loslegen");
       await swipeAndLetGo(tab, SHORT_SWIPE_PX);
       assert.equal(await assertOnePartFillsWindow(tab, "Gerade gewischt"), "Schutz");
       await swipeStartingSideways(tab, SHORT_SWIPE_PX, SIDEWAYS_START_PX);
-      await assertOnePartFillsWindow(tab, "Erst 40 px zur Seite, dann nach oben gewischt");
+      assert.equal(await assertOnePartFillsWindow(tab, "Erst 40 px zur Seite, dann nach oben gewischt"), "Tarife");
     }));
 
   test("Auch auf dem Startbildschirm rastet die Seite ein: Ein langer Wisch führt in die Geschichte", () =>

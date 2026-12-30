@@ -35,9 +35,9 @@ function vorabProbe(probe) {
   const ohneVorladen = `--import=${pathToFileURL(spion).href}`;
   const mitVorladen = `${ohneVorladen} --import=${join(repo, "tools/vorab-laden.mjs")}`;
 
-  async function starte(skript, nodeOptionen) {
+  async function starte(skript, nodeOptionen, umgebung = {}) {
     rmSync(protokoll, { force: true });
-    const lauf = await skriptLauf(skript, [process.execPath, skript], { cwd: repo, env: saubereUmgebung({ NODE_OPTIONS: nodeOptionen }) });
+    const lauf = await skriptLauf(skript, [process.execPath, skript], { cwd: repo, env: saubereUmgebung({ ...umgebung, NODE_OPTIONS: nodeOptionen }) });
     if (lauf.status !== 0) throw new Error(`${skript} endet mit ${lauf.status}, Ausgabe:\n${lauf.ausgabe}`);
     return { ergebnis: JSON.parse(lauf.stdout), vonNode: vonNodeUmgewandelt(protokoll) };
   }
@@ -54,8 +54,8 @@ function vorabProbe(probe) {
     ohneVorladen,
     mitVorladen,
     vorabUmwandeln,
-    starteOhneVorladen: (skript) => starte(skript, ohneVorladen),
-    starteMitVorladen: (skript) => starte(skript, mitVorladen),
+    starteOhneVorladen: (skript, umgebung) => starte(skript, ohneVorladen, umgebung),
+    starteMitVorladen: (skript, umgebung) => starte(skript, mitVorladen, umgebung),
   };
 }
 

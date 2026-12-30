@@ -11,15 +11,10 @@ function gehoertAnderen(ereignis) {
   return ereignis.defaultPrevented || (window.visualViewport?.scale ?? 1) > 1 || rolltSelbst(ereignis.target);
 }
 
-function haltDenBrowserZurueck(ereignis) {
-  if (ereignis.cancelable) ereignis.preventDefault();
-}
-
 export function richtungDesFingers({ quer, hoch, rolltQuer: reiheRollt = false }) {
   if (hoch >= quer) return "hoch";
   if (reiheRollt) return "quer";
-  if (quer < QUER_AB_PX) return "offen";
-  return quer > FLACHER_ALS * hoch ? "quer" : "hoch";
+  return quer >= QUER_AB_PX && quer <= FLACHER_ALS * hoch ? "hoch" : "offen";
 }
 
 export function zielNachDemLoslassen({ weg, tempo, hoehe }) {
@@ -67,8 +62,8 @@ export function lassMitFingerWischen(seite) {
     if (hoch === 0 && quer === 0) return;
     if (gehoertAnderen(ereignis)) return (finger.art = "fremd");
     const richtung = richtungDesFingers({ quer, hoch: Math.abs(hoch), rolltQuer: rolltQuer(target) });
-    if (richtung === "quer") return gibDemBrowser();
-    if (richtung === "offen") return haltDenBrowserZurueck(ereignis);
+    if (richtung === "quer" || (richtung === "offen" && !ereignis.cancelable)) return gibDemBrowser();
+    if (richtung === "offen") return ereignis.preventDefault();
     finger.grenzen = seite.uebernimm(Math.sign(hoch));
     finger.art = finger.grenzen ? "fuehrt" : "fremd";
   };
