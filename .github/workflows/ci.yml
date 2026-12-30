@@ -436,7 +436,7 @@ jobs:
         if: github.event_name == 'pull_request' && !inputs.hermes_ref
         run: git diff --quiet HEAD^1 -- src || echo "geaendert=ja" >> "$GITHUB_OUTPUT"
 
-      - name: TypeScript vorab umwandeln
+      - name: TypeScript und Widgets vorab umwandeln
         if: ${{ !inputs.hermes_ref }}
         run: node tools/vorab-bauen.mjs
 
