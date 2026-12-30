@@ -192,7 +192,7 @@ test("Ansturm im Nachbau: fehlt bei Hermes eine Datei unter /_astro/, endet der 
   assert.ok(!existsSync(lastBegann), "der Lasttreiber startet nicht");
 });
 
-test("Ansturm im Nachbau: lässt sich nach der Messung ein Container nicht entfernen, endet das Programm rot, und das Ergebnis bleibt erhalten", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Ansturm im Nachbau: lässt sich nach der Messung ein Container nicht entfernen, endet das Programm rot, und nur der Bericht nennt noch Zahlen und Grund", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (ohneDocker(t)) return;
   const ergebnisse = neuerTempOrdner();
   const zusammenfassung = join(neuerTempOrdner(), "zusammenfassung.md");
@@ -201,9 +201,10 @@ test("Ansturm im Nachbau: lässt sich nach der Messung ein Container nicht entfe
   const lauf = await nachbauBisZumEnde(t, ["--kaeufer", "1", "--website", erfundeneWebsite(), "--ergebnisse", ergebnisse, "--", ...k6Befehl], { pfad, programm: PROGRAMM, umgebung: { GITHUB_STEP_SUMMARY: zusammenfassung } });
   assert.notEqual(lauf.status, 0, `ein gescheiterter Abbau ist kein Erfolg:\n${lauf.ausgabe}`);
   assert.match(lauf.ausgabe, /Container lässt sich nicht entfernen/, "die Meldung nennt den Grund von Docker");
-  const datei = join(ergebnisse, "ergebnis.json");
-  assert.ok(existsSync(datei), `ergebnis.json fehlt nach der fertigen Messung:\n${lauf.ausgabe}`);
-  assert.equal(JSON.parse(readFileSync(datei, "utf8")).angekommen, 1);
+  assert.ok(!existsSync(join(ergebnisse, "ergebnis.json")), "ergebnis.json gibt es nur, wenn der ganze Durchgang gelungen ist");
+  const bericht = gelesen(join(ergebnisse, "bericht.md"));
+  assert.match(bericht, /1 von 1 Käufern kamen angemeldet in ihrem Konto an/);
+  assert.match(bericht.trimEnd().split("\n").at(-1), /^Die Messung ist fertig, danach ist der Lauf gescheitert\. .*Container lässt sich nicht entfernen/, "die letzte Zeile des Berichts nennt den Grund");
   assert.match(gelesen(zusammenfassung), /1 von 1 /, "auch die Seite des Laufs zeigt das Ergebnis");
 });
 

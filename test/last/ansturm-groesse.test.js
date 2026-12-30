@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { groesseAusPlan } from "../../scripts/last/produktionsgroesse.mjs";
-import { fahreAblauf, VON_HAND } from "../helpers/lasttest-reihe.js";
+import { fahreAblauf, ladeLasttest, nachbauNachts, VON_HAND, zusammenfassungDesAnsturms } from "../helpers/lasttest-reihe.js";
 import { PRODUKTION_IN_RENDER_GROESSE, produktionsDatenbank, produktionsDienst } from "./produktion-soll.js";
 
 for (const [plan, erwartet] of [
@@ -54,7 +54,12 @@ for (const [fall, beiRender, grund] of [
   });
 }
 
+test("Ansturm in der Nacht: gibt Render den Server nicht heraus, startet kein Durchgang und keine Zusammenfassung, der Vergleich läuft trotzdem", async () => {
+  const { jobs, ergebnisse } = await nachbauNachts({ produktion: { ...GELESEN, dienst: GESTOERT } });
+  assert.deepEqual({ jobs, groesse: ergebnisse.groesse.result }, { jobs: ["vergleich", "groesse"], groesse: "failure" });
+});
+
 test("Ansturm von Hand: antwortet die Produktion gerade nicht auf /healthz, misst er trotzdem, denn für die Größe genügt Render", async () => {
   const { jobs } = await fahreAblauf(VON_HAND("ansturm"), { produktion: { ...GELESEN, healthz: "keine Antwort" } });
-  assert.deepEqual(jobs, ["groesse", "ansturm"]);
+  assert.deepEqual(jobs, ["groesse", "ansturm", zusammenfassungDesAnsturms(ladeLasttest()).name]);
 });

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { delimiter, join, resolve } from "node:path";
+import { delimiter, join, relative, resolve } from "node:path";
 import { test } from "node:test";
 
 import { neuerTempOrdner } from "../gemeinsam/temp-ordner.mjs";
@@ -21,7 +21,7 @@ const NACHT_ENDET_UTC = 5;
 
 const nutztAktion = (name) => ({ uses }) => uses?.startsWith(`actions/${name}@`);
 const ladeAblauf = () => workflow("lasttest.yml");
-const kontext = (inputs, temp = "/tmp") => ({ github: { event_name: "workflow_dispatch", sha: "kopf", ref: "refs/heads/master", repository: "sundartha/hermes", event: { inputs } }, inputs, runner: { temp } });
+const kontext = (inputs, temp = "/tmp") => ({ matrix: { durchgang: 3 }, github: { event_name: "workflow_dispatch", sha: "kopf", ref: "refs/heads/master", repository: "sundartha/hermes", event: { inputs } }, inputs, runner: { temp } });
 const nachts = (temp) => ({ github: EREIGNISSE.schedule, runner: { temp } });
 const BESTAENDE = ["ohne", "S1", "S2", "S3", "S1:S2", "S1:S3", "S2:S3"];
 const VON_HAND = { was: "vergleich", alt: "", neu: "" };
@@ -146,14 +146,22 @@ test("Ansturm von Hand: gemessen wird die Größe, die Render für die Produktio
   assert.deepEqual(JSON.parse(angaben[0].replace("--groesse=", "")), { server: { anzahl: 2, cpu: 0.5, speicherMb: 512 }, datenbank: { cpu: 0.1, speicherMb: 256 } });
 });
 
+test("Ansturm in der Nacht: jeder Durchgang schickt 1000 Käufer durch einen Nachbau in der Größe, die Render für die Produktion meldet", async () => {
+  const { lage, ergebnisse } = await reihenlage.nachbauNachts();
+  const lageBei = (temp) => ({ ...lage, matrix: { durchgang: 3 }, needs: ergebnisse, runner: { temp } });
+  const { argumente } = await startAufruf({}, { gesucht: ANSTURM, lageBei });
+  assert.ok(argumente.includes("--kaeufer=1000"), JSON.stringify(argumente));
+  assert.ok(argumente.includes(`--groesse=${JSON.stringify({ server: { anzahl: 2, cpu: 0.5, speicherMb: 512 }, datenbank: { cpu: 0.1, speicherMb: 256 } })}`), JSON.stringify(argumente));
+});
+
 for (const [ausgang, status] of Object.entries({ grün: GRUEN, rot: ROT })) {
-  test(`Ansturm: endet er ${ausgang}, liegt sein Ergebnisordner als Artefakt lasttest-ansturm am Lauf`, async () => {
+  test(`Ansturm: endet Durchgang 3 ${ausgang}, liegt sein Ergebnisordner als eigenes Artefakt lasttest-ansturm-durchgang-3 am Lauf`, async () => {
     const aufruf = await startAufruf(ANSTURM_VON_HAND, { gesucht: ANSTURM });
     const ablage = laufendeSchritte(aufruf.job, aufruf.lage, status).filter(nutztAktion("upload-artifact"));
-    assert.deepEqual(ablage.map((schritt) => schritt.with.name), ["lasttest-ansturm"]);
+    assert.deepEqual(ablage.map((schritt) => textMitAusdruecken(schritt.with.name, aufruf.lage)), ["lasttest-ansturm-durchgang-3"]);
     const [{ with: angaben }] = ablage;
-    const abgelegt = textMitAusdruecken(angaben.path, aufruf.lage).trim();
-    assert.equal(resolve(aufruf.ordner, abgelegt), ergebnisordner(aufruf));
+    const abgelegt = resolve(aufruf.ordner, textMitAusdruecken(angaben.path, aufruf.lage).trim());
+    assert.doesNotMatch(relative(abgelegt, ergebnisordner(aufruf)), /^\.\./, `${abgelegt} enthält den Ergebnisordner ${ergebnisordner(aufruf)}`);
   });
 }
 
