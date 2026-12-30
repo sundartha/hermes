@@ -575,12 +575,12 @@ test("Neukunde H1: meldet get_call_status schon einen Endstatus, entfaellt das W
   assert.equal(zaehler("anrufe_beendet"), 1);
 });
 
-test("Neukunde H1: ohne done wartet der Kunde hoechstens 90 s seit place_call auf Ereignisse und holt dann das Ergebnis", (t) => {
+test("Neukunde H1: ohne done wartet der Kunde 90 s seit place_call auf Ereignisse und holt dann das Ergebnis", (t) => {
   const ereignisse = [{ event: "none", event_id: null, questions: [] }];
   const ergebnis = anrufErgebnis({ zusammenfassung: null, offen: true, reached: null });
-  const { stand, zaehler } = laufeKunde(t, { welt: { ereignisse, ereignisDauerMs: LANGES_WARTEN_MS, ergebnis } });
+  const { stand, zaehler } = laufeKunde(t, { welt: { ereignisse, ereignisDauerMs: 10_000, ergebnis } });
   const warten = werkzeugNamen(stand).filter((name) => name === "await_call_event").length;
-  assert.ok(warten >= 1 && warten <= Math.ceil(ANRUF_FRIST_MS / LANGES_WARTEN_MS), `das Warten endet nach 90 s, await_call_event lief ${warten} Mal`);
+  assert.equal(warten, 9, "nach 3 s Klingeln beginnt alle 10 s ein Aufruf von await_call_event, der neunte nach 83 s, nach 93 s keiner mehr");
   assert.equal(werkzeugNamen(stand).at(-1), "get_call_result");
   assert.equal(zaehler("anrufe_beendet"), 0, "ein nicht abgeschlossener Anruf zaehlt nicht als beendet");
 });

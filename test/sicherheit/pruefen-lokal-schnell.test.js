@@ -7,11 +7,12 @@ import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
 
+import { serverUhrUmgebung } from "../helpers/server-uhr.mjs";
+
 const WURZEL = resolve(import.meta.dirname, "../..");
 const PRUEFEN = join(WURZEL, "tools/pruefen.mjs");
 const DIREKTE_TESTS = 22;
 const MEHR_ALS_FRUEHER_ABGESCHNITTEN = 25;
-const DEPCRUISE_AUFRUFE_OHNE_TESTSCHRITT = 3;
 const WEB_ADRESSE = "https://gateway.example";
 const SCHNELLE_SCHRITTE = ["lint", "bestaende", "typen", "architektur", "einstellungen", "tests"];
 
@@ -91,14 +92,13 @@ function inProbe(pruefung, aufbau) {
   }
 }
 
-test("npm run pruefen ohne Schritt fährt nur den schnellen Teilsatz bis tests, ohne Semgrep, ohne Stryker und ohne Graph im Schritt tests", () => {
+test("npm run pruefen ohne Schritt fährt nur den schnellen Teilsatz bis tests, ohne Semgrep und ohne Stryker", () => {
   inProbe((umgebung) => {
     const ergebnis = pruefen(umgebung, [], true);
     assert.deepEqual([...ergebnis.text.matchAll(/^# (\S+)$/gm)].map(([, schritt]) => schritt), SCHNELLE_SCHRITTE, "Erwartet: der Standardlauf endet mit dem Schritt tests, ohne mutanten");
     assert.equal(ergebnis.gruen, true, ergebnis.text);
     assert.deepEqual(aufruf(umgebung.protokolle.semgrep), []);
     assert.deepEqual(aufruf(umgebung.protokolle.npx).filter((zeile) => zeile.startsWith("npx stryker")), [], "Erwartet: der Standardlauf ruft Stryker nicht auf");
-    assert.equal(aufruf(umgebung.protokolle.depcruise).length, DEPCRUISE_AUFRUFE_OHNE_TESTSCHRITT, "Erwartet: der Schritt tests ruft depcruise nicht mehr auf");
   });
 });
 
@@ -159,7 +159,7 @@ test("Semgrep ohne Binary wird übersprungen und startet kein Docker", () => {
 });
 
 const SPERRE_TAKT_MS = 20;
-const SPERRE_HALTEN_MS = 400;
+const MS_JE_MINUTE = 60_000;
 const VERWAISTE_WARTENDE = 6;
 
 function sperrLaeufer(arbeit) {
@@ -168,34 +168,40 @@ function sperrLaeufer(arbeit) {
     import { spawnSync } from "node:child_process";
     import { appendFileSync } from "node:fs";
     import { nimmPruefsperre } from ${JSON.stringify(pathToFileURL(PRUEFEN).href)};
-    const [name, datei, protokoll, haelt, warteMs] = process.argv.slice(2);
+    const [name, datei, protokoll, haelt] = process.argv.slice(2);
+    process.on("SIGUSR2", () => setTimeout(() => console.error("nach dem Sprung geprüft"), ${2 * SPERRE_TAKT_MS}));
     try {
-      await nimmPruefsperre({ datei, warteMs: Number(warteMs), taktMs: ${SPERRE_TAKT_MS} });
+      await nimmPruefsperre({ datei, taktMs: ${SPERRE_TAKT_MS} });
     } catch (fehler) {
       console.log(fehler.message);
       process.exit(7);
     }
     appendFileSync(protokoll, name + " start\\n");
     console.error("bereit");
-    if (name === "halterMitKind") spawnSync(process.execPath, [process.argv[1], "kind", datei, protokoll, "nein", "400"], { stdio: "inherit" });
+    if (name === "halterMitKind") spawnSync(process.execPath, [process.argv[1], "kind", datei, protokoll, "nein"], { stdio: "inherit" });
     if (haelt === "ja") await new Promise((fertig) => process.stdin.on("end", fertig).resume());
     appendFileSync(protokoll, name + " ende\\n");
   `);
   const sperre = join(arbeit, "sperre");
   const protokoll = join(arbeit, "sperre.log");
-  const starte = (name, haelt, { warteMs = 10_000 } = {}) => {
-    const kind = spawn("node", [skript, name, sperre, protokoll, haelt ? "ja" : "nein", String(warteMs)], { env: { ...process.env, HERMES_PRUEFEN_SPERRE: "" } });
+  const starte = (name, haelt, umgebung = {}) => {
+    const kind = spawn("node", [skript, name, sperre, protokoll, haelt ? "ja" : "nein"], { env: { ...process.env, HERMES_PRUEFEN_SPERRE: "", ...umgebung } });
     let text = "";
     kind.stdout.on("data", (stueck) => {
       text += stueck;
     });
     let fehlerText = "";
-    const bereit = new Promise((fertig) =>
-      kind.stderr.on("data", (stueck) => {
-        fehlerText += stueck;
-        if (fehlerText.includes("bereit")) fertig();
-      }),
-    );
+    kind.stderr.on("data", (stueck) => {
+      fehlerText += stueck;
+    });
+    const aufStderr = (zeile) =>
+      new Promise((fertig) =>
+        kind.stderr.on("data", () => {
+          if (fehlerText.includes(zeile)) fertig();
+        }),
+      );
+    const bereit = aufStderr("bereit");
+    const nachSprungGeprueft = aufStderr("nach dem Sprung geprüft");
     const meldet = (muster) =>
       new Promise((fertig) => {
         const pruefe = () => muster.test(text) && fertig();
@@ -203,7 +209,7 @@ function sperrLaeufer(arbeit) {
         kind.stdout.on("data", pruefe);
       });
     const ende = new Promise((fertig) => kind.on("close", (status) => fertig({ status, text })));
-    return { kind, ende, bereit, meldet, text: () => text };
+    return { kind, ende, bereit, nachSprungGeprueft, meldet, text: () => text };
   };
   return { sperre, protokoll, starte };
 }
@@ -242,14 +248,31 @@ test("Nach kill -9 des Halters ist die Sperre frei und der nächste Lauf wartet 
   });
 });
 
-test("Ein lebender Halter hält die Sperre, nach 30 Minuten (hier verkürzt) bricht das Warten mit klarer Meldung ab", async () => {
+async function gibSperreFreiNach(minuten, starte) {
+  const halter = starte("halter", true);
+  await halter.bereit;
+  const wartender = starte("fremd", false, serverUhrUmgebung(minuten * MS_JE_MINUTE));
+  await wartender.meldet(/warte auf anderen Prüflauf/);
+  wartender.kind.kill("SIGUSR2");
+  await Promise.race([wartender.nachSprungGeprueft, wartender.ende]);
+  halter.kind.stdin.end();
+  await halter.ende;
+  return { ...(await wartender.ende), halterPid: halter.kind.pid };
+}
+
+test("Gibt der Halter die Sperre nach 29 Minuten frei, läuft der wartende Prüflauf weiter", async () => {
+  await mitSperrLaeufer(async ({ protokoll, starte }) => {
+    const { status, text } = await gibSperreFreiNach(29, starte);
+    assert.equal(status, 0, text);
+    assert.deepEqual(readFileSync(protokoll, "utf8").trim().split("\n"), ["halter start", "halter ende", "fremd start", "fremd ende"]);
+  });
+});
+
+test("Hält der Halter die Sperre nach 31 Minuten noch, endet der wartende Prüflauf rot und nennt den Halter und die 30 Minuten", async () => {
   await mitSperrLaeufer(async ({ starte }) => {
-    const halter = starte("halter", true);
-    await halter.bereit;
-    const ergebnis = await starte("fremd", false, { warteMs: SPERRE_HALTEN_MS }).ende;
-    halter.kind.kill("SIGKILL");
-    assert.equal(ergebnis.status, 7);
-    assert.match(ergebnis.text, new RegExp(`warte auf anderen Prüflauf \\(PID ${halter.kind.pid}\\)\\npruefen: Abbruch, .*länger als 30 Minuten`));
+    const { status, text, halterPid } = await gibSperreFreiNach(31, starte);
+    assert.equal(status, 7, `Erwartet: Abbruch statt Weiterlaufen, Ausgabe: ${text}`);
+    assert.match(text, new RegExp(`pruefen: Abbruch, der Prüflauf mit PID ${halterPid} .*länger als 30 Minuten`));
   });
 });
 

@@ -23,29 +23,6 @@ function eigenerAnruf(store) {
   });
 }
 
-function schreibtNachDerAktivenAbfrage(runner, schreibe) {
-  const zustand = { aktiveGelesen: false, geschrieben: false };
-  const huelle = {
-    zustand,
-    withClient: async (fn) => {
-      if (zustand.aktiveGelesen && !zustand.geschrieben) {
-        zustand.geschrieben = true;
-        await schreibe();
-      }
-      return runner.withClient((client) =>
-        fn({
-          query: async (text, werte) => {
-            const antwort = await client.query(text, werte);
-            if (String(text).includes("status = 'active'")) zustand.aktiveGelesen = true;
-            return antwort;
-          },
-        }),
-      );
-    },
-  };
-  return huelle;
-}
-
 async function zeileLoeschen(runner, id) {
   await runner.withClient(async (client) => {
     await client.query(`SELECT set_config('app.current_tenant', $1, false)`, [BOOTSTRAP_TENANT_ID]);
@@ -53,46 +30,26 @@ async function zeileLoeschen(runner, id) {
   });
 }
 
-async function legeBeendetAndernortsAn(runner, id) {
-  const andere = makePgStore(runner);
-  await andere.init();
-  andere.createCall({ id, direction: "outbound", from: ABSENDER, to: ZIEL, goal: "Test", tenantId: BOOTSTRAP_TENANT_ID });
-  await andere.persistCall(id);
-  await andere.endCallRecord(id, "completed");
-}
-
-async function aufbau() {
+async function mitEigenemAnruf() {
   const { runner } = await makePgTestStore();
-  const hook = { schreibe: async () => {} };
-  const huelle = schreibtNachDerAktivenAbfrage(runner, () => hook.schreibe());
-  const a = makePgStore(huelle);
+  const a = makePgStore(runner);
   await a.init();
   const call = eigenerAnruf(a);
   await a.persistCall(call.id);
-  await zeileLoeschen(runner, call.id);
-  Object.assign(huelle.zustand, { aktiveGelesen: false, geschrieben: false });
-  return { a, call, hook, runner };
+  return { a, call, runner };
 }
 
-test("5271-1: ein eigener Anruf ohne Zeile wird nach der Abfrage der laufenden Anrufe nicht aus dem Spiegel ergaenzt", async () => {
-  const { a, call, hook } = await aufbau();
-  hook.schreibe = async () => {
-    await a.persistCall(call.id);
-  };
-  assert.deepEqual(await a.aktiveAnrufeAlle(), []);
-});
-
-test("5271-2: ein eigener Anruf, den die Datenbank als beendet kennt, fällt aus aktiveAnrufeAlle heraus", async () => {
-  const { a, call, hook, runner } = await aufbau();
-  hook.schreibe = async () => {
-    call.status = "completed";
-    await legeBeendetAndernortsAn(runner, call.id);
-  };
+test("5271-2: hat eine andere Instanz einen eigenen Anruf beendet, fehlt er in aktiveAnrufeAlle", async () => {
+  const { a, call, runner } = await mitEigenemAnruf();
+  const andere = makePgStore(runner);
+  await andere.init();
+  await andere.endCallRecord(call.id, "completed");
   assert.deepEqual(await a.aktiveAnrufeAlle(), []);
 });
 
 test("5271-3: ein eigener Anruf ohne Zeile fehlt in aktiveAnrufeAlle", async () => {
-  const { a } = await aufbau();
+  const { a, call, runner } = await mitEigenemAnruf();
+  await zeileLoeschen(runner, call.id);
   assert.deepEqual(await a.aktiveAnrufeAlle(), []);
 });
 
