@@ -392,6 +392,7 @@ function rufeAn(kunde, { email, token }, ziel) {
   const argumente = { to: ziel, objective: AUFTRAG, language: SPRACHE, opening_sentence: AUFTRAG };
   const { ergebnis: angelegt, offen } = hilfen.werkzeugAntwort({ ...zugang, route: "route_place_call", name: "place_call", argumente });
   if (angelegt || offen) meldeBeleg(kunde, { richtung: AUSGEHEND, beginn, kunde: email, angenommen: Boolean(angelegt) });
+  if (offen) hilfen.unklarGestartet.add(1);
   if (!angelegt) return false;
   meldeKunden(kunde, { kunde: email, anruf: angelegt.call_id });
   hilfen.gestartet.add(1);
@@ -454,7 +455,9 @@ function lasseAnrufen(kunde, { email, token, nummer }, von) {
   const beginn = Date.now();
   const antwort = sendeAnErsatz(kunde, { route: "route_eingehend", pfad: "/ersatz/eingehend", werte: { from: von, to: nummer } });
   const angenommen = antwort.status === HTTP_OK;
-  if (angenommen || ausgangOffen(antwort.status)) meldeBeleg(kunde, { richtung: EINGEHEND, beginn, kunde: email, angenommen });
+  const offen = ausgangOffen(antwort.status);
+  if (offen) hilfen.unklarGestartet.add(1);
+  if (angenommen || offen) meldeBeleg(kunde, { richtung: EINGEHEND, beginn, kunde: email, angenommen });
   if (!angenommen) {
     fehler(kunde, "route_eingehend", `HTTP ${antwort.status}`);
     return false;

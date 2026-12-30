@@ -15,6 +15,7 @@ import { laufeMitDateien } from "./lauf.mjs";
 import { bewerteLauf } from "./schwellen.mjs";
 import { fensterSeit } from "./metrik.mjs";
 import { mitRessourcen, ressourcenTabelle } from "./ressourcen.mjs";
+import { fasseSkalierenZusammen, laufeSkalieren } from "./skalieren.mjs";
 import { fasseZusammen, laufeStufen, stufeDerErstenGrenze } from "./stress.mjs";
 import { leseStagingStand } from "./umgebungsstand.mjs";
 import { leseErsatzStatus, leseVorabKontext, mitDatenbankAbhilfe, pruefeVoraussetzungen, sendeErsatzWerte } from "./vorab.mjs";
@@ -110,6 +111,7 @@ export async function fuehreStagingLastlaufAus({
       if (art === ART_STRESS) {
         return laufeStufen({ fuehreAus: messeAus, k6Befehl, konfiguration, jetztMs });
       }
+      if (konfiguration.skalieren) return laufeSkalieren({ fuehreAus: messeAus, k6Befehl, konfiguration, jetztMs, render, uhr });
       const lastlauf = () => messeAus(k6Befehl, { ...konfiguration, grenzwerte, aufrufkennung: `${jetztMs()}-${KURZLAUF_STUFE}` });
       if (plan !== undefined) {
         const { ergebnis, wechsel } = await mitInstanzwechseln(lastlauf, { plan, render, uhr, abfrage, basis, commit: werte.commit });
@@ -138,8 +140,8 @@ function zeilenJeFrage({ q9, q10 }, fragen) {
 }
 
 function ressourcenBericht(lauf) {
-  const { ergebnis, kurve } = lauf;
-  const stufe = kurve === undefined ? undefined : stufeDerErstenGrenze(lauf);
+  const { ergebnis, kurve, letzteStufe } = lauf;
+  const stufe = kurve === undefined ? letzteStufe : stufeDerErstenGrenze(lauf);
   const ressourcen = (stufe ?? ergebnis).ressourcen;
   if (ressourcen === undefined) return undefined;
   const ueberschrift = stufe === undefined ? "## Ressourcen" : `## Ressourcen in Stufe ${stufe.anrufeJeMinute} (Anrufe je Minute)`;
@@ -147,10 +149,11 @@ function ressourcenBericht(lauf) {
 }
 
 function baueZusammenfassung(lauf) {
-  const { ergebnis, fragen, kurve, grenzBericht, aufraeumBericht } = lauf;
+  const { ergebnis, fragen, kurve, letzteStufe, grenzBericht, aufraeumBericht } = lauf;
   return [
     ergebnis.gueltig === false ? `Ergebnis ungültig: ${ergebnis.grund}` : undefined,
     kurve === undefined ? undefined : `## Kapazitätskurve\n\n${fasseZusammen(lauf)}`,
+    letzteStufe === undefined ? undefined : `## Skalieren\n\n${fasseSkalierenZusammen(lauf)}`,
     fragen === undefined ? undefined : zeilenJeFrage(ergebnis, fragen),
     grenzBericht,
     aufraeumBericht,
