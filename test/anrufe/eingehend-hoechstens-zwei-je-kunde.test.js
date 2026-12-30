@@ -5,7 +5,7 @@ import { e164Endung } from "../../src/begriffe/inbound-path-decision.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { OTLP_MESSWERTE_TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
-import { startEmpfaenger } from "../gemeinsam/otlp-empfaenger.js";
+import { exporteAbJetzt, startEmpfaenger } from "../gemeinsam/otlp-empfaenger.js";
 import { vorspannMandantenUmgebung, vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 import { initBindungsKoerper } from "../_iel-inbound-harness.js";
@@ -226,9 +226,8 @@ test("Meldet Telnyx das Ende des abgewiesenen Anrufs, antwortet Hermes 200 und e
 
 const metrikenVon = (export_) => export_.resourceMetrics.flatMap((r) => r.scopeMetrics).flatMap((s) => s.metrics);
 
-function zaehlerstand(name, merkmal) {
-  const { exporte } = umgebung.empfaenger;
-  const metrik = metrikenVon(exporte.at(-1)).find((eintrag) => eintrag.name === name);
+function zaehlerstand(export_, name, merkmal) {
+  const metrik = metrikenVon(export_).find((eintrag) => eintrag.name === name);
   const punkte = metrik?.sum.dataPoints ?? [];
   const wertVon = (punkt) => {
     const attribut = punkt.attributes.find((eintrag) => eintrag.key === merkmal);
@@ -238,10 +237,9 @@ function zaehlerstand(name, merkmal) {
 }
 
 const naechsterExport = async (t) => {
-  const { exporte, ereignisse } = umgebung.empfaenger;
-  const ab = exporte.length;
-  await umgebung.srv.warteBis(t, () => exporte.length > ab + 1, [ereignisse]);
-  return { gestartet: zaehlerstand("hermes.call.started", "direction").inbound ?? 0, abgelehnt: zaehlerstand("hermes.call.denied", "grund") };
+  const danachErfasste = exporteAbJetzt(umgebung.empfaenger);
+  const export_ = await umgebung.srv.warteBis(t, () => danachErfasste().at(0), [umgebung.empfaenger.ereignisse]);
+  return { gestartet: zaehlerstand(export_, "hermes.call.started", "direction").inbound ?? 0, abgelehnt: zaehlerstand(export_, "hermes.call.denied", "grund") };
 };
 
 test("Die Abweisung zaehlt als abgelehnt mit dem Grund gleichzeitig_eingehend und nicht als gestartet, aufgebrauchte Minuten zaehlen weiter als minutes", GRENZE, async (t) => {

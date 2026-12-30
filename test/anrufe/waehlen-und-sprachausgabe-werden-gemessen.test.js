@@ -4,7 +4,7 @@ import { after, before, test } from "node:test";
 
 import { OTLP_MESSWERTE_TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
 import { labelNamen, messungenVon } from "../gemeinsam/anbieter-messung-export.mjs";
-import { startEmpfaenger } from "../gemeinsam/otlp-empfaenger.js";
+import { exporteAbJetzt, startEmpfaenger } from "../gemeinsam/otlp-empfaenger.js";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 import { alleUhrenAnhalten, zeitVergeht } from "../helpers/test-uhr.js";
@@ -92,17 +92,14 @@ after(async () => {
 
 const warteAuf = (t, bedingung) => umgebung.srv.warteBis(t, bedingung, [anbieter.ereignisse, umgebung.empfaenger.ereignisse]);
 
-async function frischeExporte(t) {
-  const { exporte } = umgebung.empfaenger;
-  const bisher = exporte.length;
-  const VOLLSTAENDIG_NACH = 2;
-  await warteAuf(t, () => exporte.length >= bisher + VOLLSTAENDIG_NACH);
-  return exporte;
+function frischerExport(t) {
+  const danachErfasste = exporteAbJetzt(umgebung.empfaenger);
+  return warteAuf(t, () => danachErfasste().at(0));
 }
 
 async function messwerte(t) {
-  const exporte = await frischeExporte(t);
-  return { waehlen: messungenVon(exporte, WAEHLEN), sprachausgabe: messungenVon(exporte, SPRACHAUSGABE) };
+  const export_ = await frischerExport(t);
+  return { waehlen: messungenVon([export_], WAEHLEN), sprachausgabe: messungenVon([export_], SPRACHAUSGABE) };
 }
 
 function zuwachs(vorher, nachher) {
@@ -157,9 +154,8 @@ test("Startet ein Kunde einen Anruf, meldet Hermes die Dauer der Sprachausgabe b
   await warteAuf(t, () => messungenVon(empfaenger.exporte, WAEHLEN).aufrufe.ok === 2);
   assert.deepEqual((await messwerte(t)).waehlen.aufrufe, { ok: 2 }, "auch das Waehlen zum Sprachagenten zaehlt");
 
-  const exporte = await frischeExporte(t);
-  assert.deepEqual(labelNamen(exporte), { aufrufe: ["anbieter", "ergebnis", "vorgang"], dauer: ["anbieter", "vorgang"] });
-  const roh = JSON.stringify(exporte);
+  assert.deepEqual(labelNamen([await frischerExport(t)]), { aufrufe: ["anbieter", "ergebnis", "vorgang"], dauer: ["anbieter", "vorgang"] });
+  const roh = JSON.stringify(empfaenger.exporte);
   for (const verboten of [ziel, ziel.slice(1), AUFTRAG, callId]) assert.ok(!roh.includes(verboten), `steht im Export: ${verboten}`);
 });
 

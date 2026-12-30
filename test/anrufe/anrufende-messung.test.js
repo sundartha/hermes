@@ -4,7 +4,7 @@ import { after, before, test } from "node:test";
 import { isoVor } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { OTLP_MESSWERTE_TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
-import { startEmpfaenger } from "../gemeinsam/otlp-empfaenger.js";
+import { exporteAbJetzt, startEmpfaenger } from "../gemeinsam/otlp-empfaenger.js";
 import { fuegeBestandszeileEin } from "../gemeinsam/pglite-bestand.js";
 import { TELNYX_TEST_SIGNATURE_HEADERS, seedState, seedWithTelnyxNumber } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
@@ -12,7 +12,6 @@ import { neueAnrufNummer } from "./el-bein-attrappe.js";
 
 const GRENZE = { timeout: 120_000 };
 const HTTP_OK = 200;
-const NS_JE_MS = 1_000_000;
 const MS_JE_S = 1000;
 const RUNDUNG_S = 0.001;
 const GEWAEHLT_VOR_S = 100;
@@ -57,12 +56,11 @@ after(async () => {
 const metrikenIn = (export_) => export_.resourceMetrics.flatMap((r) => r.scopeMetrics).flatMap((s) => s.metrics);
 const punkteVon = (metrik) => (metrik.sum ?? metrik.histogram ?? metrik.gauge).dataPoints;
 const merkmaleVon = (punkt) => Object.fromEntries(punkt.attributes.map((a) => [a.key, a.value.stringValue]));
-const gemessenUmMs = (export_) => Math.max(...metrikenIn(export_).flatMap(punkteVon).map((p) => Number(p.timeUnixNano) / NS_JE_MS));
 
 async function exportAbJetzt(t) {
   const { srv, empfaenger } = umgebung;
-  const jetztMs = Date.parse(isoVor(0));
-  return srv.warteBis(t, () => empfaenger.exporte.find((e) => gemessenUmMs(e) > jetztMs), [empfaenger.ereignisse]);
+  const danachErfasste = exporteAbJetzt(empfaenger);
+  return srv.warteBis(t, () => danachErfasste().at(0), [empfaenger.ereignisse]);
 }
 
 function reihen(export_, name) {

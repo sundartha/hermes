@@ -7,7 +7,7 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { halteDatenbankAn, stoereDatenbank, sucheUeberAlleKunden } from "../gemeinsam/datenbank-stoerung.js";
 import { OTLP_MESSWERTE_TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
-import { metrikenVon, startEmpfaenger } from "../gemeinsam/otlp-empfaenger.js";
+import { exporteAbJetzt, metrikenVon, startEmpfaenger } from "../gemeinsam/otlp-empfaenger.js";
 import { vorspannMandantenUmgebung, vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
 import { EL_INBOUND_ACCESS_BOOT_ENV, postTelnyxIncoming, seedState } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
@@ -97,10 +97,9 @@ async function anruflisteVon({ id }) {
 }
 
 async function abgelehnteAnrufe(t) {
-  const { exporte, ereignisse } = umgebung.empfaenger;
-  const ab = exporte.length;
-  await umgebung.srv.warteBis(t, () => exporte.length > ab + 1, [ereignisse]);
-  const zaehler = metrikenVon(exporte.at(-1)).find(({ name }) => name === "hermes.call.denied");
+  const danachErfasste = exporteAbJetzt(umgebung.empfaenger);
+  const export_ = await umgebung.srv.warteBis(t, () => danachErfasste().at(0), [umgebung.empfaenger.ereignisse]);
+  const zaehler = metrikenVon(export_).find(({ name }) => name === "hermes.call.denied");
   const punkte = zaehler?.sum.dataPoints ?? [];
   return Object.fromEntries(
     punkte.map(({ attributes, asInt, asDouble }) => [attributes.find(({ key }) => key === "grund").value.stringValue, Number(asInt ?? asDouble)]),
