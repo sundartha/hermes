@@ -7,6 +7,7 @@ const aufnahme = (clip) => aufnahmen[getLang()][clip];
 export function neueStimmen(taste, { beimAnstellen }) {
   let an = false;
   let selbstGewaehlt = false;
+  let abgestellt = false;
   let spricht = null;
   const klang = einKlangFuerDieGanzeSeite();
 
@@ -40,6 +41,7 @@ export function neueStimmen(taste, { beimAnstellen }) {
   const stelleAn = () => {
     if (an) return;
     selbstGewaehlt = true;
+    abgestellt = false;
     schalte(true);
     const [erste] = Object.values(aufnahmen[getLang()]);
     entsperreInDerGesteDesBesuchers(erste.datei).then(() => spricht || klang.pause(), () => {});
@@ -49,6 +51,7 @@ export function neueStimmen(taste, { beimAnstellen }) {
   taste.addEventListener("click", () => {
     if (!an) return stelleAn();
     selbstGewaehlt = true;
+    abgestellt = true;
     schalte(false);
     schweig();
   });
@@ -57,5 +60,5 @@ export function neueStimmen(taste, { beimAnstellen }) {
     if (!selbstGewaehlt && detail !== an) schalte(detail);
   });
 
-  return { dauerMs: (clip) => aufnahme(clip).dauerMs, schweig, sprich, stelleAn, spricht: () => spricht !== null };
+  return { dauerMs: (clip) => aufnahme(clip).dauerMs, schweig, sprich, stelleAnWennGewuenscht: () => abgestellt || stelleAn(), spricht: () => spricht !== null };
 }
