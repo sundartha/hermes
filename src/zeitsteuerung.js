@@ -3,7 +3,7 @@ import { meldeMinutenverbrauchFehler } from "./billing/eingang.ts";
 import { PREISLISTE_TAKT_MS } from "./billing/preisliste-lauf.ts";
 import { NACHBUCHEN_LOG } from "./billing/sprachminute-nachbuchen.ts";
 import { starteFristenTakt as starteFristenTaktMitUhr } from "./anrufe/fristen-lauf.ts";
-import { imHintergrund, MS_PER_MINUTE, zaehleTranskriptUeberfaellig, loescheTakt, stelleLauftakt } from "./utils/eingang.ts";
+import { imHintergrund, MS_PER_HOUR, MS_PER_MINUTE, zaehleTranskriptUeberfaellig, loescheTakt, stelleLauftakt } from "./utils/eingang.ts";
 
 const MINUTES_PER_HOUR = 60;
 const RETENTION_SWEEP_INTERVAL_HOURS = 6;
@@ -30,6 +30,13 @@ export async function starteAnrufkosten(anrufkostenLauf, zeitplan) {
   await zeitplan.plane("anrufkosten", ANRUFKOSTEN_TAKT_MS, {
     lauf: () => anrufkostenLauf.sammeln(),
     beiFehler: (err) => console.error("[anrufkosten]", err.message),
+  });
+}
+
+export async function starteKundenkennzahlen(festhalten, zeitplan) {
+  await zeitplan.plane("kundenkennzahlen", MS_PER_HOUR, {
+    lauf: festhalten,
+    beiFehler: (err) => console.error("[kundenkennzahlen]", err.message),
   });
 }
 
