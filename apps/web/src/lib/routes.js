@@ -8,6 +8,9 @@ if (!GATEWAY_URL) {
   );
 }
 
+export const HOME_PATH = "/";
+export const GERMAN_HOME_PATH = "/de/";
+
 export const LOGIN_URL = `${GATEWAY_URL}/auth/login`;
 
 export const ACCOUNT_PATH = "/app";
