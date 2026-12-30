@@ -79,7 +79,9 @@ ohne die Var bricht der Build ab).
    waehlen. "Manual Deploy" nimmt die bei Render gespeicherten Werte, nicht die
    aus `render.yaml`: Zeigt der Diff aus "Einen Wert der Produktion aendern"
    eine noch nicht freigegebene Aenderung, zuerst diesen Abschnitt gehen, dann
-   ausliefern. Danach mit `/healthz` pruefen, dass die Produktion den Commit
+   ausliefern. Ausgenommen ist der Verbindungsverteiler: Ohne ihn spricht Hermes
+   direkt mit der Datenbank, er darf offen bleiben und wird nur nach
+   "Verbindungsverteiler einschalten" freigegeben. Danach mit `/healthz` pruefen, dass die Produktion den Commit
    meldet. Der gruene Lauf prueft keinen echten Anruf: Ob Anrufe
    funktionieren, sagt er nicht. Vor dem ersten Produktions-Deploy, der Stripe Tax im Checkout
    enthaelt, die Checkliste in `docs/RUNBOOK-STRIPE-LIVE.md`, Abschnitt
@@ -340,8 +342,11 @@ Dienste an. Befehle und Verhalten: https://render.com/docs/cli-reference
    - Aenderungen an `Hermes`: Welche erwartet sind und was vor der Freigabe von
      Hand einzutragen ist, steht in "Einen Wert der Produktion aendern", Schritt
      3 und 4. Jede andere nicht freigeben, sondern klaeren.
-   - Jede Aenderung an `hermes-web` oder `hermes-db`: nicht freigeben, sondern
-     klaeren.
+   - Aenderungen an `hermes-db`: Erwartet ist nur, dass der Verbindungsverteiler
+     angeht (`connectionPool: pgbouncer`). Das startet die Datenbank neu, deshalb
+     nur nach "Verbindungsverteiler einschalten" freigeben. Jede andere nicht
+     freigeben, sondern klaeren.
+   - Jede Aenderung an `hermes-web`: nicht freigeben, sondern klaeren.
 3. Nachsehen, ob es `~/.render/state/manual-env-vars/<Blueprint-ID>.json` gibt.
    Verlangt der Plan Werte von Hand, legt `create` diese Datei mit leeren Werten
    an, und `approve` uebernimmt leere Werte als leeren Text. Bei bestehenden
@@ -383,7 +388,11 @@ Gilt, sobald der Blueprint verbunden ist. Fuer die Produktion gilt
    genau dem Wert aus der Datei:
    `git diff <Commit aus /healthz der Produktion> origin/master -- render.yaml`
    Alles andere klaeren. Zeigt der Plan weniger als der Diff, ist das in Ordnung:
-   Dann steht der Wert schon bei Render.
+   Dann steht der Wert schon bei Render. Zeigt der Plan `connectionPool` oder
+   `DATABASE_POOLER_URL`, schaltet die Freigabe den Verbindungsverteiler mit ein,
+   auch wenn es um einen anderen Wert geht: nur nach "Verbindungsverteiler
+   einschalten" freigeben. Eilt der andere Wert, ihn bis dahin von Hand im
+   Render-Dashboard setzen und ausliefern.
 4. Zeigt der Diff neue Namen mit `sync: false`, vor der Freigabe bei `Hermes`
    nachsehen, ob sie gesetzt sind, und fehlende von Hand eintragen. Render
    uebernimmt solche Eintraege bei bestehenden Diensten nicht. Zeigt der Plan
@@ -405,8 +414,13 @@ Blueprint fuer `hermes-staging`, `hermes-web-staging` und `hermes-ersatz`,
 damit eine Aenderung an Staging nie im Plan der Produktion landet. Anlegen:
 `render blueprints create --name hermes-staging --path render-staging.yaml --repo https://github.com/sundartha/hermes --branch master --existing-resources adopt --auto-sync=false`
 
-Dann den Plan lesen: Zeigt er einen neuen Dienst oder irgendeine Aenderung, nicht
-freigeben, sondern klaeren. `manual-env-vars` pruefen wie in "Blueprint einmal
+Dann den Plan lesen. Erwartet sind genau zwei Aenderungen, bis der
+Verbindungsverteiler auf Staging laeuft: `connectionPool: pgbouncer` an der
+Datenbank `hermes-staging-db-last` und `DATABASE_POOLER_URL` an `hermes-staging`.
+Freigegeben werden sie nach "Verbindungsverteiler einschalten". Zeigt der Plan
+einen neuen Dienst, eine neue Datenbank oder irgendeine andere Aenderung, nicht
+freigeben, sondern klaeren: Render ordnet nach Namen zu, und eine neue Datenbank
+kostet Geld. `manual-env-vars` pruefen wie in "Blueprint einmal
 verbinden", Schritt 3, `approve` erst nach geprueftem Plan, und der Plan verfaellt nach 24
 Stunden. Schritt 4 und 5 von dort gelten fuer Staging so:
 
@@ -421,9 +435,130 @@ Stunden. Schritt 4 und 5 von dort gelten fuer Staging so:
 - Die Gruppe im Dashboard nicht von Hand wechseln: Der Ablauf „Lasttest“ stellt
   um und am Ende zurueck. Ist `staging-last` noch verknuepft, obwohl kein
   Lasttest laeuft, den Ablauf „staging“ auf `master` starten. Er stellt vor dem Bauen den Normalmodus her.
-- Vor jeder Freigabe muss der Plan ohne geaenderte Werte sein. Weicht ein Wert
+- Vor jeder Freigabe muss der Plan bis auf die zwei Aenderungen fuer den
+  Verbindungsverteiler ohne geaenderte Werte sein. Weicht ein Wert
   ab, weil er bei Render inzwischen anders steht, zuerst die Datei per Pull
   Request nachziehen.
+
+## Verbindungsverteiler einschalten
+
+Handschritt nur fuer Antonio, zuerst auf Staging, dann in der Produktion. Der
+Verbindungsverteiler (PgBouncer von Render, ohne Aufpreis) leiht jeder Transaktion
+eine Datenbankverbindung, statt dass jeder Server seine eigenen haelt. Beide
+Blueprints tragen ihn ein, aber der Merge schaltet nichts ein: Das tut erst die
+Freigabe. Quelle: https://render.com/docs/postgresql-connection-pooling
+
+**Was die Freigabe ausloest:** Render startet die Datenbank neu. Sie ist einige
+Minuten nicht erreichbar, solange funktionieren weder Anrufe noch Web noch MCP,
+und laufende Gespraeche koennen abbrechen.
+
+### Vorher klaeren
+
+- **Wartezeit:** Beim Render-Support nach `query_wait_timeout` fragen, die Doku
+  nennt den Wert nicht (Standard von PgBouncer: 120 Sekunden). So lange kann ein
+  Anrufstart haengen, wenn alle Verbindungen des Verteilers belegt sind.
+- **Zahl der Server:** Der Verteiler haelt hoechstens `max_connections` minus 10
+  Verbindungen, bei 100 also 90. Ein Server oeffnet hoechstens 20, vier also 80.
+  Beim Ausrollen laufen kurz alte und neue Server nebeneinander und zaehlen beide.
+  Bevor mehr als vier laufen, braucht das Warten auf eine Verbindung eine Grenze in
+  Hermes.
+- **Form der Adresse:** `DATABASE_URL` nennt Rechnername und Port in der ueblichen
+  Form `postgres://nutzer:kennwort@rechner:5432/datenbank`, nicht als `?host=` oder
+  `?port=`. Hermes nimmt aus `DATABASE_POOLER_URL` nur den Port, alles andere aus
+  `DATABASE_URL`. Sonst umgeht es den Verteiler oder startet nicht.
+
+### Staging
+
+1. `/healthz` von Staging meldet einen Commit, der `4e7f91e5b` (#10430) enthaelt:
+   `git merge-base --is-ancestor 4e7f91e5b <Commit>` endet ohne Fehler. Aeltere
+   Staende kennen den Verteiler nicht.
+2. Im Render-Dashboard den Rechnernamen in `DATABASE_URL` von `hermes-staging` mit
+   dem der Datenbank `hermes-staging-db-last` vergleichen. Sind sie verschieden,
+   nicht freigeben: Dann benutzt Staging eine andere Datenbank.
+3. "Blueprint fuer Staging" gehen: beim ersten Mal anlegen, danach nur einen neuen
+   Plan holen. Freigeben, wenn der Plan nur die zwei dort genannten Aenderungen
+   zeigt.
+4. Warten, bis die Datenbank wieder laeuft. Dann den Commit aus Schritt 1 im
+   Render-Dashboard ausliefern, auch wenn der Sync schon ausgeliefert hat: Der
+   Deploy kann in den Neustart der Datenbank gefallen und gescheitert sein.
+5. Im Render-Dashboard -> `hermes-staging` -> "Shell" pruefen, im Projektordner:
+
+   ```bash
+   node --input-type=module -e '
+   import pg from "pg";
+   import { laufendeAdresse } from "./src/utils/pg-pool.ts";
+   const normal = laufendeAdresse({ databaseUrl: process.env.DATABASE_URL, poolerUrl: process.env.DATABASE_POOLER_URL });
+   const last = new URL(normal);
+   last.pathname = "/hermes_last";
+   for (const adresse of [normal, last.href]) {
+     const verbindung = new pg.Client({ connectionString: adresse });
+     try {
+       await verbindung.connect();
+       const { rows } = await verbindung.query("SELECT current_database() AS datenbank, current_setting($1) AS frist", ["statement_timeout"]);
+       console.log(new URL(adresse).port, rows[0].datenbank, rows[0].frist);
+     } catch (fehler) {
+       console.log(new URL(adresse).port, "Fehler:", fehler.message);
+     }
+     await verbindung.end().catch(() => {});
+   }'
+   ```
+
+   Die erste Zeile muss `6432`, die Datenbank von Staging und `30s` nennen. Bei
+   `5432` fehlt `DATABASE_POOLER_URL`. Die zweite muss `6432 hermes_last` nennen,
+   die Frist zaehlt dort nicht. Gibt es `hermes_last` gerade nicht, legt der Ablauf
+   "Lasttest" sie an, dann wiederholen. Ein Fehler in einer Zeile heisst: Rolle oder
+   Datenbank ist ueber den Verteiler nicht erreichbar. Zurueck nach "Rueckweg" und
+   klaeren.
+6. Den Handstart-Lauf von `staging` abwarten, bis er gruen ist, einen Testanruf
+   machen und das Gate aus `docs/RELEASE-GATE-killer-test.md` bestehen: Es prueft
+   hinter dem echten Verteiler, dass kein Kunde Daten eines anderen sieht.
+
+### Produktion
+
+Erst, wenn Staging alle Schritte bestanden hat. Ab Schritt 2 sind ausgehende Anrufe
+pausiert, und die Pause uebersteht jeden Deploy: Auch ein Abbruch endet erst, wenn sie
+wieder freigegeben sind. Scheitert nach der Freigabe in Schritt 3 etwas, weiter mit
+"Rueckweg".
+
+1. Zuerst den Code ohne Verteiler ausrollen: Die Produktion meldet unter `/healthz`
+   einen Commit, der `4e7f91e5b` enthaelt. Er kommt ueber "Ablauf", Schritt 4,
+   hinein. Damit steht auch die Abfragefrist von 30 Sekunden schon an der
+   Datenbankrolle.
+2. Eine ruhige Zeit waehlen und den Workflow `notfall` mit `anrufe-pausieren`
+   starten. Er haelt nur neue ausgehende Anrufe an, eingehende scheitern waehrend
+   des Neustarts.
+3. "Einen Wert der Produktion aendern", Schritt 2 bis 5, gehen. An `hermes-db` darf
+   der Plan nur `connectionPool` zeigen, an `Hermes` zusaetzlich
+   `DATABASE_POOLER_URL` aus dieser Datenbank. Zeigt er etwas anderes, nicht
+   freigeben und mit Schritt 6 die Anrufe wieder freigeben.
+4. Warten, bis die Datenbank wieder laeuft, und denselben Commit noch einmal
+   ausliefern, wie auf Staging in Schritt 4.
+5. Den Befehl aus Staging, Schritt 5, in der Shell von `Hermes` ausfuehren. Nur die
+   erste Zeile zaehlt, `hermes_last` gibt es in der Produktion nicht.
+6. `notfall` mit `anrufe-freigeben` starten und einen Testanruf machen.
+
+### Rueckweg
+
+1. **Sofort:** Im Render-Dashboard `DATABASE_POOLER_URL` am Dienst leeren und den
+   laufenden Commit neu ausliefern. Hermes spricht dann wieder direkt mit der
+   Datenbank, sie startet dafuer nicht neu. Ohne Verteiler duerfen hoechstens drei
+   Server laufen, bei mehr zuerst auf drei verringern.
+2. **Gleich danach:** Warten, bis `/healthz` gesund ist. In der Produktion dann
+   `notfall` mit `anrufe-freigeben` starten und einen Testanruf machen, sonst bleiben
+   alle ausgehenden Anrufe gesperrt.
+3. **Nach jedem Rollback:** Er nimmt die Umgebungswerte des Ziel-Deploys und kann den
+   Verteiler so wieder einschalten. `DATABASE_POOLER_URL` pruefen, bei Bedarf wieder
+   leeren und neu ausliefern.
+4. **Dauerhaft:** Der naechste Sync setzt den geleerten Wert wieder. Bis zu einem
+   Pull Request deshalb nichts freigeben. Der Pull Request streicht
+   `DATABASE_POOLER_URL` aus dem Blueprint und setzt `connectionPool: none` an der
+   Datenbank. `connectionPool` nur zu streichen schaltet nichts aus, Render behaelt
+   dann den alten Stand. Die Tests `test/start/blueprint-wie-bei-render.test.js` und
+   `test/start/staging-blueprint-getrennt.test.js` gehen mit. Die Freigabe aendert
+   die Datenbank, wieder mit einem Neustart rechnen. In der Produktion deshalb wie beim
+   Einschalten vorher die Anrufe pausieren, nach dem Neustart den laufenden Commit neu
+   ausliefern und, sobald `/healthz` gesund ist, die Anrufe freigeben und einen
+   Testanruf machen.
 
 ## Roter Staging-Nachtlauf im Slack-Kanal
 
