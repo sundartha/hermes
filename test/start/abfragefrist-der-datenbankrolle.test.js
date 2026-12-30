@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { config } from "../../src/config.ts";
+import { abfragefristAnRolleSetzen } from "../../src/db/abfragefrist.ts";
 import { createPortalRunner } from "../../src/kundenkonto/eingang.ts";
 import { echteDatenbank, mitVerbindung, POSTGRES_VARIABLE } from "../gemeinsam/postgres-datenbank.js";
 import { fehlerausgabeVonAsync } from "../gemeinsam/fehlerausgabe.js";
@@ -166,4 +167,31 @@ test("kann Hermes die Abfragefrist beim Start nicht setzen, beendet es sich, sta
 
   assert.deepEqual(beenden.mock.calls.map((aufruf) => aufruf.arguments), [[1]], "Exit-Codes beim Start");
   assert.match(meldungen.join("\n"), /\[store\] FATAL: /);
+});
+
+test("hat die Datenbank noch keine Abfragefrist und haelt eine andere Verbindung das Setzen beim Start auf, wartet Hermes darauf hoechstens 30 Sekunden", ZEITGRENZE, async (t) => {
+  const db = await echteDatenbank(t);
+  if (!db) return;
+  const fremder = await db.verbinden();
+  await fremder.query(WARTENDE_ABWARTEN_SQL);
+  await fremder.query("BEGIN");
+  await fremder.query("LOCK TABLE pg_db_role_setting IN SHARE MODE");
+  const verbindung = await db.verbinden();
+  const vorher = await fristAuf(verbindung);
+  let fristDerLaufendenAnweisung;
+
+  const setzen = abfragefristAnRolleSetzen({
+    async query(sql, werte) {
+      fristDerLaufendenAnweisung = await fristAuf(verbindung);
+      return verbindung.query(sql, werte);
+    },
+  });
+  const { rows } = await fremder.query("SELECT pg_temp.wartende_abwarten(1) AS wartende");
+  const fristBeimWarten = fristDerLaufendenAnweisung;
+  await fremder.query("COMMIT");
+  await setzen;
+
+  assert.equal(vorher, "0", "Frist vor dem Setzen");
+  assert.equal(rows[0].wartende, 1, "wartende Verbindungen");
+  assert.equal(fristBeimWarten, "30s", "Frist der wartenden Anweisung");
 });
