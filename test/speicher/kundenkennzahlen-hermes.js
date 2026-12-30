@@ -1,0 +1,87 @@
+import { startEmpfaenger } from "../gemeinsam/otlp-empfaenger.js";
+import { merkmaleVon, punkteVon } from "../gemeinsam/tageszahlen-export.js";
+import { exportNachJetzt, messwerteUmgebung } from "../gemeinsam/wartezeit-export.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
+
+export const LAUF = "kundenkennzahlen";
+export const MIT_ERGEBNIS = "hermes.customers.part";
+export const ZAHLENDE = "hermes.customers.base";
+const LEITZAHL = "kunden_mit_ergebnis";
+const GESAMT = "gesamt";
+const VERTRAG_VOR_DER_WOCHE = "2027-01-02T10:00:00.000Z";
+
+const KUNDE_SQL = "INSERT INTO tenant (id, status, stripe_subscription_id, stripe_plan_slug, abo_zustand) VALUES ($1, 'active', $2, 'starter', $3)";
+const KUNDENMAIL_SQL = `INSERT INTO kundenmail (tenant_id, abo_kennung, anlass, sprache, vertragsschluss_at, angelegt_at, freigegeben_at, zustellung_ab)
+  VALUES ($1, $2, $3, 'de', $4, $5, $6, $5)`;
+const ANRUF_SQL = `INSERT INTO call (id, tenant_id, stream_token, direction, status, started_at, answered_at, ended_at, to_e164, summary, result, auswertung, diagnostic)
+  VALUES ($1, $2, $1, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11, $12)`;
+
+export const GELUNGENER_ANRUF = Object.freeze({
+  richtung: "outbound",
+  status: "completed",
+  beginn: "2027-01-06T10:00:00.000Z",
+  abgehoben: "2027-01-06T10:00:10.000Z",
+  ende: "2027-01-06T10:02:00.000Z",
+  nummer: "+4915112345678",
+  zusammenfassung: "Der Termin steht.",
+  ergebnis: { reached: "person" },
+  auswertung: "fertig",
+  diagnose: false,
+});
+
+export function bestandUeber(sql) {
+  const kundenmail = ({ kunde, abo, anlass, am, angelegt = am, freigegeben = angelegt }) => sql(KUNDENMAIL_SQL, [kunde, abo, anlass, am, angelegt, freigegeben]);
+  const legeKundenAn = (id, { abo = null, aboZustand = null } = {}) => sql(KUNDE_SQL, [id, abo, aboZustand]);
+  return {
+    kundenmail,
+    legeKundenAn,
+    async legeZahlendenKundenAn(id) {
+      await legeKundenAn(id, { abo: `sub_${id}`, aboZustand: "aktiv" });
+      await kundenmail({ kunde: id, abo: `sub_${id}`, anlass: "vertrag", am: VERTRAG_VOR_DER_WOCHE });
+    },
+    legeAnrufAn(id, kunde, angaben = {}) {
+      const anruf = { ...GELUNGENER_ANRUF, ...angaben };
+      return sql(ANRUF_SQL, [
+        id, kunde, anruf.richtung, anruf.status, anruf.beginn, anruf.abgehoben, anruf.ende, anruf.nummer,
+        anruf.zusammenfassung, anruf.ergebnis && JSON.stringify(anruf.ergebnis), anruf.auswertung, anruf.diagnose,
+      ]);
+    },
+    async leere() {
+      await sql("DELETE FROM kundenkennzahl");
+      await sql("DELETE FROM kundenmail");
+      await sql("DELETE FROM call");
+      await sql("DELETE FROM tenant WHERE id LIKE 'kunde-%'");
+    },
+  };
+}
+
+const zahl = (punkt) => Number(punkt.asDouble ?? punkt.asInt);
+
+export function leitzahl(export_, woche) {
+  const gesamtDerWoche = (name) =>
+    punkteVon(export_, name)
+      .filter((punkt) => {
+        const { kennzahl, zeitraum, merkmal, auspraegung } = merkmaleVon(punkt);
+        return [kennzahl, zeitraum, merkmal, auspraegung].join() === [LEITZAHL, woche, GESAMT, GESAMT].join();
+      })
+      .map(zahl);
+  return { mitErgebnis: gesamtDerWoche(MIT_ERGEBNIS), zahlende: gesamtDerWoche(ZAHLENDE) };
+}
+
+export async function starteHermesMitExport(after, env = {}) {
+  const empfaenger = await startEmpfaenger();
+  after(() => empfaenger.stop());
+  const srv = await starteHermesAufPglite({ env: { ...messwerteUmgebung(empfaenger), ...env } });
+  after(() => srv.stop());
+  await srv.hintergrund.abwarten();
+  await srv.hintergrund.anhalten();
+  return {
+    sql: srv.sql,
+    ...bestandUeber(srv.sql),
+    async laufAm(zeitpunkt) {
+      await srv.uhr.stellen(zeitpunkt);
+      await srv.hintergrund.starte(LAUF);
+    },
+    naechsterExport: (t) => exportNachJetzt(t, empfaenger),
+  };
+}

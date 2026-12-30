@@ -40,7 +40,7 @@ after(() => umgebung.srv?.stop());
 
 async function telnyxMeldetAnruf(srv) {
   const antwort = await postTelnyxIncoming(srv, ANRUF);
-  return { status: antwort.status, texml: await antwort.text() };
+  return { status: antwort.status, typ: antwort.headers.get("content-type") ?? "", texml: await antwort.text() };
 }
 
 const anrufe = async (srv) => (await srv.sql("SELECT direction, from_e164, to_e164 FROM call")).rows;
@@ -60,6 +60,7 @@ test("Antwortet die Datenbank ab Eintreffen des Anrufs gar nicht, hört der Anru
   await annahme.beheben();
 
   assert.equal(waehrendDerStoerung.status, HTTP_OK);
+  assert.ok(waehrendDerStoerung.typ.startsWith("text/xml"), `Telnyx erkennt die Ansage nur als text/xml, Content-Type war: "${waehrendDerStoerung.typ}"`);
   assert.ok(waehrendDerStoerung.texml.includes(STOERUNGSANSAGE), `der Anrufer soll „${STOERUNGSANSAGE}“ hören, bekommen:\n${waehrendDerStoerung.texml}`);
   assert.match(waehrendDerStoerung.texml, /<Hangup\/>/);
   assert.deepEqual(await anrufe(srv), []);

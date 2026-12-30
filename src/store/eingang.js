@@ -1,6 +1,7 @@
 import { macheSpeicherSperre } from "./sperre.js";
 import { macheAnrufStaende } from "./anruf-stand-sql.ts";
 import { macheTagessummen } from "./tagessummen-sql.ts";
+import { macheKundenkennzahlen } from "./kundenkennzahlen-sql.ts";
 import { macheDatenbankzustand } from "./datenbankzustand-sql.ts";
 import { rueckfrageLeser } from "./rueckfrage-sql.js";
 import { besitzLage as besitzLageVon, makeInstanzTakt, uebernimmAnruf as uebernimmAnrufVon } from "./instanz-besitz.js";
@@ -104,6 +105,7 @@ async function createPgBackend() {
     starteInstanzTakt,
     anrufStaende: macheAnrufStaende(runner),
     tagessummen: macheTagessummen(runner),
+    ...macheKundenkennzahlen(runner, { kennung, aufbewahrungTage: config.privacy.retentionDays }),
     datenbankzustand: macheDatenbankzustand(runner),
     ...rueckfrageLeser(macheRueckfrageSql({ runner, schreiber })),
   };
@@ -276,6 +278,8 @@ export const {
   rueckfrageGelesen,
   anrufStaende,
   tagessummen,
+  kundenkennzahlen,
+  kundenkennzahlenFesthalten,
   datenbankzustand,
   ausfallSql,
   nummernSql,

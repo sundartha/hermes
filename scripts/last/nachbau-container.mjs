@@ -3,10 +3,13 @@ import { join } from "node:path";
 import { env } from "node:process";
 import { setTimeout as warte } from "node:timers/promises";
 
+import { UNVERAENDERLICHER_ORDNER } from "./arten.mjs";
 import { fuehreBefehlAus } from "./befehl.mjs";
 
 const POSTGRES_IMAGE = "postgres:16.15@sha256:a902560563d3a5661228585f53474c5065e7f273b21ffd77e555a8b5682c5690";
-const CPU = "0.5";
+const NGINX_IMAGE = "nginx:1.30.9@sha256:3365b0811db5367912f2591c660ec6b4ec3795f3a9e02f675104d1bd25bbb652";
+const NGINX_VERBINDUNGEN = 60_000;
+const NGINX_OFFENE_DATEIEN = 65_536;
 const ABRUFE = 4;
 const PAUSE_JE_ABRUF_MS = 5000;
 export const PROTOKOLL_ZEILEN = 20;
@@ -55,8 +58,9 @@ async function holeImage(image, signal) {
   }
 }
 
-function groesse(speicher, ohneCpuGrenze) {
-  return [...(ohneCpuGrenze ? [] : ["--cpus", CPU]), "--memory", speicher, "--memory-swap", speicher];
+function grenzen({ cpu, speicherMb }, ohneCpuGrenze) {
+  const speicher = `${speicherMb}m`;
+  return [...(ohneCpuGrenze ? [] : ["--cpus", String(cpu)]), "--memory", speicher, "--memory-swap", speicher];
 }
 
 function umgebungsArgumente(umgebung) {
@@ -74,30 +78,85 @@ async function starteContainer({ name, kennung, image, optionen, umgebung, befeh
   await docker(["run", ...allgemein, ...optionen, ...umgebungsArgumente(umgebung), image, ...befehl]);
 }
 
+export const serverName = (kennung, nummer) => `${KENNZEICHEN}-${kennung}-hermes${nummer === 1 ? "" : `-${nummer}`}`;
+export const verteilerName = (kennung) => `${KENNZEICHEN}-${kennung}-verteiler`;
+
 export function containerNamen(kennung) {
-  return { hermes: `${KENNZEICHEN}-${kennung}-hermes`, postgres: `${KENNZEICHEN}-${kennung}-postgres` };
+  return { hermes: serverName(kennung, 1), postgres: `${KENNZEICHEN}-${kennung}-postgres` };
 }
 
-export function startePostgres({ kennung, port, ohneCpuGrenze, signal }) {
+export function startePostgres({ kennung, port, groesse, ohneCpuGrenze, signal }) {
   return starteContainer({
     name: containerNamen(kennung).postgres,
     kennung,
     image: POSTGRES_IMAGE,
-    optionen: [...groesse("1g", ohneCpuGrenze), "--shm-size", "256m"],
+    optionen: [...grenzen(groesse, ohneCpuGrenze), "--shm-size", "256m"],
     umgebung: { PGPORT: port, POSTGRES_HOST_AUTH_METHOD: "trust" },
     befehl: ["-c", "listen_addresses=127.0.0.1", "-c", "shared_preload_libraries=pg_stat_statements"],
     signal,
   });
 }
 
-export function starteHermes({ kennung, verzeichnis, nodeVersion, webQuelle, umgebung, ohneCpuGrenze, signal }) {
+export function starteHermes({ kennung, name, verzeichnis, nodeVersion, webQuelle, umgebung, groesse, ohneCpuGrenze, signal }) {
   return starteContainer({
-    name: containerNamen(kennung).hermes,
+    name,
     kennung,
     image: `node:${nodeVersion}-bookworm-slim`,
-    optionen: [...groesse("512m", ohneCpuGrenze), ...nurLesend(verzeichnis, STAND_ORDNER), ...nurLesend(webQuelle, WEB_ORDNER), "--workdir", STAND_ORDNER],
+    optionen: [...grenzen(groesse, ohneCpuGrenze), ...nurLesend(verzeichnis, STAND_ORDNER), ...nurLesend(webQuelle, WEB_ORDNER), "--workdir", STAND_ORDNER],
     umgebung,
     befehl: ["npm", "run", "start"],
+    signal,
+  });
+}
+
+function verteilerKonfiguration(port, serverPorts) {
+  return `user nginx;
+worker_processes 1;
+worker_rlimit_nofile ${NGINX_OFFENE_DATEIEN};
+error_log /dev/stderr notice;
+events { worker_connections ${NGINX_VERBINDUNGEN}; }
+http {
+  access_log off;
+  client_max_body_size 0;
+  proxy_cache_path /var/cache/nginx/website keys_zone=website:1m inactive=2h;
+  upstream hermes {
+${serverPorts.map((serverPort) => `    server 127.0.0.1:${serverPort} max_fails=0;`).join("\n")}
+    keepalive 256;
+    keepalive_timeout 1s;
+  }
+  server {
+    listen 127.0.0.1:${port};
+    proxy_http_version 1.1;
+    proxy_set_header Host $http_host;
+    proxy_set_header Connection "";
+    proxy_redirect off;
+    proxy_next_upstream off;
+    proxy_connect_timeout 75s;
+    proxy_send_timeout 120s;
+    proxy_read_timeout 120s;
+    proxy_buffer_size 32k;
+    proxy_buffers 8 32k;
+    proxy_max_temp_file_size 0;
+    location / {
+      proxy_pass http://hermes;
+    }
+    location ${UNVERAENDERLICHER_ORDNER} {
+      proxy_pass http://hermes;
+      proxy_cache website;
+    }
+  }
+}
+`;
+}
+
+export function starteVerteiler({ kennung, port, serverPorts, signal }) {
+  return starteContainer({
+    name: verteilerName(kennung),
+    kennung,
+    image: NGINX_IMAGE,
+    optionen: ["--ulimit", `nofile=${NGINX_OFFENE_DATEIEN}:${NGINX_OFFENE_DATEIEN}`],
+    umgebung: { KONFIGURATION: verteilerKonfiguration(port, serverPorts) },
+    befehl: ["sh", "-c", `printf %s "$KONFIGURATION" > /etc/nginx/nginx.conf && exec nginx -g "daemon off;"`],
     signal,
   });
 }

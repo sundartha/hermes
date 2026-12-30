@@ -41,7 +41,7 @@ test("Nachbau: endet Hermes während der Last, entsteht keine Ergebnisdatei, und
   const docker = echtesDockerMitEingriff(t);
   const { argumente, ergebnisDatei, beobachtung } = mitBeobachter("hermes-endet");
   const lauf = await nachbauBisZumEnde(t, argumente, docker);
-  const { hermesProtokoll } = beobachtung(lauf);
+  const { protokoll: hermesProtokoll } = beobachtung(lauf);
   assert.ok(!existsSync(ergebnisDatei), "ohne Hermes ist die Messung wertlos und wird nicht geschrieben");
   assert.notEqual(lauf.status, 0, lauf.ausgabe);
   const zeilen = lauf.ausgabe.split("\n").map((zeile) => zeile.trim());

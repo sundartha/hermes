@@ -605,7 +605,7 @@
     },
     {
       "type": "row",
-      "title": "Heute",
+      "title": "Kunden",
       "collapsed": false,
       "gridPos": {
         "h": 1,
@@ -616,13 +616,114 @@
       "panels": []
     },
     {
+      "type": "table",
+      "title": "Kunden mit Ergebnis",
+      "description": "Welcher Anteil der zahlenden Kunden in einer Woche mindestens einen Anruf mit Ergebnis hatte, die neueste Woche oben. Ein Anruf hat ein Ergebnis, wenn Hermes mit einem Menschen gesprochen hat und eine Zusammenfassung vorliegt. Auch eine Absage zählt. Zahlend ist, wer am Ende der Woche ein laufendes Abo ohne offene Zahlung hatte. Eine Woche läuft von Montag bis Sonntag (UTC), steht spätestens zwei Tage nach ihrem Ende fest und ändert sich danach nicht mehr. Wochen ohne zahlende Kunden fehlen.",
+      "gridPos": {
+        "h": 10,
+        "w": 12,
+        "x": 0,
+        "y": 28
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (zeitraum) (hermes_customers_part{instance=~\"${umgebung}-.+\", kennzahl=\"kunden_mit_ergebnis\", merkmal=\"gesamt\"}) / max by (zeitraum) (hermes_customers_base{instance=~\"${umgebung}-.+\", kennzahl=\"kunden_mit_ergebnis\", merkmal=\"gesamt\"})",
+          "format": "table",
+          "instant": true
+        },
+        {
+          "refId": "B",
+          "expr": "max by (zeitraum) (hermes_customers_part{instance=~\"${umgebung}-.+\", kennzahl=\"kunden_mit_ergebnis\", merkmal=\"gesamt\"})",
+          "format": "table",
+          "instant": true
+        },
+        {
+          "refId": "C",
+          "expr": "max by (zeitraum) (hermes_customers_base{instance=~\"${umgebung}-.+\", kennzahl=\"kunden_mit_ergebnis\", merkmal=\"gesamt\"})",
+          "format": "table",
+          "instant": true
+        }
+      ],
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "indexByName": {
+              "zeitraum": 0,
+              "Value #A": 1,
+              "Value #B": 2,
+              "Value #C": 3
+            },
+            "renameByName": {
+              "zeitraum": "Woche ab",
+              "Value #A": "Anteil",
+              "Value #B": "Kunden mit Ergebnis",
+              "Value #C": "Zahlende Kunden"
+            }
+          }
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "sortBy": [
+          {
+            "displayName": "Woche ab",
+            "desc": true
+          }
+        ]
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Anteil"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "row",
+      "title": "Heute",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 38
+      },
+      "panels": []
+    },
+    {
       "type": "bargauge",
       "title": "Anrufe heute",
       "gridPos": {
         "h": 8,
         "w": 16,
         "x": 0,
-        "y": 28
+        "y": 39
       },
       "datasource": {
         "type": "prometheus",
@@ -652,7 +753,7 @@
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 28
+        "y": 39
       },
       "datasource": {
         "type": "prometheus",
@@ -681,7 +782,7 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 36
+        "y": 47
       },
       "datasource": {
         "type": "prometheus",
@@ -716,7 +817,7 @@
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 36
+        "y": 47
       },
       "datasource": {
         "type": "prometheus",
@@ -744,7 +845,7 @@
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 36
+        "y": 47
       },
       "datasource": {
         "type": "prometheus",
@@ -779,7 +880,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 44
+        "y": 55
       },
       "datasource": {
         "type": "prometheus",
@@ -807,7 +908,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 44
+        "y": 55
       },
       "datasource": {
         "type": "prometheus",
@@ -837,7 +938,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 52
+        "y": 63
       },
       "panels": []
     },
@@ -848,7 +949,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 61
+        "y": 72
       },
       "datasource": {
         "type": "prometheus",
@@ -868,7 +969,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 61
+        "y": 72
       },
       "datasource": {
         "type": "prometheus",
@@ -888,7 +989,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 69
+        "y": 80
       },
       "datasource": {
         "type": "prometheus",
@@ -908,7 +1009,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 69
+        "y": 80
       },
       "datasource": {
         "type": "prometheus",
@@ -928,7 +1029,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 77
+        "y": 88
       },
       "datasource": {
         "type": "prometheus",
@@ -948,7 +1049,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 77
+        "y": 88
       },
       "datasource": {
         "type": "prometheus",
@@ -969,7 +1070,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 85
+        "y": 96
       },
       "datasource": {
         "type": "prometheus",
@@ -996,7 +1097,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 85
+        "y": 96
       },
       "datasource": {
         "type": "prometheus",
@@ -1018,12 +1119,129 @@
     },
     {
       "type": "timeseries",
+      "title": "Anteil toter Zeilen",
+      "description": "Welcher Anteil der Zeilen gelöscht oder überschrieben ist und noch Platz belegt, über alle Tabellen und in der am stärksten betroffenen. Postgres schätzt die Zahlen und räumt solche Zeilen von selbst auf, Werte bis etwa 20 % sind normal. Tabellen mit weniger als 1.000 Zeilen zählen nicht, tote mitgerechnet. Steigt der Anteil weiter, zuerst „Älteste offene Transaktion“ prüfen: Eine lange offene Transaktion verhindert das Aufräumen. Gemessen wird einmal je Minute.",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 104
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-prom"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (tabelle) (hermes_db_rows_dead_share{instance=~\"${umgebung}-.+\"})",
+          "legendFormat": "{{tabelle}}"
+        }
+      ]
+    },
+    {
+      "type": "table",
+      "title": "Zeilen hinter dem Anteil",
+      "description": "Aus wie vielen Zeilen „Anteil toter Zeilen“ zuletzt entstand, der höchste Anteil oben. „Zeilen“ sind lebende und tote zusammen. „alle Tabellen“ ist die Summe aller Tabellen ab 1.000 Zeilen, daneben steht nur die am stärksten betroffene. Hat keine Tabelle tote Zeilen, fehlt diese. Wechselt sie, kann die vorige noch einige Minuten mit dastehen.",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 104
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (tabelle) (hermes_db_rows_dead_share{instance=~\"${umgebung}-.+\"})",
+          "format": "table",
+          "instant": true
+        },
+        {
+          "refId": "B",
+          "expr": "max by (tabelle) (hermes_db_rows_dead{instance=~\"${umgebung}-.+\"})",
+          "format": "table",
+          "instant": true
+        },
+        {
+          "refId": "C",
+          "expr": "max by (tabelle) (hermes_db_rows_counted{instance=~\"${umgebung}-.+\"})",
+          "format": "table",
+          "instant": true
+        }
+      ],
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "indexByName": {
+              "tabelle": 0,
+              "Value #A": 1,
+              "Value #B": 2,
+              "Value #C": 3
+            },
+            "renameByName": {
+              "tabelle": "Tabelle",
+              "Value #A": "Anteil",
+              "Value #B": "Tote Zeilen",
+              "Value #C": "Zeilen"
+            }
+          }
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "sortBy": [
+          {
+            "displayName": "Anteil",
+            "desc": true
+          }
+        ]
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Anteil"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "timeseries",
       "title": "Warteschlange ältester Eintrag",
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 93
+        "y": 112
       },
       "datasource": {
         "type": "prometheus",
@@ -1043,7 +1261,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 93
+        "y": 112
       },
       "datasource": {
         "type": "prometheus",
@@ -1064,7 +1282,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 101
+        "y": 120
       },
       "datasource": {
         "type": "prometheus",
@@ -1085,7 +1303,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 101
+        "y": 120
       },
       "datasource": {
         "type": "prometheus",
@@ -1106,7 +1324,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 109
+        "y": 128
       },
       "datasource": {
         "type": "prometheus",
@@ -1127,7 +1345,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 109
+        "y": 128
       },
       "datasource": {
         "type": "prometheus",
@@ -1148,7 +1366,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 117
+        "y": 136
       },
       "datasource": {
         "type": "prometheus",
@@ -1169,7 +1387,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 117
+        "y": 136
       },
       "datasource": {
         "type": "prometheus",
@@ -1190,7 +1408,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 125
+        "y": 144
       },
       "datasource": {
         "type": "prometheus",
@@ -1210,7 +1428,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 125
+        "y": 144
       },
       "datasource": {
         "type": "prometheus",
@@ -1230,7 +1448,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 133
+        "y": 152
       },
       "datasource": {
         "type": "prometheus",
@@ -1251,7 +1469,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 141
+        "y": 160
       },
       "datasource": {
         "type": "prometheus",
@@ -1272,7 +1490,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 141
+        "y": 160
       },
       "datasource": {
         "type": "prometheus",
@@ -1293,7 +1511,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 149
+        "y": 168
       },
       "datasource": {
         "type": "prometheus",
@@ -1314,7 +1532,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 149
+        "y": 168
       },
       "datasource": {
         "type": "prometheus",
@@ -1335,7 +1553,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 157
+        "y": 176
       },
       "datasource": {
         "type": "prometheus",
@@ -1355,7 +1573,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 157
+        "y": 176
       },
       "datasource": {
         "type": "prometheus",
@@ -1375,7 +1593,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 165
+        "y": 184
       },
       "datasource": {
         "type": "prometheus",
@@ -1395,7 +1613,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 165
+        "y": 184
       },
       "datasource": {
         "type": "prometheus",
@@ -1415,7 +1633,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 173
+        "y": 192
       },
       "datasource": {
         "type": "prometheus",

@@ -7,6 +7,7 @@ const PROZENT = 100;
 const MS_JE_SEKUNDE = 1000;
 const SCHRITTFOLGE = Object.values(KAUFSCHRITTE);
 const NIEMAND_DA = "kein Käufer kam an";
+const DEZIMAL = new Intl.NumberFormat("de-DE");
 const EINE_NACHKOMMASTELLE = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 1 });
 
 const alsSekunden = (ms) => `${EINE_NACHKOMMASTELLE.format(ms / MS_JE_SEKUNDE)} s`;
@@ -59,7 +60,13 @@ function beschreibeGescheiterte(gescheitert) {
   return ["Nicht angekommen, nach Schritt und Grund:", "", ...zeilen, ""];
 }
 
-export function beschreibeAnsturm({ kaeufer, angekommen, gescheitert, wartezeitMs, rufnummern, dateienJeKaeufer, gescheiterteLadevorgaenge, abgewieseneStripeMeldungen }) {
+const beschreibeGrenze = ({ cpu, speicherMb }) => `${DEZIMAL.format(cpu)} CPU und ${speicherMb} MB`;
+
+function beschreibeGroesse({ server, datenbank }) {
+  return `${server.anzahl} Server mit ${server.anzahl > 1 ? "je " : ""}${beschreibeGrenze(server)}, Datenbank mit ${beschreibeGrenze(datenbank)}`;
+}
+
+export function beschreibeAnsturm({ groesse, kaeufer, angekommen, gescheitert, wartezeitMs, rufnummern, dateienJeKaeufer, dateienAusZwischenspeicher, gescheiterteLadevorgaenge, abgewieseneStripeMeldungen }) {
   const wartezeit = beschreibe(wartezeitMs, ({ durchschnitt, p95 }) => `Durchschnitt ${alsSekunden(durchschnitt)}, p95 ${alsSekunden(p95)}`);
   const nummern = beschreibe(rufnummern, ({ anzahl, alleNachMs }) =>
     alleNachMs === null ? `${anzahl} von ${angekommen} Käufern haben nach ${NUMMER_FRIST_MIN} Minuten eine Rufnummer` : `alle nach ${alsSekunden(alleNachMs)} ab Beginn der Last`,
@@ -68,9 +75,10 @@ export function beschreibeAnsturm({ kaeufer, angekommen, gescheitert, wartezeitM
     `${angekommen} von ${kaeufer} Käufern kamen angemeldet in ihrem Konto an.`,
     "",
     ...beschreibeGescheiterte(gescheitert),
+    `- Größe: ${beschreibeGroesse(groesse)}`,
     `- Wartezeit nach dem Bezahlen: ${wartezeit}`,
     `- Rufnummern: ${nummern}`,
-    `- Dateien der Website je Käufer: ${dateienJeKaeufer}`,
+    `- Dateien der Website je Käufer: ${dateienJeKaeufer}, davon ${dateienAusZwischenspeicher} wie in der Produktion aus dem Zwischenspeicher und nicht von Hermes`,
     `- Gescheiterte Ladevorgänge: ${gescheiterteLadevorgaenge}`,
     `- Abgewiesene Stripe-Meldungen: ${abgewieseneStripeMeldungen}`,
     "",

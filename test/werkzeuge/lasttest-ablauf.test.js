@@ -6,6 +6,7 @@ import { test } from "node:test";
 import { neuerTempOrdner } from "../gemeinsam/temp-ordner.mjs";
 import { arbeitsplatz, jobAusfuehren } from "../helpers/workflow-aufruf.js";
 import { mitSchrittenDerBauAktion } from "../helpers/website-bau-aktion.js";
+import { PRODUKTION_IN_RENDER_GROESSE } from "../last/produktion-soll.js";
 import * as reihenlage from "../helpers/lasttest-reihe.js";
 import { EREIGNISSE, GRUEN, ROT, bashSchritt, brichtAb, gruppe, laufendeSchritte, laeuft, runnerUmgebung, textMitAusdruecken, umgebungVon, workflow } from "../helpers/workflow-ausdruck.js";
 
@@ -135,6 +136,15 @@ for (const { fall, kaeufer } of KAEUFER_ANGABEN) {
     assert.ok(argumente.includes(`--kaeufer=${kaeufer}`), `die Zahl der Käufer kommt an: ${JSON.stringify(argumente)}`);
   });
 }
+
+test("Ansturm von Hand: gemessen wird die Größe, die Render für die Produktion meldet", async () => {
+  const { ergebnisse } = await reihenlage.fahreAblauf(reihenlage.VON_HAND("ansturm"), PRODUKTION_IN_RENDER_GROESSE);
+  const lageBei = (temp) => ({ ...kontext(ANSTURM_VON_HAND, temp), needs: ergebnisse });
+  const { argumente } = await startAufruf(ANSTURM_VON_HAND, { gesucht: ANSTURM, lageBei });
+  const angaben = argumente.filter((argument) => argument.startsWith("--groesse="));
+  assert.equal(angaben.length, 1, `das Programm bekommt die Größe als --groesse=<JSON>: ${JSON.stringify(argumente)}`);
+  assert.deepEqual(JSON.parse(angaben[0].replace("--groesse=", "")), { server: { anzahl: 2, cpu: 0.5, speicherMb: 512 }, datenbank: { cpu: 0.1, speicherMb: 256 } });
+});
 
 for (const [ausgang, status] of Object.entries({ grün: GRUEN, rot: ROT })) {
   test(`Ansturm: endet er ${ausgang}, liegt sein Ergebnisordner als Artefakt lasttest-ansturm am Lauf`, async () => {

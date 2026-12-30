@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { delimiter, join, resolve } from "node:path";
 
 import { neuerTempOrdner } from "../gemeinsam/temp-ordner.mjs";
+import { ZUGAENGE } from "../last/staging-zugaenge.js";
 import { bashSchritt, laeuft, runnerUmgebung, textMitAusdruecken, umgebungVon, workflow } from "./workflow-ausdruck.js";
 
 const WURZEL = resolve(import.meta.dirname, "../..");
@@ -10,6 +11,8 @@ const LASTLAUF = "scripts/last/staging.mjs";
 const EINSPIELEN = "scripts/last/bestand-einspielen.mjs";
 const ZURUECKSTELLEN = "scripts/last/modus.mjs normal";
 const LAUF_NUMMER = 4711;
+const AUSFUEHRBAR = 0o755;
+const NACHGESTELLTES_NETZ = new URL("../last/github-jobs-vorspann.mjs", import.meta.url).href;
 
 export const VON_HAND = (was, runId = LAUF_NUMMER, bestand = "S1") => {
   const inputs = { was, alt: "", neu: "", bestand, kaeufer: "1000" };
@@ -57,13 +60,20 @@ function leseAusgaben(datei) {
   return Object.fromEntries(readFileSync(datei, "utf8").split("\n").filter(Boolean).map((zeile) => zeile.split(/=(.*)/s).slice(0, 2)));
 }
 
-async function fuehreJobMitAusgabenAus(ablauf, job, lage) {
+function umgebungMitNachgestelltemRender(produktion) {
+  const ordner = neuerTempOrdner();
+  writeFileSync(join(ordner, "node"), `#!/bin/sh\nexec '${process.execPath}' --import '${NACHGESTELLTES_NETZ}' "$@"\n`, { mode: AUSFUEHRBAR });
+  return { PATH: `${ordner}${delimiter}${process.env.PATH}`, TEST_PRODUKTION: JSON.stringify(produktion), TEST_ANFRAGEN_DATEI: join(ordner, "anfragen") };
+}
+
+async function fuehreJobMitAusgabenAus(ablauf, job, { lage, produktion }) {
+  const netz = umgebungMitNachgestelltemRender(produktion);
   const schritte = {};
   const ausgaben = [];
   for (const schritt of job.steps.filter(({ id, run }) => id && run)) {
     const datei = join(neuerTempOrdner(), "ausgabe");
     writeFileSync(datei, "");
-    const umgebung = runnerUmgebung({ ...umgebungImSchritt({ ablauf, job, schritt }, lage), GITHUB_OUTPUT: datei });
+    const umgebung = runnerUmgebung({ ...umgebungImSchritt({ ablauf, job, schritt }, lage), ...netz, GITHUB_OUTPUT: datei });
     const { status, ausgabe } = await bashSchritt(schritt, { cwd: WURZEL, umgebung });
     ausgaben.push(ausgabe);
     if (status !== 0) return { result: "failure", outputs: {}, ausgabe: ausgaben.join("\n") };
@@ -73,7 +83,8 @@ async function fuehreJobMitAusgabenAus(ablauf, job, lage) {
   return { result: "success", outputs: Object.fromEntries(outputs) };
 }
 
-export async function fahreAblauf(lage, { ausgaenge = {}, vonHandAbgebrochenBei } = {}) {
+export async function fahreAblauf(start, { ausgaenge = {}, vonHandAbgebrochenBei, produktion = {}, renderSchluessel = ZUGAENGE.RENDER_API_KEY } = {}) {
+  const lage = { ...start, secrets: { RENDER_API_KEY: renderSchluessel } };
   const ablauf = ladeLasttest();
   const { jobs } = ablauf;
   const artVon = new Map(artJobs(ablauf, lage).map(({ name, art }) => [name, art]));
@@ -96,7 +107,7 @@ export async function fahreAblauf(lage, { ausgaenge = {}, vonHandAbgebrochenBei 
       abgebrochen = true;
       return { result: "cancelled", outputs: {} };
     }
-    if (jobs[name].outputs && art === undefined) return fuehreJobMitAusgabenAus(ablauf, jobs[name], umfeld);
+    if (jobs[name].outputs && art === undefined) return fuehreJobMitAusgabenAus(ablauf, jobs[name], { lage: umfeld, produktion });
     return { result: ausgaenge[art] ?? "success", outputs: {} };
   };
 

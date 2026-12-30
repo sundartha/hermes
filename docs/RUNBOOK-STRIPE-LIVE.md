@@ -537,7 +537,8 @@ Preis-Wächter kann eine Abweichung melden.
 **Produktion, erst wenn #10249 und #10250 gemergt sind:** Den Blueprint freigeben, `Hermes` ausliefern,
 direkt danach `hermes-web` (`docs/RUNBOOK-LAB-LIVE.md`, „Einen Wert der Produktion aendern“ und „Website
 live“). Danach muss `/intern/status` `[20,25,30]`, `[50,60]` und `[100,120]` melden. Dann der Check aus
-Abschnitt 14.
+Abschnitt 14. Zwischen `Hermes` und `hermes-web` keine Pause lassen: Solange die bisherige Website läuft,
+und danach in noch offenen Tabs, steht im Angebot zum Hochstufen „undefined Minuten“. Preis und Betrag stimmen.
 
 **Zurück zum alten Betrag mit heutigem Code:** Ein Pull Request nach Abschnitt 14, die alte Kennung nach
 vorn, die neue dahinter. Die Minuten sind dann `MINUTEN_STARTER=25,20,30`, `MINUTEN_PLUS=60,50,60` und
