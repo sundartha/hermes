@@ -68,5 +68,6 @@ export {
   statusAnchors,
   vorspannAnchors,
 } from "./webhook-idempotenz.ts";
-export { BUDGET_FAILURE_REASON, CAP_FAILURE_REASON, makeCallLifecycle } from "./call-lifecycle.ts";
+export { BUDGET_FAILURE_REASON, CAP_FAILURE_REASON } from "../begriffe/eingang.ts";
+export { makeCallLifecycle } from "./call-lifecycle.ts";
 export { makeFristenLauf, starteFristenTakt } from "./fristen-lauf.ts";

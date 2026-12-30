@@ -13,8 +13,8 @@ const VERTRAG_VOR_DER_WOCHE = "2027-01-02T10:00:00.000Z";
 const KUNDE_SQL = "INSERT INTO tenant (id, status, stripe_subscription_id, stripe_plan_slug, abo_zustand) VALUES ($1, 'active', $2, 'starter', $3)";
 const KUNDENMAIL_SQL = `INSERT INTO kundenmail (tenant_id, abo_kennung, anlass, sprache, vertragsschluss_at, angelegt_at, freigegeben_at, zustellung_ab)
   VALUES ($1, $2, $3, 'de', $4, $5, $6, $5)`;
-const ANRUF_SQL = `INSERT INTO call (id, tenant_id, stream_token, direction, status, started_at, answered_at, ended_at, to_e164, summary, result, auswertung, diagnostic)
-  VALUES ($1, $2, $1, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11, $12)`;
+const ANRUF_SQL = `INSERT INTO call (id, tenant_id, stream_token, direction, status, started_at, answered_at, ended_at, to_e164, summary, result, auswertung, diagnostic, failure_reason)
+  VALUES ($1, $2, $1, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11, $12, $13)`;
 
 export const GELUNGENER_ANRUF = Object.freeze({
   richtung: "outbound",
@@ -27,6 +27,7 @@ export const GELUNGENER_ANRUF = Object.freeze({
   ergebnis: { reached: "person" },
   auswertung: "fertig",
   diagnose: false,
+  fehlergrund: null,
 });
 
 export function bestandUeber(sql) {
@@ -43,7 +44,7 @@ export function bestandUeber(sql) {
       const anruf = { ...GELUNGENER_ANRUF, ...angaben };
       return sql(ANRUF_SQL, [
         id, kunde, anruf.richtung, anruf.status, anruf.beginn, anruf.abgehoben, anruf.ende, anruf.nummer,
-        anruf.zusammenfassung, anruf.ergebnis && JSON.stringify(anruf.ergebnis), anruf.auswertung, anruf.diagnose,
+        anruf.zusammenfassung, anruf.ergebnis && JSON.stringify(anruf.ergebnis), anruf.auswertung, anruf.diagnose, anruf.fehlergrund,
       ]);
     },
     async leere() {

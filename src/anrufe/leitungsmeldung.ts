@@ -1,4 +1,4 @@
-import { leitungsendeAusgang } from "../begriffe/eingang.ts";
+import { BUDGET_FAILURE_REASON, leitungsendeAusgang } from "../begriffe/eingang.ts";
 import { abgehobenAtVon, setzeHoechstdauerOderFehler } from "../billing/eingang.ts";
 import type { HoechstdauerSpeicher } from "../billing/eingang.ts";
 import type { MinutenJeTarif } from "../config.ts";
@@ -6,7 +6,6 @@ import { CALL_CONTROL_EREIGNIS } from "../telephony/registry.ts";
 import { jetztDatum, messeWartezeit, WARTESTRECKE } from "../utils/eingang.ts";
 import { beendeAnruf, endeUmAus } from "./anruf-abschluss.ts";
 import type { Abschlusswege, Endespeicher } from "./anruf-abschluss.ts";
-import { BUDGET_FAILURE_REASON } from "./call-lifecycle.ts";
 import { abgehobenUm, folgeDerLeitungsmeldung, standVon } from "./elevenlabs-waehlt.ts";
 import type { Anruf, Folge, Leitungsmeldung } from "./elevenlabs-waehlt.ts";
 import { AuflegenNichtVermerkt, type LeitungAuflegen } from "./leitung-auflegen.ts";

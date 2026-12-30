@@ -35,12 +35,16 @@ test("Hat noch keine Woche einen Wert, bleibt „Kunden mit Ergebnis“ leer sta
 const HAEUFIGKEIT = "Anrufe mit Ergebnis je aktivem Kunden";
 const HAEUFIGKEIT_NACH_RICHTUNG = "Anrufe mit Ergebnis je aktivem Kunden, nach Richtung";
 
-const haeufigkeitMeldet = (instanz) => {
+const summenVon = (instanz, kennzahl) => {
   const server = sendetVon(DIENSTE.produktion, instanz);
-  const summe = (zeitraum, [merkmal, auspraegung], [zaehler, nenner]) => {
-    const merkmale = { kennzahl: "haeufigkeit", zeitraum, merkmal, auspraegung };
+  return (zeitraum, [merkmal, auspraegung], [zaehler, nenner]) => {
+    const merkmale = { kennzahl, zeitraum, merkmal, auspraegung };
     return [...server.stand("hermes_customers_part", merkmale, zaehler), ...server.stand("hermes_customers_base", merkmale, nenner)];
   };
+};
+
+const haeufigkeitMeldet = (instanz) => {
+  const summe = summenVon(instanz, "haeufigkeit");
   return [
     ...serverMeldet(instanz),
     ...summe("2027-01-18", ["gesamt", "gesamt"], [5, 2]),
@@ -67,7 +71,56 @@ test("Nach Richtung zeigt das Dashboard für die letzte Woche ausgehende und ein
   ]);
 });
 
-for (const titel of [HAEUFIGKEIT, HAEUFIGKEIT_NACH_RICHTUNG]) {
+const GELINGEN = "Ausgehende Aufträge mit Ergebnis";
+const GRUENDE = "Warum Aufträge kein Ergebnis hatten";
+
+const GRUND_IM_DASHBOARD = [
+  { grund: "no-answer", text: "Keine Antwort", auftraege: 30, anteil: "15 %" },
+  { grund: "mailbox", text: "Mailbox", auftraege: 20, anteil: "10 %" },
+  { grund: "provider-error", text: "Fehler beim Sprachdienst", auftraege: 16, anteil: "8 %" },
+  { grund: "content-guardrail", text: "Von der Inhaltsprüfung beendet", auftraege: 15, anteil: "7.5 %" },
+  { grund: "busy", text: "Besetzt", auftraege: 14, anteil: "7 %" },
+  { grund: "canceled", text: "Abgebrochen", auftraege: 13, anteil: "6.5 %" },
+  { grund: "failed", text: "Fehlgeschlagen", auftraege: 12, anteil: "6 %" },
+  { grund: "not-placed", text: "Nicht gestartet", auftraege: 11, anteil: "5.5 %" },
+  { grund: "unreachable", text: "Nicht erreichbar", auftraege: 10, anteil: "5 %" },
+  { grund: "result-unknown", text: "Ausgang unbekannt", auftraege: 9, anteil: "4.5 %" },
+  { grund: "at-capacity", text: "Hermes ausgelastet", auftraege: 8, anteil: "4 %" },
+  { grund: "niemand", text: "Abgehoben, niemand sprach", auftraege: 7, anteil: "3.5 %" },
+  { grund: "ohne_zusammenfassung", text: "Ohne Zusammenfassung", auftraege: 6, anteil: "3 %" },
+  { grund: "unklar", text: "Unklar, wer dran war", auftraege: 5, anteil: "2.5 %" },
+  { grund: "sonstige", text: "Nicht abgehoben, Grund unbekannt", auftraege: 4, anteil: "2 %" },
+  { grund: "andere", text: "Andere", auftraege: 3, anteil: "1.5 %" },
+  { grund: "max-duration-cap", text: "Höchstdauer erreicht", auftraege: 2, anteil: "1 %" },
+  { grund: "budget-exhausted", text: "Minuten aufgebraucht", auftraege: 1, anteil: "0.5 %" },
+];
+
+const gelingenMeldet = (instanz) => {
+  const summe = summenVon(instanz, "gelingen");
+  return [
+    ...haeufigkeitMeldet(instanz),
+    ...summe("2027-01-18", ["gesamt", "gesamt"], [6, 10]),
+    ...summe("2027-01-25", ["gesamt", "gesamt"], [14, 200]),
+    ...GRUND_IM_DASHBOARD.toReversed().flatMap(({ grund, auftraege }) => summe("2027-01-25", ["grund", grund], [auftraege, 200])),
+  ];
+};
+const GELINGEN_VON_ZWEI_SERVERN = { umgebung: "Produktion", reihen: [...gelingenMeldet("a"), ...gelingenMeldet("b")] };
+
+test("„Ausgehende Aufträge mit Ergebnis“ zeigt je Woche 60 % bei sechs von zehn Aufträgen, daneben beide Anzahlen, die neueste Woche oben, und zählt bei zwei Servern nichts doppelt", async () => {
+  assert.deepEqual(await zeige(GELINGEN, GELINGEN_VON_ZWEI_SERVERN), [
+    { "Woche ab": "2027-01-25", Anteil: "7 %", "Aufträge mit Ergebnis": 14, "Alle Aufträge": 200 },
+    { "Woche ab": "2027-01-18", Anteil: "60 %", "Aufträge mit Ergebnis": 6, "Alle Aufträge": 10 },
+  ]);
+});
+
+test("„Warum Aufträge kein Ergebnis hatten“ zeigt für die letzte Woche jeden Grund in Worten mit Anteil und beiden Anzahlen, den häufigsten oben", async () => {
+  assert.deepEqual(
+    await zeige(GRUENDE, GELINGEN_VON_ZWEI_SERVERN),
+    GRUND_IM_DASHBOARD.map(({ text, auftraege, anteil }) => ({ "Woche ab": "2027-01-25", Grund: text, Anteil: anteil, "Aufträge mit diesem Grund": auftraege, "Alle Aufträge": 200 })),
+  );
+});
+
+for (const titel of [HAEUFIGKEIT, HAEUFIGKEIT_NACH_RICHTUNG, GELINGEN, GRUENDE]) {
   test(`Hat noch keine Woche einen Wert, bleibt „${titel}“ leer`, async () => {
     assert.deepEqual(await zeige(titel, { umgebung: "Produktion", reihen: [] }), []);
   });
