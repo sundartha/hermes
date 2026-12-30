@@ -547,6 +547,10 @@ export function isInCallConsult(call, consult) {
   return askedAtMs >= answeredAtMs;
 }
 
+export function hasOpenInCallConsult(call) {
+  return (call?.consults ?? []).some((consult) => consult.status === CONSULT_STATUS.OPEN && isInCallConsult(call, consult));
+}
+
 function zustellbareKlingelAntwort(call) {
   const grenzeMs = Date.parse(call?.elBoundAt);
   return (call?.consults ?? []).filter(
