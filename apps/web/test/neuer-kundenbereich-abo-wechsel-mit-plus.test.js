@@ -41,6 +41,8 @@ const BUTTON = Object.freeze({
 const MINUTE_COUNT = /\d\s*(?:Minuten|minutes)/;
 const CHANGES_PLAN = /wechseln$|bleiben$|^switch to|^stay on/i;
 
+const STARTER_AT_TODAYS_PRICE = runningSubscription({ planSlug: "starter", priceCents: 511 });
+const STARTER_AT_EARLIER_PRICE = runningSubscription({ planSlug: "starter", priceCents: 499 });
 const PLUS_FIELDS = Object.freeze({ planSlug: "plus", priceCents: 811 });
 const PRO_FIELDS = Object.freeze({ planSlug: "business", priceCents: 1031 });
 const PLUS = runningSubscription(PLUS_FIELDS);
@@ -102,7 +104,7 @@ describe("/app, Fenster „Dein Abo“: Welche Tarife ein Kunde angeboten bekomm
     { lang: "en", size: PHONE, plus: ["Hermes Plus 2.5 times as much talk time as Starter, every month €8.11", "€4.78"], pro: ["Hermes Pro 5 times as much talk time as Starter, every month €10.31", "€6.98"] },
   ]) {
     test(`Starter läuft (${lang}): Plus und Pro stehen da, jeder mit seiner Gesprächszeit im Vergleich zu Starter, seinem Monatspreis und seinem Betrag für heute, ohne Minutenzahl`, async () => {
-      await visit({ lang, size }, async ({ tab }) => {
+      await visit({ lang, size, subscription: STARTER_AT_TODAYS_PRICE }, async ({ tab }) => {
         await offered(tab, BUTTON.toPlus[lang], BUTTON.toPro[lang]);
         for (const [pattern, expected] of [[BUTTON.toPlus[lang], plus], [BUTTON.toPro[lang], pro]]) {
           await assertOffer(tab, pattern, expected);
@@ -142,7 +144,7 @@ describe("/app, Fenster „Dein Abo“: Welche Tarife ein Kunde angeboten bekomm
   }
 
   test("Starter läuft, und der bisherige Server nennt noch 60 und 120 Minuten: Das Angebot sagt trotzdem 2,5-mal so viel für Plus und 5-mal so viel für Pro, zum Preis vom Server und ohne Minutenzahl", async () => {
-    await visit({ plans: PLANS_FROM_PREVIOUS_SERVER }, async ({ tab }) => {
+    await visit({ subscription: STARTER_AT_TODAYS_PRICE, plans: PLANS_FROM_PREVIOUS_SERVER }, async ({ tab }) => {
       await offered(tab, BUTTON.toPlus.de, BUTTON.toPro.de);
       for (const [pattern, expected] of [
         [BUTTON.toPlus.de, ["Hermes Plus 2,5-mal so viel Gesprächszeit wie Starter, jeden Monat 8,11 €", "mit der vollen Gesprächszeit von Plus."]],
@@ -292,6 +294,31 @@ describe("/app, Fenster „Dein Abo“: Wechsel zu Plus und von Plus weg", { ski
     await visit({ subscription: runningSubscription({ ...PLUS_FIELDS, ...CANCELLED }) }, async ({ tab }) => {
       await offered(tab, BUTTON.toPro.de, BUTTON.downToStarter.de);
       for (const pattern of [BUTTON.toPro.de, BUTTON.downToStarter.de]) assert.match(await offerText(tab, pattern), /hebt deine Kündigung auf/);
+    });
+  });
+});
+
+describe("/app, Fenster „Dein Abo“: Kunden zu einem früheren Preis", { skip: SKIP }, () => {
+  test("Starter läuft zu einem früheren Preis mit anderen Minuten: Das Angebot nennt Preis, neuen Monat und Betrag, aber nicht, wie viel mehr Gesprächszeit es als Starter ist, denn für diesen Kunden wäre das falsch", async () => {
+    await visit({ subscription: STARTER_AT_EARLIER_PRICE }, async ({ tab }) => {
+      await offered(tab, BUTTON.toPlus.de, BUTTON.toPro.de);
+      for (const [pattern, expected] of [
+        [BUTTON.toPlus.de, ["Hermes Plus 8,11 €", "mit der vollen Gesprächszeit von Plus.", "Heute zahlst du 4,78 €."]],
+        [BUTTON.toPro.de, ["Hermes Pro 10,31 €", "mit der vollen Gesprächszeit von Pro.", "Heute zahlst du 6,98 €."]],
+      ]) {
+        await assertOffer(tab, pattern, expected);
+        assert.doesNotMatch(await offerText(tab, pattern), /-mal so viel|wie Starter/, "Das Angebot vergleicht die Gesprächszeit mit Starter");
+      }
+    });
+  });
+
+  test("Von Starter zum früheren Preis zu Plus zum heutigen: Danach steht bei Pro wieder, dass es 5-mal so viel Gesprächszeit wie Starter hat", async () => {
+    await visit(leadsTo({ before: STARTER_AT_EARLIER_PRICE, order: "upgrade", after: PLUS }), async ({ tab }) => {
+      await offered(tab, BUTTON.toPlus.de, BUTTON.toPro.de);
+      await pressWithKeyboard(tab, BUTTON.toPlus.de);
+      await look(tab, "Die Meldung sagt, dass Plus gilt", messageMatches(/^Plus gilt jetzt\./));
+      await offered(tab, BUTTON.toPro.de, BUTTON.downToStarter.de);
+      await assertOffer(tab, BUTTON.toPro.de, ["Hermes Pro 5-mal so viel Gesprächszeit wie Starter, jeden Monat 10,31 €"]);
     });
   });
 });

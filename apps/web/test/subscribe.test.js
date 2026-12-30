@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { CANCEL_BUTTON_LABEL, CANCEL_BUTTON_LABEL_EN, mehrverbrauch, quotaUsedPercent, talkTimeSentence } from "../src/lib/subscribe.js";
+import { CANCEL_BUTTON_LABEL, CANCEL_BUTTON_LABEL_EN, mehrverbrauch, paysTodaysPrice, quotaUsedPercent, talkTimeSentence } from "../src/lib/subscribe.js";
 import { findPlan } from "../src/lib/plans.js";
 import { withLang } from "./lang-helper.js";
 
@@ -52,5 +52,25 @@ for (const { lang, slug, sentence } of [
 ]) {
   test(`${lang}: Wer den Tarif ${slug} bestellt, liest über seine Gesprächszeit „${sentence}“`, () => {
     withLang(lang, () => assert.equal(talkTimeSentence(findPlan(slug)), sentence));
+  });
+}
+
+const TODAYS_PRICES = Object.freeze([
+  { slug: "starter", amountCents: 799 },
+  { slug: "plus", amountCents: 1499 },
+  { slug: "business", amountCents: 2799 },
+]);
+
+for (const { customer, planSlug, priceCents, expected } of [
+  { customer: "Starter zu 7,99 €", planSlug: "starter", priceCents: 799, expected: true },
+  { customer: "Starter zu früher 4,99 €", planSlug: "starter", priceCents: 499, expected: false },
+  { customer: "Starter zu früher 9,99 €", planSlug: "starter", priceCents: 999, expected: false },
+  { customer: "Plus zu 14,99 €", planSlug: "plus", priceCents: 1499, expected: true },
+  { customer: "Plus zu früher 19,99 €", planSlug: "plus", priceCents: 1999, expected: false },
+  { customer: "Plus zu 7,99 €, dem heutigen Preis von Starter", planSlug: "plus", priceCents: 799, expected: false },
+  { customer: "Starter ohne bekannten Preis", planSlug: "starter", priceCents: null, expected: false },
+]) {
+  test(`${customer}: Der Kunde zahlt ${expected ? "den heutigen Preis seines Tarifs, der Vergleich mit Starter stimmt für ihn" : "nicht den heutigen Preis seines Tarifs, der Vergleich mit Starter kann für ihn falsch sein"}`, () => {
+    assert.equal(paysTodaysPrice({ planSlug, priceCents }, TODAYS_PRICES), expected);
   });
 }
