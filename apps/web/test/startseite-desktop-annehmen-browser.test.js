@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
+import { uhrVorstellen } from "../../../test/helpers/test-uhr.js";
 import { builtSite, removeBuild } from "./gebaute-seite.js";
-import { assertClockRan, buttonNames, callTools, CLOSE_PX, FINGER, MOUSE, WORDS } from "./gespraech-im-browser.js";
+import { assertClockRan, buttonNames, callTools, CLOSE_PX, FINGER, MOUSE, RESULT_STAYS_S, WORDS } from "./gespraech-im-browser.js";
 import { assertClean, findChrome, serveSite, startBrowser } from "./neue-seite-im-browser.js";
+import { ZEITGRENZE_MS } from "./neuer-kundenbereich-nach-kauf.js";
 import { PHONE_UNDER_TEST } from "./startbildschirm-im-browser.js";
 import { DESKTOP_VERSION } from "./startseite-im-browser.js";
 import { SKIPPABLE_TIME } from "./zeit-ueberspringen.js";
@@ -13,45 +15,72 @@ const CHROME = findChrome();
 const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 
 const LAPTOP = Object.freeze({ width: 1280, height: 800 });
+const LAPTOP_WITH_STOPPED_CLOCK = Object.freeze({ ...LAPTOP, beforeScripts: [] });
 const TABLET = Object.freeze({ width: 768, height: 1024 });
 
 const [FIRST_SENTENCE] = WORDS.en.sentences;
+const MS_PER_SECOND = 1000;
 const FULL_WAY = 1;
 const TOO_SHORT = 0.3;
 const LONGER_THAN_ONE_CHANGE_MS = 5000;
+const ONE_FRAME_MS = 16;
+const UNTIL_KNOB_HAS_GLIDED_MS = 500;
+const UNTIL_FIRST_SENTENCE_MS = 900;
+const STEP_OF_CALL_MS = 5000;
+const MOST_STEPS_OF_CALL = 20;
+const STOPPED_CLOCK = Object.freeze({ timeout: ZEITGRENZE_MS });
 
 const { onStart, ask, waitUntilRinging, waitForCall, waitForText, playToTheEnd, answerAtOnce, hangUpAtOnce, openRingingPhone, pullKnob, waitForFocus } = callTools(DESKTOP_VERSION);
 
+async function assistantsAfter(tab, ms) {
+  await uhrVorstellen(tab, ms);
+  await tab.settle();
+  await uhrVorstellen(tab, ONE_FRAME_MS);
+  return (await tab.evaluate("window.callsSeen")).map(({ headline }) => headline);
+}
+
 async function assertSameAssistant(tab, why) {
-  const since = await tab.evaluate("performance.now()");
-  await tab.until("Es ist länger her, als ein Assistent sonst anruft", `performance.now() > ${since + LONGER_THAN_ONE_CHANGE_MS}`);
-  assert.equal((await tab.evaluate("window.callsSeen")).length, 1, why);
+  const seen = await assistantsAfter(tab, LONGER_THAN_ONE_CHANGE_MS);
+  assert.equal(seen.length, 1, `${why}: ${seen.join(", ")}`);
+}
+
+async function assertNextAssistantCalls(tab, when) {
+  const seen = await assistantsAfter(tab, LONGER_THAN_ONE_CHANGE_MS);
+  assert.ok(seen.length > 1, `${when} ruft kein anderer Assistent an, gesehen: ${seen.join(", ")}`);
+}
+
+async function letCallEnd(tab) {
+  const result = `saysOnPhone(${JSON.stringify(WORDS.en.result)})`;
+  for (let step = 0; step < MOST_STEPS_OF_CALL && !(await ask(tab, result)); step += 1) await uhrVorstellen(tab, STEP_OF_CALL_MS);
+  assert.ok(await ask(tab, result), `Nach dem Gespräch steht am Telefon nicht „${WORDS.en.result}“`);
+  await uhrVorstellen(tab, RESULT_STAYS_S * MS_PER_SECOND);
 }
 
 function pullTests(inTab) {
-  test("Zieht man den Knopf mit der Maus nach rechts, beginnt das Gespräch, und die Zeit läuft ab 0:00. So lange ruft derselbe Assistent an. Ist der Beispielanruf vorbei, klingelt der nächste", () =>
-    inTab(LAPTOP, async (tab) => {
-      await openRingingPhone(tab);
+  test("Zieht man den Knopf mit der Maus nach rechts, beginnt das Gespräch, und die Zeit läuft ab 0:00. So lange ruft derselbe Assistent an. Ist der Beispielanruf vorbei, klingelt der nächste", STOPPED_CLOCK, () =>
+    inTab(LAPTOP_WITH_STOPPED_CLOCK, async (tab) => {
+      await openRingingPhone(tab, { testuhr: true });
       await ask(tab, "watchClock()");
       const pull = await pullKnob(tab, MOUSE, FULL_WAY);
       await pull.release();
       await waitForCall(tab);
+      await uhrVorstellen(tab, UNTIL_FIRST_SENTENCE_MS);
       await waitForText(tab, FIRST_SENTENCE);
       await tab.until("Überschrift und Telefon nennen denselben Assistenten", onStart("callerIsSteady()"));
       await ask(tab, "watchAssistants()");
       await assertSameAssistant(tab, "Der Assistent wechselt mitten im Gespräch");
 
-      await playToTheEnd(tab);
+      await letCallEnd(tab);
       await waitUntilRinging(tab);
       assertClockRan(await tab.evaluate("window.clockSeen"));
-      await tab.until("Nach dem Gespräch ruft der nächste Assistent an", "window.callsSeen.length > 1");
+      await assertNextAssistantCalls(tab, "Nach dem Gespräch");
       assert.deepEqual(tab.scriptErrors, [], "Ein Skript bricht ab");
       await assertClean(tab, { erlaubt: [CONSENT_LOG_ALLOWED_AFTER_DECISION] });
     }));
 
-  test("Der Knopf folgt der Maus. Solange man ihn hält, wechselt der Assistent nicht. Lässt man vor dem Ende los, springt der Knopf zurück, und das Telefon klingelt weiter", () =>
-    inTab(LAPTOP, async (tab) => {
-      await openRingingPhone(tab);
+  test("Der Knopf folgt der Maus. Solange man ihn hält, wechselt der Assistent nicht. Lässt man vor dem Ende los, springt der Knopf zurück, und das Telefon klingelt weiter", STOPPED_CLOCK, () =>
+    inTab(LAPTOP_WITH_STOPPED_CLOCK, async (tab) => {
+      await openRingingPhone(tab, { testuhr: true });
       const pull = await pullKnob(tab, MOUSE, TOO_SHORT);
       const moved = (await ask(tab, "placeOfKnob()")).left - pull.start.left;
       const pulled = pull.end.left - pull.start.left;
@@ -63,7 +92,7 @@ function pullTests(inTab) {
 
       await pull.release();
       await tab.until("Der Knopf steht wieder am Anfang", onStart(`Math.abs(placeOfKnob().left - ${pull.start.left}) <= ${CLOSE_PX}`));
-      await tab.until("Nach dem Loslassen ruft der nächste Assistent an", "window.callsSeen.length > 1");
+      await assertNextAssistantCalls(tab, "Nach dem Loslassen");
       assert.ok(await ask(tab, `Boolean(phoneButton(${JSON.stringify(WORDS.en.answer)})) && !isInCall("en")`), "Der Anruf ist angenommen, obwohl der Knopf nicht am Ende war");
     }));
 
@@ -90,11 +119,12 @@ function pullTests(inTab) {
 }
 
 function answeredTwiceTests(inTab) {
-  async function answerByKeyWhilePulling(tab, share) {
-    await openRingingPhone(tab);
+  async function answerByKeyWhilePulling(tab, share, { testuhr = false } = {}) {
+    await openRingingPhone(tab, { testuhr });
     await ask(tab, `phoneButton(${JSON.stringify(WORDS.en.answer)}).focus()`);
     const pull = await pullKnob(tab, MOUSE, share);
     await tab.press("ArrowRight");
+    if (testuhr) await uhrVorstellen(tab, UNTIL_KNOB_HAS_GLIDED_MS);
     await waitForCall(tab);
     await pull.release();
   }
@@ -114,9 +144,9 @@ function answeredTwiceTests(inTab) {
       assertClockRan(await tab.evaluate("window.clockSeen"));
     }));
 
-  test("Drückt man Pfeil rechts, während man den Knopf zieht, und lässt vor dem Ende los, läuft das Gespräch weiter, und der Assistent wechselt nicht", () =>
-    inTab(LAPTOP, async (tab) => {
-      await answerByKeyWhilePulling(tab, TOO_SHORT);
+  test("Drückt man Pfeil rechts, während man den Knopf zieht, und lässt vor dem Ende los, läuft das Gespräch weiter, und der Assistent wechselt nicht", STOPPED_CLOCK, () =>
+    inTab(LAPTOP_WITH_STOPPED_CLOCK, async (tab) => {
+      await answerByKeyWhilePulling(tab, TOO_SHORT, { testuhr: true });
       await tab.until("Überschrift und Telefon nennen denselben Assistenten", onStart("callerIsSteady()"));
       await ask(tab, "watchAssistants()");
       await assertSameAssistant(tab, "Der Assistent wechselt mitten im Gespräch");

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
+import { uhrAnhalten, uhrVorstellen } from "../../../test/helpers/test-uhr.js";
 import { builtSite, removeBuild } from "./gebaute-seite.js";
 import { flyingWing } from "./fluegel-im-browser.js";
 import { fixedWingsInSight, isOnLogo, lettersUnderWing, logoWing, sitsBesideName, WING_FUNCTIONS } from "./fluegelflug-im-browser.js";
@@ -8,6 +9,7 @@ import {
   assertWingTravelsInSight,
 } from "./fluegelweg-im-browser.js";
 import { assertClean, clickByText, findChrome, isShown, serveSite, startBrowser } from "./neue-seite-im-browser.js";
+import { ZEITGRENZE_MS } from "./neuer-kundenbereich-nach-kauf.js";
 import { ASSISTANT_OF_LOGO } from "./startbildschirm-im-browser.js";
 import { DESKTOP_VERSION, HALF, inPage, wrongAboutWingInCorner } from "./startseite-im-browser.js";
 
@@ -255,14 +257,19 @@ function fixedWingTests(inTab) {
       }
     }));
 
-  test("Mit „weniger Bewegung“ fliegt kein Flügel: im Logo, im Ablauf, beim Schutz und im Schluss bleiben die festen", () =>
-    inTab({}, async (tab) => {
-      await untilWingSitsOn(tab, NAME, "Ohne die Einstellung");
+  test("Mit „weniger Bewegung“ hebt der Flügel nicht ab und bleibt im Logo", { timeout: ZEITGRENZE_MS }, () =>
+    inTab({ testuhr: true }, async (tab) => {
+      await uhrVorstellen(tab, LONGER_THAN_TAKEOFF_MS);
+      assert.equal((await tab.evaluate("window.flight")).route.at(-1), NAME, "Ohne die Einstellung ist der Flügel nach derselben Zeit nicht beim Namen");
       await tab.cdp("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
       await tab.reload();
-      await tab.until("Die Zeit zum Abheben ist verstrichen", `performance.now() > ${LONGER_THAN_TAKEOFF_MS}`);
+      await uhrVorstellen(tab, LONGER_THAN_TAKEOFF_MS);
       assert.deepEqual((await tab.evaluate("window.flight")).route, [], "Trotz „weniger Bewegung“ fliegt der Flügel");
       assert.ok(await ask(tab, "isShown(logoWing())"), "Dem Logo fehlt sein Flügel");
+    }));
+
+  test("Mit „weniger Bewegung“ sitzen im Ablauf, beim Schutz und im Schluss die festen Flügel an ihrem Platz", () =>
+    inTab({ reducedMotion: true }, async (tab) => {
       await untilFixedWingInCorner(tab, "Mit „weniger Bewegung“");
       await assertOnlyFixedWings(tab);
     }));
@@ -285,9 +292,10 @@ describe("Startseite am Desktop: der Flügel", { skip: SKIP, concurrency: 3 }, (
     removeBuild(site?.workDir);
   });
 
-  async function inTab({ path = HOME }, check) {
-    const tab = await browser.openTab({ ...LAPTOP, beforeScripts: [condition("watchWing()")] });
+  async function inTab({ path = HOME, testuhr = false, reducedMotion = false }, check) {
+    const tab = await browser.openTab({ ...LAPTOP, reducedMotion, beforeScripts: [condition("watchWing()")] });
     try {
+      if (testuhr) await uhrAnhalten(tab);
       assert.equal(await tab.open(path), HTTP_OK, `Die gebaute Website hat keine Seite ${path}`);
       assert.ok(await tab.evaluate(clickByText("[data-consent-root] button", "Necessary only")), "Die Cookie-Frage hat keinen Knopf „Necessary only“");
       await check(tab);
