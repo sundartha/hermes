@@ -42,11 +42,10 @@ function wandleUm(tabellen, { id, options }) {
 
 const vergleiche = (eins, zwei) => (typeof eins === "string" ? eins.localeCompare(zwei) : eins - zwei);
 
-function sortiere(zeilen, [sortierung]) {
-  if (sortierung === undefined) return zeilen;
-  const { displayName: spalte, desc: absteigend } = sortierung;
-  const aufsteigend = zeilen.toSorted((eins, zwei) => vergleiche(eins[spalte], zwei[spalte]));
-  return absteigend ? aufsteigend.toReversed() : aufsteigend;
+function sortiere(zeilen, sortierungen) {
+  const reihenfolge = (eins, zwei) =>
+    sortierungen.map(({ displayName: spalte, desc: absteigend }) => vergleiche(eins[spalte], zwei[spalte]) * (absteigend ? -1 : 1)).find((ergebnis) => ergebnis !== 0) ?? 0;
+  return zeilen.toSorted(reihenfolge);
 }
 
 function darstellung(spalte, { defaults = {}, overrides = [] } = {}) {
