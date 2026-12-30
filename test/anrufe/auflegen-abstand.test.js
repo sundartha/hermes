@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { naechsterVersuchInMs } from "../../src/anrufe/leitung-auflegen.ts";
+import { naechsterVersuchInMs } from "../../src/anrufe/auflegen-abstand.ts";
 
 for (const { erneutMs, versuche, wartenMs } of [
   { erneutMs: 10_000, versuche: 1, wartenMs: 10_000 },
