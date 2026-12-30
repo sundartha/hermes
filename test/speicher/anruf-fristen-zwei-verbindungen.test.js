@@ -54,6 +54,7 @@ async function verbinde(adresse, t) {
   const verbindung = new pg.Client({ connectionString: adresse });
   verbindung.on("error", () => {});
   await verbindung.connect();
+  await verbindung.query(KONTEXT_SQL, [A]);
   t.after(() => verbindung.end().catch(() => {}));
   return verbindung;
 }
@@ -74,7 +75,6 @@ async function aufbau(t) {
   if (!db) return null;
   assert.deepEqual(await instanzHolt(db.adresse), []);
   const verwaltung = await verbinde(db.adresse, t);
-  await verwaltung.query(KONTEXT_SQL, [A]);
   await verwaltung.query("INSERT INTO tenant (id, status, idp_subject) VALUES ($1, 'active', $1)", [A]);
   const [speicher, uhr] = await importNachKonfiguration(
     {},
@@ -165,7 +165,6 @@ test("Kriterium 4 und 6 auf echtem Postgres: zwei Instanzen, Lease-Ablauf, Setze
     await t.test(`Kriterium 6 ${name}: das Anrufende ist zuerst dran, der Setzer wartet; danach hat der beendete Anruf keine Frist und beide laufen ohne Fehler`, async (u) => {
       const callId = await abgehobenerAnruf();
       const ende = await verbinde(db.adresse, u);
-      await ende.query(KONTEXT_SQL, [A]);
       await ende.query("BEGIN");
       await ende.query(ENDE_SQL, [A, callId]);
       const setzer = erledigt(setze(name, callId, FRUEHER));
@@ -181,7 +180,6 @@ test("Kriterium 4 und 6 auf echtem Postgres: zwei Instanzen, Lease-Ablauf, Setze
       if (!(await zeilen(callId)).includes(art)) await setze(name, callId, ZUKUNFT);
       const halter = await verbinde(db.adresse, u);
       const ende = await verbinde(db.adresse, u);
-      await ende.query(KONTEXT_SQL, [A]);
       await halter.query("BEGIN");
       assert.equal((await halter.query(ZEILE_SPERREN_SQL, [callId, art])).rows.length, 1);
       const setzer = erledigt(setze(name, callId, FRUEHER));

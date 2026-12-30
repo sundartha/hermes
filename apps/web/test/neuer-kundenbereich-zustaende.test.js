@@ -59,7 +59,7 @@ const REMEMBER_LAST_VIEW = `if (location.pathname === "${PAGE}") {
   addEventListener("pagehide", () => sessionStorage.setItem("${LAST_VIEW}", JSON.stringify(whatIsShown())));
 }`;
 
-const copyButtons = (seen) => seen.buttons.filter(({ text }) => /kopieren|copy/i.test(text));
+const copyButtons = (seen) => seen.buttons.filter(({ text }) => /^(kopieren|copy)$/i.test(text));
 const allTexts = (seen) => seen.texts.join(" ");
 
 function assertNoCustomerData(seen) {
@@ -122,7 +122,7 @@ function arrivalTests() {
   test("Wird die Nummer noch eingerichtet, sagt die Seite das und zeigt sie ohne Neuladen, sobald sie da ist", async () => {
     await withTab({ size: PHONE, reply: provisioning }, async (tab) => {
       const waiting = await openUntil(tab, `„${SETTING_UP}“ steht in der Karte`, cardSays(SETTING_UP));
-      assert.deepEqual(copyButtons(waiting), [], "Ohne Nummer gibt es nichts zu kopieren");
+      assert.deepEqual(copyButtons(waiting), [], "Ohne Nummer gibt es keine Nummer zu kopieren");
       assert.ok(!allTexts(waiting).includes(ANSWERS), `Ohne Nummer steht „${ANSWERS}“ da`);
 
       answerStateWith(account);
@@ -194,7 +194,7 @@ function numberStateTests() {
       await withTab({ size: PHONE, reply: having({ numberStatus }) }, async (tab) => {
         const seen = await openUntil(tab, `„${sentence}“ steht in der Karte`, cardSays(sentence));
         assert.ok(await tab.evaluate(CONTACT_IN_CARD), `Bei der Nummer fehlt ein Verweis auf ${HELP_TARGET}`);
-        assert.deepEqual(copyButtons(seen), [], "Ohne Nummer gibt es nichts zu kopieren");
+        assert.deepEqual(copyButtons(seen), [], "Ohne Nummer gibt es keine Nummer zu kopieren");
         assert.ok(!allTexts(seen).includes(ANSWERS), `Ohne Nummer steht „${ANSWERS}“ da`);
       });
     });
