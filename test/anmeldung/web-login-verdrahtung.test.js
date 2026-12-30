@@ -225,8 +225,13 @@ async function oidcLogin(url, workosUser, extraHeaders = {}) {
   return { start, location, cb, session };
 }
 
-async function devLogin(url) {
-  const res = await abrufMitFrist(`${url}/auth/dev-login`, { method: "POST", redirect: "manual" });
+async function devLogin(url, angaben = {}) {
+  const res = await abrufMitFrist(`${url}/auth/dev-login`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(angaben),
+    redirect: "manual",
+  });
   const session = cookiePairs(res).find((c) => c.startsWith(`${SESSION_COOKIE_NAME}=`));
   return { res, session };
 }
@@ -346,6 +351,22 @@ test("OIDC-Login: Fehler beim Speichern des Namens bricht den Login nicht ab und
   assert.ok(!zeile?.owner_name, "der fehlgeschlagene Name steht nicht in der Kundenzeile");
 });
 
+test("Dev-Login: ein mitgeschickter Name landet nicht in der Kundenzeile, angemeldet ist der Nutzer trotzdem", async () => {
+  const { store, runner } = await makePgTestStore();
+  const w = await boot({ fake: protokollierenderEchterSpeicher(store), runner, deps: { config: devConfig } });
+  try {
+    const { res, session } = await devLogin(w.url, { sub: "dev-1", email: "dev@example.test", firstName: "Xaver", lastName: "Falsch" });
+    assert.equal(res.status, 302);
+    const tenantId = tenantIdForSubject("dev-1");
+    assert.deepEqual(await nameInDerKundenzeile(runner, tenantId), { owner_name: null, first_name: null });
+    await runner.withClient((c) => c.query("UPDATE tenant SET status = 'active' WHERE id = $1", [tenantId]));
+    const portal = await abrufMitFrist(`${w.url}/api/portal/state`, { headers: { cookie: session } });
+    assert.equal(portal.status, 200, "das Sitzungs-Cookie gilt");
+  } finally {
+    w.close();
+  }
+});
+
 test("Logout: Abmelde-Adresse fuehrt zur Login-Seite der oeffentlichen URL zurueck", async () => {
   const w = await boot();
   try {
@@ -364,6 +385,24 @@ test("Logout: Abmelde-Adresse fuehrt zur Login-Seite der oeffentlichen URL zurue
     const u = new URL(logoutUrl);
     assert.equal(u.searchParams.get("session_id"), "sess_workos_1");
     assert.equal(u.searchParams.get("return_to"), "http://localhost/auth/login");
+  } finally {
+    w.close();
+  }
+});
+
+test("Logout nach einer Anmeldung über WorkOS: das alte Sitzungs-Cookie öffnet den Kundenbereich nicht mehr", async () => {
+  const w = await boot();
+  try {
+    const { session } = await oidcLogin(w.url, { id: "user_abgemeldet", email: "ab@example.test", email_verified: true });
+    await w.runner.withClient((c) => c.query("UPDATE tenant SET status = 'active' WHERE id = $1", [tenantIdForSubject("user_abgemeldet")]));
+    const kundenbereich = () => abrufMitFrist(`${w.url}/api/portal/state`, { headers: { cookie: session } });
+    assert.equal((await kundenbereich()).status, 200, "vor dem Logout gilt das Cookie");
+
+    const logout = await abrufMitFrist(`${w.url}/auth/logout`, { method: "POST", headers: { cookie: session } });
+    assert.equal(logout.status, 200);
+    assert.ok((await logout.json()).logoutUrl, "die Sitzung kam von WorkOS, der Browser bekommt die Abmelde-Adresse");
+
+    assert.equal((await kundenbereich()).status, 401, "nach dem Logout gilt das Cookie nicht mehr");
   } finally {
     w.close();
   }
@@ -399,13 +438,29 @@ async function aktivenTenantEinloggen(w) {
   return { session, tenantId };
 }
 
-test("Portal-Status: liefert Tenant und Anrufliste des eingeloggten Tenants", async () => {
+async function anrufSpeichern(runner, { id, tenantId, summary }) {
+  await runner.withClient((c) =>
+    c.query(
+      `INSERT INTO call (id, tenant_id, stream_token, direction, status, started_at, summary)
+       VALUES ($1, $2, 'tok', 'inbound', 'completed', '2026-12-01T10:00:00.000Z', $3)`,
+      [id, tenantId, summary],
+    ),
+  );
+}
+
+test("Portal-Status: liefert Tenant und Anrufliste des eingeloggten Tenants, ohne Anrufe anderer Tenants", async () => {
   const w = await boot({ deps: { config: devConfig } });
   try {
     const { session, tenantId } = await aktivenTenantEinloggen(w);
+    await w.runner.withClient((c) => c.query("INSERT INTO tenant (id, status) VALUES ('t_fremd', 'active')"));
+    await anrufSpeichern(w.runner, { id: "call_eigen", tenantId, summary: "Termin bestätigt" });
+    await anrufSpeichern(w.runner, { id: "call_fremd", tenantId: "t_fremd", summary: "Geht niemanden an" });
     const res = await abrufMitFrist(`${w.url}/api/portal/state`, { headers: { cookie: session } });
     assert.equal(res.status, 200);
-    assert.deepEqual(await res.json(), { tenantId, calls: [] });
+    assert.deepEqual(await res.json(), {
+      tenantId,
+      calls: [{ id: "call_eigen", direction: "inbound", status: "completed", started_at: "2026-12-01T10:00:00.000Z", summary: "Termin bestätigt" }],
+    });
   } finally {
     w.close();
   }
