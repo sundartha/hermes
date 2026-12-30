@@ -40,10 +40,12 @@ function wandleUm(tabellen, { id, options }) {
   return WANDLE_UM[id](tabellen, options);
 }
 
+const vergleiche = (eins, zwei) => (typeof eins === "string" ? eins.localeCompare(zwei) : eins - zwei);
+
 function sortiere(zeilen, [sortierung]) {
   if (sortierung === undefined) return zeilen;
   const { displayName: spalte, desc: absteigend } = sortierung;
-  const aufsteigend = zeilen.toSorted((eins, zwei) => eins[spalte] - zwei[spalte]);
+  const aufsteigend = zeilen.toSorted((eins, zwei) => vergleiche(eins[spalte], zwei[spalte]));
   return absteigend ? aufsteigend.toReversed() : aufsteigend;
 }
 
