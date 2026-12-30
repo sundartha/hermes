@@ -93,7 +93,7 @@ async function createPgBackend() {
     ttsAblage: makePostgresTtsAblage(runner, { ttlMs: config.voice.elevenLabsPlayTts.tokenTtlMs }),
     vorspannZustand: makePostgresVorspannZustand({ runner, schreiber }),
     ...macheLeitungAuflegenSql({ runner, schreiber }),
-    ...macheLeitungNachfrageSql(schreiber),
+    ...macheLeitungNachfrageSql({ runner, schreiber }),
     ...fristenEintraege({ vorspann: macheVorspannFristenSql({ runner, schreiber }), uebrige: makePostgresFristen(runner).faellige }),
     ...fristenSchreiber({ runner, store }),
     starteZustellungsLoeschtakt,

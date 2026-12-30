@@ -11,7 +11,7 @@ import {
   entscheideWartendeAus,
   ladeGrenzen,
 } from "./leitungsplaetze.js";
-import { inEigenerTransaktion, inTransaktion as imSchrittOderTransaktion } from "../db/im-mandanten-arbeit.ts";
+import { inEigenerTransaktion, kundeFestlegen, inTransaktion as imSchrittOderTransaktion } from "../db/im-mandanten-arbeit.ts";
 import { loescheWecker, stelleWecker } from "../utils/eingang.ts";
 
 const GRUND = "Eine Sperre fuer alle Kunden darf nur kurz gehalten werden";
@@ -112,13 +112,15 @@ export function makePostgresLeitungsplaetze(runner) {
     }
   }
 
-  const unterSperre = (callId, belegen) => inTransaktion((client) => belegen(client), callId);
-
   async function belegenAusgehend({ callId, tenantId, weg, hoechstzahlKunde }) {
     try {
       const grenzen = await ladeGrenzen();
       const anfrage = { callId, tenantId, weg, hoechstzahlKunde };
-      return { entscheidung: await unterSperre(callId, (client) => belegeAufVerbindung({ client, art: PLATZART.AUSGEHEND, anfrage, grenzen })) };
+      const belegen = async (client) => {
+        await kundeFestlegen(client, tenantId);
+        return belegeAufVerbindung({ client, art: PLATZART.AUSGEHEND, anfrage, grenzen });
+      };
+      return { entscheidung: await inTransaktion(belegen, callId) };
     } catch (fehler) {
       return imZweifelVoll(fehler);
     }
