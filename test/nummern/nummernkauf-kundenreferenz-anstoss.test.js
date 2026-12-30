@@ -150,7 +150,7 @@ test(
 );
 
 test(
-  "Nummer bleibt provisioning, ihr Auftrag ist nicht mehr queued: der Stundenabgleich beim Start nimmt sie wieder auf und übernimmt die Bestellung über die Kundenreferenz",
+  "Nummer bleibt provisioning, ihr Auftrag ist nicht mehr queued: der Stundenabgleich nimmt sie wieder auf und übernimmt die Bestellung über die Kundenreferenz",
   { timeout: ZEITGRENZE_MS },
   async (t) => {
     if (!postgresVorhanden()) return;
@@ -181,6 +181,7 @@ test(
       },
     });
 
+    await a.hintergrund.starte("abgleich");
     await diagnose(() =>
       warteBis(t, { quellen: [aenderungen, a.ereignisse, b.ereignisse] }, async () =>
         (await sql(NUMMERN_SQL, [fall.mandant])).every((nummer) => ABGESCHLOSSEN.includes(nummer.status)),

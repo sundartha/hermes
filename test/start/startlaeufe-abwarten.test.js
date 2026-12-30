@@ -4,16 +4,12 @@ import { test } from "node:test";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { BREVO_ABO_MESSUNG_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
 import { starteNachbau } from "../gemeinsam/nachbau.js";
+import { UHR_STEHT_AB_DEM_START } from "../gemeinsam/uhr-steht-ab-dem-start.js";
 import { seedState, STRIPE_BOOT_ENV } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 
 const ZEITGRENZE = Object.freeze({ timeout: 120_000 });
 const HTTP_OK = 200;
-
-const ZEITQUELLE = new URL("../../src/utils/zeitquelle.ts", import.meta.url).href;
-const UHR_STEHT_AB_DEM_START = {
-  NODE_OPTIONS: `--import=data:text/javascript,${encodeURIComponent(`import { steuereTestUhr } from "${ZEITQUELLE}"; steuereTestUhr({ art: "anhalten" });`)}`,
-};
 
 const KUNDE_MIT_DEUTSCHER_NUMMER = {
   tenants: [{ id: "t_startlauf", status: "active", kycLevel: "card", ownerName: "Start Lauf" }],

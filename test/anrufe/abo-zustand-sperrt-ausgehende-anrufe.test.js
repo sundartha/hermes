@@ -143,7 +143,6 @@ test("Kriterium 8: nach einer weiteren Meldung ist die Kopie wieder aktiv und de
   const seed = aufbau([{ name: "zurueck", tenant: { stripeCustomerId: STRIPE_KUNDE, stripeSubscriptionId: ABO, stripePlanSlug: "starter" } }]);
   try {
     await mitServer({ seed, env }, async (srv) => {
-      await srv.warteBis(t, async () => (await kopieLesen(srv, "t-zurueck")) === "aktiv");
       await kopieSetzen(srv, "t-zurueck", "zahlung_offen");
       abgelehntWegenAbo(await rufe(srv, "zurueck"), "vor der Meldung");
 
