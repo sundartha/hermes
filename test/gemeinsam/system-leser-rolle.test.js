@@ -20,7 +20,7 @@ const SUMMEN_OHNE_KUNDEN = "kundenkennzahl";
 const NUR_EINZELNE_SPALTEN = {
   account: ["created_at", "tenant_id"],
   instanz_lebenszeichen: ["gemeldet_um", "kennung"],
-  kundenmail: ["abo_kennung", "angelegt_at", "anlass", "freigegeben_at", "tenant_id", "vertragsschluss_at"],
+  kundenmail: ["abo_kennung", "alarmiert_at", "angelegt_at", "anlass", "entfallen_at", "freigegeben_at", "id", "tenant_id", "versendet_at", "vertragsschluss_at", "zustellung_ab"],
   telnyx_preis: ["genau", "land", "zielvorwahl"],
   tenant: ["abo_zustand", "id", "status", "stripe_plan_slug", "stripe_subscription_id", "timezone"],
 };
