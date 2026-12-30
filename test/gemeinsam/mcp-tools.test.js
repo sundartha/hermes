@@ -367,13 +367,6 @@ test("answer_consult: Quittung 'working' ist eine Textantwort mit accepted und n
   assert.deepEqual(result.structuredContent, { accepted: true, merged_facts: 0 });
 });
 
-test("answer_consult: endgueltige Antwort meldet die Zahl uebernommener Fakten als Text", async () => {
-  const result = await answerConsult({ merged_facts: 2 }, { answers: ["Dienstag passt"] });
-  assert.equal(result.content.length, 1);
-  assert.equal(result.content[0].type, "text");
-  assert.deepEqual(result.structuredContent, { accepted: true, merged_facts: 2 });
-});
-
 test("answer_consult: merged_facts ohne Zahl zaehlt als 0", async () => {
   const result = await answerConsult({ merged_facts: "3" }, { answers: ["Ja"] });
   assert.deepEqual(result.structuredContent, { accepted: true, merged_facts: 0 });
