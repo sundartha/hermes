@@ -90,7 +90,6 @@ test("Bei 4.000 Auftraegen findet Hermes die Kunden mit offenem Auftrag ueber de
   await db.query(`INSERT INTO provisioning_job (id, tenant_id, number_id, kind, status, idempotency_key)
     SELECT 'job-' || n, 'k-' || (n % 200 + 1), 'num-' || n, 'provision_number', CASE WHEN n IN (7, 8) THEN 'queued' ELSE 'done' END, 'key-' || n
     FROM generate_series(1, 4000) AS n`);
-  await db.query("DELETE FROM offener_auftrag_schluessel");
   await db.query("ANALYZE provisioning_job");
   const { runner, gesendeteAbfragen } = mitschreibenderRunner(db);
   const sql = makePgStore(runner, { einstellungenFristMs: GROSSZUEGIGE_FRIST_MS }).nummernSql();
