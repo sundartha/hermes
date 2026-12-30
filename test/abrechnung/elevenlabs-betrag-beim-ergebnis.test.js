@@ -68,11 +68,12 @@ async function kostenVon(callId) {
 
 const telnyxNenntAlleBetraege = (callId) => welt.srv.sql(BEIDE_TELNYX_BETRAEGE_SQL, [callId]);
 
-async function gezaehlt(t) {
+async function gezaehltJeQuelle(t) {
   const danachErfasste = exporteAbJetzt(empfaenger);
-  const stand = await welt.srv.warteBis(t, () => ersterKostenstand(danachErfasste()), [empfaenger.ereignisse]);
-  return stand.elevenlabs;
+  return welt.srv.warteBis(t, () => ersterKostenstand(danachErfasste()), [empfaenger.ereignisse]);
 }
+
+const gezaehlt = async (t) => (await gezaehltJeQuelle(t)).elevenlabs;
 
 async function dreiMinutenlaeufe(t) {
   await welt.vergehen(3 * MINUTE_MS);
@@ -280,8 +281,9 @@ test("Lässt sich der Betrag bis zum Ende der Wartezeit nicht speichern, bekommt
   assert.ok(!welt.srv.stdout.includes(letzteZeile(id)), "das Protokoll enthält keinen Satz aus dem Gespräch");
 });
 
-test("Kann Hermes nicht vermerken, dass ein Betrag fehlt, bekommt der Kunde sein Ergebnis trotzdem", GRENZE, async (t) => {
+test("Kann Hermes nicht vermerken, dass ein Betrag fehlt, bekommt der Kunde sein Ergebnis trotzdem, und Hermes zählt genau einen Speicherfehler", GRENZE, async (t) => {
   const id = "call_vermerk_nicht_speicherbar";
+  const vorher = await gezaehltJeQuelle(t);
   await stoereDatenbank(t, welt.srv.sql, {
     tabelle: "call",
     bei: "UPDATE",
@@ -291,7 +293,13 @@ test("Kann Hermes nicht vermerken, dass ein Betrag fehlt, bekommt der Kunde sein
   await aufgelegt(welt, id);
   await welt.vergehen(ERSTER_ABRUF_NACH_MS);
 
-  assert.equal((await ergebnisDa(t, welt, id)).result_summary, ZUSAMMENFASSUNG);
+  const { result_summary: zusammenfassung } = await ergebnisDa(t, welt, id);
+  const nachher = await gezaehltJeQuelle(t);
+
+  assert.deepEqual(
+    { zusammenfassung, speicherfehler: nachher.speicher - vorher.speicher, alsFehlendGezaehlt: nachher.elevenlabs - vorher.elevenlabs },
+    { zusammenfassung: ZUSAMMENFASSUNG, speicherfehler: 1, alsFehlendGezaehlt: 0 },
+  );
 });
 
 test("Lässt sich der von ElevenLabs gemeldete Absender nicht speichern, steht der Betrag des Gesprächs trotzdem da", GRENZE, async (t) => {
