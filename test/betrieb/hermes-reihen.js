@@ -57,6 +57,7 @@ export function alleMessgroessen(dienst, { menge, dauerS }) {
     stand("hermes_deadline_round_max_milliseconds", {}, menge),
     zaehler("hermes_anbieter_aufrufe_total", { ...telnyx, vorgang: "anruf-waehlen", ergebnis: "ok" }, menge),
     zaehler("hermes_anbieter_aufrufe_total", { ...telnyx, vorgang: "anruf-waehlen", ergebnis: "fehler" }, menge),
+    zaehler("hermes_db_statements_total", {}, menge),
     zaehler("hermes_call_started_total", ausgehend, menge),
     zaehler("hermes_call_denied_total", { grund: "blocked" }, menge),
     zaehler("hermes_call_ended_total", { ...ausgehend, ergebnis: "failed", grund: "busy" }, menge),

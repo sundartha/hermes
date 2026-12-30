@@ -88,3 +88,27 @@ test("Verliert Postgres seine Statistik, etwa nach einem Absturz, und werden dan
     }),
   );
 });
+
+test("Ist eine Tabelle in Partitionen geteilt und als Ganzes analysiert, zählt der Export ihre Zeilen einmal: 2.000 tote von 10.000 sind 20 %", ZEITGRENZE, async (t) => {
+  const db = await echteDatenbankMitRolle(t);
+  if (!db) return;
+  await mitVerbindung(db.adresse, (messende) =>
+    mitVerbindung(db.adresse, async (schreibende) => {
+      const runner = { withClient: (arbeit) => arbeit(messende, () => undefined) };
+      const naechsterExport = await starteExport(t, { datenbankzustand: speicher.macheDatenbankzustand(runner) });
+      await schreibende.query("CREATE TABLE geteilt (wert int) PARTITION BY RANGE (wert)");
+      await schreibende.query("CREATE TABLE teil PARTITION OF geteilt DEFAULT WITH (autovacuum_enabled = false)");
+      await schreibende.query("INSERT INTO geteilt SELECT generate_series(1, 8000)");
+      await uebertrageStatistik(schreibende);
+      await schreibende.query("ANALYZE geteilt");
+      await schreibende.query("UPDATE geteilt SET wert = wert WHERE wert <= 2000");
+      await uebertrageStatistik(schreibende);
+
+      assert.deepEqual(gemeldet(await naechsterExport()), {
+        anteil: { "alle Tabellen": 0.2, "public.teil": 0.2 },
+        tot: { "alle Tabellen": 2000, "public.teil": 2000 },
+        zeilen: { "alle Tabellen": 10_000, "public.teil": 10_000 },
+      });
+    }),
+  );
+});

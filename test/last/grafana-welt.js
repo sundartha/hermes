@@ -13,6 +13,8 @@ const ANBIETER_AUFRUFE = "hermes_anbieter_aufrufe_total";
 export const ANBIETER_DAUER = "hermes_anbieter_dauer_milliseconds";
 const WARTEZEIT = "hermes_wartezeit_seconds";
 const WERKZEUG_AUFRUFE = "hermes_werkzeug_aufrufe_total";
+const DATENBANK_ANWEISUNGEN = "hermes_db_statements_total";
+const ANRUFE_GESTARTET = "hermes_call_started_total";
 const LEITUNGEN_BELEGT = "hermes_lines_occupied";
 const LEITUNGEN_KAPAZITAET = "hermes_lines_capacity";
 export const ROUTEN_DAUER = "hermes_http_server_duration_milliseconds";
@@ -63,6 +65,14 @@ export function aufrufReihen({ anbieter, vorgang, ergebnis = "ok", ...angaben })
 
 export function werkzeugReihen({ werkzeug, assistent, ergebnis = "ok", ...angaben }) {
   return [zaehlerJeServer({ ...angaben, labels: { werkzeug, assistent, ergebnis } })(WERKZEUG_AUFRUFE, {}, () => 1)];
+}
+
+export function anweisungsReihen(angaben) {
+  return [zaehlerJeServer({ ...angaben, labels: {} })(DATENBANK_ANWEISUNGEN, {}, () => 1)];
+}
+
+export function anrufstartReihen({ richtung, ...angaben }) {
+  return [zaehlerJeServer({ ...angaben, labels: { direction: richtung } })(ANRUFE_GESTARTET, {}, () => 1)];
 }
 
 export function leitungsReihen({ dienst, instanz = "a", anbieter = "telnyx", belegt, kapazitaet }) {
