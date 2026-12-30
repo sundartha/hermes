@@ -623,6 +623,8 @@ test("IEL-B8-19: Ende-zu-Ende - Uebergabe, Bindung, Carrier-Ende, Zusammenfassun
       assert.equal(zeilenMit(srv, "[el-init] gebunden"), EINMAL);
       const { id } = await einzigerCall(srv, t);
       await postStatus(srv, id);
+      await srv.warteBis(t, async () => Boolean((await callsOf(srv))[0].billedAt));
+      await uhrVorstellen(srv, ERSTER_ABRUF_NACH_MS);
       const fertig = ([eintrag]) => Boolean(eintrag.billedAt && eintrag.summary && eintrag.inboxEntryAt);
       await anrufeSobald(srv, t, fertig);
       const [call] = await callsOf(srv);
@@ -738,6 +740,8 @@ test("IEX-A9-13: registrierte_dids, Kunde ohne Restminuten - die Minutengrenze g
 });
 
 import crypto from "node:crypto";
+import { uhrVorstellen } from "../helpers/test-uhr.js";
+import { ERSTER_ABRUF_NACH_MS } from "./welt-nach-auflegen.js";
 
 const umschlagAnker = (zeitstempel, rohkoerper) => `e:${crypto.createHash("sha256").update(`${zeitstempel}|${rohkoerper}`).digest("hex")}`;
 

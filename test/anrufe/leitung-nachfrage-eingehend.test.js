@@ -20,8 +20,9 @@ const TAKT_MS = 15_000;
 const HTTP_OK = 200;
 const MS_JE_SEKUNDE = 1_000;
 const NACHFRAGE_ABSTAND_S = 61;
-const ERGEBNIS_ABSTAND_S = 2;
-const ABRUFE_BIS_ZUM_ERGEBNIS = 5;
+const ABFRAGE_IM_GESPRAECH_MS = 2_000;
+const ERSTER_ABRUF_NACH_S = 60;
+const LETZTER_ABRUF_NACH_S = 600;
 const TELNYX_FRIST_UEBERSCHRITTEN_S = 10;
 const ZWEI_STUNDEN_FUENF_MINUTEN_S = 7_500;
 const LANGE_HOECHSTDAUER_S = 36_000;
@@ -50,8 +51,6 @@ const HAENGT_SEIT_VOR_DEM_START = seedCall({
 
 const umgebung = {};
 const fertigeGespraeche = new Set();
-const abrufeJeGespraech = new Map();
-const spaetFertigeGespraeche = new Set();
 let jetzt = GANZE_SEKUNDE;
 
 const vor = (sekunden) => isoVor(sekunden, jetzt);
@@ -61,13 +60,7 @@ async function stelleVor(sekunden) {
   jetzt += sekunden * MS_JE_SEKUNDE;
 }
 
-const abrufe = (kennung) => abrufeJeGespraech.get(kennung) ?? 0;
-
-function gespraechBeiElevenLabs(_stand, kennung) {
-  abrufeJeGespraech.set(kennung, abrufe(kennung) + 1);
-  const spaetFertig = spaetFertigeGespraeche.has(kennung) && abrufe(kennung) >= ABRUFE_BIS_ZUM_ERGEBNIS;
-  return spaetFertig || fertigeGespraeche.has(kennung) ? fertigesGespraech(kennung) : laufendesGespraech(kennung);
-}
+const gespraechBeiElevenLabs = (_stand, kennung) => (fertigeGespraeche.has(kennung) ? fertigesGespraech(kennung) : laufendesGespraech(kennung));
 
 before(async () => {
   umgebung.attrappe = await starteTelnyxUndElevenLabs({ gespraech: gespraechBeiElevenLabs });
@@ -79,7 +72,7 @@ before(async () => {
     env: {
       ...nachfrageUmgebung({ attrappe: umgebung.attrappe, signer: umgebung.signer, kennung: "9011_eingehend", taktMs: TAKT_MS }),
       ANTHROPIC_BASE_URL: umgebung.modell.url,
-      ELEVENLABS_RESULT_POLL_MS: String(ERGEBNIS_ABSTAND_S * MS_JE_SEKUNDE),
+      ELEVENLABS_RESULT_POLL_MS: String(ABFRAGE_IM_GESPRAECH_MS),
     },
     seed: seedState({
       tenants: [{ id: BETREIBER, status: "active", ownerName: "Jonas Beispiel", firstName: OWNER_TEST_FIRST_NAME }],
@@ -173,11 +166,6 @@ function verbundenerAnrufMitErgebnis(felder) {
   return eingehenderAnruf({ ...felder, verbunden: true });
 }
 
-async function naechsteAbfrageDesErgebnisses() {
-  await stelleVor(ERGEBNIS_ABSTAND_S);
-  await fristenLauf();
-}
-
 async function laeuftWeiter(callId, warum) {
   await fristenLauf();
   assert.equal((await anrufende(callId)).status, "active", warum);
@@ -190,7 +178,8 @@ async function imApi(callId) {
   return antwort.json();
 }
 
-async function zeigtErgebnis(callId) {
+async function zeigtErgebnis(callId, nachS = ERSTER_ABRUF_NACH_S) {
+  await stelleVor(nachS);
   await fristenLauf();
   assert.equal((await imApi(callId)).summary, ZUSAMMENFASSUNG, "GET /api/calls/:id zeigt die Zusammenfassung des Gespraechs");
   assert.ok(umgebung.modell.hatGelesen(wunschIn(gespraechVon(callId))), "zusammengefasst wird, was laut ElevenLabs gesprochen wurde");
@@ -250,15 +239,16 @@ for (const [fall, meldeEndstatus] of [
   test(`9011 Nachfrage eingehend K2: hat der Anrufer eben erst aufgelegt und wertet ElevenLabs das Gespraech noch aus, endet der Anruf sofort mit der Endezeit von Telnyx; ${fall}, zeigt er spaeter trotzdem das Ergebnis`, GRENZE, async () => {
     const endeUm = vor(3);
     const id = await eingehenderAnruf({ abgehobenVor: 62, antwort: texmlBeendet("completed", endeUm), verbunden: true });
-    spaetFertigeGespraeche.add(gespraechVon(id));
     await gefragtNachLauf(id);
     await fristenLauf();
     await meldeEndstatus(id);
 
     const ende = await beendetNachLauf(id);
+    await stelleVor(ERSTER_ABRUF_NACH_S);
+    await fristenLauf();
     assert.equal((await imApi(id)).summary, null, "Vorbedingung: das Ergebnis steht noch aus");
-    for (let abruf = 1; abruf < ABRUFE_BIS_ZUM_ERGEBNIS; abruf += 1) await naechsteAbfrageDesErgebnisses();
-    await zeigtErgebnis(id);
+    fertigeGespraeche.add(gespraechVon(id));
+    await zeigtErgebnis(id, LETZTER_ABRUF_NACH_S - ERSTER_ABRUF_NACH_S);
     assert.deepEqual(await anrufende(id), ende, "das Ergebnis aendert nichts am Ende");
     assert.equal(ende.status, "completed");
     assert.equal(ende.ende, endeUm, "das Ende ist die Endezeit von Telnyx, nicht der Moment der Nachfrage oder des Ergebnisses");
@@ -324,7 +314,6 @@ test("9011 Nachfrage eingehend K4: kommt der Endstatus eines verbundenen Anrufs,
   assert.deepEqual(await anrufende(id), ende);
 
   fertigeGespraeche.add(gespraechVon(id));
-  await naechsteAbfrageDesErgebnisses();
   await zeigtErgebnis(id);
   assert.deepEqual(await anrufende(id), ende);
 });

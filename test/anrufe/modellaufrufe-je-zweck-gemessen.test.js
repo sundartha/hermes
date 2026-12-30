@@ -5,11 +5,11 @@ import { labelNamen, messungenVon, zaehlerPunkte } from "../gemeinsam/anbieter-m
 import { zaehlerWirft } from "../gemeinsam/messung-wirft.js";
 import { startEmpfaenger } from "../gemeinsam/otlp-empfaenger.js";
 import { exportNachJetzt, messwerteUmgebung } from "../gemeinsam/wartezeit-export.js";
-import { alleUhrenAnhalten, zeitVergeht } from "../helpers/test-uhr.js";
+import { alleUhrenAnhalten } from "../helpers/test-uhr.js";
 import { neueAnrufNummer, starteAnruf } from "./el-bein-attrappe.js";
 import { FERTIG, ZUSAMMENFASSUNG, letzteZeile, meldeLeitungAufgelegt, werkzeug } from "./gespraech-nach-auflegen.js";
 import { calleeVon, elVon } from "./leitung-nachfrage-attrappe.js";
-import { bewertungBegonnen, erwarteErgebnisAusGanzemGespraech, starteWelt, verbunden } from "./welt-nach-auflegen.js";
+import { ERSTER_ABRUF_NACH_MS, bewertungBegonnen, erwarteErgebnisAusGanzemGespraech, starteWelt, verbunden } from "./welt-nach-auflegen.js";
 
 const START = { timeout: 120_000 };
 const GRENZE = { timeout: 60_000 };
@@ -52,6 +52,7 @@ async function nacheinanderAufgelegt({ srv, signer, jetztMs }, callId) {
 async function zusammengefasst(t, eigene, id) {
   eigene.anbieter.gespraechIst(id, FERTIG);
   await nacheinanderAufgelegt(eigene, id);
+  await eigene.vergehen(ERSTER_ABRUF_NACH_MS);
   await erwarteErgebnisAusGanzemGespraech(t, eigene, { callId: id });
 }
 
@@ -61,9 +62,11 @@ test("Braucht das Modell 300 ms für die Zusammenfassung eines Gesprächs, melde
   welt.anbieter.gespraechIst(id, FERTIG);
   welt.modell.halteFest(id);
   await nacheinanderAufgelegt(welt, id);
+  await welt.vergehen(ERSTER_ABRUF_NACH_MS);
   await bewertungBegonnen(t, welt, { callId: id, aufrufe: 1 });
 
-  await zeitVergeht(welt.srv, ANTWORTZEIT_MS);
+  await welt.srv.uhr.messuhrVorstellen(ANTWORTZEIT_MS);
+  await welt.vergehen(ANTWORTZEIT_MS);
   welt.modell.antworteWieder(id);
   welt.modell.gibFrei();
   await erwarteErgebnisAusGanzemGespraech(t, welt, { callId: id });

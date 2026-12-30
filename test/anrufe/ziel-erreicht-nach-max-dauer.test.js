@@ -3,8 +3,10 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { seedCall, seedState } from "../helpers.js";
+import { uhrVorstellen } from "../helpers/test-uhr.js";
 import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
+import { ERSTER_ABRUF_NACH_MS } from "./welt-nach-auflegen.js";
 
 const ZEITGRENZE_MS = 120_000;
 const POLL_TAKT_MS = 600000;
@@ -94,6 +96,8 @@ before(async (t) => {
       ],
     }),
   });
+  await srv.warteBis(t, async () => (await srv.leseSpeicher()).calls.every((call) => call.billedAt));
+  await uhrVorstellen(srv, ERSTER_ABRUF_NACH_MS);
   stand = await srv.warteBis(t, async () => {
     const s = await srv.leseSpeicher();
     return s.calls.every((c) => c.billedAt && c.result) && s;

@@ -11,7 +11,6 @@ const FORMULAR = "application/x-www-form-urlencoded";
 const KONVERSATION_VORSATZ = "conv_in_";
 const BEHALTEN_MS = 600_000;
 const MS_JE_SEKUNDE = 1000;
-const LESE_FRIST_MS = 1500;
 const KONTO_SID = "ersatz_konto";
 const VERBINDUNGS_ID = "ersatz_verbindung";
 const MELDUNGS_QUELLE = "call-progress-events";
@@ -67,10 +66,7 @@ export function erzeugeEingehend({ umgebung, hermes, elevenlabs, sendeSigniert }
     if (anruf.beendetUm) return;
     Object.assign(anruf, { beendetUm: Date.now() });
     clearTimeout(anruf.timer);
-    if (anruf.konversation) {
-      elevenlabs.beende(anruf.konversation);
-      await elevenlabs.warteAufLesung(anruf.konversation, LESE_FRIST_MS);
-    }
+    if (anruf.konversation) elevenlabs.beende(anruf.konversation);
     const sekunden = Math.max(0, Math.round((anruf.beendetUm - anruf.beginn) / MS_JE_SEKUNDE));
     setTimeout(() => anrufe.delete(anruf.sid), BEHALTEN_MS).unref();
     const felder = { ...statusFelder(anruf, "completed"), CallDuration: String(sekunden) };

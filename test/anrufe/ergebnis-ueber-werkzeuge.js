@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 
 import { mcpPost, readToolResult, toolCall } from "../helpers.js";
 import { FERTIG } from "./gespraech-nach-auflegen.js";
-import { aufgelegt, eingehendAufgelegt, ergebnisDa, warte } from "./welt-nach-auflegen.js";
+import { ERSTER_ABRUF_NACH_MS, aufgelegt, eingehendAufgelegt, ergebnisDa, warte } from "./welt-nach-auflegen.js";
 
 export const MIT_RUECKFRAGEN = Object.freeze({ CONSULT_ENABLED: "true", ASSISTANT_CONTEXT_ENABLED: "true" });
 
@@ -31,6 +31,7 @@ function bereiteVor(welt, { id, zeilen, modell }) {
 export async function ausgehendAusgewertet(t, welt, anruf) {
   bereiteVor(welt, anruf);
   await aufgelegt(welt, anruf.id);
+  await welt.vergehen(ERSTER_ABRUF_NACH_MS);
   await ergebnisDa(t, welt, anruf.id);
   assert.equal(welt.modell.aufrufe(anruf.id).length, 1, "Vorbedingung: das Modell hat den Anruf bewertet");
 }
@@ -38,6 +39,7 @@ export async function ausgehendAusgewertet(t, welt, anruf) {
 export async function eingehendAusgewertet(t, welt, anruf) {
   bereiteVor(welt, anruf);
   await eingehendAufgelegt(welt, anruf.id);
+  await welt.vergehen(ERSTER_ABRUF_NACH_MS);
   await ergebnisDa(t, welt, anruf.id);
   await warte(t, welt, { worauf: `${anruf.id} steht im Posteingang`, bis: () => eintragImPosteingang(welt, anruf.id) });
 }

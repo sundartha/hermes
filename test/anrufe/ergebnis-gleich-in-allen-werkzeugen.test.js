@@ -6,7 +6,7 @@ import {
   ERGEBNIS_FELDER, MIT_RUECKFRAGEN, antwortVon, ausgehendAusgewertet, eingehendAusgewertet, eintragInListe, ergebnisFelder, ergebnisUeberall, zeileZu, erwarteGleichImPosteingang,
 } from "./ergebnis-ueber-werkzeuge.js";
 import { FERTIG, GESCHEITERT } from "./gespraech-nach-auflegen.js";
-import { aufgelegt, endstatus, ergebnisDa, gefragtOhneErgebnis, starteWelt, verbundenOhneZeilen } from "./welt-nach-auflegen.js";
+import { ERSTER_ABRUF_NACH_MS, aufgelegt, endstatus, ergebnisDa, wartetAufNaechstenAbruf, starteWelt, verbundenOhneZeilen } from "./welt-nach-auflegen.js";
 
 const START = { timeout: 120_000 };
 const GRENZE = { timeout: 60_000 };
@@ -96,7 +96,7 @@ for (const { fall, id, result, ziel } of [
 
 test("solange der Anruf ausgewertet wird, sagt list_calls genau das und behauptet nicht, es gebe nichts zu tun", GRENZE, async (t) => {
   const id = await aufgelegt(welt, "call_gleich_offen");
-  await gefragtOhneErgebnis(t, welt, id);
+  await wartetAufNaechstenAbruf(t, welt, id);
   await welt.srv.sql("UPDATE call SET summary = 'Vorläufig.' WHERE id = $1", [id]);
   const liste = await listeLesen();
   const erwartet = { ...OHNE_ERGEBNIS, result_pending: true, reached: null };
@@ -120,6 +120,7 @@ test("ist keine Auswertung möglich, behauptet kein Werkzeug, es gebe nichts zu 
   const id = "call_gleich_nicht_moeglich";
   welt.anbieter.gespraechIst(id, GESCHEITERT);
   await aufgelegt(welt, id);
+  await welt.vergehen(ERSTER_ABRUF_NACH_MS);
   await ergebnisDa(t, welt, id);
   await erwarteOhneAuswertung(welt, id, null);
 });
@@ -137,6 +138,7 @@ test("hat der Kunde Zusammenfassungen abgeschaltet, behauptet kein Werkzeug, es 
   const id = "call_gleich_abgeschaltet";
   eigene.anbieter.gespraechIst(id, FERTIG);
   await aufgelegt(eigene, id);
+  await eigene.vergehen(ERSTER_ABRUF_NACH_MS);
   await ergebnisDa(t, eigene, id);
   await erwarteOhneAuswertung(eigene, id, null);
 });

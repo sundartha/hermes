@@ -5,7 +5,7 @@ import test from "node:test";
 import { starteAttrappe } from "../anrufe/attrappen-server.js";
 import { mandantenAbruf, mitHermesAufPostgresMitMandanten, postgresVorhanden } from "../anrufe/hermes-mit-postgres.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { ERSATZ_MANDANTEN_TOKEN, ERSATZ_WERKZEUG_TOKEN, ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
+import { ELEVENLABS_MELDUNGEN_GEHEIMNIS, ERSATZ_MANDANTEN_TOKEN, ERSATZ_WERKZEUG_TOKEN, ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { EL_INBOUND_ACCESS_BOOT_ENV } from "../helpers.js";
 import { warteBis } from "../pg-helpers.js";
@@ -98,6 +98,7 @@ const hermesUmgebung = (ersatzUrl, schluessel) => ({
   SKIP_TWILIO_SIGNATURE_CHECK: "false",
   ELEVENLABS_AGENT_ID: AGENT_ID,
   ELEVENLABS_RESULT_POLL_MS: ERGEBNIS_ABFRAGE_MS,
+  ELEVENLABS_WEBHOOK_SECRET: ELEVENLABS_MELDUNGEN_GEHEIMNIS,
 });
 
 const ANRUF_SQL = "SELECT status, summary FROM call WHERE id = $1";
@@ -132,6 +133,7 @@ test("ERSATZ-RUECKFRAGE-1: mit Rueckfrage-Anteil 100 stellt der Ersatz waehrend 
     ELEVENLABS_INIT_WEBHOOK_TOKEN: EL_INBOUND_ACCESS_BOOT_ENV.ELEVENLABS_INIT_WEBHOOK_TOKEN,
     ELEVENLABS_AGENT_ID: AGENT_ID,
     ELEVENLABS_TOOL_TOKEN: ERSATZ_WERKZEUG_TOKEN,
+    ELEVENLABS_WEBHOOK_SECRET: ELEVENLABS_MELDUNGEN_GEHEIMNIS,
   }, { gespraechMs: KURZES_GESPRAECH_MS, rueckfrageAnteil: 100 });
   const optionen = { env: hermesUmgebung(ersatz.url, await telnyxSchluessel(ersatz)), mandanten: [MANDANT] };
   await mitHermesAufPostgresMitMandanten(t, optionen, async ({ srv, sql, warteBis: warteAufHermes }) => {
