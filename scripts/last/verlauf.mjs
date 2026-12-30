@@ -3,8 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { argv, env, exit } from "node:process";
 
-import { api } from "../../tools/github.mjs";
-import { eigeneNeuesteZuerst, ladeArtefakt } from "./artefakte.mjs";
+import { fruehereLaeufe, innerhalbDerFrist, ladeHerunter } from "./artefakte.mjs";
 import { baueBericht } from "./bericht.mjs";
 import { beurteileAnstieg, GRENZEN } from "./engpass.mjs";
 
@@ -13,7 +12,6 @@ const KURVE_NAME = "kapazitaetskurve.json";
 const VERLAUF_NAME = "verlauf.json";
 const HOECHSTENS_LAEUFE = 5;
 const COMMIT_KURZ = 7;
-const MS_JE_SEKUNDE = 1000;
 const FRIST_STANDARD_MS = 120_000;
 const FRIST_MS = Number(env.VERLAUF_FRIST_MS ?? FRIST_STANDARD_MS);
 const REPO_ADRESSE = `${env.GITHUB_SERVER_URL}/${env.GITHUB_REPOSITORY}`;
@@ -45,45 +43,17 @@ function leseMessung(ordner) {
   return { ...abgelegt, ergebnis: { ...abgelegt.ergebnis, hoechsteStufeOhneEngpass } };
 }
 
-async function fruehereLaeufe() {
-  const { artifacts } = await api(`/actions/artifacts?name=${ARTEFAKT}&per_page=100`);
-  const laeufe = eigeneNeuesteZuerst(artifacts).map(({ workflow_run: lauf }) => String(lauf.id));
-  return new Set(laeufe.filter((laufId) => laufId !== env.GITHUB_RUN_ID));
-}
-
-async function ladeHerunter(laufId, ziel, signal) {
-  try {
-    await ladeArtefakt(laufId, { name: ARTEFAKT, ordner: ziel, signal });
-  } catch (fehler) {
-    throw new Error(`Lauf ${laufId} nicht ladbar: ${fehler.message}`, { cause: fehler });
-  }
-}
-
 async function ladeVorgeschichte(ordner, signal) {
   const gueltige = [];
-  for (const laufId of await fruehereLaeufe()) {
+  for (const laufId of await fruehereLaeufe(ARTEFAKT)) {
     if (gueltige.length === HOECHSTENS_LAEUFE) break;
     const ziel = join(ordner, laufId);
-    await ladeHerunter(laufId, ziel, signal);
+    await ladeHerunter(laufId, { name: ARTEFAKT, ordner: ziel, signal });
     const messung = leseMessung(ziel);
     if (messung && messung.ergebnis.gueltig !== false) gueltige.unshift(messung);
     else console.log(`Lauf ${laufId} zählt nicht zum Verlauf: kein gültiges Ergebnis.`);
   }
   return gueltige;
-}
-
-async function innerhalbDerFrist(arbeite) {
-  const abbruch = new AbortController();
-  const frist = Promise.withResolvers();
-  const uhr = setTimeout(() => {
-    frist.reject(new Error(`Die Frist von ${FRIST_MS / MS_JE_SEKUNDE} Sekunden ist abgelaufen`));
-    abbruch.abort();
-  }, FRIST_MS);
-  try {
-    return await Promise.race([arbeite(abbruch.signal), frist.promise]);
-  } finally {
-    clearTimeout(uhr);
-  }
 }
 
 const kurz = (commit) => commit.slice(0, COMMIT_KURZ);
@@ -99,7 +69,7 @@ function kopfZeile(dieser, vorher) {
 async function baueVerlauf(dieser, ordner) {
   let vorher;
   try {
-    vorher = await innerhalbDerFrist((signal) => ladeVorgeschichte(ordner, signal));
+    vorher = await innerhalbDerFrist(FRIST_MS, (signal) => ladeVorgeschichte(ordner, signal));
   } catch (fehler) {
     console.error(`Verlauf nicht geladen: ${fehler.message}`);
     const fehlt = fehler.message.replace(/\s+/g, " ");
