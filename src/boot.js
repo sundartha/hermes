@@ -50,7 +50,7 @@ import { probeMailBoot, starteLebenszeichen } from "./betrieb/eingang.ts";
 import { elevenlabsNummern, starteNummerntausch, loeschtaktBefund } from "./nummern/eingang.ts";
 import { numberProvisioning, inboundSignatureVerifier } from "./telephony/registry.ts";
 import { makeGracefulShutdown } from "./abschalten.js";
-import { pruefePreislisteBeimStart, starteAnrufkosten, starteAufbewahrung, starteKundenkennzahlen, startePreisliste, starteTranskriptLauf, starteSweepTakt, starteFristenTakt } from "./zeitsteuerung.js";
+import { pruefePreislisteBeimStart, starteAnrufkosten, starteAufbewahrung, starteKundenkennzahlen, starteNummernpruefung, startePreisliste, starteTranskriptLauf, starteSweepTakt, starteFristenTakt } from "./zeitsteuerung.js";
 import { starteKiNachholen } from "./billing/ki-kosten.ts";
 import { NACHBUCHEN_LOG } from "./billing/sprachminute-nachbuchen.ts";
 
@@ -571,6 +571,7 @@ export async function bootServer({
   await starteAnrufkosten(anrufkostenLauf, provisioning);
   await startePreisliste(preislisteLauf, provisioning);
   await starteKundenkennzahlen(store.kundenkennzahlenFesthalten, provisioning);
+  await starteNummernpruefung(inboundTrunkSweep, provisioning);
   await starteKiNachholen();
 
   await starteSweepTakt(
@@ -601,7 +602,6 @@ export async function bootServer({
     const port = httpServer.address().port;
     setBoundGatewayPort(port);
     logBootBanner(config, port);
-    imHintergrund(() => inboundTrunkSweep.runBootSweep(), meldeStartlaufFehler("[el-trunk]"));
     imHintergrund(() => provisioning.reconcileOrphanedProvisioning(), meldeStartlaufFehler("[provision-reconcile]"));
     imHintergrund(() => probeMailBoot(config), (fehler) =>
       console.error("[mail] Sonde unerwartet gescheitert", fehler?.code ?? fehler?.name ?? "unbekannt"),
