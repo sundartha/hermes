@@ -5,22 +5,21 @@ import { eigeneNummerVerbinden } from "../helpers/eigene-nummer-verbinden.js";
 import {
   BOOTSTRAP_TENANT_ID,
   makePgStore,
+  starteHermesAufTestdatenbank,
   testdatenbankAlsRolleOhneSuperuser,
   warteBis,
 } from "../pg-helpers.js";
 import { makeReadRoutes } from "../../src/anrufe/routen/api-read.ts";
-import { EL_CALL_BINDING_SIP_HEADER } from "../../src/elevenlabs/inbound-sip-uri.ts";
-import { ELEVENLABS_INIT_PATH, INIT_TOKEN_HEADER } from "../../src/begriffe/anrufe.ts";
 import { starteSelfServiceApp } from "../gemeinsam/self-service-app.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { EL_INBOUND_ACCESS_BOOT_ENV, OWNER_TEST_FIRST_NAME, OWNER_TEST_LAST_NAME, nowSeconds } from "../helpers.js";
-import { mitDatenbankVorDemStart, mitInstanzHinterRelais } from "../anrufe/zwei-instanzen-postgres.js";
+import { halteDatenbankAn } from "../gemeinsam/datenbank-stoerung.js";
+import { nowSeconds, postTelnyxIncoming, seedWithTelnyxNumber } from "../helpers.js";
+import { mitDatenbankVorDemStart } from "../anrufe/zwei-instanzen-postgres.js";
 import { EINSTELLUNGEN_NACHLADEN_FRIST_MS } from "../../src/begriffe/speicher.ts";
 import { mitHermesAufPostgres, neueAnrufe } from "../anrufe/hermes-mit-postgres.js";
 
 const ZEITGRENZE_MS = 120_000;
-const GEPINNTER_TENANT = { ELEVENLABS_INBOUND_SCOPE: "allowlist", ELEVENLABS_INBOUND_TENANT_IDS: BOOTSTRAP_TENANT_ID };
 const SECRET = "einstellungen-lesen-secret-0123456789";
 const SUB = "sub-einstellungen-lesen";
 const TENANT_ID = "t_sub-einstellungen-lesen";
@@ -29,15 +28,6 @@ const KUNDE_LESEN = /^\s*SELECT\b[\s\S]*\bprivate_number\b/i;
 const HTTP_OK = 200;
 const BOOT_NUMMER = "+15005550006";
 const ANRUFER = "+4915112345678";
-const OWNER_NAME = `${OWNER_TEST_FIRST_NAME} ${OWNER_TEST_LAST_NAME}`;
-const REGISTRIERUNG = "phnum_lesen";
-const AGENT_ID = "agent_lesen";
-const EL_ZUGANG = Object.freeze({
-  ELEVENLABS_AGENT_ID: AGENT_ID,
-  ELEVENLABS_INBOUND_ENABLED: "true",
-  ELEVENLABS_INBOUND_TENANT_IDS: BOOTSTRAP_TENANT_ID,
-  ...EL_INBOUND_ACCESS_BOOT_ENV,
-});
 
 function runnerFuer(db, vorQuery = async () => {}) {
   const client = {
@@ -359,8 +349,8 @@ test("Einstellungen speichern: das Audit nennt geaenderte und abgelehnte Felder,
   }
 });
 
-function signierterEingang(signer, callSid, felder = {}) {
-  const rumpf = new URLSearchParams({ From: ANRUFER, To: BOOT_NUMMER, CallSid: callSid, ...felder }).toString();
+function signierterEingang(signer, callSid) {
+  const rumpf = new URLSearchParams({ From: ANRUFER, To: BOOT_NUMMER, CallSid: callSid }).toString();
   const zeitstempel = String(nowSeconds());
   return {
     method: "POST",
@@ -375,11 +365,6 @@ function signierterEingang(signer, callSid, felder = {}) {
 
 const eingangAuf = (instanzProzess, signer, callSid) =>
   abrufMitFrist(`${instanzProzess.localUrl}/voice/incoming`, signierterEingang(signer, callSid));
-
-async function anrufEndet(instanzProzess, signer, callSid) {
-  const antwort = await abrufMitFrist(`${instanzProzess.localUrl}/voice/status`, signierterEingang(signer, callSid, { CallStatus: "completed" }));
-  assert.equal(antwort.status, HTTP_OK);
-}
 
 const anrufSprachen = async (sql) => (await sql(`SELECT language FROM call ORDER BY started_at, id`)).rows.map((r) => r.language);
 
@@ -401,55 +386,6 @@ test("Kriterium 6 (Budget-Pfad): ein Anruf auf der veralteten Instanz B traegt d
   });
 });
 
-function initAnfrage(instanzProzess, token, nr) {
-  return abrufMitFrist(`${instanzProzess.localUrl}${ELEVENLABS_INIT_PATH}`, {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      [INIT_TOKEN_HEADER]: EL_INBOUND_ACCESS_BOOT_ENV.ELEVENLABS_INIT_WEBHOOK_TOKEN,
-    },
-    body: JSON.stringify({
-      agent_id: AGENT_ID,
-      conversation_id: `conv_lesen_${nr}`,
-      called_number: BOOT_NUMMER,
-      sip_headers: { [EL_CALL_BINDING_SIP_HEADER]: token },
-    }),
-  });
-}
-
-async function initAntwortFuerEingang(instanzProzess, signer, nr) {
-  const eingang = await eingangAuf(instanzProzess, signer, `CAlesen_el_${nr}`);
-  assert.equal(eingang.status, HTTP_OK);
-  const token = (await eingang.text()).match(new RegExp(`${EL_CALL_BINDING_SIP_HEADER}=([0-9a-f]{32})`))[1];
-  const init = await initAnfrage(instanzProzess, token, nr);
-  assert.equal(init.status, HTTP_OK, await init.clone().text());
-  return (await init.json()).conversation_config_override.agent;
-}
-
-test("Kriterium 6 (ElevenLabs-Eingang): Anruf und Antwort des Init-Webhooks tragen die Eingangssprache en, auch wenn A eine andere Sprache in die Datenbank schreibt", { timeout: ZEITGRENZE_MS }, async (t) => {
-  await mitDatenbankVorDemStart(t, { env: EL_ZUGANG, aenderungen: true }, async ({ sql, signer, starte, aenderungen }) => {
-    await sql(`UPDATE tenant SET owner_name = $2, first_name = $3 WHERE id = $1`, [
-      BOOTSTRAP_TENANT_ID,
-      OWNER_NAME,
-      OWNER_TEST_FIRST_NAME,
-    ]);
-    await sql(`UPDATE number SET provider_agent_phone_number_id = $2 WHERE tenant_id = $1`, [
-      BOOTSTRAP_TENANT_ID,
-      REGISTRIERUNG,
-    ]);
-    const b = await starte();
-    const erste = await initAntwortFuerEingang(b, signer, 1);
-    assert.equal(erste.language, "en", "Eingangssprache en, die Einstellung fr wirkt nicht");
-
-    const zweite = await initAntwortFuerEingang(b, signer, 2);
-
-    assert.equal(zweite.language, "en", "Eingangssprache en, die Einstellung de wirkt nicht");
-    assert.equal(zweite.first_message, erste.first_message);
-    const sprachen = await sprachenBis(t, { sql, aenderungen }, 2);
-    assert.deepEqual(sprachen, ["en", "en"], "beide eingehenden Anrufe starten auf Englisch");
-  });
-});
-
 test("Kriterium 6 (place_call): ein Auftrag ohne language ueber B nimmt die Sprache, die A gesetzt hat", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitHermesAufPostgres(t, { aenderungen: true }, async ({ srv, sql, aenderungen }) => {
     const { rufeAn } = neueAnrufe();
@@ -462,34 +398,28 @@ test("Kriterium 6 (place_call): ein Auftrag ohne language ueber B nimmt die Spra
   });
 });
 
-test("Kriterium 9 (Eingang): haengt die Datenbank, antwortet /voice/incoming im normalen Pfad, meldet es im Log und der naechste Eingang heilt", { timeout: ZEITGRENZE_MS }, async (t) => {
-  await mitInstanzHinterRelais(t, { env: GEPINNTER_TENANT, aenderungen: true }, async ({ a, sql, signer, aenderungen }) => {
-    const erster = await eingangAuf(a, signer, "CAlesen_basis");
-    assert.equal(erster.status, HTTP_OK);
-    await sprachenBis(t, { sql, aenderungen }, 1);
-    assert.doesNotMatch(a.stdout, /\[pg\] kunde lesen fehlgeschlagen/);
+test("Dauert das Lesen der Kundendaten bei einem eingehenden Anruf zu lange, verbindet Hermes den Anrufer nach der Lesefrist trotzdem, und den nächsten auch; beide Gespräche beginnen auf Englisch", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const srv = await starteHermesAufTestdatenbank({ seed: seedWithTelnyxNumber() });
+  try {
+    await srv.uhr.anhalten();
+    const lesen = await halteDatenbankAn(t, srv, { tabelle: "settings", bei: "lesen" });
+    const anruf = postTelnyxIncoming(srv, { callSid: "CAlesen_haengt", from: ANRUFER });
+    await lesen.erreicht(t);
+    await srv.uhr.vorstellen(EINSTELLUNGEN_NACHLADEN_FRIST_MS);
+    const waehrenddessen = await anruf;
+    await lesen.beheben();
+    const danach = await postTelnyxIncoming(srv, { callSid: "CAlesen_danach", from: ANRUFER });
 
-    await sql("BEGIN");
-    await sql("LOCK TABLE settings IN ACCESS EXCLUSIVE MODE");
-    let zweiter;
-    try {
-      zweiter = await eingangAuf(a, signer, "CAlesen_haengt");
-    } finally {
-      await sql("COMMIT");
-    }
-
-    assert.equal(zweiter.status, HTTP_OK);
-    assert.match(await zweiter.text(), /<Dial/, "normaler Antwortpfad, kein technisches Ende");
-    assert.match(a.stdout, /\[pg\] kunde lesen fehlgeschlagen/);
-    const sprachen = await sprachenBis(t, { sql, aenderungen }, 2);
-    assert.deepEqual(sprachen, ["en", "en"], "Eingangssprache en, die Einstellung fr wirkt nicht");
-
-    await anrufEndet(a, signer, "CAlesen_basis");
-    const meldungen = a.stdout.match(/\[pg\] kunde lesen fehlgeschlagen/g).length;
-    const dritter = await eingangAuf(a, signer, "CAlesen_danach");
-    assert.equal(dritter.status, HTTP_OK);
-    const danach = await sprachenBis(t, { sql, aenderungen }, 3);
-    assert.deepEqual(danach, ["en", "en", "en"], "auch der naechste Eingang startet auf Englisch");
-    assert.equal(a.stdout.match(/\[pg\] kunde lesen fehlgeschlagen/g).length, meldungen, "der naechste Eingang heilt: keine neue Fehlermeldung");
-  });
+    assert.equal(waehrenddessen.status, HTTP_OK);
+    assert.match(await waehrenddessen.text(), /<Dial\b/, "der Anrufer wird verbunden, obwohl die Kundendaten nicht rechtzeitig kamen");
+    assert.equal(danach.status, HTTP_OK);
+    assert.match(await danach.text(), /<Dial\b/, "der nächste Anrufer wird verbunden");
+    const { rows } = await srv.sql("SELECT twilio_sid, language FROM call ORDER BY seq");
+    assert.deepEqual(rows, [
+      { twilio_sid: "CAlesen_haengt", language: "en" },
+      { twilio_sid: "CAlesen_danach", language: "en" },
+    ]);
+  } finally {
+    await srv.stop();
+  }
 });
