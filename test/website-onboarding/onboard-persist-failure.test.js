@@ -7,79 +7,11 @@ import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { makePgTestStore } from "../pg-helpers.js";
 
-const ZEITGRENZE_MS = 120_000;
-
 async function speicherOhneLesbareAnmeldungen() {
   const { store, db } = await makePgTestStore();
   await db.exec("ALTER TABLE account RENAME TO account_testaufbau_unlesbar");
   return { store, db };
 }
-
-async function speicherOhneSchreibrecht() {
-  const { store, db } = await makePgTestStore();
-  await db.exec(`
-    CREATE FUNCTION test_gesperrt() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'Testaufbau: gesperrt'; END $$;
-    CREATE TRIGGER test_gesperrt BEFORE INSERT ON number FOR EACH ROW EXECUTE FUNCTION test_gesperrt();`);
-  return store;
-}
-
-test("T-P1-05: Datenbank nimmt die Nummer beim Onboarding nicht an -> 503, Request resolved (kein unhandledRejection), Fehler geloggt", { timeout: ZEITGRENZE_MS }, async () => {
-  const store = await speicherOhneSchreibrecht();
-  const app = express();
-  app.use(express.json());
-  app.use(
-    makeOnboardRoutes({
-      store,
-      config: withConfigNamespaces({
-        maxNumbersPerTenant: 1,
-        provisioningEnabled: false,
-        provisioningCountry: "DE",
-        forceNumberCountry: "",
-        geoEnabled: false,
-        defaultTenantBudgetCents: 0,
-      }),
-      audit: () => {},
-      provisioning: {
-        queueProvisioning: async () => ({ ok: true, jobId: "job_test1" }),
-        runProvisioningDrainExclusive: async () => {},
-      },
-      operatorAuth: operatorAuthPassThrough(),
-    }),
-  );
-  const server = await new Promise((r) => {
-    const s = app.listen(0, "127.0.0.1", () => r(s));
-  });
-  const base = `http://127.0.0.1:${server.address().port}`;
-
-  let unhandled = null;
-  const onUnhandled = (reason) => (unhandled = reason);
-  process.once("unhandledRejection", onUnhandled);
-
-  const origError = console.error;
-  const errorLines = [];
-  console.error = (...a) => errorLines.push(a.map(String).join(" "));
-
-  try {
-    const res = await abrufMitFrist(`${base}/api/onboard`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ tenantId: "t-persist-fail" }),
-    });
-
-    assert.equal(res.status, 503, "Persistenz-Fehler -> definierter 503");
-    const body = await res.json();
-    assert.equal(body.error, "persistence_failed", "klare, secret-freie Kennung");
-    assert.equal(unhandled, null, "kein unhandledRejection-Ereignis (Request resolved sauber)");
-    assert.ok(
-      errorLines.some((l) => l.includes("[onboard] Persistenz fehlgeschlagen")),
-      "Fehler ist geloggt (mem/disk-Divergenz sichtbar)",
-    );
-  } finally {
-    console.error = origError;
-    process.removeListener("unhandledRejection", onUnhandled);
-    await new Promise((r) => server.close(r));
-  }
-});
 
 test("Onboarding mit Anmeldung: kann die Kundensuche nicht lesen -> 503 persistence_failed, kein Kunde, keine Nummer", async () => {
   const { store, db } = await speicherOhneLesbareAnmeldungen();

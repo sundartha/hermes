@@ -6,8 +6,8 @@ import { warteAuf } from "../gemeinsam/instanz-ausgabe.js";
 import { ENV as MIT_RUECKFRAGEN, rundenDerAbfrage } from "../rueckfrage/zusammenfassung-bei-done-anruf.js";
 import { FERTIG, GESCHEITERT, LAEUFT_NOCH, VON_SCHUTZREGEL_BEENDET, ZUSAMMENFASSUNG, folgenVon, werkzeug } from "./gespraech-nach-auflegen.js";
 import {
-  ABSTAND_MS, SEKUNDE_MS,
-  aufgelegt, eingehend, endstatus, ergebnisDa, ergebnisVon, erwarteErgebnisAusGanzemGespraech, erwarteKeineAuswertungMoeglich, erwarteNochOffen, gefragtOhneErgebnis, legeAuf, starteWelt, verbunden, verbundenOhneZeilen, warte,
+  ERSTER_ABRUF_NACH_MS, SEKUNDE_MS,
+  aufgelegt, eingehend, endstatus, ergebnisDa, ergebnisVon, erwarteErgebnisAusGanzemGespraech, erwarteKeineAuswertungMoeglich, erwarteNochOffen, wartetAufNaechstenAbruf, legeAuf, starteWelt, verbunden, verbundenOhneZeilen, warte,
 } from "./welt-nach-auflegen.js";
 
 const START = { timeout: 120_000 };
@@ -16,6 +16,7 @@ const GRENZE = { timeout: 60_000 };
 const ABGEBROCHEN = Object.freeze({ status: "cancelled", grund: null });
 const NICHT_ABGESPIELT = "vorspann_nicht_abgespielt";
 const EINGESTELLTE_WARTEZEIT_MS = 60 * SEKUNDE_MS;
+const KURZ_VOR_DEM_ABRUF_MS = 59 * SEKUNDE_MS;
 const HOECHSTENS_WARTEN_MS = 22 * SEKUNDE_MS;
 const NOCH_KEINE_ANTWORT_NACH_MS = 15 * SEKUNDE_MS;
 const RUNDEN_BIS_ES_WARTET = 3;
@@ -63,9 +64,9 @@ test("bricht der Kunde ein laufendes Gespräch ab, gilt es sofort als abgebroche
     elevenLabs.resolve(LAEUFT_NOCH(id));
   }
   await legeAuf(welt, id);
-  await gefragtOhneErgebnis(t, welt, id);
+  await wartetAufNaechstenAbruf(t, welt, id);
   welt.anbieter.gespraechIst(id, FERTIG);
-  await welt.vergehen(ABSTAND_MS);
+  await welt.vergehen(ERSTER_ABRUF_NACH_MS);
   await erwarteErgebnisAusGanzemGespraech(t, welt, { callId: id, meldungenVorher: 1 });
   assert.equal((await werkzeug(welt.srv, "get_call_status", { call_id: id })).status, "cancelled");
   assert.deepEqual((await folgenVon(welt.srv.sql, id)).gruende, [null, null]);
@@ -74,11 +75,11 @@ test("bricht der Kunde ein laufendes Gespräch ab, gilt es sofort als abgebroche
 test("bricht der Kunde ein Gespräch ab und meldet ElevenLabs es danach als gescheitert, bleibt der Anruf abgebrochen, das Transkript wird gelöscht, und es bleibt bei der einen Meldung über den Abbruch", GRENZE, async (t) => {
   const id = await abgebrochen(welt, "call_abgebrochen_dann_gescheitert");
   await gemeldet(t, welt, id);
-  await gefragtOhneErgebnis(t, welt, id);
+  await wartetAufNaechstenAbruf(t, welt, id);
   await erwarteNochOffen(welt, id, { ende: ABGEBROCHEN, meldungen: 1 });
   assert.equal((await folgenVon(welt.srv.sql, id)).zeilen, 1, "bis ElevenLabs das Gespräch abgeschlossen hat, bleibt das Transkript für die Auswertung");
   welt.anbieter.gespraechIst(id, GESCHEITERT);
-  await welt.vergehen(ABSTAND_MS);
+  await welt.vergehen(ERSTER_ABRUF_NACH_MS);
   await erwarteKeineAuswertungMoeglich(t, welt, { callId: id, ende: ABGEBROCHEN, meldungen: 1 });
 });
 
@@ -89,9 +90,9 @@ test("endet ein geführtes Gespräch als gescheitert, kommen Meldung und Fehlerg
   await legeAuf(welt, id);
   assert.equal((await gemeldet(t, welt, id)).meldungen.length, 1);
   await erwarteNochOffen(welt, id, { ende, meldungen: 1 });
-  await gefragtOhneErgebnis(t, welt, id);
+  await wartetAufNaechstenAbruf(t, welt, id);
   welt.anbieter.gespraechIst(id, FERTIG);
-  await welt.vergehen(ABSTAND_MS);
+  await welt.vergehen(ERSTER_ABRUF_NACH_MS);
   await erwarteErgebnisAusGanzemGespraech(t, welt, { callId: id, meldungenVorher: 1 });
   const { status, failure_reason: grund } = await werkzeug(welt.srv, "get_call_status", { call_id: id });
   assert.deepEqual({ status, grund }, ende);
@@ -100,10 +101,10 @@ test("endet ein geführtes Gespräch als gescheitert, kommen Meldung und Fehlerg
 test("meldet Telnyx die Leitung eines eingehenden Anrufs als gescheitert, nachdem der Sprachagent schon gesprochen hat, gilt der Anruf als regulär beendet, und das Ergebnis folgt aus dem ganzen Gespräch", GRENZE, async (t) => {
   const id = await eingehend(welt, "call_eingehend_mit_gespraech");
   assert.equal(await endstatus(welt, id, { status: "failed" }), HTTP_OK);
-  await gefragtOhneErgebnis(t, welt, id);
+  await wartetAufNaechstenAbruf(t, welt, id);
   await erwarteNochOffen(welt, id);
   welt.anbieter.gespraechIst(id, FERTIG);
-  await welt.vergehen(ABSTAND_MS);
+  await welt.vergehen(ERSTER_ABRUF_NACH_MS);
   await erwarteErgebnisAusGanzemGespraech(t, welt, { callId: id });
 });
 
@@ -149,7 +150,7 @@ for (const { fall, id, vorherSql, beende, status } of [
     assert.equal((await werkzeug(welt.srv, "get_call_status", { call_id: id })).status, status);
     const { result_pending: kommtNoch, result_summary: zusammenfassung } = await ergebnisVon(welt, id);
     assert.deepEqual({ kommtNoch, zusammenfassung }, { kommtNoch: false, zusammenfassung: null });
-    await welt.vergehen(ABSTAND_MS);
+    await welt.vergehen(ERSTER_ABRUF_NACH_MS);
     assert.equal(welt.modell.aufrufe(id).length, 0);
     const { meldungen, zeilen } = await folgenVon(welt.srv.sql, id);
     assert.deepEqual({ meldungen: meldungen.length, zeilen }, { meldungen: 1, zeilen: 0 });
@@ -180,10 +181,10 @@ async function wartetBisZurHaltezeit(t, id) {
 test("await_call_event wartet nach dem Auflegen auf das Ergebnis, auch wenn noch keine Zeile des Gesprächs gespeichert ist, und liefert es mit „done“", GRENZE, async (t) => {
   const id = await verbundenOhneZeilen(welt, "call_warten_ohne_zeilen");
   await legeAuf(welt, id);
-  await gefragtOhneErgebnis(t, welt, id);
+  await welt.vergehen(KURZ_VOR_DEM_ABRUF_MS);
   const { abfrage } = await wartetAufErgebnis(t, id);
   welt.anbieter.gespraechIst(id, FERTIG);
-  await welt.vergehen(ABSTAND_MS);
+  await welt.vergehen(ERSTER_ABRUF_NACH_MS - KURZ_VOR_DEM_ABRUF_MS);
   const { event, result_pending: kommtNoch, result_summary: zusammenfassung } = await abfrage;
   assert.deepEqual({ event, kommtNoch, zusammenfassung }, { event: "done", kommtNoch: false, zusammenfassung: ZUSAMMENFASSUNG });
 });
@@ -194,16 +195,16 @@ for (const { fall, id, beende, status } of [
 ])
   test(`fehlt das Ergebnis nach ${fall} noch, antwortet await_call_event erst nach 22 Sekunden und sagt „evaluating“ statt „done“: beendet, wird noch ausgewertet`, GRENZE, async (t) => {
     await beende(welt, id);
-    await gefragtOhneErgebnis(t, welt, id);
+    await wartetAufNaechstenAbruf(t, welt, id);
     assert.deepEqual(await wartetBisZurHaltezeit(t, id), { event: "evaluating", status, kommtNoch: true, zusammenfassung: null });
   });
 
 test("wird das Ergebnis erst fertig, nachdem await_call_event „evaluating“ gemeldet hat, liefert der nächste Aufruf es mit „done“", GRENZE, async (t) => {
   const id = await aufgelegt(welt, "call_ergebnis_nach_evaluating");
-  await gefragtOhneErgebnis(t, welt, id);
+  await wartetAufNaechstenAbruf(t, welt, id);
   assert.equal((await wartetBisZurHaltezeit(t, id)).event, "evaluating");
   welt.anbieter.gespraechIst(id, FERTIG);
-  await welt.vergehen(ABSTAND_MS);
+  await welt.vergehen(ERSTER_ABRUF_NACH_MS);
   await ergebnisDa(t, welt, id);
   const antwort = kern(await werkzeug(welt.srv, "await_call_event", { call_id: id }));
   assert.deepEqual(antwort, { event: "done", status: "completed", kommtNoch: false, zusammenfassung: ZUSAMMENFASSUNG });
@@ -211,10 +212,10 @@ test("wird das Ergebnis erst fertig, nachdem await_call_event „evaluating“ g
 
 test("stellt sich während des Wartens heraus, dass keine Auswertung möglich ist, meldet await_call_event „done“ und verspricht kein Ergebnis mehr", GRENZE, async (t) => {
   const id = await abgebrochen(welt, "call_warten_ohne_auswertung");
-  await gefragtOhneErgebnis(t, welt, id);
+  await welt.vergehen(KURZ_VOR_DEM_ABRUF_MS);
   const { abfrage } = await wartetAufErgebnis(t, id);
   welt.anbieter.gespraechIst(id, GESCHEITERT);
-  await welt.vergehen(ABSTAND_MS);
+  await welt.vergehen(ERSTER_ABRUF_NACH_MS - KURZ_VOR_DEM_ABRUF_MS);
   assert.deepEqual(kern(await abfrage), { event: "done", status: "cancelled", kommtNoch: false, zusammenfassung: null });
 });
 
@@ -224,10 +225,10 @@ for (const { fall, id, beende, angaben } of [
 ])
   test(`mit ERGEBNIS_WARTEZEIT_MS=60000 wartet Hermes 60 Sekunden, bis ElevenLabs ${fall} Gespräch fertig hat, und sagt dann, dass keine Auswertung möglich ist`, GRENZE, async (t) => {
     await beende(welt, id);
-    await gefragtOhneErgebnis(t, welt, id);
-    await welt.vergehen(EINGESTELLTE_WARTEZEIT_MS - ABSTAND_MS);
-    await gefragtOhneErgebnis(t, welt, id);
+    await wartetAufNaechstenAbruf(t, welt, id);
+    await welt.vergehen(KURZ_VOR_DEM_ABRUF_MS);
+    await wartetAufNaechstenAbruf(t, welt, id);
     await erwarteNochOffen(welt, id, angaben);
-    await welt.vergehen(ABSTAND_MS);
+    await welt.vergehen(EINGESTELLTE_WARTEZEIT_MS - KURZ_VOR_DEM_ABRUF_MS);
     await erwarteKeineAuswertungMoeglich(t, welt, { callId: id, ...angaben });
   });

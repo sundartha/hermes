@@ -56,16 +56,32 @@
   filter: drop-shadow(calc(1.625 * var(--e)) calc(1.375 * var(--e)) 0 rgba(0, 0, 0, 0.22));
 }
 
-/* In niedrigen Fenstern steht die Überschrift in zwei Zeilen, damit sie über dem Fuß ganz zu sehen ist. */
+/* Quer läuft die Überschrift in zwei Zeilen bis an den Flügel heran und füllt die Mitte. */
+@media (min-aspect-ratio: 1001/1000) {
+  [data-fassung="desktop"] .schluss h2 {
+    width: fit-content;
+    max-width: none;
+    font-size: min(6.4vw, 13vh, 8 * var(--e));
+    line-height: 1.02;
+  }
+
+  [data-fassung="desktop"] .schluss h2 span {
+    display: block;
+  }
+
+  [data-fassung="desktop"] .schluss h2 em {
+    display: inline;
+  }
+}
+
+/* In niedrigen Fenstern rückt alles zusammen, damit die Überschrift über dem Fuß ganz zu sehen ist. */
 @media (min-aspect-ratio: 1001/1000) and (max-height: 640px) {
   [data-fassung="desktop"] > .schluss {
     padding-block: calc(1 * var(--e));
   }
 
   [data-fassung="desktop"] .schluss h2 {
-    width: fit-content;
-    max-width: none;
-    font-size: min(4.75 * var(--e), 11vh);
+    font-size: min(6.4vw, 11vh);
   }
 
   [data-fassung="desktop"] .schluss .verbinden {
@@ -176,7 +192,8 @@
   }
 
   [data-fassung="desktop"] .schluss-fluegel {
-    top: calc(-0.25 * var(--titel));
+    /* Nie über den oberen Bildschirmrand: Was dort hinausragt, schneidet Safari unter der Uhr gerade ab. */
+    top: max(-0.25 * var(--titel), 0.5rem - var(--oben));
     right: 0;
     bottom: auto;
     width: min(18vw, 1.3 * var(--titel));

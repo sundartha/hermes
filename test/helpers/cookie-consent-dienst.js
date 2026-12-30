@@ -24,9 +24,9 @@ export async function websiteDienst({ store, runner, zeitplan }) {
   return { app, zeitplaeneAnmelden };
 }
 
-export async function mitCookieProtokoll(pruefe, { laeuferUmhuellen = (runner) => runner } = {}) {
+export async function mitCookieProtokoll(pruefe) {
   const { store, db, runner } = await makePgTestStore();
-  const { app } = await websiteDienst({ store, runner: laeuferUmhuellen(runner) });
+  const { app } = await websiteDienst({ store, runner });
   const server = await new Promise((fertig) => {
     const lauschend = app.listen(0, "127.0.0.1", () => fertig(lauschend));
   });

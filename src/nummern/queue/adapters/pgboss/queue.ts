@@ -349,9 +349,7 @@ export function makePgBossQueue({
   bossOptions = {},
 }: PgBossQueueOptionen = {}): PgBossQueue {
   if (!bossOptions.db && (typeof connectionString !== "string" || connectionString === ""))
-    throw new Error(
-      "pg-boss-Queue braucht DATABASE_URL (direkte Verbindung, kein Transaktions-Pooler)",
-    );
+    throw new Error("pg-boss-Queue braucht DATABASE_URL");
   let starting: Promise<PgBoss> | null = null;
   const ensured = new Map<string, Promise<void>>();
   const belegt = new Map<string, number>();

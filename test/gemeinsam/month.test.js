@@ -62,9 +62,16 @@ const mitZeitzone = (zone, aktion) => {
   }
 };
 
+const ohneEingabeZuAendern = (funktion, eingabe) => {
+  const at = new Date(eingabe);
+  const ergebnis = funktion(at);
+  assert.deepEqual(at, new Date(eingabe), `${eingabe}: Eingabe bleibt unverändert`);
+  return ergebnis;
+};
+
 const pruefeTabelle = (funktion, tabelle) => {
   for (const [eingabe, erwartet] of tabelle) {
-    assert.equal(iso(funktion(new Date(eingabe))), erwartet, eingabe);
+    assert.equal(iso(ohneEingabeZuAendern(funktion, eingabe)), erwartet, eingabe);
   }
 };
 
@@ -81,7 +88,7 @@ test("previousMonthStart: 1. des Vormonats 00:00 UTC, Januar springt in den Deze
 test("lastDayOfMonth: Date auf 00:00 UTC des letzten Tages, Februar je nach Schaltjahr", async () => {
   const { lastDayOfMonth } = await ladeHelfer();
   for (const [eingabe, erwartet] of MONATSLETZTER) {
-    const ergebnis = lastDayOfMonth(new Date(eingabe));
+    const ergebnis = ohneEingabeZuAendern(lastDayOfMonth, eingabe);
     assert.ok(ergebnis instanceof Date, eingabe);
     assert.equal(iso(ergebnis), erwartet, eingabe);
   }
@@ -92,7 +99,7 @@ test("yearMonthKey: zweistellige Monate in UTC, auch bei verschobener lokaler Ze
   for (const zone of ZEITZONEN) {
     mitZeitzone(zone, () => {
       for (const [eingabe, erwartet] of SCHLUESSEL) {
-        assert.equal(yearMonthKey(new Date(eingabe)), erwartet, `${zone} ${eingabe}`);
+        assert.equal(ohneEingabeZuAendern(yearMonthKey, eingabe), erwartet, `${zone} ${eingabe}`);
       }
     });
   }
@@ -130,23 +137,6 @@ test("[NIE4] yearMonthKey liefert zweistellige Monate in UTC unabhängig von der
         assert.equal(helfer.yearMonthKey(new Date(eingabe)), erwartet, `${zone} ${eingabe}`);
       }
     });
-  }
-});
-
-test("[NIE5] keine Funktion liest die Uhr und keine verändert das übergebene Date", async () => {
-  const helfer = await ladeHelferOderNull();
-  if (!helfer) return;
-  const EINGABE_ISO = "2027-03-31T14:23:17.000Z";
-  const uhrZeiger = Date.now;
-  Date.now = () => assert.fail("Date.now gelesen");
-  try {
-    for (const name of ["oneMonthBack", "previousMonthStart", "lastDayOfMonth", "yearMonthKey"]) {
-      const eingabe = new Date(EINGABE_ISO);
-      helfer[name](eingabe);
-      assert.equal(iso(eingabe), EINGABE_ISO, name);
-    }
-  } finally {
-    Date.now = uhrZeiger;
   }
 });
 

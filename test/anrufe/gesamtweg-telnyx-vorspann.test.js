@@ -23,8 +23,10 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { calleeVon, elVon, meldePfad, starteAttrappe, vorspannUmgebung } from "./el-bein-attrappe.js";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
+import { uhrVorstellen } from "../helpers/test-uhr.js";
 import { starteGelingendesZusammenfassungsModell } from "../helpers/zusammenfassungs-modell.js";
 import { geschriebeneZeilen, protokolliereTranskript, transkriptGeschlossen } from "./transkript-protokoll.js";
+import { ERSTER_ABRUF_NACH_MS } from "./welt-nach-auflegen.js";
 
 const TENANT = "t_gw_6182";
 const SUB = "sub-gw-6182";
@@ -183,6 +185,7 @@ test("Gesamtweg Telnyx-Vorspann: place_call, Annahme, Init-Bindung, Gespraech un
       const stand = await anruf();
       return stand.status === "completed" && stand.billedAt;
     });
+    await uhrVorstellen(srv, ERSTER_ABRUF_NACH_MS);
     await warteAuf(() => transkriptGeschlossen(srv.sql, callId));
     assert.deepEqual((await geschriebeneZeilen(srv.sql, callId)).map((zeile) => zeile.text).slice(-ZEILEN.length), ZEILEN);
     assert.deepEqual((await anruf()).transcript, []);

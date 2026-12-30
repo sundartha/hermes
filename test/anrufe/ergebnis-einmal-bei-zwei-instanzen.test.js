@@ -8,6 +8,7 @@ import {
   folgenVon, legeVerbundenenAnrufAn, letzteZeile, meldeLeitungAufgelegt, werkzeug,
 } from "./gespraech-nach-auflegen.js";
 import { ENDE_SQL, calleeVon } from "./leitung-nachfrage-attrappe.js";
+import { ERSTER_ABRUF_NACH_MS, LETZTER_ABRUF_NACH_MS } from "./welt-nach-auflegen.js";
 import { auflegenAnBeidenInstanzen, bisGemeldet, eingehendAufgelegtAnBeidenInstanzen, mitZweiInstanzen } from "./zwei-instanzen-nach-auflegen.js";
 
 const ZEITGRENZE_MS = 180_000;
@@ -15,8 +16,8 @@ const HTTP_OK = 200;
 const MS_JE_S = 1_000;
 const ANRUFE = Array.from({ length: 10 }, (_leer, nr) => `call_zwei_instanzen_${nr}_ende`);
 const EINGEHENDE = Array.from({ length: 10 }, (_leer, nr) => `call_zwei_instanzen_eingehend_${nr}_ende`);
+const KURZ_VOR_DEM_ERSTEN_ABRUF_MS = 59 * MS_JE_S;
 const NICHT_VERBUNDENE_JE_FALL = 10;
-const WEITERE_ABFRAGEN = 4;
 const NICHT_VERBUNDEN_SQL = "UPDATE call SET bridged_at = NULL, elevenlabs_conversation_id = NULL WHERE id = $1";
 
 test("arbeiten zwei Instanzen an denselben beendeten Anrufen, wird jedes Gespräch erst bewertet, wenn ElevenLabs es fertig hat, und dann genau einmal", { timeout: ZEITGRENZE_MS }, (t) =>
@@ -24,14 +25,21 @@ test("arbeiten zwei Instanzen an denselben beendeten Anrufen, wird jedes Gesprä
     const { instanzen, sql, anbieter, modell, warte } = welt;
     await auflegenAnBeidenInstanzen(welt, ANRUFE);
     const bewertet = () => ANRUFE.filter((callId) => modell.aufrufe(callId).length > 0);
-    await warte(() => bewertet().length > 0 || ANRUFE.every((callId) => anbieter.gefragt(callId) >= WEITERE_ABFRAGEN));
+    await welt.vergehen(KURZ_VOR_DEM_ERSTEN_ABRUF_MS);
+    assert.deepEqual(ANRUFE.map((callId) => anbieter.gefragt(callId)), ANRUFE.map(() => 0), "59 Sekunden nach dem Auflegen hat keine Instanz ein Gespräch gelesen");
+    await welt.vergehen(ERSTER_ABRUF_NACH_MS - KURZ_VOR_DEM_ERSTEN_ABRUF_MS);
+    await warte(() => ANRUFE.every((callId) => anbieter.gefragt(callId) > 0));
+    for (const { hintergrund } of instanzen) await hintergrund.abwarten();
+    assert.deepEqual(ANRUFE.map((callId) => anbieter.gefragt(callId)), ANRUFE.map(() => 1), "60 Sekunden nach dem Auflegen lesen beide Instanzen zusammen jedes Gespräch einmal");
     assert.deepEqual(bewertet(), [], "solange ElevenLabs die Gespräche nicht fertig hat, darf keine der beiden Instanzen sie bewerten");
 
     for (const callId of ANRUFE) anbieter.gespraechIst(callId, FERTIG);
+    await welt.vergehen(LETZTER_ABRUF_NACH_MS - ERSTER_ABRUF_NACH_MS);
     await bisGemeldet(welt, ANRUFE);
     const spaeter = "call_zwei_instanzen_spaeter_ende";
     anbieter.gespraechIst(spaeter, FERTIG);
     await auflegenAnBeidenInstanzen(welt, [spaeter]);
+    await welt.vergehen(ERSTER_ABRUF_NACH_MS);
     await bisGemeldet(welt, [spaeter]);
 
     for (const [nr, callId] of ANRUFE.entries()) {
@@ -55,14 +63,21 @@ test("meldet Telnyx das Ende eingehender Anrufe an zwei Instanzen zugleich, ende
     assert.deepEqual(enden.map(({ status, buchungen }) => [status, buchungen]), EINGEHENDE.map(() => ["completed", 1]));
 
     const bewertet = () => EINGEHENDE.filter((callId) => modell.aufrufe(callId).length > 0);
-    await warte(() => bewertet().length > 0 || EINGEHENDE.every((callId) => anbieter.gefragt(callId) >= WEITERE_ABFRAGEN));
+    await welt.vergehen(KURZ_VOR_DEM_ERSTEN_ABRUF_MS);
+    assert.deepEqual(EINGEHENDE.map((callId) => anbieter.gefragt(callId)), EINGEHENDE.map(() => 0), "59 Sekunden nach dem Auflegen hat keine Instanz ein Gespräch gelesen");
+    await welt.vergehen(ERSTER_ABRUF_NACH_MS - KURZ_VOR_DEM_ERSTEN_ABRUF_MS);
+    await warte(() => EINGEHENDE.every((callId) => anbieter.gefragt(callId) > 0));
+    for (const { hintergrund } of instanzen) await hintergrund.abwarten();
+    assert.deepEqual(EINGEHENDE.map((callId) => anbieter.gefragt(callId)), EINGEHENDE.map(() => 1), "60 Sekunden nach dem Auflegen lesen beide Instanzen zusammen jedes Gespräch einmal");
     assert.deepEqual(bewertet(), [], "solange ElevenLabs die Gespräche nicht fertig hat, darf keine der beiden Instanzen sie bewerten");
 
     for (const callId of EINGEHENDE) anbieter.gespraechIst(callId, FERTIG);
+    await welt.vergehen(LETZTER_ABRUF_NACH_MS - ERSTER_ABRUF_NACH_MS);
     await bisGemeldet(welt, EINGEHENDE);
     const spaeter = "call_zwei_instanzen_eingehend_spaeter";
     anbieter.gespraechIst(spaeter, FERTIG);
     await eingehendAufgelegtAnBeidenInstanzen(welt, [spaeter]);
+    await welt.vergehen(ERSTER_ABRUF_NACH_MS);
     await bisGemeldet(welt, [spaeter]);
 
     const { entries } = await werkzeug(instanzen[1], "check_inbox", { include_seen: true, language: "de" });

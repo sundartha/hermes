@@ -487,10 +487,11 @@ test("Umgebungsparser Routenkarte: kurzer Profilname mit Doppelpunkt an Stelle e
   ]);
 });
 
-test("Preise: todayIsoDate liefert den heutigen UTC-Tag als YYYY-MM-DD", () => {
-  const heute = todayIsoDate();
-  assert.match(heute, /^\d{4}-\d{2}-\d{2}$/);
-  assert.equal(heute, new Date().toISOString().slice(0, 10));
+test("Preise: todayIsoDate wechselt genau um Mitternacht UTC auf den naechsten Tag", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2027-01-01T23:59:59.999Z") });
+  assert.equal(todayIsoDate(), "2027-01-01");
+  t.mock.timers.setTime(Date.parse("2027-01-02T00:00:00.000Z"));
+  assert.equal(todayIsoDate(), "2027-01-02");
 });
 
 test("Preise: gebaute Staffeln und Kurs haben die festen Standardwerte", () => {
@@ -719,6 +720,7 @@ test("Rohwerte kleine Namensraeume: ohne Umgebung gelten die Standardwerte", () 
     databaseUrl: "",
     elevenLabsPlaetze: 6,
     elevenLabsPlaetzeReserve: 2,
+    poolerUrl: "",
     queueBackend: "memory",
     telnyxPlaetze: 100,
     telnyxPlaetzeReserve: 10,
@@ -766,6 +768,7 @@ test("Rohwerte kleine Namensraeume: gesetzte Werte werden gelesen, gekuerzt und 
     LOG_REQUEST_ID: "true",
     RENDER_API_KEY: "  render-key ",
     DATABASE_URL: "postgres://db.test/x",
+    DATABASE_POOLER_URL: "postgres://db.test:6432/x",
     QUEUE_BACKEND: "Redis",
     WEBHOOK_ZUSTELLUNG_LOESCHTAKT_MS: "500",
     RETENTION_DAYS: "11",
@@ -807,6 +810,7 @@ test("Rohwerte kleine Namensraeume: gesetzte Werte werden gelesen, gekuerzt und 
     databaseUrl: "postgres://db.test/x",
     elevenLabsPlaetze: 6,
     elevenLabsPlaetzeReserve: 2,
+    poolerUrl: "postgres://db.test:6432/x",
     queueBackend: "redis",
     telnyxPlaetze: 100,
     telnyxPlaetzeReserve: 10,

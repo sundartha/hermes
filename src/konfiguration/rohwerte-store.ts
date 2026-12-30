@@ -13,6 +13,7 @@ const TELNYX_PLAETZE_RESERVE_STANDARD = 10;
 export function rohwerteStore(
   env: {
     DATABASE_URL?: string | undefined;
+    DATABASE_POOLER_URL?: string | undefined;
     ELEVENLABS_PLAETZE?: string | undefined;
     ELEVENLABS_PLAETZE_RESERVE?: string | undefined;
     QUEUE_BACKEND?: string | undefined;
@@ -28,6 +29,7 @@ export function rohwerteStore(
   }: Pick<ReturnType<typeof umgebungMit>, "numEnv" | "textEnv" | "plaetzeEnv">,
 ): {
   databaseUrl: string;
+  poolerUrl: string;
   queueBackend: string;
   webhookZustellungLoeschtaktMs: number | undefined;
   webhookZustellungZugriffFristMs: number;
@@ -54,6 +56,7 @@ export function rohwerteStore(
   });
   return {
     databaseUrl: env.DATABASE_URL ?? "",
+    poolerUrl: textEnv(env.DATABASE_POOLER_URL, ""),
     queueBackend: textEnv(env.QUEUE_BACKEND, "memory").toLowerCase(),
     webhookZustellungLoeschtaktMs: numEnv(
       "WEBHOOK_ZUSTELLUNG_LOESCHTAKT_MS",

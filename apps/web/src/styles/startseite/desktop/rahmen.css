@@ -88,10 +88,16 @@ body:where(:has([data-fassung="desktop"])) > .borte {
   --fuss: calc(19 * var(--e));
 }
 
-/* Am Handy steht der Fuß dicht, damit er mit dem ganzen Schluss auf einen Bildschirm passt. */
+/* Am Handy steht der Fuß dicht, damit er mit dem ganzen Schluss auf einen Bildschirm passt.
+   --zeile: Höhe einer Zeile der Tafel, auf hohen Handys etwas mehr. */
 @media (max-width: 559.98px) {
+  [data-fassung="desktop"],
+  body:where(:has([data-fassung="desktop"])) > .fu {
+    --zeile: clamp(2.75rem, 6.2svh, 3.25rem);
+  }
+
   [data-fassung="desktop"] {
-    --fuss: calc(7.1 * var(--e) + 10.875rem);
+    --fuss: calc(6.6 * var(--e) + 3 * var(--zeile) + 2.75rem);
   }
 }
 
@@ -132,12 +138,13 @@ body:where(:has([data-fassung="desktop"])) > .fu {
   align-items: center;
   padding: calc(1.625 * var(--e)) var(--rand) calc(2.125 * var(--e));
   font-size: calc(0.875 * var(--e));
+  --goldlinie: rgba(227, 185, 106, 0.36);
 }
 
 body:where(:has([data-fassung="desktop"])) > .fu::before {
   content: "";
   grid-area: linie;
-  border-top: max(1px, 0.0625rem) solid rgba(242, 236, 227, 0.12);
+  border-top: max(1px, 0.0625rem) solid var(--goldlinie);
 }
 
 body:where(:has([data-fassung="desktop"])) > .fu .fu-unten {
@@ -151,8 +158,17 @@ body:where(:has([data-fassung="desktop"])) > .fu .fu-unten {
   }
 
   body:where(:has([data-fassung="desktop"])) > .fu {
-    row-gap: calc(0.25 * var(--e));
-    padding-block: calc(1.125 * var(--e)) var(--e);
+    grid-template: "marke" "nav" "recht" "wahl" / minmax(0, 1fr);
+    row-gap: 0;
+    padding-block: calc(0.9375 * var(--e)) calc(0.625 * var(--e));
+  }
+
+  /* Die Marke steht mitten auf einer goldenen Linie, die nach außen ausläuft. */
+  body:where(:has([data-fassung="desktop"])) > .fu::before {
+    grid-area: marke;
+    height: max(1px, 0.0625rem);
+    border: 0;
+    background: linear-gradient(90deg, transparent, var(--goldlinie) 24% 76%, transparent);
   }
 }
 
@@ -200,8 +216,8 @@ body:where(:has([data-fassung="desktop"])) > .fu nav {
 
 body:where(:has([data-fassung="desktop"])) > .fu nav a {
   min-height: 2.75rem;
-  font: inherit;
-  color: inherit;
+  font: 400 max(1.125rem, 1.1875 * var(--e)) / 1.1 var(--serif);
+  color: #e2d6c4;
 }
 
 body:where(:has([data-fassung="desktop"])) > .fu nav a[href^="mailto:"] {
@@ -236,13 +252,65 @@ body:where(:has([data-fassung="desktop"])) > .fu .fu-recht a {
   padding: 0 var(--e);
   font-size: max(0.9rem, 0.875 * var(--e));
   font-weight: 400;
+  box-shadow: inset 0 0 0 max(1px, 0.0625rem) rgba(227, 185, 106, 0.55);
   transition: background-color 0.2s;
 }
 
+/* Am Handy stehen alle Verweise in einer Tafel mit goldenen Linien: sechs gleich große Felder, darunter heller Kündigen und
+   Widerruf. Die Linien sind der Grund der Tafel, der zwischen den Feldern durchscheint. */
 @media (max-width: 559.98px) {
+  body:where(:has([data-fassung="desktop"])) > .fu .fu-marke {
+    justify-self: center;
+    margin-bottom: calc(0.6875 * var(--e));
+    padding-inline: calc(3.0625 * var(--e)) calc(0.875 * var(--e));
+    background: var(--nacht);
+  }
+
+  body:where(:has([data-fassung="desktop"])) > .fu .fu-marke::before {
+    left: calc(0.875 * var(--e));
+  }
+
+  body:where(:has([data-fassung="desktop"])) > .fu :is(nav, .fu-recht) {
+    gap: max(1px, 0.0625rem);
+    padding: max(1px, 0.0625rem);
+    background: linear-gradient(var(--goldlinie) 0 0), var(--nacht);
+  }
+
+  body:where(:has([data-fassung="desktop"])) > .fu nav {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    border-radius: 0.1875rem 0.1875rem 0 0;
+  }
+
+  body:where(:has([data-fassung="desktop"])) > .fu .fu-recht {
+    padding-top: 0;
+    border-radius: 0 0 0.1875rem 0.1875rem;
+  }
+
+  body:where(:has([data-fassung="desktop"])) > .fu :is(nav, .fu-recht) a {
+    justify-content: center;
+    min-height: var(--zeile);
+    border-radius: 0.125rem;
+    outline-offset: -0.1875rem;
+  }
+
+  body:where(:has([data-fassung="desktop"])) > .fu nav a {
+    background: #1c1813;
+  }
+
   body:where(:has([data-fassung="desktop"])) > .fu .fu-recht a {
-    padding: 0 calc(0.5 * var(--e));
+    padding: 0 calc(0.375 * var(--e));
+    background: #33271c;
+    box-shadow: none;
     line-height: 1.2;
+  }
+
+  body:where(:has([data-fassung="desktop"])) > .fu :is(nav, .fu-recht) a:active {
+    background: #45331f;
+  }
+
+  body:where(:has([data-fassung="desktop"])) > .fu .fu-knoepfe {
+    justify-content: space-between;
+    margin: calc(0.25 * var(--e)) calc(-0.5 * var(--e)) 0;
   }
 }
 

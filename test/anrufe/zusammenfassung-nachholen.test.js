@@ -4,7 +4,7 @@ import { after, before, test } from "node:test";
 import { AUFGABE, FERTIG, URTEIL, ZUSAMMENFASSUNG, folgenVon } from "./gespraech-nach-auflegen.js";
 import { MINUTE_MS } from "./transkript-lauf-hilfen.js";
 import {
-  ABSTAND_MS, DRITTER_VERSUCH_NACH_MS, SEKUNDE_MS, ZWEITER_VERSUCH_NACH_MS,
+  DRITTER_VERSUCH_NACH_MS, ERSTER_ABRUF_NACH_MS, SEKUNDE_MS, ZWEITER_VERSUCH_NACH_MS,
   aufgelegt, bewertungBegonnen, bewertungGescheitert, ergebnisDa, erwarteErgebnisAusGanzemGespraech, erwarteKeineAuswertungMoeglich, erwarteNochOffen, minutenlauf, starteWelt, warte,
 } from "./welt-nach-auflegen.js";
 
@@ -23,6 +23,7 @@ after(() => welt?.stop());
 async function weitererAnrufFertig(t, callId) {
   welt.anbieter.gespraechIst(callId, FERTIG);
   await aufgelegt(welt, callId);
+  await welt.vergehen(ERSTER_ABRUF_NACH_MS);
   await erwarteErgebnisAusGanzemGespraech(t, welt, { callId });
 }
 
@@ -37,6 +38,7 @@ for (const { fall, id, antwort } of [
     welt.anbieter.gespraechIst(id, FERTIG);
     welt.modell.antworteMit(id, antwort);
     await aufgelegt(welt, id);
+    await welt.vergehen(ERSTER_ABRUF_NACH_MS);
     await bewertungGescheitert(t, welt, { callId: id, aufrufe: 1 });
     await weitererAnrufFertig(t, id.replace("call_", "call_danach_"));
     await erwarteNochOffen(welt, id);
@@ -56,6 +58,7 @@ for (const { fall, id, next_steps, erwartet } of [
     welt.anbieter.gespraechIst(id, FERTIG);
     welt.modell.antworteMit(id, mitUrteil({ next_steps }));
     await aufgelegt(welt, id);
+    await welt.vergehen(ERSTER_ABRUF_NACH_MS);
     assert.equal((await ergebnisDa(t, welt, id)).result_summary, ZUSAMMENFASSUNG);
     const { aufgaben, zeilen } = await folgenVon(welt.srv.sql, id);
     assert.deepEqual(aufgaben, erwartet, "nur Aufgaben mit Text landen im Posteingang");
@@ -70,8 +73,9 @@ test("läuft eine Bewertung noch, beginnt Hermes weder beim nächsten Abfragen n
   welt.anbieter.gespraechIst(id, FERTIG);
   welt.modell.halteFest(id);
   await aufgelegt(welt, id);
+  await welt.vergehen(ERSTER_ABRUF_NACH_MS);
   await bewertungBegonnen(t, welt, { callId: id, aufrufe: 1 });
-  await welt.vergehen(ABSTAND_MS);
+  await welt.vergehen(SEKUNDE_MS);
   await minutenlauf(t, welt);
   await welt.vergehen(3 * MINUTE_MS);
   await minutenlauf(t, welt);
@@ -86,9 +90,10 @@ test("fällt das Modell eine halbe Stunde aus, versucht Hermes es nach fünf und
   welt.anbieter.gespraechIst(id, FERTIG);
   welt.modell.stoere(id);
   await aufgelegt(welt, id);
+  await welt.vergehen(ERSTER_ABRUF_NACH_MS);
   await bewertungGescheitert(t, welt, { callId: id, aufrufe: 1 });
 
-  await welt.vergehen(KURZ_VOR_DEM_ZWEITEN_VERSUCH_MS);
+  await welt.vergehen(KURZ_VOR_DEM_ZWEITEN_VERSUCH_MS - ERSTER_ABRUF_NACH_MS);
   await minutenlauf(t, welt);
   await weitererAnrufFertig(t, "call_nach_vier_minuten");
   assert.equal(welt.modell.aufrufe(id).length, 1, "vor Ablauf von fünf Minuten gibt es keinen zweiten Versuch");
@@ -109,6 +114,7 @@ test("sind alle drei Versuche verbraucht, sagt eine Logzeile, dass dieser Anruf 
   welt.anbieter.gespraechIst(id, FERTIG);
   welt.modell.stoere(id);
   await aufgelegt(welt, id);
+  await welt.vergehen(ERSTER_ABRUF_NACH_MS);
   await bewertungGescheitert(t, welt, { callId: id, aufrufe: 1 });
   await welt.vergehen(ZWEITER_VERSUCH_NACH_MS);
   await bewertungGescheitert(t, welt, { callId: id, aufrufe: 2 });
@@ -125,6 +131,7 @@ test("scheitert die erste Bewertung und startet Hermes danach neu, holt es das E
   eigene.anbieter.gespraechIst(id, FERTIG);
   eigene.modell.stoere(id);
   await aufgelegt(eigene, id);
+  await eigene.vergehen(ERSTER_ABRUF_NACH_MS);
   await bewertungGescheitert(t, eigene, { callId: id, aufrufe: 1 });
   eigene.srv = await eigene.srv.neustart();
   eigene.modell.behebe(id);

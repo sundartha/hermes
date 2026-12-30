@@ -1,0 +1,30 @@
+name: PgBouncer starten
+description: Startet PgBouncer in fester Fassung im Transaktionsmodus auf localhost:6432 vor dem Postgres aus der Aktion postgres, die vorher laufen muss, und wartet, bis eine Abfrage hindurchkommt; er leitet jede Datenbank an 127.0.0.1:5432 weiter.
+runs:
+  using: composite
+  steps:
+    - name: PgBouncer starten
+      shell: bash
+      env:
+        PGBOUNCER_IMAGE: edoburu/pgbouncer:v1.26.2-p0@sha256:001ba8507c02529935f25116d7ca678b95a1112c7b1d8b682f6d986b8c76f28c
+      run: |
+        set -euo pipefail
+        abruf=1
+        until docker pull --quiet "$PGBOUNCER_IMAGE"; do
+          if [ "$abruf" -ge 4 ]; then
+            echo "PgBouncer-Image nach $abruf Abrufen nicht geladen"
+            exit 1
+          fi
+          sleep $((abruf * 5))
+          abruf=$((abruf + 1))
+        done
+        docker run --detach --name pgbouncer --network host --volume "$GITHUB_ACTION_PATH:/etc/pgbouncer:ro" "$PGBOUNCER_IMAGE" > /dev/null
+        for _ in $(seq 1 30); do
+          if docker exec --env PGCONNECT_TIMEOUT=2 pgbouncer psql "postgres://postgres@127.0.0.1:6432/postgres" --quiet --command "SELECT 1" > /dev/null 2>&1; then
+            exit 0
+          fi
+          sleep 1
+        done
+        echo "PgBouncer beantwortet nach 30 Versuchen keine Abfrage"
+        docker logs pgbouncer
+        exit 1

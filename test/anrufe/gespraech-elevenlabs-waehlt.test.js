@@ -10,6 +10,7 @@ import { starteAnruf } from "./el-bein-attrappe.js";
 import { EIGENE_NUMMER, NEUER_WEG, starteHermes } from "./elevenlabs-waehlt-hermes.js";
 import { wiederholeFristenBis } from "./fristen-wiederholen.js";
 import { leitungsmeldung, NACH_GESPRAECH_AUFGELEGT, stelleMeldungZu } from "./telnyx-leitung-melden.js";
+import { ERSTER_ABRUF_NACH_MS } from "./welt-nach-auflegen.js";
 
 const ZEITGRENZE = { timeout: 120_000 };
 const ZIEL = "+4915112997433";
@@ -108,6 +109,7 @@ test("Endet ein Gespräch, von dem ElevenLabs keine Mitschrift hat, bekommt der 
   const callId = await fuehreGespraech(hermes, { ziel: ZIEL, leitung: "leitung_1" });
 
   await legeAuf(hermes, { ziel: ZIEL, leitung: "leitung_1" });
+  await uhrVorstellen(hermes.srv, ERSTER_ABRUF_NACH_MS);
   await ausgewertet(t, hermes.srv, callId);
 
   assert.equal((await gespeichert(hermes.srv, callId)).status, "completed");
@@ -124,6 +126,7 @@ test("Spricht der Agent mit einer anderen Stimme als der von Hermes, nennt das E
   const callId = await fuehreGespraech(hermes, { ziel: ZIEL, leitung: "leitung_1" });
 
   await legeAuf(hermes, { ziel: ZIEL, leitung: "leitung_1" });
+  await uhrVorstellen(hermes.srv, ERSTER_ABRUF_NACH_MS);
   const { _meta } = await ausgewertet(t, hermes.srv, callId);
 
   assert.equal(_meta["hermes/stimmen_anzahl"], 1);

@@ -14,10 +14,12 @@ import { echteDatenbankMitRolle } from "../../gemeinsam/test-rolle.js";
 import { vorspannMandantenUmgebung } from "../../gemeinsam/vorspann-fahrzeug.js";
 import { warteBis } from "../../pg-helpers.js";
 import { satzAusAuftrag } from "../../helpers/begruessungssatz.js";
+import { uhrVorstellen } from "../../helpers/test-uhr.js";
 import { CONV_ID } from "../../_iel-inbound-harness.js";
 import VERTRAG from "../../../docs/mcp-vertrag.json" with { type: "json" };
 import { calleeVon, elVon, meldePfad, starteAttrappe, vorspannUmgebung } from "../el-bein-attrappe.js";
 import { mandantenAbruf, postgresAenderungen, postgresVorhanden, seedeMandant, starteHermesAufEchtemPostgres } from "../hermes-mit-postgres.js";
+import { ERSTER_ABRUF_NACH_MS } from "../welt-nach-auflegen.js";
 
 const ROTPROBE = process.env.NACHGESTELLTER_ANRUF_ROTPROBE ?? "";
 const ROTPROBE_UMGEBUNG = {
@@ -251,6 +253,7 @@ async function widgetInhalt(srv, token, uri) {
 }
 
 async function ausgewertetesErgebnis({ srv, token, callId, warten }) {
+  await uhrVorstellen(srv, ERSTER_ABRUF_NACH_MS);
   return warten(async () => {
     const ergebnis = await werkzeug(srv, token, { name: "get_call_result", argumente: { call_id: callId, language: SPRACHE } });
     return ergebnis?.structuredContent?.result_pending === false ? ergebnis : null;

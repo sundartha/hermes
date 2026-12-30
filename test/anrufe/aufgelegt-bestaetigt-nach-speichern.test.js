@@ -13,6 +13,7 @@ const GRENZE = { timeout: 60_000 };
 const HTTP_OK = 200;
 const HTTP_NICHT_ERREICHBAR = 503;
 const RUHIGER_TAKT_MS = 600_000;
+const ERGEBNIS_SOFORT_LESEN_MS = 1;
 const HOECHSTENS_ZUGRIFFE = 15;
 const BETREIBER = seedCall().tenantId;
 
@@ -30,7 +31,10 @@ before(async () => {
   });
   umgebung.signer = makeTelnyxSigner();
   umgebung.srv = await starteHermesAufTestdatenbank({
-    env: nachfrageUmgebung({ attrappe: umgebung.attrappe, signer: umgebung.signer, kennung: "9011_bestaetigt", taktMs: RUHIGER_TAKT_MS }),
+    env: {
+      ...nachfrageUmgebung({ attrappe: umgebung.attrappe, signer: umgebung.signer, kennung: "9011_bestaetigt", taktMs: RUHIGER_TAKT_MS }),
+      ERGEBNIS_WARTEZEIT_MS: String(ERGEBNIS_SOFORT_LESEN_MS),
+    },
     seed: seedState({ tenants: [{ id: BETREIBER, status: "active", ownerName: "Jonas Beispiel", firstName: OWNER_TEST_FIRST_NAME }] }),
   });
 }, START);

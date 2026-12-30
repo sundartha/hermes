@@ -1,13 +1,15 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 
+import { ELEVENLABS_MELDUNGEN_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import { startEmpfaenger } from "../gemeinsam/otlp-empfaenger.js";
 import { messwerteUmgebung, wartezeitenBisJetzt } from "../gemeinsam/wartezeit-export.js";
 import { uhrVorstellen } from "../helpers/test-uhr.js";
 import { calleeAdresse, calleeVon, elVon, hebeAb, meldeAbgehoben, meldeAnAdresse, meldePfad, neueAnrufNummer, starteAnruf } from "./el-bein-attrappe.js";
+import { gespraechKommtAn } from "./elevenlabs-meldung-senden.js";
 import { FERTIG } from "./gespraech-nach-auflegen.js";
 import { gewaehlt, legeAuf, neuGemessen, starteVorspannWelt } from "./vorspann-gemessen.js";
-import { SEKUNDE_MS, erwarteErgebnisAusGanzemGespraech, gefragtOhneErgebnis, legeAuf as beideLeitungenLegenAuf, starteWelt } from "./welt-nach-auflegen.js";
+import { SEKUNDE_MS, erwarteErgebnisAusGanzemGespraech, legeAuf as beideLeitungenLegenAuf, starteWelt } from "./welt-nach-auflegen.js";
 
 const ZEITGRENZE = { timeout: 120_000 };
 const STRECKE = "abheben_bis_erstes_wort";
@@ -107,7 +109,7 @@ function fertigMitZeiten(callId, beginnMs) {
 test("Ein Anruf vom Auftrag bis zum Ergebnis hat je Strecke genau eine Wartezeit, auch wenn ElevenLabs danach eigene Zeiten für das erste Wort nennt", ZEITGRENZE, async (t) => {
   const empfaenger = await startEmpfaenger();
   t.after(() => empfaenger.stop());
-  const eigene = await starteWelt({ env: messwerteUmgebung(empfaenger) });
+  const eigene = await starteWelt({ env: { ...messwerteUmgebung(empfaenger), ELEVENLABS_WEBHOOK_SECRET: ELEVENLABS_MELDUNGEN_GEHEIMNIS } });
   t.after(() => eigene.stop());
 
   const { status, koerper } = await starteAnruf(eigene.srv, neueAnrufNummer(0), { language: "de" });
@@ -122,9 +124,8 @@ test("Ein Anruf vom Auftrag bis zum Ergebnis hat je Strecke genau eine Wartezeit
   await eigene.srv.hintergrund.abwarten();
   await eigene.vergehen(60 * SEKUNDE_MS);
   await beideLeitungenLegenAuf(eigene, callId);
-  await gefragtOhneErgebnis(t, eigene, callId);
-  eigene.anbieter.gespraechIst(callId, () => fertigMitZeiten(callId, abgehobenMs));
   await eigene.vergehen(4 * SEKUNDE_MS);
+  await gespraechKommtAn(eigene, callId, () => fertigMitZeiten(callId, abgehobenMs));
   await erwarteErgebnisAusGanzemGespraech(t, eigene, { callId });
 
   const jeStrecke = {

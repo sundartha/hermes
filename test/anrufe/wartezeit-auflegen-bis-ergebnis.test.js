@@ -2,19 +2,22 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 
 import { seedCall } from "../helpers.js";
+import { ELEVENLABS_MELDUNGEN_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import { startEmpfaenger } from "../gemeinsam/otlp-empfaenger.js";
 import { exportNachJetzt, merkmaleVon, messwerteUmgebung, wartezeitMetrik, wartezeitenBisJetzt } from "../gemeinsam/wartezeit-export.js";
 import { WERFENDE_WARTEZEIT_UMGEBUNG, gescheiterteMessungen } from "../gemeinsam/wartezeit-wirft.js";
+import { gespraechKommtAn } from "./elevenlabs-meldung-senden.js";
 import { FERTIG, OHNE_GESPROCHENE_ZEILE, folgenVon } from "./gespraech-nach-auflegen.js";
 import {
-  DRITTER_VERSUCH_NACH_MS, SEKUNDE_MS, ZWEITER_VERSUCH_NACH_MS,
-  aufgelegt, bewertungGescheitert, eingehendAufgelegt, ergebnisDa, erwarteErgebnisAusGanzemGespraech, erwarteKeineAuswertungMoeglich, gefragtOhneErgebnis, legeAuf, starteWelt, verbunden, warte,
+  DRITTER_VERSUCH_NACH_MS, ERSTER_ABRUF_NACH_MS, SEKUNDE_MS, ZWEITER_VERSUCH_NACH_MS,
+  aufgelegt, bewertungGescheitert, eingehendAufgelegt, ergebnisDa, erwarteErgebnisAusGanzemGespraech, erwarteKeineAuswertungMoeglich, legeAuf, starteWelt, verbunden, warte,
 } from "./welt-nach-auflegen.js";
 import { auflegenAnBeidenInstanzen, bisGemeldet, eingehendAufgelegtAnBeidenInstanzen, mitZweiInstanzen } from "./zwei-instanzen-nach-auflegen.js";
 
 const START = { timeout: 120_000 };
 const GRENZE = { timeout: 60_000 };
 const ZWEI_SERVER = { timeout: 180_000 };
+const MIT_GEHEIMNIS = { ELEVENLABS_WEBHOOK_SECRET: ELEVENLABS_MELDUNGEN_GEHEIMNIS };
 const STRECKE = "auflegen_bis_ergebnis";
 const STUFEN_S = [0.25, 0.5, 1, 2, 4, 8, 15, 30, 60];
 const KLINGELT_NOCH_SQL = "UPDATE call SET answered_at = NULL, bridged_at = NULL, elevenlabs_conversation_id = NULL WHERE id = $1";
@@ -25,7 +28,7 @@ let welt;
 
 before(async () => {
   empfaenger = await startEmpfaenger();
-  welt = await starteWelt({ env: messwerteUmgebung(empfaenger) });
+  welt = await starteWelt({ env: { ...messwerteUmgebung(empfaenger), ...MIT_GEHEIMNIS } });
 }, START);
 
 after(async () => {
@@ -42,9 +45,8 @@ async function neuGemessen(t, vorher) {
 
 async function ergebnisNach(t, { id, beende, sekunden }) {
   await beende(welt, id);
-  await gefragtOhneErgebnis(t, welt, id);
-  welt.anbieter.gespraechIst(id, FERTIG);
   await welt.vergehen(sekunden * SEKUNDE_MS);
+  await gespraechKommtAn(welt, id);
   await erwarteErgebnisAusGanzemGespraech(t, welt, { callId: id });
 }
 
@@ -63,9 +65,9 @@ for (const { richtung, id, beende } of [
 test("Gelingt die Zusammenfassung erst beim zweiten Versuch nach 5 Minuten und 1 Sekunde, zählt die ganze Zeit seit dem Auflegen", GRENZE, async (t) => {
   const id = "call_wartezeit_zweiter_versuch";
   const vorher = await gemessen(t);
-  welt.anbieter.gespraechIst(id, FERTIG);
   welt.modell.stoere(id);
   await aufgelegt(welt, id);
+  await gespraechKommtAn(welt, id);
   await bewertungGescheitert(t, welt, { callId: id, aufrufe: 1 });
 
   welt.modell.behebe(id);
@@ -86,8 +88,8 @@ async function niemandHebtAb(t, id) {
 }
 
 async function niemandSpricht(t, id) {
-  welt.anbieter.gespraechIst(id, OHNE_GESPROCHENE_ZEILE);
   await aufgelegt(welt, id);
+  await gespraechKommtAn(welt, id, OHNE_GESPROCHENE_ZEILE);
   await erwarteKeineAuswertungMoeglich(t, welt, { callId: id });
 }
 
@@ -95,16 +97,16 @@ async function zusammenfassungenAbgeschaltet(t, id) {
   const schalte = (an) => welt.srv.sql(ZUSAMMENFASSUNGEN_SQL, [seedCall().tenantId, an]);
   t.after(() => schalte(true));
   await schalte(false);
-  welt.anbieter.gespraechIst(id, FERTIG);
   await aufgelegt(welt, id);
+  await gespraechKommtAn(welt, id);
   assert.equal((await ergebnisDa(t, welt, id)).result_summary, null, "Vorbedingung: der Anruf ist ohne Zusammenfassung abgeschlossen");
   await schalte(true);
 }
 
 async function alleVersucheScheitern(t, id) {
-  welt.anbieter.gespraechIst(id, FERTIG);
   welt.modell.stoere(id);
   await aufgelegt(welt, id);
+  await gespraechKommtAn(welt, id);
   await bewertungGescheitert(t, welt, { callId: id, aufrufe: 1 });
   await welt.vergehen(ZWEITER_VERSUCH_NACH_MS);
   await bewertungGescheitert(t, welt, { callId: id, aufrufe: 2 });
@@ -140,13 +142,13 @@ test("Scheitert das Messen der Wartezeit, bekommt der Kunde trotzdem seine Zusam
   const eigenerEmpfaenger = await startEmpfaenger();
   t.after(() => eigenerEmpfaenger.stop());
   const eigene = await starteWelt({
-    env: { ...messwerteUmgebung(eigenerEmpfaenger), ...WERFENDE_WARTEZEIT_UMGEBUNG },
+    env: { ...messwerteUmgebung(eigenerEmpfaenger), ...MIT_GEHEIMNIS, ...WERFENDE_WARTEZEIT_UMGEBUNG },
   });
   t.after(() => eigene.stop());
   const id = "call_wartezeit_messung_wirft";
-  eigene.anbieter.gespraechIst(id, FERTIG);
 
   await aufgelegt(eigene, id);
+  await gespraechKommtAn(eigene, id);
 
   await erwarteErgebnisAusGanzemGespraech(t, eigene, { callId: id });
   await exportNachJetzt(t, eigenerEmpfaenger);
@@ -163,8 +165,10 @@ test("Melden zwei Server das Ende derselben 20 Anrufe, ergeben ihre Messwerte zu
     for (const id of [...ausgehende, ...eingehende, danach]) beide.anbieter.gespraechIst(id, FERTIG);
 
     await Promise.all([auflegenAnBeidenInstanzen(beide, ausgehende), eingehendAufgelegtAnBeidenInstanzen(beide, eingehende)]);
+    await beide.vergehen(ERSTER_ABRUF_NACH_MS);
     await bisGemeldet(beide, [...ausgehende, ...eingehende]);
     await auflegenAnBeidenInstanzen(beide, [danach]);
+    await beide.vergehen(ERSTER_ABRUF_NACH_MS);
     await bisGemeldet(beide, [danach]);
 
     const jeServer = await Promise.all(beideEmpfaenger.map((einer) => wartezeitenBisJetzt(t, einer, STRECKE)));
