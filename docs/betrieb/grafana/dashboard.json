@@ -1301,6 +1301,123 @@
     },
     {
       "type": "timeseries",
+      "title": "Anteil toter Zeilen",
+      "description": "Welcher Anteil der Zeilen gelöscht oder überschrieben ist und noch Platz belegt, über alle Tabellen und in der am stärksten betroffenen. Postgres schätzt die Zahlen und räumt solche Zeilen von selbst auf, Werte bis etwa 20 % sind normal. Tabellen mit weniger als 1.000 Zeilen zählen nicht, tote mitgerechnet. Steigt der Anteil weiter, zuerst „Älteste offene Transaktion“ prüfen: Eine lange offene Transaktion verhindert das Aufräumen. Gemessen wird einmal je Minute.",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 112
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-prom"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (tabelle) (hermes_db_rows_dead_share{instance=~\"${umgebung}-.+\"})",
+          "legendFormat": "{{tabelle}}"
+        }
+      ]
+    },
+    {
+      "type": "table",
+      "title": "Zeilen hinter dem Anteil",
+      "description": "Aus wie vielen Zeilen „Anteil toter Zeilen“ zuletzt entstand, der höchste Anteil oben. „Zeilen“ sind lebende und tote zusammen. „alle Tabellen“ ist die Summe aller Tabellen ab 1.000 Zeilen, daneben steht nur die am stärksten betroffene. Hat keine Tabelle tote Zeilen, fehlt diese. Wechselt sie, kann die vorige noch einige Minuten mit dastehen.",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 104
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (tabelle) (hermes_db_rows_dead_share{instance=~\"${umgebung}-.+\"})",
+          "format": "table",
+          "instant": true
+        },
+        {
+          "refId": "B",
+          "expr": "max by (tabelle) (hermes_db_rows_dead{instance=~\"${umgebung}-.+\"})",
+          "format": "table",
+          "instant": true
+        },
+        {
+          "refId": "C",
+          "expr": "max by (tabelle) (hermes_db_rows_counted{instance=~\"${umgebung}-.+\"})",
+          "format": "table",
+          "instant": true
+        }
+      ],
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "indexByName": {
+              "tabelle": 0,
+              "Value #A": 1,
+              "Value #B": 2,
+              "Value #C": 3
+            },
+            "renameByName": {
+              "tabelle": "Tabelle",
+              "Value #A": "Anteil",
+              "Value #B": "Tote Zeilen",
+              "Value #C": "Zeilen"
+            }
+          }
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "sortBy": [
+          {
+            "displayName": "Anteil",
+            "desc": true
+          }
+        ]
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Anteil"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "timeseries",
       "title": "Warteschlange ältester Eintrag",
       "gridPos": {
         "h": 8,

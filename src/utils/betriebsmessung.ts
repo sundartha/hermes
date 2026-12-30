@@ -74,6 +74,7 @@ interface Datenbankzustand {
   belegt: number;
   grenze: number;
   aeltesteTransaktionS: number;
+  toteZeilen: { tabelle: string; anteil: number; tot: number; zeilen: number }[];
 }
 
 interface AnrufZaehler {
@@ -147,6 +148,9 @@ const NAMEN = Object.freeze({
   verbindungenBelegt: "hermes.db.connections.used",
   verbindungenGrenze: "hermes.db.connections.limit",
   aeltesteTransaktion: "hermes.db.transaction.oldest_age",
+  toteZeilenAnteil: "hermes.db.rows.dead_share",
+  toteZeilen: "hermes.db.rows.dead",
+  gezaehlteZeilen: "hermes.db.rows.counted",
   warteschlangeLaenge: "hermes.queue.length",
   warteschlangeAlter: "hermes.queue.oldest_age",
   leitungenBelegt: "hermes.lines.occupied",
@@ -354,6 +358,9 @@ function datenbankzustandMessung(meter: Meter, datenbankzustand: Quellen["datenb
   const belegt = meter.createObservableGauge(NAMEN.verbindungenBelegt);
   const grenze = meter.createObservableGauge(NAMEN.verbindungenGrenze);
   const aeltesteTransaktion = meter.createObservableGauge(NAMEN.aeltesteTransaktion, { unit: "s" });
+  const anteilTot = meter.createObservableGauge(NAMEN.toteZeilenAnteil);
+  const tot = meter.createObservableGauge(NAMEN.toteZeilen);
+  const zeilen = meter.createObservableGauge(NAMEN.gezaehlteZeilen);
   meter.addBatchObservableCallback(
     (ergebnis) =>
       fangeFehlerAsync("datenbankzustand", async () => {
@@ -361,8 +368,14 @@ function datenbankzustandMessung(meter: Meter, datenbankzustand: Quellen["datenb
         ergebnis.observe(belegt, zustand.belegt);
         ergebnis.observe(grenze, zustand.grenze);
         ergebnis.observe(aeltesteTransaktion, zustand.aeltesteTransaktionS);
+        for (const eintrag of zustand.toteZeilen) {
+          const merkmale = { tabelle: eintrag.tabelle };
+          ergebnis.observe(anteilTot, eintrag.anteil, merkmale);
+          ergebnis.observe(tot, eintrag.tot, merkmale);
+          ergebnis.observe(zeilen, eintrag.zeilen, merkmale);
+        }
       }),
-    [belegt, grenze, aeltesteTransaktion],
+    [belegt, grenze, aeltesteTransaktion, anteilTot, tot, zeilen],
   );
 }
 
