@@ -322,8 +322,6 @@ export function createGeteilterRateLimiter({
   windowMs?: number;
   schluessel?: (req: Request) => string | undefined;
 }): (req: Request, res: Response, next: NextFunction) => void {
-  const fensterS = windowMs / MS_PER_SECOND;
-
   async function bremse(req: Request, res: Response, next: NextFunction): Promise<void> {
     const nowMs = jetztMs();
     let treffer: Awaited<ReturnType<ZaehleVersuch>>;
@@ -340,7 +338,7 @@ export function createGeteilterRateLimiter({
       return;
     }
     const verbleibendS = Math.ceil((treffer.beginnMs + windowMs - nowMs) / MS_PER_SECOND);
-    const retryAfterS = Math.min(fensterS, Math.max(1, verbleibendS));
+    const retryAfterS = Math.max(1, verbleibendS);
     respondTooManyRequests(res, { retryAfterS, body: RATE_LIMIT_BODY });
   }
 
