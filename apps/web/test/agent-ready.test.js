@@ -28,7 +28,7 @@ const CENTS_PER_EURO = 100;
 const ASSISTANT_DOCS = ["index.md", "llms.txt", "llms-full.txt", "agents.md", SKILL_FILE];
 
 const HOME = "index.html";
-const SUBPAGES = ["agb", "datenschutz", "impressum", "support", "minutenverbrauch", "kuendigen", "widerruf"].map((name) => `${name}/index.html`);
+const SUBPAGES = ["de", "agb", "datenschutz", "impressum", "support", "minutenverbrauch", "kuendigen", "widerruf"].map((name) => `${name}/index.html`);
 
 function parseHtml(html) {
   const window = new Window({

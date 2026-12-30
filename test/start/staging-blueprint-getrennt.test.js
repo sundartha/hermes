@@ -13,9 +13,35 @@ test("render-staging.yaml überschreibt keine Variable bei Render mit einem leer
     .filter((variable) => {
       if (variable.fromGroup) return false;
       if (variable.sync === false) return false;
+      if (variable.fromDatabase) return false;
       return variable.value === undefined || variable.value === null || variable.value === "";
     });
   assert.deepEqual(leere, []);
+});
+
+test("render-staging.yaml trifft die bestehende Staging-Datenbank und schaltet dort nur den Verbindungsverteiler ein: Render ordnet nach Namen zu, ein anderer Name legt eine zweite, kostenpflichtige Datenbank an", () => {
+  assert.deepEqual(lies("render-staging.yaml").databases, [
+    {
+      name: "hermes-staging-db-last",
+      plan: "0.5c-1g",
+      region: "frankfurt",
+      postgresMajorVersion: "16",
+      connectionPool: "pgbouncer",
+    },
+  ]);
+});
+
+test("Auf Staging bekommt nur Hermes eine Adresse aus einer Datenbank von Render: die des Verbindungsverteilers der Staging-Datenbank, nie die der Produktion", () => {
+  const ausDatenbank = lies("render-staging.yaml").services.flatMap((dienst) =>
+    dienst.envVars.filter(({ fromDatabase }) => fromDatabase).map((eintrag) => ({ dienst: dienst.name, ...eintrag })),
+  );
+  assert.deepEqual(ausDatenbank, [
+    {
+      dienst: "hermes-staging",
+      key: "DATABASE_POOLER_URL",
+      fromDatabase: { name: "hermes-staging-db-last", property: "connectionPoolString" },
+    },
+  ]);
 });
 
 test("kein Dienst steht in render.yaml und render-staging.yaml zugleich: Render ordnet nach Namen zu, ein Dienst in zwei Blueprints verhält sich unvorhersehbar", () => {

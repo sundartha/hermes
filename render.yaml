@@ -41,6 +41,10 @@ services:
         value: "true"
       - key: DASHBOARD_PASSWORD
         sync: false
+      - key: DATABASE_POOLER_URL
+        fromDatabase:
+          name: hermes-db
+          property: connectionPoolString
       - key: DATABASE_URL
         sync: false
       - key: ELEVENLABS_AGENT_ID
@@ -244,3 +248,4 @@ databases:
   - name: hermes-db
     region: frankfurt
     postgresMajorVersion: "16"
+    connectionPool: pgbouncer

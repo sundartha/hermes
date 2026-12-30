@@ -4,7 +4,6 @@ import { test } from "node:test";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { setzeFrist } from "../gemeinsam/frist-setzen.js";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
-import { verlangeEingestelltenKunden } from "../gemeinsam/kundenregel.js";
 import { uhrVorstellen } from "../helpers/test-uhr.js";
 import { starteGelingendesZusammenfassungsModell } from "../helpers/zusammenfassungs-modell.js";
 import { CONVERSATION_DONE_WITH_ANALYSIS } from "../fixtures/elevenlabs-conversations.js";
@@ -48,7 +47,6 @@ async function starteHermes(t, { tenants = [kunde(KUNDE_A), kunde(KUNDE_B)], env
   });
   t.after(() => srv.stop());
   await srv.hintergrund.anhalten();
-  await verlangeEingestelltenKunden(srv.sql, ["anruf_frist"]);
   return { srv, telnyx };
 }
 

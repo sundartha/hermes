@@ -4,7 +4,7 @@ import { starteTelemetrie } from "../../src/utils/telemetrie.ts";
 import { config } from "../../src/config.ts";
 import { leitungsplaetze, makeLeitungsplaetze, oeffneSpeicher } from "../../src/store/eingang.js";
 import { mitVerbindung } from ".././gemeinsam/postgres-datenbank.js";
-import { echteDatenbankMitRolle } from ".././gemeinsam/test-rolle.js";
+import { echteDatenbankMitRolle, verwaltungArbeitetFuer } from ".././gemeinsam/test-rolle.js";
 import { beendeAnrufOhneLeitung, legeLaufendenAnrufAn } from "../anrufe/laufender-anruf.js";
 import { startEmpfaenger, warteAufExport } from ".././gemeinsam/otlp-empfaenger.js";
 import { pgSpeicherKonfiguration } from ".././gemeinsam/pg-start-umgebung.js";
@@ -20,7 +20,8 @@ const ELEVENLABS_KAPAZITAET = 6;
 const ZWOELF_MINUTEN_S = 720;
 const ZEITGRENZE_MS = 120_000;
 
-const anruf = (nummer, weg) => ({ callId: `call_geheim_${nummer}`, tenantId: "tenant_geheim", weg });
+const KUNDE = "tenant_geheim";
+const anruf = (nummer, weg) => ({ callId: `call_geheim_${nummer}`, tenantId: KUNDE, weg });
 
 async function mitMessung(optionen, lauf) {
   const empfaenger = await startEmpfaenger();
@@ -62,7 +63,11 @@ async function postgresPlaetze(t) {
   verwaltung.pathname = new URL(db.adresse).pathname;
   return {
     plaetze: leitungsplaetze,
-    sql: (text, parameter) => mitVerbindung(verwaltung.href, (verbindung) => verbindung.query(text, parameter)),
+    sql: (text, parameter) => mitVerbindung(verwaltung.href, async (verbindung) => {
+      const abfrage = (anweisung, werte) => verbindung.query(anweisung, werte);
+      await verwaltungArbeitetFuer(abfrage, KUNDE);
+      return abfrage(text, parameter);
+    }),
   };
 }
 

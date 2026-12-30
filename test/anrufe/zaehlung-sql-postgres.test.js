@@ -8,6 +8,7 @@ import {
   neueAnrufe,
   postgresVorhanden,
 } from "./hermes-mit-postgres.js";
+import { verwaltungArbeitetFuer } from "../gemeinsam/test-rolle.js";
 
 const HTTP_OK = 200;
 const HTTP_TOO_MANY = 429;
@@ -33,6 +34,7 @@ const vorMs = (ms) => new Date(Date.now() - ms).toISOString();
 
 async function seedeAnruf(sql, { mandant, ziel, vorMillisekunden }) {
   nummer += 1;
+  await verwaltungArbeitetFuer(sql, mandant.id);
   await sql(SEED_SQL, [
     `call_zsql_${nummer}`,
     mandant.id,

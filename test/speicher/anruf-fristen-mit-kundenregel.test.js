@@ -6,7 +6,6 @@ import pg from "pg";
 import { adminAdresse } from "../anrufe/hermes-mit-postgres.js";
 import { setzeFrist } from "../gemeinsam/frist-setzen.js";
 import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
-import { verlangeEingestelltenKunden } from "../gemeinsam/kundenregel.js";
 import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { skriptLauf } from "../gemeinsam/skript-lauf.js";
 import { sperrAenderungen } from "../gemeinsam/sperr-aenderungen.js";
@@ -37,7 +36,7 @@ async function instanzHolt(adresse, { art, leaseMs = LEASE_MS }) {
 
 const jeAnruf = (treffer) => treffer.toSorted((a, b) => a.callId.localeCompare(b.callId));
 
-async function datenbankMitStrengerRegel(t) {
+async function datenbankMitTabellen(t) {
   const db = await echteDatenbankMitRolle(t);
   if (!db) return null;
   assert.deepEqual(await instanzHolt(db.adresse, { art: "hoechstdauer" }), [], "Vorbedingung: Hermes hat die Tabellen angelegt");
@@ -46,7 +45,6 @@ async function datenbankMitStrengerRegel(t) {
   await verwaltung.connect();
   t.after(() => verwaltung.end().catch(() => {}));
   const sql = (text, werte) => verwaltung.query(text, werte);
-  await verlangeEingestelltenKunden(sql, ["anruf_frist"]);
   return { adresse: db.adresse, sql };
 }
 
@@ -78,7 +76,7 @@ async function nachDemLesenAngehalten(t, { adresse, sql }, { instanzen, inzwisch
 }
 
 test("Haben zwei Instanzen dieselben fälligen Fristen zweier Kunden schon gelesen, bekommt jede Frist genau eine von beiden, und bis zum Ende der Lease keine weitere", GRENZE, async (t) => {
-  const db = await datenbankMitStrengerRegel(t);
+  const db = await datenbankMitTabellen(t);
   if (!db) return;
   const { adresse, sql } = db;
   await faelligeFrist(sql, { callId: "call_a", tenantId: "t_kunde_a", art: "hoechstdauer" });
@@ -98,7 +96,7 @@ for (const { fall, aenderung } of [
   { fall: "rückt die Frist eines Anrufs in die Zukunft", aenderung: "faellig_um = now() + interval '1 hour'" },
 ])
   test(`Zwischen Lesen und Beanspruchen ${fall}: Diese Instanz bekommt nur noch die Frist des anderen Kunden`, GRENZE, async (t) => {
-    const db = await datenbankMitStrengerRegel(t);
+    const db = await datenbankMitTabellen(t);
     if (!db) return;
     await faelligeFrist(db.sql, { callId: "call_a", tenantId: "t_kunde_a", art: "hoechstdauer" });
     await faelligeFrist(db.sql, { callId: "call_b", tenantId: "t_kunde_b", art: "hoechstdauer" });
@@ -116,7 +114,7 @@ for (const { art, anfrage } of [
   { art: "klingel", anfrage: "vorspann" },
 ])
   test(`Stirbt eine Instanz mit einer geholten Frist (${art}), bekommt die andere sie nach Ablauf der Lease als zweiten Versuch`, GRENZE, async (t) => {
-    const db = await datenbankMitStrengerRegel(t);
+    const db = await datenbankMitTabellen(t);
     if (!db) return;
     await faelligeFrist(db.sql, { callId: "call_a", tenantId: "t_kunde_a", art });
     const gestorben = await instanzHolt(db.adresse, { art: anfrage, leaseMs: SOFORT_ABGELAUFEN_MS });

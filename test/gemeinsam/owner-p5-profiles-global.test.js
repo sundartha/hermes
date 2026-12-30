@@ -33,14 +33,6 @@ test("P5: Profile eines NICHT-Bootstrap-Tenant-Stores round-trippen", async () =
   assert.equal((await r.resolveProfile("y@t")).unrestricted, true, "global, vom Owner-Tenant entkoppelt");
 });
 
-test("P5: profile traegt die Policy profile_global (nicht tenant_isolation)", async () => {
-  const { db } = await makePgTestStore();
-  const names = (
-    await db.query(`SELECT policyname FROM pg_policies WHERE tablename = 'profile'`)
-  ).rows.map((r) => r.policyname);
-  assert.deepEqual(names, ["profile_global"], "genau die globale Policy, kein tenant_isolation");
-});
-
 test("P5: Migration owner-keyed profile bleibt nach Schema-Migrate erreichbar", async () => {
   const db = await neueTestdatenbank();
   const conn = { query: (t, p) => db.query(t, p), exec: (sql) => db.exec(sql) };

@@ -23,8 +23,17 @@ test("render.yaml: jedes Ausrollen der Produktion uebertraegt vor dem Start des 
   );
 });
 
-test("render.yaml nennt die bestehende Datenbank nur mit Region und Version, alles andere behält Render", () => {
-  assert.deepEqual(blueprint.databases, [{ name: "hermes-db", region: "frankfurt", postgresMajorVersion: "16" }]);
+test("render.yaml nennt die bestehende Datenbank nur mit Region, Version und Verbindungsverteiler, alles andere behält Render", () => {
+  assert.deepEqual(blueprint.databases, [
+    { name: "hermes-db", region: "frankfurt", postgresMajorVersion: "16", connectionPool: "pgbouncer" },
+  ]);
+});
+
+test("Die Produktion bekommt die Adresse des Verbindungsverteilers von Render aus ihrer eigenen Datenbank", () => {
+  const eintraege = gateway.envVars.filter(({ key }) => key === "DATABASE_POOLER_URL");
+  assert.deepEqual(eintraege, [
+    { key: "DATABASE_POOLER_URL", fromDatabase: { name: "hermes-db", property: "connectionPoolString" } },
+  ]);
 });
 
 test("render.yaml überschreibt keine Variable bei Render mit einem leeren Wert", () => {

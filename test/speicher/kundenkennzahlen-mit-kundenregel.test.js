@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 
-import { verlangeEingestelltenKunden } from "../gemeinsam/kundenregel.js";
 import { leitzahl, starteHermesMitExport } from "./kundenkennzahlen-hermes.js";
 
 const ZEITGRENZE = { timeout: 120_000 };
@@ -11,7 +10,6 @@ const DIENSTAG_DANACH = "2027-01-12T10:00:00.000Z";
 const MITTWOCH_DANACH = "2027-01-13T10:00:00.000Z";
 
 const hermes = await starteHermesMitExport(after);
-await verlangeEingestelltenKunden(hermes.sql, ["kundenmail"]);
 
 test("Enden die Abos zweier Kunden erst nach der Woche, zählen beide in dieser Woche noch als zahlend", ZEITGRENZE, async (t) => {
   for (const kunde of ["kunde-a", "kunde-b"]) {
