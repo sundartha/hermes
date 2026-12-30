@@ -72,8 +72,7 @@ export function makeStripeAbgleich<Ergebnis>({ runner, schreiber }: Record<"runn
       return rows[0]?.ergebnis ?? null;
     },
     async erledige(kunde, { gelesenAm, ergebnis }) {
-      const inhalt = ergebnis === undefined ? null : JSON.stringify(ergebnis);
-      await schreiber.withClient((client) => client.query(ERLEDIGEN_SQL, [kunde, gelesenAm, inhalt]));
+      await schreiber.withClient((client) => client.query(ERLEDIGEN_SQL, [kunde, gelesenAm, JSON.stringify(ergebnis)]));
     },
     async lage(kunde) {
       const { rows } = await runner.withClient((client) => client.query(LAGE_SQL, [kunde]));

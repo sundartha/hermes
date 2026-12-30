@@ -49,12 +49,12 @@ async function lesenUndAnwenden(dienste: OffeneKundenDienste, kunde: string, sei
   const { mandantFuerStripeKunde, store } = dienste;
   const nachgesehenAm = await store.stripeAbgleich.uhr();
   const gefunden = await mandantFuerStripeKunde(kunde);
-  const mandant = gefunden?.id;
-  if (mandant === undefined) {
+  if (gefunden?.id === undefined) {
     await store.stripeAbgleich.erledige(kunde, { gelesenAm: nachgesehenAm });
     return null;
   }
-  const abgleich = await aboAbgleichen({ tenant: mandant, seit, gelesen: gefunden?.gelesen, deps: { ...dienste, req: null } });
+  const { id: mandant, gelesen } = gefunden;
+  const abgleich = await aboAbgleichen({ tenant: mandant, seit, gelesen, deps: { ...dienste, req: null } });
   if (abgleich.stripeFehler) throw new Error(`Stripe nicht erreichbar kunde=${kunde}`);
   return { mandant, abgleich };
 }
