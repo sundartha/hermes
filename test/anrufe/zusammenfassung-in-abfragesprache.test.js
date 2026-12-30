@@ -311,9 +311,9 @@ test("Kriterium 7 (a): die Loeschfrist loescht die Uebersetzung mit dem abgelauf
     assert.equal((await gespeicherteUebersetzungen(name)).length, 1, `${name}: die Uebersetzung ist gespeichert`);
   }
   await lage.srv.sql("UPDATE call SET ended_at = $2 WHERE id = $1", [kennung("abgelaufen"), LAENGST_ABGELAUFEN]);
-  lage.srv = await lage.srv.neustart();
+  await lage.srv.hintergrund.starte("aufbewahrung");
   const { rows } = await lage.srv.sql("SELECT id FROM call WHERE id = $1", [kennung("abgelaufen")]);
-  assert.deepEqual(rows, [], "der Lauf der Aufbewahrung beim Start hat den abgelaufenen Anruf geloescht");
+  assert.deepEqual(rows, [], "der Lauf der Aufbewahrung hat den abgelaufenen Anruf geloescht");
   assert.deepEqual(await gespeicherteUebersetzungen("abgelaufen"), [], "die Uebersetzung des abgelaufenen Anrufs ist weg");
   assert.deepEqual(await gespeicherteUebersetzungen("frisch"), [{ sprache: "es", texte: { [zusammenfassungVon("frisch")]: uebersetzt(zusammenfassungVon("frisch"), "es") } }], "der nicht abgelaufene Anruf behaelt seine Uebersetzung");
 });
