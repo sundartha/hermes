@@ -88,8 +88,8 @@
       "spalten": 32,
       "mindestens": 24,
       "groessen": [1, 0.8, 0.62, 0.48, 0.36, 0.28, 0.21],
-      "glaetten": 4,
-      "gewicht": { "schrift": 20, "figur": 12, "hinaus": 11, "kleiner": 1.2, "abseits": 0.5, "weg": 0.6, "wachsen": 0.006 }
+      "ruhe": { "sonst": { "weg": 0.6, "glaetten": 4 }, "vomStart": { "weg": 4, "glaetten": 14 } },
+      "gewicht": { "schrift": 20, "figur": 12, "hinaus": 11, "kleiner": 1.2, "abseits": 0.5, "wachsen": 0.006 }
     },
     "wechsel": { "dauer": 1050, "hoehe": 0.42, "luft": 0.75 },
     "decke": { "tasten": ".kopf :is(.k-text, button)", "hoeheUeberFuss": 0.94, "abstand": [3, 3], "kleinstens": 0.8, "breite": 0.8, "links": 24, "uebergang": 14 },
