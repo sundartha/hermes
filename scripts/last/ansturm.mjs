@@ -111,12 +111,13 @@ async function main(argumente, signal) {
     const groesse = leseGroesse(groessenAngabe);
     const website = leseWebsite(webQuelle);
     const servermeldungen = await starteServermeldungen({ server: groesse.server.anzahl, signal });
-    await mitAufbau({ verzeichnis: WURZEL, webQuelle, groesse, verteiler: true, mailversand: true, bremsenWieProduktion: true, servermeldungen, ersatzKerne: ERSATZ_KERNE, signal }, async (aufbau) => {
-      const ergebnis = await messeAnsturm(aufbau, { kaeufer, groesse, website, k6Befehl, signal });
-      meldeAnsturm(ergebnis, { seite: melde, ausgabe: console.log });
+    const ergebnis = await mitAufbau({ verzeichnis: WURZEL, webQuelle, groesse, verteiler: true, mailversand: true, bremsenWieProduktion: true, servermeldungen, ersatzKerne: ERSATZ_KERNE, signal }, async (aufbau) => {
+      const gemessen = await messeAnsturm(aufbau, { kaeufer, groesse, website, k6Befehl, signal });
+      meldeAnsturm(gemessen, { seite: melde, ausgabe: console.log });
       gescheitert = "\nDie Messung ist fertig, danach ist der Lauf gescheitert.";
-      writeFileSync(join(ergebnisse, "ergebnis.json"), `${JSON.stringify(ergebnis, null, JSON_EINRUECKUNG)}\n`);
+      return gemessen;
     }).finally(servermeldungen.beende);
+    writeFileSync(join(ergebnisse, "ergebnis.json"), `${JSON.stringify(ergebnis, null, JSON_EINRUECKUNG)}\n`);
   } catch (fehler) {
     const grund = signal.aborted ? signal.reason : fehler;
     const [ersteZeile] = grund.message.split("\n");

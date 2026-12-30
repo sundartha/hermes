@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { starteFristenTakt } from "../../src/anrufe/eingang.ts";
 import { starteTelemetrie } from "../../src/utils/telemetrie.ts";
 import { OTLP_MESSWERTE_TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
-import { messwerte, startEmpfaenger, wert } from "../gemeinsam/otlp-empfaenger.js";
+import { exporteAbJetzt, messwerte, startEmpfaenger, wert } from "../gemeinsam/otlp-empfaenger.js";
 import { starteHermesAufPglite, warteBis } from "../pg-helpers.js";
 
 const GRENZE = { timeout: 120_000 };
@@ -172,18 +172,17 @@ test("Fristen-Runde: am laufenden Hermes steigt der Messwert, solange die Datenb
     srv = await starteHermesAufPglite({
       env: { FRISTEN_TAKT_MS: "100", METRIKEN_OTLP_URL: empfaenger.url, METRIKEN_OTLP_TOKEN: OTLP_MESSWERTE_TOKEN, METRIKEN_INTERVALL_MS: "50" },
     });
-    const messwert = () => messwerte(empfaenger.exporte.at(-1) ?? { resourceMetrics: [] })[KENNZAHL];
     const neuerExport = (pruefung) => {
-      const bisher = empfaenger.exporte.length;
-      return warteBis(t, { quellen: [empfaenger.ereignisse], kind: srv.child, ausgabe: () => srv.stdout }, () => empfaenger.exporte.length > bisher + 1 && pruefung());
+      const danachErfasste = exporteAbJetzt(empfaenger);
+      return warteBis(t, { quellen: [empfaenger.ereignisse], kind: srv.child, ausgabe: () => srv.stdout }, () => danachErfasste().map(messwerte).find(pruefung));
     };
     await srv.stoeren.haengend(FAELLIGE_FRISTEN_LESEN);
     await srv.warteBis(t, async () => (await srv.stoeren.gehalten()) > 0);
-    await neuerExport(() => true);
-    assert.equal(messwert()?.einheit, "ms", `Hermes sendet ${KENNZAHL} nicht, während eine Fristen-Runde hängt`);
-    await neuerExport(() => wert(messwert().punkte) >= HAENGT_MS);
+    const beimHaengen = await neuerExport(() => true);
+    assert.equal(beimHaengen[KENNZAHL]?.einheit, "ms", `Hermes sendet ${KENNZAHL} nicht, während eine Fristen-Runde hängt`);
+    await neuerExport(({ [KENNZAHL]: messwert }) => messwert && wert(messwert.punkte) >= HAENGT_MS);
     await srv.stoeren.aufheben();
-    await neuerExport(() => messwert() && wert(messwert().punkte) < HAENGT_MS);
+    await neuerExport(({ [KENNZAHL]: messwert }) => messwert && wert(messwert.punkte) < HAENGT_MS);
   } finally {
     await srv?.stop();
     await empfaenger.stop();

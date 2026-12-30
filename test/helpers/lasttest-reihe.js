@@ -3,19 +3,22 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { delimiter, join, resolve } from "node:path";
 
 import { neuerTempOrdner } from "../gemeinsam/temp-ordner.mjs";
+import { PRODUKTION_IN_RENDER_GROESSE } from "../last/produktion-soll.js";
 import { ZUGAENGE } from "../last/staging-zugaenge.js";
 import { bashSchritt, laeuft, runnerUmgebung, textMitAusdruecken, umgebungVon, workflow } from "./workflow-ausdruck.js";
 
 const WURZEL = resolve(import.meta.dirname, "../..");
 const LASTLAUF = "scripts/last/staging.mjs";
 const EINSPIELEN = "scripts/last/bestand-einspielen.mjs";
+const ZUSAMMENFASSUNG_DER_REIHE = "scripts/last/reihe-zusammenfassung.mjs";
+const ZUSAMMENFASSUNG_DES_ANSTURMS = "scripts/last/ansturm-lauf.mjs";
 const ZURUECKSTELLEN = "scripts/last/modus.mjs normal";
 const LAUF_NUMMER = 4711;
 const AUSFUEHRBAR = 0o755;
 const NACHGESTELLTES_NETZ = new URL("../last/github-jobs-vorspann.mjs", import.meta.url).href;
 
 export const VON_HAND = (was, runId = LAUF_NUMMER, bestand = "S1") => {
-  const inputs = { was, alt: "", neu: "", bestand, kaeufer: "1000" };
+  const inputs = { was, alt: "", neu: "", bestand, kaeufer: "1000", groesse: "Produktion" };
   return { github: { event_name: "workflow_dispatch", sha: "kopf", ref: "refs/heads/master", repository: "sundartha/hermes", run_id: runId, run_attempt: "1", event: { inputs } }, inputs };
 };
 export const NACHTS = (runId = LAUF_NUMMER, termin) => ({ github: { event_name: "schedule", sha: "kopf", ref: "refs/heads/master", repository: "sundartha/hermes", run_id: runId, run_attempt: "1", event: termin === undefined ? {} : { schedule: termin } } });
@@ -36,9 +39,17 @@ export function artJobs(ablauf, lage = VON_HAND("voll")) {
   return jobs.map(([name, job]) => ({ name, job, art: umgebungImSchritt({ ablauf, job, schritt: lastlaufSchritt(job) }, lage).ART }));
 }
 
-export function zusammenfassungJob({ jobs }) {
-  const [name, job] = Object.entries(jobs).find(([, { steps }]) => steps?.some(({ uses }) => uses?.startsWith("actions/download-artifact@"))) ?? [];
+function jobMitProgramm({ jobs }, programm) {
+  const [name, job] = Object.entries(jobs).find(([, { steps }]) => steps?.some(({ run }) => run?.includes(programm))) ?? [];
   return job && { name, job };
+}
+
+export const zusammenfassungJob = (ablauf) => jobMitProgramm(ablauf, ZUSAMMENFASSUNG_DER_REIHE);
+
+export function zusammenfassungDesAnsturms(ablauf) {
+  const treffer = jobMitProgramm(ablauf, ZUSAMMENFASSUNG_DES_ANSTURMS);
+  assert.ok(treffer, `der Ablauf „Lasttest“ hat einen Job, der die Durchgänge des Ansturms mit ${ZUSAMMENFASSUNG_DES_ANSTURMS} zusammenfasst`);
+  return treffer;
 }
 
 export function zurueckstellJob({ jobs }) {
@@ -103,12 +114,12 @@ export async function fahreAblauf(start, { ausgaenge = {}, vonHandAbgebrochenBei
   };
   const fuehreAus = async (name, umfeld) => {
     const art = artVon.get(name);
-    if (art !== undefined && art === vonHandAbgebrochenBei) {
+    if ((art ?? name) === vonHandAbgebrochenBei) {
       abgebrochen = true;
       return { result: "cancelled", outputs: {} };
     }
     if (jobs[name].outputs && art === undefined) return fuehreJobMitAusgabenAus(ablauf, jobs[name], { lage: umfeld, produktion });
-    return { result: ausgaenge[art] ?? "success", outputs: {} };
+    return { result: ausgaenge[art ?? name] ?? "success", outputs: {} };
   };
 
   let offen = Object.keys(jobs);
@@ -130,13 +141,20 @@ export async function fahreAblauf(start, { ausgaenge = {}, vonHandAbgebrochenBei
   return { jobs: gelaufen, arten: gefahren.map((name) => artVon.get(name)), gleichzeitigMoeglich, ergebnisse };
 }
 
-export async function naechtlicheStarts() {
+export async function naechtlicheStarts(beiRender = PRODUKTION_IN_RENDER_GROESSE) {
   const starts = [];
   for (const { cron: termin } of ladeLasttest().on.schedule ?? []) {
     const lage = NACHTS(LAUF_NUMMER, termin);
-    starts.push({ termin, lage, ...(await fahreAblauf(lage)) });
+    starts.push({ termin, lage, ...(await fahreAblauf(lage, beiRender)) });
   }
   return starts;
+}
+
+export async function nachbauNachts(beiRender) {
+  const starts = await naechtlicheStarts(beiRender);
+  const nachbau = starts.filter(({ jobs }) => jobs.includes("vergleich"));
+  assert.equal(nachbau.length, 1, `genau ein Termin startet den Vergleich, im Zeitplan stehen: ${starts.map(({ termin }) => termin).join("; ")}`);
+  return nachbau[0];
 }
 
 export async function reiheNachts() {

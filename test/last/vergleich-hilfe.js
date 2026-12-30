@@ -91,8 +91,9 @@ export function npmAufBeidenSeiten({ pfad, commit, tut }) {
   const skript = `stand=$(git rev-parse HEAD)
 sleep 600 &
 schlaf=$!
-trap 'kill "$schlaf"; wait "$schlaf"' EXIT
+trap 'kill "$schlaf" 2>/dev/null; wait "$schlaf"' EXIT
 beende() {
+  kill "$schlaf" 2>/dev/null
   sleep 1
   mkdir -p "$PWD/node_modules" && echo spaet > "$PWD/node_modules/spaet"
   exit 1

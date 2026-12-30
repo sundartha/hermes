@@ -1,6 +1,6 @@
 import { cpus } from "node:os";
 
-import { ABLESE_FRIST_MS, bisZum, fasseAblesungenZusammen, istZahl, nichtGemessen } from "./messwert.mjs";
+import { ABLESE_FRIST_MS, aufZehntel, bisZum, fasseAblesungenZusammen, istZahl, nichtGemessen } from "./messwert.mjs";
 import { sammleDatenbank } from "./ressourcen-datenbank.mjs";
 import { sammleDatenbankBeiRender, sammleServerBeiRender } from "./ressourcen-render.mjs";
 import { sammleLeitungsplaetze, sammleServer } from "./ressourcen-server.mjs";
@@ -9,7 +9,6 @@ export const ERSATZ_STATUS_PFAD = "/status";
 const TAKT_MS = 10_000;
 const HTTP_OK = 200;
 const PROZENT = 100;
-const ZEHNTEL = 10;
 const ZIFFERN = 3;
 const HOECHSTENS_CPU_PROZENT = 80;
 const EIGENE_ABFRAGE = 1;
@@ -26,8 +25,6 @@ const GRUND = Object.freeze({
   cpuZeitenStehen: "cpu_zeiten_unveraendert",
   ohneVerpassteStarts: "k6_meldet_keine_zahl",
 });
-
-const aufZehntel = (wert) => Math.round(wert * ZEHNTEL) / ZEHNTEL;
 
 async function frageErsatz({ abfrage, ersatz }) {
   try {

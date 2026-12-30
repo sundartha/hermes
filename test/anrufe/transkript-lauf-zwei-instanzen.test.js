@@ -4,7 +4,7 @@ import pg from "pg";
 
 import { POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
 import { OTLP_MESSWERTE_TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
-import { startEmpfaenger } from "../gemeinsam/otlp-empfaenger.js";
+import { exporteAbJetzt, startEmpfaenger } from "../gemeinsam/otlp-empfaenger.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { BOOTSTRAP_TENANT_ID, warteBis } from "../pg-helpers.js";
 import { starteHermesAufEchtemPostgres } from "./hermes-mit-postgres.js";
@@ -48,9 +48,9 @@ async function instanz(t, adresse) {
 }
 
 async function ueberfaelligNachLauf(t, { empfaenger }) {
-  const ab = empfaenger.exporte.length + 1;
+  const danachErfasste = exporteAbJetzt(empfaenger);
   const export_ = await warteBis(t, { quellen: [empfaenger.ereignisse] }, () =>
-    empfaenger.exporte.slice(ab).findLast((eintrag) => ueberfaelligIn(eintrag) !== null),
+    danachErfasste().findLast((eintrag) => ueberfaelligIn(eintrag) !== null),
   );
   return ueberfaelligIn(export_);
 }

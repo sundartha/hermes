@@ -69,10 +69,11 @@ test("Braucht das Modell 300 ms für die Zusammenfassung eines Gesprächs, melde
   await erwarteErgebnisAusGanzemGespraech(t, welt, { callId: id });
 
   assert.deepEqual(await neueModellaufrufe(t, vorher), { "zusammenfassung ok": 1 });
-  const { dauern, dauerMs } = messungenVon(empfaenger.exporte, { anbieter: "anthropic", vorgang: "zusammenfassung" });
+  const danach = [await exportNachJetzt(t, empfaenger)];
+  const { dauern, dauerMs } = messungenVon(danach, { anbieter: "anthropic", vorgang: "zusammenfassung" });
   assert.equal(dauern, 1, "gemeldete Dauern");
   assert.ok(dauerMs >= ANTWORTZEIT_MS, `gemeldete Dauer in ms: ${dauerMs}, mindestens erwartet: ${ANTWORTZEIT_MS}`);
-  assert.deepEqual(labelNamen(empfaenger.exporte), { aufrufe: ["anbieter", "ergebnis", "vorgang"], dauer: ["anbieter", "vorgang"] });
+  assert.deepEqual(labelNamen(danach), { aufrufe: ["anbieter", "ergebnis", "vorgang"], dauer: ["anbieter", "vorgang"] });
   const roh = JSON.stringify(empfaenger.exporte);
   assert.deepEqual([id, letzteZeile(id), ZUSAMMENFASSUNG].filter((text) => roh.includes(text)), [], "Texte, die im Export stehen");
 });

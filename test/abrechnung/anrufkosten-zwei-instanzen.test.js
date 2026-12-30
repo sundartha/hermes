@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { mitInstanzenAufEchtemPostgres } from "../anrufe/instanzen-auf-echtem-postgres.js";
 import { MINUTENTAKT_AUF_SIGNAL, starteMinutenlauf } from "../anrufe/transkript-lauf-hilfen.js";
 import { OTLP_MESSWERTE_TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
-import { startEmpfaenger } from "../gemeinsam/otlp-empfaenger.js";
+import { exporteAbJetzt, startEmpfaenger } from "../gemeinsam/otlp-empfaenger.js";
 import { BOOTSTRAP_TENANT_ID, warteBis } from "../pg-helpers.js";
 import { gespraech, starteElAttrappe } from "./elevenlabs-gespraeche-attrappe.js";
 import { ersterKostenstand } from "./fehlende-kosten.js";
@@ -54,8 +54,8 @@ const WARTENDE_SQL = `SELECT count(*)::int AS anzahl FROM pg_stat_activity
   WHERE datname = current_database() AND wait_event_type = 'Lock' AND pid <> pg_backend_pid()`;
 
 async function gezaehlteTelnyxKosten(t, empfaenger) {
-  const nachLaufendemExport = empfaenger.exporte.length + 1;
-  const naechsterStand = () => ersterKostenstand(empfaenger.exporte.slice(nachLaufendemExport));
+  const danachErfasste = exporteAbJetzt(empfaenger);
+  const naechsterStand = () => ersterKostenstand(danachErfasste());
   return (await warteBis(t, { quellen: [empfaenger.ereignisse] }, naechsterStand)).telnyx;
 }
 

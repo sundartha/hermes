@@ -7,7 +7,7 @@ const HTTP_UNAUTHORIZED = 401;
 const HTTP_NICHT_UMGESETZT = 501;
 const CPU_PROZENT = 5;
 export const SETZEN_PFAD = "/ersatz/einstellungen";
-export const WERTE_DER_LASTLAEUFE = Object.freeze({ fehlerquote: 0, rueckfrageAnteil: 10, gespraechMs: 50_000, wartezeiten: "echt" });
+export const WERTE_DER_LASTLAEUFE = Object.freeze({ fehlerquote: 0, rueckfrageAnteil: 10, gespraechMs: 50_000, wartezeiten: "echt", stripeGrenzen: "aus" });
 const FEHLERQUOTE_BEIM_AUFRAEUMEN = 5;
 export const ersatzWerteDerArt = (art) => (art === "aufraeumen" ? { ...WERTE_DER_LASTLAEUFE, fehlerquote: FEHLERQUOTE_BEIM_AUFRAEUMEN } : WERTE_DER_LASTLAEUFE);
 

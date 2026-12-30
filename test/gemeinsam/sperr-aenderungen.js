@@ -36,12 +36,12 @@ const FUNKTIONEN_SQL = `CREATE FUNCTION pg_temp.sperr_abbild(datenbank text) RET
   ${ABBILD_SQL}
 $f$;
 CREATE FUNCTION pg_temp.sperr_warten(datenbank text, zuletzt text) RETURNS text LANGUAGE plpgsql AS $f$
-DECLARE jetzt text;
+DECLARE jetzt text; spaetestens timestamptz := clock_timestamp() + interval '1 second';
 BEGIN
   LOOP
     PERFORM pg_stat_clear_snapshot();
     jetzt := pg_temp.sperr_abbild(datenbank);
-    IF jetzt IS DISTINCT FROM zuletzt THEN RETURN jetzt; END IF;
+    IF jetzt IS DISTINCT FROM zuletzt OR clock_timestamp() >= spaetestens THEN RETURN jetzt; END IF;
     PERFORM pg_sleep(0.01);
   END LOOP;
 END $f$`;

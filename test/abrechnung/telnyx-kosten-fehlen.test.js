@@ -5,7 +5,7 @@ import { after, before, test } from "node:test";
 import { MINUTENTAKT_AUF_SIGNAL, starteMinutenlauf } from "../anrufe/transkript-lauf-hilfen.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { OTLP_MESSWERTE_TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
-import { startEmpfaenger } from "../gemeinsam/otlp-empfaenger.js";
+import { exporteAbJetzt, startEmpfaenger } from "../gemeinsam/otlp-empfaenger.js";
 import { TELNYX_TEST_SIGNATURE_HEADERS } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 import { gespraech, starteElAttrappe } from "./elevenlabs-gespraeche-attrappe.js";
@@ -99,8 +99,8 @@ const einLauf = async (t) => bisLaufFertig(t, await beginneLauf());
 
 async function gezaehlt(t) {
   const { srv, empfaenger } = umgebung;
-  const nachLaufendemExport = empfaenger.exporte.length + 1;
-  const naechsterStand = () => ersterKostenstand(empfaenger.exporte.slice(nachLaufendemExport));
+  const danachErfasste = exporteAbJetzt(empfaenger);
+  const naechsterStand = () => ersterKostenstand(danachErfasste());
   const { telnyx, speicher } = await srv.warteBis(t, naechsterStand, [empfaenger.ereignisse]);
   return { telnyx, speicher };
 }
@@ -159,6 +159,7 @@ test("Zwei Stunden nach dem Ende zählt nur ein angenommener Anruf, bei dem mind
     "seit 73 Stunden beendet": () => anruf("call_tf_alt", { endeVorMinuten: 73 * 60 }),
   };
 
+  t.after(() => umgebung.srv.sql("DELETE FROM call WHERE id = 'call_tf_laeuft'"));
   const jeLage = {};
   for (const [lage, herstellen] of Object.entries(lagen)) {
     await herstellen();

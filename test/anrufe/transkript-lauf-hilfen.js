@@ -1,4 +1,5 @@
 import { isoVor } from "../_iel-inbound-harness.js";
+import { exporteAbJetzt } from "../gemeinsam/otlp-empfaenger.js";
 
 const MINUTENTAKT_MS = 60_000;
 const MS_JE_S = 1000;
@@ -88,9 +89,9 @@ export const SUCHTEXT_IM_HANDBUCH_TRANSKRIPT_UEBERFAELLIG = "[transkript] loesch
 export const ueberfaelligWerte = (exporte) => exporte.map(ueberfaelligIn).filter((wert) => wert !== null);
 
 export async function ueberfaelligImNaechstenExport({ t, srv, empfaenger }) {
-  const ab = empfaenger.exporte.length + 1;
+  const danachErfasste = exporteAbJetzt(empfaenger);
   const naechster = () => {
-    const [wert] = ueberfaelligWerte(empfaenger.exporte.slice(ab));
+    const [wert] = ueberfaelligWerte(danachErfasste());
     return wert === undefined ? undefined : { wert };
   };
   return (await srv.warteBis(t, naechster, [empfaenger.ereignisse])).wert;

@@ -1,5 +1,5 @@
 import { OTLP_MESSWERTE_TOKEN } from "./erfundene-geheimnisse.js";
-import { metrikenVon } from "./otlp-empfaenger.js";
+import { exporteAbJetzt, metrikenVon } from "./otlp-empfaenger.js";
 import { warteBis } from "../pg-helpers.js";
 
 export const WARTEZEIT = "hermes.wartezeit";
@@ -11,9 +11,9 @@ export const messwerteUmgebung = (empfaenger) => ({
   METRIKEN_INTERVALL_MS: "50",
 });
 
-export function exportNachJetzt(t, empfaenger) {
-  const sicherDanachErfasst = empfaenger.exporte.length + 1;
-  return warteBis(t, { quellen: [empfaenger.ereignisse] }, () => empfaenger.exporte[sicherDanachErfasst]);
+export function exportNachJetzt(t, empfaenger, passt = () => true) {
+  const danachErfasste = exporteAbJetzt(empfaenger);
+  return warteBis(t, { quellen: [empfaenger.ereignisse] }, () => danachErfasste().find(passt));
 }
 
 export const wartezeitMetrik = (export_) => metrikenVon(export_).find(({ name }) => name === WARTEZEIT);

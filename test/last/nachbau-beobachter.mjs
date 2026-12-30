@@ -179,8 +179,7 @@ if (last !== LAST_K6 && last !== LAST_KAUF) process.exit(EXIT_ROT);
 beobachtung.appStatus = (await abrufMitFrist(`${ziele[0]}/app/`, { redirect: "manual" })).status;
 beobachtung.rolle = await ersteZeile(rollenAdresse, ROLLE_SQL);
 const { fehlerquote, rueckfrageAnteil, gespraechMs: ersatzGespraechMs, wartezeiten, stripeGrenzen } = await (await abrufMitFrist(`${ersatz}/status`)).json();
-beobachtung.ersatzWerte = { fehlerquote, rueckfrageAnteil, gespraechMs: ersatzGespraechMs, wartezeiten };
-beobachtung.stripeGrenzen = stripeGrenzen;
+beobachtung.ersatzWerte = { fehlerquote, rueckfrageAnteil, gespraechMs: ersatzGespraechMs, wartezeiten, stripeGrenzen };
 if (last === LAST_KAUF) {
   beobachtung.instanzen = await instanzenHinter(ziele[0]);
   beobachtung.ersatzKenntHermesUnterDerselbenAdresse = await ersatzKenntHermesUnter(ziele[0]);

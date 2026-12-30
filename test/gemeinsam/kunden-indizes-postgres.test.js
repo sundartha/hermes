@@ -24,7 +24,7 @@ const KUNDE = "k-indizes";
 const ANRUF_ANLEGEN = `INSERT INTO call (id, tenant_id, stream_token, direction, status, started_at)
   VALUES ($1, '${KUNDE}', $1 || '-strom', 'outbound', 'completed', '2026-12-01T10:00:00.000Z')`;
 const INDEXBAU_WARTET = `SELECT count(*)::int AS anzahl FROM pg_stat_activity
-  WHERE datname = current_database() AND wait_event_type = 'Lock' AND query ILIKE 'CREATE INDEX%'`;
+  WHERE datname = current_database() AND query ILIKE 'CREATE INDEX%' AND $1::int = ANY(pg_blocking_pids(pid))`;
 const INDEX_OID = "SELECT oid FROM pg_class WHERE relname = $1";
 const INDEX_GUELTIG = `SELECT x.indisvalid FROM pg_index x JOIN pg_class c ON c.oid = x.indexrelid WHERE c.relname = $1`;
 
@@ -175,15 +175,15 @@ test(
 
     const [instanz] = starteHermesNebenher(t, db.adresse, [TOKEN]);
     const indexbauWartet = async () => {
-      const { rows } = await verwaltung.query(INDEXBAU_WARTET);
+      const { rows } = await verwaltung.query(INDEXBAU_WARTET, [offen.processID]);
       return rows[0].anzahl > 0;
     };
-    await nebenherBis(
+    const stand = await nebenherBis(
       t,
       { instanzen: [instanz], quellen: [sperren] },
-      async () => PORT_ZEILE.test(instanz.ausgabe()) || (await indexbauWartet()),
+      async () => (PORT_ZEILE.test(instanz.ausgabe()) && "bereit") || ((await indexbauWartet()) && "wartet"),
     );
-    assert.equal(await indexbauWartet(), true, `Hermes legt die Indizes an, während die Änderung offen ist:\n${instanz.ausgabe()}`);
+    assert.equal(stand, "wartet", `Hermes legt die Indizes an, während die Änderung offen ist:\n${instanz.ausgabe()}`);
 
     const anruf = await db.verbinden();
     await anruf.query("SET lock_timeout = '1s'");

@@ -1,6 +1,6 @@
 import { MCP_URL } from "../agent-docs.js";
 import { SETUP_FEE_CENTS, formatPlanPrice } from "../plans.js";
-import { TARIFE } from "../startseite/tarife.js";
+import { TARIFE, hatMehrAlsDerKleinste, malGeschrieben } from "../startseite/tarife.js";
 
 const CENTS_PER_EURO = 100;
 
@@ -9,15 +9,21 @@ const price = (cents, lang) => formatPlanPrice(cents, "eur", lang);
 const setupEuros = SETUP_FEE_CENTS / CENTS_PER_EURO;
 
 const WORTE = {
-  en: { empfohlen: "recommended", minuten: " minutes", knopf: (name) => `Choose ${name}` },
-  de: { empfohlen: "empfohlen", minuten: " Minuten", knopf: (name) => `${name} wählen` },
+  en: { empfohlen: "recommended", minuten: " minutes", knopf: (name) => `Choose ${name}`, vielfach: (mal, kleinster) => `${mal} times as much talk time as ${kleinster}` },
+  de: { empfohlen: "empfohlen", minuten: " Minuten", knopf: (name) => `${name} wählen`, vielfach: (mal, kleinster) => `${mal}-mal so viel Gesprächszeit wie ${kleinster}` },
 };
+
+const KLEINSTER = TARIFE.find((tarif) => !hatMehrAlsDerKleinste(tarif));
 
 const dreiTarife = (lang) =>
   Object.fromEntries(
-    TARIFE.flatMap(({ slug, name, amountCents, includedMinutes, featured }) => {
+    TARIFE.flatMap((tarif) => {
+      const { slug, name, amountCents, includedMinutes, featured } = tarif;
       const worte = WORTE[lang];
+      const mal = malGeschrieben(tarif, lang);
       return [
+        [`drei.mal.${slug}`, `${mal}×`],
+        [`drei.vielfach.${slug}`, worte.vielfach(mal, KLEINSTER.name)],
         [`drei.name.${slug}`, featured ? [`${name} `, { tag: "small", text: worte.empfohlen }] : name],
         [`drei.preis.${slug}`, price(amountCents, lang)],
         [`drei.minuten.${slug}`, [{ tag: "b", text: String(includedMinutes) }, { tag: "i", text: worte.minuten }]],
@@ -114,6 +120,7 @@ export default {
     "drei.titel": ["Three plans. ", { tag: "em", text: "Cancel any month." }],
     "drei.frage": "How much talk time do you need?",
     "drei.wahlAria": "Choose a plan",
+    "drei.soViel": "as much",
     "drei.inAllen": "In all three plans",
     "drei.punkt1": "Own number, usually US",
     "drei.punkt2": "Makes and takes calls",
@@ -256,6 +263,7 @@ export default {
     "drei.titel": ["Drei Tarife. ", { tag: "em", text: "Jeden Monat kündbar." }],
     "drei.frage": "Wie viel Gesprächszeit brauchst du?",
     "drei.wahlAria": "Tarif wählen",
+    "drei.soViel": "so viel",
     "drei.inAllen": "In allen drei Tarifen",
     "drei.punkt1": "Eigene Nummer, meist US",
     "drei.punkt2": "Ruft an und nimmt ab",

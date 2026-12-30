@@ -91,8 +91,10 @@ test("Kontrolle zu L1 und L2: Wartet in Datenbank B eine Sitzung auf die Ablage,
   await sperrende.query(`LOCK TABLE ${ABLAGE_TABELLE} IN ACCESS EXCLUSIVE MODE`);
   const gelesen = lesende.query(`SELECT * FROM ${ABLAGE_TABELLE}`);
   try {
-    await warteBis(t, { quellen: [sperren] }, async () => (await sperren.lesen()).sitzungen.some(({ pid, wartet }) => pid === lesende.processID && wartet));
-    const gemeldet = (await wartendeAufAblage(inB)).map(({ pid }) => pid);
+    const gemeldet = await warteBis(t, { quellen: [sperren] }, async () => {
+      const pids = (await wartendeAufAblage(inB)).map(({ pid }) => pid);
+      return pids.length > 0 && pids;
+    });
     assert.deepEqual(gemeldet, [lesende.processID], `Sitzungen in B: ${await sitzungenBeschrieben(inB)}`);
     assert.deepEqual(await wartendeAufAblage(inA), [], "A sieht die Wartende aus B nicht");
   } finally {

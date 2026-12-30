@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { isoVor } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { OTLP_MESSWERTE_TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
-import { startEmpfaenger } from "../gemeinsam/otlp-empfaenger.js";
+import { exporteAbJetzt, startEmpfaenger } from "../gemeinsam/otlp-empfaenger.js";
 import { seedCall, seedState } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 import {
@@ -77,8 +77,9 @@ const zeilenVon = async (srv, name) => (await standVon(srv, name)).zeilen;
 const ohneSchliessen = (srv, name, endeVorMs) =>
   beendetOhneSchliessen(srv.sql, { callId: callId(name), tenantId: BOOTSTRAP_TENANT_ID, endeVorMs });
 
-function standVorLauf({ srv, empfaenger }) {
-  return { vorher: ueberfaelligWerte(empfaenger.exporte).at(-1) ?? null, exportAb: empfaenger.exporte.length, ausgabeAb: srv.stdout.length };
+async function standVorLauf(dienst) {
+  const vorher = await ueberfaelligImNaechstenExport(dienst);
+  return { vorher, danachErfasste: exporteAbJetzt(dienst.empfaenger), ausgabeAb: dienst.srv.stdout.length };
 }
 
 async function geschlossenNachLauf({ t, srv }, name) {
@@ -86,13 +87,13 @@ async function geschlossenNachLauf({ t, srv }, name) {
   await srv.warteBis(t, () => transkriptGeschlossen(srv.sql, callId(name)));
 }
 
-const neuerUeberfaelligWert = (empfaenger, stand) => ueberfaelligWerte(empfaenger.exporte.slice(stand.exportAb)).find((wert) => wert !== stand.vorher);
+const neuerUeberfaelligWert = ({ vorher, danachErfasste }) => ueberfaelligWerte(danachErfasste()).find((wert) => wert !== vorher);
 
 async function erwarteLaufZaehlt({ t, srv, empfaenger }, stand, { erwartet, meldung }) {
   const laufEnde = () => {
     const gescheitert = laufGescheitertZeile(srv.stdout.slice(stand.ausgabeAb));
     if (gescheitert) return { gescheitert };
-    const wert = neuerUeberfaelligWert(empfaenger, stand);
+    const wert = neuerUeberfaelligWert(stand);
     return wert === undefined ? undefined : { wert };
   };
   const ende = await srv.warteBis(t, laufEnde, [empfaenger.ereignisse]);
@@ -105,7 +106,7 @@ async function erwarteImNaechstenExport(dienst, erwartet, meldung) {
 }
 
 async function zaehlenderLauf(dienst, erwartet, meldung) {
-  const stand = standVorLauf(dienst);
+  const stand = await standVorLauf(dienst);
   starteMinutenlauf(dienst.srv);
   await erwarteLaufZaehlt(dienst, stand, { erwartet, meldung });
 }
@@ -164,7 +165,7 @@ test("K3.3: scheitert das Loeschen faelliger Transkripte, zaehlt jeder Lauf herm
     await ohneSchliessen(srv, "jung_gesperrt", UNTER_24_STUNDEN_MS);
     await sperreLoeschen(srv.sql, ["gesperrt_1", "gesperrt_2", "jung_gesperrt"].map(callId));
 
-    const vorErstemLauf = standVorLauf(dienst);
+    const vorErstemLauf = await standVorLauf(dienst);
     await geschlossenNachLauf(dienst, "frei");
     await erwarteLaufZaehlt(dienst, vorErstemLauf, { erwartet: 2, meldung: "erster Lauf: zwei faellige Transkripte sind nicht geloescht, das noch nicht faellige zaehlt nicht" });
     assert.equal(await zeilenVon(srv, "gesperrt_1"), GESPRAECH.length, "Voraussetzung: das gesperrte Transkript steht noch");

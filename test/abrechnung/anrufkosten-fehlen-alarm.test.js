@@ -5,7 +5,7 @@ import { makeJsonMessage, toolUse } from "../anthropic-sse-fixtures.js";
 import { starteAnbieterServer } from "../gemeinsam/anbieter-attrappe.mjs";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { OTLP_MESSWERTE_TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
-import { startEmpfaenger } from "../gemeinsam/otlp-empfaenger.js";
+import { exporteAbJetzt, startEmpfaenger } from "../gemeinsam/otlp-empfaenger.js";
 import { uebersetzungNachSchema } from "../helpers/uebersetzung-nach-schema.js";
 import { seedCall, seedState } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
@@ -168,12 +168,12 @@ function fehlend(export_) {
 }
 
 async function erwarteFehlend({ t, srv, empfaenger }, erwartet, meldung) {
-  const nachLaufendemExport = empfaenger.exporte.length + 1;
+  const danachErfasste = exporteAbJetzt(empfaenger);
   const steht = (export_) => {
     const stand = fehlend(export_);
     return Object.keys(stand).length === 0 || Object.entries(erwartet).every(([quelle, anzahl]) => stand[quelle] >= anzahl);
   };
-  const export_ = await srv.warteBis(t, () => empfaenger.exporte.slice(nachLaufendemExport).findLast(steht), [empfaenger.ereignisse]);
+  const export_ = await srv.warteBis(t, () => danachErfasste().findLast(steht), [empfaenger.ereignisse]);
   assert.deepEqual(fehlend(export_), erwartet, meldung);
 }
 
