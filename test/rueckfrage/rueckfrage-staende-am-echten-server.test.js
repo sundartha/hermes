@@ -140,10 +140,10 @@ test("eine Antwort nach Ablauf der Frist wird mit deadline_passed abgewiesen und
     },
   ));
 
-test("beim Start werden offene Rueckfragen verwaister Anrufe als expired gespeichert", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("beim Start werden offene Rueckfragen aus dem Gespraech verwaister Anrufe als expired gespeichert", { timeout: ZEITGRENZE_MS }, async (t) => {
   const srv = await starteHermesAufPglite({
     env: RUECKFRAGE_ENV,
-    seed: anrufMit({ consults: [offeneRueckfrage(new Date().toISOString())] }),
+    seed: anrufMit({ answeredAt: new Date(Date.now() - MS_JE_MINUTE).toISOString(), consults: [offeneRueckfrage(new Date().toISOString())] }),
   });
   try {
     await srv.warteBis(t, () => /verwaiste Rueckfragen geschlossen/.test(srv.stdout));

@@ -42,8 +42,8 @@ import {
   turnBudgetOverrun,
 } from "./begriffe/eingang.ts";
 import {
+  hasOpenInCallConsult,
   hasPrunedSomething,
-  pendingConsultImZustand as pendingConsult,
 } from "./store/eingang.js";
 import { priceIdForPlan } from "./billing/subscribe.ts";
 import { probeMailBoot, starteLebenszeichen } from "./betrieb/eingang.ts";
@@ -500,7 +500,7 @@ async function expireOrphanedConsults(store) {
   );
   const uebernommen = [];
   for (const call of fremde) if (await uebernimmAnrufVonAusgefallenem(store, call)) uebernommen.push(call);
-  const orphaned = uebernommen.filter((call) => pendingConsult({ calls: [call] }, call.id));
+  const orphaned = uebernommen.filter(hasOpenInCallConsult);
   if (!orphaned.length) return;
   for (const call of orphaned) await store.expireOpenConsults(call.id);
   console.log(`[boot] verwaiste Rueckfragen geschlossen: ${orphaned.length} Anrufe`);
