@@ -171,10 +171,12 @@
    Auf hohen Handys verteilt sich die freie Höhe (--luft) zwischen den Teilen. */
 @media (max-width: 559.98px) {
   [data-fassung="desktop"] .ablauf {
-    --kopf: calc(11.25 * var(--e));
+    --oben: calc(var(--titel-oben) - 0.13 * 2.1875 * var(--e));
+    --kopf: calc(10.25 * var(--e) + var(--oben));
     --bild: min(100vw, max(62vw, (100svh - var(--kopf)) * 390 / 545));
     --luft: max(0px, 100svh - var(--kopf) - var(--bild) * 545 / 390);
-    padding: calc(1.125 * var(--e) + 0.24 * var(--luft)) 0 0;
+    justify-content: flex-start;
+    padding: var(--oben) 0 0;
   }
 
   [data-fassung="desktop"] .ablauf h2 {
@@ -187,7 +189,7 @@
   }
 
   [data-fassung="desktop"] .ablauf .auswahl {
-    margin-top: calc(0.75 * var(--e) + 0.2 * var(--luft));
+    margin-top: calc(0.75 * var(--e) + 0.28 * var(--luft));
   }
 
   [data-fassung="desktop"] .ab-hoch {
@@ -195,7 +197,7 @@
   }
 
   [data-fassung="desktop"] .ablauf-bild {
-    margin: calc(0.875 * var(--e) + 0.25 * var(--luft)) calc(50% - 50vw) 0;
+    margin: calc(0.875 * var(--e) + 0.32 * var(--luft)) calc(50% - 50vw) 0;
   }
 
   [data-fassung="desktop"] .ab-handy {
@@ -212,7 +214,7 @@
 
   [data-fassung="desktop"] .ab-handy .ab-fluegel {
     right: calc(50% - 45.5vw);
-    bottom: calc(100% + 4.875 * var(--e) + 0.45 * var(--luft));
+    bottom: calc(100% + 4.875 * var(--e) + 0.5 * var(--luft));
     width: calc(4.25 * var(--e));
   }
 }
