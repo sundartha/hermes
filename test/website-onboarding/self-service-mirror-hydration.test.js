@@ -16,6 +16,7 @@ import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
 import { TENANT_STATUS, tenantIdForSubject } from "../../src/begriffe/mandant.ts";
 import { STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH } from "../gemeinsam/erfundene-geheimnisse.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
+import { KONTINGENT_JE_TARIF } from "../helpers/freie-minuten.js";
 import { anstossImProbelauf } from "../helpers/anstoss-im-probelauf.js";
 import { fuehrtAuf, mitTarif, ZIEL } from "../helpers/rueckkehr-ziel.js";
 
@@ -39,6 +40,7 @@ const CONFIG = Object.freeze({
   stripeStarterPriceId: "price_starter",
   stripeNumberSetupPriceId: "price_einrichtung_rufnummer",
   stripeBusinessPriceId: "price_business",
+  minutenJeTarif: KONTINGENT_JE_TARIF,
 });
 
 function fakeBilling() {

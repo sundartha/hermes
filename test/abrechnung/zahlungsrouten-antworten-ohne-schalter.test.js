@@ -8,6 +8,7 @@ import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { STRIPE_LESEN_SCHLUESSEL, STRIPE_ROUTEN_GEHEIMNIS, STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH, WEB_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import { starteSelfServiceApp } from "../gemeinsam/self-service-app.js";
+import { KONTINGENT_JE_TARIF } from "../helpers/freie-minuten.js";
 import { stripeAboFuer } from "../helpers/abo-ueber-abgleich.js";
 import { PLAN_PRICE_BOOT_ENV, seedState } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID, legeMandantAn, makePgTestStore, starteHermesAufPglite } from "../pg-helpers.js";
@@ -44,6 +45,7 @@ async function starteSelbstbedienung({ laufend } = {}) {
     stripePublishableKey: STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH,
     stripeStarterPriceId: "price_starter",
     stripeBusinessPriceId: "price_business",
+    minutenJeTarif: KONTINGENT_JE_TARIF,
     stripeNumberSetupPriceId: "price_einrichtung_rufnummer",
   });
   return starteSelfServiceApp({

@@ -13,6 +13,7 @@ import {
   WEB_SITZUNGS_GEHEIMNIS,
 } from "../gemeinsam/erfundene-geheimnisse.js";
 import { PREIS_JE_TARIF, stripeAbo } from "./abo-abgleich-mit-liste.js";
+import { kontingentAus } from "./freie-minuten.js";
 import { jetztMs } from "../../src/utils/zeitquelle.ts";
 
 export const KAUF = Object.freeze({
@@ -81,6 +82,7 @@ async function laden() {
     stripeWebhookSecret: STRIPE_ROUTEN_GEHEIMNIS,
     stripeStarterPriceId: PREIS_JE_TARIF.starter,
     stripeBusinessPriceId: PREIS_JE_TARIF.business,
+    minutenJeTarif: kontingentAus({ MINUTEN_STARTER: "30", MINUTEN_PRO: "120" }),
     betterstackAlertUrl: VORFALL_ADRESSE,
   });
   Object.assign(config.tenancy, { selfServiceEnabled: true, multiTenant: true });

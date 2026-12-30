@@ -14,7 +14,7 @@ test("Nach dem Kauf von Starter bekommt der Kunde genau eine Vertragsbestätigun
   assert.deepEqual(await betreffeAn("neu"), [VERTRAG]);
   const [{ text }] = await mailsAn("neu");
   const angaben = text.split("\n").filter((zeile) => /^(Tarif|Vertragsschluss|Preis|Enthalten):/.test(zeile));
-  assert.deepEqual(angaben, ["Tarif: Hermes Starter", "Vertragsschluss: 01.01.2026", "Preis: 4,99 € im Monat", "Enthalten: 1 Rufnummer, 20 Gesprächsminuten im Monat"]);
+  assert.deepEqual(angaben, ["Tarif: Hermes Starter", "Vertragsschluss: 01.01.2026", "Preis: 4,99 € im Monat", "Enthalten: 1 Rufnummer, 30 Gesprächsminuten im Monat"]);
 });
 
 for (const { fall, name, stoerung } of [
