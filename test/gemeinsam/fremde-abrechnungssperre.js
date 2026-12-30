@@ -3,6 +3,11 @@ import { halteDatenbankAn, hermesImSelbenProzess } from "./datenbank-stoerung.js
 const SPERRE_GILT_S = 3600;
 const ABGEWIESEN_UND_WIEDER_VERSUCHT = 2;
 
+export async function sperreFuerAndereInstanzen(db, schluessel) {
+  const { rows } = await db.query("SELECT FROM stripe_ereignis_register WHERE schluessel = $1 AND sperre_inhaber IS NOT NULL AND sperre_bis > now()", [schluessel]);
+  return rows.length > 0 ? "belegt" : "frei";
+}
+
 export async function andereInstanzHaeltSperre(t, db, schluessel) {
   const hermes = hermesImSelbenProzess((text, werte) => db.query(text, werte));
   await db.query(

@@ -4,7 +4,7 @@ import crypto from "node:crypto";
 import express from "express";
 import { stripeKundenWarteschlangeFuer } from "../gemeinsam/stripe-kunden-warteschlange.js";
 import { importNachUmgebung } from "../gemeinsam/umgebung-import.js";
-import { andereInstanzHaeltSperre } from "../gemeinsam/fremde-abrechnungssperre.js";
+import { andereInstanzHaeltSperre, sperreFuerAndereInstanzen } from "../gemeinsam/fremde-abrechnungssperre.js";
 import anfrageMitFrist from "../gemeinsam/anfrage-mit-frist.mjs";
 import { STRIPE_ABGLEICH_SCHLUESSEL, STRIPE_ROUTEN_GEHEIMNIS, TELNYX_RESERVIERUNG_SCHLUESSEL, WEB_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import { PREIS_JE_TARIF, stripeAbo } from "../helpers/abo-abgleich-mit-liste.js";
@@ -73,7 +73,7 @@ function stelleUhr(zeitpunkt) {
 }
 
 function anbieterAttrappe() {
-  const stand = { abos: [stripeAbo({ id: ERSTES_ABO })], sitzungen: [], ereignisse: [], anfragen: [] };
+  const stand = { abos: [stripeAbo({ id: ERSTES_ABO })], sitzungen: [], ereignisse: [], anfragen: [], beimWorkosLoeschen: async () => {} };
   stand.setzeAbos = (liste) => {
     stand.abos = liste;
   };
@@ -83,15 +83,22 @@ function anbieterAttrappe() {
   stand.setzeSitzungen = (liste) => {
     stand.sitzungen = liste;
   };
+  stand.waehrendWorkosLoescht = (arbeit) => {
+    stand.beimWorkosLoeschen = arbeit;
+  };
   stand.workosLoeschungen = () =>
     stand.anfragen.filter((a) => a.origin === WORKOS_BASIS && a.methode === "DELETE").map((a) => decodeURIComponent(a.pfad.slice(NUTZER_PFAD.length)));
   const liste = (daten) => Response.json({ object: "list", data: daten, has_more: false });
+  const anmeldungLoeschen = async () => {
+    await stand.beimWorkosLoeschen();
+    return new Response(null, { status: HTTP_OK });
+  };
   const wege = [
     { passt: (z, m) => m === "GET" && z.pathname === "/v1/subscriptions", antwort: () => liste(stand.abos) },
     { passt: (z, m) => m === "GET" && z.pathname === "/v1/checkout/sessions", antwort: () => liste(stand.sitzungen) },
     { passt: (z, m) => m === "GET" && z.pathname === "/v1/events", antwort: () => liste(stand.ereignisse) },
     { passt: (z, m) => z.origin === TELNYX_BASIS && m === "DELETE", antwort: () => Response.json({}, { status: HTTP_OK }) },
-    { passt: (z, m) => z.origin === WORKOS_BASIS && m === "DELETE", antwort: () => new Response(null, { status: HTTP_OK }) },
+    { passt: (z, m) => z.origin === WORKOS_BASIS && m === "DELETE", antwort: anmeldungLoeschen },
   ];
   stand.fetch = async (url, optionen = {}) => {
     const ziel = new URL(String(url));
@@ -337,3 +344,19 @@ for (const { waehrend, sperre, danachBeiStripe } of [
     });
   });
 }
+
+test("Während WorkOS die Anmeldung eines abgelaufenen Kontos löscht, kann kein anderer Server eine Zahlung dieses Kunden verarbeiten: Es bleibt kein bezahltes Konto ohne Anmeldung", async () => {
+  await mitHermes(async (h) => {
+    await erstesAboBeenden(h);
+    const sperreJeLoeschung = [];
+    h.anbieter.waehrendWorkosLoescht(async () => {
+      sperreJeLoeschung.push(await sperreFuerAndereInstanzen(sperrDatenbank, `abgleich:${TENANT}`));
+    });
+
+    await h.kontoLoeschLauf(ZWOELF_MONATE_NACH_ERSTER_SPERRE);
+
+    assert.deepEqual(h.anbieter.workosLoeschungen(), [SUB], "Ausgangslage: der Löschlauf löscht die Anmeldung bei WorkOS");
+    assert.deepEqual(sperreJeLoeschung, ["belegt"], `die Sperre abgleich:${TENANT}, solange WorkOS löscht`);
+    assert.equal(await mandantszeile(h.db), null, "danach ist auch der Mandant gelöscht");
+  });
+});

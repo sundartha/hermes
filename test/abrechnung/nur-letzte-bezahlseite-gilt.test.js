@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import express from "express";
 import { warteAufErgebnis } from "../gemeinsam/instanz-ausgabe.js";
 import { importNachUmgebung } from "../gemeinsam/umgebung-import.js";
+import { sperreFuerAndereInstanzen } from "../gemeinsam/fremde-abrechnungssperre.js";
 import request from "../gemeinsam/testserver-anfrage.mjs";
 import {
   STRIPE_ABGLEICH_SCHLUESSEL,
@@ -71,6 +72,7 @@ function stripeAttrappe() {
   const verlauf = [];
   const stoerung = { auflisten: null, ungueltigMachen: null, lesen: null };
   let laufnummer = 0;
+  let beimAnlegen = async () => {};
 
   function sitzungAnlegen({ kunde, preis, status = "open" }) {
     laufnummer += 1;
@@ -111,7 +113,8 @@ function stripeAttrappe() {
 
   const schonBeantwortet = new Map();
 
-  function anlegen(koerper, schluessel) {
+  async function anlegen(koerper, schluessel) {
+    await beimAnlegen();
     if (schluessel && schonBeantwortet.has(schluessel)) return Response.json(schonBeantwortet.get(schluessel));
     const sitzung = sitzungAnlegen({ kunde: koerper.get("customer"), preis: koerper.get("line_items[0][price]") });
     verlauf.push({ vorgang: "anlegen", sitzung: sitzung.id, preis: sitzung.preis });
@@ -146,6 +149,9 @@ function stripeAttrappe() {
     verlauf,
     stoere: (vorgang, antwort) => {
       stoerung[vorgang] = antwort;
+    },
+    waehrendAnlegen: (arbeit) => {
+      beimAnlegen = arbeit;
     },
     abgelaufen: (id) => {
       sitzungen.get(id).status = "expired";
@@ -314,6 +320,20 @@ test("zwei gleichzeitige Fenster mit verschiedenen Tarifen lassen bei Stripe hö
       stripe.offeneVon(STRIPE_KUNDE).length <= 1,
       `höchstens ein bezahlbares Fenster: ${JSON.stringify(stripe.offeneVon(STRIPE_KUNDE))}`,
     );
+  });
+});
+
+test("Während Stripe das Bezahlfenster anlegt, kann kein anderer Server das Konto dieses Kunden löschen: Hermes hält die Sperre checkout:<Mandant>, auf die der Löschlauf wartet", async () => {
+  await mitStripe(async (stripe) => {
+    const sperreJeFenster = [];
+    stripe.waehrendAnlegen(async () => {
+      sperreJeFenster.push(await sperreFuerAndereInstanzen(hermes.db, `checkout:t_${KUNDE_SUB}`));
+    });
+
+    const antwort = await bezahlfensterOeffnen("starter");
+
+    assert.equal(antwort.status, HTTP_OK, JSON.stringify(antwort.koerper));
+    assert.deepEqual(sperreJeFenster, ["belegt"], `die Sperre checkout:t_${KUNDE_SUB}, solange Stripe das Fenster anlegt`);
   });
 });
 

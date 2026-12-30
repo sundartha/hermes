@@ -4,7 +4,7 @@ import crypto from "node:crypto";
 import express from "express";
 import { stripeKundenWarteschlangeFuer } from "../gemeinsam/stripe-kunden-warteschlange.js";
 import { importNachUmgebung } from "../gemeinsam/umgebung-import.js";
-import { andereInstanzHaeltSperre } from "../gemeinsam/fremde-abrechnungssperre.js";
+import { andereInstanzHaeltSperre, sperreFuerAndereInstanzen } from "../gemeinsam/fremde-abrechnungssperre.js";
 import anfrageMitFrist from "../gemeinsam/anfrage-mit-frist.mjs";
 import {
   STRIPE_ABGLEICH_SCHLUESSEL,
@@ -256,13 +256,6 @@ async function mitStripe(ablauf) {
   }
 }
 
-const sperreVon = async (db, schluessel) =>
-  (
-    await db.query("SELECT sperre_inhaber FROM stripe_ereignis_register WHERE schluessel = $1", [
-      schluessel,
-    ])
-  ).rows;
-
 test("eine zweite Stripe-Meldung kommt, während Hermes das Abo desselben Kunden noch liest: Hermes liest es danach noch einmal, nie überlappend", async () => {
   await mitStripe(async ({ attrappe, melde }) => {
     attrappe.ersteLesungAnhalten();
@@ -321,10 +314,9 @@ test("während des Abgleichs hält Hermes die Sperre abgleich:<Mandant> für and
     attrappe.ersteLesungAnhalten();
     const antwort = melde();
     await attrappe.ersteLesung;
-    const waehrend = await sperreVon(db, `abgleich:${MANDANT}`);
-    assert.equal(waehrend.length, 1, "die Sperre ist für andere Instanzen sichtbar");
-    assert.ok(
-      waehrend[0].sperre_inhaber,
+    assert.equal(
+      await sperreFuerAndereInstanzen(db, `abgleich:${MANDANT}`),
+      "belegt",
       "die Sperre hat einen Inhaber, solange Hermes mit Stripe abgleicht",
     );
 
@@ -332,8 +324,8 @@ test("während des Abgleichs hält Hermes die Sperre abgleich:<Mandant> für and
     const { status, koerper } = await antwort;
     assert.equal(status, HTTP_OK, koerper);
     assert.equal(
-      (await sperreVon(db, `abgleich:${MANDANT}`))[0].sperre_inhaber,
-      null,
+      await sperreFuerAndereInstanzen(db, `abgleich:${MANDANT}`),
+      "frei",
       "nach dem Abgleich ist die Sperre frei",
     );
   });
