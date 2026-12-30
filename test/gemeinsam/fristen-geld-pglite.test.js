@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
+import { jetztMs } from "../../src/utils/zeitquelle.ts";
 import { pgSpeicherUmgebung } from "./pg-start-umgebung.js";
 import { setzeFrist } from "./frist-setzen.js";
 import { oeffneSpeicherAn } from "./speicher-oeffnen.js";
@@ -28,7 +29,7 @@ for (const id of [A, B]) {
 
 async function anruf(tenantId, id, { status = "active", geld = null, abgehobenVorMs = null, hoechstdauerLease = null } = {}) {
   await kontext(tenantId);
-  const abgehoben = abgehobenVorMs === null ? null : new Date(Date.now() - abgehobenVorMs).toISOString();
+  const abgehoben = abgehobenVorMs === null ? null : new Date(jetztMs() - abgehobenVorMs).toISOString();
   await db.query(
     `INSERT INTO call (id, tenant_id, stream_token, direction, status, started_at, answered_at)
      VALUES ($1, $2, $3, 'inbound', 'active', now()::text, $4)`,
@@ -66,7 +67,7 @@ test("Geld-Frist: findet faellige aktive Anrufe aller Mandanten, nicht beendete 
   const b = treffer.find((eintrag) => eintrag.callId === "g_b_faellig");
   assert.equal(b.tenantId, B);
   assert.equal(b.versuche, 1);
-  assert.ok(Date.parse(b.faelligAt) < Date.now() - 3_600_000);
+  assert.ok(Date.parse(b.faelligAt) < jetztMs() - 3_600_000);
 });
 
 test("Geld-Frist: ein abgehobener Anruf ohne Geld-Frist ist sofort faellig, ein nie abgehobener nicht", async () => {
