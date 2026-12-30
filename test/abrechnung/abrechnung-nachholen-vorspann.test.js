@@ -14,6 +14,7 @@ import {
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { mitGesperrtemSpeicher } from "../gemeinsam/gesperrter-speicher.js";
 import { serverUhrUmgebung, serverUhrVersatzMs, stelleServerUhrVor } from "../helpers/server-uhr.mjs";
 
 const TENANT_ID = seedCall().tenantId;
@@ -56,35 +57,6 @@ const uhrUndTaktUmgebung = () => {
     NODE_OPTIONS: `${uhr.NODE_OPTIONS} --import=data:text/javascript,${encodeURIComponent(TAKT_VORLADEN)}`,
   };
 };
-
-const SPERRE_ALLES_ANLEGEN = `CREATE FUNCTION test_speicher_gesperrt() RETURNS trigger LANGUAGE plpgsql AS $$
-DECLARE alt jsonb; neu jsonb; schluessel text;
-BEGIN
-  IF TG_OP = 'UPDATE' THEN
-    alt := to_jsonb(OLD); neu := to_jsonb(NEW);
-    FOR schluessel IN SELECT jsonb_object_keys(neu) LOOP
-      IF schluessel LIKE 'frist\\_%' THEN alt := alt - schluessel; neu := neu - schluessel; END IF;
-    END LOOP;
-    IF alt = neu THEN RETURN NEW; END IF;
-  END IF;
-  RAISE EXCEPTION 'speicher gesperrt';
-END $$`;
-const SPERRE_ALLES_ANHAENGEN = `DO $$
-DECLARE tabelle text;
-BEGIN
-  FOR tabelle IN SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename NOT IN ('vorspann_zustand', 'anruf_frist') LOOP
-    EXECUTE format('CREATE TRIGGER test_speicher_gesperrt BEFORE INSERT OR UPDATE OR DELETE ON public.%I FOR EACH ROW EXECUTE FUNCTION test_speicher_gesperrt()', tabelle);
-  END LOOP;
-END $$`;
-const SPERRE_ENTFERNEN = `DO $$
-DECLARE tabelle text;
-BEGIN
-  FOR tabelle IN SELECT tablename FROM pg_tables WHERE schemaname = 'public' LOOP
-    EXECUTE format('DROP TRIGGER IF EXISTS test_speicher_gesperrt ON public.%I', tabelle);
-  END LOOP;
-END $$`;
-const SPERRFUNKTION_ENTFERNEN = "DROP FUNCTION IF EXISTS test_speicher_gesperrt()";
-const SPERRE_ALLES = [SPERRE_ALLES_ANLEGEN, SPERRE_ALLES_ANHAENGEN];
 
 const serverUhrVorstellen = () => stelleServerUhrVor(umgebung.srv);
 const koerper = (anfrage) => JSON.parse(anfrage.roh);
@@ -303,30 +275,12 @@ async function nachWiedergabeFrist(t) {
   return callId;
 }
 
-async function sperren(anweisungen) {
-  for (const anweisung of anweisungen) await umgebung.srv.sql(anweisung);
-}
-
-async function entsperren() {
-  await umgebung.srv.sql(SPERRE_ENTFERNEN);
-  await umgebung.srv.sql(SPERRFUNKTION_ENTFERNEN);
-}
-
-async function mitSperre(anweisungen, run) {
-  try {
-    await sperren(anweisungen);
-    return await run();
-  } finally {
-    await entsperren();
-  }
-}
-
 test("7775-K1/K2/K7/K3: scheitert das Ende beim Auflegen am gesperrten Speicher, wird der Anruf nach dem Entsperren im Fristen-Takt genau einmal mit Endstatus und Endzeit des Auflegens abgerechnet", { timeout: ZEITGRENZE_MS }, async (t) => {
   await starteHermes();
   const { srv } = umgebung;
   const callId = await nachWiedergabeFrist(t);
   const vorher = await kostenCents();
-  await mitSperre(SPERRE_ALLES, async () => {
+  await mitGesperrtemSpeicher(umgebung.srv, async () => {
     const auflegen = sende(callId, "call.hangup");
     await speicherBis(t, () => endeGescheitert(callId));
     await auflegen;
@@ -380,7 +334,7 @@ test("8136-K2: scheitert das Ende eines nie abgehobenen Anrufs beim Auflegen am 
   const { srv } = umgebung;
   const callId = await gewaehlterAnruf(t);
   const vorher = await kostenCents();
-  await mitSperre(SPERRE_ALLES, async () => {
+  await mitGesperrtemSpeicher(umgebung.srv, async () => {
     const auflegen = sende(callId, "call.hangup");
     await speicherBis(t, () => endeGescheitert(callId));
     await auflegen;
