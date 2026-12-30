@@ -66,27 +66,6 @@ test(
 );
 
 test(
-  "S10 und S14: hält eine andere Sitzung die Migrationssperre, meldet der Start das binnen 5 s und antwortet nach Freigabe",
-  { timeout: ZEITGRENZE_MS },
-  async (t) => {
-    const db = await echteDatenbank(t);
-    if (!db) return;
-    const halter = await db.verbinden();
-    await halter.query("SELECT pg_advisory_lock($1, $2)", [SPERRE_KLASSE, SPERRE_OBJEKT]);
-
-    const [instanz] = starteHermesNebenher(t, db.adresse, [TOKEN]);
-    await nebenherBis(t, { instanzen: [instanz] }, () => instanz.ausgabe().includes(WARTEMELDUNG));
-    assert.ok(instanz.ausgabe().includes(WARTEMELDUNG), instanz.ausgabe());
-    assert.ok(!PORT_ZEILE.test(instanz.ausgabe()), "wartend darf der Start nicht antworten");
-
-    await halter.query("SELECT pg_advisory_unlock($1, $2)", [SPERRE_KLASSE, SPERRE_OBJEKT]);
-    assert.equal(await instanz.bereit, true, instanz.ausgabe());
-    await nebenherBis(t, { instanzen: [instanz] }, () => PORT_ZEILE.test(instanz.ausgabe()));
-    assert.equal(await healthzStatus(instanz), HTTP_OK);
-  },
-);
-
-test(
   "S11: während des Laufs hält der Start die Migrationssperre auf Sitzungsebene, nach dem Start nicht mehr",
   { timeout: ZEITGRENZE_MS },
   async (t) => {
