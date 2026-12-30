@@ -362,10 +362,6 @@
 }
 
 @media (max-width: 559.98px) {
-  .kb-ideen {
-    display: none;
-  }
-
   .kb-wer span {
     -webkit-line-clamp: 1;
   }
