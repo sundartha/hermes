@@ -1,3 +1,4 @@
+import { warteAuf } from "../gemeinsam/instanz-ausgabe.js";
 import { startEmpfaenger } from "../gemeinsam/otlp-empfaenger.js";
 import { merkmaleVon, punkteVon } from "../gemeinsam/tageszahlen-export.js";
 import { exportNachJetzt, messwerteUmgebung } from "../gemeinsam/wartezeit-export.js";
@@ -6,6 +7,7 @@ import { starteHermesAufPglite } from "../pg-helpers.js";
 export const LAUF = "kundenkennzahlen";
 export const MIT_ERGEBNIS = "hermes.customers.part";
 export const ZAHLENDE = "hermes.customers.base";
+export const ANMELDUNGEN = "hermes.today.signups";
 const LEITZAHL = "kunden_mit_ergebnis";
 const GESAMT = "gesamt";
 const VERTRAG_VOR_DER_WOCHE = "2027-01-02T10:00:00.000Z";
@@ -69,6 +71,12 @@ export function leitzahl(export_, woche) {
   return { mitErgebnis: gesamtDerWoche(MIT_ERGEBNIS), zahlende: gesamtDerWoche(ZAHLENDE) };
 }
 
+export const enthaelt = (export_, messgroesse) => punkteVon(export_, messgroesse).length > 0;
+
+export const naechsterExportMit = (t, empfaenger, messgroesse) =>
+  warteAuf(() => `eine Meldung mit ${messgroesse}`, () => exportNachJetzt(t, empfaenger, (export_) => enthaelt(export_, messgroesse)), t.signal);
+
+const ZU_SENDEN_SQL = "SELECT 1 FROM kundenkennzahl WHERE nenner > 0 LIMIT 1";
 const SUMMEN_SQL = `SELECT zeitraum::text AS zeitraum, merkmal, auspraegung, zaehler::int AS zaehler, nenner::int AS nenner
   FROM kundenkennzahl WHERE kennzahl = $1`;
 const alsSumme = ({ zeitraum, merkmal, auspraegung, zaehler, nenner }) => `${zeitraum} ${merkmal} ${auspraegung}: ${zaehler} zu ${nenner}`;
@@ -100,6 +108,9 @@ export async function starteHermesMitExport(after, env = {}) {
       const { rows } = await srv.sql(SUMMEN_SQL, [kennzahl]);
       return rows.map(alsSumme).toSorted();
     },
-    naechsterExport: (t) => exportNachJetzt(t, empfaenger),
+    async naechsterExport(t) {
+      const { rows } = await srv.sql(ZU_SENDEN_SQL);
+      return naechsterExportMit(t, empfaenger, rows.length > 0 ? ZAHLENDE : ANMELDUNGEN);
+    },
   };
 }
