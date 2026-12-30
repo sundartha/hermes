@@ -1,6 +1,7 @@
 import { imMandantenArbeit } from "../db/im-mandanten-arbeit.ts";
 import { ANRUF_BEGINN_FRIST_MS } from "../begriffe/eingang.ts";
 import { angehalteneZeit } from "../utils/eingang.ts";
+import { beanspruecheJeKunde } from "./kunde-mit-faelligem.ts";
 
 const FEHLER = "[fristen] faellige Fristen lesen fehlgeschlagen:";
 const NUR_OHNE_LEBENDEN_BESITZER = Object.freeze(new Set(["abfrage", "uebergabe"]));
@@ -26,30 +27,34 @@ DELETE FROM anruf_frist f USING anruf WHERE f.call_id = anruf.id AND f.tenant_id
 const FEHLERSERIE_SQL =
   "UPDATE call SET permanent_fehler_serie = CASE WHEN $3::boolean THEN permanent_fehler_serie + 1 ELSE 0 END WHERE tenant_id = $1 AND id = $2 AND status = 'active' AND ($3::boolean OR permanent_fehler_serie <> 0) RETURNING permanent_fehler_serie";
 
-const JETZT = "COALESCE($4::timestamptz, now())";
-const OHNE_ART_SQL = (art) =>
+const GRUND = "Beansprucht faellige Fristen mehrerer Kunden in einem Zug";
+const ohneArtSql = (art) =>
   ` AND NOT EXISTS (SELECT 1 FROM anruf_frist o WHERE o.call_id = anruf_frist.call_id AND o.art = '${art}')`;
-const holenSql = (mitFremden, { versatzMs = 0, ohneArt = null, reihenfolge = "faellig_um, call_id" } = {}) => `WITH kandidaten AS (
-  SELECT call_id, art, row_number() OVER (PARTITION BY tenant_id, art ORDER BY ${reihenfolge}) AS platz
-  FROM anruf_frist
-  WHERE art = ANY($1::text[]) AND faellig_um <= ${JETZT} - ${Number(versatzMs)} * interval '1 millisecond'${
-    ohneArt ? OHNE_ART_SQL(ohneArt) : ""
-  } AND (lease_bis IS NULL OR lease_bis <= ${JETZT})${
-    mitFremden ? " AND NOT COALESCE(instanz = ANY($5::text[]), false)" : ""
-  }),
-gesperrt AS (
-  SELECT f.call_id, f.art FROM anruf_frist f JOIN kandidaten k USING (call_id, art)
-  WHERE k.platz <= $2 FOR UPDATE OF f SKIP LOCKED)
-UPDATE anruf_frist f
-SET lease_bis = ${JETZT} + $3::double precision * interval '1 millisecond', versuche = f.versuche + 1
-FROM gesperrt g
-WHERE f.call_id = g.call_id AND f.art = g.art AND f.faellig_um <= ${JETZT} - ${Number(versatzMs)} * interval '1 millisecond' AND (f.lease_bis IS NULL OR f.lease_bis <= ${JETZT})
+const faelligSql = ({ jetzt, fremde }, { versatzMs = 0, ohneArt = null }) =>
+  `faellig_um <= ${jetzt} - ${Number(versatzMs)} * interval '1 millisecond' AND (lease_bis IS NULL OR lease_bis <= ${jetzt})
+    AND NOT COALESCE(instanz = ANY(${fremde}::text[]), false)${ohneArt ? ohneArtSql(ohneArt) : ""}`;
+const jetztSql = (parameter) => `COALESCE(${parameter}::timestamptz, now())`;
+const suchenSql = (abfrage) => `SELECT call_id, art, tenant_id FROM (
+  SELECT call_id, art, tenant_id, row_number() OVER (PARTITION BY tenant_id, art ORDER BY ${abfrage.reihenfolge ?? "faellig_um, call_id"}) AS platz
+  FROM anruf_frist WHERE art = ANY($1::text[]) AND ${faelligSql({ jetzt: jetztSql("$3"), fremde: "$4" }, abfrage)}) kandidaten
+WHERE platz <= $2`;
+const beanspruchenSql = (abfrage) => `WITH gesperrt AS (
+  SELECT call_id, art FROM anruf_frist
+  WHERE tenant_id = $1 AND (call_id, art) IN (SELECT * FROM unnest($2::text[], $3::text[])) AND ${faelligSql({ jetzt: jetztSql("$5"), fremde: "$6" }, abfrage)}
+  FOR UPDATE SKIP LOCKED)
+UPDATE anruf_frist f SET lease_bis = ${jetztSql("$5")} + $4::double precision * interval '1 millisecond', versuche = f.versuche + 1
+FROM gesperrt g WHERE f.call_id = g.call_id AND f.art = g.art
 RETURNING f.call_id, f.art, f.tenant_id, f.faellig_um, f.versuche::int AS versuche`;
 
-export async function holeFaellige(client, { arten, limitJeMandant, leaseMs, jetzt = null, fremde, abfrage }) {
-  const parameter = [arten, limitJeMandant, leaseMs, jetzt, ...(fremde ? [fremde] : [])];
-  const { rows } = await client.query(holenSql(Boolean(fremde), abfrage), parameter);
-  return rows.map((zeile) => ({
+export async function holeFaellige(runner, { arten, limitJeMandant, leaseMs, jetzt = null, fremde = [], abfrage = {} }) {
+  const zeilen = await beanspruecheJeKunde({ runner, schreiber: runner }, {
+    grund: GRUND,
+    suche: suchenSql(abfrage),
+    werte: [arten, limitJeMandant, jetzt, fremde],
+    beanspruchen: (client, { tenantId, zeilen: gefunden }) =>
+      client.query(beanspruchenSql(abfrage), [tenantId, gefunden.map((zeile) => zeile.call_id), gefunden.map((zeile) => zeile.art), leaseMs, jetzt, fremde]),
+  });
+  return zeilen.map((zeile) => ({
     art: zeile.art,
     callId: zeile.call_id,
     tenantId: zeile.tenant_id,
@@ -101,7 +106,7 @@ export function macheFristenSql({ runner, besitzLage }) {
       const fremde = NUR_OHNE_LEBENDEN_BESITZER.has(art) ? await fremdeLebende(besitzLage) : undefined;
       const jetzt = FOLGT_DER_ANWENDUNGSUHR.has(art) ? angehalteneZeit() : null;
       try {
-        const gefunden = await runner.withClient((client) => holeFaellige(client, { arten: [art], limitJeMandant, leaseMs, fremde, abfrage: beginn, jetzt }));
+        const gefunden = await holeFaellige(runner, { arten: [art], limitJeMandant, leaseMs, fremde, abfrage: beginn, jetzt });
         return gefunden.map(({ callId, tenantId, faelligAt, versuche }) => ({ callId, tenantId, faelligAt, versuche }));
       } catch (fehler) {
         console.error(FEHLER, fehler.message);

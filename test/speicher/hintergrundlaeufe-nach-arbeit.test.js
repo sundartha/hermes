@@ -141,13 +141,12 @@ async function vierLaufendeAnrufe(kundenZahl) {
   return { welt, erwartet };
 }
 
-test("laufende Anrufe: ohne laufenden Anruf liest der Lauf bei 10 und bei 200 Kunden mit genau einer Abfrage", async () => {
+test("laufende Anrufe: ohne laufenden Anruf braucht der Lauf bei 10 und bei 200 Kunden gleich viele Abfragen", async () => {
   const wenige = await laufendeAnrufeLesen(await datenbankMitKunden(WENIGE));
   const viele = await laufendeAnrufeLesen(await datenbankMitKunden(VIELE));
   assert.deepEqual(wenige.ergebnis, []);
   assert.deepEqual(viele.ergebnis, []);
-  assert.equal(wenige.abfragen, 1, "bei 10 Kunden ohne laufenden Anruf");
-  assert.equal(viele.abfragen, 1, "bei 200 Kunden ohne laufenden Anruf");
+  assert.equal(viele.abfragen, wenige.abfragen, `ohne laufenden Anruf: bei ${WENIGE} und bei ${VIELE} Kunden`);
 });
 
 test("laufende Anrufe: der Lauf liefert genau die laufenden Anrufe, nach Kunde und Anlage sortiert, ohne den beendeten", async () => {

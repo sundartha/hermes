@@ -1,11 +1,15 @@
+import { imMandantenArbeit } from "../db/im-mandanten-arbeit.ts";
+import type { Leser } from "../db/ueber-alle-kunden.ts";
 import { MS_PER_MINUTE, angehalteneZeit } from "../utils/eingang.ts";
+import { beanspruecheJeKunde } from "./kunde-mit-faelligem.ts";
 
-interface Verbindung {
-  query: (sql: string, werte?: unknown[]) => Promise<{ rows: Record<string, unknown>[] }>;
+interface Zeile extends Record<string, unknown> {
+  call_id: string;
+  tenant_id: string;
 }
 
 interface Laeufer {
-  withClient: <T>(arbeit: (client: Verbindung) => Promise<T>) => Promise<T>;
+  withClient: <T>(arbeit: (client: Leser<Zeile>) => Promise<T>) => Promise<T>;
 }
 
 export interface FaelligeNachfrage {
@@ -15,35 +19,41 @@ export interface FaelligeNachfrage {
 
 export interface LeitungNachfrageSpeicher {
   faelligeNachfragen: (anfrage: { limit: number }) => Promise<FaelligeNachfrage[]>;
-  vermerkeLeitungLebt: (vermerk: { callId: string; lebteUm: string }) => Promise<void>;
+  vermerkeLeitungLebt: (vermerk: { callId: string; tenantId: string; lebteUm: string }) => Promise<void>;
 }
 
 const ABSTAND_MS = MS_PER_MINUTE;
-const JETZT = "COALESCE($2::timestamptz, now())";
+const GRUND = "Beansprucht faellige Nachfragen mehrerer Kunden in einem Zug";
+const jetztSql = (parameter: string) => `COALESCE(${parameter}::timestamptz, now())`;
+const faelligSql = (jetzt: string) => `art = 'beginn' AND (nachfrage_um IS NULL OR nachfrage_um <= ${jetzt})`;
 
-const FAELLIG_SQL = `WITH kandidaten AS (
-  SELECT call_id, row_number() OVER (PARTITION BY tenant_id ORDER BY nachfrage_um NULLS FIRST, call_id) AS platz
-  FROM anruf_frist WHERE art = 'beginn' AND (nachfrage_um IS NULL OR nachfrage_um <= ${JETZT})),
-gesperrt AS (
-  SELECT f.call_id FROM anruf_frist f JOIN kandidaten k USING (call_id)
-  WHERE f.art = 'beginn' AND (f.nachfrage_um IS NULL OR f.nachfrage_um <= ${JETZT})
-  ORDER BY k.platz, f.nachfrage_um NULLS FIRST LIMIT $1 FOR UPDATE OF f SKIP LOCKED)
-UPDATE anruf_frist f SET nachfrage_um = ${JETZT} + $3::double precision * interval '1 millisecond'
-FROM gesperrt g
-WHERE f.call_id = g.call_id AND f.art = 'beginn' AND (f.nachfrage_um IS NULL OR f.nachfrage_um <= ${JETZT})
-RETURNING f.call_id, f.lebte_um`;
-const LEBT_SQL = "UPDATE anruf_frist SET lebte_um = $2::timestamptz WHERE call_id = $1 AND art = 'beginn'";
+const SUCHEN_SQL = `SELECT call_id, tenant_id FROM (
+  SELECT call_id, tenant_id, nachfrage_um, row_number() OVER (PARTITION BY tenant_id ORDER BY nachfrage_um NULLS FIRST, call_id) AS platz
+  FROM anruf_frist WHERE ${faelligSql(jetztSql("$2"))}) kandidaten
+ORDER BY platz, nachfrage_um NULLS FIRST LIMIT $1`;
+const BEANSPRUCHEN_SQL = `UPDATE anruf_frist SET nachfrage_um = ${jetztSql("$3")} + $4::double precision * interval '1 millisecond'
+  WHERE art = 'beginn' AND call_id IN (SELECT call_id FROM anruf_frist
+    WHERE tenant_id = $1 AND call_id = ANY($2::text[]) AND ${faelligSql(jetztSql("$3"))} FOR UPDATE SKIP LOCKED)
+  RETURNING call_id, tenant_id, lebte_um`;
+const LEBT_SQL = "UPDATE anruf_frist SET lebte_um = $3::timestamptz WHERE tenant_id = $1 AND call_id = $2 AND art = 'beginn'";
 
-export function macheLeitungNachfrageSql(runner: Laeufer): LeitungNachfrageSpeicher {
-  const frage = (sql: string, werte: unknown[]) => runner.withClient(async (client) => (await client.query(sql, werte)).rows);
+export function macheLeitungNachfrageSql({ runner, schreiber }: { runner: Laeufer; schreiber: Laeufer }): LeitungNachfrageSpeicher {
   return {
-    faelligeNachfragen: async ({ limit }) =>
-      (await frage(FAELLIG_SQL, [limit, angehalteneZeit(), ABSTAND_MS])).map((zeile) => ({
-        callId: String(zeile["call_id"]),
+    faelligeNachfragen: async ({ limit }) => {
+      const jetzt = angehalteneZeit();
+      const beansprucht = await beanspruecheJeKunde({ runner, schreiber }, {
+        grund: GRUND,
+        suche: SUCHEN_SQL,
+        werte: [limit, jetzt],
+        beanspruchen: (client, { tenantId, zeilen }) => client.query(BEANSPRUCHEN_SQL, [tenantId, zeilen.map((zeile) => zeile.call_id), jetzt, ABSTAND_MS]),
+      });
+      return beansprucht.map((zeile) => ({
+        callId: zeile.call_id,
         lebteUm: zeile["lebte_um"] == null ? null : new Date(Number(zeile["lebte_um"])).toISOString(),
-      })),
-    vermerkeLeitungLebt: async ({ callId, lebteUm }) => {
-      await frage(LEBT_SQL, [callId, lebteUm]);
+      }));
+    },
+    vermerkeLeitungLebt: async ({ callId, tenantId, lebteUm }) => {
+      await schreiber.withClient((client) => imMandantenArbeit(client, { tenantId }, () => client.query(LEBT_SQL, [tenantId, callId, lebteUm])));
     },
   };
 }
