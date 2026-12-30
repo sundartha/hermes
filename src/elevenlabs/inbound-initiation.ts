@@ -43,12 +43,11 @@ interface Anruf extends Pick<LocaleAnruf, "language"> {
 }
 
 interface Werkzeugkonfiguration {
-  voice?: { elevenLabsToolToken?: unknown; elevenLabsOutbound?: { environment?: string } };
+  voice: { elevenLabsToolToken?: unknown; elevenLabsOutbound: { environment?: string } };
 }
 
 interface Eroeffnungsauftrag {
   kunde: Kundenstand;
-  config?: Werkzeugkonfiguration | undefined;
   call: Anruf;
 }
 
@@ -206,8 +205,8 @@ function defekteDerEroeffnung(text: unknown, sollform: Sollform) {
   return [...inboundEroeffnungDefekte({ text, ...sollform }), ...klammer];
 }
 
-export function inboundEroeffnungsDefekteFuer({ kunde, config, call }: Eroeffnungsauftrag): string[] {
-  const { text, sollform } = inboundEroeffnungFuer({ kunde, config, call });
+export function inboundEroeffnungsDefekteFuer({ kunde, call }: Eroeffnungsauftrag): string[] {
+  const { text, sollform } = inboundEroeffnungFuer({ kunde, call });
   return defekteDerEroeffnung(text, sollform);
 }
 
@@ -251,8 +250,8 @@ export function buildInitiationResponse({
   call,
   jetzt,
   lookupAvailableFor = OHNE_RECHERCHETOR,
-}: Eroeffnungsauftrag & { jetzt: () => Date; lookupAvailableFor?: Recherchetor }): Antwort {
-  const eroeffnung = inboundEroeffnungFuer({ kunde, config, call });
+}: Eroeffnungsauftrag & { config: Werkzeugkonfiguration; jetzt: () => Date; lookupAvailableFor?: Recherchetor }): Antwort {
+  const eroeffnung = inboundEroeffnungFuer({ kunde, call });
   const { sollform, fremd } = eroeffnung;
   const { bundle, ownerName, variante } = sollform;
   const owner = String(auftraggeberAusdruck(ownerName, bundle.disclosureOwnerFallback));
@@ -269,8 +268,8 @@ export function buildInitiationResponse({
       variante,
       fremdEroeffnung: fremd,
       lookupAllowed: lookupAvailableFor(call),
-      tenantToken: tenantToolToken({ secret: config?.voice?.elevenLabsToolToken, tenantId: call.tenantId }),
-      environment: config?.voice?.elevenLabsOutbound?.environment,
+      tenantToken: tenantToolToken({ secret: config.voice.elevenLabsToolToken, tenantId: call.tenantId }),
+      environment: config.voice.elevenLabsOutbound.environment,
     }),
     conversation_config_override: eroeffnung.override,
   };
