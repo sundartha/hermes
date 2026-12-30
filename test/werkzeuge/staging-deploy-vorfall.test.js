@@ -332,8 +332,8 @@ for (const { lauf, start, status, erwartet } of [
   });
 }
 
-test("Ablauf staging: der Job darf Issues schreiben, sonst scheitert die Meldung eines roten Laufs", () => {
-  assert.equal(JOBS.staging.permissions.issues, "write");
+test("Ablauf staging: der Job darf Issues schreiben, um einen roten Lauf zu melden, und sonst nur den Code lesen", () => {
+  assert.deepEqual(JOBS.staging.permissions, { contents: "read", issues: "write" });
 });
 
 for (const [lauf, start] of [["nach einem Merge", PUSH], ["in der Nacht", NACHTS]]) {
@@ -352,7 +352,7 @@ for (const [secret, erlaubt] of Object.entries({
   test(`Ablauf staging: ${secret} bekommen nur die Schritte, die melden`, () => {
     const { jobs, ...rest } = workflow("staging.yml");
     const stellen = [rest, ...Object.values(jobs).flatMap(({ steps, ...job }) => [job, ...steps])];
-    const mitSecret = stellen.filter((stelle) => JSON.stringify(stelle).includes(`secrets.${secret}`));
+    const mitSecret = stellen.filter((stelle) => JSON.stringify(stelle).includes(secret));
     assert.deepEqual(mitSecret.map(({ run, name }) => /^node tools\/deploy-weg\.mjs (\S+)/.exec(run)?.[1] ?? name).sort(), erlaubt);
   });
 }
