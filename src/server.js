@@ -293,6 +293,7 @@ const telemetrie = await starteTelemetrie({
   warteschlangeZustand: provisioningQueue.warteschlangeZustand,
   leitungsplaetzeBelegung: store.leitungsplaetze.belegung,
   tagessummen: store.tagessummen,
+  kundenkennzahlen: store.kundenkennzahlen,
   datenbankzustand: store.datenbankzustand,
 });
 
