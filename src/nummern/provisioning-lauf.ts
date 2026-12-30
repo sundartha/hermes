@@ -176,7 +176,7 @@ interface TaktAbhaengigkeiten {
   config: { provisioning: { provisioningEnabled: boolean } };
   queue: TaktWarteschlange;
   anrufstartHandler: ((job: WarteschlangenJob) => unknown) | null;
-  stripeKundeHandler: ((kunde: string) => unknown) | null;
+  holeStripeKundeHandler: () => ((kunde: string) => unknown) | null;
   runProvisioningDrainExclusive: () => Promise<void>;
   starteTakt: typeof stelleTakt;
   merkeStopp: () => void;
@@ -186,7 +186,7 @@ export function makeProvisioningTakt({
   config,
   queue,
   anrufstartHandler,
-  stripeKundeHandler,
+  holeStripeKundeHandler,
   runProvisioningDrainExclusive,
   starteTakt,
   merkeStopp,
@@ -229,6 +229,7 @@ export function makeProvisioningTakt({
 
   async function startQueue() {
     if (anrufstartHandler) starteSchnellenTakt(anrufstartHandler, ANRUFSTART_JOB, true);
+    const stripeKundeHandler = holeStripeKundeHandler();
     if (stripeKundeHandler)
       starteSchnellenTakt(({ payload }) => stripeKundeHandler(STRIPE_KUNDE.parse(payload).kunde), STRIPE_KUNDE_JOB, STRIPE_KUNDEN_GLEICHZEITIG);
     if (typeof queue.start !== "function") return;
@@ -242,10 +243,10 @@ export function makeProvisioningTakt({
 
   async function stopQueue() {
     schnelleTakte.forEach(loescheTakt);
+    loescheTakt(takt);
     abschalten.abort();
     await offeneAbrufe;
     if (typeof queue.stop !== "function") return false;
-    loescheTakt(takt);
     merkeStopp();
     await runProvisioningDrainExclusive();
     await queue.stop();

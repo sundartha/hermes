@@ -68,6 +68,19 @@ export function leitzahl(export_, woche) {
   return { mitErgebnis: gesamtDerWoche(MIT_ERGEBNIS), zahlende: gesamtDerWoche(ZAHLENDE) };
 }
 
+const SUMMEN_SQL = `SELECT zeitraum::text AS zeitraum, merkmal, auspraegung, zaehler::int AS zaehler, nenner::int AS nenner
+  FROM kundenkennzahl WHERE kennzahl = $1`;
+const alsSumme = ({ zeitraum, merkmal, auspraegung, zaehler, nenner }) => `${zeitraum} ${merkmal} ${auspraegung}: ${zaehler} zu ${nenner}`;
+
+export function gesendeteSummen(export_, kennzahl) {
+  const punkteDerKennzahl = (name) => punkteVon(export_, name).filter((punkt) => merkmaleVon(punkt).kennzahl === kennzahl);
+  const schluessel = (punkt) => JSON.stringify(Object.entries(merkmaleVon(punkt)).toSorted());
+  const nenner = new Map(punkteDerKennzahl(ZAHLENDE).map((punkt) => [schluessel(punkt), zahl(punkt)]));
+  return punkteDerKennzahl(MIT_ERGEBNIS)
+    .map((punkt) => alsSumme({ ...merkmaleVon(punkt), zaehler: zahl(punkt), nenner: nenner.get(schluessel(punkt)) }))
+    .toSorted();
+}
+
 export async function starteHermesMitExport(after, env = {}) {
   const empfaenger = await startEmpfaenger();
   after(() => empfaenger.stop());
@@ -81,6 +94,10 @@ export async function starteHermesMitExport(after, env = {}) {
     async laufAm(zeitpunkt) {
       await srv.uhr.stellen(zeitpunkt);
       await srv.hintergrund.starte(LAUF);
+    },
+    async festgehalteneSummen(kennzahl) {
+      const { rows } = await srv.sql(SUMMEN_SQL, [kennzahl]);
+      return rows.map(alsSumme).toSorted();
     },
     naechsterExport: (t) => exportNachJetzt(t, empfaenger),
   };

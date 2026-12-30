@@ -226,7 +226,7 @@ function mountStripeKunden(app, pfad, dienste) {
   app.post(pfad, makeStripeWebhookRoute(dienste));
   return async (kunde) => {
     const verlauf = await verarbeiteKunde(dienste, kunde);
-    if (verlauf.art === "fehler" || verlauf.art === "offen") console.error(`[stripe-offen] Kunde nicht abgeglichen kunde=${kunde}: ${verlauf.grund}`);
+    if (verlauf.art === "offen") console.error(`[stripe-offen] Kunde nicht abgeglichen kunde=${kunde}: ${verlauf.grund}`);
   };
 }
 
@@ -323,7 +323,7 @@ export async function wireWebLogin({
     auditStore, sipRegistrar: nummern?.sipRegistrar,
     mandantFuerStripeKunde,
   };
-  const verarbeiteStripeKunde = mountStripeKunden(app, stripeWebhookPath, { config, messaging, sendeAlarm, ...stripeWebhookDeps });
+  const verarbeiteStripeKunde = mountStripeKunden(app, stripeWebhookPath, { config, messaging, sendeAlarm, reiheStripeKundeEin, ...stripeWebhookDeps });
 
   console.log("[boot] Web-Login aktiv");
 

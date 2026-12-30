@@ -1,12 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
-import { starteHermesMitPglite, LOGIN_SUB } from "../abrechnung/server-mit-testdatenbank.js";
+import { LOGIN_SUB, sqlWieHermes, starteHermesMitPglite } from "../abrechnung/server-mit-testdatenbank.js";
 import { STRIPE_ROUTEN_GEHEIMNIS, STRIPE_TAUSCH_WEGE_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
+import { stripeKundeVerarbeitet } from "../gemeinsam/stripe-kunden-warteschlange.js";
 
 const HTTP_OK = 200;
 const HTTP_CONFLICT = 409;
 const MS_PER_S = 1000;
+const ZEITGRENZE_MS = 60_000;
 const TENANT = "t_tausch_wege";
 const ALTE_NUMMER = "+4915799990003";
 const ERSATZ_NUMMER = "+12025550133";
@@ -78,7 +80,7 @@ async function betreiberAnfrage(pfad, koerper) {
   });
 }
 
-async function zahlungSenden() {
+async function zahlungSendenUndVerarbeiten(t) {
   const rumpf = JSON.stringify({
     type: "customer.subscription.created",
     data: {
@@ -87,33 +89,35 @@ async function zahlungSenden() {
   });
   const zeit = Math.floor(Date.now() / MS_PER_S);
   const mac = crypto.createHmac("sha256", STRIPE_ROUTEN_GEHEIMNIS).update(`${zeit}.${rumpf}`).digest("hex");
-  return mitAktivemAbo(() =>
-    laufendesHermes().anfrage("/webhooks/stripe", {
+  return mitAktivemAbo(async () => {
+    const antwort = await laufendesHermes().anfrage("/webhooks/stripe", {
       method: "POST",
       headers: { ...JSON_KOPF, "stripe-signature": `t=${zeit},v1=${mac}` },
       body: rumpf,
-    }),
-  );
+    });
+    await laufendesHermes().warteBis(t, () => stripeKundeVerarbeitet(sqlWieHermes, STRIPE_KUNDE));
+    return antwort;
+  });
 }
 
 async function nummernDesMandanten() {
   return (await store.nummernbildVon(TENANT)).numbers;
 }
 
-async function pruefeAlleWegeGesperrt() {
+async function pruefeAlleWegeGesperrt(t) {
   const onboard = await betreiberAnfrage("/api/onboard", { tenantId: TENANT });
   assert.equal(onboard.status, HTTP_CONFLICT);
   const retry = await betreiberAnfrage("/api/onboard/retry", { tenantId: TENANT });
   assert.equal(retry.status, HTTP_CONFLICT);
   assert.match((await retry.json()).error, /already_provisioned/);
-  const zahlung = await zahlungSenden();
+  const zahlung = await zahlungSendenUndVerarbeiten(t);
   assert.equal(zahlung.status, HTTP_OK);
 }
 
-test("Kriterium 12: Mandant mit +49-Nummer bleibt fuer Onboarding, Wiederholung und Zahlung gesperrt, auch nach dem Tausch", async () => {
+test("Kriterium 12: Mandant mit +49-Nummer bleibt fuer Onboarding, Wiederholung und Zahlung gesperrt, auch nach dem Tausch", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mandantMitDeutscherNummer();
 
-  await pruefeAlleWegeGesperrt();
+  await pruefeAlleWegeGesperrt(t);
   assert.equal((await nummernDesMandanten()).length, 1, "die normalen Wege legen keine zweite Nummer an");
 
   const anbieter = {
@@ -131,6 +135,6 @@ test("Kriterium 12: Mandant mit +49-Nummer bleibt fuer Onboarding, Wiederholung 
   });
 
   assert.equal((await nummernDesMandanten()).filter((nummer) => nummer.status === "active").length, 2);
-  await pruefeAlleWegeGesperrt();
+  await pruefeAlleWegeGesperrt(t);
   assert.equal((await nummernDesMandanten()).length, 2, "auch nach dem Tausch entsteht ueber die Wege keine weitere Nummer");
 });

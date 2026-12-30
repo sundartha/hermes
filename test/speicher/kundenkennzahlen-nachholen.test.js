@@ -16,7 +16,7 @@ beforeEach(async () => {
 
 const anrufAm = (tag) => ({ beginn: `${tag}T10:00:00.000Z`, abgehoben: `${tag}T10:00:10.000Z`, ende: `${tag}T10:02:00.000Z` });
 
-const festgehalteneWochen = async () => (await hermes.sql("SELECT zeitraum::text AS woche FROM kundenkennzahl ORDER BY zeitraum")).rows.map(({ woche }) => woche);
+const festgehalteneWochen = async () => (await hermes.sql("SELECT zeitraum::text AS woche FROM kundenkennzahl WHERE kennzahl = 'kunden_mit_ergebnis' ORDER BY zeitraum")).rows.map(({ woche }) => woche);
 
 test("War Hermes zwei Wochen aus, sendet es nach dem nächsten Lauf beide Wochen mit ihren eigenen Werten", ZEITGRENZE, async (t) => {
   await hermes.legeZahlendenKundenAn("kunde-a");

@@ -6,8 +6,10 @@ import { PLAN_PRICE_BOOT_ENV } from "../helpers.js";
 import { aboGemeldet, ANLEGEN, HTTP_STOERUNG, kaufGemeldet, SUCHE_NACH_EMAIL } from "../helpers/kauf-ohne-anmeldung-anbieter.js";
 import {
   aufbau,
+  bisVerarbeitet,
   genauEinKonto,
   melde,
+  meldeUndVerarbeite,
   SPERREN_ABLAUFEN_LASSEN,
   wartetVergeblichAufDieSperre,
 } from "../helpers/kauf-ohne-anmeldung-zwei-instanzen.js";
@@ -26,9 +28,9 @@ function kaufMitVergebenerEmail({ anbieter }) {
   return anbieter.stripe.kaufAnlegen({ kunde: "cus_email_vergeben", preis: PLAN_PRICE_BOOT_ENV.STRIPE_STARTER_PRICE_ID, email });
 }
 
-async function andererKaufAlarmiert(welt) {
+async function andererKaufAlarmiert(t, welt) {
   const kauf = kaufMitVergebenerEmail(welt);
-  assert.equal((await melde(welt.b, kaufGemeldet(kauf))).status, HTTP_OK);
+  assert.equal((await meldeUndVerarbeite(t, welt, { an: welt.b, ereignis: kaufGemeldet(kauf), kunde: kauf.kunde })).status, HTTP_OK);
   assert.equal(alarmeZu(welt, kauf).length, 1, "Gegenprobe: ein bezahlter Kauf ohne Konto löst im selben Aufbau einen Alarm aus");
 }
 
@@ -42,32 +44,38 @@ test("Meldet Stripe denselben Kauf gleichzeitig und mehrfach an zwei Instanzen, 
   antworten.push(await melde(b, kaufGemeldet(kauf)), await melde(a, aboGemeldet(kauf)));
 
   assert.deepEqual([...new Set(antworten.map(({ status }) => status))], [HTTP_OK]);
+  await bisVerarbeitet(t, welt);
   await genauEinKonto(welt);
   const beiTelnyx = () => telnyx.requests.filter(({ method, path }) => method === "POST" && path === BESTELL_PFAD).length;
   await warteBis(t, { quellen: [aenderungen] }, () => beiTelnyx() > 0);
   assert.equal(beiTelnyx(), 1, "bei Telnyx wird eine Nummer bestellt");
 });
 
-const zweiterLaufWirdZuerstFertig = async ({ a, b, kauf }, { langsam, ablaufen }) => {
+const zweiterLaufWirdZuerstFertig = async (t, welt, { langsam, ablaufen }) => {
+  const { a, b, kauf } = welt;
   const ersteMeldung = melde(a, kaufGemeldet(kauf));
-  await Promise.race([langsam.angekommen, ersteMeldung]);
+  await langsam.angekommen;
   await ablaufen();
-  const zweite = await melde(b, kaufGemeldet(kauf));
+  const zweite = await meldeUndVerarbeite(t, welt, { an: b, ereignis: kaufGemeldet(kauf) });
   langsam.weiter();
+  await a.stop();
   return [await ersteMeldung, zweite];
 };
 
-const zweiterLaufSuchtWaehrendDerErsteAnlegt = async ({ a, b, kauf, anbieter }, { langsam, ablaufen }) => {
+const zweiterLaufSuchtWaehrendDerErsteAnlegt = async (t, welt, { langsam, ablaufen }) => {
+  const { a, b, kauf, anbieter } = welt;
   const ersteMeldung = melde(a, kaufGemeldet(kauf));
-  await Promise.race([langsam.angekommen, ersteMeldung]);
+  await langsam.angekommen;
   await ablaufen();
   const suche = anbieter.anhalten(SUCHE_NACH_EMAIL);
   const zweiteMeldung = melde(b, kaufGemeldet(kauf));
-  await Promise.race([suche.angekommen, zweiteMeldung]);
+  await suche.angekommen;
   langsam.weiter();
-  const erste = await ersteMeldung;
+  await a.stop();
   suche.weiter();
-  return [erste, await zweiteMeldung];
+  const antworten = [await ersteMeldung, await zweiteMeldung];
+  await bisVerarbeitet(t, welt);
+  return antworten;
 };
 
 const UEBERLAPPUNGEN = [
@@ -84,7 +92,7 @@ for (const [fall, halt, ablauf] of UEBERLAPPUNGEN) {
     await Promise.all([a.uhr.anhalten(), b.uhr.anhalten()]);
     const langsam = anbieter.anhalten(ANLEGEN, halt);
 
-    const antworten = await ablauf(welt, { langsam, ablaufen: () => sql(SPERREN_ABLAUFEN_LASSEN) });
+    const antworten = await ablauf(t, welt, { langsam, ablaufen: () => sql(SPERREN_ABLAUFEN_LASSEN) });
 
     assert.deepEqual(antworten.map(({ status }) => status), [HTTP_OK, HTTP_OK], `--- A ---\n${a.stdout}\n--- B ---\n${b.stdout}`);
     await genauEinKonto(welt);
@@ -102,6 +110,7 @@ test("Meldet Stripe einen Kauf mit vergebener E-Mail gleichzeitig und mehrfach a
   antworten.push(await melde(b, kaufGemeldet(kauf)), await melde(a, kaufGemeldet(kauf)));
 
   assert.deepEqual([...new Set(antworten.map(({ status }) => status))], [HTTP_OK]);
+  await bisVerarbeitet(t, welt, kauf.kunde);
   assert.equal(alarmeZu(welt, kauf).length, 1, `zwei Instanzen melden denselben Kauf nur einmal: ${JSON.stringify(welt.anbieter.alarme)}`);
 });
 
@@ -113,33 +122,36 @@ test("Scheitert ein langsamer Lauf, während ein zweiter das Konto schon angeleg
   const langsam = anbieter.anhalten(ANLEGEN);
 
   const ersteMeldung = melde(a, kaufGemeldet(kauf));
-  await Promise.race([langsam.angekommen, ersteMeldung]);
+  await langsam.angekommen;
   await sql(SPERREN_ABLAUFEN_LASSEN);
-  assert.equal((await melde(b, kaufGemeldet(kauf))).status, HTTP_OK);
+  assert.equal((await meldeUndVerarbeite(t, welt, { an: b, ereignis: kaufGemeldet(kauf) })).status, HTTP_OK);
   langsam.weiter({ status: HTTP_STOERUNG, koerper: { message: "Internal Server Error" } });
   await ersteMeldung;
+  await a.stop();
 
   await genauEinKonto(welt);
   assert.deepEqual(alarmeZu(welt, kauf), [], "das Konto ist da, es gibt nichts zu alarmieren");
-  await andererKaufAlarmiert(welt);
+  await andererKaufAlarmiert(t, welt);
 });
 
-test("Wartet eine Instanz vergeblich, weil die andere den Kauf noch bearbeitet, soll Stripe wiederholen, aber es kommt kein Alarm", ZEITGRENZE, async (t) => {
+test("Wartet eine Instanz vergeblich, weil die andere den Kauf noch bearbeitet, entsteht trotzdem genau ein Konto, und es kommt kein Alarm", ZEITGRENZE, async (t) => {
   const welt = await aufbau(t);
   if (!welt) return;
   const { a, b, anbieter, kauf } = welt;
   await Promise.all([a.uhr.anhalten(), b.uhr.anhalten()]);
   const langsam = anbieter.anhalten(ANLEGEN);
   const ersteMeldung = melde(a, kaufGemeldet(kauf));
-  await Promise.race([langsam.angekommen, ersteMeldung]);
+  await langsam.angekommen;
 
-  assert.equal((await wartetVergeblichAufDieSperre(welt, () => melde(b, kaufGemeldet(kauf)))).status, HTTP_NICHT_VERFUEGBAR, "wer nicht an die Reihe kommt, lässt Stripe wiederholen");
+  const vergeblich = await wartetVergeblichAufDieSperre(welt, () => meldeUndVerarbeite(t, welt, { an: b, ereignis: kaufGemeldet(kauf) }));
+  assert.equal(vergeblich.status, HTTP_OK, "die Meldung ist gespeichert, Stripe muss sie nicht erneut zustellen");
   langsam.weiter();
   assert.equal((await ersteMeldung).status, HTTP_OK);
+  await a.stop();
 
   await genauEinKonto(welt);
   assert.deepEqual(alarmeZu(welt, kauf), [], "Warten allein ist kein verlorener Kauf");
-  await andererKaufAlarmiert(welt);
+  await andererKaufAlarmiert(t, welt);
 });
 
 const trennungNachFuenfzehnSekundenIstGewollt = () => {};
@@ -149,7 +161,7 @@ function waehrendDieDatenbankFuenfzehnSekundenHaengt({ verwaltung }, arbeit) {
     halter.on("error", trennungNachFuenfzehnSekundenIstGewollt);
     await halter.query("SET idle_in_transaction_session_timeout = '15s'");
     await halter.query("BEGIN");
-    await halter.query("LOCK TABLE stripe_ereignis_register IN EXCLUSIVE MODE");
+    await halter.query("LOCK TABLE stripe_kunde_abgleich IN EXCLUSIVE MODE");
     return arbeit();
   });
 }

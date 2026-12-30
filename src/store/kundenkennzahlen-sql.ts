@@ -2,7 +2,7 @@ import { ANRUF_AKTIV, AUSWERTUNG, BOOTSTRAP_TENANT_ID, KUNDENZUSTAND, LEBENSZEIC
 import { liesUeberAlleKunden, type Leser } from "../db/ueber-alle-kunden.ts";
 import { fehlerText, jetztDatum } from "../utils/eingang.ts";
 import { LEBENDE_SQL } from "./instanz-besitz.js";
-import { ZAEHLBEGINN, istReif, offeneWochen, utcTag, type Woche } from "./kundenkennzahlen.ts";
+import { ZAEHLBEGINN, geschuetzteGruppen, istReif, offeneWochen, utcTag, type Woche } from "./kundenkennzahlen.ts";
 
 const EXPORT_FRIST_MS = 2000;
 const EXPORT_WOCHEN = 12;
@@ -57,7 +57,21 @@ const KUNDEN_MIT_ERGEBNIS_SQL = `SELECT 'gesamt' AS merkmal, 'gesamt' AS ausprae
   FROM (${ZAHLENDE_AM_ENDE}) zahlend
   LEFT JOIN (SELECT DISTINCT tenant_id AS kunde FROM ${ANRUFE_DER_WOCHE} AND ${MIT_ERGEBNIS}) erfolgreich USING (kunde)`;
 
-const KENNZAHLEN = [{ name: "kunden_mit_ergebnis", sql: KUNDEN_MIT_ERGEBNIS_SQL }];
+const HAEUFIGKEIT_SQL = `WITH anrufe AS (
+    SELECT tenant_id AS kunde, 'richtung' AS merkmal, direction AS auspraegung, ${MIT_ERGEBNIS} AS mit_ergebnis FROM ${ANRUFE_DER_WOCHE}
+  ), aktive AS (SELECT count(DISTINCT kunde)::int AS anzahl FROM anrufe)
+  SELECT 'gesamt' AS merkmal, 'gesamt' AS auspraegung,
+    count(*) FILTER (WHERE mit_ergebnis)::int AS zaehler, (SELECT anzahl FROM aktive) AS nenner
+  FROM anrufe
+  UNION ALL
+  SELECT merkmal, gruppe, count(*) FILTER (WHERE mit_ergebnis)::int, (SELECT anzahl FROM aktive)
+  FROM (${geschuetzteGruppen("SELECT * FROM anrufe")}) geschuetzt
+  GROUP BY merkmal, gruppe`;
+
+const KENNZAHLEN = [
+  { name: "kunden_mit_ergebnis", sql: KUNDEN_MIT_ERGEBNIS_SQL },
+  { name: "haeufigkeit", sql: HAEUFIGKEIT_SQL },
+];
 
 const FESTGEHALTEN_SQL = `SELECT kennzahl, zeitraum::text AS zeitraum FROM kundenkennzahl
   WHERE merkmal = 'gesamt' AND auspraegung = 'gesamt'`;
@@ -75,7 +89,7 @@ const FESTHALTEN_SQL = `WITH zeilen AS (
 
 const FUER_EXPORT_SQL = `SELECT zeitraum::text AS zeitraum, kennzahl, merkmal, auspraegung, zaehler::float8 AS zaehler, nenner::float8 AS nenner
   FROM (SELECT *, dense_rank() OVER (PARTITION BY kennzahl ORDER BY zeitraum DESC) AS rang FROM kundenkennzahl) festgehalten
-  WHERE nenner > 0 AND rang <= $3
+  WHERE nenner > 0 AND rang <= $3 AND (merkmal = 'gesamt' OR rang = 1)
     AND $2 = (SELECT min(kennung) FROM (${LEBENDE_SQL}) lebende)`;
 
 interface Summe {

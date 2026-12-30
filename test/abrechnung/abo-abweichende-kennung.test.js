@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import express from "express";
 import { starteBetterStackAttrappe } from "../gemeinsam/better-stack-attrappe.mjs";
+import { stripeKundenWarteschlangeFuer } from "../gemeinsam/stripe-kunden-warteschlange.js";
 import { importNachUmgebung } from "../gemeinsam/umgebung-import.js";
 import anfrageMitFrist from "../gemeinsam/anfrage-mit-frist.mjs";
 import request from "../gemeinsam/testserver-anfrage.mjs";
@@ -63,7 +64,8 @@ async function kundeOhneAbo(store, runner) {
 async function hermesStarten({ store, runner, protokoll, messaging }) {
   const app = express();
   installGlobalMiddleware({ app, config });
-  await wireWebLogin({
+  const mitWarteschlange = await stripeKundenWarteschlangeFuer(wireWebLogin);
+  const { arbeiteStripeKundenAb } = await mitWarteschlange({
     sendeAlarm: sendBootstrapAlertSms,
     app,
     config,
@@ -78,7 +80,7 @@ async function hermesStarten({ store, runner, protokoll, messaging }) {
   const server = await new Promise((fertig) => {
     const laufend = app.listen(0, "127.0.0.1", () => fertig(laufend));
   });
-  return { basis: `${LOKAL}${server.address().port}`, schliessen: () => new Promise((zu) => server.close(zu)) };
+  return { basis: `${LOKAL}${server.address().port}`, arbeiteStripeKundenAb, schliessen: () => new Promise((zu) => server.close(zu)) };
 }
 
 function signiertSenden(basis, ereignis) {
@@ -152,11 +154,16 @@ function mitHermes(liste, fn) {
     const { cookie } = await kundeOhneAbo(store, runner);
     const betterStack = await starteBetterStackAttrappe();
     config.billing.betterstackAlertUrl = betterStack.url;
-    const { basis, schliessen } = await hermesStarten({ store, runner, protokoll, messaging });
+    const { basis, arbeiteStripeKundenAb, schliessen } = await hermesStarten({ store, runner, protokoll, messaging });
     const zurueckkehren = (plan) =>
       request("GET", `${basis}/api/self-service/billing/return?session_id=cs_abweichend&plan=${plan}`, { cookie });
+    const sende = async (ereignis) => {
+      const antwort = await signiertSenden(basis, ereignis);
+      await arbeiteStripeKundenAb();
+      return antwort;
+    };
     try {
-      return await fn({ store, protokoll, sms, betterStack, zurueckkehren, sende: (ereignis) => signiertSenden(basis, ereignis) });
+      return await fn({ store, protokoll, sms, betterStack, zurueckkehren, sende });
     } finally {
       await schliessen();
       await betterStack.close();

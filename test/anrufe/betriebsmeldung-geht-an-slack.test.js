@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { createHmac, randomUUID } from "node:crypto";
 import { mock, test } from "node:test";
 
-import { makeStripeWebhookRoute } from "../../src/routes/stripe-webhook.ts";
 import { sendBootstrapAlertSms } from "../../src/anrufe/eingang.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { SLACK_WEBHOOK_ADRESSE, SLACK_WEBHOOK_GEHEIMER_TEIL, STRIPE_ALARM_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
+import { stripeRouteMitVerarbeitung } from "../gemeinsam/stripe-route-mit-verarbeitung.js";
 import { makePgTestStore } from "../pg-helpers.js";
 import { stripeAboAttrappe } from "../helpers/stripe-abo-attrappe.js";
 
@@ -51,7 +51,7 @@ async function melde(mandant) {
   const rumpf = JSON.stringify(ereignis);
   const zeit = Math.floor(FESTE_ZEIT_MS / 1000);
   const mac = createHmac("sha256", STRIPE_ALARM_GEHEIMNIS).update(`${zeit}.${rumpf}`).digest("hex");
-  const route = makeStripeWebhookRoute({
+  const { route } = stripeRouteMitVerarbeitung({
     mandantFuerStripeKunde: (kunde) => store.findTenantByCustomer(kunde),
     sendeAlarm: sendBootstrapAlertSms,
     config: withConfigNamespaces({

@@ -3,13 +3,16 @@ import { after, test } from "node:test";
 
 import { stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 import { FOLGEPERIODE, GEKUENDIGT, PRO, gekuendigteKopieVon, postenZu, starterBestand } from "../gemeinsam/stripe-bestand.js";
-import { ANGENOMMEN, ERNEUT_ZUSTELLEN, KUENDIGUNG, RUECKNAHME, VERTRAG, proAbo, speichernDesAbos, starteMailAblauf, zeileMit } from "./kundenmail-ablauf.js";
+import { ANGENOMMEN, KUENDIGUNG, RUECKNAHME, VERTRAG, proAbo, speichernDesAbos, starteMailAblauf, zeileMit } from "./kundenmail-ablauf.js";
+import { offeneKundenAblauf } from "./offene-kunden-ablauf.js";
 
 const ABO_LISTE = Object.freeze({ methode: "GET", pfad: "/v1/subscriptions" });
 const NAECHSTER_MONAT = Object.freeze({ items: postenZu(PRO, FOLGEPERIODE) });
 const IM_NAECHSTEN_MONAT_GEKUENDIGT = Object.freeze({ ...NAECHSTER_MONAT, cancel_at_period_end: true, cancel_at: FOLGEPERIODE.ende, canceled_at: FOLGEPERIODE.beginn });
 
-const { angemeldeterKunde, betreffeAn, kauft, mailsAn, nachbau, sql, stelleZu, stripeEreignis, stripeMeldet } = await starteMailAblauf({ after });
+const hermes = await starteMailAblauf({ after });
+const { angemeldeterKunde, betreffeAn, kauft, mailsAn, nachbau, sql, stelleZu, stripeEreignis, stripeMeldet } = hermes;
+const { minutenVergehen } = offeneKundenAblauf(hermes);
 
 const bestandskunde = (name, kopie) => angemeldeterKunde(name, starterBestand(name, { abos: [proAbo(name)] }), gekuendigteKopieVon(name, { planSlug: "business", ...kopie }));
 const angabenIn = ({ text }) => text.split("\n").filter((zeile) => /^(Tarif|Preis|Nächste Abbuchung):/.test(zeile));
@@ -70,12 +73,12 @@ async function nimmtBeiAusfallZurueck(t, name) {
   const stoerung = await stoereDatenbank(t, sql, speichernDesAbos(name));
   await nachbau.legeStripeBestandAn({ abos: [proAbo(name)] });
   const meldung = stripeEreignis("customer.subscription.updated", proAbo(name));
-  assert.deepEqual(await stelleZu(meldung), ERNEUT_ZUSTELLEN);
-  await stoerung.beheben();
   assert.deepEqual(await stelleZu(meldung), ANGENOMMEN);
+  await stoerung.beheben();
+  await minutenVergehen(1);
 }
 
-test("Die Datenbank fällt beim Speichern der Rücknahme aus, Stripe stellt erneut zu: der Kunde bekommt genau eine Rücknahme", async (t) => {
+test("Die Datenbank fällt beim Speichern der Rücknahme aus, Hermes holt sie eine Minute später nach: der Kunde bekommt genau eine Rücknahme", async (t) => {
   await kauft("ausfall", proAbo("ausfall"));
   await stripeMeldet(proAbo("ausfall", GEKUENDIGT));
   assert.deepEqual(await betreffeAn("ausfall"), [VERTRAG, KUENDIGUNG]);

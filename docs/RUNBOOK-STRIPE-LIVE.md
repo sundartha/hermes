@@ -67,6 +67,10 @@ Dashboard -> Entwickler -> Webhooks -> Endpoint hinzufuegen (im LIVE-Modus):
   - `invoice.paid`
   - `invoice.payment_failed`
   - `invoice.payment_action_required`
+- **Was die Antwort heisst:** 2xx heisst „angenommen“, nicht „angewendet“. Hermes speichert die Meldung,
+  antwortet und liest den Kunden danach im Hintergrund bei Stripe. Gelingt das nicht, wiederholt Hermes es
+  selbst und meldet sich mit dem Alarm aus Abschnitt 13. Ein 503 (`event_not_applied`) heisst: nicht
+  gespeichert, Stripe stellt erneut zu.
 - Das **Signing-Secret `whsec_...` notieren** (Live-Secret; das Test-Secret ist ein anderes!).
 
 **Check:** Endpoint steht im Live-Modus auf "Aktiv".
@@ -117,7 +121,7 @@ Im Render-Log KEINE `[Konfiguration]`/Boot-Refusal-Zeilen zu Payment.
 
 1. Als neuer Kunde `/app/bezahlen?tarif=starter` oeffnen: Das Zahlungsfeld erscheint auf unserer Seite.
 2. Starter mit der eigenen Karte kaufen. Erwartung: Abbuchung ueber den Live-Price, danach `/app?sub=ok`, Tenant-Plan aktiv.
-3. Stripe-Dashboard -> Webhook-Endpoint -> Ereignisse: `customer.subscription.created` mit **HTTP 2xx** zugestellt (nicht "Fehlgeschlagen"). Ein 4xx heisst fast immer: Test-`whsec` statt Live-`whsec` in Render.
+3. Stripe-Dashboard -> Webhook-Endpoint -> Ereignisse: `customer.subscription.created` mit **HTTP 2xx** zugestellt (nicht "Fehlgeschlagen"). Ein 4xx heisst fast immer: Test-`whsec` statt Live-`whsec` in Render. Ob die Meldung wirkte, zeigt nicht diese Liste, sondern der aktive Plan aus Punkt 2.
 4. Nummern-Onboarding: Hermes reserviert und bucht nichts ueber PaymentIntents; die Nummer wird nach aktivem Abo gekauft.
 5. Nummer existiert real beim Provider (Telnyx-Portal) — echter Kauf, echte Kosten.
 6. (entfaellt: Hermes meldet keinen Verbrauch an Stripe.)
@@ -305,8 +309,8 @@ betroffenen Mandanten. Die E-Mail steht beim Kunden im Stripe-Dashboard. Je
 Kunde und Ursache kommt ein Alarm; den Vermerk `alarm_<ursache>` trägt die
 Checkout-Sitzung in ihren Metadaten.
 
-Hermes holt den Kunden von selbst nach, spätestens rund 17 Minuten nach dem Beheben. Schneller
-geht es, wenn im Dashboard das Ereignis `checkout.session.completed` erneut gesendet wird.
+Hermes holt den Kunden von selbst nach, spätestens rund 17 Minuten nach dem Beheben. Im Dashboard ist
+nichts erneut zu senden: Die Meldung ist gespeichert, auch wenn Stripe sie als zugestellt zeigt.
 Nur bei `konto_vergeben` versucht Hermes es nicht erneut.
 
 ### `konto_vergeben`
@@ -340,7 +344,7 @@ alle 15 Minuten und ohne Ende.
 1. Viele Kunden auf einmal: Meist ist Stripe, WorkOS oder die Datenbank gestört. Statusseiten und
    `STRIPE_SECRET_KEY` prüfen. Danach holt Hermes alle von selbst nach.
 2. Einzelner Kunde: Im Log nach der Kundennummer suchen. Der Grund steht hinter
-   `Kunde nicht abgeglichen`, `Kunde bleibt offen` oder `Ereignis nicht angewendet`.
+   `Kunde nicht abgeglichen`.
 3. Alle offenen Kunden zeigt
    `SELECT kunde, gemeldet_am, versuche, naechster_versuch_am FROM stripe_kunde_abgleich WHERE gelesen_am IS NULL OR gelesen_am < gemeldet_am`.
 
