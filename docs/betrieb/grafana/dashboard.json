@@ -2281,7 +2281,7 @@
     },
     {
       "type": "timeseries",
-      "title": "Fehlende Anrufkosten je Quelle (je 15 min, Telnyx je 30 min)",
+      "title": "Fehlende Anrufkosten je Quelle (je 15 min, ElevenLabs und Telnyx je 30 min)",
       "gridPos": {
         "h": 8,
         "w": 12,
@@ -2295,7 +2295,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (quelle) (increase(hermes_cost_collect_failed_total{instance=~\"${umgebung}-.+\", quelle!=\"telnyx\"}[15m]) or increase(hermes_cost_collect_failed_total{instance=~\"${umgebung}-.+\", quelle=\"telnyx\"}[30m]))",
+          "expr": "sum by (quelle) (increase(hermes_cost_collect_failed_total{instance=~\"${umgebung}-.+\", quelle!~\"telnyx|elevenlabs\"}[15m]) or increase(hermes_cost_collect_failed_total{instance=~\"${umgebung}-.+\", quelle=~\"telnyx|elevenlabs\"}[30m]))",
           "legendFormat": "{{quelle}}"
         }
       ]

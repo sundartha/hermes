@@ -272,7 +272,7 @@ nie gemessen.
     Eine gescheiterte Zusammenfassung holt der Fristen-Lauf nach (`src/elevenlabs/ergebnis-schritt.ts#ergebnisSchritt`,
     hoechstens 3 Versuche insgesamt); spaetestens 24 Stunden nach Anrufende loescht ein Lauf je Minute das Transkript (`src/zeitsteuerung.js#starteTranskriptLauf`). Was der Sprach-Anbieter selbst aufbewahrt,
     steht in der Agent-Datei (`elevenlabs/agent_configs/produktion.json`, `platform_settings.privacy`);
-    in Produktion loescht Hermes das Gespraech dort zusaetzlich nach dem Lesen der Kosten
+    in Produktion loescht Hermes das Gespraech dort zusaetzlich, sobald das Ergebnis feststeht
     (`src/billing/anrufkosten-lauf.ts`, Zeile in `docs/AUFBEWAHRUNG.md`). Fristen siehe Teil B.
 - Was an OpenAI geht: `get_call_status` liefert die letzten Zeilen des Gespraechs
   (`src/mcp/mcp-tools.js#pickCallStatus.last_transcript_lines`, hoechstens `LAST_TRANSCRIPT_LINES = 6`, `src/mcp/mcp-tools.js#LAST_TRANSCRIPT_LINES`), also

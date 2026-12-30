@@ -2,11 +2,11 @@ import { ANRUF_AKTIV, AUSWERTUNG } from "../begriffe/eingang.ts";
 import { imMandantenArbeit } from "../db/im-mandanten-arbeit.ts";
 import { liesUeberAlleKunden } from "../db/ueber-alle-kunden.ts";
 
-const OFFENE_SQL = `SELECT call.id, call.tenant_id, call.elevenlabs_conversation_id, anruf_kosten.elevenlabs_loeschen_offen
-  FROM call LEFT JOIN anruf_kosten ON anruf_kosten.call_id = call.id
+const OFFENE_SQL = `SELECT call.id, call.tenant_id, call.elevenlabs_conversation_id
+  FROM call JOIN anruf_kosten ON anruf_kosten.call_id = call.id
   WHERE call.status <> $1 AND call.ended_at >= $2 COLLATE "C" AND call.ended_at <= $3 COLLATE "C"
     AND call.auswertung IS DISTINCT FROM '${AUSWERTUNG.OFFEN}'
-    AND (anruf_kosten.call_id IS NULL OR anruf_kosten.elevenlabs_loeschen_offen)
+    AND anruf_kosten.elevenlabs_loeschen_offen AND call.elevenlabs_conversation_id IS NOT NULL
   ORDER BY call.tenant_id, call.ended_at`;
 const ABLEGEN_SQL = `INSERT INTO anruf_kosten (call_id, tenant_id, elevenlabs_mikro_usd, elevenlabs_loeschen_offen)
   VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING`;
@@ -30,6 +30,10 @@ const TELNYX_FEHLENDE_SQL = `SELECT call.id, call.tenant_id
   ORDER BY call.tenant_id, call.ended_at`;
 const TELNYX_FEHLT_VERMERKEN_SQL = `UPDATE call SET telnyx_kosten_fehlen_gemeldet_am = now()
   WHERE id = $1 AND tenant_id = $2 AND telnyx_kosten_fehlen_gemeldet_am IS NULL RETURNING id`;
+const ELEVENLABS_FEHLT_VERMERKEN_SQL = `UPDATE call SET elevenlabs_kosten_fehlen_gemeldet_am = now()
+  WHERE id = $1 AND tenant_id = $2 AND elevenlabs_kosten_fehlen_gemeldet_am IS NULL
+    AND answered_at IS NOT NULL AND elevenlabs_conversation_id IS NOT NULL
+    AND NOT EXISTS (SELECT 1 FROM anruf_kosten WHERE anruf_kosten.call_id = call.id) RETURNING id`;
 const KI_OFFEN_SQL = `SELECT ${KI_FELDER}, grund, erfasst_am FROM anruf_ki_offen ORDER BY tenant_id, erfasst_am`;
 
 interface KiZeile {
@@ -49,8 +53,7 @@ interface KiZeile {
 interface Zeile {
   id: string;
   tenant_id: string;
-  elevenlabs_conversation_id: string | null;
-  elevenlabs_loeschen_offen: boolean | null;
+  elevenlabs_conversation_id: string;
 }
 
 interface Client {
@@ -64,8 +67,7 @@ interface Runner {
 export interface OffenerAnruf {
   id: string;
   tenantId: string;
-  elevenlabsConversationId: string | null;
-  elevenlabsLoeschenOffen: boolean;
+  elevenlabsConversationId: string;
 }
 
 export interface OffeneAnrufeAnfrage {
@@ -127,6 +129,7 @@ export interface Anrufkosten {
   telnyxAblegen: (kosten: TelnyxKosten) => Promise<void>;
   telnyxFehlende: (anfrage: OffeneAnrufeAnfrage) => Promise<{ id: string; tenantId: string }[]>;
   telnyxFehltVermerken: (anruf: AnrufKennung) => Promise<boolean>;
+  elevenlabsFehltVermerken: (anruf: AnrufKennung) => Promise<boolean>;
   sucheAblegen: (suche: SucheKosten) => Promise<void>;
   kiAntwortAblegen: (antwort: KiAntwort, kostenMikroUsd: number) => Promise<void>;
   kiAntwortVormerken: (antwort: KiAntwort, grund: KiGrund) => Promise<void>;
@@ -140,7 +143,6 @@ const zuAnruf = (zeile: Zeile): OffenerAnruf => ({
   id: zeile.id,
   tenantId: zeile.tenant_id,
   elevenlabsConversationId: zeile.elevenlabs_conversation_id,
-  elevenlabsLoeschenOffen: zeile.elevenlabs_loeschen_offen === true,
 });
 
 const kiWerte = (antwort: KiAntwort): unknown[] => [
@@ -173,6 +175,10 @@ export function makePostgresAnrufkosten(runner: Runner, schreiber: Runner = runn
         for (const [abfrage, werte] of schritte) await client.query(abfrage, werte);
       }),
     );
+  const vermerkeEinmal = (abfrage: string) => ({ tenantId, callId }: AnrufKennung) =>
+    schreiber.withClient((client) =>
+      imMandantenArbeit(client, { tenantId }, async () => (await client.query(abfrage, [callId, tenantId])).rows.length > 0),
+    );
   return {
     telnyxAblegen: ({ tenantId, callId, betraege }) =>
       inTransaktion(tenantId, betraege.map(({ bein, kostenMikroUsd }) => [TELNYX_ABLEGEN_SQL, [callId, bein, tenantId, kostenMikroUsd]])),
@@ -180,13 +186,8 @@ export function makePostgresAnrufkosten(runner: Runner, schreiber: Runner = runn
       (await liesUeberAlleKunden(runner, TELNYX_FEHLENDE_SQL, { werte: [ANRUF_AKTIV, seitIso, bisIso] })).map(
         ({ id, tenant_id: tenantId }) => ({ id, tenantId }),
       ),
-    telnyxFehltVermerken: ({ tenantId, callId }) =>
-      schreiber.withClient((client) =>
-        imMandantenArbeit(client, { tenantId }, async () => {
-          const { rows } = await client.query(TELNYX_FEHLT_VERMERKEN_SQL, [callId, tenantId]);
-          return rows.length > 0;
-        }),
-      ),
+    telnyxFehltVermerken: vermerkeEinmal(TELNYX_FEHLT_VERMERKEN_SQL),
+    elevenlabsFehltVermerken: vermerkeEinmal(ELEVENLABS_FEHLT_VERMERKEN_SQL),
     sucheAblegen: (suche) =>
       imKontext(suche.tenantId, SUCHE_ABLEGEN_SQL, [suche.id, suche.tenantId, suche.callId, suche.kostenMikroUsd]),
     kiAntwortAblegen: (antwort, kostenMikroUsd) =>
@@ -212,6 +213,7 @@ export function macheAnrufkostenFassade(offenes: () => Anrufkosten): Anrufkosten
     telnyxAblegen: (kosten) => offenes().telnyxAblegen(kosten),
     telnyxFehlende: (anfrage) => offenes().telnyxFehlende(anfrage),
     telnyxFehltVermerken: (anruf) => offenes().telnyxFehltVermerken(anruf),
+    elevenlabsFehltVermerken: (anruf) => offenes().elevenlabsFehltVermerken(anruf),
     sucheAblegen: (suche) => offenes().sucheAblegen(suche),
     kiAntwortAblegen: (antwort, kosten) => offenes().kiAntwortAblegen(antwort, kosten),
     kiAntwortVormerken: (antwort, grund) => offenes().kiAntwortVormerken(antwort, grund),
