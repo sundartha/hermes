@@ -151,7 +151,8 @@ test("Ablehnungsdrossel an /mcp: gesperrt heißt 429 too_many_requests mit Retry
 test("Login-Bremse an /auth: 11 Anmeldungen bei Grenze 10 ergeben 429 too_many_requests mit Retry-After", async () => {
   const bremse = createGeteilterRateLimiter({
     zaehlen: async () => ({ anzahl: LOGIN_GRENZE + 1, beginnMs: 0 }),
-    limitPerMin: LOGIN_GRENZE,
+    zweck: "login",
+    limit: LOGIN_GRENZE,
   });
   const res = antwortAttrappe();
   let durchgelassen = false;
@@ -170,7 +171,8 @@ test("Login-Bremse an /auth: fällt die gemeinsame Zählung aus, bleibt die Antw
     zaehlen: async () => {
       throw new Error("zaehlung weg");
     },
-    limitPerMin: LOGIN_GRENZE,
+    zweck: "login",
+    limit: LOGIN_GRENZE,
   });
   const res = antwortAttrappe();
   let durchgelassen = false;

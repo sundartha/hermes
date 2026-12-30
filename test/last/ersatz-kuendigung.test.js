@@ -195,6 +195,7 @@ test("ERSATZ-KUENDIGUNG-2: kommt die Meldung von Stripe zum Ende des Abos nie an
     await periodeEndet(welt, kundin);
 
     await welt.starteHermes();
+    await welt.srv.hintergrund.starte("abgleich");
 
     const schluss = await mailMitBetreff(welt, MAIL_ENDE);
     assert.deepEqual(schluss.to, [{ email: kundin.email }]);

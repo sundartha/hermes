@@ -3,6 +3,7 @@ import { z } from "zod";
 import {
   pruefeAbfrage,
   pruefeKoerper,
+  createGeteilterRateLimiter,
   createRateLimiter,
   createSameOriginGuard,
   anteiligesLimit,
@@ -539,8 +540,11 @@ const KASSE_AUFRUFE_JE_FENSTER = 20;
 const KASSE_FENSTER_MINUTEN = 15;
 const KASSE_FENSTER_MS = KASSE_FENSTER_MINUTEN * MS_PER_MINUTE;
 
-function besucherBremse() {
-  const bremse = createRateLimiter(anteiligesLimit(KASSE_AUFRUFE_JE_FENSTER, config.safety.serverInstanzen), {
+function besucherBremse(zaehleVersuch) {
+  const bremse = createGeteilterRateLimiter({
+    zaehlen: zaehleVersuch,
+    zweck: "kasse",
+    limit: KASSE_AUFRUFE_JE_FENSTER,
     windowMs: KASSE_FENSTER_MS,
   });
   return function besucherBremseMiddleware(req, res, next) {
@@ -560,6 +564,7 @@ export function makeSelfServiceRoutes({
   auditStore = { record: async () => {} },
   mailer = null,
   sessions = { invalidateByTenant: async () => {} },
+  zaehleVersuch,
   numberProvisioner = null,
   nummernFreigabe,
   sipRegistrar,
@@ -607,7 +612,7 @@ export function makeSelfServiceRoutes({
   const kassenDienste = { bereiche, billing, config, store, audit, abgleichDienste, emailHatKonto };
   const kassenZugang = [
     webAuthOderBesucher({ secret: config.auth.sessionSecret, sessions, accounts }),
-    besucherBremse(),
+    besucherBremse(zaehleVersuch),
   ];
 
   router.post(
