@@ -240,7 +240,7 @@ test("IEX-A8-3: nur 404 ist ABWEICHUNG, jeder andere Abruffehler UNBEKANNT", () 
   assert.equal(beleg.belegAusAbruffehler(new Error("fetch failed")), beleg.TRUNK_BELEG.UNBEKANNT);
 });
 
-test("IEX-A8-4: trunkSweepHindernis in fester Reihenfolge", () => {
+test("IEX-A8-4: ein zu kurzes SIP-Passwort meldet zugang_unvollstaendig, ein fehlender ElevenLabs-Schluessel oder Agent el_konto_unvollstaendig, vollstaendige Einstellungen kein Hindernis", () => {
   assert.equal(beleg.trunkSweepHindernis(sweepConfig({ enabled: false }).voice), null);
   assert.equal(beleg.trunkSweepHindernis(sweepConfig({ sipPassword: "kurz" }).voice), "zugang_unvollstaendig");
   assert.equal(beleg.trunkSweepHindernis(sweepConfig({ apiKey: "" }).voice), "el_konto_unvollstaendig");
