@@ -272,7 +272,7 @@ function assertNoNumber(texts, rawWord) {
 
 function nextIdeaTests() {
   for (const [count, shown] of [[1, true], [TWICE, true], [ONE_TOO_MANY, false]]) {
-    test(`Bei ${count} Anrufen ${shown ? "stehen am Rechner darunter Ideen für den nächsten Auftrag" : "stehen keine Ideen mehr unter der Liste"}`, async () => {
+    test(`Bei ${count} Anrufen ${shown ? "stehen am Rechner darunter Ideen für den nächsten Auftrag" : "ist unter der Liste kein Platz mehr für eine Idee"}`, async () => {
       await withCalls({ calls: SIX.slice(0, count) }, async (tab) => {
         const { texts } = await seeRow(tab, OUTBOUND.recipientName);
         assert.equal(texts.includes(NEXT_IDEA), shown, `Gesehen: ${texts.join(" | ")}`);

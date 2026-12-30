@@ -173,21 +173,17 @@
   }
 }
 
-/* Steht die Seite fest (grund.css), füllen die Wahl und die Sprechblase zusammen die Höhe bis zum Fuß. */
-@media (min-width: 1200px) and (min-aspect-ratio: 1/1) and (min-height: 41em) {
-  .kb-neu:not([hidden]) {
+/* Stehen Zettel und Blatt nebeneinander, reicht die Wahl mit dem Beispiel so weit nach unten wie die Zettel. */
+@media (min-width: 1000px) {
+  .kb-zwei > .kb-neu:not([hidden]) {
     display: flex;
     flex-direction: column;
-    padding-bottom: 1.75rem;
+    align-self: stretch;
   }
 
   .kb-neu .kb-kis {
-    flex: 3 1 14rem;
+    flex: 3 1 auto;
     max-height: 22rem;
-  }
-
-  .kb .kb-neu .kb-knopf {
-    min-height: 9rem;
   }
 
   .kb-probe {
@@ -198,6 +194,28 @@
 
   .kb-probe .kb-idee {
     flex: 1 0 auto;
+  }
+
+  .kb-probe .kb-idee q {
+    align-self: stretch;
+  }
+}
+
+/* Steht die Seite fest (grund.css), füllen die Wahl und die Sprechblase zusammen die Höhe bis zum Fuß. */
+@media (min-width: 1200px) and (min-aspect-ratio: 1/1) and (min-height: 41em) {
+  .kb-neu:not([hidden]) {
+    padding-bottom: 1.75rem;
+  }
+
+  .kb-neu .kb-kis {
+    flex-basis: 14rem;
+  }
+
+  .kb .kb-neu .kb-knopf {
+    min-height: 9rem;
+  }
+
+  .kb-probe .kb-idee {
     grid-template: minmax(calc(var(--satz) * 0.55), 1fr) auto auto minmax(calc(var(--satz) * 0.3 + 0.75rem), 1fr) / var(--muenze) minmax(0, 1fr);
   }
 

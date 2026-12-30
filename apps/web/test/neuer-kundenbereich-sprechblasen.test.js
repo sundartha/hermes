@@ -9,6 +9,7 @@ import {
 const MAC = Object.freeze({ width: 1470, height: 777 });
 const LARGE_SCREEN = Object.freeze({ width: 1920, height: 1080 });
 const SMALL_NOTEBOOK = Object.freeze({ width: 1200, height: 700 });
+const WIDE_WINDOW = Object.freeze({ width: 1800, height: 953 });
 const HALF_SCREEN = Object.freeze({ width: 900, height: 1043 });
 const TALL_PHONE = Object.freeze({ width: 440, height: 795 });
 const LONG_REQUEST = "Tisch für vier am Freitag um acht Uhr reservieren";
@@ -16,6 +17,7 @@ const TWO_LONG_CALLS = Object.freeze([
   { ...CALL, id: "erster-anruf", goal: LONG_REQUEST },
   { ...CALL, id: "zweiter-anruf", goal: LONG_REQUEST },
 ]);
+const THREE_CALLS = Object.freeze(["erster", "zweiter", "dritter"].map((id) => ({ ...CALL, id })));
 const EXAMPLE = "Ruf beim Friseur an und verschieb meinen Termin.";
 const COPY = "Satz kopieren";
 const COPIED_HINT = "Der Satz liegt in deiner Zwischenablage. Füg ihn jetzt bei deinem Assistenten ein.";
@@ -115,6 +117,7 @@ function stackedIdeaTests() {
   for (const [size, calls, under] of [
     [MAC, [CALL], "einem Anruf"],
     [LARGE_SCREEN, [CALL], "einem Anruf"],
+    [WIDE_WINDOW, THREE_CALLS, "drei Anrufen"],
     [SMALL_NOTEBOOK, [CALL], "einem Anruf"],
     [SMALL_NOTEBOOK, TWO_LONG_CALLS, "zwei Anrufen mit zweizeiligem Anliegen"],
   ]) {
