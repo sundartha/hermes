@@ -1,9 +1,8 @@
-import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { argv, env, exit } from "node:process";
 
-import { fruehereLaeufe, innerhalbDerFrist, ladeHerunter } from "./artefakte.mjs";
+import { ladeFruehereErgebnisse, vergleichDerCommits } from "./artefakte.mjs";
 import { baueBericht } from "./bericht.mjs";
 import { beurteileAnstieg, GRENZEN } from "./engpass.mjs";
 
@@ -14,7 +13,6 @@ const HOECHSTENS_LAEUFE = 5;
 const COMMIT_KURZ = 7;
 const FRIST_STANDARD_MS = 120_000;
 const FRIST_MS = Number(env.VERLAUF_FRIST_MS ?? FRIST_STANDARD_MS);
-const REPO_ADRESSE = `${env.GITHUB_SERVER_URL}/${env.GITHUB_REPOSITORY}`;
 const ARTEFAKT = `lasttest-${env.ART}`;
 const IST_STRESS = env.ART === "stress";
 const HINWEIS_STRESS = "Die höchste Stufe ohne Engpass gilt für den ganzen Lauf, alle übrigen Zahlen gelten für die erste Stufe.";
@@ -43,17 +41,14 @@ function leseMessung(ordner) {
   return { ...abgelegt, ergebnis: { ...abgelegt.ergebnis, hoechsteStufeOhneEngpass } };
 }
 
-async function ladeVorgeschichte(ordner, signal) {
-  const gueltige = [];
-  for (const laufId of await fruehereLaeufe(ARTEFAKT)) {
-    if (gueltige.length === HOECHSTENS_LAEUFE) break;
-    const ziel = join(ordner, laufId);
-    await ladeHerunter(laufId, { name: ARTEFAKT, ordner: ziel, signal });
-    const messung = leseMessung(ziel);
-    if (messung && messung.ergebnis.gueltig !== false) gueltige.unshift(messung);
-    else console.log(`Lauf ${laufId} zählt nicht zum Verlauf: kein gültiges Ergebnis.`);
-  }
-  return gueltige;
+function leseGueltigeMessung(ordner) {
+  const messung = leseMessung(ordner);
+  return messung?.ergebnis.gueltig === false ? undefined : messung;
+}
+
+async function ladeVorgeschichte() {
+  const neuesteZuerst = await ladeFruehereErgebnisse(ARTEFAKT, { hoechstensGezaehlt: HOECHSTENS_LAEUFE, fristMs: FRIST_MS, leseWennGezaehlt: leseGueltigeMessung });
+  return neuesteZuerst.reverse();
 }
 
 const kurz = (commit) => commit.slice(0, COMMIT_KURZ);
@@ -62,14 +57,13 @@ function kopfZeile(dieser, vorher) {
   const eigener = `Dieser Lauf: Commit ${kurz(dieser.commit)}`;
   const letzter = vorher.at(-1);
   if (letzter === undefined) return `${eigener}.`;
-  const vergleich = `${REPO_ADRESSE}/compare/${letzter.commit}...${dieser.commit}`;
-  return `${eigener}. Letzter Lauf: Commit ${kurz(letzter.commit)}. [Vergleich der Commits](${vergleich}). Gezählte frühere Läufe: ${vorher.length}.`;
+  return `${eigener}. Letzter Lauf: Commit ${kurz(letzter.commit)}. ${vergleichDerCommits(letzter.commit, dieser.commit)}. Gezählte frühere Läufe: ${vorher.length}.`;
 }
 
-async function baueVerlauf(dieser, ordner) {
+async function baueVerlauf(dieser) {
   let vorher;
   try {
-    vorher = await innerhalbDerFrist(FRIST_MS, (signal) => ladeVorgeschichte(ordner, signal));
+    vorher = await ladeVorgeschichte();
   } catch (fehler) {
     console.error(`Verlauf nicht geladen: ${fehler.message}`);
     const fehlt = fehler.message.replace(/\s+/g, " ");
@@ -86,10 +80,8 @@ const dieser = leseMessung(ergebnisOrdner);
 if (dieser === undefined) {
   console.log("Kein Verlauf, weil dieser Lauf kein Ergebnis hat.");
 } else {
-  const ordner = mkdtempSync(join(tmpdir(), "hermes-verlauf-"));
-  const { seite, fuerDieReihe } = await baueVerlauf(dieser, ordner);
+  const { seite, fuerDieReihe } = await baueVerlauf(dieser);
   appendFileSync(env.GITHUB_STEP_SUMMARY, `## Verlauf\n\n${seite}`);
   writeFileSync(join(ergebnisOrdner, VERLAUF_NAME), JSON.stringify(fuerDieReihe));
-  rmSync(ordner, { recursive: true, force: true });
 }
 exit(0);
