@@ -1,7 +1,7 @@
 import { jeTabelleEineTransaktion } from "./je-tabelle-eine-transaktion.js";
 
 const SPERRE = "test_speicher_gesperrt";
-const WEITER_BESCHREIBBAR = ["vorspann_zustand", "anruf_frist", "mandant_arbeit"];
+const WEITER_BESCHREIBBAR = ["vorspann_zustand", "anruf_frist"];
 
 const FUNKTION_ANLEGEN = `CREATE FUNCTION ${SPERRE}() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE alt jsonb; neu jsonb; schluessel text;

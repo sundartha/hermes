@@ -102,7 +102,6 @@ for (const { weg, ...meldung } of ENDSTATUS_WEGE) {
   test(`Meldet Telnyx das Ende eines Anrufs ${weg}, ist genau dieser Anruf danach beendet, auch wenn ihn eine andere Instanz angelegt hat`, GRENZE, async () => {
     const id = await laufenderAnruf({ verbunden: false });
     const anderer = await laufenderAnruf({ verbunden: false });
-    await umgebung.srv.sql("DELETE FROM anruf_schluessel WHERE call_id = ANY($1)", [[id, anderer]]);
     assert.equal(await meldeEndstatus(meldung, id), HTTP_OK);
     assert.deepEqual([(await stand(id)).status, (await stand(anderer)).status], ["completed", "active"]);
   });
