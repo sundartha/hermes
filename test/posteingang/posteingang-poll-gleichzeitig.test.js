@@ -9,7 +9,7 @@ const HTTP_OK = 200;
 const EINGETRAGEN = "2026-08-21T10:00:00.000Z";
 const EINTRAEGE = [0, 1, 2];
 const JSON_TYP = "application/json";
-const JEDE_ANFRAGE = /./;
+const ALS_GESEHEN_MARKIEREN = /^\s*UPDATE call\b[\s\S]*\binbox_seen_at\b/;
 
 const mandanten = [];
 
@@ -69,10 +69,10 @@ async function gelieferteIds(mandant, { koerper, typ = JSON_TYP } = {}) {
 }
 
 async function gleichzeitig(t, mandant, anzahl) {
-  await srv.stoeren.haengend(JEDE_ANFRAGE);
+  await srv.stoeren.haengend(ALS_GESEHEN_MARKIEREN);
   const abrufe = Promise.all(Array.from({ length: anzahl }, () => gelieferteIds(mandant)));
   try {
-    await srv.warteBis(t, async () => (await srv.stoeren.gehalten()) > 0);
+    await srv.warteBis(t, async () => (await srv.stoeren.gehalten()) >= anzahl);
   } finally {
     await srv.stoeren.aufheben();
   }

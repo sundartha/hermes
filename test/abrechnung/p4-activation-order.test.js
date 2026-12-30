@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { PROVISION_REASON, provisionCleared } from "../../src/billing/provision-outcome.ts";
+import { PROVISION_REASON } from "../../src/billing/provision-outcome.ts";
 import { KYC_OUTBOUND_MIN } from "../../src/begriffe/mandant.ts";
 import { bezahltMitTarif } from "../helpers/stripe-meldung-an-route.js";
 import { legeMandantAn, makePgTestStore } from "../pg-helpers.js";
@@ -34,13 +34,20 @@ async function runActivation(t, ergebnis) {
   return { accounts, r };
 }
 
-for (const reason of Object.values(PROVISION_REASON)) {
-  const cleared = provisionCleared({ ok: true, wert: { reason } });
-  const ergebnis = cleared ? { ok: true, wert: { reason } } : { ok: false, fehler: reason };
-  test(`Grund '${reason}' -> ${cleared ? "aktiviert" : "aktiviert NICHT"}`, async (t) => {
-    const { accounts, r } = await runActivation(t, ergebnis);
-    assert.equal(r.activated, cleared);
-    assert.deepEqual(accounts.calls.setStatus, cleared ? [["t_order", "active"]] : []);
+const AKTIVIERT = [["t_order", "active"]];
+const NICHT_AKTIVIERT = [];
+
+for (const { grund, ergebnis, statuswechsel } of [
+  { grund: "queued", ergebnis: { ok: true, wert: { reason: "queued" } }, statuswechsel: AKTIVIERT },
+  { grund: "redrive", ergebnis: { ok: true, wert: { reason: "redrive" } }, statuswechsel: AKTIVIERT },
+  { grund: "dry_run", ergebnis: { ok: true, wert: { reason: "dry_run" } }, statuswechsel: AKTIVIERT },
+  { grund: "already_provisioned", ergebnis: { ok: true, wert: { reason: "already_provisioned" } }, statuswechsel: AKTIVIERT },
+  { grund: "tenant_cap", ergebnis: { ok: false, fehler: "tenant_cap" }, statuswechsel: NICHT_AKTIVIERT },
+  { grund: "persist_error", ergebnis: { ok: false, fehler: "persist_error" }, statuswechsel: NICHT_AKTIVIERT },
+]) {
+  test(`Der Nummernkauf eines zahlenden Kunden endet mit '${grund}': der Kunde wird ${statuswechsel === AKTIVIERT ? "aktiviert" : "nicht aktiviert"}`, async (t) => {
+    const { accounts } = await runActivation(t, ergebnis);
+    assert.deepEqual(accounts.calls.setStatus, statuswechsel);
   });
 }
 

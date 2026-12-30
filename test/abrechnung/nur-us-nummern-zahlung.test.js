@@ -17,7 +17,6 @@ const KUNDENLAENDER = [
   { land: "CA", sprache: undefined, kaufland: "CA" },
   { land: undefined, sprache: undefined, kaufland: KAUFLAND },
 ];
-const SCHALTER_WERTE = ["", "US"];
 const STRIPE_BASIS = "https://stripe.nur-us.invalid";
 const STARTER_PREIS = "price_starter_nur_us";
 
@@ -99,29 +98,27 @@ async function nummernVon(tenantId) {
 }
 
 for (const { land, kaufland } of KUNDENLAENDER) {
-  for (const schalter of SCHALTER_WERTE) {
-    test(`Zahlung: Kunde mit Land ${land ?? "(leer)"} und FORCE_NUMBER_COUNTRY "${schalter}" bekommt Nummer mit Land ${kaufland}`, { timeout: ZEITGRENZE_MS }, async (t) => {
-      const hermes = laufendesHermes();
-      Object.assign(config.billing, {
-        stripeWebhookSecret: STRIPE_ROUTEN_GEHEIMNIS,
-        stripeSecretKey: STRIPE_NUR_US_SCHLUESSEL,
-        stripeApiBase: STRIPE_BASIS,
-        stripeStarterPriceId: STARTER_PREIS,
-      });
-      Object.assign(config.provisioning, {
-        provisioningEnabled: false,
-        maxNumbersPerTenant: NUMMERN_OBERGRENZE,
-        provisioningCountry: PLATTFORMLAND,
-      });
-      const tenantId = `t_zahlung_${land ?? "ohne"}_${schalter || "leer"}`;
-      await kundeAnlegen(tenantId, land);
-
-      const antwort = await mitStripeAbo(tenantId, () => zahlungSendenUndVerarbeiten(t, hermes, tenantId));
-
-      assert.equal(antwort.status, 200);
-      const nummern = await nummernVon(tenantId);
-      assert.equal(nummern.length, 1, "genau ein Nummern-Datensatz");
-      assert.equal(nummern[0].country, kaufland);
+  test(`Zahlung: Kunde mit Land ${land ?? "(leer)"} bekommt Nummer mit Land ${kaufland}`, { timeout: ZEITGRENZE_MS }, async (t) => {
+    const hermes = laufendesHermes();
+    Object.assign(config.billing, {
+      stripeWebhookSecret: STRIPE_ROUTEN_GEHEIMNIS,
+      stripeSecretKey: STRIPE_NUR_US_SCHLUESSEL,
+      stripeApiBase: STRIPE_BASIS,
+      stripeStarterPriceId: STARTER_PREIS,
     });
-  }
+    Object.assign(config.provisioning, {
+      provisioningEnabled: false,
+      maxNumbersPerTenant: NUMMERN_OBERGRENZE,
+      provisioningCountry: PLATTFORMLAND,
+    });
+    const tenantId = `t_zahlung_${land ?? "ohne"}`;
+    await kundeAnlegen(tenantId, land);
+
+    const antwort = await mitStripeAbo(tenantId, () => zahlungSendenUndVerarbeiten(t, hermes, tenantId));
+
+    assert.equal(antwort.status, 200);
+    const nummern = await nummernVon(tenantId);
+    assert.equal(nummern.length, 1, "genau ein Nummern-Datensatz");
+    assert.equal(nummern[0].country, kaufland);
+  });
 }
