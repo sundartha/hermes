@@ -56,7 +56,7 @@ function szenarienFuerLauf() {
   if (konfig.nachschau) return { nachschau: nachschauSzenario(konfig.nachschau.length) };
   if (konfig.bestand) return { bestand: szenarioFuer(konfig.bestand) };
   if (konfig.kaeufer) return { kaeufer: kaeuferSzenario(konfig.kaeufer) };
-  return konfig.kundenweg === true ? kundenSzenarien(konfig.art, konfig.rate) : waehleSzenarien(SZENARIEN, konfig.szenarien);
+  return konfig.kundenweg === true ? kundenSzenarien(konfig.art, konfig.rate, konfig.gleichzeitigeKunden) : waehleSzenarien(SZENARIEN, konfig.szenarien);
 }
 
 const szenarien = szenarienFuerLauf();

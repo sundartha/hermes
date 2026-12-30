@@ -538,8 +538,9 @@
   inset: -0.875rem -0.5rem;
 }
 
+/* Stripe rückt sein Feld an jeder Seite 4 px hinaus, damit der Schatten Platz hat. Auf 100 % begrenzt, endete es rechts 8 px zu früh. */
 #zahlungsfeld iframe {
-  max-width: 100%;
+  max-width: calc(100% + 8px);
 }
 
 .kauf .nummernland {

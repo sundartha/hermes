@@ -8,6 +8,7 @@ const FELDER_VOR_TEXT = 3;
 const BELEG_MARKE = "anruf_beleg | ";
 const GRENZ_MARKE = "grenz_beleg | ";
 const KUNDEN_MARKE = "kunden_beleg | ";
+const WARTE_MARKE = "warte_beleg | ";
 const KAEUFER_MARKE = "kaeufer_beleg | ";
 const als = {
   zahl: Number,
@@ -40,6 +41,7 @@ const GRENZ_FELDER = Object.freeze({
   ende: als.zahl,
 });
 const KUNDEN_FELDER = Object.freeze({ kunde: als.text, anruf: als.text });
+const WARTE_FELDER = Object.freeze({ von: als.zahl, bis: als.zahl });
 const KAEUFER_FELDER = Object.freeze({ kaeufer: als.zahl, angekommen: als.wahrheit, wartezeitMs: als.zahl, rufnummerNachMs: als.zahl, schritt: als.text, grund: als.text, gescheiterteLadevorgaenge: als.zahl, fertigUm: als.zahl });
 const HTTP_OHNE_ANTWORT = 0;
 const HTTP_ZU_VIELE = 429;
@@ -259,6 +261,14 @@ export function kundenZeile(beleg) {
 
 export function leseKundenBelege(zeilen) {
   return liesAlle(KUNDEN_MARKE, KUNDEN_FELDER, zeilen);
+}
+
+export function warteZeile(beleg) {
+  return zeileAus(WARTE_MARKE, WARTE_FELDER, beleg);
+}
+
+export function leseWarteBelege(zeilen) {
+  return liesAlle(WARTE_MARKE, WARTE_FELDER, zeilen);
 }
 
 export function kaeuferZeile(beleg) {
