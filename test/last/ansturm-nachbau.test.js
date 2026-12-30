@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 
@@ -73,9 +73,9 @@ test("Ansturm im Nachbau: 3 Käufer kaufen bei zwei Hermes und einer Datenbank i
     assert.ok(alleNachMs > START_DES_LETZTEN_KAEUFERS_MS && alleNachMs <= NUMMER_FRIST_MS, `der letzte Käufer beginnt erst nach 40 Sekunden, alle hatten eine Nummer nach ${alleNachMs} ms`);
   });
 
-  await t.test("jeder Käufer lädt die ganze Website, und Hermes liefert jede Datei aus", () => {
-    const { dateienJeKaeufer, gescheiterteLadevorgaenge } = ergebnis;
-    assert.deepEqual({ dateienJeKaeufer, gescheiterteLadevorgaenge }, { dateienJeKaeufer: KAUFSEITEN_UND_DATEIEN.length, gescheiterteLadevorgaenge: 0 });
+  await t.test("jeder Käufer lädt die ganze Website ohne Fehler, und ihre 3 Dateien unter /_astro/ zählen als aus dem Zwischenspeicher geladen", () => {
+    const { dateienJeKaeufer, dateienAusZwischenspeicher, gescheiterteLadevorgaenge } = ergebnis;
+    assert.deepEqual({ dateienJeKaeufer, dateienAusZwischenspeicher, gescheiterteLadevorgaenge }, { dateienJeKaeufer: KAUFSEITEN_UND_DATEIEN.length, dateienAusZwischenspeicher: 3, gescheiterteLadevorgaenge: 0 });
   });
 
   await t.test("die Seite des Laufs sagt, wie viele ankamen", () => {
@@ -144,6 +144,19 @@ for (const { fall, last, groesse, genannt } of [
     assert.deepEqual(docker.uebrig(), [], "es gibt keinen Container des Aufbaus mehr");
   });
 }
+
+test("Ansturm im Nachbau: fehlt bei Hermes eine Datei unter /_astro/, endet der Lauf rot, bevor ein Käufer kommt, und nennt Datei und Status", { timeout: ZEITGRENZE_MS }, async (t) => {
+  if (ohneDocker(t)) return;
+  const ergebnisse = neuerTempOrdner();
+  const lastBegann = join(neuerTempOrdner(), "last-begann");
+  const website = erfundeneWebsite();
+  appendFileSync(join(website, "app/index.html"), '<img src="/_astro/fehlt.webp" alt="">');
+  const { pfad } = echtesDockerMitEingriff(t);
+  const lauf = await nachbauBisZumEnde(t, ["--kaeufer", "1", "--website", website, "--ergebnisse", ergebnisse, "--", "touch", lastBegann], { pfad, programm: PROGRAMM });
+  assert.notEqual(lauf.status, 0, lauf.ausgabe);
+  assert.match(gelesen(join(ergebnisse, "bericht.md")), /^Kein Ergebnis\. .*\/_astro\/fehlt\.webp.*\b404\b/, lauf.ausgabe);
+  assert.ok(!existsSync(lastBegann), "der Lasttreiber startet nicht");
+});
 
 test("Ansturm im Nachbau: lässt sich nach der Messung ein Container nicht entfernen, endet das Programm rot, und das Ergebnis bleibt erhalten", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (ohneDocker(t)) return;
