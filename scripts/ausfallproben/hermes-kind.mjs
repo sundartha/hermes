@@ -21,6 +21,9 @@ const BEREIT_TAKT_MS = 200;
 const HTTP_OK = 200;
 const WIEDERHOLUNG = 2;
 const REGISTRIERUNG = "phnum_ausfallprobe";
+const GEMEINSAMER_ZEITPLAN = "pgboss";
+const FAELLIGE_NUMMERNPRUEFUNG_SQL =
+  "INSERT INTO pgboss.job (name, policy) VALUES ('zeitplan_nummern-elevenlabs', 'exclusive') ON CONFLICT DO NOTHING";
 const FESTE_OEFFENTLICHE_ADRESSE = `http://${LOOPBACK}:9`;
 const VOLLSTAENDIGE_STARTZEILE = /laeuft auf http:\/\/localhost:(\d+)\r?\n/;
 
@@ -29,6 +32,7 @@ export function kindUmgebung({ weicheUrl, datenVerzeichnis, datenbankUrl, kennun
   return {
     DATABASE_URL: datenbankUrl,
     ...(kennung ? { RENDER_INSTANCE_ID: kennung } : {}),
+    QUEUE_BACKEND: GEMEINSAMER_ZEITPLAN,
     NODE_ENV: "production",
     HOME: datenVerzeichnis,
     DATA_DIR: datenVerzeichnis,
@@ -77,11 +81,12 @@ export function legeCodeKopieAn(datenVerzeichnis) {
   return kopie;
 }
 
-export async function saeNummer(datenbankUrl) {
+export async function saeFaelligeNummernpruefung(datenbankUrl) {
   const client = new pg.Client({ connectionString: datenbankUrl });
   await client.connect();
   try {
     await client.query('UPDATE "number" SET provider_agent_phone_number_id = $1', [REGISTRIERUNG]);
+    await client.query(FAELLIGE_NUMMERNPRUEFUNG_SQL);
   } finally {
     await client.end();
   }

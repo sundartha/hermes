@@ -4,7 +4,7 @@ import {
   messeHealthz,
   mitKind,
   raeumeDatenVerzeichnisAuf,
-  saeNummer,
+  saeFaelligeNummernpruefung,
   starteKind,
   stoppeKind,
   warteBereit,
@@ -74,7 +74,7 @@ export async function anbieterStoerung(kontext, SCHWELLE) {
   kontext.aufraeumer.push(() => raeumeDatenVerzeichnisAuf(datenVerzeichnis));
   const phaseEins = await startePhaseEins({ weiche, datenVerzeichnis, datenbankUrl });
   if (!phaseEins.bereit) return mitKind(phaseEins.kind, rot(SCHWELLE, "Hermes wurde nicht bereit"));
-  if (!kontext.ohneSaat) await saeNummer(datenbankUrl);
+  if (!kontext.ohneSaat) await saeFaelligeNummernpruefung(datenbankUrl);
   const kind = await starteKind({ weicheUrl: weiche.url, datenVerzeichnis, datenbankUrl });
   kontext.aufraeumer.push(() => stoppeKind(kind));
   if (!(await warteBereit(kind))) return mitKind(kind, rot(SCHWELLE, "Hermes wurde nicht bereit"));
