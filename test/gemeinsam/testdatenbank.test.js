@@ -1,8 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
-import { makePgStore } from "../../src/store/pg.js";
-import { makePgTestStore } from "../pg-helpers.js";
+import { makePgStore, makePgTestStore } from "../pg-helpers.js";
 import { aufraeumenVormerken, neueTestdatenbank, vorlage } from "../testdatenbank.js";
 import { skriptLauf } from "./skript-lauf.js";
 
