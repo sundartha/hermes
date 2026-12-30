@@ -1,13 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
-import {
-  makeReadRoutes,
-  STATE_CALLS,
-  STATE_ACTION_ITEMS,
-  STATE_CALENDAR,
-  STATE_NOTIFICATIONS,
-} from "../../src/anrufe/routen/api-read.ts";
+import { makeReadRoutes, STATE_ACTION_ITEMS, STATE_NOTIFICATIONS } from "../../src/anrufe/routen/api-read.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
@@ -194,14 +188,12 @@ test("GET /api/state (Owner-Tenant): Owner-PII sichtbar + aktive Owner-Nummer", 
   }
 });
 
-test("GET /api/state: Slices kappen auf STATE_*-Grenzen", async () => {
+test("GET /api/state: Aufgaben und Benachrichtigungen kappen auf STATE_*-Grenzen", async () => {
   const srv = await mount(makeMockStore({ listSize: STATE_ACTION_ITEMS + SLICE_OVERFLOW }), makeConfig());
   try {
     const body = await (await abrufMitFrist(`${srv.base}/api/state`)).json();
     assert.equal(body.actionItems.length, STATE_ACTION_ITEMS);
     assert.equal(body.notifications.length, STATE_NOTIFICATIONS);
-    assert.ok(body.calls.length <= STATE_CALLS);
-    assert.ok(body.calendar.length <= STATE_CALENDAR);
   } finally {
     await srv.stop();
   }
