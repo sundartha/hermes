@@ -7,6 +7,7 @@ import { BASE_ENV, EL_INBOUND_ACCESS_BOOT_ENV, PLAN_PRICE_BOOT_ENV, ROOT } from 
 import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
 const BEISPIEL = join(ROOT, ".env.example");
+const ECHTE_STRIPE_PRAEFIXE = ["sk_live_", "rk_live_", "sk_test_", "rk_test_"];
 const DATENBANK_DER_TESTHILFE = "DATABASE_URL";
 const STARTNUMMER_DER_TESTHILFE = ["BOOTSTRAP_E164", "BOOTSTRAP_PROVIDER"];
 const DATENORDNER_DER_TESTHILFE = "DATA_DIR";
@@ -43,6 +44,13 @@ function startUmgebung() {
   const fremd = [...Object.keys(BASE_ENV), ...STARTNUMMER_DER_TESTHILFE].filter((name) => !gesetzt.has(name));
   return { ...Object.fromEntries(fremd.map((name) => [name, undefined])), ...ohneDatenbank };
 }
+
+test("in .env.example steht kein echter Stripe-Schlüssel", () => {
+  const namenMitEchtemSchluessel = Object.entries(beispielWerte())
+    .filter(([, wert]) => ECHTE_STRIPE_PRAEFIXE.some((praefix) => wert.startsWith(praefix)))
+    .map(([name]) => name);
+  assert.deepEqual(namenMitEchtemSchluessel, [], "Diese Namen haben in .env.example einen echten Stripe-Schlüssel. Er gehört nur in .env und muss bei Stripe gesperrt werden; gitleaks prüft .env.example nicht");
+});
 
 test("lokaler Start auf der Testdatenbank mit .env.example und nur den genannten Überschreibungen meldet sich bereit", async (t) => {
   const ergebnis = await starteHermesAufTestdatenbank({ env: startUmgebung() }).then(
