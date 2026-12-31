@@ -1,11 +1,10 @@
 import { faerbeUnterDemFuss } from "./startseite/fuss.js";
 
-const NEBEN_DEM_TEXT = "screen and (min-width: 1000px) and (min-height: 640px)";
+const NEBEN_DEM_TEXT = "screen and (min-width: 1000px) and (min-height: 720px), screen and (min-width: 1250px) and (min-height: 640px)";
 const LESEZEILE = 0.25;
 const RESTPIXEL = 4;
 const BLAETTERN = 0.8;
 
-const seite = document.querySelector("#main");
 const inhalt = document.querySelector(".rt-inhalt");
 const blatt = document.querySelector(".rt-blatt");
 const text = blatt.querySelector(".rt-text");
@@ -23,7 +22,6 @@ function gelesenerAbschnitt(amEnde) {
 }
 
 function messe() {
-  seite.style.setProperty("--oben", `${seite.offsetTop}px`);
   blatt.removeAttribute("data-mehr");
   const mehr = imFenster.matches && text.scrollHeight - text.clientHeight - text.scrollTop > RESTPIXEL;
   blatt.toggleAttribute("data-mehr", mehr);
