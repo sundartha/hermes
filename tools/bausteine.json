@@ -258,7 +258,7 @@
       ],
       "nutzt": ["rueckfrage", "abrechnung", "telefonie", "elevenlabs"],
       "fachlogik": [
-        "^src/anrufe/(auflegen-abstand|call-duration|callee-is-owner|anruf-fristen|call-dedup|elevenlabs-waehlt|gates-bestanden|gespraech-gemeldet|outage-classes|outage-detection|outbound-weg|sprechpfad|vorfall-koerper)\\.[jt]s$"
+        "^src/anrufe/(anruf-abschluss|auflegen-abstand|call-duration|callee-is-owner|anruf-fristen|call-dedup|elevenlabs-waehlt|gates-bestanden|gespraech-gemeldet|outage-classes|outage-detection|outbound-weg|sprechpfad|vorfall-koerper)\\.[jt]s$"
       ]
     },
     {
@@ -306,7 +306,7 @@
       ],
       "nutzt": ["abrechnung"],
       "fachlogik": [
-        "^src/elevenlabs/(agent-stimme|b1-doppelankaendigung|inbound-sip-uri|medienweg|nachlauf-politik|nanp-area-codes|nicht-erreicht-frist|time-context|vorspann-pruefung|vorspann-erzeugen|anrufstart-auftrag|eroeffnungs-waechter|gespraechslage|sprechtext|call-locale)\\.[jt]s$",
+        "^src/elevenlabs/(agent-stimme|b1-doppelankaendigung|inbound-sip-uri|medienweg|nachlauf-politik|nanp-area-codes|nicht-erreicht-frist|time-context|vorspann-pruefung|vorspann-erzeugen|anrufstart-auftrag|eroeffnungs-waechter|gespraechslage|sprechtext|call-locale|outbound)\\.[jt]s$",
         "^src/elevenlabs/llm/(gegenseiten-urteil|messages|tool-choice|transient-errors)\\.[jt]s$",
         "^src/elevenlabs/research/(lookup-guard|sanitize)\\.[jt]s$"
       ]
