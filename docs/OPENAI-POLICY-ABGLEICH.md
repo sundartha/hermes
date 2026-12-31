@@ -499,8 +499,9 @@ behandelt `docs/OPENAI-TOOL-INVENTORY.md`, nicht dieses Dokument.
   `get_agent_number`, wenn deshalb keine Nummer da ist (`src/i18n/mcp-texts.ts#noNumberWithoutPlan`).
 - Link von `get_agent_status`: Ohne laufendes Abo fuehrt er auf dieselbe Preisuebersicht, sonst in den
   Kundenbereich (`src/anrufe/routen/api-read.ts#portalUrl`).
-- Verbrauchte Minuten: Der Ablehnungstext nennt nur den Grund und verweist auf die Restminuten im
-  Dashboard (`src/i18n/mcp-denial-texts.ts#minutes`). Er wirbt nicht fuer ein Upgrade.
+- Verbrauchte Minuten: Der Ablehnungstext nennt den Grund und sagt, dass man im Dashboard Minuten
+  dazubuchen kann (`src/i18n/mcp-denial-texts.ts#minutes`). Er nennt keinen Preis, verlinkt keine Kasse und wirbt
+  nicht fuer ein Upgrade.
 - Nicht geprueft: der Wortlaut aller Ablehnungstexte bei erschoepftem Guthaben.
 - Status: `teilweise`.
 
