@@ -4,6 +4,7 @@ import {
   ANONYMOUS,
   CLIENT_SECRET,
   EMAIL,
+  ENDED_SUBSCRIPTION,
   HTTP,
   NAME,
   OTHER_ACCOUNT,
@@ -11,6 +12,7 @@ import {
   SHOWN,
   SIGNED_OUT_VIA_WORKOS,
   SKIP,
+  SUBSCRIPTION_ENDED,
   WITHOUT_SUBSCRIPTION,
   WORKOS_LOGOUT,
   assertNoOrder,
@@ -113,6 +115,17 @@ describe("/app/bezahlen: Mit „Zurück“ aus dem Zwischenspeicher des Browsers
       await buy(tab);
       assert.deepEqual((await confirmedPurchases(tab)).map(({ email }) => email), [OTHER_EMAIL]);
       assert.deepEqual((await seenByStripe(tab)).confirmedSecrets, [`${SECOND_KASSE}_secret_attrappe`]);
+    });
+  });
+
+  test("Das Abo des alten Kontos ist beendet, das neue Konto hatte nie eines: Beim neuen Konto steht nichts mehr von einem beendeten Abo", async () => {
+    await whenSignedIn({ subscription: ENDED_SUBSCRIPTION }, async ({ tab, answerWith }) => {
+      await untilShown(tab, SUBSCRIPTION_ENDED.de);
+      answerWith(NOW_OTHER_ACCOUNT);
+      await comeBack(tab);
+      await untilShown(tab, `Angemeldet als ${OTHER_EMAIL}`);
+      await shownOrder(tab);
+      assert.equal(await tab.evaluate(pageShows(SUBSCRIPTION_ENDED.de)), false, "Der Satz zum Abo des alten Kontos steht noch da");
     });
   });
 
