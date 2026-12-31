@@ -517,6 +517,24 @@ const WING_OVER_BORDER_PX = `(() => {
   return Math.max(0, Math.round(wing.getBoundingClientRect().bottom - document.querySelector("main > .borte").getBoundingClientRect().top));
 })()`;
 
+const PUNCTUATION_ALONE_AFTER_LINK = `[...document.querySelectorAll("main .rt-text a")].filter((link) => link.checkVisibility()).flatMap((link) => {
+  const next = link.nextSibling;
+  if (next?.nodeType !== Node.TEXT_NODE || !/^[;,.:)]/.test(next.data)) return [];
+  const mark = document.createRange();
+  mark.setStart(next, 0);
+  mark.setEnd(next, 1);
+  return mark.getBoundingClientRect().top >= [...link.getClientRects()].at(-1).bottom ? [link.innerText + next.data[0]] : [];
+})`;
+
+function lineBreakTests(visit) {
+  for (const { width, browserLanguage } of [{ width: 402, browserLanguage: "de-DE" }, { width: 320, browserLanguage: "en-US" }]) {
+    test(`/agb bei ${width} px, Browser spricht „${browserLanguage}“: Hinter einer Adresse rutscht kein Satzzeichen allein in die nächste Zeile`, () =>
+      visit("/agb", { width, height: 714, browserLanguage }, async (tab) => {
+        assert.deepEqual(await tab.evaluate(PUNCTUATION_ALONE_AFTER_LINK), []);
+      }));
+  }
+}
+
 function windowFitTests(visit) {
   for (const path of Object.keys(LEGAL_PAGES)) {
     for (const { lang, browserLanguage } of LANGUAGES) {
@@ -753,6 +771,7 @@ describe("Unterseiten im Browser", { skip: SKIP }, () => {
   legalPageTests(onShared);
   tableOfContentsTests(visit);
   windowFitTests(visit);
+  lineBreakTests(visit);
   withdrawalPageTests({ visit, onShared });
   cancelPageTests({ look, onShared }, () => server.origin);
   supportPageTests(onShared, () => server.origin);
