@@ -27,162 +27,100 @@ const alleWerte = (text, wort) => [
   ),
 ];
 
-function nenntDieAbweichung(lauf, grund, { kunde, gebucht, erwartet, unterschied }) {
-  const genannt = [...lauf.emails].filter(([, email]) => grund.includes(email));
-  assert.deepEqual(
-    genannt.map(([nummer]) => nummer),
-    [kunde],
-    `der Grund nennt genau den betroffenen Kunden, war: ${grund}`,
-  );
-  assert.deepEqual(
-    {
-      gebucht: alleWerte(grund, "gebucht"),
-      erwartet: alleWerte(grund, "erwartet"),
-      unterschied: alleWerte(grund, "unterschied"),
-    },
-    { gebucht: [gebucht], erwartet: [erwartet], unterschied: [unterschied] },
-    `der Grund nennt genau diese Abweichung, war: ${grund}`,
-  );
+function abweichungenIn(lauf, grund) {
+  const kundeZu = new Map([...lauf.emails].map(([kunde, email]) => [email, kunde]));
+  const angaben = grund.split(/(?=\bcall_\w)|(?=k6-)/);
+  const abweichungen = [];
+  let kunde;
+  for (const angabe of angaben) {
+    kunde = kundeZu.get(angabe.match(/^k6-[^\s:,;()]+/)?.[0]) ?? kunde;
+    const anruf = angabe.match(/^call_\w+/)?.[0];
+    if (anruf !== undefined)
+      abweichungen.push({
+        kunde,
+        anruf,
+        gebucht: alleWerte(angabe, "gebucht"),
+        erwartet: alleWerte(angabe, "erwartet"),
+        unterschied: alleWerte(angabe, "unterschied"),
+      });
+  }
+  return abweichungen;
 }
 
-test("Lastlauf aufraeumen: sind fuer 61 Sekunden ab dem Abheben 2 Minuten gebucht, ohne das Klingeln mitzuzaehlen, ist er ohne Warten gruen, auch wenn daneben andere Verbrauchsbelege stehen", async (t) => {
-  const gespraech = { ...GESPRAECH_61_S, gebucht: 2 };
+const ZU_HOCH = "call_zu_hoch";
+const DOPPELT = "call_doppelt";
+const VON_FRUEHER = "call_von_frueher";
+const FRUEHER_OHNE_ZEILE = "call_frueher_ohne_zeile";
+
+const ABWEICHUNGEN = [
+  { lage: "für 61 Sekunden ist 1 Minute gebucht", kunde: AUSGEHEND, anruf: anrufVon(AUSGEHEND), gebucht: 1, erwartet: 2, unterschied: -1 },
+  { lage: "beim selben Kunden sind für 61 Sekunden 3 Minuten gebucht", kunde: AUSGEHEND, anruf: ZU_HOCH, gebucht: 3, erwartet: 2, unterschied: 1 },
+  { lage: "der Beleg zu einem ausgehenden Gespräch fehlt", kunde: ZWEITER_AUSGEHENDER, anruf: anrufVon(ZWEITER_AUSGEHENDER), gebucht: 0, erwartet: 2, unterschied: -2 },
+  { lage: "der Beleg zu einem eingehenden Gespräch fehlt", kunde: EINGEHEND, anruf: anrufVon(EINGEHEND), gebucht: 0, erwartet: 2, unterschied: -2 },
+  { lage: "ein Gespräch ist doppelt gebucht", kunde: ZWEITER_AUSGEHENDER, anruf: DOPPELT, gebucht: 4, erwartet: 2, unterschied: 2 },
+  { lage: "ein nie abgehobener Anruf ist gebucht", kunde: DRITTER_AUSGEHENDER, anruf: anrufVon(DRITTER_AUSGEHENDER), gebucht: 1, erwartet: 0, unterschied: 1 },
+  { lage: "zu einem Beleg gibt es keinen Anruf", kunde: DRITTER_AUSGEHENDER, anruf: UNBEKANNTER_ANRUF, gebucht: 4, erwartet: 0, unterschied: 4 },
+  { lage: "der Anruf zu einem Beleg gehört einem anderen Kunden", kunde: DRITTER_AUSGEHENDER, anruf: anrufVon(ZWEITER_AUSGEHENDER), gebucht: 4, erwartet: 0, unterschied: 4 },
+];
+
+const schluessel = ({ kunde, anruf }) => `Kunde ${kunde}, ${anruf}`;
+
+test("Lastlauf aufräumen: Passen gebuchte Minuten nicht zum Gespräch, ist er rot und nennt je Anruf Kunde, gebuchte und erwartete Minuten und den Unterschied", async (t) => {
   const lauf = await laufeAufraeumen(t, {
-    anrufe: { [AUSGEHEND]: gespraech, [EINGEHEND]: gespraech },
-    belege: [
-      { kunde: AUSGEHEND, anruf: anrufVon(AUSGEHEND), id: "ue_ki", art: "ai_token", minuten: 900 },
+    kunden: [EINGEHEND, AUSGEHEND, ZWEITER_AUSGEHENDER, DRITTER_AUSGEHENDER],
+    anrufe: {
+      [EINGEHEND]: GESPRAECH_61_S,
+      [AUSGEHEND]: { ...GESPRAECH_61_S, gebucht: 1 },
+      [ZWEITER_AUSGEHENDER]: GESPRAECH_61_S,
+      [DRITTER_AUSGEHENDER]: { status: "failed", dauerS: 61, gebucht: 1 },
+    },
+    weitere: [
+      { kunde: AUSGEHEND, id: ZU_HOCH, ...GESPRAECH_61_S, gebucht: 3 },
+      { kunde: ZWEITER_AUSGEHENDER, id: DOPPELT, ...GESPRAECH_61_S, gebucht: 2 },
+      { kunde: AUSGEHEND, id: VON_FRUEHER, vorMinuten: 5, ...GESPRAECH_61_S, gebucht: 7 },
     ],
+    belege: [
+      { kunde: ZWEITER_AUSGEHENDER, anruf: DOPPELT, id: "ue_doppelt", minuten: 2 },
+      { kunde: DRITTER_AUSGEHENDER, anruf: UNBEKANNTER_ANRUF, minuten: 4 },
+      { kunde: DRITTER_AUSGEHENDER, anruf: anrufVon(ZWEITER_AUSGEHENDER), id: "ue_vertauscht", minuten: 4 },
+      { kunde: AUSGEHEND, anruf: FRUEHER_OHNE_ZEILE, minuten: 9, vorMinuten: 5 },
+    ],
+  });
+  if (!lauf) return;
+  const genannt = abweichungenIn(lauf, einzigerGrund(lauf));
+
+  for (const { lage, ...abweichung } of ABWEICHUNGEN)
+    await t.test(lage, () => {
+      const { gebucht, erwartet, unterschied } = abweichung;
+      assert.deepEqual(
+        genannt.filter((eintrag) => schluessel(eintrag) === schluessel(abweichung)),
+        [{ ...abweichung, gebucht: [gebucht], erwartet: [erwartet], unterschied: [unterschied] }],
+      );
+    });
+  await t.test("Anrufe und Belege aus früheren Läufen nennt er nicht", () => {
+    assert.deepEqual(genannt.map(schluessel).toSorted(), ABWEICHUNGEN.map(schluessel).toSorted());
+  });
+});
+
+test("Lastlauf aufräumen: Stimmen alle gebuchten Minuten, ist er ohne Warten grün: 61 Sekunden ab dem Abheben sind 2 Minuten, mit Minutenfaktor 3 sind es 6", async (t) => {
+  const lauf = await laufeAufraeumen(t, {
+    anrufe: {
+      [EINGEHEND]: { ...GESPRAECH_61_S, gebucht: 2 },
+      [AUSGEHEND]: { ...GESPRAECH_61_S, gebucht: 2 },
+      [ZWEITER_AUSGEHENDER]: { ...GESPRAECH_61_S, minutenfaktor: 3, gebucht: 6 },
+    },
+    weitere: [{ kunde: AUSGEHEND, id: "call_begann_vor_dem_lauf", vorMinuten: 5, ...GESPRAECH_61_S, klingeltS: FUENF_MINUTEN_S, gebucht: 2 }],
+    belege: [{ kunde: AUSGEHEND, anruf: anrufVon(AUSGEHEND), id: "ue_ki", art: "ai_token", minuten: 900 }],
   });
   if (!lauf) return;
   istGruen(lauf);
   assert.equal(lauf.gewartetMin, 0);
 });
 
-test("Lastlauf aufraeumen: sind fuer 61 Sekunden mit Minutenfaktor 3 genau 6 Minuten gebucht, ist er gruen", async (t) => {
-  const lauf = await laufeAufraeumen(t, {
-    anrufe: { [AUSGEHEND]: { ...GESPRAECH_61_S, minutenfaktor: 3, gebucht: 6 } },
-  });
-  if (!lauf) return;
-  istGruen(lauf);
-});
-
-const anrufDes = (kunde, eigenes) => ({ anrufe: { [kunde]: eigenes } });
-const ABWEICHUNGEN = [
-  [
-    "fuer 61 Sekunden ist nur 1 Minute gebucht",
-    anrufDes(AUSGEHEND, { ...GESPRAECH_61_S, gebucht: 1 }),
-    { kunde: AUSGEHEND, gebucht: 1, erwartet: 2, unterschied: -1 },
-  ],
-  [
-    "fuer 61 Sekunden sind 3 Minuten gebucht",
-    anrufDes(AUSGEHEND, { ...GESPRAECH_61_S, gebucht: 3 }),
-    { kunde: AUSGEHEND, gebucht: 3, erwartet: 2, unterschied: 1 },
-  ],
-  [
-    "zu einem abgehobenen ausgehenden Anruf fehlt der Beleg",
-    anrufDes(AUSGEHEND, GESPRAECH_61_S),
-    { kunde: AUSGEHEND, gebucht: 0, erwartet: 2, unterschied: -2 },
-  ],
-  [
-    "zu einem abgehobenen eingehenden Anruf fehlt der Beleg",
-    anrufDes(EINGEHEND, GESPRAECH_61_S),
-    { kunde: EINGEHEND, gebucht: 0, erwartet: 2, unterschied: -2 },
-  ],
-  [
-    "ein nie abgehobener Anruf hat einen Beleg",
-    anrufDes(AUSGEHEND, { status: "failed", dauerS: 61, gebucht: 1 }),
-    { kunde: AUSGEHEND, gebucht: 1, erwartet: 0, unterschied: 1 },
-  ],
-  [
-    "zu einem Beleg gibt es keinen Anruf",
-    { belege: [{ kunde: AUSGEHEND, anruf: UNBEKANNTER_ANRUF, minuten: 4 }] },
-    { kunde: AUSGEHEND, gebucht: 4, erwartet: 0, unterschied: 4 },
-  ],
-  [
-    "der Anruf zu einem Beleg gehoert einem anderen Kunden",
-    {
-      belege: [
-        { kunde: AUSGEHEND, anruf: anrufVon(ZWEITER_AUSGEHENDER), id: "ue_vertauscht", minuten: 4 },
-      ],
-    },
-    { kunde: AUSGEHEND, gebucht: 4, erwartet: 0, unterschied: 4 },
-  ],
-];
-
-for (const [name, fall, abweichung] of ABWEICHUNGEN) {
-  test(`Lastlauf aufraeumen: passen die gebuchten Minuten nicht zum Gespraech, ist er rot und nennt Kunde, gebuchte und erwartete Minuten und den Unterschied: ${name}`, async (t) => {
-    const lauf = await laufeAufraeumen(t, fall);
-    if (!lauf) return;
-    nenntDieAbweichung(lauf, einzigerGrund(lauf), abweichung);
-  });
-}
-
-test("Lastlauf aufraeumen: ist ein Gespraech doppelt gebucht, ist er rot und nennt den Kunden und den Unterschied", async (t) => {
-  const lauf = await laufeAufraeumen(t, {
-    ...anrufDes(AUSGEHEND, { ...GESPRAECH_61_S, gebucht: 2 }),
-    belege: [{ kunde: AUSGEHEND, anruf: anrufVon(AUSGEHEND), id: "ue_doppelt", minuten: 2 }],
-  });
-  if (!lauf) return;
-  const grund = einzigerGrund(lauf);
-  assert.ok(grund.includes(lauf.emails.get(AUSGEHEND)), grund);
-  assert.deepEqual(alleWerte(grund, "unterschied"), [2], grund);
-});
-
-test("Lastlauf aufraeumen: ist bei einem Kunden ein Anruf eine Minute zu hoch und einer eine Minute zu niedrig gebucht, ist er rot und nennt beide Unterschiede", async (t) => {
-  const lauf = await laufeAufraeumen(t, {
-    ...anrufDes(AUSGEHEND, { ...GESPRAECH_61_S, gebucht: 3 }),
-    weitere: [{ kunde: AUSGEHEND, id: "call_zu_niedrig", ...GESPRAECH_61_S, gebucht: 1 }],
-  });
-  if (!lauf) return;
-  const { gruen, gruende } = urteilVon(lauf);
-  const text = gruende.join(" | ");
-  assert.equal(gruen, false);
-  assert.ok(text.includes(lauf.emails.get(AUSGEHEND)), text);
-  assert.deepEqual(
-    alleWerte(text, "unterschied").toSorted((links, rechts) => links - rechts),
-    [-1, 1],
-    text,
-  );
-});
-
-test("Lastlauf aufraeumen: Belege aus frueheren Laeufen desselben Kunden zaehlen nicht mit, auch wenn es ihren Anruf nicht mehr gibt", async (t) => {
-  const lauf = await laufeAufraeumen(t, {
-    ...anrufDes(AUSGEHEND, { ...GESPRAECH_61_S, gebucht: 1 }),
-    weitere: [
-      { kunde: AUSGEHEND, id: "call_von_frueher", vorMinuten: 5, ...GESPRAECH_61_S, gebucht: 7 },
-    ],
-    belege: [{ kunde: AUSGEHEND, anruf: UNBEKANNTER_ANRUF, minuten: 9, vorMinuten: 5 }],
-  });
-  if (!lauf) return;
-  nenntDieAbweichung(lauf, einzigerGrund(lauf), {
-    kunde: AUSGEHEND,
-    gebucht: 1,
-    erwartet: 2,
-    unterschied: -1,
-  });
-});
-
-test("Lastlauf aufraeumen: begann ein Anruf vor dem Lauf und wurde erst danach abgehoben, gilt sein richtiger Beleg nicht als Beleg ohne Anruf", async (t) => {
-  const lauf = await laufeAufraeumen(t, {
-    weitere: [
-      {
-        kunde: AUSGEHEND,
-        id: "call_von_frueher",
-        vorMinuten: 5,
-        ...GESPRAECH_61_S,
-        klingeltS: FUENF_MINUTEN_S,
-        gebucht: 2,
-      },
-    ],
-  });
-  if (!lauf) return;
-  istGruen(lauf);
-});
-
-test("Lastlauf aufraeumen: kommt der fehlende Beleg erst waehrend der Nachschau, wartet er darauf, wird gruen und hoert dann auf", async (t) => {
+test("Lastlauf aufräumen: Kommt der fehlende Beleg erst während der Nachschau, wartet er darauf, wird grün und hört dann auf", async (t) => {
   const minute = 12;
   const lauf = await laufeAufraeumen(t, {
-    ...anrufDes(AUSGEHEND, { ...GESPRAECH_61_S, nachgebucht: 2 }),
+    anrufe: { [AUSGEHEND]: { ...GESPRAECH_61_S, nachgebucht: 2 } },
     belegNachMin: { [anrufVon(AUSGEHEND)]: minute },
   });
   if (!lauf) return;
@@ -193,7 +131,7 @@ test("Lastlauf aufraeumen: kommt der fehlende Beleg erst waehrend der Nachschau,
   );
 });
 
-test("Lastlauf aufraeumen: treffen mehrere Maengel zugleich zu, nennt das Urteil jeden mit seinem Anruf oder Kunden", async (t) => {
+test("Lastlauf aufräumen: Läuft ein Anruf noch, fehlt ein Ergebnis, ist ein Leitungsplatz belegt, stimmen Minuten nicht und scheiterte kein Auflegebefehl, nennt das Urteil alle fünf Mängel", async (t) => {
   const lauf = await laufeAufraeumen(t, {
     kunden: [EINGEHEND, AUSGEHEND, ZWEITER_AUSGEHENDER, DRITTER_AUSGEHENDER],
     gescheiterteAuflegebefehle: 0,
@@ -208,19 +146,12 @@ test("Lastlauf aufraeumen: treffen mehrere Maengel zugleich zu, nennt das Urteil
   const { gruen, gruende } = urteilVon(lauf);
   assert.equal(gruen, false);
   assert.equal(gruende.length, 5, gruende.join(" | "));
-  for (const kunde of [EINGEHEND, AUSGEHEND, ZWEITER_AUSGEHENDER]) {
-    const id = anrufVon(kunde);
-    nenntGenauDieAnrufe(gruende.find((grund) => grund.includes(id)) ?? "", [id]);
-  }
-  const email = lauf.emails.get(DRITTER_AUSGEHENDER);
-  nenntDieAbweichung(lauf, gruende.find((grund) => grund.includes(email)) ?? "", {
-    kunde: DRITTER_AUSGEHENDER,
-    gebucht: 1,
-    erwartet: 2,
-    unterschied: -1,
-  });
-  assert.ok(
-    gruende.some((grund) => /aufleg/i.test(grund)),
-    gruende.join(" | "),
-  );
+  const grundMit = (angabe) => gruende.find((grund) => grund.includes(angabe)) ?? "";
+  nenntGenauDieAnrufe(grundMit("call_ausfall_0"), ["call_ausfall_0"]);
+  nenntGenauDieAnrufe(grundMit("call_ausfall_1"), ["call_ausfall_1"]);
+  nenntGenauDieAnrufe(grundMit("call_ausfall_2"), ["call_ausfall_2"]);
+  assert.deepEqual(abweichungenIn(lauf, grundMit("call_ausfall_3")), [
+    { kunde: DRITTER_AUSGEHENDER, anruf: "call_ausfall_3", gebucht: [1], erwartet: [2], unterschied: [-1] },
+  ]);
+  assert.match(gruende.join(" | "), /aufleg/i);
 });

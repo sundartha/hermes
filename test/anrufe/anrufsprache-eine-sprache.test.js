@@ -34,6 +34,11 @@ for (const { language, gespraech, begruessung } of FAELLE)
     assert.deepEqual({ gespraech: providerLanguage, begruessung: texte }, { gespraech, begruessung });
   });
 
+for (const language of ["de", "en", "fr", "es", undefined])
+  test(`Anrufsprache ${language ?? "nicht gewählt"}: Der Agent spricht mit der einen Hermes-Stimme`, () => {
+    assert.equal(callLocaleOf({ call: { language } }).voiceId, "cqPdIo76zSHFDcSZpFov");
+  });
+
 test("Ein Anruf auf Japanisch an eine deutsche Nummer: Der Agent spricht Japanisch, der KI-Hinweis kommt auf Englisch und nennt den Auftraggeber", { timeout: ZEITGRENZE_MS }, async (t) => {
   const mandanten = vorspannMandanten({ kennung: "eine_sprache", anzahl: 1, angaben: { ownerName: AUFTRAGGEBER } });
   const srv = await starteHermesAufTestdatenbank({ env: mandanten.env, seed: seedState(mandanten.saat) });

@@ -115,3 +115,11 @@ test("ElevenLabs-Plaetze aus der Einstellung: ELEVENLABS_PLAETZE=2 und Reserve 2
     assert.deepEqual(await elevenLabsBelegung(plaetze), { anbieter: "elevenlabs", belegt: 1, kapazitaet: 2 });
   });
 });
+
+test("Eingehende Anrufe, die nur Telnyx fuehrt, nehmen ausgehenden Anrufen keinen ElevenLabs-Platz weg", async () => {
+  await mitEinstellung({ plaetze: 1, reserve: 0 }, async () => {
+    const plaetze = makeLeitungsplaetze({ jetztMs: () => 0 });
+    await plaetze.belegenEingehend({ ...anruf("ein", 1), weg: "telnyx" });
+    assert.deepEqual(await ausgehendeEntscheidungen(plaetze, 1), [FREI]);
+  });
+});

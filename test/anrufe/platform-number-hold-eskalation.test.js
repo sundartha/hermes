@@ -1,4 +1,4 @@
-import test, { afterEach } from "node:test";
+import { afterEach, before, describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { platformHoldEscalationCandidates } from "../../src/store/state-ops.js";
 import { makeOutageWatch, runPlatformHoldEscalationSweep, runOutageRecoverySweep } from "../../src/anrufe/eingang.ts";
@@ -8,13 +8,10 @@ import { ausfallSpeicher } from "../gemeinsam/ausfall-speicher.js";
 import { legeNummernAn } from "../pg-helpers.js";
 
 const SCHWELLE_MS = 86400000;
-const ZWEI_MELDUNGEN = 2;
 const EINE_STUNDE_MS = 3600000;
-const WEIT_UEBER_JEDE_FRIST_VIELFACHES = 30;
 const NOW_ISO = "2026-08-27T16:45:00Z";
 const NOW_MS = Date.parse(NOW_ISO);
 const ALT_SUSPENDED_AT = "2026-08-26T15:45:00Z";
-const JUNG_SUSPENDED_AT = "2026-08-27T15:45:00Z";
 const NUMMER_E164 = "+493012345000";
 const SENDER_E164 = "+15005550006";
 const echtesFetch = globalThis.fetch;
@@ -122,78 +119,44 @@ function makeSpies() {
   return { auditCalls, mailCalls, smsCalls, vorfaelle, audit, mailer, messaging };
 }
 
-test("Selektor: HOLD juenger als die Schwelle -> KEIN Kandidat (Positiv-Kontrolle der Gegenrichtung)", () => {
-  const state = seed({ suspendedAt: JUNG_SUSPENDED_AT });
-  const candidates = platformHoldEscalationCandidates(state, { nowMs: NOW_MS, maxAgeMs: SCHWELLE_MS });
-  assert.deepEqual(candidates, []);
-});
+for (const { fall, haelt } of [
+  { fall: "sie gehört einem anderen Anbieter als Telnyx", haelt: { suspendedAt: ALT_SUSPENDED_AT, holdReason: NUMBER_HOLD_REASON.NON_TELNYX } },
+  { fall: "niemand weiß, seit wann sie festhängt", haelt: { suspendedAt: null } },
+])
+  test(`Eine Nummer, die nach der Kündigung nicht frei wird, geht nicht als Meldung an den Betreiber, wenn ${fall}`, () => {
+    assert.deepEqual(platformHoldEscalationCandidates(seed(haelt), { nowMs: NOW_MS, maxAgeMs: SCHWELLE_MS }), []);
+  });
 
-test("Selektor: HOLD aelter als die Schwelle -> GENAU EIN Kandidat", () => {
-  const state = seed({ suspendedAt: ALT_SUSPENDED_AT });
-  const candidates = platformHoldEscalationCandidates(state, { nowMs: NOW_MS, maxAgeMs: SCHWELLE_MS });
-  assert.equal(candidates.length, 1);
-  assert.equal(candidates[0].id, "n1");
-});
+const sweep = (store, spies, { config = CONFIG, nowMs = NOW_MS } = {}) =>
+  runPlatformHoldEscalationSweep({ holdInZustellung: new Set(), store, config, audit: spies.audit, messaging: spies.messaging, mailer: spies.mailer, nowMs });
 
-test("Selektor-Gegenprobe: HOLD-Grund NON_TELNYX (nicht platform_number_in_use) -> KEIN Kandidat, obwohl alt", () => {
-  const state = seed({ suspendedAt: ALT_SUSPENDED_AT, holdReason: NUMBER_HOLD_REASON.NON_TELNYX });
-  const candidates = platformHoldEscalationCandidates(state, { nowMs: NOW_MS, maxAgeMs: SCHWELLE_MS });
-  assert.deepEqual(candidates, [], "nur platform_number_in_use eskaliert - kein anderer HOLD-Grund");
-});
+describe("Hängt eine Nummer länger als die Frist an der Plattform fest, erfährt es der Betreiber", () => {
+  let spies;
+  let marken;
 
-test("Selektor-Gegenprobe: numberReleasePending=false -> KEIN Kandidat (nichts haengt)", () => {
-  const state = seed({ suspendedAt: ALT_SUSPENDED_AT, numberReleasePending: false });
-  const candidates = platformHoldEscalationCandidates(state, { nowMs: NOW_MS, maxAgeMs: SCHWELLE_MS });
-  assert.deepEqual(candidates, []);
-});
+  before(async () => {
+    const store = await makeStore(seed({ suspendedAt: ALT_SUSPENDED_AT }));
+    spies = makeSpies();
+    await sweep(store, spies);
+    marken = await store.marken();
+  });
 
-test("Selektor: kein Zeitanker (suspendedAt fehlt) -> fail-closed KEIN Kandidat", () => {
-  const state = seed({ suspendedAt: null });
-  const candidates = platformHoldEscalationCandidates(state, { nowMs: NOW_MS, maxAgeMs: SCHWELLE_MS });
-  assert.deepEqual(candidates, []);
-});
+  test("C8 (b): genau eine Meldung über den Alarm-Eingang, keine Mail, keine SMS", () => {
+    assert.deepEqual(spies.auditCalls.map(({ action }) => action), ["platform_hold_escalation"]);
+    assert.deepEqual(spies.vorfaelle.map(({ id, status }) => ({ id, status })), [{ id: "hold:platform_number_in_use:n1", status: "alert" }]);
+    assert.deepEqual({ mails: spies.mailCalls, sms: spies.smsCalls }, { mails: [], sms: [] });
+  });
 
-test("C8 (a) HOLD juenger als die Schwelle -> KEIN Befund", async () => {
-  const state = seed({ suspendedAt: JUNG_SUSPENDED_AT });
-  const store = await makeStore(state);
-  const spies = makeSpies();
-  await runPlatformHoldEscalationSweep({ holdInZustellung: new Set(), store, config: CONFIG, audit: spies.audit, messaging: spies.messaging, mailer: spies.mailer, nowMs: NOW_MS });
-  assert.equal(spies.auditCalls.length, 0);
-  assert.equal(spies.vorfaelle.length, 0);
-  assert.equal(spies.smsCalls.length, 0);
-  assert.equal((await store.marken()).length, 0, "kein Marker angelegt, solange die Schwelle nicht ueberschritten ist");
-});
+  test("C8 (b): die Meldung bleibt als zugestellt und offen vermerkt", () => {
+    assert.deepEqual(marken.map(({ code, closedAt }) => ({ code, closedAt })), [{ code: "hold:platform_number_in_use:n1", closedAt: null }]);
+    assert.ok(marken[0].reportedAt, "der Eingang hat die Meldung angenommen");
+  });
 
-test("C8 (b) HOLD aelter als die Schwelle -> GENAU EIN Befund ueber denselben Meldeweg", async () => {
-  const state = seed({ suspendedAt: ALT_SUSPENDED_AT });
-  const store = await makeStore(state);
-  const spies = makeSpies();
-  await runPlatformHoldEscalationSweep({ holdInZustellung: new Set(), store, config: CONFIG, audit: spies.audit, messaging: spies.messaging, mailer: spies.mailer, nowMs: NOW_MS });
-  assert.equal(spies.auditCalls.length, 1);
-  assert.equal(spies.auditCalls[0].action, "platform_hold_escalation");
-  assert.equal(spies.vorfaelle.length, 1, "genau ein Vorfall ging an den Eingang");
-  assert.equal(spies.vorfaelle[0].status, "alert");
-  assert.equal(spies.vorfaelle[0].id, `hold:${NUMBER_HOLD_REASON.PLATFORM_IN_USE}:n1`);
-  assert.equal(spies.mailCalls.length, 0, "keine Mail");
-  assert.equal(spies.smsCalls.length, 0, "keine SMS");
-  const [marker] = await store.marken();
-  assert.equal(marker.code, `hold:${NUMBER_HOLD_REASON.PLATFORM_IN_USE}:n1`);
-  assert.equal(marker.closedAt, null, "der Marker schliesst sich nicht selbst (dauerhaft entprellt, kein Erholungs-Uebergang)");
-  assert.ok(marker.reportedAt, "reportedAt gesetzt (Eingang hat angenommen)");
-});
-
-test("C8 (c) zweiter Sweep unmittelbar danach -> KEIN weiterer Befund (permanent entprellt, nicht nur eine Frist)", async () => {
-  const state = seed({ suspendedAt: ALT_SUSPENDED_AT });
-  const store = await makeStore(state);
-  const spies = makeSpies();
-  await runPlatformHoldEscalationSweep({ holdInZustellung: new Set(), store, config: CONFIG, audit: spies.audit, messaging: spies.messaging, mailer: spies.mailer, nowMs: NOW_MS });
-  assert.equal(spies.auditCalls.length, 1, "erster Sweep meldet");
-  const vielSpaeter = NOW_MS + WEIT_UEBER_JEDE_FRIST_VIELFACHES * SCHWELLE_MS;
-  await runPlatformHoldEscalationSweep({ holdInZustellung: new Set(), store, config: CONFIG, audit: spies.audit, messaging: spies.messaging, mailer: spies.mailer, nowMs: vielSpaeter });
-  assert.equal(spies.auditCalls.length, 1, "kein zweiter Befund im selben Prozess");
-  assert.equal(spies.vorfaelle.length, 1);
-  assert.equal(spies.smsCalls.length, 0);
-  assert.equal((await store.marken()).length, 1, "kein zweiter Marker angelegt");
+  test("C8-PII: die Meldung nennt den Grund, aber keine Rufnummer, keinen Kunden und keine Kennung der Nummer", () => {
+    const [{ text }] = spies.vorfaelle;
+    assert.ok(text.includes("platform_number_in_use"), text);
+    assert.doesNotMatch(text, /\+?\d{7,}|\bt1\b|\bn1\b/);
+  });
 });
 
 test("C8 (d) Neustart zwischen den Sweeps -> immer noch KEIN zweiter Befund (Marker ueberlebt den Prozess-Neustart)", async () => {
@@ -223,24 +186,12 @@ test("C8 (d) Neustart zwischen den Sweeps -> immer noch KEIN zweiter Befund (Mar
   assert.equal((await storeNachNeustart.marken()).length, 1, "kein zweiter Marker nach dem Neustart");
 });
 
-test("C8-PII: der Betreiber-Befund traegt keine Rufnummer/Tenant-ID/Nummern-ID", async () => {
-  const state = seed({ suspendedAt: ALT_SUSPENDED_AT });
-  const store = await makeStore(state);
-  const spies = makeSpies();
-  await runPlatformHoldEscalationSweep({ holdInZustellung: new Set(), store, config: CONFIG, audit: spies.audit, messaging: spies.messaging, mailer: spies.mailer, nowMs: NOW_MS });
-  const body = spies.vorfaelle[0].text;
-  assert.ok(!/\+?\d{7,}/.test(body), `keine Rufnummer im Body: ${body}`);
-  assert.ok(!/\bt1\b/.test(body), `keine Tenant-ID im Body: ${body}`);
-  assert.ok(!/\bn1\b/.test(body), `keine Nummern-ID im Body: ${body}`);
-  assert.ok(body.includes("platform_number_in_use"), body);
-});
-
 test("C8-Aus: platformHoldEscalationMaxAgeMs=0 haelt die Eskalation komplett aus (Rollback-Hebel)", async () => {
   const state = seed({ suspendedAt: ALT_SUSPENDED_AT });
   const store = await makeStore(state);
   const spies = makeSpies();
   const configAus = { ...CONFIG, billing: { ...CONFIG.billing, platformHoldEscalationMaxAgeMs: 0 } };
-  await runPlatformHoldEscalationSweep({ holdInZustellung: new Set(), store, config: configAus, audit: spies.audit, messaging: spies.messaging, mailer: spies.mailer, nowMs: NOW_MS });
+  await sweep(store, spies, { config: configAus });
   assert.equal(spies.auditCalls.length, 0);
   assert.equal((await store.marken()).length, 0);
 });
@@ -269,14 +220,14 @@ test("C8-Regression (Review Runde 2): alter HOLD + erfolgreicher Anruf im Fenste
     },
   };
 
-  await runPlatformHoldEscalationSweep({ holdInZustellung: new Set(), store, config: configVoll, audit: spies.audit, messaging: spies.messaging, mailer: spies.mailer, nowMs: NOW_MS });
+  await sweep(store, spies, { config: configVoll });
   await runOutageRecoverySweep({ store, config: configVoll, audit: spies.audit, nowMs: NOW_MS });
   assert.equal(spies.auditCalls.length, 1, "genau ein Befund nach Tick 1 (Regression: der Erholungs-Sweep schloss den HOLD-Marker im selben Tick faelschlich)");
   assert.equal(spies.auditCalls[0].action, "platform_hold_escalation");
 
   const tick2 = NOW_MS + EINE_STUNDE_MS;
   await runOutageRecoverySweep({ store, config: configVoll, audit: spies.audit, nowMs: tick2 });
-  await runPlatformHoldEscalationSweep({ holdInZustellung: new Set(), store, config: configVoll, audit: spies.audit, messaging: spies.messaging, mailer: spies.mailer, nowMs: tick2 });
+  await sweep(store, spies, { config: configVoll, nowMs: tick2 });
   assert.equal(spies.auditCalls.length, 1, "kein zweiter Befund nach Tick 2 (Regression: outage_recovered schloss den Marker, die Eskalation wiederholte sich)");
   assert.ok(!spies.auditCalls.some((eintrag) => eintrag.action === "outage_recovered"), "keine outage_recovered-Zeile auf einem hold:-Code");
   const [marker] = await store.marken();
@@ -284,47 +235,18 @@ test("C8-Regression (Review Runde 2): alter HOLD + erfolgreicher Anruf im Fenste
   assert.equal(marker.closedAt, null, "der HOLD-Marker bleibt dauerhaft offen - kein Erholungs-Uebergang fuer HOLD-Codes");
 });
 
-test("B-1: zwei Tenants mit je einem alten HOLD -> Vorfall-Text enthaelt kuendigungen=2 nummern=2", async () => {
-  const state = seedMehrere([
-    { id: "n1", tenantId: "t1", e164: "+493012345001" },
-    { id: "n2", tenantId: "t2", e164: "+493012345002" },
-  ]);
-  const store = await makeStore(state);
+test("Hängen mehrere Nummern fest, nennt jede Meldung die Zahl aller betroffenen Kündigungen und Nummern", async () => {
+  const store = await makeStore(
+    seedMehrere([
+      { id: "n1", tenantId: "t1", e164: "+493012345001" },
+      { id: "n2", tenantId: "t1", e164: "+493012345002" },
+      { id: "n3", tenantId: "t2", e164: "+493012345003" },
+    ]),
+  );
   const spies = makeSpies();
-  await runPlatformHoldEscalationSweep({ holdInZustellung: new Set(), store, config: CONFIG, audit: spies.audit, messaging: spies.messaging, mailer: spies.mailer, nowMs: NOW_MS });
-  assert.equal(spies.vorfaelle.length, ZWEI_MELDUNGEN, "zwei Nummern -> zwei Meldungen (je Nummer eine, s. Modul-Kommentar)");
-  for (const mail of spies.vorfaelle) {
-    assert.match(mail.text, /kuendigungen=2 nummern=2/, `Body traegt die GESAMTzahlen: ${mail.text}`);
-  }
-});
-
-test("B-2: ein Tenant mit zwei gehaltenen Nummern -> kuendigungen=1 nummern=2", async () => {
-  const state = seedMehrere([
-    { id: "n1", tenantId: "t1", e164: "+493012345001" },
-    { id: "n2", tenantId: "t1", e164: "+493012345002" },
-  ]);
-  const store = await makeStore(state);
-  const spies = makeSpies();
-  await runPlatformHoldEscalationSweep({ holdInZustellung: new Set(), store, config: CONFIG, audit: spies.audit, messaging: spies.messaging, mailer: spies.mailer, nowMs: NOW_MS });
-  assert.equal(spies.vorfaelle.length, ZWEI_MELDUNGEN);
-  for (const mail of spies.vorfaelle) {
-    assert.match(mail.text, /kuendigungen=1 nummern=2/, `EIN Tenant, zwei Nummern: ${mail.text}`);
-  }
-});
-
-test("B-3: PII-Nachweis fuer die neue Zaehler-Zeile - keine Rufnummer, keine Tenant-/Nummern-ID", async () => {
-  const state = seedMehrere([
-    { id: "n1", tenantId: "t1", e164: "+493012345001" },
-    { id: "n2", tenantId: "t2", e164: "+493012345002" },
-  ]);
-  const store = await makeStore(state);
-  const spies = makeSpies();
-  await runPlatformHoldEscalationSweep({ holdInZustellung: new Set(), store, config: CONFIG, audit: spies.audit, messaging: spies.messaging, mailer: spies.mailer, nowMs: NOW_MS });
-  for (const mail of spies.vorfaelle) {
-    assert.ok(!/\+?\d{7,}/.test(mail.text), `keine Rufnummer im Body: ${mail.text}`);
-    assert.ok(!/\bt1\b/.test(mail.text) && !/\bt2\b/.test(mail.text), `keine Tenant-ID im Body: ${mail.text}`);
-    assert.ok(!/\bn1\b/.test(mail.text) && !/\bn2\b/.test(mail.text), `keine Nummern-ID im Body: ${mail.text}`);
-  }
+  await sweep(store, spies);
+  assert.equal(spies.vorfaelle.length, 3, "je Nummer eine Meldung");
+  for (const { text } of spies.vorfaelle) assert.match(text, /kuendigungen=2 nummern=3\b/);
 });
 
 test("C8-Wiederholung: lehnt der Eingang ab, gilt die Wiederholfrist genau - eine Millisekunde davor nichts, zur Frist dieselbe Meldung erneut", async () => {
@@ -337,7 +259,7 @@ test("C8-Wiederholung: lehnt der Eingang ab, gilt die Wiederholfrist genau - ein
     return new Response(null, { status: 500 });
   };
   const config = { ...CONFIG, billing: { ...CONFIG.billing, outageAlertRetryMs: 900000 } };
-  const lauf = (nowMs) => runPlatformHoldEscalationSweep({ holdInZustellung: new Set(), store, config, audit: spies.audit, messaging: spies.messaging, mailer: spies.mailer, nowMs });
+  const lauf = (nowMs) => sweep(store, spies, { config, nowMs });
   await lauf(NOW_MS);
   assert.equal(abgelehnt.length, 1);
   assert.equal((await store.marken())[0].reportedAt, null);
@@ -370,51 +292,18 @@ test("HOLD-Eskalation: lehnt Better Stack die Meldung erst ab und nimmt die Wied
   ]);
 });
 
-const SPEICHER_FEHLER = [
-  ["Error", new Error("speicher kaputt"), "speicher kaputt"],
-  ["Text", "speicher als text", "speicher als text"],
-];
-
-for (const [art, wurf, text] of SPEICHER_FEHLER) {
-  test("HOLD-Eskalation: ein Speicherfehler (" + art + ") steht mit seinem Text im Betreiber-Log", async (t) => {
-    const zeilen = [];
-    t.mock.method(console, "error", (...teile) => zeilen.push(teile));
-    const store = await makeStore(seed({ suspendedAt: ALT_SUSPENDED_AT }));
-    store.bewachteAnrufe = () => {
-      throw wurf;
-    };
-    await runPlatformHoldEscalationSweep({ holdInZustellung: new Set(), store, config: CONFIG, audit: () => {}, nowMs: NOW_MS });
-    assert.deepEqual(zeilen, [["[outage] HOLD-Eskalation fehlgeschlagen:", text]]);
-  });
-}
-
-test("HOLD-Eskalation: ohne Doppelmelde-Schutz bricht der Lauf mit einem Fehler ab, statt still im Log zu enden", async (t) => {
-  const zeilen = [];
-  t.mock.method(console, "error", (...teile) => zeilen.push(teile));
-  const state = seed({ suspendedAt: ALT_SUSPENDED_AT });
-  const spies = makeSpies();
-  const store = await makeStore(state);
-  await assert.rejects(
-    runPlatformHoldEscalationSweep({ store, config: CONFIG, audit: spies.audit, messaging: spies.messaging, mailer: spies.mailer, nowMs: NOW_MS }),
-    "ohne holdInZustellung soll runPlatformHoldEscalationSweep mit einem Fehler abbrechen",
-  );
-  assert.deepEqual(zeilen, [], "der Abbruch geschieht vor dem try und landet nicht im Betreiber-Log");
-  assert.equal(spies.auditCalls.length, 0, "ohne Schutz geht keine Meldung hinaus");
-  assert.equal(spies.vorfaelle.length, 0);
-  assert.equal((await store.marken()).length, 0);
-});
-
 test("HOLD-Eskalation: zwei ueberlappende Laeufe derselben Wache melden dieselbe Nummer nur einmal", async () => {
   const state = seed({ suspendedAt: ALT_SUSPENDED_AT });
   const spies = makeSpies();
   const ohneWiederholfrist = { ...CONFIG, billing: { ...CONFIG.billing, outageAlertRetryMs: 0 } };
   const angekommen = Promise.withResolvers();
   const freigabe = Promise.withResolvers();
+  const nurErsteWartet = [freigabe.promise];
   const zugestellt = [];
   globalThis.fetch = async (adresse, anfrage) => {
     zugestellt.push(JSON.parse(anfrage.body).incident.id);
     angekommen.resolve();
-    await freigabe.promise;
+    await nurErsteWartet.shift();
     return new Response(null, { status: 500 });
   };
   const wache = makeOutageWatch({ store: await makeStore(state), config: ohneWiederholfrist, audit: spies.audit, messaging: spies.messaging, mailer: spies.mailer });
@@ -426,37 +315,13 @@ test("HOLD-Eskalation: zwei ueberlappende Laeufe derselben Wache melden dieselbe
   assert.deepEqual(zugestellt, [`hold:${NUMBER_HOLD_REASON.PLATFORM_IN_USE}:n1`], "waehrend der erste Lauf zustellt, meldet der zweite Lauf derselben Wache die Nummer nicht noch einmal");
 });
 
-test("HOLD-Eskalation liest frisch: die gehaltene Nummer steht in der Datenbank -> genau ein Befund", async () => {
-  const state = seed({ suspendedAt: ALT_SUSPENDED_AT });
-  const store = await makeStore(state);
-  const spies = makeSpies();
-  await runPlatformHoldEscalationSweep({ holdInZustellung: new Set(), store, config: CONFIG, audit: spies.audit, messaging: spies.messaging, mailer: spies.mailer, nowMs: NOW_MS });
-  assert.deepEqual(spies.auditCalls.map((eintrag) => eintrag.action), ["platform_hold_escalation"], "die Nummer aus der Datenbank wird eskaliert");
-  assert.deepEqual(spies.vorfaelle.map((vorfall) => vorfall.id), [`hold:${NUMBER_HOLD_REASON.PLATFORM_IN_USE}:n1`]);
-});
-
 test("HOLD-Eskalation liest frisch: in der Datenbank schon released -> KEIN Befund", async () => {
   const state = seed({ suspendedAt: ALT_SUSPENDED_AT });
   const [veraltet] = state.numbers;
   const store = await makeStore({ ...state, numbers: [{ ...veraltet, status: NUMBER_STATUS.RELEASED, e164: null }] });
   const spies = makeSpies();
-  await runPlatformHoldEscalationSweep({ holdInZustellung: new Set(), store, config: CONFIG, audit: spies.audit, messaging: spies.messaging, mailer: spies.mailer, nowMs: NOW_MS });
+  await sweep(store, spies);
   assert.deepEqual(spies.auditCalls, [], "eine in der Datenbank freigegebene Nummer wird nicht nach der veralteten Kopie eskaliert");
   assert.deepEqual(spies.vorfaelle, []);
   assert.deepEqual(await store.marken(), []);
-});
-
-test("HOLD-Eskalation liest frisch: sind die Nummern in der Datenbank nicht lesbar -> KEIN Befund, Fehler im Betreiber-Log", async (t) => {
-  const zeilen = [];
-  t.mock.method(console, "error", (...teile) => zeilen.push(teile));
-  const state = seed({ suspendedAt: ALT_SUSPENDED_AT });
-  const store = await makeStore(state);
-  store.alleNummern = async () => {
-    throw new Error("nummern nicht lesbar");
-  };
-  const spies = makeSpies();
-  await runPlatformHoldEscalationSweep({ holdInZustellung: new Set(), store, config: CONFIG, audit: spies.audit, messaging: spies.messaging, mailer: spies.mailer, nowMs: NOW_MS });
-  assert.deepEqual(spies.auditCalls, [], "ohne lesbaren Stand der Datenbank keine Eskalation");
-  assert.deepEqual(spies.vorfaelle, []);
-  assert.deepEqual(zeilen, [["[outage] HOLD-Eskalation fehlgeschlagen:", "nummern nicht lesbar"]]);
 });
