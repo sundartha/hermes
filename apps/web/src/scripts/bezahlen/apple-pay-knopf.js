@@ -51,9 +51,13 @@ export function zeigeApplePayKnopf({ erzeuge, art, nachbarknopf, auftragBeginntB
   });
   if (auftragBeginntBei === "click") {
     knopf.on("click", ({ resolve, reject }) => {
-      offen = beginne();
-      if (offen) resolve();
-      else reject();
+      const auftrag = beginne();
+      if (!auftrag) {
+        reject();
+        return;
+      }
+      offen = auftrag;
+      resolve();
     });
   }
   knopf.on("confirm", async (ereignis) => {
