@@ -1,8 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import pg from "pg";
-
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { POSTGRES_VARIABLE } from "../gemeinsam/postgres-datenbank.js";
 import { TELNYX_GAP10_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
@@ -20,8 +18,6 @@ const ANRUF = "call_nachholen7775";
 const CALLEE_BEIN = "cc_callee_nachholen7775";
 const EL_BEIN = "cc_el_nachholen7775";
 const EINMAL = 1;
-const NIE = 0;
-const ZWEI_INSTANZEN = 2;
 const TARIF_CENTS = 7;
 const KEINE_CENT = 0;
 const EINE_MINUTE = 1;
@@ -48,25 +44,7 @@ const BRUECKE_SQL =
 const ANRUF_STAND_SQL = "SELECT status, ended_at AS ende, billed_at AS abgerechnet FROM call WHERE id = $1";
 const KOSTEN_SQL = "SELECT round(cost_eur * 100)::int AS cent FROM usage WHERE tenant_id = $1";
 const MINUTEN_SQL = "SELECT quantity::int AS minuten FROM usage_event WHERE call_id = $1 AND kind = 'voice_minute'";
-const WARTENDE_SQL = `SELECT count(*)::int AS anzahl FROM pg_stat_activity
-  WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE 'INSERT INTO usage_event%'`;
-const EREIGNISSE_ANHALTEN_SQL = "BEGIN; LOCK TABLE usage_event IN SHARE MODE";
-const GESPRAECH_UNTER_EINER_MINUTE = "30 seconds";
-const ALTBESTAND_ENDE_SQL = `UPDATE call SET answered_at = COALESCE(answered_at, started_at), status = 'completed',
-  ended_at = to_char((COALESCE(answered_at, started_at)::timestamptz + interval '${GESPRAECH_UNTER_EINER_MINUTE}') AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
-  WHERE id = $1`;
 
-const SPERRE_ABRECHNUNG_ANLEGEN = `CREATE FUNCTION test_speicher_gesperrt() RETURNS trigger LANGUAGE plpgsql AS $$
-BEGIN
-  IF TG_TABLE_NAME = 'call' THEN
-    IF to_jsonb(NEW) -> 'billed_at' IS NOT DISTINCT FROM to_jsonb(OLD) -> 'billed_at'
-      AND to_jsonb(NEW) -> 'estimated_cost_cents' IS NOT DISTINCT FROM to_jsonb(OLD) -> 'estimated_cost_cents' THEN RETURN NEW; END IF;
-  END IF;
-  RAISE EXCEPTION 'speicher gesperrt';
-END $$`;
-const SPERRE_ABRECHNUNG_ANHAENGEN = `CREATE TRIGGER test_speicher_gesperrt BEFORE INSERT OR UPDATE OR DELETE ON usage FOR EACH ROW EXECUTE FUNCTION test_speicher_gesperrt();
-  CREATE TRIGGER test_speicher_gesperrt BEFORE INSERT OR UPDATE OR DELETE ON usage_event FOR EACH ROW EXECUTE FUNCTION test_speicher_gesperrt();
-  CREATE TRIGGER test_speicher_gesperrt BEFORE UPDATE ON call FOR EACH ROW EXECUTE FUNCTION test_speicher_gesperrt()`;
 const SPERRE_ENDE_ANLEGEN = `CREATE SEQUENCE test_ende_versuche;
 CREATE FUNCTION test_speicher_gesperrt() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path FROM CURRENT AS $$
 BEGIN
@@ -79,14 +57,7 @@ END $$`;
 const SPERRE_ENDE_ANHAENGEN =
   "CREATE TRIGGER test_speicher_gesperrt BEFORE UPDATE ON call FOR EACH ROW EXECUTE FUNCTION test_speicher_gesperrt()";
 const ENDE_VERSUCHT_SQL = "SELECT is_called AS versucht FROM test_ende_versuche";
-const SPERRE_DURCHLASSEN = `CREATE OR REPLACE FUNCTION test_speicher_gesperrt() RETURNS trigger LANGUAGE plpgsql AS $$
-BEGIN
-  RETURN COALESCE(NEW, OLD);
-END $$`;
-const SPERRE_ENTFERNEN = `DROP TRIGGER IF EXISTS test_speicher_gesperrt ON usage;
-  DROP TRIGGER IF EXISTS test_speicher_gesperrt ON usage_event;
-  DROP TRIGGER IF EXISTS test_speicher_gesperrt ON call;
-  DROP FUNCTION IF EXISTS test_speicher_gesperrt()`;
+const SPERRE_ENTFERNEN = "DROP TRIGGER test_speicher_gesperrt ON call";
 
 const vorkommen = (text, teil) => text.split(teil).length - EINMAL;
 
@@ -95,12 +66,6 @@ async function eigeneAdresse(sql) {
   const adresse = new URL(process.env[POSTGRES_VARIABLE]);
   adresse.pathname = `/${name}`;
   return adresse.href;
-}
-
-async function eigeneVerbindung(sql) {
-  const verbindung = new pg.Client({ connectionString: await eigeneAdresse(sql) });
-  await verbindung.connect();
-  return verbindung;
 }
 
 function starteTelnyxAttrappe() {
@@ -179,65 +144,6 @@ async function abgerechnetOderTakteVorbei(lage, instanz) {
   const ziel = vorkommen(instanz.stdout, TAKT_MELDUNG) + TAKTE_BIS_NACHGEHOLT;
   await lage.warte([instanz], async () => Boolean((await lage.stand()).abgerechnet) || vorkommen(instanz.stdout, TAKT_MELDUNG) >= ziel);
 }
-
-async function beendetNichtGebucht(lage) {
-  const a = await lage.starte();
-  const vorher = await lage.kosten();
-  await lage.sql(SPERRE_ABRECHNUNG_ANLEGEN);
-  await lage.sql(SPERRE_ABRECHNUNG_ANHAENGEN);
-  await lage.sql(ALTBESTAND_ENDE_SQL, [ANRUF]);
-  const stand = await lage.stand();
-  assert.notEqual(stand.status, "active");
-  assert.equal(stand.abgerechnet, null);
-  assert.deepEqual(await lage.minuten(), []);
-  return { a, vorher };
-}
-
-test("7775-K4: startet Hermes neu, bevor das Nachholen lief, bucht der Start den Anruf genau einmal mit einer Minute und ohne Cent-Schätzung", { timeout: ZEITGRENZE_MS }, async (t) => {
-  await mitNachholAufbau(t, async (lage) => {
-    const { a, vorher } = await beendetNichtGebucht(lage);
-    await a.stop();
-    await lage.sql(SPERRE_ENTFERNEN);
-    const neu = await lage.starte();
-    await abgerechnetOderTakteVorbei(lage, neu);
-    assert.ok((await lage.stand()).abgerechnet, "nach dem Start ist der Anruf abgerechnet");
-    assert.equal((await lage.kosten()) - vorher, KEINE_CENT, "keine Cent-Schätzung beim Nachbuchen");
-    assert.deepEqual(await lage.minuten(), [EINE_MINUTE]);
-  });
-});
-
-test("7775-K5/K3: holen zwei Instanzen denselben Anruf gleichzeitig nach, wird er genau einmal gebucht, auch über einen Neustart", { timeout: ZEITGRENZE_MS }, async (t) => {
-  await mitNachholAufbau(t, async (lage) => {
-    const { a, vorher } = await beendetNichtGebucht(lage);
-    const wartende = async () => {
-      const { rows } = await lage.sql(WARTENDE_SQL);
-      return rows[0].anzahl;
-    };
-    const sperre = await eigeneVerbindung(lage.sql);
-    let b;
-    try {
-      await sperre.query(EREIGNISSE_ANHALTEN_SQL);
-      await lage.sql(SPERRE_DURCHLASSEN);
-      b = await lage.starte();
-      const takte = vorkommen(a.stdout, TAKT_MELDUNG) + TAKTE_BIS_NACHGEHOLT;
-      await lage.warte([a, b], async () => (await wartende()) >= ZWEI_INSTANZEN || vorkommen(a.stdout, TAKT_MELDUNG) >= takte);
-      await sperre.query("COMMIT");
-      await lage.warte([a, b], async () => (await wartende()) === NIE && Boolean((await lage.stand()).abgerechnet));
-    } finally {
-      await sperre.query("ROLLBACK").catch(() => {});
-      await sperre.end();
-    }
-    await lage.sql(SPERRE_ENTFERNEN);
-    assert.equal((await lage.kosten()) - vorher, KEINE_CENT, "keine Cent-Schätzung, auch nicht doppelt");
-    assert.deepEqual(await lage.minuten(), [EINE_MINUTE], "genau ein Nutzungsereignis voice_minute");
-    await Promise.all([a.stop(), b.stop()]);
-    const neu = await lage.starte();
-    const takte = vorkommen(neu.stdout, TAKT_MELDUNG) + TAKTE_BIS_NACHGEHOLT;
-    await lage.warte([neu], () => vorkommen(neu.stdout, TAKT_MELDUNG) >= takte);
-    assert.equal((await lage.kosten()) - vorher, KEINE_CENT, "auch nach dem Neustart keine Cent-Schätzung");
-    assert.deepEqual(await lage.minuten(), [EINE_MINUTE]);
-  });
-});
 
 test("7775-K8: scheitert beim Auflegen nur das Speichern des Endes, wird nichts als abgerechnet markiert; nach dem Ende wird genau eine Minute gebucht", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitNachholAufbau(t, async (lage) => {

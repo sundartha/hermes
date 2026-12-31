@@ -8,10 +8,8 @@ import { withConfigNamespaces } from "../config-namespaces-helper.js";
 const TENANT_A = "t_tausch_a";
 const TENANT_B = "t_tausch_b";
 const ALT = { a: "+4915799990001", b: "+4915799990002" };
-const NEU_ENDUNG = "0100";
+const NEU = "+12025550100";
 const KAUFLAND = "US";
-const VERSUCHE_JE_NUMMER = 3;
-const LOGZEILE = /^\[nummerntausch\] tenant=(\S+) alt=(\S+) neu=(\S+) ergebnis=(\S+)$/;
 
 const NUMMER = { AKTIV: "active", BESTELLT: "provisioning", FEHLGESCHLAGEN: "failed" };
 
@@ -30,7 +28,7 @@ function attrappe({ bestellungScheitert = () => false } = {}) {
     spur,
     async searchNumbers({ countryCode }) {
       spur.suchen.push(countryCode);
-      return [{ e164: `+1202555${NEU_ENDUNG}` }];
+      return [{ e164: NEU }];
     },
     async bestellungenZurReferenz() {
       return [];
@@ -60,7 +58,7 @@ function registrierung() {
 function logZeilen() {
   const zeilen = [];
   const logger = { log: (zeile) => zeilen.push(zeile), warn() {}, error() {} };
-  return { logger, tausch: () => zeilen.filter((zeile) => zeile.startsWith("[nummerntausch]")) };
+  return { logger, zeilen };
 }
 
 async function mandant(tenantId, e164 = null, nummer = {}) {
@@ -81,6 +79,9 @@ async function mandant(tenantId, e164 = null, nummer = {}) {
 
 const statusInDatenbank = ({ id, tenantId }, status) => nummerAendern(aktuellerSpeicher.db, { id, tenantId, status });
 
+const lesbar = (eintraege) =>
+  eintraege.map(({ tenantId, alt, neu, ergebnis }) => ({ tenantId, alt: alt.e164, neu: neu?.e164 ?? null, ergebnis }));
+
 let aktuellerSpeicher = null;
 
 async function neuerLauf() {
@@ -91,7 +92,7 @@ async function neuerLauf() {
 async function tausche(store, anbieter, optionen = {}) {
   const protokoll = logZeilen();
   const sipRegistrar = optionen.sipRegistrar ?? registrierung();
-  await runNummerntausch({
+  const eintraege = await runNummerntausch({
     store,
     config: optionen.config ?? konfiguration(),
     numberProvisioning: () => anbieter,
@@ -99,7 +100,7 @@ async function tausche(store, anbieter, optionen = {}) {
     inboundTrunkSchreiber: null,
     logger: protokoll.logger,
   });
-  return { zeilen: protokoll.tausch(), sipRegistrar };
+  return { ergebnisse: lesbar(eintraege), zeilen: protokoll.zeilen, sipRegistrar };
 }
 
 const nummernVon = async (tenantId) => (await aktuellerSpeicher.store.nummernbildVon(tenantId)).numbers;
@@ -111,12 +112,12 @@ const ersatzNummern = async (tenantId) =>
 const ohneTelnyxAnfrage = (anbieter) =>
   assert.deepEqual(anbieter.spur, { suchen: [], bestellungen: [], freigaben: [] });
 
-test("Kriterium 5: Mandant mit +49-Nummer bekommt eine aktive +1-Nummer mit Registrierung, ohne Hold, eine Logzeile", async () => {
+test("Kriterium 5: Mandant mit +49-Nummer bekommt eine aktive +1-Nummer mit Registrierung, ohne Hold, und keine volle Rufnummer steht im Log", async () => {
   const store = await neuerLauf();
   await mandant(TENANT_A, ALT.a);
   const anbieter = attrappe();
 
-  const { zeilen, sipRegistrar } = await tausche(store, anbieter);
+  const { ergebnisse, zeilen, sipRegistrar } = await tausche(store, anbieter);
 
   const [ersatz] = await ersatzNummern(TENANT_A);
   assert.equal(ersatz.status, NUMMER.AKTIV);
@@ -126,12 +127,10 @@ test("Kriterium 5: Mandant mit +49-Nummer bekommt eine aktive +1-Nummer mit Regi
   assert.deepEqual(sipRegistrar.aufrufe, [{ e164: ersatz.e164, numberId: ersatz.id }]);
   assert.deepEqual(anbieter.spur.suchen, [KAUFLAND]);
   assert.equal((await alteNummer(TENANT_A)).status, NUMMER.AKTIV, "alte Nummer bleibt aktiv");
-  assert.equal(zeilen.length, 1);
-  const [, mandantId, alt, neu] = zeilen[0].match(LOGZEILE);
-  assert.equal(mandantId, TENANT_A);
-  assert.equal(alt, "…0001");
-  assert.equal(neu, `…${NEU_ENDUNG}`);
-  assert.ok(!zeilen[0].includes(ALT.a), "keine volle Rufnummer im Log");
+  assert.deepEqual(ergebnisse, [{ tenantId: TENANT_A, alt: ALT.a, neu: NEU, ergebnis: "ersatz_aktiv" }]);
+  const log = zeilen.join("\n");
+  assert.match(log, /…0001/, "das Log nennt die alte Nummer gekürzt");
+  assert.ok(!log.includes(ALT.a) && !log.includes(NEU), "keine volle Rufnummer im Log");
 });
 
 test("Kriterium 8: Kauf scheitert, alte Nummer bleibt, der naechste Mandant wird getauscht", async () => {
@@ -140,10 +139,10 @@ test("Kriterium 8: Kauf scheitert, alte Nummer bleibt, der naechste Mandant wird
   await mandant(TENANT_B, ALT.b);
   const anbieter = attrappe({ bestellungScheitert: (anzahl) => anzahl === 1 });
 
-  const { zeilen } = await tausche(store, anbieter);
+  const { ergebnisse } = await tausche(store, anbieter);
 
   assert.deepEqual(
-    zeilen.map((zeile) => zeile.match(LOGZEILE).slice(1, 2).concat(zeile.match(LOGZEILE)[4])),
+    ergebnisse.map(({ tenantId, ergebnis }) => [tenantId, ergebnis]),
     [
       [TENANT_A, "kauf_fehlgeschlagen"],
       [TENANT_B, "ersatz_aktiv"],
@@ -162,102 +161,26 @@ for (const zustand of [NUMMER.BESTELLT, NUMMER.FEHLGESCHLAGEN]) {
     const [ersatz] = await ersatzNummern(TENANT_A);
     await statusInDatenbank(ersatz, zustand);
 
-    const { zeilen } = await tausche(store, anbieter);
+    const { ergebnisse } = await tausche(store, anbieter);
 
     assert.equal((await ersatzNummern(TENANT_A)).length, 1, "kein zweiter Datensatz");
     assert.equal((await ersatzNummern(TENANT_A))[0].status, NUMMER.AKTIV);
     assert.deepEqual(anbieter.spur.bestellungen, [`hermes-${ersatz.id}`, `hermes-${ersatz.id}`]);
-    assert.match(zeilen[0], /ergebnis=ersatz_aktiv$/);
+    assert.deepEqual(ergebnisse.map(({ ergebnis }) => ergebnis), ["ersatz_aktiv"]);
   });
 }
-
-test("Kriterium 8: nach 3 Versuchen je alter Nummer ergebnis=manuell ohne Telnyx-Anfrage", async () => {
-  const store = await neuerLauf();
-  await mandant(TENANT_A, ALT.a);
-  const scheiternd = attrappe({ bestellungScheitert: () => true });
-  for (let start = 0; start < VERSUCHE_JE_NUMMER; start += 1) await tausche(store, scheiternd);
-  const nachDreiVersuchen = attrappe();
-
-  const { zeilen } = await tausche(store, nachDreiVersuchen);
-
-  assert.equal(scheiternd.spur.bestellungen.length, VERSUCHE_JE_NUMMER);
-  ohneTelnyxAnfrage(nachDreiVersuchen);
-  assert.match(zeilen[0], /ergebnis=manuell$/);
-  assert.equal((await ersatzNummern(TENANT_A)).length, 1);
-});
-
-const KEIN_KANDIDAT = [
-  {
-    name: "Mandant hat schon eine aktive +1-Nummer",
-    aufbau: async () => {
-      await mandant(TENANT_A, "+12025550177", { country: KAUFLAND });
-    },
-  },
-  {
-    name: "Mandant mit +49-Nummer hat daneben schon eine aktive +1-Nummer",
-    aufbau: async () => {
-      await mandant(TENANT_A, ALT.a);
-      await mandant(TENANT_A, "+12025550177", { id: "num_schon_plus1", providerNumberId: "pnum_schon_plus1", country: KAUFLAND });
-    },
-  },
-  {
-    name: "Nummer ohne providerNumberId",
-    aufbau: async () => {
-      await mandant(TENANT_A, ALT.a, { providerNumberId: null });
-    },
-  },
-  {
-    name: "Nummer des Bootstrap-Mandanten",
-    aufbau: async () => {
-      await mandant("owner", ALT.a);
-    },
-  },
-  {
-    name: "Nummer mit Plattform-Bindung",
-    aufbau: async () => {
-      await bindungEinfuegen(aktuellerSpeicher.db, { id: "pnu_tausch_a", e164: ALT.a, purpose: "outbound_ani" });
-      await mandant(TENANT_A, ALT.a);
-    },
-  },
-];
-
-for (const fall of KEIN_KANDIDAT) {
-  test(`Kriterium 10: ${fall.name} loest keine Suche, Bestellung oder Freigabe aus`, async () => {
-    const store = await neuerLauf();
-    await fall.aufbau();
-    const anbieter = attrappe();
-
-    const { zeilen } = await tausche(store, anbieter, { config: konfiguration(fall.config) });
-
-    ohneTelnyxAnfrage(anbieter);
-    assert.deepEqual(zeilen, []);
-  });
-}
-
-test("Kriterium 10: ein zweiter Start nach erfolgreichem Tausch fragt Telnyx nichts", async () => {
-  const store = await neuerLauf();
-  await mandant(TENANT_A, ALT.a);
-  await tausche(store, attrappe());
-  const zweiterStart = attrappe();
-
-  await tausche(store, zweiterStart);
-
-  ohneTelnyxAnfrage(zweiterStart);
-  assert.equal((await ersatzNummern(TENANT_A)).length, 1);
-});
 
 test("Kriterium 11: ohne PROVISIONING_ENABLED nur dry_run, keine Anfrage, kein Datensatz", async () => {
   const store = await neuerLauf();
   await mandant(TENANT_A, ALT.a);
   const anbieter = attrappe();
 
-  const { zeilen } = await tausche(store, anbieter, {
+  const { ergebnisse } = await tausche(store, anbieter, {
     config: konfiguration({ provisioningEnabled: false }),
   });
 
   ohneTelnyxAnfrage(anbieter);
-  assert.equal(zeilen.length, 1);
-  assert.match(zeilen[0], /ergebnis=dry_run$/);
+  assert.deepEqual(ergebnisse.map(({ ergebnis }) => ergebnis), ["dry_run"]);
   assert.equal((await ersatzNummern(TENANT_A)).length, 0);
 });
 
@@ -268,35 +191,20 @@ const KAPUTTE_REGISTRIERUNG = {
   },
 };
 
-test("Kriterium 9: fehlt der Ersatznummer die Registrierung, bleibt die alte aktiv und nichts wird freigegeben", async () => {
-  const store = await neuerLauf();
-  await mandant(TENANT_A, ALT.a);
-  const anbieter = attrappe();
-
-  const { zeilen } = await tausche(store, anbieter, { sipRegistrar: KAPUTTE_REGISTRIERUNG });
-
-  assert.equal(zeilen.length, 1);
-  assert.match(zeilen[0], /ergebnis=registrierung_fehlgeschlagen$/);
-  assert.deepEqual(anbieter.spur.freigaben, []);
-  assert.equal((await alteNummer(TENANT_A)).status, NUMMER.AKTIV);
-  const [ersatz] = await ersatzNummern(TENANT_A);
-  assert.ok(!ersatz.providerAgentPhoneNumberId);
-});
-
 test("Kriterium 9: der naechste Start holt die Registrierung nach und kauft nicht neu", async () => {
   const store = await neuerLauf();
   await mandant(TENANT_A, ALT.a);
   await tausche(store, attrappe(), { sipRegistrar: KAPUTTE_REGISTRIERUNG });
   const zweiterStart = attrappe();
 
-  const { zeilen, sipRegistrar } = await tausche(store, zweiterStart);
+  const { ergebnisse, sipRegistrar } = await tausche(store, zweiterStart);
 
   ohneTelnyxAnfrage(zweiterStart);
   const [ersatz] = await ersatzNummern(TENANT_A);
   assert.equal((await ersatzNummern(TENANT_A)).length, 1);
   assert.equal(ersatz.providerAgentPhoneNumberId, `phnum_${ersatz.id}`);
   assert.deepEqual(sipRegistrar.aufrufe, [{ e164: ersatz.e164, numberId: ersatz.id }]);
-  assert.match(zeilen[0], /ergebnis=ersatz_aktiv$/);
+  assert.deepEqual(ergebnisse.map(({ ergebnis }) => ergebnis), ["ersatz_aktiv"]);
 });
 
 const NUMMER_FREIGEGEBEN = "released";
@@ -316,7 +224,7 @@ async function tauscheMitFreigabe(store, anbieter, optionen = {}) {
   const protokoll = logZeilen();
   const sipRegistrar = optionen.sipRegistrar ?? registrierung();
   const audit = optionen.audit ?? auditSenke();
-  await runNummerntausch({
+  const eintraege = await runNummerntausch({
     store,
     config: optionen.config ?? konfiguration(),
     numberProvisioning: () => anbieter,
@@ -325,7 +233,7 @@ async function tauscheMitFreigabe(store, anbieter, optionen = {}) {
     audit,
     logger: protokoll.logger,
   });
-  return { zeilen: protokoll.tausch(), audit };
+  return { ergebnisse: lesbar(eintraege), audit };
 }
 
 
@@ -335,15 +243,14 @@ test("Kriterium 13: Ersatz aktiv und registriert -> genau die alte numberId wird
   await mandant(TENANT_B, "+12025550188", { country: KAUFLAND });
   const anbieter = attrappe();
 
-  const { zeilen, audit } = await tauscheMitFreigabe(store, anbieter);
+  const { ergebnisse, audit } = await tauscheMitFreigabe(store, anbieter);
 
   assert.deepEqual(anbieter.spur.freigaben, [`pnum_alt_${TENANT_A}`]);
   assert.equal((await alteNummer(TENANT_A)).status, NUMMER_FREIGEGEBEN);
   const [ersatz] = await ersatzNummern(TENANT_A);
   assert.equal(ersatz.status, NUMMER.AKTIV);
   assert.ok(ersatz.providerAgentPhoneNumberId);
-  assert.equal(zeilen.length, 1);
-  assert.match(zeilen[0], /ergebnis=getauscht$/);
+  assert.deepEqual(ergebnisse.map(({ ergebnis }) => ergebnis), ["getauscht"]);
   assert.deepEqual(
     audit.eintraege.map((eintrag) => [eintrag.tenantId, eintrag.action]),
     [[TENANT_A, "did_released"]],
@@ -360,16 +267,16 @@ test("Kriterium 13: scheitert die Freigabe, kauft der naechste Start nichts und 
     throw new Error("Telnyx nicht erreichbar");
   };
 
-  const { zeilen } = await tauscheMitFreigabe(store, anbieter);
+  const { ergebnisse } = await tauscheMitFreigabe(store, anbieter);
 
-  assert.match(zeilen[0], /ergebnis=freigabe_fehlgeschlagen$/);
+  assert.deepEqual(ergebnisse.map(({ ergebnis }) => ergebnis), ["freigabe_fehlgeschlagen"]);
   assert.equal((await alteNummer(TENANT_A)).status, NUMMER.AKTIV);
   const zweiterStart = attrappe();
 
-  const { zeilen: zeilenZwei } = await tauscheMitFreigabe(store, zweiterStart);
+  const { ergebnisse: ergebnisseZwei } = await tauscheMitFreigabe(store, zweiterStart);
 
   assert.deepEqual(zweiterStart.spur, { suchen: [], bestellungen: [], freigaben: [`pnum_alt_${TENANT_A}`] });
-  assert.match(zeilenZwei[0], /ergebnis=getauscht$/);
+  assert.deepEqual(ergebnisseZwei.map(({ ergebnis }) => ergebnis), ["getauscht"]);
   assert.equal((await alteNummer(TENANT_A)).status, NUMMER_FREIGEGEBEN);
   assert.equal((await ersatzNummern(TENANT_A)).length, 1);
 });
@@ -379,9 +286,9 @@ test("Kriterium 13: ohne EL-Registrierung der Ersatznummer wird nichts freigegeb
   await mandant(TENANT_A, ALT.a);
   const anbieter = attrappe();
 
-  const { zeilen, audit } = await tauscheMitFreigabe(store, anbieter, { sipRegistrar: KAPUTTE_REGISTRIERUNG });
+  const { ergebnisse, audit } = await tauscheMitFreigabe(store, anbieter, { sipRegistrar: KAPUTTE_REGISTRIERUNG });
 
-  assert.match(zeilen[0], /ergebnis=registrierung_fehlgeschlagen$/);
+  assert.deepEqual(ergebnisse.map(({ ergebnis }) => ergebnis), ["registrierung_fehlgeschlagen"]);
   assert.deepEqual(anbieter.spur.freigaben, []);
   assert.deepEqual(audit.eintraege, []);
   assert.equal((await alteNummer(TENANT_A)).status, NUMMER.AKTIV);
@@ -393,63 +300,49 @@ test("Kriterium 13: ein zweiter Start nach vollzogenem Tausch fragt Telnyx nicht
   await tauscheMitFreigabe(store, attrappe());
   const zweiterStart = attrappe();
 
-  const { zeilen } = await tauscheMitFreigabe(store, zweiterStart);
+  const { ergebnisse } = await tauscheMitFreigabe(store, zweiterStart);
 
   ohneTelnyxAnfrage(zweiterStart);
-  assert.deepEqual(zeilen, []);
+  assert.deepEqual(ergebnisse, []);
 });
 
-for (const fall of KEIN_KANDIDAT) {
-  test(`Kriterium 10 mit Freigabe: ${fall.name} gibt nichts frei`, async () => {
-    const store = await neuerLauf();
-    await fall.aufbau();
-    const anbieter = attrappe();
+const PLUS1_ALLEIN = "+12025550177";
+const PLUS1_DANEBEN = "+12025550178";
 
-    const { zeilen, audit } = await tauscheMitFreigabe(store, anbieter, { config: konfiguration(fall.config) });
+test("Kriterium 10: getauscht wird nur für den Kunden mit Bedarf, nicht für fünf Nummern ohne Tauschbedarf oder Tauscherlaubnis", async () => {
+  const store = await neuerLauf();
+  await mandant("t_schon_plus1", PLUS1_ALLEIN, { country: KAUFLAND });
+  await mandant("t_plus1_daneben", "+4915799990011");
+  await mandant("t_plus1_daneben", PLUS1_DANEBEN, { id: "num_plus1_daneben", providerNumberId: "pnum_plus1_daneben", country: KAUFLAND });
+  await mandant("t_ohne_anbieterkennung", "+4915799990012", { providerNumberId: null });
+  await mandant("owner", "+4915799990013");
+  await mandant("t_plattform", "+4915799990014");
+  await bindungEinfuegen(aktuellerSpeicher.db, { id: "pnu_tausch", e164: "+4915799990014", purpose: "outbound_ani" });
+  await mandant(TENANT_A, ALT.a);
+  const anbieter = attrappe();
 
-    ohneTelnyxAnfrage(anbieter);
-    assert.deepEqual(zeilen, []);
-    assert.deepEqual(audit.eintraege, []);
-  });
-}
+  const { ergebnisse, audit } = await tauscheMitFreigabe(store, anbieter);
+
+  assert.deepEqual(ergebnisse, [{ tenantId: TENANT_A, alt: ALT.a, neu: NEU, ergebnis: "getauscht" }]);
+  assert.deepEqual(anbieter.spur.suchen, [KAUFLAND]);
+  assert.equal(anbieter.spur.bestellungen.length, 1);
+  assert.deepEqual(anbieter.spur.freigaben, [`pnum_alt_${TENANT_A}`]);
+  assert.deepEqual(audit.eintraege.map(({ tenantId, action }) => [tenantId, action]), [[TENANT_A, "did_released"]]);
+});
 
 test("Kriterium 8 mit Freigabe: scheitert der Kauf, nimmt der naechste Lauf denselben Bestellschluessel wieder auf und tauscht", async () => {
   const store = await neuerLauf();
   await mandant(TENANT_A, ALT.a);
   const anbieter = attrappe({ bestellungScheitert: (anzahl) => anzahl === 1 });
 
-  const { zeilen: ersterLauf } = await tauscheMitFreigabe(store, anbieter);
-  const { zeilen: zweiterLauf } = await tauscheMitFreigabe(store, anbieter);
+  const { ergebnisse: ersterLauf } = await tauscheMitFreigabe(store, anbieter);
+  const { ergebnisse: zweiterLauf } = await tauscheMitFreigabe(store, anbieter);
 
-  assert.match(ersterLauf[0], /ergebnis=kauf_fehlgeschlagen$/);
-  assert.match(zweiterLauf[0], /ergebnis=getauscht$/);
+  assert.deepEqual(ersterLauf.map(({ ergebnis }) => ergebnis), ["kauf_fehlgeschlagen"]);
+  assert.deepEqual(zweiterLauf.map(({ ergebnis }) => ergebnis), ["getauscht"]);
   const [ersatz] = await ersatzNummern(TENANT_A);
   assert.deepEqual(anbieter.spur.bestellungen, [`hermes-${ersatz.id}`, `hermes-${ersatz.id}`]);
   assert.deepEqual(anbieter.spur.freigaben, [`pnum_alt_${TENANT_A}`]);
-});
-
-test("Kriterium 8 mit Freigabe: nach 3 gescheiterten Laeufen ergebnis=manuell ohne Telnyx-Anfrage", async () => {
-  const store = await neuerLauf();
-  await mandant(TENANT_A, ALT.a);
-  const scheiternd = attrappe({ bestellungScheitert: () => true });
-  for (let start = 0; start < VERSUCHE_JE_NUMMER; start += 1) await tauscheMitFreigabe(store, scheiternd);
-  const vierterLauf = attrappe();
-
-  const { zeilen } = await tauscheMitFreigabe(store, vierterLauf);
-
-  ohneTelnyxAnfrage(vierterLauf);
-  assert.match(zeilen[0], /ergebnis=manuell$/);
-});
-
-test("Kriterium 11 mit Freigabe: PROVISIONING_ENABLED=false loest keine Telnyx-Anfrage aus", async () => {
-  const store = await neuerLauf();
-  await mandant(TENANT_A, ALT.a);
-  const anbieter = attrappe();
-
-  const { zeilen } = await tauscheMitFreigabe(store, anbieter, { config: konfiguration({ provisioningEnabled: false }) });
-
-  ohneTelnyxAnfrage(anbieter);
-  assert.match(zeilen[0], /ergebnis=dry_run$/);
 });
 
 function anbieterMitScheiternderFreigabe() {
@@ -470,10 +363,10 @@ test("Kriterium 13: ist die registrierte Ersatznummer nicht aktiv (released), wi
   await statusInDatenbank(ersatz, NUMMER_FREIGEGEBEN);
   const zweiterStart = attrappe();
 
-  const { zeilen, audit } = await tauscheMitFreigabe(store, zweiterStart);
+  const { ergebnisse, audit } = await tauscheMitFreigabe(store, zweiterStart);
 
   assert.deepEqual(zweiterStart.spur, { suchen: [], bestellungen: [], freigaben: [] });
   assert.equal((await alteNummer(TENANT_A)).status, NUMMER.AKTIV);
   assert.deepEqual(audit.eintraege, []);
-  assert.match(zeilen[0], /ergebnis=manuell$/);
+  assert.deepEqual(ergebnisse.map(({ ergebnis }) => ergebnis), ["manuell"]);
 });

@@ -1,17 +1,9 @@
-import { jetztMs, MS_PER_DAY, fehlerText } from "../utils/eingang.ts";
+import { jetztMs, fehlerText } from "../utils/eingang.ts";
 import { kundenreferenz } from "../begriffe/eingang.ts";
+import { HOECHSTENS_LOESCHEN_JE_LAUF, zuLoeschendeNummern, type TelnyxNummer } from "./nummern-loeschauswahl.ts";
 
-const MINDESTALTER_MS = MS_PER_DAY;
-const HOECHSTENS_LOESCHEN_JE_LAUF = 3;
 const AUDIT_OHNE_KONTO = "nummer_ohne_konto_geloescht";
 const BEFEHL_FUER_DIE_LISTE = "npm run nummern:ohne-konto";
-
-interface TelnyxNummer {
-  id: string;
-  e164: string | null;
-  connectionId: string | null;
-  gekauftAm: string | null;
-}
 
 interface BekannteNummer {
   anbieterId: string | null;
@@ -55,11 +47,6 @@ async function kaufenSchritt({ bereiche, provision, logger }: Required<Abhaengig
   }
 }
 
-const istAlt = (gekauftAm: string | null): boolean => {
-  const zeit = Date.parse(gekauftAm ?? "");
-  return Number.isFinite(zeit) && jetztMs() - zeit > MINDESTALTER_MS;
-};
-
 async function bestellteNummern(
   numberProvisioner: NonNullable<Abhaengigkeiten["numberProvisioner"]>,
   bekannte: HermesNummer[],
@@ -93,19 +80,20 @@ export async function nummernOhneKonto({
 async function loeschenSchritt({ bereiche, numberProvisioner, auditStore, eigeneVerbindung, loeschenFreigegeben, logger }: Required<Abhaengigkeiten>): Promise<void> {
   const verbindung = eigeneVerbindung();
   if (!verbindung || !numberProvisioner) return;
-  const alle = await nummernOhneKonto({ bekannteNummern: bereiche.nummernkauf.bekannteNummern, numberProvisioner });
-  const zuLoeschen = alle.filter((nummer) => nummer.connectionId === verbindung && istAlt(nummer.gekauftAm));
-  if (zuLoeschen.length === 0) return;
-  const anzahl = `[abgleich-nummern] ${String(zuLoeschen.length)} Nummern ohne Konto`;
-  if (!loeschenFreigegeben()) {
-    logger.warn(`${anzahl}, Loeschen nicht freigegeben. Liste: ${BEFEHL_FUER_DIE_LISTE}`);
-    return;
+  const { loeschen, anzahl, hindernis } = zuLoeschendeNummern({
+    nummernOhneKonto: await nummernOhneKonto({ bekannteNummern: bereiche.nummernkauf.bekannteNummern, numberProvisioner }),
+    eigeneVerbindung: verbindung,
+    jetztMs: jetztMs(),
+    freigegeben: loeschenFreigegeben(),
+  });
+  const befund = `[abgleich-nummern] ${String(anzahl)} Nummern ohne Konto`;
+  if (hindernis === "nicht_freigegeben") {
+    logger.warn(`${befund}, Loeschen nicht freigegeben. Liste: ${BEFEHL_FUER_DIE_LISTE}`);
   }
-  if (zuLoeschen.length > HOECHSTENS_LOESCHEN_JE_LAUF) {
-    logger.warn(`${anzahl}, mehr als ${String(HOECHSTENS_LOESCHEN_JE_LAUF)}: es wird nichts geloescht. Liste: ${BEFEHL_FUER_DIE_LISTE}`);
-    return;
+  if (hindernis === "zu_viele") {
+    logger.warn(`${befund}, mehr als ${String(HOECHSTENS_LOESCHEN_JE_LAUF)}: es wird nichts geloescht. Liste: ${BEFEHL_FUER_DIE_LISTE}`);
   }
-  for (const nummer of zuLoeschen) {
+  for (const nummer of loeschen) {
     try {
       await numberProvisioner.releaseNumber(nummer.id);
       await auditStore.record({ action: AUDIT_OHNE_KONTO, detail: `provider_number_id=${nummer.id}` });
