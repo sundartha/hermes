@@ -16,6 +16,9 @@ import { section } from "./sitzung.js";
 
 const SHOWN_AT_FIRST = 4;
 const SHOWN_ON_PHONE = 3;
+const FEW_CALLS = 2;
+const ROOM_FOR_ONE_IDEA_REM = 16;
+const ROUNDING_PX = 1;
 const PHONE = matchMedia("(max-width: 559.98px)");
 const STATUS_KEYS = Object.freeze({ failed: "konto.nichtZustande", cancelled: "konto.abgebrochen", active: "konto.laeuft" });
 const ANSWER_KEYS = Object.freeze({ agreed: "konto.zugesagt", declined: "konto.abgelehnt" });
@@ -29,6 +32,9 @@ const area = byId("kb-anrufe");
 const list = byId("kb-anrufliste");
 const more = byId("kb-mehr");
 const roll = byId("kb-anrufe-rolle");
+const ideas = byId("kb-ideen");
+const ideasHint = byId("kb-ideen-hinweis");
+const card = byId("kb-karte");
 const sheet = byId("kb-anruf");
 const sheetTitle = byId("kb-anruf-titel");
 const sheetBody = byId("kb-anruf-rumpf");
@@ -192,6 +198,49 @@ function listScrollsInside() {
   return getComputedStyle(roll).overflowY === "auto";
 }
 
+function endsWithCard() {
+  return getComputedStyle(area).alignSelf === "stretch";
+}
+
+function roomBelowCalls() {
+  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+  return roll.clientHeight - parseFloat(getComputedStyle(roll).paddingBottom) - list.offsetHeight >= ROOM_FOR_ONE_IDEA_REM * rem;
+}
+
+const reachesBelowCard = () => area.getBoundingClientRect().bottom > card.getBoundingClientRect().bottom + ROUNDING_PX;
+
+function withRestingHint(measure) {
+  const shown = ideasHint.textContent;
+  const resting = t("konto.ideenText");
+  if (shown === resting) {
+    measure();
+    return;
+  }
+  ideasHint.textContent = resting;
+  measure();
+  ideasHint.textContent = shown;
+}
+
+function dropIdeasBelowCard() {
+  for (const idea of [...ideas.querySelectorAll(".kb-idee")].reverse()) {
+    if (!reachesBelowCard()) return;
+    idea.hidden = true;
+  }
+  ideas.hidden = true;
+}
+
+function showIdeas() {
+  for (const idea of ideas.querySelectorAll(".kb-idee")) idea.hidden = false;
+  if (calls.length <= FEW_CALLS) {
+    ideas.hidden = !calls.length;
+  } else if (endsWithCard()) {
+    ideas.hidden = !more.hidden;
+    if (!ideas.hidden) withRestingHint(dropIdeasBelowCard);
+  } else {
+    ideas.hidden = !listScrollsInside() || !roomBelowCalls();
+  }
+}
+
 function applyVisibility() {
   const everyCall = showAll || listScrollsInside();
   const shownAtFirst = PHONE.matches ? SHOWN_ON_PHONE : SHOWN_AT_FIRST;
@@ -199,6 +248,7 @@ function applyVisibility() {
     entry.hidden = !everyCall && index >= shownAtFirst && entry.dataset.id !== lastOpenedId;
   }
   more.hidden = !list.querySelector(":scope > [hidden]");
+  showIdeas();
 }
 
 function fillSheet(call) {
@@ -257,6 +307,14 @@ more.addEventListener("click", () => {
 });
 
 addEventListener("resize", applyVisibility);
+document.fonts.addEventListener("loadingdone", applyVisibility);
+const cardResized = new ResizeObserver(applyVisibility);
+cardResized.observe(card);
+
+const listResized = new ResizeObserver(() => {
+  if (listScrollsInside()) applyVisibility();
+});
+for (const element of [roll, list]) listResized.observe(element);
 
 sheet.addEventListener("close", () => {
   const id = openId;

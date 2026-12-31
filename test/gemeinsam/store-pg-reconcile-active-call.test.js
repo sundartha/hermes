@@ -59,7 +59,7 @@ test("F8: der aktive Anruf einer anderen Instanz bleibt stehen, wenn diese Insta
   assert.equal(rows[0].status, "active");
 });
 
-test("stab-p10 (I8-CASCADE-Schutz): aktiver Call + transcript_segment bleiben stehen, wenn eine andere Instanz schreibt; der uebernommene Anruf traegt tenantId", async () => {
+test("Schreibt eine andere Instanz, bleiben der laufende Anruf und sein Transkript in der Datenbank", async () => {
   const { db, runner } = await sharedDb();
   const foreign = await seedForeignActiveCall(runner, { withTranscript: true });
 
@@ -67,14 +67,18 @@ test("stab-p10 (I8-CASCADE-Schutz): aktiver Call + transcript_segment bleiben st
   await store2.init();
   await store2.persistCall(store2.createCall(outboundCall()).id);
 
-  const rows = await statusInDb(db, foreign.id);
-  assert.equal(rows.length, 1, "fremde aktive Zeile steht noch in der Datenbank");
-  assert.equal(rows[0].status, "active");
+  assert.deepEqual(await statusInDb(db, foreign.id), [{ id: foreign.id, status: "active" }]);
+  assert.equal((await transcriptSegmentsInDb(db, foreign.id)).length, 1, "das Transkript steht noch in der Datenbank");
+});
 
-  const segs = await transcriptSegmentsInDb(db, foreign.id);
-  assert.equal(segs.length, 1, "transcript_segment ueberlebt (kein CASCADE-Delete)");
+test("Uebernimmt eine andere Instanz den laufenden Anruf, traegt er seinen Kunden und sein Transkript", async () => {
+  const { runner } = await sharedDb();
+  const foreign = await seedForeignActiveCall(runner, { withTranscript: true });
 
-  const attached = await store2.attachActiveCall(foreign.id);
-  assert.equal(attached.tenantId, BOOTSTRAP_TENANT_ID, "I8: tenantId hydriert");
-  assert.equal(attached.transcript.length, 1);
+  const store2 = makePgStore(runner);
+  await store2.init();
+  const { tenantId, transcript } = await store2.attachActiveCall(foreign.id);
+
+  assert.equal(tenantId, BOOTSTRAP_TENANT_ID);
+  assert.deepEqual(transcript.map(({ role, text }) => ({ role, text })), [{ role: "caller", text: "Hallo" }]);
 });

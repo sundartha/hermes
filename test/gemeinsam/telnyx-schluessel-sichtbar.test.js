@@ -37,6 +37,11 @@ async function status(speicher, telnyxPublicKey) {
   return { code: ergebnis.status, koerper: JSON.parse(ergebnis.text), text: ergebnis.text };
 }
 
+function oeffentlichesPem(typ, optionen) {
+  const paar = crypto.generateKeyPairSync(typ, optionen);
+  return paar.publicKey.export({ format: "pem", type: "spki" }).toString();
+}
+
 const FAELLE = [
   ["gueltiger Rohschluessel (base64)", ROH_BASE64, "ok"],
   ["gueltiger Schluessel als PEM", PEM, "ok"],
@@ -45,6 +50,8 @@ const FAELLE = [
   ["PEM-Kopf ohne lesbaren Schluessel", "-----BEGIN PUBLIC KEY-----\nzzzz\n-----END PUBLIC KEY-----", "fehlt"],
   ["base64 mit falscher Laenge", Buffer.alloc(31).toString("base64"), "fehlt"],
   ["Telefonie-Block fehlt", undefined, "fehlt"],
+  ["RSA-PEM", oeffentlichesPem("rsa", { modulusLength: 2048 }), "fehlt"],
+  ["EC-PEM", oeffentlichesPem("ec", { namedCurve: "prime256v1" }), "fehlt"],
 ];
 
 for (const [name, wert, erwartet] of FAELLE) {
@@ -93,27 +100,5 @@ for (const { env, gewarnt } of START_FAELLE) {
     } finally {
       await srv.stop();
     }
-  });
-}
-
-function oeffentlichesPem(typ, optionen) {
-  const paar = crypto.generateKeyPairSync(typ, optionen);
-  return paar.publicKey.export({ format: "pem", type: "spki" }).toString();
-}
-
-const RSA_PEM = oeffentlichesPem("rsa", { modulusLength: 2048 });
-const EC_PEM = oeffentlichesPem("ec", { namedCurve: "prime256v1" });
-
-const ANDERER_TYP_FAELLE = [
-  ["RSA-PEM", RSA_PEM],
-  ["EC-PEM", EC_PEM],
-];
-
-for (const [name, wert] of ANDERER_TYP_FAELLE) {
-  test(`/intern/status: Telnyx-Schluessel ${name} -> fehlt, nie der Wert`, async () => {
-    const { code, koerper, text } = await status(gesund, wert);
-    assert.equal(code, HTTP_OK);
-    assert.equal(koerper.telnyxSignaturSchluessel, "fehlt");
-    assert.equal(text.includes(wert), false);
   });
 }

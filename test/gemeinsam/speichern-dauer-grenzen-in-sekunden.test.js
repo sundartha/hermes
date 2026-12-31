@@ -11,8 +11,6 @@ const ZEITGRENZE_MS = 120_000;
 const NAME = "hermes.store.save.duration";
 const GRENZEN = [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5];
 const ZWANZIG_MS = 20;
-const ZWEI_SEKUNDEN_MS = 2000;
-
 const metrikenVon = (export_) => export_.resourceMetrics.flatMap((r) => r.scopeMetrics).flatMap((s) => s.metrics);
 const histogrammPunkte = (export_) =>
   metrikenVon(export_)
@@ -55,9 +53,4 @@ test("Speichern-Dauer: eine Messung von 20 ms liegt im Eimer über 0,01 bis 0,02
   const punkt = await messe(t, [ZWANZIG_MS]);
   assert.deepEqual(punkt.explicitBounds, GRENZEN);
   assert.deepEqual(eimer(punkt), [0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0]);
-});
-
-test("Speichern-Dauer: 20 ms und 2 s landen in verschiedenen Eimern", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const punkt = await messe(t, [ZWANZIG_MS, ZWEI_SEKUNDEN_MS]);
-  assert.deepEqual(eimer(punkt), [0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0]);
 });

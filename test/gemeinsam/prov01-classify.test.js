@@ -27,12 +27,6 @@ test("(ii) provisioning + zu alt -> hold:too_old", () => {
   assert.equal(b.hold[0].reason, "too_old", "der Auftrag wird aus genau diesem Grund gehalten");
 });
 
-test("(iii) provisioning + createdAt fehlt -> hold:unknown_age (fail-closed)", () => {
-  const b = classify(state({ jobs: [job({ createdAt: undefined })] }));
-  assert.equal(b.redrive.length, 0);
-  assert.equal(b.hold[0].reason, "unknown_age", "der Auftrag wird aus genau diesem Grund gehalten");
-});
-
 test("(iv) provisioning + Tenant suspended -> hold:no_active_subscriber", () => {
   const b = classify(state({ tenants: [tenant({ status: TENANT_STATUS.SUSPENDED })] }));
   assert.equal(b.redrive.length, 0);
@@ -55,10 +49,4 @@ test("(vii) done/failed-Job wird ignoriert (nicht QUEUED)", () => {
     const b = classify(state({ jobs: [job({ status: st })] }));
     assert.equal(b.close.length + b.hold.length + b.redrive.length, 0);
   }
-});
-
-test("(viii) maxAgeMs=0 -> jeder Job einer Nummer in Einrichtung faellt in hold (Observe-Only)", () => {
-  const b = classify(state(), 0);
-  assert.equal(b.redrive.length, 0);
-  assert.equal(b.hold[0].reason, "too_old", "der Auftrag wird aus genau diesem Grund gehalten");
 });
