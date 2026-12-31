@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, cpSync, existsSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { after, test } from "node:test";
 
@@ -67,11 +67,43 @@ function dauernJe(dateien, abweichend = {}) {
 }
 
 const WEB_DATEIEN = dateienImRepo("apps/web/test/**/*.test.js");
+const HERMES_DATEIEN = dateienImRepo("test/werkzeuge/*.test.js");
+
+function gitIn(ordner, ...argumente) {
+  execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", ...argumente], {
+    cwd: ordner,
+    env: runnerUmgebung(),
+  });
+}
+
+function repoMitGeaendertemHermesCode() {
+  const { arbeit } = neuerPlatz("web-verteilung-repo");
+  const testdateienImRepo = [...dateienImRepo("test/**/*.test.js"), ...WEB_DATEIEN];
+  cpSync(join(WURZEL, "tools"), join(arbeit, "tools"), { recursive: true });
+  copyFileSync(join(WURZEL, ".dependency-cruiser.cjs"), join(arbeit, ".dependency-cruiser.cjs"));
+  symlinkSync(join(WURZEL, "node_modules"), join(arbeit, "node_modules"));
+  schreibeDateien(arbeit, {
+    ".gitignore": "node_modules\n",
+    "package.json": '{ "type": "module" }\n',
+    "src/x.ts": "export const minuten = 1;\n",
+    "test/gemeinsam/widget-im-rahmen.js": "export {};\n",
+    "test/widget.test.js": 'import "./gemeinsam/widget-im-rahmen.js";\n',
+    ...Object.fromEntries(testdateienImRepo.map((datei) => [datei, "export {};\n"])),
+  });
+  gitIn(arbeit, "init", "-q");
+  gitIn(arbeit, "add", "-A");
+  gitIn(arbeit, "commit", "-q", "-m", "Bestand");
+  schreibeDateien(arbeit, { "src/x.ts": "export const minuten = 2;\n" });
+  gitIn(arbeit, "commit", "-q", "-a", "-m", "Hermes-Code geändert");
+  return arbeit;
+}
+
+const REPO = repoMitGeaendertemHermesCode();
 const DAUERN_DER_TESTS = {
   "testlauf-1/dauer-1.json": dauernJe(dateienImRepo("test/werkzeuge/*.test.js")),
 };
 
-function ghKenntLaeufe(platz, laeufe) {
+function ghKenntLaeufe(platz, laeufe, { kennzeichenLesbar = true } = {}) {
   const lager = join(platz.ordner, "artefakte");
   const ids = laeufe.map((_, index) => NEUESTER_LAUF - index);
   const dateien = laeufe.flatMap(({ artefakte, defekt = "keines" }, index) => [
@@ -84,20 +116,25 @@ function ghKenntLaeufe(platz, laeufe) {
   schreibeDateien(lager, {
     ...Object.fromEntries(dateien),
     "laeufe.json": JSON.stringify({ workflow_runs: ids.map((id) => ({ id })) }),
+    "kennzeichen.json": JSON.stringify({ artifacts: ids.filter((_, index) => laeufe[index].mitAuswahl).map((id) => ({ name: "tests-auswahl", workflow_run: { id } })) }),
   });
   befehlErsetzen(
     platz,
     "gh",
     `lager=${JSON.stringify(lager)}
 if [ "$1" = "api" ]; then
-  case "$*" in *event=merge_group*status=success*) ;; *) exit 1 ;; esac
+  case "$*" in
+    *event=merge_group*status=success*) liste=workflow_runs; antwort="$lager/laeufe.json" ;;
+    */actions/artifacts\\?*name=tests-auswahl*) liste=artifacts; antwort="$lager/kennzeichen.json"; ${kennzeichenLesbar ? ":" : "echo 'HTTP 502' >&2; exit 1"} ;;
+    *) exit 1 ;;
+  esac
   anzahl=30; filter=.
   if [[ "$*" =~ per_page=([0-9]+) ]]; then anzahl=\${BASH_REMATCH[1]}; fi
   while [ $# -gt 0 ]; do
     case "$1" in -q|--jq) filter="$2"; shift ;; esac
     shift
   done
-  jq --argjson anzahl "$anzahl" '.workflow_runs |= .[:$anzahl]' "$lager/laeufe.json" | jq -r "$filter"
+  jq --argjson anzahl "$anzahl" --arg liste "$liste" '.[$liste] |= .[:$anzahl]' "$antwort" | jq -r "$filter"
   exit
 fi
 [ "$1 $2" = "run download" ] || exit 1
@@ -138,13 +175,13 @@ exit $gefunden
   );
 }
 
-async function verteilungNachLaeufen(github, laeufe) {
+async function verteilungNachLaeufen(github, laeufe, optionen) {
   const platz = neuerPlatz("web-verteilung");
   if (laeufe === undefined) befehlErsetzen(platz, "gh", "echo 'HTTP 404' >&2\nexit 1\n");
-  else ghKenntLaeufe(platz, laeufe);
+  else ghKenntLaeufe(platz, laeufe, optionen);
   const lauf = await jobAusfuehren(WORKFLOW, "verteilung", {
     kontext: { github, inputs: HERMES },
-    platz: { ...platz, arbeit: WURZEL },
+    platz: { ...platz, arbeit: REPO },
   });
   const protokoll = lauf.gelaufen
     .map(({ schritt, ausgabe }) => `${schritt.name}: ${ausgabe}`)
@@ -364,6 +401,32 @@ test("Kommen die Dauern der Website-Tests aus einem älteren Lauf, verteilt die 
     [langImLetzten],
     `Nur ${langImLetzten} läuft allein, denn im letzten Lauf dauerte sie ${LANG_MS} ms. ${langImAelteren} war nur im älteren Lauf lang`,
   );
+});
+
+test("Lief im letzten grünen Lauf der Merge-Schlange nur eine Auswahl der Hermes-Tests, verteilt die CI nach den Dauern des letzten Laufs mit allen", ZEITGRENZE, async () => {
+  const [langInDerAuswahl, langImVollenLauf] = HERMES_DATEIEN;
+  const jedeAndere = dauernJe(dateienImRepo("test/**/*.test.js"));
+  const { ausgaben } = await verteilungNachLaeufen(EREIGNISSE.merge_group, [
+    { mitAuswahl: true, artefakte: { "testlauf-1/dauer-1.json": { [langInDerAuswahl]: LANG_MS, [langImVollenLauf]: KURZ_MS } } },
+    { mitAuswahl: true, artefakte: {} },
+    { artefakte: { "testlauf-1/dauer-1.json": { ...jedeAndere, [langImVollenLauf]: LANG_MS } } },
+  ]);
+  assert.deepEqual(
+    alleinLaufende(JSON.parse(ausgaben.verteilung)),
+    [langImVollenLauf],
+    `Nur ${langImVollenLauf} läuft allein, denn im letzten Lauf mit allen Tests dauerte sie ${LANG_MS} ms`,
+  );
+});
+
+test("Ist nicht lesbar, in welchen Läufen nur eine Auswahl lief, warnt die Verteilung, bleibt grün und startet jede Testdatei genau einmal", ZEITGRENZE, async () => {
+  const { ausgaben, protokoll } = await verteilungNachLaeufen(
+    EREIGNISSE.merge_group,
+    [{ artefakte: { ...DAUERN_DER_TESTS, "web-dauer-1/dauer-1.json": dauernJe(WEB_DATEIEN) } }],
+    { kennzeichenLesbar: false },
+  );
+  const gestartet = JSON.parse(ausgaben.verteilung).flat();
+  assert.match(protokoll, WARNUNG, "Ohne Dauern werden die Teile ungleich lang, das soll jemand sehen");
+  assert.deepEqual(gestartet.filter((datei) => HERMES_DATEIEN.includes(datei)).sort(), [...HERMES_DATEIEN].sort());
 });
 
 test("Startet die längste Web-Testdatei als letzte im Alphabet, wartet kein Teil der Web-Tests länger als auf diese eine Datei", ZEITGRENZE, async () => {

@@ -33,6 +33,7 @@ const antwort = (pfad) => {
   gelesen.push(pfad);
   if (pfad.startsWith("/issues?")) return [issue];
   if (pfad.includes("/runs?")) return { workflow_runs: [] };
+  if (pfad.startsWith("/actions/artifacts?")) return { total_count: 0, artifacts: [] };
   return [];
 };
 await stabileWacklerSchliessen({ lesen: async (pfad) => antwort(pfad), alleSeiten: async (pfad) => antwort(pfad), senden: async () => ({}) });

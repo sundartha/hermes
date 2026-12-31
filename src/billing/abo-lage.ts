@@ -6,6 +6,8 @@ const ABO_NICHT_EINDEUTIG = "subscription_unclear";
 
 const STATUS_NIE_GEKAUFT = "incomplete";
 const STATUS_BEENDET = "canceled";
+const STATUS_TESTPHASE = "trialing";
+const TESTENDE_OHNE_RECHNUNG: ReadonlySet<string> = new Set(["pause", "cancel"]);
 const GEZEIGTE_RECHNUNGEN: ReadonlySet<string> = new Set(["paid", "open", "uncollectible"]);
 
 const STATUS = z.object({ status: z.string() });
@@ -16,6 +18,8 @@ const ZEITPLAN = z.object({ id: z.string(), phases: z.array(PHASE) }).passthroug
 const PREIS = z.object({ id: z.string(), unit_amount: z.number().int(), currency: z.string(), product: z.string() });
 const POSTEN = z.object({ price: PREIS, current_period_start: z.number() });
 const ABO_EINZELN = z.object({
+  status: z.string(),
+  trial_settings: z.object({ end_behavior: z.object({ missing_payment_method: z.string() }) }).nullish(),
   items: z.object({ data: z.tuple([POSTEN]).rest(POSTEN) }),
   schedule: ZEITPLAN.nullable(),
   cancel_at_period_end: z.boolean(),
@@ -113,9 +117,14 @@ export function endetMitDerPeriode({ endetAm, currentPeriodEnd }: Kundenzustand)
   return endetAm !== null && currentPeriodEnd !== null && endetAm <= currentPeriodEnd;
 }
 
+function testphaseEndetOhneRechnung(abo: AboEinzeln): boolean {
+  if (abo.status !== STATUS_TESTPHASE || zahlungsmittelVon(abo) || !abo.trial_settings) return false;
+  return TESTENDE_OHNE_RECHNUNG.has(abo.trial_settings.end_behavior.missing_payment_method);
+}
+
 function vorschauquelle({ stand, abo }: LaufendesAbo): Vorschauquelle | null {
   if (stand.ergebnis !== KUNDENZUSTAND.AKTIV || stand.currentPeriodEnd === null) return null;
-  if (endetMitDerPeriode(stand)) return null;
+  if (endetMitDerPeriode(stand) || testphaseEndetOhneRechnung(abo)) return null;
   return abo.schedule ? { schedule: abo.schedule.id } : { subscription: stand.aboKennung };
 }
 

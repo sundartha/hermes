@@ -99,9 +99,9 @@ function erreichteTests(liste, basis) {
   return liste.filter((datei) => erreicht.has(datei));
 }
 
-function alsAusgaben(verteilung) {
+function alsAusgaben(verteilung, auswahl) {
   const nummern = [...verteilung.keys()].map((index) => index + 1);
-  return `teile=${JSON.stringify(nummern)}\nanzahl=${nummern.length}\nverteilung=${JSON.stringify(verteilung)}\n`;
+  return `teile=${JSON.stringify(nummern)}\nanzahl=${nummern.length}\nverteilung=${JSON.stringify(verteilung)}\nauswahl=${auswahl}\n`;
 }
 
 function verteilen(argumente) {
@@ -119,7 +119,7 @@ function verteilen(argumente) {
   const teile = values.basis === undefined ? hoechstens : teileFuerAuswahl(dateien, dauern, { bestand: liste, teile: hoechstens });
   const verteilung = verteile(dateien, dauern, { teile, gleichzeitig: Number(values.gleichzeitig), bestand: liste });
   if (values.ausgabe === undefined) console.log(JSON.stringify(verteilung));
-  else appendFileSync(values.ausgabe, alsAusgaben(verteilung));
+  else appendFileSync(values.ausgabe, alsAusgaben(verteilung, dateien.length < liste.length));
 }
 
 function main() {
