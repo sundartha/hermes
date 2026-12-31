@@ -14,11 +14,6 @@ export const AUFTRAG_ZURUECK = "auftrag-zurueck";
 
 export const RECIPIENT_NAME_MAX_LENGTH = 80;
 
-export function gegenstelleName(wert: unknown): string | null {
-  const name = typeof wert === "string" ? wert.trim() : "";
-  return name === "" || name.length > RECIPIENT_NAME_MAX_LENGTH ? null : name;
-}
-
 export const OPENING_SENTENCE_MAX_LENGTH = 200;
 
 export const OPENING_SENTENCE_MUSTER = /^[^?[\]{}]*$/;

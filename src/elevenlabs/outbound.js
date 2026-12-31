@@ -46,6 +46,7 @@ import {
   RUECKFALL_SPRACHE,
   LOCALES,
   afterGreeting,
+  entferneKlammern,
 } from "../i18n/eingang.ts";
 import { BEENDE_VERSUCH, ENDE_ANKER, nachlaufPolitikFuer, pollDarfWirken } from "./nachlauf-politik.ts";
 import { besitzerAnlassEroeffnung } from "./besitzer-anlass.ts";
@@ -55,7 +56,6 @@ import { REQUEST_TIMEOUT_MS, endConversation, fetchConversation, listConversatio
 import { makeAnrufBeauftragung } from "./anruf-beauftragen.ts";
 import { makeAnrufstartAuftrag } from "./anrufstart-auftrag.ts";
 import { AUDIO_TAG, findeB1Treffer } from "./b1-doppelankaendigung.ts";
-import { AGENT_ROLE, bereitsGespeicherteAnbieterZeilen, roleOf } from "./anbieter-zeilen.ts";
 import { medienwegZeilen } from "./medienweg.ts";
 import { spokenTimezoneName } from "./nanp-area-codes.ts";
 import { callTimeContext } from "./time-context.ts";
@@ -93,6 +93,8 @@ const ABFRAGE_FRIST_FEHLER = "[fristen] Abfrage-Frist schreiben fehlgeschlagen:"
 
 export const EL_ABORT_PROVIDER_TIMEOUT_MS = 10000;
 
+const AGENT_ROLE = "agent";
+const CALLER_ROLE = "caller";
 
 const DATA_COLLECTION_ID = Object.freeze({
   APPOINTMENT_DATE: "appointment_date",
@@ -146,6 +148,8 @@ const LIST_DASH = /^-\s+/;
 export function auftraggeberAusdruck(ownerName, ersatz) {
   return alsText(ownerName) || ersatz;
 }
+
+const roleOf = (role) => (role === AGENT_ROLE ? AGENT_ROLE : CALLER_ROLE);
 
 const endStatusOf = (conversation) =>
   conversation.status === ANBIETER_GESPRAECH_DONE ? CALL_COMPLETED : CALL_FAILED;
@@ -335,6 +339,16 @@ function recordAbsenderMessung(store, callId, conversation) {
     e164: conversation.metadata?.phone_call?.agent_number,
     source: FROM_SOURCE.PROVIDER_MEASURED,
   });
+}
+
+function bereitsGespeicherteAnbieterZeilen(gespeichert, zeilen) {
+  const gleich = (eintrag, zeile) => eintrag.role === roleOf(zeile?.role) && eintrag.text === entferneKlammern(zeile?.message);
+  const hoechstens = Math.min(gespeichert.length, zeilen.length);
+  const laengen = Array.from(Array(hoechstens).keys(), (index) => hoechstens - index);
+  const treffer = laengen.find((anzahl) =>
+    gespeichert.slice(gespeichert.length - anzahl).every((eintrag, index) => gleich(eintrag, zeilen[index])),
+  );
+  return treffer ?? 0;
 }
 
 async function schreibeNeueAnbieterZeilenOnce(store, callId, zeilen) {

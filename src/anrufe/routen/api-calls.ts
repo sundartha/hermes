@@ -30,7 +30,7 @@ import {
   BOOTSTRAP_TENANT_ID,
   normNum,
   ELEVENLABS_HOECHSTDAUER_S,
-  gegenstelleName,
+  RECIPIENT_NAME_MAX_LENGTH,
   openingSentenceSchema,
   ANRUF_AKTIV,
   CONSULT_ANSWER,
@@ -369,8 +369,11 @@ function beschreibungOf(fehler: unknown): unknown {
 }
 
 const CONSULT_ABFRAGE = z.object({ after: z.string().nullable().catch(null) });
-const GEGENSTELLE_NAME = z.unknown().transform(gegenstelleName);
-const ANRUF_KOERPER = z.object({ recipient_name: GEGENSTELLE_NAME }).passthrough().catch({ recipient_name: null });
+const GEGENSTELLE_TEXT = z.string().trim().max(RECIPIENT_NAME_MAX_LENGTH);
+const GEGENSTELLE_NAME = GEGENSTELLE_TEXT.transform((name) => name || null)
+  .nullish()
+  .catch(null);
+const ANRUF_KOERPER = z.object({ recipient_name: GEGENSTELLE_NAME }).passthrough().catch({});
 const OPENING_SENTENCE_KOERPER = z.object({ opening_sentence: openingSentenceSchema() });
 const OPENING_SENTENCE_MELDUNG = "invalid_opening_sentence";
 const PFAD_KENNUNG_MAX = 128;
