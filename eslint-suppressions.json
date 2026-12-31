@@ -327,11 +327,6 @@
       "count": 1
     }
   },
-  "test/anmeldung/w4-self-service-subscribe.test.js": {
-    "no-param-reassign": {
-      "count": 1
-    }
-  },
   "test/anmeldung/web-auth-pg.test.js": {
     "no-restricted-syntax": {
       "count": 17
