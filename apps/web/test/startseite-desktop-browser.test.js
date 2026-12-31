@@ -21,7 +21,7 @@ const PHONE = Object.freeze({ width: 390, height: 844 });
 const CAMERA_CUTOUT_PX = 47;
 const PHONE_SIDEWAYS = Object.freeze({ width: 844, height: 390, cutout: CAMERA_CUTOUT_PX });
 const PHONES = [{ width: 320, height: 568 }, { width: 390, height: 664 }, { width: 430, height: 932 }];
-const SIZES = [{ width: 768, height: 1024 }, { width: 1024, height: 768 }, LAPTOP, LOW_LAPTOP, LARGE_SCREEN];
+const SIZES = [{ width: 768, height: 1024 }, { width: 1093, height: 945 }, { width: 1200, height: 945 }, { width: 1024, height: 768 }, LAPTOP, LOW_LAPTOP, LARGE_SCREEN];
 const CHROME = findChrome();
 const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 

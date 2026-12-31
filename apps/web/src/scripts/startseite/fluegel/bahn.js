@@ -10,7 +10,7 @@ const VOR_DEN_STATIONEN = 2;
 const [, FUSS_HOEHE] = daten.zeichnung.fuss;
 const HALB = 0.5;
 const HALBKREIS_GRAD = 180;
-const HOCHKANT_WIE_IN_SCHUTZ_CSS = "(max-aspect-ratio: 1/1)";
+const HOCHKANT_WIE_IN_SCHUTZ_CSS = "(max-aspect-ratio: 5/4)";
 
 function nebenDemNamen(name, anrufer) {
   const box = schriftVon(name);

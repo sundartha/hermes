@@ -1,6 +1,6 @@
 /* Hochkant ist die Anrufkarte in der Geschichte flacher: Sie passt zwischen den Zettel und das Telefon des Kochs, das darunter klingelt.
    So steht die Kamera in der Taverne vom Klingeln bis zum letzten Satz still. */
-@media (max-aspect-ratio: 1/1) {
+@media (max-aspect-ratio: 5/4) {
   .kopf {
     height: 84px;
     margin-top: 8px;
@@ -31,7 +31,7 @@
 }
 
 /* Am Handy steht das Gespräch nur in der Karte: Der Satz ist so groß wie sonst in der Sprechblase, dafür entfällt die Fußzeile. */
-@media (max-aspect-ratio: 1/1) and (max-width: 519.98px) {
+@media (max-aspect-ratio: 5/4) and (max-width: 519.98px) {
   .fuss {
     display: none;
   }
@@ -55,7 +55,7 @@
 }
 
 /* Auf kurzen Handys ist die Karte breiter statt höher (desktop.css): Die Überschrift steht in einer Zeile, der Satz bleibt lesbar. */
-@media (min-aspect-ratio: 53/100) and (max-aspect-ratio: 1/1) and (max-width: 519.98px) {
+@media (min-aspect-ratio: 53/100) and (max-aspect-ratio: 5/4) and (max-width: 519.98px) {
   .kopf {
     height: 46px;
   }

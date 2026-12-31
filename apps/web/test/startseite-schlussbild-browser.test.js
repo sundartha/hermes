@@ -10,7 +10,7 @@ const HTTP_OK = 200;
 const CHROME = findChrome();
 const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 
-const SIZES = [{ width: 740, height: 990 }, { width: 600, height: 844 }, { width: 820, height: 1180 }];
+const SIZES = [{ width: 1093, height: 945 }, { width: 740, height: 990 }, { width: 600, height: 844 }, { width: 820, height: 1180 }];
 const SMALLEST_PHONE = Object.freeze({ width: 320, height: 454 });
 const NARROWEST_SENTENCE_PERCENT = 75;
 const LARGEST_GAP_PERCENT = 10;

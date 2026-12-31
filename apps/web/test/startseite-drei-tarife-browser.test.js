@@ -20,8 +20,12 @@ const UPRIGHT_SIZES = [
   { width: 430, height: 932 },
   { width: 740, height: 990 },
   { width: 900, height: 1043 },
+  { width: 1093, height: 945 },
+  { width: 1250, height: 1000 },
 ];
 const WIDE_SIZES = [
+  { width: 1251, height: 1000 },
+  { width: 1200, height: 945 },
   { width: 1366, height: 600 },
   { width: 1440, height: 900 },
 ];
@@ -117,11 +121,16 @@ function reachableLinks() {
 }
 
 function tagsOnShelf() {
+  const INSIDE_PX = 6;
+  const PROBES = 15;
+  const drawnAt = (left, top) => document.elementsFromPoint(left, top).find((element) => element instanceof SVGGeometryElement);
   return inScope("label").filter((label) => label.querySelector("svg text")).map((label) => {
     const [tag] = [...label.querySelectorAll("svg g")].filter((group) => group.querySelector(":scope > text"));
     const paper = tag.getBoundingClientRect();
     const [name] = [...label.children].filter((line) => isShown(line) && !line.querySelector("svg") && !isOnlyForScreenReaders(line));
-    return { insideWindow: paper.left >= 0 && paper.right <= innerWidth, aboveName: paper.bottom <= name.getBoundingClientRect().top };
+    const across = Array.from({ length: PROBES }, (_nothing, index) => paper.left + INSIDE_PX + (index * (paper.width - HALF * INSIDE_PX)) / (PROBES - 1));
+    const uncovered = across.every((left) => label.contains(drawnAt(left, (paper.top + paper.bottom) / HALF)));
+    return { uncovered, insideWindow: paper.left >= 0 && paper.right <= innerWidth, aboveName: paper.bottom <= name.getBoundingClientRect().top };
   });
 }
 
@@ -243,8 +252,9 @@ function tagTests(onShared) {
 
   for (const size of SIZES) {
     for (const browserLanguage of ["en-US", "de-DE"]) {
-      onShared(`${size.width}×${size.height}, ${browserLanguage}: Die Schilder von Plus und Pro bleiben im Fenster und über dem Namen ihres Tarifs`, { ...size, browserLanguage }, async (tab) => {
-        const inPlace = { insideWindow: true, aboveName: true };
+      onShared(`${size.width}×${size.height}, ${browserLanguage}: Die Schilder von Plus und Pro sind ganz zu sehen: im Fenster, über dem Namen ihres Tarifs und von keiner anderen Sanduhr verdeckt`, { ...size, browserLanguage }, async (tab) => {
+        await scrollToSection(tab, "preise");
+        const inPlace = { uncovered: true, insideWindow: true, aboveName: true };
         assert.deepEqual(await ask(tab, "tagsOnShelf()"), [inPlace, inPlace]);
       });
 

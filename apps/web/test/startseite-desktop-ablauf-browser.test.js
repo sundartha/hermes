@@ -20,15 +20,16 @@ const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 
 const LAPTOP = Object.freeze({ width: 1280, height: 800 });
 const TABLET = Object.freeze({ width: 768, height: 1024 });
-const WIDEST_WITH_TALL_PICTURE = Object.freeze({ width: 999, height: 800 });
-const NARROWEST_WITH_WIDE_PICTURE = Object.freeze({ width: 1000, height: 800 });
+const WIDEST_WITH_TALL_PICTURE = Object.freeze({ width: 1000, height: 800 });
+const NARROWEST_WITH_WIDE_PICTURE = Object.freeze({ width: 1001, height: 800 });
 const PHONE = Object.freeze({ width: 390, height: 844 });
 const PHONE_SIDEWAYS = Object.freeze({ width: 844, height: 390 });
 const HALF_WINDOW = Object.freeze({ width: 740, height: 990 });
-const SIZES = [{ width: 560, height: 800 }, HALF_WINDOW, TABLET, { width: 1024, height: 768 }, LAPTOP, { width: 1366, height: 650 }, { width: 1920, height: 1080 }];
+const SIZES = [{ width: 560, height: 800 }, HALF_WINDOW, TABLET, { width: 1093, height: 945 }, { width: 1024, height: 768 }, { width: 1200, height: 945 }, LAPTOP, { width: 1366, height: 650 }, { width: 1920, height: 1080 }];
 const TALL = "hoch: Die Taverne antwortet unter dem Auftrag";
 const WIDE = "quer: Die Taverne antwortet rechts vom Auftrag";
-const pictureAt = ({ width, height }) => (width < NARROWEST_WITH_WIDE_PICTURE.width || width <= height ? TALL : WIDE);
+const WIDEST_UPRIGHT_RATIO = 1.25;
+const pictureAt = ({ width, height }) => (width < NARROWEST_WITH_WIDE_PICTURE.width || width / height <= WIDEST_UPRIGHT_RATIO ? TALL : WIDE);
 
 const SECTION = `${DESKTOP_VERSION} [data-anker="loslegen"]`;
 const STORY_RUNS = `document.querySelector('${SECTION} figure').getAnimations({ subtree: true }).length > 0`;

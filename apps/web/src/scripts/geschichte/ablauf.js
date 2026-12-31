@@ -16,7 +16,7 @@ import { neuerHimmel } from "./himmel.js";
 import { zeigeNurGanze } from "./statisten.js";
 import { neueSzenen } from "./szenen.js";
 
-const HOCHKANT_WIE_IN_DESKTOP_CSS = "(max-aspect-ratio: 1/1)";
+const HOCHKANT_WIE_IN_DESKTOP_CSS = "(max-aspect-ratio: 5/4)";
 
 const RUHIG_MEDIUM = "(prefers-reduced-motion: reduce)";
 const LETZTER_HALT = daten.szenen.length - 1;

@@ -454,7 +454,7 @@
 /* Hochkant und am Handy ist der Zettel so breit wie das Regal. Dort ist er eine Karte mit Abschnitt, wie eine Eintrittskarte:
    links der Abschnitt mit Stempel und Minuten, dahinter die Abrisslinie mit zwei Kerben im Papier, rechts die vier Punkte.
    --abschnitt-anteil ist der feste Anteil des Abschnitts an der Breite, damit die Linie beim Wechsel des Tarifs nicht wandert. */
-@media (max-aspect-ratio: 1/1), (max-width: 559.98px) {
+@media (max-aspect-ratio: 5/4), (max-width: 559.98px) {
   [data-fassung="desktop"] .uhren .uhr-alle {
     --kerbe: 0.42em;
     display: grid;
@@ -568,7 +568,7 @@
 }
 
 /* Quer: links das Regal, rechts unten, was in allen Tarifen steckt. Der Flügel sitzt frei oben rechts. */
-@media (min-aspect-ratio: 1001/1000) {
+@media (min-aspect-ratio: 1251/1000) {
   [data-fassung="desktop"] .uhren {
     --uh: calc(17.3 * var(--e));
     --kopf: calc(2.4 * var(--e));
@@ -640,7 +640,7 @@
 }
 
 /* Quer mit mehr Höhe: größere Uhren, und an ihnen das lange Schild. */
-@media (min-aspect-ratio: 1001/1000) and (min-height: 680px) {
+@media (min-aspect-ratio: 1251/1000) and (min-height: 680px) {
   [data-fassung="desktop"] .uhren {
     --uh: calc(18.5 * var(--e) + 0.8 * var(--luft, 0px));
     --schild-kurz: none;
@@ -651,14 +651,14 @@
   }
 }
 
-@media (min-aspect-ratio: 1001/1000) and (min-height: 791px) {
+@media (min-aspect-ratio: 1251/1000) and (min-height: 791px) {
   [data-fassung="desktop"] .uhren {
     --uh: calc(20.5 * var(--e) + 0.8 * var(--luft, 0px));
   }
 }
 
 /* Hochkant ab 560 px (halber Bildschirm, Tablet): das Regal über die ganze Breite, darunter mittig die Karte mit Abschnitt. */
-@media (min-width: 560px) and (max-aspect-ratio: 1/1) {
+@media (min-width: 560px) and (max-aspect-ratio: 5/4) {
   [data-fassung="desktop"] .uhren {
     --uh: calc(220 * var(--h) + 0.8 * var(--luft));
     --kopf: calc(30 * var(--h));
@@ -702,7 +702,7 @@
 }
 
 /* Hochkant in voller Größe (halber Bildschirm, Tablet): das lange Schild. */
-@media (min-width: 700px) and (min-height: 940px) and (max-aspect-ratio: 1/1) {
+@media (min-width: 700px) and (min-height: 940px) and (max-aspect-ratio: 5/4) {
   [data-fassung="desktop"] .uhren {
     --schild-kurz: none;
     --schild-lang: inline;

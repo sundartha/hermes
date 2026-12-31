@@ -1,6 +1,6 @@
 /* Hochkant hebt das Telefon beim Annehmen ab und kommt nach vorn; Satz, Knopf und Schild treten zurück, Caesar macht Platz.
    Die Maße (--rx, --ry, --rs, --beiseite) misst scripts/startseite/abheben.js. */
-@media (max-aspect-ratio: 1/1) {
+@media (max-aspect-ratio: 5/4) {
   [data-fassung="desktop"] .start:has(.im-gespraech) .start-buehne {
     z-index: 4;
   }

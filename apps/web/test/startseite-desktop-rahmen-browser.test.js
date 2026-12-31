@@ -17,7 +17,7 @@ const LARGE_SCREEN = Object.freeze({ width: 1920, height: 1080 });
 const NARROWEST = Object.freeze({ width: 390, height: 844 });
 const CAMERA_CUTOUT_PX = 47;
 const PHONE_SIDEWAYS = Object.freeze({ width: 844, height: 390, cutout: CAMERA_CUTOUT_PX });
-const SIZES = [{ width: 320, height: 568 }, { width: 390, height: 664 }, { width: 430, height: 932 }, NARROWEST, { width: 768, height: 1024 }, { width: 1024, height: 768 }, LAPTOP, LARGE_SCREEN];
+const SIZES = [{ width: 320, height: 568 }, { width: 390, height: 664 }, { width: 430, height: 932 }, NARROWEST, { width: 768, height: 1024 }, { width: 1093, height: 945 }, { width: 1024, height: 768 }, LAPTOP, LARGE_SCREEN];
 const NARROWEST_WITH_HEADER_BUTTON_PX = 641;
 
 const TOLERANCE_PX = 2;

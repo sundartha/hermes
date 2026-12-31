@@ -200,7 +200,7 @@
 }
 
 /* Quer. --m: 1px in einem Fenster von 1440 × 844. */
-@media (min-width: 560px) and (min-aspect-ratio: 1001/1000) {
+@media (min-width: 560px) and (min-aspect-ratio: 1251/1000) {
   [data-fassung="desktop"] .wuensche {
     --m: min(calc(100vw / 1440), calc(100vh / 844));
     --boden: calc(74 * var(--m));
@@ -253,7 +253,7 @@
 }
 
 /* Hochkant, halber Bildschirm und Tablet. --m: 1px in einem Fenster von 740 × 990. */
-@media (min-width: 560px) and (max-aspect-ratio: 1/1) {
+@media (min-width: 560px) and (max-aspect-ratio: 5/4) {
   [data-fassung="desktop"] .wuensche {
     --m: min(calc(100vw / 740), calc(100vh / 990));
     --titel: min(72 * var(--m), 9.7vw);
@@ -324,7 +324,7 @@
   }
 }
 
-@media (max-aspect-ratio: 1/1), (max-width: 559.98px) {
+@media (max-aspect-ratio: 5/4), (max-width: 559.98px) {
   [data-fassung="desktop"] .wunsch-saal {
     padding: 0 var(--rand) calc(1.1 * var(--innen));
   }
@@ -373,7 +373,7 @@
 
 /* Die Bitte um die E-Mail steht auf ihrer Schreiblinie und rückt darüber, sobald dort jemand schreibt. */
 @supports selector(:has(a)) {
-  @media (max-aspect-ratio: 1/1), (max-width: 559.98px) {
+  @media (max-aspect-ratio: 5/4), (max-width: 559.98px) {
     [data-fassung="desktop"] .wunsch-absender {
       --feld: max(2.75rem, 44 * var(--m));
       height: 0;
@@ -389,7 +389,7 @@
   }
 }
 
-@media (min-width: 560px) and (max-aspect-ratio: 1/1) and (max-height: 800px) {
+@media (min-width: 560px) and (max-aspect-ratio: 5/4) and (max-height: 800px) {
   [data-fassung="desktop"] .wuensche {
     --zeilen: 3;
   }

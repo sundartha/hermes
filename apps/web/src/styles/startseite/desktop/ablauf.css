@@ -109,7 +109,7 @@
 }
 
 /* Hochkant stehen die Bildunterschriften schon auf dem Boden des Bildes, darunter reicht ein schmaler Rand. */
-@media (max-width: 999.98px) {
+@media (max-width: 999.98px), (max-aspect-ratio: 5/4) {
   [data-fassung="desktop"] .ablauf {
     padding: calc(2.5 * var(--e)) 0 calc(0.5 * var(--e));
   }
@@ -124,7 +124,7 @@
 }
 
 /* Ist es auch hoch, steht die Überschrift groß in zwei Zeilen und der Flügel neben ihr. */
-@media (min-width: 560px) and (max-width: 999.98px) and (max-aspect-ratio: 1/1) and (min-height: 760.02px) {
+@media (min-width: 560px) and (max-aspect-ratio: 5/4) and (min-height: 760.02px) {
   [data-fassung="desktop"] .ablauf {
     --titel: min(10.4vw, 3.9 * var(--e));
     justify-content: flex-start;
@@ -153,6 +153,19 @@
     right: calc(50% - 44.5vw);
     bottom: calc(100% + 17.2 * var(--e) - 28.7vw);
     width: 17vw;
+  }
+}
+
+/* Ist es breiter als hoch, steht die Frage neben den Zetteln, und das Bild bekommt ihre Zeile dazu. Der Flügel bleibt so hoch, dass er
+   nicht an das Bild stößt. */
+@media (min-width: 560px) and (min-aspect-ratio: 1001/1000) and (max-aspect-ratio: 5/4) and (min-height: 760.02px) {
+  [data-fassung="desktop"] .ab-hoch {
+    --kopfhoehe: calc(16.6 * var(--e));
+  }
+
+  [data-fassung="desktop"] .ab-hoch .ab-fluegel {
+    bottom: calc(100% + 15.2 * var(--e) - 28.7vh);
+    width: 17vh;
   }
 }
 
@@ -227,7 +240,7 @@
   }
 }
 
-@media (min-width: 1000px) {
+@media (min-width: 1000px) and (min-aspect-ratio: 1251/1000) {
   /* In niedrigen Fenstern gibt das Bild nach, aber nur, solange seine Schrift lesbar bleibt. */
   [data-fassung="desktop"] .ablauf-bild {
     width: min(100%, max(57rem, (100vh - 17 * var(--e)) * 2.4));
@@ -244,7 +257,7 @@
 
 /* Am Computer beginnt die Überschrift so hoch wie in den anderen Abschnitten. Was darunter frei bleibt, verteilt sich über und
    unter dem Bild. */
-@media (min-width: 1000px) and (min-aspect-ratio: 1001/1000) and (min-height: 640.02px) {
+@media (min-width: 1000px) and (min-aspect-ratio: 1251/1000) and (min-height: 640.02px) {
   [data-fassung="desktop"] .ablauf {
     --titel: min(5.1vw, 8.7vh);
     justify-content: flex-start;
@@ -267,6 +280,28 @@
 
   [data-fassung="desktop"] .ab-quer .ab-fluegel {
     top: -32%;
+  }
+}
+
+/* Ist das Fenster dabei fast so hoch wie breit, füllt die Überschrift wie im halben Fenster zwei Zeilen. */
+@media (min-width: 1000px) and (min-aspect-ratio: 1251/1000) and (max-aspect-ratio: 3/2) and (min-height: 640.02px) {
+  [data-fassung="desktop"] .ablauf {
+    --titel: 8.7vh;
+  }
+
+  [data-fassung="desktop"] .ablauf h2 em {
+    display: block;
+  }
+
+  [data-fassung="desktop"] .ablauf .wrap {
+    grid-template-rows: auto auto minmax(0, 1fr) auto minmax(0, 1fr);
+  }
+
+  /* Der Flügel steht neben der Überschrift, am selben Platz wie über den Tarifen und Fragen. */
+  [data-fassung="desktop"] .ab-quer .ab-fluegel {
+    top: auto;
+    bottom: calc(100% + 11vh);
+    width: 11.5%;
   }
 }
 

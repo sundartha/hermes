@@ -43,7 +43,7 @@
 }
 
 /* In niedrigen Fenstern quer (kleiner Laptop) rücken die Zeilen zusammen. Unter 680 px Höhe wird auch die Schrift etwas kleiner. */
-@media (min-aspect-ratio: 1/1) and (max-height: 790px) {
+@media (min-aspect-ratio: 5/4) and (max-height: 790px) {
   [data-fassung="desktop"] .preise {
     --e: clamp(0.75rem, 2.06vh, 0.875rem);
     padding-block: calc(1.75 * var(--e)) calc(0.5 * var(--e));
@@ -52,7 +52,7 @@
 
 /* Am Computer beginnt die Überschrift so hoch wie in den anderen Abschnitten. --luft: was darunter frei bleibt, die Sanduhren
    (drei-uhren.css) wachsen hinein. */
-@media (min-width: 1000px) and (min-aspect-ratio: 1001/1000) and (min-height: 640.02px) {
+@media (min-width: 1000px) and (min-aspect-ratio: 1251/1000) and (min-height: 640.02px) {
   [data-fassung="desktop"] .preise {
     --titel: min(5.1vw, 8.7vh);
     --oben: calc(var(--titel-oben) - 0.13 * var(--titel));
@@ -66,8 +66,20 @@
   }
 }
 
+/* Fast so hoch wie breit: Die Überschrift füllt wie im halben Fenster zwei Zeilen. */
+@media (min-width: 1000px) and (min-aspect-ratio: 1251/1000) and (max-aspect-ratio: 3/2) and (min-height: 790.02px) {
+  [data-fassung="desktop"] .preise {
+    --titel: 8.7vh;
+    --luft: max(0px, 100vh - var(--oben) - 2.04 * var(--titel) - 44.5 * var(--e));
+  }
+
+  [data-fassung="desktop"] .preise h2 em {
+    display: block;
+  }
+}
+
 /* Schmale und hochkante Fenster ab 560 px (halber Bildschirm, Tablet). */
-@media (min-width: 560px) and (max-width: 700px), (min-width: 560px) and (max-aspect-ratio: 1/1) {
+@media (min-width: 560px) and (max-width: 700px), (min-width: 560px) and (max-aspect-ratio: 5/4) {
   [data-fassung="desktop"] .preise {
     padding: calc(2 * var(--e)) 0 calc(2.25 * var(--e));
   }
@@ -75,7 +87,7 @@
 
 /* Halber Bildschirm und Tablet: Überschrift in zwei Zeilen. --h: 1px in
    einem Fenster von 740 × 990, in anderen im selben Verhältnis größer oder kleiner. */
-@media (min-width: 560px) and (max-aspect-ratio: 1/1) {
+@media (min-width: 560px) and (max-aspect-ratio: 5/4) {
   [data-fassung="desktop"] .preise {
     --h: min(calc(100vw / 740), calc(100vh / 990));
     --luft: max(0px, 100vh - 990 * var(--h));
@@ -104,7 +116,7 @@
 }
 
 /* In kleinen Fenstern quer rücken die Zeilen zusammen. */
-@media (min-width: 560px) and (max-width: 700px) and (min-aspect-ratio: 1001/1000) {
+@media (min-width: 560px) and (max-width: 700px) and (min-aspect-ratio: 1251/1000) {
   [data-fassung="desktop"] .preise {
     padding: calc(1.25 * var(--e)) 0;
   }
