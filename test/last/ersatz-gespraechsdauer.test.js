@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import test from "node:test";
 
+import { erzeugeDauern } from "../../scripts/ersatz/elevenlabs.mjs";
 import { ERSATZ_ZUGANG_FALSCH, ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
 import { warteBis } from "../pg-helpers.js";
+import { warteAufMeldungen } from "./auf-meldungen-warten.js";
 import { antworteMit, starteEmpfaenger, starteErsatz, waehleAngerufenen, waehleElBein, ZUGANGS_KOPF } from "./ersatz-starten.js";
 
 const ZEITGRENZE = Object.freeze({ timeout: 60_000 });
@@ -21,19 +23,13 @@ const AGENT_ID = "agent_ersatz_dauer";
 const MANDANTEN_NUMMER = "+4930555000309";
 const BINDUNGS_TOKEN = "bindung-dauer";
 
-const STANDARD_MS = 400;
+const KURZ_MS = 1;
 const LANGER_STANDARD_MS = 3000;
 const LANGER_STANDARD_MINDESTENS_S = 2;
 const GEMELDET_MS = 2100;
-const GEMELDET_S = Object.freeze({ mindestens: 3, hoechstens: 4 });
-const LANG_GEMELDET_MS = 3000;
-const LANG_GEMELDET_S = 3;
-const ERSETZT_MS = 10_000;
-const ANRUFE_GEGEN_ZUFALL = 20;
 const HOECHSTE_DAUER_MS = 7_200_000;
 const HOECHSTENS_GEMERKT = 1000;
-const KURZ_VOR_ABLAUF_MS = 580_000;
-const UEBER_DEN_ABLAUF_MS = 21_000;
+const UEBER_DEN_ABLAUF_MS = 601_000;
 const UHR_GESTELLT = "Testuhr vorgestellt";
 
 const nummer = (stelle) => `+4915112${String(stelle).padStart(6, "0")}`;
@@ -42,7 +38,7 @@ const texml =
   `<Response><Dial><Sip statusCallback="https://hermes.example/voice/el-bein">` +
   `sip:${MANDANTEN_NUMMER}@sip.rtc.elevenlabs.io?X-Hermes-Call-Binding=${BINDUNGS_TOKEN}</Sip></Dial></Response>`;
 
-async function starteWelt(t, { umgebung = {}, gespraechMs = STANDARD_MS } = {}) {
+async function starteWelt(t, { umgebung = {}, gespraechMs = KURZ_MS } = {}) {
   const hermes = { lehntBindungAb: false };
   const empfaenger = await starteEmpfaenger(t, (meldung, antwort) => {
     if (meldung.pfad === EINGANG_PFAD) {
@@ -85,10 +81,16 @@ async function beginneEingehend({ ersatz }, rufnummer) {
   return { konversation: `conv_in_${data.call_sid}`, istEnde: (meldung) => meldung.pfad === STATUS_PFAD && meldung.formular?.CallSid === data.call_sid };
 }
 
+async function gespraechVon({ ersatz }, { konversation }) {
+  const antwort = await ersatz.hole(`/v1/convai/conversations/${konversation}`, { headers: { "xi-api-key": ERSATZ_ZUGANG_TESTWERT } });
+  return antwort.json();
+}
+
+const warteAufEnde = ({ t, empfaenger }, { konversation, istEnde }) => warteAufMeldungen(t, empfaenger, { worauf: `das Ende des Gespraechs ${konversation}`, bedingung: (meldungen) => meldungen.some(istEnde) });
+
 async function dauerInSekunden(welt, anruf) {
-  await warteAufMeldung(welt, anruf.istEnde);
-  const antwort = await welt.ersatz.hole(`/v1/convai/conversations/${anruf.konversation}`, { headers: { "xi-api-key": ERSATZ_ZUGANG_TESTWERT } });
-  const gespraech = await antwort.json();
+  await warteAufEnde(welt, anruf);
+  const gespraech = await gespraechVon(welt, anruf);
   assert.equal(gespraech.status, "done", `nach dem Auflegen ist das Gespraech beendet, bekam ${JSON.stringify(gespraech)}`);
   return gespraech.metadata.call_duration_secs;
 }
@@ -100,51 +102,91 @@ const RICHTUNGEN = Object.freeze([
 
 const telefoniere = async (welt, beginne, rufnummer) => dauerInSekunden(welt, await beginne(welt, rufnummer));
 
-function erwarteGemeldeteDauer(sekunden, fall) {
-  assert.ok(sekunden >= GEMELDET_S.mindestens && sekunden <= GEMELDET_S.hoechstens, `${fall}: gemeldet waren ${GEMELDET_MS} ms, das Gespraech dauerte (aufgerundet) ${sekunden} s`);
-}
-
-function erwarteUebliche(sekunden, fall) {
-  assert.ok(sekunden < LANG_GEMELDET_S, `${fall}: das Gespraech dauert wie ueblich um ${STANDARD_MS} ms und nicht die gemeldeten ${LANG_GEMELDET_MS} ms, gemessen ${sekunden} s`);
-}
-
 for (const [richtung, beginne] of RICHTUNGEN) {
-  test(`Ersatz-Server, Anruf ${richtung}: jedes Gespraech dauert genau so lange, wie fuer die Rufnummer gemeldet, ohne Streuung`, ZEITGRENZE, async (t) => {
-    const welt = await starteWelt(t);
-    const nummern = Array.from({ length: ANRUFE_GEGEN_ZUFALL }, (leer, stelle) => nummer(stelle));
-    for (const rufnummer of nummern) await meldeGueltig(welt, rufnummer, GEMELDET_MS);
-    const dauern = await Promise.all(nummern.map((rufnummer) => telefoniere(welt, beginne, rufnummer)));
-    for (const sekunden of dauern) erwarteGemeldeteDauer(sekunden, `alle Dauern ${JSON.stringify(dauern)}`);
+  test(`Ersatz-Server, Anruf ${richtung}: ist fuer die Rufnummer 1 ms gemeldet, endet das Gespraech, obwohl es sonst 2 Stunden dauert`, ZEITGRENZE, async (t) => {
+    const welt = await starteWelt(t, { gespraechMs: HOECHSTE_DAUER_MS });
+    await meldeGueltig(welt, nummer(1), KURZ_MS);
+    const anruf = await beginne(welt, nummer(1));
+    await warteAufEnde(welt, anruf);
+    assert.equal((await gespraechVon(welt, anruf)).status, "done");
   });
 
-  test(`Ersatz-Server, Anruf ${richtung}: die gemeldete Dauer gilt nur fuer diese Rufnummer und nur fuer einen Anruf`, ZEITGRENZE, async (t) => {
+  test(`Ersatz-Server, Anruf ${richtung}: die gemeldete Dauer gilt nur fuer den ersten Anruf der Rufnummer, der zweite endet waehrenddessen nach der ueblichen Dauer`, ZEITGRENZE, async (t) => {
     const welt = await starteWelt(t);
-    await meldeGueltig(welt, nummer(1), LANG_GEMELDET_MS);
-    erwarteUebliche(await telefoniere(welt, beginne, nummer(2)), "Anruf einer anderen Rufnummer");
+    await meldeGueltig(welt, nummer(1), HOECHSTE_DAUER_MS);
     const erster = await beginne(welt, nummer(1));
-    erwarteUebliche(await telefoniere(welt, beginne, nummer(1)), "zweiter Anruf derselben Rufnummer, waehrend der erste laeuft");
-    const sekunden = await dauerInSekunden(welt, erster);
-    assert.ok(sekunden >= LANG_GEMELDET_S, `der erste Anruf dauert die gemeldeten ${LANG_GEMELDET_MS} ms, gemessen ${sekunden} s`);
+    await warteAufMeldung(welt, (meldung) => meldung.pfad === INIT_PFAD && meldung.daten.conversation_id === erster.konversation);
+    await warteAufEnde(welt, await beginne(welt, nummer(1)));
+    assert.equal((await gespraechVon(welt, erster)).status, "in-progress", "der erste Anruf laeuft die gemeldeten 2 Stunden");
   });
 
-  test(`Ersatz-Server, Anruf ${richtung}: scheitert der Anruf an der abgelehnten Bindung, ist die gemeldete Dauer verbraucht`, ZEITGRENZE, async (t) => {
+  test(`Ersatz-Server, Anruf ${richtung}: scheitert der Anruf an der abgelehnten Bindung, ist die gemeldete Dauer verbraucht, und der naechste endet nach der ueblichen`, ZEITGRENZE, async (t) => {
     const welt = await starteWelt(t);
-    await meldeGueltig(welt, nummer(1), LANG_GEMELDET_MS);
+    await meldeGueltig(welt, nummer(1), HOECHSTE_DAUER_MS);
     welt.hermes.lehntBindungAb = true;
-    const gescheitert = await beginne(welt, nummer(1));
-    await warteAufMeldung(welt, gescheitert.istEnde);
+    await warteAufEnde(welt, await beginne(welt, nummer(1)));
     welt.hermes.lehntBindungAb = false;
-    erwarteUebliche(await telefoniere(welt, beginne, nummer(1)), "naechster Anruf nach dem gescheiterten");
+    const naechster = await beginne(welt, nummer(1));
+    await warteAufEnde(welt, naechster);
+    assert.equal((await gespraechVon(welt, naechster)).status, "done");
   });
 }
 
-test("Ersatz-Server: eine neue Meldung fuer dieselbe Rufnummer ersetzt die alte", ZEITGRENZE, async (t) => {
-  const welt = await starteWelt(t);
-  await meldeGueltig(welt, nummer(1), ERSETZT_MS);
-  await meldeGueltig(welt, nummer(1), GEMELDET_MS);
-  erwarteGemeldeteDauer(await telefoniere(welt, beginneAusgehend, nummer(1)), "Anruf nach der zweiten Meldung");
-  erwarteUebliche(await telefoniere(welt, beginneAusgehend, nummer(1)), "die ersetzte Meldung gilt auch fuer den naechsten Anruf nicht");
+const UEBLICH_400 = Object.freeze({ gespraechMs: 400 });
+
+for (const [gespraechMs, zufall, erwartetMs] of [
+  [2000, 0, 1000],
+  [2000, 0.5, 2000],
+  [2000, 0.99, 2980],
+  [400, 0, 200],
+  [400, 0.5, 400],
+  [400, 0.99, 596],
+]) {
+  test(`Gespraechsdauer im Ersatz-Server: ohne Meldung streut sie um die eingestellten ${gespraechMs} ms, bei der Zufallszahl ${zufall} sind es ${erwartetMs} ms`, () => {
+    const dauern = erzeugeDauern({ gespraechMs }, () => zufall);
+    assert.equal(dauern.verbrauche(nummer(1)), erwartetMs);
+  });
+}
+
+for (const zufall of [0, 0.5, 0.99]) {
+  test(`Gespraechsdauer im Ersatz-Server: die gemeldeten 2100 ms gelten genau, auch bei der Zufallszahl ${zufall}`, () => {
+    const dauern = erzeugeDauern(UEBLICH_400, () => zufall);
+    dauern.merke(nummer(1), 2100);
+    assert.equal(dauern.verbrauche(nummer(1)), 2100);
+  });
+}
+
+test("Gespraechsdauer im Ersatz-Server: die Meldung gilt nicht fuer eine andere Rufnummer", () => {
+  const dauern = erzeugeDauern(UEBLICH_400, () => 0.5);
+  dauern.merke(nummer(1), 2100);
+  assert.equal(dauern.verbrauche(nummer(2)), 400);
 });
+
+test("Gespraechsdauer im Ersatz-Server: die Meldung gilt nur fuer einen Anruf, der zweite dauert wie ueblich", () => {
+  const dauern = erzeugeDauern(UEBLICH_400, () => 0.5);
+  dauern.merke(nummer(1), 2100);
+  assert.deepEqual([dauern.verbrauche(nummer(1)), dauern.verbrauche(nummer(1))], [2100, 400]);
+});
+
+test("Gespraechsdauer im Ersatz-Server: eine neue Meldung fuer dieselbe Rufnummer ersetzt die alte, auch fuer den naechsten Anruf", () => {
+  const dauern = erzeugeDauern(UEBLICH_400, () => 0.5);
+  dauern.merke(nummer(1), 10_000);
+  dauern.merke(nummer(1), 2100);
+  assert.deepEqual([dauern.verbrauche(nummer(1)), dauern.verbrauche(nummer(1))], [2100, 400]);
+});
+
+for (const [alterS, erwartetMs, folge] of [
+  [580, 2100, "gilt sie noch"],
+  [601, 400, "ist sie verfallen"],
+]) {
+  test(`Gespraechsdauer im Ersatz-Server: ${alterS} Sekunden nach der Meldung ${folge}`, (t) => {
+    t.mock.timers.enable({ apis: ["Date"] });
+    const dauern = erzeugeDauern(UEBLICH_400, () => 0.5);
+    dauern.merke(nummer(1), 2100);
+    t.mock.timers.tick(alterS * 1000);
+    assert.equal(dauern.verbrauche(nummer(1)), erwartetMs);
+  });
+}
 
 function verstellbareUhr(schritte) {
   const vorspann = [
@@ -162,18 +204,8 @@ async function stelleUhrVor({ t, ersatz }, nochOffen) {
   await warteBis(t, { quellen: [ersatz.ereignisse], kind: ersatz.kind, ausgabe: ersatz.ausgabe }, () => ersatz.ausgabe().includes(`${UHR_GESTELLT}, noch ${nochOffen}`));
 }
 
-test("Ersatz-Server: ohne Anruf verfaellt die gemeldete Dauer nach 10 Minuten, kurz davor gilt sie noch", ZEITGRENZE, async (t) => {
-  const welt = await starteWelt(t, { umgebung: verstellbareUhr([KURZ_VOR_ABLAUF_MS, UEBER_DEN_ABLAUF_MS]) });
-  await meldeGueltig(welt, nummer(1), GEMELDET_MS);
-  await meldeGueltig(welt, nummer(2), LANG_GEMELDET_MS);
-  await stelleUhrVor(welt, 1);
-  erwarteGemeldeteDauer(await telefoniere(welt, beginneAusgehend, nummer(1)), "Anruf kurz vor Ablauf der 10 Minuten");
-  await stelleUhrVor(welt, 0);
-  erwarteUebliche(await telefoniere(welt, beginneAusgehend, nummer(2)), "Anruf nach Ablauf der 10 Minuten");
-});
-
 test("Ersatz-Server: sind 1000 Dauern gemerkt, wird eine weitere Rufnummer mit 429 abgelehnt, bis die alten nach 10 Minuten verfallen sind", ZEITGRENZE, async (t) => {
-  const welt = await starteWelt(t, { umgebung: verstellbareUhr([KURZ_VOR_ABLAUF_MS + UEBER_DEN_ABLAUF_MS]) });
+  const welt = await starteWelt(t, { umgebung: verstellbareUhr([UEBER_DEN_ABLAUF_MS]) });
   for (let stelle = 0; stelle < HOECHSTENS_GEMERKT; stelle += 1) await meldeGueltig(welt, nummer(stelle), GEMELDET_MS);
   const weitere = { nummer: nummer(HOECHSTENS_GEMERKT), dauerMs: GEMELDET_MS };
   assert.equal(await melde(welt, weitere), HTTP_ZU_VIELE, `die Meldung fuer Rufnummer ${HOECHSTENS_GEMERKT + 1} wird abgelehnt`);

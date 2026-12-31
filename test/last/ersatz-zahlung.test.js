@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import test from "node:test";
 
+import { aufGebaut } from "../../scripts/ersatz/stripe-bestand.mjs";
 import { postgresVorhanden, starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mitVerbindung, POSTGRES_VARIABLE } from "../gemeinsam/postgres-datenbank.js";
@@ -17,13 +18,11 @@ import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { PLAN_PRICE_BOOT_ENV } from "../helpers.js";
 import { warteBis } from "../pg-helpers.js";
 import { alleStripeMeldungenZugestellt, KAUFMELDUNGEN } from "./ersatz-kauf-melden.js";
-import { antworteMit, ersatzStartEndet, legeVieleAn, starteDurchleitung, starteEmpfaenger, starteErsatz, ZUGANGS_KOPF } from "./ersatz-starten.js";
+import { antworteMit, ersatzStartEndet, starteDurchleitung, starteEmpfaenger, starteErsatz, ZUGANGS_KOPF } from "./ersatz-starten.js";
 import { bezahleUeberStripe } from "./kundenweg-gegen-ersatz.js";
 
 const ZEITGRENZE_MS = 60_000;
 const HERMES_ZEITGRENZE_MS = 180_000;
-const BESTAND_ZEITGRENZE_MS = 180_000;
-const KUNDEN_ZWEITE_STUFE = 10_000;
 const HTTP_OK = 200;
 const HTTP_WEITERLEITUNG = 302;
 const HTTP_UNGUELTIG = 400;
@@ -260,30 +259,16 @@ test("Nach einem Kauf meldet der Ersatz-Server Hermes wie Stripe die bezahlte Ka
   );
 });
 
-async function legeKundeMitAboAn(ersatz) {
-  const { id: kunde } = await legeKundeAn(ersatz);
-  await kaufe(ersatz, kunde);
-  return kunde;
-}
+const bestandMit = (anzahl) => new Map(Array.from({ length: anzahl }, (leer, stelle) => [`cus_${stelle}`, {}]));
 
-test("ERSATZ-STRIPE-7: haben schon 10000 Kunden ein Abo, bekommt auch der naechste nach dem Bezahlen ein aktives Abo, und das des ersten Kunden bleibt bestehen", { timeout: BESTAND_ZEITGRENZE_MS }, async (t) => {
-  const empfaenger = await starteEmpfaenger(t, (meldung, antwort) => antworteMit(antwort, HTTP_OK, { received: true }));
-  const ersatz = await starteErsatz(t, { HERMES_ADRESSE: empfaenger.url });
-  const kunden = [];
-  await legeVieleAn(KUNDEN_ZWEITE_STUFE, async (kunde) => {
-    kunden[kunde] = await legeKundeMitAboAn(ersatz);
+for (const [vorhanden, angenommen] of [
+  [199_999, true],
+  [200_000, false],
+]) {
+  test(`ERSATZ-STRIPE-7: sind schon ${vorhanden} Kunden im Bestand, wird der naechste ${angenommen ? "angenommen" : "abgelehnt"}, Platz ist fuer zwei Lastlaeufe mit je 100000`, () => {
+    assert.equal(aufGebaut(bestandMit(vorhanden), 1) !== null, angenommen);
   });
-
-  kunden[KUNDEN_ZWEITE_STUFE] = await legeKundeMitAboAn(ersatz);
-
-  for (const stelle of [0, KUNDEN_ZWEITE_STUFE]) {
-    const { data: abos } = await stripeJson(ersatz, { pfad: aboAbfrage(kunden[stelle]) });
-    assert.equal(abos.length, 1, `Kunde ${stelle + 1} hat genau ein Abo`);
-    pruefeAbo(abos[0]);
-    const zahlungsmittel = await stripeJson(ersatz, { pfad: `${ZAHLUNGSMITTEL_PFAD}/${encodeURIComponent(abos[0].default_payment_method.id)}` });
-    assert.equal(zahlungsmittel.type, "card", `die Karte von Kunde ${stelle + 1} ist abrufbar`);
-  }
-});
+}
 
 const kasseLesen = (ersatz, id) => stripeJson(ersatz, { pfad: `${CHECKOUT_PFAD}/${encodeURIComponent(id)}` });
 const gemeldet = async (ersatz) => (await stripeJson(ersatz, { pfad: `${EREIGNIS_PFAD}?created[gte]=0&limit=100` })).data;
