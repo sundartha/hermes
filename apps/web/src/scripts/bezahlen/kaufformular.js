@@ -40,6 +40,7 @@ export function sperre(vorgang, an) {
   laeuft[vorgang] = an;
   const gesperrt = Object.values(laeuft).includes(true);
   for (const id of ["kaufen", "gutschein", "anderesKonto"]) element(id).disabled = gesperrt;
+  element("applePay").inert = gesperrt;
 }
 
 let kontoDerBestellung = null;
@@ -94,15 +95,18 @@ export function bereiteFormularVor({ kontoEmail, aboBeendet, zustimmungText, bez
     if (fehler) melde("kaufMeldung", t("buchen.nichtGeklappt"));
     sperre("kauf", bezahlt);
   };
-  const absenden = async (ereignis) => {
-    ereignis.preventDefault();
-    const angaben = beginne();
-    if (!angaben) return;
+  const fuehreAus = async (zahlung) => {
     try {
-      beende({ bezahlt: await bezahle(angaben) });
+      beende({ bezahlt: await zahlung() });
     } catch (fehler) {
       beende({ fehler });
     }
   };
+  const absenden = async (ereignis) => {
+    ereignis.preventDefault();
+    const angaben = beginne();
+    if (angaben) await fuehreAus(() => bezahle(angaben));
+  };
   formular.onsubmit = absenden;
+  return { beginne, fuehreAus, beende };
 }
