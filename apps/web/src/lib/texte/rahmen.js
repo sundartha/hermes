@@ -11,6 +11,10 @@ export default {
     "fuss.impressum": "Imprint",
     "fuss.datenschutz": "Privacy",
     "fuss.agb": "Terms",
+    "kontakt.titel": ["Write to us. ", { tag: "em", text: "We’ll read it." }],
+    "kontakt.frage": "Open an email in",
+    "kontakt.mailprogramm": "Mail app",
+    "kontakt.kopieren": "Copy address",
   },
   de: {
     "kopf.marke": ["Hermes ", { tag: "small", text: "von Sundartha" }],
@@ -24,5 +28,9 @@ export default {
     "fuss.impressum": "Impressum",
     "fuss.datenschutz": "Datenschutz",
     "fuss.agb": "AGB",
+    "kontakt.titel": ["Schreib uns. ", { tag: "em", text: "Wir lesen es." }],
+    "kontakt.frage": "E-Mail schreiben mit",
+    "kontakt.mailprogramm": "Mail-App",
+    "kontakt.kopieren": "Adresse kopieren",
   },
 };
