@@ -7,6 +7,10 @@ test("Die Website nennt dieselben Tarife wie der Server, und ihr Verhältnis der
   assert.deepEqual(website.PLAN_CATALOG, OEFFENTLICHER_TARIFKATALOG);
 });
 
+test("Die Startseite nennt je Tarif dieselben Minuten, die der Server im Monat gibt", () => {
+  assert.deepEqual(website.INCLUDED_MINUTES, Object.fromEntries(PLAN_CATALOG.map((plan) => [plan.slug, plan.includedMinutes])));
+});
+
 test("Die Website nennt dieselbe einmalige Setup-Gebühr, die der Server berechnet", () => {
   assert.equal(website.SETUP_FEE_CENTS, EINRICHTUNG_RUFNUMMER.amountCents);
 });

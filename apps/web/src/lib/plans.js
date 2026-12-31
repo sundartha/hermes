@@ -31,6 +31,8 @@ export const PLAN_CATALOG = Object.freeze([
   }),
 ]);
 
+export const INCLUDED_MINUTES = Object.freeze({ starter: 20, plus: 50, business: 100 });
+
 export const SETUP_FEE_CENTS = 200;
 
 const CENTS_PER_MAJOR = 100;

@@ -3,6 +3,10 @@
 // das sagt, wie viel mehr sie fassen als die kleinste (für Vorleseprogramme steht derselbe Satz unsichtbar dabei).
 // Womit die Schilder vergleichen, steht einmal unter der Frage. Die Tarife unterscheiden sich nur in Gesprächszeit und Preis, deshalb steht alles Übrige einmal daneben: der Zettel und darunter das Kleingedruckte. Die Wahl läuft über
 // Radioknöpfe und CSS (:has), also auch ohne JavaScript. Am Handy zeigt nur die gewählte Uhr ihren Knopf.
+// Die Minutenzahl steht nur einmal da, im Kopf des Zettels und für den gewählten Tarif: Drei Zahlen unter den Uhren neben drei
+// Preisen waren zu viele auf einmal. Der Name des Tarifs ist daneben auf das Papier gestempelt. Wechselt die Wahl, läuft die Zahl
+// zur neuen (CSS zählt von --m0, --m1, --m2 aus; der echte Text im Dokument ist immer schon die neue Zahl).
+// Hochkant und am Handy ist der Zettel eine Karte mit Abschnitt: links Stempel und Minuten, hinter der Abrisslinie die Punkte.
 import Text from "../../geschichte/Text.astro";
 import Sanduhr from "./Sanduhr.astro";
 import { t } from "../../../lib/i18n.js";
@@ -42,8 +46,13 @@ const groesse = (tarif) => (1 + KLEINER_JE_HALBIERUNG * Math.log2(anteilDerMeist
       ))}
     </div>
     <div class="uhr-neben">
-      <div class="uhr-alle">
-        <Text tag="h3" schluessel="drei.inAllen" />
+      <div class="uhr-alle" style={TARIFE.map((tarif, index) => `--m${index}:${tarif.includedMinutes}`).join(";")}>
+        {TARIFE.map((tarif, index) => (
+          <h3 class={`alle-${index}`}>
+            <Text class="alle-stempel" schluessel={`drei.stempel.${tarif.slug}`} />
+            <Text class="alle-minuten" schluessel={`drei.minuten.${tarif.slug}`} />
+          </h3>
+        ))}
         <ul>{points.map((point) => <Text tag="li" schluessel={point} />)}</ul>
       </div>
       <p class="uhr-klein"><Text schluessel="drei.setupEinmal" /> <Text class="sub-verbrauch" schluessel="tarif.verbrauch" /></p>

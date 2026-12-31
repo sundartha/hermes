@@ -126,12 +126,12 @@
   }
 }
 
-/* Am Handy (unter 560 px). --u: 1 auf einem Bildschirm von 402 × 717, auf kleineren im selben Verhältnis kleiner. --luft: was ein höherer Bildschirm
+/* Am Handy (unter 560 px). --u: 1 auf einem Bildschirm von 402 × 744, auf kleineren im selben Verhältnis kleiner. --luft: was ein höherer Bildschirm
    darüber hinaus an Platz hat, es verteilt sich auf die Abstände. */
 @media (max-width: 559.98px) {
   [data-fassung="desktop"] .preise {
-    --u: min(calc(1vw / 4.02), calc(1svh / 7.17));
-    --luft: max(0px, calc(100svh - 717 * var(--u)));
+    --u: min(calc(1vw / 4.02), calc(1svh / 7.44));
+    --luft: max(0px, calc(100svh - 744 * var(--u)));
     --e: calc(16 * var(--u));
     justify-content: flex-start;
     padding: 0;
