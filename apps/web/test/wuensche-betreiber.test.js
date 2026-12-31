@@ -179,6 +179,33 @@ describe("Kundenwünsche für Betreiber: Zugang, Ausfall und Größen", { skip: 
   });
 
   for (const { name, size } of GROESSEN) {
+    test(`${name}: Der Betreiber liest den neuesten Wunsch, ohne zu scrollen`, async () => {
+      await aufDerSeite({ lesen: seite([SMS, KALENDER]), size }, async (tab) => {
+        await steht(tab, "SMS schreiben.");
+        const unterkante = await tab.evaluate(`document.querySelector("main li [data-text]").getBoundingClientRect().bottom`);
+        assert.ok(unterkante <= size.height, `Der Text endet bei ${unterkante} px, das Fenster bei ${size.height} px`);
+      });
+    });
+
+    test(`${name}: Überschrift und Weg zum Dashboard stehen ganz sichtbar über den Wünschen`, async () => {
+      await aufDerSeite({ lesen: seite([SMS, KALENDER]), size }, async (tab) => {
+        await steht(tab, "SMS schreiben.");
+        const verdeckt = await tab.evaluate(`(() => {
+          const rand = document.querySelector("main").getBoundingClientRect();
+          const links = document.querySelector("main li").getBoundingClientRect().left;
+          return ["h1", "header a[href='/app']"].filter((wahl) => {
+            const ziel = document.querySelector(wahl);
+            const { left, right, top, bottom } = ziel.getBoundingClientRect();
+            const oben = document.elementFromPoint((left + right) / 2, (top + bottom) / 2);
+            const text = document.createRange();
+            text.selectNodeContents(ziel);
+            return oben !== ziel || bottom > rand.top || text.getBoundingClientRect().right > innerWidth - links;
+          });
+        })()`);
+        assert.deepEqual(verdeckt, []);
+      });
+    });
+
     test(`${name}: Auch ein sehr langes Wort und eine lange Adresse ragen nicht über den Rand`, async () => {
       const lang = { ...SMS, wunsch: "Donaudampfschifffahrtsgesellschaft".repeat(OFT), email: `${"langername".repeat(OFT)}@kunde.example` };
       await aufDerSeite({ lesen: seite([lang]), size }, async (tab) => {

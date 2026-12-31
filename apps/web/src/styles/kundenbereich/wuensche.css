@@ -1,5 +1,6 @@
 /* Kundenwünsche für Betreiber (/app/wuensche): Zettel untereinander, dazu Anmelden, leer und Fehler.
-   Kopfband und Blatt kommen aus grund.css und kopfband.css. */
+   Kopfband und Blatt kommen aus grund.css und kopfband.css. Die Säule des Dashboards gibt es hier nicht:
+   Diese Seite scrollt, und der Kopf bleibt auf jeder Breite ein Band. */
 .kb .kw-dashboard {
   display: inline-flex;
   align-items: center;
@@ -128,7 +129,63 @@
   }
 }
 
+@media (min-width: 1200px) and (min-aspect-ratio: 1/1) {
+  body.kw {
+    height: auto;
+    min-height: 100vh;
+  }
+
+  .kw .kb-band {
+    --boden: 2.25rem;
+    overflow: clip;
+    clip-path: none;
+    background: var(--aubergine);
+  }
+
+  .kw .kb-innen {
+    display: grid;
+    height: auto;
+    min-height: 19.5rem;
+    padding-top: 1.25rem;
+  }
+
+  .kw .kb-kopf {
+    align-self: end;
+    padding: 0.75rem 0 1.75rem;
+  }
+
+  .kw .kb-titel {
+    font-size: 4.25rem;
+  }
+
+  .kw .kb-buehne {
+    align-self: end;
+    margin: 0;
+    container-type: normal;
+  }
+
+  .kw .kb-buehne::before {
+    bottom: 11%;
+    width: 118%;
+  }
+
+  .kw .kb-bueste {
+    position: static;
+    width: 88%;
+    transform: none;
+  }
+
+  .kw .kb-blatt {
+    display: block;
+  }
+}
+
 @media (max-width: 559px) {
+  /* „Kundenwünsche“ ist gut sechsmal so breit wie hoch und passt so neben die Büste. */
+  .kw .kb-titel {
+    font-size: min(2.625rem, (100vw - 2 * var(--rand) - 8.375rem) / 6.4);
+  }
+
   .kw-wunsch {
     padding: 18px 18px 8px;
   }
