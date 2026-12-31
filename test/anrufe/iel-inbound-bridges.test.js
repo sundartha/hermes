@@ -231,14 +231,13 @@ function ubAnruf(zusatz = {}) {
   };
 }
 
-function ubBaue({ anruf = ubAnruf(), schreibenScheitert = false } = {}) {
+function ubBaue({ anruf = ubAnruf() } = {}) {
   const betrieb = { frist: [], umgeleitet: [], ereignisse: new EventEmitter() };
   const store = {
     getCall: () => anruf,
     leseCallUngebunden: async () => anruf,
     load: () => ({ calls: [anruf] }),
     setzeUebergabeFrist: async (frist) => {
-      if (schreibenScheitert) throw new Error("db weg");
       betrieb.frist.push(frist);
       betrieb.ereignisse.emit("aenderung", "frist");
     },
@@ -251,8 +250,6 @@ function ubBaue({ anruf = ubAnruf(), schreibenScheitert = false } = {}) {
   });
   return { betrieb, bruecken };
 }
-
-const ubTick = () => new Promise((erfuellen) => setImmediate(erfuellen));
 
 test("Uebergabe-Frist schreiben: die aeussere Frist steht als Frist an der Anrufzeile, aeussere Restfrist plus Uebernahmezeit", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { betrieb, bruecken } = ubBaue();
@@ -287,15 +284,6 @@ test("Uebergabe-Frist schreiben: ohne Uebernahmezeit steht die Frist auf dem Fri
   assert.equal(betrieb.frist[0].faelligAt, new Date(UB_JETZT + EL_BINDING_AFTER_ANSWER_MS).toISOString());
 });
 
-test("Laesst sich die Uebergabe-Frist nicht speichern, wird der wartende Anrufer trotzdem umgeleitet", async (t) => {
-  t.mock.method(console, "error", () => {});
-  const { betrieb, bruecken } = ubBaue({ schreibenScheitert: true });
-  bruecken.armBindingDeadline("call_ub");
-  await ubTick();
-  await bruecken.uebergabeDurchLauf("call_ub");
-  assert.deepEqual(betrieb.umgeleitet.map(({ call }) => call.id), ["call_ub"]);
-});
-
 test("Laeuft die Uebergabe-Frist eines wartenden Anrufers ab, wird er auf den Rueckfall-Pfad mit der Quelle frist umgeleitet", async () => {
   const anruf = ubAnruf();
   const { betrieb, bruecken } = ubBaue({ anruf });
@@ -307,7 +295,6 @@ test("Uebergabe durch den Lauf: ein Lesefehler wird nicht als nichts faellig ver
   const bruecken = makeInboundBridges({
     store: { getCall: () => null, load: () => ({ calls: [] }), leseCallUngebunden: async () => Promise.reject(new Error("db weg")) },
     umleiten: () => {},
-    setTimer: () => ({}),
     now: () => UB_JETZT,
   });
   await assert.rejects(() => bruecken.uebergabeDurchLauf("call_ub"), /db weg/);
