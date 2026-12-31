@@ -47,6 +47,12 @@ test("render.yaml lässt TELNYX_CALL_CONTROL_APP_ID so, wie sie bei Render steht
   assert.deepEqual(eintraege, [{ key: "TELNYX_CALL_CONTROL_APP_ID", sync: false }]);
 });
 
+for (const zugang of ["ELEVENLABS_INBOUND_SIP_USER", "ELEVENLABS_INBOUND_SIP_PASSWORD", "ELEVENLABS_INIT_WEBHOOK_TOKEN"])
+  test(`render.yaml lässt ${zugang} für eingehende Anrufe so, wie es bei Render steht`, () => {
+    const eintraege = gateway.envVars.filter(({ key }) => key === zugang);
+    assert.deepEqual(eintraege, [{ key: zugang, sync: false }]);
+  });
+
 test("render.yaml gibt der Produktion die Preise bei Stripe: vorn steht der verkaufte Preis, dahinter die der Bestandskunden", () => {
   const preise = {
     STRIPE_STARTER_PRICE_ID: "price_1Us70F3d0y9L6EpqSb2QtE7I,price_1Urn6V3d0y9L6EpqSleXgzfj,price_1Tp38O3d0y9L6EpqUOs7TCVI",

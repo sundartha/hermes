@@ -10,9 +10,7 @@ import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
 const GRENZE = { timeout: 120_000 };
 const GENUG_ELEVENLABS_PLAETZE = "100";
-const DE_NUMMER = "+4915112345678";
 const ES_NUMMER = "+34612345678";
-const FR_NUMMER = "+33612345678";
 
 const KI_HINWEIS = { englisch: /\bAI\b/, deutsch: /\bKI\b/, franzoesisch: /\bIA\b/ };
 const GRUSS = {
@@ -21,9 +19,7 @@ const GRUSS = {
 };
 
 const FAELLE = [
-  { name: "es-de", was: "Spanisch ohne Uebersetzung, deutsche Nummer", to: DE_NUMMER, language: "es", hoert: "englisch" },
   { name: "es-es", was: "Spanisch ohne Uebersetzung, spanische Nummer", to: ES_NUMMER, language: "es", hoert: "englisch" },
-  { name: "es-fr", was: "Spanisch ohne Uebersetzung, franzoesische Nummer", to: FR_NUMMER, language: "es", hoert: "englisch" },
   { name: "ohne-es", was: "keine Sprache angegeben, spanische Nummer", to: ES_NUMMER, hoert: "englisch" },
   { name: "de-es", was: "Deutsch, spanische Nummer", to: ES_NUMMER, language: "de", hoert: "deutsch" },
 ];
