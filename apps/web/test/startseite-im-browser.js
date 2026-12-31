@@ -84,11 +84,12 @@ function spokenTexts() {
 }
 
 function whatIsShown() {
+  const { content: description } = document.querySelector('meta[name="description"]');
   return {
     texts: visibleTexts(),
     spoken: spokenTexts(),
     title: document.title,
-    description: document.querySelector('meta[name="description"]').content,
+    description: description.replace(/\s+/g, " ").trim(),
     scrollWidth: document.documentElement.scrollWidth,
     viewportWidth: innerWidth,
   };
