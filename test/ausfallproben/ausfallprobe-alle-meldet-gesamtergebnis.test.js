@@ -5,6 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
 import { POSTGRES_VARIABLE } from "../gemeinsam/postgres-datenbank.js";
+import { fasseZusammen } from "../../scripts/ausfallproben/gesamtergebnis.mjs";
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const REIHENFOLGE = [
@@ -47,16 +48,44 @@ test("alle: ohne Postgres sind alle fuenf Proben rot, Gesamt-Exit 1", async () =
   }
 });
 
-test("alle: die letzte Zeile fasst zusammen und ist rot, wenn eine Probe rot ist", async () => {
+test("alle: die letzte Zeile nennt das Gesamtergebnis, alle roten Proben und jedes Einzelergebnis", async () => {
   const lauf = await ohne();
-  const letzte = lauf.zeilen.at(-1);
-  assert.equal(lauf.zeilen.length, REIHENFOLGE.length + 1);
-  assert.equal(letzte.probe, "alle");
-  assert.equal(letzte.ergebnis, "rot");
-  assert.deepEqual(
-    letzte.proben.map((p) => [p.probe, p.ergebnis]),
-    REIHENFOLGE.map((probe) => [probe, "rot"]),
-    "ohne Postgres ist jede Probe rot",
-  );
-  assert.ok(letzte.grund.length > 0);
+  assert.equal(lauf.zeilen.length, 6);
+  assert.deepEqual(lauf.zeilen.at(-1), {
+    probe: "alle",
+    ergebnis: "rot",
+    grund: "rote Proben: elevenlabs-aus, elevenlabs-langsam, postgres-neustart, instanz-tod, deploy-bei-anruf",
+    proben: [
+      { probe: "elevenlabs-aus", ergebnis: "rot" },
+      { probe: "elevenlabs-langsam", ergebnis: "rot" },
+      { probe: "postgres-neustart", ergebnis: "rot" },
+      { probe: "instanz-tod", ergebnis: "rot" },
+      { probe: "deploy-bei-anruf", ergebnis: "rot" },
+    ],
+  });
 });
+
+const GESAMTERGEBNISSE = [
+  {
+    fall: "eine von fünf Proben rot: gesamt rot, der Grund nennt sie",
+    einzeln: ["gruen", "gruen", "rot", "gruen", "gruen"],
+    erwartet: { ergebnis: "rot", grund: "rote Proben: postgres-neustart" },
+  },
+  {
+    fall: "zwei Proben rot: der Grund nennt beide in der Reihenfolge des Laufs",
+    einzeln: ["gruen", "rot", "gruen", "gruen", "rot"],
+    erwartet: { ergebnis: "rot", grund: "rote Proben: elevenlabs-langsam, deploy-bei-anruf" },
+  },
+  {
+    fall: "alle Proben grün: gesamt grün",
+    einzeln: ["gruen", "gruen", "gruen", "gruen", "gruen"],
+    erwartet: { ergebnis: "gruen", grund: "alle Proben gruen" },
+  },
+];
+
+for (const { fall, einzeln, erwartet } of GESAMTERGEBNISSE) {
+  test(`alle: ${fall}`, () => {
+    const proben = REIHENFOLGE.map((probe, nummer) => ({ probe, ergebnis: einzeln[nummer] }));
+    assert.deepEqual(fasseZusammen(proben), erwartet);
+  });
+}
