@@ -18,6 +18,9 @@ const FAELLE = [
   ["Zusammenfassung im Kontext mit 1000 Zeichen: angenommen", () => validateAssistantContext({ summary: "a".repeat(1000) }), { value: { summary: "a".repeat(1000) } }],
   ["Zusammenfassung im Kontext mit 1001 Zeichen: Kennung mit Feld und Grenze", () => validateAssistantContext({ summary: "a".repeat(1001) }), { error: { code: "too_long", field: "context.summary", max: 1000 } }],
   ["Mandat mit freier Entscheidung: bleibt unverändert", () => validateMandate({ decide_freely: "ja" }), { value: { decide_freely: "ja" } }],
+  ["Mandat nur mit dem entfallenen Feld on_out_of_scope: gilt als kein Mandat", () => validateMandate({ on_out_of_scope: "nope" }), { value: null }],
+  ["Mandat mit fremdem Feld: das fremde Feld fällt weg", () => validateMandate({ decide_freely: "x", hack: "y" }), { value: { decide_freely: "x" } }],
+  ["Mandat als Text: Kennung mit Feld", () => validateMandate("text"), { error: { code: "not_an_object", field: "mandate" } }],
 ];
 
 for (const [name, pruefe, erwartet] of FAELLE) {

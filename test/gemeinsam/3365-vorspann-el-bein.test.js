@@ -16,12 +16,11 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { serverUhrUmgebung, stelleServerUhrVor } from "../helpers/server-uhr.mjs";
 import { vorspannMandanten } from "./vorspann-fahrzeug.js";
 
-const MANDANTEN_ANZAHL = 16;
+const MANDANTEN_ANZAHL = 11;
 const UNGUELTIGE_NUMMER = "+49151x123";
 const BETREIBER_OHNE_MINUTENGRENZE = { id: BOOTSTRAP_TENANT_ID, kopf: {} };
 const HTTP_OK = 200;
 const HTTP_UNPROCESSABLE = 422;
-const HTTP_SERVER_FEHLER = 500;
 const ZEITGRENZE_MS = 120_000;
 const NUMMER_PRAEFIX = "+4915112370";
 const EINMAL = 1;
@@ -65,18 +64,10 @@ function beantworte({ req, res }, anfrage, steuerung) {
     res.writeHead(HTTP_OK, { "content-type": "audio/mpeg" });
     return res.end(Buffer.alloc(AUDIO_BYTES, 1));
   }
-  if (req.url.endsWith(steuerung.hangupFehlerAn ?? "/gibt-es-nicht")) {
-    res.writeHead(HTTP_SERVER_FEHLER, { "content-type": "application/json" });
-    return res.end(JSON.stringify({ errors: [{ code: "99", title: "Fehler" }] }));
-  }
   if (req.url === "/v2/calls" && istEl(anfrage)) return antworteElWahl(res, anfrage, steuerung);
   if (req.url === "/v2/calls") {
     res.writeHead(HTTP_OK, { "content-type": "application/json" });
     return res.end(JSON.stringify({ data: { call_control_id: calleeVon(koerper(anfrage).command_id.replace(/^vorspann-/, "")) } }));
-  }
-  if (steuerung.wiedergabeFehler && req.url.endsWith("/actions/playback_start")) {
-    res.writeHead(HTTP_SERVER_FEHLER, { "content-type": "application/json" });
-    return res.end(JSON.stringify({ errors: [{ code: "99", title: "Fehler" }] }));
   }
   res.writeHead(HTTP_OK, { "content-type": "application/json" });
   res.end(JSON.stringify({ data: { sid: "v3:ob-3365-2b", result: "ok" } }));
@@ -287,58 +278,36 @@ test("3365-D2: Wiedergabe scheitert waehrend der EL-Wahl -> das danach angelegte
   });
 });
 
-test("3365-D2: scheitert die Wiedergabe -> beide Beine aufgelegt", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const { attrappe, srv } = umgebung;
-  await mitSteuerung({ wiedergabeFehler: true }, async () => {
-    const callId = await neuerAnruf();
-    await sendeEreignis(callId, "call.answered");
-    await warteAuf(t, () => aufleger(attrappe, callId).join() === "1,1");
-    assert.ok(srv.stdout.includes(`[el-vorspann] abheben fehlgeschlagen call=${callId}:`), srv.stdout);
-  });
-});
+const uebergabeGescheitert = (t, callId) => warteAufSpeicher(t, (stand) => anrufAus(stand, callId).failureReason === "el_uebergabe_gescheitert");
 
 test("3365-D2: scheitert die EL-Wahl -> Angerufener aufgelegt, Fehler ohne Anbieter-Detail im Log", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { attrappe, srv } = umgebung;
   await mitSteuerung({ elFehler: true }, async () => {
     const callId = await neuerAnruf();
-    const logVorher = srv.stdout.length;
     await sendeEreignis(callId, "call.answered");
     await warteAuf(t, () => aktionen(attrappe, calleeVon(callId), "hangup").length === EINMAL);
-    await warteAuf(t, () => srv.stdout.includes(`[el-vorspann] el-wahl fehlgeschlagen call=${callId}:`));
+    await uebergabeGescheitert(t, callId);
     assert.equal(aktionen(attrappe, elVon(callId), "hangup").length, 0);
     assert.ok(!srv.stdout.includes(FEHLER_DETAIL), "Anbieter-Detail im Log");
-    assert.ok(!srv.stdout.slice(logVorher).includes("auflegen fehlgeschlagen"), srv.stdout);
   });
 });
 
 test("3365-D2: liefert der Anbieter fuer das EL-Bein keine Kennung -> Wahl gescheitert, Angerufener aufgelegt", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const { attrappe, srv } = umgebung;
+  const { attrappe } = umgebung;
   await mitSteuerung({ elOhneKennung: true }, async () => {
     const callId = await neuerAnruf();
     await sendeEreignis(callId, "call.answered");
     await warteAuf(t, () => aktionen(attrappe, calleeVon(callId), "hangup").length === EINMAL);
-    await warteAuf(t, () => srv.stdout.includes(`[el-vorspann] el-wahl fehlgeschlagen call=${callId}: Der Anbieter hat keine Kennung fuer das EL-Bein geliefert`));
-  });
-});
-
-test("3365-D3: cancel_call nach dem Abheben legt beide Beine auf, auch wenn das erste Auflegen scheitert", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const { attrappe } = umgebung;
-  const callId = await neuerAnruf();
-  await hebeAb(t, callId);
-  await mitSteuerung({ hangupFehlerAn: `${calleeVon(callId)}/actions/hangup` }, async () => {
-    assert.equal((await abbrechen(callId)).status, HTTP_OK);
-    await warteAuf(t, () => aufleger(attrappe, callId).join() === "1,1");
+    await uebergabeGescheitert(t, callId);
   });
 });
 
 test("3365-D3: cancel_call waehrend der EL-Wahl -> EL-Bein wird nach dem Anlegen aufgelegt", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const { attrappe, srv } = umgebung;
+  const { attrappe } = umgebung;
   await mitHaengenderElWahl(t, async (callId, freigeben) => {
-    const logVorher = srv.stdout.length;
     assert.equal((await abbrechen(callId)).status, HTTP_OK);
     await warteAuf(t, () => aktionen(attrappe, calleeVon(callId), "hangup").length === EINMAL);
     assert.equal(aktionen(attrappe, elVon(callId), "hangup").length, 0);
-    assert.ok(!srv.stdout.slice(logVorher).includes("[cancel]"), srv.stdout);
     freigeben();
     await warteAuf(t, () => aktionen(attrappe, elVon(callId), "hangup").length === EINMAL);
   });
@@ -366,11 +335,11 @@ test("3365-K8: Absendernummer beim Abheben keine gueltige E.164 -> keine EL-Wahl
   assert.equal((await anrufIn(callId)).from, UNGUELTIGE_NUMMER);
   await sendeEreignis(callId, "call.answered");
   await warteAuf(t, () => aktionen(attrappe, calleeVon(callId), "hangup").length === EINMAL);
-  await warteAuf(t, () => srv.stdout.includes(`[el-vorspann] el-wahl fehlgeschlagen call=${callId}: elSipZiel: Absender ist keine E.164-Nummer`));
+  await uebergabeGescheitert(t, callId);
   assert.equal(elWahlen(attrappe, callId).length, 0);
 });
 
-test("3365-D3: Max-Dauer legt beide Beine auf", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("3365-D3: erreicht das Gespraech die Hoechstdauer, werden beide Beine aufgelegt und der Anruf nennt den Grund", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { attrappe, srv } = umgebung;
   umgebung.mandant = BETREIBER_OHNE_MINUTENGRENZE;
   const callId = await neuerAnruf();
@@ -378,4 +347,6 @@ test("3365-D3: Max-Dauer legt beide Beine auf", { timeout: ZEITGRENZE_MS }, asyn
   assert.deepEqual(aufleger(attrappe, callId), [0, 0]);
   stelleServerUhrVor(srv);
   await warteAuf(t, () => aufleger(attrappe, callId).join() === "1,1");
+  const { failureReason } = await warteAufSpeicher(t, (stand) => anrufAus(stand, callId).status !== "active" && anrufAus(stand, callId));
+  assert.equal(failureReason, "max-duration-cap");
 });

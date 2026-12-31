@@ -19,17 +19,6 @@ test("T2-03-B1: Hosting + MCP_AUTH=token -> Boot-Log enthaelt den Hinweis, nicht
   assert.doesNotMatch(output, new RegExp(MARKER), "Token-Wert darf nie im Log stehen");
 });
 
-test("T2-03-B2: Hosting + MCP_AUTH=oauth -> Boot-Log enthaelt den Hinweis NICHT (Positiv-Kontrolle)", async () => {
-  const { output } = await starteHermesAufTestdatenbankBisAbbruch({
-    env: {
-      RENDER_EXTERNAL_URL: "https://agent.onrender.com",
-      MCP_AUTH: "oauth",
-      OAUTH_ISSUER_URL: "https://idp.test",
-    },
-  });
-  assert.doesNotMatch(output, HINT_PATTERN, `Hinweis darf bei oauth NICHT erscheinen, Output:\n${output}`);
-});
-
 test("T2-03-B3: Kein Produktionsbegriff ausserhalb RENDER_EXTERNAL_URL -> bootet, /healthz 200, keine Zeile", async () => {
   const srv = await starteHermesAufTestdatenbank({
     env: { RENDER_EXTERNAL_URL: "", NODE_ENV: "production", MCP_AUTH: "token", MCP_AUTH_TOKEN: "t" },

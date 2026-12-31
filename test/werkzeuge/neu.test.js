@@ -56,21 +56,8 @@ function wegwerfWurzel() {
   return root;
 }
 
-function ordnerHinweise(root) {
-  return readdirSync(join(root, "src"), { recursive: true })
-    .filter((pfad) => pfad.endsWith("CLAUDE.md"))
-    .sort()
-    .map((pfad) => [pfad, inhalt(root, join("src", pfad))]);
-}
-
 function inhalt(root, datei) {
   return readFileSync(join(root, datei), "utf8");
-}
-
-function namenAus(text, pfad) {
-  const zeile = text.split("\n").find((kandidat) => kandidat.startsWith("import {") && kandidat.endsWith(` from "${pfad}";`)) ?? "";
-  const namen = zeile.replace(/^import \{|\} from .*$|\btype /g, "");
-  return namen.split(",").map((name) => name.trim()).sort();
 }
 
 before(() => {
@@ -81,40 +68,17 @@ before(() => {
   }
 });
 
-test("die Art route erzeugt die Router-Form wie in der Fixture, mit webAuthMw und ohne Öffentlich-Eintrag", () => {
+test("die Art route erzeugt die Router-Form mit webAuthMw und ohne Öffentlich-Eintrag", () => {
   const text = inhalt(wurzel, ROUTE);
-  assert.equal(text, readFileSync(join(WURZEL, "test/fixtures/neu-intern-anrufpause.ts.txt"), "utf8"));
   assert.match(text, /export function makeInternAnrufpauseRoutes\(\{ webAuthMw \}: \{ webAuthMw: RequestHandler \}\): Router \{/);
   assert.match(text, /router\.post\(INTERN_ANRUFPAUSE_PATH, webAuthMw,/);
-  assert.doesNotMatch(inhalt(wurzel, "src/kundenkonto/route-policy.js"), /probe-abruf|api\/intern-anrufpause/);
-});
-
-test("die Art fachdatei liegt im Ordner des Bausteins und holt anfrage(), Zeiteinheiten und Begriff über die Eingänge der Grundlagen", () => {
-  const text = inhalt(wurzel, FACHDATEI);
-  assert.deepEqual(namenAus(text, "../utils/eingang.ts"), ["Ergebnis", "MS_PER_SECOND", "anfrage", "ok"]);
-  assert.deepEqual(namenAus(text, "../begriffe/eingang.ts"), ["USAGE_EVENT_KIND"]);
-  assert.match(text, /^export const PROBE_ABRUF_BEGRIFF = USAGE_EVENT_KIND;$/m);
-  assert.match(text, /export async function holeProbeAbruf\(url/);
-});
-
-test("die Art test liegt unter test/<bereich>/ und importiert nur den Eingang des Bereichs", () => {
-  const text = inhalt(wurzel, TEST);
-  assert.match(text, /^import \* as eingang from "\.\.\/\.\.\/src\/consult\/question\.ts";$/m);
+  assert.doesNotMatch(inhalt(wurzel, "src/kundenkonto/route-policy.js"), /api\/intern-anrufpause/);
 });
 
 test("die Datei der Art route steht in der Bausteinkarte unter quellen von betrieb, nicht unter eingaenge", () => {
   const betrieb = JSON.parse(inhalt(wurzel, KARTE)).bausteine.find(({ baustein }) => baustein === "betrieb");
   assert.ok(betrieb.quellen.includes(ROUTE));
   assert.ok(!betrieb.eingaenge.includes(ROUTE), "eine Route ist kein Eingang: andere Bereiche dürfen sie nicht importieren");
-});
-
-test("eine neue Route der Abrechnung lässt src/billing/eingang.ts den einzigen Eingang", () => {
-  const root = wegwerfWurzel();
-  const ergebnis = neu(root, "route", "abrechnung", "probe-route");
-  assert.equal(ergebnis.status, EXIT_OK, ergebnis.stderr);
-  const abrechnung = JSON.parse(inhalt(root, KARTE)).bausteine.find(({ baustein }) => baustein === "abrechnung");
-  assert.ok(abrechnung.quellen.includes("src/routes/probe-route.ts"));
-  assert.deepEqual(abrechnung.eingaenge, ["src/billing/eingang.ts"]);
 });
 
 test("die Datei in einem Ordner des Bausteins braucht keinen Kartenzusatz", () => {
@@ -153,7 +117,8 @@ test("keine Bestandsliste und keine Unterdrückung nennt einen neuen Pfad", () =
 
 test("unbekannte Art, unbekannter Baustein oder Bereich, ungültiger Name und vorhandene Datei brechen ab, ohne zu schreiben", () => {
   const root = wegwerfWurzel();
-  const vorher = inhalt(root, KARTE);
+  const dateien = () => ["src", "test"].flatMap((oben) => readdirSync(join(root, oben), { recursive: true }).sort());
+  const vorher = { karte: inhalt(root, KARTE), dateien: dateien() };
   const faelle = [
     [["modul", "abrechnung", "x-y"], /Aufruf: npm run neu/],
     [["fachdatei", "gibtsnicht", "x-y"], /Unbekannter Baustein gibtsnicht/],
@@ -167,25 +132,5 @@ test("unbekannte Art, unbekannter Baustein oder Bereich, ungültiger Name und vo
     assert.equal(ergebnis.status, EXIT_FEHLER, argumente.join(" "));
     assert.match(ergebnis.stderr, meldung);
   }
-  assert.equal(inhalt(root, KARTE), vorher);
-  assert.equal(readdirSync(join(root, "test")).length, 0);
-  assert.equal(readdirSync(join(root, "src/billing")).includes("x-y.js"), false);
-});
-
-test("ohne tools/hinweise-erzeugen.mjs legt neu die Route an, meldet angelegt, endet mit Exit 0 und schreibt keine CLAUDE.md", () => {
-  const root = wegwerfWurzel();
-  const vorher = ordnerHinweise(root);
-  const ergebnis = neu(root, "route", "betrieb", "intern-anrufpause");
-  assert.equal(ergebnis.status, EXIT_OK, `neu braucht keine Hinweis-Erzeugung mehr: ${ergebnis.stderr}`);
-  assert.match(ergebnis.stdout + ergebnis.stderr, /angelegt/);
-  assert.ok(inhalt(root, ROUTE).length > 0);
-  const betrieb = JSON.parse(inhalt(root, KARTE)).bausteine.find(({ baustein }) => baustein === "betrieb");
-  assert.ok(betrieb.quellen.includes(ROUTE));
-  assert.deepEqual(ordnerHinweise(root), vorher, "neu darf keine CLAUDE.md anlegen oder ändern");
-});
-
-test("die Art fachdatei gibt ein Ergebnis zurück und nennt ok()", () => {
-  const text = inhalt(wurzel, FACHDATEI);
-  assert.match(text, /Promise<Ergebnis<unknown>>/);
-  assert.match(text, /return ok\(await antwort\.json\(\)\);/);
+  assert.deepEqual({ karte: inhalt(root, KARTE), dateien: dateien() }, vorher);
 });

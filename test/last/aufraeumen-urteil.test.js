@@ -43,20 +43,12 @@ test("Lastlauf aufraeumen: sind alle Anrufe beendet, ist er gruen, auch wenn Kun
   assert.ok(anrufstart.istMs > anrufstart.budgetMs, "das Ergebnis nennt die langsame Route");
 });
 
-for (const [name, haengende] of [
-  ["ein ausgehender Anruf", [AUSGEHEND]],
-  ["ein eingehender Anruf", [EINGEHEND]],
-  ["zwei Anrufe", [EINGEHEND, AUSGEHEND]],
-]) {
-  test(`Lastlauf aufraeumen: stehen nach ${OBERGRENZE_MIN} Minuten noch Anrufe auf „laufend“, ist er rot und nennt Zahl und Kennungen: ${name}`, async (t) => {
-    const lauf = await laufeAufraeumen(t, {
-      anrufe: Object.fromEntries(haengende.map((kunde) => [kunde, HAENGT])),
-    });
-    if (!lauf) return;
-    nenntGenauDieAnrufe(einzigerGrund(lauf), haengende.map(anrufVon));
-    assert.equal(lauf.gewartetMin, OBERGRENZE_MIN);
-  });
-}
+test(`Lastlauf aufraeumen: stehen nach ${OBERGRENZE_MIN} Minuten noch ein eingehender und ein ausgehender Anruf auf „laufend“, ist er rot und nennt Zahl und Kennungen`, async (t) => {
+  const lauf = await laufeAufraeumen(t, { anrufe: { [EINGEHEND]: HAENGT, [AUSGEHEND]: HAENGT } });
+  if (!lauf) return;
+  nenntGenauDieAnrufe(einzigerGrund(lauf), [anrufVon(EINGEHEND), anrufVon(AUSGEHEND)]);
+  assert.equal(lauf.gewartetMin, OBERGRENZE_MIN);
+});
 
 const ohneZaehler = (stand) => Response.json({ ...stand, gescheiterteAuflegebefehle: undefined });
 

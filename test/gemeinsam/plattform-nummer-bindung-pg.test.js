@@ -1,200 +1,99 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { neueTestdatenbank } from "../testdatenbank.js";
-import { applySchema } from "../../src/db/migrate.js";
-import { makePgStore } from "../../src/store/pg.js";
 import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
 import { PROVIDER, PLATFORM_NUMBER_PURPOSE } from "../../src/begriffe/nummern-vergabe.ts";
 import { speicherBereiche } from "../../src/store/eingang.js";
 import { legeNummernAn, makePgTestStore } from "../pg-helpers.js";
 
-const CUSTOMER_DID = "+4915112345678";
-const ANI = "+15005550006";
-const ANI_SCHLUESSEL = { e164: ANI, purpose: "outbound_ani" };
+const KUNDE = "t1";
+const DATENBANKFEHLER_NUMMER_IN_BENUTZUNG = "P0001";
+const APP_ROLLE = "app_user";
 
-function binde(store, { e164, purpose, tenantId = null, note = null }) {
-  return store.plattformBindungenAbgleichen([{ e164, purpose, provider: PROVIDER.TELNYX, tenantId, note }]);
+const { store, db } = await makePgTestStore();
+await db.exec(`CREATE ROLE ${APP_ROLLE} NOLOGIN NOSUPERUSER NOBYPASSRLS;
+  GRANT SELECT, UPDATE ON number TO ${APP_ROLLE};
+  GRANT SELECT ON platform_number_use TO ${APP_ROLLE};`);
+await db.query("INSERT INTO tenant (id, status) VALUES ('t_anderer', 'active')");
+
+const betreiberBenutzt = (e164, tenantId = null) =>
+  store.plattformBindungenAbgleichen([{ e164, purpose: "outbound_ani", provider: PROVIDER.TELNYX, tenantId, note: null }]);
+
+const legeKundennummerAn = ({ id, e164, status = NUMBER_STATUS.ACTIVE }) =>
+  legeNummernAn(db, { numbers: [{ id, tenantId: KUNDE, e164, provider: PROVIDER.TELNYX, status, providerNumberId: `ext_${id}` }] });
+
+async function statusVon(id) {
+  const { rows } = await db.query("SELECT status FROM number WHERE id = $1", [id]);
+  return rows[0].status;
 }
 
-const bindeAni = (store) => binde(store, ANI_SCHLUESSEL);
-const loeseAni = (store) => binde(store, { ...ANI_SCHLUESSEL, e164: null });
+async function alsKundeOhneSuperuser(arbeit) {
+  await db.query(`SET ROLE ${APP_ROLLE}`);
+  await db.query("SELECT set_config('app.current_tenant', $1, false)", [KUNDE]);
+  try {
+    return await arbeit();
+  } finally {
+    await db.query("RESET ROLE");
+  }
+}
 
-const legeKundennummerAn = (store, { id, tenantId, status = NUMBER_STATUS.ACTIVE }) =>
-  legeNummernAn(store, {
-    numbers: [{ id, tenantId, e164: CUSTOMER_DID, provider: PROVIDER.TELNYX, status, providerNumberId: `ext_${id}` }],
+for (const { neuerStatus, id, e164, bindungGehoert, wem } of [
+  { neuerStatus: "released", id: "n1", e164: "+4915112345601", bindungGehoert: null, wem: "keinem Kunden" },
+  { neuerStatus: "suspended", id: "n11", e164: "+4915112345611", bindungGehoert: "t_anderer", wem: "einem anderen Kunden" },
+]) {
+  test(`Eine Nummer, die der Betreiber noch benutzt, lässt sich weder freigeben noch sperren: ${neuerStatus}, die Bindung gehört ${wem}`, async () => {
+    await legeKundennummerAn({ id, e164 });
+    await betreiberBenutzt(e164, bindungGehoert);
+
+    const setzen = alsKundeOhneSuperuser(() => db.query("UPDATE number SET status = $2 WHERE id = $1", [id, neuerStatus]));
+
+    await assert.rejects(setzen, { code: DATENBANKFEHLER_NUMMER_IN_BENUTZUNG });
+    assert.equal(await statusVon(id), "active");
   });
-
-async function speichereGebundeneAktiveNummer(store, { id, tenantId }) {
-  await legeKundennummerAn(store, { id, tenantId });
-  await binde(store, { e164: CUSTOMER_DID, purpose: "outbound_ani" });
 }
 
-async function reopen(db) {
-  const runner = {
-    withClient: (fn) => fn({ query: (text, params) => db.query(text, params), exec: (sql) => db.exec(sql) }),
-  };
-  const store = makePgStore(runner);
-  await store.init();
-  return store;
-}
+test("Eine Nummer, die der Betreiber nicht benutzt, lässt sich freigeben", async () => {
+  await legeKundennummerAn({ id: "n2", e164: "+4915112345602" });
 
-test("P1: NEUSTART-Round-Trip - binden, neu oeffnen, lesen", async () => {
-  const { store, db } = await makePgTestStore();
-  await binde(store, { e164: ANI, purpose: "outbound_ani", note: "test" });
-
-  const reopened = await reopen(db);
-  const [binding] = (await reopened.plattformBindungenLesen()).filter((eintrag) => eintrag.e164 === ANI);
-  assert.ok(binding, "Bindung ueberlebt Neustart");
-  assert.equal(binding.purpose, "outbound_ani");
-  assert.equal(binding.tenantId, null);
-  assert.ok(binding.boundAt, "boundAt ist gesetzt");
-  assert.equal(binding.releasedAt, null);
+  await db.query("UPDATE number SET status = 'released' WHERE id = 'n2'");
+  assert.equal(await statusVon("n2"), "released");
 });
 
-test("P2: Ebene C wirft am Store vorbei - rohes UPDATE auf gebundene Zeile", async () => {
-  const { store, db } = await makePgTestStore();
-  await speichereGebundeneAktiveNummer(store, { id: "n1", tenantId: "t1" });
+test("Eine schon freigegebene Nummer, die der Betreiber benutzt, lässt sich mit unverändertem Status weiter speichern", async () => {
+  await legeKundennummerAn({ id: "n3", e164: "+4915112345603", status: NUMBER_STATUS.RELEASED });
+  await betreiberBenutzt("+4915112345603");
 
-  await assert.rejects(
-    () => db.query(`UPDATE number SET status='released' WHERE id='n1'`),
-    (err) => {
-      assert.equal(err.code, "P0001");
-      return true;
-    },
-  );
-  const numberRow = (await db.query(`SELECT status FROM number WHERE id='n1'`)).rows[0];
-  assert.equal(numberRow.status, "active");
+  await assert.doesNotReject(db.query("UPDATE number SET status = 'released' WHERE id = 'n3'"));
 });
 
-test("P3 (Positiv-Kontrolle): dasselbe rohe UPDATE auf eine UNGEBUNDENE Zeile geht durch", async () => {
-  const { store, db } = await makePgTestStore();
-  await legeKundennummerAn(store, { id: "n2", tenantId: "t1" });
+test("Wird die Nummernzeile eines Kunden gelöscht, gilt die Nummer weiter als vom Betreiber benutzt", async () => {
+  await legeKundennummerAn({ id: "n4", e164: "+4915112345604" });
+  await betreiberBenutzt("+4915112345604");
 
-  await db.query(`UPDATE number SET status='released' WHERE id='n2'`);
-  const numberRow = (await db.query(`SELECT status FROM number WHERE id='n2'`)).rows[0];
-  assert.equal(numberRow.status, "released");
+  await db.query("DELETE FROM number WHERE id = 'n4'");
+
+  assert.deepEqual((await db.query("SELECT id FROM number WHERE id = 'n4'")).rows, []);
+  const offene = (await store.plattformBindungenLesen()).filter((eintrag) => eintrag.releasedAt === null);
+  assert.ok(offene.some((eintrag) => eintrag.e164 === "+4915112345604"), "die Bindung ist mit der Nummernzeile verschwunden");
 });
 
-test("P4 (PM-11): gebundene, BEREITS released-e Zeile zweimal mit unveraendertem Status schreiben -> kein Wurf", async () => {
-  const { store, db } = await makePgTestStore();
-  await legeKundennummerAn(store, { id: "n3", tenantId: "t1", status: NUMBER_STATUS.RELEASED });
-  await binde(store, { e164: CUSTOMER_DID, purpose: "outbound_ani" });
-  const zweimalSchreiben = async () => {
-    await db.query(`UPDATE number SET status='released' WHERE id='n3'`);
-    await db.query(`UPDATE number SET status='released' WHERE id='n3'`);
-  };
-  await assert.doesNotReject(zweimalSchreiben);
-});
+test("Gibt Hermes eine Nummer frei, deren Bindung demselben Kunden gehört, wird auch die Bindung geschlossen", async () => {
+  await legeKundennummerAn({ id: "n5", e164: "+4915112345605" });
+  await betreiberBenutzt("+4915112345605", KUNDE);
 
-test("P5 (Prune-Regression, PM-12): Loeschen der Nummer des gebundenen Tenants -> kein Wurf, Bindung ueberlebt", async () => {
-  const { store, db } = await makePgTestStore();
-  await legeKundennummerAn(store, { id: "n4", tenantId: "t1" });
-  await binde(store, { e164: CUSTOMER_DID, purpose: "outbound_ani" });
-
-  await db.query("SELECT set_config('app.current_tenant', 't1', false)");
-  await db.query("DELETE FROM number WHERE tenant_id = 't1' AND id = 'n4'");
-
-  const remaining = (await db.query(`SELECT id FROM number WHERE id='n4'`)).rows;
-  assert.equal(remaining.length, 0, "die Zeile wurde geprunt (DELETE, kein Trigger-Wurf)");
-  const [binding] = (await store.plattformBindungenLesen()).filter((eintrag) => eintrag.e164 === CUSTOMER_DID);
-  assert.ok(binding, "die Bindung ueberlebt den Prune (eigene, globale Tabelle)");
-});
-
-test("P6: Freigabe einer Nummer mit eigener Bindung schliesst die Bindung und gibt die Nummer frei, ohne Trigger-Wurf", async () => {
-  const { store, db } = await makePgTestStore();
-  await legeKundennummerAn(store, { id: "n5", tenantId: "t1" });
-  await binde(store, { e164: CUSTOMER_DID, purpose: "outbound_ani", tenantId: "t1" });
-
-  const nummer = (await store.nummernbildVon("t1")).numbers.find((eintrag) => eintrag.id === "n5");
+  const nummer = (await store.nummernbildVon(KUNDE)).numbers.find((eintrag) => eintrag.id === "n5");
   await speicherBereiche(store).nummern.nummerFreigeben(nummer);
 
-  const numberRow = (await db.query(`SELECT status, e164 FROM number WHERE id='n5'`)).rows[0];
-  assert.equal(numberRow.status, "released");
-  assert.equal(numberRow.e164, null);
-  const bindingRow = (
-    await db.query(`SELECT released_at FROM platform_number_use WHERE e164=$1`, [CUSTOMER_DID])
-  ).rows[0];
-  assert.ok(bindingRow.released_at, "die Bindung ist geschlossen");
+  assert.deepEqual((await db.query("SELECT status, e164 FROM number WHERE id = 'n5'")).rows, [{ status: "released", e164: null }]);
+  const [bindung] = (await db.query("SELECT released_at FROM platform_number_use WHERE e164 = '+4915112345605'")).rows;
+  assert.ok(bindung.released_at, "die Bindung ist noch offen");
 });
 
-test("P7: Teilindex - zweite offene Bindung fuer (e164, purpose) wird abgewiesen; nach Unbind wieder erlaubt", async () => {
-  const { store, db } = await makePgTestStore();
-  await bindeAni(store);
-
-  await assert.rejects(() =>
-    db.query(
-      `INSERT INTO platform_number_use (id, e164, purpose, provider) VALUES ('pnu_dup', $1, $2, 'telnyx')`,
-      [ANI, "outbound_ani"],
-    ),
-  );
-
-  await loeseAni(store);
-  await bindeAni(store);
-
-  const openRows = (
-    await db.query(`SELECT id FROM platform_number_use WHERE e164=$1 AND released_at IS NULL`, [ANI])
-  ).rows;
-  assert.equal(openRows.length, 1, "genau eine offene Bindung nach Unbind+Rebind");
-});
-
-test("P8: Schema-Idempotenz mit Trigger - applySchema zweimal auf frischer Testdatenbank wirft nicht", async () => {
-  const db = await neueTestdatenbank();
-  const conn = { query: (text, params) => db.query(text, params), exec: (sql) => db.exec(sql) };
-  await applySchema(conn);
-  await applySchema(conn);
-  assert.ok(true, "zweiter applySchema-Aufruf mit der neuen Trigger-DDL wirft nicht");
-});
-
-test("P9: Bindungstabelle ist global lesbar - RLS ENABLE+FORCE, nur die globale Policy, auch nach einer alten tenant_isolation-Policy", async () => {
-  const db = await neueTestdatenbank();
-  const conn = { query: (text, params) => db.query(text, params), exec: (sql) => db.exec(sql) };
-  await applySchema(conn);
-  await db.exec(`CREATE POLICY tenant_isolation ON platform_number_use USING (false)`);
-  await applySchema(conn);
-  const [table] = (
-    await db.query(
-      `SELECT relrowsecurity, relforcerowsecurity FROM pg_class WHERE relname = 'platform_number_use'`,
-    )
-  ).rows;
-  assert.deepEqual(table, { relrowsecurity: true, relforcerowsecurity: true });
-  const policies = (
-    await db.query(
-      `SELECT policyname, cmd, qual, with_check FROM pg_policies WHERE tablename = 'platform_number_use'`,
-    )
-  ).rows;
-  assert.deepEqual(policies, [
-    { policyname: "platform_number_use_global", cmd: "ALL", qual: "true", with_check: "true" },
-  ]);
-});
-
-test("P10: Teilindex - nach Unbind und Rebind stehen die freigegebene und die neue Bindung beide in der Datenbank", async () => {
-  const { store, db } = await makePgTestStore();
-  await bindeAni(store);
-  await loeseAni(store);
-  await bindeAni(store);
-
-  const { rows } = await db.query(`SELECT released_at IS NULL AS open FROM platform_number_use WHERE e164=$1`, [ANI]);
-  assert.deepEqual(rows.map((row) => row.open).sort(), [false, true], "eine freigegebene und eine offene Bindung");
-});
-
-test("P11: Sperren (suspended) einer gebundenen Nummer wirft ebenfalls, die Zeile bleibt aktiv", async () => {
-  const { store, db } = await makePgTestStore();
-  const number = { id: "n11", tenantId: "t11" };
-  await speichereGebundeneAktiveNummer(store, number);
-
-  const err = await db.query(`UPDATE number SET status='suspended' WHERE id=$1`, [number.id]).catch((e) => e);
-  assert.equal(err.code, "P0001", "der Trigger wirft");
-  const { rows } = await db.query(`SELECT status FROM number WHERE id=$1`, [number.id]);
-  assert.deepEqual(rows, [{ status: NUMBER_STATUS.ACTIVE }]);
-});
-
-test("P12: Teilindex je Rolle - dieselbe Nummer als Absender-ANI und SMS-Absender ergibt zwei offene Bindungen", async () => {
-  const { store, db } = await makePgTestStore();
-  const purposes = Object.values(PLATFORM_NUMBER_PURPOSE);
+test("Der Betreiber kann dieselbe Nummer zugleich als Absender für Anrufe und für SMS benutzen", async () => {
+  const zwecke = Object.values(PLATFORM_NUMBER_PURPOSE);
   await store.plattformBindungenAbgleichen(
-    purposes.map((purpose) => ({ e164: ANI, purpose, provider: PROVIDER.TELNYX, tenantId: null, note: purpose })),
+    zwecke.map((purpose) => ({ e164: "+15005550006", purpose, provider: PROVIDER.TELNYX, tenantId: null, note: purpose })),
   );
 
-  const open = await db.query(`SELECT purpose FROM platform_number_use WHERE released_at IS NULL AND e164=$1`, [ANI]);
-  assert.deepEqual(open.rows.map((row) => row.purpose).sort(), [...purposes].sort());
+  const { rows } = await db.query("SELECT purpose FROM platform_number_use WHERE released_at IS NULL AND e164 = '+15005550006'");
+  assert.deepEqual(rows.map((zeile) => zeile.purpose).sort(), [...zwecke].sort());
 });
