@@ -393,10 +393,10 @@ test("CI ueberholt: der Job beginnt sofort, ohne auf andere Jobs zu warten", () 
   assert.deepEqual(wartetAuf("ueberholt"), []);
 });
 
-const HAELT_MERGE_NICHT_AUF = ["ueberholt", "mutanten", "mutation", "mutation-nach-merge"];
+const HAELT_MERGE_NICHT_AUF = ["ueberholt"];
 
 for (const [ort, ereignis] of [["am Pull Request", "pull_request"], ["in der Merge-Schlange", "merge_group"]]) {
-  test(`CI: läuft ein Job ${ort}, wartet der Sammeljob CI auf sein Ergebnis, außer auf das Abbrechen und die Mutationsprüfung`, () => {
+  test(`CI: läuft ein Job ${ort}, wartet der Sammeljob CI auf sein Ergebnis, außer auf das Abbrechen`, () => {
     const kontext = { github: EREIGNISSE[ereignis], inputs: HERMES_EINGABEN, needs: { verteilung: { outputs: { anzahl: "1" } } } };
     const laufende = Object.keys(WORKFLOW.jobs).filter((name) => name !== "ci" && laeuft(job(name).if, kontext));
     assert.ok(laufende.includes("tests"), `${ort} laufen: ${laufende.join(", ")}`);

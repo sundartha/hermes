@@ -193,19 +193,6 @@ test("Fallen Tests aus zwei Dateien um, entsteht je Datei ein Issue nur mit ihre
   ]);
 });
 
-test("Basis-rot-Zeile im Mutationsjob ergibt das Issue der Testdatei mit dem Hinweis auf die Mutationsprüfung", () => {
-  const log = "2026-11-20T10:00:00.1Z Basis rot: test/anmeldung/sitzung.test.js war bei 14/14 zweimal ohne Mutant rot und ist fuer den Rest des Jobs ausgeschlossen\n";
-  const ergebnis = auswerten({ versuche: [versuch([{ id: 14, name: "Mutation 14/14", conclusion: "failure" }])], logs: { 14: log } });
-  assert.deepEqual(gemeldet(ergebnis), [["Wackelig: test/anmeldung/sitzung.test.js", ["- `Mutation: ohne eingebauten Fehler rot`"]]]);
-});
-
-test("Fällt eine Datei im Testjob und in der Mutationsprüfung um, steht beides in einem Issue", () => {
-  const mutation = "2026-11-20T10:00:00.1Z Basis rot: test/anmeldung/sitzung.test.js war bei 14/14 zweimal ohne Mutant rot\n";
-  const jobs = [ROTER_JOB, { id: 14, name: "Mutation 14/14", conclusion: "failure" }];
-  const ergebnis = auswerten({ versuche: [versuch(jobs)], logs: { 11: LOG, 14: mutation } });
-  assert.deepEqual(gemeldet(ergebnis), [["Wackelig: test/anmeldung/sitzung.test.js", ["- `Sitzung verfaellt nach Ablauf`", "- `Mutation: ohne eingebauten Fehler rot`"]]]);
-});
-
 const TAP_ZEIT = "2026-11-20T10:00:00.1234567Z ";
 const TAP_DATEI = `${TAP_ZEIT}# Subtest: /w/hermes/test/a/b.test.js`;
 
@@ -237,25 +224,9 @@ test("Die Eltern-Erkennung gilt je Testdatei", () => {
   assert.deepEqual(gemeldet(ergebnis), [["Wackelig: test/a/b.test.js", ["- `Kind`"]], ["Wackelig: test/c/d.test.js", ["- `Einzeln`"]]]);
 });
 
-const NOT_OK_LOG = `${LOG}\n`;
-const PR_TEXT_JOBS = [
-  ["Wiederholung 3/10 mit not-ok-Zeilen", { id: 11, name: "Wiederholung 3/10", conclusion: "failure" }],
-  ["Mutation 3/14 mit not-ok-Zeilen", { id: 11, name: "Mutation 3/14", conclusion: "failure" }],
-  ["Mutation 12/20 ohne Basis-rot-Zeile", { id: 11, name: "Mutation 12/20", conclusion: "failure" }],
-];
-
-for (const [name, job] of PR_TEXT_JOBS) {
-  test(`Keine Aktion bei rotem Vorversuch nur im Job ${name}`, () => {
-    assert.deepEqual(auswerten({ versuche: [versuch([job])], logs: { 11: NOT_OK_LOG } }), []);
-  });
-}
-
-test("Basis-rot-Zeile mit Zeitstempel und CRLF ergibt in Mutations- und Testjob dasselbe Issue", () => {
-  const log = "2026-11-20T10:00:00.1Z Basis rot: test/anmeldung/sitzung.test.js war bei 14/14 zweimal ohne Mutant rot\r\n";
-  const issues = (job) => gemeldet(auswerten({ versuche: [versuch([job])], logs: { [job.id]: log } }));
-  const erwartet = [["Wackelig: test/anmeldung/sitzung.test.js", ["- `Mutation: ohne eingebauten Fehler rot`"]]];
-  assert.deepEqual(issues({ id: 14, name: "Mutation 14/14", conclusion: "failure" }), erwartet);
-  assert.deepEqual(issues({ id: 11, name: "Tests 3/12", conclusion: "failure" }), erwartet);
+test("Keine Aktion bei rotem Vorversuch nur im Job Wiederholung 3/10 mit not-ok-Zeilen", () => {
+  const job = { id: 11, name: "Wiederholung 3/10", conclusion: "failure" };
+  assert.deepEqual(auswerten({ versuche: [versuch([job])], logs: { 11: LOG } }), []);
 });
 
 async function wacklerMitAbgeschlossenen(daten) {

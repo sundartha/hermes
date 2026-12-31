@@ -1,7 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { parse } from "yaml";
 
 import { mutationUrteil } from "../../tools/pruefen.mjs";
 import { ladeCiIssues } from "../helpers/ci-issues-laden.mjs";
@@ -10,15 +8,11 @@ import { LANGE_TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
 const ciIssues = await ladeCiIssues();
 
 const BOT = "github-actions[bot]";
+const UEBERSPRUNGENE_TEILE = "Mutation ${{ matrix.teil }}/${{ strategy.job-total }}";
 const ZEIT = "2026-12-10T10:00:00.1234567Z ";
-const NULL_SHA = "0".repeat(40);
 const SERVER = "https://github.com";
 const REPO = "sundartha/hermes";
-const EIGENER_PUSH_LAUF = "7000";
 const FREMDTEXT_IM_LOG = "Fremdtext-aus-dem-Log-gehoert-nicht-ins-Issue";
-const CI = readFileSync(new URL("../../.github/workflows/ci.yml", import.meta.url), "utf8");
-const JOB = parse(CI).jobs["mutation-nach-merge"];
-const HERMES_EINGABEN = {};
 
 const UEBERLEBT = { schluessel: "src/anrufe/frist.ts:12/3", mutation: "LogicalOperator: a && b", original: "a || b", ersatz: "a && b", ergebnis: "überlebt", unbemerkt: true };
 const TEILWEISE = { schluessel: "src/anrufe/frist.ts:16/8", mutation: "BooleanLiteral: false", original: "true", ersatz: "false", ergebnis: "nicht zu Ende geprüft, 159 von 872 Tests", unbemerkt: true };
@@ -27,7 +21,6 @@ const OHNE_ERGEBNIS = { schluessel: "src/nummern/binden.ts:7/5", mutation: "Bool
 const ZWEITER_OHNE_ERGEBNIS = { schluessel: "src/nummern/binden.ts:9/7", mutation: "BlockStatement: {}", original: "{ binde(); }", ersatz: "{}", ergebnis: "ohne Ergebnis" };
 const GETOETET = { schluessel: "src/anrufe/frist.ts:14/6", mutation: "BlockStatement: {}", original: "{ ende(); }", ersatz: "{}", ergebnis: "getötet", test: "test/anrufe/frist.test.js (4 s, 2 Läufe)" };
 const ZWEITER_UEBERLEBT = { schluessel: "src/billing/decke.ts:40/1", mutation: "ArithmeticOperator: a - b", original: "a + b", ersatz: "a - b", ergebnis: "überlebt", unbemerkt: true };
-const ALTER_UEBERLEBT = { schluessel: "src/anrufe/frist.ts:99/9", mutation: "StringLiteral: \"\"", original: "\"alt\"", ersatz: "\"\"", ergebnis: "überlebt", unbemerkt: true };
 
 const UEBERLEBT_ZEILE = "- `src/anrufe/frist.ts:12`: `a || b` → `a && b` (überlebt)";
 const TEILWEISE_ZEILE = "- `src/anrufe/frist.ts:16`: `true` → `false` (nicht zu Ende geprüft, 159 von 872 Tests)";
@@ -83,39 +76,32 @@ function mutationsLog(mutanten, teil, teile) {
 
 class Welt {
   prs = {};
-  commitPrs = {};
-  vergleiche = {};
-  laeufe = [];
   jobs = {};
   logs = {};
   issues = [];
   nebenlaeufig = [];
-  kaputt = new Set();
   ereignisse = {};
   kommentare = [];
   blockiertVon = {};
   abgelehnteBlocker = new Set();
   blockerBeimStart = {};
 
-  gemergterPr({ nummer, kopf, commits = [kopf], gemergt = true, basis = "master", text = null }) {
-    this.prs[nummer] = { number: nummer, body: text, state: "closed", merged_at: gemergt ? "2026-12-10T12:00:00Z" : null, base: { ref: basis }, head: { sha: kopf }, html_url: `${SERVER}/${REPO}/pull/${nummer}` };
-    for (const sha of commits) this.commitPrs[sha] = [...(this.commitPrs[sha] ?? []), nummer];
+  gemergterPr({ nummer, text = null }) {
+    this.prs[nummer] = { number: nummer, body: text, state: "closed", merged_at: "2026-12-10T12:00:00Z", base: { ref: "master" }, head: { sha: "a1" }, html_url: `${SERVER}/${REPO}/pull/${nummer}` };
   }
 
-  prLauf({ id, kopf, minute, teile, zaehlen = { status: "completed", conclusion: "success" }, eigenerJob = { status: "completed", conclusion: "success" } }) {
-    this.laeufe.push({ id, head_sha: kopf, event: "pull_request", status: "completed", created_at: `2026-12-10T10:${String(minute).padStart(2, "0")}:00Z`, html_url: `${SERVER}/${REPO}/actions/runs/${id}` });
+  mutationslauf({ id, teile, zaehlen = "success" }) {
     const jobs = [
-      { id: id * 100, name: "Prüfungen", status: "completed", conclusion: "success" },
-      { id: id * 100 + 1, name: "Mutanten zählen", ...zaehlen },
-      { id: id * 100 + 2, name: "CI", status: "completed", conclusion: "success" },
-      { id: id * 100 + 3, name: "Mutation nach dem Merge", ...eigenerJob },
+      { id: id * 100 + 1, name: "Mutanten zählen", status: "completed", conclusion: zaehlen },
+      { id: id * 100 + 3, name: "Mutation nach dem Merge", status: "in_progress", conclusion: null },
     ];
+    if (teile.length === 0) jobs.push({ id: id * 100 + 10, name: UEBERSPRUNGENE_TEILE, status: "completed", conclusion: "skipped" });
     teile.forEach((teil, index) => {
       const jobId = id * 100 + 10 + index;
-      const { mutanten = [], status = "completed", ohneTabelle = false, log } = teil;
+      const { mutanten = [], ohneTabelle = false, log } = teil;
       const lebend = mutanten.some(({ ergebnis }) => ergebnis !== "getötet");
-      const conclusion = teil.conclusion ?? (status === "completed" ? (lebend ? "failure" : "success") : null);
-      jobs.push({ id: jobId, name: `Mutation ${index + 1}/${teile.length}`, status, conclusion });
+      const conclusion = teil.conclusion ?? (lebend ? "failure" : "success");
+      jobs.push({ id: jobId, name: `Mutation ${index + 1}/${teile.length}`, status: "completed", conclusion });
       this.logs[jobId] = log ?? (ohneTabelle ? `${ZEIT}npx stryker run\n${ZEIT}Error: Stryker ist abgestuerzt\n` : mutationsLog(mutanten, index + 1, teile.length));
     });
     this.jobs[id] = jobs;
@@ -207,24 +193,8 @@ function zuIssue(tabelle, w, { pfad, methode = "", koerper }) {
 
 function antwort(w, pfad) {
   const { pathname, searchParams } = new URL(pfad, "https://api.invalid");
-  const vergleich = /^\/compare\/([0-9a-z]+)\.\.\.([0-9a-z]+)$/.exec(pathname);
-  if (vergleich) {
-    assert.notEqual(vergleich[1], NULL_SHA, "Bei before aus lauter Nullen wird nicht verglichen");
-    const commits = w.vergleiche[`${vergleich[1]}...${vergleich[2]}`];
-    assert.ok(commits, `unbekannter Vergleich ${pathname}`);
-    return { total_commits: commits.length, commits: commits.map((sha) => ({ sha })) };
-  }
-  const commitPrs = /^\/commits\/([0-9a-z]+)\/pulls$/.exec(pathname);
-  if (commitPrs) return (w.commitPrs[commitPrs[1]] ?? []).map((nummer) => structuredClone(w.prs[nummer]));
   const prTreffer = /^\/pulls\/(\d+)$/.exec(pathname);
   if (prTreffer) return structuredClone(w.prs[prTreffer[1]]);
-  if (pathname === "/actions/workflows/ci.yml/runs") {
-    const kopf = searchParams.get("head_sha");
-    if (w.kaputt.has(kopf)) throw new Error(`GitHub ${pathname}: HTTP 502`);
-    const event = searchParams.get("event");
-    const workflow_runs = w.laeufe.filter((lauf) => (kopf === null || lauf.head_sha === kopf) && (event === null || lauf.event === event));
-    return { total_count: workflow_runs.length, workflow_runs: structuredClone(workflow_runs) };
-  }
   const jobsTreffer = /^\/actions\/runs\/(\d+)\/jobs$/.exec(pathname);
   if (jobsTreffer) {
     const jobs = w.jobs[jobsTreffer[1]] ?? [];
@@ -260,12 +230,8 @@ async function auswerten(github, umgebung) {
   await ciIssues.mutationNachMerge(github, umgebung);
 }
 
-function pushUmgebung(vorher, nachher) {
-  return { GITHUB_EVENT_NAME: "push", PUSH_VORHER: vorher, PUSH_NACHHER: nachher, GITHUB_RUN_ID: EIGENER_PUSH_LAUF, GITHUB_SERVER_URL: SERVER, GITHUB_REPOSITORY: REPO, GITHUB_TOKEN: LANGE_TOKEN.githubPat };
-}
-
-function prUmgebung(nummer, laufId) {
-  return { GITHUB_EVENT_NAME: "pull_request", PR_NUMMER: String(nummer), GITHUB_RUN_ID: String(laufId), GITHUB_SERVER_URL: SERVER, GITHUB_REPOSITORY: REPO, GITHUB_TOKEN: LANGE_TOKEN.githubPat };
+function umgebungNachMerge(nummer = 101, laufId = 201) {
+  return { GITHUB_EVENT_NAME: "pull_request", PR_NUMMER: String(nummer), GITHUB_RUN_ID: String(laufId), GITHUB_RUN_ATTEMPT: "1", GITHUB_SERVER_URL: SERVER, GITHUB_REPOSITORY: REPO, GITHUB_TOKEN: LANGE_TOKEN.githubPat };
 }
 
 function angelegt(github) {
@@ -294,45 +260,39 @@ function pruefeAuftrag(body, erwartet, andererAuftrag) {
   assert.ok(!body.includes(andererAuftrag), `Dieser Auftrag passt nicht zu den Befunden:\n${andererAuftrag}`);
 }
 
-async function einzigesIssueNachPush(teile) {
+async function einzigesIssueNachMerge(teile) {
   const w = welt();
-  w.gemergterPr({ nummer: 101, kopf: "a1" });
-  w.vergleiche["c0...a1"] = ["a1"];
-  w.prLauf({ id: 201, kopf: "a1", minute: 1, teile });
+  w.gemergterPr({ nummer: 101 });
+  w.mutationslauf({ id: 201, teile });
   const github = fakeGithub(w);
-  await auswerten(github, pushUmgebung("c0", "a1"));
+  await auswerten(github, umgebungNachMerge());
   const issues = angelegt(github);
   assert.equal(issues.length, 1, `Der gemergte PR bekommt genau ein Issue, angelegt wurden ${issues.length}`);
   return issues[0];
 }
 
-test("Ein Push mit zwei gemergten PRs, beide mit Überlebenden, legt zwei Issues an, je eins mit seiner Nummer", async () => {
+test("Werden zwei PRs gemergt, bekommt jeder ein Issue mit den Fehlern aus seinem eigenen Mutationslauf und dem Link dorthin", async () => {
   const w = welt();
-  w.gemergterPr({ nummer: 101, kopf: "a3", commits: ["a1", "a2", "a3"] });
-  w.gemergterPr({ nummer: 102, kopf: "b1" });
-  w.gemergterPr({ nummer: 555, kopf: "z9", commits: ["a2", "z9"], gemergt: false });
-  w.vergleiche["c0...b1"] = ["a1", "a2", "a3", "b1"];
-  w.prLauf({ id: 201, kopf: "a3", minute: 1, teile: [{ mutanten: [UEBERLEBT, GETOETET] }] });
-  w.prLauf({ id: 202, kopf: "b1", minute: 2, teile: [{ mutanten: [ZWEITER_UEBERLEBT] }, { mutanten: [GETOETET] }] });
+  w.gemergterPr({ nummer: 101 });
+  w.gemergterPr({ nummer: 102 });
+  w.mutationslauf({ id: 201, teile: [{ mutanten: [UEBERLEBT, GETOETET] }] });
+  w.mutationslauf({ id: 202, teile: [{ mutanten: [ZWEITER_UEBERLEBT] }, { mutanten: [GETOETET] }] });
   const github = fakeGithub(w);
-  await auswerten(github, pushUmgebung("c0", "b1"));
-  const issues = angelegt(github);
-  assert.deepEqual(issues.map(({ title }) => title).sort(), ["Mutation nach dem Merge: #101", "Mutation nach dem Merge: #102"], "Der PR, dessen letzter Commit nicht der letzte des Pushs ist, geht nicht verloren; der offene PR bekommt keins");
-  const erstes = issues.find(({ title }) => title.endsWith("#101"));
-  const zweites = issues.find(({ title }) => title.endsWith("#102"));
-  pruefeMutantenzeile(erstes.body, UEBERLEBT_ZEILE);
-  pruefeMutantenzeile(zweites.body, ZWEITER_UEBERLEBT_ZEILE);
-  assert.equal(zeileMit(erstes.body, "src/billing/decke.ts:40"), undefined, "Jedes Issue nennt nur die Mutanten seines PRs");
-  assert.equal(zeileMit(erstes.body, "src/anrufe/frist.ts:14"), undefined, "Getötete Mutanten stehen nicht im Issue");
+  await auswerten(github, umgebungNachMerge(101, 201));
+  await auswerten(github, umgebungNachMerge(102, 202));
+  const gefunden = angelegt(github).map(({ title, body }) => ({ title, stellen: mutantenzeilen(body), lauf: zeileMit(body, "/actions/runs/") }));
+  assert.deepEqual(gefunden, [
+    { title: "Mutation nach dem Merge: #101", stellen: [UEBERLEBT_ZEILE], lauf: "Mutationslauf auf dem letzten Stand: https://github.com/sundartha/hermes/actions/runs/201" },
+    { title: "Mutation nach dem Merge: #102", stellen: [ZWEITER_UEBERLEBT_ZEILE], lauf: "Mutationslauf auf dem letzten Stand: https://github.com/sundartha/hermes/actions/runs/202" },
+  ]);
 });
 
 test("Das Issue hat Titel, Labels, erste Zeile Kurz, Links auf PR und Lauf und den Auftrag an die Sitzung", async () => {
   const w = welt();
-  w.gemergterPr({ nummer: 101, kopf: "a1" });
-  w.vergleiche["c0...a1"] = ["a1"];
-  w.prLauf({ id: 201, kopf: "a1", minute: 1, teile: [{ mutanten: [UEBERLEBT, FRIST] }, { mutanten: [OHNE_ERGEBNIS, GETOETET] }] });
+  w.gemergterPr({ nummer: 101 });
+  w.mutationslauf({ id: 201, teile: [{ mutanten: [UEBERLEBT, FRIST] }, { mutanten: [OHNE_ERGEBNIS, GETOETET] }] });
   const github = fakeGithub(w);
-  await auswerten(github, pushUmgebung("c0", "a1"));
+  await auswerten(github, umgebungNachMerge());
   const [issue, ...weitere] = angelegt(github);
   assert.equal(weitere.length, 0);
   assert.equal(issue.title, "Mutation nach dem Merge: #101");
@@ -348,24 +308,14 @@ test("Das Issue hat Titel, Labels, erste Zeile Kurz, Links auf PR und Lauf und d
 
 test("Weder Token noch fremder Text aus dem Log kommen ins Issue oder in einen Aufruf", async () => {
   const w = welt();
-  w.gemergterPr({ nummer: 101, kopf: "a1" });
-  w.vergleiche["c0...a1"] = ["a1"];
-  w.prLauf({ id: 201, kopf: "a1", minute: 1, teile: [{ mutanten: [UEBERLEBT] }] });
+  w.gemergterPr({ nummer: 101 });
+  w.mutationslauf({ id: 201, teile: [{ mutanten: [UEBERLEBT] }] });
   const github = fakeGithub(w);
-  await auswerten(github, pushUmgebung("c0", "a1"));
+  await auswerten(github, umgebungNachMerge());
   assert.equal(angelegt(github).length, 1);
   const gesendet = JSON.stringify(github.gesendet);
   assert.ok(!gesendet.includes(LANGE_TOKEN.githubPat), "Kein Token im Issue");
   assert.ok(!gesendet.includes(FREMDTEXT_IM_LOG), "Nur Stelle, Code und Ergebnis der Fehler kommen aus dem Log");
-});
-
-test("Bei before aus lauter Nullen zählt nur der Commit after", async () => {
-  const w = welt();
-  w.gemergterPr({ nummer: 102, kopf: "b1" });
-  w.prLauf({ id: 202, kopf: "b1", minute: 2, teile: [{ mutanten: [ZWEITER_UEBERLEBT] }] });
-  const github = fakeGithub(w);
-  await auswerten(github, pushUmgebung(NULL_SHA, "b1"));
-  assert.deepEqual(angelegt(github).map(({ title }) => title), ["Mutation nach dem Merge: #102"]);
 });
 
 const BESTEHENDE_ISSUES = [
@@ -378,32 +328,30 @@ const BESTEHENDE_ISSUES = [
 for (const [name, zustand] of BESTEHENDE_ISSUES) {
   test(`Ein bestehendes Issue mit passendem Titel, ${name}, verhindert ein zweites und bleibt, wie es ist`, async () => {
     const w = welt();
-    w.gemergterPr({ nummer: 101, kopf: "a1", text: "Refs #80" });
-    w.vergleiche["c0...a1"] = ["a1"];
-    w.prLauf({ id: 201, kopf: "a1", minute: 1, teile: [{ mutanten: [UEBERLEBT] }] });
+    w.gemergterPr({ nummer: 101, text: "Refs #80" });
+    w.mutationslauf({ id: 201, teile: [{ mutanten: [UEBERLEBT] }] });
     w.issue({ nummer: 80, title: "Anrufe enden pünktlich", von: "Antonio20045" });
     w.issue({ nummer: 950, title: "Mutation nach dem Merge: #101", ...zustand });
     const github = fakeGithub(w);
-    await auswerten(github, pushUmgebung("c0", "a1"));
+    await auswerten(github, umgebungNachMerge());
     assert.deepEqual(github.gesendet, [], "kein zweites Issue, kein Kommentar, keine Änderung");
   });
 }
 
-test("Ein Neustart des PR-Laufs nach dem Merge legt kein zweites Issue an, auch wenn archon abgenommen ist", async () => {
+test("Ein Neustart des Mutationslaufs legt kein zweites Issue an, auch wenn archon abgenommen ist", async () => {
   const w = welt();
-  w.gemergterPr({ nummer: 101, kopf: "a1" });
-  w.prLauf({ id: 201, kopf: "a1", minute: 1, teile: [{ mutanten: [UEBERLEBT] }], eigenerJob: { status: "in_progress", conclusion: null } });
+  w.gemergterPr({ nummer: 101 });
+  w.mutationslauf({ id: 201, teile: [{ mutanten: [UEBERLEBT] }] });
   w.issue({ nummer: 950, title: "Mutation nach dem Merge: #101", labels: ["bereich:tests"], abgenommen: ["archon"] });
   const github = fakeGithub(w);
-  await auswerten(github, prUmgebung(101, 201));
+  await auswerten(github, umgebungNachMerge());
   assert.deepEqual(github.gesendet, []);
 });
 
 function weltMitLuecke(text) {
   const w = welt();
-  w.gemergterPr({ nummer: 101, kopf: "a1", text });
-  w.vergleiche["c0...a1"] = ["a1"];
-  w.prLauf({ id: 201, kopf: "a1", minute: 1, teile: [{ mutanten: [UEBERLEBT] }] });
+  w.gemergterPr({ nummer: 101, text });
+  w.mutationslauf({ id: 201, teile: [{ mutanten: [UEBERLEBT] }] });
   return w;
 }
 
@@ -427,7 +375,7 @@ for (const [name, text, issues, blocker] of WARTEN) {
   test(`Ein neues Folge-Issue ${name}`, async () => {
     const w = weltMitLuecke(text);
     for (const issue of issues) w.issue(issue);
-    await auswerten(fakeGithub(w), pushUmgebung("c0", "a1"));
+    await auswerten(fakeGithub(w), umgebungNachMerge());
     pruefeStartbereit(w, 901, blocker);
   });
 }
@@ -436,7 +384,7 @@ test("Ein Folge-Issue bekommt archon erst, wenn alle Issues eingetragen sind, au
   const w = weltMitLuecke("Refs #80");
   w.issue(URSPRUNG);
   w.issue(FRUEHERES);
-  await auswerten(fakeGithub(w), pushUmgebung("c0", "a1"));
+  await auswerten(fakeGithub(w), umgebungNachMerge());
   assert.deepEqual(w.blockerBeimStart[901]?.toSorted((a, b) => a - b), [80, 890], "Diese Issues blockierten #901 in dem Moment, als es archon bekam");
 });
 
@@ -445,7 +393,7 @@ test("Lehnt GitHub eine Abhängigkeit ab, bleibt das Folge-Issue ohne archon, st
   w.issue(URSPRUNG);
   w.issue(FRUEHERES);
   w.abgelehnteBlocker.add(890);
-  await assert.rejects(auswerten(fakeGithub(w), pushUmgebung("c0", "a1")), /#101: .*HTTP 403/);
+  await assert.rejects(auswerten(fakeGithub(w), umgebungNachMerge()), /HTTP 403/);
   assert.deepEqual(labelsVon(w, 901), ["bereich:tests"]);
   assert.deepEqual(w.blockiertVon[901], [80], "Spätere Folge-Issues finden #901 nur über das Ursprungs-Issue");
 });
@@ -463,7 +411,7 @@ for (const [name, issues, blocker] of NEUSTARTS) {
     const w = weltMitLuecke("Refs #80");
     for (const issue of issues) w.issue(issue);
     const github = fakeGithub(w);
-    await auswerten(github, pushUmgebung("c0", "a1"));
+    await auswerten(github, umgebungNachMerge());
     assert.deepEqual(angelegt(github), [], "Der Neustart legt kein zweites Issue an");
     pruefeStartbereit(w, 901, blocker);
   });
@@ -509,58 +457,13 @@ for (const [name, state, blockierte, erwartet] of WARTET_AUF) {
   });
 }
 
-test("Ein älterer Lauf mit Überlebenden und ein jüngerer ohne ergeben kein Issue", async () => {
-  const w = welt();
-  w.gemergterPr({ nummer: 101, kopf: "a2", commits: ["a1", "a2"] });
-  w.vergleiche["c0...a2"] = ["a1", "a2"];
-  w.prLauf({ id: 210, kopf: "a2", minute: 5, teile: [{ mutanten: [ALTER_UEBERLEBT] }] });
-  w.prLauf({ id: 211, kopf: "a2", minute: 9, teile: [{ mutanten: [GETOETET] }] });
-  w.prLauf({ id: 205, kopf: "a1", minute: 1, teile: [{ mutanten: [UEBERLEBT] }] });
-  const github = fakeGithub(w);
-  await auswerten(github, pushUmgebung("c0", "a2"));
-  assert.deepEqual(angelegt(github), [], "Nur der letzte Lauf auf dem Kopf-Commit zählt, auch nicht der Lauf eines früheren Kopf-Commits");
-});
-
-test("Hat der letzte Lauf Überlebende, nennt das Issue nur dessen Mutanten", async () => {
-  const w = welt();
-  w.gemergterPr({ nummer: 101, kopf: "a1" });
-  w.vergleiche["c0...a1"] = ["a1"];
-  w.prLauf({ id: 210, kopf: "a1", minute: 5, teile: [{ mutanten: [ALTER_UEBERLEBT] }] });
-  w.prLauf({ id: 211, kopf: "a1", minute: 9, teile: [{ mutanten: [UEBERLEBT] }] });
-  const github = fakeGithub(w);
-  await auswerten(github, pushUmgebung("c0", "a1"));
-  const [issue] = angelegt(github);
-  pruefeMutantenzeile(issue.body, UEBERLEBT_ZEILE);
-  assert.equal(zeileMit(issue.body, "src/anrufe/frist.ts:99"), undefined, "Mutanten älterer Läufe stehen nicht im Issue");
-  assert.ok(issue.body.includes(`${SERVER}/${REPO}/actions/runs/211`), "Link auf den letzten Lauf");
-});
-
-const NICHT_FERTIG = [
-  ["ein Mutationsjob läuft noch", { teile: [{ mutanten: [UEBERLEBT] }, { mutanten: [], status: "in_progress" }] }],
-  ["ein Mutationsjob wartet noch", { teile: [{ mutanten: [UEBERLEBT] }, { mutanten: [], status: "queued" }] }],
-  ["Mutanten zählen läuft noch", { teile: [], zaehlen: { status: "in_progress", conclusion: null } }],
-];
-
-for (const [name, lauf] of NICHT_FERTIG) {
-  test(`Im Push-Fall tut der Lauf für einen PR nichts, wenn ${name}`, async () => {
-    const w = welt();
-    w.gemergterPr({ nummer: 101, kopf: "a1" });
-    w.vergleiche["c0...a1"] = ["a1"];
-    w.prLauf({ id: 201, kopf: "a1", minute: 1, eigenerJob: { status: "queued", conclusion: null }, ...lauf });
-    const github = fakeGithub(w);
-    await auswerten(github, pushUmgebung("c0", "a1"));
-    assert.deepEqual(github.gesendet, []);
-  });
-}
-
 test("Zwei gleichzeitig angelegte Issues: das jüngere wird als Doppelt zum älteren geschlossen", async () => {
   const w = welt();
-  w.gemergterPr({ nummer: 101, kopf: "a1" });
-  w.vergleiche["c0...a1"] = ["a1"];
-  w.prLauf({ id: 201, kopf: "a1", minute: 1, teile: [{ mutanten: [UEBERLEBT] }] });
+  w.gemergterPr({ nummer: 101 });
+  w.mutationslauf({ id: 201, teile: [{ mutanten: [UEBERLEBT] }] });
   w.nebenlaeufig.push("Mutation nach dem Merge: #101");
   const github = fakeGithub(w);
-  await auswerten(github, pushUmgebung("c0", "a1"));
+  await auswerten(github, umgebungNachMerge());
   const [aelteres, eigenes] = w.issues;
   assert.ok(aelteres.number < eigenes.number);
   const nachdem = github.gesendet.slice(1);
@@ -573,9 +476,8 @@ test("Zwei gleichzeitig angelegte Issues: das jüngere wird als Doppelt zum ält
 
 test("Ist das eigene Issue das ältere, schließt der Lauf nichts", async () => {
   const w = welt();
-  w.gemergterPr({ nummer: 101, kopf: "a1" });
-  w.vergleiche["c0...a1"] = ["a1"];
-  w.prLauf({ id: 201, kopf: "a1", minute: 1, teile: [{ mutanten: [UEBERLEBT] }] });
+  w.gemergterPr({ nummer: 101 });
+  w.mutationslauf({ id: 201, teile: [{ mutanten: [UEBERLEBT] }] });
   const github = fakeGithub(w);
   const senden = github.senden;
   github.senden = async (pfad, methode, koerper) => {
@@ -583,7 +485,7 @@ test("Ist das eigene Issue das ältere, schließt der Lauf nichts", async () => 
     if (pfad === "/issues" && methode === "POST") w.issueAnlegen({ title: koerper.title, labels: koerper.labels });
     return ergebnis;
   };
-  await auswerten(github, pushUmgebung("c0", "a1"));
+  await auswerten(github, umgebungNachMerge());
   assert.equal(w.issues[0].state, "open");
   assert.deepEqual(w.kommentare, [], "kein Issue bekommt einen Kommentar");
   assert.deepEqual(labelsVon(w, 901), ["archon", "bereich:tests"]);
@@ -591,11 +493,10 @@ test("Ist das eigene Issue das ältere, schließt der Lauf nichts", async () => 
 
 test("Ein abgestürzter Mutationsteil ohne Ergebnistabelle steht als kein Ergebnis im Issue", async () => {
   const w = welt();
-  w.gemergterPr({ nummer: 101, kopf: "a1" });
-  w.vergleiche["c0...a1"] = ["a1"];
-  w.prLauf({ id: 201, kopf: "a1", minute: 1, teile: [{ ohneTabelle: true, conclusion: "failure" }, { mutanten: [GETOETET] }] });
+  w.gemergterPr({ nummer: 101 });
+  w.mutationslauf({ id: 201, teile: [{ ohneTabelle: true, conclusion: "failure" }, { mutanten: [GETOETET] }] });
   const github = fakeGithub(w);
-  await auswerten(github, pushUmgebung("c0", "a1"));
+  await auswerten(github, umgebungNachMerge());
   const [issue, ...weitere] = angelegt(github);
   assert.equal(weitere.length, 0);
   assert.equal(issue.title, "Mutation nach dem Merge: #101");
@@ -605,22 +506,20 @@ test("Ein abgestürzter Mutationsteil ohne Ergebnistabelle steht als kein Ergebn
 
 test("Ein abgebrochener Mutationsteil ohne Ergebnistabelle nennt seine conclusion", async () => {
   const w = welt();
-  w.gemergterPr({ nummer: 101, kopf: "a1" });
-  w.vergleiche["c0...a1"] = ["a1"];
-  w.prLauf({ id: 201, kopf: "a1", minute: 1, teile: [{ mutanten: [GETOETET] }, { ohneTabelle: true, conclusion: "cancelled" }] });
+  w.gemergterPr({ nummer: 101 });
+  w.mutationslauf({ id: 201, teile: [{ mutanten: [GETOETET] }, { ohneTabelle: true, conclusion: "cancelled" }] });
   const github = fakeGithub(w);
-  await auswerten(github, pushUmgebung("c0", "a1"));
+  await auswerten(github, umgebungNachMerge());
   const [issue] = angelegt(github);
   assert.ok(zeileMit(issue.body, "Mutation 2/2: kein Ergebnis (cancelled)"));
 });
 
 test("Ein roter Job Mutanten zählen ergibt ein Issue ohne Ergebnis", async () => {
   const w = welt();
-  w.gemergterPr({ nummer: 101, kopf: "a1" });
-  w.vergleiche["c0...a1"] = ["a1"];
-  w.prLauf({ id: 201, kopf: "a1", minute: 1, teile: [], zaehlen: { status: "completed", conclusion: "failure" } });
+  w.gemergterPr({ nummer: 101 });
+  w.mutationslauf({ id: 201, teile: [], zaehlen: "failure" });
   const github = fakeGithub(w);
-  await auswerten(github, pushUmgebung("c0", "a1"));
+  await auswerten(github, umgebungNachMerge());
   const [issue, ...weitere] = angelegt(github);
   assert.equal(weitere.length, 0);
   assert.equal(issue.title, "Mutation nach dem Merge: #101");
@@ -628,34 +527,34 @@ test("Ein roter Job Mutanten zählen ergibt ein Issue ohne Ergebnis", async () =
 });
 
 test("Überstand ein Fehler 159 von 872 passenden Tests unbemerkt, steht im Issue „nicht zu Ende geprüft, 159 von 872 Tests“ statt „überlebt“", async () => {
-  const issue = await einzigesIssueNachPush([{ mutanten: [TEILWEISE] }]);
+  const issue = await einzigesIssueNachMerge([{ mutanten: [TEILWEISE] }]);
   assert.deepEqual(mutantenzeilen(issue.body), [TEILWEISE_ZEILE]);
 });
 
 test("Ist neben einem unbemerkten Fehler eine Frist abgelaufen, nennt das Issue beide mit ihrem jeweiligen Ergebnis", async () => {
-  const issue = await einzigesIssueNachPush([{ mutanten: [FRIST] }, { mutanten: [TEILWEISE] }]);
+  const issue = await einzigesIssueNachMerge([{ mutanten: [FRIST] }, { mutanten: [TEILWEISE] }]);
   assert.deepEqual(mutantenzeilen(issue.body).sort(), [TEILWEISE_ZEILE, FRIST_ZEILE]);
 });
 
 test("Fällt ein Mutationsteil aus und lief im anderen nur eine Frist ab, nennt das Issue den Ausfall, aber keine Fristzeile", async () => {
-  const issue = await einzigesIssueNachPush([{ ohneTabelle: true, conclusion: "failure" }, { mutanten: [FRIST] }]);
+  const issue = await einzigesIssueNachMerge([{ ohneTabelle: true, conclusion: "failure" }, { mutanten: [FRIST] }]);
   pruefeMutantenzeile(issue.body, "- Mutation 1/2: kein Ergebnis (failure)");
   assert.deepEqual(mutantenzeilen(issue.body), []);
 });
 
 test("Ein roter Mutationsteil mit Überschrift, aber ohne lesbare Ergebnisse, steht als kein Ergebnis im Issue", async () => {
-  const issue = await einzigesIssueNachPush([{ log: LOG_OHNE_DATENZEILEN, conclusion: "failure" }, { mutanten: [GETOETET] }]);
+  const issue = await einzigesIssueNachMerge([{ log: LOG_OHNE_DATENZEILEN, conclusion: "failure" }, { mutanten: [GETOETET] }]);
   pruefeMutantenzeile(issue.body, "- Mutation 1/2: kein Ergebnis (failure)");
 });
 
 test("Bleiben Fehler ohne Ergebnis, weil der Prüflauf abstürzte, meldet das Issue sie je Teil als Anzahl, auch wenn sonst nur Fristen abliefen", async () => {
-  const issue = await einzigesIssueNachPush([{ mutanten: [OHNE_ERGEBNIS, ZWEITER_OHNE_ERGEBNIS] }, { mutanten: [FRIST] }]);
+  const issue = await einzigesIssueNachMerge([{ mutanten: [OHNE_ERGEBNIS, ZWEITER_OHNE_ERGEBNIS] }, { mutanten: [FRIST] }]);
   pruefeMutantenzeile(issue.body, "- Mutation 1/2: 2 Fehler ohne Ergebnis");
   assert.deepEqual(mutantenzeilen(issue.body), []);
 });
 
 test("Drei Fehler an derselben Stelle, auch aus verschiedenen Teilen des Laufs, stehen im Issue in einer Zeile mit je ursprünglichem Code, geändertem Code und Ergebnis", async () => {
-  const issue = await einzigesIssueNachPush([
+  const issue = await einzigesIssueNachMerge([
     { mutanten: [
       { schluessel: "src/anrufe/frist.ts:12/3", mutation: "LogicalOperator: a && b", original: "a || b", ersatz: "a && b", ergebnis: "überlebt", unbemerkt: true },
       { schluessel: "src/anrufe/frist.ts:12/4", mutation: "ConditionalExpression: true", original: "a || b", ersatz: "true", ergebnis: "überlebt", unbemerkt: true },
@@ -668,7 +567,7 @@ test("Drei Fehler an derselben Stelle, auch aus verschiedenen Teilen des Laufs, 
 });
 
 test("Das Issue ordnet die Stellen nach Datei und dann nach Zeilennummer, Zeile 9 steht vor Zeile 12", async () => {
-  const issue = await einzigesIssueNachPush([
+  const issue = await einzigesIssueNachMerge([
     { mutanten: [ZWEITER_UEBERLEBT, UEBERLEBT] },
     { mutanten: [{ schluessel: "src/anrufe/frist.ts:9/1", mutation: "BooleanLiteral: true", original: "false", ersatz: "true", ergebnis: "überlebt", unbemerkt: true }] },
   ]);
@@ -694,7 +593,7 @@ const ERSTE_SAETZE = [
 
 for (const [name, teile, erwartet] of ERSTE_SAETZE) {
   test(`Der erste Satz des Issues ${name}`, async () => {
-    const issue = await einzigesIssueNachPush(teile);
+    const issue = await einzigesIssueNachMerge(teile);
     assert.equal(issue.body.split("\n")[0], erwartet);
   });
 }
@@ -706,7 +605,7 @@ const NUR_AUSFAELLE = [
 
 for (const [name, teile] of NUR_AUSFAELLE) {
   test(`Meldet das Issue nur, dass ${name}, verlangt der Auftrag die Ursache des Ausfalls statt der Suche nach ungeschütztem Verhalten`, async () => {
-    const issue = await einzigesIssueNachPush(teile);
+    const issue = await einzigesIssueNachMerge(teile);
     pruefeAuftrag(issue.body, AUFTRAG_AUSFALL, AUFTRAG_VERHALTEN);
   });
 }
@@ -715,140 +614,16 @@ const KEIN_ISSUE = [
   ["nur Fristen abgelaufen sind, obwohl die Mutationsjobs rot sind", [{ mutanten: [FRIST, GETOETET] }, { mutanten: [FRIST] }]],
   ["alle Mutanten getötet", [{ mutanten: [GETOETET] }, { mutanten: [GETOETET] }]],
   ["PR ohne Mutanten (leerer Lauf)", [{ mutanten: [] }]],
+  ["der PR keinen Code unter src/ ändert und deshalb kein Mutationsteil lief", []],
 ];
 
 for (const [name, teile] of KEIN_ISSUE) {
   test(`Kein Issue, wenn ${name}`, async () => {
     const w = welt();
-    w.gemergterPr({ nummer: 101, kopf: "a1" });
-    w.vergleiche["c0...a1"] = ["a1"];
-    w.prLauf({ id: 201, kopf: "a1", minute: 1, teile });
+    w.gemergterPr({ nummer: 101 });
+    w.mutationslauf({ id: 201, teile });
     const github = fakeGithub(w);
-    await auswerten(github, pushUmgebung("c0", "a1"));
+    await auswerten(github, umgebungNachMerge());
     assert.deepEqual(github.gesendet, []);
   });
 }
-
-test("Ein PR mit anderer Basis als master bekommt im Push-Fall kein Issue", async () => {
-  const w = welt();
-  w.gemergterPr({ nummer: 103, kopf: "d1", basis: "neben" });
-  w.vergleiche["c0...d1"] = ["d1"];
-  w.prLauf({ id: 203, kopf: "d1", minute: 1, teile: [{ mutanten: [UEBERLEBT] }] });
-  const github = fakeGithub(w);
-  await auswerten(github, pushUmgebung("c0", "d1"));
-  assert.deepEqual(github.gesendet, []);
-});
-
-test("PR-Lauf nach seinen Mutationsjobs: gemergter PR mit Überlebenden bekommt sein Issue", async () => {
-  const w = welt();
-  w.gemergterPr({ nummer: 101, kopf: "a1" });
-  w.prLauf({ id: 201, kopf: "a1", minute: 1, teile: [{ mutanten: [UEBERLEBT] }], eigenerJob: { status: "in_progress", conclusion: null } });
-  const github = fakeGithub(w);
-  await auswerten(github, prUmgebung(101, 201));
-  const [issue, ...weitere] = angelegt(github);
-  assert.equal(weitere.length, 0);
-  assert.equal(issue.title, "Mutation nach dem Merge: #101");
-  pruefeMutantenzeile(issue.body, UEBERLEBT_ZEILE);
-});
-
-test("PR-Lauf eines nicht gemergten PRs legt nie ein Issue an", async () => {
-  const w = welt();
-  w.gemergterPr({ nummer: 101, kopf: "a1", gemergt: false });
-  w.prLauf({ id: 201, kopf: "a1", minute: 1, teile: [{ mutanten: [UEBERLEBT] }], eigenerJob: { status: "in_progress", conclusion: null } });
-  const github = fakeGithub(w);
-  await auswerten(github, prUmgebung(101, 201));
-  assert.deepEqual(github.gesendet, []);
-});
-
-test("PR-Lauf, der nicht der letzte Lauf auf dem Kopf-Commit ist, tut nichts", async () => {
-  const w = welt();
-  w.gemergterPr({ nummer: 101, kopf: "a1" });
-  w.prLauf({ id: 201, kopf: "a1", minute: 1, teile: [{ mutanten: [UEBERLEBT] }], eigenerJob: { status: "in_progress", conclusion: null } });
-  w.prLauf({ id: 202, kopf: "a1", minute: 7, teile: [{ mutanten: [UEBERLEBT] }], eigenerJob: { status: "queued", conclusion: null } });
-  const github = fakeGithub(w);
-  await auswerten(github, prUmgebung(101, 201));
-  assert.deepEqual(github.gesendet, []);
-});
-
-test("Ein Fehler bei einem PR bricht die anderen PRs des Pushs nicht ab, macht den Lauf aber rot", async () => {
-  const w = welt();
-  w.gemergterPr({ nummer: 101, kopf: "a1" });
-  w.gemergterPr({ nummer: 102, kopf: "b1" });
-  w.vergleiche["c0...b1"] = ["a1", "b1"];
-  w.prLauf({ id: 201, kopf: "a1", minute: 1, teile: [{ mutanten: [UEBERLEBT] }] });
-  w.prLauf({ id: 202, kopf: "b1", minute: 2, teile: [{ mutanten: [ZWEITER_UEBERLEBT] }] });
-  w.kaputt.add("a1");
-  const github = fakeGithub(w);
-  const vorher = process.exitCode;
-  let abgebrochen = false;
-  try {
-    await auswerten(github, pushUmgebung("c0", "b1"));
-  } catch (fehler) {
-    if (fehler instanceof assert.AssertionError) throw fehler;
-    abgebrochen = true;
-  }
-  const rot = abgebrochen || (process.exitCode !== undefined && process.exitCode !== 0);
-  process.exitCode = vorher;
-  assert.deepEqual(angelegt(github).map(({ title }) => title), ["Mutation nach dem Merge: #102"], "PR 102 bekommt sein Issue trotz Fehler bei PR 101");
-  assert.ok(rot, "Der Fehler bei PR 101 macht den Lauf am Ende rot");
-});
-
-function ohneLeerraum(wert) {
-  return String(wert).replaceAll(/\s+/g, "");
-}
-
-function startet(github, needs = {}) {
-  const bedingung = String(JOB.if ?? "true").trim().replace(/^\$\{\{([\s\S]*)\}\}$/, "$1");
-  const js = bedingung.split(/('[^']*')/).map((teil, index) => (index % 2 ? teil : teil.replace(/\.(?=[A-Za-z_])/g, "?."))).join("");
-  const funktionen = { always: () => true, success: () => false, failure: () => true, cancelled: () => false };
-  return Boolean(new Function("github", "needs", "inputs", ...Object.keys(funktionen), `return ${js};`)(github, needs, HERMES_EINGABEN, ...Object.values(funktionen)));
-}
-
-const EREIGNISSE = [
-  ["push auf master", { event_name: "push", ref: "refs/heads/master", event: {} }, true],
-  ["pull_request opened", { event_name: "pull_request", event: { action: "opened" } }, true],
-  ["pull_request synchronize", { event_name: "pull_request", event: { action: "synchronize" } }, true],
-  ["pull_request reopened", { event_name: "pull_request", event: { action: "reopened" } }, true],
-  ["merge_group", { event_name: "merge_group", event: { action: "checks_requested" } }, false],
-  ["schedule", { event_name: "schedule", ref: "refs/heads/master", event: { schedule: "41 3 * * *" } }, false],
-];
-
-test("CI: Job Mutation nach dem Merge läuft bei push und pull_request auch nach roten Mutationsjobs, nie bei merge_group und schedule", () => {
-  assert.ok(JOB, "Job mutation-nach-merge fehlt in ci.yml");
-  assert.equal(JOB.name, "Mutation nach dem Merge");
-  assert.deepEqual([JOB.needs].flat().sort(), ["mutanten", "mutation"]);
-  const rot = { mutanten: { result: "failure" }, mutation: { result: "failure" } };
-  const ausgelassen = { mutanten: { result: "success" }, mutation: { result: "skipped" } };
-  for (const [name, github, erwartet] of EREIGNISSE) {
-    assert.equal(startet(github, rot), erwartet, `bei ${name} mit roten Mutationsjobs`);
-    assert.equal(startet(github, ausgelassen), erwartet, `bei ${name} mit ausgelassener Mutation`);
-  }
-});
-
-test("CI: Job Mutation nach dem Merge hat genau contents, actions, pull-requests lesend und issues schreibend", () => {
-  assert.ok(JOB, "Job mutation-nach-merge fehlt in ci.yml");
-  assert.deepEqual(JOB.permissions, { contents: "read", actions: "read", "pull-requests": "read", issues: "write" });
-});
-
-test("CI: Job Mutation nach dem Merge steht nicht in needs von ci", () => {
-  assert.ok(JOB, "Job mutation-nach-merge fehlt in ci.yml");
-  const { ci } = parse(CI).jobs;
-  const pflicht = [ci.needs].flat();
-  assert.ok(!pflicht.includes("mutation-nach-merge"), "Der Pflicht-Check CI wartet nicht auf das Issue nach dem Merge");
-});
-
-test("CI: Job Mutation nach dem Merge ruft den Modus mit GITHUB_TOKEN und before/after des Pushs auf, ohne andere Geheimnisse und ohne gespeicherte Zugangsdaten", () => {
-  assert.ok(JOB, "Job mutation-nach-merge fehlt in ci.yml");
-  const schritte = JOB.steps ?? [];
-  const aufruf = schritte.find(({ run }) => /node tools\/ci-issues\.mjs --mutation-nach-merge\b/.test(run ?? ""));
-  assert.ok(aufruf, "Schritt mit node tools/ci-issues.mjs --mutation-nach-merge fehlt");
-  const eintraege = Object.entries(aufruf.env ?? {});
-  const umgebung = Object.fromEntries(eintraege.map(([name, wert]) => [name, ohneLeerraum(wert)]));
-  assert.match(umgebung.GITHUB_TOKEN ?? "", /^\$\{\{(secrets\.GITHUB_TOKEN|github\.token)\}\}$/);
-  assert.equal(umgebung.PUSH_VORHER, "${{github.event.before}}");
-  assert.equal(umgebung.PUSH_NACHHER, "${{github.event.after}}");
-  assert.equal(umgebung.PR_NUMMER, "${{github.event.pull_request.number}}");
-  const geheimnisse = [...JSON.stringify(JOB).matchAll(/secrets\.([A-Za-z_]+)/g)].map(([, name]) => name);
-  assert.ok(geheimnisse.every((name) => name === "GITHUB_TOKEN"), `nur GITHUB_TOKEN, nicht ${geheimnisse.join(", ")}`);
-  for (const schritt of schritte.filter(({ uses }) => /^actions\/checkout@/.test(uses ?? ""))) assert.equal(schritt.with?.["persist-credentials"], false, "Checkout ohne Zugangsdaten");
-});

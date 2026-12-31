@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+import { uhrVorstellen } from "../../../test/helpers/test-uhr.js";
 import {
   EMAIL,
   HALF_OFF_FOR_THREE_MONTHS,
@@ -41,6 +42,11 @@ const SECOND_KASSE = "cs_test_zweite";
 const BROWSER_STAYS = Object.freeze({ status: HTTP.noContent });
 const SERVER_ERROR = json(HTTP.serverError, {});
 const MOST_TRIES = 100;
+const LINK_WITH_VOUCHER = "?tarif=starter&gutschein=SOMMER26";
+const HALF_OFF = discountedSession(HALF_OFF_FOR_THREE_MONTHS);
+const NOT_VALID = "Dieser Gutscheincode gilt nicht";
+const NOT_CHECKED = "Wir konnten den Gutschein gerade nicht prüfen";
+const VOUCHER_LIMIT_MS = 10_000;
 
 const visit = paymentPage();
 const whenSignedIn = (given, check) =>
@@ -230,6 +236,110 @@ describe("/app/bezahlen: Kaufen und Abmelden schließen sich aus", { skip: SKIP 
       assert.ok(tab.requests.includes(WORKOS_LOGOUT), "Der Browser ruft die Abmeldung von WorkOS nicht auf");
       await tryToBuy(tab);
       await assertNothingSent({ tab, readyRequests });
+    });
+  });
+});
+
+async function assertSwitchTakesAlong({ tab, logoutRequests }, selection) {
+  await clickOnControl(tab, OTHER_ACCOUNT.de);
+  await atWorkos(tab);
+  assert.deepEqual(logoutRequests, [{ method: "POST", body: selection }]);
+}
+
+const switchFrom = (given, check) => whenSignedIn({ logout: SIGNED_OUT_VIA_WORKOS, ...given }, check);
+const voucherIsRedeemed = (tab) => tab.until("Der Code ist eingelöst, daneben steht „Entfernen“", `Boolean(${visibleControl(VOUCHER.de.remove)})`);
+
+async function removeVoucher(tab) {
+  await voucherIsRedeemed(tab);
+  await clickOnControl(tab, VOUCHER.de.remove);
+  await tab.until("Die Zeile „Gutschein einlösen“ steht wieder da", `Boolean(${visibleControl(VOUCHER.de.open)})`);
+}
+
+async function voucherIsRefused(tab, { message = NOT_VALID, checks = 1 } = {}) {
+  await tab.until(
+    `Stripe hat ${checks}-mal geprüft, und „${message}“ steht da`,
+    `window.__stripeAttrappe.promotionRequests.length === ${checks} && ${SHOWN}.messages.some((shown) => shown.includes(${JSON.stringify(message)}))`,
+  );
+}
+
+describe("/app/bezahlen: „Anderes Konto“ nimmt Tarif und Gutschein mit", { skip: SKIP }, () => {
+  for (const { what, search, selection } of [
+    { what: "Tarif und eingelöster Gutschein aus dem Link", search: LINK_WITH_VOUCHER, selection: { tarif: "starter", gutschein: "SOMMER26" } },
+    { what: "Nur der Tarif aus dem Link", search: "?tarif=business", selection: { tarif: "business" } },
+    { what: "Ohne Tarif im Link der angezeigte Tarif Plus", search: "", selection: { tarif: "plus" } },
+  ]) {
+    test(`${what}: Genau das gilt nach dem Kontowechsel weiter`, async () => {
+      await switchFrom({ search, promotionCodes: { SOMMER26: HALF_OFF } }, async (visitor) => {
+        await assertSwitchTakesAlong(visitor, selection);
+      });
+    });
+  }
+
+  for (const { what, reply, message } of [
+    { what: "gilt beim bisherigen Konto nicht", reply: promotionRefused("invalidCode"), message: NOT_VALID },
+    { what: "ließ sich nicht prüfen", reply: promotionRefused(null), message: NOT_CHECKED },
+  ]) {
+    test(`Der Gutschein aus dem Link ${what}: Er geht trotzdem mit, denn beim neuen Konto kann er gelten`, async () => {
+      await switchFrom({ search: LINK_WITH_VOUCHER, promotionReply: reply }, async (visitor) => {
+        await voucherIsRefused(visitor.tab, { message });
+        await assertSwitchTakesAlong(visitor, { tarif: "starter", gutschein: "SOMMER26" });
+      });
+    });
+  }
+
+  test("Stripe antwortet 10 Sekunden nicht auf den Gutschein aus dem Link: Er geht trotzdem mit", async () => {
+    await visit({ ...SIGNED_IN, search: LINK_WITH_VOUCHER, logout: SIGNED_OUT_VIA_WORKOS, testuhr: true, promotionReply: new Promise(() => {}) }, async (visitor) => {
+      const { tab } = visitor;
+      await tab.ruhe();
+      await uhrVorstellen(tab, VOUCHER_LIMIT_MS);
+      await shownOrder(tab);
+      await voucherIsRefused(tab, { message: NOT_CHECKED });
+      await assertSwitchTakesAlong(visitor, { tarif: "starter", gutschein: "SOMMER26" });
+    });
+  });
+
+  test("Ein im Feld eingelöster Gutschein ersetzt den aus dem Link", async () => {
+    await switchFrom({ search: LINK_WITH_VOUCHER, promotionCodes: { MIDAS: HALF_OFF } }, async (visitor) => {
+      const { tab } = visitor;
+      await voucherIsRefused(tab);
+      await redeemVoucher(tab, "MIDAS");
+      await voucherIsRedeemed(tab);
+      await assertSwitchTakesAlong(visitor, { tarif: "starter", gutschein: "MIDAS" });
+    });
+  });
+
+  test("Nach „Entfernen“ geht kein Gutschein mit, auch nicht der aus dem Link", async () => {
+    await switchFrom({ search: LINK_WITH_VOUCHER, promotionCodes: { SOMMER26: HALF_OFF } }, async (visitor) => {
+      await removeVoucher(visitor.tab);
+      await assertSwitchTakesAlong(visitor, { tarif: "starter" });
+    });
+  });
+
+  for (const { what, search, checks, selection } of [
+    { what: "Ohne Gutschein im Link geht keiner mit", search: "?tarif=starter", checks: 1, selection: { tarif: "starter" } },
+    { what: "Der Gutschein aus dem Link geht mit", search: LINK_WITH_VOUCHER, checks: 2, selection: { tarif: "starter", gutschein: "SOMMER26" } },
+  ]) {
+    test(`Ein eingetippter Gutschein, der nicht gilt, geht nicht mit: ${what}`, async () => {
+      await switchFrom({ search }, async (visitor) => {
+        const { tab } = visitor;
+        await redeemVoucher(tab, "TIPPFEHLER");
+        await voucherIsRefused(tab, { checks });
+        await assertSwitchTakesAlong(visitor, selection);
+      });
+    });
+  }
+
+  test("Lädt beim Einlösen eine neue Kasse, und der eingetippte Gutschein gilt auch dort nicht, geht der aus dem Link mit", async () => {
+    await switchFrom({ search: LINK_WITH_VOUCHER }, async (visitor) => {
+      const { tab, answerWith } = visitor;
+      await voucherIsRefused(tab);
+      answerWith({ checkout: checkoutReady(EMAIL, { kasse: SECOND_KASSE }) });
+      await endSessionAtStripe(tab);
+      await redeemVoucher(tab, "TIPPFEHLER");
+      await tab.until("Die Seite zeigt das Zahlungsfeld der neuen Kasse", "window.__stripeAttrappe.paymentElements.length === 2");
+      await shownOrder(tab);
+      await tab.until(`„${NOT_VALID}“ steht da`, `${SHOWN}.messages.some((shown) => shown.includes("${NOT_VALID}"))`);
+      await assertSwitchTakesAlong(visitor, { tarif: "starter", gutschein: "SOMMER26" });
     });
   });
 });

@@ -36,39 +36,40 @@ const ZUSAMMENFASSUNG_VON_A = { summary: "Rueckruf vereinbart", objectiveAchieve
 
 const schreibeZusammenfassung = (store, callId) => store.zusammenfassungAbschliessen(callId, ZUSAMMENFASSUNG_VON_A);
 
-test("6759 K3: der Posteingang liefert keinen Anruf ohne Zeile und zaehlt ihn nicht als Rest", async (t) => {
+async function posteingangMitAnrufOhneZeile(t) {
   t.mock.method(console, "error", () => {});
   const { a, db, call } = await anrufDerInstanzA();
   await a.markInboxEntry(call.id, true);
   await db.exec(ABLEHNUNG_SQL);
   const ohneZeile = eingehend(a, ZIEL_OHNE_ZEILE);
   await Promise.allSettled([a.markInboxEntry(ohneZeile.id, true)]);
-  for (const includeSeen of [true, false]) {
-    const seite = await abrufen(a, includeSeen);
-    assert.deepEqual(kennungen(seite), [call.id]);
-    assert.equal(seite.remaining, 0);
-    assert.equal(seite.marked, includeSeen ? 0 : 1);
-  }
+  return { a, call };
+}
+
+test("Speichert die Datenbank einen Anruf nicht, fehlt er in der Rückschau und zählt nicht als Rest", async (t) => {
+  const { a, call } = await posteingangMitAnrufOhneZeile(t);
+  const seite = await abrufen(a, true);
+  assert.deepEqual(kennungen(seite), [call.id]);
+  assert.equal(seite.remaining, 0);
+  assert.equal(seite.marked, 0, "die Rückschau markiert nichts als gesehen");
 });
 
-test("6759 K1: ruft Instanz B den Posteingang ab, setzt die Zusammenfassung von A die Gesehen-Marke nicht zurueck", async () => {
-  const { a, db, runner, call } = await anrufDerInstanzA();
-  await a.markInboxEntry(call.id, true);
-  const b = await weitereInstanz(runner);
-  assert.equal((await abrufen(b)).marked, 1);
-  const nachAbruf = await markenVon(db, call.id);
-  await schreibeZusammenfassung(a, call.id);
-  assert.deepEqual(await markenVon(db, call.id), nachAbruf);
-  assert.deepEqual(await abrufen(a), { entries: [], remaining: 0, marked: 0 });
+test("Speichert die Datenbank einen Anruf nicht, fehlt er beim Abruf neuer Einträge und zählt nicht als Rest", async (t) => {
+  const { a, call } = await posteingangMitAnrufOhneZeile(t);
+  const seite = await abrufen(a);
+  assert.deepEqual(kennungen(seite), [call.id]);
+  assert.equal(seite.remaining, 0);
+  assert.equal(seite.marked, 1);
 });
 
-test("6759 K1: markiert Instanz B den Anruf fuer den Posteingang, setzt die Zusammenfassung von A die Marke nicht zurueck", async () => {
+test("Markiert Instanz B den Anruf für den Posteingang und ruft ihn ab, setzt die Zusammenfassung von A keine der beiden Marken zurück", async () => {
   const { a, db, runner, call } = await anrufDerInstanzA();
   const b = await weitereInstanz(runner);
   await b.markInboxEntry(call.id, true);
-  const nachMarke = await markenVon(db, call.id);
-  assert.match(nachMarke.inbox_entry_at, /^\d{4}-\d\d-\d\dT/);
+  assert.equal((await abrufen(b)).marked, 1);
+  const nachAbruf = await markenVon(db, call.id);
+  assert.match(nachAbruf.inbox_entry_at, /^\d{4}-\d\d-\d\dT/);
   await schreibeZusammenfassung(a, call.id);
-  assert.deepEqual(await markenVon(db, call.id), nachMarke);
-  assert.deepEqual(kennungen(await abrufen(a)), [call.id]);
+  assert.deepEqual(await markenVon(db, call.id), nachAbruf);
+  assert.deepEqual(await abrufen(a), { entries: [], remaining: 0, marked: 0 });
 });

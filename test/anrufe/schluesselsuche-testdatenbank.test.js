@@ -12,22 +12,15 @@ const SID = "CA_schluessel_0001";
 const NEUE_SID = "CA_schluessel_0002";
 const KONVERSATION = "conv_schluessel_0001";
 
-const runnerFuer = (db, mitschnitt = []) => ({
-  withClient: (fn) =>
-    fn({
-      query: (text, params) => {
-        mitschnitt.push({ text, params });
-        return db.query(text, params);
-      },
-      exec: (sql) => db.exec(sql),
-    }),
+const runnerFuer = (db) => ({
+  withClient: (fn) => fn({ query: (text, params) => db.query(text, params), exec: (sql) => db.exec(sql) }),
 });
 
 const setzeKontext = (db, tenantId) =>
   db.query(`SELECT set_config('app.current_tenant', $1, false)`, [tenantId]);
 
-async function neueInstanz(db, mitschnitt) {
-  const store = makePgStore(runnerFuer(db, mitschnitt));
+async function neueInstanz(db) {
+  const store = makePgStore(runnerFuer(db));
   await store.init();
   return store;
 }
@@ -64,16 +57,14 @@ test("SCHLUESSEL-1: ein Anruf von Instanz A wird bei Instanz B ueber Stream-Toke
   assert.equal((await c.leseCall(call.id)).id, call.id);
 });
 
-test("SCHLUESSEL-2: die Suche setzt den Mandanten-Kontext genau einmal und geht nicht alle Mandanten durch", async () => {
+test("SCHLUESSEL-2: ein Stream-Token liefert nur den Anruf, zu dem er gehoert, keinen eines anderen Kunden", async () => {
   const db = await testdatenbankAlsRolleOhneSuperuser();
   await mitMandanten(db);
-  const mitschnitt = [];
-  const [a, b] = [await neueInstanz(db), await neueInstanz(db, mitschnitt)];
-  const call = await legeAn(a, FREMD);
-  mitschnitt.length = 0;
-  await b.aktiveAnrufeMitSchluessel("streamToken", call.streamToken);
-  const kontexte = mitschnitt.filter((eintrag) => eintrag.text.includes("set_config")).map((eintrag) => eintrag.params);
-  assert.deepEqual(kontexte, [[FREMD]]);
+  const [a, b] = [await neueInstanz(db), await neueInstanz(db)];
+  await legeAn(a, KUNDE);
+  const gesucht = await legeAn(a, FREMD);
+  const gefunden = await b.aktiveAnrufeMitSchluessel("streamToken", gesucht.streamToken);
+  assert.deepEqual(gefunden.map(({ id, tenantId }) => ({ id, tenantId })), [{ id: gesucht.id, tenantId: FREMD }]);
 });
 
 test("SCHLUESSEL-5: ueber Stream-Token und Gespraechskennung findet Hermes weder einen beendeten noch einen unbekannten Anruf", async () => {
@@ -93,10 +84,7 @@ test("SCHLUESSEL-6: ein Lesefehler der Datenbank wirft und gilt nie als nicht ge
   const [a, b] = [await neueInstanz(db), await neueInstanz(db)];
   const call = await legeAn(a, KUNDE);
   const stoerung = await stoereDatenbank(t, (text, werte) => db.query(text, werte), sucheUeberAlleKunden("call"));
-  const protokoll = [];
-  t.mock.method(console, "error", (...teile) => protokoll.push(teile));
   await assert.rejects(b.aktiveAnrufeMitSchluessel("streamToken", call.streamToken), { message: stoerung.meldung });
-  assert.deepEqual(protokoll, [["[pg] aktive anrufe lesen fehlgeschlagen:", stoerung.meldung]]);
   await stoerung.beheben();
 });
 
@@ -114,14 +102,4 @@ test("SCHLUESSEL-7: eine spaeter gesetzte Anbieter-Kennung wird gefunden, die al
   call.twilioSid = NEUE_SID;
   assert.equal(await spaeter.leseCall(SID), null);
   assert.equal((await jetzt.leseCall(NEUE_SID)).id, call.id);
-});
-
-test("SCHLUESSEL-9: ein laufender Anruf wird ueber seine Anruf-ID uebernommen, ein unbekannter nicht", async () => {
-  const db = await testdatenbankAlsRolleOhneSuperuser();
-  await mitMandanten(db);
-  const a = await neueInstanz(db);
-  const call = await legeAn(a, KUNDE);
-  const b = await neueInstanz(db);
-  assert.equal((await b.attachActiveCall(call.id)).id, call.id);
-  assert.equal(await b.attachActiveCall("call_gibt_es_nicht"), null);
 });

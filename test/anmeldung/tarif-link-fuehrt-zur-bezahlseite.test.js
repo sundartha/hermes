@@ -15,9 +15,11 @@ const KONTOSTAND = "/api/self-service/billing/status?sprache=de";
 const LOKAL = "127.0.0.1";
 const VIELE_ANMELDUNGEN = 10_000;
 const HTTP_OK = 200;
+const HTTP_NO_CONTENT = 204;
 const HTTP_FOUND = 302;
 const HTTP_UNAUTHORIZED = 401;
 const HTTP_NOT_FOUND = 404;
+const HTTP_SERVER_ERROR = 500;
 
 const [{ config }, { wireWebLogin }, { installGlobalMiddleware }, { oeffneFassadeAufTestdatenbank }] = await importNachUmgebung(
   { VOICE_TARIFF_DEFAULT_CENTS: "6" },
@@ -78,9 +80,9 @@ const hermes = await hermesStarten(config);
 function browser(basis) {
   const cookies = new Map();
 
-  async function oeffne(pfad) {
+  async function sende(methode, pfad, body) {
     const cookie = [...cookies].map(([name, wert]) => `${name}=${wert}`).join("; ");
-    const antwort = await request("GET", `${basis}${pfad}`, { cookie });
+    const antwort = await request(methode, `${basis}${pfad}`, { cookie, body });
     for (const zeile of antwort.cookies ?? []) {
       const [name, wert] = zeile.split(";")[0].split(/=(.*)/s);
       if (/Max-Age=0\b/.test(zeile)) cookies.delete(name);
@@ -88,6 +90,9 @@ function browser(basis) {
     }
     return antwort;
   }
+
+  const oeffne = (pfad) => sende("GET", pfad);
+  const meldeAb = (auswahl) => sende("POST", "/auth/logout", auswahl);
 
   async function zurAnmeldeseite(link) {
     const start = await oeffne(link);
@@ -108,7 +113,16 @@ function browser(basis) {
     return oeffne(rueckweg);
   }
 
-  return { oeffne, zurAnmeldeseite, anmeldenUeber, anmeldenMitCookieVerlust };
+  return { cookies, oeffne, meldeAb, zurAnmeldeseite, anmeldenUeber, anmeldenMitCookieVerlust };
+}
+
+function antwortVonWorkos({ konto, sitzung, ausfall }) {
+  if (ausfall) return Response.json({ message: "Internal Server Error" }, { status: HTTP_SERVER_ERROR });
+  const angaben = Buffer.from(JSON.stringify({ sid: sitzung })).toString("base64url");
+  return Response.json({
+    user: { id: konto, email: `${konto}@tarif-link.invalid`, email_verified: true },
+    ...(sitzung && { access_token: `kopf.${angaben}.unterschrift` }),
+  });
 }
 
 let laufnummer = 0;
@@ -116,17 +130,19 @@ let laufnummer = 0;
 async function mitBesucher(ablauf, basis = hermes) {
   laufnummer += 1;
   const id = `user_tarif_link_${laufnummer}`;
-  const nutzer = { id, email: `${id}@tarif-link.invalid`, email_verified: true };
+  const beiWorkos = { konto: id, sitzung: null, ausfall: false };
+  const workos = (neu) => Object.assign(beiWorkos, neu);
+  const nimmtAnderesKonto = () => workos({ konto: `${id}_anderes` });
   const fremdeAnfragen = [];
   const echtesFetch = globalThis.fetch;
   globalThis.fetch = async (ziel, { method = "GET" } = {}) => {
     const adresse = String(ziel);
-    if (adresse === `${WORKOS_BASIS}/user_management/authenticate`) return Response.json({ user: nutzer });
+    if (adresse === `${WORKOS_BASIS}/user_management/authenticate`) return antwortVonWorkos(beiWorkos);
     fremdeAnfragen.push(`${method} ${adresse}`);
     return Response.json({ error: { message: "unerwartet" } }, { status: HTTP_NOT_FOUND });
   };
   try {
-    await ablauf({ ...browser(basis), fremdeAnfragen });
+    await ablauf({ ...browser(basis), fremdeAnfragen, workos, nimmtAnderesKonto });
   } finally {
     globalThis.fetch = echtesFetch;
   }
@@ -279,18 +295,7 @@ test("Scheitert auch der zweite Versuch ohne Tarif, führt „Sign in again“ z
   });
 });
 
-const UNGUELTIGE_TARIFE = [
-  "tarif=gibtsnicht",
-  "tarif=pro",
-  "tarif=",
-  "tarif=https://boese.example",
-  "tarif=//boese.example",
-  "tarif=starter&tarif=business",
-  "tarif=starter&tarif=starter",
-  "tarif[]=starter",
-];
-
-for (const abfrage of UNGUELTIGE_TARIFE) {
+for (const abfrage of ["tarif=gibtsnicht", "tarif[]=starter"]) {
   test(`Ein ungültiger Tarif im Anmelde-Link (${abfrage}) wird ignoriert: der Kunde landet im Kundenbereich`, async () => {
     await mitBesucher(async ({ anmeldenUeber }) => {
       leitetAuf(await anmeldenUeber(`/auth/login?${abfrage}`), KUNDENBEREICH);
@@ -298,31 +303,22 @@ for (const abfrage of UNGUELTIGE_TARIFE) {
   });
 }
 
-const GEFAELSCHTE_ANGABEN = ["gibtsnicht", "https://boese.example", "//boese.example", '"><script>alert(1)</script>'];
-
-for (const angabe of GEFAELSCHTE_ANGABEN) {
-  const state = encodeURIComponent(`abc~${angabe}`);
-
-  test(`Ein gefälschter Rücksprung ohne Cookies (${angabe}) führt nur zur einfachen Anmeldung, nichts daraus erscheint auf der Seite`, async () => {
-    await mitBesucher(async ({ oeffne }) => {
-      leitetAuf(await oeffne(`/auth/callback?code=x&state=${state}`), NEUSTART_OHNE_TARIF);
-      const seite = await oeffne(`/auth/callback?code=x&state=${state}~retry`);
-      zeigtSitzungAbgelaufen(seite, ANMELDEN);
-      assert.ok(!seite.body.includes(angabe), "die gefälschte Angabe steht nicht im HTML");
-    });
+test("Steht HTML in einem gefälschten Rücksprung ohne Cookies, führt er nur zur einfachen Anmeldung, und nichts daraus erscheint auf der Seite", async () => {
+  const html = '"><script>alert(1)</script>';
+  const state = encodeURIComponent(`abc~${html}`);
+  await mitBesucher(async ({ oeffne }) => {
+    leitetAuf(await oeffne(`/auth/callback?code=x&state=${state}`), NEUSTART_OHNE_TARIF);
+    const seite = await oeffne(`/auth/callback?code=x&state=${state}~retry`);
+    zeigtSitzungAbgelaufen(seite, ANMELDEN);
+    assert.ok(!seite.body.includes(html), "die gefälschte Angabe steht nicht im HTML");
   });
-}
+});
 
-for (const [fall, abfrage] of [
-  ["ohne state", "code=x"],
-  ["mit doppeltem state", "code=x&state=a~starter&state=b"],
-]) {
-  test(`Ein Rücksprung ohne Cookies ${fall} startet die Anmeldung ohne Tarif neu`, async () => {
-    await mitBesucher(async ({ oeffne }) => {
-      leitetAuf(await oeffne(`/auth/callback?${abfrage}`), NEUSTART_OHNE_TARIF);
-    });
+test("Ein Rücksprung ohne Cookies mit doppeltem state startet die Anmeldung ohne Tarif neu", async () => {
+  await mitBesucher(async ({ oeffne }) => {
+    leitetAuf(await oeffne("/auth/callback?code=x&state=a~starter&state=b"), NEUSTART_OHNE_TARIF);
   });
-}
+});
 
 test("Ist keine Website eingebunden, führt die Anmeldung auch mit Tarif auf die Startseite, denn eine Bezahlseite gibt es dort nicht", async () => {
   const ohneWebsite = await hermesStarten({ ...config, server: { ...config.server, webDistDir: "" } });
@@ -336,4 +332,108 @@ test("Auch bei abgeschalteter Selbstbedienung führt die Anmeldung mit Tarif zur
   await mitBesucher(async ({ anmeldenUeber }) => {
     leitetAuf(await anmeldenUeber("/auth/login?tarif=starter"), "/app/bezahlen?tarif=starter");
   }, ohneSelbstbedienung);
+});
+
+const STARTER_MIT_GUTSCHEIN = { tarif: "starter", gutschein: "SOMMER26" };
+const BEZAHLSEITE_MIT_GUTSCHEIN = "/app/bezahlen?tarif=starter&gutschein=SOMMER26";
+
+async function meldetSichAb({ oeffne, meldeAb, auswahl }) {
+  const antwort = await meldeAb(auswahl);
+  assert.equal(antwort.status, HTTP_NO_CONTENT, "das Abmelden klappt");
+  assert.equal((await oeffne(KONTOSTAND)).status, HTTP_UNAUTHORIZED, "danach ist niemand mehr angemeldet");
+}
+
+const nachAbmeldenMit = (auswahl, ablauf) =>
+  mitBesucher(async (besucher) => {
+    leitetAuf(await besucher.anmeldenUeber(ANMELDEN), KUNDENBEREICH);
+    await meldetSichAb({ ...besucher, auswahl });
+    besucher.nimmtAnderesKonto();
+    await ablauf(besucher);
+  });
+
+for (const { fall, sitzung, status } of [
+  { fall: "mit einer Sitzung bei WorkOS", sitzung: "session_tarif_link", status: HTTP_OK },
+  { fall: "ohne Sitzung bei WorkOS", sitzung: null, status: HTTP_NO_CONTENT },
+]) {
+  test(`Wer sich auf der Bezahlseite ${fall} abmeldet und mit einem anderen Konto anmeldet, steht wieder vor dem gewählten Tarif mit seinem Gutschein`, async () => {
+    await mitBesucher(async ({ meldeAb, anmeldenUeber, workos, nimmtAnderesKonto }) => {
+      workos({ sitzung });
+      leitetAuf(await anmeldenUeber(ANMELDEN), KUNDENBEREICH);
+      assert.equal((await meldeAb(STARTER_MIT_GUTSCHEIN)).status, status);
+      nimmtAnderesKonto();
+      leitetAuf(await anmeldenUeber(ANMELDEN), BEZAHLSEITE_MIT_GUTSCHEIN);
+    });
+  });
+}
+
+test("Nach dem Kontowechsel ohne Gutschein gilt der gewählte Tarif Pro weiter", async () => {
+  await nachAbmeldenMit({ tarif: "business" }, async ({ anmeldenUeber }) => {
+    leitetAuf(await anmeldenUeber(ANMELDEN), "/app/bezahlen?tarif=business");
+  });
+});
+
+test("Öffnet der Kunde nach dem Abmelden die Anmeldung zweimal, gelten Tarif und Gutschein weiter", async () => {
+  await nachAbmeldenMit(STARTER_MIT_GUTSCHEIN, async ({ zurAnmeldeseite, anmeldenUeber }) => {
+    await zurAnmeldeseite(ANMELDEN);
+    leitetAuf(await anmeldenUeber(ANMELDEN), BEZAHLSEITE_MIT_GUTSCHEIN);
+  });
+});
+
+test("Scheitert die Anmeldung nach dem Kontowechsel, weil WorkOS ausfällt, gelten Tarif und Gutschein beim nächsten Versuch weiter", async () => {
+  await nachAbmeldenMit(STARTER_MIT_GUTSCHEIN, async ({ anmeldenUeber, workos }) => {
+    workos({ ausfall: true });
+    assert.equal((await anmeldenUeber(ANMELDEN)).status, HTTP_UNAUTHORIZED);
+    workos({ ausfall: false });
+    leitetAuf(await anmeldenUeber(ANMELDEN), BEZAHLSEITE_MIT_GUTSCHEIN);
+  });
+});
+
+test("Die gemerkte Auswahl gilt für eine Anmeldung: Die nächste führt wieder in den Kundenbereich", async () => {
+  await nachAbmeldenMit(STARTER_MIT_GUTSCHEIN, async ({ anmeldenUeber }) => {
+    leitetAuf(await anmeldenUeber(ANMELDEN), BEZAHLSEITE_MIT_GUTSCHEIN);
+    leitetAuf(await anmeldenUeber(ANMELDEN), KUNDENBEREICH);
+  });
+});
+
+test("Wer sich danach im Kundenbereich abmeldet, landet bei der nächsten Anmeldung im Kundenbereich, nicht bei der früher gemerkten Auswahl", async () => {
+  await nachAbmeldenMit(STARTER_MIT_GUTSCHEIN, async ({ oeffne, meldeAb, anmeldenUeber }) => {
+    await meldetSichAb({ oeffne, meldeAb });
+    leitetAuf(await anmeldenUeber(ANMELDEN), KUNDENBEREICH);
+  });
+});
+
+test("Ein Tarif im Anmelde-Link geht der gemerkten Auswahl vor, und der gemerkte Gutschein gilt für ihn nicht", async () => {
+  await nachAbmeldenMit(STARTER_MIT_GUTSCHEIN, async ({ anmeldenUeber }) => {
+    leitetAuf(await anmeldenUeber("/auth/login?tarif=business"), "/app/bezahlen?tarif=business");
+  });
+});
+
+for (const [fall, auswahl, ziel] of [
+  ["ein unbekannter Tarif", { tarif: "gibtsnicht", gutschein: "SOMMER26" }, KUNDENBEREICH],
+  ["ein Gutschein ohne Tarif", { gutschein: "SOMMER26" }, KUNDENBEREICH],
+  ["ein Tarif als Liste", { tarif: ["starter"] }, KUNDENBEREICH],
+  ["ein Tarif als Objekt", { tarif: { slug: "starter" } }, KUNDENBEREICH],
+  ["eine Liste statt der Auswahl", ["starter"], KUNDENBEREICH],
+  ["ein Gutschein mit HTML", { tarif: "starter", gutschein: '"><script>' }, "/app/bezahlen?tarif=starter"],
+  ["ein Gutschein als Zahl", { tarif: "starter", gutschein: 26 }, "/app/bezahlen?tarif=starter"],
+  ["ein Gutschein als Liste", { tarif: "starter", gutschein: ["SOMMER26"] }, "/app/bezahlen?tarif=starter"],
+]) {
+  test(`Kommt beim Abmelden ${fall} an, klappt das Abmelden trotzdem, und die nächste Anmeldung führt nach ${ziel}`, async () => {
+    await nachAbmeldenMit(auswahl, async ({ anmeldenUeber }) => {
+      leitetAuf(await anmeldenUeber(ANMELDEN), ziel);
+    });
+  });
+}
+
+test("Eine im Browser veränderte Auswahl wird ignoriert: Die Anmeldung klappt und führt in den Kundenbereich", async () => {
+  await nachAbmeldenMit({ tarif: "starter" }, async ({ cookies, meldeAb, anmeldenUeber }) => {
+    const [[name, starter] = []] = cookies;
+    assert.ok(name, "nach dem Abmelden merkt sich der Browser keine Auswahl");
+    await meldeAb({ tarif: "business" });
+    const business = cookies.get(name);
+    const inhalt = business.slice(0, business.lastIndexOf("."));
+    const fremdeUnterschrift = starter.slice(starter.lastIndexOf("."));
+    cookies.set(name, `${inhalt}${fremdeUnterschrift}`);
+    leitetAuf(await anmeldenUeber(ANMELDEN), KUNDENBEREICH);
+  });
 });

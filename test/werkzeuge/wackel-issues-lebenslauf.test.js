@@ -71,7 +71,6 @@ const FREMDE_ISSUES = [
   ["von sundartha-agent[bot] angelegt", { autor: "sundartha-agent[bot]" }],
   ["vom Bot, aber ohne Titel Wackelig: (Sammel-Issue)", { title: "Sammel-Issue: wackelige Tests im Dezember" }],
   ["PR-Jobtitel Abdeckung 3/12", { title: "Wackelig: Abdeckung 3/12" }],
-  ["PR-Jobtitel Mutation 2/14", { title: "Wackelig: Mutation 2/14" }],
   ["PR-Jobtitel Rotprobe", { title: "Wackelig: Rotprobe" }],
   ["PR-Jobtitel Wiederholung 3/10", { title: "Wackelig: Wiederholung 3/10" }],
 ];
@@ -96,14 +95,64 @@ for (const [name, title] of TESTTITEL) {
   });
 }
 
-test("Endet das Blaettern am Deckel von 1000 Laeufen mit einer leeren Seite, lautet der Kommentar mindestens 1000", async () => {
+test("Liegt der letzte Vorfall 1500 gruene Laeufe zurueck, zaehlt der Kommentar alle 1500, obwohl GitHub je Abfrage hoechstens 1000 liefert", async () => {
+  const github = fakeGithub({ issues: [issue({ number: 42, angelegt: vorLaeufen(1500) })], laeufe: masterLaeufe(2000) });
+  assertGeschlossen(await stabilSchliessen(github), 42, "1500");
+});
+
+test("Liegen alle 5000 gruenen Laeufe nach dem letzten Vorfall, lautet der Kommentar mindestens 5000", async () => {
   const github = fakeGithub({ issues: [issue({ number: 42, angelegt: vorLaeufen(5000) })], laeufe: masterLaeufe(5000) });
-  assertGeschlossen(await stabilSchliessen(github), 42, "mindestens 1000");
+  assertGeschlossen(await stabilSchliessen(github), 42, "mindestens 5000");
 });
 
 test("Gibt es nur 300 Laeufe und alle liegen nach dem letzten Vorfall, lautet der Kommentar mindestens 300", async () => {
   const github = fakeGithub({ issues: [issue({ number: 42, angelegt: vorLaeufen(400) })], laeufe: masterLaeufe(300) });
   assertGeschlossen(await stabilSchliessen(github), 42, "mindestens 300");
+});
+
+function laufNummern(von, bis) {
+  return Array.from({ length: bis - von + 1 }, (_, index) => von + index);
+}
+
+test("Liefen in 72 von 300 gruenen Laeufen nicht alle Hermes-Tests, bleibt das Issue offen, denn nur 228 zaehlen", async () => {
+  const github = fakeGithub({ issues: [issue({ number: 42, angelegt: vorLaeufen(300) })], laeufe: masterLaeufe(400), mitAuswahl: laufNummern(1, 72) });
+  assert.deepEqual(await stabilSchliessen(github), [], "ein Lauf, in dem der Test vielleicht gar nicht lief, belegt nicht, dass er stabil ist");
+});
+
+for (const { name, vorfall, laeufe, mitAuswahl, zahl } of [
+  { name: "Liefen in 71 von 300 gruenen Laeufen nicht alle Hermes-Tests, wird geschlossen, und der Kommentar nennt 229", vorfall: 300, laeufe: 400, mitAuswahl: laufNummern(1, 71), zahl: "229" },
+  { name: "Liefen in 1200 von 1500 gruenen Laeufen nicht alle Hermes-Tests, wird geschlossen, und der Kommentar nennt 300", vorfall: 1500, laeufe: 2000, mitAuswahl: laufNummern(1, 1200), zahl: "300" },
+  { name: "Ist der einzige Lauf vor dem Vorfall einer mit Auswahl, nennt der Kommentar die genaue Zahl 250 ohne mindestens", vorfall: 300, laeufe: 301, mitAuswahl: [...laufNummern(1, 50), 301], zahl: "250" },
+  { name: "Reichen die Laeufe nicht bis zum Vorfall zurueck und hatten 50 von 300 eine Auswahl, lautet der Kommentar mindestens 250", vorfall: 400, laeufe: 300, mitAuswahl: laufNummern(1, 50), zahl: "mindestens 250" },
+]) {
+  test(name, async () => {
+    const github = fakeGithub({ issues: [issue({ number: 42, angelegt: vorLaeufen(vorfall) })], laeufe: masterLaeufe(laeufe), mitAuswahl });
+    assertGeschlossen(await stabilSchliessen(github), 42, zahl);
+  });
+}
+
+test("Endet ein Lauf mit Auswahl, waehrend --stabil liest, zaehlt er nicht als Lauf mit allen Tests: 228 bleiben offen", async () => {
+  const issues = [issue({ number: 42, angelegt: vorLaeufen(229) })];
+  const alle = masterLaeufe(400);
+  const vorher = fakeGithub({ issues, laeufe: alle.filter(({ id }) => id !== 1) });
+  const nachher = fakeGithub({ issues, laeufe: alle, mitAuswahl: [1] });
+  let stand = vorher;
+  const lesen = async (pfad) => {
+    const antwort = await stand.lesen(pfad);
+    stand = nachher;
+    return antwort;
+  };
+  assert.deepEqual(await stabilSchliessen({ ...nachher, lesen }), [], "der gerade beendete Lauf hatte nur eine Auswahl der Tests");
+});
+
+test("Laesst sich nicht lesen, in welchen Laeufen nur eine Auswahl lief, scheitert --stabil und schliesst nichts", async () => {
+  const github = fakeGithub({ issues: [issue({ number: 42, angelegt: vorLaeufen(300) })], laeufe: masterLaeufe(400) });
+  const lesen = async (pfad) => {
+    if (pfad.startsWith("/actions/artifacts")) throw new Error("HTTP 502");
+    return github.lesen(pfad);
+  };
+  await assert.rejects(stabilSchliessen({ ...github, lesen }), /HTTP 502/);
+  assert.deepEqual(github.gesendet, [], "ohne diese Angabe ist nichts belegt");
 });
 
 test("Neulauf-Wackler vor 300 Laeufen und von Hand wieder geoeffnet vor 100 Laeufen ergibt kein Schliessen", async () => {
@@ -168,7 +217,7 @@ function issuePfade(github) {
 
 const OHNE_WACKLER_TITEL = [
   ["nur der Sammeljob CI", [{ id: 13, name: "CI", conclusion: "failure" }]],
-  ["nur Rotprobe ohne Basis-rot-Zeile", [{ id: 12, name: "Rotprobe", conclusion: "failure" }, { id: 13, name: "CI", conclusion: "failure" }]],
+  ["nur Rotprobe", [{ id: 12, name: "Rotprobe", conclusion: "failure" }, { id: 13, name: "CI", conclusion: "failure" }]],
 ];
 
 for (const [name, jobs] of OHNE_WACKLER_TITEL) {
@@ -185,39 +234,4 @@ test("Versuch 2, im Versuch 1 war Tests 3/12 mit lesbarem Test rot: das geschlos
   const github = mitGelesenenPfaden(fakeGithub({ issues: [issue({ number: 42, state: "closed", state_reason: "completed" })], kommentare: { 42: [neulauf(1, 400)] } }));
   await ciIssues.wacklerErfassen(github, UMGEBUNG);
   assertWiedereroeffnet(github.gesendet, 42, 3);
-});
-
-const WIEDERHOLTE_LAEUFE = 20;
-
-function mitVerschobenenSeiten(github) {
-  const { lesen } = github;
-  const seiteLesen = async (adresse, nummer) => {
-    adresse.searchParams.set("page", String(nummer));
-    return lesen(`${adresse.pathname}${adresse.search}`);
-  };
-  return Object.assign(github, {
-    lesen: async (pfad) => {
-      const adresse = new URL(pfad, "https://api.invalid");
-      const nummer = Number(adresse.searchParams.get("page") ?? 1);
-      if (!adresse.pathname.endsWith("/runs") || nummer === 1) return lesen(pfad);
-      const vorige = await seiteLesen(adresse, nummer - 1);
-      const seite = await seiteLesen(adresse, nummer);
-      return { ...seite, workflow_runs: [...vorige.workflow_runs.slice(-WIEDERHOLTE_LAEUFE), ...seite.workflow_runs] };
-    },
-  });
-}
-
-test("Bei 228 verschiedenen gruenen Master-Laeufen wird nichts gesendet, auch wenn jede Folgeseite die letzten 20 Laeufe der vorigen wiederholt", async () => {
-  const github = mitVerschobenenSeiten(fakeGithub({ issues: [issue({ number: 42, angelegt: vorLaeufen(228) })], laeufe: masterLaeufe(400) }));
-  assert.deepEqual(await stabilSchliessen(github), [], "ein beim Blaettern doppelt gelieferter Lauf zaehlt nur einmal, 228 verschiedene Laeufe liegen unter dem Schwellwert");
-});
-
-test("Bei 229 verschiedenen gruenen Master-Laeufen mit doppelt gelieferten Laeufen nennt der Kommentar 229", async () => {
-  const github = mitVerschobenenSeiten(fakeGithub({ issues: [issue({ number: 42, angelegt: vorLaeufen(SCHWELLWERT) })], laeufe: masterLaeufe(400) }));
-  assertGeschlossen(await stabilSchliessen(github), 42, "229");
-});
-
-test("Gibt es nur 300 verschiedene Laeufe, alle nach dem letzten Vorfall, und liefert das Blaettern einige doppelt, lautet der Kommentar mindestens 300", async () => {
-  const github = mitVerschobenenSeiten(fakeGithub({ issues: [issue({ number: 42, angelegt: vorLaeufen(400) })], laeufe: masterLaeufe(300) }));
-  assertGeschlossen(await stabilSchliessen(github), 42, "mindestens 300");
 });

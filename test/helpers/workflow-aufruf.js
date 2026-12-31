@@ -60,10 +60,10 @@ function ausgabenAus(datei) {
   return Object.fromEntries(zeilen.map((zeile) => [zeile.slice(0, zeile.indexOf("=")), zeile.slice(zeile.indexOf("=") + 1)]));
 }
 
-async function schrittAusfuehren(schritt, { kontext, platz, workflowUmgebung, zusatzUmgebung }) {
+async function schrittAusfuehren(schritt, { kontext, platz, workflowUmgebung, zusatzUmgebung, aktionScheitert = () => false }) {
   if (schritt.run === undefined) {
     if (istHermesCheckout(schritt)) hermesAuschecken(schritt, join(platz.arbeit, String(schritt.with?.path ?? "")));
-    return { status: 0, ausgabe: "", outputs: {} };
+    return { status: aktionScheitert(schritt) ? 1 : 0, ausgabe: "", outputs: {} };
   }
   const ausgabeDatei = mkdtempSync(join(platz.ordner, "ausgabe-")) + "/ausgabe";
   const umgebungsDatei = join(platz.ordner, "github-env");
@@ -72,7 +72,7 @@ async function schrittAusfuehren(schritt, { kontext, platz, workflowUmgebung, zu
   return { ...lauf, outputs: ausgabenAus(ausgabeDatei) };
 }
 
-export async function jobAusfuehren(workflow, jobName, { kontext, platz, zusatzUmgebung = {} }) {
+export async function jobAusfuehren(workflow, jobName, { kontext, platz, zusatzUmgebung = {}, aktionScheitert }) {
   const job = workflow.jobs[jobName];
   const workflowUmgebung = umgebungVon({ env: workflow.env ?? {} }, kontext);
   const steps = {};
@@ -81,7 +81,7 @@ export async function jobAusfuehren(workflow, jobName, { kontext, platz, zusatzU
   for (const schritt of job.steps ?? []) {
     const stand = { ...kontext, steps };
     if (!laeuft(schritt.if, stand, istRot() ? ROT : GRUEN)) continue;
-    const ergebnis = await schrittAusfuehren(schritt, { kontext: stand, platz, workflowUmgebung, zusatzUmgebung });
+    const ergebnis = await schrittAusfuehren(schritt, { kontext: stand, platz, workflowUmgebung, zusatzUmgebung, aktionScheitert });
     gelaufen.push({ schritt, ...ergebnis });
     if (schritt.id !== undefined) steps[schritt.id] = { outputs: ergebnis.outputs, outcome: ergebnis.status === 0 ? "success" : "failure" };
   }

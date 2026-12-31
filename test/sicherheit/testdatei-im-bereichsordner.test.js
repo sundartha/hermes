@@ -33,13 +33,6 @@ for (const [datei, erwartet] of FAELLE) {
   });
 }
 
-test("Testdatei im Bereichsordner: die Meldung nennt die Bereiche aus tools/bereiche.json", () => {
-  const [befund] = befunde("test/neu.test.js");
-  assert.match(befund.message, /test\/<bereich>\/<name>\.test\.js/);
-  assert.match(befund.message, /rueckfrage, posteingang, abrechnung/);
-  assert.match(befund.message, /website-onboarding/);
-});
-
 const ORDNER_FAELLE = [
   ["test/erfunden/neu.test.js", 1],
   ["test/mandant/neu.test.js", 0],
@@ -59,8 +52,9 @@ const BEREICHE = ["rueckfrage", "posteingang", "abrechnung", "nummern", "anmeldu
 const QUERSCHNITT = ["anrufpause", "ausfallproben", "betrieb", "einstellungen", "fixtures", "helpers", "last", "mandant", "sicherheit", "start", "utils"];
 
 for (const datei of ["test/erfunden/neu.test.js", "test/neu.test.js"]) {
-  test(`Testordner: die Meldung für ${datei} nennt Bereiche und Querschnittsordner`, () => {
+  test(`Testordner: die Meldung für ${datei} nennt das Muster, die Bereiche und die Querschnittsordner`, () => {
     const [befund] = befunde(datei);
+    assert.match(befund.message, /test\/<bereich>\/<name>\.test\.js/);
     for (const name of [...BEREICHE, ...QUERSCHNITT]) assert.match(befund.message, new RegExp(`\\b${name}\\b`));
   });
 }

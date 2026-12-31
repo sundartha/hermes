@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import { before, describe, test } from "node:test";
 
 import { ERSATZ_ZUGANG_FALSCH } from "../gemeinsam/erfundene-geheimnisse.js";
 import {
   antworteMit,
+  bisZumEndeDerGruppe,
   starteEmpfaenger,
   starteErsatz,
   waehleAngerufenen,
@@ -127,22 +128,53 @@ test(
   },
 );
 
-test(
-  "Ersatz-Server: die Zahl gescheiterter Auflegebefehle beginnt nach dem Start und nach jedem angenommenen Einstellen bei 0, ein abgelehntes Einstellen lässt sie stehen",
-  ZEITGRENZE,
-  async (t) => {
-    const ersatz = await starteErsatz(t);
-    await erwarteGezaehlt(ersatz, 0, "nach dem Start");
+test("Ersatz-Server: nach dem Start ist die Zahl gescheiterter Auflegebefehle 0", ZEITGRENZE, async (t) => {
+  const ersatz = await starteErsatz(t);
+  await erwarteGezaehlt(ersatz, 0, "nach dem Start");
+});
+
+describe("Ersatz-Server: Einstellen und die Zahl gescheiterter Auflegebefehle", ZEITGRENZE, () => {
+  const gruppe = bisZumEndeDerGruppe();
+  let ersatz;
+  before(async () => {
+    ersatz = await starteErsatz(gruppe);
+  });
+
+  async function zweiGescheiterteBefehle() {
     await stelleEin(ersatz, ALLES_SCHEITERT);
-    for (const angenommen of [ALLES_SCHEITERT, { gespraechMs: 2000 }, NICHTS_SCHEITERT]) {
-      await erwarteAntwort(ersatz, auflegenAusgehend("cc_callee_a"), HTTP_FEHLER);
-      await erwarteAntwort(ersatz, auflegenEingehend, HTTP_FEHLER);
-      await stelleEin(ersatz, { fehlerquote: 101 }, { erwartet: HTTP_UNGUELTIG });
-      for (const kopf of [{}, FALSCHER_ZUGANG])
-        await stelleEin(ersatz, angenommen, { kopf, erwartet: HTTP_NICHT_BERECHTIGT });
-      await erwarteGezaehlt(ersatz, 2, "nach abgelehntem Einstellen");
+    await erwarteAntwort(ersatz, auflegenAusgehend("cc_callee_a"), HTTP_FEHLER);
+    await erwarteAntwort(ersatz, auflegenEingehend, HTTP_FEHLER);
+  }
+
+  for (const angenommen of [{ fehlerquote: 100 }, { gespraechMs: 2000 }, { fehlerquote: 0 }]) {
+    test(`Ersatz-Server: ein angenommenes Einstellen von ${JSON.stringify(angenommen)} setzt die Zahl gescheiterter Auflegebefehle auf 0`, async () => {
+      await zweiGescheiterteBefehle();
       await stelleEin(ersatz, angenommen);
       await erwarteGezaehlt(ersatz, 0, `nach dem Einstellen von ${JSON.stringify(angenommen)}`);
-    }
-  },
-);
+    });
+  }
+
+  test("Ersatz-Server: ein Einstellen mit ungültigem Wert (400) lässt die Zahl gescheiterter Auflegebefehle stehen", async () => {
+    await zweiGescheiterteBefehle();
+    await stelleEin(ersatz, { fehlerquote: 101 }, { erwartet: HTTP_UNGUELTIG });
+    await erwarteGezaehlt(ersatz, 2, "nach dem mit 400 abgelehnten Einstellen");
+  });
+
+  for (const [art, kopf] of [
+    ["ohne Zugang", {}],
+    ["mit falschem Zugang", FALSCHER_ZUGANG],
+  ]) {
+    test(`Ersatz-Server: ein Einstellen ${art} (401) lässt die Zahl gescheiterter Auflegebefehle stehen`, async () => {
+      await zweiGescheiterteBefehle();
+      await stelleEin(ersatz, NICHTS_SCHEITERT, { kopf, erwartet: HTTP_NICHT_BERECHTIGT });
+      await erwarteGezaehlt(ersatz, 2, "nach dem mit 401 abgelehnten Einstellen");
+    });
+  }
+
+  test("Ersatz-Server: nach dem Einstellen zählen neue gescheiterte Auflegebefehle wieder von 0 an", async () => {
+    await zweiGescheiterteBefehle();
+    await stelleEin(ersatz, ALLES_SCHEITERT);
+    await erwarteAntwort(ersatz, auflegenEingehend, HTTP_FEHLER);
+    await erwarteGezaehlt(ersatz, 1, "nach einem gescheiterten Befehl seit dem Einstellen");
+  });
+});

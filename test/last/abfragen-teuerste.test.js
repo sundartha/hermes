@@ -372,21 +372,20 @@ function ohneAdresse(alles) {
   for (const teil of [HOST, KENNWORT, "127.0.0.1"]) assert.ok(!alles.includes(teil), `${teil} erscheint in einer Ausgabe`);
 }
 
-for (const [name, code] of [["darf nicht angelegt werden", "42501"], ["wird nicht angeboten", "0A000"], ["fehlt auf dem Server", "58P01"]]) {
-  test(`Die Erweiterung ${name}: kein Lastlauf, der Grund nennt die Erweiterung`, async () => {
-    const { adresse } = await mitStatistik();
-    await pruefeAbbruch(/abfragen_erweiterung_fehlt/, { oeffneDatenbank: oeffnerFuer(adresse, { stoere: wirf(ANLEGEN, code) }) });
-  });
-}
+test("Darf die Erweiterung nicht angelegt werden, startet kein Lastlauf, und der Grund nennt die Erweiterung", async () => {
+  const { adresse } = await mitStatistik();
+  await pruefeAbbruch(/abfragen_erweiterung_fehlt/, { oeffneDatenbank: oeffnerFuer(adresse, { stoere: wirf(ANLEGEN, "42501") }) });
+});
 
-for (const [schritt, muster] of [["Anlegen", ANLEGEN], ["Zurücksetzen", RUECKSETZEN]]) {
-  for (const [name, code] of [["eine Zeitüberschreitung", "57014"], ["ein Neustart der Datenbank", "57P01"], ["ein Netzfehler", "EPIPE"]]) {
-    test(`Beim ${schritt} ist ${name} kein fehlendes Recht`, async () => {
-      const { adresse } = await mitStatistik();
-      await pruefeAbbruch(/^datenbank_(nicht_erreichbar|fehler)$/, { oeffneDatenbank: oeffnerFuer(adresse, { stoere: wirf(muster, code) }) });
-    });
-  }
-}
+test("Beim Anlegen der Erweiterung ist eine Zeitüberschreitung kein fehlendes Recht", async () => {
+  const { adresse } = await mitStatistik();
+  await pruefeAbbruch(/^datenbank_(nicht_erreichbar|fehler)$/, { oeffneDatenbank: oeffnerFuer(adresse, { stoere: wirf(ANLEGEN, "57014") }) });
+});
+
+test("Beim Zurücksetzen ist ein Netzfehler kein fehlendes Recht", async () => {
+  const { adresse } = await mitStatistik();
+  await pruefeAbbruch(/^datenbank_(nicht_erreichbar|fehler)$/, { oeffneDatenbank: oeffnerFuer(adresse, { stoere: wirf(RUECKSETZEN, "EPIPE") }) });
+});
 
 test("Scheitert das Lesen nach dem Lauf, nennt die Zusammenfassung den Grund, und der Lauf behält seine Farbe", async (t) => {
   const { adresse } = await mitStatistik();

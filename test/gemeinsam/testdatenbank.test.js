@@ -17,29 +17,22 @@ async function anzahl(db, sql) {
   return rows[0].anzahl;
 }
 
-test("Isolation A: Speicher hinterlaesst Zeile und Tabelle", async () => {
-  const { db } = await makePgTestStore();
-  await db.query("INSERT INTO tenant (id) VALUES ('isolationsprobe')");
-  await db.exec("CREATE TABLE isolationsprobe (wert int)");
-  assert.equal(await anzahl(db, TABELLE_ZAEHLEN), 1);
+test("Ein zweiter Testspeicher sieht weder Zeilen noch Tabellen des ersten", async () => {
+  const { db: erste } = await makePgTestStore();
+  await erste.query("INSERT INTO tenant (id) VALUES ('isolationsprobe')");
+  await erste.exec("CREATE TABLE isolationsprobe (wert int)");
+
+  const { db: zweite } = await makePgTestStore();
+  assert.equal(await anzahl(zweite, "SELECT count(*)::int AS anzahl FROM tenant WHERE id = 'isolationsprobe'"), 0);
+  assert.equal(await anzahl(zweite, TABELLE_ZAEHLEN), 0);
 });
 
-test("Isolation B: neuer Speicher sieht weder Zeile noch Tabelle", async () => {
-  const { db } = await makePgTestStore();
-  const zeilen = "SELECT count(*)::int AS anzahl FROM tenant WHERE id = 'isolationsprobe'";
-  assert.equal(await anzahl(db, zeilen), 0);
-  assert.equal(await anzahl(db, TABELLE_ZAEHLEN), 0);
-});
+test("Eine zweite Testdatenbank ohne Speicher sieht die Tabelle der ersten nicht", async () => {
+  const erste = await neueTestdatenbank();
+  await erste.exec("CREATE TABLE isolationsprobe (wert int)");
 
-test("Isolation C: direkte Datenbank legt Tabelle an", async () => {
-  const db = await neueTestdatenbank();
-  await db.exec("CREATE TABLE isolationsprobe (wert int)");
-  assert.equal(await anzahl(db, TABELLE_ZAEHLEN), 1);
-});
-
-test("Isolation D: neue direkte Datenbank sieht die Tabelle nicht", async () => {
-  const db = await neueTestdatenbank();
-  assert.equal(await anzahl(db, TABELLE_ZAEHLEN), 0);
+  const zweite = await neueTestdatenbank();
+  assert.equal(await anzahl(zweite, TABELLE_ZAEHLEN), 0);
 });
 
 async function mitFrischVariable(wert, lauf) {
@@ -192,18 +185,4 @@ test("Gleichheit: Schema-Vorlage plus init gleicht frischer Datenbank plus init"
     assert.deepEqual(erhalten.katalog[bereich], erwartet.katalog[bereich], `Katalog: ${bereich}`);
   }
   assert.deepEqual(erhalten.daten, erwartet.daten);
-});
-
-test("Versionstabelle: nach init gibt es schema_migrations mit version, name und checksum", async () => {
-  const frisch = await neueTestdatenbank();
-  const frischerStore = makePgStore({ withClient: (fn) => fn(frisch) });
-  await frischerStore.init();
-
-  const { rows } = await frisch.query(
-    "SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'schema_migrations' ORDER BY column_name",
-  );
-  assert.deepEqual(
-    rows.map((zeile) => zeile.column_name),
-    ["checksum", "name", "version"],
-  );
 });

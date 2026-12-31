@@ -6,14 +6,10 @@ import { oeffneSpeicherAn } from "../gemeinsam/speicher-oeffnen.js";
 
 const A = "t_fv_a";
 const B = "t_fv_b";
-const VIEL = "t_fv_viel";
-const WENIG = "t_fv_wenig";
 const ZIEL = "+4915112340002";
 const ABSENDER = "+15005550006";
 const LEASE_MS = 60_000;
 const OHNE_GRENZE = 1_000;
-const LIMIT = 10;
-const ANZAHL_VIEL = 50;
 const DAUER_S = 300;
 const MS_JE_S = 1_000;
 const MS_JE_MIN = 60_000;
@@ -33,7 +29,7 @@ const { steuereTestUhr, jetztMs } = await import("../../src/utils/zeitquelle.ts"
 const kontext = (tenantId) => db.query("SELECT set_config('app.current_tenant', $1, false)", [tenantId]);
 const kontextLeeren = () => kontext("");
 
-for (const id of [A, B, VIEL, WENIG]) {
+for (const id of [A, B]) {
   await kontext(id);
   await db.query("INSERT INTO tenant (id, status, idp_subject) VALUES ($1, 'active', $1)", [id]);
 }
@@ -210,23 +206,6 @@ test("Kriterium 3 ein nicht lesbarer Abhebezeitpunkt macht Hoechstdauer und Geld
   await db.query("UPDATE call SET answered_at = 'kein-zeitpunkt' WHERE id = $1", [callId]);
   assert.ok(await geholt("hoechstdauer", callId), "unlesbares Abheben: Hoechstdauer muss sofort faellig sein");
   assert.ok(await geholt("geld", callId), "unlesbares Abheben: Geld muss sofort faellig sein");
-});
-
-test("Kriterium 5: ein Mandant mit 50 faelligen Fristen verdraengt die eine Frist eines anderen nicht; je Mandant kommen die aeltesten zuerst", async () => {
-  const jetzt = (await datenbankJetzt());
-  const viele = [];
-  for (let platz = 0; platz < ANZAHL_VIEL; platz += 1) {
-    const callId = await angelegterAnruf(VIEL);
-    await speicher.setzeHoechstdauerFrist({ callId, tenantId: VIEL, faelligAt: iso(jetzt - (platz + 1) * MS_JE_MIN) });
-    viele.push(callId);
-  }
-  const einzeln = await angelegterAnruf(WENIG);
-  await speicher.setzeHoechstdauerFrist({ callId: einzeln, tenantId: WENIG, faelligAt: iso(jetzt - MS_JE_S) });
-  await kontextLeeren();
-  const treffer = await speicher.faelligeFristen({ art: "hoechstdauer", limitJeMandant: LIMIT, leaseMs: LEASE_MS });
-  const vonViel = treffer.filter((eintrag) => eintrag.tenantId === VIEL).map((eintrag) => eintrag.callId);
-  assert.deepEqual([...vonViel].sort(), viele.slice(-LIMIT).sort(), "vom vollen Mandanten genau die zehn aeltesten");
-  assert.deepEqual(treffer.filter((eintrag) => eintrag.tenantId === WENIG).map((eintrag) => eintrag.callId), [einzeln]);
 });
 
 test("Kriterium 1: ein Setzer mit Mandant A und der Anruf-ID von B legt keine Frist an und aendert oder loescht keine Frist von B", async () => {

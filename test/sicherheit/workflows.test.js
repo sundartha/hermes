@@ -72,8 +72,10 @@ test("Checkout mit gespeichertem Token wird abgelehnt: jeder Checkout setzt pers
   assert.deepEqual(checkouts.filter(({ behaelt }) => behaelt !== false).map(({ ort }) => ort), []);
 });
 
-test("Ein hängender CI-Job wird spätestens nach 60 Minuten rot: ohne eigene Frist blockiert er die Merge-Schlange bis zu 6 Stunden", () => {
-  const { jobs } = parse(readFileSync(join(REPO_ROOT, ".github/workflows/ci.yml"), "utf8"));
-  const ohneFrist = Object.entries(jobs).filter(([, { "timeout-minutes": frist }]) => !(Number.isInteger(frist) && frist > 0 && frist <= HOECHSTE_FRIST));
-  assert.deepEqual(ohneFrist.map(([name]) => name), []);
-});
+for (const datei of ["ci.yml", "mutation.yml"]) {
+  test(`Ein hängender Job in ${datei} wird spätestens nach 60 Minuten rot: ohne eigene Frist hält er die Merge-Schlange auf oder kostet bis zu 6 Stunden Rechenzeit`, () => {
+    const { jobs } = parse(readFileSync(join(REPO_ROOT, ".github/workflows", datei), "utf8"));
+    const ohneFrist = Object.entries(jobs).filter(([, { "timeout-minutes": frist }]) => !(Number.isInteger(frist) && frist > 0 && frist <= HOECHSTE_FRIST));
+    assert.deepEqual(ohneFrist.map(([name]) => name), []);
+  });
+}

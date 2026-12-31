@@ -3,7 +3,8 @@ import { ApiError, HTTP_CONFLICT, HTTP_UNAUTHORIZED, fetchSubscription } from ".
 export async function standDesAbos() {
   try {
     const stand = await fetchSubscription();
-    return stand.subscription === null ? { ansicht: "frei", angemeldet: true, betreiber: Boolean(stand.betreiber) } : { ansicht: "abo", stand };
+    if (stand.subscription !== null) return { ansicht: "abo", stand };
+    return { ansicht: "frei", angemeldet: true, email: stand.email, betreiber: Boolean(stand.betreiber) };
   } catch (fehler) {
     if (!(fehler instanceof ApiError)) return { ansicht: "standFehlt" };
     if (fehler.status === HTTP_UNAUTHORIZED) return { ansicht: "frei", angemeldet: false };

@@ -8,6 +8,12 @@
         "com.openai": {
           "auth": {
             "type": "oauth",
+            "authorizationUrl": "https://sundartha.authkit.app/oauth2/authorize",
+            "tokenUrl": "https://sundartha.authkit.app/oauth2/token",
+            "authorizationServerBase": "https://sundartha.authkit.app",
+            "resource": "https://app.sundartha.com/mcp",
+            "baseScopes": ["openid", "email", "offline_access"],
+            "defaultScopes": ["openid", "email", "offline_access"],
             "client": {
               "mode": "cimd"
             }
