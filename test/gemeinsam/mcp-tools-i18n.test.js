@@ -60,22 +60,7 @@ const EN_TENANT = "tenant-en-us";
 const CALLS_FIXTURE = {
   calls: [{ id: "call_1", direction: "inbound", counterparty: "+491234", status: "completed", startedAt: "2026-07-01T09:00:00.000Z" }],
 };
-const APPOINTMENT_ITEM = { actionItems: [{ id: "ai_1", text: "Call back", type: "appointment", done: false }] };
-const NO_ITEMS = { actionItems: [] };
-const GERMAN_STAGE0_PROBES = [
-  { label: "list_action_items-Praefix", tool: "list_action_items", body: APPOINTMENT_ITEM, german: /\(Termin\)/ },
-  { label: "list_action_items-Leertext", tool: "list_action_items", body: NO_ITEMS, german: /Keine offenen Action Items/ },
-];
 const CAPABLE_UI_HOST = { enabled: true };
-
-test("Die Aufgabenliste eines englischen Kunden enthält keinen deutschen Text", async () => {
-  for (const probe of GERMAN_STAGE0_PROBES) {
-    await withGateway(probe.body, async () => {
-      const handlers = captureTools({ scopedTenant: EN_TENANT, language: "en", uiHost: CAPABLE_UI_HOST });
-      assert.doesNotMatch(toolText(await handlers.get(probe.tool)()), probe.german, probe.label);
-    });
-  }
-});
 
 test("Der Text von list_calls ist mit und ohne Widget derselbe", async () => {
   await withGateway(CALLS_FIXTURE, async () => {

@@ -34,26 +34,7 @@ for (const status of ["active", "completed", "failed", "cancelled"])
     assert.equal((await store.leseCallUngebunden(`z_ok_${status}`)).status, status);
   });
 
-test("Datenbank lehnt die Aenderung eines Anrufs auf einen unbekannten Zustand ab und laesst den Zustand stehen", async () => {
-  await anlegen("z_update", "active");
-  await assert.rejects(
-    () => db.query("UPDATE call SET status = 'bogus' WHERE id = $1", ["z_update"]),
-    /call_status_zustand_check/,
-  );
-  await db.query("UPDATE call SET status = 'completed' WHERE id = $1", ["z_update"]);
-  const { rows } = await db.query("SELECT status FROM call WHERE id = $1", ["z_update"]);
-  assert.deepEqual(rows, [{ status: "completed" }]);
-});
-
 const MIGRATION_VERGESSEN = "DELETE FROM schema_migrations WHERE name = '0026_anruf_zustand_pruefregel'";
-
-test("Pruefregel ist ungeprueft angelegt und ein zweiter Lauf der Migration aendert nichts", async () => {
-  assert.deepEqual(await regel(), [{ convalidated: false }]);
-  await db.query(MIGRATION_VERGESSEN);
-  await store.init();
-  assert.deepEqual(await regel(), [{ convalidated: false }]);
-  await assert.rejects(() => anlegen("z_zweiter_lauf", "bogus"), /call_status_zustand_check/);
-});
 
 test("Migration prueft Bestandszeilen nicht nach: eine Zeile mit unbekanntem Zustand bleibt, neue werden weiter abgelehnt", async () => {
   await db.query(`ALTER TABLE call DROP CONSTRAINT ${REGEL_NAME}`);

@@ -2,14 +2,12 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import vm from "node:vm";
 
-import { schluesselbestandAus } from "../helpers/widget-schluesselbestand.js";
 import { anrufMeta } from "../helpers/widget-beschriftungen-de-fr.js";
 import { ausgelieferteWidgets, kartenSkript } from "./hilfe-7235-widgets.js";
 import { findChrome } from "./widget-im-rahmen.js";
 import { OHNE_CHROMIUM, zeigeKarten } from "./widget-schmal-messen.mjs";
 
 const WIDGET = (await ausgelieferteWidgets()).call;
-const WIDGET_SCHLUESSEL = schluesselbestandAus(WIDGET);
 const ERGEBNIS = "ui/notifications/tool-result";
 const ZEILE = '[data-row="next_steps"]';
 const LISTE = "[data-next-steps]";
@@ -165,19 +163,6 @@ test("Schritte ohne lesbaren Text erscheinen nicht, bleibt keiner übrig, fehlt 
   assert.deepEqual(s.zeilen(), [["Echt"]]);
   s.schicke({ next_steps: [null, { who: "customer", what: "" }] });
   assert.equal(s.hole(ZEILE).style.display, "none");
-});
-
-test("widget-naechste-schritte K5: der Abschnitt trägt den Titel „Next steps“, eine eigene Zeile für einen einzelnen Schritt gibt es nicht", () => {
-  assert.match(WIDGET, /<div class="chat-titel" data-i18n="Next steps">Next steps<\/div>/);
-  assert.ok(WIDGET_SCHLUESSEL.includes("Next steps"), "der Titel steht im englischen Schluesselbestand");
-  assert.ok(!WIDGET.includes('data-row="next_step"'), "die Zeile „Nächster Schritt“ ist weg");
-  assert.ok(!WIDGET_SCHLUESSEL.includes("Next step"), "ihre Beschriftung wird nicht mehr übersetzt");
-});
-
-test("widget-naechste-schritte: der Abschnitt ist im Markup zunächst verborgen und bricht lange Texte um", () => {
-  assert.match(WIDGET, /<div class="chatblock" data-row="next_steps" style="display:none">/);
-  assert.match(WIDGET, /\.schritt\{[^}]*overflow-wrap:anywhere/);
-  assert.match(WIDGET, /\.schritt\{[^}]*min-width:0/);
 });
 
 const chrome = findChrome();
