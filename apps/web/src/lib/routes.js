@@ -16,7 +16,8 @@ export const LOGIN_URL = `${GATEWAY_URL}/auth/login`;
 export const ACCOUNT_PATH = "/app";
 export const PAYMENT_PAGE_PATH = "/app/bezahlen";
 export const WISHES_PAGE_PATH = "/app/wuensche";
-export const planCheckoutUrl = (slug) => `${GATEWAY_URL}${PAYMENT_PAGE_PATH}?tarif=${slug}`;
+export const planCheckoutUrl = (slug, sprache) =>
+  `${GATEWAY_URL}${PAYMENT_PAGE_PATH}?tarif=${slug}${sprache ? `&sprache=${sprache}` : ""}`;
 
 export const COOKIE_CONSENT_URL = `${GATEWAY_URL}/api/cookie-consent`;
 

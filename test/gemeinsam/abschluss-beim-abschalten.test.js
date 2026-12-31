@@ -64,9 +64,9 @@ test("exit(0) erst nach Benachrichtigung, SMS und Mail des laufenden Abschlusses
   assert.deepEqual(ereignisse, ["benachrichtigung", "sms", "mail", "geschrieben", "exit0"]);
 });
 
-test("ueberschreitet der Abschluss die Teilfrist: das letzte Schreiben folgt, Zeile erscheint, Gesamtfrist und exit(1) bleiben", async (t) => {
+test("ueberschreitet der Abschluss die Teilfrist: Hermes schreibt noch und endet mit 0, und die Gesamtfrist gilt weiter", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
-  const { abschluesse, ereignisse, logs, stoppen } = aufbau();
+  const { abschluesse, ereignisse, stoppen } = aufbau();
   const { finishCall } = offenerAbschluss(ereignisse);
   void abschluesse.umhuelle(finishCall)({ id: "c1" });
   const fertig = stoppen("SIGTERM");
@@ -74,12 +74,9 @@ test("ueberschreitet der Abschluss die Teilfrist: das letzte Schreiben folgt, Ze
   await einTakt();
   assert.deepEqual(ereignisse, [], "vor der Teilfrist wird weiter gewartet");
   t.mock.timers.tick(1);
-  await fertig;
+  await einTakt();
   assert.deepEqual(ereignisse, ["geschrieben", "exit0"]);
-  assert.ok(
-    logs.includes("[shutdown] Teilfrist abgelaufen - 1 laufende Abschlüsse nicht abgewartet"),
-    logs.join("\n"),
-  );
+  await fertig;
   t.mock.timers.tick(GESAMTFRIST_MS - TEILFRIST_MS);
   assert.deepEqual(ereignisse, ["geschrieben", "exit0", "exit1"]);
 });

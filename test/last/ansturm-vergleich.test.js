@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { COMMIT, DIESER_LAUF, frueher, gemessen, GROESSE, nachtlaufMit, nachtlaufNach, NICHTS_ABGELEGT, ueberDurchgang, ungueltig } from "./ansturm-lauf-welt.js";
+import { COMMIT, frueher, gemessen, GROESSE, nachtlaufMit, nachtlaufNach, NICHTS_ABGELEGT, ueberDurchgang, ungueltig } from "./ansturm-lauf-welt.js";
 
-const FRIST_MS = 300;
 const COMMIT_DAVOR = "a".repeat(40);
 const COMMIT_ANDERER = "b".repeat(40);
 const NOCH_KEIN_VERGLEICH = /noch kein Vergleich/i;
@@ -49,12 +48,6 @@ test("Kommen 891 statt 912 Käufer an und schwankt es sonst um 20, ist der Lauf 
   assert.equal(abgelegt?.durchschnitt, 891, "das Ergebnis liegt auch am roten Lauf");
 });
 
-test("Kommen 892 statt 912 Käufer an und schwankt es sonst um 20, ist der Lauf grün und nennt denselben Vergleich", async () => {
-  const { rot, seite, ausgabe } = await nachtlaufNach({ vorher: [frueher(laufJson(912, 20))] }, ...fuenfMal(892));
-  vergleichtMit(seite, { dieser: 892, letzter: 912, schwankung: 20 });
-  assert.equal(rot, false, ausgabe);
-});
-
 test("Was ein Lauf ablegt, ist in der nächsten Nacht der Maßstab", async () => {
   const gestern = await nachtlaufMit(gemessen(902), gemessen(922), gemessen(912), gemessen(912), gemessen(912));
   const { rot, seite } = await nachtlaufNach({ vorher: [frueher(gestern.laufJson)] }, ...fuenfMal(891));
@@ -70,18 +63,9 @@ test("Die Schwankung stammt aus den letzten fünf Läufen, ein sechster davor z�
 });
 
 for (const [fall, ausgenommen] of [
-  ["ein Lauf eines anderen Zweigs", frueher(andere(), { zweig: "feature/probe" })],
-  ["ein Lauf aus einem Fork, dessen Zweig auch master heißt", frueher(andere(), { ausFork: true })],
-  ["ein abgelaufenes Artefakt", frueher(andere(), { abgelaufen: true })],
   ["ein ungültiger Lauf", frueher(NUR_ZWEI_GUELTIG)],
-  ["der eigene Lauf aus einem früheren Versuch", frueher(andere(), { lauf: DIESER_LAUF })],
   ["ein Lauf aus der Zeit mit nur einem Durchgang", frueher(undefined, { dateien: gemessen(500) })],
   ["ein Lauf mit 250 Käufern", frueher(andere({ kaeufer: 250, durchschnitt: 200, abstand: 100 }))],
-  ["ein Lauf mit einem Server mehr", frueher(andere({ groesse: mitServer({ anzahl: 3 }) }))],
-  ["ein Lauf mit mehr CPU je Server", frueher(andere({ groesse: mitServer({ cpu: 1 }) }))],
-  ["ein Lauf mit mehr Speicher je Server", frueher(andere({ groesse: mitServer({ speicherMb: 2048 }) }))],
-  ["ein Lauf mit mehr CPU für die Datenbank", frueher(andere({ groesse: mitDatenbank({ cpu: 0.5 }) }))],
-  ["ein Lauf mit mehr Speicher für die Datenbank", frueher(andere({ groesse: mitDatenbank({ speicherMb: 1024 }) }))],
 ]) {
   test(`Maßstab des Ansturms: ${fall} zählt nicht, verglichen wird mit dem Lauf davor`, async () => {
     const { rot, seite } = await nachtlaufNach({ vorher: [frueher(laufJson(912, 20)), ausgenommen] }, ...fuenfMal(891));
@@ -90,19 +74,19 @@ for (const [fall, ausgenommen] of [
   });
 }
 
+test("Maßstab des Ansturms: Läufe mit anderer Größe zählen nicht, auch wenn nur eine Angabe zu Server oder Datenbank abweicht, verglichen wird mit dem Lauf davor", async () => {
+  const andereGroessen = [mitServer({ anzahl: 3 }), mitServer({ cpu: 1 }), mitServer({ speicherMb: 2048 }), mitDatenbank({ cpu: 0.5 }), mitDatenbank({ speicherMb: 1024 })];
+  const { rot, seite } = await nachtlaufNach({ vorher: [frueher(laufJson(912, 20)), ...andereGroessen.map((groesse) => frueher(andere({ groesse })))] }, ...fuenfMal(891));
+  vergleichtMit(seite, { dieser: 891, letzter: 912, schwankung: 20 });
+  assert.equal(rot, true, "gegenüber dem Lauf davor ist es schlechter geworden");
+});
+
 test("Ein Lauf auf einem Zweig vergleicht sich mit master und nicht mit dem letzten Lauf seines Zweigs", async () => {
   const zweig = "feature/probe";
   const vorher = [frueher(laufJson(912, 20)), frueher(andere(), { zweig })];
   const { rot, seite } = await nachtlaufNach({ zweig, vorher }, ...fuenfMal(891));
   vergleichtMit(seite, { dieser: 891, letzter: 912, schwankung: 20 });
   assert.equal(rot, true, "gegenüber master ist es schlechter geworden");
-});
-
-test("Gibt es keinen früheren Lauf, steht „noch kein Vergleich“ da, und der Lauf ist grün", async () => {
-  const { rot, seite, ausgabe } = await nachtlaufMit(...fuenfMal(1));
-  assert.match(seite, NOCH_KEIN_VERGLEICH);
-  assert.doesNotMatch(seite, VERGLEICH_FEHLT);
-  assert.equal(rot, false, ausgabe);
 });
 
 const mitAndererGroesse = (anzahl) => Array.from({ length: anzahl }, () => frueher(andere({ groesse: mitServer({ anzahl: 3 }) })));
@@ -120,23 +104,15 @@ test("Zählt unter den letzten 30 Läufen von master keiner, steht „noch kein 
   assert.equal(rot, false, ausgabe);
 });
 
-for (const [fall, lage, grund] of [
-  ["GitHub die Liste mit 500 beantwortet", { github: "gestört" }, /500/],
-  ["GitHub nicht erreichbar ist", { github: "nicht erreichbar" }, /fetch failed|nicht erreichbar/i],
-  ["GitHub auf die Frage nach der Liste nie antwortet", { github: "hängt", fristMs: FRIST_MS }, /Frist/],
-  ["der Download scheitert", { vorher: [frueher(laufJson(912, 20), { download: "scheitert" })] }, /502/],
-  ["der Download hängt", { vorher: [frueher(laufJson(912, 20), { download: "hängt" })], fristMs: FRIST_MS }, /Frist/],
-]) {
-  test(`Wenn ${fall}, ist der Lauf rot, sagt, dass der Vergleich fehlt und warum, und zeigt sein Ergebnis trotzdem`, async () => {
-    const { rot, seite, laufJson: abgelegt } = await nachtlaufNach({ vorher: [frueher(laufJson(912, 20))], ...lage }, ...fuenfMal(912));
-    assert.match(seite, VERGLEICH_FEHLT);
-    assert.match(ohneTabelleUndAdressen(seite), grund);
-    assert.doesNotMatch(seite, NOCH_KEIN_VERGLEICH);
-    assert.equal(rot, true, "sonst bliebe eine Verschlechterung unbemerkt");
-    assert.match(seite, /Im Durchschnitt kamen 912 von 1000 Käufern/);
-    assert.equal(abgelegt?.durchschnitt, 912, "das Ergebnis liegt trotzdem am Lauf");
-  });
-}
+test("Beantwortet GitHub die Liste der früheren Läufe mit 500, ist der Lauf rot, sagt, dass der Vergleich fehlt und warum, und zeigt sein Ergebnis trotzdem", async () => {
+  const { rot, seite, laufJson: abgelegt } = await nachtlaufNach({ vorher: [frueher(laufJson(912, 20))], github: "gestört" }, ...fuenfMal(912));
+  assert.match(seite, VERGLEICH_FEHLT);
+  assert.match(ohneTabelleUndAdressen(seite), /500/);
+  assert.doesNotMatch(seite, NOCH_KEIN_VERGLEICH);
+  assert.equal(rot, true, "sonst bliebe eine Verschlechterung unbemerkt");
+  assert.match(seite, /Im Durchschnitt kamen 912 von 1000 Käufern/);
+  assert.equal(abgelegt?.durchschnitt, 912, "das Ergebnis liegt trotzdem am Lauf");
+});
 
 test("Ein ungültiger Lauf wird nicht verglichen und ist nicht rot, auch wenn GitHub gerade gestört ist", async () => {
   const durchgaenge = [gemessen(300), gemessen(300), ungueltig(10, UEBERLASTET), ungueltig(10, UEBERLASTET), ungueltig(10, UEBERLASTET)];

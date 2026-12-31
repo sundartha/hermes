@@ -3,14 +3,11 @@ import assert from "node:assert/strict";
 
 import { withFetch } from "../helpers.js";
 import { warteBis } from "../pg-helpers.js";
-import { fehlerausgabeVonAsync } from "../gemeinsam/fehlerausgabe.js";
-import { HTTP_OK, baueHarness, leererZustand, seedAusgehenderElCall } from "../_iel-inbound-harness.js";
+import { HTTP_OK, baueHarness, leererZustand, merkeSipKennung, seedAusgehenderElCall } from "../_iel-inbound-harness.js";
 
 const ZEITGRENZE_MS = 120_000;
-const LAUFZEIT_S = 60;
+const LAUFZEIT_S = 30;
 const PLATTE_VOLL = "53100";
-const SIP_KENNUNG = "otb_5747abcdef";
-const ABSENDER = "+4930123456";
 const KOSTEN_USD = 0.12;
 const GESPRAECH = {
   conversation_id: "conv_beleg_5747",
@@ -26,7 +23,7 @@ const GESPRAECH = {
     cost_fiat: KOSTEN_USD,
     termination_reason: "Client disconnected: 1000",
     error: null,
-    phone_call: { call_id: SIP_KENNUNG, agent_number: ABSENDER },
+    phone_call: { call_id: "otb_5747abcdef", agent_number: "+4930123456" },
   },
 };
 
@@ -34,33 +31,30 @@ async function laufeMitSchreibfehler(t, ausfall) {
   const state = leererZustand();
   const call = seedAusgehenderElCall(state, { answeredVorS: LAUFZEIT_S, mitGespraech: true });
   const { el, store, gebucht, ereignisse } = baueHarness(state);
-  const sipKennungen = [];
-  store.recordSipCallId = (id, sip) => sipKennungen.push([id, sip]);
+  store.recordSipCallId = merkeSipKennung(state);
   store[ausfall] = () => {
     throw Object.assign(new Error("db weg 5747"), { code: PLATTE_VOLL });
   };
-  const zeilen = await fehlerausgabeVonAsync(() =>
-    withFetch(
-      async () => ({ ok: true, status: HTTP_OK, json: async () => GESPRAECH }),
-      async () => {
-        await el.abfrageDurchLauf(call.id);
-        await warteBis(t, { quellen: [ereignisse] }, () => gebucht.length > 0);
-      },
-    ),
+  await withFetch(
+    async () => ({ ok: true, status: HTTP_OK, json: async () => GESPRAECH }),
+    async () => {
+      await el.abfrageDurchLauf(call.id);
+      await warteBis(t, { quellen: [ereignisse] }, () => gebucht.length > 0);
+    },
   );
-  return { call, zeilen, sipKennungen };
+  return { call, gebucht };
 }
 
-test("recordProviderCollectedFields scheitert im Abfrage-Weg: SIP-Kennung und Absender sind trotzdem gespeichert, Fehler wird mit Datenbankcode gemeldet, Anruf beendet", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const { call, zeilen, sipKennungen } = await laufeMitSchreibfehler(t, "recordProviderCollectedFields");
-  assert.deepEqual(sipKennungen, [[call.id, SIP_KENNUNG]]);
-  assert.equal(call.fromActualE164, ABSENDER);
-  assert.ok(zeilen.some((z) => z.includes("[el-nachlauf] Anbieter-Ergebnis nicht gesichert") && z.includes(PLATTE_VOLL)), zeilen.join("\n"));
+test("Lassen sich die Ergebnisfelder eines Gespraechs nicht speichern, stehen SIP-Kennung und Absender trotzdem am Anruf, er endet als completed und wird mit einer Minute gebucht", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const { call, gebucht } = await laufeMitSchreibfehler(t, "recordProviderCollectedFields");
+  assert.equal(call.sipCallId, "otb_5747abcdef");
+  assert.equal(call.fromActualE164, "+4930123456");
   assert.equal(call.status, "completed");
+  assert.deepEqual(gebucht, [1]);
 });
 
-test("6759: recordSipCallId scheitert im Abfrage-Weg: Fehler wird mit Datenbankcode gemeldet, Anruf beendet", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const { call, zeilen } = await laufeMitSchreibfehler(t, "recordSipCallId");
-  assert.ok(zeilen.some((z) => z.includes("[el-nachlauf] Anbieter-Ergebnis nicht gesichert") && z.includes(PLATTE_VOLL)), zeilen.join("\n"));
+test("6759: Laesst sich die SIP-Kennung eines Gespraechs nicht speichern, endet der Anruf trotzdem als completed und wird mit einer Minute gebucht", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const { call, gebucht } = await laufeMitSchreibfehler(t, "recordSipCallId");
   assert.equal(call.status, "completed");
+  assert.deepEqual(gebucht, [1]);
 });

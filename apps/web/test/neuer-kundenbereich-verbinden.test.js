@@ -312,12 +312,18 @@ function backgroundTests() {
 
 const ALSO_THE_SAME = [MCP_ADDRESS, CALL.recipientName, CALL.goal];
 
+async function assertSafeAndComplete(tab) {
+  assert.deepEqual(await tab.violations(), [], "Die Seite verstößt gegen die Content-Security-Policy des Gateways");
+  assert.deepEqual(tab.foreign, [], "Die Seite fragt einen fremden Ursprung an");
+  assert.deepEqual(await tab.evaluate(BROKEN_IMAGES), [], "Diese Bilder fehlen");
+}
+
 function viewTests() {
   for (const { name, place, calls, english, german } of [
     { ...NO_CALLS, english: textIsShown(CONNECT_TITLE_EN), german: textIsShown(CONNECT_TITLE) },
     { ...WITH_CALLS, english: textIsShown(CALL.recipientName), german: textIsShown(CALL.recipientName) },
   ]) {
-    test(`${name}: DE schaltet jeden Text der Wahl und des Fensters um`, async () => {
+    test(`${name}: DE schaltet jeden Text der Wahl und des Fensters um, und die Seite hält die Sicherheitsregeln des Gateways ein, fragt nichts Fremdes an und zeigt alle Bilder`, async () => {
       await withAccount({ lang: "en", calls }, async (tab) => {
         const englishPage = await lookWhen(tab, "Die englische Seite steht da", english);
         await openWindow(tab, place);
@@ -328,9 +334,7 @@ function viewTests() {
         assertTranslated(await lookWhen(tab, "Die deutsche Seite steht da", `${languageIs("de")} && ${german}`), englishPage, ALSO_THE_SAME);
         await openWindow(tab, place);
         assertTranslated(await lookWhen(tab, "Das deutsche Fenster steht da", WINDOW_READY), englishWindow, ALSO_THE_SAME);
-        assert.deepEqual(await tab.violations(), [], "Die Seite verstößt gegen die Content-Security-Policy des Gateways");
-        assert.deepEqual(tab.foreign, [], "Die Seite fragt einen fremden Ursprung an");
-        assert.deepEqual(await tab.evaluate(BROKEN_IMAGES), [], "Diese Bilder fehlen");
+        await assertSafeAndComplete(tab);
       });
     });
   }

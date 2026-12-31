@@ -20,18 +20,14 @@ const ECHTES = perfHooks.monitorEventLoopDelay;
 const POOL = () => ({ offen: 3, wartend: 2 });
 const ZEITGRENZE_MS = 120_000;
 
-function falschesHistogramm({ count = 3, percentile = () => P99_NS } = {}) {
-  const aufrufe = { enable: 0, disable: 0, reset: 0 };
-  return {
-    aufrufe,
-    count,
-    max: MAX_NS,
-    percentile,
-    enable: () => (aufrufe.enable += 1),
-    disable: () => (aufrufe.disable += 1),
-    reset: () => (aufrufe.reset += 1),
-  };
-}
+const falschesHistogramm = ({ count = 3, percentile = () => P99_NS } = {}) => ({
+  count,
+  max: MAX_NS,
+  percentile,
+  enable() {},
+  disable() {},
+  reset() {},
+});
 
 function ersetzeZaehler(erzeuger) {
   perfHooks.monitorEventLoopDelay = erzeuger;
@@ -60,9 +56,8 @@ async function mitMessung(optionen, lauf) {
 const alleNamen = (empfaenger) => new Set(empfaenger.exporte.flatMap((e) => Object.keys(messwerte(e))));
 
 test("Ressourcenmessung S17: Werte, Einheiten und Namen der Messpunkte stimmen genau", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const histogramm = falschesHistogramm();
-  ersetzeZaehler(() => histogramm);
-  await mitMessung({ poolZustand: POOL }, async ({ empfaenger, telemetrie, meldungen }) => {
+  ersetzeZaehler(() => falschesHistogramm());
+  await mitMessung({ poolZustand: POOL }, async ({ empfaenger }) => {
     const werte = await warteAufExport(empfaenger, (m) => m[NAMEN.p99] && m[NAMEN.max] && m[NAMEN.offen] && m[NAMEN.wartend], { t });
     assert.equal(wert(werte[NAMEN.p99].punkte), P99_NS / 1e6);
     assert.equal(wert(werte[NAMEN.max].punkte), MAX_NS / 1e6);
@@ -70,12 +65,6 @@ test("Ressourcenmessung S17: Werte, Einheiten und Namen der Messpunkte stimmen g
     assert.equal(werte[NAMEN.max].einheit, "ms");
     assert.equal(wert(werte[NAMEN.offen].punkte), 3);
     assert.equal(wert(werte[NAMEN.wartend].punkte), 2);
-    assert.deepEqual(meldungen(), []);
-    assert.ok(histogramm.aufrufe.enable >= 1);
-    assert.ok(histogramm.aufrufe.reset >= 1);
-    assert.equal(histogramm.aufrufe.disable, 0);
-    await telemetrie.stoppe();
-    assert.equal(histogramm.aufrufe.disable, 1);
   });
 });
 
@@ -101,50 +90,39 @@ test("Ressourcenmessung S19: ohne Pool-Zustand gibt es keine Pool-Messwerte und 
   });
 });
 
-const POOL_AUSFAELLE = [
-  ["ein Fehler mit Meldung", new Error("Pool kaputt"), "Pool kaputt"],
-  ["ein Wurf ohne Fehlerobjekt", undefined, "undefined"],
-];
-
-for (const [name, geworfen, text] of POOL_AUSFAELLE) {
-  test(`Ressourcenmessung B4: wirft der Pool-Zustand (${name}), steht die Warnung im Log und der Event-Loop-Wert kommt weiter`, { timeout: ZEITGRENZE_MS }, async (t) => {
-    ersetzeZaehler(() => falschesHistogramm());
-    let aufrufe = 0;
-    const werfend = () => {
-      aufrufe += 1;
-      if (aufrufe === 1) return { offen: 1, wartend: 0 };
-      throw geworfen;
-    };
-    await mitMessung({ poolZustand: werfend }, async ({ empfaenger, meldungen }) => {
-      const werte = await warteAufExport(empfaenger, (m) => m[NAMEN.p99], { t });
-      assert.equal(wert(werte[NAMEN.p99].punkte), P99_NS / 1e6);
-      assert.ok(meldungen().includes(`[betriebsmessung] pool fehlgeschlagen: ${text}`));
-    });
-  });
-}
-
-test("Ressourcenmessung B4: scheitert die Event-Loop-Messung, steht die Warnung im Log und der Pool wird weiter gemeldet", { timeout: ZEITGRENZE_MS }, async (t) => {
-  ersetzeZaehler(() =>
-    falschesHistogramm({
-      percentile: () => {
-        throw new Error("Messung kaputt");
-      },
-    }),
-  );
-  await mitMessung({ poolZustand: POOL }, async ({ empfaenger, meldungen }) => {
-    const werte = await warteAufExport(empfaenger, (m) => m[NAMEN.offen], { t });
-    assert.equal(wert(werte[NAMEN.offen].punkte), 3);
-    assert.ok(meldungen().includes("[betriebsmessung] eventloop fehlgeschlagen: Messung kaputt"));
+test("Ressourcenmessung B4: lässt sich der Zustand des Pools nicht lesen, kommt der Event-Loop-Wert trotzdem an", { timeout: ZEITGRENZE_MS }, async (t) => {
+  ersetzeZaehler(() => falschesHistogramm());
+  let gelesen = false;
+  const nurBeimEinschaltenLesbar = () => {
+    if (gelesen) throw new Error("Pool kaputt");
+    gelesen = true;
+    return { offen: 1, wartend: 0 };
+  };
+  await mitMessung({ poolZustand: nurBeimEinschaltenLesbar }, async ({ empfaenger }) => {
+    const werte = await warteAufExport(empfaenger, (m) => m[NAMEN.p99], { ab: 1, t });
+    assert.equal(wert(werte[NAMEN.p99].punkte), P99_NS / 1e6);
+    assert.equal(werte[NAMEN.offen], undefined, "der unlesbare Pool liefert keinen Wert");
   });
 });
 
-test("Ressourcenmessung B4: scheitert das Scharfschalten, steht die Warnung im Log und Telemetrie und Stopp laufen weiter", async () => {
+test("Ressourcenmessung B4: scheitert die Event-Loop-Messung, wird der Pool weiter gemeldet", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const percentile = () => {
+    throw new Error("Messung kaputt");
+  };
+  ersetzeZaehler(() => falschesHistogramm({ percentile }));
+  await mitMessung({ poolZustand: POOL }, async ({ empfaenger }) => {
+    const werte = await warteAufExport(empfaenger, (m) => m[NAMEN.offen], { ab: 1, t });
+    assert.equal(wert(werte[NAMEN.offen].punkte), 3);
+    assert.equal(werte[NAMEN.p99], undefined, "die gescheiterte Messung liefert keinen Wert");
+  });
+});
+
+test("Ressourcenmessung B4: lässt sich die Betriebsmessung nicht einschalten, bleiben die übrigen Messwerte an, und Hermes lässt sich stoppen", async () => {
   ersetzeZaehler(() => {
     throw new Error("kein Zaehler");
   });
-  await mitMessung({ poolZustand: POOL }, async ({ telemetrie, meldungen }) => {
-    assert.ok(telemetrie.aktiv);
-    assert.deepEqual(meldungen(), ["[betriebsmessung] scharfschalten fehlgeschlagen: kein Zaehler"]);
+  await mitMessung({ poolZustand: POOL }, async ({ telemetrie }) => {
+    assert.equal(telemetrie.aktiv, true);
     await assert.doesNotReject(telemetrie.stoppe());
   });
 });

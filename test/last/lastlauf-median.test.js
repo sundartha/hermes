@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { neuerTempOrdner } from "../gemeinsam/temp-ordner.mjs";
 import { EREIGNISSE, GRUEN, ROT, bashSchritt, laeuft, runnerUmgebung, workflow } from "../helpers/workflow-ausdruck.js";
 
 const MEDIAN = fileURLToPath(new URL("../../scripts/last/median.mjs", import.meta.url));
@@ -42,25 +43,26 @@ test("Lastlauf-Median: ein Log ohne Zahl als Quote bleibt unberuecksichtigt", as
   assert.deepEqual(medianDerLogs([ohneZahl, logMit(0.5)]), { anzahl: 1, median: 0.5 });
 });
 
-test("Lastlauf-Median: Ausgabezeile nennt Anzahl und Median, bei fehlenden Werten den Grund, Exit-Code bleibt 0", async () => {
-  const ordner = await mkdtemp(join(tmpdir(), "hermes-median-"));
-  try {
-    await writeFile(join(ordner, "a.log"), logMit(0.2));
-    await writeFile(join(ordner, "b.log"), logMit(0.6));
-    const mit = spawnSync(process.execPath, [MEDIAN, ordner], { encoding: "utf8" });
-    assert.equal(mit.status, 0);
-    assert.equal(mit.stdout, "Median der Fehlerquote der letzten 2 Queue-Laeufe: 0.4 %\n");
-    const leer = await mkdtemp(join(tmpdir(), "hermes-median-leer-"));
-    const ohne = spawnSync(process.execPath, [MEDIAN, leer], { encoding: "utf8" });
-    await rm(leer, { recursive: true, force: true });
-    assert.equal(ohne.status, 0);
-    assert.equal(ohne.stdout, "Median der Fehlerquote der letzten Queue-Laeufe: keine Werte vorhanden\n");
-    const fehlt = spawnSync(process.execPath, [MEDIAN, join(ordner, "gibt-es-nicht")], { encoding: "utf8" });
-    assert.equal(fehlt.status, 0);
-    assert.equal(fehlt.stdout, "Median der Fehlerquote der letzten Queue-Laeufe: keine Werte vorhanden\n");
-  } finally {
-    await rm(ordner, { recursive: true, force: true });
-  }
+const OHNE_WERTE = "Median der Fehlerquote der letzten Queue-Laeufe: keine Werte vorhanden\n";
+
+function medianVon(ordner) {
+  const { status, stdout } = spawnSync(process.execPath, [MEDIAN, ordner], { encoding: "utf8" });
+  return { status, stdout };
+}
+
+test("Lastlauf-Median: das Programm nennt Anzahl und Median der Logs im Ordner und endet mit 0", async () => {
+  const ordner = neuerTempOrdner();
+  await writeFile(join(ordner, "a.log"), logMit(0.2));
+  await writeFile(join(ordner, "b.log"), logMit(0.6));
+  assert.deepEqual(medianVon(ordner), { status: 0, stdout: "Median der Fehlerquote der letzten 2 Queue-Laeufe: 0.4 %\n" });
+});
+
+test("Lastlauf-Median: liegen im Ordner keine Logs, sagt das Programm, dass Werte fehlen, und endet mit 0", () => {
+  assert.deepEqual(medianVon(neuerTempOrdner()), { status: 0, stdout: OHNE_WERTE });
+});
+
+test("Lastlauf-Median: fehlt der Ordner, sagt das Programm, dass Werte fehlen, und endet mit 0", () => {
+  assert.deepEqual(medianVon(join(neuerTempOrdner(), "gibt-es-nicht")), { status: 0, stdout: OHNE_WERTE });
 });
 
 const LASTLAUF_JOB = workflow("ci.yml").jobs.lastlauf;

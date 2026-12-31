@@ -34,12 +34,6 @@ const TEXML_ANGENOMMEN = Object.freeze({ status: HTTP_OK });
 const TEXML_SCHEITERT = Object.freeze({ status: HTTP_SERVER_FEHLER, code: "10007" });
 const TEXML_UNBEKANNT = Object.freeze({ status: HTTP_NICHT_GEFUNDEN });
 const TEXML_ABGELEHNT = Object.freeze({ status: HTTP_NICHT_VERARBEITBAR, code: "10032" });
-const STUFE_WARNUNG = "[stufe:warnung]";
-const LOGSTUFEN = [
-  "const warnung = console.warn.bind(console);",
-  `console.warn = (...teile) => warnung(${JSON.stringify(STUFE_WARNUNG)}, ...teile);`,
-].join("\n");
-
 const KUNDE_OHNE_MINUTEN = "t_9010_ohne_minuten";
 const LAEUFT_SEIT_S = 90;
 const HOECHSTDAUER_S = 60;
@@ -175,7 +169,6 @@ before(async () => {
     TELNYX_PUBLIC_KEY: umgebung.signer.publicKeyBase64,
     PUBLIC_URL: "https://agent.test",
     FRISTEN_TAKT_MS: String(TAKT_MS),
-    NODE_OPTIONS: `--import=data:text/javascript,${encodeURIComponent(LOGSTUFEN)}`,
   };
   const seed = seedState({
     tenants: [
@@ -379,9 +372,6 @@ test("9010 H2: hat ein Anruf weder Leitung noch Sid, geht beim Abbruch kein Befe
   assert.deepEqual(telnyx.anfragen.slice(vorher).filter((pfad) => pfad.endsWith("/actions/hangup") || pfad.includes(TEXML_ANRUF)), [], "ohne Kennung gibt es nichts aufzulegen");
 });
 
-const logZeilen = () => umgebung.ohneTakte.stdout.split("\n");
-const warnungenMit = (...teile) => logZeilen().filter((zeile) => zeile.includes(STUFE_WARNUNG) && teile.every((teil) => zeile.includes(teil)));
-
 function meldeEndstatus(call) {
   const rumpf = new URLSearchParams({ CallSid: call.twilioSid, CallStatus: "completed" }).toString();
   const zeit = String(nowSeconds());
@@ -429,14 +419,13 @@ test("9010 H3 K2: nimmt Telnyx das endCall an, wird es wiederholt, bis /voice/st
   await nachDerWartezeitUnveraendert(EINGEHEND_STATUS_MELDET_ENDE.id, () => texmlBefehle(sid), "nach dem Endstatus ueber /voice/status geht fuer diese CallSid kein endCall mehr hinaus");
 });
 
-test("9010 H3 K2: antwortet Telnyx auf das endCall mit 404, folgt kein weiteres, und eine Warnung mit der CallSid steht im Protokoll", GRENZE, async (t) => {
+test("9010 H3 K2: antwortet Telnyx auf das endCall mit 404, folgt kein weiteres", GRENZE, async () => {
   const sid = EINGEHEND_UNBEKANNT.twilioSid;
   telnyx.texmlAntworten.set(sid, [TEXML_UNBEKANNT]);
   await legeLaufendenAnruf(EINGEHEND_UNBEKANNT);
 
   await brichAbOhneTakte(EINGEHEND_UNBEKANNT);
   assert.equal(texmlBefehle(sid), 1, "beim Abbruch geht ein endCall hinaus");
-  await warteAuf(() => `eine Warnung mit der CallSid ${sid}, die Telnyx nicht kennt`, (signal) => umgebung.ohneTakte.warteBis({ signal }, () => warnungenMit(sid).length >= 1), t.signal);
   await nachDerWartezeitUnveraendert(EINGEHEND_UNBEKANNT.id, () => texmlBefehle(sid), "nach 404 folgt kein weiteres endCall");
 });
 

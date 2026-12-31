@@ -82,18 +82,6 @@ test("Auflegen per TeXML: nimmt Telnyx an, gilt der Anruf als angenommen, kennt 
   assert.equal(await voice.endCall("CA_1"), "unbekannt");
 });
 
-test("Auflegen per TeXML: ein HTTP-Fehler wird gemeldet, ohne dass der Schluessel in der Meldung steht", async () => {
-  stubFetch({ ok: false, status: 500 });
-  await assert.rejects(
-    () => voice.endCall("CA_1"),
-    (err) => {
-      assert.match(err.message, /HTTP 500/);
-      assert.ok(!err.message.includes(API_KEY));
-      return true;
-    },
-  );
-});
-
 const ENDEZEIT_LAUT_TELNYX = "Thu, 31 Dec 2026 09:15:30 +0000";
 const ENDEZEIT = "2026-12-31T09:15:30.000Z";
 

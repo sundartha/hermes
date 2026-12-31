@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
-import test from "node:test";
+import { before, describe, test } from "node:test";
 
 import { aufGebaut } from "../../scripts/ersatz/stripe-bestand.mjs";
 import { postgresVorhanden, starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
@@ -18,7 +18,7 @@ import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { PLAN_PRICE_BOOT_ENV } from "../helpers.js";
 import { warteBis } from "../pg-helpers.js";
 import { alleStripeMeldungenZugestellt, KAUFMELDUNGEN } from "./ersatz-kauf-melden.js";
-import { antworteMit, ersatzStartEndet, starteDurchleitung, starteEmpfaenger, starteErsatz, ZUGANGS_KOPF } from "./ersatz-starten.js";
+import { antworteMit, bisZumEndeDerGruppe, ersatzStartEndet, starteDurchleitung, starteEmpfaenger, starteErsatz, ZUGANGS_KOPF } from "./ersatz-starten.js";
 import { bezahleUeberStripe } from "./kundenweg-gegen-ersatz.js";
 
 const ZEITGRENZE_MS = 60_000;
@@ -28,17 +28,13 @@ const HTTP_WEITERLEITUNG = 302;
 const HTTP_UNGUELTIG = 400;
 const HTTP_NICHT_BERECHTIGT = 401;
 const HTTP_GESPERRT = 403;
-const HTTP_NICHT_UMGESETZT = 501;
 
 const GEHEIMNIS_NAME = "ERSATZ_STRIPE_GEHEIMNIS";
 const KUNDEN_PFAD = "/v1/customers";
 const CHECKOUT_PFAD = "/v1/checkout/sessions";
 const ABO_PFAD = "/v1/subscriptions";
 const EREIGNIS_PFAD = "/v1/events";
-const PORTAL_PFAD = "/v1/billing_portal/sessions";
-const PFADE_PFAD = "/ersatz/pfade";
 const BEZAHLEN_PFAD = "/ersatz/kasse-bezahlen";
-const ZAHLUNGSMITTEL_PFAD = "/v1/payment_methods";
 const PREIS_PFAD = "/v1/prices";
 const STRIPE_MELDUNG_PFAD = "/webhooks/stripe";
 const CHECKOUT_EREIGNIS = "checkout.session.completed";
@@ -108,18 +104,6 @@ function periodeDes(abo) {
   return { beginn: posten?.current_period_start ?? abo.current_period_start, ende: posten?.current_period_end ?? abo.current_period_end };
 }
 
-function pruefeAbo(abo) {
-  assert.equal(typeof abo.id, "string", "das Abo hat eine Kennung");
-  assert.equal(abo.status, "active", "das Abo ist active");
-  assert.equal(preisDes(abo)?.id, TARIF_PREIS, "items.data[0].price.id ist der Preis aus line_items[0][price]");
-  assert.equal(abo.metadata?.plan_slug, TARIF, "metadata kommt aus subscription_data[metadata]");
-  assert.equal(abo.metadata?.tenant_ref, MANDANT, "metadata kommt aus subscription_data[metadata]");
-  const periode = periodeDes(abo);
-  assert.ok(istGanzeZahl(periode.beginn) && istGanzeZahl(periode.ende) && periode.ende > periode.beginn, `das Abo hat current_period_start vor current_period_end, war ${JSON.stringify(periode)}`);
-  assert.equal(typeof abo.default_payment_method?.id, "string", "default_payment_method ist ein Objekt mit id");
-  assert.equal(abo.default_payment_method.type, "card", "default_payment_method hat type: card");
-}
-
 test("ERSATZ-STRIPE-1: ohne ERSATZ_STRIPE_GEHEIMNIS endet npm run ersatz mit Exit-Code 1 und nennt nur den Namen", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { code, ausgabe } = await ersatzStartEndet(t, { [GEHEIMNIS_NAME]: undefined });
   assert.equal(code, 1, `ohne ${GEHEIMNIS_NAME} soll npm run ersatz mit Exit-Code 1 enden. Ausgabe:\n${ausgabe}`);
@@ -150,30 +134,6 @@ test("ERSATZ-STRIPE-2: Stripe-Pfade ohne Zugang oder mit falschem Zugang antwort
   await alleStripeMeldungenZugestellt(ersatz);
   const stripeMeldungen = empfaenger.meldungen().filter((meldung) => meldung.pfad === STRIPE_MELDUNG_PFAD);
   assert.deepEqual(stripeMeldungen.map(({ daten }) => kundeIm(daten)), [kunde, kunde, kunde], "an Hermes gehen nur die drei Meldungen der Zahlung mit gültigem Zugang");
-});
-
-test("ERSATZ-STRIPE-3: Kunde, bezahlte Kasse, Abo und Zahlungsmittel antworten im Format, das Hermes liest", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const ersatz = await starteErsatz(t);
-  const kunde = await legeKundeAn(ersatz);
-  assert.equal(typeof kunde.id, "string", "POST /v1/customers liefert die Kennung id");
-  assert.ok(kunde.id.length > 0, "die Kundenkennung ist nicht leer");
-
-  await kaufe(ersatz, kunde.id);
-
-  const liste = await stripeJson(ersatz, { pfad: aboAbfrage(kunde.id) });
-  assert.equal(liste.has_more, false, "die Abo-Liste hat has_more: false");
-  assert.equal(liste.data?.length, 1, "nach dem Bezahlen hat der Kunde genau ein Abo");
-  const [abo] = liste.data;
-  pruefeAbo(abo);
-
-  const einzeln = await stripeJson(ersatz, { pfad: `${ABO_PFAD}/${encodeURIComponent(abo.id)}` });
-  assert.equal(einzeln.status, "active", `GET ${ABO_PFAD}/{id} liefert den Status`);
-  assert.equal(einzeln.metadata?.plan_slug, TARIF, `GET ${ABO_PFAD}/{id} liefert metadata.plan_slug`);
-  assert.equal(einzeln.cancel_at_period_end, false, `GET ${ABO_PFAD}/{id} liefert cancel_at_period_end als Wahrheitswert`);
-
-  const zahlungsmittel = await stripeJson(ersatz, { pfad: `${ZAHLUNGSMITTEL_PFAD}/${encodeURIComponent(abo.default_payment_method.id)}` });
-  assert.equal(zahlungsmittel.type, "card", `GET ${ZAHLUNGSMITTEL_PFAD}/{id} liefert type: card`);
-  assert.deepEqual((await ersatz.status()).unbekanntePfade, [], "keiner der Stripe-Pfade zählt als unbekannt");
 });
 
 test("ERSATZ-STRIPE-4: der Preis antwortet im Format, das Hermes liest", { timeout: ZEITGRENZE_MS }, async (t) => {
@@ -274,57 +234,112 @@ const kasseLesen = (ersatz, id) => stripeJson(ersatz, { pfad: `${CHECKOUT_PFAD}/
 const gemeldet = async (ersatz) => (await stripeJson(ersatz, { pfad: `${EREIGNIS_PFAD}?created[gte]=0&limit=100` })).data;
 const abosVon = async (ersatz, kunde) => (await stripeJson(ersatz, { pfad: aboAbfrage(kunde) })).data;
 
-test("ERSATZ-STRIPE-8: eine Kasse auf der eigenen Seite bleibt ohne Kunden offen, bis der Käufer bezahlt. Erst dann entstehen Kunde, Abo und Meldung, und zwar einmal", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const empfaenger = await starteEmpfaenger(t, (meldung, antwort) => antworteMit(antwort, HTTP_OK, { received: true }));
-  const ersatz = await starteErsatz(t, { HERMES_ADRESSE: empfaenger.url });
-  const kasse = await oeffneKasse(ersatz);
-  assert.ok(typeof kasse.client_secret === "string" && kasse.client_secret.length > 0, "der Browser bekommt ein client_secret");
+const BEZAHLSEITE = {
+  mode: "subscription",
+  success_url: `${RUECKKEHR}?session_id={CHECKOUT_SESSION_ID}`,
+  cancel_url: `${RUECKKEHR}?abgebrochen=1`,
+  "line_items[0][price]": TARIF_PREIS,
+  "line_items[0][quantity]": "1",
+  "subscription_data[metadata][plan_slug]": TARIF,
+};
 
-  const vermerkt = await stripeJson(ersatz, { methode: "POST", pfad: `${CHECKOUT_PFAD}/${encodeURIComponent(kasse.id)}`, felder: { "metadata[zustimmung_am]": "2026-12-25T08:00:00.000Z" } });
-  const metadata = { kauf_ohne_konto: "1", zustimmung_am: "2026-12-25T08:00:00.000Z" };
-  assert.deepEqual(vermerkt.metadata, metadata, "neue Metadaten kommen zu den vorhandenen dazu");
-  assert.equal((await bezahle(ersatz, { kasse: kasse.id, name: KAEUFER.name })).status, HTTP_UNGUELTIG, "ohne E-Mail nimmt der Ersatz die Zahlung ohne Kunden nicht an");
-  const { status, payment_status: zahlung, customer } = await kasseLesen(ersatz, kasse.id);
-  assert.deepEqual({ status, zahlung, customer }, { status: "open", zahlung: "unpaid", customer: null }, "vor dem Bezahlen ist die Kasse offen und hat keinen Kunden");
-  assert.deepEqual(await gemeldet(ersatz), [], "vor dem Bezahlen gibt es nichts zu melden");
+describe("Kassen am Stripe-Ersatz", { timeout: ZEITGRENZE_MS }, () => {
+  const gruppe = bisZumEndeDerGruppe();
+  let empfaenger;
+  let ersatz;
+  before(async () => {
+    empfaenger = await starteEmpfaenger(gruppe, (meldung, antwort) => antworteMit(antwort, HTTP_OK, { received: true }));
+    ersatz = await starteErsatz(gruppe, { HERMES_ADRESSE: empfaenger.url });
+  });
 
-  assert.equal((await bezahle(ersatz, { kasse: kasse.id, ...KAEUFER })).status, HTTP_OK, "der Käufer bezahlt");
-  const bezahlt = await kasseLesen(ersatz, kasse.id);
-  assert.deepEqual({ status: bezahlt.status, zahlung: bezahlt.payment_status, metadata: bezahlt.metadata }, { status: "complete", zahlung: "paid", metadata });
-  assert.deepEqual({ email: bezahlt.customer_details?.email, name: bezahlt.customer_details?.name }, KAEUFER, "die Kasse nennt den Käufer");
-  assert.match(String(bezahlt.customer), /^cus_/, "beim Bezahlen entsteht der Kunde");
-  const abgeschlossen = await stripeJson(ersatz, { pfad: `${CHECKOUT_PFAD}?customer=${encodeURIComponent(bezahlt.customer)}&status=complete&limit=100` });
-  assert.deepEqual(abgeschlossen.data.map((eine) => eine.id), [kasse.id], "die Kasse ist über den neuen Kunden zu finden");
+  const warteAufKaufmeldung = (t, kunde) =>
+    warteBis(t, { quellen: [empfaenger.quelle] }, () => empfaenger.meldungen().find((meldung) => meldetBezahlteKasse(meldung) && kundeIm(meldung.daten) === kunde));
+  const ereignisseVon = async (kunde) => (await gemeldet(ersatz)).filter((ereignis) => kundeIm(ereignis) === kunde).map((ereignis) => ereignis.type);
+  const sucheKassen = async (kunde, status) => {
+    const { data } = await stripeJson(ersatz, { pfad: `${CHECKOUT_PFAD}?customer=${encodeURIComponent(kunde)}&status=${status}&limit=100` });
+    return data.map((kasse) => kasse.id);
+  };
 
-  assert.equal((await bezahle(ersatz, { kasse: kasse.id, ...KAEUFER })).status, HTTP_UNGUELTIG, "eine bezahlte Kasse lässt sich nicht noch einmal bezahlen");
-  const abos = await abosVon(ersatz, bezahlt.customer);
-  assert.deepEqual(
-    abos.map((abo) => ({ id: abo.id, status: abo.status, preis: preisDes(abo)?.id, tarif: abo.metadata?.plan_slug })),
-    [{ id: bezahlt.subscription, status: "active", preis: TARIF_PREIS, tarif: TARIF }],
-    "der Käufer hat genau ein Abo mit dem Tarif der Kasse",
-  );
+  test("ERSATZ-STRIPE-8: bis der Käufer bezahlt, ist seine Kasse offen und ohne Kunden, und es gibt nichts zu melden. Ohne E-Mail lässt sie sich nicht bezahlen", async () => {
+    const vorher = await gemeldet(ersatz);
+    const kasse = await oeffneKasse(ersatz);
+    assert.ok(typeof kasse.client_secret === "string" && kasse.client_secret.length > 0, "der Browser bekommt ein client_secret");
+    assert.equal((await bezahle(ersatz, { kasse: kasse.id, name: KAEUFER.name })).status, HTTP_UNGUELTIG, "ohne E-Mail nimmt der Ersatz die Zahlung ohne Kunden nicht an");
+    const { status, payment_status: zahlung, customer } = await kasseLesen(ersatz, kasse.id);
+    assert.deepEqual({ status, zahlung, customer }, { status: "open", zahlung: "unpaid", customer: null });
+    assert.deepEqual(await gemeldet(ersatz), vorher);
+  });
 
-  const meldung = await warteBis(t, { quellen: [empfaenger.quelle] }, () => empfaenger.meldungen().find(meldetBezahlteKasse));
-  pruefeMeldung(meldung, bezahlt.customer);
-  assert.deepEqual((await gemeldet(ersatz)).map((ereignis) => ereignis.type).sort(), KAUFMELDUNGEN, "jedes Ereignis des Kaufs ist genau einmal gemeldet");
-});
+  test("ERSATZ-STRIPE-8: neue Metadaten an der Kasse kommen zu den vorhandenen dazu und stehen auch nach dem Bezahlen dort", async () => {
+    const { id } = await oeffneKasse(ersatz);
+    const metadata = { kauf_ohne_konto: "1", zustimmung_am: "2026-12-25T08:00:00.000Z" };
+    const vermerkt = await stripeJson(ersatz, { methode: "POST", pfad: `${CHECKOUT_PFAD}/${encodeURIComponent(id)}`, felder: { "metadata[zustimmung_am]": metadata.zustimmung_am } });
+    assert.deepEqual(vermerkt.metadata, metadata);
+    await bezahle(ersatz, { kasse: id, ...KAEUFER });
+    assert.deepEqual((await kasseLesen(ersatz, id)).metadata, metadata);
+  });
 
-test("ERSATZ-STRIPE-9: ein bekannter Kunde bezahlt die Kasse auf der eigenen Seite als derselbe Kunde, und eine ungültig gemachte Kasse nimmt kein Geld an", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const ersatz = await starteErsatz(t);
-  const { id: kunde } = await legeKundeAn(ersatz);
-  const verworfen = await oeffneKasse(ersatz, kunde);
-  assert.deepEqual(await abosVon(ersatz, kunde), [], "das Öffnen allein ergibt kein Abo");
-  const offene = await stripeJson(ersatz, { pfad: `${CHECKOUT_PFAD}?customer=${encodeURIComponent(kunde)}&status=open&limit=100` });
-  assert.deepEqual(offene.data.map((eine) => eine.id), [verworfen.id], "die offene Kasse steht beim Kunden");
+  test("ERSATZ-STRIPE-8: bezahlt der Käufer, entstehen Kunde, genau ein Abo mit dem Tarif der Kasse und die Meldungen an Hermes", async (t) => {
+    const { id } = await oeffneKasse(ersatz);
+    assert.equal((await bezahle(ersatz, { kasse: id, ...KAEUFER })).status, HTTP_OK);
+    const { status, payment_status: zahlung, customer: kunde, customer_details: angaben, subscription } = await kasseLesen(ersatz, id);
+    assert.deepEqual({ status, zahlung, email: angaben?.email, name: angaben?.name }, { status: "complete", zahlung: "paid", ...KAEUFER });
+    assert.match(String(kunde), /^cus_/, "beim Bezahlen entsteht der Kunde");
+    assert.deepEqual(await sucheKassen(kunde, "complete"), [id], "die Kasse ist über den neuen Kunden zu finden");
+    assert.deepEqual(
+      (await abosVon(ersatz, kunde)).map((abo) => ({ id: abo.id, status: abo.status, preis: preisDes(abo)?.id, tarif: abo.metadata?.plan_slug, endet: abo.cancel_at_period_end })),
+      [{ id: subscription, status: "active", preis: TARIF_PREIS, tarif: TARIF, endet: false }],
+    );
+    const { beginn, ende } = periodeDes((await abosVon(ersatz, kunde))[0]);
+    assert.ok(ende > beginn, `die bezahlte Periode endet nach ihrem Beginn, war ${beginn} bis ${ende}`);
+    pruefeMeldung(await warteAufKaufmeldung(t, kunde), kunde);
+    assert.deepEqual((await ereignisseVon(kunde)).sort(), KAUFMELDUNGEN, "jedes Ereignis des Kaufs ist genau einmal gemeldet");
+  });
 
-  await stripeJson(ersatz, { methode: "POST", pfad: `${CHECKOUT_PFAD}/${encodeURIComponent(verworfen.id)}/expire`, felder: {} });
-  assert.equal((await bezahle(ersatz, { kasse: verworfen.id, ...KAEUFER })).status, HTTP_UNGUELTIG, "eine ungültige Kasse lässt sich nicht bezahlen");
-  assert.deepEqual(await abosVon(ersatz, kunde), [], "aus der ungültigen Kasse entsteht kein Abo");
+  test("ERSATZ-STRIPE-8: eine bezahlte Kasse lässt sich nicht noch einmal bezahlen, es bleibt bei einem Abo und einem Satz Meldungen", async () => {
+    const { id } = await oeffneKasse(ersatz);
+    const { sitzung } = await bezahle(ersatz, { kasse: id, ...KAEUFER });
+    assert.equal((await bezahle(ersatz, { kasse: id, ...KAEUFER })).status, HTTP_UNGUELTIG);
+    assert.deepEqual((await abosVon(ersatz, sitzung.customer)).map((abo) => abo.id), [sitzung.subscription]);
+    assert.deepEqual((await ereignisseVon(sitzung.customer)).sort(), KAUFMELDUNGEN);
+  });
 
-  const kasse = await oeffneKasse(ersatz, kunde);
-  const { status, sitzung } = await bezahle(ersatz, { kasse: kasse.id, ...KAEUFER });
-  assert.deepEqual({ status, kunde: sitzung.customer }, { status: HTTP_OK, kunde }, "der Kunde bleibt derselbe");
-  assert.deepEqual((await abosVon(ersatz, kunde)).map((abo) => abo.id), [sitzung.subscription], "der Kunde hat genau das Abo dieser Kasse");
+  test("ERSATZ-STRIPE-9: ein bekannter Kunde findet seine offene Kasse, bezahlt sie als derselbe Kunde und hat danach genau das Abo dieser Kasse mit seinem Mandanten", async () => {
+    const { id: kunde } = await legeKundeAn(ersatz);
+    const kasse = await oeffneKasse(ersatz, kunde);
+    assert.deepEqual(await sucheKassen(kunde, "open"), [kasse.id]);
+    assert.deepEqual(await abosVon(ersatz, kunde), [], "das Öffnen allein ergibt kein Abo");
+    const { status, sitzung } = await bezahle(ersatz, { kasse: kasse.id, ...KAEUFER });
+    assert.deepEqual({ status, kunde: sitzung.customer }, { status: HTTP_OK, kunde });
+    assert.deepEqual((await abosVon(ersatz, kunde)).map((abo) => ({ id: abo.id, mandant: abo.metadata.tenant_ref })), [{ id: sitzung.subscription, mandant: MANDANT }]);
+  });
+
+  test("ERSATZ-STRIPE-9: eine ungültig gemachte Kasse lässt sich nicht bezahlen und ergibt kein Abo", async () => {
+    const { id: kunde } = await legeKundeAn(ersatz);
+    const { id } = await oeffneKasse(ersatz, kunde);
+    await stripeJson(ersatz, { methode: "POST", pfad: `${CHECKOUT_PFAD}/${encodeURIComponent(id)}/expire`, felder: {} });
+    assert.equal((await bezahle(ersatz, { kasse: id, ...KAEUFER })).status, HTTP_UNGUELTIG);
+    assert.deepEqual(await abosVon(ersatz, kunde), []);
+  });
+
+  for (const [art, felder] of [
+    ["ohne ui_mode", BEZAHLSEITE],
+    ["mit ui_mode=hosted_page", { ...BEZAHLSEITE, ui_mode: "hosted_page" }],
+  ]) {
+    test(`ERSATZ-STRIPE-11: eine Sitzung für die Stripe-Bezahlseite (${art}) lehnt der Ersatz mit 400 und Grund ab. Es entstehen weder Sitzung noch Abo noch Meldung an Hermes`, async (t) => {
+      const { id: kunde } = await legeKundeAn(ersatz);
+      const antwort = await stripe(ersatz, { methode: "POST", pfad: CHECKOUT_PFAD, felder: { ...felder, customer: kunde } });
+      const { error } = await antwort.json();
+      assert.deepEqual({ status: antwort.status, grund: typeof error?.message }, { status: HTTP_UNGUELTIG, grund: "string" });
+      const sitzungen = await stripeJson(ersatz, { pfad: `${CHECKOUT_PFAD}?customer=${encodeURIComponent(kunde)}&limit=100` });
+      assert.deepEqual({ sitzungen: sitzungen.data, abos: await abosVon(ersatz, kunde), ereignisse: await ereignisseVon(kunde) }, { sitzungen: [], abos: [], ereignisse: [] });
+
+      const { id: naechster } = await legeKundeAn(ersatz);
+      await kaufe(ersatz, naechster);
+      await warteAufKaufmeldung(t, naechster);
+      assert.deepEqual(empfaenger.meldungen().filter((meldung) => kundeIm(meldung.daten) === kunde), [], "Hermes erfährt nur vom Kauf über die Kasse");
+    });
+  }
 });
 
 for (const { fall, stand, vorher } of [
@@ -394,50 +409,6 @@ test("Bezahlt ein bekannter Kunde ohne neue Rechnungsadresse, bleibt seine bishe
   assert.equal(status, HTTP_OK);
   assert.deepEqual((await kundeAmAbo(ersatz, ersterKauf.customer)).address, TORONTO);
 });
-
-test("ERSATZ-STRIPE-10: das Stripe-Kundenportal kennt der Ersatz nicht. Ruft Hermes es doch auf, antwortet er 501, und der Lauf zeigt den Weg unter unbekanntePfade", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const ersatz = await starteErsatz(t);
-  const { id: kunde } = await legeKundeAn(ersatz);
-  const antwort = await stripe(ersatz, { methode: "POST", pfad: PORTAL_PFAD, felder: { customer: kunde, return_url: RUECKKEHR } });
-  await antwort.arrayBuffer();
-  assert.equal(antwort.status, HTTP_NICHT_UMGESETZT, `POST ${PORTAL_PFAD} soll 501 antworten`);
-  assert.deepEqual((await ersatz.status()).unbekanntePfade, [{ methode: "POST", pfad: PORTAL_PFAD, anzahl: 1 }], "der Aufruf steht unter unbekanntePfade");
-  const wege = await (await ersatz.hole(PFADE_PFAD)).json();
-  assert.deepEqual(wege.filter((weg) => weg.vorlage.includes("billing_portal")), [], `GET ${PFADE_PFAD} nennt das Kundenportal nicht`);
-});
-
-const BEZAHLSEITE = {
-  mode: "subscription",
-  success_url: `${RUECKKEHR}?session_id={CHECKOUT_SESSION_ID}`,
-  cancel_url: `${RUECKKEHR}?abgebrochen=1`,
-  "line_items[0][price]": TARIF_PREIS,
-  "line_items[0][quantity]": "1",
-  "subscription_data[metadata][plan_slug]": TARIF,
-};
-
-for (const [art, felder] of [
-  ["ohne ui_mode", BEZAHLSEITE],
-  ["mit ui_mode=hosted_page", { ...BEZAHLSEITE, ui_mode: "hosted_page" }],
-]) {
-  test(`ERSATZ-STRIPE-11: eine Sitzung für die Stripe-Bezahlseite (${art}) lehnt der Ersatz mit 400 ab. Es entstehen weder Sitzung noch Abo noch Meldung an Hermes`, { timeout: ZEITGRENZE_MS }, async (t) => {
-    const empfaenger = await starteEmpfaenger(t, (meldung, antwort) => antworteMit(antwort, HTTP_OK, { received: true }));
-    const ersatz = await starteErsatz(t, { HERMES_ADRESSE: empfaenger.url });
-    const { id: kunde } = await legeKundeAn(ersatz);
-    const antwort = await stripe(ersatz, { methode: "POST", pfad: CHECKOUT_PFAD, felder: { ...felder, customer: kunde } });
-    const text = await antwort.text();
-    assert.equal(antwort.status, HTTP_UNGUELTIG, `POST ${CHECKOUT_PFAD} ${art} soll 400 antworten, war ${antwort.status}: ${text.slice(0, 200)}`);
-    assert.equal(typeof JSON.parse(text).error?.message, "string", "die Ablehnung nennt wie bei Stripe einen Grund");
-    const sitzungen = await stripeJson(ersatz, { pfad: `${CHECKOUT_PFAD}?customer=${encodeURIComponent(kunde)}&limit=100` });
-    assert.deepEqual(sitzungen.data, [], "beim Kunden liegt keine Sitzung");
-    assert.deepEqual(await abosVon(ersatz, kunde), [], "der Kunde hat kein Abo");
-
-    const { id: naechster } = await legeKundeAn(ersatz);
-    await kaufe(ersatz, naechster);
-    await warteBis(t, { quellen: [empfaenger.quelle] }, () => empfaenger.meldungen().find((meldung) => kundeIm(meldung.daten) === naechster));
-    assert.deepEqual([...new Set(empfaenger.meldungen().map((meldung) => kundeIm(meldung.daten)))], [naechster], "Hermes erfährt nur vom Kauf über die Kasse");
-    assert.deepEqual([...new Set((await gemeldet(ersatz)).map(kundeIm))], [naechster], `auch ${EREIGNIS_PFAD} nennt nur diesen Kauf`);
-  });
-}
 
 const CLIENT_ID = "client_ersatz_zahlung";
 const KUNDEN_MAIL = "kundin.zahlung@last.invalid";

@@ -1,6 +1,6 @@
 # OpenAI-Plugin-Paket (ChatGPT-Plugin-Verzeichnis)
 
-Stand: 2026-11-17. Quelle aller Feldregeln: https://developers.openai.com/plugins/deploy/submission
+Stand: 2026-12-31. Quelle aller Feldregeln: https://developers.openai.com/plugins/deploy/submission
 (Abschnitt "Automatically provide submission and review information") und
 https://developers.openai.com/plugins/build/plugins (Abschnitt "Configure MCP authentication").
 
@@ -44,5 +44,23 @@ OpenAI-Quelle. Lehnt der Upload `mcp.json` deswegen ab: den Block `extensions` e
 OAuth-Erkennung läuft dann über `/.well-known/oauth-protected-resource` und den 401 mit
 `WWW-Authenticate` (`src/kundenkonto/auth.js`).
 
+`authorizationUrl` und `tokenUrl` stehen in `mcp.json`, weil die Quelle beide für `oauth` verlangt,
+auch wenn der Anbieter sie veröffentlicht. Die Werte kommen aus
+`https://sundartha.authkit.app/.well-known/oauth-authorization-server` (abgerufen
+2026-12-31). Ändert sich die Anmeldeadresse, müssen sie hier mit.
+
 `category` ist `Productivity`; eine Liste der zulässigen Kategorien nennt die Quelle nicht
 ("category title from the dashboard"). Im Dashboard prüfen.
+
+## Verbindungsdaten stehen nach dem ersten Upload fest
+
+Gemessen am 31.12.2026 im Portal: OpenAI übernimmt Anmelde-Adressen und Scopes nur beim ersten
+Upload in den App-Eintrag. Ein neues ZIP ändert im Entwurf nur die Anzeige, „Connect“ nutzt weiter
+die alten Werte. Ändern sie sich vor der ersten Einreichung:
+
+1. Neuen Entwurf hochladen, mit anderem `name` in `plugin.json`. Mit demselben Namen landet das ZIP
+   im alten Entwurf.
+2. Alten Entwurf löschen. OpenAI erlaubt dieselbe MCP-Adresse nur in einer App je Organisation.
+
+`resource`, `baseScopes` und `defaultScopes` müssen in `mcp.json` stehen. Ohne sie fragt OpenAI
+weder `openid` und `email` noch die Zieladresse an, und Hermes weist den Zugang ab.

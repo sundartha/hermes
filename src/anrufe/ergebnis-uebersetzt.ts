@@ -1,6 +1,9 @@
-import { imMandantenArbeit } from "../db/im-mandanten-arbeit.ts";
+import { z } from "zod";
 
-type Texte = Record<string, string>;
+import { imMandantenArbeit, type leseVerbindung } from "../store/eingang.js";
+import type { Texte } from "./uebersetzungs-modell.ts";
+
+type Laeufer = typeof leseVerbindung;
 
 interface UebersetzungOrt {
   tenantId: string;
@@ -8,18 +11,17 @@ interface UebersetzungOrt {
   sprache: string;
 }
 
-export interface UebersetzungAblage {
+interface UebersetzungAblage {
   lesen: (orte: { tenantId: string; callIds: string[]; sprache: string }) => Promise<Map<string, Texte>>;
   ablegen: (ort: UebersetzungOrt, texte: Texte) => Promise<Texte>;
 }
 
-interface Client {
-  query: (sql: string, werte?: unknown[]) => Promise<{ rows: { call_id: string; texte: Texte }[] }>;
+interface Zeile {
+  call_id: string;
+  texte: Texte;
 }
 
-interface Runner {
-  withClient: <T>(arbeit: (client: Client) => Promise<T>) => Promise<T>;
-}
+const ZEILEN: z.ZodType<Zeile[]> = z.array(z.object({ call_id: z.string(), texte: z.record(z.string()) }));
 
 const LESEN_SQL = `SELECT call_id, texte FROM zusammenfassung_uebersetzt
   WHERE call_id = ANY($1::text[]) AND sprache = $2 AND tenant_id = $3 AND texte IS NOT NULL`;
@@ -28,27 +30,20 @@ const ABLEGEN_SQL = `INSERT INTO zusammenfassung_uebersetzt AS alt (call_id, spr
   WHERE alt.tenant_id = EXCLUDED.tenant_id
   RETURNING call_id, texte`;
 
-export function makePostgresErgebnisUebersetzt(runner: Runner): UebersetzungAblage {
+export function macheErgebnisUebersetzt({ lesend, schreibend }: { lesend: Laeufer; schreibend: Laeufer }): UebersetzungAblage {
   return {
     lesen: async ({ tenantId, callIds, sprache }) => {
-      const { rows } = await runner.withClient((client) =>
+      const { rows } = await lesend.withClient((client) =>
         imMandantenArbeit(client, { tenantId }, () => client.query(LESEN_SQL, [callIds, sprache, tenantId])),
       );
-      return new Map(rows.map(({ call_id: callId, texte }) => [callId, texte]));
+      return new Map(ZEILEN.parse(rows).map(({ call_id: callId, texte }) => [callId, texte]));
     },
     ablegen: async ({ tenantId, callId, sprache }, texte) => {
       const werte = [callId, sprache, tenantId, JSON.stringify(texte)];
-      const { rows } = await runner.withClient((client) =>
+      const { rows } = await schreibend.withClient((client) =>
         imMandantenArbeit(client, { tenantId }, () => client.query(ABLEGEN_SQL, werte)),
       );
-      return rows[0]?.texte ?? texte;
+      return ZEILEN.parse(rows)[0]?.texte ?? texte;
     },
-  };
-}
-
-export function macheErgebnisUebersetztFassade(offenes: () => UebersetzungAblage): UebersetzungAblage {
-  return {
-    lesen: (orte) => offenes().lesen(orte),
-    ablegen: (ort, texte) => offenes().ablegen(ort, texte),
   };
 }

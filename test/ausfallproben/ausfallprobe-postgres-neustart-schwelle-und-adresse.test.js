@@ -117,25 +117,34 @@ const ROT_BELEGE = [
   {
     fall: "nach drei 503-Antworten nennt das Rot-Ergebnis Status und Schaden der letzten und die Zahl der Messungen",
     schwelle: { wiederBereitMs: 1500, messTaktMs: 500 },
+    antwort: { status: 503, schaden: "fehler" },
     letzteAntwort: { status: 503, schaden: "fehler" },
+    messungen: 3,
+  },
+  {
+    fall: "antwortet Hermes auf drei Messungen gar nicht, nennt das Rot-Ergebnis eine letzte Antwort ohne Status und die Zahl der Messungen",
+    schwelle: { wiederBereitMs: 1500, messTaktMs: 500 },
+    antwort: { status: null, schaden: null },
+    letzteAntwort: { status: null, schaden: null },
     messungen: 3,
   },
   {
     fall: "ohne eine einzige Messung nennt das Rot-Ergebnis keine Antwort und 0 Messungen",
     schwelle: { wiederBereitMs: 0, messTaktMs: 500 },
+    antwort: { status: 503, schaden: "fehler" },
     letzteAntwort: null,
     messungen: 0,
   },
 ];
 
-for (const { fall, schwelle, letzteAntwort, messungen } of ROT_BELEGE) {
+for (const { fall, schwelle, antwort, letzteAntwort, messungen } of ROT_BELEGE) {
   test(`postgres-neustart: ${fall}`, async () => {
     const u = uhr();
     const kind = { ...LEBT, ausgabe: { text: "kind-ausgabe" } };
     const letzte = {};
     await warteAufWiederkehr(kind, "x", {
       schwelle,
-      messe: async () => ({ status: 503, schaden: "fehler" }),
+      messe: async () => antwort,
       jetzt: u.jetzt,
       pause: u.pause,
       letzte,
@@ -160,22 +169,6 @@ for (const { fall, schwelle, letzteAntwort, messungen } of ROT_BELEGE) {
     });
   });
 }
-
-test("postgres-neustart: ohne Antwort bleibt die letzte Antwort leer und der Status null", async () => {
-  const u = uhr();
-  const letzte = {};
-  await warteAufWiederkehr(LEBT, "x", {
-    schwelle: SCHWELLE,
-    messe: async () => {
-      u.vor(100);
-      return { status: null, schaden: null };
-    },
-    jetzt: u.jetzt,
-    pause: u.pause,
-    letzte,
-  });
-  assert.deepEqual(letzte.antwort, { status: null, schaden: null });
-});
 
 test("postgres-neustart: messeHealthz uebernimmt nur feste Schadenswerte aus dem Koerper", async () => {
   const { createServer } = await import("node:http");

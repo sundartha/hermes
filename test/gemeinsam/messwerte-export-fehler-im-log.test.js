@@ -5,22 +5,14 @@ import { mock, test } from "node:test";
 
 import { OTLP_MESSWERTE_TOKEN as TOKEN } from "./erfundene-geheimnisse.js";
 import { starteTelemetrie } from "../../src/utils/telemetrie.ts";
-import { steuereTestUhr } from "../../src/utils/zeitquelle.ts";
 
 const BENUTZER = "987654";
-const HTTP_NICHT_ANGEMELDET = 401;
-const HTTP_NICHT_GEFUNDEN = 404;
 const HTTP_OK = 200;
 const HTTP_NICHT_VERFUEGBAR = 503;
-const ERNEUT_VERSUCHEN_NACH_EINER_STUNDE_S = "3600";
-const SPERRE_EINE_MINUTE_MS = 60_000;
-const KNAPP_UNTER_EINER_MINUTE_MS = SPERRE_EINE_MINUTE_MS - 1;
-const RESTLICHE_MILLISEKUNDE = 1;
-const EXPORTE_INNERHALB_EINER_MINUTE = 3;
+const EINE_STUNDE_S = "3600";
 const ANTWORTTEXT_DES_EMPFAENGERS = "antwort-des-empfaengers-darf-nicht-ins-log";
-const UNLESBARE_BYTES = "kein-http-sondern-rauschen\r\n\r\n";
-const GROESSTE_ANTWORT_DES_EXPORTERS_BYTES = 4 * 1024 * 1024;
-const UEBERGROSSE_ANTWORT_BYTES = GROESSTE_ANTWORT_DES_EXPORTERS_BYTES + 1;
+const UNLESBARER_TEXT = "kein-http-sondern-rauschen";
+const UEBERGROSSE_ANTWORT_BYTES = 4 * 1024 * 1024 + 1;
 const PRAEFIX = "[telemetrie]";
 const KONSOLEN_KANAELE = ["log", "info", "warn", "error"];
 
@@ -37,62 +29,36 @@ function lauscheAufLoopback(server) {
   });
 }
 
-function startAblehnenderEmpfaenger(status) {
+async function startHttpEmpfaenger({ status = HTTP_OK, kopf = {}, text = "{}" } = {}) {
+  let angekommen = 0;
   const server = http.createServer((req, res) => {
-    req.resume();
-    req.on("end", () => {
-      res.writeHead(status, { "content-type": "text/plain" }).end(ANTWORTTEXT_DES_EMPFAENGERS);
-    });
-  });
-  return lauscheAufLoopback(server);
-}
-
-function startVertroestenderEmpfaenger() {
-  const server = http.createServer((req, res) => {
-    req.resume();
-    req.on("end", () => {
-      res.writeHead(HTTP_NICHT_VERFUEGBAR, { "content-type": "text/plain", "retry-after": ERNEUT_VERSUCHEN_NACH_EINER_STUNDE_S }).end(ANTWORTTEXT_DES_EMPFAENGERS);
-    });
-  });
-  return lauscheAufLoopback(server);
-}
-
-function startAnnehmenderEmpfaenger() {
-  const server = http.createServer((req, res) => {
-    req.resume();
-    req.on("end", () => {
-      res.writeHead(HTTP_OK, { "content-type": "application/json" }).end("{}");
-    });
-  });
-  return lauscheAufLoopback(server);
-}
-
-function startUebergrosserEmpfaenger() {
-  const server = http.createServer((req, res) => {
+    angekommen += 1;
     req.resume();
     req.on("end", () => {
       res.on("error", () => {});
-      res.writeHead(HTTP_OK, { "content-type": "application/json" }).end(Buffer.alloc(UEBERGROSSE_ANTWORT_BYTES, "x"));
+      res.writeHead(status, { "content-type": "application/json", ...kopf }).end(text);
     });
   });
   server.on("clientError", () => {});
-  return lauscheAufLoopback(server);
+  return { ...(await lauscheAufLoopback(server)), angekommen: () => angekommen };
 }
 
 async function startRauschenderEmpfaenger() {
+  let angekommen = 0;
   const verbindungen = new Set();
   const server = net.createServer((verbindung) => {
+    angekommen += 1;
     verbindungen.add(verbindung);
     verbindung.on("close", () => verbindungen.delete(verbindung));
     verbindung.on("error", () => {});
-    verbindung.end(UNLESBARE_BYTES);
+    verbindung.end(`${UNLESBARER_TEXT}\r\n\r\n`);
   });
   const empfaenger = await lauscheAufLoopback(server);
   const stop = () => {
     for (const verbindung of verbindungen) verbindung.destroy();
     return empfaenger.stop();
   };
-  return { ...empfaenger, stop };
+  return { ...empfaenger, stop, angekommen: () => angekommen };
 }
 
 function schneideKonsoleMit(t) {
@@ -103,18 +69,13 @@ function schneideKonsoleMit(t) {
     });
     t.after(() => attrappe.mock.restore());
   }
-  return () => zeilen.filter((zeile) => zeile.includes(PRAEFIX));
-}
-
-function frischeUhr() {
-  steuereTestUhr({ art: "anhalten" });
-  steuereTestUhr({ art: "vorstellen", ms: SPERRE_EINE_MINUTE_MS });
+  return zeilen;
 }
 
 async function mitTelemetrie(t, empfaenger, lauf) {
   t.after(() => empfaenger.stop());
-  const telemetrieZeilen = schneideKonsoleMit(t);
-  frischeUhr();
+  const ausgaben = schneideKonsoleMit(t);
+  const telemetrieZeilen = () => ausgaben.filter((zeile) => zeile.includes(PRAEFIX));
   const telemetrie = await starteTelemetrie({
     url: empfaenger.url,
     benutzer: BENUTZER,
@@ -128,92 +89,46 @@ async function mitTelemetrie(t, empfaenger, lauf) {
     await telemetrie.spuele();
   };
   try {
-    return await lauf({ exportiere, telemetrieZeilen });
+    return await lauf({ exportiere, ausgaben, telemetrieZeilen });
   } finally {
     await telemetrie.stoppe();
   }
 }
 
-function assertOhneGeheimnisse(zeile, empfaenger) {
-  assert.equal(zeile.includes("127.0.0.1"), false, "die Logzeile nennt den Host des Empfaengers nicht");
-  assert.equal(zeile.includes(empfaenger.port), false, "die Logzeile nennt den Port des Empfaengers nicht");
-  assert.equal(zeile.includes(empfaenger.url), false, "die Logzeile nennt die Adresse nicht");
-  assert.equal(zeile.includes(BENUTZER), false, "die Logzeile nennt den Benutzer nicht");
-  assert.equal(zeile.includes(TOKEN), false, "die Logzeile nennt das Token nicht");
-  const anmeldung = Buffer.from(`${BENUTZER}:${TOKEN}`).toString("base64");
-  assert.equal(zeile.includes(anmeldung), false, "die Logzeile nennt den Authorization-Kopf nicht");
-  assert.equal(zeile.includes(ANTWORTTEXT_DES_EMPFAENGERS), false, "die Logzeile nennt den Antworttext des Empfaengers nicht");
-}
+const SCHEITERNDE_EXPORTE = [
+  { lage: "lehnt der Empfänger mit HTTP 401 ab", starte: () => startHttpEmpfaenger({ status: 401, text: ANTWORTTEXT_DES_EMPFAENGERS }), antworttext: ANTWORTTEXT_DES_EMPFAENGERS },
+  { lage: "lehnt der Empfänger mit HTTP 404 ab", starte: () => startHttpEmpfaenger({ status: 404, text: ANTWORTTEXT_DES_EMPFAENGERS }), antworttext: ANTWORTTEXT_DES_EMPFAENGERS },
+  { lage: "antwortet der Empfänger mit unlesbaren Bytes statt HTTP", starte: startRauschenderEmpfaenger, antworttext: UNLESBARER_TEXT },
+  { lage: "ist die Antwort des Empfängers größer als 4 MiB", starte: () => startHttpEmpfaenger({ text: "x".repeat(UEBERGROSSE_ANTWORT_BYTES) }), antworttext: "xxxxxxxx" },
+  {
+    lage: "vertröstet der Empfänger mit HTTP 503 um eine Stunde",
+    starte: () => startHttpEmpfaenger({ status: HTTP_NICHT_VERFUEGBAR, kopf: { "retry-after": EINE_STUNDE_S }, text: ANTWORTTEXT_DES_EMPFAENGERS }),
+    antworttext: ANTWORTTEXT_DES_EMPFAENGERS,
+  },
+];
 
-for (const status of [HTTP_NICHT_ANGEMELDET, HTTP_NICHT_GEFUNDEN]) {
-  test(`Lehnt der Empfaenger einen Export mit HTTP ${status} ab, steht genau eine [telemetrie]-Zeile mit ${status} im Log`, async (t) => {
-    const empfaenger = await startAblehnenderEmpfaenger(status);
-    await mitTelemetrie(t, empfaenger, async ({ exportiere, telemetrieZeilen }) => {
-      await exportiere();
-      const zeilen = telemetrieZeilen();
-      assert.equal(zeilen.length, 1, `ein mit HTTP ${status} abgelehnter Export erzeugt genau eine [telemetrie]-Zeile im Log`);
-      assert.match(zeilen[0], new RegExp(`\\b${status}\\b`), `die Logzeile nennt den Statuscode ${status}`);
-      assertOhneGeheimnisse(zeilen[0], empfaenger);
+for (const { lage, starte, antworttext } of SCHEITERNDE_EXPORTE) {
+  test(`Messwerte: ${lage}, läuft Hermes weiter und verrät im Log weder Adresse noch Zugangsdaten noch Antworttext`, async (t) => {
+    const empfaenger = await starte();
+    await mitTelemetrie(t, empfaenger, async ({ exportiere, ausgaben }) => {
+      await assert.doesNotReject(exportiere());
+      assert.ok(empfaenger.angekommen() >= 1, "Testaufbau: der Export kam beim Empfänger an");
+      const geheim = {
+        Host: "127.0.0.1",
+        Port: empfaenger.port,
+        Benutzer: BENUTZER,
+        Token: TOKEN,
+        "Authorization-Kopf": Buffer.from(`${BENUTZER}:${TOKEN}`).toString("base64"),
+        Antworttext: antworttext,
+      };
+      const verraten = Object.keys(geheim).filter((name) => ausgaben.join("\n").includes(geheim[name]));
+      assert.deepEqual(verraten, [], ausgaben.join("\n").slice(0, 2_000));
     });
   });
 }
 
-test("Antwortet der Empfaenger mit unlesbaren Bytes statt HTTP, nennt die [telemetrie]-Zeile den Fehlercode HPE_ ohne Fehlertext", async (t) => {
-  const empfaenger = await startRauschenderEmpfaenger();
-  await mitTelemetrie(t, empfaenger, async ({ exportiere, telemetrieZeilen }) => {
-    await exportiere();
-    const zeilen = telemetrieZeilen();
-    assert.equal(zeilen.length, 1, "ein Export ohne gueltige HTTP-Antwort erzeugt genau eine [telemetrie]-Zeile im Log");
-    assert.match(zeilen[0], /\bHPE_[A-Z_]+\b/, "die Logzeile nennt den Fehlercode des HTTP-Parsers (HPE_…)");
-    assert.doesNotMatch(zeilen[0], /parse error/i, "die Logzeile nennt den Text der Fehlermeldung nicht");
-    assertOhneGeheimnisse(zeilen[0], empfaenger);
-  });
-});
-
-test("Scheitert der Export an einem Fehler ohne Statuscode und ohne Fehlercode (Antwort ueber 4 MiB), nennt die [telemetrie]-Zeile den Fehlernamen Error ohne Fehlertext", async (t) => {
-  const empfaenger = await startUebergrosserEmpfaenger();
-  await mitTelemetrie(t, empfaenger, async ({ exportiere, telemetrieZeilen }) => {
-    await exportiere();
-    const zeilen = telemetrieZeilen();
-    assert.equal(zeilen.length, 1, "ein Export mit zu grosser Antwort erzeugt genau eine [telemetrie]-Zeile im Log");
-    assert.match(zeilen[0], /\(Error\)/, "ohne Statuscode und ohne Fehlercode nennt die Logzeile den Fehlernamen (Feld name)");
-    assert.doesNotMatch(zeilen[0], /exceeded|size limit/i, "die Logzeile nennt den Text der Fehlermeldung nicht");
-    assertOhneGeheimnisse(zeilen[0], empfaenger);
-  });
-});
-
-test("Vertroestet der Empfaenger den Export mit 503 und Retry-After von einer Stunde, nennt die [telemetrie]-Zeile den Fehlernamen OTLPExporterError ohne Fehlertext", async (t) => {
-  const empfaenger = await startVertroestenderEmpfaenger();
-  await mitTelemetrie(t, empfaenger, async ({ exportiere, telemetrieZeilen }) => {
-    await exportiere();
-    const zeilen = telemetrieZeilen();
-    assert.equal(zeilen.length, 1, "ein aufgegebener Export erzeugt genau eine [telemetrie]-Zeile im Log");
-    assert.match(zeilen[0], /\(OTLPExporterError\)/, "ohne Statuscode und ohne Fehlercode nennt die Logzeile den Fehlernamen OTLPExporterError (Feld name)");
-    assert.doesNotMatch(zeilen[0], /retryable status/i, "die Logzeile nennt den Text der Fehlermeldung nicht");
-    assertOhneGeheimnisse(zeilen[0], empfaenger);
-  });
-});
-
-test("Mehrere gescheiterte Exporte innerhalb einer Minute ergeben eine Zeile, nach 60 Sekunden kommt die naechste", async (t) => {
-  const empfaenger = await startAblehnenderEmpfaenger(HTTP_NICHT_ANGEMELDET);
-  await mitTelemetrie(t, empfaenger, async ({ exportiere, telemetrieZeilen }) => {
-    for (let versuch = 0; versuch < EXPORTE_INNERHALB_EINER_MINUTE; versuch += 1) await exportiere();
-    assert.equal(telemetrieZeilen().length, 1, "drei gescheiterte Exporte ohne vergangene Zeit ergeben nur eine [telemetrie]-Zeile");
-
-    steuereTestUhr({ art: "vorstellen", ms: KNAPP_UNTER_EINER_MINUTE_MS });
-    await exportiere();
-    assert.equal(telemetrieZeilen().length, 1, "59 999 ms nach der letzten Zeile bleibt es bei einer [telemetrie]-Zeile");
-
-    steuereTestUhr({ art: "vorstellen", ms: RESTLICHE_MILLISEKUNDE });
-    await exportiere();
-    const zeilen = telemetrieZeilen();
-    assert.equal(zeilen.length, 2, "60 000 ms nach der letzten Zeile schreibt der naechste gescheiterte Export eine neue [telemetrie]-Zeile");
-    assert.match(zeilen[1], /\b401\b/, "auch die zweite Zeile nennt den Statuscode 401");
-  });
-});
-
 test("Ein gelungener Export schreibt keine [telemetrie]-Zeile", async (t) => {
-  const empfaenger = await startAnnehmenderEmpfaenger();
+  const empfaenger = await startHttpEmpfaenger();
   await mitTelemetrie(t, empfaenger, async ({ exportiere, telemetrieZeilen }) => {
     await exportiere();
     await exportiere();

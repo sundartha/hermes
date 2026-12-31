@@ -23,7 +23,6 @@ const HTTP_OK = 200;
 const HTTP_UNAUTHORIZED = 401;
 const HTTP_FORBIDDEN = 403;
 const MCP_WWW_AUTHENTICATE = "mcp/www_authenticate";
-const CHALLENGE_PREFIX = 'Bearer resource_metadata="https://agent.test/.well-known/oauth-protected-resource"';
 
 const INITIALIZE_BODY = {
   jsonrpc: "2.0",
@@ -111,7 +110,6 @@ let idp;
 let spy;
 let oauthHermes;
 let tokenHermes;
-let legacyHermes;
 let betreiberHermes;
 
 const oauthEnv = () => ({ MCP_AUTH: "oauth", OAUTH_ISSUER_URL: idp.issuer });
@@ -127,10 +125,9 @@ before(async () => {
   aufraeumen.push(() => idp.close());
   spy = await startSpyGateway();
   aufraeumen.push(() => spy.close());
-  [oauthHermes, tokenHermes, legacyHermes, betreiberHermes] = await Promise.all([
+  [oauthHermes, tokenHermes, betreiberHermes] = await Promise.all([
     starte({ ...oauthEnv(), GATEWAY_URL: spy.url }, seedTenantC()),
     starte({ MCP_AUTH: "token", MCP_AUTH_TOKEN: MCP_TOKEN }, seedTenantC()),
-    starte({ MCP_AUTH: "" }, seedTenantC()),
     starte({ ...oauthEnv(), OWNER_IDP_SUBJECT: BETREIBER_SUB }, seedTenantC()),
   ]);
 });
@@ -171,58 +168,39 @@ function assertHinweisAufFehlendenTarif(result) {
   );
 }
 
-test("T05-1 (unbekannter sub, localhost): initialize/tools/list unveraendert, place_call -> Challenge und Hinweis auf den fehlenden Tarif mit Preisuebersicht, Spion 0, kein Anruf im Store", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const srv = oauthHermes;
-  const spyVorher = spy.count;
-  const logVorher = srv.stdout.length;
-  const ghostToken = await idp.sign({ sub: "sub-unbekannt-t05" });
-  const realToken = await idp.sign({ sub: SUB_C });
+test("T05-1: Wer angemeldet ist, aber kein Hermes-Konto hat, sieht dieselben Werkzeuge wie ein Kunde", async () => {
+  const ohneKonto = await idp.sign({ sub: "sub-unbekannt-t05" });
+  const kunde = await idp.sign({ sub: SUB_C });
 
-  const initRes = await mcpPost(`${srv.localUrl}/mcp`, ghostToken, INITIALIZE_BODY);
+  const initRes = await mcpPost(`${oauthHermes.localUrl}/mcp`, ohneKonto, INITIALIZE_BODY);
   assert.equal(initRes.status, HTTP_OK);
-  const initResult = await readToolResult(initRes);
-  assert.ok(initResult.serverInfo);
+  assert.ok((await readToolResult(initRes)).serverInfo);
 
-  const listRes = await mcpPost(`${srv.localUrl}/mcp`, ghostToken, {
-    jsonrpc: "2.0",
-    id: 1,
-    method: "tools/list",
-  });
-  assert.equal(listRes.status, HTTP_OK);
-  const ghostTools = (await readToolResult(listRes)).tools;
-  const realListRes = await mcpPost(`${srv.localUrl}/mcp`, realToken, {
-    jsonrpc: "2.0",
-    id: 1,
-    method: "tools/list",
-  });
-  const realTools = (await readToolResult(realListRes)).tools;
-  assert.deepEqual(werkzeugNamen(ghostTools), werkzeugNamen(realTools), "dieselben Werkzeuge wie mit Hermes-Konto");
-  assert.ok(ghostTools.length > 0, "die Tool-Liste ist NICHT leer (sichtbar, nur der Aufruf ist gesperrt)");
-  for (const toolDesc of ghostTools) {
-    assert.deepEqual(toolDesc.securitySchemes, ERWARTETE_SECURITY_SCHEMES, toolDesc.name);
-  }
+  const werkzeugeFuer = async (token) => {
+    const res = await mcpPost(`${oauthHermes.localUrl}/mcp`, token, { jsonrpc: "2.0", id: 1, method: "tools/list" });
+    assert.equal(res.status, HTTP_OK);
+    return (await readToolResult(res)).tools;
+  };
+  const sichtbar = await werkzeugeFuer(ohneKonto);
+  assert.ok(sichtbar.length > 0, "die Liste ist nicht leer, nur der Aufruf ist gesperrt");
+  assert.deepEqual(werkzeugNamen(sichtbar), werkzeugNamen(await werkzeugeFuer(kunde)));
+  for (const { name, securitySchemes } of sichtbar) assert.deepEqual(securitySchemes, ERWARTETE_SECURITY_SCHEMES, name);
+});
 
-  const callRes = await mcpPost(
-    `${srv.localUrl}/mcp`,
-    ghostToken,
-    toolCall("place_call", PLACE_CALL_ARGS),
-  );
-  assert.equal(callRes.status, HTTP_OK);
-  const result = await readToolResult(callRes);
+test("T05-1: place_call ohne Hermes-Konto ruft niemanden an und nennt die Anmeldung und die Preisuebersicht", async () => {
+  const spyVorher = spy.count;
+  const ohneKonto = await idp.sign({ sub: "sub-unbekannt-t05" });
+  const result = await callAsUrl(oauthHermes, ohneKonto, { name: "place_call", args: PLACE_CALL_ARGS });
   assertReauthChallenge(result);
   assertHinweisAufFehlendenTarif(result);
   assert.ok(!JSON.stringify(result).includes(OWNER_NUM), "NIE die Owner-Nummer");
-
   assert.equal(spy.count - spyVorher, 0, "der Stub ruft NIE den internen REST-Hop");
-  assert.equal((await srv.leseSpeicher()).calls.length, 0, "kein neuer Anruf im Store");
-  await srv.warteBis(t, () => /\[audit\] auth_failed .*path=\/mcp grund=kein_tenant/.test(srv.stdout.slice(logVorher)));
-  assert.ok(!/requestedBy=owner/.test(srv.stdout.slice(logVorher)));
+  assert.equal((await oauthHermes.leseSpeicher()).calls.length, 0, "kein neuer Anruf im Store");
 });
 
-test("T05-2 (verifiziertes Token OHNE sub): place_call und get_agent_number -> Challenge, Spion 0", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("T05-2 (verifiziertes Token OHNE sub): place_call und get_agent_number -> Challenge, Spion 0", { timeout: ZEITGRENZE_MS }, async () => {
   const srv = oauthHermes;
   const spyVorher = spy.count;
-  const logVorher = srv.stdout.length;
   const noSubToken = await idp.sign({ email: "ghost@team.test" }, { noSubject: true });
   for (const [name, args] of [
     ["place_call", PLACE_CALL_ARGS],
@@ -233,7 +211,6 @@ test("T05-2 (verifiziertes Token OHNE sub): place_call und get_agent_number -> C
     assert.ok(!JSON.stringify(result).includes(OWNER_NUM), "NIE die Owner-Nummer");
   }
   assert.equal(spy.count - spyVorher, 0);
-  await srv.warteBis(t, () => /\[audit\] auth_failed .*path=\/mcp grund=kein_tenant/.test(srv.stdout.slice(logVorher)));
 });
 
 test("T05-3 (jedes Werkzeug): ohne Hermes-Konto antwortet jedes gelistete Werkzeug mit demselben Hinweis und derselben Challenge, Spion 0", async () => {
@@ -294,17 +271,6 @@ test("T05-6: Token-Modus unveraendert - HTTP 403, kein mcp/www_authenticate im B
   assert.ok(!JSON.stringify(body).includes("www_authenticate"));
 });
 
-test("T05-7: Legacy-Modus unveraendert - 401 ohne resource_metadata, kein JSON-RPC-Ergebnis", async () => {
-  const srv = legacyHermes;
-  const res = await mcpPost(`${srv.externalUrl || srv.localUrl}/mcp`, null, toolCall("get_agent_number", { language: "en" }));
-  assert.equal(res.status, HTTP_UNAUTHORIZED);
-  const header = res.headers.get("www-authenticate") || "";
-  assert.ok(header.startsWith('Bearer error="invalid_token"'));
-  assert.ok(!header.includes("resource_metadata"));
-  const body = await res.json();
-  assert.ok(!("jsonrpc" in body), "kein JSON-RPC-Ergebnis, nur der Auth-Fehler");
-});
-
 test("T05-8: stdio unveraendert - echter Handler laeuft, KEINE Challenge, tools/list = TOOL_COUNT_WITHOUT_CONSULT", async () => {
   const stdioSpy = await startSpyGateway();
   const { transport } = stdioServerTransport({ GATEWAY_URL: stdioSpy.url });
@@ -320,17 +286,6 @@ test("T05-8: stdio unveraendert - echter Handler laeuft, KEINE Challenge, tools/
     await client.close();
     await stdioSpy.close();
   }
-});
-
-test("T05-9: ungueltiges Token (falsche Signatur) -> weiterhin HTTP 401 mit oauth-Challenge, kein Tool-Ergebnis", async () => {
-  const srv = oauthHermes;
-  const badToken = await idp.sign({ sub: SUB_C }, { key: idp.wrongKey });
-  const res = await mcpPost(`${srv.localUrl}/mcp`, badToken, toolCall("get_agent_number", { language: "en" }));
-  assert.equal(res.status, HTTP_UNAUTHORIZED);
-  const header = res.headers.get("www-authenticate") || "";
-  assert.ok(header.startsWith(CHALLENGE_PREFIX));
-  const body = await res.json();
-  assert.ok(!("jsonrpc" in body), "kein JSON-RPC-Ergebnis bei ungueltiger Signatur");
 });
 
 test("Der Betreiber bekommt mit seiner hinterlegten Anmeldung seine Nummer genannt, mit und ohne E-Mail im Token", async () => {

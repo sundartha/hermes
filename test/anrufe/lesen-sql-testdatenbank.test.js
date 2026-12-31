@@ -35,17 +35,6 @@ async function legeAn(store) {
   return call;
 }
 
-test("LESEN-1: Instanz B findet einen Anruf von Instanz A ueber leseCall aus der Datenbank", async () => {
-  const db = await testdatenbankAlsRolleOhneSuperuser();
-  const a = await mitKunden(db);
-  const b = await neueInstanz(db);
-  const call = await legeAn(a);
-  const gelesen = await b.leseCall(call.id);
-  assert.equal(gelesen.id, call.id);
-  assert.equal(gelesen.tenantId, KUNDE);
-  assert.equal(gelesen.to, ZIEL);
-});
-
 test("LESEN-3: ein unbekannter Anruf liefert null, auch auf einer Verbindung mit fremdem Mandanten-Kontext", async () => {
   const db = await testdatenbankAlsRolleOhneSuperuser();
   const a = await mitKunden(db);

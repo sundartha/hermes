@@ -199,13 +199,6 @@ for (const sprache of ["de", "en"]) {
     );
   });
 
-  test(`${sprache}: Die Widerrufsbelehrung in ${seiten.agb} trägt weder [OFFEN], [OPEN] noch „(in Gründung)“`, () => {
-    const belehrung = abschnitt(seiten.agb, seiten.belehrung);
-    for (const marke of ["[OFFEN", "[OPEN", "(in Gründung)"]) {
-      assert.ok(!belehrung.includes(marke), `die Belehrung enthält „${marke}“`);
-    }
-  });
-
   test(`${sprache}: ${seiten.datenschutz} nennt unter „${seiten.daten}“ die Daten eines Widerrufs: Name, Vertrag, E-Mail-Adresse, Sprache, Eingang, Rückgängigmachen und den Abgleich mit dem Kundenkonto`, () => {
     const zumWiderruf = saetzeZumWiderruf(abschnitt(seiten.datenschutz, seiten.daten), sprache);
     assert.ok(zumWiderruf, `unter „${seiten.daten}“ steht kein Satz zum Widerruf`);

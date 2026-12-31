@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { andereInstanzSchreibtZuerst, lesenDesAnrufs } from "../gemeinsam/datenbank-stoerung.js";
 import { makePgStore, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 const KUNDE = "t_bruecke_kunde";
@@ -42,15 +43,17 @@ async function bridgedAt(db, tenantId, callId) {
   return rows[0].bridged_at === null ? null : new Date(rows[0].bridged_at).toISOString();
 }
 
-test("BRUECKE-1: recordBridgedAt schreibt bridged_at in die Datenbank und ein zweiter Aufruf aendert den Wert nicht", async () => {
+test("BRUECKE-1: hat eine andere Instanz den Beginn der Verbindung gerade gespeichert, ueberschreibt die eigene ihn nicht mit einem spaeteren", async (t) => {
   const db = await testdatenbankAlsRolleOhneSuperuser();
   const a = await mitKunden(db);
   const call = await legeAn(a, KUNDE);
   assert.equal(await bridgedAt(db, KUNDE, call.id), null);
-  await a.recordBridgedAt(call.id, ERSTER);
-  assert.equal(await bridgedAt(db, KUNDE, call.id), ERSTER);
-  (await a.leseCall(call.id)).bridgedAt = null;
+  const andere = await andereInstanzSchreibtZuerst(t, (text) => db.query(text), {
+    ...lesenDesAnrufs(call.id),
+    schreibt: `UPDATE call SET bridged_at = '${ERSTER}' WHERE id = '${call.id}'`,
+  });
   await a.recordBridgedAt(call.id, ZWEITER);
+  await andere.beheben();
   assert.equal(await bridgedAt(db, KUNDE, call.id), ERSTER);
 });
 
@@ -61,6 +64,7 @@ test("BRUECKE-2: die Marke eines Anrufs beruehrt weder einen anderen Anruf noch 
   const zweiter = await legeAn(a, KUNDE);
   const fremder = await legeAn(a, FREMD);
   await a.recordBridgedAt(eigener.id, ERSTER);
+  assert.equal(await bridgedAt(db, KUNDE, eigener.id), ERSTER);
   assert.equal(await bridgedAt(db, KUNDE, zweiter.id), null);
   assert.equal(await bridgedAt(db, FREMD, fremder.id), null);
 });

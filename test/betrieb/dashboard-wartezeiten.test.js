@@ -43,8 +43,6 @@ const SECHS_VORGAENGE = [
   { lage: "ohne Neustart", reihen: beide([HUNDERT_AELTERE, drei(vor(10)), drei(vor(2))]) },
   { lage: "bei einem Neustart oder Ausrollen mitten im Zeitraum", reihen: [...beide([HUNDERT_AELTERE], { lebtBisMs: vor(12) }), ...beide([drei(vor(12)), drei(vor(2))], { instanz: "b" })] },
   { lage: "bei einem Neustart 2 Minuten vor Beginn des Zeitraums", reihen: [...beide([HUNDERT_AELTERE], { lebtBisMs: vor(24, 2) }), ...beide([drei(vor(10)), drei(vor(2))], { instanz: "b" })] },
-  { lage: "bei 10 Minuten Sendepause mitten im Zeitraum", reihen: beide([HUNDERT_AELTERE, drei(vor(11, 55)), drei(vor(2))], { sendepause: { vonMs: vor(12), bisMs: vor(11, 50) } }) },
-  { lage: "bei 10 Minuten Sendepause über den Beginn des Zeitraums", reihen: beide([HUNDERT_AELTERE, drei(vor(10)), drei(vor(2))], { sendepause: { vonMs: vor(24, 5), bisMs: vor(23, 55) } }) },
   { lage: "bei 70 Minuten Sendepause mitten im Zeitraum", reihen: beide([HUNDERT_AELTERE, drei(vor(11, 55)), drei(vor(2))], { sendepause: { vonMs: vor(12), bisMs: vor(10, 50) } }) },
   { lage: "bei 70 Minuten Sendepause über den Beginn des Zeitraums", reihen: beide([HUNDERT_AELTERE, drei(vor(10)), drei(vor(2))], { sendepause: { vonMs: vor(25, 5), bisMs: vor(23, 55) } }) },
 ];

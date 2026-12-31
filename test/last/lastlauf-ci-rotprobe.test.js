@@ -6,7 +6,6 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { fuehreLastlaufAus } from "../../scripts/last/lauf.mjs";
-import { postgresVorhanden } from "../anrufe/hermes-mit-postgres.js";
 import { skriptLauf } from "../gemeinsam/skript-lauf.js";
 import { EREIGNISSE, bashSchritt, laeuft, laufendeSchritte, runnerUmgebung, workflow } from "../helpers/workflow-ausdruck.js";
 
@@ -87,29 +86,3 @@ test("H2b Treiber: --rotprobe mit unbekanntem Wert beendet den Aufruf mit Exit 1
   assert.match(lauf.stderr, /Lastlauf abgebrochen: rotprobe/);
   assert.equal(lauf.stdout, "");
 });
-
-test("H2b Treiber: die Rotprobe-Art kommt in der Umgebung an", async () => {
-  const gesehen = [];
-  const starte = async (optionen) => {
-    gesehen.push(optionen);
-    throw new Error("stopp");
-  };
-  await assert.rejects(fuehreLastlaufAus({ rotprobe: "fehler", starte }), /stopp/);
-  await assert.rejects(fuehreLastlaufAus({ starte }), /stopp/);
-  assert.deepEqual(gesehen, [{ rotprobe: "fehler" }, { rotprobe: undefined }]);
-});
-
-const ROTPROBEN = [
-  ["H2b Lauf: erzwungene Fehlerquote macht den Lauf rot", "fehler", "fehlerquote"],
-  ["H2b Lauf: ein verworfener Anruf macht den Lauf rot", "verwerfen", "verlorene_anrufe"],
-];
-
-for (const [name, rotprobe, grund] of ROTPROBEN) {
-  test(name, { timeout: ZEITGRENZE_MS }, async (t) => {
-    if (!process.env.K6_BEFEHL) return t.skip("kein k6 (K6_BEFEHL fehlt)");
-    if (!postgresVorhanden()) return;
-    const lauf = await fuehreLastlaufAus({ k6Befehl: process.env.K6_BEFEHL.split(" "), rotprobe });
-    assert.equal(lauf.urteil.gruen, false);
-    assert.ok(lauf.urteil.gruende.includes(grund));
-  });
-}

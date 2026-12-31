@@ -4,9 +4,10 @@ import express from "express";
 import { makeReadRoutes } from "../../src/anrufe/routen/api-read.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { makePgTestStore, makePgStore, legeMandantAn, legeTerminAn } from "../pg-helpers.js";
+import { makePgTestStore, makePgStore, legeMandantAn, legeTerminAn, warteBis } from "../pg-helpers.js";
 import { kundeAttrappe } from "../helpers.js";
-import { ohneZuWarten } from "../gemeinsam/speicher-mit-haltestellen.js";
+import { oeffneSpeicherMitHaltestellen } from "../gemeinsam/speicher-mit-haltestellen.js";
+import { sperrAenderungen } from "../gemeinsam/sperr-aenderungen.js";
 import { mitAboGelesen } from "../helpers/abo-gelesen-attrappe.js";
 
 const EIGENTUEMER = "owner";
@@ -35,27 +36,28 @@ test("Instanz B liest den Termin von Instanz A ohne Neustart", async () => {
   assert.deepEqual(gelesen, [{ id: angelegt.id, title: "T-A", start: MORGEN, end: MORGEN_ENDE }]);
 });
 
-test("Haengt das Anlegen eines Anrufs in der Datenbank, liest der Kunde seinen Kalender trotzdem sofort", ZEITGRENZE, async () => {
-  const { db } = await makePgTestStore();
-  const anlegen = { angekommen: Promise.withResolvers(), weiter: Promise.withResolvers() };
-  const abfrage = async (text, werte) => {
-    if (/INSERT\s+INTO\s+call\b/i.test(text)) {
-      anlegen.angekommen.resolve();
-      await anlegen.weiter.promise;
-    }
-    return db.query(text, werte);
-  };
-  const store = makePgStore({ withClient: (arbeit) => arbeit({ query: abfrage, exec: (sql) => db.exec(sql) }) });
-  await store.init();
-  await legeTerminAn(db, termin(EIGENTUEMER, "T-A", FRUEH));
+test("Haengt das Anlegen eines Anrufs in der Datenbank, liest der Kunde seinen Kalender trotzdem sofort", ZEITGRENZE, async (t) => {
+  const umgebung = await oeffneSpeicherMitHaltestellen(t);
+  if (!umgebung) return;
+  const { store, db, sql } = umgebung;
+  await legeTerminAn({ query: sql }, termin(EIGENTUEMER, "T-A", FRUEH));
+  const sperren = await sperrAenderungen(t, db.adresse);
+  const andereArbeit = await db.verbinden();
+  await andereArbeit.query("BEGIN");
+  await andereArbeit.query("LOCK TABLE call IN SHARE ROW EXCLUSIVE MODE");
   const call = store.createCall({ direction: "outbound", from: "+49", to: "+4915112345678", tenantId: EIGENTUEMER });
-  const haengend = store.persistCall(call.id);
+  let anlegenHaengt = true;
+  const beendet = () => {
+    anlegenHaengt = false;
+  };
+  const haengend = store.persistCall(call.id).then(beendet, beendet);
   try {
-    await ohneZuWarten(anlegen.angekommen.promise, "Testaufbau: das Anlegen des Anrufs kam nicht bei der Datenbank an");
-    const gelesen = await ohneZuWarten(store.getCalendar(EIGENTUEMER), "Der Kalender wartet auf das haengende Anlegen eines Anrufs");
+    await warteBis(t, { quellen: [sperren] }, async () => (await sperren.lesen()).sitzungen.some(({ wartet }) => wartet));
+    const gelesen = await store.getCalendar(EIGENTUEMER).catch((fehler) => assert.fail(`Der Kalender wartet auf das haengende Anlegen eines Anrufs: ${fehler.message}`));
+    assert.equal(anlegenHaengt, true, "Der Kalender kam erst, als das haengende Anlegen eines Anrufs beendet war");
     assert.ok(gelesen.some((ev) => ev.title === "T-A"));
   } finally {
-    anlegen.weiter.resolve();
+    await andereArbeit.query("ROLLBACK");
     await haengend;
   }
 });
@@ -84,33 +86,10 @@ test("Ein Mandant liest keinen Termin eines anderen Mandanten", async () => {
   );
 });
 
-test("Ein Fehler der Kalendertabelle wirft und wird gemeldet", async () => {
-  const { runner } = await makePgTestStore();
-  const meldungen = [];
-  const original = console.error;
-  console.error = (...teile) => meldungen.push(teile.join(" "));
-  const defekt = {
-    withClient: (arbeit) =>
-      runner.withClient((client) =>
-        arbeit({
-          ...client,
-          query: (text, parameter) =>
-            text.includes("calendar_event")
-              ? Promise.reject(new Error("Tabelle weg"))
-              : client.query(text, parameter),
-        }),
-      ),
-  };
-  const store = makePgStore(defekt);
-  try {
-    await assert.rejects(() => store.getCalendar(EIGENTUEMER), /Tabelle weg/);
-  } finally {
-    console.error = original;
-  }
-  assert.equal(
-    meldungen.filter((text) => text.includes("[pg] kalender fehlgeschlagen: Tabelle weg")).length,
-    1,
-  );
+test("Kann die Datenbank den Kalender nicht lesen, scheitert die Abfrage, statt dem Kunden einen leeren Kalender zu zeigen", async () => {
+  const { store, db } = await makePgTestStore();
+  await db.query("ALTER TABLE calendar_event RENAME TO calendar_event_weg");
+  await assert.rejects(() => store.getCalendar(EIGENTUEMER), /calendar_event/);
 });
 
 const JETZT = "2030-03-01T12:00:00.000Z";

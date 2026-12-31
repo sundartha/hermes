@@ -9,14 +9,14 @@ const HTTP_UNGUELTIG = 400;
 const HTTP_SERVERFEHLER = 500;
 const ARTEN = [undefined, ...ALLE_ARTEN];
 
-async function abbruchVorDerLast(t, { art, fall, staging }) {
+async function abbruchVorDerLast(t, { art, fall }) {
   const ersatz = baueErsatz({ vorher: VOM_LETZTEN_LAUF, ...fall });
-  const { meldung, k6, render } = await starteLauf(t, { art, ersatz: ersatz.abfrage, staging });
+  const { meldung, k6, render } = await starteLauf(t, { art, ersatz: ersatz.abfrage });
   assert.deepEqual(k6, [], "k6 startet nicht, es entsteht kein Kunde und kein Anruf");
   assert.deepEqual(render, [], "Staging wird nicht neu gestartet");
   assert.match(meldung, /^Staging-Lastlauf abgebrochen: [^\n]+$/);
   assert.ok(!meldung.includes(ERSATZ_ZUGANG_TESTWERT), "die Meldung verraet den Zugang des Ersatzes nicht");
-  return { meldung, ersatz };
+  return { meldung };
 }
 
 for (const art of ARTEN) {
@@ -88,10 +88,4 @@ test("Lastlauf: ist der Ersatz-Server beim Setzen nicht erreichbar, endet der La
   };
   const { meldung } = await abbruchVorDerLast(t, { fall: { setzen } });
   assert.match(meldung, /abgebrochen: ersatz_nicht_erreichbar/);
-});
-
-test("SG-30 Lastlauf: meldet Staging echte Telefonie, veraendert der Lauf am Ersatz-Server nichts", async (t) => {
-  const { meldung, ersatz } = await abbruchVorDerLast(t, { staging: { anrufe: "echt" } });
-  assert.match(meldung, /anrufe_nicht_belegt_ohne_echte_telefonie/);
-  assert.deepEqual(ersatz.werte(), VOM_LETZTEN_LAUF);
 });

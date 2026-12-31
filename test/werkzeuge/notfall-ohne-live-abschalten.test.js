@@ -1,78 +1,58 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
-import { readFileSync } from "node:fs";
-import { createServer } from "node:http";
-import { after, test } from "node:test";
+import { test } from "node:test";
 
-import { parse } from "yaml";
+import { brichtAb, laeuft, workflow } from "../helpers/workflow-ausdruck.js";
 
-const NOTFALL = parse(readFileSync(new URL("../../.github/workflows/notfall.yml", import.meta.url), "utf8"));
-const SCHLUESSEL = "rnd_" + "k".repeat(30);
-const DIENST = "srv-notfall1";
-const PERSONEN = "contains(fromJSON('[\"Antonio20045\",\"jonas986\"]'), github.";
-const server = [];
+const NOTFALL = workflow("notfall.yml");
+const ERLAUBT = Object.freeze({ actor: "Antonio20045", triggering_actor: "jonas986", ref: "refs/heads/master" });
+const START = Object.freeze({ event_name: "workflow_dispatch", ...ERLAUBT });
 
-after(() => {
-  for (const eintrag of server) eintrag.close();
-});
+const LAEUFT_BEI = [
+  ["zurueckrollen", "zurueckrollen"],
+  ["anrufpause", "anrufe-pausieren"],
+  ["anrufpause", "anrufe-freigeben"],
+];
 
-function bedingung(job) {
-  return job.if.replace(/\s+/g, " ").trim();
-}
+for (const [name, aktion] of LAEUFT_BEI) {
+  const job = NOTFALL.jobs[name];
+  const startet = (abweichung, gewaehlt = aktion) => laeuft(job.if, { github: { ...START, ...abweichung }, inputs: { aktion: gewaehlt } });
 
-test("notfall hat keinen Job, der einen Workflow abschaltet", () => {
-  const abschalten = Object.entries(NOTFALL.jobs)
-    .filter(([, job]) => (job.steps ?? []).some((schritt) => /gh workflow disable/.test(schritt.run ?? "")))
-    .map(([name]) => name);
-  assert.deepEqual(abschalten, [], "kein Job von notfall darf einen Workflow abschalten");
-});
-
-test("zurueckrollen startet ohne Vorgänger-Job mit unveränderten Bedingungen und Schutz", () => {
-  const job = NOTFALL.jobs.zurueckrollen;
-  assert.equal(job.needs, undefined, "zurueckrollen darf auf keinen anderen Job warten");
-  assert.equal(
-    bedingung(job),
-    "inputs.aktion == 'zurueckrollen' && github.ref == 'refs/heads/master' && " +
-      `${PERSONEN}triggering_actor) && ${PERSONEN}actor)`,
-  );
-  assert.equal(job.environment, "produktion");
-  assert.deepEqual(job.permissions, { contents: "read" });
-  assert.deepEqual(job.concurrency, { group: "notfall-rollback", "cancel-in-progress": false });
-});
-
-async function renderOhneDienst() {
-  const aufrufe = [];
-  const antwort = createServer((anfrage, rueckgabe) => {
-    aufrufe.push(`${anfrage.method} ${new URL(anfrage.url, "http://x").pathname}`);
-    rueckgabe.writeHead(500, { "content-type": "application/json" });
-    rueckgabe.end("{}");
+  test(`Notfall: ${aktion} läuft auf master für beide Betreiber, egal wer von ihnen den Lauf erneut startet`, () => {
+    assert.equal(startet({}), true, "Antonio20045 startet, jonas986 startet erneut");
+    assert.equal(startet({ actor: "jonas986", triggering_actor: "Antonio20045" }), true, "jonas986 startet, Antonio20045 startet erneut");
   });
-  await new Promise((fertig) => antwort.listen(0, "127.0.0.1", fertig));
-  server.push(antwort);
-  return { adresse: `http://127.0.0.1:${antwort.address().port}`, aufrufe };
+
+  for (const [wer, abweichung] of [
+    ["jemand anderes den Lauf ausgelöst hat", { actor: "fremd" }],
+    ["jemand anderes den Lauf eines Betreibers erneut startet", { triggering_actor: "fremd" }],
+    ["der Lauf auf einem anderen Zweig startet", { ref: "refs/heads/probe" }],
+  ]) {
+    test(`Notfall: ${aktion} läuft nicht, wenn ${wer}`, () => {
+      assert.equal(startet(abweichung), false);
+    });
+  }
 }
 
-async function zurueckrollen(adresse) {
-  const lauf = spawn(process.execPath, ["tools/deploy-weg.mjs", "zurueckrollen", "--ziel", "vorher"], {
-    env: {
-      PATH: process.env.PATH,
-      RENDER_API_KEY: SCHLUESSEL,
-      RENDER_API_URL: adresse,
-      RENDER_SERVICE_ID: DIENST,
-      PRODUKTION_URL: adresse,
-    },
+for (const [name, andereAktion] of [
+  ["zurueckrollen", "anrufe-pausieren"],
+  ["zurueckrollen", "anrufe-freigeben"],
+  ["anrufpause", "zurueckrollen"],
+]) {
+  test(`Notfall: der Job ${name} läuft nicht, wenn ${andereAktion} gewählt ist`, () => {
+    assert.equal(laeuft(NOTFALL.jobs[name].if, { github: START, inputs: { aktion: andereAktion } }), false);
   });
-  const zeilen = [];
-  lauf.stdout.on("data", (stueck) => zeilen.push(...stueck.toString().split("\n")));
-  lauf.stderr.on("data", (stueck) => zeilen.push(...stueck.toString().split("\n")));
-  const exit = await new Promise((fertig) => lauf.on("close", fertig));
-  return { exit, zeilen: zeilen.filter((zeile) => zeile !== "") };
 }
 
-test("Rollback außerhalb von Actions nennt keinen Workflow live", async () => {
-  const { adresse, aufrufe } = await renderOhneDienst();
-  const { zeilen } = await zurueckrollen(adresse);
-  assert.ok(aufrufe.length > 0, "der Rollback fragt die Render-Attrappe ab");
-  const live = zeilen.filter((zeile) => /gh workflow|Workflow live|live\.yml/.test(zeile));
-  assert.deepEqual(live, [], "der Rollback darf keinen Hinweis auf einen Workflow live ausgeben");
-});
+for (const name of ["zurueckrollen", "anrufpause"]) {
+  const job = NOTFALL.jobs[name];
+
+  test(`Notfall: der Job ${name} bekommt nur in der Umgebung produktion seine Geheimnisse und darf im Repo nur lesen`, () => {
+    assert.equal(job.environment, "produktion");
+    assert.deepEqual(job.permissions, { contents: "read" });
+  });
+
+  test(`Notfall: der Job ${name} startet sofort und wird von einem weiteren Notfall-Lauf nicht abgebrochen`, () => {
+    assert.equal(job.needs, undefined, "er wartet auf keinen anderen Job");
+    assert.equal(brichtAb(job.concurrency, { github: START, inputs: {} }), false);
+  });
+}

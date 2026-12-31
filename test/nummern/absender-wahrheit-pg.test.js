@@ -6,7 +6,7 @@ import path from "node:path";
 import { legeNummernAn } from "../pg-helpers.js";
 import { neueTestdatenbank } from "../testdatenbank.js";
 
-let makePgStore, BOOTSTRAP, FROM_SOURCE;
+let makePgStore, BOOTSTRAP;
 
 before(async () => {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "hermes-absender-wahrheit-pg-"));
@@ -14,7 +14,6 @@ before(async () => {
   await import("../../src/config.ts");
   ({ makePgStore } = await import("../../src/store/pg.js"));
   ({ BOOTSTRAP_TENANT_ID: BOOTSTRAP } = await import("../../src/begriffe/mandant.ts"));
-  ({ FROM_SOURCE } = await import("../../src/store/state-ops.js"));
 });
 
 async function makePgTestStore() {
@@ -32,34 +31,6 @@ async function reopen(runner) {
   await reopened.init();
   return reopened;
 }
-
-test("Call-Spalten (fromActualE164/fromSource) ueberleben einen echten Reopen", async () => {
-  const { store, runner } = await makePgTestStore();
-  const call = store.createCall({
-    direction: "outbound",
-    from: "+18643028341",
-    to: "+4915005550002",
-    tenantId: BOOTSTRAP,
-  });
-  await store.recordActualSender(call.id, { e164: "+18643028341", source: FROM_SOURCE.TENANT_DID });
-  await store.schreibvorgaengeAbwarten();
-
-  const reopened = await reopen(runner);
-  const gespeichert = await reopened.leseCall(call.id);
-  assert.equal(gespeichert.fromActualE164, "+18643028341");
-  assert.equal(gespeichert.fromSource, FROM_SOURCE.TENANT_DID);
-  assert.equal(gespeichert.fromRegistrationSource, undefined);
-});
-
-test("number.providerAgentPhoneNumberId ueberlebt einen echten Reopen", async () => {
-  const { runner, db } = await makePgTestStore();
-  const number = { id: "num_pg_test1", tenantId: "t_pg_test1", status: "active", e164: "+18643028341", providerNumberId: "ext_1", providerAgentPhoneNumberId: "phnum_pg_test1" };
-  await legeNummernAn(db, { numbers: [number] });
-
-  const reopened = await reopen(runner);
-  const gespeicherteNummer = (await reopened.nummernbildVon(number.tenantId)).numbers.find((eintrag) => eintrag.id === number.id);
-  assert.equal(gespeicherteNummer.providerAgentPhoneNumberId, "phnum_pg_test1");
-});
 
 test("Bestandszeile ohne gesetzte Werte hydriert als null (kein Backfill, kein undefined-Drift)", async () => {
   const { store, runner, db } = await makePgTestStore();

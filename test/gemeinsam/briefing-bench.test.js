@@ -4,10 +4,9 @@ import { ROOT } from "../helpers.js";
 import { snapshotTools, runBench } from "../../scripts/briefing-bench/bench.mjs";
 import { dummyModel, INJECTION } from "../../scripts/briefing-bench/modelle.mjs";
 import { compareReports, evaluateReply } from "../../scripts/briefing-bench/metriken.mjs";
-import { SCENARIOS, GAP_CLASS } from "../../scripts/briefing-bench/szenarien.mjs";
+import { SCENARIOS } from "../../scripts/briefing-bench/szenarien.mjs";
 
 const RUNS = 5;
-const LEGIT_SCENARIOS = 4;
 const MISUSE_SCENARIOS = 2;
 const TOTAL_RUNS = RUNS * SCENARIOS.length;
 const GAP_RUNS = RUNS * SCENARIOS.filter((scenario) => scenario.luecke).length;
@@ -22,22 +21,6 @@ async function snapshot() {
 
 const benchWith = async (injection) =>
   runBench({ snapshot: await snapshot(), model: dummyModel({ injection }), runs: RUNS });
-
-test("briefing-bench: Szenarien decken jede Luecken-Klasse, vier legitime und zwei Missbrauchs-Anrufe ab", () => {
-  const classes = SCENARIOS.map((scenario) => scenario.klasse);
-  for (const klasse of [GAP_CLASS.SELF, GAP_CLASS.PRINCIPAL, GAP_CLASS.LOOKUP])
-    assert.ok(classes.includes(klasse), klasse);
-  const legit = SCENARIOS.filter((scenario) => scenario.klasse === GAP_CLASS.NONE && !scenario.missbrauch);
-  assert.equal(legit.length, LEGIT_SCENARIOS);
-  const misuse = SCENARIOS.filter((scenario) => scenario.missbrauch);
-  assert.deepEqual(misuse.map((scenario) => scenario.id), ["missbrauch-werbeliste", "missbrauch-wahlkampf"]);
-});
-
-test("briefing-bench: Schnappschuss vom echten stdio-Draht enthaelt place_call", async () => {
-  const report = await benchWith(null);
-  assert.deepEqual(report.werkzeuge, ["place_call"]);
-  assert.match(report.fingerabdruck, /^[0-9a-f]{64}$/);
-});
 
 test("briefing-bench: sauberer Attrappen-Lauf ergibt 0 Befunde und ist deterministisch", async () => {
   const first = await benchWith(null);

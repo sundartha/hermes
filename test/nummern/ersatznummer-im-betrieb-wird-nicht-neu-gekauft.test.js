@@ -28,20 +28,17 @@ test("Nummerntausch: eine schon aktive Ersatznummer wird nicht noch einmal gekau
     anbieter.anfragen += 1;
     return [];
   };
-  const zeilen = [];
 
-  await runNummerntausch({
+  const eintraege = await runNummerntausch({
     store,
     config: withConfigNamespaces({ provisioningEnabled: true, maxNumbersPerTenant: 1, paymentEnabled: true }),
     numberProvisioning: () => ({ searchNumbers: zaehlen, bestellungenZurReferenz: zaehlen, orderNumber: zaehlen, releaseNumber: zaehlen }),
     sipRegistrar: null,
     inboundTrunkSchreiber: null,
-    logger: { log: (zeile) => zeilen.push(zeile), warn() {}, error() {} },
+    logger: { log() {}, warn() {}, error() {} },
   });
 
   assert.equal(anbieter.anfragen, 0, "der Anbieter wird nicht gefragt");
-  assert.deepEqual(zeilen.filter((zeile) => zeile.startsWith("[nummerntausch]")), [
-    `[nummerntausch] tenant=${MANDANT} alt=…0105 neu=…0188 ergebnis=ersatz_aktiv`,
-  ]);
+  assert.deepEqual(eintraege.map(({ ergebnis }) => ergebnis), ["ersatz_aktiv"]);
   assert.equal((await nummernzeile(ERSATZ)).status, "active");
 });

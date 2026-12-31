@@ -8,11 +8,14 @@ import { kontingentFuerTarif } from "../../src/billing/eingang.ts";
 import { kontingentAus } from "../helpers/freie-minuten.js";
 
 const blueprint = parse(readFileSync(new URL("../../render.yaml", import.meta.url), "utf8"));
-const gateway = blueprint.services.find((dienst) => dienst.type === "web" && dienst.runtime !== "static");
+const webDienste = blueprint.services.filter((dienst) => dienst.type === "web" && dienst.runtime !== "static");
+const [gateway] = webDienste;
 
-test("render.yaml beschreibt den bestehenden Gateway-Dienst Hermes: Render ordnet nach Namen zu, ein anderer Name legt einen zweiten Dienst an", () => {
-  const { name, plan, startCommand } = gateway;
-  assert.deepEqual({ name, plan, startCommand }, { name: "Hermes", plan: "0.5c-512mb", startCommand: "npm run start" });
+test("render.yaml beschreibt als einzigen Web-Dienst den bestehenden Gateway-Dienst Hermes mit bezahltem Plan: Render ordnet nach Namen zu, ein anderer Name legt einen zweiten Dienst an", () => {
+  assert.deepEqual(
+    webDienste.map(({ name, plan, startCommand }) => ({ name, plan, startCommand })),
+    [{ name: "Hermes", plan: "0.5c-512mb", startCommand: "npm run start" }],
+  );
 });
 
 test("render.yaml: jedes Ausrollen der Produktion uebertraegt vor dem Start des neuen Codes die Agent-Datei an ElevenLabs", () => {

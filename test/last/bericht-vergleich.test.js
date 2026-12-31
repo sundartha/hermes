@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { SCHWELLEN_PROZENT, baueBericht } from "../../scripts/last/bericht.mjs";
+import { baueBericht } from "../../scripts/last/bericht.mjs";
 import { baueErgebnis } from "../../scripts/last/ergebnis.js";
 import { FEHLT, GRUND, VERLORENE_ANRUFE, ersterSatz, laeufe, nenntZahl, zeigt, zeile } from "./bericht-welt.js";
 
@@ -78,13 +78,6 @@ test("Genau 3 % mehr Anweisungen sind trotz Rundungsrest noch kein Unterschied",
   assert.equal(zeile(bericht, "anweisungen").urteil, "kein Unterschied");
 });
 
-test("Übergebene Schwellen gelten statt der Startwerte", () => {
-  const mitSchwelle = (anweisungen) =>
-    vergleiche({ anweisungen: BASIS }, { anweisungen: alle(1.05) }, { schwellen: { ...SCHWELLEN_PROZENT, anweisungen } }).urteil;
-  assert.equal(mitSchwelle(6), "kein Unterschied");
-  assert.equal(mitSchwelle(4), "schlechter");
-});
-
 test("Ein Wert, der von 0 aus steigt, liegt über jeder Schwelle und gilt als größter Unterschied", () => {
   const bericht = vergleiche({ anweisungen: BASIS, serverCpuMs: [0, 0, 0] }, { anweisungen: alle(1.5), serverCpuMs: [1, 1, 1] });
   zeigt(zeile(bericht, "serverCpuMs"), { vorher: 0, nachher: 1, unterschiedProzent: null, urteil: "schlechter" });
@@ -131,24 +124,6 @@ const VOLL = {
   serverCpuMs: BASIS,
   anweisungen: BASIS,
 };
-
-test("Die Zeilen stehen in fester Reihenfolge, je Route Durchschnitt und direkt danach p95", () => {
-  const { zeilen } = vergleiche(VOLL, VOLL);
-  assert.deepEqual(zeilen.map(({ kennzahl, route }) => (route === undefined ? kennzahl : `${route} ${kennzahl}`)), [
-    "fehler",
-    "verloreneAnrufe",
-    "abgelehnt",
-    "anweisungen",
-    "serverCpuMs",
-    "datenbankCpuMs",
-    "datenbankZeitMs",
-    "serverSpeicherHoechstMb",
-    "route_b mittelMs",
-    "route_b istMs",
-    "route_a mittelMs",
-    "route_a istMs",
-  ]);
-});
 
 test("Im Markdown stehen die Kennzahlen in derselben Reihenfolge untereinander", () => {
   const zeilen = vergleiche(VOLL, VOLL).markdown.split("\n").filter((text) => text.startsWith("|"));

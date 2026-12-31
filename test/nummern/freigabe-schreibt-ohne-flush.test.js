@@ -63,18 +63,17 @@ const registrierer = {
 };
 
 async function tausche(gegenstelle) {
-  const zeilen = [];
   const eintraege = [];
-  await runNummerntausch({
+  const getauscht = await runNummerntausch({
     store,
     config,
     numberProvisioning: () => gegenstelle,
     sipRegistrar: registrierer,
     inboundTrunkSchreiber: null,
     audit: { record: async (eintrag) => eintraege.push(eintrag) },
-    logger: { log: (zeile) => zeilen.push(zeile), warn() {}, error() {} },
+    logger: { log() {}, warn() {}, error() {} },
   });
-  return { ergebnis: zeilen.find((zeile) => zeile.startsWith("[nummerntausch]")), eintraege };
+  return { ergebnisse: getauscht.map(({ ergebnis }) => ergebnis), eintraege };
 }
 
 const alteNummerInDatenbank = (tenantId) =>
@@ -91,10 +90,10 @@ test("K13: nach dem Nummerntausch steht die freigegebene Nummer mit geleerter Re
   const tenantId = await mandantMitDeutscherNummer();
   const gegenstelle = anbieter();
 
-  const { ergebnis } = await tausche(gegenstelle);
+  const { ergebnisse } = await tausche(gegenstelle);
   await store.schreibvorgaengeAbwarten();
 
-  assert.match(ergebnis, /ergebnis=getauscht$/);
+  assert.deepEqual(ergebnisse, ["getauscht"]);
   assert.deepEqual(gegenstelle.freigaben, [`pnum_alt_${zaehler}`]);
   assert.deepEqual(await alteNummerInDatenbank(tenantId), { status: "released", provider_agent_phone_number_id: null });
 });
@@ -109,9 +108,9 @@ test("K14: scheitert das Schreiben nach der Loeschung beim Anbieter, steht ein A
       FOR EACH ROW WHEN (NEW.tenant_id = '${tenantId}' AND NEW.status = 'released') EXECUTE FUNCTION test_freigabe_gesperrt();`);
   const gegenstelle = anbieter();
 
-  const { ergebnis, eintraege } = await tausche(gegenstelle);
+  const { ergebnisse, eintraege } = await tausche(gegenstelle);
 
-  assert.match(ergebnis, /ergebnis=freigabe_fehlgeschlagen$/);
+  assert.deepEqual(ergebnisse, ["freigabe_fehlgeschlagen"]);
   assert.deepEqual(gegenstelle.freigaben, [`pnum_alt_${zaehler}`]);
   assert.deepEqual(
     eintraege.map(({ action, detail }) => [action, detail]),

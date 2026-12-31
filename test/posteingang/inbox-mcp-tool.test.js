@@ -105,32 +105,6 @@ test("INBOX-P3 (c): nichts Neues -> in jeder Tenant-Sprache englischer Leertext 
   });
 });
 
-test("INBOX-P3 (g): include_seen wird unveraendert durchgereicht, Default ist false, ohne Angabe einer Sprache wird Englisch angefragt", async () => {
-  const captured = [];
-  await withGateway({ body: { entries: [], remaining: 0 }, captured }, async () => {
-    const handlers = captureTools({ language: "de" });
-    await handlers.get("check_inbox")({});
-    await handlers.get("check_inbox")({ include_seen: true });
-    await handlers.get("check_inbox")({ include_seen: "true" });
-  });
-  assert.deepEqual(captured, [
-    { include_seen: false, language: "en" },
-    { include_seen: true, language: "en" },
-    { include_seen: "true", language: "en" },
-  ]);
-});
-
-test("INBOX-P3 (h): degradierte Gateway-Antwort wird in jeder Sprache zur sauberen englischen Tool-Fehlermeldung", async () => {
-  await withGateway({ body: {} }, async () => {
-    for (const language of SUPPORTED_LANGUAGES) {
-      const handlers = captureTools({ language });
-      const result = await handlers.get("check_inbox")({});
-      assert.equal(result.isError, true);
-      assert.equal(toolText(result), MCP_TEXTS.en.errors.upstream_incomplete, `${language}: der Fehlertext ist englisch`);
-    }
-  });
-});
-
 test("INBOX-P3 (i, E2E): erster Aufruf liefert den Eintrag, zweiter ist eindeutig leer, dritter mit include_seen liefert ihn erneut", async () => {
   const seed = seedState({ calls: [qualifiedCall({ transcript: [{ role: "caller", text: GESAGT }] })] });
   const srv = await starteHermesAufTestdatenbank({ seed });

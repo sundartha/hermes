@@ -4,7 +4,6 @@ import { qualifiesAsInboxEntry } from "../../src/posteingang/inbox-entry.ts";
 import { seedCall } from "../helpers.js";
 
 const AT = "2026-01-01T00:00:00Z";
-const ERWARTETE_FALLZAHL = 20;
 const caller = (text) => ({ role: "caller", text, at: AT });
 const agent = (text) => ({ role: "agent", text, at: AT });
 const GREETING = agent("Hallo, hier ist der KI-Assistent von Jonas Beispiel.");
@@ -14,65 +13,47 @@ const OFF = { allowSummaries: false };
 const inbound = (over = {}) =>
   seedCall({ direction: "inbound", from: "+4915112345678", to: "+15005550006", status: "completed", ...over });
 
-const CASES = [
-  ["Anrufer legt nach 1 s auf (nur Agent-Begruessung)", inbound({ transcript: [GREETING] }), ON, false],
-  ["Rauschen/Echo (caller '.')", inbound({ transcript: [GREETING, caller(".")] }), ON, false],
-  ["einzelnes Fuellwort (caller 'aeh')", inbound({ transcript: [GREETING, caller("aeh")] }), ON, false],
-  ["einzelnes 'ok' (2 Zeichen, 1 Turn)", inbound({ transcript: [GREETING, caller("ok")] }), ON, false],
-  ["zwei kurze echte Turns", inbound({ transcript: [GREETING, caller("Ja."), caller("Donnerstag.")] }), ON, true],
-  ["ein langer Satz, dann auflegen", inbound({ transcript: [GREETING, caller("Ich wollte fragen, ob Sie Donnerstag Zeit haben")] }), ON, true],
-  ["technischer Abbruch (failed) mit Inhalt", inbound({ status: "failed", transcript: [GREETING, caller("Ich wollte fragen, ob Sie Donnerstag Zeit haben")] }), ON, false],
-  ["cancelled mit Inhalt", inbound({ status: "cancelled", transcript: [GREETING, caller("Ich wollte fragen, ob Sie Donnerstag Zeit haben")] }), ON, false],
-  ["outbound mit Inhalt", inbound({ direction: "outbound", transcript: [GREETING, caller("Ich wollte fragen, ob Sie Donnerstag Zeit haben")] }), ON, false],
-  ["echtes Gespraech, Summaries abgeschaltet", inbound({ transcript: [GREETING, caller("Ja."), caller("Donnerstag.")] }), OFF, false],
-  ["echtes Gespraech, settings fehlt ganz", inbound({ transcript: [GREETING, caller("Ja."), caller("Donnerstag.")] }), undefined, false],
-  ["leeres Transkript", inbound({ transcript: [] }), ON, false],
-  ["Transkript fehlt ganz (kaputter Datensatz)", inbound({ transcript: undefined }), ON, false],
-  ["nur Agent-Zeilen, viele", inbound({ transcript: [GREETING, agent("Noch da?"), agent("Hallo?")] }), ON, false],
-  [
-    "zwei kurze Turns UNTER der Zeichenschwelle (pinnt INBOX_MIN_CALLER_TURNS allein)",
-    inbound({ transcript: [GREETING, caller("ok"), caller("ja")] }),
-    ON,
-    true,
-  ],
-  [
-    "ein Turn mit exakt 12 Zeichen (Zeichenschwelle von unten)",
-    inbound({ transcript: [GREETING, caller("Termine bald")] }),
-    ON,
-    true,
-  ],
-  [
-    "ein Turn mit 11 Zeichen (Zeichenschwelle von oben - knapp verfehlt)",
-    inbound({ transcript: [GREETING, caller("Termine bal")] }),
-    ON,
-    false,
-  ],
-  [
-    "11 Zeichen + ein Fuellwort unter callerSubstanceMinLen (Fuellwort zaehlt nicht mit)",
-    inbound({ transcript: [GREETING, caller("Termine bal"), caller(".")] }),
-    ON,
-    false,
-  ],
-  ["Anruferzeile ohne Text zaehlt nicht und wirft nicht", inbound({ transcript: [{ role: "caller" }, caller("ok")] }), ON, false],
-  ["zwei Anruferzeilen nur aus Leerzeichen", inbound({ transcript: [caller(" ".repeat(5)), caller(" ".repeat(5))] }), ON, false],
+const ANLIEGEN = "Ich wollte fragen, ob Sie Donnerstag Zeit haben";
+
+const KOMMT_IN_DEN_POSTEINGANG = [
+  ["mit zwei kurzen echten Antworten", inbound({ transcript: [GREETING, caller("Ja."), caller("Donnerstag.")] })],
+  ["mit einem langen Satz vor dem Auflegen", inbound({ transcript: [GREETING, caller(ANLIEGEN)] })],
+  ["mit zwei Antworten aus je zwei Zeichen", inbound({ transcript: [GREETING, caller("ok"), caller("ja")] })],
+  ["mit einer Antwort aus genau 12 Zeichen", inbound({ transcript: [GREETING, caller("Termine bald")] })],
 ];
 
-test("INBOX-P1-A: die Fall-Tabelle aus E-2 haelt vollstaendig", () => {
-  assert.equal(CASES.length, ERWARTETE_FALLZAHL, "Fall-Tabelle geschrumpft/gewachsen - Aenderung bewusst nachziehen");
-  for (const [name, call, settings, expected] of CASES) {
-    assert.equal(qualifiesAsInboxEntry(call, settings), expected, name);
-  }
-});
+for (const [fall, call] of KOMMT_IN_DEN_POSTEINGANG) {
+  test(`Ein Anruf ${fall} kommt in den Posteingang`, () => {
+    assert.equal(qualifiesAsInboxEntry(call, ON), true);
+  });
+}
 
-test("INBOX-P1-A-Sabotage: nie angekommen bleibt nie angekommen (Gegenprobe zu callerHasSpoken)", () => {
-  for (const fragment of [".", "aeh", "mh", "ok", " ja "]) {
-    assert.equal(
-      qualifiesAsInboxEntry(inbound({ transcript: [GREETING, caller(fragment)] }), ON),
-      false,
-      `Rausch-/Fuellfragment "${fragment}" darf keinen Eintrag erzeugen`,
-    );
-  }
-});
+const KOMMT_NICHT_IN_DEN_POSTEINGANG = [
+  ["bei dem der Anrufer sofort auflegt", inbound({ transcript: [GREETING] }), ON],
+  ["mit nichts als Rauschen (.)", inbound({ transcript: [GREETING, caller(".")] }), ON],
+  ["mit einem einzelnen Füllwort (aeh)", inbound({ transcript: [GREETING, caller("aeh")] }), ON],
+  ["mit einem einzelnen Füllwort (mh)", inbound({ transcript: [GREETING, caller("mh")] }), ON],
+  ["mit einem einzelnen ok", inbound({ transcript: [GREETING, caller("ok")] }), ON],
+  ["mit einem einzelnen ja zwischen Leerzeichen", inbound({ transcript: [GREETING, caller(" ja ")] }), ON],
+  ["mit einer Antwort aus 11 Zeichen", inbound({ transcript: [GREETING, caller("Termine bal")] }), ON],
+  ["mit einer Antwort aus 11 Zeichen und Rauschen", inbound({ transcript: [GREETING, caller("Termine bal"), caller(".")] }), ON],
+  ["mit einer Anruferzeile ohne Text und einem ok", inbound({ transcript: [{ role: "caller" }, caller("ok")] }), ON],
+  ["mit zwei Anruferzeilen nur aus Leerzeichen", inbound({ transcript: [caller(" ".repeat(5)), caller(" ".repeat(5))] }), ON],
+  ["in dem nur der Agent spricht", inbound({ transcript: [GREETING, agent("Noch da?"), agent("Hallo?")] }), ON],
+  ["mit leerem Transkript", inbound({ transcript: [] }), ON],
+  ["ohne Transkript", inbound({ transcript: undefined }), ON],
+  ["der technisch scheitert", inbound({ status: "failed", transcript: [GREETING, caller(ANLIEGEN)] }), ON],
+  ["der abgebrochen wird", inbound({ status: "cancelled", transcript: [GREETING, caller(ANLIEGEN)] }), ON],
+  ["den Hermes selbst führt (ausgehend)", inbound({ direction: "outbound", transcript: [GREETING, caller(ANLIEGEN)] }), ON],
+  ["bei abgeschalteten Zusammenfassungen", inbound({ transcript: [GREETING, caller(ANLIEGEN)] }), OFF],
+  ["ohne Einstellungen des Kunden", inbound({ transcript: [GREETING, caller(ANLIEGEN)] }), undefined],
+];
+
+for (const [fall, call, settings] of KOMMT_NICHT_IN_DEN_POSTEINGANG) {
+  test(`Ein Anruf ${fall} kommt nicht in den Posteingang`, () => {
+    assert.equal(qualifiesAsInboxEntry(call, settings), false);
+  });
+}
 
 test("INBOX-Raender: ein fehlender Anruf qualifiziert nicht und wirft nicht", () => {
   assert.equal(qualifiesAsInboxEntry(null, ON), false);

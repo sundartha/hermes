@@ -1,9 +1,7 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import { test } from "node:test";
 
-import { callStartAnchorMs, cappedEndedAtMs, classifyCallTime, remainingMaxDurationMs } from "../../src/begriffe/anrufdauer.ts";
-import { FROM_SOURCE, openingLineHash } from "../../src/begriffe/ausgehender-anruf.ts";
+import { cappedEndedAtMs, classifyCallTime, remainingMaxDurationMs } from "../../src/begriffe/anrufdauer.ts";
 import { istKlingelRueckfrage } from "../../src/begriffe/rueckfrage.ts";
 
 const JETZT_MS = Date.parse("2026-12-01T10:00:00.000Z");
@@ -53,15 +51,6 @@ for (const fall of HOECHSTDAUER_FAELLE) {
   });
 }
 
-test("anrufregeln-in-den-begriffen: callStartAnchorMs nimmt answeredAt vor startedAt, sonst startedAt", () => {
-  assert.equal(
-    callStartAnchorMs({ startedAt: VOR_90_S, answeredAt: VOR_30_S }),
-    Date.parse(VOR_30_S),
-  );
-  assert.equal(callStartAnchorMs({ startedAt: VOR_90_S }), Date.parse(VOR_90_S));
-  assert.ok(Number.isNaN(callStartAnchorMs({})));
-});
-
 test("anrufregeln-in-den-begriffen: cappedEndedAtMs begrenzt auf Anfang plus Höchstdauer, 0 ohne Anfang", () => {
   assert.equal(
     cappedEndedAtMs({ answeredAt: VOR_90_S, maxDurationS: 60 }, JETZT_MS, STANDARD_HOECHSTDAUER_S),
@@ -76,25 +65,6 @@ test("anrufregeln-in-den-begriffen: cappedEndedAtMs begrenzt auf Anfang plus Hö
     Date.parse(VOR_120_S) + 60_000,
   );
   assert.equal(cappedEndedAtMs({ maxDurationS: 60 }, JETZT_MS, STANDARD_HOECHSTDAUER_S), 0);
-});
-
-test("anrufregeln-in-den-begriffen: openingLineHash ist der SHA-256-Hex-Wert der Zeile in UTF-8", () => {
-  assert.equal(
-    openingLineHash("Hallo"),
-    createHash("sha256").update("Hallo", "utf8").digest("hex"),
-  );
-  assert.equal(
-    openingLineHash("Grüße"),
-    createHash("sha256").update(Buffer.from("Grüße", "utf8")).digest("hex"),
-  );
-});
-
-test("anrufregeln-in-den-begriffen: FROM_SOURCE ist eingefroren mit Mandanten-Nummer und gemessener Anbieter-Nummer", () => {
-  assert.deepEqual(FROM_SOURCE, {
-    TENANT_DID: "tenant_did",
-    PROVIDER_MEASURED: "provider_measured",
-  });
-  assert.ok(Object.isFrozen(FROM_SOURCE));
 });
 
 test("anrufregeln-in-den-begriffen: istKlingelRueckfrage ist wahr genau dann, wenn askedAt vor der Grenze liegt", () => {

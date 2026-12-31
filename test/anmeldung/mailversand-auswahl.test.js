@@ -3,69 +3,19 @@ import assert from "node:assert/strict";
 import { selectMailer } from "../../src/wiring/web-login.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 
-function mailConfig(over = {}) {
-  return withConfigNamespaces({ brevoApiKey: "", smtpHost: "", ...over });
+const VERSENDER = {
+  _makeBrevoMailer: () => ({ name: "Brevo" }),
+  _makeSmtpMailer: () => ({ name: "SMTP" }),
+};
+
+for (const { fall, brevoApiKey, smtpHost, erwartet } of [
+  { fall: "Nur Brevo eingerichtet: Mails gehen über Brevo", brevoApiKey: "brevo-key", smtpHost: "", erwartet: "Brevo" },
+  { fall: "Nur SMTP eingerichtet: Mails gehen über SMTP", brevoApiKey: "", smtpHost: "smtp.zoho.eu", erwartet: "SMTP" },
+  { fall: "Brevo und SMTP eingerichtet: Mails gehen über Brevo", brevoApiKey: "brevo-key", smtpHost: "smtp.zoho.eu", erwartet: "Brevo" },
+  { fall: "Nichts eingerichtet: Es gibt keinen Versender", brevoApiKey: "", smtpHost: "", erwartet: null },
+]) {
+  test(fall, () => {
+    const versender = selectMailer(withConfigNamespaces({ brevoApiKey, smtpHost }), VERSENDER);
+    assert.equal(versender && versender.name, erwartet);
+  });
 }
-
-function fakeConstructor(tag) {
-  const fn = (config) => ({ tag, config });
-  fn.calls = 0;
-  const wrapped = (config) => {
-    wrapped.calls += 1;
-    return fn(config);
-  };
-  wrapped.calls = 0;
-  return wrapped;
-}
-
-test("Rangfolge 1: Brevo-Schluessel gesetzt -> HTTP-Adapter, SMTP-Konstruktor wird nie aufgerufen", () => {
-  const _makeBrevoMailer = fakeConstructor("brevo");
-  const _makeSmtpMailer = fakeConstructor("smtp");
-
-  const mailer = selectMailer(mailConfig({ brevoApiKey: "brevo-key" }), {
-    _makeBrevoMailer,
-    _makeSmtpMailer,
-  });
-
-  assert.equal(mailer.tag, "brevo");
-  assert.equal(_makeBrevoMailer.calls, 1);
-  assert.equal(_makeSmtpMailer.calls, 0);
-});
-
-test("Rangfolge 2: nur SMTP-Host gesetzt -> SMTP-Adapter", () => {
-  const _makeBrevoMailer = fakeConstructor("brevo");
-  const _makeSmtpMailer = fakeConstructor("smtp");
-
-  const mailer = selectMailer(mailConfig({ smtpHost: "smtp.zoho.eu" }), {
-    _makeBrevoMailer,
-    _makeSmtpMailer,
-  });
-
-  assert.equal(mailer.tag, "smtp");
-  assert.equal(_makeBrevoMailer.calls, 0);
-  assert.equal(_makeSmtpMailer.calls, 1);
-});
-
-test("Rangfolge 3: nichts gesetzt -> kein Mailer (null), kein Konstruktor aufgerufen", () => {
-  const _makeBrevoMailer = fakeConstructor("brevo");
-  const _makeSmtpMailer = fakeConstructor("smtp");
-
-  const mailer = selectMailer(mailConfig(), { _makeBrevoMailer, _makeSmtpMailer });
-
-  assert.equal(mailer, null);
-  assert.equal(_makeBrevoMailer.calls, 0);
-  assert.equal(_makeSmtpMailer.calls, 0);
-});
-
-test("Rangfolge 4: BEIDE gesetzt -> Brevo gewinnt (dieselbe Rangfolge wie die Boot-Sonde)", () => {
-  const _makeBrevoMailer = fakeConstructor("brevo");
-  const _makeSmtpMailer = fakeConstructor("smtp");
-
-  const mailer = selectMailer(mailConfig({ brevoApiKey: "brevo-key", smtpHost: "smtp.zoho.eu" }), {
-    _makeBrevoMailer,
-    _makeSmtpMailer,
-  });
-
-  assert.equal(mailer.tag, "brevo");
-  assert.equal(_makeSmtpMailer.calls, 0);
-});

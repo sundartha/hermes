@@ -92,7 +92,12 @@ test("Ein Umzug unter der Git-Mindestlänge gilt als geändert", () => {
   });
 });
 
-test("Ein Ordner, der schon auf master in einem Zyklus steckt, gilt nicht als neu, ein neuer Ordner auch nur als Ziel schon", () => {
-  const z = (from, to, ...weg) => verstoesseAus({ summary: { violations: [{ rule: { name: "keine-ordnerzyklen" }, from, to, cycle: weg.map((name) => ({ name })) }] } });
-  assert.deepEqual([neueVerstoesse(z("A", "B", "B", "A", "C"), z("A", "C", "C", "A", "B")), neueVerstoesse(z("A", "B", "B", "A"), z("A", "D", "D", "A", "B"))], [[], ["keine-ordnerzyklen: D"]]);
+const ordnerzyklus = (from, to, ...weg) => verstoesseAus({ summary: { violations: [{ rule: { name: "keine-ordnerzyklen" }, from, to, cycle: weg.map((name) => ({ name })) }] } });
+
+test("Ein Ordner, der schon auf master in einem Zyklus steckt, gilt nicht als neuer Verstoß", () => {
+  assert.deepEqual(neueVerstoesse(ordnerzyklus("A", "B", "B", "A", "C"), ordnerzyklus("A", "C", "C", "A", "B")), []);
+});
+
+test("Ein Ordner, der neu in einen Zyklus gerät, gilt als neuer Verstoß, auch wenn er nur das Ziel ist", () => {
+  assert.deepEqual(neueVerstoesse(ordnerzyklus("A", "B", "B", "A"), ordnerzyklus("A", "D", "D", "A", "B")), ["keine-ordnerzyklen: D"]);
 });

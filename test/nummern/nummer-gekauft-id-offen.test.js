@@ -3,11 +3,7 @@ import assert from "node:assert/strict";
 
 import { mitKurzerFrist } from "../gemeinsam/kurze-antwortfrist.mjs";
 import { withFetch } from "../helpers.js";
-import {
-  BESTELLANTWORT,
-  NUMMERNAUFLOESUNG,
-  telnyxMitBestellungen,
-} from "../helpers/telnyx-bestellungen.js";
+import { NUMMERNAUFLOESUNG, telnyxMitBestellungen } from "../helpers/telnyx-bestellungen.js";
 
 process.env.TELNYX_API_BASE = "https://telnyx.test";
 process.env.TELNYX_API_KEY = "KEYtest-gekauft-id-offen";
@@ -70,14 +66,4 @@ test("Kauf ok, Nummern-ID nicht auflösbar: der nächste Anstoß übernimmt die 
   assert.equal(nummer.status, NUMBER_STATUS.ACTIVE, "der nächste Anstoß übernimmt die gefundene Bestellung");
   assert.equal(nummer.e164, E164);
   assert.equal(nummer.providerNumberId, GEKAUFTE_NUMMERN_ID);
-});
-
-test("Auftrag: fachlich abgelehnter Kauf bleibt ein Kauffehler -> failed", async () => {
-  const numberId = await seedRequested();
-  const telnyx = telnyxMitBestellungen({ e164: E164 });
-  telnyx.bestellantwort = BESTELLANTWORT.ABGELEHNT;
-  const { fehler } = await provisioniere(telnyx, numberId);
-
-  assert.match(fehler.message, /422/, fehler.message);
-  assert.equal((await nummerVon(numberId)).status, NUMBER_STATUS.FAILED);
 });

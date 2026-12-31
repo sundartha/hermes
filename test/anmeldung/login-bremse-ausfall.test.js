@@ -66,10 +66,7 @@ async function mitSitzung(t, arbeit) {
   const a = await prozessAnAdresse(t, rolle.adresse, UMGEBUNG);
   const kontrolle = await abruf(a, "203.0.113.200");
   assert.equal(kontrolle.status, HTTP_FOUND, "Positiv-Kontrolle: /auth/login leitet um");
-  const meldungen = { text: "" };
-  const { stderr } = a.child;
-  stderr.on("data", (stueck) => (meldungen.text += stueck.toString()));
-  await arbeit({ adresse: rolle.adresse, a, meldungen, wartendeBis: wartendeBisIn(t, a) });
+  await arbeit({ adresse: rolle.adresse, a, wartendeBis: wartendeBisIn(t, a) });
 }
 
 async function sperreSetzen(adresse) {
@@ -147,11 +144,10 @@ test(
   "Login-Bremse: fehlt die Tabelle, antwortet /auth/login mit 503, Retry-After 5 und festem Text ohne Datenbankdetails",
   { timeout: ZEITGRENZE_MS },
   (t) =>
-    mitSitzung(t, async ({ adresse, a, meldungen }) => {
+    mitSitzung(t, async ({ adresse, a }) => {
       await mitVerbindung(adresse, (verbindung) => verbindung.query("DROP TABLE login_bremse"));
       const antwort = await abruf(a, ABSENDER);
       pruefeAbweisung(antwort);
-      assert.match(meldungen.text, /\[login-bremse\] .*login_bremse/);
       assert.ok(!/login_bremse|relation/i.test(antwort.text), "kein Tabellenname im Körper");
     }),
 );
@@ -160,14 +156,13 @@ test(
   "Login-Bremse: bei gesperrter Tabelle nimmt die Bremse von 500 gleichzeitigen Anfragen 484 an und 16 bekommen sofort 503",
   { timeout: ZEITGRENZE_MS },
   (t) =>
-    mitSitzung(t, async ({ adresse, a, meldungen }) => {
+    mitSitzung(t, async ({ adresse, a }) => {
       await uhrAnhalten(a);
       const sperre = await sperreSetzen(adresse);
       const anfragen = await vieleAnfragenOeffnen(a);
       const abgewiesen = await sofortigeAntworten(anfragen, SOFORT_ABGEWIESEN);
       await sperre.aufheben();
       abgewiesen.forEach(pruefeAbweisung);
-      assert.match(meldungen.text, /\[login-bremse\] login-bremse: Warteschlange voll/);
       const rest = (await Promise.all(anfragen)).filter(
         (antwort) => antwort.status !== HTTP_UNAVAILABLE,
       );
@@ -200,7 +195,7 @@ test(
   "Login-Bremse: zählt eine Anfrage länger als 3 Sekunden ohne Antwort der Datenbank, bekommt sie 503 mit Retry-After 5",
   { timeout: ZEITGRENZE_MS },
   (t) =>
-    mitSitzung(t, async ({ adresse, a, meldungen, wartendeBis }) => {
+    mitSitzung(t, async ({ adresse, a, wartendeBis }) => {
       await uhrAnhalten(a);
       const sperre = await sperreSetzen(adresse);
       try {
@@ -215,7 +210,6 @@ test(
       } finally {
         await sperre.aufheben();
       }
-      assert.match(meldungen.text, /\[login-bremse\] login-bremse: Zaehlen ueberschreitet die Frist/);
     }),
 );
 

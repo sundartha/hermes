@@ -1,6 +1,7 @@
 import { MS_PER_SECOND, fehler, ok, type Ergebnis, jetztMs } from "../utils/eingang.ts";
 import {
   abbuchungsplan,
+  aboBeendetAus,
   aboStandAus,
   faelligeAus,
   laufenderStandAus,
@@ -37,12 +38,11 @@ interface Auftrag {
   customerId: string | null | undefined;
 }
 
-export async function laufendesAbo({
-  billing,
-  config,
-  customerId,
-}: Auftrag & { customerId: string }): Promise<Ergebnis<LaufendesAbo | null>> {
-  const gelesen = laufenderStandAus(await billing.listCustomerSubscriptions(customerId), tarifZuPreis(config));
+async function laufendesAbo(
+  { billing, config }: Pick<Auftrag, "billing" | "config">,
+  abos: readonly unknown[],
+): Promise<Ergebnis<LaufendesAbo | null>> {
+  const gelesen = laufenderStandAus(abos, tarifZuPreis(config));
   if (!gelesen.ok) return gelesen;
   const stand = gelesen.wert;
   return ok(stand && (await mitEinzelheiten(billing, stand)));
@@ -57,7 +57,7 @@ export async function mitEinzelheiten(
 
 export async function gebuchtesAbo({ billing, config, customerId }: Auftrag): Promise<Ergebnis<LaufendesAbo & { kunde: string }>> {
   if (!customerId) return fehler(KEIN_KUNDE);
-  const gelesen = await laufendesAbo({ billing, config, customerId });
+  const gelesen = await laufendesAbo({ billing, config }, await billing.listCustomerSubscriptions(customerId));
   if (!gelesen.ok) return gelesen;
   return gelesen.wert ? ok({ ...gelesen.wert, kunde: customerId }) : fehler(KEIN_ABO);
 }
@@ -72,14 +72,15 @@ export async function faelligeRechnungen(
   return faelligeAus(await billing.listCustomerInvoices(customerId, nur), laufend);
 }
 
-export async function aboStandFuer({ billing, config, customerId }: Auftrag): Promise<Ergebnis<AboStand>> {
-  if (!customerId) return ok(aboStandAus({ laufend: null, wechsel: null, vorschau: null, rechnungen: [] }));
-  const gelesen = await laufendesAbo({ billing, config, customerId });
+export async function aboStandFuer({ billing, config, customerId }: Auftrag): Promise<Ergebnis<AboStand & { aboBeendet: boolean }>> {
+  if (!customerId) return ok({ ...aboStandAus({ laufend: null, wechsel: null, vorschau: null, rechnungen: [] }), aboBeendet: false });
+  const abos = await billing.listCustomerSubscriptions(customerId);
+  const gelesen = await laufendesAbo({ billing, config }, abos);
   if (!gelesen.ok) return gelesen;
   const laufend = gelesen.wert;
   if (!laufend) {
     const rechnungen = await billing.listCustomerInvoices(customerId);
-    return ok(aboStandAus({ laufend, wechsel: null, vorschau: null, rechnungen }));
+    return ok({ ...aboStandAus({ laufend, wechsel: null, vorschau: null, rechnungen }), aboBeendet: aboBeendetAus(abos) });
   }
   const plan = abbuchungsplan({ laufend, tarife: tarifZuPreis(config), jetzt: jetztMs() / MS_PER_SECOND });
   if (!plan.ok) return plan;
@@ -88,5 +89,5 @@ export async function aboStandFuer({ billing, config, customerId }: Auftrag): Pr
     quelle && billing.previewNextInvoice(quelle),
     billing.listCustomerInvoices(customerId),
   ]);
-  return ok(aboStandAus({ laufend, wechsel, vorschau, rechnungen }));
+  return ok({ ...aboStandAus({ laufend, wechsel, vorschau, rechnungen }), aboBeendet: false });
 }

@@ -73,6 +73,14 @@ const CONTACT = "kontakt@sundartha.com";
           <a data-anmelden href="/auth/login" data-i18n="buchen.anmelden">{t("buchen.anmelden", "en")}</a>
         </p>
       </div>
+      <div id="konto" hidden>
+        <div class="konto-zeile">
+          <p id="kontoName"></p>
+          <button id="anderesKonto" class="schlicht" type="button" data-i18n="buchen.anderesKonto">{t("buchen.anderesKonto", "en")}</button>
+        </div>
+        <p id="aboBeendet" data-i18n="buchen.aboBeendet" hidden>{t("buchen.aboBeendet", "en")}</p>
+        <p id="abmeldenMeldung" class="hinweis" role="alert"></p>
+      </div>
       <div id="angaben" hidden>
         <p>
           <label for="name" data-i18n="buchen.name">{t("buchen.name", "en")}</label>

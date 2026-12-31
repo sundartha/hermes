@@ -62,22 +62,14 @@ function starten(fehlschlaege) {
 const mit = (aufrufe, anfang) => aufrufe.filter((aufruf) => aufruf.startsWith(anfang));
 
 test("Postgres starten: scheitert der Abruf des Images zweimal, startet der dritte Versuch den Container mit demselben Digest", () => {
-  const { status, ausgabe, aufrufe, befehle } = starten(2);
+  const { status, ausgabe, aufrufe } = starten(2);
 
   assert.equal(status, 0, ausgabe);
-  assert.match(IMAGE, /^postgres:[\d.]+@sha256:[0-9a-f]{64}$/);
-  const abrufe = mit(aufrufe, "docker pull ");
-  assert.deepEqual(
-    abrufe.map((aufruf) => aufruf.split(" ").at(-1)),
-    [IMAGE, IMAGE, IMAGE],
-  );
-  assert.deepEqual(mit(aufrufe, "docker run "), [
-    `docker run --detach --name postgres --publish 5432:5432 --env POSTGRES_HOST_AUTH_METHOD=trust ${IMAGE} -c shared_preload_libraries=pg_stat_statements -c pg_stat_statements.track=none -c fsync=off`,
-  ]);
-  assert.deepEqual(
-    befehle.map((befehl) => befehl.replace(/^sleep \d+$/, "sleep")),
-    ["docker pull", "sleep", "docker pull", "sleep", "docker pull", "docker run", "docker exec"],
-  );
+  assert.match(IMAGE, /@sha256:[0-9a-f]{64}$/, "der Digest hält die Fassung fest");
+  assert.deepEqual(mit(aufrufe, "docker pull ").map((aufruf) => aufruf.split(" ").at(-1)), [IMAGE, IMAGE, IMAGE]);
+  const starts = mit(aufrufe, "docker run ");
+  assert.equal(starts.length, 1, starts.join("\n"));
+  assert.ok(starts[0].split(" ").includes(IMAGE), `gestartet wird ${IMAGE}, war: ${starts[0]}`);
 });
 
 test("Postgres starten: gelingt der erste Abruf, folgt ohne Pause der Start", () => {

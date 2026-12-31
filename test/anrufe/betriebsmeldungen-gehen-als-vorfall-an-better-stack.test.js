@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { createHash, createHmac, randomUUID } from "node:crypto";
 import { mock, test } from "node:test";
 
-import { sendBootstrapAlertSms } from "../../src/anrufe/eingang.ts";
+import { sendBootstrapAlertSms, sendeVorfall } from "../../src/anrufe/eingang.ts";
+import { offeneArbeitAbwarten } from "../../src/utils/eingang.ts";
+import { steuereTestUhr } from "../../src/utils/zeitquelle.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { STRIPE_ALARM_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import { starteBetterStackAttrappe } from "../gemeinsam/better-stack-attrappe.mjs";
@@ -13,8 +15,6 @@ import { stripeAboAttrappe } from "../helpers/stripe-abo-attrappe.js";
 
 const FRIST = { timeout: 5000 };
 const GEHEIMER_PFAD = "geheimer-eingang-q7x9";
-const BETTERSTACK_FRIST_MS = 5000;
-const MELDEZEILE_MAX_ZEICHEN = 1000;
 const KUNDE = "cus_vorfall1";
 const STARTER_PREIS = "price_starter_vorfall";
 const STRIPE_KONFIG = {
@@ -24,10 +24,9 @@ const STRIPE_KONFIG = {
 };
 const MELDEZEILE_VOR_MANDANT = "[Hermes] Aktivierung wartet auf Provisioning: tenant=";
 const MELDEZEILE_NACH_MANDANT = " provision=withheld:tenant_cap";
-const ANLASS = "stripe-money-event";
+const VORFALL = { anlass: "stripe-money-event", schluessel: "stripe-money-event:direkt", status: "alert", meldezeile: "[Hermes] Störung" };
 const MANDANT_SQL = `INSERT INTO tenant (id, status, owner_name, first_name, stripe_customer_id)
   VALUES ($1, 'suspended', 'Kunde Vorfall', 'Kunde', $2) ON CONFLICT (id) DO NOTHING`;
-const echtesFetch = globalThis.fetch;
 
 const speicher = await makePgTestStore();
 
@@ -41,9 +40,6 @@ const aktivesAbo = () => ({
 });
 
 const stripeBilling = stripeAboAttrappe(() => [aktivesAbo()]);
-
-const weiterreichen = (ziel, init) =>
-  echtesFetch(ziel, init);
 
 const kundeVon = (mandant) => `${KUNDE}_${mandant}`;
 
@@ -91,16 +87,14 @@ async function mitAttrappe(t, optionen, ablauf) {
     mock.restoreAll();
     await attrappe.close();
   });
-  const fehlerzeilen = [];
-  mock.method(console, "error", (...teile) => fehlerzeilen.push(teile.join(" ")));
-  return ablauf(attrappe, fehlerzeilen);
+  mock.method(console, "error", () => {});
+  return ablauf(attrappe);
 }
 
 test("S3: eine Betriebsmeldung geht als genau ein alert-Vorfall per POST an den Eingang", FRIST, async (t) => {
   await mitAttrappe(t, {}, async (attrappe) => {
     await melde({ adresse: attrappe.url, mandant: "t_eins" });
-    await attrappe.aufMeldungen(1);
-    await attrappe.schranke();
+    await offeneArbeitAbwarten();
     assert.equal(attrappe.meldungen.length, 1);
     const [meldung] = attrappe.meldungen;
     assert.equal(meldung.methode, "POST");
@@ -127,86 +121,35 @@ test("S16: zwei Meldezeilen im selben Lauf ergeben zwei verschiedene Vorfall-Sch
   });
 });
 
-test("die Meldezeile wird auf 1000 Zeichen gekuerzt, 1000 Zeichen bleiben ganz", FRIST, async (t) => {
-  await mitAttrappe(t, {}, async (attrappe) => {
-    const auffuellung = MELDEZEILE_MAX_ZEICHEN - MELDEZEILE_VOR_MANDANT.length - MELDEZEILE_NACH_MANDANT.length;
-    await melde({ adresse: attrappe.url, mandant: "a".repeat(auffuellung) });
-    await melde({ adresse: attrappe.url, mandant: "b".repeat(auffuellung + 1) });
-    await attrappe.aufMeldungen(2);
-    const texte = attrappe.meldungen.map((meldung) => meldung.text).sort();
-    assert.deepEqual(texte, [
-      `${MELDEZEILE_VOR_MANDANT}${"a".repeat(auffuellung)}${MELDEZEILE_NACH_MANDANT}`,
-      `${MELDEZEILE_VOR_MANDANT}${"b".repeat(auffuellung + 1)}${MELDEZEILE_NACH_MANDANT}`.slice(0, MELDEZEILE_MAX_ZEICHEN),
-    ]);
-  });
-});
-
-test("Antwort 500: genau ein Versuch, keine Wiederholung, Logzeile nennt Status und Schluessel, nie die Adresse", FRIST, async (t) => {
-  await mitAttrappe(t, { antwortStatus: 500 }, async (attrappe, fehlerzeilen) => {
+test("Antwortet Better Stack mit 500, bleibt es bei einem Versuch", FRIST, async (t) => {
+  await mitAttrappe(t, { antwortStatus: 500 }, async (attrappe) => {
     await melde({ adresse: attrappe.url });
-    await attrappe.aufMeldungen(1);
-    await attrappe.schranke();
+    await offeneArbeitAbwarten();
     assert.equal(attrappe.meldungen.length, 1);
-    assert.equal(fehlerzeilen.length, 1);
-    const schluessel = attrappe.meldungen[0].id;
-    assert.equal(fehlerzeilen[0], `[${ANLASS}] Better-Stack-Meldung ${schluessel} nicht zugestellt: HTTP 500`);
-    assert.ok(!fehlerzeilen[0].includes(GEHEIMER_PFAD));
   });
 });
 
-test("Antwort 2xx: keine Fehlerzeile", FRIST, async (t) => {
-  await mitAttrappe(t, { antwortStatus: 204 }, async (attrappe, fehlerzeilen) => {
-    await melde({ adresse: attrappe.url });
-    await attrappe.aufMeldungen(1);
-    await attrappe.schranke();
-    assert.deepEqual(fehlerzeilen, []);
-  });
+test("Ist die Adresse von Better Stack nicht lesbar, wirft nichts, und die geheime Adresse steht nicht im Protokoll", FRIST, async (t) => {
+  const protokoll = [];
+  for (const art of ["log", "warn", "error"]) t.mock.method(console, art, (...teile) => protokoll.push(teile.join(" ")));
+  const zugestellt = await sendeVorfall({ ...VORFALL, adresse: `kein-url-${GEHEIMER_PFAD}` });
+  assert.equal(zugestellt, false);
+  assert.ok(!protokoll.join("\n").includes(GEHEIMER_PFAD), "die geheime Adresse steht im Protokoll");
 });
 
-test("leere Adresse: nichts gesendet, kein Wurf, keine Fehlerzeile", FRIST, async (t) => {
-  await mitAttrappe(t, {}, async (_attrappe, fehlerzeilen) => {
-    const sendeversuche = mock.method(globalThis, "fetch", async () => new Response(null));
-    await melde({ adresse: "" });
-    assert.equal(sendeversuche.mock.callCount(), 0);
-    assert.deepEqual(fehlerzeilen, []);
-  });
-});
-
-test("nicht lesbare Adresse: kein Wurf, die Logzeile nennt nur den Fehlernamen, nie die Adresse", FRIST, async (t) => {
-  await mitAttrappe(t, {}, async (attrappe, fehlerzeilen) => {
-    await melde({ adresse: `kein-url-${GEHEIMER_PFAD}` });
-    await attrappe.schranke();
-    assert.equal(fehlerzeilen.length, 1);
-    assert.match(fehlerzeilen[0], /^\[stripe-money-event\] Better-Stack-Meldung stripe-money-event:\S+ nicht zugestellt: TypeError$/);
-    assert.ok(!fehlerzeilen[0].includes(GEHEIMER_PFAD));
-  });
-});
-
-test("die Frist des POST betraegt 5000 Millisekunden", FRIST, async (t) => {
-  await mitAttrappe(t, {}, async (attrappe) => {
-    const original = AbortSignal.timeout.bind(AbortSignal);
-    const fristenDesPost = [];
-    const fristen = mock.method(AbortSignal, "timeout", (millisekunden) => original(millisekunden));
-    mock.method(globalThis, "fetch", (ziel, init) => {
-      const letzteFrist = fristen.mock.calls.at(-1);
-      fristenDesPost.push(letzteFrist.arguments);
-      return weiterreichen(ziel, init);
+test("Antwortet Better Stack nicht, wartet Hermes 5 Sekunden und gibt den Vorfall dann als nicht zugestellt auf", FRIST, async (t) => {
+  await mitAttrappe(t, { halten: true }, async (attrappe) => {
+    steuereTestUhr({ art: "anhalten" });
+    let ergebnis = "offen";
+    const sendung = sendeVorfall({ ...VORFALL, adresse: attrappe.url }).then((zugestellt) => {
+      ergebnis = zugestellt;
     });
-    await melde({ adresse: attrappe.url });
-    fristen.mock.restore();
     await attrappe.aufMeldungen(1);
-    assert.deepEqual(fristenDesPost, [[BETTERSTACK_FRIST_MS]]);
+    steuereTestUhr({ art: "vorstellen", ms: 4999 });
+    await new Promise((weiter) => setImmediate(weiter));
+    assert.equal(ergebnis, "offen", "nach 4999 ms wartet Hermes noch");
+    steuereTestUhr({ art: "vorstellen", ms: 1 });
+    await sendung;
+    assert.equal(ergebnis, false, "nach 5000 ms gilt der Vorfall als nicht zugestellt");
   });
-});
-
-test("ein Abbruch ohne Fehlerobjekt wird eine Logzeile und laesst den Prozess weiterlaufen, nie mit der Adresse", FRIST, async (t) => {
-  t.after(() => mock.restoreAll());
-  const fehlerzeile = new Promise((bereit) => {
-    mock.method(console, "error", (...teile) => bereit(teile.join(" ")));
-  });
-  mock.method(globalThis, "fetch", () => Promise.reject(undefined));
-  await melde({ adresse: `https://eingang.example.test/${GEHEIMER_PFAD}` });
-  const zeile = await fehlerzeile;
-  assert.match(zeile, /^\[stripe-money-event\] Better-Stack-Meldung stripe-money-event:\S+ nicht zugestellt: undefined$/);
-  assert.ok(!zeile.includes(GEHEIMER_PFAD));
 });

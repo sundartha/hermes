@@ -6,27 +6,26 @@ import { starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js"
 import { BOOTSTRAP_TENANT_ID, warteBis } from "../pg-helpers.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
 import { echteDatenbank } from "./postgres-datenbank.js";
+import { uhrDesKindes } from "./kind-fragen.js";
 import { sperrAenderungen } from "./sperr-aenderungen.js";
 import { gemeinsameUmgebung } from "./zwei-prozesse.js";
 
 const GESAMTFRIST_MS = 2000;
 const ZEITGRENZE_MS = 60_000;
-const EXIT_BEI_GESAMTFRIST = 1;
 const GESAMTFRIST_ZEILE = "[shutdown] Gesamtfrist abgelaufen - Exit 1";
-const LANGE_GESAMTFRIST_MS = 4000;
-const TEILFRIST_ZEILE = "[shutdown] Teilfrist abgelaufen - 1 offene Anfragen abgebrochen";
-const GESCHRIEBEN_ZEILE = "[shutdown] Alle Schreibvorgänge abgeschlossen";
+const TEILFRIST_MS = 1600;
+const SIGNAL_ZEILE = "[shutdown] Signal SIGTERM";
 const ANRUFER = "+4915112340000";
 const NUMMER_SQL = "SELECT e164 FROM number WHERE tenant_id = $1";
 const CALL_TABELLE_SQL = "SELECT 'call'::regclass::oid::int AS relation";
 const ANRUFE_SQL = "SELECT 1 FROM call WHERE direction = 'inbound' AND from_e164 = $1";
 
-async function starteMitHaengendemAnlegen(t, gesamtfristMs) {
+async function starteMitHaengendemAnlegen(t) {
   const db = await echteDatenbank(t);
   if (!db) return null;
   const prozess = await starteHermesAufEchtemPostgres(
     db.adresse,
-    gemeinsameUmgebung(db.adresse, { SHUTDOWN_DRAIN_TIMEOUT_MS: String(gesamtfristMs) }),
+    gemeinsameUmgebung(db.adresse, { SHUTDOWN_DRAIN_TIMEOUT_MS: String(GESAMTFRIST_MS) }),
   );
   t.after(() => prozess.stop());
   const sperren = await sperrAenderungen(t, db.adresse);
@@ -49,47 +48,48 @@ async function starteMitHaengendemAnlegen(t, gesamtfristMs) {
   return { prozess, sperre, anfrage };
 }
 
+async function stoppeBeiStehenderUhr(t, prozess) {
+  const { child, ereignisse } = prozess;
+  const uhr = uhrDesKindes(child, { auchMittenImZugriff: true });
+  await uhr.anhalten();
+  const beendet = once(child, "exit").then(([code]) => code);
+  child.kill("SIGTERM");
+  await warteBis(t, { quellen: [ereignisse], kind: child, ausgabe: () => prozess.stdout }, () => prozess.stdout.includes(SIGNAL_ZEILE));
+  return { uhr, beendet };
+}
+
 test(
-  "S4: haengt beim Stopp das Anlegen eines Anrufs, endet der Prozess nach der Gesamtfrist mit Exit 1 und Logzeile",
+  "S4: haengt beim Stopp das Anlegen eines Anrufs, laeuft der Prozess bis zur Gesamtfrist und endet dann mit Exit 1 und der Zeile, an der die Lastprobe den unsauberen Neustart erkennt",
   { timeout: ZEITGRENZE_MS },
   async (t) => {
-    const aufbau = await starteMitHaengendemAnlegen(t, GESAMTFRIST_MS);
+    const aufbau = await starteMitHaengendemAnlegen(t);
     if (!aufbau) return;
     const { prozess } = aufbau;
+    const { uhr, beendet } = await stoppeBeiStehenderUhr(t, prozess);
 
-    const beginn = performance.now();
-    const beendet = once(prozess.child, "exit");
-    prozess.child.kill("SIGTERM");
-    const [exitCode] = await beendet;
-    const dauerMs = performance.now() - beginn;
+    await uhr.vorstellen(GESAMTFRIST_MS - 1);
+    assert.equal(prozess.child.exitCode, null, "1 ms vor der Gesamtfrist laeuft der Prozess noch");
+    uhr.vorstellen(1).catch(() => {});
 
-    assert.ok(
-      prozess.stdout.includes(GESAMTFRIST_ZEILE),
-      `${GESAMTFRIST_ZEILE} fehlt in der Ausgabe:\n${prozess.stdout}`,
-    );
-    assert.equal(exitCode, EXIT_BEI_GESAMTFRIST, `${GESAMTFRIST_ZEILE}: Exit ${exitCode}`);
-    assert.ok(dauerMs >= GESAMTFRIST_MS * 0.9, `Prozess endete schon nach ${dauerMs} ms`);
+    assert.equal(await beendet, 1);
+    assert.ok(prozess.stdout.includes(GESAMTFRIST_ZEILE), `${GESAMTFRIST_ZEILE} fehlt in der Ausgabe:\n${prozess.stdout}`);
   },
 );
 
 test(
-  "S3: nach der Teilfrist ist die haengende Verbindung zu, und das Anlegen des Anrufs wird vor Exit 0 noch fertig geschrieben",
+  "S3: nach vier Fuenfteln der Gesamtfrist ist die haengende Verbindung zu, und das Anlegen des Anrufs wird vor Exit 0 noch fertig geschrieben",
   { timeout: ZEITGRENZE_MS },
   async (t) => {
-    const aufbau = await starteMitHaengendemAnlegen(t, LANGE_GESAMTFRIST_MS);
+    const aufbau = await starteMitHaengendemAnlegen(t);
     if (!aufbau) return;
     const { prozess, sperre, anfrage } = aufbau;
+    const { uhr, beendet } = await stoppeBeiStehenderUhr(t, prozess);
 
-    const beendet = once(prozess.child, "exit");
-    prozess.child.kill("SIGTERM");
-
+    await uhr.vorstellen(TEILFRIST_MS);
     assert.equal(await anfrage, "abgebrochen", "die haengende Anfrage wird abgebrochen");
     await sperre.query("ROLLBACK");
-    const [exitCode] = await beendet;
 
-    assert.ok(prozess.stdout.includes(TEILFRIST_ZEILE), `${TEILFRIST_ZEILE} fehlt:\n${prozess.stdout}`);
-    assert.equal(exitCode, 0, `Verbindung wurde erst mit dem Prozessende zu:\n${prozess.stdout}`);
+    assert.equal(await beendet, 0, `Exit-Code nach dem Schreiben:\n${prozess.stdout}`);
     assert.equal((await sperre.query(ANRUFE_SQL, [ANRUFER])).rowCount, 1, "der angenommene Anruf steht nach dem Exit in der Datenbank");
-    assert.ok(prozess.stdout.includes(GESCHRIEBEN_ZEILE), `${GESCHRIEBEN_ZEILE} fehlt:\n${prozess.stdout}`);
   },
 );

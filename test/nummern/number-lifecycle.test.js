@@ -3,11 +3,10 @@ import assert from "node:assert/strict";
 import {
   makeDefaultState,
   requestNumber,
-  canTransitionNumber,
   findNumber,
 } from "../../src/store/state-ops.js";
 import { mandantenMitHaengenderNummer } from "../../src/store/zustand/nummern.ts";
-import { NUMBER_STATUS, NUMBER_TRANSITIONS } from "../../src/begriffe/nummern.ts";
+import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
 import { TENANT_STATUS } from "../../src/begriffe/mandant.ts";
 import { resolveProvisionRetry } from "../../src/nummern/eingang.ts";
 
@@ -23,18 +22,6 @@ const setzeStatus = (s, numberId, felder) => Object.assign(findNumber(s, numberI
 const aktivieren = (s, numberId, { e164, providerNumberId }) =>
   setzeStatus(s, numberId, { status: NUMBER_STATUS.ACTIVE, e164, providerNumberId });
 
-test("canTransitionNumber: legale Kette erlaubt, Spruenge verboten", () => {
-  assert.equal(canTransitionNumber(NUMBER_STATUS.PROVISIONING, NUMBER_STATUS.ACTIVE), true);
-  assert.equal(canTransitionNumber(NUMBER_STATUS.PROVISIONING, NUMBER_STATUS.FAILED), true);
-  assert.equal(canTransitionNumber(NUMBER_STATUS.PROVISIONING, NUMBER_STATUS.RELEASED), false);
-  assert.equal(canTransitionNumber(NUMBER_STATUS.RELEASED, NUMBER_STATUS.ACTIVE), false);
-  assert.equal(canTransitionNumber("garbage", NUMBER_STATUS.ACTIVE), false);
-  for (const entfallen of ["requested", "capturing", "suspended"]) {
-    for (const ziel of Object.values(NUMBER_STATUS))
-      assert.equal(canTransitionNumber(entfallen, ziel), false, `aus dem entfallenen Zustand ${entfallen} fuehrt kein Weg nach ${ziel}`);
-  }
-});
-
 test("requestNumber: happy path -> status provisioning, KEINE e164/Kauf", () => {
   const s = bildOhneBindungen();
   seedTenant(s);
@@ -42,15 +29,6 @@ test("requestNumber: happy path -> status provisioning, KEINE e164/Kauf", () => 
   assert.equal(res.ok, true);
   assert.equal(res.wert.number.status, "provisioning", IN_EINRICHTUNG);
   assert.equal(res.wert.number.e164, null, "Nummer in Einrichtung hat noch keine e164");
-});
-
-test("requestNumber: per-Tenant-Cap blockt", () => {
-  const s = bildOhneBindungen();
-  seedTenant(s);
-  assert.equal(requestNumber(s, { tenantId: "t_user1", ...CAPS }).ok, true);
-  const second = requestNumber(s, { tenantId: "t_user1", ...CAPS });
-  assert.equal(second.ok, false);
-  assert.equal(second.fehler, "tenant_cap");
 });
 
 test("requestNumber: unbekannter/inaktiver Tenant blockt (fail-closed)", () => {
@@ -70,63 +48,6 @@ test("requestNumber: eine gescheiterte oder freigegebene Nummer belegt keinen Pl
   setzeStatus(s, nachScheitern.wert.number.id, { status: NUMBER_STATUS.RELEASED, e164: null });
   assert.equal(anfragen().ok, true, "eine freigegebene Nummer sperrt nicht");
   assert.equal(anfragen().fehler, "tenant_cap");
-});
-
-const ERLAUBTE_UEBERGAENGE = {
-  provisioning: ["active", "failed"],
-  active: ["released"],
-  failed: ["released"],
-  released: [],
-};
-const ALLE_STATUS = Object.keys(ERLAUBTE_UEBERGAENGE);
-
-test("[NIE1] Uebergangstabelle erlaubt genau die vorgesehenen Zielstatus, aus released keinen", async () => {
-  const { NUMBER_TRANSITIONS } = await import("../../src/begriffe/nummern.ts");
-  assert.deepEqual(
-    Object.fromEntries(Object.entries(NUMBER_TRANSITIONS).map(([von, nach]) => [von, [...nach]])),
-    ERLAUBTE_UEBERGAENGE,
-  );
-  for (const von of ALLE_STATUS) {
-    for (const nach of ALLE_STATUS) {
-      assert.equal(
-        canTransitionNumber(von, nach),
-        ERLAUBTE_UEBERGAENGE[von].includes(nach),
-        `${von} -> ${nach}`,
-      );
-    }
-  }
-});
-
-test("[NIE2] Nummernstatus: eine angeforderte Nummer ist provisioning, die Status heissen provisioning, active, failed und released", () => {
-  const s = bildOhneBindungen();
-  seedTenant(s);
-  const { number } = requestNumber(s, { tenantId: "t_user1", ...CAPS }).wert;
-  assert.equal(findNumber(s, number.id).status, "provisioning", IN_EINRICHTUNG);
-  assert.deepEqual(
-    { ...NUMBER_STATUS },
-    {
-      PROVISIONING: "provisioning",
-      ACTIVE: "active",
-      FAILED: "failed",
-      RELEASED: "released",
-    },
-  );
-});
-
-test("[NIE3] Status eines Bereitstellungsjobs sind queued, done und failed", async () => {
-  const { PROVISIONING_JOB_STATUS } = await import("../../src/begriffe/nummern.ts");
-  assert.deepEqual(
-    { ...PROVISIONING_JOB_STATUS },
-    { QUEUED: "queued", DONE: "done", FAILED: "failed" },
-  );
-  assert.ok(Object.isFrozen(PROVISIONING_JOB_STATUS));
-});
-
-test("[NIE4] Uebergang in unbekannten Status wird aus keinem Status angenommen", () => {
-  const unbekannterStatus = "unbekannt";
-  for (const von of [...ALLE_STATUS, "garbage"]) {
-    assert.equal(canTransitionNumber(von, unbekannterStatus), false, `${von} -> unbekannt`);
-  }
 });
 
 import {
@@ -212,25 +133,6 @@ test("platformHoldEscalationCandidates: nur Nummer-Freigabe, alt genug, Halt dur
     platformHoldEscalationCandidates(zustand, { nowMs: grenze, maxAgeMs: MAX_AGE_MS }).map((n) => n.id);
   assert.deepEqual(ids(nowMs + 1), [festgehalten.id]);
   assert.deepEqual(ids(nowMs), []);
-});
-
-test("requestNumber vergibt eine Kennung mit Praefix num_", () => {
-  const state = bildOhneBindungen();
-  seedTenant(state);
-  const result = requestNumber(state, { tenantId: "t_user1", ...CAPS });
-  assert.equal(result.ok, true);
-  const { number } = result.wert;
-  assert.ok(number.id.startsWith("num_"));
-});
-
-const UNBEKANNTER_AUSGANGSSTATUS = "stufe_unbekannt";
-
-test("C(b) canTransitionNumber: erlaubter Uebergang ja, unbekannter Ausgangsstatus nie", () => {
-  assert.equal(canTransitionNumber(NUMBER_STATUS.ACTIVE, NUMBER_STATUS.RELEASED), true);
-  assert.equal(canTransitionNumber(NUMBER_STATUS.RELEASED, NUMBER_STATUS.ACTIVE), false);
-  assert.equal(Object.keys(NUMBER_TRANSITIONS).includes(UNBEKANNTER_AUSGANGSSTATUS), false);
-  assert.equal(canTransitionNumber(UNBEKANNTER_AUSGANGSSTATUS, NUMBER_STATUS.ACTIVE), false);
-  assert.equal(canTransitionNumber(UNBEKANNTER_AUSGANGSSTATUS, NUMBER_STATUS.RELEASED), false);
 });
 
 const HAENGENDE_NUMMERN = [

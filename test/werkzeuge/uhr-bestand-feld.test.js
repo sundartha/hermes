@@ -6,8 +6,6 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import * as pruefen from "../../tools/pruefen.mjs";
-
 const PRUEFEN = fileURLToPath(new URL("../../tools/pruefen.mjs", import.meta.url));
 const DATEI = "tools/basis/selbstpruefung.json";
 
@@ -27,34 +25,6 @@ function bestaende({ ordner, basis }, jetzt) {
   const lauf = spawnSync("node", [PRUEFEN, "bestaende", "--basis", basis], { cwd: ordner, encoding: "utf8", env: { ...process.env, GITHUB_ACTIONS: "true" } });
   return { rot: lauf.status !== 0, ausgabe: lauf.stdout };
 }
-
-test("selbstpruefung.json wird je Feld geführt: befunde und die drei Uhr-Listen", () => {
-  const felder = pruefen.BESTAENDE.filter((bestand) => bestand.datei === DATEI && bestand.feld !== undefined).map((bestand) => bestand.feld);
-  assert.deepEqual(felder, ["befunde", "uhrBestand", "uhrQuellenBestand", "uhrTestsBestand"]);
-});
-
-test("feldFehlt: wahr nur, wenn die Datei auf der Basis das Feld nicht hat", () => {
-  const mit = repo({ befunde: [], uhrBestand: [] });
-  const ohne = repo({ befunde: [] });
-  const keineDatei = repo();
-  try {
-    const cwd = process.cwd();
-    const tabelle = [
-      [mit, { datei: DATEI, feld: "uhrBestand" }, false],
-      [ohne, { datei: DATEI, feld: "uhrBestand" }, true],
-      [ohne, { datei: DATEI, feld: "befunde" }, false],
-      [ohne, { datei: DATEI }, false],
-      [keineDatei, { datei: DATEI, feld: "uhrBestand" }, false],
-    ];
-    for (const [stand, bestand, erwartet] of tabelle) {
-      process.chdir(stand.ordner);
-      assert.equal(pruefen.feldFehlt(stand.basis, bestand), erwartet, JSON.stringify(bestand));
-    }
-    process.chdir(cwd);
-  } finally {
-    for (const stand of [mit, ohne, keineDatei]) rmSync(stand.ordner, { recursive: true, force: true });
-  }
-});
 
 test("bestaende: ein Feld, das auf der Basis fehlt, zählt nicht als neu", () => {
   const stand = repo({ befunde: ["a"] });

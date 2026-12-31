@@ -43,7 +43,6 @@ async function pruefeOhneWarnung(umgebung) {
   const koerper = await healthz(umgebung);
   assert.deepEqual(Object.keys(koerper).sort(), HEALTHZ_OHNE_WARNUNG);
   assert.equal(koerper.ok, true);
-  assert.equal(umgebung.srv.stdout.includes("[fruehwarnung]"), false);
 }
 
 async function fremderWebhook({ srv }) {
@@ -77,15 +76,12 @@ describe("Abgewiesene Webhooks", () => {
     assert.equal((await status(umgebung)).webhooksAbgewiesen, vorher + 2);
   });
 
-  test("Healthz nennt abgewiesene Webhooks und loggt die Fruehwarnung", GRENZE, async (t) => {
+  test("Healthz nennt die Zahl der abgewiesenen Webhooks", GRENZE, async () => {
     const erwartet = (await status(umgebung)).webhooksAbgewiesen + 1;
     await fremderWebhook(umgebung);
     const koerper = await healthz(umgebung);
     assert.equal(koerper.webhooksAbgewiesen, erwartet);
     assert.equal("anrufeUeberHoechstdauer" in koerper, false);
-    await umgebung.srv.warteBis(t, () =>
-      umgebung.srv.stdout.includes(`[fruehwarnung] webhooksAbgewiesen=${erwartet} anrufeUeberHoechstdauer=0\n`),
-    );
   });
 });
 
@@ -99,16 +95,16 @@ describe("Anrufe ueber der Hoechstdauer", () => {
     },
   });
 
-  test("Ein laufender Anruf zaehlt mit 19 Minuten nicht, mit 21 in Status, Healthz und Log, ein beendeter nie", GRENZE, async (t) => {
-    const { srv } = umgebung;
-    await srv.uhr.stellen(vorMinuten(0));
+  test("Ein laufender Anruf zählt nach 19 Minuten nicht als überlang, ein nach 21 Minuten beendeter auch nicht", GRENZE, async () => {
+    await umgebung.srv.uhr.stellen(vorMinuten(0));
     await pruefeOhneWarnung(umgebung);
+  });
 
-    await srv.uhr.vorstellen(2 * MS_PER_MINUTE);
+  test("Ein laufender Anruf zählt nach 21 Minuten in Status und Healthz als überlang, ein beendeter nie", GRENZE, async () => {
+    await umgebung.srv.uhr.stellen(vorMinuten(-2));
     assert.deepEqual(await status(umgebung), { webhooksAbgewiesen: 0, anrufeUeberHoechstdauer: 1 });
     const koerper = await healthz(umgebung);
     assert.equal(koerper.anrufeUeberHoechstdauer, 1);
     assert.equal("webhooksAbgewiesen" in koerper, false);
-    await srv.warteBis(t, () => srv.stdout.includes("[fruehwarnung] webhooksAbgewiesen=0 anrufeUeberHoechstdauer=1\n"));
   });
 });

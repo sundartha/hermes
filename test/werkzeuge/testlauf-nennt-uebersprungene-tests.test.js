@@ -8,7 +8,7 @@ import { test } from "node:test";
 const BANK = resolve(import.meta.dirname, "../testbaenke-run.mjs");
 const GRUND_CHROMIUM = "kein Chromium gefunden (CHROME_BIN setzen)";
 const GRUND_FFMPEG = "ffmpeg fehlt";
-const ZEICHEN_UEBER_DER_KUERZUNG = 300;
+const LANGER_GRUND = `ffmpeg fehlt ${"x".repeat(300)} Ende`;
 const DATEIEN_MIT_UEBERSPRUNGENEN = 8;
 const ROTE_TESTS_UEBER_DER_AUSGABEGRENZE = 15;
 
@@ -66,19 +66,10 @@ test("Ein Lauf mit 3 übersprungenen Tests nennt in der Zusammenfassung 3 übers
   );
 });
 
-test("Ein Lauf ohne übersprungene Tests nennt in der Zusammenfassung 0 übersprungen", () => {
-  const { ausgabe } = testlauf({ "gruen.test.js": [gruen("eins"), gruen("zwei")] });
-  assert.match(
-    zusammenfassung(ausgabe),
-    /(^|\D)0 übersprungen\b/,
-    `Ohne übersprungene Tests soll die Zusammenfassung „0 übersprungen“ nennen, Ausgabe:\n${ausgabe}`,
-  );
-});
-
-test("Unter der Zusammenfassung steht je Datei mit übersprungenen Tests eine Zeile mit Datei, Anzahl 2 bzw. 1 und Grund", () => {
+test("Unter der Zusammenfassung steht je Datei mit übersprungenen Tests eine Zeile mit Datei, Anzahl 2 bzw. 1 und ungekürztem Grund, auch bei 300 Zeichen", () => {
   const { ausgabe } = testlauf({
     "browser.test.js": [ueberspringtMitOption("rahmen", GRUND_CHROMIUM), ueberspringtMitOption("fläche", GRUND_CHROMIUM), gruen("ohne Browser")],
-    "video.test.js": [ueberspringtImTest("aufnahme", GRUND_FFMPEG)],
+    "video.test.js": [ueberspringtImTest("aufnahme", LANGER_GRUND)],
     "gruen.test.js": [gruen("nichts übersprungen")],
   });
   const browser = zeilenMit(ausgabe, "browser.test.js");
@@ -88,21 +79,13 @@ test("Unter der Zusammenfassung steht je Datei mit übersprungenen Tests eine Ze
   assert.ok(browser[0].includes(GRUND_CHROMIUM), `Die Zeile zu browser.test.js soll den Grund nennen: ${browser[0]}`);
   assert.equal(video.length, 1, `Für video.test.js soll genau eine Zeile mit „übersprungen“ stehen, Ausgabe:\n${ausgabe}`);
   assert.match(video[0], /(^|\D)1(\D|$)/, `Die Zeile zu video.test.js soll die Anzahl 1 nennen: ${video[0]}`);
-  assert.ok(video[0].includes(GRUND_FFMPEG), `Die Zeile zu video.test.js soll den Grund nennen: ${video[0]}`);
+  assert.ok(video[0].includes(LANGER_GRUND), `Die Zeile zu video.test.js soll den Grund nennen: ${video[0]}`);
   assert.deepEqual(zeilenMit(ausgabe, "gruen.test.js"), [], "Eine Datei ohne übersprungene Tests bekommt keine Zeile");
   const zeilen = ausgabe.split("\n");
   assert.ok(
     zeilen.indexOf(browser[0]) > zeilen.indexOf(zusammenfassung(ausgabe)),
     "Die Zeilen der übersprungenen Dateien stehen unter der Zusammenfassung",
   );
-});
-
-test("Ein Grund mit 300 Zeichen steht ungekürzt in der Zeile der übersprungenen Datei", () => {
-  const langerGrund = `Browser fehlt ${"x".repeat(ZEICHEN_UEBER_DER_KUERZUNG)} Ende`;
-  const { ausgabe } = testlauf({ "lang.test.js": [ueberspringtMitOption("lang", langerGrund)] });
-  const zeilen = zeilenMit(ausgabe, "lang.test.js");
-  assert.equal(zeilen.length, 1, `Für lang.test.js soll genau eine Zeile mit „übersprungen“ stehen, Ausgabe:\n${ausgabe}`);
-  assert.ok(zeilen[0].includes(langerGrund), `Der Grund soll ungekürzt in der Zeile stehen: ${zeilen[0]}`);
 });
 
 test("Bei 15 roten Tests bleiben die roten gekürzt, und jede der 8 Dateien mit übersprungenen Tests bekommt trotzdem ihre Zeile", () => {

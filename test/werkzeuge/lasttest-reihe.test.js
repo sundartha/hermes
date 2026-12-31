@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import * as arten from "../../scripts/last/arten.mjs";
 import { artJobs, fahreAblauf, ladeLasttest, nachbauNachts, reiheNachts, VON_HAND, zurueckstellJob, zusammenfassungDesAnsturms, zusammenfassungJob } from "../helpers/lasttest-reihe.js";
-import { brichtAb, gruppe, workflow } from "../helpers/workflow-ausdruck.js";
+import { gruppe, workflow } from "../helpers/workflow-ausdruck.js";
 import { PRODUKTION_IN_RENDER_GROESSE } from "../last/produktion-soll.js";
 
 const VOLL = ["kurz", "last", "spitze", "stress", "dauer", "ausfall", "aufraeumen", "grenzen"];
@@ -106,12 +106,6 @@ test("Lasttest: nur die Auswahl ansturm startet den Ansturm", async () => {
   assert.deepEqual(mitAnsturm, ["ansturm"]);
 });
 
-test("Lasttest: bei einer Reihe läuft der Vergleich nicht mit", async () => {
-  const { jobs, arten: gefahren } = await fahreAblauf(VON_HAND("nacht"));
-  assert.ok(gefahren.length > 0, "die Reihe läuft");
-  assert.ok(!jobs.includes("vergleich"), jobs.join(", "));
-});
-
 test("Lasttest: jede Nacht läuft von selbst die Reihe nacht, stellt Staging danach zurück und fasst zusammen, ohne den Vergleich", async () => {
   const ablauf = ladeLasttest();
   const { arten: gefahren, gleichzeitigMoeglich, jobs } = await reiheNachts();
@@ -133,10 +127,12 @@ test("Lasttest: die nächtliche Reihe ist auch bei verspätetem Start und ausges
 });
 
 test("Lasttest: zur Wahl stehen genau der Vergleich, der Ansturm, die Reihen nacht und voll und jede Art, die gegen Staging läuft", () => {
-  const { was } = ladeLasttest().on.workflow_dispatch.inputs;
+  const { was, alt, neu } = ladeLasttest().on.workflow_dispatch.inputs;
+  assert.equal(was.type, "choice");
   assert.deepEqual(arten.STAGING_ARTEN, ALLE_ARTEN);
   assert.deepEqual([...was.options].sort(), ["vergleich", "ansturm", "nacht", "voll", ...ALLE_ARTEN].sort());
   assert.equal(was.default, "vergleich");
+  assert.deepEqual([alt, neu].map(({ required }) => Boolean(required)), [false, false], "alt und neu dürfen leer bleiben");
 });
 
 for (const was of ["quatsch", "", "constructor"]) {
@@ -146,19 +142,6 @@ for (const was of ["quatsch", "", "constructor"]) {
     assert.deepEqual(gefahren, []);
   });
 }
-
-test("Lasttest: eine Reihe hält Staging als Ganzes belegt, kein Deploy läuft dazwischen, und niemand bricht den anderen ab", () => {
-  const ablauf = ladeLasttest();
-  const belegungen = Object.values(workflow("staging.yml").jobs).map(({ concurrency }) => concurrency).filter(Boolean);
-  assert.ok(belegungen.length > 0, "der Deploy belegt Staging");
-  for (const [was] of REIHEN) {
-    const lage = VON_HAND(was);
-    assert.ok(ablauf.concurrency, "ohne Gruppe am ganzen Ablauf ist Staging zwischen zwei Arten frei");
-    for (const belegung of belegungen) assert.equal(gruppe(ablauf.concurrency, lage), gruppe(belegung, lage), was);
-    assert.equal(brichtAb(ablauf.concurrency, lage), false, was);
-  }
-  assert.equal(ablauf.concurrency.queue, "max", "ohne queue: max verdrängt der nächste Wartende den vorigen");
-});
 
 test("Lasttest: eine Reihe wartet nicht auf sich selbst", () => {
   const ablauf = ladeLasttest();
@@ -179,22 +162,36 @@ test("Lasttest: jede Art misst den Commit des Laufs, der Checkout nennt keinen a
   }
 });
 
-test("Lasttest: Zugänge sehen nur Schritte, die ein eigenes Programm aus scripts/last starten: in den Arten, beim Zurückstellen nur Render-Schlüssel, Status-Token und die Adresse der normalen Datenbank, beim Zusammenfassen nur den Render-Schlüssel und den Lesezugang zu Grafana, beim Lesen der Größe für den Ansturm nur den Render-Schlüssel", () => {
+const alsText = (teil) => JSON.stringify(teil);
+const schritteMitZugang = ({ steps }) => steps.filter((schritt) => NUTZT_GEHEIMNIS_ODER_VARIABLE.test(alsText(schritt)));
+
+test("Lasttest: Zugänge sehen nur einzelne Schritte, die ein eigenes Programm aus scripts/last starten, nie der ganze Ablauf oder ein ganzer Job", () => {
   const { jobs, ...ablauf } = ladeLasttest();
-  const namen = artJobs({ jobs, ...ablauf }).map(({ name }) => name);
-  const { name: zusammenfassung } = zusammenfassungJob({ jobs });
-  assert.ok(namen.length > 0, "der Ablauf kennt die Arten gegen Staging");
-  assert.ok(jobs.groesse, "der Ablauf hat einen Job groesse, der die Größe der Produktion liest");
-  const zurueck = zurueckstellJob({ jobs });
-  const gelesen = [...JSON.stringify(zurueck.job).matchAll(/\b(?:secrets|vars)\b(?:\.\w+)?/g)].map(([zugang]) => zugang);
-  assert.deepEqual([...new Set(gelesen)].sort(), ["secrets.RENDER_API_KEY", "secrets.STAGING_DATENBANK_URL", "secrets.STAGING_STATUS_TOKEN"], "das Zurückstellen braucht keinen weiteren Zugang");
-  assert.doesNotMatch(JSON.stringify(ablauf), NUTZT_GEHEIMNIS_ODER_VARIABLE);
+  assert.doesNotMatch(alsText(ablauf), NUTZT_GEHEIMNIS_ODER_VARIABLE);
   for (const [name, { steps, ...job }] of Object.entries(jobs)) {
-    assert.doesNotMatch(JSON.stringify(job), NUTZT_GEHEIMNIS_ODER_VARIABLE, name);
-    const mitZugang = steps.filter((schritt) => NUTZT_GEHEIMNIS_ODER_VARIABLE.test(JSON.stringify(schritt)));
-    if (name === zusammenfassung) assert.deepEqual(mitZugang.map(zugaengeImSchritt), [ZUGANG_DER_ZUSAMMENFASSUNG], "die Zusammenfassung liest bei Render und in Grafana und braucht sonst nichts");
-    else if (name === "groesse") assert.deepEqual(mitZugang.map(zugaengeImSchritt), [ZUGANG_DER_GROESSE], "die Größe liest nur bei Render");
-    else if (![...namen, zurueck.name].includes(name)) assert.deepEqual(mitZugang, [], `${name} braucht keinen Zugang`);
-    for (const schritt of mitZugang) assert.match(schritt.run ?? "", /^node scripts\/last\//, `${name}: ${schritt.name}`);
+    assert.doesNotMatch(alsText(job), NUTZT_GEHEIMNIS_ODER_VARIABLE, name);
+    for (const schritt of schritteMitZugang({ steps })) assert.match(schritt.run ?? "", /^node scripts\/last\//, `${name}: ${schritt.name}`);
   }
+});
+
+test("Lasttest: das Zurückstellen von Staging sieht nur Render-Schlüssel, Status-Token und die Adresse der normalen Datenbank", () => {
+  const { job } = zurueckstellJob(ladeLasttest());
+  const gelesen = alsText(job).match(/\b(?:secrets|vars)\b(?:\.\w+)?/g);
+  assert.deepEqual([...new Set(gelesen)].sort(), ["secrets.RENDER_API_KEY", "secrets.STAGING_DATENBANK_URL", "secrets.STAGING_STATUS_TOKEN"]);
+});
+
+test("Lasttest: die Zusammenfassung sieht nur den Render-Schlüssel und den Lesezugang zu Grafana", () => {
+  const { job } = zusammenfassungJob(ladeLasttest());
+  assert.deepEqual(schritteMitZugang(job).map(zugaengeImSchritt), [ZUGANG_DER_ZUSAMMENFASSUNG]);
+});
+
+test("Lasttest: das Lesen der Größe für den Ansturm sieht nur den Render-Schlüssel", () => {
+  assert.deepEqual(schritteMitZugang(ladeLasttest().jobs.groesse).map(zugaengeImSchritt), [ZUGANG_DER_GROESSE]);
+});
+
+test("Lasttest: außer den Arten, dem Zurückstellen, der Zusammenfassung und der Größe sieht kein Job einen Zugang", () => {
+  const ablauf = ladeLasttest();
+  const mitZugang = Object.keys(ablauf.jobs).filter((name) => schritteMitZugang(ablauf.jobs[name]).length > 0);
+  const erlaubt = [...artJobs(ablauf), zurueckstellJob(ablauf), zusammenfassungJob(ablauf), { name: "groesse" }].map(({ name }) => name);
+  assert.deepEqual(mitZugang.toSorted(), erlaubt.toSorted());
 });

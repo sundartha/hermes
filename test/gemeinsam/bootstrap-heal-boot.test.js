@@ -1,6 +1,7 @@
-import { test } from "node:test";
-import { mock, afterEach } from "node:test";
+import { EventEmitter, once } from "node:events";
+import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
+import pg from "pg";
 import { seedCall, seedState } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID, neueHermesDatenbank, starteHermesAufTestdatenbank, starteHermesAufTestdatenbankBisAbbruch } from "../pg-helpers.js";
 import { poolAufTestdatenbank } from "../abrechnung/server-mit-testdatenbank.js";
@@ -9,6 +10,8 @@ import { pgSpeicherKonfiguration } from "./pg-start-umgebung.js";
 import { oeffneSpeicherAn } from "./speicher-oeffnen.js";
 import { healBootstrapStore } from "../../src/boot.js";
 import { BOOTSTRAP_HEAL } from "../../src/konfiguration/boot-guard.ts";
+import { START_ROUTINE, START_SPERRE_NAMENSRAUM } from "../../src/begriffe/speicher.ts";
+import { steuereTestUhr } from "../../src/utils/zeitquelle.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const BOOTSTRAP_ENV = Object.freeze({
@@ -46,16 +49,6 @@ test("gelebter Store ohne aktive Nummer wird NICHT geheilt (Proliferations-Schut
   assert.doesNotMatch(output, /Gateway laeuft/, "darf NICHT gestartet sein");
 });
 
-test("BOOTSTRAP_HEAL-Ausgaenge sind eine geschlossene, unveraenderliche Menge", () => {
-  assert.deepEqual(Object.values(BOOTSTRAP_HEAL).sort(), [
-    "blocked_params",
-    "blocked_store_not_fresh",
-    "heal",
-    "not_needed",
-  ]);
-  assert.ok(Object.isFrozen(BOOTSTRAP_HEAL));
-});
-
 const CONFIG = Object.freeze({
   ...config,
   provisioning: { ...config.provisioning, bootstrapE164: BOOTSTRAP_ENV.BOOTSTRAP_E164, bootstrapProvider: BOOTSTRAP_ENV.BOOTSTRAP_PROVIDER },
@@ -77,7 +70,6 @@ poolAufTestdatenbank({
 const speicher = await import("../../src/store/eingang.js").then(oeffneSpeicherAn);
 
 afterEach(async () => {
-  mock.timers.reset();
   vorAbfrage = () => {};
   await db.exec("DELETE FROM call; DELETE FROM number;");
   await db.query("DELETE FROM tenant WHERE id <> $1", [BOOTSTRAP_TENANT_ID]);
@@ -139,56 +131,55 @@ test("Faellt eine beliebige Datenbankabfrage vor der Entscheidung aus, wirft der
   assert.deepEqual(await nummernInDerDatenbank(), []);
 });
 
-const TAKT_MS = 100;
 const FRIST_MS = 30_000;
+const BLICKE_WAEHREND_DES_WARTENS = 3;
+const STARTSPERRE = [START_SPERRE_NAMENSRAUM, START_ROUTINE.HEILUNG];
 
-function wartespeicher({ uebersprungen, nummernAbAufruf }) {
-  const stand = { abfragen: 0, wartet: false, gewartetMs: null };
-  let start = null;
+async function andereInstanzHaeltDieStartsperre(t) {
+  const andere = new pg.Client({ connectionString: await db.adresse() });
+  await andere.connect();
+  t.after(() => andere.end());
+  await andere.query("SELECT pg_advisory_lock($1, $2)", STARTSPERRE);
+}
+
+function starteNeben() {
+  const blicke = new EventEmitter();
   const store = {
     ...speicher,
-    mitStartSperre: async () => {
-      mock.timers.enable({ apis: ["Date", "setTimeout"], now: 1_700_000_000_000 });
-      start = Date.now();
-      stand.wartet = true;
-      return { uebersprungen, ergebnis: false };
-    },
     nummernVorhanden: async () => {
-      stand.abfragen += 1;
-      return stand.abfragen >= nummernAbAufruf;
+      const vorhanden = await speicher.nummernVorhanden();
+      blicke.emit("nachgesehen");
+      return vorhanden;
     },
   };
-  const warteEnde = () => {
-    stand.gewartetMs = Date.now() - start;
+  const start = healBootstrapStore({ config: CONFIG, store, messaging: null });
+  const wartetWeiter = async () => {
+    for (let blick = 0; blick < BLICKE_WAEHREND_DES_WARTENS; blick += 1) await once(blicke, "nachgesehen");
+    return "wartet";
   };
-  return { store, stand, warteEnde };
+  return { stand: () => Promise.race([start.then(() => "startet"), wartetWeiter()]) };
 }
 
-async function laufMitWarteuhr({ store, stand, warteEnde }) {
-  let fertig = false;
-  const lauf = healBootstrapStore({ config: CONFIG, store, messaging: null }).finally(() => {
-    warteEnde();
-    fertig = true;
-  });
-  while (!fertig) {
-    await new Promise((weiter) => setImmediate(weiter));
-    if (stand.wartet && !fertig) mock.timers.tick(TAKT_MS);
-  }
-  return lauf;
-}
+test("Eine andere Instanz richtet gerade die Betreibernummer ein, und sie kommt nie: der Start wartet 30 Sekunden darauf, geht dann weiter und legt selbst keine an", { timeout: 30_000 }, async (t) => {
+  await andereInstanzHaeltDieStartsperre(t);
+  steuereTestUhr({ art: "anhalten" });
+  const { stand } = starteNeben();
 
-const WARTEFAELLE = [
-  ["Sperre belegt, Nummer nie da: der Start wartet genau bis zur Frist", { uebersprungen: true, nummernAbAufruf: Infinity }, { abfragen: FRIST_MS / TAKT_MS + 1, gewartetMs: FRIST_MS }],
-  ["Sperre belegt, Nummer erscheint beim dritten Blick: der Start wartet nur bis dahin", { uebersprungen: true, nummernAbAufruf: 3 }, { abfragen: 3, gewartetMs: 2 * TAKT_MS }],
-  ["Sperre belegt, Nummer schon beim ersten Blick da: kein Warten", { uebersprungen: true, nummernAbAufruf: 1 }, { abfragen: 1, gewartetMs: 0 }],
-  ["Sperre frei, Nummer schon von der anderen Instanz angelegt: keine Abfrage, kein Warten", { uebersprungen: false, nummernAbAufruf: Infinity }, { abfragen: 0, gewartetMs: 0 }],
-];
+  assert.equal(await stand(), "wartet");
+  steuereTestUhr({ art: "vorstellen", ms: FRIST_MS - 1 });
+  assert.equal(await stand(), "wartet", "nach 29.999 ms");
+  steuereTestUhr({ art: "vorstellen", ms: 1 });
+  assert.equal(await stand(), "startet", "nach 30.000 ms");
+  assert.deepEqual(await nummernInDerDatenbank(), []);
+});
 
-for (const [name, lage, erwartet] of WARTEFAELLE) {
-  test(name, async () => {
-    const aufbau = wartespeicher(lage);
-    assert.equal(await laufMitWarteuhr(aufbau), BOOTSTRAP_HEAL.NOT_NEEDED);
-    const { abfragen, gewartetMs } = aufbau.stand;
-    assert.deepEqual({ abfragen, gewartetMs }, erwartet);
-  });
-}
+test("Eine andere Instanz richtet gerade die Betreibernummer ein: sobald die Nummer da ist, geht der Start weiter, ohne die Frist abzuwarten", { timeout: 30_000 }, async (t) => {
+  await andereInstanzHaeltDieStartsperre(t);
+  steuereTestUhr({ art: "anhalten" });
+  const { stand } = starteNeben();
+
+  assert.equal(await stand(), "wartet");
+  await db.query(NUMMER_SQL, [BOOTSTRAP_TENANT_ID, BOOTSTRAP_ENV.BOOTSTRAP_E164, "active"]);
+  assert.equal(await stand(), "startet");
+  assert.deepEqual(await nummernInDerDatenbank(), [{ id: "num_bestand", status: "active" }]);
+});

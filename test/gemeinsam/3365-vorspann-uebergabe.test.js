@@ -14,6 +14,7 @@ import {
 import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
+import { stoereDatenbank } from "./datenbank-stoerung.js";
 
 const TENANT_ID = seedCall().tenantId;
 const ZEITGRENZE_MS = 120_000;
@@ -31,12 +32,11 @@ const GRUND = "el_uebergabe_gescheitert";
 const FEHLER_DETAIL = "detail-el-geheimnis-3b2a";
 const FEHLER_TITEL = "Call did not connect";
 const SIP_ZUGANG = EL_INBOUND_ACCESS_BOOT_ENV;
-const VERMERK_SCHEITERT_SQL = [
-  "CREATE OR REPLACE FUNCTION vermerk_speichern_scheitert() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'vermerk speichern scheitert'; END $$",
-  `CREATE TRIGGER vermerk_speichern_scheitert BEFORE UPDATE OF el_fallback_at ON call FOR EACH ROW
-    WHEN (NEW.el_fallback_at IS DISTINCT FROM OLD.el_fallback_at) EXECUTE FUNCTION vermerk_speichern_scheitert()`,
-];
-const VERMERK_WIEDER_SQL = ["DROP TRIGGER IF EXISTS vermerk_speichern_scheitert ON call", "DROP FUNCTION IF EXISTS vermerk_speichern_scheitert()"];
+const vermerkDerUebergabe = (callId) => ({
+  tabelle: "call",
+  bei: "UPDATE",
+  wenn: `NEW.id = '${callId}' AND NEW.status = 'active' AND (NEW.el_fallback_at IS DISTINCT FROM OLD.el_fallback_at OR NEW.failure_reason IS DISTINCT FROM OLD.failure_reason)`,
+});
 
 const warteAuf = (t, bedingung) => umgebung.srv.warteBis(t, bedingung, [umgebung.attrappe.ereignisse]);
 const koerper = (anfrage) => JSON.parse(anfrage.roh);
@@ -132,9 +132,6 @@ let zaehler = 0;
 const server = () => umgebung.srv;
 const anrufIn = async (id) => (await server().leseSpeicher()).calls.find((eintrag) => eintrag.id === id);
 
-async function fuehreAus(befehle) {
-  for (const befehl of befehle) await server().sql(befehl);
-}
 async function benachrichtigungen(callId) {
   const { notifications } = await (await abrufMitFrist(`${server().localUrl}/api/state`)).json();
   return notifications.filter((eintrag) => eintrag.callId === callId).map((eintrag) => eintrag.title);
@@ -160,7 +157,6 @@ const wiedergabeEnde = (callId) => sende(callId, "call.playback.ended", { status
 const elAngenommen = (callId) => sende(callId, "call.answered", { bein: elVon(callId) });
 const elAufgelegt = (callId) => sende(callId, "call.hangup", { bein: elVon(callId) });
 const gegenstelleAufgelegt = (callId) => sende(callId, "call.hangup");
-const logZeile = (grund, callId) => `[el-vorspann] rueckfall grund=${grund} call=${callId}`;
 
 async function neuerAnruf() {
   const antwort = await abrufMitFrist(`${umgebung.srv.localUrl}/api/calls`, {
@@ -232,29 +228,11 @@ async function gescheitertDurchBrueckenfehler(t) {
   return callId;
 }
 
-uebergabeTest("3365-D1: HTTP-Fehler beim EL-dial -> Uebergabe vermerkt, Angerufener aufgelegt, keine Bruecke, Logzeile el_fehler", async (t) => {
-  const { attrappe, srv } = umgebung;
-  let callId;
-  await mitSteuerung({ elFehler: true }, async () => {
-    callId = await neuerAnruf();
-    await sende(callId, "call.answered");
-    await warteAuf(t, () => aktionen(attrappe, calleeVon(callId), "hangup").length === EINMAL);
-    await warteAuf(t, () => srv.stdout.includes(logZeile("el_fehler", callId)));
-  });
-  await wiedergabeEnde(callId);
-  await verarbeitet();
-  assert.equal(bruecken(attrappe, callId).length, 0);
-  assert.equal(aktionen(attrappe, elVon(callId), "hangup").length, 0);
-  await warteAuf(t, async () => (await anrufIn(callId)).failureReason === GRUND);
-  assert.ok((await anrufIn(callId)).elFallbackAt);
-});
-
-uebergabeTest("3365-D1: EL-Bein legt vor der Bruecke auf -> Uebergabe vermerkt, Angerufener aufgelegt, keine Bruecke, Logzeile el_nicht_angenommen", async (t) => {
-  const { attrappe, srv } = umgebung;
+uebergabeTest("3365-D1: EL-Bein legt vor der Bruecke auf -> Uebergabe vermerkt, Angerufener aufgelegt, keine Bruecke", async (t) => {
+  const { attrappe } = umgebung;
   const callId = await angenommenerAnruf(t);
   await elAufgelegt(callId);
   await warteAuf(t, () => aktionen(attrappe, calleeVon(callId), "hangup").length === EINMAL);
-  await warteAuf(t, () => srv.stdout.includes(logZeile("el_nicht_angenommen", callId)));
   await wiedergabeEnde(callId);
   await verarbeitet();
   assert.equal(bruecken(attrappe, callId).length, 0);
@@ -262,11 +240,11 @@ uebergabeTest("3365-D1: EL-Bein legt vor der Bruecke auf -> Uebergabe vermerkt, 
   assert.ok(angerufener >= EINMAL, "der Angerufene ist aufgelegt");
   assert.equal(elevenlabs, 0, "das schon beendete EL-Bein bekommt keinen Befehl");
   await warteAuf(t, async () => (await anrufIn(callId)).status === "failed");
-  assert.equal((await anrufIn(callId)).failureReason.split(":")[0], GRUND);
+  assert.match(String((await anrufIn(callId)).failureReason), /^el_uebergabe_gescheitert:/);
 });
 
 uebergabeTest("3365-D1: EL-Bein legt nach der Bruecke auf -> nichts vermerkt, Anruf completed", async (t) => {
-  const { attrappe, srv } = umgebung;
+  const { attrappe } = umgebung;
   const callId = await angenommenerAnruf(t);
   await wiedergabeEnde(callId);
   await elAngenommen(callId);
@@ -275,12 +253,10 @@ uebergabeTest("3365-D1: EL-Bein legt nach der Bruecke auf -> nichts vermerkt, An
   await warteAuf(t, async () => (await anrufIn(callId)).status === "completed");
   assert.ok(!(await anrufIn(callId)).failureReason);
   assert.ok(!(await anrufIn(callId)).elFallbackAt);
-  assert.ok(!srv.stdout.includes(logZeile("el_fehler", callId)));
 });
 
-uebergabeTest("3365-D2: Fehler beim bridge -> Uebergabe vermerkt, beide Beine aufgelegt, Logzeile el_fehler", async (t) => {
+uebergabeTest("3365-D2: Fehler beim bridge -> Uebergabe vermerkt, beide Beine aufgelegt", async (t) => {
   const callId = await gescheitertDurchBrueckenfehler(t);
-  await warteAuf(t, () => umgebung.srv.stdout.includes(logZeile("el_fehler", callId)));
   await warteAuf(t, async () => (await anrufIn(callId)).failureReason === GRUND);
   assert.equal((await anrufIn(callId)).bridgedAt, null);
 });
@@ -296,7 +272,7 @@ uebergabeTest("3365-D3: nach gescheiterter Uebergabe schickt das Auflegen die Fe
 });
 
 uebergabeTest("3365-D4: cancel_call und danach Auflegen des EL-Beins -> Status bleibt cancelled, keine gescheiterte Uebergabe", async (t) => {
-  const { attrappe, srv } = umgebung;
+  const { attrappe } = umgebung;
   const callId = await angenommenerAnruf(t);
   assert.equal((await abbrechen(callId)).status, HTTP_OK);
   await warteAuf(t, () => aufleger(attrappe, callId).join() === "1,1");
@@ -306,23 +282,19 @@ uebergabeTest("3365-D4: cancel_call und danach Auflegen des EL-Beins -> Status b
   assert.equal((await anrufIn(callId)).status, "cancelled");
   assert.ok(!(await anrufIn(callId)).failureReason);
   assert.ok(!(await anrufIn(callId)).elFallbackAt);
-  assert.ok(!srv.stdout.includes(logZeile("el_fehler", callId)));
 });
 
-uebergabeTest("3365-D5: scheitert das Speichern des Vermerks zur Bruecken-Uebergabe -> Fehler im Log, beide Beine trotzdem aufgelegt", async (t) => {
+uebergabeTest("3365-D5: scheitert das Speichern des Vermerks zur Bruecken-Uebergabe -> beide Beine trotzdem aufgelegt", async (t) => {
   const { attrappe, srv } = umgebung;
   const callId = await angenommenerAnruf(t);
   await mitSteuerung({ bridgeFehler: true }, async () => {
     await wiedergabeEnde(callId);
     await warteAuf(t, async () => (await anrufIn(callId)).transcript.length > 0);
-    await fuehreAus(VERMERK_SCHEITERT_SQL);
-    try {
-      await elAngenommen(callId);
-      await warteAuf(t, () => aufleger(attrappe, callId).join() === "1,1");
-      await warteAuf(t, () => srv.stdout.includes(`[el-vorspann] vermerk fehlgeschlagen call=${callId}:`));
-    } finally {
-      await fuehreAus(VERMERK_WIEDER_SQL);
-    }
+    const stoerung = await stoereDatenbank(t, srv.sql, vermerkDerUebergabe(callId));
+    await elAngenommen(callId);
+    await warteAuf(t, async () => (await stoerung.treffer()) > 0);
+    await warteAuf(t, () => aufleger(attrappe, callId).join() === "1,1");
+    await stoerung.beheben();
   });
   assert.equal(bruecken(attrappe, callId).length, EINMAL);
 });
@@ -334,7 +306,8 @@ uebergabeTest("3365-D6: keine Geheimnisse in Logzeilen und Antworten bei geschei
   await mitSteuerung({ elFehler: true }, async () => {
     callId = await neuerAnruf();
     antworten = [await sende(callId, "call.answered"), await elAufgelegt(callId)];
-    await warteAuf(t, () => srv.stdout.includes(logZeile("el_fehler", callId)));
+    await warteAuf(t, () => aktionen(attrappe, calleeVon(callId), "hangup").length === EINMAL);
+    await srv.hintergrund.abwarten();
   });
   const geheimnisse = [SIP_ZUGANG.ELEVENLABS_INBOUND_SIP_PASSWORD, (await anrufIn(callId)).streamToken, FEHLER_DETAIL];
   for (const antwort of antworten) {

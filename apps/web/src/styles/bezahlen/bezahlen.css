@@ -486,6 +486,29 @@
   line-height: 1.4;
 }
 
+/* Der Abstand hält die Trefferfläche von „Anderes Konto“ frei vom Zahlungsfeld, das 4 px übersteht. */
+.kauf #konto {
+  margin-bottom: max(0.75rem, 12px);
+}
+
+.konto-zeile {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 1rem;
+}
+
+.konto-zeile p {
+  min-width: 0;
+}
+
+.konto-zeile p,
+#aboBeendet {
+  color: var(--text);
+  font-size: max(0.9375rem, 12px);
+  line-height: 1.4;
+}
+
 .kauf #angaben {
   display: grid;
   gap: 0.75rem;

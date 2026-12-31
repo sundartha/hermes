@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { mock, test } from "node:test";
 
-import { pgBossUmgebung } from "../gemeinsam/pgboss-umgebung.js";
+import { neueUhr, pgBossUmgebung, wackeligeWarteschlange } from "../gemeinsam/pgboss-umgebung.js";
 import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helper.js";
 import { makeConfigOverrides } from "../helpers.js";
 import { speicherMitNummern, warteBis } from "../pg-helpers.js";
@@ -16,18 +16,11 @@ const PROVISION = "provision_number";
 const ANRUFSTART = "anrufstart";
 const ANRUFSTART_TAKT_MS = 2000;
 const PROVISION_TAKT_MS = 30_000;
+const HALBE_STUNDE_MS = 30 * 60_000;
 const TENANT = "t_k5b";
 const NUMBER_ID = "num_k5b";
 
 const naechsterZug = () => new Promise((fertig) => setImmediate(fertig));
-
-const warteschlangenZeile = async (db, name) => {
-  const { rows } = await db.abfragen(
-    "SELECT retry_limit, retry_delay, retry_backoff, retry_delay_max, expire_seconds FROM pgboss.queue WHERE name = $1",
-    [name],
-  );
-  return rows[0];
-};
 
 function provisionAuftrag() {
   return {
@@ -71,16 +64,21 @@ function takteSimulieren(t) {
   t.after(() => mock.timers.reset());
 }
 
-test("K5b-1-a: pg-boss führt den Anrufstart ohne Wiederholung, der Nummernkauf behält 3 Wiederholungen", async (t) => {
-  const umgebung = await pgBossUmgebung(t);
-  await umgebung.queue.enqueue(anrufAuftrag());
-  await umgebung.queue.enqueue(provisionAuftrag());
-  const anruf = await warteschlangenZeile(umgebung.db, ANRUFSTART);
-  const kauf = await warteschlangenZeile(umgebung.db, PROVISION);
-  assert.equal(anruf.retry_limit, 0);
-  assert.equal(kauf.retry_limit, 3);
-  assert.equal(anruf.expire_seconds, kauf.expire_seconds);
-  assert.equal(anruf.retry_delay, kauf.retry_delay);
+test("Ein gescheiterter Anrufstart wird nicht wiederholt", async (t) => {
+  const clock = neueUhr();
+  const { queue } = await pgBossUmgebung(t, { clock });
+  await queue.enqueue(anrufAuftrag());
+  const versuche = [];
+  const scheitern = async (job) => {
+    versuche.push(job.idempotencyKey);
+    throw new Error("Anbieter nicht erreichbar");
+  };
+
+  await queue.drain(scheitern, ANRUFSTART);
+  await clock.tick(HALBE_STUNDE_MS);
+  await queue.drain(scheitern, ANRUFSTART);
+
+  assert.deepEqual(versuche, ["call_k5b_1"]);
 });
 
 test("K5b-1-b: ein Abruf je Art arbeitet nur Aufträge dieser Art ab (pg-boss)", async (t) => {
@@ -171,46 +169,6 @@ test("K5b-1-e: der Nummernkauf-Takt arbeitet nur Nummernaufträge ab, der Anrufa
   assert.deepEqual(anrufe, []);
 });
 
-test("K5b-1-f: Abschalten wartet auf einen laufenden Anrufstart und startet danach keinen mehr", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const queue = withConfigOverrides({ queueBackend: "memory" }, () => createQueue());
-  takteSimulieren(t);
-  let freigeben;
-  const blockiert = new Promise((fertig) => {
-    freigeben = fertig;
-  });
-  let hatBegonnen = false;
-  const begonnen = new EventEmitter();
-  const anrufe = [];
-  const orchestrator = baueOrchestrator({
-    queue,
-    anrufstartHandler: async (job) => {
-      hatBegonnen = true;
-      begonnen.emit("aenderung");
-      await blockiert;
-      anrufe.push(job.payload.callId);
-    },
-  });
-  await orchestrator.startQueue();
-  queue.enqueue(anrufAuftrag());
-  mock.timers.tick(ANRUFSTART_TAKT_MS);
-  await warteBis(t, { quellen: [begonnen] }, () => hatBegonnen);
-  assert.equal(hatBegonnen, true);
-  let abgeschaltet = false;
-  const stopp = orchestrator.stopQueue().then(() => {
-    abgeschaltet = true;
-  });
-  await naechsterZug();
-  await naechsterZug();
-  assert.equal(abgeschaltet, false);
-  freigeben();
-  await stopp;
-  assert.deepEqual(anrufe, ["call_k5b_1"]);
-  queue.enqueue(anrufAuftrag("call_k5b_2"));
-  mock.timers.tick(ANRUFSTART_TAKT_MS);
-  await naechsterZug();
-  assert.deepEqual(anrufe, ["call_k5b_1"]);
-});
-
 test("K5b-1-g: ohne Anrufstart-Handler bleibt ein Anrufauftrag beim Abschalten unberührt", async () => {
   const queue = withConfigOverrides({ queueBackend: "memory" }, () => createQueue());
   const orchestrator = baueOrchestrator({ queue });
@@ -220,33 +178,39 @@ test("K5b-1-g: ohne Anrufstart-Handler bleibt ein Anrufauftrag beim Abschalten u
   assert.equal(await queue.drain(() => undefined, ANRUFSTART), 1, "der Anrufauftrag wartet noch");
 });
 
-test("K5b-1-h: ein fehlgeschlagener Abruf wird mit dem Namen seines Takts gemeldet", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const speicher = withConfigOverrides({ queueBackend: "memory" }, () => createQueue());
-  const queue = {
-    ...speicher,
-    start: async () => {},
-    drain: async () => {
-      throw new Error("abruf kaputt");
-    },
-  };
+test("Fällt die Datenbank bei einem Takt aus, startet der nächste den wartenden Anruf", { timeout: ZEITGRENZE_MS }, async (t) => {
+  t.mock.method(console, "error", () => {});
   takteSimulieren(t);
-  const meldungen = [];
-  const gemeldet = new EventEmitter();
-  mock.method(console, "error", (...teile) => {
-    meldungen.push(teile.join(" "));
-    gemeldet.emit("aenderung");
-  });
-  t.after(() => mock.restoreAll());
+  const { queue, zustand } = await wackeligeWarteschlange(t);
+  zustand.ausfall = false;
+  await queue.enqueue(anrufAuftrag());
+  const abrufe = [];
+  const anrufe = [];
+  const gestartet = new EventEmitter();
   const orchestrator = baueOrchestrator({
-    queue,
-    anrufstartHandler: () => {},
-    provisioningEnabled: true,
+    queue: {
+      ...queue,
+      drain(...angaben) {
+        const abruf = queue.drain(...angaben);
+        abrufe.push(abruf);
+        return abruf;
+      },
+    },
+    anrufstartHandler: (job) => {
+      anrufe.push(job.payload.callId);
+      gestartet.emit("aenderung");
+    },
   });
   await orchestrator.startQueue();
+
+  zustand.ausfall = true;
   mock.timers.tick(ANRUFSTART_TAKT_MS);
   await naechsterZug();
-  mock.timers.tick(PROVISION_TAKT_MS);
-  await warteBis(t, { quellen: [gemeldet] }, () => meldungen.includes("[anrufstart-takt] abruf kaputt") && meldungen.includes("[provision-takt] abruf kaputt"));
-  assert.ok(meldungen.includes("[anrufstart-takt] abruf kaputt"));
-  assert.ok(meldungen.includes("[provision-takt] abruf kaputt"));
+  await assert.rejects(abrufe[0], /Datenbank nicht erreichbar/);
+  assert.deepEqual(anrufe, []);
+
+  zustand.ausfall = false;
+  mock.timers.tick(ANRUFSTART_TAKT_MS);
+  await warteBis(t, { quellen: [gestartet] }, () => anrufe.length >= 1);
+  assert.deepEqual(anrufe, ["call_k5b_1"]);
 });

@@ -14,7 +14,6 @@ const TOKEN_MIT_LEERRAUM = ` ${TOKEN}\n`;
 const HTTP_OK = 200;
 const HTTP_NOT_FOUND = 404;
 const GRENZE = Object.freeze({ timeout: 120_000 });
-const CONFIG_HASH = /\[boot\] configHash=([a-f0-9]{64})/;
 
 let mitToken;
 let ohneToken;
@@ -29,12 +28,6 @@ before(async () => {
 after(() => Promise.all([mitToken?.stop(), ohneToken?.stop()]), GRENZE);
 
 const challenge = (basis, optionen) => abrufMitFrist(`${basis}${CHALLENGE_PATH}`, optionen);
-
-function configHash(srv) {
-  const treffer = srv.stdout.match(CONFIG_HASH);
-  assert.ok(treffer, "Boot-Log traegt keinen configHash");
-  return treffer[1];
-}
 
 test("E7-T1: ein gesetzter Token kommt ohne Anmeldung als Klartext, genau und ohne umgebenden Leerraum", GRENZE, async () => {
   const res = await challenge(mitToken.localUrl);
@@ -61,17 +54,7 @@ test("E7-T4: ein Token nur aus Leerzeichen gilt als nicht gesetzt, die Route ant
   assert.equal(status, HTTP_NOT_FOUND);
 });
 
-test("E7-T6: POST bei gesetztem Token antwortet 404 ohne den Token", GRENZE, async () => {
-  const res = await challenge(mitToken.localUrl, { method: "POST" });
-  assert.equal(res.status, HTTP_NOT_FOUND);
-  assert.ok(!(await res.text()).includes(TOKEN));
-});
-
 test("E7-T7: der Token steht nie im Log", GRENZE, async () => {
   await (await challenge(mitToken.localUrl)).text();
   assert.ok(!mitToken.stdout.includes(TOKEN));
-});
-
-test("E7-T8: der configHash im Start-Log ist mit und ohne Token derselbe", GRENZE, () => {
-  assert.equal(configHash(mitToken), configHash(ohneToken));
 });

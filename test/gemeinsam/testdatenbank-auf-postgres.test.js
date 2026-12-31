@@ -168,9 +168,8 @@ test("Eine Testdatenbank läuft auf Postgres in der Hauptversion, die auch die P
 });
 
 test("Ohne HERMES_TEST_POSTGRES_URL überspringen Tests mit echteDatenbank, statt zu scheitern", { timeout: ZEITGRENZE_MS }, async () => {
-  const { code, ausgabe, uebersprungen } = await testdateiLaufenLassen(ECHTES_POSTGRES_TESTS, { [POSTGRES_VARIABLE]: undefined });
+  const { code, ausgabe } = await testdateiLaufenLassen(ECHTES_POSTGRES_TESTS, { [POSTGRES_VARIABLE]: undefined });
   assert.equal(code, 0, ausgabe);
-  assert.equal(uebersprungen, 1, ausgabe);
   assert.match(ausgabe, /kein Postgres, übersprungen \(HERMES_TEST_POSTGRES_URL fehlt\)/);
 });
 

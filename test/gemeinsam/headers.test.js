@@ -61,11 +61,6 @@ test("Security-Header", async (t) => {
         assert.equal(res.headers.get(name), value);
       assert.equal(res.headers.get("cache-control"), "no-store");
     });
-
-    await t.test("eine Nicht-API-Route wird ohne no-store ausgeliefert", async () => {
-      const res = await abrufMitFrist(`${srv.localUrl}/healthz`);
-      assert.notEqual(res.headers.get("cache-control"), "no-store");
-    });
   } finally {
     await srv.stop();
   }

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { captureConsole, makeConfigOverrides, makeTelnyxSigner, nowSeconds } from "../helpers.js";
+import { makeConfigOverrides, makeTelnyxSigner, nowSeconds } from "../helpers.js";
 import { dialSip, say, redirect } from "../../src/begriffe/directives.ts";
 import { TELNYX_RESERVIERUNG_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
 
@@ -165,10 +165,7 @@ test("Call-Steuerung: playbackStart und bridge senden Bearer, JSON und den genau
   }
 });
 
-test("Call-Steuerung: Erfolg loggt Operation und Status, Fehler wirft mit Status und Telnyx-Code", async () => {
-  stubFetch({ status: 202 });
-  const zeilen = await captureConsole(() => voice.bridge("cc_1", { zielId: "cc_2" }));
-  assert.deepEqual(zeilen, ["[telnyx/voice] bridge ok status=202 ccid=true"]);
+test("Call-Steuerung: Ein Fehler von Telnyx nennt Status und Code", async () => {
   stubFetch({ ok: false, status: 422, json: { errors: [{ code: "90041", title: "Anruf beendet" }] } });
   await assert.rejects(
     () => voice.playbackStart("cc_1", { audioUrl: "https://audio.test/a.mp3" }),
@@ -211,23 +208,21 @@ test("Auflegen per Call Control: ohne Schluessel oder ohne Leitungs-ID geht nich
 
 test("dialCallControl: bildet jedes Feld auf den Telnyx-Koerper ab und liefert die Leitungs-ID", async () => {
   const calls = stubFetch({ json: { data: { call_control_id: "cc_neu" } } });
-  const zeilen = await captureConsole(async () => {
-    const res = await voice.dialCallControl({
-      connectionId: "conn_x",
-      to: "sip:ziel@sip.test",
-      from: "+4930123456",
-      webhookUrl: "https://agent.test/hook",
-      timeLimitS: 120,
-      commandId: "cmd_1",
-      timeoutS: 30,
-      linkTo: "cc_alt",
-      customHeaders: [{ name: "X-A", value: "1" }],
-      sipAuthUsername: "sip-user",
-      sipAuthPassword: "sip-pass",
-      sipTransportProtocol: "TLS",
-    });
-    assert.deepEqual(res, { callControlId: "cc_neu" });
+  const gewaehlt = await voice.dialCallControl({
+    connectionId: "conn_x",
+    to: "sip:ziel@sip.test",
+    from: "+4930123456",
+    webhookUrl: "https://agent.test/hook",
+    timeLimitS: 120,
+    commandId: "cmd_1",
+    timeoutS: 30,
+    linkTo: "cc_alt",
+    customHeaders: [{ name: "X-A", value: "1" }],
+    sipAuthUsername: "sip-user",
+    sipAuthPassword: "sip-pass",
+    sipTransportProtocol: "TLS",
   });
+  assert.deepEqual(gewaehlt, { callControlId: "cc_neu" });
   const [anfrage] = calls;
   assert.equal(anfrage.url, `${API_BASE}/v2/calls`);
   assert.equal(anfrage.opts.method, "POST");
@@ -246,10 +241,8 @@ test("dialCallControl: bildet jedes Feld auf den Telnyx-Koerper ab und liefert d
     sip_auth_password: "sip-pass",
     sip_transport_protocol: "TLS",
   });
-  assert.deepEqual(zeilen, ["[telnyx/voice] dialCallControl ok status=200 ccid=true"]);
   stubFetch({ json: { data: {} } });
-  const ohneId = await captureConsole(() => voice.dialCallControl({ to: "x", from: "y" }));
-  assert.deepEqual(ohneId, ["[telnyx/voice] dialCallControl ok status=200 ccid=false"]);
+  assert.deepEqual(await voice.dialCallControl({ to: "x", from: "y" }), { callControlId: undefined }, "ohne Leitungs-ID in der Antwort erfindet Hermes keine");
 });
 
 test("dialCallControl: HTTP-Fehler wirft, ohne dass der Schluessel in der Meldung steht", async () => {

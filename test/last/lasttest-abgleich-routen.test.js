@@ -176,20 +176,21 @@ const TEILE = {
 };
 
 describe("Lasttest: lässt sich nur einer der beiden Abgleiche nicht lesen, fehlt nur er, und der andere steht da", ZUGLEICH, () => {
-  for (const [gestoert, heil] of [["routen", "anbieter"], ["anbieter", "routen"]]) {
-    for (const [seitenname, dienst, genannt] of [["die Produktion", DIENSTE.produktion, /Produktion/], ["das Zeitfenster des Tests", DIENSTE.test, /Staging|\bTest/]]) {
-      test(`Grafana scheitert an den Zeiten ${TEILE[gestoert].name} für ${seitenname}`, async (t) => {
-        const scheitert = (frage) => (frage.includes(TEILE[gestoert].metrik) && frage.includes(dienst) ? { status: 500, text: "{}" } : undefined);
-        const seite = await fasseZusammen("nacht", { ergebnisse: gemessen, grafana: await starteGrafana(t, [...EINE_ROUTE, ...EIN_VORGANG], scheitert) });
-        const [fehlend, vorhanden] = [seite.abgleich(gestoert), seite.abgleich(heil)];
-        assert.equal(fehlend.fehlt.length, 1, `genau ein Satz sagt, dass der Abgleich ${TEILE[gestoert].name} fehlt: ${fehlend.text}`);
-        const [satz] = fehlend.fehlt;
-        assert.match(satz.slice(satz.indexOf("fehlt")), genannt);
-        assert.deepEqual(fehlend.zeilen, []);
-        assert.deepEqual(vorhanden.fehlt, []);
-        const { text } = zeileFuer(vorhanden, TEILE[heil].zeile);
-        assert.ok(text.includes(WEICHT_AB), text);
-      });
-    }
+  for (const [gestoert, heil, seitenname, dienst, genannt] of [
+    ["routen", "anbieter", "die Produktion", DIENSTE.produktion, /Produktion/],
+    ["anbieter", "routen", "das Zeitfenster des Tests", DIENSTE.test, /Staging|\bTest/],
+  ]) {
+    test(`Grafana scheitert an den Zeiten ${TEILE[gestoert].name} für ${seitenname}`, async (t) => {
+      const scheitert = (frage) => (frage.includes(TEILE[gestoert].metrik) && frage.includes(dienst) ? { status: 500, text: "{}" } : undefined);
+      const seite = await fasseZusammen("nacht", { ergebnisse: gemessen, grafana: await starteGrafana(t, [...EINE_ROUTE, ...EIN_VORGANG], scheitert) });
+      const [fehlend, vorhanden] = [seite.abgleich(gestoert), seite.abgleich(heil)];
+      assert.equal(fehlend.fehlt.length, 1, `genau ein Satz sagt, dass der Abgleich ${TEILE[gestoert].name} fehlt: ${fehlend.text}`);
+      const [satz] = fehlend.fehlt;
+      assert.match(satz.slice(satz.indexOf("fehlt")), genannt);
+      assert.deepEqual(fehlend.zeilen, []);
+      assert.deepEqual(vorhanden.fehlt, []);
+      const { text } = zeileFuer(vorhanden, TEILE[heil].zeile);
+      assert.ok(text.includes(WEICHT_AB), text);
+    });
   }
 });

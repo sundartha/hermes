@@ -5,6 +5,7 @@ import { makeReadRoutes, STATE_CALLS } from "../../src/anrufe/routen/api-read.ts
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { mitAbfrage } from "../gemeinsam/abfragen-zaehlen.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { andereInstanzSchreibtZuerst } from "../gemeinsam/datenbank-stoerung.js";
 import { starteSelfServiceApp } from "../gemeinsam/self-service-app.js";
 import { KONTINGENT_JE_TARIF } from "../helpers/freie-minuten.js";
 import { fuegeBestandszeileEin } from "../gemeinsam/testdatenbank-bestand.js";
@@ -111,6 +112,31 @@ async function starte(t, speicherLaeufer = (runner) => runner, saeen = legeDaten
   };
 }
 
+const OHNE_SUPERUSER_SQL = `CREATE ROLE aufgaben_leser NOSUPERUSER NOBYPASSRLS;
+  GRANT SELECT ON ALL TABLES IN SCHEMA public TO aufgaben_leser;
+  GRANT hermes_system_leser TO aufgaben_leser WITH INHERIT FALSE;
+  SET ROLE aufgaben_leser`;
+
+const alsSuperuser = (db) => async (text) => {
+  await db.query("RESET ROLE");
+  try {
+    return await db.query(text);
+  } finally {
+    await db.query("SET ROLE aufgaben_leser");
+  }
+};
+
+async function aufgabeEntstehtBeimLesen(t, db) {
+  await legeDatenAn(db);
+  await db.exec(OHNE_SUPERUSER_SQL);
+  return andereInstanzSchreibtZuerst(t, alsSuperuser(db), {
+    tabelle: "action_item",
+    wenn: `gelesen.id = '${OFFEN.id}'`,
+    schreibt: `INSERT INTO action_item (id, tenant_id, call_id, text, type, done, created_at)
+      VALUES ('aufgabe_waehrend', '${KUNDE}', '${NEUESTER}', 'Text', 'todo', false, '${ZEIT}')`,
+  });
+}
+
 for (const { name, pfad, anrufe, erwartet } of ANSICHTEN) {
   test(`${name}: Aufgaben und Meldungen des Kunden stehen vollständig und neueste zuerst in der Antwort`, async (t) => {
     const abrufen = await starte(t);
@@ -124,20 +150,13 @@ for (const { name, pfad, anrufe, erwartet } of ANSICHTEN) {
   });
 
   test(`${name}: Entsteht während des Abrufs eine Aufgabe, nennen Aufgabenliste und Anrufe trotzdem dieselben Aufgaben`, async (t) => {
-    const neu = { an: false, anzahl: 0 };
-    const abrufen = await starte(t, (runner) =>
-      mitAbfrage(runner, async (client, sql, werte) => {
-        const ergebnis = await client.query(sql, werte);
-        if (neu.an && /\bFROM action_item\b/.test(sql)) {
-          neu.anzahl += 1;
-          await legeAufgabeAn(client, KUNDE, aufgabe(`aufgabe_waehrend_${neu.anzahl}`, NEUESTER));
-        }
-        return ergebnis;
-      }),
-    );
-    neu.an = true;
+    let andere;
+    const abrufen = await starte(t, undefined, async (db) => {
+      andere = await aufgabeEntstehtBeimLesen(t, db);
+    });
     const { calls, actionItems } = await abrufen(pfad);
-    assert.ok(neu.anzahl > 0, "Ausgangslage: während des Abrufs ist eine Aufgabe entstanden");
+    await andere.beheben();
+    assert.ok(actionItems.some(({ id }) => id === OFFEN.id), "Ausgangslage: die Antwort enthält die schon vorhandene Aufgabe");
     assert.deepEqual(
       actionItems.map((eintrag) => eintrag.id).sort(),
       calls.flatMap((anruf) => anruf.actionItemIds).sort(),

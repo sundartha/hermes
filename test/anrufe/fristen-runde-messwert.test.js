@@ -149,16 +149,17 @@ test("Fristen-Runde: läuft beim Senden eine kurze Runde, bleibt die längere be
 });
 
 test("Fristen-Runde: auch eine Runde, die mit Fehler endet, zählt, und der nächste Takt läuft und wird gemessen", GRENZE, async (t) => {
-  const zeilen = [];
-  t.mock.method(console, "error", (...teile) => zeilen.push(teile.join(" ")));
+  t.mock.method(console, "error", () => {});
+  let gescheitert = 0;
   const unlesbar = {
     map: () => {
+      gescheitert += 1;
       throw new Error("kaputt");
     },
   };
   await mitMessung(t, async ({ takt, sende, uhr }) => {
     await takt.runde(LANG_MS, { ergebnis: unlesbar });
-    assert.deepEqual(zeilen, ["[fristen] Takt abgebrochen: Error: kaputt"], "Vorbedingung: die Runde ist gescheitert");
+    assert.equal(gescheitert, 1, "Vorbedingung: die Runde ist gescheitert");
     uhr.vor(MITTEL_MS);
     assert.equal(await sende(), LANG_MS, "Dauer der gescheiterten Runde");
     await takt.runde(MITTEL_MS);

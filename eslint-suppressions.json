@@ -67,7 +67,7 @@
   },
   "apps/web/test/links.test.js": {
     "no-restricted-properties": {
-      "count": 3
+      "count": 2
     }
   },
   "apps/web/test/subscribe.test.js": {
@@ -314,14 +314,6 @@
       "count": 1
     }
   },
-  "test/anmeldung/probe-auth-table.test.js": {
-    "complexity": {
-      "count": 1
-    },
-    "no-restricted-syntax": {
-      "count": 1
-    }
-  },
   "test/anmeldung/web-auth-pg.test.js": {
     "no-restricted-syntax": {
       "count": 12
@@ -340,11 +332,6 @@
   "test/config-namespaces-helper.js": {
     "complexity": {
       "count": 1
-    }
-  },
-  "test/gemeinsam/b4a-model-prices.test.js": {
-    "no-restricted-syntax": {
-      "count": 2
     }
   },
   "test/gemeinsam/b5-llm-registry.test.js": {
@@ -374,7 +361,7 @@
   },
   "test/gemeinsam/rls-with-check.test.js": {
     "no-restricted-syntax": {
-      "count": 2
+      "count": 1
     }
   },
   "test/gemeinsam/store-pg.test.js": {
@@ -392,11 +379,6 @@
       "count": 1
     }
   },
-  "test/gemeinsam/voice-speak-status.test.js": {
-    "max-params": {
-      "count": 1
-    }
-  },
   "test/helpers.js": {
     "no-param-reassign": {
       "count": 2
@@ -407,13 +389,13 @@
   },
   "test/rueckfrage/al-p13-consult-channel.test.js": {
     "max-params": {
-      "count": 2
+      "count": 1
     },
     "no-param-reassign": {
       "count": 1
     },
     "no-restricted-syntax": {
-      "count": 19
+      "count": 10
     }
   },
   "test/rueckfrage/gq-p2-consult-deadline.test.js": {

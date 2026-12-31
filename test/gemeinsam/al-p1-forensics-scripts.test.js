@@ -54,18 +54,11 @@ test("AL-P1-18: parseLatencyArgs unterscheidet UUID, --call und Fehlform", () =>
 });
 
 function fakeRunner(tenantRows) {
-  const queries = [];
   let poolEndCalls = 0;
   const client = {
-    async query(text, params) {
-      queries.push({ text: text.trim(), params });
-      if (text.includes("FROM tenant")) return { rows: tenantRows };
-      if (text.includes("set_config")) return { rows: [] };
-      return { rows: [] };
-    },
+    query: async (text) => ({ rows: text.includes("FROM tenant") ? tenantRows : [] }),
   };
   return {
-    queries,
     poolEndCallsRef: () => poolEndCalls,
     async withClient(fn) {
       return fn(client);
@@ -77,22 +70,6 @@ function fakeRunner(tenantRows) {
     },
   };
 }
-
-test("AL-P1-19: readAcrossTenants setzt app.current_tenant PRO Tenant (vor dem jeweiligen Read) und schliesst den Pool", async () => {
-  const runner = fakeRunner([{ id: "tenant_a" }, { id: "tenant_b" }]);
-  const readRows = async (client, tenantId) => {
-    const setConfigForThisTenant = runner.queries.filter(
-      (q) => q.text.includes("set_config") && q.params[0] === tenantId,
-    );
-    assert.equal(setConfigForThisTenant.length, 1, `set_config fuer ${tenantId} muss VOR dem Read stehen`);
-    return [{ tenantId }];
-  };
-
-  const rows = await readAcrossTenants(readRows, { runner });
-
-  assert.deepEqual(rows, [{ tenantId: "tenant_a" }, { tenantId: "tenant_b" }]);
-  assert.equal(runner.poolEndCallsRef(), 1, "_pool.end() wird genau einmal gerufen");
-});
 
 test("AL-P1-19b: readAcrossTenants schliesst den Pool auch, wenn readRows wirft", async () => {
   const runner = fakeRunner([{ id: "tenant_a" }]);

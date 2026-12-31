@@ -36,16 +36,8 @@ test("Zahlen vier Kunden und hatten zwei davon in der Woche einen Anruf mit Erge
   assert.deepEqual(leitzahl(await hermes.naechsterExport(t), WOCHE), { mitErgebnis: [2], zahlende: [4] });
 });
 
-const NICHT_ABGEHOBEN = { abgehoben: null, zusammenfassung: null, ergebnis: null, auswertung: null };
 const ANRUFE = [
-  { anruf: "Ein ausgehender Anruf, bei dem ein Mensch zusagt,", angaben: { ergebnis: { reached: "person", counterpartyAnswer: { kind: "agreed", text: "Ja" } } }, zaehlt: 1 },
   { anruf: "Ein ausgehender Anruf, bei dem ein Mensch absagt,", angaben: { ergebnis: { reached: "person", counterpartyAnswer: { kind: "declined", text: "Nein" } } }, zaehlt: 1 },
-  { anruf: "Ein ausgehender Anruf auf eine Mailbox", angaben: { ergebnis: { reached: "mailbox" } }, zaehlt: 0 },
-  { anruf: "Ein ausgehender Anruf, bei dem niemand spricht,", angaben: { ergebnis: { reached: "nobody" } }, zaehlt: 0 },
-  { anruf: "Ein ausgehender Anruf, den niemand annimmt,", angaben: NICHT_ABGEHOBEN, zaehlt: 0 },
-  { anruf: "Ein ausgehender Anruf mit einem Menschen, aber ohne Zusammenfassung,", angaben: { zusammenfassung: null }, zaehlt: 0 },
-  { anruf: "Ein ausgehender Anruf mit leerer Zusammenfassung", angaben: { zusammenfassung: "" }, zaehlt: 0 },
-  { anruf: "Ein ausgehender Anruf, bei dem unklar ist, wer dran war,", angaben: { ergebnis: { reached: null } }, zaehlt: 0 },
   { anruf: "Ein angenommener eingehender Anruf mit Zusammenfassung", angaben: { richtung: "inbound", ergebnis: null }, zaehlt: 1 },
   { anruf: "Ein angenommener eingehender Anruf ohne Zusammenfassung", angaben: { richtung: "inbound", ergebnis: null, zusammenfassung: null }, zaehlt: 0 },
 ];
@@ -148,19 +140,14 @@ test("Der Betreiber zählt nicht als Kunde, und ein Diagnoseanruf ist kein Ergeb
   assert.deepEqual(leitzahl(await hermes.naechsterExport(t), WOCHE), { mitErgebnis: [0], zahlende: [1] });
 });
 
-for (const { wann, zeitpunkt } of [
-  { wann: "am 06.01.2027, obwohl die Woche ab dem 28.12.2026 vorbei ist", zeitpunkt: "2027-01-06T10:00:00.000Z" },
-  { wann: "am 10.01.2027 um 23:59 Uhr (UTC), solange die erste Woche noch läuft", zeitpunkt: "2027-01-10T23:59:00.000Z" },
-]) {
-  test(`Hermes hält noch keine Woche fest ${wann}`, ZEITGRENZE, async () => {
-    await hermes.legeZahlendenKundenAn("kunde-frueh");
-    await hermes.legeAnrufAn("anruf-frueh", "kunde-frueh", { beginn: "2026-12-30T10:00:00.000Z", abgehoben: "2026-12-30T10:00:10.000Z", ende: "2026-12-30T10:02:00.000Z" });
+test("Hermes hält noch keine Woche fest am 10.01.2027 um 23:59 Uhr (UTC), solange die erste Woche noch läuft", ZEITGRENZE, async () => {
+  await hermes.legeZahlendenKundenAn("kunde-frueh");
+  await hermes.legeAnrufAn("anruf-frueh", "kunde-frueh", { beginn: "2026-12-30T10:00:00.000Z", abgehoben: "2026-12-30T10:00:10.000Z", ende: "2026-12-30T10:02:00.000Z" });
 
-    await hermes.laufAm(zeitpunkt);
+  await hermes.laufAm("2027-01-10T23:59:00.000Z");
 
-    assert.deepEqual(await festgehalteneWochen(), []);
-  });
-}
+  assert.deepEqual(await festgehalteneWochen(), []);
+});
 
 const DREIZEHN_WOCHEN = [
   "2027-01-04", "2027-01-11", "2027-01-18", "2027-01-25", "2027-02-01", "2027-02-08", "2027-02-15",

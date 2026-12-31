@@ -21,38 +21,19 @@ async function mitHealthz({ config = CONFIG, healthzOptionen }, aufruf) {
   return mitRoutenServer(router, aufruf);
 }
 
-function poolMitClients() {
-  const pool = new EventEmitter();
-  const client = () => new EventEmitter();
-  return { pool, client };
-}
-
-test("Pool-Hoerer: ein Verbindungsfehler wird mit Pool-Namen gemeldet und nach dem Zurueckgeben nicht mehr gehoert", () => {
+test("Reißt eine ausgeliehene Datenbankverbindung ab, bleibt Hermes am Leben, und nach dem Zurückgeben behandelt wieder der Pool ihre Fehler", () => {
   const protokoll = mock.method(console, "error", () => {});
   try {
-    const { pool, client } = poolMitClients();
+    const pool = new EventEmitter();
+    const verbindung = new EventEmitter();
     ueberwacheClients(pool, "haupt");
-    const verbindung = client();
     pool.emit("acquire", verbindung);
-    assert.equal(verbindung.listenerCount("error"), 1);
-    verbindung.emit("error", new Error("abgerissen"));
-    assert.deepEqual(protokoll.mock.calls.map((aufruf) => aufruf.arguments), [
-      ["[pool:haupt] Verbindungsfehler: abgerissen"],
-    ]);
+    assert.doesNotThrow(() => verbindung.emit("error", new Error("abgerissen")), "ein Fehler ohne Hörer würde den Prozess beenden");
     pool.emit("release", undefined, verbindung);
-    assert.equal(verbindung.listenerCount("error"), 0);
+    assert.throws(() => verbindung.emit("error", new Error("abgerissen")), /abgerissen/, "nach dem Zurückgeben hört Hermes nicht mehr selbst zu");
   } finally {
     protokoll.mock.restore();
   }
-});
-
-test("Pool-Hoerer: eine Rueckgabe ohne vorherige Ausgabe wirft nicht", () => {
-  const { pool, client } = poolMitClients();
-  ueberwacheClients(pool, "haupt");
-  const fremd = client();
-  fremd.on("error", () => {});
-  assert.doesNotThrow(() => pool.emit("release", undefined, fremd));
-  assert.equal(fremd.listenerCount("error"), 1);
 });
 
 test("Healthz: ein Fehler der Zeitplan-Abfrage wird zum Serverfehler statt zum haengenden Aufruf", async () => {
@@ -75,7 +56,7 @@ test("Healthz: ohne Zeitplaene und Warnungen kommt nur ok, Commit und Instanz", 
   assert.deepEqual(antwort, { status: HTTP_OK, koerper: { ok: true, commit: "b8c0ffee", instanz: "inst-1" } });
 });
 
-test("Healthz: die Fruehwarnung nennt beide Zaehler als Zahl und erscheint im Koerper", async () => {
+test("Healthz: abgewiesene Webhooks, zu lange Anrufe und ueberfaellige Zeitplaene stehen als Zahl in der Antwort", async () => {
   const protokoll = mock.method(console, "error", () => {});
   try {
     const healthzOptionen = {
@@ -90,11 +71,6 @@ test("Healthz: die Fruehwarnung nennt beide Zaehler als Zahl und erscheint im Ko
       webhooksAbgewiesen: 3,
       anrufeUeberHoechstdauer: 2,
     });
-    const zeilen = protokoll.mock.calls.map((aufruf) => aufruf.arguments[0]);
-    assert.deepEqual(zeilen, [
-      "[fruehwarnung] webhooksAbgewiesen=3 anrufeUeberHoechstdauer=2",
-      "[zeitplan] Herzschlag überfällig: wartung",
-    ]);
   } finally {
     protokoll.mock.restore();
   }

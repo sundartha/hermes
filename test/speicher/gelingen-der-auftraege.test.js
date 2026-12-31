@@ -123,6 +123,17 @@ for (const { betroffene, wo, erwartet } of [
   });
 }
 
+test("War bei sechs Kunden besetzt und hob bei fünf anderen niemand ab, stehen beide Gründe zusammen unter „andere“", ZEITGRENZE, async (t) => {
+  const kunden = kundennummern(11);
+  await legeKundenAn(kunden);
+  await jederTelefoniert(kunden.slice(0, 6), "besetzt", { ...NICHT_ABGEHOBEN, fehlergrund: "busy" });
+  await jederTelefoniert(kunden.slice(6), "niemand-da", { ...NICHT_ABGEHOBEN, fehlergrund: "no-answer" });
+
+  await hermes.laufAm(MITTWOCH_DANACH);
+
+  assert.deepEqual(await gelingenUeberall(t), inTabelleUndExport("2027-01-04 gesamt gesamt: 0 zu 11", "2027-01-04 grund andere: 11 zu 11"));
+});
+
 test("Aufträge des Betreibers und Diagnoseanrufe ändern das Gelingen nicht", ZEITGRENZE, async (t) => {
   await legeKundenAn(["kunde-echt"]);
   await hermes.legeAnrufAn("anruf-echt", "kunde-echt");

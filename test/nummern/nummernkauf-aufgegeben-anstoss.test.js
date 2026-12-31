@@ -12,6 +12,7 @@ import {
   WEB_SITZUNGS_GEHEIMNIS,
 } from "../gemeinsam/erfundene-geheimnisse.js";
 import { kaufAufbau } from "../gemeinsam/kauf-zwei-instanzen-aufbau.js";
+import { stripeKundeVerarbeitet } from "../gemeinsam/stripe-kunden-warteschlange.js";
 import { PLAN_PRICE_BOOT_ENV } from "../helpers.js";
 import { warteBis } from "../pg-helpers.js";
 
@@ -25,8 +26,6 @@ const ABGESCHLOSSEN = ["active", "failed", "released"];
 const NUMMERN_SQL = "SELECT id, status FROM number WHERE tenant_id = $1 ORDER BY id";
 const KENNZEICHNUNG_SQL = "SELECT id, kauf_aufgegeben_at IS NOT NULL AS aufgegeben FROM number WHERE tenant_id = $1 ORDER BY id";
 const ZUSTAND_SQL = "SELECT abo_zustand FROM tenant WHERE id = $1";
-const SPUR = /stripe_webhook_activate [^\n]*provision=([\w:]+)/g;
-const AUFGEGEBEN_GRUND = "nummernkauf_aufgegeben";
 const UMGEBUNG = {
   PAYMENT_ENABLED: "true",
   PROVISIONING_ENABLED: "true",
@@ -99,8 +98,6 @@ async function aboMelden(prozess, fall, art = "customer.subscription.created") {
 const bestellungen = (telnyx) =>
   telnyx.requests.filter((anfrage) => anfrage.method === "POST" && anfrage.path === BESTELL_PFAD).map((anfrage) => JSON.parse(anfrage.body));
 
-const spuren = (prozess) => [...prozess.stdout.matchAll(SPUR)].map((treffer) => treffer[1]);
-
 function aufbauMitDreiGescheitertenBestellungen(t, fall) {
   return kaufAufbau(t, {
     umgebung: UMGEBUNG,
@@ -147,14 +144,10 @@ async function kaufAufgegeben(t, { fall, sql, aenderungen, a, diagnose, telnyx }
     [{ id: fall.haengend, aufgegeben: true }],
     "der Nummernsatz trägt die Kennzeichnung Kauf aufgegeben",
   );
-  assert.ok(
-    a.stdout.includes(`[nummernkauf-aufgegeben] number=${fall.haengend}`),
-    "das Aufgeben steht mit der Nummer im Protokoll",
-  );
 }
 
 test(
-  "Kauf aufgegeben: eine weitere Stripe-Meldung aktiv kauft nicht, der Halt nennt nummernkauf_aufgegeben und setzt den gekennzeichneten Nummernsatz voraus",
+  "Kauf aufgegeben: eine weitere Stripe-Meldung aktiv bestellt nichts und legt keine neue Nummer an",
   { timeout: ZEITGRENZE_MS },
   async (t) => {
     if (!postgresVorhanden()) return;
@@ -163,15 +156,9 @@ test(
     const { telnyx, sql, aenderungen, a, diagnose } = aufbau;
     await kaufAufgegeben(t, { fall, ...aufbau });
 
-    const spurenVorher = spuren(a).length;
     assert.equal((await aboMelden(a, fall)).status, HTTP_OK);
-    await diagnose(() => warteBis(t, { quellen: [aenderungen, a.ereignisse] }, () => spuren(a).length > spurenVorher));
+    await diagnose(() => warteBis(t, { quellen: [aenderungen, a.ereignisse] }, () => stripeKundeVerarbeitet(sql, fall.kunde)));
 
-    assert.equal(
-      spuren(a).at(-1),
-      `withheld:${AUFGEGEBEN_GRUND}`,
-      "der Anstoß hält mit Grund nummernkauf_aufgegeben an, weil der Mandant einen gekennzeichneten Nummernsatz hat",
-    );
     assert.deepEqual(bestellungen(telnyx), [], "der weitere Anstoß bestellt nichts bei Telnyx");
     assert.deepEqual(
       await sql(KENNZEICHNUNG_SQL, [fall.mandant]),

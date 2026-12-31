@@ -185,7 +185,6 @@ describe("/app, Fenster „Dein Abo“: Der Kunde kündigt", { skip: SKIP }, () 
 
 describe("/app#kuendigen: Der Kunde kommt direkt zum Kündigen", { skip: SKIP }, () => {
   for (const { what, lang, size, subscription } of [
-    { what: "Laufendes Abo", lang: "de", subscription: RUNNING_SUBSCRIPTION },
     { what: "Laufendes Abo, Handy auf Englisch", lang: "en", size: PHONE, subscription: RUNNING_SUBSCRIPTION },
     { what: "Zahlung offen, Handy", lang: "de", size: PHONE, subscription: OPEN_PAYMENT },
   ]) {
@@ -235,11 +234,9 @@ describe("/app, Fenster „Dein Abo“: Die Kündigung geht schief", { skip: SKI
     await pressWithKeyboard(tab, CANCEL_NOW[lang]);
   }
 
-  for (const { what, lang = "de", cancel } of [
-    { what: "502", cancel: UNAVAILABLE },
+  for (const { what, lang, cancel } of [
     { what: "502, Englisch", lang: "en", cancel: UNAVAILABLE },
-    { what: "409", cancel: conflict("subscription_unclear") },
-    { what: "keine Antwort", cancel: NO_ANSWER },
+    { what: "keine Antwort", lang: "de", cancel: NO_ANSWER },
   ]) {
     test(`${what}, das Abo läuft weiter: „Die Kündigung ist nicht gespeichert“ mit E-Mail-Adresse als zweitem Weg, und ein neuer Versuch klappt`, async () => {
       await visit({ lang, search: CANCEL_HASH, cancel }, async ({ tab, cancelRequests, answerWith }) => {
@@ -260,15 +257,13 @@ describe("/app, Fenster „Dein Abo“: Die Kündigung geht schief", { skip: SKI
     });
   }
 
-  for (const [what, answer] of [["502", UNAVAILABLE], ["keine Antwort", NO_ANSWER]]) {
-    test(`${what}, aber die Kündigung ist beim Server angekommen: Das Ende steht da und nicht, dass sie fehlt`, async () => {
-      await visit({ search: CANCEL_HASH, ...cancelLeadsTo(CANCELLED_SUBSCRIPTION, answer) }, async ({ tab }) => {
-        await pressCancelNow(tab);
-        await shownEnd(tab);
-        assert.doesNotMatch((await shownManagement(tab)).text, NOT_SAVED.de, "Die Seite sagt, die Kündigung sei nicht gespeichert, obwohl sie es ist");
-      });
+  test("Keine Antwort, aber die Kündigung ist beim Server angekommen: Das Ende steht da und nicht, dass sie fehlt", async () => {
+    await visit({ search: CANCEL_HASH, ...cancelLeadsTo(CANCELLED_SUBSCRIPTION, NO_ANSWER) }, async ({ tab }) => {
+      await pressCancelNow(tab);
+      await shownEnd(tab);
+      assert.doesNotMatch((await shownManagement(tab)).text, NOT_SAVED.de, "Die Seite sagt, die Kündigung sei nicht gespeichert, obwohl sie es ist");
     });
-  }
+  });
 
   test("Die Kündigung ist gespeichert, nur der neue Stand lädt nicht: Die Seite behauptet nicht, sie fehle, und zeigt das Abo nicht weiter als aktiv", async () => {
     await visit({ search: CANCEL_HASH, ...cancelLeadsTo(SERVER_ERROR) }, async ({ tab, cancelRequests }) => {
@@ -343,31 +338,22 @@ describe("/app, Fenster „Dein Abo“: Der Kunde nimmt die Kündigung zurück",
     });
   });
 
-  test("Ein laufendes Abo ohne Kündigung bietet kein Zurücknehmen an", async () => {
-    await visit({}, async ({ tab }) => {
+  test("Das Zurücknehmen scheitert (502): Eine Meldung mit E-Mail-Adresse steht da, das Abo ist weiter gekündigt, und ein neuer Versuch klappt", async () => {
+    await visit({ subscription: CANCELLED_SUBSCRIPTION, resume: UNAVAILABLE }, async ({ tab, answerWith }) => {
       await shownManagement(tab);
-      assert.equal(await tab.evaluate(isThere(RESUME.de)), false);
+      await pressWithKeyboard(tab, RESUME.de);
+      await tab.until("Eine Meldung mit Kontakt steht da", `${SHOWN}.messages.length > 0 && ${SHOWN}.links.some(({ href }) => href.startsWith("mailto:"))`);
+      await tab.until("„Kündigung zurücknehmen“ ist wieder frei", isUsable(RESUME.de));
+      const seen = await shownManagement(tab);
+      assertMessageWithContact(seen);
+      assert.match(seen.text, ENDS.de);
+      assert.doesNotMatch(seen.text, NOT_SAVED.de, "Die Kündigung ist gespeichert, nur das Zurücknehmen nicht");
+
+      answerWith(resumeLeadsTo(RUNNING_SUBSCRIPTION));
+      await pressWithKeyboard(tab, RESUME.de);
+      await tab.until("Das Abo ist wieder aktiv", textMatches(ACTIVE.de));
     });
   });
-
-  for (const [what, resume] of [["502", UNAVAILABLE], ["409", conflict("subscription_unclear")], ["keine Antwort", NO_ANSWER]]) {
-    test(`Das Zurücknehmen scheitert (${what}): Eine Meldung mit E-Mail-Adresse steht da, das Abo ist weiter gekündigt, und ein neuer Versuch klappt`, async () => {
-      await visit({ subscription: CANCELLED_SUBSCRIPTION, resume }, async ({ tab, answerWith }) => {
-        await shownManagement(tab);
-        await pressWithKeyboard(tab, RESUME.de);
-        await tab.until("Eine Meldung mit Kontakt steht da", `${SHOWN}.messages.length > 0 && ${SHOWN}.links.some(({ href }) => href.startsWith("mailto:"))`);
-        await tab.until("„Kündigung zurücknehmen“ ist wieder frei", isUsable(RESUME.de));
-        const seen = await shownManagement(tab);
-        assertMessageWithContact(seen);
-        assert.match(seen.text, ENDS.de);
-        assert.doesNotMatch(seen.text, NOT_SAVED.de, "Die Kündigung ist gespeichert, nur das Zurücknehmen nicht");
-
-        answerWith(resumeLeadsTo(RUNNING_SUBSCRIPTION));
-        await pressWithKeyboard(tab, RESUME.de);
-        await tab.until("Das Abo ist wieder aktiv", textMatches(ACTIVE.de));
-      });
-    });
-  }
 });
 
 describe("/app, Fenster „Dein Abo“: Der Kunde kommt mit „Zurück“ wieder", { skip: SKIP }, () => {

@@ -5,10 +5,12 @@ import http from "node:http";
 import { test } from "node:test";
 
 import { NUMBER_SWAP_JOB, PROVISION_NUMBER_JOB } from "../../src/begriffe/nummern-vergabe.ts";
+import { makeMetering } from "../../src/billing/eingang.ts";
 import { config as basisKonfiguration } from "../../src/config.ts";
 import { createQueue, handleProvisionJob, makeProvisioningOrchestrator } from "../../src/nummern/eingang.ts";
 import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helper.js";
 import { mitAusgang } from "../gemeinsam/auftrag-ausgang.js";
+import { stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 import { STDIN_FUER_ELTERNWAECHTER } from "../gemeinsam/elternwaechter.mjs";
 import { TELNYX_KAUF_ECHT_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
 import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
@@ -23,6 +25,7 @@ const MONAT = "2027-03";
 const EIN_TAKT_SPAETER = new Date(Date.parse(JETZT) + MS_JE_MINUTE).toISOString();
 const MIETE_CENT = 92;
 const NEUE_E164 = "+14155550123";
+const EIN_DOLLAR = { currency: "USD", upfrontMicroCents: 100_000_000, monthlyMicroCents: 100_000_000 };
 const ZEITGRENZE_MS = 120_000;
 const NICHT_GESPEICHERT = "Nutzungsereignis nicht gespeichert";
 const TAKT_ABGELEHNT = `[number-month] ${NICHT_GESPEICHERT}`;
@@ -212,7 +215,7 @@ test("Der Beleg der Neu-Vergabe und der Takt im selben Monat ergeben einen Beleg
   assert.deepEqual(await dienst.mieten(), [miete("num_neu")]);
 });
 
-test("Ohne gelernten Preis entsteht kein Beleg, und die Ersatznummer im selben Platz und Monat bucht nicht doppelt", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Eine Ersatznummer bucht den Monat nicht doppelt", { timeout: ZEITGRENZE_MS }, async (t) => {
   const dienst = await hermes(t, await abzugMit(mitErsatznummer));
 
   await dienst.takt(NUR_OHNE_PREIS);
@@ -220,65 +223,61 @@ test("Ohne gelernten Preis entsteht kein Beleg, und die Ersatznummer im selben P
   assert.deepEqual(await dienst.mieten(), [miete("num_alt")]);
 });
 
-async function orchestratorMitBeleg(t, { ablehnung } = {}) {
-  const fehlerausgabe = t.mock.method(console, "error", () => {});
-  t.mock.method(console, "log", () => {});
-  const { store, db } = await speicherMitNummern({ numbers: [aktiveNummer("num_job", null, { tenantId: BOOTSTRAP_TENANT_ID, status: "provisioning" })] });
+async function kaufUmgebung(numbers, { provisioningJobs = [] } = {}) {
+  const { store, db } = await speicherMitNummern({ numbers, provisioningJobs });
   const { queue, ausgang } = mitAusgang(withConfigOverrides({ queueBackend: "memory" }, () => createQueue()));
-  const einreihen = t.mock.method(queue, "enqueue");
-  const bestaetigung = () => (ablehnung ? Promise.reject(ablehnung) : Promise.resolve());
-  const abgelehnt = ablehnung && { status: "rejected", reason: ablehnung };
   const orchestrator = makeProvisioningOrchestrator({
     store,
     config: withConfigNamespaces({ ...OHNE_EL_ZUGANG, paymentEnabled: true, maxNumbersPerTenant: 5 }),
     queue,
     billing: {},
-    metering: {
-      recordNumberMonthMeter: (_nummer, _jetzt, bestaetigungen) => bestaetigungen.push(bestaetigung()),
-      recordDueNumberMonthMeters: async () => ({ faellig: 1, gebucht: ablehnung ? 0 : 1, ohnePreis: 0, fehler: ablehnung ? 1 : 0, abgelehnt }),
-      nachzuholendeMandanten: () => [BOOTSTRAP_TENANT_ID],
-    },
-    numberProvisioning: () => fakeProvisioner(),
+    metering: makeMetering({ store }),
+    numberProvisioning: () => fakeProvisioner({ searchNumbers: async () => [{ e164: NEUE_E164, price: EIN_DOLLAR }] }),
     handleProvisionJob,
     resolveProvisionRetry: () => ({ ok: false, fehler: "tenant_cap" }),
     audit: () => {},
     classifyQueuedProvisioningJobs: () => ({ close: [], hold: [], redrive: [] }),
     findNumber: (zustand, id) => zustand.numbers.find((eintrag) => eintrag.id === id) ?? null,
   });
-  async function lauf() {
-    assert.equal((await orchestrator.queueProvisioning("num_job", BOOTSTRAP_TENANT_ID)).ok, true);
-    await orchestrator.runProvisioningDrainExclusive();
-    const [eingereiht] = einreihen.mock.calls;
-    const jobId = eingereiht.result;
-    const { rows } = await db.query("SELECT status FROM number WHERE tenant_id = $1 AND id = $2", [BOOTSTRAP_TENANT_ID, "num_job"]);
-    const auftraege = await auftraegeIn(db);
-    return { job: ausgang(jobId), auftraege: auftraege.map(({ status }) => status), nummer: rows[0] };
-  }
-  const meldungen = () => fehlerausgabe.mock.calls.map((aufruf) => aufruf.arguments);
-  return { orchestrator, lauf, meldungen };
+  return { db, queue, ausgang, orchestrator };
 }
 
-test("Lehnt das Bestätigen ab, ist der Queue-Auftrag nicht erledigt, die gekaufte Nummer ist gesichert", async (t) => {
-  const { lauf, meldungen } = await orchestratorMitBeleg(t, { ablehnung: new Error(NICHT_GESPEICHERT) });
+const bestellteNummer = () =>
+  kaufUmgebung([aktiveNummer("num_job", null, { tenantId: BOOTSTRAP_TENANT_ID, status: "provisioning", providerNumberId: null, monthlyCostCents: undefined })], {
+    provisioningJobs: [{ ...auftrag("job_num_job", "num_job", { kind: PROVISION_NUMBER_JOB, idempotencyKey: "provision_num_job", status: "queued" }), tenantId: BOOTSTRAP_TENANT_ID }],
+  });
 
-  assert.deepEqual(await lauf(), { job: "failed", auftraege: ["done"], nummer: { status: "active" } });
-  assert.deepEqual(meldungen(), [["[provision-worker] Monatsbeleg fehlgeschlagen:", NICHT_GESPEICHERT]]);
+async function kaufe({ db, queue, ausgang, orchestrator }) {
+  const kennung = queue.enqueue({ kind: PROVISION_NUMBER_JOB, payload: { numberId: "num_job", tenantId: BOOTSTRAP_TENANT_ID }, idempotencyKey: "provision_num_job" });
+  await orchestrator.runProvisioningDrainExclusive();
+  const { rows } = await db.query(NUMMER_SQL, [BOOTSTRAP_TENANT_ID, "num_job"]);
+  const auftraege = await auftraegeIn(db);
+  return { warteschlange: ausgang(kennung), auftraege: auftraege.map(({ status }) => status), nummer: rows[0].status };
+}
+
+const stoereMonatsbuchung = (t, db) => stoereDatenbank(t, (sql) => db.query(sql), { tabelle: "usage_event", bei: "INSERT" });
+
+test("Scheitert die Buchung des ersten Monats, bleibt die gekaufte Nummer aktiv, und der nächste Takt holt die Buchung nach", async (t) => {
+  const umgebung = await bestellteNummer();
+  const stoerung = await stoereMonatsbuchung(t, umgebung.db);
+
+  assert.deepEqual(await kaufe(umgebung), { warteschlange: "failed", auftraege: ["done"], nummer: "active" });
+  await stoerung.beheben();
+  assert.deepEqual(await umgebung.orchestrator.settleDueNumberMonthMeters(), { gebucht: 1 });
 });
 
-test("Gelingt das Bestätigen, ist der Queue-Auftrag erledigt und der Takt meldet die gebuchte Nummer", async (t) => {
-  const { orchestrator, lauf, meldungen } = await orchestratorMitBeleg(t);
+test("Ist der erste Monat beim Kauf gebucht, bucht der Takt danach nichts mehr", async () => {
+  const umgebung = await bestellteNummer();
 
-  assert.deepEqual(await lauf(), { job: "done", auftraege: ["done"], nummer: { status: "active" } });
-  assert.deepEqual(await orchestrator.settleDueNumberMonthMeters(), { gebucht: 1 });
-  assert.deepEqual(meldungen(), []);
+  assert.deepEqual(await kaufe(umgebung), { warteschlange: "done", auftraege: ["done"], nummer: "active" });
+  assert.deepEqual(await umgebung.orchestrator.settleDueNumberMonthMeters(), { gebucht: 0 });
 });
 
-test("Der Takt lehnt ab statt null Buchungen zu melden, der Auslöser der Vergabe läuft trotzdem weiter und meldet den Fehler", async (t) => {
-  const { orchestrator, meldungen } = await orchestratorMitBeleg(t, { ablehnung: new Error(NICHT_GESPEICHERT) });
+test("Scheitert die Monatsbuchung, meldet der Takt den Fehler, und eine neue Bestellung bekommt trotzdem ihre Antwort", async (t) => {
+  const { db, orchestrator } = await kaufUmgebung([aktiveNummer("num_aktiv", NEUE_E164, { tenantId: BOOTSTRAP_TENANT_ID })]);
+  const stoerung = await stoereMonatsbuchung(t, db);
 
   await assert.rejects(orchestrator.settleDueNumberMonthMeters(), { message: NICHT_GESPEICHERT });
-  const ergebnis = await orchestrator.triggerTenantProvisioning(BOOTSTRAP_TENANT_ID);
-
-  assert.deepEqual(ergebnis, { ok: false, fehler: "tenant_cap" });
-  assert.deepEqual(meldungen(), [["[number-month]", NICHT_GESPEICHERT]]);
+  assert.deepEqual(await orchestrator.triggerTenantProvisioning(BOOTSTRAP_TENANT_ID), { ok: false, fehler: "tenant_cap" });
+  await stoerung.beheben();
 });

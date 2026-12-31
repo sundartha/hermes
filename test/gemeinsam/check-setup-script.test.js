@@ -42,12 +42,11 @@ async function runCheckSetup(db) {
   return { code: status, output: ausgabe };
 }
 
-test("npm run check crasht nicht mehr am toten config.ownerNumber (Proxy-Guard-Regression)", async () => {
+test("Ohne eingerichtete Nummer läuft npm run check bis zum Ergebnis und endet mit Code 1", async () => {
   const { code, output } = await runCheckSetup(await neueHermesDatenbank());
-  assert.doesNotMatch(output, /TypeError: config\.ownerNumber existiert nicht/);
-  assert.doesNotMatch(output, /Node\.js v\d/);
+  assert.match(output, /Keine aktive Owner-Nummer im Store/);
   assert.match(output, /Ergebnis:/);
-  assert.equal(code, 1);
+  assert.equal(code, 1, output);
 });
 
 test("npm run check meldet die aktive Owner-Nummer aus dem Store (C-P5: kein Provider-Filter mehr)", async () => {

@@ -1,4 +1,4 @@
-import { test } from "node:test";
+import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
 import { makePgTestStore } from "../pg-helpers.js";
@@ -15,11 +15,10 @@ const ADMIN_EMAILS = ["admin@x"];
 
 const PROBE_TENANT_ID = "t_p6_probe";
 const RETRY_TENANT_ID = "t_p6_retry";
-const OPERATOR_ROUTES = [
-  { method: "POST", path: "/api/onboard", body: { tenantId: PROBE_TENANT_ID } },
-  { method: "POST", path: "/api/onboard/retry", body: { tenantId: RETRY_TENANT_ID } },
-  { method: "GET", path: "/api/billing/platform-costs" },
-];
+const ANLEGEN = { method: "POST", path: "/api/onboard", body: { tenantId: PROBE_TENANT_ID } };
+const ERNEUT_KAUFEN = { method: "POST", path: "/api/onboard/retry", body: { tenantId: RETRY_TENANT_ID } };
+const KOSTEN = { method: "GET", path: "/api/billing/platform-costs" };
+const OPERATOR_ROUTES = [ANLEGEN, ERNEUT_KAUFEN, KOSTEN];
 
 const OPERATOR_CONFIG = withConfigNamespaces({
   paymentEnabled: true,
@@ -154,6 +153,9 @@ async function assertNoSideEffects(app) {
   assert.deepEqual(app.provisioningDouble.log, [], "kein Provisioning-Double-Aufruf");
 }
 
+const fuerAdmins = await setup();
+after(() => fuerAdmins.close());
+
 test("AUTH-P6-1: ohne Sitzung -> 401 auf allen drei Routen, kein Basic-Challenge, keine Seiteneffekte", async () => {
   const app = await setup();
   try {
@@ -187,41 +189,25 @@ test("AUTH-P6-2: aktive Nicht-Admin-Sitzung -> 403 auf allen drei Routen, keine 
   }
 });
 
-async function assertOperatorSuccess(app, sessionId) {
-  for (const route of OPERATOR_ROUTES) {
-    const res = await request(app, route, sessionId);
-    assert.notEqual(res.status, 401, `${route.method} ${route.path}`);
-    assert.notEqual(res.status, 403, `${route.method} ${route.path}`);
-    assert.notEqual(res.status, 404, `${route.method} ${route.path}`);
-    const json = await res.json();
-    if (route.path === "/api/onboard") {
-      assert.equal(res.status, 200);
-      assert.equal(json.status, "provisioning");
-      assert.equal(json.provisioning, "disabled");
-    } else if (route.path === "/api/onboard/retry") {
-      assert.equal(res.status, 200);
-      assert.equal(json.numberId, "num_p6_retry");
-    } else if (route.path === "/api/billing/platform-costs") {
-      assert.equal(res.status, 200);
-      assert.equal(json.currency, "EUR");
-    }
-  }
+for (const { admin, sitzung } of [
+  { admin: "Ein Admin aus ADMIN_EMAILS", sitzung: "adminSession" },
+  { admin: "Ein Konto mit der Rolle admin, das nicht in ADMIN_EMAILS steht,", sitzung: "adminRoleSession" },
+]) {
+  test(`${admin} legt einen Kunden an: Die Nummer ist in Arbeit, der Nummernkauf ist abgeschaltet`, async () => {
+    const res = await request(fuerAdmins, ANLEGEN, fuerAdmins[sitzung]);
+    const { status, provisioning } = await res.json();
+    assert.deepEqual({ http: res.status, status, provisioning }, { http: 200, status: "provisioning", provisioning: "disabled" });
+  });
+
+  test(`${admin} stoesst den Nummernkauf eines Kunden erneut an und bekommt die Nummer genannt`, async () => {
+    const res = await request(fuerAdmins, ERNEUT_KAUFEN, fuerAdmins[sitzung]);
+    const { numberId } = await res.json();
+    assert.deepEqual({ http: res.status, numberId }, { http: 200, numberId: "num_p6_retry" });
+  });
+
+  test(`${admin} sieht die Kosten der Plattform in Euro`, async () => {
+    const res = await request(fuerAdmins, KOSTEN, fuerAdmins[sitzung]);
+    const { currency } = await res.json();
+    assert.deepEqual({ http: res.status, currency }, { http: 200, currency: "EUR" });
+  });
 }
-
-test("AUTH-P6-3: Admin per ADMIN_EMAILS-Allowlist -> Erfolg auf allen drei Routen", async () => {
-  const app = await setup();
-  try {
-    await assertOperatorSuccess(app, app.adminSession);
-  } finally {
-    await app.close();
-  }
-});
-
-test("AUTH-P6-4: Admin per role='admin' (E-Mail NICHT in der Allowlist) -> Erfolg auf allen drei Routen", async () => {
-  const app = await setup();
-  try {
-    await assertOperatorSuccess(app, app.adminRoleSession);
-  } finally {
-    await app.close();
-  }
-});

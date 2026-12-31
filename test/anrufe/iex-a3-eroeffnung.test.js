@@ -1,10 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { msSeitAnnahme } from "../../src/anrufe/eingang.ts";
 import {
-  INBOUND_NOTICES,
-  hasInboundNotice,
   EROEFFNUNG_DEFEKT,
   EROEFFNUNG_VARIANTE,
   inboundEroeffnungDefekte,
@@ -30,7 +27,6 @@ const NAME_MIT_RAND = `  ${OWNER_NAME}  `;
 const OHNE_NAMEN = Object.freeze(["", "   ", null, undefined]);
 const NAMEN_ALLER_FORMEN = Object.freeze([OWNER_NAME, "", "  "]);
 const NICHT_STRINGS = Object.freeze([null, undefined, Number.NaN, Object.freeze({})]);
-const LEERZEICHEN = " ";
 
 test("IEX-A3-1: Wortlaut (Owner-Entscheidung 9) byte-genau je Sprache, mit und ohne Namen", () => {
   for (const sprache of SPRACHEN) {
@@ -39,23 +35,6 @@ test("IEX-A3-1: Wortlaut (Owner-Entscheidung 9) byte-genau je Sprache, mit und o
     assert.equal(bundle.inboundEroeffnung(NAME_MIT_RAND), EROEFFNUNG_MIT_NAME[sprache], `${sprache} Rand`);
     for (const ohne of OHNE_NAMEN)
       assert.equal(bundle.inboundEroeffnung(ohne), EROEFFNUNG_OHNE_NAME[sprache], `${sprache} ${JSON.stringify(ohne)}`);
-  }
-});
-
-test("IEX-A3-2: Zusammensetzung - Grusssatz, Eroeffnungs-Hinweis woertlich, Frage; inboundNotice unberuehrt", () => {
-  for (const sprache of SPRACHEN) {
-    const bundle = LOCALES[sprache];
-    assert.equal(bundle.inboundNotice, INBOUND_NOTICES[sprache], sprache);
-    for (const name of [OWNER_NAME, ""]) {
-      const fall = `${sprache} ${JSON.stringify(name)}`;
-      const text = bundle.inboundEroeffnung(name);
-      const kopf = `${bundle.inboundGrussSatz(name)} ${bundle.inboundHinweisSatz}`;
-      assert.ok(text.startsWith(kopf), fall);
-      const frage = text.slice(kopf.length);
-      assert.ok(frage.startsWith(LEERZEICHEN), fall);
-      assert.ok(frage.trim().endsWith("?"), fall);
-      assert.equal(hasInboundNotice(text), true, fall);
-    }
   }
 });
 
@@ -88,17 +67,6 @@ test("IEX-A3-3: Riegel-Tabelle - echte Eroeffnung sicher, (a) bis (d) je genau i
       [EROEFFNUNG_DEFEKT.NAMENSSATZ_FEHLT, EROEFFNUNG_DEFEKT.HINWEIS_WORTLAUT_FEHLT, EROEFFNUNG_DEFEKT.HINWEIS_MERKMALE_FEHLEN],
       String(text),
     );
-});
-
-const JETZT_MS = Date.parse("2026-09-15T10:00:00.000Z");
-const ANNAHME_VOR_MS = 1500;
-
-test("IEX-A3-4: msSeitAnnahme - Differenz zu answeredAt, null ohne Anruf, ohne oder mit unlesbarem answeredAt", () => {
-  const angenommen = { answeredAt: new Date(JETZT_MS - ANNAHME_VOR_MS).toISOString() };
-  assert.equal(msSeitAnnahme(angenommen, JETZT_MS), ANNAHME_VOR_MS);
-  assert.equal(msSeitAnnahme({}, JETZT_MS), null);
-  assert.equal(msSeitAnnahme({ answeredAt: "kein-datum" }, JETZT_MS), null);
-  assert.equal(msSeitAnnahme(null, JETZT_MS), null);
 });
 
 const KEIN_TEXT = Object.freeze([null, undefined, 42, Object.freeze({})]);

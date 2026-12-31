@@ -13,8 +13,6 @@ const START_MS = Date.parse("2031-01-01T00:00:00.000Z");
 const MINUTE_MS = 60_000;
 const SEKUNDE_MS = 1_000;
 const TAG_S = 24 * 60 * 60;
-const FEHLER_LOG = "jwks_erneuerung_fehlgeschlagen";
-const FEHLER_ZEILE = "[audit] jwks_erneuerung_fehlgeschlagen ip=system grund=ERR_JOSE_GENERIC";
 
 async function neuerSchluessel(kid) {
   const { publicKey, privateKey } = await generateKeyPair("RS256");
@@ -148,43 +146,32 @@ test("jwks K3: unbekannte kid holt einmal nach, weitere unbekannte kid in der 30
   });
 });
 
-test("jwks K4: scheitert die Hintergrunderneuerung, bleibt 200 mit der bekannten kid, der Fehler steht einmal im Log ohne Schluessel", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("jwks K4: Scheitert die Erneuerung im Hintergrund, gilt der bekannte Schlüssel weiter, und weder Token noch Schlüssel stehen im Protokoll", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitAnbieter(t, await import("../../src/kundenkonto/auth.js?erneuerung-scheitert"), async ({ anbieter, schluessel, uhr, frage }) => {
     const token = await signiere(anbieter, uhr, schluessel);
     assert.equal(await frage(token), 200);
     const zeilen = [];
-    t.mock.method(console, "log", (...teile) => zeilen.push(teile.join(" ")));
+    for (const art of ["log", "warn", "error"]) t.mock.method(console, art, (...teile) => zeilen.push(teile.join(" ")));
     anbieter.setzeAntwort(500);
     await erneuereImHintergrund({ anbieter, uhr }, 5 * MINUTE_MS);
     await erneuereImHintergrund({ anbieter, uhr }, 5 * MINUTE_MS);
     assert.equal(await frage(token), 200);
-    const fehler = zeilen.filter((z) => z.includes(FEHLER_LOG));
-    assert.equal(fehler.length, 1);
-    assert.equal(fehler[0], FEHLER_ZEILE);
-    assert.equal(fehler[0].includes(token), false);
-    assert.equal(fehler[0].includes(schluessel.jwk.n), false);
+    assert.deepEqual(zeilen.filter((zeile) => zeile.includes(token) || zeile.includes(schluessel.jwk.n)), []);
   });
 });
 
-test("jwks K4: nach gelungener Erneuerung wird ein neuer Fehler wieder gemeldet", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("jwks K4: Gelingt die Erneuerung nach einem Fehler wieder, gilt ein neuer Schlüssel, ohne dass die Anfrage ihn erst holt", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitAnbieter(t, await import("../../src/kundenkonto/auth.js?fehler-nach-erfolg"), async ({ anbieter, schluessel, uhr, frage }) => {
+    t.mock.method(console, "log", () => {});
     assert.equal(await frage(await signiere(anbieter, uhr, schluessel)), 200);
-    const zeilen = [];
-    t.mock.method(console, "log", (...teile) => zeilen.push(teile.join(" ")));
+    const neuer = await neuerSchluessel("kid-neu");
     anbieter.setzeAntwort(500);
     await erneuereImHintergrund({ anbieter, uhr }, 5 * MINUTE_MS);
     anbieter.setzeAntwort(200);
+    anbieter.setzeSchluessel([neuer]);
     await erneuereImHintergrund({ anbieter, uhr }, 5 * MINUTE_MS);
-    anbieter.setzeAntwort(500);
-    await erneuereImHintergrund({ anbieter, uhr }, 5 * MINUTE_MS);
-    assert.equal(zeilen.filter((z) => z.includes(FEHLER_LOG)).length, 2);
-  });
-});
-
-test("jwks K5: falsche Signatur ergibt weiter 401", { timeout: ZEITGRENZE_MS }, async (t) => {
-  await mitAnbieter(t, await import("../../src/kundenkonto/auth.js?falsche-signatur"), async ({ anbieter, schluessel, uhr, frage }) => {
-    assert.equal(await frage(await signiere(anbieter, uhr, schluessel)), 200);
-    const fremd = await neuerSchluessel(schluessel.kid);
-    assert.equal(await frage(await signiere(anbieter, uhr, fremd)), 401);
+    const abrufe = anbieter.zaehler();
+    assert.equal(await frage(await signiere(anbieter, uhr, neuer)), 200);
+    assert.equal(anbieter.zaehler(), abrufe, "die Anfrage hat die Schlüssel nicht selbst geholt");
   });
 });

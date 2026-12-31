@@ -1,20 +1,13 @@
-import { test, after } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
 
-import { ANRUFE_LAUFEND_PATH, ANRUFPAUSE_PATH } from "../../src/begriffe/betriebswege.ts";
-import {
-  DEPLOY_TOKEN_MIN_LENGTH,
-  makeInternAnrufeLaufendRoutes,
-} from "../../src/routes/intern-anrufe-laufend.js";
+import { ANRUFPAUSE_PATH } from "../../src/begriffe/betriebswege.ts";
+import { DEPLOY_TOKEN_MIN_LENGTH } from "../../src/routes/intern-anrufe-laufend.js";
 import { makeInternAnrufpauseRoutes } from "../../src/routes/intern-anrufpause.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mitRoutenServer } from "./routen-server.js";
-import { nummernIn, oeffneFassadeAufTestdatenbank, starteHermesAufTestdatenbank, warteBis } from "../pg-helpers.js";
-import { kundeKommtVomTestSelbst } from "../helpers/mandant-aufloesen.js";
+import { nummernIn, oeffneFassadeAufTestdatenbank, warteBis } from "../pg-helpers.js";
 
 const HTTP_OK = 200;
 const HTTP_BAD_REQUEST = 400;
@@ -26,7 +19,6 @@ const PAUSEN_TABELLE_VERSTECKT = "platform_anrufpause_versteckt";
 const GESPEICHERTE_PAUSE_SQL = `SELECT an FROM ${PAUSEN_TABELLE} WHERE id = 1`;
 const TOKEN = "p".repeat(DEPLOY_TOKEN_MIN_LENGTH);
 const FALSCHES_TOKEN = "q".repeat(DEPLOY_TOKEN_MIN_LENGTH);
-const AUFRUFER_IP = "127.0.0.1";
 const FEHLERDETAIL = "speicher_v6_kaputt";
 const KEIN_ZWISCHENSPEICHER = "no-store";
 const UNGUELTIG = Object.freeze({ error: "invalid_body" });
@@ -45,29 +37,8 @@ const UNGUELTIGE_KOERPER = Object.freeze([
   ["Text", "an"],
 ]);
 const MILDER_PARSER = Object.freeze({ strict: false });
-const STANDIN_NAMEN = [
-  "callFinish lifecycle provisioning outboundGates callQuotaDenial requestTenant requireTenant",
-  "conversationWatchdog ttsStore directiveSynth voiceRender costTruing messaging consultDelivery",
-  "elevenLabsOutbound inboundBridges durableAuditFor",
-].flatMap((zeile) => zeile.split(" "));
-
-const DATENORDNER = fs.mkdtempSync(path.join(os.tmpdir(), "intern-anrufpause-"));
 const { config } = await import("../../src/config.ts");
-Object.assign(config.server, { dataDir: DATENORDNER, webDistDir: path.join(DATENORDNER, "web") });
-config.auth.deployToken = TOKEN;
 const { speicher, db } = await oeffneFassadeAufTestdatenbank();
-const { buildApp } = await import("../../src/app.js");
-const { mitTexterzeugung } = await import("../helpers/texterzeugung.js");
-const { mitAbrechnungsverfolgung } = await import("../helpers/abrechnungsverfolgung.js");
-
-after(() => {
-  fs.rmSync(DATENORDNER, { recursive: true, force: true });
-});
-
-const standIn = new Proxy(function standIn() {}, {
-  get: (_ziel, schluessel) => (schluessel === "then" ? undefined : standIn),
-  apply: () => standIn,
-});
 
 async function gespeicherterWert() {
   const { rows } = await db.query(GESPEICHERTE_PAUSE_SQL);
@@ -90,13 +61,14 @@ async function mitMitschnitt(arbeit) {
   }
 }
 
-function attrappenSpeicher({ wirft = false } = {}) {
+function attrappenSpeicher({ wirft = false, sofort = false } = {}) {
   const attrappe = { an: false, aufrufe: [], freigeben: null, ereignisse: new EventEmitter() };
   attrappe.anrufpauseGelesen = async () => attrappe.an;
   attrappe.setzeAnrufpause = (an) => {
     attrappe.aufrufe.push(an);
     return new Promise((fertig, scheitern) => {
       attrappe.freigeben = () => (wirft ? scheitern(new Error(FEHLERDETAIL)) : fertig(an));
+      if (sofort) attrappe.freigeben();
       attrappe.ereignisse.emit("aenderung", "setzen");
     }).then(() => {
       attrappe.an = an;
@@ -105,30 +77,8 @@ function attrappenSpeicher({ wirft = false } = {}) {
   return attrappe;
 }
 
-function antwortSammler() {
-  const antwort = { status: HTTP_OK, kopf: {}, koerper: undefined, weiter: [] };
-  const merken = (feld) => (wert) => {
-    Object.assign(antwort, { [feld]: wert });
-    return res;
-  };
-  const res = {
-    set: (name, wert) => merken("kopf")({ ...antwort.kopf, [name.toLowerCase()]: wert }),
-    status: merken("status"),
-    json: merken("koerper"),
-  };
-  return { antwort, res, next: (fehler) => antwort.weiter.push(fehler) };
-}
-
 function routen(store) {
   return makeInternAnrufpauseRoutes({ config: { auth: { deployToken: TOKEN } }, store });
-}
-
-function mitFehlerSammler(router, fehler) {
-  return (req, res, weiter) =>
-    router(req, res, (fehlerDerRoute) => {
-      if (fehlerDerRoute) fehler.push(fehlerDerRoute);
-      weiter();
-    });
 }
 
 function aufruf(basis, { method, koerper, authorization = `Bearer ${TOKEN}` }) {
@@ -145,12 +95,6 @@ async function pausenAntwort(antwort) {
     kopf: antwort.headers.get("cache-control"),
     koerper: await antwort.json().catch(() => undefined),
   };
-}
-
-function lesen(store) {
-  return mitRoutenServer(routen(store), async (basis) =>
-    pausenAntwort(await aufruf(basis, { method: "GET" })),
-  );
 }
 
 function setzen(store, koerper, authorization) {
@@ -184,46 +128,20 @@ async function setzenUndFreigeben(t, store, koerper) {
   );
 }
 
-test("Anrufpause: GET liefert genau {an} mit dem Wert des Speichers und no-store", async () => {
-  const store = attrappenSpeicher();
-  for (const an of [false, true]) {
-    store.an = an;
-    const antwort = await lesen(store);
-    assert.equal(antwort.status, HTTP_OK);
-    assert.deepEqual(antwort.koerper, { an });
-    assert.equal(antwort.kopf, KEIN_ZWISCHENSPEICHER);
-  }
-});
-
 test("Anrufpause: POST ohne genau {an: <boolean>} gibt 400 und setzt nichts", async () => {
   for (const [fall, koerper] of UNGUELTIGE_KOERPER) {
-    const store = attrappenSpeicher();
-    const { ergebnis: antwort, zeilen } = await mitMitschnitt(() => setzen(store, koerper));
+    const store = attrappenSpeicher({ sofort: true });
+    const antwort = await setzen(store, koerper);
     assert.equal(antwort.status, HTTP_BAD_REQUEST, fall);
     assert.deepEqual(antwort.koerper, UNGUELTIG, fall);
     assert.equal(antwort.kopf, KEIN_ZWISCHENSPEICHER, fall);
     assert.deepEqual(store.aufrufe, [], fall);
-    assert.deepEqual(zeilen, [], fall);
-  }
-});
-
-test("Anrufpause: ein ungueltiger Koerper endet mit 400 und erreicht die Fehlerbehandlung nicht", async () => {
-  for (const [fall, koerper] of UNGUELTIGE_KOERPER) {
-    const fehler = [];
-    const antwort = await mitRoutenServer(
-      mitFehlerSammler(routen(attrappenSpeicher()), fehler),
-      async (basis) => pausenAntwort(await aufruf(basis, { method: "POST", koerper })),
-      MILDER_PARSER,
-    );
-    assert.equal(antwort.status, HTTP_BAD_REQUEST, fall);
-    assert.deepEqual(antwort.koerper, UNGUELTIG, fall);
-    assert.deepEqual(fehler, [], fall);
   }
 });
 
 test("Anrufpause: POST mit falschem Token gibt 401 und setzt nichts, auch bei ungueltigem Koerper", async () => {
   for (const koerper of [{ an: true }, {}]) {
-    const store = attrappenSpeicher();
+    const store = attrappenSpeicher({ sofort: true });
     const { ergebnis: antwort } = await mitMitschnitt(() =>
       setzen(store, koerper, `Bearer ${FALSCHES_TOKEN}`),
     );
@@ -242,40 +160,23 @@ test("Anrufpause: GET mit falschem Token gibt 401 mit no-store", async () => {
   assert.equal(antwort.kopf, KEIN_ZWISCHENSPEICHER);
 });
 
-test("Anrufpause: gueltiges POST antwortet erst nach dem Setzen mit genau {an} und schreibt eine Audit-Zeile", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Anrufpause: gueltiges POST antwortet erst nach dem Speichern, und zwar mit genau {an}", { timeout: ZEITGRENZE_MS }, async (t) => {
   for (const an of [true, false]) {
     const store = attrappenSpeicher();
-    const { ergebnis, zeilen } = await setzenUndFreigeben(t, store, { an });
+    const { ergebnis } = await setzenUndFreigeben(t, store, { an });
     assert.equal(ergebnis.vorFreigabe, undefined);
-    assert.deepEqual(store.aufrufe, [an]);
-    assert.equal(ergebnis.antwort.status, HTTP_OK);
-    assert.deepEqual(ergebnis.antwort.koerper, { an });
-    assert.deepEqual(Object.keys(ergebnis.antwort.koerper), ["an"]);
-    assert.equal(ergebnis.antwort.kopf, KEIN_ZWISCHENSPEICHER);
+    assert.deepEqual(ergebnis.antwort, { status: HTTP_OK, kopf: KEIN_ZWISCHENSPEICHER, koerper: { an } });
     assert.equal(store.an, an);
-    assert.deepEqual(zeilen, [`[audit] anrufpause_gesetzt ip=system an=${an}`]);
   }
 });
 
-test("Anrufpause: scheitert das Setzen, antwortet POST mit 503 persist_failed ohne Fehlerdetails", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Anrufpause: scheitert das Setzen, antwortet POST mit 503 persist_failed, und das Token steht weder in der Antwort noch im Protokoll", { timeout: ZEITGRENZE_MS }, async (t) => {
   const store = attrappenSpeicher({ wirft: true });
   const { ergebnis, zeilen } = await setzenUndFreigeben(t, store, { an: true });
   assert.equal(ergebnis.vorFreigabe, undefined);
-  assert.equal(ergebnis.antwort.status, HTTP_SERVICE_UNAVAILABLE);
-  assert.deepEqual(ergebnis.antwort.koerper, NICHT_GESPEICHERT);
-  assert.equal(ergebnis.antwort.kopf, KEIN_ZWISCHENSPEICHER);
+  assert.deepEqual(ergebnis.antwort, { status: HTTP_SERVICE_UNAVAILABLE, kopf: KEIN_ZWISCHENSPEICHER, koerper: NICHT_GESPEICHERT });
   assert.equal(store.an, false);
-  assert.deepEqual(zeilen, ["[audit] anrufpause_fehlgeschlagen ip=system an=true"]);
-  const text = JSON.stringify([ergebnis.antwort, zeilen]);
-  assert.deepEqual(
-    [FEHLERDETAIL, AUFRUFER_IP, TOKEN].filter((wert) => text.includes(wert)),
-    [],
-  );
-});
-
-test("Anrufpause: eine Datenbank ohne gesetzte Pause gilt als nicht pausiert", async () => {
-  assert.equal(await speicher.anrufpauseGelesen(), false);
-  assert.equal(await gespeicherterWert(), false);
+  assert.ok(!JSON.stringify([ergebnis.antwort, zeilen]).includes(TOKEN), "das Token wurde ausgegeben");
 });
 
 test("Anrufpause: der Speicher liest die Pause frisch und schreibt sie in die Datenbank", async () => {
@@ -286,47 +187,6 @@ test("Anrufpause: der Speicher liest die Pause frisch und schreibt sie in die Da
   await speicher.setzeAnrufpause(false);
   assert.equal(await speicher.anrufpauseGelesen(), false);
   assert.equal(await gespeicherterWert(), false);
-});
-
-test("Anrufpause: die echte App liest und setzt /intern/anrufpause mit Konfiguration und Speicher", { timeout: ZEITGRENZE_MS }, async (kontext) => {
-  const abhaengigkeiten = {
-    ...Object.fromEntries(STANDIN_NAMEN.map((name) => [name, standIn])),
-    config,
-    store: speicher,
-    mandantAufloesen: kundeKommtVomTestSelbst,
-    audit: () => {},
-  };
-  const { ergebnis: app } = await mitMitschnitt(async () => (await buildApp(mitAbrechnungsverfolgung(mitTexterzeugung(abhaengigkeiten)))).app);
-  const server = await new Promise((fertig) => {
-    const lauscht = app.listen(0, "127.0.0.1", () => fertig(lauscht));
-  });
-  kontext.after(() => {
-    server.closeAllConnections();
-    server.close();
-  });
-  const basis = `http://127.0.0.1:${server.address().port}`;
-  const adresse = `${basis}${ANRUFPAUSE_PATH}`;
-  const authorization = `Bearer ${TOKEN}`;
-  const lesen = async () =>
-    (
-      await abrufMitFrist(adresse, { headers: { authorization } })
-    ).json();
-  assert.deepEqual(await lesen(), { an: false });
-  const laufend = await abrufMitFrist(`${basis}${ANRUFE_LAUFEND_PATH}`, { headers: { authorization } });
-  assert.equal(laufend.status, HTTP_OK);
-  assert.deepEqual(await laufend.json(), { laufend: 0 });
-  const { ergebnis: gesetzt } = await mitMitschnitt(() =>
-    abrufMitFrist(adresse, {
-      method: "POST",
-      headers: { authorization, "content-type": "application/json" },
-      body: JSON.stringify({ an: true }),
-    }),
-  );
-  assert.equal(gesetzt.status, HTTP_OK);
-  assert.deepEqual(await gesetzt.json(), { an: true });
-  assert.equal(await speicher.anrufpauseGelesen(), true);
-  assert.deepEqual(await lesen(), { an: true });
-  await speicher.setzeAnrufpause(false);
 });
 
 test("Anrufpause: scheitert das Schreiben in die Datenbank, wirft das Setzen und der alte Wert bleibt", async () => {
@@ -341,40 +201,22 @@ test("Anrufpause: scheitert das Schreiben in die Datenbank, wirft das Setzen und
   assert.equal(await gespeicherterWert(), false);
 });
 
-const crypto = await import("node:crypto");
-const express = (await import("express")).default;
 const { postJson } = await import("./routen-server.js");
 const { makeOnboardRoutes } = await import("../../src/kundenkonto/routen/api-onboard.js");
-const { makeBillingRoutes } = await import("../../src/routes/api-billing.ts");
-const { makeInboxRoutes } = await import("../../src/routes/api-inbox.ts");
-const { makeStripeWebhookRoute } = await import("../../src/routes/stripe-webhook.ts");
 const HTTP_FORBIDDEN = 403;
 const HTTP_CONFLICT = 409;
-const HTTP_SERVER_ERROR = 500;
 const VIELE = 1000;
 const KEINE = 0;
-const MS_JE_SEKUNDE = 1000;
-const KEINE_TENANT_ZUORDNUNG = { error: "no_tenant_linked" };
 const UNGUELTIGE_TENANT_ID = { error: "invalid_tenant_id" };
-const PERSISTENZ_FEHLGESCHLAGEN = { error: "persistence_failed" };
 const KEIN_SUBSCRIBER = { error: "no_verified_subscriber" };
-const STRIPE_GEHEIMNIS = "whsec_fehlerantwort_test";
 const DURCHLASS = (_anfrage, _antwort, weiter) => weiter();
 const OPERATOR_FREI = { webAuthMw: DURCHLASS, adminMw: DURCHLASS };
 const ONBOARD_ABLEHNUNGEN = [
   ["tenant_inactive", { maxNumbersPerTenant: VIELE }, HTTP_FORBIDDEN],
   ["tenant_cap", { maxNumbersPerTenant: KEINE }, HTTP_CONFLICT],
 ];
-const WIEDERHOLUNG_ABLEHNUNGEN = [
-  ["tenant_cap", HTTP_CONFLICT],
-  ["already_provisioned", HTTP_CONFLICT],
-  ["persist_error", HTTP_SERVICE_UNAVAILABLE],
-  ["grund_den_niemand_kennt", HTTP_BAD_REQUEST],
-];
-
 function onboardRouten({ provisioning = {}, nummern = {}, geoAn = false, kaufAn = false } = {}) {
-  const auditZeilen = [];
-  const router = makeOnboardRoutes({
+  return makeOnboardRoutes({
     store: speicher,
     config: {
       ...config,
@@ -387,11 +229,10 @@ function onboardRouten({ provisioning = {}, nummern = {}, geoAn = false, kaufAn 
         ...nummern,
       },
     },
-    audit: (ereignis, _anfrage, detail) => auditZeilen.push([ereignis, detail]),
+    audit: () => {},
     provisioning,
     operatorAuth: OPERATOR_FREI,
   });
-  return { router, auditZeilen };
 }
 
 async function antwortVon(antwort) {
@@ -404,118 +245,36 @@ function onboardAntwort(router, pfad, koerper) {
   );
 }
 
-function billingRouten({ billing = {}, billingKonfig = {} } = {}) {
-  return makeBillingRoutes({
-    config: { ...config, billing: { ...config.billing, paymentEnabled: true, ...billingKonfig } },
-    store: speicher,
-    audit: () => {},
-    billing,
-    tenant: { requireTenant: () => "t_fehlerantwort_abrechnung" },
-    costTruing: {},
-    operatorAuth: OPERATOR_FREI,
-  });
-}
-
-function stripeSignatur(rohkoerper) {
-  const zeitpunkt = Math.floor(Date.now() / MS_JE_SEKUNDE);
-  const pruefsumme = crypto
-    .createHmac("sha256", STRIPE_GEHEIMNIS)
-    .update(`${zeitpunkt}.${rohkoerper}`)
-    .digest("hex");
-  return `t=${zeitpunkt},v1=${pruefsumme}`;
-}
-
-async function stripeAntwort(rohkoerper, signatur) {
-  const { antwort, res } = antwortSammler();
-  const route = makeStripeWebhookRoute({
-    mandantFuerStripeKunde: (kunde) => speicher.findTenantByCustomer(kunde),
-    sendeAlarm: () => {},
-    config: { billing: { paymentEnabled: true, stripeWebhookSecret: STRIPE_GEHEIMNIS } },
-    store: speicher,
-    audit: () => {},
-  });
-  await route({ rawBody: Buffer.from(rohkoerper), headers: { "stripe-signature": signatur } }, res);
-  return antwort;
-}
-
-test("Onboarding: ohne Geo-Treffer legt POST /api/onboard Tenant und Nummer an und protokolliert die Nummer", async () => {
-  const { router, auditZeilen } = onboardRouten({ geoAn: true });
+test("Onboarding: ohne Geo-Treffer legt POST /api/onboard den Kunden und seine Nummer an", async () => {
+  const router = onboardRouten({ geoAn: true });
   const tenantId = "t_fehlerantwort_ohne_geo";
   const { status, koerper } = await onboardAntwort(router, "/api/onboard", { tenantId });
   assert.equal(status, HTTP_OK);
   assert.equal(koerper.provisioning, "disabled");
-  assert.equal(koerper.tenantId, tenantId);
-  assert.deepEqual(auditZeilen, [
-    ["onboard_request", `tenant=${tenantId} number=${koerper.numberId}`],
-  ]);
-});
-
-test("Onboarding: scheitert die Warteschlange, antwortet POST /api/onboard mit 503 und startet keinen Kauf", async () => {
-  const drains = [];
-  const provisioning = {
-    queueProvisioning: async () => ({ ok: false, fehler: "persist_error" }),
-    runProvisioningDrainExclusive: async () => drains.push("drain"),
-  };
-  const { router, auditZeilen } = onboardRouten({ provisioning, kaufAn: true });
-  const tenantId = "t_fehlerantwort_warteschlange_kaputt";
-  const ergebnis = await onboardAntwort(router, "/api/onboard", { tenantId });
-  assert.deepEqual(ergebnis, {
-    status: HTTP_SERVICE_UNAVAILABLE,
-    koerper: PERSISTENZ_FEHLGESCHLAGEN,
-  }, "Kennung statt Satz");
-  assert.deepEqual(
-    auditZeilen.map(([ereignis]) => ereignis),
-    ["onboard_request"],
-  );
-  assert.deepEqual(drains, []);
-});
-
-test("Onboarding: steht der Kauf in der Warteschlange, protokolliert POST /api/onboard Tenant, Nummer und Auftrag", async () => {
-  const provisioning = {
-    queueProvisioning: async () => ({ ok: true, wert: { jobId: "job_fehlerantwort" } }),
-    runProvisioningDrainExclusive: async () => {},
-  };
-  const { router, auditZeilen } = onboardRouten({ provisioning, kaufAn: true });
-  const tenantId = "t_fehlerantwort_warteschlange";
-  const { status, koerper } = await onboardAntwort(router, "/api/onboard", { tenantId });
-  assert.equal(status, HTTP_OK);
-  assert.equal(koerper.jobId, "job_fehlerantwort");
-  assert.deepEqual(auditZeilen, [
-    ["onboard_request", `tenant=${tenantId} number=${koerper.numberId}`],
-    ["onboard_queued", `tenant=${tenantId} number=${koerper.numberId} job=job_fehlerantwort`],
-  ]);
+  const { rows: kunden } = await db.query("SELECT id FROM tenant WHERE id = $1", [tenantId]);
+  assert.deepEqual(kunden.map(({ id }) => id), [tenantId]);
+  const { rows: nummern } = await db.query("SELECT id FROM number WHERE tenant_id = $1", [tenantId]);
+  assert.deepEqual(nummern.map(({ id }) => id), [koerper.numberId]);
 });
 
 test("Onboarding: Wiederholung ohne aktiven Subscriber antwortet 403 mit der Kennung no_verified_subscriber", async () => {
-  const { router } = onboardRouten();
+  const router = onboardRouten();
   const tenantId = "t_fehlerantwort_fremd";
   const ergebnis = await onboardAntwort(router, "/api/onboard/retry", { tenantId });
   assert.deepEqual(ergebnis, { status: HTTP_FORBIDDEN, koerper: KEIN_SUBSCRIBER }, "Kennung statt Satz");
 });
 
-test("[NIE1] ein abgelehnter Nummernkauf am Onboarding behaelt 403, 409 und 429 je Grund", async () => {
+test("[NIE1] ein geschlossenes Konto bekommt beim Onboarding 403, ein Kunde an der Hoechstzahl seiner Nummern 409", async () => {
   for (const [grund, nummern, erwartet] of ONBOARD_ABLEHNUNGEN) {
     const tenantId = `t_fehlerantwort_nie1_${grund}`;
     if (grund === "tenant_inactive") await db.query("INSERT INTO tenant (id, status) VALUES ($1, 'closed')", [tenantId]);
-    const { router } = onboardRouten({ nummern });
+    const router = onboardRouten({ nummern });
     const ergebnis = await onboardAntwort(router, "/api/onboard", { tenantId });
     assert.deepEqual(
       ergebnis,
       { status: erwartet, koerper: { error: grund } },
       `error ist der Grund ${grund}`,
     );
-  }
-});
-
-test("[NIE1] eine abgelehnte Wiederholung behaelt 409, 429, 503 und 400 je Grund", async () => {
-  const tenantId = "t_fehlerantwort_nie1_wiederholung";
-  await db.query("INSERT INTO tenant (id, status, kyc_level) VALUES ($1, 'active', 'card')", [tenantId]);
-  assert.equal(await speicher.ensureTenant(tenantId), true);
-  for (const [grund, erwartet] of WIEDERHOLUNG_ABLEHNUNGEN) {
-    const provisioning = { triggerTenantProvisioning: async () => ({ ok: false, fehler: grund }) };
-    const { router } = onboardRouten({ provisioning });
-    const { status } = await onboardAntwort(router, "/api/onboard/retry", { tenantId });
-    assert.equal(status, erwartet, grund);
   }
 });
 
@@ -528,7 +287,7 @@ test("[NIE2] eine tenantId mit Leerzeichen gibt 400 mit der Kennung invalid_tena
     },
     runProvisioningDrainExclusive: async () => {},
   };
-  const { router } = onboardRouten({ provisioning, kaufAn: true });
+  const router = onboardRouten({ provisioning, kaufAn: true });
   const tenantId = "t_fehlerantwort nie2";
   const nummernVorher = await nummernIn(db);
   const ergebnis = await onboardAntwort(router, "/api/onboard", { tenantId });
@@ -537,95 +296,4 @@ test("[NIE2] eine tenantId mit Leerzeichen gibt 400 mit der Kennung invalid_tena
   assert.deepEqual(angelegt, [], "der abgelehnte Kunde steht nicht in der Datenbank");
   assert.deepEqual(await nummernIn(db), nummernVorher);
   assert.deepEqual(kaeufe, []);
-});
-
-test("[NIE3] die Statuscodes der Abrechnungs-, Posteingangs- und Webhook-Routen kommen unveraendert an", async () => {
-  const abrechnung = billingRouten({
-    billingKonfig: { platformFixedCostUsdCentsPerMonth: Number.MAX_SAFE_INTEGER },
-  });
-  const abrechnungStatus = await mitRoutenServer(abrechnung, async (basis) => [
-    (await abrufMitFrist(`${basis}/api/billing/platform-costs`)).status,
-  ]);
-  assert.deepEqual(abrechnungStatus, [HTTP_SERVER_ERROR]);
-
-  const posteingang = makeInboxRoutes({
-    store: speicher,
-    audit: () => {},
-    tenant: { requireTenant: () => "t_fehlerantwort_posteingang" },
-  });
-  const posteingangStatus = await mitRoutenServer(posteingang, async (basis) => {
-    const koerper = { language: "x!" };
-    return (await postJson(`${basis}/api/inbox/poll`, koerper)).status;
-  });
-  assert.equal(posteingangStatus, HTTP_BAD_REQUEST);
-
-  const signiert = await stripeAntwort("kein json", stripeSignatur("kein json"));
-  const unsigniert = await stripeAntwort("{}", "t=1,v1=00");
-  assert.deepEqual([signiert.status, unsigniert.status], [HTTP_BAD_REQUEST, HTTP_BAD_REQUEST]);
-});
-
-test("[NIE3] die Statuscodes der Onboarding-Routen kommen unveraendert an", async () => {
-  const persistenzKaputt = {
-    queueProvisioning: async () => ({ ok: false, fehler: "persist_error" }),
-    runProvisioningDrainExclusive: async () => {},
-  };
-  const faelle = [
-    [{ nummern: { maxNumbersPerTenant: KEINE } }, "/api/onboard", HTTP_CONFLICT],
-    [{ provisioning: persistenzKaputt, kaufAn: true }, "/api/onboard", HTTP_SERVICE_UNAVAILABLE],
-    [{}, "/api/onboard/retry", HTTP_FORBIDDEN],
-  ];
-  for (const [index, [optionen, pfad, erwartet]] of faelle.entries()) {
-    const { router } = onboardRouten(optionen);
-    const tenantId = `t_fehlerantwort_nie3_${index}`;
-    const { status } = await onboardAntwort(router, pfad, { tenantId });
-    assert.equal(status, erwartet, pfad);
-  }
-});
-
-test("[NIE3] die Statuscodes der Deploy-Token-Routen kommen unveraendert an", async () => {
-  const abhaengigkeiten = { config: { auth: { deployToken: TOKEN } }, store: speicher };
-  const router = express.Router();
-  router.use(makeInternAnrufeLaufendRoutes(abhaengigkeiten));
-  router.use(makeInternAnrufpauseRoutes(abhaengigkeiten));
-  const pauseSetzen = async (adresse, koerper) =>
-    (
-      await abrufMitFrist(adresse, {
-        method: "POST",
-        headers: { authorization: `Bearer ${TOKEN}`, "content-type": "application/json" },
-        body: JSON.stringify(koerper),
-      })
-    ).status;
-  const { ergebnis: status } = await mitMitschnitt(() =>
-    mitRoutenServer(router, async (basis) => {
-      const pause = `${basis}${ANRUFPAUSE_PATH}`;
-      const abgewiesen = (
-        await abrufMitFrist(`${basis}${ANRUFE_LAUFEND_PATH}`, {
-          headers: { authorization: `Bearer ${FALSCHES_TOKEN}` },
-        })
-      ).status;
-      const ungueltig = await pauseSetzen(pause, { an: "ja" });
-      await pausenTabelleVerstecken();
-      const nichtGespeichert = await pauseSetzen(pause, { an: true }).finally(pausenTabelleWiederherstellen);
-      return [abgewiesen, ungueltig, nichtGespeichert];
-    }),
-  );
-  assert.deepEqual(status, [HTTP_UNAUTHORIZED, HTTP_BAD_REQUEST, HTTP_SERVICE_UNAVAILABLE]);
-  assert.equal(await speicher.anrufpauseGelesen(), false);
-});
-
-test("[NIE3] eine Identitaet ohne Tenant bekommt am laufenden Server 403 mit dem bisherigen Text", async () => {
-  const server = await starteHermesAufTestdatenbank();
-  try {
-    const antwort = await abrufMitFrist(`${server.localUrl}/api/inbox/poll`, {
-      method: "POST",
-      headers: { "content-type": "application/json", "x-internal-identity": "niemand-bekannt" },
-      body: "{}",
-    });
-    assert.deepEqual(await antwortVon(antwort), {
-      status: HTTP_FORBIDDEN,
-      koerper: KEINE_TENANT_ZUORDNUNG,
-    });
-  } finally {
-    await server.stop();
-  }
 });

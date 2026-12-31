@@ -2,7 +2,7 @@ import path from "path";
 import express from "express";
 import {
   securityHeaders,
-  keepNotFoundOutOfCaches,
+  keepErrorsOutOfCaches,
   createRateLimiter,
   errorHandler,
   makeFixedWindowCounter,
@@ -131,7 +131,7 @@ export function installGlobalMiddleware({
   app.use(anfrageKennungMiddleware);
   app.use(anfrageMessung(telemetrie));
   app.use(securityHeaders);
-  app.use(keepNotFoundOutOfCaches);
+  app.use(keepErrorsOutOfCaches);
   app.use("/mcp", nenneInstanz(config.telemetry?.telemetryInstanceId));
   app.use(abschaltweiche);
   app.use(VOICE_PATH_PREFIX, makeAntwortdauerMiddleware(jetztMs));
@@ -197,37 +197,33 @@ export function registerPathRedirects({ app }) {
 const ASTRO_ASSET_DIR = "_astro";
 const HTML_SUFFIX = ".html";
 const FONT_SUFFIX = ".woff2";
-const IMMUTABLE_MAX_AGE_SECONDS = 31_536_000;
-const IMMUTABLE_CACHE_CONTROL = `public, max-age=${IMMUTABLE_MAX_AGE_SECONDS}, immutable`;
+const ONE_YEAR_SECONDS = 31_536_000;
+const IMMUTABLE_CACHE_CONTROL = `public, max-age=${ONE_YEAR_SECONDS}, immutable`;
+const UNTIL_NEXT_DEPLOY_CACHE_CONTROL = `public, max-age=0, s-maxage=${ONE_YEAR_SECONDS}`;
 const HTML_CACHE_CONTROL = "no-cache";
 
 function cacheControlForStaticFile(filePath, astroDirPrefix) {
   if (filePath.endsWith(HTML_SUFFIX)) return HTML_CACHE_CONTROL;
   if (filePath.startsWith(astroDirPrefix)) return IMMUTABLE_CACHE_CONTROL;
-  return null;
+  return UNTIL_NEXT_DEPLOY_CACHE_CONTROL;
 }
 
 export function registerStaticServing({ app, config }) {
+  const astroDirPrefix = path.join(config.server.webDistDir, ASTRO_ASSET_DIR) + path.sep;
+  const setHeaders = (res, filePath) => {
+    res.set("Cache-Control", cacheControlForStaticFile(filePath, astroDirPrefix));
+    if (filePath.endsWith(FONT_SUFFIX)) res.set("Access-Control-Allow-Origin", "*");
+  };
   if (config.server.webDistDir) {
     app.get(LEGACY_PORTAL_PATH, (req, res) => {
       const queryAt = req.originalUrl.indexOf("?");
       const search = queryAt === -1 ? "" : req.originalUrl.slice(queryAt);
       res.redirect(HTTP_FOUND, APP_PATH + search);
     });
-    const astroDirPrefix = path.join(config.server.webDistDir, ASTRO_ASSET_DIR) + path.sep;
-    app.use(
-      express.static(config.server.webDistDir, {
-        extensions: ["html"],
-        setHeaders: (res, filePath) => {
-          const cacheControl = cacheControlForStaticFile(filePath, astroDirPrefix);
-          if (cacheControl) res.set("Cache-Control", cacheControl);
-          if (filePath.endsWith(FONT_SUFFIX)) res.set("Access-Control-Allow-Origin", "*");
-        },
-      }),
-    );
+    app.use(express.static(config.server.webDistDir, { setHeaders }));
     app.get("/app/*", (_req, res) => res.sendFile(path.join(config.server.webDistDir, "app", "index.html")));
   }
-  app.use(express.static(config.server.publicDir));
+  app.use(express.static(config.server.publicDir, { setHeaders }));
 }
 
 export function registerApiRoutes({ app, deps, operatorAuth }) {

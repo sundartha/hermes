@@ -3,47 +3,44 @@ import { test } from "node:test";
 
 import { MANDANT, NUMMERN, aufbau, eineGekaufteNummer } from "./zwei-server-hilfen.js";
 
-const FRISCHE_LESUNG_DER_KUNDENZEILE = /FROM tenant t\s+RIGHT JOIN/;
+const LAND_NICHT_LESBAR = { tabelle: "settings", bei: "lesen" };
 
-const KAUFANLAESSE = [
-  ["der Anstoss", (server) => server.ausloesen()],
-  ["der Stundenabgleich", (server) => server.stundenabgleich()],
-];
-
-for (const [anlass, starten] of KAUFANLAESSE) {
-  test(`Ist das Land des Kunden nicht lesbar, kauft ${anlass} keine Nummer und fragt den Anbieter nichts`, async (t) => {
-    const umgebung = await aufbau(t);
-    await umgebung.ausfuehren("UPDATE tenant SET abo_zustand = 'aktiv'");
-    const b = await umgebung.server();
-    b.stoerung.bei = FRISCHE_LESUNG_DER_KUNDENZEILE;
-
-    await starten(b);
-    await b.abarbeiten();
-
-    assert.deepEqual(await umgebung.lesen(NUMMERN), [], "ohne frisch gelesenes Land wird keine Nummer angelegt");
-    assert.equal(umgebung.telnyx.anfragen, 0, "ohne frisch gelesenes Land wird beim Anbieter nichts gesucht oder bestellt");
-  });
-}
-
-test("Ist das Land des Kunden nicht lesbar, antwortet der Anstoss mit persist_error", async (t) => {
+test("Ist das Land des Kunden nicht lesbar, antwortet der Anstoss 503 persist_error, kauft keine Nummer und fragt den Anbieter nichts", async (t) => {
   const umgebung = await aufbau(t);
   const b = await umgebung.server();
-  b.stoerung.bei = FRISCHE_LESUNG_DER_KUNDENZEILE;
+  const stoerung = await umgebung.stoere(LAND_NICHT_LESBAR);
 
   const antwort = await b.ausloesen();
   await b.abarbeiten();
+  await stoerung.beheben();
 
   assert.deepEqual(antwort, { status: 503, error: "persist_error" });
+  assert.deepEqual(await umgebung.lesen(NUMMERN), [], "ohne frisch gelesenes Land wird keine Nummer angelegt");
+  assert.equal(umgebung.telnyx.anfragen, 0, "ohne frisch gelesenes Land wird beim Anbieter nichts gesucht oder bestellt");
+});
+
+test("Ist das Land des Kunden nicht lesbar, kauft der Stundenabgleich keine Nummer und fragt den Anbieter nichts", async (t) => {
+  const umgebung = await aufbau(t);
+  await umgebung.ausfuehren("UPDATE tenant SET abo_zustand = 'aktiv'");
+  const b = await umgebung.server();
+  const stoerung = await umgebung.stoere(LAND_NICHT_LESBAR);
+
+  await b.stundenabgleich();
+  await b.abarbeiten();
+  await stoerung.beheben();
+
+  assert.deepEqual(await umgebung.lesen(NUMMERN), [], "ohne frisch gelesenes Land wird keine Nummer angelegt");
+  assert.equal(umgebung.telnyx.anfragen, 0, "ohne frisch gelesenes Land wird beim Anbieter nichts gesucht oder bestellt");
 });
 
 test("Ist das Land nach einem Lesefehler wieder lesbar, kauft der naechste Anstoss genau eine Nummer", async (t) => {
   const umgebung = await aufbau(t);
   const b = await umgebung.server();
-  b.stoerung.bei = FRISCHE_LESUNG_DER_KUNDENZEILE;
+  const stoerung = await umgebung.stoere(LAND_NICHT_LESBAR);
   await b.ausloesen();
   await b.abarbeiten();
+  await stoerung.beheben();
 
-  b.stoerung.bei = null;
   const antwort = await b.ausloesen();
   await b.abarbeiten();
 

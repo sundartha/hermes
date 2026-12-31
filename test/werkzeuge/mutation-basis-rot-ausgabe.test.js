@@ -1,49 +1,53 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { IM_TESTLAUF, mitProbe, mutation, TESTLAUF, ZEITGRENZE } from "../helpers/mutation-probe.mjs";
+import { IM_TESTLAUF, mitProbe, mutation, TESTLAUF, TESTLAUF_IMPORTIERT_TESTDATEI, ZEITGRENZE } from "../helpers/mutation-probe.mjs";
 
-const LAUT_UND_ROT = `for (let zeile = 1; zeile <= 60; zeile += 1) console.log(\`Zeile \${zeile}\`);
+const SECHZIG_ZEILEN_UND_ROT = `for (let zeile = 1; zeile <= 60; zeile += 1) console.log(\`Zeile \${zeile}\`);
 console.error("Fehler am Ende");
 process.exitCode = 1;
 `;
-const LANG_UND_ROT = `console.log("x".repeat(5000));
+const FUENFTAUSEND_ZEICHEN_UND_ROT = `console.log("x".repeat(5000));
 console.log("Ende");
 process.exitCode = 1;
 `;
-const NUR_MIT_FEHLER_ROT = `import { mitFehler } from ${JSON.stringify(IM_TESTLAUF)};
+const NUR_BEIM_ZWEITEN_FEHLER_ROT = `import { fehlerzeile } from ${JSON.stringify(IM_TESTLAUF)};
 console.log("gruene Ausgabe");
-process.exitCode = mitFehler() ? 1 : 0;
+process.exitCode = fehlerzeile() === "export const zwei = 2 - 2;" ? 1 : 0;
 `;
+const ZWEI_ZEILEN = "export const eins = 1 + 1;\nexport const zwei = 2 + 2;\n";
+const VORHER = {
+  "src/quelle.mjs": "export {};\n",
+  "test/gruen.test.js": NUR_BEIM_ZWEITEN_FEHLER_ROT,
+  "test/lang.test.js": FUENFTAUSEND_ZEICHEN_UND_ROT,
+  "test/laut.test.js": SECHZIG_ZEILEN_UND_ROT,
+  [TESTLAUF]: TESTLAUF_IMPORTIERT_TESTDATEI,
+};
 
-function lauf(testlauf) {
-  const vorher = { "src/quelle.mjs": "export {};\n", "test/probe.test.js": "", [TESTLAUF]: testlauf };
-  return mitProbe({ vorher, nachher: { "src/quelle.mjs": "export const wert = true;\n" } }, (probe) => mutation(probe));
+function ausgabeUnter(stdout, datei) {
+  const kopf = `Basis rot: ${datei} war bei src/quelle.mjs:1/0 zweimal ohne Mutant rot und ist für den Rest des Jobs ausgeschlossen\n`;
+  assert.ok(stdout.includes(kopf), `Erwartet: ${kopf}Bekommen: ${stdout}`);
+  const [ausgabe] = stdout.slice(stdout.indexOf(kopf) + kopf.length).split(/\n(?=Basis rot: |src\/quelle\.mjs:|\n?### Mutation )/);
+  return ausgabe;
 }
 
-function basisRot({ stdout }) {
-  const [zeile, ...ausgabe] = stdout.slice(stdout.indexOf("Basis rot: "), stdout.indexOf("\n### Mutation ")).split("\n");
-  return { zeile, ausgabe: ausgabe.join("\n") };
-}
+test("Der Mutationslauf zeigt, warum eine Testdatei schon ohne eingebauten Fehler rot ist", ZEITGRENZE, async (t) => {
+  const { ergebnisse, stdout } = await mitProbe({ vorher: VORHER, nachher: { "src/quelle.mjs": ZWEI_ZEILEN } }, (probe) => mutation(probe));
 
-test("Ist eine Testdatei zweimal ohne Mutant rot, nennt die Basis-rot-Ausgabe nach der bisherigen Zeile die letzten 40 Zeilen ihrer Ausgabe eingerückt", ZEITGRENZE, async () => {
-  const { zeile, ausgabe } = basisRot(await lauf(LAUT_UND_ROT));
-  assert.equal(zeile, "Basis rot: test/probe.test.js war bei src/quelle.mjs:1/0 zweimal ohne Mutant rot und ist für den Rest des Jobs ausgeschlossen");
-  const zeilen = ausgabe.split("\n");
-  assert.equal(zeilen.length, 40);
-  assert.equal(zeilen[0], "  Zeile 22");
-  assert.equal(zeilen[38], "  Zeile 60");
-  assert.equal(zeilen[39], "  Fehler am Ende");
-});
+  await t.test("von 61 Zeilen Ausgabe stehen die letzten 40 eingerückt unter ihrem Namen", () => {
+    const zeilen = ausgabeUnter(stdout, "test/laut.test.js").split("\n");
+    assert.deepEqual([zeilen.length, zeilen[0], zeilen[38], zeilen[39]], [40, "  Zeile 22", "  Zeile 60", "  Fehler am Ende"]);
+  });
 
-test("Die Ausgabe eines roten Kontrolllaufs ist auf 4000 Zeichen gekürzt und behält das Ende", ZEITGRENZE, async () => {
-  const { ausgabe } = basisRot(await lauf(LANG_UND_ROT));
-  assert.equal(ausgabe.length, 4000);
-  assert.equal(ausgabe.endsWith("\n  Ende"), true);
-});
+  await t.test("von mehr als 5000 Zeichen Ausgabe stehen die letzten 4000", () => {
+    const ausgabe = ausgabeUnter(stdout, "test/lang.test.js");
+    assert.equal(ausgabe.length, 4000);
+    assert.equal(ausgabe.slice(-8), "x\n  Ende");
+  });
 
-test("Ist die Testdatei ohne Mutant grün, steht keine Ausgabe der Testdatei im Ergebnis", ZEITGRENZE, async () => {
-  const { ergebnisse, stdout } = await lauf(NUR_MIT_FEHLER_ROT);
-  assert.equal(ergebnisse[0].ergebnis, "getötet");
-  assert.doesNotMatch(stdout, /Basis rot|gruene Ausgabe/);
+  await t.test("eine Testdatei, die nur mit einem Fehler rot ist, findet ihn, und ihre Ausgabe erscheint nicht", () => {
+    const { ergebnis, test: gefundenVon } = ergebnisse[1];
+    assert.deepEqual([ergebnis, gefundenVon], ["getötet", "test/gruen.test.js"]);
+    assert.doesNotMatch(stdout, /Basis rot: test\/gruen|gruene Ausgabe/);
+  });
 });

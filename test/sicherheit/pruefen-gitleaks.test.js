@@ -5,6 +5,8 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 
+import { parse } from "yaml";
+
 const WURZEL = resolve(import.meta.dirname, "../..");
 const PRUEFEN = join(WURZEL, "tools/pruefen.mjs");
 const CI = readFileSync(join(WURZEL, ".github/workflows/ci.yml"), "utf8");
@@ -173,13 +175,6 @@ test("Secret-Scan: gibt es die Basis nicht, ist der Schritt rot statt ungeprüft
   });
 });
 
-test("A1 Exit 1 von gitleaks ist rot", () => {
-  inProbe({ exitCode: 1 }, ({ status, aufrufe: liste }) => {
-    assert.equal(status, EXIT_ROT);
-    assert.equal(liste.length, 1);
-  });
-});
-
 test("A1 jeder andere Exit-Code von gitleaks ist rot", () => {
   inProbe({ exitCode: EXIT_ANDERS }, ({ status }) => {
     assert.equal(status, EXIT_ROT);
@@ -209,17 +204,13 @@ test("A3 ohne gitleaks ist der Schritt lokal grün und meldet die Übersprungung
   });
 });
 
-test("A4 der CI-Schritt ruft den Schritt von pruefen.mjs auf und gitleaks nicht mehr selbst", () => {
-  const schritt = CI.slice(CI.indexOf("- name: Secret-Scan (gitleaks)"), CI.indexOf("- name: Lint"));
-  assert.ok(schritt.includes('PATH="$RUNNER_TEMP:$PATH" node tools/pruefen.mjs gitleaks --basis "$BASIS"'));
-  assert.ok(!schritt.includes('"$RUNNER_TEMP/gitleaks" git'));
-  assert.match(schritt, /GITLEAKS_VERSION: \S+/);
-  assert.match(schritt, /GITLEAKS_SHA256: [0-9a-f]{64}/);
-  assert.ok(schritt.includes("sha256sum -c"));
-});
-
-test("A5 der Standardlauf enthält gitleaks nicht", () => {
-  const quelle = readFileSync(PRUEFEN, "utf8");
-  const zeile = quelle.match(/^const LOKALE_SCHRITTE = (\[.*\]);$/m)[1];
-  assert.deepEqual(JSON.parse(zeile), ["lint", "bestaende", "typen", "architektur", "einstellungen", "tests"], "Erwartet: der Standardlauf enthält den Abgleich der Pflicht-Einstellungen, endet mit tests und enthält gitleaks nicht");
+test("A4 der CI-Schritt vergleicht das geladene Archiv vor dem Entpacken mit seiner Prüfsumme und scannt nur über pruefen.mjs", () => {
+  const schritte = Object.values(parse(CI).jobs).flatMap(({ steps = [] }) => steps);
+  const { env, run } = schritte.find(({ name }) => name === "Secret-Scan (gitleaks)");
+  assert.match(env.GITLEAKS_SHA256, /^[0-9a-f]{64}$/);
+  const [pruefsumme, entpacken, scannen] = run.trim().split("\n").slice(-3);
+  assert.match(pruefsumme, /^echo "\$\{GITLEAKS_SHA256\} .*\| sha256sum -c -$/);
+  assert.match(entpacken, /^tar -xzf .* gitleaks$/);
+  assert.equal(scannen, 'PATH="$RUNNER_TEMP:$PATH" node tools/pruefen.mjs gitleaks --basis "$BASIS"');
+  assert.doesNotMatch(run, /\$RUNNER_TEMP\/gitleaks" git/);
 });

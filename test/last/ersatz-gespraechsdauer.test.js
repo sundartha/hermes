@@ -243,9 +243,3 @@ test("Ersatz-Server: eine unbrauchbare Rufnummer oder Gespraechsdauer wird mit 4
     assert.ok(dauern[stelle] >= LANGER_STANDARD_MINDESTENS_S, `die abgelehnte Meldung ${roh} gilt nicht, das Gespraech dauerte ${dauern[stelle]} s`);
   for (const dauerMs of [1, HOECHSTE_DAUER_MS]) await meldeGueltig(welt, nummer(koerper.length), dauerMs);
 });
-
-test("Ersatz-Server: GET /ersatz/pfade nennt den Weg, ueber den der Lastlauf die Gespraechsdauer meldet", ZEITGRENZE, async (t) => {
-  const { ersatz } = await starteWelt(t);
-  const wege = await (await ersatz.hole("/ersatz/pfade")).json();
-  assert.ok(wege.some(({ methode, vorlage }) => methode === "POST" && vorlage === DAUER_PFAD), `POST ${DAUER_PFAD} steht in der Liste ${JSON.stringify(wege.map(({ methode, vorlage }) => `${methode} ${vorlage}`))}`);
-});

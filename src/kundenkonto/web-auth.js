@@ -9,6 +9,8 @@ import {
   pruefeKoerper,
   anfrage,
   jetztMs,
+  MS_PER_DAY,
+  MS_PER_SECOND,
   fristSignal,
   createRateLimiter,
   HTTP_BAD_REQUEST,
@@ -25,6 +27,7 @@ import { inEigenerTransaktion, kaufBestaetigen } from "../store/eingang.js";
 import { resolveOnboardCountry, tenantGeoForCountry } from "./geo/resolve.ts";
 import { config } from "../config.ts";
 import { istBetreiber, istEingetragen } from "./betreiber.ts";
+import { SESSION_AUFBEWAHRUNG_TAGE } from "./session-aufbewahrung.ts";
 
 const GRUND = "Der Kunde entsteht erst in dieser Transaktion, eine Ablehnung nimmt ihn zurück";
 const RANDOM_BYTES = 16;
@@ -37,21 +40,32 @@ const STATE_RETRY_MARKER = "~retry";
 const markRetryState = (token) => token + STATE_RETRY_MARKER;
 const isRetryState = (state) => String(state ?? "").endsWith(STATE_RETRY_MARKER);
 const STATE_TRENNER = "~";
-const bekannterTarif = (wert) => (isKnownPlanSlug(wert) ? wert : null);
-const stateMitTarif = (token, tarif) => (tarif ? `${token}${STATE_TRENNER}${tarif}` : token);
-const TARIF_IM_STATE = z
+const GUTSCHEIN_VORSILBE = "g.";
+const GUTSCHEIN = z.string().regex(/^[A-Za-z0-9_-]{1,500}$/);
+function gepruefteAuswahl({ tarif, gutschein }) {
+  if (!isKnownPlanSlug(tarif)) return {};
+  const code = GUTSCHEIN.safeParse(gutschein);
+  return { tarif, ...(code.success && { gutschein: code.data }) };
+}
+const stateMitAuswahl = (token, { tarif, gutschein }) =>
+  [token, tarif, gutschein && `${GUTSCHEIN_VORSILBE}${gutschein}`].join(STATE_TRENNER);
+const AUSWAHL_IM_STATE = z
   .string()
-  .transform((state) => state.split(STATE_TRENNER).find(isKnownPlanSlug) ?? null)
-  .catch(null);
-function anmeldePfad(tarif, { neustart = false } = {}) {
-  const abfrage = new URLSearchParams({ ...(tarif && { tarif }), ...(neustart && { [RETRY_PARAM]: "1" }) }).toString();
+  .catch("")
+  .transform((state) => {
+    const teile = state.split(STATE_TRENNER);
+    const gutschein = teile.find((teil) => teil.startsWith(GUTSCHEIN_VORSILBE))?.slice(GUTSCHEIN_VORSILBE.length);
+    return gepruefteAuswahl({ tarif: teile.find(isKnownPlanSlug), gutschein });
+  });
+function anmeldePfad(auswahl, { neustart = false } = {}) {
+  const abfrage = new URLSearchParams({ ...auswahl, ...(neustart && { [RETRY_PARAM]: "1" }) }).toString();
   return abfrage ? `${LOGIN_ROUTE}?${abfrage}` : LOGIN_ROUTE;
 }
 const sessionExpiredPage = (anmeldeLink) => `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <title>Session expired</title></head><body>
 <h1>Session expired</h1>
 <p>Your sign-in session has expired, or your browser is blocking cookies. Please allow cookies for this site and sign in again.</p>
-<p><a href="${anmeldeLink}">Sign in again</a></p>
+<p><a href="${anmeldeLink.replaceAll("&", "&amp;")}">Sign in again</a></p>
 </body></html>`;
 
 const ERROR_CSRF_STATE_INVALID = "csrf_state_invalid";
@@ -121,11 +135,15 @@ function clearCookies(res, names) {
 
 export const SESSION_COOKIE_NAME = "__Host-session";
 export const KAUF_COOKIE = "__Host-kauf";
+const AUSWAHL_COOKIE = "__Host-auswahl";
 
 const LOGIN_FLOW_COOKIE_NAMES = ["pkce_verifier", "oauth_state", "oidc_nonce"];
 
+const SITZUNG_ABMELDBAR_SEKUNDEN = (SESSION_AUFBEWAHRUNG_TAGE * MS_PER_DAY) / MS_PER_SECOND;
+
 export function setzeSitzungsCookie(res, { id, secret, ttlSeconds }) {
-  res.append("Set-Cookie", cookieAttrs(SESSION_COOKIE_NAME, signValue(id, secret), ttlSeconds));
+  const cookieSekunden = ttlSeconds + SITZUNG_ABMELDBAR_SEKUNDEN;
+  res.append("Set-Cookie", cookieAttrs(SESSION_COOKIE_NAME, signValue(id, secret), cookieSekunden));
 }
 
 export function readSignedCookie(req, name, secret) {
@@ -133,21 +151,31 @@ export function readSignedCookie(req, name, secret) {
   return raw ? verifyValue(raw, secret) : null;
 }
 
+function auswahlFuerAnmeldung(req, secret) {
+  const ausDemLink = gepruefteAuswahl(req.query);
+  return ausDemLink.tarif ? ausDemLink : AUSWAHL_IM_STATE.parse(readSignedCookie(req, AUSWAHL_COOKIE, secret));
+}
+
+function merkeAuswahl(res, auswahl, { secret, ttlSeconds }) {
+  const wert = auswahl.tarif ? signValue(stateMitAuswahl("", auswahl), secret) : null;
+  setCookies(res, [[AUSWAHL_COOKIE, wert, ttlSeconds]]);
+}
+
 function rejectCsrf(res) {
   return res.status(HTTP_BAD_REQUEST).send(ERROR_CSRF_STATE_INVALID);
 }
 
 function recoverLogin(req, res) {
-  const tarif = TARIF_IM_STATE.parse(req.query.state);
-  if (isRetryState(req.query.state)) return res.status(HTTP_OK).send(sessionExpiredPage(anmeldePfad(tarif)));
-  return res.redirect(HTTP_FOUND, anmeldePfad(tarif, { neustart: true }));
+  const auswahl = AUSWAHL_IM_STATE.parse(req.query.state);
+  if (isRetryState(req.query.state)) return res.status(HTTP_OK).send(sessionExpiredPage(anmeldePfad(auswahl)));
+  return res.redirect(HTTP_FOUND, anmeldePfad(auswahl, { neustart: true }));
 }
 
 export function makeWebAuthRoutes(deps) {
   const { secret, redirectUri, ttlSeconds, oidc, accounts, sessions, audit, bezahlPfad } = deps;
   const postLoginPath = deps.postLoginPath || "/";
   const postLogoutUrl = deps.postLogoutUrl;
-  const zielNachAnmeldung = (tarif) => (tarif && bezahlPfad ? bezahlPfad(tarif) : postLoginPath);
+  const zielNachAnmeldung = (auswahl) => (auswahl.tarif && bezahlPfad ? bezahlPfad(auswahl) : postLoginPath);
   const applyTenantIdentity = deps.applyTenantIdentity || (async () => {});
   const loginCookieTtlSeconds = deps.loginCookieTtlSeconds ?? DEFAULT_LOGIN_COOKIE_TTL_SECONDS;
   const router = Router();
@@ -164,7 +192,7 @@ export function makeWebAuthRoutes(deps) {
   router.get(LOGIN_ROUTE, begrenzer, async (req, res) => {
     const { verifier, challenge } = makePkce();
     const stateToken = crypto.randomBytes(RANDOM_BYTES).toString("base64url");
-    const gewaehlt = stateMitTarif(stateToken, bekannterTarif(req.query.tarif));
+    const gewaehlt = stateMitAuswahl(stateToken, auswahlFuerAnmeldung(req, secret));
     const state = req.query[RETRY_PARAM] === "1" ? markRetryState(gewaehlt) : gewaehlt;
     const nonce = crypto.randomBytes(RANDOM_BYTES).toString("base64url");
     setCookies(res, [
@@ -211,10 +239,9 @@ export function makeWebAuthRoutes(deps) {
         sprache: claims.sprache,
         workosSessionId,
       });
-      clearCookies(res, LOGIN_FLOW_COOKIE_NAMES);
-
       await audit.record({ actorSub: claims.sub, tenantId, action: "login" });
-      res.redirect(HTTP_FOUND, zielNachAnmeldung(TARIF_IM_STATE.parse(stateFromCookie)));
+      clearCookies(res, [...LOGIN_FLOW_COOKIE_NAMES, AUSWAHL_COOKIE]);
+      res.redirect(HTTP_FOUND, zielNachAnmeldung(AUSWAHL_IM_STATE.parse(stateFromCookie)));
     } catch {
       clearCookies(res, LOGIN_FLOW_COOKIE_NAMES);
       res.status(HTTP_UNAUTHORIZED).send(ERROR_LOGIN_FAILED);
@@ -230,6 +257,7 @@ export function makeWebAuthRoutes(deps) {
       await sessions.invalidateById(sessionId);
     }
     clearCookies(res, [SESSION_COOKIE_NAME, KAUF_COOKIE]);
+    merkeAuswahl(res, gepruefteAuswahl(req.body ?? {}), { secret, ttlSeconds: loginCookieTtlSeconds });
     if (!workosSessionId) return res.status(HTTP_NO_CONTENT).end();
     res
       .status(HTTP_OK)

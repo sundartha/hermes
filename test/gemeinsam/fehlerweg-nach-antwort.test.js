@@ -30,21 +30,21 @@ function antwort({ headersSent, writableEnded }) {
 
 const ZUSTAENDE = [
   {
-    name: "vollstaendig gesendet",
+    name: "Ist die Antwort vollständig gesendet, schickt ein späterer Fehler nichts mehr",
     headersSent: true,
     writableEnded: true,
     weitergereicht: false,
     status: null,
   },
   {
-    name: "teilweise gesendet",
+    name: "Ist die Antwort erst teilweise gesendet, geht der Fehler an Express, das die Verbindung schließt",
     headersSent: true,
     writableEnded: false,
     weitergereicht: true,
     status: null,
   },
   {
-    name: "nichts gesendet",
+    name: "Ist noch nichts gesendet, bekommt der Aufrufer 500 und internal_error",
     headersSent: false,
     writableEnded: false,
     weitergereicht: false,
@@ -53,11 +53,11 @@ const ZUSTAENDE = [
 ];
 
 for (const zustand of ZUSTAENDE) {
-  test(`errorHandler: ${zustand.name}`, () => {
+  test(zustand.name, () => {
     const res = antwort(zustand);
     const fehler = new Error("nacharbeit kaputt");
     let weitergereicht = null;
-    const zeilen = fehlerausgabeVon(() =>
+    fehlerausgabeVon(() =>
       errorHandler(fehler, {}, res, (e) => {
         weitergereicht = e;
       }),
@@ -65,7 +65,6 @@ for (const zustand of ZUSTAENDE) {
     assert.equal(weitergereicht, zustand.weitergereicht ? fehler : null);
     assert.equal(res.statusCode, zustand.status);
     assert.deepEqual(res.body, zustand.status ? { error: "internal_error" } : null);
-    assert.ok(zeilen.some((z) => z.includes("[error]") && z.includes("nacharbeit kaputt")));
   });
 }
 
@@ -86,7 +85,7 @@ function anfrage(agent, url) {
   });
 }
 
-test("/voice/status bei Altdaten-Provider: Verbindung bleibt nach dem 200 bestehen", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Scheitert die Nacharbeit zu /voice/status erst nach dem 200, bleibt die Verbindung des Anbieters offen und nimmt die nächste Meldung an", { timeout: ZEITGRENZE_MS }, async () => {
   const srv = await starteHermesAufTestdatenbank({
     seed: seedState({
       calls: [seedCall({ id: "st_alt", provider: "altanbieter", status: "active" })],
@@ -97,11 +96,10 @@ test("/voice/status bei Altdaten-Provider: Verbindung bleibt nach dem 200 besteh
     const url = `${srv.localUrl}/voice/status?callId=st_alt`;
     const erste = await anfrage(agent, url);
     assert.equal(erste.status, HTTP_OK);
-    await srv.warteBis(t, () => /\[error\] Error: Provider 'altanbieter'/.test(srv.stdout));
-    assert.equal(erste.socket.destroyed, false);
+    await srv.hintergrund.abwarten();
     const zweite = await anfrage(agent, url);
     assert.equal(zweite.status, HTTP_OK);
-    assert.equal(zweite.socket, erste.socket);
+    assert.ok(zweite.socket === erste.socket, "die zweite Meldung kommt über dieselbe Verbindung an");
   } finally {
     agent.destroy();
     await srv.stop();

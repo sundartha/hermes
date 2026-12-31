@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { STAGING_DIENST } from "../../scripts/last/ziel.mjs";
-import { grafana as grenzenGrafana, laufe as laufeGrenzen } from "./grenzen-welt.js";
+import { laufe as laufeGrenzen } from "./grenzen-welt.js";
 import { prometheus, reihe } from "./prometheus-nachbau.js";
 import { baueWelt } from "./render-neustart-welt.js";
 import { istNichtGemessen, laufe, melde, nenntZahl, ressourcenTabelle, teil } from "./ressourcen-welt.js";
@@ -235,10 +235,3 @@ for (const [art, starte] of EIGENE_BERICHTE) {
     tabelle.leitungsplaetze();
   });
 }
-
-test("Lastlauf grenzen: die versaeumten Fristen im Ergebnis sind dieselbe Zahl wie im Bericht der Art", async (t) => {
-  const versaeumt = [{ instance: A, wert: 3 }, { instance: B, wert: 4 }, { instance: PRODUKTION, wert: 90 }];
-  const lauf = melde(await laufeGrenzen(t, { antworten: { metrik: grenzenGrafana({ versaeumt }) } }));
-  assert.deepEqual(teil(lauf, "server").versaeumteFristen, { wert: 7 });
-  assert.match(lauf.zusammenfassung, new RegExp(`${VERSAEUMT}.*\\b7\\b`));
-});

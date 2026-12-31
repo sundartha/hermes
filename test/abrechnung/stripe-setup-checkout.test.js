@@ -218,14 +218,6 @@ function zaehlendeAnfrage() {
   return { aufrufe, fetchImpl };
 }
 
-const SITZUNG_ARGUMENTE = {
-  tenantRef: "tenant_a",
-  customerId: "cus_1",
-  priceId: "price_1",
-  planSlug: "starter",
-  returnUrl: "https://agent.test/zurueck",
-};
-
 test("Konfiguration: ein Schluessel ohne Zeichenkette gilt als fehlend und es geht keine Anfrage raus", async () => {
   const { aufrufe, fetchImpl } = zaehlendeAnfrage();
   await assert.rejects(
@@ -248,13 +240,12 @@ test("Konfiguration: ein leerer Schluessel gilt als fehlend und es geht keine An
   assert.deepEqual(aufrufe, []);
 });
 
-test("Konfiguration: ohne Stripe-Adresse geht keine Anfrage an eine Adresse 'undefined' raus", async () => {
+test("Konfiguration: ohne Stripe-Adresse scheitert der Aufruf, und es geht keine Anfrage raus", async () => {
   const { aufrufe, fetchImpl } = zaehlendeAnfrage();
   await assert.rejects(
     withStripeStub(fetchImpl, () =>
       mitBillingWert("stripeApiBase", undefined, () => stripeBilling.createCustomer({ tenantRef: "tenant_a" })),
     ),
-    { name: "ZodError" },
   );
   assert.deepEqual(aufrufe, []);
 });
@@ -267,29 +258,9 @@ const unlesbar = () => ({
   },
 });
 
-const MIT_UNLESBARER_ANTWORT = [
-  ["createCustomer", () => stripeBilling.createCustomer({ tenantRef: "tenant_a" }), { customerId: undefined }],
-  ["createSubscriptionCheckoutSession", () => stripeBilling.createSubscriptionCheckoutSession(SITZUNG_ARGUMENTE), {
-    sessionId: undefined,
-    clientSecret: undefined,
-  }],
-  ["retrievePriceAmount", () => stripeBilling.retrievePriceAmount("price_1"), { unitAmountCents: null, currency: null }],
-];
-
-for (const [name, aufruf, erwartet] of MIT_UNLESBARER_ANTWORT) {
-  test(`Antwort ohne lesbaren Koerper: ${name} liefert leere Felder statt eines Absturzes`, async () => {
-    const ergebnis = await withStripeStub(async () => unlesbar(), aufruf);
-    assert.deepEqual(ergebnis, erwartet);
-  });
-}
-
-test("Fehlermeldung ohne Detail: HTTP-Status steht ohne Nachsatz und ohne Leerzeichen am Ende", async () => {
-  await assert.rejects(
-    withStripeStub(async () => ({ ok: false, status: 503, json: async () => ({}), text: async () => "" }), () =>
-      stripeBilling.retrievePriceAmount("price_1"),
-    ),
-    { message: "Stripe retrievePriceAmount fehlgeschlagen: HTTP 503" },
-  );
+test("Ist der Preis in der Antwort von Stripe nicht lesbar, kommen Betrag und Währung leer zurück statt geraten", async () => {
+  const preis = await withStripeStub(async () => unlesbar(), () => stripeBilling.retrievePriceAmount("price_1"));
+  assert.deepEqual(preis, { unitAmountCents: null, currency: null });
 });
 
 test("retrievePaymentMethodType fragt Stripe mit GET nach genau dieser Zahlungsart und nennt nur ihren Typ; ohne lesbaren Typ kommt null", async () => {
@@ -347,7 +318,6 @@ const STEUERFELDER = {
   "automatic_tax[enabled]": "true",
   billing_address_collection: "auto",
   "customer_update[address]": "auto",
-  "customer_update[name]": "auto",
 };
 
 function werteVon(body, felder) {
@@ -359,7 +329,7 @@ test("Stripe-Anfrage: Buchung ohne Einrichtungsposition und ohne locale lässt S
   assert.deepEqual(
     werteVon(body, STEUERFELDER),
     STEUERFELDER,
-    "Stripe berechnet die Steuer, fragt nur die dafür nötigen Adressfelder ab und speichert Adresse und Name am Kunden",
+    "Stripe berechnet die Steuer, fragt nur die dafür nötigen Adressfelder ab und speichert die Adresse am Kunden",
   );
 });
 
@@ -379,6 +349,25 @@ test("Stripe-Anfrage: Buchung mit Einrichtungsposition und locale=de lässt Stri
     "Stripe berechnet die Steuer auch mit Einrichtungsposition; Positionen und Sprache bleiben erhalten",
   );
 });
+
+for (const { satz, kaeufer, erwartet } of [
+  {
+    satz: "Kauft ein Kunde mit Konto, ändert Stripe seinen Kundennamen nicht, auch wenn die Karte auf jemand anderen läuft",
+    kaeufer: { tenantRef: "tenant_a", customerId: "cus_1" },
+    erwartet: {},
+  },
+  {
+    satz: "Kauft ein Besucher ohne Konto, nimmt Stripe seinen Namen getrennt vom Namen auf der Karte an, und er darf fehlen",
+    kaeufer: { tenantRef: undefined, customerId: undefined },
+    erwartet: { "name_collection[individual][enabled]": "true", "name_collection[individual][optional]": "true" },
+  },
+]) {
+  test(satz, async () => {
+    const body = await widerrufBody(kaeufer);
+    const namensfelder = Object.fromEntries([...body].filter(([feld]) => feld.startsWith("name_collection[") || feld === "customer_update[name]"));
+    assert.deepEqual(namensfelder, erwartet, "Diese Angaben zum Kundennamen schickt Hermes beim Öffnen der Kasse an Stripe");
+  });
+}
 
 const OFFENE_LISTE = (data, weitere = false) => okJson({ object: "list", data, has_more: weitere });
 

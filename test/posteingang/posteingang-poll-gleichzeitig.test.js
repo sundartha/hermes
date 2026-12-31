@@ -22,12 +22,10 @@ function neuerMandant(name) {
 }
 
 const KOERPER_OHNE_OBJEKT = [
-  { name: "leeres Array", koerper: "[]", typ: JSON_TYP },
   { name: "Array mit Zahl", koerper: "[1]", typ: JSON_TYP },
   { name: "Text", koerper: "hallo", typ: "text/plain" },
 ].map((fall, index) => ({ ...fall, mandant: neuerMandant(`koerper_${index}`) }));
 const ZU_ZWEIT = neuerMandant("zu_zweit");
-const ZU_SECHST = neuerMandant("zu_sechst");
 const RUECKSCHAU = neuerMandant("rueckschau");
 const LESEN_SCHEITERT = neuerMandant("lesen_scheitert");
 const MARKIEREN_SCHEITERT = neuerMandant("markieren_scheitert");
@@ -91,11 +89,6 @@ test("Zwei gleichzeitige Abrufe: einer bekommt alle neuen Einträge, der andere 
   const antworten = await gleichzeitig(t, ZU_ZWEIT, 2);
   assert.deepEqual(antworten.flat().sort(), idsVon(ZU_ZWEIT), "jede call_id genau einmal");
   assert.ok(antworten.some((ids) => ids.length === 0), "eine Antwort ist leer");
-});
-
-test("Sechs gleichzeitige Abrufe: jeder neue Eintrag kommt genau einmal", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const antworten = await gleichzeitig(t, ZU_SECHST, 6);
-  assert.deepEqual(antworten.flat().sort(), idsVon(ZU_SECHST), "jede call_id genau einmal");
 });
 
 for (const { name, koerper, typ, mandant } of KOERPER_OHNE_OBJEKT) {

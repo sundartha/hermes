@@ -308,7 +308,7 @@ const ORDNER_UMZUG = /(?<![\w/.-])(src|test)\/[\w-]+\/([\w-]+\.\w+)(?![\w/])/g;
 const HUNK = /^@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/;
 const NEUE_DATEI = "+++ b/";
 const LEERER_LAUF = "Leerer Lauf: keine Mutanten auf geänderten Zeilen unter src/, nichts geprüft.";
-const MUTATION_AUSWEG = "Rot: nicht getötete Mutanten. Die Mutation ist kein Pflicht-Check; der PR wartet nicht auf sie, nach dem Merge entsteht ein Issue nur, wenn ein Fehler bis zum Ende der ausgewählten Tests unbemerkt blieb oder die Prüfung ausfiel.";
+const MUTATION_AUSWEG = "Rot: nicht getötete Mutanten. Ein Issue entsteht nur, wenn ein Fehler bis zum Ende der ausgewählten Tests unbemerkt blieb oder die Prüfung ausfiel.";
 
 const git = (args) => execFileSync("git", args, { encoding: "utf8", maxBuffer: GROSSE_AUSGABE }).trim();
 

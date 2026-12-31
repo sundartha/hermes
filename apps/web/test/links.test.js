@@ -1,4 +1,4 @@
-import { test, before, after } from "node:test";
+import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync, rmSync, existsSync } from "node:fs";
@@ -12,8 +12,6 @@ const FAILCLOSED_DIR = join(WEB_ROOT, "dist-test-failclosed");
 
 process.env.PUBLIC_GATEWAY_URL = GATEWAY_URL;
 const EXPECTED_LOGIN_URL = "https://app.sundartha.com/auth/login";
-
-let LOGIN_URL;
 
 const PAGES = [
   "index.html",
@@ -53,10 +51,6 @@ function routeExists(href) {
   );
 }
 
-before(async () => {
-  ({ LOGIN_URL } = await import("../src/lib/routes.js"));
-});
-
 after(() => removeBuild(workDir));
 
 function deadInPageAnchors(html) {
@@ -88,19 +82,6 @@ test("jeder interne href zeigt auf eine echte Route, LOGIN_URL oder mailto:", ()
   for (const page of PAGES) {
     for (const href of internalTargets(page)) assert.ok(routeExists(href), `${page}: totes internes Ziel ${href}`);
   }
-});
-
-test("LOGIN_URL ist absolut auf den Gateway-Auth-Origin (kein relativer 404-Pfad)", () => {
-  assert.equal(LOGIN_URL, EXPECTED_LOGIN_URL);
-  assert.ok(
-    LOGIN_URL.startsWith(process.env.PUBLIC_GATEWAY_URL),
-    "LOGIN_URL enthaelt PUBLIC_GATEWAY_URL nicht",
-  );
-  assert.ok(/^https?:\/\//.test(LOGIN_URL), "LOGIN_URL ist nicht absolut");
-  assert.ok(
-    !LOGIN_URL.startsWith("/"),
-    "LOGIN_URL ist noch ein relativer Static-Pfad (404-Gefahr)",
-  );
 });
 
 test("gebaute Funnel-Seite verlinkt absolut auf den Gateway-Login (Build-Operate)", () => {

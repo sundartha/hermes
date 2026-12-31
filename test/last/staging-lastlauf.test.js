@@ -1,28 +1,25 @@
 import assert from "node:assert/strict";
-import crypto from "node:crypto";
-import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { baueErgebnis, fehlerZeile, waehleSzenarien } from "../../scripts/last/ergebnis.js";
+import { fehlerZeile } from "../../scripts/last/ergebnis.js";
 import { bewerteLauf } from "../../scripts/last/schwellen.mjs";
-import { baueWebhooks, signerAusPem } from "../../scripts/last/webhooks.mjs";
 import { STAGING_ADRESSE } from "../../scripts/last/ziel.mjs";
 import { ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
 import { artJobs, ladeLasttest, lastlaufSchritt } from "../helpers/lasttest-reihe.js";
+import { textMitAusdruecken, workflow } from "../helpers/workflow-ausdruck.js";
 import { gestellterBestand } from "./bestand-welt.js";
 import { baueErsatz } from "./ersatz-attrappe.js";
 import { fuehreMitRenderAus } from "./staging-lauf.js";
 import { statusAntwort } from "./staging-soll.js";
 import { COMMIT, ERSATZ, messwertAntwort, METRIK_ADRESSE, UMGEBUNG } from "./staging-zugaenge.js";
 
-const STAGING = readFileSync(new URL("../../.github/workflows/staging.yml", import.meta.url), "utf8");
+const STAGING = workflow("staging.yml");
+const LASTTEST = ladeLasttest();
 const HTTP_OK = 200;
 const HTTP_WEITERLEITUNG = 302;
 const HTTP_SERVERFEHLER = 500;
 const JETZT_MS = 1_800_000_000_000;
 const ECHTES_WORKOS = "https://api.workos.com";
-const SCHLUESSEL = crypto.generateKeyPairSync("ed25519");
-const PEM = SCHLUESSEL.privateKey.export({ format: "pem", type: "pkcs8" }).toString();
 const { STAGING_STATUS_TOKEN: STATUS_TOKEN } = UMGEBUNG;
 const VOM_LETZTEN_LAUF = Object.freeze({ fehlerquote: 2, rueckfrageAnteil: 0, gespraechMs: 2000, wartezeiten: "aus", stripeGrenzen: "echt" });
 const GRUEN = {
@@ -31,21 +28,6 @@ const GRUEN = {
   wartezeitSekunden: 3,
   routen: [{ name: "route_place_call", budgetMs: 1000, istMs: 200 }],
 };
-const CI_ROUTEN = Object.freeze([
-  ["route_mcp_anmeldung", 500],
-  ["route_place_call", 1000],
-  ["route_anruf_status", 500],
-  ["route_anruf_ergebnis", 500],
-  ["route_webhook_telnyx", 300],
-  ["route_webhook_elevenlabs", 300],
-  ["route_app_login", 1000],
-]);
-
-function job(name) {
-  const treffer = STAGING.match(new RegExp(`^  ${name}:\\n([\\s\\S]*?)(?=^  [a-z]+:\\n|(?![\\s\\S]))`, "m"));
-  assert.ok(treffer, `Job ${name} fehlt in staging.yml`);
-  return treffer[1];
-}
 
 const VORAB_CPU_PROZENT = 99;
 const CPU_ANZAHL = 0.5;
@@ -87,15 +69,29 @@ async function laufeOhneAbbruch(optionen) {
   }
 }
 
-test("H3 Workflow: die Deploy-Pruefung laeuft nachts und haengt an der Entscheidung, und kein Ablauf nimmt eine Adresse entgegen", () => {
-  assert.match(STAGING, /^ {2}schedule:\n {4}- cron: "\d+ \d+ \* \* \*"$/m);
-  assert.match(STAGING, /^ {2}group: staging-\$\{\{ github\.event_name \}\}$/m);
-  assert.match(job("staging"), /^ {4}needs: entscheiden\n {4}if: needs\.entscheiden\.outputs\.bauen == 'ja'$/m);
-  for (const text of [STAGING, JSON.stringify(ladeLasttest())]) assert.ok(!/inputs\.(url|adresse|ziel)/i.test(text));
+test("H3 Workflow: die Deploy-Pruefung laeuft einmal jede Nacht", () => {
+  const termine = STAGING.on.schedule.map(({ cron }) => cron);
+  assert.equal(termine.length, 1, termine.join("; "));
+  assert.match(termine[0], /^\d+ \d+ \* \* \*$/);
 });
 
+for (const [ablaufName, ablauf, jobs] of [
+  ["staging", STAGING, Object.values(STAGING.jobs)],
+  ["Lasttest", LASTTEST, artJobs(LASTTEST).map(({ job }) => job)],
+]) {
+  test(`H3 Workflow: gibt jemand beim Start von „${ablaufName}“ in ein Textfeld eine fremde Adresse ein, kommt sie in keinem Job gegen Staging an`, () => {
+    const fremd = "https://fremd.example.com";
+    const { inputs: felder } = ablauf.on.workflow_dispatch;
+    const textfelder = Object.entries(felder).filter(([, { type = "string" }]) => type === "string");
+    const inputs = Object.fromEntries(textfelder.map(([name]) => [name, fremd]));
+    const eingesetzt = textMitAusdruecken(JSON.stringify([ablauf.env ?? {}, jobs]), { inputs, github: { event: { inputs } } });
+    assert.ok(jobs.length > 0, "der Ablauf hat Jobs gegen Staging");
+    assert.ok(!eingesetzt.includes(fremd), "Staging hat nur die feste Adresse");
+  });
+}
+
 test("H3 Workflow: jede Art liest Status-Token, Ersatz-Zugang, Ersatz-Adresse, Datenbankadresse, Metrik-Zugang und Render-Schluessel und nennt keine Adresse", () => {
-  const jobs = artJobs(ladeLasttest());
+  const jobs = artJobs(LASTTEST);
   assert.ok(jobs.length > 0, "der Ablauf „Lasttest“ kennt die Arten gegen Staging");
   for (const { art, job: lastlauf } of jobs) {
     const text = JSON.stringify(lastlauf);
@@ -140,20 +136,6 @@ test("H3 Lauf: die k6-Konfiguration des Staging-Laufs nennt den Kundenweg mit Er
   assert.equal(konfiguration.ersatzZugang, ERSATZ_ZUGANG_TESTWERT);
   assert.equal(konfiguration.aufrufkennung, `${JETZT_MS}-0`, "die Aufrufkennung des Kurzlaufs ist Uhr und Stufe 0");
   assert.deepEqual([konfiguration.tokens, konfiguration.webhooks, konfiguration.ausgelassen], [undefined, undefined, undefined]);
-});
-
-test("H3 Lauf: die Schwellen gelten wie im CI, eine Fehlerquote von 0,5 Prozent macht den Staging-Lauf rot", async () => {
-  const { optionen } = aufbau({ ergebnis: { ...GRUEN, fehlerquoteProzent: 0.5 } });
-  const { urteil } = await laufeOhneAbbruch(optionen);
-  assert.deepEqual(urteil, { gruen: false, gruende: ["fehlerquote"] });
-});
-
-test("H3 Webhooks: signerAusPem signiert wie Telnyx, Zeitstempel und Rumpf getrennt durch einen senkrechten Strich", () => {
-  const [webhook] = baueWebhooks(signerAusPem(PEM), 1, 1700000000);
-  assert.equal(webhook.kopf["telnyx-timestamp"], "1700000000");
-  assert.ok(
-    crypto.verify(null, Buffer.from(`1700000000|${webhook.koerper}`), SCHLUESSEL.publicKey, Buffer.from(webhook.kopf["telnyx-signature-ed25519"], "base64")),
-  );
 });
 
 const unerreichbar = async () => {
@@ -218,15 +200,6 @@ test("H3 Abbruch: ist Staging nicht erreichbar, laeuft kein k6", async () => {
   assert.deepEqual(stand.k6, []);
 });
 
-test("H3 Ergebnis: ohne Routenliste meldet baueErgebnis die Routen des CI-Laufs mit ihren Budgets, Durchschnitt und p95", () => {
-  const metriken = Object.fromEntries(CI_ROUTEN.map(([name], stelle) => [name, { values: { avg: stelle + 1, "p(95)": stelle + 100 } }]));
-  const { routen } = baueErgebnis({ metrics: metriken });
-  assert.deepEqual(
-    routen,
-    CI_ROUTEN.map(([name, budgetMs], stelle) => ({ name, budgetMs, mittelMs: stelle + 1, istMs: stelle + 100 })),
-  );
-});
-
 const ROUTEN_BEWERTUNG = [
   ["Route ohne Budget mit hohem Messwert", [{ name: "route_abo", budgetMs: null, mittelMs: 9000, istMs: 90_000 }], []],
   ["Route ohne Budget ohne Messwert", [{ name: "route_anruf_ereignis", budgetMs: null, mittelMs: undefined, istMs: undefined }], []],
@@ -257,15 +230,7 @@ for (const [name, text, erwartet] of SCHWAERZUNG) {
   });
 }
 
-test("H3 Ergebnis: Szenarien werden nach Namen gewaehlt, ohne Angabe laufen alle", () => {
-  const alle = { a: 1, b: 2, c: 3 };
-  assert.equal(waehleSzenarien(alle, undefined), alle);
-  assert.deepEqual(waehleSzenarien(alle, ["a", "c"]), { a: 1, c: 3 });
-  assert.deepEqual(waehleSzenarien(alle, []), {});
-});
-
 const CPU_TAKT_MS = 10_000;
-const HALBER_TAKT_MS = 5000;
 const NACHLAUF_MS = 60_000;
 const RUHE_RUNDEN = 20;
 const MESSUNG_UNERREICHBAR = "unerreichbar";
@@ -287,14 +252,13 @@ function messAntwort(wert) {
 
 function cpuAufbau(t, { messwert, takteMs, k6Fehler }) {
   t.mock.timers.enable({ apis: ["setInterval", "setTimeout"] });
-  const stand = { vorab: true, imTakt: false, messungen: [], taktWerte: [], fristen: [], nachTakt: [] };
+  const stand = { vorab: true, messungen: [], fristen: [] };
   const grund = aufbau();
   const abfrage = async (url, anfrage) => {
     const adresse = new URL(url);
     if (adresse.origin === ERSATZ && adresse.pathname === "/status" && !stand.vorab) {
       const wert = messwert(stand.messungen.length);
       stand.messungen.push(wert);
-      if (stand.imTakt) stand.taktWerte.push(wert);
       stand.fristen.push(anfrage?.signal instanceof AbortSignal);
       return messAntwort(wert);
     }
@@ -302,13 +266,11 @@ function cpuAufbau(t, { messwert, takteMs, k6Fehler }) {
   };
   const fuehreAus = async (befehl, konfiguration) => {
     grund.stand.k6.push({ befehl, konfiguration });
-    Object.assign(stand, { vorab: false, imTakt: true });
+    stand.vorab = false;
     for (const ms of takteMs) {
       t.mock.timers.tick(ms);
       await ruhe();
-      stand.nachTakt.push(stand.messungen.length);
     }
-    stand.imTakt = false;
     if (k6Fehler) throw k6Fehler;
     return GRUEN;
   };
@@ -323,51 +285,14 @@ async function nachlauf(t, stand) {
 }
 
 const ersatzCpuVon = ({ ergebnis }) => ergebnis.ressourcen?.ersatz.cpuProzent;
-const lesbar = (werte) => werte.filter((wert) => typeof wert === "number");
-
-test("H2 CPU: waehrend k6 liest der Lauf /status des Ersatzes alle 10 s und meldet seine CPU mit Durchschnitt, Hoechstwert und Zahl der Messungen", async (t) => {
-  const takteMs = [CPU_TAKT_MS, CPU_TAKT_MS, CPU_TAKT_MS];
-  const { stand, optionen } = cpuAufbau(t, { messwert: (stelle) => (stelle + 1) * 10, takteMs });
-  const lauf = await laufeOhneAbbruch(optionen);
-  stand.nachTakt.forEach((anzahl, stelle) => {
-    assert.ok(anzahl >= stelle + 1 && anzahl <= stelle + 2, `nach ${(stelle + 1) * 10} s k6 liegen ${stelle + 1} oder ${stelle + 2} Messungen vor (alle 10 s, hoechstens eine sofort), waren ${anzahl}`);
-  });
-  const werte = lesbar(stand.taktWerte);
-  const summe = werte.reduce((gesamt, wert) => gesamt + wert, 0);
-  assert.deepEqual(ersatzCpuVon(lauf), { durchschnitt: summe / werte.length, hoechst: Math.max(...werte), messungen: werte.length });
-  assert.ok(!werte.includes(VORAB_CPU_PROZENT), "die Vorabpruefung zaehlt nicht als Messung");
-  assert.ok(stand.fristen.every(Boolean), "jeder Abruf von /status hat eine Frist");
-  assert.deepEqual(lauf.urteil, { gruen: true, gruende: [] });
-  await nachlauf(t, stand);
-});
-
-test("H2 CPU: zwischen zwei Messungen liegen 10 s, nach 5 s k6 gibt es hoechstens die sofortige Messung", async (t) => {
-  const { stand, optionen } = cpuAufbau(t, { messwert: () => 30, takteMs: [HALBER_TAKT_MS, HALBER_TAKT_MS] });
-  await laufeOhneAbbruch(optionen);
-  const [nachFuenf, nachZehn] = stand.nachTakt;
-  assert.ok(nachFuenf <= 1, `nach 5 s hoechstens eine Messung, waren ${nachFuenf}`);
-  assert.equal(nachZehn, nachFuenf + 1, "nach 10 s kommt genau eine Messung dazu");
-  await nachlauf(t, stand);
-});
 
 test("H2 CPU: eine unerreichbare, fehlerhafte oder unlesbare Antwort zaehlt nicht als Messung und macht den Lauf nicht rot", async (t) => {
   const folge = [MESSUNG_UNERREICHBAR, 20, MESSUNG_SERVERFEHLER, 40, MESSUNG_OHNE_JSON, 60];
   const takteMs = Array.from({ length: folge.length }, () => CPU_TAKT_MS);
   const { stand, optionen } = cpuAufbau(t, { messwert: (stelle) => folge[stelle % folge.length], takteMs });
   const lauf = await laufeOhneAbbruch(optionen);
-  const werte = lesbar(stand.taktWerte);
-  assert.ok(werte.length >= 2 && werte.length < stand.taktWerte.length, `einige Abrufe scheitern, einige gelingen, waren ${JSON.stringify(stand.taktWerte)}`);
-  const summe = werte.reduce((gesamt, wert) => gesamt + wert, 0);
-  assert.deepEqual(ersatzCpuVon(lauf), { durchschnitt: summe / werte.length, hoechst: Math.max(...werte), messungen: werte.length });
-  assert.deepEqual(lauf.urteil, { gruen: true, gruende: [] });
-  await nachlauf(t, stand);
-});
-
-test("H2 CPU: ist keine Messung lesbar, ist die CPU des Ersatzes nicht gemessen und der Lauf bleibt gruen", async (t) => {
-  const { stand, optionen } = cpuAufbau(t, { messwert: () => MESSUNG_UNERREICHBAR, takteMs: [CPU_TAKT_MS, CPU_TAKT_MS] });
-  const lauf = await laufeOhneAbbruch(optionen);
-  assert.ok(stand.messungen.length >= 2, `der Lauf hat gemessen, Abrufe ${stand.messungen.length}`);
-  assert.match(ersatzCpuVon(lauf)?.nichtGemessen ?? "", /\S/, "statt eines Werts steht der Grund da");
+  assert.deepEqual(ersatzCpuVon(lauf), { durchschnitt: 40, hoechst: 60, messungen: 3 });
+  assert.ok(stand.fristen.every(Boolean), "jeder Abruf von /status hat eine Frist");
   assert.deepEqual(lauf.urteil, { gruen: true, gruende: [] });
   await nachlauf(t, stand);
 });

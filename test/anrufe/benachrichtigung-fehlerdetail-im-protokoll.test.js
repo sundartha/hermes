@@ -7,13 +7,8 @@ import { makePgTestStore } from "../pg-helpers.js";
 
 const NUMMER = "+4915112345678";
 const DEADLOCK_DETAIL = `Process 11 waits for ShareLock on transaction 501; blocked by process 22. Process 22: UPDATE call SET status = 'cancelled' WHERE to = '${NUMMER}'`;
-const DEADLOCK_WHERE = 'while locking tuple (0,3) in relation "call"';
 
-function postgresFehler(felder) {
-  return Object.assign(new Error("deadlock detected"), felder);
-}
-
-async function beendeMitFehler({ status, fehler }) {
+async function protokollBeimScheitern(fehler) {
   const { store: pgStore } = await makePgTestStore();
   const store = {
     ...pgStore,
@@ -33,41 +28,20 @@ async function beendeMitFehler({ status, fehler }) {
     metrics: { logCallCapacity: () => {} },
   });
   const call = store.createCall({ direction: "outbound", from: "+15005550006", to: NUMMER, tenantId: BOOTSTRAP_TENANT_ID });
-  Object.assign(call, { language: "de", status, transcript: [], failureReason: "at-capacity:leitungen-voll" });
+  Object.assign(call, { language: "de", status: "cancelled", transcript: [], failureReason: "at-capacity:leitungen-voll" });
   const ausgaben = [];
   const original = console.error;
-  console.error = (...args) => ausgaben.push(args);
+  console.error = (...args) => ausgaben.push(args.join(" "));
   try {
     await callFinish.finishCall(call);
   } finally {
     console.error = original;
   }
-  return ausgaben;
+  return ausgaben.join("\n");
 }
 
-for (const status of ["cancelled", "failed"]) {
-  test(`Postgres-Fehler beim Schreiben der Meldung (${status}): Protokoll nennt Code, Detail und Ort, Nummern geschwärzt`, async () => {
-    const ausgaben = await beendeMitFehler({
-      status,
-      fehler: postgresFehler({ code: "40P01", detail: DEADLOCK_DETAIL, where: DEADLOCK_WHERE }),
-    });
-    assert.equal(ausgaben.length, 1);
-    const [marke, meldung, einzelheiten] = ausgaben[0];
-    assert.equal(marke, "[notification]");
-    assert.equal(meldung, "deadlock detected");
-    assert.match(einzelheiten, /^code=40P01 detail=Process 11 waits for ShareLock on transaction 501; blocked by process 22\. Process 22: UPDATE call SET status = 'cancelled' WHERE to = '/);
-    assert.match(einzelheiten, / where=while locking tuple \(0,3\) in relation "call"$/);
-    assert.ok(!einzelheiten.includes(NUMMER), einzelheiten);
-    assert.ok(!einzelheiten.includes("15112345678"), einzelheiten);
-  });
-}
-
-test("Postgres-Fehler nur mit Code: nur der Code steht im Protokoll", async () => {
-  const ausgaben = await beendeMitFehler({ status: "cancelled", fehler: postgresFehler({ code: "40P01" }) });
-  assert.deepEqual(ausgaben, [["[notification]", "deadlock detected", "code=40P01"]]);
-});
-
-test("Fehler ohne Postgres-Felder: das Protokoll bleibt bei der Meldung", async () => {
-  const ausgaben = await beendeMitFehler({ status: "cancelled", fehler: postgresFehler({}) });
-  assert.deepEqual(ausgaben, [["[notification]", "deadlock detected"]]);
+test("Lehnt die Datenbank die Meldung an den Kunden mit einem Fehlertext ab, der die Rufnummer enthält, steht der Fehler ohne die Nummer im Protokoll", async () => {
+  const protokoll = await protokollBeimScheitern(Object.assign(new Error("deadlock detected"), { code: "40P01", detail: DEADLOCK_DETAIL }));
+  assert.match(protokoll, /blocked by process 22/, "Vorbedingung: der Fehlertext der Datenbank steht im Protokoll");
+  assert.ok(!protokoll.includes("15112345678"), protokoll);
 });

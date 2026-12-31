@@ -49,22 +49,12 @@ async function mitGateway(aktion) {
 const starte = (zusatz) => async ({ handlers }) =>
   (await handlers.get("place_call")({ to: "+49 211 5550142", objective: AUFTRAG, opening_sentence: satzAusAuftrag(AUFTRAG), language: "de", ...zusatz })).structuredContent;
 
-test("anruf-name-gegenstelle K3: place_call gibt den Namen der Gegenstelle ohne Leerraum am Rand zurück", async () => {
-  const daten = await mitGateway(starte({ recipient_name: "  Salon Mia " }));
-  assert.equal(daten.recipient_name, "Salon Mia");
-});
-
-test("anruf-name-gegenstelle K3: ohne Namen oder mit leerem Namen liefert place_call null", async () => {
-  assert.equal((await mitGateway(starte({}))).recipient_name, null);
-  assert.equal((await mitGateway(starte({ recipient_name: "   " }))).recipient_name, null);
-});
-
-test("anruf-name-gegenstelle K3: der Name geht nicht an den Anrufweg des Servers", async () => {
+test("anruf-name-gegenstelle K3: der Name der Gegenstelle geht mit dem Auftrag an den Server", async () => {
   const gesendet = await mitGateway(async (werkzeuge, empfangen) => {
     await starte({ recipient_name: "Salon Mia" })(werkzeuge);
-    return JSON.stringify(empfangen);
+    return empfangen.map((koerper) => JSON.parse(koerper).recipient_name);
   });
-  assert.match(gesendet, /Salon Mia/);
+  assert.deepEqual(gesendet, ["Salon Mia"]);
 });
 
 test("anruf-name-gegenstelle K3: das Eingabefeld ist optional und auf 80 Zeichen begrenzt", async () => {

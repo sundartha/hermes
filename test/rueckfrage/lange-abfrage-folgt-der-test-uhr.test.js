@@ -4,17 +4,12 @@ import { test } from "node:test";
 import { seedCall, seedState } from "../helpers.js";
 import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { uhrAnhalten, uhrVorstellen } from "../helpers/test-uhr.js";
+import { uhrVorstellen } from "../helpers/test-uhr.js";
+import { lesungenDerLangenAbfrage } from "./zusammenfassung-bei-done-anruf.js";
 
-const QUELLE_DER_FRISTEN = "src/consult/delivery.ts";
-const HALTEFRIST_DER_LANGEN_ABFRAGE_MS = 22_000;
 const ANRUF = "call_lange_abfrage";
-const GEMEINSAME_ABFRAGE = /\bxmin\b/;
 const WIRD_AUSGEWERTET_SQL = "UPDATE call SET auswertung = 'offen' WHERE id = $1";
 const ZEITGRENZE_MS = 120_000;
-const RUNDEN_BIS_FRIST_BERECHNET = 2;
-const LETZTE_MILLISEKUNDE = 1;
-const ZWEI_RUNDEN_NACH_DEM_VORSTELLEN = 2;
 
 const RUECKFRAGE_ENV = Object.freeze({
   CONSULT_ENABLED: "true",
@@ -57,95 +52,29 @@ function langeAbfrageStarten(srv) {
   return abfrage;
 }
 
-async function rundenZaehlen(t, srv) {
-  const kennung = await srv.anfragen.zaehlen(GEMEINSAME_ABFRAGE, ANRUF);
-  const gezaehlt = () => srv.anfragen.gezaehlt(kennung);
-  return {
-    gezaehlt,
-    abwarten: ({ mindestens, abbruch = t.signal }) =>
-      srv.warteBis(
-        { signal: AbortSignal.any([t.signal, abbruch]) },
-        async () => (await gezaehlt()) >= mindestens,
-      ),
-  };
+async function haeltBisZurHaltefrist(t, srv) {
+  const lesungen = await lesungenDerLangenAbfrage(t, srv);
+  const abfrage = langeAbfrageStarten(srv);
+  await lesungen.bisFristBerechnet(abfrage);
+  await uhrVorstellen(srv, 21_999);
+  assert.equal(await lesungen.standNachWeiteren(abfrage), "offen", "nach 21,999 s");
+  await uhrVorstellen(srv, 1);
+  assert.equal(await lesungen.standNachWeiteren(abfrage), "beantwortet", "nach 22 s");
+  await lesungen.beheben();
+  const antwort = await abfrage;
+  assert.equal(antwort.status, 200);
+  return antwort.json();
 }
 
-async function standNachVorstellen(srv, { runden, abfrage, ms }) {
-  await uhrVorstellen(srv, ms);
-  const nachDemVorstellen = await runden.gezaehlt();
-  const beantwortet = new AbortController();
-  try {
-    return await Promise.race([
-      abfrage.then(() => "beantwortet"),
-      runden
-        .abwarten({
-          mindestens: nachDemVorstellen + ZWEI_RUNDEN_NACH_DEM_VORSTELLEN,
-          abbruch: beantwortet.signal,
-        })
-        .then(() => "offen"),
-    ]);
-  } finally {
-    beantwortet.abort();
-  }
-}
-
-test(
-  "bei angehaltener Test-Uhr bleibt die lange Abfrage bis eine Millisekunde vor der Haltefrist offen und endet genau an ihr mit none",
-  { timeout: ZEITGRENZE_MS },
-  (t) =>
-    mitServer(laufenderAnruf(), async (srv) => {
-      await uhrAnhalten(srv);
-      const runden = await rundenZaehlen(t, srv);
-      const abfrage = langeAbfrageStarten(srv);
-      await runden.abwarten({ mindestens: RUNDEN_BIS_FRIST_BERECHNET });
-
-      assert.equal(
-        await standNachVorstellen(srv, {
-          runden,
-          abfrage,
-          ms: HALTEFRIST_DER_LANGEN_ABFRAGE_MS - LETZTE_MILLISEKUNDE,
-        }),
-        "offen",
-        `eine Millisekunde vor Ablauf der Haltefrist (CONSULT_POLL_HOLD_MS = ${HALTEFRIST_DER_LANGEN_ABFRAGE_MS} ms, ${QUELLE_DER_FRISTEN}) auf der Test-Uhr dreht die lange Abfrage weiter`,
-      );
-      assert.equal(
-        await standNachVorstellen(srv, { runden, abfrage, ms: LETZTE_MILLISEKUNDE }),
-        "beantwortet",
-        `ist die Test-Uhr um die Haltefrist (CONSULT_POLL_HOLD_MS = ${HALTEFRIST_DER_LANGEN_ABFRAGE_MS} ms, ${QUELLE_DER_FRISTEN}) vorgestellt, endet die lange Abfrage, statt auf die echte Uhr zu warten`,
-      );
-      const antwort = await abfrage;
-      assert.equal(antwort.status, 200);
-      assert.deepEqual(await antwort.json(), { event: "none", eventId: null, questions: [] });
-    }),
+test("Fragt bei einem laufenden Anruf niemand etwas, bleibt die lange Abfrage 21,999 s offen und endet nach 22 s mit none", { timeout: ZEITGRENZE_MS }, (t) =>
+  mitServer(laufenderAnruf(), async (srv) => {
+    assert.deepEqual(await haeltBisZurHaltefrist(t, srv), { event: "none", eventId: null, questions: [] });
+  }),
 );
 
-test(
-  "bei angehaltener Test-Uhr wartet die lange Abfrage eines beendeten Anrufs in Auswertung bis zur selben Haltefrist und endet genau an ihr mit evaluating",
-  { timeout: ZEITGRENZE_MS },
-  (t) =>
-    mitServer(beendeterAnruf(), async (srv) => {
-      await uhrAnhalten(srv);
-      await srv.sql(WIRD_AUSGEWERTET_SQL, [ANRUF]);
-      const runden = await rundenZaehlen(t, srv);
-      const abfrage = langeAbfrageStarten(srv);
-      await runden.abwarten({ mindestens: RUNDEN_BIS_FRIST_BERECHNET });
-
-      assert.equal(
-        await standNachVorstellen(srv, {
-          runden,
-          abfrage,
-          ms: HALTEFRIST_DER_LANGEN_ABFRAGE_MS - LETZTE_MILLISEKUNDE,
-        }),
-        "offen",
-        `eine Millisekunde vor Ablauf der Haltefrist (CONSULT_POLL_HOLD_MS = ${HALTEFRIST_DER_LANGEN_ABFRAGE_MS} ms, ${QUELLE_DER_FRISTEN}) wartet die lange Abfrage weiter auf das Ergebnis`,
-      );
-      assert.equal(
-        await standNachVorstellen(srv, { runden, abfrage, ms: LETZTE_MILLISEKUNDE }),
-        "beantwortet",
-        `ist die Test-Uhr um die Haltefrist (CONSULT_POLL_HOLD_MS = ${HALTEFRIST_DER_LANGEN_ABFRAGE_MS} ms, ${QUELLE_DER_FRISTEN}) vorgestellt, antwortet die lange Abfrage, statt auf die echte Uhr zu warten`,
-      );
-      const antwort = await abfrage;
-      assert.equal(antwort.status, 200);
-      assert.deepEqual(await antwort.json(), { event: "evaluating", eventId: null, questions: [] });
-    }),
+test("Wird ein beendeter Anruf noch ausgewertet, wartet die lange Abfrage 21,999 s auf das Ergebnis und endet nach 22 s mit evaluating", { timeout: ZEITGRENZE_MS }, (t) =>
+  mitServer(beendeterAnruf(), async (srv) => {
+    await srv.sql(WIRD_AUSGEWERTET_SQL, [ANRUF]);
+    assert.deepEqual(await haeltBisZurHaltefrist(t, srv), { event: "evaluating", eventId: null, questions: [] });
+  }),
 );

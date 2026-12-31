@@ -149,7 +149,7 @@ test(
   "Bestaetigen scheitert nach geschriebener Zeile: 503 ohne Wahl, die Zeile steht auf failed und der naechste Anruf zur selben Nummer wird neu angelegt und genau einmal gewaehlt",
   { timeout: ZEITGRENZE_MS },
   async (t) => {
-    if (!postgresVorhanden()) return;
+    if (!postgresVorhanden()) return t.skip("kein Postgres");
     await mitKundeHinterRelais(t, async ({ kunde, anbieter, relais, sql }) => {
       const verlust = await bestaetigungGehtVerloren(t, { sql, relais });
       await scheitertNichtGewaehlt(kunde);
@@ -174,7 +174,7 @@ test(
   "Bestaetigen scheitert, die Zeile ist inzwischen anderswo beendet: ihr Status bleibt unveraendert",
   { timeout: ZEITGRENZE_MS },
   async (t) => {
-    if (!postgresVorhanden()) return;
+    if (!postgresVorhanden()) return t.skip("kein Postgres");
     await mitKundeHinterRelais(t, async ({ kunde, anbieter, relais, sql }) => {
       relais.vorDemTrennen(() => sql(BEENDEN_SQL, [ZIEL]));
       const verlust = await bestaetigungGehtVerloren(t, { sql, relais });
@@ -190,7 +190,7 @@ test(
   "Bestaetigen scheitert und das Zuruecksetzen auf failed scheitert auch: 503 ohne Wahl",
   { timeout: ZEITGRENZE_MS },
   async (t) => {
-    if (!postgresVorhanden()) return;
+    if (!postgresVorhanden()) return t.skip("kein Postgres");
     await mitKundeHinterRelais(t, async ({ kunde, anbieter, relais, sql }) => {
       const zuruecksetzen = await stoereDatenbank(t, sql, AUF_FAILED_SETZEN);
       const verlust = await bestaetigungGehtVerloren(t, { sql, relais });
@@ -207,7 +207,7 @@ test(
   "Zaehlung fuer das Stundenlimit scheitert unter der Sperre: 503 ohne Zeile und ohne Wahl, der naechste Anruf laeuft sofort",
   { timeout: ZEITGRENZE_MS },
   async (t) => {
-    if (!postgresVorhanden()) return;
+    if (!postgresVorhanden()) return t.skip("kein Postgres");
     await mitKundeHinterRelais(t, async ({ kunde, anbieter, sql, sperren }) => {
       await sql(BEENDETER_ANRUF_SQL, [KUNDE.id, ANDERES_ZIEL]);
       await sql("SELECT pg_advisory_lock($1, hashtext($2))", SPERRE);
@@ -241,7 +241,7 @@ test(
   "Schreiben der call-Zeile scheitert: 503 ohne Zeile, ohne Leitungsplatz und ohne Wahl, der naechste Anruf laeuft sofort",
   { timeout: ZEITGRENZE_MS },
   async (t) => {
-    if (!postgresVorhanden()) return;
+    if (!postgresVorhanden()) return t.skip("kein Postgres");
     await mitKundeHinterRelais(t, async ({ kunde, anbieter, sql }) => {
       const anlegen = await stoereDatenbank(t, sql, ANLEGEN);
       await scheitertNichtGewaehlt(kunde);
@@ -263,7 +263,7 @@ test(
   "Bestaetigen scheitert bei einem eingehenden Anruf: der Anrufer hoert die technische Ansage, der Anruf steht auf failed und belegt keinen Leitungsplatz, der naechste wird angenommen",
   { timeout: ZEITGRENZE_MS },
   async (t) => {
-    if (!postgresVorhanden()) return;
+    if (!postgresVorhanden()) return t.skip("kein Postgres");
     await mitKundeHinterRelais(t, async ({ srv, relais, sql }) => {
       await sql(ABO_AKTIV_SQL, [KUNDE.id]);
       const verlust = await bestaetigungGehtVerloren(t, { sql, relais });

@@ -20,7 +20,7 @@ const AGENT_ID = "agent_pg";
 const INIT_TOKEN = EL_INBOUND_ACCESS_BOOT_ENV.ELEVENLABS_INIT_WEBHOOK_TOKEN;
 const ABLAUF_SQL = "UPDATE vorspann_zustand SET expires_at = now() - interval '1 second' WHERE call_id = $1";
 const GEBUNDEN_SQL = "SELECT status, el_bound_at FROM call WHERE id = $1";
-const ABGELEHNT = "[el-init] abgelehnt";
+const KEIN_LAUFENDER_ANRUF = { status: HTTP_NICHT_GEFUNDEN, json: { error: "kein_laufender_anruf" } };
 
 const beinFuer = (roh) => (roh.includes("-el\"") ? EL_BEIN : CALLEE_BEIN);
 
@@ -79,10 +79,6 @@ async function init(srv, sql, { callId, konversation = `conv_${callId}` }) {
   return { status: antwort.status, json: await antwort.json() };
 }
 
-const abgelehnteZeilen = (text) => text.split("\n").filter((zeile) => zeile.includes(ABGELEHNT));
-
-const meldung = (antwort, instanz) => `${JSON.stringify(antwort)} ${abgelehnteZeilen(instanz.stdout).join(" | ")}`;
-
 async function mitVeraltetemSpiegel(t, lauf) {
   const signer = makeTelnyxSigner();
   const { attrappe, wiedergaben } = await starteAnbieter();
@@ -112,9 +108,8 @@ test("Instanz B mit veraltetem Spiegel bindet beim ersten Init am Stand der Date
   if (!postgresVorhanden()) return;
   await mitVeraltetemSpiegel(t, async ({ b, sql, callId }) => {
     const antwort = await init(b, sql, { callId });
-    assert.equal(antwort.status, HTTP_OK, meldung(antwort, b));
+    assert.equal(antwort.status, HTTP_OK, JSON.stringify(antwort));
     assert.equal(antwort.json.dynamic_variables.eroeffnung_gesagt, antwort.json.dynamic_variables.eroeffnung);
-    assert.ok(!b.stdout.includes(ABGELEHNT), meldung(antwort, b));
   });
 });
 
@@ -124,10 +119,8 @@ test("Instanz B mit veraltetem Spiegel nimmt die Wiederholung nach dem Init auf 
     const eigene = await init(a, sql, { callId });
     assert.equal(eigene.status, HTTP_OK);
     const antwort = await init(b, sql, { callId });
-    assert.equal(antwort.status, HTTP_OK, meldung(antwort, b));
+    assert.equal(antwort.status, HTTP_OK, JSON.stringify(antwort));
     assert.equal(antwort.json.dynamic_variables.eroeffnung_gesagt, antwort.json.dynamic_variables.eroeffnung);
-    assert.ok(!b.stdout.includes(ABGELEHNT), meldung(antwort, b));
-    assert.ok(b.stdout.includes(`[el-init] wiederholung call=${callId}`), meldung(antwort, b));
     const vorher = (await sql(GEBUNDEN_SQL, [callId])).rows[0];
     assert.ok(vorher.el_bound_at);
     assert.equal((await ereignis(signer, b, { callId, art: "call.hangup" })).status, HTTP_OK);
@@ -141,8 +134,7 @@ test("Ist der Anruf in der Datenbank an eine andere Konversation gebunden, lehnt
   await mitVeraltetemSpiegel(t, async ({ a, b, sql, callId }) => {
     assert.equal((await init(a, sql, { callId })).status, HTTP_OK);
     const antwort = await init(b, sql, { callId, konversation: "conv_fremd" });
-    assert.equal(antwort.status, HTTP_NICHT_GEFUNDEN);
-    assert.match(b.stdout, /\[el-init\] abgelehnt grund=kein_wartender_anruf/);
+    assert.deepEqual(antwort, KEIN_LAUFENDER_ANRUF);
   });
 });
 
@@ -152,7 +144,6 @@ test("Ist der Anruf in der Datenbank beendet, lehnt Instanz B den Init trotz ver
     assert.equal((await ereignis(signer, a, { callId, art: "call.hangup" })).status, HTTP_OK);
     await beendetBis();
     const antwort = await init(b, sql, { callId });
-    assert.equal(antwort.status, HTTP_NICHT_GEFUNDEN);
-    assert.match(b.stdout, /\[el-init\] abgelehnt grund=kein_wartender_anruf/);
+    assert.deepEqual(antwort, KEIN_LAUFENDER_ANRUF);
   });
 });

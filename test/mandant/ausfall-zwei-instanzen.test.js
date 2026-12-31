@@ -2,9 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { speicherBereiche } from "../../src/store/eingang.js";
+import { stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 import { makePgStoreMitSperre, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
-const SCHREIBFEHLER_LOG = "[pg] ausfall schreiben fehlgeschlagen:";
 const OFFENE_SQL = `SELECT id, code, last_seen_at, last_attempt_at, reported_at, delivered_channels FROM outage_alert
   WHERE code = $1 AND closed_at IS NULL`;
 const ALLE_SQL = `SELECT count(*)::int AS anzahl FROM outage_alert WHERE code = $1`;
@@ -13,6 +13,7 @@ const FENSTER_MS = 3_600_000;
 const FRUEHER_MS = JETZT_MS - 60_000;
 
 const gemeinsam = await testdatenbankAlsRolleOhneSuperuser();
+const stoere = (t, stoerung) => stoereDatenbank(t, (text) => gemeinsam.query(text), stoerung);
 let schlange = Promise.resolve();
 
 function runnerFuer(vorQuery = () => {}) {
@@ -75,6 +76,7 @@ test("Kriterium 1: gleichzeitiges Reservieren auf zwei Instanzen liefert genau e
   assert.equal(await alle(code), 1);
   assert.equal(await a.ausfall.sendeplatzReserviert({ bucket: code, nowMs: JETZT_MS }), true);
   assert.equal(await a.ausfall.sendeplatzReserviert({ bucket: code, nowMs: JETZT_MS + 1 }), false);
+  assert.equal(await a.ausfall.sendeplatzReserviert({ bucket: `${code}-anderer`, nowMs: JETZT_MS }), false);
 });
 
 test("Kriterium 2: den Marker von A sieht B, er steht als offene Zeile in der Datenbank", async () => {
@@ -112,6 +114,15 @@ test("Kriterium 4: selbsttestClaimen liefert bei zwei Instanzen genau einmal tru
 
   assert.deepEqual(ergebnisse.sort(), [false, true]);
   assert.equal(await alle(code), 1);
+  assert.equal((await a.ausfall.offenerMarker({ code })).lastAttemptAt, "2026-09-01T10:00:00.000Z");
+});
+
+test("Kriterium 4: ein nicht fälliger Selbsttest wird nicht beansprucht und legt keinen Marker an", async () => {
+  const { a, code } = await zweiInstanzen();
+
+  assert.equal(await a.ausfall.selbsttestClaimen({ bucket: code, nowMs: JETZT_MS, faellig: () => false }), false);
+
+  assert.equal(await alle(code), 0);
 });
 
 test("Kriterium 4: holdEskalationClaimen liefert bei zwei Instanzen genau einmal true", async () => {
@@ -123,6 +134,7 @@ test("Kriterium 4: holdEskalationClaimen liefert bei zwei Instanzen genau einmal
 
   assert.deepEqual(ergebnisse.sort(), [false, true]);
   assert.equal(await alle(code), 1);
+  assert.equal((await a.ausfall.offenerMarker({ code })).lastAttemptAt, "2026-09-01T10:00:00.000Z");
 });
 
 test("Kriterium 4: beanspruchMarker liefert bei zwei Instanzen genau einmal true und hält lastSeenAt fest", async () => {
@@ -170,6 +182,9 @@ test("Marker: urteilClaimen reicht den Marker an beurteile und claimt nur bei Al
   assert.equal(gesehen[0].marker, undefined);
   assert.ok(Array.isArray(gesehen[0].calls));
   assert.equal((await offene(code)).length, 1);
+  await a.ausfall.urteilClaimen({ bucket: code, nowMs: JETZT_MS + 1000, windowMs: FENSTER_MS, beurteile, istAlarm });
+  const { marker } = gesehen[2];
+  assert.deepEqual({ code: marker?.code, versuch: marker?.lastAttemptAt }, { code, versuch: "2026-09-01T10:00:00.000Z" }, "das nächste Urteil sieht den vorhandenen Marker");
 });
 
 test("Marker: offeneMarkerSchliessen schliesst nur die gewählten Marker und zählt sie", async () => {
@@ -188,25 +203,14 @@ test("Marker: offeneMarkerSchliessen schliesst nur die gewählten Marker und zä
   assert.ok(!offeneCodes.includes(code));
 });
 
-test("Kriterium 5: ist die Datenbank beim Claim nicht erreichbar, wirft die Operation und der Fehler steht im Log", async (t) => {
-  const zustand = { kaputt: false };
-  const { b, code } = await zweiInstanzen((text) => {
-    if (zustand.kaputt && /outage_alert/.test(text)) throw new Error("Datenbank weg");
-  });
-  const fehlerausgabe = t.mock.method(console, "error", () => {});
+test("Kriterium 5: ist die Datenbank beim Claim nicht beschreibbar, bekommt der Aufrufer den Fehler, und es bleibt kein Marker zurueck", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const { b, code } = await zweiInstanzen();
+  const stoerung = await stoere(t, { tabelle: "outage_alert", bei: "INSERT" });
 
-  zustand.kaputt = true;
-  await assert.rejects(
-    b.ausfall.sendeplatzReservieren({ bucket: code, nowMs: JETZT_MS, frei: () => true }),
-    /Datenbank weg/,
-  );
+  await assert.rejects(b.ausfall.sendeplatzReservieren({ bucket: code, nowMs: JETZT_MS, frei: () => true }), { message: stoerung.meldung });
 
-  assert.ok(
-    fehlerausgabe.mock.calls.some(
-      (aufruf) => aufruf.arguments[0] === SCHREIBFEHLER_LOG && aufruf.arguments[1] === "Datenbank weg",
-    ),
-  );
-  zustand.kaputt = false;
+  await stoerung.beheben();
   assert.equal(await alle(code), 0);
 });
 
@@ -279,26 +283,21 @@ test("Scheitert das Abschliessen des Reservierens, kommt der Fehler an und es bl
   assert.equal(await alle(code), 0);
 });
 
-function logzeilenMitAnfang(fehlerausgabe, anfang) {
-  const aufrufe = fehlerausgabe.mock.calls;
-  return aufrufe.map((aufruf) => aufruf.arguments).filter((argumente) => argumente[0] === anfang);
-}
-
-test("Kriterium 5: scheitert auch das Zurueckrollen, steht der urspruengliche Fehler im Log und kommt beim Aufrufer an", async (t) => {
-  const zustand = { kaputt: false };
-  const { b, code } = await zweiInstanzen((text) => {
-    if (!zustand.kaputt) return;
-    if (/outage_alert/.test(text)) throw new Error("Datenbank weg");
-    if (text === "ROLLBACK") throw new Error("Zurueckrollen weg");
+test("Kriterium 5: scheitert auch das Zurueckrollen, kommt der urspruengliche Fehler beim Aufrufer an", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const zustand = { kaputt: false, zurueckgerollt: 0 };
+  const { b, code } = await zweiInstanzen(async (text) => {
+    if (!zustand.kaputt || text !== "ROLLBACK") return;
+    zustand.zurueckgerollt += 1;
+    await gemeinsam.query("ROLLBACK");
+    throw new Error("Zurueckrollen weg");
   });
-  const fehlerausgabe = t.mock.method(console, "error", () => {});
+  const stoerung = await stoere(t, { tabelle: "outage_alert", bei: "UPDATE" });
 
   zustand.kaputt = true;
-  await assert.rejects(b.ausfall.markerSchliessen({ code, nowMs: JETZT_MS }), /^Error: Datenbank weg$/);
-
-  assert.deepEqual(
-    logzeilenMitAnfang(fehlerausgabe, SCHREIBFEHLER_LOG),
-    [[SCHREIBFEHLER_LOG, "Datenbank weg"]],
-  );
+  await assert.rejects(b.ausfall.markerSchliessen({ code, nowMs: JETZT_MS }), { message: stoerung.meldung });
   zustand.kaputt = false;
+
+  assert.equal(zustand.zurueckgerollt, 1, "Testaufbau: auch das Zurueckrollen ist gescheitert");
+  await stoerung.beheben();
 });

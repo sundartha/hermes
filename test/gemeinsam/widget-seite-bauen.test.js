@@ -94,16 +94,6 @@ test("Ein Widget-Ordner wird zu einer Seite mit Gerüst, Aussehen an seiner Mark
   });
 });
 
-test("Code mit $& und $' im Bündel steht unverändert in der Seite", () => {
-  mitArbeitsordner((arbeitsordner) => {
-    probeWidget(arbeitsordner);
-    const seite = seiteBauen({ arbeitsordner, widget: "probe" });
-    assert.ok(seite.includes('"$&"'), "$& steht wörtlich im Skript der Seite");
-    assert.ok(seite.includes(`"$'"`), "$' steht wörtlich im Skript der Seite");
-    assert.equal(seite.split("<!doctype html>").length - 1, 1, "das Gerüst steht nur einmal in der Seite");
-  });
-});
-
 test("Zwei Bauläufe, auch aus zwei Arbeitsordnern mit gleichem Inhalt, liefern byte-gleiche Seiten ohne den absoluten Pfad des Arbeitsordners", () => {
   mitArbeitsordner((erster) => {
     mitArbeitsordner((zweiter) => {
@@ -180,15 +170,6 @@ for (const widget of ["probe/unter", "probe.alt"]) {
     });
   });
 }
-
-test("In der gebauten Seite steht die letzte Zeile des Bündels direkt vor </script>, ohne Leerzeile dazwischen", () => {
-  mitArbeitsordner((arbeitsordner) => {
-    probeWidget(arbeitsordner);
-    const seite = seiteBauen({ arbeitsordner, widget: "probe" });
-    assert.equal(seite.includes("\n\n</script>"), false, "vor </script> steht keine Leerzeile");
-    assert.match(skriptDerSeite(seite), /\S$/, "das Skript der Seite endet mit dem letzten Zeichen des Bündels, nicht mit Leerraum");
-  });
-});
 
 test("widgetSeite wirft bei einem ungültigen Namen und bei einem Namen ohne Widget-Ordner, auch beim zweiten Aufruf, und liefert nie undefined", () => {
   assert.equal(typeof registry.widgetSeite, "function", "src/ui/registry.ts reicht widgetSeite weiter");

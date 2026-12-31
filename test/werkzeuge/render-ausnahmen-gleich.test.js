@@ -5,21 +5,27 @@ import { test } from "node:test";
 import { parse } from "yaml";
 
 import { RENDER_AUSGENOMMENE_PFADE } from "../../tools/deploy-weg/einstellungen.mjs";
+import { stagingBauen } from "../../tools/deploy-weg/staging.mjs";
 
 const diensteAus = (datei) => parse(readFileSync(new URL(`../../${datei}`, import.meta.url), "utf8")).services;
 const dienst = (name, datei = "render.yaml") => diensteAus(datei).find((eintrag) => eintrag.name === name);
 
-test("Die Ausnahmeliste nennt genau die Pfade, die Start und Bau nicht lesen", () => {
-  assert.deepEqual([...RENDER_AUSGENOMMENE_PFADE].sort(), [
-    "**/*.md",
-    ".github/**",
-    "apps/web/test/**",
-    "docs/**",
-    "scripts/**",
-    "test/**",
-    "tools/**",
-  ]);
-});
+for (const [pfad, zaehlt] of [
+  ["src/config.ts", true],
+  ["apps/web/src/pages/index.astro", true],
+  ["package.json", true],
+  ["docs/x.html", false],
+  ["apps/web/README.md", false],
+  ["test/a.test.js", false],
+  ["apps/web/test/b.test.js", false],
+  ["scripts/x.mjs", false],
+  ["tools/x.mjs", false],
+  [".github/workflows/ci.yml", false],
+]) {
+  test(`Ein Merge, der nur ${pfad} ändert, zählt ${zaehlt ? "" : "nicht "}als Änderung, die Staging bauen muss`, () => {
+    assert.deepEqual(stagingBauen({ ereignis: "push", merges: [[pfad]] }), { bauen: false, anzahl: zaehlt ? 1 : 0 });
+  });
+}
 
 test("Hermes ignoriert in render.yaml genau die Ausnahmeliste", () => {
   assert.deepEqual([...dienst("Hermes").buildFilter.ignoredPaths].sort(), [...RENDER_AUSGENOMMENE_PFADE].sort());

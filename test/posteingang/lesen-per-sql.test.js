@@ -1,23 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { makePgStore, BOOTSTRAP_TENANT_ID, makePgTestStore } from "../pg-helpers.js";
+import { stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
+import { makePgStore, BOOTSTRAP_TENANT_ID, makePgTestStore, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 const FREMDER_MANDANT = "tenant_fremd";
 const FREMDER_ANRUF = "call_fremd";
 const NUMMER = "+4915112345678";
 
-function runnerFuer(db, sperre) {
-  return {
-    withClient: (fn) =>
-      fn({
-        query: (text, params) => {
-          if (sperre.tabelle && text.includes(`FROM ${sperre.tabelle}`)) return Promise.reject(new Error("Lesen gesperrt"));
-          return db.query(text, params);
-        },
-        exec: (sql) => db.exec(sql),
-      }),
-  };
+function runnerFuer(db) {
+  return { withClient: (fn) => fn({ query: (text, params) => db.query(text, params), exec: (sql) => db.exec(sql) }) };
 }
 
 async function zweiInstanzen({ markiert = false } = {}) {
@@ -25,10 +17,9 @@ async function zweiInstanzen({ markiert = false } = {}) {
   const call = a.createCall({ direction: "inbound", from: NUMMER, to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
   await a.persistCall(call.id);
   if (markiert) await a.markInboxEntry(call.id, true);
-  const sperre = { tabelle: null };
-  const b = makePgStore(runnerFuer(db, sperre));
+  const b = makePgStore(runnerFuer(db));
   await b.init();
-  return { a, b, db, sperre, callId: call.id };
+  return { a, b, db, callId: call.id };
 }
 
 async function fremdenMandantAnlegen(db, callIdFuerPunkt) {
@@ -126,38 +117,33 @@ test("Der Posteingang nennt keinen offenen Punkt eines anderen Mandanten", async
   );
 });
 
+async function markierterAnrufOhneSuperuser() {
+  const db = await testdatenbankAlsRolleOhneSuperuser();
+  const store = makePgStore(runnerFuer(db));
+  await store.init();
+  await db.query("SELECT set_config('app.current_tenant', $1, false)", [BOOTSTRAP_TENANT_ID]);
+  const call = store.createCall({ direction: "inbound", from: NUMMER, to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
+  await store.persistCall(call.id);
+  await store.markInboxEntry(call.id, true);
+  await store.addActionItem(call.id, "Rueckruf bei Meier", "todo");
+  await store.addNotification("Zusammenfassung", "Meier ruft zurueck", call.id);
+  return { store, sql: (text, werte) => db.query(text, werte) };
+}
+
 for (const tabelle of ["action_item", "notification"]) {
-  test(`Ist ${tabelle} nicht lesbar, wirft der Export statt leere Listen zu liefern`, async () => {
-    const { b, sperre } = await zweiInstanzen({ markiert: true });
-    sperre.tabelle = tabelle;
-    await assert.rejects(b.exportTenantDataGelesen(BOOTSTRAP_TENANT_ID), /Lesen gesperrt/);
+  test(`Ist ${tabelle} nicht lesbar, wirft der Export statt leere Listen zu liefern`, async (t) => {
+    const { store, sql } = await markierterAnrufOhneSuperuser();
+    const { meldung, beheben } = await stoereDatenbank(t, sql, { tabelle, bei: "lesen" });
+    await assert.rejects(store.exportTenantDataGelesen(BOOTSTRAP_TENANT_ID), { message: meldung });
+    await beheben();
   });
 }
 
-test("Sind die Aufgaben nicht lesbar, wirft der Posteingang statt eine leere Liste zu liefern", async () => {
-  const { b, sperre } = await zweiInstanzen({ markiert: true });
-  sperre.tabelle = "action_item";
-  await assert.rejects(
-    b.takeInboxEntries(BOOTSTRAP_TENANT_ID, { limit: 10, includeSeen: false }),
-    /Lesen gesperrt/,
-  );
-});
-
-test("Auf einer Instanz stehen Aktionspunkte und Benachrichtigungen im Export neueste zuerst", async () => {
-  const { a, callId } = await zweiInstanzen();
-  await a.addActionItem(callId, "Erster Punkt", "todo");
-  await a.addActionItem(callId, "Zweiter Punkt", "todo");
-  await a.addNotification("Erste Meldung", "x", callId);
-  await a.addNotification("Zweite Meldung", "y", callId);
-  const auszug = await a.exportTenantDataGelesen(BOOTSTRAP_TENANT_ID);
-  assert.deepEqual(
-    auszug.actionItems.map((punkt) => punkt.text),
-    ["Zweiter Punkt", "Erster Punkt"],
-  );
-  assert.deepEqual(
-    auszug.notifications.map((meldung) => meldung.title),
-    ["Zweite Meldung", "Erste Meldung"],
-  );
+test("Sind die Aufgaben nicht lesbar, wirft der Posteingang statt eine leere Liste zu liefern", async (t) => {
+  const { store, sql } = await markierterAnrufOhneSuperuser();
+  const { meldung, beheben } = await stoereDatenbank(t, sql, { tabelle: "action_item", bei: "lesen" });
+  await assert.rejects(store.takeInboxEntries(BOOTSTRAP_TENANT_ID, { limit: 10, includeSeen: false }), { message: meldung });
+  await beheben();
 });
 
 test("Der Posteingang ordnet jedem Anruf nur seine eigenen offenen Punkte zu", async () => {
@@ -170,7 +156,7 @@ test("Der Posteingang ordnet jedem Anruf nur seine eigenen offenen Punkte zu", a
     await a.markInboxEntry(anruf.id, true);
     await a.addActionItem(anruf.id, `Punkt von Anruf ${index + 1}`, "todo");
   }
-  const b = makePgStore(runnerFuer(db, { tabelle: null }));
+  const b = makePgStore(runnerFuer(db));
   await b.init();
   const { entries } = await b.takeInboxEntries(BOOTSTRAP_TENANT_ID, {
     limit: 10,

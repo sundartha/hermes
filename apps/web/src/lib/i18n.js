@@ -32,6 +32,11 @@ export function festeSprache() {
   return SUPPORTED_LANGS.has(sprache) ? sprache : null;
 }
 
+export function spracheAus(suche) {
+  const sprache = new URLSearchParams(suche).get("sprache");
+  return SUPPORTED_LANGS.has(sprache) ? sprache : null;
+}
+
 export function getLang() {
   const fest = festeSprache();
   if (fest) return fest;

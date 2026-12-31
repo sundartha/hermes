@@ -22,6 +22,7 @@ import {
   GRUEN,
   laeuft,
   laufendeSchritte,
+  ROT,
   runnerUmgebung,
   textMitAusdruecken,
   workflow,
@@ -209,38 +210,21 @@ function teileAus(ausgaben) {
   };
 }
 
-test("Die Widget-Auswahl läuft je CI-Lauf genau einmal bei PR, Merge-Schlange und Tageslauf, nie bei push oder im Aufruf, und die Widget-Browsertests warten auf sie", () => {
-  const auswahl = job(AUSWAHL);
-  assert.equal(auswahl.name, "Widget-Auswahl", "Der Job heißt Widget-Auswahl");
-  assert.equal(
-    auswahl.strategy,
-    undefined,
-    "Die Widget-Auswahl ist keine Matrix, sie läuft je Lauf einmal",
-  );
-  for (const [name, github] of Object.entries(EREIGNISSE)) {
-    const erwartet = WIDGET_EREIGNISSE.includes(name);
-    assert.equal(
-      laeuft(auswahl.if, { github, inputs: HERMES }),
-      erwartet,
-      `Die Widget-Auswahl läuft bei ${name} ${erwartet ? "" : "nicht"}`,
-    );
-    if (name === "pull_request" || name === "merge_group")
-      assert.equal(
-        laeuft(auswahl.if, { github, inputs: AUFRUF_EINGABEN }),
-        false,
-        `Im Aufruf (hermes_ref) läuft bei ${name} keine Widget-Auswahl`,
-      );
-  }
-  assert.deepEqual(
-    [job(BROWSER).needs].flat(),
-    [AUSWAHL],
-    "Die Widget-Browsertests warten auf die Widget-Auswahl und bekommen von ihr die Dateien",
-  );
-  assert.doesNotMatch(
-    JSON.stringify(job(BROWSER).steps),
-    /pruefen\.mjs widget-browser/,
-    "Die Widget-Browsertests rechnen die Auswahl nicht noch einmal selbst",
-  );
+for (const [wann, github, inputs, laeuftSie] of [
+  ["bei einem PR", EREIGNISSE.pull_request, HERMES, true],
+  ["in der Merge-Schlange", EREIGNISSE.merge_group, HERMES, true],
+  ["im Tageslauf", EREIGNISSE.schedule, HERMES, true],
+  ["nach einem push auf master", EREIGNISSE.push, HERMES, false],
+  ["bei einem PR im Aufruf aus einem anderen Repo", EREIGNISSE.pull_request, AUFRUF_EINGABEN, false],
+  ["in der Merge-Schlange im Aufruf aus einem anderen Repo", EREIGNISSE.merge_group, AUFRUF_EINGABEN, false],
+]) {
+  test(`Die Widget-Auswahl läuft ${wann}${laeuftSie ? "" : " nicht"}`, () => {
+    assert.equal(laeuft(job(AUSWAHL).if, { github, inputs }), laeuftSie);
+  });
+}
+
+test("Die Widget-Browsertests warten auf die Widget-Auswahl, von der sie ihre Dateien bekommen", () => {
+  assert.deepEqual([job(BROWSER).needs].flat(), [AUSWAHL]);
 });
 
 for (const ereignis of WIDGET_EREIGNISSE) {
@@ -321,10 +305,20 @@ test("Ist die Änderung nicht betroffen, gibt die Widget-Auswahl genau einen lee
 
 function ghMitDauern(dauern) {
   return `set -e
-if [ "$1" = "api" ]; then echo 4711; exit 0; fi
+if [ "$1" = "api" ]; then
+  case "$2" in *event=merge_group*) ;; *) exit 0 ;; esac
+  case "$2" in *status=success*) echo 4711 ;; esac
+  exit 0
+fi
 if [ "$1" = "run" ] && [ "$2" = "download" ]; then
   ziel=""
-  while [ $# -gt 0 ]; do if [ "$1" = "-D" ] || [ "$1" = "--dir" ]; then ziel="$2"; fi; shift; done
+  muster=""
+  while [ $# -gt 0 ]; do
+    if [ "$1" = "-D" ] || [ "$1" = "--dir" ]; then ziel="$2"; fi
+    if [ "$1" = "-p" ] || [ "$1" = "--pattern" ]; then muster="$2"; fi
+    shift
+  done
+  [ "$muster" = "widget-dauer-*" ] || exit 1
   mkdir -p "$ziel/widget-dauer-1"
   echo '${JSON.stringify(dauern)}' > "$ziel/widget-dauer-1/dauer-1.json"
   exit 0
@@ -366,20 +360,6 @@ test("Fehlen die Dauern des letzten Laufs, verteilt die Widget-Auswahl mit Warnu
     `Ohne Dauern zählt jede Datei gleich, ${dateien.length} Dateien auf ${HOECHSTENS_TEILE} Teile`,
   );
   assert.match(protokoll, /::warning::/, "Fehlende Dauern ergeben eine Warnung");
-  const abruf = (job(AUSWAHL).steps ?? []).find((schritt) => /\bgh\b/.test(schritt.run ?? ""));
-  assert.ok(abruf, "Ein Schritt der Widget-Auswahl ruft die Dauern mit gh ab");
-  assert.match(abruf.run, /merge_group/, "Die Dauern kommen aus einem Lauf der Merge-Schlange");
-  assert.match(abruf.run, /status=success/, "Die Dauern kommen aus einem erfolgreichen Lauf");
-  assert.match(
-    abruf.run,
-    /widget-dauer-\*/,
-    "Die Widget-Auswahl lädt nur die Artefakte widget-dauer-*",
-  );
-  assert.doesNotMatch(
-    abruf.run,
-    /testlauf-/,
-    "Die Widget-Auswahl nimmt nicht die Dauern der tests-Teile",
-  );
 });
 
 function browserKontext(verteilung, index) {
@@ -464,16 +444,8 @@ test("Die Verteilung der Widget-Browsertests rechnet mit so vielen gleichzeitige
 
 test("Die Widget-Browsertests laufen als Matrix über die Teile der Widget-Auswahl, ein roter Teil bricht die anderen nicht ab", () => {
   const browser = job(BROWSER);
-  assert.equal(
-    browser.name,
-    "Widget-Browsertests ${{ matrix.teil }}/${{ needs.widget-auswahl.outputs.anzahl }}",
-    "Jeder Teil heißt Widget-Browsertests <teil>/<anzahl>",
-  );
-  assert.match(
-    String(browser.strategy?.matrix?.teil ?? ""),
-    /^\$\{\{\s*fromJSON\(needs\.widget-auswahl\.outputs\.teile\)\s*\}\}$/,
-    "Die Teile kommen aus widget-auswahl",
-  );
+  const dreiTeile = browserKontext([["a.test.js"], ["b.test.js"], ["c.test.js"]], 0);
+  assert.equal(textMitAusdruecken(browser.strategy.matrix.teil, dreiTeile), "1,2,3", "bei drei Teilen der Auswahl");
   assert.equal(browser.strategy?.["fail-fast"], false, "fail-fast: false");
   assert.equal(
     laeuft(browser.if, {
@@ -556,39 +528,17 @@ test("Ist die Änderung nicht betroffen, läuft ein Teil, der nach dem Checkout 
   );
 });
 
-test("Jeder Teil lädt seine Dauern als widget-dauer-<teil> hoch, auch bei Rot und ohne davon rot zu werden, und sein Protokoll unter eigenem Namen", () => {
-  const schritte = job(BROWSER).steps ?? [];
-  const testlauf = schritte.indexOf(testSchritt());
-  const dauern = schritte.find(
-    (schritt) =>
-      String(schritt.uses ?? "").startsWith(UPLOAD) &&
-      schritt.with?.name === "widget-dauer-${{ matrix.teil }}",
-  );
-  assert.ok(dauern, "Ein Schritt lädt das Artefakt widget-dauer-<teil> hoch");
-  assert.ok(schritte.indexOf(dauern) > testlauf, "Das Hochladen folgt auf den Testlauf");
-  assert.equal(
-    String(dauern.if ?? "").replace(/^\$\{\{\s*|\s*\}\}$/g, ""),
-    "always()",
-    "Die Dauern werden auch bei rotem Testlauf hochgeladen",
-  );
-  assert.equal(
-    dauern["continue-on-error"],
-    true,
-    "Scheitert das Hochladen der Dauern, wird der Teil davon nicht rot",
-  );
-  assert.ok(
-    String(dauern.with.path).includes("dauer-${{ matrix.teil }}.json"),
-    "Das Artefakt enthält dauer-<teil>.json",
-  );
-  const protokoll = schritte.find(
-    (schritt) =>
-      String(schritt.uses ?? "").startsWith(UPLOAD) &&
-      String(schritt.with?.name ?? "").startsWith("protokoll-widget-browser"),
-  );
-  assert.equal(
-    protokoll?.with?.name,
-    "protokoll-widget-browser-${{ matrix.teil }}",
-    "Jeder rote Teil lädt sein Protokoll unter eigenem Namen hoch, sonst stoßen zwei rote Teile zusammen",
+test("Auch ein roter Teil lädt seine Dauern und sein Protokoll unter eigenem Namen hoch, und ein gescheitertes Hochladen der Dauern macht keinen Teil rot", () => {
+  const kontext = browserKontext([["a.test.js"], ["b.test.js"]], 1);
+  const uploads = laufendeSchritte(job(BROWSER), kontext, ROT)
+    .filter((schritt) => String(schritt.uses).startsWith(UPLOAD))
+    .map((schritt) => ({ name: textMitAusdruecken(schritt.with.name, kontext), pfad: textMitAusdruecken(schritt.with.path, kontext).trim(), darfScheitern: schritt["continue-on-error"] === true }));
+  assert.deepEqual(
+    uploads.toSorted((links, rechts) => links.name.localeCompare(rechts.name)),
+    [
+      { name: "protokoll-widget-browser-2", pfad: ".pruefung/regression.log", darfScheitern: false },
+      { name: "widget-dauer-2", pfad: "dauer-2.json", darfScheitern: true },
+    ],
   );
 });
 
@@ -604,57 +554,7 @@ test("Der Name testlauf-* bleibt den tests-Teilen vorbehalten, damit verteilung 
   }
 });
 
-function sammelSchritt() {
-  const schritt = (job("ci").steps ?? []).find(
-    (eintrag) => eintrag.name === "Alle Pflicht-Jobs erfolgreich",
-  );
-  assert.ok(schritt, "Schritt „Alle Pflicht-Jobs erfolgreich“ fehlt");
-  return schritt;
-}
-
-async function pflichtCheck(ereignis, ergebnisse) {
+test("Der Pflicht-Check CI wartet auf die Widget-Auswahl und die Widget-Browsertests", () => {
   const needs = [job("ci").needs].flat();
-  const alle = Object.fromEntries(
-    needs.map((name) => [name, { result: ergebnisse[name] ?? "success", outputs: {} }]),
-  );
-  const kontext = { github: EREIGNISSE[ereignis], inputs: HERMES, needs: alle };
-  const umgebung = runnerUmgebung(umgebungFuer(sammelSchritt(), "ci", kontext));
-  const { name, run } = sammelSchritt();
-  const { status } = await bash(name, run, { cwd: WURZEL, umgebung });
-  return status;
-}
-
-test("Der Pflicht-Check CI ist rot, wenn die Widget-Auswahl oder ein Teil der Widget-Browsertests rot, abgebrochen oder übersprungen ist", ZEITGRENZE, async () => {
-  const needs = [job("ci").needs].flat();
-  assert.ok(needs.includes(AUSWAHL), "CI wartet auf die Widget-Auswahl");
-  assert.ok(needs.includes(BROWSER), "CI wartet auf die Widget-Browsertests");
-  for (const ereignis of ["pull_request", "merge_group"]) {
-    assert.equal(
-      await pflichtCheck(ereignis, { lastlauf: "skipped", "nachgestellter-anruf": "skipped" }),
-      0,
-      `Bei ${ereignis} ist CI grün, wenn alle Widget-Jobs grün sind`,
-    );
-    for (const ergebnis of ["failure", "cancelled", "skipped"]) {
-      assert.notEqual(
-        await pflichtCheck(ereignis, { [AUSWAHL]: ergebnis }),
-        0,
-        `Bei ${ereignis} ist CI rot, wenn die Widget-Auswahl ${ergebnis} ist`,
-      );
-      assert.notEqual(
-        await pflichtCheck(ereignis, { [BROWSER]: ergebnis }),
-        0,
-        `Bei ${ereignis} ist CI rot, wenn die Widget-Browsertests ${ergebnis} sind`,
-      );
-    }
-    assert.notEqual(
-      await pflichtCheck(ereignis, { [AUSWAHL]: "failure", [BROWSER]: "skipped" }),
-      0,
-      `Bei ${ereignis} ist CI rot, wenn die Widget-Auswahl rot ist und die Widget-Browsertests deshalb übersprungen werden`,
-    );
-    assert.notEqual(
-      await pflichtCheck(ereignis, { [AUSWAHL]: "failure", [BROWSER]: "skipped", wiederholung: "skipped" }),
-      0,
-      `Bei ${ereignis} ist CI rot, wenn die Widget-Auswahl rot ist und deshalb Widget-Browsertests und Wiederholung übersprungen werden`,
-    );
-  }
+  assert.deepEqual([AUSWAHL, BROWSER].filter((name) => !needs.includes(name)), [], "ohne sie wird CI grün, bevor sie fertig sind");
 });

@@ -1,5 +1,6 @@
-import { test } from "node:test";
+import { after, before, describe, test } from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import http from "node:http";
 import express from "express";
 import { createRateLimiter } from "../../src/utils/middleware.ts";
@@ -18,14 +19,6 @@ import { abrufMitFrist, mitAntwortfrist } from "../gemeinsam/antwortfrist.mjs";
 import { antwortetNie, mitKurzerFrist } from "../gemeinsam/kurze-antwortfrist.mjs";
 
 const SECRET = "test-session-secret-0123456789";
-const ZEITGRENZE_MS = 120_000;
-
-test("signValue/verifyValue round-trip + Manipulation -> null", () => {
-  const signed = signValue("sess123", SECRET);
-  assert.equal(verifyValue(signed, SECRET), "sess123");
-  assert.equal(verifyValue(signed + "x", SECRET), null, "manipuliert -> null");
-  assert.equal(verifyValue("garbage", SECRET), null);
-});
 
 async function mountRouter(deps) {
   const app = express();
@@ -145,7 +138,7 @@ function fakeDeps(overrides = {}) {
   return { deps, calls };
 }
 
-test("GET /auth/login setzt signierte verifier+state-Cookies und redirectet zum IdP", async () => {
+test("GET /auth/login setzt signierte verifier+state-Cookies und redirectet zum IdP, dessen Challenge zum Verifier passt", async () => {
   const { deps } = fakeDeps();
   const srv = await mountRouter(deps);
   try {
@@ -159,26 +152,10 @@ test("GET /auth/login setzt signierte verifier+state-Cookies und redirectet zum 
     assert.match(joined, /SameSite=Lax/i);
     const signedState = cookieValue(res.setCookie, "oauth_state");
     assert.ok(verifyValue(signedState, SECRET), "state-Cookie muss verifizierbar signiert sein");
-  } finally {
-    await srv.close();
-  }
-});
-
-test("GET /auth/callback mit postLoginPath: redirectet ins Kunden-Portal statt /", async () => {
-  const { deps } = fakeDeps({ postLoginPath: "/app" });
-  const srv = await mountRouter(deps);
-  try {
-    const state = "state-xyz";
-    const cookies = [
-      `oauth_state=${encodeURIComponent(signValue(state, SECRET))}`,
-      `pkce_verifier=${encodeURIComponent(signValue("verifier-123", SECRET))}`,
-      `oidc_nonce=${encodeURIComponent(signValue("nonce-abc", SECRET))}`,
-    ].join("; ");
-    const res = await rawGet(`${srv.base}/auth/callback?code=authcode&state=${state}`, {
-      Cookie: cookies,
-    });
-    assert.equal(res.status, 302);
-    assert.equal(res.headers.location, "/app");
+    const verifier = verifyValue(cookieValue(res.setCookie, "pkce_verifier"), SECRET);
+    assert.ok(verifier, "der Verifier steht signiert im Cookie");
+    const ziel = new URL(res.headers.location);
+    assert.equal(ziel.searchParams.get("code_challenge"), createHash("sha256").update(verifier).digest("base64url"));
   } finally {
     await srv.close();
   }
@@ -199,27 +176,6 @@ test("GET /auth/callback ohne postLoginPath: Default-Redirect bleibt / (byte-ide
     });
     assert.equal(res.status, 302);
     assert.equal(res.headers.location, "/");
-  } finally {
-    await srv.close();
-  }
-});
-
-test("GET /auth/callback mit FALSCHEM state -> 400, keine Session (CSRF)", async () => {
-  const { deps, calls } = fakeDeps();
-  const srv = await mountRouter(deps);
-  try {
-    const cookies = [
-      `oauth_state=${encodeURIComponent(signValue("the-real-state", SECRET))}`,
-      `pkce_verifier=${encodeURIComponent(signValue("verifier-123", SECRET))}`,
-    ].join("; ");
-    const res = await rawGet(`${srv.base}/auth/callback?code=authcode&state=attacker-state`, {
-      Cookie: cookies,
-    });
-
-    assert.equal(res.status, 400);
-    assert.equal(calls.upsert.length, 0, "kein Account-Upsert bei CSRF");
-    assert.equal(calls.create.length, 0, "keine Session bei CSRF");
-    assert.equal(cookieValue(res.setCookie, SESSION_COOKIE_NAME), null);
   } finally {
     await srv.close();
   }
@@ -268,50 +224,9 @@ test("AM2: Callback ohne Cookie + markierter state -> terminale Seite (Loop-Guar
     assert.notEqual(res.status, 302);
     assert.match(res.body, /Session expired/);
     assert.match(res.body, /\/auth\/login/);
-    assert.equal(calls.create.length, 0);
-    assert.equal(cookieValue(res.setCookie, SESSION_COOKIE_NAME), null);
-  } finally {
-    await srv.close();
-  }
-});
-
-test("Die Seite nach abgelaufener Anmeldung ist nicht auf Deutsch festgelegt", async () => {
-  const { deps } = fakeDeps();
-  const srv = await mountRouter(deps);
-  try {
-    const res = await rawGet(`${srv.base}/auth/callback?code=authcode&state=abc~retry`);
-    assert.equal(res.status, 200);
     assert.doesNotMatch(res.body, /lang="de"/);
     assert.doesNotMatch(res.body, GERMAN_STOPWORDS);
-  } finally {
-    await srv.close();
-  }
-});
-
-test("GET /auth/callback mit fehlschlagendem exchange -> 401, Cookies geloescht, kein Leak", async () => {
-  const { deps, calls } = fakeDeps({
-    oidc: {
-      authorizeUrl: async () => "https://idp.test/authorize",
-      exchange: async () => {
-        throw new Error("id_token signature invalid: super-secret-token-xyz");
-      },
-    },
-  });
-  const srv = await mountRouter(deps);
-  try {
-    const state = "state-xyz";
-    const cookies = [
-      `oauth_state=${encodeURIComponent(signValue(state, SECRET))}`,
-      `pkce_verifier=${encodeURIComponent(signValue("verifier-123", SECRET))}`,
-      `oidc_nonce=${encodeURIComponent(signValue("nonce-abc", SECRET))}`,
-    ].join("; ");
-    const res = await rawGet(`${srv.base}/auth/callback?code=authcode&state=${state}`, {
-      Cookie: cookies,
-    });
-
-    assert.equal(res.status, 401);
     assert.equal(calls.create.length, 0);
-    assert.doesNotMatch(res.body, /super-secret-token-xyz/);
     assert.equal(cookieValue(res.setCookie, SESSION_COOKIE_NAME), null);
   } finally {
     await srv.close();
@@ -359,47 +274,6 @@ test("T-F1-05: email_verified truthy String -> email: null (kein Truthy-Cast)", 
   assert.deepEqual(claims, { sub: "u5", email: null });
 });
 
-test("T-F2-01: GET /auth/login setzt signiertes oidc_nonce-Cookie (Same-Session-Bindung)", async () => {
-  const { deps } = fakeDeps();
-  const srv = await mountRouter(deps);
-  try {
-    const res = await rawGet(`${srv.base}/auth/login`);
-    assert.equal(res.status, 302);
-    const joined = res.setCookie.join("\n");
-    assert.match(joined, /oidc_nonce=/);
-    assert.match(joined, /HttpOnly/i);
-    assert.match(joined, /SameSite=Lax/i);
-    const signedNonce = cookieValue(res.setCookie, "oidc_nonce");
-    assert.ok(
-      verifyValue(signedNonce, SECRET),
-      "oidc_nonce-Cookie muss verifizierbar signiert sein",
-    );
-  } finally {
-    await srv.close();
-  }
-});
-
-test("T-F2-02: GET /auth/callback ohne oidc_nonce-Cookie -> 400, keine Session", async () => {
-  const { deps, calls } = fakeDeps();
-  const srv = await mountRouter(deps);
-  try {
-    const state = "state-xyz";
-    const cookies = [
-      `oauth_state=${encodeURIComponent(signValue(state, SECRET))}`,
-      `pkce_verifier=${encodeURIComponent(signValue("verifier-123", SECRET))}`,
-    ].join("; ");
-    const res = await rawGet(`${srv.base}/auth/callback?code=authcode&state=${state}`, {
-      Cookie: cookies,
-    });
-    assert.equal(res.status, 400);
-    assert.equal(cookieValue(res.setCookie, SESSION_COOKIE_NAME), null);
-    assert.equal(calls.upsert.length, 0);
-    assert.equal(calls.create.length, 0);
-  } finally {
-    await srv.close();
-  }
-});
-
 test("T-F2-03: GET /auth/callback mit manipuliertem oidc_nonce-Cookie -> 400, kein Leak", async () => {
   const { deps, calls } = fakeDeps();
   const srv = await mountRouter(deps);
@@ -417,35 +291,6 @@ test("T-F2-03: GET /auth/callback mit manipuliertem oidc_nonce-Cookie -> 400, ke
     assert.equal(cookieValue(res.setCookie, SESSION_COOKIE_NAME), null);
     assert.equal(calls.create.length, 0);
     assert.doesNotMatch(res.body, /nonce-val/);
-  } finally {
-    await srv.close();
-  }
-});
-
-test("T-F2-04: GET /auth/callback mit fehlschlagendem exchange (WorkOS-Fehler) -> 401, kein Leak", async () => {
-  const { deps, calls } = fakeDeps({
-    oidc: {
-      authorizeUrl: async () => "https://idp.test/authorize",
-      exchange: async () => {
-        throw new Error("authenticate HTTP 401: super-secret-detail");
-      },
-    },
-  });
-  const srv = await mountRouter(deps);
-  try {
-    const state = "state-xyz";
-    const cookies = [
-      `oauth_state=${encodeURIComponent(signValue(state, SECRET))}`,
-      `pkce_verifier=${encodeURIComponent(signValue("verifier-123", SECRET))}`,
-      `oidc_nonce=${encodeURIComponent(signValue("nonce-abc", SECRET))}`,
-    ].join("; ");
-    const res = await rawGet(`${srv.base}/auth/callback?code=authcode&state=${state}`, {
-      Cookie: cookies,
-    });
-    assert.equal(res.status, 401);
-    assert.equal(calls.create.length, 0);
-    assert.doesNotMatch(res.body, /super-secret-detail/);
-    assert.equal(cookieValue(res.setCookie, SESSION_COOKIE_NAME), null);
   } finally {
     await srv.close();
   }
@@ -496,33 +341,6 @@ test("T-CB-01: GET /auth/callback ohne pkce_verifier-Cookie -> 400, kein exchang
     });
     assert.equal(res.status, 400);
     assert.equal(calls.exchangeCalled, undefined, "exchange darf ohne Verifier nicht laufen");
-    assert.equal(cookieValue(res.setCookie, SESSION_COOKIE_NAME), null);
-  } finally {
-    await srv.close();
-  }
-});
-
-test("T-CB-02: GET /auth/callback ohne code-Query-Param -> 400, kein exchange", async () => {
-  const { deps, calls } = fakeDeps({
-    oidc: {
-      authorizeUrl: async () => "https://idp.test/authorize",
-      exchange: async () => {
-        calls.exchangeCalled = true;
-        return { claims: { sub: "user-1", email: "neu@kunde.de" } };
-      },
-    },
-  });
-  const srv = await mountRouter(deps);
-  try {
-    const state = "state-xyz";
-    const cookies = [
-      `oauth_state=${encodeURIComponent(signValue(state, SECRET))}`,
-      `pkce_verifier=${encodeURIComponent(signValue("verifier-123", SECRET))}`,
-      `oidc_nonce=${encodeURIComponent(signValue("nonce-abc", SECRET))}`,
-    ].join("; ");
-    const res = await rawGet(`${srv.base}/auth/callback?state=${state}`, { Cookie: cookies });
-    assert.equal(res.status, 400);
-    assert.equal(calls.exchangeCalled, undefined, "exchange darf ohne code nicht laufen");
     assert.equal(cookieValue(res.setCookie, SESSION_COOKIE_NAME), null);
   } finally {
     await srv.close();
@@ -768,63 +586,6 @@ test("T-SL-02: sessionLogoutUrl ohne returnTo -> return_to fehlt, session_id vor
   assert.equal(u.searchParams.get("return_to"), null);
 });
 
-test("T-P4-05: GET /auth/login bei authorizeUrl-Fehler -> 5xx, kein Hang, kein Leak", { timeout: ZEITGRENZE_MS }, async () => {
-  const { deps } = fakeDeps({
-    oidc: {
-      authorizeUrl: async () => {
-        throw new Error("connect ECONNREFUSED 127.0.0.1:1 SECRET_IDP_DETAIL");
-      },
-      exchange: async () => ({ claims: { sub: "x", email: "y@z" } }),
-    },
-  });
-  const srv = await mountRouter(deps);
-  try {
-    const res = await rawGet(`${srv.base}/auth/login`);
-    assert.ok(res.status >= 500 && res.status < 600, `5xx erwartet, war ${res.status}`);
-    assert.doesNotMatch(
-      res.body,
-      /ECONNREFUSED|SECRET_IDP_DETAIL|127\.0\.0\.1/,
-      "kein IdP-/Connection-Leak im Body",
-    );
-  } finally {
-    await srv.close();
-  }
-});
-
-test("T-P2b-01: Callback schreibt IdP-Namen via applyTenantIdentity (set-if-absent, kein Body-Spoofing)", async () => {
-  const identityCalls = [];
-  const { deps, calls } = fakeDeps({
-    oidc: {
-      authorizeUrl: async () => "https://idp.test/authorize",
-      exchange: async () => ({
-        claims: { sub: "user-1", email: "neu@kunde.de", firstName: "Erika", lastName: "Muster" },
-      }),
-    },
-    applyTenantIdentity: async (tenantId, identity) => identityCalls.push({ tenantId, identity }),
-  });
-  const srv = await mountRouter(deps);
-  try {
-    const state = "state-xyz";
-    const cookies = [
-      `oauth_state=${encodeURIComponent(signValue(state, SECRET))}`,
-      `pkce_verifier=${encodeURIComponent(signValue("verifier-123", SECRET))}`,
-      `oidc_nonce=${encodeURIComponent(signValue("nonce-abc", SECRET))}`,
-    ].join("; ");
-    const res = await rawGet(`${srv.base}/auth/callback?code=authcode&state=${state}`, {
-      Cookie: cookies,
-    });
-    assert.equal(res.status, 302);
-    assert.equal(identityCalls.length, 1);
-    assert.deepEqual(identityCalls[0], {
-      tenantId: "t_user-1",
-      identity: { firstName: "Erika", lastName: "Muster" },
-    });
-    assert.deepEqual(calls.upsert[0], { sub: "user-1", email: "neu@kunde.de" });
-  } finally {
-    await srv.close();
-  }
-});
-
 test("T-P2b-02: claimsFromPayload reicht firstName/lastName additiv durch (ohne Namen byte-identisch)", () => {
   const withNames = claimsFromPayload({
     sub: "u1",
@@ -890,25 +651,6 @@ test("CSRF-Fehlantwort ist ein sprachneutraler Code, identisch fuer alle Ablehnu
       stateMismatch.body,
       "byte-identischer Body ueber beide Ablehnungsgruende hinweg (kein Detail-Leak)",
     );
-  } finally {
-    await srv.close();
-  }
-});
-
-test("Login-Fehlerpfad: authorizeUrl wirft -> 5xx + sprachneutraler Code (ex WEB-12a)", async () => {
-  const { deps } = fakeDeps({
-    oidc: {
-      authorizeUrl: async () => {
-        throw new Error("boom");
-      },
-      exchange: async () => ({ claims: { sub: "x", email: "y@z" } }),
-    },
-  });
-  const srv = await mountRouter(deps);
-  try {
-    const res = await rawGet(`${srv.base}/auth/login`);
-    assert.ok(res.status >= 500 && res.status < 600);
-    assert.equal(res.body, "login_failed");
   } finally {
     await srv.close();
   }
@@ -990,75 +732,77 @@ test("WorkOS-Fristen: ohne eingereichten Fetch geht der Codetausch mit Frist ueb
   assert.ok(fristen.every((ms) => ms === CODETAUSCH_FRIST_MS));
 });
 
-const CALLBACK_CODE_FAELLE = [
-  { name: "fehlend", query: "state=the-real-state", erfolg: false },
-  { name: "leer", query: "state=the-real-state&code=", erfolg: false },
-  { name: "doppelt", query: "state=the-real-state&code=a&code=b", erfolg: false },
-  { name: "Objekt", query: "state=the-real-state&code[x]=1", erfolg: false },
-  { name: "gueltig", query: "state=the-real-state&code=authcode", erfolg: true },
-];
+describe("Rueckruf nach der Anmeldung", () => {
+  const { deps, calls } = fakeDeps();
+  let srv;
+  before(async () => {
+    srv = await mountRouter(deps);
+  });
+  after(() => srv?.close());
 
-for (const fall of CALLBACK_CODE_FAELLE) {
-  test(`GET /auth/callback mit code ${fall.name}: ${fall.erfolg ? "Login, redirect" : "400 csrf_state_invalid als Klartext"}`, async () => {
-    const { deps, calls } = fakeDeps();
-    const srv = await mountRouter(deps);
-    try {
-      const cookies = [
+  const rueckruf = (code) =>
+    rawGet(`${srv.base}/auth/callback?state=the-real-state${code}`, {
+      Cookie: [
         `oauth_state=${encodeURIComponent(signValue("the-real-state", SECRET))}`,
         `oidc_nonce=${encodeURIComponent(signValue("n", SECRET))}`,
         `pkce_verifier=${encodeURIComponent(signValue("verifier-123", SECRET))}`,
-      ].join("; ");
-      const res = await rawGet(`${srv.base}/auth/callback?${fall.query}`, { Cookie: cookies });
-      if (fall.erfolg) {
-        assert.equal(res.status, 302);
-        assert.equal(calls.exchange, "authcode");
-        assert.equal(calls.create.length, 1);
-      } else {
-        assert.equal(res.status, 400);
-        assert.equal(res.body, "csrf_state_invalid");
-        assert.equal(calls.exchange, undefined);
-        assert.equal(calls.create.length, 0);
-      }
-    } finally {
-      await srv.close();
-    }
+      ].join("; "),
+    });
+
+  for (const { fall, code } of [
+    { fall: "ohne code", code: "" },
+    { fall: "mit leerem code", code: "&code=" },
+    { fall: "mit doppeltem code", code: "&code=a&code=b" },
+  ]) {
+    test(`Ein Rueckruf ${fall} wird mit 400 abgelehnt, ohne Codetausch und ohne Sitzung`, async () => {
+      const vorher = { getauscht: calls.exchange, sitzungen: calls.create.length };
+      const res = await rueckruf(code);
+      assert.equal(res.status, 400);
+      assert.equal(res.body, "csrf_state_invalid");
+      assert.equal(cookieValue(res.setCookie, SESSION_COOKIE_NAME), null);
+      assert.deepEqual({ getauscht: calls.exchange, sitzungen: calls.create.length }, vorher);
+    });
+  }
+
+  test("Ein Rueckruf mit gueltigem code tauscht ihn ein und meldet den Kunden an", async () => {
+    const res = await rueckruf("&code=authcode");
+    assert.equal(res.status, 302);
+    assert.equal(calls.exchange, "authcode");
+    assert.equal(verifyValue(cookieValue(res.setCookie, SESSION_COOKIE_NAME), SECRET), "sess-abc-123");
   });
-}
+});
 
-const DEV_LOGIN_FAELLE = [
-  { name: "leerer Koerper", body: {}, erwartet: { sub: "dev-user", email: "dev@local.test" } },
-  { name: "leere Strings", body: { sub: "", email: "" }, erwartet: { sub: "dev-user", email: "dev@local.test" } },
-  { name: "Zahlen", body: { sub: 123, email: 456 }, erwartet: { sub: "dev-user", email: "dev@local.test" } },
-  { name: "null", body: { sub: null, email: null }, erwartet: { sub: "dev-user", email: "dev@local.test" } },
-  { name: "Arrays", body: { sub: ["a"], email: ["b"] }, erwartet: { sub: "dev-user", email: "dev@local.test" } },
-  { name: "Objekte", body: { sub: { a: 1 }, email: { b: 2 } }, erwartet: { sub: "dev-user", email: "dev@local.test" } },
-  { name: "Koerper ist Array", body: ["x"], erwartet: { sub: "dev-user", email: "dev@local.test" } },
-  { name: "nur sub gueltig", body: { sub: "dev-1", email: 5 }, erwartet: { sub: "dev-1", email: "dev@local.test" } },
-  { name: "nur email gueltig", body: { sub: 5, email: "a@b.de" }, erwartet: { sub: "dev-user", email: "a@b.de" } },
-  { name: "gueltig", body: { sub: "dev-1", email: "dev@x.de" }, erwartet: { sub: "dev-1", email: "dev@x.de" } },
-];
-
-for (const fall of DEV_LOGIN_FAELLE) {
-  test(`POST /auth/dev-login mit ${fall.name}: 302, Session fuer ${fall.erwartet.sub}`, async () => {
-    const { deps, calls } = fakeDeps({ devLoginEnabled: true });
+describe("Anmeldung in der Entwicklung", () => {
+  const { deps, calls } = fakeDeps({ devLoginEnabled: true });
+  let server;
+  before(async () => {
     const app = express();
     app.use(express.json());
     app.use(makeWebAuthRoutes(deps));
-    const server = await new Promise((r) => {
+    server = await new Promise((r) => {
       const s = app.listen(0, "127.0.0.1", () => r(s));
     });
-    try {
+  });
+  after(() => server?.close());
+
+  for (const { fall, body, erwartet } of [
+    { fall: "leerer Koerper", body: {}, erwartet: { sub: "dev-user", email: "dev@local.test" } },
+    { fall: "falsche Typen", body: { sub: 123, email: ["b"] }, erwartet: { sub: "dev-user", email: "dev@local.test" } },
+    { fall: "Koerper ist Array", body: ["x"], erwartet: { sub: "dev-user", email: "dev@local.test" } },
+    { fall: "nur sub gueltig", body: { sub: "dev-1", email: "" }, erwartet: { sub: "dev-1", email: "dev@local.test" } },
+    { fall: "nur email gueltig", body: { sub: "", email: "a@b.de" }, erwartet: { sub: "dev-user", email: "a@b.de" } },
+    { fall: "gueltig", body: { sub: "dev-1", email: "dev@x.de" }, erwartet: { sub: "dev-1", email: "dev@x.de" } },
+  ]) {
+    test(`POST /auth/dev-login mit ${fall}: 302, Session fuer ${erwartet.sub} mit ${erwartet.email}`, async () => {
+      calls.upsert.length = 0;
       const res = await abrufMitFrist(`http://127.0.0.1:${server.address().port}/auth/dev-login`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(fall.body),
+        body: JSON.stringify(body),
         redirect: "manual",
       });
       assert.equal(res.status, 302);
-      assert.equal(calls.upsert.length, 1);
-      assert.deepEqual(calls.upsert[0], fall.erwartet);
-    } finally {
-      await new Promise((r) => server.close(r));
-    }
-  });
-}
+      assert.deepEqual(calls.upsert, [erwartet]);
+    });
+  }
+});

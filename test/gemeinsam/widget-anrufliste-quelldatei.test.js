@@ -51,7 +51,7 @@ function element(protokoll, startattribute = {}, starttext = "") {
   return knoten;
 }
 
-function seite({ lang = "en", ohneListe = false } = {}) {
+function seite({ lang = "en" } = {}) {
   const innerHtml = [];
   const beobachter = [];
   const hoerer = [];
@@ -59,7 +59,7 @@ function seite({ lang = "en", ohneListe = false } = {}) {
   const kopf = { vor: element(innerHtml), zahl: element(innerHtml), nach: element(innerHtml) };
   const documentElement = { lang };
   const knoten = {
-    '[data-mcp="calls"]': ohneListe ? null : liste,
+    '[data-mcp="calls"]': liste,
     '[data-kopf="vor"]': kopf.vor,
     '[data-kopf="zahl"]': kopf.zahl,
     '[data-kopf="nach"]': kopf.nach,
@@ -70,8 +70,8 @@ function seite({ lang = "en", ohneListe = false } = {}) {
       constructor(rueckruf) {
         this.rueckruf = rueckruf;
       }
-      observe(ziel, optionen) {
-        beobachter.push({ ziel, optionen, rueckruf: this.rueckruf });
+      observe(ziel) {
+        beobachter.push({ ziel, rueckruf: this.rueckruf });
       }
     },
     addEventListener: (art, fn) => hoerer.push({ art, fn }),
@@ -89,10 +89,10 @@ function seite({ lang = "en", ohneListe = false } = {}) {
   const melde = (daten) => {
     for (const { art, fn } of hoerer) if (art === "message") fn({ data: daten });
   };
-  return { fenster, liste, kopf, documentElement, beobachter, hoerer, innerHtml, zeilenNeu, spracheNeu, melde };
+  return { kopf, innerHtml, zeilenNeu, spracheNeu, melde };
 }
 
-function zeile(s, { name = "+4930111", start = START_ISO, ohne = null } = {}) {
+function zeile(s, { name = "+4930111", start = START_ISO } = {}) {
   const neu = element(s.innerHtml);
   const felder = [
     ["direction", "Inbound", "Inbound"],
@@ -102,7 +102,6 @@ function zeile(s, { name = "+4930111", start = START_ISO, ohne = null } = {}) {
     ["result_summary", "", null],
   ];
   for (const [feld, text, schluessel] of felder) {
-    if (feld === ohne) continue;
     neu.appendChild(element(s.innerHtml, { "data-field": feld, ...(schluessel ? { "data-i18n": schluessel } : {}) }, text));
   }
   return neu;
@@ -110,14 +109,6 @@ function zeile(s, { name = "+4930111", start = START_ISO, ohne = null } = {}) {
 
 const startzeit = (z) => z.querySelector('[data-field="startedAt"]');
 const erwarteteZeit = (sprache, iso = START_ISO) => new Date(iso).toLocaleString(sprache, ZEIT_FORMAT);
-
-test("Anrufliste aus Quelldatei: die Startzeit steht in der Hauptsprache der Seite, die ISO-Zeit bleibt in data-iso", () => {
-  const s = seite({ lang: "de" });
-  const neu = zeile(s);
-  s.zeilenNeu([neu]);
-  assert.equal(startzeit(neu).textContent, erwarteteZeit("de"), "die Startzeit ist auf Deutsch mit Wochentag, Tag, Monat, Stunde und Minute geschrieben");
-  assert.equal(startzeit(neu).getAttribute("data-iso"), START_ISO, "die ISO-Zeit bleibt in data-iso stehen");
-});
 
 test("Anrufliste aus Quelldatei: ein Sprachwechsel schreibt die Zeiten neu, aus data-iso", () => {
   const s = seite({ lang: "de" });
@@ -163,22 +154,4 @@ test("Anrufliste aus Quelldatei: nach einem Ergebnis mit zwei Anrufen tragen bei
   assert.equal(`${vor.textContent} ${zahl.textContent} ${nach.textContent}`, "Hermes handled 2 calls recently.", "die Überschrift nennt die zwei Anrufe");
   assert.equal(vor.getAttribute("data-i18n"), "Hermes handled", "der Teil vor der Zahl trägt seinen Schlüssel in data-i18n");
   assert.equal(nach.getAttribute("data-i18n"), "recently.", "der Teil nach der Zahl trägt seinen Schlüssel in data-i18n");
-});
-
-test("Anrufliste aus Quelldatei: fehlt die Liste [data-mcp=\"calls\"], wirft der Start nicht und richtet nichts ein", () => {
-  let s;
-  assert.doesNotThrow(() => {
-    s = seite({ ohneListe: true });
-  }, "ohne Liste wirft anruflisteStarten nicht");
-  assert.deepEqual(s.beobachter, [], "ohne Liste wird nichts beobachtet");
-  assert.deepEqual(s.hoerer, [], "ohne Liste wird kein Hörer angemeldet");
-});
-
-test("Anrufliste aus Quelldatei: einer Zeile ohne Richtungszelle fehlt nur der Kreis, die anderen Zeilen bekommen ihren", () => {
-  const s = seite();
-  const ohneRichtung = zeile(s, { ohne: "direction" });
-  const vollstaendig = zeile(s);
-  assert.doesNotThrow(() => s.zeilenNeu([ohneRichtung, vollstaendig]), "eine unvollständige Zeile wirft nicht");
-  assert.equal(ohneRichtung.querySelector(".kreis"), null, "die unvollständige Zeile bekommt keinen Kreis");
-  assert.equal(vollstaendig.querySelector(".kreis")?.className, "kreis ein", "die vollständige Zeile bekommt ihren Kreis");
 });

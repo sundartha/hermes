@@ -39,11 +39,6 @@ for (const [name, konfiguration, erwartet] of BUDGETS_JE_LAUF) {
 
 const laufMitPlaceCall = (t, waehlenMs) => laufe(t, { art: "kurz", faelle: Object.fromEntries(NORMALE_KUNDEN.map((kunde) => [kunde, { waehlenMs }])) });
 
-test("Lastlauf: nur place_call und Login bekommen die nachgespielte Wartezeit auf die Anbieter auf ihr Budget, alle anderen Budgets bleiben", async (t) => {
-  const { ergebnis } = await laufMitPlaceCall(t, 1);
-  assert.deepEqual(budgetsAus(ergebnis), BUDGETS);
-});
-
 for (const [waehlenMs, gruende] of [
   [2000, []],
   [2001, ["route_ueber_budget:route_place_call"]],

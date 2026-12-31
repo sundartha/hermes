@@ -96,10 +96,16 @@ test("Testserver aus startServer spricht beim Anruf ueber ElevenLabs nur Ziele a
     await srv.stop();
   }
   const eintraege = beobachter.eintraege();
-  assert.ok(abrufVersucht(eintraege), "Ergebnisabruf bei ElevenLabs nicht versucht");
-  pruefeNurLokal(eintraege);
-  assert.ok(anthropicAttrappe.anfragen() > anfragenVorher, "Anthropic-Attrappe nicht angefragt");
-  assert.equal(await gebuchteAusgabeTokens(db), 0, "Ablehnung des Anbieters wurde gebucht");
+  await t.test("auch der Ergebnisabruf bei ElevenLabs geht nur an diesen Rechner", () => {
+    assert.ok(abrufVersucht(eintraege), "Ergebnisabruf bei ElevenLabs nicht versucht");
+    pruefeNurLokal(eintraege);
+  });
+  await t.test("das Sprachmodell wird beim Nachbau angefragt", () => {
+    assert.ok(anthropicAttrappe.anfragen() > anfragenVorher, "der Nachbau von Anthropic bekam keine Anfrage");
+  });
+  await t.test("eine vom Anbieter abgelehnte Anfrage bucht dem Kunden keine Ausgabe-Tokens", async () => {
+    assert.equal(await gebuchteAusgabeTokens(db), 0);
+  });
 });
 
 test("Testserver aus startServerExpectExit liest keine .env und spricht nur Ziele auf diesem Rechner an", async (t) => {

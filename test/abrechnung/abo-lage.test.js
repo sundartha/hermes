@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { abbuchungsplan, aboStandAus, laufenderStandAus, unbezahlteWechselrechnung } from "../../src/billing/abo-lage.ts";
+import { abbuchungsplan, aboBeendetAus, aboStandAus, laufenderStandAus, unbezahlteWechselrechnung } from "../../src/billing/abo-lage.ts";
 import { TARIFE, UNBEKANNTER_PREIS, VISA, VORPERIODE, abo, kunde, laufendVon, phase, posten, zeitplan } from "../gemeinsam/laufendes-abo.js";
 import { FOLGEPERIODE, PERIODE, PRO, STARTER } from "../gemeinsam/stripe-bestand.js";
 
@@ -70,6 +70,23 @@ for (const { fall, abos } of [
   });
 }
 
+const ersteZahlungVerfallen = () => abo({ id: "sub_verfallen", status: "incomplete_expired", ended_at: PERIODE.beginn });
+
+for (const { fall, abos, erwartet } of [
+  { fall: "nie eines gebucht: nein", abos: [], erwartet: false },
+  { fall: "die erste Zahlung ist noch offen: nein", abos: [nieBezahlt()], erwartet: false },
+  { fall: "die erste Zahlung ist verfallen, es gab also nie ein Abo: nein", abos: [ersteZahlungVerfallen()], erwartet: false },
+  { fall: "das einzige Abo ist beendet: ja", abos: [beendet()], erwartet: true },
+  { fall: "beendet, und ein neuer Kauf wartet noch auf die erste Zahlung: ja", abos: [nieBezahlt(), beendet()], erwartet: true },
+  { fall: "beendet, und die erste Zahlung eines neuen Kaufs ist verfallen: ja", abos: [ersteZahlungVerfallen(), beendet()], erwartet: true },
+  { fall: "nach einem beendeten läuft wieder eines: nein", abos: [abo(), beendet()], erwartet: false },
+  { fall: "nach einem beendeten läuft wieder eines mit überfälliger Zahlung: nein", abos: [abo({ status: "past_due" }), beendet()], erwartet: false },
+]) {
+  test(`Ist das Abo des Kunden beendet? ${fall[0].toUpperCase()}${fall.slice(1)}`, () => {
+    assert.equal(aboBeendetAus(abos), erwartet);
+  });
+}
+
 const STARTER_AB_FOLGEMONAT = Object.freeze({ planSlug: "starter", at: FOLGEPERIODE.beginn });
 
 for (const { fall, preis, phasen, wechsel } of [
@@ -104,6 +121,9 @@ test("Vorgemerkter Wechsel zu einem Preis, der zu keinem Tarif gehört: das Abo 
   assert.deepEqual(abbuchungsplan({ laufend, tarife: TARIFE, jetzt: JETZT }), UNKLAR);
 });
 
+const endetOhneMittel = (missing_payment_method) => ({ trial_settings: { end_behavior: { missing_payment_method } } });
+const TESTPHASE_OHNE_MITTEL = Object.freeze({ status: "trialing", default_payment_method: null });
+
 for (const { fall, felder, quelle } of [
   { fall: "Aktives Abo ohne Zeitplan: den nächsten Betrag nennt das Abo", felder: {}, quelle: { subscription: "sub_1" } },
   { fall: "Enddatum eine Sekunde nach Periodenende: es wird noch einmal abgebucht", felder: { cancel_at: PERIODE.ende + 1 }, quelle: { subscription: "sub_1" } },
@@ -112,6 +132,14 @@ for (const { fall, felder, quelle } of [
   { fall: "Kündigung zum Periodenende ohne eigenes Datum: keine weitere Abbuchung", felder: { cancel_at_period_end: true }, quelle: null },
   { fall: "Zahlung offen: keine Vorschau, den Betrag zeigt die offene Rechnung", felder: { status: "past_due" }, quelle: null },
   { fall: "Stripe nennt kein Periodenende: keine Vorschau ohne Datum", felder: { items: posten(STARTER, null) }, quelle: null },
+  { fall: "Testphase ohne Zahlungsmittel, danach pausiert das Abo: keine nächste Abbuchung", felder: { ...TESTPHASE_OHNE_MITTEL, ...endetOhneMittel("pause") }, quelle: null },
+  { fall: "Testphase ohne Zahlungsmittel, danach endet das Abo: keine nächste Abbuchung", felder: { ...TESTPHASE_OHNE_MITTEL, ...endetOhneMittel("cancel") }, quelle: null },
+  { fall: "Testphase ohne Zahlungsmittel, danach kommt trotzdem eine Rechnung: den Betrag nennt das Abo", felder: { ...TESTPHASE_OHNE_MITTEL, ...endetOhneMittel("create_invoice") }, quelle: { subscription: "sub_1" } },
+  { fall: "Testphase ohne Zahlungsmittel, Stripe schickt keine Angabe zu ihrem Ende: den Betrag nennt das Abo", felder: TESTPHASE_OHNE_MITTEL, quelle: { subscription: "sub_1" } },
+  { fall: "Testphase ohne Zahlungsmittel, die Angabe zu ihrem Ende ist leer: den Betrag nennt das Abo", felder: { ...TESTPHASE_OHNE_MITTEL, trial_settings: null }, quelle: { subscription: "sub_1" } },
+  { fall: "Testphase mit Karte am Abo: den Betrag nennt das Abo", felder: { status: "trialing", default_payment_method: VISA, ...endetOhneMittel("pause") }, quelle: { subscription: "sub_1" } },
+  { fall: "Testphase mit Karte nur beim Kunden: den Betrag nennt das Abo", felder: { ...TESTPHASE_OHNE_MITTEL, customer: kunde(VISA), ...endetOhneMittel("pause") }, quelle: { subscription: "sub_1" } },
+  { fall: "Testphase vorbei, das Abo läuft ohne Zahlungsmittel: den Betrag nennt das Abo", felder: { status: "active", default_payment_method: null, ...endetOhneMittel("pause") }, quelle: { subscription: "sub_1" } },
 ]) {
   test(fall, () => {
     assert.deepEqual(abbuchungsplan({ laufend: laufendVon(felder), tarife: TARIFE, jetzt: JETZT }), { ok: true, wert: { wechsel: null, quelle } });

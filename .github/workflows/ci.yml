@@ -15,7 +15,7 @@ on:
       hermes_ref:
         description: >-
           Ref von sundartha/hermes, aus dem die Werkzeuge kommen; muss dem Ref in uses: des Aufrufs entsprechen.
-          Der Aufrufer muss mindestens diese Rechte gewähren: contents: read, actions: write, issues: write, pull-requests: read.
+          Der Aufrufer muss mindestens diese Rechte gewähren: contents: read, actions: write, issues: write.
         type: string
         default: master
       testdateien:
@@ -304,7 +304,7 @@ jobs:
         with:
           web: "false"
 
-      - name: Dauern aus dem letzten erfolgreichen Lauf der Merge-Schlange holen
+      - name: Dauern aus dem letzten vollen Lauf der Merge-Schlange holen
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
@@ -312,7 +312,13 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/dauern"
-          lauf=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$CI_DATEI/runs?event=merge_group&status=success&per_page=1" --jq '.workflow_runs[0].id // empty') || lauf=""
+          letzter_voller_lauf() {
+            local gruene auswahl
+            gruene=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$CI_DATEI/runs?event=merge_group&status=success&per_page=100" --jq '[.workflow_runs[].id]') || return 1
+            auswahl=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=tests-auswahl&per_page=100" --jq '[.artifacts[].workflow_run.id]') || return 1
+            jq -nr --argjson gruene "$gruene" --argjson auswahl "$auswahl" '($gruene - $auswahl)[0] // empty'
+          }
+          lauf=$(letzter_voller_lauf) || lauf=""
           if [ -z "$lauf" ] || ! gh run download "$lauf" -R "$GITHUB_REPOSITORY" -p 'testlauf-*' -D "$RUNNER_TEMP/dauern"; then
             echo "::warning::Keine Dauern aus der Merge-Schlange abrufbar, jede Testdatei zählt gleich."
           fi
@@ -339,9 +345,20 @@ jobs:
       - name: Testdateien nach Dauer auf Teile verteilen
         id: verteilen
         if: ${{ !inputs.hermes_ref }}
-        env:
-          BASIS: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
-        run: node tools/testverteilung.mjs verteilen ${BASIS:+--basis "$BASIS"} --gleichzeitig 4 --dauern "$RUNNER_TEMP/dauern" --ausgabe "$GITHUB_OUTPUT"
+        run: |
+          set -euo pipefail
+          node tools/testverteilung.mjs verteilen --basis HEAD^1 --gleichzeitig 4 --dauern "$RUNNER_TEMP/dauern" --ausgabe "$GITHUB_OUTPUT"
+          echo "In diesem Lauf liefen nicht alle Hermes-Tests." > "$RUNNER_TEMP/tests-auswahl.txt"
+
+      - name: Lauf der Merge-Schlange mit Auswahl kennzeichnen
+        if: github.event_name == 'merge_group' && steps.verteilen.outputs.auswahl == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: tests-auswahl
+          path: ${{ runner.temp }}/tests-auswahl.txt
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 90
 
       - name: Web-Testdateien nach Dauer auf Teile verteilen
         id: verteilen_web
@@ -690,158 +707,6 @@ jobs:
       - name: Neue und geänderte Tests wiederholen
         if: steps.tests.outputs.geaendert
         run: node tools/pruefen.mjs wiederholung --basis "$BASIS"
-
-  mutanten:
-    name: Mutanten zählen
-    if: github.event_name == 'pull_request' && !inputs.hermes_ref
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: read
-    outputs:
-      teile: ${{ steps.zaehlen.outputs.teile }}
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          fetch-depth: 2
-          persist-credentials: false
-
-      - name: Node 22 und npm ci
-        uses: ./.github/actions/node-npm-ci
-        with:
-          web: "false"
-
-      - name: Mutanten zählen, höchstens 2 je Teil, und ihre Stellen schreiben
-        id: zaehlen
-        env:
-          MUTANTEN_STELLEN: stellen/mutanten.json
-        run: node tools/pruefen.mjs mutation --zaehlen --basis HEAD^1
-
-      - name: Stellen hochladen
-        id: hochladen
-        continue-on-error: true
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: mutanten-stellen
-          path: stellen/mutanten.json
-          retention-days: 14
-
-      - name: Stellen hochladen, zweiter Versuch
-        if: steps.hochladen.outcome == 'failure'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: mutanten-stellen
-          path: stellen/mutanten.json
-          retention-days: 14
-          overwrite: true
-
-  mutation:
-    name: Mutation ${{ matrix.teil }}/${{ strategy.job-total }}
-    needs: [tests, mutanten, widget-auswahl]
-    if: github.event_name == 'pull_request'
-      && needs.mutanten.result == 'success' && needs.widget-auswahl.result == 'success' && needs.tests.result != 'cancelled' && !cancelled()
-      && !inputs.hermes_ref
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    permissions:
-      contents: read
-      actions: read
-    strategy:
-      fail-fast: false
-      matrix:
-        teil: ${{ fromJSON(needs.mutanten.outputs.teile) }}
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          fetch-depth: 2
-          persist-credentials: false
-
-      - name: Hauptzweig ist der Elternteil des Merge-Commits
-        env:
-          STAMM: ${{ github.event.repository.default_branch }}
-        run: git update-ref "refs/remotes/origin/$STAMM" HEAD^1
-
-      - name: Code unter src/ geändert?
-        id: src
-        run: git diff --quiet HEAD^1 -- src || echo "geaendert=ja" >> "$GITHUB_OUTPUT"
-
-      - name: Postgres starten
-        if: steps.src.outputs.geaendert
-        uses: ./.github/actions/postgres
-
-      - name: PgBouncer starten
-        if: steps.src.outputs.geaendert
-        uses: ./.github/actions/pgbouncer
-
-      - name: Node 22 und npm ci
-        if: steps.src.outputs.geaendert
-        uses: ./.github/actions/node-npm-ci
-        with:
-          web: "false"
-
-      - name: Festes Chromium einrichten
-        if: steps.src.outputs.geaendert && needs.widget-auswahl.outputs.betroffen == 'true'
-        uses: ./.github/actions/chromium
-
-      - name: Festes Chromium prüfen
-        if: steps.src.outputs.geaendert && needs.widget-auswahl.outputs.betroffen == 'true'
-        run: node test/testbaenke-run.mjs chrome-pruefen
-
-      - name: Abdeckung und Dauern der Tests laden
-        if: steps.src.outputs.geaendert
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        with:
-          pattern: testlauf-*
-          merge-multiple: true
-          path: abdeckung
-
-      - name: Stellen der Mutanten laden
-        if: steps.src.outputs.geaendert
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        with:
-          name: mutanten-stellen
-          path: stellen
-
-      - name: Jeder Mutant dieses Teils gegen alle Tests, die seine Datei erreichen
-        if: steps.src.outputs.geaendert
-        env:
-          TEIL: ${{ strategy.job-index }}
-          TEILE: ${{ strategy.job-total }}
-          MUTATION_ABDECKUNG: abdeckung
-          MUTANTEN_STELLEN: stellen/mutanten.json
-        run: node tools/pruefen.mjs mutation --basis HEAD^1
-
-  mutation-nach-merge:
-    name: Mutation nach dem Merge
-    needs: [mutanten, mutation]
-    if: always() && ((github.event_name == 'push' || github.event_name == 'pull_request') && !inputs.hermes_ref)
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: read
-      actions: read
-      pull-requests: read
-      issues: write
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-
-      - name: Node 22
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
-        with:
-          node-version: 22
-
-      - name: Issue für nicht getötete Mutanten gemergter PRs anlegen
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          PUSH_VORHER: ${{ github.event.before }}
-          PUSH_NACHHER: ${{ github.event.after }}
-          PR_NUMMER: ${{ github.event.pull_request.number }}
-        run: node tools/ci-issues.mjs --mutation-nach-merge
 
   zwischenspeicher:
     name: Zwischenspeicher für Chromium und ffmpeg

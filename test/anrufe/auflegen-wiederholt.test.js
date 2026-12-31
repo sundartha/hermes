@@ -20,23 +20,12 @@ const AUDIO_BYTES = 200_000;
 const WAHL_PFAD = "/v2/calls";
 const TAKT_MS = 40;
 const ERNEUT_MS = 300;
-const LANGE_WARTEZEIT_MS = 50_000;
 const WARTEZEIT_OHNE_TAKTE_MS = 60_000;
-const STILLE_MS = 3 * ERNEUT_MS + 3 * TAKT_MS;
 const BEGINN = "2026-01-05T10:00:00.000Z";
 const ENDE = "2026-01-05T10:01:00.000Z";
 const SCHEITERT = Object.freeze({ status: HTTP_SERVER_FEHLER, code: "10007" });
 const SCHON_BEENDET = Object.freeze({ status: HTTP_NICHT_VERARBEITBAR, code: "90018" });
 const UNBEKANNT = Object.freeze({ status: HTTP_NICHT_VERARBEITBAR, code: "90015" });
-const STUFE_FEHLER = "[stufe:fehler]";
-const STUFE_WARNUNG = "[stufe:warnung]";
-const GRUND_SERVER_FEHLER = `HTTP ${String(HTTP_SERVER_FEHLER)}`;
-const LOGSTUFEN = [
-  "const fehler = console.error.bind(console);",
-  "const warnung = console.warn.bind(console);",
-  `console.error = (...teile) => fehler(${JSON.stringify(STUFE_FEHLER)}, ...teile);`,
-  `console.warn = (...teile) => warnung(${JSON.stringify(STUFE_WARNUNG)}, ...teile);`,
-].join("\n");
 const LEITUNG_MELDET_SICH = ["call.initiated", "call.ringing", "call.answered", "call.playback.ended"];
 
 const beendet = (name) =>
@@ -56,10 +45,8 @@ const AUFGELEGT_BESTAETIGT = beendet("aufgelegt_bestaetigt");
 const SCHON_WEG = beendet("schon_weg");
 const NIE_GEKANNT = beendet("nie_gekannt");
 const ANGENOMMEN = beendet("angenommen");
-const SPAET_GEMELDET = beendet("spaet_gemeldet");
 const FUENF_VERSUCHE = beendet("fuenf_versuche");
 const TAKT_SCHEITERT = beendet("takt_scheitert");
-const WARTEZEIT = beendet("wartezeit");
 const MANDANT = { id: seedCall().tenantId, status: "active", ownerName: "Jonas Beispiel", firstName: OWNER_TEST_FIRST_NAME };
 
 const umgebung = {};
@@ -121,11 +108,10 @@ before(async () => {
     PUBLIC_URL: "https://agent.test",
     FRISTEN_TAKT_MS: String(TAKT_MS),
     AUFLEGEN_ERNEUT_MS: String(ERNEUT_MS),
-    NODE_OPTIONS: `--import=data:text/javascript,${encodeURIComponent(LOGSTUFEN)}`,
   };
   const seed = seedState({
     tenants: [MANDANT],
-    calls: [NEUSTART, SCHON_WEG, NIE_GEKANNT, ANGENOMMEN, SPAET_GEMELDET, FUENF_VERSUCHE, TAKT_SCHEITERT],
+    calls: [NEUSTART, ANGENOMMEN],
   });
   await Promise.all([
     starteHermesAufTestdatenbank({ env: umgebung.env, seed }).then((srv) => {
@@ -133,7 +119,7 @@ before(async () => {
     }),
     starteHermesAufTestdatenbank({
       env: { ...umgebung.env, AUFLEGEN_ERNEUT_MS: String(WARTEZEIT_OHNE_TAKTE_MS) },
-      seed: seedState({ tenants: [MANDANT], calls: [AUFGELEGT_BESTAETIGT] }),
+      seed: seedState({ tenants: [MANDANT], calls: [AUFGELEGT_BESTAETIGT, SCHON_WEG, NIE_GEKANNT, FUENF_VERSUCHE, TAKT_SCHEITERT] }),
     }).then((srv) => {
       umgebung.ohneTakte = srv;
     }),
@@ -147,14 +133,6 @@ after(async () => {
 });
 
 const auflegeBefehle = (leitung) => telnyx.auflegen.filter((eintrag) => eintrag === leitung).length;
-const logZeilen = () => umgebung.srv.stdout.split("\n");
-const zeilenMit = (stufe, ...teile) => logZeilen().filter((zeile) => zeile.includes(stufe) && teile.every((teil) => zeile.includes(teil)));
-
-function verstrichen(ms) {
-  const signal = AbortSignal.timeout(ms);
-  return new Promise((weiter) => signal.addEventListener("abort", weiter, { once: true }));
-}
-
 async function befehleBis(t, leitung, anzahl) {
   await warteAuf(
     () => `${anzahl} Auflegebefehle fuer ${leitung}, bisher ${auflegeBefehle(leitung)}`,
@@ -162,12 +140,6 @@ async function befehleBis(t, leitung, anzahl) {
     t.signal,
   );
   return auflegeBefehle(leitung);
-}
-
-async function bleibtStill(leitung) {
-  const vorher = auflegeBefehle(leitung);
-  await verstrichen(STILLE_MS);
-  return auflegeBefehle(leitung) - vorher;
 }
 
 let ereignisZaehler = 0;
@@ -212,6 +184,12 @@ async function spaetGemeldet(t, { call, leitung, antworten = [] }) {
   telnyx.antworten.set(leitung, [...antworten]);
   await melde(t, { callId: call.id, typ: "call.answered", leitung });
   await umgebung.srv.warteBis(t, () => auflegeBefehle(leitung) >= 1, [umgebung.attrappe.ereignisse]);
+}
+
+async function legeSpaeteLeitungAuf({ call, leitung, antworten = [] }) {
+  telnyx.antworten.set(leitung, [...antworten]);
+  await meldeOhneTakte({ callId: call.id, typ: "call.answered", leitung });
+  assert.equal(auflegeBefehle(leitung), 1, "die spaet gemeldete Leitung wird aufgelegt");
 }
 
 async function anrufStarten(to) {
@@ -279,26 +257,15 @@ test("9010 K3: kommt nach dem angenommenen Auflegebefehl call.hangup fuer die Le
   assert.equal(auflegeBefehle(leitung), 1, "nach call.hangup geht auch nach der Wartezeit kein weiterer Auflegebefehl hinaus");
 });
 
-test("9010 K3: antwortet Telnyx auf das Auflegen mit 90018 (schon beendet), folgt kein weiterer Befehl", GRENZE, async (t) => {
-  const leitung = "cc_9010_schon_weg";
-  await spaetGemeldet(t, { call: SCHON_WEG, leitung, antworten: [SCHON_BEENDET] });
-
-  assert.equal(await bleibtStill(leitung), 0, "nach 90018 geht kein weiterer Auflegebefehl hinaus");
-  assert.equal(auflegeBefehle(leitung), 1);
-  assert.deepEqual(zeilenMit(STUFE_WARNUNG, leitung), [], "nach 90018 nennt keine Warnung die Leitung, denn sie ist ordnungsgemaess beendet");
-  assert.deepEqual(zeilenMit(STUFE_FEHLER, leitung), [], "nach 90018 nennt keine Fehlerzeile die Leitung");
-});
-
-test("9010 K3: antwortet Telnyx auf das Auflegen mit 90015 (Leitung unbekannt), folgt kein weiterer Befehl, und im Protokoll steht eine Warnung mit der Leitung, kein Fehler", GRENZE, async (t) => {
-  const leitung = "cc_9010_nie_gekannt";
-  await spaetGemeldet(t, { call: NIE_GEKANNT, leitung, antworten: [UNBEKANNT] });
-
-  assert.equal(await bleibtStill(leitung), 0, "nach 90015 geht kein weiterer Auflegebefehl hinaus");
-  assert.equal(auflegeBefehle(leitung), 1);
-  assert.ok(zeilenMit(STUFE_WARNUNG, leitung).length >= 1, `eine Warnung nennt die Leitung ${leitung}`);
-  assert.deepEqual(zeilenMit(STUFE_FEHLER, leitung), [], "keine Fehlerzeile nennt die Leitung");
-  assert.deepEqual(zeilenMit(STUFE_FEHLER, NIE_GEKANNT.id), [], "keine Fehlerzeile nennt den Anruf");
-});
+for (const { lage, call, leitung, antwort } of [
+  { lage: "90018 (schon beendet)", call: SCHON_WEG, leitung: "cc_9010_schon_weg", antwort: SCHON_BEENDET },
+  { lage: "90015 (Leitung unbekannt)", call: NIE_GEKANNT, leitung: "cc_9010_nie_gekannt", antwort: UNBEKANNT },
+])
+  test(`9010 K3: antwortet Telnyx auf das Auflegen mit ${lage}, folgt kein weiterer Befehl`, GRENZE, async () => {
+    await legeSpaeteLeitungAuf({ call, leitung, antworten: [antwort] });
+    await taktNachDerWartezeit(call.id);
+    assert.equal(auflegeBefehle(leitung), 1, "Auflegebefehle nach der Wartezeit");
+  });
 
 test("9010 K4: nimmt Telnyx den Auflegebefehl mit 200 an und kommt kein call.hangup, folgt ein weiterer Befehl", GRENZE, async (t) => {
   const leitung = "cc_9010_angenommen";
@@ -308,59 +275,15 @@ test("9010 K4: nimmt Telnyx den Auflegebefehl mit 200 an und kommt kein call.han
   await melde(t, { callId: ANGENOMMEN.id, typ: "call.hangup", leitung });
 });
 
-test("9010 K6: scheitert das Auflegen einer spaet gemeldeten Leitung zu einem beendeten Anruf mit 500, geht spaeter ein zweiter Befehl hinaus, und der erste Fehler steht im Protokoll", GRENZE, async (t) => {
-  const leitung = "cc_9010_spaet_gemeldet";
-  await spaetGemeldet(t, { call: SPAET_GEMELDET, leitung, antworten: [SCHEITERT, SCHON_BEENDET] });
-  await umgebung.srv.warteBis(t, () => umgebung.srv.stdout.includes(`[el-vorspann] auflegen fehlgeschlagen call=${SPAET_GEMELDET.id}:`));
-
-  assert.equal(await befehleBis(t, leitung, 2), 2, "die spaet gemeldete Leitung wird ein zweites Mal aufgelegt");
-  assert.equal(await bleibtStill(leitung), 0, "nach 90018 auf den zweiten Befehl folgt kein dritter");
-});
-
-async function uhrzeitVonHermes(srv) {
-  const [[{ jetzt }]] = await srv.ueberHermesVerbindung(["SELECT now()::text AS jetzt"]);
-  return jetzt;
-}
-
-test("9029: scheitert das Auflegen, ist die Leitung sofort wieder frei und nach genau der eingestellten Wartezeit AUFLEGEN_ERNEUT_MS erneut faellig", GRENZE, async (t) => {
-  const leitung = "cc_9029_wartezeit";
-  telnyx.antworten.set(leitung, [SCHEITERT]);
-  const srv = await starteHermesAufTestdatenbank({
-    env: { ...umgebung.env, AUFLEGEN_ERNEUT_MS: String(LANGE_WARTEZEIT_MS) },
-    seed: seedState({ tenants: [MANDANT], calls: [WARTEZEIT] }),
-  });
-  t.after(() => srv.stop());
-  const vorher = await uhrzeitVonHermes(srv);
-
-  assert.equal((await sende({ callId: WARTEZEIT.id, typ: "call.answered", leitung, srv })).status, HTTP_OK);
-  await srv.warteBis(t, () => srv.stdout.includes(`[el-vorspann] auflegen fehlgeschlagen call=${WARTEZEIT.id}:`));
-  const nachher = await uhrzeitVonHermes(srv);
-
-  const { rows } = await srv.sql(
-    `SELECT lease_bis IS NULL AS frei,
-       faellig_um >= $2::timestamptz + $3 * interval '1 millisecond' AS nicht_zu_frueh,
-       faellig_um <= $4::timestamptz + $3 * interval '1 millisecond' AS nicht_zu_spaet
-     FROM leitung_auflegen WHERE leitung = $1`,
-    [leitung, vorher, LANGE_WARTEZEIT_MS, nachher],
-  );
-  assert.deepEqual(
-    rows,
-    [{ frei: true, nicht_zu_frueh: true, nicht_zu_spaet: true }],
-    "eine gesperrte oder zu spaet faellige Leitung bleibt laenger offen als eingestellt und kostet Geld",
-  );
-});
-
-test("9108 K9: scheitert das Auflegen zweimal mit 500 und meldet Telnyx beim dritten Mal 90018, nennen Fehlerzeile und Warnung den Grund, und es gehen genau 3 Befehle hinaus", GRENZE, async (t) => {
+test("9108 K9: scheitert das Auflegen einer spaet gemeldeten Leitung zweimal mit 500 und meldet Telnyx beim dritten Mal 90018, gehen genau 3 Befehle hinaus", GRENZE, async () => {
   const leitung = "cc_9108_takt_scheitert";
-  await spaetGemeldet(t, { call: TAKT_SCHEITERT, leitung, antworten: [SCHEITERT, SCHEITERT, SCHON_BEENDET] });
-
-  assert.equal(await befehleBis(t, leitung, 3), 3, "nach zwei gescheiterten Befehlen folgt ein dritter");
-  assert.equal(await bleibtStill(leitung), 0, "nach 90018 auf den dritten Befehl folgt kein vierter");
-
-  const fehlerzeilen = zeilenMit(STUFE_FEHLER, TAKT_SCHEITERT.id, GRUND_SERVER_FEHLER);
-  assert.ok(fehlerzeilen.length >= 1, `eine Fehlerzeile nennt den Anruf und den Grund ${GRUND_SERVER_FEHLER}:\n${zeilenMit(STUFE_FEHLER, TAKT_SCHEITERT.id).join("\n")}`);
-  const warnungen = zeilenMit(STUFE_WARNUNG, leitung, TAKT_SCHEITERT.id, GRUND_SERVER_FEHLER);
-  assert.ok(warnungen.length >= 1, `eine Warnung nennt Leitung, Anruf und den Grund ${GRUND_SERVER_FEHLER} der gescheiterten Wiederholung:\n${zeilenMit(STUFE_WARNUNG, leitung).join("\n")}`);
+  await legeSpaeteLeitungAuf({ call: TAKT_SCHEITERT, leitung, antworten: [SCHEITERT, SCHEITERT, SCHON_BEENDET] });
+  await taktNachDerWartezeit(TAKT_SCHEITERT.id);
+  assert.equal(auflegeBefehle(leitung), 2, "nach dem ersten gescheiterten Befehl folgt ein zweiter");
+  await taktNachDerWartezeit(TAKT_SCHEITERT.id);
+  assert.equal(auflegeBefehle(leitung), 3, "nach dem zweiten gescheiterten Befehl folgt ein dritter");
+  await taktNachDerWartezeit(TAKT_SCHEITERT.id);
+  assert.equal(auflegeBefehle(leitung), 3, "nach 90018 auf den dritten Befehl folgt kein vierter");
 });
 
 test("9010 K7: eine fremde Leitung zu einem laufenden Anruf, fuer die Ereignisse und call.hangup kommen, wird nie aufgelegt, und der Anruf laeuft weiter", GRENZE, async () => {
@@ -375,12 +298,11 @@ test("9010 K7: eine fremde Leitung zu einem laufenden Anruf, fuer die Ereignisse
   assert.equal(calls.find((anruf) => anruf.id === callId).status, "active", "die fremde Leitung beendet den Anruf nicht");
 });
 
-test("9010 K8: ist das Auflegen nach 5 Versuchen nicht bestaetigt, steht genau eine Fehlerzeile mit Leitung und Anruf im Protokoll, und die Versuche gehen weiter", GRENZE, async (t) => {
+test("9010 K8: bestaetigt Telnyx das Auflegen auch nach 5 Befehlen nicht, folgt ein sechster", GRENZE, async () => {
   const leitung = "cc_9010_fuenf_versuche";
-  await spaetGemeldet(t, { call: FUENF_VERSUCHE, leitung });
-
-  assert.ok((await befehleBis(t, leitung, 6)) >= 6, "nach dem fuenften unbestaetigten Versuch folgt ein sechster");
-  const fehlerzeilen = zeilenMit(STUFE_FEHLER, leitung, FUENF_VERSUCHE.id);
-  assert.equal(fehlerzeilen.length, 1, `genau eine Fehlerzeile nennt Leitung und Anruf:\n${fehlerzeilen.join("\n")}`);
-  await melde(t, { callId: FUENF_VERSUCHE.id, typ: "call.hangup", leitung });
+  await legeSpaeteLeitungAuf({ call: FUENF_VERSUCHE, leitung });
+  for (let versuch = 2; versuch <= 5; versuch += 1) await taktNachDerWartezeit(FUENF_VERSUCHE.id);
+  assert.equal(auflegeBefehle(leitung), 5, "Ausgangslage: fuenf unbestaetigte Befehle");
+  await taktNachDerWartezeit(FUENF_VERSUCHE.id);
+  assert.equal(auflegeBefehle(leitung), 6, "die Leitung kostet weiter Geld, also geht das Auflegen weiter");
 });

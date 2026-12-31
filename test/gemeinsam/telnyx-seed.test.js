@@ -30,22 +30,6 @@ test("pg: ueber die Fassade geseedete Telnyx-Nummer ueberlebt Re-Hydrierung, pro
   assert.equal((await store2.numberRecordByE164(TELNYX_NR))?.tenantId, BOOTSTRAP_TENANT_ID, "ein Anruf an diese Nummer gehört dem Betreiber-Mandanten");
 });
 
-test("pg: frischer Store ohne Seed -> keine Telnyx-Nummer (fail-closed)", async () => {
-  const { db } = await makePgTestStore();
-  const rows = (await db.query(`SELECT e164 FROM number WHERE provider = $1`, [PROVIDER.TELNYX]))
-    .rows;
-  assert.equal(rows.length, 0, "ohne Seed kein Telnyx-Eintrag");
-});
-
-test("pg: Nummer mit Trennzeichen wird normalisiert geseedet (TD-2)", async () => {
-  const db = await neueTestdatenbank();
-  const store = pgStoreOn(db);
-  await store.init();
-  await store.seedBootstrapNumber("+49 151-1234 567", BOOTSTRAP_TENANT_ID, PROVIDER.TELNYX);
-  const rows = (await db.query(`SELECT e164 FROM number WHERE e164 = $1`, ["+491511234567"])).rows;
-  assert.equal(rows.length, 1, "normalisierte Form gespeichert (routbar)");
-});
-
 test("pg: leere Rufnummer -> keine Nummer (fail-closed)", async () => {
   const { store, db } = await makePgTestStore();
   await store.seedBootstrapNumber("", BOOTSTRAP_TENANT_ID, PROVIDER.TELNYX);

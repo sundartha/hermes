@@ -58,10 +58,6 @@ async function stelleZu({ pfad, rumpf }) {
 }
 
 const warteAuf = (t, bedingung) => umgebung.srv.warteBis(t, bedingung, [umgebung.attrappe.ereignisse]);
-function verarbeitet(callId, ereignis) {
-  const { stdout } = umgebung.srv;
-  return stdout.split(`[vorspann] verarbeitet ${JSON.stringify({ callId, ereignis })}`).length - 1;
-}
 function befehle(leitung, aktion) {
   const { pfade } = umgebung.attrappe;
   return pfade.filter((pfad) => pfad === `${WAHL_PFAD}/${leitung}/actions/${aktion}`).length;
@@ -87,19 +83,18 @@ async function neuerAnruf() {
   return koerper.callId;
 }
 
-async function verarbeite(t, callId, { zustellung, ereignis }) {
-  const vorher = verarbeitet(callId, ereignis);
+async function verarbeite(zustellung) {
   assert.equal(await stelleZu(zustellung), HTTP_OK);
-  await warteAuf(t, () => verarbeitet(callId, ereignis) > vorher);
+  await umgebung.srv.hintergrund.abwarten();
 }
 
-const angerufenerHebtAb = (t, callId) => verarbeite(t, callId, { zustellung: abgehoben(callId), ereignis: "abgehoben" });
-const ansageEndet = (t, callId) => verarbeite(t, callId, { zustellung: ansageZuEnde(callId), ereignis: "wiedergabe_ende" });
-const elevenLabsNimmtAb = (t, callId) => verarbeite(t, callId, { zustellung: elNimmtAb(callId), ereignis: "abgehoben" });
+const angerufenerHebtAb = (callId) => verarbeite(abgehoben(callId));
+const ansageEndet = (callId) => verarbeite(ansageZuEnde(callId));
+const elevenLabsNimmtAb = (callId) => verarbeite(elNimmtAb(callId));
 
-async function anrufMitLaufenderAnsage(t) {
+async function anrufMitLaufenderAnsage() {
   const callId = await neuerAnruf();
-  await angerufenerHebtAb(t, callId);
+  await angerufenerHebtAb(callId);
   assert.deepEqual(wirkung(callId), ANSAGE_LAEUFT, "Vorbedingung: die Ansage laeuft und ElevenLabs ist gewaehlt");
   return callId;
 }
@@ -141,10 +136,10 @@ for (const { was, stoerung } of [...NICHT_LESBAR, { was: "das Abheben nicht spei
     assert.equal(await stoerung(t, callId, () => stelleZu(zustellung)), HTTP_NICHT_ERREICHBAR, "ohne Datenbank darf Telnyx die Meldung nicht fuer erledigt halten");
     assert.deepEqual(wirkung(callId), NICHTS);
 
-    await verarbeite(t, callId, { zustellung, ereignis: "abgehoben" });
+    await verarbeite(zustellung);
     assert.deepEqual(wirkung(callId), ANSAGE_LAEUFT);
-    await ansageEndet(t, callId);
-    await elevenLabsNimmtAb(t, callId);
+    await ansageEndet(callId);
+    await elevenLabsNimmtAb(callId);
     assert.deepEqual(wirkung(callId), verbunden(callId));
   });
 
@@ -161,26 +156,26 @@ async function pruefeOffenlegungEinmalImTranskript(callId) {
 }
 
 const LETZTE_MELDUNG = [
-  { fall: "Ist die Ansage zu Ende", davor: elevenLabsNimmtAb, letzte: ansageZuEnde, ereignis: "wiedergabe_ende" },
-  { fall: "Nimmt ElevenLabs ab", davor: ansageEndet, letzte: elNimmtAb, ereignis: "abgehoben" },
+  { fall: "Ist die Ansage zu Ende", davor: elevenLabsNimmtAb, letzte: ansageZuEnde },
+  { fall: "Nimmt ElevenLabs ab", davor: ansageEndet, letzte: elNimmtAb },
 ];
 
-for (const { fall, davor, letzte, ereignis } of LETZTE_MELDUNG)
+for (const { fall, davor, letzte } of LETZTE_MELDUNG)
   for (const { was, stoerung } of [...NICHT_LESBAR, VERBINDEN_NICHT_SPEICHERBAR])
     test(`9467: ${fall} und ist ${was}, bekommt Telnyx 503, und die erneute Zustellung verbindet beide Leitungen genau einmal, auch wenn danach beide Meldungen noch einmal kommen`, GRENZE, async (t) => {
-      const callId = await anrufMitLaufenderAnsage(t);
-      await davor(t, callId);
+      const callId = await anrufMitLaufenderAnsage();
+      await davor(callId);
       const zustellung = letzte(callId);
 
       assert.equal(await stoerung(t, callId, () => stelleZu(zustellung)), HTTP_NICHT_ERREICHBAR, "ohne Datenbank darf Telnyx die Meldung nicht fuer erledigt halten");
       assert.deepEqual(wirkung(callId), ANSAGE_LAEUFT);
 
-      await verarbeite(t, callId, { zustellung, ereignis });
+      await verarbeite(zustellung);
       assert.deepEqual(wirkung(callId), verbunden(callId), "die erneute Zustellung muss den Angerufenen mit ElevenLabs verbinden");
       await pruefeOffenlegungEinmalImTranskript(callId);
 
-      await davor(t, callId);
-      await verarbeite(t, callId, { zustellung, ereignis });
+      await davor(callId);
+      await verarbeite(zustellung);
       assert.deepEqual(wirkung(callId), verbunden(callId), "weitere Zustellungen duerfen nichts mehr ausloesen");
       await pruefeOffenlegungEinmalImTranskript(callId);
     });
@@ -194,24 +189,24 @@ test("9467: Nimmt ElevenLabs vor der Antwort auf die Wahl ab und laesst sich die
     const zustellung = elNimmtAb(callId);
     const leitungNichtSpeicherbar = schreibenScheitert({ tabelle: "call", spalte: "el_call_control_id", schluessel: "id" });
     assert.equal(await leitungNichtSpeicherbar(t, callId, () => stelleZu(zustellung)), HTTP_NICHT_ERREICHBAR);
-    await verarbeite(t, callId, { zustellung, ereignis: "abgehoben" });
+    assert.equal(await stelleZu(zustellung), HTTP_OK);
   } finally {
     halt.gibFrei();
   }
-  await warteAuf(t, () => verarbeitet(callId, "abgehoben") === 2);
-  await ansageEndet(t, callId);
+  await umgebung.srv.hintergrund.abwarten();
+  await ansageEndet(callId);
   assert.deepEqual(wirkung(callId), verbunden(callId));
 });
 
-test("9467: Kommt jede Meldung zweimal gleichzeitig, gibt es trotzdem nur eine Ansage, eine Wahl zu ElevenLabs und eine Verbindung", GRENZE, async (t) => {
+test("9467: Kommt jede Meldung zweimal gleichzeitig, gibt es trotzdem nur eine Ansage, eine Wahl zu ElevenLabs und eine Verbindung", GRENZE, async () => {
   const callId = await neuerAnruf();
-  const zweimal = async (zustellung, ereignis, insgesamt) => {
+  const zweimal = async (zustellung) => {
     assert.deepEqual(await Promise.all([stelleZu(zustellung), stelleZu(zustellung)]), [HTTP_OK, HTTP_OK]);
-    await warteAuf(t, () => verarbeitet(callId, ereignis) === insgesamt);
+    await umgebung.srv.hintergrund.abwarten();
   };
-  await zweimal(abgehoben(callId), "abgehoben", 2);
-  await zweimal(ansageZuEnde(callId), "wiedergabe_ende", 2);
-  await zweimal(elNimmtAb(callId), "abgehoben", 4);
+  await zweimal(abgehoben(callId));
+  await zweimal(ansageZuEnde(callId));
+  await zweimal(elNimmtAb(callId));
   assert.deepEqual(wirkung(callId), verbunden(callId));
 });
 
@@ -221,9 +216,9 @@ async function beendeterAnruf() {
   return callId;
 }
 
-async function anrufMitAngenommenemElevenLabs(t) {
-  const callId = await anrufMitLaufenderAnsage(t);
-  await elevenLabsNimmtAb(t, callId);
+async function anrufMitAngenommenemElevenLabs() {
+  const callId = await anrufMitLaufenderAnsage();
+  await elevenLabsNimmtAb(callId);
   return callId;
 }
 
@@ -245,7 +240,7 @@ for (const { fall, davor, melde, haelt, stoerung = OHNE_STOERUNG } of [
   { fall: "das Auflegen einer Leitung, die sich nach dem Ende des Anrufs noch meldet", davor: beendeterAnruf, melde: abgehoben, haelt: endetAuf("hangup") },
 ])
   test(`9467: Beantwortet der Anbieter ${fall} noch nicht, bekommt Telnyx die 200 trotzdem sofort`, GRENZE, async (t) => {
-    const callId = await davor(t);
+    const callId = await davor();
     const halt = umgebung.attrappe.halteZurueck(haelt(callId));
     try {
       await stoerung(t, callId, async () => {

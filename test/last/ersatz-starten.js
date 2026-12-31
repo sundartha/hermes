@@ -4,6 +4,7 @@ import { createPublicKey, verify } from "node:crypto";
 import { EventEmitter } from "node:events";
 import http from "node:http";
 import { connect } from "node:net";
+import { after } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { starteAttrappe } from "../anrufe/attrappen-server.js";
@@ -23,6 +24,14 @@ export const ERSATZ_VORGABEN = Object.freeze({
   HERMES_ADRESSE: UNERREICHBARE_HERMES_ADRESSE,
   PORT: "0",
 });
+
+const HUNDERTMAL_SCHNELLER = (pausenMs) =>
+  `const echt = globalThis.setTimeout; globalThis.setTimeout = (schritt, ms, ...rest) => echt(schritt, ${JSON.stringify(pausenMs)}.includes(ms) ? ms / 100 : ms, ...rest);`;
+
+const nurDiesePausenKuerzen = (...pausenMs) => ({ NODE_OPTIONS: `--import=data:text/javascript,${encodeURIComponent(HUNDERTMAL_SCHNELLER(pausenMs))}` });
+
+export const KURZE_ZUSTELLPAUSEN = Object.freeze(nurDiesePausenKuerzen(1000));
+export const KURZE_STRIPE_PAUSEN = Object.freeze(nurDiesePausenKuerzen(50, 500, 2000, 5000, 15_000));
 
 const beendet = (kind) => kind.exitCode !== null || kind.signalCode !== null;
 
@@ -108,6 +117,14 @@ export function unfertigeAnfrage(url, { pfad, kopf, teile }) {
 export async function stelleEin(url, einstellungen) {
   const antwort = await abrufMitFrist(`${url}${EINSTELLUNGEN_PFAD}`, { method: "POST", headers: { "content-type": "application/json", ...ZUGANGS_KOPF }, body: JSON.stringify(einstellungen) });
   assert.equal(antwort.status, HTTP_OK, `der Ersatz-Server nimmt die Einstellungen ${JSON.stringify(einstellungen)} an, bekam: ${await antwort.text()}`);
+}
+
+export function bisZumEndeDerGruppe() {
+  const schritte = [];
+  after(async () => {
+    for (const schritt of schritte.toReversed()) await schritt();
+  });
+  return { after: (schritt) => schritte.push(schritt) };
 }
 
 export async function starteErsatz(t, umgebung = {}, einstellungen = undefined) {

@@ -99,15 +99,6 @@ test("Ersatz-Server: GET /status nennt die gesetzten Wartezeiten, nach dem Start
   assert.equal((await ersatz.status()).wartezeiten, "aus", "nach dem Zurückstellen auf aus");
 });
 
-const ALTE_NAMEN = Object.freeze(["TELNYX", "ELEVENLABS", "ANTHROPIC", "WORKOS", "STRIPE", "EXA"].map((anbieter) => `ERSATZ_WARTEZEIT_MS_${anbieter}`));
-
-for (const wert of ["300", "abc"]) {
-  test(`Ersatz-Server: stehen in der Umgebung noch alte Wartezeiten mit dem Wert ${wert}, startet er und verzögert nichts`, ZEITGRENZE, async (t) => {
-    const ersatz = await starteErsatz(t, Object.fromEntries(ALTE_NAMEN.map((name) => [name, wert])));
-    assert.equal((await ersatz.status()).wartezeiten, "aus");
-  });
-}
-
 const ZIEHUNGEN = 1000;
 const STELLE_MEDIAN = 499;
 const STELLE_P95 = 949;
@@ -209,27 +200,14 @@ test("Wartezeiten des Ersatz-Servers: dieselben Anfragen bekommen immer dieselbe
   assert.deepEqual(zieheFolge(zweiter.verzoegerung, () => naechsteWartezeitMs(zweiter.verzoegerung, TELNYX)), erwartet, "mit Telnyx-Anfragen dazwischen");
 });
 
-const QUELLE_ANNAHME = /^Annahme/;
-const QUELLE_PRODUKTION = /Produktion.*\d{1,2}\.\d{1,2}\.\d{4}/;
-
-function pruefeZeile(zeile, wo) {
-  const { medianMs, p95Ms, quelle } = zeile ?? {};
-  assert.ok(Number.isFinite(medianMs) && medianMs > 0, `${wo} nennt einen Median, bekam ${JSON.stringify(zeile)}`);
-  assert.ok(Number.isFinite(p95Ms) && p95Ms > medianMs, `${wo} nennt ein p95 über dem Median, bekam ${JSON.stringify(zeile)}`);
-  assert.ok(QUELLE_ANNAHME.test(quelle) || QUELLE_PRODUKTION.test(quelle), `${wo} ist als „Annahme“ gekennzeichnet oder nennt die Produktion mit Zeitraum, bekam ${JSON.stringify(zeile)}`);
-}
-
-test("Wartezeiten des Ersatz-Servers: jeder Anbieter hat einen Standard, jede Zeile nennt Median, p95 und Quelle, jede Ausnahme gehört zu einem Weg, den es gibt", ZEITGRENZE, async (t) => {
+test("Wartezeiten des Ersatz-Servers: mit echt wartet jeder Weg eines Anbieters, und jede eigene Wartezeit gehört zu einem Weg, den es gibt", ZEITGRENZE, async (t) => {
   const { WARTEZEITEN } = await import("../../scripts/ersatz/wartezeiten.mjs");
   const ersatz = await starteErsatz(t);
-  const pfade = await (await ersatz.hole("/ersatz/pfade")).json();
-  const anbieter = [...new Set(pfade.map(({ dienst }) => dienst))].filter((dienst) => dienst !== "ersatz");
-  assert.deepEqual(Object.keys(WARTEZEITEN).sort(), anbieter.sort(), "die Tabelle nennt genau die Anbieter, die der Ersatz-Server nachspielt");
-  for (const [dienst, { standard, wege }] of Object.entries(WARTEZEITEN)) {
-    pruefeZeile(standard, `der Standard von ${dienst}`);
-    for (const { methode, vorlage, ...zeile } of wege) {
-      pruefeZeile(zeile, `${methode} ${vorlage}`);
-      assert.ok(pfade.some((pfad) => pfad.dienst === dienst && pfad.methode === methode && pfad.vorlage === vorlage), `${methode} ${vorlage} ist ein Weg von ${dienst}`);
-    }
-  }
+  const pfade = (await (await ersatz.hole("/ersatz/pfade")).json()).filter(({ dienst }) => dienst !== "ersatz");
+  const verzoegerung = erzeugeVerzoegerung(ECHT);
+  const ohneWartezeit = pfade.filter(({ dienst, methode, vorlage }) => !vorlage.startsWith("/ersatz/") && !(verzoegerung.naechsteMs(dienst, methode, vorlage) > 0));
+  assert.deepEqual(ohneWartezeit, [], "Wege, die mit echt sofort antworten");
+  const eigene = Object.entries(WARTEZEITEN).flatMap(([dienst, { wege }]) => wege.map(({ methode, vorlage }) => `${dienst} ${methode} ${vorlage}`));
+  const vorhanden = pfade.map(({ dienst, methode, vorlage }) => `${dienst} ${methode} ${vorlage}`);
+  assert.deepEqual(eigene.filter((weg) => !vorhanden.includes(weg)), [], "Wartezeiten für Wege, die der Ersatz-Server nicht hat, wirken nie");
 });

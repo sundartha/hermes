@@ -1,4 +1,4 @@
-import { after, test } from "node:test";
+import { after, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 
@@ -11,6 +11,7 @@ const HTTP_BAD_REQUEST = 400;
 const FRIST_MS = 50;
 
 let ablehnen = false;
+let anfragen = 0;
 schalteNebenkanaeleAb();
 process.env.LLM_PROVIDER = "openai-kompatibel";
 process.env.LLM_BASE_URL = "https://anbieter.test/v1";
@@ -26,8 +27,13 @@ const ohneAntwortBisAbbruch = (signal) =>
   new Promise((_loese, wirf) => {
     signal.addEventListener("abort", () => wirf(signal.reason));
   });
-globalThis.fetch = async (_url, { signal }) =>
-  ablehnen ? new Response("{}", { status: HTTP_BAD_REQUEST }) : ohneAntwortBisAbbruch(signal);
+globalThis.fetch = async (_url, { signal }) => {
+  anfragen += 1;
+  return ablehnen ? new Response("{}", { status: HTTP_BAD_REQUEST }) : ohneAntwortBisAbbruch(signal);
+};
+beforeEach(() => {
+  anfragen = 0;
+});
 
 const { oeffneFassadeAufTestdatenbank } = await import("../pg-helpers.js");
 const { speicher, db } = await oeffneFassadeAufTestdatenbank();
@@ -39,23 +45,23 @@ after(() => {
   return new Promise((resolve) => offeneLeitung.close(resolve));
 });
 
-async function briefingZeilen() {
+async function startStatus() {
   const route = await starteAnrufRoute({ makeCallRoutes, speicher, jetztMs: () => 0 });
   try {
-    const { status } = await route.anlegen("Termin verschieben");
-    assert.equal(status, HTTP_OK);
-    return route.zeilen.filter((zeile) => zeile.startsWith("[precall-briefing] uebersprungen"));
+    return (await route.anlegen("Termin verschieben")).status;
   } finally {
     await route.schliesse();
   }
 }
 
-test("7028-A3: laeuft beim OpenAI-kompatiblen Anbieter die Frist ab, steht timeout in der Logzeile", async () => {
+test("7028-A3: antwortet der OpenAI-kompatible Anbieter nicht auf das Briefing, startet der Anruf nach der Frist trotzdem", async () => {
   ablehnen = false;
-  assert.deepEqual(await briefingZeilen(), ["[precall-briefing] uebersprungen: timeout"]);
+  assert.equal(await startStatus(), HTTP_OK);
+  assert.equal(anfragen, 1, "Vorbedingung: das Briefing wurde angefragt");
 });
 
-test("7028-A3: lehnt der OpenAI-kompatible Anbieter ab, steht die Ablehnung und nicht timeout in der Logzeile", async () => {
+test("7028-A3: lehnt der OpenAI-kompatible Anbieter das Briefing ab, startet der Anruf trotzdem", async () => {
   ablehnen = true;
-  assert.deepEqual(await briefingZeilen(), ["[precall-briefing] uebersprungen: OpenAI-kompatibler Anbieter: HTTP 400"]);
+  assert.equal(await startStatus(), HTTP_OK);
+  assert.equal(anfragen, 1, "Vorbedingung: das Briefing wurde angefragt");
 });

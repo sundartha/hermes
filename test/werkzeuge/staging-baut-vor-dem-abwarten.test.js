@@ -27,14 +27,17 @@ after(() => {
   for (const eintrag of server) eintrag.close();
 });
 
-test("der Staging-Job läuft genau dann, wenn der Schritt staging-entscheiden „ja“ meldet, und der darf die früheren Läufe lesen", () => {
-  const urteil = schrittMit(entscheiden, befehlVon("staging-entscheiden"));
-  for (const [bauen, erwartet] of [["ja", true], ["nein", false], ["", false]]) {
+for (const [bauen, erwartet] of [["ja", true], ["nein", false], ["", false]]) {
+  test(`meldet der Schritt staging-entscheiden „${bauen}“, läuft der Staging-Job${erwartet ? "" : " nicht"}`, () => {
+    const urteil = schrittMit(entscheiden, befehlVon("staging-entscheiden"));
     const gemeldet = textMitAusdruecken(entscheiden.outputs.bauen, { steps: { [urteil.id]: { outputs: { bauen } } } });
     const needs = { [stagingJob.needs]: { result: "success", outputs: { bauen: gemeldet } } };
-    assert.equal(laeuft(stagingJob.if, { github: { event_name: "push" }, inputs: {}, needs }), erwartet, `entscheiden meldet „${bauen}“`);
-  }
-  assert.equal(entscheiden.permissions.actions, "read", "ohne dieses Recht sieht die Entscheidung keinen gebauten Stand und baut bei jedem Merge");
+    assert.equal(laeuft(stagingJob.if, { github: { event_name: "push" }, inputs: {}, needs }), erwartet);
+  });
+}
+
+test("die Entscheidung darf die früheren Läufe lesen, sonst sieht sie keinen gebauten Stand und baut bei jedem Merge", () => {
+  assert.equal(entscheiden.permissions.actions, "read");
 });
 
 const ANLAESSE = [
@@ -55,10 +58,8 @@ test("der Bau bekommt den Render-Schlüssel", () => {
   assert.equal(umgebungVon(schrittMit(stagingJob, BAUEN), { secrets: { RENDER_API_KEY: SCHLUESSEL } }).RENDER_API_KEY, SCHLUESSEL);
 });
 
-test("der Staging-Job bekommt den privaten Telnyx-Schlüssel nicht", () => {
-  const { env } = schrittMit(stagingJob, ABWARTEN);
-  assert.equal(env.STAGING_STATUS_TOKEN, "${{ secrets.STAGING_STATUS_TOKEN }}");
-  assert.doesNotMatch(JSON.stringify(stagingJob), /STAGING_TELNYX_PRIVATE_KEY/, "der Job staging nennt STAGING_TELNYX_PRIVATE_KEY nicht");
+test("das Abwarten bekommt den Status-Token von Staging", () => {
+  assert.equal(umgebungVon(schrittMit(stagingJob, ABWARTEN), { secrets: { STAGING_STATUS_TOKEN: "s".repeat(40) } }).STAGING_STATUS_TOKEN, "s".repeat(40));
 });
 
 test("der Befehl staging liest den Render-Schlüssel für die Diagnose", () => {

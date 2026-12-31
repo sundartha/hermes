@@ -99,7 +99,6 @@ test("Nach Tarif steht je Tarif des Kunden, wie viele Anrufe ein Ergebnis haben,
 });
 
 for (const { kunden, zeitzone, beginn, stunde } of [
-  { kunden: "in Berlin", zeitzone: "Europe/Berlin", beginn: "2027-01-06T08:30:00.000Z", stunde: "09" },
   { kunden: "in New York", zeitzone: "America/New_York", beginn: "2027-01-06T08:30:00.000Z", stunde: "03" },
   { kunden: "ohne Zeitzone", zeitzone: null, beginn: "2027-01-06T08:30:00.000Z", stunde: "09" },
   { kunden: "in Berlin", zeitzone: "Europe/Berlin", beginn: "2027-01-06T23:30:00.000Z", stunde: "00" },
@@ -175,18 +174,23 @@ test("Anrufe mit null, einer und zwei Rückfragen stehen unter 0, 1 und 2", ZEIT
   );
 });
 
-for (const { anzahl, wo, erwartet } of [
-  { anzahl: 9, wo: "weder in der Tabelle noch im Export", erwartet: ["2027-01-04 sprache de: 12 zu 12"] },
-  { anzahl: 10, wo: "in der Tabelle und im Export", erwartet: ["2027-01-04 sprache de: 12 zu 12", "2027-01-04 sprache fr: 20 zu 20"] },
-]) {
-  test(`Telefonieren ${anzahl} von zwölf Kunden je zweimal auf Französisch, steht diese Sprache ${wo}`, ZEITGRENZE, async (t) => {
-    await legeKundenAn(kundennummern(1, 12));
-    await jederTelefoniert(kundennummern(1, 12), "deutsch", { sprache: "de" });
-    await jederTelefoniert(kundennummern(1, anzahl), "franzoesisch-1", { sprache: "fr" });
-    await jederTelefoniert(kundennummern(1, anzahl), "franzoesisch-2", { sprache: "fr" });
+test("Telefonieren sechs Kunden auf Französisch und fünf andere auf Italienisch, stehen beide Sprachen zusammen unter „andere“", ZEITGRENZE, async (t) => {
+  await legeKundenAn(kundennummern(1, 11));
+  await jederTelefoniert(kundennummern(1, 6), "franzoesisch", { sprache: "fr" });
+  await jederTelefoniert(kundennummern(7, 11), "italienisch", { sprache: "it" });
 
-    await hermes.laufAm(MITTWOCH_DANACH);
+  await hermes.laufAm(MITTWOCH_DANACH);
 
-    assert.deepEqual(await anrufeNach(t, "sprache"), inTabelleUndExport(...erwartet));
-  });
-}
+  assert.deepEqual(await anrufeNach(t, "sprache"), inTabelleUndExport("2027-01-04 sprache andere: 11 zu 11"));
+});
+
+test("Telefonieren neun von zwölf Kunden je zweimal auf Französisch, steht diese Sprache weder in der Tabelle noch im Export", ZEITGRENZE, async (t) => {
+  await legeKundenAn(kundennummern(1, 12));
+  await jederTelefoniert(kundennummern(1, 12), "deutsch", { sprache: "de" });
+  await jederTelefoniert(kundennummern(1, 9), "franzoesisch-1", { sprache: "fr" });
+  await jederTelefoniert(kundennummern(1, 9), "franzoesisch-2", { sprache: "fr" });
+
+  await hermes.laufAm(MITTWOCH_DANACH);
+
+  assert.deepEqual(await anrufeNach(t, "sprache"), inTabelleUndExport("2027-01-04 sprache de: 12 zu 12"));
+});

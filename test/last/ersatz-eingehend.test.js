@@ -61,8 +61,10 @@ async function starteHermesAttrappe(t, { texml = dialTexml, initStatus = HTTP_OK
   const ziel = { ersatz: null };
   const gespraechBeimEnde = [];
   const gespraechQuelle = new EventEmitter();
+  const bindungBeantwortet = Promise.withResolvers();
   const beantworteBindung = async (antwort) => {
     await vorInitAntwort();
+    antwort.once("finish", bindungBeantwortet.resolve);
     antworteMit(antwort, initStatus, initStatus === HTTP_OK ? INIT_ANTWORT : {});
   };
   const empfaenger = await starteEmpfaenger(t, async (meldung, antwort) => {
@@ -80,7 +82,7 @@ async function starteHermesAttrappe(t, { texml = dialTexml, initStatus = HTTP_OK
     const bindung = meldungAn(empfaenger, INIT_PFAD);
     return bindung?.daten?.conversation_id;
   };
-  return { empfaenger, ziel, gespraechBeimEnde, gespraechQuelle };
+  return { empfaenger, ziel, gespraechBeimEnde, gespraechQuelle, bindungBeantwortet: bindungBeantwortet.promise };
 }
 
 async function liesGespraech(ersatz, kennung) {
@@ -350,7 +352,7 @@ test("ERSATZ-EINGEHEND-8: wird das Gespraech per DELETE beendet, waehrend Hermes
   assert.ok(istErfolg(beendet.status), `DELETE des Gespraechs waehrend der offenen Bindung antwortet mit Zugang 2xx, bekam ${beendet.status}`);
   erwarteEnde(schluessel, await warteAufMeldung(t, empfaenger, STATUS_PFAD), callSid);
   freigabe.resolve();
-  await warteBis(t, { quellen: [ersatz.ereignisse] }, () => ersatz.ausgabe().includes(callSid));
+  await lauf.bindungBeantwortet;
   assert.ok(istErfolg(await meldeEingehend(ersatz)), `ein zweiter POST ${EINGEHEND_PFAD} als Marker nach der abgelehnten Bindung antwortet 2xx`);
   await warteAufMeldungen(t, empfaenger, {
     worauf: "Ende beider Anrufe und Kosten des ersten",

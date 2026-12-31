@@ -2,32 +2,14 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { makePgStore, makePgTestStore } from "../pg-helpers.js";
+import { stoereDatenbank } from "./datenbank-stoerung.js";
 
-const NUMMER_ZWEI = 2;
-const VERSIONSTABELLE_ANLEGEN = "CREATE TABLE IF NOT EXISTS schema_migrations";
-const URSACHE = "Fehlerursache aus der Datenbank";
-
-test("scheitert eine Migration, trägt der Abbruch die ursprüngliche Datenbankmeldung als Ursache", async () => {
+test("Scheitert eine Migration beim Start, nennt die Meldung ihre Datei und den Grund der Datenbank", async (t) => {
   const { db } = await makePgTestStore();
-  await db.query("DELETE FROM schema_migrations WHERE version = $1", [NUMMER_ZWEI]);
-  const runner = {
-    withClient: (arbeit) =>
-      arbeit({
-        query: (text, params) => db.query(text, params),
-        exec: (sql) =>
-          sql.includes(VERSIONSTABELLE_ANLEGEN)
-            ? Promise.reject(new Error(URSACHE))
-            : db.exec(sql),
-      }),
-  };
+  await db.query("DELETE FROM schema_migrations WHERE version = 2");
+  const stoerung = await stoereDatenbank(t, (text, werte) => db.query(text, werte), { tabelle: "schema_migrations", bei: "INSERT" });
+  const runner = { withClient: (arbeit) => arbeit({ query: (text, werte) => db.query(text, werte), exec: (sql) => db.exec(sql) }) };
 
-  const fehler = await makePgStore(runner)
-    .init()
-    .then(
-      () => null,
-      (err) => err,
-    );
-
-  assert.ok(fehler instanceof Error);
-  assert.equal(fehler.cause?.message, URSACHE);
+  await assert.rejects(makePgStore(runner).init(), { message: `Migration fehlgeschlagen (0002_versionstabelle.sql): ${stoerung.meldung}` });
+  await stoerung.beheben();
 });

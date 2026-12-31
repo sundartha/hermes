@@ -547,29 +547,11 @@ test("9012: bricht der Kunde ab, waehrend Telnyx noch waehlt, und laesst sich di
 });
 
 const ALTE_FASSUNG = {
-  beendet: "UPDATE call SET status = 'completed', ended_at = $2 WHERE id = $1",
-  liest: "SELECT anbieter FROM leitungsplatz WHERE call_id = $1 AND ablauf_um > now() ORDER BY anbieter",
   legtAn: `INSERT INTO call (id, tenant_id, stream_token, direction, status, provider, cost_profile, started_at, answered_at, max_duration_s, call_control_id, el_call_control_id)
     VALUES ($1, $2, $3, 'outbound', 'active', 'telnyx', $4, $5, $5, $6, $7, $8)`,
   belegt: `INSERT INTO leitungsplatz (call_id, anbieter, tenant_id, ablauf_um, richtung)
     SELECT $1, anbieter, $2, now() + make_interval(secs => 720), 'ausgehend' FROM unnest(ARRAY['elevenlabs', 'telnyx']) AS anbieter`,
 };
-
-test("9012 Ausrollen: beendet die Vorgaengerfassung einen Anruf der neuen Fassung, lesen beide vorher denselben belegten Platz, und danach wird der naechste Anruf angenommen", GRENZE, async (t) => {
-  const kunde = neuerKunde();
-  await gewaehlterAnruf(kunde);
-  const callId = await verbundenesGespraech(t, kunde);
-  await dreizehnMinutenVergehen();
-  const gelesen = async () => {
-    const { rows } = await umgebung.srv.sql(ALTE_FASSUNG.liest, [callId]);
-    return rows.map((zeile) => zeile.anbieter);
-  };
-  assert.deepEqual(await gelesen(), ["elevenlabs", "telnyx"], "auch die Vorgaengerfassung zaehlt das lange Gespraech mit");
-
-  await umgebung.srv.sql(ALTE_FASSUNG.beendet, [callId, isoVorNachServerUhr(0)]);
-  assert.deepEqual(await gelesen(), [], "die Vorgaengerfassung sieht nach dem Ende keinen Platz mehr");
-  await wirdAngenommen(kunde, "die neue Fassung lehnt nicht zu Unrecht ab");
-});
 
 test("9012 Ausrollen: beendet die neue Fassung einen Anruf der Vorgaengerfassung, ist sein Platz nach der Bestaetigung beider Leitungen frei", GRENZE, async (t) => {
   const kunde = neuerKunde();

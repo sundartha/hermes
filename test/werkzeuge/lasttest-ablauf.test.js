@@ -24,7 +24,6 @@ const nutztAktion = (name) => ({ uses }) => uses?.startsWith(`actions/${name}@`)
 const ladeAblauf = () => workflow("lasttest.yml");
 const kontext = (inputs, temp = "/tmp") => ({ matrix: { durchgang: 3 }, github: { event_name: "workflow_dispatch", sha: "kopf", ref: "refs/heads/master", repository: "sundartha/hermes", event: { inputs } }, inputs, runner: { temp } });
 const nachts = (temp) => ({ github: EREIGNISSE.schedule, runner: { temp } });
-const BESTAENDE = ["ohne", "S1", "S2", "S3", "S1:S2", "S1:S3", "S2:S3"];
 const VON_HAND = { was: "vergleich", alt: "", neu: "" };
 const ANSTURM_VON_HAND = { ...VON_HAND, was: "ansturm", bestand: "S1", kaeufer: "1000", groesse: "Produktion" };
 const PRODUKTION = { server: { anzahl: 2, cpu: 0.5, speicherMb: 512 }, datenbank: { cpu: 0.1, speicherMb: 256 } };
@@ -52,13 +51,6 @@ function ergebnisordner({ argumente, ordner }) {
   return resolve(ordner, argumente[stelle + 1]);
 }
 
-test("Lasttest von Hand: zur Wahl steht der Vergleich, alt und neu dürfen leer bleiben", () => {
-  const { was, alt, neu } = ladeAblauf().on.workflow_dispatch.inputs;
-  assert.equal(was.type, "choice");
-  assert.ok(was.options.includes("vergleich"));
-  assert.deepEqual([alt, neu].map(({ required }) => Boolean(required)), [false, false]);
-});
-
 const EINGABEN = [
   { fall: "ein Zweig und ein Commit", alt: "feature/probe", neu: "8cfe986b" },
   { fall: "leere Felder", alt: "", neu: "" },
@@ -77,16 +69,14 @@ for (const { fall, alt, neu } of EINGABEN) {
 test("Lasttest von Hand: als Bestand stehen ohne, eine Stufe und je zwei Stufen zur Wahl, vorausgewählt ist S1", () => {
   const { bestand } = ladeAblauf().on.workflow_dispatch.inputs;
   assert.equal(bestand?.type, "choice", "es gibt die Auswahl bestand");
-  assert.deepEqual(bestand.options, BESTAENDE);
+  assert.deepEqual(bestand.options, ["ohne", "S1", "S2", "S3", "S1:S2", "S1:S3", "S2:S3"]);
   assert.equal(bestand.default ?? bestand.options[0], "S1");
 });
 
-for (const bestand of BESTAENDE) {
-  test(`Lasttest von Hand: der Bestand ${bestand} kommt unverändert beim Vergleich an`, async () => {
-    const { argumente } = await startAufruf({ ...VON_HAND, bestand });
-    assert.ok(argumente.includes(`--bestand=${bestand}`), JSON.stringify(argumente));
-  });
-}
+test("Lasttest von Hand: der Bestand S1:S2 kommt unverändert beim Vergleich an", async () => {
+  const { argumente } = await startAufruf({ ...VON_HAND, bestand: "S1:S2" });
+  assert.ok(argumente.includes("--bestand=S1:S2"), JSON.stringify(argumente));
+});
 
 test("Lasttest: der Vergleich und die Reihe gegen Staging starten je einmal jede Nacht von selbst", async () => {
   const starts = await reihenlage.naechtlicheStarts();
@@ -311,8 +301,7 @@ test("Lasttest: nachts belegt die Reihe Staging wie der Deploy, der Vergleich st
   const reihe = await reihenlage.reiheNachts();
   const belegt = gruppen(workflow("staging.yml"), reihe.lage);
   const [eigene] = gruppen(ablauf, reihe.lage);
-  assert.equal(eigene, "staging-belegt", "sonst laufen Deploy und Last nachts zugleich auf Staging");
-  assert.ok(belegt.includes(eigene), belegt.join(", "));
+  assert.ok(belegt.includes(eigene), `sonst laufen Deploy und Last nachts zugleich auf Staging: Reihe ${eigene}, Deploy ${belegt.join(", ")}`);
   assert.equal(brichtAb(ablauf.concurrency, reihe.lage), false, "die Reihe darf einen laufenden Deploy nicht abbrechen");
   const vergleiche = (await reihenlage.naechtlicheStarts()).filter(({ jobs }) => jobs.includes("vergleich"));
   assert.ok(vergleiche.length > 0, "der Vergleich läuft nachts");

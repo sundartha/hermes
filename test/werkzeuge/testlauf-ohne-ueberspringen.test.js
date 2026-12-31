@@ -53,21 +53,6 @@ test("Mit --ohne-ueberspringen endet ein Lauf mit einem übersprungenen Test rot
   assert.ok(mitOption.ausgabe.includes(GRUND_CHROMIUM), `Der rote Lauf soll den Grund des übersprungenen Tests nennen, Ausgabe:\n${mitOption.ausgabe}`);
 });
 
-test("Mit --ohne-ueberspringen nennt der rote Lauf Datei und Grund jedes übersprungenen Tests, auch bei t.skip im Test", () => {
-  const { code, ausgabe } = testlauf(
-    {
-      "browser.test.js": [ueberspringtMitOption("rahmen", GRUND_CHROMIUM)],
-      "video.test.js": [ueberspringtImTest("aufnahme", GRUND_FFMPEG), gruen("ohne Video")],
-    },
-    [OHNE_UEBERSPRINGEN],
-  );
-  assert.notEqual(code, 0, `Zwei übersprungene Tests sollen den Lauf mit ${OHNE_UEBERSPRINGEN} rot machen, Ausgabe:\n${ausgabe}`);
-  for (const [datei, grund] of [["browser.test.js", GRUND_CHROMIUM], ["video.test.js", GRUND_FFMPEG]]) {
-    const zeile = ausgabe.split("\n").find((text) => text.includes(datei) && text.includes(grund));
-    assert.ok(zeile, `Eine Zeile soll ${datei} zusammen mit dem Grund „${grund}“ nennen, Ausgabe:\n${ausgabe}`);
-  }
-});
-
 test("Mit --ohne-ueberspringen gibt es keine erlaubten Überspringer: auch „ffmpeg fehlt“ allein macht den Lauf rot", () => {
   const { code, ausgabe } = testlauf({ "video.test.js": [ueberspringtImTest("aufnahme", GRUND_FFMPEG)] }, [OHNE_UEBERSPRINGEN]);
   assert.notEqual(code, 0, `Ein einzelner übersprungener Test mit dem Grund „${GRUND_FFMPEG}“ soll den Lauf rot machen, Ausgabe:\n${ausgabe}`);

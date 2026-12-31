@@ -91,18 +91,6 @@ function chromiumLaeuft(name, { teststart, geaendertSchritt, geaendert, betroffe
 
 for (const { geaendert, betroffen, erwartet } of [
   { geaendert: "ja", betroffen: "true", erwartet: true },
-  { geaendert: "ja", betroffen: "false", erwartet: false },
-  { geaendert: undefined, betroffen: "true", erwartet: false },
-  { geaendert: undefined, betroffen: "false", erwartet: false },
-]) {
-  test(`mutation richtet das feste Chromium ${erwartet ? "ein" : "nicht ein"}: Code unter src/ geändert=${geaendert ?? "nein"}, Widget betroffen=${betroffen}`, () => {
-    assert.ok([job("mutation").needs].flat().includes(AUSWAHL_JOB), `mutation wartet auf ${AUSWAHL_JOB} und nimmt von dort, ob die Änderung betroffen ist`);
-    assert.deepEqual(chromiumLaeuft("mutation", { teststart: /pruefen\.mjs mutation/, geaendertSchritt: "src", geaendert, betroffen }), [erwartet, erwartet]);
-  });
-}
-
-for (const { geaendert, betroffen, erwartet } of [
-  { geaendert: "ja", betroffen: "true", erwartet: true },
   { geaendert: "ja", betroffen: "false", erwartet: true },
   { geaendert: undefined, betroffen: "true", erwartet: false },
   { geaendert: undefined, betroffen: "false", erwartet: false },

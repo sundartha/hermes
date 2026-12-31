@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
+import { uhrVorstellen } from "../../../test/helpers/test-uhr.js";
 import { CLIPBOARD_ALLOWED, CLIPBOARD_REFUSED } from "./neue-seite-im-browser.js";
 import { NO_SHEET, WAYS_TO_CLOSE_WINDOW, WINDOW_OPEN, WINDOW_TEXTS, inPage, windowSays } from "./neuer-kundenbereich-blatt.js";
 import {
@@ -21,11 +22,29 @@ const DIAL_TARGET = "tel:**61*+14155550123**15%23";
 const SET_UP_HERE = "Auf diesem Handy einrichten";
 const COPIED = "Kopiert";
 const PHONE_CONNECTED = "+43 660 ••• 21";
+const COPY = "Kopieren";
+const EN_COPY = "Copy";
+const EN_COPIED = "Copied";
+const PHONE_HEIGHT = 844;
+const SMALLEST_PHONE = { width: 320, height: PHONE_HEIGHT };
+const SMALL_IPHONE = { width: 375, height: PHONE_HEIGHT };
+const IPHONE_PRO = { width: 402, height: PHONE_HEIGHT };
+const LARGEST_PHONE = { width: 440, height: PHONE_HEIGHT };
+const SMALLEST_FONT_PX = 14;
+const SMALLEST_TAP_PX = 44;
+const LONGER_THAN_COPIED_STAYS_MS = 2000;
+const ROUNDING_PX = 1;
+const US_NUMBER = { number: "+14155550123", numberCountry: "US" };
+const US_CODE = "**61*+14155550123**15#";
+const GERMAN_NUMBER = { number: "+4915228817386", numberCountry: "DE" };
+const GERMAN_CODE = "**61*+4915228817386**15#";
+const GERMAN_PAGE = { lang: "de", opener: SHOW_CODE, copy: COPY, copied: COPIED };
+const ENGLISH_PAGE = { lang: "en", opener: EN_SHOW_CODE, copy: EN_COPY, copied: EN_COPIED };
 const EXPIRED = "Deine Anmeldung ist abgelaufen";
 const HERMES_ANSWERS = /geht (er|Hermes) ran/;
 
-const OPENER = `shownButton(${JSON.stringify(SHOW_CODE)}, { scope: shownCard() ?? document.createElement("aside") })`;
-const OPENER_SHOWN = inPage(`Boolean(${OPENER})`);
+const openerCalled = (name) => `shownButton(${JSON.stringify(name)}, { scope: shownCard() ?? document.createElement("aside") })`;
+const OPENER = openerCalled(SHOW_CODE);
 const OPENER_FOCUSED = inPage(`Boolean(${OPENER}) && ${OPENER} === document.activeElement`);
 const cardTextsBetween = (first, last) => inPage(`(() => {
   const texts = shownTexts(shownCard());
@@ -42,29 +61,70 @@ const CLICK_COPY_CODE = inPage(`(() => {
   copyButton(holder).click();
 })()`);
 
+const windowButton = (name) => `shownButton(${JSON.stringify(name)}, { scope: document.querySelector("dialog[open]") })`;
+const buttonBox = (name) => inPage(`boxOf(${windowButton(name)})`);
+const codeIn = (code) => `[...document.querySelectorAll("dialog[open] *")].findLast((one) => isShown(one) && oneLine(one.textContent) === ${JSON.stringify(code)})`;
+const codeBox = (code) => inPage(`boxOf(${codeIn(code)})`);
+const buttonSeenFromCode = (name, code) => inPage(`(() => {
+  const button = boxOf(${windowButton(name)});
+  const shownCode = boxOf(${codeIn(code)});
+  return { right: button.left - shownCode.left, down: button.top - shownCode.top };
+})()`);
+const codeAsRead = (code) => inPage(`(() => {
+  const holder = ${codeIn(code)};
+  holder.scrollIntoView({ block: "center", behavior: "instant" });
+  const range = document.createRange();
+  range.selectNodeContents(holder);
+  const lines = [...range.getClientRects()];
+  const canBeSeen = (left, line) => holder.contains(document.elementFromPoint(left, (line.top + line.bottom) / 2));
+  return {
+    lines: new Set(lines.map(({ top }) => Math.round(top))).size,
+    bothEndsVisible: lines.every((line) => canBeSeen(line.left + 1, line) && canBeSeen(line.right - 1, line)),
+    fontPx: Number.parseFloat(getComputedStyle(holder).fontSize),
+  };
+})()`);
+const SIDEWAYS_OVERHANG_PX = `Math.max(...[document.documentElement, ...document.querySelectorAll("dialog[open], dialog[open] *")]
+  .filter((one) => one === document.documentElement || getComputedStyle(one).overflowX !== "visible")
+  .map((one) => one.scrollWidth - one.clientWidth))`;
+
 const allTexts = (seen) => seen.texts.join(" ");
 const sentences = (texts) => texts.join(" ").split(/(?<=[.!?])\s/);
 const customer = (options) => ({ language }) => account({ language, ...options });
 
-async function withCustomer({ size, lang, userAgent, beforeScripts = [], ...options }, check) {
-  await withTab({ size, lang, userAgent, reply: customer(options), beforeScripts: [TAB_AND_CLOCK, ...beforeScripts] }, async (tab) => {
+async function withCustomer({ size, lang, userAgent, testuhr, beforeScripts = [], ...options }, check) {
+  await withTab({ size, lang, userAgent, testuhr, reply: customer(options), beforeScripts: [TAB_AND_CLOCK, ...beforeScripts] }, async (tab) => {
     await openPage(tab);
     await check(tab);
   });
 }
 
-async function openForwardingWindow(tab) {
-  await tab.until(`In der Karte steht der Knopf „${SHOW_CODE}“`, OPENER_SHOWN);
+async function openForwardingWindow(tab, { opener = SHOW_CODE, code = CODE } = {}) {
+  const button = openerCalled(opener);
+  await tab.until(`In der Karte steht der Knopf „${opener}“`, inPage(`Boolean(${button})`));
   await tab.settle();
-  await tab.clickOn(`„${SHOW_CODE}“`, inPage(OPENER));
-  await tab.until(`„${SHOW_CODE}“ öffnet ein Fenster mit dem Code`, windowSays(CODE));
+  await tab.clickOn(`„${opener}“`, inPage(button));
+  await tab.until(`„${opener}“ öffnet ein Fenster mit dem Code`, windowSays(code));
 }
 
-async function withForwardingWindow(options, check) {
+async function withForwardingWindow({ opener, code, ...options }, check) {
   await withCustomer(options, async (tab) => {
-    await openForwardingWindow(tab);
+    await openForwardingWindow(tab, { opener, code });
     await check(tab);
   });
+}
+
+async function atEachPhoneWidth(tab, look) {
+  const seen = {};
+  for (const phone of [SMALLEST_PHONE, SMALL_IPHONE, IPHONE_PRO, LARGEST_PHONE]) {
+    await tab.resize(phone);
+    seen[`${phone.width} px`] = await look();
+  }
+  return seen;
+}
+
+async function tapCopy(tab, { copy, copied }) {
+  await tab.clickOn(`„${copy}“`, inPage(windowButton(copy)));
+  await tab.until(`„${copied}“ steht auf dem Knopf`, inPage(`Boolean(${windowButton(copied)})`));
 }
 
 function cardTests() {
@@ -193,6 +253,75 @@ function copyTests() {
   });
 }
 
+function smallPhoneTests() {
+  for (const [numbers, hermesNumber, code, page] of [
+    ["US-Nummer", US_NUMBER, US_CODE, GERMAN_PAGE],
+    ["US-Nummer", US_NUMBER, US_CODE, ENGLISH_PAGE],
+    ["Deutsche Nummer", GERMAN_NUMBER, GERMAN_CODE, GERMAN_PAGE],
+    ["Deutsche Nummer", GERMAN_NUMBER, GERMAN_CODE, ENGLISH_PAGE],
+  ]) {
+    const { lang, opener, copy } = page;
+    const options = { ...hermesNumber, code, lang, opener, size: SMALLEST_PHONE };
+
+    test(`${numbers} (${lang}): Auf jedem Handy steht der Code in einer Zeile, ganz zu sehen und groß genug zum Ablesen`, async () => {
+      await withForwardingWindow(options, async (tab) => {
+        const seen = await atEachPhoneWidth(tab, () => tab.evaluate(codeAsRead(code)));
+        const each = (value) => Object.fromEntries(Object.entries(seen).map(([width, read]) => [width, value(read)]));
+        assert.deepEqual(each(({ lines }) => lines), { "320 px": 1, "375 px": 1, "402 px": 1, "440 px": 1 }, `Zeilen, auf die sich ${code} je Handybreite verteilt`);
+        assert.deepEqual(each(({ bothEndsVisible }) => bothEndsVisible), { "320 px": true, "375 px": true, "402 px": true, "440 px": true }, `Anfang und Ende von ${code} sind je Handybreite zu sehen`);
+        assert.ok(Object.values(seen).every(({ fontPx }) => fontPx >= SMALLEST_FONT_PX), `Die Schrift ist kleiner als ${SMALLEST_FONT_PX} px: ${JSON.stringify(each(({ fontPx }) => fontPx))}`);
+      });
+    });
+
+    test(`${numbers} (${lang}): Auf keinem Handy lassen sich Fenster oder Seite zur Seite schieben`, async () => {
+      await withForwardingWindow(options, async (tab) => {
+        const overhang = await atEachPhoneWidth(tab, () => tab.evaluate(SIDEWAYS_OVERHANG_PX));
+        assert.deepEqual(overhang, { "320 px": 0, "375 px": 0, "402 px": 0, "440 px": 0 }, "So viele Pixel ragen je Handybreite zur Seite hinaus");
+      });
+    });
+
+    test(`${numbers} (${lang}): Auf jedem Handy ist „${copy}“ groß genug für den Finger, und ein Tipp kopiert genau den angezeigten Code`, async () => {
+      await withForwardingWindow({ ...options, testuhr: true, beforeScripts: [CLIPBOARD_ALLOWED] }, async (tab) => {
+        const heights = await atEachPhoneWidth(tab, async () => {
+          const { height } = await tab.evaluate(buttonBox(copy));
+          await tapCopy(tab, page);
+          await uhrVorstellen(tab, LONGER_THAN_COPIED_STAYS_MS);
+          await tab.until(`Auf dem Knopf steht wieder „${copy}“`, inPage(`Boolean(${windowButton(copy)})`));
+          return height;
+        });
+        assert.deepEqual(await tab.evaluate("window.__kopiert"), [code, code, code, code], "Ein Tipp je Handybreite legt genau einmal den Code in die Zwischenablage");
+        assert.ok(Object.values(heights).every((height) => height >= SMALLEST_TAP_PX), `„${copy}“ ist niedriger als ${SMALLEST_TAP_PX} px: ${JSON.stringify(heights)}`);
+      });
+    });
+  }
+
+  for (const [numbers, hermesNumber, code, page] of [
+    ["US-Nummer", US_NUMBER, US_CODE, GERMAN_PAGE],
+    ["Deutsche Nummer", GERMAN_NUMBER, GERMAN_CODE, ENGLISH_PAGE],
+  ]) {
+    const { lang, opener, copy, copied } = page;
+    test(`${numbers} (${lang}): Der Knopf bleibt beim Tippen an seinem Platz beim Code, auch wenn „${copied}“ statt „${copy}“ darauf steht`, async () => {
+      const options = { ...hermesNumber, code, lang, opener, size: IPHONE_PRO, testuhr: true, beforeScripts: [CLIPBOARD_ALLOWED] };
+      await withForwardingWindow(options, async (tab) => {
+        const before = await tab.evaluate(buttonSeenFromCode(copy, code));
+        await tapCopy(tab, page);
+        const after = await tab.evaluate(buttonSeenFromCode(copied, code));
+        const moved = { right: after.right - before.right, down: after.down - before.down };
+        assert.ok(Math.abs(moved.right) <= ROUNDING_PX && Math.abs(moved.down) <= ROUNDING_PX, `Der Knopf ist gegenüber dem Code um ${moved.right} px nach rechts und ${moved.down} px nach unten gesprungen`);
+      });
+    });
+  }
+
+  test(`Am Rechner steht „${COPY}“ neben dem Code, nicht darunter`, async () => {
+    await withForwardingWindow({ size: DESKTOP }, async (tab) => {
+      const code = await tab.evaluate(codeBox(CODE));
+      const button = await tab.evaluate(buttonBox(COPY));
+      assert.ok(button.left >= code.right, `Der Knopf beginnt bei ${button.left} px, der Code endet erst bei ${code.right} px`);
+      assert.ok(button.top < code.bottom && button.bottom > code.top, `Der Knopf steht von ${button.top} bis ${button.bottom} px, der Code von ${code.top} bis ${code.bottom} px`);
+    });
+  });
+}
+
 function deviceTests() {
   test("Android: „Auf diesem Handy einrichten“ öffnet die Telefon-App mit dem vollständigen Code", async () => {
     await withForwardingWindow({ size: PHONE, userAgent: ANDROID }, async (tab) => {
@@ -248,6 +377,7 @@ describe("Neuer Kundenbereich /app: Code für die Rufumleitung auf Hermes", { sk
   cardTests();
   windowTests();
   copyTests();
+  smallPhoneTests();
   deviceTests();
   languageTests();
 });

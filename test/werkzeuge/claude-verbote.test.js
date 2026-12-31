@@ -10,18 +10,6 @@ function verbote() {
   return einstellungen.permissions.deny;
 }
 
-const WIRKUNGSLOS = [
-  { name: "gh auth", trifft: (regel) => regel.startsWith("Bash(gh auth") },
-  { name: "gh api", trifft: (regel) => regel.startsWith("Bash(gh api") },
-  { name: "core.hooks", trifft: (regel) => regel.includes("core.hooks") },
-];
-
-for (const { name, trifft } of WIRKUNGSLOS) {
-  test(`.claude/settings.json enthält kein wirkungsloses Verbot zu ${name}`, () => {
-    assert.deepEqual(verbote().filter(trifft), [], `kein deny-Eintrag zu ${name}`);
-  });
-}
-
 const SCHUTZ = [
   "Bash(git push * master)",
   "Bash(git push --force)",

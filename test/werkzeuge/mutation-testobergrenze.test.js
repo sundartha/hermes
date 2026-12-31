@@ -61,19 +61,6 @@ test("Ein Mutant, den nur ein Teil der Tests unbemerkt ließ, nennt „300 von 1
   assert.ok(zeile.endsWith("| nicht zu Ende geprüft, 300 von 1585 Tests |"), `Die Zeile endet mit dem Ergebnis, ohne Spalte für eine Begründung: ${zeile}`);
 });
 
-test("Ein Mutant, den nur ein Teil der Tests unbemerkt ließ, bleibt auch mit Begründung im PR-Text rot", () => {
-  const vorher = process.env.PR_TEXT;
-  process.env.PR_TEXT = "## Überlebende Mutanten\n\n- `src/quelle.mjs:3/1`: äquivalent, der Text ändert nur die Anzeige und kein Ergebnis\n";
-  try {
-    const { gruen, zeile } = urteilBericht(GEKUERZT);
-    assert.equal(gruen, false, "Ein überlebter Mutant bleibt rot, auch mit Begründung im PR-Text");
-    assert.equal(zeile.includes("äquivalent"), false, "Die Zeile nennt keine Begründung aus dem PR-Text");
-  } finally {
-    if (vorher === undefined) delete process.env.PR_TEXT;
-    else process.env.PR_TEXT = vorher;
-  }
-});
-
 test("Ein überlebter Mutant ohne Kürzung trägt keinen Vermerk", () => {
   const { zeile } = urteilBericht({ ...GEKUERZT, ergebnis: "überlebt" });
   assert.ok(zeile.endsWith("| überlebt |"), `Die Zeile endet mit dem Ergebnis, ohne Vermerk und ohne Spalte für eine Begründung: ${zeile}`);

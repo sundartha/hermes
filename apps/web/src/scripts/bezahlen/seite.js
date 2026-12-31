@@ -1,3 +1,4 @@
+import { merkeSprache, spracheAus } from "../../lib/i18n.js";
 import { PLAN_CATALOG, talkTimeBars } from "../../lib/plans.js";
 
 export function zeigeAnsicht(name) {
@@ -15,14 +16,29 @@ export function gewaehlterTarif() {
 
 export const gewaehlterGutschein = () => new URLSearchParams(location.search).get("gutschein")?.trim() || null;
 
+export const auswahlMit = (gutschein) => ({ tarif: gewaehlterTarif().slug, ...(gutschein && { gutschein }) });
+
+export function setzeAnmeldeVerweise() {
+  const auswahl = new URLSearchParams(auswahlMit(gewaehlterGutschein()));
+  for (const verweis of document.querySelectorAll("[data-anmelden]")) verweis.href = `/auth/login?${auswahl}`;
+}
+
 export function merkeGutschein(code) {
   const adresse = new URL(location.href);
   if (code) adresse.searchParams.set("gutschein", code);
   else adresse.searchParams.delete("gutschein");
   history.replaceState(history.state, "", adresse);
+  setzeAnmeldeVerweise();
 }
 
-export const anmeldeAdresse = (plan) => `/auth/login?tarif=${plan.slug}`;
+export function uebernimmSpracheAusDerAdresse() {
+  const adresse = new URL(location.href);
+  if (!adresse.searchParams.has("sprache")) return;
+  const sprache = spracheAus(adresse.search);
+  if (sprache) merkeSprache(sprache);
+  adresse.searchParams.delete("sprache");
+  history.replaceState(history.state, "", adresse);
+}
 
 export function zeichneTarif(plan) {
   document.getElementById("tarifName").textContent = plan.name;

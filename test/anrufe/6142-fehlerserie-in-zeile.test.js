@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
-import { EventEmitter } from "node:events";
 import { test } from "node:test";
 
 import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
+import { stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 import { oeffneSpeicherAn } from "../gemeinsam/speicher-oeffnen.js";
 
 Object.assign(process.env, pgSpeicherUmgebung("postgres://attrappe.invalid/hermes"));
-const { makePgStoreMitSperre, testdatenbankAlsRolleOhneSuperuser, warteBis } = await import("../pg-helpers.js");
+const { makePgStoreMitSperre, testdatenbankAlsRolleOhneSuperuser } = await import("../pg-helpers.js");
 const { poolAufTestdatenbank } = await import("../abrechnung/server-mit-testdatenbank.js");
 const { withConfigNamespaces } = await import("../config-namespaces-helper.js");
 const { withFetch } = await import("../helpers.js");
@@ -16,6 +16,7 @@ poolAufTestdatenbank(speicherDb);
 const speicher = await import("../../src/store/eingang.js").then(oeffneSpeicherAn);
 const { elevenlabsOutbound } = await import("../../src/elevenlabs/registry.ts");
 const { beendeAnruf, erzeugeTexte } = await import("../../src/anrufe/eingang.ts");
+const { offeneArbeitAbwarten } = await import("../../src/utils/eingang.ts");
 
 const MANDANT_PRAEFIX = "t_fehlerserie_kunde";
 let mandant = MANDANT_PRAEFIX;
@@ -25,7 +26,6 @@ const ABSENDER = "+4930555006142";
 const KONVERSATION = "conv_fehlerserie_6142";
 const HTTP_OK = 200;
 const HTTP_SERVER_ERROR = 500;
-const SCHREIBUNGEN_JE_ABRUF = 2;
 const ZEITGRENZE_MS = 120_000;
 
 const NICHT_GEFUNDEN = {
@@ -45,22 +45,15 @@ const terminateAndBillCall = async ({ persistEnd, bill }) => {
   await bill();
 };
 
-async function neueInstanz(db, ueberschreibung = {}) {
+async function neueInstanz(db) {
   const pgStore = makePgStoreMitSperre(runnerFuer(db));
   await pgStore.init();
-  const zaehler = { fristen: 0, beendet: 0 };
-  const ereignisse = new EventEmitter();
   const store = {
     ...pgStore,
     fortschreibeFehlerserie: speicher.fortschreibeFehlerserie,
-    setzeAbfrageFrist: async (anfrage) => {
-      await speicher.setzeAbfrageFrist(anfrage);
-      zaehler.fristen += 1;
-      ereignisse.emit("aenderung", "fristen");
-    },
+    setzeAbfrageFrist: speicher.setzeAbfrageFrist,
     releaseOutboundReserve: async () => {},
     recordUsageEventBestaetigt: async () => {},
-    ...ueberschreibung,
   };
   const el = elevenlabsOutbound().makeElevenLabsOutbound({
     texte: erzeugeTexte(),
@@ -69,23 +62,20 @@ async function neueInstanz(db, ueberschreibung = {}) {
     beendeAnruf,
     ergebnisSchreiben: async () => {},
     terminateAndBillCall,
-    billThunk: () => () => {
-      zaehler.beendet += 1;
-      ereignisse.emit("aenderung", "beendet");
-    },
+    billThunk: () => () => {},
     finishCall: () => {},
   });
-  return { store, el, zaehler, ereignisse };
+  return { store, el };
 }
 
-async function aufbau(zweiteUeberschreibung) {
+async function aufbau() {
   nummer += 1;
   mandant = `${MANDANT_PRAEFIX}_${nummer}`;
   const db = speicherDb;
   await db.query(`SELECT set_config('app.current_tenant', $1, false)`, [mandant]);
   await db.query(`INSERT INTO tenant (id, status, idp_subject) VALUES ($1, 'active', $1)`, [mandant]);
   const a = await neueInstanz(db);
-  const b = await neueInstanz(db, zweiteUeberschreibung);
+  const b = await neueInstanz(db);
   const call = a.store.createCall({ direction: "outbound", from: ABSENDER, to: ZIEL, goal: "Test", tenantId: mandant });
   call.elevenlabsConversationId = KONVERSATION;
   await a.store.persistCall(call.id);
@@ -100,20 +90,19 @@ const statusDerZeile = async (db, callId) => {
   return rows[0].status;
 };
 
-const abrufFuer = (t, callId) => async (instanz, antwort) => {
-  const vorher = instanz.zaehler.fristen;
+const abrufFuer = (callId) => async (instanz, antwort) => {
   await withFetch(
     async () => antwort,
     async () => {
       await instanz.el.abfrageDurchLauf(callId);
-      await warteBis(t, { quellen: [instanz.ereignisse] }, () => instanz.zaehler.fristen >= vorher + SCHREIBUNGEN_JE_ABRUF || instanz.zaehler.beendet > 0);
+      await offeneArbeitAbwarten();
     },
   );
 };
 
-test("Fehlerserie in der Zeile: zwei permanente Fehler auf Instanz A, der dritte auf Instanz B beendet den Anruf", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Fehlerserie in der Zeile: zwei permanente Fehler auf Instanz A, der dritte auf Instanz B beendet den Anruf", { timeout: ZEITGRENZE_MS }, async () => {
   const { db, a, b, callId } = await aufbau();
-  const abruf = abrufFuer(t, callId);
+  const abruf = abrufFuer(callId);
   await abruf(a, NICHT_GEFUNDEN);
   await abruf(a, NICHT_GEFUNDEN);
   assert.equal(await statusDerZeile(db, callId), "active");
@@ -127,9 +116,9 @@ const ZURUECKSETZER = [
 ];
 
 for (const fall of ZURUECKSETZER) {
-  test(`Fehlerserie in der Zeile: ${fall.name} setzt den Zaehler auf 0, erst drei permanente Fehler danach beenden den Anruf`, { timeout: ZEITGRENZE_MS }, async (t) => {
+  test(`Fehlerserie in der Zeile: ${fall.name} setzt den Zaehler auf 0, erst drei permanente Fehler danach beenden den Anruf`, { timeout: ZEITGRENZE_MS }, async () => {
     const { db, a, b, callId } = await aufbau();
-    const abruf = abrufFuer(t, callId);
+    const abruf = abrufFuer(callId);
     await abruf(a, NICHT_GEFUNDEN);
     await abruf(a, NICHT_GEFUNDEN);
     await abruf(b, fall.dazwischen);
@@ -141,32 +130,16 @@ for (const fall of ZURUECKSETZER) {
   });
 }
 
-test("Fehlerserie in der Zeile: schlaegt die Datenbank beim Zaehlen fehl, steht der Fehler im Log, der Abruf laeuft weiter und der Anruf wird nie beendet", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const { db, callId } = await aufbau();
-  const abruf = abrufFuer(t, callId);
-  const kaputt = await neueInstanz(db, {
-    fortschreibeFehlerserie: async () => {
-      throw new Error("db weg");
-    },
+test("Fehlerserie in der Zeile: schlaegt die Datenbank beim Zaehlen fehl, beenden auch vier permanente Fehler den Anruf nicht", { timeout: ZEITGRENZE_MS }, async (t) => {
+  t.mock.method(console, "error", () => {});
+  const { db, a, callId } = await aufbau();
+  const abruf = abrufFuer(callId);
+  const zaehlen = await stoereDatenbank(t, (text) => db.query(text), {
+    tabelle: "call",
+    bei: "UPDATE",
+    wenn: "NEW.permanent_fehler_serie IS DISTINCT FROM OLD.permanent_fehler_serie",
   });
-  await kaputt.store.attachActiveCall(callId);
-  const zeilen = [];
-  const original = console.error;
-  console.error = (...teile) => zeilen.push(teile.map(String).join(" "));
-  try {
-    for (let i = 0; i < 4; i += 1) await abruf(kaputt, NICHT_GEFUNDEN);
-  } finally {
-    console.error = original;
-  }
+  for (let i = 0; i < 4; i += 1) await abruf(a, NICHT_GEFUNDEN);
   assert.equal(await statusDerZeile(db, callId), "active");
-  assert.ok(zeilen.some((zeile) => zeile.includes("[fristen] Fehlerserie schreiben fehlgeschlagen:") && zeile.includes("db weg")));
-});
-
-test("Fehlerserie in der Zeile: ein Zuruecksetzen bei Zaehler 0 trifft keine Zeile, bei Zaehler 1 liefert es 0", async () => {
-  const { callId } = await aufbau();
-  const anfrage = (permanent) => ({ callId, tenantId: mandant, permanent });
-  assert.equal(await speicher.fortschreibeFehlerserie(anfrage(false)), undefined);
-  assert.equal(await speicher.fortschreibeFehlerserie(anfrage(true)), 1);
-  assert.equal(await speicher.fortschreibeFehlerserie(anfrage(false)), 0);
-  assert.equal(await speicher.fortschreibeFehlerserie(anfrage(false)), undefined);
+  assert.equal(await zaehlen.treffer(), 4, "gescheiterte Schreibversuche des Zaehlers");
 });

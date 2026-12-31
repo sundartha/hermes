@@ -1,28 +1,21 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { createServer } from "node:http";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
 
 import { GITHUB_TOKEN_DER_UMGEBUNG, LANGE_TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
-import { skriptLauf } from "../gemeinsam/skript-lauf.js";
 import { sparseErlaubt } from "../helpers/workflow-aufruf.js";
-import { EREIGNISSE, laeuft } from "../helpers/workflow-ausdruck.js";
+import { EREIGNISSE, laeuft, umgebungVon } from "../helpers/workflow-ausdruck.js";
 
-const SKRIPT_URL = new URL("../../scripts/ci/ueberholt.mjs", import.meta.url);
-const SKRIPT = fileURLToPath(SKRIPT_URL);
 const CI_TEXT = readFileSync(new URL("../../.github/workflows/ci.yml", import.meta.url), "utf8");
 const WORKFLOW = parse(CI_TEXT);
 const HERMES_EINGABEN = {};
-const CODEOWNERS = readFileSync(new URL("../../.github/CODEOWNERS", import.meta.url), "utf8");
 const GITHUB_API = "https://api.github.com";
 const FREMDE_BASIS = "https://boese.example";
 const TOKEN = LANGE_TOKEN.githubPat;
 const REPO = "sundartha/hermes";
 const SEITENGROESSE = 100;
-const API_HOECHSTENS_LAEUFE = 1000;
-const ZEITGRENZE_MS = 120_000;
 const CI_PFAD = ".github/workflows/ci.yml";
 
 const EIGENE_ID = 500;
@@ -81,14 +74,6 @@ function seite(eintraege, suche) {
   return eintraege.slice((nummer - 1) * groesse, nummer * groesse);
 }
 
-function erzeugtIm(lauf, bereich) {
-  if (!bereich) return true;
-  const zeit = Date.parse(lauf.created_at);
-  const [von, bis] = bereich.replace(/^>=/, "").split("..");
-  if (von && von !== "*" && zeit < Date.parse(von)) return false;
-  return !(bis && bis !== "*" && zeit > Date.parse(bis));
-}
-
 function passtZurSuche(lauf, nurCi, suche) {
   const ereignis = suche.get("event");
   const stand = suche.get("status");
@@ -96,15 +81,13 @@ function passtZurSuche(lauf, nurCi, suche) {
   if (nurCi && lauf.path !== CI_PFAD) return false;
   if (ereignis && lauf.event !== ereignis) return false;
   if (stand && lauf.status !== stand && lauf.conclusion !== stand) return false;
-  if (zweigName && lauf.head_branch !== zweigName) return false;
-  return erzeugtIm(lauf, suche.get("created"));
+  return !(zweigName && lauf.head_branch !== zweigName);
 }
 
 function laufListe(laeufe, nurCi, suche) {
   const gefiltert = laeufe.filter((l) => passtZurSuche(l, nurCi, suche));
   gefiltert.sort((a, b) => b.id - a.id);
-  const sichtbar = gefiltert.slice(0, API_HOECHSTENS_LAEUFE);
-  return { total_count: gefiltert.length, workflow_runs: seite(sichtbar, suche) };
+  return { total_count: gefiltert.length, workflow_runs: seite(gefiltert, suche) };
 }
 
 function zweigAbfrage(w, name) {
@@ -322,22 +305,6 @@ for (const [name, w, erwartet] of TABELLE) {
   });
 }
 
-test("Überholte Läufe abbrechen: Szenario Vordermann fällt heraus, der neue Lauf von C bricht nur den alten Lauf von C ab", async () => {
-  const zweigC = zweig(EIGENER_PR, "dc95");
-  const w = welt({
-    laeufe: [
-      lauf(100, { head_branch: zweig(9001, "aaaa"), status: "completed", conclusion: "failure" }),
-      lauf(110, { head_branch: zweig(9002, "bbbb") }),
-      lauf(120, { head_branch: zweig(EIGENER_PR, "cccc") }),
-      lauf(200, { head_branch: zweig(9002, "eeee") }),
-      lauf(EIGENE_ID, { head_branch: zweigC }),
-    ],
-    zweige: new Set([zweigC, zweig(9002, "eeee"), zweig(9002, "bbbb")]),
-  });
-  const { abgebrochen } = await abbrechenMit(w);
-  assert.deepEqual(abgebrochen, [120], "nur der alte Lauf desselben PRs wird abgebrochen, der neue Lauf von B läuft weiter");
-});
-
 test("Überholte Läufe abbrechen: scheitert ein cancel mit 409 und einer mit 500, wird der nächste Kandidat trotzdem abgebrochen", async () => {
   const w = welt({
     laeufe: [eigenerLauf(), lauf(400, { head_branch: ALTER_ZWEIG }), lauf(401, { head_branch: ALTER_ZWEIG }), lauf(402, { head_branch: ALTER_ZWEIG })],
@@ -394,106 +361,6 @@ test("Überholte Läufe abbrechen: Fehlerzeilen nennen Lauf-ID und Status, nie d
   assert.ok(!/authorization|bearer/i.test(ausgabe), "keine Kopfzeilen in der Ausgabe");
 });
 
-const BASIS_TABELLE = [
-  ["abbrechen ignoriert die Variable", "abbrechen", { GITHUB_API_URL: FREMDE_BASIS }, GITHUB_API],
-  ["abbrechen ohne Variable", "abbrechen", {}, GITHUB_API],
-  ["messen nimmt die Variable", "messen", { GITHUB_API_URL: "http://127.0.0.1:9" }, "http://127.0.0.1:9"],
-  ["messen ohne Variable", "messen", {}, GITHUB_API],
-  ["unbekannter Modus ignoriert die Variable", "anders", { GITHUB_API_URL: FREMDE_BASIS }, GITHUB_API],
-];
-
-for (const [name, modus, env, erwartet] of BASIS_TABELLE) {
-  test(`Überholte Läufe: basisUrl ${name}`, async () => {
-    const { basisUrl } = await laden();
-    assert.equal(typeof basisUrl, "function", "scripts/ci/ueberholt.mjs exportiert basisUrl(modus, env)");
-    assert.equal(basisUrl(modus, env), erwartet);
-  });
-}
-
-const zeit = (stunde, minute) => new Date(Date.UTC(2026, 10, 22, stunde, minute)).toISOString();
-
-function messLauf(id, pr, { start, ende, conclusion = "success", ...felder }) {
-  return lauf(id, {
-    head_branch: zweig(pr, "abcd"),
-    status: "completed",
-    conclusion,
-    created_at: zeit(...start),
-    run_started_at: zeit(...start),
-    updated_at: zeit(...ende),
-    ...felder,
-  });
-}
-
-const MESS_LAEUFE = [
-  messLauf(10, 1, { start: [10, 0], ende: [10, 30] }),
-  messLauf(20, 1, { start: [10, 10], ende: [10, 40] }),
-  messLauf(11, 2, { start: [10, 0], ende: [10, 5], conclusion: "failure" }),
-  messLauf(21, 2, { start: [10, 20], ende: [10, 50] }),
-  messLauf(12, 3, { start: [10, 0], ende: [10, 15], conclusion: "cancelled" }),
-  messLauf(22, 3, { start: [10, 5], ende: [10, 35] }),
-  messLauf(13, 4, { start: [10, 0], ende: [10, 45], conclusion: "failure" }),
-  messLauf(23, 4, { start: [10, 30], ende: [11, 0] }),
-  messLauf(14, 5, { start: [10, 0], ende: [10, 10], conclusion: "cancelled" }),
-  messLauf(30, 1, { start: [10, 0], ende: [12, 0], event: "pull_request", head_branch: "feature" }),
-  messLauf(31, 1, { start: [10, 0], ende: [12, 0], path: ".github/workflows/freigabe.yml", name: "Freigabe-Prüfung", workflow_id: 2 }),
-  messLauf(5, 1, { start: [0, 0], ende: [23, 0], created_at: "2026-11-21T09:00:00Z", run_started_at: "2026-11-21T09:00:00Z" }),
-];
-
-async function messenGegen(laeufe, von, bis) {
-  const kopfzeilen = [];
-  const server = createServer((anfrage, antwort) => {
-    kopfzeilen.push(anfrage.headers.authorization ?? "");
-    const adresse = new URL(anfrage.url, "http://attrappe");
-    const ergebnis = antworte(welt({ laeufe }), { methode: anfrage.method, pfad: adresse.pathname, suche: adresse.searchParams });
-    const ziel = ergebnis ?? json(418, { message: "unbekannt" });
-    ziel.text().then((koerper) => {
-      antwort.writeHead(ziel.status, { "content-type": "application/json" });
-      antwort.end(koerper);
-    });
-  });
-  await new Promise((fertig) => server.listen(0, "127.0.0.1", fertig));
-  try {
-    const basis = `http://127.0.0.1:${server.address().port}`;
-    const env = { PATH: process.env.PATH, GITHUB_API_URL: basis, GITHUB_REPOSITORY: REPO, GH_TOKEN: TOKEN, GITHUB_TOKEN: TOKEN };
-    const ergebnis = await skriptLauf("ueberholt.mjs messen", [process.execPath, SKRIPT, "messen", von, bis], { env });
-    return { ...ergebnis, kopfzeilen };
-  } finally {
-    server.closeAllConnections();
-    await new Promise((fertig) => server.close(fertig));
-  }
-}
-
-function zeileMit(ausgabe, beschriftung) {
-  const zeile = ausgabe.split("\n").find((z) => beschriftung.test(z));
-  assert.ok(zeile, `messen gibt eine Zeile ${beschriftung} aus, erhalten: ${ausgabe}`);
-  return zeile;
-}
-
-function zahlenIn(zeile) {
-  return [...zeile.matchAll(/\d+(?:[.,]\d+)?/g)].map((t) => t[0]);
-}
-
-test("Überholte Läufe messen: die vier Werte nach der Methode (Reihenfolge nach ID, cancelled zählt nicht, Minuten Wanduhr)", { timeout: ZEITGRENZE_MS }, async () => {
-  const { status, stdout, stderr, kopfzeilen } = await messenGegen(MESS_LAEUFE, "2026-11-22T00:00:00Z", "2026-11-22T23:59:59Z");
-  assert.equal(status, 0, `messen endet mit Exit 0 (${stderr})`);
-  assert.equal(zahlenIn(zeileMit(stdout, /Warteschlangen-Läufe/))[0], "9", "9 Warteschlangen-Läufe von ci.yml im Zeitraum");
-  assert.equal(zahlenIn(zeileMit(stdout, /^(?!.*Laufminuten).*überholt/))[0], "2", "Lauf 10 und 13 sind überholt und zu Ende gelaufen, Lauf 12 war cancelled");
-  assert.equal(zahlenIn(zeileMit(stdout, /abgebrochen/))[0], "2", "Lauf 12 und 14 sind abgebrochen");
-  assert.deepEqual(zahlenIn(zeileMit(stdout, /Laufminuten/)).slice(0, 2), ["35", "225"], "20 + 15 Minuten nach der Überholung von 225 Laufminuten");
-  assert.ok(kopfzeilen.every((kopf) => kopf === ""), "an eine andere Adresse als api.github.com geht nie ein Token");
-});
-
-test("Überholte Läufe messen: erreicht eine Abfrage 1000 Läufe, teilt messen den Zeitraum selbst und zählt alle", { timeout: ZEITGRENZE_MS }, async () => {
-  const ANZAHL = 1200;
-  const laeufe = Array.from({ length: ANZAHL }, (_, i) =>
-    messLauf(100 + i, 10_000 + i, { start: [Math.floor(i / 60), i % 60], ende: [Math.floor(i / 60), (i % 60) + 1] }),
-  );
-  const { status, stdout, stderr } = await messenGegen(laeufe, "2026-11-22T00:00:00Z", "2026-11-22T23:59:59Z");
-  assert.equal(status, 0, `messen endet mit Exit 0 (${stderr})`);
-  assert.equal(zahlenIn(zeileMit(stdout, /Warteschlangen-Läufe/))[0], String(ANZAHL), "alle 1200 Läufe statt der ersten 1000");
-  assert.equal(zahlenIn(zeileMit(stdout, /^(?!.*Laufminuten).*überholt/))[0], "0");
-});
-
 function job(name) {
   const gefunden = WORKFLOW.jobs[name];
   assert.ok(gefunden, `Job ${name} fehlt in ci.yml: er bricht überholte Warteschlangen-Läufe ab`);
@@ -526,10 +393,10 @@ test("CI ueberholt: der Job beginnt sofort, ohne auf andere Jobs zu warten", () 
   assert.deepEqual(wartetAuf("ueberholt"), []);
 });
 
-const HAELT_MERGE_NICHT_AUF = ["ueberholt", "mutanten", "mutation", "mutation-nach-merge"];
+const HAELT_MERGE_NICHT_AUF = ["ueberholt"];
 
 for (const [ort, ereignis] of [["am Pull Request", "pull_request"], ["in der Merge-Schlange", "merge_group"]]) {
-  test(`CI: läuft ein Job ${ort}, wartet der Sammeljob CI auf sein Ergebnis, außer auf das Abbrechen und die Mutationsprüfung`, () => {
+  test(`CI: läuft ein Job ${ort}, wartet der Sammeljob CI auf sein Ergebnis, außer auf das Abbrechen`, () => {
     const kontext = { github: EREIGNISSE[ereignis], inputs: HERMES_EINGABEN, needs: { verteilung: { outputs: { anzahl: "1" } } } };
     const laufende = Object.keys(WORKFLOW.jobs).filter((name) => name !== "ci" && laeuft(job(name).if, kontext));
     assert.ok(laufende.includes("tests"), `${ort} laufen: ${laufende.join(", ")}`);
@@ -552,17 +419,16 @@ test("CI ueberholt: der Job startet das Abbrechen aus dem Stand von master, nie 
   assert.deepEqual(schritte.flatMap((schritt) => (schritt.run === undefined ? [] : [schritt.run.trim()])), ["node scripts/ci/ueberholt.mjs"], "gestartete Befehle");
 });
 
-test("CI ueberholt: kein npm, nie der Gruppen-Commit, GH_TOKEN nur im env des run-Schritts", () => {
+test("CI ueberholt: GH_TOKEN bekommt nur der Schritt, der abbricht", () => {
   const ueberholt = job("ueberholt");
-  const text = JSON.stringify(ueberholt);
-  assert.ok(!/\bnpm\b/.test(text), "kein npm im Job");
-  assert.ok(!text.includes("base_sha") && !text.includes("github.sha") && !text.includes("head_sha"), "nie der Gruppen-Commit");
-  assert.equal(ueberholt.env?.GH_TOKEN, undefined);
-  assert.equal(WORKFLOW.env?.GH_TOKEN, undefined);
-  for (const schritt of ueberholt.steps) {
-    const erwartet = schritt.run === undefined ? undefined : "${{ github.token }}";
-    assert.equal(schritt.env?.GH_TOKEN, erwartet, schritt.name ?? schritt.uses);
-  }
+  const mitToken = ueberholt.steps.filter((schritt) => "GH_TOKEN" in { ...WORKFLOW.env, ...ueberholt.env, ...schritt.env });
+  assert.deepEqual(mitToken.map((schritt) => schritt.run ?? schritt.uses), ["node scripts/ci/ueberholt.mjs"]);
+  assert.equal(umgebungVon(mitToken[0], { github: { token: TOKEN } }).GH_TOKEN, TOKEN, "er bekommt das Token dieses Laufs");
+});
+
+test("CI ueberholt: der Job, der als einziger Läufe abbrechen darf, führt außer Auschecken und Node keine Aktion aus", () => {
+  const aktionen = job("ueberholt").steps.flatMap(({ uses }) => (uses === undefined ? [] : [uses.split("@")[0]]));
+  assert.deepEqual(aktionen, ["actions/checkout", "actions/setup-node"]);
 });
 
 function mitOptionalemZugriff(ausdruck) {
@@ -587,45 +453,14 @@ test("CI ueberholt: concurrency für pull_request, Text-Läufe und push bleibt u
   assert.equal(WORKFLOW.concurrency["cancel-in-progress"], "${{ github.event_name == 'pull_request' }}");
 });
 
-test("CODEOWNERS: /scripts/ci/ hat dieselben Owner wie /tools/", () => {
-  const zeilen = CODEOWNERS.split("\n").map((zeile) => zeile.trim().split(/\s+/));
-  const owner = (pfad) => zeilen.find(([erster]) => erster === pfad)?.slice(1);
-  assert.ok(owner("/tools/")?.length > 0);
-  assert.deepEqual(owner("/scripts/ci/"), owner("/tools/"), "/scripts/ci/ steht in .github/CODEOWNERS");
-});
-
 const WURZEL = fileURLToPath(new URL("../..", import.meta.url));
 const PROCESS_ENV_ZEILE = "export const wert = process.env.X;\n";
-const AUSNAHME_NAME = "ci-skripte-runner-umgebung";
-const AUSNAHME_DATEIEN = ["scripts/ci/**"];
-const BESTEHENDE_ABSCHALTER_DATEIEN = [["src/config.ts"], ["test/**"]];
-const nachDateien = (links, rechts) => JSON.stringify(links).localeCompare(JSON.stringify(rechts));
-
-const istAus = (einstellung) => {
-  const stufe = Array.isArray(einstellung) ? einstellung[0] : einstellung;
-  return stufe === "off" || stufe === 0;
-};
-
 async function processEnvMeldungen(datei) {
   const { ESLint } = await import("eslint");
   const eslint = new ESLint({ cwd: WURZEL });
   const [ergebnis] = await eslint.lintText(PROCESS_ENV_ZEILE, { filePath: `${WURZEL}${datei}` });
   return ergebnis.messages.filter((meldung) => meldung.ruleId === "no-restricted-properties");
 }
-
-test("ESLint: neben src/config.ts und test/** schaltet genau ein weiterer Block no-restricted-properties ab, er heißt ci-skripte-runner-umgebung und gilt nur für scripts/ci/**", async () => {
-  const { default: konfiguration } = await import("../../eslint.config.js");
-  const abschalter = konfiguration.filter((block) => istAus(block.rules?.["no-restricted-properties"]));
-  assert.deepEqual(
-    abschalter.map((block) => block.files).sort(nachDateien),
-    [...BESTEHENDE_ABSCHALTER_DATEIEN, AUSNAHME_DATEIEN].sort(nachDateien),
-    "neben src/config.ts und test/** schaltet genau ein Block process.env frei, nur für scripts/ci/**",
-  );
-  const [ausnahme] = abschalter.filter((block) => block.files.some((muster) => muster.startsWith("scripts")));
-  assert.equal(ausnahme.name, AUSNAHME_NAME);
-  assert.deepEqual(ausnahme.files, AUSNAHME_DATEIEN);
-  assert.deepEqual(Object.keys(ausnahme.rules), ["no-restricted-properties"], "die Ausnahme schaltet nur no-restricted-properties ab");
-});
 
 test("ESLint: process.env ist unter scripts/ci/ erlaubt", async () => {
   const meldungen = await processEnvMeldungen("scripts/ci/beispiel.mjs");

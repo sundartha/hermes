@@ -27,6 +27,12 @@ async function meldungen(datei, name, ziel = EINGANG) {
   return (await importMeldungen(datei, quelltext)).map(({ message }) => message);
 }
 
+async function jeFachlogikDatei(bereich, name) {
+  const dateien = fachlogikDateien(bereich);
+  assert.ok(dateien.length > 0, `die Karte nennt keine vorhandene Fachlogik für ${bereich}, der Test prüft nichts`);
+  return Promise.all(dateien.map(async (datei) => ({ datei, gefunden: await meldungen(datei, name) })));
+}
+
 for (const datei of ["src/anrufe/call-finish.ts", "src/anrufe/routen/voice.ts", "src/billing/stripe.ts"]) {
   test(`Kleinhelfer-Eingang: holt ${datei} sleep aus ${EINGANG}, meldet ESLint genau einmal, dass die Uhr als Wert kommt`, async () => {
     const gefunden = await meldungen(datei, "sleep");
@@ -40,22 +46,23 @@ test("Kleinhelfer-Eingang: src/boot.js liegt außerhalb der Uhr-Regel und darf s
 });
 
 for (const bereich of FACHLOGIK_BEREICHE) {
-  test(`Kleinhelfer-Eingang: jede Fachlogik-Datei des Bausteins ${bereich} darf aus dem Eingang weder anfrage noch sleep holen, MS_PER_SECOND schon`, async () => {
-    const dateien = fachlogikDateien(bereich);
-    assert.ok(dateien.length > 0, `die Karte nennt keine vorhandene Fachlogik für ${bereich}, der Test prüft nichts`);
-    const ohneNetzMeldung = [];
-    const ohneUhrMeldung = [];
-    const zuUnrecht = [];
-    for (const datei of dateien) {
-      const netz = await meldungen(datei, "anfrage");
-      if (netz.length !== 1 || !netz[0].includes("anfrage") || UHR_MELDUNG.test(netz[0])) ohneNetzMeldung.push(datei);
-      const uhr = await meldungen(datei, "sleep");
-      if (uhr.length !== 1 || !UHR_MELDUNG.test(uhr[0])) ohneUhrMeldung.push(datei);
-      if ((await meldungen(datei, "MS_PER_SECOND")).length > 0) zuUnrecht.push(datei);
+  test(`Kleinhelfer-Eingang: keine Fachlogik-Datei des Bausteins ${bereich} darf anfrage aus dem Eingang holen, sonst käme sie unbemerkt ins Netz`, async () => {
+    for (const { datei, gefunden } of await jeFachlogikDatei(bereich, "anfrage")) {
+      assert.equal(gefunden.length, 1, `${datei}: ${JSON.stringify(gefunden)}`);
+      assert.match(gefunden[0], /anfrage/, datei);
+      assert.doesNotMatch(gefunden[0], UHR_MELDUNG, datei);
     }
-    assert.deepEqual(zuUnrecht, [], "reine Zeiteinheiten sind in der Fachlogik erlaubt");
-    assert.deepEqual(ohneNetzMeldung, [], "diese Fachlogik könnte unbemerkt ins Netz: erwartet wird genau eine Meldung zu anfrage, die nicht von der Uhr spricht");
-    assert.deepEqual(ohneUhrMeldung, [], "diese Fachlogik könnte unbemerkt warten: erwartet wird genau eine Uhr-Meldung");
+  });
+
+  test(`Kleinhelfer-Eingang: keine Fachlogik-Datei des Bausteins ${bereich} darf sleep aus dem Eingang holen, sonst könnte sie unbemerkt warten`, async () => {
+    for (const { datei, gefunden } of await jeFachlogikDatei(bereich, "sleep")) {
+      assert.equal(gefunden.length, 1, `${datei}: ${JSON.stringify(gefunden)}`);
+      assert.match(gefunden[0], UHR_MELDUNG, datei);
+    }
+  });
+
+  test(`Kleinhelfer-Eingang: jede Fachlogik-Datei des Bausteins ${bereich} darf die reine Zeiteinheit MS_PER_SECOND aus dem Eingang holen`, async () => {
+    for (const { datei, gefunden } of await jeFachlogikDatei(bereich, "MS_PER_SECOND")) assert.deepEqual(gefunden, [], datei);
   });
 
   test(`Kleinhelfer-Eingang: die Uhr-Regel für direkte Wege gilt in der Fachlogik des Bausteins ${bereich} weiter`, async () => {

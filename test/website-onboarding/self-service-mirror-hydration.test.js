@@ -199,17 +199,13 @@ test("(2) ganze Kette: Rueckkehr bucht+aktiviert+provisioniert auf dem realen Si
   }
 });
 
-test("(3) zweiter Login dedupt; ensureTenant(unbekannt) -> false, fabriziert nichts", async () => {
+test("Ein zweiter Login legt keinen zweiten Kunden an", async () => {
   const s = await setup();
   try {
     await devLogin(s);
     const nachErstem = await kunden(s.db);
     await devLogin(s);
-    assert.deepEqual(await kunden(s.db), nachErstem, "kein zweiter Kunde");
-
-    const r = await s.store.ensureTenant("t_does-not-exist");
-    assert.equal(r, false, "unbekannte Id -> false");
-    assert.deepEqual(await kunden(s.db), nachErstem, "kein Tenant aus dem Nichts erfunden");
+    assert.deepEqual(await kunden(s.db), nachErstem);
   } finally {
     await s.close();
   }

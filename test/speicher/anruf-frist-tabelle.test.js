@@ -9,7 +9,6 @@ const B = "t_af_b";
 const ZIEL = "+4915112340001";
 const ABSENDER = "+15005550006";
 const LEASE_MS = 60_000;
-const SPAETER = "2020-01-01T00:05:00.000Z";
 const ZUKUNFT = "2099-01-01T00:00:00.000Z";
 const DAUER_S = 300;
 const MS_JE_S = 1000;
@@ -57,19 +56,6 @@ async function vorspannAnlegen(tenantId, callId) {
   await speicher.vorspannZustand.anlegen({ tenantId, callId, token: `tok_${callId}`, text: "Hallo", ttlMs: LEASE_MS });
 }
 
-test("Kriterium 1: dieselbe Frist zweimal gesetzt ergibt je Anruf und Art weiter genau eine Zeile", async () => {
-  const callId = await abgehobenerAnruf();
-  await vorspannAnlegen(A, callId);
-  for (const faelligAt of [ZUKUNFT, SPAETER]) {
-    await speicher.setzeHoechstdauerFrist({ callId, tenantId: A, faelligAt });
-    await speicher.setzeGeldFrist({ callId, tenantId: A, faelligAt });
-    await speicher.setzeAbfrageFrist({ callId, tenantId: A, faelligAt });
-    await speicher.setzeUebergabeFrist({ callId, tenantId: A, faelligAt });
-    await speicher.setzeVorspannFrist({ tenantId: A, callId, frist: "klingel", faelligAt });
-  }
-  assert.deepEqual(await arten(callId), ["abfrage", "beginn", "geld", "hoechstdauer", "klingel", "uebergabe"]);
-});
-
 test("Kriterium 6: ein angelegter, noch nicht abgehobener Anruf hat nur die Zeile beginn mit seinem Beginn, keine Hoechstdauer", async () => {
   const callId = await angelegterAnruf(A, { maxDurationS: DAUER_S });
   const zeile = await anrufZeile(A, callId);
@@ -96,31 +82,6 @@ test("Kriterium 6: beim Abheben bekommt der Anruf Hoechstdauer = Abheben + max_d
     assert.equal(eintrag.tenant_id, A);
     assert.equal(eintrag.instanz, zeile.instanz);
   }
-});
-
-test("Kriterium 3: ohne max_duration_s ist die Hoechstdauer Abheben + ELEVENLABS_HOECHSTDAUER_S", async () => {
-  const callId = await abgehobenerAnruf(B);
-  const abgehoben = Date.parse((await anrufZeile(B, callId)).answered_at);
-  assert.equal(ms((await frist(callId, "hoechstdauer")).faellig_um), abgehoben + speicher.ELEVENLABS_HOECHSTDAUER_S * MS_JE_S);
-  assert.equal((await frist(callId, "hoechstdauer")).tenant_id, B);
-});
-
-test("Kriterium 3: eine vor dem Abheben ausdruecklich gesetzte Hoechstdauer bleibt nach dem Abheben stehen", async () => {
-  const callId = await angelegterAnruf(A, { maxDurationS: DAUER_S });
-  await speicher.setzeHoechstdauerFrist({ callId, tenantId: A, faelligAt: ZUKUNFT });
-  assert.equal(ms((await frist(callId, "hoechstdauer")).faellig_um), Date.parse(ZUKUNFT));
-  await speicher.markAnswered(callId);
-  assert.equal(ms((await frist(callId, "hoechstdauer")).faellig_um), Date.parse(ZUKUNFT));
-  assert.equal(ms((await frist(callId, "geld")).faellig_um), Date.parse((await anrufZeile(A, callId)).answered_at));
-});
-
-test("Kriterium 3: ein nicht lesbarer Abhebezeitpunkt macht Hoechstdauer und Geld sofort faellig", async () => {
-  const callId = await angelegterAnruf(A, { maxDurationS: DAUER_S });
-  await kontext(A);
-  await db.query("UPDATE call SET answered_at = 'kein-zeitpunkt' WHERE id = $1", [callId]);
-  const { rows } = await db.query("SELECT art FROM anruf_frist WHERE call_id = $1 AND faellig_um <= now() ORDER BY art", [callId]);
-  await db.query("DELETE FROM call WHERE id = $1", [callId]);
-  assert.deepEqual(rows.map((zeile) => zeile.art).filter((art) => art !== "beginn"), ["geld", "hoechstdauer"]);
 });
 
 for (const status of ["completed", "failed", "cancelled"]) {

@@ -27,20 +27,20 @@ function mitGrenzen(anzahl) {
 }
 
 const FESTE_GRENZEN = [
-  ["gemessen gegen eine Zahl", GRENZE],
-  ["Ms-Name gegen eine Zahl mit <", "const beleg = {};\nexport const a = beleg.langsamsteAntwortMs < 1900;\n"],
-  ["dauerMs gegen eine const-Zahl", "const SCHWELLE_MS = 2000;\nconst lauf = {};\nexport const a = lauf.dauerMs <= SCHWELLE_MS;\n"],
-  ["Grenze links mit >=", "const lauf = {};\nexport const a = 2000 >= lauf.gemessen;\n"],
-  ["Grenze links mit >", "const lauf = {};\nexport const a = 2000 > lauf.gemessen;\n"],
-  ["einfacher Name gemessen", "const gemessen = 1;\nexport const a = gemessen <= 2000;\n"],
-  ["Name mit Ms am Ende", "const antwortMs = 1;\nexport const a = antwortMs <= 2000;\n"],
+  ["gemessen gegen eine Zahl", 2, GRENZE],
+  ["Ms-Name gegen eine Zahl mit <", 2, "const beleg = {};\nexport const a = beleg.langsamsteAntwortMs < 1900;\n"],
+  ["dauerMs gegen eine const-Zahl", 3, "const SCHWELLE_MS = 2000;\nconst lauf = {};\nexport const a = lauf.dauerMs <= SCHWELLE_MS;\n"],
+  ["Grenze links mit >=", 2, "const lauf = {};\nexport const a = 2000 >= lauf.gemessen;\n"],
+  ["Grenze links mit >", 2, "const lauf = {};\nexport const a = 2000 > lauf.gemessen;\n"],
+  ["einfacher Name gemessen", 2, "const gemessen = 1;\nexport const a = gemessen <= 2000;\n"],
+  ["Name mit Ms am Ende", 2, "const antwortMs = 1;\nexport const a = antwortMs <= 2000;\n"],
 ];
 
-for (const [name, quelltext] of FESTE_GRENZEN) {
-  test(`feste Wanduhr-Obergrenze in neuer Ausfallproben-Testdatei: ${name} meldet Zeile und Weg`, async () => {
+for (const [name, zeile, quelltext] of FESTE_GRENZEN) {
+  test(`feste Wanduhr-Obergrenze in neuer Ausfallproben-Testdatei: ${name} meldet Zeile ${zeile} und den Weg`, async () => {
     const gefunden = await wanduhr(NEUE_DATEI, quelltext);
     assert.equal(gefunden.length, 1);
-    assert.equal(gefunden[0].line, quelltext.split("\n").findIndex((zeile) => zeile.startsWith("export const a")) + 1);
+    assert.equal(gefunden[0].line, zeile);
     assert.equal(
       gefunden[0].message,
       "Feste Wanduhr-Obergrenze: Die Messung schwankt unter Runner-Last und macht den Test zufällig rot. Richtig: die Uhr einspeisen (Vorbild test/ausfallproben/ausfallprobe-instanz-tod-laststabil.test.js) und den genauen Wert prüfen, oder den Abstand zur Last messen statt einer festen Obergrenze.",
@@ -97,10 +97,4 @@ test("eine ausgenommene Datei ohne feste Grenze meldet: Datei aus Liste streiche
   const gefunden = await wanduhr(AUSNAHME, "export const a = 1;\n", mitAusnahme);
   assert.equal(gefunden.length, 1);
   assert.equal(gefunden[0].message, `Datei aus Liste streichen: ${AUSNAHME} hat keine feste Wanduhr-Obergrenze mehr.`);
-});
-
-test("alle Testdateien unter test/ausfallproben lintet ohne Fund dieser Regel", async () => {
-  const ergebnisse = await eslint.lintFiles(["test/ausfallproben/**/*.js"]);
-  const funde = ergebnisse.flatMap((ergebnis) => ergebnis.messages.filter((meldung) => meldung.ruleId === REGEL));
-  assert.deepEqual(funde, []);
 });

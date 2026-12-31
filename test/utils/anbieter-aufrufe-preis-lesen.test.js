@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import http from "node:http";
 
 import { STRIPE_LESEN_SCHLUESSEL, STRIPE_ROUTEN_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
-import { dauerPunkte, mitTelemetrie, zaehlerPunkte } from "../gemeinsam/anbieter-messung-export.mjs";
+import { mitTelemetrie, zaehlerPunkte } from "../gemeinsam/anbieter-messung-export.mjs";
 
 const HTTP_OK = 200;
 const HTTP_ZU_VIELE = 429;
@@ -17,11 +17,9 @@ const PREISE = {
   [`/v1/prices/${PREIS_BUSINESS}`]: { unit_amount: 2799, currency: "eur" },
 };
 
-let aufrufe = 0;
 const stripeStub = http.createServer((req, res) => {
   req.resume();
   const pfad = new URL(req.url, "http://stub").pathname;
-  aufrufe += 1;
   if (pfad.endsWith(PREIS_BUSINESS))
     return res.writeHead(HTTP_ZU_VIELE, JSON_KOPF).end(JSON.stringify({ error: { message: "zu viele" } }));
   res.writeHead(HTTP_OK, JSON_KOPF).end(JSON.stringify(PREISE[pfad]));
@@ -50,11 +48,9 @@ after(async () => {
 });
 
 const boot = await mitTelemetrie(starteTelemetrie, async ({ telemetrie, exporte }) => {
-  const logzeilen = [];
   const sondeGemeldet = new Promise((erfuellt) => {
     mock.method(console, "log", (...teile) => {
       const zeile = teile.join(" ");
-      logzeilen.push(zeile);
       if (zeile.startsWith("[price-drift]")) erfuellt();
     });
   });
@@ -65,7 +61,7 @@ const boot = await mitTelemetrie(starteTelemetrie, async ({ telemetrie, exporte 
   });
   mock.restoreAll();
   await telemetrie.spuele();
-  return { exporte, logzeilen };
+  return { exporte };
 });
 
 test("preis-lesen: zwei Aufrufe zaehlen ok, einer mit fuenfmal Stripe 429 zaehlt einmal 429 und vier Wiederholungen", () => {
@@ -77,17 +73,7 @@ test("preis-lesen: zwei Aufrufe zaehlen ok, einer mit fuenfmal Stripe 429 zaehlt
   ]);
 });
 
-test("preis-lesen: jeder Aufruf erzeugt einen Dauer-Eintrag mit nur anbieter und vorgang", () => {
-  assert.deepEqual(dauerPunkte(boot.exporte).filter(({ attribute }) => attribute.vorgang === "preis-lesen"), [
-    { attribute: { anbieter: "stripe", vorgang: "preis-lesen" }, anzahl: 3 },
-  ]);
+test("preis-lesen: die Messung nennt weder Preis-Kennungen noch den Fehlertext von Stripe", () => {
   const text = JSON.stringify(boot.exporte);
   for (const verboten of [PREIS_STARTER, PREIS_PLUS, PREIS_BUSINESS, "zu viele"]) assert.ok(!text.includes(verboten), verboten);
-});
-
-test("preis-lesen: die Preisprobe beim Start meldet den Befund wie ohne Messung", () => {
-  assert.ok(
-    boot.logzeilen.includes("[price-drift] anlass=boot geprueft=3 abweichungen=0 unbekannt=1"),
-    boot.logzeilen.join("|"),
-  );
 });

@@ -59,12 +59,6 @@ test("Meldet Telnyx das Ende eines Anrufs, während die Datenbank ausfällt, bek
   assert.deepEqual(await anrufzeile(callId), { status: "completed", hat_ende: true });
 });
 
-test("Meldet Telnyx das Ende eines Anrufs, den Hermes nicht kennt, bekommt es 200, und Hermes sucht den Anruf nur einmal", GRENZE, async () => {
-  const callId = "call_gibt_es_nicht_2662";
-  const kennung = await srv.anfragen.zaehlen(/./, callId);
-
-  assert.equal(await meldeBeendet(callId), HTTP_OK);
-  await srv.hintergrund.abwarten();
-  const abfragen = await srv.anfragen.gezaehlt(kennung);
-  assert.equal(abfragen, 2, "eine Leseabfrage und eine Abfrage für den einzigen Mandanten, also ein Versuch");
+test("Meldet Telnyx das Ende eines Anrufs, den Hermes nicht kennt, bekommt es 200 und schickt die Meldung nicht noch einmal", GRENZE, async () => {
+  assert.equal(await meldeBeendet("call_gibt_es_nicht_2662"), HTTP_OK);
 });

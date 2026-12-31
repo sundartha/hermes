@@ -3,9 +3,9 @@ import { auditAuthFailed, AUTH_FAILED_GRUND, maskNumbersInText } from "./util.ts
 import { fehlerStapel, fehlerText } from "./fehler-text.ts";
 import { MS_PER_MINUTE, MS_PER_SECOND } from "./timer.ts";
 import {
+  HTTP_BAD_REQUEST,
   HTTP_FORBIDDEN,
   HTTP_NO_CONTENT,
-  HTTP_NOT_FOUND,
   HTTP_SERVER_ERROR,
   HTTP_SERVICE_UNAVAILABLE,
   HTTP_TOO_MANY_REQUESTS,
@@ -45,11 +45,11 @@ export function securityHeaders(req: Request, res: Response, next: NextFunction)
   next();
 }
 
-export function keepNotFoundOutOfCaches(_req: Request, res: Response, next: NextFunction): void {
+export function keepErrorsOutOfCaches(_req: Request, res: Response, next: NextFunction): void {
   const writeHead = res.writeHead.bind(res);
   Object.assign(res, {
     writeHead: (...args: Parameters<typeof writeHead>) => {
-      if (args[0] === HTTP_NOT_FOUND) res.setHeader("Cache-Control", "no-store");
+      if (args[0] >= HTTP_BAD_REQUEST) res.setHeader("Cache-Control", "no-store");
       return writeHead(...args);
     },
   });
