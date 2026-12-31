@@ -1,3 +1,4 @@
+import { preisAbNaechsterAbbuchung, preisNachRabatt, type Rabattstand } from "./abo-preis.ts";
 import { activatePaidTenant, profileAuditDetail } from "./activation.ts";
 import { provisionAuditDetail, provisionWiederholen } from "./provision-outcome.ts";
 import { bindPaymentMethodOnTenant, hasCardOnFile } from "./card-setup.ts";
@@ -257,6 +258,10 @@ async function kuendigungVerwerfen({ tenant, deps }: AbgleichAbhaengigkeiten, zu
   await deps.store.kundenmailVerwerfen({ thema: "kuendigung", tenantId: tenant, aboKennung: zustand.aboKennung, jetzt: jetztDatum() });
 }
 
+function rabattstandVon({ preisCents: listenpreisCents, monatCents, rabattEnden, currentPeriodEnd: periodenende }: Kundenzustand): Rabattstand {
+  return { listenpreisCents, monatCents, rabattEnden, periodenende };
+}
+
 async function ruecknahmeVormerken(
   { tenant, deps }: AbgleichAbhaengigkeiten,
   zustand: Kundenzustand,
@@ -274,7 +279,7 @@ async function ruecknahmeVormerken(
     vertragsschlussAt: jetzt,
     daten: {
       naechsteAbbuchung: currentPeriodEnd == null ? null : new Date(currentPeriodEnd * MS_PER_SECOND).toISOString(),
-      preisCents: zustand.preisCents,
+      ...preisAbNaechsterAbbuchung(rabattstandVon(zustand)),
     },
     freigeben: true,
     jetzt,
@@ -307,8 +312,12 @@ async function kuendigungNachfuehren(auftrag: AbgleichAbhaengigkeiten, zustand: 
   }
 }
 
-function preisUndMinuten({ deps }: AbgleichAbhaengigkeiten, { planSlug, preisKennung, preisCents }: Kundenzustand) {
-  return { preisCents, minuten: kontingentFuerTarif(deps.config.billing.minutenJeTarif, planSlug, preisKennung) };
+function preisUndMinuten({ deps }: AbgleichAbhaengigkeiten, zustand: Kundenzustand) {
+  const { planSlug, preisKennung } = zustand;
+  return {
+    ...preisNachRabatt(rabattstandVon(zustand)),
+    minuten: kontingentFuerTarif(deps.config.billing.minutenJeTarif, planSlug, preisKennung),
+  };
 }
 
 function vertragsdaten(auftrag: AbgleichAbhaengigkeiten, zustand: Kundenzustand) {

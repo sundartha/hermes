@@ -23,7 +23,7 @@ const einVersuch: (url: string, optionen: AnfrageOptionen) => Promise<Antwort> =
 const parseJson: (text: string) => FehlerKoerper = JSON.parse;
 const ABO_LISTE = z.array(z.unknown());
 const ABO_DER_SITZUNG =
-  "expand[]=data.subscription&expand[]=data.subscription.customer&expand[]=data.subscription.default_payment_method&expand[]=data.subscription.latest_invoice";
+  "expand[]=data.subscription&expand[]=data.subscription.customer&expand[]=data.subscription.default_payment_method&expand[]=data.subscription.latest_invoice&expand[]=data.subscription.discounts";
 const SITZUNGEN_EINES_KUNDEN = z.array(z.object({ id: z.string().min(1) }).passthrough());
 const SITZUNG = z.object({
   status: z.enum(["open", "complete", "expired"]),
@@ -380,7 +380,7 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
   },
 
   async listCustomerSubscriptions(customerId: string): Promise<unknown[]> {
-    const abfrage = `customer=${encodeURIComponent(customerId)}&status=all&limit=100&expand[]=data.default_payment_method&expand[]=data.customer&expand[]=data.latest_invoice`;
+    const abfrage = `customer=${encodeURIComponent(customerId)}&status=all&limit=100&expand[]=data.default_payment_method&expand[]=data.customer&expand[]=data.latest_invoice&expand[]=data.discounts`;
     const json = await stripeJson("listCustomerSubscriptions", `${SUBSCRIPTIONS_PATH}?${abfrage}`);
     if (json.has_more === true) throw new Error("listCustomerSubscriptions: mehr als eine Seite Abos");
     return ABO_LISTE.parse(json.data);

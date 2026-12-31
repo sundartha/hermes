@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { KONTAKT_ADRESSE, verhaeltnisZuStarter, type Tarif } from "../begriffe/eingang.ts";
 import { escapeXml } from "../utils/eingang.ts";
+import { datumFormat } from "./mail-hilfen.ts";
 
 export type Sprache = "de" | "en";
 
@@ -45,16 +46,39 @@ export function betrag(cent: number, sprache: Sprache): string {
 }
 
 const GANZE_ZAHL = z.number().int();
-const PREIS_DATEN = z.object({ preisCents: GANZE_ZAHL.nullish().catch(null) });
+const CENT_ODER_LEER = GANZE_ZAHL.nullish().catch(null);
+const ZEITPUNKT = z.coerce.date();
+const PREIS_DATEN = z.object({
+  preisCents: CENT_ODER_LEER,
+  danachCents: CENT_ODER_LEER,
+  rabattBis: ZEITPUNKT.optional().catch(undefined),
+});
 
 const PREIS_WORTE = {
-  de: (preis: string) => ["Preis", `${preis} im Monat`] as const,
-  en: (preis: string) => ["Price", `${preis} per month`] as const,
+  de: {
+    name: "Preis",
+    imMonat: (preis: string) => `${preis} im Monat`,
+    einenMonat: (preis: string) => `${preis} für einen Monat`,
+    bis: (preis: string, datum: string) => `${preis} im Monat bis ${datum}`,
+    danach: "danach",
+  },
+  en: {
+    name: "Price",
+    imMonat: (preis: string) => `${preis} per month`,
+    einenMonat: (preis: string) => `${preis} for one month`,
+    bis: (preis: string, datum: string) => `${preis} per month until ${datum}`,
+    danach: "then",
+  },
 };
 
 export function preiszeile(daten: Record<string, unknown>, sprache: Sprache): readonly (readonly [string, string])[] {
-  const { preisCents } = PREIS_DATEN.parse(daten);
-  return preisCents == null ? [] : [PREIS_WORTE[sprache](betrag(preisCents, sprache))];
+  const { preisCents, danachCents, rabattBis } = PREIS_DATEN.parse(daten);
+  if (preisCents == null) return [];
+  const worte = PREIS_WORTE[sprache];
+  const preis = betrag(preisCents, sprache);
+  if (danachCents == null) return [[worte.name, worte.imMonat(preis)]];
+  const befristet = rabattBis ? worte.bis(preis, datumFormat(sprache, false).format(rabattBis)) : worte.einenMonat(preis);
+  return [[worte.name, `${befristet}, ${worte.danach} ${worte.imMonat(betrag(danachCents, sprache))}`]];
 }
 
 const MINUTEN_DATEN = z.object({ minuten: GANZE_ZAHL.nullable().catch(null) });

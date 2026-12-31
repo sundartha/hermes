@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { VORLAGEN } from "../../src/billing/kundenmail-vorlagen.ts";
+import { kaufrechnung } from "../gemeinsam/stripe-kaufrechnung.js";
 import { KAUF, aboAngelegt, aboGeaendert, gekauftesAbo, mitHermes } from "../helpers/vertragsbestaetigung-ablauf.js";
 
 const ZEITGRENZE_MS = 180_000;
@@ -67,6 +68,78 @@ for (const { fall, staende, betreffe, preis } of [
     const mails = await mailsNach(t, staende);
     assert.deepEqual(mails.map(({ subject }) => subject), betreffe);
     assert.deepEqual(preiszeilen(mails.at(-1)), [preis]);
+  });
+}
+
+const PERIODE = { beginn: KAUF_S, ende: Date.UTC(2027, 0, 24, 10, 0) / 1000 };
+const WECHSEL = { beginn: KUENDIGUNG_S, ende: Date.UTC(2027, 0, 24, 13, 5) / 1000 };
+const DAUERHAFT = { id: "di_gutschein", object: "discount", end: null };
+const wechselrechnung = (angaben) => ({ ...kaufrechnung({ id: "in_wechsel", einrichtung: null, ...angaben }), billing_reason: "subscription_update" });
+
+for (const { fall, staende, preis } of [
+  {
+    fall: "mit dauerhaft 50 % Rabatt: die Mail nennt 13,99 € wie die Rechnung des Wechsels, nicht den Listenpreis 27,99 €",
+    staende: [
+      starter({ ...PERIODE, betrag: 799, latest_invoice: kaufrechnung({ ...PERIODE, monat: { cent: 799, rabatt: 400 }, faellig: 599 }), discounts: [DAUERHAFT] }),
+      pro({ ...WECHSEL, betrag: 2799, latest_invoice: wechselrechnung({ ...WECHSEL, monat: { cent: 2799, rabatt: 1400 }, faellig: 1399 }), discounts: [DAUERHAFT] }),
+    ],
+    preis: "Preis: 13,99 € im Monat",
+  },
+  {
+    fall: "ohne Rabatt, direkt in Stripe und ohne neue Rechnung: die Mail nennt 27,99 € und hält die alte Rechnung über 7,99 € nicht für einen Rabatt",
+    staende: [
+      starter({ ...PERIODE, betrag: 799, latest_invoice: kaufrechnung({ ...PERIODE, faellig: 999 }), discounts: [] }),
+      pro({ ...PERIODE, betrag: 2799, latest_invoice: kaufrechnung({ ...PERIODE, faellig: 999 }), discounts: [] }),
+    ],
+    preis: "Preis: 27,99 € im Monat",
+  },
+]) {
+  test(`Tarifwechsel von Starter zu Pro ${fall}`, { timeout: ZEITGRENZE_MS }, async (t) => {
+    const mails = await mailsNach(t, staende);
+    assert.deepEqual(mails.map(({ subject }) => subject), ["Deine Bestellbestätigung für Hermes", "Du hast jetzt Hermes Pro"]);
+    assert.deepEqual(preiszeilen(mails[1]), [preis]);
+  });
+}
+
+const BIS_MAERZ = { ...DAUERHAFT, end: Date.UTC(2027, 2, 24, 10, 0) / 1000 };
+const HALBER_MONAT = kaufrechnung({ ...PERIODE, monat: { cent: 799, rabatt: 400 }, faellig: 599 });
+const GRATISMONAT = kaufrechnung({ ...PERIODE, monat: { cent: 799, rabatt: 799 }, faellig: 200 });
+const VOLLER_MONAT = kaufrechnung({ ...PERIODE, faellig: 999 });
+const angabenZurAbbuchung = ({ text }) => text.split("\n").filter((zeile) => /^(Preis|Price|Nächste Abbuchung|Next payment): /.test(zeile));
+
+for (const { fall, sprache = "de", rechnung, beimKauf, beiRuecknahme = beimKauf, angaben } of [
+  {
+    fall: "mit dauerhaft 50 % Rabatt (Englisch): die Mail nennt 3,99 € statt des Listenpreises 7,99 €",
+    sprache: "en",
+    rechnung: HALBER_MONAT,
+    beimKauf: [DAUERHAFT],
+    angaben: ["Price: €3.99 per month", "Next payment: 24 Jan 2027"],
+  },
+  {
+    fall: "mit 50 % Rabatt bis zum 24.03.2027: die Mail nennt 3,99 € bis dahin und danach 7,99 €",
+    rechnung: HALBER_MONAT,
+    beimKauf: [BIS_MAERZ],
+    angaben: ["Preis: 3,99 € im Monat bis 24.03.2027, danach 7,99 € im Monat", "Nächste Abbuchung: 24.01.2027"],
+  },
+  {
+    fall: "nach einem Gratismonat, dessen Gutschein verbraucht ist: die Mail nennt 7,99 €, denn so viel kostet die nächste Abbuchung",
+    rechnung: GRATISMONAT,
+    beimKauf: [],
+    angaben: ["Preis: 7,99 € im Monat", "Nächste Abbuchung: 24.01.2027"],
+  },
+  {
+    fall: "mit einem Rabatt, der erst nach der letzten Rechnung dazukam: die Mail nennt keinen Preis, denn 7,99 € wäre falsch",
+    rechnung: VOLLER_MONAT,
+    beimKauf: [],
+    beiRuecknahme: [DAUERHAFT],
+    angaben: ["Nächste Abbuchung: 24.01.2027"],
+  },
+]) {
+  test(`Kündigung zurückgenommen ${fall}`, { timeout: ZEITGRENZE_MS }, async (t) => {
+    const abo = (felder) => starter({ ...PERIODE, sprache, betrag: 799, latest_invoice: rechnung, discounts: beimKauf, ...felder });
+    const mails = await mailsNach(t, [abo(), abo({ cancel_at_period_end: true, canceled_at: KUENDIGUNG_S }), abo({ discounts: beiRuecknahme })]);
+    assert.equal(mails.length, 3, "Bestellung, Kündigung und Rücknahme werden je einmal bestätigt");
+    assert.deepEqual(angabenZurAbbuchung(mails[2]), angaben);
   });
 }
 

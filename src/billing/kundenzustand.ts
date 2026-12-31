@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { KUNDENZUSTAND, normCountry } from "../begriffe/eingang.ts";
-import { kaufbetraegeAus, type Kaufbetraege } from "./abo-preis.ts";
+import { kaufbetraegeAus, monatCentsAus, type Kaufbetraege } from "./abo-preis.ts";
 import { paymentMethodIdOf, paymentMethodTypeOf, periodFieldsOf } from "./webhook.ts";
 
 export { KUNDENZUSTAND };
@@ -38,6 +38,8 @@ const POSTEN_ODER_LEER = POSTEN_LISTE.nullish().catch(null);
 const RECHNUNG_ALS_OBJEKT = z.object({ id: z.string().min(1) }).passthrough();
 const RECHNUNG_ODER_LEER = z.union([z.string().min(1), RECHNUNG_ALS_OBJEKT]).nullish();
 const RECHNUNG = RECHNUNG_ODER_LEER.catch(null);
+const RABATT = z.object({ end: z.number().nullable() });
+const RABATTE = z.array(RABATT).nullish().catch(null);
 const KUNDE_MIT_ADRESSE = z.object({ address: z.object({ country: z.string() }).passthrough() }).passthrough();
 const KUNDE = z.union([z.string(), KUNDE_MIT_ADRESSE]).nullish().catch(null);
 const STRIPE_ABO = z
@@ -53,6 +55,7 @@ const STRIPE_ABO = z
     items: POSTEN_ODER_LEER,
     metadata: METADATEN,
     latest_invoice: RECHNUNG,
+    discounts: RABATTE,
     customer: KUNDE,
     schedule: TEXT_ODER_LEER,
   })
@@ -67,6 +70,8 @@ export interface Kundenzustand {
   planSlug: string | null;
   preisKennung: string | null;
   preisCents: number | null;
+  monatCents: number | null;
+  rabattEnden: (number | null)[];
   currentPeriodStart: number | null;
   currentPeriodEnd: number | null;
   endetAm: number | null;
@@ -96,6 +101,8 @@ const ohneAntwort = (ergebnis: Kundenzustand["ergebnis"], kennungen: string[] = 
   planSlug: null,
   preisKennung: null,
   preisCents: null,
+  monatCents: null,
+  rabattEnden: [],
   currentPeriodStart: null,
   currentPeriodEnd: null,
   endetAm: null,
@@ -124,9 +131,15 @@ function preisVon(abo: StripeAbo): z.infer<typeof PREIS_ODER_LEER> {
   return posten?.price;
 }
 
-const preisangaben = (abo: StripeAbo): Pick<Kundenzustand, "preisKennung" | "preisCents"> => {
+const preisangaben = (abo: StripeAbo, periodenbeginn: number | null): Pick<Kundenzustand, "preisKennung" | "preisCents" | "monatCents" | "rabattEnden"> => {
   const preis = preisVon(abo);
-  return { preisKennung: preis?.id ?? null, preisCents: preis?.unit_amount ?? null };
+  const preisCents = preis?.unit_amount ?? null;
+  return {
+    preisKennung: preis?.id ?? null,
+    preisCents,
+    monatCents: monatCentsAus(abo.latest_invoice, { listenpreisCents: preisCents, periodenbeginn }),
+    rabattEnden: (abo.discounts ?? []).map(({ end }) => end),
+  };
 };
 
 const rechnungsangaben = ({ latest_invoice: rechnung }: StripeAbo): Pick<Kundenzustand, "rechnungKennung" | "kaufbetraege"> => ({
@@ -165,14 +178,15 @@ const rechnungslandVon = (abo: StripeAbo): string | null =>
 
 function zusammenstellen(abo: StripeAbo, planSlug: string | null): Kundenzustand {
   const periode = periodFieldsOf(abo);
+  const periodenbeginn = periode.currentPeriodStart ?? null;
   const periodenende = periode.currentPeriodEnd ?? null;
   return {
     ergebnis: ZUSTAND_JE_STATUS[abo.status] ?? ABGLEICH_ERGEBNIS.WEISS_NICHT,
     aboKennung: abo.id,
     postenKennung: einzigerPosten(abo),
     planSlug,
-    ...preisangaben(abo),
-    currentPeriodStart: periode.currentPeriodStart ?? null,
+    ...preisangaben(abo, periodenbeginn),
+    currentPeriodStart: periodenbeginn,
     currentPeriodEnd: periodenende,
     endetAm: endetAmVon(abo, periodenende),
     ...zeitpunkteDesEndes(abo),
