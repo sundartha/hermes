@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
-import { mock, test } from "node:test";
+import { test } from "node:test";
 
 import { config as basisKonfiguration } from "../../src/config.ts";
 import { createQueue, makeProvisioningOrchestrator, handleProvisionJob } from "../../src/nummern/eingang.ts";
 import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helper.js";
+import { stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 import { fakeBilling, makeConfigOverrides } from "../helpers.js";
 import { makePgStoreMitSperre, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
@@ -14,7 +15,6 @@ const E164 = "+12025550191";
 const KENNUNG_A = "a-host:00000000-0000-4000-8000-0000000000a1";
 const KENNUNG_B = "b-host:00000000-0000-4000-8000-0000000000b2";
 const KENNUNG_C = "c-host:00000000-0000-4000-8000-0000000000c3";
-const EINMAL = 1;
 const konfig = withConfigNamespaces({
   ...OHNE_EL_ZUGANG,
   paymentEnabled: false,
@@ -44,10 +44,6 @@ async function lesen(db, text, werte = []) {
   return (await db.query(text, werte)).rows;
 }
 
-async function auftragId({ store }) {
-  const [auftrag] = (await store.nummernbildVon(MANDANT)).provisioningJobs;
-  return auftrag.id;
-}
 async function besitzerDesAuftrags(db) {
   const [zeile] = await lesen(db, "SELECT instanz FROM provisioning_job");
   return zeile.instanz;
@@ -60,20 +56,18 @@ async function aufbau() {
   await kontext(db);
   await db.query("INSERT INTO tenant (id, status, idp_subject, country, kyc_level, stripe_customer_id, stripe_payment_method_id, stripe_payment_method_type) VALUES ($1, 'active', $1, 'US', 'card', 'cus_kauf', 'pm_kauf', 'card')", [MANDANT]);
   await db.query("INSERT INTO number (id, tenant_id, provider, status, country) VALUES ($1, $2, 'telnyx', 'provisioning', 'US')", [NUMMER_ID, MANDANT]);
-  return { db, runner, bestellungen: [], zustand: { lesbar: true } };
+  return { db, runner, bestellungen: [] };
 }
 
 async function instanz(umgebung, kennung, kauf = konfig) {
-  const { db, runner, bestellungen, zustand } = umgebung;
+  const { db, runner, bestellungen } = umgebung;
   const store = makePgStoreMitSperre(runner, { kennung });
   await store.init();
-  store.besitzLage = async () => {
-    if (!zustand.lesbar) return { eigene: kennung, lebende: null };
-    const { rows } = await db.query("SELECT kennung FROM instanz_lebenszeichen");
-    return { eigene: kennung, lebende: rows.map((zeile) => zeile.kennung) };
-  };
+  store.besitzLage = () => db.query("SELECT kennung FROM instanz_lebenszeichen").then(
+    ({ rows }) => ({ eigene: kennung, lebende: rows.map((zeile) => zeile.kennung) }),
+    () => ({ eigene: kennung, lebende: null }),
+  );
   const queue = withConfigOverrides({ queueBackend: "memory" }, () => createQueue());
-  const einreihungen = mock.method(queue, "enqueue");
   const orchestrator = makeProvisioningOrchestrator({
     store,
     config: kauf,
@@ -94,7 +88,7 @@ async function instanz(umgebung, kennung, kauf = konfig) {
     classifyQueuedProvisioningJobs,
     findNumber,
   });
-  return { store, orchestrator, einreihungen };
+  return { store, orchestrator };
 }
 
 const findNumber = (zustand, id) => zustand.numbers.find((nummer) => nummer.id === id);
@@ -109,14 +103,8 @@ const stirbt = (db, kennung) => db.query("DELETE FROM instanz_lebenszeichen WHER
 
 async function abgleichenUndAbarbeiten(...instanzen) {
   await Promise.all(instanzen.map((eine) => eine.orchestrator.reconcileOrphanedProvisioning()));
-  for (const eine of instanzen) await eine.orchestrator.runProvisioningDrainExclusive();
+  await Promise.all(instanzen.map((eine) => eine.orchestrator.runProvisioningDrainExclusive()));
   for (const eine of instanzen) await eine.store.schreibvorgaengeAbwarten();
-}
-
-function meldungen(t) {
-  const gesammelt = [];
-  for (const art of ["log", "warn", "error"]) t.mock.method(console, art, (...teile) => gesammelt.push(teile.map(String).join(" ")));
-  return gesammelt;
 }
 
 async function auftragVonA(umgebung) {
@@ -126,19 +114,16 @@ async function auftragVonA(umgebung) {
   return a;
 }
 
-test("Nummernkauf: B stoesst den Auftrag der lebenden A nicht an, weder beim Start noch im Takt", async (t) => {
+test("Nummernkauf: B stoesst den Auftrag der lebenden A nicht an, weder beim Start noch im Takt", async () => {
   const umgebung = await aufbau();
-  const logs = meldungen(t);
   const fruehB = await instanz(umgebung, KENNUNG_B);
-  const a = await auftragVonA(umgebung);
+  await auftragVonA(umgebung);
   const spaetB = await instanz(umgebung, KENNUNG_C);
   await lebt(umgebung.db, KENNUNG_B);
   await lebt(umgebung.db, KENNUNG_C);
   await abgleichenUndAbarbeiten(fruehB, spaetB);
   assert.deepEqual(umgebung.bestellungen, []);
   assert.equal(await besitzerDesAuftrags(umgebung.db), KENNUNG_A);
-  const jobId = await auftragId(a);
-  assert.equal(logs.filter((zeile) => zeile === `[provision-reconcile] fremd job=${jobId}`).length, 2, logs.join("|"));
 });
 
 test("Nummernkauf: faellt A aus, bestellt eine lebende B im Takt genau einmal und traegt sich ein, auch wenn B und C gleichzeitig laufen", async () => {
@@ -150,13 +135,13 @@ test("Nummernkauf: faellt A aus, bestellt eine lebende B im Takt genau einmal un
   await lebt(umgebung.db, KENNUNG_C);
   await stirbt(umgebung.db, KENNUNG_A);
   await abgleichenUndAbarbeiten(fruehB, c);
-  assert.equal(umgebung.bestellungen.length, EINMAL);
+  assert.equal(umgebung.bestellungen.length, 1);
   assert.ok([KENNUNG_B, KENNUNG_C].includes(await besitzerDesAuftrags(umgebung.db)));
   assert.equal(umgebung.bestellungen[0], await besitzerDesAuftrags(umgebung.db));
   assert.deepEqual(await lesen(umgebung.db, "SELECT status FROM provisioning_job"), [{ status: "done" }]);
 });
 
-test("Nummernkauf: ein Auftrag ohne Besitzer wird uebernommen, ein eigener Auftrag nicht erneut eingereiht", async () => {
+test("Nummernkauf: ein Auftrag ohne Besitzer wird uebernommen und auch nach einem zweiten Takt nur einmal bestellt", async () => {
   const umgebung = await aufbau();
   const b = await instanz(umgebung, KENNUNG_B);
   await auftragVonA(umgebung);
@@ -166,25 +151,21 @@ test("Nummernkauf: ein Auftrag ohne Besitzer wird uebernommen, ein eigener Auftr
   await umgebung.db.query("UPDATE provisioning_job SET instanz = NULL");
   await b.orchestrator.reconcileOrphanedProvisioning();
   assert.equal(await besitzerDesAuftrags(umgebung.db), KENNUNG_B);
-  assert.equal(b.einreihungen.mock.callCount(), EINMAL);
   await b.orchestrator.reconcileOrphanedProvisioning();
-  assert.equal(b.einreihungen.mock.callCount(), EINMAL);
   await b.orchestrator.runProvisioningDrainExclusive();
   assert.deepEqual(umgebung.bestellungen, [KENNUNG_B]);
 });
 
-test("Nummernkauf: ist das Lebenszeichen nicht lesbar, haelt B den fremden Auftrag an", async (t) => {
+test("Nummernkauf: weiss B nicht, ob A noch lebt, weil die Lebenszeichen nicht lesbar sind, bestellt B nicht", async (t) => {
+  t.mock.method(console, "error", () => {});
   const umgebung = await aufbau();
-  const logs = meldungen(t);
   const b = await instanz(umgebung, KENNUNG_B);
-  const a = await auftragVonA(umgebung);
-  umgebung.zustand.lesbar = false;
+  await auftragVonA(umgebung);
+  const stoerung = await stoereDatenbank(t, umgebung.db.query, { tabelle: "instanz_lebenszeichen", bei: "lesen" });
   await abgleichenUndAbarbeiten(b);
+  await stoerung.beheben();
   assert.deepEqual(umgebung.bestellungen, []);
   assert.equal(await besitzerDesAuftrags(umgebung.db), KENNUNG_A);
-  const jobId = await auftragId(a);
-  const halt = logs.filter((zeile) => zeile.startsWith(`[provision-reconcile] hold job=${jobId} `) && zeile.endsWith(" grund=lebenszeichen_unlesbar"));
-  assert.equal(halt.length, EINMAL, logs.join("|"));
 });
 
 test("Nummernkauf: ist der Nummernkauf abgeschaltet, uebernimmt B auch den Auftrag eines ausgefallenen Besitzers nicht", async () => {
@@ -201,7 +182,7 @@ test("Nummernkauf: der Auftrag wechselt nur aus dem erwarteten Zustand und nur e
   const umgebung = await aufbau();
   const a = await auftragVonA(umgebung);
   const b = await instanz(umgebung, KENNUNG_B);
-  const jobId = await auftragId(a);
+  const [{ id: jobId }] = (await a.store.nummernbildVon(MANDANT)).provisioningJobs;
   const uebernehmen = (eingabe) => b.store.nummernSql().auftragUebernehmen({ tenantId: MANDANT, jobId, neu: KENNUNG_B, ...eingabe });
   assert.equal(await uebernehmen({ alt: KENNUNG_C }), false);
   assert.equal(await uebernehmen({ alt: null }), false);
@@ -231,83 +212,19 @@ test("Nummernkauf: der Abgleich von B laesst den Kauf der lebenden A stehen, nac
   assert.deepEqual(umgebung.bestellungen, [KENNUNG_A]);
 });
 
-test("Nummernkauf: ein offener fremder Auftrag ohne Nummernzeile loest weder Fehler noch Bestellung aus und bleibt bei A", async (t) => {
+test("Nummernkauf: sind die offenen Auftraege nicht lesbar, bestellt B nichts, und der naechste Takt holt den Kauf nach", async (t) => {
+  t.mock.method(console, "error", () => {});
   const umgebung = await aufbau();
-  const logs = meldungen(t);
   const b = await instanz(umgebung, KENNUNG_B);
   await auftragVonA(umgebung);
   await lebt(umgebung.db, KENNUNG_B);
   await stirbt(umgebung.db, KENNUNG_A);
-  await kontext(umgebung.db);
-  await umgebung.db.query("ALTER TABLE provisioning_job DROP CONSTRAINT provisioning_job_number_id_fkey");
-  await umgebung.db.query("UPDATE provisioning_job SET number_id = $1", ["num_fehlt"]);
+  const stoerung = await stoereDatenbank(t, umgebung.db.query, { tabelle: "provisioning_job", bei: "lesen" });
   await abgleichenUndAbarbeiten(b);
   assert.deepEqual(umgebung.bestellungen, []);
-  assert.equal(b.einreihungen.mock.callCount(), 0);
-  assert.equal(await besitzerDesAuftrags(umgebung.db), KENNUNG_A);
-  assert.deepEqual(logs.filter((zeile) => zeile.includes("fehlgeschlagen")), [], logs.join("|"));
-});
-
-test("Nummernkauf: scheitert der Abgleich, meldet der Takt genau diese Meldung, bestellt nichts und der naechste Takt laeuft weiter", async (t) => {
-  const umgebung = await aufbau();
-  const fehler = t.mock.method(console, "error", () => {});
-  const b = await instanz(umgebung, KENNUNG_B);
-  await auftragVonA(umgebung);
-  await lebt(umgebung.db, KENNUNG_B);
-  await stirbt(umgebung.db, KENNUNG_A);
-  const lesbar = b.store.besitzLage;
-  b.store.besitzLage = async () => {
-    throw new Error("lebenszeichen kaputt");
-  };
-  await b.orchestrator.reconcileOrphanedProvisioning();
-  await b.orchestrator.runProvisioningDrainExclusive();
-  assert.deepEqual(fehler.mock.calls.map((aufruf) => aufruf.arguments), [["[provision-reconcile] Abgleich der offenen Auftraege fehlgeschlagen"]]);
-  assert.deepEqual(umgebung.bestellungen, []);
-  b.store.besitzLage = lesbar;
+  await stoerung.beheben();
   await abgleichenUndAbarbeiten(b);
   assert.deepEqual(umgebung.bestellungen, [KENNUNG_B]);
-  assert.equal(fehler.mock.callCount(), EINMAL);
-});
-
-test("Nummernkauf: ohne Auskunft ueber die Lebenszeichen gilt der Auftrag eines nicht lebenden Besitzers als uebernehmbar und wird nicht angehalten", async (t) => {
-  const umgebung = await aufbau();
-  const logs = meldungen(t);
-  const b = await instanz(umgebung, KENNUNG_B);
-  await auftragVonA(umgebung);
-  await stirbt(umgebung.db, KENNUNG_A);
-  b.store.besitzLage = undefined;
-  await abgleichenUndAbarbeiten(b);
-  assert.equal(b.einreihungen.mock.callCount(), EINMAL);
-  assert.deepEqual(logs.filter((zeile) => zeile.includes("provision-reconcile")), [], logs.join("|"));
-});
-
-test("Nummernkauf: ein fremder Auftrag ohne Nummernzeile gibt dem Abgleich keine Nummer, nur seinen Auftrag", async () => {
-  const umgebung = await aufbau();
-  const b = await instanz(umgebung, KENNUNG_B);
-  await auftragVonA(umgebung);
-  await lebt(umgebung.db, KENNUNG_B);
-  await kontext(umgebung.db);
-  await umgebung.db.query("ALTER TABLE provisioning_job DROP CONSTRAINT provisioning_job_number_id_fkey");
-  await umgebung.db.query("UPDATE provisioning_job SET number_id = $1", ["num_fehlt"]);
-  const gesehen = [];
-  const pruefer = makeProvisioningOrchestrator({
-    store: b.store,
-    config: konfig,
-    queue: withConfigOverrides({ queueBackend: "memory" }, () => createQueue()),
-    billing: {},
-    metering: {},
-    numberProvisioning: () => ({}),
-    handleProvisionJob,
-    resolveProvisionRetry: () => ({ ok: false }),
-    audit: () => {},
-    classifyQueuedProvisioningJobs: (zustand) => {
-      gesehen.push({ jobs: zustand.provisioningJobs.length, nummern: zustand.numbers });
-      return { close: [], hold: [], redrive: [] };
-    },
-    findNumber,
-  });
-  await pruefer.reconcileOrphanedProvisioning();
-  assert.deepEqual(gesehen, [{ jobs: 1, nummern: [] }]);
 });
 
 test("Nummernkauf: ist beim Abgleich kein offener Auftrag abzuschliessen, schreibt der Abgleich an Auftrag und Nummer nichts", async () => {

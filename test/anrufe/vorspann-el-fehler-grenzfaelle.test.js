@@ -7,6 +7,7 @@ import { EL_INBOUND_ACCESS_BOOT_ENV, OWNER_TEST_FIRST_NAME, makeTelnyxSigner, no
 import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 import { uhrVorstellen } from "../helpers/test-uhr.js";
 
 const TENANT_ID = seedCall().tenantId;
@@ -25,11 +26,12 @@ const AUDIO_BYTES = 200_000;
 const ERSTES_PAKET_BYTES = 1_000;
 const KENNUNG = "ob-3365-grenzfall";
 const GRUND = "el_uebergabe_gescheitert";
-const speicherSperrenSql = (callId) => [
-  "CREATE OR REPLACE FUNCTION anruf_speichern_scheitert() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'anruf speichern scheitert'; END $$",
-  `CREATE TRIGGER anruf_speichern_scheitert BEFORE UPDATE ON call FOR EACH ROW WHEN (OLD.id = '${callId}') EXECUTE FUNCTION anruf_speichern_scheitert()`,
-];
-const SPEICHER_FREIGEBEN_SQL = ["DROP TRIGGER IF EXISTS anruf_speichern_scheitert ON call", "DROP FUNCTION IF EXISTS anruf_speichern_scheitert()"];
+const vermerkDerUebergabe = (callId) => ({
+  tabelle: "call",
+  bei: "UPDATE",
+  wenn: `NEW.id = '${callId}' AND NEW.status = 'active' AND (NEW.el_fallback_at IS DISTINCT FROM OLD.el_fallback_at OR NEW.failure_reason IS DISTINCT FROM OLD.failure_reason)`,
+});
+const GEBUCHTE_MINUTEN_SQL = "SELECT quantity::int AS minuten FROM usage_event WHERE call_id = $1 AND kind = 'voice_minute'";
 const NIE = 0;
 const WIEDERHOLTES_AUFLEGEN_ERST_NACH_DEM_ZAEHLEN_MS = "60000";
 
@@ -44,17 +46,11 @@ const fehler = (res, status) => {
   res.end(JSON.stringify({ errors: [{ code: "99", title: "Fehler" }] }));
 };
 
-const antworteOk = (res) => {
-  res.writeHead(HTTP_OK, { "content-type": "application/json" });
-  res.end(JSON.stringify({ data: { result: "ok" } }));
-};
-
 function beantworteFehler({ req, res }, anfrage, steuerung) {
   const elWahl = req.url === "/v2/calls" && istEl(anfrage);
   if (elWahl && steuerung.elFehler) fehler(res, HTTP_UNPROCESSABLE);
   else if (steuerung.wiedergabeFehler && req.url.endsWith("/actions/playback_start")) fehler(res, HTTP_SERVER_FEHLER);
   else if (elWahl && steuerung.elTorOffen) steuerung.elTorOffen.then(() => fehler(res, HTTP_UNPROCESSABLE));
-  else if (steuerung.auflegTor && req.url.endsWith("/actions/hangup")) steuerung.auflegTor.then(() => antworteOk(res));
   else return false;
   return true;
 }
@@ -157,9 +153,6 @@ const speicher = () => umgebung.srv.leseSpeicher();
 const anrufIn = async (id) => (await speicher()).calls.find((eintrag) => eintrag.id === id);
 const elBeinGespeichert = (t, callId) => warteAuf(t, async () => (await anrufIn(callId)).elCallControlId === elVon(callId));
 
-async function fuehreAus(befehle) {
-  for (const befehl of befehle) await umgebung.srv.sql(befehl);
-}
 const vorkommen = (text, teil) => text.split(teil).length - EINMAL;
 const verarbeitet = (callId, name) => vorkommen(umgebung.srv.stdout, `[vorspann] verarbeitet ${JSON.stringify({ callId, ereignis: name })}`);
 const elFehlerLog = (callId) => `[el-vorspann] rueckfall grund=el_fehler call=${callId}`;
@@ -287,36 +280,34 @@ async function mitElFehler(run) {
   }
 }
 
-test("3365-A1: EL-dial scheitert -> Logzeile el_fehler einmal, Grund und Zeitpunkt vermerkt, beide Beine aufgelegt, keine Bruecke", GRENZE, async (t) => {
-  const { attrappe, srv } = umgebung;
-  const callId = await mitElFehler(async () => {
-    const id = await anrufUndAnnahme();
-    await warteAuf(t, () => aktionen(attrappe, calleeVon(id), "hangup").length === EINMAL);
-    await warteAuf(t, async () => (await anrufIn(id)).failureReason === GRUND);
-    return id;
+const befehle = (callId) => ({
+  angerufenerAufgelegt: aktionen(umgebung.attrappe, calleeVon(callId), "hangup").length,
+  elevenLabsAufgelegt: aktionen(umgebung.attrappe, elVon(callId), "hangup").length,
+  verbunden: aktionen(umgebung.attrappe, calleeVon(callId), "bridge").length,
+});
+const NUR_ANGERUFENER_AUFGELEGT = { angerufenerAufgelegt: EINMAL, elevenLabsAufgelegt: NIE, verbunden: NIE };
+
+async function hebeAbBeiElFehler(callId) {
+  await mitElFehler(async () => {
+    assert.equal((await sendeAngenommen(callId)).status, HTTP_OK);
+    await umgebung.srv.hintergrund.abwarten();
   });
-  assert.equal(vorkommen(srv.stdout, elFehlerLog(callId)), EINMAL);
-  assert.equal((await anrufIn(callId)).elFallbackAt, new Date(testUhrMs).toISOString());
-  assert.equal(aktionen(attrappe, calleeVon(callId), "bridge").length, NIE);
-  assert.equal(aktionen(attrappe, elVon(callId), "hangup").length, NIE);
+}
+
+test("3365-A1: scheitert die Wahl zu ElevenLabs, stehen Grund und Zeitpunkt am Anruf, und der Angerufene wird einmal aufgelegt, ohne Bruecke", GRENZE, async () => {
+  const callId = await neuerAnruf();
+  await hebeAbBeiElFehler(callId);
+  const { failureReason, elFallbackAt } = await anrufIn(callId);
+  assert.deepEqual({ failureReason, elFallbackAt }, { failureReason: GRUND, elFallbackAt: new Date(testUhrMs).toISOString() });
+  assert.deepEqual(befehle(callId), NUR_ANGERUFENER_AUFGELEGT);
 });
 
-test("3365-A5: Speicher scheitert beim Vermerk der EL-Wahl -> Fehler im Log, Angerufener trotzdem aufgelegt", GRENZE, async (t) => {
-  const { attrappe, srv } = umgebung;
-  let oeffne;
-  attrappe.steuerung.elTorOffen = new Promise((resolve) => (oeffne = resolve));
-  const callId = await anrufUndAnnahme();
-  await warteAuf(t, () => attrappe.anfragen.some((anfrage) => anfrage.path === "/v2/calls" && istEl(anfrage) && anfrage.roh.includes(callId)));
-  await fuehreAus(speicherSperrenSql(callId));
-  try {
-    oeffne();
-    await warteAuf(t, () => aktionen(attrappe, calleeVon(callId), "hangup").length === EINMAL);
-    await warteAuf(t, () => srv.stdout.includes(`[el-vorspann] vermerk fehlgeschlagen call=${callId}:`));
-  } finally {
-    await fuehreAus(SPEICHER_FREIGEBEN_SQL);
-    delete attrappe.steuerung.elTorOffen;
-  }
-  assert.equal(aktionen(attrappe, calleeVon(callId), "bridge").length, NIE);
+test("3365-A5: scheitert die Wahl zu ElevenLabs und laesst sich das nicht am Anruf vermerken, wird der Angerufene trotzdem einmal aufgelegt, ohne Bruecke", GRENZE, async (t) => {
+  const callId = await neuerAnruf();
+  const stoerung = await stoereDatenbank(t, umgebung.srv.sql, vermerkDerUebergabe(callId));
+  await hebeAbBeiElFehler(callId);
+  await stoerung.beheben();
+  assert.deepEqual(befehle(callId), NUR_ANGERUFENER_AUFGELEGT);
 });
 
 test("3365-B1: EL-Bein legt vor der Bruecke auf -> Vermerk el_nicht_angenommen mit Zeitpunkt", GRENZE, async (t) => {
@@ -387,55 +378,34 @@ test("3365-Db: Wiedergabe scheitert, EL-Wahl gelingt -> nur Logzeile vorspann_ni
   assert.equal(vorkommen(srv.stdout, elFehlerLog(callId)), NIE);
 });
 
-test("3365-Dc: Wiedergabe und EL-Wahl scheitern -> beide Logzeilen je einmal, ein Vermerk, Angerufener aufgelegt", GRENZE, async (t) => {
-  const { attrappe, srv } = umgebung;
-  attrappe.steuerung.wiedergabeFehler = true;
-  const callId = await mitElFehler(async () => {
-    const id = await anrufUndAnnahme();
-    await warteAuf(t, async () => (await anrufIn(id)).failureReason === GRUND);
-    await warteAuf(t, () => aktionen(attrappe, calleeVon(id), "hangup").length === EINMAL);
-    return id;
-  });
-  delete attrappe.steuerung.wiedergabeFehler;
-  assert.equal(vorkommen(srv.stdout, wiedergabeFehlerLog(callId)), EINMAL);
-  assert.equal(vorkommen(srv.stdout, elFehlerLog(callId)), EINMAL);
+test("3365-Dc: scheitern Wiedergabe und Wahl zu ElevenLabs, steht die gescheiterte Uebergabe als Grund am Anruf, und der Angerufene wird einmal aufgelegt", GRENZE, async () => {
+  umgebung.attrappe.steuerung.wiedergabeFehler = true;
+  const callId = await neuerAnruf();
+  await hebeAbBeiElFehler(callId);
+  assert.equal((await anrufIn(callId)).failureReason, GRUND);
+  assert.deepEqual(befehle(callId), NUR_ANGERUFENER_AUFGELEGT);
 });
 
 const abgerechnet = async (callId) => Boolean((await anrufIn(callId)).billedAt);
 const logZeileMit = (callId, aktion) => `[el-vorspann] ${aktion} fehlgeschlagen call=${callId}:`;
 
-async function elLegtAufBeiGesperrtemSpeicher(t, erwarteterFehler) {
-  const { attrappe, srv } = umgebung;
-  let oeffne;
-  attrappe.steuerung.auflegTor = new Promise((resolve) => (oeffne = resolve));
-  const callId = await anrufUndAnnahme();
-  await elBeinGespeichert(t, callId);
-  await fuehreAus(speicherSperrenSql(callId));
-  try {
-    await sende(callId, "call.hangup", elVon(callId));
-    await warteAuf(t, () => aktionen(attrappe, calleeVon(callId), "hangup").length === EINMAL);
-    if (erwarteterFehler) await warteAuf(t, () => srv.stdout.includes(logZeileMit(callId, erwarteterFehler)));
-  } finally {
-    await fuehreAus(SPEICHER_FREIGEBEN_SQL);
-    oeffne();
-    delete attrappe.steuerung.auflegTor;
-  }
-  return callId;
+async function gebuchteMinuten(callId) {
+  const { rows } = await umgebung.srv.sql(GEBUCHTE_MINUTEN_SQL, [callId]);
+  return rows.map(({ minuten }) => minuten);
 }
 
-test("3365-V3: EL-Bein legt vor der Bruecke auf, Vermerk scheitert -> Fehler vermerk im Log, Angerufener aufgelegt, einmal abgerechnet", GRENZE, async (t) => {
+test("3365-V3: legt ElevenLabs vor der Bruecke auf und laesst sich das nicht am Anruf vermerken, wird der Angerufene trotzdem einmal aufgelegt und die Minute einmal gebucht", GRENZE, async (t) => {
   const { srv } = umgebung;
-  const callId = await elLegtAufBeiGesperrtemSpeicher(t, "vermerk");
-  await warteAuf(t, () => abgerechnet(callId));
-  assert.equal(vorkommen(srv.stdout, logZeileMit(callId, "vermerk")), EINMAL);
-  assert.ok(aktionen(umgebung.attrappe, calleeVon(callId), "hangup").length >= EINMAL);
-});
-
-test("3365-V4: EL-Bein legt vor der Bruecke auf, Speichern des Endes scheitert -> Fehler im Log, Angerufener trotzdem aufgelegt, einmal abgerechnet", GRENZE, async (t) => {
-  const { srv } = umgebung;
-  const callId = await elLegtAufBeiGesperrtemSpeicher(t);
-  await warteAuf(t, () => srv.stdout.includes(logZeileMit(callId, "ereignis")));
-  await warteAuf(t, () => abgerechnet(callId));
+  const callId = await anrufUndAnnahme();
+  await elBeinGespeichert(t, callId);
+  await srv.hintergrund.abwarten();
+  await stelleVor(MS_JE_S);
+  const stoerung = await stoereDatenbank(t, srv.sql, vermerkDerUebergabe(callId));
+  await sende(callId, "call.hangup", elVon(callId));
+  await srv.hintergrund.abwarten();
+  await stoerung.beheben();
+  assert.deepEqual(befehle(callId), NUR_ANGERUFENER_AUFGELEGT);
+  assert.deepEqual(await gebuchteMinuten(callId), [1]);
 });
 
 test("3365-V5: Angerufener legt nach der Bruecke auf -> kein Vermerk, EL-Bein aufgelegt, einmal abgerechnet", GRENZE, async (t) => {

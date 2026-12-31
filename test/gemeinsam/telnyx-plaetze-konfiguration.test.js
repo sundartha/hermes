@@ -2,70 +2,55 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { test } from "node:test";
 
+import { rohwerteStore } from "../../src/konfiguration/rohwerte-store.ts";
+import { umgebungMit } from "../../src/konfiguration/umgebung.ts";
 import { ROOT } from "../helpers.js";
 import { kindUmgebung } from "./kind-umgebung.mjs";
 
-const PLAETZE = "TELNYX_PLAETZE";
-const RESERVE = "TELNYX_PLAETZE_RESERVE";
-const SKRIPT = [
-  'import("./src/config.ts").then(({ config, CONFIG_NAMESPACES, configFatalErrors }) => {',
-  "const store = Object.fromEntries(CONFIG_NAMESPACES.store.map((schluessel) => [schluessel, config.store[schluessel]]));",
-  "process.stdout.write(JSON.stringify({ fehler: configFatalErrors(), plaetze: store.telnyxPlaetze ?? null, reserve: store.telnyxPlaetzeReserve ?? null }));",
-  "});",
-].join("\n");
-
-function konfigurationMit(umgebung) {
-  const env = kindUmgebung({ NODE_ENV: "test", ...umgebung });
-  return JSON.parse(execFileSync(process.execPath, ["--input-type=module", "-e", SKRIPT], { cwd: ROOT, env, encoding: "utf8" }));
+function plaetzeAus(umgebung) {
+  const fehler = [];
+  const { telnyxPlaetze, telnyxPlaetzeReserve } = rohwerteStore(umgebung, umgebungMit(fehler, umgebung));
+  return { fehler, plaetze: telnyxPlaetze, reserve: telnyxPlaetzeReserve };
 }
 
-const GUELTIG = [
-  { name: "ohne Angabe gelten 100 Plaetze und 10 Reserve", umgebung: {}, plaetze: 100, reserve: 10 },
-  { name: "leere Werte gelten als ohne Angabe, 100 Plaetze und 10 Reserve", umgebung: { [PLAETZE]: "", [RESERVE]: "" }, plaetze: 100, reserve: 10 },
-  { name: "TELNYX_PLAETZE=10 und Reserve 2 werden gelesen", umgebung: { [PLAETZE]: "10", [RESERVE]: "2" }, plaetze: 10, reserve: 2 },
-  { name: "TELNYX_PLAETZE=3 und Reserve 1 werden gelesen", umgebung: { [PLAETZE]: "3", [RESERVE]: "1" }, plaetze: 3, reserve: 1 },
-  { name: "genau am Minimum, TELNYX_PLAETZE=1 und Reserve 0, gilt der Wert", umgebung: { [PLAETZE]: "1", [RESERVE]: "0" }, plaetze: 1, reserve: 0 },
-  { name: "TELNYX_PLAETZE=11 ohne Reserve ergibt 11 Plaetze und 10 Reserve", umgebung: { [PLAETZE]: "11" }, plaetze: 11, reserve: 10 },
-];
-
-for (const { name, umgebung, plaetze, reserve } of GUELTIG) {
-  test(`Telnyx-Plaetze in der Konfiguration: ${name}`, () => {
-    const ist = konfigurationMit(umgebung);
-    assert.deepEqual(ist.fehler, []);
-    assert.deepEqual({ plaetze: ist.plaetze, reserve: ist.reserve }, { plaetze, reserve }, `config.store liest ${name}`);
+for (const { fall, umgebung, plaetze, reserve } of [
+  { fall: "ohne Angabe", umgebung: {}, plaetze: 100, reserve: 10 },
+  { fall: "beide leer", umgebung: { TELNYX_PLAETZE: "", TELNYX_PLAETZE_RESERVE: "" }, plaetze: 100, reserve: 10 },
+  { fall: "10 Plätze, Reserve 2", umgebung: { TELNYX_PLAETZE: "10", TELNYX_PLAETZE_RESERVE: "2" }, plaetze: 10, reserve: 2 },
+  { fall: "3 Plätze, Reserve 1", umgebung: { TELNYX_PLAETZE: "3", TELNYX_PLAETZE_RESERVE: "1" }, plaetze: 3, reserve: 1 },
+  { fall: "1 Platz, Reserve 0, das Minimum", umgebung: { TELNYX_PLAETZE: "1", TELNYX_PLAETZE_RESERVE: "0" }, plaetze: 1, reserve: 0 },
+  { fall: "11 Plätze ohne Reserve", umgebung: { TELNYX_PLAETZE: "11" }, plaetze: 11, reserve: 10 },
+]) {
+  test(`Telnyx-Plätze, ${fall}: Hermes rechnet mit ${plaetze} Plätzen und Reserve ${reserve}`, () => {
+    assert.deepEqual(plaetzeAus(umgebung), { fehler: [], plaetze, reserve });
   });
 }
 
-const UNGUELTIG = [
-  { name: "TELNYX_PLAETZE=0 liegt unter dem Minimum 1", umgebung: { [PLAETZE]: "0" }, einstellung: PLAETZE },
-  { name: "TELNYX_PLAETZE=abc ist keine Ganzzahl", umgebung: { [PLAETZE]: "abc" }, einstellung: PLAETZE },
-  { name: "TELNYX_PLAETZE=2.5 ist keine Ganzzahl", umgebung: { [PLAETZE]: "2.5" }, einstellung: PLAETZE },
-  { name: "TELNYX_PLAETZE_RESERVE=-1 liegt unter dem Minimum 0", umgebung: { [RESERVE]: "-1" }, einstellung: RESERVE },
-  { name: "TELNYX_PLAETZE_RESERVE=abc ist keine Ganzzahl", umgebung: { [RESERVE]: "abc" }, einstellung: RESERVE },
-];
-
-for (const { name, umgebung, einstellung } of UNGUELTIG) {
-  test(`Telnyx-Plaetze in der Konfiguration: ${name} und steht mit Namen in der Fehlerliste`, () => {
-    const { fehler } = konfigurationMit(umgebung);
-    assert.ok(
-      fehler.some((meldung) => meldung.startsWith(`${einstellung}=`)),
-      `configFatalErrors() nennt ${einstellung}: ${fehler.join("|")}`,
-    );
+for (const { fall, umgebung, meldung } of [
+  { fall: "0 Plätze", umgebung: { TELNYX_PLAETZE: "0" }, meldung: /^TELNYX_PLAETZE=/ },
+  { fall: "Plätze abc", umgebung: { TELNYX_PLAETZE: "abc" }, meldung: /^TELNYX_PLAETZE=/ },
+  { fall: "2.5 Plätze", umgebung: { TELNYX_PLAETZE: "2.5" }, meldung: /^TELNYX_PLAETZE=/ },
+  { fall: "Reserve -1", umgebung: { TELNYX_PLAETZE_RESERVE: "-1" }, meldung: /^TELNYX_PLAETZE_RESERVE=/ },
+  { fall: "Reserve abc", umgebung: { TELNYX_PLAETZE_RESERVE: "abc" }, meldung: /^TELNYX_PLAETZE_RESERVE=/ },
+  { fall: "10 Plätze, die Standard-Reserve 10 ist nicht kleiner", umgebung: { TELNYX_PLAETZE: "10" }, meldung: /^TELNYX_PLAETZE_RESERVE=10 .*TELNYX_PLAETZE=10/ },
+  { fall: "3 Plätze, Reserve 3", umgebung: { TELNYX_PLAETZE: "3", TELNYX_PLAETZE_RESERVE: "3" }, meldung: /^TELNYX_PLAETZE_RESERVE=3 .*TELNYX_PLAETZE=3/ },
+  { fall: "3 Plätze, Reserve 5", umgebung: { TELNYX_PLAETZE: "3", TELNYX_PLAETZE_RESERVE: "5" }, meldung: /^TELNYX_PLAETZE_RESERVE=5 .*TELNYX_PLAETZE=3/ },
+]) {
+  test(`Telnyx-Plätze, ${fall}: Hermes meldet genau diesen Fehler mit dem Namen der Einstellung`, () => {
+    const { fehler } = plaetzeAus(umgebung);
+    assert.equal(fehler.length, 1, `genau eine Meldung, waren: ${fehler.join(" | ")}`);
+    assert.match(fehler[0], meldung);
   });
 }
 
-const RESERVE_NICHT_DARUNTER = [
-  { name: "TELNYX_PLAETZE=10 ohne Reserve, die Standard-Reserve 10 liegt nicht darunter", umgebung: { [PLAETZE]: "10" } },
-  { name: "TELNYX_PLAETZE=3 und Reserve 3", umgebung: { [PLAETZE]: "3", [RESERVE]: "3" } },
-  { name: "TELNYX_PLAETZE=3 und Reserve 5", umgebung: { [PLAETZE]: "3", [RESERVE]: "5" } },
-];
+const FEHLER_DER_KONFIGURATION = `
+const { configFatalErrors } = await import("./src/config.ts");
+process.stdout.write(JSON.stringify(configFatalErrors()));
+`;
 
-for (const { name, umgebung } of RESERVE_NICHT_DARUNTER) {
-  test(`Telnyx-Plaetze in der Konfiguration: ${name}, dann verweigert Hermes den Start mit Meldung zur Reserve`, () => {
-    const { fehler } = konfigurationMit(umgebung);
-    assert.ok(
-      fehler.some((meldung) => meldung.startsWith(`${RESERVE}=`) && meldung.includes(`${PLAETZE}=`)),
-      `configFatalErrors() nennt ${RESERVE} und ${PLAETZE}: ${fehler.join("|")}`,
-    );
-  });
-}
+test("Telnyx-Plätze: 3 Plätze mit Reserve 5 aus der Umgebung stehen in der Liste der Fehler, die den Start verhindern", () => {
+  const env = kindUmgebung({ NODE_ENV: "test", TELNYX_PLAETZE: "3", TELNYX_PLAETZE_RESERVE: "5" });
+  const ausgabe = execFileSync(process.execPath, ["--input-type=module", "-e", FEHLER_DER_KONFIGURATION], { cwd: ROOT, env, encoding: "utf8" });
+  const genannt = JSON.parse(ausgabe).filter((meldung) => meldung.startsWith("TELNYX_PLAETZE_RESERVE="));
+  assert.equal(genannt.length, 1, `die Fehlerliste nennt die Reserve, war: ${ausgabe}`);
+});

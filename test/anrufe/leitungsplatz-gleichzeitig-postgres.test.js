@@ -3,6 +3,7 @@ import { test } from "node:test";
 
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { sperrAenderungen } from "../gemeinsam/sperr-aenderungen.js";
 import { mitVerbindung } from "../gemeinsam/postgres-datenbank.js";
 import { beinLegtAuf, gespraechVerbinden } from "../gemeinsam/vorspann-fahrzeug.js";
 import { calleeVon, elVon, makeTelnyxSigner, starteAttrappe, vorspannUmgebung } from "./el-bein-attrappe.js";
@@ -12,9 +13,8 @@ const GRENZE = { timeout: 120_000 };
 const HTTP_OK = 200;
 const HTTP_ZU_VIELE = 429;
 const WAHL_PFAD = "/v2/calls";
+const SPRACHAUSGABE_PFAD = "/v1/text-to-speech/";
 const ERNEUT_SPAET_MS = 60_000;
-const NACHFRAGE_MS = 50;
-const RUHE_MS = 2_500;
 const EL_PLAETZE = 4;
 
 const WARTET_AUF_ZEILE_SQL = `SELECT count(*)::int AS anzahl FROM pg_stat_activity
@@ -27,11 +27,6 @@ const BESTAETIGEN_SQL = "DELETE FROM leitung_auflegen WHERE leitung = $1";
 const FREMDER_PLATZ_SQL = `INSERT INTO leitungsplatz (call_id, anbieter, tenant_id, ablauf_um)
   VALUES ($1, 'elevenlabs', $2, now() + interval '1 hour')`;
 const FREMDE_PLAETZE_FREI_SQL = "DELETE FROM leitungsplatz WHERE call_id LIKE 'fremd_%'";
-
-function verstrichen(ms) {
-  const signal = AbortSignal.timeout(ms);
-  return new Promise((weiter) => signal.addEventListener("abort", weiter, { once: true }));
-}
 
 async function mitHermes(t, lauf) {
   const attrappe = await starteAttrappe();
@@ -46,12 +41,8 @@ async function mitHermes(t, lauf) {
     const anrufer = neueAnrufe();
     const hermes = { localUrl: srv.localUrl, sql, warteBis };
     const zaehle = async (frage) => (await sql(frage)).rows[0].anzahl;
-    const bis = async (bedingung) => {
-      while (!(await bedingung())) {
-        t.signal.throwIfAborted();
-        await verstrichen(NACHFRAGE_MS);
-      }
-    };
+    const sperren = await sperrAenderungen(t, db.adresse);
+    const bis = (bedingung) => warteBis(t, bedingung, [sperren, attrappe.ereignisse]);
     const rufeAn = async () => {
       const antwort = await anrufer.rufeAn(srv);
       return { ...(await antwort.json()), status: antwort.status };
@@ -72,7 +63,7 @@ async function mitHermes(t, lauf) {
         await arbeit(verbindung, () => verbindung.query("COMMIT"));
       });
     const waehltFuer = (callId) => attrappe.waehlbefehle.includes(`vorspann-${callId}`);
-    await lauf({ hermes, sql, zaehle, bis, rufeAn, nimmtAn, brichAb, inAndererTransaktion, waehltFuer, attrappe });
+    await lauf({ srv, hermes, sql, zaehle, bis, rufeAn, nimmtAn, brichAb, inAndererTransaktion, waehltFuer, attrappe });
   });
 }
 
@@ -105,11 +96,12 @@ test("9012: bestaetigt Telnyx beide Leitungen eines abgebrochenen Anrufs gleichz
 
 test("9012: bricht der Kunde einen wartenden Anruf ab, waehrend dieser gerade eine Leitung bekommt, wird er nicht gewaehlt, und der Kunde kann wieder zwei Anrufe fuehren", GRENZE, async (t) => {
   if (!postgresVorhanden()) return t.skip("kein Postgres");
-  await mitHermes(t, async ({ sql, zaehle, bis, nimmtAn, brichAb, inAndererTransaktion, waehltFuer }) => {
+  await mitHermes(t, async ({ srv, sql, zaehle, bis, rufeAn, nimmtAn, brichAb, inAndererTransaktion, waehltFuer, attrappe }) => {
     for (let index = 0; index < EL_PLAETZE; index += 1) await sql(FREMDER_PLATZ_SQL, [`fremd_${index}`, `t_fremd_${index}`]);
     const callId = await nimmtAn("der Anruf wird angenommen und wartet");
     assert.equal(waehltFuer(callId), false, "Vorbedingung: ohne freie Leitung wird nicht gewaehlt");
 
+    const ansage = attrappe.halteZurueck((pfad) => pfad.startsWith(SPRACHAUSGABE_PFAD));
     let abbruch;
     await inAndererTransaktion(async (sperre, gibFrei) => {
       await sperre.query(PLATZSPERRE_SQL);
@@ -123,9 +115,11 @@ test("9012: bricht der Kunde einen wartenden Anruf ab, waehrend dieser gerade ei
       await gibFrei();
     });
     assert.equal((await abbruch).status, "cancelled");
-    await verstrichen(RUHE_MS);
+    ansage.gibFrei();
+    const neue = [await rufeAn(), await rufeAn()];
+    await bis(() => neue.every((anruf) => anruf.status !== HTTP_OK || waehltFuer(anruf.callId)));
+    await srv.stop();
     assert.equal(waehltFuer(callId), false, "der abgebrochene Anruf wird nicht gewaehlt");
-    await nimmtAn("der abgebrochene Anruf haelt keinen Platz, erster neuer Anruf");
-    await nimmtAn("der abgebrochene Anruf haelt keinen Platz, zweiter neuer Anruf");
+    assert.deepEqual(neue.map((anruf) => anruf.status), [HTTP_OK, HTTP_OK], "der abgebrochene Anruf haelt keinen Platz, zwei neue Anrufe gehen hinaus");
   });
 });

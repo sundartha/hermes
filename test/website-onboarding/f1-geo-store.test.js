@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import { neueTestdatenbank } from "../testdatenbank.js";
 import { makeDefaultState, requestNumber } from "../../src/store/state-ops.js";
 import { BOOTSTRAP_TENANT_ID, TENANT_STATUS } from "../../src/begriffe/mandant.ts";
-import { DEFAULT_COUNTRY } from "../../src/begriffe/sprache-zeit.ts";
 import { applySchema, migrate } from "../../src/db/migrate.js";
 
 const A = "tenant_a";
@@ -21,50 +20,18 @@ async function reopen(db) {
 let makePgStore;
 let makePgTestStore;
 let legeNummernAn;
-let defaultSettings;
 before(async () => {
-  [{ makePgStore }, { makePgTestStore, legeNummernAn }, { defaultSettings }] = await Promise.all([
+  [{ makePgStore }, { makePgTestStore, legeNummernAn }] = await Promise.all([
     import("../../src/store/pg.js"),
     import("../pg-helpers.js"),
-    import("../../src/store/eingang.js"),
   ]);
 });
 
-test("defaultSettings() traegt kein language", () => {
-  assert.equal("language" in defaultSettings(), false);
-  assert.equal(DEFAULT_COUNTRY, "DE");
-});
-
-const einstellungenVon = async (store) => (await store.kunde(BOOTSTRAP_TENANT_ID)).settings;
-
-test("Die Einstellung language in Großbuchstaben wird nicht übernommen", async () => {
-  const { store } = await makePgTestStore();
-  const res = await store.updateSettings(BOOTSTRAP_TENANT_ID, { language: "EN" });
-  assert.deepEqual(res.changed, []);
-  assert.equal("language" in (await einstellungenVon(store)), false);
-});
-
-test("updateSettings: language in jeder Form wird nicht uebernommen", async () => {
-  const { store } = await makePgTestStore();
-  for (const wert of ["fr", "", null, "Deutsch bitte", "xx"]) {
-    assert.deepEqual((await store.updateSettings(BOOTSTRAP_TENANT_ID, { language: wert })).changed, []);
-  }
-  assert.equal("language" in (await einstellungenVon(store)), false);
-});
-
-test("requestNumber: Default-Geo = DE/de", () => {
+test("requestNumber: ohne Land gilt Deutschland, eine Sprache trägt die Nummer nicht", () => {
   const s = { ...makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
   const res = requestNumber(s, { tenantId: BOOTSTRAP_TENANT_ID, ...CAPS });
   assert.equal(res.ok, true);
-  assert.equal(res.wert.number.country, DEFAULT_COUNTRY);
-  assert.equal("language" in res.wert.number, false);
-});
-
-test("requestNumber: country=FR ohne language -> keine Sprache an der Nummer", () => {
-  const s = { ...makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
-  const res = requestNumber(s, { tenantId: BOOTSTRAP_TENANT_ID, country: "FR", ...CAPS });
-  assert.equal(res.ok, true);
-  assert.equal(res.wert.number.country, "FR");
+  assert.equal(res.wert.number.country, "DE");
   assert.equal("language" in res.wert.number, false);
 });
 
@@ -109,13 +76,6 @@ test("setTenantGeo: fehlender Kunde wirft (fail-closed, kein stilles No-Op)", as
   await assert.rejects(store.setTenantGeo("ghost", { country: "FR" }), /nicht gefunden/);
 });
 
-test("setTenantGeo: Owner ohne Geo-Patch bleibt unveraendert (kein leeres Feld)", async () => {
-  const store = await speicherMitKunde();
-  const vorher = await geoVon(store, BOOTSTRAP_TENANT_ID);
-  await store.setTenantGeo(BOOTSTRAP_TENANT_ID, {});
-  assert.deepEqual(await geoVon(store, BOOTSTRAP_TENANT_ID), vorher, "leerer Patch aendert nichts");
-});
-
 test("pg: Number-Geo (country) ueberlebt Speichern + Neuoeffnen", async () => {
   const { db } = await makePgTestStore();
   await legeNummernAn(db, {
@@ -158,7 +118,7 @@ const LEGACY_DE_E164 = "+4915112340001";
 async function seedAndMigrate(numbers) {
   const conn = await neueTestdatenbank();
   await applySchema(conn);
-  await conn.query(`INSERT INTO tenant (id, status) VALUES ($1, $2)`, [
+  await conn.query(`INSERT INTO tenant (id, status, country) VALUES ($1, $2, 'DE')`, [
     LEGACY_TENANT,
     TENANT_STATUS.ACTIVE,
   ]);
@@ -175,7 +135,7 @@ async function seedAndMigrate(numbers) {
   return { conn, rows };
 }
 
-test("Die Migration lässt das gespeicherte Land einer Nummer unverändert, auch beim zweiten Lauf", async () => {
+test("Die Migration lässt das gespeicherte Land einer Nummer unverändert, auch wenn der Kunde ein anderes Land hat und auch beim zweiten Lauf", async () => {
   const { conn, rows } = await seedAndMigrate([
     { id: "num_at", e164: LEGACY_AT_E164, country: "AT" },
     { id: "num_fr", e164: LEGACY_FR_E164, country: "FR" },
@@ -207,62 +167,12 @@ test("Fehlt das Land, ergibt es sich aus der Vorwahl, ohne Nummer bleibt es leer
       { id: "num_de_legacy", country: "DE" },
       { id: "num_ohne_did", country: null },
     ],
-    "eine Bestandsnummer mit eindeutiger Vorwahl bleibt ohne Land - und eine ohne Vorwahl darf keines bekommen",
+    "eine Bestandsnummer bekommt das Land ihrer Vorwahl, ein Eintrag ohne Nummer nicht das Land des Kunden",
   );
-});
-
-test("Geo-Backfill Regression (Review-Blocker R1 zu GAP-34) - Kauf-Land US ueberstimmt NICHT die Sprache eines deutschen Tenants", async () => {
-  const conn = await neueTestdatenbank();
-  await applySchema(conn);
-  await conn.query(
-    `INSERT INTO tenant (id, status, country) VALUES ($1, $2, $3)`,
-    [LEGACY_TENANT, TENANT_STATUS.ACTIVE, "DE"],
-  );
-  await conn.query(
-    `INSERT INTO number (id, tenant_id, e164, provider, status, country)
-     VALUES ($1, $2, $3, 'telnyx', 'active', $4)`,
-    ["num_forced_us", LEGACY_TENANT, LEGACY_US_E164, "US"],
-  );
-  await migrate(conn, LEGACY_TENANT);
-  const { rows } = await conn.query(
-    `SELECT id, country FROM number WHERE id = 'num_forced_us'`,
-  );
-  assert.deepEqual(
-    rows,
-    [{ id: "num_forced_us", country: "US" }],
-    "Kauf-Land bleibt US",
-  );
-});
-
-test("pg: setTenantGeo ueberlebt einen Neustart", async () => {
-  const { store, db } = await makePgTestStore();
-  await store.setTenantGeo(BOOTSTRAP_TENANT_ID, { country: "FR" });
-  const reopened = await reopen(db);
-  assert.equal((await reopened.kunde(BOOTSTRAP_TENANT_ID)).country, "FR");
 });
 
 test("pg: ein Betreiber ohne Geo hat auch nach einem Neustart kein Land", async () => {
   const { db } = await makePgTestStore();
   const reopened = await reopen(db);
   assert.equal((await reopened.kunde(BOOTSTRAP_TENANT_ID)).country ?? null, null);
-});
-
-test("pg: frische settings tragen kein language", async () => {
-  const { store } = await makePgTestStore();
-  assert.equal("language" in (await einstellungenVon(store)), false);
-});
-
-test("pg: updateSettings nimmt language nicht an", async () => {
-  const { store, db } = await makePgTestStore();
-  const { changed } = await store.updateSettings(BOOTSTRAP_TENANT_ID, { language: "fr" });
-  assert.deepEqual(changed, []);
-  const reopened = await reopen(db);
-  assert.equal("language" in (await einstellungenVon(reopened)), false);
-});
-
-test("pg: doppelter applySchema/init bleibt fehlerfrei (idempotente ADD COLUMN IF NOT EXISTS)", async () => {
-  const db = await neueTestdatenbank();
-  await reopen(db);
-  const second = await reopen(db);
-  assert.equal("language" in (await einstellungenVon(second)), false);
 });

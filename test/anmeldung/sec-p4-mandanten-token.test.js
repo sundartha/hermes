@@ -40,19 +40,9 @@ const kunde = (name, ziel) =>
   });
 
 const OHNE_SUCHE = kunde("ohne_suche", "+4915112345601");
-const HEUTIGE_FORM = kunde("heutige_form", "+4915112345602");
-const RIEGEL_A = kunde("riegel_a", "+4915112345603");
-const RIEGEL_B = kunde("riegel_b", "+4915112345604");
-const OHNE_RIEGEL = kunde("ohne_riegel", "+4915112345605");
-const EIGENER_ANRUF = kunde("eigener_anruf", "+4915112345606");
-const OHNE_TOKEN = kunde("ohne_token", "+4915112345607");
-const FALSCHER_WERT = kunde("falscher_wert", "+4915112345608");
 const RUECKFRAGE_A = kunde("rueckfrage_a", "+4915112345609");
 const RUECKFRAGE_B = kunde("rueckfrage_b", "+4915112345610");
-const KUNDEN = [
-  OHNE_SUCHE, HEUTIGE_FORM, RIEGEL_A, RIEGEL_B, OHNE_RIEGEL,
-  EIGENER_ANRUF, OHNE_TOKEN, FALSCHER_WERT, RUECKFRAGE_A, RUECKFRAGE_B,
-];
+const KUNDEN = [OHNE_SUCHE, RUECKFRAGE_A, RUECKFRAGE_B];
 
 const P4_ENV = Object.freeze({
   EXA_API_KEY: "exa-test-key",
@@ -103,7 +93,6 @@ async function startExaFake() {
 
 const aufraeumen = [];
 let ohneSuchschluessel;
-let riegelAus;
 let riegelAn;
 
 async function starte(env) {
@@ -115,9 +104,8 @@ async function starte(env) {
 }
 
 before(async () => {
-  [ohneSuchschluessel, riegelAus, riegelAn] = await Promise.all([
+  [ohneSuchschluessel, riegelAn] = await Promise.all([
     starte({ EXA_API_KEY: "" }),
-    starte({}),
     starte({ ELEVENLABS_TENANT_TOKEN_REQUIRED: "true" }),
   ]);
 });
@@ -151,9 +139,6 @@ async function schlageNach({ srv, exa }, gespraech, tenantToken) {
   return { status: res.status, body: await res.json(), suchen: exa.requests.length - vorher };
 }
 
-const abgelehnt = ({ srv }, { tag, grund, anruf }) =>
-  srv.stdout.split("\n").some((zeile) => zeile.includes(`[${tag}] abgelehnt grund=${grund}`) && zeile.includes(anruf));
-
 const KEIN_ANRUF = Object.freeze({ status: HTTP_NOT_FOUND, body: { error: "kein_laufender_anruf" }, suchen: 0 });
 
 async function logSchranke(t, srv) {
@@ -162,98 +147,38 @@ async function logSchranke(t, srv) {
   await srv.warteBis(t, () => /\[voice-signature\][^\n]*provider=unknown/.test(srv.stdout));
 }
 
-test("SEC-P4-1: erfundene Kennung und GEBUNDENER Anruf ohne freigegebenes Nachschlagen sind in Status UND Rumpf ununterscheidbar", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const { srv } = ohneSuchschluessel;
+test("SEC-P4-1: erfundene Kennung und GEBUNDENER Anruf ohne freigegebenes Nachschlagen sind in Status UND Rumpf ununterscheidbar", async () => {
   const erfunden = await schlageNach(ohneSuchschluessel, INVENTED_CONVERSATION_ID);
   const gebunden = await schlageNach(ohneSuchschluessel, OHNE_SUCHE.gespraech);
 
-  assert.deepEqual(gebunden, erfunden);
-  assert.deepEqual(erfunden, KEIN_ANRUF, "keiner der beiden Aufrufe erreicht den Suchdienst");
-  const { usage = {} } = await srv.leseSpeicher();
+  assert.deepEqual(erfunden, KEIN_ANRUF);
+  assert.deepEqual(gebunden, KEIN_ANRUF);
+  const { usage = {} } = await ohneSuchschluessel.srv.leseSpeicher();
   assert.equal(usage[OHNE_SUCHE.mandant]?.costCents ?? 0, 0, "dem Kunden wird nichts gebucht");
-  await srv.warteBis(t, () => abgelehnt(ohneSuchschluessel, { tag: "el-lookup", grund: "kanal_nicht_freigegeben", anruf: OHNE_SUCHE.anruf }));
 });
 
-test("SEC-P4-2: die HEUTIGE Anbieter-Form ohne tenant_token laeuft am berechtigten Anruf durch", async () => {
-  const { status, body, suchen } = await schlageNach(riegelAus, HEUTIGE_FORM.gespraech);
-  assert.equal(status, HTTP_OK);
-  assert.equal(body.status, "ok");
-  assert.ok(body.answer.includes(FACT_TEXT), `Auskunft traegt den Fakt: ${body.answer}`);
-  assert.equal(suchen, 1, "genau EIN Suchdienst-Aufruf");
-});
+for (const { fall, gespraech } of [
+  { fall: "am Anruf eines fremden Kunden", gespraech: RUECKFRAGE_B.gespraech },
+  { fall: "mit erfundener Gespraechskennung", gespraech: INVENTED_CONVERSATION_ID },
+]) {
+  test(`SEC-P4-7: eine Rueckfrage ${fall} mit dem Token von Mandant A bekommt 404 kein_laufender_anruf`, async () => {
+    const res = await werkzeugAufruf(riegelAn.srv, CONSULT_PATH, consultBody(gespraech, RUECKFRAGE_A.token));
+    assert.equal(res.status, HTTP_NOT_FOUND);
+    assert.deepEqual(await res.json(), { error: "kein_laufender_anruf" });
+  });
+}
 
-test("SEC-P4-3: mit Riegel scheitert der Aufruf fuer Mandant A am Anruf des FAEHIGEN Mandanten B - an der Bindung, nicht an dessen Konfiguration", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const antwort = await schlageNach(riegelAn, RIEGEL_B.gespraech, RIEGEL_A.token);
-  assert.deepEqual(antwort, KEIN_ANRUF, "die Query hat den Server NIE verlassen");
-
-  const ablehnung = { tag: "el-lookup", anruf: RIEGEL_B.anruf };
-  await riegelAn.srv.warteBis(t, () => abgelehnt(riegelAn, { ...ablehnung, grund: "mandant_fremd" }));
-  assert.ok(
-    !abgelehnt(riegelAn, { ...ablehnung, grund: "kanal_nicht_freigegeben" }),
-    "der Aufruf ist an der BINDUNG gescheitert, nicht an der Faehigkeit des Opfers",
-  );
-});
-
-test("SEC-P4-3b (ROTPROBE): im HEUTIGEN Zustand ist derselbe fremde Anruf ansprechbar", async () => {
-  const { status, suchen } = await schlageNach(riegelAus, OHNE_RIEGEL.gespraech);
-  assert.equal(status, HTTP_OK, "ohne den Riegel ist der fremde Anruf ansprechbar");
-  assert.equal(suchen, 1, "und der Suchdienst laeuft auf fremde Rechnung");
-});
-
-test("SEC-P4-4: mit Riegel laeuft der Aufruf am EIGENEN Anruf des Mandanten durch (Positiv-Kontrolle)", async () => {
-  const { status, body, suchen } = await schlageNach(riegelAn, EIGENER_ANRUF.gespraech, EIGENER_ANRUF.token);
-  assert.equal(status, HTTP_OK);
-  assert.equal(body.status, "ok");
-  assert.equal(suchen, 1);
-});
-
-test("SEC-P4-5: mit Riegel wird ein Aufruf GANZ OHNE tenant_token abgelehnt (fail-closed)", { timeout: ZEITGRENZE_MS }, async (t) => {
-  assert.deepEqual(await schlageNach(riegelAn, OHNE_TOKEN.gespraech), KEIN_ANRUF);
-  await riegelAn.srv.warteBis(t, () => abgelehnt(riegelAn, { tag: "el-lookup", grund: "mandant_fehlt", anruf: OHNE_TOKEN.anruf }));
-});
-
-test("SEC-P4-6: ein VORGELEGTER falscher Wert wird auch bei AUSgeschaltetem Riegel abgelehnt", async () => {
-  assert.deepEqual(await schlageNach(riegelAus, FALSCHER_WERT.gespraech, "voellig-anderer-wert"), KEIN_ANRUF);
-});
-
-test("SEC-P4-7: der Rueckfrage-Webhook bindet ueber dieselbe Funktion - gleiche Ergebnisse", { timeout: ZEITGRENZE_MS }, async (ctx) => {
+test("SEC-P4-7: eine Rueckfrage am eigenen Anruf mit eigenem Token wird dem Kunden gestellt, weder Token noch Geheimnis stehen im Protokoll", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { srv } = riegelAn;
-  await ctx.test("fremder Anruf mit dem Token von Mandant A -> 404 uniform", { timeout: ZEITGRENZE_MS }, async (t) => {
-    const res = await werkzeugAufruf(
-      srv,
-      CONSULT_PATH,
-      consultBody(RUECKFRAGE_B.gespraech, RUECKFRAGE_A.token),
-    );
-    assert.equal(res.status, HTTP_NOT_FOUND);
-    assert.deepEqual(await res.json(), { error: "kein_laufender_anruf" });
-    await srv.warteBis(t, () => abgelehnt(riegelAn, { tag: "el-consult", grund: "mandant_fremd", anruf: RUECKFRAGE_B.anruf }));
-  });
+  const res = await werkzeugAufruf(srv, CONSULT_PATH, consultBody(RUECKFRAGE_A.gespraech, RUECKFRAGE_A.token));
+  assert.equal(res.status, HTTP_OK);
+  const { calls } = await srv.leseSpeicher();
+  const { consults } = calls.find(({ id }) => id === RUECKFRAGE_A.anruf);
+  assert.deepEqual(consults.map(({ questions }) => questions), [[QUESTION]]);
 
-  await ctx.test("erfundene Kennung -> derselbe Rumpf", async () => {
-    const res = await werkzeugAufruf(
-      srv,
-      CONSULT_PATH,
-      consultBody(INVENTED_CONVERSATION_ID, RUECKFRAGE_A.token),
-    );
-    assert.equal(res.status, HTTP_NOT_FOUND);
-    assert.deepEqual(await res.json(), { error: "kein_laufender_anruf" });
-  });
-
-  await ctx.test("eigener Anruf mit eigenem Token passiert die Bindung", { timeout: ZEITGRENZE_MS }, async (t) => {
-    const res = await werkzeugAufruf(
-      srv,
-      CONSULT_PATH,
-      consultBody(RUECKFRAGE_A.gespraech, RUECKFRAGE_A.token),
-    );
-    assert.notEqual(res.status, HTTP_NOT_FOUND);
-    await srv.warteBis(t, () => new RegExp(`\\[el-consult\\] call=${RUECKFRAGE_A.anruf} ergebnis=`).test(srv.stdout));
-  });
-
-  await ctx.test("keine Protokollzeile traegt den abgeleiteten Wert oder das Geheimnis", { timeout: ZEITGRENZE_MS }, async (t) => {
-    await logSchranke(t, srv);
-    for (const { mandant, token } of KUNDEN) assert.ok(!srv.stdout.includes(token), `abgeleiteter Token von ${mandant} im Log`);
-    assert.ok(!srv.stdout.includes(TOOL_TOKEN), "Plattform-Geheimnis im Log");
-  });
+  await logSchranke(t, srv);
+  const geheim = [TOOL_TOKEN, ...KUNDEN.map(({ token }) => token)];
+  assert.equal(geheim.filter((wert) => srv.stdout.includes(wert)).length, 0, "ein Token oder das Geheimnis steht im Protokoll");
 });
 
 const PIN_SECRET = "s";

@@ -28,16 +28,11 @@ test("Datenbank lehnt einen neuen Anruf mit unbekanntem Zustand ab", async () =>
   assert.deepEqual(rows, []);
 });
 
-test("Datenbank nimmt jeden der vier gueltigen Zustaende an", async () => {
-  for (const status of ["active", "completed", "failed", "cancelled"]) {
+for (const status of ["active", "completed", "failed", "cancelled"])
+  test(`Ein Anruf mit dem Zustand ${status} laesst sich speichern und unveraendert lesen`, async () => {
     await anlegen(`z_ok_${status}`, status);
-  }
-  const { rows } = await db.query("SELECT status FROM call WHERE id LIKE 'z_ok_%' ORDER BY status");
-  assert.deepEqual(
-    rows.map((zeile) => zeile.status),
-    ["active", "cancelled", "completed", "failed"],
-  );
-});
+    assert.equal((await store.leseCallUngebunden(`z_ok_${status}`)).status, status);
+  });
 
 test("Datenbank lehnt die Aenderung eines Anrufs auf einen unbekannten Zustand ab und laesst den Zustand stehen", async () => {
   await anlegen("z_update", "active");

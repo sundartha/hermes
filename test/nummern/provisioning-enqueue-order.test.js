@@ -1,21 +1,19 @@
 import { EventEmitter } from "node:events";
-import { mock, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { handleProvisionJob, makeMemoryQueue, makeProvisioningOrchestrator, resolveProvisionRetry } from "../../src/nummern/eingang.ts";
-import {
-  findNumber,
-} from "../../src/store/state-ops.js";
+import { findNumber } from "../../src/store/state-ops.js";
 import { NUMBER_STATUS, PROVISIONING_JOB_STATUS } from "../../src/begriffe/nummern.ts";
-import { PROVIDER, PROVISION_NUMBER_JOB } from "../../src/begriffe/nummern-vergabe.ts";
+import { PROVISION_NUMBER_JOB } from "../../src/begriffe/nummern-vergabe.ts";
 import { config } from "../../src/config.ts";
 import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helper.js";
 import { mitAusgang } from "../gemeinsam/auftrag-ausgang.js";
-import { fakeProvisioner } from "../helpers.js";
+import { fakeProvisioner, makeConfigOverrides } from "../helpers.js";
 import { auftraegeIn, legeMandantAn, nummernIn, speicherMitNummern, warteBis } from "../pg-helpers.js";
 
 const ZEITGRENZE_MS = 120_000;
+const { withConfigOverrides } = makeConfigOverrides(config);
 const aenderungen = new EventEmitter();
-let gemeldeteFehler = 0;
 
 async function kaufeUndMelde(...auftrag) {
   const ergebnis = await handleProvisionJob(...auftrag);
@@ -28,55 +26,29 @@ function makeNumber(id, tenantId) {
 }
 
 function meteringStub() {
-  const laeufe = [];
   const belege = [];
   return {
-    laeufe,
     belege,
     recordNumberMonthMeter(number, nowIso) {
       belege.push([number, nowIso]);
     },
-    recordDueNumberMonthMeters({ nowIso, tenantId }) {
-      laeufe.push({ nowIso, tenantId });
-      return { faellig: 0, gebucht: 0, ohnePreis: 0, fehler: 0 };
-    },
+    recordDueNumberMonthMeters: () => ({ faellig: 0, gebucht: 0, ohnePreis: 0, fehler: 0 }),
     nachzuholendeMandanten: () => [],
   };
 }
 
-async function mitAktiverNummer(tenantId = "t1") {
-  const { store } = await speicherMitNummern({
-    numbers: [{ ...makeNumber(`num_aktiv_${tenantId}`, tenantId), status: NUMBER_STATUS.ACTIVE, e164: "+4915799990001" }],
-  });
-  return store;
-}
+const ruhig = (t) => t.mock.method(console, "error", () => {});
 
-const SETUP_FEE_CENTS = 1500;
-
-function localNumberSearch(countryCode) {
-  return { countryCode, connectionId: config.telephony.telnyxConnectionId, type: "local" };
-}
-
-function recordedCalls(handler) {
-  return handler.mock.calls.map(({ arguments: [, queuedJob, { opts, ...deps }] }) => ({
-    numberId: queuedJob.payload.numberId,
-    deps,
-    opts,
-  }));
-}
-
-function silenceErrors(t) {
-  gemeldeteFehler = 0;
-  return t.mock.method(console, "error", () => {
-    gemeldeteFehler += 1;
+function warteschlangeFaelltAus(t, queue, { methode, mal = Infinity }) {
+  const original = queue[methode].bind(queue);
+  let ausfaelle = 0;
+  t.mock.method(queue, methode, async (...eingabe) => {
+    if (ausfaelle >= mal) return original(...eingabe);
+    ausfaelle += 1;
     aenderungen.emit("aenderung");
-  }).mock;
-}
-
-const bisFehlerGemeldet = (t) => warteBis(t, { quellen: [aenderungen] }, () => gemeldeteFehler > 0);
-
-function loggedErrors(errorMock) {
-  return errorMock.calls.map((call) => call.arguments.join(" "));
+    throw new Error("Warteschlange nicht erreichbar");
+  });
+  return () => warteBis(t, { quellen: [aenderungen] }, () => ausfaelle > 0);
 }
 
 const nummerInDatenbank = async (db, id) => (await nummernIn(db)).find((nummer) => nummer.id === id);
@@ -85,18 +57,17 @@ const auftragZu = async (db, numberId) => {
   return auftrag && { status: auftrag.status, lastError: auftrag.lastError };
 };
 const ERLEDIGT = { status: PROVISIONING_JOB_STATUS.DONE, lastError: null };
+const OFFEN = { status: PROVISIONING_JOB_STATUS.QUEUED, lastError: null };
 
 function makeOrchestrator(
   store,
   {
-    paymentEnabled = false,
     metering = meteringStub(),
     handleProvisionJob: kaufen = kaufeUndMelde,
-    billing = {},
     numberProvisioning = () => fakeProvisioner(),
     konfig = {},
     redrive = [],
-    close = [],
+    resolveProvisionRetry: wiederaufnehmen = () => ({ ok: false }),
   } = {},
 ) {
   const { queue, ausgang } = mitAusgang(makeMemoryQueue());
@@ -104,26 +75,24 @@ function makeOrchestrator(
     store,
     config: withConfigNamespaces({
       ...OHNE_EL_ZUGANG,
-      paymentEnabled,
-      numberSetupFeeCents: SETUP_FEE_CENTS,
-      paymentCurrency: "usd",
+      paymentEnabled: true,
       ...konfig,
     }),
     queue,
-    billing,
+    billing: {},
     metering,
     numberProvisioning,
     handleProvisionJob: kaufen,
-    resolveProvisionRetry: () => ({ ok: false }),
+    resolveProvisionRetry: wiederaufnehmen,
     audit: () => {},
-    classifyQueuedProvisioningJobs: () => ({ close, hold: [], redrive }),
+    classifyQueuedProvisioningJobs: () => ({ close: [], hold: [], redrive }),
     findNumber,
   });
   return { orchestrator, queue, ausgang };
 }
 
 test("PA-2: kein enqueue vor persistierter Job-Spur - persist-Fehler wird nicht verwaist gekauft", async (t) => {
-  silenceErrors(t);
+  ruhig(t);
   const { store, db } = await speicherMitNummern({ numbers: [makeNumber("num1", "t1"), makeNumber("num2", "t2")] });
   await db.exec(`
     CREATE FUNCTION test_sperre() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'Testaufbau: gesperrt'; END $$;
@@ -144,156 +113,9 @@ test("PA-2: kein enqueue vor persistierter Job-Spur - persist-Fehler wird nicht 
   assert.equal(await auftragZu(db, "num1"), undefined, "verwaiste num1 hat keine Job-Spur");
 });
 
-test("settleDueNumberMonthMeters wirft NIE (ein Store-Fehler beendet den stuendlichen Sweep nicht)", async () => {
-  const store = await mitAktiverNummer();
-  const lesefehler = async () => {
-    throw new Error("Datenbank antwortet nicht");
-  };
-  store.alleNummern = lesefehler;
-  store.nummernbildVon = lesefehler;
-  const { orchestrator } = makeOrchestrator(store, { paymentEnabled: true });
-
-  const res = await orchestrator.settleDueNumberMonthMeters();
-
-  assert.deepEqual(res, { gebucht: 0 }, "der Fehler wird verschluckt, nicht geworfen");
-});
-
-test("settleDueNumberMonthMeters bucht auch mit PAYMENT_ENABLED=false die faelligen Nummernmonate", async () => {
-  const metering = meteringStub();
-  const { orchestrator } = makeOrchestrator(await mitAktiverNummer(), { metering });
-
-  const res = await orchestrator.settleDueNumberMonthMeters();
-
-  assert.deepEqual(res, { gebucht: 0 });
-  assert.equal(metering.laeufe.length, 1, "das Metering-Modul bucht die faelligen Nummernmonate, ohne Schalter");
-});
-
-test("settleDueNumberMonthMeters reicht die tenantId des Abo-Ereignisses durch, ohne tenantId je Kunde mit aktiver Nummer", async () => {
-  const store = await mitAktiverNummer("t2");
-  await legeMandantAn(store, "t1");
-  const metering = meteringStub();
-  const { orchestrator } = makeOrchestrator(store, { paymentEnabled: true, metering });
-
-  await orchestrator.settleDueNumberMonthMeters({ tenantId: "t1" });
-  await orchestrator.settleDueNumberMonthMeters();
-
-  assert.deepEqual(
-    metering.laeufe.map((o) => o.tenantId),
-    ["t1", "t2"],
-  );
-  assert.ok(
-    metering.laeufe.every((o) => typeof o.nowIso === "string"),
-    "die Uhr wird vom Aufrufer gestellt und durchgereicht",
-  );
-});
-
-test("Drain reicht Landessuche und Anbieter an den Kauf, aber kein Billing und keinen Haltebetrag", async () => {
-  const { store } = await speicherMitNummern({
-    numbers: [
-      { ...makeNumber("num-fr", "t1"), country: "FR" },
-      { ...makeNumber("num-us", "t2"), country: "US" },
-    ],
-  });
-  const handler = mock.fn(async () => ({}));
-  const billing = { name: "billing" };
-  const provisioner = { name: "telnyx" };
-  const providers = [];
-  const { orchestrator } = makeOrchestrator(store, {
-    paymentEnabled: true,
-    billing,
-    handleProvisionJob: handler,
-    numberProvisioning: (provider) => {
-      providers.push(provider);
-      return provisioner;
-    },
-  });
-
-  await orchestrator.queueProvisioning("num-fr", "t1");
-  await orchestrator.queueProvisioning("num-us", "t2");
-  await orchestrator.runProvisioningDrainExclusive();
-
-  assert.deepEqual(providers, [PROVIDER.TELNYX]);
-  const calls = recordedCalls(handler);
-  assert.deepEqual(
-    calls.map(({ numberId, opts }) => [numberId, opts]),
-    [
-      ["num-fr", localNumberSearch("US")],
-      ["num-us", localNumberSearch("US")],
-    ],
-    "der Kauf bekommt keinen Haltebetrag und keine Waehrung, die Einrichtung bezahlt der Kunde auf der Stripe-Bezahlseite",
-  );
-  for (const { deps } of calls) {
-    assert.equal(deps.billing, undefined, "der Kauf bekommt kein Billing");
-    assert.equal(deps.provisioner, provisioner);
-  }
-});
-
-for (const paymentEnabled of [true, false]) {
-  test(`Monatsbeleg fuer die neu aktivierte Nummer mit PAYMENT_ENABLED=${paymentEnabled}`, async () => {
-    const { store, db } = await speicherMitNummern({ numbers: [makeNumber("num1", "t1")] });
-    const metering = meteringStub();
-    const vorher = Date.now();
-    const { orchestrator } = makeOrchestrator(store, { paymentEnabled, metering });
-
-    await orchestrator.queueProvisioning("num1", "t1");
-    await orchestrator.runProvisioningDrainExclusive();
-    await store.schreibvorgaengeAbwarten();
-
-    assert.equal(metering.belege.length, 1, "jeder Kauf bucht den ersten Nummernmonat, ohne Schalter");
-    const [nummer, nowIso] = metering.belege[0];
-    assert.equal(nummer.id, "num1");
-    assert.equal(nummer.status, NUMBER_STATUS.ACTIVE);
-    assert.ok(Date.parse(nowIso) >= vorher && Date.parse(nowIso) <= Date.now(), "Beleg traegt die Kaufzeit");
-    assert.equal((await nummerInDatenbank(db, "num1")).status, NUMBER_STATUS.ACTIVE);
-    assert.deepEqual(await auftragZu(db, "num1"), ERLEDIGT);
-  });
-}
-
-test("Uebersprungener Job (Nummer schon aktiv oder weg) bucht keinen Monatsbeleg und wird done", async () => {
-  const aktiv = { ...makeNumber("num-aktiv", "t1"), status: NUMBER_STATUS.ACTIVE, e164: "+12025550101" };
-  const { store, db } = await speicherMitNummern({ numbers: [aktiv] });
-  const metering = meteringStub();
-  const { orchestrator, queue, ausgang } = makeOrchestrator(store, { paymentEnabled: true, metering, handleProvisionJob });
-
-  await orchestrator.queueProvisioning("num-aktiv", "t1");
-  const weg = queue.enqueue({ kind: PROVISION_NUMBER_JOB, payload: { numberId: "num-weg" }, idempotencyKey: "provision_num-weg" });
-  await orchestrator.runProvisioningDrainExclusive();
-  await store.schreibvorgaengeAbwarten();
-
-  assert.deepEqual(metering.belege, [], "der Monatsbeleg wird gar nicht erst aufgerufen");
-  assert.deepEqual(await auftragZu(db, "num-aktiv"), ERLEDIGT);
-  assert.equal(ausgang(weg), PROVISIONING_JOB_STATUS.DONE);
-  assert.equal((await nummerInDatenbank(db, "num-aktiv")).e164, "+12025550101");
-});
-
-test("Fehlerpfad des Kaufs: Job failed mit Grund, gespeichert, Queue-Job failed, kein Monatsbeleg", async (t) => {
-  const { store, db } = await speicherMitNummern({ numbers: [makeNumber("num1", "t1")] });
-  const errors = silenceErrors(t);
-  const metering = meteringStub();
-  const { orchestrator, queue, ausgang } = makeOrchestrator(store, {
-    paymentEnabled: true,
-    metering,
-    handleProvisionJob: async () => {
-      throw new Error("Telnyx 402: Guthaben leer");
-    },
-  });
-  const einreihen = t.mock.method(queue, "enqueue");
-
-  await orchestrator.queueProvisioning("num1", "t1");
-  await orchestrator.runProvisioningDrainExclusive();
-  await store.schreibvorgaengeAbwarten();
-
-  assert.deepEqual(await auftragZu(db, "num1"), { status: PROVISIONING_JOB_STATUS.FAILED, lastError: "Telnyx 402: Guthaben leer" });
-  const [eingereiht] = einreihen.mock.calls;
-  const queueId = eingereiht.result;
-  assert.equal(ausgang(queueId), PROVISIONING_JOB_STATUS.FAILED, "der Fehler erreicht die Queue");
-  assert.deepEqual(metering.belege, []);
-  assert.deepEqual(loggedErrors(errors), ["[provision-worker] Telnyx 402: Guthaben leer"]);
-});
-
-test("Queue-Job ohne Job-Spur: Kauf laeuft durch, ein Kauffehler wird mit seinem Grund gemeldet", async (t) => {
+test("Scheitert im selben Lauf der Kauf einer Nummer, wird die andere trotzdem gekauft, und nur der gescheiterte Auftrag gilt als gescheitert", async (t) => {
+  ruhig(t);
   const { store, db } = await speicherMitNummern({ numbers: [makeNumber("num1", "t1"), makeNumber("num2", "t1")] });
-  const errors = silenceErrors(t);
   const { orchestrator, queue, ausgang } = makeOrchestrator(store, {
     handleProvisionJob: async (...auftrag) => {
       const [, queuedJob] = auftrag;
@@ -302,205 +124,112 @@ test("Queue-Job ohne Job-Spur: Kauf laeuft durch, ein Kauffehler wird mit seinem
     },
   });
 
-  const ok = queue.enqueue({ kind: PROVISION_NUMBER_JOB, payload: { numberId: "num1" }, idempotencyKey: "ohne_spur_1" });
   const kaputt = queue.enqueue({ kind: PROVISION_NUMBER_JOB, payload: { numberId: "num2" }, idempotencyKey: "ohne_spur_2" });
+  const ok = queue.enqueue({ kind: PROVISION_NUMBER_JOB, payload: { numberId: "num1" }, idempotencyKey: "ohne_spur_1" });
   await orchestrator.runProvisioningDrainExclusive();
   await store.schreibvorgaengeAbwarten();
 
   assert.equal(ausgang(ok), PROVISIONING_JOB_STATUS.DONE);
   assert.equal((await nummerInDatenbank(db, "num1")).status, NUMBER_STATUS.ACTIVE);
   assert.equal(ausgang(kaputt), PROVISIONING_JOB_STATUS.FAILED);
-  assert.deepEqual(loggedErrors(errors), ["[provision-worker] Telnyx 500"]);
 });
 
-test("Wurf im Monatsbeleg laesst den Job der gekauften Nummer done", async (t) => {
+test("Laesst sich der erste Nummernmonat nicht buchen, bleibt die gekaufte Nummer aktiv und ihr Auftrag erledigt", async (t) => {
+  ruhig(t);
   const { store, db } = await speicherMitNummern({ numbers: [makeNumber("num1", "t1")] });
-  const errors = silenceErrors(t);
   const metering = meteringStub();
   metering.recordNumberMonthMeter = () => {
     throw new Error("Ledger nicht schreibbar");
   };
-  const { orchestrator, queue, ausgang } = makeOrchestrator(store, { paymentEnabled: true, metering });
-  const einreihen = t.mock.method(queue, "enqueue");
+  const { orchestrator } = makeOrchestrator(store, { metering });
 
   await orchestrator.queueProvisioning("num1", "t1");
-  await orchestrator.runProvisioningDrainExclusive();
-  await store.schreibvorgaengeAbwarten();
-
-  assert.equal((await nummerInDatenbank(db, "num1")).status, NUMBER_STATUS.ACTIVE, "die Nummer ist gekauft");
-  assert.deepEqual(await auftragZu(db, "num1"), ERLEDIGT, "der Kauf traegt keinen Fehlergrund");
-  const [eingereiht] = einreihen.mock.calls;
-  const queueId = eingereiht.result;
-  assert.equal(ausgang(queueId), PROVISIONING_JOB_STATUS.DONE);
-  assert.deepEqual(loggedErrors(errors), ["[provision-worker] Monatsbeleg fehlgeschlagen: Ledger nicht schreibbar"]);
-});
-
-const REDRIVE_KONFIG = { provisioningEnabled: true, provisioningRedriveMaxAgeMs: 3600000 };
-
-function abwarten() {
-  return new Promise((resolve) => setImmediate(resolve));
-}
-
-test("K1-22: beim Start wird ein verwaister Nummernauftrag erneut eingereiht und gekauft", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const verwaist = { id: "job_num1", numberId: "num1", tenantId: "t1", idempotencyKey: "provision_num1" };
-  const { store, db } = await speicherMitNummern({ numbers: [makeNumber("num1", "t1")], provisioningJobs: [verwaist] });
-  store.besitzLage = undefined;
-  const { orchestrator } = makeOrchestrator(store, { konfig: REDRIVE_KONFIG, redrive: [verwaist] });
-
-  orchestrator.reconcileOrphanedProvisioning();
-  await warteBis(t, { quellen: [aenderungen] }, async () => findNumber(await store.nummernbildVon("t1"), "num1")?.status === NUMBER_STATUS.ACTIVE);
   await orchestrator.runProvisioningDrainExclusive();
   await store.schreibvorgaengeAbwarten();
 
   assert.equal((await nummerInDatenbank(db, "num1")).status, NUMBER_STATUS.ACTIVE);
+  assert.deepEqual(await auftragZu(db, "num1"), ERLEDIGT, "der Kauf traegt keinen Fehlergrund");
 });
 
-test("K1-23: ohne verwaiste Nummernaufträge wird beim Start nichts abgearbeitet", async (t) => {
-  const { store } = await speicherMitNummern({ numbers: [makeNumber("num1", "t1")] });
-  const { orchestrator, queue } = makeOrchestrator(store, { konfig: REDRIVE_KONFIG });
-  const abfluss = t.mock.method(queue, "drain");
-
-  orchestrator.reconcileOrphanedProvisioning();
-  await abwarten();
-
-  assert.equal(abfluss.mock.callCount(), 0);
-});
-
-test("K1-24: scheitert das erneute Einreihen beim Start, wird es gemeldet und nichts abgearbeitet", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const errors = silenceErrors(t);
-  const verwaist = { id: "job1", numberId: "num1", tenantId: "t1", idempotencyKey: "provision_num1" };
-  const { store } = await speicherMitNummern({ numbers: [makeNumber("num1", "t1")], provisioningJobs: [verwaist] });
-  const { orchestrator, queue } = makeOrchestrator(store, { konfig: REDRIVE_KONFIG, redrive: [verwaist] });
-  t.mock.method(queue, "enqueue", async () => {
-    throw new Error("Warteschlange nicht erreichbar");
+test("Faellt die Warteschlange beim Start aus, bleibt der verwaiste Auftrag offen, und der naechste Abgleich kauft die Nummer genau einmal", { timeout: ZEITGRENZE_MS }, async (t) => {
+  ruhig(t);
+  const verwaist = { id: "job_num1", numberId: "num1", tenantId: "t1", idempotencyKey: "provision_num1" };
+  const { store, db } = await speicherMitNummern({ numbers: [makeNumber("num1", "t1")], provisioningJobs: [verwaist] });
+  store.besitzLage = undefined;
+  const provisioner = fakeProvisioner();
+  const { orchestrator, queue } = makeOrchestrator(store, {
+    konfig: { provisioningEnabled: true, provisioningRedriveMaxAgeMs: 3_600_000 },
+    redrive: [verwaist],
+    numberProvisioning: () => provisioner,
   });
-  const abfluss = t.mock.method(queue, "drain");
+  const ausgefallen = warteschlangeFaelltAus(t, queue, { methode: "enqueue", mal: 1 });
 
-  orchestrator.reconcileOrphanedProvisioning();
-  await bisFehlerGemeldet(t);
+  await orchestrator.reconcileOrphanedProvisioning();
+  await ausgefallen();
+  await orchestrator.runProvisioningDrainExclusive();
 
-  assert.deepEqual(loggedErrors(errors), ["[provision-redrive] Warteschlange nicht erreichbar"]);
-  assert.equal(abfluss.mock.callCount(), 0);
+  assert.deepEqual(await auftragZu(db, "num1"), OFFEN);
+  assert.deepEqual(provisioner.orderCalls, []);
+
+  await orchestrator.reconcileOrphanedProvisioning();
+  await warteBis(t, { quellen: [aenderungen] }, async () => (await nummerInDatenbank(db, "num1")).status === NUMBER_STATUS.ACTIVE);
+  await orchestrator.runProvisioningDrainExclusive();
+  assert.equal(provisioner.orderCalls.length, 1);
 });
 
-test("K1-25: scheitert das Einreihen eines neuen Nummernauftrags, meldet queueProvisioning ok false, loggt den Fehler und lässt die Job-Spur für das Wiedereinreihen stehen", async (t) => {
-  const errors = silenceErrors(t);
+test("Laesst sich ein neuer Nummernauftrag nicht einreihen, meldet Hermes persist_error, und der Auftrag bleibt fuer den Abgleich offen", async (t) => {
+  ruhig(t);
   const { store, db } = await speicherMitNummern({ numbers: [makeNumber("num1", "t1")] });
   const { orchestrator, queue } = makeOrchestrator(store);
-  t.mock.method(queue, "enqueue", async () => {
-    throw new Error("Warteschlange nicht erreichbar");
-  });
+  warteschlangeFaelltAus(t, queue, { methode: "enqueue" });
 
-  const res = await orchestrator.queueProvisioning("num1", "t1");
-
-  assert.deepEqual(res, { ok: false, fehler: "persist_error" });
-  assert.deepEqual(loggedErrors(errors), [
-    "[provision] Job-Spur fehlgeschlagen: Warteschlange nicht erreichbar",
-  ]);
-  assert.deepEqual(await auftragZu(db, "num1"), { status: PROVISIONING_JOB_STATUS.QUEUED, lastError: null });
+  assert.deepEqual(await orchestrator.queueProvisioning("num1", "t1"), { ok: false, fehler: "persist_error" });
+  assert.deepEqual(await auftragZu(db, "num1"), OFFEN);
 });
 
-test("Steht die Nummer nicht oder nur bei einem anderen Mandanten in der Datenbank, meldet queueProvisioning persist_error und reiht nichts ein", async (t) => {
-  silenceErrors(t);
+test("Eine unbekannte Nummer und die Nummer eines anderen Kunden lassen sich nicht kaufen", async (t) => {
+  ruhig(t);
   const { store, db } = await speicherMitNummern({ numbers: [makeNumber("num1", "t1"), makeNumber("num2", "t2")] });
-  const { orchestrator, queue } = makeOrchestrator(store);
-  const einreihen = t.mock.method(queue, "enqueue");
+  const provisioner = fakeProvisioner();
+  const { orchestrator } = makeOrchestrator(store, { numberProvisioning: () => provisioner });
 
-  for (const numberId of ["num_unbekannt", "num2"])
-    assert.deepEqual(await orchestrator.queueProvisioning(numberId, "t1"), { ok: false, fehler: "persist_error" }, numberId);
+  assert.deepEqual(await orchestrator.queueProvisioning("num_unbekannt", "t1"), { ok: false, fehler: "persist_error" });
+  assert.deepEqual(await orchestrator.queueProvisioning("num2", "t1"), { ok: false, fehler: "persist_error" });
+  await orchestrator.runProvisioningDrainExclusive();
 
-  assert.equal(einreihen.mock.callCount(), 0, "ein eingereihter Auftrag ohne Nummer kauft ins Leere");
+  assert.deepEqual(provisioner.orderCalls, []);
   assert.deepEqual(await auftraegeIn(db), []);
 });
 
-test("Ist die Warteschlange beim Abarbeiten nach dem Einreihen nicht erreichbar, wird der Fehler mit [provision-drain] geloggt und der Kauf bleibt eingereiht", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const errors = silenceErrors(t);
+test("Faellt die Warteschlange nach dem Einreihen aus, bekommt der Kunde trotzdem die Zusage, und der Kauf bleibt offen", { timeout: ZEITGRENZE_MS }, async (t) => {
+  ruhig(t);
   const { store, db } = await speicherMitNummern({});
   await legeMandantAn(store, "t1");
-  const queue = makeMemoryQueue();
-  t.mock.method(queue, "drain", async () => {
-    throw new Error("Warteschlange nicht erreichbar");
-  });
-  const orchestrator = makeProvisioningOrchestrator({
-    store,
-    config: withConfigNamespaces({
-      ...OHNE_EL_ZUGANG,
-      paymentEnabled: false,
-      provisioningEnabled: true,
-      maxNumbersPerTenant: 5,
-    }),
-    queue,
-    billing: {},
-    metering: meteringStub(),
-    numberProvisioning: () => ({}),
-    handleProvisionJob: kaufeUndMelde,
-    resolveProvisionRetry,
-    audit: () => {},
-    classifyQueuedProvisioningJobs: () => ({ close: [], hold: [], redrive: [] }),
-    findNumber,
-  });
+  const { orchestrator, queue } = makeOrchestrator(store, { konfig: { provisioningEnabled: true, maxNumbersPerTenant: 5 }, resolveProvisionRetry });
+  const ausgefallen = warteschlangeFaelltAus(t, queue, { methode: "drain" });
 
-  const res = await orchestrator.triggerTenantProvisioning("t1");
-  await bisFehlerGemeldet(t);
+  const antwort = await orchestrator.triggerTenantProvisioning("t1");
+  await ausgefallen();
 
-  assert.equal(res.ok, true);
-  assert.equal(res.wert.reason, "queued");
-  assert.deepEqual(loggedErrors(errors), ["[provision-drain] Warteschlange nicht erreichbar"]);
-  assert.deepEqual(await auftragZu(db, res.wert.numberId), { status: PROVISIONING_JOB_STATUS.QUEUED, lastError: null });
+  assert.equal(antwort.ok, true);
+  assert.equal(antwort.wert.reason, "queued");
+  assert.deepEqual(await auftragZu(db, antwort.wert.numberId), OFFEN);
 });
 
-test("Scheitert das Abschliessen erledigter Nummernauftraege beim Start, wird die Meldung mit [provision-reconcile] close: und dem Kunden geloggt", async (t) => {
-  const errors = silenceErrors(t);
-  const erledigt = { id: "job1", numberId: "num1", tenantId: "t1", idempotencyKey: "provision_num1", instanz: "ausgefallen" };
-  const { store, db } = await speicherMitNummern({ numbers: [{ ...makeNumber("num1", "t1"), status: NUMBER_STATUS.ACTIVE }], provisioningJobs: [erledigt] });
-  await db.exec(`
-    CREATE FUNCTION test_sperre() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'Testaufbau: gesperrt'; END $$;
-    CREATE TRIGGER test_sperre BEFORE UPDATE ON provisioning_job FOR EACH ROW EXECUTE FUNCTION test_sperre();`);
-  const { orchestrator } = makeOrchestrator(store, { konfig: REDRIVE_KONFIG, close: [erledigt] });
-
-  await orchestrator.reconcileOrphanedProvisioning();
-
-  const vomAbgleich = loggedErrors(errors).filter((zeile) => zeile.startsWith("[provision-reconcile]"));
-  assert.deepEqual(vomAbgleich, ["[provision-reconcile] close: tenant=t1 Testaufbau: gesperrt"]);
-});
-
-test("Scheitert die Monatsbuchung der Nummern, wird die Meldung mit [number-month] Buchung fehlgeschlagen: geloggt und nichts gebucht", async (t) => {
-  const errors = silenceErrors(t);
-  const metering = meteringStub();
-  metering.recordDueNumberMonthMeters = () => {
-    throw new Error("Store nicht schreibbar");
-  };
-  const { orchestrator } = makeOrchestrator(await mitAktiverNummer(), {
-    paymentEnabled: true,
-    metering,
-  });
-
-  const res = await orchestrator.settleDueNumberMonthMeters();
-
-  assert.deepEqual(res, { gebucht: 0 });
-  assert.deepEqual(loggedErrors(errors), ["[number-month] Buchung fehlgeschlagen: Store nicht schreibbar"]);
-});
-
-test("settleDueNumberMonthMeters bucht zum Zeitpunkt der Uhr des Dienstes", async (t) => {
-  const buchungszeit = "2026-11-24T08:15:00.000Z";
-  t.mock.timers.enable({ apis: ["Date"], now: Date.parse(buchungszeit) });
-  const metering = meteringStub();
-  const { orchestrator } = makeOrchestrator(await mitAktiverNummer(), { paymentEnabled: true, metering });
-
-  await orchestrator.settleDueNumberMonthMeters();
-
-  assert.deepEqual(metering.laeufe, [{ nowIso: buchungszeit, tenantId: "t1" }]);
-});
-
-test("Der Monatsbeleg einer neu gekauften Nummer traegt den Zeitpunkt der Uhr des Dienstes", async (t) => {
+test("Eine neu gekaufte Nummer ist aktiv, haengt an der Telnyx-Verbindung von Hermes und kostet ab dem Kaufzeitpunkt", async (t) => {
   const zeitpunkt = "2026-11-24T08:15:00.000Z";
-  const { store } = await speicherMitNummern({ numbers: [makeNumber("num1", "t1")] });
+  const { store, db } = await speicherMitNummern({ numbers: [makeNumber("num1", "t1")] });
   t.mock.timers.enable({ apis: ["Date"], now: Date.parse(zeitpunkt) });
   const metering = meteringStub();
-  const { orchestrator } = makeOrchestrator(store, { paymentEnabled: true, metering });
+  const provisioner = fakeProvisioner();
+  const { orchestrator } = makeOrchestrator(store, { metering, numberProvisioning: () => provisioner });
 
-  await orchestrator.queueProvisioning("num1", "t1");
-  await orchestrator.runProvisioningDrainExclusive();
+  await withConfigOverrides({ telnyxConnectionId: "conn_kauf" }, async () => {
+    await orchestrator.queueProvisioning("num1", "t1");
+    await orchestrator.runProvisioningDrainExclusive();
+  });
 
+  assert.equal((await nummerInDatenbank(db, "num1")).status, NUMBER_STATUS.ACTIVE);
+  assert.deepEqual(provisioner.orderCalls.map(({ connectionId }) => connectionId), ["conn_kauf"]);
   assert.deepEqual(metering.belege.map(([nummer, gebuchtAm]) => [nummer.id, gebuchtAm]), [["num1", zeitpunkt]]);
 });

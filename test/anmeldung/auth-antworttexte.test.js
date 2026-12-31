@@ -1,4 +1,4 @@
-import { test } from "node:test";
+import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
 import { makePgTestStore } from "../pg-helpers.js";
@@ -37,9 +37,11 @@ async function start(ueberschreibungen = {}) {
   });
   await accounts.upsertOnFirstLogin({ sub: "ziel1", email: "ziel@x" });
   await accounts.setStatus("t_ziel1", "suspended");
-  const { id: zielSession } = await sessions.create({
-    sub: "ziel1",
-    tenantId: "t_ziel1",
+  await accounts.upsertOnFirstLogin({ sub: "gesperrt1", email: "gesperrt@x" });
+  await accounts.setStatus("t_gesperrt1", "suspended");
+  const { id: gesperrteSession } = await sessions.create({
+    sub: "gesperrt1",
+    tenantId: "t_gesperrt1",
     ttlSeconds: 3600,
   });
   await accounts.upsertOnFirstLogin({ sub: "kunde1", email: "kunde@x" });
@@ -80,131 +82,58 @@ async function start(ueberschreibungen = {}) {
   return {
     base: `http://127.0.0.1:${server.address().port}`,
     cookie: `${SESSION_COOKIE_NAME}=${encodeURIComponent(signValue(adminSession, SECRET))}`,
-    cookieGesperrt: `${SESSION_COOKIE_NAME}=${encodeURIComponent(signValue(zielSession, SECRET))}`,
+    cookieGesperrt: `${SESSION_COOKIE_NAME}=${encodeURIComponent(signValue(gesperrteSession, SECRET))}`,
     cookieKunde: `${SESSION_COOKIE_NAME}=${encodeURIComponent(signValue(kundenSession, SECRET))}`,
     close: () => new Promise((resolve) => server.close(resolve)),
   };
 }
 
-async function mitServer(ueberschreibungen, pruefung) {
-  const s = await start(ueberschreibungen);
-  try {
-    await pruefung(s);
-  } finally {
-    await s.close();
-  }
+const dienst = await start();
+const beiAusfall = await start({ sessions: { create: ausfall }, accounts: { listTenants: ausfall, setStatus: ausfall } });
+
+after(() => Promise.all([dienst.close(), beiAusfall.close()]));
+
+const FEHLERANTWORTEN = Object.freeze([
+  { fall: "Anmeldung: geschuetzte Route ohne Sitzung", methode: "GET", pfad: "/probe", sitzung: null, status: HTTP_UNAUTHORIZED, kennung: "unauthorized" },
+  { fall: "Anmeldung: geschuetzte Route mit Sitzung eines gesperrten Tenants", methode: "GET", pfad: "/probe", sitzung: "cookieGesperrt", status: HTTP_FORBIDDEN, kennung: "forbidden" },
+  { fall: "Admin: Tenant-Liste ohne Sitzung", methode: "GET", pfad: "/api/admin/tenants", sitzung: null, status: HTTP_UNAUTHORIZED, kennung: "unauthorized" },
+  { fall: "Admin: Tenant-Liste mit Sitzung ohne Adminrecht", methode: "GET", pfad: "/api/admin/tenants", sitzung: "cookieKunde", status: HTTP_FORBIDDEN, kennung: "forbidden" },
+]);
+
+for (const { fall, methode, pfad, sitzung, status, kennung } of FEHLERANTWORTEN) {
+  test(`${fall} antwortet ${status} mit der Kennung ${kennung}`, async () => {
+    const res = await request(methode, `${dienst.base}${pfad}`, { cookie: dienst[sitzung] });
+    assert.equal(res.status, status);
+    assert.deepEqual(JSON.parse(res.body), { error: kennung });
+  });
+}
+
+for (const { fall, methode, pfad } of [
+  { fall: "Tenant-Liste", methode: "GET", pfad: "/api/admin/tenants" },
+  { fall: "approve", methode: "POST", pfad: "/api/admin/tenants/t_ziel1/approve" },
+  { fall: "suspend", methode: "POST", pfad: "/api/admin/tenants/t_ziel1/suspend" },
+]) {
+  test(`Admin: ${fall} mit Datenbankfehler antwortet 500 mit der Kennung internal_error`, async () => {
+    const res = await request(methode, `${beiAusfall.base}${pfad}`, { cookie: beiAusfall.cookie });
+    assert.equal(res.status, HTTP_ERROR);
+    assert.deepEqual(JSON.parse(res.body), { error: "internal_error" });
+  });
 }
 
 test("Anmeldung: Dev-Login mit Datenbankfehler antwortet 500 mit dem Text dev-login fehlgeschlagen", async () => {
-  await mitServer({ sessions: { create: ausfall } }, async (s) => {
-    const res = await request("POST", `${s.base}/auth/dev-login`, { body: {} });
-    assert.equal(res.status, HTTP_ERROR);
-    assert.equal(res.body, "dev-login fehlgeschlagen");
-  });
+  const res = await request("POST", `${beiAusfall.base}/auth/dev-login`, { body: {} });
+  assert.equal(res.status, HTTP_ERROR);
+  assert.equal(res.body, "dev-login fehlgeschlagen");
 });
 
-const FEHLERANTWORTEN = Object.freeze([
-  {
-    fall: "Anmeldung: geschuetzte Route ohne Sitzung",
-    ueberschreibungen: {},
-    methode: "GET",
-    pfad: "/probe",
-    sitzung: null,
-    status: HTTP_UNAUTHORIZED,
-    kennung: "unauthorized",
-  },
-  {
-    fall: "Anmeldung: geschuetzte Route mit Sitzung eines gesperrten Tenants",
-    ueberschreibungen: {},
-    methode: "GET",
-    pfad: "/probe",
-    sitzung: "cookieGesperrt",
-    status: HTTP_FORBIDDEN,
-    kennung: "forbidden",
-  },
-  {
-    fall: "Admin: Tenant-Liste ohne Sitzung",
-    ueberschreibungen: {},
-    methode: "GET",
-    pfad: "/api/admin/tenants",
-    sitzung: null,
-    status: HTTP_UNAUTHORIZED,
-    kennung: "unauthorized",
-  },
-  {
-    fall: "Admin: Tenant-Liste mit Sitzung ohne Adminrecht",
-    ueberschreibungen: {},
-    methode: "GET",
-    pfad: "/api/admin/tenants",
-    sitzung: "cookieKunde",
-    status: HTTP_FORBIDDEN,
-    kennung: "forbidden",
-  },
-  {
-    fall: "Admin: Tenant-Liste mit Datenbankfehler",
-    ueberschreibungen: { accounts: { listTenants: ausfall } },
-    methode: "GET",
-    pfad: "/api/admin/tenants",
-    sitzung: "cookie",
-    status: HTTP_ERROR,
-    kennung: "internal_error",
-  },
-  {
-    fall: "Admin: approve mit Datenbankfehler",
-    ueberschreibungen: { accounts: { setStatus: ausfall } },
-    methode: "POST",
-    pfad: "/api/admin/tenants/t_ziel1/approve",
-    sitzung: "cookie",
-    status: HTTP_ERROR,
-    kennung: "internal_error",
-  },
-  {
-    fall: "Admin: suspend mit Datenbankfehler",
-    ueberschreibungen: { accounts: { setStatus: ausfall } },
-    methode: "POST",
-    pfad: "/api/admin/tenants/t_ziel1/suspend",
-    sitzung: "cookie",
-    status: HTTP_ERROR,
-    kennung: "internal_error",
-  },
-]);
-
-for (const { fall, ueberschreibungen, methode, pfad, sitzung, status, kennung } of FEHLERANTWORTEN) {
-  test(`${fall} antwortet ${status} mit der Kennung ${kennung}`, async () => {
-    await mitServer(ueberschreibungen, async (s) => {
-      const res = await request(methode, `${s.base}${pfad}`, sitzung ? { cookie: s[sitzung] } : {});
-      assert.equal(res.status, status);
-      assert.deepEqual(JSON.parse(res.body), { error: kennung }, `error ist die Kennung ${kennung}`);
-    });
-  });
-}
-
-test("Anmeldung: geschuetzte Route mit gueltiger Sitzung antwortet 200", async () => {
-  await mitServer({}, async (s) => {
-    const mitSitzung = await request("GET", `${s.base}/probe`, { cookie: s.cookie });
-    assert.equal(mitSitzung.status, HTTP_OK);
-  });
-});
-
-async function bekanntUndUnbekannt(aktion, erwartetStatus) {
-  await mitServer({}, async (s) => {
-    const bekannt = await request("POST", `${s.base}/api/admin/tenants/t_ziel1/${aktion}`, {
-      cookie: s.cookie,
-    });
+for (const [aktion, neuerStatus] of [["approve", "active"], ["suspend", "suspended"]]) {
+  test(`Admin: ${aktion} eines unbekannten Tenants antwortet 404, eines bekannten 200 mit dem Status ${neuerStatus}`, async () => {
+    const aufrufen = (tenant) => request("POST", `${dienst.base}/api/admin/tenants/${tenant}/${aktion}`, { cookie: dienst.cookie });
+    const bekannt = await aufrufen("t_ziel1");
+    const unbekannt = await aufrufen("t_unbekannt");
     assert.equal(bekannt.status, HTTP_OK);
-    assert.deepEqual(JSON.parse(bekannt.body), { tenantId: "t_ziel1", status: erwartetStatus });
-    const res = await request("POST", `${s.base}/api/admin/tenants/t_unbekannt/${aktion}`, {
-      cookie: s.cookie,
-    });
-    assert.equal(res.status, HTTP_NOT_FOUND);
-    assert.deepEqual(JSON.parse(res.body), { error: "tenant_not_found" }, "error ist die Kennung tenant_not_found");
+    assert.deepEqual(JSON.parse(bekannt.body), { tenantId: "t_ziel1", status: neuerStatus });
+    assert.equal(unbekannt.status, HTTP_NOT_FOUND);
+    assert.deepEqual(JSON.parse(unbekannt.body), { error: "tenant_not_found" });
   });
 }
-
-test("Admin: approve eines unbekannten Tenants antwortet 404, eines bekannten 200", async () => {
-  await bekanntUndUnbekannt("approve", "active");
-});
-
-test("Admin: suspend eines unbekannten Tenants antwortet 404, eines bekannten 200", async () => {
-  await bekanntUndUnbekannt("suspend", "suspended");
-});

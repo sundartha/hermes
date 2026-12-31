@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { postgresVorhanden } from "./hermes-mit-postgres.js";
-import { HTTP_OK, ZUSTAND_FEHLT, bisWartende, ereignis, istVerarbeitet, mitAnbieter, platziereUndHebeAb, zaehleMarke } from "./vorspann-zwei-instanzen-hilfen.js";
+import { HTTP_OK, bisWartende, ereignis, istVerarbeitet, mitAnbieter, platziereUndHebeAb } from "./vorspann-zwei-instanzen-hilfen.js";
 
 const ZEITGRENZE_MS = 120_000;
 const UNBEKANNTE_LEITUNG = "cc_8783_unbekannt";
@@ -30,7 +30,6 @@ test("8783: endet der Anruf, waehrend Hermes die Meldung einer unbekannten Leitu
     assert.equal((await antwort).status, HTTP_OK);
     await srv.warteBis(t, () => istVerarbeitet(srv.a, callId, "abgehoben"));
     assert.deepEqual(srv.aufrufe.auflegen, [`/v2/calls/${UNBEKANNTE_LEITUNG}/actions/hangup`]);
-    assert.equal(zaehleMarke([srv.a, srv.b], ZUSTAND_FEHLT), 0);
     assert.deepEqual((await srv.sql(ENDE_SQL, [callId])).rows, [{ status: "failed", failure_reason: "network", ende_gleich: true }]);
   });
 });

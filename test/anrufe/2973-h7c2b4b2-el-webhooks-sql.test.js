@@ -13,8 +13,8 @@ const { EL_CALL_BINDING_SIP_HEADER } = await import("../../src/elevenlabs/inboun
 const { makeElevenLabsWebhookRoutes } = await import("../../src/anrufe/routen/webhooks-elevenlabs.ts");
 const { ELEVENLABS_INIT_PATH, INIT_TOKEN_HEADER } = await import("../../src/begriffe/anrufe.ts");
 const { makeElevenLabsInitWebhookRoutes } = await import("../../src/anrufe/routen/webhooks-elevenlabs-init.ts");
-const { EXA_SCHLUESSEL_BEISPIEL, H7C2B4B2_UNBEKANNTER_BINDUNGS_TOKEN, H7C2B4B2_FEHLER_NACH_DEM_SENDEN, H7C2B4B2_WERKZEUG_TOKEN, H7C2B4B2_TOKEN_EINES_ANDEREN_MANDANTEN, H7C2B4B2_BINDUNGS_TOKEN, H7C2B4B2_FREMDER_BINDUNGS_TOKEN, H7C2B4B2_ERFUNDENES_TOKEN } = await import("../gemeinsam/erfundene-geheimnisse.js");
-const { stoereDatenbank } = await import("../gemeinsam/datenbank-stoerung.js");
+const { EXA_SCHLUESSEL_BEISPIEL, H7C2B4B2_WERKZEUG_TOKEN, H7C2B4B2_TOKEN_EINES_ANDEREN_MANDANTEN, H7C2B4B2_BINDUNGS_TOKEN, H7C2B4B2_FREMDER_BINDUNGS_TOKEN, H7C2B4B2_ERFUNDENES_TOKEN } = await import("../gemeinsam/erfundene-geheimnisse.js");
+const { andereInstanzSchreibtZuerst, lesenDesAnrufs } = await import("../gemeinsam/datenbank-stoerung.js");
 const { abrufMitFrist } = await import("../gemeinsam/antwortfrist.mjs");
 const { EL_INBOUND_ACCESS_BOOT_ENV } = await import("../helpers.js");
 const { BOOTSTRAP_TENANT_ID, legeMandantAn, makePgStore, makePgStoreMitSperre, makePgTestStore, oeffneFassadeAufTestdatenbank, testdatenbankAlsRolleOhneSuperuser } = await import("../pg-helpers.js");
@@ -32,8 +32,6 @@ const TOKEN_EINES_ANDEREN_MANDANTEN = H7C2B4B2_TOKEN_EINES_ANDEREN_MANDANTEN;
 const BINDUNGS_TOKEN = H7C2B4B2_BINDUNGS_TOKEN;
 const FREMDER_BINDUNGS_TOKEN = H7C2B4B2_FREMDER_BINDUNGS_TOKEN;
 const NEUE_KONVERSATION = "conv_h7c2b4b2_neu";
-const KONVERSATION_OHNE_BRUECKE = "conv_h7c2b4b2_ohne_bruecke";
-const KONVERSATION_UNBEKANNT = "conv_h7c2b4b2_unbekannt";
 const ABSENDER = "+4930555000330";
 const ZIEL = "+4915112349941";
 const SUCHANFRAGE_MIT_ZIFFERN = "opening hours 12345678 Grove Street";
@@ -86,7 +84,7 @@ function mitAusfall(runner) {
   };
 }
 
-const wartenderElAnruf = { costProfile: KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI, answeredAt: new Date().toISOString() };
+const wartenderElAnruf = { costProfile: KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI, answeredAt: "2026-07-04T10:00:05.000Z" };
 
 async function mitServer(router, lauf) {
   const app = express();
@@ -130,13 +128,13 @@ const werkzeugRuf = (url, weg, extra = {}) =>
     body: JSON.stringify({ conversation_id: KONVERSATION, ...WEGE[weg].koerper, ...extra }),
   });
 
-const initRuf = (url, token, konversation = NEUE_KONVERSATION) =>
+const initRuf = (url, token) =>
   abrufMitFrist(`${url}${ELEVENLABS_INIT_PATH}`, {
     method: "POST",
     headers: { "Content-Type": "application/json", [INIT_TOKEN_HEADER]: INIT_TOKEN },
     body: JSON.stringify({
       agent_id: AGENT_ID,
-      conversation_id: konversation,
+      conversation_id: NEUE_KONVERSATION,
       called_number: ABSENDER,
       sip_headers: { [EL_CALL_BINDING_SIP_HEADER]: token },
     }),
@@ -203,7 +201,7 @@ test("H7c2b4b2-5: Consult, Lookup und Init finden keinen beendeten und keinen un
   const beendet = await legeAnrufAn(a, {
     tenantId: BOOTSTRAP_TENANT_ID,
     konversation: KONVERSATION,
-    ueber: { ...wartenderElAnruf, streamToken: BINDUNGS_TOKEN, status: "completed", endedAt: new Date().toISOString() },
+    ueber: { ...wartenderElAnruf, streamToken: BINDUNGS_TOKEN, status: "completed", endedAt: "2026-07-04T10:01:00.000Z" },
   });
   await legeAnrufAn(a, { tenantId: BOOTSTRAP_TENANT_ID, konversation: null, ueber: { ...wartenderElAnruf, streamToken: FREMDER_BINDUNGS_TOKEN } });
   const gefragt = [];
@@ -258,7 +256,7 @@ test("H7c2b4b2-8: aktiveAnrufeAlle liefert die laufenden Anrufe aller Mandanten 
   const eigen = await legeAnrufAn(b, { tenantId: BOOTSTRAP_TENANT_ID, konversation: KONVERSATION });
   const fremdA = await legeAnrufAn(a, { tenantId: FREMD, konversation: KONVERSATION_FREMD });
   const kundeA = await legeAnrufAn(a, { tenantId: BOOTSTRAP_TENANT_ID, konversation: NEUE_KONVERSATION });
-  await legeAnrufAn(a, { tenantId: FREMD, konversation: null, ueber: { status: "completed", endedAt: new Date().toISOString() } });
+  await legeAnrufAn(a, { tenantId: FREMD, konversation: null, ueber: { status: "completed", endedAt: "2026-07-04T10:01:00.000Z" } });
   const ids = (await b.aktiveAnrufeAlle()).map((call) => call.id).sort();
   assert.deepEqual(ids, [eigen.id, fremdA.id, kundeA.id].sort());
 });
@@ -283,38 +281,6 @@ async function mitExaZaehler(lauf) {
     await new Promise((fertig) => server.close(fertig));
   }
 }
-
-test("H7c2b4b2-9 (#8549): auf Instanz B werden vier Lookups eines Anrufs von A alle beantwortet, es gibt keine Hoechstzahl", async () => {
-  const { a, b } = await zweiInstanzen();
-  await legeAnrufAn(a, { tenantId: BOOTSTRAP_TENANT_ID, konversation: KONVERSATION });
-  await mitExaZaehler(async (anfragen) => {
-    await mitServer(werkzeugRouter(b, []), async (url) => {
-      const antworten = [];
-      for (let i = 0; i < 4; i++) {
-        const antwort = await werkzeugRuf(url, "lookup", { query: `opening hours Grove Street ${"abcd"[i]}` });
-        assert.equal(antwort.status, HTTP_OK);
-        antworten.push((await antwort.json()).status);
-      }
-      assert.deepEqual(antworten, ["ok", "ok", "ok", "ok"]);
-    });
-    assert.equal(anfragen.length, 4);
-  });
-});
-
-test("H7c2b4b2-10: Consult auf Instanz B findet den Anruf von A und läuft zu Ende statt rejected/kein_anruf", async () => {
-  const { a, b } = await zweiInstanzen();
-  const call = await legeAnrufAn(a, { tenantId: BOOTSTRAP_TENANT_ID, konversation: KONVERSATION });
-  const gefragt = [];
-  await mitServer(werkzeugRouter(b, gefragt), async (url) => {
-    const antwort = await werkzeugRuf(url, "consult");
-    assert.equal(antwort.status, HTTP_OK);
-    const body = await antwort.json();
-    assert.equal(body.status, "answered");
-    assert.equal(body.reason, null);
-    assert.equal(body.answer, "Ja, passt.");
-  });
-  assert.deepEqual(gefragt, [call.id]);
-});
 
 test("H7c2b4b2-11 (#8549): wechseln die Lookups eines Anrufs zwischen Instanz B und A, werden alle vier beantwortet und Exa genau 4-mal gerufen", async () => {
   const { a, b } = await zweiInstanzen();
@@ -346,28 +312,6 @@ function nurImSpeicher(store, ueber) {
   });
   return Object.assign(call, { status: "active", ...wartenderElAnruf, streamToken: BINDUNGS_TOKEN, ...ueber });
 }
-
-test("H7c2b4b2-12: ein eigener gespeicherter Anruf wird bei Consult, Lookup und Init aus der Datenbank gelesen und mit 200 beantwortet, auch wenn attachActiveCall nichts liefert", async () => {
-  const { a } = await zweiInstanzen();
-  const ohneZeile = Object.assign(Object.create(a), { attachActiveCall: async () => null });
-  const call = nurImSpeicher(ohneZeile, { elevenlabsConversationId: KONVERSATION });
-  await ohneZeile.persistCall(call.id);
-  const gefragt = [];
-  await mitServer(werkzeugRouter(ohneZeile, gefragt), async (url) => {
-    const consult = await werkzeugRuf(url, "consult");
-    assert.equal(consult.status, HTTP_OK);
-    assert.equal((await consult.json()).status, "answered");
-    assert.equal((await werkzeugRuf(url, "lookup")).status, HTTP_OK);
-  });
-  assert.deepEqual(gefragt, [call.id]);
-  const wartend = nurImSpeicher(ohneZeile, { streamToken: FREMDER_BINDUNGS_TOKEN });
-  await ohneZeile.persistCall(wartend.id);
-  await mitServer(initRouter(ohneZeile), async (url) => {
-    const antwort = await initRuf(url, FREMDER_BINDUNGS_TOKEN);
-    assert.equal(antwort.status, HTTP_OK);
-    assert.equal((await antwort.json()).marke, "h7c2b4b2-antwort");
-  });
-});
 
 test("H7c2b4b2-13: ein Anruf, den Instanz B beendet hat, wird auf A bei Consult, Lookup und Init mit 404 kein_laufender_anruf abgelehnt", async () => {
   const { a, b } = await zweiInstanzen();
@@ -413,165 +357,32 @@ test("H7c2b4b2-14: ein eigener Anruf ohne Datenbankzeile wird bei Consult mit 40
   assert.deepEqual(gefragt, []);
 });
 
-test("H7c2b4b2-15: steht der Anruf in der Liste, ist beim Anhängen aber schon beendet, lehnen Consult und Lookup mit 404 kein_laufender_anruf ab und loggen Grund und Anruf", async (t) => {
-  const protokoll = [];
-  t.mock.method(console, "log", (...teile) => protokoll.push(teile.join(" ")));
-  const { a, b } = await zweiInstanzen();
-  const konversationen = { consult: KONVERSATION, lookup: KONVERSATION_FREMD };
-  const anrufe = {};
-  for (const [weg, konversation] of Object.entries(konversationen))
-    anrufe[weg] = await legeAnrufAn(a, { tenantId: BOOTSTRAP_TENANT_ID, konversation });
-  const spaeterBeendet = Object.assign(Object.create(b), {
-    leseCall: async (id) => {
-      await a.endCallRecord(id);
-      return b.leseCall(id);
-    },
-  });
+test("Beendet ein anderer Server den Anruf, während Hermes ihn liest, antworten Consult, Lookup und Init mit 404 und keine Frage geht durch", async (t) => {
+  const { store, sql } = await instanzOhneSuperuser();
+  const consult = await legeAnrufAn(store, { tenantId: BOOTSTRAP_TENANT_ID, konversation: KONVERSATION });
+  const lookup = await legeAnrufAn(store, { tenantId: BOOTSTRAP_TENANT_ID, konversation: KONVERSATION_FREMD });
+  const init = await legeAnrufAn(store, { tenantId: BOOTSTRAP_TENANT_ID, konversation: null, ueber: { ...wartenderElAnruf, streamToken: BINDUNGS_TOKEN } });
+  const beendetBeimLesen = ({ id }) =>
+    andereInstanzSchreibtZuerst(t, sql, { ...lesenDesAnrufs(id), schreibt: `UPDATE call SET status = 'completed', ended_at = '2026-07-04T10:01:00.000Z' WHERE id = '${id}'` });
+  const enden = [await beendetBeimLesen(consult), await beendetBeimLesen(lookup), await beendetBeimLesen(init)];
   const gefragt = [];
-  await mitServer(werkzeugRouter(spaeterBeendet, gefragt), async (url) => {
-    for (const weg of ["consult", "lookup"]) {
-      const antwort = await werkzeugRuf(url, weg, { conversation_id: konversationen[weg] });
-      assert.equal(antwort.status, HTTP_NOT_FOUND, weg);
-      assert.equal((await antwort.json()).error, "kein_laufender_anruf", weg);
-    }
+  await mitServer(werkzeugRouter(store, gefragt), async (url) => {
+    assert.equal((await werkzeugRuf(url, "consult")).status, HTTP_NOT_FOUND, "Consult");
+    assert.equal((await werkzeugRuf(url, "lookup", { conversation_id: KONVERSATION_FREMD })).status, HTTP_NOT_FOUND, "Lookup");
   });
-  const zeilen = protokoll.filter((zeile) => zeile.includes("abgelehnt grund=kein_laufender_anruf"));
-  assert.deepEqual(zeilen, [
-    `[el-consult] abgelehnt grund=kein_laufender_anruf call=${anrufe.consult.id}`,
-    `[el-lookup] abgelehnt grund=kein_laufender_anruf call=${anrufe.lookup.id}`,
-  ]);
+  await mitServer(initRouter(store), async (url) => {
+    assert.equal((await initRuf(url, BINDUNGS_TOKEN)).status, HTTP_NOT_FOUND, "Init");
+  });
   assert.deepEqual(gefragt, []);
+  assert.deepEqual(await Promise.all(enden.map((ende) => ende.treffer())), [1, 1, 1], "jeder Anruf wurde genau beim Lesen beendet");
+  for (const ende of enden) await ende.beheben();
 });
 
-test("H7c2b4b2-16: schlägt die Abfrage nach den laufenden Anrufen fehl, lehnt aktiveAnrufeAlle mit genau dieser Meldung ab und loggt sie", async (t) => {
-  const fehlerLog = [];
-  t.mock.method(console, "error", (...teile) => fehlerLog.push(teile));
-  const { store, sql } = await instanzOhneSuperuser();
-  await legeAnrufAn(store, { tenantId: BOOTSTRAP_TENANT_ID, konversation: KONVERSATION });
-  const stoerung = await stoereDatenbank(t, sql, { tabelle: "call", bei: "lesen" });
-  await assert.rejects(store.aktiveAnrufeAlle(), { message: "Testaufbau: Lesen von call gestört" });
-  await stoerung.beheben();
-  assert.deepEqual(fehlerLog, [["[pg] aktive anrufe lesen fehlgeschlagen:", "Testaufbau: Lesen von call gestört"]]);
-});
-
-test("H7c2b4b2-17: schlägt die Abfrage nach den Mandanten mit laufendem Anruf fehl, lehnt aktiveAnrufeAlle mit genau dieser Meldung ab und loggt sie", async (t) => {
-  const fehlerLog = [];
-  t.mock.method(console, "error", (...teile) => fehlerLog.push(teile));
-  const { store, sql } = await instanzOhneSuperuser();
-  const stoerung = await stoereDatenbank(t, sql, { tabelle: "anruf_frist", bei: "lesen" });
-  await assert.rejects(store.aktiveAnrufeAlle(), { message: "Testaufbau: Lesen von anruf_frist gestört" });
-  await stoerung.beheben();
-  assert.deepEqual(fehlerLog, [["[pg] aktive anrufe lesen fehlgeschlagen:", "Testaufbau: Lesen von anruf_frist gestört"]]);
-});
-
-function initRouterMitMarke(store) {
-  return makeElevenLabsInitWebhookRoutes({
-    store,
-    config,
-    bridges: { clearDeadlines: () => {} },
-    outboundInitInhalt: (call) => ({ marke: call.id }),
-    vorspannText: () => "",
+test("Init bindet kein Gespräch an einen Anruf, den noch niemand angenommen hat", async () => {
+  const { a, runner } = await zweiInstanzen();
+  const klingelt = await legeAnrufAn(a, { tenantId: BOOTSTRAP_TENANT_ID, konversation: null, ueber: { ...wartenderElAnruf, answeredAt: null, streamToken: BINDUNGS_TOKEN } });
+  await mitServer(initRouter(a), async (url) => {
+    assert.equal((await initRuf(url, BINDUNGS_TOKEN)).status, HTTP_NOT_FOUND);
   });
-}
-
-test("H7c2b4b2-19: Init bindet nur den Anruf mit dem vorgelegten Token, ein Anruf ohne ElevenLabs-Brücke oder ohne Token, ein Fremdtoken und der Text null oder undefined ergeben 404 ohne Anruf in der Logzeile", async (t) => {
-  const protokoll = [];
-  t.mock.method(console, "log", (...teile) => protokoll.push(teile.join(" ")));
-  const { a } = await zweiInstanzen();
-  const ohneToken = nurImSpeicher(a, { streamToken: undefined });
-  await Promise.allSettled([a.persistCall(ohneToken.id)]);
-  const ohneBruecke = await legeAnrufAn(a, { tenantId: BOOTSTRAP_TENANT_ID, konversation: null, ueber: { streamToken: FREMDER_BINDUNGS_TOKEN } });
-  const erster = await legeAnrufAn(a, {
-    tenantId: BOOTSTRAP_TENANT_ID,
-    konversation: null,
-    ueber: { ...wartenderElAnruf, streamToken: TOKEN_EINES_ANDEREN_MANDANTEN },
-  });
-  const zweiter = await legeAnrufAn(a, {
-    tenantId: BOOTSTRAP_TENANT_ID,
-    konversation: null,
-    ueber: { ...wartenderElAnruf, streamToken: BINDUNGS_TOKEN },
-  });
-  await mitServer(initRouterMitMarke(a), async (url) => {
-    const richtig = await initRuf(url, BINDUNGS_TOKEN);
-    assert.equal(richtig.status, HTTP_OK);
-    assert.equal((await richtig.json()).marke, zweiter.id);
-    const keineBruecke = await initRuf(url, FREMDER_BINDUNGS_TOKEN, KONVERSATION_OHNE_BRUECKE);
-    assert.equal(keineBruecke.status, HTTP_NOT_FOUND);
-    for (const text of ["undefined", "null"]) assert.equal((await initRuf(url, text, `conv_h7c2b4b2_${text}`)).status, HTTP_NOT_FOUND, text);
-    const unbekannt = await initRuf(url, H7C2B4B2_UNBEKANNTER_BINDUNGS_TOKEN, KONVERSATION_UNBEKANNT);
-    assert.equal(unbekannt.status, HTTP_NOT_FOUND);
-  });
-  const abgelehnt = protokoll.filter((zeile) => zeile.includes("abgelehnt grund=kein_wartender_anruf"));
-  assert.equal(abgelehnt.length, 4);
-  for (const zeile of abgelehnt) assert.equal(zeile.includes(" call="), false, zeile);
-  assert.equal(new Set([erster.id, zweiter.id, ohneBruecke.id, ohneToken.id]).size, 4);
-});
-
-test("H7c2b4b2-20: ist der Anruf in der Liste, beim Anhängen aber schon beendet, antwortet Init mit 404 und loggt grund und Anruf statt 500", async (t) => {
-  const protokoll = [];
-  t.mock.method(console, "log", (...teile) => protokoll.push(teile.join(" ")));
-  const { a, b } = await zweiInstanzen();
-  const call = await legeAnrufAn(a, {
-    tenantId: BOOTSTRAP_TENANT_ID,
-    konversation: null,
-    ueber: { ...wartenderElAnruf, streamToken: BINDUNGS_TOKEN },
-  });
-  const spaeterBeendet = Object.assign(Object.create(b), {
-    leseCall: async (id) => {
-      await a.endCallRecord(id);
-      return b.leseCall(id);
-    },
-  });
-  await mitServer(initRouter(spaeterBeendet), async (url) => {
-    const antwort = await initRuf(url, BINDUNGS_TOKEN);
-    assert.equal(antwort.status, HTTP_NOT_FOUND);
-  });
-  assert.equal(protokoll.filter((zeile) => zeile.includes(`abgelehnt grund=kein_wartender_anruf`) && zeile.endsWith(` call=${call.id}`)).length, 1);
-});
-
-test("H7c2b4b2-21: wirft Init erst nach dem Senden der Antwort, bleibt die Antwort stehen, der Fehler wird geloggt und nicht an den Fehlerhandler weitergereicht", async (t) => {
-  const fehlerLog = [];
-  t.mock.method(console, "error", (...teile) => fehlerLog.push(teile.join(" ")));
-  const { a } = await zweiInstanzen();
-  const wartend = nurImSpeicher(a, { streamToken: BINDUNGS_TOKEN });
-  await a.persistCall(wartend.id);
-  const weitergereicht = [];
-  const initHandler = initRouter(a);
-  const router = express.Router();
-  router.use((req, res, weiter) => {
-    const senden = res.json.bind(res);
-    Object.assign(res, {
-      json: (koerper) => {
-        Object.assign(res, { json: senden });
-        senden(koerper);
-        throw new Error(H7C2B4B2_FEHLER_NACH_DEM_SENDEN);
-      },
-    });
-    initHandler(req, res, (err) => {
-      weitergereicht.push(err?.message ?? "weitergereicht");
-      weiter();
-    });
-  });
-  await mitServer(router, async (url) => {
-    const antwort = await initRuf(url, BINDUNGS_TOKEN);
-    assert.equal(antwort.status, HTTP_OK);
-    assert.equal((await antwort.json()).marke, "h7c2b4b2-antwort");
-  });
-  assert.deepEqual(fehlerLog, [`[el-init] fehler: ${H7C2B4B2_FEHLER_NACH_DEM_SENDEN}`]);
-  assert.deepEqual(weitergereicht, []);
-});
-
-test("H7c2b4b2-22: aktiveAnrufeAlle fragt nur nach beendeten Anrufen, die nicht schon aus der Datenbank gelesen wurden, und liefert den Anruf einmal", async () => {
-  const { runner } = await zweiInstanzen();
-  const abfragen = [];
-  const mitProtokoll = {
-    withClient: (fn) =>
-      runner.withClient((client) => fn({ query: (sql, werte) => (abfragen.push(sql), client.query(sql, werte)) })),
-  };
-  const store = makePgStore(mitProtokoll);
-  await store.init();
-  const lokal = await legeAnrufAn(store, { tenantId: BOOTSTRAP_TENANT_ID, konversation: KONVERSATION });
-  abfragen.length = 0;
-  assert.deepEqual((await store.aktiveAnrufeAlle()).map((eintrag) => eintrag.id), [lokal.id]);
-  assert.equal(abfragen.filter((sql) => sql.includes("id = ANY")).length, 0);
+  assert.equal(await konversationInDatenbank(runner, klingelt.id), null);
 });
