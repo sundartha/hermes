@@ -167,7 +167,7 @@ test("ausgehend: Klammer im Namen wird vor Budget-Reservierung und Anbieteraufru
   });
 });
 
-test("ausgehend: das Werkzeug nennt dem Aufrufer klammer_im_sprechtext in jeder Sprache englisch", () => {
+test("ausgehend: das Werkzeug nennt dem Aufrufer klammer_im_sprechtext auf Englisch", () => {
   assert.equal(
     toolErrorText({ reason: GRUND }),
     WERKZEUG_TEXT_EN,

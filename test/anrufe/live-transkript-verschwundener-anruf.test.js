@@ -1,59 +1,70 @@
 import assert from "node:assert/strict";
-import { EventEmitter } from "node:events";
-import fs from "node:fs";
 import { test } from "node:test";
 
+import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
+import { isoVor } from "../_iel-inbound-harness.js";
+import { setzeFrist } from "../gemeinsam/frist-setzen.js";
+import { starteNachbau } from "../gemeinsam/nachbau.js";
 import { seedCall, seedState } from "../helpers.js";
-import { warteBis } from "../pg-helpers.js";
-import { CONV_ID, baueHarness, isoVor, makeAnbieter, mitAnbieter, okAntwort } from "../_iel-inbound-harness.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
 const ZEITGRENZE_MS = 120_000;
+const VERSCHWINDET = "call_verschwindet";
+const NAECHSTER = "call_naechster";
 
-const GESPRAECH = {
-  conversation_id: CONV_ID,
-  status: "in-progress",
-  transcript: [{ role: "agent", message: "Guten Tag." }],
-  analysis: null,
-  metadata: { call_duration_secs: 3 },
-};
-
-test("live-transkript-verschwundener-anruf: verschwindet der Anruf während des Abrufs, bleibt der Takt ohne Fehler und schreibt nichts", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const anker = isoVor(3);
-  const call = seedCall({ id: "call_verschwunden", answeredAt: anker, startedAt: anker, elevenlabsConversationId: CONV_ID });
-  const state = seedState({ calls: [call] });
-  const { el, store } = baueHarness(state);
-  let verschwunden = false;
-  let abfragenDanach = 0;
-  const beobachtet = new EventEmitter();
-  const abfrage = store.leseCall;
-  store.leseCall = (id) => {
-    if (verschwunden) {
-      abfragenDanach++;
-      beobachtet.emit("aenderung");
-    }
-    return abfrage(id);
-  };
-  const anbieter = makeAnbieter(async () => {
-    state.calls = state.calls.filter((eintrag) => eintrag.id !== call.id);
-    verschwunden = true;
-    return okAntwort(GESPRAECH);
-  });
-  const abgelehnt = [];
-  const merke = (grund) => {
-    abgelehnt.push(grund);
-    beobachtet.emit("aenderung");
-  };
-  process.on("unhandledRejection", merke);
-  const haeltProzessWach = fs.watch(import.meta.dirname, { persistent: true });
-  t.after(() => haeltProzessWach.close());
-  try {
-    await mitAnbieter({ state, anbieter }, async () => {
-      await el.abfrageDurchLauf(call.id);
-      await warteBis(t, { quellen: [beobachtet] }, () => abgelehnt.length > 0 || abfragenDanach >= 2).finally(() => haeltProzessWach.close());
-    });
-  } finally {
-    process.off("unhandledRejection", merke);
-  }
-  assert.deepEqual(abgelehnt, []);
-  assert.equal(state.calls.length, 0);
+const gespraechVon = (callId) => `conv_${callId}`;
+const abrufVon = (callId) => ({ methode: "GET", pfad: `/v1/convai/conversations/${gespraechVon(callId)}` });
+const laufendesGespraech = (callId) => ({
+  status: 200,
+  inhalt: JSON.stringify({
+    conversation_id: gespraechVon(callId),
+    status: "in-progress",
+    transcript: [{ role: "agent", message: "Guten Tag." }],
+    analysis: null,
+    metadata: { call_duration_secs: 3 },
+  }),
 });
+
+const laufenderAnruf = (id) =>
+  seedCall({
+    id,
+    provider: "telnyx",
+    costProfile: KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI,
+    answeredAt: isoVor(3),
+    startedAt: isoVor(3),
+    elevenlabsConversationId: gespraechVon(id),
+  });
+
+async function frageAb(srv, callId) {
+  await setzeFrist(srv.sql, { callId, art: "abfrage", inZeit: "-1 seconds" });
+  return srv.hintergrund.starte("fristen");
+}
+
+test(
+  "Verschwindet ein Anruf, während Hermes seinen Verlauf bei ElevenLabs abruft, endet die Abfrage ohne Fehler, und der nächste Anruf bekommt seine Zeilen",
+  { timeout: ZEITGRENZE_MS },
+  async (t) => {
+    const nachbau = await starteNachbau(t);
+    const srv = await starteHermesAufTestdatenbank({
+      env: nachbau.umgebungFuerHermes,
+      seed: seedState({ calls: [laufenderAnruf(VERSCHWINDET), laufenderAnruf(NAECHSTER)] }),
+    });
+    try {
+      await srv.hintergrund.anhalten();
+      const angehalten = await nachbau.bestelle({ ...abrufVon(VERSCHWINDET), ausbleibt: true });
+      for (const callId of [VERSCHWINDET, NAECHSTER]) await nachbau.bestelle({ ...abrufVon(callId), ...laufendesGespraech(callId) });
+
+      const abfrage = assert.doesNotReject(frageAb(srv, VERSCHWINDET), "die Abfrage des verschwundenen Anrufs endet ohne Fehler");
+      await nachbau.warteAufAnfragen(t, abrufVon(VERSCHWINDET));
+      await srv.sql("DELETE FROM call WHERE id = $1", [VERSCHWINDET]);
+      await nachbau.nimmZurueck(angehalten);
+      await abfrage;
+      await frageAb(srv, NAECHSTER);
+
+      const { rows } = await srv.sql("SELECT call_id, role, text FROM transcript_segment ORDER BY id");
+      assert.deepEqual(rows, [{ call_id: NAECHSTER, role: "agent", text: "Guten Tag." }]);
+    } finally {
+      await srv.stop();
+    }
+  },
+);

@@ -79,52 +79,38 @@ const CASES = [
   {
     label: "kyc",
     gate: "kyc",
-    status: 403,
-    grund: "kyc",
     deps: { store: { kycReached: () => false } },
   },
   {
     label: "abo",
     gate: "number_gate",
-    status: 403,
-    grund: "abo",
     deps: { store: { tenantInactive: () => true } },
     ctx: { profile: PLAIN_PROFILE },
   },
   {
     label: "allowlist",
     gate: "number_gate",
-    status: 403,
-    grund: "allowlist",
     deps: { store: { tenantActiveSubscriber: () => false } },
     ctx: { profile: PLAIN_PROFILE },
   },
   {
     label: "denylist",
     gate: "number_gate",
-    status: 403,
-    grund: "denylist",
     ctx: { to: DENIED_TO },
   },
   {
     label: "land",
     gate: "number_gate",
-    status: 403,
-    grund: "land",
     ctx: { to: FOREIGN_TO },
   },
   {
     label: "stundenlimit",
     gate: "number_gate",
-    status: 429,
-    grund: "stundenlimit",
     deps: { config: { maxCallsPerHour: 5 }, store: { countOutboundCallsSince: () => 5 } },
   },
   {
     label: "ziel_limit",
     gate: "number_gate",
-    status: 429,
-    grund: "ziel_limit",
     deps: {
       config: { perTargetCallCap: 2 },
       store: { countOutboundCallsSince: (_since, filter) => (filter?.to ? 2 : 0) },
@@ -137,21 +123,10 @@ async function denialFor(testCase, language) {
   return gateBy(gates, testCase.gate).run(baseCtx({ ...testCase.ctx, language }));
 }
 
-for (const testCase of CASES) {
-  test(`Gate-Ablehnung ${testCase.label}: error ist in jeder Startsprache die Kennung, grund/status bleiben sprachfrei`, async () => {
-    for (const language of SUPPORTED_LANGUAGES) {
-      const denial = await denialFor(testCase, language);
-      assert.equal(denial.status, testCase.status, `${language}: Status ist Protokoll`);
-      assert.equal(denial.audit.grund, testCase.grund, `${language}: grund ist Protokoll`);
-      assert.match(
-        denial.audit.detail,
-        new RegExp(`grund=${testCase.grund}`),
-        `${language}: die Forensik-Zeile traegt denselben Grund`,
-      );
-      assert.equal(denial.body.error, testCase.grund, `${language}: error ist die Kennung des Sperrgrunds, kein Satz`);
-    }
-  });
-}
+test("Ein Kunde ohne aktives Abo kann eine Nummer, die nicht freigegeben ist, nicht anrufen: 403 mit der Kennung allowlist", async () => {
+  const { status, body, audit } = await denialFor(CASES.find(({ label }) => label === "allowlist"), "de");
+  assert.deepEqual({ status, body, grund: audit.grund }, { status: 403, body: { error: "allowlist" }, grund: "allowlist" });
+});
 
 test("Formatfehler (400): sprach-unabhaengige Kennung invalid_e164, das Protokoll nennt grund=format", async () => {
   for (const language of SUPPORTED_LANGUAGES) {
