@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { uhrAnhalten, uhrVorstellen } from "../../../test/helpers/test-uhr.js";
 import { clickByText, shownText } from "./neue-seite-im-browser.js";
 import { assistantInHeadline, assistantOnPhone, CALLER_FUNCTIONS, FULLY_SHOWN, opacityOf, PHONE_UNDER_TEST, phoneOnStart } from "./startbildschirm-im-browser.js";
 import { focusLook, HALF, inPage, inScope, isClipped, isCovered, isInWindow, nameOf } from "./startseite-im-browser.js";
@@ -12,6 +13,7 @@ const MIN_FONT_PX = 9;
 const SKIPPED_AT_ONCE_S = 10;
 const MOST_SKIPS = 40;
 export const RESULT_STAYS_S = 6;
+const FIRST_RING_MS = 1400;
 
 export const WORDS = Object.freeze({
   en: {
@@ -105,13 +107,8 @@ function watchClock() {
     const seconds = clockSeconds();
     if (seconds !== null && seconds !== seen.at(-1)?.seconds) seen.push({ seconds, at: performance.now() });
   };
-  const look = () => {
-    if (window.clockSeen !== seen) return;
-    note();
-    requestAnimationFrame(look);
-  };
   new MutationObserver(note).observe(phoneOnStart(), { characterData: true, childList: true, subtree: true });
-  look();
+  note();
 }
 
 function callerIsSteady() {
@@ -128,9 +125,10 @@ function placeOfKnob() {
 async function knobAtRest() {
   const stillFrames = 6;
   const shakingPx = 4;
+  const nextFrame = window.__testuhr?.requestRealFrame ?? requestAnimationFrame;
   let start = placeOfKnob();
   for (let still = 0; still < stillFrames; still += 1) {
-    await new Promise(requestAnimationFrame);
+    await new Promise(nextFrame);
     const now = placeOfKnob();
     if (Math.abs(now.left - start.left) <= shakingPx) continue;
     start = now;
@@ -286,9 +284,11 @@ export function callTools(scope, { phoneInWindow = "center", functions = [] } = 
     await ask(tab, `${button}.click()`);
   }
 
-  async function openRingingPhone(tab) {
+  async function openRingingPhone(tab, { testuhr = false } = {}) {
+    if (testuhr) await uhrAnhalten(tab);
     assert.equal(await tab.open(HOME), HTTP_OK, `Die gebaute Website hat keine Seite ${HOME}`);
     assert.ok(await tab.evaluate(clickByText("[data-consent-root] button", "Necessary only")), "Die Cookie-Frage hat keinen Knopf „Necessary only“");
+    if (testuhr) await uhrVorstellen(tab, FIRST_RING_MS);
     await showRingingPhone(tab);
   }
 

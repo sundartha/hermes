@@ -132,6 +132,18 @@ function ghImPfad(github, pfad) {
   };
 }
 
+export function stelleGh(t, github) {
+  const gesetzt = { PATH: ghImPfad(github, process.env.PATH).pfad, GH_TOKEN: LAUF_TOKEN };
+  const vorher = Object.fromEntries(Object.keys(gesetzt).map((name) => [name, process.env[name]]));
+  Object.assign(process.env, gesetzt);
+  t.after(() => {
+    for (const [name, wert] of Object.entries(vorher)) {
+      if (wert === undefined) delete process.env[name];
+      else process.env[name] = wert;
+    }
+  });
+}
+
 export async function vergleiche(t, { repo, staende = [], vorgaben = OHNE_BESTAND, produktion = "antwortet nicht", github = GITHUB_ANTWORTET_NICHT, pfad = process.env.PATH, last = {}, davor }) {
   const gh = ghImPfad(github, pfad);
   const ordner = neuerTempOrdner();
