@@ -16,6 +16,12 @@
   background: rgba(28, 10, 15, 0.66);
 }
 
+/* Hinter der Uhr zeigt Safari am iPhone die Farbe von body, und die dunkelt der Schleier nicht ab. Solange die Karte offen ist,
+   ist es deshalb das Weinrot (--aubergine) unter dem Schleier von .kt::backdrop. */
+body.neu:has(.kt[open]) {
+  background: #2f121a;
+}
+
 .kt-innen {
   position: relative;
   max-height: calc(100dvh - 2rem);
