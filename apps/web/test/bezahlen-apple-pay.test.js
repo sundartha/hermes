@@ -33,6 +33,7 @@ import {
   discountedSession,
   field,
   fill,
+  inOneLine,
   json,
   paymentPage,
   redeemVoucher,
@@ -54,13 +55,13 @@ import {
   cancelApplePay,
   cardAtStripe,
   changeAtStripe,
-  clickApplePay,
   confirmInApplePay,
   declineAtStripe,
   endSessionAtStripe,
   failApplePayButton,
   noExpressPaymentAtStripe,
   promotionAccepted,
+  refuseNextApplePayButton,
   seenByStripe,
 } from "./stripe-attrappe.js";
 
@@ -112,6 +113,22 @@ const ALL_LOCKED = { buy: false, applePay: false, voucher: false, otherAccount: 
 async function becomeFree(tab) {
   await tab.until("Der Kaufknopf ist wieder frei", `${buyButton("de")}?.disabled === false`);
   await tab.settle();
+}
+
+async function assertApplePayUnreachable(tab) {
+  const button = `${APPLE_PAY_BUTTONS}[0]`;
+  assert.equal(await tab.evaluate(reachableByMouse(button)), false, "Die Maus trifft den gesperrten Knopf");
+  assert.deepEqual(await tab.readAloud(button), [], "Das Vorleseprogramm bietet den gesperrten Knopf an");
+  await tab.evaluate(`${field("consent")}.focus()`);
+  await tab.press("Tab");
+  assert.equal(await tab.evaluate(`document.activeElement === ${button}`), false, "Die Tabulatortaste erreicht den gesperrten Knopf");
+}
+
+const amountIsShown = (tab, { amount: text }) => messagesInclude(tab, inOneLine({ amount: text }));
+
+async function payByCard(tab) {
+  await buy(tab);
+  return confirmedPurchases(tab);
 }
 
 const byCard = (more) => ({ email: EMAIL, name: NAME, billingAddress: null, total: STARTER.today.amount, serverUpdates: ["success"], ...more });
@@ -184,24 +201,31 @@ describe("/app/bezahlen mit Apple Pay: Der Knopf steht da, wenn das Gerät Apple
   });
 });
 
-describe("/app/bezahlen mit Apple Pay: Es fehlen noch Angaben", { skip: SKIP }, () => {
-  for (const { what, given, missing } of [
-    { what: "Alles fehlt", given: {}, missing: "name" },
-    { what: "Der Name besteht nur aus Leerzeichen", given: { name: "   ", email: EMAIL, consent: true }, missing: "name" },
-    { what: "Die E-Mail fehlt", given: { name: NAME, consent: true }, missing: "email" },
-    { what: "Die E-Mail ist ungültig", given: { name: NAME, email: "max.kunde.example", consent: true }, missing: "email" },
-    { what: "Der Haken fehlt", given: { name: NAME, email: EMAIL }, missing: "consent" },
+describe("/app/bezahlen mit Apple Pay: Beim Bestätigen fehlen noch Angaben", { skip: SKIP }, () => {
+  const nothing = async () => {};
+  const takeConsentBack = (tab) => tab.evaluate(`${field("consent")}.click()`);
+  for (const { what, given, whileOpen, missing } of [
+    { what: "Alles fehlt", given: {}, whileOpen: nothing, missing: "name" },
+    { what: "Der Name besteht nur aus Leerzeichen", given: { name: "   ", email: EMAIL, consent: true }, whileOpen: nothing, missing: "name" },
+    { what: "Die E-Mail fehlt", given: { name: NAME, consent: true }, whileOpen: nothing, missing: "email" },
+    { what: "Die E-Mail ist ungültig", given: { name: NAME, email: "max.kunde.example", consent: true }, whileOpen: nothing, missing: "email" },
+    { what: "Der Haken fehlt", given: { name: NAME, email: EMAIL }, whileOpen: nothing, missing: "consent" },
+    { what: "Der Kunde nimmt den Haken bei offenem Apple-Pay-Fenster heraus", given: COMPLETE, whileOpen: takeConsentBack, missing: "consent" },
   ]) {
-    test(`${what}: Apple Pay öffnet nicht, Fokus und Hinweis stehen wie beim Kaufknopf am ersten fehlenden Feld, nichts geht hinaus, und nichts bleibt gesperrt`, async () => {
+    test(`${what}: Es wird nichts abgebucht, Apple Pay schließt als gescheitert, Fokus und Hinweis stehen wie beim Kaufknopf am ersten fehlenden Feld, und nichts bleibt gesperrt`, async () => {
       await withApplePay({}, async ({ tab, readyRequests }) => {
         await fill(tab, given);
         const before = await tab.evaluate(wordsAtField(missing));
-        assert.equal(await clickApplePay(tab), "rejected", "Apple Pay öffnet sich, obwohl Angaben fehlen");
+        await openApplePay(tab);
+        await whileOpen(tab);
+        await confirmInApplePay(tab);
+        await applePaySheetIs(tab, "failed");
         assert.equal(await tab.evaluate(`document.activeElement === ${field(missing)}`), true, `Das Feld ${missing} hat nicht den Fokus`);
         const afterApplePay = await tab.evaluate(wordsAtField(missing));
         assert.ok(afterApplePay.length > before.length, `Am Feld ${missing} steht kein Hinweis (gesehen: „${afterApplePay}“)`);
         await assertNothingSent({ tab, readyRequests });
         assert.equal(await tab.evaluate(`${buyButton("de")}.disabled`), false, "Der Kaufknopf bleibt gesperrt");
+        assert.equal(await tab.evaluate(reachableByMouse(`${APPLE_PAY_BUTTONS}[0]`)), true, "Apple Pay bleibt gesperrt");
 
         await buy(tab);
         assert.equal(await tab.evaluate(wordsAtField(missing)), afterApplePay, "Der Kaufknopf gibt einen anderen Hinweis als Apple Pay");
@@ -209,11 +233,13 @@ describe("/app/bezahlen mit Apple Pay: Es fehlen noch Angaben", { skip: SKIP }, 
     });
   }
 
-  test("Nach dem Ausfüllen öffnet derselbe Knopf Apple Pay", async () => {
+  test("Holt der Kunde die fehlenden Angaben nach, geht die nächste Zahlung mit Apple Pay durch", async () => {
     await withApplePay({}, async ({ tab }) => {
-      assert.equal(await clickApplePay(tab), "rejected");
+      await payWithApplePay(tab);
+      await applePaySheetIs(tab, "failed");
       await fill(tab, COMPLETE);
-      await openApplePay(tab);
+      await payWithApplePay(tab);
+      assert.deepEqual(await confirmedPurchases(tab), [byApplePay()]);
     });
   });
 });
@@ -312,7 +338,7 @@ describe("/app/bezahlen mit Apple Pay: Der Server lehnt vor dem Bezahlen ab", { 
   });
 });
 
-describe("/app/bezahlen mit Apple Pay: Der Betrag ändert sich nach dem Klick", { skip: SKIP }, () => {
+describe("/app/bezahlen mit Apple Pay: Der Betrag ändert sich", { skip: SKIP }, () => {
   async function assertNewAmountNeedsNewClick(tab, amounts) {
     await messagesInclude(tab, AMOUNT_CHANGED);
     await applePaySheetIs(tab, "failed");
@@ -346,6 +372,17 @@ describe("/app/bezahlen mit Apple Pay: Der Betrag ändert sich nach dem Klick", 
     });
   });
 
+  test("Durch einen Gutschein bei offenem Apple-Pay-Fenster: Erst der nächste Klick bezahlt den Betrag mit Rabatt", async () => {
+    await withApplePay({ promotionCodes: { MIDAS: HALF_OFF } }, async ({ tab }) => {
+      await fill(tab, COMPLETE);
+      await openApplePay(tab);
+      await redeemVoucher(tab, "MIDAS");
+      await amountIsShown(tab, HALF_OFF_FOR_THREE_MONTHS.first.today);
+      await confirmInApplePay(tab);
+      await assertNewAmountNeedsNewClick(tab, HALF_OFF_FOR_THREE_MONTHS.first);
+    });
+  });
+
   test("Durch einen Gutschein, der beim Klick noch geprüft wurde und dann gilt: Erst der nächste Klick bezahlt den Betrag mit Rabatt", async () => {
     const check = Promise.withResolvers();
     await withApplePay({ promotionReply: check.promise, promotionCodes: { MIDAS: HALF_OFF } }, async ({ tab }) => {
@@ -355,6 +392,90 @@ describe("/app/bezahlen mit Apple Pay: Der Betrag ändert sich nach dem Klick", 
       await assertNotPaid(tab);
       check.resolve(promotionAccepted(HALF_OFF));
       await assertNewAmountNeedsNewClick(tab, HALF_OFF_FOR_THREE_MONTHS.first);
+    });
+  });
+
+  test("Durch einen Gutschein vor dem Klick: Es steht genau ein Apple-Pay-Knopf da, und ein einziger Klick bezahlt den Betrag mit Rabatt", async () => {
+    await withApplePay({ promotionCodes: { MIDAS: HALF_OFF } }, async ({ tab }) => {
+      await fill(tab, COMPLETE);
+      await redeemVoucher(tab, "MIDAS");
+      await amountIsShown(tab, HALF_OFF_FOR_THREE_MONTHS.first.today);
+      await applePayIsShown(tab);
+      await payWithApplePay(tab);
+      assert.deepEqual(await confirmedPurchases(tab), [byApplePay({ total: HALF_OFF_FOR_THREE_MONTHS.first.today.amount })]);
+    });
+  });
+
+  test("Während eines Kaufs mit Karte: Danach bezahlt ein einziger Klick auf Apple Pay den neuen Betrag", async () => {
+    await withApplePay({}, async ({ tab, answerWith }) => {
+      await fill(tab, COMPLETE);
+      answerWith({ session: sessionOf(NEW_AMOUNTS) });
+      await buy(tab);
+      await messagesInclude(tab, AMOUNT_CHANGED);
+      await becomeFree(tab);
+      await applePayIsShown(tab);
+      await payWithApplePay(tab);
+      const purchases = await confirmedPurchases(tab);
+      assert.deepEqual(purchases.map(({ total, paidWith }) => ({ total, paidWith })), [{ total: NEW_AMOUNTS.today.amount, paidWith: "apple_pay" }]);
+    });
+  });
+
+  test("Meldet Stripe bei offenem Apple-Pay-Fenster denselben Betrag noch einmal, geht die Zahlung in diesem Fenster durch", async () => {
+    await withApplePay({}, async ({ tab }) => {
+      await fill(tab, COMPLETE);
+      await openApplePay(tab);
+      await changeAtStripe(tab, sessionOf(STARTER));
+      await confirmInApplePay(tab);
+      assert.deepEqual(await confirmedPurchases(tab), [byApplePay()]);
+    });
+  });
+});
+
+describe("/app/bezahlen mit Apple Pay: Stripe legt nach einem neuen Betrag keinen neuen Apple-Pay-Knopf an", { skip: SKIP }, () => {
+  test("Nach einem Gutschein: Apple Pay verschwindet, und der Kauf mit Karte klappt zum Betrag mit Rabatt", async () => {
+    await withApplePay({ promotionCodes: { MIDAS: HALF_OFF } }, async ({ tab }) => {
+      await fill(tab, COMPLETE);
+      await refuseNextApplePayButton(tab);
+      await redeemVoucher(tab, "MIDAS");
+      await amountIsShown(tab, HALF_OFF_FOR_THREE_MONTHS.first.today);
+      await applePayIsGone(tab);
+      assert.deepEqual(await payByCard(tab), [byCard({ total: HALF_OFF_FOR_THREE_MONTHS.first.today.amount })]);
+    });
+  });
+
+  test("Nach einem Kauf mit Karte, bei dem sich der Betrag geändert hat: Die Seite sagt genau das, Apple Pay verschwindet, und der nächste Kauf mit Karte klappt", async () => {
+    await withApplePay({}, async ({ tab, answerWith }) => {
+      await fill(tab, COMPLETE);
+      await refuseNextApplePayButton(tab);
+      answerWith({ session: sessionOf(NEW_AMOUNTS) });
+      await buy(tab);
+      await messagesInclude(tab, AMOUNT_CHANGED);
+      await becomeFree(tab);
+      await applePayIsGone(tab);
+      const { text } = await tab.evaluate(SHOWN);
+      assert.ok(text.includes(AMOUNT_CHANGED) && !text.includes(NOT_WORKED), `Die Seite sagt etwas anderes als „${AMOUNT_CHANGED}“ (gesehen: „${text}“)`);
+      const purchases = await payByCard(tab);
+      assert.deepEqual(purchases.map(({ total, paidWith }) => ({ total, paidWith })), [{ total: NEW_AMOUNTS.today.amount, paidWith: undefined }]);
+    });
+  });
+
+  test("Läuft danach die Sitzung ab, kommt trotzdem eine neue, und in ihr klappt der Kauf mit Apple Pay", async () => {
+    const ready = ({ kasse }) => (kasse === SECOND_KASSE ? READY_TO_PAY : CHECKOUT_EXPIRED);
+    await withApplePay({ ready, promotionCodes: { MIDAS: HALF_OFF } }, async ({ tab, answerWith }) => {
+      await fill(tab, COMPLETE);
+      await refuseNextApplePayButton(tab);
+      await redeemVoucher(tab, "MIDAS");
+      await applePayIsGone(tab);
+      answerWith({ checkout: NEW_SESSION });
+      await endSessionAtStripe(tab);
+      await buy(tab);
+      await tab.until("Die Seite legt eine zweite Kasse an", "window.__stripeAttrappe.paymentElements.length === 2");
+      await becomeFree(tab);
+      await applePayIsShown(tab);
+      if (!(await tab.evaluate(`${field("consent")}.checked`))) await fill(tab, { consent: true });
+      await payWithApplePay(tab);
+      await confirmedPurchases(tab);
+      assert.deepEqual((await seenByStripe(tab)).confirmedSecrets, [SECOND_SECRET]);
     });
   });
 });
@@ -419,6 +540,8 @@ describe("/app/bezahlen mit Apple Pay: Abbruch und Ablehnung", { skip: SKIP }, (
       await payWithApplePay(tab);
       await applePaySheetIs(tab, "failed");
       await messagesInclude(tab, DECLINED);
+      const { confirmations } = await seenByStripe(tab);
+      assert.deepEqual(confirmations.map(({ paidWith }) => paidWith ?? "card"), ["card", "apple_pay"], "Käufe, die Stripe abgelehnt hat");
       assert.equal(await tab.evaluate(place), withCard, "Abstand der Meldung zum Zahlungsfeld in Pixeln");
     });
   });
@@ -453,7 +576,7 @@ describe("/app/bezahlen mit Apple Pay: Abbruch und Ablehnung", { skip: SKIP }, (
       await tab.settle();
       assert.deepEqual(await tab.evaluate(usableControls), ALL_LOCKED);
       await buy(tab);
-      assert.equal(await clickApplePay(tab), "rejected", "Während der Abbuchung öffnet sich Apple Pay ein zweites Mal");
+      await assertApplePayUnreachable(tab);
       assert.equal((await confirmedPurchases(tab)).length, 1, "Der Kunde zahlt doppelt");
 
       charge.resolve({ headers: { "Access-Control-Allow-Origin": "*" } });
@@ -470,65 +593,122 @@ describe("/app/bezahlen mit Apple Pay: Niemand zahlt doppelt", { skip: SKIP }, (
     await tab.press("Enter");
   }
 
-  test("Solange das Apple-Pay-Fenster offen ist, startet weder der Kaufknopf noch die Eingabetaste noch ein zweiter Klick auf Apple Pay einen Kauf", async () => {
-    await withApplePay(SIGNED_IN, async ({ tab, readyRequests }) => {
+  test("Solange die Zahlung mit Apple Pay läuft, startet weder der Kaufknopf noch die Eingabetaste einen zweiten Kauf", async () => {
+    const consent = Promise.withResolvers();
+    await withApplePay({ ...SIGNED_IN, ready: consent.promise }, async ({ tab, readyRequests }) => {
       await fill(tab, { consent: true });
-      await openApplePay(tab);
+      await payWithApplePay(tab);
+      await arrivesAtServer(tab, readyRequests);
       assert.deepEqual(await tab.evaluate(usableControls), ALL_LOCKED);
       await buy(tab);
       await pressEnterInForm(tab);
-      assert.equal(await clickApplePay(tab), "rejected", "Apple Pay öffnet sich ein zweites Mal");
-      await assertNothingSent({ tab, readyRequests });
 
-      await confirmInApplePay(tab);
+      consent.resolve(READY_TO_PAY);
       assert.deepEqual((await confirmedPurchases(tab)).map(({ paidWith }) => paidWith), ["apple_pay"]);
+      assert.equal(readyRequests.length, 1, "So oft wird der Kauf beim Server angemeldet");
     });
   });
 
-  test("Solange ein Kauf mit Karte läuft, öffnet Apple Pay nicht und ist weder mit der Maus noch mit der Tastatur noch für das Vorleseprogramm erreichbar", async () => {
+  test("Solange ein Kauf mit Karte läuft, ist Apple Pay weder mit der Maus noch mit der Tastatur noch für das Vorleseprogramm erreichbar", async () => {
     const consent = Promise.withResolvers();
     await withApplePay({ ready: consent.promise }, async ({ tab, readyRequests }) => {
       await fill(tab, COMPLETE);
-      const button = `${APPLE_PAY_BUTTONS}[0]`;
-      assert.notDeepEqual(await tab.readAloud(button), [], "Auch der freie Knopf wird nicht vorgelesen, der Test misst nichts");
+      assert.notDeepEqual(await tab.readAloud(`${APPLE_PAY_BUTTONS}[0]`), [], "Auch der freie Knopf wird nicht vorgelesen, der Test misst nichts");
       await buy(tab);
       await arrivesAtServer(tab, readyRequests);
-      assert.equal(await clickApplePay(tab), "rejected", "Während des Kaufs mit Karte öffnet sich Apple Pay");
-      assert.equal(await tab.evaluate(reachableByMouse(button)), false, "Die Maus trifft den gesperrten Knopf");
-      assert.deepEqual(await tab.readAloud(button), [], "Das Vorleseprogramm bietet den gesperrten Knopf an");
-      await tab.evaluate(`${field("consent")}.focus()`);
-      await tab.press("Tab");
-      assert.equal(await tab.evaluate(`document.activeElement === ${button}`), false, "Die Tabulatortaste erreicht den gesperrten Knopf");
+      await assertApplePayUnreachable(tab);
 
       consent.resolve(READY_TO_PAY);
       assert.deepEqual(await confirmedPurchases(tab), [byCard()]);
     });
   });
 
-  test("Während des Abmeldens öffnet Apple Pay nicht; scheitert das Abmelden, geht es wieder", async () => {
+  test("Während des Abmeldens ist Apple Pay nicht erreichbar; scheitert das Abmelden, geht es wieder", async () => {
     const signingOut = Promise.withResolvers();
     await withApplePay({ ...SIGNED_IN, logout: signingOut.promise }, async ({ tab, logoutRequests }) => {
       await fill(tab, { consent: true });
       await clickOnControl(tab, OTHER_ACCOUNT.de);
       await arrivesAtServer(tab, logoutRequests);
-      assert.equal(await clickApplePay(tab), "rejected", "Während des Abmeldens öffnet sich Apple Pay");
+      await assertApplePayUnreachable(tab);
       signingOut.resolve(json(HTTP.serverError, {}));
       await becomeFree(tab);
-      await openApplePay(tab);
+      assert.equal(await tab.evaluate(reachableByMouse(`${APPLE_PAY_BUTTONS}[0]`)), true, "Apple Pay bleibt gesperrt");
     });
   });
 
-  test("Solange die Seite nach „Zurück“ prüft, welches Konto angemeldet ist, öffnet Apple Pay nicht; ist es dasselbe, geht es wieder", async () => {
+  test("Solange die Seite nach „Zurück“ prüft, welches Konto angemeldet ist, ist Apple Pay nicht erreichbar; ist es dasselbe, geht es wieder", async () => {
     const sameAccount = json(HTTP.ok, { ...JSON.parse(WITHOUT_SUBSCRIPTION.body), email: ACCOUNT_EMAIL });
     const accountCheck = Promise.withResolvers();
     await withApplePay({ ...SIGNED_IN, subscription: sameAccount }, async ({ tab, answerWith }) => {
       await fill(tab, { consent: true });
       answerWith({ subscription: accountCheck.promise });
       await tab.evaluate(RESTORED_FROM_CACHE);
-      assert.equal(await clickApplePay(tab), "rejected", "Während der Kontoprüfung öffnet sich Apple Pay");
+      await assertApplePayUnreachable(tab);
       accountCheck.resolve(sameAccount);
       await becomeFree(tab);
+      assert.equal(await tab.evaluate(reachableByMouse(`${APPLE_PAY_BUTTONS}[0]`)), true, "Apple Pay bleibt gesperrt");
+    });
+  });
+});
+
+describe("/app/bezahlen mit Apple Pay: Das Apple-Pay-Fenster ist noch offen, während auf der Seite etwas anderes läuft", { skip: SKIP }, () => {
+  test("Läuft ein Kauf mit Karte, bezahlt eine Bestätigung aus dem noch offenen Apple-Pay-Fenster nichts, und die Karte wird genau einmal belastet", async () => {
+    const consent = Promise.withResolvers();
+    await withApplePay({ ready: consent.promise }, async ({ tab, readyRequests }) => {
+      await fill(tab, COMPLETE);
       await openApplePay(tab);
+      await buy(tab);
+      await arrivesAtServer(tab, readyRequests);
+      await confirmInApplePay(tab);
+      await applePaySheetIs(tab, "failed");
+
+      consent.resolve(READY_TO_PAY);
+      assert.deepEqual(await confirmedPurchases(tab), [byCard()]);
+      assert.equal(readyRequests.length, 1, "So oft wird der Kauf beim Server angemeldet");
+    });
+  });
+
+  test("Hat sich der Betrag geändert und läuft schon ein Kauf mit Karte, fordert eine Bestätigung aus dem alten Apple-Pay-Fenster nicht zu einem weiteren Klick auf", async () => {
+    const consent = Promise.withResolvers();
+    await withApplePay({ ready: consent.promise }, async ({ tab, readyRequests, answerWith }) => {
+      await fill(tab, COMPLETE);
+      await openApplePay(tab);
+      answerWith({ session: sessionOf(NEW_AMOUNTS) });
+      await changeAtStripe(tab, sessionOf(NEW_AMOUNTS));
+      await buy(tab);
+      await arrivesAtServer(tab, readyRequests);
+      await confirmInApplePay(tab);
+      await applePaySheetIs(tab, "failed");
+      await tab.settle();
+      const { text } = await tab.evaluate(SHOWN);
+      assert.ok(!text.includes(AMOUNT_CHANGED), `Neben dem laufenden Kauf steht „${AMOUNT_CHANGED}“`);
+
+      consent.resolve(READY_TO_PAY);
+      assert.deepEqual(await confirmedPurchases(tab), [byCard({ total: NEW_AMOUNTS.today.amount })]);
+    });
+  });
+
+  test("Während des Abmeldens bezahlt eine Bestätigung aus dem noch offenen Apple-Pay-Fenster nichts", async () => {
+    await withApplePay({ ...SIGNED_IN, logout: new Promise(() => {}) }, async ({ tab, readyRequests, logoutRequests }) => {
+      await fill(tab, { consent: true });
+      await openApplePay(tab);
+      await clickOnControl(tab, OTHER_ACCOUNT.de);
+      await arrivesAtServer(tab, logoutRequests);
+      await confirmInApplePay(tab);
+      await applePaySheetIs(tab, "failed");
+      await assertNothingSent({ tab, readyRequests });
+    });
+  });
+
+  test("Während die Seite nach „Zurück“ das Konto prüft, bezahlt eine Bestätigung aus dem noch offenen Apple-Pay-Fenster nichts", async () => {
+    await withApplePay(SIGNED_IN, async ({ tab, readyRequests, answerWith }) => {
+      await fill(tab, { consent: true });
+      await openApplePay(tab);
+      answerWith({ subscription: new Promise(() => {}) });
+      await tab.evaluate(RESTORED_FROM_CACHE);
+      await confirmInApplePay(tab);
+      await applePaySheetIs(tab, "failed");
+      await assertNothingSent({ tab, readyRequests });
     });
   });
 });
@@ -566,6 +746,7 @@ describe("/app/bezahlen mit Apple Pay: Die Seite lädt eine neue Sitzung", { ski
       await confirmInApplePay(tab);
       await tab.ruhe();
       assert.equal(await applePaySheet(tab), "failed", "Zustand des Apple-Pay-Fensters, das noch zur alten Sitzung gehört");
+      assert.ok(!(await tab.evaluate(SHOWN)).text.includes(AMOUNT_CHANGED), `In der neuen Sitzung steht „${AMOUNT_CHANGED}“, obwohl der Betrag derselbe ist`);
       await assertNothingSent({ tab, readyRequests });
 
       if (!(await tab.evaluate(`${field("consent")}.checked`))) await fill(tab, { consent: true });

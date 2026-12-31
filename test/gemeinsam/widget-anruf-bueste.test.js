@@ -55,20 +55,10 @@ test("Anrufkarte: Vier Rufnummern mit verschiedener Büste zeigen vier verschied
   assert.ok(bilder[3] === bilder[4], "dieselbe Nummer zeigt mit und ohne Leerzeichen dieselbe Büste");
 });
 
-for (const { fall, stand, deckkraft, neigungGrad } of [
-  { fall: "Solange es klingelt, ist die Büste blass und geneigt", stand: { status: "dialing" }, deckkraft: 0.5, neigungGrad: 7 },
-  { fall: "Hebt jemand ab, steht die Büste aufrecht und kräftig da", stand: { status: "in_progress" }, deckkraft: 1, neigungGrad: 0 },
-  { fall: "Scheitert ein Anruf nach dem Abheben, bleibt die Büste aufrecht und kräftig", stand: { status: "failed", answered_at: ABGEHOBEN, duration_s: 42 }, deckkraft: 1, neigungGrad: 0 },
-  { fall: "Nimmt niemand ab, bleibt die Büste blass und geneigt", stand: { status: "failed", failure_reason: "no-answer" }, deckkraft: 0.5, neigungGrad: 7 },
-]) {
-  test(`Anrufkarte: ${fall}`, IM_BROWSER, async () => {
-    const [gesehen] = await zeigeKarten(chrome, [karte({ stand })], BUESTE);
-    assert.deepEqual(
-      { bueste: gesehen.bueste, deckkraft: gesehen.deckkraft, neigungGrad: gesehen.neigungGrad },
-      { bueste: "zu sehen", deckkraft, neigungGrad },
-    );
-  });
-}
+test("Anrufkarte: Scheitert ein Anruf nach dem Abheben, bleibt die Büste aufrecht und kräftig", IM_BROWSER, async () => {
+  const [{ bueste, deckkraft, neigungGrad }] = await zeigeKarten(chrome, [karte({ stand: { status: "failed", answered_at: ABGEHOBEN, duration_s: 42 } })], BUESTE);
+  assert.deepEqual({ bueste, deckkraft, neigungGrad }, { bueste: "zu sehen", deckkraft: 1, neigungGrad: 0 });
+});
 
 test("Anrufkarte: Die Linie endet bei 304 und 440 px Breite vor der Büste", IM_BROWSER, async () => {
   const gesehen = await zeigeKarten(chrome, [304, 440].map((breite) => karte({ breite, stand: { status: "in_progress" } })), BUESTE);

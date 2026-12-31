@@ -88,6 +88,35 @@
     font-size: 3.25rem;
   }
 
+  /* Ohne den Assistenten gibt die Sanduhr nebenan der Karte ihre Höhe vor. Die Nummer füllt sie, „Kopieren“ steht darunter.
+     Bei 4rem passt auch die breiteste britische Nummer in eine Zeile, bei 4.375rem ragt sie über den Rand. */
+  .kb .kb-karte:has(> #kb-verbrauch:not([hidden]) ~ #kb-assistent[hidden] ~ #kb-umleitung-zeile:not([hidden])) > .kb-posten:first-child {
+    row-gap: 0.75rem;
+  }
+
+  .kb .kb-karte:has(> #kb-verbrauch:not([hidden]) ~ #kb-assistent[hidden] ~ #kb-umleitung-zeile:not([hidden])) > .kb-posten:first-child > * {
+    grid-column: 1 / -1;
+  }
+
+  .kb .kb-karte:has(> #kb-verbrauch:not([hidden]) ~ #kb-assistent[hidden] ~ #kb-umleitung-zeile:not([hidden])) > .kb-posten:first-child > :is(h2, .kb-dazu) {
+    font-size: 1.125rem;
+  }
+
+  .kb .kb-karte:has(> #kb-verbrauch:not([hidden]) ~ #kb-assistent[hidden] ~ #kb-umleitung-zeile:not([hidden])) > .kb-posten:first-child > .kb-dazu {
+    margin: 0;
+  }
+
+  .kb .kb-karte:has(> #kb-verbrauch:not([hidden]) ~ #kb-assistent[hidden] ~ #kb-umleitung-zeile:not([hidden])) > .kb-posten:first-child > #kb-nummer-ziffern {
+    margin: 0;
+    font-size: 4rem;
+  }
+
+  .kb .kb-karte:has(> #kb-verbrauch:not([hidden]) ~ #kb-assistent[hidden] ~ #kb-umleitung-zeile:not([hidden])) > .kb-posten:first-child > .kb-tun {
+    grid-row: auto;
+    justify-self: start;
+    font-size: 1.125rem;
+  }
+
   /* Die Bühne der Gesprächszeit: oben die Zahl, unten auf dem Boden die Sanduhr. */
   .kb .kb-karte:has(#kb-verbrauch:not([hidden]) ~ #kb-umleitung-zeile:not([hidden])) > #kb-verbrauch {
     grid-template: auto auto 1fr auto auto / minmax(0, 1fr);

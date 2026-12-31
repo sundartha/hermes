@@ -127,9 +127,7 @@ function applePaySheetOf() {
   };
   applePay.failToLoad = () => applePay.live?.report("loaderror", { error: { type: "api_connection_error", message: "Stripe: der Apple-Pay-Knopf lädt nicht" } });
 
-  applePay.click = () => {
-    const button = applePay.live;
-    if (!button) throw new Error("Stripe: auf der Seite steht kein Apple-Pay-Knopf");
+  function answerToClick(button) {
     let answer = null;
     const decide = (next) => () => {
       if (answer) throw new Error("Stripe: die Antwort auf den Klick kam doppelt oder zu spät");
@@ -140,6 +138,13 @@ function applePaySheetOf() {
       answer = "zu spät";
       throw new Error("Stripe: resolve() oder reject() kam nicht sofort beim Klick");
     }
+    return answer;
+  }
+
+  applePay.click = () => {
+    const button = applePay.live;
+    if (!button) throw new Error("Stripe: auf der Seite steht kein Apple-Pay-Knopf");
+    const answer = button.opensWithoutAsking ? "open" : answerToClick(button);
     if (answer === "open") Object.assign(applePay, { sheet: "open", owner: button, secret: button.clientSecret, confirmEvent: null, reachable: true });
     return answer;
   };
@@ -198,9 +203,10 @@ function stripeExpressCheckout({ applePay, expressElements, frameUrl }) {
     return frame;
   }
 
-  return function makeExpressCheckoutElement(options = {}, clientSecret = null) {
-    const frame = buttonFrame(options.buttonHeight ?? DEFAULT_BUTTON_PX);
-    expressElements.push(options);
+  return function makeExpressCheckoutElement(options, { clientSecret, opensWithoutAsking, whenDestroyed = () => {} }) {
+    const frame = buttonFrame(options?.buttonHeight ?? DEFAULT_BUTTON_PX);
+    expressElements.push(options ?? {});
+    let destroyed = false;
     const listeners = [];
     const listen = (event, handler) => {
       listeners.push({ event, handler });
@@ -208,6 +214,7 @@ function stripeExpressCheckout({ applePay, expressElements, frameUrl }) {
     };
     const button = {
       clientSecret,
+      opensWithoutAsking,
       report(event, details) {
         for (const listener of listeners) if (listener.event === event) listener.handler(Object.assign(details, { elementType: "expressCheckout" }));
       },
@@ -230,7 +237,12 @@ function stripeExpressCheckout({ applePay, expressElements, frameUrl }) {
         applePay.buttonStands(button);
       },
       unmount: leave,
-      destroy: leave,
+      destroy() {
+        if (destroyed) throw new Error("Stripe: This Element has already been destroyed.");
+        destroyed = true;
+        leave();
+        whenDestroyed();
+      },
       focus: () => frame.focus(),
       on: listen,
       once: listen,
@@ -250,7 +262,7 @@ function stripeSetupActions({ seen, makePaymentElement, makeExpressCheckoutEleme
     seen.setupElements.push({ clientSecret, appearance, fonts });
     function createExpressCheckout(options) {
       if (fields.get(group).express) throw new Error("Stripe: es gibt hier schon ein Express Checkout Element");
-      fields.get(group).express = makeExpressCheckoutElement(options, clientSecret);
+      fields.get(group).express = makeExpressCheckoutElement(options, { clientSecret, opensWithoutAsking: false });
       return fields.get(group).express;
     }
     const group = {
@@ -312,7 +324,7 @@ function stripeSetupActions({ seen, makePaymentElement, makeExpressCheckoutEleme
 }
 
 function installStripe({ record, frameUrl, applePayFrameUrl, confirmationUrl, sessionUrl, promotionUrl, longestName, cardIncomplete }) {
-  const seen = { keys: [], clientSecrets: [], elementsOptions: [], paymentElements: [], expressElements: [], applePay: applePaySheetOf(), confirmations: [], confirmedSecrets: [], endedSecrets: [], serverUpdates: [], promotionRequests: [], approvals: [], setupElements: [], setupConfirmations: [], setupsPaidWith: [], setupAnswer: null, setupBreaksWith: null, redirectStatus: null, finishApproval: null, cardComplete: true, declineMessage: null, change: null, failToLoad: null };
+  const seen = { keys: [], clientSecrets: [], elementsOptions: [], paymentElements: [], expressElements: [], refusesNextExpressElement: false, applePay: applePaySheetOf(), confirmations: [], confirmedSecrets: [], endedSecrets: [], serverUpdates: [], promotionRequests: [], approvals: [], setupElements: [], setupConfirmations: [], setupsPaidWith: [], setupAnswer: null, setupBreaksWith: null, redirectStatus: null, finishApproval: null, cardComplete: true, declineMessage: null, change: null, failToLoad: null };
   window[record] = seen;
   const makeExpressCheckoutElement = stripeExpressCheckout({ applePay: seen.applePay, expressElements: seen.expressElements, frameUrl: applePayFrameUrl });
 
@@ -376,8 +388,18 @@ function installStripe({ record, frameUrl, applePayFrameUrl, confirmationUrl, se
       },
       createExpressCheckoutElement(options) {
         if (hasExpressCheckoutElement) throw new Error("Stripe: es gibt an dieser Sitzung schon ein Express Checkout Element");
+        if (seen.refusesNextExpressElement) {
+          seen.refusesNextExpressElement = false;
+          throw new Error("Stripe: das Express Checkout Element lässt sich nicht anlegen");
+        }
         hasExpressCheckoutElement = true;
-        return makeExpressCheckoutElement(options, clientSecret);
+        return makeExpressCheckoutElement(options, {
+          clientSecret,
+          opensWithoutAsking: true,
+          whenDestroyed: () => {
+            hasExpressCheckoutElement = false;
+          },
+        });
       },
       loadActions: () =>
         loaded.then(
@@ -473,6 +495,10 @@ export function noExpressPaymentAtStripe(tab) {
 
 export function failApplePayButton(tab) {
   return tab.evaluate(`${APPLE_PAY}.failToLoad()`);
+}
+
+export function refuseNextApplePayButton(tab) {
+  return tab.evaluate(`void (window.${RECORD}.refusesNextExpressElement = true)`);
 }
 
 export function clickApplePay(tab) {

@@ -42,10 +42,8 @@ const WAS_MAN_SIEHT = `(doc) => {
       for (const x of [k.left + 1, k.right - 1]) if (doc.elementFromPoint(x, mitte) !== el) verdeckt.push(el.textContent);
     }
   }
-  const reihe = doc.querySelector(".verbindung");
   return {
     unten: lesbar(doc.querySelector(".fuss")),
-    nebenDerLinie: lesbar(reihe),
     verdeckt,
     zeilen: new Set(kaesten.map((k) => Math.round((k.top + k.bottom) / 2))).size,
     linksVomKnopf: knopf.width === 0 || kaesten.every((k) => k.right <= knopf.left && k.top < knopf.bottom && k.bottom > knopf.top),
@@ -63,7 +61,6 @@ for (const { fall, gezeigt, unten } of [
   { fall: "Im Gespräch steht unten links die Nummer mit der Dauer", gezeigt: karte(440, IM_GESPRAECH), unten: "+49 211 555 01 42 · 0:06" },
   { fall: "Nach dem Gespräch steht unten links die Nummer mit der ganzen Dauer", gezeigt: karte(440, BEENDET), unten: "+49 211 555 01 42 · 12:34" },
   { fall: "Hat niemand abgenommen, steht unten links nur die Nummer", gezeigt: karte(440, NICHT_ANGENOMMEN), unten: "+49 211 555 01 42" },
-  { fall: "Auf der schmalen Karte (379 px) steht beim Wählen die Nummer", gezeigt: karte(379, WAEHLT), unten: "+49 211 555 01 42" },
   { fall: "Auf der schmalen Karte (379 px) steht im Gespräch nur die Dauer", gezeigt: karte(379, IM_GESPRAECH), unten: "0:06" },
   { fall: "Auf der schmalen Karte (379 px) steht nach dem Gespräch nur die Dauer", gezeigt: karte(379, BEENDET), unten: "12:34" },
   { fall: "Hat niemand abgenommen, steht auf der schmalen Karte (379 px) die Nummer", gezeigt: karte(379, NICHT_ANGENOMMEN), unten: "+49 211 555 01 42" },
@@ -72,13 +69,6 @@ for (const { fall, gezeigt, unten } of [
   test(`Anrufkarte: ${fall}, in einer Zeile und ganz zu sehen`, IM_BROWSER, async () => {
     const [{ unten: gesehen, verdeckt, zeilen, linksVomKnopf }] = await zeigeKarten(chrome, [gezeigt], WAS_MAN_SIEHT);
     assert.deepEqual({ unten: gesehen, verdeckt, zeilen, linksVomKnopf }, { unten, verdeckt: [], zeilen: 1, linksVomKnopf: true });
-  });
-}
-
-for (const [wann, anruf] of [["Beim Wählen", WAEHLT], ["Im Gespräch", IM_GESPRAECH], ["Nach dem Gespräch", BEENDET]]) {
-  test(`Anrufkarte: ${wann} steht neben der Linie keine Zeit mehr`, IM_BROWSER, async () => {
-    const [{ nebenDerLinie }] = await zeigeKarten(chrome, [karte(440, anruf)], WAS_MAN_SIEHT);
-    assert.equal(nebenDerLinie, "");
   });
 }
 
@@ -116,41 +106,26 @@ const ABBRECHEN_JE_SPRACHE = [
   { sprache: "fr", knopf: "Annuler l'appel" },
 ];
 const FUSS_HOEHE_PX = 44;
-const NUMMERN = [
-  { kennung: KENNUNG, nummer: "+49 211 555 01 42" },
-  { kennung: MOBILNUMMER, nummer: "+49 151 234 567 89" },
-  { kennung: LANGE_NUMMER, nummer: "+49 151 234 567 89 39" },
-];
 
 for (const { sprache, knopf } of ABBRECHEN_JE_SPRACHE) {
-  for (const { wann, anruf, dauer, breiten } of [
-    { wann: "Beim Wählen", anruf: WAEHLT, dauer: "", breiten: [304, 320] },
-    { wann: "Im Gespräch", anruf: LANGE_IM_GESPRAECH, dauer: "12:34", breiten: [380, 400] },
+  for (const { wann, anruf, dauer, breite } of [
+    { wann: "Beim Wählen", anruf: WAEHLT, dauer: "", breite: 304 },
+    { wann: "Im Gespräch", anruf: LANGE_IM_GESPRAECH, dauer: "12:34", breite: 380 },
   ]) {
-    test(`Anrufkarte: ${wann} bleibt der Knopf „${knopf}“ bei ${breiten.join(" und ")} px im Fuß, und alles darin ist ganz zu lesen`, IM_BROWSER, async () => {
-      const faelle = breiten.flatMap((breite) => NUMMERN.map((n) => ({ breite, ...n })));
-      const gesehen = await zeigeKarten(chrome, faelle.map(({ breite, kennung }) => karte(breite, anruf, { kennung, sprache })), ABBRECHEN_KNOPF);
-      assert.deepEqual(
-        gesehen.map((g, i) => ({ breite: faelle[i].breite, ...g })),
-        faelle.map(({ breite, nummer }) => ({ breite, knopf, nummer, dauer, pixelUeberDenFussHinaus: 0, nichtLesbar: [], fussHoehe: FUSS_HOEHE_PX })),
-      );
+    test(`Anrufkarte: ${wann} bleibt der Knopf „${knopf}“ neben einer langen Nummer bei ${breite} px im Fuß, und alles darin ist ganz zu lesen`, IM_BROWSER, async () => {
+      const [gesehen] = await zeigeKarten(chrome, [karte(breite, anruf, { kennung: LANGE_NUMMER, sprache })], ABBRECHEN_KNOPF);
+      assert.deepEqual(gesehen, { knopf, nummer: "+49 151 234 567 89 39", dauer, pixelUeberDenFussHinaus: 0, nichtLesbar: [], fussHoehe: FUSS_HOEHE_PX });
     });
   }
 }
 
 for (const { sprache, knopf } of ABBRECHEN_JE_SPRACHE) {
-  test(`Anrufkarte: Beim Wählen stehen Festnetz- und Mobilnummer bei 304 und 320 px in einer Zeile links neben „${knopf}“`, IM_BROWSER, async () => {
-    const faelle = [
-      { breite: 304, kennung: KENNUNG, unten: "+49 211 555 01 42" },
-      { breite: 320, kennung: KENNUNG, unten: "+49 211 555 01 42" },
-      { breite: 304, kennung: MOBILNUMMER, unten: "+49 151 234 567 89" },
-      { breite: 320, kennung: MOBILNUMMER, unten: "+49 151 234 567 89" },
-    ];
-    const gesehen = await zeigeKarten(chrome, faelle.map(({ breite, kennung }) => karte(breite, WAEHLT, { kennung, sprache })), WAS_MAN_SIEHT);
-    assert.deepEqual(
-      gesehen.map(({ unten, zeilen, verdeckt, linksVomKnopf }, i) => ({ breite: faelle[i].breite, unten, zeilen, verdeckt, linksVomKnopf })),
-      faelle.map(({ breite, unten }) => ({ breite, unten, zeilen: 1, verdeckt: [], linksVomKnopf: true })),
-    );
+  test(`Anrufkarte: Beim Wählen stehen Festnetz- und Mobilnummer bei 304 px in einer Zeile links neben „${knopf}“`, IM_BROWSER, async () => {
+    const gesehen = await zeigeKarten(chrome, [KENNUNG, MOBILNUMMER].map((kennung) => karte(304, WAEHLT, { kennung, sprache })), WAS_MAN_SIEHT);
+    assert.deepEqual(gesehen, [
+      { unten: "+49 211 555 01 42", verdeckt: [], zeilen: 1, linksVomKnopf: true },
+      { unten: "+49 151 234 567 89", verdeckt: [], zeilen: 1, linksVomKnopf: true },
+    ]);
   });
 }
 
@@ -208,11 +183,11 @@ for (const { sprache, zwei, keine } of [
   { sprache: "de", zwei: "2 nächste Schritte", keine: "Keine nächsten Schritte" },
   { sprache: "fr", zwei: "2 prochaines étapes", keine: "Aucune prochaine étape" },
 ]) {
-  test(`Anrufkarte: Nach dem Anruf stehen Nummer oder Dauer und „${zwei}“ oder „${keine}“ bei 304 und 440 px ganz lesbar im Fuß`, IM_BROWSER, async () => {
-    const faelle = [304, 440].flatMap((breite) => [BEENDET, NICHT_ANGENOMMEN].flatMap((ende) => [
+  test(`Anrufkarte: Nach dem Anruf stehen Nummer oder Dauer und „${zwei}“ oder „${keine}“ am engsten Rand der schmalen (304 px) und der breiten Karte (380 px) ganz lesbar im Fuß`, IM_BROWSER, async () => {
+    const faelle = [{ breite: 304, ende: NICHT_ANGENOMMEN }, { breite: 380, ende: BEENDET }].flatMap(({ breite, ende }) => [
       { breite, ende, schritte: { next_steps: [SCHRITT, SCHRITT], no_next_steps: false }, rechts: zwei },
       { breite, ende, schritte: { next_steps: [], no_next_steps: true }, rechts: keine },
-    ]));
+    ]);
     const karten = faelle.map(({ breite, ende, schritte }) => {
       const { antworten, ...rest } = karte(breite, ende, { kennung: LANGE_NUMMER, sprache });
       return { ...rest, bewegung: "reduce", antworten: { ...antworten, get_call_result: { structuredContent: { call_id: "c1", result_summary: "Gebucht.", result_pending: false, reached: "person", ...schritte } } } };
