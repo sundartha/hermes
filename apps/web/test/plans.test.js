@@ -61,3 +61,12 @@ for (const { slug, lang, ratio } of [
     assert.equal(formatTalkTimeRatio(findPlan(slug), lang), ratio);
   });
 }
+
+for (const { lang, ratio } of [
+  { lang: "de", ratio: "2" },
+  { lang: "en", ratio: "2" },
+]) {
+  test(`business hat im Monat ${ratio}-mal so viel Gesprächszeit wie plus (${lang})`, () => {
+    assert.equal(formatTalkTimeRatio(findPlan("business"), lang, findPlan("plus")), ratio);
+  });
+}
