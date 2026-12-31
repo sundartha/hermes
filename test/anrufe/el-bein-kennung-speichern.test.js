@@ -38,8 +38,6 @@ afterEach(async () => {
 
 const anrufImStand = (stand, id) => stand.calls.find((eintrag) => eintrag.id === id);
 const anrufIn = async (id) => anrufImStand(await umgebung.srv.leseSpeicher(), id);
-const elBeinGespeichert = (t, callId) =>
-  umgebung.srv.warteBis(t, async () => anrufImStand(await umgebung.srv.leseSpeicher(), callId).elCallControlId === elVon(callId));
 
 async function fuehreAus(srv, befehle) {
   for (const befehl of befehle) await srv.sql(befehl);
@@ -47,13 +45,6 @@ async function fuehreAus(srv, befehle) {
 
 const neuerAnruf = () => legeAnruf(umgebung.srv, neueAnrufNummer((umgebung.zaehler += EINMAL)));
 const hebeAbIn = (callId) => hebeAb(umgebung.srv, umgebung.signer, callId);
-
-test("3553-K1: die Kennung des EL-Beins steht nach der Wahl in der Ablage", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const callId = await neuerAnruf();
-  assert.equal((await anrufIn(callId)).elCallControlId ?? null, null);
-  assert.equal((await hebeAbIn(callId)).status, HTTP_OK);
-  await elBeinGespeichert(t, callId);
-});
 
 test("3553-K1: kann Hermes die Kennung der ElevenLabs-Leitung nicht speichern, legt es beide Leitungen je einmal auf, und der Anruf endet als gescheitert", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { srv, signer, attrappe } = umgebung;
@@ -77,7 +68,8 @@ test("3553-K1: kann Hermes die Kennung der ElevenLabs-Leitung nicht speichern, l
 test("3553-K2: nach einem Neustart kennt Hermes das EL-Bein und legt beim Abbrechen beide Beine auf", { timeout: ZEITGRENZE_MS }, async (t) => {
   const callId = await neuerAnruf();
   assert.equal((await hebeAbIn(callId)).status, HTTP_OK);
-  await elBeinGespeichert(t, callId);
+  await umgebung.srv.hintergrund.abwarten();
+  assert.equal((await anrufIn(callId)).elCallControlId, elVon(callId), "die Kennung steht nach der Wahl am Anruf");
   umgebung.srv = await umgebung.srv.neustart();
   assert.equal((await anrufIn(callId)).elCallControlId, elVon(callId));
   const { pfade } = umgebung.attrappe;

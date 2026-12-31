@@ -93,3 +93,47 @@ test("Auflegen per TeXML: ein HTTP-Fehler wird gemeldet, ohne dass der Schluesse
     },
   );
 });
+
+const ENDEZEIT_LAUT_TELNYX = "Thu, 31 Dec 2026 09:15:30 +0000";
+const ENDEZEIT = "2026-12-31T09:15:30.000Z";
+
+for (const { antwort, json, erwartet } of [
+  ...["completed", "failed", "busy", "no-answer", "canceled"].map((status) => ({
+    antwort: `${status} mit Endezeit`,
+    json: { status, end_time: ENDEZEIT_LAUT_TELNYX },
+    erwartet: { stand: "beendet", endeUm: ENDEZEIT, status },
+  })),
+  { antwort: "ringing", json: { status: "ringing" }, erwartet: { stand: "lebt" } },
+  { antwort: "in-progress", json: { status: "in-progress" }, erwartet: { stand: "lebt" } },
+  { antwort: "completed ohne Endezeit", json: { status: "completed" }, erwartet: { stand: "unbekannt", status: "completed" } },
+  { antwort: "completed mit unlesbarer Endezeit", json: { status: "completed", end_time: "gestern" }, erwartet: { stand: "unbekannt", status: "completed" } },
+])
+  test(`Nachfrage nach einer TeXML-Leitung: Telnyx antwortet ${antwort}, die Leitung gilt als ${erwartet.stand}`, async () => {
+    stubFetch({ json });
+    assert.deepEqual(await voice.texmlStand("CA_1"), erwartet);
+  });
+
+test("Nachfrage nach einer TeXML-Leitung: kennt Telnyx sie nicht (404), gilt sie als unbekannt, ohne Status", async () => {
+  stubFetch({ ok: false, status: 404, json: { errors: [{ detail: "Resource not found" }] } });
+  assert.deepEqual(await voice.texmlStand("CA_1"), { stand: "unbekannt" });
+});
+
+for (const status of [401, 403, 429, 500, 503])
+  test(`Nachfrage nach einer TeXML-Leitung: HTTP ${status} ist ein Fehler mit diesem Status, keine Aussage zur Leitung`, async () => {
+    stubFetch({ ok: false, status, json: { errors: [{ code: "10000", title: "Fehler" }] } });
+    await assert.rejects(() => voice.texmlStand("CA_1"), { providerStatus: status });
+  });
+
+for (const { antwort, json } of [
+  { antwort: "ohne Status", json: {} },
+  { antwort: "mit dem unbekannten Status paused", json: { status: "paused", end_time: ENDEZEIT_LAUT_TELNYX } },
+])
+  test(`Nachfrage nach einer TeXML-Leitung: eine Antwort ${antwort} ist ein Fehler, keine Aussage zur Leitung`, async () => {
+    stubFetch({ json });
+    await assert.rejects(() => voice.texmlStand("CA_1"), { message: "Telnyx texmlStand: Antwort ohne bekannten Status" });
+  });
+
+test("Nachfrage nach einer TeXML-Leitung: eine Antwort, die kein JSON ist, ist ein Fehler, keine Aussage zur Leitung", async () => {
+  global.fetch = async () => new Response("<html>Wartung</html>", { status: 200 });
+  await assert.rejects(() => voice.texmlStand("CA_1"));
+});

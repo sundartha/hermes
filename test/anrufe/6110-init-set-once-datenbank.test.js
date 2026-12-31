@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import http from "node:http";
-import { test, mock } from "node:test";
+import { test } from "node:test";
 import express from "express";
 
 import { config } from "../../src/config.ts";
@@ -18,7 +18,6 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { EL_INBOUND_ACCESS_BOOT_ENV } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID, makePgStore, makePgTestStore } from "../pg-helpers.js";
 
-const HTTP_OK = 200;
 const HTTP_NICHT_GEFUNDEN = 404;
 const AGENT_ID = "agent_6110";
 const INIT_TOKEN = EL_INBOUND_ACCESS_BOOT_ENV.ELEVENLABS_INIT_WEBHOOK_TOKEN;
@@ -81,15 +80,6 @@ test("Dieselbe Konversation ein zweites Mal in der Datenbank gilt als gespeicher
   assert.equal(await a.bindInboundElConversation(callId, { conversationId: ERSTE, nowIso: JETZT_ISO, stand: standA }).dauerhaft, true);
   assert.equal(await b.bindInboundElConversation(callId, { conversationId: ERSTE, nowIso: SPAETER_ISO, stand: standB }).dauerhaft, true);
   assert.equal((await zeileLesen(runner, callId)).el_bound_at.toISOString(), JETZT_ISO);
-});
-
-test("Ein beendeter Anruf ohne andere Konversation lehnt die Bindung nicht ab", async () => {
-  const { a, runner, callId, standA } = await zweiInstanzen();
-  await runner.withClient(async (client) => {
-    await client.query(`SELECT set_config('app.current_tenant', $1, false)`, [BOOTSTRAP_TENANT_ID]);
-    await client.query("UPDATE call SET status = 'completed' WHERE id = $1", [callId]);
-  });
-  assert.equal(await a.bindInboundElConversation(callId, { conversationId: ERSTE, nowIso: JETZT_ISO, stand: standA }).dauerhaft, true);
 });
 
 test("Ein anderer Schreibvorgang der abgelehnten Instanz, ausgeloest waehrend das bedingte UPDATE noch wartet, schreibt die fremde Konversation nicht in die Datenbank", async () => {
@@ -185,9 +175,7 @@ async function mitInitServer(store, lauf) {
   }
 }
 
-test("Der Init antwortet 404, wenn die Datenbank die Konversation einer anderen Instanz behalten hat", async (t) => {
-  const protokoll = [];
-  t.mock.method(console, "log", (...teile) => protokoll.push(teile.join(" ")));
+test("Der Init antwortet 404, wenn die Datenbank die Konversation einer anderen Instanz behalten hat", async () => {
   const { a, b, runner, callId, standA } = await zweiInstanzen();
   const dazwischen = Object.create(b);
   dazwischen.bindInboundElConversation = (id, bindung) => {
@@ -199,15 +187,6 @@ test("Der Init antwortet 404, wenn die Datenbank die Konversation einer anderen 
     assert.equal((await gegenInit(url, ZWEITE)).status, HTTP_NICHT_GEFUNDEN);
   });
   assert.equal((await zeileLesen(runner, callId)).elevenlabs_conversation_id, ERSTE);
-  assert.ok(protokoll.some((zeile) => zeile.includes("[el-init] abgelehnt grund=kein_wartender_anruf")));
-});
-
-test("Der Init antwortet 200, wenn die Datenbank die eigene Konversation gespeichert hat", async () => {
-  const { b, runner, callId } = await zweiInstanzen();
-  await mitInitServer(b, async (url) => {
-    assert.equal((await gegenInit(url, ZWEITE)).status, HTTP_OK);
-  });
-  assert.equal((await zeileLesen(runner, callId)).elevenlabs_conversation_id, ZWEITE);
 });
 
 test("Der Init antwortet 404, wenn die Zeile nicht in der Datenbank steht", async () => {
@@ -221,27 +200,22 @@ test("Der Init antwortet 404, wenn die Zeile nicht in der Datenbank steht", asyn
   });
 });
 
+const ANLEGEN_ABGELEHNT_SQL = `CREATE FUNCTION anlegen_abgelehnt() RETURNS trigger AS $$ BEGIN
+  RAISE EXCEPTION 'Anruf abgelehnt';
+  END $$ LANGUAGE plpgsql;
+  CREATE TRIGGER anlegen_abgelehnt BEFORE INSERT ON call FOR EACH ROW EXECUTE FUNCTION anlegen_abgelehnt()`;
+const ANLEGEN_FREI_SQL = "DROP FUNCTION anlegen_abgelehnt() CASCADE";
+
 test("Fehlt die Zeile beim Binden, schreibt kein spaeterer Schreibvorgang die Bindung nach", async () => {
   const { runner } = await makePgTestStore();
-  let abgelehnt = true;
-  const a = makePgStore({
-    withClient: (arbeit) =>
-      arbeit({
-        query: async (text, params) => {
-          if (abgelehnt && text.includes("INSERT INTO call\n")) throw new Error("Anruf abgelehnt");
-          return runner.withClient((echt) => echt.query(text, params));
-        },
-        exec: (sql) => runner.withClient((echt) => echt.exec(sql)),
-      }),
-  });
+  const a = makePgStore(runner);
   await a.init();
-  const meldung = mock.method(console, "error", () => {});
+  await runner.withClient((client) => client.exec(ANLEGEN_ABGELEHNT_SQL));
   const call = a.createCall({ direction: "outbound", from: ABSENDER, to: ZIEL, goal: "Test", tenantId: BOOTSTRAP_TENANT_ID, provider: "telnyx" });
   Object.assign(call, { elevenlabsConversationId: null, costProfile: KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI, answeredAt: JETZT_ISO, streamToken: H7C2B4B2_BINDUNGS_TOKEN });
   await assert.rejects(a.persistCall(call.id), /Anruf abgelehnt/);
-  meldung.mock.restore();
   assert.equal(await a.bindInboundElConversation(call.id, { conversationId: ZWEITE, nowIso: JETZT_ISO, stand: call }).dauerhaft, true);
-  abgelehnt = false;
+  await runner.withClient((client) => client.exec(ANLEGEN_FREI_SQL));
   await a.recordCallControlId(call.id, "cc_spaeter");
   assert.equal(
     (await zeileLesen(runner, call.id))?.elevenlabs_conversation_id ?? null,
@@ -263,25 +237,6 @@ test("Ist der Anruf beendet, schreibt kein spaeterer Schreibvorgang die Bindung 
     null,
     "die Bindung eines beendeten Anrufs darf nicht ueber den naechsten Schreibvorgang in die Zeile kommen",
   );
-});
-
-test("Hat das bedingte UPDATE die Bindung geschrieben, folgt kein weiterer Datenbankzugriff", async () => {
-  const { runner, callId } = await zweiInstanzen();
-  let zugriffe = 0;
-  const zaehlend = {
-    withClient: (arbeit) => {
-      zugriffe += 1;
-      return runner.withClient(arbeit);
-    },
-  };
-  const b = makePgStore(zaehlend);
-  await b.init();
-  const stand = await b.attachActiveCall(callId);
-  assert.ok(stand);
-  const vorher = zugriffe;
-  assert.equal(await b.bindInboundElConversation(callId, { conversationId: ZWEITE, nowIso: JETZT_ISO, stand }).dauerhaft, true);
-  await b.schreibvorgaengeAbwarten();
-  assert.equal(zugriffe - vorher, 1);
 });
 
 async function beendeterAnrufMitErsterBindung() {

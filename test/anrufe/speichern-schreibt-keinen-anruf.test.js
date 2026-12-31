@@ -7,7 +7,8 @@ import { legeMandantAn, makePgStore, makePgTestStore } from "../pg-helpers.js";
 const MANDANT = "t_6759_h5_speichern";
 const MANDANT_SETZEN_SQL = "SELECT set_config('app.current_tenant', $1, false)";
 const ZEILE_SQL = `SELECT status, twilio_sid, answered_at, ended_at, assistant_id, telnyx_conversation_id,
-  answered_unclear_reason, bridged_at, summary FROM call WHERE id = $1`;
+  answered_unclear_reason, bridged_at, summary, call_control_id, el_call_control_id,
+  elevenlabs_conversation_id, sip_call_id, from_actual_e164, from_source, lookup_log FROM call WHERE id = $1`;
 
 const KOPIE_AENDERUNG = Object.freeze({
   twilioSid: "CA-nur-in-der-kopie",
@@ -16,6 +17,13 @@ const KOPIE_AENDERUNG = Object.freeze({
   telnyxConversationId: "konversation-nur-in-der-kopie",
   answeredUnclearReason: "grund-nur-in-der-kopie",
   bridgedAt: "2026-12-10T08:02:00.000Z",
+  callControlId: "cc-nur-in-der-kopie",
+  elCallControlId: "cc-el-nur-in-der-kopie",
+  elevenlabsConversationId: "conv-nur-in-der-kopie",
+  sipCallId: "otb_nur_in_der_kopie",
+  fromActualE164: "+4930555026760",
+  fromSource: "provider_measured",
+  lookupLog: [{ seq: 0, query: "nur in der Kopie", dauerMs: null, ok: null, factCount: null }],
 });
 
 async function instanzAuf(runner) {

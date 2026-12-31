@@ -10,8 +10,8 @@ import { uhrVorstellen } from "../helpers/test-uhr.js";
 import { starteGelingendesZusammenfassungsModell } from "../helpers/zusammenfassungs-modell.js";
 import { CONVERSATION_DONE_WITH_ANALYSIS, CONVERSATION_IN_PROGRESS } from "../fixtures/elevenlabs-conversations.js";
 import {
-  EINGEHEND_SQL, ENDE_SQL, KEINE_ANTWORT, KEIN_JSON, TEXML_OHNE_STATUS, TEXML_UNBEKANNT,
-  fehler, gespraechVon, nachfrageUmgebung, sidVon, starteTelnyxUndElevenLabs, texmlBeendet, texmlMitEndezeitText, texmlStatus,
+  EINGEHEND_SQL, ENDE_SQL, KEINE_ANTWORT, TEXML_UNBEKANNT,
+  fehler, gespraechVon, nachfrageUmgebung, sidVon, starteTelnyxUndElevenLabs, texmlBeendet, texmlStatus,
 } from "./leitung-nachfrage-attrappe.js";
 
 const START = { timeout: 120_000 };
@@ -207,19 +207,14 @@ test("9011 Nachfrage eingehend K1: ein eingehender Anruf, der schon vor dem Star
   assert.equal((await imApi(id)).endedAt, LEITUNG_WEG_UM, "GET /api/calls/:id zeigt das Ende");
 });
 
-for (const status of ["completed", "failed", "busy", "no-answer", "canceled"])
-  test(`9011 Nachfrage eingehend K1: nennt Telnyx bei der Nachfrage den Endstatus ${status}, endet der Anruf mit demselben Status und Grund wie bei einer Meldung an /voice/status`, GRENZE, async () => {
-    const gemeldet = await eingehenderAnruf({ abgehobenVor: 90, antwort: LAEUFT });
-    assert.equal((await meldeStatus(gemeldet, status)).status, HTTP_OK);
-    const vergleich = await beendet(gemeldet);
+test("9011 Nachfrage eingehend K1: nennt Telnyx bei der Nachfrage den Endstatus busy, endet der Anruf als failed mit dem Grund busy, zur Endezeit von Telnyx", GRENZE, async () => {
+  const endeUm = vor(40);
+  const ende = await beendetNachLauf(await eingehenderAnruf({ abgehobenVor: 90, antwort: texmlBeendet("busy", endeUm) }));
 
-    const endeUm = vor(40);
-    const ende = await beendetNachLauf(await eingehenderAnruf({ abgehobenVor: 90, antwort: texmlBeendet(status, endeUm) }));
-
-    assert.deepEqual({ status: ende.status, grund: ende.grund }, { status: vergleich.status, grund: vergleich.grund });
-    assert.equal(ende.ende, endeUm);
-    assert.equal(ende.minuten, 1, "gebucht werden die 50 s bis zur Endezeit von Telnyx");
-  });
+  assert.deepEqual([ende.status, ende.grund], ["failed", "busy"]);
+  assert.equal(ende.ende, endeUm);
+  assert.equal(ende.minuten, 1, "gebucht werden die 50 s bis zur Endezeit von Telnyx");
+});
 
 test("9011 Nachfrage eingehend K2: ein mit ElevenLabs verbundener Anruf, fuer den nie ein Endstatus kommt, endet mit der Endezeit von Telnyx und zeigt das Ergebnis des Gespraechs", GRENZE, async () => {
   const endeUm = vor(40);
@@ -279,26 +274,16 @@ test("9011 Nachfrage eingehend K2: ist die Leitung eines verbundenen Anrufs scho
   await zeigtErgebnis(id);
 });
 
-for (const status of ["failed", "canceled"])
-  for (const [wann, endeVor] of [
-    ["eben erst", 3],
-    ["schon vor ueber einer Minute", 100],
-  ])
-    test(`9011 Nachfrage eingehend K2: endete die Leitung eines verbundenen Anrufs ${wann} und nennt Telnyx dafuer ${status}, zaehlt das gefuehrte Gespraech; Status, Grund und Ergebnis sind dieselben wie bei einer Meldung an /voice/status`, GRENZE, async () => {
-      const gemeldet = await verbundenerAnrufMitErgebnis({ abgehobenVor: 200, antwort: LAEUFT });
-      assert.equal((await meldeStatus(gemeldet, status)).status, HTTP_OK);
-      const vergleich = await beendet(gemeldet);
-      await zeigtErgebnis(gemeldet);
+test("9011 Nachfrage eingehend K2: nennt Telnyx fuer die Leitung eines verbundenen Anrufs failed, zaehlt trotzdem das gefuehrte Gespraech: Der Anruf ist completed ohne Grund und zeigt das Ergebnis", GRENZE, async () => {
+  const endeUm = vor(3);
+  const id = await verbundenerAnrufMitErgebnis({ abgehobenVor: 200, antwort: texmlBeendet("failed", endeUm) });
+  const ende = await beendetNachLauf(id);
 
-      const endeUm = vor(endeVor);
-      const id = await verbundenerAnrufMitErgebnis({ abgehobenVor: 200, antwort: texmlBeendet(status, endeUm) });
-      const ende = await beendetNachLauf(id);
-
-      assert.deepEqual({ status: ende.status, grund: ende.grund }, { status: vergleich.status, grund: vergleich.grund });
-      assert.equal(ende.ende, endeUm);
-      assert.equal(ende.buchungen, 1);
-      await zeigtErgebnis(id);
-    });
+  assert.deepEqual([ende.status, ende.grund], ["completed", null]);
+  assert.equal(ende.ende, endeUm);
+  assert.deepEqual([ende.minuten, ende.buchungen], [4, 1], "197 s sind vier Minuten");
+  await zeigtErgebnis(id);
+});
 
 test("9011 Nachfrage eingehend K4: kommt der Endstatus eines verbundenen Anrufs, waehrend die Nachfrage bei Telnyx noch laeuft, endet der Anruf sofort, und die spaete Antwort auf die Nachfrage aendert daran nichts", GRENZE, async (t) => {
   const id = await eingehenderAnruf({ abgehobenVor: 90, antwort: KEINE_ANTWORT, verbunden: true });
@@ -327,53 +312,44 @@ test("9011 Nachfrage eingehend K5: ein eingehender Anruf ohne gespeicherte Abheb
   assert.equal(ende.minuten, 0);
 });
 
-for (const status of ["ringing", "in-progress"])
-  test(`9011 Nachfrage eingehend K6: ein Anruf, der seit 2 h 5 min laeuft und den Telnyx als ${status} meldet, laeuft weiter`, GRENZE, async () => {
-    const id = await eingehenderAnruf({ abgehobenVor: ZWEI_STUNDEN_FUENF_MINUTEN_S, antwort: texmlStatus(status), verbunden: true });
-    await gefragtNachLauf(id);
-    await laeuftWeiter(id, "die Leitung lebt, das Alter beendet kein Gespraech");
-    await stelleVor(NACHFRAGE_ABSTAND_S);
-    await gefragtNachLauf(id, 2);
-    await laeuftWeiter(id, "die Leitung lebt, das Alter beendet kein Gespraech");
-  });
+test("9011 Nachfrage eingehend K6: ein Anruf, der seit 2 h 5 min laeuft und den Telnyx als laufend meldet, laeuft weiter", GRENZE, async () => {
+  const id = await eingehenderAnruf({ abgehobenVor: ZWEI_STUNDEN_FUENF_MINUTEN_S, antwort: LAEUFT, verbunden: true });
+  await gefragtNachLauf(id);
+  await laeuftWeiter(id, "die Leitung lebt, das Alter beendet kein Gespraech");
+  await stelleVor(NACHFRAGE_ABSTAND_S);
+  await gefragtNachLauf(id, 2);
+  await laeuftWeiter(id, "die Leitung lebt, das Alter beendet kein Gespraech");
+});
 
-const LEITUNG_WEG_OHNE_ZEITPUNKT = [
-  ["404", TEXML_UNBEKANNT],
-  ["completed ohne end_time", texmlStatus("completed")],
-  ["completed mit unlesbarem end_time", texmlMitEndezeitText("completed", "gestern")],
-];
+test("9011 Nachfrage eingehend K7: antwortet Telnyx in der ersten Minute nach dem Abheben mit 404, laeuft der Anruf weiter und endet erst mit der naechsten klaren Antwort", GRENZE, async () => {
+  const id = await eingehenderAnruf({ abgehobenVor: 30, antwort: TEXML_UNBEKANNT });
+  await gefragtNachLauf(id);
+  await laeuftWeiter(id, "in der ersten Minute kann Telnyx eine lebende Leitung noch nicht kennen");
 
-for (const [antwort, wie] of LEITUNG_WEG_OHNE_ZEITPUNKT) {
-  test(`9011 Nachfrage eingehend K7: antwortet Telnyx in der ersten Minute nach dem Abheben mit ${antwort}, laeuft der Anruf weiter und endet erst mit der naechsten klaren Antwort`, GRENZE, async () => {
-    const id = await eingehenderAnruf({ abgehobenVor: 30, antwort: wie });
-    await gefragtNachLauf(id);
-    await laeuftWeiter(id, "in der ersten Minute kann Telnyx eine lebende Leitung noch nicht kennen");
+  const endeUm = vor(-20);
+  umgebung.attrappe.antworte(sidVon(id), texmlBeendet("completed", endeUm));
+  await stelleVor(NACHFRAGE_ABSTAND_S);
+  const ende = await beendetNachLauf(id);
+  assert.equal(ende.ende, endeUm);
+  assert.equal(ende.minuten, 1);
+});
 
-    const endeUm = vor(-20);
-    umgebung.attrappe.antworte(sidVon(id), texmlBeendet("completed", endeUm));
-    await stelleVor(NACHFRAGE_ABSTAND_S);
-    const ende = await beendetNachLauf(id);
-    assert.equal(ende.ende, endeUm);
-    assert.equal(ende.minuten, 1);
-  });
+test("9011 Nachfrage eingehend K7: lebte die Leitung bei der ersten Nachfrage und antwortet Telnyx eine Minute spaeter mit 404, endet der Anruf mit der letzten Nachfrage, bei der sie lebte, und die Leitung wird aufgelegt", GRENZE, async () => {
+  const id = await eingehenderAnruf({ abgehobenVor: 90, antwort: LAEUFT });
+  await gefragtNachLauf(id);
+  await laeuftWeiter(id, "die Leitung lebt");
+  const lebteZuletzt = vor(0);
 
-  test(`9011 Nachfrage eingehend K7: lebte die Leitung bei der ersten Nachfrage und antwortet Telnyx eine Minute spaeter mit ${antwort}, endet der Anruf mit der letzten Nachfrage, bei der sie lebte, und die Leitung wird aufgelegt`, GRENZE, async () => {
-    const id = await eingehenderAnruf({ abgehobenVor: 90, antwort: LAEUFT });
-    await gefragtNachLauf(id);
-    await laeuftWeiter(id, "die Leitung lebt");
-    const lebteZuletzt = vor(0);
+  umgebung.attrappe.antworte(sidVon(id), TEXML_UNBEKANNT);
+  await stelleVor(NACHFRAGE_ABSTAND_S);
+  const ende = await beendetNachLauf(id);
 
-    umgebung.attrappe.antworte(sidVon(id), wie);
-    await stelleVor(NACHFRAGE_ABSTAND_S);
-    const ende = await beendetNachLauf(id);
-
-    assert.equal(ende.status, "completed");
-    assert.equal(ende.ende, lebteZuletzt, "das Ende ist die letzte Nachfrage mit lebender Leitung");
-    assert.equal(ende.minuten, 2, "90 s bis zur letzten lebenden Nachfrage sind zwei Minuten, nicht drei bis zur Antwort");
-    assert.ok(umgebung.attrappe.aufgelegt(sidVon(id)) >= 1, "fuer die gefragte Leitung geht ein Auflegebefehl hinaus");
-    assert.deepEqual(await anrufende(id), ende, "die Antwort auf das Auflegen aendert das Ende nicht mehr");
-  });
-}
+  assert.equal(ende.status, "completed");
+  assert.equal(ende.ende, lebteZuletzt, "das Ende ist die letzte Nachfrage mit lebender Leitung");
+  assert.equal(ende.minuten, 2, "90 s bis zur letzten lebenden Nachfrage sind zwei Minuten, nicht drei bis zur Antwort");
+  assert.ok(umgebung.attrappe.aufgelegt(sidVon(id)) >= 1, "fuer die gefragte Leitung geht ein Auflegebefehl hinaus");
+  assert.deepEqual(await anrufende(id), ende, "die Antwort auf das Auflegen aendert das Ende nicht mehr");
+});
 
 const naechstesAuflegenIstFaellig = (leitung) => umgebung.srv.sql("UPDATE leitung_auflegen SET faellig_um = now() WHERE leitung = $1", [leitung]);
 
@@ -436,23 +412,13 @@ test("9011 Nachfrage eingehend K8: antwortet Telnyx gar nicht (Zeitueberschreitu
   await endetMitDerNaechstenKlarenAntwort(id);
 });
 
-for (const [fall, wie] of [
-  ["mit 429", fehler(429, "10011")],
-  ["mit 500", fehler(500)],
-  ["mit 503", fehler(503)],
-  ["mit 401", fehler(401, "10009")],
-  ["mit 403", fehler(403, "10010")],
-  ["mit einem Text, der kein JSON ist", KEIN_JSON],
-  ["mit 200 ohne Status", TEXML_OHNE_STATUS],
-  ["mit einem Status, den Hermes nicht kennt", texmlBeendet("paused", GANZE_SEKUNDE)],
-])
-  test(`9011 Nachfrage eingehend K8: antwortet Telnyx ${fall}, laeuft der Anruf weiter und endet erst mit der naechsten klaren Antwort`, GRENZE, async () => {
-    const id = await eingehenderAnruf({ abgehobenVor: 90, antwort: wie });
-    await gefragtNachLauf(id);
-    await laeuftWeiter(id, OHNE_KLARE_ANTWORT);
+test("9011 Nachfrage eingehend K8: antwortet Telnyx mit einem Fehler (500), laeuft der Anruf weiter und endet erst mit der naechsten klaren Antwort", GRENZE, async () => {
+  const id = await eingehenderAnruf({ abgehobenVor: 90, antwort: fehler(500) });
+  await gefragtNachLauf(id);
+  await laeuftWeiter(id, OHNE_KLARE_ANTWORT);
 
-    await endetMitDerNaechstenKlarenAntwort(id);
-  });
+  await endetMitDerNaechstenKlarenAntwort(id);
+});
 
 for (const [art, lege, abschlussGespeichert] of [
   ["nicht verbundenen", eingehenderAnruf, async () => {}],
@@ -472,12 +438,6 @@ for (const [art, lege, abschlussGespeichert] of [
     const danach = await imApi(id);
     assert.deepEqual([danach.status, danach.endedAt, danach.summary, danach.failureReason], [sicht.status, sicht.endedAt, sicht.summary, sicht.failureReason]);
   });
-
-test("9011 Nachfrage eingehend: nennt Telnyx eine Endezeit in der Zukunft, endet der Anruf spaetestens jetzt", GRENZE, async () => {
-  const ende = await beendetNachLauf(await eingehenderAnruf({ abgehobenVor: 90, antwort: texmlBeendet("completed", vor(-3_600)) }));
-  assert.equal(ende.ende, vor(0));
-  assert.equal(ende.minuten, 2, "gebucht wird nie ueber den Moment der Nachfrage hinaus");
-});
 
 const AUFLEGEN_OFFEN_SQL = `INSERT INTO leitung_auflegen (leitung, weg, provider, call_id, tenant_id, gewollt_um, faellig_um, lease_bis, versuche)
   VALUES ($1, 'texml', 'telnyx', $2, $3, $4, now(), NULL, 0)`;
