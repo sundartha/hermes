@@ -447,6 +447,15 @@
   margin-inline: auto;
 }
 
+/* Nur Betreiber sehen ihn: Ohne eigenes Abo kommen sie nicht ins Dashboard, zu den Kundenwünschen aber schon. */
+.kasse .wuensche-link:not([hidden]) {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  margin-bottom: 1rem;
+  font: 500 max(1rem, 12px) / 1.2 var(--sans);
+}
+
 .zahlen > div > p + p {
   margin-top: 1rem;
 }

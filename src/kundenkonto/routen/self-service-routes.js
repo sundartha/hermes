@@ -63,6 +63,7 @@ import {
   signValue,
   webAuthOderBesucher,
 } from "../web-auth.js";
+import { betreiberKennzeichen } from "../betreiber.ts";
 import { asyncBilling, billingUnavailable } from "./billing-fehler.ts";
 import { makeAboVerwaltenRoutes } from "./abo-verwalten.ts";
 import { makeMinutenpaketRoute } from "./minutenpaket.ts";
@@ -220,7 +221,7 @@ async function zeigeZustand(dienste, req, res) {
   const zustand = await dienste.store.imArbeitsschritt({ tenantId: tenant }, () =>
     leseZustand(dienste, { tenant, sprache: abfrage.sprache, emailBerichtigbar: Boolean(kaufUnbestaetigt) }),
   );
-  res.json(zustand);
+  res.json({ ...zustand, ...betreiberKennzeichen(req.tenant, dienste.adminEmails) });
 }
 
 const anrufMitMinuten = (call) => ({
@@ -570,6 +571,7 @@ export function makeSelfServiceRoutes({
   mandantFuerStripeKunde,
   emailHatKonto,
   emailBerichtigen,
+  adminEmails = [],
 }) {
   const router = Router();
   const bereiche = speicherBereiche(store);
@@ -577,11 +579,11 @@ export function makeSelfServiceRoutes({
     store, billing, config, accounts, sessions, provision, numberProvisioner, nummernFreigabe, auditStore, sipRegistrar, audit, req, mailer,
   });
 
-  router.use(makeAboVerwaltenRoutes({ webAuthPendingMw, store, konto: bereiche.konto, billing, config, abgleichDienste }));
+  router.use(makeAboVerwaltenRoutes({ webAuthPendingMw, adminEmails, store, konto: bereiche.konto, billing, config, abgleichDienste }));
   router.use(makeMinutenpaketRoute({ webAuthMw, konto: bereiche.konto, dienste: { store, billing, config }, audit }));
 
   router.get("/api/self-service/state", webAuthMw, (req, res, next) => {
-    zeigeZustand({ bereiche, config, store }, req, res).catch(next);
+    zeigeZustand({ bereiche, config, store, adminEmails }, req, res).catch(next);
   });
 
   router.post("/api/self-service/settings", webAuthMw, (req, res) =>

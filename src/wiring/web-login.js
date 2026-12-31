@@ -232,6 +232,15 @@ function mountStripeKunden(app, pfad, dienste) {
   return (kunde) => verarbeiteKunde(dienste, kunde);
 }
 
+function anmeldeSperren({ config, sessions, accounts }) {
+  const { sessionSecret: secret, adminEmails } = config.auth;
+  return {
+    webAuthMw: webAuth({ secret, sessions, accounts }),
+    webAuthPendingMw: webAuthAllowPending({ secret, sessions, accounts }),
+    adminMw: adminOnly({ adminEmails }),
+  };
+}
+
 export async function wireWebLogin({
   app,
   config,
@@ -256,9 +265,7 @@ export async function wireWebLogin({
   const telnyxProvisioner = numberProvisioning(PROVIDER.TELNYX);
   const mailer = selectMailer(config);
   const { workos, applyTenantIdentity, mandantFuerStripeKunde, emailDienste, alarm } = verdrahteKauf({ store, accounts, config, sendeVorfall });
-  const webAuthMw = webAuth({ secret: config.auth.sessionSecret, sessions, accounts });
-  const webAuthPendingMw = webAuthAllowPending({ secret: config.auth.sessionSecret, sessions, accounts });
-  const adminMw = adminOnly({ adminEmails: config.auth.adminEmails });
+  const { webAuthMw, webAuthPendingMw, adminMw } = anmeldeSperren({ config, sessions, accounts });
 
   const zaehleVersuch = mountLoginBremse({ app, runner: portalRunner, config });
   app.use(
@@ -291,7 +298,7 @@ export async function wireWebLogin({
     mailer,
     publicUrl: config.server.publicUrl,
     zaehleVersuch,
-    operatorAuth: { webAuthMw, adminMw },
+    operatorAuth: { webAuthMw: webAuthPendingMw, adminMw },
   });
 
   if (isSelfServiceLive(config)) {
@@ -313,6 +320,7 @@ export async function wireWebLogin({
         nummernFreigabe: nummern?.freigabe,
         sipRegistrar: nummern?.sipRegistrar,
         mandantFuerStripeKunde,
+        adminEmails: config.auth.adminEmails,
         ...emailDienste,
       }),
     );

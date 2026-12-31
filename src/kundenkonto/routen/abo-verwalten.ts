@@ -20,6 +20,7 @@ import {
   HTTP_PAYMENT_REQUIRED,
   antworteFehler,
 } from "../../utils/eingang.ts";
+import { betreiberKennzeichen } from "../betreiber.ts";
 import { HERABSTUFUNG, HOCHSTUFUNG, HOEHERER_TARIF, ZAHLUNGSMITTEL_AUFTRAG } from "../abo-auftrag-eingaben.ts";
 import { asyncBilling, billingUnavailable } from "./billing-fehler.ts";
 
@@ -30,6 +31,7 @@ type Vorschaufrage = Parameters<typeof wechselvorschauFuer>[0];
 
 interface Abhaengigkeiten {
   webAuthPendingMw: RequestHandler;
+  adminEmails: readonly string[];
   store: Vorschaufrage["store"];
   konto: { tenantStripe: (tenant: string) => Promise<{ customerId?: string | null | undefined }> };
   billing: AboSchreiber;
@@ -50,7 +52,14 @@ const STATUS_JE_FEHLER: Readonly<Record<string, number>> = {
   [EINRICHTUNG_NICHT_GEFUNDEN]: HTTP_NOT_FOUND,
 };
 
-const ANGEMELDET = z.object({ tenant: z.object({ tenantId: z.string() }) });
+const ANGEMELDET = z.object({
+  tenant: z.object({
+    tenantId: z.string(),
+    role: z.string().nullish(),
+    email: z.string().nullish(),
+    kaufUnbestaetigt: z.boolean().nullish(),
+  }),
+});
 
 async function stripeKunde({ konto }: Abhaengigkeiten, req: Request) {
   const tenant = ANGEMELDET.parse(req).tenant.tenantId;
@@ -69,11 +78,12 @@ function antworte(res: Response, ergebnis: Antwortbar): void {
 }
 
 async function zeigeAboStand(abhaengigkeiten: Abhaengigkeiten, req: Request, res: Response): Promise<void> {
-  const { billing, config } = abhaengigkeiten;
+  const { billing, config, adminEmails } = abhaengigkeiten;
   const { customerId } = await stripeKunde(abhaengigkeiten, req);
   const stand = await aboStandFuer({ billing, config, customerId });
   const publishableKey = config.billing.stripePublishableKey || null;
-  antworte(res, stand.ok ? ok({ ...stand.wert, publishableKey }) : stand);
+  const kennzeichen = betreiberKennzeichen(ANGEMELDET.parse(req).tenant, adminEmails);
+  antworte(res, stand.ok ? ok({ ...stand.wert, publishableKey, ...kennzeichen }) : stand);
 }
 
 async function zeigeWechselvorschau(abhaengigkeiten: Abhaengigkeiten, req: Request, res: Response): Promise<void> {
