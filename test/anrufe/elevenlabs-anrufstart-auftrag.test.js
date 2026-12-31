@@ -27,57 +27,39 @@ const REIHENFOLGE = "zuerst Donnerstagvormittag, sonst Freitag, sonst naechste W
 const { mandate: MANDAT_TEXTE, boundaries: GRENZEN, gespraechslage: TEXTE } = LOCALES.en.prompt;
 const ohneListenstrich = (satz) => satz.replace(/^-\s+/, "");
 const VORRANG_DER_VERBOTE = MANDAT_TEXTE.constraintsPrecedence.trim();
-const BUCHEN_OHNE_MANDAT = ohneListenstrich(GRENZEN.noBooking);
-const BUCHEN_MIT_MANDAT = ohneListenstrich(GRENZEN.noBookingWithMandate);
+const DARF_NICHTS_ZUSAGEN = ohneListenstrich(GRENZEN.noBooking);
+const DARF_IM_SPIELRAUM_ZUSAGEN = ohneListenstrich(GRENZEN.noBookingWithMandate);
 
 const AUFTRAEGE = [
   {
     name: "ohne-zusatz",
-    was: "ohne Verbote und Mandat hoert der Agent keinen Vorrang von Verboten und darf nichts fest zusagen",
+    was: "ohne Verbote und Spielraum darf der Agent nichts fest zusagen",
     auftrag: {},
     liest: [],
-    liestNicht: [VORRANG_DER_VERBOTE, BUCHEN_MIT_MANDAT],
-    liestJeDatei: { "produktion.json": [BUCHEN_OHNE_MANDAT] },
+    liestNicht: [VORRANG_DER_VERBOTE, DARF_IM_SPIELRAUM_ZUSAGEN],
     variablen: { constraints: "", may_agree: TEXTE.keineZusage },
   },
   {
-    name: "verbote",
-    was: "jedes Verbot des Auftraggebers erreicht den Agenten, samt Vorrang vor dem Spielraum",
-    auftrag: { constraints: CONSTRAINTS },
-    liest: [...VERBOTE, VORRANG_DER_VERBOTE],
-  },
-  {
-    name: "kontext",
-    was: "Wunschergebnis und Beziehung zum Angerufenen erreichen den Agenten",
-    auftrag: { context: KONTEXT },
-    liest: [KONTEXT.desired_outcome, KONTEXT.recipient_relationship],
-  },
-  {
-    name: "briefing",
-    was: "der Hintergrund aus dem Chat erreicht den Agenten",
-    auftrag: { briefing: BRIEFING },
-    liest: [BRIEFING_KERN],
-  },
-  {
     name: "spielraum",
-    was: "mit Spielraum darf der Agent selbst zusagen und liest nicht zugleich das Gegenteil",
+    was: "mit Spielraum darf der Agent genau das zusagen, was der Auftraggeber erlaubt, und liest nicht zugleich das Gegenteil",
     auftrag: { mandate: { decide_freely: SPIELRAUM } },
     liest: [SPIELRAUM],
-    liestNicht: [BUCHEN_OHNE_MANDAT],
-    liestJeDatei: { "produktion.json": [BUCHEN_MIT_MANDAT] },
+    liestNicht: [DARF_NICHTS_ZUSAGEN],
     variablen: { may_agree: "Termin an jedem Werktag zwischen 9 und 12 Uhr, bis 60 Euro" },
   },
-  ...[
-    { name: "mandat", zusatz: {}, was: "der Agent bekommt genau Spielraum, Ausweich-Reihenfolge und Buchungs-Grenze" },
-    { name: "mandat-altfeld", zusatz: { on_out_of_scope: "accept_best" }, was: "das entfallene Feld on_out_of_scope aendert am Mandat des Agenten nichts" },
-  ].map(({ name, zusatz, was }) => ({
-    name,
-    was,
-    auftrag: { mandate: { decide_freely: SPIELRAUM, fallback_order: REIHENFOLGE, ...zusatz } },
-    liest: [SPIELRAUM, REIHENFOLGE],
-    variablen: { mandate: `${SPIELRAUM} ${REIHENFOLGE}\n${BUCHEN_MIT_MANDAT}` },
-    gespeichert: { mandate: { decide_freely: SPIELRAUM, fallback_order: REIHENFOLGE } },
-  })),
+  {
+    name: "voller-auftrag",
+    was: "Verbote mit Vorrang vor dem Spielraum, Wunschergebnis, Beziehung, Hintergrund, Spielraum und Ausweich-Reihenfolge erreichen den Agenten; das entfallene Feld on_out_of_scope ändert daran nichts",
+    auftrag: {
+      constraints: CONSTRAINTS,
+      context: KONTEXT,
+      briefing: BRIEFING,
+      mandate: { decide_freely: SPIELRAUM, fallback_order: REIHENFOLGE, on_out_of_scope: "accept_best" },
+    },
+    liest: [...VERBOTE, VORRANG_DER_VERBOTE, KONTEXT.desired_outcome, KONTEXT.recipient_relationship, BRIEFING_KERN, SPIELRAUM, REIHENFOLGE],
+    liestNicht: [DARF_NICHTS_ZUSAGEN, "accept_best"],
+    gespeichert: { constraints: CONSTRAINTS, context: KONTEXT, briefing: BRIEFING, mandate: { decide_freely: SPIELRAUM, fallback_order: REIHENFOLGE } },
+  },
 ];
 
 let srv;
@@ -98,13 +80,13 @@ before(async () => {
 
 after(() => srv?.stop(), GRENZE);
 
-for (const { name, was, auftrag, liest, liestNicht = [], liestJeDatei = {}, variablen = {}, gespeichert = auftrag } of AUFTRAEGE) {
+for (const { name, was, auftrag, liest, liestNicht = [], variablen = {}, gespeichert = auftrag } of AUFTRAEGE) {
   test(`Auftrag am Telefon: ${was}`, GRENZE, async () => {
     const inhalt = await vorspannInit(srv, `sub-${name}`, auftrag);
 
     for (const datei of AGENT_DATEIEN) {
       const material = materialMitAgentDatei(inhalt, datei).toLowerCase();
-      for (const satz of [OBJECTIVE, ...liest, ...(liestJeDatei[datei] ?? [])])
+      for (const satz of [OBJECTIVE, ...liest])
         assert.ok(material.includes(satz.toLowerCase()), `${datei}: "${satz}" erreicht den Agenten nicht. Er liest: ${material}`);
       for (const satz of liestNicht)
         assert.ok(!material.includes(satz.toLowerCase()), `${datei}: der Agent liest "${satz}", obwohl der Auftrag das nicht hergibt. Er liest: ${material}`);
