@@ -382,11 +382,6 @@
       "count": 2
     }
   },
-  "test/gemeinsam/store-pg-rls.test.js": {
-    "max-params": {
-      "count": 1
-    }
-  },
   "test/gemeinsam/store-pg.test.js": {
     "no-restricted-syntax": {
       "count": 2
