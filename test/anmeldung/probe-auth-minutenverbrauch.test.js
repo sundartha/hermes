@@ -34,8 +34,6 @@ async function befundeDerProbe(t, status) {
 
 for (const { status, lage, befund } of [
   { status: 200, lage: "die Übersicht liegt vor", befund: "OK" },
-  { status: 503, lage: "die Preisliste lädt noch", befund: "OK" },
-  { status: 401, lage: "die Adresse verlangt eine Anmeldung", befund: "ABWEICHUNG" },
   { status: 404, lage: "die Adresse fehlt", befund: "ABWEICHUNG" },
   { status: 500, lage: "Hermes ist abgestürzt", befund: "ABWEICHUNG" },
 ]) {

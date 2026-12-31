@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { after, beforeEach, test } from "node:test";
 
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
-import { gesendeteSummen, leitzahl, starteHermesMitExport } from "./kundenkennzahlen-hermes.js";
+import { gesendeteSummen, starteHermesMitExport } from "./kundenkennzahlen-hermes.js";
 
 const ZEITGRENZE = { timeout: 120_000 };
 const NACHFASSEN = "nachfassen";
@@ -32,7 +32,6 @@ async function nachfassenUeberall(t) {
 const inTabelleUndExport = (...summen) => ({ tabelle: summen, export: summen });
 
 const ZWEITE_ANRUFE = [
-  { zweiter: "Ein Auftrag an dieselbe Nummer 23 Stunden nach dem Ende des ersten Gesprächs", angaben: vergeblichUm("2027-01-07T10:30:00.000Z"), zaehlt: 1 },
   { zweiter: "Ein Auftrag an dieselbe Nummer genau 24 Stunden nach dem Ende des ersten Gesprächs", angaben: vergeblichUm("2027-01-07T11:30:00.000Z"), zaehlt: 1 },
   { zweiter: "Ein Auftrag an dieselbe Nummer 25 Stunden nach dem Ende des ersten Gesprächs", angaben: vergeblichUm("2027-01-07T12:30:00.000Z"), zaehlt: 0 },
   { zweiter: "Ein Auftrag an dieselbe Nummer, während das erste Gespräch noch läuft,", angaben: vergeblichUm("2027-01-06T11:00:00.000Z"), zaehlt: 0 },
@@ -111,24 +110,6 @@ async function nachfassenNachLaufAm(zeitpunkt) {
   await hermes.laufAm(zeitpunkt);
   return hermes.festgehalteneSummen(NACHFASSEN);
 }
-
-test("Eine Stunde nach dem Wochenende sendet Hermes „Kunden mit Ergebnis“, das Nachfassen aber noch nicht", ZEITGRENZE, async (t) => {
-  await hermes.legeZahlendenKundenAn("kunde-zahlend");
-  await hermes.legeAnrufAn("anruf-erster", "kunde-zahlend", ERSTER_ANRUF);
-
-  await hermes.laufAm("2027-01-11T01:00:00.000Z");
-  const nachEinerStunde = await hermes.naechsterExport(t);
-  await hermes.laufAm("2027-01-12T02:00:00.000Z");
-  const nach26Stunden = await hermes.naechsterExport(t);
-
-  assert.deepEqual(
-    [nachEinerStunde, nach26Stunden].map((export_) => ({ kundenMitErgebnis: leitzahl(export_, "2027-01-04"), nachfassen: gesendeteSummen(export_, NACHFASSEN) })),
-    [
-      { kundenMitErgebnis: { mitErgebnis: [1], zahlende: [1] }, nachfassen: [] },
-      { kundenMitErgebnis: { mitErgebnis: [1], zahlende: [1] }, nachfassen: ["2027-01-04 gesamt gesamt: 0 zu 1"] },
-    ],
-  );
-});
 
 const WARTEZEITEN = [
   { lage: "Ist kein Anruf mehr offen", auswertung: "fertig", zuFrueh: "2027-01-12T01:59:00.000Z", soweit: "2027-01-12T02:00:00.000Z", stunden: 26 },

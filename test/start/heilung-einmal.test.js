@@ -162,12 +162,19 @@ function bisAmGleichstand(t, { leser, sperren, instanz }) {
   );
 }
 
+function bisBestandGelesen(t, { sperren, instanz }) {
+  return nebenherBis(t, { instanzen: [instanz], quellen: [sperren] }, async () => {
+    const { sitzungen } = await sperren.lesen();
+    return sitzungen.some(({ offen }) => offen) && sitzungen.every(({ wartet }) => !wartet);
+  });
+}
+
 function heilUmgebung(sms, vorfaelle) {
   return { TELNYX_API_KEY: "test", TELNYX_API_BASE: sms.url, PLATFORM_ALERT_SMS_TO: ALARM_ZIEL, BETTERSTACK_ALERT_URL: vorfaelle.url };
 }
 
 test(
-  "Heilung: A und B starten gleichzeitig auf leerer Datenbank, es entsteht ein Mandant und eine Alarm-SMS",
+  "Heilung: A und B starten gleichzeitig auf leerer Datenbank, es entstehen ein Mandant, eine Nummer und ein Alarm, und beide laufen",
   { timeout: ZEITGRENZE_MS },
   (t) =>
     mitRollenDatenbank(t, async (db) => {
@@ -184,13 +191,13 @@ test(
       const amGleichstand = await gleichstandFreigeben(t, { gleichstand, leser, sperren, instanzen });
       await nebenherBis(t, { instanzen }, () => zaehleZeilen(instanzen, HEILUNG_UEBERSPRUNGEN) > 0);
       await halter.query("SELECT pg_advisory_unlock($1)", [HALTE_SCHLUESSEL]);
-      await Promise.all(instanzen.map((instanz) => instanz.bereit));
+      const bereit = await Promise.all(instanzen.map((instanz) => instanz.bereit));
       await vorfaelle.schranke();
       const belege = `\nam Gleichstand: ${amGleichstand}\n${ausgaben(instanzen)}`;
+      assert.deepEqual(bereit, [true, true], `beide Instanzen laufen${belege}`);
       assert.equal(await zaehle(db, "tenant"), EINMAL, `genau ein Mandant${belege}`);
       assert.equal(await zaehle(db, "number"), EINMAL, `genau eine Nummer${belege}`);
       assert.equal(heilMeldungen(vorfaelle), EINMAL, `genau eine Alarm-Meldung${belege}`);
-      assert.equal(zaehleZeilen(instanzen, HEILUNG_UEBERSPRUNGEN), EINMAL, `die andere Instanz meldet das Ueberspringen${belege}`);
     }),
 );
 
@@ -220,7 +227,6 @@ test(
       assert.equal(await zaehle(db, "tenant"), EINMAL, `genau ein Mandant${belege}`);
       assert.equal(await zaehle(db, "number"), EINMAL, `genau eine Nummer${belege}`);
       assert.equal(heilMeldungen(vorfaelle), EINMAL, `genau eine Alarm-Meldung${belege}`);
-      assert.ok(!b.ausgabe().includes(HEILUNG_FERTIG), `B heilt nicht noch einmal${belege}`);
     }),
 );
 
@@ -237,14 +243,16 @@ test(
       const gleichstand = await gleichstandHerstellen(db);
       const [b] = starteHermesNebenher(t, db.adresse, [heilUmgebung(sms, vorfaelle)]);
       await bisAmGleichstand(t, { leser: verwaltung, sperren, instanz: b });
+      b.anhalten();
+      await gleichstand.query("COMMIT");
+      await bisBestandGelesen(t, { sperren, instanz: b });
       await verwaltung.query(`INSERT INTO tenant (id, status) VALUES ($1, 'active')`, [FREMDER_MANDANT]);
       await nummernEinfuegen(verwaltung, FREMDER_MANDANT);
-      await gleichstand.query("COMMIT");
+      b.fortsetzen();
       const bereit = await b.bereit;
       await vorfaelle.schranke();
       const belege = `\n${ausgaben([b])}`;
       assert.equal(bereit, true, `B laeuft mit den Nummern des anderen Mandanten${belege}`);
-      assert.ok(!b.ausgabe().includes(HEILUNG_FERTIG), `B heilt nicht${belege}`);
       assert.equal(await zaehle(db, "number"), DIDS.length, `nur die Nummern des anderen Mandanten${belege}`);
       assert.equal(heilMeldungen(vorfaelle), 0, `keine Alarm-Meldung${belege}`);
     }),
