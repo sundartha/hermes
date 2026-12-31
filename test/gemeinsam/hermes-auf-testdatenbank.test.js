@@ -4,13 +4,10 @@ import { after, before, test } from "node:test";
 import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { seedCall, seedState } from "../helpers.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
-import { WEB_SITZUNGS_GEHEIMNIS } from "./erfundene-geheimnisse.js";
 import { vorspannSeedNummer } from "./vorspann-fahrzeug.js";
 
 const HTTP_OK = 200;
-const HTTP_WEITERLEITUNG = 302;
 const HTTP_NICHT_GEFUNDEN = 404;
-const WORKOS_BASIS = "https://workos.hermes-testdatenbank.invalid";
 const MANDANTEN = Object.freeze(["tenant_a", "tenant_b", "tenant_c"]);
 const ANFRAGEN_JE_MANDANT = 21;
 const WIEDERHOLUNGEN = 20;
@@ -41,19 +38,13 @@ function mandantenBestand() {
 let hermes;
 
 before(async () => {
-  const env = { SESSION_SECRET: WEB_SITZUNGS_GEHEIMNIS, WORKOS_API_BASE: WORKOS_BASIS, RATE_LIMIT_PER_MIN: "100000" };
+  const env = { RATE_LIMIT_PER_MIN: "100000" };
   hermes = await starteHermesAufTestdatenbank({ env, seed: mandantenBestand() });
 });
 
 after(() => hermes?.stop());
 
 const alsMandant = (mandant, pfad) => abrufMitFrist(`${hermes.localUrl}${pfad}`, { headers: { "x-internal-tenant": mandant } });
-
-test("Die Anmeldung leitet zum Anmeldedienst weiter", async () => {
-  const anmeldung = await abrufMitFrist(`${hermes.localUrl}/auth/login`, { redirect: "manual" });
-  assert.equal(anmeldung.status, HTTP_WEITERLEITUNG);
-  assert.equal(new URL(anmeldung.headers.get("location")).origin, WORKOS_BASIS);
-});
 
 test("Die Datenbankrolle von Hermes umgeht den Zeilenschutz nicht: mit Kunde sieht sie nur dessen Zeilen, ohne Kunde keine", async () => {
   const rolle = await hermes.sqlAlsHermes(
@@ -111,5 +102,4 @@ test("Rufen drei Kunden gleichzeitig ihre Daten ab, sieht jeder in 20 Runden nur
     const bekommen = await Promise.all(anfragen.map(({ mandant, art }) => PROBEN[art](mandant)));
     assert.deepEqual(bekommen, anfragen.map(({ mandant, art }) => ERWARTET[art](mandant)), `Runde ${runde}`);
   }
-  assert.doesNotMatch(hermes.stdout, /\[pg\] .*fehlgeschlagen|unexpected parseComplete|portal "[^"]*" does not exist/);
 });

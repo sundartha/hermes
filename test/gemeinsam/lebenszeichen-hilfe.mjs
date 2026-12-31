@@ -13,8 +13,6 @@ export const antwortetMit = (status) => (antwort) => {
   antwort.end();
 };
 
-export const antwortetNie = () => {};
-
 export function quellenVon(dienst, ...weitere) {
   return { quellen: [dienst.ereignisse, ...weitere], kind: dienst.child, ausgabe: () => dienst.stdout };
 }
@@ -28,7 +26,7 @@ export function lebenszeichenZeilen(dienst) {
   return dienst.stdout.split("\n").filter((zeile) => zeile.includes(LOG_VORSILBE));
 }
 
-export async function mitLebenszeichenDienst(umgebung, pruefung) {
+async function mitLebenszeichenDienst(umgebung, pruefung) {
   const dienst = await startServer({ env: umgebung });
   try {
     await pruefung(dienst);
@@ -42,19 +40,13 @@ function meldeZiel(attrappenUrl) {
   return { adresse, adressTeile: [adresse, new URL(attrappenUrl).host, MELDE_TOKEN] };
 }
 
-export async function mitEmpfaenger(antworte, pruefung) {
-  const verbindungen = { abgebrochen: 0 };
+async function mitEmpfaenger(antworte, pruefung) {
   const attrappe = await starteAnbieterServer(({ req, res, vermerke }) => {
-    vermerke({ pfad: req.url, zeitMs: performance.now() });
-    res.once("close", () => {
-      if (res.writableFinished) return;
-      verbindungen.abgebrochen += 1;
-      attrappe.ereignisse.emit("aenderung");
-    });
+    vermerke({ pfad: req.url });
     antworte(res);
   });
   try {
-    await pruefung({ ...meldeZiel(attrappe.url), meldungen: attrappe.anfragen, verbindungen, ereignisse: attrappe.ereignisse });
+    await pruefung({ ...meldeZiel(attrappe.url), meldungen: attrappe.anfragen, ereignisse: attrappe.ereignisse });
   } finally {
     await attrappe.close();
   }
@@ -66,12 +58,6 @@ export async function mitGemeldetemDienst({ antworte, umgebung }, pruefung) {
       pruefung(dienst, empfaenger),
     ),
   );
-}
-
-const PRIVILEGIERTER_PORT_OHNE_LAUSCHER = 2;
-
-export function meldeZielOhneLauscher() {
-  return meldeZiel(`http://127.0.0.1:${PRIVILEGIERTER_PORT_OHNE_LAUSCHER}`);
 }
 
 export async function mitLebenszeichenDienstAufPostgres(umgebung, pruefung) {

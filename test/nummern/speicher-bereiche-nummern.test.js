@@ -11,16 +11,21 @@ const SICHT_FAELLE = [
     erwartet: { number: "+4930111000001", numberStatus: "active", numberCountry: null },
   },
   {
-    fall: "nach dem Tausch die Ersatznummer",
+    fall: "aktive US-Nummer",
+    numbers: [{ id: "n_1", tenantId: SICHT_MANDANT, status: "active", e164: "+14155550123", country: "US" }],
+    erwartet: { number: "+14155550123", numberStatus: "active", numberCountry: "US" },
+  },
+  {
+    fall: "nach dem Tausch die Ersatznummer mit ihrem Land",
     numbers: [
-      { id: "n_alt", tenantId: SICHT_MANDANT, status: "active", e164: "+4930111000002" },
-      { id: "n_neu", tenantId: SICHT_MANDANT, status: "active", e164: "+4930111000003" },
+      { id: "n_alt", tenantId: SICHT_MANDANT, status: "active", e164: "+14155550123", country: "US" },
+      { id: "n_neu", tenantId: SICHT_MANDANT, status: "active", e164: "+14165550123", country: "CA" },
     ],
     provisioningJobs: [{ id: "j_1", tenantId: SICHT_MANDANT, kind: "number_swap", numberId: "n_neu", idempotencyKey: "tausch_n_alt", status: "done" }],
-    erwartet: { number: "+4930111000003", numberStatus: "active", numberCountry: null },
+    erwartet: { number: "+14165550123", numberStatus: "active", numberCountry: "CA" },
   },
-  { fall: "Kauf laeuft", numbers: [{ id: "n_1", tenantId: SICHT_MANDANT, status: "provisioning", e164: null }], erwartet: { number: "", numberStatus: "provisioning", numberCountry: null } },
-  { fall: "Kauf aufgegeben", numbers: [{ id: "n_1", tenantId: SICHT_MANDANT, status: "failed", e164: null }], erwartet: { number: "", numberStatus: "failed", numberCountry: null } },
+  { fall: "Kauf laeuft", numbers: [{ id: "n_1", tenantId: SICHT_MANDANT, status: "provisioning", e164: null, country: "US" }], erwartet: { number: "", numberStatus: "provisioning", numberCountry: null } },
+  { fall: "Kauf aufgegeben", numbers: [{ id: "n_1", tenantId: SICHT_MANDANT, status: "failed", e164: null, country: "US" }], erwartet: { number: "", numberStatus: "failed", numberCountry: null } },
   { fall: "freigegeben", numbers: [{ id: "n_1", tenantId: SICHT_MANDANT, status: "released", e164: null }], erwartet: { number: "", numberStatus: "none", numberCountry: null } },
   { fall: "keine Nummer", numbers: [], erwartet: { number: "", numberStatus: "none", numberCountry: null } },
 ];

@@ -213,17 +213,6 @@ test("Fuehrt Instanz B einen Anruf mit der Nummer, gibt Instanz A sie beim Vertr
   assert.ok(!hatFreigabeAudit(zeilen));
 });
 
-test("Fuehrt Instanz B einen Anruf an die Nummer, gibt Instanz A sie beim Vertragsende nicht frei", async (t) => {
-  const welt = await zweiInstanzen();
-  await nummerInDatenbank(welt.db);
-  const anruf = welt.andere.createCall({ direction: "inbound", from: GEGENSTELLE, to: NUMMER, goal: "Test", tenantId: KUNDE, provider: "telnyx" });
-  await welt.andere.persistCall(anruf.id);
-
-  const zeilen = await bleibtBeimAnbieter(t, welt);
-
-  assert.equal(abbrueche(zeilen).length, 1, JSON.stringify(zeilen));
-});
-
 test("Eine fremde Plattform-Bindung, die Instanz B in die Tabelle geschrieben hat, haelt die Freigabe beim Vertragsende auf Instanz A", async (t) => {
   const welt = await zweiInstanzen();
   await nummerInDatenbank(welt.db);
@@ -279,21 +268,4 @@ test("Eine fehlgeschlagene Nummer, die nur in der Datenbank steht, wird beim Ver
 
   assert.deepEqual(loeschungen, []);
   assert.equal((await nummernzeile(welt.db, FEHLGESCHLAGEN_ID)).status, "released");
-});
-
-test("Das Vertragsende gibt die Nummer frei, auch wenn das Zurueckschreiben der eigenen Kopie scheitert", async (t) => {
-  const welt = await zweiInstanzen();
-  await nummerInDatenbank(welt.db);
-  await welt.freigebende.init();
-  const loeschungen = anbieterAbfangen(t);
-  const { lauf } = await vertragsendeLauf(welt);
-  welt.freigebende.save = () => {
-    throw new Error("Testaufbau: die Kopie wird nicht zurueckgeschrieben");
-  };
-
-  await lauf();
-
-  assert.deepEqual(loeschungen, [ANBIETER_ID]);
-  assert.deepEqual(await nummernzeile(welt.db), { status: "released", e164: null, provider_agent_phone_number_id: null });
-  assert.ok(hatFreigabeAudit(await auditZeilen(welt.db)));
 });

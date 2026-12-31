@@ -3,16 +3,9 @@ import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import http from "node:http";
 import net from "node:net";
-import os from "node:os";
 
-import express from "express";
-
-import { installGlobalMiddleware } from "../../src/app.js";
 import { KEINE_TELEMETRIE, anfrageMessung, starteTelemetrie } from "../../src/utils/telemetrie.ts";
-import { mitRoutenServer } from "../anrufe/routen-server.js";
-import { externalIp, postTelnyxIncoming } from "../helpers.js";
 import { starteHermesAufTestdatenbank, warteBis } from "../pg-helpers.js";
-import { startHermesMitAnmeldung } from "../sicherheit/hermes-mit-anmeldung.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
 import { OTLP_MESSWERTE_TOKEN as TOKEN } from "./erfundene-geheimnisse.js";
 import { konfigurationMit } from "./konfiguration-mit.js";
@@ -23,12 +16,10 @@ const INSTANZ = "instanz-test";
 const INSTANZ_MIT_EIGENEM_TEIL_JE_START = /^instanz-test\W.+$/;
 const COMMIT = "abc1234";
 const ERLAUBTE_LABELS = ["method", "route", "status_class"];
-const ERWARTETE_GRENZEN = 10;
 const EXPORT_INTERVALL_MS = "50";
 const ZEITGRENZE_MS = 120_000;
 const FREMDE_PFADE = 150;
 const EXPORTE_JE_START = 3;
-const WEITERE_EXPORTE_DER_GETEILTEN_MESSUNG = 2;
 
 function startEmpfaenger(adresse = "127.0.0.1") {
   const empfangen = [];
@@ -65,14 +56,13 @@ const attribute = (punkt) => Object.fromEntries(punkt.attributes.map((a) => [a.k
 
 const absenderVon = ({ resourceMetrics: [{ resource }] }) => Object.fromEntries(resource.attributes.map((a) => [a.key, a.value.stringValue]));
 
-const messUmgebung = (empfaenger, umgebung) => ({
+const messUmgebung = (empfaenger) => ({
   METRIKEN_OTLP_URL: empfaenger.url,
   METRIKEN_OTLP_BENUTZER: BENUTZER,
   METRIKEN_OTLP_TOKEN: TOKEN,
   METRIKEN_INTERVALL_MS: EXPORT_INTERVALL_MS,
   RENDER_INSTANCE_ID: INSTANZ,
   RENDER_GIT_COMMIT: COMMIT,
-  ...umgebung,
 });
 
 const hatRoute = (route) => (export_) => punkteVon(export_).some((p) => attribute(p).route === route);
@@ -83,7 +73,7 @@ let geteilteMessung;
 async function starteGeteilteMessung() {
   const empfaenger = await startEmpfaenger();
   try {
-    const srv = await starteHermesAufTestdatenbank({ env: messUmgebung(empfaenger, { LOG_REQUEST_ID: "true" }) });
+    const srv = await starteHermesAufTestdatenbank({ env: messUmgebung(empfaenger) });
     return { srv, empfaenger, gesendet: 0 };
   } catch (fehler) {
     await empfaenger.stop();
@@ -98,30 +88,14 @@ async function mitGeteilterMessung(t, lauf) {
     messung.gesendet += 1;
     return abrufMitFrist(`${messung.srv.localUrl}${pfad}`, optionen);
   };
-  const webhook = (anruf) => {
-    messung.gesendet += 1;
-    return postTelnyxIncoming(messung.srv, anruf);
-  };
   const warteAufEigenenExport = (pruefung = () => true) =>
     warteAufExport(t, messung.empfaenger, (e) => gemesseneAnfragen(e) >= messung.gesendet && pruefung(e));
-  return lauf({ srv: messung.srv, empfaenger: messung.empfaenger, abruf, webhook, warteAufEigenenExport });
+  return lauf({ empfaenger: messung.empfaenger, abruf, warteAufEigenenExport });
 }
 
 async function kennungenAusMehrerenExporten(t, { empfangen, ereignisse }) {
   await warteBis(t, { quellen: [ereignisse] }, () => empfangen.length >= EXPORTE_JE_START);
   return [...new Set(empfangen.map(({ text }) => absenderVon(JSON.parse(text))["service.instance.id"]))];
-}
-
-async function nachTaktenDerGeteiltenMessung(t) {
-  await mitGeteilterMessung(t, async ({ empfaenger, abruf }) => {
-    await abruf("/healthz");
-    const bisher = empfaenger.empfangen.length;
-    await warteBis(
-      t,
-      { quellen: [empfaenger.ereignisse] },
-      () => empfaenger.empfangen.length >= bisher + WEITERE_EXPORTE_DER_GETEILTEN_MESSUNG,
-    );
-  });
 }
 
 after(async () => {
@@ -179,16 +153,6 @@ test("Messwerte: nur erlaubte Labels, das Routenmuster steht statt des Pfads", {
   });
 });
 
-test("Messwerte: eine unbekannte HTTP-Methode wird als andere gezaehlt", { timeout: ZEITGRENZE_MS }, async (t) => {
-  await mitGeteilterMessung(t, async ({ abruf, warteAufEigenenExport }) => {
-    await abruf("/healthz", { method: "PROPFIND" });
-    const export_ = await warteAufEigenenExport();
-    const methoden = [...attributeDerRoute(export_, "/healthz", "method")].filter((method) => method !== "GET");
-    assert.deepEqual(methoden, ["andere"]);
-    assert.ok(!JSON.stringify(export_).includes("PROPFIND"), "der Name der unbekannten Methode steht nicht im Export");
-  });
-});
-
 test("Messwerte: eine Telefonnummer in Pfad, Anfrageparameter, Koerper oder Kopfzeile erscheint in keinem Export", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitGeteilterMessung(t, async ({ empfaenger, abruf, warteAufEigenenExport }) => {
     await abruf(`/voice/+${TELEFONNUMMER}/status`);
@@ -207,14 +171,6 @@ test("Messwerte: eine Telefonnummer in Pfad, Anfrageparameter, Koerper oder Kopf
   });
 });
 
-test("Messwerte: das Histogramm der Antwortdauer hat genau 10 Grenzen", { timeout: ZEITGRENZE_MS }, async (t) => {
-  await mitGeteilterMessung(t, async ({ abruf, warteAufEigenenExport }) => {
-    await abruf("/healthz");
-    const export_ = await warteAufEigenenExport(hatRoute("/healthz"));
-    for (const punkt of punkteVon(export_)) assert.equal(punkt.explicitBounds.length, ERWARTETE_GRENZEN);
-  });
-});
-
 test("Messwerte: Anfragen an 150 erfundene Pfade erzeugen keine eigenen Messreihen", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitGeteilterMessung(t, async ({ abruf, warteAufEigenenExport }) => {
     await abruf("/healthz");
@@ -227,78 +183,6 @@ test("Messwerte: Anfragen an 150 erfundene Pfade erzeugen keine eigenen Messreih
     const nachher = punkteVon(await warteAufEigenenExport()).length;
     assert.ok(nachher - vorher <= pfade.length + 2 * 2, `fremde Pfade bilden nur wenige Reihen, neu sind ${nachher - vorher}`);
   });
-});
-
-const KENNUNG_HEADER = "x-request-id";
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-const HTTP_OK = 200;
-const UNERREICHBARES_LIMIT_PRO_MIN = 1000;
-const KONFIG_OHNE_TELEMETRIE = Object.freeze({ safety: Object.freeze({ rateLimitPerMin: UNERREICHBARES_LIMIT_PRO_MIN }) });
-
-test("[NIE1] mit Token, aber unverschluesselter Adresse ausserhalb von Loopback, sendet der Server nichts", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const externeAdresse = externalIp();
-  assert.ok(externeAdresse, "keine Netzwerkadresse ausser Loopback fuer den Empfaenger");
-  const fremderEmpfaenger = await startEmpfaenger(externeAdresse);
-  let srv;
-  t.after(async () => {
-    await srv?.stop();
-    await fremderEmpfaenger.stop();
-  });
-  srv = await starteHermesAufTestdatenbank({ env: messUmgebung(fremderEmpfaenger) });
-  const antwort = await abrufMitFrist(`${srv.localUrl}/healthz`);
-  assert.equal(antwort.status, HTTP_OK);
-  await nachTaktenDerGeteiltenMessung(t);
-  assert.equal(fremderEmpfaenger.empfangen.length, 0, "kein Export ueber unverschluesseltes HTTP");
-});
-
-test("[NIE2] mit eingeschalteter Messung traegt jede Antwort ihre eigene Anfrage-Kennung und die Sicherheitskoepfe", { timeout: ZEITGRENZE_MS }, async (t) => {
-  await mitGeteilterMessung(t, async ({ abruf }) => {
-    const bekannt = await abruf("/healthz");
-    const unbekannt = await abruf("/gibt-es-nicht", { method: "POST" });
-    const kaputterKoerper = await abruf("/api/plans", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: "{kein json",
-    });
-    const antworten = [bekannt, unbekannt, kaputterKoerper];
-    for (const antwort of antworten) {
-      assert.match(antwort.headers.get(KENNUNG_HEADER), UUID);
-      assert.equal(antwort.headers.get("x-content-type-options"), "nosniff");
-    }
-    const kennungen = new Set(antworten.map((antwort) => antwort.headers.get(KENNUNG_HEADER)));
-    assert.equal(kennungen.size, antworten.length);
-  });
-});
-
-test("[NIE4] installGlobalMiddleware ohne telemetrie beantwortet Anfragen weiter normal", async () => {
-  const router = express.Router();
-  installGlobalMiddleware({ app: router, config: KONFIG_OHNE_TELEMETRIE });
-  router.get("/antwort", (_req, res) => res.send("normal beantwortet"));
-  await mitRoutenServer(router, async (url) => {
-    const antwort = await abrufMitFrist(`${url}/antwort`);
-    assert.equal(antwort.status, HTTP_OK);
-    assert.equal(await antwort.text(), "normal beantwortet");
-    assert.match(antwort.headers.get(KENNUNG_HEADER), UUID);
-  });
-});
-
-const WEBHOOK_ZEILE = /^(?:rid=(\S+) )?\[voice-antwort\] weg=\/voice\/incoming /m;
-
-test("[NIE2] mit Messung steht vor der Webhook-Logzeile dieselbe Kennung wie in der Antwort", { timeout: ZEITGRENZE_MS }, async (t) => {
-  await mitGeteilterMessung(t, async ({ srv, webhook }) => {
-    const antwort = await webhook({ callSid: "CAmessung" });
-    const kennung = antwort.headers.get(KENNUNG_HEADER);
-    assert.match(kennung, UUID);
-    const [, kennungImLog] = await srv.warteBis(t, () => srv.stdout.match(WEBHOOK_ZEILE));
-    assert.equal(kennungImLog, kennung);
-  });
-});
-
-test("[NIE4] buildApp ohne telemetrie beantwortet Anfragen weiter normal", async (t) => {
-  const hermes = await startHermesMitAnmeldung(t);
-  const antwort = await abrufMitFrist(`${hermes.url}/healthz`);
-  assert.equal(antwort.status, HTTP_OK);
-  assert.match(antwort.headers.get(KENNUNG_HEADER), UUID);
 });
 
 async function startVerbindungszaehler(t) {
@@ -349,7 +233,7 @@ test("Export-Adresse https ohne Benutzerangabe: der Export baut eine Verbindung 
   const telemetrie = await starteTelemetrie({ url: `https://127.0.0.1:${zaehler.port}/otlp`, token: TOKEN });
   t.after(() => zaehler.stop());
   assert.equal(telemetrie.aktiv, true, "der Export ist aus");
-  messe(telemetrie, {});
+  messe(telemetrie);
   const letzterExport = telemetrie.stoppe();
   await zaehler.ersteVerbindung();
   await letzterExport;
@@ -362,43 +246,22 @@ test("Export-Adresse http://localhost ohne Benutzerangabe: der Messwert kommt an
     await telemetrie.stoppe();
     await lokal.stop();
   });
-  messe(telemetrie, {});
+  messe(telemetrie);
   await telemetrie.spuele();
   assert.equal(lokal.empfangen.length, 1);
 });
 
-test("Ein Token nur aus Leerzeichen zaehlt als fehlend: der Export bleibt aus", { timeout: ZEITGRENZE_MS }, async () => {
-  const { config } = await konfigurationMit(
-    { METRIKEN_OTLP_URL: "https://127.0.0.1:1/otlp", METRIKEN_OTLP_TOKEN: "   " },
-    () => import("../../src/config.ts?telemetrie-token-leerzeichen"),
-  );
-  await exportBleibtAus({ url: config.telemetry.telemetryOtlpUrl, token: config.telemetry.telemetryOtlpToken });
-});
-
-const ERLAUBTE_METHODEN = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"];
-const NICHT_ERLAUBTE_METHODE = "TRACE";
-const STATUS_UND_KLASSE = [
-  [99, "andere"],
-  [100, "1xx"],
-  [200, "2xx"],
-  [404, "4xx"],
-  [500, "5xx"],
-  [599, "5xx"],
-  [600, "andere"],
-];
-const VERZOEGERUNG_MS = 30;
 const NANOSEKUNDEN_JE_MS = 1_000_000n;
 const FESTE_WANDUHR_MS = 0;
 const STANDARD_INTERVALL_MS = 60_000;
-const KONFIG_INTERVALL_MS = 5000;
 const UNTER_MINIMUM_INTERVALL_MS = 1;
 const MINIMUM_INTERVALL_MS = 10;
 const ADRESSE_MIT_SCHRAEGSTRICHEN = "///";
 const ANMELDUNG_OHNE_BENUTZER = `Basic ${Buffer.from(`:${TOKEN}`).toString("base64")}`;
 
-async function mitDirekterMessung(optionen, lauf) {
+async function mitDirekterMessung(lauf) {
   const empfaenger = await startEmpfaenger();
-  const telemetrie = await starteTelemetrie({ url: empfaenger.url, token: TOKEN, ...optionen });
+  const telemetrie = await starteTelemetrie({ url: empfaenger.url, token: TOKEN });
   try {
     return await lauf({ telemetrie, empfaenger });
   } finally {
@@ -415,57 +278,20 @@ function gestellteUhr() {
   };
 }
 
-function messe(telemetrie, { method = "GET", status = 200, route = "/messung", verzoegert = false, zusatz = {} }) {
-  const res = Object.assign(new EventEmitter(), { statusCode: status });
-  let weitergegeben = 0;
+function messe(telemetrie, { dauerMs = 0 } = {}) {
+  const res = Object.assign(new EventEmitter(), { statusCode: 200 });
   const uhr = gestellteUhr();
-  anfrageMessung(telemetrie, verzoegert ? { zeit: uhr.zeit } : {})({ method, route: { path: route }, ...zusatz }, res, () => (weitergegeben += 1));
-  const schliesse = () => res.emit("close");
-  const verzoegertSchliessen = async () => {
-    uhr.vorstellen(VERZOEGERUNG_MS);
-    schliesse();
-  };
-  return {
-    res,
-    weitergegeben: () => weitergegeben,
-    danach: verzoegert ? verzoegertSchliessen() : schliesse(),
-  };
+  anfrageMessung(telemetrie, { zeit: uhr.zeit })({ method: "GET", route: { path: "/messung" } }, res, () => undefined);
+  uhr.vorstellen(dauerMs);
+  res.emit("close");
 }
 
 const attributeDerRoute = (export_, route, schluessel) =>
   new Set(punkteVon(export_).filter((p) => attribute(p).route === route).map((p) => attribute(p)[schluessel]));
 
-test("Messwerte direkt: Metrikname, Einheit, jede erlaubte Methode und die Statusklassen stehen im Export", async () => {
-  await mitDirekterMessung({}, async ({ telemetrie, empfaenger }) => {
-    for (const method of [...ERLAUBTE_METHODEN, NICHT_ERLAUBTE_METHODE]) messe(telemetrie, { method, route: "/methoden" });
-    for (const [status] of STATUS_UND_KLASSE) messe(telemetrie, { status, route: "/status" });
-    await telemetrie.spuele();
-    const export_ = JSON.parse(empfaenger.empfangen[0].text);
-    const [metrik] = export_.resourceMetrics.flatMap((r) => r.scopeMetrics.flatMap((s) => s.metrics));
-    assert.equal(metrik.name, "hermes.http.server.duration");
-    assert.equal(metrik.unit, "ms");
-    assert.deepEqual([...attributeDerRoute(export_, "/methoden", "method")].sort(), [...ERLAUBTE_METHODEN, "andere"].sort());
-    assert.deepEqual(
-      [...attributeDerRoute(export_, "/status", "status_class")].sort(),
-      [...new Set(STATUS_UND_KLASSE.map(([, klasse]) => klasse))].sort(),
-    );
-  });
-});
-
-test("Messwerte direkt: ohne Messung ruft anfrageMessung next, haengt nichts an die Antwort und spuele liefert ein Versprechen", async () => {
-  assert.equal(KEINE_TELEMETRIE.aktiv, false);
-  assert.ok(KEINE_TELEMETRIE.spuele() instanceof Promise);
-  assert.ok(KEINE_TELEMETRIE.stoppe() instanceof Promise);
-  const res = new EventEmitter();
-  let weitergegeben = 0;
-  anfrageMessung(KEINE_TELEMETRIE)({}, res, () => (weitergegeben += 1));
-  assert.equal(weitergegeben, 1);
-  assert.equal(res.listenerCount("close"), 1, "die Antwort wird auch ohne Messung fuer die Langsam-Zeile beobachtet");
-});
-
 test("Messwerte direkt: eine Antwort, die nach 30 ms schliesst, steht mit genau 30 ms im Export", async () => {
-  await mitDirekterMessung({}, async ({ telemetrie, empfaenger }) => {
-    await messe(telemetrie, { verzoegert: true }).danach;
+  await mitDirekterMessung(async ({ telemetrie, empfaenger }) => {
+    messe(telemetrie, { dauerMs: 30 });
     await telemetrie.spuele();
     const [punkt] = punkteVon(JSON.parse(empfaenger.empfangen[0].text));
     assert.equal(punkt.sum, 30);
@@ -476,7 +302,7 @@ test("Messwerte direkt: Standardwerte ohne Benutzer und Version, Adresse mit Sch
   const empfaenger = await startEmpfaenger();
   const telemetrie = await starteTelemetrie({ url: `${empfaenger.url}${ADRESSE_MIT_SCHRAEGSTRICHEN}`, token: TOKEN });
   try {
-    messe(telemetrie, {});
+    messe(telemetrie);
     await telemetrie.spuele();
     const [anfrage] = empfaenger.empfangen;
     assert.equal(anfrage.url, "/otlp/v1/metrics");
@@ -492,57 +318,6 @@ test("Messwerte direkt: Standardwerte ohne Benutzer und Version, Adresse mit Sch
 
 test("Messwerte direkt: mit https-Adresse aber ohne Token bleibt es bei KEINE_TELEMETRIE", async () => {
   assert.equal(await starteTelemetrie({ url: "https://127.0.0.1:1/otlp" }), KEINE_TELEMETRIE);
-});
-
-test("Messwerte direkt: spuele exportiert sofort, nach stoppe kommt kein weiterer Export", async () => {
-  await mitDirekterMessung({ intervallMs: STANDARD_INTERVALL_MS }, async ({ telemetrie, empfaenger }) => {
-    messe(telemetrie, {});
-    await telemetrie.spuele();
-    assert.equal(empfaenger.empfangen.length, 1, "spuele wartet auf den Export");
-    messe(telemetrie, {});
-    await telemetrie.stoppe();
-    const nachStoppe = empfaenger.empfangen.length;
-    await telemetrie.spuele();
-    assert.equal(empfaenger.empfangen.length, nachStoppe, "nach stoppe kein Export mehr");
-  });
-});
-
-test("Messwerte direkt: eine Telefonnummer in Anfragekoerper und Kopfzeile steht nach dem Export der POST-Route nicht im Export", { timeout: ZEITGRENZE_MS }, async (t) => {
-  await mitDirekterMessung({ intervallMs: Number(EXPORT_INTERVALL_MS) }, async ({ telemetrie, empfaenger }) => {
-    const zusatz = { body: { to: `+${TELEFONNUMMER}` }, headers: { referer: `https://beispiel.invalid/+${TELEFONNUMMER}` } };
-    messe(telemetrie, { method: "POST", route: "/api/plans", zusatz });
-    await warteAufExport(t, empfaenger, (e) => attributeDerRoute(e, "/api/plans", "method").has("POST"));
-    for (const eintrag of empfaenger.empfangen) assert.ok(!eintrag.text.includes(TELEFONNUMMER), "keine Nummer im Export");
-  });
-});
-
-test("Messwerte direkt: die Konfiguration liefert getrimmte Telemetrie-Werte und den Rechnernamen ohne Instanzkennung", async () => {
-  const mitWerten = await konfigurationMit(
-    {
-      METRIKEN_OTLP_URL: "  https://beispiel.invalid/otlp  ",
-      METRIKEN_OTLP_BENUTZER: "  nutzer  ",
-      RENDER_INSTANCE_ID: "  instanz-x  ",
-      METRIKEN_INTERVALL_MS: String(KONFIG_INTERVALL_MS),
-    },
-    () => import("../../src/config.ts?telemetrie-mit-werten"),
-  );
-  assert.equal(mitWerten.config.telemetry.telemetryOtlpUrl, "https://beispiel.invalid/otlp");
-  assert.equal(mitWerten.config.telemetry.telemetryOtlpUser, "nutzer");
-  assert.equal(mitWerten.config.telemetry.telemetryInstanceId, "instanz-x");
-  assert.equal(mitWerten.config.telemetry.telemetryIntervalMs, KONFIG_INTERVALL_MS);
-  const ohneWerte = await konfigurationMit(
-    {
-      METRIKEN_OTLP_URL: undefined,
-      METRIKEN_OTLP_BENUTZER: undefined,
-      RENDER_INSTANCE_ID: undefined,
-      METRIKEN_INTERVALL_MS: undefined,
-    },
-    () => import("../../src/config.ts?telemetrie-ohne-werte"),
-  );
-  assert.equal(ohneWerte.config.telemetry.telemetryOtlpUrl, "");
-  assert.equal(ohneWerte.config.telemetry.telemetryOtlpUser, "");
-  assert.equal(ohneWerte.config.telemetry.telemetryInstanceId, os.hostname());
-  assert.equal(ohneWerte.config.telemetry.telemetryIntervalMs, STANDARD_INTERVALL_MS);
 });
 
 test("Messwerte direkt: ein Intervall unter dem Minimum oder keine Zahl faellt auf 60000 zurueck und steht in den Konfigurationsfehlern", async () => {

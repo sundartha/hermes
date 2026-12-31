@@ -27,6 +27,7 @@ const VERBOTEN = [
   "src/store/state-ops.js",
   "src/db/pool.js",
   "src/utils/anfrage.ts",
+  "src/utils/uhr-warten.ts",
   "src/telephony/adapters/telnyx.js",
 ];
 const REINE_HILFE = "src/utils/timer.ts";
@@ -60,7 +61,7 @@ before(() => {
 
 const gemeldeteZiele = (von) => gemeldet.filter((eintrag) => eintrag.startsWith(`${REGEL}: ${von} → `)).map((eintrag) => eintrag.split(" → ")[1]).sort();
 
-test("Fachlogik des Anrufbereichs darf Speicher, Datenbank, Netz und Anbieter-Adapter nicht importieren, reine Hilfen wie src/utils/timer.ts schon", () => {
+test("Fachlogik des Anrufbereichs darf Speicher, Datenbank, Netz, Warten auf die Uhr und Anbieter-Adapter nicht importieren, reine Hilfen wie src/utils/timer.ts schon", () => {
   assert.deepEqual(gemeldeteZiele(FACHLOGIK), [...VERBOTEN].sort());
 });
 

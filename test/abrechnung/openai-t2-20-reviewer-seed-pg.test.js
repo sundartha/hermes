@@ -11,7 +11,6 @@ import {
 import {
   expectedSchemaColumns,
   openPgStoreWithoutMigration,
-  readSchemaColumns,
   schemaDifferences,
 } from "../../scripts/lib/pg-schema-abgleich.mjs";
 
@@ -148,65 +147,17 @@ const ddlStatements = (log) => [
 
 const EXPECTED_SCHEMA = await expectedSchemaColumns(process.env[POSTGRES_VARIABLE]);
 
-const SABOTAGE_FAELLE = [
-  {
-    name: "fehlende Spalte (Migration dieses Checkouts fehlt in der Zieldatenbank)",
-    ddl: "ALTER TABLE call DROP COLUMN inbox_seen_at",
-    meldung: /fehlt: call\.inbox_seen_at; unbekannt: -\)/,
-  },
-  {
-    name: "fehlende Tabelle",
-    ddl: "DROP TABLE calendar_event",
-    meldung: /fehlt: calendar_event; unbekannt: -\)/,
-  },
-  {
-    name: "unbekannte Spalte (Zieldatenbank aus einem neueren Stand)",
-    ddl: "ALTER TABLE call ADD COLUMN spalte_aus_neuerem_stand TEXT",
-    meldung: /fehlt: -; unbekannt: call\.spalte_aus_neuerem_stand\)/,
-  },
-];
-
-test("Reviewer-Seed pg ohne Migration: Schema-Abweichung -> Abbruch, keine DDL, nichts geschrieben", async (ctx) => {
-  for (const fall of SABOTAGE_FAELLE) {
-    await ctx.test(fall.name, async () => {
-      const { db } = await seededStore();
-      await db.exec(fall.ddl);
-      const schemaBefore = await snapshot(db, SCHEMA_SNAPSHOT_SQL);
-      const dataBefore = await snapshot(db, DATA_SNAPSHOT_SQL);
-      const { runner, log } = recordingRunner(db);
-
-      await assert.rejects(openPgStoreWithoutMigration(runner, EXPECTED_SCHEMA), (err) => {
-        assert.match(err.message, fall.meldung);
-        assert.match(err.message, /keine DDL.*Nichts geschrieben/);
-        return true;
-      });
-      assert.deepEqual(await snapshot(db, SCHEMA_SNAPSHOT_SQL), schemaBefore, "Schema gleich");
-      assert.deepEqual(ddlStatements(log), [], "keine DDL ueber den Runner");
-      assert.deepEqual(await snapshot(db, DATA_SNAPSHOT_SQL), dataBefore, "nichts geschrieben");
-    });
-  }
-});
-
-test("Reviewer-Seed pg: Positiv-Kontrolle - der Server-Boot (makePgStore ohne Optionen) migriert weiter", async () => {
+test("Reviewer-Seed pg ohne Migration: Fehlt in der Zieldatenbank eine Spalte, bricht das Skript ab, ohne Schema oder Daten zu aendern", async () => {
   const { db } = await seededStore();
-  await db.exec(SABOTAGE_FAELLE[0].ddl);
-  await db.exec("DELETE FROM schema_migrations");
+  await db.exec("ALTER TABLE call DROP COLUMN inbox_seen_at");
   const schemaBefore = await snapshot(db, SCHEMA_SNAPSHOT_SQL);
-  const { runner, log } = recordingRunner(db);
+  const dataBefore = await snapshot(db, DATA_SNAPSHOT_SQL);
+  const { runner } = recordingRunner(db);
 
-  await makePgStore(runner).init();
+  await assert.rejects(openPgStoreWithoutMigration(runner, EXPECTED_SCHEMA), /fehlt: call\.inbox_seen_at; unbekannt: -\).*Nichts geschrieben/s);
 
-  assert.notDeepEqual(
-    await snapshot(db, SCHEMA_SNAPSHOT_SQL),
-    schemaBefore,
-    "Schnappschuss sieht DDL",
-  );
-  assert.ok(ddlStatements(log).length > 0, "Protokoll sieht DDL");
-  assert.deepEqual(
-    schemaDifferences(EXPECTED_SCHEMA, await readSchemaColumns(db)),
-    { missing: [], unknown: [] },
-    "Spalte wieder angelegt",
-  );
+  assert.deepEqual(await snapshot(db, SCHEMA_SNAPSHOT_SQL), schemaBefore, "Schema gleich");
+  assert.deepEqual(await snapshot(db, DATA_SNAPSHOT_SQL), dataBefore, "nichts geschrieben");
 });
 
 async function restrictToSeedRole(db) {

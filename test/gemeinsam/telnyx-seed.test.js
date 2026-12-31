@@ -27,6 +27,7 @@ test("pg: ueber die Fassade geseedete Telnyx-Nummer ueberlebt Re-Hydrierung, pro
   assert.ok(num, "Telnyx-Nummer nach Re-Hydrierung vorhanden");
   assert.equal(num.e164, TELNYX_NR);
   assert.equal(num.provider, PROVIDER.TELNYX);
+  assert.equal((await store2.numberRecordByE164(TELNYX_NR))?.tenantId, BOOTSTRAP_TENANT_ID, "ein Anruf an diese Nummer gehört dem Betreiber-Mandanten");
 });
 
 test("pg: frischer Store ohne Seed -> keine Telnyx-Nummer (fail-closed)", async () => {

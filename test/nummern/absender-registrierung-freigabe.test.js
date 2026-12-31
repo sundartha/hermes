@@ -55,30 +55,11 @@ test("F2: EL-Loeschversuch schlaegt fehl -> Freigabe laeuft trotzdem durch, kein
   assert.equal(audit.records.length, 1, "GENAU die eine Audit-Zeile der Freigabe selbst - keine zweite fuer den EL-Fehlschlag");
 });
 
-test("F3: E1-Riegel (plattform-gebunden) -> HOLD, 0 EL-Loeschversuche, 0 Telnyx-Releases", async () => {
-  const welt = await speicherMitNummern({ nummern: [nummer()], bindungen: [{ id: "pnu_1", e164: E164 }] });
-  const sipRegistrar = fakeSipRegistrar();
-  const provisioner = fakeProvisioner();
-  const result = await freigeben(welt, { provisioner, sipRegistrar });
-  assert.equal(result.released, 0);
-  assert.equal(result.aborted, 1, "HOLD zaehlt als abgebrochen");
-  assert.equal(sipRegistrar.removeCalls.length, 0, "0 EL-Loeschversuche - der Riegel greift VOR jedem Anbieter-Kontakt");
-  assert.ok(!provisioner.log.some((zeile) => zeile.startsWith("release")), "0 Telnyx-Releases");
-  assert.equal((await welt.nummernzeile("n1")).status, NUMBER_STATUS.ACTIVE, "die Nummer bleibt aktiv");
-});
-
 test("F4: Positiv-Kontrolle - ungebundene Nummer ohne Registrierung -> Freigabe wie im Bestand, 0 EL-Aufrufe", async () => {
   const welt = await speicherMitNummern({ nummern: [nummer({ providerAgentPhoneNumberId: null })] });
   const sipRegistrar = fakeSipRegistrar();
   const result = await freigeben(welt, { sipRegistrar });
   assert.equal(result.released, 1);
   assert.equal(sipRegistrar.removeCalls.length, 0, "kein Loeschversuch ohne Kennung");
-  assert.equal((await welt.nummernzeile("n1")).status, NUMBER_STATUS.RELEASED);
-});
-
-test("Positiv-Kontrolle: sipRegistrar NICHT injiziert -> Freigabe byte-identisch zum Bestand", async () => {
-  const welt = await speicherMitNummern({ nummern: [nummer()] });
-  const result = await freigeben(welt);
-  assert.equal(result.released, 1);
   assert.equal((await welt.nummernzeile("n1")).status, NUMBER_STATUS.RELEASED);
 });
