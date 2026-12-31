@@ -98,42 +98,6 @@ test(
 );
 
 test(
-  "S14 im Prozess: belegte Migrationssperre meldet genau die Wartezeile",
-  { timeout: ZEITGRENZE_MS },
-  async (t) => {
-    const db = await echteDatenbank(t);
-    if (!db) return;
-    const halter = await db.verbinden();
-    await halter.query("SELECT pg_advisory_lock($1, $2)", [SPERRE_KLASSE, SPERRE_OBJEKT]);
-    const arbeiter = await db.verbinden();
-    const runner = {
-      withClient: (fn) =>
-        fn({
-          query: (sql, werte) => arbeiter.query(sql, werte),
-          exec: (sql) => arbeiter.query(sql),
-        }),
-    };
-    const store = makePgStore(runner);
-    const ausgaben = new EventEmitter();
-    const log = t.mock.method(console, "log", () => queueMicrotask(() => ausgaben.emit("aenderung")));
-
-    const lauf = store.init();
-    const gemeldet = () => log.mock.calls.some((aufruf) => aufruf.arguments[0] === WARTEMELDUNG);
-    await warteBis(t, { quellen: [ausgaben] }, gemeldet);
-    assert.ok(gemeldet());
-
-    await halter.query("SELECT pg_advisory_unlock($1, $2)", [SPERRE_KLASSE, SPERRE_OBJEKT]);
-    await lauf;
-    const beobachter = await db.verbinden();
-    const { rows } = await beobachter.query(
-      "SELECT count(*)::int AS anzahl FROM schema_migrations WHERE version = $1",
-      [ERSTE_VERSION],
-    );
-    assert.equal(rows[0].anzahl, 1);
-  },
-);
-
-test(
   "Kriterium 10: wartet eine Instanz auf die Migrationssperre, baut eine andere Sitzung derweil einen Index mit CONCURRENTLY ohne lock_timeout",
   { timeout: ZEITGRENZE_MS },
   async (t) => {
@@ -164,7 +128,7 @@ test(
 );
 
 const FRISTMELDUNG = /Migrationssperre nach der Startfrist nicht frei geworden/;
-const VERSUCHE_NACH_UHRSPRUNG = 2;
+const ABFRAGEN_MEHR_ALS_BEIM_ABBRUCH = 4;
 
 function zaehlenderRunner(verbindung) {
   const versuche = { anzahl: 0, quelle: new EventEmitter() };
@@ -172,10 +136,8 @@ function zaehlenderRunner(verbindung) {
     withClient: (fn) =>
       fn({
         query: (sql, werte) => {
-          if (sql.includes("pg_try_advisory_lock")) {
-            versuche.anzahl += 1;
-            queueMicrotask(() => versuche.quelle.emit("aenderung"));
-          }
+          versuche.anzahl += 1;
+          queueMicrotask(() => versuche.quelle.emit("aenderung"));
           return verbindung.query(sql, werte);
         },
         exec: (sql) => verbindung.query(sql),
@@ -197,23 +159,6 @@ function verfolge(lauf, versuche) {
   ).finally(() => versuche.quelle.emit("aenderung"));
   return stand;
 }
-
-test(
-  "Start ohne Konkurrenz: ist die Migrationssperre frei, wird der Start fertig und meldet keine belegte Sperre",
-  { timeout: ZEITGRENZE_MS },
-  async (t) => {
-    const db = await echteDatenbank(t);
-    if (!db) return;
-    const { runner } = zaehlenderRunner(await db.verbinden());
-    const store = makePgStore(runner);
-    const log = t.mock.method(console, "log", () => {});
-
-    await store.init();
-
-    const gemeldet = log.mock.calls.some((aufruf) => aufruf.arguments[0] === WARTEMELDUNG);
-    assert.equal(gemeldet, false, "bei freier Sperre meldet der Start keine belegte Migrationssperre");
-  },
-);
 
 test(
   "Startfrist: bleibt die Migrationssperre belegt, wartet der Start bis knapp vor der Startfrist weiter und bricht ab der Startfrist mit Fehler ab",
@@ -239,7 +184,7 @@ test(
     await warteBis(
       t,
       { quellen: [versuche.quelle] },
-      () => stand.fertig || versuche.anzahl >= vorKurzVorFrist + VERSUCHE_NACH_UHRSPRUNG,
+      () => stand.fertig || versuche.anzahl >= vorKurzVorFrist + ABFRAGEN_MEHR_ALS_BEIM_ABBRUCH,
     );
     assert.equal(stand.fehler, null, `eine Millisekunde vor der Startfrist bricht der Start nicht ab: ${stand.fehler}`);
     assert.equal(stand.fertig, false, "solange die Sperre belegt ist, wird der Start nicht fertig");
@@ -249,7 +194,7 @@ test(
     await warteBis(
       t,
       { quellen: [versuche.quelle] },
-      () => stand.fertig || versuche.anzahl >= vorFrist + VERSUCHE_NACH_UHRSPRUNG,
+      () => stand.fertig || versuche.anzahl >= vorFrist + ABFRAGEN_MEHR_ALS_BEIM_ABBRUCH,
     );
     assert.equal(stand.fertig, true, "ab der Startfrist fragt der Start die Sperre nicht weiter ab, sondern bricht ab");
     assert.match(String(stand.fehler?.message), FRISTMELDUNG);

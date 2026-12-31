@@ -13,6 +13,7 @@ const ANGERUFENE_NUMMER = "+4915112345678";
 const GEHEIMER_TEXT = "Mein Geheimnis lautet 98765";
 const ZWEITER_TEXT = "Dann passt der Donnerstag";
 const EXIT_OK = 0;
+const EXIT_VERWEIGERT = 1;
 const ANRUF_ZEIT = "2026-01-01T00:00:00.000Z";
 
 const MANDANT_SQL = `INSERT INTO tenant (id, status, idp_subject, country, private_number)
@@ -89,6 +90,24 @@ test("mit --confirm: der Anruf eines anderen Mandanten bleibt beim Loeschen des 
   assert.match(ergebnis.ausgabe, /calls=1 transcriptSegments=2/, `nur der Anruf des geloeschten Mandanten wird gezaehlt: ${ergebnis.ausgabe}`);
   assert.deepEqual(await imMandanten(db, ANDERER_MANDANT, [ANRUFE_SQL, [ANDERER_MANDANT]]), [{ id: "call_bleibt_1" }]);
   assert.deepEqual(await imMandanten(db, ANDERER_MANDANT, [SEGMENTE_SQL, [ANDERER_MANDANT]]), [{ text: ZWEITER_TEXT }]);
+});
+
+test("ohne Argumente oder ohne --confirm löscht das Skript nichts, nennt seinen Aufruf und endet mit 1", async (t) => {
+  const db = await datenbank();
+  await mandantMitGespraech(db, { eigeneNummer: EIGENE_NUMMER });
+  for (const { name, argumente } of [
+    { name: "ohne Argumente", argumente: [] },
+    { name: "ohne --confirm", argumente: [MANDANT] },
+  ]) {
+    await t.test(name, async () => {
+      const ergebnis = await skriptLaufGegenTestdatenbank(db, [SKRIPT, ...argumente]);
+      assert.equal(ergebnis.status, EXIT_VERWEIGERT, ergebnis.ausgabe);
+      assert.match(ergebnis.ausgabe, /Aufruf: node scripts\/erase-tenant\.js/);
+      assert.deepEqual(await imMandanten(db, MANDANT, [ANRUFE_SQL, [MANDANT]]), [{ id: "call_loeschen_1" }]);
+      assert.deepEqual(await imMandanten(db, MANDANT, [SEGMENTE_SQL, [MANDANT]]), [{ text: ZWEITER_TEXT }, { text: GEHEIMER_TEXT }]);
+      assert.deepEqual(await imMandanten(db, MANDANT, [EIGENE_NUMMER_SQL, [MANDANT]]), [{ private_number: EIGENE_NUMMER }]);
+    });
+  }
 });
 
 test("mit --confirm und hinterlegter eigener Nummer: danach ist die eigene Nummer in der Datenbank leer und die Zeile nennt privateNumber=1", async () => {

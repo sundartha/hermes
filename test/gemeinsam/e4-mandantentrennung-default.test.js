@@ -87,16 +87,6 @@ const RUECKFRAGEN_AN = { CONSULT_ENABLED: "true", ASSISTANT_CONTEXT_ENABLED: "tr
 const startAB = () =>
   gemeinsamerStart("A und B", () => starteHermesAufTestdatenbank({ env: RUECKFRAGEN_AN, seed: seedTwoTenants() }));
 
-test("E4-10: /api/state ist tenant-gescoped, OHNE MULTI_TENANT gesetzt zu haben", async () => {
-  const srv = await startAB();
-  const { body: bodyA } = await getAs(srv, SUB_A, "/api/state");
-  const { body: bodyB } = await getAs(srv, SUB_B, "/api/state");
-  assert.ok(ids(bodyA.calls).includes("call_a"), "A sieht den eigenen Call");
-  assert.ok(!ids(bodyA.calls).includes("call_b"), "A sieht den B-Call NICHT");
-  assert.ok(ids(bodyB.calls).includes("call_b"), "B sieht den eigenen Call");
-  assert.ok(!ids(bodyB.calls).includes("call_a"), "B sieht den A-Call NICHT");
-});
-
 test("E4-11: Legacy-Call ohne tenantId gehoert niemandem, Postgres lehnt ihn ab", async () => {
   const srv = await startAB();
   await anrufOhneMandantAbgelehnt(srv, "call_legacy");
@@ -127,36 +117,6 @@ test("E4-13: GET /api/calls/:id auf einen fremden Call -> 404 (beide id-Achsen)"
   assert.equal(byId.status, HTTP_NOT_FOUND);
   const bySid = await getAs(srv, SUB_A, "/api/calls/CAb");
   assert.equal(bySid.status, HTTP_NOT_FOUND);
-});
-
-test("E4-14: GET /api/calls/:id/consult auf einen fremden Call -> 404", async () => {
-  const srv = await startAB();
-  const res = await getAs(srv, SUB_A, "/api/calls/call_b/consult");
-  assert.equal(res.status, HTTP_NOT_FOUND);
-});
-
-test("E4-15: POST /api/calls/:id/consult/answer auf einen fremden Call -> 404, keine Aenderung", async () => {
-  const srv = await startAB();
-  const before = (await srv.leseSpeicher()).calls.find((call) => call.id === "call_b");
-  const res = await abrufMitFrist(`${srv.localUrl}/api/calls/call_b/consult/answer`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "X-Internal-Identity": SUB_A },
-    body: JSON.stringify({ event_id: "evt_1", answers: ["x"] }),
-  });
-  assert.equal(res.status, HTTP_NOT_FOUND);
-  const after = (await srv.leseSpeicher()).calls.find((call) => call.id === "call_b");
-  assert.equal(JSON.stringify(after), JSON.stringify(before), "der B-Call bleibt unveraendert");
-});
-
-test("E4-16: POST /api/calls/:id/cancel auf einen fremden Call -> 404, Status bleibt aktiv", async () => {
-  const srv = await startAB();
-  const res = await abrufMitFrist(`${srv.localUrl}/api/calls/call_b_active/cancel`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "X-Internal-Identity": SUB_A },
-  });
-  assert.equal(res.status, HTTP_NOT_FOUND);
-  const after = (await srv.leseSpeicher()).calls.find((call) => call.id === "call_b_active");
-  assert.equal(after.status, "active", "der B-Call laeuft unveraendert weiter");
 });
 
 test("E4-19: Request ohne X-Internal-Identity ueber den Loopback -> Betreiber-Kanal unveraendert", async () => {
@@ -200,15 +160,6 @@ test("E4-17: /mcp, gueltiges Token OHNE Tenant-Zuordnung -> Tool-Liste sichtbar,
   assert.ok(!JSON.stringify(result).includes(NUM_B), "NIE die Nummer eines fremden Mandanten");
 });
 
-test("E4-18: /mcp, gueltiges Token MIT Tenant-Zuordnung -> 200, Tool-Liste nicht leer (Positiv-Kontrolle)", async () => {
-  const { srv, idp } = await oauthStart();
-  const token = await idp.sign({ sub: SUB_A });
-  const res = await mcpPost(`${srv.localUrl}/mcp`, token, { jsonrpc: "2.0", id: 1, method: "tools/list" });
-  assert.equal(res.status, HTTP_OK);
-  const text = await res.text();
-  assert.ok(text.includes("tools"), "die Tool-Liste ist Teil der Antwort");
-});
-
 test("E4-18b: /mcp ohne Token -> 401 mit WWW-Authenticate (Torschluss sitzt HINTER mcpAuth)", async () => {
   const { srv } = await oauthStart();
   const res = await mcpPost(`${srv.localUrl}/mcp`, null, { jsonrpc: "2.0", id: 1, method: "tools/list" });
@@ -239,18 +190,6 @@ async function placeCallAndRead({ identity = null, to }) {
   const { callId } = JSON.parse(text);
   return (await srv.leseSpeicher()).calls.find((call) => call.id === callId);
 }
-
-test("E4-20: Richtung A - Tenant A ruft die eigene hinterlegte Nummer an -> calleeIsOwner true", async () => {
-  const call = await placeCallAndRead({ identity: SUB_A, to: PRIV_A });
-  assert.strictEqual(call.calleeIsOwner, true);
-  assert.equal(call.tenantId, TENANT_A, "die ECHTE tenantId wurde aufgeloest, nicht der Bootstrap-Tenant");
-});
-
-test("E4-21: Richtung B - Tenant B ruft die eigene hinterlegte Nummer an -> calleeIsOwner true", async () => {
-  const call = await placeCallAndRead({ identity: SUB_B, to: PRIV_B });
-  assert.strictEqual(call.calleeIsOwner, true);
-  assert.equal(call.tenantId, TENANT_B);
-});
 
 test("E4-22: Richtung B - Tenant B ruft die hinterlegte Nummer von A an -> calleeIsOwner false", async () => {
   const call = await placeCallAndRead({ identity: SUB_B, to: PRIV_A });

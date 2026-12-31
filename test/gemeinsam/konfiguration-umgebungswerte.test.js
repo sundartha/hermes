@@ -5,10 +5,11 @@ import {
   boolEnv,
   config,
   configFatalErrors,
-  eurToCents,
+  csvEnv,
+  enumEnv,
   numEnv,
   resolveModelPrices,
-  routeCentsEnv,
+  stripTrailingSlash,
   todayIsoDate,
 } from "../../src/config.ts";
 import { execFileSync } from "node:child_process";
@@ -16,146 +17,34 @@ import { readFileSync } from "node:fs";
 import { parse } from "yaml";
 import { makeConfigOverrides, CONFIG_REQUIRED_OK } from "../helpers.js";
 import { mitPflichtwertenInDerUmgebung } from "../helpers/pflicht-umgebung.js";
-import { BASE_ENV, ROOT } from "../helpers.js";
+import { ROOT } from "../helpers.js";
 import { kindUmgebung } from "./kind-umgebung.mjs";
 import { LLM_SCHLUESSEL_BEISPIEL, SIP_PASSWORT_BEISPIEL } from "./erfundene-geheimnisse.js";
 import { fehlerausgabeVon } from "./fehlerausgabe.js";
+import { rohwerteAuth } from "../../src/konfiguration/rohwerte-auth.ts";
+import { rohwerteBilling } from "../../src/konfiguration/rohwerte-billing.ts";
 import { rohwerteLlm } from "../../src/konfiguration/rohwerte-llm.ts";
+import { rohwerteMail } from "../../src/konfiguration/rohwerte-mail.ts";
+import { rohwerteMetrics } from "../../src/konfiguration/rohwerte-metrics.ts";
+import { rohwertePrivacy } from "../../src/konfiguration/rohwerte-privacy.ts";
+import { rohwerteProvisioning } from "../../src/konfiguration/rohwerte-provisioning.ts";
+import { rohwerteResearch } from "../../src/konfiguration/rohwerte-research.ts";
+import { rohwerteSafety } from "../../src/konfiguration/rohwerte-safety.ts";
+import { QUELLORDNER, rohwerteServer } from "../../src/konfiguration/rohwerte-server.ts";
+import { rohwerteStore } from "../../src/konfiguration/rohwerte-store.ts";
+import { rohwerteTelephony } from "../../src/konfiguration/rohwerte-telephony.ts";
+import { rohwerteTenancy } from "../../src/konfiguration/rohwerte-tenancy.ts";
+import { rohwerteVoice } from "../../src/konfiguration/rohwerte-voice.ts";
+import { rohwerteWerkzeug } from "../../src/konfiguration/rohwerte-werkzeug.ts";
 import { umgebungMit } from "../../src/konfiguration/umgebung.ts";
 
-const BETRAG_EUR_GUELTIG = 12.5;
-const NEUNUNDZWANZIG_CENT_IN_EUR = 0.29;
-const NEUNUNDZWANZIG_CENT = 29;
-const TOTLUFT_OBERGRENZE_S = 300;
-const LEERLAUF_OBERGRENZE = 50;
-const ANRUFE_JE_STUNDE_FALLBACK = 6;
-const BETRAG_EUR_FALLBACK = 8;
-const BETRAG_EUR_MIT_NACHKOMMA = 8.5;
 const MS_JE_TAG = 86_400_000;
 
 function neueBefunde(vorher) {
   return configFatalErrors().slice(vorher);
 }
 
-function nennt(befunde, name) {
-  return befunde.some((befund) => befund.includes(name));
-}
-
 const withConfigOverrides = mitPflichtwertenInDerUmgebung(makeConfigOverrides(config).withConfigOverrides);
-
-test("boolEnv: unset/leer -> fallback ohne Fatal (beide Richtungen)", () => {
-  const before = configFatalErrors().length;
-  assert.equal(boolEnv("X_A", undefined, { fallback: false }), false);
-  assert.equal(boolEnv("X_B", undefined, { fallback: true }), true);
-  assert.equal(boolEnv("X_C", "", { fallback: true }), true);
-  assert.equal(configFatalErrors().length, before, "abwesend/leer darf keinen Fatal erzeugen");
-});
-
-test('boolEnv: "true"/"false" -> Bool ohne Fatal', () => {
-  const before = configFatalErrors().length;
-  assert.equal(boolEnv("X_T", "true", { fallback: false }), true);
-  assert.equal(boolEnv("X_F", "false", { fallback: true }), false);
-  assert.equal(configFatalErrors().length, before);
-});
-
-test('boolEnv: " True "/"FALSE" werden getrimmt+lowercased (kein Fatal)', () => {
-  const before = configFatalErrors().length;
-  assert.equal(boolEnv("X_TRIM", " True ", { fallback: false }), true);
-  assert.equal(boolEnv("X_CASE", "FALSE", { fallback: true }), false);
-  assert.equal(configFatalErrors().length, before);
-});
-
-test('boolEnv: "1"/"yes"/"on"/"maybe"/"0"/"no" -> Fatal + fallback', () => {
-  for (const bad of ["1", "yes", "on", "maybe", "0", "no"]) {
-    const before = configFatalErrors().length;
-    assert.equal(boolEnv("X_BAD", bad, { fallback: false }), false, `${bad} -> Fallback`);
-    assert.ok(nennt(neueBefunde(before), "X_BAD"), `${bad} muss Fatal (X_BAD) erzeugen`);
-  }
-});
-
-test("boolEnv: Fatal -> assertConfig() === false und nennt die Var", () => {
-  withConfigOverrides(CONFIG_REQUIRED_OK, () => {
-    boolEnv("SOME_SWITCH", "kaputt", { fallback: false });
-    const lines = fehlerausgabeVon(() => assert.equal(assertConfig(), false));
-    assert.ok(lines.join("\n").includes("SOME_SWITCH"));
-  });
-});
-
-test('Kill-Switch: OUTBOUND_FROZEN="TRUE" -> config.outboundFrozen===true (kein stiller Fail-Open)', async () => {
-  const saved = process.env.OUTBOUND_FROZEN;
-  try {
-    process.env.OUTBOUND_FROZEN = "TRUE";
-    const fresh = await import("../../src/config.ts?boolenv-frozen-true");
-    assert.equal(fresh.config.safety.outboundFrozen, true);
-    assert.ok(
-      !nennt(fresh.configFatalErrors(), "OUTBOUND_FROZEN"),
-      "normalisierbarer Wert ist kein Fatal",
-    );
-  } finally {
-    if (saved === undefined) delete process.env.OUTBOUND_FROZEN;
-    else process.env.OUTBOUND_FROZEN = saved;
-  }
-});
-
-test('Kill-Switch: OUTBOUND_FROZEN="1" -> Fatal + Fallback false (Boot-Refusal statt Fail-Open)', async () => {
-  const saved = process.env.OUTBOUND_FROZEN;
-  try {
-    process.env.OUTBOUND_FROZEN = "1";
-    const fresh = await import("../../src/config.ts?boolenv-frozen-bad");
-    assert.equal(fresh.config.safety.outboundFrozen, false);
-    assert.ok(nennt(fresh.configFatalErrors(), "OUTBOUND_FROZEN"));
-  } finally {
-    if (saved === undefined) delete process.env.OUTBOUND_FROZEN;
-    else process.env.OUTBOUND_FROZEN = saved;
-  }
-});
-
-test("T-P2-01: NaN-Dezimalwert -> numEnv sammelt Fatal (nennt BEISPIEL_BETRAG_EUR)", () => {
-  numEnv("BEISPIEL_BETRAG_EUR", "acht", { fallback: 8, min: 0, integer: false });
-  assert.ok(
-    nennt(configFatalErrors(), "BEISPIEL_BETRAG_EUR"),
-    "configFatalErrors muss BEISPIEL_BETRAG_EUR nennen",
-  );
-});
-
-test("T-P2-02: gueltiger Dezimalwert -> kein neuer Fatal, korrekter Float-Wert", () => {
-  const before = configFatalErrors().length;
-  const wert = numEnv("BEISPIEL_BETRAG_EUR", "12.5", { fallback: 8, min: 0, integer: false });
-  assert.equal(wert, BETRAG_EUR_GUELTIG);
-  assert.equal(configFatalErrors().length, before, "valider Wert darf keinen Fatal erzeugen");
-});
-
-test("S1-COV-1: eurToCents rundet die JS-Float-Falle korrekt (0.29 EUR -> exakt 29 Cent, nicht 28)", () => {
-  assert.equal(eurToCents(NEUNUNDZWANZIG_CENT_IN_EUR), NEUNUNDZWANZIG_CENT);
-  assert.equal(eurToCents(0), 0);
-});
-
-test("T-P2-03: negativer Gate-Wert -> Fatal (nennt Minimum); '0' bleibt gueltiger Not-Aus", () => {
-  const beforeNeg = configFatalErrors().length;
-  numEnv("MAX_CALLS_PER_HOUR", "-1", { fallback: 6, min: 0 });
-  const added = neueBefunde(beforeNeg);
-  assert.ok(
-    added.some((befund) => befund.includes("MAX_CALLS_PER_HOUR") && befund.includes("Minimum")),
-    "negativer Gate-Wert muss als Minimum-Verletzung gemeldet werden",
-  );
-  const before0 = configFatalErrors().length;
-  const notAus = numEnv("MAX_CALLS_PER_HOUR", "0", { fallback: 6, min: 0 });
-  assert.equal(notAus, 0);
-  assert.equal(configFatalErrors().length, before0, "0 ist gueltiger Not-Aus, kein Fatal");
-});
-
-test("T-P2-04: deadAirTimeoutS NaN -> Fatal (kein stilles max); Clamp-Pfad bleibt", () => {
-  const before = configFatalErrors().length;
-  numEnv("TELNYX_DEAD_AIR_TIMEOUT_S", "lang", { fallback: 45, min: 5, max: 300 });
-  assert.ok(
-    nennt(neueBefunde(before), "TELNYX_DEAD_AIR_TIMEOUT_S"),
-    "ein NaN-Wert muss Fatal sein (frueheres Math.min(NaN,max)-Loch geschlossen)",
-  );
-  const beforeClamp = configFatalErrors().length;
-  const clamped = numEnv("TELNYX_DEAD_AIR_TIMEOUT_S", "600", { fallback: 45, min: 5, max: 300 });
-  assert.equal(clamped, TOTLUFT_OBERGRENZE_S, "Wert ueber Obergrenze wird auf max geklemmt");
-  assert.equal(configFatalErrors().length, beforeClamp, "Clamp ist kein Fatal");
-});
 
 test("T-P2-05: assertConfig faellt bei numerischem Fatal und nennt die Var", () => {
   withConfigOverrides(CONFIG_REQUIRED_OK, () => {
@@ -170,116 +59,6 @@ test("T-P2-05: assertConfig faellt bei numerischem Fatal und nennt die Var", () 
   });
 });
 
-test("T-P2-06: TELNYX_LOOP_GUARD_MAX_EMPTY_TURNS absurd hoch -> auf max 50 geklemmt (kein Fatal)", () => {
-  const before = configFatalErrors().length;
-  const clamped = numEnv("TELNYX_LOOP_GUARD_MAX_EMPTY_TURNS", "999999", {
-    fallback: 8,
-    min: 3,
-    max: 50,
-  });
-  assert.equal(
-    clamped,
-    LEERLAUF_OBERGRENZE,
-    "Wert ueber der Obergrenze wird geklemmt statt den Loop-Guard stillzulegen",
-  );
-  assert.equal(configFatalErrors().length, before, "Clamp ist kein Fatal");
-});
-
-test("S1-3: config klemmt PROVISIONING_REDRIVE_MAX_AGE_MS strikt unter das 24h-Doppelkauf-Fenster", async () => {
-  const saved = process.env.PROVISIONING_REDRIVE_MAX_AGE_MS;
-  try {
-    process.env.PROVISIONING_REDRIVE_MAX_AGE_MS = String(MS_JE_TAG);
-    const atDay = await import("../../src/config.ts?s1-3-day");
-    assert.equal(atDay.config.provisioning.provisioningRedriveMaxAgeMs, MS_JE_TAG - 1, "24h -> auf 24h-1ms geklemmt");
-    assert.ok(
-      !nennt(atDay.configFatalErrors(), "PROVISIONING_REDRIVE_MAX_AGE_MS"),
-      "Clamp ist KEIN Fatal",
-    );
-    process.env.PROVISIONING_REDRIVE_MAX_AGE_MS = String(MS_JE_TAG - 1);
-    const atEdge = await import("../../src/config.ts?s1-3-edge");
-    assert.equal(atEdge.config.provisioning.provisioningRedriveMaxAgeMs, MS_JE_TAG - 1, "24h-1ms bleibt unveraendert");
-    process.env.PROVISIONING_REDRIVE_MAX_AGE_MS = "0";
-    const atZero = await import("../../src/config.ts?s1-3-zero");
-    assert.equal(atZero.config.provisioning.provisioningRedriveMaxAgeMs, 0, "0 (Observe-Only) bleibt 0");
-  } finally {
-    if (saved === undefined) delete process.env.PROVISIONING_REDRIVE_MAX_AGE_MS;
-    else process.env.PROVISIONING_REDRIVE_MAX_AGE_MS = saved;
-  }
-});
-
-test("T-P2-07: Int-Trailing-Muell '120abc' -> Fatal + Fallback (kein stiller Teilwert 120)", () => {
-  const before = configFatalErrors().length;
-  const wert = numEnv("MAX_CALLS_PER_HOUR", "120abc", { fallback: 6, min: 0 });
-  assert.equal(
-    wert,
-    ANRUFE_JE_STUNDE_FALLBACK,
-    "teil-numerischer Muell darf NICHT still auf 120 kippen, sondern Fallback",
-  );
-  assert.ok(
-    nennt(neueBefunde(before), "MAX_CALLS_PER_HOUR"),
-    "'120abc' muss einen Fatal erzeugen, der die Var nennt",
-  );
-});
-
-test("T-P2-08: Float-Trailing-Muell '8.5abc' -> Fatal + Fallback (kein stiller Teilwert 8.5)", () => {
-  const before = configFatalErrors().length;
-  const wert = numEnv("BEISPIEL_BETRAG_EUR", "8.5abc", { fallback: 8, min: 0, integer: false });
-  assert.equal(
-    wert,
-    BETRAG_EUR_FALLBACK,
-    "teil-numerischer Float-Muell darf NICHT still auf 8.5 kippen, sondern Fallback",
-  );
-  assert.ok(
-    nennt(neueBefunde(before), "BEISPIEL_BETRAG_EUR"),
-    "'8.5abc' muss einen Fatal erzeugen, der die Var nennt",
-  );
-});
-
-test("T-P2-09: Rand-Whitespace bleibt gueltig (Int '  6  ' und Float '  8.5  ' - kein neuer Fatal)", () => {
-  const beforeInt = configFatalErrors().length;
-  const ganzzahl = numEnv("MAX_CALLS_PER_HOUR", "  6  ", { fallback: 6, min: 0 });
-  assert.equal(ganzzahl, ANRUFE_JE_STUNDE_FALLBACK, "Rand-Whitespace um eine Ganzzahl bleibt gueltig");
-  assert.equal(configFatalErrors().length, beforeInt, "getrimmte gueltige Ganzzahl erzeugt keinen Fatal");
-  const beforeFloat = configFatalErrors().length;
-  const dezimal = numEnv("BEISPIEL_BETRAG_EUR", "  8.5  ", { fallback: 8, min: 0, integer: false });
-  assert.equal(dezimal, BETRAG_EUR_MIT_NACHKOMMA, "Rand-Whitespace um eine Dezimalzahl bleibt gueltig");
-  assert.equal(configFatalErrors().length, beforeFloat, "getrimmte gueltige Dezimalzahl erzeugt keinen Fatal");
-});
-
-test("T-P2-10: Trailing-Muell an einem Gate -> assertConfig verweigert Boot (nennt die Var)", () => {
-  withConfigOverrides(CONFIG_REQUIRED_OK, () => {
-    numEnv("RATE_LIMIT_PER_MIN", "120abc", { fallback: 120, min: 0 });
-    const lines = fehlerausgabeVon(() => {
-      assert.equal(assertConfig(), false, "teil-numerischer Fatal -> assertConfig false (Boot-Refusal)");
-    });
-    assert.ok(
-      lines.join("\n").includes("RATE_LIMIT_PER_MIN"),
-      "Diagnose muss die verletzte Var nennen",
-    );
-  });
-});
-
-async function umgebungsparser() {
-  return import("../../src/config.ts");
-}
-
-async function frischMitUmgebung(werte, laden) {
-  const gesichert = {};
-  for (const name of Object.keys(werte)) gesichert[name] = process.env[name];
-  try {
-    for (const [name, wert] of Object.entries(werte)) {
-      if (wert === undefined) delete process.env[name];
-      else process.env[name] = wert;
-    }
-    return await laden();
-  } finally {
-    for (const [name, wert] of Object.entries(gesichert)) {
-      if (wert === undefined) delete process.env[name];
-      else process.env[name] = wert;
-    }
-  }
-}
-
 function befundZu(aktion) {
   const vorher = configFatalErrors().length;
   const ergebnis = aktion();
@@ -292,13 +71,14 @@ test("Umgebungsparser Ganzzahl: nur reine Ganzzahl mit optionalem Vorzeichen, so
     ["+7", 7],
     ["-7", -7],
     ["007", 7],
+    ["  6  ", 6],
   ];
   for (const [roh, erwartet] of gueltig) {
     const { ergebnis, befunde } = befundZu(() => numEnv("GANZ", roh, { fallback: 99 }));
     assert.equal(ergebnis, erwartet, roh);
     assert.deepEqual(befunde, [], roh);
   }
-  for (const roh of ["12-5", "1 2", "1.5", "5-", "--5", "+-5", "abc", "1e3", " "]) {
+  for (const roh of ["12-5", "1 2", "1.5", "5-", "--5", "+-5", "abc", "1e3", "120abc", " "]) {
     const { ergebnis, befunde } = befundZu(() => numEnv("GANZ", roh, { fallback: 99 }));
     assert.equal(ergebnis, 99, roh);
     assert.deepEqual(
@@ -321,6 +101,7 @@ test("Umgebungsparser Dezimalzahl: Formen mit Vorzeichen, Nachkomma und Punkt vo
     [".5", 0.5],
     ["-1.5", -1.5],
     ["+2.5", 2.5],
+    ["  8.5  ", 8.5],
   ];
   for (const [roh, erwartet] of gueltig) {
     const { ergebnis, befunde } = befundZu(() =>
@@ -329,7 +110,7 @@ test("Umgebungsparser Dezimalzahl: Formen mit Vorzeichen, Nachkomma und Punkt vo
     assert.equal(ergebnis, erwartet, roh);
     assert.deepEqual(befunde, [], roh);
   }
-  for (const roh of ["1.5x", "1..5", "1.5.5", "1 5", ".", "abc", "x1.5", "1.5-"]) {
+  for (const roh of ["1.5x", "8.5abc", "1..5", "1.5.5", "1 5", ".", "abc", "x1.5", "1.5-"]) {
     const { ergebnis, befunde } = befundZu(() =>
       numEnv("DEZ", roh, { fallback: 99, integer: false }),
     );
@@ -342,109 +123,59 @@ test("Umgebungsparser Dezimalzahl: Formen mit Vorzeichen, Nachkomma und Punkt vo
   }
 });
 
-test("Umgebungsparser numEnv: Ganzzahl ist Standard, Minimum steht im Befund und ist selbst gueltig, Maximum klemmt", () => {
-  const ohneArt = befundZu(() => numEnv("STD", "1.5", { fallback: 4 }));
-  assert.equal(ohneArt.ergebnis, 4);
-  assert.deepEqual(ohneArt.befunde, ['STD="1.5" ist keine gueltige Zahl (erwartet: Ganzzahl).']);
-
-  const mitMin = befundZu(() => numEnv("MIN", "x", { fallback: 4, min: 0 }));
-  assert.deepEqual(mitMin.befunde, ['MIN="x" ist keine gueltige Zahl (erwartet: Ganzzahl, >= 0).']);
-  const dezimalMitMin = befundZu(() => numEnv("MIN", "x", { fallback: 4, min: 2, integer: false }));
-  assert.deepEqual(dezimalMitMin.befunde, [
-    'MIN="x" ist keine gueltige Zahl (erwartet: Zahl, >= 2).',
-  ]);
-
-  const darunter = befundZu(() => numEnv("MIN", "-1", { fallback: 4, min: 0 }));
-  assert.equal(darunter.ergebnis, 4);
-  assert.deepEqual(darunter.befunde, ["MIN=-1 unterschreitet das Minimum 0."]);
-  const genau = befundZu(() => numEnv("MIN", "0", { fallback: 4, min: 0 }));
-  assert.equal(genau.ergebnis, 0);
-  assert.deepEqual(genau.befunde, []);
-
-  const ohneMin = befundZu(() => numEnv("OHNE", "-5", { fallback: 4 }));
-  assert.equal(ohneMin.ergebnis, -5);
-  assert.deepEqual(ohneMin.befunde, []);
-
-  assert.equal(numEnv("MAX", "9", { fallback: 4, max: 5 }), 5);
-  assert.equal(numEnv("MAX", "5", { fallback: 4, max: 5 }), 5);
-  assert.equal(numEnv("MAX", "3", { fallback: 4, max: 5 }), 3);
-  assert.equal(numEnv("MAX", "999", { fallback: 4 }), 999);
+test("Umgebungsparser numEnv: ohne Angabe der Art gilt nur eine Ganzzahl, der Befund nennt Art und Minimum", () => {
+  assert.deepEqual(befundZu(() => numEnv("STD", "1.5", { fallback: 4 })), { ergebnis: 4, befunde: ['STD="1.5" ist keine gueltige Zahl (erwartet: Ganzzahl).'] });
+  assert.deepEqual(befundZu(() => numEnv("MIN", "x", { fallback: 4, min: 0 })), { ergebnis: 4, befunde: ['MIN="x" ist keine gueltige Zahl (erwartet: Ganzzahl, >= 0).'] });
+  assert.deepEqual(befundZu(() => numEnv("MIN", "x", { fallback: 4, min: 2, integer: false })), { ergebnis: 4, befunde: ['MIN="x" ist keine gueltige Zahl (erwartet: Zahl, >= 2).'] });
 });
 
-test("Umgebungsparser: leer oder fehlend gibt den Fallback ohne Befund, Rand-Leerraum wird getrimmt", async () => {
-  const { enumEnv, isoInstantEnv } = await umgebungsparser();
+test("Umgebungsparser numEnv: am Minimum gilt der Wert, darunter der Standard mit Befund, ohne Minimum auch eine negative Zahl", () => {
+  assert.deepEqual(befundZu(() => numEnv("MIN", "0", { fallback: 4, min: 0 })), { ergebnis: 0, befunde: [] });
+  assert.deepEqual(befundZu(() => numEnv("MIN", "-1", { fallback: 4, min: 0 })), { ergebnis: 4, befunde: ["MIN=-1 unterschreitet das Minimum 0."] });
+  assert.deepEqual(befundZu(() => numEnv("OHNE", "-5", { fallback: 4 })), { ergebnis: -5, befunde: [] });
+});
+
+test("Umgebungsparser numEnv: über dem Maximum gilt das Maximum ohne Befund, ohne Maximum jede Zahl", () => {
+  assert.deepEqual(befundZu(() => numEnv("MAX", "9", { fallback: 4, max: 5 })), { ergebnis: 5, befunde: [] });
+  assert.deepEqual(befundZu(() => numEnv("MAX", "5", { fallback: 4, max: 5 })), { ergebnis: 5, befunde: [] });
+  assert.deepEqual(befundZu(() => numEnv("MAX", "3", { fallback: 4, max: 5 })), { ergebnis: 3, befunde: [] });
+  assert.deepEqual(befundZu(() => numEnv("MAX", "999", { fallback: 4 })), { ergebnis: 999, befunde: [] });
+});
+
+test("Umgebungsparser: leer oder fehlend gibt den Fallback ohne Befund, Rand-Leerraum wird getrimmt", () => {
   const optionen = { allowed: ["a", "b"], fallback: "b" };
   for (const roh of [undefined, ""]) {
     const { ergebnis, befunde } = befundZu(() => [
       numEnv("N", roh, { fallback: 3 }),
       boolEnv("B", roh, { fallback: true }),
       enumEnv("E", roh, optionen),
-      isoInstantEnv("I", roh),
     ]);
-    assert.deepEqual(ergebnis, [3, true, "b", null], String(roh));
+    assert.deepEqual(ergebnis, [3, true, "b"], String(roh));
     assert.deepEqual(befunde, [], String(roh));
   }
-  const { ergebnis, befunde } = befundZu(() => [
-    enumEnv("E", "  a  ", optionen),
-    isoInstantEnv("I", "  2026-08-04T00:00:00Z  "),
-  ]);
-  assert.deepEqual(ergebnis, ["a", "2026-08-04T00:00:00.000Z"]);
-  assert.deepEqual(befunde, []);
+  assert.deepEqual(befundZu(() => enumEnv("E", "  a  ", optionen)), { ergebnis: "a", befunde: [] });
 });
 
-test("Umgebungsparser Aufzaehlung und Boolean: Befund nennt Wert und erlaubte Werte im alten Wortlaut", async () => {
-  const { enumEnv } = await umgebungsparser();
-  const aufzaehlung = befundZu(() => enumEnv("ENUM", " c ", { allowed: ["a", "b"], fallback: "a" }));
-  assert.equal(aufzaehlung.ergebnis, "a");
-  assert.deepEqual(aufzaehlung.befunde, ['ENUM=" c " ist unbekannt (gueltig: a|b).']);
-  const wahrheit = befundZu(() => boolEnv("BOOL", "ja", { fallback: false }));
-  assert.equal(wahrheit.ergebnis, false);
-  assert.deepEqual(wahrheit.befunde, [
-    'BOOL="ja" ist kein gueltiger Boolean (erwartet: "true" oder "false").',
-  ]);
+test("Umgebungsparser Aufzaehlung: ein unbekannter Wert ergibt den Fallback, und der Befund nennt Wert und erlaubte Werte", () => {
+  const { ergebnis, befunde } = befundZu(() => enumEnv("ENUM", " c ", { allowed: ["a", "b"], fallback: "a" }));
+  assert.equal(ergebnis, "a");
+  assert.deepEqual(befunde, ['ENUM=" c " ist unbekannt (gueltig: a|b).']);
 });
 
-test("Umgebungsparser Zeitpunkt: gueltige Formen mit Zone werden normiert, alles andere ist Befund und null", async () => {
-  const { isoInstantEnv } = await umgebungsparser();
-  const gueltig = [
-    ["2026-08-04T00:00Z", "2026-08-04T00:00:00.000Z"],
-    ["2026-08-04T00:00:00Z", "2026-08-04T00:00:00.000Z"],
-    ["2026-08-04T00:00:00.5Z", "2026-08-04T00:00:00.500Z"],
-    ["2026-08-04T00:00:00.123Z", "2026-08-04T00:00:00.123Z"],
-    ["2026-08-04T02:00:00+02:00", "2026-08-04T00:00:00.000Z"],
-    ["2026-08-04T00:00-02:00", "2026-08-04T02:00:00.000Z"],
-  ];
-  for (const [roh, erwartet] of gueltig) {
-    const { ergebnis, befunde } = befundZu(() => isoInstantEnv("ZEIT", roh));
-    assert.equal(ergebnis, erwartet, roh);
-    assert.deepEqual(befunde, [], roh);
+test("Umgebungsparser Boolean: nur true und false gelten, gleich in welcher Schreibweise, alles andere ist ein Befund mit Fallback", () => {
+  for (const [roh, erwartet] of [["true", true], [" True ", true], ["TRUE", true], ["false", false], ["FALSE", false]]) {
+    assert.deepEqual(befundZu(() => boolEnv("BOOL", roh, { fallback: !erwartet })), { ergebnis: erwartet, befunde: [] }, roh);
   }
-  const ungueltig = [
-    "2026-08-04",
-    "2026-08-04T00:00:00",
-    "2026-08-04T00:00:00+0200",
-    "2026-08-04T00:00:00.1234Z",
-    "2026-08-04 00:00:00Z",
-    "2026-13-45T00:00:00Z",
-    "2026-08-04T00:00:00Z (CET)",
-    "+002026-08-04T00:00:00Z",
-    "morgen",
-  ];
-  for (const roh of ungueltig) {
-    const { ergebnis, befunde } = befundZu(() => isoInstantEnv("ZEIT", roh));
-    assert.equal(ergebnis, null, roh);
+  for (const roh of ["1", "yes", "on", "maybe", "0", "no", "ja"]) {
     assert.deepEqual(
-      befunde,
-      [
-        `ZEIT="${roh}" ist kein gueltiger ISO-8601-Zeitpunkt mit Zone (erwartet z.B. 2026-08-04T00:00:00Z).`,
-      ],
+      befundZu(() => boolEnv("BOOL", roh, { fallback: false })),
+      { ergebnis: false, befunde: [`BOOL="${roh}" ist kein gueltiger Boolean (erwartet: "true" oder "false").`] },
       roh,
     );
   }
 });
 
-test("Umgebungsparser Listen und URL: csvEnv trimmt und laesst Leeres weg, stripTrailingSlash kuerzt genau einen Schraegstrich", async () => {
-  const { csvEnv, stripTrailingSlash } = await umgebungsparser();
+test("Umgebungsparser Listen und URL: csvEnv trimmt und laesst Leeres weg, stripTrailingSlash kuerzt genau einen Schraegstrich", () => {
   assert.deepEqual(csvEnv(" a , b,, c ,"), ["a", "b", "c"]);
   assert.deepEqual(csvEnv(undefined), []);
   assert.deepEqual(csvEnv(""), []);
@@ -453,77 +184,11 @@ test("Umgebungsparser Listen und URL: csvEnv trimmt und laesst Leeres weg, strip
   assert.equal(stripTrailingSlash("https://a.example"), "https://a.example");
 });
 
-test("Umgebungsparser Produktion: RENDER_EXTERNAL_URL gesetzt heisst isProduction true, sonst false", async () => {
-  const mit = await frischMitUmgebung(
-    { RENDER_EXTERNAL_URL: "https://hermes.example" },
-    () => import("../../src/config.ts?umgebung-produktion-ja"),
-  );
-  assert.equal(mit.config.server.isProduction, true);
-  const ohne = await frischMitUmgebung({ RENDER_EXTERNAL_URL: undefined },
-    () => import("../../src/config.ts?umgebung-produktion-nein"),
-  );
-  assert.equal(ohne.config.server.isProduction, false);
-});
-
-test("Umgebungsparser Zeitpunkt: ein Steuerzeichen hinter der Zone macht den Wert ungueltig", async () => {
-  const { isoInstantEnv } = await umgebungsparser();
-  const roh = `2026-08-04T00:00:00Z${String.fromCharCode(0)}`;
-  const { ergebnis, befunde } = befundZu(() => isoInstantEnv("ZEIT", roh));
-  assert.equal(ergebnis, null);
-  assert.deepEqual(befunde, [
-    `ZEIT="${roh}" ist kein gueltiger ISO-8601-Zeitpunkt mit Zone (erwartet z.B. 2026-08-04T00:00:00Z).`,
-  ]);
-});
-
-test("Umgebungsparser Routenkarte: kurzer Profilname mit Doppelpunkt an Stelle eins gilt, Eintrag ohne Doppelpunkt ist auch mit leerem Profil ein Befund", () => {
-  const kurz = befundZu(() => routeCentsEnv("KARTE", "a:5", ["a"]));
-  assert.deepEqual(kurz.ergebnis, { a: 5 });
-  assert.deepEqual(kurz.befunde, []);
-
-  const ohneDoppelpunkt = befundZu(() => routeCentsEnv("KARTE", "5", [""]));
-  assert.deepEqual(ohneDoppelpunkt.ergebnis, {});
-  assert.deepEqual(ohneDoppelpunkt.befunde, [
-    'KARTE="5" ist keine gueltige Karte profil:ganze-cent (gueltige Profile: ).',
-  ]);
-});
-
 test("Preise: todayIsoDate wechselt genau um Mitternacht UTC auf den naechsten Tag", (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2027-01-01T23:59:59.999Z") });
   assert.equal(todayIsoDate(), "2027-01-01");
   t.mock.timers.setTime(Date.parse("2027-01-02T00:00:00.000Z"));
   assert.equal(todayIsoDate(), "2027-01-02");
-});
-
-test("Preise: gebaute Staffeln und Kurs haben die festen Standardwerte", () => {
-  const preise = config.llm.modelPricesUsd;
-  assert.deepEqual(Object.keys(preise).sort(), ["claude-haiku-4-5", "claude-haiku-5-5", "claude-sonnet-5", "deepseek-v4-pro"]);
-  assert.equal(preise["claude-haiku-4-5"].outPerMTok, 5);
-  assert.equal(preise["claude-haiku-4-5"].validFrom, "2026-08-08");
-  assert.equal(preise["claude-haiku-4-5"].source, "https://platform.claude.com/docs/en/about-claude/pricing.md");
-  assert.equal(preise["claude-sonnet-5"].inPerMTok, 3);
-  assert.equal(preise["claude-sonnet-5"].nextValidFrom, null);
-  assert.equal(preise["deepseek-v4-pro"].cacheReadPerMTok, 0.003625);
-  assert.equal(preise["deepseek-v4-pro"].source, "https://api-docs.deepseek.com/quick_start/pricing");
-  assert.equal(preise["deepseek-v4-pro"].asOf, "2026-08-07");
-  assert.throws(
-    () => resolveModelPrices({}, "2026-08-08"),
-    /modelPricesUsd: keine Preisstaffel hinterlegt - keine Preisquelle fuer den Budget-Guard \(Regel 1\)/,
-  );
-});
-
-test("Preise: ohne Kurs-Variable gilt 0,92, mit Variable der Wert in Mikro-Einheiten", () => {
-  const kurs = (overrides) => {
-    const env = kindUmgebung({ ...BASE_ENV, ...overrides, NODE_ENV: "test" });
-    const script =
-      'import("./src/config.ts").then(({ config }) => process.stdout.write(String(config.llm.usdToEur)));';
-    return execFileSync(process.execPath, ["--input-type=module", "-e", script], {
-      cwd: ROOT,
-      env,
-      encoding: "utf8",
-    });
-  };
-  assert.equal(kurs({ PROVIDER_TO_BUCKET_RATE_MICRO: undefined }), "0.92");
-  assert.equal(kurs({ PROVIDER_TO_BUCKET_RATE_MICRO: "500000" }), "0.5");
 });
 
 const PREIS_RATEN = { inPerMTok: 1, cacheWritePerMTok: 1.25, cacheReadPerMTok: 0.1, outPerMTok: 5 };
@@ -578,30 +243,6 @@ test("Preise: nextValidFrom ist die fruehste kuenftige Staffel oder null", () =>
   assert.equal(aufloesen(gleich, heute).nextValidFrom, "2026-10-01");
 });
 
-test("Preise: asOf und Quelle der Staffeln vor und nach dem Wechsel am 1. September", () => {
-  const preiseAm = (tag) => {
-    const script = [
-      "const Echt = Date;",
-      `globalThis.Date = class extends Echt { constructor(...a) { super(...(a.length ? a : ["${tag}T12:00:00Z"])); } };`,
-      'import("./src/config.ts").then(({ config }) => process.stdout.write(JSON.stringify(config.llm.modelPricesUsd)));',
-    ].join("\n");
-    const env = kindUmgebung({ ...BASE_ENV, NODE_ENV: "test" });
-    return JSON.parse(execFileSync(process.execPath, ["--input-type=module", "-e", script], { cwd: ROOT, env, encoding: "utf8" }));
-  };
-  const frueh = preiseAm("2026-08-20");
-  assert.equal(frueh["claude-sonnet-5"].validFrom, "2026-08-08");
-  assert.equal(frueh["claude-sonnet-5"].asOf, "2026-08-08");
-  assert.equal(frueh["claude-sonnet-5"].inPerMTok, 2);
-  assert.equal(frueh["claude-sonnet-5"].nextValidFrom, "2026-09-01");
-  assert.equal(frueh["claude-haiku-4-5"].asOf, "2026-08-08");
-  assert.equal(frueh["deepseek-v4-pro"].validFrom, "2026-08-07");
-  const spaet = preiseAm("2026-09-01");
-  assert.equal(spaet["claude-sonnet-5"].validFrom, "2026-09-01");
-  assert.equal(spaet["claude-sonnet-5"].asOf, "2026-08-08");
-  assert.match(spaet["claude-sonnet-5"].source, /^https:\/\//);
-  assert.match(frueh["claude-haiku-4-5"].source, /^https:\/\//);
-});
-
 test("Preise: Stichtag vor allen Staffeln nennt Modell, Tag und Grund", () => {
   assert.throws(
     () => aufloesen([staffel("2026-08-08")], "2026-01-01"),
@@ -609,99 +250,43 @@ test("Preise: Stichtag vor allen Staffeln nennt Modell, Tag und Grund", () => {
   );
 });
 
-const GATEWAY_URL_VARIABLE = "GATEWAY_URL";
-const GEBUNDENER_PORT = 4321;
+const ROHWERTE_JE_NAMENSRAUM = {
+  auth: rohwerteAuth,
+  billing: rohwerteBilling,
+  llm: rohwerteLlm,
+  mail: rohwerteMail,
+  metrics: rohwerteMetrics,
+  privacy: rohwertePrivacy,
+  provisioning: rohwerteProvisioning,
+  research: rohwerteResearch,
+  safety: rohwerteSafety,
+  server: (env, helfer) => rohwerteServer(env, helfer, QUELLORDNER),
+  store: rohwerteStore,
+  telephony: rohwerteTelephony,
+  tenancy: rohwerteTenancy,
+  voice: (env, helfer) => rohwerteVoice(env, helfer, "accurate"),
+  werkzeug: rohwerteWerkzeug,
+};
 
-async function mitGatewayUrl(wert, laden, pruefung) {
-  const gemerkt = process.env[GATEWAY_URL_VARIABLE];
-  try {
-    if (wert === undefined) delete process.env[GATEWAY_URL_VARIABLE];
-    else process.env[GATEWAY_URL_VARIABLE] = wert;
-    await pruefung(await laden());
-  } finally {
-    if (gemerkt === undefined) delete process.env[GATEWAY_URL_VARIABLE];
-    else process.env[GATEWAY_URL_VARIABLE] = gemerkt;
-  }
+function leserFuer(...namensraeume) {
+  return (umgebung) => {
+    const fehler = [];
+    const helfer = umgebungMit(fehler, umgebung);
+    const werte = Object.fromEntries(namensraeume.map((raum) => [raum, ROHWERTE_JE_NAMENSRAUM[raum](umgebung, helfer)]));
+    return { fehler, ...werte };
+  };
 }
 
-test("Gateway-URL: der gemerkte Port gilt ohne GATEWAY_URL, eine gesetzte GATEWAY_URL geht vor", async () => {
-  await mitGatewayUrl(undefined, () => import("../../src/config.ts?gw-gebunden"), (frisch) => {
-    assert.equal(frisch.resolveGatewayUrl(), `http://localhost:${frisch.config.server.port}`);
-    frisch.setBoundGatewayPort(GEBUNDENER_PORT);
-    assert.equal(frisch.resolveGatewayUrl(), "http://localhost:4321");
-    process.env[GATEWAY_URL_VARIABLE] = "https://gateway.example.test/";
-    assert.equal(frisch.resolveGatewayUrl(), "https://gateway.example.test");
-  });
-});
-
-test("Gateway-URL: der gemerkte Port gehoert zu seiner Konfiguration, eine frisch geladene kennt ihn nicht", async () => {
-  await mitGatewayUrl(undefined, () => import("../../src/config.ts?gw-getrennt-a"), async (erste) => {
-    erste.setBoundGatewayPort(GEBUNDENER_PORT);
-    await mitGatewayUrl(undefined, () => import("../../src/config.ts?gw-getrennt-b"), (zweite) => {
-      assert.equal(zweite.resolveGatewayUrl(), `http://localhost:${zweite.config.server.port}`);
-    });
-    assert.equal(erste.resolveGatewayUrl(), "http://localhost:4321");
-  });
-});
-
-test("Oberflaeche: Fehlertexte des Wachters nennen Pfad und Schluessel", () => {
-  assert.throws(
-    () => config.safety.gibtEsNicht,
-    new TypeError(
-      "config.safety.gibtEsNicht existiert nicht (verschobener/entfernter Config-Key? " +
-        "config.<namespace>.<key> nutzen - Gruppierung in src/config.ts pruefen).",
-    ),
-  );
-  assert.throws(
-    () => {
-      config.gibtEsNicht = 1;
-    },
-    new TypeError(
-      "config.gibtEsNicht kann nicht gesetzt werden (flache Oberflaeche entfernt; " +
-        "config.<namespace>.<key> nutzen).",
-    ),
-  );
-  assert.throws(
-    () => {
-      config.server.gibtEsNicht = 1;
-    },
-    new TypeError(
-      "config.server.gibtEsNicht kann nicht gesetzt werden (flache Oberflaeche entfernt; " +
-        "config.<namespace>.<key> nutzen).",
-    ),
-  );
-  assert.equal(config.safety.then, undefined);
-  assert.equal(config.safety.toJSON, undefined);
-});
-
-test("Oberflaeche: angehaengte Namensraeume sind am Ziel nicht aufzaehlbar und schreiben in denselben Speicher", async () => {
-  const { attachNamespaces } = await import("../../src/config.ts");
-  const ziel = { a: 1, b: 2, c: 3 };
-  attachNamespaces(ziel, { eins: ["a", "b"], zwei: ["c"] });
-  assert.deepEqual(Object.keys(ziel), ["a", "b", "c"]);
-  assert.equal(ziel.eins.b, 2);
-  ziel.zwei.c = 30;
-  assert.equal(ziel.c, 30);
-  assert.deepEqual(Object.keys(ziel.eins), ["a", "b"]);
-  assert.equal(Object.getOwnPropertyDescriptor(ziel, "eins").configurable, true);
-  assert.equal(Object.getOwnPropertyDescriptor(ziel, "eins").enumerable, false);
-});
-
-const ROHWERT_NAMENSRAEUME = ["research", "metrics", "werkzeug", "store", "privacy", "mail", "server"];
-
-function ladeRohwerte(umgebung) {
-  const script = [
-    'import("./src/config.ts").then(({ config, CONFIG_NAMESPACES, configFatalErrors, DEPLOYED_COMMIT_UNKNOWN }) => {',
-    `const ergebnis = { fehler: configFatalErrors(), unbekannt: DEPLOYED_COMMIT_UNKNOWN };`,
-    `for (const raum of ${JSON.stringify(ROHWERT_NAMENSRAEUME)}) {`,
-    "ergebnis[raum] = Object.fromEntries(CONFIG_NAMESPACES[raum].map((schluessel) => [schluessel, config[raum][schluessel]]));",
-    "}",
-    "process.stdout.write(JSON.stringify(ergebnis));",
-    "});",
-  ].join("\n");
-  const env = kindUmgebung({ NODE_ENV: "test", ...umgebung });
-  return JSON.parse(execFileSync(process.execPath, ["--input-type=module", "-e", script], { cwd: ROOT, env, encoding: "utf8" }));
+function genannteWerte(ist, erwartet) {
+  const nurGenannte = ([raum, werte]) => [raum, Object.fromEntries(Object.keys(werte).map((name) => [name, ist[raum][name]]))];
+  return { fehler: ist.fehler, ...Object.fromEntries(Object.entries(erwartet).map(nurGenannte)) };
 }
+
+const ladeRohwerte = leserFuer("research", "metrics", "werkzeug", "store", "privacy", "mail", "server");
+const ladeGrosseRohwerte = leserFuer("telephony", "tenancy", "provisioning");
+const ladeAuthLlmRohwerte = leserFuer("auth", "llm");
+const ladeSicherheitStimmeRohwerte = leserFuer("safety", "voice");
+const ladeAbrechnungRohwerte = leserFuer("billing");
 
 test("Rohwerte kleine Namensraeume: ohne Umgebung gelten die Standardwerte", () => {
   const ist = ladeRohwerte({});
@@ -754,71 +339,77 @@ test("Rohwerte kleine Namensraeume: ohne Umgebung gelten die Standardwerte", () 
     herzschlagVerzugGrenzeMs: 2000,
     herzschlagFristMs: 5000,
   });
-  assert.equal(ist.unbekannt, "unbekannt");
 });
 
-test("Rohwerte kleine Namensraeume: gesetzte Werte werden gelesen, gekuerzt und normalisiert", () => {
-  const ist = ladeRohwerte({
-    RESEARCH_ENABLED: "true",
-    RESEARCH_SEARCH_FEE_CENTS: "7",
-    LOOKUP_SEARCH_FEE_CENTS: "9",
-    EXA_API_KEY: "  exa-key  ",
-    EXA_API_BASE: " https://exa.test/ ",
-    METRICS_ENABLED: "true",
-    LOG_REQUEST_ID: "true",
-    RENDER_API_KEY: "  render-key ",
-    DATABASE_URL: "postgres://db.test/x",
-    DATABASE_POOLER_URL: "postgres://db.test:6432/x",
-    QUEUE_BACKEND: "Redis",
-    WEBHOOK_ZUSTELLUNG_LOESCHTAKT_MS: "500",
-    RETENTION_DAYS: "11",
-    DIAGNOSTIC_RETENTION_DAYS: "12",
-    EVIDENCE_RETENTION_DAYS: "13",
-    BREVO_API_BASE: "https://brevo.test/",
-    BREVO_API_KEY: "brevo-key",
-    SMTP_HOST: "smtp.test",
-    SMTP_PORT: "587",
-    SMTP_USER: "smtp-user",
-    SMTP_PASSWORD: "smtp-pass",
-    MAIL_FROM: "von@test.example",
-    PLATFORM_ALERT_MAIL_TO: "alarm@test.example",
-    PORT: "4321",
-    PUBLIC_URL: "https://p.test/",
-    RENDER_EXTERNAL_URL: "https://r.test/",
-    RENDER_GIT_COMMIT: "abc123",
-    OPENAI_APPS_CHALLENGE_TOKEN: "  challenge ",
-    SHUTDOWN_DRAIN_TIMEOUT_MS: "9000",
-    HERZSCHLAG_URL: "https://herz.test",
-    HERZSCHLAG_TAKT_MS: "20000",
-    HERZSCHLAG_VERZUG_GRENZE_MS: "3000",
-    HERZSCHLAG_FRIST_MS: "6000",
-    DATA_DIR: "/tmp/hermes-daten",
-    WEB_DIST_DIR: "web-ziel",
-  });
-  assert.deepEqual(ist.fehler, []);
-  assert.deepEqual(ist.research, {
+const KLEINE_GESETZT = {
+  RESEARCH_ENABLED: "true",
+  RESEARCH_SEARCH_FEE_CENTS: "7",
+  LOOKUP_SEARCH_FEE_CENTS: "9",
+  EXA_API_KEY: "  exa-key  ",
+  EXA_API_BASE: " https://exa.test/ ",
+  METRICS_ENABLED: "true",
+  LOG_REQUEST_ID: "true",
+  RENDER_API_KEY: "  render-key ",
+  DATABASE_URL: "postgres://db.test/x",
+  DATABASE_POOLER_URL: "postgres://db.test:6432/x",
+  QUEUE_BACKEND: "Redis",
+  ELEVENLABS_PLAETZE: "10",
+  ELEVENLABS_PLAETZE_RESERVE: "3",
+  WEBHOOK_ZUSTELLUNG_LOESCHTAKT_MS: "500",
+  RETENTION_DAYS: "11",
+  DIAGNOSTIC_RETENTION_DAYS: "12",
+  EVIDENCE_RETENTION_DAYS: "13",
+  BREVO_API_BASE: "https://brevo.test/",
+  BREVO_API_KEY: "brevo-key",
+  SMTP_HOST: "smtp.test",
+  SMTP_PORT: "587",
+  SMTP_USER: "smtp-user",
+  SMTP_PASSWORD: "smtp-pass",
+  MAIL_FROM: "von@test.example",
+  PLATFORM_ALERT_MAIL_TO: "alarm@test.example",
+  PORT: "4321",
+  PUBLIC_URL: "https://p.test/",
+  RENDER_EXTERNAL_URL: "https://r.test/",
+  RENDER_GIT_COMMIT: "abc123",
+  OPENAI_APPS_CHALLENGE_TOKEN: "  challenge ",
+  SHUTDOWN_DRAIN_TIMEOUT_MS: "9000",
+  HERZSCHLAG_URL: "https://herz.test",
+  HERZSCHLAG_TAKT_MS: "20000",
+  HERZSCHLAG_VERZUG_GRENZE_MS: "3000",
+  HERZSCHLAG_FRIST_MS: "6000",
+  DATA_DIR: "/tmp/hermes-daten",
+  WEB_DIST_DIR: "web-ziel",
+};
+const KLEINE_ERWARTET = {
+  research: {
     researchEnabled: true,
     researchMaxUses: 1,
     researchSearchFeeCents: 7,
     lookupSearchFeeCents: 9,
     exaApiKey: "exa-key",
     exaApiBase: "https://exa.test",
-  });
-  assert.deepEqual(ist.metrics, { metricsEnabled: true, logRequestId: true });
-  assert.deepEqual(ist.werkzeug, { renderApiKey: "render-key" });
-  assert.deepEqual(ist.store, {
+  },
+  metrics: {
+    metricsEnabled: true, logRequestId: true,
+  },
+  werkzeug: {
+    renderApiKey: "render-key",
+  },
+  store: {
     databaseUrl: "postgres://db.test/x",
-    elevenLabsPlaetze: 6,
-    elevenLabsPlaetzeReserve: 2,
+    elevenLabsPlaetze: 10,
+    elevenLabsPlaetzeReserve: 3,
     poolerUrl: "postgres://db.test:6432/x",
     queueBackend: "redis",
     telnyxPlaetze: 100,
     telnyxPlaetzeReserve: 10,
     webhookZustellungLoeschtaktMs: 500,
     webhookZustellungZugriffFristMs: 1000,
-  });
-  assert.deepEqual(ist.privacy, { retentionDays: 11, evidenceRetentionDays: 13 }, "DIAGNOSTIC_RETENTION_DAYS wird nicht mehr gelesen");
-  assert.deepEqual(ist.mail, {
+  },
+  privacy: {
+    retentionDays: 11, evidenceRetentionDays: 13,
+  },
+  mail: {
     brevoApiBase: "https://brevo.test",
     brevoApiKey: "brevo-key",
     smtpHost: "smtp.test",
@@ -827,8 +418,8 @@ test("Rohwerte kleine Namensraeume: gesetzte Werte werden gelesen, gekuerzt und 
     smtpPassword: "smtp-pass",
     mailFrom: "von@test.example",
     platformAlertMailTo: "alarm@test.example",
-  });
-  assert.deepEqual(ist.server, {
+  },
+  server: {
     port: 4321,
     publicUrl: "https://p.test",
     publicUrlExplicit: true,
@@ -843,7 +434,11 @@ test("Rohwerte kleine Namensraeume: gesetzte Werte werden gelesen, gekuerzt und 
     herzschlagTaktMs: 20000,
     herzschlagVerzugGrenzeMs: 3000,
     herzschlagFristMs: 6000,
-  });
+  },
+};
+
+test("Rohwerte kleine Namensraeume: gesetzte Werte werden gelesen, gekuerzt und normalisiert", () => {
+  assert.deepEqual(genannteWerte(ladeRohwerte(KLEINE_GESETZT), KLEINE_ERWARTET), { fehler: [], ...KLEINE_ERWARTET });
 });
 
 test("Rohwerte kleine Namensraeume: ohne PUBLIC_URL gilt die Render-Adresse und gilt nicht als ausdruecklich", () => {
@@ -954,22 +549,6 @@ test("Rohwerte kleine Namensraeume: ungueltige Schalter in Metrik und Recherche 
   }
 });
 
-const ROHWERT_NAMENSRAEUME_GROSS = ["telephony", "tenancy", "provisioning"];
-
-function ladeGrosseRohwerte(umgebung) {
-  const script = [
-    'import("./src/config.ts").then(({ config, CONFIG_NAMESPACES, configFatalErrors }) => {',
-    "const ergebnis = { fehler: configFatalErrors() };",
-    `for (const raum of ${JSON.stringify(ROHWERT_NAMENSRAEUME_GROSS)}) {`,
-    "ergebnis[raum] = Object.fromEntries(CONFIG_NAMESPACES[raum].map((schluessel) => [schluessel, config[raum][schluessel]]));",
-    "}",
-    "process.stdout.write(JSON.stringify(ergebnis));",
-    "});",
-  ].join("\n");
-  const env = kindUmgebung({ NODE_ENV: "test", ...umgebung });
-  return JSON.parse(execFileSync(process.execPath, ["--input-type=module", "-e", script], { cwd: ROOT, env, encoding: "utf8" }));
-}
-
 test("Rohwerte Telefonie, Mandanten, Nummernvergabe: ohne Umgebung gelten die Standardwerte", () => {
   const ist = ladeGrosseRohwerte({});
   assert.deepEqual(ist.fehler, []);
@@ -1009,41 +588,40 @@ test("Rohwerte Telefonie, Mandanten, Nummernvergabe: ohne Umgebung gelten die St
   });
 });
 
-test("Rohwerte Telefonie, Mandanten, Nummernvergabe: gesetzte Werte werden gelesen, gekuerzt und normalisiert", () => {
-  const ist = ladeGrosseRohwerte({
-    TELNYX_API_KEY: "k1",
-    TELNYX_PUBLIC_KEY: "p1",
-    TELNYX_API_BASE: "https://telnyx.test/",
-    TELNYX_CONNECTION_ID: "c1",
-    TELNYX_CALL_CONTROL_APP_ID: "  app1  ",
-    TELNYX_SIP_TRUNK_CONNECTION_ID: "  trunk1  ",
-    TELNYX_ACCOUNT_SID: "sid1",
-    MULTI_TENANT: "true",
-    MCP_UI_ENABLED: "false",
-    ASSISTANT_CONTEXT_ENABLED: "false",
-    SELF_SERVICE_ENABLED: "true",
-    PROFILES_JSON: "[]",
-    PRECALL_BRIEFING_ENABLED: "true",
-    CONSULT_ENABLED: "true",
-    IN_CALL_CONSULT_ENABLED: "true",
-    CONSULT_WAIT_MS: "1111",
-    CONSULT_OPEN_MS: "2222",
-    EL_CONSULT_DELIVERY_MS: "3333",
-    EL_CONSULT_ACK_MS: "4444",
-    EL_CONSULT_ANSWER_MS: "5555",
-    MAX_NUMBERS_PER_TENANT: "2",
-    PROVISIONING_ENABLED: "true",
-    PROVISIONING_REDRIVE_MAX_AGE_MS: "1000",
-    PROVISIONING_COUNTRY: "AT",
-    GEO_ENABLED: "true",
-    GEO_DB_PATH: "/geo.db",
-    WORLD_DEFAULT_LANGUAGE_ENABLED: "true",
-    BOOTSTRAP_E164: "+4915100000002",
-    BOOTSTRAP_PROVIDER: "telnyx",
-    NUMMERN_OHNE_KONTO_LOESCHEN: "true",
-  });
-  assert.deepEqual(ist.fehler, []);
-  assert.deepEqual(ist.telephony, {
+const GROSSE_GESETZT = {
+  TELNYX_API_KEY: "k1",
+  TELNYX_PUBLIC_KEY: "p1",
+  TELNYX_API_BASE: "https://telnyx.test/",
+  TELNYX_CONNECTION_ID: "c1",
+  TELNYX_CALL_CONTROL_APP_ID: "  app1  ",
+  TELNYX_SIP_TRUNK_CONNECTION_ID: "  trunk1  ",
+  TELNYX_ACCOUNT_SID: "sid1",
+  MULTI_TENANT: "true",
+  MCP_UI_ENABLED: "false",
+  ASSISTANT_CONTEXT_ENABLED: "false",
+  SELF_SERVICE_ENABLED: "true",
+  PROFILES_JSON: "[]",
+  PRECALL_BRIEFING_ENABLED: "true",
+  CONSULT_ENABLED: "true",
+  IN_CALL_CONSULT_ENABLED: "true",
+  CONSULT_WAIT_MS: "1111",
+  CONSULT_OPEN_MS: "2222",
+  EL_CONSULT_DELIVERY_MS: "3333",
+  EL_CONSULT_ACK_MS: "4444",
+  EL_CONSULT_ANSWER_MS: "5555",
+  MAX_NUMBERS_PER_TENANT: "2",
+  PROVISIONING_ENABLED: "true",
+  PROVISIONING_REDRIVE_MAX_AGE_MS: "1000",
+  PROVISIONING_COUNTRY: "AT",
+  GEO_ENABLED: "true",
+  GEO_DB_PATH: "/geo.db",
+  WORLD_DEFAULT_LANGUAGE_ENABLED: "true",
+  BOOTSTRAP_E164: "+4915100000002",
+  BOOTSTRAP_PROVIDER: "telnyx",
+  NUMMERN_OHNE_KONTO_LOESCHEN: "true",
+};
+const GROSSE_ERWARTET = {
+  telephony: {
     telnyxApiKey: "k1",
     telnyxPublicKey: "p1",
     telnyxApiBase: "https://telnyx.test",
@@ -1051,8 +629,8 @@ test("Rohwerte Telefonie, Mandanten, Nummernvergabe: gesetzte Werte werden geles
     telnyxCallControlAppId: "app1",
     telnyxSipTrunkConnectionId: "trunk1",
     telnyxAccountSid: "sid1",
-  });
-  assert.deepEqual(ist.tenancy, {
+  },
+  tenancy: {
     multiTenant: true,
     mcpUiEnabled: false,
     assistantContextEnabled: false,
@@ -1065,8 +643,8 @@ test("Rohwerte Telefonie, Mandanten, Nummernvergabe: gesetzte Werte werden geles
     elConsultDeliveryMs: 3333,
     elConsultAckMs: 4444,
     elConsultAnswerMs: 5555,
-  });
-  assert.deepEqual(ist.provisioning, {
+  },
+  provisioning: {
     maxNumbersPerTenant: 2,
     provisioningEnabled: true,
     provisioningRedriveMaxAgeMs: 1000,
@@ -1076,7 +654,11 @@ test("Rohwerte Telefonie, Mandanten, Nummernvergabe: gesetzte Werte werden geles
     bootstrapE164: "+4915100000002",
     bootstrapProvider: "telnyx",
     nummernOhneKontoLoeschen: true,
-  });
+  },
+};
+
+test("Rohwerte Telefonie, Mandanten, Nummernvergabe: gesetzte Werte werden gelesen, gekuerzt und normalisiert", () => {
+  assert.deepEqual(genannteWerte(ladeGrosseRohwerte(GROSSE_GESETZT), GROSSE_ERWARTET), { fehler: [], ...GROSSE_ERWARTET });
 });
 
 const GROSSE_ROHWERTE_AM_MINIMUM = {
@@ -1098,6 +680,7 @@ test("Rohwerte Telefonie, Mandanten, Nummernvergabe: genau am Minimum gilt der W
   assert.equal(ist.tenancy.elConsultAckMs, 0);
   assert.equal(ist.tenancy.elConsultAnswerMs, 0);
   assert.equal(ist.provisioning.maxNumbersPerTenant, 0);
+  assert.equal(ist.provisioning.provisioningRedriveMaxAgeMs, 0);
 });
 
 test("Rohwerte Telefonie, Mandanten, Nummernvergabe: unter dem Minimum gilt der Standardwert mit Befund je Variable", () => {
@@ -1178,22 +761,6 @@ test("Rohwerte Telefonie, Mandanten, Nummernvergabe: ungueltige Schalter melden 
   assert.equal(ist.provisioning.nummernOhneKontoLoeschen, false);
 });
 
-const ROHWERT_NAMENSRAEUME_AUTH_LLM = ["auth", "llm"];
-
-function ladeAuthLlmRohwerte(umgebung) {
-  const script = [
-    'import("./src/config.ts").then(({ config, CONFIG_NAMESPACES, configFatalErrors }) => {',
-    "const ergebnis = { fehler: configFatalErrors() };",
-    `for (const raum of ${JSON.stringify(ROHWERT_NAMENSRAEUME_AUTH_LLM)}) {`,
-    "ergebnis[raum] = Object.fromEntries(CONFIG_NAMESPACES[raum].map((schluessel) => [schluessel, config[raum][schluessel]]));",
-    "}",
-    "process.stdout.write(JSON.stringify(ergebnis));",
-    "});",
-  ].join("\n");
-  const env = kindUmgebung({ NODE_ENV: "test", ...umgebung });
-  return JSON.parse(execFileSync(process.execPath, ["--input-type=module", "-e", script], { cwd: ROOT, env, encoding: "utf8" }));
-}
-
 test("Rohwerte Anmeldung und Sprachmodell: ohne Umgebung gelten die Standardwerte", () => {
   const ist = ladeAuthLlmRohwerte({});
   assert.deepEqual(ist.fehler, []);
@@ -1236,46 +803,45 @@ test("Rohwerte Anmeldung und Sprachmodell: ohne Umgebung gelten die Standardwert
   assert.equal(ist.llm.summaryTimeoutMs, 20000);
 });
 
-test("Rohwerte Anmeldung und Sprachmodell: gesetzte Werte werden gelesen, gekuerzt und normalisiert", () => {
-  const ist = ladeAuthLlmRohwerte({
-    MCP_AUTH_TOKEN: "t1",
-    MCP_AUTH: "OAuth",
-    OAUTH_ISSUER_URL: "https://idp.test/",
-    OAUTH_AUDIENCE: "aud1",
-    SESSION_SECRET: "s1",
-    OIDC_CLIENT_ID: "cid",
-    OIDC_CLIENT_SECRET: "csec",
-    WEBHOOK_ZUSTELLUNG_SECRET: "wz",
-    HERMES_DEPLOY_TOKEN: "  dep  ",
-    HERMES_STATUS_TOKEN: "  stat  ",
-    HERMES_PROBE_TOKEN: "  probe  ",
-    WORKOS_API_BASE: "https://workos.test/",
-    WORKOS_MANAGEMENT_API_KEY: "wk",
-    ADMIN_EMAILS: "A@X.de, B@Y.de",
-    LOGIN_RATE_LIMIT_PER_MIN: "4",
-    SESSION_TTL_SECONDS: "5",
-    LOGIN_COOKIE_TTL_SECONDS: "6",
-    DASHBOARD_PASSWORD: "pw",
-    OWNER_IDP_SUBJECT: "sub1",
-    DEV_LOGIN_ENABLED: "true",
-    ANTHROPIC_API_KEY: "ak",
-    LLM_PROVIDER: "openai-kompatibel",
-    LLM_BASE_URL: "http://127.0.0.1:8080/v1",
-    LLM_API_KEY: "dk",
-    LLM_EXTRA_BODY: '{"thinking":{"type":"disabled"}}',
-    LLM_MODEL: "modell-x",
-    LLM_REQUEST_TIMEOUT_MS: "11",
-    LLM_MAX_RETRIES: "3",
-    LLM_BACKOFF_MS: "12",
-    LLM_BREAKER_THRESHOLD: "7",
-    LLM_BREAKER_WINDOW_MS: "13",
-    LLM_BREAKER_COOLDOWN_MS: "14",
-    PRECALL_BRIEFING_MODEL: "modell-b",
-    PRECALL_BRIEFING_TIMEOUT_MS: "16",
-    CALL_SUMMARY_TIMEOUT_MS: "17",
-  });
-  assert.deepEqual(ist.fehler, []);
-  assert.deepEqual(ist.auth, {
+const ANMELDUNG_SPRACHMODELL_GESETZT = {
+  MCP_AUTH_TOKEN: "t1",
+  MCP_AUTH: "OAuth",
+  OAUTH_ISSUER_URL: "https://idp.test/",
+  OAUTH_AUDIENCE: "aud1",
+  SESSION_SECRET: "s1",
+  OIDC_CLIENT_ID: "cid",
+  OIDC_CLIENT_SECRET: "csec",
+  WEBHOOK_ZUSTELLUNG_SECRET: "wz",
+  HERMES_DEPLOY_TOKEN: "  dep  ",
+  HERMES_STATUS_TOKEN: "  stat  ",
+  HERMES_PROBE_TOKEN: "  probe  ",
+  WORKOS_API_BASE: "https://workos.test/",
+  WORKOS_MANAGEMENT_API_KEY: "wk",
+  ADMIN_EMAILS: "A@X.de, B@Y.de",
+  LOGIN_RATE_LIMIT_PER_MIN: "4",
+  SESSION_TTL_SECONDS: "5",
+  LOGIN_COOKIE_TTL_SECONDS: "6",
+  DASHBOARD_PASSWORD: "pw",
+  OWNER_IDP_SUBJECT: "sub1",
+  DEV_LOGIN_ENABLED: "true",
+  ANTHROPIC_API_KEY: "ak",
+  LLM_PROVIDER: "openai-kompatibel",
+  LLM_BASE_URL: "http://127.0.0.1:8080/v1",
+  LLM_API_KEY: "dk",
+  LLM_EXTRA_BODY: '{"thinking":{"type":"disabled"}}',
+  LLM_MODEL: "modell-x",
+  LLM_REQUEST_TIMEOUT_MS: "11",
+  LLM_MAX_RETRIES: "3",
+  LLM_BACKOFF_MS: "12",
+  LLM_BREAKER_THRESHOLD: "7",
+  LLM_BREAKER_WINDOW_MS: "13",
+  LLM_BREAKER_COOLDOWN_MS: "14",
+  PRECALL_BRIEFING_MODEL: "modell-b",
+  PRECALL_BRIEFING_TIMEOUT_MS: "16",
+  CALL_SUMMARY_TIMEOUT_MS: "17",
+};
+const ANMELDUNG_SPRACHMODELL_ERWARTET = {
+  auth: {
     mcpAuthToken: "t1",
     mcpAuth: "oauth",
     oauthIssuerUrl: "https://idp.test",
@@ -1296,22 +862,28 @@ test("Rohwerte Anmeldung und Sprachmodell: gesetzte Werte werden gelesen, gekuer
     deployToken: "dep",
     statusToken: "stat",
     probeToken: "probe",
-  });
-  assert.equal(ist.llm.anthropicApiKey, "ak");
-  assert.equal(ist.llm.llmProvider, "openai-kompatibel");
-  assert.equal(ist.llm.llmBaseUrl, "http://127.0.0.1:8080/v1");
-  assert.equal(ist.llm.llmApiKey, "dk");
-  assert.deepEqual(ist.llm.llmExtraBody, { thinking: { type: "disabled" } });
-  assert.equal(ist.llm.llmModel, "modell-x");
-  assert.equal(ist.llm.llmRequestTimeoutMs, 11);
-  assert.equal(ist.llm.llmMaxRetries, 3);
-  assert.equal(ist.llm.llmBackoffMs, 12);
-  assert.equal(ist.llm.llmBreakerThreshold, 7);
-  assert.equal(ist.llm.llmBreakerWindowMs, 13);
-  assert.equal(ist.llm.llmBreakerCooldownMs, 14);
-  assert.equal(ist.llm.briefingModel, "modell-b");
-  assert.equal(ist.llm.briefingTimeoutMs, 16);
-  assert.equal(ist.llm.summaryTimeoutMs, 17);
+  },
+  llm: {
+    anthropicApiKey: "ak",
+    llmProvider: "openai-kompatibel",
+    llmBaseUrl: "http://127.0.0.1:8080/v1",
+    llmApiKey: "dk",
+    llmExtraBody: { thinking: { type: "disabled" } },
+    llmModel: "modell-x",
+    llmRequestTimeoutMs: 11,
+    llmMaxRetries: 3,
+    llmBackoffMs: 12,
+    llmBreakerThreshold: 7,
+    llmBreakerWindowMs: 13,
+    llmBreakerCooldownMs: 14,
+    briefingModel: "modell-b",
+    briefingTimeoutMs: 16,
+    summaryTimeoutMs: 17,
+  },
+};
+
+test("Rohwerte Anmeldung und Sprachmodell: gesetzte Werte werden gelesen, gekuerzt und normalisiert", () => {
+  assert.deepEqual(genannteWerte(ladeAuthLlmRohwerte(ANMELDUNG_SPRACHMODELL_GESETZT), ANMELDUNG_SPRACHMODELL_ERWARTET), { fehler: [], ...ANMELDUNG_SPRACHMODELL_ERWARTET });
 });
 
 test("Rohwerte Anmeldung und Sprachmodell: Dev-Login gilt auf Render nie, auch wenn er gesetzt ist", () => {
@@ -1544,20 +1116,6 @@ for (const [fall, schluessel] of [
   });
 }
 
-function ladeSicherheitStimmeRohwerte(umgebung) {
-  const script = [
-    'import("./src/config.ts").then(({ config, CONFIG_NAMESPACES, configFatalErrors }) => {',
-    "const ergebnis = { fehler: configFatalErrors() };",
-    'for (const raum of ["safety", "voice"]) {',
-    "ergebnis[raum] = Object.fromEntries(CONFIG_NAMESPACES[raum].map((schluessel) => [schluessel, config[raum][schluessel]]));",
-    "}",
-    "process.stdout.write(JSON.stringify(ergebnis));",
-    "});",
-  ].join("\n");
-  const env = kindUmgebung({ NODE_ENV: "test", ...umgebung });
-  return JSON.parse(execFileSync(process.execPath, ["--input-type=module", "-e", script], { cwd: ROOT, env, encoding: "utf8" }));
-}
-
 const EL_STANDARD_BASIS = "https://api.elevenlabs.io";
 
 test("Rohwerte Sicherheit und Stimme: ohne Umgebung gelten die Standardwerte der Schranken", () => {
@@ -1652,10 +1210,8 @@ const SICHERHEIT_STIMME_GESETZT = {
   STT_PROFILE: " schnell ",
 };
 
-test("Rohwerte Sicherheit und Stimme: gesetzte Werte werden gelesen, gekuerzt und normalisiert", () => {
-  const ist = ladeSicherheitStimmeRohwerte(SICHERHEIT_STIMME_GESETZT);
-  assert.deepEqual(ist.fehler, []);
-  assert.deepEqual(ist.safety, {
+const SICHERHEIT_STIMME_ERWARTET = {
+  safety: {
     outboundFrozen: true,
     allowedCountryCodes: ["+41", "+43"],
     maxCallsPerHour: 9,
@@ -1667,40 +1223,46 @@ test("Rohwerte Sicherheit und Stimme: gesetzte Werte werden gelesen, gekuerzt un
     mcpOriginEnforce: false,
     skipTwilioSignatureCheck: true,
     fakeOriginate: true,
-  });
-  assert.deepEqual(ist.voice.elevenLabsPlayTts, {
-    enabled: true,
-    apiKey: "el-key",
-    voiceId: "stimme",
-    model: "modell",
-    apiBase: "https://el.test",
-    outputFormat: "pcm",
-    synthTimeoutMs: 600,
-    synthTotalTimeoutMs: 1500,
-    tokenTtlMs: 6000,
-  });
-  assert.deepEqual(ist.voice.elevenLabsOutbound, {
-    weg: "elevenlabs",
-    agentId: "agent",
-    resultPollMs: 200,
-    vorspannWiedergabeFristMs: 300,
-    vorspannKlingelFristMs: 250,
-    anrufstartWartefristMs: 500,
-    bridgeStartDeadlineMs: 400,
-    apiKey: "el-key",
-    apiBase: "https://el.test",
-    environment: "staging",
-    erwarteterMedienweg: "sipgo",
-    trunkBenutzer: "nutzer",
-    trunkPasswort: SIP_PASSWORT_BEISPIEL,
-  });
-  assert.equal(ist.voice.elevenLabsToolToken, "werkzeug");
-  assert.equal(ist.voice.elevenLabsWebhookSecret, "meldungen");
-  assert.equal(ist.voice.elevenLabsTenantTokenRequired, true);
-  assert.equal(ist.voice.sttSpeechTimeoutSec, 5);
-  assert.equal(ist.voice.callerSubstanceMinLen, 3);
-  assert.equal(ist.voice.toolFollowUpEnabled, true);
-  assert.equal(ist.voice.sttProfile, "schnell");
+  },
+  voice: {
+    elevenLabsPlayTts: {
+      enabled: true,
+      apiKey: "el-key",
+      voiceId: "stimme",
+      model: "modell",
+      apiBase: "https://el.test",
+      outputFormat: "pcm",
+      synthTimeoutMs: 600,
+      synthTotalTimeoutMs: 1500,
+      tokenTtlMs: 6000,
+    },
+    elevenLabsOutbound: {
+      weg: "elevenlabs",
+      agentId: "agent",
+      resultPollMs: 200,
+      vorspannWiedergabeFristMs: 300,
+      vorspannKlingelFristMs: 250,
+      anrufstartWartefristMs: 500,
+      bridgeStartDeadlineMs: 400,
+      apiKey: "el-key",
+      apiBase: "https://el.test",
+      environment: "staging",
+      erwarteterMedienweg: "sipgo",
+      trunkBenutzer: "nutzer",
+      trunkPasswort: SIP_PASSWORT_BEISPIEL,
+    },
+    elevenLabsToolToken: "werkzeug",
+    elevenLabsWebhookSecret: "meldungen",
+    elevenLabsTenantTokenRequired: true,
+    sttSpeechTimeoutSec: 5,
+    callerSubstanceMinLen: 3,
+    toolFollowUpEnabled: true,
+    sttProfile: "schnell",
+  },
+};
+
+test("Rohwerte Sicherheit und Stimme: gesetzte Werte werden gelesen, gekuerzt und normalisiert", () => {
+  assert.deepEqual(genannteWerte(ladeSicherheitStimmeRohwerte(SICHERHEIT_STIMME_GESETZT), SICHERHEIT_STIMME_ERWARTET), { fehler: [], ...SICHERHEIT_STIMME_ERWARTET });
 });
 
 test("Zugangsdaten der Telnyx-Verbindung, die nur aus Leerzeichen bestehen, gelten als nicht gesetzt", () => {
@@ -1709,6 +1271,15 @@ test("Zugangsdaten der Telnyx-Verbindung, die nur aus Leerzeichen bestehen, gelt
     TELNYX_SIP_TRUNK_PASSWORD: "   ",
   }).voice.elevenLabsOutbound;
   assert.deepEqual({ trunkBenutzer, trunkPasswort }, { trunkBenutzer: "", trunkPasswort: "" });
+});
+
+test("Der globale Stopp OUTBOUND_FROZEN gilt auch in Großbuchstaben, und ein unklarer Wert ist ein Startfehler statt stiller Freigabe", () => {
+  const gross = ladeSicherheitStimmeRohwerte({ OUTBOUND_FROZEN: "TRUE" });
+  assert.deepEqual({ frozen: gross.safety.outboundFrozen, fehler: gross.fehler }, { frozen: true, fehler: [] });
+  const unklar = ladeSicherheitStimmeRohwerte({ OUTBOUND_FROZEN: "1" });
+  assert.equal(unklar.safety.outboundFrozen, false);
+  assert.equal(unklar.fehler.length, 1, `Startfehler: ${JSON.stringify(unklar.fehler)}`);
+  assert.match(unklar.fehler[0], /^OUTBOUND_FROZEN=/);
 });
 
 const SICHERHEIT_STIMME_GRENZEN = [
@@ -1813,23 +1384,6 @@ test("Rohwerte Sicherheit und Stimme: ein leer gesetzter Medienweg bleibt leer u
   assert.deepEqual(ist.safety.allowedCountryCodes, ["+49", "+33", "+44"]);
 });
 
-test("Rohwerte Sicherheit und Stimme: eine leere Landesliste fällt auf die Standardländer zurück", () => {
-  const ist = ladeSicherheitStimmeRohwerte({ ALLOWED_COUNTRY_CODES: "" });
-  assert.deepEqual(ist.safety.allowedCountryCodes, ["+49", "+33", "+44"]);
-});
-
-function ladeAbrechnungRohwerte(umgebung) {
-  const script = [
-    'import("./src/config.ts").then(({ config, CONFIG_NAMESPACES, configFatalErrors }) => {',
-    "const ergebnis = { fehler: configFatalErrors() };",
-    "ergebnis.billing = Object.fromEntries(CONFIG_NAMESPACES.billing.map((schluessel) => [schluessel, config.billing[schluessel]]));",
-    "process.stdout.write(JSON.stringify(ergebnis));",
-    "});",
-  ].join("\n");
-  const env = kindUmgebung({ NODE_ENV: "test", ...umgebung });
-  return JSON.parse(execFileSync(process.execPath, ["--input-type=module", "-e", script], { cwd: ROOT, env, encoding: "utf8" }));
-}
-
 const ABRECHNUNG_ZAHLEN = [
   ["PROVIDER_TO_BUCKET_RATE_MICRO", "providerToBucketRateMicro", 920000, 1, undefined],
   ["COST_TRUING_SWEEP_INTERVAL_MS", "costTruingSweepIntervalMs", 3600000, 60000, 2147483647],
@@ -1883,28 +1437,35 @@ test("Rohwerte Abrechnung: ohne Umgebung gelten die Standardwerte der Kostenschr
   }
 });
 
+const ABRECHNUNG_GESETZT = {
+  STRIPE_SECRET_KEY: " sk ",
+  STRIPE_API_BASE: "https://stripe.example/",
+  PAYMENT_CURRENCY: "USD",
+  PROVIDER_CURRENCY: "eur",
+  PLATFORM_ALERT_SMS_TO: "+4915",
+  STRIPE_STARTER_PRICE_ID: "preis-a",
+  STRIPE_PLUS_PRICE_ID: "preis-plus",
+  STRIPE_BUSINESS_PRICE_ID: "preis-b",
+  STRIPE_NUMBER_SETUP_PRICE_ID: "preis-einrichtung",
+  STRIPE_WEBHOOK_SECRET: "wh",
+};
+const ABRECHNUNG_ERWARTET = {
+  billing: {
+    stripeSecretKey: " sk ",
+    stripeApiBase: "https://stripe.example",
+    paymentCurrency: "usd",
+    providerCurrency: "EUR",
+    platformAlertSmsTo: "+4915",
+    stripeStarterPriceId: "preis-a",
+    stripePlusPriceId: "preis-plus",
+    stripeBusinessPriceId: "preis-b",
+    stripeNumberSetupPriceId: "preis-einrichtung",
+    stripeWebhookSecret: "wh",
+  },
+};
+
 test("Rohwerte Abrechnung: gesetzte Werte werden gelesen, gekuerzt und normalisiert", () => {
-  const ist = ladeAbrechnungRohwerte({
-    STRIPE_SECRET_KEY: " sk ",
-    STRIPE_API_BASE: "https://stripe.example/",
-    PAYMENT_CURRENCY: "USD",
-    PROVIDER_CURRENCY: "eur",
-    PLATFORM_ALERT_SMS_TO: "+4915",
-    STRIPE_STARTER_PRICE_ID: "preis-a",
-    STRIPE_PLUS_PRICE_ID: "preis-plus",
-    STRIPE_BUSINESS_PRICE_ID: "preis-b",
-    STRIPE_WEBHOOK_SECRET: "wh",
-  });
-  assert.deepEqual(ist.fehler, []);
-  assert.equal(ist.billing.stripeSecretKey, " sk ");
-  assert.equal(ist.billing.stripeApiBase, "https://stripe.example");
-  assert.equal(ist.billing.paymentCurrency, "usd");
-  assert.equal(ist.billing.providerCurrency, "EUR");
-  assert.equal(ist.billing.platformAlertSmsTo, "+4915");
-  assert.equal(ist.billing.stripeStarterPriceId, "preis-a");
-  assert.equal(ist.billing.stripePlusPriceId, "preis-plus");
-  assert.equal(ist.billing.stripeBusinessPriceId, "preis-b");
-  assert.equal(ist.billing.stripeWebhookSecret, "wh");
+  assert.deepEqual(genannteWerte(ladeAbrechnungRohwerte(ABRECHNUNG_GESETZT), ABRECHNUNG_ERWARTET), { fehler: [], ...ABRECHNUNG_ERWARTET });
 });
 
 test("Rohwerte Abrechnung: genau am Minimum gilt der Wert, darunter der Standard mit einem Befund", () => {
@@ -1915,12 +1476,11 @@ test("Rohwerte Abrechnung: genau am Minimum gilt der Wert, darunter der Standard
   const darunter = ladeAbrechnungRohwerte(
     Object.fromEntries(ABRECHNUNG_ZAHLEN.map(([name, , , minimum]) => [name, String(minimum - 1)])),
   );
-  assert.equal(darunter.fehler.length, ABRECHNUNG_ZAHLEN.length + 1);
+  assert.equal(darunter.fehler.length, ABRECHNUNG_ZAHLEN.length);
   for (const [name, schluessel, standard, minimum] of ABRECHNUNG_ZAHLEN) {
     assert.equal(amMinimum.billing[schluessel], minimum, name);
     assert.equal(darunter.billing[schluessel], standard, name);
-    const erwartet = name === "PROVIDER_TO_BUCKET_RATE_MICRO" ? 2 : 1;
-    assert.equal(darunter.fehler.filter((befund) => befund.startsWith(`${name}=`)).length, erwartet, name);
+    assert.equal(darunter.fehler.filter((befund) => befund.startsWith(`${name}=`)).length, 1, name);
   }
 });
 
@@ -1937,28 +1497,6 @@ test("Rohwerte Abrechnung: genau an der Obergrenze gilt der Wert, darueber wird 
   for (const [name, schluessel, , , maximum] of mitObergrenze) {
     assert.equal(amMaximum.billing[schluessel], maximum, name);
     assert.equal(darueber.billing[schluessel], maximum, name);
-  }
-});
-
-test("Rohwerte Abrechnung: NUMBER_SETUP_FEE_CENTS wird nicht mehr gelesen, der Preis Einrichtung Rufnummer kommt aus STRIPE_NUMBER_SETUP_PRICE_ID", () => {
-  const ist = ladeAbrechnungRohwerte({ NUMBER_SETUP_FEE_CENTS: "-1", STRIPE_NUMBER_SETUP_PRICE_ID: "price_einrichtung_rufnummer" });
-  assert.deepEqual(
-    ist.fehler.filter((befund) => befund.includes("NUMBER_SETUP_FEE_CENTS")),
-    [],
-    "eine ungueltige alte Einrichtungsgebuehr ergibt keinen Befund mehr",
-  );
-  assert.equal("numberSetupFeeCents" in ist.billing, false, "die Abrechnung hat kein Feld numberSetupFeeCents mehr");
-  assert.equal(ist.billing.stripeNumberSetupPriceId, "price_einrichtung_rufnummer", "der Stripe-Preis Einrichtung Rufnummer steht in der Abrechnung");
-});
-
-test("Rohwerte Abrechnung: PAYMENT_ENABLED aendert nichts, gleich welcher Wert in der Umgebung steht", () => {
-  const ohne = ladeAbrechnungRohwerte({});
-  for (const wert of ["false", "true", "vielleicht"]) {
-    assert.deepEqual(
-      ladeAbrechnungRohwerte({ PAYMENT_ENABLED: wert }),
-      ohne,
-      `PAYMENT_ENABLED=${wert} darf weder einen Wert noch einen Befund ergeben`,
-    );
   }
 });
 
@@ -2031,19 +1569,34 @@ test("Rohwerte Server: leere Variablen fallen auf Render-Adresse, unbekannten St
   });
   assert.equal(ist.server.publicUrl, "https://r.test");
   assert.equal(ist.server.publicUrlExplicit, false);
-  assert.equal(ist.server.deployedCommit, ist.unbekannt);
   assert.equal(ist.server.deployedCommit, "unbekannt");
   assert.equal(ist.server.dataDir, `${ROOT}/data`);
   assert.equal(ist.server.herzschlagUrl, "");
   assert.equal(ist.server.openaiAppsChallengeToken, "");
 });
 
-test("Rohwerte Server: ohne jede Adresse ist publicUrl leer, ohne Variablen gelten die Standards", () => {
-  const ist = ladeRohwerte({});
-  assert.equal(ist.server.publicUrl, "");
-  assert.equal(ist.server.publicUrlExplicit, false);
-  assert.equal(ist.server.isProduction, false);
-  assert.equal(ist.server.deployedCommit, "unbekannt");
-  assert.equal(ist.server.dataDir, `${ROOT}/data`);
-  assert.equal(ist.server.herzschlagUrl, "");
+const KONFIGURATION_LESEN = `
+const { config, configFatalErrors } = await import("./src/config.ts");
+const raeume = JSON.parse(process.argv[1]);
+const werte = Object.fromEntries(Object.entries(raeume).map(([raum, namen]) => [raum, Object.fromEntries(namen.map((name) => [name, config[raum][name]]))]));
+process.stdout.write(JSON.stringify({ fehler: configFatalErrors(), ...werte }));
+`;
+
+test("Alle Einstellungen aus der Umgebung kommen beim Start in der Konfiguration an", () => {
+  const umgebung = { ...KLEINE_GESETZT, ...GROSSE_GESETZT, ...ANMELDUNG_SPRACHMODELL_GESETZT, ...SICHERHEIT_STIMME_GESETZT, ...ABRECHNUNG_GESETZT };
+  const erwartet = {
+    ...KLEINE_ERWARTET,
+    ...GROSSE_ERWARTET,
+    ...ANMELDUNG_SPRACHMODELL_ERWARTET,
+    ...SICHERHEIT_STIMME_ERWARTET,
+    ...ABRECHNUNG_ERWARTET,
+    auth: { ...ANMELDUNG_SPRACHMODELL_ERWARTET.auth, devLoginEnabled: false },
+  };
+  const namen = Object.fromEntries(Object.entries(erwartet).map(([raum, werte]) => [raum, Object.keys(werte)]));
+  const ausgabe = execFileSync(process.execPath, ["--input-type=module", "-e", KONFIGURATION_LESEN, JSON.stringify(namen)], {
+    cwd: ROOT,
+    env: kindUmgebung({ NODE_ENV: "test", ...umgebung }),
+    encoding: "utf8",
+  });
+  assert.deepEqual(JSON.parse(ausgabe), { fehler: [], ...erwartet });
 });

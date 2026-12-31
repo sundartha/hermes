@@ -1,153 +1,19 @@
 import assert from "node:assert/strict";
-import { seedState, withFetch } from "../helpers.js";
-import { abrufMitFrist } from "./antwortfrist.mjs";
-import { kontingentSaat } from "./kontingent-saat.js";
-import { preislisteSaat } from "./preisliste-saat.js";
+import { withFetch } from "../helpers.js";
 import { captureToolHandlers } from "./werkzeug-registrierung.js";
 import { mitTexterzeugung } from "../helpers/texterzeugung.js";
-import { vorspannMandantenUmgebung } from "./vorspann-fahrzeug.js";
-import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
 const HTTP_OK = 200;
 const HTTP_BAD_REQUEST = 400;
-const HTTP_PAYMENT_REQUIRED = 402;
 const HTTP_FORBIDDEN = 403;
 const HTTP_NOT_FOUND = 404;
 const HTTP_UNPROCESSABLE = 422;
-const HTTP_TOO_MANY_REQUESTS = 429;
 const HTTP_SERVER_ERROR = 500;
 const HTTP_CONFLICT = 409;
 
 const TARGET = "+12025550199";
-const HOME_COUNTRY_TARGET = "+4915112345678";
-const ZIEL_OHNE_PREIS = "+393331234567";
-const PREISE_USA_UND_DEUTSCHLAND = [
-  { land: "US", zielvorwahl: "1", mikroUsd: 10_000 },
-  { land: "DE", zielvorwahl: "49", mikroUsd: 10_000 },
-];
-const NICHT_KAUFBARER_ABSENDER = "+33612345678";
 const OBJECTIVE = "Book a table for two";
 const OPENING_SENTENCE = "Here's what I'm calling about: Book a table for two.";
-const MAX_CALLS_PER_HOUR = 100;
-
-const GATE_SERVER_ENV = Object.freeze({
-  PER_TARGET_CALL_CAP: "1",
-  VOICE_TARIFF_DEFAULT_CENTS: "30",
-  VOICE_TARIFF_DOMESTIC_CENTS: "30",
-});
-
-const GATE_CASES = Object.freeze([
-  { grund: "kyc", status: HTTP_FORBIDDEN, tenant: { kycLevel: "otp" } },
-  { grund: "abo", status: HTTP_FORBIDDEN, tenant: { status: "suspended" } },
-  { grund: "denylist", status: HTTP_FORBIDDEN, to: "+870773123456" },
-  { grund: "format", status: HTTP_BAD_REQUEST, to: "+4901737123456" },
-  {
-    grund: "land",
-    status: HTTP_FORBIDDEN,
-    to: HOME_COUNTRY_TARGET,
-    profile: { allowedCountryCodes: ["+1"] },
-  },
-  {
-    grund: "stundenlimit",
-    status: HTTP_TOO_MANY_REQUESTS,
-    profile: { maxCallsPerHour: 1 },
-    earlierCalls: ["+12025550100"],
-  },
-  { grund: "ziel_limit", status: HTTP_TOO_MANY_REQUESTS, earlierCalls: [TARGET] },
-  {
-    grund: "herkunft",
-    status: HTTP_FORBIDDEN,
-    to: HOME_COUNTRY_TARGET,
-    tenant: { country: "DE" },
-    absender: NICHT_KAUFBARER_ABSENDER,
-  },
-  { grund: "minutes", status: HTTP_PAYMENT_REQUIRED, tenant: { stripeCurrentPeriodStart: null } },
-  { grund: "kein_preis", status: HTTP_FORBIDDEN, to: ZIEL_OHNE_PREIS },
-]);
-
-const NUMMER_ENDSTELLEN = 2;
-const tenantIdOf = (index) => `t_gate_${index}`;
-
-const tenantRow = (fall, index) => ({
-  id: tenantIdOf(index),
-  status: "active",
-  kycLevel: "card",
-  ownerName: "Eve Example",
-  country: "US",
-  ...kontingentSaat(),
-  ...fall.tenant,
-});
-
-const numberRow = (fall, index) => ({
-  id: `num_gate_${index}`,
-  e164: fall.absender ?? `+120255502${String(index).padStart(NUMMER_ENDSTELLEN, "0")}`,
-  tenantId: tenantIdOf(index),
-  provider: "telnyx",
-  status: "active",
-  providerNumberId: null,
-  providerAgentPhoneNumberId: `phnum_gate_${index}`,
-  language: "en",
-});
-
-const earlierCallRows = (fall, index) =>
-  (fall.earlierCalls ?? []).map((to) => ({
-    id: `call_gate_${index}_${to}`,
-    tenantId: tenantIdOf(index),
-    direction: "outbound",
-    to,
-    status: "completed",
-    startedAt: new Date().toISOString(),
-  }));
-
-async function placeCallAs(srv, tenantId, to) {
-  const res = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "X-Internal-Tenant": tenantId },
-    body: JSON.stringify({ to, objective: OBJECTIVE, opening_sentence: OPENING_SENTENCE, language: "en" }),
-  });
-  return { status: res.status, body: await res.json() };
-}
-
-async function gateRejection(srv, fall, index) {
-  const tenantId = tenantIdOf(index);
-  const { status, body } = await placeCallAs(srv, tenantId, fall.to ?? TARGET);
-  assert.equal(status, fall.status, `${fall.grund}: Status der Ablehnung`);
-  assert.equal(body.reason, fall.grund, `${fall.grund}: Grund der Ablehnung`);
-  assert.match(body.error, /\S/, `${fall.grund}: Text fehlt`);
-  return body.error;
-}
-
-const nummerOhneSprache = (fall, index) =>
-  Object.fromEntries(Object.entries(numberRow(fall, index)).filter(([schluessel]) => schluessel !== "language"));
-
-const pgGateSeed = (faelle) =>
-  seedState({
-    tenants: faelle.map(tenantRow),
-    numbers: faelle.map(nummerOhneSprache),
-    profiles: Object.fromEntries(
-      faelle.map((fall, index) => [
-        tenantIdOf(index),
-        { maxCallsPerHour: MAX_CALLS_PER_HOUR, ...fall.profile },
-      ]),
-    ),
-    calls: faelle.flatMap(earlierCallRows),
-  });
-
-export async function gateRejectionTextsAufTestdatenbank() {
-  const mandanten = GATE_CASES.map((_, index) => tenantIdOf(index));
-  const srv = await starteHermesAufTestdatenbank({
-    seed: pgGateSeed(GATE_CASES),
-    vorStart: preislisteSaat(PREISE_USA_UND_DEUTSCHLAND),
-    env: { ...GATE_SERVER_ENV, ...vorspannMandantenUmgebung(mandanten) },
-  });
-  try {
-    const texts = [];
-    for (const [index, fall] of GATE_CASES.entries()) texts.push(await gateRejection(srv, fall, index));
-    return texts;
-  } finally {
-    await srv.stop();
-  }
-}
 
 const TIMEOUT = Symbol("timeout");
 const reply = (status, body) => ({ status, body });

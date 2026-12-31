@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
 
+import { abdeckungVerdichten, testordner } from "../../tools/abdeckung-zuordnung.mjs";
+import { neuerTempOrdner } from "../gemeinsam/temp-ordner.mjs";
 import { messen, mitProbe, mutationNachMessung, testsJeFehler, ZEITGRENZE } from "../helpers/mutation-probe.mjs";
 
 const ABGESCHNITTEN = "test/abgeschnitten.test.js";
@@ -18,8 +22,7 @@ const ABGESCHNITTEN_INHALT = [
   "  eins();",
   "  mkdirSync(process.env.NODE_V8_COVERAGE, { recursive: true });",
   '  const rest = join(process.env.NODE_V8_COVERAGE, "coverage-1-0-0.json");',
-  '  if (process.env.REST === "ordner") mkdirSync(rest);',
-  "  else writeFileSync(rest, process.env.REST);",
+  "  writeFileSync(rest, process.env.REST);",
   "});",
   "",
 ].join("\n");
@@ -54,24 +57,25 @@ test("Eine abgeschnittene Abdeckungsdatei lässt die Testdatei ungefiltert und w
   });
 });
 
-test("Eine leere Abdeckungsdatei zählt wie eine abgeschnittene", ZEITGRENZE, async () => {
-  await gemessen("", ({ ausgabe, tests }) => {
-    assert.deepEqual(tests, ABGESCHNITTENE_LAEUFT_IMMER);
-    assert.equal(unlesbarZeilen(ausgabe, ABGESCHNITTEN).length, 1, ausgabe);
-  });
-});
+const LEERER_REST = (pfad) => writeFileSync(pfad, "");
+const GEMESSENER_REST = (pfad) => writeFileSync(pfad, '{"result":[]}');
+const ORDNER_STATT_DATEI = (pfad) => mkdirSync(pfad);
 
-test("Lesbare Abdeckungsdateien werden gemessen, ohne Meldung", ZEITGRENZE, async () => {
-  await gemessen('{"result":[]}', ({ ausgabe, tests }) => {
-    assert.deepEqual(tests, { [FEHLER_IN_EINS]: [ABGESCHNITTEN, MISST] });
-    assert.doesNotMatch(ausgabe, /Abdeckung unlesbar/);
+for (const [fall, lege, gemessenes, meldungen] of [
+  ["Eine leere Abdeckungsdatei lässt die Testdatei ungefiltert und wird genannt", LEERER_REST, null, [/Abdeckung unlesbar/]],
+  ["Eine lesbare Abdeckungsdatei wird gemessen, ohne Meldung", GEMESSENER_REST, {}, []],
+  ["Ein anderer Lesefehler als kaputtes JSON lässt die Testdatei ungefiltert und wird genannt", ORDNER_STATT_DATEI, null, [/Abdeckung unlesbar.*EISDIR/]],
+]) {
+  test(fall, () => {
+    const arbeit = neuerTempOrdner("abdeckung-");
+    const ordner = testordner(arbeit, ABGESCHNITTEN);
+    mkdirSync(ordner, { recursive: true });
+    lege(join(ordner, "coverage-1-0-0.json"));
+    const ziel = join(arbeit, "ziel.json");
+    const gemeldet = [];
+    abdeckungVerdichten({ arbeit, ergebnisse: { [ABGESCHNITTEN]: true }, basis: "HEAD", ziel, melden: (zeile) => gemeldet.push(zeile) });
+    assert.deepEqual(JSON.parse(readFileSync(ziel, "utf8")).tests, { [ABGESCHNITTEN]: gemessenes });
+    assert.equal(gemeldet.length, meldungen.length, gemeldet.join("\n"));
+    for (const [stelle, meldung] of meldungen.entries()) assert.match(gemeldet[stelle], meldung);
   });
-});
-
-test("Ein anderer Lesefehler als abgeschnittenes JSON lässt die Testdatei ebenfalls ungefiltert und wird genannt", ZEITGRENZE, async () => {
-  await gemessen("ordner", ({ ausgabe, tests }) => {
-    assert.deepEqual(tests, ABGESCHNITTENE_LAEUFT_IMMER);
-    assert.equal(unlesbarZeilen(ausgabe, ABGESCHNITTEN).length, 1, ausgabe);
-    assert.match(unlesbarZeilen(ausgabe, ABGESCHNITTEN)[0], /EISDIR/);
-  });
-});
+}

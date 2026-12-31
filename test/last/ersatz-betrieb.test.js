@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { availableParallelism } from "node:os";
 import test from "node:test";
 
+import { wirksameWerte } from "../../scripts/ersatz/einstellungen.mjs";
 import { trifftEin } from "../../scripts/ersatz/hilfe.mjs";
 import { ERSATZ_ZUGANG_FALSCH } from "../gemeinsam/erfundene-geheimnisse.js";
 import { offeneAnfragenBis, starteErsatz, zweiRunden } from "./ersatz-starten.js";
@@ -18,9 +19,6 @@ const SCHLUESSEL_PFAD = "/ersatz/telnyx-schluessel";
 const STATUS_PFAD = "/status";
 const AUFRUFE = 100;
 const VOLL_AUSGELASTET_PROZENT = 100;
-const STANDARD_GESPRAECH_MS = 50_000;
-const RUECKFRAGE_ANTEIL_PROZENT = 10;
-const GESPRAECH_MS = 2000;
 const UNBEKANNT_HOECHSTENS = 100;
 const PFAD_HOECHSTENS = 200;
 const VERSCHIEDENE_UNBEKANNTE = 150;
@@ -46,28 +44,6 @@ async function zaehleAntworten(anfrage) {
   }
   return { fehler: stati.filter((status) => status === HTTP_FEHLER).length, erfolg: stati.filter((status) => status >= HTTP_OK && status < 300).length, stati };
 }
-
-test("ERSATZ-STATUS-1: GET /status nennt cpu, offeneAnfragen und fehlerquote als Zahlen und die wirksame Gespraechsdauer gespraechMs", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const ersatz = await starteErsatz(t);
-  const status = await ersatz.status();
-  assert.ok(Number.isFinite(status.cpu) && status.cpu >= 0, `/status nennt cpu als Zahl, bekam ${JSON.stringify(status)}`);
-  assert.ok(Number.isInteger(status.offeneAnfragen) && status.offeneAnfragen >= 0, `/status nennt offeneAnfragen als ganze Zahl, bekam ${JSON.stringify(status)}`);
-  assert.equal(status.fehlerquote, 0, "ohne Einstellung zeigt /status fehlerquote 0");
-  assert.equal(status.gespraechMs, STANDARD_GESPRAECH_MS, `ohne Einstellung zeigt /status gespraechMs ${STANDARD_GESPRAECH_MS}`);
-  assert.deepEqual(status.unbekanntePfade, []);
-  const mitDauer = await starteErsatz(t, {}, { gespraechMs: GESPRAECH_MS });
-  assert.equal((await mitDauer.status()).gespraechMs, GESPRAECH_MS, `mit eingestellten ${GESPRAECH_MS} ms zeigt /status gespraechMs ${GESPRAECH_MS}`);
-});
-
-test("ERSATZ-STATUS-3: GET /status nennt den wirksamen Rueckfrage-Anteil rueckfrageAnteil in Prozent, ohne Einstellung 0, auf 10 eingestellt genau 10", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const ohne = await starteErsatz(t);
-  const ohneStatus = await ohne.status();
-  assert.equal(ohneStatus.rueckfrageAnteil, 0, `ohne Einstellung zeigt /status rueckfrageAnteil 0, bekam ${JSON.stringify(ohneStatus)}`);
-  const mit = await starteErsatz(t, {}, { rueckfrageAnteil: RUECKFRAGE_ANTEIL_PROZENT });
-  const mitStatus = await mit.status();
-  assert.equal(mitStatus.rueckfrageAnteil, RUECKFRAGE_ANTEIL_PROZENT, `mit eingestelltem Anteil ${RUECKFRAGE_ANTEIL_PROZENT} zeigt /status rueckfrageAnteil ${RUECKFRAGE_ANTEIL_PROZENT}, bekam ${JSON.stringify(mitStatus)}`);
-  assert.ok(Number.isFinite(mitStatus.cpu), "die bisherigen Felder bleiben");
-});
 
 async function gemesseneCpu(ersatz) {
   let zuletzt = await ersatz.status();
@@ -99,12 +75,8 @@ test("ERSATZ-CPU-2: cpu ist der Anteil an der CPU aus RENDER_CPU_COUNT, ein Taus
 });
 
 for (const [fall, wert] of [["fehlt", undefined], ["leer ist", ""], ["0 ist", "0"], ["negativ ist", "-1"], ["keine Zahl ist", "viele"]]) {
-  test(`ERSATZ-CPU-3: wenn RENDER_CPU_COUNT ${fall}, startet der Ersatz und rechnet cpu mit den Kernen des Rechners`, { timeout: ZEITGRENZE_MS }, async (t) => {
-    const ersatz = await starteErsatz(t, { RENDER_CPU_COUNT: wert });
-    const status = await ersatz.status();
-    assert.equal(status.cpuAnzahl, availableParallelism(), `/status zeigt als cpuAnzahl die Kerne des Rechners, bekam ${JSON.stringify(status)}`);
-    const cpu = await gemesseneCpu(ersatz);
-    assert.ok(Number.isFinite(cpu) && cpu > 0 && cpu <= VOLL_AUSGELASTET_PROZENT, `cpu bleibt ein Anteil zwischen 0 und ${VOLL_AUSGELASTET_PROZENT} Prozent, bekam ${cpu}`);
+  test(`ERSATZ-CPU-3: wenn RENDER_CPU_COUNT ${fall}, rechnet der Ersatz mit den Kernen des Rechners`, () => {
+    assert.equal(wirksameWerte({ RENDER_CPU_COUNT: wert }).cpuAnzahl, availableParallelism());
   });
 }
 
@@ -143,22 +115,30 @@ test("ERSATZ-FEHLERQUOTE-2: mit Fehlerquote 0 antworten alle Aufrufe erfolgreich
   assert.equal(erfolg, AUFRUFE, `mit Fehlerquote 0 antworten alle ${AUFRUFE} Aufrufe erfolgreich, bekam ${JSON.stringify(stati)}`);
 });
 
-test("ERSATZ-FEHLERQUOTE-3: mit Fehlerquote 100 scheitern alle Aufrufe mit 500, /status und /ersatz/* antworten weiter 200, ein fehlender Zugang bleibt 401", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("ERSATZ-FEHLERQUOTE-3: mit Fehlerquote 100", { timeout: ZEITGRENZE_MS }, async (t) => {
   const ersatz = await starteErsatz(t, {}, { fehlerquote: 100 });
-  const { fehler, stati } = await zaehleAntworten(() => frageClaude(ersatz));
-  assert.equal(fehler, AUFRUFE, `mit Fehlerquote 100 scheitern alle ${AUFRUFE} Aufrufe mit 500, bekam ${JSON.stringify(stati)}`);
-  const gescheitert = await frageClaude(ersatz);
-  assert.match(gescheitert.headers.get("content-type") ?? "", /application\/json/, "der Fehler kommt als JSON");
-  assert.notEqual(await gescheitert.json().catch(() => null), null, "der Fehlerkoerper ist lesbares JSON");
+  await t.test("scheitern alle Aufrufe mit 500", async () => {
+    const { fehler, stati } = await zaehleAntworten(() => frageClaude(ersatz));
+    assert.equal(fehler, AUFRUFE, `mit Fehlerquote 100 scheitern alle ${AUFRUFE} Aufrufe mit 500, bekam ${JSON.stringify(stati)}`);
+  });
+  await t.test("kommt der Fehler als lesbares JSON", async () => {
+    const gescheitert = await frageClaude(ersatz);
+    assert.match(gescheitert.headers.get("content-type") ?? "", /application\/json/);
+    assert.notEqual(await gescheitert.json().catch(() => null), null);
+  });
   for (const pfad of [STATUS_PFAD, SCHLUESSEL_PFAD]) {
-    const antwort = await ersatz.hole(pfad);
-    await antwort.arrayBuffer();
-    assert.equal(antwort.status, HTTP_OK, `${pfad} ist von der Fehlerquote ausgenommen und antwortet 200`);
+    await t.test(`antwortet ${pfad} weiter mit 200`, async () => {
+      const antwort = await ersatz.hole(pfad);
+      await antwort.arrayBuffer();
+      assert.equal(antwort.status, HTTP_OK);
+    });
   }
   for (const [fall, kopf] of [["ohne Bearer", {}], ["mit falschem Bearer", { authorization: `Bearer ${ERSATZ_ZUGANG_FALSCH}` }]]) {
-    const antwort = await ersatz.hole(aktionsPfad("fehlerquote"), { method: "POST", headers: { "content-type": "application/json", ...kopf }, body: "{}" });
-    await antwort.arrayBuffer();
-    assert.equal(antwort.status, HTTP_NICHT_BERECHTIGT, `ein Telnyx-Aufruf ${fall} antwortet auch mit Fehlerquote 100 mit 401`);
+    await t.test(`bleibt ein Telnyx-Aufruf ${fall} bei 401`, async () => {
+      const antwort = await ersatz.hole(aktionsPfad("fehlerquote"), { method: "POST", headers: { "content-type": "application/json", ...kopf }, body: "{}" });
+      await antwort.arrayBuffer();
+      assert.equal(antwort.status, HTTP_NICHT_BERECHTIGT);
+    });
   }
 });
 

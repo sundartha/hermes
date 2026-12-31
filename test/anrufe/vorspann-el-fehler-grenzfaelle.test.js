@@ -479,8 +479,10 @@ test("6579: Abheben und Auflegen nach dem Abbruch -> kein Vorspann, kein EL-Bein
   await warteAuf(t, () => verarbeitet(callId, "abgehoben") === EINMAL);
   assert.equal(aktionen(attrappe, calleeVon(callId), "playback_start").length, NIE);
   assert.equal(gewaehlt(callId).length, EINMAL);
+  const aufgelegtVorher = aktionen(attrappe, calleeVon(callId), "hangup").length;
   await sende(callId, "call.hangup");
   await warteAuf(t, () => verarbeitet(callId, "aufgelegt") === EINMAL);
+  assert.equal(aktionen(attrappe, calleeVon(callId), "hangup").length, aufgelegtVorher, "ein beendetes Gespräch wird nicht noch einmal aufgelegt");
   assert.equal((await anrufIn(callId)).failureReason ?? null, null);
   assert.equal((await anrufIn(callId)).status, "cancelled");
 });
