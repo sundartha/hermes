@@ -30,12 +30,14 @@ export const PREIS = Object.freeze({ starter: "price_starter_ohne_anmeldung", bu
 
 const withStripeStub = makeStripeStub(config, STRIPE_GRUNDUMGEBUNG_SCHLUESSEL);
 
-function konfiguration({ adminEmails = [] } = {}) {
+function konfiguration({ adminEmails = [], aufrufeJeMinute } = {}) {
   const basis = webLoginBasisKonfiguration(WORKOS_BASIS);
+  const loginRateLimitPerMin = aufrufeJeMinute ?? basis.auth.loginRateLimitPerMin;
+  const rateLimitPerMin = aufrufeJeMinute ?? config.safety.rateLimitPerMin;
   return {
     ...config,
     tenancy: { ...config.tenancy, selfServiceEnabled: true, multiTenant: true },
-    auth: { ...config.auth, ...basis.auth, adminEmails, workosManagementApiKey: WORKOS_VERWALTUNG_SCHLUESSEL },
+    auth: { ...config.auth, ...basis.auth, adminEmails, loginRateLimitPerMin, workosManagementApiKey: WORKOS_VERWALTUNG_SCHLUESSEL },
     server: { ...config.server, publicUrl: PUBLIC_URL, webDistDir: "" },
     billing: {
       ...config.billing,
@@ -47,7 +49,7 @@ function konfiguration({ adminEmails = [] } = {}) {
       stripeCustomerRetryDelayMs: 0,
       betterstackAlertUrl: ALARM_EINGANG,
     },
-    safety: { ...config.safety, ...basis.safety },
+    safety: { ...config.safety, ...basis.safety, rateLimitPerMin },
   };
 }
 

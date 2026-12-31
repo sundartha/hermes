@@ -124,6 +124,15 @@ test("Gibt der Kunde selbst einen Hintergrund mit, gilt dieser, und Hermes fragt
   assert.deepEqual(anruf.context, { summary: "Vom Kunden." });
 });
 
+test("Gibt der Kunde einen Hintergrund mit leerer Faktenliste mit, gilt auch dieser, und Hermes fragt das Modell nicht", GRENZE, async () => {
+  const anruf = await starteAnruf("leere_faktenliste", hintergrund({ summary: "Vom Modell." }), {
+    context: { key_facts: [] },
+    modellanfragen: 0,
+  });
+  assert.deepEqual(anruf.context, { key_facts: [] });
+  assert.equal(anruf.angekommen.key_facts_count, 0);
+});
+
 test("Gibt der Kunde selbst einen Spielraum mit, gilt dieser statt dem des Modells; der Hintergrund kommt weiter vom Modell", GRENZE, async () => {
   const spielraum = { decide_freely: "Termin an einem Werktag, bis 40 Euro", fallback_order: "zuerst Mittwoch, sonst Donnerstag" };
   const anruf = await starteAnruf(

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { before, test } from "node:test";
 
 import { makeConfigOverrides } from "../helpers.js";
 import { starteHermesAufTestdatenbank, warteBis } from "../pg-helpers.js";
@@ -8,6 +8,7 @@ import { starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js"
 import { config } from "../../src/config.ts";
 import { createQueue } from "../../src/nummern/eingang.ts";
 import { OTLP_MESSWERTE_TOKEN as TOKEN } from "./erfundene-geheimnisse.js";
+import { gemeinsamerStart } from "./gemeinsamer-start.js";
 import { echteDatenbank } from "./postgres-datenbank.js";
 import { warteAuf } from "./instanz-ausgabe.js";
 import { messwerte, startEmpfaenger, wert } from "./otlp-empfaenger.js";
@@ -68,28 +69,27 @@ async function mitServer(starte, umgebung, lauf) {
 
 const anbieterJePunkt = (punkte) => punkte.map((p) => p.attributes.map((a) => `${a.key}=${a.value.stringValue}`).join(","));
 
+let ohneEinstellung;
+before(async (t) => {
+  ohneEinstellung = await gemeinsamerStart(t, (_kontext, lauf) => mitServer((env) => starteHermesAufTestdatenbank({ env }), {}, lauf));
+}, { timeout: ZEITGRENZE_MS });
+
 test("Serverstart: der Export enthaelt Leitungsbelegung und Kapazitaet je Anbieter ohne weiteres Label", { timeout: ZEITGRENZE_MS }, async (t) => {
-  await mitServer((env) => starteHermesAufTestdatenbank({ env }), {}, async ({ exportMitAllen }) => {
-    const werte = await exportMitAllen(t, ["hermes.lines.occupied", "hermes.lines.capacity"]);
-    for (const name of ["hermes.lines.occupied", "hermes.lines.capacity"]) {
-      assert.deepEqual(anbieterJePunkt(werte[name].punkte).sort(), ANBIETER.map((a) => `anbieter=${a}`));
-    }
-  });
+  const werte = await ohneEinstellung.exportMitAllen(t, ["hermes.lines.occupied", "hermes.lines.capacity"]);
+  for (const name of ["hermes.lines.occupied", "hermes.lines.capacity"]) {
+    assert.deepEqual(anbieterJePunkt(werte[name].punkte).sort(), ANBIETER.map((a) => `anbieter=${a}`));
+  }
 });
 
 test("Serverstart: der Export enthält die Anrufe des Tages je Richtung und Ergebnis, ohne dass der Betreiber etwas einrichtet", { timeout: ZEITGRENZE_MS }, async (t) => {
-  await mitServer((env) => starteHermesAufTestdatenbank({ env }), {}, async ({ exportMitAllen }) => {
-    const werte = await exportMitAllen(t, ["hermes.today.calls"]);
-    assert.equal(werte["hermes.today.calls"].punkte.length, 22, "zwei Richtungen mal elf Ergebnisse");
-  });
+  const werte = await ohneEinstellung.exportMitAllen(t, ["hermes.today.calls"]);
+  assert.equal(werte["hermes.today.calls"].punkte.length, 22, "zwei Richtungen mal elf Ergebnisse");
 });
 
 test("Serverstart: der Export enthält belegte Datenbankverbindungen, ihre Grenze und das Alter der ältesten offenen Transaktion, ohne dass der Betreiber etwas einrichtet", { timeout: ZEITGRENZE_MS }, async (t) => {
-  await mitServer((env) => starteHermesAufTestdatenbank({ env }), {}, async ({ exportMitAllen }) => {
-    const namen = ["hermes.db.connections.used", "hermes.db.connections.limit", "hermes.db.transaction.oldest_age"];
-    const werte = await exportMitAllen(t, namen);
-    assert.deepEqual(namen.map((name) => anbieterJePunkt(werte[name].punkte)), [[""], [""], [""]], "je Messwert genau ein Wert ohne Merkmal");
-  });
+  const namen = ["hermes.db.connections.used", "hermes.db.connections.limit", "hermes.db.transaction.oldest_age"];
+  const werte = await ohneEinstellung.exportMitAllen(t, namen);
+  assert.deepEqual(namen.map((name) => anbieterJePunkt(werte[name].punkte)), [[""], [""], [""]], "je Messwert genau ein Wert ohne Merkmal");
 });
 
 const AUSGELIEFERT = [
@@ -106,29 +106,23 @@ for (const { wo, umgebung } of AUSGELIEFERT) {
     await vorab.stop();
     await mitServer((env) => starteHermesAufEchtemPostgres(db.adresse, env), umgebung(), async ({ warteschlangenMit }) => {
       const gemeldet = await warteschlangenMit(t, [ART, ART_NUMMERN]);
+      const [wartender, nummern] = gemeldet;
       assert.deepEqual(
         gemeldet.map(({ art, laenge }) => ({ art, laenge })),
         [{ art: ART, laenge: 1 }, { art: ART_NUMMERN, laenge: 0 }],
         "hermes.queue.length nennt nicht genau den einen wartenden Auftrag und die leere Warteschlange für Nummern",
       );
-      const wartender = gemeldet.find(({ art }) => art === ART);
+      assert.equal(nummern.alterSekunden, 0, "in der leeren Warteschlange für Nummern wartet nichts");
       assert.ok(wartender.alterSekunden > 0, `Alter des wartenden Auftrags: erwartet über 0 Sekunden, gemeldet ${wartender.alterSekunden}`);
     });
   });
 }
 
-const NUMMERNKAUF = [
-  { wo: "mit eingeschaltetem Nummernkauf", schalter: "true" },
-  { wo: "mit ausgeschaltetem Nummernkauf", schalter: "false" },
-];
-
-for (const { wo, schalter } of NUMMERNKAUF) {
-  test(`Auf einer leeren Datenbank sieht der Betreiber ${wo} schon vor dem ersten Neukunden Länge 0 und Alter 0 für die Warteschlange der Nummern`, { timeout: ZEITGRENZE_MS }, async (t) => {
-    const db = await echteDatenbank(t);
-    if (!db) return;
-    const umgebung = { QUEUE_BACKEND: "pgboss", PROVISIONING_ENABLED: schalter };
-    await mitServer((env) => starteHermesAufEchtemPostgres(db.adresse, env), umgebung, async ({ warteschlangenMit }) => {
-      assert.deepEqual(await warteschlangenMit(t, [ART_NUMMERN]), [{ art: ART_NUMMERN, laenge: 0, alterSekunden: 0 }]);
-    });
+test("Auf einer leeren Datenbank sieht der Betreiber mit ausgeschaltetem Nummernkauf schon vor dem ersten Neukunden Länge 0 und Alter 0 für die Warteschlange der Nummern", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const db = await echteDatenbank(t);
+  if (!db) return;
+  const umgebung = { QUEUE_BACKEND: "pgboss", PROVISIONING_ENABLED: "false" };
+  await mitServer((env) => starteHermesAufEchtemPostgres(db.adresse, env), umgebung, async ({ warteschlangenMit }) => {
+    assert.deepEqual(await warteschlangenMit(t, [ART_NUMMERN]), [{ art: ART_NUMMERN, laenge: 0, alterSekunden: 0 }]);
   });
-}
+});
