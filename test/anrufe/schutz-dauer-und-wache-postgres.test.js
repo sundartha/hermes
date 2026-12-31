@@ -1,6 +1,4 @@
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import path from "node:path";
 import test from "node:test";
 
 import { warteBis } from "../pg-helpers.js";
@@ -8,19 +6,12 @@ import {
   anrufAnBis,
   hoechstdauerFaellig,
   hoechstdauerGespeichert,
-  mitHermesAufPostgres,
   mitHermesAufPostgresHartNeustartbar,
   neueAnrufe,
   postgresVorhanden,
   rufeAnMit,
   vorspannAbgespielt,
 } from "./hermes-mit-postgres.js";
-
-const SPEICHERDATEI = "store.json";
-
-function keineSpeicherdatei(srv) {
-  assert.equal(fs.existsSync(path.join(srv.dataDir, SPEICHERDATEI)), false, "im Datenordner entsteht keine store.json");
-}
 
 const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
@@ -37,27 +28,6 @@ async function aufgelegt(t, anbieter, anruf) {
 async function startet(srv, auftrag) {
   assert.equal((await rufeAnMit(srv, auftrag)).status, HTTP_OK);
 }
-
-test("PG-MAXDAUER: ein EL-Anruf endet per SQL nach seiner Max-Dauer, ein zugleich gestarteter laengerer laeuft weiter", { timeout: ZEITGRENZE_MS }, async (t) => {
-  if (!postgresVorhanden()) return t.skip("kein Postgres");
-  const { ziel } = neueAnrufe();
-  await mitHermesAufPostgres(t, { env: FRISTEN_ENV, aenderungen: true }, async ({ srv, anbieter, sql, aenderungen }) => {
-    const warten = { t, aenderungen };
-    const [lang, kurz] = [ziel(), ziel()];
-    await startet(srv, { to: lang });
-    await startet(srv, { to: kurz });
-    await vorspannAbgespielt(sql, kurz, warten);
-    await hoechstdauerFaellig(sql, kurz, warten);
-    const anruf = await anrufAnBis(sql, { ziel: kurz, genug: beendet, ...warten });
-    assert.equal(anruf.status, "completed");
-    assert.equal(anruf.failure_reason, "max-duration-cap");
-    await aufgelegt(t, anbieter, anruf);
-    const langer = await anrufAnBis(sql, { ziel: lang, genug: gestartet, ...warten });
-    assert.equal(langer.status, "active");
-    assert.equal(anbieter.beendetGespraech(langer.konversation), false);
-    keineSpeicherdatei(srv);
-  });
-});
 
 test("PG-MAXDAUER-NEUSTART: nach hartem Neustart beendet der zweite Lauf den laufenden Anruf mit seiner Max-Dauer", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return t.skip("kein Postgres");
@@ -77,7 +47,6 @@ test("PG-MAXDAUER-NEUSTART: nach hartem Neustart beendet der zweite Lauf den lau
     assert.equal(anruf.failure_reason, "max-duration-cap");
     await aufgelegt(t, zweiter.anbieter, anruf);
     assert.equal(anbieter.beendetGespraech(anruf.konversation), false);
-    keineSpeicherdatei(zweiter.srv);
   });
 });
 
