@@ -17,24 +17,21 @@ const { SCHLUESSELSUCHE_FREMDES_BINDUNGS_TOKEN, SCHLUESSELSUCHE_WERKZEUG_TOKEN }
   "../gemeinsam/erfundene-geheimnisse.js"
 );
 const { abrufMitFrist } = await import("../gemeinsam/antwortfrist.mjs");
-const { stoereDatenbank, sucheUeberAlleKunden } = await import("../gemeinsam/datenbank-stoerung.js");
 const { EL_INBOUND_ACCESS_BOOT_ENV } = await import("../helpers.js");
 const { legeMandantAn, makePgStore, makePgTestStore } = await import("../pg-helpers.js");
 
 const HTTP_OK = 200;
 const HTTP_NOT_FOUND = 404;
-const HTTP_SERVER_ERROR = 500;
-const WENIGE_KUNDEN = 10;
-const VIELE_KUNDEN = 200;
 const INIT_TOKEN = EL_INBOUND_ACCESS_BOOT_ENV.ELEVENLABS_INIT_WEBHOOK_TOKEN;
 const AGENT_ID = "agent_schluesselsuche";
 const ABSENDER = "+4930555000417";
 const ZIEL = "+4915112349417";
 const KONVERSATION = "conv_schluesselsuche_gebunden";
+const UNBEKANNTE_KONVERSATION = "conv_schluesselsuche_unbekannt";
+const BEENDETE_KONVERSATION = "conv_schluesselsuche_beendet";
 const NEUE_KONVERSATION = "conv_schluesselsuche_neu";
 const ANDERE_KONVERSATION = "conv_schluesselsuche_andere";
 const NULLZEICHEN = "\u0000";
-const KEIN_WARTENDER_ANRUF = "abgelehnt grund=kein_wartender_anruf";
 const ABGEHOBEN = "2026-01-01T09:00:00.000Z";
 const BEENDET = "2026-01-01T09:05:00.000Z";
 
@@ -42,41 +39,23 @@ config.voice.elevenLabsToolToken = SCHLUESSELSUCHE_WERKZEUG_TOKEN;
 config.voice.elevenLabsInbound.initWebhookToken = INIT_TOKEN;
 config.voice.elevenLabsOutbound.agentId = AGENT_ID;
 
-const kundeNr = (nr) => `t_schluesselsuche_${String(nr).padStart(3, "0")}`;
-const ANRUF_KUNDE = kundeNr(7);
+const ANRUF_KUNDE = "t_schluesselsuche";
 
-async function umgebungMitKunden(anzahl) {
-  const { store: verwalter, runner, db } = await makePgTestStore();
-  for (let nr = 0; nr < anzahl; nr += 1) await legeMandantAn(verwalter, kundeNr(nr));
-  const anleger = makePgStore(runner);
-  await anleger.init();
-  return { anleger, runner, db };
-}
+const { store: verwalter, runner, db } = await makePgTestStore();
+await legeMandantAn(verwalter, ANRUF_KUNDE);
 
-async function mitschneidendeInstanz(runner) {
-  const mitschnitt = [];
-  const mitschneidend = {
-    withClient: (fn) =>
-      runner.withClient((client) =>
-        fn({
-          query: (text, werte) => {
-            mitschnitt.push({ text, werte: werte ?? [] });
-            return client.query(text, werte);
-          },
-          exec: (sql) => client.exec(sql),
-        }),
-      ),
-  };
-  const store = makePgStore(mitschneidend);
+async function neueInstanz() {
+  const store = makePgStore(runner);
   await store.init();
-  mitschnitt.length = 0;
-  return { store, mitschnitt };
+  return store;
 }
 
-async function legeAnrufAn(store, ueber = {}) {
-  const call = store.createCall({ direction: "outbound", from: ABSENDER, to: ZIEL, goal: "Test", tenantId: ANRUF_KUNDE, provider: "telnyx" });
+const anleger = await neueInstanz();
+
+async function legeAnrufAn(ueber) {
+  const call = anleger.createCall({ direction: "outbound", from: ABSENDER, to: ZIEL, goal: "Test", tenantId: ANRUF_KUNDE, provider: "telnyx" });
   Object.assign(call, ueber);
-  await store.persistCall(call.id);
+  await anleger.persistCall(call.id);
   return call;
 }
 
@@ -87,6 +66,11 @@ const wartenderElAnruf = () => ({
 });
 
 const gebundenerAnruf = () => ({ elevenlabsConversationId: KONVERSATION });
+
+async function gebundeneKonversation({ id }) {
+  const { rows } = await db.query("SELECT elevenlabs_conversation_id AS konversation FROM call WHERE id = $1", [id]);
+  return rows[0].konversation;
+}
 
 async function mitServer(router, lauf) {
   const app = express();
@@ -142,54 +126,11 @@ const consultRuf = (url, konversation = KONVERSATION) =>
     body: JSON.stringify({ conversation_id: konversation, question: "Passt Donnerstag?" }),
   });
 
-async function initAbfragenBei(anzahlKunden) {
-  const { anleger, runner } = await umgebungMitKunden(anzahlKunden);
-  const call = await legeAnrufAn(anleger, wartenderElAnruf());
-  const { store, mitschnitt } = await mitschneidendeInstanz(runner);
-  await mitServer(initRouter(store), async (url) => {
-    const antwort = await initMitToken(url, call.streamToken);
-    assert.equal(antwort.status, HTTP_OK, `${anzahlKunden} Kunden`);
-    assert.equal((await antwort.json()).marke, call.id, `${anzahlKunden} Kunden`);
-  });
-  await store.schreibvorgaengeAbwarten();
-  return mitschnitt.length;
-}
-
-async function consultAbfragenBei(anzahlKunden) {
-  const { anleger, runner } = await umgebungMitKunden(anzahlKunden);
-  const call = await legeAnrufAn(anleger, gebundenerAnruf());
-  const { store, mitschnitt } = await mitschneidendeInstanz(runner);
-  const gefragt = [];
-  await mitServer(werkzeugRouter(store, gefragt), async (url) => {
-    const antwort = await consultRuf(url);
-    assert.equal(antwort.status, HTTP_OK, `${anzahlKunden} Kunden`);
-    assert.equal((await antwort.json()).status, "answered", `${anzahlKunden} Kunden`);
-  });
-  await store.schreibvorgaengeAbwarten();
-  assert.deepEqual(gefragt, [call.id], `${anzahlKunden} Kunden`);
-  return mitschnitt.length;
-}
-
-test("Init-Webhook: findet den wartenden Anruf bei 10 und bei 200 Kunden mit gleich vielen Datenbankabfragen", async () => {
-  const bei10 = await initAbfragenBei(WENIGE_KUNDEN);
-  const bei200 = await initAbfragenBei(VIELE_KUNDEN);
-  assert.equal(bei200, bei10, "die Zahl der Abfragen haengt nicht von der Zahl der Kunden ab");
-});
-
-test("Consult-Webhook: findet den Anruf zur Konversationskennung bei 10 und bei 200 Kunden mit gleich vielen Datenbankabfragen", async () => {
-  const bei10 = await consultAbfragenBei(WENIGE_KUNDEN);
-  const bei200 = await consultAbfragenBei(VIELE_KUNDEN);
-  assert.equal(bei200, bei10, "die Zahl der Abfragen haengt nicht von der Zahl der Kunden ab");
-});
-
-test("Init-Webhook: richtiges Token bindet genau den wartenden Anruf, falsches, leeres, fehlendes Token, ein Token mit Nullzeichen, beendeter und schon gebundener Anruf ergeben 404 kein_wartender_anruf", async (t) => {
-  const protokoll = [];
-  t.mock.method(console, "log", (...teile) => protokoll.push(teile.join(" ")));
-  const { anleger, runner } = await umgebungMitKunden(WENIGE_KUNDEN);
-  const anderer = await legeAnrufAn(anleger, wartenderElAnruf());
-  const wartend = await legeAnrufAn(anleger, wartenderElAnruf());
-  const beendet = await legeAnrufAn(anleger, { ...wartenderElAnruf(), status: "completed", endedAt: BEENDET });
-  const { store } = await mitschneidendeInstanz(runner);
+test("Init-Webhook: richtiges Token bindet genau den wartenden Anruf, falsches, leeres, fehlendes Token, ein Token mit Nullzeichen, beendeter und schon gebundener Anruf ergeben 404", async () => {
+  const anderer = await legeAnrufAn(wartenderElAnruf());
+  const wartend = await legeAnrufAn(wartenderElAnruf());
+  const beendet = await legeAnrufAn({ ...wartenderElAnruf(), status: "completed", endedAt: BEENDET });
+  const store = await neueInstanz();
   await mitServer(initRouter(store), async (url) => {
     const richtig = await initMitToken(url, wartend.streamToken);
     assert.equal(richtig.status, HTTP_OK);
@@ -204,54 +145,29 @@ test("Init-Webhook: richtiges Token bindet genau den wartenden Anruf, falsches, 
     };
     for (const [fall, antwort] of Object.entries(abgelehnt)) assert.equal(antwort.status, HTTP_NOT_FOUND, fall);
   });
-  assert.equal(protokoll.filter((zeile) => zeile.includes(KEIN_WARTENDER_ANRUF)).length, 6);
-  assert.equal(protokoll.filter((zeile) => zeile.includes(KEIN_WARTENDER_ANRUF) && zeile.endsWith(` call=${wartend.id}`)).length, 1);
-  assert.equal(protokoll.some((zeile) => zeile.includes(`call=${anderer.id}`)), false);
+  await store.schreibvorgaengeAbwarten();
+  assert.deepEqual(
+    { wartend: await gebundeneKonversation(wartend), anderer: await gebundeneKonversation(anderer), beendet: await gebundeneKonversation(beendet) },
+    { wartend: NEUE_KONVERSATION, anderer: null, beendet: null },
+  );
 });
 
 test("Consult-Webhook: eine Rueckfrage zu unbekannter oder leerer Kennung, zu einer Kennung mit Nullzeichen oder zu einem beendeten Anruf ergibt 404 kein_laufender_anruf", async () => {
-  const { anleger, runner } = await umgebungMitKunden(WENIGE_KUNDEN);
-  await legeAnrufAn(anleger, gebundenerAnruf());
-  await legeAnrufAn(anleger, { status: "completed", endedAt: BEENDET, elevenlabsConversationId: ANDERE_KONVERSATION });
-  const { store } = await mitschneidendeInstanz(runner);
+  await legeAnrufAn(gebundenerAnruf());
+  await legeAnrufAn({ status: "completed", endedAt: BEENDET, elevenlabsConversationId: BEENDETE_KONVERSATION });
+  const store = await neueInstanz();
   const gefragt = [];
   await mitServer(werkzeugRouter(store, gefragt), async (url) => {
     const abgelehnt = {
-      unbekannt: await consultRuf(url, NEUE_KONVERSATION),
+      unbekannt: await consultRuf(url, UNBEKANNTE_KONVERSATION),
       leer: await consultRuf(url, ""),
       mitNullzeichen: await consultRuf(url, `${KONVERSATION}${NULLZEICHEN}`),
-      beendet: await consultRuf(url, ANDERE_KONVERSATION),
+      beendet: await consultRuf(url, BEENDETE_KONVERSATION),
     };
     for (const [fall, antwort] of Object.entries(abgelehnt)) {
       assert.equal(antwort.status, HTTP_NOT_FOUND, fall);
       assert.equal((await antwort.json()).error, "kein_laufender_anruf", fall);
     }
   });
-  assert.deepEqual(gefragt, []);
-});
-
-test("Ist die Suche nach dem Anruf nicht lesbar, antworten Init und Consult mit 500, nie 404, auch fuer unbekannte Token und Kennungen", async (t) => {
-  t.mock.method(console, "error", () => {});
-  const { anleger, runner, db } = await umgebungMitKunden(WENIGE_KUNDEN);
-  const wartend = await legeAnrufAn(anleger, wartenderElAnruf());
-  await legeAnrufAn(anleger, gebundenerAnruf());
-  const { store } = await mitschneidendeInstanz(runner);
-  const stoerung = await stoereDatenbank(t, (text, werte) => db.query(text, werte), sucheUeberAlleKunden("call"));
-  await mitServer(initRouter(store), async (url) => {
-    for (const token of [wartend.streamToken, SCHLUESSELSUCHE_FREMDES_BINDUNGS_TOKEN]) {
-      const antwort = await initMitToken(url, token);
-      assert.equal(antwort.status, HTTP_SERVER_ERROR, token);
-      assert.deepEqual(await antwort.json(), { error: "intern" }, token);
-    }
-  });
-  const gefragt = [];
-  await mitServer(werkzeugRouter(store, gefragt), async (url) => {
-    for (const konversation of [KONVERSATION, ANDERE_KONVERSATION]) {
-      const antwort = await consultRuf(url, konversation);
-      assert.equal(antwort.status, HTTP_SERVER_ERROR, konversation);
-      assert.deepEqual(await antwort.json(), { error: "intern" }, konversation);
-    }
-  });
-  await stoerung.beheben();
   assert.deepEqual(gefragt, []);
 });

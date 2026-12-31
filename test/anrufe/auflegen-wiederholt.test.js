@@ -363,7 +363,7 @@ test("9108 K9: scheitert das Auflegen zweimal mit 500 und meldet Telnyx beim dri
   assert.ok(warnungen.length >= 1, `eine Warnung nennt Leitung, Anruf und den Grund ${GRUND_SERVER_FEHLER} der gescheiterten Wiederholung:\n${zeilenMit(STUFE_WARNUNG, leitung).join("\n")}`);
 });
 
-test("9010 K7: eine fremde Leitung zu einem laufenden Anruf, fuer die Ereignisse und call.hangup kommen, wird nie aufgelegt", GRENZE, async () => {
+test("9010 K7: eine fremde Leitung zu einem laufenden Anruf, fuer die Ereignisse und call.hangup kommen, wird nie aufgelegt, und der Anruf laeuft weiter", GRENZE, async () => {
   const callId = await anrufStarten("+4915112389011");
   const fremd = "cc_9010_fremd";
   for (const typ of LEITUNG_MELDET_SICH) await meldeOhneTakte({ callId, typ, leitung: fremd });
@@ -371,6 +371,8 @@ test("9010 K7: eine fremde Leitung zu einem laufenden Anruf, fuer die Ereignisse
 
   await taktNachDerWartezeit(callId);
   assert.equal(auflegeBefehle(fremd), 0, "fuer eine Leitung, die Hermes nie auflegen wollte, geht kein Auflegebefehl hinaus");
+  const { calls } = await umgebung.ohneTakte.leseSpeicher();
+  assert.equal(calls.find((anruf) => anruf.id === callId).status, "active", "die fremde Leitung beendet den Anruf nicht");
 });
 
 test("9010 K8: ist das Auflegen nach 5 Versuchen nicht bestaetigt, steht genau eine Fehlerzeile mit Leitung und Anruf im Protokoll, und die Versuche gehen weiter", GRENZE, async (t) => {

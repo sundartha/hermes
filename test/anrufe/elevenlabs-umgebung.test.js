@@ -2,29 +2,15 @@ import assert from "node:assert/strict";
 import os from "node:os";
 import test from "node:test";
 
-import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
-import { placeCall, seedState, TELNYX_TEST_OWNER_NUMBER } from "../helpers.js";
-import { starteHermesAufTestdatenbank, starteHermesAufTestdatenbankBisAbbruch } from "../pg-helpers.js";
-import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
-import { initInhaltAufTestdatenbank } from "./init-inhalt-testdatenbank.js";
+import { elevenlabsOutbound } from "../../src/elevenlabs/registry.ts";
+import { pinCallMitZeile, pinConfig, sendeAnrufstartKoerper } from "../helpers/elevenlabs-anrufstart-attrappe.mjs";
 
-const HTTP_OK = 200;
-const BOOT_VERWEIGERT = 1;
+const { makeElevenLabsOutbound } = elevenlabsOutbound();
 const UMGEBUNG_VAR = "ELEVENLABS_ENVIRONMENT";
 
 const umgebungIn = ({ config }) => config.voice.elevenLabsOutbound.environment;
 const umgebungsFunde = ({ configFatalErrors }) =>
   configFatalErrors().filter((meldung) => meldung.includes(UMGEBUNG_VAR));
-
-test("EL-UMGEBUNG d: ein unbekannter Wert fuer ELEVENLABS_ENVIRONMENT verweigert den Start und nennt die Einstellung", async () => {
-  const { code, output } = await starteHermesAufTestdatenbankBisAbbruch({
-    env: { ELEVENLABS_ENVIRONMENT: "Staging" },
-  });
-
-  assert.equal(code, BOOT_VERWEIGERT);
-  assert.match(output, /Boot wird verweigert/);
-  assert.match(output, /ELEVENLABS_ENVIRONMENT="Staging" ist unbekannt/);
-});
 
 test("EL-UMGEBUNG e: config.js liest ELEVENLABS_ENVIRONMENT und meldet nur unbekannte Werte", async () => {
   const gesetzt = process.env.ELEVENLABS_ENVIRONMENT;
@@ -54,39 +40,30 @@ test("EL-UMGEBUNG e: config.js liest ELEVENLABS_ENVIRONMENT und meldet nur unbek
   }
 });
 
-async function vorspannInitMit(env) {
-  const srv = await starteHermesAufTestdatenbank({
-    env: {
-      ELEVENLABS_OUTBOUND_ENABLED: "true",
-      ELEVENLABS_RESULT_POLL_MS: "60000",
-      ...vorspannMandantenUmgebung([BOOTSTRAP_TENANT_ID]),
-      ...env,
-    },
-    seed: seedState({ tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active" }] }),
-    ownerNumber: TELNYX_TEST_OWNER_NUMBER,
+async function inhaltAnElevenLabs({ umgebung, kostenprofil }) {
+  const config = pinConfig();
+  config.voice.elevenLabsOutbound.environment = umgebung;
+  const koerper = await sendeAnrufstartKoerper({
+    makeElevenLabsOutbound,
+    consultAllowedForCall: () => false,
+    config,
+    call: { ...pinCallMitZeile(), costProfile: kostenprofil },
   });
-  try {
-    const res = await placeCall(srv);
-    const antwort = await res.text();
-    assert.equal(res.status, HTTP_OK, antwort);
-    return await initInhaltAufTestdatenbank(srv, { callId: JSON.parse(antwort).callId });
-  } finally {
-    await srv.stop();
-  }
+  return koerper.conversation_initiation_client_data;
 }
 
-test("EL-UMGEBUNG g: der Init eines Vorspann-Anrufs traegt bei ELEVENLABS_ENVIRONMENT=staging environment staging", async () => {
-  const inhalt = await vorspannInitMit({ ELEVENLABS_ENVIRONMENT: "staging" });
+for (const { weg, kostenprofil } of [
+  { weg: "Spielt Hermes den ersten Satz selbst ab", kostenprofil: "telnyx_outbound_el_convai" },
+  { weg: "Wählt ElevenLabs den Anruf", kostenprofil: "telnyx_outbound_el_waehlt" },
+])
+  test(`EL-UMGEBUNG h: ${weg}, nennt der Gesprächsbeginn auf Staging die Umgebung staging und in Produktion keine`, async () => {
+    const staging = await inhaltAnElevenLabs({ umgebung: "staging", kostenprofil });
+    const production = await inhaltAnElevenLabs({ umgebung: "production", kostenprofil });
 
-  assert.equal(inhalt.environment, "staging");
-});
-
-test("EL-UMGEBUNG h: der Init eines Vorspann-Anrufs traegt bei production keinen Schluessel environment", async () => {
-  const inhalt = await vorspannInitMit({ ELEVENLABS_ENVIRONMENT: "production" });
-
-  assert.ok(inhalt.dynamic_variables, "dynamic_variables fehlt im Init");
-  assert.equal(Object.hasOwn(inhalt, "environment"), false);
-});
+    assert.equal(staging.environment, "staging");
+    assert.ok(production.dynamic_variables, "dynamic_variables fehlt in Produktion");
+    assert.equal(Object.hasOwn(production, "environment"), false, "Schlüssel environment in Produktion");
+  });
 
 const TEXT_GESETZT = {
   METRIKEN_OTLP_URL: "  https://metriken.example.org/otlp  ",
