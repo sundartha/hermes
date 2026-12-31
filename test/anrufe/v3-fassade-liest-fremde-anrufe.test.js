@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { makePgStore, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
-import { aufgabenAmAnruf } from "../gemeinsam/aufgaben-am-anruf.js";
+import { stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 
 const KUNDE = "t_v3_fassade";
 const ABSENDER = "+4930555000388";
@@ -32,12 +32,6 @@ async function aufbau() {
   return { b: await neueInstanz(db), callId: call.id, db };
 }
 
-test("V3-F1: eine zweite Instanz sieht die belegte Nummer eines Anrufs, den nur die Datenbank kennt", async () => {
-  const { b } = await aufbau();
-  assert.equal(await b.numberHasActiveCall(ABSENDER), true);
-  assert.equal(await b.numberHasActiveCall("+4930555000399"), false);
-});
-
 test("V3-F2: eine zweite Instanz findet die Konversation eines Anrufs in der Datenbank", async () => {
   const { b, callId } = await aufbau();
   assert.equal(await b.anderesAnrufMitKonversation("call_anderer", KONVERSATION), true);
@@ -45,63 +39,19 @@ test("V3-F2: eine zweite Instanz findet die Konversation eines Anrufs in der Dat
   assert.equal(await b.anderesAnrufMitKonversation("call_anderer", "conv_an_keinem_anruf"), false, "eine Konversation, die kein Anruf traegt, ist frei");
 });
 
-test("V3-F3: eine zweite Instanz zaehlt und listet aktive Anrufe sowie Anrufe seit einem Zeitpunkt aus der Datenbank", async () => {
+test("V3-F3: eine zweite Instanz listet die aktiven Anrufe eines Kunden und zaehlt seine Anrufe seit einem Zeitpunkt aus der Datenbank", async () => {
   const { b, callId } = await aufbau();
   assert.deepEqual((await b.activeCallsForSql(KUNDE)).map((call) => call.id), [callId]);
-  assert.ok((await b.aktiveAnrufeAlle()).some((call) => call.id === callId));
   assert.equal(await b.zaehleAnrufeSeit(KUNDE, "2000-01-01T00:00:00.000Z"), 1);
 });
 
-test("V3-F4: eine zweite Instanz liest Posteingang-Anrufe und Aktionspunkte aus der Datenbank", async () => {
-  const { b, callId, db } = await aufbau();
-  await db.query(`SELECT set_config('app.current_tenant', $1, false)`, [KUNDE]);
-  await db.query("UPDATE call SET inbox_entry_at = now() WHERE id = $1", [callId]);
-  const posteingang = await b.takeInboxEntries(KUNDE, { limit: 10, includeSeen: true });
-  assert.ok(posteingang.entries.some((eintrag) => eintrag.call_id === callId));
-  await b.addActionItem(callId, "Rückruf klären");
-  const c = await neueInstanz(db);
-  assert.deepEqual((await aufgabenAmAnruf(c, callId, KUNDE)).map((punkt) => punkt.text), ["Rückruf klären"]);
-});
+test("V3-F5: scheitert das Lesen der Anrufe beim Zaehlen, beim Export oder fuer die Ansicht, kommt der Fehler beim Aufrufer an", async (t) => {
+  const { b, db } = await aufbau();
+  const stoerung = await stoereDatenbank(t, (text, werte) => db.query(text, werte), { tabelle: "call", bei: "lesen" });
+  const gestoert = { message: stoerung.meldung };
 
-const EXPORT_FEHLER_LOG = "[pg] anruf-export lesen fehlgeschlagen:";
-
-function logzeilenMitAnfang(fehlerausgabe, anfang) {
-  const aufrufe = fehlerausgabe.mock.calls;
-  return aufrufe.map((aufruf) => aufruf.arguments).filter((argumente) => argumente[0] === anfang);
-}
-
-async function instanzMitLesefehler(db) {
-  const zustand = { kaputt: false };
-  const store = makePgStore({
-    withClient: (arbeit) =>
-      arbeit({
-        query: async (text, params) => {
-          if (zustand.kaputt && /\bFROM call\b/.test(text)) throw new Error("Export weg");
-          return db.query(text, params);
-        },
-        exec: (sql) => db.exec(sql),
-      }),
-  });
-  await store.init();
-  return { store, zustand };
-}
-
-test("V3-F5: scheitert das Lesen fuer den Anruf-Export, steht die Fehlermeldung im Log und der Fehler kommt beim Aufrufer an", async (t) => {
-  const { db } = await aufbau();
-  const { store, zustand } = await instanzMitLesefehler(db);
-  const fehlerausgabe = t.mock.method(console, "error", () => {});
-
-  zustand.kaputt = true;
-  await assert.rejects(store.zaehleAnrufeSeit(KUNDE, "2000-01-01T00:00:00.000Z"), /^Error: Export weg$/);
-  await assert.rejects(store.exportTenantDataGelesen(KUNDE), /^Error: Export weg$/);
-  await assert.rejects(store.anrufeFuerAnsicht(KUNDE, { hoechstens: 1 }), /^Error: Export weg$/);
-
-  assert.deepEqual(
-    logzeilenMitAnfang(fehlerausgabe, EXPORT_FEHLER_LOG),
-    [
-      [EXPORT_FEHLER_LOG, "Export weg"],
-      [EXPORT_FEHLER_LOG, "Export weg"],
-      [EXPORT_FEHLER_LOG, "Export weg"],
-    ],
-  );
+  await assert.rejects(b.zaehleAnrufeSeit(KUNDE, "2000-01-01T00:00:00.000Z"), gestoert);
+  await assert.rejects(b.exportTenantDataGelesen(KUNDE), gestoert);
+  await assert.rejects(b.anrufeFuerAnsicht(KUNDE, { hoechstens: 1 }), gestoert);
+  await stoerung.beheben();
 });

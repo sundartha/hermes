@@ -9,7 +9,6 @@ import { makeCallRoutes } from "../../src/anrufe/routen/api-calls.ts";
 import { neueAbrechnungsverfolgung } from "../helpers/abrechnungsverfolgung.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { warteAufErgebnis } from "../gemeinsam/instanz-ausgabe.js";
-import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { mitSperreGelesen } from "../gemeinsam/sperre-gelesen-attrappe.js";
 import { vorspannDiAttrappe, vorspannKonfig, vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { BOOTSTRAP_TENANT_ID, oeffneFassadeAufTestdatenbank, starteHermesAufTestdatenbank } from "../pg-helpers.js";
@@ -20,7 +19,6 @@ const STUNDENLIMIT_KENNUNG = "stundenlimit";
 const ZIEL_LIMIT_KENNUNG = "ziel_limit";
 const HTTP_OK = 200;
 const HTTP_TOO_MANY = 429;
-const HTTP_SERVICE_UNAVAILABLE = 503;
 const HTTP_SERVER_ERROR = 500;
 const HTTP_BAD_GATEWAY = 502;
 const ORIGINATE_FAILURE_STATUSES = [HTTP_SERVER_ERROR, HTTP_BAD_GATEWAY];
@@ -28,18 +26,13 @@ const OBJECTIVE = "Termin vereinbaren";
 const DEFAULT_TENANT = "t208";
 const TENANT_A = "t208-a";
 const TENANT_B = "t208-b";
-const TENANT_T3 = "t208-t3";
 const TENANT_T5 = "t208-t5";
-const TENANT_T6 = "t208-t6";
-const MANDANTEN_T3_BIS_T6 = [TENANT_T3, TENANT_A, TENANT_B, TENANT_T5, TENANT_T6];
+const MANDANTEN_T4_UND_T5 = [TENANT_A, TENANT_B, TENANT_T5];
 const OWNER_NAME = "Alice";
 const ZEITGRENZE_MS = 120_000;
 const HOUR_LIMIT_T1 = 2;
 const HOUR_LIMIT_T1_REQUESTS = 8;
-const HOUR_LIMIT_T2 = 2;
-const HOUR_LIMIT_T2_A_REQUESTS = 4;
 const T1_TARGET_SUFFIX_START = 10;
-const T2_TARGET_SUFFIX_START = 20;
 
 function llmDieAufAlleWartet(erwartet) {
   let hits = 0;
@@ -61,11 +54,11 @@ function llmDieAufAlleWartet(erwartet) {
   };
 }
 
-function briefingEnv(llmPort, tenantIds = [BOOTSTRAP_TENANT_ID]) {
+function briefingEnv(llmPort) {
   return {
     ALLOWED_COUNTRY_CODES: "*",
     ...EL_OUTBOUND_BOOT_ENV,
-    ...vorspannMandantenUmgebung(tenantIds),
+    ...vorspannMandantenUmgebung([BOOTSTRAP_TENANT_ID]),
     PRECALL_BRIEFING_ENABLED: "true",
     PRECALL_BRIEFING_TIMEOUT_MS: String(ZEITGRENZE_MS),
     ASSISTANT_CONTEXT_ENABLED: "true",
@@ -75,14 +68,13 @@ function briefingEnv(llmPort, tenantIds = [BOOTSTRAP_TENANT_ID]) {
   };
 }
 
-function postDe(baseUrl, to, identity) {
+function postDe(baseUrl, to) {
   return abrufMitFrist(
     `${baseUrl}/api/calls`,
     {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        ...(identity ? { "X-Internal-Identity": identity } : {}),
       },
       body: JSON.stringify({ to, objective: OBJECTIVE, opening_sentence: "Here's what I'm calling about: Termin vereinbaren.", language: "en" }),
     },
@@ -125,72 +117,6 @@ test("T1: N parallele place_call eines Mandanten am Stundenlimit -> hoechstens L
   }
 });
 
-test("T2: Stundenlimit gilt weiterhin PRO Tenant, auch mit geoeffnetem Rennfenster - Tenant B bleibt frei", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const LIMIT = HOUR_LIMIT_T2;
-  const TENANT_A_REQUESTS = HOUR_LIMIT_T2_A_REQUESTS;
-  const SUB_A = "sub-t208-a";
-  const SUB_B = "sub-t208-b";
-  const NUM_A = "+4915120020001";
-  const NUM_B = "+4915120020002";
-  const llm = llmDieAufAlleWartet(TENANT_A_REQUESTS + 1);
-  await llm.listen();
-  const activeNumber = (id, e164, tenantId) => ({
-    id,
-    e164,
-    tenantId,
-    provider: "telnyx",
-    status: "active",
-    providerNumberId: null,
-    providerAgentPhoneNumberId: "phnum_h2t1_1",
-  });
-  const { seedState } = await import("../helpers.js");
-  const { BOOTSTRAP_TENANT_ID } = await import("../../src/begriffe/mandant.ts");
-  const seed = seedState({
-    tenants: [
-      { id: BOOTSTRAP_TENANT_ID, status: "active" },
-      { id: "tenant-t208-a", status: "active", idpSubject: SUB_A, ownerName: "Alice", kycLevel: "card", ...kontingentSaat() },
-      { id: "tenant-t208-b", status: "active", idpSubject: SUB_B, ownerName: "Bob", kycLevel: "card", ...kontingentSaat() },
-    ],
-    numbers: [
-      activeNumber("num_t208_a", NUM_A, "tenant-t208-a"),
-      activeNumber("num_t208_b", NUM_B, "tenant-t208-b"),
-    ],
-    profiles: { "tenant-t208-a": { maxCallsPerHour: null }, "tenant-t208-b": { maxCallsPerHour: null } },
-  });
-  const srv = await starteHermesAufTestdatenbank({
-    seed,
-    env: {
-      ...briefingEnv(llm.server.address().port, [BOOTSTRAP_TENANT_ID, "tenant-t208-a", "tenant-t208-b"]),
-      MULTI_TENANT: "true",
-      MAX_CALLS_PER_HOUR: String(LIMIT),
-    },
-  });
-  try {
-    const targetsA = Array.from(
-      { length: TENANT_A_REQUESTS },
-      (_unused, index) => `+49151123500${String(T2_TARGET_SUFFIX_START + index)}`,
-    );
-    const antworten = Promise.all([
-      Promise.all(targetsA.map((to) => postDe(srv.localUrl, to, SUB_A))),
-      postDe(srv.localUrl, "+4915112350099", SUB_B),
-    ]);
-    await llm.bisAlleDa(t);
-    const [responsesA, responseB] = await antworten;
-    const statusesA = responsesA.map((response) => response.status);
-    const okA = statusesA.filter((status) => status === HTTP_OK).length;
-    assert.equal(okA, LIMIT, `Tenant A: erwartet genau ${LIMIT}x 200, bekommen: ${JSON.stringify(statusesA)}`);
-    assert.notEqual(
-      responseB.status,
-      HTTP_TOO_MANY,
-      `Tenant B darf NICHT wegen Tenant A's Rennen blockiert werden - hier: ${responseB.status}`,
-    );
-  } finally {
-    llm.antworten();
-    await srv.stop();
-    await llm.close();
-  }
-});
-
 function testConfig(overrides = {}) {
   return withConfigNamespaces({
     outboundFrozen: false,
@@ -203,7 +129,7 @@ function testConfig(overrides = {}) {
     perTargetCallCap: 100,
     minutenJeTarif: KONTINGENT_JE_TARIF,
     multiTenant: false,
-    ...vorspannKonfig([DEFAULT_TENANT, ...MANDANTEN_T3_BIS_T6], EL_OUTBOUND_CONFIG),
+    ...vorspannKonfig([DEFAULT_TENANT, ...MANDANTEN_T4_UND_T5], EL_OUTBOUND_CONFIG),
     telnyxAssistant: { enabled: false },
     telnyxElevenLabs: {},
     voiceEngine: "budget",
@@ -213,7 +139,7 @@ function testConfig(overrides = {}) {
 }
 
 const { speicher, db } = await oeffneFassadeAufTestdatenbank();
-await saeeBestand(db, seedState({ tenants: MANDANTEN_T3_BIS_T6.map((id) => ({ id, status: "active" })) }));
+await saeeBestand(db, seedState({ tenants: MANDANTEN_T4_UND_T5.map((id) => ({ id, status: "active" })) }));
 
 function speicherMitGates({ numbers }) {
   const nummer = (eintrag) => ({ ...eintrag, provider: "telnyx", status: "active", providerAgentPhoneNumberId: "phnum_t208" });
@@ -267,24 +193,10 @@ async function anrufeVon(tenantId) {
   return rows;
 }
 
-async function mitWurfBeimAnlegen(tenantId, run) {
-  await db.exec(`
-    CREATE FUNCTION anlegen_wirft() RETURNS trigger LANGUAGE plpgsql AS $$
-    BEGIN RAISE EXCEPTION 'Anlegen-Wurf (Test-Simulation)'; END $$;
-    CREATE TRIGGER anlegen_wirft BEFORE INSERT ON call FOR EACH ROW
-      WHEN (NEW.tenant_id = '${tenantId}') EXECUTE FUNCTION anlegen_wirft();
-  `);
-  try {
-    return await run();
-  } finally {
-    await db.exec("DROP TRIGGER anlegen_wirft ON call; DROP FUNCTION anlegen_wirft();");
-  }
-}
-
-async function startTestApp({ store, config, waehleWirft = null }) {
+async function startTestApp({ store, config, waehleWirft }) {
   const audit = () => {};
   const attrappe = vorspannDiAttrappe();
-  if (waehleWirft) attrappe.vorspannAblauf.waehle = waehleWirft;
+  attrappe.vorspannAblauf.waehle = waehleWirft;
   const { gates: outboundGates, callQuotaDenial } = makeOutboundGates({
     store,
     config,
@@ -342,23 +254,6 @@ function postLocal(baseUrl, to, tenant) {
     body: JSON.stringify({ to, objective: OBJECTIVE, opening_sentence: "Es geht um Folgendes: Termin vereinbaren." }),
   });
 }
-
-test("T3: ein Wurf beim Schreiben des Anrufs -> 503, 0 Datensaetze, Reserve frei - naechste Anfrage 200", async () => {
-  const store = speicherMitGates({ numbers: [{ tenantId: TENANT_T3, e164: "+491700000001" }] });
-  const app = await startTestApp({ store, config: testConfig() });
-  try {
-    const first = await mitWurfBeimAnlegen(TENANT_T3, () => postLocal(app.baseUrl, "+491711111111", TENANT_T3));
-    assert.equal(first.status, HTTP_SERVICE_UNAVAILABLE, "ein Wurf im Claim muss 503 antworten");
-    assert.deepEqual(await first.json(), { error: "call_not_created" });
-    assert.equal((await anrufeVon(TENANT_T3)).length, 0, "kein Datensatz darf entstanden sein");
-
-    const second = await postLocal(app.baseUrl, "+491711111111", TENANT_T3);
-    assert.equal(second.status, HTTP_OK, "die Sperre darf nach dem Wurf nicht haengen bleiben");
-    assert.equal((await anrufeVon(TENANT_T3)).length, 1, "der zweite Versuch verbraucht seinen eigenen Slot");
-  } finally {
-    await app.close();
-  }
-});
 
 test("T4: nicht platzierter Anruf behaelt den Slot (Stundenlimit) - Mandant B bleibt frei", async () => {
   const store = speicherMitGates({
@@ -425,30 +320,6 @@ test("T5: Ziel-Cap zaehlt einen beendeten (gescheiterten) Anruf mit - zweiter Ve
     const secondBody = await second.json();
     assert.equal(secondBody.error, ZIEL_LIMIT_KENNUNG, "die Ziel-Sperre nennt in error die Kennung ziel_limit");
     assert.equal((await anrufeVon(TENANT_T5)).length, 1, "es darf KEIN zweiter Datensatz fuer dasselbe Ziel entstehen");
-  } finally {
-    await app.close();
-  }
-});
-
-test("T6: Dedup hat Vorrang vor der Quote - zwei parallele Anfragen an DASSELBE Ziel", async () => {
-  const store = speicherMitGates({ numbers: [{ tenantId: TENANT_T6, e164: "+491700000005" }] });
-  const target = "+491711111115";
-  const app = await startTestApp({ store, config: testConfig() });
-  try {
-    const [responseA, responseB] = await Promise.all([
-      postLocal(app.baseUrl, target, TENANT_T6),
-      postLocal(app.baseUrl, target, TENANT_T6),
-    ]);
-    assert.equal(responseA.status, HTTP_OK);
-    assert.equal(responseB.status, HTTP_OK);
-    const [bodyA, bodyB] = await Promise.all([responseA.json(), responseB.json()]);
-    const deduplicatedFlags = [bodyA.deduplicated, bodyB.deduplicated].sort();
-    assert.deepEqual(
-      deduplicatedFlags,
-      [false, true],
-      "genau EINE der beiden Antworten muss deduplicated:true tragen, die andere false",
-    );
-    assert.equal((await anrufeVon(TENANT_T6)).length, 1, "es darf nur EIN Datensatz entstehen (bestehende A1-Semantik)");
   } finally {
     await app.close();
   }

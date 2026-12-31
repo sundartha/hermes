@@ -1,8 +1,11 @@
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
-import { makeTelnyxSigner, seedState } from "../helpers.js";
+import { uhrStellen } from "../helpers/test-uhr.js";
+import { makeTelnyxSigner, nowSeconds, seedState } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { vorspannUmgebung } from "./el-bein-attrappe.js";
 import { starteAnrufstartAttrappe } from "./elevenlabs-anrufstart-attrappe.js";
+
+const MS_JE_S = 1_000;
 
 export const PRIVATE_NUMMER = "+4915112997422";
 export const WERKZEUG_GEHEIMNIS = "werkzeug-geheimnis-9974";
@@ -10,6 +13,8 @@ export const NEUER_WEG = { OUTBOUND_WEG: "elevenlabs", TELNYX_SIP_TRUNK_CONNECTI
 
 export const EIGENE_NUMMER = "+4915112997400";
 export const EIGENE_KENNUNG = "phnum_eigen_9974";
+
+export const JE_AUFTRAG_EINE_EIGENE = null;
 
 export const ALLE_PLAETZE_BELEGEN_SQL = `INSERT INTO leitungsplatz (call_id, anbieter, tenant_id, ablauf_um)
   SELECT 'voll_' || nr, 'elevenlabs', 't_voll_' || nr, 'infinity' FROM generate_series(1, 4) AS nr`;
@@ -23,11 +28,24 @@ export const AUFTRAG_SCHON_ERTEILT_SQL = [
      RETURN NULL; END $f$`,
   "CREATE TRIGGER start_schon_versucht AFTER INSERT ON call FOR EACH ROW EXECUTE FUNCTION start_schon_versucht()",
 ];
+export const AUFTRAG_WIEDER_OFFEN_SQL = ["DROP TRIGGER IF EXISTS start_schon_versucht ON call", "DROP TRIGGER IF EXISTS weg_schon_gewaehlt ON call"];
+
+let bisherigeZiele = 0;
+export const neuesZiel = () => `+49151129975${String((bisherigeZiele += 1)).padStart(2, "0")}`;
+
+export const alleLeitungenFrei = (srv) => srv.sql("DELETE FROM leitungsplatz");
+
+export async function neuerAnfang(srv) {
+  await alleLeitungenFrei(srv);
+  const jetztMs = nowSeconds() * MS_JE_S;
+  await uhrStellen(srv, new Date(jetztMs).toISOString());
+  return { jetztMs };
+}
 
 const OHNE_KUNDEN = { saat: { tenants: [], numbers: [], profiles: {} } };
 
-export async function starteHermes(t, { env, calls = [], startantwort, gespraeche, fertigeGespraeche, gespraechsantwort, nummernantworten, auflegeantworten, agent, kunden = OHNE_KUNDEN }) {
-  const anbieter = await starteAnrufstartAttrappe({ t, gespraechskennung: "conv_1", startantwort, gespraeche, fertigeGespraeche, gespraechsantwort, nummernantworten, auflegeantworten, agent });
+export async function starteHermes(t, { env, calls = [], gespraechskennung = "conv_1", startantwort, gespraeche, fertigeGespraeche, gespraechsantwort, nummernantworten, auflegeantworten, agent, kunden = OHNE_KUNDEN }) {
+  const anbieter = await starteAnrufstartAttrappe({ t, gespraechskennung, startantwort, gespraeche, fertigeGespraeche, gespraechsantwort, nummernantworten, auflegeantworten, agent });
   t.after(() => anbieter.schliessen());
   const signer = makeTelnyxSigner();
   const srv = await starteHermesAufTestdatenbank({
