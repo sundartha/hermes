@@ -1,6 +1,6 @@
 import { ApiError, HTTP_FORBIDDEN, HTTP_UNAUTHORIZED, confirmCheckoutReady, startCheckoutSession } from "../../lib/api.js";
 import { applyStaticTranslations, fuelleText, t } from "../../lib/i18n.js";
-import { ladeStripe, stripeAussehen } from "../../lib/stripe-laden.js";
+import { NAME_AUF_DER_KARTE, ladeStripe, stripeAussehen } from "../../lib/stripe-laden.js";
 import { landNamen, ordnungszahl, talkTimeSentence } from "../../lib/subscribe.js";
 import { zeigeApplePay } from "./apple-pay.js";
 import { meldeFokusWieEinEigenesFeld } from "./benutzung.js";
@@ -178,7 +178,7 @@ async function zeigeBestellung(plan, sitzung, ansicht) {
   ansicht.zeige("bestellung");
   zahlungsfeld = checkout.createPaymentElement({
     wallets: { applePay: "never", googlePay: "never", link: "never" },
-    fields: { card: { billingDetails: { name: "always" } } },
+    fields: NAME_AUF_DER_KARTE,
   });
   zahlungsfeld.on("loaderror", ({ error }) => {
     console.error("[bezahlen]", error);

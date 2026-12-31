@@ -1,5 +1,5 @@
 import { HTTP_UNAUTHORIZED, confirmPaymentMethod, startPaymentMethodSetup } from "../../../lib/api.js";
-import { ladeStripe, stripeAussehen } from "../../../lib/stripe-laden.js";
+import { NAME_AUF_DER_KARTE, ladeStripe, stripeAussehen } from "../../../lib/stripe-laden.js";
 import { beiRueckkehrAusZwischenspeicher } from "../../zurueck-taste.js";
 import { bankGibtFrei } from "./bankfreigabe.js";
 import { ANGEKUENDIGT, adresseOhneRueckkehr, merkeEinrichtung } from "../../bezahlen/einrichtung.js";
@@ -103,7 +103,7 @@ async function ladeFeld(versuch) {
   if (versuch !== versuchOffen) return;
   const stripe = Stripe(gezeigterStand().publishableKey);
   const elements = stripe.elements({ clientSecret, ...stripeAussehen() });
-  const zahlungsfeld = elements.create("payment", { wallets: { link: "never" } });
+  const zahlungsfeld = elements.create("payment", { wallets: { link: "never" }, fields: NAME_AUF_DER_KARTE });
   feld = { stripe, elements, zahlungsfeld };
   zahlungsfeld.on("loaderror", ({ error }) => gibFeldAuf(versuch, error));
   zahlungsfeld.mount(element("mittelfeld"));
