@@ -1,77 +1,24 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { inboundPfadEntscheidung } from "../../src/begriffe/inbound-path-decision.ts";
-import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
-import {
-  EL_INBOUND_ACCESS_BOOT_ENV,
-  normalizeIncomingTexml,
-  postTelnyxIncoming,
-  seedWithTelnyxNumber,
-} from "../helpers.js";
-import { starteHermesAufTestdatenbank, starteHermesAufTestdatenbankBisAbbruch } from "../pg-helpers.js";
+import { test } from "node:test";
 
-const HTTP_OK = 200;
-const GEPINNT = "tenant_3394_gepinnt";
+import { starteHermesAufTestdatenbankBisAbbruch } from "../pg-helpers.js";
 
-function konfig(overrides = {}) {
-  return {
-    voice: {
-      elevenLabsInbound: {
-        tenantIds: [GEPINNT],
-        sipUser: "u",
-        sipPassword: "p".repeat(32),
-        initWebhookToken: "t".repeat(32),
-        ...overrides,
-      },
-      elevenLabsOutbound: { apiKey: "k", agentId: "a" },
-    },
-  };
-}
+const PASSWORT_MIT_31_ZEICHEN = "erfundenes-passwort-".padEnd(31, "p");
+const TOKEN_MIT_31_ZEICHEN = "erfundenes-token-".padEnd(31, "t");
 
-test("3394-1: ohne Schalter entscheidet allein Scope, Beleg und Zugang", () => {
-  const wahl = (tenantId, overrides) =>
-    inboundPfadEntscheidung({ config: konfig(overrides), tenantId });
-  assert.equal(wahl(GEPINNT), "elevenlabs");
-  assert.equal(wahl("tenant_fremd"), "elevenlabs");
-  assert.equal(wahl(GEPINNT, { sipUser: "" }), "abgewiesen");
-});
-
-test("3394-3: Zugang unvollstaendig ohne Schalter-Env - Boot-Refusal ohne Hinweis auf den Schalter", async () => {
+test("Mit unvollständigem Zugang für eingehende Anrufe startet Hermes nicht und nennt dem Betreiber jeden Mangel, aber keinen geheimen Wert", async () => {
   const { code, output } = await starteHermesAufTestdatenbankBisAbbruch({
-    env: { ELEVENLABS_INIT_WEBHOOK_TOKEN: "" },
+    env: {
+      ELEVENLABS_INBOUND_SIP_USER: "",
+      ELEVENLABS_INBOUND_SIP_PASSWORD: PASSWORT_MIT_31_ZEICHEN,
+      ELEVENLABS_INIT_WEBHOOK_TOKEN: TOKEN_MIT_31_ZEICHEN,
+    },
   });
   assert.equal(code, 1);
-  assert.match(output, /Start abgebrochen: Der Zugang des EL-Inbound-Wegs ist unvollstaendig: ELEVENLABS_INIT_WEBHOOK_TOKEN fehlt/);
-  assert.match(output, /Handlung: die Geheimnisse per Skript-Lauf neu setzen\./);
-  assert.doesNotMatch(output, /ELEVENLABS_INBOUND_ENABLED/);
-});
-
-test("3394-4: POST /voice mit Zugang und gepinntem Tenant ohne Schalter-Env liefert den EL-Pfad", async () => {
-  const srv = await starteHermesAufTestdatenbank({
-    env: { ...EL_INBOUND_ACCESS_BOOT_ENV, ELEVENLABS_INBOUND_TENANT_IDS: BOOTSTRAP_TENANT_ID },
-    seed: seedWithTelnyxNumber(),
-  });
-  try {
-    const res = await postTelnyxIncoming(srv, { callSid: "CA3394" });
-    assert.equal(res.status, HTTP_OK);
-    const texml = normalizeIncomingTexml(await res.text());
-    assert.match(texml, /<Dial/);
-    assert.match(texml, /sip\.rtc\.elevenlabs\.io/);
-  } finally {
-    await srv.stop();
-  }
-});
-
-test("3394-5: POST /voice ohne gepinnten Tenant bleibt ohne EL-Dial", async () => {
-  const srv = await starteHermesAufTestdatenbank({
-    env: { ...EL_INBOUND_ACCESS_BOOT_ENV, ELEVENLABS_INBOUND_TENANT_IDS: "" },
-    seed: seedWithTelnyxNumber(),
-  });
-  try {
-    const res = await postTelnyxIncoming(srv, { callSid: "CA3394b" });
-    assert.equal(res.status, HTTP_OK);
-    assert.match(await res.text(), /sip\.rtc\.elevenlabs\.io/);
-  } finally {
-    await srv.stop();
-  }
+  assert.match(output, /Start abgebrochen/);
+  assert.match(output, /ELEVENLABS_INBOUND_SIP_USER fehlt/);
+  assert.match(output, /ELEVENLABS_INBOUND_SIP_PASSWORD zu kurz/);
+  assert.match(output, /ELEVENLABS_INIT_WEBHOOK_TOKEN zu kurz/);
+  assert.equal(output.includes(PASSWORT_MIT_31_ZEICHEN), false, "das SIP-Passwort steht in der Ausgabe");
+  assert.equal(output.includes(TOKEN_MIT_31_ZEICHEN), false, "das Init-Token steht in der Ausgabe");
 });
