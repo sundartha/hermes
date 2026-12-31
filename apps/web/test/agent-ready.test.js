@@ -301,6 +301,12 @@ test("Startseite: Suchmaschinen finden Firma und Produkt mit den Preisen aus dem
   );
 });
 
+test("Startseite: Suchmaschinen erfahren, welche LinkedIn-Seite zur Firma gehört", () => {
+  const block = parseHtml(readDist(HOME)).querySelector('script[type="application/ld+json"]');
+  const company = JSON.parse(block.textContent)["@graph"].find((node) => node["@type"] === "Organization");
+  assert.deepEqual(company.sameAs, ["https://www.linkedin.com/company/sundartha/"]);
+});
+
 test("Startseite: Suchmaschinen lesen bei jedem Angebot, wie viel mehr Gesprächszeit es als Starter hat", () => {
   const block = parseHtml(readDist(HOME)).querySelector('script[type="application/ld+json"]');
   const product = JSON.parse(block.textContent)["@graph"].find((node) => node["@type"] === "SoftwareApplication");

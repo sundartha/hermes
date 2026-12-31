@@ -556,12 +556,33 @@
     min-height: 2.25rem;
   }
 
+  /* Zu dritt in einer Reihe sind die Zettel schmal: Etwas weniger Rand, dann bleibt „Wenn du nicht rangehst“ in einer Zeile, und die drei Angaben stehen auf einer Höhe. */
+  #kb-assistent ~ .kb-posten:is(:has(#kb-handy-wert), :has(#kb-abo-wert)):not(:has(~ #kb-umleitung-zeile[hidden])),
+  #kb-assistent ~ #kb-umleitung-zeile {
+    padding-inline: 1rem;
+  }
+
+  #kb-assistent ~ #kb-umleitung-zeile > h2 {
+    margin-right: -0.5rem;
+  }
+
   /* Kommen Zettel dazu, stehen sie zu zweit in der nächsten Reihe, einer allein nimmt sie ganz ein. */
   #kb-umleitung-zeile ~ .kb-posten {
     grid-column: span 3;
   }
 
   #kb-umleitung-zeile ~ .kb-posten:nth-child(1 of #kb-umleitung-zeile ~ .kb-posten:not([hidden])):nth-last-child(1 of .kb-posten:not([hidden])) {
+    grid-column: 1 / -1;
+  }
+}
+
+/* Hier ist zu dritt kein Platz für die längste Überschrift: Handy und Abo teilen sich eine Reihe, die Umleitung steht darunter. */
+@media (min-width: 640px) and (max-width: 759.98px) {
+  #kb-assistent ~ .kb-posten:is(:has(#kb-handy-wert), :has(#kb-abo-wert)) {
+    grid-column: span 3;
+  }
+
+  #kb-assistent ~ #kb-umleitung-zeile {
     grid-column: 1 / -1;
   }
 }

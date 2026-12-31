@@ -308,8 +308,8 @@
   .kb-innen {
     --bueste: 8rem;
     column-gap: 2.75rem;
-    min-height: 19rem;
-    padding-top: 1.75rem;
+    min-height: 17.25rem;
+    padding-top: 1.25rem;
   }
 
   .kb-titel,

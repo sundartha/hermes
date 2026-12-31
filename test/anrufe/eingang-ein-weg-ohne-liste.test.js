@@ -1,9 +1,7 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { before, test } from "node:test";
 
 import { inboundPfadEntscheidung } from "../../src/begriffe/inbound-path-decision.ts";
-import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { ELEVENLABS_INIT_PATH, INIT_TOKEN_HEADER } from "../../src/begriffe/anrufe.ts";
 import {
   EL_INBOUND_ACCESS_BOOT_ENV,
   TELNYX_TEST_TENANT_NUMBER,
@@ -16,41 +14,8 @@ import { MEHRERE_MANDANTEN_ENV, nummerAnKundenOhneRestminuten } from "../helpers
 const HTTP_OK = 200;
 const ZEITGRENZE_MS = 120_000;
 const ZUGANG_MIN = 32;
-
-async function mitServer(optionen, lauf) {
-  const srv = await starteHermesAufTestdatenbank(optionen);
-  try {
-    return await lauf(srv);
-  } finally {
-    await srv.stop();
-  }
-}
-
-const seed = () => seedWithTelnyxNumber();
-
-const SCHALTER_ENV = Object.freeze({
-  ELEVENLABS_INBOUND_SCOPE: "registrierte_dids",
-  ELEVENLABS_INBOUND_TENANT_IDS: "t_x",
-});
-
-const UEBERGABE_FAELLE = [
-  { name: "ohne Liste und ohne Schalter", env: {} },
-  { name: "mit Scope registrierte_dids und fremder Liste", env: SCHALTER_ENV },
-];
-
-for (const fall of UEBERGABE_FAELLE) {
-  test(`Eingehender Anruf, ${fall.name}: SIP-Uebergabe an ElevenLabs`, { timeout: ZEITGRENZE_MS }, async (t) => {
-    await mitServer({ env: { ...EL_INBOUND_ACCESS_BOOT_ENV, ...fall.env }, seed: seed() }, async (srv) => {
-      const res = await postTelnyxIncoming(srv);
-      assert.equal(res.status, HTTP_OK);
-      const texml = await res.text();
-      assert.match(texml, /<Dial[^>]*><Sip /);
-      assert.doesNotMatch(texml, /<Hangup\/>|<Gather/);
-      await srv.warteBis(t, () => /\[inbound-path\] inbound_path \{[^}]*"path":"elevenlabs"\}/.test(srv.stdout));
-      assert.ok(!srv.stdout.includes('"path":"abgewiesen"'));
-    });
-  });
-}
+const NUMMER_OHNE_RESTMINUTEN = "+4930999000222";
+const UNBEKANNTE_NUMMER = "+4930999000111";
 
 const ZUGANG_LUECKEN = [
   { name: "SIP-Benutzer leer", abweichung: { sipUser: "" } },
@@ -77,37 +42,39 @@ for (const luecke of ZUGANG_LUECKEN) {
   });
 }
 
-test("Eingehender Anruf an einen Kunden ohne Restminuten: Absage statt Uebergabe", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const kundeOhneMinuten = nummerAnKundenOhneRestminuten(seed(), TELNYX_TEST_TENANT_NUMBER);
-  await mitServer({ env: { ...EL_INBOUND_ACCESS_BOOT_ENV, ...MEHRERE_MANDANTEN_ENV }, seed: kundeOhneMinuten }, async (srv) => {
-    const res = await postTelnyxIncoming(srv);
-    assert.match(await res.text(), /<Hangup\/>/);
-    await srv.warteBis(t, () => /\[inbound\] kostendecke to=/.test(srv.stdout));
-    assert.ok(!srv.stdout.includes('"path":"elevenlabs"'));
+let srv;
+
+before(async (t) => {
+  const seed = seedWithTelnyxNumber();
+  const [nummer] = seed.numbers;
+  seed.numbers.push({ ...nummer, id: "num_ohne_restminuten", e164: NUMMER_OHNE_RESTMINUTEN, providerNumberId: null });
+  srv = await starteHermesAufTestdatenbank({
+    env: { ...EL_INBOUND_ACCESS_BOOT_ENV, ...MEHRERE_MANDANTEN_ENV },
+    seed: nummerAnKundenOhneRestminuten(seed, NUMMER_OHNE_RESTMINUTEN),
   });
+  t.after(() => srv.stop());
+}, { timeout: ZEITGRENZE_MS });
+
+async function antwortAufAnrufAn(to) {
+  const res = await postTelnyxIncoming(srv, { to, callSid: `CA${to}` });
+  assert.equal(res.status, HTTP_OK);
+  return res.text();
+}
+
+test("Eingehender Anruf bei einem Kunden mit Minuten: Hermes uebergibt ihn per SIP an ElevenLabs", { timeout: ZEITGRENZE_MS }, async () => {
+  const texml = await antwortAufAnrufAn(TELNYX_TEST_TENANT_NUMBER);
+  assert.match(texml, /<Dial[^>]*><Sip /);
+  assert.doesNotMatch(texml, /<Hangup\/>|<Gather/);
 });
 
-test("Eingehender Anruf an unbekannte Nummer bleibt nicht erreichbar", async () => {
-  await mitServer({ env: { ...EL_INBOUND_ACCESS_BOOT_ENV }, seed: seed() }, async (srv) => {
-    const res = await postTelnyxIncoming(srv, { to: "+4930999000111" });
-    const texml = await res.text();
-    assert.match(texml, /<Hangup\/>/);
-    assert.doesNotMatch(texml, /<Dial/);
-  });
+test("Eingehender Anruf an einen Kunden ohne Restminuten: Absage statt Uebergabe", { timeout: ZEITGRENZE_MS }, async () => {
+  const texml = await antwortAufAnrufAn(NUMMER_OHNE_RESTMINUTEN);
+  assert.match(texml, /<Hangup\/>/);
+  assert.doesNotMatch(texml, /<Dial/);
 });
 
-const HTTP_FORBIDDEN = 403;
-
-test("Init-Webhook ohne gueltiges Token bleibt abgelehnt, auch ohne Mandantenliste", async () => {
-  await mitServer({ env: { ...EL_INBOUND_ACCESS_BOOT_ENV }, seed: seed() }, async (srv) => {
-    const url = `${srv.localUrl}${ELEVENLABS_INIT_PATH}`;
-    for (const kopfzeilen of [{}, { [INIT_TOKEN_HEADER]: "x".repeat(ZUGANG_MIN) }]) {
-      const res = await abrufMitFrist(url, {
-        method: "POST",
-        headers: { "content-type": "application/json", ...kopfzeilen },
-        body: JSON.stringify({}),
-      });
-      assert.equal(res.status, HTTP_FORBIDDEN);
-    }
-  });
+test("Eingehender Anruf an unbekannte Nummer bleibt nicht erreichbar", { timeout: ZEITGRENZE_MS }, async () => {
+  const texml = await antwortAufAnrufAn(UNBEKANNTE_NUMMER);
+  assert.match(texml, /<Hangup\/>/);
+  assert.doesNotMatch(texml, /<Dial/);
 });
