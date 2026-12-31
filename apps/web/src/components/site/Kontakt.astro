@@ -1,0 +1,33 @@
+---
+// Karte „Schreib uns“, einmal je Seite (scripts/gestaltung/kontakt.js). Sie geht auf, wenn jemand einen Verweis auf unsere
+// Mailadresse anklickt: Ist im Browser kein Mailprogramm eingestellt, tut ein mailto-Verweis allein sichtbar nichts.
+// Ohne JavaScript bleiben die Verweise schlichte mailto-Verweise.
+// Der Innenabstand liegt auf .kt-innen: Ein Klick auf den <dialog> selbst ist damit ein Klick daneben.
+import Text from "../geschichte/Text.astro";
+import { CONTACT, CONTACT_WAYS } from "../../lib/kontakt.js";
+import { t } from "../../lib/i18n.js";
+import "../../styles/gestaltung/kontakt.css";
+---
+
+<dialog class="kt" aria-labelledby="kt-titel">
+  <div class="kt-innen">
+    <div class="kt-kopf">
+      <Text tag="h2" id="kt-titel" schluessel="kontakt.titel" tabindex="-1" autofocus />
+      <img src="/assets/home/gast-aphrodite.webp" width="321" height="560" alt="" loading="lazy" />
+      <button type="button" class="kt-zu" data-kontakt-zu aria-label={t("vb.schliessen", "en")} data-i18n-attr="aria-label:vb.schliessen">×</button>
+    </div>
+    <div class="borte" aria-hidden="true"></div>
+    <div class="kt-blatt">
+      <Text tag="p" schluessel="kontakt.frage" />
+      <div class="kt-wege">
+        <a href={CONTACT_WAYS.gmail} target="_blank" rel="noopener noreferrer" data-kontakt-zu>Gmail</a>
+        <a href={CONTACT_WAYS.outlook} target="_blank" rel="noopener noreferrer" data-kontakt-zu>Outlook</a>
+        <Text tag="a" href={CONTACT_WAYS.mailApp} schluessel="kontakt.mailprogramm" />
+      </div>
+      <div class="kt-adresse">
+        <b>{CONTACT}</b>
+        <Text tag="button" type="button" schluessel="kontakt.kopieren" />
+      </div>
+    </div>
+  </div>
+</dialog>

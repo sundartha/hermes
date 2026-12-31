@@ -1,0 +1,11 @@
+---
+// Eine Zeile eines Rechtstexts: fette Stellen, Mailadresse, Telefonnummern und Adressen im Netz zum Antippen, der Wortlaut bleibt.
+// Eine lange Adresse bricht nach dem Schrägstrich um, sonst rutscht am Handy das Satzzeichen dahinter allein in die nächste Zeile.
+const NACH_SCHRAEGSTRICH = /(?<=[^/]\/)(?=[^/])/;
+const { teile } = Astro.props;
+---
+
+{teile.map(({ text, bold, href }) => {
+  const inhalt = href ? <a href={href}>{text.split(NACH_SCHRAEGSTRICH).map((stueck, index) => <>{index > 0 && <wbr />}{stueck}</>)}</a> : text;
+  return bold ? <strong>{inhalt}</strong> : inhalt;
+})}

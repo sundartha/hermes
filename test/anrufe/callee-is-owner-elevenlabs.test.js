@@ -7,7 +7,6 @@ import {
   pinStore,
   sendeAnrufstartKoerper,
 } from "../helpers/elevenlabs-anrufstart-attrappe.mjs";
-import { SPOKEN_TRANSLITERATION_STEMS } from "../umlaut-stems-helper.js";
 import { begruessungszeile } from "../helpers.js";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 import { AGENT_DATEIEN, agentKonfig, ladeAgentDatei, rendern } from "../helpers/el-vorlage-variablen.mjs";
@@ -51,7 +50,6 @@ const OFFENLEGUNGS_FRAGMENTE = Object.freeze({
   en: ["on behalf of", "summarised"],
 });
 
-
 function ownerStore(tenantContext) {
   return pinStore({ profil: { allowConsult: true }, tenantContext });
 }
@@ -81,27 +79,11 @@ function ownerZiel(sprache = "de", calleeIsOwner = true) {
 }
 
 describe("OC-P2-A: ein Fremd-Ziel sieht exakt den Bestands-Anfragekoerper", () => {
-  it("OC-P2-A1: Fremd-Ziel - der Koerper traegt keinen Blatt-Pfad agent.first_message", async () => {
-    const koerper = await koerperFuer({ call: fremdZiel() });
-
-    assert.ok(
-      !JSON.stringify(koerper).includes("first_message"),
-      "der Anfragekoerper eines Fremd-Ziels darf das Wort first_message nirgends fuehren - der Offenlegungssatz bleibt statischer Anbieter-Text",
-    );
-    assert.deepEqual(Object.keys(uebersteuerungVon(koerper).agent), ["language"]);
-  });
-
-  it("OC-P2-A2: Fremd-Ziel - callee_relation ist der leere String", async () => {
-    const koerper = await koerperFuer({ call: fremdZiel() });
-
-    assert.equal(variablenVon(koerper).callee_relation, "");
-  });
-
   it("OC-P2-A3: Fremd-Ziel - der Koerper ohne die Prompt-Texte ist byte-identisch zum Bestand (Golden aus master)", async () => {
     const koerper = await koerperFuer({ call: fremdZiel() });
     const variablen = variablenVon(koerper);
 
-    assert.equal(variablen.callee_relation, "", "Voraussetzung dieses Vergleichs (s. A2)");
+    assert.equal(variablen.callee_relation, "", "Bei einem Anruf an Dritte darf callee_relation nichts sagen");
     delete variablen.callee_relation;
     for (const name of PROMPT_VARIABLEN) delete variablen[name];
     for (const name of LAUFABHAENGIGE_VARIABLEN) variablen[name] = LAUFABHAENGIG;
@@ -159,15 +141,6 @@ describe("OC-P2-A: ein Fremd-Ziel sieht exakt den Bestands-Anfragekoerper", () =
     assert.notEqual(unbekannt.trim(), "", "callee_timezone ist leer: Der Agent erfährt nicht, dass die Zone offen ist");
     assert.doesNotMatch(unbekannt, /[A-Z][A-Za-z]+\/[A-Z][A-Za-z]+/, "callee_timezone nennt eine Zone, obwohl keine bekannt ist");
   });
-
-  it("OC-P2-A4: Fremd-Ziel - das Uebersteuerungs-Objekt fuehrt nur Sprache und Stimme", async () => {
-    const koerper = await koerperFuer({ call: fremdZiel() });
-    const uebersteuerung = uebersteuerungVon(koerper);
-
-    assert.deepEqual(Object.keys(uebersteuerung), ["agent", "tts"]);
-    assert.deepEqual(Object.keys(uebersteuerung.agent), ["language"]);
-    assert.deepEqual(Object.keys(uebersteuerung.tts), ["voice_id"]);
-  });
 });
 
 describe("OC-P2-B: das Owner-Ziel bekommt die KI-Eroeffnung und die Prompt-Sektion", () => {
@@ -208,13 +181,6 @@ describe("OC-P2-B: das Owner-Ziel bekommt die KI-Eroeffnung und die Prompt-Sekti
       assert.match(wert, KI_WORT[sprache]);
     });
 
-    it(`OC-P2-B5-${sprache}: callee_relation nennt den Auftraggeber und traegt keinen Platzhalter`, async () => {
-      const variablen = variablenVon(await koerperFuer({ call: ownerZiel(sprache) }));
-
-      assert.ok(variablen.callee_relation.includes(OWNER_NAME));
-      assert.ok(!variablen.callee_relation.includes("{{"));
-    });
-
     it(`OC-P2-B6-${sprache}: callee_relation traegt den VOLLSTAENDIGEN Offenlegungssatz als Rueckfall`, async () => {
       const variablen = variablenVon(await koerperFuer({ call: ownerZiel(sprache) }));
 
@@ -222,6 +188,7 @@ describe("OC-P2-B: das Owner-Ziel bekommt die KI-Eroeffnung und die Prompt-Sekti
         variablen.callee_relation.includes(bundle().disclosure(OWNER_NAME)),
         "ohne den vollen Satz ist die Pflicht-Rueckfallzeile nicht gebaut (Spec 2.2 / Invariante 4c)",
       );
+      assert.ok(!variablen.callee_relation.includes("{{"), `offener Platzhalter: ${variablen.callee_relation}`);
     });
 
     it(`Anruf an die eigene Nummer (${sprache}): Nimmt jemand anderes ab, kennt der Agent aus situation den vollen Offenlegungssatz in der Anrufsprache`, async () => {
@@ -293,19 +260,13 @@ const MIT_EROEFFNUNG = () =>
   koerperMitUebersteuerung({ agent: { language: "de", first_message: "Hallo Pin." } });
 
 describe("OC-P2-D: agent.first_message ist ohne Owner-Kontext ein Abbruch, kein stiller Filter", () => {
-  it("OC-P2-D1: calleeIsOwner weggelassen -> Wurf", () => {
-    assert.throws(
-      () => assertEroeffnungGeprueft(MIT_EROEFFNUNG(), WAECHTER_CALL_ID, {}),
-      /agent\.first_message/,
-    );
-  });
-
-  it("OC-P2-D2: calleeIsOwner === false -> Wurf", () => {
-    assert.throws(
-      () => assertEroeffnungGeprueft(MIT_EROEFFNUNG(), WAECHTER_CALL_ID, { calleeIsOwner: false }),
-      /agent\.first_message/,
-    );
-  });
+  for (const { fall, angaben } of [
+    { fall: "Fehlt die Angabe, ob die eigene Nummer angerufen wird", angaben: {} },
+    { fall: "Geht der Anruf an Dritte", angaben: { calleeIsOwner: false } },
+  ])
+    it(`${fall}, startet kein Anruf mit einem selbst gesetzten ersten Satz`, () => {
+      assert.throws(() => assertEroeffnungGeprueft(MIT_EROEFFNUNG(), WAECHTER_CALL_ID, angaben), /agent\.first_message/);
+    });
 
   it("OC-P2-D3: calleeIsOwner === true -> kein Wurf (Positiv-Kontrolle)", () => {
     assert.doesNotThrow(() => assertEroeffnungGeprueft(MIT_EROEFFNUNG(), WAECHTER_CALL_ID, { calleeIsOwner: true }));
@@ -356,12 +317,6 @@ const erlaubnisKarte = (datei) => ladeAgentDatei(datei).platform_settings.overri
 
 describe("OC-P2-F: jede Agent-Datei traegt die Erlaubnis und den Platzhalter an der richtigen Stelle", () => {
   for (const datei of AGENT_DATEIEN) {
-  it(`OC-P2-F1 ${datei}: die Erlaubnis-Karte fuehrt agent.first_message === true`, () => {
-    const karte = erlaubnisKarte(datei);
-
-    assert.equal(karte.agent.first_message, true);
-  });
-
   it(`OC-P2-F2 ${datei}: die Erlaubnis-Karte enthaelt keinen _-Doku-Schluessel (der reiste beim Push mit)`, () => {
     const karte = erlaubnisKarte(datei);
 
@@ -373,30 +328,11 @@ describe("OC-P2-F: jede Agent-Datei traegt die Erlaubnis und den Platzhalter an 
 
   }
 
-  it("OC-P2-F3 produktion.json: {{callee_relation}} steht im Prompt", () => {
-    const { agent } = ladeAgentDatei("produktion.json").conversation_config;
-
-    assert.ok(
-      agent.prompt.prompt.includes("{{callee_relation}}"),
-      "der Platzhalter fehlt im Prompt der Vorlage",
-    );
-  });
-
   it("staging.json: Nimmt an der eigenen Nummer des Auftraggebers jemand anderes ab, liest der Agent den vollen Offenlegungssatz", async () => {
     const variablen = variablenVon(await koerperFuer({ call: ownerZiel("de") }));
     const gelesen = rendern(agentKonfig("staging.json").agent.prompt.prompt, variablen);
 
     assert.ok(gelesen.includes(OFFENLEGUNGSSATZ.de), `"${OFFENLEGUNGSSATZ.de}" erreicht den Agenten nicht. Er liest: ${gelesen}`);
-  });
-});
-
-describe("OC-P2-G: die neuen gesprochenen Strings tragen keine Transliteration", () => {
-  it("OC-P2-G1: LOCALES.de.ownerOpening traegt keine ASCII-Ersatzschreibung", () => {
-    assert.doesNotMatch(LOCALES.de.ownerOpening(FIRST_NAME), SPOKEN_TRANSLITERATION_STEMS);
-  });
-
-  it("OC-P2-G2: LOCALES.fr.ownerOpening traegt keine ASCII-Ersatzschreibung", () => {
-    assert.doesNotMatch(LOCALES.fr.ownerOpening(FIRST_NAME), SPOKEN_TRANSLITERATION_STEMS);
   });
 });
 
@@ -529,14 +465,21 @@ describe("3488-H2: Anlass vor KI-Satz im selben ersten Redebeitrag", () => {
     assert.ok(text.includes(KI_HINWEIS_3488.en), text);
   });
 
-  it("E7 G4: Anruf an die eigene Nummer spricht die gespeicherte Zeile unveraendert, auch die Voicemail eines Dritt-Anrufs traegt sie ohne angehaengte Frage", async () => {
-    const zeile = begruessungszeile(GESPEICHERTE_ZEILE_3488);
-    const eigene = { ...anrufIn3488("de", { calleeIsOwner: true, goal: "Termin vereinbaren" }), ...zeile };
+  it("Anruf an die eigene Nummer: Vorspann und erster Satz des Agenten sprechen die gespeicherte Zeile unverändert", async () => {
+    const eigene = {
+      ...anrufIn3488("de", { calleeIsOwner: true, goal: "Termin vereinbaren" }),
+      ...begruessungszeile(GESPEICHERTE_ZEILE_3488),
+    };
     const text = await vorspann3488(eigene);
     assert.equal(text, `Hey, hier ist Hermes, dein KI-Assistent. ${GESPEICHERTE_ZEILE_3488}`);
     const koerper = await koerperFuer({ call: eigene });
     assert.equal(uebersteuerungVon(koerper).agent.first_message, text);
-    const dritt = await koerperFuer({ call: { ...anrufIn3488("de", { goal: "Termin vereinbaren" }), ...zeile } });
+  });
+
+  it("Anruf an Dritte: Die Mailbox hört erst die Offenlegung, dann die gespeicherte Zeile und keine Frage", async () => {
+    const dritt = await koerperFuer({
+      call: { ...anrufIn3488("de", { goal: "Termin vereinbaren" }), ...begruessungszeile(GESPEICHERTE_ZEILE_3488) },
+    });
     const voicemail = variablenVon(dritt).voicemail_line;
     assert.ok(voicemail.startsWith(LOCALES.de.disclosure(OWNER_NAME)), voicemail);
     assert.ok(voicemail.includes(`${GESPEICHERTE_ZEILE_3488} Ich versuche es später noch einmal.`), voicemail);

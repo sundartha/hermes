@@ -271,7 +271,8 @@
   }
 
   /* Am Handy rückt das Bett samt Fenster neben das Telefon (anker.js), damit beide wie am Computer zusammen zu sehen sind.
-     Das Wandbild hängt dafür weiter oben. */
+     Das Wandbild hängt dafür weiter oben. Dorthin fällt auch der Zettel: Das Bild weicht ihm (--zettel von 0 bis 1, gesetzt von
+     einblendungen.js), sonst ragt ein Stück Rahmen hinter ihm hervor. */
   [data-fassung="desktop"] .f-mit-bett {
     transform: translateX(calc(var(--bett-rueckt, 0) * 1px));
   }
@@ -287,6 +288,7 @@
   [data-fassung="desktop"] .bett-rueckt .f-wandbild {
     transform: translate(-13px, -82px) scale(0.85);
     transform-origin: 62px 58.6px;
+    opacity: calc(1 - var(--zettel, 0));
   }
 
   /* Im Schlafzimmer fährt die Kamera zurück, bis Telefon und Caesar zusammen zu sehen sind (anker.js). Der Raum ist dafür höher. */

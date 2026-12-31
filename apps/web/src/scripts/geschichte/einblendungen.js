@@ -31,5 +31,6 @@ export function zeigeZettel({ buehne, gastmahl }, { hoch, kipp, zeigt, senkt }, 
   const zu = 1 - offen;
   setzeSichtbar(gastmahl, offen);
   if (senkt) [buehne, gastmahl].forEach((element) => element.style.setProperty("--schluss", schluss.toFixed(DECKKRAFT_STELLEN)));
+  if (senkt) buehne.style.setProperty("--zettel", offen.toFixed(DECKKRAFT_STELLEN));
   gastmahl.style.setProperty("transform", `translateY(${((senkt?.em ?? 0) * schluss - zu * hoch).toFixed(ZIFFERN)}em) rotate(${(daten.zettel.dreh + zu * kipp).toFixed(ZIFFERN)}deg)`);
 }

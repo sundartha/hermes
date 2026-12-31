@@ -43,20 +43,6 @@ for (const { name, kennungZuerst } of REIHENFOLGEN) {
     });
   });
 
-  test(`8779: laeuft die Hoechstdauer ab, waehrend Hermes ElevenLabs waehlt, und ${name}, werden beide Leitungen aufgelegt, die zu ElevenLabs genau einmal`, { timeout: ZEITGRENZE_MS }, async (t) => {
-    if (!postgresVorhanden()) return;
-    await mitLaufenderElWahl(t, { env: KURZER_FRISTEN_TAKT }, async (lage) => {
-      const { sql, callId, pfade } = lage;
-      if (kennungZuerst) await speichereInReihenfolge(t, lage, { kennungZuerst, beende: () => hoechstdauerLaeuftAb(t, lage) });
-      else await speichereNachHoechstdauer(t, lage);
-      await bisAllesVerarbeitet(t, lage);
-      const aufgelegt = auflegenJeBein(pfade);
-      assert.equal(aufgelegt[elVon(callId)] ?? 0, 1, "Auflegebefehle an den Anbieter fuer die ElevenLabs-Leitung");
-      assert.ok(aufgelegt[calleeVon(callId)] >= 1, "die Leitung zum Angerufenen ist aufgelegt");
-      assert.deepEqual((await sql(ENDE_SQL, [callId])).rows, [{ status: "completed", failure_reason: "max-duration-cap" }]);
-    });
-  });
-
   test(`8779: fehlt der gespeicherte Zustand, wenn der Angerufene waehrend der ElevenLabs-Wahl auflegt, und ${name}, wird jede der zwei Leitungen genau einmal aufgelegt`, { timeout: ZEITGRENZE_MS }, async (t) => {
     if (!postgresVorhanden()) return;
     await mitLaufenderElWahl(t, {}, async (lage) => {
@@ -70,3 +56,26 @@ for (const { name, kennungZuerst } of REIHENFOLGEN) {
     });
   });
 }
+
+async function pruefeEndeAnDerHoechstdauer(t, lage) {
+  const { sql, callId, pfade } = lage;
+  await bisAllesVerarbeitet(t, lage);
+  assert.deepEqual(auflegenJeBein(pfade), { [calleeVon(callId)]: 1, [elVon(callId)]: 1 }, "Auflegebefehle an den Anbieter je Leitung");
+  assert.deepEqual((await sql(ENDE_SQL, [callId])).rows, [{ status: "completed", failure_reason: "max-duration-cap" }]);
+}
+
+test("8779: laeuft die Hoechstdauer ab, waehrend Hermes ElevenLabs waehlt, und speichert Hermes die ElevenLabs-Leitung kurz vor dem Ende, werden beide Leitungen genau einmal aufgelegt", { timeout: ZEITGRENZE_MS }, async (t) => {
+  if (!postgresVorhanden()) return;
+  await mitLaufenderElWahl(t, { env: KURZER_FRISTEN_TAKT }, async (lage) => {
+    await speichereInReihenfolge(t, lage, { kennungZuerst: true, beende: () => hoechstdauerLaeuftAb(t, lage) });
+    await pruefeEndeAnDerHoechstdauer(t, lage);
+  });
+});
+
+test("8779: laeuft die Hoechstdauer ab, waehrend Hermes ElevenLabs waehlt, und speichert Hermes die ElevenLabs-Leitung kurz nach dem Ende, werden beide Leitungen genau einmal aufgelegt", { timeout: ZEITGRENZE_MS }, async (t) => {
+  if (!postgresVorhanden()) return;
+  await mitLaufenderElWahl(t, { env: KURZER_FRISTEN_TAKT }, async (lage) => {
+    await speichereNachHoechstdauer(t, lage);
+    await pruefeEndeAnDerHoechstdauer(t, lage);
+  });
+});

@@ -23,12 +23,10 @@ const NARROWEST_WITH_HEADER_BUTTON_PX = 641;
 const TOLERANCE_PX = 2;
 const ROUNDING_PX = 1;
 const SUBPAGE_EDGE_PX = 24;
-const SUBPAGE_BAND_PX = 18;
 const LANGUAGES = ["en", "de"];
 const FRAME = "header, footer";
 const BIG_WING = "reel-fluegel";
 
-const BRAND = Object.freeze({ en: "Hermes by Sundartha", de: "Hermes von Sundartha" });
 const CANCEL = Object.freeze({ en: CANCEL_BUTTON_LABEL_EN, de: CANCEL_BUTTON_LABEL });
 const FOOTER_LINKS = ["preise", "fragen", "impressum", "datenschutz", "agb", "kontakt"];
 
@@ -131,18 +129,8 @@ function footerPlace() {
   };
 }
 
-function lookOfBand(element) {
-  if (!isShown(element)) return null;
-  return { height: Math.round(element.getBoundingClientRect().height), tile: Math.round(parseFloat(getComputedStyle(element).backgroundSize)) };
-}
-
-function bandAboveFooter() {
-  return lookOfBand(document.querySelector("footer").previousElementSibling);
-}
-
 const FUNCTIONS = [
-  textBox, shownIn, brandIn, framePieces, overlappingTexts, footerRows, sectionEdges, headerPlace, behindHeader, wingsInFooter, footerPlace, lookOfBand,
-  bandAboveFooter,
+  textBox, shownIn, brandIn, framePieces, overlappingTexts, footerRows, sectionEdges, headerPlace, behindHeader, wingsInFooter, footerPlace,
 ];
 
 function ask(tab, call, scope = DESKTOP_VERSION) {
@@ -236,22 +224,17 @@ function everyWidthTests(inTab) {
   }
 }
 
-function untouchedTests(inTab) {
-  test("Seite für unbekannte Adressen bei 1280 px: schmales Band, Kopf und Fuß 24 px vom Rand, alles im Fuß untereinander und ohne Flügel", () =>
+function subpageTests(inTab) {
+  test("Seite für unbekannte Adressen bei 1280 px: Der Kopf steht 24 px vom Rand, und der Fuß ist derselbe wie auf der Startseite", () =>
     inTab(LAPTOP, async (tab) => {
-      await openPage(tab, NOT_FOUND_PAGE);
+      await openPage(tab, HOME);
+      const footerOfHome = await lookAtFooter(tab);
+      await tab.open(NOT_FOUND_PAGE);
+      await tab.settle();
       const header = await ask(tab, "headerPlace()");
       assertAt(header.left, SUBPAGE_EDGE_PX, "Der linke Rand der Marke im Kopf");
       assert.ok(!header.wing.address.includes(BIG_WING), `Im Kopf lädt das große Flügelbild: ${header.wing.address}`);
-      assert.deepEqual(await ask(tab, "bandAboveFooter()"), { height: SUBPAGE_BAND_PX, tile: SUBPAGE_BAND_PX });
-      const footer = await lookAtFooter(tab);
-      assertAt(footer.brandLeft, SUBPAGE_EDGE_PX, "Der linke Rand der Marke im Fuß");
-      assert.equal(footer.wings, 0, "Im Fuß steht ein Flügel");
-      assert.deepEqual(footer.rows, [
-        ["Pricing", "Questions", "Contact", "Imprint", "Privacy", "Terms"],
-        [CANCEL.en, WIDERRUF_LABEL.en],
-        [BRAND.en, "Cookie settings", "DE", "EN"],
-      ]);
+      assert.deepEqual(await lookAtFooter(tab), footerOfHome);
     }));
 }
 
@@ -283,5 +266,5 @@ describe("Startseite, Kopfleiste, Band und Fuß im Browser", { skip: SKIP }, () 
 
   headerTests(inTab);
   everyWidthTests(inTab);
-  untouchedTests(inTab);
+  subpageTests(inTab);
 });

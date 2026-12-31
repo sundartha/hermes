@@ -62,15 +62,6 @@
   color: var(--tinte);
 }
 
-.lesespalte .rechtstext ul {
-  margin-block: 1em;
-  padding-left: 1.25rem;
-}
-
-.lesespalte .rechtstext li + li {
-  margin-top: 0.5rem;
-}
-
 /* Der Innenabstand macht einen Verweis in der Zeile mindestens 24 px hoch, ohne die Zeilen zu verschieben. */
 .lesespalte a {
   padding-block: 0.125rem;

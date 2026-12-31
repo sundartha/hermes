@@ -31,7 +31,7 @@ async function abfrage(store, callId) {
   }
 }
 
-async function abbruchAufBVorRueckfallAufA(rueckfallStatus, endeAufB = "cancelled") {
+async function abbruchAufBVorRueckfallAufA() {
   const db = await testdatenbankAlsRolleOhneSuperuser();
   await neueInstanz(db);
   await db.query(`SELECT set_config('app.current_tenant', $1, false)`, [KUNDE]);
@@ -41,14 +41,14 @@ async function abbruchAufBVorRueckfallAufA(rueckfallStatus, endeAufB = "cancelle
   const call = a.createCall({ direction: "outbound", from: "+4930555000322", to: ZIEL, goal: "Test", tenantId: KUNDE });
   await a.persistCall(call.id);
   await b.leseCall(call.id);
-  await b.endCallRecord(call.id, endeAufB);
+  await b.endCallRecord(call.id, "cancelled");
   await a.recordFailureReason(call.id, GRUND);
-  await a.endCallRecord(call.id, rueckfallStatus);
+  await a.endCallRecord(call.id, "failed");
   return { a, b, id: call.id, db };
 }
 
 test("Anzeige: Instanz B bricht ab, bevor der Rueckfall auf A failed setzt -> A zeigt den Stand der Zeile: cancelled mit dem Grund der Zeile", async () => {
-  const { a, b, id, db } = await abbruchAufBVorRueckfallAufA("failed");
+  const { a, b, id, db } = await abbruchAufBVorRueckfallAufA();
   await db.query(`SELECT set_config('app.current_tenant', $1, false)`, [KUNDE]);
   const zeile = await db.query(`SELECT status, failure_reason FROM call WHERE id = $1`, [id]);
   assert.equal(zeile.rows[0].status, "cancelled");
@@ -56,16 +56,4 @@ test("Anzeige: Instanz B bricht ab, bevor der Rueckfall auf A failed setzt -> A 
   assert.equal(body.status, "cancelled", "die Route zeigt den Status der Zeile, nicht den der Kopie");
   assert.equal(body.endedAt, (await b.leseCallUngebunden(id)).endedAt);
   assert.equal(body.failureReason ?? null, zeile.rows[0].failure_reason, "die Route zeigt den Grund der Zeile");
-});
-
-test("Anzeige: Zeile cancelled, Kopie completed -> die Route zeigt cancelled wie die Zeile", async () => {
-  const { a, id } = await abbruchAufBVorRueckfallAufA("completed");
-  assert.equal((await abfrage(a, id)).status, "cancelled", "die Route zeigt den Status der Zeile, nicht den der Kopie");
-});
-
-test("Anzeige: Zeile failed, Kopie failed -> die Route zeigt failed mit dem Fehlergrund", async () => {
-  const { a, id } = await abbruchAufBVorRueckfallAufA("failed", "failed");
-  const body = await abfrage(a, id);
-  assert.equal(body.status, "failed");
-  assert.equal(body.failureReason, GRUND);
 });

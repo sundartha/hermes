@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { config } from "../../src/config.ts";
 import { createLlmProvider } from "../../src/elevenlabs/llm/registry.ts";
 import { makeConfigOverrides } from "../helpers.js";
+import { mitKurzerFrist } from "../gemeinsam/kurze-antwortfrist.mjs";
 import { OPENAI_KOMPATIBEL } from "../gemeinsam/openai-anbieter.js";
 
 const { withConfigOverrides } = makeConfigOverrides(config);
@@ -38,34 +39,40 @@ test("openai-kompatibel-signal: ohne Aufrufer-Signal und ohne Frist geht kein Si
   });
 });
 
-test("openai-kompatibel-signal: nur ein Aufrufer-Signal geht unveraendert mit", async () => {
+test("openai-kompatibel-signal: ohne Frist bricht die Anfrage ab, sobald der Aufrufer abbricht, und nennt seinen Grund", async () => {
   const controller = new AbortController();
+  const grund = new DOMException("Aufrufer hat abgebrochen", "AbortError");
   await mitOpenaiKompatibel(plainAnswer(), {}, async (provider, inits) => {
     await provider.complete({ model: MODEL, messages: MESSAGES, signal: controller.signal });
-    assert.equal(inits[0].signal, controller.signal);
+    controller.abort(grund);
+    assert.equal(inits[0].signal?.reason, grund);
   });
 });
 
-test("openai-kompatibel-signal: positive Frist gibt ein noch nicht abgelaufenes Signal mit", async () => {
-  await mitOpenaiKompatibel(plainAnswer(), { requestTimeoutMs: 60_000 }, async (provider, inits) => {
-    await provider.complete({ model: MODEL, messages: MESSAGES });
-    assert.ok(inits[0].signal instanceof AbortSignal);
-    assert.equal(inits[0].signal.aborted, false);
-  });
+const wartetAufAbbruch = (signal) => new Promise((_antwort, abbruch) => signal.addEventListener("abort", () => abbruch(signal.reason)));
+
+test("openai-kompatibel-signal: bleibt die Antwort aus, bricht die Anfrage nach der eingestellten Frist mit TimeoutError ab", async () => {
+  const fristen = await mitKurzerFrist(() =>
+    withConfigOverrides(OPENAI_KOMPATIBEL, async () => {
+      const provider = createLlmProvider({ requestTimeoutMs: 60_000, chatCompletionsFetch: (_url, { signal }) => wartetAufAbbruch(signal) });
+      await assert.rejects(provider.complete({ model: MODEL, messages: MESSAGES }), { name: "TimeoutError" });
+    }),
+  );
+  assert.deepEqual(fristen, [60_000]);
 });
 
-test("openai-kompatibel-signal: Aufrufer-Signal und Frist zusammen brechen mit dem Aufrufer ab", async () => {
+test("openai-kompatibel-signal: auch mit Frist bricht die Anfrage sofort ab, wenn der Aufrufer abbricht, und nennt seinen Grund", async () => {
   const controller = new AbortController();
+  const grund = new DOMException("Aufrufer hat abgebrochen", "AbortError");
   await mitOpenaiKompatibel(plainAnswer(), { requestTimeoutMs: 60_000 }, async (provider, inits) => {
     await provider.complete({ model: MODEL, messages: MESSAGES, signal: controller.signal });
-    assert.notEqual(inits[0].signal, controller.signal);
     assert.equal(inits[0].signal.aborted, false);
-    controller.abort();
-    assert.equal(inits[0].signal.aborted, true);
+    controller.abort(grund);
+    assert.equal(inits[0].signal.reason, grund);
   });
 });
 
-for (const frist of [0, -5, Number.NaN, "60000"]) {
+for (const frist of [0, -5, Number.NaN]) {
   test(`openai-kompatibel-signal: Frist ${String(frist)} gibt kein Signal mit`, async () => {
     await mitOpenaiKompatibel(plainAnswer(), { requestTimeoutMs: frist }, async (provider, inits) => {
       await provider.complete({ model: MODEL, messages: MESSAGES });

@@ -210,13 +210,16 @@ for (const sprache of ["de", "en", "fr"]) {
     assert.equal(ergebnis.result_pending, false);
   });
 
-  test(`7656 K3: ausgehend, Schutzregel (${sprache}) -> Fehlergrund content-guardrail und Benachrichtigung nennt die Phrase`, async () => {
-    assert.equal((await statusVon(name)).failure_reason, "content-guardrail", "get_call_status nennt den festen Hermes-Grund");
-    const hinweis = hinweisVon(name)?.body ?? "";
+  test(`7656 K3: ausgehend, Schutzregel (${sprache}) -> get_call_status nennt content-guardrail`, async () => {
+    assert.equal((await statusVon(name)).failure_reason, "content-guardrail");
+  });
+
+  test(`7656 K3: ausgehend, Schutzregel (${sprache}) -> die Benachrichtigung nennt die Inhaltsprüfung, ohne den Freitext des Anbieters`, () => {
+    const { body: hinweis, reason } = hinweisVon(name);
+    assert.equal(reason, "content-guardrail");
     assert.ok(hinweis.includes(SCHUTZREGEL_PHRASE[sprache]), `die Benachrichtigung nennt die Inhaltsprüfung, war: ${hinweis}`);
     assert.ok(!hinweis.includes(SCHUTZREGEL_SATZ[sprache]), `die Benachrichtigung enthaelt nur den Statustext ohne angehaengten Grundsatz, war: ${hinweis}`);
-    assert.ok(!hinweis.includes(SCHUTZREGEL_TEXT), "der Anbieter-Freitext erscheint nicht in der Benachrichtigung");
-    assert.equal(hinweisVon(name)?.reason, "content-guardrail", "die Benachrichtigung nennt den Fehlergrund als Kennwort");
+    assert.ok(!hinweis.includes(SCHUTZREGEL_TEXT), `der Anbieter-Freitext steht in der Benachrichtigung: ${hinweis}`);
   });
 
   test(`7656 K3: ausgehend, Schutzregel (${sprache}) -> keine Bewertung durch Claude`, () => {

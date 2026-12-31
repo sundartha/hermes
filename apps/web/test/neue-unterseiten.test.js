@@ -41,8 +41,8 @@ const LANGUAGES = [
 
 const LEGAL_TEXTS = {
   imprint: {
-    de: { title: /Impressum/, heading: /^Impressum$/, content: /gemeinsam vertretungsberechtigte Geschäftsführer/ },
-    en: { title: /Imprint/, heading: /^Imprint$/, content: /managing directors with joint power/ },
+    de: { title: /Impressum/, heading: /^Impressum$/, content: /Gemeinsam vertretungsberechtigte Geschäftsführer/ },
+    en: { title: /Imprint/, heading: /^Imprint$/, content: /Managing directors with joint power/ },
   },
   privacy: {
     de: { title: /Datenschutz/, heading: /^Datenschutz$/, content: /Wir zeichnen keine Gespräche als Ton auf/ },
@@ -181,10 +181,13 @@ function sticksOut(inner, frame, [start, end]) {
 
 function isCutOff(element, box) {
   if (sticksOut(box, { left: 0, right: innerWidth }, ["left", "right"])) return true;
-  return withAncestors(element).filter((parent) => !parent.matches("html, body")).some((parent) => {
+  const parents = withAncestors(element).filter((parent) => !parent.matches("html, body"));
+  const scrollsAt = parents.findIndex((parent) => ["auto", "scroll"].includes(getComputedStyle(parent).overflowY) && parent.scrollHeight > parent.clientHeight);
+  const reachedByScrolling = (index) => scrollsAt >= 0 && index >= scrollsAt;
+  return parents.some((parent, index) => {
     const { overflowX, overflowY } = getComputedStyle(parent);
     const frame = parent.getBoundingClientRect();
-    return (overflowX !== "visible" && sticksOut(box, frame, ["left", "right"])) || (overflowY !== "visible" && sticksOut(box, frame, ["top", "bottom"]));
+    return (overflowX !== "visible" && sticksOut(box, frame, ["left", "right"])) || (overflowY !== "visible" && !reachedByScrolling(index) && sticksOut(box, frame, ["top", "bottom"]));
   });
 }
 
@@ -230,6 +233,10 @@ function whatIsShown() {
     scrollWidth: document.documentElement.scrollWidth,
     viewportWidth: document.documentElement.clientWidth,
   };
+}
+
+function legalWording() {
+  return ["main h1", ".rt-text"].flatMap((part) => linesOf(document.querySelector(part)));
 }
 
 function linkSizes() {
@@ -441,7 +448,8 @@ function legalPageTests(onShared) {
   for (const [path, slug] of Object.entries(LEGAL_PAGES)) {
     for (const { lang, browserLanguage } of LANGUAGES) {
       onShared(`${path}, Browser spricht „${lang}“: Der Rechtstext steht vollständig und wortgleich da, nur die Übersetzung nennt sich unverbindlich`, { path, ...DESKTOP, browserLanguage }, async (tab) => {
-        const { contentLines, sectionHeadings } = await inPage(tab, whatIsShown);
+        const { sectionHeadings } = await inPage(tab, whatIsShown);
+        const contentLines = await inPage(tab, legalWording);
         const { title, sections, note = "" } = legalDocument(slug, lang);
         const wording = [title, ...sections.flatMap(absaetzeVon), note].map(plain).filter(Boolean);
         assertSameWording(contentLines.filter((line) => line !== LEGAL_TRANSLATION_NOTICE), wording, path);
@@ -451,6 +459,126 @@ function legalPageTests(onShared) {
       });
     }
   }
+}
+
+const KEY_SECTIONS = {
+  "/datenschutz": { de: "Deine Rechte", en: "Your rights" },
+  "/agb": { de: "Haftung", en: "Liability" },
+};
+
+function tableOfContentsTests(visit) {
+  for (const [path, headings] of Object.entries(KEY_SECTIONS)) {
+    for (const { lang, browserLanguage } of LANGUAGES) {
+      for (const size of [PHONE, DESKTOP]) {
+        test(`${path} bei ${size.width} px, Browser spricht „${lang}“: Das Inhaltsverzeichnis führt zum Abschnitt „${headings[lang]}“`, () =>
+          visit(path, { ...size, browserLanguage, reducedMotion: true }, async (tab) => {
+            const heading = headings[lang];
+            await clickButton(tab, "[data-consent-root]", WORDS[lang].necessaryOnly);
+            const entry = `[...document.querySelectorAll("main details a")].find((link) => link.checkVisibility() && link.innerText.trim() === ${JSON.stringify(heading)})`;
+            if (size === PHONE) await tab.clickOn("Inhalt", `document.querySelector("main summary")`);
+            await tab.clickOn(heading, entry);
+            await tab.until(`Die Überschrift „${heading}“ steht oben im Fenster`, `(() => {
+              const heading = [...document.querySelectorAll("main h2")].find((candidate) => candidate.checkVisibility() && candidate.innerText.trim() === ${JSON.stringify(heading)});
+              const { top, bottom } = heading.getBoundingClientRect();
+              return top >= 0 && bottom <= innerHeight / 2;
+            })()`);
+          }));
+      }
+    }
+  }
+}
+
+const LAPTOP = Object.freeze({ width: 1366, height: 650 });
+const FULL_SCREEN = Object.freeze({ width: 1440, height: 900 });
+const HALF_SCREEN = Object.freeze({ width: 803, height: 1000 });
+const WIDER_THAN_HALF = Object.freeze({ width: 1144, height: 997 });
+const WIDER_THAN_HALF_AND_LOWER = Object.freeze({ width: 1028, height: 896 });
+const TABLET_SIDEWAYS = Object.freeze({ width: 1194, height: 752 });
+const TABLET_UPRIGHT = Object.freeze({ width: 1032, height: 1294 });
+const WINDOWS = Object.freeze([LAPTOP, FULL_SCREEN, HALF_SCREEN, WIDER_THAN_HALF, WIDER_THAN_HALF_AND_LOWER, TABLET_SIDEWAYS, TABLET_UPRIGHT]);
+
+const PAST_THE_EDGE = `(() => {
+  const lowestVisible = (element) => Math.min(innerHeight, element.closest("details")?.parentElement.getBoundingClientRect().bottom ?? innerHeight);
+  const isPast = (element) => element.checkVisibility() && Math.floor(element.getBoundingClientRect().bottom) > lowestVisible(element);
+  const parts = ["main .rt-blatt", "main details[open] a", "footer a", "footer button", ...(location.pathname === "/impressum" ? ["main .rt-blatt p", "main .rt-blatt h2"] : [])];
+  return parts.flatMap((part) => [...document.querySelectorAll(part)].filter(isPast).map((element) => element.innerText.slice(0, 40)));
+})()`;
+
+const HIDDEN_IMPRINT_LINES = `(() => {
+  const sheet = document.querySelector("main .rt-text").getBoundingClientRect();
+  return [...document.querySelectorAll("main .rt-text :is(h2, p)")]
+    .filter((line) => line.checkVisibility() && line.getBoundingClientRect().bottom > sheet.bottom)
+    .map((line) => line.innerText.slice(0, 40));
+})()`;
+
+const WING_OVER_BORDER_PX = `(() => {
+  const wing = document.querySelector("main .titelband > img");
+  if (!wing.checkVisibility()) return 0;
+  return Math.max(0, Math.round(wing.getBoundingClientRect().bottom - document.querySelector("main > .borte").getBoundingClientRect().top));
+})()`;
+
+const PUNCTUATION_ALONE_AFTER_LINK = `[...document.querySelectorAll("main .rt-text a")].filter((link) => link.checkVisibility()).flatMap((link) => {
+  const next = link.nextSibling;
+  if (next?.nodeType !== Node.TEXT_NODE || !/^[;,.:)]/.test(next.data)) return [];
+  const mark = document.createRange();
+  mark.setStart(next, 0);
+  mark.setEnd(next, 1);
+  return mark.getBoundingClientRect().top >= [...link.getClientRects()].at(-1).bottom ? [link.innerText + next.data[0]] : [];
+})`;
+
+function lineBreakTests(visit) {
+  for (const { width, browserLanguage } of [{ width: 402, browserLanguage: "de-DE" }, { width: 320, browserLanguage: "en-US" }]) {
+    test(`/agb bei ${width} px, Browser spricht „${browserLanguage}“: Hinter einer Adresse rutscht kein Satzzeichen allein in die nächste Zeile`, () =>
+      visit("/agb", { width, height: 714, browserLanguage }, async (tab) => {
+        assert.deepEqual(await tab.evaluate(PUNCTUATION_ALONE_AFTER_LINK), []);
+      }));
+  }
+}
+
+function windowFitTests(visit) {
+  for (const path of Object.keys(LEGAL_PAGES)) {
+    for (const { lang, browserLanguage } of LANGUAGES) {
+      for (const size of WINDOWS) {
+        test(`${path} bei ${size.width} × ${size.height} px, Browser spricht „${lang}“: Bogen, Inhaltsverzeichnis und Fuß stehen ohne Scrollen ganz im Fenster`, () =>
+          visit(path, { ...size, browserLanguage }, async (tab) => {
+            await clickButton(tab, "[data-consent-root]", WORDS[lang].necessaryOnly);
+            await tab.until("Bogen, Inhaltsverzeichnis und Fuß enden im Fenster", `${PAST_THE_EDGE}.length === 0`).catch(() => null);
+            assert.deepEqual(await tab.evaluate(PAST_THE_EDGE), [], `${path}: ragt unten aus dem Fenster`);
+          }));
+      }
+    }
+  }
+
+  for (const { lang, browserLanguage } of LANGUAGES) {
+    for (const size of WINDOWS) {
+      test(`/impressum bei ${size.width} × ${size.height} px, Browser spricht „${lang}“: Alle Angaben stehen ohne Scrollen auf dem Bogen, der Flügel verdeckt die Borte nicht`, () =>
+        visit("/impressum", { ...size, browserLanguage }, async (tab) => {
+          await clickButton(tab, "[data-consent-root]", WORDS[lang].necessaryOnly);
+          await tab.until("Alle Angaben stehen auf dem Bogen", `${HIDDEN_IMPRINT_LINES}.length === 0`).catch(() => null);
+          assert.deepEqual(await tab.evaluate(HIDDEN_IMPRINT_LINES), [], "Diese Angaben sieht man erst nach dem Scrollen");
+          assert.equal(await tab.evaluate(WING_OVER_BORDER_PX), 0, "So viele Pixel ragt der Flügel über die Borte");
+        }));
+    }
+  }
+
+  for (const size of [PHONE, WIDER_THAN_HALF, TABLET_SIDEWAYS]) {
+    test(`/minutenverbrauch bei ${size.width} px: Der Flügel verdeckt die Borte nicht`, () =>
+      visit("/minutenverbrauch", { ...size, browserLanguage: "de-DE" }, async (tab) => {
+        assert.equal(await tab.evaluate(WING_OVER_BORDER_PX), 0, "So viele Pixel ragt der Flügel über die Borte");
+      }));
+  }
+
+  test("/agb am Rechner: „Weiterlesen“ führt bis zum letzten Abschnitt und verschwindet dort", () =>
+    visit("/agb", { ...FULL_SCREEN, browserLanguage: "de-DE", reducedMotion: true }, async (tab) => {
+      const button = `document.querySelector("main .rt-weiter")`;
+      await clickButton(tab, "[data-consent-root]", WORDS.de.necessaryOnly);
+      await tab.clickOn("Änderung dieser Bedingungen", `[...document.querySelectorAll("main details a")].find((link) => link.checkVisibility() && link.innerText.trim() === "Änderung dieser Bedingungen")`);
+      await tab.clickOn("Weiterlesen", button);
+      await tab.until("„Weiterlesen“ ist weg, der letzte Absatz steht im Fenster", `(() => {
+        const last = [...document.querySelectorAll("main .rt-blatt p")].filter((line) => line.checkVisibility()).at(-1);
+        return !${button}.checkVisibility({ visibilityProperty: true }) && last.getBoundingClientRect().bottom <= innerHeight;
+      })()`);
+    }));
 }
 
 function cancelPageTests({ look, onShared }, origin) {
@@ -641,6 +769,9 @@ describe("Unterseiten im Browser", { skip: SKIP }, () => {
   }
 
   legalPageTests(onShared);
+  tableOfContentsTests(visit);
+  windowFitTests(visit);
+  lineBreakTests(visit);
   withdrawalPageTests({ visit, onShared });
   cancelPageTests({ look, onShared }, () => server.origin);
   supportPageTests(onShared, () => server.origin);
