@@ -1,28 +1,82 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { after, test } from "node:test";
 
-import { mitHermes, PREIS } from "../helpers/kauf-ohne-anmeldung.js";
-import { aboGemeldet, ANLEGEN, kaufGemeldet, SUCHE_NACH_KENNUNG } from "../helpers/kauf-ohne-anmeldung-anbieter.js";
-import { EMAIL, genauEinKonto, kaufe, KUNDE, mandantZu } from "../helpers/kauf-ohne-anmeldung-faelle.js";
+import { mailadresseVon, mandantVon } from "../gemeinsam/abo-kunde-am-nachbau.js";
+import { starteKaufOhneAnmeldung, WORKOS_NUTZER } from "./kauf-ohne-anmeldung-ablauf.js";
 
 const ZEITGRENZE = { timeout: 120_000 };
+const NUTZER_ANLEGEN = Object.freeze({ methode: "POST", pfad: WORKOS_NUTZER });
+const NUTZER_ABGELEHNT = Object.freeze({ status: 400, inhalt: JSON.stringify({ code: "user_creation_error", message: "Could not create user." }) });
+
+const { angemeldeterBesucher, kauft, kontenZu, legeWorkosNutzerAn, mandantenZu, meldetSichAn, nachbau, nummerBestelltFuer, sql, stripeMeldetAbo, stripeMeldetKauf, workos } =
+  await starteKaufOhneAnmeldung({ after });
+const { mitHermes, PREIS } = await import("../helpers/kauf-ohne-anmeldung.js");
+const { ANLEGEN, kaufGemeldet, SUCHE_NACH_KENNUNG } = await import("../helpers/kauf-ohne-anmeldung-anbieter.js");
+const { EMAIL, genauEinKonto, kaufe, KUNDE, mandantZu } = await import("../helpers/kauf-ohne-anmeldung-faelle.js");
+
 const HTTP_OK = 200;
-const HTTP_UNGUELTIG = 400;
-const FREMDE_EMAIL = "zentrale@fremde-firma.de";
 
 const kontenInhaber = async (hermes) => (await hermes.bestand()).konten.map(({ sub }) => sub);
 
-test("Hat der Käufer bei WorkOS schon einen Nutzer zu seinem Kauf, aber mit anderer E-Mail, bekommt dieser Nutzer das Konto und WorkOS keinen Auftrag zum Anlegen", ZEITGRENZE, async (t) => {
-  await mitHermes(t, async (hermes) => {
-    const vorhanden = hermes.anbieter.workos.anlegen({ email: "privat@anders.de", kennung: KUNDE });
-    const kauf = kaufe(hermes);
+const workosNutzerZu = async (name) => (await workos(`?${new URLSearchParams({ email: mailadresseVon(name) })}`)).data;
 
-    assert.equal((await hermes.stripeMeldet(kaufGemeldet(kauf))).status, HTTP_OK);
+const auftraegeAnWorkos = async (name) =>
+  (await nachbau.anfragen(NUTZER_ANLEGEN)).map(({ inhalt }) => JSON.parse(inhalt)).filter(({ email }) => email === mailadresseVon(name));
 
-    await genauEinKonto(hermes, kauf);
-    assert.deepEqual(await kontenInhaber(hermes), [vorhanden.id], "das Konto gehört dem schon vorhandenen WorkOS-Nutzer");
-    assert.deepEqual(hermes.anbieter.angelegt, [], "WorkOS bekommt keinen Auftrag, einen zweiten Nutzer anzulegen");
+test("Hat der Käufer bei WorkOS schon einen Nutzer zu seinem Kauf, aber mit anderer E-Mail, bekommt dieser Nutzer das Konto und WorkOS keinen Auftrag zum Anlegen", async () => {
+  const { kasse } = await kauft("andere_email");
+  const vorhanden = await legeWorkosNutzerAn(mailadresseVon("privat.andere_email"), { external_id: kasse.customer });
+
+  assert.equal(await stripeMeldetKauf(kasse), 200);
+
+  const mandanten = await mandantenZu(kasse.customer);
+  assert.deepEqual(
+    mandanten.map((zeile) => [zeile.status, zeile.abo_zustand, zeile.stripe_subscription_id]),
+    [["active", "aktiv", kasse.subscription]],
+    "zum bezahlten Kauf gehört genau ein Mandant, und sein Abo ist aktiv",
+  );
+  const [mandant] = mandanten;
+  assert.deepEqual(await kontenZu(mailadresseVon("andere_email")), [{ sub: vorhanden.id, mandant: mandant.id }], "das Konto gehört dem schon vorhandenen WorkOS-Nutzer");
+  assert.ok(nummerBestelltFuer.includes(mandant.id), "seine Nummer ist bestellt");
+  assert.deepEqual(await auftraegeAnWorkos("andere_email"), [], "WorkOS bekommt keinen Auftrag, einen zweiten Nutzer anzulegen");
+});
+
+test("Lehnt WorkOS das Anlegen ab, ohne dass es den Nutzer gibt, ist die Meldung angenommen, und es entsteht nichts", async () => {
+  const { kasse } = await kauft("anlegen_abgelehnt");
+  await nachbau.bestelle({ ...NUTZER_ANLEGEN, enthaelt: mailadresseVon("anlegen_abgelehnt"), ...NUTZER_ABGELEHNT });
+  const bestelltVorher = [...nummerBestelltFuer];
+
+  assert.equal(await stripeMeldetKauf(kasse), 200, "die Meldung ist gespeichert, Stripe muss sie nicht erneut zustellen");
+
+  assert.equal((await auftraegeAnWorkos("anlegen_abgelehnt")).length, 1, "Ausgangslage: WorkOS hat das Anlegen abgelehnt");
+  assert.deepEqual(
+    { mandanten: await mandantenZu(kasse.customer), konten: await kontenZu(mailadresseVon("anlegen_abgelehnt")), beiWorkos: await workosNutzerZu("anlegen_abgelehnt") },
+    { mandanten: [], konten: [], beiWorkos: [] },
+  );
+  assert.deepEqual(nummerBestelltFuer, bestelltVorher);
+});
+
+test("Ist der WorkOS-Nutzer des Käufers schon einem fremden Mandanten beigetreten und zahlt der Käufer mit anderer E-Mail, entsteht kein Mandant und das fremde Konto bleibt, wie es ist", async () => {
+  const fremdeEmail = mailadresseVon("fremde_firma");
+  await angemeldeterBesucher("fremde_firma");
+  const { kasse } = await kauft("beigetreten");
+  const kaeufer = await legeWorkosNutzerAn(fremdeEmail, { external_id: kasse.customer });
+  await meldetSichAn(fremdeEmail);
+  const alles = async () => ({
+    fremdeKonten: await kontenZu(fremdeEmail),
+    kontenDesKaeufers: await kontenZu(mailadresseVon("beigetreten")),
+    mandanten: (await sql("SELECT * FROM tenant ORDER BY id")).rows,
+    bestellt: [...nummerBestelltFuer],
   });
+  const vorher = await alles();
+  assert.ok(
+    vorher.fremdeKonten.some(({ sub, mandant }) => sub === kaeufer.id && mandant === mandantVon("fremde_firma")),
+    `Ausgangslage: der Nutzer des Käufers ist dem fremden Mandanten beigetreten, Konten: ${JSON.stringify(vorher.fremdeKonten)}`,
+  );
+
+  assert.deepEqual([await stripeMeldetKauf(kasse), await stripeMeldetAbo(kasse)], [200, 200]);
+
+  assert.deepEqual(await alles(), vorher, "kein neuer Mandant, und das Konto im fremden Mandanten behält seine E-Mail");
 });
 
 test("Entsteht der WorkOS-Nutzer des Käufers, während Hermes nach ihm sucht, bekommt genau dieser Nutzer das Konto, ohne dass Hermes einen zweiten anlegt", ZEITGRENZE, async (t) => {
@@ -39,40 +93,6 @@ test("Entsteht der WorkOS-Nutzer des Käufers, während Hermes nach ihm sucht, b
     await genauEinKonto(hermes, kauf);
     assert.deepEqual(await kontenInhaber(hermes), [inzwischen.id], "das Konto gehört dem inzwischen angelegten Nutzer");
     assert.deepEqual(hermes.anbieter.angelegt, [], "Hermes gibt WorkOS keinen Auftrag zum Anlegen");
-  });
-});
-
-test("Lehnt WorkOS das Anlegen ab, ohne dass es den Nutzer gibt, ist die Meldung angenommen, und es entsteht nichts", ZEITGRENZE, async (t) => {
-  await mitHermes(t, async (hermes) => {
-    const kauf = kaufe(hermes);
-    const vorher = await hermes.bestand();
-    hermes.anbieter.stoere(({ vorgang }) =>
-      vorgang === ANLEGEN ? { status: HTTP_UNGUELTIG, koerper: { code: "user_creation_error", message: "Could not create user." } } : null,
-    );
-
-    assert.equal((await hermes.stripeMeldet(kaufGemeldet(kauf))).status, HTTP_OK, "die Meldung ist gespeichert, Stripe muss sie nicht erneut zustellen");
-
-    assert.deepEqual(await hermes.bestand(), vorher, "kein Konto, kein Mandant, kein WorkOS-Nutzer");
-    assert.deepEqual(hermes.bestellt, []);
-  });
-});
-
-test("Ist der WorkOS-Nutzer des Käufers schon einem fremden Mandanten beigetreten und zahlt der Käufer mit anderer E-Mail, entsteht kein Mandant und das fremde Konto bleibt, wie es ist", ZEITGRENZE, async (t) => {
-  await mitHermes(t, async (hermes) => {
-    await hermes.anmelden(hermes.anbieter.workos.anlegen({ email: FREMDE_EMAIL }));
-    const kaeufer = hermes.anbieter.workos.anlegen({ email: FREMDE_EMAIL, kennung: KUNDE });
-    await hermes.anmelden(kaeufer);
-    const vorher = await hermes.bestand();
-    assert.equal(vorher.mandanten.length, 1, "Ausgangslage: der Nutzer des Käufers ist dem fremden Mandanten beigetreten");
-    assert.ok(vorher.konten.some(({ sub, email }) => sub === kaeufer.id && email === FREMDE_EMAIL));
-    const kauf = kaufe(hermes);
-
-    for (const meldung of [kaufGemeldet(kauf), aboGemeldet(kauf)]) {
-      assert.equal((await hermes.stripeMeldet(meldung)).status, HTTP_OK);
-    }
-
-    assert.deepEqual(await hermes.bestand(), vorher, "kein neuer Mandant, und das Konto im fremden Mandanten behält seine E-Mail");
-    assert.deepEqual(hermes.bestellt, []);
   });
 });
 

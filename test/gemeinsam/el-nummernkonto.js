@@ -47,17 +47,19 @@ function geaendert(eintrag, { inbound_trunk_config: eingang, outbound_trunk_conf
   };
 }
 
-export async function starteNummernkonto(t, { liste = [], einzeln = {}, beantworteListe, aenderungStatus = HTTP_OK, nachlesenStatus = HTTP_OK }) {
+export async function starteNummernkonto(t, { liste = [], einzeln = {}, beantworteListe, aenderungStatus = HTTP_OK, nachlesenStatus = HTTP_OK, statusJeKennung = {} }) {
   const eintraege = new Map([...liste.map((eintrag) => [String(eintrag.phone_number_id), eintrag]), ...Object.entries(einzeln)]);
   const geaenderte = new Map();
   const aenderungen = [];
   const beiElevenLabs = (kennung) => geaenderte.get(kennung) ?? eintraege.get(kennung);
   const listeJetzt = () => liste.map((eintrag) => geaenderte.get(String(eintrag.phone_number_id)) ?? eintrag);
-  const lies = (kennung) => (geaenderte.has(kennung) ? [nachlesenStatus, beiElevenLabs(kennung)] : [HTTP_OK, beiElevenLabs(kennung)]);
+  const statusVon = (kennung) => ({ aendern: aenderungStatus, nachlesen: nachlesenStatus, ...statusJeKennung[kennung] });
+  const lies = (kennung) => (geaenderte.has(kennung) ? [statusVon(kennung).nachlesen, beiElevenLabs(kennung)] : [HTTP_OK, beiElevenLabs(kennung)]);
   const aendere = (kennung, body) => {
     const koerper = JSON.parse(body);
     aenderungen.push({ kennung, koerper });
-    if (aenderungStatus !== HTTP_OK) return [aenderungStatus, { detail: body }];
+    const { aendern: status } = statusVon(kennung);
+    if (status !== HTTP_OK) return [status, { detail: body }];
     geaenderte.set(kennung, geaendert(beiElevenLabs(kennung), koerper));
     return [HTTP_OK, beiElevenLabs(kennung)];
   };

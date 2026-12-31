@@ -20,8 +20,11 @@ export const speichernDesAbos = (name) => ({
 
 export const zeileMit = ({ text }, anfang) => text.split("\n").filter((zeile) => zeile.startsWith(`${anfang}:`));
 
+const ALARM_PRAEFIX = "[Hermes] Kundenmail nicht zugestellt: ";
+
 export async function starteMailAblauf(t, einstellungen) {
-  const hermes = await starteHermesMitNachbau(t, einstellungen);
+  const alarme = [];
+  const hermes = await starteHermesMitNachbau(t, { sendeAlarm: (alarm) => void alarme.push(alarm), ...einstellungen });
   const { nachbau, gesperrterKunde, mailsAn, stelleZu, stripeEreignis } = hermes;
 
   const betreffeAn = async (name) => (await mailsAn(name)).map(({ betreff }) => betreff);
@@ -38,5 +41,8 @@ export async function starteMailAblauf(t, einstellungen) {
     await stripeMeldet(abo, { art: "created" });
   }
 
-  return { ...hermes, betreffeAn, kauft, stripeMeldet };
+  const alarmeZu = (name) =>
+    alarme.filter(({ prefix, detail }) => prefix === ALARM_PRAEFIX && detail.includes(` tenant=${mandantVon(name)} `)).map(({ detail }) => detail);
+
+  return { ...hermes, alarmeZu, betreffeAn, kauft, stripeMeldet };
 }

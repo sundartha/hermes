@@ -65,8 +65,9 @@ const angemeldetUeber = (frage) => (cookie) => ({
   sende: (pfad, { body = {}, bei } = {}) => frage("POST", pfad, { cookie, body, bei }),
 });
 
-const mitEinstellungen = (config, { abrechnung, anmeldung, server }) => ({
+const mitEinstellungen = (config, { abrechnung, anmeldung, mail, server }) => ({
   ...config,
+  mail: { ...config.mail, ...mail },
   auth: { ...config.auth, ...anmeldung },
   billing: { ...config.billing, ...abrechnung },
   server: { ...config.server, ...server },
@@ -123,11 +124,14 @@ async function starteHermes(t, { config, wireWebLogin, makeMemoryQueue, sendeAla
   };
 }
 
-const mailsNach = (nachbau, versendeKundenmails) => async (name) => {
+const mailsMitHtmlNach = (nachbau, versendeKundenmails) => async (name) => {
   await versendeKundenmails();
   const mails = (await nachbau.anfragen(MAILVERSAND)).map(({ inhalt }) => JSON.parse(inhalt));
-  return mails.filter(({ to }) => to.some(({ email }) => email === mailadresseVon(name))).map(({ subject, textContent }) => ({ betreff: subject, text: textContent }));
+  return mails.filter(({ to }) => to.some(({ email }) => email === mailadresseVon(name))).map(({ subject, textContent, htmlContent }) => ({ betreff: subject, text: textContent, html: htmlContent }));
 };
+
+const mailsNach = (nachbau, versendeKundenmails) => async (name) =>
+  (await mailsMitHtmlNach(nachbau, versendeKundenmails)(name)).map(({ betreff, text }) => ({ betreff, text }));
 
 const landAus = (db) => async (mandant) => {
   const { rows } = await db.query("SELECT country, timezone FROM tenant WHERE id = $1", [mandant]);
@@ -164,18 +168,18 @@ const ladeHermes = (nachbau) =>
     () => import("../../src/nummern/eingang.ts"),
   );
 
-export async function starteHermesMitNachbau(t, { provision: ersteProvision, abrechnung } = {}) {
+export async function starteHermesMitNachbau(t, { provision: ersteProvision, abrechnung, sendeAlarm: eigenerAlarm } = {}) {
   const nachbau = await starteNachbau(t);
   const [{ config }, { wireWebLogin }, webAuth, { legeAnrufeAn, legeMandantAn, makePgStoreMitSperre, makePgTestStore }, { sendBootstrapAlertSms: sendeAlarm, sendeVorfall }, { nummerEinfuegen }, { macheTagessummen }, { makeMemoryQueue }] = await ladeHermes(nachbau);
   const { store, runner, db } = await makePgTestStore({ mitHalt: true });
   const protokoll = [];
   const laufende = new Map();
   const starte = async (einstellungen = {}, provision, speicher = store) => {
-    const server = await starteHermes(t, { config: mitEinstellungen(config, einstellungen), wireWebLogin, makeMemoryQueue, sendeAlarm, sendeVorfall, store: speicher, runner, protokoll, provision });
+    const server = await starteHermes(t, { config: mitEinstellungen(config, einstellungen), wireWebLogin, makeMemoryQueue, sendeAlarm: eigenerAlarm ?? sendeAlarm, sendeVorfall, store: speicher, runner, protokoll, provision });
     laufende.set(server.adresse, server);
     return server;
   };
-  const { adresse, versendeKundenmails, ...hauptserver } = await starte({ abrechnung }, ersteProvision);
+  const { adresse, ...hauptserver } = await starte({ abrechnung }, ersteProvision);
   let meldungen = 0;
 
   const frage = async (methode, pfad, { cookie, body, bei = adresse } = {}) => {
@@ -229,6 +233,7 @@ export async function starteHermesMitNachbau(t, { provision: ersteProvision, abr
     weiteresHermes: async (abrechnung, provision) => (await starte({ abrechnung }, provision)).adresse,
     startetHermes: (provision, abrechnung) => starte({ abrechnung }, provision),
     hermesMitAnmeldung: async (anmeldung) => (await starte({ anmeldung }, ersteProvision)).adresse,
+    hermesMitMailversand: (mail) => starte({ mail }),
     hermesOhneOeffentlicheAdresse: async () => (await starte({ server: { publicUrl: "" } })).adresse,
     sql: (text, werte) => db.query(text, werte),
     tagessummen: macheTagessummen(runner),
@@ -261,7 +266,8 @@ export async function starteHermesMitNachbau(t, { provision: ersteProvision, abr
       const { data: abos } = await liesBeiStripe(`/v1/subscriptions?customer=${kunde}&status=all`);
       return stelleZu(stripeEreignis("customer.subscription.updated", abos.find(({ id }) => id === abo)));
     },
-    mailsAn: mailsNach(nachbau, versendeKundenmails),
+    mailsAn: mailsNach(nachbau, hauptserver.versendeKundenmails),
+    mailsMitHtmlAn: mailsMitHtmlNach(nachbau, hauptserver.versendeKundenmails),
     lehneNaechsteMailAb: (name) => nachbau.bestelle({ ...MAILVERSAND, status: 500, enthaelt: mailadresseVon(name) }),
     async startetNeu() {
       const neu = await starte({}, ersteProvision, await ausDatenbank(store, makePgStoreMitSperre(runner)));
