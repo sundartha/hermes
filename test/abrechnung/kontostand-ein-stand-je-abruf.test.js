@@ -88,7 +88,7 @@ test("Der Kontostand nennt Abo, Minuten, Karte und Nummer des Kunden und den lau
   assert.deepEqual(
     { subscription: body.subscription, quota: body.quota, hasCard: body.hasCard, agent: { number, numberStatus, numberCountry } },
     {
-      subscription: { planSlug: "starter", currentPeriodEnd: PERIODENENDE, cancelAtPeriodEnd: false, zustand: "aktiv" },
+      subscription: { planSlug: "starter", currentPeriodEnd: PERIODENENDE, cancelAtPeriodEnd: false, zustand: "aktiv", talkTimeRatio: null },
       quota: { includedMinutes: 30, usedMinutes: 10, remainingMinutes: 20, exhausted: false },
       hasCard: true,
       agent: { number: NUMMER, numberStatus: "active", numberCountry: "DE" },
