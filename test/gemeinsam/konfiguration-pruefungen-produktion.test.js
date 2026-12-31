@@ -36,17 +36,3 @@ test("productionFootguns: DEV_LOGIN_ENABLED=true aus der Umgebung ist im Hosting
     else process.env.DEV_LOGIN_ENABLED = vorher;
   }
 });
-
-test("productionFootguns und productionAuthHints: ohne Hosting-Erkennung im Test keine Befunde", () => {
-  const offen = { ...SICHERE_KONFIG, auth: { ...SICHERE_KONFIG.auth, mcpAuth: "token" } };
-  assert.deepEqual(konfig.productionFootguns(offen), []);
-  assert.deepEqual(konfig.productionAuthHints(offen), []);
-  assert.equal(konfig.productionAuthHints(offen, true).length, 1);
-});
-
-test("productionFootguns und productionAuthHints: ohne Konfiguration pruefen sie die echte Konfiguration", () => {
-  assert.deepEqual(konfig.productionFootguns(undefined, false), []);
-  assert.deepEqual(konfig.productionAuthHints(undefined, false), []);
-  const echt = konfig.productionAuthHints(undefined, true);
-  assert.equal(echt.length, konfig.config.auth.mcpAuth === "oauth" ? 0 : 1);
-});

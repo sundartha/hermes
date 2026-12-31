@@ -111,6 +111,18 @@ test("Herzschlag gemerkt: hängt die Abfrage länger als 2 Sekunden, meldet Heal
   assert.deepEqual(await healthz(queue), ueberfaellig(1), "nur der Zeitplan, der jetzt überfällig ist");
 });
 
+test("Herzschlag gemerkt: antwortet die Datenbank nach 1999 ms, gilt ihre Antwort, und Healthz ist gesund", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const { queue, zustand } = await zweiZeitplaeneAnDerGrenze(t);
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  zustand.verzoegert = true;
+  const antwort = healthz(queue);
+  await bis(() => zustand.wartende.length > 0);
+  t.mock.timers.tick(ABFRAGE_FRIST_MS - 1);
+  zustand.verzoegert = false;
+  zustand.freigeben();
+  assert.deepEqual(await antwort, ALLES_GESUND);
+});
+
 test("Herzschlag gemerkt: ohne angemeldete Zeitpläne stellt Healthz keine Abfrage und startet pg-boss nicht", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { queue, zustand } = await verzoegerteWarteschlange(t);
   zustand.verzoegert = true;

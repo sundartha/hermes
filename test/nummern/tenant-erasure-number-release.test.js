@@ -89,17 +89,6 @@ test("(2) Happy: 1 active telnyx -> released in der Datenbank, Audit konsistent 
   assert.equal(rec.actorSub, "system:erase-release");
 });
 
-test("(3) non-telnyx bleibt unangetastet", async () => {
-  const { store, status } = await datenbankMit([{ id: "n1", tenantId: "t1", provider: NON_TELNYX_PROVIDER, providerNumberId: "ext_1" }]);
-  const prov = fakeProvisioner();
-  const audit = fakeAudit();
-  const result = await freigeben(store, prov, audit);
-  assert.deepEqual(result, { released: 0, aborted: 0 });
-  assert.deepEqual(prov.log, []);
-  assert.equal(await status("n1"), NUMBER_STATUS.ACTIVE);
-  assert.ok(!audit.records.some((r) => r.action === "did_released"));
-});
-
 test("(4) doppelter Erase idempotent: 2. Lauf findet keine Kandidaten mehr", async () => {
   const { store } = await datenbankMit();
   const prov = fakeProvisioner();

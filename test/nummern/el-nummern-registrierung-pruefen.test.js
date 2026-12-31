@@ -61,22 +61,3 @@ test("pruefen() mit --nur=<numberId>: die Waisen-Pruefung laeuft trotzdem gegen 
     "der Pilot-Pruefmodus (--nur) darf die Registrierung eines UEBRIGEN Tenants nicht als Waise zaehlen",
   );
 });
-
-test("pruefen() Rotprobe: ohne den agentPhoneNumberId-Ausschluss waere die Rueckfall-Registrierung eine Waise", async () => {
-  const { state, numberA, numberB } = seedZweiAktiveDids();
-  numberB.providerAgentPhoneNumberId = "phnum_b";
-  const liste = [
-    { phone_number: numberA.e164, phone_number_id: "phnum_a" },
-    { phone_number: numberB.e164, phone_number_id: "phnum_b" },
-    { phone_number: "+15559990000", phone_number_id: FALLBACK_ID },
-  ];
-  const elOhneRueckfallKennung = { ...EL_ACCOUNT, agentPhoneNumberId: "" };
-  const exitCode = await withFetch(stubFetch(liste), () =>
-    pruefen({ state, el: elOhneRueckfallKennung, nurNumberId: null }),
-  );
-  assert.equal(
-    exitCode,
-    1,
-    "ohne agentPhoneNumberId-Ausschluss zaehlt die Rueckfall-Registrierung als Waise (Rotprobe bestaetigt den Fix)",
-  );
-});

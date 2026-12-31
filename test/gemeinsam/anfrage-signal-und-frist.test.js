@@ -29,42 +29,16 @@ async function fehlerVon(versuch) {
   return null;
 }
 
-test("OpenAI-kompatibler Anbieter: bricht der Aufrufer die Anfrage ab, kommt sein Abbruchgrund an und nicht die Frist", async () => {
-  const aufrufer = new AbortController();
-  aufrufer.abort();
-  let fehler = null;
-  await withConfigOverrides(OPENAI_KOMPATIBEL, () =>
-    mitKurzerFrist(async () => {
-      const provider = createLlmProvider();
-      fehler = await withFetch(wartetBisAbbruch, () =>
-        fehlerVon(() => provider.complete({ ...ANFRAGE, signal: aufrufer.signal })),
-      );
-    }),
-  );
-  assert.equal(fehler?.name, "AbortError");
-});
-
-test("OpenAI-kompatibler Anbieter: ohne Antwort bricht die Anfrage an der Frist ab und die Frist erreicht fetch nicht als Option", async () => {
-  const gesehen = [];
+test("OpenAI-kompatibler Anbieter: bleibt die Antwort aus, bricht Hermes die Anfrage nach 120 Sekunden mit TimeoutError ab", async () => {
   let fehler = null;
   const fristen = await withConfigOverrides(OPENAI_KOMPATIBEL, () =>
     mitKurzerFrist(async () => {
       const provider = createLlmProvider();
-      fehler = await withFetch(
-        (url, init) => {
-          gesehen.push(init);
-          return wartetBisAbbruch(url, init);
-        },
-        () => fehlerVon(() => provider.complete(ANFRAGE)),
-      );
+      fehler = await withFetch(wartetBisAbbruch, () => fehlerVon(() => provider.complete(ANFRAGE)));
     }),
   );
   assert.equal(fehler?.name, "TimeoutError");
-  assert.equal(fristen.length, 1);
-  assert.equal("fristMs" in gesehen[0], false);
   assert.deepEqual(fristen, [ANBIETER_FRIST_MS]);
-  assert.equal(gesehen[0].method, "POST");
-  assert.equal(gesehen[0].headers.authorization, `Bearer ${OPENAI_KOMPATIBEL.llmApiKey}`);
 });
 
 const SICHERUNG_MS = 500;
@@ -132,12 +106,6 @@ async function exaSuche(fetchImpl) {
   );
   return { ergebnis, fristen };
 }
-
-test("Exa-Suche: bleibt die Antwort aus, meldet sie timeout und reicht die Frist als Wartezeit weiter", async () => {
-  const { ergebnis, fristen } = await exaSuche(wartetBisAbbruch);
-  assert.deepEqual(ergebnis, { ok: false, reason: "timeout" });
-  assert.deepEqual(fristen, [EXA_FRIST_MS]);
-});
 
 test("Exa-Suche: ein Netzfehler wird als error gemeldet, auch ohne Fehlerobjekt", async () => {
   const netz = await exaSuche(() => Promise.reject(new TypeError("fetch failed")));

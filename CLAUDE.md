@@ -9,7 +9,6 @@ Hermes ist ein Telefon-KI-Agent als MCP-Server. Nutzer steuern ihn mit ihrem eig
 - Lint: `npx eslint <geänderte Dateien>` (das ganze Repo prüft die CI)
 - Typen: `npm run typecheck`
 - Eine Prüfung der CI lokal: `node tools/pruefen.mjs <schritt>`
-- Neue Datei: `npm run neu -- <route|fachdatei|test> <baustein oder bereich> <name>`
 - Lokal starten: `PORT=3999 SKIP_TWILIO_SIGNATURE_CHECK=true OUTAGE_ALERT_WINDOW_MS=0 npm start`
 
 ## Produktregeln
@@ -43,3 +42,4 @@ Erfundene Schlüssel kommen aus `test/gemeinsam/erfundene-geheimnisse.js`.
 - Eine neue Umgebungsvariable gehört in `src/config.ts` und `.env.example`, in `render.yaml` nur, wenn bei Render ein Wert gesetzt wird. Der Standardwert steht nur im Code.
 - Vor Arbeit an der Website `docs/RUNBOOK-LAB-LIVE.md` lesen.
 - Eine neue Migration heißt `src/db/migrations/$(date -u +%Y%m%d%H%M%S)_<name>.sql`. Hermes liest den Ordner, keine Liste. Hängt sie von einer später gemergten ab, bekommt sie einen neuen Zeitpunkt.
+- Eine neue Endlosbewegung der Anrufkarte gehört in die Regel `.w[data-still]` in `src/ui/widgets/call/aussehen.css`, sonst läuft sie auf der Website beim Scrollen weiter. Einmalige Bewegungen gehören nicht hinein, neue Zeilen blieben sonst unsichtbar.

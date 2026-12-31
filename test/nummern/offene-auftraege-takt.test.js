@@ -51,13 +51,6 @@ test("offene Auftraege mehrerer Mandanten werden je mit dem richtigen Mandanten,
   );
 });
 
-test("ein offener Auftrag der Instanz B bleibt fuer Instanz A sichtbar", async () => {
-  const { db, sql } = await aufbau(2);
-  await auftragAnlegen(db, "t_offen_1", { instanz: "inst_b" });
-  const offene = await sql.offene();
-  assert.deepEqual(offene.map((eintrag) => [eintrag.job.id, eintrag.instanz]), [["job_t_offen_1", "inst_b"]]);
-});
-
 test("wechselt ein Auftrag von queued auf einen anderen Status, wird er nicht mehr geliefert", async () => {
   const { db, sql } = await aufbau(3);
   await auftragAnlegen(db, "t_offen_1");

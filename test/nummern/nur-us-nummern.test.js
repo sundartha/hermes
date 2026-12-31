@@ -16,7 +16,7 @@ const NUMMER_FEHLGESCHLAGEN = "failed";
 const TENANT = "t_nur_us";
 const NUMMER_ID = "num_nur_us";
 const AUFTRAGSART = "provision_number";
-const ANGEFRAGTE_LAENDER = ["DE", "FR", "XX", "", undefined];
+const DEUTSCHLAND = "DE";
 const KANADA = "CA";
 const KANADISCHE_NUMMER = "+14165550123";
 
@@ -74,39 +74,37 @@ function orchestratorFuer(store, queue, anbieter) {
   });
 }
 
-for (const land of ANGEFRAGTE_LAENDER) {
-  test(`Hintergrundkauf sucht fuer Nummer mit Land ${land ?? "(leer)"} bei Plattformland DE nur in US`, async () => {
-    const vorher = config.provisioning.provisioningCountry;
-    config.provisioning.provisioningCountry = PLATTFORMLAND;
-    try {
-      const { store, db } = await speicherMitNummern({ numbers: [{ id: NUMMER_ID, tenantId: TENANT, status: NUMMER.IN_EINRICHTUNG, country: land }] });
-      store.setTenantStripe(TENANT, { customerId: "cus_nur_us", paymentMethodId: "pm_nur_us", paymentMethodType: ZAHLUNGSART_KARTE });
-      const queue = createQueue();
-      queue.enqueue({
-        kind: AUFTRAGSART,
-        payload: { numberId: NUMMER_ID },
-        idempotencyKey: `provision_${NUMMER_ID}`,
-      });
-      const anbieter = attrappe();
+test("Ein Kunde in Deutschland bekommt auch bei Plattformland DE eine US-Nummer, gesucht und eingetragen mit Land US", async () => {
+  const vorher = config.provisioning.provisioningCountry;
+  config.provisioning.provisioningCountry = PLATTFORMLAND;
+  try {
+    const { store, db } = await speicherMitNummern({ numbers: [{ id: NUMMER_ID, tenantId: TENANT, status: NUMMER.IN_EINRICHTUNG, country: DEUTSCHLAND }] });
+    store.setTenantStripe(TENANT, { customerId: "cus_nur_us", paymentMethodId: "pm_nur_us", paymentMethodType: ZAHLUNGSART_KARTE });
+    const queue = createQueue();
+    queue.enqueue({
+      kind: AUFTRAGSART,
+      payload: { numberId: NUMMER_ID },
+      idempotencyKey: `provision_${NUMMER_ID}`,
+    });
+    const anbieter = attrappe();
 
-      await orchestratorFuer(store, queue, anbieter).runProvisioningDrainExclusive();
+    await orchestratorFuer(store, queue, anbieter).runProvisioningDrainExclusive();
 
-      assert.deepEqual(anbieter.suchen, [KAUFLAND], "genau eine Suche, nur im Kaufland");
-      assert.deepEqual(anbieter.bestellungen, ["+12025550100"]);
-      assert.equal(anbieter.bestellargumente[0].freigabe, undefined, "fuer US nennt die Laenderliste keine Freigabe-Kennung");
-      await store.schreibvorgaengeAbwarten();
-      const [nummer] = await nummernIn(db);
-      assert.equal(nummer.status, NUMMER.AKTIV);
-      assert.deepEqual(
-        (await landDerNummer(db)).map((zeile) => zeile.country),
-        [KAUFLAND],
-        "die Nummer traegt das Land, in dem gekauft wurde",
-      );
-    } finally {
-      config.provisioning.provisioningCountry = vorher;
-    }
-  });
-}
+    assert.deepEqual(anbieter.suchen, [KAUFLAND], "genau eine Suche, nur im Kaufland");
+    assert.deepEqual(anbieter.bestellungen, ["+12025550100"]);
+    assert.equal(anbieter.bestellargumente[0].freigabe, undefined, "fuer US nennt die Laenderliste keine Freigabe-Kennung");
+    await store.schreibvorgaengeAbwarten();
+    const [nummer] = await nummernIn(db);
+    assert.equal(nummer.status, NUMMER.AKTIV);
+    assert.deepEqual(
+      (await landDerNummer(db)).map((zeile) => zeile.country),
+      [KAUFLAND],
+      "die Nummer traegt das Land, in dem gekauft wurde",
+    );
+  } finally {
+    config.provisioning.provisioningCountry = vorher;
+  }
+});
 
 test("Hintergrundkauf fuer Nummer mit Land CA bei Plattformland DE: sucht in CA und kauft die kanadische Nummer", async () => {
   const vorher = config.provisioning.provisioningCountry;

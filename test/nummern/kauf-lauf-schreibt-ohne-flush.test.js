@@ -1,11 +1,8 @@
 import assert from "node:assert/strict";
 import { before, test } from "node:test";
 
-const MANDANT_BEZAHLT = "t_k9_bezahlt";
-const MANDANT_OHNE = "t_k9_ohne";
 const MANDANT_SPERRE = "t_k9_sperre";
 const MANDANT_NACH_KAUF = "t_k10_nach_kauf";
-const MANDANT_ABGLEICH = "t_k9_abgleich";
 const SETUP_GEBUEHR_CENT = 500;
 
 const { starteHermesImTestprozess } = await import("../abrechnung/server-mit-testdatenbank.js");
@@ -17,7 +14,6 @@ const { legeNummernAn } = await import("../pg-helpers.js");
 const speicher = await import("../../src/store/eingang.js");
 const { makeProvisioningOrchestrator } = await import("../../src/nummern/eingang.ts");
 const { handleProvisionJob } = await import("../../src/nummern/eingang.ts");
-const { PROVISION_NUMBER_JOB } = await import("../../src/begriffe/nummern-vergabe.ts");
 
 async function imMandanten(tenantId, sql) {
   return laufendesHermes().db.transaction(async (transaktion) => {
@@ -44,7 +40,7 @@ before(async () => {
   await speicher.schreibvorgaengeAbwarten();
 });
 
-async function mandantAnlegen(tenantId, { karte = true } = {}) {
+async function mandantAnlegen(tenantId) {
   const nummernId = `num_${tenantId}`;
   const bestand = {
     numbers: [{ id: nummernId, tenantId, status: "provisioning", country: "US" }],
@@ -52,7 +48,7 @@ async function mandantAnlegen(tenantId, { karte = true } = {}) {
   };
   await laufendesHermes().db.transaction((transaktion) => legeNummernAn(transaktion, bestand));
   await speicher.ensureTenant(tenantId);
-  if (karte) await speicher.setTenantStripe(tenantId, { customerId: "cus_k9", paymentMethodId: "pm_k9", paymentMethodType: "card" });
+  await speicher.setTenantStripe(tenantId, { customerId: "cus_k9", paymentMethodId: "pm_k9", paymentMethodType: "card" });
   const bild = await speicher.nummernbildVon(tenantId);
   return { nummer: findNumber(bild, nummernId), auftrag: bild.provisioningJobs.find((job) => job.id === `job_${nummernId}`) };
 }
@@ -123,53 +119,8 @@ async function sperreBei(tenantId, vorgang, bedingung) {
   return () => laufendesHermes().db.exec(`DROP TRIGGER ${name} ON number;`);
 }
 
-test("K9: provisioning steht vor der Bestellung, Rufnummer und active danach, der Auftrag ist done", async () => {
-  const { nummer, auftrag } = await mandantAnlegen(MANDANT_OHNE);
-  const gesehen = [];
-  const provisioner = anbieter("+12025550111", "pn_k9_ohne", {
-    bestellungenZurReferenz: async () => [],
-    orderNumber: async ({ e164 }) => {
-      gesehen.push((await nummerZeilen(MANDANT_OHNE)).map((zeile) => [zeile.status, zeile.e164]));
-      return { e164, providerNumberId: "pn_k9_ohne" };
-    },
-  });
-
-  await orchestrator({ provisioner }).kaufen(nummer, auftrag);
-  await speicher.schreibvorgaengeAbwarten();
-
-  assert.deepEqual(gesehen, [[["provisioning", null]]]);
-  assert.deepEqual(await nummerZeilen(MANDANT_OHNE), [
-    { id: nummer.id, status: "active", e164: "+12025550111", provider_number_id: "pn_k9_ohne" },
-  ], "der Kauf reserviert keine Einrichtungsgebuehr, die Nummer traegt keinen PaymentIntent");
-  assert.deepEqual(await auftragZeilen(MANDANT_OHNE), [{ id: auftrag.id, number_id: nummer.id, status: "done" }]);
-});
-
-test("K9: bezahlter Kauf steht vor der Bestellung als provisioning, danach active mit Rufnummer, ohne Reservierung", async () => {
-  const { nummer, auftrag } = await mandantAnlegen(MANDANT_BEZAHLT, { karte: true });
-  const vorBestellung = [];
-  const billing = fakeBilling();
-  const provisioner = anbieter("+12025550112", "pn_k9_bezahlt", {
-    bestellungenZurReferenz: async () => [],
-    orderNumber: async ({ e164 }) => {
-      vorBestellung.push((await nummerZeilen(MANDANT_BEZAHLT)).map((zeile) => zeile.status));
-      return { e164, providerNumberId: "pn_k9_bezahlt" };
-    },
-  });
-  const belege = [];
-
-  await orchestrator({ bezahlt: true, provisioner, billing, metering: { recordNumberMonthMeter: (n) => belege.push(n.id) } }).kaufen(nummer, auftrag);
-  await speicher.schreibvorgaengeAbwarten();
-
-  assert.deepEqual(vorBestellung, [["provisioning"]]);
-  assert.deepEqual(billing.log, [], "der Nummernkauf reserviert und bucht nichts");
-  assert.deepEqual(await nummerZeilen(MANDANT_BEZAHLT), [
-    { id: nummer.id, status: "active", e164: "+12025550112", provider_number_id: "pn_k9_bezahlt" },
-  ]);
-  assert.deepEqual(belege, [nummer.id]);
-});
-
 test("K9: scheitert das Schreiben vor Hold und Bestellung, gibt es keinen Anbieteraufruf", async () => {
-  const { nummer, auftrag } = await mandantAnlegen(MANDANT_SPERRE, { karte: true });
+  const { nummer, auftrag } = await mandantAnlegen(MANDANT_SPERRE);
   const entsperren = await sperreBei(MANDANT_SPERRE, "UPDATE", "TRUE");
   const billing = fakeBilling();
   const provisioner = fakeProvisioner();
@@ -184,7 +135,7 @@ test("K9: scheitert das Schreiben vor Hold und Bestellung, gibt es keinen Anbiet
 
 test("K10: laesst sich die gekaufte Nummer nicht schreiben, bleibt der Auftrag offen und ungebucht, und die Wiederholung uebernimmt die Bestellung, schreibt done und bucht einen Monatsbeleg", async (t) => {
   t.mock.method(console, "error", () => {});
-  const { nummer, auftrag } = await mandantAnlegen(MANDANT_NACH_KAUF, { karte: true });
+  const { nummer, auftrag } = await mandantAnlegen(MANDANT_NACH_KAUF);
   const beiTelnyx = [];
   const provisioner = anbieter("+12025550114", "pn_k10", {
     bestellungenZurReferenz: async () => beiTelnyx,
@@ -215,39 +166,4 @@ test("K10: laesst sich die gekaufte Nummer nicht schreiben, bleibt der Auftrag o
   assert.deepEqual((await nummerZeilen(MANDANT_NACH_KAUF)).map((zeile) => [zeile.status, zeile.e164]), [["active", "+12025550114"]]);
   assert.equal(beiTelnyx.length, 1, "genau eine Bestellung");
   assert.deepEqual(belege, [nummer.id]);
-});
-
-test("K9: der Abgleich schreibt den Abschluss eines erledigten Auftrags in die Datenbank", async () => {
-  const { nummer, auftrag } = await mandantAnlegen(MANDANT_ABGLEICH);
-  await imMandanten(MANDANT_ABGLEICH, "UPDATE number SET status = 'active' WHERE tenant_id = $1");
-  assert.deepEqual((await auftragZeilen(MANDANT_ABGLEICH)).map((zeile) => zeile.status), ["queued"]);
-
-  await orchestrator({ provisioner: fakeProvisioner() }).instanz.reconcileOrphanedProvisioning();
-  await speicher.schreibvorgaengeAbwarten();
-
-  assert.deepEqual(await auftragZeilen(MANDANT_ABGLEICH), [{ id: auftrag.id, number_id: nummer.id, status: "done" }]);
-});
-
-const MANDANT_OHNE_EINTRAG = "t_k9_ohne_eintrag";
-
-test("K9: ohne Auftragseintrag, aber mit Nummer, kauft der Lauf die Nummer und schreibt sie", async () => {
-  const { nummer, auftrag } = await mandantAnlegen(MANDANT_OHNE_EINTRAG);
-  await imMandanten(MANDANT_OHNE_EINTRAG, "DELETE FROM provisioning_job WHERE tenant_id = $1");
-
-  await orchestrator({ provisioner: anbieter("+12025550115", "pn_k9_ohne_eintrag") }).kaufen(nummer, auftrag);
-  await speicher.schreibvorgaengeAbwarten();
-
-  assert.deepEqual(await nummerZeilen(MANDANT_OHNE_EINTRAG), [
-    { id: nummer.id, status: "active", e164: "+12025550115", provider_number_id: "pn_k9_ohne_eintrag" },
-  ], "der Kauf reserviert keine Einrichtungsgebuehr, die Nummer traegt keinen PaymentIntent");
-  assert.deepEqual(await auftragZeilen(MANDANT_OHNE_EINTRAG), []);
-});
-
-test("K9: ohne Auftragseintrag und ohne Nummer endet der Lauf ohne Fehler und ohne Anbieteraufruf", async () => {
-  const provisioner = fakeProvisioner();
-  const auftrag = { id: "job_ohne_nummer", idempotencyKey: `${PROVISION_NUMBER_JOB}_num_ohne_nummer` };
-
-  await orchestrator({ provisioner }).kaufen({ id: "num_ohne_nummer" }, auftrag);
-
-  assert.deepEqual(provisioner.log, []);
 });

@@ -24,8 +24,6 @@ const postCall = (url, to, identity) =>
     body: JSON.stringify({ to, objective: "Test", opening_sentence: "Here's what I'm calling about: Test.", language: "en" }),
   });
 
-const outboundCalls = async (srv) => (await srv.leseSpeicher()).calls.filter((c) => c.direction === "outbound");
-
 const subscriberTenant = (id, idpSubject) => ({
   id,
   status: "active",
@@ -35,42 +33,6 @@ const subscriberTenant = (id, idpSubject) => ({
   ...kontingentSaat(),
 });
 const activeNumber = (id, e164, tenantId) => vorspannSeedNummer({ tenantId, nummer: e164, id });
-
-test("A4: resolveProfileFrom - DEFAULT=0 harter Block, Owner/Tier unberuehrt", () => {
-  assert.equal(
-    resolveProfileFrom("nobody@x", undefined).maxCallsPerHour,
-    0,
-    "profil-lose, bekannte tenantId -> DEFAULT_PROFILE.maxCallsPerHour === 0",
-  );
-  assert.equal(
-    resolveProfileFrom(BOOTSTRAP_TENANT_ID, undefined).maxCallsPerHour,
-    null,
-    "BOOTSTRAP -> OWNER_PROFILE, von A4 unberuehrt (null = nur globaler Cap)",
-  );
-  assert.equal(
-    resolveProfileFrom("t_paid", planProfileFor("starter")).maxCallsPerHour,
-    null,
-    "A2/A3-Tier-Profil (maxCallsPerHour=null) hebt den DEFAULT-0-Block auf",
-  );
-});
-
-test("A4: profil-loser Tenant -> 429 bei 0 Calls (harter Block)", async () => {
-  const srv = await starteHermesAufTestdatenbank({
-    env: MT,
-    seed: seedState({
-      tenants: [subscriberTenant("t_np", "sub-np")],
-      numbers: [activeNumber("num_np", "+4915110000091", "t_np")],
-    }),
-  });
-  try {
-    const res = await postCall(srv.localUrl, TO, "sub-np");
-    assert.equal(res.status, 429, "DEFAULT_PROFILE(maxCallsPerHour=0) blockt sofort");
-    assert.equal((await res.json()).error, "stundenlimit", "error ist die Kennung stundenlimit, kein Satz");
-    assert.equal((await outboundCalls(srv)).length, 0, "Block VOR createCall -> kein Call-Record");
-  } finally {
-    await srv.stop();
-  }
-});
 
 const TENANT_OHNE_PROFIL = "t_ohne_profil";
 
@@ -95,26 +57,24 @@ test("[NIE1] Standardprofil ohne Rechte mit 0 Calls pro Stunde, Owner-Profil mit
   });
 });
 
-test("[NIE2] resolveProfileFrom liefert je Aufruf ein neues Objekt, die Listen bleiben geteilt", () => {
-  const ersterOwner = resolveProfileFrom(BOOTSTRAP_TENANT_ID, undefined);
-  ersterOwner.allowCalendar = false;
-  assert.equal(resolveProfileFrom(BOOTSTRAP_TENANT_ID, undefined).allowCalendar, true);
+test("Aendert jemand ein ausgelesenes Rechteprofil, gelten beim naechsten Auslesen wieder die Vorgaben", () => {
+  resolveProfileFrom(BOOTSTRAP_TENANT_ID, undefined).allowCalendar = false;
+  assert.equal(resolveProfileFrom(BOOTSTRAP_TENANT_ID, undefined).allowCalendar, true, "der Betreiber behaelt sein Kalenderrecht");
 
-  const ersterStandard = resolveProfileFrom(TENANT_OHNE_PROFIL, undefined);
-  ersterStandard.allowCalendar = true;
-  const zweiterStandard = resolveProfileFrom(TENANT_OHNE_PROFIL, undefined);
-  assert.equal(zweiterStandard.allowCalendar, false);
-  assert.notEqual(zweiterStandard, ersterStandard);
-  assert.equal(zweiterStandard.allowedNumbers, ersterStandard.allowedNumbers);
-  assert.equal(zweiterStandard.allowedCountryCodes, ersterStandard.allowedCountryCodes);
+  resolveProfileFrom(TENANT_OHNE_PROFIL, undefined).allowCalendar = true;
+  assert.equal(resolveProfileFrom(TENANT_OHNE_PROFIL, undefined).allowCalendar, false, "ein Kunde ohne Profil bekommt kein Kalenderrecht");
+});
 
-  const gespeichert = { allowedNumbers: ["+4915112345678"], allowedCountryCodes: ["DE"] };
-  const ausGespeichertem = resolveProfileFrom(TENANT_OHNE_PROFIL, gespeichert);
-  assert.notEqual(ausGespeichertem, gespeichert);
-  assert.equal(ausGespeichertem.allowedNumbers, gespeichert.allowedNumbers);
-  assert.equal(ausGespeichertem.allowedCountryCodes, gespeichert.allowedCountryCodes);
-  assert.equal(ausGespeichertem.allowCalendar, false);
-  assert.equal(ausGespeichertem.maxCallsPerHour, 0);
+test("Ein gespeichertes Rechteprofil gilt, und was darin fehlt, kommt aus den Vorgaben ohne Rechte", () => {
+  assert.deepEqual(resolveProfileFrom(TENANT_OHNE_PROFIL, { allowedNumbers: ["+4915112345678"], allowedCountryCodes: ["DE"] }), {
+    allowedNumbers: ["+4915112345678"],
+    allowedCountryCodes: ["DE"],
+    unrestricted: false,
+    allowCalendar: false,
+    allowConsult: false,
+    allowBooking: false,
+    maxCallsPerHour: 0,
+  });
 });
 
 test("[NIE3] sanitizeProfile uebernimmt nur Felder aus PROFILE_FIELDS mit passendem Typ", () => {

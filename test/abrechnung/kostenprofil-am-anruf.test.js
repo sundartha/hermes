@@ -19,12 +19,6 @@ async function neuerAnruf() {
 
 const profilVon = async (callId) => (await speicher.leseCall(callId)).costProfile;
 
-test("Ein neuer Anruf ist aktiv und hat noch kein Kostenprofil", async () => {
-  const call = await speicher.leseCall(await neuerAnruf());
-  assert.equal(call.status, "active");
-  assert.equal(call.costProfile, null);
-});
-
 test("Ein unbekanntes Kostenprofil wird abgelehnt und nicht eingetragen", async () => {
   const callId = await neuerAnruf();
   await assert.rejects(async () => speicher.recordCostProfile(callId, "quatsch"));

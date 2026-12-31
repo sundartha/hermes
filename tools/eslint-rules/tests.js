@@ -105,7 +105,7 @@ const keineSelbstaufruf = {
 
 const TESTDATEI_ENDUNGEN = [".test.js", ".test.ts", ".test.mjs", ".test.cjs", ".test.mts", ".test.cts"];
 const FLACHE_PFADTEILE = 2;
-export const QUERSCHNITT_ORDNER = ["anrufpause", "ausfallproben", "betrieb", "einstellungen", "fixtures", "gemeinsam", "helpers", "last", "mandant", "sicherheit", "start", "utils", "werkzeuge"];
+const QUERSCHNITT_ORDNER = ["anrufpause", "ausfallproben", "betrieb", "einstellungen", "fixtures", "gemeinsam", "helpers", "last", "mandant", "sicherheit", "start", "utils", "werkzeuge"];
 const KARTE_DATEI = join(import.meta.dirname, "..", "bausteine.json");
 
 function bereichsNamen() {
