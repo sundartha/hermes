@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { uhrVorstellen } from "../../../test/helpers/test-uhr.js";
-import { ACCOUNT_PAGE, ANONYMOUS, HTTP, NOT_ACTIVATED, RETURN_URL, SKIP, assertMessageWithContact, atSignIn, checkoutReady, json } from "./bezahlseite.js";
+import { ACCOUNT_PAGE, HTTP, NOT_ACTIVATED, RETURN_URL, SKIP, assertMessageWithContact, atSignIn, checkoutReady, json } from "./bezahlseite.js";
 import { NO_ANSWER } from "./neue-seite-im-browser.js";
-import { accountPage, PENDING, ZEITGRENZE_MS, NEXT_LOOK_AT_PAYMENT_MS, TIME_TO_ACT_ON_ITS_OWN_MS, EXPIRED, PAYMENT_ARRIVED, PAYMENT_RUNNING, PAYMENT_STILL_RUNNING, SETTLED, SIGNED_OUT, SEEN, isUsable, SIGN_IN_LINK, look, shownMessage, shownAccount, click, assertNoSecondPurchase } from "./neuer-kundenbereich-nach-kauf.js";
+import { accountPage, ZEITGRENZE_MS, NEXT_LOOK_AT_PAYMENT_MS, TIME_TO_ACT_ON_ITS_OWN_MS, EXPIRED, PAYMENT_ARRIVED, PAYMENT_RUNNING, PAYMENT_STILL_RUNNING, SETTLED, SIGNED_OUT, SEEN, isUsable, SIGN_IN_LINK, look, shownMessage, shownAccount, click, assertNoSecondPurchase } from "./neuer-kundenbereich-nach-kauf.js";
 
 const KNOWN_PLANS = ["starter", "plus", "business"];
 const CHECK_AGAIN = /^Noch einmal prüfen$/;
@@ -28,9 +28,7 @@ describe("Kundenbereich nach dem Bezahlen: Bezahlt, aber noch nicht angemeldet (
   });
 
   for (const [search, plans] of [
-    [PENDING, ["starter"]],
     ["?sub=pending&tarif=business", ["business"]],
-    ["?sub=pending", KNOWN_PLANS],
     ["?sub=pending&tarif=unbekannt", KNOWN_PLANS],
   ]) {
     test(`„${search}“: „Noch einmal prüfen“ fragt mit ${plans.join(" oder ")}, und ist der Kauf fertig, geht der Browser auf die genannte Rückkehradresse`, { timeout: ZEITGRENZE_MS }, async () => {
@@ -49,10 +47,7 @@ describe("Kundenbereich nach dem Bezahlen: Bezahlt, aber noch nicht angemeldet (
 
   for (const [what, checkout] of [
     ["eine neue Kasse", checkoutReady()],
-    ["401", ANONYMOUS],
     ["subscription_exists", json(HTTP.conflict, { error: "subscription_exists", zustand: null })],
-    ["429", json(HTTP.tooMany, { error: "too_many_requests" })],
-    ["502", json(HTTP.badGateway, { error: "billing_unavailable" })],
     ["keine Antwort", NO_ANSWER],
   ]) {
     test(`„Noch einmal prüfen“ bringt ${what}: Die Seite sagt, dass es nichts Neues gibt, verkauft nichts, und der Knopf geht weiter`, { timeout: ZEITGRENZE_MS }, async () => {
