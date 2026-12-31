@@ -151,7 +151,7 @@ export async function mitDatenbankVorDemStart(t, { anrufe = [], env = {}, aender
     await initialisiereSchema(umgebung, verwaltung.query.bind(verwaltung));
     await seedeAnrufe(sql, anrufe);
     aenderungen = await quelleWennGewuenscht(t, db, gewuenscht);
-    return await lauf({ sql, signer, modell, starte, ...mitQuelle(aenderungen) });
+    return await lauf({ sql, adresse: adminAdresse(db.adresse), signer, modell, starte, ...mitQuelle(aenderungen) });
   } finally {
     for (const instanz of gestartet) {
       for (const zeile of ablehnungsZeilen(instanz.stdout)) t.diagnostic(zeile);

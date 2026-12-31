@@ -3,14 +3,12 @@ import { after, before, test } from "node:test";
 
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { seedCall, seedState } from "../helpers.js";
-import { uhrAnhalten } from "../helpers/test-uhr.js";
 import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
-import { ENV, rundenDerAbfrage } from "./zusammenfassung-bei-done-anruf.js";
+import { ENV, lesungenDerLangenAbfrage } from "./zusammenfassung-bei-done-anruf.js";
 
 const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
 const HTTP_NOT_FOUND = 404;
-const RUNDEN_OHNE_ANTWORT = 2;
 const ENDE_EREIGNIS = Object.freeze({ event: "done", eventId: null, questions: [] });
 const BEENDET = "call_klm_beendet";
 const FEHLGESCHLAGEN = "call_klm_fehlgeschlagen";
@@ -30,7 +28,6 @@ before(
         ],
       }),
     });
-    await uhrAnhalten(hermes);
   },
   { timeout: ZEITGRENZE_MS },
 );
@@ -58,12 +55,10 @@ test("Der Abruf der Rueckfrage zu einer unbekannten Anruf-ID ist 404", { timeout
 });
 
 test("Ein aktiver Anruf ohne Rueckfrage haelt den Abruf offen, erst das Ende des Anrufs beantwortet ihn", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const runden = await rundenDerAbfrage(hermes, AKTIV);
-  const beantwortet = new AbortController();
-  const abruf = rueckfrageAbrufen(AKTIV).finally(() => beantwortet.abort());
-  const gehalten = runden.abwarten({ signal: AbortSignal.any([t.signal, beantwortet.signal]) }, RUNDEN_OHNE_ANTWORT);
-  const stand = await Promise.race([abruf.then(() => "beantwortet"), gehalten.then(() => "offen", () => "beantwortet")]);
-  assert.equal(stand, "offen", "solange der Anruf laeuft und nichts gefragt ist, bleibt der Abruf offen");
+  const lesungen = await lesungenDerLangenAbfrage(t, hermes);
+  const abruf = rueckfrageAbrufen(AKTIV);
+  await lesungen.bisFristBerechnet(abruf);
+  assert.equal(await lesungen.standNachWeiteren(abruf), "offen", "solange der Anruf laeuft und nichts gefragt ist, bleibt der Abruf offen");
 
   const abbruch = await abrufMitFrist(`${hermes.localUrl}/api/calls/${AKTIV}/cancel`, { method: "POST" });
   assert.equal(abbruch.status, HTTP_OK);

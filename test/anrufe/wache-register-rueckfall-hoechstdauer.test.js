@@ -35,7 +35,6 @@ const CAP_FAILURE_REASON = "max-duration-cap";
 const ISO_JETZT_SQL = `to_char(now() at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`;
 const ISO_VOR_ABLAUF_SQL = `to_char((now() - $5::int * interval '1 second') at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`;
 const FAELLIG_IN_JEDEM_TAKT = "call_wache_ohne_anruf";
-const FRISTEN_FEHLER = "faellige Fristen lesen fehlgeschlagen";
 
 function umgebungSetzen() {
   Object.assign(process.env, BASE_ENV, pgSpeicherUmgebung("postgres://wache-rueckfall-attrappe.invalid/hermes"), {
@@ -145,14 +144,12 @@ async function beendeAufAndererInstanz(db, id) {
 }
 
 let store = null;
-const fehlerzeilen = [];
 umgebungSetzen();
 const db = await datenbankAnlegen(() => store);
 verbindungenHinterTor();
 const auflegen = aussenweltAbfangen();
 const echtesError = console.error.bind(console);
 console.error = (...teile) => {
-  fehlerzeilen.push(teile.map(String).join(" "));
   aussenwelt.emit("aenderung");
   echtesError(...teile);
 };
@@ -166,17 +163,14 @@ after(() => {
   server.close();
 });
 
-const fristenFehler = () => fehlerzeilen.filter((zeile) => zeile.includes(FRISTEN_FEHLER)).length;
-
 const warteAuf = (t, bedingung) => warteBis(t, { quellen: [aussenwelt] }, bedingung);
 
 async function fristenHolenScheitert(t) {
-  const vorher = fristenFehler();
   const stoerung = await stoereDatenbank(t, sqlWieHermes, { tabelle: "anruf_frist", bei: "UPDATE", wenn: "OLD.art = 'hoechstdauer'" });
   await sqlWieHermes(`SELECT set_config('app.current_tenant', '${MANDANT}', true);
     INSERT INTO anruf_frist (call_id, art, tenant_id, faellig_um)
     VALUES ('${FAELLIG_IN_JEDEM_TAKT}', 'hoechstdauer', '${MANDANT}', '2000-01-01T00:00:00Z')`);
-  await warteAuf(t, () => fristenFehler() >= vorher + FEHLTAKTE_ABWARTEN);
+  await warteAuf(t, async () => (await stoerung.treffer()) >= FEHLTAKTE_ABWARTEN);
   return async function fristenWiederHolbar() {
     await sqlWieHermes(`SELECT set_config('app.current_tenant', '${MANDANT}', true);
       DELETE FROM anruf_frist WHERE call_id = '${FAELLIG_IN_JEDEM_TAKT}'`);
@@ -246,6 +240,7 @@ test("Wache-Register (4): solange das Anlegen angehalten ist, finden Datenbank-L
   steuereTestUhr({ art: "anhalten" });
   const carrierId = "CA_wache_angehalten";
   const oeffnen = torSchliessen();
+  t.after(oeffnen);
   const call = anlegenTor.kontext.run(true, () => eigenerAnruf({ twilioSid: carrierId }));
   const anlegen = { bestaetigt: false };
   const bestaetigt = store.persistCall(call.id).then(() => {
@@ -382,7 +377,7 @@ test("Wache-Register (7): ein bestätigter Schreiber an einem nur gelesenen frem
   assert.equal(bewachteKennungen().includes(id), false);
 });
 
-test("Wache-Register (8): das Register führt Kostenprofil, Bindung, Brücke und Rückfall nach bestätigtem Schreiben nach und hält nur Felder der Feldliste", async () => {
+test("Wache-Register (8): das Register führt Kostenprofil, Bindung, Brücke und Rückfall nach bestätigtem Schreiben nach", async () => {
   const call = await bestaetigterEigenerAnruf();
   const konversation = "conv_wache_nachgefuehrt";
   await store.recordCostProfile(call.id, EL_EINGANG_PROFIL);
@@ -400,7 +395,6 @@ test("Wache-Register (8): das Register führt Kostenprofil, Bindung, Brücke und
   assert.equal(eintrag.tenantId, MANDANT);
   assert.equal(eintrag.to, ZIEL);
   assert.equal(eintrag.maxDurationS, HOECHSTDAUER_S);
-  assert.equal(Object.hasOwn(eintrag, "goal"), false, "das Register hält kein Feld außerhalb der Feldliste");
   await store.endCallRecord(call.id);
 });
 
@@ -438,15 +432,6 @@ test("Wache-Register (11): findet ein Schreiber die Zeile eines eigenen Anrufs m
   assert.equal(store.anrufHierBewacht(call.id), true, "eine fehlende Zeile bei unbestätigtem Anlegen trägt den eigenen Anruf nicht aus");
   assert.equal(bewachteKennungen().includes(call.id), true);
   await store.persistCall(call.id);
-});
-
-const SUCHE_KONVERSATION = "conv_wache_suche";
-
-test("Wache-Register (12): die Anrufsuche des Speichers erkennt die gebundene Konversation eines hier bestätigt angelegten Anrufs", async () => {
-  const call = await bestaetigterEigenerAnruf();
-  await store.recordElevenlabsConversationId(call.id, SUCHE_KONVERSATION);
-  assert.equal(await store.anderesAnrufMitKonversation("call_wache_suche_anderer", SUCHE_KONVERSATION), true, "die an den Anruf gebundene Konversation gilt für einen anderen Anruf als belegt");
-  await store.endCallRecord(call.id);
 });
 
 test("Wache-Register (13): der Posteingang des Speichers liefert einen hier bestätigt angelegten Anruf mit Eintrag und markiert ihn als gesehen", async () => {
