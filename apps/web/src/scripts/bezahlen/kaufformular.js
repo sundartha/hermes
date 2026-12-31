@@ -34,6 +34,11 @@ export function setzeZustimmung(text) {
   element("zustimmungText").textContent = text;
 }
 
+function sperre(laeuft) {
+  element("kaufen").disabled = laeuft;
+  element("gutschein").disabled = laeuft;
+}
+
 function raeumeMeldungenAb() {
   melde("zahlungsHinweis", "");
   melde("kaufMeldung", "");
@@ -42,7 +47,7 @@ function raeumeMeldungenAb() {
 
 export function bereiteFormularVor({ kontoEmail, zustimmungText, bezahle }) {
   const knopf = element("kaufen");
-  knopf.disabled = false;
+  sperre(false);
   raeumeMeldungenAb();
   element("neukunde").hidden = Boolean(kontoEmail);
   element("angaben").hidden = Boolean(kontoEmail);
@@ -61,7 +66,7 @@ export function bereiteFormularVor({ kontoEmail, zustimmungText, bezahle }) {
       luecke.focus();
       return;
     }
-    knopf.disabled = true;
+    sperre(true);
     let bezahlt = false;
     try {
       bezahlt = await bezahle({
@@ -72,7 +77,7 @@ export function bereiteFormularVor({ kontoEmail, zustimmungText, bezahle }) {
       console.error("[bezahlen]", fehler);
       if (formular.onsubmit === absenden) melde("kaufMeldung", t("buchen.nichtGeklappt"));
     }
-    if (formular.onsubmit === absenden) knopf.disabled = bezahlt;
+    if (formular.onsubmit === absenden) sperre(bezahlt);
   };
   formular.onsubmit = absenden;
 }
