@@ -39,11 +39,14 @@ async function eingehendeUebergabeXml(env) {
 
 const dialOeffnungVon = (xml) => xml.match(/<Dial[^>]*>/)?.[0] ?? "";
 
-test("3266-A4-2: eingehende Uebergabe - keine Stille, Begruessungslaut wie bisher bzw. ohne audioUrl, wenn er aus ist", async () => {
-  const mitLaut = await eingehendeUebergabeXml(EL_AN_ENV);
-  assert.ok(dialOeffnungVon(mitLaut).includes(` audioUrl="${LAUT_URL}"`), mitLaut);
-  assert.ok(!mitLaut.includes(EL_STILLE_PFAD), mitLaut);
-  const ohneLaut = await eingehendeUebergabeXml({ ...EL_AN_ENV, ...LAUT_AUS });
-  assert.ok(ohneLaut.includes("<Dial"), ohneLaut);
-  assert.ok(!ohneLaut.includes("audioUrl"), ohneLaut);
+test("Kommt ein Anruf herein, hört der Anrufer beim Verbinden den Begrüßungslaut und keine Stille", async () => {
+  const xml = await eingehendeUebergabeXml(EL_AN_ENV);
+  assert.ok(dialOeffnungVon(xml).includes(` audioUrl="${LAUT_URL}"`), xml);
+  assert.ok(!xml.includes(EL_STILLE_PFAD), xml);
+});
+
+test("Ist der Begrüßungslaut ausgeschaltet, wird der Anrufer ohne eigenen Ton verbunden", async () => {
+  const xml = await eingehendeUebergabeXml({ ...EL_AN_ENV, ...LAUT_AUS });
+  assert.ok(xml.includes("<Dial"), xml);
+  assert.ok(!xml.includes("audioUrl"), xml);
 });

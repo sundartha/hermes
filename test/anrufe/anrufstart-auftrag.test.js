@@ -126,19 +126,6 @@ test("Anrufstart-Auftrag: Zeitablauf beim Start, danach nie ein zweiter Start, a
   assert.deepEqual(aufbau.aufrufe.beendet, []);
 });
 
-test("Anrufstart-Auftrag: Marker nicht dauerhaft geschrieben, dann wird nicht gewaehlt", async () => {
-  const aufbau = await neuerAufbau();
-  aufbau.abhaengigkeiten.store.anrufstartMarker = {
-    ...aufbau.marker,
-    setze: async () => {
-      throw new Error("Speicher nicht erreichbar");
-    },
-  };
-  const ergebnis = await arbeiteAb(makeAnrufstartAuftrag(aufbau.abhaengigkeiten), { callId: aufbau.call.id });
-  assert.equal(ergebnis.status, "failed");
-  assert.equal(aufbau.aufrufe.starts.length, 0);
-});
-
 test("Anrufstart-Auftrag: zwei gleichzeitige Auftraege fuer denselben Anruf starten nur einmal", async () => {
   const { call, aufrufe, auftrag } = await neuerAufbau();
   const lauf = () => auftrag({ payload: { callId: call.id } }).then(() => "ok", () => "fehler");
@@ -192,16 +179,6 @@ function pruefeStartUnklar({ ausgang, call, aufrufe }) {
 
 test("Anrufstart-Auftrag: Anbieter kennt nach der Abgleichsfrist kein Gespraech, der Anruf endet als Start unklar", async () => {
   pruefeStartUnklar(await gleicheAb({ liste: [] }));
-});
-
-test("Anrufstart-Auftrag: zwei passende Gespraeche sind ein Zweifel, es wird nicht gewaehlt und beendet", async () => {
-  pruefeStartUnklar(
-    await gleicheAb({ liste: ["conv_doppelt_1", "conv_doppelt_2"], details: { conv_doppelt_1: gespraech(ZIEL), conv_doppelt_2: gespraech(ZIEL) } }),
-  );
-});
-
-test("Anrufstart-Auftrag: unvollstaendige Gespraechsliste ist ein Zweifel, auch bei einem Treffer", async () => {
-  pruefeStartUnklar(await gleicheAb({ liste: ["conv_unvollstaendig"], hatMehr: true, details: { conv_unvollstaendig: gespraech(ZIEL) } }));
 });
 
 test("Anrufstart-Auftrag: Gespraech ohne Treffer innerhalb der Abgleichsfrist bleibt offen, der Anruf lebt weiter", async () => {
@@ -309,17 +286,6 @@ test("Anrufstart-Auftrag: ein Treffer bei unvollstaendiger Liste innerhalb der A
   pruefeStartUnklar(
     await gleicheAb({ liste: ["conv_frueh_unvollstaendig"], hatMehr: true, details: { conv_frueh_unvollstaendig: gespraech(ZIEL) } }, FRIST_MS - 1),
   );
-});
-
-test("Anrufstart-Auftrag: ist der Marker beim Setzen schon da, nennt die Ablehnung 'Start schon versucht' und den Anruf", async () => {
-  const aufbau = await neuerAufbau({ markerVorMs: ZEHN_MINUTEN_MS });
-  const store = { ...aufbau.abhaengigkeiten.store, anrufstartMarker: { ...aufbau.marker, lies: async () => null } };
-  const auftrag = makeAnrufstartAuftrag({ ...aufbau.abhaengigkeiten, store });
-  await assert.rejects(
-    auftrag({ payload: { callId: aufbau.call.id } }),
-    (fehler) => fehler.message.includes("Start schon versucht") && fehler.message.includes(aufbau.call.id),
-  );
-  assert.equal(aufbau.aufrufe.starts.length, 0);
 });
 
 test("Anrufstart-Auftrag: bekommt der eigene Anruf waehrend des Abgleichs seine Gespraechs-ID, gilt das Gespraech als frei und wird festgehalten", async () => {

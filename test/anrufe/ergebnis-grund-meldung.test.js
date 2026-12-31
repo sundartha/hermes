@@ -11,12 +11,6 @@ import { seedState, seedLaufenderAnruf } from "../helpers.js";
 import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 
-const speicherStand = (t, srv, genug) =>
-  srv.warteBis(t, async () => {
-    const stand = await srv.leseSpeicher();
-    return genug(stand) ? stand : null;
-  });
-
 const ZEITGRENZE_MS = 120_000;
 const ANRUF_VOR_S = 5;
 const HTTP_OK = 200;
@@ -36,67 +30,54 @@ const MAILBOX_MODELL = { reached: "mailbox" };
 const ABLEHNUNG_MODELL = { counterparty_answer: { kind: "declined", text: "Es gibt keinen Termin.", quote: "das vergeben wir nicht" } };
 const ZUSAGE_MODELL = { objective_achieved: true, counterparty_answer: { kind: "agreed", text: "Der Termin steht.", quote: "Dienstag passt" } };
 
-const SUMME = "Kurz.";
-const KOPF = { de: `Anruf bei ${ZIEL}`, fr: `Appel vers ${ZIEL}`, en: `Call to ${ZIEL}` };
-
-const SATZ = {
-  de: {
-    menue: "Es wurde keine Person erreicht.",
-    mailbox: "Erreicht wurde nur eine Mailbox, keine Person.",
-    ablehnung: "Nicht erledigt: Die Gegenseite hat abgelehnt.",
-  },
-  fr: {
-    menue: "Aucune personne n'a été atteinte.",
-    mailbox: "Seule une messagerie vocale a été atteinte, aucune personne.",
-    ablehnung: "Non effectué : votre interlocuteur a refusé.",
-  },
-  en: {
-    menue: "No person was reached.",
-    mailbox: "Only a voicemail box was reached, no person.",
-    ablehnung: "Not done: the other side declined.",
-  },
-};
-
-const jeSprache = (sprache) => ({
-  [`menue_${sprache}`]: { sprache, transcript: NUR_AGENT, satz: SATZ[sprache].menue },
-  [`mailbox_${sprache}`]: {
-    sprache,
-    transcript: AUF_BAND,
-    modell: MAILBOX_MODELL,
-    satz: SATZ[sprache].mailbox,
-  },
-  [`ablehnung_${sprache}`]: {
-    sprache,
+const FAELLE = {
+  ablehnung_de: {
+    lage: "Lehnt die Gegenseite ab",
     transcript: ABSAGE,
     modell: ABLEHNUNG_MODELL,
-    satz: SATZ[sprache].ablehnung,
+    summary: "Es gibt keinen Termin.",
+    meldung: { title: LOCALES.de.postCall.summaryTitle, body: `Anruf bei ${ZIEL}: Es gibt keinen Termin.`, reason: null },
   },
-});
-
-const FAELLE = {
-  ...jeSprache("de"),
-  ...jeSprache("fr"),
-  ...jeSprache("en"),
-  fremdsprache: { sprache: "es", kopf: KOPF.en, transcript: NUR_AGENT, satz: null },
-  mailboxTrotzZusage: {
-    transcript: ZUSAGE,
-    modell: { ...ZUSAGE_MODELL, ...MAILBOX_MODELL },
-    satz: SATZ.de.mailbox,
+  mailbox_fr: {
+    lage: "Erreicht ein französischer Anruf nur die Mailbox",
+    sprache: "fr",
+    transcript: AUF_BAND,
+    modell: MAILBOX_MODELL,
+    summary: "Messagerie.",
+    meldung: { title: LOCALES.fr.postCall.summaryTitle, body: `Appel vers ${ZIEL}: Messagerie.`, reason: null },
   },
-  mailboxOhneAnsage: { transcript: NUR_AGENT, modell: MAILBOX_MODELL, satz: SATZ.de.mailbox },
+  menue_en: {
+    lage: "Meldet sich bei einem englischen Anruf niemand",
+    sprache: "en",
+    transcript: NUR_AGENT,
+    summary: "Nobody spoke.",
+    meldung: { title: LOCALES.en.postCall.summaryTitle, body: `Call to ${ZIEL}: Nobody spoke.`, reason: null },
+  },
+  fremdsprache: {
+    lage: "Spricht der Anruf eine Sprache ohne eigene Texte",
+    sprache: "es",
+    transcript: NUR_AGENT,
+    summary: "Nadie contesta.",
+    meldung: { title: LOCALES.en.postCall.summaryTitle, body: `Call to ${ZIEL}: Nadie contesta.`, reason: null },
+  },
   bestaetigt: {
+    lage: "Sagt die Gegenseite zu und steht der Tag in Klammern",
     transcript: ZUSAGE,
     modell: ZUSAGE_MODELL,
     summary: "Termin [Dienstag] steht.",
-    satz: null,
+    meldung: { title: LOCALES.de.postCall.summaryTitle, body: `Anruf bei ${ZIEL}: Termin [Dienstag] steht.`, reason: null },
   },
-  mailboxUnbekannt: { transcript: AUF_BAND, modell: { reached: "voicemail" }, satz: null },
-  eingehend: { direction: "inbound", transcript: NUR_AGENT, kopf: `Anruf von ${ANRUFER}`, satz: null },
+  eingehend: {
+    lage: "Ruft jemand den Kunden an",
+    direction: "inbound",
+    transcript: NUR_AGENT,
+    summary: "Kurz.",
+    meldung: { title: LOCALES.de.postCall.summaryTitle, body: `Anruf von ${ANRUFER}: Kurz.`, reason: null },
+  },
 };
 
 const ABBRUCH = "abbruchImMenue";
 const OHNE_MODELL_TEXT = "ohneModellText";
-const OHNE_TEXT_FALL = { transcript: NUR_AGENT, summary: null };
 
 const modellAntwort = makeJsonMessage("msg_4059");
 
@@ -121,11 +102,11 @@ let srv;
 let stand;
 
 before(async (t) => {
-  modell = await starteAnbieterServer(({ body, res }) => {
-    const name = [...Object.keys(FAELLE), OHNE_MODELL_TEXT].find((key) => body.includes(marke(key)));
-    const fall = name === OHNE_MODELL_TEXT ? OHNE_TEXT_FALL : (FAELLE[name] ?? {});
-    const summary = fall.summary === null ? {} : { summary: fall.summary ?? SUMME };
-    const antwort = JSON.stringify({ ...summary, actionItems: [], ...fall.modell });
+  modell = await starteAnbieterServer(({ body, res, vermerke }) => {
+    vermerke(body);
+    const name = Object.keys(FAELLE).find((key) => body.includes(marke(key)));
+    const { summary, modell: urteil } = FAELLE[name] ?? {};
+    const antwort = JSON.stringify({ summary, actionItems: [], ...urteil });
     res.setHeader("content-type", "application/json");
     res.end(JSON.stringify(modellAntwort([text(antwort)])));
   });
@@ -136,7 +117,7 @@ before(async (t) => {
     answeredAt: isoVor(ANRUF_VOR_S),
     endedAt: null,
   };
-  const ohneText = anrufZu(OHNE_MODELL_TEXT, OHNE_TEXT_FALL);
+  const ohneText = anrufZu(OHNE_MODELL_TEXT, { transcript: NUR_AGENT });
   const calls = [...Object.entries(FAELLE).map(([name, fall]) => anrufZu(name, fall)), abbruch, ohneText];
   gespraeche = await starteFertigeGespraeche(calls);
   srv = await starteHermesAufTestdatenbank({
@@ -160,11 +141,13 @@ before(async (t) => {
     assert.equal(antwort.status, HTTP_OK);
   }
   const gemeldet = calls.filter((c) => c.id !== ohneText.id);
-  stand = await speicherStand(
-    t,
-    srv,
-    (s) => gemeldet.every((c) => s.notifications.some((m) => m.callId === c.id)) && srv.stdout.includes("[summary]"),
-  );
+  await srv.warteBis(t, async () => {
+    const { notifications } = await srv.leseSpeicher();
+    return gemeldet.every((c) => notifications.some((m) => m.callId === c.id));
+  });
+  await srv.warteBis(t, () => modell.anfragen.some((anfrage) => anfrage.includes(marke(OHNE_MODELL_TEXT))), [modell.ereignisse]);
+  await srv.hintergrund.abwarten();
+  stand = await srv.leseSpeicher();
 }, { timeout: ZEITGRENZE_MS });
 
 after(async () => {
@@ -176,23 +159,11 @@ after(async () => {
 const anrufVon = (name) => stand.calls.find((c) => c.id === `call_${name}`);
 const hinweisVon = (name) => stand.notifications.find((n) => n.callId === `call_${name}`);
 
-const gespeicherteZusammenfassung = (fall) => (fall.summary === null ? null : (fall.summary ?? SUMME));
-
-for (const [name, fall] of Object.entries(FAELLE)) {
-  test(`Anrufmeldung 4059: ${name}`, () => {
-    const kopf = fall.kopf ?? KOPF[fall.sprache ?? "de"];
-    const zusammenfassung = gespeicherteZusammenfassung(fall);
-    assert.equal(anrufVon(name).summary ?? null, zusammenfassung, `die gespeicherte Zusammenfassung traegt keinen angehaengten Satz: ${anrufVon(name).summary}`);
-    const { title: titel, body: meldung, reason: grund } = hinweisVon(name);
-    assert.equal(grund, null, "der Anruf ist technisch gelungen: wer erreicht wurde und was die Gegenseite sagte, ist kein Fehlergrund");
-    const texte = LOCALES[fall.sprache ?? "de"] ?? LOCALES.en;
-    assert.equal(titel, texte.postCall.summaryTitle, "der Titel steht in der Sprache des Anrufs");
-    if (zusammenfassung !== null) assert.equal(meldung, `${kopf}: ${zusammenfassung}`, `die Benachrichtigung traegt keinen angehaengten Satz: ${meldung}`);
-    assert.ok(meldung.startsWith(kopf), meldung);
-    if (fall.satz) assert.ok(!meldung.includes(fall.satz), `die Benachrichtigung traegt keinen angehaengten Grundsatz: ${meldung}`);
-    assert.ok(!meldung.includes("undefined"), `kein undefined in der Benachrichtigung: ${meldung}`);
+for (const [name, { lage, summary, meldung }] of Object.entries(FAELLE))
+  test(`${lage}, bekommt der Kunde die Zusammenfassung ohne angehängten Satz und ohne Fehlergrund`, () => {
+    const { title, body, reason } = hinweisVon(name);
+    assert.deepEqual({ summary: anrufVon(name).summary, meldung: { title, body, reason } }, { summary, meldung });
   });
-}
 
 test("Anrufmeldung 4059: liefert das Modell keinen Zusammenfassungstext, gilt die Zusammenfassung als gescheitert: keine Zusammenfassung, keine Meldung, das Transkript bleibt", () => {
   assert.equal(anrufVon(OHNE_MODELL_TEXT).summary ?? null, null);

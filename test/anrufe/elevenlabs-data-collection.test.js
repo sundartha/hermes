@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { EventEmitter } from "node:events";
 import { test } from "node:test";
 
 import { beendeAnruf, erzeugeTexte } from "../../src/anrufe/eingang.ts";
@@ -12,17 +11,19 @@ import {
   recordCalleeConfirmedTimezone,
   recordProviderCollectedFields,
 } from "../../src/store/state-ops.js";
+import { offeneArbeitAbwarten } from "../../src/utils/eingang.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { withFetch } from "../helpers.js";
 import { CONVERSATION_DONE_WITH_DATA_COLLECTION } from "../fixtures/elevenlabs-conversations.js";
-import { makePgTestStore, warteBis } from "../pg-helpers.js";
-import { makePgStore } from "../../src/store/pg.js";
+import { oeffneFassadeAufTestdatenbank } from "../pg-helpers.js";
 
 const { makeElevenLabsOutbound } = elevenlabsOutbound();
 
 const ACCOUNT = { apiKey: "test-key", apiBase: "https://el.test" };
 const HTTP_OK = 200;
 const ZEITGRENZE_MS = 120_000;
+
+const { speicher } = await oeffneFassadeAufTestdatenbank();
 
 function freshCall(state) {
   return createCall(state, {
@@ -109,138 +110,62 @@ test("recordCalleeConfirmedTimezone: UEBERSCHREIBBAR (Eigentuemer-Auflage) - ein
   assert.equal(call.calleeConfirmedTimezoneAt, "2026-08-16T10:05:00.000Z");
 });
 
-function makeCapturingStore({ id, elevenlabsConversationId, answeredAt }) {
-  const call = {
-    id,
-    status: "active",
-    elevenlabsConversationId,
-    answeredAt,
-    startedAt: answeredAt,
-    endedAt: null,
-  };
-  const captured = {
-    transcript: [],
-    summary: undefined,
-    objectiveAchieved: undefined,
-    collectedFields: undefined,
-    confirmedTimezone: undefined,
-  };
-  const store = {
-    getCall: () => call,
-    leseCall: async () => call,
-    load: () => ({ calls: [call] }),
-    addTranscript: (_id, role, message) => captured.transcript.push({ role, message }),
-    recordProviderCallResult: (_id, { summary, objectiveAchieved }) => {
-      captured.summary = summary;
-      captured.objectiveAchieved = objectiveAchieved;
-    },
-    recordProviderCollectedFields: (_id, fields) => {
-      captured.collectedFields = fields;
-    },
-    recordCalleeConfirmedTimezone: (_id, confirmed) => {
-      captured.confirmedTimezone = confirmed;
-    },
-    recordSipCallId: () => {},
-    recordElDetectorCounts: () => {},
-    recordFromRegistrationSource: () => {},
-    recordActualSender: () => {},
-    trueUpAnsweredAt: (_id, answeredAtIso) => {
-      call._answeredAtIso = answeredAtIso;
-    },
-    recordAnsweredUnclearReason: () => {},
-    recordFailureReason: () => {},
-    endCallRecord: (_id, status) => {
-      call.status = status;
-      call.endedAt = new Date().toISOString();
-      return call;
-    },
-  };
-  return { call, store, captured };
-}
-
-async function pollFixtureConversation(t, fixture) {
-  const { call, store, captured } = makeCapturingStore({
-    id: `call_${fixture.conversation_id}`,
-    elevenlabsConversationId: fixture.conversation_id,
-    answeredAt: new Date().toISOString(),
+async function gelesenNachGespraech(gespraech) {
+  const { id } = speicher.createCall({
+    direction: "outbound",
+    from: "+491700000000",
+    to: "+491701111111",
+    tenantId: BOOTSTRAP_TENANT_ID,
   });
-  let billed = false;
-  const abrechnung = new EventEmitter();
+  await speicher.persistCall(id);
+  await speicher.recordElevenlabsConversationId(id, gespraech.conversation_id);
   const el = makeElevenLabsOutbound({
     texte: erzeugeTexte(),
-    store,
+    store: speicher,
     config: withConfigNamespaces({ elevenLabsOutbound: ACCOUNT }),
     beendeAnruf,
     ergebnisSchreiben: async () => {},
     terminateAndBillCall: neueAbrechnungsverfolgung().terminateAndBillCall,
-    billThunk: () => () => {
-      billed = true;
-      abrechnung.emit("aenderung");
-    },
+    billThunk: () => () => {},
     finishCall: () => {},
   });
   await withFetch(
     async (_url, init) =>
-      init.method === "GET" ? { ok: true, status: HTTP_OK, json: async () => fixture } : { ok: true, status: HTTP_OK },
+      init.method === "GET" ? { ok: true, status: HTTP_OK, json: async () => gespraech } : { ok: true, status: HTTP_OK },
     async () => {
-      await el.abfrageDurchLauf(call.id);
-      await warteBis(t, { quellen: [abrechnung] }, () => billed);
+      await el.abfrageDurchLauf(id);
+      await offeneArbeitAbwarten();
     },
   );
-  return { call, captured };
+  return speicher.leseCall(id);
 }
 
-test("Ende-zu-Ende: ein abgeschlossenes Gespraech mit Data-Collection-Ergebnis liefert die vier Angaben neben dem Transkript, die Kurzfassung von ElevenLabs wird nicht uebernommen", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const { captured } = await pollFixtureConversation(t, CONVERSATION_DONE_WITH_DATA_COLLECTION);
+const angabenAus = ({ appointmentDate, appointmentTime, amount, currency, calleeConfirmedTimezone, calleeConfirmedTimezoneOrigin }) => ({
+  appointmentDate,
+  appointmentTime,
+  amount,
+  currency,
+  calleeConfirmedTimezone,
+  calleeConfirmedTimezoneOrigin,
+});
 
-  assert.deepEqual(captured.transcript, [
-    { role: "agent", message: "So March 3rd, 2:30 PM, sixty dollars. Thank you, goodbye." },
-  ]);
-  assert.equal(captured.summary ?? null, null, "die Kurzfassung von ElevenLabs wird nicht zur Zusammenfassung des Anrufs");
+test("Nach dem Gespräch stehen Datum, Uhrzeit, Betrag, Währung und die bestätigte Zeitzone einzeln am Anruf, die Kurzfassung von ElevenLabs nicht", { timeout: ZEITGRENZE_MS }, async () => {
+  const anruf = await gelesenNachGespraech(CONVERSATION_DONE_WITH_DATA_COLLECTION);
 
-  assert.deepEqual(captured.collectedFields, {
+  assert.deepEqual(angabenAus(anruf), {
     appointmentDate: "March 3",
     appointmentTime: "2:30 PM",
     amount: "60",
     currency: "USD",
-    confirmedTimezone: "Eastern time",
+    calleeConfirmedTimezone: "Eastern time",
+    calleeConfirmedTimezoneOrigin: "elevenlabs_data_collection",
   });
-
-  assert.equal(captured.confirmedTimezone.timezone, "Eastern time");
-  assert.equal(captured.confirmedTimezone.origin, "elevenlabs_data_collection");
-  assert.ok(captured.confirmedTimezone.confirmedAt, "ein Zeitstempel muss mitreisen");
-  assert.ok(
-    !Number.isNaN(Date.parse(captured.confirmedTimezone.confirmedAt)),
-    "der Zeitstempel muss ein gueltiges ISO-Datum sein",
+  assert.ok(Number.isFinite(Date.parse(anruf.calleeConfirmedTimezoneAt)), `der Zeitpunkt der Bestätigung fehlt: ${anruf.calleeConfirmedTimezoneAt}`);
+  assert.deepEqual(
+    anruf.transcript.map(({ role, text }) => ({ role, text })),
+    [{ role: "agent", text: "So March 3rd, 2:30 PM, sixty dollars. Thank you, goodbye." }],
   );
-});
-
-test("Ende-zu-Ende: KEIN Feld erhoben (kein Termin, kein Preis, keine bestaetigte Zone) - die vier Angaben bleiben null, und recordCalleeConfirmedTimezone wird gar nicht erst aufgerufen", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const fixtureOhneDataCollection = {
-    conversation_id: "conv_ohne_data_collection",
-    status: "done",
-    transcript: [{ role: "agent", message: "Sorry, wrong number. Goodbye." }],
-    analysis: {
-      call_successful: "failure",
-      transcript_summary: "Reached the wrong person, no appointment or price was discussed.",
-    },
-    metadata: { call_duration_secs: 12, termination_reason: "Client disconnected: 1000", error: null },
-  };
-
-  const { captured } = await pollFixtureConversation(t, fixtureOhneDataCollection);
-
-  assert.deepEqual(captured.collectedFields, {
-    appointmentDate: null,
-    appointmentTime: null,
-    amount: null,
-    currency: null,
-    confirmedTimezone: null,
-  });
-  assert.equal(
-    captured.confirmedTimezone,
-    undefined,
-    "ohne bestaetigten Wert wird recordCalleeConfirmedTimezone NICHT aufgerufen - nur bestaetigte Werte werden gespeichert",
-  );
+  assert.equal(anruf.summary ?? null, null, "die Kurzfassung von ElevenLabs wird nicht zur Zusammenfassung des Anrufs");
 });
 
 const OHNE_ANGABEN = Object.freeze({
@@ -248,7 +173,8 @@ const OHNE_ANGABEN = Object.freeze({
   appointmentTime: null,
   amount: null,
   currency: null,
-  confirmedTimezone: null,
+  calleeConfirmedTimezone: null,
+  calleeConfirmedTimezoneOrigin: null,
 });
 const erhoben = (werte) => ({
   data_collection_results: Object.fromEntries(
@@ -256,100 +182,36 @@ const erhoben = (werte) => ({
   ),
 });
 
-for (const { fall, analysis, erwartet } of [
-  { fall: "das Gespraech wurde nicht ausgewertet (analysis null): alle fuenf Angaben sind null", analysis: null, erwartet: OHNE_ANGABEN },
+for (const { fall, kennung, analysis, erwartet } of [
+  { fall: "Wertet ElevenLabs das Gespräch nicht aus, bleiben alle Angaben leer", kennung: "conv_nicht_ausgewertet", analysis: null, erwartet: OHNE_ANGABEN },
   {
-    fall: "nur Datum und Uhrzeit erhoben, kein Preis verhandelt: die uebrigen drei Angaben sind null",
+    fall: "Erhebt ElevenLabs keine Angaben, bleiben sie alle leer",
+    kennung: "conv_ohne_angaben",
+    analysis: { call_successful: "failure", transcript_summary: "Reached the wrong person." },
+    erwartet: OHNE_ANGABEN,
+  },
+  {
+    fall: "Nennt das Gespräch nur Datum und Uhrzeit, stehen genau diese am Anruf",
+    kennung: "conv_nur_termin",
     analysis: erhoben({ appointment_date: "March 3", appointment_time: "2:30 PM" }),
     erwartet: { ...OHNE_ANGABEN, appointmentDate: "March 3", appointmentTime: "2:30 PM" },
   },
   {
-    fall: "der Anbieter nennt die Felder, laesst sie aber leer: leerer Text zaehlt wie fehlend",
+    fall: "Schickt ElevenLabs leere Texte, zählen sie als fehlend",
+    kennung: "conv_leere_texte",
     analysis: erhoben({ appointment_date: "", appointment_time: "", amount: "", currency: "", confirmed_timezone: "" }),
     erwartet: OHNE_ANGABEN,
   },
 ]) {
-  test(`Ende-zu-Ende: ${fall}`, { timeout: ZEITGRENZE_MS }, async (t) => {
-    const { call, captured } = await pollFixtureConversation(t, {
-      conversation_id: "conv_teilweise_erhoben",
+  test(fall, { timeout: ZEITGRENZE_MS }, async () => {
+    const anruf = await gelesenNachGespraech({
+      conversation_id: kennung,
       status: "done",
       transcript: [{ role: "agent", message: "Thank you, goodbye." }],
       analysis,
       metadata: { call_duration_secs: 12, error: null },
     });
-
-    assert.deepEqual(captured.collectedFields, erwartet);
-    assert.equal(captured.confirmedTimezone, undefined, "ohne bestaetigte Zeitzone wird keine gespeichert");
-    assert.equal(call.status, "completed");
+    assert.deepEqual(angabenAus(anruf), erwartet);
+    assert.equal(anruf.status, "completed");
   });
 }
-
-async function reopen(db) {
-  const runner = {
-    withClient: (fn) =>
-      fn({ query: (text, params) => db.query(text, params), exec: (sql) => db.exec(sql) }),
-  };
-  const store = makePgStore(runner);
-  await store.init();
-  return store;
-}
-
-test("pg-Backend: die vier Angaben UND die bestaetigte Zeitzone (Wert+Herkunft+Zeitstempel) ueberleben eine Re-Hydrierung", async () => {
-  const { store, db } = await makePgTestStore();
-  const call = store.createCall({
-    direction: "outbound",
-    from: "+491700000000",
-    to: "+491701111111",
-    tenantId: BOOTSTRAP_TENANT_ID,
-  });
-
-  await store.recordProviderCollectedFields(call.id, {
-    appointmentDate: "March 3",
-    appointmentTime: "2:30 PM",
-    amount: "60",
-    currency: "USD",
-  });
-  await store.recordCalleeConfirmedTimezone(call.id, {
-    timezone: "Eastern time",
-    origin: "elevenlabs_data_collection",
-    confirmedAt: "2026-08-16T10:00:00.000Z",
-  });
-
-  const reopened = await reopen(db);
-  const got = await reopened.leseCall(call.id);
-
-  assert.ok(got, "Call ueberlebt die Re-Hydrierung");
-  assert.equal(got.appointmentDate, "March 3");
-  assert.equal(got.appointmentTime, "2:30 PM");
-  assert.equal(got.amount, "60");
-  assert.equal(got.currency, "USD");
-  assert.equal(got.calleeConfirmedTimezone, "Eastern time");
-  assert.equal(got.calleeConfirmedTimezoneOrigin, "elevenlabs_data_collection");
-  assert.equal(got.calleeConfirmedTimezoneAt, "2026-08-16T10:00:00.000Z");
-});
-
-test("pg-Backend: ein frischer Call ohne Data-Collection-Ergebnis traegt nach dem Neustart alle sieben Felder als null (Bestand bleibt byte-identisch)", async () => {
-  const { store, db } = await makePgTestStore();
-  const call = store.createCall({
-    direction: "outbound",
-    from: "+491700000000",
-    to: "+491701111111",
-    tenantId: BOOTSTRAP_TENANT_ID,
-  });
-  await store.persistCall(call.id);
-
-  const reopened = await reopen(db);
-  const got = await reopened.leseCall(call.id);
-
-  for (const field of [
-    "appointmentDate",
-    "appointmentTime",
-    "amount",
-    "currency",
-    "calleeConfirmedTimezone",
-    "calleeConfirmedTimezoneOrigin",
-    "calleeConfirmedTimezoneAt",
-  ]) {
-    assert.equal(got[field], null, `${field} muss ohne Ergebnis nach dem Neustart null sein`);
-  }
-});

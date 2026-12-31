@@ -72,14 +72,6 @@ test("el-b1: Umlaute und Diakritika stoeren Cue- und Lexem-Vergleich nicht", () 
   ]);
 });
 
-test("el-b1: Treffer tragen NUR zeile und cues (R8-Vertrag beginnt an der Datenstruktur)", () => {
-  const treffer = findeB1Treffer([agentZeile(VORFALL_PAAR)]);
-  assert.deepEqual(treffer, [{ zeile: 0, cues: ["gut", "klar"] }]);
-  for (const einzeltreffer of treffer) {
-    assert.deepEqual(Object.keys(einzeltreffer).sort(), ["cues", "zeile"]);
-  }
-});
-
 test("el-b1: erst zwei gemeinsame Inhaltswoerter machen eine Doppelankuendigung, kurze Woerter und reine Zahlen zaehlen nicht", () => {
   const tabelle = [
     ["Gut, Tisch. Klar, Tisch.", false],

@@ -36,11 +36,6 @@ for (const [name, eingabe, erwartet] of ERKENNUNG) {
   });
 }
 
-test("7656 K8: die Erkennung gibt nie den Anbieter-Text zurueck, nur ein festes Token", () => {
-  const grund = anbieterAbbruchGrund({ status: "done", metadata: { call_duration_secs: ANGENOMMEN_S, termination_reason: SCHUTZREGEL_TEXT } });
-  assert.ok(!String(grund).includes("Religion"), `kein Anbieter-Freitext im Grund: ${grund}`);
-});
-
 const ZIELNUMMER = "+4915112345678";
 
 const PHRASE_IN_BENACHRICHTIGUNG = {

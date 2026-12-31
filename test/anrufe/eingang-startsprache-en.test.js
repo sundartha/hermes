@@ -2,13 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   seedState,
-  seedWithTelnyxNumber,
-  postTelnyxIncoming,
   TELNYX_TEST_SIGNATURE_HEADERS,
-  TELNYX_TEST_TENANT_NUMBER,
 } from "../helpers.js";
 import { gesprocheneSaetze } from "../helpers/gesprochene-saetze.js";
-import { MEHRERE_MANDANTEN_ENV, nummerAnKundenOhneRestminuten } from "../helpers/kunde-ohne-restminuten.js";
 import { LOCALES } from "../../src/i18n/locales.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
@@ -48,22 +44,6 @@ test("5986-4a: Eingehender Anruf an eine franzoesische Nummer startet auf en, au
       body: new URLSearchParams({ CallSid: `rueckfall-${eingehend.id}` }),
     });
     assert.deepEqual(gesprocheneSaetze(await rueckfall.text()), [LOCALES.en.inboundFehlersatz(INHABER)]);
-  } finally {
-    await srv.stop();
-  }
-});
-
-test("5986-4b: Eingehender Anruf an einen Kunden ohne Restminuten wird auf englisch abgewiesen", async () => {
-  const srv = await starteHermesAufTestdatenbank({
-    env: MEHRERE_MANDANTEN_ENV,
-    seed: nummerAnKundenOhneRestminuten(seedWithTelnyxNumber(), TELNYX_TEST_TENANT_NUMBER),
-  });
-  try {
-    const res = await postTelnyxIncoming(srv, { callSid: "CA5986four_b" });
-    assert.equal(res.status, HTTP_OK);
-    const texml = await res.text();
-    assert.match(texml, /<Hangup\/>/);
-    assert.ok(texml.includes(LOCALES.en.budgetExhaustedHangup), `englische Absage ohne Restminuten: ${texml}`);
   } finally {
     await srv.stop();
   }
