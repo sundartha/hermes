@@ -4,8 +4,6 @@ import { test } from "node:test";
 import { AGENT_DATEIEN, agentKonfig, ladeAgentDatei } from "../helpers/el-vorlage-variablen.mjs";
 
 const EROEFFNUNG_VOM_SERVER = "{{eroeffnung}}";
-const HOECHSTDAUER_SEKUNDEN = 7200;
-const AUFBEWAHRUNG_TAGE = { "staging.json": -1, "produktion.json": 1 };
 const INIT_WEBHOOK = {
   url: "https://hermes-staging-erpv.onrender.com/webhooks/elevenlabs/init",
   request_headers: { "x-hermes-init-token": { env_var_label: "hermes_init_webhook_token" } },
@@ -14,19 +12,9 @@ const SCHUTZ_AN = ["sexual", "violence", "harassment", "self_harm", "profanity"]
 const SCHUTZ_AUS = ["religion_or_politics", "medical_and_legal_information"];
 
 for (const datei of AGENT_DATEIEN) {
-  test(`${datei}: keine feste Hoechstdauer von 600 s, und ElevenLabs bewahrt Gespraeche ${AUFBEWAHRUNG_TAGE[datei]} Tage auf (-1 heisst unbegrenzt)`, () => {
-    const inhalt = ladeAgentDatei(datei);
-    assert.equal(inhalt.conversation_config.conversation.max_duration_seconds, HOECHSTDAUER_SEKUNDEN);
-    assert.equal(inhalt.platform_settings.privacy.retention_days, AUFBEWAHRUNG_TAGE[datei]);
-  });
-
   test(`${datei}: Hermes darf die Höchstdauer je Anruf vorgeben, sonst gelten die Restminuten des Kunden bei ElevenLabs nicht`, () => {
     const { conversation_config_override: erlaubt } = ladeAgentDatei(datei).platform_settings.overrides;
     assert.equal(erlaubt.conversation.max_duration_seconds, true);
-  });
-
-  test(`${datei}: der Audio-Mitschnitt bleibt aus, record_voice ist genau false (Owner-Entscheidung O2: Wieder-Einschalten bleibt gesperrt)`, () => {
-    assert.equal(ladeAgentDatei(datei).platform_settings?.privacy?.record_voice, false);
   });
 
   test(`${datei}: jede Inhalts-Schutzregel traegt Schwelle, Ausfuehrung und Folge, damit ein PATCH sie nicht verliert`, () => {

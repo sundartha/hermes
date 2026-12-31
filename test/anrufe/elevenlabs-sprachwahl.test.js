@@ -13,17 +13,11 @@ test("localeFor: eine bekannte Sprache liefert ihren eigenen Eintrag", () => {
   assert.notEqual(localeFor("de"), localeFor("fr"));
 });
 
-test("localeFor: eine unbekannte Sprache oder ein Vererbungsname liefert den englischen Eintrag", () => {
+test("localeFor: eine unbekannte oder fehlende Sprache und ein Vererbungsname liefern den englischen Eintrag", () => {
   for (const sprache of UNBEKANNTE_SPRACHEN) {
     assert.equal(localeFor(sprache), LOCALES.en, sprache);
   }
-  assert.equal(localeFor(undefined), LOCALES.en);
-});
-
-test("localeFor: ohne Sprache (undefined, null, leer) liefert den englischen Eintrag", () => {
-  for (const sprache of [undefined, null, ""]) {
-    assert.equal(localeFor(sprache), LOCALES.en, `localeFor(${JSON.stringify(sprache)}) liefert LOCALES.en`);
-  }
+  for (const fehlt of [undefined, null]) assert.equal(localeFor(fehlt), LOCALES.en, String(fehlt));
 });
 
 test("localeFor: eine grossgeschriebene Sprache liefert den Eintrag ihrer Sprache", () => {

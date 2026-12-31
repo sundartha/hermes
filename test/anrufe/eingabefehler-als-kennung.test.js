@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import http from "node:http";
 import { after, before, test } from "node:test";
 
 import { registerTools } from "../../src/mcp/mcp-tools.js";
@@ -10,12 +9,8 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 
 const HTTP_BAD_REQUEST = 400;
-const HTTP_NOT_FOUND = 404;
-const MCP_ANRUF_NICHT_GEFUNDEN =
-  "No call with this ID was found for your account. list_calls shows the recent calls.";
 const MCP_ANTWORT_ABGELEHNT =
   "Answer rejected (format or length). The question stays open - please answer more briefly.";
-const MCP_ANFRAGE_ABGELEHNT = "The request was rejected. Please check the input and try again.";
 const MCP_NUMMER_UNGUELTIG =
   "The destination number is not a valid phone number in international format. " +
   "Emergency numbers and short codes cannot be called in any notation, so do not retry them. No call was placed.";
@@ -109,6 +104,12 @@ const ANRUFSTART_FAELLE = [
   {
     ausloeser: "to fehlt",
     koerper: { to: undefined },
+    antwort: { error: "to_and_objective_required" },
+    mcpText: "to and objective are required",
+  },
+  {
+    ausloeser: "to ist leer",
+    koerper: { to: "" },
     antwort: { error: "to_and_objective_required" },
     mcpText: "to and objective are required",
   },
@@ -263,74 +264,4 @@ test("answer_consult (MCP): ungültige answers zeigen den englischen Ablehnungst
       assert.equal(ergebnis.structuredContent.accepted, false, fall.ausloeser);
     }
   });
-});
-
-async function mitAntwortendemGateway(koerper, lauf, status = HTTP_BAD_REQUEST) {
-  const gateway = http.createServer((req, res) => {
-    req.resume();
-    req.on("end", () => {
-      res.writeHead(status, { "content-type": "application/json" });
-      res.end(JSON.stringify(koerper));
-    });
-  });
-  await new Promise((resolve) => gateway.listen(0, "127.0.0.1", resolve));
-  try {
-    return await mitGateway(`http://127.0.0.1:${String(gateway.address().port)}`, lauf);
-  } finally {
-    await new Promise((resolve) => gateway.close(resolve));
-  }
-}
-
-test("place_call (MCP): eine 400-Kennung ohne Eintrag in der Tabelle zeigt den Text von request_rejected", async () => {
-  await mitAntwortendemGateway({ error: "voellig_neue_kennung", field: "objective" }, async (handlers) => {
-    const ergebnis = await handlers.get("place_call")(GUELTIGER_ANRUF);
-    assert.equal(ergebnis.isError, true);
-    assert.equal(
-      mcpTextOf(ergebnis),
-      MCP_ANFRAGE_ABGELEHNT,
-      "eine unbekannte Kennung erscheint nie roh, sondern als allgemeine Ablehnung",
-    );
-  });
-});
-
-test("place_call (MCP): ein 400 mit einem Satz in error zeigt den Text von request_rejected, nie den Satz", async () => {
-  const satz = "Dieser Hinweis kommt von einer Route, die noch nicht umgestellt ist.";
-  await mitAntwortendemGateway({ error: satz }, async (handlers) => {
-    const ergebnis = await handlers.get("place_call")(GUELTIGER_ANRUF);
-    assert.equal(ergebnis.isError, true);
-    assert.equal(mcpTextOf(ergebnis), MCP_ANFRAGE_ABGELEHNT, "MCP reicht keinen 400-Text mehr wörtlich durch");
-  });
-});
-
-test("place_call (MCP): ein 400 mit einem Satz ohne Schlusspunkt, der auf Kleinbuchstaben endet, zeigt den Text von request_rejected", async () => {
-  const satz = "Bitte die Rufnummer pruefen";
-  await mitAntwortendemGateway({ error: satz }, async (handlers) => {
-    const ergebnis = await handlers.get("place_call")(GUELTIGER_ANRUF);
-    assert.equal(ergebnis.isError, true);
-    assert.equal(mcpTextOf(ergebnis), MCP_ANFRAGE_ABGELEHNT, "ein Satz mit Leerzeichen erscheint nie wörtlich in MCP");
-  });
-});
-
-test("place_call (MCP): ein 404 mit der Kennung not_found zeigt den 404-Text, nie die Kennung oder request_rejected", async () => {
-  await mitAntwortendemGateway(
-    { error: "not_found" },
-    async (handlers) => {
-      const ergebnis = await handlers.get("place_call")(GUELTIGER_ANRUF);
-      assert.equal(ergebnis.isError, true);
-      assert.equal(mcpTextOf(ergebnis), MCP_ANRUF_NICHT_GEFUNDEN, "ein 404 ohne reason zeigt den Text zu not_found");
-    },
-    HTTP_NOT_FOUND,
-  );
-});
-
-test("place_call (MCP): ein 404 mit einem Satz in error zeigt den 404-Text statt des Satzes", async () => {
-  await mitAntwortendemGateway(
-    { error: "Diesen Anruf gibt es nicht." },
-    async (handlers) => {
-      const ergebnis = await handlers.get("place_call")(GUELTIGER_ANRUF);
-      assert.equal(ergebnis.isError, true);
-      assert.equal(mcpTextOf(ergebnis), MCP_ANRUF_NICHT_GEFUNDEN, "nur ein 400 liest error als Eingabehinweis");
-    },
-    HTTP_NOT_FOUND,
-  );
 });

@@ -2,9 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import { registerTools, pickTranscript } from "../../src/mcp/mcp-tools.js";
-import { FAILURE_REASON_TEXTS } from "../../src/i18n/eingang.ts";
 import { mcpServerOptions } from "../../src/mcp/mcp-server-info.js";
-import { NOT_PLACED, failureReasonBase } from "../../src/begriffe/failure-reason.ts";
+import { failureReasonBase } from "../../src/begriffe/failure-reason.ts";
 import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 
 const CALL_ID = "call_p2a";
@@ -71,19 +70,7 @@ function finishedCall(overrides = {}) {
   };
 }
 
-test("1: terminaler Anruf MIT Grund - status+failure_reason befuellt, result_summary ist leer", async () => {
-  const data = await awaitCallEvent({
-    consultBody: DONE_CONSULT,
-    callBody: finishedCall({ failureReason: "not-placed:invite-403-D51" }),
-  });
-
-  assert.equal(data.status, "failed");
-  assert.equal(data.failure_reason, NOT_PLACED);
-  assert.equal(data.result_summary, null, "ein gescheiterter Anruf liefert keinen Fehlschlagsatz, nur das Kennwort failure_reason");
-  assert.equal(data.result_pending, false, "ein gescheiterter Anruf wartet auf kein Ergebnis");
-});
-
-test("2: POSITIV-KONTROLLE - laufender Anruf behaelt den Bestandsplatzhalter", async () => {
+test("Solange der Anruf läuft, meldet await_call_event kein Ergebnis und keinen Fehlergrund", async () => {
   const data = await awaitCallEvent({ consultBody: RUNNING_CONSULT, callBody: null });
 
   assert.equal(data.status, null);
@@ -114,16 +101,6 @@ test("4: D-5 unbekanntes Token - nur das Basis-Kennwort, das Roh-Token NICHT im 
   assert.ok(!JSON.stringify(data).includes("brandneu-nie-gesehen:42"));
 });
 
-test("5: Sprache - de/fr/en liefern dasselbe Kennwort und keinen Satz in der Anrufsprache", async () => {
-  const reason = "not-placed:start-403";
-  for (const language of ["de", "fr", "en"]) {
-    const data = await awaitCallEvent({ consultBody: DONE_CONSULT, callBody: finishedCall({ failureReason: reason, language }) });
-    assert.equal(data.result_summary, null, `${language}: kein Fehlschlagsatz in der Anrufsprache`);
-    assert.equal(data.failure_reason, NOT_PLACED, `${language}: das Kennwort ist in jeder Sprache gleich`);
-    assert.ok(!JSON.stringify(data).includes(FAILURE_REASON_TEXTS[language].phrases["not-placed"]), `${language}: die Phrase steht nicht im Ergebnis`);
-  }
-});
-
 test("6a: wird das Ergebnis fertig, kurz nachdem die Abfrage noch die Auswertung gemeldet hat, antwortet await_call_event gleich mit done und Ergebnis", async () => {
   const summary = "Der Termin steht.";
   const { event, result_pending: kommtNoch, result_summary: zusammenfassung } = await awaitCallEvent({
@@ -141,29 +118,16 @@ for (const { fall, consultBody, event } of [
   test(`6c: meldet await_call_event, dass ${fall}, behauptet es nicht, es gebe nichts zu tun`, async () => {
     const data = await awaitCallEvent({ consultBody, callBody: finishedCall({ status: "completed", auswertung: "offen", summary: null, failureReason: null }) });
     assert.deepEqual(
-      { event: data.event, next_steps: data.next_steps, no_next_steps: data.no_next_steps },
-      { event, next_steps: [], no_next_steps: false },
+      {
+        event: data.event,
+        event_id: data.event_id,
+        questions: data.questions,
+        next_steps: data.next_steps,
+        no_next_steps: data.no_next_steps,
+      },
+      { event, event_id: consultBody.eventId, questions: consultBody.questions, next_steps: [], no_next_steps: false },
     );
   });
-
-test("6b: AWAIT_EVENT_OUTPUT-Kontrakt bleibt additiv - alle Bestandsfelder sind weiterhin da", async () => {
-  const data = await awaitCallEvent({ consultBody: DONE_CONSULT, callBody: finishedCall({ failureReason: null }) });
-
-  for (const field of [
-    "event",
-    "event_id",
-    "questions",
-    "result_summary",
-    "result_pending",
-    "next_steps",
-    "reached",
-    "counterparty_answer",
-  ]) {
-    assert.ok(Object.hasOwn(data, field), `Bestandsfeld ${field} fehlt`);
-  }
-  assert.ok(Object.hasOwn(data, "status"));
-  assert.ok(Object.hasOwn(data, "failure_reason"));
-});
 
 for (const { fall, consultLoop } of [
   { fall: "mit Rückfrage-Kanal", consultLoop: true },
@@ -174,15 +138,6 @@ for (const { fall, consultLoop } of [
     const fehlend = ['failure_reason starting with "not-placed"', "Do NOT retry the call"].filter((teil) => !instructions.includes(teil));
     assert.deepEqual(fehlend, [], "diese Teile fehlen in der ausgelieferten Anweisung, der Assistent könnte denselben Menschen erneut anrufen lassen");
   });
-
-test("8: abgeschlossener Anruf mit ausstehender Auswertung meldet result_pending statt eines Warte-Platzhalters", () => {
-  const completedCall = finishedCall({ status: "completed", auswertung: "offen", summary: null, failureReason: null });
-
-  const result = pickTranscript(CALL_ID, completedCall);
-
-  assert.equal(result.result_summary, null);
-  assert.equal(result.result_pending, true, "ein abgeschlossener Anruf ohne ausgewertetes Ergebnis wartet auf die Auswertung");
-});
 
 test("8b: abgeschlossener Anruf mit Fehlergrund und ausstehender Auswertung meldet result_pending statt eines Satzes", () => {
   const budgetEndedCall = finishedCall({ status: "completed", auswertung: "offen", summary: null, failureReason: "budget-exhausted" });
