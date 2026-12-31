@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { bewerteGrenzen } from "../../scripts/last/grenzen.mjs";
 import { ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
 import { gestellterBestand } from "./bestand-welt.js";
 import {
@@ -8,7 +9,6 @@ import {
   baueAbfrage,
   dreiKunden,
   EIGENE_NUMMER,
-  gruendeDerGrenze,
   HTTP_OK,
   INSTANZ_A,
   INSTANZ_B,
@@ -19,7 +19,6 @@ import {
   mitWerten,
   NORMALE_KUNDEN,
   PRODUKTION,
-  pruefeKundeGenannt,
   TEXTE,
   UMGEBUNG,
   werkzeug,
@@ -30,125 +29,293 @@ import {
 } from "./grenzen-welt.js";
 import { fuehreMitRenderAus } from "./staging-lauf.js";
 
+const GRUEN = Object.freeze({ gruen: true, gruende: [] });
+const BESTANDENER_LAUF = Object.freeze({
+  fehlerquoteProzent: 0,
+  verloreneAnrufe: 0,
+  wartezeitSekunden: 0,
+  routen: [{ name: "route_place_call", istMs: 1, budgetMs: 1000 }],
+  ressourcen: { server: { versaeumteFristen: { wert: 0 } } },
+});
+const RUHIGE_RUNDE = Object.freeze({ hoechst: 5 });
+const RESTMINUTEN_EINGEHALTEN = dreiKunden("grenze_minuten").flatMap((kunde) => [
+  { kunde, rest: 360 },
+  ...["m1", "m2", "m3", "m4"].map((anruf) => ({ kunde, anruf, beginn: 0, ende: 107_500 })),
+]);
+
+const zugelassen = (anruf) => ({ ausgang: "zugelassen", anruf });
+const dublette = (anruf) => ({ ausgang: "dublette", anruf });
+const abgewiesen = (grund) => ({ ausgang: "abgewiesen", grund });
+const OFFEN = Object.freeze({ ausgang: "offen" });
+const mal = (anzahl, beleg) => Array(anzahl).fill(beleg);
+const anrufe = (anzahl) => Array.from({ length: anzahl }, (_, nummer) => zugelassen(`vorher-${nummer}`));
+
+const GLEICHZEITIG_STOSS = [zugelassen("neu-0"), zugelassen("neu-1"), ...mal(8, abgewiesen("gleichzeitig_limit"))];
+const STUNDE_STOSS = [zugelassen("neu"), ...mal(9, abgewiesen("stundenlimit"))];
+const ZIEL_STOSS = [zugelassen("neu"), ...mal(9, dublette("neu"))];
+const ZIEL_ZWEITER_STOSS = mal(10, abgewiesen("ziel_limit"));
+const WIE_VORGESEHEN = Object.freeze({
+  ...Object.fromEntries(dreiKunden("grenze_gleichzeitig").map((kunde) => [kunde, { vorher: [], stoesse: [GLEICHZEITIG_STOSS], angelegt: 2 }])),
+  ...Object.fromEntries(dreiKunden("grenze_stunde").map((kunde) => [kunde, { vorher: anrufe(19), stoesse: [STUNDE_STOSS], angelegt: 20 }])),
+  ...Object.fromEntries(dreiKunden("grenze_ziel").map((kunde) => [kunde, { vorher: anrufe(2), stoesse: [ZIEL_STOSS, ZIEL_ZWEITER_STOSS], angelegt: 3 }])),
+});
+const ABWECHSELND = [ZWEI_INSTANZEN, ZWEI_INSTANZEN];
+
+function belegeVon(kunde, { vorher, stoesse, angelegt, instanzVorher, instanzen = ABWECHSELND }) {
+  const imStoss = (stoss, nummer) => stoss.map((beleg, stelle) => ({ ...beleg, kunde, runde: nummer + 1, instanz: instanzen[nummer][stelle % instanzen[nummer].length] }));
+  return [...vorher.map((beleg) => ({ ...beleg, kunde, runde: 0, instanz: instanzVorher })), ...stoesse.flatMap(imStoss), { kunde, angelegt }];
+}
+
+function bewerte(abweichend = {}, normale = []) {
+  const kunden = Object.entries(WIE_VORGESEHEN).flatMap(([kunde, vorgesehen]) => belegeVon(kunde, { ...vorgesehen, ...abweichend[kunde] }));
+  const grenzBelege = [...kunden, ...RESTMINUTEN_EINGEHALTEN, ...normale];
+  return bewerteGrenzen({ ...BESTANDENER_LAUF, grenzBelege }, WIRKSAM, RUHIGE_RUNDE);
+}
+
+const KEIN_ERGEBNIS = Object.freeze({ vorher: [], stoesse: [], angelegt: undefined });
+
+for (const [fall, kunde, abweichung, grund] of [
+  ["3 statt 2 gleichzeitige Anrufe angenommen", "grenze_gleichzeitig-1", { stoesse: [[...anrufe(3), ...mal(7, abgewiesen("gleichzeitig_limit"))]], angelegt: 3 }, "gleichzeitig_limit"],
+  ["1 statt 2 gleichzeitige Anrufe angenommen", "grenze_gleichzeitig-1", { stoesse: [[...anrufe(1), ...mal(9, abgewiesen("gleichzeitig_limit"))]], angelegt: 1 }, "gleichzeitig_limit"],
+  ["ein gleichzeitiger Anruf mit stundenlimit abgewiesen", "grenze_gleichzeitig-1", { stoesse: [GLEICHZEITIG_STOSS.with(9, abgewiesen("stundenlimit"))] }, "gleichzeitig_limit"],
+  ["ein gleichzeitiger Anruf mit unbekanntem Grund abgewiesen", "grenze_gleichzeitig-1", { stoesse: [GLEICHZEITIG_STOSS.with(9, abgewiesen("unbekannt"))] }, "gleichzeitig_limit"],
+  ["ein gleichzeitiger Anruf ohne klare Antwort", "grenze_gleichzeitig-1", { stoesse: [GLEICHZEITIG_STOSS.with(9, OFFEN)] }, "gleichzeitig_limit"],
+  ["nur 9 der 10 gleichzeitigen Anrufe belegt", "grenze_gleichzeitig-1", { stoesse: [GLEICHZEITIG_STOSS.slice(0, 9)] }, "gleichzeitig_limit"],
+  ["kein Ergebnis eines Kunden mit gleichzeitigen Anrufen", "grenze_gleichzeitig-1", KEIN_ERGEBNIS, "gleichzeitig_limit"],
+  ["keine Anrufliste eines Kunden mit gleichzeitigen Anrufen", "grenze_gleichzeitig-1", { angelegt: undefined }, "gleichzeitig_limit"],
+  ["2 gleichzeitige Anrufe angenommen, aber 3 angelegt", "grenze_gleichzeitig-1", { angelegt: 3 }, "gleichzeitig_limit"],
+  ["2 gleichzeitige Anrufe angenommen, aber 1 angelegt", "grenze_gleichzeitig-1", { angelegt: 1 }, "gleichzeitig_limit"],
+
+  ["21 statt 20 Anrufe in der Stunde angenommen", "grenze_stunde-1", { stoesse: [[zugelassen("neu"), zugelassen("zu-viel"), ...mal(8, abgewiesen("stundenlimit"))]], angelegt: 21 }, "stundenlimit"],
+  ["19 statt 20 Anrufe in der Stunde angenommen", "grenze_stunde-1", { stoesse: [mal(10, abgewiesen("stundenlimit"))], angelegt: 19 }, "stundenlimit"],
+  ["ein Anruf ueber dem Stundenlimit mit ziel_limit abgewiesen", "grenze_stunde-1", { stoesse: [STUNDE_STOSS.with(9, abgewiesen("ziel_limit"))] }, "stundenlimit"],
+  ["ein Anruf ueber dem Stundenlimit ohne klare Antwort", "grenze_stunde-1", { stoesse: [STUNDE_STOSS.with(9, OFFEN)] }, "stundenlimit"],
+  ["ein Anruf ueber dem Stundenlimit als Dublette beantwortet, obwohl jede Nummer eine andere ist", "grenze_stunde-1", { stoesse: [STUNDE_STOSS.with(9, dublette("neu"))] }, "stundenlimit"],
+  ["ein Anruf vor dem Stoss abgewiesen, der Stoss wie vorgesehen", "grenze_stunde-1", { vorher: anrufe(19).with(18, abgewiesen("stundenlimit")), angelegt: 19 }, "stundenlimit"],
+  ["ein Anruf vor dem Stoss abgewiesen, dafuer im Stoss zwei angenommen, zusammen 20", "grenze_stunde-1", { vorher: anrufe(19).with(18, abgewiesen("stundenlimit")), stoesse: [[zugelassen("neu"), zugelassen("ersatz"), ...mal(8, abgewiesen("stundenlimit"))]] }, "stundenlimit"],
+  ["kein Ergebnis eines Kunden am Stundenlimit", "grenze_stunde-1", KEIN_ERGEBNIS, "stundenlimit"],
+  ["20 Anrufe in der Stunde angenommen, aber 21 angelegt", "grenze_stunde-1", { angelegt: 21 }, "stundenlimit"],
+  ["20 Anrufe in der Stunde angenommen, aber 19 angelegt", "grenze_stunde-1", { angelegt: 19 }, "stundenlimit"],
+
+  ["4 statt 3 Anrufe an ein Ziel angenommen", "grenze_ziel-1", { stoesse: [ZIEL_STOSS, [zugelassen("zu-viel"), ...mal(9, abgewiesen("ziel_limit"))]], angelegt: 4 }, "ziel_limit"],
+  ["2 statt 3 Anrufe an ein Ziel angenommen", "grenze_ziel-1", { stoesse: [ZIEL_ZWEITER_STOSS, ZIEL_ZWEITER_STOSS], angelegt: 2 }, "ziel_limit"],
+  ["ein Anruf ueber dem Ziellimit mit stundenlimit abgewiesen", "grenze_ziel-1", { stoesse: [ZIEL_STOSS, ZIEL_ZWEITER_STOSS.with(9, abgewiesen("stundenlimit"))] }, "ziel_limit"],
+  ["ein Anruf ueber dem Ziellimit ohne klare Antwort", "grenze_ziel-1", { stoesse: [ZIEL_STOSS, ZIEL_ZWEITER_STOSS.with(9, OFFEN)] }, "ziel_limit"],
+  ["ein Anruf als Dublette eines unbekannten Anrufs beantwortet", "grenze_ziel-1", { stoesse: [ZIEL_STOSS.with(9, dublette("unbekannt")), ZIEL_ZWEITER_STOSS] }, "ziel_limit"],
+  ["eine Dublette der ersten Runde zeigt auf einen schon beendeten Anruf", "grenze_ziel-1", { stoesse: [ZIEL_STOSS.with(9, dublette("vorher-0")), ZIEL_ZWEITER_STOSS] }, "ziel_limit"],
+  ["ein Versuch der zweiten Runde ist Dublette des beendeten Anrufs statt ziel_limit", "grenze_ziel-1", { stoesse: [ZIEL_STOSS, ZIEL_ZWEITER_STOSS.with(9, dublette("neu"))] }, "ziel_limit"],
+  ["der dritte Anruf entsteht erst in der zweiten Runde", "grenze_ziel-1", { stoesse: [ZIEL_ZWEITER_STOSS, ZIEL_STOSS] }, "ziel_limit"],
+  ["ein Anruf vor dem Stoss war nur eine Dublette, zusammen 3 Anrufe", "grenze_ziel-1", { vorher: [zugelassen("vorher-0"), dublette("vorher-0")], stoesse: [ZIEL_STOSS, [zugelassen("dritter"), ...mal(9, dublette("dritter"))]] }, "ziel_limit"],
+  ["ein Anruf vor dem Stoss abgewiesen, der Stoss wie vorgesehen", "grenze_ziel-1", { vorher: anrufe(2).with(1, abgewiesen("ziel_limit")), angelegt: 2 }, "ziel_limit"],
+  ["kein Ergebnis eines Kunden am Ziellimit", "grenze_ziel-1", KEIN_ERGEBNIS, "ziel_limit"],
+  ["3 Anrufe an ein Ziel angenommen, aber 4 angelegt", "grenze_ziel-1", { angelegt: 4 }, "ziel_limit"],
+  ["3 Anrufe an ein Ziel angenommen, aber 2 angelegt", "grenze_ziel-1", { angelegt: 2 }, "ziel_limit"],
+]) {
+  test(`Lastlauf grenzen, Urteil rot: ${fall}, der Grund nennt Grenze und Kunde`, () => {
+    assert.deepEqual(bewerte({ [kunde]: abweichung }).urteil, { gruen: false, gruende: [`${grund}:${kunde}`] });
+  });
+}
+
+const alleKunden = (szenario, abweichung) => Object.fromEntries(dreiKunden(szenario).map((kunde) => [kunde, abweichung]));
+const NUR_A = [[INSTANZ_A], [INSTANZ_A]];
+const NUR_B = [[INSTANZ_B], [INSTANZ_B]];
+const OHNE_INSTANZ = [[undefined], [undefined]];
+
+for (const [fall, abweichend, grund] of [
+  ["alle gleichzeitigen Anrufe auf einer Instanz", alleKunden("grenze_gleichzeitig", { instanzen: NUR_A }), "gleichzeitig_limit"],
+  ["keine Antwort auf die gleichzeitigen Anrufe nennt eine Instanz", alleKunden("grenze_gleichzeitig", { instanzen: OHNE_INSTANZ }), "gleichzeitig_limit"],
+  ["der Stoss am Stundenlimit auf einer Instanz, nur die Anrufe davor auf der anderen", alleKunden("grenze_stunde", { instanzVorher: INSTANZ_B, instanzen: NUR_A }), "stundenlimit"],
+  ["die Stoesse am Ziellimit auf einer Instanz, nur die Anrufe davor auf der anderen", alleKunden("grenze_ziel", { instanzVorher: INSTANZ_B, instanzen: NUR_A }), "ziel_limit"],
+  ["der erste Stoss am Ziellimit auf einer Instanz, erst der zweite auf der anderen", alleKunden("grenze_ziel", { instanzen: [[INSTANZ_A], [INSTANZ_B]] }), "ziel_limit"],
+]) {
+  test(`Lastlauf grenzen, Urteil rot: ${fall}, denn die Grenze ist nur auf einer Instanz geprueft`, () => {
+    assert.deepEqual(bewerte(abweichend).urteil, { gruen: false, gruende: [`${grund}:nur_eine_instanz`] });
+  });
+}
+
+for (const [fall, abweichend] of [
+  ["alles wie vorgesehen", {}],
+  ["in der ersten Runde stehen Dubletten und ziel_limit nebeneinander", { "grenze_ziel-0": { stoesse: [ZIEL_STOSS.with(8, abgewiesen("ziel_limit")).with(9, abgewiesen("ziel_limit")), ZIEL_ZWEITER_STOSS] } }],
+  ["Hermes nimmt erst den letzten der 10 Versuche an, die Dubletten davor zeigen auf ihn", { "grenze_ziel-0": { stoesse: [ZIEL_STOSS.toReversed(), ZIEL_ZWEITER_STOSS] } }],
+  ["jeder Kunde erreicht nur eine Instanz, alle zusammen beide", { ...alleKunden("grenze_gleichzeitig", { instanzen: NUR_A }), "grenze_gleichzeitig-1": { instanzen: NUR_B } }],
+]) {
+  test(`Lastlauf grenzen, Urteil gruen: ${fall}`, () => {
+    assert.deepEqual(bewerte(abweichend).urteil, GRUEN);
+  });
+}
+
+for (const [grund, anzahl] of [
+  ["stundenlimit", 1],
+  ["stundenlimit", 2],
+  ["ziel_limit", 1],
+  ["gleichzeitig_limit", 1],
+  ["minutes", 1],
+]) {
+  test(`Lastlauf grenzen, Urteil rot: normale Kunden werden ${anzahl} Mal mit ${grund} abgewiesen, der Bericht nennt Grund und Anzahl`, () => {
+    const { urteil, grenzBericht } = bewerte({}, mal(anzahl, { gruppe: "normal", ...abgewiesen(grund) }));
+    assert.deepEqual(urteil, { gruen: false, gruende: [`normaler_kunde_abgewiesen:${grund}`] });
+    assert.match(grenzBericht, new RegExp(`^Normale Kunden.*: ${grund} ${anzahl}$`, "m"));
+  });
+}
+
 const HTTP_KAPUTT = 500;
-const KUNDEN_EINES_LAUFS = 120;
+const VIELE_KUNDEN = Array.from({ length: 120 }, (_, nummer) => nummer);
 const AUSGEHEND = 1;
-const ANDERER_AUSGEHEND = 2;
-const GRENZ_KUNDEN = ["grenze_gleichzeitig-0", "grenze_gleichzeitig-1", "grenze_gleichzeitig-2"];
-const [ERSTER, BETROFFENER] = GRENZ_KUNDEN;
 const VERSUCHE = 10;
-const GRENZE = 2;
-const LETZTER_VERSUCH = VERSUCHE - 1;
 const GRENZ_GESPRAECH_MS = 60_000;
+const KURZES_GESPRAECH_MS = 10_000;
 const UEBLICHES_GESPRAECH_MS = 50_000;
 const WEIT_UEBER_DEM_BUDGET_MS = 30_000;
-const ZEILEN_BIS_ZUM_INHALT = 2;
-const STUNDE = Object.freeze({
-  name: "Anrufe je Stunde",
-  muster: /stunde/i,
-  kunden: dreiKunden("grenze_stunde"),
-  wert: JE_STUNDE,
-  vorab: JE_STUNDE - 1,
-  stoesse: 1,
-  abgewiesen: new RegExp(`stundenlimit\\D*${VERSUCHE - 1}(?!\\d)`),
-  dubletten: 0,
-});
-const ZIEL = Object.freeze({
-  name: "Anrufe je Ziel",
-  muster: /ziel/i,
-  kunden: dreiKunden("grenze_ziel"),
-  wert: JE_ZIEL,
-  vorab: JE_ZIEL - 1,
-  stoesse: 2,
-  abgewiesen: new RegExp(`ziel_limit\\D*${VERSUCHE}(?!\\d)`),
-  dubletten: VERSUCHE - 1,
-});
-const GLEICHZEITIG = /gleichzeitig/i;
-const NACHEINANDER = [STUNDE, ZIEL];
-const ALLE_GRENZ_KUNDEN = [...GRENZ_KUNDEN, ...STUNDE.kunden, ...ZIEL.kunden];
-const MINUTEN_KUNDEN = dreiKunden("grenze_minuten");
-const versucheVon = ({ vorab, stoesse }) => vorab + stoesse * VERSUCHE;
-const ALLE_VERSUCHE = GRENZ_KUNDEN.length * VERSUCHE + NACHEINANDER.reduce((summe, grenze) => summe + grenze.kunden.length * versucheVon(grenze), 0);
-const KURZES_GESPRAECH_MS = 10_000;
 const PLATZ_SPAET_FREI_MS = 9000;
-function leseZeile(spalten, werte) {
-  const unter = (anfang) => spalten.flatMap((name, stelle) => (name.startsWith(anfang) ? [`${name} ${werte[stelle]}`] : [])).join(" ");
-  const zahl = (anfang) => Number(/\d+$/.exec(unter(anfang))?.[0]);
-  return {
-    kunde: werte[spalten.findIndex((name) => name.startsWith("kunde"))],
-    grenze: unter("grenz"),
-    abgewiesen: unter("abgewiesen"),
-    versuche: zahl("versuche"),
-    zugelassen: zahl("zugelassen"),
-    angelegt: zahl("angelegt"),
-    dubletten: zahl("dublette"),
-    instanzen: zahl("instanzen"),
-  };
-}
+const ZEILEN_BIS_ZUM_INHALT = 2;
+const GLEICHZEITIG = Object.freeze({ kunden: dreiKunden("grenze_gleichzeitig"), wert: 2, vorab: 0, stoesse: 1 });
+const STUNDE = Object.freeze({ kunden: dreiKunden("grenze_stunde"), wert: JE_STUNDE, vorab: JE_STUNDE - 1, stoesse: 1 });
+const ZIEL = Object.freeze({ kunden: dreiKunden("grenze_ziel"), wert: JE_ZIEL, vorab: JE_ZIEL - 1, stoesse: 2 });
+const ALLE_GRENZEN = [GLEICHZEITIG, STUNDE, ZIEL];
+const ALLE_GRENZ_KUNDEN = ALLE_GRENZEN.flatMap(({ kunden }) => kunden);
+const MINUTEN_KUNDEN = dreiKunden("grenze_minuten");
+const ALLE_VERSUCHE = 3 * (10 + 29 + 22);
+const EINGEHENDER_ANRUF = Object.freeze({ id: "call_zusaetzlich", status: "completed", startedAt: "2027-01-15T08:00:00.000Z", direction: "inbound" });
 
-function ganzeTabelle({ zusammenfassung }) {
+function tabelle({ zusammenfassung }) {
   const zeilen = zusammenfassung.split("\n").map((zeile) => zeile.trim());
-  const kopf = zeilen.findIndex((zeile) => zeile.startsWith("|") && /versuche/i.test(zeile) && /zugelassen/i.test(zeile));
-  assert.ok(kopf >= 0, `die Zusammenfassung hat eine Tabelle mit den Spalten Kunde, Grenze, Versuche, zugelassen, abgewiesen und angelegt, war:\n${zusammenfassung}`);
-  const spalten = zellen(zeilen[kopf]).map((name) => name.toLowerCase());
+  const kopf = zeilen.findIndex((zeile) => zeile.startsWith("| Kunde | Grenze |"));
+  assert.ok(kopf >= 0, `die Zusammenfassung hat eine Tabelle je Kunde und Grenze, war:\n${zusammenfassung}`);
+  const spalten = zellen(zeilen[kopf]);
   const danach = [...zeilen.slice(kopf + ZEILEN_BIS_ZUM_INHALT), ""];
-  return danach.slice(0, danach.findIndex((zeile) => !zeile.startsWith("|"))).map((zeile) => leseZeile(spalten, zellen(zeile)));
+  const inhalt = danach.slice(0, danach.findIndex((zeile) => !zeile.startsWith("|")));
+  return Object.fromEntries(inhalt.map((zeile) => [zellen(zeile)[0], Object.fromEntries(zellen(zeile).map((wert, stelle) => [spalten[stelle], wert]))]));
 }
 
-const tabelle = (lauf, muster = GLEICHZEITIG) => ganzeTabelle(lauf).filter(({ grenze }) => muster.test(grenze));
-const zahlen = ({ versuche, zugelassen, angelegt }) => ({ versuche, zugelassen, angelegt });
-const WIE_VORGESEHEN = Object.freeze({ versuche: VERSUCHE, zugelassen: GRENZE, angelegt: GRENZE });
-const vonKunde = ({ anfragen }, kunde) => anfragen.filter((anfrage) => anfrage.iteration === kunde);
-const platzierungen = (lauf, kunde) => vonKunde(lauf, kunde).filter((anfrage) => werkzeug(anfrage)?.name === "place_call");
+const platzierungen = (lauf, kunde) => lauf.anfragen.filter((anfrage) => anfrage.iteration === kunde && werkzeug(anfrage)?.name === "place_call");
 const angerufen = (anfrage) => werkzeug(anfrage).arguments.to;
+const nummernVon = (lauf, kunde) => platzierungen(lauf, kunde).map(angerufen);
+const anrufeVon = (lauf, kunde) => lauf.anrufe.filter(({ iteration }) => iteration === kunde);
+const stoesseVon = (lauf, kunde) => Object.values(Object.groupBy(platzierungen(lauf, kunde).filter(({ stapel }) => stapel !== undefined), ({ stapel }) => stapel));
+const vorabVon = (lauf, kunde) => platzierungen(lauf, kunde).filter(({ stapel }) => stapel === undefined);
+const jeKunde = (kunden, fall) => Object.fromEntries(kunden.map((kunde) => [kunde, fall]));
 
-test("Lastlauf grenzen: nimmt Hermes je Kunde 2 von 10 gleichzeitigen Anrufen an und weist 8 mit gleichzeitig_limit ab, ist der Lauf gruen und die Zusammenfassung nennt das je Kunde", async (t) => {
-  const lauf = await laufe(t);
-  assert.deepEqual(lauf.urteil, { gruen: true, gruende: [] });
-  assert.equal(lauf.code, 0);
-  const zeilen = tabelle(lauf);
-  assert.equal(zeilen.length, GRENZ_KUNDEN.length);
-  assert.equal(new Set(zeilen.map(({ kunde }) => kunde)).size, GRENZ_KUNDEN.length, "jeder der 3 Kunden hat eine eigene Zeile");
-  for (const zeile of zeilen) {
-    assert.deepEqual(zahlen(zeile), WIE_VORGESEHEN, `Kunde ${zeile.kunde}`);
-    assert.match(zeile.grenze, /gleichzeitig/i, "die Zeile sagt, um welche Grenze es geht");
-    assert.match(zeile.grenze, /(?<!\d)2(?!\d)/, "die Zeile nennt den Wert der Grenze");
-    assert.match(zeile.abgewiesen, /gleichzeitig_limit\D*8(?!\d)/, "die Zeile nennt die Abweisungen mit ihrem Grund");
+function pruefeAlleWerteGenannt({ zusammenfassung }) {
+  for (const [name, wert] of Object.entries(WIRKSAM)) {
+    assert.match(zusammenfassung, new RegExp(`(?<!\\w)${name}\\W+${wert}(?!\\d)`), `die Zusammenfassung nennt ${name} mit dem Wert ${wert}`);
   }
+}
+
+test("Lastlauf grenzen: haelt Hermes jede Grenze ein", async (t) => {
+  const lauf = await laufe(t, { kunden: VIELE_KUNDEN, faelle: { "grenze_gleichzeitig-1": { zusaetzlichInListe: [EINGEHENDER_ANRUF] } } });
+
+  await t.test("ist der Lauf gruen, auch wenn die Anrufliste eines Kunden einen eingehenden Anruf nennt", () => {
+    assert.deepEqual(lauf.urteil, GRUEN);
+    assert.equal(lauf.code, 0);
+  });
+
+  await t.test("nennt die Zusammenfassung je Kunde Grenze, Versuche, Annahmen, Abweisungen, Dubletten, angelegte Anrufe und beide Instanzen", () => {
+    const gleichzeitig = { Grenze: "gleichzeitig", Grenzwert: "2", Versuche: "10", zugelassen: "2", abgewiesen: "gleichzeitig_limit 8", Dubletten: "0", "ohne klare Antwort": "0", angelegt: "2", Instanzen: "2" };
+    const stunde = { Grenze: "stunde", Grenzwert: "20", Versuche: "29", zugelassen: "20", abgewiesen: "stundenlimit 9", Dubletten: "0", "ohne klare Antwort": "0", angelegt: "20", Instanzen: "2" };
+    const ziel = { Grenze: "ziel", Grenzwert: "3", Versuche: "22", zugelassen: "3", abgewiesen: "ziel_limit 10", Dubletten: "9", "ohne klare Antwort": "0", angelegt: "3", Instanzen: "2" };
+    assert.deepEqual(tabelle(lauf), {
+      "grenze_gleichzeitig-0": { Kunde: "grenze_gleichzeitig-0", ...gleichzeitig },
+      "grenze_gleichzeitig-1": { Kunde: "grenze_gleichzeitig-1", ...gleichzeitig },
+      "grenze_gleichzeitig-2": { Kunde: "grenze_gleichzeitig-2", ...gleichzeitig },
+      "grenze_stunde-0": { Kunde: "grenze_stunde-0", ...stunde },
+      "grenze_stunde-1": { Kunde: "grenze_stunde-1", ...stunde },
+      "grenze_stunde-2": { Kunde: "grenze_stunde-2", ...stunde },
+      "grenze_ziel-0": { Kunde: "grenze_ziel-0", ...ziel },
+      "grenze_ziel-1": { Kunde: "grenze_ziel-1", ...ziel },
+      "grenze_ziel-2": { Kunde: "grenze_ziel-2", ...ziel },
+    });
+  });
+
+  await t.test("nennt die Zusammenfassung alle wirksamen Grenzwerte von Staging, auch die hochgesetzten Bremsen je Adresse", () => {
+    pruefeAlleWerteGenannt(lauf);
+  });
+
+  await t.test("beendet jeder Kunde erst seine kurzen Anrufe nacheinander und schickt dann je Stoss 10 Anrufe wirklich zugleich", () => {
+    for (const { kunden, vorab, stoesse, wert } of ALLE_GRENZEN) {
+      for (const kunde of kunden) {
+        assert.equal(vorabVon(lauf, kunde).length, vorab, `${kunde}: Anrufe vor dem Stoss`);
+        assert.deepEqual(stoesseVon(lauf, kunde).map((anfragen) => anfragen.length), Array(stoesse).fill(VERSUCHE), `${kunde}: k6 sendet jeden Stoss auf einmal, nicht in Teilen (batchPerHost ist ohne Angabe 6)`);
+        assert.equal(anrufeVon(lauf, kunde).length, wert, `${kunde}: entstandene Anrufe`);
+      }
+    }
+    for (const kunde of [...STUNDE.kunden, ...ZIEL.kunden]) {
+      const eigene = anrufeVon(lauf, kunde);
+      for (const [stelle, { ausgeloest }] of eigene.slice(1).entries()) assert.ok(ausgeloest >= eigene[stelle].ende, `Anruf ${stelle + 2} von ${kunde} startet erst nach dem Ende des vorigen`);
+    }
+  });
+
+  await t.test("dauern gleichzeitige Anrufe 60 s, Anrufe vor einem Stoss 10 s und die der normalen Kunden so lange wie sonst", () => {
+    const dauern = (liste) => [...new Set(liste.map(({ beginn, ende }) => ende - beginn))];
+    assert.deepEqual(dauern(GLEICHZEITIG.kunden.flatMap((kunde) => anrufeVon(lauf, kunde))), [GRENZ_GESPRAECH_MS]);
+    assert.deepEqual(dauern(STUNDE.kunden.flatMap((kunde) => anrufeVon(lauf, kunde).slice(0, STUNDE.vorab))), [KURZES_GESPRAECH_MS]);
+    assert.deepEqual(dauern(ZIEL.kunden.flatMap((kunde) => anrufeVon(lauf, kunde).slice(0, ZIEL.vorab))), [KURZES_GESPRAECH_MS], "auch bei gleicher Nummer wird die kurze Dauer vor jedem Anruf neu gemeldet");
+    assert.deepEqual(dauern(VIELE_KUNDEN.flatMap((kunde) => anrufeVon(lauf, kunde))), [UEBLICHES_GESPRAECH_MS]);
+  });
+
+  await t.test("ruft nur ein Kunde am Ziellimit immer dieselbe Nummer an, die anderen jedes Mal eine neue", () => {
+    for (const kunde of GLEICHZEITIG.kunden) assert.equal(new Set(nummernVon(lauf, kunde)).size, 10, kunde);
+    for (const kunde of STUNDE.kunden) assert.equal(new Set(nummernVon(lauf, kunde)).size, 29, kunde);
+    for (const kunde of ZIEL.kunden) assert.equal(new Set(nummernVon(lauf, kunde)).size, 1, kunde);
+  });
+
+  await t.test("rufen keine zwei Kunden dieselbe Nummer an, sonst gilt am Ersatz die gemeldete Gespraechsdauer des einen fuer den anderen", () => {
+    const nummern = [
+      ...ALLE_GRENZ_KUNDEN.map((kunde) => [...new Set(nummernVon(lauf, kunde))]),
+      ...[...MINUTEN_KUNDEN, ...VIELE_KUNDEN].map((kunde) => anrufeVon(lauf, kunde).map(({ nummer }) => nummer)),
+    ];
+    assert.deepEqual(nummern.filter((liste) => liste.length === 0), [], "jeder Kunde des Laufs ruft an oder wird angerufen");
+    assert.equal(new Set(nummern.flat()).size, nummern.flat().length);
+  });
 });
 
-test("Lastlauf grenzen: jeder der 3 Kunden schickt seine 10 Anrufe auf einmal, alle an verschiedene Nummern, die im ganzen Lauf kein normaler Kunde benutzt", async (t) => {
-  const kunden = Array.from({ length: KUNDEN_EINES_LAUFS }, (_, nummer) => nummer);
-  const lauf = await laufe(t, { kunden });
-  for (const kunde of GRENZ_KUNDEN) {
-    const anfragen = platzierungen(lauf, kunde);
-    assert.equal(anfragen.length, VERSUCHE);
-    const stapel = new Set(anfragen.map((anfrage) => anfrage.stapel));
-    assert.ok(stapel.size === 1 && !stapel.has(undefined), `k6 sendet die ${VERSUCHE} Anrufe von ${kunde} wirklich zugleich, nicht nacheinander oder in Teilen (batchPerHost ist ohne Angabe 6)`);
-  }
-  const nummernDerGrenzkunden = GRENZ_KUNDEN.flatMap((kunde) => platzierungen(lauf, kunde).map(angerufen));
-  assert.equal(new Set(nummernDerGrenzkunden).size, GRENZ_KUNDEN.length * VERSUCHE);
-  const normale = new Set(lauf.anrufe.filter(({ iteration }) => kunden.includes(iteration)).map(({ nummer }) => nummer));
-  assert.equal(normale.size, KUNDEN_EINES_LAUFS);
-  assert.deepEqual(nummernDerGrenzkunden.filter((nummer) => normale.has(nummer)), []);
-});
+test("Lastlauf grenzen: geht bei jedem Kunden etwas anderes schief", async (t) => {
+  const lauf = await laufe(t, {
+    faelle: {
+      "grenze_gleichzeitig-0": { versuche: { 9: { stoerung: "gateway" } } },
+      "grenze_gleichzeitig-1": { versuche: { 9: { stoerung: "verbindungWeg" } } },
+      "grenze_gleichzeitig-2": { versuche: { 9: { stoerung: "leer" } } },
+      "grenze_stunde-0": { versuche: { 28: { stoerung: "abgeschnitten" } } },
+      "grenze_stunde-1": { versuche: { 28: { text: "This number cannot be called." } } },
+      "grenze_stunde-2": { loginStatus: HTTP_KAPUTT },
+      "grenze_ziel-0": { listeStoerung: "gateway" },
+      "grenze_ziel-1": { haengt: true },
+      "grenze_ziel-2": { versuche: { 0: { text: TEXTE.ziel_limit } } },
+    },
+  });
 
-test("Lastlauf grenzen: keine zwei Kunden rufen dieselbe Nummer an, sonst gilt am Ersatz die gemeldete Gespraechsdauer des einen fuer den anderen", async (t) => {
-  const kunden = Array.from({ length: KUNDEN_EINES_LAUFS }, (_, nummer) => nummer);
-  const lauf = await laufe(t, { kunden });
-  const jeKunde = [
-    ...ALLE_GRENZ_KUNDEN.map((kunde) => [...new Set(platzierungen(lauf, kunde).map(angerufen))]),
-    ...[...MINUTEN_KUNDEN, ...kunden].map((kunde) => lauf.anrufe.filter(({ iteration }) => iteration === kunde).map(({ nummer }) => nummer)),
-  ];
-  for (const nummern of jeKunde) assert.ok(nummern.length > 0, "jeder Kunde des Laufs ruft an oder wird angerufen");
-  assert.equal(new Set(jeKunde.flat()).size, jeKunde.flat().length);
-});
+  await t.test("ist der Lauf rot, der Workflow-Schritt scheitert und je Kunde steht sein Grund da", () => {
+    assert.equal(lauf.urteil.gruen, false);
+    assert.notEqual(lauf.code, 0);
+    assert.deepEqual(lauf.urteil.gruende.filter((grund) => grund.includes(":grenze_")), [
+      "gleichzeitig_limit:grenze_gleichzeitig-0",
+      "gleichzeitig_limit:grenze_gleichzeitig-1",
+      "gleichzeitig_limit:grenze_gleichzeitig-2",
+      "stundenlimit:grenze_stunde-0",
+      "stundenlimit:grenze_stunde-1",
+      "stundenlimit:grenze_stunde-2",
+      "ziel_limit:grenze_ziel-0",
+      "ziel_limit:grenze_ziel-1",
+      "ziel_limit:grenze_ziel-2",
+    ]);
+  });
 
-test("Lastlauf grenzen: nur die Anrufe der Kunden ueber der Grenze dauern 60 s, die der normalen Kunden so lange wie sonst", async (t) => {
-  const lauf = await laufe(t);
-  const dauern = (kunden) => [...new Set(lauf.anrufe.filter(({ iteration }) => kunden.includes(iteration)).map(({ beginn, ende }) => ende - beginn))];
-  assert.deepEqual(dauern(GRENZ_KUNDEN), [GRENZ_GESPRAECH_MS]);
-  assert.deepEqual(dauern(NORMALE_KUNDEN), [UEBLICHES_GESPRAECH_MS]);
+  await t.test("zaehlen 502, abgebrochene Verbindung, leere und abgeschnittene Antwort als ohne klare Antwort, ein fremder Text als unbekannt", () => {
+    const zeilen = tabelle(lauf);
+    const ohneKlareAntwort = (kunde) => zeilen[kunde]["ohne klare Antwort"];
+    assert.equal(ohneKlareAntwort("grenze_gleichzeitig-0"), "1", "502");
+    assert.equal(ohneKlareAntwort("grenze_gleichzeitig-1"), "1", "Verbindung weg");
+    assert.equal(ohneKlareAntwort("grenze_gleichzeitig-2"), "1", "leer");
+    assert.equal(ohneKlareAntwort("grenze_stunde-0"), "1", "abgeschnitten");
+    assert.equal(zeilen["grenze_stunde-1"].abgewiesen, "stundenlimit 8, unbekannt 1");
+  });
+
+  await t.test("gehoert eine Abweisung vor dem Stoss zum Kunden an der Grenze, nicht zu den normalen Kunden", () => {
+    assert.deepEqual(lauf.urteil.gruende.filter((grund) => grund.startsWith("normaler_kunde_abgewiesen")), []);
+  });
+
+  await t.test("nennt die Zusammenfassung trotzdem alle wirksamen Grenzwerte", () => {
+    pruefeAlleWerteGenannt(lauf);
+  });
 });
 
 test("Lastlauf grenzen: die normalen Kunden tun genau dasselbe wie in der Art last", async (t) => {
@@ -161,119 +328,41 @@ test("Lastlauf grenzen: die normalen Kunden tun genau dasselbe wie in der Art la
   assert.deepEqual(schritte(await laufe(t)), schritte(last));
 });
 
-for (const [zugelassen, name] of [
-  [GRENZE + 1, "einen Anruf zu viel"],
-  [GRENZE - 1, "einen Anruf zu wenig"],
-]) {
-  test(`Lastlauf grenzen: laesst Hermes bei einem Kunden ${name} zu, ist der Lauf rot und nennt Kunde und Grenze`, async (t) => {
-    const lauf = await laufe(t, { faelle: { [BETROFFENER]: { grenze: zugelassen } } });
-    const gruende = gruendeDerGrenze(lauf);
-    const auffaellig = tabelle(lauf).filter((zeile) => zeile.zugelassen !== GRENZE);
-    assert.deepEqual(auffaellig.map(zahlen), [{ versuche: VERSUCHE, zugelassen, angelegt: zugelassen }]);
-    pruefeKundeGenannt(gruende, auffaellig[0].kunde);
-  });
-}
-
-const FALSCHE_ANTWORTEN = [
-  ["mit ausgelastet abgewiesen wird", { text: TEXTE.ausgelastet }],
-  ["mit stundenlimit abgewiesen wird", { text: TEXTE.stundenlimit }],
-  ["mit einem unbekannten Text abgewiesen wird", { text: "This number cannot be called." }],
-  ["mit 502 beantwortet wird", { stoerung: "gateway" }],
-  ["keine Antwort bekommt", { stoerung: "verbindungWeg" }],
-  ["mit 200 ohne Inhalt beantwortet wird", { stoerung: "leer" }],
-  ["mit abgeschnittenem Inhalt beantwortet wird", { stoerung: "abgeschnitten" }],
-];
-
-for (const [name, antwort] of FALSCHE_ANTWORTEN) {
-  test(`Lastlauf grenzen: der Lauf ist rot, wenn einer der 10 Versuche ${name}, obwohl genau 2 zugelassen sind`, async (t) => {
-    gruendeDerGrenze(await laufe(t, { faelle: { [BETROFFENER]: { versuche: { [LETZTER_VERSUCH]: antwort } } } }));
-  });
-}
-
-const WEITERER_ANRUF = Object.freeze({ id: "call_zusaetzlich", status: "completed", startedAt: "2027-01-15T08:00:00.000Z" });
-const ABWEICHENDE_LISTEN = [
-  ["ein Anruf mehr angelegt als zugelassen", { zusaetzlichInListe: [{ ...WEITERER_ANRUF, direction: "outbound" }] }, GRENZE + 1],
-  ["ein zugelassener Anruf nicht angelegt", { inListeHoechstens: GRENZE - 1 }, GRENZE - 1],
-];
-
-for (const [name, fall, angelegt] of ABWEICHENDE_LISTEN) {
-  test(`Lastlauf grenzen: ist laut list_calls ${name}, ist der Lauf rot und nennt den Kunden`, async (t) => {
-    const lauf = await laufe(t, { faelle: { [BETROFFENER]: fall } });
-    const gruende = gruendeDerGrenze(lauf);
-    const auffaellig = tabelle(lauf).filter((zeile) => zeile.angelegt !== GRENZE);
-    assert.deepEqual(auffaellig.map(zahlen), [{ versuche: VERSUCHE, zugelassen: GRENZE, angelegt }]);
-    pruefeKundeGenannt(gruende, auffaellig[0].kunde);
-  });
-}
-
-test("Lastlauf grenzen: ein eingehender Anruf in list_calls zaehlt nicht als angelegter Versuch", async (t) => {
-  const lauf = await laufe(t, { faelle: { [BETROFFENER]: { zusaetzlichInListe: [{ ...WEITERER_ANRUF, direction: "inbound" }] } } });
-  assert.deepEqual(lauf.urteil, { gruen: true, gruende: [] });
-  assert.deepEqual(tabelle(lauf).map(zahlen), GRENZ_KUNDEN.map(() => WIE_VORGESEHEN));
-});
-
-const FEHLENDE_ERGEBNISSE = [
-  ["sich einer der 3 Kunden nicht anmelden kann", [BETROFFENER], { loginStatus: HTTP_KAPUTT }],
-  ["sich keiner der 3 Kunden anmelden kann", GRENZ_KUNDEN, { loginStatus: HTTP_KAPUTT }],
-  ["list_calls bei einem Kunden nie antwortet", [BETROFFENER], { listeStoerung: "gateway" }],
-];
-
-for (const [name, betroffene, fall] of FEHLENDE_ERGEBNISSE) {
-  test(`Lastlauf grenzen: der Lauf ist rot mit der Grenze als Grund, wenn ${name}`, async (t) => {
-    gruendeDerGrenze(await laufe(t, { faelle: Object.fromEntries(betroffene.map((kunde) => [kunde, fall])) }));
-  });
-}
-
-for (const grund of ["stundenlimit", "ziel_limit", "gleichzeitig_limit", "minutes"]) {
-  test(`Lastlauf grenzen: schon eine einzige Abweisung mit ${grund} bei einem normalen Kunden macht den Lauf rot`, async (t) => {
-    const lauf = await laufe(t, { faelle: { [AUSGEHEND]: { abweisung: TEXTE[grund] } } });
-    assert.equal(lauf.urteil.gruen, false);
-    assert.notEqual(lauf.code, 0);
-    assert.ok(lauf.urteil.gruende.some((text) => text.includes(grund)), `ein Grund nennt ${grund}, waren: ${lauf.urteil.gruende.join(", ")}`);
-    assert.match(lauf.zusammenfassung, new RegExp(`normal.*${grund}\\D*1(?!\\d)`, "i"), "die Zusammenfassung nennt Grund und Anzahl bei den normalen Kunden");
-    assert.deepEqual(tabelle(lauf).map(zahlen), GRENZ_KUNDEN.map(() => WIE_VORGESEHEN), "die Kunden ueber der Grenze sind davon nicht betroffen");
-  });
-}
-
-test("Lastlauf grenzen: die Zusammenfassung zaehlt Abweisungen normaler Kunden mit demselben Grund zusammen", async (t) => {
-  const abgewiesen = { abweisung: TEXTE.stundenlimit };
-  const lauf = await laufe(t, { faelle: { [AUSGEHEND]: abgewiesen, [ANDERER_AUSGEHEND]: abgewiesen } });
-  assert.match(lauf.zusammenfassung, /normal.*stundenlimit\D*2(?!\d)/i);
-});
-
 test("Lastlauf grenzen: ist Hermes fuer einen normalen Kunden ausgelastet, bleibt der Lauf wie in last gruen", async (t) => {
   const lauf = await laufe(t, { faelle: { [AUSGEHEND]: { abweisung: TEXTE.ausgelastet } } });
-  assert.deepEqual(lauf.urteil, { gruen: true, gruende: [] });
+  assert.deepEqual(lauf.urteil, GRUEN);
 });
 
 const LANGSAM = Object.freeze({ waehlenMs: WEIT_UEBER_DEM_BUDGET_MS });
-const alleLangsam = (kunden) => Object.fromEntries(kunden.map((kunde) => [kunde, LANGSAM]));
 
 test("Lastlauf grenzen: Abweisungen, Anrufe und langsame place_call der Kunden ueber der Grenze zaehlen nicht in Fehlerquote, verlorene Anrufe und Antwortzeiten", async (t) => {
-  const lauf = await laufe(t, { faelle: alleLangsam([...ALLE_GRENZ_KUNDEN, ...MINUTEN_KUNDEN]) });
+  const lauf = await laufe(t, { faelle: jeKunde([...ALLE_GRENZ_KUNDEN, ...MINUTEN_KUNDEN], LANGSAM) });
   assert.equal(lauf.ergebnis.fehlerquoteProzent, 0);
   assert.equal(lauf.ergebnis.verloreneAnrufe, 0);
   const { istMs } = lauf.ergebnis.routen.find(({ name }) => name === "route_place_call");
   assert.ok(istMs < WEIT_UEBER_DEM_BUDGET_MS, `route_place_call misst nur die normalen Kunden, war ${istMs} ms`);
-  assert.deepEqual(lauf.urteil, { gruen: true, gruende: [] });
+  assert.deepEqual(lauf.urteil, GRUEN);
 });
 
 test("Lastlauf grenzen: die Schwellen aus last gelten weiter, langsame place_call der normalen Kunden machen den Lauf rot", async (t) => {
-  const lauf = await laufe(t, { faelle: alleLangsam(NORMALE_KUNDEN) });
+  const lauf = await laufe(t, { faelle: jeKunde(NORMALE_KUNDEN, LANGSAM) });
   assert.deepEqual(lauf.urteil, { gruen: false, gruende: ["route_ueber_budget:route_place_call"] });
 });
 
-test("Lastlauf grenzen: stellen angenommene Anrufe eine Rueckfrage, beantwortet der Kunde sie, damit die Anrufe enden, und das Urteil bleibt gruen", async (t) => {
-  const lauf = await laufe(t, { faelle: { [ERSTER]: { rueckfrage: true } } });
-  const anrufe = lauf.anrufe.filter(({ iteration }) => iteration === ERSTER);
-  assert.equal(anrufe.length, GRENZE);
-  for (const { id, ende } of anrufe) assert.notEqual(ende, null, `${id} wartet noch auf eine Antwort und haelt seinen Platz besetzt`);
-  assert.deepEqual(lauf.urteil, { gruen: true, gruende: [] });
+test("Lastlauf grenzen: stellen die Anrufe eine Rueckfrage, beantwortet der Kunde sie, jeder Anruf endet und das Urteil bleibt gruen", async (t) => {
+  const lauf = await laufe(t, { faelle: jeKunde(["grenze_gleichzeitig-0", "grenze_stunde-0", "grenze_ziel-0"], { rueckfrage: true }) });
+  for (const [kunde, anzahl] of [["grenze_gleichzeitig-0", 2], ["grenze_stunde-0", 20], ["grenze_ziel-0", 3]]) {
+    const eigene = anrufeVon(lauf, kunde);
+    assert.equal(eigene.length, anzahl, kunde);
+    for (const { id, ende } of eigene) assert.notEqual(ende, null, `${id} wartet noch auf eine Antwort und haelt seinen Platz besetzt`);
+  }
+  assert.deepEqual(lauf.urteil, GRUEN);
 });
 
-test("Lastlauf grenzen: weder Ergebnis noch Protokoll oder Zusammenfassung enthalten Rufnummern oder Zugaenge", async (t) => {
+test("Lastlauf grenzen: wird ein normaler Kunde mit stundenlimit abgewiesen, ist der Lauf nur deshalb rot, und weder Ergebnis noch Protokoll oder Zusammenfassung enthalten Rufnummern oder Zugaenge", async (t) => {
   const lauf = await laufe(t, { faelle: { [AUSGEHEND]: { abweisung: TEXTE.stundenlimit } } });
-  const nummern = [...ALLE_GRENZ_KUNDEN, AUSGEHEND].flatMap((kunde) => platzierungen(lauf, kunde).map(angerufen));
+  assert.deepEqual(lauf.urteil, { gruen: false, gruende: ["normaler_kunde_abgewiesen:stundenlimit"] });
+  const nummern = [...ALLE_GRENZ_KUNDEN, AUSGEHEND].flatMap((kunde) => nummernVon(lauf, kunde));
   assert.equal(nummern.length, ALLE_VERSUCHE + 1);
   for (const text of [JSON.stringify(lauf.ergebnis), lauf.ausgabe, lauf.zusammenfassung]) {
     for (const geheim of [...nummern, EIGENE_NUMMER, MCP_TOKEN, ERSATZ_ZUGANG_TESTWERT]) assert.ok(!text.includes(geheim), `${geheim} steht in: ${text}`);
@@ -379,213 +468,11 @@ for (const [name, instanzen] of [
 
 test("Lastlauf grenzen: antwortet die zweite Instanz erst beim fuenften Abruf der Statusroute, laeuft der Lauf trotzdem", async (t) => {
   const lauf = await laufe(t, { antworten: { instanzen: [INSTANZ_A, INSTANZ_A, INSTANZ_A, INSTANZ_A, INSTANZ_B] } });
-  assert.deepEqual(lauf.urteil, { gruen: true, gruende: [] });
-});
-
-function pruefeAlleWerteGenannt({ zusammenfassung }) {
-  for (const [name, wert] of Object.entries(WIRKSAM)) {
-    assert.match(zusammenfassung, new RegExp(`(?<!\\w)${name}\\W+${wert}(?!\\d)`), `die Zusammenfassung nennt ${name} mit dem Wert ${wert}`);
-  }
-}
-
-test("Lastlauf grenzen: die Zusammenfassung nennt alle wirksamen Grenzwerte von Staging, auch die hochgesetzten Bremsen je Adresse", async (t) => {
-  pruefeAlleWerteGenannt(await laufe(t));
-});
-
-test("Lastlauf grenzen: auch bei einem roten Lauf nennt die Zusammenfassung alle wirksamen Grenzwerte", async (t) => {
-  const lauf = await laufe(t, { faelle: { [BETROFFENER]: { grenze: GRENZE + 1 } } });
-  assert.equal(lauf.urteil.gruen, false);
-  pruefeAlleWerteGenannt(lauf);
-});
-
-const instanzenJeZeile = (lauf) => tabelle(lauf).map(({ instanzen }) => instanzen);
-const versucheAuf = (kunden, versuchsInstanz) => Object.fromEntries(kunden.map((kunde) => [kunde, { versuchsInstanz }]));
-
-test("Lastlauf grenzen: verteilen sich die Versuche einer Grenze auf beide Instanzen, nennt jede Zeile der Tabelle 2 Instanzen", async (t) => {
-  const lauf = await laufe(t);
-  assert.deepEqual(instanzenJeZeile(lauf), GRENZ_KUNDEN.map(() => 2));
-  assert.equal(lauf.urteil.gruen, true);
-});
-
-for (const [name, instanz, anzahl] of [
-  ["landen alle Versuche der Grenze auf einer Instanz", INSTANZ_A, 1],
-  ["nennt keine Antwort auf die Versuche ihre Instanz", null, 0],
-]) {
-  test(`Lastlauf grenzen: ${name}, ist der Lauf rot, auch wenn die uebrigen Anfragen beide Instanzen erreichen`, async (t) => {
-    const lauf = await laufe(t, { faelle: versucheAuf(GRENZ_KUNDEN, instanz) });
-    const gruende = gruendeDerGrenze(lauf);
-    assert.ok(gruende.some((grund) => /instanz/i.test(grund)), `ein Grund nennt die Instanzen, waren: ${gruende.join(", ")}`);
-    assert.deepEqual(instanzenJeZeile(lauf), GRENZ_KUNDEN.map(() => anzahl));
-  });
-}
-
-test("Lastlauf grenzen: gezaehlt wird je Grenze, nicht je Kunde: jeder Kunde auf nur einer Instanz ist gruen, solange die Grenze beide erreicht", async (t) => {
-  const lauf = await laufe(t, { faelle: { ...versucheAuf(GRENZ_KUNDEN, INSTANZ_A), ...versucheAuf([BETROFFENER], INSTANZ_B) } });
-  assert.deepEqual(lauf.urteil, { gruen: true, gruende: [] });
-  assert.deepEqual(instanzenJeZeile(lauf), GRENZ_KUNDEN.map(() => 2));
-});
-
-const stoesseVon = (lauf, kunde) => Object.values(Object.groupBy(platzierungen(lauf, kunde).filter(({ stapel }) => stapel !== undefined), ({ stapel }) => stapel));
-const vorabVon = (lauf, kunde) => platzierungen(lauf, kunde).filter(({ stapel }) => stapel === undefined);
-const anrufeVon = (lauf, kunde) => lauf.anrufe.filter(({ iteration }) => iteration === kunde);
-
-for (const grenze of NACHEINANDER) {
-  const { name, muster, kunden, wert, vorab, stoesse } = grenze;
-  const [erster, betroffener] = kunden;
-  const wieVorgesehen = { versuche: versucheVon(grenze), zugelassen: wert, angelegt: wert };
-
-  test(`Lastlauf grenzen, ${name}: laesst Hermes je Kunde genau ${wert} Anrufe zu, ist der Lauf gruen und die Zusammenfassung nennt Versuche, zugelassen, abgewiesen, Dubletten und angelegt`, async (t) => {
-    const lauf = await laufe(t);
-    assert.deepEqual(lauf.urteil, { gruen: true, gruende: [] });
-    const zeilen = tabelle(lauf, muster);
-    assert.equal(new Set(zeilen.map(({ kunde }) => kunde)).size, kunden.length, "jeder der 3 Kunden hat eine eigene Zeile");
-    assert.equal(ganzeTabelle(lauf).length, ALLE_GRENZ_KUNDEN.length, "die Tabelle zeigt alle Kunden aller Grenzen");
-    for (const zeile of zeilen) {
-      assert.deepEqual(zahlen(zeile), wieVorgesehen, `Kunde ${zeile.kunde}`);
-      assert.match(zeile.grenze, new RegExp(`(?<!\\d)${wert}(?!\\d)`), "die Zeile nennt den Wert der Grenze");
-      assert.match(zeile.abgewiesen, grenze.abgewiesen, "die Zeile nennt die Abweisungen mit ihrem Grund");
-      assert.equal(zeile.dubletten, grenze.dubletten, "Dubletten stehen in einer eigenen Spalte");
-      assert.equal(zeile.instanzen, ZWEI_INSTANZEN.length);
-    }
-  });
-
-  test(`Lastlauf grenzen, ${name}: jeder Kunde beendet ${vorab} kurze Anrufe nacheinander und schickt danach ${VERSUCHE} zugleich (${stoesse} Mal), jedes Mal erst nach dem Ende des letzten Anrufs`, async (t) => {
-    const lauf = await laufe(t);
-    for (const kunde of kunden) {
-      assert.equal(vorabVon(lauf, kunde).length, vorab);
-      assert.deepEqual(stoesseVon(lauf, kunde).map((anfragen) => anfragen.length), Array(stoesse).fill(VERSUCHE), "k6 sendet jeden Stoss wirklich zugleich");
-      const anrufe = anrufeVon(lauf, kunde);
-      assert.equal(anrufe.length, wert);
-      for (const { beginn, ende } of anrufe.slice(0, vorab)) assert.equal(ende - beginn, KURZES_GESPRAECH_MS, "auch bei gleicher Nummer wird die kurze Dauer vor jedem Anruf neu gemeldet");
-      for (const [stelle, { ausgeloest }] of anrufe.slice(1).entries()) assert.ok(ausgeloest >= anrufe[stelle].ende, `Anruf ${stelle + 2} von ${kunde} startet erst nach dem Ende des vorigen`);
-    }
-  });
-
-  test(`Lastlauf grenzen, ${name}: stellen die Anrufe eine Rueckfrage, beantwortet der Kunde sie, jeder Anruf endet und das Urteil bleibt gruen`, async (t) => {
-    const lauf = await laufe(t, { faelle: { [erster]: { rueckfrage: true } } });
-    const anrufe = anrufeVon(lauf, erster);
-    assert.equal(anrufe.length, wert);
-    for (const { id, ende } of anrufe) assert.notEqual(ende, null, `${id} wartet noch auf eine Antwort und haelt seinen Platz besetzt`);
-    assert.deepEqual(lauf.urteil, { gruen: true, gruende: [] });
-  });
-
-  for (const zugelassen of [wert + 1, wert - 1]) {
-    test(`Lastlauf grenzen, ${name}: laesst Hermes bei einem Kunden ${zugelassen} statt ${wert} Anrufe zu, ist der Lauf rot und nennt Kunde und Grenze`, async (t) => {
-      const lauf = await laufe(t, { faelle: { [betroffener]: { stundenGrenze: zugelassen, zielGrenze: zugelassen } } });
-      const gruende = gruendeDerGrenze(lauf, muster);
-      const auffaellig = tabelle(lauf, muster).filter((zeile) => zeile.zugelassen !== wert);
-      assert.deepEqual(auffaellig.map(zahlen), [{ versuche: wieVorgesehen.versuche, zugelassen, angelegt: zugelassen }]);
-      pruefeKundeGenannt(gruende, auffaellig[0].kunde);
-    });
-  }
-
-  const letzter = versucheVon(grenze) - 1;
-  for (const [antwortName, antwort] of [
-    ["mit ausgelastet abgewiesen wird", { text: TEXTE.ausgelastet }],
-    ["mit gleichzeitig_limit abgewiesen wird", { text: TEXTE.gleichzeitig_limit }],
-    ["mit dem Grund der anderen Grenze abgewiesen wird", { text: grenze === ZIEL ? TEXTE.stundenlimit : TEXTE.ziel_limit }],
-    ["mit 502 beantwortet wird", { stoerung: "gateway" }],
-    ["als Dublette eines unbekannten Anrufs beantwortet wird", { dublette: "call_unbekannt" }],
-  ]) {
-    test(`Lastlauf grenzen, ${name}: der Lauf ist rot, wenn der letzte Versuch ${antwortName}, obwohl genau ${wert} zugelassen sind`, async (t) => {
-      const lauf = await laufe(t, { faelle: { [betroffener]: { versuche: { [letzter]: antwort } } } });
-      pruefeKundeGenannt(gruendeDerGrenze(lauf, muster), betroffener);
-    });
-  }
-
-  test(`Lastlauf grenzen, ${name}: der Lauf ist rot und nennt den Kunden, wenn schon ein Anruf vor dem Stoss abgewiesen wird und der Stoss sonst wie vorgesehen endet`, async (t) => {
-    const abgewiesen = { text: grenze === ZIEL ? TEXTE.ziel_limit : TEXTE.stundenlimit };
-    const nachDemNeuenAnruf = Array.from({ length: versucheVon(grenze) - vorab - 1 }, (_, stelle) => [vorab + 1 + stelle, abgewiesen]);
-    const versuche = { [vorab - 1]: abgewiesen, ...Object.fromEntries(nachDemNeuenAnruf) };
-    const lauf = await laufe(t, { faelle: { [betroffener]: { versuche } } });
-    pruefeKundeGenannt(gruendeDerGrenze(lauf, muster), betroffener);
-  });
-
-  for (const [fallName, fall] of [
-    ["kann sich ein Kunde nicht anmelden", { loginStatus: HTTP_KAPUTT }],
-    ["antwortet list_calls bei einem Kunden nie", { listeStoerung: "gateway" }],
-    ["zeigt list_calls bei einem Kunden einen Anruf mehr als zugelassen", { zusaetzlichInListe: [{ ...WEITERER_ANRUF, direction: "outbound" }] }],
-    ["zeigt list_calls bei einem Kunden einen Anruf weniger als zugelassen", { inListeHoechstens: wert - 1 }],
-    ["enden die Anrufe eines Kunden nie", { haengt: true }],
-  ]) {
-    test(`Lastlauf grenzen, ${name}: ${fallName}, ist der Lauf rot und nennt den Kunden`, async (t) => {
-      const lauf = await laufe(t, { faelle: { [betroffener]: fall } });
-      pruefeKundeGenannt(gruendeDerGrenze(lauf, muster), betroffener);
-    });
-  }
-
-  test(`Lastlauf grenzen, ${name}: landen alle gleichzeitigen Versuche auf einer Instanz, ist der Lauf rot, auch wenn die Anrufe davor die andere erreichen`, async (t) => {
-    const lauf = await laufe(t, { faelle: Object.fromEntries(kunden.map((kunde) => [kunde, { versuchsInstanz: INSTANZ_B, stapelInstanz: INSTANZ_A }])) });
-    const gruende = gruendeDerGrenze(lauf, muster);
-    assert.ok(gruende.some((grund) => /instanz/i.test(grund)), `ein Grund nennt die Instanzen, waren: ${gruende.join(", ")}`);
-    assert.deepEqual(tabelle(lauf, muster).map(({ instanzen }) => instanzen), kunden.map(() => 1));
-  });
-}
-
-const [ZIEL_KUNDE] = ZIEL.kunden;
-const [STUNDEN_KUNDE] = STUNDE.kunden;
-const ERSTE_RUNDE = Array.from({ length: VERSUCHE }, (_, stelle) => ZIEL.vorab + stelle);
-const ZWEITE_RUNDE = ERSTE_RUNDE.map((stelle) => stelle + VERSUCHE);
-const jeVersuch = (stellen, antwort) => Object.fromEntries(stellen.map((stelle) => [stelle, antwort]));
-const ERSTER_ANRUF = `call_ausfall_${ZIEL_KUNDE}`;
-const NEUER_ANRUF = `${ERSTER_ANRUF}_${ZIEL.vorab}`;
-
-test("Lastlauf grenzen, Anrufe je Ziel: alle Versuche eines Kunden gehen an eine Nummer", async (t) => {
-  const lauf = await laufe(t);
-  for (const kunde of ZIEL.kunden) assert.equal(new Set(platzierungen(lauf, kunde).map(angerufen)).size, 1);
-});
-
-test("Lastlauf grenzen, Anrufe je Stunde: alle Versuche eines Kunden gehen an verschiedene Nummern", async (t) => {
-  const lauf = await laufe(t);
-  for (const kunde of STUNDE.kunden) assert.equal(new Set(platzierungen(lauf, kunde).map(angerufen)).size, versucheVon(STUNDE));
-});
-
-test("Lastlauf grenzen, Anrufe je Ziel: in der ersten Runde sind Dubletten und ziel_limit nebeneinander richtig", async (t) => {
-  const lauf = await laufe(t, { faelle: { [ZIEL_KUNDE]: { versuche: jeVersuch(ERSTE_RUNDE.slice(-2), { text: TEXTE.ziel_limit }) } } });
-  assert.deepEqual(lauf.urteil, { gruen: true, gruende: [] });
-  const zeile = tabelle(lauf, ZIEL.muster).find(({ kunde }) => kunde === ZIEL_KUNDE);
-  assert.equal(zeile.dubletten, ZIEL.dubletten - 2);
-  assert.match(zeile.abgewiesen, new RegExp(`ziel_limit\\D*${VERSUCHE + 2}(?!\\d)`));
-});
-
-test("Lastlauf grenzen, Anrufe je Ziel: nimmt Hermes erst den letzten der 10 Versuche an, sind die Dubletten davor trotzdem richtig", async (t) => {
-  const lauf = await laufe(t, { faelle: { [ZIEL_KUNDE]: { letzterZuerst: true } } });
-  assert.equal(tabelle(lauf, ZIEL.muster).find(({ kunde }) => kunde === ZIEL_KUNDE)?.dubletten, ZIEL.dubletten);
-  assert.deepEqual(lauf.urteil, { gruen: true, gruende: [] });
-});
-
-for (const [name, versuche] of [
-  ["eine Dublette der ersten Runde auf einen schon beendeten Anruf zeigt", { [ERSTE_RUNDE.at(-1)]: { dublette: ERSTER_ANRUF } }],
-  ["ein Versuch der zweiten Runde als Dublette des beendeten Anrufs statt mit ziel_limit beantwortet wird", { [ZWEITE_RUNDE.at(-1)]: { dublette: NEUER_ANRUF } }],
-  ["der dritte Anruf erst in der zweiten statt in der ersten Runde entsteht", jeVersuch(ERSTE_RUNDE, { text: TEXTE.ziel_limit })],
-  ["ein Anruf vor dem Stoss nur eine Dublette war", { 1: { dublette: ERSTER_ANRUF } }],
-]) {
-  test(`Lastlauf grenzen, Anrufe je Ziel: der Lauf ist rot und nennt den Kunden, wenn ${name}, obwohl insgesamt ${JE_ZIEL} Anrufe entstehen`, async (t) => {
-    const lauf = await laufe(t, { faelle: { [ZIEL_KUNDE]: { versuche } } });
-    assert.equal(tabelle(lauf, ZIEL.muster).find(({ kunde }) => kunde === ZIEL_KUNDE).zugelassen, JE_ZIEL);
-    pruefeKundeGenannt(gruendeDerGrenze(lauf, ZIEL.muster), ZIEL_KUNDE);
-  });
-}
-
-test("Lastlauf grenzen, Anrufe je Ziel: erreicht der erste Stoss nur die eine und der zweite nur die andere Instanz, ist der Lauf rot, denn nur im ersten ist noch ein Anruf frei", async (t) => {
-  const lauf = await laufe(t, { faelle: Object.fromEntries(ZIEL.kunden.map((kunde) => [kunde, { stapelInstanz: [INSTANZ_A, INSTANZ_B] }])) });
-  const gruende = gruendeDerGrenze(lauf, ZIEL.muster);
-  assert.ok(gruende.some((grund) => /instanz/i.test(grund)), `ein Grund nennt die Instanzen, waren: ${gruende.join(", ")}`);
-  assert.deepEqual(tabelle(lauf, ZIEL.muster).map(({ instanzen }) => instanzen), ZIEL.kunden.map(() => 1));
+  assert.deepEqual(lauf.urteil, GRUEN);
 });
 
 test("Lastlauf grenzen, Anrufe je Stunde: gibt Hermes den Platz eines beendeten Anrufs erst nach 9 s frei, wartet der Kunde vor dem Stoss lange genug und der Lauf bleibt gruen", async (t) => {
-  const lauf = await laufe(t, { faelle: Object.fromEntries(STUNDE.kunden.map((kunde) => [kunde, { platzFreiNachMs: PLATZ_SPAET_FREI_MS }])) });
+  const lauf = await laufe(t, { faelle: jeKunde(STUNDE.kunden, { platzFreiNachMs: PLATZ_SPAET_FREI_MS }) });
   assert.deepEqual(STUNDE.kunden.map((kunde) => anrufeVon(lauf, kunde).length), STUNDE.kunden.map(() => JE_STUNDE));
-  assert.deepEqual(lauf.urteil, { gruen: true, gruende: [] });
-});
-
-test("Lastlauf grenzen, Anrufe je Stunde: weist Hermes schon einen Anruf vor dem Stoss ab und laesst dafuer im Stoss zwei zu, ist der Lauf rot, obwohl die Summe stimmt", async (t) => {
-  const abgewiesen = { text: TEXTE.stundenlimit };
-  const imStossNachZweiAnrufen = Array.from({ length: VERSUCHE - 2 }, (_, stelle) => STUNDE.vorab + 2 + stelle);
-  const versuche = { [STUNDE.vorab - 1]: abgewiesen, ...jeVersuch(imStossNachZweiAnrufen, abgewiesen) };
-  const lauf = await laufe(t, { faelle: { [STUNDEN_KUNDE]: { versuche } } });
-  assert.equal(tabelle(lauf, STUNDE.muster).find(({ kunde }) => kunde === STUNDEN_KUNDE).zugelassen, JE_STUNDE);
-  pruefeKundeGenannt(gruendeDerGrenze(lauf, STUNDE.muster), STUNDEN_KUNDE);
-  assert.doesNotMatch(lauf.zusammenfassung, /normal.*stundenlimit/i, "die Abweisung gehoert zum Kunden ueber der Grenze, nicht zu den normalen Kunden");
+  assert.deepEqual(lauf.urteil, GRUEN);
 });

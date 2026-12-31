@@ -36,7 +36,7 @@ process.stdout.write(JSON.stringify(ergebnis));
 process.exit(0);
 `;
 
-async function mitKindProzess(t, lauf) {
+async function mitHermesDatenbank(t, lauf) {
   const db = await echteDatenbankMitRolle(t);
   await (await starteHermesAufEchtemPostgres(db.adresse)).stop();
   const verwaltung = new pg.Client({ connectionString: adminAdresse(db.adresse) });
@@ -56,31 +56,34 @@ async function mitKindProzess(t, lauf) {
   }
 }
 
-test("Pruefen liest die Tabelle: volle ElevenLabs-Plaetze lehnen ab, abgelaufene zaehlen nicht", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Ein Leitungsplatz auf echtem Postgres", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return;
-  await mitKindProzess(t, async ({ frage, sql }) => {
-    assert.equal(await frage("pruefenAusgehend", ANFRAGE), "frei");
-    for (let index = 0; index < ELEVENLABS_PLAETZE; index += 1)
-      await sql(EINTRAG_SQL, [`alt_${index}`, `tenant_alt_${index}`, "1 hour"]);
-    assert.equal(await frage("pruefenAusgehend", ANFRAGE), "anbieter_voll");
-    await sql(ABLAUF_SQL);
-    assert.equal(await frage("pruefenAusgehend", ANFRAGE), "frei");
-  });
-});
+  await mitHermesDatenbank(t, async ({ frage, sql }) => {
+    const ohnePlaetze = () => sql("DELETE FROM leitungsplatz");
 
-test("Belegen: antwortet die Datenbank nicht, lautet die Entscheidung Anbieter voll und kein Platz wird belegt", { timeout: ZEITGRENZE_MS }, async (t) => {
-  if (!postgresVorhanden()) return;
-  await mitKindProzess(t, async ({ frage, sql }) => {
-    await verwaltungArbeitetFuer(sql, ANFRAGE.tenantId);
-    await legeLaufendenAnrufAn(sql, { callId: "call_pg_entscheidung", tenantId: ANFRAGE.tenantId });
-    await sql(SPERRE_NEHMEN_SQL);
-    let ergebnis;
-    try {
-      ergebnis = await frage("belegenAusgehend", { ...ANFRAGE, callId: "call_pg_entscheidung" });
-    } finally {
-      await sql(SPERRE_GEBEN_SQL);
-    }
-    assert.deepEqual(ergebnis, { entscheidung: "anbieter_voll" });
-    assert.equal((await sql("SELECT count(*)::int AS anzahl FROM leitungsplatz")).rows[0].anzahl, 0);
+    await t.test("Volle ElevenLabs-Plaetze lehnen einen Anruf ab, abgelaufene zaehlen nicht", async () => {
+      await ohnePlaetze();
+      assert.equal(await frage("pruefenAusgehend", ANFRAGE), "frei");
+      for (let index = 0; index < ELEVENLABS_PLAETZE; index += 1)
+        await sql(EINTRAG_SQL, [`alt_${index}`, `tenant_alt_${index}`, "1 hour"]);
+      assert.equal(await frage("pruefenAusgehend", ANFRAGE), "anbieter_voll");
+      await sql(ABLAUF_SQL);
+      assert.equal(await frage("pruefenAusgehend", ANFRAGE), "frei");
+    });
+
+    await t.test("Antwortet die Datenbank beim Belegen nicht, gilt der Anbieter als voll und kein Platz wird belegt", async () => {
+      await ohnePlaetze();
+      await verwaltungArbeitetFuer(sql, ANFRAGE.tenantId);
+      await legeLaufendenAnrufAn(sql, { callId: "call_pg_entscheidung", tenantId: ANFRAGE.tenantId });
+      await sql(SPERRE_NEHMEN_SQL);
+      let ergebnis;
+      try {
+        ergebnis = await frage("belegenAusgehend", { ...ANFRAGE, callId: "call_pg_entscheidung" });
+      } finally {
+        await sql(SPERRE_GEBEN_SQL);
+      }
+      assert.deepEqual(ergebnis, { entscheidung: "anbieter_voll" });
+      assert.equal((await sql("SELECT count(*)::int AS anzahl FROM leitungsplatz")).rows[0].anzahl, 0);
+    });
   });
 });

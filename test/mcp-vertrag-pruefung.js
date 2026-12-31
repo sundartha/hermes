@@ -19,10 +19,7 @@ export const VERTRAG_ARTEN = Object.freeze(["erstfassung", "additiv", "bruch"]);
 export const MIN_BEGRUENDUNG_ZEICHEN = 40;
 const ISO_DATUM = /^\d{4}-\d{2}-\d{2}$/;
 
-const VERWEIS_PRAEFIXE = ["docs/", "src/", "test/", "scripts/"];
-const INTERNE_KENNUNG = /\b(T2-\d+|T-\d+|OW-[A-Z0-9]+|H-\d+|[NOWX]-\d+)\b/g;
-
-export function kanonisch(wert) {
+function kanonisch(wert) {
   if (Array.isArray(wert)) return `[${wert.map(kanonisch).join(",")}]`;
   if (wert && typeof wert === "object") {
     const schluessel = Object.keys(wert).filter((name) => wert[name] !== undefined);
@@ -491,28 +488,4 @@ export function veroeffentlichungsBefunde({ vertrag, veroeffentlicht }, frueher)
   if (!marke) return befundeOhneMarke(veroeffentlicht, frueher);
   const datum = ISO_DATUM.test(marke.datum ?? "") ? [] : ["veroeffentlichung: datum nicht JJJJ-MM-TT"];
   return [...datum, ...markenBefunde(marke, frueher), ...sperrBefunde({ vertrag, veroeffentlicht }, frueher)];
-}
-
-export const interneKennungen = (text) => [...text.matchAll(INTERNE_KENNUNG)].map(([kennung]) => kennung);
-
-function pfadAusVerweis(verweis) {
-  const [pfad] = verweis.split(/[:#]/);
-  const istPfad = pfad === "package.json" || VERWEIS_PRAEFIXE.some((praefix) => pfad.startsWith(praefix));
-  return istPfad ? pfad : null;
-}
-
-export function runbookBefunde(text, { exists, skripte }) {
-  const befunde = [];
-  for (const [, verweis] of text.matchAll(/`([^`\s]+)`/g)) {
-    const pfad = pfadAusVerweis(verweis);
-    if (pfad && !exists(pfad)) befunde.push(`Verweis auf nicht existierende Datei: ${pfad}`);
-  }
-  for (const [, skript] of text.matchAll(/npm run ([\w:-]+)/g)) {
-    if (!skripte.includes(skript)) befunde.push(`npm run ${skript}: kein Skript in package.json`);
-  }
-  befunde.push(...interneKennungen(text).map((kennung) => `interne Kennung: ${kennung}`));
-  for (const anker of Object.values(RUNBOOK_ANKER)) {
-    if (!text.includes(`<a id="${anker}"></a>`)) befunde.push(`Anker fehlt: #${anker}`);
-  }
-  return befunde;
 }

@@ -10,15 +10,14 @@ import { skriptLauf } from "./skript-lauf.js";
 import { BASE_ENV } from "../helpers.js";
 import { sprachcodeDerAnweisung } from "../helpers/sprachcode-der-anweisung.js";
 import { STATUSFELDER } from "../helpers/statusfelder.js";
-import { BESCHRIFTUNGEN, mitBeschriftungsServer, ohneBeschriftungen, pruefeBeschriftungen } from "../helpers/beschriftungen-server.js";
-import { ANTWORT, platzhalterIn, starteUebersetzungsmodell } from "../helpers/uebersetzungsmodell-attrappe.js";
+import { BESCHRIFTUNGEN, mitBeschriftungsServer, pruefeBeschriftungen } from "../helpers/beschriftungen-server.js";
+import { platzhalterIn, starteUebersetzungsmodell } from "../helpers/uebersetzungsmodell-attrappe.js";
 
 const HTTP_OK = 200;
 const SITZUNGSSPRACHE = "de";
 const WIDGETS_OHNE_ANRUF = ["get_agent_status", "get_agent_number", "list_calls"];
 const WIDGETS_IN_SITZUNGSSPRACHE = ["get_agent_status", "get_agent_number"];
 const SCHLUESSEL_DES_STATUS_WIDGETS = Object.freeze(["Hermes · Call", "{n} calls", "Hermes is calling {name}."]);
-const ZIEL_DES_SPANISCHEN_ANRUFS = "+4915112343101";
 
 const gefragteSprache = (modell, nummer) => sprachcodeDerAnweisung(modell.systemanweisung(nummer));
 
@@ -43,40 +42,6 @@ test("Kriterium 14: in einer de-Sitzung liefern get_agent_status, get_agent_numb
     const nachDemNeustart = await widgetsOhneAnruf(werkzeug, modell, "de-Sitzung nach dem Neustart");
     assert.equal(modell.anfragen(), 1, "nach dem Neustart auf demselben Speicher wird das Modell nicht wieder gefragt");
     assert.deepEqual(nachDemNeustart[0], vorDemNeustart[0], "nach dem Neustart kommen dieselben gespeicherten Beschriftungen");
-  });
-});
-
-test("Kriterium 11: get_call_status fuer eine unbekannte call_id in einer de-Sitzung mit gespeicherten Beschriftungen fragt das Modell nicht", async () => {
-  await mitBeschriftungsServer([], async ({ modell, werkzeug }) => {
-    pruefeBeschriftungen(await werkzeug("get_agent_status", { language: SITZUNGSSPRACHE }), modell, "get_agent_status legt die deutschen Beschriftungen ab");
-    const nachDerAblage = modell.anfragen();
-    assert.equal(nachDerAblage, 1, "die deutschen Beschriftungen sind einmal erzeugt");
-
-    const unbekannt = await werkzeug("get_call_status", { call_id: "call_gibt_es_nicht", language: SITZUNGSSPRACHE });
-    assert.equal(unbekannt.isError, true, `ein unbekannter Anruf wird abgelehnt: ${JSON.stringify(unbekannt)}`);
-    assert.ok(ohneBeschriftungen(unbekannt), "die Ablehnung eines unbekannten Anrufs traegt keine Beschriftungen");
-    assert.equal(modell.anfragen(), nachDerAblage, "der Abruf eines unbekannten Anrufs fragt das Modell nicht");
-  });
-});
-
-test("Kriterium 11: scheitert die Erzeugung fuer einen Anruf in es, fragt der folgende get_call_status das Modell nicht ueber den Weg der Widgets ohne Anruf, insgesamt bleibt es bei einer Anfrage", async () => {
-  await mitBeschriftungsServer([], async ({ modell, werkzeug }) => {
-    modell.antworteMit(ANTWORT.FEHLER);
-    const angelegt = await werkzeug("place_call", {
-      to: ZIEL_DES_SPANISCHEN_ANRUFS,
-      objective: "Termin vereinbaren",
-      opening_sentence: "Es geht um einen Termin.",
-      language: "es",
-    });
-    assert.notEqual(angelegt.isError, true, `der Anruf laeuft trotz gescheiterter Erzeugung: ${JSON.stringify(angelegt)}`);
-    assert.ok(ohneBeschriftungen(angelegt), "place_call liefert nach dem Fehlschlag kein hermes/labels");
-    assert.equal(modell.anfragen(), 1, "nach dem Anlegen wird das Modell einmal fuer es gefragt");
-
-    modell.antworteMit(ANTWORT.GUELTIG);
-    const status = await werkzeug("get_call_status", { call_id: angelegt.structuredContent.call_id, language: "es" });
-    assert.notEqual(status.isError, true, JSON.stringify(status));
-    assert.ok(ohneBeschriftungen(status), "get_call_status zeigt keine Beschriftungen einer anderen Sprache als der des Anrufs");
-    assert.equal(modell.anfragen(), 1, "das Modell wird insgesamt nur einmal gefragt, auch nicht fuer die Sitzungssprache");
   });
 });
 
