@@ -13,16 +13,14 @@ const FEEDBACK_AM_TAG = 60;
 const STUNDEN_25_MS = 90_000_000;
 const MAILVERSAND = Object.freeze({ methode: "POST", pfad: "/v3/smtp/email" });
 
-const { srv, mails, nachbau } = await starteHermesAmNachbau({ after });
+const { srv, mails, nachbau } = await starteHermesAmNachbau({ after }, [], { ADMIN_EMAILS: "t_feedback_betreiber@handy.invalid" });
 
-async function kunde(tenantId, rolle = "user") {
+async function kunde(tenantId) {
   await srv.sql("INSERT INTO tenant (id, status, kyc_level, country) VALUES ($1, 'active', 'card', 'DE')", [tenantId]);
-  const cookie = await anmeldenAls(srv.sql, tenantId);
-  await srv.sql("UPDATE account SET role = $2 WHERE tenant_id = $1", [tenantId, rolle]);
-  return cookie;
+  return anmeldenAls(srv.sql, tenantId);
 }
 
-const betreiber = await kunde("t_feedback_betreiber", "admin");
+const betreiber = await kunde("t_feedback_betreiber");
 await kunde("t_feedback_erika");
 
 async function schicke(felder, { von = "t_feedback_erika", kopf = {} } = {}) {

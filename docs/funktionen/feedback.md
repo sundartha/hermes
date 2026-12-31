@@ -16,3 +16,4 @@ Text, Zeitpunkt und Sprache in der Tabelle `kundenwunsch` mit `herkunft = 'chat'
 - Der Hinweis im Postfach enthält weder Text noch Adresse, nur den Link zur Ansicht.
 - Ohne Web-Login (kein WorkOS eingerichtet) gibt es den Endpunkt `/api/feedback` nicht. Das Werkzeug meldet dann, dass Hermes nicht erreichbar ist.
 - Eine Kartennummer oder ein Passwort im Text lehnt das Werkzeug ab, bevor etwas gespeichert wird.
+- Wer Hermes schon mit ChatGPT verbunden hatte, bevor es `send_feedback` gab, sieht den Knopf, aber das Senden scheitert: ChatGPT merkt sich die Werkzeuge der Verbindung und fragt Hermes gar nicht erst. Abhilfe in ChatGPT: „Plugins“, Hermes, „Einstellungen“, „Tools aktualisieren“. Deshalb nennt die Meldung in der Karte diesen Weg. Das gilt für jedes neue Werkzeug, das eine Karte aufruft.
