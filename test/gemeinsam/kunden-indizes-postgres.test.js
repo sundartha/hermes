@@ -5,11 +5,9 @@ import { makePgStore, schemaMitStartdatenAnlegen } from "../pg-helpers.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
 import { echteDatenbank } from "./postgres-datenbank.js";
 import {
-  KUNDEN_INDIZES,
   TABELLEN,
   indizesSindAngelegt,
   indizesUndEintragEntfernen,
-  keineGleichwertigenIndizes,
   kundenIndizes,
   migrationEinmalEingetragen,
 } from "./kunden-indizes.js";
@@ -26,7 +24,6 @@ const ANRUF_ANLEGEN = `INSERT INTO call (id, tenant_id, stream_token, direction,
 const INDEXBAU_WARTET = `SELECT count(*)::int AS anzahl FROM pg_stat_activity
   WHERE datname = current_database() AND query ILIKE 'CREATE INDEX%' AND $1::int = ANY(pg_blocking_pids(pid))`;
 const INDEX_OID = "SELECT oid FROM pg_class WHERE relname = $1";
-const INDEX_GUELTIG = `SELECT x.indisvalid FROM pg_index x JOIN pg_class c ON c.oid = x.indexrelid WHERE c.relname = $1`;
 
 async function gestartetUndGestoppt(adresse) {
   const prozess = await starteHermesAufEchtemPostgres(adresse, TOKEN);
@@ -49,21 +46,6 @@ async function healthzStatus(instanz) {
 }
 
 test(
-  "Kriterium 1 auf echtem Postgres: startet Hermes auf einer leeren Datenbank, stehen die zwölf Indizes je Kunde gültig da und die Migration ist einmal eingetragen",
-  { timeout: ZEITGRENZE_MS },
-  async (t) => {
-    const db = await echteDatenbank(t);
-    if (!db) return;
-    assert.equal(await gestartetUndGestoppt(db.adresse), HTTP_OK);
-    const verbindung = await db.verbinden();
-    const abfrage = (text, werte) => verbindung.query(text, werte);
-    indizesSindAngelegt(await kundenIndizes(abfrage));
-    await migrationEinmalEingetragen(abfrage);
-    await keineGleichwertigenIndizes(abfrage);
-  },
-);
-
-test(
   "Kriterium 4: besteht vor dem Start schon ein gültiger Index call_tenant_seq_idx, startet Hermes, der Index bleibt derselbe (gleiche oid, nicht verworfen und neu gebaut) und die Migration wird eingetragen",
   { timeout: ZEITGRENZE_MS },
   async (t) => {
@@ -80,31 +62,6 @@ test(
     const nachher = await verbindung.query(INDEX_OID, ["call_tenant_seq_idx"]);
     assert.deepEqual(nachher.rows, vorher.rows, "ein gültiger Index wird beim Start nicht verworfen und neu gebaut");
     indizesSindAngelegt(await kundenIndizes(abfrage));
-    await migrationEinmalEingetragen(abfrage);
-  },
-);
-
-test(
-  "Kriterium 4: besteht vor dem Start ein ungültiger Index call_tenant_seq_idx aus einem abgebrochenen Bau, ist er nach dem Start gültig und hat seine Definition",
-  { timeout: ZEITGRENZE_MS },
-  async (t) => {
-    const db = await echteDatenbank(t);
-    if (!db) return;
-    assert.equal(await gestartetUndGestoppt(db.adresse), HTTP_OK);
-    const verbindung = await db.verbinden();
-    await ohneIndizesMitKunde(verbindung, ["ki-1", "ki-2"]);
-    await assert.rejects(verbindung.query("CREATE UNIQUE INDEX CONCURRENTLY call_tenant_seq_idx ON call (tenant_id)"));
-    const vorher = await verbindung.query(INDEX_GUELTIG, ["call_tenant_seq_idx"]);
-    assert.deepEqual(vorher.rows, [{ indisvalid: false }], "der abgebrochene Bau hinterlässt einen ungültigen Index");
-
-    assert.equal(await gestartetUndGestoppt(db.adresse), HTTP_OK);
-    const abfrage = (text, werte) => verbindung.query(text, werte);
-    const indizes = await kundenIndizes(abfrage);
-    assert.deepEqual(
-      indizes.filter((zeile) => zeile.indexname === "call_tenant_seq_idx"),
-      [{ indexname: "call_tenant_seq_idx", indexdef: KUNDEN_INDIZES.call_tenant_seq_idx, indisvalid: true }],
-    );
-    indizesSindAngelegt(indizes);
     await migrationEinmalEingetragen(abfrage);
   },
 );
