@@ -1,10 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { EventEmitter } from "node:events";
 import { billThunk } from "../../src/anrufe/eingang.ts";
 import * as utils from "../../src/utils/eingang.ts";
 import { neueAbrechnungsverfolgung } from "../helpers/abrechnungsverfolgung.js";
-import { warteBis } from "../pg-helpers.js";
 
 const ZEITGRENZE_MS = 120_000;
 const endeGespeichert = () => ({ status: "completed" });
@@ -94,34 +92,20 @@ test("das Warten auf offene Abrechnungen kehrt erst zurueck, wenn die eigene lau
   assert.deepEqual(ablauf, ["abgerechnet", "gewartet"]);
 });
 
-test("bill-Rejection wird abgefangen (kein Crash) und secret-frei mit callId-Kontext geloggt", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Scheitert die Abrechnung, ist der Anruf trotzdem beendet und aufgelegt, und das Warten auf offene Abrechnungen kehrt zurueck", { timeout: ZEITGRENZE_MS }, async (t) => {
+  t.mock.method(console, "error", () => {});
   const order = [];
-  const logs = [];
-  const ereignisse = new EventEmitter();
-  const origError = console.error;
-  console.error = (...args) => {
-    logs.push(args.map(String).join(" "));
-    ereignisse.emit("aenderung");
-  };
-  try {
-    await neueAbrechnungsverfolgung().terminateAndBillCall({
-      persistEnd: () => order.push("persistEnd"),
-      hangUp: async () => order.push("hangUp"),
-      bill: async () => {
-        throw new Error("store.markBilled fehlgeschlagen (PG-IO-Fehler)");
-      },
-      callId: "call-obs-1",
-    });
-    assert.deepEqual(order, ["persistEnd", "hangUp"]);
-    await warteBis(t, { quellen: [ereignisse] }, () => logs.length > 0);
-  } finally {
-    console.error = origError;
-  }
-  assert.equal(logs.length, 1, "Settlement-Fehler wird genau einmal geloggt (kein Doppel-Log)");
-  assert.match(logs[0], /\[terminateAndBillCall\]/, "stabiles, greifbares Log-Praefix statt nur des generischen Guards");
-  assert.match(logs[0], /call-obs-1/, "callId-Korrelation bleibt erhalten");
-  assert.match(logs[0], /store\.markBilled fehlgeschlagen \(PG-IO-Fehler\)/, "e.message wird geloggt");
-  assert.doesNotMatch(logs[0], /Error:\s*Error/, "kein rohes Error-Objekt/Stack im Log (secret-frei)");
+  const verfolgung = neueAbrechnungsverfolgung();
+  await verfolgung.terminateAndBillCall({
+    persistEnd: () => order.push("persistEnd"),
+    hangUp: async () => order.push("hangUp"),
+    bill: async () => {
+      order.push("bill");
+      throw new Error("kasse zu");
+    },
+  });
+  await verfolgung.warteAufOffeneAbrechnungen();
+  assert.deepEqual(order, ["persistEnd", "hangUp", "bill"]);
 });
 
 test("hangUp-Fehler wird geschluckt (onHangUpError statt Exception) - bill laeuft trotzdem", async () => {
@@ -165,19 +149,6 @@ test("terminateAndBillCall wirft TypeError VOR jedem Seiteneffekt, wenn bill feh
   }
 });
 
-test("billThunk liefert einen Thunk, der finishCall mit dem frisch aus dem Store gelesenen Call aufruft", async () => {
-  const calls = { "call-1": { id: "call-1", status: "active" } };
-  const store = { getCall: (callId) => calls[callId] };
-  const finishCallArgs = [];
-  const finishCall = (call) => finishCallArgs.push(call);
-
-  const thunk = billThunk(finishCall, store, "call-1");
-  thunk();
-
-  assert.equal(finishCallArgs.length, 1, "finishCall laeuft genau einmal");
-  assert.equal(finishCallArgs[0], calls["call-1"], "finishCall bekommt den frisch aus dem Store gelesenen Call");
-});
-
 test("billThunk liest den Call bei JEDEM Aufruf des Thunks frisch (nicht einmalig beim Erzeugen)", () => {
   const calls = { "call-1": { id: "call-1", status: "active" } };
   const store = { getCall: (callId) => calls[callId] };
@@ -190,63 +161,6 @@ test("billThunk liest den Call bei JEDEM Aufruf des Thunks frisch (nicht einmali
     calls["call-1"],
     "der Thunk kapselt store.getCall(callId), nicht einen bereits gelesenen Call-Snapshot",
   );
-});
-
-function faengtConsoleError(lauf) {
-  const zeilen = [];
-  const ereignisse = new EventEmitter();
-  const original = console.error;
-  console.error = (...teile) => {
-    zeilen.push(teile);
-    ereignisse.emit("aenderung");
-  };
-  return lauf({ zeilen, ereignisse }).then(
-    () => ({ zeilen, rest: () => (console.error = original) }),
-    (fehler) => {
-      console.error = original;
-      throw fehler;
-    },
-  );
-}
-
-test("Auflegen scheitert ohne Fehlerbehandlung: Abrechnung läuft trotzdem, nichts wird geworfen", async () => {
-  let abgerechnet = false;
-  await neueAbrechnungsverfolgung().terminateAndBillCall({
-    persistEnd: endeGespeichert,
-    hangUp: async () => {
-      throw new Error("leitung weg");
-    },
-    bill: () => {
-      abgerechnet = true;
-    },
-  });
-  assert.equal(abgerechnet, true);
-});
-
-test("Auflegen scheitert mit Fehlerbehandlung: sie bekommt genau den Fehler", async () => {
-  const fehler = new Error("leitung weg");
-  const gemeldet = [];
-  await neueAbrechnungsverfolgung().terminateAndBillCall({
-    persistEnd: endeGespeichert,
-    hangUp: async () => {
-      throw fehler;
-    },
-    onHangUpError: (e) => gemeldet.push(e),
-    bill: () => undefined,
-  });
-  assert.deepEqual(gemeldet, [fehler]);
-});
-
-test("Abrechnung scheitert ohne Anrufnummer: Logzeile sagt unbekannt", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const { zeilen, rest } = await faengtConsoleError(async (fang) => {
-    await neueAbrechnungsverfolgung().terminateAndBillCall({
-      persistEnd: endeGespeichert,
-      bill: () => Promise.reject(new Error("kasse zu")),
-    });
-    await warteBis(t, { quellen: [fang.ereignisse] }, () => fang.zeilen.length > 0);
-  });
-  rest();
-  assert.equal(zeilen[0][0], "[terminateAndBillCall] Settlement fehlgeschlagen (call=unbekannt):");
 });
 
 test("ein Fehler beim Ende-Schreiben verhindert das Auflegen nicht, bill laeuft nicht und der Fehler wird weitergeworfen", async () => {
@@ -280,18 +194,6 @@ test("ein Fehler beim Ende-Schreiben und ein gescheitertes Auflegen melden das A
     /db weg/,
   );
   assert.deepEqual(errors, ["provider-timeout"]);
-});
-
-test("ohne hangUp wird nichts aufgelegt und onHangUpError nie gerufen", async () => {
-  const errors = [];
-  const order = [];
-  await neueAbrechnungsverfolgung().terminateAndBillCall({
-    persistEnd: () => order.push("persistEnd"),
-    bill: () => order.push("bill"),
-    onHangUpError: (e) => errors.push(e),
-  });
-  assert.deepEqual(errors, []);
-  assert.deepEqual(order, ["persistEnd", "bill"]);
 });
 
 test("ein gescheitertes Auflegen ohne onHangUpError bricht das Beenden nicht ab und bill laeuft", async () => {

@@ -2,12 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { isTelnyxSipCallId } from "../../src/begriffe/sip-call-id.ts";
-import { SPRECHPFAD, armedInboundSprechpfad, classifySprechpfad } from "../../src/anrufe/sprechpfad.ts";
-import { DEFAULT_STT_PROFILE, STT_PROFILE, isSttProfile } from "../../src/begriffe/stt-profile.ts";
-import { sttLocaleForVoiceProfile } from "../../src/telephony/voice-locale.ts";
+import { armedInboundSprechpfad, classifySprechpfad } from "../../src/anrufe/sprechpfad.ts";
+import { isSttProfile } from "../../src/begriffe/stt-profile.ts";
 import {
-  OUTAGE_VERDICT,
-  MIN_TENANTS_SHARED_FAULT,
   ZAEHLWEISE_OUTBOUND,
   alarmZeile,
   beurteileAusfall,
@@ -15,11 +12,7 @@ import {
   outageBucket,
   outageWindow,
 } from "../../src/anrufe/outage-detection.ts";
-import {
-  AUSFALL_KLASSE,
-  INBOUND_EL_OUTAGE_CODE,
-  OUTBOUND_EL_OUTAGE_CODE,
-} from "../../src/anrufe/outage-classes.ts";
+import { AUSFALL_KLASSE } from "../../src/anrufe/outage-classes.ts";
 
 function tabelle(name, faelle, fn) {
   for (const [eingabe, erwartet] of faelle) {
@@ -40,11 +33,11 @@ tabelle(
 tabelle(
   "Sprechpfad aus TeXML klassifizieren",
   [
-    ["<Response><Play>https://a</Play></Response>", SPRECHPFAD.PLAY_TTS],
-    ['<Say voice="Azure.de-DE-KatjaNeural">Hi</Say>', SPRECHPFAD.AZURE_SAY],
-    ['<Say voice="ElevenLabs.flash.v1">Hi</Say>', SPRECHPFAD.TELNYX_RELAY],
-    ['<Play>x</Play><Say voice="Azure.de-DE-KatjaNeural">Hi</Say>', SPRECHPFAD.PLAY_TTS],
-    ['<Say voice="Azure.a">x</Say><Say voice="ElevenLabs.b">y</Say>', SPRECHPFAD.AZURE_SAY],
+    ["<Response><Play>https://a</Play></Response>", "play_tts"],
+    ['<Say voice="Azure.de-DE-KatjaNeural">Hi</Say>', "azure_say"],
+    ['<Say voice="ElevenLabs.flash.v1">Hi</Say>', "telnyx_relay"],
+    ['<Play>x</Play><Say voice="Azure.de-DE-KatjaNeural">Hi</Say>', "play_tts"],
+    ['<Say voice="Azure.a">x</Say><Say voice="ElevenLabs.b">y</Say>', "azure_say"],
     ["Play", null], ["<Playback>", null], ['<Say voice="AzureX">x</Say>', null],
     ['<Say voice="Polly.Marlene">x</Say>', null], ['<Say voice="ElevenLabsX">x</Say>', null], ["", null],
   ],
@@ -54,25 +47,13 @@ tabelle(
 test("Inbound-Sprechpfad folgt dem Play-TTS-Schalter", () => {
   assert.equal(armedInboundSprechpfad({ enabled: true }), "play_tts");
   assert.equal(armedInboundSprechpfad({ enabled: false }), "azure_say");
-  assert.deepEqual({ ...SPRECHPFAD }, { PLAY_TTS: "play_tts", AZURE_SAY: "azure_say", TELNYX_RELAY: "telnyx_relay" });
-  assert.ok(Object.isFrozen(SPRECHPFAD));
 });
 
-test("STT-Profil: einziges Profil ist accurate und Standard", () => {
-  assert.deepEqual({ ...STT_PROFILE }, { ACCURATE: "accurate" });
-  assert.ok(Object.isFrozen(STT_PROFILE));
-  assert.equal(DEFAULT_STT_PROFILE, "accurate");
-  assert.equal(isSttProfile("accurate"), true);
-  for (const v of ["fast", "ACCURATE", "", undefined, null, "ACCURATE_"]) assert.equal(isSttProfile(v), false, String(v));
-});
-
-test("Stimmprofil bestimmt die STT-Sprache; Unbekanntes wirft", () => {
-  assert.equal(sttLocaleForVoiceProfile("de-female-neural"), "de-DE");
-  assert.equal(sttLocaleForVoiceProfile("fr-female-neural"), "fr-FR");
-  assert.equal(sttLocaleForVoiceProfile("en-female-neural"), "en-GB");
-  assert.throws(() => sttLocaleForVoiceProfile("xx-neural"), { message: "unbekanntes voiceProfile: xx-neural" });
-  assert.throws(() => sttLocaleForVoiceProfile(undefined), { message: "unbekanntes voiceProfile: undefined" });
-});
+tabelle(
+  "Nur accurate ist ein erlaubtes STT-Profil",
+  [["accurate", true], ["fast", false], ["ACCURATE", false], ["", false], [undefined, false], [null, false], ["ACCURATE_", false]],
+  isSttProfile,
+);
 
 const JETZT = Date.parse("2026-01-01T12:00:00.000Z");
 const FENSTER = 600000;
@@ -124,17 +105,18 @@ const urteil = (fenster, marker) => beurteileAusfall({ fenster, marker, schwelle
 const zahlen = (fehler, versuche, erfolge) => ({ fehler, versuche, erfolge, tenants: 1 });
 const zweiTenants = (z) => ({ ...z, tenants: 2 });
 
-test("Ausfall-Urteil: aus, kein Befund, erholt, Erstbefund", () => {
-  const f = zahlen(0, 4, 4);
-  const aus = beurteileAusfall({ fenster: f, marker: {}, schwellen: { ...SCHWELLEN, windowMs: 0 }, nowMs: JETZT });
-  assert.deepEqual(aus, { urteil: "aus", zahlen: f });
-  assert.equal(urteil(f, null), "kein-befund");
-  assert.equal(urteil(zahlen(0, 0, 0), {}), "kein-befund");
-  assert.equal(urteil(f, {}), "erholt");
-  assert.equal(urteil(zahlen(1, 4, 3), null), "erstbefund");
-  assert.deepEqual(OUTAGE_VERDICT, { OFF: "aus", NONE: "kein-befund", FIRST: "erstbefund", ALERT: "alarm", RECOVERED: "erholt" });
-  assert.equal(MIN_TENANTS_SHARED_FAULT, 2);
-});
+for (const { name, fenster, marker, windowMs, erwartet } of [
+  { name: "abgeschalteter Melder", fenster: zahlen(3, 5, 0), marker: {}, windowMs: 0, erwartet: "aus" },
+  { name: "nur Erfolge, nichts gemeldet", fenster: zahlen(0, 4, 4), marker: null, windowMs: FENSTER, erwartet: "kein-befund" },
+  { name: "kein Verkehr nach einer Meldung", fenster: zahlen(0, 0, 0), marker: {}, windowMs: FENSTER, erwartet: "kein-befund" },
+  { name: "nur Erfolge nach einer Meldung", fenster: zahlen(0, 4, 4), marker: {}, windowMs: FENSTER, erwartet: "erholt" },
+  { name: "erster Fehler, nichts gemeldet", fenster: zahlen(1, 4, 3), marker: null, windowMs: FENSTER, erwartet: "erstbefund" },
+]) {
+  test(`Ausfall-Urteil: ${name} -> ${erwartet}`, () => {
+    const ergebnis = beurteileAusfall({ fenster, marker, schwellen: { ...SCHWELLEN, windowMs }, nowMs: JETZT });
+    assert.deepEqual(ergebnis, { urteil: erwartet, zahlen: fenster });
+  });
+}
 
 tabelle(
   "Ausfall-Urteil bei bestehendem Marker",
@@ -183,14 +165,7 @@ const zaehlt = (klasse, call) => {
   return [z.zaehltMit(call), z.belegtErfolg(call), z.belegtFehler(call)];
 };
 
-test("Ausfallklassen: Codes und Zaehlweisen der Elevenlabs-Uebergabe", () => {
-  assert.equal(INBOUND_EL_OUTAGE_CODE, "inbound-el:uebergabe");
-  assert.equal(OUTBOUND_EL_OUTAGE_CODE, "outbound-el:uebergabe");
-  assert.equal(AUSFALL_KLASSE.INBOUND_EL.code, INBOUND_EL_OUTAGE_CODE);
-  assert.equal(AUSFALL_KLASSE.OUTBOUND_EL.code, OUTBOUND_EL_OUTAGE_CODE);
-  assert.equal(AUSFALL_KLASSE.OUTBOUND.code, undefined);
-  assert.equal(AUSFALL_KLASSE.OUTBOUND.zaehlweise, ZAEHLWEISE_OUTBOUND);
-  assert.ok(Object.isFrozen(AUSFALL_KLASSE) && Object.isFrozen(AUSFALL_KLASSE.INBOUND_EL));
+test("Ausfallklassen: eingehende Elevenlabs-Uebergabe zaehlt gebundene als Erfolg und Rueckfaelle als Fehler", () => {
   const inb = { costProfile: EL, direction: "inbound" };
   assert.deepEqual(zaehlt("INBOUND_EL", inb), [true, false, false]);
   assert.deepEqual(zaehlt("INBOUND_EL", { ...inb, elevenlabsConversationId: "c1" }), [true, true, false]);

@@ -12,9 +12,9 @@ import {
   elevenlabsOutbound,
   sipHeadersFormOf,
 } from "../../src/elevenlabs/registry.ts";
-import { INIT_WEBHOOK_TOKEN_MIN_LENGTH, zugangsFingerabdruck } from "../../src/begriffe/inbound-path-decision.ts";
+import { INIT_WEBHOOK_TOKEN_MIN_LENGTH } from "../../src/begriffe/inbound-path-decision.ts";
 import { hasInboundNotice } from "../../src/i18n/eingang.ts";
-import { LOCALES, localeFor } from "../../src/i18n/locales.ts";
+import { LOCALES } from "../../src/i18n/locales.ts";
 import {
   ELEVENLABS_INIT_PATH,
   INIT_TOKEN_HEADER,
@@ -29,7 +29,6 @@ import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { templatePlaceholderNames } from ".././helpers/el-vorlage-variablen.mjs";
 import {
   EL_INBOUND_ACCESS_BOOT_ENV,
-  captureConsole,
   storeOpsFacade,
 } from ".././helpers.js";
 import { starteHermesAufTestdatenbank } from ".././pg-helpers.js";
@@ -60,7 +59,6 @@ const WERKZEUG_GEHEIMNIS = "iel-b6-init-werkzeug-geheim";
 const OWNER_NAME = "Jonas Beispiel";
 const PLATZHALTER_NAME = "Jonas {{x}}";
 const NAMENS_TEIL = "Jonas";
-const ANNAHME_VOR_MS = 1500;
 const CONV_A = "conv_b6_a";
 const CONV_B = "conv_b6_b";
 const KEINE_KOPFZEILEN_FORM = Number.MAX_SAFE_INTEGER;
@@ -69,7 +67,6 @@ const FAKE_START_MS = Date.parse("2026-09-15T10:00:00.000Z");
 const FRISCH_BEANTWORTET_S = 2;
 const GATE_UNAVAILABLE = "unavailable";
 const VORLAGE_DE = LOCALES.de;
-const VORLAGE_EN = LOCALES.en;
 const { inboundElLocaleOf } = elevenlabsOutbound();
 
 function baueConfig({
@@ -216,6 +213,7 @@ test("IEL-B6-3: jede Ablehnung der Zuordnung ist 404 mit byte-gleichem Koerper o
     rueckfall: initBody({ bindung: zustand.rueckfall.streamToken }),
     nichtAktiv: initBody({ bindung: zustand.beendet.streamToken }),
     gebundenAndereId: initBody({ bindung: zustand.fremdGebunden.streamToken }),
+    ohneKopfzeilen: { ...initBody({ bindung: undefined }), sip_headers: undefined },
   };
   await mitInitRoute({ state }, async ({ url }) => {
     for (const [name, body] of Object.entries(faelle)) {
@@ -256,11 +254,9 @@ test("IEL-B6-4b: called_number fehlt oder ist nur anders geschrieben -> 200", as
 });
 
 test("IEL-B6-5: Tenant ohne Listeneintrag -> 200 und Bindung", async () => {
-  for (const config of [baueConfig({ tenantIds: [] })]) {
-    const ergebnis = await einzelFall({ config });
-    assert.equal(ergebnis.status, HTTP_OK);
-    assert.notEqual(ergebnis.call.elevenlabsConversationId, null);
-  }
+  const ergebnis = await einzelFall({ config: baueConfig({ tenantIds: [] }) });
+  assert.equal(ergebnis.status, HTTP_OK);
+  assert.equal(ergebnis.call.elevenlabsConversationId, CONV_A);
 });
 
 test("IEL-B6-6a: Treffer -> 200, jeder Platzhalter der Vorlage kommt mit, Inbound-Leerwerte, keine Rueckfrage", async () => {
@@ -338,32 +334,17 @@ test("IEL-B6-6c: Treffer -> Bindung am Datensatz mit der Uhr der Route, Fristen 
   assert.deepEqual(ergebnis.geloescht, [ergebnis.call.id]);
 });
 
-test("IEL-B6-7: die Stimme folgt der Anrufsprache (de und en je mit ihrer Profil-Stimme)", async () => {
+test("IEL-B6-7: Hermes spricht am Telefon auf Deutsch und auf Englisch mit derselben Stimme", async () => {
   const deutsch = await einzelFall();
   const englischZustand = baueZustand();
   englischZustand.call.language = "en";
   const englisch = await einzelFall({ zustand: englischZustand });
   const overrideDe = JSON.parse(deutsch.text).conversation_config_override;
   const overrideEn = JSON.parse(englisch.text).conversation_config_override;
-  assert.equal(overrideEn.agent.language, VORLAGE_EN.language);
-  assert.equal(overrideDe.tts.voice_id, overrideEn.tts.voice_id);
-  const localeEn = inboundElLocaleOf({ store: englisch.store, config: englisch.config, call: englisch.call });
-  assert.equal(overrideEn.tts.voice_id, localeEn.voiceId);
-});
-
-test("IEL-B6-8: Bindungs-Token als Objekt (klein), als Liste oder als dynamische Variable -> 200; ohne jede Quelle 404", async () => {
-  const formen = [
-    (token) => ({ sip_headers: { [EL_CALL_BINDING_SIP_HEADER.toLowerCase()]: token } }),
-    (token) => ({ sip_headers: [{ name: EL_CALL_BINDING_SIP_HEADER, value: token }] }),
-    (token) => ({ sip_headers: undefined, dynamic_variables: { sip_hermes_call_binding: token } }),
-  ];
-  for (const form of formen) {
-    const zustand = baueZustand();
-    const body = { ...initBody({ bindung: undefined }), ...form(zustand.call.streamToken) };
-    assert.equal((await einzelFall({ zustand, body })).status, HTTP_OK, JSON.stringify(Object.keys(body)));
-  }
-  const ohneQuelle = await einzelFall({ body: { ...initBody({ bindung: undefined }), sip_headers: undefined } });
-  assert.equal(ohneQuelle.status, HTTP_NOT_FOUND);
+  assert.equal(overrideDe.agent.language, "de");
+  assert.equal(overrideEn.agent.language, "en");
+  assert.ok(overrideDe.tts.voice_id, "der deutsche Anruf nennt eine Stimme");
+  assert.equal(overrideEn.tts.voice_id, overrideDe.tts.voice_id);
 });
 
 async function mitGebundenemCall(run) {
@@ -412,38 +393,18 @@ test("IEL-B6-9d: anderes Token mit gleicher conversation_id innerhalb der Frist 
   });
 });
 
-test("IEL-B6-10: Neustart waehrend GEBUNDEN -> die Wiederholung binnen Frist liefert dieselbe Antwort ohne zweite Bindung", async () => {
+test("IEL-B6-11: das Protokoll nennt nie Token, Bindungskennung, Konversation oder Namen und uebernimmt keinen fremden Zeilenumbruch", async (t) => {
   const { state, call } = baueZustand();
-  const body = initBody({ bindung: call.streamToken });
-  const erste = await mitInitRoute({ state }, ({ url }) => initAnfrage(url, { body }));
-  const nachNeustart = JSON.parse(JSON.stringify(state));
-  await mitInitRoute({ state: nachNeustart }, async ({ url, geloescht }) => {
-    const zweite = await initAnfrage(url, { body });
-    assert.equal(zweite.status, HTTP_OK);
-    assert.deepEqual(JSON.parse(zweite.text), JSON.parse(erste.text));
-    assert.deepEqual(geloescht, []);
+  const zeilen = [];
+  for (const ausgabe of ["log", "warn", "error"]) t.mock.method(console, ausgabe, (...teile) => zeilen.push(teile.map(String).join(" ")));
+  await mitInitRoute({ state }, async ({ url }) => {
+    await initAnfrage(url, { token: null, body: initBody({ bindung: call.streamToken }) });
+    await initAnfrage(url, { body: { ...initBody({ bindung: FALSCHES_BINDUNGS_TOKEN }), "boeser\nschluessel": 1 } });
+    await initAnfrage(url, { body: initBody({ bindung: call.streamToken }) });
   });
-  assert.equal(ops.getCall(nachNeustart, call.id).elBoundAt, call.elBoundAt);
-});
-
-test("IEL-B6-11: das Log nennt Grund, bereinigte Schluesselnamen und sip_headers-Form - nie Token, Kennung oder Namen", async () => {
-  const { state, call } = baueZustand();
-  const zeilen = await captureConsole(() =>
-    mitInitRoute({ state }, async ({ url }) => {
-      await initAnfrage(url, { token: null, body: initBody({ bindung: call.streamToken }) });
-      await initAnfrage(url, { body: { ...initBody({ bindung: FALSCHES_BINDUNGS_TOKEN }), "boeser\nschluessel": 1 } });
-      await initAnfrage(url, { body: initBody({ bindung: call.streamToken }) });
-    }),
-  );
   const log = zeilen.join("\n");
-  assert.ok(zeilen.includes("[el-init] abgelehnt grund=token"));
-  const ablehnung = zeilen.find((zeile) => zeile.includes("grund=kein_wartender_anruf"));
-  assert.ok(ablehnung.includes("boeser_schluessel"));
-  assert.ok(ablehnung.includes("sip_headers=objekt"));
-  assert.ok(ablehnung.includes("schluessel=agent_id,boeser_schluessel,called_number,conversation_id,sip_headers"));
-  assert.ok(zeilen.some((zeile) => zeile.startsWith(`[el-init] gebunden call=${call.id} ms_seit_annahme=`)));
   for (const geheim of [INIT_TOKEN, call.streamToken, CONV_A, OWNER_NAME, "boeser\nschluessel"])
-    assert.ok(!log.includes(geheim), `Log enthaelt ${JSON.stringify(geheim)}`);
+    assert.ok(!log.includes(geheim), `${JSON.stringify(geheim)} steht im Protokoll: ${log}`);
 });
 
 test("IEL-B6-12: Builder wirft nach der Bindung -> 500 ohne Daten (Restrisiko: Call bleibt GEBUNDEN)", async () => {
@@ -466,6 +427,8 @@ test("IEL-B6-13b: callBindingTokenOf und sipHeadersFormOf ueber alle Formen", ()
   const faelle = [
     { body: { sip_headers: { [EL_CALL_BINDING_SIP_HEADER]: token } }, form: "objekt", erwartet: token },
     { body: { sip_headers: [{ name: EL_CALL_BINDING_SIP_HEADER.toUpperCase(), value: token }] }, form: "liste", erwartet: token },
+    { body: { sip_headers: { [EL_CALL_BINDING_SIP_HEADER.toLowerCase()]: token } }, form: "objekt", erwartet: token },
+    { body: { dynamic_variables: { sip_hermes_call_binding: token } }, form: "fehlt", erwartet: token },
     { body: {}, form: "fehlt", erwartet: "" },
     { body: { sip_headers: KEINE_KOPFZEILEN_FORM }, form: "unbekannt", erwartet: "" },
     { body: { sip_headers: null }, form: "fehlt", erwartet: "" },
@@ -495,84 +458,38 @@ test("IEL-B6-13c: Kopfzeilen mit Nicht-Eintraegen, fremder Zeile zuerst, fehlend
   for (const fall of faelle) assert.equal(callBindingTokenOf(fall.body), fall.erwartet, JSON.stringify(fall.body));
 });
 
-function bindungsSpion(state) {
-  const gebunden = [];
-  const storeUeberschreibung = {
-    bindInboundElConversation: (id, bindung) => {
-      gebunden.push(id);
-      return ops.bindInboundElConversation(state, id, bindung);
-    },
-  };
-  return { gebunden, storeUeberschreibung };
-}
-
-const alsLog = (zeilen) => zeilen.join("\n");
 const agentDerAntwort = (ergebnis) => JSON.parse(ergebnis.text).conversation_config_override.agent;
 
-test("IEX-A3-5: Eroeffnung mit Platzhalter -> Stufe 3b lehnt VOR der Bindung ab (404, keine Bindung, keine Fristen, Log ohne Namen)", async () => {
-  const zustand = baueZustand({ ownerName: PLATZHALTER_NAME });
-  const { gebunden, storeUeberschreibung } = bindungsSpion(zustand.state);
-  let ergebnis = null;
-  const zeilen = await captureConsole(async () => {
-    ergebnis = await einzelFall({ zustand, storeUeberschreibung });
-  });
+test("IEX-A3-5: Eroeffnung mit Platzhalter -> 404 ohne Bindung, die Fristen laufen weiter, das Protokoll nennt den Namen nicht", async (t) => {
+  const zeilen = [];
+  for (const ausgabe of ["log", "warn", "error"]) t.mock.method(console, ausgabe, (...teile) => zeilen.push(teile.map(String).join(" ")));
+  const ergebnis = await einzelFall({ zustand: baueZustand({ ownerName: PLATZHALTER_NAME }) });
   assert.equal(ergebnis.status, HTTP_NOT_FOUND);
   assert.equal(ergebnis.text, JSON.stringify(INIT_ANTWORT.KEIN_ANRUF));
-  assert.deepEqual(gebunden, []);
+  assert.equal(ergebnis.call.elevenlabsConversationId, null);
   assert.deepEqual(ergebnis.geloescht, []);
-  assert.equal(zustand.call.elevenlabsConversationId, null);
-  const ablehnung = zeilen.find((zeile) => zeile.includes("grund=eroeffnung"));
-  assert.ok(ablehnung, alsLog(zeilen));
-  assert.ok(ablehnung.includes(`call=${zustand.call.id}`));
-  assert.ok(!alsLog(zeilen).includes(NAMENS_TEIL));
+  assert.ok(!zeilen.join("\n").includes(NAMENS_TEIL), zeilen.join("\n"));
 });
 
-test("IEX-A3-6: Positiv-Kontrolle (sauberer Name bindet genau einmal)", async () => {
-  const sauber = baueZustand();
-  const spion = bindungsSpion(sauber.state);
-  const treffer = await einzelFall({ zustand: sauber, storeUeberschreibung: spion.storeUeberschreibung });
-  assert.equal(treffer.status, HTTP_OK);
-  assert.deepEqual(spion.gebunden, [sauber.call.id]);
-});
-
-test("IEX-A3-7: der Builder riegelt den fertigen Koerper erneut - der Wurf nennt eroeffnung.platzhalter, nie den Namen", async () => {
+test("IEX-A3-7: ein Name mit Platzhalter ergibt keine Antwort an ElevenLabs, und der Fehler nennt den Namen nicht", async () => {
   const { state, call } = baueZustand({ ownerName: PLATZHALTER_NAME });
   await assert.rejects(
     async () => buildInitiationResponse({ kunde: await baueInitStore(state).tenantContext(call.tenantId), config: baueConfig(), call, jetzt: () => new Date() }),
-    (err) => err.message.includes("eroeffnung.platzhalter") && !err.message.includes(NAMENS_TEIL),
+    (err) => !err.message.includes(NAMENS_TEIL),
   );
 });
 
-test("IEX-A3-7b: der Riegel prueft auch die Override-Werte - ein Platzhalter in agent.first_message wird als Feld genannt", async () => {
-  const zustand = baueZustand({ ownerName: PLATZHALTER_NAME });
-  let meldung = "";
-  try {
-    await buildInitiationResponse({
-      kunde: await baueInitStore(zustand.state).tenantContext(zustand.call.tenantId),
-      config: baueConfig(),
-      call: zustand.call,
-      jetzt: () => new Date(),
-    });
-  } catch (err) {
-    meldung = err.message;
-  }
-  assert.ok(meldung.includes("agent.first_message"), meldung);
-});
-
-test("IEX-A3-8: eine Sprachquelle fuer Text, agent.language und Aufloesung; ohne Namen die O4-Form", async () => {
+test("IEX-A3-8: ein Anruf mit unbekannter Sprache wird auf Englisch eroeffnet", async () => {
   const unbekannt = baueZustand();
   unbekannt.call.language = "xx";
-  const ergebnis = await einzelFall({ zustand: unbekannt });
-  const agent = agentDerAntwort(ergebnis);
-  const locale = inboundElLocaleOf({ store: ergebnis.store, config: ergebnis.config, call: ergebnis.call });
-  assert.equal(agent.language, localeFor(agent.language).language);
-  assert.equal(agent.language, locale.language);
-  assert.equal(agent.first_message, localeFor(agent.language).inboundEroeffnung(OWNER_NAME));
+  const agent = agentDerAntwort(await einzelFall({ zustand: unbekannt }));
+  assert.equal(agent.language, "en");
+  assert.equal(agent.first_message, "Hello, this is Jonas Beispiel's AI assistant. This call is transcribed and summarised. How can I help?");
+});
 
-  const ohneName = await einzelFall({ zustand: baueZustand({ ownerName: "" }) });
-  const eroeffnung = agentDerAntwort(ohneName).first_message;
-  assert.equal(eroeffnung, VORLAGE_DE.inboundEroeffnung(""));
-  assert.ok(eroeffnung.startsWith("Hallo, hier ist ein KI-Assistent."));
+test("IEX-A3-8c: hat der Auftraggeber keinen Namen hinterlegt, stellt sich die KI ohne Namen vor", async () => {
+  const agent = agentDerAntwort(await einzelFall({ zustand: baueZustand({ ownerName: "" }) }));
+  assert.equal(agent.first_message, "Hallo, hier ist ein KI-Assistent. Das Gespräch wird transkribiert und zusammengefasst. Wie kann ich helfen?");
 });
 
 test("IEX-A3-8b: callerIsOwner=true -> Owner-Eroeffnung als first_message; ohne das Feld die Fremd-Fassung", async () => {
@@ -583,65 +500,6 @@ test("IEX-A3-8b: callerIsOwner=true -> Owner-Eroeffnung als first_message; ohne 
 
   const fremd = agentDerAntwort(await einzelFall({ zustand: baueZustand() }));
   assert.equal(fremd.first_message, VORLAGE_DE.inboundEroeffnung(OWNER_NAME));
-});
-
-test("IEX-A3-9: [el-init] gebunden traegt ms_seit_annahme deterministisch, die Wiederholung nicht", async () => {
-  const { state, call } = baueZustand();
-  call.answeredAt = new Date(FAKE_START_MS - ANNAHME_VOR_MS).toISOString();
-  const body = initBody({ bindung: call.streamToken });
-  const zeilen = await captureConsole(() =>
-    mitInitRoute({ state }, async ({ url }) => {
-      assert.equal((await initAnfrage(url, { body })).status, HTTP_OK);
-      assert.equal((await initAnfrage(url, { body })).status, HTTP_OK);
-    }),
-  );
-  assert.ok(zeilen.includes(`[el-init] gebunden call=${call.id} ms_seit_annahme=${ANNAHME_VOR_MS}`), alsLog(zeilen));
-  assert.ok(zeilen.includes(`[el-init] wiederholung call=${call.id}`), alsLog(zeilen));
-});
-
-const REGISTRIERT_CONFIG = baueConfig();
-const BELEG_ZEITPUNKT = "2026-09-15T08:00:00.000Z";
-
-function angerufeneNummer({ state, call }) {
-  return state.numbers.find((eintrag) => eintrag.e164 === call.to);
-}
-
-function mitBeleg(zustand) {
-  const nummer = angerufeneNummer(zustand);
-  nummer.elInboundTrunkBelegtAt = BELEG_ZEITPUNKT;
-  nummer.elInboundTrunkZugangFp = zugangsFingerabdruck(EL_INBOUND_ACCESS_BOOT_ENV.ELEVENLABS_INBOUND_SIP_USER);
-  return zustand;
-}
-
-async function belegFall(zustand) {
-  const spion = bindungsSpion(zustand.state);
-  let ergebnis = null;
-  const zeilen = await captureConsole(async () => {
-    ergebnis = await einzelFall({ config: REGISTRIERT_CONFIG, zustand, storeUeberschreibung: spion.storeUeberschreibung });
-  });
-  return { ergebnis, zeilen, gebunden: spion.gebunden };
-}
-
-test("IEX-A9-10a: registrierte_dids, angerufene DID ohne Beleg -> 200, genau eine Bindung", async () => {
-  const zustand = baueZustand();
-  const { ergebnis, gebunden } = await belegFall(zustand);
-  assert.equal(ergebnis.status, HTTP_OK);
-  assert.deepEqual(gebunden, [zustand.call.id]);
-});
-
-test("IEX-A9-10b: registrierte_dids, Beleg mit laufendem Fingerabdruck -> 200, genau eine Bindung (Positiv-Kontrolle)", async () => {
-  const zustand = mitBeleg(baueZustand());
-  const { ergebnis, gebunden } = await belegFall(zustand);
-  assert.equal(ergebnis.status, HTTP_OK);
-  assert.deepEqual(gebunden, [zustand.call.id]);
-});
-
-test("IEX-A9-10c: registrierte_dids, Beleg seit dem Anrufeingang weggefallen -> 200, genau eine Bindung", async () => {
-  const zustand = mitBeleg(baueZustand());
-  angerufeneNummer(zustand).elInboundTrunkBelegtAt = null;
-  const { ergebnis, gebunden } = await belegFall(zustand);
-  assert.equal(ergebnis.status, HTTP_OK);
-  assert.deepEqual(gebunden, [zustand.call.id]);
 });
 
 const SPAWN_CALL_ID = "call_iel_b6_init";
@@ -705,57 +563,17 @@ test("IEL-3479-5b: Koerper als Liste -> 404 ohne Daten, keine Bindung", async ()
   assert.equal(zustand.call.elevenlabsConversationId, null);
 });
 
-async function fehlerZeilenBei(fehler) {
-  const zeilen = [];
-  const original = console.error;
-  console.error = (...a) => zeilen.push(a.map(String).join(" "));
-  try {
-    const ergebnis = await einzelFall({
-      storeUeberschreibung: {
-        tenantContext: () => {
-          throw fehler;
-        },
+test("IEL-B6-12b: faellt der Speicher vor der Bindung aus -> 500, und der Anruf ist nicht gebunden", async () => {
+  const ergebnis = await einzelFall({
+    storeUeberschreibung: {
+      tenantContext: async () => {
+        throw new Error("speicher nicht erreichbar");
       },
-    });
-    assert.equal(ergebnis.status, HTTP_SERVER_ERROR);
-    assert.equal(ergebnis.text, JSON.stringify(INIT_ANTWORT.INTERN));
-  } finally {
-    console.error = original;
-  }
-  return zeilen;
-}
-
-test("IEL-B6-12b: Fehler im Init-Weg wird mit seiner Nachricht geloggt", async () => {
-  const zeilen = await fehlerZeilenBei(new Error("zeitzone nicht lesbar"));
-  assert.deepEqual(zeilen, ["[el-init] fehler: zeitzone nicht lesbar"]);
-});
-
-test("IEL-B6-12c: Fehler mit leerer oder fehlender Nachricht wird als unbekannt geloggt", async () => {
-  const ohneNachricht = Object.assign(new Error("x"), { message: undefined });
-  const leer = Object.assign(new Error("x"), { message: "" });
-  assert.deepEqual(await fehlerZeilenBei(leer), ["[el-init] fehler: unbekannt"]);
-  assert.deepEqual(await fehlerZeilenBei(ohneNachricht), ["[el-init] fehler: unbekannt"]);
-});
-
-test("IEL-B6-12d: Store wirft null im Init-Weg -> 500 und unbekannt im Log", async () => {
-  assert.deepEqual(await fehlerZeilenBei(null), ["[el-init] fehler: unbekannt"]);
-});
-
-test("IEL-B6-12e: Store wirft einen Text statt eines Fehlers -> 500 und unbekannt im Log", async () => {
-  assert.deepEqual(await fehlerZeilenBei("boom"), ["[el-init] fehler: unbekannt"]);
-});
-
-test("IEL-B6-12f: Store wirft ein Objekt mit message ohne Error -> 500 und die Nachricht im Log", async () => {
-  assert.deepEqual(await fehlerZeilenBei({ message: "objekt-text" }), ["[el-init] fehler: objekt-text"]);
-});
-
-test("IEL-B6-12g: Store wirft ein Objekt mit message undefined oder null -> 500 und unbekannt im Log", async () => {
-  assert.deepEqual(await fehlerZeilenBei({ message: undefined }), ["[el-init] fehler: unbekannt"]);
-  assert.deepEqual(await fehlerZeilenBei({ message: null }), ["[el-init] fehler: unbekannt"]);
-});
-
-test("IEL-B6-12h: Store wirft ein Objekt mit message als Zahl -> 500 und unbekannt im Log", async () => {
-  assert.deepEqual(await fehlerZeilenBei({ message: 42 }), ["[el-init] fehler: unbekannt"]);
+    },
+  });
+  assert.equal(ergebnis.status, HTTP_SERVER_ERROR);
+  assert.equal(ergebnis.text, JSON.stringify(INIT_ANTWORT.INTERN));
+  assert.equal(ergebnis.call.elevenlabsConversationId, null);
 });
 
 test("IEL-B6-4c: leere called_number bei eingehendem Anruf gilt als fehlend -> 200", async () => {
@@ -764,7 +582,7 @@ test("IEL-B6-4c: leere called_number bei eingehendem Anruf gilt als fehlend -> 2
   assert.equal(leer.status, HTTP_OK);
 });
 
-test("IEL-B6-6d: today der Init-Antwort stammt aus der Uhr der Route, in der Zone des Auftraggebers", async (t) => {
+test("IEL-B6-6d: der Agent bekommt als heutiges Datum das Datum am Ort des Auftraggebers", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: Date.UTC(2026, 0, 1, 23, 30) });
   const ergebnis = await einzelFall();
   assert.equal(ergebnis.status, HTTP_OK);

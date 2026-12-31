@@ -4,7 +4,7 @@ import http from "node:http";
 import { seedState, makeConfigOverrides } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { MICRO_CENTS_PER_CENT, USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
-import { RESEARCH_EGRESS_FIELDS, researchEgressInput } from "../../src/elevenlabs/research/sanitize.ts";
+import { researchEgressInput } from "../../src/elevenlabs/research/sanitize.ts";
 
 const OWNER = "Jonas Beispiel";
 const PEER_NUMBER = "+4915112345678";
@@ -156,15 +156,9 @@ test("AL-P10-3 Egress-Whitelist (O3): die Zielrufnummer erreicht den Request nic
   assert.ok(raw.includes("nur vormittags"), "constraints bleibt drin");
 });
 
-test("AL-P10-4 Whitelist gepinnt: exakt drei Felder, `to` faellt raus", () => {
-  assert.deepEqual(RESEARCH_EGRESS_FIELDS, ["objective", "ownerNotes", "constraints"]);
-  const projected = researchEgressInput({
-    objective: "a",
-    ownerNotes: "b",
-    constraints: "c",
-    to: PEER_NUMBER,
-  });
-  assert.deepEqual(projected, { objective: "a", ownerNotes: "b", constraints: "c" });
+test("AL-P10-4: aus dem Auftrag bekommt die Suche nur Anliegen, Notizen und Vorgaben, nie die Rufnummer", () => {
+  const fuerDieSuche = researchEgressInput({ objective: "a", ownerNotes: "b", constraints: "c", to: PEER_NUMBER });
+  assert.deepEqual(fuerDieSuche, { objective: "a", ownerNotes: "b", constraints: "c" });
 });
 
 test("AL-P10-5 Schnittmenge: global AN, Tenant AUS -> Bestandspfad, keine Gebuehr", async () => {

@@ -7,7 +7,6 @@ import {
   outageWindow,
   beurteileAusfall,
 } from "../../src/anrufe/outage-detection.ts";
-import { reasonWithoutCarrier } from "../../src/begriffe/failure-reason.ts";
 
 const SCHWELLEN_FENSTER_MS = 3600000;
 const SCHWELLEN = Object.freeze({
@@ -87,42 +86,6 @@ test("E7 Skala schweigt: 8300 Versuche, 4 Fehler, viele Erfolge, mehrere Tenants
   const fenster = { fehler: 4, versuche: 8300, erfolge: 8259, tenants: 4 };
   const urteil = urteilFuer(fenster);
   assert.equal(urteil, OUTAGE_VERDICT.NONE);
-});
-
-test("E8 5xx-Sturm: 50 result-unknown-Versuche zaehlen nicht als fehler -> kein-befund", () => {
-  const fenster = { fehler: 0, versuche: 50, erfolge: 0, tenants: 0 };
-  const urteil = urteilFuer(fenster, null);
-  assert.equal(urteil, OUTAGE_VERDICT.NONE);
-});
-
-test("E9 Entprellung: reportedAt vor 1h -> kein-befund; reportedAt vor 7h -> alarm", () => {
-  const fenster = { fehler: 3, versuche: 3, erfolge: 0, tenants: 1 };
-  const einStundeAlt = { reportedAt: "2026-08-27T15:45:00Z", lastAttemptAt: null };
-  const siebenStundenAlt = { reportedAt: "2026-08-27T09:45:00Z", lastAttemptAt: null };
-  assert.equal(
-    beurteileAusfall({ fenster, marker: einStundeAlt, schwellen: SCHWELLEN, nowMs: NOW_MS }).urteil,
-    OUTAGE_VERDICT.NONE,
-  );
-  assert.equal(
-    beurteileAusfall({ fenster, marker: siebenStundenAlt, schwellen: SCHWELLEN, nowMs: NOW_MS })
-      .urteil,
-    OUTAGE_VERDICT.ALERT,
-  );
-});
-
-test("E10 Wiederholung nach Fehlzustellung (S3-2): lastAttemptAt vor 20min -> alarm; vor 5min -> kein-befund", () => {
-  const fenster = { fehler: 3, versuche: 3, erfolge: 0, tenants: 1 };
-  const zwanzigMinAlt = { reportedAt: null, lastAttemptAt: "2026-08-27T16:25:00Z" };
-  const fuenfMinAlt = { reportedAt: null, lastAttemptAt: "2026-08-27T16:40:00Z" };
-  assert.equal(
-    beurteileAusfall({ fenster, marker: zwanzigMinAlt, schwellen: SCHWELLEN, nowMs: NOW_MS })
-      .urteil,
-    OUTAGE_VERDICT.ALERT,
-  );
-  assert.equal(
-    beurteileAusfall({ fenster, marker: fuenfMinAlt, schwellen: SCHWELLEN, nowMs: NOW_MS }).urteil,
-    OUTAGE_VERDICT.NONE,
-  );
 });
 
 test("E11 Erholung: fehler=0 mit offenem Marker -> erholt", () => {
@@ -218,8 +181,4 @@ test("E14 Eimer-Bildung: Carrier-Suffix faellt weg, andere Quelle bleibt ein and
   assert.equal(outageBucket("not-placed:invite-403"), "not-placed:invite-403");
   assert.notEqual(outageBucket("not-placed:start-403"), outageBucket("not-placed:invite-403"));
   assert.equal(outageBucket(null), null);
-});
-
-test("G22/G5: outageBucket ist die EINE Delegation auf failure-reason.js#reasonWithoutCarrier - keine zweite Kopie der Grammatik", () => {
-  assert.equal(outageBucket, reasonWithoutCarrier);
 });

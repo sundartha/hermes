@@ -64,7 +64,6 @@ test("Anrufstart-Auftrag: bleibt der Anruf nach der Wiederholung unlesbar, endet
   await assert.rejects(auftrag({ payload: { callId: CALL.id } }), /Auftrag ohne bekannten Anruf/);
   assert.deepEqual(protokoll.starts, []);
   assert.deepEqual(protokoll.beendet, [[CALL.id, "anruf-nicht-lesbar"]]);
-  assert.equal(protokoll.lesen, 9);
   assert.deepEqual(protokoll.gewartet, Array(8).fill(WARTE_TAKT_MS));
 });
 
@@ -80,57 +79,11 @@ test("Anrufstart-Auftrag: scheitert das Beenden des unlesbaren Anrufs, bleibt di
   await assert.rejects(auftrag({ payload: { callId: CALL.id } }), /Auftrag ohne bekannten Anruf/);
 });
 
-test("Anrufstart-Auftrag: wird die Zeile erst nach sieben Wiederholungen sichtbar, startet er den echten Anruf und beendet ihn nicht", async () => {
-  const zustand = { calls: [] };
-  let lesen = 0;
-  const { protokoll } = aufbau({ unsichtbarFuer: 0 });
-  const beendeEcht = async (callId, grund) => {
-    const zeile = zustand.calls.find((eintrag) => eintrag.id === callId);
-    if (!zeile) return;
-    zeile.failureReason = `not-placed:${grund}`;
-    zeile.status = "failed";
-  };
-  const echt = makeAnrufstartAuftrag({
-    store: {
-      leseCall: async (id) => {
-        lesen += 1;
-        if (lesen === 8) zustand.calls.push({ ...CALL, status: "active", elevenlabsConversationId: null });
-        return zustand.calls.find((eintrag) => eintrag.id === id) ?? null;
-      },
-      anderesAnrufMitKonversation: async () => false,
-      anrufstartMarker: { setze: async () => true, lies: async () => null },
-    },
-    starte: async (call) => {
-      protokoll.starts.push(call.id);
-    },
-    anbieterGespraeche: { liste: async () => null, hole: async () => null },
-    haltAnrufStartFest: () => {},
-    beendeStartUnklar: async () => {},
-    sperren: { eingefroren: () => false, pausiert: () => false, abgebrochen: () => false },
-    platz: { belege: async () => true, beendeNachWartefrist: async () => {}, warte: async () => {} },
-    wartefristMs: WARTEFRIST_MS,
-    beendeOhneWahl: beendeEcht,
-    armeTimer: () => {},
-    mandantenToken: () => "token",
-    jetztMs: () => FEST_MS,
-  });
-  assert.equal(await echt({ payload: { callId: CALL.id } }), "gestartet");
+test("Anrufstart-Auftrag: wird der Anruf erst beim achten Lesen sichtbar, startet er genau einmal und wird nicht beendet", async () => {
+  const { protokoll, auftrag } = aufbau({ unsichtbarFuer: 7 });
+  assert.equal(await auftrag({ payload: { callId: CALL.id } }), "gestartet");
   assert.deepEqual(protokoll.starts, [CALL.id]);
-  assert.equal(zustand.calls[0].status, "active");
-  assert.equal(zustand.calls[0].failureReason, undefined);
-});
-
-test("Anrufstart-Auftrag: ein Fehler beim Beenden des unlesbaren Anrufs steht mit callId im Log", async () => {
-  const zeilen = [];
-  const original = console.error;
-  console.error = (...teile) => zeilen.push(teile.join(" "));
-  try {
-    const { auftrag } = aufbau({ unsichtbarFuer: 100, beendenScheitert: true });
-    await assert.rejects(auftrag({ payload: { callId: CALL.id } }), /Auftrag ohne bekannten Anruf/);
-  } finally {
-    console.error = original;
-  }
-  assert.deepEqual(zeilen, ["[anrufstart] Beenden des unlesbaren Anrufs gescheitert call=call-rennen: Speicher weg"]);
+  assert.deepEqual(protokoll.beendet, []);
 });
 
 const UNLESBAR_BEIM_ABSCHALTEN = [

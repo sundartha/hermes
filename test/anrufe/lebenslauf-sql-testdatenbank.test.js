@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 import { nowSeconds } from "../helpers.js";
 import { makePgStore, testdatenbankAlsRolleOhneSuperuser, warteBis } from "../pg-helpers.js";
 import { postgresAenderungen } from "./hermes-mit-postgres.js";
@@ -91,18 +92,21 @@ test("LEBENSLAUF-4: endCallRecord schliesst einmal ab und laesst offene Rueckfra
   assert.equal(zweite.ended_at, erste.ended_at);
 });
 
-test("LEBENSLAUF-5: setCallEndedAt schreibt den genannten Endzeitpunkt, und ein Standardaufruf endet mit completed", async () => {
+test("LEBENSLAUF-5: nennt das Ende einen Zeitpunkt, endet der Anruf zu genau diesem Zeitpunkt", async () => {
   const db = await testdatenbankAlsRolleOhneSuperuser();
   const a = await mitKunden(db);
-  const eins = await legeAn(a);
-  await a.setCallEndedAt(eins.id, "completed", SPAETER);
-  assert.deepEqual(
-    [(await zeile(db, KUNDE, eins.id)).status, (await zeile(db, KUNDE, eins.id)).ended_at],
-    ["completed", SPAETER],
-  );
-  const zwei = await legeAn(a);
-  await a.endCallRecord(zwei.id);
-  assert.equal((await zeile(db, KUNDE, zwei.id)).status, "completed");
+  const call = await legeAn(a);
+  await a.setCallEndedAt(call.id, "completed", SPAETER);
+  const { status, ended_at: endeUm } = await zeile(db, KUNDE, call.id);
+  assert.deepEqual({ status, endeUm }, { status: "completed", endeUm: SPAETER });
+});
+
+test("LEBENSLAUF-5: nennt das Ende keinen Status, gilt der Anruf als completed", async () => {
+  const db = await testdatenbankAlsRolleOhneSuperuser();
+  const a = await mitKunden(db);
+  const call = await legeAn(a);
+  await a.endCallRecord(call.id);
+  assert.equal((await zeile(db, KUNDE, call.id)).status, "completed");
 });
 
 test("LEBENSLAUF-6: Mandant Fremd sieht die Zeile nicht, auch wenn die Verbindung mit fremdem Kontext schreibt", async () => {
@@ -190,7 +194,6 @@ test("LEBENSLAUF-13: scheitert das Schreiben, laesst jede Anrufart ihre Felder a
 
 const EINGANG_NUMMER = "+15005550006";
 const EINGANG_ANRUFER = "+4915112345678";
-const ABHEBEN_LOG = "[voice] abheben schreiben fehlgeschlagen";
 const HTTP_OK = 200;
 const ZEITGRENZE_MS = 120_000;
 
@@ -199,11 +202,6 @@ const instanzWarten = (instanz, weitereQuellen = []) => ({
   kind: instanz.child,
   ausgabe: () => instanz.stdout,
 });
-
-const ABHEBEN_SPERRE_SQL = [
-  `CREATE FUNCTION abheben_sperre() RETURNS trigger AS $$ BEGIN IF current_query() LIKE 'UPDATE call SET answered_at = %' THEN RAISE EXCEPTION 'abheben gesperrt'; END IF; NEW.answered_at := NULL; RETURN NEW; END $$ LANGUAGE plpgsql`,
-  `CREATE TRIGGER abheben_sperre BEFORE INSERT OR UPDATE ON call FOR EACH ROW EXECUTE FUNCTION abheben_sperre()`,
-];
 
 function signierterEingang(signer, callSid, felder = {}) {
   const rumpf = new URLSearchParams({ From: EINGANG_ANRUFER, To: EINGANG_NUMMER, CallSid: callSid, ...felder }).toString();
@@ -219,38 +217,32 @@ function signierterEingang(signer, callSid, felder = {}) {
   };
 }
 
-test("LEBENSLAUF-14: Schreibfehler beim Abheben im Eingang: /voice/incoming antwortet trotzdem mit Weiterleitung und meldet den Fehler", { timeout: ZEITGRENZE_MS }, async (t) => {
-  await mitInstanzHinterDatenbankRelais(t, { env: GEPINNTER_TENANT }, async ({ a, sql, signer }) => {
-    for (const befehl of ABHEBEN_SPERRE_SQL) await sql(befehl);
-
-    const res = await abrufMitFrist(`${a.localUrl}/voice/incoming`, signierterEingang(signer, "CAlebenslauf_abheben"));
-
-    assert.equal(res.status, HTTP_OK);
-    assert.match(await res.text(), /<Dial/);
-    const log = await warteBis(t, instanzWarten(a), () => (a.stdout.includes(ABHEBEN_LOG) ? a.stdout : null));
-    assert.match(log, /\[voice\] abheben schreiben fehlgeschlagen call_[^ ]+ abheben gesperrt/);
-  });
-});
-
-test("LEBENSLAUF-15: Schreibfehler beim Abheben im Eingang: der Anruf gilt weiter als abgehoben und wird bei Ende abgerechnet", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("LEBENSLAUF-14: laesst sich das Abheben eines eingehenden Anrufs nicht speichern, wird der Anrufer trotzdem verbunden, und am Ende stehen seine Minuten genau einmal auf der Rechnung", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitInstanzHinterDatenbankRelais(t, { env: GEPINNTER_TENANT }, async ({ a, sql, signer, relais }) => {
     const aenderungen = await postgresAenderungen(t, relais.adresse);
-    for (const befehl of ABHEBEN_SPERRE_SQL) await sql(befehl);
+    const stoerung = await stoereDatenbank(t, sql, {
+      tabelle: "call",
+      bei: "UPDATE",
+      wenn: "NEW.answered_at IS DISTINCT FROM OLD.answered_at AND NEW.status = OLD.status",
+    });
     const sid = "CAlebenslauf_abgerechnet";
-    await abrufMitFrist(`${a.localUrl}/voice/incoming`, signierterEingang(signer, sid));
-    await warteBis(t, instanzWarten(a), () => a.stdout.includes(ABHEBEN_LOG));
+
+    const annahme = await abrufMitFrist(`${a.localUrl}/voice/incoming`, signierterEingang(signer, sid));
+    assert.equal(annahme.status, HTTP_OK);
+    assert.match(await annahme.text(), /<Dial/);
+    await warteBis(t, instanzWarten(a), async () => (await stoerung.treffer()) > 0);
 
     const ende = await abrufMitFrist(
       `${a.localUrl}/voice/status`,
       signierterEingang(signer, sid, { CallStatus: "completed" }),
     );
     assert.equal(ende.status, HTTP_OK);
-    await warteBis(t, instanzWarten(a), () => a.stdout.includes('"status":"completed"'));
-
-    const rows = await warteBis(t, instanzWarten(a, [aenderungen]), async () => {
-      const zeilen = (await sql(`SELECT call_id FROM usage_event WHERE kind = 'voice_minute'`)).rows;
-      return zeilen.length > 0 ? zeilen : null;
+    await warteBis(t, instanzWarten(a, [aenderungen]), async () => {
+      const { rows } = await sql("SELECT 1 FROM call WHERE twilio_sid = $1 AND billed_at IS NOT NULL", [sid]);
+      return rows.length > 0;
     });
+    const { rows } = await sql("SELECT call_id FROM usage_event WHERE kind = 'voice_minute'");
     assert.equal(rows.length, 1);
+    await stoerung.beheben();
   });
 });

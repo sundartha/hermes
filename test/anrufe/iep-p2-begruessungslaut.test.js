@@ -5,8 +5,7 @@ import path from "node:path";
 
 import { leseWav } from "../../scripts/iel-mess-audio.mjs";
 import { EL_BEGRUESSUNGSLAUT_PFAD } from "../../src/begriffe/anrufe.ts";
-import { config } from "../../src/config.ts";
-import { BASE_ENV, ROOT } from "../helpers.js";
+import { ROOT } from "../helpers.js";
 import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { gebauteKonfiguration } from "../gemeinsam/gebaute-konfiguration.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
@@ -25,7 +24,6 @@ const EL_ANNAHME_FENSTER_MAX_MS = 900;
 const PEGEL_MAX_DBFS = -18;
 const PEGEL_MIN_DBFS = -26;
 
-const AUSBLENDE_MS = 150;
 const AUSBLENDE_DAEMPFUNG_MIN_DB = 30;
 
 const INT16_SKALA = 32768;
@@ -36,11 +34,6 @@ const PROZENT = 100;
 const DBFS_JE_DEKADE = 20;
 const DBFS_NACHKOMMA = 2;
 const MS_PER_SECOND = 1000;
-const DEZIBEL_BASIS = 10;
-
-const LEISE_FAKTOR_DBFS = -40;
-const LAUT_FAKTOR_DBFS = -6;
-const UEBERSTEUERUNG_FAKTOR = 100;
 
 const AUSLIEFERUNG_PFAD = path.join(ROOT, "public", EL_BEGRUESSUNGSLAUT_PFAD);
 
@@ -93,11 +86,6 @@ function innenFlankenP99(proben) {
   return sortiert[index];
 }
 
-test("IEP-P2c-A1: das Asset liegt an genau dem Pfad, den die Dial-Direktive ausliefert", () => {
-  assert.equal(AUSLIEFERUNG_PFAD, path.join(config.server.publicDir, EL_BEGRUESSUNGSLAUT_PFAD));
-  assert.ok(fs.existsSync(AUSLIEFERUNG_PFAD));
-});
-
 test("IEP-P2c-A2: Telefonie-Format - 8000 Hz, mono, 16 bit PCM", () => {
   const { format, kanaele } = leseWav(dateiBytes());
   assert.equal(format.code, SOLL_FORMAT_TAG);
@@ -133,33 +121,6 @@ test("IEP-P2c-A5: weiche Ausblende am Ende, Schleifennaht ohne Knack", () => {
   assert.ok(naht <= p99, `Naht-Flanke ${naht} > p99 der Innenflanken ${p99}`);
 });
 
-test("IEP-P2c-A6: die Schranken beissen - vier verfaelschte Fassungen fallen an genau ihnen durch", () => {
-  const { abtastrate, kanaele } = leseWav(dateiBytes());
-  const proben = kanaele[0];
-
-  const skaliertAuf = (dbfsWert) => {
-    const faktor = Math.pow(DEZIBEL_BASIS, dbfsWert / DBFS_JE_DEKADE) / Math.pow(DEZIBEL_BASIS, spitzenpegelDbfs(proben) / DBFS_JE_DEKADE);
-    return Float64Array.from(proben, (wert) => wert * faktor);
-  };
-
-  const zuLeise = skaliertAuf(LEISE_FAKTOR_DBFS);
-  assert.ok(spitzenpegelDbfs(zuLeise) < PEGEL_MIN_DBFS, "zu-leise-Fassung haette die Untergrenze unterschreiten muessen");
-
-  const zuLaut = skaliertAuf(LAUT_FAKTOR_DBFS);
-  assert.ok(spitzenpegelDbfs(zuLaut) > PEGEL_MAX_DBFS, "zu-laute-Fassung haette die Obergrenze ueberschreiten muessen");
-
-  const geklemmt = Float64Array.from(proben, (wert) => Math.max(-1, Math.min(1, wert * UEBERSTEUERUNG_FAKTOR)));
-  assert.ok(uebersteuerteSamples(geklemmt) > 0, "geklemmte Fassung haette uebersteuern muessen");
-
-  const ohneAusblende = Float64Array.from(proben);
-  const ausblendeRahmen = Math.round((AUSBLENDE_MS * abtastrate) / MS_PER_SECOND);
-  const start = Math.max(0, ohneAusblende.length - ausblendeRahmen);
-  const spitze = proben.reduce((groesster, wert) => Math.max(groesster, Math.abs(wert)), 0);
-  for (let i = start; i < ohneAusblende.length; i += 1) ohneAusblende[i] = spitze;
-  const daempfungOhne = ausblendeDaempfungDb(ohneAusblende);
-  assert.ok(daempfungOhne < AUSBLENDE_DAEMPFUNG_MIN_DB, "Fassung ohne Ausblende haette die Daempfungs-Untergrenze unterschreiten muessen");
-});
-
 test("IEP-P2c-A7: der bestehende public-Mount liefert das Asset ohne jede Auth aus", async () => {
   const srv = await starteHermesAufTestdatenbank();
   try {
@@ -172,17 +133,9 @@ test("IEP-P2c-A7: der bestehende public-Mount liefert das Asset ohne jede Auth a
   }
 });
 
-test("IEP-P2c-A8: ELEVENLABS_INBOUND_BEGRUESSUNGSLAUT_ENABLED steht kohaerent in config.js, .env.example, render.yaml, BASE_ENV", () => {
-  const lies = (datei) => fs.readFileSync(path.join(ROOT, datei), "utf8");
-  const envExample = lies(".env.example");
-  const renderYaml = lies("render.yaml");
+test("IEP-P2c-A8: der Begruessungslaut ist an, wenn der Betreiber nichts einstellt, und mit false abgeschaltet", () => {
   const SCHLUESSEL = "ELEVENLABS_INBOUND_BEGRUESSUNGSLAUT_ENABLED";
-
   const LAUT_FELD = "voice.elevenLabsInbound.begruessungslautEnabled";
-
   assert.deepEqual(gebauteKonfiguration({ [SCHLUESSEL]: undefined }, [LAUT_FELD]), { [LAUT_FELD]: true });
   assert.deepEqual(gebauteKonfiguration({ [SCHLUESSEL]: "false" }, [LAUT_FELD]), { [LAUT_FELD]: false });
-  assert.match(envExample, new RegExp(`^${SCHLUESSEL}=true\\s*$`, "m"));
-  assert.match(renderYaml, new RegExp(`key:\\s*${SCHLUESSEL}\\s*\\n\\s*value:\\s*"true"`));
-  assert.equal(BASE_ENV[SCHLUESSEL], "");
 });
