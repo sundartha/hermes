@@ -58,17 +58,10 @@ const WHERE_CONTACT_STANDS = [
   { where: "auf der Hilfeseite", path: "/support", link: IN_THE_TEXT },
 ];
 
-const BESIDE_PAGE = "getComputedStyle(document.body).backgroundColor";
+const COLOR_SAFARI_SHOWS_BEHIND_THE_CLOCK = "getComputedStyle(document.body).backgroundColor";
 const DIMMED_BURGUNDY = "rgb(47, 18, 26)";
 const BURGUNDY = "rgb(85, 34, 46)";
 const FOOTER_CREAM = "rgb(239, 231, 216)";
-
-const OPENED_ON_THE_PHONE = [
-  { where: "im Fuß der Startseite", path: "/", link: IN_THE_FOOTER },
-  { where: "im Fuß der AGB", path: "/agb", link: IN_THE_FOOTER },
-  { where: "im Fuß des Impressums", path: "/impressum", link: IN_THE_FOOTER },
-  { where: "im Text der AGB", path: "/agb", link: IN_THE_TEXT },
-];
 
 const closeWithCross = (tab) => tab.clickOn("Schließen", `document.querySelector('dialog[open] [aria-label="Schließen"]')`);
 
@@ -78,11 +71,17 @@ async function tapNextToTheCard(tab) {
   await tab.cdp("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
 }
 
-const CLOSED_ON_THE_PHONE = [
-  { way: "dem Kreuz", where: "im Fuß", link: IN_THE_FOOTER, close: closeWithCross, before: FOOTER_CREAM },
-  { way: "Escape", where: "im Fuß", link: IN_THE_FOOTER, close: (tab) => tab.press("Escape"), before: FOOTER_CREAM },
-  { way: "einem Fingertipp daneben", where: "im Fuß", link: IN_THE_FOOTER, close: tapNextToTheCard, before: FOOTER_CREAM },
-  { way: "einem Fingertipp daneben", where: "im Text", link: IN_THE_TEXT, close: tapNextToTheCard, before: BURGUNDY },
+const WAYS_TO_CLOSE_ON_THE_PHONE = [
+  { way: "dem Kreuz", close: closeWithCross },
+  { way: "Escape", close: (tab) => tab.press("Escape") },
+  { way: "einem Fingertipp daneben", close: tapNextToTheCard },
+];
+
+const COLOR_STAYS_ON_THE_PHONE = [
+  { where: "im Fuß der AGB", path: "/agb", link: IN_THE_FOOTER, color: FOOTER_CREAM },
+  { where: "im Fuß des Impressums", path: "/impressum", link: IN_THE_FOOTER, color: FOOTER_CREAM },
+  { where: "im Text der AGB", path: "/agb", link: IN_THE_TEXT, color: BURGUNDY },
+  { where: "bei den Fragen der Startseite", path: "/", link: IN_THE_TEXT, color: BURGUNDY },
 ];
 
 describe("Kontakt: Die Karte „Schreib uns“", { skip: SKIP }, () => {
@@ -162,25 +161,25 @@ describe("Kontakt: Die Karte „Schreib uns“", { skip: SKIP }, () => {
       }
     }));
 
-  for (const { where, path, link } of OPENED_ON_THE_PHONE) {
-    test(`Wer am Handy ${where} auf „Kontakt“ tippt, sieht auch die Fläche neben der Seite abgedunkelt, die Safari hinter der Uhr zeigt`, () =>
-      visit(path, GERMAN_PHONE, async (tab) => {
-        await openCard(tab, link);
-        await tab.settle();
-        assert.equal(await tab.evaluate(BESIDE_PAGE), DIMMED_BURGUNDY);
-      }));
+  async function assertColorsBehindTheClock(tab, { link, close, whileOpen, afterwards }) {
+    await openCard(tab, link);
+    await tab.settle();
+    assert.equal(await tab.evaluate(COLOR_SAFARI_SHOWS_BEHIND_THE_CLOCK), whileOpen, "Farbe hinter der Uhr bei offener Karte");
+    await close(tab);
+    await tab.until("Die Karte ist zu", `!(${CARD_OPEN})`);
+    await tab.settle();
+    assert.equal(await tab.evaluate(COLOR_SAFARI_SHOWS_BEHIND_THE_CLOCK), afterwards, "Farbe hinter der Uhr nach dem Schließen");
   }
 
-  for (const { way, where, link, close, before: colorBefore } of CLOSED_ON_THE_PHONE) {
-    test(`Wer die Karte am Handy ${where} der AGB öffnet und mit ${way} schließt, sieht neben der Seite wieder die Farbe von vorher`, () =>
-      visit("/agb", GERMAN_PHONE, async (tab) => {
-        await openCard(tab, link);
-        await tab.settle();
-        assert.equal(await tab.evaluate(BESIDE_PAGE), DIMMED_BURGUNDY, "Bei offener Karte");
-        await close(tab);
-        await tab.until("Die Karte ist zu", `!(${CARD_OPEN})`);
-        await tab.settle();
-        assert.equal(await tab.evaluate(BESIDE_PAGE), colorBefore, "Nach dem Schließen");
-      }));
+  for (const { way, close } of WAYS_TO_CLOSE_ON_THE_PHONE) {
+    test(`Am Handy ist die Fläche hinter der Uhr im Fuß der Startseite dunkel, solange die Karte offen ist, und nach dem Schließen mit ${way} wieder hell`, () =>
+      visit("/", GERMAN_PHONE, (tab) =>
+        assertColorsBehindTheClock(tab, { link: IN_THE_FOOTER, close, whileOpen: DIMMED_BURGUNDY, afterwards: FOOTER_CREAM })));
+  }
+
+  for (const { where, path, link, color } of COLOR_STAYS_ON_THE_PHONE) {
+    test(`Am Handy behält die Fläche hinter der Uhr ihre Farbe, wenn jemand die Karte ${where} öffnet und wieder schließt`, () =>
+      visit(path, GERMAN_PHONE, (tab) =>
+        assertColorsBehindTheClock(tab, { link, close: tapNextToTheCard, whileOpen: color, afterwards: color })));
   }
 });
