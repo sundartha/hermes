@@ -132,6 +132,13 @@ test("Ist die Tagesgrenze erreicht, erfährt der Assistent, dass das Feedback ni
   assert.match(ergebnis.content[0].text, /^Not sent: a lot of feedback has already arrived today\. Please try again tomorrow\./);
 });
 
+test("Abgelehnte Eingaben zählen nicht zur Tagesgrenze: Nach 10-mal nur Leerzeichen kommt das nächste richtige Feedback an", async () => {
+  await uhrVorstellen(srv, STUNDEN_25_MS);
+  for (let nummer = 1; nummer <= FEEDBACK_JE_KUNDE_AM_TAG; nummer += 1) assert.equal((await schicke({ feedback: "   " })).status, 400, `Eingabe ${nummer}`);
+
+  assert.equal((await schicke({ feedback: "Jetzt mit Text" })).status, 200);
+});
+
 test("Ein Kunde schickt höchstens 10-mal am Tag Feedback, andere sind nicht betroffen; am nächsten Tag geht es wieder", async () => {
   await uhrVorstellen(srv, STUNDEN_25_MS);
   for (let nummer = 1; nummer <= FEEDBACK_JE_KUNDE_AM_TAG; nummer += 1) assert.equal((await schicke({ feedback: `Nummer ${nummer}` })).status, 200, `Feedback ${nummer}`);
