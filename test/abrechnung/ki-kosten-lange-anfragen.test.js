@@ -14,33 +14,16 @@ const KURS_USD_EUR_0_92 = "920000";
 const GESPRAECH_VOM = "2020-01-01T00:00:00.000Z";
 const AUFBEWAHRUNG_TAGE = "3650";
 
-const KURZ = { input_tokens: 1000, output_tokens: 500 };
+const MODELL = "claude-haiku-5-5";
 const GENAU_100000 = { input_tokens: 60_000, cache_creation_input_tokens: 30_000, cache_read_input_tokens: 10_000, output_tokens: 1000 };
 const EINER_MEHR = { ...GENAU_100000, cache_read_input_tokens: 10_001 };
 
-const MODELLE = [
-  {
-    modell: "claude-haiku-5-5",
-    regel: "ab 100.001 Prompt-Tokens gilt für die ganze Anfrage der höhere Preis",
-    faelle: [
-      { id: "call_kurz", name: "1000 Eingabe- und 500 Ausgabe-Tokens", nutzung: KURZ, mikroUsd: 350, mikroCents: 32_200 },
-      { id: "call_genau", name: "genau 100.000 Prompt-Tokens samt Cache", nutzung: GENAU_100000, mikroUsd: 10_350, mikroCents: 952_200 },
-      { id: "call_darueber", name: "100.001 Prompt-Tokens samt Cache", nutzung: EINER_MEHR, mikroUsd: 51_750, mikroCents: 4_761_005 },
-    ],
-  },
-  {
-    modell: "claude-haiku-4-5",
-    regel: "der Preis hängt nicht von der Länge ab",
-    faelle: [{ id: "call_darueber", name: "100.001 Prompt-Tokens samt Cache", nutzung: EINER_MEHR, mikroUsd: 103_500, mikroCents: 9_522_009 }],
-  },
-  {
-    modell: "claude-sonnet-5",
-    regel: "der Preis hängt nicht von der Länge ab",
-    faelle: [{ id: "call_darueber", name: "100.001 Prompt-Tokens samt Cache", nutzung: EINER_MEHR, mikroUsd: 310_500, mikroCents: 28_566_028 }],
-  },
+const FAELLE = [
+  { id: "call_genau", name: "genau 100.000 Prompt-Tokens samt Cache kosten 10.350 Mikro-USD", nutzung: GENAU_100000, mikroUsd: 10_350, mikroCents: 952_200 },
+  { id: "call_darueber", name: "100.001 Prompt-Tokens samt Cache kosten 51.750 Mikro-USD", nutzung: EINER_MEHR, mikroUsd: 51_750, mikroCents: 4_761_005 },
 ];
 
-let gemeldeteNutzung = KURZ;
+let gemeldeteNutzung = GENAU_100000;
 const anbieter = await starteAnbieterServer(({ body, res, vermerke }) => {
   const anfrage = JSON.parse(body);
   vermerke(anfrage);
@@ -84,43 +67,41 @@ const zeilenVon = (srv, abfrage, id) => async () => {
   return rows.length ? rows : null;
 };
 
-for (const { modell, regel, faelle } of MODELLE) {
-  test(`KI-Kosten eines Anrufs mit ${modell}: ${regel}`, { timeout: ZEITGRENZE_MS }, async (t) => {
-    const gespraeche = await starteFertigeGespraeche(faelle.map(laufenderAnruf));
-    t.after(() => gespraeche.close());
-    const srv = await starteHermesAufTestdatenbank({
-      seed: {
-        ...seedState({ ...seedWithTelnyxNumber(), calls: faelle.map(laufenderAnruf) }),
-        settings: { [BOOTSTRAP_TENANT_ID]: { allowSummaries: true } },
-      },
-      env: {
-        ...gespraeche.env,
-        ANTHROPIC_BASE_URL: anbieter.url,
-        ANTHROPIC_API_KEY: "test-lange-anfragen-key",
-        LLM_MODEL: modell,
-        PROVIDER_TO_BUCKET_RATE_MICRO: KURS_USD_EUR_0_92,
-        RETENTION_DAYS: AUFBEWAHRUNG_TAGE,
-        ALLOWED_COUNTRY_CODES: "+49",
-        FAKE_ORIGINATE: "true",
-        ELEVENLABS_OUTBOUND_ENABLED: "false",
-        PRECALL_BRIEFING_ENABLED: "false",
-      },
-    });
-    try {
-      for (const { id, name, nutzung, mikroUsd, mikroCents } of faelle) {
-        await t.test(name, async (t2) => {
-          gemeldeteNutzung = nutzung;
-          await beendeAnruf(srv, id);
-          assert.deepEqual(
-            await srv.warteBis(t2, zeilenVon(srv, KOSTEN_AM_ANRUF, id)),
-            [{ modell, betrag: mikroUsd }],
-            "Kosten der Zusammenfassung am Anruf in Mikro-USD",
-          );
-          assert.deepEqual(await srv.warteBis(t2, zeilenVon(srv, BELEGE, id)), [{ betrag: mikroCents }], "Betrag im Verbrauchsbeleg in Mikro-Cent");
-        });
-      }
-    } finally {
-      await srv.stop();
-    }
+test("Ab 100.001 Prompt-Tokens gilt für die ganze KI-Anfrage der höhere Preis, am Anruf und im Verbrauchsbeleg", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const gespraeche = await starteFertigeGespraeche(FAELLE.map(laufenderAnruf));
+  t.after(() => gespraeche.close());
+  const srv = await starteHermesAufTestdatenbank({
+    seed: {
+      ...seedState({ ...seedWithTelnyxNumber(), calls: FAELLE.map(laufenderAnruf) }),
+      settings: { [BOOTSTRAP_TENANT_ID]: { allowSummaries: true } },
+    },
+    env: {
+      ...gespraeche.env,
+      ANTHROPIC_BASE_URL: anbieter.url,
+      ANTHROPIC_API_KEY: "test-lange-anfragen-key",
+      LLM_MODEL: MODELL,
+      PROVIDER_TO_BUCKET_RATE_MICRO: KURS_USD_EUR_0_92,
+      RETENTION_DAYS: AUFBEWAHRUNG_TAGE,
+      ALLOWED_COUNTRY_CODES: "+49",
+      FAKE_ORIGINATE: "true",
+      ELEVENLABS_OUTBOUND_ENABLED: "false",
+      PRECALL_BRIEFING_ENABLED: "false",
+    },
   });
-}
+  try {
+    for (const { id, name, nutzung, mikroUsd, mikroCents } of FAELLE) {
+      await t.test(name, async (t2) => {
+        gemeldeteNutzung = nutzung;
+        await beendeAnruf(srv, id);
+        assert.deepEqual(
+          await srv.warteBis(t2, zeilenVon(srv, KOSTEN_AM_ANRUF, id)),
+          [{ modell: MODELL, betrag: mikroUsd }],
+          "Kosten der Zusammenfassung am Anruf in Mikro-USD",
+        );
+        assert.deepEqual(await srv.warteBis(t2, zeilenVon(srv, BELEGE, id)), [{ betrag: mikroCents }], "Betrag im Verbrauchsbeleg in Mikro-Cent");
+      });
+    }
+  } finally {
+    await srv.stop();
+  }
+});

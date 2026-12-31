@@ -29,6 +29,9 @@ const AUDIT_SQL = "SELECT action, detail FROM audit_log WHERE tenant_id = $1 ORD
 const PENDING_SQL = "SELECT number_release_pending FROM tenant WHERE id = $1";
 const FREMDE_BINDUNG_SQL = `INSERT INTO platform_number_use (id, e164, purpose, provider, tenant_id)
   VALUES ($1, $2, 'ani_override', 'telnyx', NULL)`;
+const EIGENE_BINDUNG_SQL = `INSERT INTO platform_number_use (id, e164, purpose, provider, tenant_id)
+  VALUES ('pnu_eigen', $1, 'outbound_ani', 'telnyx', $2)`;
+const BINDUNGEN_SQL = "SELECT id, released_at IS NULL AS offen FROM platform_number_use ORDER BY id";
 const BINDUNG_SCHLIESSEN_SQL = "UPDATE platform_number_use SET released_at = now() WHERE id = $1";
 
 const imMandanten = (db) => db.query("SELECT set_config('app.current_tenant', $1, false)", [KUNDE]);
@@ -148,6 +151,7 @@ test("Gibt Instanz A beim Vertragsende eine Nummer frei, die nur in der Datenban
 test("Scheitert das Schreiben nach dem Loeschen beim Anbieter, bleibt die Freigabe offen, und der naechste Vertragsende-Lauf schreibt released nach", async (t) => {
   const welt = await zweiInstanzen();
   await nummerInDatenbank(welt.db);
+  await welt.db.query(EIGENE_BINDUNG_SQL, [NUMMER, KUNDE]);
   const loeschungen = anbieterAbfangen(t, {
     antwort: (anzahl) => (anzahl === 1 ? HTTP_OK : HTTP_NOT_FOUND),
     beimLoeschen: async () => {
@@ -165,6 +169,12 @@ test("Scheitert das Schreiben nach dem Loeschen beim Anbieter, bleibt die Freiga
     ["did_release_aborted", `number=${NUMMER_ID} grund=store_mutation_nach_delete`],
   ]);
   assert.equal(await freigabeOffen(welt.db), true);
+  const bindungen = await welt.db.query(BINDUNGEN_SQL);
+  assert.deepEqual(
+    bindungen.rows.map((zeile) => ({ ...zeile })),
+    [{ id: "pnu_eigen", offen: false }, { id: "pnu_rennen", offen: true }],
+    "die eigene Bindung bleibt geschlossen, denn beim Anbieter ist die Nummer schon geloescht; die fremde bleibt offen",
+  );
 
   await welt.db.query(BINDUNG_SCHLIESSEN_SQL, ["pnu_rennen"]);
   await lauf();

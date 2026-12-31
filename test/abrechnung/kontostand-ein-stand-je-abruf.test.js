@@ -7,7 +7,7 @@ import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abfragenWaehrend, mitAbfrage, zaehlend } from "../gemeinsam/abfragen-zaehlen.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { starteSelfServiceApp } from "../gemeinsam/self-service-app.js";
-import { KONTINGENT_JE_TARIF } from "../helpers/freie-minuten.js";
+import { KONTINGENT_JE_TARIF, kontingentAus } from "../helpers/freie-minuten.js";
 import { makePgStore, makePgTestStore } from "../pg-helpers.js";
 
 const HTTP_OK = 200;
@@ -47,7 +47,7 @@ const LAUFENDER_ANRUF_MIT_ALLEM_SQL = [
 const TARIF_WECHSELN_SQL =
   "UPDATE tenant SET stripe_plan_slug = CASE stripe_plan_slug WHEN 'starter' THEN 'business' ELSE 'starter' END WHERE id = $1";
 
-async function kontostand(t, { abo = STARTER, nummer = true, sql = [], speicherLaeufer = (runner) => runner } = {}) {
+async function kontostand(t, { abo = STARTER, nummer = true, sql = [], minutenJeTarif = KONTINGENT_JE_TARIF, speicherLaeufer = (runner) => runner } = {}) {
   const { store: aufbau, db, runner } = await makePgTestStore();
   const messend = zaehlend(runner);
   const store = makePgStore(speicherLaeufer(messend.runner));
@@ -61,7 +61,7 @@ async function kontostand(t, { abo = STARTER, nummer = true, sql = [], speicherL
     email: "kontostand@kunde.invalid",
     aktiv: true,
     audit: () => {},
-    config: withConfigNamespaces({ paymentEnabled: true, minutenJeTarif: KONTINGENT_JE_TARIF }),
+    config: withConfigNamespaces({ paymentEnabled: true, minutenJeTarif }),
     billing: {},
     provision: async () => {},
   });
@@ -96,6 +96,20 @@ const FAELLE = [
     quota: null,
     agent: MIT_NUMMER,
   },
+  {
+    fall: "Zustand ohne Abo",
+    welt: { abo: { zustand: "ohne_abo" } },
+    subscription: { planSlug: null, currentPeriodEnd: null, cancelAtPeriodEnd: false, zustand: "ohne_abo" },
+    quota: null,
+    agent: MIT_NUMMER,
+  },
+  {
+    fall: "der Betreiber hat Starter auf 45 Minuten eingestellt",
+    welt: { minutenJeTarif: kontingentAus({ MINUTEN_STARTER: "45", MINUTEN_PRO: "120" }) },
+    subscription: ABO_AKTIV,
+    quota: { includedMinutes: 45, usedMinutes: 10, remainingMinutes: 35, exhausted: false },
+    agent: MIT_NUMMER,
+  },
   { fall: "keine Nummer", welt: { nummer: false }, subscription: ABO_AKTIV, quota: KONTINGENT, agent: OHNE_NUMMER },
   {
     fall: "keine Nummer, alter Vermerk global_cap in der Datenbank",
@@ -103,6 +117,13 @@ const FAELLE = [
     subscription: ABO_AKTIV,
     quota: KONTINGENT,
     agent: OHNE_NUMMER,
+  },
+  {
+    fall: "Nummernkauf gescheitert",
+    welt: { sql: ["UPDATE number SET status = 'failed', e164 = NULL WHERE tenant_id = $1"] },
+    subscription: ABO_AKTIV,
+    quota: KONTINGENT,
+    agent: { number: "", numberStatus: "failed", numberCountry: null },
   },
   {
     fall: "Abo beendet",

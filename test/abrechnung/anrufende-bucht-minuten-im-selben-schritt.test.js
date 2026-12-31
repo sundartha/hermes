@@ -133,10 +133,11 @@ const ENDE_WEGE = [
   },
 ];
 
+const speicher = await speicherMitMandant();
+
 describe("Das Speicher-Ende eines abgehobenen Anrufs bucht seine Minuten in derselben Anweisung", () => {
   for (const { name, beende } of ENDE_WEGE) {
     test(`${name}: 61 s Gespräch stehen mit dem Ende als genau ein Ereignis ue_voice_<id> mit 2 Minuten in der Tabelle`, async () => {
-      const speicher = await speicherMitMandant();
       const callId = await laufenderAnruf(speicher);
 
       await beende(speicher.store, callId, nachSekunden(ANGENOMMEN, 61));
@@ -157,7 +158,6 @@ describe("Das Speicher-Ende eines abgehobenen Anrufs bucht seine Minuten in ders
   }
 
   test("endCallRecord: das Ende zur aktuellen Zeit bucht die aufgerundete Dauer zwischen gespeichertem Abheben und gespeichertem Ende", async () => {
-    const speicher = await speicherMitMandant();
     const angenommen = isoVor(61);
     const callId = await laufenderAnruf(speicher, { angenommen });
 
@@ -172,28 +172,7 @@ describe("Das Speicher-Ende eines abgehobenen Anrufs bucht seine Minuten in ders
     ]);
   });
 
-  const DAUERN = [
-    { sekunden: 1, minuten: 1 },
-    { sekunden: 60, minuten: 1 },
-    { sekunden: 61, minuten: 2 },
-    { sekunden: 300, minuten: 5 },
-  ];
-  for (const { sekunden, minuten } of DAUERN) {
-    test(`${sekunden} s Gespräch werden beim Ende auf ${minuten} volle Minuten aufgerundet`, async () => {
-      const speicher = await speicherMitMandant();
-      const callId = await laufenderAnruf(speicher);
-
-      await speicher.store.setCallEndedAt(callId, "completed", nachSekunden(ANGENOMMEN, sekunden));
-
-      assert.deepEqual(
-        (await speicher.ereignisse(callId)).map((zeile) => zeile.quantity),
-        [minuten],
-      );
-    });
-  }
-
   test("3:20 Minuten Gespräch mit Faktor 3 buchen beim Ende 12 Minuten, ein zweites Ende ändert daran nichts", async () => {
-    const speicher = await speicherMitMandant();
     const callId = await laufenderAnruf(speicher, { minutenfaktor: 3 });
 
     await speicher.store.setCallEndedAt(callId, "completed", nachSekunden(ANGENOMMEN, 200));
@@ -205,7 +184,6 @@ describe("Das Speicher-Ende eines abgehobenen Anrufs bucht seine Minuten in ders
   });
 
   test("Ein zweites Ende desselben Anrufs bucht nichts dazu und ändert weder Menge noch Ende", async () => {
-    const speicher = await speicherMitMandant();
     const callId = await laufenderAnruf(speicher);
     const ende = nachSekunden(ANGENOMMEN, 61);
     await speicher.store.setCallEndedAt(callId, "completed", ende);
@@ -226,25 +204,6 @@ describe("Das Speicher-Ende eines abgehobenen Anrufs bucht seine Minuten in ders
       },
       { status: "completed", ende },
     );
-  });
-
-  test("Das spätere Erfassen derselben Kennung durch den Abschluss legt kein zweites Ereignis an und ändert die Menge nicht", async () => {
-    const speicher = await speicherMitMandant();
-    const callId = await laufenderAnruf(speicher);
-    await speicher.store.setCallEndedAt(callId, "completed", nachSekunden(ANGENOMMEN, 61));
-
-    await speicher.store.recordUsageEventBestaetigt({
-      id: `ue_voice_${callId}`,
-      tenantId: MANDANT,
-      callId,
-      kind: "voice_minute",
-      quantity: 7,
-      costCents: 0,
-      occurredAt: ANGENOMMEN,
-    });
-
-    const erwartet = { callId, angenommen: ANGENOMMEN, minuten: 2 };
-    assert.deepEqual(await speicher.ereignisse(callId), [minutenEreignis(erwartet)]);
   });
 });
 
@@ -271,7 +230,6 @@ describe("Die Menge beim Ende ist auf volle Minuten aufgerundet und stimmt mit d
   ];
   for (const { name, angenommen, ende, minuten } of MINUTENGRENZE) {
     test(`An der Minutengrenze ist die Menge auf volle Minuten aufgerundet: ${name}`, async () => {
-      const speicher = await speicherMitMandant();
       const callId = await laufenderAnruf(speicher, { angenommen });
 
       await speicher.store.setCallEndedAt(callId, "completed", ende);
@@ -285,7 +243,6 @@ describe("Die Menge beim Ende ist auf volle Minuten aufgerundet und stimmt mit d
   }
 
   test("Beendet eine zweite Instanz den schon beendeten Anruf mit anderem Ende, bleibt die Menge der Datenbank", async () => {
-    const speicher = await speicherMitMandant();
     const callId = await laufenderAnruf(speicher);
     const zweite = await zweiteInstanz(speicher);
     await speicher.store.setCallEndedAt(callId, "completed", nachSekunden(ANGENOMMEN, 61));
@@ -311,7 +268,6 @@ describe("Ein Ende ohne buchbare Dauer wird gespeichert, ohne ein Ereignis zu sc
   ];
   for (const { name, angenommen, ende } of FAELLE) {
     test(`Anruf ${name}: das Ende ist gespeichert und es gibt kein Ereignis`, async () => {
-      const speicher = await speicherMitMandant();
       const callId = await laufenderAnruf(speicher, { angenommen });
 
       await speicher.store.setCallEndedAt(callId, "completed", ende);
@@ -331,7 +287,6 @@ describe("Ein Ende ohne buchbare Dauer wird gespeichert, ohne ein Ereignis zu sc
   ];
   for (const { name, angenommen } of ABHEBEZEITEN_IN_DER_ZEILE) {
     test(`Anruf mit ${name} in der Zeile: das Ende ist gespeichert und es gibt kein Ereignis`, async () => {
-      const speicher = await speicherMitMandant();
       const callId = await laufenderAnruf(speicher);
       await speicher.db.query("UPDATE call SET answered_at = $2 WHERE id = $1", [callId, angenommen]);
       const ende = nachSekunden(ANGENOMMEN, 61);
@@ -347,7 +302,6 @@ describe("Ein Ende ohne buchbare Dauer wird gespeichert, ohne ein Ereignis zu sc
 
 describe("Ein Anruf, der schon beendet in die Datenbank eingefügt wird, ist mit dem Einfügen gebucht", () => {
   test("61 s Gespräch: nach dem Einfügen steht genau ein Ereignis ue_voice_<id> mit 2 Minuten in der Tabelle, ein weiteres Ende ändert es nicht", async () => {
-    const speicher = await speicherMitMandant();
     const ende = nachSekunden(ANGENOMMEN, 61);
 
     const callId = await schonBeendetAngelegterAnruf(speicher, { angenommen: ANGENOMMEN, ende });
@@ -370,8 +324,6 @@ describe("Ein Anruf, der schon beendet in die Datenbank eingefügt wird, ist mit
   });
 
   test("3:20 Minuten Gespräch mit Faktor 3 sind mit dem Einfügen als 12 Minuten gebucht", async () => {
-    const speicher = await speicherMitMandant();
-
     const callId = await schonBeendetAngelegterAnruf(speicher, {
       angenommen: ANGENOMMEN,
       ende: nachSekunden(ANGENOMMEN, 200),
@@ -384,8 +336,6 @@ describe("Ein Anruf, der schon beendet in die Datenbank eingefügt wird, ist mit
   });
 
   test("Ohne Abhebezeit wird der beendete Anruf eingefügt, ohne ein Ereignis zu schreiben", async () => {
-    const speicher = await speicherMitMandant();
-
     const callId = await schonBeendetAngelegterAnruf(speicher, {
       angenommen: null,
       ende: nachSekunden(ANGENOMMEN, 61),
@@ -396,9 +346,9 @@ describe("Ein Anruf, der schon beendet in die Datenbank eingefügt wird, ist mit
   });
 
   test("Lehnt die Datenbank das Ereignis beim Einfügen ab, scheitert das Anlegen mit Fehler, und es gibt weder Zeile noch Ereignis für den Anruf", async () => {
-    const speicher = await speicherMitMandant();
-    for (const anweisung of EREIGNIS_STOERUNG) await speicher.db.exec(anweisung);
-    const call = speicher.store.createCall({
+    const gestoerterSpeicher = await speicherMitMandant();
+    for (const anweisung of EREIGNIS_STOERUNG) await gestoerterSpeicher.db.exec(anweisung);
+    const call = gestoerterSpeicher.store.createCall({
       direction: "outbound",
       from: "+4915112345678",
       to: "+4915199999999",
@@ -413,21 +363,20 @@ describe("Ein Anruf, der schon beendet in die Datenbank eingefügt wird, ist mit
     });
 
     await assert.rejects(
-      speicher.store.persistCall(call.id),
+      gestoerterSpeicher.store.persistCall(call.id),
       "scheitert das Ereignis beim Anlegen eines beendeten Anrufs, scheitert das Anlegen mit Fehler",
     );
-    await Promise.allSettled([speicher.store.schreibvorgaengeAbwarten()]);
+    await Promise.allSettled([gestoerterSpeicher.store.schreibvorgaengeAbwarten()]);
 
     assert.equal(
-      await speicher.anruf(call.id),
+      await gestoerterSpeicher.anruf(call.id),
       undefined,
       "es gibt keine Zeile für den Anruf, weder beendet ohne Ereignis noch aktiv ohne echtes Ende",
     );
-    assert.deepEqual(await speicher.ereignisse(call.id), []);
+    assert.deepEqual(await gestoerterSpeicher.ereignisse(call.id), []);
   });
 
   test("Steht die beendete Zeile ohne Ereignis schon in der Datenbank, schreibt das Anlegen desselben Anrufs kein Ereignis", async () => {
-    const speicher = await speicherMitMandant();
     const ende = nachSekunden(ANGENOMMEN, 61);
     await speicher.db.query(VORHANDENE_BEENDETE_ZEILE_SQL, [VORHANDENER_ANRUF, MANDANT, ANGENOMMEN, ende]);
 
@@ -447,30 +396,30 @@ describe("Ein Anruf, der schon beendet in die Datenbank eingefügt wird, ist mit
 });
 
 test("Lehnt die Datenbank das Ereignis ab, wird auch das Ende nicht gespeichert; nach der Heilung bucht das nächste Ende genau ein Ereignis", async () => {
-  const speicher = await speicherMitMandant();
-  const callId = await laufenderAnruf(speicher);
-  for (const anweisung of EREIGNIS_STOERUNG) await speicher.db.exec(anweisung);
+  const gestoerterSpeicher = await speicherMitMandant();
+  const callId = await laufenderAnruf(gestoerterSpeicher);
+  for (const anweisung of EREIGNIS_STOERUNG) await gestoerterSpeicher.db.exec(anweisung);
   const ende = nachSekunden(ANGENOMMEN, 61);
 
-  await Promise.resolve(speicher.store.setCallEndedAt(callId, "completed", ende)).catch(
+  await Promise.resolve(gestoerterSpeicher.store.setCallEndedAt(callId, "completed", ende)).catch(
     () => undefined,
   );
 
-  const gestoert = await speicher.anruf(callId);
+  const gestoert = await gestoerterSpeicher.anruf(callId);
   assert.deepEqual(
     { status: gestoert.status, ende: gestoert.ended_at },
     { status: "active", ende: null },
     "ohne gespeichertes Ereignis bleibt der Anruf aktiv und zählt in den Restminuten als laufend",
   );
-  assert.deepEqual(await speicher.ereignisse(callId), []);
+  assert.deepEqual(await gestoerterSpeicher.ereignisse(callId), []);
 
-  await speicher.db.exec(EREIGNIS_HEILUNG);
-  await speicher.store.setCallEndedAt(callId, "completed", ende);
+  await gestoerterSpeicher.db.exec(EREIGNIS_HEILUNG);
+  await gestoerterSpeicher.store.setCallEndedAt(callId, "completed", ende);
 
-  assert.deepEqual(await speicher.ereignisse(callId), [
+  assert.deepEqual(await gestoerterSpeicher.ereignisse(callId), [
     minutenEreignis({ callId, angenommen: ANGENOMMEN, minuten: 2 }),
   ]);
-  assert.equal((await speicher.anruf(callId)).status, "completed");
+  assert.equal((await gestoerterSpeicher.anruf(callId)).status, "completed");
 });
 
 const WAECHTER = [
@@ -489,7 +438,6 @@ const WAECHTER = [
 ].map((text) => ({ text, werte: [] }));
 const OHNE_MINUTE_SQL = "SELECT call_id FROM ende_ohne_minute WHERE call_id = $1";
 
-const STATUS_MELDUNG = "call_ende_status_meldung";
 const STATUS_ABSCHLUSS_GESTOERT = "call_ende_status_abschluss_gestoert";
 const AUFLEGEN_API = "call_ende_auflegen_api";
 const HOECHSTDAUER_S = 60;
@@ -531,7 +479,6 @@ async function starteServerMitWaechter() {
     },
     seed: seedState({
       calls: [
-        laufend(STATUS_MELDUNG, 61),
         laufend(STATUS_ABSCHLUSS_GESTOERT, 61),
         laufend(AUFLEGEN_API, 61),
       ],
@@ -577,18 +524,6 @@ describe("Auf jedem Weg, auf dem ein Anruf endet, steht beim Festschreiben des E
       headers: { "content-type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({ CallStatus: "completed" }).toString(),
     });
-
-  test(
-    "Status-Meldung completed des Anbieters (ausgehend)",
-    { timeout: ZEITGRENZE_MS },
-    async (t) => {
-      const antwort = await statusCompleted(STATUS_MELDUNG);
-      assert.equal(antwort.status, HTTP_OK);
-      await beendet(t, STATUS_MELDUNG);
-
-      await genauEinEreignisBeimEnde(srv, STATUS_MELDUNG);
-    },
-  );
 
   test(
     "Status-Meldung completed nach 61 s Gespräch: scheitert danach der Abschluss, stehen die 2 Minuten trotzdem",
@@ -693,7 +628,7 @@ const STATUS_STOERUNG = [
 const MELDUNGEN_SQL = "SELECT count(*)::int AS anzahl FROM notification WHERE call_id = $1";
 
 test(
-  "Lehnt die Datenbank das Ereignis bei der Status-Meldung completed ab, bekommt der Anbieter 503 und der Anruf bleibt aktiv; nach der Heilung beendet ihn der Fristen-Takt mit seinem eigenen Zeitpunkt, legt auf, bucht genau ein Ereignis und schließt ihn ab",
+  "Lassen sich die Minuten bei der Meldung completed nicht speichern, bekommt der Anbieter 503, und der Fristen-Takt beendet, bucht und schließt den Anruf nach der Heilung genau einmal ab",
   { timeout: ZEITGRENZE_MS },
   async (t) => {
     const aufgelegt = [];

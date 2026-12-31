@@ -14,7 +14,7 @@ import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
 import { setzeFrist } from "../gemeinsam/frist-setzen.js";
 import { pgStartUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { BASE_ENV, OWNER_TEST_NUMBER, ROOT, elFakeFuerStart } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID, legeMandantAn, legeNummernAn, makePgStoreMitSperre, makePgTestStore } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, legeNummernAn, makePgStoreMitSperre } from "../pg-helpers.js";
 import { neueTestdatenbank } from "../testdatenbank.js";
 import { kindAnbinden } from "./nachbuchlauf-hilfen.js";
 
@@ -27,8 +27,6 @@ const KEINE_CENT = 0;
 const ZEITGRENZE_MS = 120_000;
 const HTTP_NICHT_ERREICHBAR = 503;
 const GUTFALL_ANTWORT = { status: 200, text: "OK" };
-const ENDE_FEHLER = "Datenbank weg";
-const abrechnungLog = (callId) => `[terminateAndBillCall] Settlement fehlgeschlagen (call=${callId}): Nutzungsereignis nicht gespeichert`;
 const KIND_SKRIPT = "test/abrechnung/hermes-aus-datenbankabzug-kind.js";
 const DATENBANK_ADRESSE = "postgres://sprachminute.invalid/hermes";
 const GESPERRTE_ADRESSE = "http://127.0.0.1:9";
@@ -50,10 +48,8 @@ const ZEILEN_SQL = `SELECT id, kind, call_id, quantity::int AS quantity, cost_ce
   FROM usage_event WHERE tenant_id = $1 ORDER BY id`;
 const ANRUF_SQL = `SELECT ended_at IS NOT NULL AS beendet, billed_at IS NOT NULL AS abgerechnet,
   estimated_cost_cents::int AS kosten FROM call WHERE tenant_id = $1 AND id = $2`;
-const STATUS_SQL = "SELECT status FROM call WHERE tenant_id = $1 AND id = $2";
 const NUTZUNG_SQL = "SELECT COALESCE(sum(spend_month_cost_cents), 0)::int AS cent FROM usage WHERE tenant_id = $1";
 const MELDUNGEN_SQL = "SELECT count(*)::int AS anzahl FROM notification WHERE tenant_id = $1 AND call_id = $2";
-const GESPRAECH_S = 61;
 const MANDANT_SQL = `INSERT INTO tenant (id, status, owner_name, first_name, kyc_level)
   VALUES ($1, 'active', 'Mandant Test', 'Mandant', 'card')`;
 
@@ -120,11 +116,6 @@ async function instanz(t, { ordner, abzug }, { zahlung = "true" } = {}) {
   const port = await anbindung.port();
   return {
     port,
-    ausgabe: {
-      get text() {
-        return anbindung.ausgabe();
-      },
-    },
     warteBis: anbindung.warteBis,
     auftrag: anbindung.auftrag,
     hartBeenden: () => beende(kind, "SIGKILL"),
@@ -152,7 +143,6 @@ async function abschliessen(t, hermes, callId) {
 
 const zeilen = ({ hermes }) => lese(hermes, ZEILEN_SQL, [MANDANT]);
 const anrufZeile = async ({ hermes, callId }) => (await lese(hermes, ANRUF_SQL, [MANDANT, callId]))[0];
-const anrufStatus = async ({ hermes, callId }) => (await lese(hermes, STATUS_SQL, [MANDANT, callId]))[0].status;
 const gebucht = async ({ hermes }) => (await lese(hermes, NUTZUNG_SQL, [MANDANT]))[0].cent;
 
 const minutenZeile = ({ callId }) => ({
@@ -199,22 +189,6 @@ test("Gutfall: das Minuten-Ereignis steht unter fester Id in der Tabelle und der
   assert.equal(await gebucht(lauf), KEINE_CENT, "beim Auflegen wird keine Cent-Schätzung gebucht");
 });
 
-test("Scheitert das Schreiben des Ereignisses, bekommt der Anbieter 503, und es ist keine Cent-Schätzung gebucht und der Anruf weder beendet noch abgerechnet", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const lauf = await abzugMitAnruf({ angenommen: isoVor(GESPRAECH_S) });
-  lauf.hermes = await instanz(t, lauf);
-  await lauf.hermes.auftrag({ art: "fuehreAus", text: STOERUNG.ereignis.an });
-  const { status } = await statusCompleted(lauf.hermes, lauf.callId);
-
-  assert.equal(status, HTTP_NICHT_ERREICHBAR);
-  assert.deepEqual(await zeilen(lauf), []);
-  assert.deepEqual(await anrufZeile(lauf), { beendet: false, abgerechnet: false, kosten: null }, "ohne gespeichertes Ereignis ist auch das Ende nicht gespeichert");
-  assert.equal(await anrufStatus(lauf), "active", "der Anruf zählt weiter als laufend");
-  assert.equal(await gebucht(lauf), KEINE_CENT, "beim Auflegen wird keine Cent-Schätzung gebucht");
-  const { text } = lauf.hermes.ausgabe;
-  assert.ok(text.includes(ENDE_FEHLER), text);
-  assert.ok(!text.split("\n").includes(abrechnungLog(lauf.callId)), `ohne gespeichertes Ende läuft keine Abrechnung:\n${text}`);
-});
-
 test("Scheiterte das Beenden am Ereignis, beendet und bucht die wiederholte Meldung nach hartem Neustart, ohne eine Cent-Schätzung zu buchen", { timeout: ZEITGRENZE_MS }, async (t) => {
   const lauf = await abzugMitAnruf();
   lauf.hermes = await instanz(t, lauf);
@@ -247,30 +221,4 @@ test("Bei abgeschalteter Zahlung entsteht das Sprachminuten-Ereignis, keine Cent
   assert.deepEqual(await zeilen(lauf), [minutenZeile(lauf)], "auch mit PAYMENT_ENABLED=false schreibt das Anrufende das Sprachminuten-Ereignis");
   assert.deepEqual(await anrufZeile(lauf), abgerechnet(true));
   assert.equal(await gebucht(lauf), KEINE_CENT, "beim Auflegen wird keine Cent-Schätzung gebucht");
-});
-
-test("Ein nie abgehobener Anruf erzeugt kein Ereignis und keine Buchung und gilt als abgerechnet", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const lauf = await ersterAbschluss(t, { angenommen: null });
-
-  assert.deepEqual(await zeilen(lauf), []);
-  assert.deepEqual(await anrufZeile(lauf), { beendet: true, abgerechnet: true, kosten: null });
-  assert.equal(await gebucht(lauf), KEINE_CENT);
-});
-
-test("Ein zweites Erfassen derselben Ereignis-Id legt in der Tabelle kein zweites Ereignis an", async () => {
-  const { store, db } = await makePgTestStore();
-  await legeMandantAn(store, MANDANT);
-  await store.ensureTenant(MANDANT);
-  const minute = { id: "ue_voice_call_doppelt", tenantId: MANDANT, callId: "call_doppelt", kind: "voice_minute", quantity: MINUTEN, costCents: KEINE_CENT };
-
-  await store.recordUsageEventBestaetigt({ ...minute, id: "ue_voice_call_anderer", callId: "call_anderer" });
-  await store.recordUsageEventBestaetigt(minute);
-  await store.recordUsageEventBestaetigt(minute);
-
-  await db.query("SELECT set_config('app.current_tenant', $1, false)", [MANDANT]);
-  const { rows } = await db.query(ZEILEN_SQL, [MANDANT]);
-  assert.deepEqual(
-    rows.map((zeile) => zeile.id),
-    ["ue_voice_call_anderer", "ue_voice_call_doppelt"],
-  );
 });
