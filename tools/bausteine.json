@@ -72,8 +72,21 @@
       "nutzt": [],
       "fachlogik": [
         "^src/konfiguration/minuten-je-tarif\\.[jt]s$",
+        "^src/konfiguration/rohwerte-auth\\.[jt]s$",
+        "^src/konfiguration/rohwerte-billing\\.[jt]s$",
         "^src/konfiguration/rohwerte-llm\\.[jt]s$",
+        "^src/konfiguration/rohwerte-mail\\.[jt]s$",
+        "^src/konfiguration/rohwerte-metrics\\.[jt]s$",
+        "^src/konfiguration/rohwerte-privacy\\.[jt]s$",
+        "^src/konfiguration/rohwerte-provisioning\\.[jt]s$",
+        "^src/konfiguration/rohwerte-research\\.[jt]s$",
+        "^src/konfiguration/rohwerte-safety\\.[jt]s$",
+        "^src/konfiguration/rohwerte-server\\.[jt]s$",
         "^src/konfiguration/rohwerte-store\\.[jt]s$",
+        "^src/konfiguration/rohwerte-telephony\\.[jt]s$",
+        "^src/konfiguration/rohwerte-tenancy\\.[jt]s$",
+        "^src/konfiguration/rohwerte-voice\\.[jt]s$",
+        "^src/konfiguration/rohwerte-werkzeug\\.[jt]s$",
         "^src/konfiguration/umgebung\\.[jt]s$"
       ]
     },
@@ -229,7 +242,8 @@
       "testordner": ["anmeldung", "website-onboarding"],
       "fachlogik": [
         "^src/kundenkonto/(abo-auftrag-eingaben|kauf-entscheidung|self-service|onboard-guard|portal-paths|nummer-kuerzen)\\.[jt]s$",
-        "^src/kundenkonto/geo/resolve\\.[jt]s$"
+        "^src/kundenkonto/geo/resolve\\.[jt]s$",
+        "^src/routes/_validation\\.ts$"
       ]
     },
     {

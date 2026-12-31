@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import pg from "pg";
 import { makePgStore, BOOTSTRAP_TENANT_ID, makePgTestStore, legeMandantAn, warteBis } from "../pg-helpers.js";
 import { aufgabenAmAnruf } from "../gemeinsam/aufgaben-am-anruf.js";
-import { stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
+import { stoereDatenbank, sucheUeberAlleKunden } from "../gemeinsam/datenbank-stoerung.js";
 import { echteDatenbank } from "../gemeinsam/postgres-datenbank.js";
 import { sperrAenderungen } from "../gemeinsam/sperr-aenderungen.js";
 
@@ -165,4 +165,12 @@ test("Ohne Angabe der Art wird der Aktionspunkt als todo geschrieben", async () 
   const { a, db, callId } = await zweiInstanzen();
   await a.addActionItem(callId, "Ohne Art");
   assert.deepEqual((await zeilen(db, callId)).map((z) => z.type), ["todo"]);
+});
+
+test("Ist der Anruf nicht lesbar, bekommt der Aufrufer den Fehler, und es entsteht kein Aktionspunkt", async (t) => {
+  const { b, db, callId } = await zweiInstanzen();
+  const stoerung = await stoereDatenbank(t, (text, werte) => db.query(text, werte), sucheUeberAlleKunden("call"));
+  await assert.rejects(() => b.addActionItem(callId, "Verloren", "todo"), { message: stoerung.meldung });
+  await stoerung.beheben();
+  assert.deepEqual(await zeilen(db, callId), []);
 });

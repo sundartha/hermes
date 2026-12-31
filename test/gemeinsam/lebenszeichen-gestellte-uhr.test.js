@@ -6,6 +6,7 @@ import { warteBis } from "../pg-helpers.js";
 import { neueTestdatenbank } from "../testdatenbank.js";
 import { starteWeiche } from "./einfrierbare-leitung.js";
 import { pgSpeicherKonfiguration } from "./pg-start-umgebung.js";
+import { ohneZuWarten } from "./speicher-mit-haltestellen.js";
 
 const ZEITGRENZE_MS = 120_000;
 const TAKT_MS = 20;
@@ -20,6 +21,8 @@ const DATENBANKFRIST_MS = 1000;
 const KURZE_MELDEFRIST_MS = 50;
 const GESUNDE_TAKTE = 5;
 const TAKTE_WAEHREND_DIE_DATENBANK_HAENGT = 4;
+const LANGE_MELDEFRIST_MS = 60_000;
+const ERFUNDENER_TOKEN = "erfundenes-lebenszeichen-token";
 const HTTP_OK = 200;
 const HTTP_FEHLER = 500;
 
@@ -187,6 +190,56 @@ test("Lebenszeichen: antwortet das Ziel nie, bricht die Meldung nach ihrer Frist
   assert.match(warnungen.zeilen[0], /TimeoutError/);
   assertOhneAdresse(warnungen.zeilen);
 });
+
+test("Lebenszeichen: lehnt das Ziel die Verbindung ab, kommt im nächsten Takt wieder eine Meldung, und keine Warnung nennt die Adresse", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const warnungen = warnungenAufzeichnen(t);
+  const uhr = gestellteUhr();
+  const abgelehnt = async () => {
+    throw new TypeError(`fetch failed: ${ADRESSE}`, { cause: Object.assign(new Error(`connect ${ADRESSE}`), { code: "ECONNREFUSED" }) });
+  };
+  const meldungen = await starteMitUhr(t, uhr, { antworte: abgelehnt });
+  for (const takt of [1, 2]) {
+    uhr.stelle(TAKT_MS);
+    await uhr.takt(TAKT_MS)();
+    await warnungen.bis(takt);
+  }
+  assert.deepEqual(meldungen, [ADRESSE, ADRESSE]);
+  assertOhneAdresse(warnungen.zeilen);
+});
+
+test("Lebenszeichen: antwortet das Ziel nie, hält die offene Meldung die nächsten Takte nicht auf", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const uhr = gestellteUhr();
+  const signale = [];
+  const merktSignal = (adresse, optionen) => {
+    signale.push(optionen.signal);
+    return antwortetNie(adresse, optionen);
+  };
+  const meldungen = await starteMitUhr(t, uhr, { fristMs: LANGE_MELDEFRIST_MS, antworte: merktSignal });
+  for (const takt of [1, 2, 3]) {
+    uhr.stelle(TAKT_MS);
+    await ohneZuWarten(uhr.takt(TAKT_MS)(), `Takt ${takt} wartet auf eine offene Meldung`);
+  }
+  assert.equal(meldungen.length, 3);
+  assert.deepEqual(signale.map((signal) => signal.aborted), [false, false, false], "alle drei Meldungen sind noch offen");
+});
+
+for (const { beschreibung, adresse } of [
+  { beschreibung: "in Anführungszeichen", adresse: `"https://herzschlag.example.test/${ERFUNDENER_TOKEN}"` },
+  { beschreibung: "ohne Schema und mit Leerzeichen", adresse: ` herzschlag.example.test/${ERFUNDENER_TOKEN} ` },
+]) {
+  test(`Lebenszeichen: eine Adresse ${beschreibung} wirft Hermes nicht um, und weder Host noch Token stehen in der Warnung`, { timeout: ZEITGRENZE_MS }, async (t) => {
+    const echterAbruf = globalThis.fetch;
+    const warnungen = warnungenAufzeichnen(t);
+    const uhr = gestellteUhr();
+    await starteMitUhr(t, uhr, { adresse, antworte: echterAbruf });
+    uhr.stelle(TAKT_MS);
+    await uhr.takt(TAKT_MS)();
+    await warnungen.bis(1);
+    for (const teil of ["herzschlag.example.test", ERFUNDENER_TOKEN]) {
+      assert.equal(warnungen.zeilen.join("\n").includes(teil), false, `die Warnung nennt ${teil}`);
+    }
+  });
+}
 
 test("Lebenszeichen: ein Sprung der Uhr über der Grenze verhindert die Meldung, im nächsten Takt kommt sie wieder", async (t) => {
   const uhr = gestellteUhr();

@@ -110,13 +110,14 @@ async function hermesStarten(t, pg, { nummern, kaufweg }) {
   app.use(express.json({ verify: (req, _res, buf) => Object.assign(req, { rawBody: buf }) }));
   const plaene = [];
   const kaeufe = [];
+  const pruefprotokoll = [];
   const mitWarteschlange = await stripeKundenWarteschlangeFuer(wireWebLogin);
   const { zeitplaeneAnmelden, arbeiteStripeKundenAb } = await mitWarteschlange({
     sendeAlarm: () => {},
     app,
     config,
     store: pg.store,
-    audit: () => {},
+    audit: (ereignis, _req, detail) => pruefprotokoll.push([ereignis, detail]),
     provision: async (tenant) => {
       kaeufe.push(tenant);
       if (kaufweg) return kaufweg.triggerTenantProvisioning(tenant);
@@ -133,7 +134,7 @@ async function hermesStarten(t, pg, { nummern, kaufweg }) {
     const laufend = app.listen(0, LOKAL, () => fertig(laufend));
   });
   t.after(() => new Promise((zu) => server.close(zu)));
-  return { plaene, kaeufe, zeitplaeneAnmelden, arbeiteStripeKundenAb, basis: `http://${LOKAL}:${server.address().port}` };
+  return { plaene, kaeufe, pruefprotokoll, zeitplaeneAnmelden, arbeiteStripeKundenAb, basis: `http://${LOKAL}:${server.address().port}` };
 }
 
 async function signiertSenden(basis, meldung) {
@@ -450,7 +451,7 @@ test("Stundenabgleich-13: ist das bekannte Abo eines Bestandskunden bei Stripe b
   const [endet, bleibt] = kunden.map(nummerFuer);
   const nummern = { freigabe: nummernFreigabe, abgleich: runNummernAbgleich };
   await mitHermes(t, { mandanten: [], nummern, vorbereiten: bestandAnlegen([...kunden, UMZUSTELLEN], [endet, bleibt]) }, async (umgebung) => {
-    const { store, db, stripe } = umgebung;
+    const { store, db, stripe, hermes } = umgebung;
     const vorher = await kundenstand(db, GEKUENDIGT_OHNE_KENNUNG);
     const lauf = await abgleichLaufen(umgebung);
     for (const { kunde } of kunden) stripe.abos[kunde] = [stripeAbo({ id: GEKUENDIGT.abo, status: "canceled" })];
@@ -460,6 +461,11 @@ test("Stundenabgleich-13: ist das bekannte Abo eines Bestandskunden bei Stripe b
     await wirdUmgestellt(db);
     const { status, abo_zustand: zustand } = await kundenstand(db, GEKUENDIGT);
     assert.deepEqual({ status, zustand }, { status: "suspended", zustand: "beendet" }, "das beendete Abo beendet den Vertrag und sperrt das Konto");
+    assert.deepEqual(
+      hermes.pruefprotokoll.filter(([ereignis]) => ereignis === "stripe_abgleich_beendet"),
+      [["stripe_abgleich_beendet", `tenant=${GEKUENDIGT.tenant}`]],
+      "das Pruefprotokoll nennt nur den Kunden mit dem beendeten Vertrag",
+    );
     assert.deepEqual(stripe.telnyxFreigaben, [endet.providerNumberId], "bei Telnyx wird nur die Nummer des beendeten Vertrags freigegeben");
     assert.deepEqual(await kundenstand(db, GEKUENDIGT_OHNE_KENNUNG), vorher, "ohne bekannte Abo-Kennung bleiben Status und Zustand");
     assert.deepEqual(await nummernVon(db, GEKUENDIGT_OHNE_KENNUNG), [{ id: bleibt.id, e164: bleibt.e164, status: "active" }], "ohne bekannte Abo-Kennung bleibt die Nummer");

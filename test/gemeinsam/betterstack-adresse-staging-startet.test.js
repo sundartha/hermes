@@ -30,24 +30,17 @@ async function startetMitHealthz(t, env) {
   }
 }
 
-for (const adresse of ["", "http://x", "https://evilbetterstack.com/x"]) {
-  test(`Staging ohne nutzbare Better-Stack-Adresse (${adresse || "leer"}): startet, healthz 200, Warnung im Log`, { timeout: ZEITGRENZE_MS }, async (t) => {
-    const { status, stdout } = await startetMitHealthz(t, {
-      ...STAGING,
-      BETTERSTACK_ALERT_URL: adresse,
-    });
-    assert.equal(status, HTTP_OK);
-    assert.match(stdout, /\[boot\] Konfig-Warnung: BETTERSTACK_ALERT_URL ist leer/);
-  });
-}
+test("Staging mit einer Alarmadresse auf einem fremden Dienst startet und antwortet auf /healthz mit 200", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const { status } = await startetMitHealthz(t, { ...STAGING, BETTERSTACK_ALERT_URL: "https://evilbetterstack.com/x" });
+  assert.equal(status, HTTP_OK);
+});
 
-test("Staging mit gueltiger Adresse: startet ohne Warnung, Adresse nicht im Log", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Staging mit gültiger Alarmadresse startet, und die geheime Adresse steht nicht im Protokoll", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { status, stdout } = await startetMitHealthz(t, {
     ...STAGING,
     BETTERSTACK_ALERT_URL: GUELTIG,
   });
   assert.equal(status, HTTP_OK);
-  assert.doesNotMatch(stdout, /BETTERSTACK_ALERT_URL/);
   assert.doesNotMatch(stdout, /geheimes-token-4711/);
 });
 

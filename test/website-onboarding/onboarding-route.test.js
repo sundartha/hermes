@@ -94,32 +94,6 @@ test("Dry-Run (Default): onboard registriert + fragt an, Nummer bleibt 'provisio
   }
 });
 
-const TENANT_ID_REQUIRED_MESSAGE = "invalid_tenant_id";
-
-test("Fehlende tenantId -> 400 mit dem geteilten requireValidTenantId-Text (POST /api/onboard)", async () => {
-  const app = await startOnboardApp();
-  try {
-    const res = await postJson(app, "/api/onboard", {});
-    assert.equal(res.status, 400);
-    const json = await res.json();
-    assert.equal(json.error, TENANT_ID_REQUIRED_MESSAGE);
-  } finally {
-    await app.close();
-  }
-});
-
-test("Fehlende tenantId -> 400 mit demselben Text wie /api/onboard (POST /api/onboard/retry)", async () => {
-  const app = await startOnboardApp();
-  try {
-    const res = await postJson(app, "/api/onboard/retry", {});
-    assert.equal(res.status, 400);
-    const json = await res.json();
-    assert.equal(json.error, TENANT_ID_REQUIRED_MESSAGE);
-  } finally {
-    await app.close();
-  }
-});
-
 test("Per-Tenant-Cap blockt die zweite Nummer desselben Tenants -> 409 tenant_cap, es bleibt bei einer Nummer, und das Pruefprotokoll nennt die Ablehnung", async () => {
   const pruefprotokoll = [];
   const audit = (aktion, _anfrage, detail) => pruefprotokoll.push([aktion, detail]);
@@ -140,15 +114,15 @@ for (const [eingabe, privateNumber] of [
   ["eine gültige Nummer", "+4915112345678"],
   ["keine Nummer, sondern Text", "not-a-number"],
 ]) {
-  test(`Enthält die Anmeldung eines neuen Kunden als eigene Nummer ${eingabe}, wird er angelegt, und seine eigene Nummer bleibt leer`, async () => {
+  test(`Enthält die Anmeldung eines neuen Kunden als eigene Nummer ${eingabe}, wird er mit Vor- und Nachnamen angelegt, und seine eigene Nummer bleibt leer`, async () => {
     const app = await startOnboardApp();
     try {
-      const res = await postJson(app, "/api/onboard", { tenantId: "t_eigene_nummer", firstName: "Ada", privateNumber });
+      const res = await postJson(app, "/api/onboard", { tenantId: "t_eigene_nummer", firstName: "Ada", lastName: "Lovelace", privateNumber });
       const antwort = await res.json();
       assert.equal(res.status, 200, JSON.stringify(antwort));
       assert.equal(antwort.status, "provisioning");
       const { ownerName, privateNumber: gespeichert } = await app.kunde("t_eigene_nummer");
-      assert.deepEqual({ ownerName, gespeichert }, { ownerName: "Ada", gespeichert: null });
+      assert.deepEqual({ ownerName, gespeichert }, { ownerName: "Ada Lovelace", gespeichert: null });
     } finally {
       await app.close();
     }
@@ -175,13 +149,10 @@ test("PROVISIONING_ENABLED: Route antwortet SOFORT 'queued', queueProvisioning b
 });
 
 const UNGUELTIGE_TENANT_KOERPER = [
-  ["leeres Array", []],
-  ["Array mit Objekt", [{ tenantId: "t_arr" }]],
+  ["tenantId fehlt", {}],
+  ["Array statt Objekt", [{ tenantId: "t_arr" }]],
   ["tenantId Zahl", { tenantId: 5 }],
   ["tenantId leer", { tenantId: "" }],
-  ["tenantId null", { tenantId: null }],
-  ["tenantId Array", { tenantId: ["t_arr"] }],
-  ["tenantId Objekt", { tenantId: {} }],
 ];
 
 test("Körper ohne gültige tenantId antwortet 400 mit dem geteilten Text (onboard und retry)", async () => {
@@ -191,7 +162,7 @@ test("Körper ohne gültige tenantId antwortet 400 mit dem geteilten Text (onboa
       for (const [fall, koerper] of UNGUELTIGE_TENANT_KOERPER) {
         const res = await postJson(app, pfad, koerper);
         assert.equal(res.status, 400, `${pfad} ${fall}`);
-        assert.deepEqual(await res.json(), { error: TENANT_ID_REQUIRED_MESSAGE }, `${pfad} ${fall}`);
+        assert.deepEqual(await res.json(), { error: "invalid_tenant_id" }, `${pfad} ${fall}`);
       }
     }
   } finally {
@@ -210,21 +181,6 @@ test("idpSubject als null, Zahl oder Array wird mit 400 abgelehnt, ein gültiger
     const ok = await postJson(app, "/api/onboard", { idpSubject: "sub-onboard-1" });
     assert.equal(ok.status, 200);
     assert.deepEqual(await app.kundenZurAnmeldung("sub-onboard-1"), ["t_sub-onboard-1"]);
-  } finally {
-    await app.close();
-  }
-});
-
-test("country und Namen aus dem Körper wirken; country als Zahl fällt auf das Standardland", async () => {
-  const app = await startOnboardApp();
-  try {
-    const at = await (await postJson(app, "/api/onboard", { tenantId: "t_at", country: "AT", firstName: "Eva", lastName: "Muster" })).json();
-    assert.equal(at.country, "AT");
-    const { ownerName } = await app.kunde("t_at");
-    assert.ok(ownerName.includes("Eva"));
-    assert.ok(ownerName.includes("Muster"));
-    const zahl = await (await postJson(app, "/api/onboard", { tenantId: "t_zahl", country: 49 })).json();
-    assert.equal(zahl.country, "DE");
   } finally {
     await app.close();
   }

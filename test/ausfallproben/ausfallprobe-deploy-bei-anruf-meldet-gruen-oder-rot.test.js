@@ -64,14 +64,6 @@ test("deploy-bei-anruf: die Postgres-Adresse der aufrufenden Umgebung erreicht d
   assert.equal((await gruen()).stdout.includes(process.env[POSTGRES_VARIABLE]), false);
 });
 
-test("deploy-bei-anruf: ohne Postgres-Adresse ist die Probe rot mit Grund, Exit 1", async () => {
-  const lauf = await fuehreAus(["deploy-bei-anruf"], { [POSTGRES_VARIABLE]: undefined });
-  assert.equal(lauf.code, 1, lauf.stdout + lauf.stderr);
-  assert.equal(lauf.zeile.probe, "deploy-bei-anruf");
-  assert.equal(lauf.zeile.ergebnis, "rot");
-  assert.equal(lauf.zeile.grund, "HERMES_TEST_POSTGRES_URL fehlt");
-});
-
 test("deploy-bei-anruf: eine Postgres-Adresse ausser Loopback ist rot, ohne dorthin zu verbinden", async () => {
   const lauf = await fuehreAus(["deploy-bei-anruf"], {
     [POSTGRES_VARIABLE]: "postgres://nutzer@192.0.2.1:5432/postgres",

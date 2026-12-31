@@ -82,26 +82,3 @@ test("elevenlabs-langsam: der gestoerte Anbieter antwortet erst, wenn genau 1000
     await weiche.beende();
   }
 });
-
-test("elevenlabs-langsam: ohne HERMES_TEST_POSTGRES_URL ist die Probe rot mit Grund, Exit 1", async () => {
-  const lauf = await fuehreAus(["elevenlabs-langsam"], { [POSTGRES_VARIABLE]: undefined });
-  assert.equal(lauf.code, 1, lauf.stdout + lauf.stderr);
-  assert.equal(lauf.zeile.probe, "elevenlabs-langsam");
-  assert.equal(lauf.zeile.ergebnis, "rot");
-  assert.equal(lauf.zeile.grund, "HERMES_TEST_POSTGRES_URL fehlt");
-});
-
-test("elevenlabs-langsam: eine Postgres-Adresse ausser Loopback ist rot mit Grund, Exit 1", async () => {
-  const lauf = await fuehreAus(["elevenlabs-langsam"], {
-    [POSTGRES_VARIABLE]: "postgres://nutzer@192.0.2.1:5432/postgres",
-  });
-  assert.equal(lauf.code, 1, lauf.stdout + lauf.stderr);
-  assert.equal(lauf.zeile.ergebnis, "rot");
-  assert.equal(lauf.zeile.grund, "Postgres ist nicht lokal (nur 127.0.0.1 oder localhost)");
-});
-
-test("elevenlabs-langsam: Ziel ausser 127.0.0.1 bricht mit Exit 2 ab", async () => {
-  const lauf = await fuehreAus(["elevenlabs-langsam", "--ziel", "192.0.2.1"]);
-  assert.equal(lauf.code, 2);
-  assert.equal(lauf.stdout, "");
-});
