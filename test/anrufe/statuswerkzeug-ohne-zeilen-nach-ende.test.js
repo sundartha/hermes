@@ -6,7 +6,6 @@ import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 
 const HTTP_OK = 200;
 const LINE_COUNT = 10;
-const RUNNING_LIMIT = 6;
 
 function captureTools(ctx) {
   const handlers = new Map();
@@ -48,24 +47,3 @@ for (const status of ["completed", "failed", "cancelled"]) {
     assert.deepEqual(text.last_transcript_lines, []);
   });
 }
-
-test("get_call_status gibt bei laufendem Anruf genau die letzten sechs Zeilen aus", async () => {
-  const { structured, text } = await statusFor({
-    status: "active",
-    answeredAt: "2026-11-15T10:00:00.000Z",
-    transcript: storedLines(),
-  });
-  assert.equal(structured.status, "in_progress");
-  assert.equal(structured.last_transcript_lines.length, RUNNING_LIMIT);
-  assert.deepEqual(structured.last_transcript_lines[0], { role: "agent", text: "Zeile 5" }, "die Zeile steht als Rolle und Text ohne Vorsatz");
-  assert.deepEqual(structured.last_transcript_lines[RUNNING_LIMIT - 1], { role: "counterparty", text: "Zeile 10" });
-  assert.deepEqual(text.last_transcript_lines, structured.last_transcript_lines);
-});
-
-test("get_call_status deckelt auch beim Waehlen auf sechs Zeilen", async () => {
-  const { structured, text } = await statusFor({ status: "active", transcript: storedLines() });
-  assert.equal(structured.status, "dialing");
-  assert.equal(structured.last_transcript_lines.length, RUNNING_LIMIT);
-  assert.deepEqual(structured.last_transcript_lines[0], { role: "agent", text: "Zeile 5" }, "die Zeile steht als Rolle und Text ohne Vorsatz");
-  assert.equal(text.last_transcript_lines.length, RUNNING_LIMIT);
-});

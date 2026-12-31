@@ -31,3 +31,7 @@ test("AL-P10b-G9: Liefert die Suche keine Liste, gibt es keine Fakten", () => {
   assert.deepEqual(lookupFactsFrom(7), []);
   assert.deepEqual(lookupFactsFrom({ facts: [] }), []);
 });
+
+test("AL-P10b-G10: Ein Fakt ohne Leerzeichen wird bei 200 Zeichen gekappt", () => {
+  assert.deepEqual(lookupFactsFrom(["z".repeat(500)]), ["z".repeat(200)]);
+});

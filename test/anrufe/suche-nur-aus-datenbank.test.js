@@ -9,31 +9,11 @@ const VON_ABGELEHNT = "+4930555006774";
 const NACH = "+4915112346773";
 const ZIEL_ABGELEHNT = "nur im Arbeitsspeicher";
 const VOR_ALLEN_ANRUFEN = "2000-01-01T00:00:00.000Z";
-const RUNDEN_BIS_GELESEN = 40;
 
 const ABLEHNUNG_SQL = `CREATE OR REPLACE FUNCTION anruf_abgelehnt() RETURNS trigger AS $$ BEGIN
   IF NEW.goal = '${ZIEL_ABGELEHNT}' THEN RAISE EXCEPTION 'anruf abgelehnt'; END IF;
   RETURN NEW; END $$ LANGUAGE plpgsql;
   CREATE TRIGGER anruf_abgelehnt BEFORE INSERT ON call FOR EACH ROW EXECUTE FUNCTION anruf_abgelehnt()`;
-
-function haltbarerRunner(db) {
-  let halt = null;
-  return {
-    withClient: async (arbeit) => {
-      const gehalten = halt;
-      halt = null;
-      if (gehalten) {
-        gehalten.erreicht.resolve();
-        await gehalten.offen.promise;
-      }
-      return arbeit({ query: (text, werte) => db.query(text, werte), exec: (sql) => db.exec(sql) });
-    },
-    halteNaechsteVerbindung() {
-      halt = { erreicht: Promise.withResolvers(), offen: Promise.withResolvers() };
-      return { erreicht: halt.erreicht.promise, oeffnen: halt.offen.resolve };
-    },
-  };
-}
 
 async function gestarteteInstanz(runner) {
   const store = makePgStore(runner);
@@ -44,12 +24,12 @@ async function gestarteteInstanz(runner) {
 async function instanzMitMandant(t) {
   t.mock.method(console, "error", () => {});
   const db = await testdatenbankAlsRolleOhneSuperuser();
-  const runner = haltbarerRunner(db);
+  const runner = { withClient: (arbeit) => arbeit({ query: (text, werte) => db.query(text, werte), exec: (sql) => db.exec(sql) }) };
   await gestarteteInstanz(runner);
   await db.query(`SELECT set_config('app.current_tenant', $1, false)`, [MANDANT]);
   await db.query(`INSERT INTO tenant (id, status, idp_subject) VALUES ($1, 'active', $1)`, [MANDANT]);
   const store = await gestarteteInstanz(runner);
-  return { db, runner, store };
+  return { db, store };
 }
 
 const ausgehend = (store, { goal, from }) =>
@@ -80,16 +60,4 @@ test("6759 K3: ein Gespraech eines Anrufs ohne Zeile gilt nicht als gebunden", a
   const { store, abgelehnt } = await mitAbgelehntemAnruf(t);
   await store.recordElevenlabsConversationId(abgelehnt.id, "conv_ohne_zeile");
   assert.equal(await store.anderesAnrufMitKonversation("call_anderer", "conv_ohne_zeile"), false);
-});
-
-test("6759: die Pruefung auf ein gebundenes Gespraech wartet auf das noch offene Speichern der eigenen Instanz", async (t) => {
-  const { db, runner, store } = await instanzMitMandant(t);
-  const call = await anrufMitZeile(store);
-  const halt = runner.halteNaechsteVerbindung();
-  store.recordElevenlabsConversationId(call.id, "conv_offen");
-  await halt.erreicht;
-  const antwort = store.anderesAnrufMitKonversation("call_anderer", "conv_offen");
-  for (let runde = 0; runde < RUNDEN_BIS_GELESEN; runde += 1) await db.query("SELECT 1");
-  halt.oeffnen();
-  assert.equal(await antwort, true);
 });

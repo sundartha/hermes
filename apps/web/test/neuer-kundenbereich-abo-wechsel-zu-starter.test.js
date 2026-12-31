@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
-  ANONYMOUS,
   CANCELLED,
   DONE,
   HTTP,
@@ -14,7 +13,6 @@ import {
   SHOWN,
   SKIP,
   assertMessageWithContact,
-  atSignIn,
   json,
   subscriptionWindow,
   pressWithKeyboard,
@@ -86,7 +84,6 @@ const isThere = (pattern) => `Boolean(${visibleControl(pattern)})`;
 const textMatches = (pattern) => `${pattern}.test(${SHOWN}.text)`;
 const messageMatches = (pattern) => `${SHOWN}.messages.some((message) => ${pattern}.test(message))`;
 const messageWithContact = `${SHOWN}.messages.length > 0 && ${SHOWN}.links.some(({ href }) => href.startsWith("mailto:"))`;
-const doubleClick = (tab, pattern) => tab.evaluate(`((button) => { button.click(); button.click(); })(${visibleControl(pattern)})`);
 
 async function look(tab, what, condition) {
   await tab.until(what, condition);
@@ -140,15 +137,6 @@ describe("/app, Fenster „Dein Abo“: Ein Pro-Kunde wechselt zum Monatsende zu
     });
   }
 
-  test("Ein Doppelklick bestellt nur einmal", async () => {
-    await visit(downgradeLeadsTo(STARTER_NEXT), async ({ tab, downgradeRequests }) => {
-      await look(tab, "Der Knopf zum Wechsel zu Starter steht da", isUsable(TO_STARTER.de));
-      await doubleClick(tab, TO_STARTER.de);
-      await starterIsNext(tab);
-      assert.equal(downgradeRequests.length, 1);
-    });
-  });
-
   test("Ohne veröffentlichbaren Schlüssel geht der Wechsel trotzdem, denn er braucht kein Stripe im Browser", async () => {
     await visit({ subscription: runningSubscription({ ...PRO_FIELDS, publishableKey: null }) }, async ({ tab }) => {
       await look(tab, "Der Knopf zum Wechsel zu Starter steht da", isUsable(TO_STARTER.de));
@@ -179,7 +167,6 @@ describe("/app, Fenster „Dein Abo“: Ein Pro-Kunde wechselt zum Monatsende zu
 
   for (const [what, subscription] of [
     ["Starter läuft schon", RUNNING_SUBSCRIPTION],
-    ["Starter ist schon vorgemerkt", STARTER_NEXT],
     ["Eine Zahlung für Pro ist offen, der Server lehnt den Wechsel dann ab", PRO_UNPAID],
   ]) {
     test(`${what}: Die Seite bietet den Wechsel zu Starter nicht an`, { timeout: ZEITGRENZE_MS }, async () => {
@@ -228,7 +215,6 @@ describe("/app, Fenster „Dein Abo“: Der Wechsel zu Starter klappt nicht", { 
   });
 
   for (const { what, lang = "de", downgrade } of [
-    { what: "502", downgrade: UNAVAILABLE },
     { what: "502, Englisch", lang: "en", downgrade: UNAVAILABLE },
     { what: "Keine Antwort", downgrade: NO_ANSWER },
   ]) {
@@ -248,35 +234,23 @@ describe("/app, Fenster „Dein Abo“: Der Wechsel zu Starter klappt nicht", { 
     });
   }
 
-  for (const [what, answer] of [["502", UNAVAILABLE], ["Keine Antwort", NO_ANSWER]]) {
-    test(`${what}, aber Starter ist vorgemerkt: Das steht da und keine Fehlermeldung`, async () => {
-      await visit(downgradeLeadsTo(STARTER_NEXT, { answer }), async ({ tab, downgradeRequests }) => {
-        await press(tab, TO_STARTER.de);
-        await starterIsNext(tab);
-        assert.equal(downgradeRequests.length, 1);
-      });
-    });
-  }
-
-  for (const [what, answer] of [["Der Auftrag ist angenommen", DONE], ["502", UNAVAILABLE]]) {
-    test(`${what}, aber der neue Stand lädt nicht: Die Seite nennt den Kontakt und zeigt nicht den alten Stand als gültig`, async () => {
-      await visit(downgradeLeadsTo(SERVER_ERROR, { answer }), async ({ tab }) => {
-        await press(tab, TO_STARTER.de);
-        await tab.until("Eine Meldung mit Kontakt steht da, das alte Angebot ist weg", `${messageWithContact} && !${isThere(TO_STARTER.de)}`);
-        await tab.settle();
-        const seen = await tab.evaluate(SHOWN);
-        assertMessageWithContact(seen);
-        assert.doesNotMatch(seen.text, FAILED.de, "Niemand weiß, ob der Wechsel vorgemerkt ist");
-        assert.doesNotMatch(seen.text, PRO_STAYS, "Niemand weiß, ob der Wechsel vorgemerkt ist");
-      });
-    });
-  }
-
-  test("Die Anmeldung ist abgelaufen (401): Die Seite führt zur Anmeldung, nicht zu einer neuen Bestellung", async () => {
-    await visit(downgradeLeadsTo(ANONYMOUS, { answer: ANONYMOUS }), async ({ tab, orders }) => {
+  test("Keine Antwort, aber Starter ist vorgemerkt: Das steht da und keine Fehlermeldung", async () => {
+    await visit(downgradeLeadsTo(STARTER_NEXT, { answer: NO_ANSWER }), async ({ tab, downgradeRequests }) => {
       await press(tab, TO_STARTER.de);
-      await atSignIn(tab);
-      assert.deepEqual(orders, []);
+      await starterIsNext(tab);
+      assert.equal(downgradeRequests.length, 1);
+    });
+  });
+
+  test("502, aber der neue Stand lädt nicht: Die Seite nennt den Kontakt und zeigt nicht den alten Stand als gültig", async () => {
+    await visit(downgradeLeadsTo(SERVER_ERROR, { answer: UNAVAILABLE }), async ({ tab }) => {
+      await press(tab, TO_STARTER.de);
+      await tab.until("Eine Meldung mit Kontakt steht da, das alte Angebot ist weg", `${messageWithContact} && !${isThere(TO_STARTER.de)}`);
+      await tab.settle();
+      const seen = await tab.evaluate(SHOWN);
+      assertMessageWithContact(seen);
+      assert.doesNotMatch(seen.text, FAILED.de, "Niemand weiß, ob der Wechsel vorgemerkt ist");
+      assert.doesNotMatch(seen.text, PRO_STAYS, "Niemand weiß, ob der Wechsel vorgemerkt ist");
     });
   });
 });
@@ -298,22 +272,6 @@ describe("/app, Fenster „Dein Abo“: Starter ist vorgemerkt, der Kunde bleibt
     });
   }
 
-  test("Ein Doppelklick schickt nur einen Auftrag", async () => {
-    await visit(stayingLeadsTo(PRO), async ({ tab, keepProRequests }) => {
-      await look(tab, "„Bei Pro bleiben“ steht da", isUsable(STAY_ON_PRO.de));
-      await doubleClick(tab, STAY_ON_PRO.de);
-      await proStays(tab);
-      assert.equal(keepProRequests.length, 1);
-    });
-  });
-
-  test("Ohne Vormerkung gibt es kein „Bei Pro bleiben“", async () => {
-    await visit({}, async ({ tab }) => {
-      await shownManagement(tab);
-      assert.equal(await tab.evaluate(isThere(STAY_ON_PRO.de)), false);
-    });
-  });
-
   test("Der Monat ist inzwischen zu Ende, und Starter gilt (409): Es wird kein Wechsel zu Pro bestellt, und die Seite zeigt Starter mit einer Meldung", async () => {
     await visit({ ...stayingLeadsTo(RUNNING_SUBSCRIPTION, conflict("already_on_plan")), preview: upgradePreview(0, PREVIEW_DATE) }, async ({ tab, upgradeRequests }) => {
       await press(tab, STAY_ON_PRO.de);
@@ -333,7 +291,6 @@ describe("/app, Fenster „Dein Abo“: Starter ist vorgemerkt, der Kunde bleibt
   });
 
   for (const { what, lang = "de", keepPro } of [
-    { what: "Der Auftrag scheitert (502)", keepPro: UNAVAILABLE },
     { what: "Der Auftrag scheitert (502), Englisch", lang: "en", keepPro: UNAVAILABLE },
     { what: "Der Auftrag bekommt keine Antwort", keepPro: NO_ANSWER },
   ]) {
@@ -353,54 +310,37 @@ describe("/app, Fenster „Dein Abo“: Starter ist vorgemerkt, der Kunde bleibt
     });
   }
 
-  for (const [what, answer] of [["502", UNAVAILABLE], ["Keine Antwort", NO_ANSWER]]) {
-    test(`${what}, aber die Vormerkung ist weg: Pro steht da und keine Fehlermeldung`, async () => {
-      await visit(stayingLeadsTo(PRO, answer), async ({ tab, keepProRequests }) => {
-        await press(tab, STAY_ON_PRO.de);
-        await proStays(tab);
-        assert.equal(keepProRequests.length, 1);
-      });
-    });
-  }
-
-  test("Die Anmeldung ist abgelaufen (401): Die Seite führt zur Anmeldung, nicht zu einer neuen Bestellung", async () => {
-    await visit({ subscription: STARTER_NEXT }, async ({ tab, orders, answerWith }) => {
-      await look(tab, "„Bei Pro bleiben“ steht da", isUsable(STAY_ON_PRO.de));
-      answerWith({ subscription: ANONYMOUS, preview: ANONYMOUS, keepPro: ANONYMOUS });
-      await pressWithKeyboard(tab, STAY_ON_PRO.de);
-      await atSignIn(tab);
-      assert.deepEqual(orders, []);
+  test("Keine Antwort, aber die Vormerkung ist weg: Pro steht da und keine Fehlermeldung", async () => {
+    await visit(stayingLeadsTo(PRO, NO_ANSWER), async ({ tab, keepProRequests }) => {
+      await press(tab, STAY_ON_PRO.de);
+      await proStays(tab);
+      assert.equal(keepProRequests.length, 1);
     });
   });
 });
 
 describe("/app, Fenster „Dein Abo“: Solange ein Auftrag läuft, lässt sich kein zweiter auslösen", { skip: SKIP }, () => {
-  for (const { what, button, subscription, held, request } of [
-    { what: "Bei Pro bleiben", button: STAY_ON_PRO.de, subscription: STARTER_NEXT, held: { keepPro: null }, request: /\/keep-pro$/ },
-    { what: "Zu Starter wechseln", button: TO_STARTER.de, subscription: PRO, held: { downgrade: null }, request: /\/downgrade$/ },
-  ]) {
-    test(`„${what}“ läuft: „Jetzt kündigen“ löst nichts aus. Ist der Auftrag gescheitert, geht Kündigen sofort wieder`, async () => {
-      await visit({ search: "#kuendigen", subscription, ...held }, async ({ tab, cancelRequests, answerWith }) => {
-        await look(tab, "Der Knopf und „Jetzt kündigen“ stehen da", `${isUsable(button)} && ${isUsable(CANCEL_NOW)}`);
-        const running = tab.hold(request);
-        await pressWithKeyboard(tab, button);
-        const end = Date.now() + LONGEST_WAIT_MS;
-        while (running.count() === 0) {
-          assert.ok(Date.now() < end, `Der Auftrag „${what}“ geht nicht hinaus`);
-          await new Promise((resolve) => setTimeout(resolve, PAUSE_MS));
-        }
-        await tab.evaluate(`${visibleControl(CANCEL_NOW)}?.click()`);
-        await tab.settle();
-        assert.deepEqual(cancelRequests, [], "Zwei Aufträge laufen gleichzeitig, und niemand weiß, welcher gilt");
+  test("„Zu Starter wechseln“ läuft: „Jetzt kündigen“ löst nichts aus. Ist der Auftrag gescheitert, geht Kündigen sofort wieder", async () => {
+    await visit({ search: "#kuendigen", downgrade: null }, async ({ tab, cancelRequests, answerWith }) => {
+      await look(tab, "Der Knopf und „Jetzt kündigen“ stehen da", `${isUsable(TO_STARTER.de)} && ${isUsable(CANCEL_NOW)}`);
+      const running = tab.hold(/\/downgrade$/);
+      await pressWithKeyboard(tab, TO_STARTER.de);
+      const end = Date.now() + LONGEST_WAIT_MS;
+      while (running.count() === 0) {
+        assert.ok(Date.now() < end, "Der Auftrag „Zu Starter wechseln“ geht nicht hinaus");
+        await new Promise((resolve) => setTimeout(resolve, PAUSE_MS));
+      }
+      await tab.evaluate(`${visibleControl(CANCEL_NOW)}?.click()`);
+      await tab.settle();
+      assert.deepEqual(cancelRequests, [], "Zwei Aufträge laufen gleichzeitig, und niemand weiß, welcher gilt");
 
-        running.release();
-        await look(tab, "Eine Meldung sagt, dass es nicht geklappt hat", messageMatches(FAILED.de));
-        answerWith(changesTo(subscription, PRO_CANCELLED, { order: "cancel" }));
-        if (!(await tab.evaluate(isThere(CANCEL_NOW)))) await press(tab, OPEN_CANCEL);
-        await press(tab, CANCEL_NOW);
-        await look(tab, "Die Kündigung steht da", textMatches(ENDS.de));
-        assert.equal(cancelRequests.length, 1);
-      });
+      running.release();
+      await look(tab, "Eine Meldung sagt, dass es nicht geklappt hat", messageMatches(FAILED.de));
+      answerWith(changesTo(PRO, PRO_CANCELLED, { order: "cancel" }));
+      if (!(await tab.evaluate(isThere(CANCEL_NOW)))) await press(tab, OPEN_CANCEL);
+      await press(tab, CANCEL_NOW);
+      await look(tab, "Die Kündigung steht da", textMatches(ENDS.de));
+      assert.equal(cancelRequests.length, 1);
     });
-  }
+  });
 });

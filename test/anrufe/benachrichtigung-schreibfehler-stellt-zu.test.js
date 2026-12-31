@@ -3,82 +3,30 @@ import { test } from "node:test";
 
 import { makeCallFinish } from "../../src/anrufe/eingang.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
+import { stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 import { makePgTestStore } from "../pg-helpers.js";
 
-const WRITE_ERROR = "Posteingang nicht beschreibbar";
-
-async function build({ failWrite }) {
-  const log = { notes: [], capacity: [], errors: [] };
-  const { store: pgStore } = await makePgTestStore();
-  const store = {
-    ...pgStore,
-    addNotification: async (title, body, callId) => {
-      if (failWrite) throw new Error(WRITE_ERROR);
-      log.notes.push({ title, body, callId });
-    },
-  };
-  const callFinish = makeCallFinish({
+test("Lässt sich die Benachrichtigung zu einem gescheiterten Anruf nicht speichern, wird der Anruf trotzdem abgerechnet und der Kapazitätsengpass gemeldet", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const { store, db } = await makePgTestStore();
+  const engpaesse = [];
+  const { finishCall } = makeCallFinish({
     store,
-    config: {
-      billing: { paymentEnabled: false, smsCostCents: 0 },
-      privacy: {},
-      server: { publicUrl: "https://example.test" },
-    },
+    config: { billing: { paymentEnabled: false, smsCostCents: 0 }, privacy: {}, server: { publicUrl: "https://example.test" } },
     metering: { recordVoiceMinuteMeter: () => {}, reconcileVoiceBudget: () => {} },
-    summarizeCall: async () => ({ summary: "Termin steht", actionItems: [] }),
+    summarizeCall: async () => null,
     audit: () => {},
-    metrics: { logCallCapacity: (detail) => log.capacity.push(detail) },
+    metrics: { logCallCapacity: (engpass) => engpaesse.push(engpass) },
   });
-  return { callFinish, log, store };
-}
+  const { id } = store.createCall({ direction: "outbound", from: "+15005550006", to: "+4915112345678", tenantId: BOOTSTRAP_TENANT_ID });
+  await store.persistCall(id);
+  await store.beendeAnrufEinmal(id, "failed", "at-capacity:leitungen-voll");
+  const stoerung = await stoereDatenbank(t, (text, werte) => db.query(text, werte), { tabelle: "notification", bei: "INSERT" });
 
-async function mitProtokoll(aktion, log) {
-  const original = console.error;
-  console.error = (...args) => log.errors.push(args);
-  try {
-    await aktion();
-  } finally {
-    console.error = original;
-  }
-}
+  await finishCall(await store.leseCall(id));
 
-async function beendeAnruf({ failWrite, overrides }) {
-  const { callFinish, log, store } = await build({ failWrite });
-  const call = store.createCall({
-    direction: "outbound",
-    from: "+15005550006",
-    to: "+4915112345678",
-    tenantId: BOOTSTRAP_TENANT_ID,
-  });
-  Object.assign(call, {
-    language: "de",
-    transcript: [{ role: "caller", text: "Hallo", at: "2026-01-01T00:00:00Z" }],
-    ...overrides,
-  });
-  await mitProtokoll(() => callFinish.finishCall(call), log);
-  return log;
-}
-
-const ABGEBROCHEN = { status: "cancelled", transcript: [] };
-const GESCHEITERT = { status: "failed", transcript: [], failureReason: "at-capacity:leitungen-voll" };
-
-test("Fehlermeldung: Schreibfehler im Posteingang, die Fehlerbehandlung des Anrufs läuft trotzdem", async () => {
-  const ok = await beendeAnruf({ failWrite: false, overrides: GESCHEITERT });
-  const kaputt = await beendeAnruf({ failWrite: true, overrides: GESCHEITERT });
-  assert.deepEqual(ok.capacity, [{ detail: "leitungen-voll" }]);
-  assert.deepEqual(kaputt.capacity, ok.capacity);
-});
-
-test("Abgebrochener Anruf: Schreibfehler stoppt die Fehlerbehandlung nicht", async () => {
-  const kaputt = await beendeAnruf({
-    failWrite: true,
-    overrides: { ...GESCHEITERT, status: "cancelled" },
-  });
-  assert.deepEqual(kaputt.capacity, [{ detail: "leitungen-voll" }]);
-});
-
-test("Schreibfehler wird protokolliert und nicht als gespeichert gemeldet", async () => {
-  const kaputt = await beendeAnruf({ failWrite: true, overrides: ABGEBROCHEN });
-  assert.deepEqual(kaputt.errors, [["[notification]", WRITE_ERROR]]);
-  assert.equal(kaputt.notes.length, 0);
+  await stoerung.beheben();
+  assert.deepEqual(engpaesse, [{ detail: "leitungen-voll" }]);
+  assert.ok((await store.leseCall(id)).billedAt, "der Anruf ist abgerechnet");
+  assert.deepEqual((await db.query("SELECT id FROM notification WHERE call_id = $1", [id])).rows, []);
 });

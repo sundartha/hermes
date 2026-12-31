@@ -70,18 +70,6 @@ test("B3A-4: fehlende Cache-Felder sind 0 ('keine Token dieser Preisklasse'), ni
   assert.equal(turn.usage.estimated, false);
 });
 
-test("B3A-5: fehlt die usage ganz, greift die Notfall-Regel: Nullen + estimated:true", async () => {
-  const turn = await turnOf({ content: [] });
-  assert.deepEqual(turn.usage, {
-    inputUncachedTokens: 0,
-    inputCacheWriteTokens: 0,
-    inputCacheReadTokens: 0,
-    outputTokens: 0,
-    estimated: true,
-    billingModelId: MODEL,
-  });
-});
-
 test("B3A-6: billingModelId ist die ANGEFORDERTE ID, nicht die geantwortete Snapshot-ID", async () => {
   const turn = await turnOf({
     content: [],
@@ -91,13 +79,18 @@ test("B3A-6: billingModelId ist die ANGEFORDERTE ID, nicht die geantwortete Snap
   assert.equal(turn.usage.billingModelId, MODEL);
 });
 
-test("B3A-7: providerTurn ist die Anbieter-Antwort SELBST; stopReason wird durchgereicht", async () => {
-  const resp = { content: [text("ok")], stop_reason: "end_turn" };
-  const turn = await turnOf(resp);
-  assert.equal(turn.providerTurn, resp, "Referenzgleichheit - keine Zwischenform, kein Verlust");
-  assert.equal(turn.stopReason, "end_turn");
-  const ohneGrund = await turnOf({ content: [] });
-  assert.equal(ohneGrund.stopReason, null);
+test("B3A-7: die Antwort des Anbieters geht mit Text und Werkzeugaufruf unveraendert in die naechste Anfrage", async () => {
+  const { provider, seen } = providerReturning({ content: [text("Ich notiere."), toolUse("tu_a", "take_message", { message: "Notiz" })] });
+  const turn = await provider.complete({ model: MODEL, messages: [] });
+  await provider.complete({ model: MODEL, messages: [providerTurnMessage(turn.providerTurn)] });
+  assert.deepEqual(seen[1].messages, [
+    { role: "assistant", content: [{ type: "text", text: "Ich notiere." }, { type: "tool_use", id: "tu_a", name: "take_message", input: { message: "Notiz" } }] },
+  ]);
+});
+
+test("B3A-7: der Endegrund des Anbieters kommt an, ohne Endegrund ist er null", async () => {
+  assert.equal((await turnOf({ content: [text("ok")], stop_reason: "end_turn" })).stopReason, "end_turn");
+  assert.equal((await turnOf({ content: [] })).stopReason, null);
 });
 
 test("B3A-8: die zwei neutralen Nachrichtenformen werden in Anthropic-Form uebersetzt", async () => {

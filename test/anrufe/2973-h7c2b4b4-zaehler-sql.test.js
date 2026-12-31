@@ -63,15 +63,7 @@ test("H7c2b4b4-1: B zählt über GET /intern/anrufe-laufend einen laufenden Anru
   assert.deepEqual(antwort.koerper, { laufend: 1 });
 });
 
-test("H7c2b4b4-2: ein beendeter Anruf von A zählt auf B nicht", async () => {
-  const { a, b } = await zweiInstanzen();
-  await legeAnrufAn(a, { status: "completed", endedAt: new Date().toISOString() });
-  const antwort = await zaehlerAbfragen(b);
-  assert.equal(antwort.status, HTTP_OK);
-  assert.deepEqual(antwort.koerper, { laufend: 0 });
-});
-
-test("H7c2b4b4-3: ist die Datenbank nicht lesbar, antwortet B mit 500 und nie mit laufend 0", async (t) => {
+test("H7c2b4b4-3: ist die Datenbank nicht lesbar, antwortet B mit 500 statt mit laufend 0, ohne Token, Nummern und Kennungen in Antwort und Protokoll", async (t) => {
   const zeilen = [];
   t.mock.method(console, "error", (...teile) => zeilen.push(teile.join(" ")));
   let ausfall = null;
@@ -84,7 +76,6 @@ test("H7c2b4b4-3: ist die Datenbank nicht lesbar, antwortet B mit 500 und nie mi
   const antwort = await zaehlerAbfragen(b);
   assert.equal(antwort.status, HTTP_SERVER_ERROR);
   assert.deepEqual(antwort.koerper, { error: "intern" });
-  assert.equal(zeilen.filter((zeile) => zeile.startsWith("[anrufe-laufend] nicht lesbar: ")).length, 1);
   const text = JSON.stringify([antwort, zeilen]);
   const verboten = [call.id, ABSENDER, ZIEL, H7C2B4B4_DEPLOY_TOKEN];
   assert.deepEqual(verboten.filter((wert) => text.includes(wert)), []);

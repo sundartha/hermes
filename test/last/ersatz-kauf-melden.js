@@ -19,10 +19,10 @@ async function sende(ersatz, pfad, { typ, koerper }) {
   return JSON.parse(text);
 }
 
-export async function kaufeAmErsatz(t, hermesAntwortet) {
+export async function kaufeAmErsatz(t, hermesAntwortet, umgebung = {}) {
   const zurKasse = () => empfaenger.meldungen().filter(({ daten }) => daten.type === KASSE_BEZAHLT);
   const empfaenger = await starteEmpfaenger(t, ({ daten }, antwort) => antworteMit(antwort, daten.type === KASSE_BEZAHLT ? hermesAntwortet[zurKasse().length - 1] : HTTP_OK));
-  const ersatz = await starteErsatz(t, { HERMES_ADRESSE: empfaenger.url });
+  const ersatz = await starteErsatz(t, { HERMES_ADRESSE: empfaenger.url, ...umgebung });
   const felder = { mode: "subscription", ui_mode: "elements", return_url: "https://agent.test/rueckkehr", "line_items[0][price]": PLAN_PRICE_BOOT_ENV.STRIPE_STARTER_PRICE_ID };
   const { id } = await sende(ersatz, "/v1/checkout/sessions", { typ: "application/x-www-form-urlencoded", koerper: new URLSearchParams(felder).toString() });
   await sende(ersatz, "/ersatz/kasse-bezahlen", { typ: "application/json", koerper: JSON.stringify({ kasse: id, email: "kaeufer@last.invalid" }) });

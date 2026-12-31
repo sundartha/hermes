@@ -45,32 +45,38 @@ async function anruf(direction, twilioSid, felder) {
   return call;
 }
 
-test("Ist die Frist in der Datenbank nicht lesbar, beendet der Fristenlauf weder einen seit 1900 s klingelnden eingehenden noch einen seit 5 s abgehobenen Anruf ohne eigene Hoechstdauer, aber einen nie abgehobenen eingehenden 7200 s nach dem Beginn", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const klingelt = await anruf("inbound", "CA_klingelt", { startedAt: isoVor(LAENGER_ALS_1800_S) });
-  const abgehoben = await anruf("outbound", "CA_abgehoben", {
-    startedAt: isoVor(LAENGER_ALS_1800_S),
-    answeredAt: isoVor(GERADE_ABGEHOBEN_S),
-  });
-  const haengt = await anruf("inbound", "CA_haengt", { startedAt: isoVor(KNAPP_UEBER_7200_S) });
-  const abgelaufen = await anruf("outbound", "CA_abgelaufen", {
+const anrufMitAbgelaufenerFrist = (twilioSid) =>
+  anruf("outbound", twilioSid, {
     startedAt: isoVor(LAENGER_ALS_1800_S),
     answeredAt: isoVor(KNAPP_UEBER_EIGENER_HOECHSTDAUER_S),
     maxDurationS: EIGENE_HOECHSTDAUER_S,
   });
 
-  await warteBis(t, { quellen: [testdatenbankAenderungen] }, async () => (await store.leseCallUngebunden(abgelaufen.id))?.billedAt);
-  const stand = await warteBis(t, { quellen: [testdatenbankAenderungen] }, async () => {
-    const call = await store.leseCallUngebunden(haengt.id);
+const beendet = (t, { id }) =>
+  warteBis(t, { quellen: [testdatenbankAenderungen] }, async () => {
+    const call = await store.leseCallUngebunden(id);
     return call?.billedAt ? call : null;
   });
 
-  assert.deepEqual(aufgelegt.toSorted(), ["CA_abgelaufen", "CA_haengt"], "aufgelegt werden nur die abgelaufenen Anrufe, nicht der klingelnde und nicht der gerade abgehobene");
+test("Ist die Frist in der Datenbank nicht lesbar, laufen ein seit 1900 s klingelnder und ein gerade abgehobener Anruf weiter", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const klingelt = await anruf("inbound", "CA_klingelt", { startedAt: isoVor(LAENGER_ALS_1800_S) });
+  const abgehoben = await anruf("outbound", "CA_abgehoben", { startedAt: isoVor(LAENGER_ALS_1800_S), answeredAt: isoVor(GERADE_ABGEHOBEN_S) });
+  const abgelaufen = await anrufMitAbgelaufenerFrist("CA_abgelaufen");
+
+  await beendet(t, abgelaufen);
+
+  assert.deepEqual(aufgelegt.filter((sid) => ["CA_klingelt", "CA_abgehoben"].includes(sid)), [], "keiner der beiden wird aufgelegt");
   assert.equal((await store.leseCallUngebunden(klingelt.id)).status, "active", "der klingelnde Anruf laeuft weiter");
   assert.equal((await store.leseCallUngebunden(abgehoben.id)).status, "active", "der gerade abgehobene Anruf laeuft weiter");
-  assert.equal(stand.status, "completed", "30 s nach Ablauf ist der Anruf noch kein Zombie");
-  assert.equal(
-    Date.parse(stand.endedAt) - Date.parse(haengt.startedAt),
-    ELEVENLABS_HOECHSTDAUER_S * MS_JE_SEKUNDE,
-    "das Ende liegt 7200 s nach dem Beginn",
-  );
+});
+
+test("Ist die Frist in der Datenbank nicht lesbar, endet ein nie abgehobener eingehender Anruf 7200 s nach seinem Beginn", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const haengt = await anruf("inbound", "CA_haengt", { startedAt: isoVor(KNAPP_UEBER_7200_S) });
+  await anrufMitAbgelaufenerFrist("CA_nicht_lesbare_frist");
+
+  const { status, endedAt } = await beendet(t, haengt);
+
+  assert.equal(status, "completed", "30 s nach Ablauf ist der Anruf noch kein Zombie");
+  assert.equal((Date.parse(endedAt) - Date.parse(haengt.startedAt)) / MS_JE_SEKUNDE, ELEVENLABS_HOECHSTDAUER_S, "das Ende liegt 7200 s nach dem Beginn");
+  assert.deepEqual(aufgelegt.filter((sid) => sid === "CA_haengt"), ["CA_haengt"], "Hermes legt die Leitung einmal auf");
 });

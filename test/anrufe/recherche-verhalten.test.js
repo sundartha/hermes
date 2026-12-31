@@ -140,33 +140,28 @@ test("Weitergabe an die Vorab-Recherche: nur Ziel, Notizen und Auflagen, nur wen
   assert.deepEqual(researchEgressInput({ constraints: false }), { constraints: false });
 });
 
-test("Vorab-Recherche: nur mit Schalter UND Mandantenrecht, mit der Websuche als Zugang", async () => {
-  await withConfig("researchEnabled", true, () => {
-    assert.equal(registry.precallResearchProvider({ tenantAllows: false }), null);
-    const provider = registry.precallResearchProvider({ tenantAllows: true });
-    assert.deepEqual(provider.researchTools(), [
-      {
-        type: "web_search_20250305",
-        name: "web_search",
-        max_uses: config.research.researchMaxUses,
-      },
-    ]);
-    assert.equal(config.research.researchMaxUses, 1);
-    assert.equal(
-      provider.searchCount({ usage: { server_tool_use: { web_search_requests: 3 } } }),
-      3,
-    );
-    assert.equal(
-      provider.searchCount({ usage: { server_tool_use: { web_search_requests: 0 } } }),
-      0,
-    );
-    assert.equal(provider.searchCount({ usage: {} }), null);
-    assert.equal(provider.searchCount({}), null);
-    assert.equal(provider.searchCount(undefined), null);
-  });
-  await withConfig("researchEnabled", false, () => {
-    assert.equal(registry.precallResearchProvider({ tenantAllows: true }), null);
-  });
+const vorabRecherche = ({ schalter, mandantenrecht }) =>
+  withConfig("researchEnabled", schalter, () => registry.precallResearchProvider({ tenantAllows: mandantenrecht }));
+
+test("Vorab-Recherche: es gibt sie nur, wenn der Betreiber sie einschaltet und der Kunde sie erlaubt", async () => {
+  assert.notEqual(await vorabRecherche({ schalter: true, mandantenrecht: true }), null);
+  assert.equal(await vorabRecherche({ schalter: true, mandantenrecht: false }), null);
+  assert.equal(await vorabRecherche({ schalter: false, mandantenrecht: true }), null);
+});
+
+test("Vorab-Recherche: das Modell bekommt die Websuche mit hoechstens einer Suche", async () => {
+  const recherche = await vorabRecherche({ schalter: true, mandantenrecht: true });
+  assert.deepEqual(recherche.researchTools(), [{ type: "web_search_20250305", name: "web_search", max_uses: 1 }]);
+});
+
+test("Vorab-Recherche: fuer die Kosten zaehlt die gemeldete Zahl der Suchen, ohne Meldung ist sie unbekannt", async () => {
+  const recherche = await vorabRecherche({ schalter: true, mandantenrecht: true });
+  const gemeldet = (anzahl) => ({ usage: { server_tool_use: { web_search_requests: anzahl } } });
+  assert.equal(recherche.searchCount(gemeldet(3)), 3);
+  assert.equal(recherche.searchCount(gemeldet(0)), 0);
+  assert.equal(recherche.searchCount({ usage: {} }), null);
+  assert.equal(recherche.searchCount({}), null);
+  assert.equal(recherche.searchCount(undefined), null);
 });
 
 test("Suche im Gespraech: nur der Schluessel entscheidet, ohne Mandantenrecht", () => {

@@ -70,21 +70,15 @@ test("Kriterium 2: ein ausgewertetes unklares Ergebnis liefert seine Zusammenfas
   assert.equal(ergebnis.structuredContent.result_summary, FRUEHERER_WARTETEXT_EN);
 });
 
-const gescheitert = abgeschlossen({ status: "failed", language: "es", failureReason: "no-answer", objectiveAchieved: null, result: null });
-
-test("Kriterium 3: ein gescheiterter Anruf in es liefert bei Abfrage in de nur das Kennwort no-answer, keinen Fehlschlagsatz", async () => {
-  const ergebnis = await mitGateway(gescheitert, (werkzeuge) => werkzeuge.get("get_call_result")({ call_id: CALL_ID, language: "de" }));
-  assert.equal(ergebnis.structuredContent.result_summary, null, "ein gescheiterter Anruf traegt keinen Fehlschlagsatz in result_summary");
-  assert.equal(ergebnis.structuredContent.failure_reason, "no-answer", "get_call_result liefert das Kennwort des Fehlschlags");
-  assert.equal(ergebnis.structuredContent.result_pending, false, "ein gescheiterter Anruf wartet auf kein Ergebnis");
-  const text = textAnDasModell(ergebnis);
-  assert.match(text, /"failure_reason":"no-answer"/, "der Text an das Modell nennt das Kennwort des Fehlschlags");
-  assert.doesNotMatch(text, FEHLSCHLAGSAETZE, "kein Fehlschlagsatz im Text an das Modell");
-});
-
-test("Kriterium 3: await_call_event liefert beim Ende des gescheiterten Anrufs keinen Satz und result_pending false", async () => {
-  const ereignis = await mitGateway(gescheitert, (werkzeuge) => werkzeuge.get("await_call_event")({ call_id: CALL_ID, after_event_id: undefined }));
-  assert.equal(ereignis.structuredContent.result_summary, null, "das Ende eines gescheiterten Anrufs traegt keinen Fehlschlagsatz");
-  assert.equal(ereignis.structuredContent.result_pending, false, "das Ende eines gescheiterten Anrufs wartet auf kein Ergebnis");
-  assert.equal(ereignis.structuredContent.failure_reason, "no-answer");
-});
+for (const kennwort of ["no-answer", "grund-7784-unbekannt"]) {
+  test(`Kriterium 3: ein gescheiterter Anruf in es liefert bei Abfrage in de nur das Kennwort ${kennwort}, keinen Fehlschlagsatz`, async () => {
+    const gescheitert = abgeschlossen({ status: "failed", language: "es", failureReason: kennwort, objectiveAchieved: null, result: null });
+    const ergebnis = await mitGateway(gescheitert, (werkzeuge) => werkzeuge.get("get_call_result")({ call_id: CALL_ID, language: "de" }));
+    assert.equal(ergebnis.structuredContent.result_summary, null, "ein gescheiterter Anruf traegt keinen Fehlschlagsatz in result_summary");
+    assert.equal(ergebnis.structuredContent.failure_reason, kennwort, "get_call_result liefert das Kennwort des Fehlschlags");
+    assert.equal(ergebnis.structuredContent.result_pending, false, "ein gescheiterter Anruf wartet auf kein Ergebnis");
+    const text = textAnDasModell(ergebnis);
+    assert.ok(text.includes(`"failure_reason":"${kennwort}"`), `der Text an das Modell nennt das Kennwort des Fehlschlags: ${text}`);
+    assert.doesNotMatch(text, FEHLSCHLAGSAETZE, "kein Fehlschlagsatz im Text an das Modell");
+  });
+}

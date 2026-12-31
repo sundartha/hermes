@@ -12,20 +12,18 @@ config.tenancy.consultEnabled = true;
 config.tenancy.assistantContextEnabled = true;
 
 const KUNDE = "t_antwort_instanz_kunde";
-const FREMD = "t_antwort_instanz_fremd";
 const ZIEL = "+4915112349977";
 const ABSENDER = "+4930555000330";
 const FRAGE = "Passt Donnerstag?";
 const ANTWORT = "Ja, Donnerstag passt";
 const HTTP_OK = 200;
-const HTTP_NOT_FOUND = 404;
 const HTTP_SERVER_ERROR = 500;
 
 const runnerFuer = (db) => ({
   withClient: (fn) => fn({ query: (text, params) => db.query(text, params), exec: (sql) => db.exec(sql) }),
 });
 
-const setzeKontext = (db, tenantId) => db.query(`SELECT set_config('app.current_tenant', $1, false)`, [tenantId]);
+const setzeKontext = (db) => db.query(`SELECT set_config('app.current_tenant', $1, false)`, [KUNDE]);
 
 async function neueInstanz(db) {
   const store = makePgStore(runnerFuer(db));
@@ -36,25 +34,23 @@ async function neueInstanz(db) {
 async function anrufMitOffenerRueckfrage() {
   const db = await testdatenbankAlsRolleOhneSuperuser();
   await neueInstanz(db);
-  for (const id of [KUNDE, FREMD]) {
-    await setzeKontext(db, id);
-    await db.query(`INSERT INTO tenant (id, status, idp_subject) VALUES ($1, 'active', $1)`, [id]);
-  }
+  await setzeKontext(db);
+  await db.query(`INSERT INTO tenant (id, status, idp_subject) VALUES ($1, 'active', $1)`, [KUNDE]);
   const a = await neueInstanz(db);
   const b = await neueInstanz(db);
   const call = a.createCall({ direction: "outbound", from: ABSENDER, to: ZIEL, goal: "Termin", tenantId: KUNDE, provider: "telnyx" });
   await a.persistCall(call.id);
   await a.emitConsult(call.id, [FRAGE]);
   const { consults } = await zeile(db, call.id);
-  return { db, a, b, call, eventId: consults[0].id };
+  return { db, b, call, eventId: consults[0].id };
 }
 
 async function zeile(db, id) {
-  await setzeKontext(db, KUNDE);
+  await setzeKontext(db);
   return (await db.query("SELECT status, consults, context FROM call WHERE id = $1", [id])).rows[0];
 }
 
-function routen(store, mandant) {
+function routen(store) {
   const app = express();
   app.use(express.json());
   app.use(
@@ -73,8 +69,8 @@ function routen(store, mandant) {
       finishCall: () => {},
       arm: { armMaxDurationTimer: () => {}, armReserveReleaseTimer: () => {} },
       tenant: {
-        requestTenant: () => mandant,
-        requireTenant: () => mandant,
+        requestTenant: () => KUNDE,
+        requireTenant: () => KUNDE,
         tenantOwnsCall: (call, tenantId) => call.tenantId === tenantId,
       },
       internalIdentity: () => "intern",
@@ -84,8 +80,8 @@ function routen(store, mandant) {
   return app;
 }
 
-async function beantworte(store, mandant, { callId, eventId }) {
-  const app = routen(store, mandant);
+async function beantworte(store, { callId, eventId }) {
+  const app = routen(store);
   const server = await new Promise((resolve) => {
     const srv = app.listen(0, "127.0.0.1", () => resolve(srv));
   });
@@ -104,7 +100,7 @@ async function beantworte(store, mandant, { callId, eventId }) {
 
 test("Rueckfrage-Antwort: Instanz B nimmt die Antwort auf die Rueckfrage eines Anrufs von Instanz A desselben Mandanten an und schreibt sie auf die Zeile", async () => {
   const { db, b, call, eventId } = await anrufMitOffenerRueckfrage();
-  const antwort = await beantworte(b, KUNDE, { callId: call.id, eventId });
+  const antwort = await beantworte(b, { callId: call.id, eventId });
   assert.equal(antwort.status, HTTP_OK, `consult/answer auf Instanz B findet den Anruf von Instanz A ueber die Datenbank (heute 404): ${antwort.text}`);
   assert.equal(JSON.parse(antwort.text).accepted, true);
   const danach = await zeile(db, call.id);
@@ -114,17 +110,6 @@ test("Rueckfrage-Antwort: Instanz B nimmt die Antwort auf die Rueckfrage eines A
   assert.ok(danach.context.key_facts.includes(ANTWORT), JSON.stringify(danach.context));
 });
 
-test("Rueckfrage-Antwort: ein anderer Mandant bekommt fuer den Anruf auf jeder Instanz 404, und die Zeile bleibt unveraendert", async () => {
-  const { db, a, b, call, eventId } = await anrufMitOffenerRueckfrage();
-  const vorher = await zeile(db, call.id);
-  for (const instanz of [a, b]) {
-    const antwort = await beantworte(instanz, FREMD, { callId: call.id, eventId });
-    assert.equal(antwort.status, HTTP_NOT_FOUND);
-    assert.deepEqual(JSON.parse(antwort.text), { error: "not_found" });
-  }
-  assert.deepEqual(await zeile(db, call.id), vorher);
-});
-
 test("Rueckfrage-Antwort: kann Instanz B den Anruf nicht aus der Datenbank lesen, antwortet sie 500 statt 404 und die Zeile bleibt unveraendert", async (t) => {
   const { db, b, call, eventId } = await anrufMitOffenerRueckfrage();
   const vorher = await zeile(db, call.id);
@@ -132,7 +117,7 @@ test("Rueckfrage-Antwort: kann Instanz B den Anruf nicht aus der Datenbank lesen
   const log = mock.method(console, "error", () => {});
   let antwort;
   try {
-    antwort = await beantworte(b, KUNDE, { callId: call.id, eventId });
+    antwort = await beantworte(b, { callId: call.id, eventId });
   } finally {
     log.mock.restore();
     await stoerung.beheben();

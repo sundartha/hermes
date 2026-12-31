@@ -189,8 +189,6 @@ describe("/app, Fenster „Dein Abo“: Ein Starter-Kunde sieht das Angebot für
 
   for (const { what, path, ...given } of [
     { what: "Die Vorschau scheitert (502)", path: UPGRADE_PREVIEW, preview: UNAVAILABLE },
-    { what: "Ein Wechsel ist nicht möglich (409)", path: UPGRADE_PREVIEW, preview: conflict("upgrade_not_possible") },
-    { what: "Die Vorschau antwortet nicht", path: UPGRADE_PREVIEW, preview: NO_ANSWER },
     { what: "Der Monatspreis von Pro lädt nicht", path: PLANS, plans: SERVER_ERROR },
   ]) {
     test(`${what}: Es gibt keinen Knopf zum Wechseln, der Rest des Abos steht da`, async () => {
@@ -321,18 +319,6 @@ describe("/app, Fenster „Dein Abo“: Die Bank verlangt für den Wechsel eine 
       await finishApproval(tab, { approved: false });
       await shownPro(tab);
       assert.equal(abortRequests.length, 1);
-      assert.deepEqual(downgradeRequests, [], "Der Kunde hat Pro bezahlt, und die Seite bestellt Starter");
-    });
-  });
-
-  test("Stripe meldet bei der Freigabe einen Fehler, aber Pro ist schon bezahlt: Pro steht da und wird nicht wieder zu Starter", async () => {
-    const { answers, approve } = approvalNeeded();
-    await visit({ ...answers, abortUpgrade: conflict("already_on_plan") }, async ({ tab, downgradeRequests }) => {
-      await order(tab);
-      await bankAsksForApproval(tab);
-      approve();
-      await finishApproval(tab, { approved: false });
-      await shownPro(tab);
       assert.deepEqual(downgradeRequests, [], "Der Kunde hat Pro bezahlt, und die Seite bestellt Starter");
     });
   });

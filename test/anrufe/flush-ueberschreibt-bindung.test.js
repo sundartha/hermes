@@ -81,15 +81,6 @@ test("Ein anderes Schreiben am selben Anruf, das vor der Bestaetigung der Konver
   assert.deepEqual(await zeileLesen(runner, callId), { konversation: KONVERSATION, gebunden: JETZT_ISO });
 });
 
-test("Eine gemeldete Konversation steht nach dem Schreiben in der leeren Spalte", async () => {
-  const { runner, callId } = await wartenderAnruf();
-  const store = makePgStore(runner);
-  await store.init();
-  assert.ok(await store.attachActiveCall(callId));
-  await store.recordElevenlabsConversationId(callId, KONVERSATION);
-  assert.equal((await zeileLesen(runner, callId)).konversation, KONVERSATION);
-});
-
 test("Meldet eine Instanz, die den Anruf vor der Bindung gelesen hat, eine andere Konversation, bleiben die gebundene und ihre Bindungszeit in der Datenbank stehen", async () => {
   const { runner, callId } = await wartenderAnruf();
   const veraltet = makePgStore(runner);

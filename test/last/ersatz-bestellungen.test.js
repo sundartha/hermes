@@ -76,22 +76,24 @@ test("Ersatz-Server: eine Bestellung mit der Vorlage eines Weges gilt fuer jedes
   assert.deepEqual([await gespraechsStatus(ersatz, "conv_a"), await gespraechsStatus(ersatz, "conv_b")], [200, 200]);
 });
 
-for (const [methode, pfad] of [
-  ["GET", "/v2/gibt-es-nicht"],
-  ["PUT", "/v1/customers"],
-  ["GET", "/v1/convai/conversations/conv_a?mit=abfrage"],
-  ["GET", "/status"],
-  ["GET", "/ersatz/pfade"],
-  ["POST", "/ersatz/einstellungen"],
-]) {
-  test(`Ersatz-Server: eine Bestellung fuer ${methode} ${pfad} wird abgelehnt, und die Meldung nennt den Weg`, ZEITGRENZE, async (t) => {
-    const ersatz = await starteErsatz(t);
-    const antwort = await sendeBestellung(ersatz, { methode, pfad, status: 503 });
-    const text = await antwort.text();
-    assert.equal(antwort.status, 400, `bekam: ${text}`);
-    assert.ok(JSON.parse(text).fehler.includes(`${methode} ${pfad}`), `die Meldung nennt ${methode} ${pfad}, bekam: ${text}`);
-  });
-}
+test("Ersatz-Server: eine Bestellung fuer einen Weg, den kein Anbieter hat, wird abgelehnt, und die Meldung nennt den Weg", ZEITGRENZE, async (t) => {
+  const ersatz = await starteErsatz(t);
+  for (const [methode, pfad] of [
+    ["GET", "/v2/gibt-es-nicht"],
+    ["PUT", "/v1/customers"],
+    ["GET", "/v1/convai/conversations/conv_a?mit=abfrage"],
+    ["GET", "/status"],
+    ["GET", "/ersatz/pfade"],
+    ["POST", "/ersatz/einstellungen"],
+  ]) {
+    await t.test(`${methode} ${pfad}`, async () => {
+      const antwort = await sendeBestellung(ersatz, { methode, pfad, status: 503 });
+      const text = await antwort.text();
+      assert.equal(antwort.status, 400, `bekam: ${text}`);
+      assert.ok(JSON.parse(text).fehler.includes(`${methode} ${pfad}`), `die Meldung nennt ${methode} ${pfad}, bekam: ${text}`);
+    });
+  }
+});
 
 test("Ersatz-Server: nach einer abgelehnten Bestellung antwortet der Weg wie gewohnt", ZEITGRENZE, async (t) => {
   const ersatz = await starteErsatz(t);

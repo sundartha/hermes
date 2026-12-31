@@ -58,7 +58,6 @@ before(async (t) => {
   srv = await starteHermesAufTestdatenbank({
     env: {
       ...gespraeche.env,
-      WORLD_DEFAULT_LANGUAGE_ENABLED: "false",
       ANTHROPIC_BASE_URL: modell.url,
       ANTHROPIC_API_KEY: "test-7892-key",
     },
@@ -97,7 +96,7 @@ test("Anruf ohne Sprachangabe bei Standardsprache Deutsch: die Zusammenfassung b
   assert.deepEqual(fach, [NUR_MAILBOX_DEUTSCH, ZUSAMMENFASSUNG]);
 });
 
-test("Anruf ohne Sprachangabe: die Zusammenfassung wird auf Englisch angefordert, auch bei WORLD_DEFAULT_LANGUAGE_ENABLED=false", () => {
+test("Anruf ohne Sprachangabe: die Zusammenfassung wird auf Englisch angefordert", () => {
   const anweisungen = modellAnfragen.map((anfrage) => JSON.parse(anfrage).system).filter((system) => textDerAnweisung(system).startsWith(ENGLISCHE_VORGABE));
   assert.equal(anweisungen.length, 1, `genau eine Anfrage mit der englischen Vorgabe fuer die Zusammenfassung, insgesamt ${modellAnfragen.length} Anfragen`);
   assert.equal(sprachcodeNachVorgabe(anweisungen[0], ENGLISCHE_VORGABE), RUECKFALL_SPRACHE, "in dieser Sprache wird die Zusammenfassung eines Anrufs ohne Sprache angefordert");
