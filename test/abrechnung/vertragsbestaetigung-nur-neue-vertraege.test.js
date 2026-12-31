@@ -16,7 +16,7 @@ const WEITERE_LAEUFE = 3;
 const RUECKKEHR_PFAD = "/api/self-service/billing/return";
 
 const hermes = await starteMailAblauf(dateiKontext());
-const { betreffeAn, kauft, mailsAn, nachbau, sql, stelleZu, stripeEreignis, stripeMeldet, stuendlicherAbgleich } = hermes;
+const { betreffeAn, gleichtStuendlichAb, kauft, mailsAn, nachbau, sql, stelleZu, stripeEreignis, stripeMeldet, stripeNenntBeimAbgleich } = hermes;
 
 const erstesAbo = (name, felder) => starterAbo(name, { created: ERSTER_KAUF_S, start_date: ERSTER_KAUF_S, ...felder });
 const angabenIn = ({ text }) => text.split("\n").filter((zeile) => /^(Tarif|Vertragsschluss|Preis|Enthalten):/.test(zeile));
@@ -33,24 +33,18 @@ async function kontoStatus(name) {
   return rows[0].status;
 }
 
-async function vieleLaeufe() {
+async function vieleLaeufe(abo) {
   for (let lauf = 0; lauf < WEITERE_LAEUFE; lauf += 1) {
-    await stuendlicherAbgleich();
+    await gleichtStuendlichAb(abo);
     await hermes.versendeKundenmails();
   }
 }
-
-const stripeNenntBeimAbgleich = (abo) =>
-  nachbau.bestelle({ methode: "GET", pfad: "/v1/events", status: 200, inhalt: JSON.stringify({ object: "list", has_more: false, data: [stripeEreignis("customer.subscription.updated", abo)] }) });
 
 const WEGE_ZUM_AKTIVWERDEN = [
   {
     weg: "über den stündlichen Abgleich",
     name: "abgleich",
-    aktivWerden: async (name) => {
-      await stripeNenntBeimAbgleich(erstesAbo(name));
-      await stuendlicherAbgleich();
-    },
+    aktivWerden: (name) => gleichtStuendlichAb(erstesAbo(name)),
   },
   {
     weg: "über die Rückkehr von der Bezahlseite",
@@ -79,7 +73,7 @@ test("Erste Zahlung scheitert endgültig (incomplete → incomplete_expired): es
   await kauft("verfallen", erstesAbo("verfallen", { status: "incomplete" }));
   await stripeMeldet(erstesAbo("verfallen", { status: "incomplete_expired" }));
 
-  await vieleLaeufe();
+  await vieleLaeufe(erstesAbo("verfallen", { status: "incomplete_expired" }));
 
   assert.deepEqual(await betreffeAn("verfallen"), []);
 });
@@ -89,7 +83,7 @@ test("Bestandskunde: ein Abo, das beim Ausrollen schon lief, bekommt auch nach M
   await stripeMeldet(erstesAbo("bestand"));
   await kehreZurueck("bestand");
 
-  await vieleLaeufe();
+  await vieleLaeufe(erstesAbo("bestand"));
 
   assert.deepEqual(await betreffeAn("bestand"), []);
 });

@@ -20,7 +20,7 @@ const vorstellen = (ms) => steuereTestUhr({ art: "vorstellen", ms });
 steuereTestUhr({ art: "anhalten" });
 
 const hermes = await starteMailAblauf(dateiKontext());
-const { alarmeZu, betreffeAn, kauft, lehneNaechsteMailAb, mailsMitHtmlAn, sql, stripeMeldet, stuendlicherAbgleich, versendeKundenmails } = hermes;
+const { alarmeZu, betreffeAn, gleichtStuendlichAb, kauft, lehneNaechsteMailAb, mailsMitHtmlAn, sql, stripeMeldet, versendeKundenmails } = hermes;
 
 const ueberfaellig = (name, felder) => proAbo(name, { status: "past_due", latest_invoice: "in_1", ...felder });
 
@@ -31,7 +31,7 @@ async function lage(name) {
 
 async function stripeMeldetUndGleichtAb(abo) {
   await stripeMeldet(abo, { mal: 2 });
-  await stuendlicherAbgleich();
+  await gleichtStuendlichAb(abo);
 }
 
 async function spaetereLaeufe() {
