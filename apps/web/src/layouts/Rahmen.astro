@@ -7,6 +7,7 @@
 import "../styles/gestaltung/schriften.css";
 import "../styles/gestaltung/grundlage.css";
 import "../styles/gestaltung/rahmen.css";
+import { CONTACT } from "../lib/kontakt.js";
 import { CANCEL_PAGE_PATH, LOGIN_URL, WIDERRUF_PAGE_PATH } from "../lib/routes.js";
 import { LEGAL_CONTENT } from "../lib/legal-content.js";
 import { legalFooterLinks } from "../lib/legal.js";
@@ -16,12 +17,14 @@ import { WIDERRUF_LABEL } from "../lib/widerruf.js";
 import CookieConsent from "../components/site/CookieConsent.astro";
 import AnalyticsSlot from "../components/site/AnalyticsSlot.astro";
 import BiText from "../components/site/BiText.astro";
+import Kontakt from "../components/site/Kontakt.astro";
 import Marke from "../components/site/Marke.astro";
 
 // lang: Sprache, in der die Seite ausgeliefert wird. festeSprache: Sie bleibt in dieser Sprache (/de/).
 // noindex: für Seiten, die Suchmaschinen nicht aufnehmen sollen.
 // randlos: Die Seite füllt die ganze Breite und bringt Grund, Abstände und Schrift selbst mit.
 // grosserFluegel: siehe components/site/Marke.astro.
+// fussAlsTafel: Der Fuß ist die Tafel mit den sechs Gästen (styles/startseite/desktop/fuss.css, die Seite lädt sie selbst).
 // eigenerCookiePlatz: Die Seite sagt selbst, wo die Cookie-Frage steht ([data-consent-platz]), sonst unter dem Kopf.
 const {
   title,
@@ -35,11 +38,11 @@ const {
   randlos = false,
   grosserFluegel = false,
   eigenerCookiePlatz = false,
+  fussAlsTafel = false,
   statistik = true,
 } = Astro.props;
 const canonical = new URL(Astro.url.pathname, Astro.site);
 const OG_LOCALES = { en: "en_US", de: "de_DE" };
-const CONTACT = "kontakt@sundartha.com";
 // Das Bild, das WhatsApp und andere beim Teilen eines Links zeigen. Ohne Satz darin, damit es in jeder Sprache passt.
 const VORSCHAUBILD = "/assets/vorschau-teilen.jpg";
 // Die neuen Rechtsseiten tragen beide Sprachen unter der deutschen Adresse.
@@ -77,7 +80,7 @@ const legal = [
     <meta name="twitter:card" content="summary_large_image" />
     <slot name="head" />
   </head>
-  <body class="neu">
+  <body class="neu" data-fuss={fussAlsTafel ? "tafel" : undefined}>
     <a class="skip" href="#main" data-i18n="skip">{t("skip", "en")}</a>
     {!schmal && (
       <header class="kopf">
@@ -121,6 +124,7 @@ const legal = [
       {!schmal && <div class="fu-cookie-platz"><CookieConsent /></div>}
     </footer>
 
+    {!schmal && <Kontakt />}
     {!schmal && statistik && <AnalyticsSlot />}
     <script>
       import "../scripts/gestaltung/rahmen.js";
