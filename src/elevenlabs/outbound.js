@@ -68,7 +68,7 @@ import { meldeAgentErsteRede } from "./anrufstart-messung.ts";
 import { agentTtsModell } from "./agent-stimme.ts";
 import { KlammerImSprechtext, sprechtext } from "./sprechtext.ts";
 import { meldeBegruessung, meldeVorspannEroeffnung } from "./vorspann-erzeugen.ts";
-import { ermittleStimmenAnzahl } from "./stimmen-anzahl-ermitteln.ts";
+import { ermittleStimmenAnzahl } from "./wirksame-stimme.ts";
 
 const CALL_COMPLETED = "completed";
 const CALL_FAILED = "failed";
