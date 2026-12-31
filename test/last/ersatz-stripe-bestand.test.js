@@ -121,6 +121,30 @@ for (const { fall, name, steuer, erwartet } of [
   });
 }
 
+const ABGELEHNT = Object.freeze({ status: 400, betrag: undefined });
+const MIT_BETRAG = Object.freeze({ status: 200, betrag: 594 });
+
+for (const { fall, name, status, amAbo = null, beimKunden = null, amEnde, erwartet } of [
+  { fall: "Testphase ohne Zahlungsmittel, danach Pause: 400", name: "test_pause", status: "trialing", amEnde: "pause", erwartet: ABGELEHNT },
+  { fall: "Testphase ohne Zahlungsmittel, danach Kündigung: 400", name: "test_kuendigung", status: "trialing", amEnde: "cancel", erwartet: ABGELEHNT },
+  { fall: "Testphase ohne Zahlungsmittel, danach Rechnung: 594 Cent", name: "test_rechnung", status: "trialing", amEnde: "create_invoice", erwartet: MIT_BETRAG },
+  { fall: "Testphase mit Karte am Abo: 594 Cent", name: "test_karte_abo", status: "trialing", amAbo: "pm_test_karte_abo", amEnde: "pause", erwartet: MIT_BETRAG },
+  { fall: "Testphase mit Karte nur beim Kunden: 594 Cent", name: "test_karte_kunde", status: "trialing", beimKunden: "pm_test_karte_kunde", amEnde: "pause", erwartet: MIT_BETRAG },
+  { fall: "Testphase vorbei, ohne Zahlungsmittel: 594 Cent", name: "test_vorbei", status: "active", amEnde: "pause", erwartet: MIT_BETRAG },
+]) {
+  test(`Nächste Rechnung wie bei Stripe, ${fall}`, async () => {
+    const { kunde, abo } = kennungenVon(name);
+    await nachbau.legeStripeBestandAn(
+      starterBestand(name, {
+        kunden: [{ id: kunde, invoice_settings: { default_payment_method: beimKunden } }],
+        abos: [aboVon(name, { status, default_payment_method: amAbo, trial_settings: { end_behavior: { missing_payment_method: amEnde } } })],
+      }),
+    );
+    const antwort = await frage("/v1/invoices/create_preview", { subscription: abo });
+    assert.deepEqual({ status: antwort.status, betrag: antwort.body.amount_due }, erwartet);
+  });
+}
+
 async function wechselAnfrage(name) {
   await nachbau.legeStripeBestandAn(starterBestand(name, { wechselvorschauen: [wechselvorschauVon(name)] }));
   const { abo } = kennungenVon(name);

@@ -52,6 +52,7 @@
         "^src/utils/pg-pool\\.[jt]s$",
         "^src/utils/telemetrie\\.[jt]s$",
         "^src/utils/anfrage-messung\\.[jt]s$",
+        "^src/utils/anfrage-zeitanteile\\.[jt]s$",
         "^src/utils/eingabe-pruefen\\.[jt]s$",
         "^src/utils/wartezeit\\.[jt]s$"
       ]
