@@ -63,9 +63,9 @@ const ALL_WITH_BUTTON = {
   "en-US": [withButton("en-US", "starter"), withButton("en-US", "plus"), withButton("en-US", "pro")],
   "de-DE": [withButton("de-DE", "starter"), withButton("de-DE", "plus"), withButton("de-DE", "pro")],
 };
-const TO_STARTER = Object.freeze({ text: "Choose Starter", href: `${APP}/app/bezahlen?tarif=starter` });
-const TO_PLUS = Object.freeze({ text: "Choose Plus", href: `${APP}/app/bezahlen?tarif=plus` });
-const TO_PRO = Object.freeze({ text: "Choose Pro", href: `${APP}/app/bezahlen?tarif=business` });
+const TO_STARTER = Object.freeze({ text: "Choose Starter", href: `${APP}/app/bezahlen?tarif=starter&sprache=en` });
+const TO_PLUS = Object.freeze({ text: "Choose Plus", href: `${APP}/app/bezahlen?tarif=plus&sprache=en` });
+const TO_PRO = Object.freeze({ text: "Choose Pro", href: `${APP}/app/bezahlen?tarif=business&sprache=en` });
 
 const PLUS_CHOSEN = {
   "en-US": [HOURGLASS["en-US"].starter, withButton("en-US", "plus"), HOURGLASS["en-US"].pro],

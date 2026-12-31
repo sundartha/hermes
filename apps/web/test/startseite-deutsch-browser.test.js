@@ -60,6 +60,15 @@ test("Auf /de/ führen Marke, Preise und Fragen zu /de/ und nicht auf die englis
   for (const href of ["/de/", "/de/#preise", "/de/#fragen"]) assert.ok(links.includes(href), `Auf /de/ fehlt der Link ${href}`);
 });
 
+test("Auf /de/ führen die Tarif-Knöpfe auch ohne JavaScript zur deutschen Bezahlseite", () => {
+  const links = [...withoutScripts("de/index.html").querySelectorAll('a[href*="/app/bezahlen"]')].map((link) => link.getAttribute("href"));
+  assert.deepEqual(links, [
+    "https://app.sundartha.com/app/bezahlen?tarif=starter&sprache=de",
+    "https://app.sundartha.com/app/bezahlen?tarif=plus&sprache=de",
+    "https://app.sundartha.com/app/bezahlen?tarif=business&sprache=de",
+  ]);
+});
+
 describe("Die deutsche Startseite im Browser", { skip: SKIP }, () => {
   let server;
   let browser;
