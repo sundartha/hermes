@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
+import { uhrAnhalten, uhrVorstellen } from "../../../test/helpers/test-uhr.js";
 import { builtSite, removeBuild } from "./gebaute-seite.js";
 import { flyingWing } from "./fluegel-im-browser.js";
 import { assistantName, fixedWingsInSight, isOnLogo, letteringOf, lettersUnderWing, logoWing, middleOf, sitsBesideName, WING_FUNCTIONS } from "./fluegelflug-im-browser.js";
 import { assertWingSitsAt, assertWingStaysWholeOnTheWayBack } from "./fluegelweg-im-browser.js";
 import { assertClean, clickByText, findChrome, NO_ANSWER, serveSite, startBrowser } from "./neue-seite-im-browser.js";
+import { ZEITGRENZE_MS } from "./neuer-kundenbereich-nach-kauf.js";
 import { ASSISTANT_OF_LOGO, CALLER_FUNCTIONS } from "./startbildschirm-im-browser.js";
 import { HALF, inPage, isCovered, scrollToSection, wrongAboutWingInCorner } from "./startseite-im-browser.js";
 
@@ -245,8 +247,8 @@ function flyingAlongTests(onPhone) {
 
   test("Ein Link auf /#preise zeigt den Flügel neben der Überschrift, ohne Text zu verdecken; scrollt man von dort zum Schutz, sitzt er dort frei oben rechts", () =>
     onPhone({ path: `${HOME}#preise` }, async (tab) => {
-      await tab.until("Die Zeit zum Abheben ist verstrichen", `performance.now() > ${LONGER_THAN_TAKEOFF_MS}`);
-      assert.ok(await tab.evaluate(`document.getElementById("preise").contains(document.elementFromPoint(innerWidth / ${HALF}, innerHeight / ${HALF}))`), "Der Link führt nicht zu den Tarifen");
+      await tab.until("Der Link führt zu den Tarifen", `document.getElementById("preise").contains(document.elementFromPoint(innerWidth / ${HALF}, innerHeight / ${HALF}))`);
+      await tab.until("Bei den Tarifen ist der fliegende Flügel zu sehen", condition("Boolean(wingInWindow())"));
       await assertWingSitsAt(tab, ["preise"], { when: "Nach dem Sprung" });
       await scrollToSection(tab, "schutz");
       await untilWingSitsInCorner(tab, "Von den Tarifen zurückgescrollt,");
@@ -264,15 +266,16 @@ function flyingAlongTests(onPhone) {
 
 function restingTests(onPhone) {
   async function assertStaysInLogo(tab, why) {
-    await tab.until("Die Zeit zum Abheben ist verstrichen", `performance.now() > ${LONGER_THAN_TAKEOFF_MS}`);
+    await uhrVorstellen(tab, LONGER_THAN_TAKEOFF_MS);
     assert.deepEqual((await tab.evaluate("window.flight")).route, [], `${why} fliegt ein Flügel`);
     assert.ok(await ask(tab, "isShown(logoWing())"), `${why} fehlt dem Logo sein Flügel`);
   }
 
-  test("Mit „weniger Bewegung“ bleibt der Flügel im Logo", () => onPhone({ reducedMotion: true }, (tab) => assertStaysInLogo(tab, "Trotz „weniger Bewegung“")));
+  test("Mit „weniger Bewegung“ bleibt der Flügel im Logo", { timeout: ZEITGRENZE_MS }, () =>
+    onPhone({ testuhr: true, reducedMotion: true }, (tab) => assertStaysInLogo(tab, "Trotz „weniger Bewegung“")));
 
-  test("Lädt das Bild des Flügels nicht, bleibt der Flügel im Logo", () =>
-    onPhone({ answer: ({ url }) => (WING_PICTURE.test(url) ? NO_ANSWER : null) }, async (tab) => {
+  test("Lädt das Bild des Flügels nicht, bleibt der Flügel im Logo", { timeout: ZEITGRENZE_MS }, () =>
+    onPhone({ testuhr: true, answer: ({ url }) => (WING_PICTURE.test(url) ? NO_ANSWER : null) }, async (tab) => {
       await assertStaysInLogo(tab, "Ohne geladenes Bild");
       assert.ok(tab.requests.some((url) => WING_PICTURE.test(url)), "Die Seite hat das Bild des Flügels nie angefragt, der Test misst nichts");
     }));
@@ -295,9 +298,10 @@ describe("Startseite auf dem Handy: Der Flügel landet neben dem Namen und flieg
     removeBuild(site?.workDir);
   });
 
-  async function onPhone({ path = HOME, ...options }, check) {
+  async function onPhone({ path = HOME, testuhr = false, ...options }, check) {
     const tab = await browser.openTab({ ...PHONE, touch: true, beforeScripts: [condition("watchWing()")], ...options });
     try {
+      if (testuhr) await uhrAnhalten(tab);
       assert.equal(await tab.open(path), HTTP_OK, `Die gebaute Website hat keine Seite ${path}`);
       assert.ok(await tab.evaluate(clickByText("[data-consent-root] button", "Necessary only")), "Die Cookie-Frage hat keinen Knopf „Necessary only“");
       await check(tab);

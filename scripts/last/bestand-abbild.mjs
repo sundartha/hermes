@@ -75,10 +75,14 @@ async function ueberGithub(was, arbeit) {
   }
 }
 
+export function neuestesVonMaster(artefakte) {
+  return eigeneNeuesteZuerst(artefakte).find(({ workflow_run: lauf }) => lauf.head_branch === ZWEIG);
+}
+
 export async function holeBestandAbbild(stufe, { ordner, signal }) {
   const name = `bestand-${stufe}`;
   const artefakte = await ueberGithub(`Abfrage der Abbilder ${stufe}`, () => listeArtefakte(name, signal));
-  const neuestes = eigeneNeuesteZuerst(artefakte).find(({ workflow_run: lauf }) => lauf.head_branch === ZWEIG);
+  const neuestes = neuestesVonMaster(artefakte);
   if (neuestes === undefined) throw new Error(`Es gibt kein Abbild ${stufe}: Zuerst muss der Ablauf „Bestand“ für ${stufe} auf ${ZWEIG} laufen`);
   return ueberGithub(`Laden des Abbilds ${stufe}`, async () => {
     await mitFrist(LADEN_FRIST_S, signal, (abbruch) => ladeArtefakt(neuestes.workflow_run.id, { name, ordner, signal: abbruch }));
