@@ -9,8 +9,6 @@ import { ROOT } from "../helpers.js";
 import { dockerMitschrift, echtesDockerMitEingriff, nachbauBisZumEnde, ohneDocker } from "./nachbau-hilfe.js";
 
 const ZEITGRENZE_MS = 150_000;
-const KUERZER_ALS_DIE_STARTFRIST_VON_HERMES_MS = 110_000;
-const KUERZER_ALS_DIE_STARTFRIST_VON_POSTGRES_MS = 55_000;
 const NUR_IM_STAGING_LASTLAUF = ["aufraeumen", "ausfall", "grenzen", "skalieren", "stress"];
 const ERSATZ_SERVER = "scripts/ersatz/server.mjs";
 const TEILE = ["Hermes", "Postgres", "Ersatz-Server"];
@@ -46,17 +44,24 @@ function pruefeMeldung(lauf, docker, { teil, zeilen }) {
   assert.deepEqual(docker.uebrig(), [], "es gibt keinen Container des Aufbaus mehr, auch keinen gestoppten");
 }
 
-test("Nachbau: stürzt Hermes beim Start ab, meldet das Programm das vor Ablauf der Startfrist mit den letzten Protokollzeilen von Hermes", { timeout: KUERZER_ALS_DIE_STARTFRIST_VON_HERMES_MS }, async (t) => {
+function pruefeAbsturzVorDerFristErkannt({ ausgabe }, teil) {
+  assert.ok(ausgabe.includes(`${teil} ist beim Start ausgefallen`), `die Meldung nennt den Absturz von ${teil}:\n${ausgabe}`);
+  assert.doesNotMatch(ausgabe, /nicht bereit/, "das Programm wartet nicht, bis die Startfrist abläuft");
+}
+
+test("Nachbau: stürzt Hermes beim Start ab, meldet das Programm das vor Ablauf der Startfrist mit den letzten Protokollzeilen von Hermes", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (ohneDocker(t)) return;
   const docker = echtesDockerMitEingriff(t);
   const lauf = await nachbauBisZumEnde(t, argumenteFuer({ verzeichnis: standOhneAbhaengigkeiten() }), docker);
+  pruefeAbsturzVorDerFristErkannt(lauf, "Hermes");
   pruefeMeldung(lauf, docker, { teil: "Hermes", zeilen: ["ERR_MODULE_NOT_FOUND"] });
 });
 
-test("Nachbau: stürzt Postgres beim Start ab, meldet das Programm das vor Ablauf der Startfrist mit den letzten Protokollzeilen von Postgres", { timeout: KUERZER_ALS_DIE_STARTFRIST_VON_POSTGRES_MS }, async (t) => {
+test("Nachbau: stürzt Postgres beim Start ab, meldet das Programm das vor Ablauf der Startfrist mit den letzten Protokollzeilen von Postgres", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (ohneDocker(t)) return;
   const docker = echtesDockerMitEingriff(t, (echtes) => `"run "*" postgres:"*) exec '${echtes}' "$@" -c kein_parameter=1 ;;`);
   const lauf = await nachbauBisZumEnde(t, argumenteFuer(), docker);
+  pruefeAbsturzVorDerFristErkannt(lauf, "Postgres");
   pruefeMeldung(lauf, docker, { teil: "Postgres", zeilen: ["kein_parameter"] });
 });
 
