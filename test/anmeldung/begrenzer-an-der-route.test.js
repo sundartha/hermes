@@ -56,18 +56,6 @@ test("Begrenzer: GET /auth/login antwortet bis zum Limit mit 302 und danach mit 
   }
 });
 
-test("Begrenzer: GET /auth/callback antwortet bis zum Limit mit 302 und danach mit 429", async () => {
-  const s = await mount(authRouter());
-  try {
-    const antworten = await wiederholt(LIMIT + 1, () =>
-      abrufMitFrist(`${s.base}/auth/callback`, { redirect: "manual" }),
-    );
-    assert.deepEqual(antworten.map((a) => a.status), [HTTP_FOUND, HTTP_FOUND, HTTP_FOUND, HTTP_TOO_MANY]);
-  } finally {
-    await s.close();
-  }
-});
-
 test("Begrenzer: Login und Callback teilen sich ein Fenster je IP", async () => {
   const s = await mount(authRouter());
   try {

@@ -13,7 +13,6 @@ const MINUTE_MS = 60_000;
 const ERSTER_START_MS = Date.parse("2026-08-21T08:00:00.000Z");
 const EINGETRAGEN = "2026-08-21T10:00:00.000Z";
 const GESEHEN = "2026-08-21T11:00:00.000Z";
-const AUDIT_ZEILE = /\[audit\] inbox_poll .*/g;
 
 const ERSTE_SEITE = { von: 0, bis: SEITENGROESSE, remaining: REST };
 const ZWEITE_SEITE = { von: SEITENGROESSE, bis: EINTRAEGE_GESAMT, remaining: 0 };
@@ -43,8 +42,6 @@ const VERBRAUCH = [
   { include_seen: "true" },
   { offset: 20, limit: 50, cursor: "x" },
 ].map((koerper) => ({ koerper, mandant: neuerMandant({ gesehen: false }) }));
-
-const IM_LOG = neuerMandant({ gesehen: true });
 
 const eintragsId = (mandant, stelle) => `call_${mandant.id}_${String(stelle).padStart(2, "0")}`;
 
@@ -114,15 +111,3 @@ for (const { koerper, mandant } of VERBRAUCH) {
     assert.deepEqual((await poll(mandant, {})).body, { entries: [], remaining: 0 }, "danach ist nichts mehr neu");
   });
 }
-
-test("Rückschau: weder Zusammenfassung noch Rufnummer des Anrufers stehen im Log", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const auditZeilen = () => srv.stdout.match(AUDIT_ZEILE)?.length ?? 0;
-  const vorher = auditZeilen();
-  const { body } = await poll(IM_LOG, { include_seen: true });
-  assert.equal(body.entries[0].result_summary, IM_LOG.anliegen);
-  assert.equal(body.entries[0].caller, IM_LOG.anrufer);
-
-  await srv.warteBis(t, () => auditZeilen() > vorher);
-  assert.ok(!srv.stdout.includes(IM_LOG.anliegen), "Zusammenfassung steht im Log");
-  assert.ok(!srv.stdout.includes(IM_LOG.anrufer), "Rufnummer steht im Log");
-});

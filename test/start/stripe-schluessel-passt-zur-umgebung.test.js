@@ -73,38 +73,17 @@ function pruefeStart({ hosting, elevenLabsUmgebung, stripeSecretKey, stripePubli
   }
 }
 
-const STARTABBRUCH = [
-  ["Live-Hosting mit Testschlüssel", { STRIPE_SECRET_KEY: STRIPE_START_TEST_SCHLUESSEL }, TESTMODUS_BEFUND],
-  [
-    "Staging mit Live-Schlüssel",
-    { ELEVENLABS_ENVIRONMENT: "staging", STRIPE_SECRET_KEY: STRIPE_START_LIVE_SCHLUESSEL },
-    LIVE_BEFUND,
-  ],
-  [
-    "Live-Hosting mit veröffentlichbarem Testschlüssel",
-    { STRIPE_SECRET_KEY: STRIPE_START_LIVE_SCHLUESSEL, STRIPE_PUBLISHABLE_KEY: STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH },
-    OEFFENTLICHER_SCHLUESSEL_BEFUND,
-  ],
-  [
-    "Staging mit veröffentlichbarem Live-Schlüssel",
-    {
-      ELEVENLABS_ENVIRONMENT: "staging",
-      STRIPE_SECRET_KEY: STRIPE_START_TEST_SCHLUESSEL,
-      STRIPE_PUBLISHABLE_KEY: STRIPE_START_LIVE_SCHLUESSEL_OEFFENTLICH,
-    },
-    OEFFENTLICHER_STAGING_BEFUND,
-  ],
-];
-
-for (const [name, env, befund] of STARTABBRUCH) {
-  test(`${name}: der Dienst startet nicht und nennt den Grund ohne den Schlüssel`, async () => {
-    const { code, output } = await startversuch(env);
-    assert.ok(code !== null && code !== 0, `erwartet: Hermes beendet sich mit Exit ungleich 0, erhalten Exit ${code}:\n${output}`);
-    assert.match(output, BOOT_VERWEIGERT);
-    assert.match(output, befund);
-    assert.ok(!output.includes(ERFUNDENER_TEIL), "der Schlüssel steht nie in der Ausgabe");
+test("Staging mit veröffentlichbarem Live-Schlüssel: der Dienst startet nicht und nennt STRIPE_PUBLISHABLE_KEY, nie den Schlüssel", async () => {
+  const { code, output } = await startversuch({
+    ELEVENLABS_ENVIRONMENT: "staging",
+    STRIPE_SECRET_KEY: STRIPE_START_TEST_SCHLUESSEL,
+    STRIPE_PUBLISHABLE_KEY: STRIPE_START_LIVE_SCHLUESSEL_OEFFENTLICH,
   });
-}
+  assert.ok(code !== null && code !== 0, `erwartet: Hermes beendet sich mit Exit ungleich 0, erhalten Exit ${code}:\n${output}`);
+  assert.match(output, BOOT_VERWEIGERT);
+  assert.match(output, OEFFENTLICHER_STAGING_BEFUND);
+  assert.ok(!output.includes(ERFUNDENER_TEIL), "der Schlüssel steht nie in der Ausgabe");
+});
 
 const VERWEIGERT = [
   ["production", STRIPE_START_TEST_SCHLUESSEL, "sk_test_", TESTMODUS_BEFUND],

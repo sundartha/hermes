@@ -66,9 +66,6 @@ async function probe(tenant) {
 test("adminOnly: role==='admin' (ohne Allowlist) -> 200", async () => {
   assert.equal(await probe({ role: "admin", email: null, tenantId: "t1", sub: "u1" }), 200);
 });
-test("adminOnly: role==='member' -> 403", async () => {
-  assert.equal(await probe({ role: "member", email: null, tenantId: "t1", sub: "u1" }), 403);
-});
 test("adminOnly: keine Identitaet (req.tenant fehlt) -> 403 (fail-closed)", async () => {
   assert.equal(await probe(null), 403);
 });

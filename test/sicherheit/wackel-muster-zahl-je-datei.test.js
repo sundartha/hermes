@@ -140,6 +140,8 @@ for (const [fall, vorher, nachher, neue] of [
   ["Zahl wächst von 1 auf 2", EINS, ZWEI, 1],
   ["Zahl sinkt von 2 auf 1", ZWEI, EINS, 0],
   ["Eintrag gestrichen", ZWEI, {}, 0],
+  ["neue Datei kommt dazu", EINS, { ...EINS, "test/b.test.js": { [ABSCHUSS]: 1 } }, 1],
+  ["weiteres Muster in gelisteter Datei", EINS, { "test/a.test.js": { [ABSCHUSS]: 1, "fester-port": 1 } }, 1],
   ["von ohne Zahl auf eine Zahl", OHNE_ZAHL, ZWEI, 0],
   ["Form ohne Zahl bleibt", OHNE_ZAHL, OHNE_ZAHL, 0],
   ["umbenannte Datei von ohne Zahl auf eine Zahl", OHNE_ZAHL, { "test/a.test.ts": { [ABSCHUSS]: 2 } }, 0],

@@ -19,53 +19,43 @@ function antwort() {
   return res;
 }
 
-const FAELLE = [
-  { name: "fehlend", eingabe: {}, gueltig: false },
-  { name: "leer", eingabe: { session_id: "" }, gueltig: false },
-  { name: "Zahl", eingabe: { session_id: 5 }, gueltig: false },
-  { name: "null", eingabe: { session_id: null }, gueltig: false },
-  { name: "Array", eingabe: { session_id: ["a", "b"] }, gueltig: false },
-  { name: "Objekt", eingabe: { session_id: { a: 1 } }, gueltig: false },
-  { name: "Text statt Objekt", eingabe: "text", gueltig: false },
-  { name: "null statt Objekt", eingabe: null, gueltig: false },
-  { name: "gueltig", eingabe: { session_id: "cs_1" }, gueltig: true },
+const ABGELEHNT = [
+  ["ohne session_id", {}],
+  ["mit leerer session_id", { session_id: "" }],
+  ["mit einer Zahl als session_id", { session_id: 5 }],
+  ["mit null als session_id", { session_id: null }],
+  ["mit einer Liste als session_id", { session_id: ["a", "b"] }],
+  ["mit einem Objekt als session_id", { session_id: { a: 1 } }],
+  ["als Text statt Objekt", "text"],
+  ["als null statt Objekt", null],
 ];
 
 const PRUEFER = [
-  { name: "pruefeAbfrage", pruefe: pruefeAbfrage },
-  { name: "pruefeKoerper", pruefe: pruefeKoerper },
+  ["pruefeAbfrage", pruefeAbfrage],
+  ["pruefeKoerper", pruefeKoerper],
 ];
 
-for (const { name, pruefe } of PRUEFER) {
-  for (const fall of FAELLE) {
-    test(`${name} mit Eingabe ${fall.name} ohne Meldung`, () => {
-      const res = antwort();
-      const ergebnis = pruefe(res, { schema: SCHEMA }, fall.eingabe);
-      if (fall.gueltig) {
-        assert.deepEqual(ergebnis, fall.eingabe);
-        assert.equal(res.code, undefined);
-      } else {
-        assert.equal(ergebnis, undefined);
-        assert.equal(res.code, HTTP_BAD_REQUEST);
-        assert.deepEqual(res.gesendet, { error: "invalid_body" });
-      }
-    });
+const MELDUNGEN = [
+  ["ohne eigene Meldung", { schema: SCHEMA }, "invalid_body"],
+  ["mit eigener Meldung", { schema: SCHEMA, meldung: "session_id ist Pflicht" }, "session_id ist Pflicht"],
+];
 
-    test(`${name} mit Eingabe ${fall.name} und eigener Meldung`, () => {
-      const res = antwort();
-      const ergebnis = pruefe(
-        res,
-        { schema: SCHEMA, meldung: "session_id ist Pflicht" },
-        fall.eingabe,
-      );
-      if (fall.gueltig) {
-        assert.deepEqual(ergebnis, fall.eingabe);
-        assert.equal(res.code, undefined);
-      } else {
-        assert.equal(ergebnis, undefined);
+for (const [name, pruefe] of PRUEFER) {
+  for (const [art, regel, fehler] of MELDUNGEN) {
+    for (const [fall, eingabe] of ABGELEHNT) {
+      test(`${name} ${art}: eine Eingabe ${fall} wird mit 400 ${fehler} abgelehnt`, () => {
+        const res = antwort();
+        assert.equal(pruefe(res, regel, eingabe), undefined);
         assert.equal(res.code, HTTP_BAD_REQUEST);
-        assert.deepEqual(res.gesendet, { error: "session_id ist Pflicht" });
-      }
+        assert.deepEqual(res.gesendet, { error: fehler });
+      });
+    }
+
+    test(`${name} ${art}: eine gültige Eingabe wird angenommen, und es geht keine Antwort hinaus`, () => {
+      const res = antwort();
+      assert.deepEqual(pruefe(res, regel, { session_id: "cs_1" }), { session_id: "cs_1" });
+      assert.equal(res.code, undefined);
+      assert.equal(res.gesendet, null);
     });
   }
 }

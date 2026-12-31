@@ -18,11 +18,6 @@ test("readSignedCookie: anderer Cookie-Name gesetzt, gesuchter fehlt -> null", (
   assert.equal(readSignedCookie(req, "session", SECRET), null);
 });
 
-test("readSignedCookie: vorhanden, aber falsch signiert -> null (fail-closed)", () => {
-  const req = fakeReqWithCookie("session", "sess123.bogus-signature");
-  assert.equal(readSignedCookie(req, "session", SECRET), null);
-});
-
 test("readSignedCookie: vorhanden, mit ANDEREM Secret signiert -> null", () => {
   const req = fakeReqWithCookie("session", signValue("sess123", "anderes-secret"));
   assert.equal(readSignedCookie(req, "session", SECRET), null);

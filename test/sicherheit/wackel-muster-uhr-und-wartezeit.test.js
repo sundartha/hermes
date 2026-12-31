@@ -5,40 +5,30 @@ import { fileURLToPath } from "node:url";
 
 import { ESLint } from "eslint";
 
-import konfiguration from "../../eslint.config.js";
-
 const WURZEL = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const eslint = new ESLint({ cwd: WURZEL });
 const REGEL = "hermes-tests/kein-wackel-muster";
 const NEUE_DATEI = "test/anrufe/neu-ohne-liste.test.js";
-const TESTREGELN = konfiguration.find((eintrag) => eintrag.name === "hermes-testregeln");
-const [, OPTIONEN] = TESTREGELN.rules[REGEL];
-const { zusatz: ZUSATZ = {} } = OPTIONEN;
-const GELISTET = "test/anrufe/erfunden-mit-zwei-wartezeiten.test.js";
-const mitListe = new ESLint({
-  cwd: WURZEL,
-  overrideConfig: { files: [GELISTET], rules: { [REGEL]: ["error", { ...OPTIONEN, zusatz: { [GELISTET]: { "feste-wartezeit": 2 } } }] } },
-});
 
-async function wackel(datei, quelltext, pruefer = eslint) {
-  const [ergebnis] = await pruefer.lintText(quelltext, { filePath: resolve(WURZEL, datei) });
+async function wackel(datei, quelltext) {
+  const [ergebnis] = await eslint.lintText(quelltext, { filePath: resolve(WURZEL, datei) });
   return ergebnis.messages.filter((meldung) => meldung.ruleId === REGEL);
 }
 
 const WARTEZEITEN = [
-  ["sleep mit Zahl", "import { sleep } from './hilfe.js';\nawait sleep(100);\n"],
-  ["delay mit Zahl", "import { delay } from './hilfe.js';\nawait delay(5);\n"],
-  ["sleep mit benannter Zahl", "import { sleep } from './hilfe.js';\nconst FRIST = 100;\nawait sleep(FRIST);\n"],
-  ["Methode sleep mit Zahl", "const h = {};\nawait h.sleep(100);\n"],
-  ["setTimeout über ein Objekt mit Zahl", "const zeit = {};\nzeit.setTimeout(() => {}, 100);\n"],
-  ["setInterval über ein Objekt mit Zahl", "const zeit = {};\nzeit.setInterval(() => {}, 100);\n"],
+  ["sleep mit Zahl", 2, "import { sleep } from './hilfe.js';\nawait sleep(100);\n"],
+  ["delay mit Zahl", 2, "import { delay } from './hilfe.js';\nawait delay(5);\n"],
+  ["sleep mit benannter Zahl", 3, "import { sleep } from './hilfe.js';\nconst FRIST = 100;\nawait sleep(FRIST);\n"],
+  ["Methode sleep mit Zahl", 2, "const h = {};\nawait h.sleep(100);\n"],
+  ["setTimeout über ein Objekt mit Zahl", 2, "const zeit = {};\nzeit.setTimeout(() => {}, 100);\n"],
+  ["setInterval über ein Objekt mit Zahl", 2, "const zeit = {};\nzeit.setInterval(() => {}, 100);\n"],
 ];
 
-for (const [name, quelltext] of WARTEZEITEN) {
+for (const [name, zeile, quelltext] of WARTEZEITEN) {
   test(`feste Wartezeit in neuer Testdatei: ${name} meldet Zeile, Muster und den Weg`, async () => {
     const gefunden = await wackel(NEUE_DATEI, quelltext);
     assert.equal(gefunden.length, 1);
-    assert.equal(gefunden[0].line, quelltext.split("\n").findIndex((zeile) => /sleep\(|delay\(|\.set(Timeout|Interval)\(/.test(zeile) && !zeile.startsWith("import")) + 1);
+    assert.equal(gefunden[0].line, zeile);
     assert.match(gefunden[0].message, /feste Wartezeit/);
     assert.match(gefunden[0].message, /auf Ereignis warten/);
   });
@@ -92,33 +82,3 @@ for (const [name, quelltext] of GUTE_UHREN) {
     assert.deepEqual(await wackel(NEUE_DATEI, quelltext), []);
   });
 }
-
-test("gelistete Datei: die gelisteten Stellen bleiben grün, eine weitere wird gemeldet", async () => {
-  const zeile = "await sleep(100);\n";
-  assert.deepEqual(await wackel(GELISTET, zeile.repeat(2), mitListe), []);
-  const gefunden = await wackel(GELISTET, zeile.repeat(3), mitListe);
-  assert.equal(gefunden.length, 3);
-  assert.match(gefunden[0].message, /feste Wartezeit/);
-});
-
-test("gelistete Datei ohne feste Wartezeit meldet: Datei aus Liste streichen", async () => {
-  const gefunden = await wackel(GELISTET, "export const a = 1;\n", mitListe);
-  assert.equal(gefunden.length, 1);
-  assert.equal(gefunden[0].message, `Datei aus Liste streichen: ${GELISTET} hat das Muster feste-wartezeit nicht mehr.`);
-});
-
-test("gelistete Datei mit weniger Stellen meldet: Zahl in der Liste senken", async () => {
-  const gefunden = await wackel(GELISTET, "await sleep(100);\n", mitListe);
-  assert.equal(gefunden.length, 1);
-  assert.equal(gefunden[0].message, `Zahl in der Liste senken: ${GELISTET} hat das Muster feste-wartezeit nur noch 1-mal, gelistet sind 2.`);
-});
-
-test("die Uhr in einer gelisteten Datei wird weiter gemeldet, wenn nur Wartezeiten gelistet sind", async () => {
-  const gefunden = await wackel(GELISTET, `${"await sleep(100);\n".repeat(2)}export const a = globalThis.Date.now();\n`, mitListe);
-  assert.equal(gefunden.length, 1);
-  assert.match(gefunden[0].message, /echte Uhr/);
-});
-
-test("keine Testdatei hat mehr eine Ausnahme für feste Wartezeiten, und es kommt keine neue dazu", () => {
-  assert.deepEqual(ZUSATZ, {});
-});

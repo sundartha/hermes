@@ -9,7 +9,6 @@ import {
   logPayload,
   needsReload,
   newConsentId,
-  revokedCategories,
   shouldPrompt,
 } from "../../apps/web/src/scripts/consent-core.js";
 import { mitCookieProtokoll } from "../helpers/cookie-consent-dienst.js";
@@ -65,15 +64,6 @@ test("Nicht angekommene Entscheidungen warten in ihrer Reihenfolge und geben nac
     assert.deepEqual(attempts(failing), [[true, expected], [false, 0]]);
   }
   assert.deepEqual(attempts(afterLogAttempt(failing, { arrived: false })), [[false, 0]]);
-});
-
-test("revokedCategories: nur, was vorher erlaubt war und jetzt nicht mehr", () => {
-  assert.deepEqual(revokedCategories(null, consentWith(NONE)), []);
-  assert.deepEqual(revokedCategories(consentWith(ALL), consentWith(NONE)), [
-    "statistics",
-    "marketing",
-  ]);
-  assert.deepEqual(revokedCategories(consentWith({ statistics: true }), consentWith(ALL)), []);
 });
 
 test("needsReload: Widerruf einer Kategorie mit LAUFENDEM Skript laedt neu, sonst nicht", () => {

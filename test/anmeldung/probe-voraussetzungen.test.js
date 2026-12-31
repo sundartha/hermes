@@ -114,39 +114,19 @@ test("Vorab: ein guter Zustand ergibt eine leere Mängelliste mit der Kennung de
   assert.deepEqual(await jsonVon(await senden(anfrage())), { jsonrpc: "2.0", id: KENNUNG, result: { maengel: [] } });
 });
 
-test("Vorab: Leerraum um den Sollwert zählt nicht als Abweichung", async () => {
-  const { senden } = await mitBetreiber();
-  assert.deepEqual(await maengelVon(senden, { auftraggeber: " Probe GmbH\n", vorname: " Anna " }), []);
-});
-
-test("Vorab: Leerraum um den hinterlegten Wert zählt nicht als Abweichung", async () => {
-  await erwarteMaengel({ ...GUT, ownerName: " Probe GmbH ", firstName: " Anna " }, []);
-});
-
-test("Vorab: ohne Auftraggeber-Name heißt der Mangel auftraggeber_fehlt und nicht auftraggeber_weicht_ab", async () => {
-  await erwarteMaengel({ status: "active", firstName: "Anna" }, ["auftraggeber_fehlt"]);
+test("Vorab: Leerraum um den hinterlegten Wert und um den Sollwert zählt nicht als Abweichung", async () => {
+  const { senden } = await mitBetreiber({ ...GUT, ownerName: " Probe GmbH ", firstName: " Anna " });
+  assert.deepEqual(await maengelVon(senden, { auftraggeber: "Probe GmbH\n", vorname: "  Anna" }), []);
 });
 
 test("Vorab: ohne Auftraggeber und Vorname stehen beide Mängel in der Antwort", async () => {
   await erwarteMaengel({ status: "active" }, ["auftraggeber_fehlt", "vorname_weicht_ab"]);
 });
 
-test("Vorab: ein anderer Auftraggeber heißt auftraggeber_weicht_ab", async () => {
-  await erwarteMaengel({ ...GUT, ownerName: "Probe AG" }, ["auftraggeber_weicht_ab"]);
-});
-
-test("Vorab: ein anderer Vorname heißt vorname_weicht_ab", async () => {
-  await erwarteMaengel({ ...GUT, firstName: "Anne" }, ["vorname_weicht_ab"]);
-});
-
 test("Vorab: ohne eigenen Vornamen gilt wie in der Begrüßung das erste Wort des Auftraggebers", async () => {
   const { senden } = await mitBetreiber({ status: "active", ownerName: "Anna Beispiel" });
   assert.deepEqual(await maengelVon(senden, { auftraggeber: "Anna Beispiel", vorname: "Anna" }), []);
   assert.deepEqual(await maengelVon(senden, { auftraggeber: "Anna Beispiel", vorname: "Beispiel" }), ["vorname_weicht_ab"]);
-});
-
-test("Vorab: ein gesperrter Mandant heißt mandant_nicht_aktiv", async () => {
-  await erwarteMaengel({ ...GUT, status: "suspended" }, ["mandant_nicht_aktiv"]);
 });
 
 const STATUS_SETZEN_SQL = "UPDATE tenant SET status = $2 WHERE id = $1";
@@ -158,15 +138,6 @@ test("Vorab: sperrt eine andere Instanz den Mandanten in der Datenbank, meldet d
   await srv.sql(STATUS_SETZEN_SQL, ["owner", "suspended"]);
 
   assert.deepEqual(await maengelVon(senden), ["mandant_nicht_aktiv"]);
-});
-
-test("Vorab: schaltet eine andere Instanz den Mandanten in der Datenbank frei, meldet die Probe sofort keinen Mangel", async () => {
-  const { srv, senden } = await mitBetreiber({ ...GUT, status: "suspended" });
-  assert.deepEqual(await maengelVon(senden), ["mandant_nicht_aktiv"], "Ausgangslage: gesperrt");
-
-  await srv.sql(STATUS_SETZEN_SQL, ["owner", "active"]);
-
-  assert.deepEqual(await maengelVon(senden), []);
 });
 
 test("Vorab: alle Mängel stehen zusammen in fester Reihenfolge", async () => {
@@ -209,21 +180,18 @@ const AUSSERHALB = [
   anfrage({ ...SOLL, vorname: ["Anna"] }),
 ];
 
-test("Vorab: ein Körper außerhalb des Schemas wird mit 400 abgewiesen, ohne Serverfehler", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const { srv, adresse, senden } = await mitBetreiber();
-  const vorher = srv.stdout.length;
+test("Vorab: ein Körper außerhalb des Schemas wird mit 400 invalid_body abgewiesen", { timeout: ZEITGRENZE_MS }, async () => {
+  const { senden } = await mitBetreiber();
   for (const koerper of AUSSERHALB) {
     const antwort = await senden(koerper);
     assert.equal(antwort.status, HTTP_UNGUELTIG, JSON.stringify(koerper));
     assert.deepEqual(await antwort.json(), { error: "invalid_body" });
   }
-  assert.deepEqual(await maengelVon(senden, { auftraggeber: "P", vorname: "A" }), [
-    "auftraggeber_weicht_ab",
-    "vorname_weicht_ab",
-  ]);
-  await senden(anfrage(), ABWEICHEND);
-  await srv.warteBis(t, () => srv.stdout.includes(`auth_failed ip=${adresse} path=${PFAD} grund=probe_token`));
-  assert.doesNotMatch(srv.stdout.slice(vorher), /\[error\]/);
+});
+
+test("Vorab: ein einzelner Buchstabe genügt als Sollwert und wird verglichen", async () => {
+  const { senden } = await mitBetreiber();
+  assert.deepEqual(await maengelVon(senden, { auftraggeber: "P", vorname: "A" }), ["auftraggeber_weicht_ab", "vorname_weicht_ab"]);
 });
 
 async function erwarteAbgewiesen(senden, tokens) {

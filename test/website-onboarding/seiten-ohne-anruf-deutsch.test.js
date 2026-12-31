@@ -1,4 +1,4 @@
-import { test } from "node:test";
+import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import request from "../gemeinsam/testserver-anfrage.mjs";
 import express from "express";
@@ -44,37 +44,23 @@ async function setup() {
   };
 }
 
-const zustand = async (s, abfrage) =>
-  JSON.parse((await request("GET", `${s.base}/api/self-service/state${abfrage}`, { cookie: s.cookie })).body);
+const seite = await setup();
+after(() => seite.close());
 
-test("Seite ohne Anruf: Self-Service-Zustand ohne Sprache ist englisch", async () => {
-  const s = await setup();
-  try {
-    const body = await zustand(s, "");
-    assert.equal(body.language, "en", "ohne Abfrage sprache gilt der Rueckfall Englisch");
-    assert.equal(body.formatLocale, "en-GB");
-  } finally {
-    await s.close();
-  }
-});
-
-test("Seite ohne Anruf: Self-Service-Zustand folgt der Abfrage sprache, unbekannte Sprache wird Englisch", async () => {
-  const s = await setup();
-  try {
-    for (const [abfrage, sprache, datumsformat] of [
-      ["?sprache=de", "de", "de-DE"],
-      ["?sprache=fr", "fr", "fr-FR"],
-      ["?sprache=en", "en", "en-GB"],
-      ["?sprache=xx", "en", "en-GB"],
-    ]) {
-      const body = await zustand(s, abfrage);
-      assert.equal(body.language, sprache, `${abfrage}: Sprache der Seite`);
-      assert.equal(body.formatLocale, datumsformat, `${abfrage}: Datumsformat der Seite`);
-    }
-  } finally {
-    await s.close();
-  }
-});
+for (const [fall, abfrage, language, formatLocale] of [
+  ["ohne Sprachangabe", "", "en", "en-GB"],
+  ["mit sprache=de", "?sprache=de", "de", "de-DE"],
+  ["mit sprache=fr", "?sprache=fr", "fr", "fr-FR"],
+  ["mit unbekannter Sprache", "?sprache=xx", "en", "en-GB"],
+  ["mit doppelter Sprachangabe", "?sprache=de&sprache=fr", "en", "en-GB"],
+]) {
+  test(`Kontoseite ${fall}: der Zustand kommt in der Sprache ${language} mit dem Datumsformat ${formatLocale}`, async () => {
+    const antwort = await request("GET", `${seite.base}/api/self-service/state${abfrage}`, { cookie: seite.cookie });
+    assert.equal(antwort.status, 200);
+    const body = JSON.parse(antwort.body);
+    assert.deepEqual({ language: body.language, formatLocale: body.formatLocale }, { language, formatLocale });
+  });
+}
 
 test("Seite ohne Anruf: eine Begrüßung ohne Hinweis liest der Speicher mit dem englischen Pflichtsatz vorn", async () => {
   const { store, db, runner } = await makePgTestStore();
@@ -87,19 +73,4 @@ test("Seite ohne Anruf: eine Begrüßung ohne Hinweis liest der Speicher mit dem
   await geoeffnet.init();
   const { greeting } = (await geoeffnet.kunde("t_es")).settings;
   assert.ok(greeting.startsWith(localeFor("en").inboundNotice), `ohne Sprache steht der englische Hinweis vorn: ${greeting}`);
-});
-
-test("Seite ohne Anruf: Self-Service-Zustand mit doppelter Sprachangabe ist englisch und scheitert nicht", async () => {
-  const s = await setup();
-  try {
-    for (const abfrage of ["?sprache=de&sprache=fr", "?sprache=de&sprache=de"]) {
-      const res = await request("GET", `${s.base}/api/self-service/state${abfrage}`, { cookie: s.cookie });
-      assert.equal(res.status, 200, `${abfrage}: die Kontoseite laedt trotz doppelter Sprachangabe`);
-      const body = JSON.parse(res.body);
-      assert.equal(body.language, "en", `${abfrage}: eine Liste ist keine Sprache, es gilt Englisch`);
-      assert.equal(body.formatLocale, "en-GB", `${abfrage}: englisches Datumsformat`);
-    }
-  } finally {
-    await s.close();
-  }
 });

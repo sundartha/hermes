@@ -3,21 +3,9 @@ import { once } from "node:events";
 import net from "node:net";
 import { test } from "node:test";
 
+import { hauptPoolOptionen, portalPoolOptionen } from "../../src/utils/pg-pool.ts";
 import { PASSWORT_BEISPIEL } from "../gemeinsam/erfundene-geheimnisse.js";
 import { startServerExpectExit } from "../helpers.js";
-
-const HOSTING_SICHER = {
-  RENDER_EXTERNAL_URL: "https://agent.onrender.com",
-  DASHBOARD_PASSWORD: "prod-geheim",
-  SKIP_TWILIO_SIGNATURE_CHECK: "false",
-};
-
-const FAELLE = [
-  ["ohne Produktion, DATABASE_URL leer", { DATABASE_URL: "" }],
-  ["ohne Produktion, DATABASE_URL fehlt", { DATABASE_URL: undefined }],
-  ["NODE_ENV=production, DATABASE_URL leer", { NODE_ENV: "production", DATABASE_URL: "" }],
-  ["Hosting, DATABASE_URL leer", { ...HOSTING_SICHER, DATABASE_URL: "" }],
-];
 
 async function lauschenderDienst(t) {
   const verbindungen = [];
@@ -39,18 +27,30 @@ async function startOhneDatenbank(env) {
   }
 }
 
-for (const [name, umgebung] of FAELLE) {
-  test(`Start ohne Datenbankadresse (${name}): Hermes bricht ab, nennt DATABASE_URL und verbindet sich nicht mit PGHOST`, async (t) => {
-    const standardDatenbank = await lauschenderDienst(t);
-    const { code, output } = await startOhneDatenbank({
-      ...umgebung,
-      PGHOST: "127.0.0.1",
-      PGPORT: standardDatenbank.port,
-    });
-    assert.ok(code !== null && code !== 0, `erwartet: Hermes beendet sich ohne DATABASE_URL mit Exit ungleich 0, erhalten Exit ${code}:\n${output}`);
-    assert.match(output, /DATABASE_URL/, `erwartet: die Ausgabe nennt DATABASE_URL:\n${output}`);
-    assert.equal(standardDatenbank.anzahl(), 0, "erwartet: keine Verbindung zur Standardadresse aus PGHOST/PGPORT");
+test("Fehlt DATABASE_URL, bricht Hermes den Start ab, nennt DATABASE_URL und verbindet sich nicht mit PGHOST", async (t) => {
+  const standardDatenbank = await lauschenderDienst(t);
+  const { code, output } = await startOhneDatenbank({
+    DATABASE_URL: undefined,
+    PGHOST: "127.0.0.1",
+    PGPORT: standardDatenbank.port,
   });
+  assert.ok(code !== null && code !== 0, `erwartet: Hermes beendet sich ohne DATABASE_URL mit Exit ungleich 0, erhalten Exit ${code}:\n${output}`);
+  assert.match(output, /DATABASE_URL/, `erwartet: die Ausgabe nennt DATABASE_URL:\n${output}`);
+  assert.equal(standardDatenbank.anzahl(), 0, "erwartet: keine Verbindung zur Standardadresse aus PGHOST/PGPORT");
+});
+
+for (const [verbindung, optionen] of [
+  ["Hauptverbindung", hauptPoolOptionen],
+  ["Portalverbindung", portalPoolOptionen],
+]) {
+  for (const [fall, adresse] of [
+    ["leere", ""],
+    ["fehlende", undefined],
+  ]) {
+    test(`Eine ${fall} Datenbankadresse lehnt Hermes für die ${verbindung} ab und nennt DATABASE_URL`, () => {
+      assert.throws(() => optionen(adresse), /DATABASE_URL/);
+    });
+  }
 }
 
 test("Start mit nicht erreichbarer Datenbank: Hermes endet mit Exit 1, das Log nennt den Grund, aber weder Verbindungsadresse noch Passwort", async () => {

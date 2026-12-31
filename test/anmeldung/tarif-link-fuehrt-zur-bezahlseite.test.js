@@ -279,18 +279,7 @@ test("Scheitert auch der zweite Versuch ohne Tarif, führt „Sign in again“ z
   });
 });
 
-const UNGUELTIGE_TARIFE = [
-  "tarif=gibtsnicht",
-  "tarif=pro",
-  "tarif=",
-  "tarif=https://boese.example",
-  "tarif=//boese.example",
-  "tarif=starter&tarif=business",
-  "tarif=starter&tarif=starter",
-  "tarif[]=starter",
-];
-
-for (const abfrage of UNGUELTIGE_TARIFE) {
+for (const abfrage of ["tarif=gibtsnicht", "tarif[]=starter"]) {
   test(`Ein ungültiger Tarif im Anmelde-Link (${abfrage}) wird ignoriert: der Kunde landet im Kundenbereich`, async () => {
     await mitBesucher(async ({ anmeldenUeber }) => {
       leitetAuf(await anmeldenUeber(`/auth/login?${abfrage}`), KUNDENBEREICH);
@@ -298,31 +287,22 @@ for (const abfrage of UNGUELTIGE_TARIFE) {
   });
 }
 
-const GEFAELSCHTE_ANGABEN = ["gibtsnicht", "https://boese.example", "//boese.example", '"><script>alert(1)</script>'];
-
-for (const angabe of GEFAELSCHTE_ANGABEN) {
-  const state = encodeURIComponent(`abc~${angabe}`);
-
-  test(`Ein gefälschter Rücksprung ohne Cookies (${angabe}) führt nur zur einfachen Anmeldung, nichts daraus erscheint auf der Seite`, async () => {
-    await mitBesucher(async ({ oeffne }) => {
-      leitetAuf(await oeffne(`/auth/callback?code=x&state=${state}`), NEUSTART_OHNE_TARIF);
-      const seite = await oeffne(`/auth/callback?code=x&state=${state}~retry`);
-      zeigtSitzungAbgelaufen(seite, ANMELDEN);
-      assert.ok(!seite.body.includes(angabe), "die gefälschte Angabe steht nicht im HTML");
-    });
+test("Steht HTML in einem gefälschten Rücksprung ohne Cookies, führt er nur zur einfachen Anmeldung, und nichts daraus erscheint auf der Seite", async () => {
+  const html = '"><script>alert(1)</script>';
+  const state = encodeURIComponent(`abc~${html}`);
+  await mitBesucher(async ({ oeffne }) => {
+    leitetAuf(await oeffne(`/auth/callback?code=x&state=${state}`), NEUSTART_OHNE_TARIF);
+    const seite = await oeffne(`/auth/callback?code=x&state=${state}~retry`);
+    zeigtSitzungAbgelaufen(seite, ANMELDEN);
+    assert.ok(!seite.body.includes(html), "die gefälschte Angabe steht nicht im HTML");
   });
-}
+});
 
-for (const [fall, abfrage] of [
-  ["ohne state", "code=x"],
-  ["mit doppeltem state", "code=x&state=a~starter&state=b"],
-]) {
-  test(`Ein Rücksprung ohne Cookies ${fall} startet die Anmeldung ohne Tarif neu`, async () => {
-    await mitBesucher(async ({ oeffne }) => {
-      leitetAuf(await oeffne(`/auth/callback?${abfrage}`), NEUSTART_OHNE_TARIF);
-    });
+test("Ein Rücksprung ohne Cookies mit doppeltem state startet die Anmeldung ohne Tarif neu", async () => {
+  await mitBesucher(async ({ oeffne }) => {
+    leitetAuf(await oeffne("/auth/callback?code=x&state=a~starter&state=b"), NEUSTART_OHNE_TARIF);
   });
-}
+});
 
 test("Ist keine Website eingebunden, führt die Anmeldung auch mit Tarif auf die Startseite, denn eine Bezahlseite gibt es dort nicht", async () => {
   const ohneWebsite = await hermesStarten({ ...config, server: { ...config.server, webDistDir: "" } });

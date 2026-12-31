@@ -59,16 +59,6 @@ test("POST /api/onboard: country als Liste mit Ländercode ergibt das konfigurie
   }
 });
 
-test("POST /api/onboard: country als Text wird weiter übernommen", async () => {
-  const app = await startApp();
-  try {
-    const res = await post(app, { tenantId: "t_text", country: " fr " });
-    assert.equal((await res.json()).country, "FR");
-  } finally {
-    await app.close();
-  }
-});
-
 test("resolveOnboardCountry: Reihenfolge Eingabe, Vorschlag, Rückfall, Standard", () => {
   const faelle = [
     [{ userCountry: "fr", proposedCountry: "AT", fallbackCountry: "US" }, "FR"],
@@ -87,6 +77,7 @@ test("normCountry: zwei Buchstaben ergeben den Ländercode in Großschrift, alle
   const faelle = [
     ["fr", "FR"],
     [" gb ", "GB"],
+    [" fr ", "FR"],
     ["DEU", null],
     ["F1", null],
     ["", null],

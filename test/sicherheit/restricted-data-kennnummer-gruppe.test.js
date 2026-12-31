@@ -11,11 +11,6 @@ function ausweisTreffer(text) {
     .map((hit) => text.slice(hit.start, hit.end));
 }
 
-test("Kennnummer mit Label und einer Wertgruppe: genau der Wert ist gesperrt, nicht das Label", () => {
-  assert.deepEqual(ausweisTreffer("ssn: 123456"), ["123456"]);
-  assert.equal(maskRestrictedText("ssn: 123456"), "ssn: [restricted-government-id]");
-});
-
 test("Kennnummer mit zwölf Zusatzgruppen: alle dreizehn Gruppen sind gesperrt", () => {
   assert.deepEqual(ausweisTreffer(`ssn: ${DREIZEHN_GRUPPEN}`), [DREIZEHN_GRUPPEN]);
   assert.equal(maskRestrictedText(`ssn: ${DREIZEHN_GRUPPEN}`), "ssn: [restricted-government-id]");

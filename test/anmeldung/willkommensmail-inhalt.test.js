@@ -96,9 +96,15 @@ for (const { sprache, vorschau, titel, schild, absaetze, knopf, hinweis, anschri
       );
     });
 
-    await t.test("HTML-Fassung: Vorschau im Posteingang, Sprache für Vorleseprogramme und Caesar als Büste", () => {
+    await t.test("HTML-Fassung: der Posteingang zeigt als Vorschau, dass das Konto angelegt ist", () => {
       assert.equal(liesHtml({ html: ohneKopfdaten(mail.html) }).zeilen[0], vorschau);
+    });
+
+    await t.test("HTML-Fassung: Vorleseprogramme erfahren die Sprache der Mail", () => {
       assert.equal(liesHtml(mail).sprache, sprache);
+    });
+
+    await t.test("HTML-Fassung: als Büste ist genau Caesar zu sehen", () => {
       const adressen = bilder(mail).map(({ adresse }) => adresse);
       assert.deepEqual(adressen.filter((adresse) => adresse.includes("bueste-")), ["https://sundartha.com/mail/bueste-caesar.png"]);
     });

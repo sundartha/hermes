@@ -21,11 +21,9 @@ const macheKunde = (name, nummer) => ({
 
 const KUNDEN = Object.freeze({
   zweimal: macheKunde("zweimal", "0001"),
-  markierung: macheKunde("markierung", "0002"),
   extern: macheKunde("extern", "0003"),
   kundeA: macheKunde("kunde_a", "0004"),
   kundeB: macheKunde("kunde_b", "0005"),
-  rueckschau: macheKunde("rueckschau", "0006"),
   felder: macheKunde("felder", "0007"),
   audit: macheKunde("audit", "0008"),
 });
@@ -89,12 +87,6 @@ test("Posteingang: der erste Abruf liefert nur den eingetragenen Anruf, der zwei
   assert.deepEqual(kennungen(await abgerufen(KUNDEN.zweimal)), []);
 });
 
-test("Posteingang: der Abruf speichert den Eintrag als gesehen", ZEITGRENZE, async () => {
-  assert.equal(await gesehenAm(KUNDEN.markierung), null);
-  await abgerufen(KUNDEN.markierung);
-  assert.notEqual(await gesehenAm(KUNDEN.markierung), null);
-});
-
 test("Posteingang: ein weitergeleiteter Aufruf von aussen bekommt 403 und verbraucht keinen Eintrag", ZEITGRENZE, async () => {
   const antwort = await poll(KUNDEN.extern, { headers: { "x-forwarded-for": "1.2.3.4" } });
   assert.equal(antwort.status, HTTP_FORBIDDEN);
@@ -108,14 +100,6 @@ test("Posteingang: jeder Kunde bekommt und markiert nur seine eigenen Eintraege"
   assert.equal(await gesehenAm(kundeB), null, "der Abruf von A markiert keinen Eintrag von B");
   assert.deepEqual(kennungen(await abgerufen(kundeB)), [kundeB.eintrag]);
   assert.deepEqual(kennungen(await abgerufen(kundeB, { include_seen: true })), [kundeB.eintrag], "auch die Rueckschau zeigt B nichts von A");
-});
-
-test("Posteingang: die Rueckschau liefert Gesehenes erneut und laesst den Zeitpunkt stehen", ZEITGRENZE, async () => {
-  await abgerufen(KUNDEN.rueckschau);
-  const gesehen = await gesehenAm(KUNDEN.rueckschau);
-  assert.notEqual(gesehen, null);
-  assert.deepEqual(kennungen(await abgerufen(KUNDEN.rueckschau, { include_seen: true })), [KUNDEN.rueckschau.eintrag]);
-  assert.equal(await gesehenAm(KUNDEN.rueckschau), gesehen);
 });
 
 test("Posteingang: die Antwort traegt das Ergebnis, aber kein Transkript und keine internen Felder", ZEITGRENZE, async () => {

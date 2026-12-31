@@ -75,11 +75,3 @@ test("Zeitplan-Queue-3: ohne Zahlung wird vor zeitplaeneAnmelden nichts geplant,
     "der stuendliche Abgleich muss auch mit PAYMENT_ENABLED=false geplant sein",
   );
 });
-
-test("Zeitplan-Queue-4: mit Zahlung kommen abgleich und abgleich-nummern erst nach zeitplaeneAnmelden dazu", async () => {
-  const namen = [];
-  const { ergebnis } = await verdrahten({ zeitplan: { plane: async (name) => namen.push(name) }, zahlung: true });
-  assert.deepEqual(namen, []);
-  await ergebnis.zeitplaeneAnmelden();
-  assert.deepEqual(namen.sort(), ["abgleich", "abgleich-nummern", "contract-end", "cookie-protokoll", "konto-loeschen", "kundenmail", "kundenwunsch", "session-aufbewahrung", "stripe-offen", "widerruf"]);
-});

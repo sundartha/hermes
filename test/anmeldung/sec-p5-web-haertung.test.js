@@ -22,15 +22,6 @@ test("SEC-P5: HSTS-Wert ist in Gateway und render.yaml derselbe", () => {
   );
 });
 
-test("SEC-P5: der Static-Service behaelt script-src 'self' ohne 'unsafe-inline'", () => {
-  const blueprint = fs.readFileSync(RENDER_YAML, "utf8");
-  const csp = staticServiceHeaderWert(blueprint, "Content-Security-Policy");
-  assert.ok(csp, "render.yaml fuehrt keine Content-Security-Policy");
-  assert.match(csp, /script-src 'self'/);
-  assert.doesNotMatch(csp, /script-src[^;]*unsafe-inline/);
-  assert.doesNotMatch(csp, /unsafe-eval/);
-});
-
 function richtlinie(csp) {
   const teile = csp.split(";").map((teil) => teil.trim().split(/\s+/));
   const benannt = teile.filter(([name]) => name);

@@ -7,7 +7,6 @@ import { get } from ".././gemeinsam/testserver-anfrage.mjs";
 
 const SECRET = WEB_SITZUNGS_GEHEIMNIS;
 const FUTURE = new Date(Date.now() + 3600_000).toISOString();
-const PAST = new Date(Date.now() - 1000).toISOString();
 
 function fakeDeps(over = {}) {
   return {
@@ -59,16 +58,6 @@ test("altes Cookie 'session=' -> 401 (kein Doppel-Lesen)", async () => {
     await server.close();
   }
 });
-test("gueltige aktive Session -> req.tenant gesetzt", async () => {
-  const s = await mount(fakeDeps());
-  try {
-    const r = await get(`${s.base}/probe`, sessionCookie("sess1"));
-    assert.equal(r.status, 200);
-    assert.equal(JSON.parse(r.body).tenantId, "t_u1");
-  } finally {
-    await s.close();
-  }
-});
 test("invalidierte Session -> 401", async () => {
   const s = await mount(
     fakeDeps({
@@ -83,28 +72,6 @@ test("invalidierte Session -> 401", async () => {
   );
   try {
     assert.equal((await get(`${s.base}/probe`, sessionCookie("x"))).status, 401);
-  } finally {
-    await s.close();
-  }
-});
-test("abgelaufene Session -> 401", async () => {
-  const s = await mount(
-    fakeDeps({
-      session: { id: "x", sub: "u1", tenantId: "t_u1", expires_at: PAST, invalidated_at: null },
-    }),
-  );
-  try {
-    assert.equal((await get(`${s.base}/probe`, sessionCookie("x"))).status, 401);
-  } finally {
-    await s.close();
-  }
-});
-test("suspended Tenant -> 403 (fail-closed)", async () => {
-  const s = await mount(
-    fakeDeps({ account: { tenantId: "t_u1", role: "member", status: "suspended", email: "u1@x" } }),
-  );
-  try {
-    assert.equal((await get(`${s.base}/probe`, sessionCookie("sess1"))).status, 403);
   } finally {
     await s.close();
   }

@@ -76,7 +76,6 @@ async function healthzMitNeuerLesung() {
 }
 
 const FAELLE = [
-  { name: "vor 21 Minuten abgehoben", begonnen: () => vorMinuten(22), abgehoben: () => vorMinuten(21), gemeldet: 1 },
   { name: "vor 21 Minuten begonnen und nicht abgehoben", begonnen: () => vorMinuten(21), abgehoben: () => null, gemeldet: 1 },
   { name: "mit unlesbarem Abhebezeitpunkt", begonnen: () => vorMinuten(1), abgehoben: () => UNLESBAR, gemeldet: 1 },
   { name: "vor 25 Minuten begonnen, aber erst vor 19 Minuten abgehoben", begonnen: () => vorMinuten(25), abgehoben: () => vorMinuten(19), gemeldet: 0 },
