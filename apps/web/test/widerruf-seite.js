@@ -278,7 +278,10 @@ function createWindow(
         disableChildPageNavigation: true,
       },
       fetch: {
-        virtualServers: [{ url: `${ORIGIN}/`, directory: site.distDir }],
+        virtualServers: [
+          { url: `${ORIGIN}/`, directory: site.distDir },
+          { url: `${site.gateway.url}/_astro/`, directory: join(site.distDir, "_astro") },
+        ],
         interceptor: recordRequests(site, outgoing),
       },
     },

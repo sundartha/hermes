@@ -32,7 +32,7 @@ const inPage = (expression) => `(() => { ${IN_PAGE};
 const packText = (name) => inPage(`oneLine(pack(${JSON.stringify(name)}).innerText)`);
 const packBox = (name) => inPage(`boxOf(pack(${JSON.stringify(name)}))`);
 const button = (name) => inPage(`boxOf(shownButton(${JSON.stringify(name)}))`);
-const canBuy = (text) => inPage(`Boolean(shownButton(${JSON.stringify(text)}, { scope: sheet }))`);
+const showsButton = (text) => inPage(`Boolean(shownButton(${JSON.stringify(text)}, { scope: sheet }))`);
 const LARGER_PLAN = inPage(`oneLine([...sheet.querySelectorAll("p")].find((text) => isShown(text) && text.innerText.includes("Hermes ")).innerText)`);
 const HINTS_TO_LARGER_PLAN = `${WINDOW_TEXTS}.filter((text) => ${JSON.stringify(HINT_WORDS)}.some((words) => text.includes(words)))`;
 const SCROLL_WINDOW_TO_END = inPage(`[...sheet.querySelectorAll("*"), sheet]
@@ -98,6 +98,31 @@ function testHintToLargerPlan() {
     });
   }
 
+  for (const { planSlug, german, english } of [
+    {
+      planSlug: "starter",
+      german: "Brauchst du jeden Monat mehr? Hermes Plus hat mehr Gesprächszeit im Monat, für 14,99 €.",
+      english: "Need more every month? Hermes Plus gives you more talk time a month, for €14.99.",
+    },
+    {
+      planSlug: "plus",
+      german: "Brauchst du jeden Monat mehr? Hermes Pro hat mehr Gesprächszeit im Monat, für 27,99 €.",
+      english: "Need more every month? Hermes Pro gives you more talk time a month, for €27.99.",
+    },
+  ]) {
+    test(`Ein Kunde mit dem Tarif ${planSlug} zu einem früheren Preis liest auf Deutsch und Englisch nur, dass der größere Tarif mehr Gesprächszeit hat, und kann ihn ansehen`, async () => {
+      await withTab({ reply: customer({ planSlug, talkTimeRatio: null }) }, async (tab) => {
+        await openPacks(tab);
+        assert.equal(await tab.evaluate(LARGER_PLAN), german);
+        assert.equal(await tab.evaluate(showsButton("Tarif ansehen")), true, "Der Knopf „Tarif ansehen“ fehlt");
+        await tab.evaluate(clickLanguage("EN"));
+        await tab.until("Der Hinweis steht auf Englisch da", windowSays("Need more every month?"));
+        assert.equal(await tab.evaluate(LARGER_PLAN), english);
+        assert.equal(await tab.evaluate(showsButton("See plan")), true, "Der Knopf „See plan“ fehlt");
+      });
+    });
+  }
+
   for (const size of [{ width: 360, height: 640 }, { width: 402, height: 714 }]) {
     test(`Auf einem Handy mit ${size.width} × ${size.height} px liest ein Plus-Kunde am Ende des Fensters den ganzen Hinweis auf Pro, auf Deutsch und Englisch`, async () => {
       await withTab({ reply: customer({ planSlug: "plus" }), size }, async (tab) => {
@@ -112,15 +137,20 @@ function testHintToLargerPlan() {
     });
   }
 
-  test("Wer den größten Tarif hat, bekommt auf Deutsch und Englisch keinen größeren empfohlen", async () => {
-    await withTab({ reply: customer({ planSlug: "business" }) }, async (tab) => {
-      await openPacks(tab);
-      assert.deepEqual(await tab.evaluate(HINTS_TO_LARGER_PLAN), []);
-      await tab.evaluate(clickLanguage("EN"));
-      await tab.until("Das Fenster steht auf Englisch da", windowSays("cents a minute"));
-      assert.deepEqual(await tab.evaluate(HINTS_TO_LARGER_PLAN), []);
+  for (const { price, ratio } of [
+    { price: "heutigen Preis", ratio: {} },
+    { price: "früheren Preis", ratio: { talkTimeRatio: null } },
+  ]) {
+    test(`Wer den größten Tarif zum ${price} hat, bekommt auf Deutsch und Englisch keinen größeren empfohlen`, async () => {
+      await withTab({ reply: customer({ planSlug: "business", ...ratio }) }, async (tab) => {
+        await openPacks(tab);
+        assert.deepEqual(await tab.evaluate(HINTS_TO_LARGER_PLAN), []);
+        await tab.evaluate(clickLanguage("EN"));
+        await tab.until("Das Fenster steht auf Englisch da", windowSays("cents a minute"));
+        assert.deepEqual(await tab.evaluate(HINTS_TO_LARGER_PLAN), []);
+      });
     });
-  });
+  }
 }
 
 describe("Minuten dazubuchen im Kundenbereich", { skip: SKIP }, () => {
@@ -149,9 +179,9 @@ describe("Minuten dazubuchen im Kundenbereich", { skip: SKIP }, () => {
   test("Am Handy wechselt der Kaufknopf mit dem angetippten Paket", async () => {
     await withTab({ reply: customer(), size: PHONE }, async (tab) => {
       await openPacks(tab);
-      await tab.until("Zuerst ist das empfohlene Paket gewählt", canBuy("30 Minuten für 12,99 € kaufen"));
+      await tab.until("Zuerst ist das empfohlene Paket gewählt", showsButton("30 Minuten für 12,99 € kaufen"));
       await tapInto(tab, await tab.evaluate(packBox(LARGE)));
-      await tab.until("Der Knopf nennt das große Paket", canBuy("60 Minuten für 22,99 € kaufen"));
+      await tab.until("Der Knopf nennt das große Paket", showsButton("60 Minuten für 22,99 € kaufen"));
     });
   });
 

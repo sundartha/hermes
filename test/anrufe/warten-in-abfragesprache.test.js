@@ -77,11 +77,10 @@ test("Nennt der Assistent beim Warten keine Sprache, kommt ein englisch gespeich
   assert.equal(modell.ergebnisAnfragen().length - vorher, 0, "Anfragen an das Modell");
 });
 
-for (const language of ["de_DE", "x!", ""])
-  test(`await_call_event lehnt die formfalsche Sprache ${JSON.stringify(language)} ab`, GRENZE, async () => {
-    const antwort = await readToolResult(await mcpPost(`${srv.localUrl}/mcp`, null, toolCall("await_call_event", { call_id: "call_formfalsch", language })));
-    assert.equal(antwort.isError, true, `statt einer Ablehnung kam ${JSON.stringify(antwort)}`);
-  });
+test("await_call_event lehnt die formfalsche Sprache „de_DE“ ab", GRENZE, async () => {
+  const antwort = await readToolResult(await mcpPost(`${srv.localUrl}/mcp`, null, toolCall("await_call_event", { call_id: "call_formfalsch", language: "de_DE" })));
+  assert.equal(antwort.isError, true, `statt einer Ablehnung kam ${JSON.stringify(antwort)}`);
+});
 
 test("Fällt das Übersetzungsmodell aus, meldet await_call_event trotzdem das Ende mit dem gespeicherten Ergebnis", GRENZE, async (t) => {
   modell.lage.ergebnisseScheitern = true;

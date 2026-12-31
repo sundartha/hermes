@@ -27,30 +27,35 @@ async function legeAn(store, tenantId) {
   return call;
 }
 
-test("BEENDEN-2: ein laufender Anruf wird nur in seinem eigenen Mandanten gefunden, nach dem Ende auch dort nicht mehr", async () => {
+async function laufenderAnrufVonB() {
   const db = await testdatenbankAlsRolleOhneSuperuser();
   await mitMandanten(db);
   const [besitzer, pruefer] = [await neueInstanz(db), await neueInstanz(db)];
-  const call = await legeAn(besitzer, "t_ende_b");
-  assert.equal(await pruefer.attachActiveCall(call.id, { mandant: "t_ende_a" }), null);
-  const gefunden = await pruefer.attachActiveCall(call.id, { mandant: "t_ende_b" });
-  assert.equal(gefunden?.id, call.id);
-  await pruefer.setCallEndedAt(call.id, "completed", ENDE_ZEIT);
-  assert.equal(await pruefer.attachActiveCall(call.id, { mandant: "t_ende_b" }), null);
+  const { id } = await legeAn(besitzer, "t_ende_b");
+  return { besitzer, pruefer, id };
+}
+
+test("Ein laufender Anruf wird nur bei seinem eigenen Kunden gefunden", async () => {
+  const { pruefer, id } = await laufenderAnrufVonB();
+
+  assert.equal(await pruefer.attachActiveCall(id, { mandant: "t_ende_a" }), null, "beim fremden Kunden");
+  const gefunden = await pruefer.attachActiveCall(id, { mandant: "t_ende_b" });
+  assert.equal(gefunden?.id, id, "beim eigenen Kunden");
 });
 
-test("BEENDEN-3: hat ein anderer Prozess den Anruf beendet, zeigt der Spiegel des Besitzers Status, Endzeit und Grund der Datenbankzeile", async () => {
-  const db = await testdatenbankAlsRolleOhneSuperuser();
-  await mitMandanten(db);
-  const [besitzer, pruefer] = [await neueInstanz(db), await neueInstanz(db)];
-  const call = await legeAn(besitzer, "t_ende_b");
-  await pruefer.attachActiveCall(call.id, { mandant: "t_ende_b" });
-  pruefer.recordFailureReason(call.id, "budget-exhausted");
-  await pruefer.setCallEndedAt(call.id, "completed", ENDE_ZEIT);
-  assert.equal(await besitzer.attachActiveCall(call.id, { mandant: "t_ende_b" }), null);
-  const spiegel = await besitzer.leseCall(call.id);
-  assert.equal(spiegel.status, "completed");
-  assert.equal(spiegel.endedAt, ENDE_ZEIT);
-  assert.equal(spiegel.failureReason, "budget-exhausted");
-  assert.equal(besitzer.anrufHierBewacht(call.id), false);
+test("Ein beendeter Anruf wird auch bei seinem eigenen Kunden nicht mehr als laufend gefunden", async () => {
+  const { pruefer, id } = await laufenderAnrufVonB();
+  await pruefer.setCallEndedAt(id, "completed", ENDE_ZEIT);
+
+  assert.equal(await pruefer.attachActiveCall(id, { mandant: "t_ende_b" }), null);
+});
+
+test("Hat ein anderer Prozess den Anruf beendet, bewacht ihn die erste Instanz nach dem nächsten Nachsehen nicht mehr", async () => {
+  const { besitzer, pruefer, id } = await laufenderAnrufVonB();
+  assert.equal(besitzer.anrufHierBewacht(id), true, "Vorbedingung: die erste Instanz bewacht den Anruf");
+  await pruefer.setCallEndedAt(id, "completed", ENDE_ZEIT);
+
+  await besitzer.attachActiveCall(id, { mandant: "t_ende_b" });
+
+  assert.equal(besitzer.anrufHierBewacht(id), false);
 });

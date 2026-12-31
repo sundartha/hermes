@@ -89,6 +89,16 @@ body.neu {
   opacity: 0.6;
 }
 
+/* scripts/gestaltung/anmeldestand.js setzt den Stand. Ohne Stand steht „Anmelden“ da. */
+:root:not([data-anmeldestand="angemeldet"]) .k-dashboard,
+[data-anmeldestand="angemeldet"] .k-anmelden {
+  display: none;
+}
+
+[data-anmeldestand="offen"] .k-anmelden {
+  visibility: hidden;
+}
+
 .seite,
 .randlos {
   flex: 1 0 auto;
