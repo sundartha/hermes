@@ -82,6 +82,7 @@ const CLOCK = `(() => {
   window.__spaeter = (ms) => { ahead += ms; };
 })();`;
 export const TAB_AND_CLOCK = `${HIDEABLE_TAB}\n${CLOCK}`;
+export const RESTORED_FROM_CACHE = `dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }))`;
 export const LEAVE_TAB = "__verbergen(true)";
 export const RETURN_TO_TAB = "__verbergen(false)";
 
@@ -251,6 +252,11 @@ const SHOWN = `(() => { ${IN_PAGE}; return whatIsShown(); })()`;
 export function textIsShown(text) {
   return `(() => { ${IN_PAGE}; return shownTexts().join(" ").includes(${JSON.stringify(text)}); })()`;
 }
+
+export const PAYMENT_LINKS_OUTSIDE_FOOTER = `(() => { ${IN_PAGE};
+  const toPayment = (selector) => shownElements(selector).filter(({ href }) => href && new URL(href).pathname === ${JSON.stringify(PAYMENT_PATH)});
+  return toPayment("a[href]").length - toPayment("footer a[href]").length;
+})()`;
 
 export const EVERYTHING_IN_DOCUMENT = `[document.body.outerHTML, ...[...document.querySelectorAll("input, textarea")].map((one) => one.value)].join(" | ")`;
 
