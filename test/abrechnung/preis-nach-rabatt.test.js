@@ -6,6 +6,7 @@ import { preisNachRabatt } from "../../src/billing/abo-preis.ts";
 const sekunden = (zeitpunkt) => Date.parse(zeitpunkt) / 1000;
 const NAECHSTE_ABBUCHUNG = sekunden("2027-01-24T10:00:00Z");
 const IN_DREI_MONATEN = sekunden("2027-03-24T10:00:00Z");
+const IN_SECHS_MONATEN = sekunden("2027-06-24T10:00:00Z");
 
 for (const { fall, listenpreisCents = 799, monatCents, rabattEnden, erwartet } of [
   { fall: "kein Rabatt: der Listenpreis", monatCents: 799, rabattEnden: [], erwartet: { preisCents: 799 } },
@@ -17,6 +18,12 @@ for (const { fall, listenpreisCents = 799, monatCents, rabattEnden, erwartet } o
     fall: "50 % bis zum 24.03.2027: 3,99 € bis dahin, danach 7,99 €",
     monatCents: 399,
     rabattEnden: [IN_DREI_MONATEN],
+    erwartet: { preisCents: 399, danachCents: 799, rabattBis: "2027-03-24T10:00:00.000Z" },
+  },
+  {
+    fall: "zwei Rabatte bis zum 24.06. und 24.03.2027: 3,99 € nur bis zum früheren Ende, danach höchstens 7,99 €",
+    monatCents: 399,
+    rabattEnden: [IN_SECHS_MONATEN, IN_DREI_MONATEN],
     erwartet: { preisCents: 399, danachCents: 799, rabattBis: "2027-03-24T10:00:00.000Z" },
   },
   {
