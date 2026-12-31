@@ -6,12 +6,13 @@ const CENTS_PER_EURO = 100;
 const PRICE_DECIMALS = 2;
 const HOME_URL = `${SITE_URL}/`;
 const COMPANY_ID = `${HOME_URL}#org`;
+const COMPANY_PROFILES = ["https://www.linkedin.com/company/sundartha/"];
 
 export function homeStructuredData(description, lang = "en") {
   return {
     "@context": "https://schema.org",
     "@graph": [
-      { "@type": "Organization", "@id": COMPANY_ID, name: "Sundartha", url: HOME_URL, email: CONTACT_EMAIL, logo: `${SITE_URL}/apple-touch-icon.png` },
+      { "@type": "Organization", "@id": COMPANY_ID, name: "Sundartha", url: HOME_URL, email: CONTACT_EMAIL, logo: `${SITE_URL}/apple-touch-icon.png`, sameAs: COMPANY_PROFILES },
       {
         "@type": "SoftwareApplication",
         name: "Hermes by Sundartha",
