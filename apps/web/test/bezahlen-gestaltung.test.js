@@ -9,6 +9,7 @@ import {
   READY_TO_PAY,
   SHOWN,
   SKIP,
+  WITHOUT_SUBSCRIPTION,
   buy,
   buyButton,
   field,
@@ -59,6 +60,7 @@ async function readFile(address) {
 
 const inOrderPage = (call) => inPage(call, { scope: "main", functions: LOOK_FUNCTIONS });
 
+const OPERATOR = json(HTTP.ok, { ...JSON.parse(WITHOUT_SUBSCRIPTION.body), betreiber: true });
 const STATES = [
   {
     what: "Bestellung, alle Angaben fehlen",
@@ -77,6 +79,7 @@ const STATES = [
       await tab.until("Die Meldung zum vorhandenen Konto steht da", `${SHOWN}.messages.some((message) => /schon ein Konto|already an account|already has an account/i.test(message))`);
     },
   },
+  { what: "Ein Betreiber ohne Abo sieht den Weg zu den Kundenwünschen", given: { subscription: OPERATOR }, reach: shownOrder },
   { what: "Die Zahlung ist gescheitert", given: { search: "?sub=failed" }, reach: shownOrder },
   { what: "Der Stand des Abos lässt sich nicht laden", given: { subscription: json(HTTP.serverError, {}) } },
   { what: "Das Zahlungsfeld lädt nicht", given: { checkout: json(HTTP.unavailable, {}) } },

@@ -8,6 +8,7 @@ import Midas from "../../components/bezahlen/Midas.astro";
 import AboAnsichten from "../../components/bezahlen/AboAnsichten.astro";
 import Marke from "../../components/site/Marke.astro";
 import { t } from "../../lib/i18n.js";
+import { WISHES_PAGE_PATH } from "../../lib/routes.js";
 import "../../styles/bezahlen/bezahlen.css";
 
 const CONTACT = "kontakt@sundartha.com";
@@ -56,6 +57,7 @@ const CONTACT = "kontakt@sundartha.com";
 
   <div class="zahlen">
   <a class="zurueck zurueck-seite" data-ansicht="bestellung" href="/#preise" data-i18n="buchen.zurueckPreise" hidden>{t("buchen.zurueckPreise", "en")}</a>
+  <a id="wuenscheLink" class="wuensche-link" href={WISHES_PAGE_PATH} data-i18n="buchen.wuensche" hidden>{t("buchen.wuensche", "en")}</a>
   <AboAnsichten />
 
     <form id="kauf" class="kauf" data-ansicht="bestellung" novalidate hidden>

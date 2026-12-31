@@ -28,14 +28,17 @@ async function wuensche(felder, { von = neuerAnschluss(), origin = WEBSITE, bei 
   return { status: antwort.status, text: await antwort.text(), kopf: (name) => antwort.headers.get(name) };
 }
 
-async function anmeldung(tenantId, { rolle, bei = srv }) {
-  await bei.sql("INSERT INTO tenant (id, status, kyc_level, country) VALUES ($1, 'active', 'card', 'DE')", [tenantId]);
+async function anmeldung(tenantId, { rolle, status = "active", bei = srv }) {
+  await bei.sql("INSERT INTO tenant (id, status, kyc_level, country) VALUES ($1, $2, 'card', 'DE')", [tenantId, status]);
   const cookie = await anmeldenAls(bei.sql, tenantId);
   await bei.sql("UPDATE account SET role = $2 WHERE tenant_id = $1", [tenantId, rolle]);
   return cookie;
 }
 
 const betreiber = await anmeldung("t_betreiber", { rolle: "admin" });
+const betreiberOhneAbo = await anmeldung("t_betreiber_ohne_abo", { rolle: "admin", status: "suspended" });
+const kunde = await anmeldung("t_kunde", { rolle: "user" });
+const kundeOhneAbo = await anmeldung("t_kunde_ohne_abo", { rolle: "user", status: "suspended" });
 
 async function frage(pfad, { cookie = betreiber, method = "GET", bei = srv } = {}) {
   const antwort = await abrufMitFrist(`${bei.localUrl}${pfad}`, { method, headers: cookie ? { cookie } : {} });
@@ -143,17 +146,30 @@ test("Die Datenbank fällt aus: Der Besucher erfährt, dass sein Wunsch nicht an
 
 for (const { wer, status, fehler, cookie } of [
   { wer: "Wer nicht angemeldet ist", status: 401, fehler: "unauthorized", cookie: null },
-  { wer: "Ein angemeldeter Kunde", status: 403, fehler: "forbidden", cookie: await anmeldung("t_kunde", { rolle: "user" }) },
+  { wer: "Ein angemeldeter Kunde", status: 403, fehler: "forbidden", cookie: kunde },
+  { wer: "Ein angemeldeter Kunde ohne laufendes Abo", status: 403, fehler: "forbidden", cookie: kundeOhneAbo },
 ]) {
-  test(`${wer}, kann die Wünsche weder lesen noch löschen`, async () => {
-    assert.equal((await wuensche({ wunsch: `Nicht für ${status}` })).status, 204);
-    const [{ id }] = await gespeichertMit(`Nicht für ${status}`);
+  test(`${wer} kann die Wünsche weder lesen noch löschen`, async () => {
+    assert.equal((await wuensche({ wunsch: `Nicht für: ${wer}` })).status, 204);
+    const [{ id }] = await gespeichertMit(`Nicht für: ${wer}`);
 
     assert.deepEqual(await frage(BETREIBER_PFAD, { cookie }), { status, inhalt: { error: fehler } });
     assert.deepEqual(await loesche(id, { cookie }), { status, inhalt: { error: fehler } });
-    assert.equal((await gespeichertMit(`Nicht für ${status}`)).length, 1);
+    assert.equal((await gespeichertMit(`Nicht für: ${wer}`)).length, 1);
   });
 }
+
+test("Ein Betreiber, dessen eigenes Abo beendet ist, liest und löscht die Wünsche trotzdem", async () => {
+  await wuensche({ wunsch: "Auch ohne Abo lesbar" });
+  const [{ id }] = await gespeichertMit("Auch ohne Abo lesbar", { cookie: betreiberOhneAbo });
+
+  assert.deepEqual(await loesche(id, { cookie: betreiberOhneAbo }), { status: 204, inhalt: "" });
+  assert.deepEqual(await gespeichertMit("Auch ohne Abo lesbar"), []);
+});
+
+test("Kundenkonten verwaltet ein Betreiber ohne laufendes Abo weiterhin nicht", async () => {
+  assert.deepEqual(await frage("/api/admin/tenants", { cookie: betreiberOhneAbo }), { status: 403, inhalt: { error: "forbidden" } });
+});
 
 test("Der Betreiber löscht einen Wunsch: Er ist weg, die anderen bleiben; ein zweites Löschen findet ihn nicht mehr", async () => {
   await wuensche({ wunsch: "Bitte löschen A" });

@@ -24,6 +24,7 @@ import {
 import { inEigenerTransaktion, kaufBestaetigen } from "../store/eingang.js";
 import { resolveOnboardCountry, tenantGeoForCountry } from "./geo/resolve.ts";
 import { config } from "../config.ts";
+import { istBetreiber } from "./betreiber.ts";
 
 const GRUND = "Der Kunde entsteht erst in dieser Transaktion, eine Ablehnung nimmt ihn zurück";
 const RANDOM_BYTES = 16;
@@ -617,15 +618,9 @@ export const webAuthAllowPending = webAuthWithStatusGate(pendingErlaubt);
 
 export const webAuthOderBesucher = webAuthWithStatusGate(pendingErlaubt, { besucherErlaubt: true });
 
-export function adminOnly(deps) {
-  const allow = deps.adminEmails.map((adresse) => adresse.toLowerCase());
+export function adminOnly({ adminEmails }) {
   return function adminOnlyMiddleware(req, res, next) {
-    const kontext = req.tenant;
-    const isAdmin =
-      kontext &&
-      !kontext.kaufUnbestaetigt &&
-      (kontext.role === "admin" || (kontext.email && allow.includes(kontext.email.toLowerCase())));
-    if (!isAdmin) {
+    if (!istBetreiber(req.tenant, adminEmails)) {
       auditAuthFailed(req, AUTH_FAILED_GRUND.NOT_ADMIN);
       return res.status(HTTP_FORBIDDEN).json({ error: "forbidden" });
     }

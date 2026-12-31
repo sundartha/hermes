@@ -20,7 +20,8 @@ const rueckkehr = new URLSearchParams(location.search);
 async function oeffne() {
   if (rueckkehr.get("sub") === "account_exists") return zeigeAnsicht("kontoVorhanden");
   zeigeAnsicht("laden");
-  const { ansicht } = await standDesAbos();
+  const { ansicht, betreiber } = await standDesAbos();
+  document.getElementById("wuenscheLink").hidden = !betreiber;
   if (ansicht === "abo") return zumAbo();
   if (ansicht !== "frei") return zeigeAnsicht(ansicht);
   forgetWindow();
