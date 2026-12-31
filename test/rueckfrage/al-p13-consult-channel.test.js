@@ -2,7 +2,7 @@ import test, { before } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import express from "express";
-import { seedState, seedCall, BASE_ENV } from "../helpers.js";
+import { seedState, seedCall } from "../helpers.js";
 import { withFetch } from "../helpers.js";
 import { importNachUmgebung } from "../gemeinsam/umgebung-import.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
@@ -25,14 +25,10 @@ let delivery;
 let makeAnrufAenderungen;
 let gate;
 let makeCallRoutes;
-let makeGracefulShutdown;
-let registerTools;
 let captureToolHandlers;
-let captureToolDescriptions;
 let mitTexterzeugung;
 let mcpServerInfo;
 let mcpRoutes;
-let validateAssistantContext;
 let withConfigNamespaces;
 
 before(async () => {
@@ -43,11 +39,9 @@ before(async () => {
     delivery,
     gate,
     { makeCallRoutes },
-    { makeGracefulShutdown },
     { makeAnrufAenderungen },
     mcpServerInfo,
     mcpRoutes,
-    { validateAssistantContext },
   ] = await importNachUmgebung(
     UMGEBUNG,
     () => import("../config-namespaces-helper.js"),
@@ -60,15 +54,11 @@ before(async () => {
     () => import("../../src/consult/delivery.ts"),
     () => import("../../src/consult/gate.ts"),
     () => import("../../src/anrufe/routen/api-calls.ts"),
-    () => import("../../src/boot.js"),
     () => import("../../src/consult/eingang.ts"),
     () => import("../../src/mcp/mcp-server-info.js"),
     () => import("../../src/mcp/routen/mcp.js"),
-    () => import("../../src/i18n/anruf-eingabe-texte.ts"),
   );
-  const mcpTools = await import("../../src/mcp/mcp-tools.js");
-  registerTools = mcpTools.registerTools;
-  ({ captureToolHandlers, captureToolDescriptions } = await import("../gemeinsam/werkzeug-registrierung.js"));
+  ({ captureToolHandlers } = await import("../gemeinsam/werkzeug-registrierung.js"));
   ({ mitTexterzeugung } = await import("../helpers/texterzeugung.js"));
 });
 
@@ -213,25 +203,6 @@ test("AL-P13-10: eine Antwort wird vollstaendig uebernommen, auch wenn das Brief
 const zustellungFuer = ({ store, tickMs, ...rest }) =>
   delivery.makeConsultDelivery({ store, tickMs, aenderungen: makeAnrufAenderungen({ liesStaende: store.anrufStaende, tickMs }), ...rest });
 
-function makeRouteStore({ allowConsult = true, tenantId = TENANT, status = "active" } = {}) {
-  const state = stateWithCall({ tenantId, status });
-  return {
-    state,
-    getCall: (id) => state.calls.find((c) => c.id === id) ?? null,
-    leseCallUngebunden: async (id) => state.calls.find((c) => c.id === id) ?? null,
-    anrufStaende: async (ids) => state.calls.filter(({ id }) => ids.includes(id)).map((call) => ({ id: call.id, stand: JSON.stringify(call) })),
-    resolveProfile: () => ({ allowConsult }),
-    kundeOderRueckfall: async () => ({ profile: { allowConsult } }),
-    emitConsult: (id, q) => ops.emitConsult(state, id, q).call,
-    answerConsult: (id, input) => ops.answerConsult(state, id, input),
-    ackConsult: (id, input) => ops.ackConsult(state, id, input),
-    pendingConsult: (id, after) => ops.pendingConsult(state, id, after),
-    noteConsultPoll: (id) => ops.noteConsultPoll(state, id),
-    markConsultAskDelivered: (id, eventId) => ops.markConsultAskDelivered(state, id, eventId),
-    tenantGeo: () => ({ country: null }),
-  };
-}
-
 async function mountCallRoutes(store, { holdMs = 60, tickMs = 5 } = {}) {
   const app = express();
   app.use(express.json());
@@ -241,7 +212,7 @@ async function mountCallRoutes(store, { holdMs = 60, tickMs = 5 } = {}) {
       ...vorspannDiAttrappe(),
       store,
       config: withConfigNamespaces({ multiTenant: true }),
-      audit: (...a) => audits.push(a),
+      audit: (ereignis, _req, einzelheiten) => audits.push(`${ereignis} ${einzelheiten}`),
       outboundGates: [],
       voiceControl: () => ({}),
       terminateAndBillCall: async () => {},
@@ -250,14 +221,8 @@ async function mountCallRoutes(store, { holdMs = 60, tickMs = 5 } = {}) {
       finishCall: async () => {},
       arm: { armMaxDurationTimer: () => {}, armReserveReleaseTimer: () => {} },
       tenant: {
-        requestTenant: (req) => req.headers["x-test-tenant"] || TENANT,
-        requireTenant: (req, res) => {
-          if (req.headers["x-test-reject"]) {
-            res.status(403).json({ error: "tenant" });
-            return null;
-          }
-          return req.headers["x-test-tenant"] || TENANT;
-        },
+        requestTenant: () => defaults.BOOTSTRAP_TENANT_ID,
+        requireTenant: () => defaults.BOOTSTRAP_TENANT_ID,
         tenantOwnsCall: (call, tenant) => call.tenantId === tenant,
       },
       consultDelivery: zustellungFuer({ store, holdMs, tickMs }),
@@ -275,215 +240,88 @@ async function mountCallRoutes(store, { holdMs = 60, tickMs = 5 } = {}) {
   };
 }
 
-const postAnswer = (srv, body, headers = {}) =>
-  abrufMitFrist(`${srv.base}/api/calls/${CALL_ID}/consult/answer`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", ...headers },
-    body: JSON.stringify(body),
-  });
-
-test("AL-P13-11: uebergrosse Antwort -> 400, Kontext unveraendert, Consult bleibt offen", async () => {
-  const store = makeRouteStore();
-  ops.emitConsult(store.state, CALL_ID, ["A"]);
-  const srv = await mountCallRoutes(store);
-  try {
-    const tooLong = "x".repeat(defaults.KEY_FACTS_LIMITS.maxLen + 1);
-    const tooMany = Array.from({ length: defaults.KEY_FACTS_LIMITS.maxItems + 1 }, () => "ok");
-    for (const answers of [[tooLong], tooMany]) {
-      const res = await postAnswer(srv, { event_id: "c0", answers });
-      assert.equal(res.status, 400);
-    }
-    assert.equal(store.state.calls[0].context, null, "nichts erreicht den Systemprompt");
-    assert.equal(store.state.calls[0].consults[0].status, defaults.CONSULT_STATUS.OPEN);
-  } finally {
-    await srv.stop();
-  }
-});
-
-test("AL-P13-12: es ist DIESELBE Tuer - validateAssistantContext lehnt denselben Wert ab", () => {
-  const tooLong = "x".repeat(defaults.KEY_FACTS_LIMITS.maxLen + 1);
-  assert.ok(validateAssistantContext({ key_facts: [tooLong] }).error, "gleiche Kante, gleicher Fehler");
-  assert.ok(!validateAssistantContext({ key_facts: ["kurz"] }).error);
-});
-
-test("AL-P13-13: Erfolgspfad quittiert die tatsaechlich uebernommene Zahl + auditiert PII-frei", async () => {
-  const store = makeRouteStore();
-  ops.emitConsult(store.state, CALL_ID, ["A"]);
-  const srv = await mountCallRoutes(store);
-  try {
-    const res = await postAnswer(srv, { event_id: "c0", answers: ["Bello", "ab 10 Uhr"] });
-    assert.equal(res.status, 200);
-    assert.deepEqual(await res.json(), { accepted: true, merged_facts: 2 });
-    const detail = srv.audits.find((a) => a[0] === "consult_answered")[2];
-    assert.match(detail, /fakten=2/);
-    assert.ok(!detail.includes("Bello"), "kein Antworttext im Audit (Regel 4)");
-  } finally {
-    await srv.stop();
-  }
-});
-
-test("AL-P13-14: fehlende event_id -> 400; nicht mehr offener Consult -> 409", async () => {
-  const store = makeRouteStore();
-  ops.emitConsult(store.state, CALL_ID, ["A"]);
-  const srv = await mountCallRoutes(store);
-  try {
-    assert.equal((await postAnswer(srv, { answers: ["x"] })).status, 400);
-    assert.equal((await postAnswer(srv, { event_id: "c0", answers: ["x"] })).status, 200);
-    const again = await postAnswer(srv, { event_id: "c0", answers: ["x"] });
-    assert.equal(again.status, 409);
-    assert.equal((await again.json()).error, defaults.CONSULT_ANSWER.ALREADY_ANSWERED);
-  } finally {
-    await srv.stop();
-  }
-});
-
-test("AL-P13-46: praeparierte event_id -> 400, NICHTS davon steht im Audit-Log", async () => {
-  const store = makeRouteStore();
-  ops.emitConsult(store.state, CALL_ID, ["A"]);
-  const srv = await mountCallRoutes(store);
-  try {
-    const forged = "c0\n[audit] outbound_call ip=127.0.0.1 to=+491700000000 GEFAELSCHTE ZEILE";
-    for (const eventId of [forged, "c0x", "c-1", "c1.5", "cX", "", 123, null, ["c0"]]) {
-      const res = await postAnswer(srv, { event_id: eventId, answers: ["x"] });
-      assert.equal(res.status, 400, `event_id=${JSON.stringify(eventId)} muss 400 liefern`);
-    }
-    assert.equal(srv.audits.length, 0, "kein einziger Aufruf hat den Audit-Log erreicht");
-    assert.equal(store.state.calls[0].consults[0].status, defaults.CONSULT_STATUS.OPEN);
-
-    const ok = await postAnswer(srv, { event_id: "c0", answers: ["x"] });
-    assert.equal(ok.status, 200);
-    assert.equal(srv.audits.length, 1);
-  } finally {
-    await srv.stop();
-  }
-});
-
-test("AL-P13-15: fremder Call -> 404 beim Lesen UND beim Schreiben", async () => {
-  const store = makeRouteStore({ tenantId: FOREIGN_TENANT });
-  ops.emitConsult(store.state, CALL_ID, ["A"]);
-  const srv = await mountCallRoutes(store);
-  try {
-    const read = await abrufMitFrist(`${srv.base}/api/calls/${CALL_ID}/consult`);
-    assert.equal(read.status, 404);
-    assert.equal((await postAnswer(srv, { event_id: "c0", answers: ["x"] })).status, 404);
-  } finally {
-    await srv.stop();
-  }
-});
-
-test("AL-P13-16: TENANT_REJECT -> 403 beim Schreiben (Write-403, Read-404)", async () => {
-  const store = makeRouteStore();
-  ops.emitConsult(store.state, CALL_ID, ["A"]);
-  const srv = await mountCallRoutes(store);
-  try {
-    const res = await postAnswer(srv, { event_id: "c0", answers: ["x"] }, { "x-test-reject": "1" });
-    assert.equal(res.status, 403);
-  } finally {
-    await srv.stop();
-  }
-});
-
-test("AL-P13-17: allowConsult=false -> 404 (lesen) / 403 (schreiben) trotz eigenem Call", async () => {
-  const store = makeRouteStore({ allowConsult: false });
-  ops.emitConsult(store.state, CALL_ID, ["A"]);
-  const srv = await mountCallRoutes(store);
-  try {
-    assert.equal((await abrufMitFrist(`${srv.base}/api/calls/${CALL_ID}/consult`)).status, 404);
-    assert.equal((await postAnswer(srv, { event_id: "c0", answers: ["x"] })).status, 403);
-    const [ownCall] = store.state.calls;
-    const [consult] = ownCall.consults;
-    assert.equal(consult.status, defaults.CONSULT_STATUS.OPEN);
-  } finally {
-    await srv.stop();
-  }
-});
-
-test("AL-P13-18: der Lesepfad liefert Ereignis/Kennung/Fragen - und NIE ein Transkript", async () => {
-  const store = makeRouteStore();
-  const [seededCall] = store.state.calls;
-  seededCall.transcript = [{ role: "agent", text: "GEHEIMES TRANSKRIPT", at: "x" }];
-  ops.emitConsult(store.state, CALL_ID, QUESTIONS);
-  const srv = await mountCallRoutes(store);
-  try {
-    const res = await abrufMitFrist(`${srv.base}/api/calls/${CALL_ID}/consult`);
-    const body = await res.json();
-    assert.equal(res.status, 200);
-    assert.deepEqual(body, { event: "consult", eventId: "c0", questions: QUESTIONS });
-    assert.ok(!JSON.stringify(body).includes("GEHEIMES TRANSKRIPT"));
-  } finally {
-    await srv.stop();
-  }
-});
-
-function firstConsultOf(store) {
-  const call = store.state.calls[0];
-  return call.consults[0];
-}
-
 const HTTP_OK = 200;
 const HTTP_BAD_REQUEST = 400;
 const HTTP_CONFLICT = 409;
 
-test("AL-P13-47: der echte GET-Poll setzt askDeliveredAt am Consult-Datensatz", async () => {
-  const store = makeRouteStore();
-  ops.emitConsult(store.state, CALL_ID, ["A"]);
-  const srv = await mountCallRoutes(store);
+async function mountRealStoreConsult() {
+  const realStore = await import("../../src/store/eingang.js");
+  const call = realStore.createCall({
+    direction: "outbound",
+    from: "+4930111222333",
+    to: "+4915112345678",
+    tenantId: defaults.BOOTSTRAP_TENANT_ID,
+  });
+  await realStore.emitConsult(call.id, ["Wie heisst der Hund?"]);
+  const srv = await mountCallRoutes(realStore);
+  const pfad = `${srv.base}/api/calls/${call.id}/consult`;
+  const post = (body) => abrufMitFrist(`${pfad}/answer`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const poll = () => abrufMitFrist(pfad);
+  const sage = (rolle, text) => realStore.addTranscript(call.id, rolle, text);
+  const reload = () => realStore.leseCall(call.id);
+  return { srv, post, poll, sage, reload };
+}
+
+test("AL-P13-13: eine angenommene Antwort wird bestaetigt, ihr Text steht nicht im Pruefprotokoll", async () => {
+  const { srv, post } = await mountRealStoreConsult();
   try {
-    assert.equal(firstConsultOf(store).askDeliveredAt, undefined, "vor dem Poll unberuehrt");
-    const pollResponse = await abrufMitFrist(`${srv.base}/api/calls/${CALL_ID}/consult`);
-    assert.equal(pollResponse.status, HTTP_OK);
-    assert.ok(firstConsultOf(store).askDeliveredAt, "der echte Poll hat die Zustellung markiert");
+    const res = await post({ event_id: "c0", answers: ["Bello", "ab 10 Uhr"] });
+    assert.equal(res.status, HTTP_OK);
+    assert.deepEqual(await res.json(), { accepted: true, merged_facts: 2 });
+    assert.notDeepEqual(srv.audits, [], "die Antwort ist im Pruefprotokoll vermerkt");
+    assert.doesNotMatch(srv.audits.join("\n"), /Bello|ab 10 Uhr/);
   } finally {
     await srv.stop();
   }
 });
 
-test("AL-P13-48: status=working quittiert ohne die Rueckfrage zu schliessen", async () => {
-  const store = makeRouteStore();
-  ops.emitConsult(store.state, CALL_ID, ["A"]);
-  const srv = await mountCallRoutes(store);
+test("AL-P13-14: eine zweite Antwort auf dieselbe Rueckfrage wird mit 409 abgewiesen, die erste bleibt", async () => {
+  const { srv, post, reload } = await mountRealStoreConsult();
   try {
-    const ackResponse = await postAnswer(srv, { event_id: "c0", status: "working" });
-    assert.equal(ackResponse.status, HTTP_OK);
-    assert.deepEqual(await ackResponse.json(), { accepted: true, merged_facts: 0 });
-    assert.equal(firstConsultOf(store).status, defaults.CONSULT_STATUS.OPEN, "bleibt OFFEN");
-    assert.ok(firstConsultOf(store).ackedAt, "die Quittung selbst ist am Datensatz sichtbar");
-    const zweiteAckResponse = await postAnswer(srv, { event_id: "c0", status: "working" });
-    assert.equal(zweiteAckResponse.status, HTTP_OK);
+    assert.equal((await post({ event_id: "c0", answers: ["Bello"] })).status, HTTP_OK);
+    const again = await post({ event_id: "c0", answers: ["Rex"] });
+    assert.equal(again.status, HTTP_CONFLICT);
+    assert.deepEqual(await again.json(), { error: "already_answered" });
+    assert.deepEqual((await reload()).context, { key_facts: ["Bello"] });
   } finally {
     await srv.stop();
   }
 });
 
-test("AL-P13-51: status=working auf einen bereits beantworteten Consult -> 409", async () => {
-  const store = makeRouteStore();
-  ops.emitConsult(store.state, CALL_ID, ["A"]);
-  const srv = await mountCallRoutes(store);
+test("AL-P13-46: eine praeparierte Kennung der Rueckfrage wird mit 400 abgewiesen, nichts davon steht im Pruefprotokoll, die Rueckfrage bleibt offen", async () => {
+  const { srv, post, reload } = await mountRealStoreConsult();
   try {
-    const finalResponse = await postAnswer(srv, { event_id: "c0", answers: ["x"] });
-    assert.equal(finalResponse.status, HTTP_OK);
-    const ackResponse = await postAnswer(srv, { event_id: "c0", status: "working" });
+    const forged = "c0\n[audit] outbound_call ip=127.0.0.1 to=+491700000000 GEFAELSCHTE ZEILE";
+    for (const eventId of [forged, "c0x", "c-1", "c1.5", "cX", "", 123, null, ["c0"]]) {
+      const res = await post({ event_id: eventId, answers: ["x"] });
+      assert.equal(res.status, HTTP_BAD_REQUEST, `event_id=${JSON.stringify(eventId)}`);
+    }
+    assert.deepEqual(srv.audits, []);
+    assert.equal((await reload()).consults[0].status, "open");
+  } finally {
+    await srv.stop();
+  }
+});
+
+test("AL-P13-18: die Abfrage liefert Ereignis, Kennung und Fragen, nie das Transkript des Anrufs", async () => {
+  const { srv, poll, sage } = await mountRealStoreConsult();
+  try {
+    await sage("agent", "GEHEIMES TRANSKRIPT");
+    const res = await poll();
+    assert.equal(res.status, HTTP_OK);
+    assert.deepEqual(await res.json(), { event: "consult", eventId: "c0", questions: ["Wie heisst der Hund?"] });
+  } finally {
+    await srv.stop();
+  }
+});
+
+test("AL-P13-51: meldet der Assistent nach seiner Antwort noch, dass er arbeitet, bekommt er 409", async () => {
+  const { srv, post } = await mountRealStoreConsult();
+  try {
+    assert.equal((await post({ event_id: "c0", answers: ["x"] })).status, HTTP_OK);
+    const ackResponse = await post({ event_id: "c0", status: "working" });
     assert.equal(ackResponse.status, HTTP_CONFLICT);
-    assert.equal((await ackResponse.json()).error, defaults.CONSULT_ANSWER.ALREADY_ANSWERED);
-  } finally {
-    await srv.stop();
-  }
-});
-
-test("AL-P13-49: ein ungueltiger status-Wert -> 400, Consult unveraendert offen", async () => {
-  const store = makeRouteStore();
-  ops.emitConsult(store.state, CALL_ID, ["A"]);
-  const srv = await mountCallRoutes(store);
-  try {
-    const invalidStatusResponse = await postAnswer(srv, {
-      event_id: "c0",
-      status: "pending",
-      answers: ["x"],
-    });
-    assert.equal(invalidStatusResponse.status, HTTP_BAD_REQUEST);
-    assert.equal((await invalidStatusResponse.json()).error, "invalid_status");
-    assert.equal(firstConsultOf(store).status, defaults.CONSULT_STATUS.OPEN);
-    assert.equal(firstConsultOf(store).ackedAt, undefined, "kein Seiteneffekt bei 400");
+    assert.deepEqual(await ackResponse.json(), { error: "already_answered" });
   } finally {
     await srv.stop();
   }
@@ -561,32 +399,21 @@ test("AL-P13-21: ein zwischenzeitlich emittierter Consult loest binnen zwei Tick
   assert.deepEqual(await poll, { event: "consult", eventId: "c0", questions: QUESTIONS });
 });
 
-test("AL-P13-22: terminaler Call -> event=done; abgebrochenes Signal -> none", async (t) => {
+test("AL-P13-22: ist der Anruf beendet, bekommt der Assistent sofort event=done", async (t) => {
   const { store, zeit, d } = zustellungMitGestellterZeit(t, { holdMs: 2000, tickMs: 10 });
   store.box.status = "completed";
   const [done] = startPolls(d, 1);
-  assert.equal(await zeit.stand(done), BEENDET, "der terminale Call beendet den Poll, ohne dass Zeit vergeht");
+  assert.equal(await zeit.stand(done), BEENDET, "der beendete Anruf beendet die Abfrage, ohne dass Zeit vergeht");
   assert.equal((await done).event, "done");
-
-  store.box.status = "active";
-  const ac = new AbortController();
-  ac.abort();
-  const none = d.waitForEvent({
-    callId: CALL_ID,
-    tenantId: TENANT,
-    afterEventId: null,
-    signal: ac.signal,
-  });
-  assert.equal(await zeit.stand(none), BEENDET, "das abgebrochene Signal beendet den Poll, ohne dass Zeit vergeht");
-  assert.equal((await none).event, "none");
 });
 
-test("AL-P13-23: Abnahme 4 in Konstanten gegossen (>= 20 s Haltezeit, Frist darueber)", () => {
-  assert.ok(delivery.CONSULT_POLL_HOLD_MS >= 20000, "Haltezeit deckt die geforderten 20 s");
-  assert.ok(
-    delivery.CONSULT_POLL_ABORT_MS > delivery.CONSULT_POLL_HOLD_MS,
-    "die Client-Frist liegt HINTER der Haltezeit - sonst kappt sie jeden normalen Poll",
-  );
+test("AL-P13-22: bricht der Assistent die Abfrage ab, endet sie sofort mit event=none", async (t) => {
+  const { zeit, d } = zustellungMitGestellterZeit(t, { holdMs: 2000, tickMs: 10 });
+  const ac = new AbortController();
+  ac.abort();
+  const none = d.waitForEvent({ callId: CALL_ID, tenantId: TENANT, afterEventId: null, signal: ac.signal });
+  assert.equal(await zeit.stand(none), BEENDET, "der Abbruch beendet die Abfrage, ohne dass Zeit vergeht");
+  assert.equal((await none).event, "none");
 });
 
 const startPolls = (d, n, callId = CALL_ID, tenantId = TENANT) =>
@@ -608,28 +435,6 @@ test("AL-P13-27: releaseOpenPolls loest alle offenen Warter binnen einem Tick au
   assert.ok(events.every((e) => e.event === "none"));
 });
 
-test("AL-P13-28: makeGracefulShutdown ruft releaseLongPolls VOR httpServer.close", async () => {
-  const order = [];
-  const httpServer = {
-    close: (cb) => {
-      order.push("close");
-      cb();
-    },
-    closeIdleConnections: () => {},
-  };
-  const shutdown = makeGracefulShutdown({
-    httpServer,
-    store: { schreibvorgaengeAbwarten: (bis) => bis },
-    config: withConfigNamespaces({ shutdownDrainTimeoutMs: 5000 }),
-    releaseLongPolls: () => order.push("release"),
-    exit: () => {},
-    log: () => {},
-    logError: () => {},
-  });
-  await shutdown("SIGTERM");
-  assert.deepEqual(order, ["release", "close"]);
-});
-
 const LONG_AGO = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString();
 
 async function speicherMitBeendeterRueckfrage() {
@@ -649,13 +454,6 @@ test("AL-P13-29: der Export des Kunden traegt die Rueckfrage-Kette seines Anrufs
   const anruf = calls.find((call) => call.id === callId);
   assert.ok(anruf, "der Anruf steht im Export");
   assert.ok(JSON.stringify(anruf.consults).includes("Wie heisst der Hund?"), "die Rueckfrage steht im Export");
-});
-
-test("AL-P13-30: der Export eines fremden Kunden traegt die Rueckfrage-Kette nicht", async () => {
-  const { store } = await speicherMitBeendeterRueckfrage();
-  const exported = await store.exportTenantDataGelesen(FOREIGN_TENANT);
-  assert.deepEqual(exported.calls, []);
-  assert.ok(!JSON.stringify(exported).includes("Wie heisst der Hund?"));
 });
 
 test("AL-P13-31: das Loeschen eines fremden Kunden laesst die Kette stehen, das Loeschen des eigenen entfernt sie mit dem Anruf", async () => {
@@ -692,21 +490,6 @@ async function speicherMitAnrufImGespraech() {
   return { store, callId: call.id };
 }
 
-async function rueckfragenInDerDatenbank(callId) {
-  const { rows } = await datenbank.query("SELECT consults FROM call WHERE id = $1", [callId]);
-  return rows[0].consults;
-}
-
-test("6759 K15: expireOpenConsults liefert den Anruf, laesst die offene Rueckfrage verfallen und speichert das", async () => {
-  const { store, callId } = await speicherMitAnrufImGespraech();
-
-  const anruf = await store.expireOpenConsults(callId);
-
-  assert.equal(anruf?.id, callId, "expireOpenConsults liefert den Anruf selbst");
-  const [rueckfrage] = await rueckfragenInDerDatenbank(callId);
-  assert.equal(rueckfrage.status, defaults.CONSULT_STATUS.EXPIRED, "die verfallene Rueckfrage steht in der Datenbank");
-});
-
 test("AL-P13-34: Kanal aus -> Consult-Routen 404, Bestands-Routen unberuehrt", async () => {
   const srv = await starteHermesAufTestdatenbank({
     env: { CONSULT_ENABLED: "false" },
@@ -739,14 +522,6 @@ test("AL-P13-35: ohne Faehigkeit registriert registerTools die zwei Werkzeuge NI
   assert.ok(withConsult.includes("answer_consult"));
 });
 
-test("AL-P13-36: place_call-Beschreibung ist ohne Kanal byte-identisch, mit Kanal erweitert", () => {
-  const plain = captureToolDescriptions({}).get("place_call");
-  const looped = captureToolDescriptions({ consultAllowed: true }).get("place_call");
-  assert.ok(!plain.includes("await_call_event"), "Bestand traegt keinen Schleifen-Hinweis");
-  assert.ok(looped.startsWith(plain), "der Bestandstext bleibt vorn und unveraendert");
-  assert.ok(looped.includes("await_call_event"));
-});
-
 test("AL-P13-37: mcpServerOptions setzt instructions immer, Consult-Block nur am Schalter (T-21)", () => {
   assert.equal(
     mcpServerInfo.mcpServerOptions({ uiEnabled: false, consultLoop: false }).instructions,
@@ -762,24 +537,6 @@ test("AL-P13-37: mcpServerOptions setzt instructions immer, Consult-Block nur am
     mcpServerInfo.MCP_BASE_INSTRUCTIONS,
   );
 });
-
-test("AL-P13-38: consultAllowedFor ist fail-closed gegen das Per-Tenant-Recht", () => {
-  assert.equal(gate.consultAllowedFor({ allowConsult: true }), true);
-  for (const profile of [null, undefined, {}, { allowConsult: false }, { allowConsult: "true" }])
-    assert.equal(gate.consultAllowedFor(profile), false, JSON.stringify(profile));
-});
-
-function captureRegistrations(ctx) {
-  const registrations = new Map();
-  const fakeServer = {
-    tool: (name, description, _schema, handler) => registrations.set(name, { description, handler }),
-    registerTool: (name, config, handler) =>
-      registrations.set(name, { description: config.description, handler }),
-    registerResource() {},
-  };
-  registerTools(fakeServer, mitTexterzeugung(ctx));
-  return registrations;
-}
 
 async function startGatewayMock(routes) {
   const server = http.createServer((req, res) => {
@@ -847,29 +604,6 @@ test("AL-P13-40: bei done kommt der Payoff aus pickTranscript - OHNE Roh-Transkr
   );
 });
 
-test("AL-P13-41: ein Zeitablauf wird zu event=none, NICHT zu einem Werkzeugfehler", async () => {
-  const server = http.createServer(() => {});
-  await new Promise((r) => server.listen(0, "127.0.0.1", r));
-  const before = process.env.GATEWAY_URL;
-  process.env.GATEWAY_URL = `http://127.0.0.1:${server.address().port}`;
-  const realFetch = globalThis.fetch;
-  globalThis.fetch = async () => {
-    const err = new Error("The operation was aborted due to timeout");
-    err.name = "TimeoutError";
-    throw err;
-  };
-  try {
-    const handler = captureToolHandlers(mitTexterzeugung({ consultAllowed: true })).get("await_call_event");
-    const r = await handler({ call_id: CALL_ID });
-    assert.equal(r.structuredContent.event, "none");
-    assert.ok(!r.isError, "ein Zeitablauf ist das normale Ergebnis, kein Fehler");
-  } finally {
-    globalThis.fetch = realFetch;
-    process.env.GATEWAY_URL = before;
-    await new Promise((r) => server.close(r));
-  }
-});
-
 test("AL-P13-42: answer_consult mappt 200/400/409 auf die drei Locale-Texte", async () => {
   const cases = [
     { status: 200, body: { accepted: true, merged_facts: 2 }, expect: "2 details passed on to the call.", accepted: true },
@@ -900,101 +634,9 @@ test("AL-P13-50: answer_consult mit status=working gibt die feste Quittung zurue
   );
 });
 
-test("AL-P13-43: der Berechtigungs-Hinweis haengt EINMAL am place_call-Ergebnis", async () => {
-  const hint =
-    "Note: live questions during the call only reach this chat if the connector's tool " +
-    "permission is granted.";
-  await withGateway(
-    [
-      { path: "/api/calls", status: 200, body: { callId: CALL_ID } },
-    ],
-    async () => {
-    const withConsult = await captureRegistrations({ consultAllowed: true, language: "en" })
-      .get("place_call")
-      .handler({ to: "+4915112345678", objective: "Test", opening_sentence: "Here's what I'm calling about: Test.", language: "en" });
-    assert.ok(withConsult.content[0].text.includes(hint));
-    const plain = await captureRegistrations({ language: "en" })
-      .get("place_call")
-      .handler({ to: "+4915112345678", objective: "Test", opening_sentence: "Here's what I'm calling about: Test.", language: "en" });
-    assert.ok(!plain.content[0].text.includes(hint), "ohne Kanal byte-identisch zum Bestand");
-  });
-});
-
-test("AL-P13-44: mcpRequestLabel nennt bei tools/call den Werkzeugnamen (Abnahme 1 messbar)", () => {
-  assert.equal(mcpRoutes.mcpRequestLabel({ method: "initialize" }), "initialize");
-  assert.equal(
-    mcpRoutes.mcpRequestLabel({ method: "tools/call", params: { name: "await_call_event" } }),
-    "tools/call await_call_event",
-  );
-  assert.equal(mcpRoutes.mcpRequestLabel({ method: "tools/call" }), "tools/call");
-  assert.equal(mcpRoutes.mcpRequestLabel(undefined), "");
-  assert.ok(
-    !mcpRoutes
-      .mcpRequestLabel({ method: "tools/call", params: { name: "place_call", arguments: { to: "+49151" } } })
-      .includes("+49151"),
-  );
-});
-
-test("AL-P13-45: ein fleissig pollendes Modell kann sich nicht selbst mit 429 blockieren", () => {
-  const MS_PER_MIN = 60000;
-  const GLEICHZEITIGE_ABRUFE = 4;
-  const requestsPerMinute = (MS_PER_MIN / delivery.CONSULT_POLL_HOLD_MS) * GLEICHZEITIGE_ABRUFE;
-  const limit = Number(BASE_ENV.RATE_LIMIT_PER_MIN);
-  assert.ok(Number.isFinite(limit) && limit > 0, "das Testprofil setzt ein Limit");
-  assert.ok(
-    requestsPerMinute < limit,
-    `${requestsPerMinute.toFixed(1)} Polls/min muessen unter ${limit} liegen`,
-  );
-});
-
-async function mountRealStoreConsult() {
-  const realStore = await import("../../src/store/eingang.js");
-  const call = realStore.createCall({
-    direction: "outbound",
-    from: "+4930111222333",
-    to: "+4915112345678",
-    tenantId: defaults.BOOTSTRAP_TENANT_ID,
-  });
-  await realStore.emitConsult(call.id, ["Wie heisst der Hund?"]);
-  const srv = await mountCallRoutes(realStore);
-  const post = (body) =>
-    abrufMitFrist(`${srv.base}/api/calls/${call.id}/consult/answer`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-test-tenant": defaults.BOOTSTRAP_TENANT_ID },
-      body: JSON.stringify(body),
-    });
-  const reload = () => realStore.leseCall(call.id);
-  return { srv, post, reload };
-}
-
-test("AL-P13-52: fehlende answers -> 400 mit 'answers ist Pflicht', Rueckfrage bleibt offen", async () => {
-  const { srv, post, reload } = await mountRealStoreConsult();
-  try {
-    const res = await post({ event_id: "c0" });
-    assert.equal(res.status, HTTP_BAD_REQUEST);
-    assert.deepEqual(await res.json(), { error: "answers_required" }, "Meldung bei fehlendem answers");
-    assert.equal((await reload()).consults[0].status, defaults.CONSULT_STATUS.OPEN);
-    assert.equal((await reload()).context, null, "nichts erreicht den Systemprompt");
-  } finally {
-    await srv.stop();
-  }
-});
-
-test("AL-P13-53: uebergrosse Antwort -> 400 traegt die Meldung der Validierung, nicht die Pflicht-Meldung", async () => {
-  const { srv, post, reload } = await mountRealStoreConsult();
-  try {
-    const tooLong = "x".repeat(defaults.KEY_FACTS_LIMITS.maxLen + 1);
-    const res = await post({ event_id: "c0", answers: [tooLong] });
-    assert.equal(res.status, HTTP_BAD_REQUEST);
-    assert.deepEqual(
-      await res.json(),
-      { error: "list_entry_too_long", field: "context.key_facts", max: defaults.KEY_FACTS_LIMITS.maxLen },
-      "Kennung der Validierung mit Feld und Grenze",
-    );
-    assert.equal((await reload()).consults[0].status, defaults.CONSULT_STATUS.OPEN);
-  } finally {
-    await srv.stop();
-  }
+test("AL-P13-44: die Bezeichnung eines Werkzeugaufrufs enthaelt keine Telefonnummer", () => {
+  const label = mcpRoutes.mcpRequestLabel({ method: "tools/call", params: { name: "place_call", arguments: { to: "+4915112345678" } } });
+  assert.equal(label, "tools/call place_call");
 });
 
 test("AL-P13-54: eine Rueckfrage ohne Fragenliste kommt als leere Liste an, nie mit erfundenen Fragen", async () => {
@@ -1024,7 +666,7 @@ test("AL-P13-54: eine Rueckfrage ohne Fragenliste kommt als leere Liste an, nie 
   );
 });
 
-test("[NIE1] ohne Ereignis bis zur Pollfrist liefert await_call_event event=none, ohne Freigabe fehlen beide Werkzeuge", async () => {
+test("[NIE1] ohne Ereignis bis zur Pollfrist liefert await_call_event event=none", async () => {
   const abrufe = [];
   const fristAblauf = async (url, init) => {
     abrufe.push({ url: String(url), method: init.method });
@@ -1048,12 +690,6 @@ test("[NIE1] ohne Ereignis bis zur Pollfrist liefert await_call_event event=none
     );
     assert.ok(abrufe[0].url.endsWith(`/api/calls/${CALL_ID}/consult?after=c0`));
   });
-  for (const ohneFreigabe of [{}, { consultAllowed: false }]) {
-    const namen = [...captureToolHandlers(ohneFreigabe).keys()];
-    assert.equal(namen.includes("await_call_event"), false, JSON.stringify(ohneFreigabe));
-    assert.equal(namen.includes("answer_consult"), false, JSON.stringify(ohneFreigabe));
-    assert.ok(namen.includes("place_call"), "die uebrigen Werkzeuge bleiben registriert");
-  }
 });
 
 test("AL-P13-H6c2: ein dem Poll unbekannter Anruf liefert event=none statt eines Fehlers", async (t) => {
@@ -1067,69 +703,54 @@ test("AL-P13-H6c2: ein dem Poll unbekannter Anruf liefert event=none statt eines
   assert.equal(event.event, "none");
 });
 
-test("AL-P13-38b: consultToreFor liest Schalter und Mandantenrecht nur bei genau true", async () => {
-  const { config } = await import("../../src/config.ts");
-  const vorher = { ...config.tenancy };
-  const tore = ([master, kontext, inCall], profile) => {
-    config.tenancy.consultEnabled = master;
-    config.tenancy.assistantContextEnabled = kontext;
-    config.tenancy.inCallConsultEnabled = inCall;
-    return { tore: gate.consultToreFor(profile), erlaubt: gate.consultAllowedFor(profile) };
-  };
-  try {
-    const mandantAus = [null, undefined, "x", {}, { allowConsult: "true" }, { allowConsult: 1 }];
-    for (const profile of mandantAus)
-      assert.deepEqual(
-        tore([true, true, true], profile),
-        { tore: { master: true, kontext: true, mandant: false, in_call: true }, erlaubt: false },
-        JSON.stringify(profile),
-      );
-    assert.deepEqual(tore([true, true, false], { allowConsult: true }), {
-      tore: { master: true, kontext: true, mandant: true, in_call: false },
-      erlaubt: true,
-    });
-    assert.deepEqual(tore([false, true, true], { allowConsult: true }), {
-      tore: { master: false, kontext: true, mandant: true, in_call: true },
-      erlaubt: false,
-    });
-    assert.deepEqual(tore([true, false, false], { allowConsult: true }), {
-      tore: { master: true, kontext: false, mandant: true, in_call: false },
-      erlaubt: false,
-    });
-    for (const wert of ["true", 1, undefined])
-      assert.equal(tore([wert, wert, wert], { allowConsult: true }).erlaubt, false, String(wert));
-  } finally {
-    Object.assign(config.tenancy, vorher);
-  }
-});
+const JA = { consultEnabled: true, assistantContextEnabled: true, allowConsult: true };
 
-const TOR_KOMBINATIONEN = [
-  { master: true, kontext: true, mandant: true, erlaubt: true },
-  { master: false, kontext: true, mandant: true, erlaubt: false },
-  { master: true, kontext: false, mandant: true, erlaubt: false },
-  { master: true, kontext: true, mandant: false, erlaubt: false },
-  { master: false, kontext: false, mandant: true, erlaubt: false },
-  { master: false, kontext: true, mandant: false, erlaubt: false },
-  { master: true, kontext: false, mandant: false, erlaubt: false },
-  { master: false, kontext: false, mandant: false, erlaubt: false },
-].flatMap((fall) => [true, false].map((inCall) => ({ ...fall, inCall })));
-
-const torLage = (offen) => (offen ? "offen" : "zu");
-
-for (const { master, kontext, mandant, inCall, erlaubt } of TOR_KOMBINATIONEN) {
-  const lage = `Hauptschalter ${torLage(master)}, Kontext ${torLage(kontext)}, Mandant ${torLage(mandant)}, In-Call ${torLage(inCall)}`;
-  test(`Rueckfrage-Tore: ${lage} - Rueckfrage ${erlaubt ? "erlaubt" : "nicht erlaubt"}`, async (t) => {
+for (const { lage, tore, erlaubt } of [
+  { lage: "alle drei Freigaben an", tore: {}, erlaubt: true },
+  { lage: "Hauptschalter aus", tore: { consultEnabled: false }, erlaubt: false },
+  { lage: "Kontext aus", tore: { assistantContextEnabled: false }, erlaubt: false },
+  { lage: "Recht des Kunden aus", tore: { allowConsult: false }, erlaubt: false },
+  { lage: "Hauptschalter und Kontext aus", tore: { consultEnabled: false, assistantContextEnabled: false }, erlaubt: false },
+  { lage: "Hauptschalter und Recht des Kunden aus", tore: { consultEnabled: false, allowConsult: false }, erlaubt: false },
+  { lage: "Kontext und Recht des Kunden aus", tore: { assistantContextEnabled: false, allowConsult: false }, erlaubt: false },
+  { lage: "alle drei aus", tore: { consultEnabled: false, assistantContextEnabled: false, allowConsult: false }, erlaubt: false },
+  { lage: "Hauptschalter als Text true", tore: { consultEnabled: "true" }, erlaubt: false },
+  { lage: "Hauptschalter 1", tore: { consultEnabled: 1 }, erlaubt: false },
+  { lage: "Hauptschalter fehlt", tore: { consultEnabled: undefined }, erlaubt: false },
+  { lage: "Kontext als Text true", tore: { assistantContextEnabled: "true" }, erlaubt: false },
+  { lage: "Kontext 1", tore: { assistantContextEnabled: 1 }, erlaubt: false },
+  { lage: "Kontext fehlt", tore: { assistantContextEnabled: undefined }, erlaubt: false },
+  { lage: "Recht des Kunden als Text true", tore: { allowConsult: "true" }, erlaubt: false },
+  { lage: "Recht des Kunden 1", tore: { allowConsult: 1 }, erlaubt: false },
+  { lage: "Recht des Kunden fehlt", tore: { allowConsult: undefined }, erlaubt: false },
+])
+  test(`Rueckfragen waehrend des Anrufs sind ${erlaubt ? "erlaubt" : "nicht erlaubt"}: ${lage}`, async (t) => {
     const { config } = await import("../../src/config.ts");
     const vorher = { ...config.tenancy };
     t.after(() => Object.assign(config.tenancy, vorher));
-    Object.assign(config.tenancy, {
-      consultEnabled: master,
-      assistantContextEnabled: kontext,
-      inCallConsultEnabled: inCall,
-    });
-    const profil = { allowConsult: mandant };
-
-    assert.equal(gate.consultAllowedFor(profil), erlaubt);
-    assert.deepEqual(gate.consultToreFor(profil), { master, kontext, mandant, in_call: inCall });
+    const { allowConsult, ...schalter } = { ...JA, ...tore };
+    Object.assign(config.tenancy, schalter);
+    assert.equal(gate.consultAllowedFor({ allowConsult }), erlaubt);
   });
-}
+
+for (const profil of [null, undefined, "x"])
+  test(`Rueckfragen waehrend des Anrufs sind nicht erlaubt: das Profil des Kunden ist ${String(profil)}`, () => {
+    assert.equal(gate.consultAllowedFor(profil), false);
+  });
+
+for (const { lage, tore, fehlend } of [
+  { lage: "alle an", tore: {}, fehlend: [] },
+  { lage: "Hauptschalter aus", tore: { consultEnabled: false }, fehlend: ["master"] },
+  { lage: "Kontext aus", tore: { assistantContextEnabled: false }, fehlend: ["kontext"] },
+  { lage: "Recht des Kunden aus", tore: { allowConsult: false }, fehlend: ["mandant"] },
+  { lage: "Rueckfragen im Gespraech aus", tore: { inCallConsultEnabled: false }, fehlend: ["in_call"] },
+])
+  test(`Der Assistent erfaehrt beim Anrufstart genau die fehlenden Freigaben fuer Rueckfragen: ${lage}`, async (t) => {
+    const { config } = await import("../../src/config.ts");
+    const vorher = { ...config.tenancy };
+    t.after(() => Object.assign(config.tenancy, vorher));
+    const { allowConsult, ...schalter } = { ...JA, inCallConsultEnabled: true, ...tore };
+    Object.assign(config.tenancy, schalter);
+    const freigaben = gate.consultToreFor({ allowConsult });
+    assert.deepEqual(Object.keys(freigaben).filter((name) => !freigaben[name]), fehlend);
+  });

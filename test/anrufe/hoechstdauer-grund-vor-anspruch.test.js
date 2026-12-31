@@ -89,8 +89,9 @@ test("Max-Dauer-Wache: scheitert das Schreiben des Endes, bleibt der Anruf aktiv
   );
 });
 
-test("Max-Dauer-Wache: hat eine andere Instanz den Anruf zuerst beendet, legt die Wache nicht auf und Status und Endezeit bleiben die der anderen Instanz", { timeout: ZEITGRENZE_MS }, async () => {
-  const { status, ende } = await zeileVon(ANDERE_INSTANZ_ZUERST);
+test("Max-Dauer-Wache: hat eine andere Instanz den Anruf zuerst beendet, legt die Wache nicht auf, rechnet nicht ab und Status und Endezeit bleiben die der anderen Instanz", { timeout: ZEITGRENZE_MS }, async () => {
+  const { status, ende, abgerechnet } = await zeileVon(ANDERE_INSTANZ_ZUERST);
   assert.equal(auflegungen(ANDERE_INSTANZ_ZUERST), 0, "die Wache legt keinen Anruf auf, den eine andere Instanz schon beendet hat");
   assert.deepEqual({ status, ende }, { status: "completed", ende: ENDE_DER_ANDEREN_INSTANZ });
+  assert.equal(abgerechnet, null, "die Wache rechnet keinen Anruf ab, den eine andere Instanz schon beendet hat");
 });

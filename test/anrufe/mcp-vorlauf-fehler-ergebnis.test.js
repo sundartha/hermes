@@ -26,13 +26,12 @@ const TEXT_ANRUFPAUSE =
 const TEXT_ZUGANGSDATEN_IM_FELD =
   "Not sent: the field kontakt.pin contains what looks like a credential (password, PIN, " +
   "one-time code, key, or token). Hermes does not accept credentials - remove it and try again.";
-const EN_LETZTER_AUSWEG = FEHLERTEXT[CODE.UPSTREAM_UNREACHABLE];
 
 function mitStummerKonsole(lauf) {
   const warn = mock.method(console, "warn", () => {});
   const fehler = mock.method(console, "error", () => {});
   try {
-    return lauf({ warn: warn.mock, fehler: fehler.mock });
+    return lauf();
   } finally {
     warn.mock.restore();
     fehler.mock.restore();
@@ -46,23 +45,16 @@ test("Fehlertext: bekannte Kennung liefert ihren Text, eine Textfunktion bekommt
   assert.ok(mitFeld.includes("kontakt.pin"));
 });
 
-test("Fehlertext: eine Kennung, die kein Text ist, passt nicht als Schluessel", () => {
-  mitStummerKonsole(() => {
-    assert.equal(toolErrorText({ code: [CODE.NOT_FOUND] }), FEHLERTEXT[CODE.UPSTREAM_UNREACHABLE]);
-  });
+test("Fehlertext: ein bekannter Ablehnungsgrund liefert seinen Text", () => {
+  assert.equal(toolErrorText({ reason: "frozen" }), TEXT_ANRUFPAUSE);
 });
 
-test("Fehlertext: Ablehnungsgrund nur als Text, bekannt oder unbekannt mit bereinigter Warnung", () => {
-  assert.equal(toolErrorText({ reason: "frozen" }), TEXT_ANRUFPAUSE);
-  mitStummerKonsole(({ warn }) => {
-    const text = toolErrorText({ reason: `Neu-Grund_X!9${"a".repeat(60)}` });
-    assert.equal(text, FEHLERTEXT[CODE.DENIAL_UNKNOWN]);
-    assert.equal(warn.calls.length, 1);
-    assert.deepEqual(warn.calls[0].arguments, ["[mcp] unbekannter Ablehnungsgrund:", `neugrund_x${"a".repeat(30)}`]);
-  });
-  mitStummerKonsole(() => {
-    assert.equal(toolErrorText({ reason: 7 }), FEHLERTEXT[CODE.UPSTREAM_UNREACHABLE]);
-  });
+test("Fehlertext: ein unbekannter Ablehnungsgrund ergibt den neutralen Text, seine Nummer und sein Zeilenumbruch stehen auch nicht im Protokoll", (t) => {
+  const zeilen = [];
+  for (const art of ["log", "warn", "error"]) t.mock.method(console, art, (...teile) => zeilen.push(teile.join(" ")));
+  const text = toolErrorText({ reason: "neuer_grund +4915112345678\n[mcp] erfunden" });
+  assert.equal(text, FEHLERTEXT[CODE.DENIAL_UNKNOWN]);
+  assert.doesNotMatch(zeilen.join(""), /4915112345678|\n/);
 });
 
 test("Fehlertext: kein wörtlicher Eingabehinweis, HTTP-Klassen in fester Reihenfolge", () => {
@@ -82,58 +74,41 @@ test("Fehlertext: kein wörtlicher Eingabehinweis, HTTP-Klassen in fester Reihen
   });
 });
 
-test("Fehlertext: unbekannter Fehler meldet Name und Nachricht ins Protokoll, Nutzer sieht den neutralen Text", () => {
-  mitStummerKonsole(({ fehler }) => {
-    const err = Object.assign(new Error("boom"), { name: "SeltsamFehler" });
-    assert.equal(toolErrorText(err), FEHLERTEXT[CODE.UPSTREAM_UNREACHABLE]);
-    assert.deepEqual(fehler.calls[0].arguments, ["[mcp] Tool-Fehler ohne bekannte Kennung:", "SeltsamFehler", "boom"]);
-    assert.equal(toolErrorText(null), FEHLERTEXT[CODE.UPSTREAM_UNREACHABLE]);
-    assert.equal(toolErrorText(undefined), FEHLERTEXT[CODE.UPSTREAM_UNREACHABLE]);
-    assert.equal(toolErrorText("text"), FEHLERTEXT[CODE.UPSTREAM_UNREACHABLE]);
+for (const { name, fehler } of [
+  { name: "ein Fehler ohne Kennung", fehler: Object.assign(new Error("boom"), { name: "SeltsamFehler" }) },
+  { name: "eine unbekannte Kennung", fehler: { code: "k" } },
+  { name: "ein Ablehnungsgrund, der kein Text ist", fehler: { reason: 7 } },
+  { name: "null", fehler: null },
+  { name: "undefined", fehler: undefined },
+  { name: "ein bloßer Text", fehler: "text" },
+])
+  test(`Fehlertext: ${name} zeigt dem Nutzer den neutralen Text`, () => {
+    mitStummerKonsole(() => assert.equal(toolErrorText(fehler), FEHLERTEXT[CODE.UPSTREAM_UNREACHABLE]));
   });
-});
-
-test("Fehlertext: ohne Fehlerobjekt bleibt der englische Letzte-Auswahl-Text", () => {
-  mitStummerKonsole(() => {
-    assert.equal(toolErrorText(new Error("x")), EN_LETZTER_AUSWEG);
-    assert.equal(toolErrorText({ code: "k" }), EN_LETZTER_AUSWEG);
-  });
-});
 
 const FERTIG = { status: "completed", answeredAt: "2026-01-01T10:00:00Z", transcript: [] };
+const GESCHEITERT = { ...FERTIG, status: "failed", failureReason: "not-placed:start-403" };
+const ERGEBNIS = { reached: "person", counterpartyAnswer: null, nextSteps: [] };
 
-test("Ergebnis: Zusammenfassung nur mit ausgewertetem Ergebnis, sonst leer mit result_pending ausser bei Fehlschlag", () => {
-  const fehlgeschlagen = { ...FERTIG, status: "failed", failureReason: "not-placed:start-403" };
-  const ergebnis = { reached: "person", counterpartyAnswer: null, nextSteps: [] };
-  const termin = pickTranscript("c1", { ...fehlgeschlagen, summary: "Termin steht", result: ergebnis });
-  assert.equal(termin.result_summary, "Termin steht");
-  assert.equal(termin.result_pending, false);
-  const vorlaeufigGescheitert = pickTranscript("c1", { ...fehlgeschlagen, summary: "Termin steht" });
-  assert.equal(vorlaeufigGescheitert.result_summary, null, "eine vorlaeufige Zusammenfassung ohne Ergebnis wird nicht gezeigt, auch kein Fehlertext");
-  assert.equal(vorlaeufigGescheitert.result_pending, false, "ein gescheiterter Anruf wartet auf kein Ergebnis");
-  const vorlaeufig = pickTranscript("c1", { ...FERTIG, auswertung: "offen", summary: "Vorlaeufig vom Anbieter" });
-  assert.equal(vorlaeufig.result_summary, null, "ohne Ergebnis liefert das Ergebnis keine vorlaeufige Zusammenfassung und keinen Wartetext");
-  assert.equal(vorlaeufig.result_pending, true, "steht die Auswertung aus, wartet ein abgeschlossener Anruf auf sie");
-  for (const summary of ["", null]) {
-    const gescheitert = pickTranscript("c1", { ...fehlgeschlagen, summary });
-    assert.equal(gescheitert.result_summary, null);
-    assert.equal(gescheitert.result_pending, false);
-    const fertig = pickTranscript("c1", { ...FERTIG, auswertung: "offen", summary });
-    assert.equal(fertig.result_summary, null);
-    assert.equal(fertig.result_pending, true);
-  }
+for (const { name, anruf, erwartet } of [
+  { name: "steht die Auswertung aus, fehlt die vorläufige Zusammenfassung und das Ergebnis gilt als offen", anruf: { ...FERTIG, auswertung: "offen", summary: "Vorläufig vom Anbieter" }, erwartet: { result_summary: null, result_pending: true } },
+  { name: "steht die Auswertung aus und gibt es keine Zusammenfassung, gilt das Ergebnis als offen", anruf: { ...FERTIG, auswertung: "offen", summary: null }, erwartet: { result_summary: null, result_pending: true } },
+  { name: "ein ausgewerteter Anruf zeigt seine Zusammenfassung", anruf: { ...FERTIG, summary: "Termin steht", result: ERGEBNIS }, erwartet: { result_summary: "Termin steht", result_pending: false } },
+  { name: "ein gescheiterter Anruf mit Ergebnis zeigt seine Zusammenfassung", anruf: { ...GESCHEITERT, summary: "Termin steht", result: ERGEBNIS }, erwartet: { result_summary: "Termin steht", result_pending: false } },
+  { name: "ein gescheiterter Anruf ohne Ergebnis zeigt keine vorläufige Zusammenfassung und wartet auf nichts", anruf: { ...GESCHEITERT, summary: "Termin steht" }, erwartet: { result_summary: null, result_pending: false } },
+  { name: "ein gescheiterter Anruf mit leerer Zusammenfassung wartet auf nichts", anruf: { ...GESCHEITERT, summary: "" }, erwartet: { result_summary: null, result_pending: false } },
+])
+  test(`Ergebnis: ${name}`, () => {
+    const { result_summary, result_pending } = pickTranscript("c1", anruf);
+    assert.deepEqual({ result_summary, result_pending }, erwartet);
+  });
+
+test("Ergebnis: ohne Auswertung gibt es weder eine Antwort der Gegenseite noch nächste Schritte", () => {
+  const { counterparty_answer, next_steps } = pickTranscript("c1", { ...FERTIG, summary: "x", result: null });
+  assert.deepEqual({ counterparty_answer, next_steps }, { counterparty_answer: null, next_steps: [] });
 });
 
-test("Ergebnis: leere Karte bleibt null, Text im Ergebnis wird maskiert", () => {
-  const leer = pickTranscript("c1", { ...FERTIG, summary: "x", result: null });
-  assert.deepEqual({ antwort: leer.counterparty_answer, schritte: leer.next_steps }, { antwort: null, schritte: [] });
-  const karte = pickTranscript(
-    "c1",
-    {
-      ...FERTIG,
-      summary: "x",
-      result: { reached: "person", counterpartyAnswer: { kind: "agreed", text: "Karte 4111 1111 1111 1111 genannt" }, nextSteps: [] },
-    },
-  );
-  assert.equal(karte.counterparty_answer.text, "Karte ****1111 genannt");
+test("Ergebnis: eine Kartennummer in der Antwort der Gegenseite ist maskiert", () => {
+  const result = { ...ERGEBNIS, counterpartyAnswer: { kind: "agreed", text: "Karte 4111 1111 1111 1111 genannt" } };
+  assert.equal(pickTranscript("c1", { ...FERTIG, summary: "x", result }).counterparty_answer.text, "Karte ****1111 genannt");
 });
