@@ -127,7 +127,6 @@ test("Ist die Zeile nicht lesbar, bekommt Telnyx 503, bleibt der Anruf aktiv, ni
 });
 
 const verarbeitet = (srv, callId, name) => srv.stdout.split(`[vorspann] verarbeitet ${JSON.stringify({ callId, ereignis: name })}`).length - 1;
-const LESEN_FEHLT = "[el-vorspann] lesen fehlgeschlagen";
 
 function meldeEreignis({ signer, srv, callId }, { art, payload }) {
   const rumpf = JSON.stringify({ data: { id: `evt-6579-${art}-${callId}-${payload.call_control_id}`, event_type: art, payload } });
@@ -166,25 +165,25 @@ test("Ohne Zustandszeile beendet ein unbekanntes, kennungsloses oder fremdes Ere
   });
 });
 
-const ABGERECHNET_SQL = "SELECT billed_at FROM call WHERE id = $1";
+const SEIT_EINER_MINUTE_ABGEHOBEN_SQL = `UPDATE call SET answered_at = to_char((started_at::timestamptz - interval '1 minute') AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') WHERE id = $1`;
+const BUCHUNGEN_SQL = "SELECT id, quantity::int AS minuten FROM usage_event WHERE call_id = $1 AND kind = 'voice_minute'";
 
-test("Fuehrt die Datenbank einen hier beendeten Anruf wieder als laufend, gilt die Zeile, und es gibt keine zweite Buchung", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Fuehrt die Datenbank einen hier beendeten Anruf wieder als laufend, beendet ihn das naechste Auflegen, und es bleibt bei der einen Buchung", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return;
   await mitAnbieter(t, {}, async (lauf) => {
-    const { a, sql, signer, sobald } = lauf;
+    const { a, sql, signer } = lauf;
     const callId = await platziereOhneZustand(lauf);
+    await sql(SEIT_EINER_MINUTE_ABGEHOBEN_SQL, [callId]);
     const abbruch = await abrufMitFrist(`${a.localUrl}/api/calls/${callId}/cancel`, { method: "POST" });
     assert.equal(abbruch.status, HTTP_OK);
-    await sobald(async () => Boolean((await sql(ABGERECHNET_SQL, [callId])).rows[0].billed_at));
-    const abgerechnetVorher = (await sql(ABGERECHNET_SQL, [callId])).rows[0].billed_at;
+    await a.hintergrund.abwarten();
+    const { rows: gebucht } = await sql(BUCHUNGEN_SQL, [callId]);
+    assert.equal(gebucht.length, 1, "Vorbedingung: der Abbruch hat die Minuten einmal gebucht");
     await sql("UPDATE call SET status = 'active', ended_at = NULL WHERE id = $1", [callId]);
     assert.equal((await ereignis(signer, a, { callId, art: "call.hangup" })).status, HTTP_OK);
-    await sobald(() => verarbeitet(a, callId, "aufgelegt") === 1);
-    assert.deepEqual(
-      (await sql(ABGERECHNET_SQL, [callId])).rows[0].billed_at,
-      abgerechnetVorher,
-      "das Auflegen nach dem Zuruecksetzen bucht den Anruf kein zweites Mal",
-    );
+    await a.hintergrund.abwarten();
+    assert.equal((await sql(STATUS_SQL, [callId])).rows[0].status, "failed", "das Auflegen beendet den wieder laufenden Anruf");
+    assert.deepEqual((await sql(BUCHUNGEN_SQL, [callId])).rows, gebucht, "das zweite Ende bucht den Anruf kein zweites Mal");
   });
 });
 
@@ -196,16 +195,15 @@ async function loescheAnrufzeileEndgueltig(sql, callId) {
   await sql("DELETE FROM call WHERE id = $1", [callId]);
 }
 
-test("Fehlt die Anrufzeile in der Datenbank, tut das Auflegen auf einer anderen Instanz still nichts", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Fehlt die Anrufzeile in der Datenbank, antwortet eine andere Instanz auf das Auflegen mit 200, legt keine Leitung auf und legt den Anruf nicht neu an", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return;
   await mitAnbieter(t, {}, async (lauf) => {
-    const { a, b, sql, signer } = lauf;
+    const { b, sql, signer, aufrufe } = lauf;
     const callId = await platziereOhneZustand(lauf);
     await loescheAnrufzeileEndgueltig(sql, callId);
     assert.equal((await ereignis(signer, b, { callId, art: "call.hangup" })).status, HTTP_OK);
-    assert.equal(verarbeitet(b, callId, "aufgelegt"), 0);
-    assert.equal(zaehleMarke([a, b], ZUSTAND_FEHLT), 0);
-    assert.equal(zaehleMarke([a, b], LESEN_FEHLT), 0);
+    await b.hintergrund.abwarten();
+    assert.deepEqual(aufrufe, { wiedergaben: [], auflegen: [] });
     assert.deepEqual((await sql("SELECT id FROM call WHERE id = $1", [callId])).rows, []);
   });
 });
