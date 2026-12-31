@@ -6,7 +6,7 @@ import { makeMemoryQueue } from "../../src/nummern/eingang.ts";
 import { makeOnboardRoutes } from "../../src/kundenkonto/routen/api-onboard.js";
 import { makeBillingRoutes } from "../../src/routes/api-billing.ts";
 import { wireWebLogin } from "../../src/wiring/web-login.js";
-import { STRIPE_GRUNDUMGEBUNG_SCHLUESSEL, STRIPE_ROUTEN_GEHEIMNIS, WORKOS_VERWALTUNG_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
+import { BREVO_ABO_MESSUNG_SCHLUESSEL, STRIPE_GRUNDUMGEBUNG_SCHLUESSEL, STRIPE_ROUTEN_GEHEIMNIS, WORKOS_VERWALTUNG_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
 import { stripeKundenWarteschlange } from "../gemeinsam/stripe-kunden-warteschlange.js";
 import request from "../gemeinsam/testserver-anfrage.mjs";
 import { webLoginBasisKonfiguration } from "../gemeinsam/web-login-konfiguration.js";
@@ -30,7 +30,7 @@ export const PREIS = Object.freeze({ starter: "price_starter_ohne_anmeldung", bu
 
 const withStripeStub = makeStripeStub(config, STRIPE_GRUNDUMGEBUNG_SCHLUESSEL);
 
-function konfiguration({ adminEmails = [], aufrufeJeMinute } = {}) {
+function konfiguration({ adminEmails = [], aufrufeJeMinute, mailversand = false } = {}) {
   const basis = webLoginBasisKonfiguration(WORKOS_BASIS);
   const loginRateLimitPerMin = aufrufeJeMinute ?? basis.auth.loginRateLimitPerMin;
   const rateLimitPerMin = aufrufeJeMinute ?? config.safety.rateLimitPerMin;
@@ -50,6 +50,7 @@ function konfiguration({ adminEmails = [], aufrufeJeMinute } = {}) {
       betterstackAlertUrl: ALARM_EINGANG,
     },
     safety: { ...config.safety, ...basis.safety, rateLimitPerMin },
+    mail: mailversand ? { ...config.mail, smtpHost: "", brevoApiKey: BREVO_ABO_MESSUNG_SCHLUESSEL, mailFrom: "absender@ohne-anmeldung.invalid" } : config.mail,
   };
 }
 
@@ -70,6 +71,7 @@ async function starten(t, anbieter, einstellungen) {
   const { store, db, runner } = await makePgTestStore();
   const bestellt = [];
   const audits = [];
+  const zeitplaene = new Map();
   const stripeKunden = stripeKundenWarteschlange(makeMemoryQueue);
   const protokollieren = (aktion, _req, einzelheit) => audits.push(`${aktion} ${einzelheit}`);
   const app = express();
@@ -89,7 +91,7 @@ async function starten(t, anbieter, einstellungen) {
     appPath: "/app",
     sendeAlarm: () => {},
     sendeVorfall,
-    zeitplan: { plane: async () => {} },
+    zeitplan: { plane: async (name, _intervallMs, { lauf }) => void zeitplaene.set(name, lauf) },
     reiheStripeKundeEin: stripeKunden.reiheStripeKundeEin,
   });
   app.use(makeBillingRoutes({ config: eigene, store, operatorAuth: betreiberzugang }));
@@ -120,6 +122,7 @@ async function starten(t, anbieter, einstellungen) {
     }),
     anmelden: (nutzer) => danachRuhig(() => ueberWorkosAnmelden(basis, anbieter, nutzer)),
     abmelden: (cookies) => danachRuhig(() => abmelden(basis, cookies)),
+    mailsVersenden: () => danachRuhig(() => zeitplaene.get("kundenmail")()),
     neuerBrowser: (anschluss) => neuerBrowser({ basis, publicUrl: PUBLIC_URL, danachRuhig }, anschluss),
     kaufCookie: (kauf) => kaufCookie(kauf, eigene.auth.sessionSecret),
     zurueck: (kauf, cookies = [kaufCookie(kauf, eigene.auth.sessionSecret)]) => danachRuhig(() => zurueckkehren(basis, kauf, cookies)),

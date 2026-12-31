@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { KUNDENZUSTAND, normCountry } from "../begriffe/eingang.ts";
+import { kaufbetraegeAus, type Kaufbetraege } from "./abo-preis.ts";
 import { paymentMethodIdOf, paymentMethodTypeOf, periodFieldsOf } from "./webhook.ts";
 
 export { KUNDENZUSTAND };
@@ -34,7 +35,7 @@ const PREIS_ODER_LEER = PREIS.nullish().catch(null);
 const POSTEN = z.object({ id: TEXT_ODER_LEER, price: PREIS_ODER_LEER }).passthrough();
 const POSTEN_LISTE = z.object({ data: z.array(POSTEN) });
 const POSTEN_ODER_LEER = POSTEN_LISTE.nullish().catch(null);
-const RECHNUNG_ALS_OBJEKT = z.object({ id: z.string().min(1) }).transform((rechnung) => rechnung.id);
+const RECHNUNG_ALS_OBJEKT = z.object({ id: z.string().min(1) }).passthrough();
 const RECHNUNG_ODER_LEER = z.union([z.string().min(1), RECHNUNG_ALS_OBJEKT]).nullish();
 const RECHNUNG = RECHNUNG_ODER_LEER.catch(null);
 const KUNDE_MIT_ADRESSE = z.object({ address: z.object({ country: z.string() }).passthrough() }).passthrough();
@@ -77,6 +78,7 @@ export interface Kundenzustand {
   paymentMethodId: string | null;
   paymentMethodType: string | null;
   rechnungKennung: string | null;
+  kaufbetraege: Kaufbetraege | null;
   rechnungsland: string | null;
   zeitplanKennung: string | null;
   kennungen: string[];
@@ -105,6 +107,7 @@ const ohneAntwort = (ergebnis: Kundenzustand["ergebnis"], kennungen: string[] = 
   paymentMethodId: null,
   paymentMethodType: null,
   rechnungKennung: null,
+  kaufbetraege: null,
   rechnungsland: null,
   zeitplanKennung: null,
   kennungen,
@@ -125,6 +128,11 @@ const preisangaben = (abo: StripeAbo): Pick<Kundenzustand, "preisKennung" | "pre
   const preis = preisVon(abo);
   return { preisKennung: preis?.id ?? null, preisCents: preis?.unit_amount ?? null };
 };
+
+const rechnungsangaben = ({ latest_invoice: rechnung }: StripeAbo): Pick<Kundenzustand, "rechnungKennung" | "kaufbetraege"> => ({
+  rechnungKennung: (typeof rechnung === "string" ? rechnung : rechnung?.id) ?? null,
+  kaufbetraege: kaufbetraegeAus(rechnung),
+});
 
 function planDesPreises(abo: StripeAbo, tarifZuPreis: Optionen["tarifZuPreis"]): string | null {
   const preis = preisVon(abo)?.id;
@@ -173,7 +181,7 @@ function zusammenstellen(abo: StripeAbo, planSlug: string | null): Kundenzustand
     sprache: spracheDesAbos(abo),
     paymentMethodId: paymentMethodIdOf(abo["default_payment_method"]),
     paymentMethodType: paymentMethodTypeOf(abo["default_payment_method"]),
-    rechnungKennung: abo.latest_invoice ?? null,
+    ...rechnungsangaben(abo),
     rechnungsland: rechnungslandVon(abo),
     zeitplanKennung: abo.schedule ?? null,
     kennungen: [abo.id],

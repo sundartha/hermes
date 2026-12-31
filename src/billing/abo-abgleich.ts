@@ -311,6 +311,10 @@ function preisUndMinuten({ deps }: AbgleichAbhaengigkeiten, { planSlug, preisKen
   return { preisCents, minuten: kontingentFuerTarif(deps.config.billing.minutenJeTarif, planSlug, preisKennung) };
 }
 
+function vertragsdaten(auftrag: AbgleichAbhaengigkeiten, zustand: Kundenzustand) {
+  return { ...preisUndMinuten(auftrag, zustand), ...zustand.kaufbetraege };
+}
+
 async function vertragVormerken(auftrag: AbgleichAbhaengigkeiten, zustand: Kundenzustand): Promise<void> {
   const { tenant, deps } = auftrag;
   if (!zustand.aboKennung) return;
@@ -322,7 +326,7 @@ async function vertragVormerken(auftrag: AbgleichAbhaengigkeiten, zustand: Kunde
     sprache: zustand.sprache,
     planSlug: zustand.planSlug,
     vertragsschlussAt: vertragsdatum(zustand.abgeschlossenAm, jetzt),
-    daten: preisUndMinuten(auftrag, zustand),
+    daten: vertragsdaten(auftrag, zustand),
     freigeben: zustand.ergebnis === KUNDENZUSTAND.AKTIV,
     jetzt,
   });
@@ -335,7 +339,7 @@ async function vertragFreigeben(auftrag: AbgleichAbhaengigkeiten, zustand: Kunde
     tenantId: auftrag.tenant,
     aboKennung: zustand.aboKennung,
     planSlug: zustand.planSlug,
-    daten: preisUndMinuten(auftrag, zustand),
+    daten: vertragsdaten(auftrag, zustand),
     jetzt: jetztDatum(),
   });
 }
