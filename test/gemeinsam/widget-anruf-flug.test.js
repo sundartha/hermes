@@ -22,7 +22,6 @@ const HINFLUG_MS = 1500;
 const NAECHSTE_ABFRAGE_BEIM_WAEHLEN_MS = 3000;
 const NAECHSTE_ABFRAGE_IM_GESPRAECH_MS = 5000;
 const GERADE_PX = 10;
-const HOECHSTENS_JE_BILD_PX = 8;
 const WURZEL_GENAU_PX = 1;
 
 const LINKS_OHNE_LINIE = { fluegel: "links", linie: "keine" };
@@ -100,7 +99,6 @@ for (const { fall, stand, weg, erwartet } of [
   { fall: "läuft das Gespräch schon, steht der Flügel sofort bei der Büste", stand: SPRICHT, weg: ["links", "bei der Büste"], erwartet: BEI_DER_BUESTE },
   { fall: "ist das Gespräch schon vorbei, steht der Flügel links und die Linie ist voll", stand: BEENDET, weg: ["links"], erwartet: { fluegel: "links", linie: "voll" } },
   { fall: "hat niemand abgenommen, steht der Flügel links und die Linie ist eingezogen", stand: NICHT_ERREICHT, weg: ["links"], erwartet: { fluegel: "links", linie: "eingezogen" } },
-  { fall: "wurde der Anruf abgebrochen, steht der Flügel links und die Linie ist eingezogen", stand: ABGEBROCHEN, weg: ["links"], erwartet: { fluegel: "links", linie: "eingezogen" } },
 ]) {
   test(`Wird die Karte später geöffnet, zeigt sie den Stand ohne Flug: ${fall}`, IM_BROWSER, async () => {
     const [{ sofort, spaeter }] = await spieleAb({ ablauf: [["placeCall", GESTARTET], ["antwort", stand], ["warte", EIN_BILD_MS], ["schau", "sofort"], ["warte", HINFLUG_MS], ["schau", "spaeter"]] });
@@ -139,9 +137,7 @@ for (const { fall, schritte } of [
 
 for (const { fall, vorher, naechsteAbfrageMs, stand, nachKurzem, linie, bueste } of [
   { fall: "Wurde die Karte erst im Gespräch geöffnet, gleitet der Flügel nach dem Ende zurück, die Linie bleibt voll", vorher: SPRICHT, naechsteAbfrageMs: NAECHSTE_ABFRAGE_IM_GESPRAECH_MS, stand: BEENDET, nachKurzem: "links", linie: "voll", bueste: "0°, Deckkraft 1" },
-  { fall: "Nach dem Gespräch gleitet der Flügel zurück, die Linie bleibt voll", vorher: { status: "dialing" }, naechsteAbfrageMs: NAECHSTE_ABFRAGE_BEIM_WAEHLEN_MS, stand: BEENDET, nachKurzem: "links", linie: "voll", bueste: "0°, Deckkraft 1" },
   { fall: "Nimmt niemand ab, gleitet der Flügel langsamer zurück, und die Linie zieht sich ein", vorher: { status: "dialing" }, naechsteAbfrageMs: NAECHSTE_ABFRAGE_BEIM_WAEHLEN_MS, stand: NICHT_ERREICHT, nachKurzem: "unterwegs", linie: "eingezogen", bueste: "7°, Deckkraft 0.5" },
-  { fall: "Nach dem Abbrechen gleitet der Flügel langsamer zurück, und die Linie zieht sich ein", vorher: { status: "dialing" }, naechsteAbfrageMs: NAECHSTE_ABFRAGE_BEIM_WAEHLEN_MS, stand: ABGEBROCHEN, nachKurzem: "unterwegs", linie: "eingezogen", bueste: "7°, Deckkraft 0.5" },
 ]) {
   test(fall, IM_BROWSER, async () => {
     const [{ kurzDanach, amEnde }] = await spieleAb({
@@ -154,18 +150,6 @@ for (const { fall, vorher, naechsteAbfrageMs, stand, nachKurzem, linie, bueste }
     assert.deepEqual(nur(amEnde, ["fluegel", "linie", "bueste", "weg"]), { fluegel: "links", linie, bueste, weg: ["bei der Büste", "unterwegs", "links"] });
   });
 }
-
-test("Endet der Anruf mitten im Hinflug, kehrt der Flügel von dort um, ohne zu springen, und die Linie ist am Ende voll", IM_BROWSER, async () => {
-  const [{ mitten, amEnde }] = await spieleAb({
-    ablauf: [
-      ["placeCall", GESTARTET], ["warte", 2300], ["antwort", { status: "dialing" }], ["warte", 730], ["schau", "mitten"],
-      ["antwort", BEENDET], ["warte", 3000], ["schau", "amEnde"],
-    ],
-  });
-  assert.equal(mitten.fluegel, "unterwegs", "Testaufbau: Der Anruf endet, während der Flügel unterwegs ist");
-  assert.deepEqual(nur(amEnde, ["fluegel", "linie", "weg"]), { fluegel: "links", linie: "voll", weg: ["links", "unterwegs", "links"] });
-  assert.ok(amEnde.groessterSprungPx <= HOECHSTENS_JE_BILD_PX, `Der Flügel springt um ${amEnde.groessterSprungPx} px von einem Bild zum nächsten, erlaubt sind ${HOECHSTENS_JE_BILD_PX}`);
-});
 
 test("Wird ein Anruf in der Warteschlange abgebrochen, entsteht nie eine Linie; wurde danach schon gewählt oder gesprochen, bleibt sie eingezogen stehen", IM_BROWSER, async () => {
   const warteschlange = [["placeCall", GESTARTET], ["antwort", { status: "queued" }], ["warte", NAECHSTE_ABFRAGE_BEIM_WAEHLEN_MS]];

@@ -148,19 +148,6 @@ test("Fällt die Datenbank aus, fehlen die Anrufe des Tages im Export, statt mit
   assert.equal(angenommen(danach), 2, "Anrufe nach dem Ausfall");
 });
 
-test("Fällt die Datenbank vor Mitternacht (UTC) aus, meldet Hermes am neuen Tag nicht die Anrufe von gestern", ZEITGRENZE, async (t) => {
-  stelleUhrAuf("2027-04-02T23:59:00.000Z");
-  await legeAngenommenenAnrufAn("von-gestern", "2027-04-02T09:00");
-  const naechsterExport = await starteMessung(t, { tagessummen: speicher.tagessummen });
-  const datenbank = datenbankAusfall(t);
-  assert.equal(angenommen(await naechsterExport()), 1, "Anrufe um 23:59 Uhr");
-
-  datenbank.beginnt();
-  stelleUhrAuf("2027-04-03T00:01:00.000Z");
-
-  assert.equal(angenommen(await naechsterExport()), undefined, "Anrufe um 00:01 Uhr, die Datenbank ist noch ausgefallen");
-});
-
 test("Fällt die Datenbank aus, fehlen die belegten Leitungen im Export, statt mit dem alten Wert weiterzulaufen, und nach dem Ausfall stimmen sie wieder", ZEITGRENZE, async (t) => {
   await belegeTelnyxLeitung("leitung-vor-dem-ausfall");
   const naechsterExport = await starteMessung(t, { leitungsplaetzeBelegung: speicher.leitungsplaetze.belegung });

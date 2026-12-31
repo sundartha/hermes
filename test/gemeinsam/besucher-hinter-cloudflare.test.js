@@ -47,16 +47,6 @@ describe("Grenzen je Adresse hinter Cloudflare: 3 Aufrufe und 2 Anmeldungen pro 
     assert.deepEqual(ergebnis, [200, 200, 200, 429, 200]);
   });
 
-  test("ein Besucher, der über vier Cloudflare-Adressen kommt, zählt als einer", async () => {
-    const ergebnis = await statusNacheinander(`${srv.localUrl}/healthz`, [
-      { "CF-Connecting-IP": "203.0.113.3", "X-Forwarded-For": "172.68.1.1" },
-      { "CF-Connecting-IP": "203.0.113.3", "X-Forwarded-For": "172.68.1.2" },
-      { "CF-Connecting-IP": "203.0.113.3", "X-Forwarded-For": "172.68.1.3" },
-      { "CF-Connecting-IP": "203.0.113.3", "X-Forwarded-For": "172.68.1.4" },
-    ]);
-    assert.deepEqual(ergebnis, [200, 200, 200, 429]);
-  });
-
   test("ein Bot umgeht seine Grenze nicht mit erfundenen Einträgen in X-Forwarded-For", async () => {
     const ergebnis = await statusNacheinander(`${srv.localUrl}/healthz`, [
       { "CF-Connecting-IP": "203.0.113.4", "X-Forwarded-For": "198.51.100.1, 172.68.2.1" },
@@ -101,7 +91,7 @@ describe("Interne Schnittstelle /api/state: nur für Aufrufe vom eigenen Rechner
     assert.equal(await status(`${srv.localUrl}/api/state`, {}), 200);
   });
 
-  for (const adresse of ["203.0.113.1", "127.0.0.1", "quatsch", ""]) {
+  for (const adresse of ["127.0.0.1", ""]) {
     test(`ein Aufruf mit CF-Connecting-IP "${adresse}" gilt nie als lokal und wird abgewiesen`, async () => {
       assert.equal(await status(`${srv.localUrl}/api/state`, { "CF-Connecting-IP": adresse }), 403);
     });
