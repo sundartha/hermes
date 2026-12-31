@@ -3,7 +3,8 @@
 // unverändert aus src/data/legal/ (eine Zeile ist ein Absatz, „- “ ein Listenpunkt, **…** fett). Titel und Beschreibung im <head> kommen aus dem Wörterbuch,
 // weil sie mit der Sprache umschalten.
 // Gastgeber ist die Büste, die im Fuß hinter dem Verweis auf diese Seite sitzt. Breit steht sie links in einer Nische, darunter das
-// Inhaltsverzeichnis, schmal oben im Band. Das kurze Impressum hat statt des Verzeichnisses den Knopf „Schreib uns“.
+// Inhaltsverzeichnis, schmal oben im Band. Ab 560 px und in hohen Fenstern endet der Bogen im Fenster, sein Text scrollt darin.
+// Das kurze Impressum hat statt des Verzeichnisses den Knopf „Schreib uns“.
 import Rahmen from "../../layouts/Rahmen.astro";
 import Text from "../geschichte/Text.astro";
 import BiText from "./BiText.astro";
@@ -44,7 +45,7 @@ const anker = (lang, index) => `${lang}-${index + 1}`;
   <div class={`rt rt-${slug}`}>
     <div class="rt-wand">
       <div class="rt-fest">
-        <span class="rt-nische" aria-hidden="true"><span class="rt-gast"></span></span>
+        <span class="rt-nische" aria-hidden="true"><span class="rt-bogen"><span class="rt-gast"></span></span></span>
         {mitVerzeichnis ? (
           <details class="rt-inhalt">
             <Text tag="summary" schluessel="rechtstext.inhalt" />
@@ -60,26 +61,29 @@ const anker = (lang, index) => `${lang}-${index + 1}`;
       </div>
     </div>
     <div class="rt-blatt">
-      {docs.map((doc) => (
-        <div data-lang-only={doc.lang}>
-          {doc.lang !== BINDING_LEGAL_LANGUAGE && <p class="rt-hinweis">{LEGAL_TRANSLATION_NOTICE}</p>}
-          {doc.sections.map((section, index) => (
-            <section id={anker(doc.lang, index)}>
-              <h2>{section.heading}</h2>
-              <div class="rechtstext">
-                {legalTextBlocks(section.text).map((block) =>
-                  block.type === "list" ? (
-                    <ul>{block.items.map((item) => <li><RechtstextZeile teile={item} /></li>)}</ul>
-                  ) : (
-                    <p><RechtstextZeile teile={block.parts} /></p>
-                  ),
-                )}
-              </div>
-            </section>
-          ))}
-          {doc.note && <p class="rt-stand">{doc.note}</p>}
-        </div>
-      ))}
+      <div class="rt-text">
+        {docs.map((doc) => (
+          <div data-lang-only={doc.lang}>
+            {doc.lang !== BINDING_LEGAL_LANGUAGE && <p class="rt-hinweis">{LEGAL_TRANSLATION_NOTICE}</p>}
+            {doc.sections.map((section, index) => (
+              <section id={anker(doc.lang, index)}>
+                <h2>{section.heading}</h2>
+                <div class="rechtstext">
+                  {legalTextBlocks(section.text).map((block) =>
+                    block.type === "list" ? (
+                      <ul>{block.items.map((item) => <li><RechtstextZeile teile={item} /></li>)}</ul>
+                    ) : (
+                      <p><RechtstextZeile teile={block.parts} /></p>
+                    ),
+                  )}
+                </div>
+              </section>
+            ))}
+            {doc.note && <p class="rt-stand">{doc.note}</p>}
+          </div>
+        ))}
+      </div>
+      <button type="button" class="rt-weiter" hidden><Text tag="span" schluessel="rechtstext.weiter" /></button>
     </div>
   </div>
   <script>

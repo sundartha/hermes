@@ -41,8 +41,8 @@ const LANGUAGES = [
 
 const LEGAL_TEXTS = {
   imprint: {
-    de: { title: /Impressum/, heading: /^Impressum$/, content: /gemeinsam vertretungsberechtigte Geschäftsführer/ },
-    en: { title: /Imprint/, heading: /^Imprint$/, content: /managing directors with joint power/ },
+    de: { title: /Impressum/, heading: /^Impressum$/, content: /Gemeinsam vertretungsberechtigte Geschäftsführer/ },
+    en: { title: /Imprint/, heading: /^Imprint$/, content: /Managing directors with joint power/ },
   },
   privacy: {
     de: { title: /Datenschutz/, heading: /^Datenschutz$/, content: /Wir zeichnen keine Gespräche als Ton auf/ },
@@ -181,10 +181,13 @@ function sticksOut(inner, frame, [start, end]) {
 
 function isCutOff(element, box) {
   if (sticksOut(box, { left: 0, right: innerWidth }, ["left", "right"])) return true;
-  return withAncestors(element).filter((parent) => !parent.matches("html, body")).some((parent) => {
+  const parents = withAncestors(element).filter((parent) => !parent.matches("html, body"));
+  const scrollsAt = parents.findIndex((parent) => ["auto", "scroll"].includes(getComputedStyle(parent).overflowY) && parent.scrollHeight > parent.clientHeight);
+  const reachedByScrolling = (index) => scrollsAt >= 0 && index >= scrollsAt;
+  return parents.some((parent, index) => {
     const { overflowX, overflowY } = getComputedStyle(parent);
     const frame = parent.getBoundingClientRect();
-    return (overflowX !== "visible" && sticksOut(box, frame, ["left", "right"])) || (overflowY !== "visible" && sticksOut(box, frame, ["top", "bottom"]));
+    return (overflowX !== "visible" && sticksOut(box, frame, ["left", "right"])) || (overflowY !== "visible" && !reachedByScrolling(index) && sticksOut(box, frame, ["top", "bottom"]));
   });
 }
 
@@ -233,7 +236,7 @@ function whatIsShown() {
 }
 
 function legalWording() {
-  return ["main h1", ".rt-blatt"].flatMap((part) => linesOf(document.querySelector(part)));
+  return ["main h1", ".rt-text"].flatMap((part) => linesOf(document.querySelector(part)));
 }
 
 function linkSizes() {
@@ -470,6 +473,7 @@ function tableOfContentsTests(visit) {
         test(`${path} bei ${size.width} px, Browser spricht „${lang}“: Das Inhaltsverzeichnis führt zum Abschnitt „${headings[lang]}“`, () =>
           visit(path, { ...size, browserLanguage, reducedMotion: true }, async (tab) => {
             const heading = headings[lang];
+            await clickButton(tab, "[data-consent-root]", WORDS[lang].necessaryOnly);
             const entry = `[...document.querySelectorAll("main details a")].find((link) => link.checkVisibility() && link.innerText.trim() === ${JSON.stringify(heading)})`;
             if (size === PHONE) await tab.clickOn("Inhalt", `document.querySelector("main summary")`);
             await tab.clickOn(heading, entry);
@@ -482,6 +486,43 @@ function tableOfContentsTests(visit) {
       }
     }
   }
+}
+
+const LAPTOP = Object.freeze({ width: 1366, height: 650 });
+const FULL_SCREEN = Object.freeze({ width: 1440, height: 900 });
+const HALF_SCREEN = Object.freeze({ width: 803, height: 1000 });
+
+const PAST_THE_EDGE = `(() => {
+  const isPast = (element) => element.checkVisibility() && element.getBoundingClientRect().bottom > innerHeight;
+  const parts = ["main .rt-blatt", "main details[open] a", ...(location.pathname === "/impressum" ? ["main .rt-blatt p", "main .rt-blatt h2"] : [])];
+  return parts.flatMap((part) => [...document.querySelectorAll(part)].filter(isPast).map((element) => element.innerText.slice(0, 40)));
+})()`;
+
+function windowFitTests(visit) {
+  for (const path of Object.keys(LEGAL_PAGES)) {
+    for (const { lang, browserLanguage } of LANGUAGES) {
+      for (const size of [LAPTOP, FULL_SCREEN, HALF_SCREEN]) {
+        test(`${path} bei ${size.width} × ${size.height} px, Browser spricht „${lang}“: Beim Öffnen ist nichts an der Fensterkante angeschnitten`, () =>
+          visit(path, { ...size, browserLanguage }, async (tab) => {
+            await clickButton(tab, "[data-consent-root]", WORDS[lang].necessaryOnly);
+            await tab.until("Bogen und Inhaltsverzeichnis enden im Fenster", `${PAST_THE_EDGE}.length === 0`).catch(() => null);
+            assert.deepEqual(await tab.evaluate(PAST_THE_EDGE), [], `${path}: ragt unten aus dem Fenster`);
+          }));
+      }
+    }
+  }
+
+  test("/agb am Rechner: „Weiterlesen“ führt bis zum letzten Abschnitt und verschwindet dort", () =>
+    visit("/agb", { ...FULL_SCREEN, browserLanguage: "de-DE", reducedMotion: true }, async (tab) => {
+      const button = `document.querySelector("main .rt-weiter")`;
+      await clickButton(tab, "[data-consent-root]", WORDS.de.necessaryOnly);
+      await tab.clickOn("Haftung", `[...document.querySelectorAll("main details a")].find((link) => link.checkVisibility() && link.innerText.trim() === "Haftung")`);
+      await tab.clickOn("Weiterlesen", button);
+      await tab.until("„Weiterlesen“ ist weg, der letzte Absatz steht im Fenster", `(() => {
+        const last = [...document.querySelectorAll("main .rt-blatt p")].filter((line) => line.checkVisibility()).at(-1);
+        return !${button}.checkVisibility({ visibilityProperty: true }) && last.getBoundingClientRect().bottom <= innerHeight;
+      })()`);
+    }));
 }
 
 function cancelPageTests({ look, onShared }, origin) {
@@ -673,6 +714,7 @@ describe("Unterseiten im Browser", { skip: SKIP }, () => {
 
   legalPageTests(onShared);
   tableOfContentsTests(visit);
+  windowFitTests(visit);
   withdrawalPageTests({ visit, onShared });
   cancelPageTests({ look, onShared }, () => server.origin);
   supportPageTests(onShared, () => server.origin);
