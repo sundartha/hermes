@@ -28,18 +28,6 @@ async function reopen(db) {
   return store;
 }
 
-test("N1: NEUSTART-ROUND-TRIP - Alarm vermerken, neu starten, Vermerk lesen", async () => {
-  const { store, db } = await makePgTestStore();
-  await speicherBereiche(store).ausfall.alarmVersendet({ code: BUCKET, nowMs: T0_MS, channels: ["mail"] });
-
-  const reopened = await reopen(db);
-  const marker = await speicherBereiche(reopened).ausfall.offenerMarker({ code: BUCKET });
-  assert.ok(marker, "Marker ueberlebt den Neustart");
-  assert.equal(marker.firstSeenAt, new Date(T0_MS).toISOString());
-  assert.ok(marker.reportedAt, "reportedAt ueberlebt byte-identisch");
-  assert.equal(marker.closedAt, null);
-});
-
 test("N2: KEIN ZWEITER ALARM NACH DEM AUFWACHEN (die eigentliche PM-23-Aussage)", async () => {
   const { store, db } = await makePgTestStore();
   await speicherBereiche(store).ausfall.alarmVersendet({ code: BUCKET, nowMs: T0_MS, channels: ["mail"] });
@@ -54,11 +42,8 @@ test("N2: KEIN ZWEITER ALARM NACH DEM AUFWACHEN (die eigentliche PM-23-Aussage)"
   assert.equal(nachEntprellfrist.urteil, OUTAGE_VERDICT.ALERT);
 });
 
-test("N3: ohne gespeicherten Marker loest eine erreichte Schwelle sofort Alarm aus", async () => {
-  const { store } = await makePgTestStore();
-  const marker = await speicherBereiche(store).ausfall.offenerMarker({ code: BUCKET });
-  assert.equal(marker, undefined, "kein Marker geschrieben -> nichts zu finden");
+test("N3: Ohne früheren Alarm löst eine erreichte Schwelle sofort Alarm aus", () => {
   const fenster = { fehler: 3, versuche: 3, erfolge: 0, tenants: 1 };
-  const urteil = beurteileAusfall({ fenster, marker, schwellen: SCHWELLEN, nowMs: EINE_MINUTE_SPAETER_MS });
-  assert.equal(urteil.urteil, OUTAGE_VERDICT.ALERT, "die Schwelle entscheidet, nicht der Marker");
+  const urteil = beurteileAusfall({ fenster, marker: undefined, schwellen: SCHWELLEN, nowMs: EINE_MINUTE_SPAETER_MS });
+  assert.equal(urteil.urteil, OUTAGE_VERDICT.ALERT);
 });

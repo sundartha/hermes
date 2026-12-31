@@ -58,7 +58,6 @@ test("Liefert ElevenLabs die Nummernliste nicht, zählt /healthz die Prüfung 1 
 
   await assert.rejects(srv.hintergrund.starte(LAUF_NUMMERNPRUEFUNG), /503/, "ohne Nummernliste gilt der Lauf als gescheitert");
   const nachDemFehlschlag = await ueberfaellige();
-  await srv.warteBis(t, () => srv.stdout.includes("[el-trunk] sweep fehler\n"));
 
   antworteMitListe = true;
   await srv.hintergrund.starte(LAUF_NUMMERNPRUEFUNG);

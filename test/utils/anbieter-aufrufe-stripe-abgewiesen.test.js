@@ -1,11 +1,10 @@
 import assert from "node:assert/strict";
-import { EventEmitter } from "node:events";
 import { mock, test } from "node:test";
 
 import { stripeBilling } from "../../src/billing/eingang.ts";
 import { config } from "../../src/config.ts";
-import { anfrageMessung } from "../../src/utils/anfrage-messung.ts";
-import { KEINE_TELEMETRIE, starteTelemetrie } from "../../src/utils/telemetrie.ts";
+import { mitZeitanteilen } from "../../src/utils/anfrage-zeitanteile.ts";
+import { starteTelemetrie } from "../../src/utils/telemetrie.ts";
 import { messungenVon, mitTelemetrie, zaehlerPunkte } from "../gemeinsam/anbieter-messung-export.mjs";
 import { STRIPE_ABO_MESSUNG_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
 import { messuhrAnhalten, messuhrVorstellen } from "../gemeinsam/simulierte-messuhr.js";
@@ -74,17 +73,9 @@ test("Scheitert das Erfassen der Messwerte, öffnet sich die Kasse nach zwei Abw
   assert.deepEqual(geoeffnet, { sessionId: "cs_messung", clientSecret: "cs_messung_secret_erfunden" });
 });
 
-test("Drei Antworten von Stripe zu je 100 ms, zwei davon Abweisungen, zählen in der Zeile [langsam] als 300 ms beim Anbieter und nicht doppelt", ZEITGRENZE, async () => {
+test("Drei Antworten von Stripe zu je 100 ms, zwei davon Abweisungen, zählen bei der Anfrage als 300 ms beim Anbieter und nicht doppelt", ZEITGRENZE, async () => {
   messuhrAnhalten();
-  const zeilen = [];
-  const messung = anfrageMessung(KEINE_TELEMETRIE, { schreibe: (zeile) => zeilen.push(zeile) });
-  const res = Object.assign(new EventEmitter(), { statusCode: 200 });
-  const stripe = zweimalAbgewiesen(() => messuhrVorstellen(100));
-
-  await new Promise((fertig, scheitert) => {
-    messung({ method: "POST", originalUrl: "/kasse" }, res, () => oeffneKasse(stripe).then(fertig, scheitert));
-  });
-  res.emit("close");
-
-  assert.deepEqual(zeilen, ['[langsam] {"route":"/kasse","method":"POST","status":200,"dauerMs":300,"anbieterMs":300}']);
+  const anteile = {};
+  await mitZeitanteilen(anteile, () => oeffneKasse(zweimalAbgewiesen(() => messuhrVorstellen(100))));
+  assert.deepEqual(anteile, { anbieterMs: 300 });
 });

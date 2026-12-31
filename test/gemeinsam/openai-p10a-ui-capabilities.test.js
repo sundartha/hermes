@@ -72,8 +72,8 @@ for (const { client, capabilities } of CLIENTS) {
     assert.equal(await uiErweiterungUeberHttp(uiAus, capabilities), undefined);
   });
 
-  test(`P10a (H3, Fall 2 - HTTP): bei MCP_UI_ENABLED=true bekommt ein Client ${client} die UI-Extension`, { timeout: ZEITGRENZE_MS }, async () => {
-    assert.ok(await uiErweiterungUeberHttp(uiAn, capabilities));
+  test(`P10a (H3, Fall 2 - HTTP): bei MCP_UI_ENABLED=true bekommt ein Client ${client} die UI-Extension mit dem MIME-Typ der Karten`, { timeout: ZEITGRENZE_MS }, async () => {
+    assert.deepEqual(await uiErweiterungUeberHttp(uiAn, capabilities), { mimeTypes: ["text/html;profile=mcp-app"] });
   });
 }
 

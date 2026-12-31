@@ -27,8 +27,10 @@ for (const [pfad, zaehlt] of [
   });
 }
 
-test("Hermes ignoriert in render.yaml genau die Ausnahmeliste", () => {
-  assert.deepEqual([...dienst("Hermes").buildFilter.ignoredPaths].sort(), [...RENDER_AUSGENOMMENE_PFADE].sort());
+test("Render baut Hermes bei jeder Änderung neu, außer sie liegt ganz in der Ausnahmeliste", () => {
+  const { ignoredPaths, ...weitereFilter } = dienst("Hermes").buildFilter;
+  assert.deepEqual([...ignoredPaths].sort(), [...RENDER_AUSGENOMMENE_PFADE].sort());
+  assert.deepEqual(weitereFilter, {}, "ein weiterer Filter wie paths würde Änderungen an src still vom Bau ausnehmen");
 });
 
 for (const [datei, name] of [["render.yaml", "hermes-web"], ["render-staging.yaml", "hermes-web-staging"]]) {

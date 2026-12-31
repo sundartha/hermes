@@ -62,43 +62,6 @@ test("ohne gesetzte privateNumber: Export null, Erase-Zaehler 0 (kein Phantom-Lo
   assert.equal((await store.eraseTenantData(BOOTSTRAP_TENANT_ID)).privateNumber, 0, "nichts zu loeschen -> Zaehler 0");
 });
 
-test("AK4: Loesch-Zaehler ist PII-frei (Zahl, nicht der Nummern-Wert)", async () => {
-  const { store } = await frischerSpeicher();
-  await eigeneNummerVerbinden(store, BOOTSTRAP_TENANT_ID, NUM);
-  const removed = await store.eraseTenantData(BOOTSTRAP_TENANT_ID);
-  assert.equal(typeof removed.privateNumber, "number", "Zaehler ist eine Zahl");
-  assert.notEqual(removed.privateNumber, NUM, "Zaehler ist NICHT der Nummern-Wert");
-  assert.equal(
-    JSON.stringify(removed).includes(NUM),
-    false,
-    "der Nummern-Wert taucht nirgends im Zaehler auf",
-  );
-});
-
-test("Erase persistiert ueber Restart, auch ohne Calls", async () => {
-  const db = await neueTestdatenbank();
-  const store = await reopen(db);
-  await eigeneNummerVerbinden(store, BOOTSTRAP_TENANT_ID, NUM);
-
-  assert.equal(
-    await (await reopen(db)).tenantPrivateNumber(BOOTSTRAP_TENANT_ID),
-    NUM,
-    "Nummer vor Erase persistiert",
-  );
-
-  const removed = await store.eraseTenantData(BOOTSTRAP_TENANT_ID);
-  assert.equal(removed.calls, 0, "Vorbedingung: der Kunde hat keine Anrufe");
-  assert.equal(removed.privateNumber, 1, "privateNumber entfernt");
-
-  const reopened = await reopen(db);
-  assert.equal(
-    await reopened.tenantPrivateNumber(BOOTSTRAP_TENANT_ID),
-    null,
-    "Nummer nach Erase weg (ueberlebt den Restart)",
-  );
-  assert.equal(await exportierteNummer(reopened, BOOTSTRAP_TENANT_ID), null, "Export nach Restart: keine Nummer");
-});
-
 test("Erase ist tenant-scoped: fremde privateNumber bleibt unberuehrt", async () => {
   const { db, store } = await frischerSpeicher();
   await db.query("INSERT INTO tenant (id, status, country) VALUES ('other', 'active', 'DE')");

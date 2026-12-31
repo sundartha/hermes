@@ -3,6 +3,8 @@ const STRIPE_JS = "https://js.stripe.com/dahlia/stripe.js";
 const SCHRIFT = "/assets/fonts/V8mDoQDjQSkFtoMM3T6r8E7mPbF4C_k3HqU.woff2";
 const SCHRIFTSTAERKEN = ["400", "500", "600"];
 
+export const NAME_AUF_DER_KARTE = { card: { billingDetails: { name: "always" } } };
+
 let geladen = null;
 
 export function stripeAussehen() {

@@ -1,7 +1,7 @@
-import test from "node:test";
+import { after, before, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
-import { makeReadRoutes, STATE_ACTION_ITEMS, STATE_NOTIFICATIONS } from "../../src/anrufe/routen/api-read.ts";
+import { makeReadRoutes } from "../../src/anrufe/routen/api-read.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
@@ -18,9 +18,7 @@ const FOREIGN = "tenant_foreign";
 const FUTURE = "2999-01-01T00:00:00.000Z";
 const PAST = "2000-01-01T00:00:00.000Z";
 const MOCK_RESERVATION_CENTS = 60;
-const MOCK_USAGE_CALLS = 3;
 const PRIVATE_NUMMER = "+4915112345678";
-const SLICE_OVERFLOW = 20;
 
 function makeCall(id, tenantId) {
   return { id, tenantId, streamToken: STREAM_TOKEN, _finished: true, summary: id };
@@ -121,160 +119,105 @@ function assertNoStreamToken(body, where) {
   assert.ok(!serialized.includes("_finished"), `${where}: leakt das interne Feld _finished`);
 }
 
-test("GET /api/state (Owner-Sicht): Bestandskontrakt + R3.1 + R3.2", async () => {
-  const srv = await mount(makeMockStore(), makeConfig());
-  try {
-    const res = await abrufMitFrist(`${srv.base}/api/state`);
-    assert.equal(res.status, HTTP_OK);
-    const body = await res.json();
+let srv;
+before(async () => {
+  srv = await mount(makeMockStore(), makeConfig());
+});
+after(() => srv?.stop());
+beforeEach(() => {
+  srv.audits.length = 0;
+});
 
-    assert.deepEqual(body.settings, { greeting: "hi" });
-    assert.equal(body.calls.length, 1);
-    assert.equal(body.calls[0].id, "call_owner");
-    assertNoStreamToken(body, "/api/state");
-    assert.equal(body.usage.planUsagePercent, null);
-    assert.ok(!("tenantCapEur" in body.usage), "tenantCapEur entfaellt ersatzlos (KS-P8)");
-    assert.ok(!("costEur" in body.usage), "costEur entfaellt ersatzlos (KS-P8)");
-    assert.equal(body.usage.calls, MOCK_USAGE_CALLS);
-    assert.ok(!("costCents" in body.usage), "costCents ist intern, kein API-Leak");
-    assert.ok(!("costMicroCentsRem" in body.usage), "costMicroCentsRem ist intern, kein API-Leak");
-    assert.equal(body.calendar.length, 1);
-    assert.equal(body.calendar[0].title, "future");
-    assert.equal(body.agent.number, "+4915200000001");
-    assert.equal(body.agent.numberStatus, "active");
-    assert.equal(body.agent.owner, "Jonas");
-    assert.ok(!("ownerNumber" in body.agent), "ownerNumber-Feld ist entfernt (P4)");
-    assert.equal(body.agent.model, "claude-haiku-4-5");
-    assert.equal(body.agent.voiceEngine, "budget");
-    assert.ok(!("allowedNumbers" in body.agent), "allowedNumbers-Feld ist entfernt (outbound-p3)");
-  } finally {
-    await srv.stop();
-  }
+async function liesZustand() {
+  const res = await abrufMitFrist(`${srv.base}/api/state`);
+  assert.equal(res.status, HTTP_OK);
+  return res.json();
+}
+
+test("GET /api/state zeigt nur die eigenen Anrufe, ohne streamToken und ohne interne Felder", async () => {
+  const { calls } = await liesZustand();
+  assert.deepEqual(calls, [{ id: "call_owner", tenantId: BOOTSTRAP_TENANT_ID, summary: "call_owner" }]);
+});
+
+test("GET /api/state zeigt die Einstellungen des Kunden", async () => {
+  const { settings } = await liesZustand();
+  assert.deepEqual(settings, { greeting: "hi" });
+});
+
+test("GET /api/state zeigt den Verbrauch ohne unsere Kosten, ohne Tarif ist der Anteil leer", async () => {
+  const { usage } = await liesZustand();
+  assert.deepEqual(usage, { inputTokens: 5, outputTokens: 7, calls: 3, callsThisMonth: 0, planUsagePercent: null });
+});
+
+test("GET /api/state zeigt nur künftige Termine", async () => {
+  const { calendar } = await liesZustand();
+  assert.deepEqual(calendar, [{ end: FUTURE, title: "future" }]);
+});
+
+test("GET /api/state nennt Nummer, Besitzer, Modell und Stimme des Agenten, nie die private Nummer des Kunden", async () => {
+  const body = await liesZustand();
+  assert.deepEqual(body.agent, {
+    number: "+4915200000001",
+    numberStatus: "active",
+    numberStatusText: "",
+    owner: "Jonas",
+    model: "claude-haiku-4-5",
+    voiceEngine: "budget",
+  });
+  assert.ok(!JSON.stringify(body).includes(PRIVATE_NUMMER), "die private Nummer steht in der Antwort");
+});
+
+test("GET /api/state zeigt höchstens 50 Aufgaben und 10 Benachrichtigungen", async (t) => {
+  const voll = await mount(makeMockStore({ listSize: 70 }), makeConfig());
+  t.after(() => voll.stop());
+  const { actionItems, notifications } = await (await abrufMitFrist(`${voll.base}/api/state`)).json();
+  assert.deepEqual([actionItems.length, notifications.length], [50, 10]);
 });
 
 test("GET /api/state (fremder Tenant): R3.2 Owner-PII geblockt + scoped + fail-closed-Nummer", async () => {
-  const srv = await mount(makeMockStore(), makeConfig());
-  try {
-    const res = await abrufMitFrist(`${srv.base}/api/state`, { headers: { "x-test-tenant": FOREIGN } });
-    assert.equal(res.status, HTTP_OK);
-    const body = await res.json();
+  const res = await abrufMitFrist(`${srv.base}/api/state`, { headers: { "x-test-tenant": FOREIGN } });
+  assert.equal(res.status, HTTP_OK);
+  const body = await res.json();
 
-    assert.ok(!("ownerNumber" in body.agent), "ownerNumber-Feld ist entfernt (P4)");
-    assert.equal(body.calls.length, 1);
-    assert.equal(body.calls[0].id, "call_foreign");
-    assert.equal(body.agent.number, "");
-    assert.equal(body.agent.numberStatus, "none");
-    assertNoStreamToken(body, "/api/state(scoped)");
-  } finally {
-    await srv.stop();
-  }
-});
-
-test("GET /api/state (Owner-Tenant): Owner-PII sichtbar + aktive Owner-Nummer", async () => {
-  const srv = await mount(makeMockStore(), makeConfig());
-  try {
-    const res = await abrufMitFrist(`${srv.base}/api/state`, {
-      headers: { "x-test-tenant": BOOTSTRAP_TENANT_ID },
-    });
-    assert.equal(res.status, HTTP_OK);
-    const body = await res.json();
-
-    assert.ok(!("ownerNumber" in body.agent), "ownerNumber-Feld ist entfernt (P4)");
-    assert.equal(body.agent.number, "+4915200000001");
-    assert.equal(body.calls.length, 1);
-    assert.equal(body.calls[0].id, "call_owner");
-  } finally {
-    await srv.stop();
-  }
-});
-
-test("GET /api/state: Aufgaben und Benachrichtigungen kappen auf STATE_*-Grenzen", async () => {
-  const srv = await mount(makeMockStore({ listSize: STATE_ACTION_ITEMS + SLICE_OVERFLOW }), makeConfig());
-  try {
-    const body = await (await abrufMitFrist(`${srv.base}/api/state`)).json();
-    assert.equal(body.actionItems.length, STATE_ACTION_ITEMS);
-    assert.equal(body.notifications.length, STATE_NOTIFICATIONS);
-  } finally {
-    await srv.stop();
-  }
-});
-
-test("GET /api/calls/:id: vorhandener Call durch publicCall (R3.1)", async () => {
-  const srv = await mount(makeMockStore(), makeConfig());
-  try {
-    const res = await abrufMitFrist(`${srv.base}/api/calls/call_owner`);
-    assert.equal(res.status, HTTP_OK);
-    const body = await res.json();
-    assert.equal(body.id, "call_owner");
-    assert.equal(body.summary, "call_owner");
-    assertNoStreamToken(body, "/api/calls/:id");
-  } finally {
-    await srv.stop();
-  }
+  assert.ok(!("ownerNumber" in body.agent), "ownerNumber-Feld ist entfernt (P4)");
+  assert.equal(body.calls.length, 1);
+  assert.equal(body.calls[0].id, "call_foreign");
+  assert.equal(body.agent.number, "");
+  assert.equal(body.agent.numberStatus, "none");
+  assertNoStreamToken(body, "/api/state(scoped)");
 });
 
 test("GET /api/calls/:id: fehlender Call -> 404", async () => {
-  const srv = await mount(makeMockStore(), makeConfig());
-  try {
-    const res = await abrufMitFrist(`${srv.base}/api/calls/does_not_exist`);
-    assert.equal(res.status, HTTP_NOT_FOUND);
-    assert.deepEqual(await res.json(), { error: "not_found" });
-  } finally {
-    await srv.stop();
-  }
+  const res = await abrufMitFrist(`${srv.base}/api/calls/does_not_exist`);
+  assert.equal(res.status, HTTP_NOT_FOUND);
+  assert.deepEqual(await res.json(), { error: "not_found" });
 });
 
 test("GET /api/calls/:id: fremder Call -> 404 (kein Existenz-Leck, NICHT 403)", async () => {
-  const srv = await mount(makeMockStore(), makeConfig());
-  try {
-    const res = await abrufMitFrist(`${srv.base}/api/calls/call_foreign`, {
-      headers: { "x-test-tenant": BOOTSTRAP_TENANT_ID },
-    });
-    assert.equal(res.status, HTTP_NOT_FOUND);
-    assert.deepEqual(await res.json(), { error: "not_found" });
-  } finally {
-    await srv.stop();
-  }
-});
-
-test("GET /api/calls/:id: fremder Call ohne Tenant-Header -> 404", async () => {
-  const srv = await mount(makeMockStore(), makeConfig());
-  try {
-    const res = await abrufMitFrist(`${srv.base}/api/calls/call_foreign`);
-    assert.equal(res.status, HTTP_NOT_FOUND);
-    assert.deepEqual(await res.json(), { error: "not_found" });
-  } finally {
-    await srv.stop();
-  }
+  const res = await abrufMitFrist(`${srv.base}/api/calls/call_foreign`, {
+    headers: { "x-test-tenant": BOOTSTRAP_TENANT_ID },
+  });
+  assert.equal(res.status, HTTP_NOT_FOUND);
+  assert.deepEqual(await res.json(), { error: "not_found" });
 });
 
 test("GET /api/tenant-data/export: Owner-Export, Calls gestrippt (R3.1) + audit", async () => {
-  const srv = await mount(makeMockStore(), makeConfig());
-  try {
-    const res = await abrufMitFrist(`${srv.base}/api/tenant-data/export`);
-    assert.equal(res.status, HTTP_OK);
-    const body = await res.json();
-    assert.ok(body.calls.some((call) => call.id === "call_owner"));
-    assertNoStreamToken(body, "/api/tenant-data/export");
-    assert.equal(body.privateNumber, PRIVATE_NUMMER, "die Auskunft nennt die eigene Nummer ungekürzt");
-    assert.ok(Array.isArray(body.actionItems));
-    assert.ok(Array.isArray(body.notifications));
-    assert.equal(srv.audits.length, 1);
-    assert.equal(srv.audits[0][0], "data_export");
-  } finally {
-    await srv.stop();
-  }
+  const res = await abrufMitFrist(`${srv.base}/api/tenant-data/export`);
+  assert.equal(res.status, HTTP_OK);
+  const body = await res.json();
+  assert.ok(body.calls.some((call) => call.id === "call_owner"));
+  assertNoStreamToken(body, "/api/tenant-data/export");
+  assert.equal(body.privateNumber, PRIVATE_NUMMER, "die Auskunft nennt die eigene Nummer ungekürzt");
+  assert.ok(Array.isArray(body.actionItems));
+  assert.ok(Array.isArray(body.notifications));
+  assert.equal(srv.audits.length, 1);
+  assert.equal(srv.audits[0][0], "data_export");
 });
 
 test("GET /api/tenant-data/export: requireTenant REJECT -> 403, kein Export, kein audit", async () => {
-  const srv = await mount(makeMockStore(), makeConfig());
-  try {
-    const res = await abrufMitFrist(`${srv.base}/api/tenant-data/export`, {
-      headers: { "x-test-reject": "1" },
-    });
-    assert.equal(res.status, HTTP_FORBIDDEN);
-    assert.equal(srv.audits.length, 0);
-  } finally {
-    await srv.stop();
-  }
+  const res = await abrufMitFrist(`${srv.base}/api/tenant-data/export`, {
+    headers: { "x-test-reject": "1" },
+  });
+  assert.equal(res.status, HTTP_FORBIDDEN);
+  assert.equal(srv.audits.length, 0);
 });

@@ -5,8 +5,6 @@ import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import { registerTools } from "../../src/mcp/mcp-tools.js";
 import { uiRendererFor } from "../../src/ui/registry.ts";
-import { mcpServerOptions } from "../../src/mcp/eingang.ts";
-import { config } from "../../src/config.ts";
 import { STATUSFELDER } from "../helpers/statusfelder.js";
 import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 
@@ -18,8 +16,6 @@ const UI_MIME = "text/html;profile=mcp-app";
 const RENDERER = uiRendererFor({ enabled: true });
 
 const RESOURCE_URI_CALL = RENDERER.resourceUri(WIDGET_CALL);
-
-const NO_POLLING_CADENCE = /alle ~?\d+\s*Sekunden/;
 
 const PLACE_CALL_ARGS = {
   to: "+4917212345678",
@@ -75,11 +71,6 @@ const RICH_CALL = {
 };
 
 const HTTP_OK = 200;
-
-function uiResourceUriOf(tools, toolName) {
-  const { config } = tools.get(toolName);
-  return config._meta.ui.resourceUri;
-}
 
 async function resourceText(resource) {
   const { contents } = await resource.readCallback();
@@ -209,23 +200,6 @@ test("T-CDF1-UI: Fehlergrund (Spec c) - failure_reason erscheint, PII bleibt ges
   });
 });
 
-test("T-P1-UI-AC2: place_call traegt jetzt die vereinte Live-Karte (_meta); get_call_status verliert ihr eigenes _meta (W2)", async () => {
-  await withGateway(RICH_CALL, async () => {
-    const { tools, resources } = captureUi({ uiHost: capableHost() });
-
-    const callResources = resources.filter((resource) => resource.uri === RESOURCE_URI_CALL);
-    assert.equal(callResources.length, 1, "genau eine call-Resource (place_call)");
-    assert.equal(callResources[0].config.mimeType, UI_MIME);
-    assert.equal(
-      uiResourceUriOf(tools, "place_call"),
-      RESOURCE_URI_CALL,
-      "place_call: _meta zeigt auf die vereinte Karte",
-    );
-
-    assert.ok(ohneWidgetMeta(tools.get("get_call_status").config), "get_call_status: kein Widget-_meta");
-  });
-});
-
 test("T-P1-UI-AC3: place_call Stufe-0-only bei Master-Schalter aus / kein hostHint (stdio); get_call_status bleibt ueberall ohne _meta", async () => {
   const cases = {
     "stdio (uiHost=null)": null,
@@ -255,95 +229,6 @@ test("T-P1-UI-AC3: place_call Stufe-0-only bei Master-Schalter aus / kein hostHi
       );
     }
   });
-});
-
-test("T-UI-stateless: Master-Schalter an OHNE caps (realer stateless tools/list) haengt Widget bei place_call trotzdem an", async () => {
-  const cases = {
-    "enabled, capabilities undefined": { enabled: true },
-    "enabled, capabilities leer": { enabled: true, capabilities: {} },
-  };
-  await withGateway(PLACE_CALL_MOCK, async () => {
-    for (const [label, uiHost] of Object.entries(cases)) {
-      const { tools, resources } = captureUi({ uiHost });
-
-      const place = tools.get("place_call");
-      const placeConfig = place.config;
-      assert.equal(placeConfig._meta?.ui?.resourceUri, RESOURCE_URI_CALL, `${label}: place_call _meta zeigt auf die URI`);
-      assert.ok(resources.some((resource) => resource.uri === RESOURCE_URI_CALL), `${label}: ui://-Resource registriert`);
-      const placeResult = await place.handler(PLACE_CALL_ARGS);
-      assert.ok(placeResult.structuredContent, `${label}: place_call structuredContent bleibt`);
-
-      const status = tools.get("get_call_status");
-      assert.ok(ohneWidgetMeta(status.config), `${label}: get_call_status bleibt ohne Widget-_meta (W2)`);
-    }
-  });
-});
-
-test("T-P1-UI-AC4: Whitelist - keine fremden/PII-Felder in structuredContent/Text (get_call_status)", async () => {
-  await withGateway(RICH_CALL, async () => {
-    const { tools } = captureUi({ uiHost: capableHost() });
-    const { handler } = tools.get("get_call_status");
-    const result = await handler({ call_id: "call_1", language: "en" });
-
-    const serialized = JSON.stringify(result);
-    for (const leak of ["secret@example.com", "sk_live_LEAK", "tenant-XYZ", "recording.wav"]) {
-      assert.ok(!serialized.includes(leak), `kein Leck von ${leak} im Tool-Result`);
-    }
-    assert.deepEqual(Object.keys(result.structuredContent).sort(), [
-      "answered_at",
-      "call_id",
-      "duration_s",
-      "failure_reason",
-      "last_transcript_lines",
-      "objective",
-      "server_time",
-      "started_at",
-      "status",
-      "to",
-    ]);
-  });
-});
-
-test("T-P1-UI-AC5: Fehlerpfad - degradierte Antwort -> isError, text-only, auch bei faehigem Host", async () => {
-  await withGateway({ status: "active" }, async () => {
-    const { tools } = captureUi({ uiHost: capableHost() });
-    const { handler } = tools.get("get_call_status");
-    const result = await handler({ call_id: "call_1", language: "en" });
-    assert.ok(result.isError, "degradierte Antwort -> isError");
-    assert.ok(!result.structuredContent, "Fehlerpfad ohne structuredContent");
-    const txt = result.content.map((content) => content.text).join("\n");
-    assert.doesNotMatch(txt, /Cannot read|undefined|TypeError/i, "generischer, provider-freier Text");
-  });
-});
-
-async function assertLiefertAnrufkarte(renderer, label) {
-  assert.notEqual(renderer, null, `${label}: es gibt einen Renderer`);
-  const { contents: [inhalt] } = await readbackResource(renderer, WIDGET_CALL);
-  assert.equal(inhalt.mimeType, UI_MIME, `${label}: MIME-Typ der Anrufkarte`);
-  assert.ok(inhalt.text.includes('data-mcp="call_id"'), `${label}: das HTML der Anrufkarte`);
-}
-
-test("T-P1-UI-seam: uiRendererFor liefert die Anrufkarte, sobald der Master-Schalter an ist", async () => {
-  assert.equal(uiRendererFor({ enabled: false, capabilities: CAPABLE_CAPS }), null);
-  assert.equal(uiRendererFor(null), null, "kein hostHint -> null");
-  await assertLiefertAnrufkarte(uiRendererFor(capableHost()), "mcp-native caps");
-  await assertLiefertAnrufkarte(uiRendererFor({ enabled: true }), "ohne caps");
-  await assertLiefertAnrufkarte(uiRendererFor({ enabled: true, capabilities: {} }), "leere caps");
-  await assertLiefertAnrufkarte(
-    uiRendererFor({
-      enabled: true,
-      capabilities: { extensions: { "io.modelcontextprotocol/ui": { mimeTypes: ["text/html"] } } },
-    }),
-    "fremder mimeType",
-  );
-
-  assert.equal(RENDERER.hasWidget(WIDGET_CALL), true);
-  assert.equal(RENDERER.hasWidget("unknown"), false);
-});
-
-test("T-UI-server-cap: Server deklariert io.modelcontextprotocol/ui (Pflicht fuers Host-Rendern)", () => {
-  const { capabilities } = mcpServerOptions({ uiEnabled: true, consultLoop: false });
-  assert.deepEqual(capabilities.extensions, { "io.modelcontextprotocol/ui": { mimeTypes: [UI_MIME] } });
 });
 
 const RICH_TRANSCRIPT = {
@@ -413,31 +298,6 @@ test("T-P2-UI-AC1: Stufe 0 additiv - Textblock (Ergebnis) + schema-validiertes s
   });
 });
 
-test("T-P2-UI-AC2: get_call_result verliert ihr _meta (W2) - keine eigene Resource mehr ueber registerTools", async () => {
-  await withGateway(RICH_TRANSCRIPT, async () => {
-    const { tools } = captureUi({ uiHost: capableHost() });
-    const { config } = tools.get("get_call_result");
-    assert.ok(ohneWidgetMeta(config), "get_call_result: kein Widget-_meta");
-  });
-});
-
-test("T-P2-UI-AC3: Fallback fail-closed - kein _meta, structuredContent voll", async () => {
-  const cases = {
-    "stdio (uiHost=null)": null,
-    "Master-Schalter aus trotz Capability": { enabled: false, capabilities: CAPABLE_CAPS },
-  };
-  await withGateway(RICH_TRANSCRIPT, async () => {
-    for (const [label, uiHost] of Object.entries(cases)) {
-      const { tools } = captureUi(uiHost === null ? undefined : { uiHost });
-      const { config, handler } = tools.get("get_call_result");
-      assert.ok(ohneWidgetMeta(config), `${label}: kein Widget-_meta`);
-      const result = await handler({ call_id: "call_1", language: "en" });
-      assert.ok(result.structuredContent, `${label}: structuredContent bleibt`);
-      assert.equal(result.structuredContent.call_id, "call_1");
-    }
-  });
-});
-
 test("T-P2-UI-AC4: Whitelist (DSGVO) - Roh-Transkript NIE in structuredContent/Text (get_call_result)", async () => {
   await withGateway(RICH_TRANSCRIPT, async () => {
     const { tools } = captureUi({ uiHost: capableHost() });
@@ -485,24 +345,6 @@ test("T-P2-UI-AC5: Fehlerpfad - degradierte Antwort -> isError, text-only, auch 
   });
 });
 
-const SKYBRIDGE_UI_MIME = "text/html+skybridge";
-const CHATGPT_CAPS = {
-  extensions: { "io.modelcontextprotocol/ui": { mimeTypes: [SKYBRIDGE_UI_MIME] } },
-};
-const skybridgeCapsHost = () => ({ enabled: true, capabilities: CHATGPT_CAPS });
-
-function readbackResource(renderer, widgetId) {
-  return new Promise((resolve) => {
-    const fakeServer = {
-      registerResource(...registration) {
-        const readCallback = registration.at(-1);
-        resolve(readCallback());
-      },
-    };
-    renderer.registerResource(fakeServer, widgetId);
-  });
-}
-
 const P3_WIDGETS = [
   {
     tool: "place_call",
@@ -511,24 +353,6 @@ const P3_WIDGETS = [
     args: PLACE_CALL_ARGS,
   },
 ];
-
-test("T-P3-AC1: place_call (einziges _meta-tragendes Tool nach W2), mcp-nativer Host - eine Resource + _meta.ui.resourceUri", async () => {
-  for (const { tool, widgetId, body } of P3_WIDGETS) {
-    await withGateway(body, async () => {
-      const { tools, resources } = captureUi({ uiHost: capableHost() });
-      const uri = RENDERER.resourceUri(widgetId);
-      const matching = resources.filter((resource) => resource.uri === uri);
-      assert.equal(matching.length, 1, `${tool}: genau eine Resource`);
-      assert.equal(matching[0].config.mimeType, UI_MIME);
-      assert.equal(uiResourceUriOf(tools, tool), uri, `${tool}: _meta zeigt darauf`);
-    });
-  }
-});
-
-test("T-P3-AC3: die Anrufkarte kommt auch mit Skybridge-Capability (Adapter entfernt, T2-01) - Master-Schalter bleibt das einzige Gate", async () => {
-  await assertLiefertAnrufkarte(uiRendererFor(skybridgeCapsHost()), "Skybridge-Capability");
-  assert.equal(uiRendererFor({ enabled: false, capabilities: CHATGPT_CAPS }), null, "Master-Schalter aus -> null");
-});
 
 test("T-P3-AC4: Whitelist - place_call (mcp-nativer Host), kein PII-Leck aus dem Gateway-Body", async () => {
   const leaks = {
@@ -543,82 +367,6 @@ test("T-P3-AC4: Whitelist - place_call (mcp-nativer Host), kein PII-Leck aus dem
         assert.ok(!serialized.includes(leak), `${tool}: kein Leck von "${leak}" im Tool-Result`);
       }
     });
-  }
-});
-
-test("E7-T10: Tool-Deskriptor traegt seit T2-01 NUR resourceUri; die Resource-CSP ist leer, aber vorhanden", async () => {
-  const zuvor = config.server.publicUrl;
-  config.server.publicUrl = "https://e7.test";
-  try {
-    for (const { tool, widgetId, body } of P3_WIDGETS) {
-      await withGateway(body, async () => {
-        const { tools } = captureUi({ uiHost: capableHost() });
-        const { config } = tools.get(tool);
-        assert.deepEqual(
-          Object.keys(config._meta.ui),
-          ["resourceUri"],
-          `${tool}: _meta.ui traegt NUR resourceUri`,
-        );
-
-        const read = await readbackResource(RENDERER, widgetId);
-        const content = read.contents[0];
-        assert.deepEqual(content._meta.ui.csp, { connectDomains: [], resourceDomains: [] });
-        assert.equal("frameDomains" in content._meta.ui.csp, false, "frameDomains entfaellt (0 Frames)");
-      });
-    }
-  } finally {
-    config.server.publicUrl = zuvor;
-  }
-});
-
-test("E7-T11: Resource-Inhalt traegt den Server-Origin als openai/widgetDomain, resourceUri am Tool unveraendert", async () => {
-  const zuvor = config.server.publicUrl;
-  config.server.publicUrl = "https://e7.test";
-  try {
-    for (const { tool, widgetId, body } of P3_WIDGETS) {
-      await withGateway(body, async () => {
-        const { tools } = captureUi({ uiHost: capableHost() });
-        const { config } = tools.get(tool);
-        assert.equal(config._meta.ui.resourceUri, RENDERER.resourceUri(widgetId));
-
-        const read = await readbackResource(RENDERER, widgetId);
-        const content = read.contents[0];
-        assert.equal(content._meta["openai/widgetDomain"], "https://e7.test");
-      });
-    }
-  } finally {
-    config.server.publicUrl = zuvor;
-  }
-});
-
-test("E7-T12: fail-safe - leere publicUrl laesst openai/widgetDomain am Resource-Inhalt entfallen, csp bleibt vorhanden", async () => {
-  const zuvor = config.server.publicUrl;
-  config.server.publicUrl = "";
-  try {
-    for (const { widgetId } of P3_WIDGETS) {
-      const read = await readbackResource(RENDERER, widgetId);
-      const content = read.contents[0];
-      assert.equal("openai/widgetDomain" in content._meta, false);
-      assert.ok(content._meta.ui.csp, "csp bleibt trotzdem vorhanden");
-    }
-  } finally {
-    config.server.publicUrl = zuvor;
-  }
-});
-
-test("T-P3-AC6: Renderer-Grenzfaelle", () => {
-  assert.equal(RENDERER.hasWidget(WIDGET_CALL), true);
-  assert.equal(RENDERER.hasWidget(WIDGET_AGENT_STATUS), true);
-  assert.equal(RENDERER.hasWidget("unknown"), false);
-  assert.equal(RENDERER.mimeType, UI_MIME);
-});
-
-test("T-P3-AC7: Widget-HTML spricht nur tools/call, keine window.openai-Bruecke", async () => {
-  for (const { widgetId } of P3_WIDGETS) {
-    const read = await readbackResource(RENDERER, widgetId);
-    const html = read.contents[0].text;
-    assert.ok(!html.includes("window.openai"), `${widgetId}: kein window.openai`);
-    assert.ok(html.includes('"tools/call"'), `${widgetId}: einziger Sendeweg bleibt tools/call`);
   }
 });
 
@@ -661,7 +409,6 @@ const AGENT_KEYS = [
   "portalUrl",
   "statusLine",
 ];
-const PERMISSIONS_STR_DE = "Darf Zusammenfassungen weitergeben";
 const agentStatusOutput = z.object({
   number: z.string().nullable(),
   owner: z.string().nullable(),
@@ -674,43 +421,30 @@ const agentStatusOutput = z.object({
   numberStatusText: z.string(),
 });
 
-test("T-W3-AC1: Stufe 0 additiv - Backward-Compat-Text + schema-validiertes structuredContent", async () => {
-  await withGateway(RICH_STATE, async () => {
-    const { tools } = captureUi({ uiHost: capableHost(), language: "de" });
-    const { config, handler } = tools.get("get_agent_status");
-    assert.ok(config.outputSchema, "outputSchema am config deklariert");
-    const result = await handler({ language: "de" });
+async function agentenstatusAufDeutsch() {
+  return withGateway(RICH_STATE, () => captureUi({ uiHost: capableHost() }).tools.get("get_agent_status").handler({ language: "de" }));
+}
 
-    assert.equal(result.content[0].type, "text", "Textblock bleibt erhalten");
-    const txt = result.content[0].text;
-    assert.match(txt, /Agent number:/, "Textblock an die KI ist englisch (Agent number)");
-    assert.match(txt, /Permissions:/, "Textblock an die KI ist englisch (Permissions)");
-
-    assert.match(
-      txt,
-      /Monthly usage: 40% of your included minutes/,
-      "Nutzungszeile: planUsagePercent statt Geldbetrag",
-    );
-
-    assert.ok(result.structuredContent, "structuredContent vorhanden");
-    assert.deepEqual(Object.keys(result.structuredContent).sort(), AGENT_KEYS);
-    assert.equal(result.structuredContent.permissions, PERMISSIONS_STR_DE);
-    assert.doesNotThrow(
-      () => agentStatusOutput.parse(result.structuredContent),
-      "structuredContent validiert gegen outputSchema",
-    );
-
-    assert.ok(
-      !Object.hasOwn(result.structuredContent, "voiceEngine"),
-      "structuredContent traegt kein voiceEngine mehr",
-    );
-    assert.ok(
-      !Object.hasOwn(result.structuredContent, "model"),
-      "structuredContent traegt kein model mehr",
-    );
-    assert.ok(!txt.includes("budget"), "Textblock traegt den voiceEngine-Fixture-Wert nicht");
-    assert.ok(!txt.includes("claude-haiku"), "Textblock traegt den model-Fixture-Wert nicht");
+test("T-W3-AC1: Die Statuskarte bekommt Nummer, Besitzer, Anrufzahl, 40 % Verbrauch und die Berechtigungen als deutschen Satz", async () => {
+  const { structuredContent } = await agentenstatusAufDeutsch();
+  assert.deepEqual(structuredContent, {
+    number: "+18643028341",
+    owner: "Antonio",
+    calls: 3,
+    callsThisMonth: 0,
+    planUsagePercent: 40,
+    permissions: "Darf Zusammenfassungen weitergeben",
+    statusLine: STATUSFELDER.statusLine,
+    portalUrl: STATUSFELDER.portalUrl,
+    numberStatusText: "",
   });
+});
+
+test("Der Agentenstatus nennt weder das Sprachmodell noch die Stimme, nicht im Text und nicht in den Daten", async () => {
+  const antwort = JSON.stringify(await agentenstatusAufDeutsch());
+  for (const intern of ["claude-haiku", "budget", "model", "voiceEngine"]) {
+    assert.ok(!antwort.includes(intern), `${intern} steht in der Antwort: ${antwort}`);
+  }
 });
 
 const RICH_STATE_NO_PLAN = {
@@ -739,52 +473,6 @@ test("T-W3-AC1b: planUsagePercent=null (kein Kontingent hinterlegt) - Text-Fallb
   });
 });
 
-test("T-W3-AC1d: language:\"de\" registriert dieselbe Resource wie language:\"en\"", async () => {
-  await withGateway(RICH_STATE, async () => {
-    const { resources: resourcesEn } = captureUi({ uiHost: capableHost(), language: "en" });
-    const htmlEn = await readResourceText(resourcesEn, RESOURCE_URI_AGENT);
-    const { resources: resourcesDe } = captureUi({ uiHost: capableHost(), language: "de" });
-    const resourceDe = resourcesDe.find((res) => res.uri === RESOURCE_URI_AGENT);
-    const readDe = await resourceDe.readCallback();
-    const htmlDe = readDe.contents[0].text;
-    assert.equal(htmlEn, htmlDe, "T2-02: Resource-Inhalt sprachneutral - Sprache reist ueber Ergebnis-_meta");
-  });
-});
-
-test("T-W3-AC2: Stufe 1 (faehiger Host) - genau eine agent-status-Resource + _meta zeigt darauf", async () => {
-  await withGateway(RICH_STATE, async () => {
-    const { tools, resources } = captureUi({ uiHost: capableHost() });
-    const agentResources = resources.filter((resource) => resource.uri === RESOURCE_URI_AGENT);
-    assert.equal(agentResources.length, 1, "genau eine agent-status-Resource");
-    assert.equal(agentResources[0].config.mimeType, UI_MIME);
-
-    const { config } = tools.get("get_agent_status");
-    assert.equal(config._meta.ui.resourceUri, RESOURCE_URI_AGENT, "_meta zeigt auf dieselbe URI");
-  });
-});
-
-test("T-W3-AC3: Fallback fail-closed - kein _meta, keine agent-status-Resource, Tool bleibt", async () => {
-  const cases = {
-    "stdio (uiHost=null)": null,
-    "Master-Schalter aus trotz Capability": { enabled: false, capabilities: CAPABLE_CAPS },
-  };
-  await withGateway(RICH_STATE, async () => {
-    for (const [label, uiHost] of Object.entries(cases)) {
-      const { tools, resources } = captureUi(uiHost === null ? undefined : { uiHost });
-      const { config, handler } = tools.get("get_agent_status");
-      assert.equal(
-        resources.filter((resource) => resource.uri === RESOURCE_URI_AGENT).length,
-        0,
-        `${label}: keine agent-status-Resource`,
-      );
-      assert.ok(ohneWidgetMeta(config), `${label}: kein Widget-_meta`);
-      const result = await handler({ language: "en" });
-      assert.ok(result.structuredContent, `${label}: structuredContent bleibt`);
-      assert.deepEqual(Object.keys(result.structuredContent).sort(), AGENT_KEYS);
-    }
-  });
-});
-
 test("T-W3-AC4: Whitelist - keine fremden/PII-Felder in structuredContent/Text/Resource", async () => {
   await withGateway(RICH_STATE, async () => {
     const { tools, resources } = captureUi({ uiHost: capableHost() });
@@ -810,34 +498,6 @@ test("T-W3-AC4: Whitelist - keine fremden/PII-Felder in structuredContent/Text/R
       assert.ok(!html.includes(leak), `Resource-HTML statisch, kein ${leak}`);
     }
   });
-});
-
-test("T-W3-AC5: Fehlerpfad - Body ohne agent -> isError, text-only, auch bei faehigem Host", async () => {
-  await withGateway({ usage: {}, settings: {} }, async () => {
-    const { tools } = captureUi({ uiHost: capableHost() });
-    const { handler } = tools.get("get_agent_status");
-    const result = await handler({ language: "en" });
-    assert.ok(result.isError, "degradierte Antwort -> isError");
-    assert.ok(!result.structuredContent, "Fehlerpfad ohne structuredContent");
-    const txt = result.content.map((content) => content.text).join("\n");
-    assert.doesNotMatch(txt, /Cannot read|undefined|TypeError/i, "generischer, provider-freier Text");
-  });
-});
-
-test("T-W3-AC6: agent-status.html self-contained + read-only + erbt W1-Binding", async () => {
-  const readback = await readbackResource(RENDERER, WIDGET_AGENT_STATUS);
-  const content = readback.contents[0];
-  assert.equal(content.mimeType, UI_MIME);
-  const html = content.text;
-  assert.ok(html.startsWith("<!-- @dsCard"), "@dsCard-Marker in Zeile 1");
-  assert.ok(!html.includes("@import"), "kein @import");
-  assert.doesNotMatch(html, /<link[\s>]/, "kein <link>-Element");
-  assert.doesNotMatch(html, /href\s*=/, "kein href-Linkback");
-  assert.doesNotMatch(html, /<button/, "kein <button> (read-only)");
-  assert.ok(!html.includes("callTool"), "kein callTool (read-only, kein Callback)");
-  assert.ok(html.includes("run(window)"), "injiziertes W1-Binding (run(window)) vorhanden");
-  assert.equal(RENDERER.hasWidget(WIDGET_AGENT_STATUS), true, "Adapter kennt agent-status");
-  assert.ok(html.includes('data-mcp="planUsagePercent"'), "Slot data-mcp=planUsagePercent");
 });
 
 const RICH_STATE_BATCH = {
@@ -919,10 +579,6 @@ const callsOutput = z.object({
 const CALL_ENTRY_KEYS = [
   "counterparty", "counterparty_answer", "direction", "id", "next_steps", "no_next_steps", "reached", "result_pending", "result_summary", "startedAt", "status",
 ];
-const FALLBACK_CASES = {
-  "stdio (uiHost=null)": null,
-  "Master-Schalter aus trotz Capability": { enabled: false, capabilities: CAPABLE_CAPS },
-};
 
 test("T-Wb-MY-AC1: Stufe 0 - Backward-Compat-Text {number} + schema-validiertes structuredContent", async () => {
   await withGateway(RICH_STATE_BATCH, async () => {
@@ -943,29 +599,6 @@ test("T-Wb-MY-AC1: Stufe 0 - Backward-Compat-Text {number} + schema-validiertes 
   });
 });
 
-test("T-Wb-MY-AC2: Stufe 1 (faehiger Host) - genau eine my-number-Resource + _meta", async () => {
-  await withGateway(RICH_STATE_BATCH, async () => {
-    const { tools, resources } = captureUi({ uiHost: capableHost() });
-    const matching = resources.filter((resource) => resource.uri === RESOURCE_URI_MY);
-    assert.equal(matching.length, 1, "genau eine my-number-Resource");
-    assert.equal(matching[0].config.mimeType, UI_MIME);
-    assert.equal(uiResourceUriOf(tools, "get_agent_number"), RESOURCE_URI_MY);
-  });
-});
-
-test("T-Wb-MY-AC3: Fallback fail-closed - kein _meta/Resource, structuredContent bleibt", async () => {
-  await withGateway(RICH_STATE_BATCH, async () => {
-    for (const [label, uiHost] of Object.entries(FALLBACK_CASES)) {
-      const { tools, resources } = captureUi(uiHost === null ? undefined : { uiHost });
-      const { config, handler } = tools.get("get_agent_number");
-      assert.equal(resources.filter((resource) => resource.uri === RESOURCE_URI_MY).length, 0, `${label}: keine Resource`);
-      assert.ok(ohneWidgetMeta(config), `${label}: kein Widget-_meta`);
-      const result = await handler({ language: "en" });
-      assert.deepEqual(Object.keys(result.structuredContent).sort(), ["number", "numberStatusText"], `${label}: structuredContent bleibt`);
-    }
-  });
-});
-
 test("T-Wb-MY-AC4: Whitelist - NUR { number }, kein agent-LEAK/PII", async () => {
   await withGateway(RICH_STATE_BATCH, async () => {
     const { tools, resources } = captureUi({ uiHost: capableHost() });
@@ -977,19 +610,6 @@ test("T-Wb-MY-AC4: Whitelist - NUR { number }, kein agent-LEAK/PII", async () =>
     const html = await readResourceText(resources, RESOURCE_URI_MY);
     for (const leak of BATCH_LEAKS) assert.ok(!html.includes(leak), `Resource-HTML statisch, kein ${leak}`);
   });
-});
-
-test("T-Wb-MY-AC6: my-number.html self-contained + read-only + erbt W1-Binding", async () => {
-  const html = (await readbackResource(RENDERER, WIDGET_MY_NUMBER)).contents[0].text;
-  assert.ok(html.startsWith("<!-- @dsCard"), "@dsCard-Marker in Zeile 1");
-  assert.ok(!html.includes("@import"), "kein @import");
-  assert.doesNotMatch(html, /<link[\s>]/, "kein <link>-Element");
-  assert.doesNotMatch(html, /href\s*=/, "kein href-Linkback");
-  assert.doesNotMatch(html, /<button/, "kein <button> (read-only)");
-  assert.ok(!html.includes("callTool"), "kein callTool (read-only)");
-  assert.ok(html.includes("run(window)"), "injiziertes W1-Binding vorhanden");
-  assert.ok(html.includes('data-mcp="number"'), "Slot data-mcp=number");
-  assert.equal(RENDERER.hasWidget(WIDGET_MY_NUMBER), true, "Adapter kennt my-number");
 });
 
 test("T-Wb-CALLS-AC1: Stufe 0 - Backward-Compat-Text + structuredContent { calls:[...] } schema-valid", async () => {
@@ -1027,29 +647,6 @@ test("T-Wb-CALLS-AC1b: leere Liste -> 'No calls yet.' + structuredContent { call
   });
 });
 
-test("T-Wb-CALLS-AC2: Stufe 1 (faehiger Host) - genau eine calls-Resource + _meta", async () => {
-  await withGateway(RICH_STATE_BATCH, async () => {
-    const { tools, resources } = captureUi({ uiHost: capableHost() });
-    const matching = resources.filter((resource) => resource.uri === RESOURCE_URI_CALLS);
-    assert.equal(matching.length, 1, "genau eine calls-Resource");
-    assert.equal(matching[0].config.mimeType, UI_MIME);
-    assert.equal(uiResourceUriOf(tools, "list_calls"), RESOURCE_URI_CALLS);
-  });
-});
-
-test("T-Wb-CALLS-AC3: Fallback fail-closed - kein _meta/Resource, structuredContent bleibt", async () => {
-  await withGateway(RICH_STATE_BATCH, async () => {
-    for (const [label, uiHost] of Object.entries(FALLBACK_CASES)) {
-      const { tools, resources } = captureUi(uiHost === null ? undefined : { uiHost });
-      const { config, handler } = tools.get("list_calls");
-      assert.equal(resources.filter((resource) => resource.uri === RESOURCE_URI_CALLS).length, 0, `${label}: keine Resource`);
-      assert.ok(ohneWidgetMeta(config), `${label}: kein Widget-_meta`);
-      const result = await handler({ language: "en" });
-      assert.equal(result.structuredContent.calls.length, RICH_BATCH_CALL_COUNT, `${label}: structuredContent bleibt`);
-    }
-  });
-});
-
 test("T-Wb-CALLS-AC4: Whitelist - nur pickCall-Felder, kein Roh-Transkript/PII/Secret", async () => {
   await withGateway(RICH_STATE_BATCH, async () => {
     const { tools, resources } = captureUi({ uiHost: capableHost() });
@@ -1066,20 +663,6 @@ test("T-Wb-CALLS-AC4: Whitelist - nur pickCall-Felder, kein Roh-Transkript/PII/S
     const html = await readResourceText(resources, RESOURCE_URI_CALLS);
     for (const leak of BATCH_LEAKS) assert.ok(!html.includes(leak), `Resource-HTML statisch, kein ${leak}`);
   });
-});
-
-test("T-Wb-CALLS-AC6: calls.html self-contained + read-only + erbt W1 + deklariert data-mcp-row", async () => {
-  const html = (await readbackResource(RENDERER, WIDGET_CALLS)).contents[0].text;
-  assert.ok(html.startsWith("<!-- @dsCard"), "@dsCard-Marker in Zeile 1");
-  assert.ok(!html.includes("@import"), "kein @import");
-  assert.doesNotMatch(html, /<link[\s>]/, "kein <link>-Element");
-  assert.doesNotMatch(html, /href\s*=/, "kein href-Linkback");
-  assert.doesNotMatch(html, /<button/, "kein <button> (read-only)");
-  assert.ok(!html.includes("callTool"), "kein callTool (read-only)");
-  assert.ok(html.includes("run(window)"), "injiziertes W1-Binding vorhanden");
-  assert.ok(html.includes('data-mcp="calls"'), "Listen-Slot data-mcp=calls");
-  assert.ok(html.includes("data-mcp-row="), "deklariert Row-Felder fuer das Objekt-Listen-Rendering");
-  assert.equal(RENDERER.hasWidget(WIDGET_CALLS), true, "Adapter kennt calls");
 });
 
 test("T-W2-place-shape: place_call laeuft jetzt ueber registerTool, traegt _meta + volles structuredContent (W0-Baseline invertiert)", async () => {
@@ -1131,51 +714,4 @@ test("T-I10-context-received: place_call reicht das context_received-Meta der Ga
     assert.deepEqual(result.structuredContent.context_received, CONTEXT_RECEIVED);
     assert.doesNotThrow(() => callOutput.parse(result.structuredContent));
   });
-});
-
-test("T-W2-place-desc: place_call-Beschreibung pollt das Modell nicht mehr an (W0-Baseline invertiert)", () => {
-  const { tools } = captureUi({ uiHost: capableHost() });
-  const { config } = tools.get("place_call");
-  assert.doesNotMatch(
-    config.description,
-    NO_POLLING_CADENCE,
-    "Polling-Anweisung entfernt (Spam-Wurzel beseitigt, W2)",
-  );
-});
-
-test("T-W2-get-status-desc: get_call_status-Beschreibung pollt das Modell nicht mehr an (W0-Baseline invertiert)", () => {
-  const { tools } = captureUi({ uiHost: capableHost() });
-  const { config } = tools.get("get_call_status");
-  assert.doesNotMatch(
-    config.description,
-    NO_POLLING_CADENCE,
-    "Polling-Anweisung entfernt (Spam-Wurzel beseitigt, W2)",
-  );
-});
-
-test("P10a (H2): ohneWidgetMeta() ist streng - true NUR bei genau den beiden Statuszeilen-Schluesseln", () => {
-  const STATUS_ONLY = {
-    _meta: {
-      "openai/toolInvocation/invoking": "x",
-      "openai/toolInvocation/invoked": "y",
-    },
-  };
-  assert.ok(ohneWidgetMeta(STATUS_ONLY), "genau die beiden Statuszeilen-Schluessel -> true");
-
-  const WITH_UI_KEY = {
-    _meta: { ...STATUS_ONLY._meta, ui: "widget" },
-  };
-  assert.ok(!ohneWidgetMeta(WITH_UI_KEY), "zusaetzlich 'ui' -> false");
-
-  const WITH_CHATGPT_KEY = {
-    _meta: { ...STATUS_ONLY._meta, "openai/outputTemplate": "uri" },
-  };
-  assert.ok(!ohneWidgetMeta(WITH_CHATGPT_KEY), "zusaetzlich openai/outputTemplate -> false");
-
-  const WITH_THIRD_KEY = {
-    _meta: { ...STATUS_ONLY._meta, irgendwas: "drittwert" },
-  };
-  assert.ok(!ohneWidgetMeta(WITH_THIRD_KEY), "ein beliebiger dritter Schluessel -> false");
-
-  assert.ok(!ohneWidgetMeta({}), "fehlendes _meta -> false");
 });

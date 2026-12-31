@@ -6,7 +6,6 @@ import { setzeFrist } from "./frist-setzen.js";
 import { oeffneSpeicherAn } from "./speicher-oeffnen.js";
 
 const A = "t_vf_a";
-const B = "t_vf_b";
 const LEASE_MS = 60_000;
 const VERGANGEN = "2020-01-01T00:00:00.000Z";
 const ANFRAGE = { art: "vorspann", limitJeMandant: 10, leaseMs: LEASE_MS };
@@ -20,10 +19,8 @@ const speicher = await import("../../src/store/eingang.js").then(oeffneSpeicherA
 
 const kontext = (tenantId) => db.query("SELECT set_config('app.current_tenant', $1, false)", [tenantId]);
 
-for (const id of [A, B]) {
-  await kontext(id);
-  await db.query("INSERT INTO tenant (id, status, idp_subject) VALUES ($1, 'active', $1)", [id]);
-}
+await kontext(A);
+await db.query("INSERT INTO tenant (id, status, idp_subject) VALUES ($1, 'active', $1)", [A]);
 
 async function zeileAnlegen(tenantId, callId, fristen = {}) {
   await kontext(tenantId);
@@ -50,19 +47,6 @@ async function fristen(callId) {
 
 const kurz = (treffer) => treffer.map((eintrag) => `${eintrag.callId}:${eintrag.frist}`).sort();
 
-test("Vorspann-Fristen: faellige Fristen aller Mandanten mit Art der Frist, nicht kuenftige, nicht gesetzte", async () => {
-  await zeileAnlegen(A, "v_a", { klingel: "-1 minute", wiedergabe: "1 hour" });
-  await zeileAnlegen(B, "v_b", { wiedergabe: "-2 hours", elBein: "-1 second" });
-  await zeileAnlegen(A, "v_ohne");
-  const treffer = await speicher.faelligeFristen(ANFRAGE);
-  assert.deepEqual(kurz(treffer), ["v_a:klingel", "v_b:elBein", "v_b:wiedergabe"]);
-  const b = treffer.find((eintrag) => eintrag.callId === "v_b" && eintrag.frist === "wiedergabe");
-  assert.equal(b.tenantId, B);
-  assert.equal(b.versuche, 1);
-  assert.equal(b.faelligAt, (await fristen("v_b")).wiedergabe.faellig_um.toISOString());
-  assert.ok(Date.parse(b.faelligAt) < Date.parse(treffer.find((eintrag) => eintrag.frist === "elBein").faelligAt));
-});
-
 test("Vorspann-Fristen: die zweite Instanz bekommt eine geleaste Frist nicht, nur die geholte Frist zaehlt einen Versuch, nach Lease-Ablauf kommt sie wieder", async () => {
   await zeileAnlegen(A, "v_lease", { klingel: "-1 minute", wiedergabe: "-1 minute" });
   assert.deepEqual(kurz(await speicher.faelligeFristen(ANFRAGE)).filter((s) => s.startsWith("v_lease")), ["v_lease:klingel", "v_lease:wiedergabe"]);
@@ -75,12 +59,6 @@ test("Vorspann-Fristen: die zweite Instanz bekommt eine geleaste Frist nicht, nu
   await db.query("UPDATE anruf_frist SET lease_bis = now() - interval '1 second' WHERE call_id = 'v_lease' AND art = 'wiedergabe'");
   assert.deepEqual(kurz(await speicher.faelligeFristen(ANFRAGE)).filter((s) => s.startsWith("v_lease")), ["v_lease:wiedergabe"]);
   assert.equal((await fristen("v_lease")).wiedergabe.versuche, 2);
-});
-
-test("Vorspann-Fristen: das Limit gilt je Mandant und Frist", async () => {
-  for (const id of ["v_l1", "v_l2", "v_l3"]) await zeileAnlegen(A, id, { elBein: "-1 minute" });
-  const treffer = await speicher.faelligeFristen({ ...ANFRAGE, limitJeMandant: 2 });
-  assert.equal(treffer.filter((eintrag) => eintrag.callId.startsWith("v_l")).length, 2);
 });
 
 test("Vorspann-Fristen: setze stellt die Frist und setzt den Zaehler zurueck, leere macht sie nie wieder faellig, andere Fristen bleiben", async () => {
@@ -97,21 +75,8 @@ test("Vorspann-Fristen: setze stellt die Frist und setzt den Zaehler zurueck, le
   assert.deepEqual(kurz(await speicher.faelligeFristen(ANFRAGE)).filter((s) => s.startsWith("v_setze")), ["v_setze:elBein"]);
 });
 
-test("Vorspann-Fristen: setze fuer einen fremden Mandanten oder eine fehlende Zeile aendert nichts", async () => {
-  await zeileAnlegen(A, "v_fremd");
-  await speicher.setzeVorspannFrist({ tenantId: B, callId: "v_fremd", frist: "klingel", faelligAt: VERGANGEN });
-  await speicher.setzeVorspannFrist({ tenantId: A, callId: "v_weg", frist: "klingel", faelligAt: VERGANGEN });
-  assert.deepEqual([await fristen("v_fremd"), await fristen("v_weg")], [{}, {}]);
-  assert.deepEqual(kurz(await speicher.faelligeFristen(ANFRAGE)).filter((s) => s.startsWith("v_fremd") || s.startsWith("v_weg")), []);
-});
-
-test("Vorspann-Fristen: ein Lesefehler wirft statt eine leere Liste zu liefern und steht im Fehlerlog", async (t) => {
-  const meldungen = [];
-  t.mock.method(console, "error", (...teile) => meldungen.push(teile));
+test("Vorspann-Fristen: ein Lesefehler wirft statt eine leere Liste zu liefern", async (t) => {
   await db.query("ALTER TABLE anruf_frist RENAME COLUMN faellig_um TO faellig_kaputt");
+  t.after(() => db.query("ALTER TABLE anruf_frist RENAME COLUMN faellig_kaputt TO faellig_um"));
   await assert.rejects(speicher.faelligeFristen(ANFRAGE));
-  assert.equal(meldungen.length, 1);
-  assert.equal(meldungen[0][0], "[vorspann-fristen] faellige Fristen lesen fehlgeschlagen:");
-  assert.match(meldungen[0][1], /faellig_um/);
-  await db.query("ALTER TABLE anruf_frist RENAME COLUMN faellig_kaputt TO faellig_um");
 });

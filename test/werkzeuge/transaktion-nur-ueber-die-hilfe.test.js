@@ -1,19 +1,14 @@
 import assert from "node:assert/strict";
-import { resolve } from "node:path";
 import { test } from "node:test";
 
-import { ESLint } from "eslint";
+import { regelMeldungen } from "../helpers/eslint-regel.js";
 
-const WURZEL = resolve(import.meta.dirname, "../..");
-const eslint = new ESLint({ cwd: WURZEL });
-const MELDUNG = /BEGIN.*inEigenerTransaktion/;
-
-const sende = (anweisung) => `export const oeffne = (client) => client.query(${anweisung});\n`;
+const NENNT_DIE_HILFE = /BEGIN.*inEigenerTransaktion/;
+const pruefe = regelMeldungen("hermes-transaktion/nur-ueber-die-hilfe");
 
 async function meldungen(datei, anweisung) {
-  const [ergebnis] = await eslint.lintText(sende(anweisung), { filePath: resolve(WURZEL, datei) });
-  assert.deepEqual(ergebnis.messages.filter((meldung) => meldung.fatal), [], datei);
-  return ergebnis.messages.filter((meldung) => MELDUNG.test(meldung.message)).map((meldung) => meldung.message);
+  const gefunden = await pruefe(datei, `export const oeffne = (client) => client.query(${anweisung});\n`);
+  return gefunden.map(({ message }) => message);
 }
 
 for (const [datei, anweisung] of [
@@ -29,7 +24,8 @@ for (const [datei, anweisung] of [
 ])
   test(`Lint lehnt eine von Hand geoeffnete Transaktion ab und nennt die Hilfe: ${anweisung} in ${datei}`, async () => {
     const gefunden = await meldungen(datei, anweisung);
-    assert.equal(gefunden.length, 1, `Meldungen mit Verweis auf inEigenerTransaktion: ${JSON.stringify(gefunden)}`);
+    assert.equal(gefunden.length, 1, `genau eine Meldung, bekam: ${JSON.stringify(gefunden)}`);
+    assert.match(gefunden[0], NENNT_DIE_HILFE);
   });
 
 for (const [datei, anweisung, grund] of [

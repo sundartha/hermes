@@ -14,6 +14,7 @@ const KUNDE = "kunde-a";
 const NUMMER = "+12025550191";
 const KURZE_EINZELFRIST_MS = 100;
 const LANGE_EINZELFRIST_MS = 60_000;
+const HOECHSTENS_LESEN = 200;
 const RUNDEN_BIS_ALLES_ANGEKOMMEN = 10;
 const OFFENE_ABFRAGEN_SQL = `SELECT query FROM pg_stat_activity
   WHERE datname = current_database() AND pid <> pg_backend_pid() AND state = 'active' AND query LIKE '%FROM ' || $1 || '%'`;
@@ -21,6 +22,15 @@ const OFFENE_ABFRAGEN_SQL = `SELECT query FROM pg_stat_activity
 async function offeneAbfragen(verbindung, tabelle) {
   await verbindung.query("SELECT pg_stat_clear_snapshot()");
   return (await verbindung.query(OFFENE_ABFRAGEN_SQL, [tabelle])).rows;
+}
+
+async function nochLaufendeAbfragen(verbindung, tabelle) {
+  let offene = await offeneAbfragen(verbindung, tabelle);
+  for (let gelesen = 1; offene.length > 0 && gelesen < HOECHSTENS_LESEN; gelesen += 1) {
+    await verbindung.query("SELECT pg_sleep(0.05)");
+    offene = await offeneAbfragen(verbindung, tabelle);
+  }
+  return offene;
 }
 
 async function datenbankMitNummer(t) {
@@ -77,9 +87,8 @@ for (const { was, tabelle, lesen } of [
 
     await mitGesperrterTabelle(db.adresse, tabelle, async (andere) => {
       await assert.rejects(bisZeitpunkt(jetztMs() + 500, () => lesen(speicher)), { frist: true });
-      await andere.query("SELECT pg_sleep(2)");
 
-      assert.deepEqual(await offeneAbfragen(andere, tabelle), [], "die Abfrage wartet noch in der Datenbank");
+      assert.deepEqual(await nochLaufendeAbfragen(andere, tabelle), [], "die Abfrage wartet nach 10 Sekunden noch in der Datenbank");
     });
   });
 }

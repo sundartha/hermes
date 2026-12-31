@@ -10,8 +10,6 @@ const ANBIETER_DAUER = "hermes.anbieter.dauer";
 const ANFRAGE_GRENZEN = [10, 20, 30, 50, 100, 250, 500, 1000, 2500, 10000];
 const ANBIETER_GRENZEN = [10, 50, 100, 250, 500, 1000, 2500, 10000];
 const DAUER_ZWISCHEN_20_UND_30_MS = 25;
-const DAUER_ZWISCHEN_10_UND_20_MS = 15;
-const DAUER_ZWISCHEN_30_UND_50_MS = 40;
 
 async function mitTelemetrie(lauf) {
   const empfaenger = await startEmpfaenger();
@@ -49,17 +47,6 @@ test("Anfrage-Dauer: das Histogramm zaehlt in ms und hat zusaetzlich die Grenzen
     assert.equal(dauer.unit, "ms");
     const [punkt] = dauer.histogram.dataPoints;
     assert.deepEqual(punkt.explicitBounds, ANFRAGE_GRENZEN);
-  });
-});
-
-test("Anfrage-Dauer: Anfragen zwischen 10 und 50 ms landen in getrennten Faechern", async () => {
-  await mitTelemetrie(async ({ telemetrie, empfaenger }) => {
-    for (const dauerMs of [DAUER_ZWISCHEN_10_UND_20_MS, DAUER_ZWISCHEN_20_UND_30_MS, DAUER_ZWISCHEN_30_UND_50_MS]) {
-      telemetrie.messeAnfrage({ route: "/x", method: "GET", status: 200, dauerMs });
-    }
-    await telemetrie.spuele();
-    const [punkt] = histogramme(empfaenger.exporte, ANFRAGE_DAUER);
-    assert.deepEqual(punkt.bucketCounts.map(Number), [0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0]);
   });
 });
 

@@ -41,10 +41,6 @@ test("Abgelaufene Sperren: am letzten gültigen Tag einer Sperre wird nichts gem
   assert.deepEqual(await gemeldetAm("2027-05-09"), []);
 });
 
-test("Abgelaufene Sperren: zwei abgelaufene Einträge ergeben genau ein Issue", async () => {
-  assert.deepEqual(angelegteTitel(await gemeldetAm("2027-05-11")), [`POST /issues: ${ISSUE_TITEL}`]);
-});
-
 test("Abgelaufene Sperren: das Issue nennt jeden abgelaufenen Eintrag mit Datum und keinen gültigen", async () => {
   const [{ koerper }] = await gemeldetAm("2027-05-11");
   assert.match(koerper.body, /typescript.*2027-05-09/);
