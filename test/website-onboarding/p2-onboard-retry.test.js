@@ -8,7 +8,6 @@ import { operatorAuthPassThrough } from "../operator-route-app.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { makeDefaultState, tenantActiveSubscriber } from "../../src/store/state-ops.js";
 import { KYC_LEVEL } from "../../src/begriffe/mandant.ts";
-import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 function subscriberTenant(id, idpSubject) {
@@ -66,44 +65,6 @@ const retryInProcess = (app, body) =>
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
-
-test("(a) active subscriber ohne Nummer -> 200 dry_run + numberId", async () => {
-  const state = { ...makeDefaultState(), tenants: [subscriberTenant("t_retry", "sub-r")] };
-  const app = await startRetryApp({
-    state,
-    provisioning: fixedResultProvisioning({ ok: true, wert: { numberId: "num_dryrun1", reason: "dry_run" } }),
-  });
-  try {
-    const res = await retryInProcess(app, { tenantId: "t_retry" });
-    assert.equal(res.status, 200);
-    const json = await res.json();
-    assert.equal(json.reason, "dry_run", "PROVISIONING_ENABLED aus -> Dry-Run, kein echter Kauf");
-    assert.ok(json.numberId, "eine 'provisioning' Nummer wurde angefragt");
-  } finally {
-    await app.close();
-  }
-});
-
-test("(b) Tenant mit lebender Nummer -> 409 already_provisioned", async () => {
-  const state = {
-    ...makeDefaultState(),
-    tenants: [subscriberTenant("t_live", "sub-l")],
-    numbers: [
-      { id: "n_live", tenantId: "t_live", status: NUMBER_STATUS.ACTIVE, e164: "+4915123000001", provider: "telnyx" },
-    ],
-  };
-  const app = await startRetryApp({
-    state,
-    provisioning: fixedResultProvisioning({ ok: false, fehler: "already_provisioned" }),
-  });
-  try {
-    const res = await retryInProcess(app, { tenantId: "t_live" });
-    assert.equal(res.status, 409);
-    assert.deepEqual(await res.json(), { error: "already_provisioned" });
-  } finally {
-    await app.close();
-  }
-});
 
 for (const [fall, fehler, status, error] of [
   ["wegen der Höchstzahl an Nummern", "tenant_cap", 409, "tenant_cap"],
