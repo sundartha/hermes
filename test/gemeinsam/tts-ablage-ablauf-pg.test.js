@@ -10,7 +10,7 @@ const FRISTEN_AUFSCHREIBEN_SQL = `CREATE TABLE fristprobe (nr serial, ereignis t
   RETURN COALESCE(NEW, OLD); END $$;
   CREATE TRIGGER fristen_aufschreiben BEFORE INSERT OR DELETE ON tts_ablage FOR EACH ROW EXECUTE FUNCTION fristen_aufschreiben()`;
 
-test("das Ablegen und das Abrufen eines gesprochenen Satzes brechen nach 5 Sekunden ab, statt das Gespraech auf die Datenbank warten zu lassen", async () => {
+test("beim Ablegen und beim Abrufen eines gesprochenen Satzes gilt fuer jede Anweisung und jede Sperre der Datenbank eine Frist von 5 Sekunden", async () => {
   const { speicher, db } = await oeffneFassadeAufTestdatenbank();
   await db.exec(FRISTEN_AUFSCHREIBEN_SQL);
 

@@ -12,8 +12,8 @@ import { postgresVorhanden } from "../anrufe/hermes-mit-postgres.js";
 import { warteBis } from "../pg-helpers.js";
 
 const ZEITGRENZE_MS = 120_000;
-const TTL_MS = 90_000;
-const TTL_S = 90;
+const TTL_MS = 600_000;
+const TTL_S = 600;
 const FRIST_UNTERGRENZE_MS = 4_500;
 const STORE_URL = new URL("../../src/store/eingang.js", import.meta.url).href;
 const AUDIO = Buffer.from([0xff, 0xfb, 0x90, 0x00, 0x01, 0x02, 0x03]);
@@ -200,17 +200,24 @@ async function sperreTabelle(sql) {
 
 async function abrufDerSchonEinmalLeerAusging(t, { adresse, starte, sql }, token) {
   const sperren = await sperrAenderungen(t, adresse);
-  const fragtAn = async () => (await sperren.lesen()).sitzungen.some((sitzung) => sitzung.wartet);
-  await sperreTabelle(sql);
   const abruf = starte({ aktion: "holen", token });
-  const aufgegeben = abruf.beendet.then(() => assert.fail(`Der Abruf endete, statt auf den Satz zu warten: ${abruf.ausgabe()}`));
-  const bisErAnfragt = () => Promise.race([warteBis(t, { quellen: [sperren] }, fragtAn), aufgegeben]);
-  await bisErAnfragt();
-  await sql("COMMIT");
-  await sperreTabelle(sql);
-  await bisErAnfragt();
-  await sql("COMMIT");
-  return abruf;
+  let beendet = false;
+  void abruf.beendet.then(() => {
+    beendet = true;
+  });
+  const fragtOderEndet = async () => {
+    if (beendet) return "endet";
+    return (await sperren.lesen()).sitzungen.some((sitzung) => sitzung.wartet) && "fragt";
+  };
+  const naechsterSchritt = async () => {
+    await sperreTabelle(sql);
+    const schritt = await warteBis(t, { quellen: [sperren] }, fragtOderEndet);
+    await sql("COMMIT");
+    return schritt;
+  };
+  const schritte = [await naechsterSchritt(), await naechsterSchritt()];
+  assert.deepEqual(schritte, ["fragt", "fragt"], `Der Abruf endete, statt auf den Satz zu warten: ${abruf.ausgabe()}`);
+  return { abruf, naechsterSchritt };
 }
 
 test("TTS-Ablage: ein Abruf vor dem Fuellen wartet auf die Bytes und bekommt sie dann", { timeout: ZEITGRENZE_MS }, async (t) => {
@@ -221,8 +228,8 @@ test("TTS-Ablage: ein Abruf vor dem Fuellen wartet auf die Bytes und bekommt sie
     const { rows } = await sql(ZEILEN_SQL);
     assert.equal(rows.length, 1);
     assert.equal(rows[0].bytes, null);
-    const b = await abrufDerSchonEinmalLeerAusging(t, { adresse, starte, sql }, "token-sechs");
-    const ergebnis = b.wert(HOLEN_ERGEBNIS);
+    const { abruf } = await abrufDerSchonEinmalLeerAusging(t, { adresse, starte, sql }, "token-sechs");
+    const ergebnis = abruf.wert(HOLEN_ERGEBNIS);
     a.freigeben();
     await a.beendet;
     assert.deepEqual(lies(await ergebnis), { base64: AUDIO_BASE64, contentType: TYP });
@@ -234,13 +241,15 @@ test("TTS-Ablage: scheitert die Synthese nach dem Reservieren, endet der wartend
   await mitAblage(t, async ({ adresse, starte, ablegen, sql }) => {
     const a = ablegen("token-sieben", "scheitern");
     await a.wert(/reserviert/);
-    const b = await abrufDerSchonEinmalLeerAusging(t, { adresse, starte, sql }, "token-sieben");
-    const ergebnis = b.wert(HOLEN_ERGEBNIS);
+    const { abruf, naechsterSchritt } = await abrufDerSchonEinmalLeerAusging(t, { adresse, starte, sql }, "token-sieben");
+    const ergebnis = abruf.wert(HOLEN_ERGEBNIS);
     a.freigeben();
     await a.beendet;
     assert.match(a.ausgabe(), /fertig false/);
     assert.match(a.fehlerAusgabe(), /\[tts-ablage\] Satz nicht abgelegt: Synthese kaputt/);
     assert.equal((await sql(ANZAHL_SQL)).rows[0].anzahl, 0, "die Zeile ist mit dem Scheitern weg, nicht erst mit dem Ablauf");
+    await naechsterSchritt();
+    assert.equal(await naechsterSchritt(), "endet", "Der Abruf wartet weiter, obwohl die Zeile weg ist: Er darf danach hoechstens noch einmal fragen");
     assert.equal(lies(await ergebnis), null);
   });
 });
