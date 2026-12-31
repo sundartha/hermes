@@ -12,6 +12,10 @@ Hermes ist ein Telefon-KI-Agent als MCP-Server. Nutzer steuern ihn mit ihrem eig
 - Neue Datei: `npm run neu -- <route|fachdatei|test> <baustein oder bereich> <name>`
 - Lokal starten: `PORT=3999 SKIP_TWILIO_SIGNATURE_CHECK=true OUTAGE_ALERT_WINDOW_MS=0 npm start`
 
+## Wie Änderungen entstehen
+
+Änderungen am Code baut das Bausystem (`sundartha/bausystem`) aus GitHub-Issues mit dem Label `archon`. Aus einem Chat oder Thread heraus entsteht dafür kein eigener Pull Request, sondern nach dem Ja des Auftraggebers ein Issue. Darin steht alles Nötige, denn das Bausystem kennt den Chat nicht. Das Repo ist öffentlich: Kundendaten, Zugangsdaten und offene Sicherheitslücken gehören nicht hinein. Die Gestaltung der Website (`apps/web`) läuft über einen eigenen Branch und Pull Request (`docs/RUNBOOK-LAB-LIVE.md`). Die Sitzungen des Bausystems selbst folgen ihrem Auftrag.
+
 ## Produktregeln
 
 Diese Regeln schützen Angerufene, Kunden und Geld. Eine Änderung an ihnen entscheidet ein Mensch, kein Agent.
