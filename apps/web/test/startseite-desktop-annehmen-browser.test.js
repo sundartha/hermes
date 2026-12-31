@@ -28,6 +28,7 @@ const UNTIL_KNOB_HAS_GLIDED_MS = 500;
 const UNTIL_FIRST_SENTENCE_MS = 900;
 const STEP_OF_CALL_MS = 5000;
 const MOST_STEPS_OF_CALL = 20;
+const DARK_AFTER_HANG_UP_MS = 700;
 const STOPPED_CLOCK = Object.freeze({ timeout: ZEITGRENZE_MS });
 
 const { onStart, ask, waitUntilRinging, waitForCall, waitForText, playToTheEnd, answerAtOnce, hangUpAtOnce, openRingingPhone, pullKnob, waitForFocus } = callTools(DESKTOP_VERSION);
@@ -56,7 +57,7 @@ async function letCallEnd(tab) {
   const result = `saysOnPhone(${JSON.stringify(WORDS.en.result)})`;
   for (let step = 0; step < MOST_STEPS_OF_CALL && !(await ask(tab, result)); step += 1) await uhrVorstellen(tab, STEP_OF_CALL_MS);
   assert.ok(await ask(tab, result), `Nach dem Gespräch steht am Telefon nicht „${WORDS.en.result}“`);
-  await uhrVorstellen(tab, RESULT_STAYS_S * MS_PER_SECOND);
+  await uhrVorstellen(tab, RESULT_STAYS_S * MS_PER_SECOND + DARK_AFTER_HANG_UP_MS);
 }
 
 function pullTests(inTab) {
