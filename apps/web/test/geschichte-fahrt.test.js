@@ -84,7 +84,7 @@ describe("Geschichte: Wie Flügel und Kamera zur nächsten Szene kommen", () => 
     assert.equal(ride.direkt(ON_THE_WAY, placeOnUsualWay), DETOUR_PX);
   });
 
-  for (const [name, { wege }] of [["Vollbild", LAYOUTS.quer ?? LAYOUTS], ["halben Bildschirm und am Handy", LAYOUTS.hoch]]) {
+  for (const [name, { wege }] of [["Vollbild", LAYOUTS], ["halben Bildschirm und am Handy", LAYOUTS.hoch]]) {
     test(`Im ${name} schwebt der Flügel auf dem Weg in den Senat über Caesars Kopf hinweg und sinkt erst danach auf das Telefon`, () => {
       const sunkAfter = (share) => strecke(share, ...wege[TO_THE_SENATE].hinunter);
       assert.deepEqual([sunkAfter(ABOVE_THE_HEAD), sunkAfter(1)], [0, 1]);
