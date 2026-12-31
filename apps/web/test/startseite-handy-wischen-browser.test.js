@@ -6,7 +6,7 @@ import { HOME } from "./halte-im-browser.js";
 import { FAST_ANIMATIONS, isShown, shownText, UNKNOWN_ADDRESS } from "./neue-seite-im-browser.js";
 import { HALF, inScope, isCovered, scrollToSection } from "./startseite-im-browser.js";
 import { reportLateLikeIphone } from "./verspaetete-scrollposition.js";
-import { ask, assertOnePartFillsWindow, describeOnPhone, flick, goTo, LONG_SWIPE_PX, PHONE, PHONE_VERSION, ROUNDING_PX, SHORT_SWIPE_PX, swipeAndLetGo } from "./wischen-im-browser.js";
+import { ask, assertOnePartFillsWindow, describeOnPhone, flick, flickWithoutWaiting, goTo, LONG_SWIPE_PX, PHONE, PHONE_VERSION, ROUNDING_PX, SHORT_SWIPE_PX, swipeAndLetGo } from "./wischen-im-browser.js";
 
 const OTHER_PAGE = UNKNOWN_ADDRESS;
 const ALL_SCRIPTS = /\.js$/;
@@ -23,6 +23,22 @@ const FIRST_FLICKS = 3;
 const INSIDE_START_PX = 150;
 const KNOB_PULL_PX = 40;
 const PART_OF_SCENE = 0.3;
+const FRAME_WORK_MS = 50;
+const LOWER_WINDOW = Object.freeze({ width: 390, height: 600 });
+const TOO_SHORT_STEPS = 9;
+const TOO_SHORT_STEP_PX = 5;
+const TOO_SHORT_STEP_MS = 60;
+const TOO_SHORT_SWIPES = Object.freeze([
+  { arrived: "unten", started: "unten", ending: "touchEnd", leadsTo: "Ablauf" },
+  { arrived: "unten", started: "oben", ending: "touchEnd", leadsTo: "Ablauf" },
+  { arrived: "oben", started: "unten", ending: "touchEnd", leadsTo: "Startbildschirm" },
+  { arrived: "oben", started: "oben", ending: "touchEnd", leadsTo: "Startbildschirm" },
+  { arrived: "unten", started: "unten", ending: "touchCancel", leadsTo: "Ablauf" },
+]);
+const HOW_IT_ENDS = Object.freeze({ "touchEnd": "zu kurz wischt", "touchCancel": "vom Handy beim Wischen unterbrochen wird" });
+const TURN_BACK_AFTER_MS = 30;
+const FIRST_FLICK_PX = 80;
+const FLICK_BACK_PX = -400;
 const SKIP_BUTTON = `[...document.querySelectorAll('[data-geschichte="desktop"] button')].find((button) => button.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && button.getAttribute("aria-label") === "Skip this section")`;
 const WORLD_PLACE = `getComputedStyle(document.querySelector('[data-geschichte="desktop"] [data-teil="welt"]')).transform`;
 const WORLD_SETTLES_MS = 1500;
@@ -179,14 +195,91 @@ function skipTests(onPhone) {
     }));
 }
 
+function slowDownEveryFrame(workMs) {
+  const work = () => {
+    const end = performance.now() + workMs;
+    while (performance.now() < end);
+    requestAnimationFrame(work);
+  };
+  requestAnimationFrame(work);
+}
+
+const drawSlowly = (tab) => tab.evaluate(`(${slowDownEveryFrame})(${FRAME_WORK_MS})`);
+
+const settlesOn = (tab, scene) => tab.until("Die Seite rückt von selbst auf die Szene zurück", `Math.abs(scrollY - ${scene}) <= ${ROUNDING_PX}`);
+
+async function assertSkipLeadsTo(tab, part) {
+  await skipStory(tab);
+  assert.equal(await assertOnePartFillsWindow(tab, "Nach „Überspringen“"), part);
+}
+
 function skipAfterSettlingTests(onPhone) {
   test("Rückt die Seite von selbst auf die Szene zurück, führt „Überspringen“ trotzdem weiter zum nächsten Abschnitt", () =>
     onPhone(PHONE, async (tab) => {
       const [, , scene, next] = await ask(tab, "sceneStops()");
+      await drawSlowly(tab);
       await goTo(tab, Math.round(scene + PART_OF_SCENE * (next - scene)));
-      await tab.until("Die Seite rückt von selbst auf die Szene zurück", `Math.abs(scrollY - ${scene}) <= ${ROUNDING_PX}`);
-      await skipStory(tab);
-      assert.equal(await assertOnePartFillsWindow(tab, "Nach „Überspringen“"), "Ablauf");
+      await settlesOn(tab, scene);
+      await assertSkipLeadsTo(tab, "Ablauf");
+    }));
+
+  test("Wer selbst nach oben scrollt, den führt „Überspringen“ zum Startbildschirm, auch wenn die Seite von selbst auf die Szene vorrückt", () =>
+    onPhone(PHONE, async (tab) => {
+      const [, previous, scene, next] = await ask(tab, "sceneStops()");
+      await drawSlowly(tab);
+      await goTo(tab, next);
+      await goTo(tab, Math.round(scene - PART_OF_SCENE * (scene - previous)));
+      await settlesOn(tab, scene);
+      await assertSkipLeadsTo(tab, "Startbildschirm");
+    }));
+
+  test("Wird das Fenster niedriger, etwa weil die Browserleiste erscheint, führt „Überspringen“ weiter zum nächsten Abschnitt", () =>
+    onPhone(PHONE, async (tab) => {
+      const [, previous, scene] = await ask(tab, "sceneStops()");
+      await goTo(tab, previous);
+      assert.equal(Math.round(await swipeAndLetGo(tab, SHORT_SWIPE_PX)), scene, "Der Wisch endet nicht auf der nächsten Szene, der Test misst nichts");
+      await tab.resize(LOWER_WINDOW);
+      await assertSkipLeadsTo(tab, "Ablauf");
+    }));
+}
+
+async function swipeTooShort(tab, { started, ending }) {
+  const touch = (type, touchPoints) => tab.cdp("Input.dispatchTouchEvent", { type, touchPoints });
+  await pause(WORLD_SETTLES_MS);
+  const before = await tab.evaluate(WORLD_PLACE);
+  const stepPx = started === "unten" ? TOO_SHORT_STEP_PX : -TOO_SHORT_STEP_PX;
+  const start = { "x": PHONE.width / HALF, "y": PHONE.height / HALF };
+  await touch("touchStart", [start]);
+  for (let step = 1; step <= TOO_SHORT_STEPS; step += 1) {
+    await touch("touchMove", [{ ...start, "y": start.y - step * stepPx }]);
+    await pause(TOO_SHORT_STEP_MS);
+  }
+  assert.notEqual(await tab.evaluate(WORLD_PLACE), before, "Der kurze Wisch bewegt die Szene nicht, der Test misst nichts");
+  await touch(ending, []);
+  return ask(tab, "whenScrollingRests()");
+}
+
+function skipAfterSwipeTests(onPhone) {
+  for (const { arrived, started, ending, leadsTo } of TOO_SHORT_SWIPES) {
+    test(`Wer nach ${arrived} zu einer Szene gewischt ist und dort nach ${started} ${HOW_IT_ENDS[ending]}, den führt „Überspringen“ zum Abschnitt „${leadsTo}“`, () =>
+      onPhone(PHONE, async (tab) => {
+        const [, previous, scene, next] = await ask(tab, "sceneStops()");
+        const [from, distance] = { "unten": [previous, SHORT_SWIPE_PX], "oben": [next, -SHORT_SWIPE_PX] }[arrived];
+        await goTo(tab, from);
+        assert.equal(Math.round(await swipeAndLetGo(tab, distance)), scene, "Der Wisch endet nicht auf der Szene, der Test misst nichts");
+        assert.equal(Math.round(await swipeTooShort(tab, { started, ending })), scene, "Nach dem kurzen Wisch steht die Seite nicht wieder auf derselben Szene");
+        await assertSkipLeadsTo(tab, leadsTo);
+      }));
+  }
+
+  test("Wer nach unten wischt und noch während der Fahrt zurück nach oben, den führt „Überspringen“ zum Startbildschirm", () =>
+    onPhone(PHONE, async (tab) => {
+      const [, , scene] = await ask(tab, "sceneStops()");
+      await goTo(tab, scene);
+      await flickWithoutWaiting(tab, FIRST_FLICK_PX);
+      await pause(TURN_BACK_AFTER_MS);
+      assert.equal(Math.round(await flick(tab, FLICK_BACK_PX)), scene, "Nach dem Zurückwischen steht die Seite nicht wieder auf der Ausgangsszene");
+      await assertSkipLeadsTo(tab, "Startbildschirm");
     }));
 }
 
@@ -306,6 +399,6 @@ function textSelectionTests(onPhone) {
 const withFastAnimations = (tests) => (onPhone) => tests((size, check) => onPhone({ ...size, ...FAST_ANIMATIONS }, check));
 
 describeOnPhone("Startseite auf dem Handy: Wischen in der Geschichte und beim Laden", [
-  lateScrollPositionTests, restingFingerTests, skipAfterSettlingTests,
+  lateScrollPositionTests, restingFingerTests, skipAfterSettlingTests, skipAfterSwipeTests,
   ...[storyTests, pinnedPartsTests, textSelectionTests, slowNetworkTests, busyPhoneTests, answerKnobTests, skipTests].map(withFastAnimations),
 ]);
