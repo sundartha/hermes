@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
+import { uhrVorstellen } from "../../../test/helpers/test-uhr.js";
 import * as api from "../src/lib/api.js";
 import {
   ANSWERS, BROWSER_IS_AT_LOGIN, CALL, COUNTRY_LABEL, DESKTOP, EMAIL, GATEWAY, HELP_TARGET, IN_PAGE, LEAVE_TAB, LOGIN_TARGET, NUMBER, NUMBER_SHOWN, ONE_MINUTE_MS, PAGE,
-  PHONE, RETURN_TO_TAB, SIGNED_OUT_PATH, SKIP, TAB_AND_CLOCK, CARD_TEXT, account, answerLogoutWith,
+  PAYMENT_LINKS_OUTSIDE_FOOTER, PHONE, RESTORED_FROM_CACHE, RETURN_TO_TAB, SIGNED_OUT_PATH, SKIP, STATE_PATH, TAB_AND_CLOCK, CARD_TEXT, account, answerLogoutWith,
   answerStateWith, assertTranslated, cardSays, clickLanguage, comeBackAfterAMinute, countryIsShown, linkIsShown, loggedOut, loggedOutVia, loginRequests, logoutCount, lookWhen,
   noConnection, oneLine, openPage, serverError, signedOut, siteOrigin, startAccountSite, stateRequests, stopAccountSite, textIsShown, WEBSITE, withTab,
 } from "./neuer-kundenbereich-im-browser.js";
+import { ZEITGRENZE_MS } from "./neuer-kundenbereich-nach-kauf.js";
 
 const SETTING_UP = "Deine Nummer wird eingerichtet.";
 const FAILED = "Wir konnten deine Nummer nicht einrichten.";
@@ -24,17 +26,12 @@ const SLOW_POLL_MS = 30_000;
 const LAST_FAST_ATTEMPT = 90;
 const LONG_AFTER = 5000;
 const LONGER_THAN_ONE_POLL_MS = 5500;
-const AT_ONCE_MS = 2000;
-const SHORT_WAIT_MS = 400;
-const CHECK_EVERY_MS = 40;
+const BETWEEN_TAB_STEPS_MS = 5000;
 const SHORTEST_SENTENCE = 20;
 
-const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const having = (options) => ({ language } = {}) => account({ language, ...options });
 const provisioning = having({ numberStatus: "provisioning" });
 const failed = having({ numberStatus: "failed" });
-
-const RESTORED_FROM_CACHE = `dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }))`;
 
 const usableButton = (label) => `[...document.querySelectorAll("button")].find((one) => one.checkVisibility() && !one.disabled && one.innerText.trim() === ${JSON.stringify(label)})`;
 const buttonIsUsable = (label) => `Boolean(${usableButton(label)})`;
@@ -84,10 +81,15 @@ async function openUntil(tab, what, condition) {
 async function untilNextStateRequest(tab, action) {
   const before = stateRequests(tab);
   await action();
-  const end = Date.now() + LONGER_THAN_ONE_POLL_MS;
-  while (stateRequests(tab) === before && Date.now() < end) await pause(CHECK_EVERY_MS);
+  await tab.ruhe();
   assert.ok(stateRequests(tab) > before, "Die Seite fragt den Server nicht noch einmal");
-  await pause(SHORT_WAIT_MS);
+}
+
+async function seeAtRest(tab, sentence) {
+  await tab.ruhe();
+  const shown = await tab.evaluate(TEXTS_OUTSIDE_FOOTER);
+  assert.ok(shown.join(" ").includes(sentence), `„${sentence}“ steht nicht da, obwohl der Server alles beantwortet hat (gesehen: ${shown.join(" | ")})`);
+  return lookWhen(tab, `„${sentence}“ steht noch da`, textIsShown(sentence));
 }
 
 function pollDelayTests() {
@@ -153,34 +155,33 @@ function arrivalTests() {
   });
 
   for (const [name, broken] of [["antwortet der Server einmal mit 500", serverError], ["reißt die Verbindung einmal ab", noConnection]]) {
-    test(`Beim Warten auf die Nummer ${name}: Die Anzeige bleibt stehen, und die Nummer erscheint danach trotzdem`, async () => {
-      await withTab({ reply: provisioning }, async (tab) => {
+    test(`Beim Warten auf die Nummer ${name}: Die Anzeige bleibt stehen, und die Nummer erscheint danach trotzdem`, { timeout: ZEITGRENZE_MS }, async () => {
+      await withTab({ testuhr: true, reply: provisioning }, async (tab) => {
         await openUntil(tab, `„${SETTING_UP}“ steht da`, textIsShown(SETTING_UP));
-        await untilNextStateRequest(tab, () => answerStateWith(broken));
+        answerStateWith(broken);
+        await untilNextStateRequest(tab, () => uhrVorstellen(tab, FAST_POLL_MS));
         const during = await tab.evaluate(TEXTS_OUTSIDE_FOOTER);
         assert.ok(during.includes(SETTING_UP), `Nach dem Fehler steht „${SETTING_UP}“ nicht mehr da (gesehen: ${during.join(" | ")})`);
         assert.ok(!during.includes(TRY_AGAIN), "Ein kurzer Fehler beim Nachladen zeigt die Fehleransicht");
 
         answerStateWith(account);
-        await tab.until("Die Nummer erscheint nach dem Fehler von selbst", textIsShown(NUMBER_SHOWN));
+        await uhrVorstellen(tab, FAST_POLL_MS);
+        await seeAtRest(tab, NUMBER_SHOWN);
       });
     });
   }
 
-  test("Im verborgenen Tab fragt die Seite nicht nach der Nummer. Kommt der Kunde zurück, fragt sie sofort", async () => {
-    await withTab({ reply: provisioning, beforeScripts: [TAB_AND_CLOCK] }, async (tab) => {
+  test("Im verborgenen Tab fragt die Seite nicht nach der Nummer. Kommt der Kunde zurück, fragt sie sofort", { timeout: ZEITGRENZE_MS }, async () => {
+    await withTab({ testuhr: true, reply: provisioning, beforeScripts: [TAB_AND_CLOCK] }, async (tab) => {
       await openUntil(tab, `„${SETTING_UP}“ steht da`, textIsShown(SETTING_UP));
       await tab.evaluate(LEAVE_TAB);
       const before = stateRequests(tab);
-      await pause(LONGER_THAN_ONE_POLL_MS);
+      await uhrVorstellen(tab, LONGER_THAN_ONE_POLL_MS);
       assert.equal(stateRequests(tab), before, "Die Seite fragt den Server, obwohl der Tab verborgen ist");
 
       answerStateWith(account);
-      const returned = Date.now();
       await tab.evaluate(RETURN_TO_TAB);
-      await tab.until("Die Nummer erscheint nach der Rückkehr", textIsShown(NUMBER_SHOWN));
-      const waited = Date.now() - returned;
-      assert.ok(waited < AT_ONCE_MS, `Nach der Rückkehr dauerte es ${waited} ms bis zur Nummer, sie wurde also nicht sofort geholt`);
+      await seeAtRest(tab, NUMBER_SHOWN);
     });
   });
 }
@@ -240,32 +241,27 @@ function numberStateTests() {
 }
 
 function languageTests() {
-  test("Nach dem Sprachwechsel steht auch der Satz des Servers sofort in der neuen Sprache", async () => {
-    await withTab({ reply: failed }, async (tab) => {
+  test("Nach dem Sprachwechsel steht auch der Satz des Servers sofort in der neuen Sprache", { timeout: ZEITGRENZE_MS }, async () => {
+    await withTab({ testuhr: true, reply: failed }, async (tab) => {
       const german = await openUntil(tab, `„${FAILED}“ steht da`, textIsShown(FAILED));
-      const switched = Date.now();
       assert.ok(await tab.evaluate(clickLanguage("EN")), "Im Fuß ist kein Knopf „EN“ zu sehen");
-      await tab.until("Der Satz des Servers steht auf Englisch da", textIsShown("We couldn't set up your number."));
-      const waited = Date.now() - switched;
-      assert.ok(waited < AT_ONCE_MS, `Der Satz des Servers wechselte erst nach ${waited} ms die Sprache`);
-      await tab.settle();
-      assertTranslated(await lookWhen(tab, "Der englische Satz steht noch da", textIsShown("We couldn't set up your number.")), german);
+      assertTranslated(await seeAtRest(tab, "We couldn't set up your number."), german);
     });
   });
 
-  test("Schaltet der Kunde schnell hin und zurück, überschreibt die verspätete englische Antwort die deutsche nicht", async () => {
-    await withTab({ reply: failed }, async (tab) => {
+  test("Schaltet der Kunde schnell hin und zurück, überschreibt die verspätete englische Antwort die deutsche nicht", { timeout: ZEITGRENZE_MS }, async () => {
+    const late = Promise.withResolvers();
+    const answer = ({ url }) => {
+      const { pathname, searchParams } = new URL(url);
+      return pathname === STATE_PATH && searchParams.get("sprache") === "en" ? late.promise : null;
+    };
+    await withTab({ testuhr: true, reply: failed, answer }, async (tab) => {
       await openUntil(tab, `„${FAILED}“ steht da`, textIsShown(FAILED));
-      const late = Promise.withResolvers();
-      answerStateWith(({ language }) => (language === "en" ? late.promise : failed({ language })));
-      try {
-        await untilNextStateRequest(tab, () => tab.evaluate(clickLanguage("EN")));
-        await untilNextStateRequest(tab, () => tab.evaluate(clickLanguage("DE")));
-      } finally {
-        late.resolve(failed({ language: "en" }));
-      }
-      await pause(SHORT_WAIT_MS);
-      assert.ok(await tab.evaluate(textIsShown(FAILED)), "Auf der deutschen Seite steht der Satz des Servers nicht mehr auf Deutsch");
+      await untilNextStateRequest(tab, () => tab.evaluate(clickLanguage("EN")));
+      await untilNextStateRequest(tab, () => tab.evaluate(clickLanguage("DE")));
+      const { status, type, body } = failed({ language: "en" });
+      late.resolve({ status, headers: { "Content-Type": type }, body });
+      await seeAtRest(tab, FAILED);
     });
   });
 }
@@ -278,17 +274,17 @@ function sessionTests() {
       await tab.evaluate(RESTORED_FROM_CACHE);
     }],
   ]) {
-    test(`Ist die Anmeldung bei der Rückkehr ${name} abgelaufen, sagt die Seite das, führt zur Anmeldung und zeigt keine Kundendaten mehr`, async () => {
-      await withTab({ size: PHONE, beforeScripts: [TAB_AND_CLOCK] }, async (tab) => {
+    test(`Ist die Anmeldung bei der Rückkehr ${name} abgelaufen, sagt die Seite das, führt zur Anmeldung und zeigt keine Kundendaten mehr`, { timeout: ZEITGRENZE_MS }, async () => {
+      await withTab({ testuhr: true, size: PHONE, beforeScripts: [TAB_AND_CLOCK] }, async (tab) => {
         await openUntil(tab, "Die Nummer steht da", textIsShown(NUMBER_SHOWN));
         answerStateWith(signedOut);
         await comeBack(tab);
-        const seen = await lookWhen(tab, `„${EXPIRED}“ steht da`, textIsShown(EXPIRED));
+        const seen = await seeAtRest(tab, EXPIRED);
         assert.ok(seen.links.some(({ href }) => href === LOGIN_TARGET), `Kein Verweis auf ${LOGIN_TARGET}`);
         assert.equal(await tab.evaluate(buttonIsUsable(SIGN_OUT)), false, `„${SIGN_OUT}“ steht noch da, obwohl niemand angemeldet ist`);
         assertNoCustomerData(seen);
         assertFooterShown(seen);
-        await pause(SHORT_WAIT_MS);
+        await uhrVorstellen(tab, LONGER_THAN_ONE_POLL_MS);
         assertNotSentToLogin(tab, "der Kunde die Seite offen hatte und selbst entscheiden soll");
       });
     });
@@ -321,24 +317,27 @@ function sessionTests() {
   });
 
   for (const [name, broken] of [["ohne Netz", noConnection], ["bei einem Serverfehler", serverError]]) {
-    test(`Rückkehr in den Tab ${name}: Nummer und E-Mail bleiben stehen, denn das ist kein Abmelden`, async () => {
-      await withTab({ beforeScripts: [TAB_AND_CLOCK] }, async (tab) => {
+    test(`Rückkehr in den Tab ${name}: Nummer und E-Mail bleiben stehen, denn das ist kein Abmelden`, { timeout: ZEITGRENZE_MS }, async () => {
+      await withTab({ testuhr: true, beforeScripts: [TAB_AND_CLOCK] }, async (tab) => {
         const before = await openUntil(tab, "Die Nummer steht da", textIsShown(NUMBER_SHOWN));
         answerStateWith(broken);
         await untilNextStateRequest(tab, () => comeBackAfterAMinute(tab));
-        const seen = await lookWhen(tab, "Die Nummer steht noch da", textIsShown(NUMBER_SHOWN));
+        const seen = await seeAtRest(tab, NUMBER_SHOWN);
         assert.deepEqual(seen.texts, before.texts);
       });
     });
   }
 
-  test("Wer oft zwischen Tabs wechselt, löst nicht bei jedem Wechsel eine Anfrage aus", async () => {
-    await withTab({ beforeScripts: [TAB_AND_CLOCK] }, async (tab) => {
+  test("Wer oft zwischen Tabs wechselt, löst nicht bei jedem Wechsel eine Anfrage aus", { timeout: ZEITGRENZE_MS }, async () => {
+    await withTab({ testuhr: true, beforeScripts: [TAB_AND_CLOCK] }, async (tab) => {
       await openUntil(tab, "Die Nummer steht da", textIsShown(NUMBER_SHOWN));
       await untilNextStateRequest(tab, () => comeBackAfterAMinute(tab));
       const before = stateRequests(tab);
-      for (const step of [LEAVE_TAB, RETURN_TO_TAB, LEAVE_TAB, RETURN_TO_TAB]) await tab.evaluate(step);
-      await pause(SHORT_WAIT_MS);
+      for (const step of [LEAVE_TAB, RETURN_TO_TAB, LEAVE_TAB, RETURN_TO_TAB]) {
+        await uhrVorstellen(tab, BETWEEN_TAB_STEPS_MS);
+        await tab.evaluate(step);
+      }
+      await tab.ruhe();
       assert.equal(stateRequests(tab), before, "Innerhalb von 30 s wurde noch einmal nachgeprüft");
     });
   });
@@ -346,12 +345,13 @@ function sessionTests() {
 
 function failureTests() {
   for (const [name, broken] of [["Der Server antwortet mit 500", serverError], ["Es gibt kein Netz", noConnection]]) {
-    test(`${name} beim Öffnen: Die Seite sagt es, und „${TRY_AGAIN}“ lädt den Bereich, sobald der Server antwortet`, async () => {
-      await withTab({ size: PHONE, reply: broken }, async (tab) => {
+    test(`${name} beim Öffnen: Die Seite sagt es, und „${TRY_AGAIN}“ lädt den Bereich, sobald der Server antwortet`, { timeout: ZEITGRENZE_MS }, async () => {
+      await withTab({ testuhr: true, size: PHONE, reply: broken }, async (tab) => {
         const seen = await openUntil(tab, `Ein Knopf „${TRY_AGAIN}“ ist da`, buttonIsUsable(TRY_AGAIN));
         const sentences = (await tab.evaluate(TEXTS_OUTSIDE_FOOTER)).filter((text) => text.length >= SHORTEST_SENTENCE && text !== TRY_AGAIN);
         assert.ok(sentences.length > 0, "Zum Knopf fehlt ein Satz, was los ist");
         assertNoCustomerData(seen);
+        assert.equal(await tab.evaluate(PAYMENT_LINKS_OUTSIDE_FOOTER), 0, "Ohne geladenen Bereich bietet die Seite einen Tarif an");
         assertFooterShown(seen);
         assertNotSentToLogin(tab, "der Kunde angemeldet sein kann");
 
@@ -458,13 +458,11 @@ async function openView(tab, { name, expires }, ready) {
 function viewTests() {
   for (const view of VIEWS) {
     const beforeScripts = [TAB_AND_CLOCK];
-    test(`${view.name}: DE schaltet jeden Text um`, async () => {
-      await withTab({ lang: "en", beforeScripts, reply: view.reply ?? having(view.options) }, async (tab) => {
+    test(`${view.name}: DE schaltet jeden Text um`, { timeout: ZEITGRENZE_MS }, async () => {
+      await withTab({ testuhr: true, lang: "en", beforeScripts, reply: view.reply ?? having(view.options) }, async (tab) => {
         const english = await openView(tab, view, view.english);
         assert.ok(await tab.evaluate(clickLanguage("DE")), "Im Fuß ist kein Knopf „DE“ zu sehen");
-        await tab.until(`„${view.german}“ steht da`, textIsShown(view.german));
-        await pause(SHORT_WAIT_MS);
-        assertTranslated(await lookWhen(tab, `„${view.german}“ steht noch da`, textIsShown(view.german)), english);
+        assertTranslated(await seeAtRest(tab, view.german), english);
         assert.deepEqual(await tab.violations(), [], "Die Seite verstößt gegen die Content-Security-Policy des Gateways");
         assert.deepEqual(tab.foreign, [], "Die Seite fragt einen fremden Ursprung an");
       });

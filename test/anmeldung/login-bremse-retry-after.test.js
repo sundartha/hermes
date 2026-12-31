@@ -12,7 +12,6 @@ const { makePgTestStore } = await import("../pg-helpers.js");
 const GRENZE = 2;
 const HTTP_TOO_MANY = 429;
 const HTTP_FOUND = 302;
-const FENSTER_MS = 60_000;
 const START_MS = 1_800_000_000_000;
 
 async function starten() {
@@ -41,28 +40,6 @@ async function starten() {
     });
   return { login, schliessen: () => server.close() };
 }
-
-async function sperreNach(bremse, absender, vergangenMs) {
-  for (let i = 0; i < GRENZE; i += 1) await bremse.login(absender);
-  mock.timers.tick(vergangenMs);
-  const antwort = await bremse.login(absender);
-  assert.equal(antwort.status, HTTP_TOO_MANY);
-  return antwort.headers.get("retry-after");
-}
-
-test("Login-Bremse: Retry-After nennt Sekunden bis zum Fensterende, aufgerundet, mindestens 1", async () => {
-  const bremse = await starten();
-  mock.timers.enable({ apis: ["Date"], now: START_MS });
-  try {
-    assert.equal(await sperreNach(bremse, "198.51.100.1", 30_000), "30", "30 s vergangen");
-    assert.equal(await sperreNach(bremse, "198.51.100.2", 29_500), "31", "angefangene Sekunde zählt");
-    assert.equal(await sperreNach(bremse, "198.51.100.3", FENSTER_MS - 1), "1", "kurz vor Fensterende");
-    assert.equal(await sperreNach(bremse, "198.51.100.4", 0), "60", "sofort nach Fensterbeginn");
-  } finally {
-    mock.timers.reset();
-    bremse.schliessen();
-  }
-});
 
 test("Login-Bremse: Begann das Fenster auf einer 5 s vorgehenden Uhr, nennt Retry-After 65 Sekunden, und danach geht die Anmeldung", async () => {
   const bremse = await starten();

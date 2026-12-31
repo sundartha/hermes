@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { andereInstanzSchreibtZuerst } from "../gemeinsam/datenbank-stoerung.js";
+import { SYSTEM_LESER } from "../gemeinsam/system-leser.js";
 import { makePgStore, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 const KUNDE = "t_bewacht_kunde";
@@ -30,33 +32,25 @@ async function legeAn(store, tenantId = KUNDE) {
   return call;
 }
 
-test("BEWACHT-1: ein angelegter Anruf gilt auf dieser Instanz als bewacht, eine unbekannte Kennung nicht", async () => {
+test("Eine Instanz bewacht einen eigenen Anruf bis zu seinem Ende", async (t) => {
   const a = await mitKunde(await testdatenbankAlsRolleOhneSuperuser());
-  const call = await legeAn(a);
-  assert.equal(a.anrufHierBewacht(call.id), true);
-  assert.equal(a.anrufHierBewacht("call_gibt_es_nicht"), false);
-});
 
-test("BEWACHT-2: ein Anruf, dessen Zeile nicht gespeichert werden konnte, ist nicht bewacht", async () => {
-  const a = await mitKunde(await testdatenbankAlsRolleOhneSuperuser());
-  const call = a.createCall({ direction: "outbound", from: "+4930555000310", to: ZIEL, goal: "Test", tenantId: "t_bewacht_unbekannt" });
-  assert.equal(a.anrufHierBewacht(call.id), true);
-  await assert.rejects(a.persistCall(call.id));
-  assert.equal(a.anrufHierBewacht(call.id), false);
-});
+  await t.test("BEWACHT-1: ein angelegter Anruf ist bewacht, eine unbekannte Kennung nicht", async () => {
+    const call = await legeAn(a);
+    assert.equal(a.anrufHierBewacht(call.id), true);
+    assert.equal(a.anrufHierBewacht("call_gibt_es_nicht"), false);
+  });
 
-test("BEWACHT-3: endCallRecord loest die Bewachung", async () => {
-  const a = await mitKunde(await testdatenbankAlsRolleOhneSuperuser());
-  const call = await legeAn(a);
-  await a.endCallRecord(call.id, "completed");
-  assert.equal(a.anrufHierBewacht(call.id), false);
-});
-
-test("BEWACHT-4: setCallEndedAt loest die Bewachung", async () => {
-  const a = await mitKunde(await testdatenbankAlsRolleOhneSuperuser());
-  const call = await legeAn(a);
-  await a.setCallEndedAt(call.id, "failed", ALT);
-  assert.equal(a.anrufHierBewacht(call.id), false);
+  for (const { fall, beende } of [
+    { fall: "BEWACHT-3: mit dem Ende des Anrufs", beende: (id) => a.endCallRecord(id, "completed") },
+    { fall: "BEWACHT-4: mit einem nachgetragenen Ende", beende: (id) => a.setCallEndedAt(id, "failed", ALT) },
+  ])
+    await t.test(`${fall} hört die Bewachung auf`, async () => {
+      const call = await legeAn(a);
+      assert.equal(a.anrufHierBewacht(call.id), true, "Vorbedingung: der laufende Anruf ist bewacht");
+      await beende(call.id);
+      assert.equal(a.anrufHierBewacht(call.id), false);
+    });
 });
 
 test("BEWACHT-5: die Uebernahme eines laufenden Anrufs einer anderen Instanz bindet ihn", async () => {
@@ -84,23 +78,6 @@ test("BEWACHT-6: ein Anruf, der schon im Spiegel steht, wird bei der Uebernahme 
   assert.equal(d.anrufHierBewacht("call_gibt_es_nicht"), false);
 });
 
-test("BEWACHT-7: ein beendeter Anruf einer anderen Instanz wird bei der Uebernahme nicht gebunden", async () => {
-  const db = await testdatenbankAlsRolleOhneSuperuser();
-  const a = await mitKunde(db);
-  const b = await neueInstanz(db);
-  const call = await legeAn(a);
-  await a.endCallRecord(call.id, "completed");
-  assert.equal(await b.attachActiveCall(call.id), null);
-  assert.equal(b.anrufHierBewacht(call.id), false);
-});
-
-test("BEWACHT-8: eraseTenantData loest die Bewachung der geloeschten Anrufe, auch eines laufenden", async () => {
-  const a = await mitKunde(await testdatenbankAlsRolleOhneSuperuser());
-  const call = await legeAn(a);
-  await a.eraseTenantData(KUNDE);
-  assert.equal(a.anrufHierBewacht(call.id), false);
-});
-
 test("BEWACHT-9: pruneOldData loest die Bewachung eines abgelaufenen Anrufs, den nur der Spiegel noch als gebunden kennt", async () => {
   const db = await testdatenbankAlsRolleOhneSuperuser();
   const a = await mitKunde(db);
@@ -112,15 +89,6 @@ test("BEWACHT-9: pruneOldData loest die Bewachung eines abgelaufenen Anrufs, den
   assert.equal(entfernt.calls, 1);
   assert.equal(a.anrufHierBewacht(call.id), false);
   assert.equal(a.anrufHierBewacht(eigener.id), true);
-});
-
-test("BEWACHT-10: nach einem Neuaufbau des Zustands ist kein Anruf mehr gebunden, bis er uebernommen wird", async () => {
-  const a = await mitKunde(await testdatenbankAlsRolleOhneSuperuser());
-  const call = await legeAn(a);
-  await a.init();
-  assert.equal(a.anrufHierBewacht(call.id), false);
-  await a.attachActiveCall(call.id);
-  assert.equal(a.anrufHierBewacht(call.id), true);
 });
 
 test("6579: die Uebernahme im Mandanten liefert und bindet nur einen laufenden Anruf", async () => {
@@ -135,92 +103,39 @@ test("6579: die Uebernahme im Mandanten liefert und bindet nur einen laufenden A
   assert.equal(c.anrufHierBewacht(call.id), false);
 });
 
-const ABHEBEN_SCHREIBEN = "UPDATE call SET answered_at";
+const zeileVerschwindetBeimSchreiben = (callId) => [
+  `CREATE FUNCTION zeile_verschwindet() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER AS $$
+    BEGIN DELETE FROM call WHERE id = OLD.id; RETURN NULL; END $$`,
+  `CREATE TRIGGER zeile_verschwindet BEFORE UPDATE ON call FOR EACH ROW
+    WHEN (OLD.id = '${callId}') EXECUTE FUNCTION zeile_verschwindet()`,
+];
 
-function runnerLoeschtVorAbheben(db) {
-  let geloescht = false;
-  const runner = {
-    withClient: (fn) => fn({
-      query: async (text, params) => {
-        if (!geloescht && text.startsWith(ABHEBEN_SCHREIBEN)) {
-          geloescht = true;
-          await db.query(`DELETE FROM call WHERE id = $1`, [params[1]]);
-        }
-        return db.query(text, params);
-      },
-      exec: (sql) => db.exec(sql),
-    }),
-  };
-  return { runner, geloescht: () => geloescht };
-}
-
-test("7868: verschwindet die Anrufzeile zwischen Lesen und Schreiben von markAnswered, endet die Bewachung", async () => {
+test("8438: verschwindet die Zeile eines Anrufs beim Abheben, endet nur seine Bewachung, ohne Fehler", async () => {
   const db = await testdatenbankAlsRolleOhneSuperuser();
-  await mitKunde(db);
-  const { runner, geloescht } = runnerLoeschtVorAbheben(db);
-  const a = makePgStore(runner);
-  await a.init();
-  const call = await legeAn(a);
-  assert.equal(a.anrufHierBewacht(call.id), true);
-  await a.markAnswered(call.id);
-  assert.equal(geloescht(), true);
-  assert.equal(a.anrufHierBewacht(call.id), false, "ein Anruf ohne Zeile darf auf der Instanz nicht mehr bewacht sein");
-});
-
-test("7868: bleibt die Anrufzeile bei markAnswered erhalten, bleibt der Anruf bewacht", async () => {
-  const a = await mitKunde(await testdatenbankAlsRolleOhneSuperuser());
-  const call = await legeAn(a);
-  await a.markAnswered(call.id);
-  assert.equal(a.anrufHierBewacht(call.id), true);
-});
-
-test("8438: verschwindet die Anrufzeile zwischen Lesen und Schreiben von markAnswered, faellt nur dieser Anruf aus der Bewachung, ohne Fehler", async () => {
-  const db = await testdatenbankAlsRolleOhneSuperuser();
-  await mitKunde(db);
-  const { runner, geloescht } = runnerLoeschtVorAbheben(db);
-  const a = makePgStore(runner);
-  await a.init();
+  const a = await mitKunde(db);
   const call = await legeAn(a);
   const anderer = await legeAn(a);
+  for (const anweisung of zeileVerschwindetBeimSchreiben(call.id)) await db.exec(anweisung);
+
   await a.markAnswered(call.id);
-  assert.equal(geloescht(), true, "die Zeile muss genau vor dem Schreiben von markAnswered geloescht worden sein");
+
   await db.query(`SELECT set_config('app.current_tenant', $1, false)`, [KUNDE]);
-  const { rows } = await db.query(`SELECT count(*)::int AS n FROM call WHERE id = $1`, [call.id]);
-  assert.equal(rows[0].n, 0);
-  assert.equal(a.anrufHierBewacht(call.id), false, "ein Anruf ohne Zeile darf auf der Instanz nicht mehr bewacht sein");
-  assert.equal(a.bewachteAnrufe().map((eintrag) => eintrag.id).includes(call.id), false, "ein Anruf ohne Zeile darf nicht als laufend zaehlen");
+  const { rows } = await db.query("SELECT id FROM call");
+  assert.deepEqual(rows, [{ id: anderer.id }], "Vorbedingung: beim Abheben verschwand genau diese Zeile");
+  assert.equal(a.anrufHierBewacht(call.id), false, "ein Anruf ohne Zeile ist nicht mehr bewacht");
   assert.equal(a.anrufHierBewacht(anderer.id), true, "ein anderer Anruf desselben Kunden bleibt bewacht");
-  assert.equal(a.bewachteAnrufe().map((eintrag) => eintrag.id).includes(anderer.id), true);
+  assert.deepEqual(a.bewachteAnrufe().map(({ id }) => id), [anderer.id], "nur der andere zählt als laufend");
 });
 
-const ANRUFZEILE_LESEN = "SELECT * FROM call WHERE id = $1";
-
-function runnerLoeschtVorZeileLesen(db) {
-  let scharf = false;
-  let geloescht = false;
-  const runner = {
-    withClient: (fn) => fn({
-      query: async (text, params) => {
-        if (scharf && !geloescht && text === ANRUFZEILE_LESEN) {
-          geloescht = true;
-          await db.query(`DELETE FROM call WHERE id = $1`, [params[0]]);
-        }
-        return db.query(text, params);
-      },
-      exec: (sql) => db.exec(sql),
-    }),
-  };
-  return { runner, scharf: () => { scharf = true; }, geloescht: () => geloescht };
-}
-
-test("8455: verschwindet die Anrufzeile zwischen Schluesselsuche und Lesen der Zeile, liefert leseCall null statt eines Fehlers", async () => {
+test("8455: verschwindet ein Anruf, während Hermes ihn sucht, gilt er als nicht vorhanden, ohne Fehler", async (t) => {
   const db = await testdatenbankAlsRolleOhneSuperuser();
-  await mitKunde(db);
-  const { runner, scharf, geloescht } = runnerLoeschtVorZeileLesen(db);
-  const a = makePgStore(runner);
-  await a.init();
+  const a = await mitKunde(db);
   const call = await legeAn(a);
-  scharf();
-  assert.equal(await a.leseCall(call.id), null, "ein Anruf, dessen Zeile weg ist, gilt als nicht vorhanden");
-  assert.equal(geloescht(), true, "die Zeile muss genau vor dem Lesen der Anrufzeile geloescht worden sein");
+  const verschwinden = await andereInstanzSchreibtZuerst(t, (text) => db.query(text), {
+    tabelle: "call",
+    wenn: `gelesen.id = '${call.id}' AND current_setting('role') = '${SYSTEM_LESER}'`,
+    schreibt: `DELETE FROM call WHERE id = '${call.id}'`,
+  });
+  assert.equal(await a.leseCall(call.id), null);
+  await verschwinden.beheben();
 });

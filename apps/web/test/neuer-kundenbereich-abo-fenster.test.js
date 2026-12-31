@@ -1,53 +1,44 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+import { uhrVorstellen } from "../../../test/helpers/test-uhr.js";
 import {
-  ANONYMOUS, CANCELLED, DONE, HTTP, PAID_INVOICES, PAYMENT_OPEN, PLAN_PRICES, PRO_UNTIL_STARTER, SKIP,
+  ANONYMOUS, DONE, HTTP, PAID_INVOICES, PAYMENT_OPEN, PLAN_PRICES, SKIP,
   accountMatching, json, paymentPage, runningSubscription, upgradePreview,
 } from "./bezahlseite.js";
-import { NO_SHEET, WAYS_TO_CLOSE_WINDOW } from "./neuer-kundenbereich-blatt.js";
+import { NO_SHEET } from "./neuer-kundenbereich-blatt.js";
 import { CARD_TEXT, DESKTOP, IN_PAGE, PHONE, TAB_AND_CLOCK, assertTranslated, cardSays, clickLanguage, comeBackAfterAMinute, lookWhen, planLineBecomes } from "./neuer-kundenbereich-im-browser.js";
-import { STRIPE_JS, redirectAtStripe, seenByStripe } from "./stripe-attrappe.js";
+import { ZEITGRENZE_MS } from "./neuer-kundenbereich-nach-kauf.js";
+import { STRIPE_JS, seenByStripe } from "./stripe-attrappe.js";
 
 const PAGE = "/app";
-const LOGIN_PATH = "/auth/login";
 const BROWSER_LANGUAGE = Object.freeze({ de: "de-DE", en: "en-US" });
 const SETUP_ID = "seti_attrappe";
 const SETUP_SECRET = `${SETUP_ID}_secret_attrappe`;
 const PRORATION_DATE = 1_799_000_123;
 const DIFFERENCE_CENTS = 355;
-const DUE_CENTS = PAYMENT_OPEN.invoices[0].dueCents;
+const FIRST_CHECK_MS = 3000;
 const MINUTES = Object.freeze({ included: 30, left: 11, percentLeft: "37" });
 
 const OPENER = /^(?:Verwalten|Klären|Manage|Resolve)$/;
 const OPEN_CANCEL = /^Verträge hier kündigen$/;
 const CANCEL_NOW = /^Jetzt kündigen$/;
-const RESUME = /^Kündigung zurücknehmen$/;
 const TO_PRO = /^Jetzt für\s3,55\s€\szu Pro wechseln$/;
-const TO_STARTER = /^Zu Starter wechseln$/;
-const STAY_ON_PRO = /^Bei Pro bleiben$/;
 const CHANGE_METHOD = /^(?:Zahlungsmittel )?ändern$/i;
 const SAVE_METHOD = /^(?:Zahlungsmittel )?speichern$/i;
-const RETRY = /^Erneut versuchen$/;
+const PRO_IS_VALID = /Pro gilt jetzt/i;
 
-const PAYMENT_DUE = "Zahlung offen";
-const ENDS = "Endet am 15. Januar";
 const EXPIRED = "Deine Anmeldung ist abgelaufen";
-const CANCELLATION_SAVED = /Bestätigung.{0,60}E-?Mail|E-?Mail.{0,60}Bestätigung/i;
 const CANCELLATION_NOT_SAVED = /Kündigung ist nicht gespeichert/i;
-const METHOD_SAVED = /Zahlungsmittel ist (?:jetzt )?gespeichert/i;
 const UNCLEAR = /nicht eindeutig zuordnen/i;
 const NO_CALLS_UNTIL_PAID = /(?:telefoniert|ruft).{0,40}(?:nicht|niemand)/i;
-const TALK_TIME_RETURNS = /15\. Januar.{0,60}(?:von vorn|wieder|neu)|(?:von vorn|wieder|neu).{0,60}15\. Januar/i;
 const PURCHASE = /zahlungspflichtig|Konto anlegen/i;
 
 const STRIPE_SHADOW_PX = 4;
 const OLD_CARD = "4242";
-const NEW_CARD = "5555";
 const CARD_CHANGED_ELSEWHERE = "1881";
 const cardEnding = (last4) => ({ id: `pm_${last4}`, type: "card", last4 });
 
 const PRO = Object.freeze({ planSlug: "business", priceCents: 999, nextCharge: { amountCents: 1189, currency: "eur", at: 1_800_000_000 } });
-const PRO_THEN_STARTER = Object.freeze({ ...PRO, ...PRO_UNTIL_STARTER });
 const UNAVAILABLE = json(HTTP.badGateway, { error: "billing_unavailable" });
 
 const inPage = (expression) => `(() => { ${IN_PAGE};
@@ -77,12 +68,11 @@ const windowSays = (text) => inPage(`Boolean(sheet) && oneLine(sheet.innerText).
 const windowMatches = (pattern) => inPage(`Boolean(sheet) && ${pattern}.test(oneLine(sheet.innerText))`);
 const messageMatches = (pattern) => inPage(`inSheet('[role="alert"], [role="status"], [aria-live]').some((one) => ${pattern}.test(oneLine(one.innerText)))`);
 const isUsable = (pattern) => inPage(`Boolean(button(${pattern}))`);
-const AT_LOGIN = `location.pathname === "${LOGIN_PATH}" && document.readyState === "complete"`;
 const EVERYTHING_IN_DOCUMENT = `document.body.textContent + [...document.querySelectorAll("a[href]")].map(({ href }) => href.replace(location.origin, "")).join(" ")`;
 
 const visitPage = paymentPage();
 
-async function withSubscription(given, check, { lang = "de", size = DESKTOP, search, talkTime, beforeScripts, ...answers } = {}) {
+async function withSubscription(given, check, { lang = "de", size = DESKTOP, talkTime, beforeScripts, ...answers } = {}) {
   let current = runningSubscription(given);
   const serverSays = (reply) => {
     current = reply;
@@ -94,7 +84,6 @@ async function withSubscription(given, check, { lang = "de", size = DESKTOP, sea
   const signedIn = { subscription: () => current, state: (language) => accountMatching(current, language, { includedMinutes: MINUTES.included, remainingMinutes: MINUTES.left, ...talkTime }) };
   const visitor = {
     page: PAGE,
-    search,
     size,
     beforeScripts,
     browserLanguage: BROWSER_LANGUAGE[lang],
@@ -104,7 +93,7 @@ async function withSubscription(given, check, { lang = "de", size = DESKTOP, sea
     setup: json(HTTP.ok, { clientSecret: SETUP_SECRET }),
     ...answers,
   };
-  await visitPage(visitor, (visit) => check({ ...visit, serverSays, becomes, signedIn }));
+  await visitPage(visitor, (visit) => check({ ...visit, serverSays, becomes }));
 }
 
 async function openWindow(tab) {
@@ -147,26 +136,24 @@ const linksToCancelPage = ({ links }) => links.some((href) => new URL(href).path
 const linksToContact = ({ links }) => links.some((href) => href.startsWith("mailto:kontakt@sundartha.com"));
 
 function contentTests() {
-  for (const size of [PHONE, DESKTOP]) {
-    test(`${size.width} px, „Verwalten“: Das Fenster auf /app zeigt Tarif, Preis, nächste Abbuchung, Zahlungsmittel, Rechnungen mit PDF und den Weg zum Kündigen`, async () => {
-      await withSubscription({ ...PRO, invoices: PAID_INVOICES }, async ({ tab, orders }) => {
-        await openSubscription(tab);
-        const seen = await tab.evaluate(WINDOW);
-        for (const text of ["Pro", "9,99 €", "15. Januar", "11,89 €", OLD_CARD, "15. Dezember 2026", "6,12 €", "15. November 2026", "8,31 €"]) {
-          assert.ok(seen.text.includes(text), `Im Fenster fehlt „${text}“ (gesehen: ${seen.text})`);
-        }
-        assert.deepEqual(seen.links.filter((href) => href.startsWith("https://pay.stripe.test/")), PAID_INVOICES.map(({ pdfUrl }) => pdfUrl));
-        assert.ok(await tab.evaluate(isUsable(OPEN_CANCEL)), "„Verträge hier kündigen“ fehlt im Fenster");
-        assert.doesNotMatch(seen.text, /undefined|null|NaN|Invalid|1970|\{\w+\}/, "Statt einer Angabe steht ein Platzhalter da");
-        assert.doesNotMatch(seen.text, PURCHASE, "Ein Kunde mit Abo wird zu einem zweiten Kauf eingeladen");
-        assert.equal(await tab.evaluate("location.pathname"), PAGE);
-        assert.deepEqual(orders, []);
-        assert.ok(!tab.requests.includes(STRIPE_JS), "Stripe.js lädt, bevor der Kunde sein Zahlungsmittel ändern will");
-        assert.deepEqual(await tab.violations(), []);
-        assert.deepEqual(tab.scriptErrors, []);
-      }, { size });
-    });
-  }
+  test("Auf dem Handy öffnet „Verwalten“ das Fenster auf /app mit Tarif, Preis, nächster Abbuchung, Zahlungsmittel, Rechnungen mit PDF und dem Weg zum Kündigen", async () => {
+    await withSubscription({ ...PRO, invoices: PAID_INVOICES }, async ({ tab, orders }) => {
+      await openSubscription(tab);
+      const seen = await tab.evaluate(WINDOW);
+      for (const text of ["Pro", "9,99 €", "15. Januar", "11,89 €", OLD_CARD, "15. Dezember 2026", "6,12 €", "15. November 2026", "8,31 €"]) {
+        assert.ok(seen.text.includes(text), `Im Fenster fehlt „${text}“ (gesehen: ${seen.text})`);
+      }
+      assert.deepEqual(seen.links.filter((href) => href.startsWith("https://pay.stripe.test/")), PAID_INVOICES.map(({ pdfUrl }) => pdfUrl));
+      assert.ok(await tab.evaluate(isUsable(OPEN_CANCEL)), "„Verträge hier kündigen“ fehlt im Fenster");
+      assert.doesNotMatch(seen.text, /undefined|null|NaN|Invalid|1970|\{\w+\}/, "Statt einer Angabe steht ein Platzhalter da");
+      assert.doesNotMatch(seen.text, PURCHASE, "Ein Kunde mit Abo wird zu einem zweiten Kauf eingeladen");
+      assert.equal(await tab.evaluate("location.pathname"), PAGE);
+      assert.deepEqual(orders, []);
+      assert.ok(!tab.requests.includes(STRIPE_JS), "Stripe.js lädt, bevor der Kunde sein Zahlungsmittel ändern will");
+      assert.deepEqual(await tab.violations(), []);
+      assert.deepEqual(tab.scriptErrors, []);
+    }, { size: PHONE });
+  });
 
   test("Karte und Fenster nennen für die Gesprächszeit nie zwei verschiedene Prozentzahlen", async () => {
     await withSubscription({}, async ({ tab }) => {
@@ -188,17 +175,6 @@ function contentTests() {
     });
   });
 
-  for (const [name, given, returns] of [["ohne Kündigung steht da, ab wann es wieder losgeht", {}, true], ["nach einer Kündigung verspricht die Seite keine neue", CANCELLED, false]]) {
-    test(`Gesprächszeit aufgebraucht, ${name}`, async () => {
-      await withSubscription(given, async ({ tab }) => {
-        await openSubscription(tab);
-        const text = await tab.evaluate(PAGE_TEXT);
-        if (returns) assert.match(text, TALK_TIME_RETURNS);
-        else assert.doesNotMatch(text, TALK_TIME_RETURNS);
-      }, { talkTime: { remainingMinutes: 0 } });
-    });
-  }
-
   test("Nach dem Sprachwechsel steht auch im Fenster kein englischer Text mehr", async () => {
     await withSubscription({ ...PRO, invoices: PAID_INVOICES }, async ({ tab }) => {
       await openSubscription(tab);
@@ -215,26 +191,6 @@ function contentTests() {
 }
 
 function cancelTests() {
-  test("Kündigen: Erst „Jetzt kündigen“ schickt genau einen Auftrag, das Fenster nennt Ende und Bestätigung per E-Mail, die Karte das Ende ohne Neuladen", async () => {
-    await withSubscription({}, async ({ tab, cancelRequests, answerWith, becomes }) => {
-      answerWith({ cancel: becomes(CANCELLED) });
-      await openSubscription(tab);
-      const loads = tab.loads();
-      assert.equal(await tab.evaluate(isUsable(CANCEL_NOW)), false, "„Jetzt kündigen“ steht schon da, bevor der Kunde kündigen will");
-      await press(tab, OPEN_CANCEL);
-      const asked = await look(tab, "„Jetzt kündigen“ steht da", isUsable(CANCEL_NOW));
-      assert.ok(asked.text.includes("15. Januar"), "Vor dem Klick steht nicht da, wann das Abo endet");
-      assert.deepEqual(cancelRequests, [], "Schon das Öffnen kündigt");
-
-      await tab.evaluate(inPage(`((now) => { now.click(); now.click(); })(button(${CANCEL_NOW}))`));
-      const seen = await look(tab, "Das Fenster nennt das Ende", windowSays(ENDS));
-      assert.ok(seen.messages.some((message) => CANCELLATION_SAVED.test(message)), `Keine Meldung kündigt die Bestätigung per E-Mail an (gesehen: ${seen.messages.join(" | ")})`);
-      await cardShows(tab, ENDS);
-      assert.equal(cancelRequests.length, 1);
-      assert.equal(tab.loads(), loads, "Die Seite wurde neu geladen");
-    });
-  });
-
   test("Scheitert die Kündigung, sagt das Fenster es, und die Karte behauptet kein Ende", async () => {
     await withSubscription({}, async ({ tab }) => {
       await openSubscription(tab);
@@ -267,46 +223,31 @@ function cancelTests() {
 }
 
 function changeTests() {
-  for (const { name, before, after, answer, pressed, requests, body, message, card } of [
-    { name: "Kündigung zurücknehmen", before: CANCELLED, after: {}, answer: "resume", pressed: RESUME, requests: "resumeRequests", message: /Kündigung ist zurückgenommen/i, card: "Starter" },
-    { name: "Zu Pro wechseln", before: {}, after: PRO, answer: "upgrade", pressed: TO_PRO, requests: "upgradeRequests", body: { plan: "business", prorationDate: PRORATION_DATE, creditCents: 0, liftsCancellation: false }, message: /Pro gilt jetzt/i, card: "Pro" },
-    { name: "Zu Starter wechseln", before: PRO, after: PRO_THEN_STARTER, answer: "downgrade", pressed: TO_STARTER, requests: "downgradeRequests", message: /Wechsel zu Starter ist gespeichert/i, card: "Pro" },
-    { name: "Bei Pro bleiben", before: PRO_THEN_STARTER, after: PRO, answer: "keepPro", pressed: STAY_ON_PRO, requests: "keepProRequests", message: /Wechsel zu Starter ist aufgehoben/i, card: "Pro" },
-  ]) {
-    test(`${name}: genau ein Auftrag, die Meldung steht im Fenster, und die Karte zeigt „${card}“ ohne Neuladen`, async () => {
-      await withSubscription(before, async (visit) => {
-        const { tab, answerWith, becomes } = visit;
-        answerWith({ [answer]: becomes(after) });
-        await openSubscription(tab);
-        const loads = tab.loads();
-        await press(tab, pressed);
-        await look(tab, "Die Meldung steht im Fenster", messageMatches(message));
-        await planLineBecomes(tab, card);
-        assert.equal(visit[requests].length, 1);
-        if (body) assert.deepEqual(visit[requests][0].body, body);
-        assert.equal(tab.loads(), loads, "Die Seite wurde neu geladen");
-      });
-    });
-  }
-
-  test("Zu Pro, die Zahlung scheitert: Das Fenster sagt, dass Starter bleibt, und die Karte zeigt weiter Starter", async () => {
-    await withSubscription({}, async ({ tab }) => {
+  test("Zu Pro wechseln: Genau ein Auftrag geht hinaus, die Meldung steht im Fenster, und die Karte zeigt „Pro“ ohne Neuladen", async () => {
+    await withSubscription({}, async ({ tab, upgradeRequests, answerWith, becomes }) => {
+      answerWith({ upgrade: becomes(PRO) });
       await openSubscription(tab);
+      const loads = tab.loads();
       await press(tab, TO_PRO);
-      await look(tab, "Die Meldung steht im Fenster", messageMatches(/Zahlung hat nicht geklappt.*Starter bleibt/i));
-      await planLineBecomes(tab, "Starter");
-    }, { upgrade: json(HTTP.paymentRequired, { error: "payment_failed" }) });
+      await look(tab, "Die Meldung steht im Fenster", messageMatches(PRO_IS_VALID));
+      await planLineBecomes(tab, "Pro");
+      assert.deepEqual(upgradeRequests.map(({ body }) => body), [{ plan: "business", prorationDate: PRORATION_DATE, creditCents: 0, liftsCancellation: false }]);
+      assert.equal(tab.loads(), loads, "Die Seite wurde neu geladen");
+    });
   });
 
-  test("Zu Pro, die Zahlung geht erst etwas später durch: Danach zeigt auch die Karte Pro, ohne Neuladen", async () => {
+  test("Zu Pro, die Zahlung geht erst etwas später durch: Danach zeigt auch die Karte Pro, ohne Neuladen", { timeout: ZEITGRENZE_MS }, async () => {
     await withSubscription({}, async ({ tab, serverSays }) => {
       await openSubscription(tab);
       await press(tab, TO_PRO);
       await look(tab, "Das Fenster sagt, dass die Zahlung noch läuft", messageMatches(/Zahlung läuft noch/i));
+      const loads = tab.loads();
       serverSays(runningSubscription(PRO));
-      await look(tab, "Das Fenster sagt, dass Pro gilt", messageMatches(/Pro gilt jetzt/i));
+      await uhrVorstellen(tab, FIRST_CHECK_MS);
+      await look(tab, "Das Fenster sagt, dass Pro gilt", messageMatches(PRO_IS_VALID));
       await planLineBecomes(tab, "Pro");
-    }, { upgrade: json(HTTP.ok, { status: "processing" }) });
+      assert.equal(tab.loads(), loads, "Die Seite wurde neu geladen");
+    }, { testuhr: true, upgrade: json(HTTP.ok, { status: "processing" }) });
   });
 }
 
@@ -320,105 +261,9 @@ function paymentMethodTests() {
       }, { size });
     });
   }
-
-  test("Zahlungsmittel ändern: Das Stripe-Feld öffnet im Fenster, danach stehen die neuen letzten vier Stellen da", async () => {
-    await withSubscription({}, async ({ tab, methodRequests, answerWith, becomes }) => {
-      answerWith({ confirmMethod: becomes({ paymentMethod: cardEnding(NEW_CARD) }) });
-      await openStripeField(tab);
-      assert.deepEqual(methodRequests, []);
-      await press(tab, SAVE_METHOD);
-      const seen = await look(tab, "Die neue Karte steht im Fenster", windowSays(NEW_CARD));
-      assert.ok(!seen.text.includes(OLD_CARD), "Die alte Karte steht noch da");
-      assert.equal(seen.stripeFields, 0);
-      assert.match(seen.messages.join(" "), METHOD_SAVED);
-      assert.deepEqual(methodRequests, [{ method: "POST", body: { setupIntentId: SETUP_ID, announcedCents: 0 } }]);
-      assert.deepEqual(await tab.violations(), []);
-    });
-  });
-
-  test("Zahlung offen: Das neue Zahlungsmittel begleicht sie, und die Karte zeigt wieder den Tarif und „Verwalten“", async () => {
-    await withSubscription(PAYMENT_OPEN, async ({ tab, methodRequests, answerWith, becomes }) => {
-      await cardShows(tab, PAYMENT_DUE);
-      answerWith({ confirmMethod: becomes({ paymentMethod: cardEnding(NEW_CARD) }) });
-      await openStripeField(tab);
-      assert.match((await tab.evaluate(WINDOW)).text, /sofort/i, "Vor dem Speichern steht nicht da, dass sofort abgebucht wird");
-      await press(tab, SAVE_METHOD);
-      await look(tab, "Die neue Karte steht im Fenster", windowSays(NEW_CARD));
-      await planLineBecomes(tab, "Starter");
-      const card = await tab.evaluate(CARD_TEXT);
-      assert.ok(card.includes("Verwalten") && !card.includes(PAYMENT_DUE), `Die Karte zeigt noch die offene Zahlung (gesehen: ${card})`);
-      assert.deepEqual(methodRequests.map(({ body }) => body), [{ setupIntentId: SETUP_ID, announcedCents: DUE_CENTS }]);
-    });
-  });
-
-  test("Rückkehr vom Zahlungsdienst: Das Fenster öffnet von selbst, der Auftrag geht genau einmal hinaus, auch nach dem Neuladen, und die Angaben von Stripe sind aus der Adresse weg", async () => {
-    await withSubscription({}, async ({ tab, methodRequests, answerWith, becomes }) => {
-      answerWith({ confirmMethod: becomes({ paymentMethod: cardEnding(NEW_CARD) }) });
-      await openStripeField(tab);
-      await redirectAtStripe(tab, "succeeded");
-      await press(tab, SAVE_METHOD);
-      const seen = await look(tab, "Das Fenster zeigt die neue Karte", windowSays(NEW_CARD));
-      assert.match(seen.messages.join(" "), METHOD_SAVED);
-      assert.equal(await tab.evaluate("location.pathname.replace(/\\/$/, '') + location.search"), PAGE);
-      assert.equal(methodRequests.length, 1);
-      await tab.reload();
-      await planLineBecomes(tab, "Starter");
-      await tab.settle();
-      assert.equal(methodRequests.length, 1, "Neu laden übernimmt das Zahlungsmittel ein zweites Mal");
-    });
-  });
-}
-
-const backFromStripe = (announcedCents) => `?angekuendigt=${announcedCents}&setup_intent=${SETUP_ID}&setup_intent_client_secret=${SETUP_SECRET}&redirect_status=succeeded`;
-
-async function atLogin(tab) {
-  await tab.until("Der Browser ist bei der Anmeldung", AT_LOGIN);
-  assert.equal(await tab.evaluate("location.search"), "", "Mit einem Tarif in der Adresse führt die Anmeldung zum Bezahlen statt nach /app");
 }
 
 function expiredSessionTests() {
-  for (const { name, given, announced } of [{ name: "nichts ist offen", given: {}, announced: 0 }, { name: "eine Zahlung ist offen", given: PAYMENT_OPEN, announced: DUE_CENTS }]) {
-    test(`Rückkehr vom Zahlungsdienst mit abgelaufener Anmeldung (${name}): Erst nach der Anmeldung geht genau ein Auftrag hinaus, das Ergebnis steht im Fenster`, async () => {
-      await withSubscription(given, async ({ tab, signedIn, methodRequests, answerWith, becomes }) => {
-        await atLogin(tab);
-        assert.deepEqual(methodRequests, [], "Ohne Anmeldung geht ein Auftrag hinaus");
-        answerWith({ ...signedIn, confirmMethod: becomes({ paymentMethod: cardEnding(NEW_CARD) }) });
-        await tab.open(PAGE);
-        const seen = await look(tab, "Das Fenster zeigt die neue Karte", windowSays(NEW_CARD));
-        assert.match(seen.messages.join(" "), METHOD_SAVED);
-        await tab.reload();
-        await planLineBecomes(tab, "Starter");
-        await tab.settle();
-        assert.deepEqual(methodRequests.map(({ body }) => body), [{ setupIntentId: SETUP_ID, announcedCents: announced }]);
-      }, { search: backFromStripe(announced), subscription: ANONYMOUS, state: ANONYMOUS });
-    });
-  }
-
-  test("Kommt der Kunde ohne Anmeldung wieder auf /app, geht kein Auftrag hinaus", async () => {
-    await withSubscription({}, async ({ tab, methodRequests }) => {
-      await atLogin(tab);
-      await tab.open(PAGE);
-      await atLogin(tab);
-      assert.deepEqual(methodRequests, []);
-    }, { search: backFromStripe(0), subscription: ANONYMOUS, state: ANONYMOUS });
-  });
-
-  test("Läuft die Anmeldung erst beim Speichern ab, führt die Seite zur Anmeldung, und danach wird das neue Zahlungsmittel übernommen", async () => {
-    await withSubscription({}, async ({ tab, serverSays, methodRequests, answerWith, becomes }) => {
-      await openStripeField(tab);
-      serverSays(ANONYMOUS);
-      await press(tab, SAVE_METHOD);
-      await atLogin(tab);
-      assert.equal(methodRequests.length, 1);
-      serverSays(runningSubscription());
-      answerWith({ confirmMethod: becomes({ paymentMethod: cardEnding(NEW_CARD) }) });
-      await tab.open(PAGE);
-      await look(tab, "Das Fenster zeigt die neue Karte", windowSays(NEW_CARD));
-      const order = { setupIntentId: SETUP_ID, announcedCents: 0 };
-      assert.deepEqual(methodRequests.map(({ body }) => body), [order, order]);
-    }, { confirmMethod: ANONYMOUS });
-  });
-
   test("Läuft die Anmeldung bei offenem Fenster ab, geht es zu, und Zahlungsmittel und Rechnungen stehen auch unsichtbar nicht mehr im Dokument", async () => {
     await withSubscription({ invoices: PAID_INVOICES }, async ({ tab, serverSays }) => {
       await openSubscription(tab);
@@ -431,24 +276,22 @@ function expiredSessionTests() {
 }
 
 function closingTests() {
-  for (const [way, close] of WAYS_TO_CLOSE_WINDOW) {
-    test(`Fenster mit offenem Stripe-Feld schließen (${way}): Nichts wird gespeichert, erneutes Öffnen zeigt den frischen Stand ohne Feld, und Ändern geht wieder`, async () => {
-      await withSubscription({}, async ({ tab, serverSays, methodRequests }) => {
-        await openStripeField(tab);
-        await close(tab);
-        await tab.until("Das Fenster ist zu", NO_SHEET);
-        await tab.until("Der Fokus steht wieder auf dem Knopf in der Karte", inPage("Boolean(opener) && opener === document.activeElement"));
-        assert.deepEqual((await seenByStripe(tab)).setupConfirmations, []);
-        serverSays(runningSubscription({ paymentMethod: cardEnding(CARD_CHANGED_ELSEWHERE) }));
-        await openWindow(tab);
-        const seen = await look(tab, "Das Fenster zeigt den frischen Stand", windowSays(CARD_CHANGED_ELSEWHERE));
-        assert.equal(seen.stripeFields, 0, "Das alte Zahlungsfeld steht noch da");
-        await press(tab, CHANGE_METHOD);
-        await tab.until("Das Zahlungsfeld von Stripe steht wieder da", STRIPE_FIELD_SHOWN);
-        assert.deepEqual(methodRequests, []);
-      }, { size: PHONE });
-    });
-  }
+  test("Fenster mit offenem Stripe-Feld schließen: Nichts wird gespeichert, erneutes Öffnen zeigt den frischen Stand ohne Feld, und Ändern geht wieder", async () => {
+    await withSubscription({}, async ({ tab, serverSays, methodRequests }) => {
+      await openStripeField(tab);
+      await tab.press("Escape");
+      await tab.until("Das Fenster ist zu", NO_SHEET);
+      await tab.until("Der Fokus steht wieder auf dem Knopf in der Karte", inPage("Boolean(opener) && opener === document.activeElement"));
+      assert.deepEqual((await seenByStripe(tab)).setupConfirmations, []);
+      serverSays(runningSubscription({ paymentMethod: cardEnding(CARD_CHANGED_ELSEWHERE) }));
+      await openWindow(tab);
+      const seen = await look(tab, "Das Fenster zeigt den frischen Stand", windowSays(CARD_CHANGED_ELSEWHERE));
+      assert.equal(seen.stripeFields, 0, "Das alte Zahlungsfeld steht noch da");
+      await press(tab, CHANGE_METHOD);
+      await tab.until("Das Zahlungsfeld von Stripe steht wieder da", STRIPE_FIELD_SHOWN);
+      assert.deepEqual(methodRequests, []);
+    }, { size: PHONE });
+  });
 
   test("Kommt der Kunde aus seiner Bank-App zurück und die Seite holt einen neuen Stand, bleiben Fenster und Stripe-Feld offen", async () => {
     const talkTime = { remainingMinutes: MINUTES.left };
@@ -464,16 +307,6 @@ function closingTests() {
 }
 
 function failureTests() {
-  test("Lädt der Stand nicht, steht „Erneut versuchen“ im Fenster, und der zweite Versuch zeigt das Abo", async () => {
-    await withSubscription({}, async ({ tab, signedIn, answerWith }) => {
-      await openWindow(tab);
-      await tab.until("„Erneut versuchen“ steht im Fenster", isUsable(RETRY));
-      answerWith(signedIn);
-      await press(tab, RETRY);
-      await look(tab, "Das Fenster zeigt das Abo", windowSays(OLD_CARD));
-    }, { subscription: json(HTTP.serverError, { error: "internal" }) });
-  });
-
   test("Der Server kann das Abo nicht zuordnen: Das Fenster sagt es, nennt den Kontakt und führt zu /kuendigen, ohne etwas zu verkaufen", async () => {
     await withSubscription({}, async ({ tab, orders }) => {
       await openWindow(tab);

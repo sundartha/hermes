@@ -41,11 +41,13 @@ const histogramme = (exporte, name) => {
   return passende.flatMap((m) => m.histogram.dataPoints);
 };
 
-test("Anfrage-Dauer: das Histogramm hat zusaetzlich die Grenzen 20 und 30 ms", async () => {
+test("Anfrage-Dauer: das Histogramm zaehlt in ms und hat zusaetzlich die Grenzen 20 und 30 ms", async () => {
   await mitTelemetrie(async ({ telemetrie, empfaenger }) => {
     telemetrie.messeAnfrage({ route: "/x", method: "GET", status: 200, dauerMs: DAUER_ZWISCHEN_20_UND_30_MS });
     await telemetrie.spuele();
-    const [punkt] = histogramme(empfaenger.exporte, ANFRAGE_DAUER);
+    const dauer = metrikenVon(empfaenger.exporte).find((m) => m.name === ANFRAGE_DAUER);
+    assert.equal(dauer.unit, "ms");
+    const [punkt] = dauer.histogram.dataPoints;
     assert.deepEqual(punkt.explicitBounds, ANFRAGE_GRENZEN);
   });
 });

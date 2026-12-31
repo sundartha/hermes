@@ -52,7 +52,7 @@ test("Seite ohne Anruf: Self-Service-Zustand ohne Sprache ist englisch", async (
   try {
     const body = await zustand(s, "");
     assert.equal(body.language, "en", "ohne Abfrage sprache gilt der Rueckfall Englisch");
-    assert.equal(body.formatLocale, localeFor("en").dateLocale);
+    assert.equal(body.formatLocale, "en-GB");
   } finally {
     await s.close();
   }
@@ -61,15 +61,15 @@ test("Seite ohne Anruf: Self-Service-Zustand ohne Sprache ist englisch", async (
 test("Seite ohne Anruf: Self-Service-Zustand folgt der Abfrage sprache, unbekannte Sprache wird Englisch", async () => {
   const s = await setup();
   try {
-    for (const [abfrage, erwartet] of [
-      ["?sprache=de", "de"],
-      ["?sprache=fr", "fr"],
-      ["?sprache=en", "en"],
-      ["?sprache=xx", "en"],
+    for (const [abfrage, sprache, datumsformat] of [
+      ["?sprache=de", "de", "de-DE"],
+      ["?sprache=fr", "fr", "fr-FR"],
+      ["?sprache=en", "en", "en-GB"],
+      ["?sprache=xx", "en", "en-GB"],
     ]) {
       const body = await zustand(s, abfrage);
-      assert.equal(body.language, erwartet, `${abfrage}: Sprache der Seite`);
-      assert.equal(body.formatLocale, localeFor(erwartet).dateLocale, `${abfrage}: Datumsformat der Seite`);
+      assert.equal(body.language, sprache, `${abfrage}: Sprache der Seite`);
+      assert.equal(body.formatLocale, datumsformat, `${abfrage}: Datumsformat der Seite`);
     }
   } finally {
     await s.close();
@@ -97,7 +97,7 @@ test("Seite ohne Anruf: Self-Service-Zustand mit doppelter Sprachangabe ist engl
       assert.equal(res.status, 200, `${abfrage}: die Kontoseite laedt trotz doppelter Sprachangabe`);
       const body = JSON.parse(res.body);
       assert.equal(body.language, "en", `${abfrage}: eine Liste ist keine Sprache, es gilt Englisch`);
-      assert.equal(body.formatLocale, localeFor("en").dateLocale, `${abfrage}: englisches Datumsformat`);
+      assert.equal(body.formatLocale, "en-GB", `${abfrage}: englisches Datumsformat`);
     }
   } finally {
     await s.close();

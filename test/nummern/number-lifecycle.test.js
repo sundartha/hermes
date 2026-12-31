@@ -6,8 +6,10 @@ import {
   canTransitionNumber,
   findNumber,
 } from "../../src/store/state-ops.js";
+import { mandantenMitHaengenderNummer } from "../../src/store/zustand/nummern.ts";
 import { NUMBER_STATUS, NUMBER_TRANSITIONS } from "../../src/begriffe/nummern.ts";
 import { TENANT_STATUS } from "../../src/begriffe/mandant.ts";
+import { resolveProvisionRetry } from "../../src/nummern/eingang.ts";
 
 const bildOhneBindungen = () => ({ ...makeDefaultState(), numbers: [], provisioningJobs: [], platformNumberUse: [] });
 const fremdeBindung = (e164, purpose) => ({
@@ -230,3 +232,42 @@ test("C(b) canTransitionNumber: erlaubter Uebergang ja, unbekannter Ausgangsstat
   assert.equal(canTransitionNumber(UNBEKANNTER_AUSGANGSSTATUS, NUMBER_STATUS.ACTIVE), false);
   assert.equal(canTransitionNumber(UNBEKANNTER_AUSGANGSSTATUS, NUMBER_STATUS.RELEASED), false);
 });
+
+const HAENGENDE_NUMMERN = [
+  ["ein zahlender Kunde mit einer haengenden Nummer", "aktiv", ["provisioning"], ["t1"]],
+  ["ein zahlender Kunde mit zwei haengenden Nummern, nur einmal", "aktiv", ["provisioning", "provisioning"], ["t1"]],
+  ["ein zahlender Kunde mit aktiver Nummer nicht", "aktiv", ["active"], []],
+  ["ein Kunde mit beendetem Abo nicht", "beendet", ["provisioning"], []],
+  ["ein Kunde ohne Abo nicht", "ohne_abo", ["provisioning"], []],
+  ["ein Kunde mit offener Zahlung nicht", "zahlung_offen", ["provisioning"], []],
+  ["ein Kunde ohne gespeicherten Abo-Zustand nicht", null, ["provisioning"], []],
+];
+
+for (const [fall, stripeAboZustand, status, erwartet] of HAENGENDE_NUMMERN) {
+  test(`Der Stundenabgleich nimmt haengende Nummern nur fuer zahlende Kunden wieder auf: ${fall}`, () => {
+    const bild = {
+      ...bildOhneBindungen(),
+      tenants: [{ id: "t1", status: "active", stripeAboZustand }],
+      numbers: status.map((stand, i) => ({ id: `num_${i}`, tenantId: "t1", status: stand })),
+    };
+
+    assert.deepEqual(mandantenMitHaengenderNummer(bild), erwartet);
+  });
+}
+
+for (const status of ["queued", "done", "failed"]) {
+  test(`Ein Anstoss setzt eine haengende Nummer mit ihrem Auftrag fort, auch wenn der Auftrag auf ${status} steht`, () => {
+    const auftrag = { id: "job_1", tenantId: "t1", numberId: "num_1", kind: "provision_number", status };
+    const bild = {
+      ...bildOhneBindungen(),
+      tenants: [{ id: "t1", status: "active" }],
+      numbers: [{ id: "num_1", tenantId: "t1", status: "provisioning" }],
+      provisioningJobs: [auftrag],
+    };
+
+    assert.deepEqual(resolveProvisionRetry(bild, { tenantId: "t1", tenantCountry: "US", ...CAPS }), {
+      ok: true,
+      wert: { reason: "redrive", numberId: "num_1", jobId: "job_1", job: auftrag },
+    });
+  });
+}

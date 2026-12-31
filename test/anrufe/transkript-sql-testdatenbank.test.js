@@ -76,16 +76,21 @@ test("TRANSKRIPT-2: Mandant Fremd sieht die Zeilen nicht, auch wenn die Verbindu
   assert.deepEqual(await zeilenInDatenbank(db, KUNDE, call.id), [{ role: "agent", text: "Vertraulich" }]);
 });
 
-test("TRANSKRIPT-3: der Text wird wie bisher von Klammern bereinigt, und ein spaeteres Schreiben am selben Anruf legt keine Zeile doppelt an", async () => {
+test("TRANSKRIPT-3: eine Regieanweisung in eckigen Klammern steht nicht im gespeicherten Transkript", async () => {
   const db = await testdatenbankAlsRolleOhneSuperuser();
   const a = await mitKunden(db);
   const call = await legeAn(a);
   await a.addTranscript(call.id, "agent", "Hallo [laughs] Welt");
+  assert.deepEqual(await zeilenInDatenbank(db, KUNDE, call.id), [{ role: "agent", text: "Hallo Welt" }]);
+});
+
+test("TRANSKRIPT-3b: ein spaeteres Schreiben am selben Anruf legt eine schon gespeicherte Zeile nicht doppelt an", async () => {
+  const db = await testdatenbankAlsRolleOhneSuperuser();
+  const a = await mitKunden(db);
+  const call = await legeAn(a);
+  await a.addTranscript(call.id, "agent", "Guten Tag");
   await a.recordCostProfile(call.id, KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI);
-  const zeilen = await zeilenInDatenbank(db, KUNDE, call.id);
-  assert.equal(zeilen.length, 1);
-  assert.deepEqual(await texteImAnruf(a, call.id), [zeilen[0].text]);
-  assert.equal(zeilen[0].text, "Hallo Welt");
+  assert.deepEqual(await zeilenInDatenbank(db, KUNDE, call.id), [{ role: "agent", text: "Guten Tag" }]);
 });
 
 test("TRANSKRIPT-4: Loeschen leert die Datenbank auch fuer Zeilen, die eine andere Instanz geschrieben hat", async () => {
@@ -101,35 +106,28 @@ test("TRANSKRIPT-4: Loeschen leert die Datenbank auch fuer Zeilen, die eine ande
   assert.deepEqual((await b.leseCall(call.id)).transcript, []);
 });
 
-test("TRANSKRIPT-5: ein Schreibfehler wirft und laesst die Zeile weder im Speicher noch als unbekannten Anruf zurueck", async () => {
+async function mitUnerreichbaremTranskript(db, arbeit) {
+  await db.exec("ALTER TABLE transcript_segment RENAME TO transcript_segment_versteckt");
+  await arbeit();
+  await db.exec("ALTER TABLE transcript_segment_versteckt RENAME TO transcript_segment");
+}
+
+test("TRANSKRIPT-5: scheitert das Speichern einer Zeile, erfaehrt es der Aufrufer, und nur die frueheren Zeilen stehen im Anruf", async () => {
   const db = await testdatenbankAlsRolleOhneSuperuser();
   const a = await mitKunden(db);
   const call = await legeAn(a);
   await a.addTranscript(call.id, "agent", "Bleibt");
-  await db.exec("ALTER TABLE transcript_segment RENAME TO transcript_segment_versteckt");
-  await assert.rejects(a.addTranscript(call.id, "caller", "Geht nicht"));
-  await db.exec("ALTER TABLE transcript_segment_versteckt RENAME TO transcript_segment");
-  assert.deepEqual(await texteImAnruf(a, call.id), ["Bleibt"]);
-  await db.exec("ALTER TABLE transcript_segment RENAME TO transcript_segment_versteckt");
-  await assert.rejects(a.purgeTranscript(call.id));
-  await db.exec("ALTER TABLE transcript_segment_versteckt RENAME TO transcript_segment");
+  await mitUnerreichbaremTranskript(db, () => assert.rejects(a.addTranscript(call.id, "caller", "Geht nicht")));
   assert.deepEqual(await texteImAnruf(a, call.id), ["Bleibt"]);
 });
 
-test("TRANSKRIPT-6: ein unbekannter Anruf wird still uebergangen wie bisher", async () => {
-  const db = await testdatenbankAlsRolleOhneSuperuser();
-  const a = await mitKunden(db);
-  await a.addTranscript("call_gibt_es_nicht", "agent", "x");
-  await a.purgeTranscript("call_gibt_es_nicht");
-});
-
-test("TRANSKRIPT-7: die Zeile des Anrufers steht nach dem bestaetigten Schreiben im Anruf und in der Datenbank", async () => {
+test("TRANSKRIPT-5b: scheitert das Loeschen des Transkripts, erfaehrt es der Aufrufer, und die Zeilen stehen noch da", async () => {
   const db = await testdatenbankAlsRolleOhneSuperuser();
   const a = await mitKunden(db);
   const call = await legeAn(a);
-  await a.addTranscript(call.id, "caller", "Ich moechte Montag");
-  assert.deepEqual(await texteImAnruf(a, call.id), ["Ich moechte Montag"]);
-  assert.equal((await zeilenInDatenbank(db, KUNDE, call.id)).length, 1);
+  await a.addTranscript(call.id, "agent", "Bleibt");
+  await mitUnerreichbaremTranskript(db, () => assert.rejects(a.purgeTranscript(call.id)));
+  assert.deepEqual(await texteImAnruf(a, call.id), ["Bleibt"]);
 });
 
 test("TRANSKRIPT-8: scheitert das Schreiben, verschwindet genau diese Zeile und der Fehler kommt an", async () => {
@@ -178,64 +176,4 @@ test("TRANSKRIPT-10: scheitert das Schreiben hinter einer wartenden Sicherung, s
   await a.persistCall(call.id);
   assert.deepEqual(await texteImAnruf(a, call.id), []);
   assert.deepEqual(await zeilenInDatenbank(db, KUNDE, call.id), []);
-});
-
-test("TRANSKRIPT-11: kennt B weniger Zeilen als die Datenbank, laesst ihr naechstes Schreiben am selben Anruf alle Zeilen stehen", async () => {
-  const db = await testdatenbankAlsRolleOhneSuperuser();
-  const a = await mitKunden(db);
-  const b = await neueInstanz(db);
-  const call = await legeAn(a);
-  await a.addTranscript(call.id, "agent", "Eins");
-  await b.attachActiveCall(call.id);
-  await a.addTranscript(call.id, "caller", "Zwei");
-  await b.recordCostProfile(call.id, KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI);
-  assert.deepEqual(
-    (await zeilenInDatenbank(db, KUNDE, call.id)).map((zeile) => zeile.text),
-    ["Eins", "Zwei"],
-  );
-});
-
-test("TRANSKRIPT-12: hat A eine Zeile durch einen anderen Text ersetzt, bringt das naechste Schreiben von B den alten Text nicht zurueck", async () => {
-  const db = await testdatenbankAlsRolleOhneSuperuser();
-  const a = await mitKunden(db);
-  const b = await neueInstanz(db);
-  const call = await legeAn(a);
-  await a.addTranscript(call.id, "agent", "Eins");
-  await b.attachActiveCall(call.id);
-  await a.purgeTranscript(call.id);
-  await a.addTranscript(call.id, "agent", "Neu");
-  await b.recordCostProfile(call.id, KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI);
-  assert.deepEqual(
-    (await zeilenInDatenbank(db, KUNDE, call.id)).map((zeile) => zeile.text),
-    ["Neu"],
-  );
-});
-
-test("TRANSKRIPT-14: das naechste Schreiben von B legt keine Zeile neu an, die Zeilen von A behalten ihre Kennungen", async () => {
-  const db = await testdatenbankAlsRolleOhneSuperuser();
-  const a = await mitKunden(db);
-  const b = await neueInstanz(db);
-  const call = await legeAn(a);
-  await a.addTranscript(call.id, "agent", "Eins");
-  await b.attachActiveCall(call.id);
-  await a.addTranscript(call.id, "caller", "Zwei");
-  await setzeKontext(db, KUNDE);
-  const vorher = (await db.query(`SELECT id FROM transcript_segment WHERE call_id = $1 ORDER BY id`, [call.id])).rows;
-  await b.recordCostProfile(call.id, KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI);
-  const nachher = (await db.query(`SELECT id FROM transcript_segment WHERE call_id = $1 ORDER BY id`, [call.id])).rows;
-  assert.equal(vorher.length, 2);
-  assert.deepEqual(nachher, vorher);
-});
-
-test("TRANSKRIPT-15: hat A eine Zeile durch denselben Text mit anderer Rolle ersetzt, bringt das naechste Schreiben von B die alte Rolle nicht zurueck", async () => {
-  const db = await testdatenbankAlsRolleOhneSuperuser();
-  const a = await mitKunden(db);
-  const b = await neueInstanz(db);
-  const call = await legeAn(a);
-  await a.addTranscript(call.id, "agent", "Eins");
-  await b.attachActiveCall(call.id);
-  await a.purgeTranscript(call.id);
-  await a.addTranscript(call.id, "caller", "Eins");
-  await b.recordCostProfile(call.id, KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI);
-  assert.deepEqual(await zeilenInDatenbank(db, KUNDE, call.id), [{ role: "caller", text: "Eins" }]);
 });

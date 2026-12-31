@@ -22,7 +22,6 @@ export function warteschlangeAus(datei, name) {
 }
 
 const GATEWAY_VARIABLEN = variablenAus("render.yaml", GATEWAY_DIENST);
-const DASHBOARD_ONLY_KEYS = GATEWAY_VARIABLEN.filter((variable) => variable.sync === false).map((variable) => variable.key);
 
 export const RENDER_ENV = Object.freeze(
   Object.fromEntries(GATEWAY_VARIABLEN.map(({ key, value }) => [key, String(value ?? "")])),
@@ -49,14 +48,4 @@ export const PROD_ENV_EXEMPTIONS = Object.freeze({
 export function prodEnv(overrides = {}) {
   const ausgeliefert = Object.entries(RENDER_ENV).filter(([key]) => !(key in PROD_ENV_EXEMPTIONS));
   return { ...Object.fromEntries(ausgeliefert), ...PROD_DUMMY_SECRETS, ...overrides };
-}
-
-export function divergentGateKeys() {
-  return Object.keys(RENDER_ENV).filter(
-    (key) =>
-      key in BASE_ENV &&
-      !DASHBOARD_ONLY_KEYS.includes(key) &&
-      !(key in PROD_ENV_EXEMPTIONS) &&
-      String(BASE_ENV[key]) !== RENDER_ENV[key],
-  );
 }

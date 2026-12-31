@@ -23,7 +23,7 @@ const ausLeitungen = (leitungen) => ({
   fetchPhoneNumber: async (registrierung) => leitungen[registrierung](),
 });
 
-export async function sweepeLeitungen({ nummern, leitungen, elRead = ausLeitungen(leitungen), jetztIso }) {
+export async function sweepeLeitungen({ nummern, leitungen, elRead = ausLeitungen(leitungen), reparatur, jetztIso }) {
   const { makeTrunkSweep } = await import("../../src/nummern/eingang.ts");
   const zeilen = [];
   const notiere = (zeile) => zeilen.push(zeile);
@@ -41,6 +41,7 @@ export async function sweepeLeitungen({ nummern, leitungen, elRead = ausLeitunge
       },
     },
     elRead,
+    reparatur,
     logger: { log: notiere, error: notiere },
     jetzt: () => new Date(jetztIso),
   });

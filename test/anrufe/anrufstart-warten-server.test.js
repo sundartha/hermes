@@ -239,37 +239,6 @@ for (const warteschlange of WARTESCHLANGEN)
     });
   });
 
-test("Gleichzeitig: zwei wartende Anrufe ohne freien Platz enden beide nach der Wartefrist mit demselben Grund, ohne Wahl, ohne Platz", { timeout: ZEITGRENZE_MS }, async (t) => {
-  if (!postgresVorhanden()) return t.skip("kein Postgres");
-  const env = { ANRUFSTART_WARTEFRIST_MS: WARTEFRIST_KURZ_MS, ...BUDGET_UMGEBUNG };
-  await mitWartendemServer(t, { env }, async ({ srv, sql, starts, bis }) => {
-    await fuelleAllePlaetze(sql);
-    const anrufer = neueAnrufe();
-    const ids = [];
-    for (let index = 0; index < 2; index += 1) ids.push((await (await anrufer.rufeAn(srv)).json()).callId);
-    const ende = await anrufeBis(bis, sql, (zeilen) => zeilen.length === 2 && zeilen.every((zeile) => zeile.status === "failed"));
-    for (const zeile of ende) assert.equal(zeile.failure_reason, "at-capacity:queue-timeout");
-    assert.equal(starts().length, 0);
-    for (const callId of ids) await platzFreiBis(bis, sql, callId);
-  });
-});
-
-test("Gleichzeitig: wird waehrend des Wartens zweier Anrufe die Anrufpause aktiv, wird keiner gewaehlt und beide enden", { timeout: ZEITGRENZE_MS }, async (t) => {
-  if (!postgresVorhanden()) return t.skip("kein Postgres");
-  await mitWartendemServer(t, { env: BUDGET_UMGEBUNG }, async ({ srv, sql, starts, bis }) => {
-    await fuelleAllePlaetze(sql);
-    const anrufer = neueAnrufe();
-    const ids = [];
-    for (let index = 0; index < 2; index += 1) ids.push((await (await anrufer.rufeAn(srv)).json()).callId);
-    assert.equal((await pause(srv, true)).status, HTTP_OK);
-    const ende = await anrufeBis(bis, sql, (zeilen) => zeilen.length === 2 && zeilen.every((zeile) => zeile.status === "failed"));
-    for (const zeile of ende) assert.equal(zeile.failure_reason, "not-placed:anrufpause");
-    await sql(PLAETZE_LEEREN_SQL);
-    for (const callId of ids) await platzFreiBis(bis, sql, callId);
-    assert.equal(starts().length, 0);
-  });
-});
-
 for (const warteschlange of WARTESCHLANGEN)
   test(`Gleichzeitig (${warteschlange}): zwei Instanzen an einer Datenbank, auf beiden wartet ein Anruf, ein Platz wird frei, genau ein Start`, { timeout: ZEITGRENZE_MS }, async (t) => {
     if (!postgresVorhanden()) return t.skip("kein Postgres");

@@ -34,6 +34,12 @@ test("Der reservierte Port liegt unter den Ports, die Linux von selbst an andere
   assert.ok(port < ersterVonLinux, `Port ${port} liegt nicht unter ${ersterVonLinux}, dem ersten Port, den Linux selbst vergibt`);
 });
 
+test("Der reservierte Port liegt über den Ports, aus denen der Nachbau seine Server startet", async () => {
+  const port = await mitReserviertemPort(nurDerPort);
+
+  assert.ok(port >= 32_000, `Port ${port} liegt unter 32000, also im Bereich 20000 bis 31999, aus dem der Nachbau zieht`);
+});
+
 test("Startet der Postgres-Server der Lasttests nicht, nennt die Fehlermeldung den Grund aus seinem Protokoll", { skip: ohnePostgresServer() }, async () => {
   const start = starteServer({ shared_preload_libraries: "gibt_es_nicht" }).then((server) => server.stoppe());
 

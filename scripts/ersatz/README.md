@@ -300,9 +300,21 @@ Rot ist der Lauf, wenn
 - am Ende mehr als zwei Server laufen. Die CPU der Server steht dabei: Von drei auf zwei verkleinert Render bei Ziel 60 % erst, wenn drei Server höchstens 40 % brauchen. Lag sie darüber, war die Restlast zu hoch,
 - beim Beenden keines Servers ein Anruf wartete oder der Zeitpunkt des Beendens fehlt,
 - Render das Festhalten oder das Verkleinern ablehnt,
+- Hermes während des Laufs einen Aufruf des Ersatz-Servers mit 503 beantwortete, auch wenn ein späterer Versuch gelang, oder das nicht gemessen ist. Der Grund nennt Zahl und Pfade (`fehlerVonHermes` in `GET /status`),
 - ein Anruf verloren ging oder eine Stufe oder die Schrumpfphase die Fehlerquote von 0,5 % erreichte, und auch, wenn eines davon nicht gemessen ist.
 
-Verloren ist ein angenommener Anruf, der nicht normal endet, und ein Anrufversuch, der mit 5xx, ohne Antwort oder mit unklarem Ausgang endet. Absagen, weil alles belegt ist, und Routen über ihrem Zeitbudget stehen im Ergebnis, machen den Lauf aber nicht rot.
+Verloren ist ein angenommener Anruf, der nicht normal endet, und ein Anrufversuch, der mit 5xx, ohne Antwort oder mit unklarem Ausgang endet. Andere Serverfehler und ausgebliebene Antworten an den Ersatz-Server, 503-Antworten an Kunden, Absagen, weil alles belegt ist, und Routen über ihrem Zeitbudget stehen im Ergebnis, machen den Lauf aber nicht rot.
+
+Der Bericht (`scripts/last/skalieren-bericht.mjs`) steht auf der Seite des Laufs und nennt außerdem
+
+- jeden Wechsel der Serverzahl mit der Minute seit Beginn der Beobachtung,
+- die Zeit, bis ein neuer Server Aufrufe bekommt, im Durchschnitt: von `createdAt` bei Render bis zu seiner ersten Antwort auf `/healthz`. Alle fünf Sekunden fragt der Lauf `/healthz` achtmal, weil Render die Anfragen verteilt. Ein Server, der nie antwortete, steht mit Namen da und zählt nicht mit,
+- je Stufe und für die Schrumpfphase Anrufe je Minute, Server, CPU der Server sowie CPU und Verbindungen der Datenbank,
+- die höchste Serverzahl, bei der alle Stufen ohne Wechsel unter 80 % CPU der Datenbank blieben, und die Größe der Datenbank, für die das gilt.
+
+Die Zahl der 503-Antworten liest der Lauf erst eine Minute nach dem Ende der Last, weil der Ersatz-Server bis zu 30 Sekunden auf eine Antwort von Hermes wartet. Hat der Ersatz-Server im Lauf neu gestartet (`startkennung` in `GET /status`), gelten sie als nicht gemessen.
+
+Danach schreibt der Job `skalieren_kommentar` denselben Bericht als Kommentar an Issue #10370 (`scripts/last/skalieren-kommentar.mjs`), auch bei Rot. Ohne Ergebnis nennt der Kommentar den Grund des Abbruchs. Startete `skalieren` nicht, gibt es keinen Kommentar.
 
 ## Art `aufraeumen`
 
@@ -403,7 +415,7 @@ Die Beträge sind fest und hängen nicht von der Dauer ab. Telnyx meldet rund ei
 
 ## Fertiges Gespräch
 
-Endet ein Gespräch, ein- oder ausgehend, schickt der Ersatz es wie ElevenLabs als `post_call_transcription` an `/webhooks/elevenlabs/meldungen` (`scripts/ersatz/elevenlabs-meldung.mjs`), signiert mit `ELEVENLABS_WEBHOOK_SECRET`. `data` hat denselben Inhalt wie `GET /v1/convai/conversations/{conversation_id}` mit Schlüssel. ElevenLabs meldet erst nach einigen Sekunden, der Ersatz sofort. Die Meldung kann Hermes deshalb vor dem Auflegen erreichen und bekommt dann `503`, das ist normal.
+Endet ein Gespräch, ein- oder ausgehend, schickt der Ersatz es wie ElevenLabs als `post_call_transcription` an `/webhooks/elevenlabs/meldungen` (`scripts/ersatz/elevenlabs-meldung.mjs`), signiert mit `ELEVENLABS_WEBHOOK_SECRET`. `data` hat denselben Inhalt wie `GET /v1/convai/conversations/{conversation_id}` mit Schlüssel. ElevenLabs meldet erst nach einigen Sekunden, der Ersatz, sobald Hermes die Ende-Meldung des Anrufs angenommen hat oder deren Versuche verbraucht sind. Ein `503` auf diese Meldung ist damit nicht normal.
 
 ## Preisliste
 
@@ -413,7 +425,7 @@ Endet ein Gespräch, ein- oder ausgehend, schickt der Ersatz es wie ElevenLabs a
 
 Beantwortet Hermes ein Ereignis an `/voice/vorspann` oder eine Meldung an `/voice/status` (Endstatus, Kosten) mit einem Status ab `500` oder gar nicht (Verbindungsfehler, Zeitüberschreitung), stellt der Ersatz denselben Körper mit neuem Zeitstempel und neuer Signatur erneut zu. Anzahl und Pause: `stelleZu` in `scripts/ersatz/hilfe.mjs`. Andere Status und TeXML-Abrufe wie `/voice/incoming` wiederholt er nicht. Nimmt Hermes die Ende-Meldung nie an, schickt er die Kosten trotzdem. Telnyx dokumentiert Anzahl und Abstände nicht, die Werte sind also gewählt, nicht gemessen.
 
-Für ein fertiges Gespräch gilt dasselbe, nur mit mehr Versuchen (`ZUSTELLUNGEN_HOECHSTENS` in `scripts/ersatz/elevenlabs-meldung.mjs`), weil Hermes die Ende-Meldung des Anrufs unter Last später verarbeiten kann. ElevenLabs wartet zwischen den Versuchen länger (30 s, 2, 8 und 30 min).
+Für ein fertiges Gespräch gilt dasselbe, nur mit mehr Versuchen (`ZUSTELLUNGEN_HOECHSTENS` in `scripts/ersatz/elevenlabs-meldung.mjs`), weil Hermes es mit `503` ablehnt, solange der Anruf bei ihm noch läuft. ElevenLabs wartet zwischen den Versuchen länger (30 s, 2, 8 und 30 min).
 
 ## `POST /ersatz/einstellungen`
 
@@ -540,3 +552,5 @@ Die festen Fassungen liegen unter `test/last/anbieter-beschreibungen/`; Quelle u
 | `nummernabfragen` | Abfragen der Nummernliste (`GET /v1/convai/phone-numbers`) und einzelner Nummern (`GET /v1/convai/phone-numbers/{phone_number_id}`) bei ElevenLabs seit dem Start |
 | `commit` | Commit, mit dem der Ersatz läuft (bei Render aus `RENDER_GIT_COMMIT`), sonst leer |
 | `unbekanntePfade` | Pfade, die der Ersatz nicht kennt (Antwort `501`); nach einem Smoke-Lauf soll die Liste leer sein |
+| `startkennung` | Text, der bei jedem Start des Ersatzes neu entsteht. Ist er am Ende eines Laufs ein anderer als am Anfang, wurde der Ersatz neu gestartet, und seine Zähler gelten nicht |
+| `fehlerVonHermes` | Aufrufe an Hermes seit dem Start, die mit einem Status ab `500` oder gar nicht beantwortet wurden, je Pfad ohne Abfrage und je Antwort: `{pfad, antwort, anzahl}`. `antwort` ist der Status oder `"keine"` (Verbindungsfehler, Zeitüberschreitung). Jeder Versuch zählt einzeln, auch wenn ein späterer gelingt |

@@ -292,6 +292,15 @@ test("IEX-A7-8: Pfadvarianten erreichen weder Schranke noch Handler, die exakte 
   });
 });
 
+for (const { methode, gilt } of [
+  { methode: "POST", gilt: true },
+  { methode: "GET", gilt: false },
+  { methode: "PUT", gilt: false },
+])
+  test(`Die Schranke des Init-Webhooks gilt nur fuer POST, andere Methoden bleiben unter dem allgemeinen Limit: ${methode}`, () => {
+    assert.equal(istInitWebhookAnfrage({ method: methode, path: ELEVENLABS_INIT_PATH }), gilt);
+  });
+
 async function mitSpawnServer(env, run) {
   const srv = await starteHermesAufTestdatenbank({
     env: { ...elInboundInitSpawnEnv(AGENT_ID), ...env },

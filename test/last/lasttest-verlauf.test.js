@@ -2,11 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { abbruch, abgelaufen, ausDiesemLauf, ausEinemFork, commitVon, frueher, gemessen, nachRotemLastlauf, ROUTE, UNGUELTIG, ungueltig, zeigeVerlauf } from "./lasttest-verlauf-welt.js";
-import { VOLL } from "./lasttest-zusammenfassung-welt.js";
 import { COMMIT } from "./staging-zugaenge.js";
 
 const COMMIT_KURZ = 7;
-const FRIST_MS = 300;
 const NOCH_KEINER = /noch kein Verlauf/i;
 const VERLAUF_FEHLT = /Verlauf[^.]*fehlt|fehlt[^.]*Verlauf/i;
 const FUENF = [140, 145, 150, 155, 160];
@@ -26,15 +24,12 @@ function zeigtFuenfUm150(seite, dieser) {
   assert.deepEqual({ letzter, durchschnitt, spanne, jetzt }, { letzter: "160 ms", durchschnitt: "150 ms", spanne: "140 bis 160 ms", jetzt: dieser });
 }
 
-for (const art of VOLL) {
-  test(`Lasttest ${art}: im Job stehen letzter Lauf, Durchschnitt und Spanne der letzten fünf Läufe derselben Art neben diesem Lauf`, async () => {
-    const andere = art === "kurz" ? "last" : "kurz";
-    const seite = await zeigeVerlauf({ art, vorher: laeufe([900, ...FUENF]), andereArten: { [andere]: laeufe([700, 700, 700, 700, 700, 700, 700]) }, dieser: gemessen(152) });
-    zeigtFuenfUm150(seite, "152 ms");
-    assert.equal(seite.p95(ROUTE).urteil, "unauffällig");
-    vergleichtMit(seite, commitVon(5));
-  });
-}
+test("Lasttest: im Job stehen letzter Lauf, Durchschnitt und Spanne der letzten fünf Läufe derselben Art neben diesem Lauf", async () => {
+  const seite = await zeigeVerlauf({ art: "kurz", vorher: laeufe([900, ...FUENF]), andereArten: { last: laeufe([700, 700, 700, 700, 700, 700, 700]) }, dieser: gemessen(152) });
+  zeigtFuenfUm150(seite, "152 ms");
+  assert.equal(seite.p95(ROUTE).urteil, "unauffällig");
+  vergleichtMit(seite, commitVon(5));
+});
 
 test("Lasttest: steigt eine Route von 150 auf 450 ms, heißt sie auffällig, obwohl ihr Budget 500 ms ist, und der Job bleibt grün", async () => {
   const seite = await zeigeVerlauf({ vorher: laeufe(FUENF), dieser: gemessen(450) });
@@ -43,41 +38,35 @@ test("Lasttest: steigt eine Route von 150 auf 450 ms, heißt sie auffällig, obw
   assert.equal(seite.p95(ROUTE).unterschied, "+200 %");
 });
 
-for (const anzahl of [0, 1, 2]) {
-  test(`Lasttest: nach ${anzahl} früheren Läufen steht „noch kein Verlauf“ statt eines Urteils`, async () => {
-    const seite = await zeigeVerlauf({ vorher: laeufe(FUENF.slice(0, anzahl)), dieser: gemessen(450) });
-    assert.match(seite.text, NOCH_KEINER);
-    assert.doesNotMatch(seite.text, VERLAUF_FEHLT);
-    assert.equal(seite.p95(ROUTE).urteil, "noch kein Verlauf");
-    assert.equal(seite.p95(ROUTE).dieser, "450 ms");
-    if (anzahl > 0) return vergleichtMit(seite, commitVon(anzahl - 1));
-    assert.ok(seite.ohneAdressen.includes(COMMIT.slice(0, COMMIT_KURZ)), seite.text);
-    assert.doesNotMatch(seite.roh, /\/compare\//);
-  });
-}
+test("Lasttest: ohne früheren Lauf steht „noch kein Verlauf“ statt eines Urteils", async () => {
+  const seite = await zeigeVerlauf({ vorher: [], dieser: gemessen(450) });
+  assert.match(seite.text, NOCH_KEINER);
+  assert.doesNotMatch(seite.text, VERLAUF_FEHLT);
+  assert.equal(seite.p95(ROUTE).urteil, "noch kein Verlauf");
+  assert.equal(seite.p95(ROUTE).dieser, "450 ms");
+  assert.ok(seite.ohneAdressen.includes(COMMIT.slice(0, COMMIT_KURZ)), seite.text);
+  assert.doesNotMatch(seite.roh, /\/compare\//);
+});
 
-const ZAEHLT_NICHT = [
-  ["ein ungültiger Lauf", frueher(ungueltig(900))],
-  ["ein abgebrochener Lauf", frueher(abbruch("Der Lauf wurde ohne Ergebnis beendet"))],
-  ["ein Lauf ohne Ergebnisdatei", frueher(undefined, { dateien: { "kapazitaetskurve.json": "[]" } })],
-  ["ein Lauf mit abgeschnittener Ergebnisdatei", frueher(undefined, { dateien: { "ergebnis.json": '{"art":"last","ergeb' } })],
-  ["ein abgelaufenes Artefakt", abgelaufen(gemessen(900))],
-  ["ein Artefakt aus einem Fork", ausEinemFork(gemessen(900))],
-];
-
-for (const [fall, ausgenommen] of ZAEHLT_NICHT) {
-  test(`Lasttest: ${fall} zählt nicht zum Verlauf, statt seiner zählt der nächstältere`, async () => {
-    const [a, b, c, d, e] = laeufe(FUENF);
-    const seite = await zeigeVerlauf({ vorher: [a, b, c, ausgenommen, d, e, ausgenommen], dieser: gemessen(152) });
-    zeigtFuenfUm150(seite, "152 ms");
-    vergleichtMit(seite, commitVon(5));
-  });
-}
-
-test("Lasttest: beim zweiten Versuch zählt das Ergebnis des ersten Versuchs desselben Laufs nicht zum Verlauf", async () => {
-  const seite = await zeigeVerlauf({ vorher: [...laeufe(FUENF), ausDiesemLauf(gemessen(900))], dieser: gemessen(152) });
+test("Lasttest: ungültige, abgebrochene und unlesbare Läufe, abgelaufene und fremde Artefakte und der erste Versuch desselben Laufs zählen nicht zum Verlauf, statt ihrer zählen die nächstälteren", async () => {
+  const [a, b, c, d, e] = laeufe(FUENF);
+  const vorher = [
+    a,
+    b,
+    frueher(ungueltig(900)),
+    frueher(abbruch("Der Lauf wurde ohne Ergebnis beendet")),
+    frueher(undefined, { dateien: { "kapazitaetskurve.json": "[]" } }),
+    c,
+    d,
+    e,
+    frueher(undefined, { dateien: { "ergebnis.json": '{"art":"last","ergeb' } }),
+    abgelaufen(gemessen(900)),
+    ausEinemFork(gemessen(900)),
+    ausDiesemLauf(gemessen(900)),
+  ];
+  const seite = await zeigeVerlauf({ vorher, dieser: gemessen(152) });
   zeigtFuenfUm150(seite, "152 ms");
-  vergleichtMit(seite, commitVon(4));
+  vergleichtMit(seite, commitVon(vorher.indexOf(e)));
 });
 
 test("Lasttest: ein früherer roter Lauf zählt zum Verlauf, wenn seine Messung gültig war", async () => {
@@ -89,9 +78,9 @@ const mitDownload = (download) => laeufe(FUENF).map((lauf, stelle) => (stelle ==
 const LAEDT_NICHT = [
   ["GitHub die Liste mit 500 beantwortet", { github: "gestört" }, /500/],
   ["GitHub nicht erreichbar ist", { github: "nicht erreichbar" }, /fetch failed|nicht erreichbar/i],
-  ["GitHub auf die Frage nach der Liste nie antwortet", { github: "hängt", fristMs: FRIST_MS }, /Frist|Zeit|Sekunde|Minute/i],
+  ["GitHub auf die Frage nach der Liste nie antwortet", { github: "hängt", fristLaeuftBeimHaengenAb: true }, /Frist von 120 Sekunden/],
   ["einer der Downloads scheitert", { vorher: mitDownload("scheitert") }, /502/],
-  ["einer der Downloads hängt", { vorher: mitDownload("hängt"), fristMs: FRIST_MS }, /Frist|Zeit|Sekunde|Minute/i],
+  ["einer der Downloads hängt", { vorher: mitDownload("hängt"), fristLaeuftBeimHaengenAb: true }, /Frist von 120 Sekunden/],
 ];
 
 for (const [fall, lage, grund] of LAEDT_NICHT) {

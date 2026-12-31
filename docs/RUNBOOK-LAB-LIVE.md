@@ -158,8 +158,9 @@ im PR-Text); es gibt keinen Schalter.
 
 **Sperrliste.** Ein Paket mit bekannter Unvertraeglichkeit steht in
 `.github/dependabot.yml` unter `ignore`, mit `Grund:` und `Ablauf:` im
-Kommentar davor. Ohne Grund oder mit abgelaufenem Datum wird der Test rot
-(`test/sicherheit/abhaengigkeits-updates-wartezeiten.test.js`).
+Kommentar davor. Ohne Grund oder ohne gueltiges Datum wird der Test rot
+(`test/sicherheit/abhaengigkeits-updates-wartezeiten.test.js`). Ist das Datum
+vorbei, legt der taegliche Lauf `.github/workflows/wackler.yml` ein Issue an.
 
 **Rueckgaengig machen.** Jeder Baustein dieser Automatik ist ein eigener
 Merge-Commit; `git revert` des Commits als neuer PR nimmt ihn zurueck.

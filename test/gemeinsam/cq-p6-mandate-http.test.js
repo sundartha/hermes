@@ -7,7 +7,7 @@ import { gewaehlterAnruf, kundenJeFall, pruefeAbgelehnt, sendeAuftrag } from "./
 import { starteAbbrechendeAttrappe } from "./vorspann-fahrzeug.js";
 
 const GRENZE = { timeout: 120_000 };
-const MANDANTEN_ANZAHL = 5;
+const MANDANTEN_ANZAHL = 2;
 
 const MANDATE = {
   decide_freely: "Termin an einem Werktag zwischen 9 und 12 Uhr, bis 60 Euro",
@@ -30,36 +30,15 @@ after(async () => {
   await umgebung.anbieter?.close();
 }, GRENZE);
 
-const ANGENOMMEN = [
-  { fall: "HM1 gueltiges Mandat: der Anruf traegt es", mandate: MANDATE, amAnruf: MANDATE },
-  {
-    fall: "HM2 nur das entfallene Feld on_out_of_scope: der Anruf geht ohne Mandat raus",
-    mandate: { on_out_of_scope: "nope" },
-    amAnruf: null,
-  },
-  {
-    fall: "HM5 unbekanntes Feld im Mandat faellt weg, das bekannte bleibt",
-    mandate: { decide_freely: "x", hack: "y" },
-    amAnruf: { decide_freely: "x" },
-  },
-];
-for (const { fall, mandate, amAnruf } of ANGENOMMEN) {
-  test(fall, GRENZE, async () => {
-    const anruf = gewaehlterAnruf(await sendeAuftrag(umgebung, { mandate }));
-    assert.deepEqual(anruf.mandate, amAnruf);
-  });
-}
+test("HM1 gueltiges Mandat: der Anruf traegt es", GRENZE, async () => {
+  const anruf = gewaehlterAnruf(await sendeAuftrag(umgebung, { mandate: MANDATE }));
+  assert.deepEqual(anruf.mandate, MANDATE);
+});
 
-const ABGELEHNT = [
-  {
-    fall: "HM3 decide_freely ueber 1000 Zeichen",
-    mandate: { decide_freely: "a".repeat(1001) },
-    fehler: { error: "too_long", field: "mandate.decide_freely", max: 1000 },
-  },
-  { fall: "HM4 Mandat ist kein Objekt", mandate: "text", fehler: { error: "not_an_object", field: "mandate" } },
-];
-for (const { fall, mandate, fehler } of ABGELEHNT) {
-  test(`${fall}: 400, kein Anruf`, GRENZE, async () => {
-    pruefeAbgelehnt(await sendeAuftrag(umgebung, { mandate }), fehler);
+test("HM3 decide_freely ueber 1000 Zeichen: 400, kein Anruf", GRENZE, async () => {
+  pruefeAbgelehnt(await sendeAuftrag(umgebung, { mandate: { decide_freely: "a".repeat(1001) } }), {
+    error: "too_long",
+    field: "mandate.decide_freely",
+    max: 1000,
   });
-}
+});

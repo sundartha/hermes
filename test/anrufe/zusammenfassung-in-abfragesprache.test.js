@@ -3,10 +3,11 @@ import { after, before, test } from "node:test";
 
 import { config } from "../../src/config.ts";
 import { maskRestrictedText } from "../../src/sperrdaten/restricted-data.ts";
-import { makeJsonMessage, text, toolUse } from "../anthropic-sse-fixtures.js";
+import { makeJsonMessage, toolUse } from "../anthropic-sse-fixtures.js";
 import { starteAnbieterServer } from "../gemeinsam/anbieter-attrappe.mjs";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { saeeBestand } from "../gemeinsam/testdatenbank-bestand.js";
+import { modellfristVerstreicht, sdkUhrUmgebung } from "../helpers/sdk-uhr.js";
 import { sprachcodeDerAnweisung } from "../helpers/sprachcode-der-anweisung.js";
 import { uebersetzungNachSchema } from "../helpers/uebersetzung-nach-schema.js";
 import { readToolResult, seedCall, seedState, startIdp, toolCall } from "../helpers.js";
@@ -30,8 +31,6 @@ const KARTENNUMMER_MASKIERT = "****1111";
 const MODELL = Object.freeze({
   GUELTIG: "gueltig",
   FEHLER: "fehler",
-  OHNE_WERKZEUG: "ohneWerkzeug",
-  LEERER_TEXT: "leererText",
   SCHWEIGT: "schweigt",
   FREMDES_WERKZEUG: "fremdesWerkzeug",
 });
@@ -46,7 +45,6 @@ const TRANSKRIPT = Object.freeze([
 
 const ANRUFE = Object.freeze({
   deutsch: { summary: "Termin am Donnerstag um zehn Uhr vereinbart." },
-  ohneSprache: { summary: "Ohne Sprachangabe: Rueckruf am Montag zugesagt.", language: "" },
   oesterreich: { summary: "Aus Wien: Unterlagen werden per Post geschickt.", language: "de-AT" },
   gleichzeitig: { summary: "Gleichzeitig abgefragt: Angebot kommt bis Freitag." },
   zweiterAnruf: { summary: "Zweiter Anruf: Lieferung verschiebt sich um eine Woche." },
@@ -56,8 +54,6 @@ const ANRUFE = Object.freeze({
   altErreicht: { summary: "Alter Anruf: Reservierung bestaetigt.", result: null },
   altVerfehlt: { summary: "Alter Anruf: Werkstatt hatte geschlossen.", result: null },
   fehler: { summary: "Modell gestoert: Antwort mit Fehler." },
-  ohneWerkzeug: { summary: "Modell gestoert: Antwort ohne Werkzeugaufruf." },
-  leererText: { summary: "Modell gestoert: Antwort mit leerem Text." },
   schweigt: { summary: "Modell gestoert: keine Antwort in der Frist." },
   abgelaufen: { summary: "Abgelaufen: Termin wurde abgesagt." },
   frisch: { summary: "Nicht abgelaufen: Termin bleibt bestehen." },
@@ -108,10 +104,9 @@ const FEHLERANTWORT = JSON.stringify({ type: "error", error: { type: "api_error"
 
 function modellAntwort(anfrage, art, texte) {
   const sprache = sprachcodeDerAnweisung(anfrage.system);
-  const werkzeugName = anfrage.tool_choice?.name ?? anfrage.tools?.[0]?.name;
+  const werkzeugName = anfrage.tool_choice.name;
   const nachricht = makeJsonMessage("msg_7884_uebersetzung");
-  if (art === MODELL.OHNE_WERKZEUG || !werkzeugName) return nachricht([text(texte.map((eintrag) => uebersetzt(eintrag, sprache)).join("\n"))]);
-  const antworten = uebersetzungNachSchema(anfrage, texte, (eintrag) => (art === MODELL.LEERER_TEXT ? "" : uebersetzt(eintrag, sprache)));
+  const antworten = uebersetzungNachSchema(anfrage, texte, (eintrag) => uebersetzt(eintrag, sprache));
   return nachricht([toolUse(art === MODELL.FREMDES_WERKZEUG ? FREMDER_WERKZEUGNAME : werkzeugName, { texte: antworten })]);
 }
 
@@ -167,6 +162,7 @@ before(async () => {
       ANTHROPIC_API_KEY: "test-7884-key",
       LLM_BREAKER_THRESHOLD: "1000",
       RETENTION_DAYS: String(AUFBEWAHRUNG_TAGE),
+      ...sdkUhrUmgebung({ dauerMs: ZEITGRENZE_MS }),
     },
     seed: bestand(),
   });
@@ -213,26 +209,10 @@ async function gespeicherteUebersetzungen(name) {
   return rows;
 }
 
-test("Kriterium 1: ein deutscher Anruf, abgefragt in de, liefert die gespeicherte Zusammenfassung ohne Modellanfrage und ohne gespeicherte Uebersetzung", async () => {
-  assert.equal(await zusammenfassungIn("deutsch", "de"), zusammenfassungVon("deutsch"));
-  assert.equal(anfragenZu("deutsch").length, 0, "in der Auftragssprache wird das Modell nicht gefragt");
-  assert.deepEqual(await gespeicherteUebersetzungen("deutsch"), [], "in der Auftragssprache wird nichts gespeichert");
-});
-
-test("Kriterium 2: ein Anruf in de-AT, abgefragt in de, liefert die Zusammenfassung unveraendert ohne Modellanfrage", async () => {
-  assert.equal(await zusammenfassungIn("oesterreich", "de"), zusammenfassungVon("oesterreich"), "oesterreich: die Zusammenfassung bleibt unveraendert");
-  assert.equal(anfragenZu("oesterreich").length, 0, "oesterreich: gleiche Sprache nach der Regel der Erzeugung, das Modell wird nicht gefragt");
-  assert.deepEqual(await gespeicherteUebersetzungen("oesterreich"), [], "oesterreich: nichts gespeichert");
-});
-
-test("Kriterium 2 (Rueckfall Englisch): ein Anruf mit leerer Sprachangabe gilt als englisch, in en unveraendert ohne Modellanfrage, in de uebersetzt", async () => {
-  assert.equal(await zusammenfassungIn("ohneSprache", "en"), zusammenfassungVon("ohneSprache"), "in en bleibt die Zusammenfassung eines Anrufs ohne Sprache unveraendert");
-  assert.equal(anfragenZu("ohneSprache").length, 0, "in en wird das Modell fuer einen Anruf ohne Sprache nicht gefragt, die Quellsprache gilt als en");
-  assert.deepEqual(await gespeicherteUebersetzungen("ohneSprache"), [], "in en wird nichts gespeichert");
-  const erwartet = uebersetzt(zusammenfassungVon("ohneSprache"), "de");
-  assert.equal(await zusammenfassungIn("ohneSprache", "de"), erwartet, "in de wird die Zusammenfassung eines Anrufs ohne Sprache uebersetzt");
-  assert.equal(anfragenZu("ohneSprache").length, 1, "fuer de wird das Modell genau einmal gefragt");
-  assert.deepEqual(await gespeicherteUebersetzungen("ohneSprache"), [{ sprache: "de", texte: { [zusammenfassungVon("ohneSprache")]: erwartet } }]);
+test("Kriterium 1 und 2: ein Anruf in de-AT, abgefragt in de, liefert die gespeicherte Zusammenfassung, ohne das Modell zu fragen und ohne eine Uebersetzung zu speichern", async () => {
+  assert.equal(await zusammenfassungIn("oesterreich", "de"), zusammenfassungVon("oesterreich"));
+  assert.equal(anfragenZu("oesterreich").length, 0, "Anfragen an das Modell");
+  assert.deepEqual(await gespeicherteUebersetzungen("oesterreich"), []);
 });
 
 test("Kriterium 3: in es wird die Zusammenfassung einmal uebersetzt, gespeichert und danach auch nach dem Neustart aus der Datenbank geliefert", { timeout: ZEITGRENZE_MS }, async () => {
@@ -265,29 +245,29 @@ test("Kriterium 4: zwei gleichzeitige Abrufe in fr loesen genau eine Modellanfra
   assert.equal(anfragenZu("gleichzeitig").length, 1, "gleichzeitige Abrufe teilen sich eine Modellanfrage");
 });
 
-const STOERUNGEN = Object.freeze([
-  ["fehler", MODELL.FEHLER, "das Modell antwortet mit Fehler"],
-  ["ohneWerkzeug", MODELL.OHNE_WERKZEUG, "das Modell antwortet ohne Werkzeugaufruf"],
-  ["leererText", MODELL.LEERER_TEXT, "das Modell antwortet mit leerem Text"],
-  ["schweigt", MODELL.SCHWEIGT, "das Modell antwortet nicht in der Frist"],
-]);
+async function wartetBisZurFrist(t, name) {
+  const ergebnis = zusammenfassungIn(name, "es");
+  await lage.srv.warteBis(t, () => anfragenZu(name).length > 0, [modell.ereignisse]);
+  await modellfristVerstreicht(t, lage.srv);
+  return ergebnis;
+}
 
-test("Kriterium 5: bei gestoertem Modell kommt die deutsche Zusammenfassung, nichts wird gespeichert, im Sperrfenster wird nicht erneut gefragt, danach genau einmal", { timeout: ZEITGRENZE_MS }, async () => {
-  for (const [name, art, wie] of STOERUNGEN) {
-    verhalten.set(maskRestrictedText(zusammenfassungVon(name)), art);
-    assert.equal(await zusammenfassungIn(name, "es"), zusammenfassungVon(name), `${wie}: es kommt die Zusammenfassung in der Auftragssprache`);
-    assert.equal(anfragenZu(name).length, 1, `${wie}: das Modell wird einmal gefragt`);
-    assert.deepEqual(await gespeicherteUebersetzungen(name), [], `${wie}: keine Uebersetzung gespeichert`);
-    assert.equal(await zusammenfassungIn(name, "es"), zusammenfassungVon(name), `${wie}: im Sperrfenster die Auftragssprache`);
-    assert.equal(anfragenZu(name).length, 1, `${wie}: im Sperrfenster keine weitere Modellanfrage`);
-  }
-  verhalten.clear();
-  await lage.srv.uhr.vorstellen(config.llm.texteSperrfensterMs);
-  for (const [name, , wie] of STOERUNGEN) {
-    assert.equal(await zusammenfassungIn(name, "es"), uebersetzt(zusammenfassungVon(name), "es"), `${wie}: nach dem Sperrfenster kommt die Uebersetzung`);
-    assert.equal(anfragenZu(name).length, 2, `${wie}: nach dem Sperrfenster wird genau einmal erneut gefragt`);
-  }
-});
+for (const { name, art, wie, ersterAbruf } of [
+  { name: "fehler", art: MODELL.FEHLER, wie: "antwortet das Modell mit einem Fehler", ersterAbruf: (_t, name) => zusammenfassungIn(name, "es") },
+  { name: "schweigt", art: MODELL.SCHWEIGT, wie: "antwortet das Modell nicht in der Frist", ersterAbruf: wartetBisZurFrist },
+])
+  test(`Kriterium 5: ${wie}, kommt die deutsche Zusammenfassung, nichts wird gespeichert, im Sperrfenster wird nicht erneut gefragt, danach genau einmal`, { timeout: ZEITGRENZE_MS }, async (t) => {
+    verhalten.set(zusammenfassungVon(name), art);
+    t.after(() => verhalten.clear());
+    assert.equal(await ersterAbruf(t, name), zusammenfassungVon(name), "erster Abruf");
+    assert.deepEqual(await gespeicherteUebersetzungen(name), []);
+    assert.equal(await zusammenfassungIn(name, "es"), zusammenfassungVon(name), "im Sperrfenster");
+    assert.equal(anfragenZu(name).length, 1, "Anfragen bis zum Ende des Sperrfensters");
+    verhalten.clear();
+    await lage.srv.uhr.vorstellen(config.llm.texteSperrfensterMs);
+    assert.equal(await zusammenfassungIn(name, "es"), uebersetzt(zusammenfassungVon(name), "es"), "nach dem Sperrfenster");
+    assert.equal(anfragenZu(name).length, 2, "Anfragen insgesamt");
+  });
 
 test("Kriterium 6: ein nicht ausgewerteter Anruf mit Zusammenfassung wird in es nicht uebersetzt", async () => {
   assert.equal(await zusammenfassungIn("nichtAusgewertet", "es"), null, "result_summary bleibt null wie bisher");
@@ -373,7 +353,7 @@ test("Kriterium 11: eine gespeicherte Uebersetzung ist an Mandant und Anruf gebu
   assert.equal(await zusammenfassungIn("deutsch", "es"), ersteUebersetzung, "der erste Anruf behaelt seine Uebersetzung");
 });
 
-test("Mutant api-read 174: ein ausgewerteter Anruf mit leerer oder fehlender Zusammenfassung liefert in es null ohne Modellanfrage und ohne gespeicherte Uebersetzung", async () => {
+test("Ein ausgewerteter Anruf mit leerer oder fehlender Zusammenfassung liefert in es null ohne Modellanfrage und ohne gespeicherte Uebersetzung", async () => {
   for (const name of ["leer", "ohne"]) {
     const anfragenVorher = modell.anfragen.length;
     assert.equal(await zusammenfassungIn(name, "es"), null, `${name}: result_summary ist null, kein erfundener Text`);
@@ -382,7 +362,7 @@ test("Mutant api-read 174: ein ausgewerteter Anruf mit leerer oder fehlender Zus
   }
 });
 
-test("Mutant texte-erzeugen 187: die Antwort eines Werkzeugs mit anderem Namen gilt nicht als Uebersetzung", async () => {
+test("Die Antwort eines Werkzeugs mit anderem Namen gilt nicht als Uebersetzung", async () => {
   verhalten.set(maskRestrictedText(zusammenfassungVon("fremdesWerkzeug")), MODELL.FREMDES_WERKZEUG);
   try {
     assert.equal(await zusammenfassungIn("fremdesWerkzeug", "es"), zusammenfassungVon("fremdesWerkzeug"), "es kommt die Zusammenfassung in der Auftragssprache, nicht die Antwort des fremden Werkzeugs");

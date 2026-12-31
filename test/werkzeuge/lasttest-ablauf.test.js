@@ -18,6 +18,7 @@ const LASTTREIBER_HOECHSTENS_MIN = 62;
 const NUTZT_GEHEIMNIS_ODER_VARIABLE = /\b(secrets|vars)\b/;
 const NUTZT_TOKEN = /\bgithub\.token\b/;
 const NACHT_ENDET_UTC = 5;
+const KOMMENTAR_JOB = "skalieren_kommentar";
 
 const nutztAktion = (name) => ({ uses }) => uses?.startsWith(`actions/${name}@`);
 const ladeAblauf = () => workflow("lasttest.yml");
@@ -236,7 +237,7 @@ test("Lasttest: der Vergleich nutzt kein Geheimnis und keine Variable, und der A
   const ablauf = ladeAblauf();
   assert.doesNotMatch(JSON.stringify(ablauf.jobs.vergleich), NUTZT_GEHEIMNIS_ODER_VARIABLE);
   assert.deepEqual(ablauf.permissions, { contents: "read" });
-  const mitEigenenRechten = ["vergleich", ...laedtErgebnisse(ablauf)];
+  const mitEigenenRechten = ["vergleich", KOMMENTAR_JOB, ...laedtErgebnisse(ablauf)];
   for (const [name, job] of Object.entries(ablauf.jobs)) {
     if (!mitEigenenRechten.includes(name)) assert.deepEqual(job.permissions ?? ablauf.permissions, { contents: "read" }, name);
     assert.equal(job.environment, undefined, "eine Umgebung brächte eigene Geheimnisse und Freigaben mit");
@@ -255,6 +256,18 @@ test("Lasttest: der Vergleich darf zusätzlich die Artefakte des Repos lesen, un
 test("Lasttest: die Arten und die Zusammenfassungen von Reihe und Ansturm dürfen zusätzlich Läufe und ihre Artefakte lesen, und schreiben dürfen sie nichts", () => {
   const ablauf = ladeAblauf();
   for (const name of laedtErgebnisse(ablauf)) assert.deepEqual(ablauf.jobs[name].permissions, { contents: "read", actions: "read" }, name);
+});
+
+test("Lasttest: nur der Job, der das Ergebnis von skalieren kommentiert, darf schreiben, und zwar nur an Issues, er bekommt keinen Zugang zu Staging, und nur sein eigener Schritt sieht das Token", () => {
+  const { jobs, permissions } = ladeAblauf();
+  const schreibende = Object.entries(jobs).filter(([, job]) => /write/.test(JSON.stringify(job.permissions ?? permissions)));
+  assert.deepEqual(schreibende.map(([name]) => name), [KOMMENTAR_JOB]);
+  const [[, { steps, ...job }]] = schreibende;
+  assert.deepEqual(job.permissions, { contents: "read", actions: "read", issues: "write" });
+  assert.doesNotMatch(JSON.stringify([job, steps]), NUTZT_GEHEIMNIS_ODER_VARIABLE);
+  assert.deepEqual(steps.filter((schritt) => NUTZT_TOKEN.test(JSON.stringify(schritt))).map(({ run }) => /^node scripts\/last\//.test(run ?? "")), [true]);
+  assert.doesNotMatch(JSON.stringify(job), NUTZT_TOKEN);
+  assert.equal(steps.find(nutztAktion("checkout")).with["persist-credentials"], false, "das Token bleibt nicht im ausgecheckten Repo liegen");
 });
 
 test("Ansturm: die Zusammenfassung bekommt kein Geheimnis und keine Variable, und nur der Schritt, der mit früheren Läufen vergleicht, bekommt das Token", () => {

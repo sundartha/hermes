@@ -296,7 +296,7 @@
   },
   "test/abrechnung/bk2-checkout-return-plan.test.js": {
     "no-param-reassign": {
-      "count": 2
+      "count": 1
     }
   },
   "test/abrechnung/bk5-smoke-e2e.test.js": {
@@ -306,16 +306,11 @@
   },
   "test/abrechnung/prov01-boot-reconcile.test.js": {
     "no-restricted-syntax": {
-      "count": 5
+      "count": 3
     }
   },
   "test/anmeldung/grant-admin.test.js": {
     "no-param-reassign": {
-      "count": 1
-    }
-  },
-  "test/anmeldung/p5-onboarding-funnel.test.js": {
-    "no-restricted-syntax": {
       "count": 1
     }
   },
@@ -327,14 +322,9 @@
       "count": 1
     }
   },
-  "test/anmeldung/w4-self-service-subscribe.test.js": {
-    "no-param-reassign": {
-      "count": 1
-    }
-  },
   "test/anmeldung/web-auth-pg.test.js": {
     "no-restricted-syntax": {
-      "count": 17
+      "count": 12
     }
   },
   "test/anmeldung/web-auth.test.js": {
@@ -367,11 +357,6 @@
       "count": 3
     }
   },
-  "test/gemeinsam/cq-p8-briefing-http.test.js": {
-    "no-param-reassign": {
-      "count": 1
-    }
-  },
   "test/gemeinsam/mcp-ui-w1-bind.test.js": {
     "no-restricted-syntax": {
       "count": 8
@@ -387,19 +372,9 @@
       "count": 2
     }
   },
-  "test/gemeinsam/outbound-tenant.test.js": {
-    "max-params": {
-      "count": 1
-    }
-  },
   "test/gemeinsam/rls-with-check.test.js": {
     "no-restricted-syntax": {
       "count": 2
-    }
-  },
-  "test/gemeinsam/store-pg-rls.test.js": {
-    "max-params": {
-      "count": 1
     }
   },
   "test/gemeinsam/store-pg.test.js": {

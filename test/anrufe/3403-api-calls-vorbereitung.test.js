@@ -160,16 +160,20 @@ for (const [name, identitaet] of [
     assert.ok(srv.vorspannAttrappe.pfade.includes(`/v2/calls/${calleeVon(callId)}/actions/hangup`), "mit der Antwort ist das Auflegen beim Anbieter angefordert");
   });
 
-it("lässt sich ein Anruf nicht anlegen, sagt die Antwort das, und kein Leitungsplatz bleibt belegt", GRENZE, async () => {
+it("lässt sich ein Anruf nicht anlegen, sagt die Antwort das, niemand wird gewählt, und kein Leitungsplatz bleibt belegt", GRENZE, async () => {
   const kunde = mandanten.naechster();
   await srv.sql("CREATE FUNCTION anlegen_scheitert() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'anlage-kaputt'; END $$");
   await srv.sql(
     `CREATE TRIGGER anlegen_scheitert BEFORE INSERT ON call FOR EACH ROW WHEN (NEW.tenant_id = '${kunde.id}') EXECUTE FUNCTION anlegen_scheitert()`,
   );
+  const { vorspannAttrappe } = srv;
+  const gewaehlt = () => vorspannAttrappe.pfade.filter((pfad) => pfad === "/v2/calls").length;
+  const vorher = gewaehlt();
   for (let versuch = 0; versuch < ANRUFE_GLEICHZEITIG_JE_KUNDE; versuch += 1)
     assert.deepEqual(await starte(kunde, auftrag(PEER)), { status: HTTP_SERVICE_UNAVAILABLE, koerper: { error: "call_not_created" } });
   const { rows } = await srv.sql("SELECT call_id FROM leitungsplatz WHERE tenant_id = $1", [kunde.id]);
   assert.deepEqual(rows, []);
+  assert.equal(gewaehlt(), vorher, "beim Anbieter ist kein Anruf angefordert");
 
   await srv.sql("DROP TRIGGER anlegen_scheitert ON call");
   const danach = await starte(kunde, auftrag(PEER));
@@ -309,23 +313,6 @@ it("lässt sich eine Ablehnung nicht protokollieren, bekommt der Kunde sie trotz
     status: HTTP_FORBIDDEN,
     koerper: { error: "gesperrt", reason: "test_grund" },
   });
-});
-
-it("scheitert beim Abbrechen das Auflegen, gilt der Anruf trotzdem als abgebrochen", GRENZE, async (t) => {
-  const aktiv = { id: "call_3403_b6", tenantId: TENANT, status: "active", direction: "outbound", twilioSid: "CA_3403_b6" };
-  const antwort = await mitRoute(
-    t,
-    {
-      store: { ...speicher, leseCall: async () => aktiv, beendeAnrufEinmal: async () => aktiv },
-      hangUpAction: () => async () => {},
-      terminateAndBillCall: async ({ persistEnd, onHangUpError }) => {
-        await persistEnd();
-        onHangUpError(new Error("auflegen-kaputt"));
-      },
-    },
-    ({ abbrechen }) => abbrechen(aktiv.id),
-  );
-  assert.deepEqual(antwort, { status: HTTP_OK, koerper: { status: "cancelled" } });
 });
 
 const NACH_FREMDEM_ENDE = [

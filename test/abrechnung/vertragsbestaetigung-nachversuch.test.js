@@ -1,48 +1,35 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { steuereTestUhr } from "../../src/utils/zeitquelle.ts";
 import { KAUF, aboAngelegt, gekauftesAbo, mitHermes } from "../helpers/vertragsbestaetigung-ablauf.js";
 
 const ZEITGRENZE_MS = 120_000;
-const HTTP_OK = 200;
 const ABGESCHLOSSEN_S = Date.UTC(2026, 11, 24, 10, 0) / 1000;
 const NEUE_ADRESSE = "neu@vertrag-kauf.invalid";
-const RESERVIERUNG_ABGELAUFEN_SQL = "UPDATE kundenmail SET zustellung_ab = zustellung_ab - interval '6 minutes' WHERE tenant_id = $1";
+const NACH_DER_RESERVIERUNG_MS = 5 * 60 * 1000 + 1000;
 
 async function kaufMitGescheitertemErstversand(hermes) {
+  steuereTestUhr({ art: "anhalten" });
   hermes.brevoLehntNaechsteAb(1);
-  const antwort = await hermes.sende(aboAngelegt(gekauftesAbo({ abgeschlossen: ABGESCHLOSSEN_S })));
+  await hermes.sende(aboAngelegt(gekauftesAbo({ abgeschlossen: ABGESCHLOSSEN_S })));
   await hermes.kundenmailLaufOhneWarten();
   await hermes.warteBisGilt(async () => {
     const zeilen = await hermes.zeilen();
     return hermes.anbieter.abgelehnt.length === 1 && zeilen.length === 1 && zeilen[0].text !== null;
   });
   const [zeile] = await hermes.zeilen();
-  return { antwort, zeile };
+  return zeile;
 }
-
-test("Vertragsbestätigung: scheitert der erste Versand an Brevo (500), ist die Mail mit Kontoadresse und Text gespeichert und offen, und der Kauf gilt trotzdem", { timeout: ZEITGRENZE_MS }, async (t) => {
-  t.mock.method(console, "error", () => {});
-  await mitHermes(t, { abos: [gekauftesAbo({ abgeschlossen: ABGESCHLOSSEN_S })] }, async (hermes) => {
-    const { antwort, zeile } = await kaufMitGescheitertemErstversand(hermes);
-
-    assert.equal(antwort.status, HTTP_OK, "Stripe bekommt 200");
-    assert.equal(await hermes.kontoStatus(), "active", "das Konto ist freigeschaltet");
-    assert.equal(hermes.anbieter.mails.length, 0, "Brevo hat keine Mail angenommen");
-    assert.equal(zeile.empfaenger, KAUF.mail, "gespeichert ist die Kontoadresse zur Zeit des Versuchs");
-    assert.ok(zeile.text?.trim(), "der Text der Vertragsbestätigung ist gespeichert");
-    assert.equal(zeile.versendet_at, null, "die Mail gilt nicht als versendet");
-  });
-});
 
 test("Vertragsbestätigung: ein Nachversuch nach geänderter Kontoadresse schickt genau den gespeicherten Text an die ursprüngliche Adresse und nichts an die neue", { timeout: ZEITGRENZE_MS }, async (t) => {
   t.mock.method(console, "error", () => {});
   await mitHermes(t, { abos: [gekauftesAbo({ abgeschlossen: ABGESCHLOSSEN_S })] }, async (hermes) => {
-    const { zeile: gespeichert } = await kaufMitGescheitertemErstversand(hermes);
+    const gespeichert = await kaufMitGescheitertemErstversand(hermes);
     assert.ok(gespeichert.text?.trim(), "Testaufbau: nach dem gescheiterten Versuch ist ein Text gespeichert");
 
     await hermes.kontoadresseAendern(NEUE_ADRESSE);
-    await hermes.db.query(RESERVIERUNG_ABGELAUFEN_SQL, [KAUF.tenant]);
+    steuereTestUhr({ art: "vorstellen", ms: NACH_DER_RESERVIERUNG_MS });
     await hermes.kundenmailLauf();
 
     const mails = hermes.anbieter.mails;
@@ -66,14 +53,14 @@ test("Vertragsbestätigung: ein Nachversuch nach geänderter Kontoadresse schick
 test("Vertragsbestätigung: hat sich die Vorlage seit dem gescheiterten Versuch geändert, schickt der Nachversuch trotzdem genau das gespeicherte HTML und den gespeicherten Text", { timeout: ZEITGRENZE_MS }, async (t) => {
   t.mock.method(console, "error", () => {});
   await mitHermes(t, { abos: [gekauftesAbo({ abgeschlossen: ABGESCHLOSSEN_S })] }, async (hermes) => {
-    const { zeile } = await kaufMitGescheitertemErstversand(hermes);
+    const zeile = await kaufMitGescheitertemErstversand(hermes);
     const [abgelehnt] = hermes.anbieter.abgelehnt;
     assert.ok(abgelehnt.html, "schon der erste Versuch enthält eine HTML-Fassung");
     assert.equal(zeile.html, abgelehnt.html, "gespeichert ist genau das HTML des ersten Versuchs");
 
     const frueher = { text: `Frühere Vorlage\n${zeile.text}`, html: `${zeile.html}<!-- frühere Vorlage -->` };
     await hermes.db.query("UPDATE kundenmail SET text = $2, html = $3 WHERE tenant_id = $1", [KAUF.tenant, frueher.text, frueher.html]);
-    await hermes.db.query(RESERVIERUNG_ABGELAUFEN_SQL, [KAUF.tenant]);
+    steuereTestUhr({ art: "vorstellen", ms: NACH_DER_RESERVIERUNG_MS });
     await hermes.kundenmailLauf();
 
     assert.deepEqual(
@@ -89,13 +76,13 @@ test("Vertragsbestätigung: hat sich die Vorlage seit dem gescheiterten Versuch 
 test("Vertragsbestätigung: haben sich die Rechtstexte seit dem gescheiterten Versuch geändert, hängt am Nachversuch trotzdem genau das gespeicherte PDF", { timeout: ZEITGRENZE_MS }, async (t) => {
   t.mock.method(console, "error", () => {});
   await mitHermes(t, { abos: [gekauftesAbo({ abgeschlossen: ABGESCHLOSSEN_S })] }, async (hermes) => {
-    const { zeile } = await kaufMitGescheitertemErstversand(hermes);
+    const zeile = await kaufMitGescheitertemErstversand(hermes);
     const [abgelehnt] = hermes.anbieter.abgelehnt;
     assert.deepEqual([zeile.anhang], abgelehnt.anhaenge, "gespeichert ist genau das PDF des ersten Versuchs");
 
     const frueher = { name: "Frühere AGB.pdf", inhalt: "JVBERi0=" };
     await hermes.db.query("UPDATE kundenmail SET anhang = $2 WHERE tenant_id = $1", [KAUF.tenant, JSON.stringify(frueher)]);
-    await hermes.db.query(RESERVIERUNG_ABGELAUFEN_SQL, [KAUF.tenant]);
+    steuereTestUhr({ art: "vorstellen", ms: NACH_DER_RESERVIERUNG_MS });
     await hermes.kundenmailLauf();
 
     assert.deepEqual(hermes.mailsAnKunden().map(({ anhaenge }) => anhaenge), [[frueher]]);

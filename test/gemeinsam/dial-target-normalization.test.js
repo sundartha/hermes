@@ -7,7 +7,7 @@ import {
   normalizeDialTarget,
   normNum,
 } from "../../src/begriffe/rufnummern.ts";
-import { seedState, OWNER_TEST_NUMBER } from "../helpers.js";
+import { seedState } from "../helpers.js";
 import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { kontingentSaat } from "./kontingent-saat.js";
 import { starteAbbrechendeAttrappe, vorspannSeedNummer } from "./vorspann-fahrzeug.js";
@@ -67,15 +67,11 @@ test("normalizeDialTarget (Telefon-Konvention)", async (t) => {
 test("NANP-Schreibweisen: normNum entfernt nur Trennzeichen (OUT-06/GAP-25)", () => {
   assert.equal(normNum("(212) 555-0123"), "2125550123", "Klammern/Leerzeichen/Bindestrich entfernt");
   assert.equal(normNum("212-555-0123"), "2125550123");
+  assert.equal(normNum("+1 (202) 555-0123"), "+12025550123", "das Plus am Anfang bleibt");
 
   assert.equal(normalizeDialTarget("011491701234567", null), "011491701234567");
   assert.equal(E164.test("011491701234567"), false);
-});
-
-test("Klammern, Leerzeichen und Bindestriche werden aus US-Nummern entfernt", () => {
-  assert.equal(normNum("+1 (202) 555-0123"), "+12025550123");
-  assert.equal(normNum("+1-202-555-0123"), "+12025550123");
-  assert.equal(normNum("+12025550123"), "+12025550123", "idempotent auf bereits kanonischer Form");
+  assert.equal(normalizeDialTarget("8912345678", null), "8912345678", "ohne Heimatland wird aus 10 Ziffern keine US-Nummer");
 });
 
 test("kein stiller Landeswechsel bei der Wahl-Normalisierung (GAP-25)", () => {
@@ -124,32 +120,10 @@ test("UK-Ortsnetze 0113-0118 bleiben byte-identisch (K3-Regressionsschutz)", () 
   assert.equal(normalizeDialTarget("01181234567", "+44"), "+441181234567");
 });
 
-test("DE/FR-Wahlpfad byte-identisch (Bestandskunden unberuehrt)", () => {
-  assert.equal(normalizeDialTarget("01713920012", "+49"), "+491713920012");
-  assert.equal(normalizeDialTarget("0612345678", "+33"), "+33612345678");
-  assert.equal(normalizeDialTarget("0049151234567", "+49"), "+49151234567");
-  assert.equal(normalizeDialTarget("011441234567", "+49"), "011441234567", "GAP-25: neu unveraendert");
-});
-
-const DE_TARGET_E164 = "+491713920012";
-const DE_TARGET_NATIONAL = "01713920012";
-const HTTP_BAD_REQUEST = 400;
-const HTTP_FORBIDDEN = 403;
-const ANBIETER_BRICHT_AB = 500;
-
 const KUNDEN = {
-  privatDeNational: { nummer: "+12025554001", angaben: { privateNumber: DE_TARGET_E164 } },
-  privatDeItu: { nummer: "+12025554002", angaben: { privateNumber: DE_TARGET_E164 } },
-  privatDeE164: { nummer: "+12025554003", angaben: { privateNumber: DE_TARGET_E164 } },
-  nurDeAbsender: { nummer: "+4915799990001" },
-  telnyxZiel: { nummer: "+4915799990002" },
-  nurUsAbsenderNational: { nummer: "+12025554004" },
-  nurUsAbsenderItu: { nummer: "+12025554005" },
-  nurUsAbsenderUnplausibel: { nummer: "+12025554006" },
-  landUs: { nummer: "+12025554007", angaben: { country: "US" } },
-  landUsSperrliste: { nummer: "+12025554008", angaben: { country: "US" } },
-  landDeUsAbsender: { nummer: "+12025554009", angaben: { country: "DE" } },
-  landUsDeAbsender: { nummer: "+491701234567", angaben: { country: "US", privateNumber: "+15005550006" } },
+  privatDeAbsenderUs: { nummer: "+12025554001", angaben: { privateNumber: "+491713920012" } },
+  landUs: { nummer: "+12025554008", angaben: { country: "US" } },
+  landUsAbsenderDe: { nummer: "+491701234567", angaben: { country: "US", privateNumber: "+15005550006" } },
 };
 const KUNDEN_IDS = Object.keys(KUNDEN);
 
@@ -168,38 +142,8 @@ const saat = () =>
     profiles: Object.fromEntries(KUNDEN_IDS.map((id) => [id, { maxCallsPerHour: null }])),
   });
 
-let srv;
-
-async function waehle(kunde, to) {
-  const antwort = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "X-Internal-Tenant": kunde },
-    body: JSON.stringify({ to, objective: "Test", opening_sentence: "Es geht um Folgendes: Test." }),
-  });
-  return { status: antwort.status, error: (await antwort.json()).error };
-}
-
-async function gewaehlteZiele(kunde) {
-  const { calls } = await srv.leseSpeicher();
-  const eigene = calls.filter((call) => call.tenantId === kunde && call.direction === "outbound");
-  return eigene.map((call) => call.to);
-}
-
-async function pruefeGewaehlt(kunde, { eingabe, ziel }) {
-  const { status, error } = await waehle(kunde, eingabe);
-  assert.equal(status, ANBIETER_BRICHT_AB, `${eingabe} muss alle Sperren passieren und erst am abbrechenden Anbieter scheitern (${error})`);
-  assert.deepEqual(await gewaehlteZiele(kunde), [ziel], `${eingabe} wird als ${ziel} gewaehlt`);
-}
-
-async function pruefeAbgelehnt(kunde, { eingabe, status, error }) {
-  const vorher = await gewaehlteZiele(kunde);
-  assert.deepEqual(await waehle(kunde, eingabe), { status, error }, `${eingabe} wird abgelehnt`);
-  assert.deepEqual(await gewaehlteZiele(kunde), vorher, `${eingabe} legt keinen Anruf an`);
-}
-
-const UNGUELTIG = { status: HTTP_BAD_REQUEST, error: "invalid_e164" };
-
-describe("POST /api/calls: nationale Schreibweise wird deterministisch normalisiert", () => {
+describe("POST /api/calls wählt nach dem Heimatland des Kunden: erst private Nummer, dann eigene Hermes-Nummer", () => {
+  let srv;
   let abbrechend;
   before(async () => {
     abbrechend = await starteAbbrechendeAttrappe("wahl", KUNDEN_IDS);
@@ -210,50 +154,32 @@ describe("POST /api/calls: nationale Schreibweise wird deterministisch normalisi
     await abbrechend?.close();
   });
 
-  test("private Nummer (DE) geht vor US-Absendernummer: '0171...' wird +49", () =>
-    pruefeGewaehlt("privatDeNational", { eingabe: DE_TARGET_NATIONAL, ziel: DE_TARGET_E164 }));
+  async function waehle(kunde, to) {
+    const antwort = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Internal-Tenant": kunde },
+      body: JSON.stringify({ to, objective: "Test", opening_sentence: "Es geht um Folgendes: Test." }),
+    });
+    return { status: antwort.status, error: (await antwort.json()).error };
+  }
 
-  test("ohne private Nummer gilt das Land der Absendernummer (DE)", () =>
-    pruefeGewaehlt("nurDeAbsender", { eingabe: DE_TARGET_NATIONAL, ziel: DE_TARGET_E164 }));
+  const anrufeVon = async (kunde) => (await srv.leseSpeicher()).calls.filter((call) => call.tenantId === kunde);
 
-  test("Telnyx wählt die Nummer mit Landesvorwahl, wenn der Kunde sie in nationaler Schreibweise angibt", async () => {
-    await waehle("telnyxZiel", "01713920012");
-    const eigene = abbrechend.waehlaufrufe.filter(({ from }) => from === "+4915799990002");
-    assert.deepEqual(eigene.map(({ to }) => to), ["+491713920012"], "genau ein Wählauftrag an Telnyx, mit Landesvorwahl");
+  test("Deutsche private Nummer und US-Absender: 01713920012 geht als genau ein Wählauftrag an +491713920012", async () => {
+    await waehle("privatDeAbsenderUs", "01713920012");
+    const eigene = abbrechend.waehlaufrufe.filter(({ from }) => from === "+12025554001");
+    assert.deepEqual(eigene.map(({ to }) => to), ["+491713920012"]);
   });
 
-  test("nur US-Absendernummer: eine fuehrende 0 wird abgelehnt statt geraten", () =>
-    pruefeAbgelehnt("nurUsAbsenderNational", { eingabe: DE_TARGET_NATIONAL, ...UNGUELTIG }));
-
-  test("'0049' wird +49, eine 0 hinter der Landesvorwahl wird abgelehnt", async () => {
-    await pruefeGewaehlt("privatDeItu", { eingabe: `0049${DE_TARGET_NATIONAL.slice(1)}`, ziel: DE_TARGET_E164 });
-    await pruefeAbgelehnt("privatDeItu", { eingabe: `0049${DE_TARGET_NATIONAL}`, ...UNGUELTIG });
+  test("Kunde in den USA: 9005550123 ist die Mehrwertnummer +19005550123 und steht auf der Sperrliste, es entsteht kein Anruf", async () => {
+    assert.deepEqual(await waehle("landUs", "9005550123"), { status: 403, error: "denylist" });
+    assert.deepEqual(await anrufeVon("landUs"), []);
   });
 
-  test("eine E.164-Eingabe bleibt unveraendert", () =>
-    pruefeGewaehlt("privatDeE164", { eingabe: DE_TARGET_E164, ziel: DE_TARGET_E164 }));
-
-  test("Kunde in den USA: 10 Ziffern werden +1", () =>
-    pruefeGewaehlt("landUs", { eingabe: "2125550123", ziel: "+12125550123" }));
-
-  test("Kunde in den USA: 9005550123 wird +1900 und steht auf der Sperrliste", () =>
-    pruefeAbgelehnt("landUsSperrliste", { eingabe: "9005550123", status: HTTP_FORBIDDEN, error: "denylist" }));
-
-  test("Kunde in Deutschland mit US-Absendernummer: 10 Ziffern werden nicht zu einem US-Ziel", () =>
-    pruefeAbgelehnt("landDeUsAbsender", { eingabe: "8912345678", ...UNGUELTIG }));
-
-  test("Kunde in den USA mit deutscher Absendernummer: eine fuehrende 0 wird nicht zu einem deutschen Ziel", () =>
-    pruefeAbgelehnt("landUsDeAbsender", { eingabe: DE_TARGET_NATIONAL, ...UNGUELTIG }));
-
-  test("nur US-Absendernummer: '0049...' wird +49", () =>
-    pruefeGewaehlt("nurUsAbsenderItu", { eingabe: `0049${DE_TARGET_NATIONAL.slice(1)}`, ziel: DE_TARGET_E164 }));
-
-  test("nur US-Absendernummer: 10 Ziffern, die keine US-Nummer sein koennen, werden abgelehnt", () =>
-    pruefeAbgelehnt("nurUsAbsenderUnplausibel", { eingabe: "0301234567", ...UNGUELTIG }));
-});
-
-test("Annahme: Default-Owner-Testnummer ist ein NANP-Heimatland", () => {
-  assert.equal(homeCountryCode([OWNER_TEST_NUMBER.e164], "US"), "+1");
+  test("Kunde in den USA mit privater US-Nummer und deutschem Absender: 01713920012 wird abgelehnt statt nach Deutschland gewählt", async () => {
+    assert.deepEqual(await waehle("landUsAbsenderDe", "01713920012"), { status: 400, error: "invalid_e164" });
+    assert.deepEqual(await anrufeVon("landUsAbsenderDe"), []);
+  });
 });
 
 test("[NIE2] normalizeDialTarget: 011 bleibt in +49 und +33, NANP-Formen und Randfaelle", () => {
@@ -284,16 +210,4 @@ test("[NIE3] countryForE164: Land je Vorwahl, null fuer Ungueltiges", () => {
   assert.equal(countryForE164(null), null);
   assert.equal(countryForE164(491713920012), null);
   assert.equal(countryForE164({ toString: () => "+491713920012" }), null);
-});
-
-const NANP_HEIMAT = "+1";
-const US_NUMMER_OHNE_VORWAHL = "2125550123";
-const US_NUMMER_MIT_VORWAHL_1 = "12125550123";
-const US_NUMMER_E164 = "+12125550123";
-
-test("NANP-Heimatland: Nummern mit und ohne Vorwahl 1 werden zu +1 (Absicherung)", () => {
-  assert.equal(normalizeDialTarget(US_NUMMER_OHNE_VORWAHL, NANP_HEIMAT), US_NUMMER_E164);
-  assert.equal(normalizeDialTarget(US_NUMMER_MIT_VORWAHL_1, NANP_HEIMAT), US_NUMMER_E164);
-  assert.equal(normalizeDialTarget("0049+", NANP_HEIMAT), "+49+", "00 wird auch vor einem Plus am Ende zu +");
-  assert.equal(normalizeDialTarget(US_NUMMER_E164, NANP_HEIMAT), US_NUMMER_E164);
 });

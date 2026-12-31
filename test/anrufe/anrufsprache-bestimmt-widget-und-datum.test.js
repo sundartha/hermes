@@ -9,11 +9,14 @@ import { initInhaltAufTestdatenbank } from "./init-inhalt-testdatenbank.js";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 const PEER = "+4915112340094";
-const WIDGET_SPRACHE = "hermes/locale";
 const AM_10_12_UM_14_30_ORTSZEIT = new Date(2026, 11, 10, 14, 30).toISOString();
-const AM_9_12_UM_9_00_ORTSZEIT = new Date(2026, 11, 9, 9, 0).toISOString();
 
-const WOHLGEFORMT = ["es", "pt-br", "el", "ja"];
+const WOHLGEFORMT = [
+  { language: "es", karte: "es" },
+  { language: "pt-br", karte: "pt" },
+  { language: "el", karte: "el" },
+  { language: "ja", karte: "ja" },
+];
 const ABGELEHNT = [
   { name: "ohne language" },
   { name: "mit missgeformter language de_DE", language: "de_DE" },
@@ -24,7 +27,7 @@ const DATUMSFAELLE = [
   { name: "Anruf in einer Sprache ohne eigenes Textpaket", language: "es" },
   { name: "Anruf mit einem Code, den Intl als Ganzes nicht kennt", language: "zh-yue" },
 ];
-const WEITERE_FAELLE = 2;
+const WEITERE_FAELLE = 1;
 
 const mandanten = vorspannMandanten({
   kennung: "widget_sprache",
@@ -54,7 +57,6 @@ function kundeMitAnrufen(startedAt, sprachen) {
 }
 
 const datumsfaelle = DATUMSFAELLE.map((fall) => ({ ...fall, ...kundeMitAnrufen(AM_10_12_UM_14_30_ORTSZEIT, [fall.language, "de"]) }));
-const franzoesisch = kundeMitAnrufen(AM_9_12_UM_9_00_ORTSZEIT, ["fr", "de"]);
 const deutsch = kundeMitAnrufen(AM_10_12_UM_14_30_ORTSZEIT, ["de"]);
 
 let idp;
@@ -106,10 +108,11 @@ for (const { name, ...zusatz } of ABGELEHNT)
     assert.equal(wahlenVon(kunde).length, 0, "keine Wahl beim Anbieter");
   });
 
-for (const language of WOHLGEFORMT)
-  test(`place_call mit ${language} wird angenommen, und der Anruf traegt diese Sprache`, async () => {
+for (const { language, karte } of WOHLGEFORMT)
+  test(`place_call mit ${language} wird angenommen, der Anruf traegt ${language}, und die Anrufkarte erscheint auf ${karte}`, async () => {
     const kunde = mandanten.naechster();
-    await anrufen(kunde, { language });
+    const ergebnis = await anrufen(kunde, { language });
+    assert.equal(ergebnis._meta["hermes/locale"], karte, "die Anrufkarte erscheint in der Sprache des Anrufs");
     assert.deepEqual((await anrufeVon(kunde)).map((anruf) => anruf.language), [language]);
     assert.equal(wahlenVon(kunde).length, 1, "der Angerufene wird genau einmal gewaehlt");
   });
@@ -124,27 +127,6 @@ test("place_call: language steht in required, die Beschreibung nennt die Sprache
   assert.doesNotMatch(beschreibung, /default de/i, "kein Standard de mehr");
 });
 
-test("nach place_call mit fr tragen place_call, get_call_status, get_call_result und list_calls die Widget-Sprache fr", async () => {
-  const { kunde, anrufe } = franzoesisch;
-  const werkzeug = werkzeugVon(kunde);
-  const platziert = await anrufen(kunde, { language: "fr" });
-  assert.equal(platziert._meta?.[WIDGET_SPRACHE], "fr", "place_call");
-  const callId = platziert.structuredContent.call_id;
-
-  const status = await werkzeug("get_call_status", { call_id: callId, language: "fr" });
-  assert.notEqual(status.isError, true, JSON.stringify(status));
-  assert.equal(status._meta?.[WIDGET_SPRACHE], "fr", "get_call_status traegt die Sprache des Anrufs");
-
-  const ergebnis = await werkzeug("get_call_result", { call_id: anrufe[0].id, language: "fr" });
-  assert.notEqual(ergebnis.isError, true, JSON.stringify(ergebnis));
-  assert.equal(ergebnis._meta?.[WIDGET_SPRACHE], "fr", "get_call_result traegt die Sprache des Anrufs");
-
-  const liste = await werkzeug("list_calls", { language: "fr" });
-  const [neuester] = liste.structuredContent.calls;
-  assert.equal(neuester.id, callId, "der neue Anruf ist der neueste Eintrag");
-  assert.equal(liste._meta?.[WIDGET_SPRACHE], "fr", "list_calls traegt die Sprache des neuesten Anrufs");
-});
-
 for (const { name, language, kunde, anrufe } of datumsfaelle)
   test(`list_calls liefert startedAt als ISO-Zeit: ${name} (${language}) neben einem deutschen in derselben Liste`, async () => {
     const liste = await werkzeugVon(kunde)("list_calls", { language: "de" });
@@ -153,23 +135,12 @@ for (const { name, language, kunde, anrufe } of datumsfaelle)
     assert.deepEqual(beginn, Object.fromEntries(anrufe.map(({ id }) => [id, AM_10_12_UM_14_30_ORTSZEIT])));
   });
 
-test("bei einem deutschen Anruf tragen alle Werkzeuge die Widget-Sprache de, startedAt ist eine ISO-Zeit, und der Anruf startet auf de", async () => {
-  const { kunde, anrufe } = deutsch;
-  const werkzeug = werkzeugVon(kunde);
-  const ergebnis = await werkzeug("get_call_result", { call_id: anrufe[0].id, language: "de" });
-  assert.equal(ergebnis._meta?.[WIDGET_SPRACHE], "de", "get_call_result");
-  const status = await werkzeug("get_call_status", { call_id: anrufe[0].id, language: "de" });
-  assert.equal(status._meta?.[WIDGET_SPRACHE], "de", "get_call_status");
-  const liste = await werkzeug("list_calls", { language: "de" });
-  assert.equal(liste._meta?.[WIDGET_SPRACHE], "de", "list_calls");
-  const [eintrag] = liste.structuredContent.calls;
-  assert.equal(eintrag.startedAt, AM_10_12_UM_14_30_ORTSZEIT, "startedAt als ISO-Zeit");
+test("gibt der Kunde de an, startet das Gespraech beim Anbieter auf de, und list_calls liefert startedAt als ISO-Zeit", async () => {
+  const { kunde } = deutsch;
+  const liste = await werkzeugVon(kunde)("list_calls", { language: "de" });
+  assert.deepEqual(liste.structuredContent.calls.map(({ startedAt }) => startedAt), [AM_10_12_UM_14_30_ORTSZEIT], "startedAt als ISO-Zeit");
 
   const platziert = await anrufen(kunde, { language: "de" });
-  assert.equal(platziert._meta?.[WIDGET_SPRACHE], "de", "place_call");
-  const callId = platziert.structuredContent.call_id;
-  const angelegt = (await anrufeVon(kunde)).find((call) => call.id === callId);
-  assert.equal(angelegt.language, "de", "der Anruf ist deutsch");
-  const inhalt = await initInhaltAufTestdatenbank(srv, { callId });
-  assert.equal(inhalt.conversation_config_override.agent.language, "de", "der Anruf startet auf de");
+  const inhalt = await initInhaltAufTestdatenbank(srv, { callId: platziert.structuredContent.call_id });
+  assert.equal(inhalt.conversation_config_override.agent.language, "de", "das Gespraech startet auf de");
 });

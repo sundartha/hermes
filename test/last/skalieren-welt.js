@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { laufeMitDateien } from "../../scripts/last/lauf.mjs";
-import { fuehreStagingLastlaufAus } from "../../scripts/last/staging.mjs";
+import { fuehreStagingLastlaufAus, meldeLauf } from "../../scripts/last/staging.mjs";
 import { gestellterBestand } from "./bestand-welt.js";
 import { baueErsatz } from "./ersatz-attrappe.js";
 import { DATENBANK_BEI_RENDER } from "./render-metriken.js";
@@ -24,11 +24,25 @@ const WARTENDER_ALLE_MS = 10_000;
 const WARTET_MS = 16_000;
 const ERSTER_WARTET_AB_MS = 120_000;
 const KUNDEN = [0, 1, 2];
+const ERGEBNIS_DATEI = "ergebnis.json";
+export const OFFENE_VERBINDUNGEN = 42;
+const MESSUNG_DER_DATENBANK = Object.freeze({
+  verbindungenOffen: OFFENE_VERBINDUNGEN,
+  verbindungenAktiv: 7,
+  verbindungenWartend: 0,
+  laengsteTransaktionS: 0,
+  toteZeilen: 0,
+  groesseBytes: 1_000_000,
+  abgebrocheneTransaktionen: 0,
+  deadlocks: 0,
+  zaehltSeit: "2026-12-26",
+});
 const GEHALTEN = Object.freeze({
   fehlerquoteProzent: 0.1,
   verloreneAnrufe: 0,
   unklareAnrufstarts: 0,
   abgelehnt: 0,
+  antworten503: 0,
   wartezeitSekunden: 3,
   verpassteStarts: 0,
   kundenwege: { bestandskunden: 500, neukunden: 1 },
@@ -52,14 +66,18 @@ async function fahreEchtenKundenweg(t, konfiguration, { kunden = KUNDEN, faelle 
   return { ergebnis, anrufe: JSON.parse(await readFile(protokoll, "utf8")).anrufe };
 }
 
-export async function laufeSkalieren(t, { server = WAECHST_IN_DER_ERSTEN_STUFE, datenbankProzent = 85, k6 = () => ({}), faelle, bereiche, skalierungAntwort = () => Response.json({}), instanzenStoerung, beimSchrumpfen = {} } = {}) {
+export async function laufeSkalieren(t, { server = WAECHST_IN_DER_ERSTEN_STUFE, datenbankProzent = 85, k6 = () => ({}), faelle, bereiche, skalierungAntwort = () => Response.json({}), instanzenStoerung, antwortetNachS, ersatzStatus = () => ({}), beimSchrumpfen = {} } = {}) {
   const gestellt = stelleUhr();
   const { uhr } = gestellt;
   const stand = { echterProzess: undefined };
   const stufen = [];
   const schrumpfphasen = [];
-  const { antworte: render, aenderungen } = baueSkalierRender({ uhr, stufen, schrumpfphasen, server, datenbankProzent, skalierungAntwort, instanzenStoerung, beimSchrumpfen });
-  const staging = baueStaging({ art: ART_SKALIEREN, ersatz: baueErsatz().abfrage, werte: LEITUNGEN });
+  const { antworte: render, aenderungen, antwortendeServer } = baueSkalierRender({ uhr, stufen, schrumpfphasen, server, datenbankProzent, skalierungAntwort, instanzenStoerung, antwortetNachS, beimSchrumpfen });
+  const status = (koerper) => {
+    const antwort = ersatzStatus({ stufen: stufen.length, schrumpfphasen: schrumpfphasen.length, auftraege: aenderungen.length, seitLastendeMs: uhr.jetzt() - (schrumpfphasen.at(-1)?.endeUm ?? Infinity) });
+    return antwort instanceof Response ? antwort : Response.json({ ...koerper, ...antwort });
+  };
+  const staging = baueStaging({ art: ART_SKALIEREN, ersatz: baueErsatz({ status }).abfrage, werte: LEITUNGEN, lage: () => ({ instanzen: antwortendeServer(), jeInstanz: {} }) });
   const mitBewegung = (antworte) => async (adresse, optionen = {}) => {
     gestellt.stand.bewegung += 1;
     return antworte(adresse, optionen);
@@ -82,6 +100,7 @@ export async function laufeSkalieren(t, { server = WAECHST_IN_DER_ERSTEN_STUFE, 
     const { ergebnis, anrufe } = await fahre(konfiguration, beimSchrumpfen.echteKunden, { ...GEHALTEN, wartendeAnrufe: immerWartetEiner(phase.um), ...beimSchrumpfen.k6 });
     Object.assign(phase, { ergebnis, anrufe });
     await uhr.warten(SCHRUMPFPHASE_MIN * MINUTE_MS);
+    phase.endeUm = uhr.jetzt();
     return ergebnis;
   };
   const fuehreAus = async (_befehl, konfiguration) => {
@@ -97,7 +116,7 @@ export async function laufeSkalieren(t, { server = WAECHST_IN_DER_ERSTEN_STUFE, 
   const lauf = fuehreStagingLastlaufAus({
     umgebung: { ...UMGEBUNG, ART: ART_SKALIEREN, STAGING_DATENBANK_URL: DATENBANK_BEI_RENDER },
     abfrage: mitBewegung(staging),
-    oeffneDatenbank: gestellterBestand({ bereiche }),
+    oeffneDatenbank: gestellterBestand({ bereiche, messung: MESSUNG_DER_DATENBANK }),
     fuehreAus,
     uhr,
     jetztMs: uhr.jetzt,
@@ -109,9 +128,15 @@ export async function laufeSkalieren(t, { server = WAECHST_IN_DER_ERSTEN_STUFE, 
   return { ...beendet, stufen, schrumpfphasen, aenderungen };
 }
 
+function artefaktVon(lauf) {
+  const artefakt = {};
+  meldeLauf(lauf, { ...UMGEBUNG, ART: ART_SKALIEREN, ERGEBNIS_DATEI }, { schreibe: (datei, text) => (artefakt[datei] = text), haengeAn: () => {}, ausgabe: () => {} });
+  return artefakt;
+}
+
 export async function laufeBisZumErgebnis(t, fall) {
   const { ergebnis, abbruch, ...lauf } = await laufeSkalieren(t, fall);
   assert.equal(abbruch, undefined, `der Lauf „skalieren“ endet mit einem Ergebnis, brach aber ab: ${abbruch?.message}`);
   const { code, urteil, zusammenfassung: seite } = melde(ergebnis);
-  return { ...lauf, code, urteil, seite, raten: lauf.stufen.map(({ rate }) => rate) };
+  return { ...lauf, code, urteil, seite, artefakt: artefaktVon(ergebnis), raten: lauf.stufen.map(({ rate }) => rate) };
 }

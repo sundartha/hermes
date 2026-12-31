@@ -10,7 +10,7 @@ const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
 const HTTP_UNAUTHORIZED = 401;
 const TOOLS_LIST_BODY = { jsonrpc: "2.0", id: 1, method: "tools/list" };
-const SCOPE_PARAM = OAUTH_SCOPES.join(" ");
+const SCOPE_PARAM = "openid email offline_access";
 const EXPECTED_CHALLENGE_401 =
   'Bearer resource_metadata="https://agent.test/.well-known/oauth-protected-resource", ' +
   `scope="${SCOPE_PARAM}", error="invalid_token", error_description="Kein Token"`;

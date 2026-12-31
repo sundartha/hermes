@@ -74,7 +74,7 @@ after(async () => {
 
 const gibLeitungenFruehererAnrufeFrei = () => umgebung.srv.sql("DELETE FROM leitungsplatz");
 
-async function starteAnruf(fall, antwort, angaben = {}) {
+async function starteAnruf(fall, antwort, { modellanfragen = 1, ...angaben } = {}) {
   antwortFuer.set(fall, antwort);
   await gibLeitungenFruehererAnrufeFrei();
   const antwortVonHermes = await abrufMitFrist(`${umgebung.srv.localUrl}/api/calls`, {
@@ -88,10 +88,10 @@ async function starteAnruf(fall, antwort, angaben = {}) {
     }),
   });
   assert.equal(antwortVonHermes.status, HTTP_OK, "der Anruf geht raus");
-  const { callId } = await antwortVonHermes.json();
-  assert.equal(anfragenZu(fall).length, 1, "Hermes fragt das Modell vor dem Anruf genau einmal");
+  const { callId, context_received: angekommen } = await antwortVonHermes.json();
+  assert.equal(anfragenZu(fall).length, modellanfragen, "so oft hat Hermes das Modell zu diesem Auftrag gefragt");
   const { calls } = await umgebung.srv.leseSpeicher();
-  return calls.find((anruf) => anruf.id === callId);
+  return { ...calls.find((anruf) => anruf.id === callId), angekommen };
 }
 
 test("Vor dem Anruf bekommt das Modell Auftrag, Zusatz und Grenzen, und sein Hintergrund steht am Anruf", GRENZE, async () => {
@@ -100,6 +100,7 @@ test("Vor dem Anruf bekommt das Modell Auftrag, Zusatz und Grenzen, und sein Hin
     hintergrund({
       summary: "Tischreservierung.",
       recipient_relationship: "Stammlokal",
+      desired_outcome: "Tisch am Freitagabend",
       key_facts: ["Name Mueller"],
       mandate: { decide_freely: "Uhrzeit ab 19 Uhr", fallback_order: "erst 19, dann 20 Uhr" },
     }),
@@ -109,8 +110,45 @@ test("Vor dem Anruf bekommt das Modell Auftrag, Zusatz und Grenzen, und sein Hin
   for (const angabe of [AUFTRAG, "zu zweit am Fenster", "nicht im Raucherbereich"]) assert.ok(gesendet.includes(angabe), `das Modell bekommt „${angabe}“`);
   assert.equal(anruf.context.summary, "Tischreservierung.");
   assert.equal(anruf.context.recipient_relationship, "Stammlokal");
+  assert.equal(anruf.context.desired_outcome, "Tisch am Freitagabend");
+  assert.equal(anruf.angekommen.summary, true, "die Antwort meldet dem Kunden, dass es einen Hintergrund gibt");
   assert.deepEqual(anruf.context.key_facts, ["Name Mueller"]);
   assert.deepEqual(anruf.mandate, { decide_freely: "Uhrzeit ab 19 Uhr", fallback_order: "erst 19, dann 20 Uhr" });
+});
+
+test("Gibt der Kunde selbst einen Hintergrund mit, gilt dieser, und Hermes fragt das Modell nicht", GRENZE, async () => {
+  const anruf = await starteAnruf("eigener_hintergrund", hintergrund({ summary: "Vom Modell." }), {
+    context: { summary: "Vom Kunden." },
+    modellanfragen: 0,
+  });
+  assert.deepEqual(anruf.context, { summary: "Vom Kunden." });
+});
+
+test("Gibt der Kunde einen Hintergrund mit leerer Faktenliste mit, gilt auch dieser, und Hermes fragt das Modell nicht", GRENZE, async () => {
+  const anruf = await starteAnruf("leere_faktenliste", hintergrund({ summary: "Vom Modell." }), {
+    context: { key_facts: [] },
+    modellanfragen: 0,
+  });
+  assert.deepEqual(anruf.context, { key_facts: [] });
+  assert.equal(anruf.angekommen.key_facts_count, 0);
+});
+
+test("Gibt der Kunde selbst einen Spielraum mit, gilt dieser statt dem des Modells; der Hintergrund kommt weiter vom Modell", GRENZE, async () => {
+  const spielraum = { decide_freely: "Termin an einem Werktag, bis 40 Euro", fallback_order: "zuerst Mittwoch, sonst Donnerstag" };
+  const anruf = await starteAnruf(
+    "eigener_spielraum",
+    hintergrund({ summary: "Vom Modell.", mandate: { decide_freely: "Vom Modell erfunden", fallback_order: "Vom Modell erfunden" } }),
+    { mandate: spielraum },
+  );
+  assert.deepEqual(anruf.mandate, spielraum);
+  assert.deepEqual(anruf.context, { summary: "Vom Modell." });
+});
+
+test("Lehnt das Modell mit 402 ab, weil das Guthaben leer ist, geht der Anruf raus, und der nächste Anruf fragt das Modell wieder", GRENZE, async () => {
+  const guthabenLeer = { status: 402, body: { type: "error", error: { type: "billing_error", message: "credit balance is too low" } } };
+  const erster = await starteAnruf("guthaben_leer", guthabenLeer);
+  const zweiter = await starteAnruf("guthaben_leer", guthabenLeer, { modellanfragen: 2 });
+  assert.notEqual(zweiter.id, erster.id, "der zweite Auftrag ist ein eigener Anruf");
 });
 
 for (const wert of ["accept_best", "decline", "unbekannt"]) {

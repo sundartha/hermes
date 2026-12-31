@@ -32,14 +32,14 @@ const STRIPE_EVENT = JSON.stringify({
 const telnyx = makeTelnyxSigner();
 const hermes = {};
 
-function stripeOnly() {
+function stripeOnly(pruefprotokoll) {
   const app = express();
   app.use(createRateLimiter(1000));
   const keepRawBody = (req, _res, buf) => Object.assign(req, { rawBody: buf });
   const route = makeStripeWebhookRoute({
     sendeAlarm: () => {},
     config: withConfigNamespaces({ paymentEnabled: true, stripeWebhookSecret: STRIPE_SECRET }),
-    audit: () => {},
+    audit: (ereignis, _req, detail) => pruefprotokoll.push([ereignis, detail]),
   });
   app.post(STRIPE_PATH, express.json({ verify: keepRawBody }), (req, res, next) => route(req, res).catch(next));
   return new Promise((listening) => {
@@ -51,7 +51,8 @@ before(async () => {
   hermes.srv = await starteHermesAufTestdatenbank({
     env: { SKIP_TWILIO_SIGNATURE_CHECK: "false", TELNYX_PUBLIC_KEY: telnyx.publicKeyBase64 },
   });
-  hermes.stripe = await stripeOnly();
+  hermes.pruefprotokoll = [];
+  hermes.stripe = await stripeOnly(hermes.pruefprotokoll);
 });
 
 after(async () => {
@@ -59,16 +60,19 @@ after(async () => {
   hermes.stripe?.close();
 });
 
-function sendTelnyx({ signer, timestamp }) {
+function sendTelnyx(signaturKopf) {
   return abrufMitFrist(`${hermes.srv.localUrl}/voice/incoming`, {
     method: "POST",
     headers: {
       "Content-Type": "application/x-www-form-urlencoded",
-      "telnyx-signature-ed25519": signer.sign(timestamp, INCOMING_CALL),
-      "telnyx-timestamp": timestamp,
+      ...signaturKopf,
     },
     body: INCOMING_CALL,
   });
+}
+
+function telnyxSignatur({ signer, timestamp }) {
+  return { "telnyx-signature-ed25519": signer.sign(timestamp, INCOMING_CALL), "telnyx-timestamp": timestamp };
 }
 
 function sendStripeMitKopf(kopf) {
@@ -84,20 +88,23 @@ function sendStripe({ secret, timestamp }) {
   return sendStripeMitKopf(`t=${timestamp},v1=${mac}`);
 }
 
-test("SG-05 Telnyx-Webhook mit falscher Signatur oder altem Zeitstempel wird mit 403 abgelehnt", async () => {
+test("SG-05 Telnyx-Webhook ohne Signatur, mit falscher Signatur oder altem Zeitstempel wird mit 403 abgelehnt", async () => {
   const fresh = String(nowSeconds());
   const stale = String(nowSeconds() - STALE_SECONDS);
 
-  const forged = await sendTelnyx({ signer: makeTelnyxSigner(), timestamp: fresh });
-  const replayed = await sendTelnyx({ signer: telnyx, timestamp: stale });
-  const genuine = await sendTelnyx({ signer: telnyx, timestamp: fresh });
+  const unsigned = await sendTelnyx({});
+  const forged = await sendTelnyx(telnyxSignatur({ signer: makeTelnyxSigner(), timestamp: fresh }));
+  const replayed = await sendTelnyx(telnyxSignatur({ signer: telnyx, timestamp: stale }));
+  const genuine = await sendTelnyx(telnyxSignatur({ signer: telnyx, timestamp: fresh }));
 
+  assert.equal(unsigned.status, HTTP_FORBIDDEN);
   assert.equal(forged.status, HTTP_FORBIDDEN);
   assert.equal(replayed.status, HTTP_FORBIDDEN);
   assert.equal(genuine.status, HTTP_OK);
 });
 
-test("SG-07 Stripe-Webhook mit falscher Signatur oder abgelaufenem Zeitstempel wird abgelehnt", async () => {
+test("SG-07 Stripe-Webhook mit falscher Signatur oder abgelaufenem Zeitstempel wird abgelehnt und steht im Pruefprotokoll", async () => {
+  hermes.pruefprotokoll.length = 0;
   const now = nowSeconds();
 
   const forged = await sendStripe({ secret: FOREIGN_STRIPE_SECRET, timestamp: now });
@@ -107,6 +114,10 @@ test("SG-07 Stripe-Webhook mit falscher Signatur oder abgelaufenem Zeitstempel w
   assert.equal(forged.status, HTTP_BAD_REQUEST);
   assert.equal(replayed.status, HTTP_BAD_REQUEST);
   assert.deepEqual(await genuine.json(), { received: true });
+  assert.deepEqual(hermes.pruefprotokoll.filter(([ereignis]) => ereignis === "stripe_webhook_rejected"), [
+    ["stripe_webhook_rejected", "signature"],
+    ["stripe_webhook_rejected", "signature"],
+  ]);
 });
 
 test("SG-07 Stripe-Webhook mit einer Signatur, die kein Hex ist, wird mit 400 abgelehnt", async () => {

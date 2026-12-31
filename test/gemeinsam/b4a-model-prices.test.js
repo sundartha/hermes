@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { config, resolveModelPrices } from "../../src/config.ts";
 import { modelPriceScheduleBannerLine } from "../../src/boot.js";
 import { stalePriceFindings, MODEL_PRICE_MAX_AGE_DAYS } from "../../src/konfiguration/boot-guard.ts";
-import { MODEL_PRICE_RATE_FIELDS } from "../../src/begriffe/abrechnung.ts";
+import { MODEL_PRICE_RATE_FIELDS, ratenFuerPrompt } from "../../src/begriffe/abrechnung.ts";
 import { umgebungMit } from "../../src/konfiguration/umgebung.ts";
 
 const HAIKU = "claude-haiku-4-5";
@@ -283,3 +283,17 @@ test("Ein falscher Eintrag beim Preis für lange Prompts wird abgelehnt, und die
     );
   }
 });
+
+const GRUNDPREIS = Object.freeze({ inPerMTok: 0.1, cacheWritePerMTok: 0.125, cacheReadPerMTok: 0.01, outPerMTok: 0.5 });
+const PREIS_FUER_LANGE_PROMPTS = Object.freeze({ inPerMTok: 0.5, cacheWritePerMTok: 0.625, cacheReadPerMTok: 0.05, outPerMTok: 2.5 });
+const MIT_AUFSCHLAG = Object.freeze({ ...GRUNDPREIS, langerPrompt: { ueberTokens: 100_000, ...PREIS_FUER_LANGE_PROMPTS } });
+
+for (const { fall, preis, promptTokens, raten } of [
+  { fall: "ein Modell mit Aufschlag kostet bei genau 100.000 Prompt-Tokens den Grundpreis", preis: MIT_AUFSCHLAG, promptTokens: 100_000, raten: GRUNDPREIS },
+  { fall: "ein Modell mit Aufschlag kostet ab 100.001 Prompt-Tokens den Preis für lange Prompts", preis: MIT_AUFSCHLAG, promptTokens: 100_001, raten: PREIS_FUER_LANGE_PROMPTS },
+  { fall: "ein Modell ohne Aufschlag kostet auch bei 100.001 Prompt-Tokens den Grundpreis", preis: GRUNDPREIS, promptTokens: 100_001, raten: GRUNDPREIS },
+]) {
+  test(`Preis nach Länge der Anfrage: ${fall}`, () => {
+    assert.deepEqual(ratesOf(ratenFuerPrompt(preis, promptTokens)), ratesOf(raten));
+  });
+}

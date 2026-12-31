@@ -1,11 +1,17 @@
 import { readFileSync } from "node:fs";
 import { createServer } from "node:net";
 
+import { lasseFristAblaufenFallsVerlangt } from "../gemeinsam/frist-im-kind.mjs";
+
 const { TEST_ARTEFAKTE_DATEI, TEST_GITHUB, TEST_LAUF_TOKEN } = process.env;
 const LISTE = "https://api.github.com/repos/sundartha/hermes/actions/artifacts";
 const JE_SEITE = 30;
 const antworte = (inhalt, status) => new Response(JSON.stringify(inhalt), { status });
-const haengt = () => new Promise(() => createServer().listen(0, "127.0.0.1"));
+const haengt = () =>
+  new Promise(() => {
+    createServer().listen(0, "127.0.0.1");
+    lasseFristAblaufenFallsVerlangt(process.pid);
+  });
 
 globalThis.fetch = async (adresse, { headers } = {}) => {
   if (TEST_GITHUB === "hängt") return haengt();

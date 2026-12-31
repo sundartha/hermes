@@ -98,9 +98,13 @@ describe("Der Angerufene hört die Ansage mit dem KI-Hinweis nicht: Hermes legt 
   });
 
   for (const { name, status, ursache } of GEMELDETE_ENDEN)
-    it(`der Anbieter meldet das Ende der Ansage ${name}: sofort aufgelegt, die Frist meldet keine zweite Ursache`, GRENZE, async (t) => {
+    it(`der Anbieter meldet das Ende der Ansage ${name}, ElevenLabs hat schon abgehoben: niemand wird verbunden, sofort aufgelegt, die Frist meldet keine zweite Ursache`, GRENZE, async (t) => {
       const callId = await anrufInDerAnsage(t);
+      await meldeEreignis(srv, callId, { typ: "call.answered", bein: elVon(callId) });
+      await srv.hintergrund.abwarten();
       await meldeEreignis(srv, callId, { typ: "call.playback.ended", bein: calleeVon(callId), status });
+      await warteAuf(t, () => aufgelegt(callId).every(Boolean) || aktionen(calleeVon(callId), "bridge") > 0);
+      assert.equal(aktionen(calleeVon(callId), "bridge"), 0, "ohne gehörten KI-Hinweis wird niemand verbunden");
       await bisHermesAuflegt(t, callId);
 
       await uhrVorstellen(srv, WIEDERGABE_FRIST_MS);

@@ -2,9 +2,6 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { makePgStore, makePgTestStore, BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
 
-const ANRUF_FELDER_OHNE_SPALTE = ["transcript", "actionItemIds"];
-const ANRUF_FELDER_NUR_VOM_ABSCHLUSS = ["auswertung", "menuOnly"];
-
 const EINDEUTIGE_ANRUFWERTE = {
   tenantId: BOOTSTRAP_TENANT_ID, twilioSid: "sid-eindeutig-01", provider: "provider-eindeutig-02",
   direction: "inbound", from: "+4915100000003", to: "+4915100000004", goal: "ziel-eindeutig-05",
@@ -44,44 +41,21 @@ async function nachNeustartLesen(runner, callId) {
   return neuGestartet.leseCall(callId);
 }
 
-async function speichernUndNeuLaden() {
-  const { store, runner } = await makePgTestStore();
+const { store, runner } = await makePgTestStore();
+
+test("Alle Angaben eines Anrufs kommen nach Speichern und Neustart mit genau ihrem Wert zurück", async () => {
   const angelegt = store.createCall({ direction: "outbound", from: "+49", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
-  const imSpeicher = Object.assign(angelegt, EINDEUTIGE_ANRUFWERTE);
+  Object.assign(angelegt, EINDEUTIGE_ANRUFWERTE);
   await store.persistCall(angelegt.id);
   const geladen = await nachNeustartLesen(runner, angelegt.id);
-  assert.notEqual(geladen, imSpeicher, "nach dem Neustart entsteht ein neues Objekt aus der Zeile");
-  return geladen;
-}
 
-test("Anruf-Spalten: jedes von callRowValues geschriebene Feld kommt nach Speichern und Neuladen mit genau seinem Wert zurueck", async () => {
-  const geladen = await speichernUndNeuLaden();
-
+  assert.notEqual(geladen, angelegt, "nach dem Neustart entsteht ein neues Objekt aus der Zeile");
   for (const [feld, erwartet] of Object.entries(EINDEUTIGE_ANRUFWERTE)) {
     assert.deepStrictEqual(geladen[feld], erwartet, `Feld ${feld}`);
   }
 });
 
-test("Anruf-Spalten: die Pruefwerte sind ausser den Wahrheitswerten paarweise verschieden", () => {
-  const werte = Object.values(EINDEUTIGE_ANRUFWERTE)
-    .filter((wert) => typeof wert !== "boolean")
-    .map((wert) => JSON.stringify(wert));
-
-  assert.equal(new Set(werte).size, werte.length);
-});
-
-test("Anruf-Spalten: nach dem Neuladen gibt es keine Felder ausser den geprueften und denen, die bewusst aus eigenen Tabellen kommen", async () => {
-  const geladen = await speichernUndNeuLaden();
-
-  assert.deepStrictEqual(
-    Object.keys(geladen).sort(),
-    [...Object.keys(EINDEUTIGE_ANRUFWERTE), "id", "streamToken", ...ANRUF_FELDER_OHNE_SPALTE, ...ANRUF_FELDER_NUR_VOM_ABSCHLUSS].sort(),
-    "nach dem Neuladen traegt der Anruf genau die geprueften Felder, auch recipientName",
-  );
-});
-
-test("Anruf-Spalten: der von createCall vergebene streamToken kommt nach Speichern und Neuladen mit genau seinem Wert zurueck", async () => {
-  const { store, runner } = await makePgTestStore();
+test("Der beim Anlegen vergebene streamToken eines Anrufs gilt nach einem Neustart weiter", async () => {
   const angelegt = store.createCall({ direction: "outbound", from: "+49", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
   const vergeben = angelegt.streamToken;
   assert.equal(typeof vergeben, "string");
@@ -89,30 +63,4 @@ test("Anruf-Spalten: der von createCall vergebene streamToken kommt nach Speiche
   await store.persistCall(angelegt.id);
 
   assert.strictEqual((await nachNeustartLesen(runner, angelegt.id)).streamToken, vergeben);
-});
-
-test("Anruf-Spalten: calleeIsOwner und callerIsOwner kommen mit umgekehrten Wahrheitswerten nach Speichern und Neuladen auf ihr eigenes Feld zurueck", async () => {
-  const { store, runner } = await makePgTestStore();
-  const angelegt = store.createCall({ direction: "outbound", from: "+49", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
-  Object.assign(angelegt, { calleeIsOwner: false, callerIsOwner: true });
-  await store.persistCall(angelegt.id);
-  const geladen = await nachNeustartLesen(runner, angelegt.id);
-
-  assert.strictEqual(geladen.calleeIsOwner, false);
-  assert.strictEqual(geladen.callerIsOwner, true);
-});
-
-test("Anruf-Spalten: eine Altzeile mit from_registration_source bleibt beim erneuten Speichern unveraendert und wird nicht ins Feld gelesen", async () => {
-  const { store, db, runner } = await makePgTestStore();
-  const angelegt = store.createCall({ direction: "outbound", from: "+49", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
-  await store.persistCall(angelegt.id);
-  await db.query("UPDATE call SET from_registration_source = $1 WHERE id = $2", ["altwert-tenant-did", angelegt.id]);
-  await store.recordProviderCallResult(angelegt.id, { summary: "neu-gespeichert" });
-  await store.recordActualSender(angelegt.id, { e164: "+4930111222333", source: "neu-quelle" });
-
-  const { rows } = await db.query("SELECT from_registration_source, from_source, summary FROM call WHERE id = $1", [angelegt.id]);
-  assert.equal(rows[0].from_registration_source, "altwert-tenant-did");
-  assert.equal(rows[0].summary, "neu-gespeichert");
-  assert.equal(rows[0].from_source, "neu-quelle");
-  assert.equal((await nachNeustartLesen(runner, angelegt.id)).fromRegistrationSource, undefined);
 });

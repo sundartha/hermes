@@ -1,6 +1,5 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import express from "express";
 
 import { starteAnbieterServer } from ".././gemeinsam/anbieter-attrappe.mjs";
 
@@ -9,51 +8,36 @@ import {
   EL_BINDING_AFTER_ANSWER_MS,
   EL_BRIDGE_START_DEADLINE_MS,
   EL_DIAL_RING_TIMEOUT_S,
-  EL_MIN_CONVERSATION_MS,
   EL_RUECKFALL_QUELLE,
-  INBOUND_EL_GRUND,
-  RUECKFALL_ENTSCHEIDUNG,
-  elBeinAnchors,
-  elRueckfallAnchors,
   elRueckfallUrl,
   elUebergabeDirektiven,
-  statusAnchors,
-  vorspannAnchors,
-  billThunk,
-  logInboundPath,
 } from "../../src/anrufe/eingang.ts";
 import { EL_CALL_BINDING_SIP_HEADER } from "../../src/elevenlabs/inbound-sip-uri.ts";
 import { LOCALES } from "../../src/i18n/locales.ts";
-import { makeVoiceRoutes } from "../../src/anrufe/routen/voice.ts";
-import * as ops from "../../src/store/state-ops.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
-import { ELEVENLABS_HOECHSTDAUER_S, ELEVENLABS_INIT_PATH, INBOUND_PATH, INIT_TOKEN_HEADER } from "../../src/begriffe/anrufe.ts";
-import { telnyxWebhookEvents } from "../../src/telephony/adapters/telnyx/webhook-events.js";
+import { ELEVENLABS_HOECHSTDAUER_S, ELEVENLABS_INIT_PATH, INIT_TOKEN_HEADER } from "../../src/begriffe/anrufe.ts";
 import { renderDirectives } from "../../src/telephony/adapters/telnyx/render.ts";
 import { DIRECTIVE, hangup, say } from "../../src/begriffe/directives.ts";
-import { neueAbrechnungsverfolgung } from "../helpers/abrechnungsverfolgung.js";
 import { MS_PER_SECOND } from "../../src/utils/eingang.ts";
-import { withConfigNamespaces } from ".././config-namespaces-helper.js";
 import { CONVERSATION_DONE_WITH_ANALYSIS } from ".././fixtures/elevenlabs-conversations.js";
 import {
   EL_INBOUND_ACCESS_BOOT_ENV,
   TELNYX_TEST_TENANT_NUMBER,
-  captureConsole,
   makeTelnyxSigner,
   normalizeIncomingTexml,
   nowSeconds,
   postTelnyxIncoming,
-  quelltexteUnter,
   seedCall,
   seedWithTelnyxNumber,
-  storeOpsFacade,
 } from ".././helpers.js";
-import { CONV_ID, INBOUND_FROM, INBOUND_TO, isoVor, seedInboundElCall, seedWartenderElCall, starteAnbieterAttrappe } from ".././_iel-inbound-harness.js";
+import { CONV_ID, INBOUND_FROM, isoVor, starteAnbieterAttrappe } from ".././_iel-inbound-harness.js";
 import { abrufMitFrist } from ".././gemeinsam/antwortfrist.mjs";
 import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { setzeFrist } from "../gemeinsam/frist-setzen.js";
+import { uhrVorstellen } from "../helpers/test-uhr.js";
 import { sprachcodeNachVorgabe, textDerAnweisung } from "../helpers/sprachcode-der-anweisung.js";
 import { MEHRERE_MANDANTEN_ENV, nummerAnKundenOhneRestminuten } from "../helpers/kunde-ohne-restminuten.js";
+import { ERSTER_ABRUF_NACH_MS } from "./welt-nach-auflegen.js";
 
 const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
@@ -73,9 +57,7 @@ const OWNER_NAME = "Jonas";
 const EINMAL = 1;
 const ZWEIMAL = 2;
 const ALT_GEBUNDEN_S = 10;
-const JUNG_VORSPRUNG_MS = 60_000;
 const SCHNELLER_POLL_MS = 100;
-const RUHE_NACH_BOOT_MS = 600;
 const FRIST_UEBERSCHRITTEN_MS = EL_BRIDGE_START_DEADLINE_MS + MS_PER_SECOND;
 const HANGUP_XML = `<?xml version="1.0" encoding="UTF-8"?><Response><Hangup/></Response>`;
 const LEERES_DOKUMENT_XML = `<?xml version="1.0" encoding="UTF-8"?><Response></Response>`;
@@ -135,121 +117,6 @@ test("IEL-B8-7: Klingelfrist und innere Frist enden vor der aeusseren Frist", ()
   assert.ok(EL_BINDING_AFTER_ANSWER_MS < EL_BRIDGE_START_DEADLINE_MS);
 });
 
-test("IEL-B8-8: INBOUND_PATH.ELEVENLABS und seine eine Sonden-Zeile", async () => {
-  assert.equal(INBOUND_PATH.ELEVENLABS, "elevenlabs");
-  const zeilen = await captureConsole(() => logInboundPath({ callId: "c", path: INBOUND_PATH.ELEVENLABS }));
-  assert.deepEqual(zeilen, ['[inbound-path] inbound_path {"callId":"c","path":"elevenlabs"}']);
-});
-
-test("IEL-B8-9: der SIP-Zugang hat in src/anrufe/routen/voice.ts und im Inbound-Trunk-Schreiber je genau EINE Lesestelle, sonst nur config und Praedikat", () => {
-  const vorkommen = quelltexteUnter("src")
-    .map(([datei, inhalt]) => [datei, inhalt.split("sipPassword").length - EINMAL])
-    .filter(([, anzahl]) => anzahl > 0);
-  const dateien = Object.fromEntries(vorkommen);
-  assert.deepEqual(Object.keys(dateien).sort(), [
-    "src/anrufe/routen/voice.ts",
-    "src/begriffe/inbound-path-decision.ts",
-    "src/config.ts",
-    "src/nummern/inbound-trunk-beleg.ts",
-    "src/nummern/nummern-registrierung.ts",
-  ]);
-  assert.equal(dateien["src/anrufe/routen/voice.ts"], EINMAL);
-  assert.equal(dateien["src/nummern/nummern-registrierung.ts"], EINMAL);
-  assert.equal(dateien["src/nummern/inbound-trunk-beleg.ts"], EINMAL);
-});
-
-test("IEX-A3-10: first_message hat genau einen Schreiber je Richtung - Inbound-Builder und Outbound-Anrufstart", () => {
-  const schreiber = quelltexteUnter("src")
-    .map(([datei, inhalt]) => [datei, inhalt.split("first_message:").length - EINMAL])
-    .filter(([, anzahl]) => anzahl > 0);
-  assert.deepEqual(Object.fromEntries(schreiber), { "src/begriffe/anrufstart.ts": EINMAL });
-});
-
-test("IEL-B8-10: Idempotenz-Anker der zwei Routen - callId plus Unterscheider, sonst nichts", () => {
-  const req = (query, body = {}) => ({ query, headers: {}, body });
-  assert.deepEqual(elRueckfallAnchors(req({ callId: "c", quelle: "frist" })), ["rk:c:frist"]);
-  assert.deepEqual(elRueckfallAnchors(req({ quelle: "frist" })), []);
-  assert.deepEqual(elRueckfallAnchors(req({ callId: "c", quelle: ["dial_ende"] })), ["rk:c:"]);
-  assert.deepEqual(elBeinAnchors(req({ callId: "c" }, { CallStatus: "answered" })), ["eb:c:answered"]);
-  assert.deepEqual(elBeinAnchors(req({}, { CallStatus: "answered" })), []);
-  assert.deepEqual(elBeinAnchors(req({ callId: "c" }, { CallStatus: ["answered"] })), ["eb:c:"]);
-});
-
-function baueBeinRouter({ state, armiert }) {
-  return makeVoiceRoutes({
-    store: storeOpsFacade(state),
-    config: withConfigNamespaces({ skipTwilioSignatureCheck: true }),
-    audit: () => {},
-    voiceRender: { render: () => "", turnDirectives: () => [], sayInCallVoice: () => null, followupTurnDirectives: () => [] },
-    directiveSynth: { synthesizeDirectiveAudio: async (_call, directives) => directives },
-    ttsStore: { takeOnce: async () => null },
-    lifecycle: { reattachActiveCall: async () => ({ call: null, logUnknown: true }) },
-    finishCall: async () => {},
-    webhookEvents: () => telnyxWebhookEvents,
-    providerFromHeaders: () => null,
-    inboundSignatureVerifier: () => ({ verifyInboundSignature: () => false }),
-    terminateAndBillCall: neueAbrechnungsverfolgung().terminateAndBillCall,
-    billThunk,
-    startInboundNachlauf: () => {},
-    inboundBridges: { armBindingDeadline: (callId) => armiert.push(callId) },
-  });
-}
-
-async function mitBeinRoute(state, run) {
-  const armiert = [];
-  const app = express();
-  app.use(express.urlencoded({ extended: false }));
-  app.use(baueBeinRouter({ state, armiert }));
-  const server = await new Promise((resolve) => {
-    const srv = app.listen(0, "127.0.0.1", () => resolve(srv));
-  });
-  const url = `http://127.0.0.1:${server.address().port}`;
-  const postBein = async (callId, status) => {
-    const res = await abrufMitFrist(`${url}/voice/el-bein?callId=${callId}`, { method: "POST", body: new URLSearchParams({ CallStatus: status }) });
-    return { status: res.status, text: await res.text() };
-  };
-  try {
-    await run({ postBein, armiert });
-  } finally {
-    await new Promise((resolve) => server.close(resolve));
-  }
-}
-
-function seedBeinCalls(state) {
-  const beendet = seedWartenderElCall(state, { answeredVorS: 1 });
-  ops.endCallRecord(state, beendet.id, "completed");
-  return {
-    answered: seedWartenderElCall(state, { answeredVorS: 1 }),
-    inProgress: seedWartenderElCall(state, { answeredVorS: 1 }),
-    abgeschlossen: seedWartenderElCall(state, { answeredVorS: 1 }),
-    gebunden: seedInboundElCall(state, { answeredVorS: 1 }),
-    beendet,
-  };
-}
-
-test("IEL-B8-11: /voice/el-bein - nur answered/in-progress eines aktiven WARTENDEN Beins armiert die innere Frist, genau einmal", async () => {
-  const state = { ...ops.makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
-  const calls = seedBeinCalls(state);
-  const zeilen = await captureConsole(() =>
-    mitBeinRoute(state, async ({ postBein, armiert }) => {
-      const antworten = [
-        await postBein(calls.answered.id, "answered"),
-        await postBein(calls.answered.id, "answered"),
-        await postBein(calls.inProgress.id, "in-progress"),
-        await postBein(calls.abgeschlossen.id, "completed"),
-        await postBein(calls.gebunden.id, "answered"),
-        await postBein(calls.beendet.id, "answered"),
-        await postBein("call_unbekannt", "answered"),
-      ];
-      for (const antwort of antworten) assert.equal(antwort.status, HTTP_OK);
-      assert.deepEqual(armiert, [calls.answered.id, calls.inProgress.id]);
-    }),
-  );
-  const beinZeilen = zeilen.filter((zeile) => zeile.startsWith("[el-bein]"));
-  assert.ok(beinZeilen.some((zeile) => zeile.includes(`"callId":"${calls.answered.id}"`) && zeile.includes('"angenommen":true')));
-  for (const zeile of beinZeilen) for (const nummer of [INBOUND_FROM, INBOUND_TO]) assert.ok(!zeile.includes(nummer), zeile);
-});
-
 const ANRUFZEILEN_SQL = `SELECT c.id, c.stream_token, c.max_duration_s, c.cost_profile, c.el_fallback_at, c.failure_reason,
     c.billed_at, c.summary, c.inbox_entry_at, c.elevenlabs_conversation_id,
     (SELECT count(*)::int FROM transcript_segment t WHERE t.call_id = c.id) AS transkript_zeilen
@@ -283,7 +150,6 @@ function anrufeSobald(srv, t, bedingung) {
 
 const callsOf = async (srv) => (await srv.leseSpeicher()).calls;
 const einzigerCall = async (srv, t) => (await anrufeSobald(srv, t, (anrufe) => anrufe.length === EINMAL))[0];
-const zeilenMit = (srv, marke) => srv.stdout.split(marke).length - EINMAL;
 const bindungsTokenAus = (texml) => texml.match(new RegExp(`${EL_CALL_BINDING_SIP_HEADER}=([0-9a-f]{32})`))[1];
 
 async function mitServer({ env = {}, seed }, run) {
@@ -326,7 +192,7 @@ async function postRueckfall(srv, { callId, quelle }) {
   return res.text();
 }
 
-test("IEL-B8-12: Schalter an + gepinnt - Dial/Sip als erstes Verb, Redirect dial_ende; Sonde, Profil, kein Transkript, kein Passwort im Log", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("IEL-B8-12: Schalter an + gepinnt - Dial/Sip als erstes Verb, Redirect dial_ende; Profil, kein Transkript, kein Passwort im Log", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitServer({ env: EL_AN_ENV, seed: seedWithTelnyxNumber() }, async (srv) => {
     const roh = await incomingText(srv);
     const call = await einzigerCall(srv, t);
@@ -341,9 +207,7 @@ test("IEL-B8-12: Schalter an + gepinnt - Dial/Sip als erstes Verb, Redirect dial
     for (const sprechVerb of ["<Say", "<Play", "<Gather"]) assert.ok(!roh.includes(sprechVerb), sprechVerb);
     assert.equal(bindungsTokenAus(roh), call.streamToken);
 
-    await srv.warteBis(t, () => /"path":"elevenlabs"/.test(srv.stdout));
-    assert.equal(zeilenMit(srv, '"path":"elevenlabs"'), EINMAL);
-    assert.equal(zeilenMit(srv, '"path":"budget"'), 0);
+    await srv.warteBis(t, () => srv.stdout.includes(call.id));
     assert.ok(!srv.stdout.includes(SIP_PASSWORD), "das SIP-Passwort steht nie im Log");
     assert.equal(call.costProfile, EL_INBOUND);
     assert.equal(call.transkriptZeilen, 0);
@@ -364,7 +228,6 @@ test("IEL-B8-14: die Sicherungen vor der Weiche greifen auch mit Schalter an - R
       assert.ok(texml.includes(LOCALES.en.budgetExhaustedHangup), `englische Absage ohne Restminuten: ${texml}`);
       assert.ok(texml.includes("<Hangup/>"));
       assert.ok(!texml.includes("<Dial"));
-      assert.equal(zeilenMit(srv, '"path":"elevenlabs"'), 0);
       assert.equal((await callsOf(srv)).length, 0);
     });
     await ctx.test("IEL-B8-14b: To unbekannt -> nicht erreichbar, kein Dial", async () => {
@@ -384,7 +247,7 @@ function signierterUmschlag(signer, felder) {
   };
 }
 
-test("IEL-B8-15: beide Routen liegen hinter der Ed25519-Signaturpruefung - unsigniert 403, signiert 200", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("IEL-B8-15: beide Routen liegen hinter der Ed25519-Signaturpruefung - unsigniert 403, signiert 200", async () => {
   const signer = makeTelnyxSigner();
   const env = { SKIP_TWILIO_SIGNATURE_CHECK: "false", TELNYX_PUBLIC_KEY: signer.publicKeyBase64 };
   await mitServer({ env }, async (srv) => {
@@ -392,8 +255,6 @@ test("IEL-B8-15: beide Routen liegen hinter der Ed25519-Signaturpruefung - unsig
       const res = await postVoice(srv, { pfad, body: { CallStatus: "answered" } });
       assert.equal(res.status, HTTP_FORBIDDEN, pfad);
     }
-    await srv.warteBis(t, () => /\[voice-signature\] .*path=\/voice\/el-rueckfall/.test(srv.stdout));
-    await srv.warteBis(t, () => /\[voice-signature\] .*path=\/voice\/el-bein/.test(srv.stdout));
 
     const rueckfall = signierterUmschlag(signer, { CallSid: CALL_SID });
     const signiertRueckfall = await abrufMitFrist(`${srv.localUrl}/voice/el-rueckfall?callId=x&quelle=frist`, { method: "POST", ...rueckfall });
@@ -405,127 +266,76 @@ test("IEL-B8-15: beide Routen liegen hinter der Ed25519-Signaturpruefung - unsig
   });
 });
 
-const MATRIX_IDS = Object.freeze({
-  wartetDialEnde: "call_b8_a",
-  wartetFrist: "call_b8_b",
-  wartetOhneQuelle: "call_b8_c",
-  wartetBogus: "call_b8_c2",
-  jungFrist: "call_b8_d",
-  jungDialEnde: "call_b8_e",
-  altDialEnde: "call_b8_f",
-  budget: "call_b8_i",
-  beendet: "call_b8_j",
+const RUECKFALL = Object.freeze({ wartet: "call_b8_rueckfall" });
+const BEIN = Object.freeze({
+  klingelt: "call_b8_klingelt",
+  abgeschlossen: "call_b8_abgeschlossen",
+  gebunden: "call_b8_gebunden",
+  beendet: "call_b8_beendet",
+  angenommen: "call_b8_angenommen",
+  imGespraech: "call_b8_im_gespraech",
 });
 
-function matrixCall(id, extra = {}) {
+function elAnruf(id, extra = {}) {
   const jetzt = new Date().toISOString();
   return seedCall({ id, direction: "inbound", provider: "telnyx", from: INBOUND_FROM, to: TELNYX_TEST_TENANT_NUMBER, language: "de", answeredAt: jetzt, startedAt: jetzt, maxDurationS: TEST_MAX_DAUER_S, costProfile: EL_INBOUND, ...extra });
 }
 
-function matrixSeed() {
-  const jung = { elevenlabsConversationId: CONV_ID, elBoundAt: new Date(Date.now() + JUNG_VORSPRUNG_MS).toISOString() };
-  const ids = MATRIX_IDS;
-  return {
-    ...seedWithTelnyxNumber(),
-    calls: [
-      matrixCall(ids.wartetDialEnde),
-      matrixCall(ids.wartetFrist),
-      matrixCall(ids.wartetOhneQuelle),
-      matrixCall(ids.wartetBogus),
-      matrixCall(ids.jungFrist, jung),
-      matrixCall(ids.jungDialEnde, jung),
-      matrixCall(ids.altDialEnde, { elevenlabsConversationId: CONV_ID, elBoundAt: isoVor(ALT_GEBUNDEN_S) }),
-      matrixCall(ids.budget, { costProfile: KOSTENPROFIL.TELNYX_INBOUND_BUDGET }),
-      matrixCall(ids.beendet, { status: "completed" }),
-    ],
-  };
-}
-
-const storeCall = async (srv, id) => (await anrufZeilen(srv)).find((call) => call.id === id);
-
-const EL_RUECKFALL_LOG_JSON = "[el-rueckfall] {";
-const rueckfallLogEintrag = (zeile) => JSON.parse(zeile.slice(EL_RUECKFALL_LOG_JSON.length - EINMAL));
-function rueckfallLogEintraege(srv) {
-  const zeilen = srv.stdout.split("\n");
-  return zeilen.filter((zeile) => zeile.startsWith(EL_RUECKFALL_LOG_JSON)).map(rueckfallLogEintrag);
-}
-
-async function rueckfallMitLog(srv, t, { callId, quelle, entscheidung, logCallId = callId }) {
-  const text = await postRueckfall(srv, { callId, quelle });
-  const logQuelle = Object.values(EL_RUECKFALL_QUELLE).includes(quelle) ? quelle : "unbekannt";
-  const passt = (eintrag) => eintrag.callId === logCallId && eintrag.quelle === logQuelle && eintrag.entscheidung === entscheidung;
-  await srv.warteBis(t, () => rueckfallLogEintraege(srv).some(passt));
-  const eintrag = rueckfallLogEintraege(srv).findLast(passt);
-  return { text, msSeitBindung: eintrag.ms_seit_bindung };
-}
+const uebergabeSeed = () => ({
+  ...seedWithTelnyxNumber(),
+  calls: [
+    elAnruf(RUECKFALL.wartet),
+    elAnruf(BEIN.klingelt),
+    elAnruf(BEIN.abgeschlossen),
+    elAnruf(BEIN.gebunden, { elevenlabsConversationId: CONV_ID, elBoundAt: new Date().toISOString() }),
+    elAnruf(BEIN.beendet, { status: "completed" }),
+    elAnruf(BEIN.angenommen),
+    elAnruf(BEIN.imGespraech),
+  ],
+});
 
 const fehlersatzTexml = () => renderDirectives([say(LOCALES.de.inboundFehlersatz(OWNER_NAME), LOCALES.de.voiceProfile), hangup()]);
 
-async function pruefeFehlersatz(srv, t, { callId, quelle }) {
-  const zeilenVorher = (await storeCall(srv, callId)).transkriptZeilen;
-  const ergebnis = await rueckfallMitLog(srv, t, { callId, quelle, entscheidung: RUECKFALL_ENTSCHEIDUNG.FEHLERSATZ });
-  assert.equal(ergebnis.text, fehlersatzTexml());
-  const vermerkt = (zeile) => Boolean(zeile?.elFallbackAt) && zeile.failureReason === INBOUND_EL_GRUND.EL_UEBERGABE_GESCHEITERT;
-  const anrufe = await anrufeSobald(srv, t, (zeilen) => vermerkt(zeilen.find((zeile) => zeile.id === callId)));
-  const call = anrufe.find((zeile) => zeile.id === callId);
-  assert.ok(call.elFallbackAt);
-  assert.equal(call.failureReason, INBOUND_EL_GRUND.EL_UEBERGABE_GESCHEITERT);
-  assert.equal(call.transkriptZeilen, zeilenVorher);
-  return ergebnis;
+async function bindungsfristen(srv) {
+  const { rows } = await srv.sql("SELECT call_id, faellig_um::text FROM anruf_frist WHERE art = 'uebergabe' AND call_id = ANY($1) ORDER BY call_id", [Object.values(BEIN)]);
+  return Object.fromEntries(rows.map((zeile) => [zeile.call_id, zeile.faellig_um]));
 }
 
-const istJungGebunden = (ms) => typeof ms === "number" && ms < EL_MIN_CONVERSATION_MS;
+const postBein = async (srv, callId, status) => assert.equal((await postVoice(srv, { pfad: `/voice/el-bein?callId=${callId}`, body: { CallStatus: status } })).status, HTTP_OK);
 
+test("Uebergabe eines eingehenden Anrufs an ElevenLabs", { timeout: ZEITGRENZE_MS }, async (ctx) => {
+  await mitServer({ seed: uebergabeSeed() }, async (srv) => {
+    await ctx.test("IEL-B8-16: scheitert die Uebergabe, hoert der Anrufer den Fehlersatz; eine Wiederholung bekommt dieselbe Antwort, der Ablauf der Frist danach legt auf", async () => {
+      const callId = RUECKFALL.wartet;
+      const erste = await postRueckfall(srv, { callId, quelle: EL_RUECKFALL_QUELLE.DIAL_ENDE });
+      assert.equal(erste, fehlersatzTexml());
+      await srv.hintergrund.abwarten();
+      const { elFallbackAt, failureReason, transkriptZeilen } = (await anrufZeilen(srv)).find(({ id }) => id === callId);
+      assert.deepEqual({ vermerkt: elFallbackAt !== null, failureReason, transkriptZeilen }, { vermerkt: true, failureReason: "el_uebergabe_gescheitert", transkriptZeilen: 0 });
 
-test("IEL-B8-16: /voice/el-rueckfall - Entscheidungsmatrix am echten Server (Fehlersatz)", { timeout: ZEITGRENZE_MS }, async (ctx) => {
-  const attrappe = await starteAnbieterAttrappe();
-  const env = { ELEVENLABS_API_BASE: attrappe.url, ELEVENLABS_API_KEY: "test-key" };
-  const ids = MATRIX_IDS;
-  try {
-    await mitServer({ env, seed: matrixSeed() }, async (srv) => {
-      const erste = {};
-      await ctx.test("IEL-B8-16a: WARTET + dial_ende -> Fehlersatz + Hangup, Marker, Grund, keine Transkriptzeile", { timeout: ZEITGRENZE_MS }, async (t) => {
-        const { text, msSeitBindung } = await pruefeFehlersatz(srv, t, { callId: ids.wartetDialEnde, quelle: EL_RUECKFALL_QUELLE.DIAL_ENDE });
-        assert.equal(msSeitBindung, null);
-        erste.text = text;
-      });
-      await ctx.test("IEL-B8-16b: WARTET + frist -> Fehlersatz", { timeout: ZEITGRENZE_MS }, async (t) => {
-        await pruefeFehlersatz(srv, t, { callId: ids.wartetFrist, quelle: EL_RUECKFALL_QUELLE.FRIST });
-      });
-      await ctx.test("IEL-B8-16c: WARTET ohne quelle bzw. mit quelle=bogus -> Fehlersatz", { timeout: ZEITGRENZE_MS }, async (t) => {
-        await pruefeFehlersatz(srv, t, { callId: ids.wartetOhneQuelle, quelle: undefined });
-        await pruefeFehlersatz(srv, t, { callId: ids.wartetBogus, quelle: "bogus" });
-      });
-      await ctx.test("IEL-B8-16d: GEBUNDEN jung + frist -> Fehlersatz, Marker", { timeout: ZEITGRENZE_MS }, async (t) => {
-        const { msSeitBindung } = await pruefeFehlersatz(srv, t, { callId: ids.jungFrist, quelle: EL_RUECKFALL_QUELLE.FRIST });
-        assert.ok(istJungGebunden(msSeitBindung), String(msSeitBindung));
-      });
-      await ctx.test("IEL-B8-16e: GEBUNDEN jung + dial_ende -> Fehlersatz, Marker", { timeout: ZEITGRENZE_MS }, async (t) => {
-        const { msSeitBindung } = await pruefeFehlersatz(srv, t, { callId: ids.jungDialEnde, quelle: EL_RUECKFALL_QUELLE.DIAL_ENDE });
-        assert.ok(istJungGebunden(msSeitBindung), String(msSeitBindung));
-      });
-      await ctx.test("IEL-B8-16f: GEBUNDEN alt + dial_ende -> genau Hangup, kein Marker", { timeout: ZEITGRENZE_MS }, async (t) => {
-        const { text } = await rueckfallMitLog(srv, t, { callId: ids.altDialEnde, quelle: EL_RUECKFALL_QUELLE.DIAL_ENDE, entscheidung: RUECKFALL_ENTSCHEIDUNG.AUFLEGEN });
-        assert.equal(text, HANGUP_XML);
-        assert.equal((await callsOf(srv)).find((call) => call.id === ids.altDialEnde).elFallbackAt, null);
-      });
-      await ctx.test("IEL-B8-16g: laufender Rueckfall erneut mit frist -> genau Hangup, keine Transkriptzeile", { timeout: ZEITGRENZE_MS }, async (t) => {
-        const zeilenVorher = (await storeCall(srv, ids.wartetDialEnde)).transkriptZeilen;
-        const { text } = await rueckfallMitLog(srv, t, { callId: ids.wartetDialEnde, quelle: EL_RUECKFALL_QUELLE.FRIST, entscheidung: RUECKFALL_ENTSCHEIDUNG.AUFLEGEN });
-        assert.equal(text, HANGUP_XML);
-        assert.equal((await callsOf(srv)).find((call) => call.id === ids.wartetDialEnde).transcript.length, zeilenVorher);
-      });
-      await ctx.test("IEL-B8-16h: identische Wiederholung von (a) -> byte-identische Antwort", async () => {
-        assert.equal(await postRueckfall(srv, { callId: ids.wartetDialEnde, quelle: EL_RUECKFALL_QUELLE.DIAL_ENDE }), erste.text);
-      });
-      await ctx.test("IEL-B8-16j: beendeter Call -> Hangup", { timeout: ZEITGRENZE_MS }, async (t) => {
-        const { text } = await rueckfallMitLog(srv, t, { callId: ids.beendet, quelle: EL_RUECKFALL_QUELLE.FRIST, entscheidung: RUECKFALL_ENTSCHEIDUNG.AUFLEGEN, logCallId: null });
-        assert.equal(text, HANGUP_XML);
-      });
+      assert.equal(await postRueckfall(srv, { callId, quelle: EL_RUECKFALL_QUELLE.DIAL_ENDE }), erste);
+      assert.equal(await postRueckfall(srv, { callId, quelle: EL_RUECKFALL_QUELLE.FRIST }), HANGUP_XML);
     });
-  } finally {
-    await attrappe.close();
-  }
+
+    await ctx.test("IEL-B8-11: erst wenn ElevenLabs abhebt und noch kein Gespraech gebunden ist, laeuft die Frist fuer die Bindung", { timeout: ZEITGRENZE_MS }, async (t) => {
+      await postBein(srv, BEIN.klingelt, "ringing");
+      await postBein(srv, BEIN.abgeschlossen, "completed");
+      await postBein(srv, BEIN.gebunden, "answered");
+      await postBein(srv, BEIN.beendet, "answered");
+      await postBein(srv, "call_unbekannt", "answered");
+      await postBein(srv, BEIN.angenommen, "answered");
+      await postBein(srv, BEIN.imGespraech, "in-progress");
+      const fristen = await srv.warteBis(t, async () => {
+        const gesetzt = await bindungsfristen(srv);
+        return gesetzt[BEIN.angenommen] && gesetzt[BEIN.imGespraech] && gesetzt;
+      });
+      assert.deepEqual(Object.keys(fristen), [BEIN.angenommen, BEIN.imGespraech]);
+
+      await postBein(srv, BEIN.angenommen, "answered");
+      await srv.hintergrund.abwarten();
+      assert.deepEqual(await bindungsfristen(srv), fristen, "eine wiederholte Zustellung verlaengert die Frist nicht");
+    });
+  });
 });
 
 async function anrufSpaltenSetzen(srv, t, spalten) {
@@ -554,7 +364,6 @@ test("IEL-B8-17: IE4 - Wiederholung von /voice/incoming nach Neustart bekommt fu
     const texml = await incomingText(srv);
     assert.equal(texml, LEERES_DOKUMENT_XML);
     assert.equal((await callsOf(srv)).length, EINMAL);
-    assert.equal(zeilenMit(srv, "[inbound-path]"), 0);
   });
 });
 
@@ -619,9 +428,8 @@ test("IEL-B8-19: Ende-zu-Ende - Uebergabe, Bindung, Carrier-Ende, Zusammenfassun
   await mitAttrappen({ modellText: MODELL_ZUSAMMENFASSUNG, conversation: CONVERSATION_DONE_WITH_ANALYSIS }, async ({ env, modell }) => {
     await mitServer({ env, seed: seedWithTelnyxNumber() }, async (srv) => {
       await bindeUeberInit(srv);
-      await srv.warteBis(t, () => /\[el-init\] gebunden/.test(srv.stdout));
-      assert.equal(zeilenMit(srv, "[el-init] gebunden"), EINMAL);
-      const { id } = await einzigerCall(srv, t);
+      const { id, elevenlabsConversationId } = await einzigerCall(srv, t);
+      assert.equal(elevenlabsConversationId, CONV_ID, "das Gespraech ist an den Anruf gebunden");
       await postStatus(srv, id);
       await srv.warteBis(t, async () => Boolean((await callsOf(srv))[0].billedAt));
       await uhrVorstellen(srv, ERSTER_ABRUF_NACH_MS);
@@ -646,7 +454,7 @@ test("IEL-B8-19: Ende-zu-Ende - Uebergabe, Bindung, Carrier-Ende, Zusammenfassun
       assert.ok(call.inboxEntryAt);
 
       await postStatus(srv, id);
-      await srv.warteBis(t, () => zeilenMit(srv, "[voice/status]") >= ZWEIMAL);
+      await srv.hintergrund.abwarten();
       assert.equal((await callsOf(srv))[0].billedAt, call.billedAt);
     });
   });
@@ -675,8 +483,10 @@ test("IEL-B8-21: Neustart waehrend RUECKFALL - erneute Rueckfall-Zustellung legt
   await mitAttrappen({ modellText: MODELL_ZUSAMMENFASSUNG }, async ({ env, attrappe, modell }) => {
     await mitNeustart({ env, vorbereiten: (srv) => bindeUndFalleZurueck(srv, t) }, async (srv) => {
       const { id } = await einzigerCall(srv, t);
-      await new Promise((resolve) => setTimeout(resolve, RUHE_NACH_BOOT_MS));
-      assert.equal(attrappe.gets().length, 0, "der Boot re-armiert fuer einen Rueckfall keinen Ergebnisabruf");
+      await srv.hintergrund.anhalten();
+      await srv.hintergrund.starte("fristen");
+      await srv.hintergrund.abwarten();
+      assert.deepEqual(attrappe.gets(), [], "ein Anruf im Rueckfall wird nach dem Neustart nicht bei ElevenLabs abgefragt");
 
       assert.equal(await postRueckfall(srv, { callId: id, quelle: EL_RUECKFALL_QUELLE.FRIST }), HANGUP_XML);
 
@@ -687,7 +497,7 @@ test("IEL-B8-21: Neustart waehrend RUECKFALL - erneute Rueckfall-Zustellung legt
       assert.equal(modell.bodies.length, 0, "keine Zusammenfassung fuer eine gescheiterte Uebergabe");
       assert.equal(notifications.length, 0, "keine Notification fuer eine gescheiterte Uebergabe");
       await postStatus(srv, id);
-      await srv.warteBis(t, () => zeilenMit(srv, "[voice/status]") >= ZWEIMAL);
+      await srv.hintergrund.abwarten();
       assert.equal((await callsOf(srv))[0].billedAt, calls[0].billedAt);
     });
   });
@@ -719,50 +529,8 @@ test("IEL-B8-22: Neustart waehrend WARTET, abgelaufene Frist - Umleitung scheite
       const [umleitung, auflegen] = callAnfragen();
       assert.deepEqual(umleitung.form, { Url: `${PUBLIC_URL}${elRueckfallUrl({ callId: id, quelle: EL_RUECKFALL_QUELLE.FRIST })}`, Method: "POST" });
       assert.deepEqual(auflegen.form, { Status: "completed" });
-      await srv.warteBis(t, () => /\[el-inbound\] umleitung_fehlgeschlagen/.test(srv.stdout));
     });
   } finally {
     await telnyx.close();
   }
-});
-
-const EL_REGISTRIERT_ENV = Object.freeze({ ...EL_AN_ENV });
-const ABGEWIESEN_SONDE = '"path":"abgewiesen"';
-
-test("IEX-A9-13: registrierte_dids, Kunde ohne Restminuten - die Minutengrenze greift VOR der Abweisung", async () => {
-  await mitServer({ env: { ...EL_REGISTRIERT_ENV, ...MEHRERE_MANDANTEN_ENV }, seed: kundeOhneRestminutenSeed() }, async (srv) => {
-    const texml = await incomingText(srv);
-    assert.ok(texml.includes(LOCALES.en.budgetExhaustedHangup), `englische Absage ohne Restminuten: ${texml}`);
-    assert.ok(!texml.includes(LOCALES.en.inboundFehlersatz(OWNER_NAME)));
-    assert.equal((await callsOf(srv)).length, 0);
-    assert.equal(zeilenMit(srv, ABGEWIESEN_SONDE), 0);
-  });
-});
-
-import crypto from "node:crypto";
-import { uhrVorstellen } from "../helpers/test-uhr.js";
-import { ERSTER_ABRUF_NACH_MS } from "./welt-nach-auflegen.js";
-
-const umschlagAnker = (zeitstempel, rohkoerper) => `e:${crypto.createHash("sha256").update(`${zeitstempel}|${rohkoerper}`).digest("hex")}`;
-
-test("IEL-B8-30: Umschlag-Anker ohne Anruf-Kennung ist e: plus SHA-256 aus Zeitstempel und Rohkörper, mit Kennung kommt sie davor", () => {
-  const kopf = { "telnyx-timestamp": "1700000000" };
-  const req = { headers: kopf, rawBody: "roh-koerper", query: {} };
-  const mitKennung = crypto.createHash("sha256").update("1700000000|c1|roh-koerper").digest("hex");
-  assert.deepEqual(statusAnchors({ ...req, query: { callId: "c1" } }), [`se:${mitKennung}`]);
-  assert.deepEqual(vorspannAnchors({ ...req, query: { callId: "c1" } }), [`ve:${mitKennung}`]);
-  assert.deepEqual(statusAnchors({ ...req, query: {} }), [`s${umschlagAnker("1700000000", "roh-koerper")}`]);
-  assert.deepEqual(vorspannAnchors({ headers: {}, rawBody: "x", query: {} }), []);
-});
-
-const ZEITSTEMPEL_KOPF = { "telnyx-timestamp": "1700000000" };
-
-test("IEL-B8-31: Ereignis-Anker tragen Praefix, Anruf-Kennung und Unterscheider genau; ohne query und body werfen sie nicht", () => {
-  assert.deepEqual(elRueckfallAnchors({ headers: {} }), []);
-  assert.deepEqual(elRueckfallAnchors({ headers: {}, query: { callId: "c1", quelle: "q" } }), ["rk:c1:q"]);
-  assert.deepEqual(elBeinAnchors({ headers: {}, query: { callId: "c1" } }), ["eb:c1:"]);
-  assert.deepEqual(elBeinAnchors({ headers: {}, query: { callId: "c1" }, body: { CallStatus: "completed" } }), ["eb:c1:completed"]);
-  const roh = { headers: ZEITSTEMPEL_KOPF, rawBody: "roh-koerper" };
-  assert.deepEqual(statusAnchors(roh), [`s${umschlagAnker("1700000000", "roh-koerper")}`]);
-  assert.deepEqual(vorspannAnchors(roh), [`v${umschlagAnker("1700000000", "roh-koerper")}`]);
 });

@@ -49,6 +49,12 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: node tools/ci-issues.mjs --stabil
 
+      - name: Abgelaufene dependabot-Sperren melden
+        if: ${{ !cancelled() && !inputs.hermes_ref }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node tools/sperrliste-ablauf.mjs
+
       - name: Werkzeuge aus hermes auschecken
         if: inputs.hermes_ref
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1

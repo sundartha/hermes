@@ -178,6 +178,12 @@ test("Schrumpfen: steht zu einem verschwundenen Server kein Abschaltsignal im Lo
   istRotWegen(lauf, /Zeitpunkt des Beendens fehlt/);
 });
 
+test("Schrumpfen: beendet Render einen Server schon kurz vor der Schrumpfphase und einen zweiten, während Anrufe warten, ist der Lauf grün", async (t) => {
+  const { urteil, seite } = await laufeBisZumErgebnis(t, { server: ({ stufe, minute }) => (stufe === 1 && minute < 2 ? 2 : 4), beimSchrumpfen: { hoechstensVonBeginnAn: 3 } });
+  assert.deepEqual(urteil, GRUEN);
+  nenntServer(seite, "2, 4, 3, 2");
+});
+
 test("Schrumpfen: gibt Render die laufenden Server einen Takt lang nicht heraus, zählt kein Server als verschwunden, und der Lauf bleibt grün", async (t) => {
   const instanzenStoerung = (abruf) => (abruf === 10 ? Response.json({ message: "Server Error" }, { status: 500 }) : undefined);
   const { urteil } = await laufeBisZumErgebnis(t, { beimSchrumpfen: { instanzenStoerung } });

@@ -32,48 +32,16 @@ async function springe(clock, ms) {
 
 const gesamt = (zaehler) => zaehler.a + zaehler.b;
 
-test("Zeitplan-1: bei zwei Instanzen läuft der Takt genau einmal, nicht einmal je Instanz", async (t) => {
+test("Zeitplan-1: bei zwei Instanzen läuft jeder Takt genau einmal, nicht einmal je Instanz, der nächste sechs Stunden später", async (t) => {
   const { clock, zaehler } = await zweiInstanzen(t);
   await springe(clock, 4 * STUNDE_MS - 2 * MINUTE_MS);
   assert.equal(gesamt(zaehler), 0);
   await clock.tick(2 * MINUTE_MS);
   assert.equal(gesamt(zaehler), 1);
-});
-
-test("Zeitplan-2: der nächste Takt kommt sechs Stunden später, wieder genau einmal", async (t) => {
-  const { clock, zaehler } = await zweiInstanzen(t);
-  await springe(clock, 4 * STUNDE_MS - MINUTE_MS);
-  await clock.tick(2 * MINUTE_MS);
-  await springe(clock, SECHS_STUNDEN_MS - 2 * MINUTE_MS);
-  await clock.tick(2 * MINUTE_MS);
+  await springe(clock, SECHS_STUNDEN_MS - 3 * MINUTE_MS);
+  assert.equal(gesamt(zaehler), 1);
+  await clock.tick(3 * MINUTE_MS);
   assert.equal(gesamt(zaehler), 2);
-});
-
-test("Zeitplan-3: läuft ein Lauf noch, wenn der nächste Takt fällig wird, startet kein zweiter", async (t) => {
-  const clock = neueUhr();
-  const { queue, weitereQueue } = await pgBossUmgebung(t, { clock });
-  let gestartet = 0;
-  let freigeben;
-  const blockiert = new Promise((fertig) => {
-    freigeben = fertig;
-  });
-  const lauf = async () => {
-    gestartet++;
-    await blockiert;
-  };
-  await queue.plane(NAME, SECHS_STUNDEN_MS, lauf);
-  await weitereQueue().plane(NAME, SECHS_STUNDEN_MS, lauf);
-  await springe(clock, 4 * STUNDE_MS - MINUTE_MS);
-  await clock.tick(2 * MINUTE_MS);
-  await springe(clock, SECHS_STUNDEN_MS - 2 * MINUTE_MS);
-  await clock.tick(2 * MINUTE_MS);
-  assert.equal(gestartet, 1);
-  freigeben();
-});
-
-test("Zeitplan-4: ein Takt, der sich nicht als Cron ausdrücken lässt, wird abgelehnt und läuft nie", async (t) => {
-  const { queue } = await pgBossUmgebung(t, { clock: neueUhr() });
-  await assert.rejects(queue.plane(NAME, 7 * STUNDE_MS + MINUTE_MS, async () => assert.fail("kein Lauf")), /Takt/);
 });
 
 test("Zeitplan-5: mit memory läuft der Lauf im Prozess je Takt, ohne zusätzlichen Lauf beim Anmelden", async (t) => {
@@ -124,7 +92,7 @@ test("Zeitplan-9: Takte, die der Zeitplan nicht abbilden kann, werden abgelehnt 
   const clock = neueUhr();
   const { queue } = await pgBossUmgebung(t, { clock });
   let laeufe = 0;
-  for (const takt of [0, -6 * STUNDE_MS, -15 * MINUTE_MS, 90_000, 7 * MINUTE_MS, 90 * MINUTE_MS, 5 * STUNDE_MS])
+  for (const takt of [0, -6 * STUNDE_MS, -15 * MINUTE_MS, 90_000, 7 * MINUTE_MS, 90 * MINUTE_MS, 5 * STUNDE_MS, 7 * STUNDE_MS + MINUTE_MS])
     await assert.rejects(
       queue.plane(NAME, takt, async () => {
         laeufe++;

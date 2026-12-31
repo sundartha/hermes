@@ -196,13 +196,12 @@ test("3365-K15: nicht vollstaendig abgespielter Vorspann steht nicht im Transkri
   assert.ok(!log(`offenlegung_abgespielt call=${callId}`));
 });
 
-test("3365-K15: Wiedergabe-Ende nach dem Abbruch -> weder Transkriptzeile noch Logzeile offenlegung_abgespielt", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("3365-K15: Wiedergabe-Ende nach dem Abbruch -> keine Transkriptzeile", { timeout: ZEITGRENZE_MS }, async (t) => {
   const callId = await angenommenerAnruf(t);
   await elBeinGespeichert(t, callId);
   await wiedergabeEnde(callId, "file_not_found");
   await warteAuf(t, () => aufleger(umgebung.attrappe, callId).join() === "1,1");
-  await wiedergabeEnde(callId);
-  await angenommenerAnruf(t);
-  assert.equal((await anrufIn(callId)).transcript.length, 0);
-  assert.ok(!log(`offenlegung_abgespielt call=${callId}`));
+  assert.equal((await wiedergabeEnde(callId)).status, HTTP_OK);
+  await server().hintergrund.abwarten();
+  assert.deepEqual((await anrufIn(callId)).transcript, []);
 });

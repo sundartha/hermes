@@ -3,10 +3,12 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 
+import { holeBestandAbbild, neuestesVonMaster } from "../../scripts/last/bestand-abbild.mjs";
+import { waehleStufen } from "../../scripts/last/vergleich.mjs";
 import { neuerTempOrdner } from "../gemeinsam/temp-ordner.mjs";
 import { artefakt, vorTagen } from "./github-artefakte.js";
 import { dockerMitschrift } from "./nachbau-hilfe.js";
-import { meldet, npmAufBeidenSeiten, PAKET_FEHLT, pruefeAufgeraeumt, pruefeEndeVorDemAufbau, standDesLaufs, STARTET_CONTAINER, vergleiche, weitererCommit } from "./vergleich-hilfe.js";
+import { meldet, npmAufBeidenSeiten, PAKET_FEHLT, pruefeAufgeraeumt, pruefeEndeVorDemAufbau, standDesLaufs, STARTET_CONTAINER, stelleGh, vergleiche, weitererCommit } from "./vergleich-hilfe.js";
 
 const ZEITGRENZE_MS = 120_000;
 const EXIT_SIGTERM = 143;
@@ -32,19 +34,28 @@ function abgelegterBestand(stufe = "S1") {
   return ordner;
 }
 
-const AUSWAHL = [
-  { fall: "das neueste, auch wenn GitHub es nicht zuerst nennt", artefakte: [artefakt({ lauf: 1, alterTage: 9 }), artefakt({ lauf: RICHTIG, alterTage: 2 }), artefakt({ lauf: 2, alterTage: 5 })] },
-  { fall: "keines, das abgelaufen ist", artefakte: [artefakt({ lauf: 1, alterTage: 1, abgelaufen: true }), artefakt({ lauf: RICHTIG, alterTage: 8 })] },
-  { fall: "kein jüngeres aus einem Fork, dessen Zweig auch master heißt", artefakte: [artefakt({ lauf: 1, alterTage: 1, ausFork: true }), artefakt({ lauf: RICHTIG, alterTage: 8 })] },
-  { fall: "kein jüngeres aus einem anderen Zweig", artefakte: [artefakt({ lauf: 1, alterTage: 1, zweig: "probe/bestand" }), artefakt({ lauf: RICHTIG, alterTage: 8 })] },
+for (const { fall, artefakte, lauf } of [
+  { fall: "das neueste, auch wenn GitHub es nicht zuerst nennt", artefakte: [artefakt({ lauf: 1, alterTage: 9 }), artefakt({ lauf: 700, alterTage: 2 }), artefakt({ lauf: 2, alterTage: 5 })], lauf: 700 },
+  { fall: "keines, das abgelaufen ist", artefakte: [artefakt({ lauf: 1, alterTage: 1, abgelaufen: true }), artefakt({ lauf: 700, alterTage: 8 })], lauf: 700 },
+  { fall: "kein jüngeres aus einem Fork, dessen Zweig auch master heißt", artefakte: [artefakt({ lauf: 1, alterTage: 1, ausFork: true }), artefakt({ lauf: 700, alterTage: 8 })], lauf: 700 },
+  { fall: "kein jüngeres aus einem anderen Zweig", artefakte: [artefakt({ lauf: 1, alterTage: 1, zweig: "probe/bestand" }), artefakt({ lauf: 700, alterTage: 8 })], lauf: 700 },
+  { fall: "keines, wenn alle abgelaufen sind", artefakte: [artefakt({ lauf: 1, alterTage: 95, abgelaufen: true })], lauf: undefined },
+  { fall: "keines, wenn es nur welche aus einem Fork und einem anderen Zweig gibt", artefakte: [artefakt({ lauf: 1, ausFork: true }), artefakt({ lauf: 2, zweig: "probe/bestand" })], lauf: undefined },
+  { fall: "keines, wenn es keines gibt", artefakte: [], lauf: undefined },
+]) {
+  test(`Auswahl des Abbilds: genommen wird ${fall}`, () => {
+    assert.equal(neuestesVonMaster(artefakte)?.workflow_run.id, lauf);
+  });
+}
+
+for (const { fall, stufe, artefakte } of [
   {
     fall: "das richtige auch dann, wenn fremde Pull Requests mehr als eine Seite gleichnamiger Artefakte davorsetzen",
+    stufe: "S1",
     artefakte: [...reihe(MEHR_ALS_EINE_SEITE).map((lauf) => artefakt({ lauf, alterTage: 1, ausFork: true })), artefakt({ lauf: RICHTIG, alterTage: 8 })],
   },
   { fall: "nur eines der gewünschten Stufe", stufe: "S2", artefakte: [artefakt({ lauf: 1, alterTage: 1 }), artefakt({ lauf: RICHTIG, alterTage: 8, name: "bestand-S2" })] },
-];
-
-for (const { fall, stufe = "S1", artefakte } of AUSWAHL) {
+]) {
   test(`Lasttest mit Bestand ${stufe} nimmt ${fall}, und nach dem Ende ist es von der Platte weg`, { timeout: ZEITGRENZE_MS }, async (t) => {
     const docker = dockerMitschrift();
     const npm = npmAufBeidenSeiten({ pfad: docker.pfad, commit: ALT, tut: PAKET_FEHLT });
@@ -55,24 +66,25 @@ for (const { fall, stufe = "S1", artefakte } of AUSWAHL) {
   });
 }
 
-const KEIN_ABBILD = [
-  { fall: "es gibt gar keines", artefakte: [] },
-  { fall: "alle sind abgelaufen", artefakte: [artefakt({ lauf: 1, alterTage: 95, abgelaufen: true })] },
-  { fall: "es gibt nur welche aus einem Fork und einem anderen Zweig", artefakte: [artefakt({ lauf: 1, ausFork: true }), artefakt({ lauf: 2, zweig: "probe/bestand" })] },
-  { fall: "es gibt nur eines einer anderen Stufe", artefakte: [artefakt({ lauf: 1, name: "bestand-S2" })] },
-];
+test("Lasttest mit Bestand S1, aber es gibt nur ein Abbild einer anderen Stufe: der Lauf endet vor dem ersten Aufbau und sagt, dass der Ablauf „Bestand“ für S1 laufen muss", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const github = { artefakte: [artefakt({ lauf: 1, name: "bestand-S2" })], ordner: abgelegterBestand() };
+  const lauf = await pruefeEndeVorDemAufbau(t, { repo, commit: ALT, staende: mitBestand("S1"), github, nennt: [ABLAUF_MUSS_LAUFEN, /\bS1\b/], nenntNicht: WAHL_DES_ORTES });
+  assert.deepEqual(lauf.geladen, [], "nichts wird geladen");
+});
 
-for (const { fall, artefakte } of KEIN_ABBILD) {
-  test(`Lasttest mit Bestand S1, aber ${fall}: der Lauf endet vor dem ersten Aufbau und sagt, dass der Ablauf „Bestand“ für S1 laufen muss`, { timeout: ZEITGRENZE_MS }, async (t) => {
-    const lauf = await pruefeEndeVorDemAufbau(t, { repo, commit: ALT, staende: mitBestand("S1"), github: { artefakte, ordner: abgelegterBestand() }, nennt: [ABLAUF_MUSS_LAUFEN, /\bS1\b/], nenntNicht: WAHL_DES_ORTES });
-    assert.deepEqual(lauf.geladen, [], "nichts wird geladen");
-  });
-}
+test("Lasttest mit Bestand S1, und GitHub bleibt stumm: der Lauf endet vor dem ersten Aufbau und nennt GitHub als Grund, kein fehlendes Abbild", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const github = { verhalten: "bleibt stumm", artefakte: [artefakt({ lauf: RICHTIG })], ordner: abgelegterBestand() };
+  await pruefeEndeVorDemAufbau(t, { repo, commit: ALT, staende: mitBestand("S1"), github, nennt: [/GitHub/], nenntNicht: ABLAUF_MUSS_LAUFEN });
+});
 
-for (const verhalten of ["antwortet nicht", "meldet eine Störung", "bleibt stumm", "bricht beim Laden ab"]) {
-  test(`Lasttest mit Bestand S1, und GitHub ${verhalten}: der Lauf endet vor dem ersten Aufbau und nennt GitHub als Grund, kein fehlendes Abbild`, { timeout: ZEITGRENZE_MS }, async (t) => {
-    const github = { verhalten, artefakte: [artefakt({ lauf: RICHTIG })], ordner: abgelegterBestand() };
-    await pruefeEndeVorDemAufbau(t, { repo, commit: ALT, staende: mitBestand("S1"), github, nennt: [/GitHub/], nenntNicht: ABLAUF_MUSS_LAUFEN });
+for (const [verhalten, meldung] of [
+  ["antwortet nicht", "Abfrage der Abbilder S1 von GitHub gescheitert (gh api: error connecting to api.github.com)"],
+  ["meldet eine Störung", "Abfrage der Abbilder S1 von GitHub gescheitert (gh api: gh: Bad Gateway (HTTP 502))"],
+  ["bricht beim Laden ab", "Laden des Abbilds S1 von GitHub gescheitert (gh run: error downloading bestand-S1: unexpected EOF)"],
+]) {
+  test(`Abbild holen: GitHub ${verhalten}, dann nennt die Meldung GitHub und den Grund, kein fehlendes Abbild`, async (t) => {
+    stelleGh(t, { verhalten, artefakte: [artefakt({ lauf: RICHTIG })], ordner: abgelegterBestand() });
+    await assert.rejects(holeBestandAbbild("S1", { ordner: neuerTempOrdner(), signal: t.signal }), { message: meldung });
   });
 }
 
@@ -110,12 +122,32 @@ for (const [fall, staende] of [
   });
 }
 
-for (const bestand of ["S4", "s1", "loeschen", "--help", "S1:S1", "S1:S4", "ohne:S1", "S1:S2:S3"]) {
-  test(`Lasttest: Bestand „${bestand}“ gibt es nicht, der Lauf endet vor dem ersten Aufbau und nennt die erlaubten Werte`, { timeout: ZEITGRENZE_MS }, async (t) => {
-    const lauf = await pruefeEndeVorDemAufbau(t, { repo, commit: ALT, staende: mitBestand(bestand), nennt: [new RegExp(bestand), /\bohne\b/, /\bS1\b/, /\bS2\b/, /\bS3\b/, /\bS1:S3\b/] });
-    assert.deepEqual(lauf.fragtGithub, [], "GitHub wird nicht gefragt");
+for (const [bestand, stufen] of [
+  [undefined, ["S1"]],
+  ["", ["S1"]],
+  ["ohne", []],
+  ["S2", ["S2"]],
+  ["S1:S3", ["S1", "S3"]],
+]) {
+  test(`Angabe zum Bestand „${bestand ?? "fehlt"}“: gemessen wird auf ${stufen.join(" und ") || "keinem Bestand"}`, () => {
+    assert.deepEqual(waehleStufen({ bestand }), stufen);
   });
 }
+
+for (const bestand of ["S4", "s1", "loeschen", "--help", "S1:S1", "S1:S4", "ohne:S1", "S1:S2:S3"]) {
+  test(`Angabe zum Bestand „${bestand}“ gibt es nicht, die Meldung nennt die erlaubten Werte`, () => {
+    assert.throws(() => waehleStufen({ bestand }), { message: `Den Bestand „${bestand}“ gibt es nicht, erlaubt sind ohne, S1, S2, S3, S1:S2, S1:S3, S2:S3` });
+  });
+}
+
+test("Angabe zum Bestand S1:S3 mit einem alten Stand: die Meldung sagt, dass bei zwei Stufen nur ein Stand gemessen wird", () => {
+  assert.throws(() => waehleStufen({ alt: "master", bestand: "S1:S3" }), { message: "Bei zwei Stufen (S1:S3) wird nur ein Stand gemessen: „alt“ muss leer bleiben, der Stand steht in „neu“" });
+});
+
+test("Lasttest: Bestand „S4“ gibt es nicht, der Lauf endet vor dem ersten Aufbau und nennt die erlaubten Werte", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const lauf = await pruefeEndeVorDemAufbau(t, { repo, commit: ALT, staende: mitBestand("S4"), nennt: [/S4/, /\bohne\b/, /\bS1\b/, /\bS2\b/, /\bS3\b/, /\bS1:S3\b/] });
+  assert.deepEqual(lauf.fragtGithub, [], "GitHub wird nicht gefragt");
+});
 
 const ZWEI_ABBILDER = { artefakte: [artefakt({ lauf: 11, name: "bestand-S1" }), artefakt({ lauf: 33, name: "bestand-S3" })], ordnerJeName: { "bestand-S1": abgelegterBestand("S1"), "bestand-S3": abgelegterBestand("S3") } };
 
@@ -135,11 +167,6 @@ for (const { fall, neu, stand } of [
     pruefeAufgeraeumt(lauf);
   });
 }
-
-test("Lasttest mit Bestand S1:S3 und einem alten Stand: der Lauf endet vor dem ersten Aufbau und sagt, dass bei zwei Stufen nur ein Stand gemessen wird", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const lauf = await pruefeEndeVorDemAufbau(t, { repo, commit: NEU, staende: mitBestand("S1:S3"), github: ZWEI_ABBILDER, nennt: [/zwei Stufen/i, /\bein\w* Stand\b/i] });
-  assert.deepEqual(lauf.geladen, [], "nichts wird geladen");
-});
 
 for (const [fehlt, vorhanden] of [
   ["S1", "S3"],

@@ -65,7 +65,7 @@ function lesbar(gespraech, { kennung, agentId, mitVariablen }) {
   return { ...kopf, status: "in-progress", transcript: [], analysis: null, metadata: { ...zeiten, cost_fiat: null }, ...variablenSicht(gespraech, mitVariablen) };
 }
 
-function erzeugeDauern(werte) {
+export function erzeugeDauern(werte, zufall = Math.random) {
   const gemeldet = new Map();
   const gilt = (eintrag) => eintrag !== undefined && Date.now() < eintrag.bis;
   const raeume = () => {
@@ -81,7 +81,7 @@ function erzeugeDauern(werte) {
     verbrauche(nummer) {
       const eintrag = gemeldet.get(nummer);
       gemeldet.delete(nummer);
-      return gilt(eintrag) ? eintrag.dauerMs : Math.round(werte.gespraechMs * (STREUUNG_UNTEN + Math.random() * STREUUNG_SPANNE));
+      return gilt(eintrag) ? eintrag.dauerMs : Math.round(werte.gespraechMs * (STREUUNG_UNTEN + zufall() * STREUUNG_SPANNE));
     },
   };
 }
@@ -98,7 +98,7 @@ export function erzeugeElevenlabs(umgebung, { werte, nummernabfragen }) {
   const gespraeche = new Map();
   const agentId = umgebung.ELEVENLABS_AGENT_ID || STANDARD_AGENT;
   const dauern = erzeugeDauern(werte);
-  const meldeGespraech = erzeugeGespraechsmeldung(umgebung);
+  const sendeMeldung = erzeugeGespraechsmeldung(umgebung);
   const starteGespraech = (kennung) => {
     if (gespraeche.get(kennung)?.status === "done") return;
     gespraeche.set(kennung, { status: "in-progress", beginn: Date.now() });
@@ -108,7 +108,12 @@ export function erzeugeElevenlabs(umgebung, { werte, nummernabfragen }) {
     if (!gespraech || gespraech.status === "done") return;
     Object.assign(gespraech, { status: "done", ende: Date.now() });
     setTimeout(() => gespraeche.delete(kennung), BEHALTEN_MS).unref();
-    meldeGespraech(lesbar(gespraech, { kennung, agentId, mitVariablen: true }));
+  };
+  const meldeGespraech = (kennung) => {
+    const gespraech = gespraeche.get(kennung);
+    if (gespraech?.status !== "done" || gespraech.gemeldet) return;
+    Object.assign(gespraech, { gemeldet: true });
+    sendeMeldung(lesbar(gespraech, { kennung, agentId, mitVariablen: true }));
   };
   const setzeVariablen = (kennung, variablen) => {
     const gespraech = gespraeche.get(kennung);
@@ -156,6 +161,7 @@ export function erzeugeElevenlabs(umgebung, { werte, nummernabfragen }) {
     starteGespraech,
     setzeVariablen,
     beende,
+    meldeGespraech,
     verwirf,
     beiBeendigung: (folge) => beender.push(folge),
     beiAuftrag: (folge) => (beauftrage = folge),

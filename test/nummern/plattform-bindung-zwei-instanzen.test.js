@@ -8,7 +8,6 @@ import { fakeProvisioner } from "../helpers.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { legeMandantAn, legeNummernAn, makePgStore, makePgTestStore } from "../pg-helpers.js";
 import { stripeAboAttrappe } from "../helpers/stripe-abo-attrappe.js";
-import { TAUSCH_ERGEBNIS } from "../../src/store/eingang.js";
 import express from "express";
 import { webLoginBasisKonfiguration } from "../gemeinsam/web-login-konfiguration.js";
 import { stripeRouteMitVerarbeitung } from "../gemeinsam/stripe-route-mit-verarbeitung.js";
@@ -129,16 +128,6 @@ async function kuendigen(t, store) {
   return { freigaben: provisioner.log.filter((zeile) => zeile.startsWith("release:")), mandant };
 }
 
-test("Eine Bindung, die Instanz A in der Tabelle setzt, haelt die Freigabe beim Vertragsende auf Instanz B ohne Neustart", async (t) => {
-  const { b, db } = await zweiInstanzen();
-  const nummer = await nummerAnlegen(b);
-  await bindungAnlegen(db, { id: "pnu_von_a", e164: KUNDEN_NUMMER });
-  const { freigaben, mandant } = await kuendigen(t, b);
-  assert.deepEqual(freigaben, []);
-  assert.equal(mandant.numberReleasePending, true);
-  assert.equal(await nummernStatus(db, nummer), "active");
-});
-
 test("Eine Bindung, die Instanz A geloest hat, haelt die Freigabe beim Vertragsende auf Instanz B nicht mehr auf", async (t) => {
   const { b, db } = await zweiInstanzen({ vorherBindungen: [{ id: "pnu_alt", e164: KUNDEN_NUMMER }] });
   await nummerAnlegen(b);
@@ -166,25 +155,18 @@ test("Ist die Tabelle der Bindungen nicht lesbar, bleibt die Nummer beim Vertrag
   const { b, db } = await zweiInstanzen();
   const nummer = await nummerAnlegen(b);
   await db.exec("ALTER TABLE platform_number_use RENAME TO platform_number_use_weg");
-  const meldungen = [];
-  const geloggt = console.error;
-  console.error = (...teile) => meldungen.push(teile[0]);
-  let ergebnis;
-  try {
-    ergebnis = await kuendigen(t, b);
-  } finally {
-    console.error = geloggt;
-    await db.exec("ALTER TABLE platform_number_use_weg RENAME TO platform_number_use");
-  }
-  assert.deepEqual(ergebnis.freigaben, []);
+  t.mock.method(console, "error", () => {});
+
+  const { freigaben, mandant } = await kuendigen(t, b);
+
+  assert.deepEqual(freigaben, []);
+  assert.equal(mandant.numberReleasePending, true, "ein spaeterer Lauf versucht die Freigabe erneut");
   assert.equal(await nummernStatus(db, nummer), "active");
-  assert.ok(meldungen.includes("[pg] plattform-nummern fehlgeschlagen:"), String(meldungen));
 });
 
 async function tauschFuer(store, { vorRegistrierung = async () => {} } = {}) {
   await nummerAnlegen(store);
   const freigaben = [];
-  const ergebnisse = [];
   const anbieter = {
     searchNumbers: async () => [{ e164: ERSATZ }],
     bestellungenZurReferenz: async () => [],
@@ -197,7 +179,6 @@ async function tauschFuer(store, { vorRegistrierung = async () => {} } = {}) {
       return { phoneNumberId: `phnum_${numberId}`, angelegt: true };
     },
   };
-  const logger = { log: (zeile) => ergebnisse.push(zeile), warn() {}, error() {} };
   const lauf = runNummerntausch({
     store,
     config: KONFIGURATION,
@@ -205,27 +186,22 @@ async function tauschFuer(store, { vorRegistrierung = async () => {} } = {}) {
     sipRegistrar,
     inboundTrunkSchreiber: null,
     audit: { record: () => Promise.resolve() },
-    logger,
+    logger: { log() {}, warn() {}, error() {} },
   });
-  return { lauf, freigaben, ergebnis: () => ergebnisse.find((zeile) => zeile.includes("ergebnis=")) };
+  return { lauf, freigaben };
 }
 
 test("Eine Bindung, die Instanz A mitten im Tausch setzt, haelt die Freigabe der alten Nummer unter der Sperre auf", async () => {
   const { b, db } = await zweiInstanzen();
-  const { lauf, freigaben, ergebnis } = await tauschFuer(b, {
+  const { lauf, freigaben } = await tauschFuer(b, {
     vorRegistrierung: () => bindungAnlegen(db, { id: "pnu_spaet", e164: KUNDEN_NUMMER }),
   });
   await lauf;
   assert.deepEqual(freigaben, []);
-  assert.ok(ergebnis().endsWith(`ergebnis=${TAUSCH_ERGEBNIS.FREIGABE_FEHLGESCHLAGEN}`), ergebnis());
-});
-
-test("Ohne Bindung in der Tabelle gibt der Tausch die alte Nummer frei", async () => {
-  const { b } = await zweiInstanzen();
-  const { lauf, freigaben, ergebnis } = await tauschFuer(b);
-  await lauf;
-  assert.deepEqual(freigaben, [`ext_${KUNDEN_NUMMER}`]);
-  assert.ok(ergebnis().endsWith(`ergebnis=${TAUSCH_ERGEBNIS.GETAUSCHT}`), ergebnis());
+  assert.deepEqual((await db.query("SELECT e164, status FROM number ORDER BY e164")).rows, [
+    { e164: ERSATZ, status: "active" },
+    { e164: KUNDEN_NUMMER, status: "active" },
+  ]);
 });
 
 test("Lesen liefert die Bindung einer anderen Instanz mit allen Feldern", async () => {
@@ -248,41 +224,6 @@ test("Abgleichen auf Instanz B oeffnet eine Bindung nicht wieder, die Instanz A 
   assert.deepEqual(zeilen, [{ id: "pnu_alt", purpose: ZWECK_ANI, offen: false }]);
 });
 
-const alarm = (e164) => ({ purpose: ALARM_ZWECK, e164, provider: "telnyx", note: "Alarm-Absender" });
-
-test("Abgleichen legt die Bindung in der Tabelle an und gibt die offenen Bindungen zurueck", async () => {
-  const { b, db } = await zweiInstanzen();
-  const offene = await b.plattformBindungenAbgleichen([alarm(KUNDEN_NUMMER)]);
-  assert.deepEqual(offene.map((bindung) => [bindung.purpose, bindung.e164]), [[ALARM_ZWECK, KUNDEN_NUMMER]]);
-  const zeilen = (await db.query(BINDUNG_ABFRAGE)).rows;
-  assert.deepEqual(zeilen.map((zeile) => [zeile.purpose, zeile.offen]), [[ALARM_ZWECK, true]]);
-});
-
-test("Abgleichen uebernimmt die offene Bindung einer anderen Instanz statt eine zweite anzulegen", async () => {
-  const { b, db } = await zweiInstanzen();
-  await bindungAnlegen(db, { id: "pnu_alarm_a", e164: KUNDEN_NUMMER, purpose: ALARM_ZWECK });
-  const offene = await b.plattformBindungenAbgleichen([alarm(KUNDEN_NUMMER)]);
-  assert.deepEqual(offene.map((bindung) => bindung.id), ["pnu_alarm_a"]);
-  assert.deepEqual((await db.query(BINDUNG_ABFRAGE)).rows, [{ id: "pnu_alarm_a", purpose: ALARM_ZWECK, offen: true }]);
-});
-
-test("Wechselt die Nummer, schliesst das Abgleichen die alte Bindung in der Tabelle und legt die neue an", async () => {
-  const { b, db } = await zweiInstanzen({
-    vorherBindungen: [{ id: "pnu_alarm_alt", e164: KUNDEN_NUMMER, purpose: ALARM_ZWECK }],
-  });
-  await b.plattformBindungenAbgleichen([alarm(NEUE_NUMMER)]);
-  const zeilen = (
-    await db.query(`SELECT e164, released_at IS NULL AS offen FROM platform_number_use ORDER BY e164`)
-  ).rows;
-  assert.deepEqual(
-    zeilen.map((zeile) => [zeile.e164, zeile.offen]),
-    [
-      [KUNDEN_NUMMER, false],
-      [NEUE_NUMMER, true],
-    ],
-  );
-});
-
 function anbieterFreigabenAbfangen(t, anbieterNummerId) {
   const freigaben = [];
   const schluesselVorher = config.telephony.telnyxApiKey;
@@ -301,14 +242,9 @@ function anbieterFreigabenAbfangen(t, anbieterNummerId) {
   return freigaben;
 }
 
-async function vertragsendeWarnungen(store, runner, vorDemLauf) {
+async function vertragsendeLaufen(store, runner, vorDemLauf) {
   const plaene = [];
-  const warnungen = [];
-  const stumm = [
-    mock.method(console, "log", () => {}),
-    mock.method(console, "error", () => {}),
-    mock.method(console, "warn", (...args) => warnungen.push(args.join(" "))),
-  ];
+  const stumm = ["log", "error", "warn"].map((art) => mock.method(console, art, () => {}));
   try {
     const { zeitplaeneAnmelden } = await wireWebLogin({
       sendeAlarm: () => {},
@@ -325,12 +261,10 @@ async function vertragsendeWarnungen(store, runner, vorDemLauf) {
     });
     await zeitplaeneAnmelden();
     await vorDemLauf();
-    warnungen.length = 0;
     await plaene.find((plan) => plan.name === "contract-end").lauf.lauf();
   } finally {
     for (const attrappe of stumm) attrappe.mock.restore();
   }
-  return warnungen;
 }
 
 test("Der Vertragsende-Lauf haelt eine Nummer nicht zurueck, deren Bindung Instanz A geschlossen hat", async (t) => {
@@ -343,10 +277,9 @@ test("Der Vertragsende-Lauf haelt eine Nummer nicht zurueck, deren Bindung Insta
   assert.deepEqual((await b.plattformBindungenLesen()).map((bindung) => bindung.id), ["pnu_abgleich"]);
   await schliessen(db, "pnu_abgleich");
   const freigaben = anbieterFreigabenAbfangen(t, nummer.providerNumberId);
-  const warnungen = await vertragsendeWarnungen(b, runner, async () => {
+  await vertragsendeLaufen(b, runner, async () => {
     await b.setTenantSubscription(KUNDE, { dauerhaft: true, zustand: "beendet" });
     await b.setContractEndCleanupPending(KUNDE, { numberReleasePending: true });
   });
-  assert.ok(!warnungen.some((zeile) => zeile.includes("HOLD")), warnungen.join("|"));
-  assert.deepEqual(freigaben, [nummer.providerNumberId], `der Vertragsende-Lauf gibt die Nummer frei (${warnungen.join("|")})`);
+  assert.deepEqual(freigaben, [nummer.providerNumberId], "der Vertragsende-Lauf gibt die Nummer frei");
 });

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 
+import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { setzeFrist } from "../gemeinsam/frist-setzen.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
@@ -202,6 +203,19 @@ for (const { fall, id, leitungen, zugleich } of ZWEIMAL)
       await telnyxMeldetGleichzeitig(callId, { leitungen, zugleich });
       await erwarteEinmalAbgeschlossen(t, callId);
     });
+
+test("melden beide Leitungen eines geführten Gesprächs nacheinander ihr Ende, bezahlt der Kunde seine Minute einmal, und es wird keine Schätzung in Cent gebucht", GRENZE, async (t) => {
+  const id = await verbunden(welt, "call_bucht_nacheinander");
+  await legtAuf(calleeVon)(id);
+  await legtAuf(elVon)(id);
+  await warte(t, welt, { worauf: `${id} ist gebucht`, bis: async () => (await endeVon(welt, id)).buchungen > 0 });
+  await weitererAnrufGemeldet(t, id);
+  await welt.srv.hintergrund.abwarten();
+  const { status, minuten, buchungen } = await endeVon(welt, id);
+  assert.deepEqual({ status, minuten, buchungen }, { status: "completed", minuten: 1, buchungen: 1 });
+  const { usage } = await welt.srv.leseSpeicher();
+  assert.equal(usage[BOOTSTRAP_TENANT_ID]?.costCents ?? 0, 0, "Schätzung in Cent");
+});
 
 test("bricht der Kunde ab, während Hermes bei ElevenLabs nachfragt, und meldet ElevenLabs danach einen Fehler, bekommt der Kunde nur die Meldung über seinen Abbruch", GRENZE, async (t) => {
   const id = "call_abbruch_bei_abfrage";

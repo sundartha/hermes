@@ -282,14 +282,18 @@ class Geschichte {
   merkeRichtung() {
     const stelle = this.ort.jetzt();
     if (Math.abs(stelle - this.letzterStand) <= RICHTUNG_PX) return;
-    this.rauf = stelle < this.letzterStand;
+    this.setzeRichtung(stelle < this.letzterStand);
     this.letzterStand = stelle;
-    const { skip } = this.teile;
-    skip.classList.toggle("rauf", this.rauf);
   }
 
-  behalteRichtung() {
-    this.letzterStand = this.ort.jetzt();
+  setzeRichtung(rauf) {
+    this.rauf = rauf;
+    const { skip } = this.teile;
+    skip.classList.toggle("rauf", rauf);
+  }
+
+  behalteRichtung(stelle) {
+    this.letzterStand = stelle;
   }
 
   messe() {

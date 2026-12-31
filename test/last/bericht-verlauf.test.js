@@ -94,6 +94,20 @@ for (const [name, alte] of [["Zwei frühere Läufe", 2], ["Kein früherer Lauf",
   });
 }
 
+for (const [name, vorher, nachher, urteil] of [
+  ["Sinkt die höchste Stufe ohne Engpass von immer 100 auf 90", [100, 100, 100], 90, "auffällig"],
+  ["Hält ein Lauf so viele Anrufe je Minute aus wie der schwächste frühere", [60, 70, 70], 60, "unauffällig"],
+]) {
+  test(`${name}, ist das ${urteil}`, () => {
+    assert.equal(zeile(verlauf({ hoechsteStufeOhneEngpass: vorher }, { hoechsteStufeOhneEngpass: [nachher] }), "hoechsteStufeOhneEngpass").urteil, urteil);
+  });
+}
+
+test("Fehlt der neue Wert, gibt es nach zwei früheren Läufen noch keinen Verlauf statt eines unvergleichbaren Werts", () => {
+  const bericht = verlauf({ hoechsteStufeOhneEngpass: [60, 70] }, { hoechsteStufeOhneEngpass: [FEHLT] }, { alte: 2 });
+  assert.equal(zeile(bericht, "hoechsteStufeOhneEngpass").urteil, "noch kein Verlauf");
+});
+
 test("Fehlen ältere Messwerte, gilt noch kein Verlauf nur für diese Kennzahlen", () => {
   const vorher = laeufe({ anweisungen: RUHIG, ...route(RUHIG) });
   delete vorher[0].jeAnruf;

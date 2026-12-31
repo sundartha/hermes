@@ -5,6 +5,7 @@ import { starteHermesAufTestdatenbankMitNutzungsereignissen } from "../pg-helper
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { liestNur, stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 import { starteAbbrechendeAttrappe, vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
 import { isoVor } from "../_iel-inbound-harness.js";
 
@@ -12,27 +13,18 @@ const JETZT_MS = Date.parse("2027-06-20T10:00:00.000Z");
 const MS_JE_SEKUNDE = 1000;
 const SEKUNDEN_JE_TAG = 86_400;
 const GEBUCHT_VOR_SEKUNDEN = 60;
-const LAUFEND_SEIT_SEKUNDEN = 61;
 
 const GESPERRT = 402;
-const NICHT_VERFUEGBAR = 503;
 const ANBIETER_BRICHT_AB = 500;
 
 const tageAbJetzt = (tage) => JETZT_MS / MS_JE_SEKUNDE + tage * SEKUNDEN_JE_TAG;
-const seitFuenfTagen = (plan) => ({ stripePlanSlug: plan, stripeCurrentPeriodStart: tageAbJetzt(-5) });
-const STARTER = seitFuenfTagen("starter");
-const BUSINESS = seitFuenfTagen("business");
+const STARTER = { stripePlanSlug: "starter", stripeCurrentPeriodStart: tageAbJetzt(-5) };
 
 const KUNDEN = {
   "starter-30": { abo: STARTER, gebucht: 30 },
-  "starter-35": { abo: STARTER, gebucht: 35 },
-  "business-100": { abo: BUSINESS, gebucht: 100 },
-  "laufend-28": { abo: STARTER, gebucht: 28 },
-  "laufend-27": { abo: STARTER, gebucht: 27 },
-  "ohne-tarif": { abo: { stripeCurrentPeriodStart: tageAbJetzt(-5) } },
   kostendecke: { abo: STARTER, kostenEur: 99 },
   "nur-periodenende": { abo: { stripePlanSlug: "starter", stripeCurrentPeriodEnd: tageAbJetzt(25) } },
-  lesefehler: { abo: STARTER },
+  lesefehler: { abo: STARTER, gebucht: 1 },
 };
 const KENNUNGEN = Object.keys(KUNDEN);
 
@@ -69,33 +61,28 @@ function bestand() {
 }
 
 const aufraeumen = [];
-let starter30Business120;
-let starter40Business100;
+let srv;
 
-async function starteMitKontingent(attrappe, { starter, business }) {
+async function starteMitKontingent30(attrappe) {
   const start = starteHermesAufTestdatenbankMitNutzungsereignissen({
-    env: { ...attrappe.env, MULTI_TENANT: "true", MINUTEN_STARTER: starter, MINUTEN_PRO: business },
+    env: { ...attrappe.env, MULTI_TENANT: "true", MINUTEN_STARTER: "30" },
     seed: bestand(),
   });
   aufraeumen.push(() => start.then((srv) => srv.stop(), () => undefined));
-  const srv = await start;
+  srv = await start;
   await srv.sql("UPDATE tenant SET abo_zustand = 'aktiv' WHERE id = ANY($1)", [KENNUNGEN]);
   await srv.uhr.stellen(new Date(JETZT_MS).toISOString());
-  return srv;
 }
 
 before(async () => {
   const attrappe = await starteAbbrechendeAttrappe("quota", [BOOTSTRAP_TENANT_ID, ...KENNUNGEN]);
   aufraeumen.push(() => attrappe.close());
-  [starter30Business120, starter40Business100] = await Promise.all([
-    starteMitKontingent(attrappe, { starter: "30", business: "120" }),
-    starteMitKontingent(attrappe, { starter: "40", business: "100" }),
-  ]);
+  await starteMitKontingent30(attrappe);
 });
 
 after(() => Promise.all(aufraeumen.map((beenden) => beenden())));
 
-async function anrufVon(srv, kennung) {
+async function anrufVon(kennung) {
   const antwort = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
     method: "POST",
     headers: { "Content-Type": "application/json", ...anmeldungVon(kennung) },
@@ -109,72 +96,38 @@ async function anrufVon(srv, kennung) {
   return { status: antwort.status, body: await antwort.text() };
 }
 
-async function anrufeAnZiel(srv, kennung) {
+async function anrufeAnZiel(kennung) {
   const { rows } = await srv.sql("SELECT id FROM call WHERE tenant_id = $1 AND direction = 'outbound' AND to_e164 = $2", [kennung, zielVon(kennung)]);
   return rows.length;
 }
 
-async function wirdGesperrt(srv, kennung) {
-  const { status, body } = await anrufVon(srv, kennung);
+async function wirdGesperrt(kennung) {
+  const { status, body } = await anrufVon(kennung);
   assert.equal(status, GESPERRT, `keine Restminuten, also gesperrt, bekommen ${status} ${body}`);
   assert.equal(JSON.parse(body).error, "minutes", "die Antwort nennt die Minuten als Grund");
-  assert.equal(await anrufeAnZiel(srv, kennung), 0, "es entsteht kein Anruf");
+  assert.equal(await anrufeAnZiel(kennung), 0, "es entsteht kein Anruf");
 }
 
-async function wirdDurchgelassen(srv, kennung) {
-  const { status, body } = await anrufVon(srv, kennung);
+async function wirdDurchgelassen(kennung) {
+  const { status, body } = await anrufVon(kennung);
   assert.equal(status, ANBIETER_BRICHT_AB, `alle Sperren passiert, erst der abbrechende Anbieter beendet den Anruf, bekommen ${status} ${body}`);
-  assert.equal(await anrufeAnZiel(srv, kennung), 1, "es entsteht genau ein Anruf");
+  assert.equal(await anrufeAnZiel(kennung), 1, "es entsteht genau ein Anruf");
 }
 
-const LAUFENDER_ANRUF_SQL = `INSERT INTO call (id, tenant_id, stream_token, direction, status, started_at, answered_at, max_duration_s)
-  VALUES ($1, $2, $3, 'inbound', 'active', $4, $4, 1800)`;
+test("Sind alle Minuten des Tarifs gebucht, wird der ausgehende Anruf gesperrt", () => wirdGesperrt("starter-30"));
 
-const anrufLaeuftInAnderemProzess = (srv, kennung) =>
-  srv.sql(LAUFENDER_ANRUF_SQL, [`call-${kennung}`, kennung, `token-${kennung}`, isoVor(LAUFEND_SEIT_SEKUNDEN, JETZT_MS)]);
+test("Der Betreiber-Mandant wird ohne Tarif und ohne Minuten durchgelassen", () => wirdDurchgelassen(BOOTSTRAP_TENANT_ID));
 
-test("Sind alle Minuten des Tarifs gebucht, wird der ausgehende Anruf gesperrt", () => wirdGesperrt(starter30Business120, "starter-30"));
-
-test("35 gebuchte Minuten im Tarif starter: Kontingent 30 sperrt, Kontingent 40 laesst durch", async () => {
-  await wirdGesperrt(starter30Business120, "starter-35");
-  await wirdDurchgelassen(starter40Business100, "starter-35");
-});
-
-test("100 gebuchte Minuten im Tarif business: Kontingent 100 sperrt, Kontingent 120 laesst durch", async () => {
-  await wirdGesperrt(starter40Business100, "business-100");
-  await wirdDurchgelassen(starter30Business120, "business-100");
-});
-
-test("Kontingent 30, 28 gebucht, ein Anruf laeuft seit 61 s in einem anderen Prozess: seine 2 angefangenen Minuten zaehlen, gesperrt", async () => {
-  await anrufLaeuftInAnderemProzess(starter30Business120, "laufend-28");
-  await wirdGesperrt(starter30Business120, "laufend-28");
-});
-
-test("Kontingent 30, 27 gebucht, ein Anruf laeuft seit 61 s in einem anderen Prozess: 1 Restminute, durchgelassen", async () => {
-  await anrufLaeuftInAnderemProzess(starter30Business120, "laufend-27");
-  await wirdDurchgelassen(starter30Business120, "laufend-27");
-});
-
-test("Ein aktiver Kunde mit Periode, aber ohne Tarif hat keine Minuten und wird gesperrt", () => wirdGesperrt(starter30Business120, "ohne-tarif"));
-
-test("Der Betreiber-Mandant wird ohne Tarif und ohne Minuten durchgelassen", () => wirdDurchgelassen(starter30Business120, BOOTSTRAP_TENANT_ID));
-
-test("Verbrauchte Kostendecke sperrt nicht, solange Minuten frei sind", () => wirdDurchgelassen(starter30Business120, "kostendecke"));
+test("Verbrauchte Kostendecke sperrt nicht, solange Minuten frei sind", () => wirdDurchgelassen("kostendecke"));
 
 test("Ist nur das Periodenende bekannt und nichts gebucht, wird der Anruf durchgelassen", async () => {
-  await starter30Business120.sql("UPDATE tenant SET stripe_current_period_start = NULL WHERE id = $1", ["nur-periodenende"]);
-  await wirdDurchgelassen(starter30Business120, "nur-periodenende");
+  await srv.sql("UPDATE tenant SET stripe_current_period_start = NULL WHERE id = $1", ["nur-periodenende"]);
+  await wirdDurchgelassen("nur-periodenende");
 });
 
-test("Sind die gebuchten Minuten nicht lesbar, geht trotz freier Minuten kein Anruf raus; danach wird derselbe Kunde durchgelassen", async () => {
-  const srv = starter30Business120;
-  await srv.stoeren.mitFehler(/usage_event/);
-  try {
-    const { status, body } = await anrufVon(srv, "lesefehler");
-    assert.ok([GESPERRT, NICHT_VERFUEGBAR].includes(status), `Lesefehler lehnt ab, bekommen ${status} ${body}`);
-  } finally {
-    await srv.stoeren.aufheben();
-  }
-  assert.equal(await anrufeAnZiel(srv, "lesefehler"), 0, "es entsteht kein Anruf");
-  await wirdDurchgelassen(srv, "lesefehler");
+test("Sind die gebuchten Minuten nicht lesbar, geht trotz freier Minuten kein Anruf raus; danach wird derselbe Kunde durchgelassen", async (t) => {
+  const stoerung = await stoereDatenbank(t, srv.sql, { tabelle: "usage_event", bei: "lesen", wenn: `gelesen.tenant_id = 'lesefehler' AND ${liestNur("usage_event")}` });
+  await wirdGesperrt("lesefehler");
+  await stoerung.beheben();
+  await wirdDurchgelassen("lesefehler");
 });

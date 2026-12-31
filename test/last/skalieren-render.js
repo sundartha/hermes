@@ -14,8 +14,10 @@ const LOG_VERZUG_MS = 15_000;
 const MESSPUNKT_ALLE_S = 30;
 const MESSPUNKTE = 360;
 const PROZENT = 100;
-const CPU_IN_DEN_STUFEN = 70;
+export const CPU_IN_DEN_STUFEN = 70;
 export const CPU_BEIM_SCHRUMPFEN = 63;
+const NEUER_SERVER_ANTWORTET_NACH_S = 45;
+const DATENBANK_VON_STAGING = Object.freeze({ koerper: { id: DATENBANK_ID, name: "hermes-staging-db", plan: "basic_1gb" } });
 
 export const WAECHST_IN_DER_ERSTEN_STUFE = ({ stufe, minute }) => (stufe === 1 && minute < 2 ? 2 : 3);
 export const BLEIBT_BEI_ZWEI = () => 2;
@@ -29,9 +31,9 @@ const verbrauch = (prozentUm) => ({
   memory: { einheit: "GB", hoechstens: 1, instanzen: [verlaufVon(() => 0.5)] },
 });
 
-function beimSchrumpfenVonRender({ uhr, amEndeDerStufen, hoechstensNachFreigabe = SCHRUMPFT_AUF_ZWEI, logs = (zeilen) => zeilen }) {
+function beimSchrumpfenVonRender({ uhr, amEndeDerStufen, hoechstensVonBeginnAn = Infinity, hoechstensNachFreigabe = SCHRUMPFT_AUF_ZWEI, logs = (zeilen) => zeilen }) {
   const verschwunden = [];
-  let zuletzt = [];
+  let zuletzt;
   let freigegebenUm;
   const hoechstens = () => (freigegebenUm === undefined ? Infinity : hoechstensNachFreigabe((uhr.jetzt() - freigegebenUm) / MINUTE_MS));
   return {
@@ -39,7 +41,8 @@ function beimSchrumpfenVonRender({ uhr, amEndeDerStufen, hoechstensNachFreigabe 
       freigegebenUm ??= uhr.jetzt();
     },
     instanzen: () => {
-      const laufende = laufend(Math.min(amEndeDerStufen(), hoechstens()));
+      const laufende = laufend(Math.min(amEndeDerStufen(), hoechstensVonBeginnAn, hoechstens()));
+      zuletzt ??= laufend(amEndeDerStufen()).map(({ id }) => id);
       const ids = laufende.map(({ id }) => id);
       const sigterm = uhr.jetzt() - SIGTERM_VOR_DEM_VERSCHWINDEN_MS;
       verschwunden.push(...zuletzt.filter((id) => !ids.includes(id)).map((instanz) => ({ instanz, sigterm })));
@@ -54,8 +57,24 @@ function beimSchrumpfenVonRender({ uhr, amEndeDerStufen, hoechstensNachFreigabe 
   };
 }
 
-export function baueSkalierRender({ uhr, stufen, schrumpfphasen, server, datenbankProzent, skalierungAntwort, instanzenStoerung = OHNE_STOERUNG, beimSchrumpfen }) {
+function merkeStarts({ uhr, antwortetNachS }) {
+  const gestartetUm = new Map();
+  let gelistet = laufend(2);
+  const antwortetSchon = ({ id }, nummer) => !gestartetUm.has(id) || uhr.jetzt() >= gestartetUm.get(id) + (antwortetNachS[nummer] ?? NEUER_SERVER_ANTWORTET_NACH_S) * SEKUNDE_MS;
+  return {
+    liste: (instanzen) => {
+      const bekannte = new Set(laufend(2).map(({ id }) => id));
+      for (const { id } of instanzen) if (!bekannte.has(id) && !gestartetUm.has(id)) gestartetUm.set(id, uhr.jetzt());
+      gelistet = instanzen;
+      return Response.json(instanzen.map((instanz) => (gestartetUm.has(instanz.id) ? { ...instanz, createdAt: new Date(gestartetUm.get(instanz.id)).toISOString() } : instanz)));
+    },
+    antwortende: () => gelistet.filter(antwortetSchon).map(({ id }) => id),
+  };
+}
+
+export function baueSkalierRender({ uhr, stufen, schrumpfphasen, server, datenbankProzent, skalierungAntwort, instanzenStoerung = OHNE_STOERUNG, antwortetNachS = {}, beimSchrumpfen }) {
   const aenderungen = [];
+  const starts = merkeStarts({ uhr, antwortetNachS });
   const abrufe = { last: 0, schrumpfen: 0 };
   const schrumpft = () => schrumpfphasen.length > 0;
   const schrumpfung = beimSchrumpfenVonRender({ ...beimSchrumpfen, uhr, amEndeDerStufen: () => server({ stufe: stufen.length, minute: STUFE_MIN }) });
@@ -63,11 +82,11 @@ export function baueSkalierRender({ uhr, stufen, schrumpfphasen, server, datenba
   const instanzen = () => {
     if (schrumpft()) {
       abrufe.schrumpfen += 1;
-      return beimSchrumpfen.instanzenStoerung?.(abrufe.schrumpfen) ?? Response.json(schrumpfung.instanzen());
+      return beimSchrumpfen.instanzenStoerung?.(abrufe.schrumpfen) ?? starts.liste(schrumpfung.instanzen());
     }
-    if (stufen.length === 0) return Response.json(laufend(2));
+    if (stufen.length === 0) return (aenderungen.length > 0 ? instanzenStoerung(0) : undefined) ?? starts.liste(laufend(2));
     abrufe.last += 1;
-    return instanzenStoerung(abrufe.last) ?? Response.json(laufend(server({ stufe: stufen.length, minute: (uhr.jetzt() - stufen.at(-1).um) / MINUTE_MS })));
+    return instanzenStoerung(abrufe.last) ?? starts.liste(laufend(server({ stufe: stufen.length, minute: (uhr.jetzt() - stufen.at(-1).um) / MINUTE_MS })));
   };
   const stelleSkalierungEin = (koerper) => {
     const antwort = skalierungAntwort(aenderungen.length);
@@ -85,7 +104,7 @@ export function baueSkalierRender({ uhr, stufen, schrumpfphasen, server, datenba
     if (pfad === "/logs") return schrumpfung.logs(adresse);
     if (pfad.startsWith("/metrics/")) return metriken(adresse, optionen);
     if (pfad.endsWith("/autoscaling")) return stelleSkalierungEin(koerper);
-    return pfad.endsWith("/instances") ? instanzen() : renderAntwort(adresse, { art: ART_SKALIEREN });
+    return pfad.endsWith("/instances") ? instanzen() : renderAntwort(adresse, { art: ART_SKALIEREN, datenbank: DATENBANK_VON_STAGING });
   };
-  return { antworte, aenderungen };
+  return { antworte, aenderungen, antwortendeServer: starts.antwortende };
 }

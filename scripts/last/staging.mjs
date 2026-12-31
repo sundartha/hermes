@@ -15,7 +15,8 @@ import { laufeMitDateien } from "./lauf.mjs";
 import { bewerteLauf } from "./schwellen.mjs";
 import { fensterSeit } from "./metrik.mjs";
 import { mitRessourcen, ressourcenTabelle } from "./ressourcen.mjs";
-import { fasseSkalierenZusammen, laufeSkalieren } from "./skalieren.mjs";
+import { fasseSkalierenZusammen } from "./skalieren-bericht.mjs";
+import { laufeSkalieren } from "./skalieren.mjs";
 import { fasseZusammen, laufeStufen, stufeDerErstenGrenze } from "./stress.mjs";
 import { leseStagingStand } from "./umgebungsstand.mjs";
 import { leseErsatzStatus, leseVorabKontext, mitDatenbankAbhilfe, pruefeVoraussetzungen, sendeErsatzWerte } from "./vorab.mjs";
@@ -111,7 +112,7 @@ export async function fuehreStagingLastlaufAus({
       if (art === ART_STRESS) {
         return laufeStufen({ fuehreAus: messeAus, k6Befehl, konfiguration, jetztMs });
       }
-      if (konfiguration.skalieren) return laufeSkalieren({ fuehreAus: messeAus, k6Befehl, konfiguration, grenzwerte, jetztMs, render, uhr });
+      if (konfiguration.skalieren) return laufeSkalieren({ abfrage, ersatz, basis, fuehreAus: messeAus, k6Befehl, konfiguration, grenzwerte, jetztMs, render, uhr });
       const lastlauf = () => messeAus(k6Befehl, { ...konfiguration, grenzwerte, aufrufkennung: `${jetztMs()}-${KURZLAUF_STUFE}` });
       if (plan !== undefined) {
         const { ergebnis, wechsel } = await mitInstanzwechseln(lastlauf, { plan, render, uhr, abfrage, basis, commit: werte.commit });

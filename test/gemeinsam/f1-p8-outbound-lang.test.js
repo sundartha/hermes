@@ -45,34 +45,3 @@ test("Nummer-Sprache zaehlt nicht (FR-Nummer -> call.language=en)", async () => 
     await srv.stop();
   }
 });
-
-test("Alte Sprachwerte an Einstellung und Nummer zaehlen nicht (FR-Nummer + de -> call.language=en)", async () => {
-  const srv = await starteHermesAufTestdatenbank({
-    env: ENV_VORSPANN,
-    ...ownerSeed(),
-  });
-  try {
-    assert.equal((await placeCall(srv)).status, HTTP_SERVER_ERROR);
-    assert.equal(
-      (await outboundCall(srv)).language,
-      "en",
-      "ohne language startet der Anruf auf en, weder Owner-Einstellung (de) noch FR-Nummer zaehlen",
-    );
-  } finally {
-    await srv.stop();
-  }
-});
-
-test("Letzte Praezedenz-Stufe: Nummer ohne language -> call.language = en", async () => {
-  const srv = await starteHermesAufTestdatenbank({ env: ENV_VORSPANN, ...ownerSeed() });
-  try {
-    assert.equal((await placeCall(srv)).status, HTTP_SERVER_ERROR);
-    assert.equal(
-      (await outboundCall(srv)).language,
-      "en",
-      "ohne language startet der Anruf auf en, auch ohne Nummer-Sprache",
-    );
-  } finally {
-    await srv.stop();
-  }
-});

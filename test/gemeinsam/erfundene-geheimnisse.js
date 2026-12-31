@@ -147,6 +147,7 @@ export const ERSATZ_SIP_PASSWORT = "ersatz_sip_passwort_3f7c0a9e2b6d1584";
 export const ERSATZ_OIDC_CLIENT_GEHEIMNIS = "ersatz_oidc_client_geheimnis_8e2a6c41f0b9d357";
 
 export const RENDER_SCHLUESSEL_BEISPIEL = "rnd_erfunden_beispiel_nicht_echt";
+export const RENDER_SCHLUESSEL_ABGELEHNT = "rnd_erfunden_von_render_abgelehnt";
 
 export const SLACK_WEBHOOK_GEHEIMER_TEIL = "slackgeheimnisErfunden4711q7x9";
 export const SLACK_WEBHOOK_PFAD = `T0ERFUNDEN/B0ERFUNDEN/${SLACK_WEBHOOK_GEHEIMER_TEIL}`;
@@ -167,3 +168,4 @@ export const STRIPE_STARTBANNER_SCHLUESSEL = "sk_test_x";
 export const STRIPE_STARTBANNER_GEHEIMNIS = "whsec_test_x";
 export const ANTHROPIC_STARTBANNER_SCHLUESSEL = "sk-ant-kv-m0-secret-darf-nirgends-auftauchen";
 export const TELNYX_STARTBANNER_SCHLUESSEL = "kv-m0-telnyx-key-darf-nirgends-auftauchen";
+export const GITHUB_TOKEN_DER_UMGEBUNG = "github-token-der-umgebung-erfunden";

@@ -58,6 +58,14 @@ test("Eine Meldung nennt das Abo gekündigt, beendet und auf Pro, bei Stripe lä
   assert.match(statusLine, /^Aktiv ·/);
 });
 
+test("Eine Meldung nennt keine Abo-Kennung: sie ist angenommen, und der Kunde ist freigeschaltet, weil sein Abo bei Stripe läuft", async () => {
+  const kunde = await gesperrterKunde("ohne_kennung", starterBestand("ohne_kennung"));
+  const ohneKennung = aboVon("ohne_kennung", { id: undefined });
+
+  assert.deepEqual(await stelleZu(stripeEreignis("customer.subscription.updated", ohneKennung)), ANGENOMMEN);
+  assert.deepEqual(await standVon(kunde), FREIGESCHALTET);
+});
+
 test("Stripe stellt dieselbe Meldung zweimal zu: beide sind angenommen, und der Kunde sieht danach dasselbe wie nach der ersten", async () => {
   const kunde = await gesperrterKunde("doppelt", starterBestand("doppelt"));
   const meldung = stripeEreignis("customer.subscription.created", aboVon("doppelt"));
@@ -122,6 +130,13 @@ test("Die Zahlung ist bei Stripe offen: der gesperrte Kunde sieht das, bleibt ge
 
   assert.deepEqual(await meldeAboAenderung("offen"), ANGENOMMEN);
   assert.deepEqual(await standVon(kunde), { status: "suspended", planSlug: "starter", zustand: "zahlung_offen", hasCard: true });
+});
+
+test("Stripe meldet eine gescheiterte Zahlung, ohne das Abo zu nennen: der aktive Kunde sieht die offene Zahlung und bleibt aktiv und angemeldet", async () => {
+  const kunde = await angemeldeterKunde("zahlung_gescheitert", mitAbo("zahlung_gescheitert", { status: "past_due" }), kopieVon("zahlung_gescheitert"));
+
+  assert.deepEqual(await stelleZu(stripeEreignis("invoice.payment_failed", { customer: "cus_zahlung_gescheitert" })), ANGENOMMEN);
+  assert.deepEqual(await standVon(kunde), { status: "active", planSlug: "starter", zustand: "zahlung_offen", hasCard: true });
 });
 
 test("Das Abo ist bei Stripe zum 01.01.2030 gekündigt: der Kunde sieht das Ende; nimmt er zurück, sieht er es nicht mehr", async () => {

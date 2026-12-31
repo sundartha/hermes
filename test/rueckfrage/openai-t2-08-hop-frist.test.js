@@ -5,10 +5,15 @@ import { MCP_HOP_TIMEOUT_MS, PLACE_CALL_HOP_TIMEOUT_MS } from "../../src/mcp/mcp
 import { MCP_TEXTS, MCP_ERROR_CODE } from "../../src/i18n/eingang.ts";
 import { CONSULT_POLL_ABORT_MS } from "../../src/consult/delivery.ts";
 import { CONSULT_EVENT } from "../../src/consult/delivery.ts";
-import { config } from "../../src/config.ts";
 import { captureToolHandlers } from "../gemeinsam/werkzeug-registrierung.js";
 import { STATUSFELDER } from "../helpers/statusfelder.js";
 import { mitTexterzeugung } from "../helpers/texterzeugung.js";
+import { uhrAnhalten, uhrVorstellen } from "../helpers/test-uhr.js";
+import { seedLaufenderAnruf, seedState } from "../helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
+import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { warteAuf } from "../gemeinsam/instanz-ausgabe.js";
+import { starteNachbau } from "../gemeinsam/nachbau.js";
 
 const HTTP_OK = 200;
 const pendingAborts = new Set();
@@ -99,19 +104,40 @@ test("Gegenprobe: place_call protokolliert weiter PLACE_CALL_HOP_TIMEOUT_MS (eig
   });
 });
 
-const ERGEBNISABRUFE_BEIM_BEENDEN = 3;
-const ABBRUCH_FRIST_MS = 10_000;
+const ABBRUCH_ANRUF = "call_abbruch_anbieter_schweigt";
+const ABBRUCH_GESPRAECH = "conv_abbruch_anbieter_schweigt";
+const JE_ANFRAGE_MS = MCP_HOP_TIMEOUT_MS / 2 - 1;
+const GRENZE = { timeout: 120_000 };
 
-test("MCP_HOP_TIMEOUT_MS liegt STRUKTURELL ueber dem laengsten begrenzten Serverweg (cancel_call auf gebundenem EL-Inbound)", () => {
-  assert.ok(config.voice.elevenLabsOutbound.resultPollMs > 0, "resultPollMs muss positiv sein");
+test("Schweigt ElevenLabs beim Abbruch eines Anrufs, bekommt der Kunde seine Antwort, bevor MCP_HOP_TIMEOUT_MS vergangen ist", GRENZE, async (t) => {
+  const nachbau = await starteNachbau(t);
+  const srv = await starteHermesAufTestdatenbank({
+    env: nachbau.umgebungFuerHermes,
+    seed: seedState({ calls: [seedLaufenderAnruf({ id: ABBRUCH_ANRUF, provider: "elevenlabs", elevenlabsConversationId: ABBRUCH_GESPRAECH })] }),
+  });
+  try {
+    await srv.hintergrund.anhalten();
+    await uhrAnhalten(srv);
+    const wege = ["GET", "DELETE"].map((methode) => ({ methode, pfad: `/v1/convai/conversations/${ABBRUCH_GESPRAECH}` }));
+    for (const weg of wege) await nachbau.bestelle({ ...weg, ausbleibt: true, anzahl: "alle" });
 
-  const laengsterServerweg =
-    ERGEBNISABRUFE_BEIM_BEENDEN * ABBRUCH_FRIST_MS +
-    (ERGEBNISABRUFE_BEIM_BEENDEN - 1) * config.voice.elevenLabsOutbound.resultPollMs;
-  assert.ok(
-    MCP_HOP_TIMEOUT_MS > laengsterServerweg,
-    `MCP_HOP_TIMEOUT_MS (${MCP_HOP_TIMEOUT_MS}) muss > laengster Serverweg (${laengsterServerweg}) sein`,
-  );
+    const abbruch = abrufMitFrist(`${srv.localUrl}/api/calls/${ABBRUCH_ANRUF}/cancel`, { method: "POST" });
+    for (const weg of wege) {
+      await warteAuf(
+        () => `${weg.methode} bei ElevenLabs, nachdem alle Anfragen davor je hoechstens ${JE_ANFRAGE_MS} ms gewartet haben`,
+        (signal) => nachbau.warteAufAnfragen({ signal }, weg),
+        t.signal,
+      );
+      await uhrVorstellen(srv, JE_ANFRAGE_MS);
+    }
+
+    const antwort = await abbruch;
+    assert.equal(antwort.status, HTTP_OK);
+    const { status, line_hangup_confirmed: bestaetigt, hangup_attempted: versucht } = await antwort.json();
+    assert.deepEqual({ status, bestaetigt, versucht }, { status: "cancelled", bestaetigt: false, versucht: true });
+  } finally {
+    await srv.stop();
+  }
 });
 
 const HTTP_NOT_FOUND = 404;

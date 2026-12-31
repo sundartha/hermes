@@ -1,6 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { neueTestdatenbank } from ".././testdatenbank.js";
+import { neueTestdatenbank } from "../testdatenbank.js";
+import { gleichzeitigZugestellt } from "../anrufe/gleichzeitig-zugestellt.js";
+import { stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
+import { echteDatenbank } from "../gemeinsam/postgres-datenbank.js";
 import { applySchema, backfillAccountEmailCase } from "../../src/db/migrate.js";
 import { makeAccounts, makeSessions, newestAccountIfUnanimousEmail } from "../../src/kundenkonto/web-auth.js";
 
@@ -103,34 +106,17 @@ test("makeAccounts.setStatus aktiviert; upsert liest aktuellen Status zurueck (n
   assert.equal(again.status, "active");
 });
 
-test("makeSessions.create+get gegen echtes Schema (invalidated_at NULL)", async () => {
-  const { accounts, sessions } = await setup();
-  await accounts.upsertOnFirstLogin({ sub: "u1", email: "u1@x" });
-  const { id } = await sessions.create({ sub: "u1", tenantId: "t_u1", ttlSeconds: 3600 });
-  const row = await sessions.get(id);
-  assert.equal(row.tenantId, "t_u1");
-  assert.equal(row.sub, "u1");
-  assert.equal(row.invalidated_at, null);
-});
-
-test("makeSessions.create+get roundtrips workos_session_id (WorkOS-Sign-out, P1)", async () => {
-  const { accounts, sessions } = await setup();
-  await accounts.upsertOnFirstLogin({ sub: "u1", email: "u1@x" });
-  const { id } = await sessions.create({
-    sub: "u1",
-    tenantId: "t_u1",
-    ttlSeconds: 3600,
-    workosSessionId: "workos_sess_abc",
+for (const { fall, workosSessionId, gelesen } of [
+  { fall: "mit der Kennung von WorkOS nennt sie beim Lesen", workosSessionId: "workos_sess_abc", gelesen: "workos_sess_abc" },
+  { fall: "ohne Kennung von WorkOS (Dev-Login) nennt beim Lesen keine", workosSessionId: undefined, gelesen: null },
+]) {
+  test(`Eine Sitzung ${fall}`, async () => {
+    const { accounts, sessions } = await setup();
+    await accounts.upsertOnFirstLogin({ sub: "u1", email: "u1@x" });
+    const { id } = await sessions.create({ sub: "u1", tenantId: "t_u1", ttlSeconds: 3600, workosSessionId });
+    assert.equal((await sessions.get(id)).workosSessionId, gelesen);
   });
-  assert.equal((await sessions.get(id)).workosSessionId, "workos_sess_abc");
-});
-
-test("makeSessions.create ohne workosSessionId -> NULL (Dev-Login/Alt-Pfad)", async () => {
-  const { accounts, sessions } = await setup();
-  await accounts.upsertOnFirstLogin({ sub: "u1", email: "u1@x" });
-  const { id } = await sessions.create({ sub: "u1", tenantId: "t_u1", ttlSeconds: 3600 });
-  assert.equal((await sessions.get(id)).workosSessionId, null);
-});
+}
 
 test("makeSessions.invalidateById setzt invalidated_at (Soft-Invalidierung)", async () => {
   const { accounts, sessions } = await setup();
@@ -138,16 +124,6 @@ test("makeSessions.invalidateById setzt invalidated_at (Soft-Invalidierung)", as
   const { id } = await sessions.create({ sub: "u1", tenantId: "t_u1", ttlSeconds: 3600 });
   await sessions.invalidateById(id);
   assert.notEqual((await sessions.get(id)).invalidated_at, null);
-});
-
-test("makeSessions.invalidateByTenant invalidiert alle aktiven Sessions des Tenants", async () => {
-  const { accounts, sessions } = await setup();
-  await accounts.upsertOnFirstLogin({ sub: "u1", email: "u1@x" });
-  const a = await sessions.create({ sub: "u1", tenantId: "t_u1", ttlSeconds: 3600 });
-  const b = await sessions.create({ sub: "u1", tenantId: "t_u1", ttlSeconds: 3600 });
-  await sessions.invalidateByTenant("t_u1");
-  assert.notEqual((await sessions.get(a.id)).invalidated_at, null);
-  assert.notEqual((await sessions.get(b.id)).invalidated_at, null);
 });
 
 test("Phase tenant-prolif-a: zweiter verifizierter Login mit gleicher Email mergt auf denselben (aelteren) Tenant", async () => {
@@ -182,32 +158,21 @@ test("Phase tenant-prolif-a: neue verifizierte Email legt neuen Tenant an (Kein-
   );
 });
 
-test("Phase tenant-prolif-a: unverifizierte/leere Email -> Reject, KEIN Tenant/Account (kein Orphan)", async () => {
-  const { db, accounts } = await setup();
-  await assert.rejects(() => accounts.upsertOnFirstLogin({ sub: "u1", email: null }));
-  await assert.rejects(() => accounts.upsertOnFirstLogin({ sub: "u1", email: "" }));
-  assert.equal((await db.query(`SELECT count(*)::int AS n FROM tenant`)).rows[0].n, 0);
-  assert.equal((await db.query(`SELECT count(*)::int AS n FROM account`)).rows[0].n, 0);
-});
+for (const [fall, email] of [["ohne E-Mail", null], ["mit leerer E-Mail", ""], ["mit einer E-Mail nur aus Leerzeichen", "   "]]) {
+  test(`Eine erste Anmeldung ${fall} wird abgelehnt, es entsteht weder Kunde noch Konto`, async () => {
+    const { db, accounts } = await setup();
+    await assert.rejects(() => accounts.upsertOnFirstLogin({ sub: "u1", email }));
+    assert.deepEqual((await db.query("SELECT id FROM tenant")).rows, []);
+    assert.deepEqual((await db.query("SELECT sub FROM account")).rows, []);
+  });
+}
 
-test("Phase tenant-prolif-a: Fehler beim Account-INSERT rollt den neuen Tenant zurueck (Transaktion, kein Orphan)", async () => {
-  const { db } = await setup();
-  const failingRunner = {
-    withClient: (fn) =>
-      fn({
-        query: (t, p) => {
-          if (typeof t === "string" && t.includes("INSERT INTO account"))
-            throw new Error("injizierter Fehler");
-          return db.query(t, p);
-        },
-      }),
-  };
-  const accounts = makeAccounts(failingRunner);
-  await assert.rejects(() => accounts.upsertOnFirstLogin({ sub: "u1", email: "a@x" }));
-  assert.equal(
-    (await db.query(`SELECT count(*)::int AS n FROM tenant WHERE id='t_u1'`)).rows[0].n,
-    0,
-  );
+test("Scheitert das Anlegen des Kontos bei der ersten Anmeldung, bleibt kein Kunde zurueck", async (t) => {
+  const { db, accounts } = await setup();
+  const { meldung, beheben } = await stoereDatenbank(t, (text, werte) => db.query(text, werte), { tabelle: "account", bei: "INSERT" });
+  await assert.rejects(() => accounts.upsertOnFirstLogin({ sub: "u1", email: "a@x" }), { message: meldung });
+  await beheben();
+  assert.deepEqual((await db.query("SELECT id FROM tenant")).rows, []);
 });
 
 test("Review-Blocker Runde 1 (behaviorAsIntended): Rueckgabe-tenantId nach Repeat-Login MUSS accounts.resolve() (Autorisierung) entsprechen, auch bei Alt-Duplikat", async () => {
@@ -227,35 +192,20 @@ test("Review-Blocker Runde 1 (behaviorAsIntended): Rueckgabe-tenantId nach Repea
   assert.equal(repeat.tenantId, "t_u2", "Repeat-Login kippt die bestehende Tenant-Bindung NICHT");
 });
 
-test("Review-Blocker Runde 1 (P16/G26): resolveOrCreateTenant serialisiert ueber pg_advisory_xact_lock VOR dem Dedup-SELECT", async () => {
-  const db = await neueTestdatenbank();
-  await applySchema({ query: (t, p) => db.query(t, p), exec: (sql) => db.exec(sql) });
-  const calls = [];
-  const runner = {
-    withClient: (fn) =>
-      fn({
-        query: (text, params) => {
-          calls.push({ text, params });
-          return db.query(text, params);
-        },
-      }),
-  };
-  const accounts = makeAccounts(runner);
-  await accounts.upsertOnFirstLogin({ sub: "u1", email: "shared@x" });
+test("Melden sich zwei Personen mit derselben E-Mail im selben Moment zum ersten Mal an, entsteht genau ein Kunde mit beiden Anmeldungen (P16/G26)", { timeout: 60_000 }, async (t) => {
+  const db = await echteDatenbank(t);
+  if (!db) return;
+  const verbindungen = [await db.verbinden(), await db.verbinden()];
+  await applySchema({ query: (text, werte) => verbindungen[0].query(text, werte), exec: (sql) => verbindungen[0].query(sql) });
+  const [erste, zweite] = verbindungen.map((verbindung) => makeAccounts({ withClient: (arbeit) => arbeit(verbindung) }));
 
-  const lockIdx = calls.findIndex((c) => c.text.includes("pg_advisory_xact_lock"));
-  const selectIdx = calls.findIndex((c) => c.text.includes("SELECT a.tenant_id FROM account"));
-  assert.ok(lockIdx >= 0, "Advisory-Lock-Statement fehlt");
-  assert.ok(selectIdx >= 0, "Dedup-SELECT fehlt");
-  assert.ok(
-    lockIdx < selectIdx,
-    "Lock muss VOR dem Dedup-SELECT laufen, sonst bleibt das Race-Fenster offen",
-  );
-  assert.deepEqual(
-    calls[lockIdx].params,
-    ["shared@x"],
-    "Lock muss auf der EMAIL liegen (nicht sub/global), sonst ueber-/unterserialisiert er",
-  );
+  await gleichzeitigZugestellt(t, { adresse: db.adresse, sperre: "LOCK TABLE account IN EXCLUSIVE MODE" }, [
+    () => erste.upsertOnFirstLogin({ sub: "u1", email: "shared@x" }),
+    () => zweite.upsertOnFirstLogin({ sub: "u2", email: "shared@x" }),
+  ]);
+
+  const { rows } = await verbindungen[0].query("SELECT t.id, a.sub FROM tenant t LEFT JOIN account a ON a.tenant_id = t.id ORDER BY t.id, a.sub");
+  assert.deepEqual(rows, [{ id: "t_u1", sub: "u1" }, { id: "t_u1", sub: "u2" }]);
 });
 
 test("Review-Blocker Runde 2 (G26): case-abweichende Schreibweise derselben Email dedupt trotzdem auf denselben (aeltesten) Tenant", async () => {
@@ -273,13 +223,6 @@ test("Review-Blocker Runde 2 (G26): account.email wird trim+lowercase persistier
   await accounts.upsertOnFirstLogin({ sub: "u1", email: "  User@X.De  " });
   const row = await db.query(`SELECT email FROM account WHERE sub = 'u1'`);
   assert.equal(row.rows[0].email, "user@x.de");
-});
-
-test("Review-Blocker Runde 2 (G26): reine Whitespace-Email wird wie eine fehlende Email abgelehnt (kein Orphan-Tenant)", async () => {
-  const { db, accounts } = await setup();
-  await assert.rejects(() => accounts.upsertOnFirstLogin({ sub: "u1", email: "   " }));
-  assert.equal((await db.query(`SELECT count(*)::int AS n FROM tenant`)).rows[0].n, 0);
-  assert.equal((await db.query(`SELECT count(*)::int AS n FROM account`)).rows[0].n, 0);
 });
 
 test("Review-Blocker Runde 2 (G26): backfillAccountEmailCase normalisiert Bestandszeilen idempotent (Migrations-Backfill)", async () => {

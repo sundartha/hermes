@@ -110,23 +110,20 @@ test("Admin approve nach Stripe-Suspendierung -> Grace-Anker geloescht (G3-Fix)"
   }
 });
 
-test("Admin suspend -> suspended + alle Tenant-Sessions invalidiert + Audit", async () => {
+test("Admin suspend -> suspended, beide Sitzungen des Kunden sind sofort ungueltig, und das Pruefprotokoll nennt es", async () => {
   const s = await setup();
   try {
     await s.accounts.upsertOnFirstLogin({ sub: "target1", email: "t@x" });
     await s.accounts.setStatus("t_target1", "active");
-    const targetSession = (
-      await s.sessions.create({ sub: "target1", tenantId: "t_target1", ttlSeconds: 3600 })
-    ).id;
+    const neueSitzung = async () => (await s.sessions.create({ sub: "target1", tenantId: "t_target1", ttlSeconds: 3600 })).id;
+    const sitzungen = [await neueSitzung(), await neueSitzung()];
 
     const res = await post(`${s.base}/api/admin/tenants/t_target1/suspend`, s.adminSession);
     assert.equal(res.status, 200);
     assert.equal((await s.accounts.resolve("target1")).status, "suspended");
-    assert.notEqual(
-      (await s.sessions.get(targetSession)).invalidated_at,
-      null,
-      "Session sofort invalidiert",
-    );
+    const nochGueltig = [];
+    for (const sitzung of sitzungen) if ((await s.sessions.get(sitzung)).invalidated_at === null) nochGueltig.push(sitzung);
+    assert.deepEqual(nochGueltig, [], "keine Sitzung des gesperrten Kunden gilt weiter");
     const rows = (await s.db.query(`SELECT action FROM audit_log WHERE tenant_id='t_target1'`))
       .rows;
     assert.ok(rows.some((r) => r.action === "tenant_suspend"));

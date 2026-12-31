@@ -8,6 +8,7 @@ import {
   antworteMit,
   starteEmpfaenger,
   starteErsatz,
+  stelleEin,
   telnyxSignaturGueltig,
   waehleAngerufenen,
   waehleElBein,
@@ -19,9 +20,6 @@ const HTTP_OK = 200;
 const HTTP_NICHT_VERARBEITBAR = 422;
 const HTTP_FEHLER = 500;
 const LAUFENDES_GESPRAECH_MS = 600_000;
-const HALBE_FEHLERQUOTE = 50;
-const ANRUFE_HOECHSTENS = 40;
-const VERSUCHE_HOECHSTENS = 60;
 const AGENT_ID = "agent_ersatz_auflegen";
 const VON = "+4930555000303";
 const ZIEL = "+4915112340779";
@@ -38,13 +36,13 @@ const LEITUNGEN = Object.freeze([
   { name: "zu ElevenLabs", kennung: elevenLabs, andere: angerufener, betrag: "0.0012", abfrage: { callId: "a", bein: "el" } },
 ]);
 
-async function starteWelt(t, einstellungen = {}) {
+async function starteWelt(t) {
   const hermes = await starteEmpfaenger(t, (meldung, antwort) => antworteMit(antwort, HTTP_OK));
   const starte = () =>
     starteErsatz(
       t,
       { HERMES_ADRESSE: hermes.url, ELEVENLABS_AGENT_ID: AGENT_ID },
-      { gespraechMs: LAUFENDES_GESPRAECH_MS, ...einstellungen },
+      { gespraechMs: LAUFENDES_GESPRAECH_MS },
     );
   return { t, hermes, starte, ersatz: await starte() };
 }
@@ -145,13 +143,16 @@ for (const { name, kennung, andere } of LEITUNGEN) {
     `ERSATZ-AUFLEGEN-4: scheitert das Auflegen der Leitung ${name} an einem erfundenen Fehler, läuft sie weiter, und der nächste gelungene Versuch beendet sie`,
     { timeout: ZEITGRENZE_MS },
     async (t) => {
-      const welt = await starteWelt(t, { fehlerquote: HALBE_FEHLERQUOTE });
-      const gescheitert = await kennungMitGescheitertemAuflegen(welt, kennung);
-      assert.equal(auflegungen(welt, gescheitert), 0, "ein gescheitertes Auflegen beendet nichts");
-      const gelungen = await wiederholeBeiFehler(() => legeAuf(welt, gescheitert));
-      erwarteErfolg(gelungen, `erneutes Auflegen der Leitung ${name} nach erfundenem Fehler`);
-      await warteAuf(welt, "call.hangup", gescheitert);
-      assert.equal(auflegungen(welt, gescheitert), 1, "genau ein call.hangup nach dem Erfolg");
+      const welt = await starteWelt(t);
+      await starteGespraech(welt, "a");
+      await stelleEin(welt.ersatz.url, { fehlerquote: 100 });
+      const gescheitert = await legeAuf(welt, kennung("a"));
+      assert.equal(gescheitert.status, HTTP_FEHLER, `mit Fehlerquote 100 scheitert das Auflegen der Leitung ${name}, bekam ${gescheitert.text}`);
+      await stelleEin(welt.ersatz.url, { fehlerquote: 0 });
+      erwarteErfolg(await legeAuf(welt, kennung("a")), `erneutes Auflegen der weiter laufenden Leitung ${name}`);
+      await warteAuf(welt, "call.hangup", kennung("a"));
+      await warteBisFruehereMeldungenDaSind(welt);
+      assert.equal(auflegungen(welt, kennung("a")), 1, "nur das gelungene Auflegen meldet ein call.hangup");
     },
   );
 }
@@ -183,36 +184,6 @@ for (const { name, kennung, andere, betrag, abfrage } of LEITUNGEN) {
       assert.deepEqual(meldungenVon(welt, "call.cost", andere("a")), [], "die andere Leitung läuft weiter und kostet noch nichts");
     },
   );
-}
-
-async function wiederholeBeiFehler(anfrage) {
-  for (let versuch = 0; versuch < VERSUCHE_HOECHSTENS; versuch += 1) {
-    const antwort = await anfrage();
-    if (antwort.status !== HTTP_FEHLER) return antwort;
-  }
-  return assert.fail(`${VERSUCHE_HOECHSTENS} Versuche nacheinander antworteten 500`);
-}
-
-const waehleTrotzFehlern = ({ ersatz }, koerper) =>
-  wiederholeBeiFehler(async () =>
-    antwortVon(
-      await ersatz.hole("/v2/calls", {
-        method: "POST",
-        headers: { "content-type": "application/json", ...ZUGANGS_KOPF },
-        body: JSON.stringify({ from: VON, ...koerper }),
-      }),
-    ),
-  );
-
-async function kennungMitGescheitertemAuflegen(welt, kennung) {
-  for (let nummer = 0; nummer < ANRUFE_HOECHSTENS; nummer += 1) {
-    const callId = `f${nummer}`;
-    await waehleTrotzFehlern(welt, { command_id: `vorspann-${callId}`, to: ZIEL });
-    await waehleTrotzFehlern(welt, { command_id: `vorspann-${callId}-el`, to: `sip:${AGENT_ID}` });
-    await warteAuf(welt, "call.answered", elevenLabs(callId));
-    if ((await legeAuf(welt, kennung(callId))).status === HTTP_FEHLER) return kennung(callId);
-  }
-  return assert.fail(`bei ${ANRUFE_HOECHSTENS} Anrufen scheiterte kein erstes Auflegen mit 500`);
 }
 
 test(

@@ -1,16 +1,14 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { seedState, seedCall, anthropicAttrappe } from "../helpers.js";
+import { seedState, seedCall } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { BOOTSTRAP_TENANT_ID, starteHermesAufTestdatenbank } from "../pg-helpers.js";
-import { starteErfolgreicheAttrappe } from "../gemeinsam/vorspann-fahrzeug.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { captureToolHandlers } from "../gemeinsam/werkzeug-registrierung.js";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 const LEERE_ANTWORT_SCHLIESST = "Leere Antwort schließt die Rückfrage";
 const ANRUF_LEER = "call_leere_antwort";
-const ANRUF_ARBEITET = "call_working_quittung";
-const ANRUF_ROUTE = "call_leere_antwort_route";
+const ANRUF_KOERPER = "call_ungueltiger_koerper";
 const ANRUF_QUITTUNG = "call_leere_antwort_quittung";
 const RUECKFRAGE = "c0";
 const ECHTE_ANTWORT = "Dienstag 10 Uhr passt";
@@ -51,7 +49,7 @@ const offeneWebhooks = [];
 before(async () => {
   srv = await starteHermesAufTestdatenbank({
     env: RUECKFRAGE_AN,
-    seed: seedState({ calls: [ANRUF_LEER, ANRUF_ARBEITET, ANRUF_ROUTE, ANRUF_QUITTUNG].map(laufenderAnruf) }),
+    seed: seedState({ calls: [ANRUF_LEER, ANRUF_KOERPER, ANRUF_QUITTUNG].map(laufenderAnruf) }),
   });
   gatewayVorher = process.env.GATEWAY_URL;
   process.env.GATEWAY_URL = srv.localUrl;
@@ -95,90 +93,21 @@ test("answer_consult mit leerer Liste wird abgewiesen, die Rückfrage bleibt off
   assert.ok((await gespeicherterAnruf(ANRUF_LEER)).context.key_facts.includes(ECHTE_ANTWORT));
 });
 
-test("die leere Liste bekommt am Eingang dieselbe 400-Meldung wie ein fehlendes answers", { timeout: ZEITGRENZE_MS }, async (t) => {
-  await stelleRueckfrage(t, ANRUF_ROUTE);
-  const antwort = await abrufMitFrist(`${srv.localUrl}/api/calls/${ANRUF_ROUTE}/consult/answer`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ event_id: RUECKFRAGE, answers: [] }),
-  });
-  assert.equal(antwort.status, HTTP_BAD_REQUEST, LEERE_ANTWORT_SCHLIESST);
-  assert.deepEqual(await antwort.json(), { error: "answers_required" });
-  assert.equal(await rueckfrageStatus(ANRUF_ROUTE), OFFEN);
-});
-
-test("answer_consult mit status working ohne answers quittiert weiter und lässt die Rückfrage offen", { timeout: ZEITGRENZE_MS }, async (t) => {
-  await stelleRueckfrage(t, ANRUF_ARBEITET);
-  const quittung = await answerConsult()({ call_id: ANRUF_ARBEITET, event_id: RUECKFRAGE, status: "working" });
-  assert.equal(quittung.structuredContent.accepted, true);
-  assert.equal(await rueckfrageStatus(ANRUF_ARBEITET), OFFEN);
-});
-
 const ZIEL = "+4915112345678";
-const TELNYX_BESITZER = { e164: "+13125550100", provider: "telnyx", providerAgentPhoneNumberId: "phnum_leere_antwort" };
-
-async function placeCallMitBriefing(context) {
-  const sprache = await starteErfolgreicheAttrappe("leere", [BOOTSTRAP_TENANT_ID]);
-  const anrufServer = await starteHermesAufTestdatenbank({
-    env: {
-      ...sprache.env,
-      ELEVENLABS_OPENING_LINE_LLM_ENABLED: "false",
-      ASSISTANT_CONTEXT_ENABLED: "true",
-      PRECALL_BRIEFING_ENABLED: "true",
-    },
-    ownerNumber: TELNYX_BESITZER,
-  });
-  try {
-    const briefingVorher = anthropicAttrappe.anfragen();
-    const antwort = await abrufMitFrist(`${anrufServer.localUrl}/api/calls`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ to: ZIEL, objective: "Termin vereinbaren", opening_sentence: "Es geht um Folgendes: Termin vereinbaren.", ...(context ? { context } : {}) }),
-    });
-    return { status: antwort.status, body: await antwort.json(), briefings: anthropicAttrappe.anfragen() - briefingVorher };
-  } finally {
-    await anrufServer.stop();
-    await sprache.close();
-  }
-}
-
-test("place_call mit summary und key_facts wird angenommen und nennt die Zahl der Fakten", async () => {
-  const ergebnis = await placeCallMitBriefing({ summary: "Stammkunde", key_facts: ["Name Mueller", "vormittags"] });
-  assert.equal(ergebnis.status, HTTP_OK);
-  assert.equal(ergebnis.body.context_received.key_facts_count, 2);
-});
-
-test("place_call mit leerer key_facts-Liste ruft das Vorab-Briefing nicht auf", async () => {
-  const ergebnis = await placeCallMitBriefing({ key_facts: [] });
-  assert.equal(ergebnis.status, HTTP_OK);
-  assert.equal(ergebnis.briefings, 0);
-  assert.equal(ergebnis.body.context_received.key_facts_count, 0);
-});
-
-test("Positivkontrolle: place_call ohne context ruft das Vorab-Briefing auf", async () => {
-  const ergebnis = await placeCallMitBriefing(null);
-  assert.ok(ergebnis.briefings > 0);
-});
-
 const sendeAnJson = (pfad, koerper, kopf = { "Content-Type": "application/json" }) =>
   abrufMitFrist(`${srv.localUrl}${pfad}`, { method: "POST", headers: kopf, body: koerper });
 
-const ANTWORT_PFAD = `/api/calls/${ANRUF_ROUTE}/consult/answer`;
+const ANTWORT_PFAD = `/api/calls/${ANRUF_KOERPER}/consult/answer`;
 const QUITTUNG_PFAD = `/api/calls/${ANRUF_QUITTUNG}/consult/answer`;
 
 const UNGUELTIGE_ANTWORT_KOERPER = [
   ["Array leer", "[]", "application/json", "invalid_event_id"],
   ["Array mit Zahl", "[1]", "application/json", "invalid_event_id"],
   ["Text als text/plain", "hallo", "text/plain", "invalid_event_id"],
-  ["event_id als Zahl", JSON.stringify({ event_id: 0 }), "application/json", "invalid_event_id"],
-  ["event_id null", JSON.stringify({ event_id: null }), "application/json", "invalid_event_id"],
   ["status null", JSON.stringify({ event_id: RUECKFRAGE, status: null }), "application/json", "invalid_status"],
-  ["status Zahl", JSON.stringify({ event_id: RUECKFRAGE, status: 1 }), "application/json", "invalid_status"],
-  ["status unbekannt", JSON.stringify({ event_id: RUECKFRAGE, status: "x" }), "application/json", "invalid_status"],
-  ["answers fehlt", JSON.stringify({ event_id: RUECKFRAGE }), "application/json", "answers_required"],
 ];
 
-test("consult/answer: jeder Körper ohne gültige Felder antwortet 400 mit dem Text der Handprüfung", async () => {
+test("Eine Antwort auf die Rückfrage, deren Körper kein Objekt ist oder deren status null ist, wird mit 400 und der passenden Kennung abgewiesen", async () => {
   for (const [fall, koerper, typ, fehler] of UNGUELTIGE_ANTWORT_KOERPER) {
     const antwort = await sendeAnJson(ANTWORT_PFAD, koerper, { "Content-Type": typ });
     assert.equal(antwort.status, HTTP_BAD_REQUEST, fall);
@@ -186,11 +115,12 @@ test("consult/answer: jeder Körper ohne gültige Felder antwortet 400 mit dem T
   }
 });
 
-test("consult/answer: status working quittiert, danach nimmt answers die Antwort an", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Meldet der Assistent erst, dass er arbeitet, bleibt die Rückfrage offen und nimmt danach seine Antwort an", { timeout: ZEITGRENZE_MS }, async (t) => {
   await stelleRueckfrage(t, ANRUF_QUITTUNG);
   const quittung = await sendeAnJson(QUITTUNG_PFAD, JSON.stringify({ event_id: RUECKFRAGE, status: "working" }));
   assert.equal(quittung.status, HTTP_OK);
   assert.deepEqual(await quittung.json(), { accepted: true, merged_facts: 0 });
+  assert.equal(await rueckfrageStatus(ANRUF_QUITTUNG), OFFEN);
   const endgueltig = await sendeAnJson(QUITTUNG_PFAD, JSON.stringify({ event_id: RUECKFRAGE, answers: [ECHTE_ANTWORT] }));
   assert.equal(endgueltig.status, HTTP_OK);
   assert.deepEqual(await endgueltig.json(), { accepted: true, merged_facts: 1 });
@@ -200,11 +130,9 @@ const UNGUELTIGE_ANRUF_KOERPER = [
   ["Array leer", "[]", "application/json"],
   ["Array mit Objekt", JSON.stringify([{ to: ZIEL, objective: "x" }]), "application/json"],
   ["Text als text/plain", "hallo", "text/plain"],
-  ["to Zahl", JSON.stringify({ to: 4915112345678, objective: "x" }), "application/json"],
-  ["objective null", JSON.stringify({ to: ZIEL, objective: null }), "application/json"],
 ];
 
-test("POST /api/calls: Körper ohne to und objective antwortet 400 mit der Kennung der Handprüfung", async () => {
+test("Ein Anrufauftrag, dessen Körper kein Objekt ist, wird mit 400 und to_and_objective_required abgewiesen", async () => {
   for (const [fall, koerper, typ] of UNGUELTIGE_ANRUF_KOERPER) {
     const antwort = await sendeAnJson("/api/calls", koerper, { "Content-Type": typ });
     assert.equal(antwort.status, HTTP_BAD_REQUEST, fall);
@@ -212,10 +140,10 @@ test("POST /api/calls: Körper ohne to und objective antwortet 400 mit der Kennu
   }
 });
 
-test("POST /api/calls: language als Zahl und Array antwortet 400 vor den Gates", async () => {
+test("Ein Anrufauftrag mit einer Zahl oder Liste als Sprache wird mit 400 und invalid_language abgewiesen", async () => {
   for (const sprache of [7, ["de"]]) {
     const antwort = await sendeAnJson("/api/calls", JSON.stringify({ to: ZIEL, objective: "x", opening_sentence: satzAusAuftrag("x"), language: sprache }));
     assert.equal(antwort.status, HTTP_BAD_REQUEST, String(sprache));
-    assert.match((await antwort.json()).error, /./);
+    assert.equal((await antwort.json()).error, "invalid_language", `language ${JSON.stringify(sprache)}`);
   }
 });

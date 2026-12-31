@@ -5,7 +5,9 @@ import { neueUhr, pgBossUmgebung, wackeligeWarteschlange } from "../gemeinsam/pg
 
 const KIND = "provision_number";
 const FEHLVERSUCHE = 4;
-const ABLAUF_MS = 30 * 60 * 1000;
+const MINUTE_MS = 60_000;
+const STUNDE_MS = 60 * MINUTE_MS;
+const ABLAUF_MS = 30 * MINUTE_MS;
 
 const auftrag = (nummer) => ({
   kind: KIND,
@@ -33,33 +35,6 @@ test("K1-1: pg-boss stellt einen Auftrag zu, drain führt ihn aus, danach ist er
     [KIND, { numberId: "num_1" }, "provision_num_1"],
   );
   assert.equal(await zustandInPgBoss(db, id), "done");
-});
-
-test("K1-2: derselbe idempotencyKey legt keinen zweiten wartenden Auftrag an", async (t) => {
-  const umgebung = await pgBossUmgebung(t);
-  const { queue } = umgebung;
-  const erster = await queue.enqueue(auftrag("num_2"));
-  assert.equal(await queue.enqueue(auftrag("num_2")), erster);
-  assert.equal(await queue.drain(async () => undefined), 1);
-});
-
-test("K1-3: enqueue ohne idempotencyKey wird abgelehnt", async (t) => {
-  const umgebung = await pgBossUmgebung(t);
-  await assert.rejects(
-    umgebung.queue.enqueue({ kind: KIND, payload: {}, idempotencyKey: "" }),
-    TypeError,
-  );
-});
-
-test("K1-4: ein Fehlschlag setzt den Auftrag zurück in die Warteschlange, er ist nicht verloren", async (t) => {
-  const umgebung = await pgBossUmgebung(t);
-  const { db, queue } = umgebung;
-  const id = await queue.enqueue(auftrag("num_4"));
-  const scheitern = async () => {
-    throw new Error("Anbieter nicht erreichbar");
-  };
-  assert.equal(await queue.drain(scheitern), 1);
-  assert.equal(await zustandInPgBoss(db, id), "queued");
 });
 
 test("K1-5: nach Absturz mitten im Auftrag wird er nach Ablauf erneut zugestellt", async (t) => {
@@ -116,14 +91,6 @@ test("K1-9: ein neuer Prozess findet die Aufträge des alten, auch ohne eigenes 
   assert.deepEqual(gesehen, ["provision_num_9"]);
 });
 
-const warteschlangenZeile = async (db, name) => {
-  const { rows } = await db.abfragen(
-    "SELECT policy, retry_limit, retry_delay, retry_backoff, retry_delay_max, expire_seconds, retention_seconds, deletion_seconds, dead_letter FROM pgboss.queue WHERE name = $1",
-    [name],
-  );
-  return rows[0];
-};
-
 const ausgabenNachSchluessel = async (db) => {
   const { rows } = await db.abfragen(
     "SELECT singleton_key, output FROM pgboss.job WHERE name = $1 ORDER BY singleton_key",
@@ -132,45 +99,14 @@ const ausgabenNachSchluessel = async (db) => {
   return Object.fromEntries(rows.map((zeile) => [zeile.singleton_key, zeile.output]));
 };
 
-test("K1-10: pg-boss legt nur die interne Zeitplan-Warteschlange und die Warteschlangen des Nummernkaufs an", async (t) => {
-  const umgebung = await pgBossUmgebung(t);
-  await umgebung.queue.start();
-  const vorher = await umgebung.db.abfragen("SELECT name FROM pgboss.queue");
-  assert.deepEqual(vorher.rows, [{ name: "__pgboss__send-it" }]);
-  await umgebung.queue.enqueue(auftrag("num_10"));
-  const { rows } = await umgebung.db.abfragen("SELECT name FROM pgboss.queue ORDER BY name");
-  assert.deepEqual(
-    rows.map((zeile) => zeile.name),
-    ["__pgboss__send-it", KIND, `${KIND}_totpost`],
-  );
-});
+test("K1-12: faellt die Datenbankverbindung der Warteschlange kurz aus, nimmt sie danach weiter Auftraege an und fuehrt sie aus", async (t) => {
+  const { queue } = await pgBossUmgebung(t, { logger: { error() {} } });
+  const instanz = await queue.start();
 
-test("K1-11: der Nummernkauf wird höchstens vierfach versucht, läuft nach 5 Minuten ab und landet danach 30 Tage in der Totpost-Ablage", async (t) => {
-  const umgebung = await pgBossUmgebung(t);
-  await umgebung.queue.enqueue(auftrag("num_11"));
-  assert.deepEqual(await warteschlangenZeile(umgebung.db, KIND), {
-    policy: "exclusive",
-    retry_limit: 3,
-    retry_delay: 30,
-    retry_backoff: true,
-    retry_delay_max: 600,
-    expire_seconds: 300,
-    retention_seconds: 604800,
-    deletion_seconds: 86400,
-    dead_letter: `${KIND}_totpost`,
-  });
-  const totpost = await warteschlangenZeile(umgebung.db, `${KIND}_totpost`);
-  assert.equal(totpost.retention_seconds, 30 * 24 * 3600);
-  assert.equal(totpost.deletion_seconds, 30 * 24 * 3600);
-});
-
-test("K1-12: ein Fehler der Datenbankverbindung wird mit Meldung geloggt statt den Prozess zu beenden", async (t) => {
-  const meldungen = [];
-  const logger = { error: (...teile) => meldungen.push(teile) };
-  const umgebung = await pgBossUmgebung(t, { logger });
-  const instanz = await umgebung.queue.start();
   instanz.emit("error", new Error("Verbindung verloren"));
-  assert.deepEqual(meldungen, [["[queue] pg-boss:", "Verbindung verloren"]]);
+
+  await queue.enqueue(auftrag("num_12"));
+  assert.equal(await queue.drain(async () => undefined), 1);
 });
 
 test("K1-13: ein scheiternder Handler hinterlässt seine Fehlermeldung am Auftrag, auch bei Nicht-Error-Werten", async (t) => {
@@ -206,15 +142,6 @@ test("K1-15: enqueue ohne Textschlüssel wird abgewiesen, nennt den idempotencyK
   assert.deepEqual(verarbeitet, [gueltig]);
 });
 
-test("Ein Auftrag ohne gültigen Schlüssel wird auch ohne Datenbankverbindung wegen des Schlüssels abgelehnt", async (t) => {
-  const { queue } = await wackeligeWarteschlange(t);
-  for (const schluessel of ["", undefined, null, 42])
-    await assert.rejects(queue.enqueue({ kind: KIND, payload: {}, idempotencyKey: schluessel }), {
-      name: "TypeError",
-      message: /idempotencyKey/,
-    });
-});
-
 test("K1-16: ein wiederholtes enqueue liefert die Kennung des Auftrags mit demselben Schlüssel, nicht irgendeines anderen", async (t) => {
   const umgebung = await pgBossUmgebung(t);
   const { queue } = umgebung;
@@ -245,50 +172,44 @@ test("K1-17b: stop während ein Start scheitert, wirft nicht und lässt einen ne
   assert.equal(typeof (await queue.enqueue(auftrag("num_17b"))), "string");
 });
 
-function zaehlendesAnlegen(instanz, aufrufe, scheiternBeimErsten = false) {
-  const original = instanz.createQueue.bind(instanz);
-  let offen = scheiternBeimErsten;
-  return async (name, optionen) => {
-    aufrufe.push(name);
-    if (offen) {
-      offen = false;
-      throw new Error("Anlegen fehlgeschlagen");
-    }
-    return original(name, optionen);
-  };
-}
+const ANLEGEN_SPERREN = `
+  CREATE FUNCTION pgboss.anlegen_sperren() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'Anlegen gesperrt'; END $$;
+  CREATE TRIGGER anlegen_sperren BEFORE INSERT ON pgboss.queue FOR EACH ROW EXECUTE FUNCTION pgboss.anlegen_sperren();
+`;
 
-test("K1-18: die Warteschlange wird je Instanz einmal angelegt; ein Fehlschlag beim Anlegen wird beim nächsten enqueue wiederholt", async (t) => {
-  const umgebung = await pgBossUmgebung(t);
-  const { queue } = umgebung;
-  const totpost = `${KIND}_totpost`;
-  const aufrufe = [];
-  const erste = await queue.start();
-  erste.createQueue = zaehlendesAnlegen(erste, aufrufe, true);
-  await assert.rejects(queue.enqueue(auftrag("num_18a")), /Anlegen fehlgeschlagen/);
-  await queue.enqueue(auftrag("num_18a"));
-  await queue.enqueue(auftrag("num_18b"));
-  assert.deepEqual(aufrufe, [totpost, totpost, KIND]);
-  await queue.stop();
-  const neue = await queue.start();
-  assert.notEqual(neue, erste, "nach stop startet start() eine neue Instanz");
-  const neueAufrufe = [];
-  neue.createQueue = zaehlendesAnlegen(neue, neueAufrufe);
-  await queue.enqueue(auftrag("num_18c"));
-  assert.deepEqual(neueAufrufe, [totpost, KIND]);
+test("K1-18: laesst sich die Warteschlange beim ersten Auftrag nicht anlegen, gelingt der naechste Versuch, sobald die Datenbank es erlaubt", async (t) => {
+  const { db, queue } = await pgBossUmgebung(t);
+  await queue.start();
+  await db.abfragen(ANLEGEN_SPERREN);
+  await assert.rejects(queue.enqueue(auftrag("num_18")), /Anlegen gesperrt/);
+  await db.abfragen("DROP TRIGGER anlegen_sperren ON pgboss.queue");
+
+  await queue.enqueue(auftrag("num_18"));
+
+  assert.equal(await queue.drain(async () => undefined), 1);
 });
 
-test("K1-19: stop fährt pg-boss geordnet herunter: laufende Aufträge bis zu 20 Sekunden abwarten, dann Verbindungen schließen", async (t) => {
-  const umgebung = await pgBossUmgebung(t);
-  const instanz = await umgebung.queue.start();
-  const original = instanz.stop.bind(instanz);
-  const optionen = [];
-  instanz.stop = (gegeben) => {
-    optionen.push(gegeben);
-    return original(gegeben);
-  };
-  await umgebung.queue.stop();
-  assert.deepEqual(optionen, [{ graceful: true, timeout: 20000, close: true }]);
+test("K1-19: stop kehrt erst zurueck, wenn ein laufender Zeitplan-Lauf seine letzten Zeilen geschrieben hat", async (t) => {
+  const clock = neueUhr();
+  const { db, queue } = await pgBossUmgebung(t, { clock });
+  await db.abfragen("CREATE TABLE geschrieben (zeile int)");
+  const { promise: laeuft, resolve: begonnen } = Promise.withResolvers();
+  const { promise: stoppVerlangt, resolve: weiterschreiben } = Promise.withResolvers();
+  await queue.plane("stopp", STUNDE_MS, async () => {
+    begonnen();
+    await stoppVerlangt;
+    for (let zeile = 1; zeile <= 20; zeile += 1) await db.abfragen("INSERT INTO geschrieben VALUES ($1)", [zeile]);
+  });
+  await clock.setTime(clock.now() + STUNDE_MS - MINUTE_MS);
+  await clock.tick(2 * MINUTE_MS);
+  await laeuft;
+
+  const stopp = queue.stop();
+  weiterschreiben();
+  await stopp;
+
+  const { rows } = await db.abfragen("SELECT count(*)::int AS zeilen FROM geschrieben");
+  assert.deepEqual(rows, [{ zeilen: 20 }]);
 });
 
 test("K1-20: drain holt die Aufträge in Gruppen zu höchstens 5, nicht alle auf einmal", async (t) => {

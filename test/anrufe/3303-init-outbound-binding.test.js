@@ -7,9 +7,9 @@ import { EL_CALL_BINDING_SIP_HEADER } from "../../src/elevenlabs/inbound-sip-uri
 import { ELEVENLABS_INIT_PATH, INIT_TOKEN_HEADER } from "../../src/begriffe/anrufe.ts";
 import { INIT_ANTWORT } from "../../src/anrufe/routen/webhooks-elevenlabs-init.ts";
 import { LOCALES } from "../../src/i18n/locales.ts";
-import { EL_INBOUND_ACCESS_BOOT_ENV, OWNER_TEST_FIRST_NAME, OWNER_TEST_LAST_NAME, begruessungszeile, seedCall } from "../helpers.js";
+import { EL_INBOUND_ACCESS_BOOT_ENV, OWNER_TEST_FIRST_NAME, OWNER_TEST_LAST_NAME, begruessungszeile, seedCall, seedState } from "../helpers.js";
 import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
-import { INBOUND_FROM, INBOUND_TO, elInboundInitSpawnEnv, spawnSeedWartenderElCall } from "../_iel-inbound-harness.js";
+import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const HTTP_OK = 200;
@@ -51,11 +51,6 @@ const ausgehenderAnruf = (nummer, extra = {}) =>
     ...extra,
   });
 
-const seedMitInbound = (outboundCalls) => {
-  const inbound = spawnSeedWartenderElCall({ callId: "call_3303_inbound", bindungsToken: bindungsToken(0), answeredVorS: 2 });
-  return { ...inbound, calls: [...inbound.calls, ...outboundCalls] };
-};
-
 const postJson = ({ srv, path, headers, body }) =>
   abrufMitFrist(`${srv.localUrl}${path}`, {
     method: "POST",
@@ -89,10 +84,7 @@ const CALLS = {
   andereSprache: ausgehenderAnruf(2, { to: FR_ZIEL, language: "ar", ...BEGRUESSUNGSZEILE_EN }),
   eigenerAnruf: ausgehenderAnruf(3, { calleeIsOwner: true }),
   verletzend: ausgehenderAnruf(4, { to: FR_ZIEL, language: "ar", openingLine: PLATZHALTER_ZEILE, openingLineSha256: PLATZHALTER_HASH }),
-  ohneNummer: ausgehenderAnruf(5),
-  zielnummer: ausgehenderAnruf(6),
-  fremdeNummer: ausgehenderAnruf(7),
-  formatiert: ausgehenderAnruf(8),
+  angerufeneNummer: ausgehenderAnruf(5),
   konformerZwilling: ausgehenderAnruf(9, { to: FR_ZIEL, language: "ar", ...BEGRUESSUNGSZEILE_EN }),
   consult: ausgehenderAnruf(10),
   lageDritter: ausgehenderAnruf(11),
@@ -139,7 +131,7 @@ async function pruefeGespraechslage(ctx, srv) {
 test("3303-Init-Outbound-Binding am echten Server", async (ctx) => {
   const srv = await starteHermesAufTestdatenbank({
     env: { ...CONSULT_ENV, ...elInboundInitSpawnEnv(AGENT_ID), ELEVENLABS_TOOL_TOKEN: TOOL_TOKEN },
-    seed: seedMitInbound(Object.values(CALLS)),
+    seed: seedState({ calls: Object.values(CALLS) }),
   });
   try {
     await ctx.test("K2c(i): gleiche Sprache -> alle Variablen des Anrufstarts, inbound_situation leer, kein first_message", async () => {
@@ -170,28 +162,20 @@ test("3303-Init-Outbound-Binding am echten Server", async (ctx) => {
       const antwort = await init(srv, CALLS.verletzend);
       assert.equal(antwort.status, HTTP_SERVER_ERROR);
       assert.equal(antwort.text, JSON.stringify(INIT_ANTWORT.INTERN));
-      assert.ok(!srv.stdout.includes(`gebunden call=${CALLS.verletzend.id}`));
+      const { rows } = await srv.sql("SELECT elevenlabs_conversation_id FROM call WHERE id = $1", [CALLS.verletzend.id]);
+      assert.deepEqual(rows, [{ elevenlabs_conversation_id: null }], "an den Anruf ist kein Gespräch gebunden");
       const zwilling = await init(srv, CALLS.konformerZwilling);
       assert.equal(zwilling.status, HTTP_OK, zwilling.text);
       assertDrittEroeffnungEnglisch(zwilling);
     });
-    await ctx.test("K8: Outbound nur mit called_number = call.from; Inbound unveraendert", async () => {
-      for (const [call, extra] of [
-        [CALLS.ohneNummer, { called_number: undefined }],
-        [CALLS.zielnummer, { called_number: ANGERUFENER }],
-        [CALLS.fremdeNummer, { called_number: "+491709999999" }],
-      ]) {
-        const antwort = await init(srv, call, extra);
-        assert.equal(antwort.status, HTTP_NOT_FOUND, JSON.stringify(extra));
-        assert.equal(antwort.text, JSON.stringify(INIT_ANTWORT.KEIN_ANRUF));
+    await ctx.test("K8: Ein Gespräch gehört nur zum ausgehenden Anruf, wenn ElevenLabs die eigene Absendernummer nennt; ein abgelehntes blockiert das richtige nicht", async () => {
+      for (const genannt of [undefined, null, "", "+491737250000", "+491709999999"]) {
+        const antwort = await init(srv, CALLS.angerufeneNummer, { called_number: genannt });
+        assert.equal(antwort.status, HTTP_NOT_FOUND, `called_number ${genannt}`);
+        assert.deepEqual(antwort.json, { error: "kein_laufender_anruf" }, `called_number ${genannt}`);
       }
-      const formatiert = await init(srv, CALLS.formatiert, { called_number: "+1 500-555-0006" });
-      assert.equal(formatiert.status, HTTP_OK, formatiert.text);
-
-      const inbound = { id: "call_3303_inbound", from: INBOUND_FROM, to: INBOUND_TO, streamToken: bindungsToken(0) };
-      assert.equal((await init(srv, inbound, { called_number: inbound.from })).status, HTTP_NOT_FOUND);
-      const inboundOhne = await init(srv, inbound, { called_number: undefined });
-      assert.equal(inboundOhne.status, HTTP_OK, inboundOhne.text);
+      const eigene = await init(srv, CALLS.angerufeneNummer, { called_number: "+1 500-555-0006" });
+      assert.equal(eigene.status, HTTP_OK, eigene.text);
     });
     await ctx.test("K9: tenant_token der Init-Antwort wird am Consult-Webhook angenommen, ein falsches abgelehnt", async () => {
       const antwort = await init(srv, CALLS.consult);

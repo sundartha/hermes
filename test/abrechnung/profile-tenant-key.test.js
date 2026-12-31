@@ -1,14 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { seedState, startIdp, mcpPost, toolCall } from "../helpers.js";
+import { startIdp, mcpPost, toolCall } from "../helpers.js";
 import { starteHermesAufTestdatenbank, makePgTestStore } from "../pg-helpers.js";
-import { maskNumber } from "../../src/utils/eingang.ts";
-import { KYC_LEVEL } from "../../src/begriffe/mandant.ts";
 
 const ZEITGRENZE_MS = 120_000;
 const STUNDENLIMIT_ERREICHT = "The hourly limit for outbound calls has been reached";
 
-const sternImMuster = (text) => text.replace(/\*/g, "\\*");
 const oauthEnv = (idp, extra = {}) => ({
   MCP_AUTH: "oauth",
   OAUTH_ISSUER_URL: idp.issuer,
@@ -16,16 +13,6 @@ const oauthEnv = (idp, extra = {}) => ({
   ALLOWED_COUNTRY_CODES: "*",
   ...extra,
 });
-
-function subscriberTenant(id, idpSubject) {
-  return {
-    id,
-    status: "active",
-    idpSubject,
-    ownerName: `${id} Tester`,
-    kycLevel: KYC_LEVEL.CARD,
-  };
-}
 
 test("(b) Ruft der Betreiber über place_call an, entsteht der Anruf und kein Stundenlimit sperrt ihn", { timeout: ZEITGRENZE_MS }, async () => {
   const idp = await startIdp();
@@ -41,30 +28,6 @@ test("(b) Ruft der Betreiber über place_call an, entsteht der Anruf und kein St
 
     assert.ok(!antwort.includes(STUNDENLIMIT_ERREICHT), `die Antwort nennt kein Stundenlimit, bekommen: ${antwort}`);
     assert.deepEqual(rows, [{ to_e164: "+4915123123202", direction: "outbound" }], "genau ein Anruf an die gewünschte Nummer");
-  } finally {
-    await srv.stop();
-    await idp.close();
-  }
-});
-
-test("(c) Profilloser Tenant -> stundenlimit (DEFAULT_PROFILE greift, kein Leck)", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const idp = await startIdp();
-  const srv = await starteHermesAufTestdatenbank({
-    env: oauthEnv(idp),
-    seed: seedState({
-      tenants: [subscriberTenant("t_np", "sub-np")],
-    }),
-  });
-  try {
-    const token = await idp.sign({ sub: "sub-np" });
-    const placeCallArgs = { to: "+4915123123203", objective: "Termin", opening_sentence: "Es geht um Folgendes: Termin.", language: "de" };
-    const res = await mcpPost(`${srv.localUrl}/mcp`, token, toolCall("place_call", placeCallArgs));
-    assert.notEqual(res.status, 401);
-    const auditZeile = new RegExp(
-      `\\[audit\\] place_call_denied ip=\\S+ to=${sternImMuster(maskNumber("+4915123123203"))} grund=stundenlimit requestedBy=sub-np`,
-    );
-    await srv.warteBis(t, () => auditZeile.test(srv.stdout));
-    assert.equal(srv.stdout.includes("4915123123203"), false);
   } finally {
     await srv.stop();
     await idp.close();

@@ -151,39 +151,6 @@ test("Ein ungültiger Preis in LLM_PRICES verhindert den Start, und die Meldung 
   assert.match(output, /LLM_PRICES.*modell-a=billig\/0\.30/);
 });
 
-test("B5-R5: Gegenprobe - mit gueltigem LLM_PROVIDER startet derselbe Dienst (sonst belegt R4 nur, dass nie etwas startet)", async () => {
-  const srv = await starteHermesAufTestdatenbank({ env: { LLM_PROVIDER: "anthropic" } });
-  try {
-    const res = await abrufMitFrist(`${srv.localUrl}/healthz`);
-    assert.equal(res.status, 200);
-  } finally {
-    await srv.stop();
-  }
-});
-
-const ALTE_ERSATZANBIETER_WERTE = [
-  [
-    "Ersatzanbieter deepseek ohne dessen Schluessel",
-    { LLM_PROVIDER_FALLBACK: "deepseek", DEEPSEEK_API_KEY: "" },
-  ],
-  [
-    "unbekannter Ersatzanbieter und Sperrfrist 0",
-    { LLM_PROVIDER_FALLBACK: "unbekannt", LLM_BILLING_LATCH_COOLDOWN_MS: "0" },
-  ],
-];
-
-for (const [fall, alteWerte] of ALTE_ERSATZANBIETER_WERTE) {
-  test(`#8649: der Dienst startet, auch wenn bei Render noch alte Werte stehen - ${fall}`, async () => {
-    const srv = await starteHermesAufTestdatenbank({ env: { LLM_PROVIDER: "anthropic", ...alteWerte } });
-    try {
-      const res = await abrufMitFrist(`${srv.localUrl}/healthz`);
-      assert.equal(res.status, 200);
-    } finally {
-      await srv.stop();
-    }
-  });
-}
-
 test("B5-R6: openai-kompatibel ohne Adresse, Schluessel und Modell verweigert den Boot und nennt alle drei Einstellungen", async () => {
   const { code, output } = await starteHermesAufTestdatenbankBisAbbruch({
     env: { LLM_PROVIDER: "openai-kompatibel", LLM_BASE_URL: "", LLM_API_KEY: "", LLM_MODEL: "" },

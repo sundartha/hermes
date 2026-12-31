@@ -61,37 +61,41 @@ function bildePlaetze() {
   return Array.from({ length: SEITEN }, (_leer, platz) => kerne.slice(platz * jePlatz, (platz + 1) * jePlatz).join(","));
 }
 
-function findeCommit(angabe) {
-  const { stdout, error } = spawnSync("git", ["rev-parse", "--verify", "--quiet", "--end-of-options", `${angabe}^{commit}`], { cwd: WURZEL, encoding: "utf8" });
+function findeCommit(angabe, verzeichnis) {
+  const { stdout, error } = spawnSync("git", ["rev-parse", "--verify", "--quiet", "--end-of-options", `${angabe}^{commit}`], { cwd: verzeichnis, encoding: "utf8" });
   if (error) throw error;
   return stdout.trim();
 }
 
-function loeseAuf(angabe) {
-  const aufGithub = AUSGECHECKTER_STAND.test(angabe) ? "" : findeCommit(`refs/remotes/origin/${angabe}`);
-  const commit = aufGithub || findeCommit(angabe);
+export function loeseAuf(angabe, verzeichnis) {
+  const aufGithub = AUSGECHECKTER_STAND.test(angabe) ? "" : findeCommit(`refs/remotes/origin/${angabe}`, verzeichnis);
+  const commit = aufGithub || findeCommit(angabe, verzeichnis);
   if (!commit) throw new Error(`Der Stand „${angabe}“ ist nicht auffindbar: Es gibt im Repo keinen Zweig, keinen Tag und keinen Commit auf einem Zweig oder Tag, der so heißt`);
+  return commit;
+}
+
+export async function commitAusAntwort(antwort) {
+  if (antwort.status !== HTTP_OK) throw new Error(`HTTP ${antwort.status}`);
+  const { commit } = await antwort.json();
+  if (!GANZER_COMMIT.test(commit)) throw new Error("die Antwort nennt keinen vollständigen Commit");
   return commit;
 }
 
 async function commitDerProduktion(signal) {
   try {
     const antwort = await fetch(PRODUKTION, { redirect: "manual", signal: AbortSignal.any([signal, AbortSignal.timeout(PRODUKTION_FRIST_MS)]) });
-    if (antwort.status !== HTTP_OK) throw new Error(`HTTP ${antwort.status}`);
-    const { commit } = await antwort.json();
-    if (!GANZER_COMMIT.test(commit)) throw new Error("die Antwort nennt keinen vollständigen Commit");
-    return commit;
+    return await commitAusAntwort(antwort);
   } catch (fehler) {
     throw new Error(`Die Produktion nennt ihren Stand nicht, ${PRODUKTION} ist nicht lesbar (${fehler.message})`, { cause: fehler });
   }
 }
 
 async function bestimmeSeiten({ alt, neu, stufen }, signal) {
-  const commit = loeseAuf(neu || "HEAD");
+  const commit = loeseAuf(neu || "HEAD", WURZEL);
   if (stufen.length === SEITEN) return stufen.map((stufe) => ({ name: stufe, bezeichnung: `Seite ${stufe}`, commit, stufe }));
   const [stufe] = stufen;
   return [
-    { name: "alt", bezeichnung: "alte Seite", commit: loeseAuf(alt || (await commitDerProduktion(signal))), stufe },
+    { name: "alt", bezeichnung: "alte Seite", commit: loeseAuf(alt || (await commitDerProduktion(signal)), WURZEL), stufe },
     { name: "neu", bezeichnung: "neue Seite", commit, stufe },
   ];
 }
@@ -204,7 +208,7 @@ function kopfZeilen([links, rechts], bestaende) {
   return ["", ...zeilen, "", HINWEIS];
 }
 
-function waehleStufen({ alt, bestand }) {
+export function waehleStufen({ alt, bestand }) {
   const stufen = STUFEN_JE_BESTAND.get(bestand || STANDARD_BESTAND);
   if (stufen === undefined) throw new Error(`Den Bestand „${bestand}“ gibt es nicht, erlaubt sind ${[...STUFEN_JE_BESTAND.keys()].join(", ")}`);
   if (stufen.length === SEITEN && alt) throw new Error(`Bei zwei Stufen (${bestand}) wird nur ein Stand gemessen: „alt“ muss leer bleiben, der Stand steht in „neu“`);

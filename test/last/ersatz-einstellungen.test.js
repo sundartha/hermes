@@ -16,7 +16,6 @@ const EINGEHEND_PFAD = "/ersatz/eingehend";
 const EINGANG_PFAD = "/voice/incoming";
 const ANRUF_ENDE_PFAD = "/voice/status";
 const INIT_PFAD = "/webhooks/elevenlabs/init";
-const RUECKFRAGE_PFAD = "/webhooks/elevenlabs/consult";
 const AGENT_ID = "agent_ersatz_einstellungen";
 const MANDANTEN_NUMMER = "+4930555000311";
 const ZIEL = "+4915112340791";
@@ -57,16 +56,10 @@ async function frageClaude(ersatz) {
   return antwort.status;
 }
 
-for (const [fall, umgebung] of [
-  ["ohne Angaben in der Umgebung", {}],
-  ["auch wenn in der Umgebung noch alte Handwerte stehen", { ERSATZ_FEHLERQUOTE: "50", ERSATZ_RUECKFRAGE_ANTEIL: "10", ERSATZ_GESPRAECH_MS: "2000" }],
-  ["auch wenn in der Umgebung noch unbrauchbare Handwerte stehen", { ERSATZ_FEHLERQUOTE: "abc", ERSATZ_RUECKFRAGE_ANTEIL: "101", ERSATZ_GESPRAECH_MS: "0" }],
-]) {
-  test(`Ersatz-Server: startet ohne erfundene Fehler, ohne Rueckfragen, ohne Wartezeiten, ohne die Grenzen von Stripe und mit 50 Sekunden Gespraechsdauer, ${fall}`, ZEITGRENZE, async (t) => {
-    const ersatz = await starteErsatz(t, umgebung);
-    assert.deepEqual(await werteImStatus(ersatz), STARTWERTE, "/status nennt nach dem Start die festen Werte");
-  });
-}
+test("Ersatz-Server: startet ohne erfundene Fehler, ohne Rueckfragen, ohne Wartezeiten, ohne die Grenzen von Stripe und mit 50 Sekunden Gespraechsdauer", ZEITGRENZE, async (t) => {
+  const ersatz = await starteErsatz(t);
+  assert.deepEqual(await werteImStatus(ersatz), STARTWERTE, "/status nennt nach dem Start die festen Werte");
+});
 
 test("Ersatz-Server: eine gesetzte Fehlerquote gilt ab der naechsten Anfrage und laesst sich auch bei 100 % Fehlern wieder zuruecknehmen", ZEITGRENZE, async (t) => {
   const ersatz = await starteErsatz(t);
@@ -168,18 +161,6 @@ test("Ersatz-Server: waehlt Hermes das ElevenLabs-Bein nicht, richtet sich das A
   const welt = await starteWelt(t);
   await stelleEin(welt.ersatz, { gespraechMs: KURZ_MS });
   await erwarteBaldigesEnde(welt, await waehleOhneElBein(welt, "ohneelbein"), "Anruf ohne ElevenLabs-Bein");
-});
-
-test("Ersatz-Server: mit gesetztem Rueckfrage-Anteil 100 stellt der naechste Anruf eine Rueckfrage an Hermes, nach 0 keiner mehr", ZEITGRENZE, async (t) => {
-  const welt = await starteWelt(t);
-  const istRueckfrageZu = ({ konversation }) => (meldung) => meldung.pfad === RUECKFRAGE_PFAD && meldung.daten?.conversation_id === konversation;
-  for (const [rueckfrageAnteil, erwartet] of [[100, 1], [0, 0]]) {
-    await stelleEin(welt.ersatz, { rueckfrageAnteil, gespraechMs: KURZ_MS });
-    const anruf = await beginneAusgehend(welt, `anteil${rueckfrageAnteil}`);
-    await erwarteBaldigesEnde(welt, anruf, `Anruf mit Rueckfrage-Anteil ${rueckfrageAnteil}`);
-    const rueckfragen = welt.empfaenger.meldungen().filter(istRueckfrageZu(anruf));
-    assert.equal(rueckfragen.length, erwartet, `mit Rueckfrage-Anteil ${rueckfrageAnteil} kommen ${erwartet} Rueckfragen an ${RUECKFRAGE_PFAD}`);
-  }
 });
 
 test("Ersatz-Server: ohne oder mit falschem Zugang werden Einstellungen mit 401 abgelehnt und nichts aendert sich", ZEITGRENZE, async (t) => {

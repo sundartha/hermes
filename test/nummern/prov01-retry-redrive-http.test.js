@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import { mock, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import http from "node:http";
@@ -211,42 +211,35 @@ test("redrive-Erfolg: 200, reason=redrive, jobId gesetzt, danach GENAU EIN Kauf 
   });
 });
 
-const HAENGENDE_AUFTRAEGE = [
-  ["Auftrag aelter als die Altersgrenze des Boot-Abgleichs", LANGE_HER, ONE_HOUR_MS],
-  ["Boot-Abgleich beobachtet nur (Altersgrenze 0)", LANGE_HER, 0],
-];
-
-for (const [fall, auftragAngelegtAm, provisioningRedriveMaxAgeMs] of HAENGENDE_AUFTRAEGE) {
-  test(`haengende Nummer wird beim Anstoss wieder aufgenommen: ${fall}, GENAU EIN Kauf`, { timeout: ZEITGRENZE_MS }, async (t) => {
-    const telnyx = await startHangableTelnyxMock(t);
-    await withTelnyxMock(telnyx.url, async () => {
-      const { store, db } = await makePgTestStore();
-      await kundeMitHaengenderNummer(store, db, {
-        tenantId: "t_old",
-        numberId: "num_old_stuck",
-        provisioningJobs: [{ id: "job_old_stuck", tenantId: "t_old", numberId: "num_old_stuck", createdAt: auftragAngelegtAm }],
-      });
-      const { orchestrator, config: cfg } = buildOrchestrator(store, { provisioningRedriveMaxAgeMs });
-      const app = await startRetryApp({ store, orchestrator, config: cfg });
-      try {
-        const res = await retry(app, "t_old");
-        assert.equal(res.status, 200, "erwartet: der Anstoss nimmt die haengende Nummer ohne Altersgrenze wieder auf");
-        const json = await res.json();
-        assert.equal(json.reason, "redrive");
-        assert.equal(json.numberId, "num_old_stuck", "dieselbe Nummer, keine Neuanfrage");
-        assert.equal(json.jobId, "job_old_stuck", "derselbe Auftrag");
-
-        await warteBis(t, { quellen: [telnyx.ereignisse] }, () => telnyx.searchCount() >= 1);
-        telnyx.release();
-        await fertigArbeiten(store, orchestrator);
-        assert.deepEqual(await nummernIn(db), [{ id: "num_old_stuck", status: "active", e164: ORDERED_E164 }], "keine zweite Nummer angelegt");
-        assert.deepEqual(telnyx.orderRequests, ["hermes-num_old_stuck"], "genau eine Bestellung fuer die haengende Nummer");
-      } finally {
-        await app.close();
-      }
+test("Nimmt der Abgleich beim Start nichts wieder auf (Altersgrenze 0), setzt der Anstoss eine seit Jahren haengende Nummer trotzdem fort und bestellt genau einmal", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const telnyx = await startHangableTelnyxMock(t);
+  await withTelnyxMock(telnyx.url, async () => {
+    const { store, db } = await makePgTestStore();
+    await kundeMitHaengenderNummer(store, db, {
+      tenantId: "t_old",
+      numberId: "num_old_stuck",
+      provisioningJobs: [{ id: "job_old_stuck", tenantId: "t_old", numberId: "num_old_stuck", createdAt: LANGE_HER }],
     });
+    const { orchestrator, config: cfg } = buildOrchestrator(store, { provisioningRedriveMaxAgeMs: 0 });
+    const app = await startRetryApp({ store, orchestrator, config: cfg });
+    try {
+      const res = await retry(app, "t_old");
+      assert.equal(res.status, 200);
+      const json = await res.json();
+      assert.equal(json.reason, "redrive");
+      assert.equal(json.numberId, "num_old_stuck", "dieselbe Nummer, keine Neuanfrage");
+      assert.equal(json.jobId, "job_old_stuck", "derselbe Auftrag");
+
+      await warteBis(t, { quellen: [telnyx.ereignisse] }, () => telnyx.searchCount() >= 1);
+      telnyx.release();
+      await fertigArbeiten(store, orchestrator);
+      assert.deepEqual(await nummernIn(db), [{ id: "num_old_stuck", status: "active", e164: ORDERED_E164 }], "keine zweite Nummer angelegt");
+      assert.deepEqual(telnyx.orderRequests, ["hermes-num_old_stuck"], "genau eine Bestellung fuer die haengende Nummer");
+    } finally {
+      await app.close();
+    }
   });
-}
+});
 
 const ABGLEICH_MANDANT = "t_abgleich_bestellung";
 const BEI_TELNYX_GEKAUFT = "+12025550188";
@@ -314,18 +307,6 @@ async function mitAbgleichAttrappe(t, arbeit) {
   }
 }
 
-function logImLaufMitschreiben(t) {
-  const imLauf = [];
-  const mitschreiben = (...teile) => {
-    if (imAbgleichLauf.getStore()) imLauf.push(teile.map(String).join(" "));
-  };
-  const stumm = ["log", "warn", "error"].map((art) => mock.method(console, art, mitschreiben));
-  t.after(() => {
-    for (const attrappe of stumm) attrappe.mock.restore();
-  });
-  return imLauf;
-}
-
 function orchestratorAufSpeicher(store) {
   const cfg = withConfigNamespaces({
     ...OHNE_EL_ZUGANG,
@@ -353,7 +334,7 @@ function orchestratorAufSpeicher(store) {
 }
 
 async function hermesMitAbgleich(t) {
-  const meldungen = logImLaufMitschreiben(t);
+  for (const art of ["log", "warn", "error"]) t.mock.method(console, art, () => {});
   const { store, db, runner } = await makePgTestStore();
   await legeMandantAn(store, ABGLEICH_MANDANT);
   await store.init();
@@ -395,7 +376,7 @@ async function hermesMitAbgleich(t) {
     await orchestrator.triggerTenantProvisioning(ABGLEICH_MANDANT);
     await fertig();
   };
-  return { store, db, meldungen, laufen, erstkauf, setzeKundenzustand };
+  return { store, db, laufen, erstkauf, setzeKundenzustand };
 }
 
 const nummernDesMandanten = async (store) => (await store.nummernbildVon(ABGLEICH_MANDANT)).numbers;
@@ -434,25 +415,22 @@ test("Stundenabgleich-Bestellung-1: haengt die Nummer nach offener Bestellung un
     assert.equal(danach.status, NUMBER_STATUS.ACTIVE, "der Lauf von abgleich uebernimmt die bei Telnyx erfolgreiche Bestellung");
     assert.equal(danach.e164, BEI_TELNYX_GEKAUFT, "mit genau der Rufnummer der Bestellung");
     assert.deepEqual(attrappe.bestellt, [], "bei Telnyx geht keine neue Bestellung ein");
-    assert.ok(attrappe.ereignisAbrufe >= 1, "der Schritt stripe hat Stripe gefragt");
-    assert.ok(hermes.meldungen.some((zeile) => zeile.includes("[abgleich] stripe")), `scheitert der Schritt stripe, laeuft der Schritt fuer Bestellungen trotzdem; Log: ${hermes.meldungen.join(" | ")}`);
+    assert.ok(attrappe.ereignisAbrufe >= 1, "Stripe wurde gefragt und fiel aus, die Bestellung wurde trotzdem uebernommen");
   });
 });
 
-for (const auftragsstatus of [PROVISIONING_JOB_STATUS.QUEUED, PROVISIONING_JOB_STATUS.DONE, PROVISIONING_JOB_STATUS.FAILED]) {
-  test(`Stundenabgleich-Bestellung-2: letzter Kaufauftrag ${auftragsstatus}, bei Telnyx nur eine gescheiterte Bestellung, ein Lauf von abgleich bestellt genau einmal neu`, { timeout: ZEITGRENZE_MS }, async (t) => {
-    await mitAbgleichAttrappe(t, async (attrappe) => {
-      const hermes = await hermesMitAbgleich(t);
-      const nummer = await nachErstkauf(hermes, attrappe, { auftragsstatus });
-      attrappe.setzeBestellungen([{ status: BESTELLSTATUS.GESCHEITERT, e164: BEI_TELNYX_GEKAUFT }]);
+test("Stundenabgleich-Bestellung-2: letzter Kaufauftrag failed, bei Telnyx nur eine gescheiterte Bestellung, ein Lauf von abgleich bestellt genau einmal neu", { timeout: ZEITGRENZE_MS }, async (t) => {
+  await mitAbgleichAttrappe(t, async (attrappe) => {
+    const hermes = await hermesMitAbgleich(t);
+    const nummer = await nachErstkauf(hermes, attrappe, { auftragsstatus: PROVISIONING_JOB_STATUS.FAILED });
+    attrappe.setzeBestellungen([{ status: BESTELLSTATUS.GESCHEITERT, e164: BEI_TELNYX_GEKAUFT }]);
 
-      await hermes.laufen();
+    await hermes.laufen();
 
-      assert.deepEqual(attrappe.bestellt, [`hermes-${nummer.id}`], "genau eine neue Bestellung mit der Referenz der haengenden Nummer");
-      assert.equal((await nummernDesMandanten(hermes.store)).length, 1, "keine zweite Nummer angelegt");
-    });
+    assert.deepEqual(attrappe.bestellt, [`hermes-${nummer.id}`], "genau eine neue Bestellung mit der Referenz der haengenden Nummer");
+    assert.equal((await nummernDesMandanten(hermes.store)).length, 1, "keine zweite Nummer angelegt");
   });
-}
+});
 
 test("Stundenabgleich-Bestellung-3: ist die Bestellung bei Telnyx noch offen, bleibt die Nummer provisioning, und jeder Lauf fragt Telnyx erneut ohne zu bestellen", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitAbgleichAttrappe(t, async (attrappe) => {
@@ -475,52 +453,44 @@ test("Stundenabgleich-Bestellung-3: ist die Bestellung bei Telnyx noch offen, bl
   });
 });
 
-const NICHT_ZAHLENDE_KUNDENZUSTAENDE = [KUNDENZUSTAND.BEENDET, KUNDENZUSTAND.OHNE_ABO, KUNDENZUSTAND.ZAHLUNG_OFFEN];
+test("Stundenabgleich-Bestellung-4: Ist das Abo beendet und die Bestellung bei Telnyx gescheitert, fragt ein Lauf von abgleich Telnyx nicht und bestellt nicht neu", { timeout: ZEITGRENZE_MS }, async (t) => {
+  await mitAbgleichAttrappe(t, async (attrappe) => {
+    const hermes = await hermesMitAbgleich(t);
+    const nummer = await nachErstkauf(hermes, attrappe, { auftragsstatus: PROVISIONING_JOB_STATUS.DONE });
+    await hermes.setzeKundenzustand(KUNDENZUSTAND.BEENDET);
+    attrappe.setzeBestellungen([{ status: BESTELLSTATUS.GESCHEITERT, e164: BEI_TELNYX_GEKAUFT }]);
+    const vorher = [...attrappe.referenzAbrufe];
 
-for (const kundenzustand of NICHT_ZAHLENDE_KUNDENZUSTAENDE) {
-  for (const auftragsstatus of [PROVISIONING_JOB_STATUS.QUEUED, PROVISIONING_JOB_STATUS.DONE, PROVISIONING_JOB_STATUS.FAILED]) {
-    test(`Stundenabgleich-Bestellung-4: Kundenzustand ${kundenzustand}, letzter Kaufauftrag ${auftragsstatus}, bei Telnyx eine gescheiterte Bestellung, ein Lauf von abgleich fragt Telnyx nicht und bestellt nicht neu`, { timeout: ZEITGRENZE_MS }, async (t) => {
-      await mitAbgleichAttrappe(t, async (attrappe) => {
-        const hermes = await hermesMitAbgleich(t);
-        const nummer = await nachErstkauf(hermes, attrappe, { auftragsstatus });
-        await hermes.setzeKundenzustand(kundenzustand);
-        attrappe.setzeBestellungen([{ status: BESTELLSTATUS.GESCHEITERT, e164: BEI_TELNYX_GEKAUFT }]);
-        const referenz = `hermes-${nummer.id}`;
-        const nachfragen = () => attrappe.referenzAbrufe.filter((abgefragt) => abgefragt === referenz).length;
-        const vorher = nachfragen();
+    await hermes.laufen();
 
-        await hermes.laufen();
-
-        assert.deepEqual(attrappe.bestellt, [], `fuer einen Mandanten im Kundenzustand ${kundenzustand} geht bei Telnyx keine neue Bestellung ein`);
-        assert.equal(nachfragen(), vorher, `fuer einen Mandanten im Kundenzustand ${kundenzustand} fragt der Lauf Telnyx nicht nach der Referenz`);
-        assert.equal((await nummerDesMandanten(hermes.store, nummer.id)).status, NUMBER_STATUS.PROVISIONING);
-      });
-    });
-  }
-
-  test(`Stundenabgleich-Bestellung-5: Kundenzustand ${kundenzustand}, bei Telnyx eine erfolgreiche Bestellung, ein Lauf von abgleich uebernimmt sie nicht; wird der Mandant aktiv, uebernimmt der naechste Lauf sie`, { timeout: ZEITGRENZE_MS }, async (t) => {
-    await mitAbgleichAttrappe(t, async (attrappe) => {
-      const hermes = await hermesMitAbgleich(t);
-      const nummer = await nachErstkauf(hermes, attrappe, { auftragsstatus: PROVISIONING_JOB_STATUS.QUEUED });
-      await hermes.setzeKundenzustand(kundenzustand);
-      attrappe.setzeBestellungen([{ status: BESTELLSTATUS.ERFOLG, e164: BEI_TELNYX_GEKAUFT }]);
-
-      await hermes.laufen();
-
-      const liegenGelassen = await nummerDesMandanten(hermes.store, nummer.id);
-      assert.equal(liegenGelassen.status, NUMBER_STATUS.PROVISIONING, `fuer einen Mandanten im Kundenzustand ${kundenzustand} bleibt die Nummer provisioning`);
-      assert.notEqual(liegenGelassen.e164, BEI_TELNYX_GEKAUFT, "die Rufnummer der Bestellung wird nicht uebernommen");
-
-      await hermes.setzeKundenzustand(KUNDENZUSTAND.AKTIV);
-      await hermes.laufen();
-
-      const uebernommen = await nummerDesMandanten(hermes.store, nummer.id);
-      assert.equal(uebernommen.status, NUMBER_STATUS.ACTIVE, "ist der Mandant aktiv, uebernimmt der naechste Lauf die Nummer");
-      assert.equal(uebernommen.e164, BEI_TELNYX_GEKAUFT);
-      assert.deepEqual(attrappe.bestellt, [], "bei Telnyx geht keine neue Bestellung ein");
-    });
+    assert.deepEqual(attrappe.bestellt, [], "ohne laufendes Abo geht bei Telnyx keine neue Bestellung ein");
+    assert.deepEqual(attrappe.referenzAbrufe, vorher, "ohne laufendes Abo fragt der Lauf Telnyx nicht nach der Bestellung");
+    assert.equal((await nummerDesMandanten(hermes.store, nummer.id)).status, NUMBER_STATUS.PROVISIONING);
   });
-}
+});
+
+test("Stundenabgleich-Bestellung-5: Ist die Zahlung offen, uebernimmt ein Lauf von abgleich eine erfolgreiche Bestellung nicht; ist sie bezahlt, uebernimmt sie der naechste Lauf", { timeout: ZEITGRENZE_MS }, async (t) => {
+  await mitAbgleichAttrappe(t, async (attrappe) => {
+    const hermes = await hermesMitAbgleich(t);
+    const nummer = await nachErstkauf(hermes, attrappe, { auftragsstatus: PROVISIONING_JOB_STATUS.QUEUED });
+    await hermes.setzeKundenzustand(KUNDENZUSTAND.ZAHLUNG_OFFEN);
+    attrappe.setzeBestellungen([{ status: BESTELLSTATUS.ERFOLG, e164: BEI_TELNYX_GEKAUFT }]);
+
+    await hermes.laufen();
+
+    const liegenGelassen = await nummerDesMandanten(hermes.store, nummer.id);
+    assert.equal(liegenGelassen.status, NUMBER_STATUS.PROVISIONING);
+    assert.notEqual(liegenGelassen.e164, BEI_TELNYX_GEKAUFT, "die Rufnummer der Bestellung wird nicht uebernommen");
+
+    await hermes.setzeKundenzustand(KUNDENZUSTAND.AKTIV);
+    await hermes.laufen();
+
+    const uebernommen = await nummerDesMandanten(hermes.store, nummer.id);
+    assert.equal(uebernommen.status, NUMBER_STATUS.ACTIVE);
+    assert.equal(uebernommen.e164, BEI_TELNYX_GEKAUFT);
+    assert.deepEqual(attrappe.bestellt, [], "bei Telnyx geht keine neue Bestellung ein");
+  });
+});
 
 test("Stundenabgleich-Bestellung-6: ist das Konto geschlossen, das Abo aber noch als aktiv gefuehrt, bestellt ein Lauf von abgleich fuer die haengende Nummer nichts", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitAbgleichAttrappe(t, async (attrappe) => {

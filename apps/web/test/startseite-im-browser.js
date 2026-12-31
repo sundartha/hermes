@@ -39,7 +39,9 @@ export function isCovered(element, box) {
 }
 
 export function isClipped(element, box) {
-  for (let parent = element; parent && parent !== document.body; parent = parent.parentElement) {
+  const modalWindow = element.closest("dialog:modal");
+  const outermost = modalWindow ? modalWindow.parentElement : document.body;
+  for (let parent = element; parent && parent !== outermost; parent = parent.parentElement) {
     if (getComputedStyle(parent).overflow === "visible") continue;
     const frame = parent.getBoundingClientRect();
     if (box.left < frame.left - ROUNDING_PX || box.right > frame.right + ROUNDING_PX) return true;

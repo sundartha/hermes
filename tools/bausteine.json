@@ -72,7 +72,21 @@
       "nutzt": [],
       "fachlogik": [
         "^src/konfiguration/minuten-je-tarif\\.[jt]s$",
+        "^src/konfiguration/rohwerte-auth\\.[jt]s$",
+        "^src/konfiguration/rohwerte-billing\\.[jt]s$",
         "^src/konfiguration/rohwerte-llm\\.[jt]s$",
+        "^src/konfiguration/rohwerte-mail\\.[jt]s$",
+        "^src/konfiguration/rohwerte-metrics\\.[jt]s$",
+        "^src/konfiguration/rohwerte-privacy\\.[jt]s$",
+        "^src/konfiguration/rohwerte-provisioning\\.[jt]s$",
+        "^src/konfiguration/rohwerte-research\\.[jt]s$",
+        "^src/konfiguration/rohwerte-safety\\.[jt]s$",
+        "^src/konfiguration/rohwerte-server\\.[jt]s$",
+        "^src/konfiguration/rohwerte-store\\.[jt]s$",
+        "^src/konfiguration/rohwerte-telephony\\.[jt]s$",
+        "^src/konfiguration/rohwerte-tenancy\\.[jt]s$",
+        "^src/konfiguration/rohwerte-voice\\.[jt]s$",
+        "^src/konfiguration/rohwerte-werkzeug\\.[jt]s$",
         "^src/konfiguration/umgebung\\.[jt]s$"
       ]
     },
@@ -99,7 +113,9 @@
         "^src/store/tagessummen\\.[jt]s$",
         "^src/store/tote-zeilen\\.[jt]s$",
         "^src/store/kundenkennzahlen\\.[jt]s$",
-        "^src/db/arbeitsschritt-regeln\\.[jt]s$"
+        "^src/store/zustand/einstellungen\\.[jt]s$",
+        "^src/store/zustand/nummern\\.[jt]s$",
+        "^src/db/(arbeitsschritt-regeln|migrationen-lesen)\\.[jt]s$"
       ]
     },
     {
@@ -124,7 +140,7 @@
       "fachlogik": [
         "^src/ui/widgets/[^/]+/[^/]+\\.ts$",
         "^src/ui/karte-zusammensetzen\\.ts$",
-        "^src/mcp/werkzeug-zaehlung\\.[jt]s$"
+        "^src/mcp/(mcp-rate-limit|werkzeug-zaehlung)\\.[jt]s$"
       ],
       "nutzt": []
     },
@@ -208,7 +224,10 @@
       "eingaenge": [
         "src/nummern/eingang.ts"
       ],
-      "nutzt": ["abrechnung", "elevenlabs"]
+      "nutzt": ["abrechnung", "elevenlabs"],
+      "fachlogik": [
+        "^src/nummern/nummern-loeschauswahl\\.[jt]s$"
+      ]
     },
     {
       "baustein": "kundenkonto",
@@ -224,7 +243,8 @@
       "testordner": ["anmeldung", "website-onboarding"],
       "fachlogik": [
         "^src/kundenkonto/(abo-auftrag-eingaben|kauf-entscheidung|self-service|onboard-guard|portal-paths|nummer-kuerzen)\\.[jt]s$",
-        "^src/kundenkonto/geo/resolve\\.[jt]s$"
+        "^src/kundenkonto/geo/resolve\\.[jt]s$",
+        "^src/routes/_validation\\.ts$"
       ]
     },
     {
@@ -286,7 +306,7 @@
       ],
       "nutzt": ["abrechnung"],
       "fachlogik": [
-        "^src/elevenlabs/(agent-stimme|b1-doppelankaendigung|inbound-sip-uri|medienweg|nachlauf-politik|nanp-area-codes|nicht-erreicht-frist|time-context|vorspann-pruefung|vorspann-erzeugen|anrufstart-auftrag|eroeffnungs-waechter|gespraechslage)\\.[jt]s$",
+        "^src/elevenlabs/(agent-stimme|b1-doppelankaendigung|inbound-sip-uri|medienweg|nachlauf-politik|nanp-area-codes|nicht-erreicht-frist|time-context|vorspann-pruefung|vorspann-erzeugen|anrufstart-auftrag|eroeffnungs-waechter|gespraechslage|sprechtext|call-locale)\\.[jt]s$",
         "^src/elevenlabs/llm/(gegenseiten-urteil|messages|tool-choice|transient-errors)\\.[jt]s$",
         "^src/elevenlabs/research/(lookup-guard|sanitize)\\.[jt]s$"
       ]

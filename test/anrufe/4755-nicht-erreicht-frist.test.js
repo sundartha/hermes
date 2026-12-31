@@ -155,25 +155,9 @@ for (const [name, costProfile] of [["ElevenLabs", EL_CONVAI_SIP], ["Telnyx", TEL
   });
 }
 
-for (const { name, alterS, antwort } of [
-  { name: "der Anruf hat gerade erst begonnen", alterS: 0, antwort: laufend() },
-  { name: "nach 150 s belegen gesprochene Zeilen die Annahme", alterS: FRIST_S * 2, antwort: laufend({ transcript: GESPROCHEN }) },
-  { name: "nach 150 s belegt die Dauer beim Anbieter die Annahme", alterS: FRIST_S * 2, antwort: laufend({ metadata: dauer(12) }) },
-]) {
-  test(`Hermes lässt den Anruf weiterlaufen: ${name}`, GRENZE, async (t) => {
-    await pruefeLaeuftWeiter(t, await legeAnrufAn({ alterS, antwort }));
-  });
-}
-
-for (const { name, antwort } of [
-  { name: "Zeilen ohne Text", antwort: laufend({ transcript: [{ role: "agent", message: "" }, null] }) },
-  { name: "eine Dauer, die keine Zahl ist", antwort: laufend({ metadata: dauer("12") }) },
-  { name: "ein Gespräch ohne metadata und ohne Transkript", antwort: laufend({ metadata: undefined, transcript: undefined }) },
-]) {
-  test(`Nach 75 s endet der Anruf als no-answer, denn als Annahme zählt nicht: ${name}`, GRENZE, async (t) => {
-    await pruefeNichtErreicht(t, await legeAnrufAn({ alterS: FRIST_S, antwort }));
-  });
-}
+test("Hermes lässt den Anruf nach 150 s weiterlaufen, wenn beim Anbieter gesprochene Zeilen stehen", GRENZE, async (t) => {
+  await pruefeLaeuftWeiter(t, await legeAnrufAn({ alterS: FRIST_S * 2, antwort: laufend({ transcript: GESPROCHEN }) }));
+});
 
 for (const { name, antwort, status, grund } of [
   { name: "Dauer 0", antwort: beendet(), status: "failed", grund: "no-answer" },

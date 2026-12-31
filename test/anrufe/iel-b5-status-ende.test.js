@@ -10,7 +10,8 @@ import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { telnyxWebhookEvents } from "../../src/telephony/adapters/telnyx/webhook-events.js";
 import { makeCallLifecycle, billThunk, elevenLabsHangUpAction, hangUpAction, reattachActiveCall as reattachActiveCallCore } from "../../src/anrufe/eingang.ts";
 import { neueAbrechnungsverfolgung } from "../helpers/abrechnungsverfolgung.js";
-import { MS_PER_SECOND } from "../../src/utils/eingang.ts";
+import { MS_PER_SECOND, jetztDatum, offeneArbeitAbwarten } from "../../src/utils/eingang.ts";
+import { steuereTestUhr } from "../../src/utils/zeitquelle.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { CONVERSATION_DONE_WITH_ANALYSIS } from "../fixtures/elevenlabs-conversations.js";
 import {
@@ -24,14 +25,12 @@ import {
   CONV_ID,
   INBOUND_FROM,
   INBOUND_TO,
-  RUHE_TAKTE,
   TRAEGER_SID,
   baueHarness,
   isoVor,
   makeAnbieter,
   mitAnbieter,
   okAntwort,
-  ruhe,
   seedInboundElCall,
   starteAnbieterAttrappe,
 } from "../_iel-inbound-harness.js";
@@ -41,13 +40,15 @@ import { auflegenUeber } from "./auflegen-ueber-attrappe.js";
 
 const echterFetch = globalThis.fetch;
 const ZEITGRENZE_MS = 120_000;
+const EINE_MINUTE_MS = 60_000;
+
+steuereTestUhr({ art: "anhalten" });
 
 const EL_INBOUND = KOSTENPROFIL.TELNYX_INBOUND_EL_CONVAI;
 const GESPRAECH_S = 240;
 const ENDE_NACH_S = 90;
 const CAP_S = 400;
 const EINMAL = 1;
-const ZWEIMAL = 2;
 
 function seedBudgetInboundCall(state, { answeredVorS }) {
   const call = ops.createCall(state, {
@@ -71,7 +72,7 @@ function seedWartenderInboundCall(state) {
 
 function seedRueckfallCall(state) {
   const call = seedInboundElCall(state, { answeredVorS: GESPRAECH_S });
-  ops.markInboundElFallback(state, call.id, new Date().toISOString());
+  ops.markInboundElFallback(state, call.id, jetztDatum().toISOString());
   return call;
 }
 
@@ -195,8 +196,6 @@ async function mitBank({ state, anbieter }, run) {
   return bank;
 }
 
-const einmalGebucht = (bank) => () => bank.harness.gebucht.length === EINMAL;
-
 test("IEL-B5-3: elevenLabsHangUpAction liefert fuer Inbound-EL nie einen DELETE-Thunk, fuer denselben Call ohne Profil schon", () => {
   const state = ops.makeDefaultState();
   const endActiveCall = async () => {};
@@ -220,24 +219,27 @@ test("IEL-B5-5P: Positiv-Kontrolle - derselbe Status-Callback schliesst einen Bu
   assert.equal(anbieter.gets, 0);
 });
 
-test("IEL-B5-7: Poll -> Status - ein nach dem Abschluss eintreffender Status-Callback bucht und schreibt nichts mehr", { timeout: ZEITGRENZE_MS }, async (t) => {
+const abschlussVon = ({ status, endedAt, billedAt, transcript }) => ({ status, endedAt, billedAt, transcript });
+
+test("IEL-B5-7: trifft nach dem Abschluss noch eine Endemeldung ein, aendern sich Status, Ende und Buchung nicht", { timeout: ZEITGRENZE_MS }, async () => {
   const state = ops.makeDefaultState();
   const call = seedInboundElCall(state, { answeredVorS: GESPRAECH_S });
   const anbieter = makeAnbieter(fertig);
+  const fertigGemeldetUm = jetztDatum().toISOString();
+  const abgeschlossen = { status: "completed", endedAt: fertigGemeldetUm, billedAt: fertigGemeldetUm, transcript: [] };
 
   const bank = await mitBank({ state, anbieter }, async (laufend) => {
-    await laufend.harness.el.abfrageDurchLauf(call.id);
-    await warteBis(t, { quellen: [laufend.harness.ereignisse] }, einmalGebucht(laufend));
-    await ruhe(RUHE_TAKTE);
-    const getsVorStatus = anbieter.gets;
-    await laufend.postStatus(call.id, "completed");
-    await ruhe(RUHE_TAKTE);
-    assert.equal(anbieter.gets, getsVorStatus);
+    await laufend.harness.einLauf(call.id);
+    await offeneArbeitAbwarten();
+    assert.deepEqual(abschlussVon(call), abgeschlossen);
+    steuereTestUhr({ art: "vorstellen", ms: EINE_MINUTE_MS });
+    await laufend.postStatus(call.id, "busy");
+    await offeneArbeitAbwarten();
   });
 
-  assert.equal(bank.harness.gebucht.length, EINMAL);
-  assert.notEqual(call.status, "active");
-  assert.equal(call.transcript.length, 0);
+  assert.deepEqual(abschlussVon(call), abgeschlossen);
+  assert.deepEqual(bank.harness.gebucht, [4]);
+  assert.equal(anbieter.gets, EINMAL);
 });
 
 test("IEL-B5-9: Negativ-Tabelle - WARTET, RUECKFALL und Outbound-EL schliessen wie heute ab, ohne Abruf", { timeout: ZEITGRENZE_MS }, async (t) => {
@@ -271,22 +273,24 @@ test("IEL-B5-11P: Budget-Inbound endet am Cap-Anker", { timeout: ZEITGRENZE_MS }
   assert.deepEqual(bank.traegerAuflegen(), [TRAEGER_SID]);
 });
 
-test("IEL-B5-15: cancel_call WARTET - Traeger aufgelegt, kein Ergebnisabruf, Ende = jetzt", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const teststartMs = Date.now();
+test("IEL-B5-15: bricht der Kunde einen wartenden eingehenden Anruf ab, legt Hermes auf, fragt kein Ergebnis ab, und der Anruf endet genau in diesem Moment", { timeout: ZEITGRENZE_MS }, async () => {
   const state = ops.makeDefaultState();
   const call = seedWartenderInboundCall(state);
   const anbieter = makeAnbieter(fertig);
+  steuereTestUhr({ art: "vorstellen", ms: EINE_MINUTE_MS });
+  const abgebrochenUm = jetztDatum().toISOString();
   let antwort;
 
   const bank = await mitBank({ state, anbieter }, async (laufend) => {
     antwort = await laufend.postCancel(call.id);
-    await warteBis(t, { quellen: [laufend.harness.ereignisse] }, einmalGebucht(laufend));
+    await offeneArbeitAbwarten();
   });
 
   assert.deepEqual(antwort, { status: "cancelled" });
+  assert.equal(call.endedAt, abgebrochenUm);
+  assert.deepEqual(bank.harness.gebucht, [5]);
   assert.deepEqual(bank.traegerAuflegen(), [TRAEGER_SID]);
   assert.equal(anbieter.gets, 0);
-  assert.ok(Date.parse(call.endedAt) >= teststartMs);
 });
 
 test("IEL-B5-16: cancel_call Budget-Inbound - Kurzantwort, kein Abruf, erst das Ende speichern, dann auflegen, dann buchen", { timeout: ZEITGRENZE_MS }, async (t) => {
@@ -320,8 +324,10 @@ const FRISTEN_TAKT_MS = 40;
 const FRISCH_BEANTWORTET_S = 5;
 const KURZE_FRIST_S = 3600;
 
-function gebundenerSeed({ answeredVorS = FRISCH_BEANTWORTET_S, maxDurationS = KURZE_FRIST_S, extra = {} } = {}) {
-  const answeredAt = isoVor(answeredVorS);
+function seedImRueckfall() {
+  const jetztMs = Date.now();
+  const answeredAt = isoVor(FRISCH_BEANTWORTET_S, jetztMs);
+  const zurueckgefallenUm = isoVor(0, jetztMs);
   return seedState({
     settings: { allowSummaries: false },
     calls: [
@@ -334,12 +340,12 @@ function gebundenerSeed({ answeredVorS = FRISCH_BEANTWORTET_S, maxDurationS = KU
         twilioSid: TRAEGER_SID,
         answeredAt,
         startedAt: answeredAt,
-        maxDurationS,
+        maxDurationS: KURZE_FRIST_S,
         costProfile: EL_INBOUND,
         elevenlabsConversationId: CONV_ID,
-        elBoundAt: new Date().toISOString(),
+        elBoundAt: answeredAt,
+        elFallbackAt: zurueckgefallenUm,
         fristAbfrageAt: answeredAt,
-        ...extra,
       }),
     ],
   });
@@ -370,15 +376,18 @@ const postSpawnStatus = (srv, status) =>
     headers: { "content-type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({ CallStatus: status }).toString(),
   });
-const zeilenMit = (srv, marke) => srv.stdout.split(marke).length - EINMAL;
 
 test("IEL-B5-18: Neustart waehrend RUECKFALL - Status-Callback schliesst wie heute ab, kein Abruf, kein Marker", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const seed = gebundenerSeed({ extra: { elFallbackAt: new Date().toISOString() } });
-  await mitServer({ env: {}, seed }, async ({ srv, attrappe }) => {
+  await mitServer({ env: {}, seed: seedImRueckfall() }, async ({ srv, attrappe }) => {
+    await srv.hintergrund.anhalten();
+    await srv.hintergrund.starte("fristen");
+    await srv.hintergrund.abwarten();
+    assert.deepEqual(attrappe.gets(), [], "ein Anruf im Rueckfall wird nicht bei ElevenLabs abgefragt, obwohl seine Abfrage faellig ist");
+
     await postSpawnStatus(srv, "completed");
     const erster = spawnCall(await srv.warteBis(t, standMit(srv, (state) => Boolean(spawnCall(state).billedAt))));
     await postSpawnStatus(srv, "completed");
-    await srv.warteBis(t, () => zeilenMit(srv, "[voice/status]") >= ZWEIMAL);
+    await srv.hintergrund.abwarten();
 
     const call = spawnCall(await srv.leseSpeicher());
     assert.equal(attrappe.gets().length, 0);

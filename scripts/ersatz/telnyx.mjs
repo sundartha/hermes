@@ -2,7 +2,7 @@ import { createPrivateKey, createPublicKey, generateKeyPairSync, randomUUID, sig
 
 import { erzeugeEingehend } from "./eingehend.mjs";
 import { erzeugeElevenlabsWaehlt, leitungsangaben } from "./elevenlabs-waehlt.mjs";
-import { antworteJson, hermesAdresse, HTTP_FEHLER, HTTP_NICHT_GEFUNDEN, HTTP_NICHT_VERARBEITBAR, HTTP_OK, HTTP_UNGUELTIG, HTTP_ZU_VIELE, jsonVon, musterVon, pfadMitAbfrage, sendeAnHermes, sendeAnHermesMitText, stelleZu, weg } from "./hilfe.mjs";
+import { antworteJson, hermesAdresse, HTTP_FEHLER, HTTP_NICHT_GEFUNDEN, HTTP_NICHT_VERARBEITBAR, HTTP_OK, HTTP_UNGUELTIG, HTTP_ZU_VIELE, jsonVon, musterVon, pfadMitAbfrage, sendeAnHermes, sendeAnHermesMitText, stelleZu, trifftEin, weg } from "./hilfe.mjs";
 import { PREISLISTE_PFAD, TARIFE_PFAD, zeigePreisliste, zeigeTarife } from "./telnyx-preisliste.mjs";
 import { erzeugeNummern } from "./telnyx-nummern.mjs";
 
@@ -23,7 +23,6 @@ const BINDUNG_PFAD = "/webhooks/elevenlabs/init";
 const RUECKFRAGE_PFAD = "/webhooks/elevenlabs/consult";
 const WERKZEUG_TOKEN_KOPF = "x-hermes-tool-token";
 const RUECKFRAGE_FRAGE = "Passt Donnerstag um 10 Uhr?";
-const PROZENT = 100;
 const RUECKFRAGE_FRIST_MS = 600_000;
 const HALB = 2;
 const INIT_TOKEN_KOPF = "x-hermes-init-token";
@@ -295,6 +294,7 @@ export function erzeugeTelnyx(umgebung, { elevenlabs, werte, gescheitertesAufleg
     anruf.aufgelegt.set(bein, Date.now());
     vergiss(anruf);
     await sendeEreignis(anruf, { bein, typ: "call.hangup" }).catch(meldeFehler);
+    elevenlabs.meldeGespraech(anruf.konversation);
     await sendeEreignis(anruf, { bein, typ: "call.cost", angaben: kostenAngaben(KOSTEN_USD[bein]) });
   }
 
@@ -304,7 +304,7 @@ export function erzeugeTelnyx(umgebung, { elevenlabs, werte, gescheitertesAufleg
   }
 
   function fuehreGespraech(anruf, mandantenToken) {
-    const mitRueckfrage = Math.random() * PROZENT < werte.rueckfrageAnteil;
+    const mitRueckfrage = trifftEin(werte.rueckfrageAnteil, Math.random());
     planeGespraech({ timer, anruf, dauerMs: anruf.dauerMs, legeAuf: () => legeAuf(anruf, "callee") }, mitRueckfrage ? () => stelleRueckfrage({ umgebung, hermes }, anruf, mandantenToken) : undefined);
   }
 

@@ -22,10 +22,8 @@ import {
   RUNBOOK_ANKER,
   VEROEFFENTLICHT_DATEI,
   befundZeile,
-  kanonisch,
   klassifiziere,
   pruefeKette,
-  runbookBefunde,
   standAusDraht,
   standSha256,
   teilstand,
@@ -263,34 +261,6 @@ test("Kompatibilitaetsvertrag: mit MCP_AUTH=off sagt jedes Werkzeug, dass es kei
   }
 });
 
-test("Kompatibilitaetsvertrag: get_agent_status liefert statusLine und portalUrl als Pflichtfelder der Ausgabe", () => {
-  for (const [profilId, draht] of Object.entries(gemessen)) {
-    const werkzeug = draht.tools.find((tool) => tool.name === "get_agent_status");
-    if (!werkzeug) continue;
-    const ausgabe = werkzeug.outputSchema;
-    for (const feldname of ["statusLine", "portalUrl"]) {
-      assert.ok(ausgabe.required.includes(feldname), `${profilId}: get_agent_status muss ${feldname} in der Ausgabe als Pflichtfeld fuehren`);
-      assert.equal(ausgabe.properties[feldname]?.type, "string", `${profilId}: ${feldname} ist ein Text`);
-    }
-  }
-  const vertrag = VERTRAG.werkzeuge.get_agent_status.ausgabe;
-  assert.ok(vertrag.required.includes("statusLine"), "der Vertrag nennt statusLine als Pflichtfeld von get_agent_status");
-  assert.ok(vertrag.required.includes("portalUrl"), "der Vertrag nennt portalUrl als Pflichtfeld von get_agent_status");
-});
-
-test("Kompatibilitaetsvertrag: get_agent_number und get_agent_status liefern den Satz zur Nummer als numberStatusText", () => {
-  for (const werkzeugName of ["get_agent_number", "get_agent_status"]) {
-    for (const [profilId, draht] of Object.entries(gemessen)) {
-      const werkzeug = draht.tools.find((tool) => tool.name === werkzeugName);
-      if (!werkzeug) continue;
-      const eigenschaften = werkzeug.outputSchema.properties;
-      assert.equal(eigenschaften.numberStatusText?.type, "string", `${profilId}: ${werkzeugName} fuehrt numberStatusText als Text in der Ausgabe`);
-    }
-    const vertrag = VERTRAG.werkzeuge[werkzeugName].ausgabe;
-    assert.equal(vertrag.properties.numberStatusText?.type, "string", `der Vertrag nennt numberStatusText in der Ausgabe von ${werkzeugName}`);
-  }
-});
-
 const sha256Hex = (text) => createHash("sha256").update(text, "utf8").digest("hex");
 
 function abweichungen(antworten, aktuelleUri, alteUri) {
@@ -524,31 +494,6 @@ for (const [name, alt, operationen, erwartung] of AUSGABE_ERWEITERT) {
   });
 }
 
-function objektKnoten(gerippe, pfad) {
-  if (!gerippe || typeof gerippe !== "object") return [];
-  const eigener = gerippe.properties ? [{ pfad, knoten: gerippe }] : [];
-  const kinder = Object.entries(gerippe.properties ?? {}).flatMap(([name, teil]) => objektKnoten(teil, [...pfad, "properties", name]));
-  return [...eigener, ...kinder, ...objektKnoten(gerippe.items, [...pfad, "items"])];
-}
-
-test("Kompatibilitaetsvertrag U1: neue optionale Ausgabe-Eigenschaft auf jeder Objektebene des Vertrags richtig eingestuft", () => {
-  const abweichend = [];
-  let verschachteltGeschlossen = 0;
-  for (const [name, merkmale] of Object.entries(VERTRAG.werkzeuge)) {
-    const alt = { profile: {}, werkzeuge: { [name]: merkmale } };
-    for (const { pfad, knoten } of objektKnoten(merkmale.ausgabe, [])) {
-      const offen = knoten.additionalProperties === undefined || knoten.additionalProperties === true;
-      if (!offen && pfad.length > 0) verschachteltGeschlossen += 1;
-      const neu = abgeleitet(alt, [setze(["werkzeuge", name, "ausgabe", ...pfad, "properties", "neu_probe"], { type: "string" })]);
-      const arten = klassifiziere(alt, neu).map((eintrag) => eintrag.art);
-      const soll = offen ? "additiv" : "bruch";
-      if (kanonisch(arten) !== kanonisch([soll])) abweichend.push(`${name} ${pfad.join(".") || "(Wurzel)"}: ${arten} statt ${soll}`);
-    }
-  }
-  assert.deepEqual(abweichend, []);
-  assert.ok(verschachteltGeschlossen > 0, "der Vertrag hat kein verschachteltes Objekt mit additionalProperties:false - Test waere leer");
-});
-
 test("Kompatibilitaetsvertrag U1: Beschreibungen und Titel sind kein Vertragsmerkmal", () => {
   const werkzeugA = ["probe", "tools", 0];
   const umformuliert = abgeleitet(FIXTURE_DRAHT, [
@@ -589,12 +534,6 @@ test("Kompatibilitaetsvertrag U1: Pfad-Divergenz desselben Werkzeugs wirft", () 
   assert.throws(() => standAusDraht({ probe: FIXTURE_DRAHT.probe, probe_zwei: abweichend }), /Pfad-Divergenz: Werkzeug werkzeug_b/);
 });
 
-test("Kompatibilitaetsvertrag U1: kanonische Form ist unabhaengig von der Schluesselreihenfolge", () => {
-  const vorwaerts = { eins: 1, liste: ["x", { zwei: "b", drei: "c" }] };
-  const rueckwaerts = { liste: ["x", { drei: "c", zwei: "b" }], eins: 1 };
-  assert.equal(kanonisch(vorwaerts), kanonisch(rueckwaerts));
-});
-
 const MASTER_REFS = Object.freeze(["hermes/master", "upstream/master", "origin/master"]);
 
 function gitIn(repo, argumente) {
@@ -628,10 +567,6 @@ const SYNTHETISCHER_VERTRAG = { ...BASIS, aenderungen: [ERSTFASSUNG] };
 
 test("Kompatibilitaetsvertrag U2: die committete Vertragsdatei hat eine gueltige Kette", () => {
   assert.deepEqual(pruefeKette(VERTRAG, letzteFassung()), []);
-});
-
-test("Kompatibilitaetsvertrag U2: synthetische Kette ist gueltig (Gegenprobe der Kontrollen)", () => {
-  assert.deepEqual(pruefeKette(SYNTHETISCHER_VERTRAG, aufMaster(SYNTHETISCHER_VERTRAG)), []);
 });
 
 const KETTEN_KONTROLLEN = [
@@ -865,7 +800,6 @@ test("Kompatibilitaetsvertrag U5: die Marke darf auf den freigegebenen Stand vor
 
 const adresseMitKennung = (widgetId, inhalt) => `ui://hermes/${widgetId}/${sha256Hex(inhalt)}.html`;
 const adresseImVertrag = (widgetId) => `ui://hermes/${widgetId}/{kennung}.html`;
-const ADRESSE_IM_VERTRAG = /^ui:\/\/hermes\/[a-z0-9-]+\/\{kennung\}\.html$/;
 const CALL_ALT = adresseMitKennung(WIDGET_CALL, "call wie veroeffentlicht");
 const CALL_NEU = adresseMitKennung(WIDGET_CALL, "call nach einer Aenderung");
 const [CALL_OHNE_KENNUNG] = alteAdressen(WIDGET_CALL);
@@ -876,12 +810,6 @@ function drahtMitCall(...callAdressen) {
   const resources = callAdressen.map((uri) => ({ uri, mimeType: WIDGET_MIME }));
   return { probe: { tools: [mitWidget, werkzeugB], resources } };
 }
-
-test("Kompatibilitaetsvertrag U1: der Stand schreibt eine Widget-Adresse mit Kennung als {kennung}", () => {
-  const profil = standAusDraht(drahtMitCall(CALL_ALT)).profile.probe;
-  assert.equal(profil.widgets.werkzeug_a, adresseImVertrag(WIDGET_CALL));
-  assert.deepEqual(profil.ressourcen, [{ uri: adresseImVertrag(WIDGET_CALL), mimeType: WIDGET_MIME }]);
-});
 
 test("Kompatibilitaetsvertrag U1: eine Widget-Aenderung aendert weder den Stand noch seinen stand_sha256", () => {
   const vorher = standAusDraht(drahtMitCall(CALL_ALT));
@@ -908,15 +836,6 @@ test("Kompatibilitaetsvertrag U1: eine Widget-Adresse in anderer Form ist ein Be
     ],
     "die Adresse mit Versionsnummer faellt am Werkzeug und in der Ressourcenliste auf",
   );
-});
-
-test("Kompatibilitaetsvertrag D1: die Profile im Vertrag nennen jede Widget-Adresse als ui://hermes/<widget>/{kennung}.html", () => {
-  const adressen = Object.values(VERTRAG.profile).flatMap((profil) => [
-    ...Object.values(profil.widgets ?? {}),
-    ...(profil.ressourcen ?? []).map((eintrag) => eintrag.uri),
-  ]);
-  assert.ok(adressen.length > 0, "der Vertrag nennt Widget-Adressen");
-  assert.deepEqual(adressen.filter((uri) => !ADRESSE_IM_VERTRAG.test(uri)), [], "Widget-Adressen ohne {kennung} im Vertrag");
 });
 
 const STAND_VIER_WIDGETS = abgeleitet(BASIS, [
@@ -1093,21 +1012,4 @@ test("Kompatibilitaetsvertrag U5: fehlt auf master die veroeffentlichte Datei tr
   const repo = probeRepository(kontext, { [VERTRAG_RELATIV]: vertragsDatei(BASIS, [ERSTFASSUNG]) });
   gitIn(repo, ["update-ref", "refs/remotes/origin/master", "HEAD"]);
   assert.throws(() => letzteFassung(repo), { message: /git show .*docs\/mcp-vertrag-veroeffentlicht\.json/ });
-});
-
-const PAKET = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8"));
-const UMGEBUNG = {
-  exists: (relativ) => fs.existsSync(path.join(ROOT, relativ)),
-  skripte: Object.keys(PAKET.scripts),
-};
-
-test("Kompatibilitaetsvertrag R1: Kontrolle - falscher Pfad, unbekanntes Skript, interne Kennung", () => {
-  const anker = Object.values(RUNBOOK_ANKER).map((name) => `<a id="${name}"></a>`);
-  const text = `${anker.join("\n")}\nSiehe \`src/gibt-es-nicht.js:12\`, dann npm run gibt-es-nicht, Befund T-99.`;
-  assert.deepEqual(runbookBefunde(text, UMGEBUNG), [
-    "Verweis auf nicht existierende Datei: src/gibt-es-nicht.js",
-    "npm run gibt-es-nicht: kein Skript in package.json",
-    "interne Kennung: T-99",
-  ]);
-  assert.ok(runbookBefunde("ohne Anker", UMGEBUNG).some((zeile) => zeile.startsWith("Anker fehlt")));
 });

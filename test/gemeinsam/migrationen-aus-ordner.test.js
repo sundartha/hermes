@@ -5,6 +5,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { migrationenLesen } from "../../src/db/migrationen-lesen.ts";
 import { makePgTestStore, migrationenStarten } from "../pg-helpers.js";
 import { neueTestdatenbank } from "../testdatenbank.js";
 
@@ -13,7 +14,6 @@ const TAG_NACH_JEDER_ECHTEN_MIGRATION = "20991231";
 const ZEITPUNKT_A = `${TAG_NACH_JEDER_ECHTEN_MIGRATION}120000`;
 const ZEITPUNKT_B = `${TAG_NACH_JEDER_ECHTEN_MIGRATION}130000`;
 
-const DOPPELTE_NUMMER = "9999";
 const VIERSTELLIG = (nummer) => String(nummer).padStart(4, "0");
 const nummerImNamen = (name) => String(Number(name.split("_")[0]));
 
@@ -147,48 +147,46 @@ test("K4: eine vierstellige Nummer, die nach einer Migration mit Zeitpunkt dazuk
   assert.equal(rows[0].anzahl, 1, "die Migration mit Zeitpunkt darf nicht noch einmal laufen");
 });
 
-test("K5: eine vierstellige Nummer nach einer Lücke läuft und steht mit ihrer Nummer in schema_migrations", async (t) => {
+test("Jede Migration schreibt im Bereich des Betreibers, auch wenn die vorige den Bereich auf einen Kunden gestellt hat", async (t) => {
   const db = await datenbankAufHeutigemStand();
-  const nummer = (await naechsteVierstelligeNummer(db)) + 2;
-  const name = `${VIERSTELLIG(nummer)}_luecke`;
-  const ordner = ordnerMitEchtenMigrationen(t, { [`${name}.sql`]: "CREATE TABLE luecke_marker (id int);\n" });
+  const ordner = ordnerMitEchtenMigrationen(t, {
+    [`${ZEITPUNKT_A}_a.sql`]: "SELECT set_config('app.current_tenant', 'k-fremd', false);\n",
+    [`${ZEITPUNKT_B}_b.sql`]: "CREATE TABLE bereich_marker AS SELECT current_setting('app.current_tenant', true) AS bereich;\n",
+  });
 
   await starten(db, ordner);
 
-  assert.equal(await tabelleVorhanden(db, "luecke_marker"), true, `${name}.sql wurde nicht ausgeführt`);
-  const zeile = (await eingetragen(db)).find((eintrag) => eintrag.name === name);
-  assert.equal(zeile?.version, String(nummer));
+  assert.deepEqual((await db.query("SELECT bereich FROM bereich_marker")).rows, [{ bereich: "owner" }]);
 });
 
-const DOPPELTE = [
-  ["zwei Dateien mit demselben Zeitpunkt", `${ZEITPUNKT_A}_a.sql`, `${ZEITPUNKT_A}_b.sql`],
-  ["zwei Dateien mit derselben vierstelligen Nummer", `${DOPPELTE_NUMMER}_a.sql`, `${DOPPELTE_NUMMER}_b.sql`],
-];
+const ordnerNurMit = (t, namen) => {
+  const ordner = fs.mkdtempSync(path.join(os.tmpdir(), "migrationen-"));
+  t.after(() => fs.rmSync(ordner, { recursive: true, force: true }));
+  for (const name of namen) fs.writeFileSync(path.join(ordner, name), "SELECT 1;\n");
+  return ordner;
+};
 
-for (const [fall, erste, zweite] of DOPPELTE) {
-  test(`K6: ${fall} brechen den Start ab, die Meldung nennt beide, nichts wird ausgeführt`, async (t) => {
-    const db = await datenbankAufHeutigemStand();
-    const ordner = ordnerMitEchtenMigrationen(t, {
-      [erste]: "CREATE TABLE doppelt_erste (id int);\n",
-      [zweite]: "CREATE TABLE doppelt_zweite (id int);\n",
-    });
-    const vorher = await zeilenAnzahl(db);
-
-    const fehler = await starten(db, ordner).then(
-      () => null,
-      (grund) => grund,
-    );
-
-    assert.ok(fehler, "der Start muss bei doppelter Zahl abbrechen");
-    assert.ok(fehler.message.includes(erste), fehler.message);
-    assert.ok(fehler.message.includes(zweite), fehler.message);
-    assert.equal(await tabelleVorhanden(db, "doppelt_erste"), false);
-    assert.equal(await tabelleVorhanden(db, "doppelt_zweite"), false);
-    assert.equal(await zeilenAnzahl(db), vorher);
+for (const { fall, dateien, reihenfolge } of [
+  { fall: "eine vierstellige Nummer läuft vor einem Zeitpunkt, auch wenn ihr Name alphabetisch dahinter steht", dateien: ["20991231120000_danach.sql", "9000_basis.sql"], reihenfolge: ["9000_basis.sql", "20991231120000_danach.sql"] },
+  { fall: "eine Datei ohne Endung .sql wird übergangen", dateien: ["0001_a.sql", "LIESMICH.md"], reihenfolge: ["0001_a.sql"] },
+  { fall: "eine Sicherungskopie .sql.bak wird übergangen", dateien: ["0001_a.sql", "0002_b.sql.bak"], reihenfolge: ["0001_a.sql"] },
+]) {
+  test(`Migrationsordner: ${fall}`, (t) => {
+    assert.deepEqual(migrationenLesen(ordnerNurMit(t, dateien)).map(({ name }) => name), reihenfolge);
   });
 }
 
-const FALSCHE_NAMEN = [
+for (const [fall, erste, zweite] of [
+  ["demselben Zeitpunkt", "20991231120000_a.sql", "20991231120000_b.sql"],
+  ["derselben vierstelligen Nummer", "9999_a.sql", "9999_b.sql"],
+]) {
+  test(`Migrationsordner: zwei Dateien mit ${fall} sind ein Fehler, der beide nennt`, (t) => {
+    const ordner = ordnerNurMit(t, [erste, zweite]);
+    assert.throws(() => migrationenLesen(ordner), ({ message }) => message.includes(erste) && message.includes(zweite));
+  });
+}
+
+for (const [fall, datei] of [
   ["zu wenige Ziffern", "58_kurz.sql"],
   ["fünf Ziffern", "00058_fuenf.sql"],
   ["zwölf Ziffern", "202612221200_zwoelf.sql"],
@@ -198,51 +196,28 @@ const FALSCHE_NAMEN = [
   ["leerer Name", "0058_.sql"],
   ["Zeichen vor der Nummer", "x0058_vorn.sql"],
   ["doppelte Endung", "0058_x.sql.sql"],
-];
-
-for (const [fall, datei] of FALSCHE_NAMEN) {
-  test(`K6: eine .sql-Datei mit falschem Namen (${fall}: ${datei}) bricht den Start ab und nennt sie, nichts wird ausgeführt`, async (t) => {
-    const db = await datenbankAufHeutigemStand();
-    const ordner = ordnerMitEchtenMigrationen(t, {
-      [datei]: "CREATE TABLE falscher_name_marker (id int);\n",
-      [`${ZEITPUNKT_A}_gut.sql`]: "CREATE TABLE guter_name_marker (id int);\n",
-    });
-    const vorher = await zeilenAnzahl(db);
-
-    await assert.rejects(starten(db, ordner), (fehler) => fehler.message.includes(datei));
-
-    assert.equal(await tabelleVorhanden(db, "falscher_name_marker"), false);
-    assert.equal(await tabelleVorhanden(db, "guter_name_marker"), false, "auch eine gültige Migration darf nicht laufen");
-    assert.equal(await zeilenAnzahl(db), vorher);
+]) {
+  test(`Migrationsordner: ein falscher Name (${fall}: ${datei}) ist ein Fehler, der die Datei nennt`, (t) => {
+    const ordner = ordnerNurMit(t, ["0001_a.sql", datei]);
+    assert.throws(() => migrationenLesen(ordner), ({ message }) => message.includes(datei));
   });
 }
 
-test("K6: eine Datei ohne Endung .sql im Ordner wird übergangen und bricht den Start nicht ab", async (t) => {
+test("K6: zwei Dateien mit demselben Zeitpunkt brechen den Start ab, die Meldung nennt beide, nichts wird ausgeführt", async (t) => {
   const db = await datenbankAufHeutigemStand();
+  const erste = `${ZEITPUNKT_A}_a.sql`;
+  const zweite = `${ZEITPUNKT_A}_b.sql`;
   const ordner = ordnerMitEchtenMigrationen(t, {
-    "LIESMICH.md": "Hier liegen die Migrationen.\n",
-    [`${ZEITPUNKT_A}_neben_liesmich.sql`]: "CREATE TABLE neben_liesmich (id int);\n",
+    [erste]: "CREATE TABLE doppelt_erste (id int);\n",
+    [zweite]: "CREATE TABLE doppelt_zweite (id int);\n",
   });
+  const vorher = await zeilenAnzahl(db);
 
-  await starten(db, ordner);
+  await assert.rejects(starten(db, ordner), ({ message }) => message.includes(erste) && message.includes(zweite));
 
-  assert.equal(await tabelleVorhanden(db, "neben_liesmich"), true);
-});
-
-test("K7: ein Eintrag mit Zeitpunkt-Version ohne Datei wird nur ins Log geschrieben, der Start gelingt", async (t) => {
-  const db = await datenbankAufHeutigemStand();
-  const verwaist = `${ZEITPUNKT_A}_verwaist`;
-  await db.query("INSERT INTO schema_migrations (version, name, checksum) VALUES ($1, $2, $3)", [
-    ZEITPUNKT_A,
-    verwaist,
-    "0".repeat(64),
-  ]);
-  const log = t.mock.method(console, "log", () => {});
-
-  await starten(db);
-
-  const zeilen = log.mock.calls.map((aufruf) => aufruf.arguments.join(" "));
-  assert.ok(zeilen.some((zeile) => zeile.includes(verwaist)), zeilen.join("\n"));
+  assert.equal(await tabelleVorhanden(db, "doppelt_erste"), false);
+  assert.equal(await tabelleVorhanden(db, "doppelt_zweite"), false);
+  assert.equal(await zeilenAnzahl(db), vorher);
 });
 
 test("K8: eine Migration in einem Unterordner läuft nicht und bricht den Start nicht ab", async (t) => {
@@ -257,28 +232,6 @@ test("K8: eine Migration in einem Unterordner läuft nicht und bricht den Start 
   assert.equal(await tabelleVorhanden(db, "oben_marker"), true, "die Migration direkt im Ordner muss laufen");
   assert.equal(await tabelleVorhanden(db, "rueckbau_marker"), false);
   assert.ok(!(await versionen(db)).includes(ZEITPUNKT_A), "die Migration aus dem Unterordner darf nicht eingetragen sein");
-});
-
-test("K2b: eine vierstellige Nummer läuft vor einem Zeitpunkt, auch wenn ihr Name alphabetisch dahinter steht", async (t) => {
-  const db = await datenbankAufHeutigemStand();
-  const ordner = ordnerMitEchtenMigrationen(t, {
-    "9000_basis.sql": "CREATE TABLE ordnung_basis (id int);\n",
-    [`${ZEITPUNKT_A}_danach.sql`]: "ALTER TABLE ordnung_basis ADD COLUMN spaeter int;\n",
-  });
-
-  const fehler = await starten(db, ordner).then(
-    () => null,
-    (grund) => grund,
-  );
-
-  assert.equal(fehler, null, `der Start muss gelingen, 9000_basis.sql vor ${ZEITPUNKT_A}_danach.sql: ${fehler?.message}`);
-  const { rows } = await db.query(
-    "SELECT 1 FROM information_schema.columns WHERE table_name = 'ordnung_basis' AND column_name = 'spaeter'",
-  );
-  assert.equal(rows.length, 1, "ordnung_basis hat die Spalte spaeter nicht");
-  const eingetrageneVersionen = await versionen(db);
-  assert.ok(eingetrageneVersionen.includes("9000"), "version 9000 fehlt in schema_migrations");
-  assert.ok(eingetrageneVersionen.includes(ZEITPUNKT_A), `version ${ZEITPUNKT_A} fehlt in schema_migrations`);
 });
 
 test("K9: ohne Datei ohne Transaktion baut die Übernahme alle Dateien in einer Transaktion; scheitert eine, bleibt nichts zurück", async (t) => {
@@ -301,17 +254,4 @@ test("K9: ohne Datei ohne Transaktion baut die Übernahme alle Dateien in einer 
   }
   assert.equal(await tabelleVorhanden(db, "schema_migrations"), false, "schema_migrations ist nach dem Abbruch zurückgeblieben");
   assert.equal(await tabelleVorhanden(db, "account"), false, "account ist nach dem Abbruch zurückgeblieben");
-});
-
-test("K6b: eine Datei, die nur .sql im Namen trägt (….sql.bak), wird übergangen und bricht den Start nicht ab", async (t) => {
-  const db = await datenbankAufHeutigemStand();
-  const ordner = ordnerMitEchtenMigrationen(t, {
-    [`${ZEITPUNKT_A}_a.sql.bak`]: "CREATE TABLE sicherung_marker (id int);\n",
-    [`${ZEITPUNKT_B}_gut.sql`]: "CREATE TABLE neben_sicherung (id int);\n",
-  });
-
-  await starten(db, ordner);
-
-  assert.equal(await tabelleVorhanden(db, "neben_sicherung"), true, "die Migration neben der Sicherungskopie muss laufen");
-  assert.equal(await tabelleVorhanden(db, "sicherung_marker"), false, "die Sicherungskopie darf nicht ausgeführt werden");
 });

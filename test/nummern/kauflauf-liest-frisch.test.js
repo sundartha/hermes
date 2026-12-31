@@ -196,6 +196,7 @@ test("Ist die Nummer in der Datenbank schon aktiv, bestellt ein Server mit altem
   assert.deepEqual(umgebung.telnyx.bestellungen, []);
   assert.deepEqual(await umgebung.nummer(), GEKAUFT);
   assert.equal((await umgebung.auftrag()).status, "done");
+  assert.deepEqual(umgebung.belege, [], "den ersten Nummernmonat hat schon der andere Server gebucht");
 });
 
 test("Hat der Kunde die Nummer freigegeben, waehrend ihr Kaufauftrag noch offen war, bestellt der naechste Lauf nichts und schliesst den Auftrag", async (t) => {

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { pruefeUebersetzung } from "../../src/anrufe/eingang.ts";
 import {
   BESCHRIFTUNGEN,
   anrufBeenden,
@@ -9,9 +10,7 @@ import {
   pruefeBeschriftungen,
   ohneBeschriftungen,
 } from "../helpers/beschriftungen-server.js";
-import { ANTWORT, TEXT_IN_HOECHSTLAENGE, ersterOhnePlatzhalter } from "../helpers/uebersetzungsmodell-attrappe.js";
 
-const TESTSPRACHEN = ["es", "pt", "el", "ja", "de", "fr"];
 const ZEITGRENZE_MS = 120_000;
 
 let zielZaehler = 0;
@@ -27,27 +26,6 @@ function wahlen(srv) {
   const { pfade } = srv.vorspannAttrappe;
   return pfade.filter((pfad) => pfad === "/v2/calls").length;
 }
-
-test("Kriterium 7: place_call liefert fuer jede Testsprache unter hermes/labels eine Beschriftung je Schluessel des englischen Bestands, Platzhalter erhalten", { timeout: ZEITGRENZE_MS }, async (t) => {
-  await mitBeschriftungsServer([], async ({ lage, modell, werkzeug }) => {
-    for (const sprache of TESTSPRACHEN) {
-      const ergebnis = await anrufen(werkzeug, sprache);
-      pruefeBeschriftungen(ergebnis, modell, `place_call ${sprache}`);
-      await anrufBeenden(t, lage.srv, ergebnis.structuredContent.call_id);
-    }
-  });
-});
-
-test("Kriterium 7: get_call_status, get_call_result und list_calls liefern die Beschriftungen der Anrufsprache mit", async () => {
-  const fertig = beendeterAnruf({ id: "call_beschriftung_pt", language: "pt" });
-  await mitBeschriftungsServer([fertig], async ({ modell, werkzeug }) => {
-    const callId = (await anrufen(werkzeug, "es")).structuredContent.call_id;
-    const status = pruefeBeschriftungen(await werkzeug("get_call_status", { call_id: callId, language: "es" }), modell, "get_call_status es");
-    const liste = pruefeBeschriftungen(await werkzeug("list_calls", { language: "es" }), modell, "list_calls mit neuestem Anruf es");
-    assert.deepEqual(liste, status, "list_calls traegt die Beschriftungen des neuesten Anrufs (es)");
-    pruefeBeschriftungen(await werkzeug("get_call_result", { call_id: fertig.id, language: "pt" }), modell, "get_call_result pt");
-  });
-});
 
 test("Kriterium 8: zwei gleichzeitige Anrufe in es fragen das Uebersetzungsmodell genau einmal, und nach einem Neustart kommen wortgleich dieselben Texte ohne neue Anfrage", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitBeschriftungsServer([], async ({ lage, modell, werkzeug, neustart }) => {
@@ -103,12 +81,30 @@ test("Kriterium 7: die Hauptsprache des Anrufs bestimmt die Texte: en braucht ke
   });
 });
 
-test("Kriterium 7: ein Text in genau der Hoechstlaenge ist gueltig und wird angezeigt", async () => {
-  const anruf = beendeterAnruf({ id: "call_hoechstlaenge_nl", language: "nl" });
-  await mitBeschriftungsServer([anruf], async ({ modell, werkzeug }) => {
-    modell.antworteMit(ANTWORT.GENAU_HOECHSTLAENGE);
-    const beschriftungen = pruefeBeschriftungen(await werkzeug("get_call_status", { call_id: anruf.id, language: "nl" }), modell, "get_call_status nl");
-    const schluessel = ersterOhnePlatzhalter(modell.schluessel());
-    assert.equal(beschriftungen[schluessel], TEXT_IN_HOECHSTLAENGE, `"${schluessel}" zeigt den Text in Hoechstlaenge`);
+const BESTAND = Object.freeze(["Recent calls", "{n} calls"]);
+const UEBERSETZT = Object.freeze({ "Recent calls": "Letzte Anrufe", "{n} calls": "{n} Anrufe" });
+const mit = (aenderung) => ({ ...UEBERSETZT, ...aenderung });
+
+for (const { fall, antwort } of [
+  { fall: "vollständig und mit allen Platzhaltern", antwort: UEBERSETZT },
+  { fall: "ein Text hat genau 200 Zeichen", antwort: mit({ "Recent calls": "x".repeat(200) }) },
+])
+  test(`Übersetzte Beschriftungen gelten: ${fall}`, () => {
+    assert.deepEqual(pruefeUebersetzung(BESTAND, antwort), antwort);
   });
-});
+
+for (const { fall, antwort } of [
+  { fall: "ein Text hat 201 Zeichen", antwort: mit({ "Recent calls": "x".repeat(201) }) },
+  { fall: "ein Text ist leer", antwort: mit({ "Recent calls": "" }) },
+  { fall: "ein Text ist nur Leerraum", antwort: mit({ "Recent calls": "   " }) },
+  { fall: "ein Wert ist kein Text", antwort: mit({ "Recent calls": 3 }) },
+  { fall: "ein Schlüssel fehlt", antwort: { "Recent calls": "Letzte Anrufe" } },
+  { fall: "der Platzhalter fehlt", antwort: mit({ "{n} calls": "Anrufe" }) },
+  { fall: "der Platzhalter ist umbenannt", antwort: mit({ "{n} calls": "{anzahl} Anrufe" }) },
+  { fall: "ein Platzhalter kommt dazu", antwort: mit({ "Recent calls": "Letzte {n} Anrufe" }) },
+  { fall: "die Antwort ist kein Objekt", antwort: "Letzte Anrufe" },
+  { fall: "die Antwort ist null", antwort: null },
+])
+  test(`Übersetzte Beschriftungen gelten nicht, der Kunde sieht den englischen Text: ${fall}`, () => {
+    assert.equal(pruefeUebersetzung(BESTAND, antwort), null);
+  });

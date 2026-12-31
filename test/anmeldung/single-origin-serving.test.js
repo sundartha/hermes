@@ -1,4 +1,4 @@
-import { test, after } from "node:test";
+import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
@@ -20,7 +20,21 @@ fs.writeFileSync(
   path.join(WEB_DIST, "app", "index.html"),
   "<!doctype html><title>App-Fixture</title>",
 );
-after(() => fs.rmSync(WEB_DIST, { recursive: true, force: true }));
+
+let absolut;
+let relativ;
+
+before(async () => {
+  [absolut, relativ] = await Promise.all([
+    starteHermesAufTestdatenbank({ env: { WEB_DIST_DIR: WEB_DIST, DASHBOARD_PASSWORD: "test-geheim" } }),
+    starteHermesAufTestdatenbank({ env: { WEB_DIST_DIR: path.relative(ROOT, WEB_DIST) } }),
+  ]);
+});
+
+after(async () => {
+  await Promise.all([absolut?.stop(), relativ?.stop()]);
+  fs.rmSync(WEB_DIST, { recursive: true, force: true });
+});
 
 function rawGet(url) {
   return new Promise((resolve, reject) => {
@@ -41,72 +55,32 @@ test(
   "WEB_DIST_DIR: Marketing OHNE Auth erreichbar, /api/state bleibt 403 (internalOnly)",
   { skip: !EXTERNAL_IP && "keine externe Interface-IP" },
   async () => {
-    const srv = await starteHermesAufTestdatenbank({
-      env: { WEB_DIST_DIR: WEB_DIST, DASHBOARD_PASSWORD: "test-geheim" },
-    });
-    try {
-      const marketing = await abrufMitFrist(`${srv.externalUrl}/`);
-      assert.equal(marketing.status, 200, "Marketing-Landing ohne Auth erreichbar");
-      assert.match(await marketing.text(), /Marketing-Fixture/);
-      const api = await abrufMitFrist(`${srv.externalUrl}/api/state`);
-      assert.equal(api.status, 403, "API-Route weiter hinter internalOnly");
-    } finally {
-      await srv.stop();
-    }
+    const marketing = await abrufMitFrist(`${absolut.externalUrl}/`);
+    assert.equal(marketing.status, 200, "Marketing-Landing ohne Auth erreichbar");
+    assert.match(await marketing.text(), /Marketing-Fixture/);
+    const api = await abrufMitFrist(`${absolut.externalUrl}/api/state`);
+    assert.equal(api.status, 403, "API-Route weiter hinter internalOnly");
   },
 );
 
-test("WEB_DIST_DIR: /tenant.html -> 302 /app (Altpfad-Redirect, Bookmarks)", async () => {
-  const srv = await starteHermesAufTestdatenbank({ env: { WEB_DIST_DIR: WEB_DIST } });
-  try {
-    const res = await rawGet(`${srv.localUrl}/tenant.html`);
-    assert.equal(res.status, 302);
-    assert.equal(res.location, "/app");
-  } finally {
-    await srv.stop();
-  }
-});
+for (const [alt, ziel] of [
+  ["/tenant.html", "/app"],
+  ["/tenant.html?sub=ok", "/app?sub=ok"],
+  ["/tenant.html?card=ok", "/app?card=ok"],
+]) {
+  test(`WEB_DIST_DIR: Der alte Pfad ${alt} leitet nach ${ziel} weiter`, async () => {
+    assert.deepEqual(await rawGet(`${absolut.localUrl}${alt}`), { status: 302, location: ziel });
+  });
+}
 
-test("WEB_DIST_DIR: /tenant.html?sub=ok -> 302 /app?sub=ok (Query erhalten)", async () => {
-  const srv = await starteHermesAufTestdatenbank({ env: { WEB_DIST_DIR: WEB_DIST } });
-  try {
-    const res = await rawGet(`${srv.localUrl}/tenant.html?sub=ok`);
-    assert.equal(res.status, 302);
-    assert.equal(res.location, "/app?sub=ok");
-    const card = await rawGet(`${srv.localUrl}/tenant.html?card=ok`);
-    assert.equal(card.location, "/app?card=ok");
-  } finally {
-    await srv.stop();
-  }
-});
-
-test("WEB_DIST_DIR: /app + Deep-Links liefern die App-Shell (SPA-Fallback)", async () => {
-  const srv = await starteHermesAufTestdatenbank({ env: { WEB_DIST_DIR: WEB_DIST } });
-  try {
-    const app = await abrufMitFrist(`${srv.localUrl}/app`);
-    assert.equal(app.status, 200, "App-Shell unter /app erreichbar");
-    assert.match(await app.text(), /App-Fixture/);
-    const deep = await abrufMitFrist(`${srv.localUrl}/app/dashboard`);
-    assert.equal(deep.status, 200, "Deep-Link liefert App-Shell (Client-Routing)");
-    assert.match(await deep.text(), /App-Fixture/);
-    const foo = await abrufMitFrist(`${srv.localUrl}/app/foo`);
-    assert.equal(foo.status, 200);
-    const fooBody = await foo.text();
-    assert.match(fooBody, /App-Fixture/);
-    assert.doesNotMatch(fooBody, /Marketing-Fixture/);
-  } finally {
-    await srv.stop();
-  }
-});
-
-test("WEB_DIST_DIR relativ: /app-Deep-Link liefert die App-Shell (sendFile absolut)", async () => {
-  const relDist = path.relative(ROOT, WEB_DIST);
-  const srv = await starteHermesAufTestdatenbank({ env: { WEB_DIST_DIR: relDist } });
-  try {
-    const deep = await abrufMitFrist(`${srv.localUrl}/app/foo`);
-    assert.equal(deep.status, 200, "Deep-Link unter relativem WEB_DIST_DIR -> 200 (war 500)");
-    assert.match(await deep.text(), /App-Fixture/);
-  } finally {
-    await srv.stop();
-  }
-});
+for (const [fall, server, pfad] of [
+  ["/app", () => absolut, "/app"],
+  ["der Deep-Link /app/dashboard", () => absolut, "/app/dashboard"],
+  ["bei relativem WEB_DIST_DIR der Deep-Link /app/foo", () => relativ, "/app/foo"],
+]) {
+  test(`WEB_DIST_DIR: Die App-Shell liefert ${fall}`, async () => {
+    const res = await abrufMitFrist(`${server().localUrl}${pfad}`);
+    assert.equal(res.status, 200);
+    assert.match(await res.text(), /App-Fixture/);
+  });
+}

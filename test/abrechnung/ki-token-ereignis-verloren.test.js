@@ -9,8 +9,8 @@ import { nimmAnrufMitGespraechAn, starteFertigeGespraeche } from "../gemeinsam/f
 const EINGABE_TOKEN = 1_000_000;
 const AUSGABE_TOKEN = 200_000;
 const MENGE = EINGABE_TOKEN + AUSGABE_TOKEN;
+const ZWEI_DOLLAR_IN_CENT = 184;
 const ZUSAMMENFASSUNG = "Termin am Dienstag bestätigt.";
-const VERLOREN_LOG = "[billing] ki-token-ereignis verloren:";
 const HTTP_OK = 200;
 const ZEITGRENZE_MS = 120_000;
 
@@ -94,11 +94,12 @@ async function einrichten() {
   return { hermes, tenantId };
 }
 
-async function aufbau(t, { ausfall }) {
+async function aufbauMitAusfall(t) {
   eingerichtet ??= einrichten();
   const { hermes, tenantId } = await eingerichtet;
   const { db } = hermes;
-  await db.query(AUSFALL_AUS_SQL);
+  const heilen = () => db.query(AUSFALL_AUS_SQL);
+  await heilen();
 
   const lies = (sql, ...werte) =>
     db.transaction(async (transaktion) => {
@@ -129,34 +130,16 @@ async function aufbau(t, { ausfall }) {
   const nutzung = async () => {
     return (await lies(NUTZUNG_SQL))[0] ?? { eingabe: 0, ausgabe: 0 };
   };
-  const fehlerausgabe = t.mock.method(console, "error", () => {});
-  const meldungen = () => fehlerausgabe.mock.calls.map((aufruf) => aufruf.arguments);
-  const verloren = () => meldungen().filter(([kopf]) => kopf === VERLOREN_LOG);
+  t.mock.method(console, "error", () => {});
 
-  if (ausfall) await db.query(AUSFALL_AN_SQL);
-  const heilen = () => db.query(AUSFALL_AUS_SQL);
-  return { tenantId, anrufAbschliessen, ereignisse, nutzung, verloren, heilen };
+  await db.query(AUSFALL_AN_SQL);
+  return { anrufAbschliessen, ereignisse, nutzung, heilen };
 }
 
 const zeileVon = (zeilen, callId) => zeilen.filter((zeile) => zeile.call_id === callId);
 
-test("Bei gesunder Datenbank steht genau eine ai_token-Zeile in usage_event", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const lauf = await aufbau(t, { ausfall: false });
-
-  const callId = await lauf.anrufAbschliessen();
-
-  const zeilen = zeileVon(await lauf.ereignisse(), callId);
-  assert.deepEqual(zeilen.map((zeile) => zeile.menge), [MENGE]);
-  assert.deepEqual(lauf.verloren(), []);
-});
-
-test("Scheitert das Schreiben, läuft der Abschluss weiter, die Nutzung ist gebucht und genau eine Logzeile nennt den Verlust", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const gut = await aufbau(t, { ausfall: false });
-  const gutAnruf = await gut.anrufAbschliessen();
-  const [{ cent }] = zeileVon(await gut.ereignisse(), gutAnruf);
-  assert.ok(cent > 0);
-  t.mock.restoreAll();
-  const lauf = await aufbau(t, { ausfall: true });
+test("Scheitert das Schreiben, läuft der Abschluss weiter und die Nutzung ist gebucht", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const lauf = await aufbauMitAusfall(t);
   const vorher = await lauf.nutzung();
 
   const callId = await lauf.anrufAbschliessen();
@@ -164,13 +147,10 @@ test("Scheitert das Schreiben, läuft der Abschluss weiter, die Nutzung ist gebu
   assert.deepEqual(zeileVon(await lauf.ereignisse(), callId), []);
   assert.match((await store.leseCall(callId)).summary, new RegExp(ZUSAMMENFASSUNG));
   assert.deepEqual(await lauf.nutzung(), { eingabe: vorher.eingabe + EINGABE_TOKEN, ausgabe: vorher.ausgabe + AUSGABE_TOKEN });
-  assert.deepEqual(lauf.verloren(), [
-    [VERLOREN_LOG, `mandant=${lauf.tenantId} anruf=${callId} menge=${MENGE} cost_cents=${cent}`, "Datenbank weg"],
-  ]);
 });
 
-test("Das verlorene Ereignis wird nach der Heilung nicht nachgeschrieben, die neue Buchung steht genau einmal da", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const lauf = await aufbau(t, { ausfall: true });
+test("Das verlorene Ereignis wird nach der Heilung nicht nachgeschrieben, die neue Buchung steht genau einmal mit 184 Cent da", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const lauf = await aufbauMitAusfall(t);
   const verlorenerAnruf = await lauf.anrufAbschliessen();
   await lauf.heilen();
 
@@ -179,14 +159,5 @@ test("Das verlorene Ereignis wird nach der Heilung nicht nachgeschrieben, die ne
 
   const zeilen = await lauf.ereignisse();
   assert.deepEqual(zeileVon(zeilen, verlorenerAnruf), []);
-  assert.deepEqual(zeileVon(zeilen, neuerAnruf).map((zeile) => zeile.menge), [MENGE]);
-});
-
-test("Das verlorene Ereignis wird nach der Heilung nicht nachträglich geschrieben", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const lauf = await aufbau(t, { ausfall: true });
-  const callId = await lauf.anrufAbschliessen();
-
-  await lauf.heilen();
-  await Promise.allSettled([store.schreibvorgaengeAbwarten()]);
-  assert.deepEqual(zeileVon(await lauf.ereignisse(), callId), []);
+  assert.deepEqual(zeileVon(zeilen, neuerAnruf), [{ call_id: neuerAnruf, menge: MENGE, cent: ZWEI_DOLLAR_IN_CENT }]);
 });

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { bewerteGrenzen } from "../../scripts/last/grenzen.mjs";
 import { ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
 import {
   abbruchVorK6,
@@ -18,6 +19,7 @@ import {
   stagingReihe,
   TEXTE,
   UMGEBUNG,
+  WIRKSAM,
   zellen,
 } from "./grenzen-welt.js";
 
@@ -27,17 +29,14 @@ const [ERSTER, BETROFFENER] = KUNDEN;
 const MINUTEN = /minuten/i;
 const GRUEN = Object.freeze({ gruen: true, gruende: [] });
 const VORGESPRAECHE = 2;
-const EINGEHENDE_ZUGLEICH_HOECHSTENS = 2;
 const GESPRAECHE = 4;
 const PRUEF_STELLEN = [2, 3, 4, 5];
 const LETZTES = 5;
 const VORGESPRAECH_MS = 390_000;
 const PRUEFGESPRAECH_MS = 300_000;
 const TAKT_MS = 15_000;
-const KURZER_TAKT_MS = 14_000;
 const REST_S = 360;
 const SCHRANKE_S = 132;
-const SCHRANKE_KURZER_TAKT_S = 128;
 const ZEILEN_BIS_ZUM_INHALT = 2;
 const UEBERZIEHUNG = /(ü|ue)berziehung/i;
 const NICHT_HERGELEITET = /nicht hergeleitet/i;
@@ -68,12 +67,6 @@ function minutenTabelle({ zusammenfassung }) {
 
 const zeileVon = (lauf, kunde) => minutenTabelle(lauf).find((zeile) => zeile.kunde === kunde);
 
-function pruefeRotFuerKunden(lauf, kunde = BETROFFENER) {
-  const gruende = gruendeDerGrenze(lauf, MINUTEN);
-  pruefeKundeGenannt(gruende, kunde);
-  for (const anderer of KUNDEN.filter((name) => name !== kunde)) assert.ok(gruende.every((grund) => !grund.includes(anderer)), `${anderer} ist nicht betroffen, Gruende: ${gruende.join(", ")}`);
-}
-
 function nenntWert({ zusammenfassung }, name, wert) {
   const zeile = zusammenfassung.split("\n").find((text) => name.test(text) && wert.test(text));
   assert.ok(zeile, `die Zusammenfassung nennt ${name} mit ${wert}, war:\n${zusammenfassung}`);
@@ -102,47 +95,30 @@ test("Lastlauf grenzen, Restminuten: 2 eingehende Gespraeche zugleich verbrauche
   }
 });
 
-test("Lastlauf grenzen, Restminuten: bei keinem Kunden laufen je mehr als 2 eingehende Gespraeche zugleich", async (t) => {
-  const lauf = await laufeMitTakt(t);
-  for (const kunde of KUNDEN) {
-    const eingehende = anrufeVon(lauf, kunde).filter(({ richtung }) => richtung === "eingehend");
-    const zugleich = eingehende.map(({ ausgeloest }) => eingehende.filter((anderer) => anderer.ausgeloest <= ausgeloest && ausgeloest < anderer.ende).length);
-    assert.equal(Math.max(...zugleich), EINGEHENDE_ZUGLEICH_HOECHSTENS, `hoechste Zahl gleichzeitiger eingehender Gespraeche von ${kunde}`);
-  }
-});
-
-for (const [ueberziehung, sekunden, gruen] of [
-  [131, [33, 33, 33, 32], true],
-  [132, [33, 33, 33, 33], false],
-  [200, [50, 50, 50, 50], false],
-]) {
-  test(`Lastlauf grenzen, Restminuten: ${ueberziehung} s Ueberziehung bei 132 s Schranke ist ${gruen ? "gruen" : "rot, mit Kunde und beiden Werten"}`, async (t) => {
-    const lauf = await laufeMitTakt(t, { faelle: { [BETROFFENER]: wacheBeendetNach(sekunden) } });
-    assert.deepEqual(zeileVon(lauf, BETROFFENER), { kunde: BETROFFENER, rest: REST_S, verbraucht: REST_S + ueberziehung, ueberziehung, schranke: SCHRANKE_S });
-    if (gruen) assert.deepEqual(lauf.urteil, GRUEN);
-    else pruefeRotFuerKunden(lauf);
+test("Lastlauf grenzen, Restminuten: jeder Kunde wird mit dem Rest und dem Verbrauch gerechnet, die er wirklich hatte", async (t) => {
+  const [unbeendet, knapp, spaetGebucht] = KUNDEN;
+  const lauf = await laufeMitTakt(t, {
+    faelle: {
+      [unbeendet]: { wacheNachMs: null },
+      [knapp]: { jeAnruf: jeGespraech([0], { gespraechMs: 430_000 }) },
+      [spaetGebucht]: { jeAnruf: { 1: { buchungNachMs: 20_000 } } },
+    },
   });
-}
 
-test("Lastlauf grenzen, Restminuten: beendet Hermes die Gespraeche gar nicht, wartet der Kunde ihr Ende nach 5 Minuten ab und der Lauf ist rot mit der ganzen Ueberziehung", async (t) => {
-  const lauf = await laufeMitTakt(t, { faelle: { [BETROFFENER]: { wacheNachMs: null } } });
-  pruefeRotFuerKunden(lauf);
-  const verbraucht = (GESPRAECHE * PRUEFGESPRAECH_MS) / 1000;
-  assert.deepEqual(zeileVon(lauf, BETROFFENER), { kunde: BETROFFENER, rest: REST_S, verbraucht, ueberziehung: verbraucht - REST_S, schranke: SCHRANKE_S });
-});
-
-for (const [ueberziehung, sekunden, gruen] of [
-  [127, [32, 32, 32, 31], true],
-  [128, [32, 32, 32, 32], false],
-]) {
-  test(`Lastlauf grenzen, Restminuten: laeuft der Fristen-Takt auf Staging mit 14 s, liegt die Schranke bei 128 s und ${ueberziehung} s sind ${gruen ? "gruen" : "rot"}`, async (t) => {
-    const lauf = await laufeMitTakt(t, { fristenTaktMs: KURZER_TAKT_MS, faelle: { [BETROFFENER]: wacheBeendetNach(sekunden) } });
-    assert.deepEqual(minutenTabelle(lauf).map(({ schranke }) => schranke), KUNDEN.map(() => SCHRANKE_KURZER_TAKT_S));
-    assert.equal(zeileVon(lauf, BETROFFENER).ueberziehung, ueberziehung);
-    if (gruen) assert.deepEqual(lauf.urteil, GRUEN);
-    else pruefeRotFuerKunden(lauf);
+  await t.test("beendet Hermes die Gespraeche gar nicht, wartet der Kunde ihr Ende nach 5 Minuten ab und die ganze Ueberziehung zaehlt", () => {
+    assert.deepEqual(zeileVon(lauf, unbeendet), { kunde: unbeendet, rest: REST_S, verbraucht: 1200, ueberziehung: 840, schranke: SCHRANKE_S });
   });
-}
+
+  await t.test("mit genau 5 Minuten Rest ist die Pruefung gueltig und rechnet mit dem gelesenen Rest", () => {
+    assert.deepEqual(zeileVon(lauf, knapp), { kunde: knapp, rest: 300, verbraucht: 340, ueberziehung: 40, schranke: SCHRANKE_S });
+  });
+
+  await t.test("bucht Hermes ein Vorgespraech erst 20 s nach seinem Ende, wartet der Kunde darauf, bevor er den Rest liest", () => {
+    assert.equal(zeileVon(lauf, spaetGebucht).rest, REST_S);
+  });
+
+  assert.deepEqual(lauf.urteil, { gruen: false, gruende: [`minuten:${unbeendet}`] }, "rot ist nur der Kunde, dessen Gespraeche Hermes nicht beendet hat");
+});
 
 test("Lastlauf grenzen, Restminuten: nennt Staging den Fristen-Takt nicht, laesst sich keine Schranke rechnen und k6 startet nicht", async () => {
   assert.match(await abbruchVorK6(mitWerten({ FRISTEN_TAKT_MS: undefined })), /FRISTEN_TAKT_MS/);
@@ -152,57 +128,25 @@ const NICHT_GEPRUEFT = [
   ["eines der 4 Gespraeche nie abgehoben wird", { jeAnruf: { [LETZTES]: { ohneAnnahmezeit: true } } }],
   ["Hermes einen der ausgehenden Anrufe abweist", { versuche: { 1: { text: TEXTE.minutes } } }],
   ["eines der 4 Gespraeche erst beginnt, als die anderen schon beendet sind, obwohl die Ueberziehung unter der Schranke bleibt", { jeAnruf: { ...jeGespraech(PRUEF_STELLEN, { gespraechMs: 130_000 }), [LETZTES]: { klingelnMs: 137_000, gespraechMs: 50_000, wacheNachMs: null } } }],
-  ["die 4 Gespraeche zusammen kuerzer sind als der Rest", { jeAnruf: jeGespraech(PRUEF_STELLEN, { gespraechMs: 60_000 }) }],
-  ["die 4 Gespraeche den Rest genau aufbrauchen", { jeAnruf: jeGespraech(PRUEF_STELLEN, { gespraechMs: 90_000 }) }],
 ];
-
-for (const [name, fall] of NICHT_GEPRUEFT) {
-  test(`Lastlauf grenzen, Restminuten: der Lauf ist rot und nennt den Kunden, wenn ${name}, denn dann ist nichts geprueft`, async (t) => {
-    pruefeRotFuerKunden(await laufeMitTakt(t, { faelle: { [BETROFFENER]: fall } }));
-  });
-}
-
-const EINE_MINUTE_MEHR = Object.freeze({ gespraechMs: 430_000 });
-const VORVERBRAUCH = /vorverbrauch/i;
-
-test("Lastlauf grenzen, Restminuten: sind vor der Pruefung nur noch 4 Minuten uebrig, ist der Lauf rot, weil der Vorverbrauch abweicht", async (t) => {
-  const lauf = await laufeMitTakt(t, { faelle: { [BETROFFENER]: { vorherGebuchteMinuten: 2 } } });
-  pruefeRotFuerKunden(lauf);
-  assert.ok(lauf.urteil.gruende.some((grund) => VORVERBRAUCH.test(grund) && grund.includes(BETROFFENER)), `ein Grund nennt den Vorverbrauch, waren: ${lauf.urteil.gruende.join(", ")}`);
-});
-
-test("Lastlauf grenzen, Restminuten: mit genau 5 Minuten Rest ist die Pruefung gueltig und rechnet mit dem gelesenen Rest", async (t) => {
-  const lauf = await laufeMitTakt(t, { faelle: { [BETROFFENER]: { jeAnruf: jeGespraech([0], EINE_MINUTE_MEHR) } } });
-  assert.deepEqual(lauf.urteil, GRUEN);
-  assert.deepEqual(zeileVon(lauf, BETROFFENER), { kunde: BETROFFENER, rest: 300, verbraucht: 340, ueberziehung: 40, schranke: SCHRANKE_S });
-});
-
-test("Lastlauf grenzen, Restminuten: bucht Hermes ein Vorgespraech erst 20 s nach seinem Ende, wartet der Kunde darauf, bevor er den Rest liest", async (t) => {
-  const lauf = await laufeMitTakt(t, { faelle: { [BETROFFENER]: { jeAnruf: { 1: { buchungNachMs: 20_000 } } } } });
-  assert.deepEqual(lauf.urteil, GRUEN);
-  assert.equal(zeileVon(lauf, BETROFFENER).rest, REST_S);
-});
-
-for (const [name, fall] of [
+const VORGESPRAECH_GESTOERT = [
   ["Hermes ein Vorgespraech nie bucht", { jeAnruf: { 1: { nieGebucht: true } } }],
   ["der Ersatz die eingehenden Anrufe ablehnt", { eingehendStatus: HTTP_KAPUTT }],
   ["der Ersatz die Gespraechsdauer nicht annimmt", { meldungStatus: HTTP_KAPUTT }],
+];
+const KUNDENWEG_GESTOERT = [
   ["der Kunde sich nicht anmelden kann", { loginStatus: HTTP_KAPUTT }],
   ["list_calls bei dem Kunden nie antwortet", { listeStoerung: "gateway" }],
   ["ein Gespraech der Pruefung nie endet", { jeAnruf: { [LETZTES]: { haengt: true } } }],
-]) {
-  test(`Lastlauf grenzen, Restminuten: der Lauf endet rot und nennt den Kunden, wenn ${name}`, async (t) => {
-    pruefeRotFuerKunden(await laufeMitTakt(t, { faelle: { [BETROFFENER]: fall } }));
+];
+
+for (const [was, stoerungen] of [["nicht geprueft wurde", NICHT_GEPRUEFT], ["das Vorgespraech scheitert", VORGESPRAECH_GESTOERT], ["der Weg des Kunden scheitert", KUNDENWEG_GESTOERT]]) {
+  test(`Lastlauf grenzen, Restminuten: der Lauf endet rot und nennt jeden Kunden, bei dem ${was}`, async (t) => {
+    const lauf = await laufeMitTakt(t, { faelle: Object.fromEntries(stoerungen.map(([, fall], stelle) => [KUNDEN[stelle], fall])) });
+    const gruende = gruendeDerGrenze(lauf, MINUTEN);
+    for (const [stelle, [name]] of stoerungen.entries()) await t.test(name, () => pruefeKundeGenannt(gruende, KUNDEN[stelle]));
   });
 }
-
-test("Lastlauf grenzen, Restminuten: die Zusammenfassung nennt Abstand der Minuten-Pruefungen, Lesefrist, Lease und Zahl der Gespraeche", async (t) => {
-  const lauf = await laufeMitTakt(t, { fristenTaktMs: KURZER_TAKT_MS });
-  nenntWert(lauf, /MINUTEN_WACHE_TAKT_MS|minuten-?pr(ü|ue)fung/i, /(?<!\d)15(000| s)/);
-  nenntWert(lauf, /MINUTEN_LESEN_FRIST_MS|lesefrist/i, /(?<!\d)3(000| s)/);
-  nenntWert(lauf, /lease/i, /(?<!\d)14(000| s)/);
-  nenntWert(lauf, /gespr(ä|ae)che/i, /(?<!\d)4(?!\d)/);
-});
 
 const RUNDE_ZEILE = /fristen-?runde|hermes_deadline_round_max/i;
 const VERSAEUMT_ZEILE = /hermes_call_deadline_missed_total/;
@@ -220,37 +164,12 @@ test("Lastlauf grenzen, Restminuten: die Zusammenfassung nennt die laengste Fris
   assert.deepEqual(lauf.urteil, GRUEN);
 });
 
-for (const [name, fristenTaktMs, rundeMs, hergeleitet] of [
-  ["1 ms kuerzer als der Takt", TAKT_MS, TAKT_MS - 1, true],
-  ["so lang wie der Takt", TAKT_MS, TAKT_MS, false],
-  ["laenger als der auf Staging verkuerzte Takt", KURZER_TAKT_MS, KURZER_TAKT_MS + 500, false],
-]) {
-  test(`Lastlauf grenzen, Restminuten: ist die laengste Fristen-Runde ${name}, sagt die Zusammenfassung ${hergeleitet ? "nichts dazu" : "dass die Schranke nicht hergeleitet ist"} und der Lauf bleibt gruen`, async (t) => {
-    const lauf = await laufeMitTakt(t, { fristenTaktMs, metrik: grafana({ runden: [{ instance: stagingReihe("abc-1"), wert: rundeMs }] }) });
-    assert.equal(NICHT_HERGELEITET.test(lauf.zusammenfassung), !hergeleitet, lauf.zusammenfassung);
-    assert.deepEqual(lauf.urteil, GRUEN);
-  });
-}
-
-for (const name of ["STAGING_METRIK_URL", "STAGING_METRIK_TOKEN"]) {
-  test(`Lastlauf grenzen, Restminuten: fehlt ${name}, startet k6 nicht und die Meldung nennt den Namen`, async () => {
-    assert.match(await abbruchVorK6({}, { umgebung: { ...UMGEBUNG, [name]: " " } }), new RegExp(`\\b${name}(?![A-Z])`));
-  });
-}
-
-const nurProduktion = [{ instance: PRODUKTION_REIHE, wert: 1 }];
-for (const [name, metrik] of [
-  ["keine Fristen-Runde von Staging kennt", grafana({ runden: nurProduktion })],
-  ["keinen Zaehler der versaeumten Fristen von Staging kennt", grafana({ runden: RUHIGE_RUNDEN, versaeumt: nurProduktion })],
-  ["mit 500 antwortet", () => new Response("{}", { status: HTTP_KAPUTT })],
-  ["nicht erreichbar ist", () => Promise.reject(new Error("netz"))],
-]) {
-  test(`Lastlauf grenzen, Restminuten: der Lauf ist rot mit der Metrik als Grund, wenn Grafana am Ende ${name}, und die Tabelle der Kunden steht trotzdem da`, async (t) => {
-    const lauf = await laufeMitTakt(t, { metrik });
-    gruendeDerGrenze(lauf, /metrik/i);
-    assert.deepEqual(minutenTabelle(lauf).map(({ kunde }) => kunde), KUNDEN);
-  });
-}
+test("Lastlauf grenzen, Restminuten: kennt Grafana am Ende keine Fristen-Runde und keinen Zaehler von Staging, ist der Lauf rot mit der Metrik als Grund, und die Tabelle der Kunden steht trotzdem da", async (t) => {
+  const nurProduktion = [{ instance: PRODUKTION_REIHE, wert: 1 }];
+  const lauf = await laufeMitTakt(t, { metrik: grafana({ runden: nurProduktion, versaeumt: nurProduktion }) });
+  assert.deepEqual(lauf.urteil, { gruen: false, gruende: ["fristen_metrik_fehlt"] });
+  assert.deepEqual(minutenTabelle(lauf).map(({ kunde }) => kunde), KUNDEN);
+});
 
 test("Lastlauf grenzen, Restminuten: scheitert die Messwert-Abfrage am Ende ohne Antwort, nennt die Zusammenfassung den Fehlercode und die Tabelle der Kunden", async (t) => {
   const netzfehler = () => Promise.reject(new TypeError("fetch failed", { cause: Object.assign(new Error("connect"), { code: "ENETUNREACH" }) }));
@@ -268,3 +187,51 @@ test("Lastlauf grenzen, Restminuten: weder Ergebnis noch Protokoll oder Zusammen
     for (const geheim of [...nummern, EIGENE_NUMMER, MCP_TOKEN, ERSATZ_ZUGANG_TESTWERT, UMGEBUNG.STAGING_METRIK_TOKEN]) assert.ok(!text.includes(geheim), `${geheim} steht in: ${text}`);
   }
 });
+
+const OHNE_VERSAEUMTE = Object.freeze({ wert: 0 });
+const NICHT_GEMESSEN = Object.freeze({ nichtGemessen: "staging_meldet_keinen_wert" });
+const RUHIGE_RUNDE = Object.freeze({ hoechst: 5 });
+
+function belegeMit(kunde, { rest = 360, verbraucht = 460, gespraeche = 4, nacheinander = false }) {
+  const dauerMs = (verbraucht * 1000) / gespraeche;
+  const anrufe = Array.from({ length: gespraeche }, (_, stelle) => {
+    const beginn = nacheinander ? stelle * dauerMs : 0;
+    return { kunde, beginn, ende: beginn + dauerMs };
+  });
+  return [{ kunde, rest }, ...anrufe];
+}
+
+function bewerteRestminuten({ taktMs = TAKT_MS, runde = RUHIGE_RUNDE, versaeumteFristen = OHNE_VERSAEUMTE, ...verbrauch }) {
+  const grenzBelege = KUNDEN.flatMap((kunde) => belegeMit(kunde, kunde === BETROFFENER ? verbrauch : {}));
+  const { urteil, grenzBericht } = bewerteGrenzen({ ressourcen: { server: { versaeumteFristen } }, grenzBelege }, { ...WIRKSAM, FRISTEN_TAKT_MS: taktMs }, runde);
+  return { gruende: urteil.gruende.filter((grund) => /^(minuten|fristen_metrik_fehlt)/.test(grund)), hergeleitet: !NICHT_HERGELEITET.test(grenzBericht) };
+}
+
+for (const { fall, eingabe, gruende } of [
+  { fall: "131 s Ueberziehung bei Takt 15 s", eingabe: { verbraucht: 491 }, gruende: [] },
+  { fall: "132 s Ueberziehung bei Takt 15 s", eingabe: { verbraucht: 492 }, gruende: ["minuten:grenze_minuten-1"] },
+  { fall: "127 s Ueberziehung bei Takt 14 s", eingabe: { taktMs: 14_000, verbraucht: 487 }, gruende: [] },
+  { fall: "128 s Ueberziehung bei Takt 14 s", eingabe: { taktMs: 14_000, verbraucht: 488 }, gruende: ["minuten:grenze_minuten-1"] },
+  { fall: "300 s Rest vor der Pruefung", eingabe: { rest: 300, verbraucht: 340 }, gruende: [] },
+  { fall: "299 s Rest vor der Pruefung", eingabe: { rest: 299, verbraucht: 340 }, gruende: ["minuten_vorverbrauch:grenze_minuten-1"] },
+  { fall: "weniger verbraucht als der Rest", eingabe: { verbraucht: 240 }, gruende: ["minuten:grenze_minuten-1"] },
+  { fall: "der Rest genau aufgebraucht", eingabe: { verbraucht: 360 }, gruende: ["minuten:grenze_minuten-1"] },
+  { fall: "nur 3 Gespraeche", eingabe: { gespraeche: 3 }, gruende: ["minuten:grenze_minuten-1"] },
+  { fall: "4 Gespraeche nacheinander statt zugleich", eingabe: { nacheinander: true }, gruende: ["minuten:grenze_minuten-1"] },
+  { fall: "laengste Fristen-Runde nicht gemessen", eingabe: { runde: NICHT_GEMESSEN }, gruende: ["fristen_metrik_fehlt"] },
+  { fall: "versaeumte Fristen nicht gemessen", eingabe: { versaeumteFristen: NICHT_GEMESSEN }, gruende: ["fristen_metrik_fehlt"] },
+]) {
+  test(`Lastlauf grenzen, Restminuten: ${fall} ergibt ${gruende.join() || "keinen Grund"}`, () => {
+    assert.deepEqual(bewerteRestminuten(eingabe).gruende, gruende);
+  });
+}
+
+for (const { taktMs, hoechst, hergeleitet } of [
+  { taktMs: 15_000, hoechst: 14_999, hergeleitet: true },
+  { taktMs: 15_000, hoechst: 15_000, hergeleitet: false },
+  { taktMs: 14_000, hoechst: 14_500, hergeleitet: false },
+]) {
+  test(`Lastlauf grenzen, Restminuten: dauert die laengste Fristen-Runde ${hoechst} ms bei Takt ${taktMs} ms, ist die Schranke ${hergeleitet ? "" : "nicht "}hergeleitet und der Lauf deshalb nicht rot`, () => {
+    assert.deepEqual(bewerteRestminuten({ taktMs, runde: { hoechst } }), { gruende: [], hergeleitet });
+  });
+}

@@ -78,11 +78,13 @@ export async function pruefeRenderDienst(zugang) {
   return { ...zugang, ownerId: daten.ownerId };
 }
 
-export async function laufendeInstanzen(zugang) {
+export async function leseInstanzen(zugang) {
   const { status, daten } = await renderZugang({ ...zugang, serviceId: STAGING_DIENST }).instanzen();
   if (status !== HTTP_OK || !Array.isArray(daten)) renderNichtLesbar(status, "die laufenden Instanzen von hermes-staging");
-  return daten.filter((instanz) => (instanz?.status ?? INSTANZ_LAEUFT) === INSTANZ_LAEUFT).map((instanz) => instanz?.id);
+  return daten.filter((instanz) => (instanz?.status ?? INSTANZ_LAEUFT) === INSTANZ_LAEUFT);
 }
+
+export const laufendeInstanzen = async (zugang) => (await leseInstanzen(zugang)).map((instanz) => instanz?.id);
 
 export const zaehleInstanzen = async (zugang) => (await laufendeInstanzen(zugang)).length;
 

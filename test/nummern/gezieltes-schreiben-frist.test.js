@@ -19,7 +19,6 @@ const NUMMER_AENDERN = /^\s*UPDATE\s+number\b/i;
 const ZEITGRENZE_MS = 120_000;
 const SCHREIBFRIST_MS = 120_000;
 const FRIST_MELDUNG = "[pg] gezieltes Schreiben der Nummern: Frist abgelaufen";
-const RUNDEN_NACH_DER_FRIST = 200;
 
 const db = await neueTestdatenbank();
 const haengende = [];
@@ -151,7 +150,7 @@ test("Haengt das Anlegen der Startnummer, meldet es nach der Frist einen Fehler,
   assert.equal(anlegen.stand, "offen");
 
   t.mock.timers.tick(1);
-  for (let warten = 0; warten < RUNDEN_NACH_DER_FRIST && anlegen.stand === "offen"; warten += 1) await runde();
+  await warteBis(t, { quellen: [aenderungen] }, () => anlegen.stand !== "offen");
   assert.equal(anlegen.stand, FRIST_MELDUNG, "nach Ablauf der Frist wartet das Anlegen nicht weiter und nennt den Grund");
   assert.equal(verworfen().length, 1, "die haengende Verbindung geht nicht in den Pool zurueck");
 

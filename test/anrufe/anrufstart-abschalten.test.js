@@ -1,26 +1,20 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { ANRUFSTART_AUSGANG, ANRUFSTART_SPERRE, makeAnrufstartAuftrag } from "../../src/elevenlabs/anrufstart-auftrag.ts";
-import * as speicher from "../../src/store/eingang.js";
+import { anrufstartOhneDatenbank } from "../gemeinsam/anrufstart-ohne-datenbank.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { legeMandantAn, makePgTestStore, warteBis } from "../pg-helpers.js";
+import { warteBis } from "../pg-helpers.js";
 import { AENDERUNGEN_DER_WARTESCHLANGE_MELDEN_SQL, mitZweiHermesAufPostgres, postgresVorhanden, rufeAnMit } from "./hermes-mit-postgres.js";
 import { CONSULT_ON } from "../mcp-draht-pfade.js";
 import { makeTelnyxSigner, starteAttrappe, vorspannUmgebung } from "./el-bein-attrappe.js";
 
-const MANDANT = "t_anrufstart_abschalten";
 const ZIEL = "+4915112340044";
-const ABSENDER = "+4930555000404";
-const FEST_MS = Date.parse("2026-11-18T10:00:00.000Z");
 const ZEITGRENZE_MS = 120_000;
-const WARTEFRIST_MS = 120_000;
 const HTTP_OK = 200;
 const EXIT_OK = 0;
 const EL_PLAETZE = 4;
 const WAHL_PFAD = "/v2/calls";
 const SERVER_FRIST_MS = "6000";
-const AUFTRAG_ZURUECK = "auftrag-zurueck";
 const AUFTRAG_BEENDET = ["completed", "failed", "cancelled"];
 const JOB_SQL = "SELECT state FROM pgboss.job WHERE name = 'anrufstart'";
 const ABLAGE_SQL = "SELECT count(*)::int AS anzahl FROM pgboss.job WHERE name = 'anrufstart_totpost'";
@@ -32,95 +26,50 @@ const KEY_FACTS_SQL = "SELECT context->'key_facts' AS key_facts FROM call WHERE 
 const VOR_121_SEKUNDEN_BEAUFTRAGT_SQL = `UPDATE call
   SET started_at = to_char(now() AT TIME ZONE 'UTC' - interval '121 seconds', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') WHERE id = $1`;
 
-async function neuerAufbau({ abschaltend, eingefroren = false, abgebrochen = false, markerVorMs = null, abschaltenBeimBelegen = false }) {
-  const { store: db, runner } = await makePgTestStore();
-  await legeMandantAn(db, MANDANT);
-  const call = db.createCall({ direction: "outbound", from: ABSENDER, to: ZIEL, goal: "Test", tenantId: MANDANT });
-  call.startedAt = new Date(FEST_MS).toISOString();
-  await db.persistCall(call.id);
-  const marker = speicher.makePostgresAnrufstartMarker(runner);
-  if (markerVorMs !== null)
-    await marker.setze({ callId: call.id, tenantId: MANDANT, jetztIso: new Date(FEST_MS - markerVorMs).toISOString() });
-  const spur = [];
-  const server = { schaltetAb: abschaltend };
-  const auftrag = makeAnrufstartAuftrag({
-    store: { leseCall: (id) => db.leseCall(id), anderesAnrufMitKonversation: (id, konv) => db.anderesAnrufMitKonversation(id, konv), anrufstartMarker: marker },
-    starte: async () => {
-      spur.push("starte");
-    },
-    anbieterGespraeche: {
-      liste: async () => {
-        spur.push("abgleich");
-        return { conversations: [], has_more: false };
-      },
-      hole: async () => null,
-    },
-    haltAnrufStartFest: () => {},
-    beendeStartUnklar: async () => {},
-    sperren: { eingefroren: () => eingefroren, pausiert: () => false, abgebrochen: () => abgebrochen, abschaltend: () => server.schaltetAb },
-    platz: {
-      belege: async () => {
-        spur.push("leitung-belegt");
-        server.schaltetAb ||= abschaltenBeimBelegen;
-        return true;
-      },
-      beendeNachWartefrist: async () => {},
-      warte: async () => {},
-    },
-    wartefristMs: WARTEFRIST_MS,
-    beendeOhneWahl: async (callId, grund) => {
-      spur.push(`ohne-wahl:${grund}`);
-    },
-    armeTimer: () => {},
-    mandantenToken: () => "token-abschalten",
-    jetztMs: () => FEST_MS,
-  });
-  return { auftrag: () => auftrag({ payload: { callId: call.id } }), spur };
-}
-
 const FAELLE = [
-  { name: "laeuft nichts zu, wird gewaehlt", abschaltend: false, ausgang: ANRUFSTART_AUSGANG.GESTARTET, spur: ["leitung-belegt", "starte"] },
   {
-    name: "ein wartender Anruf geht zurueck in die Warteschlange, ohne Wahl, ohne Ende und ohne eine Leitung zu belegen",
-    abschaltend: true,
-    ausgang: AUFTRAG_ZURUECK,
+    name: "läuft der Server weiter, wird gewählt",
+    lage: {},
+    ausgang: "gestartet",
+    spur: ["leitung-belegt", "start-vermerkt", "gewaehlt", "zeitgrenzen-gestellt"],
+  },
+  {
+    name: "ein wartender Anruf geht zurück in die Warteschlange, ohne Wahl, ohne Ende und ohne eine Leitung zu belegen",
+    lage: { abschaltend: () => true },
+    ausgang: "auftrag-zurueck",
     spur: [],
   },
   {
-    name: "hat der Kunde den Anruf abgebrochen, geht er nicht zurueck in die Warteschlange",
-    abschaltend: true,
-    abgebrochen: true,
-    ausgang: ANRUFSTART_AUSGANG.ABGESPERRT,
+    name: "hat der Kunde den Anruf abgebrochen, geht er nicht zurück in die Warteschlange",
+    lage: { abschaltend: () => true, anruf: { status: "cancelled" } },
+    ausgang: "abgesperrt",
     spur: [],
   },
   {
-    name: "beginnt das Abschalten erst, wenn der Anruf seine Leitung schon hat, wird er noch hier gewaehlt",
-    abschaltend: false,
-    abschaltenBeimBelegen: true,
-    ausgang: ANRUFSTART_AUSGANG.GESTARTET,
-    spur: ["leitung-belegt", "starte"],
+    name: "beginnt das Abschalten erst, wenn der Anruf seine Leitung schon hat, wird er noch hier gewählt",
+    lage: { abschaltend: (spur) => spur.includes("leitung-belegt") },
+    ausgang: "gestartet",
+    spur: ["leitung-belegt", "start-vermerkt", "gewaehlt", "zeitgrenzen-gestellt"],
   },
   {
     name: "OUTBOUND_FROZEN geht dem Abschalten vor",
-    abschaltend: true,
-    eingefroren: true,
-    ausgang: ANRUFSTART_AUSGANG.ABGESPERRT,
-    spur: [`ohne-wahl:${ANRUFSTART_SPERRE.EINGEFROREN}`],
+    lage: { abschaltend: () => true, eingefroren: () => true },
+    ausgang: "abgesperrt",
+    spur: ["beendet:outbound-frozen"],
   },
   {
-    name: "ein schon gesetzter Marker wird beim Abschalten nur abgeglichen, nie neu gestartet",
-    abschaltend: true,
-    markerVorMs: 0,
-    ausgang: ANRUFSTART_AUSGANG.OFFEN,
-    spur: ["abgleich"],
+    name: "wurde der Start schon versucht, sieht Hermes nur beim Anbieter nach und wählt nie neu",
+    lage: { abschaltend: () => true, startVersuchtVorS: 0 },
+    ausgang: "offen",
+    spur: ["beim-anbieter-nachgesehen"],
   },
 ];
 
-for (const fall of FAELLE)
-  test(`K5b-4c Anrufstart beim Abschalten: ${fall.name}`, async () => {
-    const aufbau = await neuerAufbau(fall);
-    assert.equal(await aufbau.auftrag(), fall.ausgang);
-    assert.deepEqual(aufbau.spur, fall.spur);
+for (const { name, lage, ausgang, spur } of FAELLE)
+  test(`Anrufstart beim Abschalten des Servers: ${name}`, async () => {
+    const anrufstart = anrufstartOhneDatenbank(lage);
+    assert.equal(await anrufstart.fuehreAus(), ausgang);
+    assert.deepEqual(anrufstart.spur, spur);
   });
 
 async function mitWartendemAnrufAufA(t, lauf, { zusatzEnv = {}, auftrag = {} } = {}) {
