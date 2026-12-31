@@ -37,6 +37,7 @@ const WERKZEUG_FAELLE = [
   { titel: "Website-Auswahl am PR", job: "website-auswahl", ereignis: "pull_request", werkzeug: /website-auswahl\.mjs/ },
   { titel: "Website-Auswahl in der Merge-Schlange", job: "website-auswahl", ereignis: "merge_group", werkzeug: /website-auswahl\.mjs/ },
   { titel: "Verteilung am PR", job: "verteilung", ereignis: "pull_request", werkzeug: /testverteilung\.mjs verteilen/ },
+  { titel: "Verteilung in der Merge-Schlange", job: "verteilung", ereignis: "merge_group", werkzeug: /testverteilung\.mjs verteilen/ },
 ];
 const INSTALLATION = ["curl", "sha256sum", "tar", "python3"];
 const WERKZEUG_ATTRAPPE = `#!/bin/bash
