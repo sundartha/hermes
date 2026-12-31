@@ -33,7 +33,7 @@
 }
 
 /* In niedrigen Fenstern ist --e hier klein. Die Kanten bleiben trotzdem dieselben wie im Kopf darüber. */
-@media (min-aspect-ratio: 1001/1000) {
+@media (min-aspect-ratio: 1251/1000) {
   [data-fassung="desktop"] .start .wrap {
     width: min(max(min(92 * var(--e), 91%), var(--seitenbreite)), 100% - 2 * max(env(safe-area-inset-left), env(safe-area-inset-right)) - 1rem);
   }
@@ -170,7 +170,7 @@
 }
 
 /* Am Handy quer lägen die Stimmen unter dem Bildrand (--u in grund.css). Die Cookie-Frage steht dort deshalb gleich unter dem Kopf. */
-@media (min-aspect-ratio: 1/1) and (max-height: 524px) {
+@media (min-aspect-ratio: 5/4) and (max-height: 524px) {
   [data-fassung="desktop"] .start:has([data-consent-platz] > :not([hidden])) {
     height: auto;
   }
@@ -252,6 +252,15 @@
   color: #c9b6a8;
 }
 
+/* Ist das Fenster quer, aber fast so hoch wie breit, stehen Telefon und Caesar unten: Die Schrift rückt nach oben, statt mitten in
+   der freien Fläche zu stehen. --hoeher: so viel höher ist das Fenster, als die Szene braucht. */
+@media (min-aspect-ratio: 1251/1000) {
+  [data-fassung="desktop"] .start-text {
+    --hoeher: max(0px, 100svh - 100.8 * var(--u));
+    bottom: calc(2.5 * var(--u) + 0.7 * var(--hoeher));
+  }
+}
+
 /* In breiten, niedrigen Fenstern bliebe zwischen Schrift und Telefon eine große Lücke: Die Schrift wird größer, Telefon und
    Caesar rücken näher. */
 @media (min-aspect-ratio: 21/10) and (min-width: 1000px) {
@@ -293,7 +302,7 @@
 }
 
 /* Hochkant: dieselben Teile untereinander. --s ist 1rem auf einem Fenster von 390 × 800. */
-@media (max-aspect-ratio: 1/1) {
+@media (max-aspect-ratio: 5/4) {
   [data-fassung="desktop"] .start {
     --s: min(4.1026vw, 2svh);
     --e: var(--s);
@@ -359,7 +368,8 @@
   /* --e ist hier die Einheit des Telefons: so hoch, wie die Bühne erlaubt, und höchstens 46 % so breit wie sie. */
   [data-fassung="desktop"] .start-buehne > * {
     --e: calc(min(100cqh - 1.5 * var(--s), 46cqw * 2.049) / 36.625);
-    --links: calc(var(--seite) + max(0px, (100cqw - 2 * var(--seite) - 44 * var(--e)) / 2));
+    --frei: max(0px, 100cqw - 2 * var(--seite) - 44 * var(--e));
+    --links: calc(var(--seite) + var(--frei) / 2);
     --nase: calc(var(--links) + 17.875 * var(--e) + 0.5625 * var(--s));
     --breit: min(100cqh / 0.798 * 930 / 1140, (100cqw - 0.625 * var(--s) - var(--nase)) / 0.58);
   }
@@ -469,7 +479,7 @@
 
 /* Im halb breiten Fenster am Computer und auf dem Tablet füllt die Überschrift die Zeile. Darunter steht der Satz in zwei Zeilen, dann der
    Knopf mit den vier Assistenten. */
-@media (min-width: 560px) and (max-aspect-ratio: 1/1) {
+@media (min-width: 560px) and (max-aspect-ratio: 5/4) {
   [data-fassung="desktop"] .start h1 {
     margin-top: calc(1.9 * var(--s));
     font-size: min(14vw, 10.6svh);
@@ -489,9 +499,29 @@
   }
 }
 
+/* Wird das Fenster breiter als hoch, bleibt rechts neben Satz und Knopf Platz. Telefon und Caesar rücken dorthin, je breiter, desto
+   weiter, und wachsen, bis das Telefon an den Satz stößt. --neben: die Breite neben dem Knopf (höchstens 23,5 seiner --e). */
+@media (min-width: 560px) and (min-aspect-ratio: 19/20) and (max-aspect-ratio: 5/4) {
+  [data-fassung="desktop"] .start-buehne > * {
+    --neben: calc(100cqw - 2 * var(--seite) - 23.5 * max(min(0.94 * var(--s), 2.5vw), 0.8125rem));
+    --e: calc(max(min(100cqh - 1.5 * var(--s), 46cqw * 2.049), min(var(--neben) * 36.625 / 44, 100cqh + 2.6 * var(--s))) / 36.625);
+    --links: calc(var(--seite) + var(--frei) / 2 + min(var(--frei) / 2, 4 * (100vw - 95vh)));
+    --breit: min(max(100cqh, 36.625 * var(--e) + 1.5 * var(--s)) / 0.798 * 930 / 1140, (100cqw - 0.625 * var(--s) - var(--nase)) / 0.58);
+  }
+
+  /* Der leere Rand neben dem Knopf liegt über dem Telefon und fängt dort sonst die Maus ab. */
+  [data-fassung="desktop"] .start-text {
+    pointer-events: none;
+  }
+
+  [data-fassung="desktop"] .start-text > * {
+    pointer-events: auto;
+  }
+}
+
 /* Ab hier passen alle drei Stimmen ganz ins Fenster, jede in zwei Zeilen. Nur solange die Cookie-Frage die Breite füllt, warten sie
    daneben. */
-@media (min-width: 680px) and (max-aspect-ratio: 1/1) {
+@media (min-width: 680px) and (max-aspect-ratio: 5/4) {
   [data-fassung="desktop"] .stimmen {
     --e: max(min(0.9 * var(--s), 1.95vw), 0.75rem);
   }
@@ -506,7 +536,7 @@
 }
 
 /* Hinter der Leiste von Safari (grund.css) gehen die Stimmen weiter. */
-@media (max-aspect-ratio: 1/1) and (pointer: coarse) {
+@media (max-aspect-ratio: 5/4) and (pointer: coarse) {
   [data-fassung="desktop"] .start {
     --un: calc(5rem + var(--spiel));
     height: calc(max(100svh, 29rem) + var(--un));
@@ -528,7 +558,7 @@
 }
 
 /* Auf sehr kleinen Handys reicht die Höhe nicht für beides. Auch hier steht die Cookie-Frage deshalb gleich unter dem Kopf. */
-@media (max-aspect-ratio: 1/1) and (max-height: 511.98px) {
+@media (max-aspect-ratio: 5/4) and (max-height: 511.98px) {
   [data-fassung="desktop"] .stimmen:has([data-consent-root]:not([hidden])) {
     order: -1;
     margin-top: 1rem;

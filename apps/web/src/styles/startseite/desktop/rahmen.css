@@ -96,7 +96,7 @@ body:where(:has([data-fassung="desktop"])) > .kopf .k-klein {
 }
 
 /* Hochkant: Marke und „Anmelden“ auf einer Linie, so hoch wie der Platz, den start.css oben lässt. */
-@media (max-aspect-ratio: 1/1) {
+@media (max-aspect-ratio: 5/4) {
   body:where(:has([data-fassung="desktop"])) > .kopf {
     --s: min(4.1026vw, 2svh);
     --rand: max(1.5 * var(--s), 4.5vw, env(safe-area-inset-left), env(safe-area-inset-right));

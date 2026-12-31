@@ -56,7 +56,7 @@
 }
 
 /* Hochkant steht die Taste beim Titel über "Mit Ton", danach passt neben "Mit Ton" nur ihr Zeichen. */
-@media (max-aspect-ratio: 1/1) {
+@media (max-aspect-ratio: 5/4) {
   .fa-leiste {
     bottom: calc(1.2em + env(safe-area-inset-bottom, 0px));
     gap: 0.8em;
@@ -119,7 +119,7 @@
 }
 
 /* Am Handy rücken beide Tasten zusammen, damit der Hahn auf der Tafel frei steht. */
-@media (max-width: 559.98px) and (max-aspect-ratio: 1/1) {
+@media (max-width: 559.98px) and (max-aspect-ratio: 5/4) {
   .fa-leiste:has(> .beim-titel) {
     margin-bottom: -0.4em;
   }

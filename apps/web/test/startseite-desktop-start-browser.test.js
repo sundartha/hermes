@@ -24,8 +24,9 @@ const PHONE = Object.freeze({ width: 390, height: 844 });
 const TINY_PHONE = Object.freeze({ width: 320, height: 454 });
 const TABLET = Object.freeze({ width: 768, height: 1024 });
 const TABLET_SIDEWAYS = Object.freeze({ width: 1024, height: 768 });
-const NARROWEST_SIDE_BY_SIDE = Object.freeze({ width: 801, height: 800 });
+const NARROWEST_SIDE_BY_SIDE = Object.freeze({ width: 1001, height: 800 });
 const STACKED_SIZES = [{ width: 320, height: 568 }, { width: 375, height: 553 }, { width: 390, height: 664 }, PHONE, { width: 430, height: 932 }, TABLET, HALF_WINDOW];
+const WIDER_THAN_TALL_SIZES = [{ width: 1093, height: 945 }, { width: 1250, height: 1000 }];
 
 const TOLERANCE_PX = 1;
 const PROBE_STEPS = 6;
@@ -278,6 +279,24 @@ function layoutTests(onShared) {
     });
   }
 
+  for (const size of WIDER_THAN_TALL_SIZES) {
+    onShared(`${size.width}×${size.height}: Ist das Fenster etwas breiter als hoch, steht das Telefon unter dem Satz und rechts neben dem Knopf, und alles passt zusammen in ein Fenster`, size, async (tab) => {
+      for (const lang of ["en", "de"]) {
+        await chooseLanguage(tab, lang);
+        const where = `${size.width}×${size.height}, ${lang}`;
+        await showFirstVoice(tab, lang);
+        const parts = await partsIn(tab, lang);
+        assertAllThere(parts, ALL_PARTS, where);
+        assertInWindow(parts, [...COLUMN, "Schild", ...VOICES], where);
+        assertNothingInFrontOf(parts, ["Überschrift", "Satz", "Knopf"], where);
+        const below = [["Kopf", "Überschrift"], ["Überschrift", "Satz"], ["Satz", "Knopf"], ["Satz", "Telefon"], ["Telefon", "Stimme 1"]];
+        const wrong = below.filter(([upper, lower]) => parts[lower].box.top < parts[upper].box.bottom - TOLERANCE_PX);
+        assert.deepEqual(wrong.map(([upper, lower]) => `${lower} nicht unter ${upper}`), [], `${where}: Die Teile stehen nicht untereinander`);
+        assert.ok(parts.Telefon.box.left >= parts.Knopf.box.right, `${where}: Das Telefon beginnt bei ${parts.Telefon.box.left} px, der Knopf endet erst bei ${parts.Knopf.box.right} px`);
+      }
+    });
+  }
+
   for (const size of [TABLET, HALF_WINDOW]) {
     onShared(`${size.width}×${size.height}: Alle drei Stimmen stehen ganz im Fenster, ohne dass man wischt`, size, async (tab) => {
       for (const lang of ["en", "de"]) {
@@ -326,7 +345,7 @@ async function openWithStoppedClock(tab) {
 }
 
 function callerTests(inTab) {
-  test("Nacheinander rufen Claude, ChatGPT, Gemini, Muse und wieder Claude an; Überschrift und Telefon nennen immer denselben, auch nach „DE“, und kein Name läuft unter das Telefon (801×800, schmalste Aufteilung nebeneinander)", { timeout: ZEITGRENZE_MS }, () =>
+  test("Nacheinander rufen Claude, ChatGPT, Gemini, Muse und wieder Claude an; Überschrift und Telefon nennen immer denselben, auch nach „DE“, und kein Name läuft unter das Telefon (1001×800, schmalste Aufteilung nebeneinander)", { timeout: ZEITGRENZE_MS }, () =>
     inTab(NARROWEST_SIDE_BY_SIDE, async (tab) => {
       await openWithStoppedClock(tab);
       await ask(tab, "watchAssistants()");
