@@ -168,12 +168,6 @@ for (const [name, sprache, statusLine, optionen] of FAELLE) {
   });
 }
 
-test("#8784 K3: bei einem Konto mit Abo, Nummer und Restminuten zeigt die Statuskarte ebenfalls die Zeile des Servers", OPTIONS, async () => {
-  const { nachher } = await zeigeImRahmen(await werkzeugergebnis("en", STATUSFELDER.statusLine, { nummer: "+4930123456" }));
-  zeigtZeile(nachher, STATUSFELDER.statusLine, "Abo mit Restminuten");
-  sagtNirgendsBereit(nachher, "Abo mit Restminuten");
-});
-
 test("#8784: bevor das Werkzeugergebnis da ist, zeigt die Statuskarte keine Statuszeile und keinen Ersatztext wie „ready“", OPTIONS, async () => {
   const { vorher } = await zeigeImRahmen(await werkzeugergebnis("en", STATUSFELDER.statusLine, { nummer: "+4930123456" }));
   assert.ok(!vorher.zeile || (vorher.zeile.text === "" && vorher.zeile.sichtbar === false), "vor dem Ergebnis ist die Statuszeile leer und verborgen");

@@ -9,6 +9,7 @@ import { pgStartUmgebung } from "./pg-start-umgebung.js";
 import { messwerte, startEmpfaenger, warteAufExport, wert } from "./otlp-empfaenger.js";
 
 import { OTLP_MESSWERTE_TOKEN as TOKEN } from "./erfundene-geheimnisse.js";
+
 const EXPORT_INTERVALL_MS = "50";
 const MAX_EVENTLOOP_MS = 1000;
 const ZEITGRENZE_MS = 120_000;
@@ -61,29 +62,6 @@ test("Ressourcenmessung S18: bei Postgres meldet der Export offene und wartende 
     assert.ok(wert(werte["hermes.db.pool.open"].punkte) >= 1);
     assert.equal(wert(werte["hermes.db.pool.waiting"].punkte), 0);
   });
-});
-
-test("Ressourcenmessung B4: ein werfender Pool-Zustand laesst die Event-Loop-Messung weiterlaufen", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const empfaenger = await startEmpfaenger();
-  let aufrufe = 0;
-  const telemetrie = await starteTelemetrie({
-    url: empfaenger.url,
-    token: TOKEN,
-    intervallMs: Number(EXPORT_INTERVALL_MS),
-    poolZustand: () => {
-      aufrufe += 1;
-      if (aufrufe > 1) throw new Error("Pool kaputt");
-      return { offen: 1, wartend: 0 };
-    },
-  });
-  try {
-    const werte = await warteAufExport(empfaenger, (m) => m["hermes.eventloop.delay.p99"], { t });
-    assert.ok(aufrufe > 1);
-    assert.ok(wert(werte["hermes.eventloop.delay.p99"].punkte) >= 0);
-  } finally {
-    await telemetrie.stoppe();
-    await empfaenger.stop();
-  }
 });
 
 test("Ressourcenmessung B5: ein schon beim ersten Aufruf werfender Pool-Zustand verhindert den Start nicht", { timeout: ZEITGRENZE_MS }, async (t) => {

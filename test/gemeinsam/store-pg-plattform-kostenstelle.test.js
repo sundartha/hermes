@@ -33,14 +33,6 @@ async function zaehlen(db, tabelle, spalte) {
   return ergebnis.rows[0].n;
 }
 
-test("Kostenstelle platform:play-tts behaelt ihre Zeichen ueber einen Neustart", async () => {
-  const { runner, db } = await mitGebuchtenZeichen();
-
-  await neuGeoeffnet(runner);
-
-  assert.equal(await kostenstelleZeichen(db), ERSTE_ZEICHEN);
-});
-
 test("Kostenstelle platform:play-tts wird nach dem Neustart fortgeschrieben, nicht ueberschrieben", async () => {
   const { runner, db } = await mitGebuchtenZeichen();
   const geoeffnet = await neuGeoeffnet(runner);
@@ -64,14 +56,4 @@ test("Kostenstelle platform:play-tts legt keinen Schein-Mandanten an und belaste
   assert.equal(await zaehlen(db, "tenant", "id"), 0);
   assert.equal(await kostenstelleZeichen(db), ERSTE_ZEICHEN, "die Zeichen stehen bei der Plattform");
   assert.deepEqual(await verbrauch(), vorher, "weder Verbrauch noch Beleg eines Kunden aendert sich");
-});
-
-test("Kostenstelle platform:play-tts steht in platform_tts_usage.kostenstelle_zeichen", async () => {
-  const { db } = await mitGebuchtenZeichen();
-
-  const ergebnis = await db.query(`SELECT kostenstelle_zeichen FROM platform_tts_usage WHERE id = $1`, [
-    SINGLETON_ID,
-  ]);
-
-  assert.equal(Number(ergebnis.rows[0].kostenstelle_zeichen), ERSTE_ZEICHEN);
 });

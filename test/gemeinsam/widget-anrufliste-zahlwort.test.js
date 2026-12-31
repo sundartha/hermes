@@ -23,7 +23,7 @@ function knoten() {
   };
 }
 
-function ueberschrift(sprache, anzahl) {
+function karte(sprache) {
   const [liste, vor, zahl, nach] = [knoten(), knoten(), knoten(), knoten()];
   const hoerer = [];
   const dokument = {
@@ -41,9 +41,18 @@ function ueberschrift(sprache, anzahl) {
   };
   assert.equal(typeof anrufliste.anruflisteStarten, "function", "src/ui/widgets/calls/anrufliste.ts stellt anruflisteStarten(fenster) bereit");
   anrufliste.anruflisteStarten(fenster);
+  return {
+    vor,
+    empfange: (nachricht) => hoerer.find((h) => h.art === "message").f({ data: nachricht }),
+    ueberschrift: () => [vor.text, zahl.text, nach.text].join(" ").trim(),
+  };
+}
+
+function ueberschrift(sprache, anzahl) {
+  const liste = karte(sprache);
   const calls = Array.from({ length: anzahl }, () => ({}));
-  hoerer.find((h) => h.art === "message").f({ data: { method: ERGEBNIS, params: { structuredContent: { calls } } } });
-  return [vor.text, zahl.text, nach.text].join(" ");
+  liste.empfange({ method: ERGEBNIS, params: { structuredContent: { calls } } });
+  return liste.ueberschrift();
 }
 
 const DE = ["einen", "zwei", "drei", "vier", "fünf", "sechs", "sieben", "acht", "neun", "zehn", "elf", "zwölf"];
@@ -72,6 +81,26 @@ test("widget-anrufliste K4: andere Sprachen behalten die Ziffer", () => {
   assert.equal(ueberschrift("es", 3), "Hermes handled 3 calls recently.");
 });
 
-test("widget-anrufliste K4: ohne Anrufe bleibt der Satz ohne Zahl", () => {
-  assert.equal(ueberschrift("de", 0), "Hermes hat noch keine Anrufe geführt.");
-});
+for (const [sprache, satz] of [
+  ["en", "Hermes has handled no calls yet."],
+  ["de", "Hermes hat noch keine Anrufe geführt."],
+  ["fr", "Hermes n'a traité aucun appel pour l'instant."],
+]) {
+  test(`widget-anrufliste K4: ohne Anrufe steht auf ${sprache} „${satz}“`, () => {
+    assert.equal(ueberschrift(sprache, 0), satz);
+  });
+}
+
+for (const [fall, nachricht] of [
+  ["ein Ergebnis ohne Anrufliste", { method: ERGEBNIS, params: { structuredContent: { number: "+492115550142" } } }],
+  ["ein Ergebnis, dessen Anrufliste keine Liste ist", { method: ERGEBNIS, params: { structuredContent: { calls: "keine Liste" } } }],
+  ["ein Ergebnis ohne Inhalt", { method: ERGEBNIS, params: {} }],
+  ["eine Anrufliste in einer anderen Nachricht", { method: "andere/methode", params: { structuredContent: { calls: [{}] } } }],
+]) {
+  test(`Anrufliste: ${fall} lässt die Überschrift stehen`, () => {
+    const liste = karte("en");
+    liste.vor.text = "Recent calls";
+    liste.empfange(nachricht);
+    assert.equal(liste.ueberschrift(), "Recent calls");
+  });
+}

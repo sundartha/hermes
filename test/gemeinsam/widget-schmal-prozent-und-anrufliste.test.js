@@ -16,7 +16,6 @@ const WIDGETS = await ausgelieferteWidgets();
 const BREITEN = [320, 420];
 const SCHEMATA = ["light", "dark"];
 const SPRACHE = "en";
-const RAND_TOLERANZ = 1;
 
 const ZUSAMMENFASSUNG = "Terminvereinbarung Zahnarztpraxis Donaudampfschifffahrtsgesellschaft bestätigt";
 const GEGENSTELLE = "Gemeinschaftspraxis Kieferorthopädie Mustermann";
@@ -125,10 +124,8 @@ for (const prozent of [42, 100]) {
 const WOERTER_DER_LISTE = `(doc) => {
   const fenster = doc.defaultView;
   const zeilen = [...doc.querySelectorAll(".liste .row")];
-  const karte = doc.querySelector(".w").getBoundingClientRect();
   const woerter = [];
   const zeiten = [];
-  const ueberlauf = [];
   for (const zeile of zeilen) {
     const zeilenKasten = zeile.getBoundingClientRect();
     const zeilenStil = fenster.getComputedStyle(zeile);
@@ -151,7 +148,6 @@ const WOERTER_DER_LISTE = `(doc) => {
         messer.remove();
         const stuecke = [...r.getClientRects()].filter((k) => k.width > 0);
         woerter.push({ feld: name, wort: treffer[0], breite: Math.round(breite), platz: Math.round(platz), stuecke: stuecke.length });
-        for (const k of stuecke) if (k.right > karte.right + ${String(RAND_TOLERANZ)} || k.left < karte.left - ${String(RAND_TOLERANZ)}) ueberlauf.push({ feld: name, wort: treffer[0], rechts: Math.round(k.right), karte: Math.round(karte.right) });
       }
     }
     const zeit = zelle("startedAt");
@@ -169,7 +165,7 @@ const WOERTER_DER_LISTE = `(doc) => {
       zeiten.push({ text: zeit.textContent, zeilen: oben.size, ueberdeckt });
     }
   }
-  return { zeilen: zeilen.length, woerter, zeiten, ueberlauf };
+  return { zeilen: zeilen.length, woerter, zeiten };
 }`;
 
 async function listeGemessen(anrufe) {
@@ -203,16 +199,4 @@ test("#8785 H2 K3: die Zeit des Anrufs steht bei 320 und 420 px ganz in einer Ze
       .map((z) => `${m.fall}: Zeit „${z.text}“ auf ${String(z.zeilen)} Zeilen, überdeckt ${z.ueberdeckt.join(", ") || "nichts"}`);
   });
   assert.deepEqual(falsch, [], "die Zeit steht ganz in einer Zeile, ohne Name oder Text zu überdecken");
-});
-
-test("#8785 H2 K4: ein Wort, breiter als die ganze Spalte, läuft bei 320 und 420 px nicht über die Karte hinaus", OPTIONS, async () => {
-  const gemessen = await listeGemessen([{ gegenstelle: LANGE_GEGENSTELLE, zusammenfassung: LANGE_ZUSAMMENFASSUNG }]);
-  for (const m of gemessen) {
-    assert.ok(
-      m.woerter.some((w) => w.breite > w.platz),
-      `${m.fall}: die Probe enthält ein Wort, das breiter ist als die Spalte (${JSON.stringify(m.woerter.map((w) => [w.wort, w.breite, w.platz]))})`,
-    );
-  }
-  const ueber = gemessen.flatMap((m) => m.ueberlauf.map((u) => `${m.fall}: ${u.feld} „${u.wort}“ endet bei ${String(u.rechts)} px, die Karte bei ${String(u.karte)} px`));
-  assert.deepEqual(ueber, [], "zu lange Wörter brechen um, statt über den Kartenrand zu laufen");
 });

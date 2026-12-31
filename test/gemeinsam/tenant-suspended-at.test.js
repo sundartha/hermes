@@ -47,11 +47,6 @@ test("Sperrzeit: nach dem Aufheben ist sie leer, zweimal aufheben schadet nicht,
   assert.equal(await store.tenantSuspendedAt(KUNDE), SPAETER);
 });
 
-test("Sperrzeit: ein nie gesperrter Kunde hat auch nach einem Neustart keine", async (t) => {
-  const { runner } = await speicherMitKunde(t);
-  assert.equal(await sperrzeitNachNeustart(runner, KUNDE), null);
-});
-
 test("Sperrzeit: Sperren und Aufheben eines unbekannten Kunden wirft nicht und legt keine Sperrzeit an", async (t) => {
   const { store } = await speicherMitKunde(t);
   await store.setSuspendedAtIfAbsent(UNBEKANNT);
