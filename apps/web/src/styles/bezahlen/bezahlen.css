@@ -500,6 +500,10 @@
 
 .konto-zeile p {
   min-width: 0;
+}
+
+.konto-zeile p,
+#aboBeendet {
   color: var(--text);
   font-size: max(0.9375rem, 12px);
   line-height: 1.4;

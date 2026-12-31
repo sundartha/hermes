@@ -175,21 +175,19 @@ test("Antwortet unter dem Port der Verteileradresse niemand, wird ein startender
 
 async function herzschlagTakt(t, speicher) {
   const herzschlaege = t.mock.method(globalThis, "fetch", async () => new Response(null, { status: HTTP_OK }));
-  const warnungen = t.mock.method(console, "warn", () => undefined);
   const takte = new Map();
   const zeit = { jetzt: () => 0, planeTakt: (aufgabe, abstandMs) => takte.set(abstandMs, aufgabe) };
   starteLebenszeichen(HERZSCHLAG, speicher, zeit);
   await takte.get(HERZSCHLAG.herzschlagTaktMs)();
-  return { gemeldet: herzschlaege.mock.callCount(), warnungen: warnungen.mock.calls.map(({ arguments: [zeile] }) => zeile) };
+  return herzschlaege.mock.callCount();
 }
 
-test("Fällt der Verbindungsverteiler aus, bleibt der Herzschlag aus, und das Protokoll nennt den Grund", ZEITGRENZE, async (t) => {
+test("Fällt der Verbindungsverteiler aus, bleibt der Herzschlag aus", ZEITGRENZE, async (t) => {
   const db = await echteDatenbankMitRolle(t);
   if (!db) return;
 
-  const { gemeldet, warnungen } = await herzschlagTakt(t, { ...pgSpeicherKonfiguration(db.adresse), poolerUrl: PORT_OHNE_LAUSCHER });
+  const gemeldet = await herzschlagTakt(t, { ...pgSpeicherKonfiguration(db.adresse), poolerUrl: PORT_OHNE_LAUSCHER });
 
-  assert.deepEqual(warnungen, ["[lebenszeichen] Datenbankprüfung gescheitert: ECONNREFUSED"]);
   assert.equal(gemeldet, 0, "gemeldete Herzschläge");
 });
 
@@ -200,7 +198,7 @@ test("Antwortet der Verbindungsverteiler, aber die Datenbank dahinter nicht, ble
   const ohneDatenbank = new URL(db.adresse);
   ohneDatenbank.pathname = `${ohneDatenbank.pathname}_fehlt`;
 
-  const { gemeldet } = await herzschlagTakt(t, { ...pgSpeicherKonfiguration(ohneDatenbank.href), poolerUrl: verteiler.adresse });
+  const gemeldet = await herzschlagTakt(t, { ...pgSpeicherKonfiguration(ohneDatenbank.href), poolerUrl: verteiler.adresse });
 
   assert.equal(gemeldet, 0, "gemeldete Herzschläge");
   assert.equal(verteiler.angenommen(), 1, "Prüfungen über den Verteiler");

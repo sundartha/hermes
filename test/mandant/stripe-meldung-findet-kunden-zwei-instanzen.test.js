@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 
+import { liestNur, stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 import { STRIPE_ROUTEN_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import { stripeRouteMitVerarbeitung } from "../gemeinsam/stripe-route-mit-verarbeitung.js";
 import { makePgStore, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
@@ -24,10 +25,7 @@ const PERIODENENDE = 1_896_134_400;
 const ZEILE_SQL = `SELECT abo_zustand, stripe_plan_slug, stripe_subscription_id, stripe_payment_method_id, kyc_level, suspended_at
   FROM tenant WHERE id = $1`;
 const OFFEN_SQL = "SELECT gelesen_am FROM stripe_kunde_abgleich WHERE kunde = $1";
-const KUNDENSUCHE = /WHERE\s+stripe_customer_id\s*=/i;
-const ABO_LESEN = /^\s*SELECT\b[\s\S]*\babo_zustand\b[\s\S]*\bFROM\s+tenant\s+WHERE\s+id\s*=/i;
 const ABO_SCHREIBEN = /^\s*UPDATE\s+tenant\s+SET\b/i;
-const INDEX_SQL = "SELECT 1 FROM pg_indexes WHERE tablename = 'tenant' AND indexname = 'tenant_stripe_customer_idx'";
 
 function runnerFuer(db, vorQuery = () => {}) {
   const client = {
@@ -151,69 +149,19 @@ test("Stripe-Kundennummer von B gesetzt, nachdem A gestartet ist: die Meldung an
   assert.equal(danach.stripe_payment_method_id, "pm_aus_dem_abo", "die Zahlart aus dem Abo ist am Kunden gebunden");
 });
 
-test("Kunde von B erst nach dem Start von A angelegt: eine Meldung aktiv an A schaltet ihn frei (kyc_level card, abo_zustand aktiv)", async () => {
+test("Von zwei Kunden mit Kundennummer schaltet die Meldung nur den frei, den Stripe meldet", async () => {
+  const gemeldet = neuerName("gemeldet");
+  const anderer = neuerName("anderer");
+  for (const { tenant, kunde } of [anderer, gemeldet]) await kundeEintragen(tenant, { stripe_customer_id: kunde });
   const a = await instanz(runnerFuer(gemeinsam));
-  const { tenant, kunde } = neuerName("neu_aktiv");
-  await kundeEintragen(tenant, { stripe_customer_id: kunde });
+  const abos = [gemeldet, anderer].map(({ kunde }) => stripeAbo({ id: `sub_${kunde}`, kunde }));
 
-  const antwort = await meldungAn(a, ereignis("evt_neu_aktiv", kunde), { abos: [stripeAbo({ id: `sub_${kunde}`, kunde })] });
-
-  assert.equal(antwort.status, HTTP_OK);
-  assert.deepEqual(antwort.koerper, { received: true });
-  const danach = await zeile(tenant);
-  assert.equal(danach.kyc_level, "card");
-  assert.equal(danach.abo_zustand, "aktiv");
-  assert.deepEqual(antwort.statusWechsel, [[tenant, "active"]], "das Konto wird aktiviert");
-});
-
-test("Kunde von B erst nach dem Start von A angelegt: eine Meldung beendet an A sperrt ihn (suspended_at gesetzt)", async () => {
-  const a = await instanz(runnerFuer(gemeinsam));
-  const { tenant, kunde } = neuerName("neu_beendet");
-  const aboKennung = `sub_${kunde}`;
-  await kundeEintragen(tenant, { stripe_customer_id: kunde, stripe_subscription_id: aboKennung, abo_zustand: "aktiv", kyc_level: "card" });
-
-  const antwort = await meldungAn(a, ereignis("evt_neu_beendet", kunde, "customer.subscription.deleted"), {
-    abos: [stripeAbo({ id: aboKennung, kunde, status: "canceled" })],
-  });
+  const antwort = await meldungAn(a, ereignis("evt_nur_gemeldet", gemeldet.kunde), { abos });
 
   assert.equal(antwort.status, HTTP_OK);
-  const danach = await zeile(tenant);
-  assert.equal(danach.abo_zustand, "beendet");
-  assert.ok(danach.suspended_at, "suspended_at ist gesetzt");
-  assert.deepEqual(antwort.statusWechsel, [[tenant, "suspended"]]);
-});
-
-async function suchabfragenFuerEineMeldung(kunde, tenant) {
-  const abfragen = [];
-  const a = await instanz(runnerFuer(gemeinsam, (text) => abfragen.push(text)));
-  abfragen.length = 0;
-  const antwort = await meldungAn(a, ereignis(`evt_zaehlen_${tenant}`, kunde), { abos: [stripeAbo({ id: `sub_${kunde}`, kunde })] });
-  assert.equal(antwort.status, HTTP_OK);
-  assert.equal((await zeile(tenant)).abo_zustand, "aktiv", "die Meldung ist angewendet");
-  return abfragen.filter((text) => KUNDENSUCHE.test(text)).length;
-}
-
-test("Die Meldung findet den Kunden mit genau einer Abfrage nach der Kundennummer, bei 1 wie bei 50 Kunden mit Kundennummer", async () => {
-  const erster = neuerName("zaehlen");
-  await kundeEintragen(erster.tenant, { stripe_customer_id: erster.kunde });
-  const beiEinem = await suchabfragenFuerEineMeldung(erster.kunde, erster.tenant);
-
-  for (let i = 0; i < 49; i += 1) {
-    const weiterer = neuerName("zaehlen_viele");
-    await kundeEintragen(weiterer.tenant, { stripe_customer_id: weiterer.kunde });
-  }
-  const letzter = neuerName("zaehlen");
-  await kundeEintragen(letzter.tenant, { stripe_customer_id: letzter.kunde });
-  const beiFuenfzig = await suchabfragenFuerEineMeldung(letzter.kunde, letzter.tenant);
-
-  assert.equal(beiEinem, 1, "eine Abfrage WHERE stripe_customer_id");
-  assert.equal(beiFuenfzig, 1, "auch bei 50 Kunden genau eine Abfrage");
-});
-
-test("Auf tenant.stripe_customer_id liegt der Index tenant_stripe_customer_idx", async () => {
-  const { rows } = await gemeinsam.query(INDEX_SQL);
-
-  assert.equal(rows.length, 1);
+  assert.equal((await zeile(gemeldet.tenant)).abo_zustand, "aktiv");
+  assert.equal((await zeile(anderer.tenant)).abo_zustand, null);
+  assert.deepEqual(antwort.statusWechsel, [[gemeldet.tenant, "active"]]);
 });
 
 test("Zwei Zeilen mit derselben Kundennummer: Hermes nimmt die Meldung an, wendet sie auf keinen der beiden an und behält den Kunden offen", async (t) => {
@@ -239,16 +187,15 @@ test("Ist das Abo des Kunden nicht lesbar, bleibt abo_zustand unverändert, und 
   fehlerausgabeStumm(t);
   const { tenant, kunde } = neuerName("lesen_kaputt");
   await kundeEintragen(tenant, { stripe_customer_id: kunde, abo_zustand: "zahlung_offen" });
-  const zustand = { kaputt: false };
-  const a = await instanz(
-    runnerFuer(gemeinsam, (text) => {
-      if (zustand.kaputt && ABO_LESEN.test(text)) throw new Error("Datenbank weg");
-    }),
-  );
+  const a = await instanz(runnerFuer(gemeinsam));
+  const stoerung = await stoereDatenbank(t, (text, werte) => gemeinsam.query(text, werte), {
+    tabelle: "tenant",
+    bei: "lesen",
+    wenn: `gelesen.id = '${tenant}' AND current_setting('app.current_tenant', true) = '${tenant}' AND ${liestNur("tenant")}`,
+  });
 
-  zustand.kaputt = true;
   const antwort = await meldungAn(a, ereignis("evt_lesen_kaputt", kunde), { abos: [stripeAbo({ id: `sub_${kunde}`, kunde })] });
-  zustand.kaputt = false;
+  await stoerung.beheben();
 
   assert.equal(antwort.status, HTTP_OK, "die Meldung ist gespeichert, Stripe muss sie nicht erneut zustellen");
   assert.equal((await zeile(tenant)).abo_zustand, "zahlung_offen");

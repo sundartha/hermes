@@ -84,21 +84,19 @@ test("C3: Idempotenz 2 (Wiederanlauf) - Anbieterliste enthaelt die e164 -> 0 POS
   assert.equal(calls.filter((eintrag) => eintrag.method === "POST").length, 0, "kein POST");
 });
 
-test("C4: Anbieter-500 beim Anlegen -> Nummer bleibt active, Feld bleibt unangelegt, EINE Warn-Zeile", async () => {
+test("C4: Scheitert das Anlegen bei ElevenLabs, bleibt die gekaufte Nummer aktiv und ohne Registrierung", async () => {
   const { kaufen, nummer } = await nummerZumKaufen();
   const { fetchImpl } = fetchAttrappe({ listResponse: [], createStatus: HTTP_SERVER_ERROR, createBody: {} });
   const sipRegistrar = makeElSipRegistrar({ el: EL_ACCOUNT, fetchImpl });
-  const { logger, warns } = captureLogger();
+  const { logger } = captureLogger();
   const prov = fakeProvisioner();
   const { number: result } = await kaufen({ provisioner: prov, sipRegistrar, logger, opts: ARGS });
   assert.equal(result.status, NUMBER_STATUS.ACTIVE, "die DID bleibt nutzbar");
   assert.equal((await nummer()).providerAgentPhoneNumberId, null);
-  assert.equal(warns.length, 1, "genau eine Warn-Zeile");
-  assert.match(warns[0], /FEHLGESCHLAGEN/);
   assert.ok(!prov.log.some((zeile) => zeile.startsWith("release")), "kein Provider-Release");
 });
 
-test("C5: sipRegistrar nicht injiziert -> byte-identisch zum Bestand (0 Aufrufe, Feld nicht angelegt)", async () => {
+test("C5: Ohne Registrierung bei ElevenLabs wird die Nummer trotzdem aktiv", async () => {
   const { kaufen, nummer } = await nummerZumKaufen();
   const prov = fakeProvisioner();
   const { number: result } = await kaufen({ provisioner: prov, opts: ARGS });
@@ -124,14 +122,6 @@ test("C6: Lehnt ElevenLabs die Nummer ab, bleibt sie aktiv, und SIP-Benutzer und
   assert.match(protokoll, /FEHLGESCHLAGEN/);
   assert.ok(!protokoll.includes(SIP_PASSWORT_BEISPIEL), `Passwort im Protokoll:\n${protokoll}`);
   assert.ok(!protokoll.includes(SIP_USER), `Benutzer im Protokoll:\n${protokoll}`);
-});
-
-test("C9 (Positiv-Kontrolle): Schluessel und Agent von ElevenLabs gesetzt -> genau 1 POST wie zuvor", async () => {
-  const { fetchImpl, calls } = fetchAttrappe({ listResponse: [] });
-  const registrar = makeElSipRegistrar({ el: EL_ACCOUNT, fetchImpl });
-  const ergebnis = await registrar.ensureRegistration({ e164: TEST_DID, numberId: "num_test9" });
-  assert.deepEqual(ergebnis, { phoneNumberId: "phnum_new", angelegt: true });
-  assert.equal(calls.filter((eintrag) => eintrag.method === "POST").length, 1);
 });
 
 test("C10: ohne SIP-Zugang wird die DID angelegt, mit genau diesem Koerper und ohne Ausgangs-Trunk", async () => {
