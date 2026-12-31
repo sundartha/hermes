@@ -48,6 +48,7 @@ import {
   minutenpaketAngebot,
   statuszeileAusKopie,
   hasCardOnFile,
+  kontingentFuerTarif,
   laeuftEinAbo,
   gesprocheneMinuten,
   voiceMinutesOf,
@@ -70,7 +71,9 @@ import { makeMinutenpaketRoute } from "./minutenpaket.ts";
 import {
   KUNDENZUSTAND,
   EINRICHTUNG_RUFNUMMER,
+  findPlan,
   kauflaender,
+  verhaeltnisZuStarter,
 } from "../../begriffe/eingang.ts";
 import {
   publicCall,
@@ -89,14 +92,20 @@ function agentView({ number, numberStatus, numberCountry }, { ownerName, sprache
   };
 }
 
+function talkTimeRatioOf({ planSlug, preisKennung }, minutenJeTarif) {
+  const plan = findPlan(planSlug);
+  return plan && verhaeltnisZuStarter(plan, kontingentFuerTarif(minutenJeTarif, planSlug, preisKennung));
+}
+
 async function paymentView({ config, store }, { tenant, sprache, aboLesung, nummernsicht }) {
   const { abo, stripe } = aboLesung;
   const { planSlug, currentPeriodEnd, cancelAtPeriodEnd, zustand } = abo;
-  const quota = await tenantQuotaView(store, tenant, { abo, minutenJeTarif: config.billing.minutenJeTarif });
+  const { minutenJeTarif } = config.billing;
+  const quota = await tenantQuotaView(store, tenant, { abo, minutenJeTarif });
   return {
     statusLine: statuszeileAusKopie({ sprache, aboLesung, agent: nummernsicht, quota }),
     hasCard: hasCardOnFile(stripe),
-    subscription: { planSlug, currentPeriodEnd, cancelAtPeriodEnd, zustand },
+    subscription: { planSlug, currentPeriodEnd, cancelAtPeriodEnd, zustand, talkTimeRatio: talkTimeRatioOf(abo, minutenJeTarif) },
     quota,
   };
 }
