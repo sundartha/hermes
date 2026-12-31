@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { after, test } from "node:test";
 
+import { TEILE, verteile } from "../../tools/testverteilung.mjs";
 import { skriptLauf } from "../gemeinsam/skript-lauf.js";
 
 const WURZEL = resolve(import.meta.dirname, "../..");
@@ -65,11 +66,35 @@ function dateienVon(namen) {
   return namen.map((name) => `test/${name}.test.js`);
 }
 
-test("Nach Dauer absteigend, jede Datei in den Teil mit der kleinsten Summe: 2 Teile mit a=5, b=4, c=3, d=3 ergeben a+d und b+c", { timeout: ZEITGRENZE_MS }, async () => {
-  const [a, b, c, d] = dateienVon(["a", "b", "c", "d"]);
-  const { teile } = await verteilen([d, c, b, a], { teile: 2, dauern: { [a]: 5, [b]: 4, [c]: 3, [d]: 3 } });
-  assert.deepEqual(sortiert(teile), [[a, d], [b, c]], "Teil 1 = a, d; Teil 2 = b, c");
-});
+const VERTEILUNGEN = [
+  {
+    lage: "2 Teile mit a=5, b=4, c=3, d=3: die längste zuerst, jede in den Teil mit der kleinsten Summe",
+    dauern: { a: 5, b: 4, c: 3, d: 3 },
+    dateien: ["d", "c", "b", "a"],
+    teile: 2,
+    erwartet: [["a", "d"], ["b", "c"]],
+  },
+  {
+    lage: "3 Teile mit a=9, b=1, c=4 und n ohne Messwert: n zählt mit dem Median 4, nicht mit 0, 1 oder dem Mittelwert",
+    dauern: { a: 9, b: 1, c: 4 },
+    dateien: ["a", "b", "c", "n"],
+    teile: 3,
+    erwartet: [["a"], ["b", "c"], ["n"]],
+  },
+  {
+    lage: "weniger Dateien als erlaubte Teile: jede Datei bekommt einen eigenen Teil",
+    dauern: {},
+    dateien: ["eins", "zwei", "drei"],
+    teile: TEILE,
+    erwartet: [["drei"], ["eins"], ["zwei"]],
+  },
+];
+
+for (const { lage, dauern, dateien, teile, erwartet } of VERTEILUNGEN) {
+  test(`Verteilung auf ${lage}`, () => {
+    assert.deepEqual(sortiert(verteile(dateien, dauern, { teile, gleichzeitig: 1 })), erwartet);
+  });
+}
 
 test("Laufen in einem Teil 2 Dateien gleichzeitig, zählt, wann der Teil fertig ist: a=4, b=4, x=6, y=6, z=8 ergeben a+z (fertig nach 8) und b+x+y (fertig nach 10)", { timeout: ZEITGRENZE_MS }, async () => {
   const [a, b, x, y, z] = dateienVon(["a", "b", "x", "y", "z"]);
@@ -80,23 +105,17 @@ test("Laufen in einem Teil 2 Dateien gleichzeitig, zählt, wann der Teil fertig 
 
 for (const [fall, dauerVon] of [
   ["mit Dauern", (nummer) => nummer + 1],
-  ["ohne Dauern", undefined],
+  ["ohne Dauern", () => undefined],
 ]) {
-  test(`Laufen in einem Teil 4 Dateien gleichzeitig, ${fall}: Es bleiben 40 Teile, keiner ist leer, jede Datei steht in genau einem`, { timeout: ZEITGRENZE_MS }, async () => {
+  test(`Laufen in einem Teil 4 Dateien gleichzeitig, ${fall}: 45 Dateien ergeben 40 Teile, keiner ist leer, jede Datei steht in genau einem`, () => {
     const dateien = Array.from({ length: MEHR_DATEIEN_ALS_TEILE }, (_, nummer) => `test/teil/datei-${nummer}.test.js`);
-    const dauern = dauerVon && Object.fromEntries(dateien.map((datei, nummer) => [datei, dauerVon(nummer)]));
-    const { teile } = await verteilen(dateien, { gleichzeitig: 4, dauern });
+    const dauern = Object.fromEntries(dateien.map((datei, nummer) => [datei, dauerVon(nummer)]));
+    const teile = verteile(dateien, dauern, { teile: TEILE, gleichzeitig: 4 });
     assert.equal(teile.length, HOECHSTENS_TEILE, `${HOECHSTENS_TEILE} Teile`);
     assert.ok(teile.every((teil) => teil.length > 0), "kein Teil ist leer");
     pruefeJedeDateiGenauEinmal(teile, dateien);
   });
 }
-
-test("Eine Datei ohne Messwert bekommt den Median der übrigen Messwerte, nicht 0, 1 oder den Mittelwert", { timeout: ZEITGRENZE_MS }, async () => {
-  const [a, b, c, ohneMesswert] = dateienVon(["a", "b", "c", "n"]);
-  const { teile } = await verteilen([a, b, c, ohneMesswert], { teile: 3, dauern: { [a]: 9, [b]: 1, [c]: 4 } });
-  assert.deepEqual(sortiert(teile), [[a], [b, c], [ohneMesswert]], "n zählt mit dem Median 4: Reihenfolge a, c, n, b; b geht bei Gleichstand in den Teil mit der kleineren Nummer");
-});
 
 test("Hat keine Datei einen Messwert, warnt das Werkzeug, zählt jede gleich und die Reihenfolge folgt dem Pfad", { timeout: ZEITGRENZE_MS }, async () => {
   const [x, y, z] = dateienVon(["x", "y", "z"]);
@@ -117,23 +136,6 @@ test("Fehlt die Datei mit den Dauern, warnt das Werkzeug, endet mit 0 und vertei
   const { teile, fehler } = await verteilen([x, y, z], { teile: 2, dauern: fehlt });
   assert.match(fehler, /warn/i, "Fehlende Dauern stehen als Warnung im Protokoll");
   assert.deepEqual(sortiert(teile), [[x, z], [y]], "Ohne Dauern zählt jede Datei gleich");
-});
-
-test("Bei mehr als 40 Dateien entstehen genau 40 Teile, keiner leer, jede Datei in genau einem Teil", { timeout: ZEITGRENZE_MS }, async () => {
-  const dateien = Array.from({ length: MEHR_DATEIEN_ALS_TEILE }, (_, nummer) => `test/teil/datei-${nummer}.test.js`);
-  const dauern = Object.fromEntries(dateien.map((datei, nummer) => [datei, nummer + 1]));
-  const { teile } = await verteilen(dateien, { dauern });
-  assert.equal(teile.length, HOECHSTENS_TEILE, `höchstens ${HOECHSTENS_TEILE} Teile`);
-  assert.ok(teile.every((teil) => teil.length > 0), "kein Teil ist leer");
-  pruefeJedeDateiGenauEinmal(teile, dateien);
-});
-
-test("Bei weniger als 40 Dateien entstehen genau so viele Teile wie Dateien", { timeout: ZEITGRENZE_MS }, async () => {
-  const dateien = dateienVon(["eins", "zwei", "drei"]);
-  const { teile } = await verteilen(dateien);
-  assert.equal(teile.length, dateien.length, "3 Dateien ergeben 3 Teile");
-  assert.ok(teile.every((teil) => teil.length === 1), "jeder Teil hat genau eine Datei");
-  pruefeJedeDateiGenauEinmal(teile, dateien);
 });
 
 function indexMitNeuenDateien(pfade) {
