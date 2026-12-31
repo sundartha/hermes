@@ -41,7 +41,7 @@ describe("Rueckfrage an Claude, auch wenn der Auftraggeber selbst abnimmt (#4395
     ["Anruf an die eigene Nummer", true],
     ["Anruf an einen Dritten", false],
   ]) {
-    it(`${name}: die Antwort von Claude kommt als gesprochener Text im Webhook an`, { timeout: ZEITGRENZE_MS }, async (t) => {
+    it(`${name}: die Antwort von Claude kommt als gesprochener Text im Webhook an`, { timeout: ZEITGRENZE_MS }, async () => {
       const id = `call_owner_rf_${calleeIsOwner}`;
       const gespraech = `conv_owner_rf_${calleeIsOwner}`;
       const srv = await starteHermesAufTestdatenbank({ env: ENV, seed: seedState({ calls: [anrufMit(id, gespraech, calleeIsOwner)] }) });
@@ -56,10 +56,10 @@ describe("Rueckfrage an Claude, auch wenn der Auftraggeber selbst abnimmt (#4395
           webhookStand = `beantwortet mit ${res.status}`;
           return { status: res.status, koerper: await res.json() };
         });
-        await srv.warteBis(t, () => webhookStand !== WARTET_AUF_CLAUDE || srv.stdout.includes(`[consult-raised] gestellt call=${id}`));
+        const abruf = abrufMitFrist(`${srv.localUrl}/api/calls/${id}/consult`);
+        await Promise.race([abruf, webhook]);
         assert.equal(webhookStand, WARTET_AUF_CLAUDE, "Hermes nimmt die Rueckfrage an und haelt den Webhook offen, bis Claude antwortet");
-
-        const abgeholt = await abrufMitFrist(`${srv.localUrl}/api/calls/${id}/consult`);
+        const abgeholt = await abruf;
         assert.equal(abgeholt.status, ERFOLG);
         const ereignis = await abgeholt.json();
         assert.deepEqual(ereignis.questions, [FRAGE]);

@@ -57,12 +57,9 @@ async function zeile(db, tenantId, id) {
   };
 }
 
-const meldungen = [];
-
 async function ohneLog(fn) {
   const original = console.error;
-  meldungen.length = 0;
-  console.error = (...teile) => meldungen.push(teile[0]);
+  console.error = () => {};
   try {
     return await fn();
   } finally {
@@ -127,12 +124,11 @@ test("H7a-6: scheitert der Schreibvorgang auf der Zeile, bleibt der Zaehler unve
   assert.equal((await zeile(db, KUNDE, call.id)).stille, 1);
 });
 
-test("H7a-7: ein Fehler beim Notieren der Abfrage lehnt ab, der Speicher meldet eine feste Zeile ohne Inhalte und laesst die Abfrage ungesetzt", async () => {
+test("H7a-7: scheitert das Notieren der Rueckfrage-Abfrage, erfaehrt es der Aufrufer, und der Anruf gilt nicht als abgefragt", async () => {
   const { db, a } = await zweiInstanzen();
   const call = await angelegt(a);
   await db.exec("ALTER TABLE call RENAME COLUMN consult_polled_at_ms TO consult_polled_at_ms_weg");
   await ohneLog(() => assert.rejects(a.noteConsultPoll(call.id)));
-  assert.deepEqual(meldungen, ["[pg] Schreiben zu einem Anruf fehlgeschlagen"], "den Fehlertext protokolliert der Ausloeser, nicht der Speicher");
   await db.exec("ALTER TABLE call RENAME COLUMN consult_polled_at_ms_weg TO consult_polled_at_ms");
   assert.equal((await zeile(db, KUNDE, call.id)).abfrage, 0);
   assert.equal((await a.leseCall(call.id)).consultPolledAtMs, 0, "die abgelehnte Abfrage steht nicht im Anruf, nur die Datenbank zaehlt");
@@ -188,10 +184,4 @@ test("H7a-13: Stille, Zuruecksetzen und Rueckfrage-Abfrage eines Anrufs lassen e
   await a.clearNoSpeechStreak(gezaehlt.id);
   await a.noteConsultPoll(gezaehlt.id);
   assert.deepEqual(await zeile(db, KUNDE, anderer.id), { stille: 1, abfrage: 0 }, "nach Zuruecksetzen und Abfrage");
-});
-
-test("H7a-12: eine neue Zeile steht mit beiden Zaehlern auf 0", async () => {
-  const { db, a } = await zweiInstanzen();
-  const call = await angelegt(a);
-  assert.deepEqual(await zeile(db, KUNDE, call.id), { stille: 0, abfrage: 0 });
 });

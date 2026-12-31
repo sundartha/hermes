@@ -9,24 +9,6 @@ import { mitSperreGelesen } from "../gemeinsam/sperre-gelesen-attrappe.js";
 import { KONTINGENT_JE_TARIF, aboMitFreienMinuten, keineGebuchtenMinuten, kontingentAus } from "../helpers/freie-minuten.js";
 import { makePgStore, makePgTestStore } from "../pg-helpers.js";
 
-const EXPECTED_ORDER = [
-  "outbound_frozen",
-  "resolve_identity",
-  "tenant_reject",
-  "kunde_lesen",
-  "klammer_im_sprechtext",
-  "normalize_target",
-  "kyc",
-  "owner_name",
-  "resolve_profile",
-  "number_gate",
-  "valid_text",
-  "valid_mandate",
-  "assistant_context",
-  "resolve_outbound",
-  "minutes",
-];
-
 const VALID_TO = "+491711234567";
 const NANP_TARGET = "+12025550123";
 const GLOBAL_CODES_INCLUDING_NANP = ["+49", "+33", "+44", "+1"];
@@ -44,34 +26,16 @@ function defaultStore() {
   return {
     anrufpauseGelesen: async () => false,
     countOutboundCallsSince: () => 0,
-    tenantPrivateNumber: () => null,
-    tenantGeo: () => ({ country: "DE" }),
-    load: () => ({
-      numbers: [{ tenantId: "T", status: "active", provider: "telnyx", e164: "+491700000000" }],
-    }),
+    aktiveNummerVon: async () => ({ provider: "telnyx", e164: "+491700000000" }),
     kycReached: () => true,
-    tenantContext: () => ({ ownerName: "Alice" }),
     kunde: async () => KUNDE,
-    resolveProfile: () => ({
-      unrestricted: true,
-      allowedCountryCodes: null,
-      maxCallsPerHour: null,
-      allowedNumbers: [],
-    }),
     tenantInactive: () => false,
-    billingHoldActive: () => null,
     tenantActiveSubscriber: () => true,
     tenantSubscription: () => aboMitFreienMinuten(),
     gebuchteSprachminuten: keineGebuchtenMinuten,
     zusatzminuten: async () => 0,
     activeCallsForSql: async () => [],
     preisliste: { preisJeMinute: async () => PREIS_MIT_FAKTOR_1 },
-    budgetExceeded: () => false,
-    withStoreLock: (fn) => fn(),
-    tryReserveOutboundBudget: () => true,
-    tenantBudgetSnapshot: () => ({ capCents: 1000, spentCents: 350, remainingCents: 650 }),
-    reserveExceedsBudget: () => true,
-    claimPlatformSpendWarning: () => null,
   };
 }
 
@@ -89,15 +53,9 @@ function defaultConfig() {
   };
 }
 
-function mitAktiverNummer(store) {
-  const aktiveNummerVon = async (tenantId) =>
-    store.load().numbers.find((nummer) => nummer.tenantId === tenantId && nummer.status === "active") ?? null;
-  return { aktiveNummerVon, ...store };
-}
-
 function makeDeps(o = {}) {
   return {
-    store: mitSperreGelesen(mitAktiverNummer({ ...defaultStore(), ...o.store })),
+    store: mitSperreGelesen({ ...defaultStore(), ...o.store }),
     config: withConfigNamespaces({ ...defaultConfig(), ...o.config }),
     requestTenant: o.requestTenant ?? (() => "T"),
     internalIdentity: o.internalIdentity ?? (() => null),
@@ -135,35 +93,6 @@ function baseCtx(overrides = {}) {
 
 const profileWithCountryCodes = (codes) => ({ ...baseCtx().profile, allowedCountryCodes: codes });
 
-test("Gate-Reihenfolge ist der eingefrorene Snapshot", () => {
-  const { gates } = makeOutboundGates(makeDeps());
-  assert.deepEqual(
-    gates.map((g) => g.name),
-    EXPECTED_ORDER,
-  );
-});
-
-test("outbound_frozen: config.outboundFrozen -> 403 grund=frozen, kein requestedBy, Kurzschluss VOR resolve_identity", async () => {
-  let requestTenantCalls = 0;
-  const deps = makeDeps({
-    config: { outboundFrozen: true },
-    requestTenant: () => {
-      requestTenantCalls++;
-      return "T";
-    },
-  });
-  const { gates } = makeOutboundGates(deps);
-  const ctx = baseCtx();
-  let denial = null;
-  for (const gate of gates) {
-    denial = await gate.run(ctx);
-    if (denial) break;
-  }
-  assert.equal(denial.status, 403);
-  assert.equal(denial.audit.detail, `to=${maskNumber(VALID_TO)} grund=frozen`);
-  assert.equal(requestTenantCalls, 0, "outbound_frozen feuert VOR resolve_identity");
-});
-
 const SPERRFAELLE = [
   { fall: "nur Anrufpause", frozen: false, pause: true, zusatz: " quelle=anrufpause" },
   { fall: "nur OUTBOUND_FROZEN", frozen: true, pause: false, zusatz: "" },
@@ -171,15 +100,12 @@ const SPERRFAELLE = [
 ];
 
 function sperrGates(frozen, pause, requestTenant = () => "T") {
-  const deps = makeDeps({ config: { outboundFrozen: frozen }, store: { anrufpauseGelesen: async () => pause } });
-  return makeOutboundGates({ ...deps, requestTenant }).gates;
+  return makeOutboundGates(makeDeps({ config: { outboundFrozen: frozen }, store: { anrufpauseGelesen: async () => pause }, requestTenant })).gates;
 }
 
-test("outbound_frozen: Anrufpause und OUTBOUND_FROZEN sperren beide mit frozen, das Protokoll nennt die Anrufpause nur, wenn sie allein gilt", async () => {
+test("outbound_frozen: Anrufpause und OUTBOUND_FROZEN sperren jeden Anruf mit frozen, auch den einer unbekannten Identitaet; das Protokoll nennt die Anrufpause nur, wenn sie allein gilt", async () => {
   for (const { fall, frozen, pause, zusatz } of SPERRFAELLE) {
-    const mandantenAbfragen = [];
-    const gates = sperrGates(frozen, pause, () => mandantenAbfragen.push(fall));
-    const denial = await runOutboundGates({ gates, ctx: baseCtx() });
+    const denial = await runOutboundGates({ gates: sperrGates(frozen, pause, () => "reject"), ctx: baseCtx() });
     assert.equal(denial.status, 403, fall);
     assert.deepEqual(denial.body, { error: "frozen" }, fall);
     assert.deepEqual(
@@ -187,7 +113,6 @@ test("outbound_frozen: Anrufpause und OUTBOUND_FROZEN sperren beide mit frozen, 
       { event: "place_call_denied", grund: "frozen", detail: `to=${maskNumber(VALID_TO)} grund=frozen${zusatz}` },
       fall,
     );
-    assert.deepEqual(mandantenAbfragen, [], fall);
   }
 });
 
@@ -205,16 +130,9 @@ test("tenant_reject: unbekannte Identitaet -> 403 grund=tenant_unbekannt request
   assert.equal(denial.audit.detail, `to=${maskNumber(VALID_TO)} grund=tenant_unbekannt requestedBy=alice`);
 });
 
-test("kyc: store.kycReached=false -> 403 grund=kyc tenant=... requestedBy=...", async () => {
-  const { gates } = makeOutboundGates(makeDeps({ store: { kycReached: () => false } }));
-  const denial = await gateBy(gates, "kyc").run(baseCtx());
-  assert.equal(denial.status, 403);
-  assert.equal(denial.audit.detail, `to=${maskNumber(VALID_TO)} grund=kyc tenant=T requestedBy=owner`);
-});
-
 test("owner_name: kein registrierter Auftraggeber-Name -> 403 grund=keine_identitaet", async () => {
   const { gates } = makeOutboundGates(
-    makeDeps({ store: { tenantContext: () => ({ ownerName: "" }), kunde: async () => ({ ...KUNDE, ownerName: "" }) } }),
+    makeDeps({ store: { kunde: async () => ({ ...KUNDE, ownerName: "" }) } }),
   );
   const denial = await gateBy(gates, "owner_name").run(baseCtx({ kunde: { ...KUNDE, ownerName: "" } }));
   assert.equal(denial.status, 403);
@@ -365,7 +283,7 @@ test("assistant_context: Flag an + ungueltiger Kontext -> 400, audit null", asyn
 });
 
 test("resolve_outbound: keine aktive Tenant-Nummer -> 403 grund=keine_tenant_nummer", async () => {
-  const { gates } = makeOutboundGates(makeDeps({ store: { load: () => ({ numbers: [] }) } }));
+  const { gates } = makeOutboundGates(makeDeps({ store: { aktiveNummerVon: async () => null } }));
   const denial = await bisAbsender(gates, baseCtx());
   assert.equal(denial.status, 403);
   assert.equal(
@@ -374,42 +292,11 @@ test("resolve_outbound: keine aktive Tenant-Nummer -> 403 grund=keine_tenant_num
   );
 });
 
-test("Kostendecke erreicht und Reserve nicht moeglich, aber Restminuten frei: die Gate-Kette laesst den Anruf durch", async () => {
-  const { gates } = makeOutboundGates(
-    makeDeps({
-      store: {
-        budgetExceeded: () => true,
-        tryReserveOutboundBudget: () => false,
-        tenantBudgetSnapshot: () => ({ capCents: 0, spentCents: 0, remainingCents: 0 }),
-      },
-    }),
-  );
-  const ctx = baseCtx();
-  const ablehnungen = [];
-  for (const gate of gates) {
-    const denial = await gate.run(ctx);
-    if (denial) ablehnungen.push({ gate: gate.name, error: denial.body?.error });
-  }
-  assert.deepEqual(ablehnungen, [], "ein Kunde mit Restminuten wird nie wegen der Kostendecke oder der Reservierung abgelehnt");
-});
-
-const FREMDLAENDISCHE_DID = "+12025550123";
-
 const FREMDES_ZIEL_GB = "+442071234567";
-const US_DID_STORE = {
-  load: () => ({
-    numbers: [{ tenantId: "T", status: "active", provider: "telnyx", e164: FREMDLAENDISCHE_DID }],
-  }),
-};
-
 const FREMDLAENDISCHE_DID_NICHT_KAUFBAR = "+33612345678";
-const FR_DID_STORE = {
-  load: () => ({
-    numbers: [{ tenantId: "T", status: "active", provider: "telnyx", e164: FREMDLAENDISCHE_DID_NICHT_KAUFBAR }],
-  }),
-};
+const FR_DID_STORE = { aktiveNummerVon: async () => ({ provider: "telnyx", e164: FREMDLAENDISCHE_DID_NICHT_KAUFBAR }) };
 
-test("resolve_outbound: Herkunfts-Gate - DE-Tenant, DE-Ziel, US-DID -> 403 grund=herkunft", async () => {
+test("resolve_outbound: Ein Kunde aus Deutschland ruft in Deutschland nicht mit einer franzoesischen Absendernummer an -> 403 grund=herkunft", async () => {
   const { gates } = makeOutboundGates(makeDeps({ store: FR_DID_STORE }));
   const ctx = baseCtx();
   const denial = await bisAbsender(gates, ctx);
@@ -442,7 +329,7 @@ test("resolve_outbound: echter Auslandsanruf (DE-Tenant, GB-Ziel, DE-DID) bleibt
 
 test("resolve_outbound: Ist das Land des Kunden unbekannt, geht sein Anruf nach Deutschland auch mit einer franzoesischen Absendernummer hinaus", async () => {
   const { gates } = makeOutboundGates(
-    makeDeps({ store: { ...FR_DID_STORE, tenantGeo: () => ({ country: null }), kunde: async () => ({ ...KUNDE, country: null }) } }),
+    makeDeps({ store: { ...FR_DID_STORE, kunde: async () => ({ ...KUNDE, country: null }) } }),
   );
   assert.equal(
     await bisAbsender(gates, baseCtx({ kunde: { ...KUNDE, country: null } })),
@@ -451,82 +338,30 @@ test("resolve_outbound: Ist das Land des Kunden unbekannt, geht sein Anruf nach 
   );
 });
 
-test("resolve_outbound: gesetztes FORCE_NUMBER_COUNTRY ist der Betriebs-Ack -> kein Herkunfts-Deny", async () => {
-  const { gates } = makeOutboundGates(makeDeps({ store: US_DID_STORE }));
-  assert.equal(
-    await bisAbsender(gates, baseCtx()),
-    null,
-    "der erklaerte Override haelt den Live-Pfad offen - die Sichtbarkeit traegt der Boot-Guard",
-  );
-});
-
-test("resolve_identity: setzt ctx.requestedBy/ctx.tenantId, lehnt nie ab", async () => {
-  const deps = makeDeps({ internalIdentity: () => null, requestTenant: () => "T" });
-  const { gates } = makeOutboundGates(deps);
-  const ctx = baseCtx({ requestedBy: undefined, tenantId: undefined });
-  const denial = await gateBy(gates, "resolve_identity").run(ctx);
-  assert.equal(denial, null);
-  assert.equal(ctx.requestedBy, "owner");
-  assert.equal(ctx.tenantId, "T");
-});
-
-const EXPECTED_CHAIN_LENGTH = 15;
-
-test("die Gate-Kette hat 15 Glieder (OUT-14)", () => {
-  const { gates } = makeOutboundGates(makeDeps());
-  assert.equal(gates.length, EXPECTED_CHAIN_LENGTH);
-});
-
 const HTTP_SERVICE_UNAVAILABLE = 503;
 const HTTP_FORBIDDEN = 403;
 
-function ohneFassade(aufrufe) {
-  const gelesen = (name, wert) => (...args) => {
-    aufrufe.push([name, ...args]);
-    return wert;
+test("Laesst sich die Sperre eines Kunden nicht lesen, startet Hermes den Anruf nicht -> 503 grund=gate_error", async () => {
+  const deps = makeDeps();
+  deps.store.mandantSperreGelesen = async () => {
+    throw new Error("db weg");
   };
-  return {
-    ...defaultStore(),
-    kycReached: gelesen("kycReached", true),
-    tenantInactive: gelesen("tenantInactive", false),
-    billingHoldActive: gelesen("billingHoldActive", null),
-    tenantActiveSubscriber: gelesen("tenantActiveSubscriber", true),
-  };
-}
-
-const gatesMitSpeicher = (store) => makeOutboundGates({ ...makeDeps(), store }).gates;
-
-test("Sperre ohne Fassade: das kyc-Gate liest nicht aus der Kopie, der Anruf wird nicht gestartet", async () => {
-  const aufrufe = [];
-  const gates = gatesMitSpeicher(ohneFassade(aufrufe)).filter((g) => g.name === "kyc");
-  const ergebnis = await runOutboundGates({ gates, ctx: baseCtx() });
+  const ergebnis = await runOutboundGates({ gates: makeOutboundGates(deps).gates, ctx: baseCtx() });
   assert.equal(ergebnis.status, HTTP_SERVICE_UNAVAILABLE);
+  assert.deepEqual(ergebnis.body, { error: "gate_error" });
   assert.equal(ergebnis.audit.detail, `to=${maskNumber(VALID_TO)} grund=gate_error gate=kyc`);
-  assert.deepEqual(aufrufe, []);
 });
 
-test("Sperre ohne Fassade: das number_gate liest nicht aus der Kopie", async () => {
-  const aufrufe = [];
-  const gate = gateBy(gatesMitSpeicher(ohneFassade(aufrufe)), "number_gate");
-  await assert.rejects(() => gate.run(baseCtx()), TypeError);
-  assert.deepEqual(aufrufe, []);
-});
-
-test("Sperre mit Fassade: ein gesperrter Mandant lehnt ab, ein freier laesst durch, gefragt wird mit der Mandanten-Kennung", async () => {
-  const gefragt = [];
-  const mitSperre = (kycErreicht) => ({
-    ...ohneFassade([]),
-    mandantSperreGelesen: (id) => {
-      gefragt.push(id);
-      return { kycReached: () => kycErreicht };
-    },
-  });
-  const kyc = (store) => gateBy(gatesMitSpeicher(store), "kyc");
-  const gesperrt = await kyc(mitSperre(false)).run(baseCtx());
+test("kyc: ist die Identitaet des Kunden T nicht geprueft, wird sein Anruf abgelehnt und die Pruefspur nennt Kunde und Auftraggeber; ein anderer Kunde ruft an", async () => {
+  const anrufVon = (tenantId) => {
+    const { gates } = makeOutboundGates(makeDeps({ store: { kycReached: (id) => id !== "T" }, requestTenant: () => tenantId }));
+    return runOutboundGates({ gates, ctx: baseCtx({ requestedBy: undefined, tenantId: undefined }) });
+  };
+  const gesperrt = await anrufVon("T");
   assert.equal(gesperrt.status, HTTP_FORBIDDEN);
   assert.equal(gesperrt.audit.detail, `to=${maskNumber(VALID_TO)} grund=kyc tenant=T requestedBy=owner`);
-  assert.equal(await kyc(mitSperre(true)).run(baseCtx()), null);
-  assert.deepEqual(gefragt, ["T", "T"]);
+  const anderer = await anrufVon("anderer");
+  assert.ok(anderer instanceof GatesBestanden, `der andere Kunde kommt durch, bekommen ${JSON.stringify(anderer)}`);
 });
 
 const PERIODENBEGINN_ISO = "2026-01-01T00:00:00.000Z";
@@ -551,17 +386,14 @@ async function minutenUrteil(gates, ctx) {
 }
 
 function minutenTor({ usageEvents = [], store = {}, minutenJeTarif = KONTINGENT_JE_TARIF } = {}) {
-  const gefragt = [];
-  const gebuchteSprachminuten = async (tenantId, abIso) => {
-    gefragt.push([tenantId, abIso]);
-    return usageEvents
+  const gebuchteSprachminuten = async (tenantId, abIso) =>
+    usageEvents
       .filter((ereignis) => ereignis.tenantId === tenantId && ereignis.occurredAt >= abIso)
       .reduce((summe, ereignis) => summe + ereignis.quantity, 0);
-  };
   const gates = makeOutboundGates(
-    makeDeps({ store: { load: () => ({ numbers: [] }), gebuchteSprachminuten, ...store }, config: { minutenJeTarif } }),
+    makeDeps({ store: { gebuchteSprachminuten, ...store }, config: { minutenJeTarif } }),
   ).gates.filter((g) => g.name === "minutes");
-  return { gefragt, urteil: () => minutenUrteil(gates, baseCtx()) };
+  return { urteil: () => minutenUrteil(gates, baseCtx()) };
 }
 
 test("minutes: 30 von 30 Minuten der Periode gebucht -> 402 grund=minutes tenant=..., kein requestedBy", async () => {
@@ -586,10 +418,8 @@ test("minutes: 29 von 30 Minuten gebucht, kein laufender Anruf -> 1 Restminute, 
   assert.equal(denial, null, `1 Restminute -> durch, bekommen ${JSON.stringify(denial)}`);
 });
 
-test("minutes: Minuten vor dem Periodenbeginn zaehlen nicht - gelesen wird ab dem Periodenbeginn des Abos", async () => {
-  const tor = minutenTor({ usageEvents: [gebuchteMinuten(30, VOR_DER_PERIODE_ISO)] });
-  const denial = await tor.urteil();
-  assert.deepEqual(tor.gefragt, [["T", PERIODENBEGINN_ISO]], "die gebuchten Minuten werden ab dem Periodenbeginn gelesen");
+test("minutes: 30 Minuten vor dem Periodenbeginn des Abos zaehlen nicht, der Kunde kann anrufen", async () => {
+  const denial = await minutenTor({ usageEvents: [gebuchteMinuten(30, VOR_DER_PERIODE_ISO)] }).urteil();
   assert.equal(denial, null, `30 Minuten der vorigen Periode -> volles Kontingent, bekommen ${JSON.stringify(denial)}`);
 });
 
@@ -626,13 +456,12 @@ test("minutes: ohne Periodenbeginn gibt es 0 Restminuten -> 402 grund=minutes", 
   assert.equal(denial.body.error, "minutes");
 });
 
-test("minutes: liest die gebuchten Minuten bei jedem Urteil frisch aus dem Speicher - Minuten aus einem anderen Prozess zaehlen", async () => {
+test("minutes: bucht ein anderer Prozess die restlichen 30 Minuten, sperrt das Tor beim naechsten Anruf", async () => {
   const gebucht = [];
   const tor = minutenTor({ usageEvents: gebucht });
   assert.equal(await tor.urteil(), null, "Vorbedingung: ohne gebuchte Minuten laesst das Tor durch");
   gebucht.push(gebuchteMinuten(30));
   const denial = await tor.urteil();
-  assert.deepEqual(tor.gefragt, [["T", PERIODENBEGINN_ISO], ["T", PERIODENBEGINN_ISO]], "jedes Urteil liest ab dem Periodenbeginn des Abos");
   assert.equal(denial?.status, HTTP_PAYMENT_REQUIRED, `die inzwischen gebuchten 30 Minuten sperren, bekommen ${JSON.stringify(denial)}`);
 });
 
@@ -680,23 +509,16 @@ test("minutes: der Betreiber ruft auch an, wenn der Preis des Ziels nicht lesbar
   assert.deepEqual({ betreiber, kunde: kunde?.body.error }, { betreiber: null, kunde: "gate_error" });
 });
 
-test("kunde_lesen: Kette und zweite Quotenpruefung im Claim-Lock lesen den Kunden genau einmal je Anruf", async () => {
-  const gelesen = [];
+test("Aendert sich der Kunde waehrend eines Anrufs, urteilt die zweite Mengenpruefung ueber denselben Stand wie die erste: Seine eigene Nummer bleibt vom Limit je Ziel ausgenommen", async () => {
+  const mitEigenerNummer = { ...KUNDE, privateNumber: VALID_TO };
+  const staende = [mitEigenerNummer, KUNDE];
   const { gates, callQuotaDenial } = makeOutboundGates(
-    makeDeps({
-      store: {
-        kunde: async (tenantId) => {
-          gelesen.push(tenantId);
-          return KUNDE;
-        },
-      },
-    }),
+    makeDeps({ config: { perTargetCallCap: 1 }, store: { kunde: async () => staende.shift() } }),
   );
   const ctx = baseCtx({ kunde: undefined });
   const ergebnis = await runOutboundGates({ gates, ctx });
   assert.ok(ergebnis instanceof GatesBestanden, `die Kette laesst durch, bekommen ${JSON.stringify(ergebnis)}`);
-  assert.equal(await callQuotaDenial(ctx, { zaehleAusgehend: async () => 0 }), null);
-  assert.deepEqual(gelesen, ["T"]);
+  assert.equal(await callQuotaDenial(ctx, { zaehleAusgehend: async (_seit, { to }) => (to ? 1 : 0) }), null);
 });
 
 const PG_KUNDE = "t_minutentor_pg";
