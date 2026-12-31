@@ -1,5 +1,6 @@
 ---
 // Laufendes Abo verwalten, im Fenster des Kundenbereichs. scripts/kundenbereich/abo/verwaltung.js trägt die Werte des Servers ein.
+import ApplePay from "../../bezahlen/ApplePay.astro";
 import BiText from "../../site/BiText.astro";
 import { t } from "../../../lib/i18n.js";
 import { PLAN_CATALOG } from "../../../lib/plans.js";
@@ -81,6 +82,7 @@ const kleinere = PLAN_CATALOG.slice(0, -1).reverse();
       <button id="mittelSpeichern" type="button" data-i18n="buchen.mittelSpeichern">{t("buchen.mittelSpeichern", "en")}</button>
       <button id="mittelAbbrechen" class="klein" type="button" data-i18n="buchen.mittelAbbrechen">{t("buchen.mittelAbbrechen", "en")}</button>
     </div>
+    <ApplePay />
   </section>
 
   <dl class="liste">

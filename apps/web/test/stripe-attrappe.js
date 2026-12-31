@@ -114,7 +114,7 @@ function stripeSessionActions({ seen, handlers, clientSecret, confirmationUrl, s
 }
 
 function applePaySheetOf() {
-  const applePay = { paymentMethods: undefined, sheet: "closed", secret: null, confirmEvent: null, live: null, owner: null, reachable: true };
+  const applePay = { paymentMethods: undefined, sheet: "closed", secret: null, confirmEvent: null, live: null, owner: null, reachable: true, awaitsSetup: false, closedByStripe: false };
 
   applePay.paidWith = ({ expressCheckoutConfirmEvent: event }, clientSecret) => {
     if (!event) return {};
@@ -146,14 +146,25 @@ function applePaySheetOf() {
 
   applePay.confirm = () => {
     if (applePay.sheet !== "open") throw new Error(`Stripe: in Apple Pay lässt sich nichts bestätigen, das Fenster ist „${applePay.sheet}“`);
-    applePay.sheet = "processing";
+    Object.assign(applePay, { sheet: "processing", awaitsSetup: true, closedByStripe: false });
     applePay.confirmEvent = {
       expressPaymentType: "apple_pay",
       paymentFailed() {
+        if (applePay.closedByStripe) {
+          Promise.reject(new Error("Stripe: Unexpected call to paymentFailed(), confirmSetup hat Apple Pay schon geschlossen"));
+          return;
+        }
+        applePay.awaitsSetup = false;
         if (applePay.sheet === "processing" && applePay.reachable) applePay.sheet = "failed";
       },
     };
     applePay.owner.report("confirm", applePay.confirmEvent);
+  };
+
+  applePay.confirmsSetupOf = (element) => applePay.awaitsSetup && Boolean(element) && applePay.owner.element === element;
+  applePay.closeAfterSetup = ({ failed }) => {
+    Object.assign(applePay, { awaitsSetup: false, closedByStripe: true });
+    if (applePay.sheet === "processing") applePay.sheet = failed ? "failed" : "done";
   };
 
   applePay.cancel = () => {
@@ -226,18 +237,25 @@ function stripeExpressCheckout({ applePay, expressElements, frameUrl }) {
       off: () => element,
       update: () => element,
     };
+    button.element = element;
     return element;
   };
 }
 
-function stripeSetupActions({ seen, makePaymentElement, cardIncomplete }) {
+function stripeSetupActions({ seen, makePaymentElement, makeExpressCheckoutElement, cardIncomplete }) {
   const fields = new WeakMap();
 
   function elements({ clientSecret, appearance, fonts } = {}) {
     if (!/^seti_\w+_secret_\w+$/.test(clientSecret ?? "")) throw new Error("Stripe: für das Zahlungsfeld fehlt das client_secret der Einrichtung");
     seen.setupElements.push({ clientSecret, appearance, fonts });
+    function createExpressCheckout(options) {
+      if (fields.get(group).express) throw new Error("Stripe: es gibt hier schon ein Express Checkout Element");
+      fields.get(group).express = makeExpressCheckoutElement(options, clientSecret);
+      return fields.get(group).express;
+    }
     const group = {
       create(type, options) {
+        if (type === "expressCheckout") return createExpressCheckout(options);
         if (type !== "payment") throw new Error(`Stripe: das Element ${type} bildet die Attrappe nicht nach`);
         if (fields.get(group).element) throw new Error("Stripe: es gibt hier schon ein Payment Element");
         fields.get(group).element = makePaymentElement(options);
@@ -265,17 +283,26 @@ function stripeSetupActions({ seen, makePaymentElement, cardIncomplete }) {
     return clientSecret;
   }
 
-  function refusalOfSetup() {
-    if (!seen.cardComplete) return { type: "validation_error", message: cardIncomplete };
+  function refusalOfSetup(withApplePay) {
+    if (!withApplePay && !seen.cardComplete) return { type: "validation_error", message: cardIncomplete };
     return seen.declineMessage ? { type: "card_error", code: "card_declined", message: seen.declineMessage } : null;
+  }
+
+  async function answerToSetup(withApplePay) {
+    seen.setupsPaidWith.push(withApplePay ? "apple_pay" : "card");
+    await seen.setupAnswer?.promise;
+    const error = refusalOfSetup(withApplePay);
+    if (withApplePay) seen.applePay.closeAfterSetup({ failed: Boolean(error) });
+    return error;
   }
 
   async function confirmSetup({ elements: group, confirmParams, redirect = "always" }) {
     const clientSecret = secretOfVisibleField(group);
     const returnUrl = confirmParams?.return_url ?? "";
     if (!URL.canParse(returnUrl)) throw new Error("Stripe: confirmParams.return_url fehlt oder ist keine vollständige Adresse");
+    if (seen.setupBreaksWith) throw new Error(seen.setupBreaksWith);
     seen.setupConfirmations.push(clientSecret);
-    const error = refusalOfSetup();
+    const error = await answerToSetup(seen.applePay.confirmsSetupOf(fields.get(group).express));
     if (error) return { error };
     if (seen.redirectStatus || redirect !== "if_required") return leaveFor(returnUrl, clientSecret, seen.redirectStatus ?? "succeeded");
     return { setupIntent: { id: clientSecret.split("_secret_")[0], status: "succeeded" } };
@@ -285,7 +312,7 @@ function stripeSetupActions({ seen, makePaymentElement, cardIncomplete }) {
 }
 
 function installStripe({ record, frameUrl, applePayFrameUrl, confirmationUrl, sessionUrl, promotionUrl, longestName, cardIncomplete }) {
-  const seen = { keys: [], clientSecrets: [], elementsOptions: [], paymentElements: [], expressElements: [], applePay: applePaySheetOf(), confirmations: [], confirmedSecrets: [], endedSecrets: [], serverUpdates: [], promotionRequests: [], approvals: [], setupElements: [], setupConfirmations: [], redirectStatus: null, finishApproval: null, cardComplete: true, declineMessage: null, change: null, failToLoad: null };
+  const seen = { keys: [], clientSecrets: [], elementsOptions: [], paymentElements: [], expressElements: [], applePay: applePaySheetOf(), confirmations: [], confirmedSecrets: [], endedSecrets: [], serverUpdates: [], promotionRequests: [], approvals: [], setupElements: [], setupConfirmations: [], setupsPaidWith: [], setupAnswer: null, setupBreaksWith: null, redirectStatus: null, finishApproval: null, cardComplete: true, declineMessage: null, change: null, failToLoad: null };
   window[record] = seen;
   const makeExpressCheckoutElement = stripeExpressCheckout({ applePay: seen.applePay, expressElements: seen.expressElements, frameUrl: applePayFrameUrl });
 
@@ -373,7 +400,7 @@ function installStripe({ record, frameUrl, applePayFrameUrl, confirmationUrl, se
   window.Stripe = (key) => {
     if (typeof key !== "string" || !key.startsWith("pk_")) throw new Error("Stripe: kein veröffentlichbarer Schlüssel");
     seen.keys.push(key);
-    return { initCheckoutElementsSdk, handleNextAction, ...stripeSetupActions({ seen, makePaymentElement, cardIncomplete }) };
+    return { initCheckoutElementsSdk, handleNextAction, ...stripeSetupActions({ seen, makePaymentElement, makeExpressCheckoutElement, cardIncomplete }) };
   };
 }
 
@@ -428,7 +455,7 @@ export function answerAsStripe({ url }, session, promotion) {
 
 export function seenByStripe(tab) {
   return tab.evaluate(
-    `(({ keys, clientSecrets, elementsOptions, paymentElements, expressElements, confirmations, confirmedSecrets, serverUpdates, promotionRequests, approvals, setupElements, setupConfirmations } = {}) => ({ keys, clientSecrets, elementsOptions, paymentElements, expressElements, confirmations, confirmedSecrets, serverUpdates, promotionRequests, approvals, setupElements, setupConfirmations }))(window.${RECORD})`,
+    `(({ keys, clientSecrets, elementsOptions, paymentElements, expressElements, confirmations, confirmedSecrets, serverUpdates, promotionRequests, approvals, setupElements, setupConfirmations, setupsPaidWith } = {}) => ({ keys, clientSecrets, elementsOptions, paymentElements, expressElements, confirmations, confirmedSecrets, serverUpdates, promotionRequests, approvals, setupElements, setupConfirmations, setupsPaidWith }))(window.${RECORD})`,
   );
 }
 
@@ -478,6 +505,18 @@ export function declineAtStripe(tab, message) {
 
 export function redirectAtStripe(tab, redirectStatus) {
   return tab.evaluate(`void (window.${RECORD}.redirectStatus = ${JSON.stringify(redirectStatus)})`);
+}
+
+export function holdSetupAtStripe(tab) {
+  return tab.evaluate(`void (window.${RECORD}.setupAnswer = Promise.withResolvers())`);
+}
+
+export function answerSetupAtStripe(tab) {
+  return tab.evaluate(`void window.${RECORD}.setupAnswer.resolve()`);
+}
+
+export function breakSetupAtStripe(tab, message) {
+  return tab.evaluate(`void (window.${RECORD}.setupBreaksWith = ${JSON.stringify(message)})`);
 }
 
 export async function bankAsksForApproval(tab, times = 1) {
