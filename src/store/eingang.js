@@ -10,10 +10,10 @@ import { besitzLage as besitzLageVon, makeInstanzTakt, uebernimmAnruf as ueberni
 import { macheFristenSql } from "./fristen-sql.js";
 import { macheWacheRegister } from "./wache-register.ts";
 import { macheSchreibvorgaenge } from "./schreibvorgaenge.ts";
+import { macheLaufendeVerbindung } from "./verbindung.ts";
 import { makePostgresAnrufstartFehler } from "./anrufstart-fehler-sql.ts";
 import { makePostgresAnrufstartMarker } from "./anrufstart-marker.js";
 import { makePostgresLeitungsplaetze } from "./leitungsplaetze-pg.js";
-import { macheErgebnisUebersetztFassade, makePostgresErgebnisUebersetzt } from "./ergebnis-uebersetzt.ts";
 import { macheAnrufkostenFassade, makePostgresAnrufkosten } from "./anrufkosten-sql.ts";
 import { makePostgresPreisliste } from "./preisliste-sql.ts";
 import { macheTexteFassade, makePostgresTexteErzeugt } from "./texte-erzeugt.ts";
@@ -86,6 +86,8 @@ async function createPgBackend() {
   };
   return {
     ...store,
+    runner,
+    schreiber,
     poolZustand,
     pruefeVerbindung: () => runner.withClient((client) => client.query("SELECT 1")),
     webhookZustellung,
@@ -94,7 +96,7 @@ async function createPgBackend() {
     anrufstartMarker: makePostgresAnrufstartMarker(schreiber),
     anrufstartFehler: makePostgresAnrufstartFehler(schreiber),
     texteErzeugt: makePostgresTexteErzeugt(runner),
-    ergebnisUebersetzt: makePostgresErgebnisUebersetzt(runner, schreiber), anrufkosten: makePostgresAnrufkosten(runner, schreiber),
+    anrufkosten: makePostgresAnrufkosten(runner, schreiber),
     preisliste: makePostgresPreisliste(runner),
     ttsAblage: makePostgresTtsAblage(runner, { ttlMs: config.voice.elevenLabsPlayTts.tokenTtlMs }),
     vorspannZustand: makePostgresVorspannZustand({ runner, schreiber }),
@@ -119,6 +121,9 @@ async function createPgBackend() {
 
 let offenesBackend = null;
 let oeffnung = null;
+
+export const leseVerbindung = macheLaufendeVerbindung(() => geoeffnetesBackend().runner);
+export const schreibVerbindung = macheLaufendeVerbindung(() => geoeffnetesBackend().schreiber);
 
 const aktiveLeitungsplaetze = () => geoeffnetesBackend().leitungsplaetze;
 
@@ -162,7 +167,6 @@ export const stripeAbgleich = {
 };
 
 export const texteErzeugt = macheTexteFassade(() => offenesBackend?.texteErzeugt);
-export const ergebnisUebersetzt = macheErgebnisUebersetztFassade(() => geoeffnetesBackend().ergebnisUebersetzt);
 export const anrufkosten = macheAnrufkostenFassade(() => geoeffnetesBackend().anrufkosten);
 
 const aktivePreisliste = () => geoeffnetesBackend().preisliste;
