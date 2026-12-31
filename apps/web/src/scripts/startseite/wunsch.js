@@ -1,5 +1,6 @@
 import { applyStaticTranslations, getLang } from "../../lib/i18n.js";
 import { WUNSCH_URL } from "../../lib/routes.js";
+import { reportEvent } from "../statistik-melden.js";
 
 const FRIST_MS = 20_000;
 const SCHREIBT_NOCH_MS = 500;
@@ -63,6 +64,7 @@ async function schickeAb(ereignis) {
   const fehler = await sende();
   sperreOhneFokusverlust(false);
   if (fehler) return zeige(meldung, fehler);
+  reportEvent("Wunsch abgeschickt");
   formular.reset();
   zeigeDanke(true);
 }

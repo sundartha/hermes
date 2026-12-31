@@ -15,7 +15,7 @@ import "../../styles/startseite/verbinden.css";
     <Text tag="p" class="vb-marke" schluessel="vb.marke" />
     <Text tag="h2" id="vb-titel" schluessel="vb.titel" tabindex="-1" autofocus />
     <div class="vb-liste">
-      <a class="vb-eintrag" href={CLAUDE_CONNECT_URL} target="_blank" rel="noopener" data-zu>
+      <a class="vb-eintrag" href={CLAUDE_CONNECT_URL} target="_blank" rel="noopener" data-zu data-statistik-ereignis="KI verbinden" data-statistik-weg="Claude">
         <AssistentLogo name="claude" />
         <b>Claude</b>
         <Text schluessel="vb.einKlick" />
@@ -26,7 +26,7 @@ import "../../styles/startseite/verbinden.css";
       <Text tag="p" schluessel="vb.andere" />
       <div class="vb-zeile">
         <Text tag="blockquote" schluessel="vb.auftrag" />
-        <Text tag="button" type="button" class="vb-kopie" schluessel="vb.kopieren" />
+        <Text tag="button" type="button" class="vb-kopie" schluessel="vb.kopieren" data-statistik-ereignis="KI verbinden" data-statistik-weg="Auftrag kopiert" />
       </div>
     </div>
   </div>

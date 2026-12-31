@@ -90,8 +90,15 @@ gezaehltem Klick, mit denselben Feldern wie das npm-Paket `pirsch-sdk` 2.10.1 (`
   Build unter app.sundartha.com und im Labor zaehlt nicht.
 - **Adressen gehen gekuerzt raus:** nur `utm_*` bleibt, alles andere hinter `?` und alles hinter
   `#` faellt weg, auch bei der Herkunft. Bildschirmgroesse schicken wir nicht mit.
-- **Klicks:** `data-statistik-ereignis="<Name>"` an einem Link zaehlt ihn, heute "Anmelden" und
-  "Tarif gewählt" (mit `data-statistik-tarif`).
+- **Klicks:** `data-statistik-ereignis="<Name>"` an einem Link oder Knopf zaehlt ihn, heute "Anmelden",
+  "Tarif gewählt" (mit `data-statistik-tarif`), "KI verbinden" (mit `data-statistik-weg`) und
+  "Kontakt per E-Mail".
+- **Abschnitte:** `data-statistik-gesehen="<Name>"` zaehlt einmal je Seitenaufruf, wenn der Abschnitt
+  eine Sekunde lang in der Bildschirmmitte steht, heute "Preise angesehen".
+- **Aus Skripten:** `reportEvent("<Name>")` aus `scripts/statistik-melden.js`, heute "Beispielanruf
+  angenommen" und "Wunsch abgeschickt" (ohne den Text des Wunsches).
+- Auf jedes dieser Ereignisse zeigt in Pirsch ein Konversionsziel. Wer einen Namen aendert, aendert auch
+  das Ziel, und wer etwas Neues zaehlt, nennt es in der Datenschutzerklaerung.
 - Seiten mit `statistik={false}` (Widerruf rueckgaengig, Schluessel in der Adresse) und `schmal`
   (Bezahlen) zaehlen nicht.
 - Wer erst auf einer spaeteren Seite zustimmt, wird ab dort gezaehlt, ohne die Kampagne des
