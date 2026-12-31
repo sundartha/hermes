@@ -15,6 +15,11 @@ async function wechsleKonto() {
   }
 }
 
+export function vergissKontowechsel() {
+  melde("abmeldenMeldung", "");
+  sperre("abmelden", false);
+}
+
 export function bereiteKontowechselVor() {
   document.getElementById("anderesKonto").addEventListener("click", wechsleKonto);
 }
