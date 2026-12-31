@@ -229,26 +229,43 @@ function dropIdeasBelowCard() {
   ideas.hidden = true;
 }
 
+function showOlderCallsBesideCard() {
+  const older = [...list.children].slice(SHOWN_AT_FIRST).filter((entry) => entry.dataset.id !== lastOpenedId);
+  if (!older.length || !reachesBelowCard()) return;
+  for (const entry of older) entry.hidden = true;
+  more.hidden = false;
+  for (const entry of older) {
+    entry.hidden = false;
+    if (reachesBelowCard()) {
+      entry.hidden = true;
+      return;
+    }
+  }
+}
+
 function showIdeas() {
   for (const idea of ideas.querySelectorAll(".kb-idee")) idea.hidden = false;
   if (calls.length <= FEW_CALLS) {
     ideas.hidden = !calls.length;
   } else if (endsWithCard()) {
-    ideas.hidden = !more.hidden;
-    if (!ideas.hidden) withRestingHint(dropIdeasBelowCard);
+    ideas.hidden = false;
+    withRestingHint(dropIdeasBelowCard);
   } else {
     ideas.hidden = !listScrollsInside() || !roomBelowCalls();
   }
 }
 
 function applyVisibility() {
-  const everyCall = showAll || listScrollsInside();
+  const focused = document.activeElement;
+  const everyCall = showAll || listScrollsInside() || endsWithCard();
   const shownAtFirst = PHONE.matches ? SHOWN_ON_PHONE : SHOWN_AT_FIRST;
   for (const [index, entry] of [...list.children].entries()) {
     entry.hidden = !everyCall && index >= shownAtFirst && entry.dataset.id !== lastOpenedId;
   }
   more.hidden = !list.querySelector(":scope > [hidden]");
   showIdeas();
+  if (!showAll && endsWithCard()) showOlderCallsBesideCard();
+  if (document.activeElement !== focused) focused.focus({ preventScroll: true });
 }
 
 function fillSheet(call) {
