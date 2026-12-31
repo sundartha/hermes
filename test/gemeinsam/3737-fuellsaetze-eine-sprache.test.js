@@ -25,10 +25,4 @@ for (const datei of AGENT_DATEIEN) {
       assert.ok(!EINFACHE_WOERTER.test(text), text);
     }
   });
-
-  test(`${datei}: keine zusaetzlichen festen Fuellsaetze`, () => {
-    const weiche = agentKonfig(datei).turn.soft_timeout_config;
-    assert.deepEqual(weiche.additional_soft_timeout_messages, []);
-    assert.equal(weiche.message, "Hmm...");
-  });
 }

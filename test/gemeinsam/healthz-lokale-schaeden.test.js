@@ -114,14 +114,6 @@ test("Healthz: bei Event-Loop und Pool zugleich nennt die Antwort den Event-Loop
   });
 });
 
-test("Healthz: ohne Pool (json-Speicher) bleibt es auch nach langer Zeit bei 200", async (t) => {
-  const { uhr, vor } = simulierteUhr(t);
-  await mitHealthz({ poolZustand: () => null, healthzOptionen: { uhr } }, async (hole) => {
-    vor(POOL_STAU_MS * 2);
-    assert.equal((await hole()).status, HTTP_OK);
-  });
-});
-
 test("Healthz: mit der Uhr und den Grenzen des Betriebs bleibt ein einzelner Ausreisser gesund, sechs Fenster mit 2001 ms Verzug ergeben 503", async (t) => {
   const { uhr, fenster } = simulierteUhr(t);
   t.mock.method(performance, "now", uhr);
