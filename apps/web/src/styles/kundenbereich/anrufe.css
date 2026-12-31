@@ -429,8 +429,25 @@
     padding-block: 0.75rem;
   }
 
+  /* Jede Zeile bekommt gleich viel von der freien Höhe, die Sprechblasen darunter mehr. */
+  .kb-rolle,
+  .kb-liste {
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
+  }
+
+  .kb-liste > li {
+    display: grid;
+    flex: 1 0 auto;
+    align-items: center;
+  }
+
   .kb-rolle > .kb-ideen {
     --muenze: 3.25rem;
+    display: flex;
+    flex: 4 0 auto;
+    flex-direction: column;
     margin-top: 0.5rem;
     padding-top: 1.125rem;
   }
@@ -440,6 +457,7 @@
   }
 
   .kb-rolle > .kb-ideen ul {
+    flex: 1 0 auto;
     gap: 0.625rem;
     margin-top: 0.875rem;
   }
@@ -456,6 +474,15 @@
   @container (min-width: 33rem) {
     .kb-rolle > .kb-ideen q {
       font-size: clamp(1.0625rem, 3.1cqi, 1.375rem);
+    }
+  }
+
+  /* Liegt die Karte daneben, reichen die Anrufe so weit nach unten wie sie. An align-self erkennt anrufe.js diesen Aufbau. */
+  @media (min-width: 1000px) {
+    .kb-zwei > .kb-anrufe {
+      display: flex;
+      flex-direction: column;
+      align-self: stretch;
     }
   }
 }

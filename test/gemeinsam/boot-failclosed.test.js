@@ -47,6 +47,9 @@ const ENTFALLENE_VARIABLEN = {
   DEFAULT_TENANT_BUDGET_CENTS: "500",
   PLATFORM_SPEND_WARN_PERCENT: "80",
   FAKE_ORIGINATE_ELEVENLABS: "true",
+  TTS_CHARACTER_QUOTA: "0",
+  TTS_CHARACTER_QUOTA_WARN_PERCENT: "unsinn",
+  TTS_QUOTA_CYCLE_ANCHOR_DAY: "99",
 };
 
 test("Entfallene Variablen verhindern den Start nicht: Hermes läuft und /healthz antwortet 200", async () => {

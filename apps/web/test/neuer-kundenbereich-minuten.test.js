@@ -20,6 +20,7 @@ const SMALL = "10 Minuten";
 const MEDIUM = "30 Minuten";
 const LARGE = "60 Minuten";
 const PACK_FIGURES = ["10", "30", "60"];
+const HINT_WORDS = ["Brauchst du jeden Monat mehr?", "Tarif ansehen", "Need more every month?", "See plan", "Gesprächszeit im Monat", "talk time a month"];
 
 const customer = (options) => ({ language }) =>
   account({ language, planSlug: "starter", minutePacks: { packs: PACKS, zustimmung: widerrufZustimmung(language) }, ...options });
@@ -33,6 +34,26 @@ const packBox = (name) => inPage(`boxOf(pack(${JSON.stringify(name)}))`);
 const button = (name) => inPage(`boxOf(shownButton(${JSON.stringify(name)}))`);
 const canBuy = (text) => inPage(`Boolean(shownButton(${JSON.stringify(text)}, { scope: sheet }))`);
 const LARGER_PLAN = inPage(`oneLine([...sheet.querySelectorAll("p")].find((text) => isShown(text) && text.innerText.includes("Hermes ")).innerText)`);
+const HINTS_TO_LARGER_PLAN = `${WINDOW_TEXTS}.filter((text) => ${JSON.stringify(HINT_WORDS)}.some((words) => text.includes(words)))`;
+const SCROLL_WINDOW_TO_END = inPage(`[...sheet.querySelectorAll("*"), sheet]
+  .filter((element) => ["auto", "scroll"].includes(getComputedStyle(element).overflowY))
+  .forEach((element) => element.scrollTo({ top: element.scrollHeight, behavior: "instant" }))`);
+const CUT_OFF_SIDES = inPage(`(() => {
+  const sentence = [...sheet.querySelectorAll("p")].find((text) => isShown(text) && text.innerText.includes("Hermes "));
+  const words = document.createRange();
+  words.selectNodeContents(sentence);
+  const text = boxOf(words);
+  const frames = [{ element: "Bildschirm", top: 0, left: 0, right: innerWidth, bottom: innerHeight }];
+  for (let element = sentence; element; element = element.parentElement) {
+    if (getComputedStyle(element).overflow !== "visible") frames.push({ element: element.className || element.tagName, ...boxOf(element) });
+  }
+  return frames.flatMap((frame) => [
+    text.top < frame.top - 1 && "oben",
+    text.bottom > frame.bottom + 1 && "unten",
+    text.left < frame.left - 1 && "links",
+    text.right > frame.right + 1 && "rechts",
+  ].filter(Boolean).map((side) => side + " abgeschnitten von " + frame.element));
+})()`);
 const CONSENT_TICKED = inPage(`sheet.querySelector('input[type="checkbox"]').checked`);
 
 async function tap(tab, name) {
@@ -47,6 +68,59 @@ async function openPacks(tab) {
   await tap(tab, OPENER);
   await tab.until("Das Fenster mit den Paketen ist offen", WINDOW_OPEN);
   await tab.settle();
+}
+
+function testHintToLargerPlan() {
+  for (const { planSlug, larger, own, german, english } of [
+    {
+      planSlug: "starter",
+      larger: "Plus 2,5-mal",
+      own: "Starter",
+      german: "Brauchst du jeden Monat mehr? Hermes Plus hat 2,5-mal so viel Gesprächszeit im Monat wie Starter, für 14,99 €.",
+      english: "Need more every month? Hermes Plus gives you 2.5× as much talk time a month as Starter, for €14.99.",
+    },
+    {
+      planSlug: "plus",
+      larger: "Pro 2-mal",
+      own: "Plus",
+      german: "Brauchst du jeden Monat mehr? Hermes Pro hat 2-mal so viel Gesprächszeit im Monat wie Plus, für 27,99 €.",
+      english: "Need more every month? Hermes Pro gives you 2× as much talk time a month as Plus, for €27.99.",
+    },
+  ]) {
+    test(`Ein Kunde mit dem Tarif ${planSlug} liest bei den Paketen auf Deutsch und Englisch, dass ${larger} so viel Gesprächszeit im Monat hat wie ${own}`, async () => {
+      await withTab({ reply: customer({ planSlug }) }, async (tab) => {
+        await openPacks(tab);
+        assert.equal(await tab.evaluate(LARGER_PLAN), german);
+        await tab.evaluate(clickLanguage("EN"));
+        await tab.until("Der Hinweis steht auf Englisch da", windowSays("Need more every month?"));
+        assert.equal(await tab.evaluate(LARGER_PLAN), english);
+      });
+    });
+  }
+
+  for (const size of [{ width: 360, height: 640 }, { width: 402, height: 714 }]) {
+    test(`Auf einem Handy mit ${size.width} × ${size.height} px liest ein Plus-Kunde am Ende des Fensters den ganzen Hinweis auf Pro, auf Deutsch und Englisch`, async () => {
+      await withTab({ reply: customer({ planSlug: "plus" }), size }, async (tab) => {
+        await openPacks(tab);
+        await tab.evaluate(SCROLL_WINDOW_TO_END);
+        assert.deepEqual(await tab.evaluate(CUT_OFF_SIDES), [], "Der deutsche Hinweis ist nicht ganz zu sehen");
+        await tab.evaluate(clickLanguage("EN"));
+        await tab.until("Der Hinweis steht auf Englisch da", windowSays("Need more every month?"));
+        await tab.evaluate(SCROLL_WINDOW_TO_END);
+        assert.deepEqual(await tab.evaluate(CUT_OFF_SIDES), [], "Der englische Hinweis ist nicht ganz zu sehen");
+      });
+    });
+  }
+
+  test("Wer den größten Tarif hat, bekommt auf Deutsch und Englisch keinen größeren empfohlen", async () => {
+    await withTab({ reply: customer({ planSlug: "business" }) }, async (tab) => {
+      await openPacks(tab);
+      assert.deepEqual(await tab.evaluate(HINTS_TO_LARGER_PLAN), []);
+      await tab.evaluate(clickLanguage("EN"));
+      await tab.until("Das Fenster steht auf Englisch da", windowSays("cents a minute"));
+      assert.deepEqual(await tab.evaluate(HINTS_TO_LARGER_PLAN), []);
+    });
+  });
 }
 
 describe("Minuten dazubuchen im Kundenbereich", { skip: SKIP }, () => {
@@ -89,37 +163,7 @@ describe("Minuten dazubuchen im Kundenbereich", { skip: SKIP }, () => {
     });
   });
 
-  for (const { planSlug, larger, german, english } of [
-    {
-      planSlug: "starter",
-      larger: "Plus 2,5-mal",
-      german: "Brauchst du jeden Monat mehr? Hermes Plus hat 2,5-mal so viel Gesprächszeit im Monat wie Starter, für 14,99 €.",
-      english: "Need more every month? Hermes Plus gives you 2.5× as much talk time a month as Starter, for €14.99.",
-    },
-    {
-      planSlug: "plus",
-      larger: "Pro 5-mal",
-      german: "Brauchst du jeden Monat mehr? Hermes Pro hat 5-mal so viel Gesprächszeit im Monat wie Starter, für 27,99 €.",
-      english: "Need more every month? Hermes Pro gives you 5× as much talk time a month as Starter, for €27.99.",
-    },
-  ]) {
-    test(`Ein Kunde mit dem Tarif ${planSlug} liest bei den Paketen auf Deutsch und Englisch, dass ${larger} so viel Gesprächszeit im Monat hat wie Starter`, async () => {
-      await withTab({ reply: customer({ planSlug }) }, async (tab) => {
-        await openPacks(tab);
-        assert.equal(await tab.evaluate(LARGER_PLAN), german);
-        await tab.evaluate(clickLanguage("EN"));
-        await tab.until("Der Hinweis steht auf Englisch da", windowSays("Need more every month?"));
-        assert.equal(await tab.evaluate(LARGER_PLAN), english);
-      });
-    });
-  }
-
-  test("Wer den größten Tarif hat, bekommt keinen größeren empfohlen", async () => {
-    await withTab({ reply: customer({ planSlug: "business" }) }, async (tab) => {
-      await openPacks(tab);
-      assert.equal(await tab.evaluate(windowSays("Tarif ansehen")), false);
-    });
-  });
+  testHintToLargerPlan();
 
   for (const [who, options] of [
     ["Bietet der Server keine Pakete an", { minutePacks: null }],

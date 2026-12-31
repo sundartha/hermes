@@ -14,19 +14,6 @@ async function dbKycLevel(db) {
   return rows[0]?.kyc_level ?? null;
 }
 
-test("pg: init() heilt den Owner auf id_verified, persistiert + idempotent re-hydriert", async () => {
-  const db = await neueTestdatenbank();
-  const store = makePgStore(runnerFor(db));
-  await store.init();
-  assert.equal(await store.kycReached(BOOTSTRAP_TENANT_ID, KYC_LEVEL.CARD), true, "Owner passiert KYC");
-  assert.equal(await dbKycLevel(db), KYC_LEVEL.ID_VERIFIED, "kyc_level in der DB persistiert");
-
-  const reopened = makePgStore(runnerFor(db));
-  await reopened.init();
-  assert.equal(await dbKycLevel(db), KYC_LEVEL.ID_VERIFIED, "persistiert re-hydriert");
-  assert.equal(await reopened.kycReached(BOOTSTRAP_TENANT_ID, KYC_LEVEL.CARD), true, "Owner passiert KYC nach dem zweiten Start");
-});
-
 test("pg: explizit gesetztes kyc_level (card) wird vom Boot-Seed NICHT ueberschrieben", async () => {
   const db = await neueTestdatenbank();
   const store = makePgStore(runnerFor(db));

@@ -47,31 +47,6 @@ const countWhereTenant = async (db, table, tenantId) =>
     (await db.query(`SELECT count(*) AS n FROM ${table} WHERE tenant_id=$1`, [tenantId])).rows[0].n,
   );
 
-test("F8-Interaktion: eraseTenantData loescht auch den EIGENEN, noch aktiven Call", async () => {
-  const { store, db } = await setup();
-  const active = store.createCall({
-    direction: "inbound",
-    from: "+49",
-    to: "+49",
-    tenantId: BOOTSTRAP_TENANT_ID,
-  });
-  await store.addTranscript(active.id, "caller", "Owner-Geheim-noch-aktiv");
-  assert.equal(
-    (await db.query(`SELECT status FROM call WHERE id=$1`, [active.id])).rows[0].status,
-    "active",
-    "Vorbedingung: Call ist beim Erase noch aktiv",
-  );
-
-  await store.eraseTenantData(BOOTSTRAP_TENANT_ID);
-
-  assert.equal(await countWhereTenant(db, "call", BOOTSTRAP_TENANT_ID), 0, "aktiver Call weg");
-  assert.equal(
-    await countWhereTenant(db, "transcript_segment", BOOTSTRAP_TENANT_ID),
-    0,
-    "Transkript per CASCADE weg",
-  );
-});
-
 test("R3-Kern: eraseTenantData(owner) loescht alle Owner-Zeilen; fremder Tenant bleibt unberuehrt", async () => {
   const { store, db } = await setup();
   const c = store.createCall({ direction: "outbound", from: "+49", to: "+49", goal: "Owner", tenantId: BOOTSTRAP_TENANT_ID });

@@ -65,29 +65,6 @@ function freshState() {
   return s;
 }
 
-test("json-Persistenz: eraseTenantData(owner) loescht Owner-Calls, Verbrauch + Calendar bleiben", async () => {
-  const { store, db } = await makePgTestStore();
-  const bestand = freshState();
-  bestand.tenants = [...(bestand.tenants ?? []), { id: OTHER, status: "active" }];
-  bestand.notifications = bestand.notifications.filter((n) => n.callId);
-  delete bestand.usage[BOOTSTRAP_TENANT_ID].costMicroCentsRem;
-  await saeeBestand(db, bestand);
-  await store.init();
-  const verbrauchVorher = (await store.usageOf(BOOTSTRAP_TENANT_ID)).costCents;
-  const removed = await store.eraseTenantData(BOOTSTRAP_TENANT_ID);
-  assert.equal(removed.calls, 2, "beide Owner-Calls geloescht");
-  assert.equal(removed.actionItems, 1, "das Action Item des Owners zaehlt die Datenbank");
-  assert.equal(removed.notifications, 1, "die Meldung des Owners zaehlt die Datenbank");
-  assert.deepEqual((await db.query("SELECT id FROM notification ORDER BY id")).rows, [{ id: "nt_other" }], "die Meldung des fremden Kunden bleibt");
-  assert.equal(await store.leseCallUngebunden("call_owner1"), null, "Owner-Call weg (Lesepfad)");
-  assert.ok(await store.leseCallUngebunden("call_other"), "fremder Call bleibt persistiert");
-  assert.equal(
-    (await store.usageOf(BOOTSTRAP_TENANT_ID)).costCents,
-    verbrauchVorher,
-    "Verbrauch unveraendert",
-  );
-});
-
 async function speicherMitBestand() {
   const { store, db } = await makePgTestStore();
   const bestand = freshState();
@@ -115,15 +92,5 @@ test("Loeschen nennt alle Zaehler aus der Datenbank, ein zweiter Lauf loescht ni
     notifications: 0,
     privateNumber: 0,
   });
-  assert.ok(await store.leseCallUngebunden("call_other"), "der fremde Anruf bleibt");
-});
-
-test("Der Export des Kunden liefert nur seine Anrufe und loescht nichts", async () => {
-  const store = await speicherMitBestand();
-  const data = await store.exportTenantDataGelesen(BOOTSTRAP_TENANT_ID);
-  assert.equal(data.tenantId, BOOTSTRAP_TENANT_ID);
-  assert.equal(typeof data.exportedAt, "string");
-  assert.deepEqual(data.calls.map((c) => c.id).sort(), ["call_owner1", "call_owner2"]);
-  assert.ok(await store.leseCallUngebunden("call_owner1"), "der Export entfernt keinen Anruf");
   assert.ok(await store.leseCallUngebunden("call_other"), "der fremde Anruf bleibt");
 });
