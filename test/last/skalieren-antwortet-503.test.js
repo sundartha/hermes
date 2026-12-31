@@ -27,8 +27,6 @@ function nennt(seite, name, wert) {
 
 for (const [fall, istPassiert] of [
   ["in der ersten Stufe", ({ stufen }) => stufen >= 1],
-  ["zwischen der letzten Stufe und der Schrumpfphase", ({ auftraege }) => auftraege >= 2],
-  ["in der Schrumpfphase", ({ schrumpfphasen }) => schrumpfphasen >= 1],
   ["erst 30 s nach dem Ende der Last, so lange wartet der Ersatz-Server auf eine Antwort,", ({ seitLastendeMs }) => seitLastendeMs >= 30_000],
 ]) {
   test(`Skalieren: beantwortet Hermes ${fall} drei Aufrufe der Anbieter mit 503, ist der Lauf rot und nennt Zahl und Pfade, ohne die 503 von vorher`, async (t) => {

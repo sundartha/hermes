@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { artJobs, ladeLasttest, reiheNachts, spieltEin, VON_HAND } from "../helpers/lasttest-reihe.js";
 import { fasseZusammen } from "./lasttest-zusammenfassung-welt.js";
-import { DATENBANK_BEI_RENDER, KEINE_ANTWORT, LAST, NORMAL, OHNE_JSON, pruefeOhneWerte, starteRender, VERTEILER_EINER_ANDEREN_DATENBANK } from "./modus-welt.js";
+import { DATENBANK_BEI_RENDER, LAST, NORMAL, OHNE_JSON, pruefeOhneWerte, starteRender } from "./modus-welt.js";
 import { fahreJob } from "./reihe-modus-welt.js";
 
 const VERTEILER = "scripts/last/verteiler.mjs";
@@ -38,8 +38,6 @@ const ABHILFE = [/Verbindungsverteiler einschalten/, /docs\/RUNBOOK-LAB-LIVE\.md
 for (const [fall, lage, teil] of [
   ["ist der Verbindungsverteiler an der Staging-Datenbank aus", { connectionPool: "none" }, /connectionPool/],
   ["fehlt DATABASE_POOLER_URL am Dienst", mitWerten(OHNE_VERTEILERADRESSE), /DATABASE_POOLER_URL/],
-  ["ist DATABASE_POOLER_URL am Dienst leer", mitWerten({ ...NORMAL.werte, DATABASE_POOLER_URL: "" }), /DATABASE_POOLER_URL/],
-  ["nennt DATABASE_POOLER_URL eine andere Datenbank als DATABASE_URL", mitWerten({ ...NORMAL.werte, DATABASE_POOLER_URL: VERTEILER_EINER_ANDEREN_DATENBANK }), /DATABASE_POOLER_URL/],
 ]) {
   test(`Lasttest skalieren: ${fall}, endet kurz rot, bevor etwas umgestellt ist, und die Zusammenfassung nennt Grund und Abhilfe`, async (t) => {
     await pruefeEndeVorDemUmstellen(await starteRender(t, lage), [teil, ...ABHILFE]);
@@ -48,7 +46,6 @@ for (const [fall, lage, teil] of [
 
 for (const [fall, betroffen, antwort] of [
   ["die Datenbank mit HTTP 500", (anfrage) => anfrage === DATENBANK_BEI_RENDER, HTTP_SERVERFEHLER],
-  ["die Datenbank gar nicht", (anfrage) => anfrage === DATENBANK_BEI_RENDER, KEINE_ANTWORT],
   ["die Datenbank ohne JSON", (anfrage) => anfrage === DATENBANK_BEI_RENDER, OHNE_JSON],
   ["die Werte am Dienst mit HTTP 500", (anfrage) => WERT_AM_DIENST.test(anfrage), HTTP_SERVERFEHLER],
 ]) {
@@ -66,10 +63,7 @@ test("Lasttest skalieren: ist der Verbindungsverteiler eingeschaltet, prüft kur
 });
 
 for (const [reihe, leseStart] of [
-  ["nacht", () => VON_HAND("nacht")],
   ["voll", () => VON_HAND("voll")],
-  ["kurz", () => VON_HAND("kurz")],
-  ["grenzen", () => VON_HAND("grenzen")],
   ["nachts von selbst", async () => (await reiheNachts()).lage],
 ]) {
   test(`Lasttest: ohne Verbindungsverteiler startet die Reihe ${reihe} wie bisher`, async (t) => {

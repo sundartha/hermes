@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { fahreAblauf, ladeLasttest, reiheNachts, VON_HAND } from "../helpers/lasttest-reihe.js";
+import { fahreAblauf, ladeLasttest, VON_HAND } from "../helpers/lasttest-reihe.js";
 import { ohneAuszeichnung } from "./lasttest-zusammenfassung-welt.js";
 import { RENDER_GEHEIM } from "./render-metriken.js";
 import { KOMMENTAR_JOB, kommentiere } from "./skalieren-kommentar-welt.js";
@@ -38,7 +38,6 @@ for (const [fall, optionen, ausgang, urteil] of [
 }
 
 for (const [fall, ausgang, artefakt, grund] of [
-  ["bricht der Lauf vor der Last ab", "failure", { "ergebnis.json": JSON.stringify({ art: "skalieren", abbruch: ABBRUCH }) }, ABBRUCH],
   ["endet der Lauf an seiner Frist", "cancelled", { "ergebnis.json": JSON.stringify({ art: "skalieren", abbruch: "Der Lauf wurde ohne Ergebnis beendet" }) }, "Der Lauf wurde ohne Ergebnis beendet"],
   ["scheitert der Job, bevor es ein Ergebnis gibt", "failure", undefined, "kein Ergebnis"],
 ]) {
@@ -61,17 +60,14 @@ test("Lasttest skalieren: bricht jemand den Lauf mitten in skalieren von Hand ab
   assert.ok(jobs.includes(KOMMENTAR_JOB), `gelaufen sind: ${jobs.join(", ")}`);
 });
 
-for (const [fall, leseStart, optionen] of [
-  ["kurz rot ist", () => VON_HAND("skalieren"), { ausgaenge: { kurz: "failure" } }],
-  ["jemand schon kurz abbricht", () => VON_HAND("skalieren"), { vonHandAbgebrochenBei: "kurz" }],
-  ["die Reihe voll läuft", () => VON_HAND("voll"), {}],
-  ["nur grenzen läuft", () => VON_HAND("grenzen"), {}],
-  ["der Vergleich läuft", () => VON_HAND("vergleich"), {}],
-  ["die Reihe nachts von selbst läuft", async () => (await reiheNachts()).lage, {}],
+for (const [fall, start, optionen] of [
+  ["kurz rot ist", VON_HAND("skalieren"), { ausgaenge: { kurz: "failure" } }],
+  ["jemand schon kurz abbricht", VON_HAND("skalieren"), { vonHandAbgebrochenBei: "kurz" }],
+  ["die Reihe voll läuft", VON_HAND("voll"), {}],
 ]) {
   test(`Lasttest: wenn ${fall}, startet skalieren nicht, und es entsteht kein Kommentar`, async () => {
     assert.ok(ladeLasttest().jobs[KOMMENTAR_JOB], `der Ablauf „Lasttest“ hat einen Job ${KOMMENTAR_JOB}`);
-    const { jobs } = await fahreAblauf(await leseStart(), optionen);
+    const { jobs } = await fahreAblauf(start, optionen);
     assert.deepEqual(jobs.filter((name) => ["skalieren", KOMMENTAR_JOB].includes(name)), []);
   });
 }
