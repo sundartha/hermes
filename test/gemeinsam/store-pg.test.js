@@ -27,10 +27,12 @@ async function reopen(db) {
   return store;
 }
 
-test("frische Datenbank: Standard-Einstellungen, Demo-Kalender, kein Verbrauch, keine Anrufe, Aufgaben oder Meldungen", async () => {
+test("frische Datenbank: nur der Betreiber ohne Namen, Standard-Einstellungen, Demo-Kalender, kein Verbrauch, keine Anrufe, Aufgaben oder Meldungen", async () => {
   const { store, db } = await makePgTestStore();
   const kunde = await store.kunde(BOOTSTRAP_TENANT_ID);
   assert.deepEqual(kunde.settings, defaultSettings());
+  assert.deepEqual((await db.query("SELECT id FROM tenant")).rows, [{ id: BOOTSTRAP_TENANT_ID }], "es gibt nur den Betreiber");
+  assert.equal(kunde.ownerName ?? "", "", "der Betreiber hat noch keinen Namen");
   const { calls, actionItems, notifications } = await store.exportTenantDataGelesen(BOOTSTRAP_TENANT_ID);
   assert.deepEqual({ calls, actionItems, notifications }, { calls: [], actionItems: [], notifications: [] });
   assert.deepEqual(await profilMandanten(db), []);

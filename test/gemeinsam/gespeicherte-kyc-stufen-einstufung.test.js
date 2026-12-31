@@ -40,4 +40,10 @@ test("Mandant mit gespeichertem kycLevel card erreicht die Schwelle für ausgehe
   assert.equal(await store.kycReached(id, "otp"), true);
   assert.equal(await store.kycReached(id, "card"), true);
   assert.equal(await store.kycReached(id, "id_verified"), false);
+  assert.equal(await store.tenantActiveSubscriber(id, "card"), true);
+});
+
+test("Mandant mit gespeichertem kycLevel id_verified erreicht auch die Stufe card", async () => {
+  const id = await gespeicherterMandant("t_kyc_geprueft", "id_verified");
+  assert.equal(await store.kycReached(id, "card"), true);
 });
