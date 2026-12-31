@@ -11,6 +11,7 @@ import {
   readToolResult,
   captureConsole,
   assertGateAbsent,
+  externalIp,
 } from "../helpers.js";
 import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
@@ -19,6 +20,7 @@ const ZEITGRENZE_MS = 120_000;
 
 const SECRET = "auth-p5-web-secret-0123456789";
 const SESSION_TTL_MS = 3600_000;
+const EXTERNAL_IP = externalIp();
 const HTTP_OK = 200;
 const HTTP_UNAUTHORIZED = 401;
 const HTTP_FORBIDDEN = 403;
@@ -107,6 +109,20 @@ for (const multiTenant of MANDANTEN_EINSTELLUNGEN) {
         assert.equal(store.calls[0].status, "active", "der geseedete Call wurde nicht abgebrochen");
       });
     }
+  });
+}
+
+for (const [wer, headers] of [
+  ["ohne X-Forwarded-For", {}],
+  ["der sich mit X-Forwarded-For: 127.0.0.1 als lokal ausgibt", { "X-Forwarded-For": "127.0.0.1" }],
+]) {
+  test(`Ein Aufrufer von einer externen Adresse, ${wer}, bekommt auf /api/state 403`, { skip: !EXTERNAL_IP && "keine externe Interface-IP", timeout: ZEITGRENZE_MS }, async (t) => {
+    const srv = await hermesMit("true");
+    const logBeginn = srv.stdout.length;
+    const res = await abrufMitFrist(`${srv.externalUrl}/api/state`, { headers });
+    assert.equal(res.status, HTTP_FORBIDDEN);
+    assert.deepEqual(await res.json(), { error: "forbidden" });
+    await srv.warteBis(t, () => /\[audit\] auth_failed ip=\S+ path=\/api\/state grund=not_local/.test(srv.stdout.slice(logBeginn)));
   });
 }
 

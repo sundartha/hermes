@@ -516,6 +516,20 @@ test("Selbstbedienung: Abrechnungsstatus ist fuer noch nicht aktivierte Tenants 
   }
 });
 
+for (const [schalter, tenancy, status] of [
+  ["Selbstbedienung und mehreren Mandanten", { selfServiceEnabled: true, multiTenant: true }, 401],
+  ["Web-Login, aber ausgeschalteter Selbstbedienung", { selfServiceEnabled: false, multiTenant: false }, 404],
+]) {
+  test(`Selbstbedienung: Mit ${schalter} antwortet /api/self-service/state ohne Anmeldung ${status}`, async () => {
+    const w = await boot({ deps: { config: { ...baseConfig, tenancy } } });
+    try {
+      assert.equal((await abrufMitFrist(`${w.url}/api/self-service/state`)).status, status);
+    } finally {
+      w.close();
+    }
+  });
+}
+
 test("wireWebLogin liefert Konten- und Audit-Zugriff im Rueckgabewert", async () => {
   const w = await boot();
   try {

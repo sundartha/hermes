@@ -99,6 +99,7 @@ test("(b) Tenant mit lebender Nummer -> 409 already_provisioned", async () => {
   try {
     const res = await retryInProcess(app, { tenantId: "t_live" });
     assert.equal(res.status, 409);
+    assert.deepEqual(await res.json(), { error: "already_provisioned" });
   } finally {
     await app.close();
   }

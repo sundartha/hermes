@@ -49,3 +49,13 @@ test("Instanz-Kennung: die Übernahme eines verwaisten Anrufs trägt die Kennung
   assert.equal(gewonnen, true, "erwartet: die Übernahme des verwaisten Anrufs gelingt");
   assert.equal(await besitzerDesAnrufs(callId), eigene, "erwartet: nach der Übernahme gehört der Anruf der eigenen Instanz");
 });
+
+test("Instanz-Kennung: Hat eine andere Instanz den Anruf übernommen, ändert ein späteres Speichern der ersten den Besitzer nicht", async () => {
+  const anruf = speicher.createCall({ direction: "outbound", from: "+4930555008028", to: "+4915112348029", tenantId: MANDANT, provider: "telnyx" });
+  await speicher.persistCall(anruf.id);
+  await db.query("UPDATE call SET instanz = $2 WHERE id = $1", [anruf.id, VERWAISTER_BESITZER]);
+  await speicher.persistCall(anruf.id);
+  await speicher.beendeAnrufEinmal(anruf.id, "completed", null);
+  const { rows } = await db.query("SELECT instanz, status FROM call WHERE id = $1", [anruf.id]);
+  assert.deepEqual(rows, [{ instanz: VERWAISTER_BESITZER, status: "completed" }]);
+});
