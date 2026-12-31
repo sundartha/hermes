@@ -366,7 +366,7 @@
   },
   "test/gemeinsam/tenant-erasure-pg.test.js": {
     "no-restricted-syntax": {
-      "count": 4
+      "count": 2
     }
   },
   "test/gemeinsam/usage-spend-month-axis.test.js": {
