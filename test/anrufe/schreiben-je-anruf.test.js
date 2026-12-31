@@ -17,7 +17,9 @@ import {
   ohneZuWarten,
   vergissHaltestellen,
 } from "../gemeinsam/speicher-mit-haltestellen.js";
+import { sperrAenderungen } from "../gemeinsam/sperr-aenderungen.js";
 import { mitTexterzeugung } from "../helpers/texterzeugung.js";
+import { warteBis } from "../pg-helpers.js";
 
 const ZEITGRENZE = { timeout: 240_000 };
 const FALL_GRENZE = { timeout: 40_000 };
@@ -375,7 +377,19 @@ async function vergebeneGespraechskennung(t, lage) {
 }
 
 const PRIVATE_NUMMER = "+4915112349999";
-const PRIVATE_NUMMER_SPEICHERN = /^\s*UPDATE tenant SET private_number = handy_anrufer/;
+const KUNDEN_FESTHALTEN_SQL = "SELECT 1 FROM tenant WHERE id = $1 FOR NO KEY UPDATE";
+
+async function haltePrivateNummerAuf({ store, db }, t) {
+  await store.handyFensterOeffnen(MANDANT);
+  await store.handyAnruferMerken(MANDANT, PRIVATE_NUMMER);
+  const halter = await db.verbinden();
+  await halter.query("BEGIN");
+  await halter.query(KUNDEN_FESTHALTEN_SQL, [MANDANT]);
+  const sperren = await sperrAenderungen(t, db.adresse);
+  const vorgang = store.handyBestaetigen(MANDANT, PRIVATE_NUMMER);
+  const angekommen = warteBis(t, { quellen: [sperren] }, async () => (await sperren.wartendeHinter(halter.processID)).length === 1);
+  return { halt: { angekommen, weiter: () => halter.query("COMMIT") }, vorgang };
+}
 
 const NEBENHER_HAENGEND = [
   {
@@ -384,17 +398,17 @@ const NEBENHER_HAENGEND = [
   },
   {
     name: "die private Nummer des Kunden",
-    starte: ({ store }) => ({ halt: halteAn(PRIVATE_NUMMER_SPEICHERN, { betrifft: MANDANT }), vorgang: store.handyBestaetigen(MANDANT, PRIVATE_NUMMER) }),
+    starte: (lage, _callId, t) => haltePrivateNummerAuf(lage, t),
   },
 ];
 
 async function freiesGespraechTrotzHaengendemSchreiben(t, lage) {
   for (const weg of NEBENHER_HAENGEND) {
-    await t.test(`Hängt beim Anrufstart-Abgleich ${weg.name}, bekommt der Anruf sein freies Gespräch sofort`, FALL_GRENZE, async () => {
+    await t.test(`Hängt beim Anrufstart-Abgleich ${weg.name}, bekommt der Anruf sein freies Gespräch sofort`, FALL_GRENZE, async (u) => {
       const callId = await gespeicherterAnruf(lage);
       const conversationId = `conv_frei_${callId}`;
       await lage.store.anrufstartMarker.setze({ callId, tenantId: MANDANT, jetztIso: ZEITPUNKT });
-      const { halt, vorgang } = weg.starte(lage, callId);
+      const { halt, vorgang } = await weg.starte(lage, callId, u);
       await bisAngehalten(halt, vorgang);
       const abgleich = abgleichMitAnbieter(lage, conversationId);
       const ergebnis = abgleich.starte(callId);
@@ -403,7 +417,7 @@ async function freiesGespraechTrotzHaengendemSchreiben(t, lage) {
         assert.notEqual(ausgangDesAbgleichs, ANRUFSTART_AUSGANG.OFFEN);
         assert.deepEqual(abgleich.gebunden, [conversationId], "das Gespräch gehört keinem anderen Anruf und wird diesem zugeordnet");
       } finally {
-        halt.weiter();
+        await halt.weiter();
         await Promise.allSettled([vorgang, ergebnis]);
       }
     });
