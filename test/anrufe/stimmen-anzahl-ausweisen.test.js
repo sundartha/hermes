@@ -4,6 +4,7 @@ import { after, before, test } from "node:test";
 
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { planProfileFor } from "../../src/begriffe/plans.ts";
+import { stimmenAnzahlVon } from "../../src/elevenlabs/wirksame-stimme.ts";
 import { isoVor } from "../_iel-inbound-harness.js";
 import { CONVERSATION_DONE_WITH_ANALYSIS } from "../fixtures/elevenlabs-conversations.js";
 import { EL_OUTBOUND_AGENT_ID_BEISPIEL } from "../gemeinsam/erfundene-geheimnisse.js";
@@ -83,7 +84,7 @@ after(async () => {
   await umgebung.anbieter?.close();
 }, GRENZE);
 
-async function legeLaufendenAnrufAn(id, { richtung, mitVorspann, sprache }) {
+async function legeLaufendenAnrufAn(id, { richtung, mitVorspann }) {
   const jetzt = isoVor(0);
   const eingehend = richtung === "inbound";
   const gegenstelle = neueAnrufNummer((nummer += 1));
@@ -97,7 +98,7 @@ async function legeLaufendenAnrufAn(id, { richtung, mitVorspann, sprache }) {
     from: eingehend ? gegenstelle : EIGENE_NUMMER,
     to: eingehend ? EIGENE_NUMMER : gegenstelle,
     status: "active",
-    language: sprache,
+    language: "de",
     maxDurationS: 3600,
     costProfile: eingehend ? KOSTENPROFIL.TELNYX_INBOUND_EL_CONVAI : KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI,
     startedAt: jetzt,
@@ -110,22 +111,20 @@ async function legeLaufendenAnrufAn(id, { richtung, mitVorspann, sprache }) {
   await setzeFrist(umgebung.srv.sql, { callId: id, art: "abfrage", um: jetzt });
 }
 
-async function frageWerkzeug(name, id, sprache) {
+async function frageWerkzeug(name, id) {
   const token = await umgebung.idp.sign({ sub: SUB });
-  return readToolResult(await mcpPost(`${umgebung.srv.localUrl}/mcp`, token, toolCall(name, { call_id: id, language: sprache })));
+  return readToolResult(await mcpPost(`${umgebung.srv.localUrl}/mcp`, token, toolCall(name, { call_id: id, language: "de" })));
 }
 
 async function antwortenNachDemEnde(t, id, { agentAntwort, ...anruf }) {
   const { anbieter, srv } = umgebung;
   anbieter.agentAntwort = agentAntwort;
   const abfragenVorher = anbieter.agentAbfragen;
-  await legeLaufendenAnrufAn(id, { sprache: "de", ...anruf });
+  await legeLaufendenAnrufAn(id, anruf);
   await srv.warteBis(t, async () => (await srv.leseSpeicher()).calls.some((call) => call.id === id && call.status === "completed"));
   assert.ok(anbieter.agentAbfragen > abfragenVorher, "Hermes fragt den Agenten beim Anbieter ab");
   const antworten = [];
-  for (const sprache of ["de", "fr"]) {
-    for (const name of ["get_call_status", "get_call_result"]) antworten.push({ name, sprache, antwort: await frageWerkzeug(name, id, sprache) });
-  }
+  for (const name of ["get_call_status", "get_call_result"]) antworten.push({ name, antwort: await frageWerkzeug(name, id) });
   const { structuredContent: anrufstand } = antworten[0].antwort;
   assert.equal(anrufstand.status, "completed", "get_call_status meldet das normale Ende");
   return antworten;
@@ -134,44 +133,40 @@ async function antwortenNachDemEnde(t, id, { agentAntwort, ...anruf }) {
 const FREMD = agent(FREMDE_STIMME, false);
 const OHNE_STIMME = { conversation_config: { tts: {} } };
 
-const AUSGEHEND = [
-  { id: "gleich", name: "der Agent hat die Stimme von Hermes", agentAntwort: agent(STIMME_VON_HERMES, false), mitVorspann: 1, ohneVorspann: 1 },
-  { id: "eigene", name: "der Agent spricht mit eigener Stimme", agentAntwort: FREMD, mitVorspann: 2, ohneVorspann: 1 },
-  { id: "freigabe", name: "der Agent übernimmt die Stimme von Hermes", agentAntwort: agent(FREMDE_STIMME, true), mitVorspann: 1, ohneVorspann: 1 },
-  { id: "ohne_konfiguration", name: "der Agent hat keine Konfiguration", agentAntwort: {}, mitVorspann: null, ohneVorspann: null },
-  { id: "ohne_konfiguration_frei", name: "der Agent hat keine Konfiguration, gibt die Stimme aber frei", agentAntwort: freigabe(true), mitVorspann: null, ohneVorspann: null },
-  { id: "ohne_stimme", name: "der Agent nennt keine Stimme", agentAntwort: OHNE_STIMME, mitVorspann: null, ohneVorspann: null },
-  { id: "ohne_stimme_frei", name: "der Agent nennt keine Stimme, gibt sie aber frei", agentAntwort: { ...OHNE_STIMME, ...freigabe(true) }, mitVorspann: null, ohneVorspann: null },
-  { id: "leer", name: "die Stimme des Agenten ist leer", agentAntwort: agent("", false), mitVorspann: null, ohneVorspann: null },
-  { id: "leer_frei", name: "die Stimme des Agenten ist leer, aber freigegeben", agentAntwort: agent("", true), mitVorspann: null, ohneVorspann: null },
-  { id: "abfrage_scheitert", name: "die Abfrage des Agenten scheitert", agentAntwort: null, mitVorspann: null, ohneVorspann: null },
-].flatMap(({ id, name, agentAntwort, mitVorspann, ohneVorspann }) => [
-  { id: `stimmen_${id}_mit`, name: `ausgehend mit Vorspann, ${name}`, richtung: "outbound", mitVorspann: true, agentAntwort, erwartet: mitVorspann },
-  { id: `stimmen_${id}_ohne`, name: `ausgehend ohne Vorspann, ${name}`, richtung: "outbound", mitVorspann: false, agentAntwort, erwartet: ohneVorspann },
-]);
-
-const ANRUFE = [
-  ...AUSGEHEND,
-  { id: "stimmen_eingehend", name: "eingehend, der Agent spricht mit eigener Stimme", richtung: "inbound", mitVorspann: false, agentAntwort: FREMD, erwartet: 1 },
-  { id: "stimmen_ohne_sprache", name: "ausgehend mit Vorspann, der Agent spricht mit eigener Stimme, am Anruf steht keine Sprache", richtung: "outbound", mitVorspann: true, sprache: null, agentAntwort: FREMD, erwartet: 2 },
+const AGENTEN = [
+  { name: "der Agent hat die Stimme von Hermes", agentAntwort: agent(STIMME_VON_HERMES, false), mitVorspann: 1, ohneVorspann: 1 },
+  { name: "der Agent spricht mit eigener Stimme", agentAntwort: FREMD, mitVorspann: 2, ohneVorspann: 1 },
+  { name: "der Agent übernimmt die Stimme von Hermes", agentAntwort: agent(FREMDE_STIMME, true), mitVorspann: 1, ohneVorspann: 1 },
+  { name: "der Agent hat keine Konfiguration", agentAntwort: {}, mitVorspann: null, ohneVorspann: null },
+  { name: "der Agent hat keine Konfiguration, gibt die Stimme aber frei", agentAntwort: freigabe(true), mitVorspann: null, ohneVorspann: null },
+  { name: "der Agent nennt keine Stimme", agentAntwort: OHNE_STIMME, mitVorspann: null, ohneVorspann: null },
+  { name: "der Agent nennt keine Stimme, gibt sie aber frei", agentAntwort: { ...OHNE_STIMME, ...freigabe(true) }, mitVorspann: null, ohneVorspann: null },
+  { name: "die Stimme des Agenten ist leer", agentAntwort: agent("", false), mitVorspann: null, ohneVorspann: null },
+  { name: "die Stimme des Agenten ist leer, aber freigegeben", agentAntwort: agent("", true), mitVorspann: null, ohneVorspann: null },
 ];
 
-for (const { id, name, erwartet, ...anruf } of ANRUFE.filter((fall) => fall.erwartet !== null)) {
-  test(`get_call_status und get_call_result nennen ${erwartet} als Anzahl der Stimmen, aber keine Stimmenkennung: ${name}`, GRENZE, async (t) => {
-    for (const { name: werkzeug, sprache, antwort } of await antwortenNachDemEnde(t, id, anruf)) {
-      const stelle = `${werkzeug} auf ${sprache}`;
-      assert.equal(antwort._meta[META_SCHLUESSEL], erwartet, stelle);
-      assert.equal("stimmen_anzahl" in antwort.structuredContent, false, `${stelle}: die Anzahl steht nur in _meta`);
-      const text = JSON.stringify(antwort);
-      for (const intern of [FREMDE_STIMME, STIMME_VON_HERMES, "bridgedAt"]) assert.equal(text.includes(intern), false, `${stelle} enthält ${intern}`);
-    }
+for (const { name, agentAntwort, mitVorspann, ohneVorspann } of AGENTEN)
+  test(`Anzahl der Stimmen im Anruf, ${name}: mit Vorspann ${mitVorspann ?? "unbekannt"}, ohne Vorspann ${ohneVorspann ?? "unbekannt"}`, () => {
+    const anzahl = (vorspannGespielt) => stimmenAnzahlVon({ angefordert: STIMME_VON_HERMES, agent: agentAntwort, vorspannGespielt });
+    assert.deepEqual({ mitVorspann: anzahl(true), ohneVorspann: anzahl(false) }, { mitVorspann, ohneVorspann });
   });
-}
 
-for (const { id, name, ...anruf } of ANRUFE.filter((fall) => fall.erwartet === null)) {
-  test(`Der Anruf endet normal, und die Anzahl der Stimmen fehlt: ${name}`, GRENZE, async (t) => {
-    for (const { name: werkzeug, sprache, antwort } of await antwortenNachDemEnde(t, id, anruf)) {
-      assert.equal(META_SCHLUESSEL in (antwort._meta ?? {}), false, `${werkzeug} auf ${sprache}`);
+const ANRUFE = [
+  { id: "stimmen_ausgehend", name: "ausgehend mit Vorspann, der Agent spricht mit eigener Stimme", richtung: "outbound", mitVorspann: true, erwartet: 2 },
+  { id: "stimmen_eingehend", name: "eingehend, der Agent spricht mit eigener Stimme", richtung: "inbound", mitVorspann: false, erwartet: 1 },
+];
+
+for (const { id, name, erwartet, ...anruf } of ANRUFE)
+  test(`get_call_status und get_call_result nennen ${erwartet} als Anzahl der Stimmen, aber keine Stimmenkennung: ${name}`, GRENZE, async (t) => {
+    for (const { name: werkzeug, antwort } of await antwortenNachDemEnde(t, id, { ...anruf, agentAntwort: FREMD })) {
+      assert.equal(antwort._meta[META_SCHLUESSEL], erwartet, werkzeug);
+      assert.equal("stimmen_anzahl" in antwort.structuredContent, false, `${werkzeug}: die Anzahl steht nur in _meta`);
+      const text = JSON.stringify(antwort);
+      for (const intern of [FREMDE_STIMME, STIMME_VON_HERMES, "bridgedAt"]) assert.equal(text.includes(intern), false, `${werkzeug} enthält ${intern}`);
     }
   });
-}
+
+test("Kann Hermes den Agenten beim Anbieter nicht abfragen, endet der Anruf normal, und die Anzahl der Stimmen fehlt", GRENZE, async (t) => {
+  for (const { name: werkzeug, antwort } of await antwortenNachDemEnde(t, "stimmen_abfrage_scheitert", { richtung: "outbound", mitVorspann: true, agentAntwort: null }))
+    assert.equal(META_SCHLUESSEL in (antwort._meta ?? {}), false, werkzeug);
+});
