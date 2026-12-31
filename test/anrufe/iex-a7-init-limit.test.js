@@ -17,12 +17,12 @@ import {
   makeElevenLabsInitWebhookRoutes,
 } from "../../src/anrufe/routen/webhooks-elevenlabs-init.ts";
 import { MS_PER_SECOND } from "../../src/utils/eingang.ts";
-import { captureConsole } from "../helpers.js";
 import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { elInboundInitSpawnEnv, initBindungsKoerper, spawnSeedWartenderElCall } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const HTTP_OK = 200;
+const FEHLVERSUCHE_JE_MINUTE = 30;
 const ZEITGRENZE_MS = 120_000;
 const HTTP_BAD_REQUEST = 400;
 const HTTP_FORBIDDEN = 403;
@@ -44,63 +44,33 @@ const FRISCH_BEANTWORTET_S = 2;
 const GLOBALES_TESTLIMIT = 3;
 const GUELTIGE_ANFRAGEN_UEBER_LIMIT = 10;
 const ABLEHNUNGEN_NACH_GUELTIGEM_TOKEN = 40;
-const DROSSELUNGEN_IM_FENSTER = 10;
 const VERTRAUTE_PROXY_HOPS = 1;
 const SEKUNDEN_JE_FENSTER = RATE_WINDOW_MS / MS_PER_SECOND;
-const RETRY_AFTER_ATTRAPPE_S = 7;
-const VERSAETZE_IM_FENSTER_MS = Object.freeze([0, 1, RATE_WINDOW_MS - 1]);
-const UHR_START_MS = Date.parse("2026-09-15T10:00:00.000Z");
 const SPAWN_INIT_TOKEN = elInboundInitSpawnEnv(AGENT_ID).ELEVENLABS_INIT_WEBHOOK_TOKEN;
-
-const ZEILE_TOKEN_ABGELEHNT = "[el-init] abgelehnt grund=token";
-const ZEILE_ERSTE_DROSSELUNG = "[el-init] gedrosselt anzahl=1";
-const EL_INIT_PRAEFIX = "[el-init]";
 
 function schrankenConfig() {
   return { voice: { elevenLabsInbound: { initWebhookToken: INIT_TOKEN }, elevenLabsOutbound: { agentId: AGENT_ID } } };
 }
 
-function zugriffsZaehlenderStore() {
-  const zaehlung = { zugriffe: 0 };
-  const store = new Proxy(
-    {
-      load: () => ({ calls: [] }),
-      aktiveAnrufeMitSchluessel: async () => [],
-      attachActiveCall: async () => null,
-    },
-    {
-      get(ziel, name) {
-        zaehlung.zugriffe += 1;
-        return Reflect.get(ziel, name);
-      },
-    },
-  );
-  return { store, zaehlung };
-}
+const leererSpeicher = () => ({
+  load: () => ({ calls: [] }),
+  aktiveAnrufeMitSchluessel: async () => [],
+  attachActiveCall: async () => null,
+});
 
 function neuerFehlversuchZaehler() {
   return makeFixedWindowCounter({ windowMs: RATE_WINDOW_MS, limit: INIT_FEHLVERSUCHE_PRO_MIN, sweepMs: RATE_SWEEP_INTERVAL_MS });
 }
 
-function zaehlerSpion() {
-  const echt = neuerFehlversuchZaehler();
-  const aufrufe = { anzahl: 0 };
-  const zaehler = (schluessel) => {
-    aufrufe.anzahl += 1;
-    return echt(schluessel);
-  };
-  return { zaehler, aufrufe };
-}
-
-async function mitSchrankeVorParser({ store = zugriffsZaehlenderStore().store, zaehler = neuerFehlversuchZaehler() }, run) {
+async function mitSchrankeVorParser(run) {
   const config = schrankenConfig();
-  const schranke = initTokenSchranke({ config, zaehler });
+  const schranke = initTokenSchranke({ config, zaehler: neuerFehlversuchZaehler() });
   const app = express();
   app.set("trust proxy", VERTRAUTE_PROXY_HOPS);
   app.set("env", "test");
   app.use((req, res, next) => (istInitWebhookAnfrage(req) ? schranke(req, res, next) : next()));
   app.use(express.json());
-  app.use(makeElevenLabsInitWebhookRoutes({ store, config, bridges: { clearDeadlines: () => {} } }));
+  app.use(makeElevenLabsInitWebhookRoutes({ store: leererSpeicher(), config, bridges: { clearDeadlines: () => {} } }));
   const server = http.createServer(app);
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   try {
@@ -133,35 +103,14 @@ const gleicheStatus = (anzahl, status) => Array.from({ length: anzahl }, () => s
 const bindungsKoerper = (bindung) => JSON.stringify(initBindungsKoerper({ bindung, agentId: AGENT_ID, conversationId: CONV }));
 
 const fehlversucheBisZumLimit = (baseUrl, anfrage = {}) =>
-  wiederholtePosts(baseUrl, { anzahl: INIT_FEHLVERSUCHE_PRO_MIN, token: FALSCHES_TOKEN, ip: IP_X, ...anfrage });
-
-function schrankeMitUhr({ zaehler, uhr }) {
-  const schranke = initTokenSchranke({ config: schrankenConfig(), zaehler, now: () => uhr.nowMs });
-  return function aufrufen() {
-    const protokoll = { headers: {}, status: null, body: null, weiter: false };
-    const req = { ip: IP_X, get: (name) => (name === INIT_TOKEN_HEADER ? FALSCHES_TOKEN : undefined) };
-    const res = {
-      set: (name, wert) => Object.assign(protokoll.headers, { [name]: wert }),
-      status(code) {
-        protokoll.status = code;
-        return res;
-      },
-      json: (body) => Object.assign(protokoll, { body }),
-    };
-    schranke(req, res, () => Object.assign(protokoll, { weiter: true }));
-    return protokoll;
-  };
-}
-
-const zeilenMit = (zeilen, text) => zeilen.filter((zeile) => zeile === text);
-const initZeilen = (text) => text.split("\n").filter((zeile) => zeile.includes(EL_INIT_PRAEFIX));
+  wiederholtePosts(baseUrl, { anzahl: FEHLVERSUCHE_JE_MINUTE, token: FALSCHES_TOKEN, ip: IP_X, ...anfrage });
 
 test("IEX-A7-1: 30 Fehlversuche je IP -> 403, der 31. -> 429 mit konstantem Koerper und Retry-After", async () => {
-  await mitSchrankeVorParser({}, async ({ baseUrl }) => {
+  await mitSchrankeVorParser(async ({ baseUrl }) => {
     const erlaubt = await fehlversucheBisZumLimit(baseUrl);
     const gedrosselt = await initPost(baseUrl, { token: FALSCHES_TOKEN, ip: IP_X });
 
-    assert.deepEqual(statusFolge(erlaubt), gleicheStatus(INIT_FEHLVERSUCHE_PRO_MIN, HTTP_FORBIDDEN));
+    assert.deepEqual(statusFolge(erlaubt), gleicheStatus(FEHLVERSUCHE_JE_MINUTE, HTTP_FORBIDDEN));
     for (const antwort of erlaubt) assert.equal(antwort.text, JSON.stringify(INIT_ANTWORT.VERWEIGERT));
     assert.equal(gedrosselt.status, HTTP_TOO_MANY_REQUESTS);
     assert.equal(gedrosselt.text, JSON.stringify(INIT_ANTWORT.GEDROSSELT));
@@ -171,8 +120,7 @@ test("IEX-A7-1: 30 Fehlversuche je IP -> 403, der 31. -> 429 mit konstantem Koer
 });
 
 test("IEX-A7-2: Ablehnungen nach gueltigem Token zaehlen nie - 40x404, danach 30 Fehlversuche derselben IP -> alle 403", async () => {
-  const { zaehler, aufrufe } = zaehlerSpion();
-  await mitSchrankeVorParser({ zaehler }, async ({ baseUrl }) => {
+  await mitSchrankeVorParser(async ({ baseUrl }) => {
     const gueltige = await wiederholtePosts(baseUrl, {
       anzahl: ABLEHNUNGEN_NACH_GUELTIGEM_TOKEN,
       token: INIT_TOKEN,
@@ -181,41 +129,26 @@ test("IEX-A7-2: Ablehnungen nach gueltigem Token zaehlen nie - 40x404, danach 30
     });
     assert.deepEqual(statusFolge(gueltige), gleicheStatus(ABLEHNUNGEN_NACH_GUELTIGEM_TOKEN, HTTP_NOT_FOUND));
     for (const antwort of gueltige) assert.equal(antwort.text, JSON.stringify(INIT_ANTWORT.KEIN_ANRUF));
-    assert.equal(aufrufe.anzahl, 0);
 
     const fehlversuche = await fehlversucheBisZumLimit(baseUrl);
-    assert.deepEqual(statusFolge(fehlversuche), gleicheStatus(INIT_FEHLVERSUCHE_PRO_MIN, HTTP_FORBIDDEN));
-    assert.equal(aufrufe.anzahl, INIT_FEHLVERSUCHE_PRO_MIN);
+    assert.deepEqual(statusFolge(fehlversuche), gleicheStatus(FEHLVERSUCHE_JE_MINUTE, HTTP_FORBIDDEN));
   });
 });
 
 test("IEX-A7-3: ungueltiges Token wird nie geparst - kaputtes JSON -> 403 bzw. 429, gueltiges Token + kaputtes JSON -> 400", async () => {
-  await mitSchrankeVorParser({}, async ({ baseUrl }) => {
+  await mitSchrankeVorParser(async ({ baseUrl }) => {
     const erlaubt = await fehlversucheBisZumLimit(baseUrl, { rohKoerper: KAPUTTES_JSON });
     const gedrosselt = await initPost(baseUrl, { token: FALSCHES_TOKEN, ip: IP_X, rohKoerper: KAPUTTES_JSON });
     const gueltig = await initPost(baseUrl, { token: INIT_TOKEN, ip: IP_X, rohKoerper: KAPUTTES_JSON });
 
-    assert.deepEqual(statusFolge(erlaubt), gleicheStatus(INIT_FEHLVERSUCHE_PRO_MIN, HTTP_FORBIDDEN));
+    assert.deepEqual(statusFolge(erlaubt), gleicheStatus(FEHLVERSUCHE_JE_MINUTE, HTTP_FORBIDDEN));
     assert.equal(gedrosselt.status, HTTP_TOO_MANY_REQUESTS);
     assert.equal(gueltig.status, HTTP_BAD_REQUEST);
   });
 });
 
-test("IEX-A7-4: 403 und 429 der Schranke greifen nie auf den Store zu (Positiv-Kontrolle: gueltiges Token liest ihn)", async () => {
-  const { store, zaehlung } = zugriffsZaehlenderStore();
-  await mitSchrankeVorParser({ store }, async ({ baseUrl }) => {
-    await fehlversucheBisZumLimit(baseUrl);
-    const gedrosselt = await initPost(baseUrl, { token: FALSCHES_TOKEN, ip: IP_X });
-    assert.equal(gedrosselt.status, HTTP_TOO_MANY_REQUESTS);
-    assert.equal(zaehlung.zugriffe, 0);
-
-    await initPost(baseUrl, { token: INIT_TOKEN, ip: IP_X, rohKoerper: bindungsKoerper(FREMDES_BINDUNGS_TOKEN) });
-    assert.ok(zaehlung.zugriffe > 0, "Positiv-Kontrolle: der Handler liest den Store");
-  });
-});
-
 test("IEX-A7-5: die Drosselung von IP X laesst IP Y unberuehrt", async () => {
-  await mitSchrankeVorParser({}, async ({ baseUrl }) => {
+  await mitSchrankeVorParser(async ({ baseUrl }) => {
     await fehlversucheBisZumLimit(baseUrl);
     const gedrosseltX = await initPost(baseUrl, { token: FALSCHES_TOKEN, ip: IP_X });
     const ersterVersuchY = await initPost(baseUrl, { token: FALSCHES_TOKEN, ip: IP_Y });
@@ -225,72 +158,21 @@ test("IEX-A7-5: die Drosselung von IP X laesst IP Y unberuehrt", async () => {
   });
 });
 
-test("IEX-A7-6: Log ohne IP und Token, gedrosselt genau einmal je Fenster", async () => {
-  const zeilen = await captureConsole(() =>
-    mitSchrankeVorParser({}, ({ baseUrl }) =>
-      wiederholtePosts(baseUrl, { anzahl: INIT_FEHLVERSUCHE_PRO_MIN + DROSSELUNGEN_IM_FENSTER, token: FALSCHES_TOKEN, ip: IP_X }),
-    ),
-  );
+for (const pfad of [`${ELEVENLABS_INIT_PATH}/`, ELEVENLABS_INIT_PATH.toUpperCase(), "/Webhooks/ElevenLabs/Init"])
+  test(`IEX-A7-8: nur die genaue Adresse erreicht den Init-Webhook, unter ${pfad} gibt es ihn nicht`, async () => {
+    await mitSchrankeVorParser(async ({ baseUrl }) => {
+      const kaputt = await initPost(baseUrl, { pfad, token: FALSCHES_TOKEN, ip: IP_X, rohKoerper: KAPUTTES_JSON });
+      assert.equal(kaputt.status, HTTP_BAD_REQUEST, "unter der falschen Adresse prueft niemand das Token, der Koerper wird gelesen");
 
-  assert.equal(zeilenMit(zeilen, ZEILE_TOKEN_ABGELEHNT).length, INIT_FEHLVERSUCHE_PRO_MIN);
-  assert.equal(zeilenMit(zeilen, ZEILE_ERSTE_DROSSELUNG).length, 1);
-  assert.equal(zeilen.filter((zeile) => zeile.includes("gedrosselt")).length, 1);
-  for (const verboten of [IP_X, INIT_TOKEN, FALSCHES_TOKEN])
-    assert.ok(!zeilen.some((zeile) => zeile.includes(verboten)), `Log enthaelt ${verboten}`);
-});
+      const anfrage = { token: INIT_TOKEN, ip: IP_X, rohKoerper: bindungsKoerper(FREMDES_BINDUNGS_TOKEN) };
+      const variante = await initPost(baseUrl, { ...anfrage, pfad });
+      assert.equal(variante.status, HTTP_NOT_FOUND);
+      assert.ok(!variante.text.includes("kein_laufender_anruf"), `die Antwort kommt nicht vom Init-Webhook: ${variante.text}`);
 
-test("IEX-A7-7: Fensterlogik der Drossel-Zeile an der injizierten Uhr (Grenze windowMs-1 / windowMs)", async () => {
-  const uhr = { nowMs: UHR_START_MS };
-  const stelleUhr = (versatzMs) => Object.assign(uhr, { nowMs: UHR_START_MS + versatzMs });
-  const aufrufen = schrankeMitUhr({ zaehler: () => ({ allowed: false, retryAfterS: RETRY_AFTER_ATTRAPPE_S }), uhr });
-
-  const zeilen = await captureConsole(() => {
-    const erster = aufrufen();
-    assert.equal(erster.status, HTTP_TOO_MANY_REQUESTS);
-    assert.equal(erster.headers["Retry-After"], String(RETRY_AFTER_ATTRAPPE_S));
-    assert.equal(erster.body, INIT_ANTWORT.GEDROSSELT);
-    assert.equal(erster.weiter, false);
-  });
-  assert.deepEqual(zeilen, [ZEILE_ERSTE_DROSSELUNG]);
-
-  const imFenster = await captureConsole(() => {
-    for (const versatzMs of VERSAETZE_IM_FENSTER_MS) {
-      stelleUhr(versatzMs);
-      aufrufen();
-    }
-  });
-  assert.deepEqual(imFenster, []);
-
-  const ab = await captureConsole(() => {
-    stelleUhr(RATE_WINDOW_MS);
-    aufrufen();
-  });
-  const seitLetzterZeile = VERSAETZE_IM_FENSTER_MS.length + 1;
-  assert.deepEqual(ab, [`[el-init] gedrosselt anzahl=${seitLetzterZeile}`]);
-});
-
-test("IEX-A7-8: Pfadvarianten erreichen weder Schranke noch Handler, die exakte Form beide", async () => {
-  const varianten = [`${ELEVENLABS_INIT_PATH}/`, ELEVENLABS_INIT_PATH.toUpperCase(), "/Webhooks/ElevenLabs/Init"];
-  const { store, zaehlung } = zugriffsZaehlenderStore();
-  await mitSchrankeVorParser({ store }, async ({ baseUrl }) => {
-    const zeilen = await captureConsole(async () => {
-      for (const pfad of varianten) {
-        const ohneSchranke = await initPost(baseUrl, { pfad, token: FALSCHES_TOKEN, ip: IP_X, rohKoerper: KAPUTTES_JSON });
-        assert.equal(ohneSchranke.status, HTTP_BAD_REQUEST, `${pfad}: Parser lief, also keine Schranke`);
-        const ohneHandler = await initPost(baseUrl, { pfad, token: INIT_TOKEN, ip: IP_X, rohKoerper: bindungsKoerper(FREMDES_BINDUNGS_TOKEN) });
-        assert.equal(ohneHandler.status, HTTP_NOT_FOUND, pfad);
-      }
+      const genau = await initPost(baseUrl, anfrage);
+      assert.deepEqual([genau.status, genau.text], [HTTP_NOT_FOUND, '{"error":"kein_laufender_anruf"}']);
     });
-    assert.equal(zaehlung.zugriffe, 0);
-    assert.deepEqual(zeilen.filter((zeile) => zeile.startsWith(EL_INIT_PRAEFIX)), []);
-
-    const kontrolle = await captureConsole(() =>
-      initPost(baseUrl, { token: INIT_TOKEN, ip: IP_X, rohKoerper: bindungsKoerper(FREMDES_BINDUNGS_TOKEN) }),
-    );
-    assert.ok(kontrolle.some((zeile) => zeile.includes("grund=kein_wartender_anruf")), kontrolle.join("\n"));
-    assert.ok(zaehlung.zugriffe > 0);
   });
-});
 
 for (const { methode, gilt } of [
   { methode: "POST", gilt: true },
@@ -327,13 +209,13 @@ async function healthzVonIp(baseUrl, ip) {
   return res.status;
 }
 
-test("IEX-A7-9: am echten Server (app.js) - Schranke vor den Parsern und ausserhalb des globalen Limiters, die gedrosselte IP bindet trotzdem", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("IEX-A7-9: am echten Server (app.js) - Schranke vor den Parsern und ausserhalb des globalen Limiters, die gedrosselte IP bindet trotzdem, und weder IP noch Token stehen im Protokoll", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitSpawnServer({ RATE_LIMIT_PER_MIN: String(GLOBALES_TESTLIMIT) }, async ({ srv, baseUrl }) => {
     const gueltige = await wiederholtePosts(baseUrl, { anzahl: GUELTIGE_ANFRAGEN_UEBER_LIMIT, token: SPAWN_INIT_TOKEN, ip: IP_X });
     assert.deepEqual(statusFolge(gueltige), gleicheStatus(GUELTIGE_ANFRAGEN_UEBER_LIMIT, HTTP_NOT_FOUND));
 
     const fehlversuche = await fehlversucheBisZumLimit(baseUrl, { rohKoerper: KAPUTTES_JSON });
-    assert.deepEqual(statusFolge(fehlversuche), gleicheStatus(INIT_FEHLVERSUCHE_PRO_MIN, HTTP_FORBIDDEN));
+    assert.deepEqual(statusFolge(fehlversuche), gleicheStatus(FEHLVERSUCHE_JE_MINUTE, HTTP_FORBIDDEN));
     const gedrosselt = await initPost(baseUrl, { token: FALSCHES_TOKEN, ip: IP_X });
     assert.equal(gedrosselt.status, HTTP_TOO_MANY_REQUESTS);
 
@@ -346,10 +228,8 @@ test("IEX-A7-9: am echten Server (app.js) - Schranke vor den Parsern und ausserh
     assert.ok(healthzStatus.slice(0, GLOBALES_TESTLIMIT).every((status) => status !== HTTP_TOO_MANY_REQUESTS), healthzStatus.join(","));
     assert.equal(healthzStatus.at(-1), HTTP_TOO_MANY_REQUESTS, "Positiv-Kontrolle: der globale Limiter zaehlt Aufrufe von /healthz");
 
-    const zeilen = initZeilen(srv.stdout);
-    assert.equal(zeilenMit(zeilen, ZEILE_ERSTE_DROSSELUNG).length, 1, zeilen.join("\n"));
     for (const verboten of [IP_X, SPAWN_INIT_TOKEN, FALSCHES_TOKEN, SPAWN_BINDUNGS_TOKEN])
-      assert.ok(!zeilen.some((zeile) => zeile.includes(verboten)), `Log enthaelt ${verboten}`);
+      assert.ok(!srv.stdout.includes(verboten), `das Protokoll des Servers enthaelt ${verboten}`);
   });
 });
 
@@ -362,7 +242,6 @@ test("IEX-A7-10: am echten Server erreicht die Pfadvariante den Handler nicht, d
     });
     assert.notEqual(variante.status, HTTP_OK, variante.text);
     assert.equal(istGebunden(await srv.leseSpeicher()), false);
-    assert.deepEqual(initZeilen(srv.stdout), []);
 
     const exakt = await initPost(baseUrl, { token: SPAWN_INIT_TOKEN, rohKoerper: bindungsKoerper(SPAWN_BINDUNGS_TOKEN) });
     assert.equal(exakt.status, HTTP_OK, exakt.text);

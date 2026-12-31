@@ -7,7 +7,7 @@ import { bereiteGutscheinVor, zeigeGutschein } from "./gutschein.js";
 import { fuehrtVomKaufWeg, nachAblehnung } from "./hindernisse.js";
 import { bereiteFormularVor, melde } from "./kaufformular.js";
 import { betraege } from "./preise.js";
-import { anmeldeAdresse, gewaehlterTarif, zeichneTarif } from "./seite.js";
+import { gewaehlterTarif, setzeAnmeldeVerweise, zeichneTarif } from "./seite.js";
 
 const DAUERHAFT_ABGELEHNT = [HTTP_UNAUTHORIZED, HTTP_FORBIDDEN];
 
@@ -48,7 +48,7 @@ function trageNummernlandEin(nummernlaender) {
 function trageTarifEin(plan) {
   zeichneTarif(plan);
   document.getElementById("menge").textContent = talkTimeSentence(plan);
-  for (const verweis of document.querySelectorAll("[data-anmelden]")) verweis.href = anmeldeAdresse(plan);
+  setzeAnmeldeVerweise();
 }
 
 async function haltZustimmungFest(actions, angaben) {

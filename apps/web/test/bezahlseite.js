@@ -127,6 +127,7 @@ export const PAYMENT_OPEN = Object.freeze({ zustand: "zahlung_offen", nextCharge
 export const STORAGE_LOCKED = `Object.defineProperty(window, "sessionStorage", { get() { throw new DOMException("gesperrt", "SecurityError"); } });`;
 const SERVER_PAGE = Object.freeze({ headers: { "Content-Type": "text/html; charset=utf-8" }, body: "<!doctype html><title>Seite vom Server</title>" });
 export const READY_TO_PAY = json(HTTP.ok, { bereit: true });
+export const ACCOUNT_EXISTS = json(HTTP.conflict, { error: "account_exists" });
 export const DONE = json(HTTP.ok, { status: "done" });
 export const PLAN_PRICES = json(HTTP.ok, [
   { slug: "starter", name: "Starter", amountCents: 511, currency: "eur", cadence: "month", talkTimeRatio: 1, numberCount: 1, featured: false },

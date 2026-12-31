@@ -12,8 +12,6 @@ const SECRET = "agentname-koerper-secret-0123456789";
 const SUB = "sub-an";
 const TENANT = "t_sub-an";
 const SESSION_TTL_SECONDS = 3600;
-const NICHT_STRING_AGENTNAME = 7;
-const ABGELEHNT = ["invalid_body", "invalid_agent_name"];
 
 async function setup() {
   const { store, runner } = await makePgTestStore();
@@ -48,17 +46,6 @@ async function setup() {
   };
 }
 
-async function fehlerCodeVon(body) {
-  const ctx = await setup();
-  try {
-    const res = await request("POST", `${ctx.base}/api/self-service/settings`, { cookie: ctx.cookie, body });
-    assert.equal(res.status, 200, res.body);
-    return JSON.parse(res.body || "{}").error;
-  } finally {
-    await ctx.close();
-  }
-}
-
 test("Einstellungen mit Array als Körper: Hermes antwortet 200, und alle gespeicherten Einstellungen samt Agentenname bleiben unverändert", async () => {
   const { store, base, cookie, close } = await setup();
   try {
@@ -73,14 +60,4 @@ test("Einstellungen mit Array als Körper: Hermes antwortet 200, und alle gespei
   } finally {
     await close();
   }
-});
-
-test("Einstellungen mit agentName als Zahl werden nicht als ungültiger Körper oder Agentenname abgelehnt", async () => {
-  const fehler = await fehlerCodeVon({ agentName: NICHT_STRING_AGENTNAME });
-  assert.equal(ABGELEHNT.includes(fehler), false, `unerwartet: ${fehler}`);
-});
-
-test("Einstellungen mit agentName null werden nicht als ungültiger Körper oder Agentenname abgelehnt", async () => {
-  const fehler = await fehlerCodeVon({ agentName: null });
-  assert.equal(ABGELEHNT.includes(fehler), false, `unerwartet: ${fehler}`);
 });

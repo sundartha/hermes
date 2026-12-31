@@ -298,6 +298,8 @@ export function baueElMitStore(store) {
   });
 }
 
+export const merkeSipKennung = (state) => (id, sip) => ops.recordSipCallId(state, id, sip);
+
 export const leererZustand = () => ({ ...ops.makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] });
 
 export function seedAusgehenderElCall(state, { answeredVorS, mitGespraech }) {

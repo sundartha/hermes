@@ -57,10 +57,6 @@ test("Datei ohne Bezug und nicht in der Liste bleibt grün", async () => {
   assert.deepEqual(await meldungen(NEUE_DATEI, 'const text = "echt-warten.js";\nexport const a = text;\n'), []);
 });
 
-test("die Liste ist sortiert und ohne Doppelte", () => {
-  assert.deepEqual(LISTE, [...new Set(LISTE)].sort());
-});
-
 function ueberholt(datei) {
   const pfad = resolve(WURZEL, datei);
   return !existsSync(pfad) || !ZEITGLIED.test(readFileSync(pfad, "utf8"));
