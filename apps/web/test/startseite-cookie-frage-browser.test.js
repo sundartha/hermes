@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { builtSite, removeBuild } from "./gebaute-seite.js";
+import { sharedPages } from "./gemeinsame-seite.js";
 import { clickByText, findChrome, isShown, serveSite, shownText, startBrowser } from "./neue-seite-im-browser.js";
+import { chooseLanguage } from "./startseite-im-browser.js";
 
 const HOME = "/";
-const SUBPAGE = "/kuendigen";
 const HTTP_OK = 200;
 const CHROME = findChrome();
 const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
@@ -14,7 +15,7 @@ const SIZES = [{ width: 320, height: 454 }, { width: 320, height: 568 }, { width
 const SMALL_PHONES = [{ width: 320, height: 568 }, { width: 360, height: 640 }, { width: 375, height: 553 }];
 const ALL_THREE = [{ width: 1800, height: 1043 }, { width: 900, height: 1043 }, PHONE];
 const SMALLEST_SHARE_OF_PHONE = 0.9;
-const LANGUAGES = Object.freeze({ "en-US": "Connect your assistant", "de-DE": "Assistenten verbinden" });
+const LANGUAGES = Object.freeze({ en: "Connect your assistant", de: "Assistenten verbinden" });
 const ANSWERS = Object.freeze(["Necessary only", "Accept all"]);
 
 function placeOf(element) {
@@ -102,64 +103,73 @@ describe("Cookie-Frage beim ersten Besuch", { skip: SKIP }, () => {
     removeBuild(site?.workDir);
   });
 
-  async function inTab({ path = HOME, ...options }, visit) {
-    const tab = await browser.openTab(options);
+  async function openHome(size) {
+    const tab = await browser.openTab(size);
+    assert.equal(await tab.open(HOME), HTTP_OK, "Die gebaute Website hat keine Startseite");
+    return tab;
+  }
+
+  async function inTab(size, visit) {
+    const tab = await openHome(size);
     try {
-      assert.equal(await tab.open(path), HTTP_OK, `Die gebaute Website hat keine Seite ${path}`);
       await visit(tab);
     } finally {
       await tab.close();
     }
   }
 
+  const { onShared, describePages } = sharedPages(openHome);
+
+  const unanswered = (name, { size, lang }, check) =>
+    onShared(name, size, async (tab) => {
+      await chooseLanguage(tab, lang);
+      await check(tab);
+    });
+
   for (const size of SIZES) {
-    for (const [browserLanguage, mainButton] of Object.entries(LANGUAGES)) {
-      test(`${size.width}×${size.height}, ${browserLanguage}: Die Frage steht ganz im ersten Bild und verdeckt weder Überschrift, Knopf, Telefon noch „Anmelden“`, () =>
-        inTab({ ...size, browserLanguage }, async (tab) => {
-          assert.ok(await tab.evaluate(inPage(`Boolean(buttonOnStart(${JSON.stringify(mainButton)}))`)), `Im Startbild fehlt der Knopf „${mainButton}“`);
-          assert.deepEqual(await tab.evaluate(inPage(`questionAndRest(${JSON.stringify(mainButton)})`)), { fullyInWindow: true, covered: [] });
-        }));
+    for (const [lang, mainButton] of Object.entries(LANGUAGES)) {
+      unanswered(`${size.width}×${size.height}, ${lang}: Die Frage steht ganz im ersten Bild und verdeckt weder Überschrift, Knopf, Telefon noch „Anmelden“`, { size, lang }, async (tab) => {
+        assert.ok(await tab.evaluate(inPage(`Boolean(buttonOnStart(${JSON.stringify(mainButton)}))`)), `Im Startbild fehlt der Knopf „${mainButton}“`);
+        assert.deepEqual(await tab.evaluate(inPage(`questionAndRest(${JSON.stringify(mainButton)})`)), { fullyInWindow: true, covered: [] });
+      });
     }
   }
 
   for (const size of SMALL_PHONES) {
-    test(`${size.width}×${size.height}: Solange die Frage da steht, liegt Caesars Schild nicht auf dem Telefon`, () =>
-      inTab(size, async (tab) => {
-        assert.equal(await tab.evaluate(inPage("signCoversPhone()")), false);
-      }));
+    unanswered(`${size.width}×${size.height}: Solange die Frage da steht, liegt Caesars Schild nicht auf dem Telefon`, { size, lang: "en" }, async (tab) => {
+      assert.equal(await tab.evaluate(inPage("signCoversPhone()")), false);
+    });
   }
 
   for (const size of [{ width: 360, height: 640 }, { width: 375, height: 553 }, { width: 720, height: 789 }]) {
-    test(`${size.width}×${size.height}: „Einstellungen“ steht neben „Datenschutz“ und nicht allein in einer Zeile`, () =>
-      inTab({ ...size, browserLanguage: "de-DE" }, async (tab) => {
-        assert.deepEqual(await tab.evaluate(inPage("settingsPlace()")), { besideLink: true });
-      }));
+    unanswered(`${size.width}×${size.height}: „Einstellungen“ steht neben „Datenschutz“ und nicht allein in einer Zeile`, { size, lang: "de" }, async (tab) => {
+      assert.deepEqual(await tab.evaluate(inPage("settingsPlace()")), { besideLink: true });
+    });
   }
 
   for (const size of [PHONE, { width: 1440, height: 900 }]) {
-    test(`${size.width} px: Ablehnen ist so leicht wie Zustimmen, beide Knöpfe sehen gleich aus`, () =>
-      inTab(size, async (tab) => {
-        const [necessary, all] = await tab.evaluate(inPage(`looksOf(${JSON.stringify(ANSWERS)})`));
-        const { width: necessaryWidth, ...necessaryLook } = necessary;
-        const { width: allWidth, ...allLook } = all;
-        assert.deepEqual(necessaryLook, allLook);
-        assert.ok(necessaryWidth >= allWidth, `„Necessary only“ ist schmaler (${necessaryWidth} px) als „Accept all“ (${allWidth} px)`);
-      }));
+    unanswered(`${size.width} px: Ablehnen ist so leicht wie Zustimmen, beide Knöpfe sehen gleich aus`, { size, lang: "en" }, async (tab) => {
+      const [necessary, all] = await tab.evaluate(inPage(`looksOf(${JSON.stringify(ANSWERS)})`));
+      const { width: necessaryWidth, ...necessaryLook } = necessary;
+      const { width: allWidth, ...allLook } = all;
+      assert.deepEqual(necessaryLook, allLook);
+      assert.ok(necessaryWidth >= allWidth, `„Necessary only“ ist schmaler (${necessaryWidth} px) als „Accept all“ (${allWidth} px)`);
+    });
   }
 
-  for (const path of [HOME, SUBPAGE]) {
-    test(`${path}: Schließt man die Einstellungen mit Escape, ohne zu antworten, steht die Frage wieder da; nach der Antwort bleibt sie weg, auch beim nächsten Besuch`, () =>
-      inTab({ ...PHONE, path }, async (tab) => {
-        await click(tab, "Settings");
-        assert.equal(await tab.evaluate(SETTINGS_SHOWN), true, "„Settings“ öffnet die Einstellungen nicht");
-        await tab.press("Escape");
-        assert.deepEqual([await tab.evaluate(QUESTION_SHOWN), await tab.evaluate(SETTINGS_SHOWN)], [true, false]);
-        await click(tab, "Necessary only");
-        assert.equal(await tab.evaluate(QUESTION_SHOWN), false, "Nach der Antwort steht die Frage noch da");
-        await tab.open(path);
-        assert.equal(await tab.evaluate(QUESTION_SHOWN), false, "Beim nächsten Besuch fragt die Seite noch einmal");
-      }));
-  }
+  describePages();
+
+  test("Schließt man die Einstellungen mit Escape, ohne zu antworten, steht die Frage wieder da; nach der Antwort bleibt sie weg, auch beim nächsten Besuch", () =>
+    inTab(PHONE, async (tab) => {
+      await click(tab, "Settings");
+      assert.equal(await tab.evaluate(SETTINGS_SHOWN), true, "„Settings“ öffnet die Einstellungen nicht");
+      await tab.press("Escape");
+      assert.deepEqual([await tab.evaluate(QUESTION_SHOWN), await tab.evaluate(SETTINGS_SHOWN)], [true, false]);
+      await click(tab, "Necessary only");
+      assert.equal(await tab.evaluate(QUESTION_SHOWN), false, "Nach der Antwort steht die Frage noch da");
+      await tab.open(HOME);
+      assert.equal(await tab.evaluate(QUESTION_SHOWN), false, "Beim nächsten Besuch fragt die Seite noch einmal");
+    }));
 
   for (const size of ALL_THREE) {
     test(`${size.width} px: Kleopatra spricht vor und nach der Antwort im selben Streifen, Caesar und Telefon bleiben fast gleich groß`, () =>

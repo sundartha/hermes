@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { groessterVerbrauch, minutenwort, passendeLaender, registerbuchstaben, uhrgroesse, verbrauchsangaben, verbrauchszeilen } from "../src/lib/minutenverbrauch.js";
+import { groessterVerbrauch, minutenwort, passendeLaender, registerbuchstaben, uhrgroesse, verbrauchsangaben } from "../src/lib/minutenverbrauch.js";
 import { withLang } from "./lang-helper.js";
 
 const ZWEI = 2;
@@ -16,7 +16,7 @@ const uebersicht = (verbrauchAusDenUsa) => ({
 function zeilenIn(sprache, daten, nummernland = "US") {
   let zeilen;
   withLang(sprache, () => {
-    zeilen = verbrauchszeilen(daten, nummernland);
+    zeilen = verbrauchsangaben(daten, nummernland).map(({ land, festnetz, handy }) => ({ land, festnetz: festnetz.text, handy: handy.text }));
   });
   return zeilen;
 }

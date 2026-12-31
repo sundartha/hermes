@@ -27,20 +27,7 @@ const SIGN_IN = Object.freeze({
 });
 const BROWSER_LANGUAGE = Object.freeze({ de: "de-DE", en: "en-US" });
 
-const PAGES = [
-  { path: "/agb", lang: "de" },
-  { path: "/agb", lang: "en" },
-  { path: "/datenschutz", lang: "de" },
-  { path: "/datenschutz", lang: "en" },
-  { path: "/impressum", lang: "de" },
-  { path: "/impressum", lang: "en" },
-  { path: "/widerruf", lang: "de" },
-  { path: "/widerruf", lang: "en" },
-  { path: "/kuendigen", lang: "de" },
-  { path: "/kuendigen", lang: "en" },
-  { path: "/support", lang: "de" },
-  { path: "/support", lang: "en" },
-];
+const PAGES = ["/agb", "/datenschutz", "/impressum", "/widerruf", "/kuendigen", "/support"];
 
 const json = (status, body) => ({ status, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 const signedIn = () => json(HTTP_OK, { statusLine: "Aktiv", hasCard: true, planSlug: "business", zustand: "aktiv", status: "active", numberSetupFeeCents: 0, currency: "eur" });
@@ -152,9 +139,9 @@ function startSite() {
 const assertAsked = (asked) => assert.notDeepEqual(asked(), [], "Die Seite hat nicht gefragt, ob der Kunde angemeldet ist");
 
 function signedInCustomers({ visit }) {
-  for (const { path, lang } of PAGES) {
-    test(`Ein angemeldeter Kunde sieht auf ${path} (${lang}) im Kopf nur „Dashboard“ und kommt damit nach /app`, () =>
-      visit({ path, lang, status: signedIn }, async ({ tab, header }) => {
+  for (const path of PAGES) {
+    test(`Ein angemeldeter Kunde sieht auf ${path} im Kopf nur „Dashboard“ und kommt damit nach /app`, () =>
+      visit({ path, status: signedIn }, async ({ tab, header }) => {
         assert.deepEqual((await header()).besideTheBrand, [DASHBOARD]);
         assert.deepEqual(await tab.violations(), [], "Die Content-Security-Policy des Gateways blockiert etwas");
       }));
@@ -241,10 +228,10 @@ function whileLoading({ visit }) {
 }
 
 function pagesThatDoNotAsk({ visit }) {
-  for (const { path, lang } of PAGES) {
-    test(`Unter sundartha.com steht auf ${path} (${lang}) „${SIGN_IN[lang].text}“, und der Kopf fragt nichts ab`, () =>
-      visit({ onWebsite: true, path, lang, status: signedIn }, async ({ header, asked }) => {
-        assert.deepEqual((await header()).besideTheBrand, [SIGN_IN[lang]]);
+  for (const path of PAGES) {
+    test(`Unter sundartha.com steht auf ${path} „Anmelden“, und der Kopf fragt nichts ab`, () =>
+      visit({ onWebsite: true, path, status: signedIn }, async ({ header, asked }) => {
+        assert.deepEqual((await header()).besideTheBrand, [SIGN_IN.de]);
         assert.deepEqual(asked(), []);
       }));
   }

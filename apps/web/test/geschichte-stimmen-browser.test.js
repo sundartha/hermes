@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { STRINGS } from "../src/lib/i18n.js";
 import { builtSite, removeBuild } from "./gebaute-seite.js";
+import { sharedPages } from "./gemeinsame-seite.js";
 import { callTools } from "./gespraech-im-browser.js";
 import { findChrome, serveSite, startBrowser } from "./neue-seite-im-browser.js";
 import { chooseLanguage, DESKTOP_VERSION } from "./startseite-im-browser.js";
@@ -29,6 +30,7 @@ const TEN_TIMES_FASTER = `(() => {
   window.requestAnimationFrame = (draw) => realFrame((time) => draw(time * 10));
 })();`;
 
+const COMPUTER = Object.freeze({ width: 1280, height: 800 });
 const SCENES = { title: 0, bedroom: 1, tavern: 2, senate: 3 };
 const LAST_STOP = 5;
 
@@ -57,8 +59,10 @@ describe("Startseite: Die Figuren der Geschichte sprechen", { skip: SKIP }, () =
     removeBuild(site?.workDir);
   });
 
-  async function inTab(visit, size = { width: 1280, height: 800 }) {
-    const tab = await browser.openTab({ ...size, beforeScripts: [LISTEN_INSTEAD_OF_PLAYING, TEN_TIMES_FASTER] });
+  const openTab = (size) => browser.openTab({ ...size, beforeScripts: [LISTEN_INSTEAD_OF_PLAYING, TEN_TIMES_FASTER] });
+
+  async function inTab(visit, size = COMPUTER) {
+    const tab = await openTab(size);
     try {
       await phone.openRingingPhone(tab);
       await visit(tab);
@@ -68,18 +72,29 @@ describe("Startseite: Die Figuren der Geschichte sprechen", { skip: SKIP }, () =
     }
   }
 
+  const { onShared, describePages } = sharedPages(async (size) => {
+    const tab = await openTab(size);
+    await phone.openRingingPhone(tab);
+    return tab;
+  });
+
+  const withoutSound = (name, check) =>
+    onShared(name, COMPUTER, async (tab) => {
+      await check(tab);
+      assert.deepEqual(tab.scriptErrors, [], "Ein Skript bricht ab");
+    });
+
   const heardAll = (tab, clips) => tab.until(`Man hört ${clips.join(", ")}`, `JSON.stringify(${HEARD_IN_STORY}) === ${JSON.stringify(JSON.stringify(clips))}`);
 
   const standsStill = (tab, bubbles) => tab.until(`Zu lesen sind ${bubbles.join(" und ")}`, `JSON.stringify(${openBubbles}) === ${JSON.stringify(JSON.stringify(bubbles))}`);
 
-  test("Das Gespräch einer Szene läuft ohne Zutun bis zum Ende durch, stumm, solange niemand den Ton anstellt", () =>
-    inTab(async (tab) => {
-      await tab.evaluate(goTo(SCENES.bedroom));
-      await tab.until("Der erste Satz ist zu lesen", `${openBubbles}.includes("a1")`);
-      assert.equal(await tab.evaluate(`${SOUND}.getAttribute("aria-pressed")`), "false", "Der Ton ist schon an");
-      await standsStill(tab, ["a2", "a3"]);
-      assert.deepEqual(await tab.evaluate(HEARD_IN_STORY), [], "Die Geschichte spricht ungefragt");
-    }));
+  withoutSound("Das Gespräch einer Szene läuft ohne Zutun bis zum Ende durch, stumm, solange niemand den Ton anstellt", async (tab) => {
+    await tab.evaluate(goTo(SCENES.bedroom));
+    await tab.until("Der erste Satz ist zu lesen", `${openBubbles}.includes("a1")`);
+    assert.equal(await tab.evaluate(`${SOUND}.getAttribute("aria-pressed")`), "false", "Der Ton ist schon an");
+    await standsStill(tab, ["a2", "a3"]);
+    assert.deepEqual(await tab.evaluate(HEARD_IN_STORY), [], "Die Geschichte spricht ungefragt");
+  });
 
   test("Mit „With sound“ beginnt das Gespräch von vorn, beim Weitergehen bricht es ab und das nächste beginnt, nach dem Abstellen spricht niemand mehr", () =>
     inTab(async (tab) => {
@@ -124,13 +139,12 @@ describe("Startseite: Die Figuren der Geschichte sprechen", { skip: SKIP }, () =
       assert.equal(await tab.evaluate(`${SOUND}.getAttribute("aria-pressed")`), "false", "Der Ton ist wieder an");
     }));
 
-  test("Im Senat zeigt Caesars Telefon dieselbe Uhrzeit wie das Schild oben links", () =>
-    inTab(async (tab) => {
-      await tab.evaluate(goTo(SCENES.senate));
-      await tab.until("Caesar spricht im Senat", `${openBubbles}.includes("c1")`);
-      const [sign, lockScreen, statusBar] = await tab.evaluate(`['[data-teil="uhrzeit"]', '[data-teil="telefon-kleopatra"] .fp-ruhe b', '[data-teil="telefon-kleopatra"] .fp-st'].map((clock) => ${STORY}.querySelector(clock).textContent)`);
-      assert.deepEqual({ lockScreen, statusBar }, { lockScreen: sign, statusBar: sign });
-    }));
+  withoutSound("Im Senat zeigt Caesars Telefon dieselbe Uhrzeit wie das Schild oben links", async (tab) => {
+    await tab.evaluate(goTo(SCENES.senate));
+    await tab.until("Caesar spricht im Senat", `${openBubbles}.includes("c1")`);
+    const [sign, lockScreen, statusBar] = await tab.evaluate(`['[data-teil="uhrzeit"]', '[data-teil="telefon-kleopatra"] .fp-ruhe b', '[data-teil="telefon-kleopatra"] .fp-st'].map((clock) => ${STORY}.querySelector(clock).textContent)`);
+    assert.deepEqual({ lockScreen, statusBar }, { lockScreen: sign, statusBar: sign });
+  });
 
   test("Auf einem quer gehaltenen Handy steht „With sound“ schon beim Titel der Geschichte da", () =>
     inTab(
@@ -140,4 +154,6 @@ describe("Startseite: Die Figuren der Geschichte sprechen", { skip: SKIP }, () =
       },
       { width: 844, height: 390 },
     ));
+
+  describePages();
 });

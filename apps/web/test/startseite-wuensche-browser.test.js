@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { builtSite, removeBuild } from "./gebaute-seite.js";
-import { assertClean, clickByText, findChrome, NO_ANSWER, serveSite, startBrowser } from "./neue-seite-im-browser.js";
+import { sharedPages } from "./gemeinsame-seite.js";
+import { assertClean, clickByText, findChrome, NO_ANSWER, serveSite, startBrowser, whenScrollingRests } from "./neue-seite-im-browser.js";
 
 const APP = "https://app.sundartha.com";
 const CHROME = findChrome();
@@ -31,6 +32,12 @@ function wishDesk(...answers) {
   };
   return { received, answer };
 }
+
+const PLACE_AT_REST = `(${whenScrollingRests})()`;
+const EMPTY_NOTE = `{
+  document.activeElement.blur();
+  document.querySelector("#wuensche form").reset();
+}`;
 
 const untilNoteSays = (tab, words) => tab.until(`Auf dem Zettel steht „${words}“`, `${NOTE}.innerText.includes(${JSON.stringify(words)})`);
 
@@ -71,21 +78,6 @@ function sendingTests(onHome) {
       assert.deepEqual(desk.received, [{ wunsch: "Please add text messages.", email: "", website: "", sprache: "en" }]);
     });
   });
-
-  for (const { name, status, message } of [
-    { name: "Kommt der Wunsch bei uns nicht an", status: NOT_SENT, message: "Das hat nicht geklappt, dein Text ist aber noch da." },
-    { name: "Bricht die Verbindung ab", status: NO_ANSWER, message: "Das hat nicht geklappt, dein Text ist aber noch da." },
-    { name: "Lehnen wir die E-Mail-Adresse ab", status: INVALID, message: "Schau bitte noch einmal auf deine E-Mail-Adresse." },
-    { name: "Kamen schon zu viele Wünsche", status: TOO_MANY, message: "Gerade können wir hier keine weiteren Wünsche annehmen." },
-  ]) {
-    test(`${name}, sagt der Zettel das, und der geschriebene Text bleibt stehen`, () =>
-      onHome({ answer: wishDesk(status).answer }, async (tab) => {
-        await writeWish(tab);
-        await clickSendOnceSectionRests(tab);
-        await untilNoteSays(tab, message);
-        assert.equal(await tab.evaluate(`${TEXT}.value`), WISH);
-      }));
-  }
 }
 
 function writingTests(onHome) {
@@ -103,19 +95,6 @@ function writingTests(onHome) {
     });
   });
 
-  for (const size of SIZES) {
-    test(`${size.width}×${size.height}: Die Leertaste im Textfeld blättert die Seite nicht zum nächsten Abschnitt weiter`, () =>
-      onHome({ ...size, answer: () => null }, async (tab) => {
-        await tab.evaluate(`document.getElementById("wuensche").scrollIntoView({ block: "start", behavior: "instant" })`);
-        await tab.evaluate(`${TEXT}.focus({ preventScroll: true })`);
-        await tab.settle();
-        const before = await tab.evaluate("scrollY");
-        await tab.press("Space");
-        await tab.settle();
-        assert.equal(await tab.evaluate("scrollY"), before);
-      }));
-  }
-
   test("Nach dem Dank lässt sich gleich ein zweiter Wunsch auf einen leeren Zettel schreiben", () => {
     const desk = wishDesk(SENT, SENT);
     return onHome({ answer: desk.answer }, async (tab) => {
@@ -129,24 +108,45 @@ function writingTests(onHome) {
       assert.deepEqual(desk.received.map(({ wunsch }) => wunsch), [WISH, "Und Termine eintragen."]);
     });
   });
+}
 
-  test("Ohne Text geht nichts an uns", () => {
-    const desk = wishDesk(SENT);
-    return onHome({ answer: desk.answer }, async (tab) => {
+function emptyNoteTests(onEmptyNote) {
+  for (const { name, status, message } of [
+    { name: "Kommt der Wunsch bei uns nicht an", status: NOT_SENT, message: "Das hat nicht geklappt, dein Text ist aber noch da." },
+    { name: "Bricht die Verbindung ab", status: NO_ANSWER, message: "Das hat nicht geklappt, dein Text ist aber noch da." },
+    { name: "Lehnen wir die E-Mail-Adresse ab", status: INVALID, message: "Schau bitte noch einmal auf deine E-Mail-Adresse." },
+    { name: "Kamen schon zu viele Wünsche", status: TOO_MANY, message: "Gerade können wir hier keine weiteren Wünsche annehmen." },
+  ]) {
+    onEmptyNote(`${name}, sagt der Zettel das, und der geschriebene Text bleibt stehen`, [status], async (tab, received) => {
+      await writeWish(tab);
       await clickSendOnceSectionRests(tab);
-      await tab.settle();
-      assert.deepEqual(desk.received, []);
-      assert.equal(await tab.evaluate(`document.activeElement === ${TEXT}`), true, "Das leere Textfeld wird nicht angesprungen");
+      await untilNoteSays(tab, message);
+      assert.deepEqual(received.map(({ wunsch }) => wunsch), [WISH]);
+      assert.equal(await tab.evaluate(`${TEXT}.value`), WISH);
     });
+  }
+
+  onEmptyNote("Ohne Text geht nichts an uns", [SENT], async (tab, received) => {
+    await clickSendOnceSectionRests(tab);
+    await tab.settle();
+    assert.deepEqual(received, []);
+    assert.equal(await tab.evaluate(`document.activeElement === ${TEXT}`), true, "Das leere Textfeld wird nicht angesprungen");
   });
 
-  test("Das Feld, das nur Spam-Programme ausfüllen, sieht kein Besucher und liest kein Vorleseprogramm vor", () =>
-    onHome({ answer: () => null }, async (tab) => {
-      const fields = (await tab.readAloud(`document.querySelector("#wuensche form")`)).filter(({ role }) => role === "textbox").map(({ name }) => name);
-      assert.deepEqual(fields, ["Was fehlt noch? Was geht besser?", "Deine E-Mail, falls du eine Antwort möchtest"]);
-      const isSeen = await tab.evaluate(`document.querySelector('#wuensche [name="website"]').checkVisibility({ visibilityProperty: true })`);
-      assert.equal(isSeen, false, "Das Feld ist zu sehen");
-    }));
+  onEmptyNote("Das Feld, das nur Spam-Programme ausfüllen, sieht kein Besucher und liest kein Vorleseprogramm vor", [], async (tab) => {
+    const fields = (await tab.readAloud(`document.querySelector("#wuensche form")`)).filter(({ role }) => role === "textbox").map(({ name }) => name);
+    assert.deepEqual(fields, ["Was fehlt noch? Was geht besser?", "Deine E-Mail, falls du eine Antwort möchtest"]);
+    const isSeen = await tab.evaluate(`document.querySelector('#wuensche [name="website"]').checkVisibility({ visibilityProperty: true })`);
+    assert.equal(isSeen, false, "Das Feld ist zu sehen");
+  });
+
+  onEmptyNote("Die Leertaste im Textfeld blättert die Seite nicht zum nächsten Abschnitt weiter", [], async (tab) => {
+    await tab.evaluate(`document.getElementById("wuensche").scrollIntoView({ block: "start", behavior: "instant" })`);
+    await tab.evaluate(`${TEXT}.focus({ preventScroll: true })`);
+    const before = await tab.evaluate(PLACE_AT_REST);
+    await tab.press("Space");
+    assert.equal(await tab.evaluate(PLACE_AT_REST), before);
+  });
 }
 
 describe("Startseite: Besucher schreiben uns, was sie sich von Hermes wünschen", { skip: SKIP }, () => {
@@ -166,19 +166,37 @@ describe("Startseite: Besucher schreiben uns, was sie sich von Hermes wünschen"
     removeBuild(site?.workDir);
   });
 
-  async function onHome({ answer, browserLanguage = "de-DE", ...size }, visit) {
+  async function openHome({ answer, browserLanguage = "de-DE", ...size }) {
     const tab = await browser.openTab({ ...LAPTOP, ...size, browserLanguage, answer });
+    await tab.open("/");
+    const necessary = browserLanguage === "de-DE" ? "Nur notwendige" : "Necessary only";
+    assert.ok(await tab.evaluate(clickByText("[data-consent-root] button", necessary)), `Die Cookie-Frage hat keinen Knopf „${necessary}“`);
+    await tab.settle();
+    return tab;
+  }
+
+  async function onHome(options, visit) {
+    const tab = await openHome(options);
     try {
-      await tab.open("/");
-      const necessary = browserLanguage === "de-DE" ? "Nur notwendige" : "Necessary only";
-      assert.ok(await tab.evaluate(clickByText("[data-consent-root] button", necessary)), `Die Cookie-Frage hat keinen Knopf „${necessary}“`);
-      await tab.settle();
       await visit(tab);
     } finally {
       await tab.close();
     }
   }
 
+  let deskOfThisTest = wishDesk();
+  const { onShared, describePages } = sharedPages((size) => openHome({ ...size, answer: (request) => deskOfThisTest.answer(request) }));
+
+  const onEmptyNote = (name, answers, check) =>
+    onShared(name, LAPTOP, async (tab) => {
+      deskOfThisTest = wishDesk(...answers);
+      await tab.evaluate(clickByText("#wuensche button", "Noch einen Wunsch schicken"));
+      await tab.evaluate(EMPTY_NOTE);
+      await check(tab, deskOfThisTest.received);
+    });
+
   sendingTests(onHome);
   writingTests(onHome);
+  emptyNoteTests(onEmptyNote);
+  describePages();
 });

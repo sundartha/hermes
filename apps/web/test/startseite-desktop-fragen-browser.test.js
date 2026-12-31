@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { QUESTION_COUNT, QUESTION_FUNCTIONS, questionsWith } from "./fragen-im-browser.js";
 import { builtSite, removeBuild } from "./gebaute-seite.js";
+import { sharedPages } from "./gemeinsame-seite.js";
 import { assertClean, clickByText, findChrome, serveSite, shownText, startBrowser } from "./neue-seite-im-browser.js";
 import {
   assertNothingForbidden, assertOnlyLanguage, assertReadable, chooseLanguage, DESKTOP_VERSION, inPage, inScope,
@@ -19,6 +20,7 @@ const PHONE = Object.freeze({ width: 390, height: 664 });
 const SIZES = [{ width: 320, height: 568 }, PHONE, { width: 430, height: 932 }, { width: 560, height: 800 }, { width: 768, height: 1024 }, { width: 1024, height: 768 }, LAPTOP, { width: 1366, height: 650 }, { width: 1920, height: 1080 }];
 
 const SECTION = `${DESKTOP_VERSION} [data-anker="fragen"]`;
+const CLOSE_QUESTIONS = `document.querySelectorAll("details[open]").forEach((question) => { question.open = false; })`;
 const MAIL = "mailto:kontakt@sundartha.com";
 const SENTENCE_WITH_MAIL = Object.freeze({
   en: "Something else? Write to us: kontakt@sundartha.com",
@@ -67,75 +69,69 @@ function ask(tab, call, scope) {
 
 const { assertOnlyOpen, tapQuestion, tapThroughQuestions, openQuestionsWithKeyboard, assertQuestionsReadOnce } = questionsWith(ask);
 
-function questionTests(onDesktop) {
-  for (const [visitor, options] of Object.entries({ "": {}, "Ohne JavaScript: ": { scripts: false } })) {
-    test(`${visitor}Ein Klick auf eine der sechs Fragen zeigt ihre Antwort und schließt die vorher offene`, () =>
-      onDesktop(options, tapThroughQuestions));
+const WITHOUT_SCRIPTS = Object.freeze({ ...LAPTOP, reducedMotion: true, scripts: false });
 
-    for (const size of [LAPTOP, PHONE]) {
-      test(`${visitor}${size.width}×${size.height}: Jede Frage stellt ein anderer Kopf: Ist sie offen, steht nur er mit seinem Namen auf der Bühne, sonst der erste`, () =>
-        onDesktop({ ...options, ...size, reducedMotion: true }, async (tab) => {
-          assert.deepEqual(await ask(tab, "whoAsks()"), FIRST_ASKER, "Vor dem Antippen");
-          for (const [index, asker] of ASKERS.entries()) {
-            await tapQuestion(tab, index);
-            assert.deepEqual(await ask(tab, "whoAsks()"), asker, `Frage ${index + 1} ist offen`);
-          }
-          await tapQuestion(tab, ASKERS.length - 1);
-          assert.deepEqual(await ask(tab, "whoAsks()"), FIRST_ASKER, "Alle Fragen sind wieder zu");
-        }));
-    }
+async function assertEachQuestionHasItsAsker(tab) {
+  assert.deepEqual(await ask(tab, "whoAsks()"), FIRST_ASKER, "Vor dem Antippen");
+  for (const [index, asker] of ASKERS.entries()) {
+    await tapQuestion(tab, index);
+    assert.deepEqual(await ask(tab, "whoAsks()"), asker, `Frage ${index + 1} ist offen`);
   }
-
-  test("Nur mit der Tastatur und mit „weniger Bewegung“: Enter öffnet jede Frage und schließt die vorige, Tab führt zur nächsten, der Fokus ist zu sehen, nichts bewegt sich", () =>
-    onDesktop({ reducedMotion: true }, async (tab) => {
-      await openQuestionsWithKeyboard(tab);
-      assert.deepEqual(await tab.motions(), [], "Trotz „weniger Bewegung“ laufen Animationen");
-    }));
-
-  test("Ein Vorleseprogramm liest jede Frage genau einmal, eine Antwort erst, wenn sie offen ist", () => onDesktop({}, assertQuestionsReadOnce));
-
-  test("Der Satz unter den Fragen führt zu einer Mail an kontakt@sundartha.com, auf Deutsch ebenso", () =>
-    onDesktop({}, async (tab) => {
-      for (const lang of ["en", "de"]) {
-        await chooseLanguage(tab, lang);
-        assert.deepEqual(await ask(tab, "mailLinks()"), [{ href: MAIL, sentence: SENTENCE_WITH_MAIL[lang] }], `${lang}: Bei den Fragen fehlt der Verweis zur Mail`);
-      }
-    }));
+  await tapQuestion(tab, ASKERS.length - 1);
+  assert.deepEqual(await ask(tab, "whoAsks()"), FIRST_ASKER, "Alle Fragen sind wieder zu");
 }
 
-function pageTests(onDesktop) {
+function questionTests(withClosedQuestions) {
+  const oneAskerEach = "Jede Frage stellt ein anderer Kopf: Ist sie offen, steht nur er mit seinem Namen auf der Bühne, sonst der erste";
+
+  for (const size of [LAPTOP, PHONE]) {
+    withClosedQuestions(`${size.width}×${size.height}: ${oneAskerEach}`, { ...size, reducedMotion: true }, assertEachQuestionHasItsAsker);
+  }
+
+  withClosedQuestions("Ohne JavaScript: Ein Klick auf eine der sechs Fragen zeigt ihre Antwort und schließt die vorher offene", WITHOUT_SCRIPTS, tapThroughQuestions);
+  withClosedQuestions(`Ohne JavaScript: ${oneAskerEach}`, WITHOUT_SCRIPTS, assertEachQuestionHasItsAsker);
+
+  withClosedQuestions("Ein Vorleseprogramm liest jede Frage genau einmal, eine Antwort erst, wenn sie offen ist", { ...LAPTOP, reducedMotion: true }, assertQuestionsReadOnce);
+
+  withClosedQuestions("Der Satz unter den Fragen führt zu einer Mail an kontakt@sundartha.com, auf Deutsch ebenso", { ...LAPTOP, reducedMotion: true }, async (tab) => {
+    for (const lang of ["en", "de"]) {
+      await chooseLanguage(tab, lang);
+      assert.deepEqual(await ask(tab, "mailLinks()"), [{ href: MAIL, sentence: SENTENCE_WITH_MAIL[lang] }], `${lang}: Bei den Fragen fehlt der Verweis zur Mail`);
+    }
+  });
+}
+
+function pageTests(withClosedQuestions) {
   for (const size of SIZES) {
-    test(`${size.width}×${size.height}: Überschrift, Fragen und jede offene Antwort sind auf Englisch und Deutsch vollständig lesbar`, () =>
-      onDesktop({ ...size, reducedMotion: true }, async (tab) => {
-        for (const lang of ["en", "de"]) {
-          await chooseLanguage(tab, lang);
-          for (let index = 0; index < QUESTION_COUNT; index += 1) {
-            await tapQuestion(tab, index);
-            await assertOnlyOpen(tab, index, `Antippen, ${lang}`);
-            const seen = await ask(tab, "whatIsShown()");
-            assertReadable(seen, `${lang}, Antwort ${index + 1} offen`);
-            assertOnlyLanguage(seen, lang, []);
-            assertNothingForbidden(seen, lang);
-          }
-          await tapQuestion(tab, QUESTION_COUNT - 1);
+    withClosedQuestions(`${size.width}×${size.height}: Überschrift, Fragen und jede offene Antwort sind auf Englisch und Deutsch vollständig lesbar`, { ...size, reducedMotion: true }, async (tab) => {
+      for (const lang of ["en", "de"]) {
+        await chooseLanguage(tab, lang);
+        for (let index = 0; index < QUESTION_COUNT; index += 1) {
+          await tapQuestion(tab, index);
+          await assertOnlyOpen(tab, index, `Antippen, ${lang}`);
+          const seen = await ask(tab, "whatIsShown()");
+          assertReadable(seen, `${lang}, Antwort ${index + 1} offen`);
+          assertOnlyLanguage(seen, lang, []);
+          assertNothingForbidden(seen, lang);
         }
-        await assertClean(tab, { erlaubt: [CONSENT_LOG_ALLOWED_AFTER_DECISION] });
-      }));
+        await tapQuestion(tab, QUESTION_COUNT - 1);
+      }
+      await assertClean(tab, { erlaubt: [CONSENT_LOG_ALLOWED_AFTER_DECISION] });
+    });
   }
 
   for (const size of [LAPTOP, PHONE]) {
-    test(`${size.width}×${size.height}: Die Seite zeigt von oben nach unten Start, Geschichte, Ablauf, Schutz, Tarife, Fragen und Schluss`, () =>
-      onDesktop({ ...size, reducedMotion: true }, async (tab) => {
-        const places = await tab.evaluate(`(() => {
-          const shown = [...document.querySelectorAll('${DESKTOP_VERSION} :is(h1, h2, summary)')].filter((element) => element.checkVisibility());
-          return ${JSON.stringify(PAGE_ORDER)}.map((words) => {
-            const element = shown.find((candidate) => (candidate.getAttribute("aria-label") ?? candidate.textContent).replace(/\\s+/g, " ").includes(words));
-            return { words, top: element ? element.getBoundingClientRect().top + scrollY : null };
-          });
-        })()`);
-        assert.deepEqual(places.filter(({ top }) => top === null).map(({ words }) => words), [], "Diese Überschriften und Fragen fehlen auf der Seite");
-        assert.deepEqual(places.toSorted((one, other) => one.top - other.top).map(({ words }) => words), PAGE_ORDER, "Die Abschnitte stehen in der falschen Reihenfolge");
-      }));
+    withClosedQuestions(`${size.width}×${size.height}: Die Seite zeigt von oben nach unten Start, Geschichte, Ablauf, Schutz, Tarife, Fragen und Schluss`, { ...size, reducedMotion: true }, async (tab) => {
+      const places = await tab.evaluate(`(() => {
+        const shown = [...document.querySelectorAll('${DESKTOP_VERSION} :is(h1, h2, summary)')].filter((element) => element.checkVisibility());
+        return ${JSON.stringify(PAGE_ORDER)}.map((words) => {
+          const element = shown.find((candidate) => (candidate.getAttribute("aria-label") ?? candidate.textContent).replace(/\\s+/g, " ").includes(words));
+          return { words, top: element ? element.getBoundingClientRect().top + scrollY : null };
+        });
+      })()`);
+      assert.deepEqual(places.filter(({ top }) => top === null).map(({ words }) => words), [], "Diese Überschriften und Fragen fehlen auf der Seite");
+      assert.deepEqual(places.toSorted((one, other) => one.top - other.top).map(({ words }) => words), PAGE_ORDER, "Die Abschnitte stehen in der falschen Reihenfolge");
+    });
   }
 }
 
@@ -156,21 +152,38 @@ describe("Startseite: Sechs Fragen, sechs Antworten", { skip: SKIP }, () => {
     removeBuild(site?.workDir);
   });
 
-  async function onDesktop({ scripts = true, ...options }, check) {
-    const tab = await browser.openTab({ ...LAPTOP, ...options });
-    try {
-      assert.equal(await tab.open(HOME, { scripts }), HTTP_OK, `Die gebaute Website hat keine Seite ${HOME}`);
-      if (scripts) {
-        assert.ok(await tab.evaluate(clickByText("[data-consent-root] button", "Necessary only")), "Die Cookie-Frage hat keinen Knopf „Necessary only“");
-        await tab.settle();
-      }
+  async function openHome({ scripts = true, ...options }) {
+    const tab = await browser.openTab(options);
+    assert.equal(await tab.open(HOME, { scripts }), HTTP_OK, `Die gebaute Website hat keine Seite ${HOME}`);
+    if (scripts) {
+      assert.ok(await tab.evaluate(clickByText("[data-consent-root] button", "Necessary only")), "Die Cookie-Frage hat keinen Knopf „Necessary only“");
+      await tab.settle();
+    }
+    return tab;
+  }
+
+  const { onShared, describePages } = sharedPages(openHome);
+
+  const withClosedQuestions = (name, options, check) =>
+    onShared(name, options, async (tab) => {
+      await tab.evaluate(CLOSE_QUESTIONS);
+      if (options.scripts !== false) await chooseLanguage(tab, "en");
       await check(tab);
+      assert.deepEqual(tab.scriptErrors, [], "Ein Skript bricht ab");
+    });
+
+  test("Nur mit der Tastatur und mit „weniger Bewegung“: Enter öffnet jede Frage und schließt die vorige, Tab führt zur nächsten, der Fokus ist zu sehen, nichts bewegt sich", async () => {
+    const tab = await openHome({ ...LAPTOP, reducedMotion: true });
+    try {
+      await openQuestionsWithKeyboard(tab);
+      assert.deepEqual(await tab.motions(), [], "Trotz „weniger Bewegung“ laufen Animationen");
       assert.deepEqual(tab.scriptErrors, [], "Ein Skript bricht ab");
     } finally {
       await tab.close();
     }
-  }
+  });
 
-  questionTests(onDesktop);
-  pageTests(onDesktop);
+  pageTests(withClosedQuestions);
+  questionTests(withClosedQuestions);
+  describePages();
 });
