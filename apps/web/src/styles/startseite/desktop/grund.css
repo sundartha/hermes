@@ -1,9 +1,9 @@
-/* Grundmaße der Startseite. --e ersetzt das rem der Vorlage, auch in Kopf, Band und Fuß (rahmen.css), und wächst stufenlos mit
+/* Grundmaße der Startseite. --e ersetzt das rem der Vorlage, auch im Kopf (rahmen.css) und im Fuß (fuss.css), und wächst stufenlos mit
    dem Fenster: quer mit Höhe und Breite, hochkant vor allem mit der Breite. Unter 0.875rem geht es nie, damit alles lesbar
    bleibt. Es gibt genau zwei Anordnungen, quer und hochkant (max-aspect-ratio: 5/4, wie in der Geschichte), keine Fassung je
    Gerät. Die Karte „Assistenten verbinden“ und die Cookie-Karte bleiben in rem. */
 [data-fassung="desktop"],
-body:where(:has([data-fassung="desktop"])) > :is(.kopf, .borte, .fu) {
+body:where(:has([data-fassung="desktop"])) > .kopf {
   --e: clamp(0.875rem, min(1.7778vh, 1.1111vw), 4.5rem);
   /* Einheit des Startbildschirms und des Kopfs darüber: 100 davon füllen ihn von oben bis unten, 161 von links nach rechts.
      In sehr niedrigen Fenstern (Handy quer) füllt ihn schon die Szene ohne die Stimmen, die dann darunter stehen. */
@@ -12,7 +12,7 @@ body:where(:has([data-fassung="desktop"])) > :is(.kopf, .borte, .fu) {
 
 @media (max-aspect-ratio: 5/4) {
   [data-fassung="desktop"],
-  body:where(:has([data-fassung="desktop"])) > :is(.kopf, .borte, .fu) {
+  body:where(:has([data-fassung="desktop"])) > .kopf {
     --e: clamp(0.875rem, min(0.8rem + 0.82vw, 1.95vh), 4.5rem);
   }
 }

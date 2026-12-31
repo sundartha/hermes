@@ -1,50 +1,92 @@
 ---
-// Ein Rechtstext in der neuen Gestaltung: beide Fassungen unter derselben Adresse, der Wortlaut
+// Ein Rechtstext im Look der Startseite: beide Fassungen unter derselben Adresse, der Wortlaut
 // unverändert aus src/data/legal/ (eine Zeile ist ein Absatz, „- “ ein Listenpunkt, **…** fett). Titel und Beschreibung im <head> kommen aus dem Wörterbuch,
 // weil sie mit der Sprache umschalten.
-import Unterseite from "../../layouts/Unterseite.astro";
+// Gastgeber ist die Büste, die im Fuß hinter dem Verweis auf diese Seite sitzt. Breit steht sie links in einer Nische, darunter das
+// Inhaltsverzeichnis, schmal oben im Band. Ab 560 px und in hohen Fenstern endet der Bogen im Fenster, sein Text scrollt darin.
+// Das kurze Impressum hat statt des Verzeichnisses den Knopf „Schreib uns“.
+import Rahmen from "../../layouts/Rahmen.astro";
+import Text from "../geschichte/Text.astro";
 import BiText from "./BiText.astro";
+import RechtstextZeile from "./RechtstextZeile.astro";
+import { CONTACT_WAYS } from "../../lib/kontakt.js";
 import { LEGAL_CONTENT } from "../../lib/legal-content.js";
 import { BINDING_LEGAL_LANGUAGE, LEGAL_TRANSLATION_NOTICE, requireLegalDocument } from "../../lib/legal.js";
 import { legalTextBlocks } from "../../lib/legal-text.js";
 import { t } from "../../lib/i18n.js";
+import "../../styles/gestaltung/unterseiten.css";
+import "../../styles/startseite/desktop/fuss.css";
+import "../../styles/gestaltung/rechtstext.css";
 
 const { slug, noindex = false } = Astro.props;
 const titleKey = `rechtstext.${slug}.titel`;
 const descriptionKey = `rechtstext.${slug}.beschreibung`;
-const [en, de] = ["en", "de"].map((lang) => ({ lang, ...requireLegalDocument(LEGAL_CONTENT, slug, lang) }));
+const docs = ["en", "de"].map((lang) => ({ lang, ...requireLegalDocument(LEGAL_CONTENT, slug, lang) }));
+const [en, de] = docs;
+const mitVerzeichnis = slug !== "imprint";
+const anker = (lang, index) => `${lang}-${index + 1}`;
 ---
 
-<Unterseite
+<Rahmen
   noindex={noindex}
   title={t(titleKey, "en")}
   titleKey={titleKey}
   description={t(descriptionKey, "en")}
   descriptionKey={descriptionKey}
+  fussAlsTafel
 >
-  <h1 slot="titel"><BiText en={en.title} de={de.title} /></h1>
-  {[en, de].map((doc) => (
-    <div data-lang-only={doc.lang}>
-      {doc.lang !== BINDING_LEGAL_LANGUAGE && <p>{LEGAL_TRANSLATION_NOTICE}</p>}
-      {doc.sections.map((section) => (
-        <>
-          <h2>{section.heading}</h2>
-          <div class="rechtstext">
-            {legalTextBlocks(section.text).map((block) =>
-              block.type === "list" ? (
-                <ul>
-                  {block.items.map((item) => (
-                    <li>{item.map((part) => (part.bold ? <strong>{part.text}</strong> : part.text))}</li>
-                  ))}
-                </ul>
-              ) : (
-                <p>{block.parts.map((part) => (part.bold ? <strong>{part.text}</strong> : part.text))}</p>
-              ),
-            )}
-          </div>
-        </>
-      ))}
-      {doc.note && <p>{doc.note}</p>}
+  <div class={`titelband rt-band rt-${slug}`}>
+    <h1><BiText en={en.title} de={de.title} /></h1>
+    <Text tag="div" class="rt-wozu" schluessel={`rechtstext.${slug}.wozu`} />
+    <span class="rt-gast" aria-hidden="true"></span>
+    <img class="rt-fluegel" src="/assets/home/reel-fluegel-klein.webp" width="434" height="657" alt="" />
+  </div>
+  <div class="borte" aria-hidden="true"></div>
+  <div class={`rt rt-${slug}`}>
+    <div class="rt-wand">
+      <div class="rt-fest">
+        <span class="rt-nische" aria-hidden="true"><span class="rt-bogen"><span class="rt-gast"></span></span></span>
+        {mitVerzeichnis ? (
+          <details class="rt-inhalt">
+            <Text tag="summary" schluessel="rechtstext.inhalt" />
+            {docs.map(({ lang, sections }) => (
+              <ul data-lang-only={lang}>
+                {sections.map(({ heading }, index) => <li><a href={`#${anker(lang, index)}`}>{heading}</a></li>)}
+              </ul>
+            ))}
+          </details>
+        ) : (
+          <Text tag="a" class="rt-knopf" href={CONTACT_WAYS.mailApp} schluessel="rechtstext.schreibUns" />
+        )}
+      </div>
     </div>
-  ))}
-</Unterseite>
+    <div class="rt-blatt">
+      <div class="rt-text">
+        {docs.map((doc) => (
+          <div data-lang-only={doc.lang}>
+            {doc.lang !== BINDING_LEGAL_LANGUAGE && <p class="rt-hinweis">{LEGAL_TRANSLATION_NOTICE}</p>}
+            {doc.sections.map((section, index) => (
+              <section id={anker(doc.lang, index)}>
+                <h2>{section.heading}</h2>
+                <div class="rechtstext">
+                  {legalTextBlocks(section.text).map((block) =>
+                    block.type === "list" ? (
+                      <ul>{block.items.map((item) => <li><RechtstextZeile teile={item} /></li>)}</ul>
+                    ) : (
+                      <p><RechtstextZeile teile={block.parts} /></p>
+                    ),
+                  )}
+                </div>
+              </section>
+            ))}
+            {doc.note && <p class="rt-stand">{doc.note}</p>}
+          </div>
+        ))}
+      </div>
+      <button type="button" class="rt-weiter" hidden><Text tag="span" schluessel="rechtstext.weiter" /></button>
+    </div>
+  </div>
+  <script>
+    import "../../scripts/rechtstext.js";
+  </script>
+</Rahmen>

@@ -5,6 +5,7 @@ import { isCovered, isInWindow, scrollToSection } from "./startseite-im-browser.
 import { ask, assertOnePartFillsWindow, describeOnPhone, flick, goTo, LONG_SWIPE_PX, PHONE, ROUNDING_PX, SHORT_SWIPE_PX, swipeAndLetGo, swipeStartingSideways, swipeWithEveryMoveReported } from "./wischen-im-browser.js";
 
 const TINY_PHONE = Object.freeze({ width: 320, height: 454 });
+const TOO_LOW_FOR_THE_LAST_PART = Object.freeze({ width: 320, height: 340 });
 const SMALL_PHONE = Object.freeze({ width: 375, height: 553 });
 const TURNED_PHONE = Object.freeze({ width: 844, height: 390 });
 const GENTLE_SWIPE_PX = 90;
@@ -122,7 +123,7 @@ function endAndFreeTests(onPhone) {
   }
 
   test("Passt der letzte Abschnitt nicht ganz ins Fenster, führt ein flotter Wisch vom Seitenende nach oben an seinen Anfang und nicht gleich zu den Wünschen", () =>
-    onPhone(TINY_PHONE, async (tab) => {
+    onPhone(TOO_LOW_FOR_THE_LAST_PART, async (tab) => {
       const end = await goTo(tab, await ask(tab, "endOfPage()", [endOfPage]));
       const place = await flick(tab, -FLICK_PX);
       assert.ok(place < end, "Der Wisch bewegt die Seite nicht, der Test misst nichts");
