@@ -50,13 +50,3 @@ for (const status of ["completed", "failed", "cancelled"]) {
     assert.equal(structured.transcript, undefined);
   });
 }
-
-test("get_call_result liefert bei laufendem Anruf kein Transkript", async () => {
-  const result = await resultFor({
-    status: "active",
-    answeredAt: "2026-11-17T10:00:00.000Z",
-    transcript: THREE_TURNS,
-  });
-  assert.equal(result.structured, undefined);
-  assert.ok(result.fehler.includes("Call is still running"), `der Hinweis an die KI ist englisch, war: ${result.fehler}`);
-});

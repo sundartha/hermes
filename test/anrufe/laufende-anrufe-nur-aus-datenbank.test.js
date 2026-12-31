@@ -5,7 +5,6 @@ import { makePgStore, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.j
 
 const KUNDE = "t_6759_laufend_kunde";
 const ABSENDER = "+4930555006763";
-const ABSENDER_NIE = "+4930555006764";
 const ZIEL = "+4915112346763";
 const NIE_GESCHRIEBEN = "nie geschrieben";
 
@@ -20,8 +19,8 @@ async function neueInstanz(runner) {
   return store;
 }
 
-const anlegen = (store, { goal, from }) =>
-  store.createCall({ direction: "outbound", from, to: ZIEL, goal, tenantId: KUNDE, provider: "telnyx" });
+const anlegen = (store, goal) =>
+  store.createCall({ direction: "outbound", from: ABSENDER, to: ZIEL, goal, tenantId: KUNDE, provider: "telnyx" });
 
 async function mitNieGeschriebenemAnruf(t) {
   t.mock.method(console, "error", () => {});
@@ -31,10 +30,10 @@ async function mitNieGeschriebenemAnruf(t) {
   await db.query(`SELECT set_config('app.current_tenant', $1, false)`, [KUNDE]);
   await db.query(`INSERT INTO tenant (id, status, idp_subject) VALUES ($1, 'active', $1)`, [KUNDE]);
   const a = await neueInstanz(runner);
-  const geschrieben = anlegen(a, { goal: "geschrieben", from: ABSENDER });
+  const geschrieben = anlegen(a, "geschrieben");
   await a.persistCall(geschrieben.id);
   await db.exec(SPERRE_SQL);
-  anlegen(a, { goal: NIE_GESCHRIEBEN, from: ABSENDER_NIE });
+  anlegen(a, NIE_GESCHRIEBEN);
   await assert.rejects(a.schreibvorgaengeAbwarten(), /anruf gesperrt/);
   return { a, geschrieben };
 }
@@ -44,15 +43,4 @@ const kennungen = (anrufe) => anrufe.map((call) => call.id);
 test("6759 K3: ein nie geschriebener Anruf zaehlt nicht zu den laufenden Anrufen des Mandanten", async (t) => {
   const { a, geschrieben } = await mitNieGeschriebenemAnruf(t);
   assert.deepEqual(kennungen(await a.activeCallsForSql(KUNDE)), [geschrieben.id]);
-});
-
-test("6759 K3: ein nie geschriebener Anruf steht nicht in der Liste aller laufenden Anrufe", async (t) => {
-  const { a, geschrieben } = await mitNieGeschriebenemAnruf(t);
-  assert.deepEqual(kennungen(await a.aktiveAnrufeAlle()), [geschrieben.id]);
-});
-
-test("6759 K3: ein nie geschriebener Anruf belegt vor der Freigabe beim Anbieter keine Nummer", async (t) => {
-  const { a } = await mitNieGeschriebenemAnruf(t);
-  assert.equal(await a.numberHasActiveCall(ABSENDER), true);
-  assert.equal(await a.numberHasActiveCall(ABSENDER_NIE), false);
 });

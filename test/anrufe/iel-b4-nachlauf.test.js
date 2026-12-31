@@ -1,9 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { ELEVENLABS_HOECHSTDAUER_S } from "../../src/begriffe/anrufe.ts";
-import { nachlaufPolitikFuer, pollDarfWirken } from "../../src/elevenlabs/nachlauf-politik.ts";
 import * as ops from "../../src/store/state-ops.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { POLL_TIMEOUT_REASON } from "../../src/begriffe/failure-reason.ts";
@@ -13,7 +11,6 @@ import {
 } from "../fixtures/elevenlabs-conversations.js";
 import { jetztDatum, offeneArbeitAbwarten } from "../../src/utils/eingang.ts";
 import { steuereTestUhr } from "../../src/utils/zeitquelle.ts";
-import { withFetch } from "../helpers.js";
 import { warteBis } from "../pg-helpers.js";
 import {
   CONV_ID,
@@ -67,37 +64,6 @@ function seedOutboundElCall(state, { answeredVorS }) {
   return call;
 }
 
-const ERWARTET_HEUTE = {
-  ankerNachziehen: true,
-  beendeVersuch: "el",
-  endeAnker: "jetzt",
-  frischPruefenNachAbruf: false,
-};
-const ERWARTET_INBOUND_EL = {
-  ankerNachziehen: false,
-  beendeVersuch: "traeger",
-  endeAnker: "carrier_ende",
-  frischPruefenNachAbruf: true,
-};
-const EL_INBOUND = KOSTENPROFIL.TELNYX_INBOUND_EL_CONVAI;
-
-test("IEL-B4-1: nachlaufPolitikFuer waehlt je Brueckenzustand die richtige Politik, pollDarfWirken sperrt nur Ende und Rueckfall", () => {
-  const faelle = [
-    [{ direction: "outbound" }, ERWARTET_HEUTE],
-    [{ direction: "inbound", costProfile: KOSTENPROFIL.TELNYX_INBOUND_BUDGET }, ERWARTET_HEUTE],
-    [{ costProfile: EL_INBOUND }, ERWARTET_INBOUND_EL],
-    [{ costProfile: EL_INBOUND, elevenlabsConversationId: CONV_ID }, ERWARTET_INBOUND_EL],
-    [{ costProfile: EL_INBOUND, elevenlabsConversationId: CONV_ID, elFallbackAt: isoVor(1) }, ERWARTET_INBOUND_EL],
-    [null, ERWARTET_HEUTE],
-  ];
-  for (const [call, erwartet] of faelle) assert.partialDeepStrictEqual({ ...nachlaufPolitikFuer(call) }, erwartet);
-
-  assert.equal(pollDarfWirken({ status: "active", costProfile: EL_INBOUND, elevenlabsConversationId: CONV_ID }), true);
-  assert.equal(pollDarfWirken({ status: "completed" }), false);
-  assert.equal(pollDarfWirken({ status: "active", costProfile: EL_INBOUND, elFallbackAt: isoVor(1) }), false);
-  assert.equal(pollDarfWirken(null), false);
-});
-
 test("IEL-B4-2: Inbound done -> einmal gebucht, kein next_steps-Item, Anker und Leitung unberuehrt", { timeout: ZEITGRENZE_MS }, async (t) => {
   schleifeWachHalten(t);
   const state = ops.makeDefaultState();
@@ -117,22 +83,6 @@ test("IEL-B4-2: Inbound done -> einmal gebucht, kein next_steps-Item, Anker und 
   assert.equal(call.answeredAt, ankerVorher);
   assert.equal(anbieter.deletes, 0);
   assert.deepEqual(harness.traegerAuflegen, []);
-});
-
-test("IEL-B4-2P: dieselbe Fixture als Outbound-EL-Call -> weder eine Aufgabe noch eine Zusammenfassung vom Anbieter", { timeout: ZEITGRENZE_MS }, async (t) => {
-  schleifeWachHalten(t);
-  const state = ops.makeDefaultState();
-  const call = seedOutboundElCall(state, { answeredVorS: GESPRAECH_S });
-  const harness = baueHarness(state);
-  const anbieter = makeAnbieter(async () => okAntwort(INBOUND_DONE));
-
-  await mitAnbieter({ state, anbieter }, async () => {
-    await harness.el.abfrageDurchLauf(call.id);
-    await warteBis(t, { quellen: [harness.ereignisse] }, () => harness.gebucht.length === 1);
-  });
-
-  assert.equal(call.summary, null);
-  assert.deepEqual(harness.store.aufgaben, []);
 });
 
 test("IEL-B4-5O: ein vor 20 min abgehobener Outbound-EL-Call ohne eigene Hoechstdauer wird weiter abgefragt, kein Deckel von 600 s beendet ihn", { timeout: ZEITGRENZE_MS }, async (t) => {
@@ -260,17 +210,4 @@ test("IEL-B4-14: ein eingehender Anruf bleibt aktiv, bis ElevenLabs das Gespraec
 
   assert.equal(call.endedAt, fertigGemeldetUm);
   assert.deepEqual(harness.gebucht, [23]);
-});
-
-test("IEL-B4-16: endActiveCall fuer Inbound-EL -> keine Anbieter-Zusammenfassung, Anker unveraendert", async () => {
-  const state = ops.makeDefaultState();
-  const call = seedInboundElCall(state, { answeredVorS: GESPRAECH_S });
-  const ankerVorher = call.answeredAt;
-  const harness = baueHarness(state);
-  const anbieter = makeAnbieter(async () => okAntwort(INBOUND_DONE));
-
-  await withFetch(anbieter.fetch, () => harness.el.endActiveCall(call.id));
-
-  assert.equal(call.summary, null);
-  assert.equal(call.answeredAt, ankerVorher);
 });

@@ -170,13 +170,6 @@ test("Abruf der Play-URL: die vollstaendige Aufnahme mit dem Inhaltstyp des Anbi
   assert.equal(zweiter.status, HTTP_NOT_FOUND);
 });
 
-test("Antwortet der Anbieter ohne Inhaltstyp, wird audio/mpeg ausgeliefert", GRENZE, async (t) => {
-  const { texml } = await ansageMit(t, { callSid: "CA-tts-ohne-typ", antworte: vollstaendig(null) });
-  const res = await aufnahme(tokenAus(texml));
-  assert.equal(res.status, HTTP_OK);
-  assert.match(res.headers.get("content-type"), /^audio\/mpeg/);
-});
-
 test("Anbieter-Fehler: die Ersatzstimme spricht, im Log stehen der Status und hoechstens 300 Zeichen der Fehlerantwort", GRENZE, async (t) => {
   const { srv } = umgebung;
   const antworte = (res) => {

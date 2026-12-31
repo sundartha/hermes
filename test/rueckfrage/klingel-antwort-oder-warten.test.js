@@ -26,6 +26,12 @@ const FAELLE = [
     zweiterAbruf: NEUE_FRAGE_STELLEN,
   },
   {
+    name: "Wartet der Agent auf eine offene Rückfrage mit zwei Fragen, bekommt er beide genannt",
+    consults: [{ ...offen, questions: ["Welcher Tag passt?", "Welche Uhrzeit passt?"] }],
+    ersterAbruf: { facts: [], questions: ["Welcher Tag passt?", "Welche Uhrzeit passt?"], waitFor: "c0" },
+    zweiterAbruf: NEUE_FRAGE_STELLEN,
+  },
+  {
     name: "Auf eine offene Frage, auf die schon gewartet wurde, wird nicht noch einmal gewartet",
     consults: [{ ...offen, openingAwaitedAt: IM_GESPRAECH }],
     ersterAbruf: NEUE_FRAGE_STELLEN,

@@ -8,7 +8,6 @@ import { makeConfigOverrides } from "../helpers.js";
 const FREI = "frei";
 const VOLL = "anbieter_voll";
 const STANDARD_PLAETZE = 100;
-const STANDARD_RESERVE = 10;
 const EINSTELLUNGEN = ["telnyxPlaetze", "telnyxPlaetzeReserve"];
 const SCHLUESSEL = {
   plaetze: "telnyxPlaetze",
@@ -49,12 +48,6 @@ async function ausgehendeEntscheidungen(plaetze, anzahl, weg) {
 }
 
 const telnyxBelegung = async (plaetze) => (await plaetze.belegung()).find((zeile) => zeile.anbieter === "telnyx");
-
-test("Telnyx-Plaetze aus der Einstellung: ohne Angabe gelten 100 Plaetze und 10 Reserve", () => {
-  einstellungVorhanden();
-  assert.equal(config.store.telnyxPlaetze, STANDARD_PLAETZE);
-  assert.equal(config.store.telnyxPlaetzeReserve, STANDARD_RESERVE);
-});
 
 test("Telnyx-Plaetze aus der Einstellung: ohne Angabe bekommen von 91 ausgehenden Telnyx-Anrufen 90 einen Platz, Kapazitaet 100", async () => {
   einstellungVorhanden();

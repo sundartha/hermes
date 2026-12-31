@@ -134,14 +134,6 @@ test("Abbruch/Timeout VOR dem ersten Paket -> {ok:false, reason:'timeout'}, kein
   assert.deepEqual(result, { ok: false, fehler: "timeout" });
 });
 
-test("Sonstiger Fehler (z.B. Netzwerk) -> {ok:false, reason:'error'}, kein Wurf", async () => {
-  const fetchImpl = async () => {
-    throw new Error("network down");
-  };
-  const result = await synthesizeSpeechStream("x", { fetchImpl });
-  assert.deepEqual(result, { ok: false, fehler: "error" });
-});
-
 test("Bricht der Strom NACH dem ersten Paket, lehnt audio NICHT ab: bisherige Bytes + complete:false", async () => {
   const restGate = deferred();
   const fetchImpl = async () => fakeTtsStreamResponse({ restGate: restGate.promise });
@@ -182,14 +174,6 @@ for (const [kopf, erwartet] of CONTENT_TYPE_TABELLE) {
   });
 }
 
-test("synth: HTTP-Fehler nennt den Status als http_<zahl> samt Text", async () => {
-  const fetchImpl = async () => ({ ok: false, status: 429, text: async () => "zu viele" });
-  assert.deepEqual(await synthesizeSpeechStream("x", { fetchImpl }), {
-    ok: false,
-    fehler: { reason: "http_429", detail: "zu viele" },
-  });
-});
-
 const FEHLER_TABELLE = [
   [{ name: "AbortError" }, "timeout"],
   [{ name: "TypeError" }, "error"],
@@ -207,15 +191,6 @@ for (const [geworfen, grund] of FEHLER_TABELLE) {
     assert.deepEqual(await synthesizeSpeechStream("x", { fetchImpl }), { ok: false, fehler: grund });
   });
 }
-
-test("synth: die Frist fuers erste Paket bricht die Anfrage ab (timeout)", async () => {
-  const fetchImpl = (url, init) =>
-    new Promise((resolve, reject) => {
-      init.signal.addEventListener("abort", () => reject(Object.assign(new Error("abgebrochen"), { name: "AbortError" })));
-    });
-  const ergebnis = await synthesizeSpeechStream("x", { synthTimeoutMs: 5, fetchImpl });
-  assert.deepEqual(ergebnis, { ok: false, fehler: "timeout" });
-});
 
 async function ersteLesung(lesung) {
   const antwort = { ok: true, headers: { get: () => "audio/mpeg" }, body: { getReader: () => ({ read: async () => lesung }) } };

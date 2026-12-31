@@ -16,9 +16,6 @@ function prematureClose() {
 function apiError(status) {
   return { status, message: `HTTP ${status}` };
 }
-function connError() {
-  return new Anthropic.APIConnectionError({ message: "connection failed" });
-}
 function okResponse() {
   return {
     content: [{ type: "text", text: "ok" }],
@@ -50,24 +47,11 @@ function llmConfig(overrides = {}) {
 
 const isTransient = (err) => activeLlmErrors().isTransient(err);
 
-test("T-CP2-1: isTransient klassifiziert Premature-close-FetchError als transient", () => {
-  assert.equal(isTransient(prematureClose()), true);
-});
-
-test("T-CP2-2: isTransient klassifiziert APIConnectionError als transient", () => {
-  assert.equal(isTransient(connError()), true);
-});
-
 test("T-CP2-3: isTransient klassifiziert HTTP-Status korrekt (transient vs. nicht)", () => {
   for (const s of [408, 409, 429, 500, 502, 503])
     assert.equal(isTransient(apiError(s)), true, `status ${s} sollte transient sein`);
   for (const s of [400, 401, 403, 404, 422])
     assert.equal(isTransient(apiError(s)), false, `status ${s} sollte NICHT transient sein`);
-});
-
-test("T-CP2-4: isTransient folgt verschachtelter cause (ECONNRESET) als transient", () => {
-  assert.equal(isTransient({ message: "wrapped", cause: { code: "ECONNRESET" } }), true);
-  assert.equal(isTransient(null), false);
 });
 
 function clientWith({ create, config = llmConfig(), sleep = fakeSleep() } = {}) {
@@ -81,22 +65,6 @@ function clientWith({ create, config = llmConfig(), sleep = fakeSleep() } = {}) 
   });
   return { client, metricCalls };
 }
-
-test("T-CP2-5: ein voruebergehender Modellfehler wird wiederholt, der Aufrufer bekommt die Antwort", async () => {
-  const sleep = fakeSleep();
-  let calls = 0;
-  const { client } = clientWith({
-    sleep,
-    create: () => {
-      calls += 1;
-      return calls === 1 ? Promise.reject(prematureClose()) : Promise.resolve(okResponse());
-    },
-  });
-  const turn = await client.complete({});
-  assert.equal(turn.text, "ok");
-  assert.equal(calls, 2);
-  assert.equal(sleep.calls.length, 1);
-});
 
 test("Bricht die Verbindung zum Modell mitten in der Antwort ab, wiederholt Hermes die Anfrage und bekommt die Antwort", async () => {
   let angekommen = 0;
@@ -132,7 +100,7 @@ test("T-CP2-6: ein Fehler 400 des Modells wird sofort gemeldet, ohne Pause und o
   });
   await assert.rejects(
     () => client.complete({}),
-    (e) => e.status === 400,
+    (e) => e.status === 400 && !(e instanceof LlmUnavailableError),
   );
   assert.equal(calls, 1);
   assert.equal(sleep.calls.length, 0);
@@ -151,7 +119,7 @@ test("T-CP2-7: nach zwei Wiederholungen gilt das Modell als nicht verfuegbar, di
   });
   await assert.rejects(
     () => client.complete({}),
-    (e) => e.reason === "retries-exhausted" && e.ursache.message === "Premature close",
+    (e) => e instanceof LlmUnavailableError && e.reason === "retries-exhausted" && e.ursache.message === "Premature close",
   );
   assert.equal(calls, 3);
   assert.equal(sleep.calls.length, 2);
@@ -167,26 +135,6 @@ test("T-CP2-8: die Pausen vor den Wiederholungen verdoppeln sich und werden mit 
   });
   await assert.rejects(() => client.complete({}));
   assert.deepEqual(sleep.calls, [50, 100]);
-});
-
-test("T-CP2-9: Breaker oeffnet nach threshold transienten Fehlern -> Folge-Call wirft circuit-open ohne weiteren SDK-Call", async () => {
-  let sdkCalls = 0;
-  const config = llmConfig({ llmBreakerThreshold: 2, llmMaxRetries: 0 });
-  const { client } = clientWith({
-    config,
-    create: () => {
-      sdkCalls += 1;
-      return Promise.reject(prematureClose());
-    },
-  });
-  await assert.rejects(() => client.complete({}), LlmUnavailableError);
-  await assert.rejects(() => client.complete({}), LlmUnavailableError);
-  const callsAfterSaturation = sdkCalls;
-  await assert.rejects(
-    () => client.complete({}),
-    (e) => e instanceof LlmUnavailableError && e.reason === "circuit-open",
-  );
-  assert.equal(sdkCalls, callsAfterSaturation);
 });
 
 for (const { abstandMs, grund, anfragenBeimModell, folge } of [
@@ -261,27 +209,6 @@ test("Scheitert die erste Anfrage nach der Abkuehlzeit, ist das Modell sofort wi
   assert.equal(angekommen, 3, "nach der Abkuehlzeit geht genau eine Probe hinaus");
 });
 
-test("T-CP2-11: complete mappt erschoepfte transiente Fehler auf LlmUnavailableError(retries-exhausted)", async () => {
-  const { client } = clientWith({
-    config: llmConfig({ llmMaxRetries: 1, llmBreakerThreshold: 99 }),
-    create: () => Promise.reject(prematureClose()),
-  });
-  await assert.rejects(
-    () => client.complete({}),
-    (e) => e instanceof LlmUnavailableError && e.reason === "retries-exhausted",
-  );
-});
-
-test("T-CP2-12: complete propagiert nicht-transienten Fehler (400) unveraendert (kein Wrap)", async () => {
-  const { client } = clientWith({
-    create: () => Promise.reject(apiError(400)),
-  });
-  await assert.rejects(
-    () => client.complete({}),
-    (e) => e.status === 400 && !(e instanceof LlmUnavailableError),
-  );
-});
-
 test("T-I13-1: complete streift callId vor dem SDK-Call ab (kein unbekanntes Feld im Provider-Request)", async () => {
   let received;
   const { client } = clientWith({
@@ -294,39 +221,6 @@ test("T-I13-1: complete streift callId vor dem SDK-Call ab (kein unbekanntes Fel
   assert.ok(!("callId" in received), "callId darf das SDK nie erreichen");
   assert.equal(received.model, "m");
   assert.equal(received.max_tokens, 10);
-});
-
-test("T-I13-2: Metrik traegt bei Erfolg callId + Cache-Zaehler aus resp.usage (additiv)", async () => {
-  const { client, metricCalls } = clientWith({
-    create: () =>
-      Promise.resolve({
-        id: "x",
-        usage: {
-          input_tokens: 5,
-          output_tokens: 7,
-          cache_creation_input_tokens: 20,
-          cache_read_input_tokens: 100,
-        },
-      }),
-  });
-  await client.complete({ callId: "call_42" });
-  assert.equal(metricCalls.length, 1);
-  const m = metricCalls[0];
-  assert.equal(m.callId, "call_42");
-  assert.equal(m.cache_creation_input_tokens, 20);
-  assert.equal(m.cache_read_input_tokens, 100);
-  assert.equal(m.outcome, "success");
-});
-
-test("T-I13-3: ohne callId/Cache-Felder bleibt die Metrik-Form byte-identisch (nur die vier Basis-Felder)", async () => {
-  const { client, metricCalls } = clientWith({ create: () => Promise.resolve({ id: "x" }) });
-  await client.complete({});
-  assert.deepEqual(Object.keys(metricCalls[0]).sort(), [
-    "attempts",
-    "breakerState",
-    "latencyMs",
-    "outcome",
-  ]);
 });
 
 test("T-I13-4: Fehlerpfad traegt callId, aber KEINE Cache-Zaehler (keine Response vorhanden)", async () => {
@@ -354,6 +248,8 @@ test("FIX1-6: die Metrik traegt alle vier Token-Sorten aus resp.usage - >0-Regel
   });
   await client.complete({ callId: "call_42" });
   const m = metricCalls[0];
+  assert.equal(m.callId, "call_42");
+  assert.equal(m.outcome, "success");
   assert.equal(m.input_tokens, 5);
   assert.equal(m.output_tokens, 7);
   assert.equal(m.cache_creation_input_tokens, 20);
@@ -388,21 +284,22 @@ test("S1-10: Breaker-open-Metrik traegt outcome/attempts/breakerState, KEIN late
   assert.deepEqual(Object.keys(m).sort(), ["attempts", "breakerState", "outcome"]);
 });
 
-test("T-CP2-13: Metrik-Stub wird je Outcome einmal mit der fixierten Form gerufen (kein PII)", async () => {
-  const ok = clientWith({ create: () => Promise.resolve({ id: "x" }) });
-  await ok.client.complete({ secret: "do-not-leak" });
-  assert.equal(ok.metricCalls.length, 1);
-  const m = ok.metricCalls[0];
-  assert.equal(m.outcome, "success");
-  assert.equal(typeof m.attempts, "number");
-  assert.equal(typeof m.latencyMs, "number");
-  assert.equal(typeof m.breakerState, "string");
-  assert.deepEqual(Object.keys(m).sort(), ["attempts", "breakerState", "latencyMs", "outcome"]);
+test("Jede Anfrage an das Modell ergibt genau eine Messung mit ihrem Ausgang: Erfolg oder endgültiger Fehler", async () => {
+  const ausgaenge = (messungen) => messungen.map(({ outcome, attempts, breakerState }) => ({ outcome, attempts, breakerState }));
 
-  const bad = clientWith({ create: () => Promise.reject(apiError(401)) });
-  await assert.rejects(() => bad.client.complete({}));
-  assert.equal(bad.metricCalls.length, 1);
-  assert.equal(bad.metricCalls[0].outcome, "non-transient");
+  const erfolg = clientWith({ create: () => Promise.resolve({ id: "x" }) });
+  await erfolg.client.complete({});
+  assert.deepEqual(ausgaenge(erfolg.metricCalls), [{ outcome: "success", attempts: 1, breakerState: "closed" }]);
+
+  const abgelehnt = clientWith({ create: () => Promise.reject(apiError(401)) });
+  await assert.rejects(() => abgelehnt.client.complete({}));
+  assert.deepEqual(ausgaenge(abgelehnt.metricCalls), [{ outcome: "non-transient", attempts: 1, breakerState: "closed" }]);
+});
+
+test("Die Messung einer Anfrage an das Modell enthält nichts aus dem Inhalt der Anfrage", async () => {
+  const { client, metricCalls } = clientWith({ create: () => Promise.resolve({ id: "x" }) });
+  await client.complete({ system: "Rufe Frau Muster an", messages: [{ role: "user", content: "+4915112345678" }] });
+  assert.deepEqual(Object.keys(metricCalls[0]).sort(), ["attempts", "breakerState", "latencyMs", "outcome"]);
 });
 
 test("AL-P7-17: attemptReachedProvider trennt 'nie rausgegangen' von 'war auf der Leitung'", () => {

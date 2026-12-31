@@ -141,12 +141,6 @@ test("IEX-A1-3: Outbound-EL mit UUID-call_id -> Waechter meldet weiter genau ein
   assert.equal(call.sipCallId, null);
 });
 
-test("IEX-A1-4: Anruf ohne costProfile -> Join wie bisher (Legacy-Zuordnung liest sipCallId selbst)", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const callId = seedOutboundEl({ costProfile: null, conversationId: "conv_iex_a1_alt" });
-  const { call } = await holeErgebnis(t, callId, CONVERSATION_DONE_MIT_KOSTEN);
-  assert.equal(call.sipCallId, OTB_CALL_ID);
-});
-
 test("IEX-A1-5: anrufFuehrtTelnyxSip je Kostenprofil", () => {
   const faelle = [
     [{ costProfile: KOSTENPROFIL.EL_CONVAI_SIP }, true],

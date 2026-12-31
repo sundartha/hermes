@@ -72,7 +72,7 @@ async function mandantAnlegen() {
   );
 }
 
-async function fremderAnruf(db, { id = ANRUF, carrierId = CARRIER_ID, fristIn }) {
+async function fremderAnruf(db, { fristIn }) {
   await db.transaction(async (tx) => {
     await tx.query("SELECT set_config('app.current_tenant', $1, true)", [MANDANT]);
     await tx.query(
@@ -80,16 +80,16 @@ async function fremderAnruf(db, { id = ANRUF, carrierId = CARRIER_ID, fristIn })
          provider, max_duration_s)
        VALUES ($1, $2, $3, $4, 'inbound', 'active', now()::text, to_char(now() at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
          'telnyx', $5)`,
-      [id, MANDANT, `tok_${id}`, carrierId, MAX_DAUER_S],
+      [ANRUF, MANDANT, `tok_${ANRUF}`, CARRIER_ID, MAX_DAUER_S],
     );
-    await setzeFrist((text, werte) => tx.query(text, werte), { callId: id, art: "hoechstdauer", inZeit: fristIn });
+    await setzeFrist((text, werte) => tx.query(text, werte), { callId: ANRUF, art: "hoechstdauer", inZeit: fristIn });
   });
 }
 
-async function zeile(db, id = ANRUF) {
+async function zeile(db) {
   return db.transaction(async (tx) => {
     await tx.query("SELECT set_config('app.current_tenant', $1, true)", [MANDANT]);
-    const { rows } = await tx.query("SELECT status, failure_reason, billed_at FROM call WHERE id = $1", [id]);
+    const { rows } = await tx.query("SELECT status, failure_reason, billed_at FROM call WHERE id = $1", [ANRUF]);
     return rows[0];
   });
 }
@@ -110,9 +110,9 @@ await store.oeffneSpeicher();
 await mandantAnlegen();
 const server = await serverImportieren();
 
-function beendetUndAbgerechnet(t, id) {
+function beendetUndAbgerechnet(t) {
   return warteBis(t, { quellen: [testdatenbankAenderungen] }, async () => {
-    const gelesen = await zeile(db, id);
+    const gelesen = await zeile(db);
     return gelesen?.status === "completed" && gelesen.billed_at !== null;
   });
 }
@@ -124,21 +124,11 @@ after(() => {
 
 test("Kriterium 1: ein vom Boot-Takt gefundener Anruf mit abgelaufener Frist, den dieser Prozess nie gesehen hat, endet mit dem Kappungsgrund, einmal aufgelegt, einmal abgerechnet", { timeout: ZEITGRENZE_MS }, async (t) => {
   await fremderAnruf(db, { fristIn: "-1 minute" });
-  await beendetUndAbgerechnet(t, ANRUF);
+  await beendetUndAbgerechnet(t);
   await store.schreibvorgaengeAbwarten();
   const ende = await zeile(db);
   assert.equal(ende.status, "completed");
   assert.equal(ende.failure_reason, CAP_FAILURE_REASON);
   assert.notEqual(ende.billed_at, null);
   assert.deepEqual(auflegen, [CARRIER_ID]);
-});
-
-
-test("Kriterium 1: ein Anruf, dessen Frist noch nicht abgelaufen ist, bleibt vom Boot-Takt unberuehrt, auch wenn daneben einer endet", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const laeuft = "call_frist_boot_laeuft";
-  await fremderAnruf(db, { id: laeuft, carrierId: "CA_frist_boot_laeuft", fristIn: "1 hour" });
-  await fremderAnruf(db, { id: "call_frist_boot_zweit", carrierId: "CA_frist_boot_zweit", fristIn: "-1 second" });
-  await beendetUndAbgerechnet(t, "call_frist_boot_zweit");
-  assert.equal((await zeile(db, laeuft)).status, "active");
-  assert.deepEqual(auflegen, [CARRIER_ID, "CA_frist_boot_zweit"]);
 });

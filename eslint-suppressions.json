@@ -397,10 +397,5 @@
     "no-restricted-syntax": {
       "count": 10
     }
-  },
-  "test/rueckfrage/gq-p2-consult-deadline.test.js": {
-    "no-param-reassign": {
-      "count": 1
-    }
   }
 }
