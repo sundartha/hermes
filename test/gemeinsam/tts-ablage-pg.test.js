@@ -6,12 +6,14 @@ import test from "node:test";
 
 import { POSTGRES_VARIABLE } from "./postgres-datenbank.js";
 import { pgStartUmgebung } from "./pg-start-umgebung.js";
+import { sperrAenderungen } from "./sperr-aenderungen.js";
 import { echteDatenbankMitRolle } from "./test-rolle.js";
 import { postgresVorhanden } from "../anrufe/hermes-mit-postgres.js";
+import { warteBis } from "../pg-helpers.js";
 
 const ZEITGRENZE_MS = 120_000;
-const TTL_MS = 90_000;
-const TTL_S = 90;
+const TTL_MS = 600_000;
+const TTL_S = 600;
 const FRIST_UNTERGRENZE_MS = 4_500;
 const STORE_URL = new URL("../../src/store/eingang.js", import.meta.url).href;
 const AUDIO = Buffer.from([0xff, 0xfb, 0x90, 0x00, 0x01, 0x02, 0x03]);
@@ -95,6 +97,7 @@ function starteProzess(umgebung, befehl) {
         }),
       ]),
     freigeben: () => kind.stdin.write("frei\n"),
+    abbrechen: () => kind.kill(),
     beendet,
     ausgabe: () => aus,
     fehlerAusgabe: () => fehlerAus,
@@ -110,12 +113,19 @@ async function mitAblage(t, lauf) {
   const verwaltung = new pg.Client({ connectionString: adminAdresse(db.adresse) });
   await verwaltung.connect();
   const sql = (text, parameter) => verwaltung.query(text, parameter);
-  const holen = async (token) => lies(await starteProzess(umgebung, { aktion: "holen", token }).wert(HOLEN_ERGEBNIS));
-  const ablegen = (token, modus = "sofort") => starteProzess(umgebung, { aktion: "ablegen", token, modus });
+  const prozesse = [];
+  const starte = (befehl) => {
+    const prozess = starteProzess(umgebung, befehl);
+    prozesse.push(prozess);
+    return prozess;
+  };
+  const holen = async (token) => lies(await starte({ aktion: "holen", token }).wert(HOLEN_ERGEBNIS));
+  const ablegen = (token, modus = "sofort") => starte({ aktion: "ablegen", token, modus });
   try {
     await holen("anlauf-token");
-    return await lauf({ umgebung, sql, holen, ablegen });
+    return await lauf({ adresse: db.adresse, starte, sql, holen, ablegen });
   } finally {
+    for (const prozess of prozesse) prozess.abbrechen();
     await verwaltung.end();
   }
 }
@@ -183,16 +193,43 @@ test("TTS-Ablage: nach Ablauf liefert der Abruf nichts, die Zeile samt Bytes ist
   });
 });
 
+async function sperreTabelle(sql) {
+  await sql("BEGIN");
+  await sql("LOCK TABLE tts_ablage IN ACCESS EXCLUSIVE MODE");
+}
+
+async function abrufDerSchonEinmalLeerAusging(t, { adresse, starte, sql }, token) {
+  const sperren = await sperrAenderungen(t, adresse);
+  const abruf = starte({ aktion: "holen", token });
+  let beendet = false;
+  void abruf.beendet.then(() => {
+    beendet = true;
+  });
+  const fragtOderEndet = async () => {
+    if (beendet) return "endet";
+    return (await sperren.lesen()).sitzungen.some((sitzung) => sitzung.wartet) && "fragt";
+  };
+  const naechsterSchritt = async () => {
+    await sperreTabelle(sql);
+    const schritt = await warteBis(t, { quellen: [sperren] }, fragtOderEndet);
+    await sql("COMMIT");
+    return schritt;
+  };
+  const schritte = [await naechsterSchritt(), await naechsterSchritt()];
+  assert.deepEqual(schritte, ["fragt", "fragt"], `Der Abruf endete, statt auf den Satz zu warten: ${abruf.ausgabe()}`);
+  return { abruf, naechsterSchritt };
+}
+
 test("TTS-Ablage: ein Abruf vor dem Fuellen wartet auf die Bytes und bekommt sie dann", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return;
-  await mitAblage(t, async ({ umgebung, ablegen, sql }) => {
+  await mitAblage(t, async ({ adresse, starte, ablegen, sql }) => {
     const a = ablegen("token-sechs", "warten");
     await a.wert(/reserviert/);
     const { rows } = await sql(ZEILEN_SQL);
     assert.equal(rows.length, 1);
     assert.equal(rows[0].bytes, null);
-    const b = starteProzess(umgebung, { aktion: "holen", token: "token-sechs" });
-    const ergebnis = b.wert(HOLEN_ERGEBNIS);
+    const { abruf } = await abrufDerSchonEinmalLeerAusging(t, { adresse, starte, sql }, "token-sechs");
+    const ergebnis = abruf.wert(HOLEN_ERGEBNIS);
     a.freigeben();
     await a.beendet;
     assert.deepEqual(lies(await ergebnis), { base64: AUDIO_BASE64, contentType: TYP });
@@ -201,17 +238,19 @@ test("TTS-Ablage: ein Abruf vor dem Fuellen wartet auf die Bytes und bekommt sie
 
 test("TTS-Ablage: scheitert die Synthese nach dem Reservieren, endet der wartende Abruf sofort ohne Satz und die Zeile ist gelöscht", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return;
-  await mitAblage(t, async ({ umgebung, ablegen, sql }) => {
+  await mitAblage(t, async ({ adresse, starte, ablegen, sql }) => {
     const a = ablegen("token-sieben", "scheitern");
     await a.wert(/reserviert/);
-    const b = starteProzess(umgebung, { aktion: "holen", token: "token-sieben" });
-    const ergebnis = b.wert(HOLEN_ERGEBNIS);
+    const { abruf, naechsterSchritt } = await abrufDerSchonEinmalLeerAusging(t, { adresse, starte, sql }, "token-sieben");
+    const ergebnis = abruf.wert(HOLEN_ERGEBNIS);
     a.freigeben();
     await a.beendet;
     assert.match(a.ausgabe(), /fertig false/);
     assert.match(a.fehlerAusgabe(), /\[tts-ablage\] Satz nicht abgelegt: Synthese kaputt/);
+    assert.equal((await sql(ANZAHL_SQL)).rows[0].anzahl, 0, "die Zeile ist mit dem Scheitern weg, nicht erst mit dem Ablauf");
+    await naechsterSchritt();
+    assert.equal(await naechsterSchritt(), "endet", "Der Abruf wartet weiter, obwohl die Zeile weg ist: Er darf danach hoechstens noch einmal fragen");
     assert.equal(lies(await ergebnis), null);
-    assert.equal((await sql(ANZAHL_SQL)).rows[0].anzahl, 0);
   });
 });
 
@@ -228,18 +267,13 @@ test("TTS-Ablage: kommt der Satz erst nach dem Ablauf, wird er nicht mehr abgele
   });
 });
 
-async function sperreTabelle(sql) {
-  await sql("BEGIN");
-  await sql("LOCK TABLE tts_ablage IN ACCESS EXCLUSIVE MODE");
-}
-
 test("TTS-Ablage: ist die Datenbank nicht erreichbar, scheitert das Ablegen und der Abruf endet ohne Satz, jeweils nach der Datenbankfrist", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return;
-  await mitAblage(t, async ({ umgebung, sql, ablegen }) => {
+  await mitAblage(t, async ({ starte, sql, ablegen }) => {
     await sperreTabelle(sql);
     try {
       const abgelegt = ablegen("token-neun");
-      const geholt = starteProzess(umgebung, { aktion: "holen", token: "token-neun" });
+      const geholt = starte({ aktion: "holen", token: "token-neun" });
       const [ablage, abruf] = await Promise.all([abgelegt.wert(/abgelehnt (\d+)/), geholt.wert(HOLEN_ERGEBNIS)]);
       assert.ok(Number(ablage[1]) >= FRIST_UNTERGRENZE_MS, `Ablegen wartet bis zur Frist: ${ablage[1]} ms`);
       assert.equal(lies(abruf), null);

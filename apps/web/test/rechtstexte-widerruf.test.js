@@ -96,6 +96,17 @@ const FREIGEGEBENER_TEXT_ZU_STRIPE = Object.freeze({
   },
 });
 
+const KEINE_EINWILLIGUNG_NOETIG = Object.freeze({
+  de: [
+    "Diese Speicherung ist für die von dir ausdrücklich gewünschten Funktionen erforderlich und bedarf keiner Einwilligung (§ 25 Abs. 2 Nr. 2 TDDDG).",
+    "Auch sie sind für die von dir gewünschten Funktionen erforderlich und brauchen keine Einwilligung (§ 25 Abs. 2 Nr. 2 TDDDG).",
+  ],
+  en: [
+    "This storage is necessary for the functions you have expressly requested and does not require consent (Section 25(2) no. 2 TDDDG (German Telecommunications Digital Services Data Protection Act)).",
+    "They are also necessary for the functions you have requested and do not require consent (section 25(2) no. 2 TDDDG).",
+  ],
+});
+
 const FREIGEGEBENER_TEXT_ZUR_STATISTIK = Object.freeze({
   de: {
     zweck:
@@ -246,6 +257,29 @@ for (const sprache of ["de", "en"]) {
   });
 }
 
+const OHNE_EINWILLIGUNG = Object.freeze({
+  de: /\b(keiner?|ohne)\b[^.;]*Einwilligung|Einwilligung[^.;]*\bnicht\b/i,
+  en: /\b(not|no|without)\b[^.;]*\bconsent\b|\bconsent\b[^.;]*\bnot\b/i,
+});
+const saetzeOhneEinwilligung = (text, sprache) => saetze(text).filter((satz) => OHNE_EINWILLIGUNG[sprache].test(satz));
+
+for (const { sprache, gefunden, uebergangen } of [
+  {
+    sprache: "de",
+    gefunden: ["Auch dafür ist keine Einwilligung nötig.", "Das geht ohne deine Einwilligung.", "Dies bedarf keiner Einwilligung.", "Sie brauchen keine Einwilligung.", "Eine Einwilligung ist dafür nicht erforderlich."],
+    uebergangen: "Solche Dienste laufen erst nach deiner Einwilligung.",
+  },
+  {
+    sprache: "en",
+    gefunden: ["No consent is needed for this either.", "This works without your consent.", "This does not require consent.", "They do not require consent.", "Your consent is not required for this."],
+    uebergangen: "Such services will only run after your consent.",
+  },
+]) {
+  test(`${sprache}: Die Suche nach „keine Einwilligung nötig“ findet jede übliche Wortstellung und übergeht „erst nach deiner Einwilligung“`, () => {
+    assert.deepEqual(saetzeOhneEinwilligung([...gefunden, uebergangen].join(" "), sprache), gefunden);
+  });
+}
+
 const anzahl = (text, gesucht) => text.split(gesucht).length - 1;
 
 for (const { sprache, pfad, teil } of DATENSCHUTZSEITEN_JE_SPRACHE) {
@@ -276,11 +310,13 @@ for (const { sprache, pfad, teil } of DATENSCHUTZSEITEN_JE_SPRACHE) {
     );
   });
 
-  test(`${sprache}: ${pfad} sagt „ohne Einwilligung“ nur über das Sitzungs-Cookie der Anmeldung, nicht über Cookies von Stripe`, () => {
+  test(`${sprache}: ${pfad} sagt „keine Einwilligung nötig“ nur über das Sitzungs-Cookie und die kurzlebigen Einträge für Anmeldung und Kauf, nicht über Cookies von Stripe`, () => {
+    const text = abschnitt(pfad, stripe.abschnitt, teil);
     assert.ok(
-      abschnitt(pfad, stripe.abschnitt, teil).includes(stripe.ohneEinwilligung),
+      text.includes(stripe.ohneEinwilligung),
       `der Satz zur Einwilligung folgt nicht mehr direkt auf den zum Sitzungs-Cookie: „${stripe.ohneEinwilligung}“`,
     );
+    assert.deepEqual(saetzeOhneEinwilligung(text, sprache), KEINE_EINWILLIGUNG_NOETIG[sprache]);
   });
 }
 
