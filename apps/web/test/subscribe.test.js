@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { CANCEL_BUTTON_LABEL, CANCEL_BUTTON_LABEL_EN, mehrverbrauch, paysTodaysPrice, quotaUsedPercent, talkTimeSentence } from "../src/lib/subscribe.js";
+import { CANCEL_BUTTON_LABEL, CANCEL_BUTTON_LABEL_EN, landNamen, mehrverbrauch, paysTodaysPrice, quotaUsedPercent, talkTimeSentence } from "../src/lib/subscribe.js";
 import { findPlan } from "../src/lib/plans.js";
 import { withLang } from "./lang-helper.js";
 
@@ -72,5 +72,16 @@ for (const { customer, planSlug, priceCents, expected } of [
 ]) {
   test(`${customer}: Der Kunde zahlt ${expected ? "den heutigen Preis seines Tarifs, der Vergleich mit Starter stimmt für ihn" : "nicht den heutigen Preis seines Tarifs, der Vergleich mit Starter kann für ihn falsch sein"}`, () => {
     assert.equal(paysTodaysPrice({ planSlug, priceCents }, TODAYS_PRICES), expected);
+  });
+}
+
+for (const { lang, codes, sentence } of [
+  { lang: "de", codes: ["US", "CA"], sentence: "USA und Kanada" },
+  { lang: "de", codes: ["US", "CA", "GB"], sentence: "USA, Kanada und UK" },
+  { lang: "en", codes: ["US", "CA"], sentence: "US and Canada" },
+  { lang: "en", codes: ["US", "CA", "GB"], sentence: "US, Canada, and UK" },
+]) {
+  test(`${lang}: Gibt es eigene Landesnummern für ${codes.join(", ")}, liest der Käufer „${sentence}“`, () => {
+    withLang(lang, () => assert.equal(landNamen(codes), sentence));
   });
 }
