@@ -58,19 +58,27 @@ test("E3 K1 zweites Bein: 0 Erfolge FALSCH (2 Erfolge), aber >= 2 Tenants -> ala
 });
 
 test("E4 K1-Gegenprobe: ein Tenant, 10x unreachable (fehler bleibt 0 in outageWindow) -> kein-befund", () => {
-  const fenster = { fehler: 0, versuche: 10, erfolge: 0, tenants: 0 };
-  const urteil = urteilFuer(fenster, null);
+  const calls = Array.from({ length: 10 }, () => ({
+    direction: "outbound",
+    tenantId: "t_eins",
+    failureReason: "unreachable:invite-480",
+    endedAt: "2026-08-27T16:44:00Z",
+    answeredAt: null,
+  }));
+  const fenster = outageWindow(calls, { nowMs: NOW_MS, windowMs: SCHWELLEN_FENSTER_MS, bucket: "not-placed:invite-403" });
+  assert.deepEqual(fenster, { fehler: 0, versuche: 10, erfolge: 0, tenants: 0 });
+  const urteil = urteilFuer(fenster);
   assert.equal(urteil, OUTAGE_VERDICT.NONE);
 });
 
-test("E5 K2 oberhalb: 25 Versuche, 8 Fehler (32% >= 20%) -> alarm", () => {
-  const fenster = { fehler: 8, versuche: 25, erfolge: 17, tenants: 3 };
+test("E5 K2 genau auf der Schwelle: 25 Versuche, 5 Fehler (20% >= 20%) -> alarm", () => {
+  const fenster = { fehler: 5, versuche: 25, erfolge: 20, tenants: 3 };
   const urteil = urteilFuer(fenster);
   assert.equal(urteil, OUTAGE_VERDICT.ALERT);
 });
 
-test("E6 K2 unterhalb: 25 Versuche, 2 Fehler (8%) -> kein-befund", () => {
-  const fenster = { fehler: 2, versuche: 25, erfolge: 23, tenants: 2 };
+test("E6 K2 knapp unterhalb: 25 Versuche, 4 Fehler (16%) -> kein-befund", () => {
+  const fenster = { fehler: 4, versuche: 25, erfolge: 21, tenants: 3 };
   const urteil = urteilFuer(fenster);
   assert.equal(urteil, OUTAGE_VERDICT.NONE);
 });
