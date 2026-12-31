@@ -65,7 +65,7 @@ function lesbar(gespraech, { kennung, agentId, mitVariablen }) {
   return { ...kopf, status: "in-progress", transcript: [], analysis: null, metadata: { ...zeiten, cost_fiat: null }, ...variablenSicht(gespraech, mitVariablen) };
 }
 
-function erzeugeDauern(werte) {
+export function erzeugeDauern(werte, zufall = Math.random) {
   const gemeldet = new Map();
   const gilt = (eintrag) => eintrag !== undefined && Date.now() < eintrag.bis;
   const raeume = () => {
@@ -81,7 +81,7 @@ function erzeugeDauern(werte) {
     verbrauche(nummer) {
       const eintrag = gemeldet.get(nummer);
       gemeldet.delete(nummer);
-      return gilt(eintrag) ? eintrag.dauerMs : Math.round(werte.gespraechMs * (STREUUNG_UNTEN + Math.random() * STREUUNG_SPANNE));
+      return gilt(eintrag) ? eintrag.dauerMs : Math.round(werte.gespraechMs * (STREUUNG_UNTEN + zufall() * STREUUNG_SPANNE));
     },
   };
 }

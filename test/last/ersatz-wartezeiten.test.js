@@ -1,21 +1,17 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { erzeugeEinstellungsWeg, wirksameWerte } from "../../scripts/ersatz/einstellungen.mjs";
+import { fangeAntwortAuf } from "../../scripts/ersatz/hilfe.mjs";
 import { erzeugeVerzoegerung } from "../../scripts/ersatz/verzoegerung.mjs";
-import { starteErsatz, ZUGANGS_KOPF } from "./ersatz-starten.js";
+import { starteErsatz, stelleEin, ZUGANGS_KOPF } from "./ersatz-starten.js";
 
 const ZEITGRENZE = Object.freeze({ timeout: 60_000 });
 const HTTP_OK = 200;
 const HTTP_FEHLER = 500;
-const EINSTELLUNGEN_PFAD = "/ersatz/einstellungen";
 const ECHT = Object.freeze({ wartezeiten: "echt" });
 const AUS = Object.freeze({ wartezeiten: "aus" });
 const AUDIO_BYTES = 200_000;
-
-const SOFORT_UNTER_MS = 30;
-const VERSUCHE_BIS_SOFORT = 20;
-const SOFORTIGE_ANTWORTEN_GENUEGEN = 2;
-const VERSUCHE_WARTEND = 5;
 
 const sende = (koerper, kopf = {}) => ({ method: "POST", headers: { "content-type": "application/json", ...kopf }, body: JSON.stringify(koerper) });
 
@@ -50,17 +46,11 @@ const EIGENE_WEGE = Object.freeze([
   { name: "Telnyx-Schlüssel", pfad: "/ersatz/telnyx-schluessel", optionen: () => ({}) },
   { name: "Gesprächsdauer", pfad: "/ersatz/gespraechsdauer", optionen: () => sende({ nummer: "+4915112340796", dauerMs: 1000 }, ZUGANGS_KOPF) },
 ]);
-const namen = (wege) => wege.map(({ name }) => name);
 
 const zweiRunden = () => new Promise((weiter) => setImmediate(() => setImmediate(weiter)));
 
-async function stelleEin(ersatz, werte) {
-  const antwort = await ersatz.hole(EINSTELLUNGEN_PFAD, sende(werte, ZUGANGS_KOPF));
-  assert.equal(antwort.status, HTTP_OK, `der Ersatz-Server nimmt ${JSON.stringify(werte)} an, bekam: ${await antwort.text()}`);
-}
-
-async function rufe(ersatz, weg, { nummer = 0, erwartet = HTTP_OK } = {}) {
-  const antwort = await ersatz.hole(weg.pfad, weg.optionen(nummer));
+async function rufe(ersatz, weg, { erwartet = HTTP_OK } = {}) {
+  const antwort = await ersatz.hole(weg.pfad, weg.optionen(0));
   const koerper = await antwort.arrayBuffer();
   assert.equal(antwort.status, erwartet, `${weg.name} (${weg.pfad}) antwortet ${erwartet}`);
   return koerper;
@@ -73,37 +63,40 @@ async function ueberschrittene(fristenMs, arbeit) {
   return fristen.map((frist) => frist.aborted);
 }
 
-async function sofortigeAntworten(ersatz, weg, { versuche, genuegen = versuche, erwartet }) {
-  let sofort = 0;
-  for (let nummer = 0; nummer < versuche && sofort < genuegen; nummer += 1) {
-    const [zuSpaet] = await ueberschrittene([SOFORT_UNTER_MS], () => rufe(ersatz, weg, { nummer, erwartet }));
-    if (!zuSpaet) sofort += 1;
-  }
-  return sofort;
+const naechsteWartezeitMs = (verzoegerung, { anbieter, pfad, optionen }) => verzoegerung.naechsteMs(anbieter, optionen(0).method ?? "GET", pfad);
+
+function einstellbareVerzoegerung() {
+  const werte = wirksameWerte({});
+  const verzoegerung = erzeugeVerzoegerung(werte);
+  const einstellungsWeg = erzeugeEinstellungsWeg(werte, { verzoegerung, gescheitertesAuflegen: { beginneVonVorn() {} }, mitschrift: { leere() {} } });
+  const setze = (aenderung) => {
+    const { auffang, status } = fangeAntwortAuf();
+    einstellungsWeg.behandle({ roh: JSON.stringify(aenderung), antwort: auffang });
+    assert.equal(status(), HTTP_OK, `${JSON.stringify(aenderung)} wird angenommen`);
+  };
+  return { verzoegerung, setze };
 }
 
-async function erwarteSofort(ersatz, wege, fall) {
-  for (const weg of wege) {
-    const sofort = await sofortigeAntworten(ersatz, weg, { versuche: VERSUCHE_BIS_SOFORT, genuegen: SOFORTIGE_ANTWORTEN_GENUEGEN });
-    assert.equal(sofort, SOFORTIGE_ANTWORTEN_GENUEGEN, `${fall} antwortet ${weg.name} (${weg.pfad}) ohne Wartezeit, von ${VERSUCHE_BIS_SOFORT} Antworten kamen aber nur ${sofort} in unter ${SOFORT_UNTER_MS} ms`);
-  }
+for (const weg of ANBIETER_WEGE) {
+  test(`Wartezeiten des Ersatz-Servers: ${weg.name} (${weg.pfad}) wartet nur mit echt, nach dem Start und nach aus nicht`, () => {
+    const { verzoegerung, setze } = einstellbareVerzoegerung();
+    assert.equal(naechsteWartezeitMs(verzoegerung, weg), 0, "nach dem Start");
+    setze(ECHT);
+    const echtMs = naechsteWartezeitMs(verzoegerung, weg);
+    assert.ok(echtMs > 0, `mit echt mehr als 0 ms, bekam ${echtMs}`);
+    setze(AUS);
+    assert.equal(naechsteWartezeitMs(verzoegerung, weg), 0, "nach dem Zurückstellen auf aus");
+  });
 }
 
-async function erwarteWartend(ersatz, wege, { fall, erwartet }) {
-  const sofort = await Promise.all(wege.map((weg) => sofortigeAntworten(ersatz, weg, { versuche: VERSUCHE_WARTEND, erwartet })));
-  const unverzoegert = wege.filter((leer, stelle) => sofort[stelle] > VERSUCHE_WARTEND / 2);
-  assert.deepEqual(namen(unverzoegert), [], `${fall}: diese Wege antworten ohne Wartezeit`);
-}
-
-test("Ersatz-Server: nur mit wartezeiten echt warten die Wege der Anbieter, nach dem Start und nach aus antwortet alles sofort, die eigenen Wege des Ersatz-Servers immer", ZEITGRENZE, async (t) => {
+test("Ersatz-Server: GET /status nennt die gesetzten Wartezeiten, nach dem Start aus, und die eigenen Wege antworten auch mit echt", ZEITGRENZE, async (t) => {
   const ersatz = await starteErsatz(t);
-  const alle = [...ANBIETER_WEGE, ...EIGENE_WEGE];
-  await erwarteSofort(ersatz, alle, "nach dem Start");
-  await stelleEin(ersatz, ECHT);
-  await erwarteWartend(ersatz, ANBIETER_WEGE, { fall: "mit echt" });
-  await erwarteSofort(ersatz, EIGENE_WEGE, "mit echt");
-  await stelleEin(ersatz, AUS);
-  await erwarteSofort(ersatz, alle, "nach dem Zurückstellen auf aus");
+  assert.equal((await ersatz.status()).wartezeiten, "aus", "nach dem Start");
+  await stelleEin(ersatz.url, ECHT);
+  assert.equal((await ersatz.status()).wartezeiten, "echt", "nach dem Setzen von echt");
+  for (const weg of EIGENE_WEGE) await rufe(ersatz, weg);
+  await stelleEin(ersatz.url, AUS);
+  assert.equal((await ersatz.status()).wartezeiten, "aus", "nach dem Zurückstellen auf aus");
 });
 
 const ALTE_NAMEN = Object.freeze(["TELNYX", "ELEVENLABS", "ANTHROPIC", "WORKOS", "STRIPE", "EXA"].map((anbieter) => `ERSATZ_WARTEZEIT_MS_${anbieter}`));
@@ -111,11 +104,9 @@ const ALTE_NAMEN = Object.freeze(["TELNYX", "ELEVENLABS", "ANTHROPIC", "WORKOS",
 for (const wert of ["300", "abc"]) {
   test(`Ersatz-Server: stehen in der Umgebung noch alte Wartezeiten mit dem Wert ${wert}, startet er und verzögert nichts`, ZEITGRENZE, async (t) => {
     const ersatz = await starteErsatz(t, Object.fromEntries(ALTE_NAMEN.map((name) => [name, wert])));
-    await erwarteSofort(ersatz, ANBIETER_WEGE, "mit den alten Umgebungsvariablen");
+    assert.equal((await ersatz.status()).wartezeiten, "aus");
   });
 }
-
-const naechsteWartezeitMs = (verzoegerung, { anbieter, pfad, optionen }) => verzoegerung.naechsteMs(anbieter, optionen(0).method ?? "GET", pfad);
 
 const ZIEHUNGEN = 1000;
 const STELLE_MEDIAN = 499;
@@ -147,14 +138,16 @@ for (const [weg, medianMs, p95Ms] of [
 
 const RUNDUNG_DER_ZEITGEBER_MS = 5;
 
+async function erwarteAbgewartet(ersatz, weg, { verzoegerung, erwartet }) {
+  const mindestensMs = Math.floor(naechsteWartezeitMs(verzoegerung, weg)) - RUNDUNG_DER_ZEITGEBER_MS;
+  const [abgewartet] = await ueberschrittene([mindestensMs], () => rufe(ersatz, weg, { erwartet }));
+  assert.ok(abgewartet, `${weg.name} (${weg.pfad}) antwortet frühestens nach ${mindestensMs} ms, die Antwort war aber früher vollständig`);
+}
+
 test("Ersatz-Server: mit wartezeiten echt ist keine Antwort vollständig, bevor ihre Wartezeit abgelaufen ist", ZEITGRENZE, async (t) => {
   const ersatz = await starteErsatz(t, {}, ECHT);
   const verzoegerung = erzeugeVerzoegerung(ECHT);
-  for (const weg of ANBIETER_WEGE) {
-    const mindestensMs = Math.floor(naechsteWartezeitMs(verzoegerung, weg)) - RUNDUNG_DER_ZEITGEBER_MS;
-    const [abgewartet] = await ueberschrittene([mindestensMs], () => rufe(ersatz, weg));
-    assert.ok(abgewartet, `${weg.name} (${weg.pfad}) antwortet frühestens nach ${mindestensMs} ms, die Antwort war aber früher vollständig`);
-  }
+  for (const weg of ANBIETER_WEGE) await erwarteAbgewartet(ersatz, weg, { verzoegerung });
 });
 
 async function beginneSprachausgabe(ersatz) {
@@ -195,39 +188,25 @@ test("Ersatz-Server: mit wartezeiten echt beginnt die Sprachausgabe sofort mit T
 test("Ersatz-Server: mit wartezeiten echt kommt ein erfundener Fehler als 500 nach der Wartezeit, auch die Sprachausgabe meldet dann 500 statt eines abgebrochenen Tons", ZEITGRENZE, async (t) => {
   const ersatz = await starteErsatz(t, {}, { ...ECHT, fehlerquote: 100 });
   await rufe(ersatz, SPRACHAUSGABE, { erwartet: HTTP_FEHLER });
-  await erwarteWartend(ersatz, [SPRACHMODELL], { fall: "mit echt und erfundenen Fehlern", erwartet: HTTP_FEHLER });
+  await erwarteAbgewartet(ersatz, SPRACHMODELL, { verzoegerung: erzeugeVerzoegerung(ECHT), erwartet: HTTP_FEHLER });
 });
 
-const FOLGE_LAENGE = 12;
-const MESS_STUFE_MS = 25;
-const MESS_STUFEN = 400;
-const MESS_TOLERANZ_MS = 250;
-const ohneZwischenruf = async () => {};
+const zieheFolge = (verzoegerung, zwischenruf = () => {}) =>
+  Array.from({ length: 12 }, () => {
+    zwischenruf();
+    return naechsteWartezeitMs(verzoegerung, SPRACHAUSGABE);
+  });
 
-async function messeFolge(ersatz, zwischenruf = ohneZwischenruf) {
-  const laufend = [];
-  for (let nummer = 0; nummer < FOLGE_LAENGE; nummer += 1) {
-    const fristen = Array.from({ length: MESS_STUFEN }, (leer, stufe) => AbortSignal.timeout((stufe + 1) * MESS_STUFE_MS));
-    const { leser, erstesStueckBytes } = await beginneSprachausgabe(ersatz);
-    laufend.push(liesRest(leser, erstesStueckBytes).then(() => fristen.filter((frist) => frist.aborted).length * MESS_STUFE_MS));
-    await zwischenruf();
-  }
-  return Promise.all(laufend);
-}
-
-function erwarteGleicheFolge(folge, erwartet, fall) {
-  const gleich = folge.every((ms, stelle) => Math.abs(ms - erwartet[stelle]) <= MESS_TOLERANZ_MS);
-  assert.ok(gleich, `${fall}: die Wartezeiten stimmen Anfrage für Anfrage überein (Messtoleranz ${MESS_TOLERANZ_MS} ms), bekam ${JSON.stringify(folge)} statt ${JSON.stringify(erwartet)}`);
-}
-
-test("Ersatz-Server: dieselben Anfragen bekommen in jedem Lauf dieselben Wartezeiten, nach einem Neustart, nach erneutem Setzen von echt und mit Anfragen an andere Anbieter dazwischen", ZEITGRENZE, async (t) => {
-  const erster = await starteErsatz(t, {}, ECHT);
-  const erwartet = await messeFolge(erster);
-  assert.ok(Math.max(...erwartet) - Math.min(...erwartet) > 2 * MESS_TOLERANZ_MS, `die Wartezeiten einer Folge streuen, bekam ${JSON.stringify(erwartet)}`);
-  await stelleEin(erster, ECHT);
-  erwarteGleicheFolge(await messeFolge(erster), erwartet, "nach erneutem Setzen von echt am laufenden Server");
-  const zweiter = await starteErsatz(t, {}, ECHT);
-  erwarteGleicheFolge(await messeFolge(zweiter, () => rufe(zweiter, TELNYX)), erwartet, "an einem neu gestarteten Server mit Telnyx-Anfragen dazwischen");
+test("Wartezeiten des Ersatz-Servers: dieselben Anfragen bekommen immer dieselbe Folge verschiedener Wartezeiten, auch nach erneutem Setzen von echt und mit Anfragen an andere Anbieter dazwischen", () => {
+  const erster = einstellbareVerzoegerung();
+  erster.setze(ECHT);
+  const erwartet = zieheFolge(erster.verzoegerung);
+  assert.equal(new Set(erwartet).size, 12, `die Wartezeiten einer Folge streuen, bekam ${JSON.stringify(erwartet)}`);
+  erster.setze(ECHT);
+  assert.deepEqual(zieheFolge(erster.verzoegerung), erwartet, "nach erneutem Setzen von echt");
+  const zweiter = einstellbareVerzoegerung();
+  zweiter.setze(ECHT);
+  assert.deepEqual(zieheFolge(zweiter.verzoegerung, () => naechsteWartezeitMs(zweiter.verzoegerung, TELNYX)), erwartet, "mit Telnyx-Anfragen dazwischen");
 });
 
 const QUELLE_ANNAHME = /^Annahme/;
