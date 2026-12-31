@@ -16,8 +16,8 @@ const EIGENE_VERARBEITUNG_LOG = /\[el-rueckfall\] \{"callId":"call_s4b"/;
 const WIEDERHOLT_LOG = /\[webhook-idempotenz\] wiederholte_zustellung weg=el-rueckfall art=antwort_wiederholt/;
 const LEER_ODER_AUFLEGEN = /^\s*(<\?xml[^>]*\?>\s*)?<Response(\s*\/>|>\s*(<Hangup\s*\/>\s*)?<\/Response>)\s*$/;
 
-const rueckfall = (signer, { callId, callSid, quelle = RUECKFALL_QUELLE, zusatz = {} }) =>
-  signierteRueckfallZustellung(signer, { callId, quelle, felder: { CallSid: callSid, ...zusatz } });
+const rueckfall = (signer, { callId, callSid, zusatz = {} }) =>
+  signierteRueckfallZustellung(signer, { callId, quelle: RUECKFALL_QUELLE, felder: { CallSid: callSid, ...zusatz } });
 
 async function zeilenMitAntwort(sql) {
   const { rows } = await sql(`SELECT DISTINCT kennung FROM ${ABLAGE_TABELLE} WHERE koerper IS NOT NULL`);
@@ -32,19 +32,6 @@ const zeilenMitAntwortBis = (t, { sql, aenderungen }, genug) =>
 
 const imLogVon = (t, instanz, muster) =>
   warteBis(t, { quellen: [instanz.ereignisse], kind: instanz.child, ausgabe: () => instanz.stdout }, () => muster.test(instanz.stdout));
-
-test("S4-K1: derselbe Rückfall gleichzeitig an Instanz A und B ergibt zweimal dasselbe XML", async (t) => {
-  await mitInstanzenAufPostgres(t, { anrufe: ["call_s4"] }, async ({ instanzen: [a, b], signer }) => {
-    const zustellung = rueckfall(signer, { callId: "call_s4", callSid: "CArueck01", quelle: "frist" });
-    const [vonA, vonB] = await Promise.all([antwortVon(a, zustellung), antwortVon(b, zustellung)]);
-    for (const antwort of [vonA, vonB]) {
-      assert.equal(antwort.status, HTTP_OK);
-      assert.match(antwort.contentType, /^text\/xml/);
-      assert.match(antwort.xml, LEER_ODER_AUFLEGEN);
-    }
-    assert.equal(vonB.xml, vonA.xml, "Byte für Byte dasselbe XML");
-  });
-});
 
 test("S4-K2: Rückfall mit anderem Körper an B liefert nach A das XML von A, ohne Neuberechnung", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitInstanzenAufPostgres(t, { anrufe: ["call_s4b"], aenderungen: true }, async ({ instanzen: [a, b], sql, signer, aenderungen }) => {

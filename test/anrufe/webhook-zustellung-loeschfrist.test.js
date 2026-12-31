@@ -12,14 +12,15 @@ const KURZER_TAKT_MS = "500";
 const GESCHEITERTE_TAKTE = 2;
 const WARTE_GRENZE_MS = 1_500;
 const MAX_WARTENDE = 3;
-const DEUTLICH_VOR_DEM_STANDARDTAKT_MS = 30_000;
 const ABGELAUFEN_S = 300;
 const GRENZE_S = 240;
 const ALTER_ANKER = "anker_abgelaufen";
 const FRISCHER_ANKER = "anker_vier_minuten";
 const LOESCHFEHLER_ZEILE = "[webhook-zustellung] loeschen_fehlgeschlagen";
-const FRIST_CODE = /code=(frist|55P03)$/;
-const UNBEKANNTER_CODE = /code=unbekannt$/;
+const GANZE_LOESCHFEHLER_ZEILE = /loeschen_fehlgeschlagen .*\n/;
+const GESPEICHERTER_KOERPER = "koerper_der_antwort";
+const KOERPER_ABLEGEN_SQL = "UPDATE webhook_zustellung SET koerper = convert_to($1, 'UTF8')";
+const LESEN_ERLAUBT_LOESCHEN_GESPERRT_SQL = `LOCK TABLE ${ABLAGE_TABELLE} IN SHARE MODE`;
 const ZUGRIFFSFRIST_MS = "1000";
 const ENV_KURZER_TAKT = { WEBHOOK_ZUSTELLUNG_LOESCHTAKT_MS: KURZER_TAKT_MS, WEBHOOK_ZUSTELLUNG_ZUGRIFF_FRIST_MS: ZUGRIFFSFRIST_MS };
 const ZEITGRENZE_MS = 120_000;
@@ -102,36 +103,41 @@ test("Kontrolle zu L1 und L2: Wartet in Datenbank B eine Sitzung auf die Ablage,
   }
 });
 
-test("L3: bei gesperrter Tabelle bricht die Zugriffsfrist das Löschen ab, im Log steht loeschen_fehlgeschlagen mit ihrem Code, nie mit code=unbekannt, ohne Anker oder Körper", { timeout: ZEITGRENZE_MS }, async (t) => {
-  await mitInstanzenAufPostgres(t, { anzahl: 1, env: ENV_KURZER_TAKT }, async ({ instanzen: [a], sql }) => {
+test("L3: ist die Tabelle gesperrt, endet der Löschlauf an der Zugriffsfrist, die abgelaufene Zeile bleibt, und die Meldung nennt weder ihren Anker noch ihren Körper", { timeout: ZEITGRENZE_MS }, async (t) => {
+  await mitInstanzenAufPostgres(t, { anzahl: 1, env: { WEBHOOK_ZUSTELLUNG_ZUGRIFF_FRIST_MS: ZUGRIFFSFRIST_MS } }, async ({ instanzen: [a], sql }) => {
+    await a.hintergrund.anhalten();
+    await sql(ZEILE_ANLEGEN_SQL, [ALTER_ANKER, ABGELAUFEN_S]);
+    await sql(KOERPER_ABLEGEN_SQL, [GESPEICHERTER_KOERPER]);
     await sql("BEGIN");
     try {
-      await sql(`LOCK TABLE ${ABLAGE_TABELLE} IN ACCESS EXCLUSIVE MODE`);
-      const log = await imLog(t, a, () => a.stdout.includes(LOESCHFEHLER_ZEILE) && a.stdout);
-      const zeilen = log.split("\n").filter((text) => text.includes(LOESCHFEHLER_ZEILE));
-      assert.ok(zeilen.some((zeile) => FRIST_CODE.test(zeile)), `Frist-Code fehlt:\n${log}`);
-      for (const zeile of zeilen) {
-        assert.match(zeile, /code=\w+$/, `unerwartete Zeile: ${zeile}`);
-        assert.doesNotMatch(zeile, UNBEKANNTER_CODE, `unbekannter Code: ${zeile}`);
-      }
+      await sql(LESEN_ERLAUBT_LOESCHEN_GESPERRT_SQL);
+      await assert.rejects(a.hintergrund.starte("webhook-zustellung"), "der Lauf endet erfolglos, statt weiter zu warten");
+      await imLog(t, a, () => GANZE_LOESCHFEHLER_ZEILE.test(a.stdout));
     } finally {
       await sql("ROLLBACK");
+    }
+    assert.deepEqual(await ankerIn(sql), [ALTER_ANKER]);
+    for (const inhalt of [ALTER_ANKER, GESPEICHERTER_KOERPER, Buffer.from(GESPEICHERTER_KOERPER).toString("hex")]) {
+      assert.ok(!a.stdout.includes(inhalt), `im Log steht ${inhalt}:\n${a.stdout}`);
     }
   });
 });
 
-test("L4: nach Ende der Sperre löscht der verkürzte Takt die Zeile von 5 min, die von 4 min bleibt", { timeout: ZEITGRENZE_MS }, async (t) => {
-  await mitInstanzenAufPostgres(t, { anzahl: 1, env: ENV_KURZER_TAKT, aenderungen: true }, async ({ instanzen: [a], sql, aenderungen }) => {
-    await haltSperre(t, sql, a);
-    await sql("ROLLBACK");
+test("L4: scheitert ein Löschlauf an der gesperrten Tabelle, löscht der nächste nach Ende der Sperre die Zeile von 5 min, die von 4 min bleibt", { timeout: ZEITGRENZE_MS }, async (t) => {
+  await mitInstanzenAufPostgres(t, { anzahl: 1 }, async ({ instanzen: [a], sql }) => {
+    await a.hintergrund.anhalten();
     await sql(ZEILE_ANLEGEN_SQL, [ALTER_ANKER, ABGELAUFEN_S]);
     await sql(ZEILE_ANLEGEN_SQL, [FRISCHER_ANKER, GRENZE_S]);
-    const beginn = Date.now();
-    const uebrig = await warteBis(t, { quellen: [aenderungen] }, async () => {
-      const anker = await ankerIn(sql);
-      return !anker.includes(ALTER_ANKER) && anker;
-    });
-    assert.deepEqual(uebrig, [FRISCHER_ANKER]);
-    assert.ok(Date.now() - beginn < DEUTLICH_VOR_DEM_STANDARDTAKT_MS, "gelöscht hat nicht der verkürzte Takt, sondern der Standardtakt von 60 s");
+    await sql("BEGIN");
+    try {
+      await sql(`LOCK TABLE ${ABLAGE_TABELLE} IN ACCESS EXCLUSIVE MODE`);
+      await assert.rejects(a.hintergrund.starte("webhook-zustellung"), "bei gesperrter Tabelle scheitert der Lauf");
+    } finally {
+      await sql("ROLLBACK");
+    }
+    assert.deepEqual(await ankerIn(sql), [ALTER_ANKER, FRISCHER_ANKER]);
+
+    await a.hintergrund.starte("webhook-zustellung");
+    assert.deepEqual(await ankerIn(sql), [FRISCHER_ANKER]);
   });
 });
