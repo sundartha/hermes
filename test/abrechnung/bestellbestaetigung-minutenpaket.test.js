@@ -2,12 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { VORLAGEN } from "../../src/billing/kundenmail-vorlagen.ts";
-import { jetztMs } from "../../src/utils/zeitquelle.ts";
 import { bilder, liesHtml, sichtbareZeilen, woerter } from "../helpers/mail-html.js";
-import { KAUF, mitHermes } from "../helpers/vertragsbestaetigung-ablauf.js";
 import { pruefeFusszeile } from "../helpers/vertragsbestaetigung-teile.js";
 
-const ZEITGRENZE_MS = 120_000;
 const GMAIL_SCHNEIDET_AB_BYTES = 100_000;
 const BESTELLT = "2026-12-28T23:30:00.000Z";
 const GUELTIG_BIS = "2027-01-24T10:00:00.000Z";
@@ -107,29 +104,3 @@ for (const { sprache, titel, schild, knopf } of [
     assert.ok(bytes < GMAIL_SCHNEIDET_AB_BYTES, `${bytes} Bytes`);
   });
 }
-
-test("Ein Kunde bucht zweimal Minuten dazu und Stripe meldet beide Zahlungen doppelt: er bekommt je Kauf genau eine Bestellbestätigung", { timeout: ZEITGRENZE_MS }, async (t) => {
-  await mitHermes(t, { abos: [] }, async (hermes) => {
-    const kaufMelden = (zahlung, minuten, preisCents) =>
-      hermes.store.kundenmailVormerken({
-        anlass: "minutenpaket",
-        tenantId: KAUF.tenant,
-        aboKennung: zahlung,
-        sprache: "de",
-        planSlug: null,
-        vertragsschlussAt: new Date(BESTELLT),
-        daten: { minuten, preisCents, gueltigBis: GUELTIG_BIS },
-        freigeben: true,
-        jetzt: new Date(jetztMs()),
-      });
-    await kaufMelden("pi_erster", 10, 599);
-    await kaufMelden("pi_zweiter", 30, 1299);
-    await kaufMelden("pi_erster", 10, 599);
-    await kaufMelden("pi_zweiter", 30, 1299);
-    await hermes.kundenmailLauf();
-    assert.deepEqual(
-      hermes.mailsAnKunden().map(({ subject }) => subject).sort(),
-      ["Deine Bestellbestätigung: 10 Minuten für Hermes", "Deine Bestellbestätigung: 30 Minuten für Hermes"],
-    );
-  });
-});

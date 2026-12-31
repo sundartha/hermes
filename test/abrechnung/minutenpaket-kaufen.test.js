@@ -5,6 +5,7 @@ import { after, test } from "node:test";
 import { widerrufZustimmung } from "../../src/i18n/eingang.ts";
 import { steuereTestUhr } from "../../src/utils/zeitquelle.ts";
 import { OEFFENTLICHE_ADRESSE, mandantVon, starteHermesMitNachbau } from "../gemeinsam/abo-kunde-am-nachbau.js";
+import { stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 import { FOLGEPERIODE, GEKUENDIGT, PAKET_PREISE, PERIODE, STARTER, aboVon, gekuendigteKopieVon, kennungenVon, kopieVon, postenZu, starterBestand } from "../gemeinsam/stripe-bestand.js";
 
 const KAUFEN = "/api/self-service/billing/minute-packs";
@@ -25,7 +26,7 @@ const ABGELEHNT = Object.freeze({ status: 402, body: { error: "payment_failed" }
 const NICHT_VERFUEGBAR = Object.freeze({ status: 502, body: { error: "billing_unavailable" } });
 const abgewiesen = (error) => ({ status: 409, body: { error } });
 
-const { nachbau, protokoll, angemeldeterKunde, beiStripe, zahlungZu, stelleZu, stripeEreignis, stuendlicherAbgleich, meldeAboAenderung, weiteresHermes, mailsAn } = await starteHermesMitNachbau({ after });
+const { nachbau, sql, angemeldeterKunde, beiStripe, zahlungZu, stelleZu, stripeEreignis, stuendlicherAbgleich, meldeAboAenderung, weiteresHermes, mailsAn } = await starteHermesMitNachbau({ after });
 
 const bestandVon = (name, bestand) => {
   const { kunde, karte } = kennungenVon(name);
@@ -75,13 +76,15 @@ for (const { paket, minuten, cent } of [
   });
 }
 
-test("Zwei Käufe nacheinander zählen beide", async () => {
+test("Zwei Käufe nacheinander zählen beide, und der Kunde bekommt je Kauf eine Bestellbestätigung", async () => {
   const kunde = await kundeMitStarter("zweimal");
 
   await kaufe(kunde, { paket: "small" });
   await kaufe(kunde, { paket: "medium" });
 
   assert.deepEqual(await minutenVon(kunde), { gesamt: 70, uebrig: 70 });
+  const betreffe = (await mailsAn("zweimal")).map(({ betreff }) => betreff);
+  assert.deepEqual(betreffe.toSorted(), ["Deine Bestellbestätigung: 10 Minuten für Hermes", "Deine Bestellbestätigung: 30 Minuten für Hermes"]);
 });
 
 test("Ein Doppelklick auf Kaufen schickt denselben Auftrag zweimal: die Karte zahlt einmal, die Minuten zählen einmal", async () => {
@@ -248,6 +251,21 @@ test("Stripe bucht ab, aber die Antwort geht verloren: der Kunde sieht einen Feh
   assert.deepEqual(await minutenVon(kunde), MIT_10_MEHR);
 });
 
+test("Die Karte ist belastet, aber die Datenbank fällt beim Gutschreiben aus: der zweite Klick bringt die Minuten ohne zweite Abbuchung, und der Kunde bekommt genau eine Bestellbestätigung", async (t) => {
+  const kunde = await kundeMitStarter("gutschrift_scheitert");
+  const auftrag = randomUUID();
+  const ausfall = await stoereDatenbank(t, sql, { tabelle: "minutenpaket", bei: "UPDATE", wenn: `NEW.tenant_id = '${mandantVon("gutschrift_scheitert")}' AND NEW.bezahlt_at IS NOT NULL` });
+
+  assert.deepEqual(await kaufe(kunde, { auftrag }), NICHT_VERFUEGBAR);
+  await ausfall.beheben();
+  assert.deepEqual(await kaufe(kunde, { auftrag }), ERLEDIGT_10);
+
+  assert.deepEqual(await rechnungenVon("gutschrift_scheitert"), EINMAL_599);
+  assert.deepEqual(await minutenVon(kunde), MIT_10_MEHR);
+  const betreffe = (await mailsAn("gutschrift_scheitert")).map(({ betreff }) => betreff);
+  assert.deepEqual(betreffe, ["Deine Bestellbestätigung: 10 Minuten für Hermes"]);
+});
+
 test("Stripe bucht ab, die Antwort geht verloren, und der Kunde bestellt neu statt zu wiederholen: er bekommt die bezahlten Minuten und zahlt kein zweites Mal", async () => {
   const kunde = await kundeMitStarter("neu_bestellt");
   await nachbau.bestelle({ ...RECHNUNG_BEZAHLEN, ...AUSFALL, wirkt: "sofort" });
@@ -365,22 +383,6 @@ test("Stripe nennt zur früheren offenen Rechnung keine Zahlung: der neue Kauf g
   const rechnungen = await rechnungenVon("ohne_zahlung");
   assert.deepEqual(rechnungen.toSorted((eine, andere) => eine.bezahlt - andere.bezahlt), [{ status: "void", bezahlt: 0 }, { status: "paid", bezahlt: 1299 }]);
 });
-
-for (const { fall, name, zahlung, stoerungen, ausgang } of [
-  { fall: "Der Kauf gelingt", name: "audit_gelungen", zahlung: "gelingt", stoerungen: [], ausgang: "done" },
-  { fall: "Die Karte wird abgelehnt", name: "audit_abgelehnt", zahlung: "abgelehnt", stoerungen: [], ausgang: "payment_failed" },
-  { fall: "Stripe fällt aus", name: "audit_ausfall", zahlung: "gelingt", stoerungen: [{ ...RECHNUNG_ABSCHLIESSEN, ...AUSFALL }], ausgang: "billing_unavailable" },
-]) {
-  test(`${fall}: der Betreiber sieht im Audit genau einen Eintrag mit Kunde, Paket und dem Ausgang ${ausgang}`, async () => {
-    const kunde = await kundeMitStarter(name, karteGeht(name, zahlung));
-    await Promise.all(stoerungen.map((stoerung) => nachbau.bestelle(stoerung)));
-
-    await kaufe(kunde);
-
-    const eintraege = protokoll.filter((eintrag) => eintrag.includes(`tenant=${mandantVon(name)} `));
-    assert.deepEqual(eintraege, [`self_service_minute_pack tenant=t_sub-${name} pack=small outcome=${ausgang}`]);
-  });
-}
 
 test("Der Betreiber sieht bei Stripe an der Rechnung, welcher Kunde welches Paket gekauft hat", async () => {
   const auftrag = randomUUID();

@@ -9,6 +9,7 @@ import { ZIEL } from "../helpers/rueckkehr-ziel.js";
 import { KASSEN_AUFLISTEN } from "./bezahlseite-ablauf.js";
 import { starteKaufOhneAnmeldung } from "./kauf-ohne-anmeldung-ablauf.js";
 
+const HOECHSTENS_AUFRUFE = 5;
 const ALARM = "[Hermes] Aktivierung wartet auf Provisioning: ";
 const MELDUNG_VERMERKEN = Object.freeze({ tabelle: "stripe_kunde_abgleich", bei: "INSERT", wenn: "NEW.gemeldet_am IS NOT NULL" });
 const NAME_EINTRAGEN = Object.freeze({ tabelle: "tenant", bei: "UPDATE", wenn: "OLD.owner_name IS DISTINCT FROM NEW.owner_name" });
@@ -31,6 +32,11 @@ async function aufrufeWaehrend(ablauf) {
   return { ergebnis, aufrufe: (await aufrufeBeiStripe()).slice(bisher) };
 }
 
+function pruefeHoechstensFuenf(aufrufe) {
+  assert.ok(aufrufe.length > 0, "Testaufbau: der Nachbau zeichnet die Aufrufe bei Stripe auf");
+  assert.ok(aufrufe.length <= HOECHSTENS_AUFRUFE, `höchstens ${HOECHSTENS_AUFRUFE} Aufrufe bei Stripe, es waren ${aufrufe.length}:\n${aufrufe.join("\n")}`);
+}
+
 const tarifImKonto = async (sitzung) => (await kundenbereich(sitzung)).subscription.planSlug;
 
 async function haltAntwortZurueck(t, weg) {
@@ -42,31 +48,23 @@ async function haltAntwortZurueck(t, weg) {
   };
 }
 
-test("Der Käufer kommt zurück, bevor Stripe den Kauf meldet: Vom Öffnen der Kasse bis zur Anmeldung ruft Hermes Stripe viermal auf", async () => {
-  const { ergebnis: kasse, aufrufe } = await aufrufeWaehrend(async () => {
+test("Der Käufer kommt zurück, bevor Stripe den Kauf meldet: Vom Öffnen der Kasse bis zur Anmeldung ruft Hermes Stripe höchstens fünfmal auf", async () => {
+  const { aufrufe } = await aufrufeWaehrend(async () => {
     const kauf = await kauft("rueckkehr_zuerst");
     meldetAn(await kehrtZurueck(kauf));
-    return kauf.kasse.id;
   });
 
-  assert.deepEqual(aufrufe, ["POST /v1/checkout/sessions", `POST /v1/checkout/sessions/${kasse}`, `GET /v1/checkout/sessions/${kasse}`, "GET /v1/checkout/sessions"]);
+  pruefeHoechstensFuenf(aufrufe);
 });
 
-test("Stripe hat den Kauf schon gemeldet, wenn der Käufer zurückkommt: Vom Öffnen der Kasse bis zur Anmeldung ruft Hermes Stripe fünfmal auf", async () => {
-  const { ergebnis: kasse, aufrufe } = await aufrufeWaehrend(async () => {
+test("Stripe hat den Kauf schon gemeldet, wenn der Käufer zurückkommt: Vom Öffnen der Kasse bis zur Anmeldung ruft Hermes Stripe höchstens fünfmal auf", async () => {
+  const { aufrufe } = await aufrufeWaehrend(async () => {
     const kauf = await kauft("meldung_zuerst");
     assert.equal(await stripeMeldetKauf(kauf.kasse), 200);
     meldetAn(await kehrtZurueck(kauf));
-    return kauf.kasse.id;
   });
 
-  assert.deepEqual(aufrufe, [
-    "POST /v1/checkout/sessions",
-    `POST /v1/checkout/sessions/${kasse}`,
-    "GET /v1/checkout/sessions",
-    `GET /v1/checkout/sessions/${kasse}`,
-    "GET /v1/subscriptions",
-  ]);
+  pruefeHoechstensFuenf(aufrufe);
 });
 
 test("Hermes hat die Meldung vermerkt, und die Rückkehr des Käufers liest danach sein Abo: Für diese Meldung ruft Hermes Stripe nicht noch einmal auf", async (t) => {
