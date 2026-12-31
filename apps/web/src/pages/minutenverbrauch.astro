@@ -9,6 +9,7 @@ import Text from "../components/geschichte/Text.astro";
 import Sanduhr from "../components/startseite/desktop/Sanduhr.astro";
 import WunschBild from "../components/startseite/WunschBild.astro";
 import "../styles/gestaltung/unterseiten.css";
+import "../styles/startseite/desktop/fuss.css";
 import "../styles/gestaltung/minutenverbrauch.css";
 import { t } from "../lib/i18n.js";
 
@@ -22,6 +23,7 @@ const SAND_OBEN = 0.86;
   titleKey="minutenverbrauch.titel"
   description={t("minutenverbrauch.beschreibung", "en")}
   descriptionKey="minutenverbrauch.beschreibung"
+  fussAlsTafel
 >
   <div class="titelband mv-band">
     <Text tag="h1" schluessel="minutenverbrauch.ueberschrift" />

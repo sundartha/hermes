@@ -236,6 +236,30 @@ function testHalfWindow(onStory) {
   }
 }
 
+const NOTE_RESTS = `((note) => {
+  const { top } = note.getBoundingClientRect();
+  const rests = (${isShown})(note) && top === window.lastTopOfNote;
+  window.lastTopOfNote = top;
+  return rests;
+})(document.querySelector("[data-geschichte] .zt"))`;
+
+const PICTURE_ON_WALL_IS_SHOWN = `(${isShown})(document.querySelector("[data-geschichte] .f-wandbild"))`;
+
+function testNoteOnWall(onStory) {
+  for (const size of [{ width: 375, height: 667 }, { width: 402, height: 714 }, { width: 440, height: 794 }]) {
+    onStory(`${size.width}×${size.height}: Das Wandbild im Schlafzimmer hängt da, bis der Zettel „Gastmahl“ an seine Stelle fällt, dann ragt nichts davon hervor`, size, async (tab) => {
+      await holdStoryWhen(tab, bubbleWith(FIRST_SENTENCE.bedroom));
+      await goToScene(tab, BEDROOM);
+      await untilStoryHolds(tab, "Der Assistent sagt den ersten Satz");
+      const before = await tab.evaluate(PICTURE_ON_WALL_IS_SHOWN);
+      await holdStoryWhen(tab, NOTE_RESTS);
+      await untilStoryHolds(tab, "Der Zettel hängt an der Wand");
+      const after = await tab.evaluate(PICTURE_ON_WALL_IS_SHOWN);
+      assert.deepEqual({ before, after }, { before: true, after: false }, "Das Wandbild ist zu sehen");
+    });
+  }
+}
+
 function testCleopatrasCall(onStory) {
   for (const size of [{ width: 390, height: 844 }, { width: 390, height: 664 }, { width: 900, height: 1043 }]) {
     onStory(`${size.width}×${size.height}: Während Hermes mit Kleopatra spricht, bleiben Caesar und sein Telefon ganz im Bild`, size, async (tab) => {
@@ -369,6 +393,7 @@ describe("Startseite: In der Geschichte ist nichts angeschnitten", { skip: SKIP 
     }
   }
 
+  testNoteOnWall(onStory);
   testCleopatrasCall(onStory);
   testHalfWindow(onStory);
   testRoomsFillPicture(onStory);

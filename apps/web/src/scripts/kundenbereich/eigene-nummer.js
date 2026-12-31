@@ -113,7 +113,7 @@ function showQrCode(text) {
 function forget() {
   for (const node of [shownInCard, sentence, bigNumber, call, hint]) node.textContent = "";
   call.removeAttribute("href");
-  delete field.dataset.ansicht;
+  delete field.dataset.handyAnsicht;
   showQrCode("");
   if (sheet.open) drawer.shut();
 }
@@ -129,7 +129,7 @@ function draw(view) {
   shownInCard.textContent = view.mask || t("konto.handyKeins");
   opener.textContent = t(view.mask ? "konto.aendern" : "konto.handyVerbinden");
   const shown = VIEWS[view.ansicht];
-  field.dataset.ansicht = view.ansicht;
+  field.dataset.handyAnsicht = view.ansicht;
   fuelleText(sentence, shown.sentence, { nummer: view.mask });
   bigNumber.textContent = shown.number(view);
   bigNumber.hidden = !bigNumber.textContent;

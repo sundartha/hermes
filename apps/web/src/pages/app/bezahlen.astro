@@ -5,6 +5,7 @@ import Rahmen from "../../layouts/Rahmen.astro";
 import Mengenbalken from "../../components/bezahlen/Mengenbalken.astro";
 import Fluegel from "../../components/bezahlen/Fluegel.astro";
 import Midas from "../../components/bezahlen/Midas.astro";
+import ApplePay from "../../components/bezahlen/ApplePay.astro";
 import AboAnsichten from "../../components/bezahlen/AboAnsichten.astro";
 import Marke from "../../components/site/Marke.astro";
 import { t } from "../../lib/i18n.js";
@@ -128,10 +129,7 @@ const CONTACT = "kontakt@sundartha.com";
         <p><a class="knopf" data-anmelden href="/auth/login" data-i18n="buchen.anmeldenWeiter">{t("buchen.anmeldenWeiter", "en")}</a></p>
       </div>
       <button id="kaufen" type="submit" data-i18n="buchen.kaufen">{t("buchen.kaufen", "en")}</button>
-      <div id="applePay" class="apple-pay">
-        <p class="oder" data-i18n="buchen.oder">{t("buchen.oder", "en")}</p>
-        <div id="applePayKnopf"></div>
-      </div>
+      <ApplePay />
     </form>
     <form id="gutscheinFormular" hidden></form>
 
