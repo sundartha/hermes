@@ -81,7 +81,7 @@ export const WIDGET_SCHLUESSEL = Object.freeze([
   "What would you like to tell us?",
   "You may answer me by email",
   "Send",
-  "Not sent. Please try again later, and leave out passwords and card numbers.",
+  "Not sent. Please try again later, and leave out passwords and card numbers. If it still fails, refresh or reconnect Hermes in your assistant's settings.",
   "Thank you.",
   "Your feedback has reached the Hermes team.",
 ]);

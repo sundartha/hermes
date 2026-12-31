@@ -41,7 +41,7 @@ const ABLAUF = `async (doc) => {
   const karte = doc.querySelector(".w").getBoundingClientRect();
   const feld = doc.querySelector("textarea");
   const inKarte = (el) => { const r = el.getBoundingClientRect(); return r.left >= karte.left && r.right <= karte.right && r.top >= karte.top && r.bottom <= karte.bottom; };
-  const teile = [...doc.querySelectorAll("button, textarea, h2, label")].filter(zuSehen);
+  const teile = [...doc.querySelectorAll("button, textarea, h2, label, [role=alert]")].filter(zuSehen);
   return {
     gesendet,
     knoepfe: [...doc.querySelectorAll("button")].filter(zuSehen).map((el) => el.textContent),
@@ -49,6 +49,7 @@ const ABLAUF = `async (doc) => {
     meldung: [...doc.querySelectorAll("[role=alert], [role=status]")].filter(zuSehen).map((el) => el.textContent).join(""),
     text: feld && zuSehen(feld) ? feld.value : null,
     fokus: doc.activeElement.tagName,
+    feldHoehe: feld ? feld.getBoundingClientRect().height : 0,
     ausserhalb: teile.filter((el) => !inKarte(el)).map((el) => el.tagName + " " + el.textContent),
     hoehe: karte.height,
   };
@@ -93,14 +94,31 @@ describe("Feedback aus der Karte im Chat", { skip: SKIP, timeout: 300_000 }, () 
     assert.deepEqual(gesendet, [{ feedback: "Ruft mich nicht an, schreibt.", language: "en", reply_by_email: true }]);
   });
 
-  test("Das Senden scheitert: Der Text bleibt stehen, der Nutzer liest es und kann es noch einmal versuchen", async () => {
+  test("Das Senden scheitert: Der Text bleibt stehen, der Nutzer liest, was er tun kann, und kann es noch einmal versuchen", async () => {
     const { ueberschrift, meldung, text, gesendet } = await spiele({
       antwort: GESCHEITERT,
       schritte: [["klicke", "Send feedback"], ["schreibe", "Noch da?"], ["klicke", "Send"], ["klicke", "Send"]],
     });
     assert.deepEqual({ ueberschrift, text, versuche: gesendet.length }, { ueberschrift: "What would you like to tell us?", text: "Noch da?", versuche: 2 });
-    assert.equal(meldung, "Not sent. Please try again later, and leave out passwords and card numbers.");
+    assert.equal(meldung, "Not sent. Please try again later, and leave out passwords and card numbers. If it still fails, refresh or reconnect Hermes in your assistant's settings.");
   });
+
+  for (const breite of [304, 440]) {
+    test(`Das Senden scheitert in der kleinsten Karte, ${breite} px, auf Deutsch: Meldung und Knopf bleiben ganz in der Karte, vom eigenen Text sind zwei Zeilen zu sehen`, async () => {
+      const { ausserhalb, meldung, feldHoehe } = await spiele({
+        karte: "agent-status",
+        breite,
+        meta: DEUTSCH,
+        antwort: GESCHEITERT,
+        schritte: [["klicke", "Feedback senden"], ["schreibe", "Noch da?"], ["klicke", "Senden"]],
+      });
+      assert.deepEqual({ ausserhalb, meldung }, {
+        ausserhalb: [],
+        meldung: "Nicht gesendet. Bitte versuch es später noch einmal und lass Passwörter und Kartennummern weg. Klappt es weiterhin nicht, aktualisiere Hermes in den Einstellungen deines Assistenten oder verbinde es neu.",
+      });
+      assert.ok(feldHoehe >= 46, `Textfeld ${String(feldHoehe)} px hoch, zwei Zeilen brauchen 46 px`);
+    });
+  }
 
   test("Solange die Antwort aussteht, schickt ein zweiter Klick nichts doppelt", async () => {
     const { gesendet } = await spiele({ antwort: null, schritte: [["klicke", "Send feedback"], ["schreibe", "Einmal"], ["klicke", "Send"], ["klicke", "Send"]] });
