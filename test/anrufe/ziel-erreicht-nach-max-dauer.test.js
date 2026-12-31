@@ -1,16 +1,19 @@
-import { test, before, after } from "node:test";
+import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { seedCall, seedState } from "../helpers.js";
+import { serverUhrUmgebung, stelleServerUhrVor } from "../helpers/server-uhr.mjs";
 import { uhrVorstellen } from "../helpers/test-uhr.js";
 import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
+import { isoVor } from "../_iel-inbound-harness.js";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { ERSTER_ABRUF_NACH_MS } from "./welt-nach-auflegen.js";
 
 const ZEITGRENZE_MS = 120_000;
 const POLL_TAKT_MS = 600000;
-const MAX_DAUER_S = 2;
+const MAX_DAUER_S = 120;
+const MS_JE_SEKUNDE = 1000;
 const ANRUF_ID = "call_3491_max";
 const ANRUF_AKTIV = "active";
 const GESPRAECH_PFAD = "/conversations/conv_max";
@@ -27,7 +30,7 @@ const conversationOf = (status) => ({
     { role: "user", message: "Preis genannt: 64,50 Euro" },
   ],
   analysis: { call_successful: "failure", transcript_summary: PROVIDER_SUMMARY },
-  metadata: { call_duration_secs: 2, phone_call: { direction: "outbound", call_id: "otb_max" } },
+  metadata: { call_duration_secs: MAX_DAUER_S, phone_call: { direction: "outbound", call_id: "otb_max" } },
 });
 
 const modelReply = (text) => ({
@@ -49,7 +52,6 @@ function listen(handler) {
 let model;
 let elevenLabs;
 let srv;
-let stand;
 
 async function anrufNochAktiv() {
   if (!srv) return true;
@@ -57,7 +59,7 @@ async function anrufNochAktiv() {
   return rows.some((zeile) => zeile.status === ANRUF_AKTIV);
 }
 
-before(async (t) => {
+before(async () => {
   model = await listen((req, res) => {
     req.on("data", () => {});
     req.on("end", () => {
@@ -78,7 +80,7 @@ before(async (t) => {
       ELEVENLABS_API_BASE: `http://127.0.0.1:${elevenLabs.address().port}`,
       ELEVENLABS_API_KEY: "test-key",
       ELEVENLABS_RESULT_POLL_MS: String(POLL_TAKT_MS),
-      FRISTEN_TAKT_MS: "40",
+      ...serverUhrUmgebung(MAX_DAUER_S * MS_JE_SEKUNDE),
     },
     seed: seedState({
       tenants: [{ id: TENANT, status: "active", ownerName: "Jonas Beispiel", ...kontingentSaat() }],
@@ -89,19 +91,14 @@ before(async (t) => {
           costProfile: KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI,
           goal: "Preis fuer 5 l Olivenoel erfragen",
           elevenlabsConversationId: "conv_max",
-          answeredAt: new Date().toISOString(),
-          fristAbfrageAt: new Date().toISOString(),
+          answeredAt: isoVor(0),
+          fristAbfrageAt: isoVor(0),
           maxDurationS: MAX_DAUER_S,
         }),
       ],
     }),
   });
-  await srv.warteBis(t, async () => (await srv.leseSpeicher()).calls.every((call) => call.billedAt));
-  await uhrVorstellen(srv, ERSTER_ABRUF_NACH_MS);
-  stand = await srv.warteBis(t, async () => {
-    const s = await srv.leseSpeicher();
-    return s.calls.every((c) => c.billedAt && c.result) && s;
-  });
+  await srv.hintergrund.anhalten();
 }, { timeout: ZEITGRENZE_MS });
 
 after(async () => {
@@ -110,8 +107,13 @@ after(async () => {
   await new Promise((r) => elevenLabs.close(r));
 });
 
-test("Max-Dauer beendet den Anruf: das Gespraech wird trotzdem ausgewertet", () => {
-  const call = stand.calls.find((c) => c.id === ANRUF_ID);
-  assert.equal(call.status, "completed");
-  assert.equal(call.summary, MODEL_SUMMARY);
+test("Max-Dauer beendet den Anruf: das Gespraech wird trotzdem ausgewertet", { timeout: ZEITGRENZE_MS }, async () => {
+  await stelleServerUhrVor(srv);
+  await srv.hintergrund.starte("fristen");
+  await uhrVorstellen(srv, ERSTER_ABRUF_NACH_MS);
+  await srv.hintergrund.starte("fristen");
+
+  const { calls } = await srv.leseSpeicher();
+  const { status, failureReason, summary } = calls.find((call) => call.id === ANRUF_ID);
+  assert.deepEqual({ status, failureReason, summary }, { status: "completed", failureReason: "max-duration-cap", summary: MODEL_SUMMARY });
 });

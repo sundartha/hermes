@@ -73,6 +73,7 @@
       "fachlogik": [
         "^src/konfiguration/minuten-je-tarif\\.[jt]s$",
         "^src/konfiguration/rohwerte-llm\\.[jt]s$",
+        "^src/konfiguration/rohwerte-store\\.[jt]s$",
         "^src/konfiguration/umgebung\\.[jt]s$"
       ]
     },
