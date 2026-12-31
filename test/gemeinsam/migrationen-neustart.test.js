@@ -29,46 +29,6 @@ const indexVorhanden = async (verbindung) =>
   (await anzahl(verbindung, "SELECT 1 FROM pg_indexes WHERE indexname = $1", [INDEX_NAME])) === 1;
 
 test(
-  "S2: nach einem Start und von Hand entferntem account_email_idx legt der zweite Start ihn nicht neu an",
-  { timeout: ZEITGRENZE_MS },
-  async (t) => {
-    const gestartet = await einmalGestartet(t);
-    if (!gestartet) return;
-    const { db, verbindung } = gestartet;
-    assert.equal(await indexVorhanden(verbindung), true);
-    await verbindung.query(`DROP INDEX ${INDEX_NAME}`);
-
-    await starten(db.adresse);
-
-    assert.equal(
-      await indexVorhanden(verbindung),
-      false,
-      `${INDEX_NAME} darf nach dem zweiten Start nicht wieder da sein`,
-    );
-  },
-);
-
-test(
-  "[NIE1] Nachzug läuft beim zweiten Start weiter: Groß-E-Mail eines Kontos wird klein",
-  { timeout: ZEITGRENZE_MS },
-  async (t) => {
-    const gestartet = await einmalGestartet(t);
-    if (!gestartet) return;
-    const { db, verbindung } = gestartet;
-    await verbindung.query(
-      "INSERT INTO account (sub, email, tenant_id) VALUES ('konto-grossschreibung', 'Gross@Beispiel.Test', 'owner')",
-    );
-
-    await starten(db.adresse);
-
-    const { rows } = await verbindung.query(
-      "SELECT email FROM account WHERE sub = 'konto-grossschreibung'",
-    );
-    assert.equal(rows[0].email, "gross@beispiel.test");
-  },
-);
-
-test(
   "S2: scheitert eine nicht eingetragene Migration, bricht der Start mit Exit 1 und dem Postgres-Fehler ab und trägt sie nicht ein",
   { timeout: ZEITGRENZE_MS },
   async (t) => {

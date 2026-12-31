@@ -35,10 +35,6 @@ const NACHSCHAU = 4;
 const EINGEHEND = 0;
 const AUSGEHEND = 1;
 const KUNDEN = Object.freeze([0, 1, 2]);
-const RICHTUNGEN = [
-  ["ausgehender", AUSGEHEND],
-  ["eingehender", EINGEHEND],
-];
 const BESTAND = Object.freeze([{ ab: 0, kunden: 1000 }]);
 const GRUENE_STUFE = Object.freeze({
   fehlerquoteProzent: 0,
@@ -150,24 +146,6 @@ function anrufeIn(lauf, start) {
   return anfragen.filter(loestAnrufAus).length;
 }
 
-for (const [richtung, kunde] of RICHTUNGEN) {
-  test(`Stresslauf: laeuft ein ${richtung} Anruf aus der Ueberlast nach der Erholungsstufe immer noch, gilt Hermes nicht als erholt, und der Lauf endet rot mit der Zahl 1`, async (t) => {
-    const lauf = await laufe(t, { ueberlast: { [kunde]: { haengt: true } }, danach: { [kunde]: LAEUFT_NOCH } });
-    pruefeAnrufeOhneEndstatus(lauf, 1);
-  });
-
-  test(`Stresslauf: endet ein ${richtung} Anruf aus der Ueberlast erst nach der Wartezeit des Kunden, aber vor dem Ende der Erholungsstufe, gilt Hermes als erholt`, async (t) => {
-    const lauf = await laufe(t, { ueberlast: { [kunde]: { haengt: true } }, danach: { [kunde]: "completed" } });
-    pruefeAnrufeOhneEndstatus(lauf, 0);
-    assert.equal(lauf.ueberlast.verloreneAnrufe, 1, "in der Ueberlaststufe selbst gilt er als verloren");
-  });
-
-  test(`Stresslauf: war ein ${richtung} Anruf in der Ueberlast angenommen und kennt Hermes ihn danach nicht, zaehlt er als Anruf ohne Endstatus`, async (t) => {
-    const lauf = await laufe(t, { ueberlast: { [kunde]: { haengt: true, nieInListe: true } }, danach: { [kunde]: NICHT_DA } });
-    pruefeAnrufeOhneEndstatus(lauf, 1);
-  });
-}
-
 test("Stresslauf: haengen drei Anrufe aus der Ueberlast, ein- wie ausgehend, nennen Ergebnis und Zusammenfassung die Zahl 3", async (t) => {
   const haengt = { haengt: true };
   const lauf = await laufe(t, { ueberlast: { 0: haengt, 1: haengt, 2: haengt } });
@@ -177,42 +155,48 @@ test("Stresslauf: haengen drei Anrufe aus der Ueberlast, ein- wie ausgehend, nen
   pruefeAnrufeOhneEndstatus(lauf, 3);
 });
 
-const GESCHEITERT = ["failed", "no_answer", "busy", "cancelled"];
+test("Stresslauf: enden Anrufe aus der Ueberlast erst nach der Wartezeit des Kunden, aber vor dem Ende der Erholungsstufe, gilt Hermes als erholt", async (t) => {
+  const lauf = await laufe(t, { ueberlast: { [EINGEHEND]: { haengt: true }, [AUSGEHEND]: { haengt: true } }, danach: { [EINGEHEND]: "completed", [AUSGEHEND]: "completed" } });
+  pruefeAnrufeOhneEndstatus(lauf, 0);
+  assert.equal(lauf.ueberlast.verloreneAnrufe, 2, "in der Ueberlaststufe selbst gelten beide als verloren");
+});
 
-for (const endstatus of GESCHEITERT) {
-  test(`Stresslauf: ein Anruf aus der Ueberlast, der mit ${endstatus} endet, hat einen Endstatus, egal ob gleich oder erst waehrend der Erholung`, async (t) => {
-    const lauf = await laufe(t, { ueberlast: { [EINGEHEND]: { endstatus }, [AUSGEHEND]: { haengt: true } }, danach: { [AUSGEHEND]: endstatus } });
-    assert.equal(lauf.ueberlast.verloreneAnrufe, 2, "in der Ueberlaststufe gelten beide als verloren");
+test("Stresslauf: waren Anrufe in der Ueberlast angenommen und kennt Hermes sie danach nicht, zaehlen sie als Anrufe ohne Endstatus", async (t) => {
+  const verschwindet = { haengt: true, nieInListe: true };
+  const lauf = await laufe(t, { ueberlast: { [EINGEHEND]: verschwindet, [AUSGEHEND]: verschwindet }, danach: { [EINGEHEND]: NICHT_DA, [AUSGEHEND]: NICHT_DA } });
+  pruefeAnrufeOhneEndstatus(lauf, 2);
+});
+
+for (const [fall, ueberlast, danach, verloren] of [
+  ["busy sofort, failed und no_answer erst waehrend der Erholung", { 0: { endstatus: "busy" }, 1: { haengt: true }, 2: { haengt: true } }, { 1: "failed", 2: "no_answer" }, 3],
+  ["cancelled sofort und cancelled erst waehrend der Erholung", { 0: { endstatus: "cancelled" }, 1: { haengt: true } }, { 1: "cancelled" }, 2],
+]) {
+  test(`Stresslauf: ein gescheiterter Anruf hat einen Endstatus: ${fall}`, async (t) => {
+    const lauf = await laufe(t, { ueberlast, danach });
+    assert.equal(lauf.ueberlast.verloreneAnrufe, verloren, "in der Ueberlaststufe gelten sie als verloren");
     pruefeAnrufeOhneEndstatus(lauf, 0);
   });
 }
 
-const meldetHermes = (startFehlertext) => ({ startFehlertext });
+const HTTP_502 = { startAntwort: "gateway", haengt: true };
+const KEINE_ANTWORT = { startAntwort: "verbindungWeg", haengt: true };
+const UNLESBAR = { startAntwort: "abgeschnitten", haengt: true };
+const meldetHermes = (startFehlertext) => ({ startFehlertext, haengt: true });
+const { nichtBestaetigt, serverfehler, verbindungWeg, unvollstaendig, ungueltig } = UNKLARE_STARTMELDUNGEN;
+const EIN_START_JE_KUNDE_UNKLAR = { 0: HTTP_502, 1: HTTP_502, 2: meldetHermes(nichtBestaetigt) };
 
-const UNKLARE_STARTS = [
-  ["ausgehender", AUSGEHEND, "mit 502 beantwortet wird", { startAntwort: "gateway" }],
-  ["ausgehender", AUSGEHEND, "keine Antwort bekommt", { startAntwort: "verbindungWeg" }],
-  ["ausgehender", AUSGEHEND, "eine unlesbare Antwort bekommt", { startAntwort: "abgeschnitten" }],
-  ["ausgehender", AUSGEHEND, "laut Hermes nicht rechtzeitig bestaetigt wurde", meldetHermes(UNKLARE_STARTMELDUNGEN.nichtBestaetigt)],
-  ["ausgehender", AUSGEHEND, "in Hermes an einem Serverfehler scheitert", meldetHermes(UNKLARE_STARTMELDUNGEN.serverfehler)],
-  ["ausgehender", AUSGEHEND, "in Hermes an einer abgerissenen Verbindung scheitert", meldetHermes(UNKLARE_STARTMELDUNGEN.verbindungWeg)],
-  ["ausgehender", AUSGEHEND, "in Hermes eine unvollstaendige Antwort ergibt", meldetHermes(UNKLARE_STARTMELDUNGEN.unvollstaendig)],
-  ["ausgehender", AUSGEHEND, "in Hermes eine ungueltige Antwort ergibt", meldetHermes(UNKLARE_STARTMELDUNGEN.ungueltig)],
-  ["eingehender", EINGEHEND, "mit 502 beantwortet wird", { startAntwort: "gateway" }],
-  ["eingehender", EINGEHEND, "keine Antwort bekommt", { startAntwort: "verbindungWeg" }],
-];
-
-for (const [richtung, kunde, name, start] of UNKLARE_STARTS) {
-  for (const [folge, stand, anzahl] of [
-    ["entstand kein Anruf, zaehlt nichts", NICHT_DA, 0],
-    ["entstand doch einer und laeuft noch, zaehlt er", LAEUFT_NOCH, 1],
-    ["entstand doch einer und ist beendet, zaehlt nichts", "completed", 0],
-  ]) {
-    test(`Stresslauf: ein ${richtung} Anruf, dessen Start in der Ueberlast ${name}: ${folge}`, async (t) => {
-      const lauf = await laufe(t, { ueberlast: { [kunde]: { ...start, haengt: true } }, danach: { [kunde]: stand } });
-      pruefeAnrufeOhneEndstatus(lauf, anzahl);
-    });
-  }
+for (const [fall, ueberlast, stand, anzahl] of [
+  ["502 ein- und ausgehend und ausgehend keine Antwort: die Anrufe laufen noch und zaehlen", { 0: HTTP_502, 1: HTTP_502, 2: KEINE_ANTWORT }, LAEUFT_NOCH, 3],
+  ["eingehend keine Antwort, ausgehend eine unlesbare Antwort und nicht rechtzeitig bestaetigt: die Anrufe laufen noch und zaehlen", { 0: KEINE_ANTWORT, 1: UNLESBAR, 2: meldetHermes(nichtBestaetigt) }, LAEUFT_NOCH, 3],
+  ["Serverfehler und abgerissene Verbindung in Hermes: die Anrufe laufen noch und zaehlen", { 1: meldetHermes(serverfehler), 2: meldetHermes(verbindungWeg) }, LAEUFT_NOCH, 2],
+  ["unvollstaendige und ungueltige Antwort in Hermes: die Anrufe laufen noch und zaehlen", { 1: meldetHermes(unvollstaendig), 2: meldetHermes(ungueltig) }, LAEUFT_NOCH, 2],
+  ["es entstand kein Anruf: nichts zaehlt", EIN_START_JE_KUNDE_UNKLAR, NICHT_DA, 0],
+  ["die Anrufe entstanden doch und sind beendet: nichts zaehlt", EIN_START_JE_KUNDE_UNKLAR, "completed", 0],
+]) {
+  test(`Stresslauf: unklarer Start in der Ueberlast, ${fall}`, async (t) => {
+    const danach = Object.fromEntries(Object.keys(ueberlast).map((kunde) => [kunde, stand]));
+    pruefeAnrufeOhneEndstatus(await laufe(t, { ueberlast, danach }), anzahl);
+  });
 }
 
 for (const [name, anzahlStoerungen, anzahl] of [
@@ -276,18 +260,24 @@ test("Stresslauf: haben alle Anrufe der Ueberlast schon in ihrer Stufe einen End
   pruefeAnrufeOhneEndstatus(lauf, 0);
 });
 
-test("Stresslauf: die Nachschau offener Anrufe folgt auf die Erholungsstufe, ruft niemanden an, laesst einen Stau waehrend der Nachschau nicht ins Urteil und bleibt innerhalb von 5 Minuten und 10 gleichzeitigen Kunden", async (t) => {
+test("Stresslauf: die Nachschau offener Anrufe", async (t) => {
   const lauf = await laufe(t, { ueberlast: { [AUSGEHEND]: { haengt: true } } });
-  assert.equal(lauf.starts.length, NACHSCHAU + 1, "genau ein weiterer Start von k6 nach der Erholungsstufe");
-  assert.deepEqual(raten(lauf).slice(0, NACHSCHAU), RATEN);
-  assert.equal(anrufeIn(lauf, UEBERLAST), KUNDEN.length);
-  assert.equal(anrufeIn(lauf, NACHSCHAU), 0, "die Nachschau loest keinen Anruf aus");
-  pruefeAnrufeOhneEndstatus(lauf, 1);
-  const { szenarien } = lauf.starts[NACHSCHAU];
-  assert.deepEqual(Object.keys(szenarien), ["nachschau"]);
-  const { vus, maxDuration } = szenarien.nachschau;
-  assert.ok(vus <= NACHSCHAU_GLEICHZEITIG, `hoechstens ${NACHSCHAU_GLEICHZEITIG} Kunden gleichzeitig, waren ${vus}`);
-  assert.equal(maxDuration, `${NACHSCHAU_HOECHSTENS_MIN}m`, "die Frist im Workflow rechnet mit 5 Minuten Nachschau");
+  await t.test("folgt genau einmal auf die Erholungsstufe", () => {
+    assert.equal(lauf.starts.length, NACHSCHAU + 1, "genau ein weiterer Start von k6 nach der Erholungsstufe");
+    assert.deepEqual(raten(lauf).slice(0, NACHSCHAU), RATEN);
+  });
+  await t.test("ruft niemanden an", () => {
+    assert.equal(anrufeIn(lauf, UEBERLAST), KUNDEN.length);
+    assert.equal(anrufeIn(lauf, NACHSCHAU), 0, "die Nachschau loest keinen Anruf aus");
+  });
+  await t.test("laesst einen Stau waehrend der Nachschau nicht ins Urteil", () => pruefeAnrufeOhneEndstatus(lauf, 1));
+  await t.test("bleibt innerhalb von 5 Minuten und 10 gleichzeitigen Kunden", () => {
+    const { szenarien } = lauf.starts[NACHSCHAU];
+    assert.deepEqual(Object.keys(szenarien), ["nachschau"]);
+    const { vus, maxDuration } = szenarien.nachschau;
+    assert.ok(vus <= NACHSCHAU_GLEICHZEITIG, `hoechstens ${NACHSCHAU_GLEICHZEITIG} Kunden gleichzeitig, waren ${vus}`);
+    assert.equal(maxDuration, `${NACHSCHAU_HOECHSTENS_MIN}m`, "die Frist im Workflow rechnet mit 5 Minuten Nachschau");
+  });
 });
 
 test("Stresslauf: weder Protokoll noch Ergebnis nennen Rufnummern, Zugaenge oder einzelne Anrufe der Ueberlast", async (t) => {

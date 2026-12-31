@@ -8,7 +8,6 @@ import { commitAll, probeRepository, runIn, writeFiles } from "../gemeinsam/umge
 const WURZEL = fileURLToPath(new URL("../..", import.meta.url));
 const ORDNER = "src/db/migrations";
 const ROT = 1;
-const NAME = "0010_x_ohne_transaktion.sql";
 const LOCK = "SET lock_timeout = '120s';\n";
 const STATEMENT = "SET statement_timeout = '60s';\n";
 const FRISTEN = `${LOCK}${STATEMENT}`;
@@ -34,42 +33,41 @@ function migration(name, inhalt) {
   return { [`${ORDNER}/${name}`]: inhalt };
 }
 
-function zeileNichtErlaubt(name, zeile) {
-  return new RegExp(`${name.replaceAll(".", "\\.")}:${zeile}: [^\\n]*nicht erlaubt`);
+function dateienJeFall(faelle, ersteNummer) {
+  return faelle.map(([fall, sql], stelle) => ({ fall, sql, datei: `00${ersteNummer + stelle}_fall_ohne_transaktion.sql` }));
 }
 
-test("Eine Migration ohne Transaktion mit Fristen und CREATE INDEX CONCURRENTLY IF NOT EXISTS ist grün", (context) => {
-  const ergebnis = mitNeuen(context, migration(NAME, `${FRISTEN}\n${INDEX}${TEILINDEX}`));
+const alsMigrationen = (faelle) => Object.assign({}, ...faelle.map(({ datei, sql }) => migration(datei, sql)));
+
+const zeilenZu = ({ ausgabe }, datei) => ausgabe.split("\n").filter((zeile) => zeile.includes(`${ORDNER}/${datei}`));
+
+const nichtErlaubteZeilen = (ergebnis, datei) =>
+  zeilenZu(ergebnis, datei)
+    .filter((zeile) => zeile.includes("nicht erlaubt"))
+    .map((zeile) => Number(/\.sql:(\d+): /.exec(zeile)?.[1]));
+
+const ERLAUBT = dateienJeFall([
+  ["Fristen, Leerzeile und zwei Indizes", `${FRISTEN}\n${INDEX}${TEILINDEX}`],
+  ["höchste und kürzeste Frist, COLLATE \"C\", Teilindex auf einen Status", "SET lock_timeout = '300s';\nSET statement_timeout = '1s';\nCREATE INDEX CONCURRENTLY IF NOT EXISTS t_z_idx ON t (x, y COLLATE \"C\");\nCREATE INDEX CONCURRENTLY IF NOT EXISTS t_a_idx ON t (x) WHERE status = 'active';\n"],
+  ["Teilindex auf Zeilen, deren JSON-Spalte einen Schlüssel enthält", `${FRISTEN}CREATE INDEX CONCURRENTLY IF NOT EXISTS t_beleg_idx ON t (y COLLATE "C") WHERE result ? 'evidence';\n`],
+  ["Ziffern im Namen der ersten und einer weiteren Spalte", `${FRISTEN}CREATE INDEX CONCURRENTLY IF NOT EXISTS t_from_e164_idx ON t (from_e164) WHERE status = 'active';\nCREATE INDEX CONCURRENTLY IF NOT EXISTS t_x_to_e164_idx ON t (x, to_e164 DESC);\n`],
+  ["schlimmster Fall genau an der Startfrist von 300 s", `${LOCK}SET statement_timeout = '75s';\n${INDEX}${TEILINDEX}`],
+], 10);
+
+test("Erlaubte Migrationen ohne Transaktion sind grün, auch neben einer gewöhnlichen Migration in Transaktion", (context) => {
+  const gewoehnlich = migration("0020_y.sql", `${KOPF_IN_TRANSAKTION}ALTER TABLE t ADD COLUMN z bigint;\n`);
+  const ergebnis = mitNeuen(context, { ...alsMigrationen(ERLAUBT), ...gewoehnlich });
   assert.equal(ergebnis.status, 0, ergebnis.ausgabe);
 });
 
-test("Fristen bis zur Startfrist, COLLATE \"C\" und ein Teilindex auf einen Status sind ohne Transaktion grün", (context) => {
-  const zeilen = [
-    "SET lock_timeout = '300s';",
-    "SET statement_timeout = '1s';",
-    "CREATE INDEX CONCURRENTLY IF NOT EXISTS t_z_idx ON t (x, y COLLATE \"C\");",
-    "CREATE INDEX CONCURRENTLY IF NOT EXISTS t_a_idx ON t (x) WHERE status = 'active';",
-  ];
-  const ergebnis = mitNeuen(context, migration(NAME, `${zeilen.join("\n")}\n`));
-  assert.equal(ergebnis.status, 0, ergebnis.ausgabe);
+test("Neben einer Migration ohne Transaktion prüft Squawk die übrigen Migrationen weiter in Transaktion", (context) => {
+  const ohne = migration("0010_x_ohne_transaktion.sql", `${FRISTEN}${INDEX}`);
+  const ergebnis = mitNeuen(context, { ...ohne, ...migration("0011_y.sql", `${KOPF_IN_TRANSAKTION}${TEILINDEX}`) });
+  assert.equal(ergebnis.status, ROT, ergebnis.ausgabe);
+  assert.match(zeilenZu(ergebnis, "0011_y.sql").join("\n"), /ban-concurrent-index-creation-in-transaction/);
 });
 
-test("Ein Teilindex auf Zeilen, deren JSON-Spalte einen Schlüssel enthält, ist ohne Transaktion grün", (context) => {
-  const index = "CREATE INDEX CONCURRENTLY IF NOT EXISTS t_beleg_idx ON t (y COLLATE \"C\") WHERE result ? 'evidence';\n";
-  const ergebnis = mitNeuen(context, migration(NAME, `${FRISTEN}${index}`));
-  assert.equal(ergebnis.status, 0, ergebnis.ausgabe);
-});
-
-test("Ein Index auf Spalten mit Ziffern im Namen ist ohne Transaktion grün, als erste und als weitere Spalte", (context) => {
-  const zeilen = [
-    "CREATE INDEX CONCURRENTLY IF NOT EXISTS t_from_e164_idx ON t (from_e164) WHERE status = 'active';",
-    "CREATE INDEX CONCURRENTLY IF NOT EXISTS t_x_to_e164_idx ON t (x, to_e164 DESC);",
-  ];
-  const ergebnis = mitNeuen(context, migration(NAME, `${FRISTEN}${zeilen.join("\n")}\n`));
-  assert.equal(ergebnis.status, 0, ergebnis.ausgabe);
-});
-
-const NICHT_ERLAUBT = [
+const VERBOTENE_ZEILEN = [
   ["Spalte anlegen", "ALTER TABLE t ADD COLUMN z int;\n"],
   ["Zeilen ändern", "UPDATE t SET x = 1;\n"],
   ["Index ohne CONCURRENTLY", "CREATE INDEX t_x ON t (x);\n"],
@@ -98,86 +96,35 @@ const NICHT_ERLAUBT = [
   ["Blockkommentar nach der Schlüsselbedingung", "CREATE INDEX CONCURRENTLY IF NOT EXISTS t_x_idx ON t (x) WHERE result ? 'evidence' /* squawk-ignore */;\n"],
 ];
 
-test("Jede andere Zeile in einer Migration ohne Transaktion ist rot und nennt Datei und Zeile", (context) => {
-  for (const [fall, zeilen] of NICHT_ERLAUBT) {
-    const ergebnis = mitNeuen(context, migration(NAME, `${FRISTEN}${zeilen}${INDEX}`));
-    assert.equal(ergebnis.status, ROT, `${fall}: ${ergebnis.ausgabe}`);
-    assert.match(ergebnis.ausgabe, zeileNichtErlaubt(NAME, 3), fall);
+const VERBOTEN = dateienJeFall(VERBOTENE_ZEILEN.map(([fall, zeilen]) => [fall, `${FRISTEN}${zeilen}${INDEX}`]), 10);
+const FUENFTE_ZEILE_VERBOTEN = "0040_fuenfte_zeile_ohne_transaktion.sql";
+const UEBER_DER_STARTFRIST = dateienJeFall([
+  ["76 s mit zwei Indizes", `${LOCK}SET statement_timeout = '76s';\n${INDEX}${TEILINDEX}`],
+  ["eine spätere, höhere Frist zählt", `SET lock_timeout = '10s';\nSET statement_timeout = '12s';\n${INDEX}SET statement_timeout = '300s';\n${TEILINDEX}CREATE INDEX CONCURRENTLY IF NOT EXISTS t_c_idx ON t (y);\n`],
+], 50);
+const OHNE_LOCK = "0060_ohne_lock_ohne_transaktion.sql";
+const OHNE_STATEMENT = "0061_ohne_statement_ohne_transaktion.sql";
+
+test("Unerlaubte Migrationen ohne Transaktion sind rot, und jede Datei wird mit ihrem eigenen Grund genannt", async (context) => {
+  const ergebnis = mitNeuen(context, {
+    ...alsMigrationen([...VERBOTEN, ...UEBER_DER_STARTFRIST]),
+    ...migration(FUENFTE_ZEILE_VERBOTEN, `${FRISTEN}\n${INDEX}UPDATE t SET x = 1;\n`),
+    ...migration(OHNE_LOCK, `${STATEMENT}${INDEX}`),
+    ...migration(OHNE_STATEMENT, `${LOCK}${INDEX}${TEILINDEX}`),
+  });
+  assert.equal(ergebnis.status, ROT, ergebnis.ausgabe);
+
+  for (const { fall, datei } of VERBOTEN) {
+    await context.test(`verbotene Zeile: ${fall}`, () => assert.equal(nichtErlaubteZeilen(ergebnis, datei)[0], 3, zeilenZu(ergebnis, datei).join("\n")));
   }
-});
-
-test("Erlaubte Zeilen werden in einer Migration ohne Transaktion nicht gemeldet", (context) => {
-  const ergebnis = mitNeuen(context, migration(NAME, `${FRISTEN}\n${INDEX}UPDATE t SET x = 1;\n`));
-  assert.equal(ergebnis.status, ROT, ergebnis.ausgabe);
-  assert.match(ergebnis.ausgabe, zeileNichtErlaubt(NAME, 5));
-  for (const zeile of [1, 2, 3, 4]) assert.doesNotMatch(ergebnis.ausgabe, zeileNichtErlaubt(NAME, zeile), `Zeile ${zeile}`);
-});
-
-test("Squawk verlangt auch ohne Transaktion beide Fristen", (context) => {
-  const faelle = [
-    ["ohne lock_timeout", `${STATEMENT}${INDEX}`, "require-lock-timeout"],
-    ["ohne statement_timeout", `${LOCK}${INDEX}`, "require-statement-timeout"],
-  ];
-  for (const [fall, sql, regel] of faelle) {
-    const ergebnis = mitNeuen(context, migration(NAME, sql));
-    assert.equal(ergebnis.status, ROT, `${fall}: ${ergebnis.ausgabe}`);
-    assert.match(ergebnis.ausgabe, new RegExp(regel), fall);
+  await context.test("nur die verbotene Zeile wird genannt, die erlaubten davor nicht", () => assert.deepEqual(nichtErlaubteZeilen(ergebnis, FUENFTE_ZEILE_VERBOTEN), [5]));
+  for (const { fall, datei } of UEBER_DER_STARTFRIST) {
+    await context.test(`über der Startfrist von 300 s: ${fall}`, () => assert.match(zeilenZu(ergebnis, datei).join("\n"), /Startfrist/));
   }
-});
-
-test("Ohne die Endung bleibt CREATE INDEX CONCURRENTLY in einer Migration rot", (context) => {
-  const ergebnis = mitNeuen(context, migration("0010_x.sql", `${KOPF_IN_TRANSAKTION}${INDEX}`));
-  assert.equal(ergebnis.status, ROT, ergebnis.ausgabe);
-  assert.match(ergebnis.ausgabe, /ban-concurrent-index-creation-in-transaction/);
-});
-
-test("Neben einer Migration ohne Transaktion prüft Squawk die übrigen Migrationen weiter in Transaktion", (context) => {
-  const ohne = migration(NAME, `${FRISTEN}${INDEX}`);
-  const sauber = mitNeuen(context, { ...ohne, ...migration("0011_y.sql", `${KOPF_IN_TRANSAKTION}ALTER TABLE t ADD COLUMN z bigint;\n`) });
-  assert.equal(sauber.status, 0, sauber.ausgabe);
-  const mitIndex = mitNeuen(context, { ...ohne, ...migration("0011_y.sql", `${KOPF_IN_TRANSAKTION}${TEILINDEX}`) });
-  assert.equal(mitIndex.status, ROT, mitIndex.ausgabe);
-  assert.match(mitIndex.ausgabe, /ban-concurrent-index-creation-in-transaction/);
-  assert.match(mitIndex.ausgabe, /0011_y\.sql/);
-});
-
-function startfristGemeldet(name) {
-  return new RegExp(`${name.replaceAll(".", "\\.")}: [^\\n]*Startfrist`);
-}
-
-function mitStatementFrist(frist, indizes) {
-  return `${LOCK}SET statement_timeout = '${frist}';\n${indizes.join("")}`;
-}
-
-test("Eine Migration ohne Transaktion, deren schlimmster Fall über der Startfrist von 300 s liegt, ist rot", (context) => {
-  const ergebnis = mitNeuen(context, migration(NAME, mitStatementFrist("76s", [INDEX, TEILINDEX])));
-  assert.equal(ergebnis.status, ROT, ergebnis.ausgabe);
-  assert.match(ergebnis.ausgabe, startfristGemeldet(NAME));
-});
-
-test("Eine Migration ohne Transaktion, deren schlimmster Fall genau die Startfrist von 300 s erreicht, ist grün", (context) => {
-  const ergebnis = mitNeuen(context, migration(NAME, mitStatementFrist("75s", [INDEX, TEILINDEX])));
-  assert.equal(ergebnis.status, 0, ergebnis.ausgabe);
-  assert.doesNotMatch(ergebnis.ausgabe, /Startfrist/);
-});
-
-test("Eine spätere, höhere statement_timeout zählt für den schlimmsten Fall der Startfrist", (context) => {
-  const zeilen = [
-    "SET lock_timeout = '10s';",
-    "SET statement_timeout = '12s';",
-    "CREATE INDEX CONCURRENTLY IF NOT EXISTS t_a_idx ON t (x);",
-    "SET statement_timeout = '300s';",
-    "CREATE INDEX CONCURRENTLY IF NOT EXISTS t_b_idx ON t (y);",
-    "CREATE INDEX CONCURRENTLY IF NOT EXISTS t_c_idx ON t (x, y);",
-  ];
-  const ergebnis = mitNeuen(context, migration(NAME, `${zeilen.join("\n")}\n`));
-  assert.equal(ergebnis.status, ROT, ergebnis.ausgabe);
-  assert.match(ergebnis.ausgabe, startfristGemeldet(NAME));
-});
-
-test("Ohne statement_timeout meldet nur Squawk die fehlende Frist, nicht die Startfrist", (context) => {
-  const ergebnis = mitNeuen(context, migration(NAME, `${LOCK}${INDEX}${TEILINDEX}`));
-  assert.equal(ergebnis.status, ROT, ergebnis.ausgabe);
-  assert.match(ergebnis.ausgabe, /require-statement-timeout/);
-  assert.doesNotMatch(ergebnis.ausgabe, /Startfrist/);
+  await context.test("ohne lock_timeout nennt Squawk die fehlende Frist", () => assert.match(zeilenZu(ergebnis, OHNE_LOCK).join("\n"), /require-lock-timeout/));
+  await context.test("ohne statement_timeout nennt nur Squawk die fehlende Frist, nicht die Startfrist", () => {
+    const zeilen = zeilenZu(ergebnis, OHNE_STATEMENT).join("\n");
+    assert.match(zeilen, /require-statement-timeout/);
+    assert.doesNotMatch(zeilen, /Startfrist/);
+  });
 });
