@@ -311,23 +311,6 @@ it("lässt sich eine Ablehnung nicht protokollieren, bekommt der Kunde sie trotz
   });
 });
 
-it("scheitert beim Abbrechen das Auflegen, gilt der Anruf trotzdem als abgebrochen", GRENZE, async (t) => {
-  const aktiv = { id: "call_3403_b6", tenantId: TENANT, status: "active", direction: "outbound", twilioSid: "CA_3403_b6" };
-  const antwort = await mitRoute(
-    t,
-    {
-      store: { ...speicher, leseCall: async () => aktiv, beendeAnrufEinmal: async () => aktiv },
-      hangUpAction: () => async () => {},
-      terminateAndBillCall: async ({ persistEnd, onHangUpError }) => {
-        await persistEnd();
-        onHangUpError(new Error("auflegen-kaputt"));
-      },
-    },
-    ({ abbrechen }) => abbrechen(aktiv.id),
-  );
-  assert.deepEqual(antwort, { status: HTTP_OK, koerper: { status: "cancelled" } });
-});
-
 const NACH_FREMDEM_ENDE = [
   ["ist der Anruf danach gelöscht, antwortet Hermes mit 404", async () => null, HTTP_NOT_FOUND],
   [

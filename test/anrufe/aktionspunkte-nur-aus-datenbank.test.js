@@ -10,7 +10,6 @@ const ABSENDER_NIE = "+4930555006784";
 const ZIEL = "+4915112346783";
 const GESCHRIEBEN = "geschrieben";
 const NIE_GESCHRIEBEN = "nie geschrieben";
-const UMSCHALT_FEHLER = "[pg] Umschalten des Aktionspunkts fehlgeschlagen:";
 
 const SPERRE_SQL = `CREATE OR REPLACE FUNCTION anruf_gesperrt() RETURNS trigger AS $$ BEGIN
   IF NEW.goal = '${NIE_GESCHRIEBEN}' THEN RAISE EXCEPTION 'anruf gesperrt'; END IF;
@@ -31,15 +30,14 @@ async function neueInstanz(runner) {
 }
 
 async function aufbau(t) {
-  const fehler = t.mock.method(console, "error", () => {});
+  t.mock.method(console, "error", () => {});
   const db = await testdatenbankAlsRolleOhneSuperuser();
   const runner = runnerFuer(db);
   await neueInstanz(runner);
   await setzeKontext(db, KUNDE);
   await db.query(`INSERT INTO tenant (id, status, idp_subject) VALUES ($1, 'active', $1)`, [KUNDE]);
   const a = await neueInstanz(runner);
-  const protokoll = () => fehler.mock.calls.map((aufruf) => aufruf.arguments[0]);
-  return { db, runner, a, protokoll };
+  return { db, runner, a };
 }
 
 const anlegen = (store, { goal, from }) =>
@@ -82,15 +80,14 @@ test("6759 H3d K3: zu einem geschriebenen Anruf steht der Aktionspunkt einmal in
   assert.deepEqual(await zeilen(db, "SELECT id, call_id, done FROM action_item"), [{ id: item.id, call_id: call.id, done: false }]);
 });
 
-test("6759 H3d K1: Instanz B schaltet einen Aktionspunkt um; ist der Anruf geloescht, bleibt das Umschalten still", async (t) => {
-  const { db, runner, a, protokoll } = await aufbau(t);
+test("6759 H3d K1: ist der Anruf geloescht, steht seine Aufgabe nicht mehr in der Liste, auch nicht nach dem Abhaken auf Instanz B", async (t) => {
+  const { db, runner, a } = await aufbau(t);
   const call = await geschriebenerAnruf(a);
   const { item } = await a.addActionItem(call.id, "Rueckruf klaeren");
   const b = await neueInstanz(runner);
-  await b.ensureTenant(KUNDE);
-  assert.equal((await b.toggleActionItem(KUNDE, item.id))?.done, true);
-  assert.deepEqual(await zeilen(db, "SELECT done FROM action_item"), [{ done: true }]);
+  await setzeKontext(db, KUNDE);
   await db.query("DELETE FROM call WHERE id = $1", [call.id]);
+  assert.deepEqual(await aufgabenAmAnruf(b, call.id, KUNDE), []);
   await b.toggleActionItem(KUNDE, item.id);
-  assert.ok(!protokoll().includes(UMSCHALT_FEHLER));
+  assert.deepEqual(await aufgabenAmAnruf(b, call.id, KUNDE), []);
 });

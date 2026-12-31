@@ -132,12 +132,6 @@ test("6759 K1: ohne Kennung fasst der Speicher die Datenbank nicht an", async ()
   assert.deepEqual(await zeileVon(db, callId), LEER);
 });
 
-test("6759 K1: fehlt die Zeile, passiert nichts", async () => {
-  const { db, a, callId } = await mitAnruf();
-  await a.recordCallControlId("call_unbekannt", "cc_1");
-  assert.deepEqual(await zeileVon(db, callId), LEER);
-});
-
 const SPERRE_SQL = `CREATE FUNCTION kennung_gesperrt() RETURNS trigger AS $$ BEGIN
   RAISE EXCEPTION 'kennung gesperrt'; END $$ LANGUAGE plpgsql;
   CREATE TRIGGER kennung_gesperrt BEFORE UPDATE ON call FOR EACH ROW

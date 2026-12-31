@@ -33,20 +33,24 @@ test("Roter Probe-Lauf: die Adresse in der Ursachenzeile wird durch <url> ersetz
   ]);
 });
 
-test("Roter Probe-Lauf: Zeilen mit Mail, Bearer oder Telefonnummer bleiben draussen, nur die letzten 20 Zeilen", async () => {
+test("Roter Probe-Lauf: Zeilen mit Mail, Bearer oder Telefonnummer bleiben draussen, auch wenn sie zuletzt kommen", async () => {
   const { zeilen } = await laufen(
     [
+      'echo "ABBRUCH: Anmeldung gescheitert"',
       'echo "mail a@b.de"',
       'echo "Authorization: Bearer abc"',
       'echo "ruf +49 170 1234567"',
-      'for i in $(seq 1 30); do echo "zeile $i"; done',
       "exit 1",
     ].join("\n"),
   );
+  assert.deepEqual(zeilen, ["Probe: ABBRUCH: Anmeldung gescheitert"]);
+});
+
+test("Roter Probe-Lauf: von 30 Zeilen kommen nur die letzten 20 ins Log", async () => {
+  const { zeilen } = await laufen('for i in $(seq 1 30); do echo "zeile $i"; done\nexit 1\n');
   assert.equal(zeilen.length, 20);
   assert.equal(zeilen[0], "Probe: zeile 11");
   assert.equal(zeilen.at(-1), "Probe: zeile 30");
-  assert.ok(zeilen.every((zeile) => !/https?:|@|Bearer|\+49/.test(zeile)));
 });
 
 test("Gruener Probe-Lauf schreibt nichts ins Log", async () => {

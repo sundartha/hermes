@@ -305,6 +305,17 @@ Rot ist der Lauf, wenn
 
 Verloren ist ein angenommener Anruf, der nicht normal endet, und ein Anrufversuch, der mit 5xx, ohne Antwort oder mit unklarem Ausgang endet. Andere Serverfehler und ausgebliebene Antworten an den Ersatz-Server, 503-Antworten an Kunden, Absagen, weil alles belegt ist, und Routen über ihrem Zeitbudget stehen im Ergebnis, machen den Lauf aber nicht rot.
 
+Der Bericht (`scripts/last/skalieren-bericht.mjs`) steht auf der Seite des Laufs und nennt außerdem
+
+- jeden Wechsel der Serverzahl mit der Minute seit Beginn der Beobachtung,
+- die Zeit, bis ein neuer Server Aufrufe bekommt, im Durchschnitt: von `createdAt` bei Render bis zu seiner ersten Antwort auf `/healthz`. Alle fünf Sekunden fragt der Lauf `/healthz` achtmal, weil Render die Anfragen verteilt. Ein Server, der nie antwortete, steht mit Namen da und zählt nicht mit,
+- je Stufe und für die Schrumpfphase Anrufe je Minute, Server, CPU der Server sowie CPU und Verbindungen der Datenbank,
+- die höchste Serverzahl, bei der alle Stufen ohne Wechsel unter 80 % CPU der Datenbank blieben, und die Größe der Datenbank, für die das gilt.
+
+Die Zahl der 503-Antworten liest der Lauf erst eine Minute nach dem Ende der Last, weil der Ersatz-Server bis zu 30 Sekunden auf eine Antwort von Hermes wartet. Hat der Ersatz-Server im Lauf neu gestartet (`startkennung` in `GET /status`), gelten sie als nicht gemessen.
+
+Danach schreibt der Job `skalieren_kommentar` denselben Bericht als Kommentar an Issue #10370 (`scripts/last/skalieren-kommentar.mjs`), auch bei Rot. Ohne Ergebnis nennt der Kommentar den Grund des Abbruchs. Startete `skalieren` nicht, gibt es keinen Kommentar.
+
 ## Art `aufraeumen`
 
 Die Art lässt 5 % der Anfragen an die Anbieter scheitern und prüft danach in der Datenbank, ob trotzdem jeder Anruf endet und ein Ergebnis bekommt, jeder Leitungsplatz frei wird und die gebuchten Minuten stimmen. Antwortzeiten, Fehlerquote und verlorene Anrufe stehen im Ergebnis, machen den Lauf aber nicht rot.
@@ -541,4 +552,5 @@ Die festen Fassungen liegen unter `test/last/anbieter-beschreibungen/`; Quelle u
 | `nummernabfragen` | Abfragen der Nummernliste (`GET /v1/convai/phone-numbers`) und einzelner Nummern (`GET /v1/convai/phone-numbers/{phone_number_id}`) bei ElevenLabs seit dem Start |
 | `commit` | Commit, mit dem der Ersatz läuft (bei Render aus `RENDER_GIT_COMMIT`), sonst leer |
 | `unbekanntePfade` | Pfade, die der Ersatz nicht kennt (Antwort `501`); nach einem Smoke-Lauf soll die Liste leer sein |
+| `startkennung` | Text, der bei jedem Start des Ersatzes neu entsteht. Ist er am Ende eines Laufs ein anderer als am Anfang, wurde der Ersatz neu gestartet, und seine Zähler gelten nicht |
 | `fehlerVonHermes` | Aufrufe an Hermes seit dem Start, die mit einem Status ab `500` oder gar nicht beantwortet wurden, je Pfad ohne Abfrage und je Antwort: `{pfad, antwort, anzahl}`. `antwort` ist der Status oder `"keine"` (Verbindungsfehler, Zeitüberschreitung). Jeder Versuch zählt einzeln, auch wenn ein späterer gelingt |
