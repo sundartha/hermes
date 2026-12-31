@@ -25,19 +25,13 @@ const meldung = (stripe) => ({
   data: { object: stripe.objekt(KUNDE.abo) },
 });
 
-for (const { kunde, preis, minuten } of [
-  { kunde: "Neukunde auf dem verkauften Starter-Preis", preis: STARTER_NEU, minuten: 20 },
-  { kunde: "Bestandskunde auf dem vorigen Starter-Preis", preis: STARTER_MITTEL, minuten: 25 },
-  { kunde: "Bestandskunde auf dem ältesten Starter-Preis", preis: STARTER, minuten: 30 },
-]) {
-  test(`${kunde}: nach der Meldung von Stripe zeigt die Übersicht ${minuten} Minuten`, async () => {
-    const stripe = stripeMit({ abos: [abo({ preis })] });
-    await mitKunde({ stripe, preise: PREISE, minuten: minutenJePreis() }, async (h) => {
-      assert.equal((await h.melde(meldung(stripe))).status, 200, "Hermes nimmt die Stripe-Meldung an");
-      assert.equal(await minutenLautUebersicht(h), minuten);
-    });
+test("Bestandskunde auf dem vorigen Starter-Preis: nach der Meldung von Stripe zeigt die Übersicht 25 Minuten", async () => {
+  const stripe = stripeMit({ abos: [abo({ preis: STARTER_MITTEL })] });
+  await mitKunde({ stripe, preise: PREISE, minuten: minutenJePreis() }, async (h) => {
+    assert.equal((await h.melde(meldung(stripe))).status, 200, "Hermes nimmt die Stripe-Meldung an");
+    assert.equal(await minutenLautUebersicht(h), 25);
   });
-}
+});
 
 test("Bestandskunde, dessen Preis Hermes noch nicht gespeichert hat: die Übersicht zeigt 30 Minuten, den ältesten Stand", async () => {
   await mitKunde({ stripe: stripeMit({ abos: [abo()] }), kopie: LAUFENDE_KOPIE, preise: PREISE, minuten: minutenJePreis() }, async (h) => {

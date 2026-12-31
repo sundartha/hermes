@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { verbrauchsuebersicht } from "../../src/billing/eingang.ts";
+
 const ALLE = [];
 const LOCAL = ["local"];
 const EWR = "30 31 32 33 34 351 352 353 354 356 357 358 359 36 370 371 372 385 386 39 40 420 421 423 43 44 45 46 47 48 49".split(" ");
@@ -13,8 +15,6 @@ function zeile(ziel, herkunft, mikroUsd) {
 }
 
 async function verbrauch({ zeilen, land, von }) {
-  const { verbrauchsuebersicht } = await import("../../src/billing/eingang.ts");
-  assert.equal(typeof verbrauchsuebersicht, "function", "src/billing/eingang.ts reicht die Rechenfunktion verbrauchsuebersicht weiter");
   const { laender } = await verbrauchsuebersicht(zeilen);
   return laender.find((eintrag) => eintrag.land === land)?.verbrauch[von];
 }
