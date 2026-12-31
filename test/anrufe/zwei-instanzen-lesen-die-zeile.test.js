@@ -68,6 +68,7 @@ test("6759 H14-1: B hat den Anruf von A gelesen, A beendet ihn, B liefert ueber 
   const b = await neueInstanz(db);
   const call = await angelegt(a);
   assert.equal((await b.leseCall(call.id)).status, "active");
+  assert.equal((await anzeige(b, call.id)).body.status, "active");
 
   await a.endCallRecord(call.id, "completed");
 

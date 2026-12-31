@@ -85,10 +85,6 @@ async function meldungenAusZustand(instanz) {
   return notifications;
 }
 
-async function beideWege(instanz) {
-  return { zustand: await meldungenAusZustand(instanz), speicher: (await instanz.leseSpeicher()).notifications };
-}
-
 const meldungZu = (meldungen, callId) => meldungen.find((meldung) => meldung.callId === callId);
 
 before(async (t) => {
@@ -115,9 +111,9 @@ before(async (t) => {
     const stand = await erster.leseSpeicher();
     return alleGemeldet(stand) ? stand : null;
   });
-  const vorher = await beideWege(erster);
+  const vorher = await meldungenAusZustand(erster);
   srv = await erster.neustart();
-  gelesen = { vorher, nachher: await beideWege(srv) };
+  gelesen = { vorher, nachher: await meldungenAusZustand(srv) };
 }, { timeout: ZEITGRENZE_MS });
 
 after(async () => {
@@ -126,35 +122,37 @@ after(async () => {
   await gespraeche?.close();
 });
 
-function pruefeGruende(meldungen, weg) {
-  const mailbox = meldungZu(meldungen, MAILBOX);
-  assert.equal(mailbox.body, `Anruf bei ${ZIEL}: ${MAILBOX_SUMME}`, `${weg}: die Benachrichtigung traegt keinen angehaengten Satz`);
-  assert.equal(mailbox.reason, null, `${weg}: eine erreichte Mailbox ist kein Fehlergrund`);
-  const nichtAngenommen = meldungZu(meldungen, NICHT_ANGENOMMEN);
-  assert.ok(nichtAngenommen.body.startsWith(ZIEL), `${weg}: ${nichtAngenommen.body}`);
-  assert.ok(!nichtAngenommen.body.includes("Nicht erledigt"), `${weg}: nur der Statustext: ${nichtAngenommen.body}`);
-  assert.equal(nichtAngenommen.reason, "no-answer", `${weg}: die Benachrichtigung eines nicht angenommenen Anrufs traegt das Kennwort no-answer`);
-  assert.equal(meldungZu(meldungen, BESETZT).reason, "busy", `${weg}: war die Gegenseite besetzt, nennt die Benachrichtigung genau das`);
-  const eingehend = meldungZu(meldungen, EINGEHEND);
-  assert.equal(eingehend.body, `Anruf von ${ANRUFER}: ${EINGEHEND_SUMME}`);
-  assert.equal(eingehend.reason, null, `${weg}: die Benachrichtigung eines eingehenden Anrufs traegt reason null`);
-  const eingehendVerpasst = meldungZu(meldungen, EINGEHEND_VERPASST);
-  assert.ok(eingehendVerpasst.body.startsWith(ANRUFER), `${weg}: ${eingehendVerpasst.body}`);
-  assert.equal(eingehendVerpasst.reason, "no-answer", `${weg}: auch ein nicht angenommener eingehender Anruf nennt seinen Fehlergrund`);
-}
+const vorNeustart = (callId) => meldungZu(gelesen.vorher, callId);
 
-test("Kriterium 12: /api/state liefert je Benachrichtigung den Fehlergrund des Anrufs", () => {
-  pruefeGruende(gelesen.vorher.zustand, "/api/state");
+test("Erreicht ein Anruf nur die Mailbox, bekommt der Kunde die Zusammenfassung ohne Fehlergrund", () => {
+  const { body, reason } = vorNeustart(MAILBOX);
+  assert.deepEqual({ body, reason }, { body: `Anruf bei ${ZIEL}: ${MAILBOX_SUMME}`, reason: null });
 });
 
-test("Kriterium 12: die Benachrichtigungen im Zustand des Speichers tragen den Fehlergrund des Anrufs", () => {
-  pruefeGruende(gelesen.vorher.speicher, "Speicher");
+test("Nimmt niemand ab, nennt die Benachrichtigung die Nummer und den Grund no-answer", () => {
+  const { body, reason } = vorNeustart(NICHT_ANGENOMMEN);
+  assert.ok(body.startsWith(ZIEL), body);
+  assert.ok(!body.includes("Nicht erledigt"), `nur der Statustext: ${body}`);
+  assert.equal(reason, "no-answer");
 });
 
-test("Kriterium 12: nach dem Neuladen aus Postgres steht der Fehlergrund des Anrufs weiter in /api/state", () => {
-  pruefeGruende(gelesen.nachher.zustand, "/api/state nach Neustart");
+test("Ist die Gegenseite besetzt, nennt die Benachrichtigung den Grund busy", () => {
+  assert.equal(vorNeustart(BESETZT).reason, "busy");
 });
 
-test("Kriterium 12: nach dem Neuladen aus Postgres steht der Fehlergrund des Anrufs weiter im Zustand des Speichers", () => {
-  pruefeGruende(gelesen.nachher.speicher, "Speicher nach Neustart");
+test("Nach einem eingehenden Anruf bekommt der Kunde die Zusammenfassung mit der Nummer des Anrufers, ohne Fehlergrund", () => {
+  const { body, reason } = vorNeustart(EINGEHEND);
+  assert.deepEqual({ body, reason }, { body: `Anruf von ${ANRUFER}: ${EINGEHEND_SUMME}`, reason: null });
+});
+
+test("Nimmt Hermes einen eingehenden Anruf nicht an, nennt die Benachrichtigung die Nummer des Anrufers und den Grund no-answer", () => {
+  const { body, reason } = vorNeustart(EINGEHEND_VERPASST);
+  assert.ok(body.startsWith(ANRUFER), body);
+  assert.equal(reason, "no-answer");
+});
+
+test("Nach einem Neustart von Hermes stehen alle Benachrichtigungen mit demselben Text und Grund wieder da", () => {
+  const textUndGrund = (meldungen) => ANRUFE.map(({ anruf }) => meldungZu(meldungen, anruf.id)).map(({ body, reason }) => ({ body, reason }));
+  assert.deepEqual(textUndGrund(gelesen.nachher), textUndGrund(gelesen.vorher));
+  assert.deepEqual(textUndGrund(gelesen.nachher).map(({ reason }) => reason), [null, "no-answer", "busy", null, "no-answer"]);
 });

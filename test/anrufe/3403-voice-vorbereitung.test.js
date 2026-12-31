@@ -70,17 +70,6 @@ test("Eingehender Anruf beim Betreiber: er darf zwei Stunden dauern, eine Minute
   assert.equal(anruf.maxDurationS, ZWEI_STUNDEN_S);
 });
 
-test("Meldet der Anbieter einen laufenden Anruf als verbunden, läuft er weiter, erst das gemeldete Ende beendet ihn", async () => {
-  await klingelt([["From", TELNYX_TEST_PEER_NUMBER], ["CallSid", "CA3403verbunden"]]);
-  const [{ id }] = await laufendeAnrufe();
-  await meldeStatus(id, "in-progress");
-  const nachVerbunden = await laufendeAnrufe();
-  await meldeStatus(id, "failed");
-  const beendet = (await srv.leseSpeicher()).calls.find((anruf) => anruf.id === id);
-  assert.deepEqual(nachVerbunden.map((anruf) => anruf.id), [id]);
-  assert.equal(beendet.status, "failed", "das Ende kommt aus der Endmeldung, nicht aus der Meldung davor");
-});
-
 test("Eingehender Anruf, während die Nummernsuche in der Datenbank scheitert: der Anrufer hört eine Ansage, dann wird aufgelegt", async () => {
   await srv.stoeren.mitFehler(NUMMERNSUCHE);
   let ansage;

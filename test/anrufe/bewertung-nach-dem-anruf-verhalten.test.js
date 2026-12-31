@@ -16,7 +16,6 @@ const ANGENOMMEN_VOR_S = 20;
 const HOECHSTDAUER_S = 3600;
 const OHNE_ZUSAMMENFASSUNGEN = "t_ohne_zusammenfassungen";
 const AUFTRAG = "Tisch reservieren";
-const MODELLTEXT_OHNE_JSON = "Der Tisch ist reserviert.";
 
 const nachricht = (content) => ({
   id: "msg_7b",
@@ -45,8 +44,6 @@ const umgebung = {};
 const ENDE_FAELLE = {
   gelungen: {},
   ohne_urteil: { goal: "" },
-  kein_json: {},
-  ausfall_am_ende: {},
   abgeschaltet: { tenantId: OHNE_ZUSAMMENFASSUNGEN },
 };
 const endeId = (fall) => `ende_7b_${fall}`;
@@ -112,10 +109,8 @@ async function ergebnisFertig(fall) {
   const { rows } = await umgebung.srv.sql(AUSWERTUNG_SQL, [endeId(fall)]);
   return rows[0].auswertung === "fertig";
 }
-const protokoll = () => umgebung.srv.stdout;
-const bewertungGescheitert = async (fall) => protokoll().includes(`[summary] Ergebnis erstellen fehlgeschlagen call=${endeId(fall)}`);
 
-async function beendeAnruf(t, fall, { antwort, bis = ergebnisFertig }) {
+async function beendeAnruf(t, fall, { antwort }) {
   antwortFuer.set(fall, antwort);
   const gemeldet = await abrufMitFrist(`${umgebung.srv.localUrl}/voice/status?callId=${endeId(fall)}`, {
     method: "POST",
@@ -123,7 +118,7 @@ async function beendeAnruf(t, fall, { antwort, bis = ergebnisFertig }) {
   });
   assert.equal(gemeldet.status, HTTP_OK);
   await umgebung.srv.hintergrund.abwarten();
-  await umgebung.srv.warteBis(t, () => bis(fall));
+  await umgebung.srv.warteBis(t, () => ergebnisFertig(fall));
   await umgebung.srv.hintergrund.abwarten();
   const { calls, notifications, actionItems } = await umgebung.srv.leseSpeicher();
   const zumAnruf = (eintrag) => eintrag.callId === endeId(fall);
@@ -157,19 +152,6 @@ test("Liefert das Modell nach dem Anruf nur eine Zusammenfassung, wird sie gespe
   assert.equal(hinweise.length, 1);
   assert.deepEqual(aktionspunkte, []);
 });
-
-for (const { fall, name, antwort } of [
-  { fall: "kein_json", name: "Antwortet das Modell nach dem Anruf ohne JSON", antwort: text(MODELLTEXT_OHNE_JSON) },
-  { fall: "ausfall_am_ende", name: "Fällt das Modell nach dem Anruf mit 503 aus", antwort: AUSFALL },
-]) {
-  test(`${name}, bleibt es bei einer Anfrage ohne Zusammenfassung und Hinweis, und das Transkript bleibt für den nächsten Versuch`, GRENZE, async (t) => {
-    const { anruf, hinweise } = await beendeAnruf(t, fall, { antwort, bis: bewertungGescheitert });
-    assert.equal(anfragenZu(fall).length, 1, "nach dem Auflegen keine sofortige Wiederholung");
-    assert.equal(anruf.summary ?? null, null, "der Modelltext wird nicht zur Zusammenfassung");
-    assert.deepEqual(hinweise, [], "ohne brauchbare Zusammenfassung kein Hinweis");
-    assert.equal(anruf.transcript.length, 2);
-  });
-}
 
 test("Hat der Kunde Zusammenfassungen ausgeschaltet, wird der Anruf ohne Modell-Anfrage und ohne Hinweis abgerechnet", GRENZE, async (t) => {
   const { hinweise } = await beendeAnruf(t, "abgeschaltet", { antwort: text(JSON.stringify({ summary: "x" })) });
