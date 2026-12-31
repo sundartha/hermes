@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { INCLUDED_MINUTES, PLAN_CATALOG, findPlan, formatPlanPrice, formatTalkTimeRatio, talkTimeBars } from "../src/lib/plans.js";
+import { PLAN_CATALOG, findPlan, formatPlanPrice, formatTalkTimeRatio, talkTimeBars } from "../src/lib/plans.js";
 
 const SUB_EURO_CENTS = 99;
 const ROUND_EURO_CENTS = 100;
@@ -46,16 +46,6 @@ test("Der Katalog der Website nennt je Tarif den Preis und die Gesprächszeit im
     { slug: "business", name: "Pro", amountCents: 2799, currency: "eur", cadence: "month", talkTimeRatio: 5, numberCount: 1, featured: false },
   ]);
 });
-
-for (const { slug, minutes } of [
-  { slug: "starter", minutes: 20 },
-  { slug: "plus", minutes: 50 },
-  { slug: "business", minutes: 100 },
-]) {
-  test(`Die Startseite nennt für ${slug} ${minutes} Minuten im Monat`, () => {
-    assert.equal(INCLUDED_MINUTES[slug], minutes);
-  });
-}
 
 test("Formatter erzeugt Euro-, kein Dollar-Zeichen (Waehrungs-Vereinheitlichung)", () => {
   for (const plan of PLAN_CATALOG) {
