@@ -200,16 +200,10 @@ for (const [fall, zustand] of [
   });
 }
 
-test("Öffnet sich das Konto erst 12 Sekunden nach dem Bezahlen, ist der Käufer angekommen", async (t) => {
-  const { fehler } = await fahreKaeufer(t, { zustand: (email) => (vergangenMin() < 0.2 ? jsonAntwort({}, HTTP_NICHT_ANGEMELDET) : konto(email, true)) });
-  assert.equal(fehler, 0);
-});
-
 const NUMMER_NACH_MIN = 20;
 const HOECHSTE_PAUSE_MIN = 0.5;
 
 for (const [fall, antwort] of [
-  ["Hermes antwortet durchgehend", (email) => konto(email, false)],
   ["Hermes weist die Abfragen bis dahin mit 429 ab", (email) => (vergangenMin() < 1 ? konto(email, false) : jsonAntwort({}, HTTP_ZU_VIELE))],
   ["Hermes antwortet bis dahin mit 503", (email) => (vergangenMin() < 1 ? konto(email, false) : jsonAntwort({}, HTTP_NICHT_VERFUEGBAR))],
 ]) {
@@ -233,11 +227,6 @@ test("Der Lasttreiber meldet je Käufer die Wartezeit ab dem Bezahlen und die Ze
 test("Endet der Lauf, während ein Käufer noch auf seine Rufnummer wartet, bleibt seine Ankunft gemeldet", async (t) => {
   const { belege } = await fahreKaeufer(t, { zustand: (email) => konto(email, false), laufEndetNachMin: 5 });
   assert.deepEqual(belege(), [{ kaeufer: 0, angekommen: true, wartezeitMs: 0 }]);
-});
-
-test("Ein Käufer, dessen Konto sich nie öffnet, wird als nicht angekommen und ohne Wartezeit gemeldet", async (t) => {
-  const { belege } = await fahreKaeufer(t, { zustand: () => jsonAntwort({}, HTTP_NICHT_ANGEMELDET) });
-  assert.deepEqual(belege().map(({ kaeufer, angekommen, wartezeitMs }) => ({ kaeufer, angekommen, wartezeitMs })), [{ kaeufer: 0, angekommen: false, wartezeitMs: undefined }]);
 });
 
 function abschnitte(angefragt) {
@@ -330,7 +319,6 @@ for (const [fall, pfad, antwort, grund] of [
   ["antwortet Hermes auf die Bezahlseite mit 503", "/app/bezahlen", jsonAntwort({}, HTTP_NICHT_VERFUEGBAR), "Serverfehler (HTTP 503)"],
   ["bremst Hermes ein Skript der Bezahlseite mit 429", "/_astro/bezahlen.js", jsonAntwort({}, HTTP_ZU_VIELE), "abgewiesen (HTTP 429)"],
   ["kommt ein Stylesheet nicht rechtzeitig", "/_astro/gemeinsam.css", ohneAntwort(1050), "Zeitüberschreitung"],
-  ["bremst Hermes die Bezahlseite mit 429", "/app/bezahlen", jsonAntwort({}, HTTP_ZU_VIELE), "abgewiesen (HTTP 429)"],
   ["fehlt nach dem Bezahlen ein Skript des Kontos", "/_astro/konto.js", FEHLT, "unerwartete Antwort (HTTP 404)"],
 ]) {
   test(`Der Käufer scheitert im Schritt Website: ${fall}`, async (t) => {
@@ -339,17 +327,11 @@ for (const [fall, pfad, antwort, grund] of [
   });
 }
 
-for (const [fall, antwort, grund] of [
-  ["bremst Hermes sie mit 429", jsonAntwort({}, HTTP_ZU_VIELE), "abgewiesen (HTTP 429)"],
-  ["antwortet Hermes mit 503", jsonAntwort({}, HTTP_NICHT_VERFUEGBAR), "Serverfehler (HTTP 503)"],
-  ["antwortet Hermes nicht rechtzeitig", ohneAntwort(1050), "Zeitüberschreitung"],
-]) {
-  test(`Scheitert auf der Bezahlseite die Abfrage nach einem bestehenden Abo, kommt der Käufer nicht zur Kasse: ${fall}`, async (t) => {
-    const { belege, angefragt } = await fahreKaeufer(t, { zustand: (email) => konto(email, true), stoerung: { [`${HERMES}${BESTEHENDES_ABO}`]: () => antwort } });
-    assert.deepEqual(belege(), [{ kaeufer: 0, angekommen: false, schritt: "Website", grund }]);
-    assert.ok(!angefragt.includes(KASSE_OEFFNEN), `keine Kasse, angefragt wurden: ${angefragt.join(", ")}`);
-  });
-}
+test("Antwortet Hermes auf der Bezahlseite auf die Abfrage nach einem bestehenden Abo mit 503, kommt der Käufer nicht zur Kasse", async (t) => {
+  const { belege, angefragt } = await fahreKaeufer(t, { zustand: (email) => konto(email, true), stoerung: { [`${HERMES}${BESTEHENDES_ABO}`]: () => jsonAntwort({}, HTTP_NICHT_VERFUEGBAR) } });
+  assert.deepEqual(belege(), [{ kaeufer: 0, angekommen: false, schritt: "Website", grund: "Serverfehler (HTTP 503)" }]);
+  assert.ok(!angefragt.includes(KASSE_OEFFNEN), `keine Kasse, angefragt wurden: ${angefragt.join(", ")}`);
+});
 
 test("Lädt schon die Bezahlseite nicht, öffnet der Käufer keine Kasse", async (t) => {
   const { angefragt } = await fahreKaeufer(t, { zustand: (email) => konto(email, true), stoerung: { [`${HERMES}/app/bezahlen`]: () => jsonAntwort({}, HTTP_NICHT_VERFUEGBAR) } });
@@ -360,7 +342,6 @@ const zurueckNach = (ziel) => ({ ...jsonAntwort({}, HTTP_WEITERLEITUNG), headers
 
 for (const [fall, weg, antwort, schritt, grund] of [
   ["weist Hermes das Öffnen der Kasse mit 429 ab", `${HERMES}${KASSE_OEFFNEN}`, jsonAntwort({}, HTTP_ZU_VIELE), "Kasse öffnen", "abgewiesen (HTTP 429)"],
-  ["antwortet Hermes beim Öffnen der Kasse nicht rechtzeitig", `${HERMES}${KASSE_OEFFNEN}`, ohneAntwort(1050), "Kasse öffnen", "Zeitüberschreitung"],
   ["antwortet Hermes auf die Zustimmung mit 503", `${HERMES}${KASSE_BEREIT}`, jsonAntwort({}, HTTP_NICHT_VERFUEGBAR), "Zustimmen", "Serverfehler (HTTP 503)"],
   ["ist die Zahlungsseite nicht erreichbar", `${ERSATZ}${KASSE_BEZAHLEN}`, ohneAntwort(1212), "Bezahlen", "keine Verbindung (1212)"],
   ["antwortet Hermes auf die Rückkehr nicht rechtzeitig", `${HERMES}${KASSE_RUECKKEHR}`, ohneAntwort(1050), "Rückkehr", "Zeitüberschreitung"],

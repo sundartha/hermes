@@ -3,6 +3,7 @@ import test from "node:test";
 
 import * as ansturm from "../../scripts/last/ansturm.mjs";
 import { kaufeAmErsatz } from "./ersatz-kauf-melden.js";
+import { KURZE_STRIPE_PAUSEN } from "./ersatz-starten.js";
 import { istNichtGemessen } from "./ressourcen-welt.js";
 import { rufeStripeMehrmals, starteErsatzMitStehenderUhr } from "./stripe-grenzen-welt.js";
 import { nachgestellterServer } from "./verteiler-welt.js";
@@ -16,7 +17,7 @@ for (const [fall, hermesAntwortet, abgewiesen] of [
   ["gibt Stripe nach dem fünften Versuch auf, sind es 5", [HTTP_ZU_VIELE, HTTP_ZU_VIELE, HTTP_ZU_VIELE, HTTP_ZU_VIELE, HTTP_ZU_VIELE], 5],
 ]) {
   test(`Endet die Last direkt nach dem Bezahlen, zählt der Ansturm auch die Stripe-Meldungen, die Hermes erst danach abweist: ${fall}`, ZEITGRENZE, async (t) => {
-    const { ersatz } = await kaufeAmErsatz(t, hermesAntwortet);
+    const { ersatz } = await kaufeAmErsatz(t, hermesAntwortet, KURZE_STRIPE_PAUSEN);
     assert.deepEqual(await ansturm.zaehleAbgewiesene({ ersatz: ersatz.url, signal: t.signal }), { abgewieseneStripeMeldungen: abgewiesen, abgewieseneStripeAufrufe: 0 });
   });
 }
