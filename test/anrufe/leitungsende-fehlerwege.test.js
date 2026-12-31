@@ -296,20 +296,12 @@ const hermesSql = (...abfrage) => umgebung.srv.sql(...abfrage);
 
 const VERMERK_SQL = `INSERT INTO leitung_auflegen (leitung, weg, provider, call_id, tenant_id, faellig_um, lease_bis, versuche)
   VALUES ($1, $2, 'telnyx', $3, $4, now() + $5::double precision * interval '1 millisecond', NULL, 0) RETURNING gewollt_um`;
-const VERMERKE_SQL = "SELECT count(*)::int AS anzahl FROM leitung_auflegen WHERE leitung = $1";
 
 async function vermerke({ leitung, weg, callId, faelligInMs = 0 }) {
   const {
     rows: [zeile],
   } = await umgebung.srv.sql(VERMERK_SQL, [leitung, weg, callId, BETREIBER, faelligInMs]);
   return alsMs(zeile.gewollt_um);
-}
-
-async function vermerkeFuer(leitung) {
-  const {
-    rows: [zeile],
-  } = await umgebung.srv.sql(VERMERKE_SQL, [leitung]);
-  return zeile.anzahl;
 }
 
 const WUNSCH_MIT_MS_SQL = `INSERT INTO leitung_auflegen (leitung, weg, provider, call_id, tenant_id, faellig_um, lease_bis, versuche, gewollt_um)
@@ -361,31 +353,31 @@ test("9173 K3: bestaetigt Telnyx das Ende der Leitung eines Anrufs ohne Vorspann
   assert.equal(iso(ende.ende), iso(gewollt), "ended_at ist der Auflegewunsch vor dem Neustart, nicht der Zeitpunkt des Nachholens mindestens eine Minute spaeter");
 });
 
-test("9173 K4: bestaetigt Telnyx das Ende einer Leitung, deren Anruf es nicht mehr gibt, ist der Vermerk weg und Hermes schickt keine weiteren Auflegebefehle", GRENZE, async () => {
+test("9173 K4: bestaetigt Telnyx das Ende einer Leitung, deren Anruf es nicht mehr gibt, schickt Hermes keinen weiteren Auflegebefehl", GRENZE, async () => {
   const leitung = "cc_9173_ohne_anruf";
   telnyx.antworten.set(leitung, () => SCHON_BEENDET);
   await vermerke({ leitung, weg: "callControl", callId: "call_9173_gibt_es_nicht" });
 
   await fristenLauf();
   assert.equal(befehleFuer(telnyx.auflegen, leitung).length, 1, "Vorbedingung: Hermes hat die Leitung aufgelegt, und Telnyx hat ihr Ende bestaetigt");
-  assert.equal(await vermerkeFuer(leitung), 0, "nach der Bestaetigung von Telnyx ist der Vermerk zum Auflegen erledigt");
 
   await fristenLaufNachSprung();
   assert.equal(befehleFuer(telnyx.auflegen, leitung).length, 1, "fuer eine bestaetigte Leitung geht kein weiterer Auflegebefehl an Telnyx");
 });
 
-test("9173 K5: ein Zwischenstatus in-progress ueber /voice/status laesst den Vermerk zum Auflegen eines eingehenden TeXML-Anrufs stehen, erst ein Endstatus erledigt ihn", GRENZE, async () => {
+test("9173 K5: meldet Telnyx fuer einen eingehenden Anruf in-progress, legt Hermes ihn eine Minute spaeter trotzdem auf; erst nach completed geht kein Auflegebefehl mehr hinaus", GRENZE, async () => {
   const sid = EINGEHEND_TEXML.twilioSid;
   await vermerke({ leitung: sid, weg: "texml", callId: EINGEHEND_TEXML.id, faelligInMs: MS_JE_MINUTE });
 
   assert.equal((await meldeStatus(EINGEHEND_TEXML, "in-progress")).status, HTTP_OK);
   await umgebung.srv.hintergrund.abwarten();
-  await fristenLauf();
-  assert.equal(await vermerkeFuer(sid), 1, "in-progress ist kein Ende der Leitung, der Wunsch aufzulegen bleibt bestehen");
+  await fristenLaufNachSprung();
+  assert.equal(befehleFuer(telnyx.texml, sid).length, 1, "in-progress ist kein Ende der Leitung, Hermes legt sie auf, sobald der Auflegewunsch faellig ist");
 
   assert.equal((await meldeStatus(EINGEHEND_TEXML, "completed")).status, HTTP_OK);
   await umgebung.srv.hintergrund.abwarten();
-  assert.equal(await vermerkeFuer(sid), 0, "completed bestaetigt das Ende der Leitung");
+  await fristenLaufNachSprung();
+  assert.equal(befehleFuer(telnyx.texml, sid).length, 1, "completed bestaetigt das Ende der Leitung, danach geht kein Auflegebefehl mehr hinaus");
 });
 
 test("9173 H2: bestaetigt Telnyx das Ende einer Leitung, endet der Anruf auf die Millisekunde genau mit dem Auflegewunsch als Ende", GRENZE, async () => {
