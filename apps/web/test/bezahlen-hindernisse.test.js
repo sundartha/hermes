@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { uhrVorstellen } from "../../../test/helpers/test-uhr.js";
 import {
+  ACCOUNT_EXISTS,
   ANONYMOUS,
   CLIENT_SECRET,
   CONSENT,
@@ -51,7 +52,6 @@ const DECLINED = "Deine Karte wurde abgelehnt (Wortlaut von Stripe).";
 const NEW_CONSENT = Object.freeze({ text: "Neuer Wortlaut der Zustimmung vom Server.", fassung: "fedcba9876543210" });
 const SECOND_KASSE = "cs_test_zweite";
 
-const ACCOUNT_EXISTS = json(HTTP.conflict, { error: "account_exists" });
 const CONSENT_OUTDATED = json(HTTP.conflict, { error: "consent_outdated", zustimmung: NEW_CONSENT });
 const CHECKOUT_EXPIRED = json(HTTP.conflict, { error: "checkout_expired" });
 const ALREADY_PAID = json(HTTP.conflict, { error: "already_paid", rueckkehr: RETURN_URL });
