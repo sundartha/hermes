@@ -4,12 +4,17 @@ interface Konto {
   kaufUnbestaetigt?: boolean | null | undefined;
 }
 
-export function istBetreiber(konto: Konto | null | undefined, adminEmails: readonly string[]): boolean {
+export function istEingetragen(konto: Konto | null | undefined, adminEmails: readonly string[]): boolean {
   if (!konto || konto.kaufUnbestaetigt) return false;
   const adresse = konto.email?.toLowerCase();
-  return konto.role === "admin" || adminEmails.some((eingetragen) => eingetragen.toLowerCase() === adresse);
+  return adminEmails.some((eingetragen) => eingetragen.toLowerCase() === adresse);
+}
+
+export function istBetreiber(konto: Konto | null | undefined, adminEmails: readonly string[]): boolean {
+  if (!konto || konto.kaufUnbestaetigt) return false;
+  return konto.role === "admin" || istEingetragen(konto, adminEmails);
 }
 
 export function betreiberKennzeichen(konto: Konto, adminEmails: readonly string[]): { betreiber?: true } {
-  return istBetreiber(konto, adminEmails) ? { betreiber: true } : {};
+  return istEingetragen(konto, adminEmails) ? { betreiber: true } : {};
 }

@@ -45,10 +45,10 @@ export async function starteHermesMitUhr(env, vorStart = []) {
 
 const MAILVERSAND = Object.freeze({ methode: "POST", pfad: "/v3/smtp/email" });
 
-export async function starteHermesAmNachbau(t, vorStart = []) {
+export async function starteHermesAmNachbau(t, vorStart = [], env = {}) {
   const nachbau = await starteNachbau(t);
   const { BREVO_API_BASE, STRIPE_API_BASE, STRIPE_SECRET_KEY } = nachbau.umgebungFuerHermes;
-  const srv = await starteHermesMitUhr({ BREVO_API_BASE, STRIPE_API_BASE, STRIPE_SECRET_KEY, BREVO_API_KEY: BREVO_ABO_MESSUNG_SCHLUESSEL, MAIL_FROM: "absender@widerruf.invalid" }, vorStart);
+  const srv = await starteHermesMitUhr({ BREVO_API_BASE, STRIPE_API_BASE, STRIPE_SECRET_KEY, BREVO_API_KEY: BREVO_ABO_MESSUNG_SCHLUESSEL, MAIL_FROM: "absender@widerruf.invalid", ...env }, vorStart);
   t.after(() => srv.stop());
 
   const alsMails = (anfragen) => anfragen.map(({ inhalt }) => JSON.parse(inhalt)).map(({ to, subject, textContent, htmlContent }) => ({ an: to[0].email, betreff: subject, text: textContent, html: htmlContent }));
