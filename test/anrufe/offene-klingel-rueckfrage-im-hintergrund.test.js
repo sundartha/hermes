@@ -4,8 +4,6 @@ import { test } from "node:test";
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { EL_CALL_BINDING_SIP_HEADER } from "../../src/elevenlabs/inbound-sip-uri.ts";
 import { ELEVENLABS_INIT_PATH, INIT_TOKEN_HEADER } from "../../src/begriffe/anrufe.ts";
-import { dynamicVariables } from "../../src/elevenlabs/outbound.js";
-import { begruessungAus } from "../../src/i18n/eingang.ts";
 import { EL_INBOUND_ACCESS_BOOT_ENV, begruessungszeile, seedCall } from "../helpers.js";
 import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { elInboundInitSpawnEnv, isoVor, spawnSeedWartenderElCall } from "../_iel-inbound-harness.js";
@@ -29,9 +27,6 @@ const DYNAMIC_VARIABLES_KEYS = "background begruessung_hinweis call_limit_s call
 const RUECKFRAGE_ENV = { CONSULT_ENABLED: "true", ASSISTANT_CONTEXT_ENABLED: "true", IN_CALL_CONSULT_ENABLED: "true" };
 const RUECKFRAGE_GESPERRT_ENV = { CONSULT_ENABLED: "false", ASSISTANT_CONTEXT_ENABLED: "true", IN_CALL_CONSULT_ENABLED: "true" };
 
-const INIT = "2026-01-01T10:00:00.000Z";
-const FUENF_SEKUNDEN_NACH_DEM_INIT = "2026-01-01T10:00:05.000Z";
-const EINE_MINUTE_NACH_DEM_INIT = "2026-01-01T10:01:00.000Z";
 const VOR_DEM_INIT = "2026-01-01T09:58:00.000Z";
 const BEANTWORTET_VOR_DEM_INIT = "2026-01-01T09:59:00.000Z";
 
@@ -70,84 +65,62 @@ const ausgehenderAnruf = (nummer, extra = {}) =>
     ...extra,
   });
 
-const ANRUFE = {
-  offen: ausgehenderAnruf(1, { consults: [offeneRueckfrage()] }),
-  wiederholt: ausgehenderAnruf(2, { consults: [offeneRueckfrage()] }),
-};
-
-const ANRUFE_GESPERRT = { offen: ausgehenderAnruf(3, { consults: [offeneRueckfrage()] }) };
-
-const hintergrund = ({ consults = [], context = { summary: ZUSAMMENFASSUNG } } = {}) =>
-  dynamicVariables({
-    call: { to: ANGERUFENER, goal: OBJECTIVE, elBoundAt: INIT, context, consults },
-    owner: "Jonas Beispiel",
-    begruessung: begruessungAus(null),
-    openingLine: BEGRUESSUNGSZEILE.openingLine,
-    time: { ownerZone: "Europe/Berlin", today: "2026-01-01" },
-    consultAllowed: true,
-    lookupAllowed: false,
-    tenantToken: "",
-    environment: "production",
-  }).background;
-
-const uhrNachDemInit = (t) => t.mock.timers.enable({ apis: ["Date"], now: Date.parse(EINE_MINUTE_NACH_DEM_INIT) });
-
-for (const { lage, angaben, fragen } of [
-  { lage: "eine offene Rueckfrage aus der Klingelzeit", angaben: { consults: [offeneRueckfrage()] }, fragen: [KLINGEL_FRAGE] },
-  { lage: "eine offene Rueckfrage ohne sonstigen Hintergrund", angaben: { context: {}, consults: [offeneRueckfrage()] }, fragen: [KLINGEL_FRAGE] },
+const MIT_FRAGEN = [
+  { lage: "eine offene Rueckfrage ohne sonstigen Hintergrund", anruf: ausgehenderAnruf(1, { context: {}, consults: [offeneRueckfrage()] }), fragen: [KLINGEL_FRAGE] },
   {
     lage: "zwei offene Rueckfragen",
-    angaben: { consults: [offeneRueckfrage(), offeneRueckfrage({ seq: 1, questions: [ZWEITE_KLINGEL_FRAGE] })] },
+    anruf: ausgehenderAnruf(2, { consults: [offeneRueckfrage(), offeneRueckfrage({ seq: 1, questions: [ZWEITE_KLINGEL_FRAGE] })] }),
     fragen: [KLINGEL_FRAGE, ZWEITE_KLINGEL_FRAGE],
   },
-])
-  test(`K8: ${lage}: der Agent erfaehrt jede Frage im Wortlaut und holt die Antwort mit get_consult`, (t) => {
-    uhrNachDemInit(t);
-    const text = hintergrund(angaben);
-    assert.deepEqual([...fragen, GET_CONSULT].filter((teil) => !text.includes(teil)), [], text);
-  });
+];
 
-for (const { lage, consult } of [
-  { lage: "erst nach Gespraechsbeginn gestellt", consult: offeneRueckfrage({ askedAt: FUENF_SEKUNDEN_NACH_DEM_INIT }) },
-  { lage: "ohne lesbaren Zeitpunkt", consult: offeneRueckfrage({ askedAt: null }) },
-  { lage: "schon beantwortet", consult: beantworteteKlingelRueckfrage() },
-  { lage: "abgelaufen", consult: { ...offeneRueckfrage(), status: "expired" } },
-  { lage: "ohne Fragen", consult: { ...offeneRueckfrage(), questions: undefined } },
-  { lage: "nur aus Leerzeichen", consult: offeneRueckfrage({ questions: [NUR_LEERZEICHEN] }) },
-])
-  test(`K8: eine Rueckfrage, ${lage}, aendert den Hintergrund des Agenten nicht`, (t) => {
-    uhrNachDemInit(t);
-    assert.equal(hintergrund({ consults: [consult] }), hintergrund());
-  });
+const OHNE_WIRKUNG = [
+  { lage: "ohne lesbaren Zeitpunkt", anruf: ausgehenderAnruf(3, { consults: [offeneRueckfrage({ askedAt: null })] }) },
+  { lage: "schon beantwortet", anruf: ausgehenderAnruf(4, { consults: [beantworteteKlingelRueckfrage()] }) },
+  { lage: "abgelaufen", anruf: ausgehenderAnruf(5, { consults: [{ ...offeneRueckfrage(), status: "expired" }] }) },
+  { lage: "ohne Fragen", anruf: ausgehenderAnruf(6, { consults: [{ ...offeneRueckfrage(), questions: undefined }] }) },
+  { lage: "nur aus Leerzeichen", anruf: ausgehenderAnruf(7, { consults: [offeneRueckfrage({ questions: [NUR_LEERZEICHEN] })] }) },
+];
 
-test("K8: ein leerer Eintrag neben einer echten Frage aendert den Hintergrund des Agenten nicht", (t) => {
-  uhrNachDemInit(t);
-  assert.equal(hintergrund({ consults: [offeneRueckfrage({ questions: [NUR_LEERZEICHEN, KLINGEL_FRAGE] })] }), hintergrund({ consults: [offeneRueckfrage()] }));
-});
+const ANRUFE = {
+  offen: ausgehenderAnruf(8, { consults: [offeneRueckfrage()] }),
+  wiederholt: ausgehenderAnruf(9, { consults: [offeneRueckfrage()] }),
+  ohneRueckfrage: ausgehenderAnruf(10),
+  eineFrage: ausgehenderAnruf(15, { consults: [offeneRueckfrage()] }),
+  spaeterGefragt: ausgehenderAnruf(11),
+  ohneKontext: ausgehenderAnruf(12, { context: {} }),
+  leerzeichenUndFrage: ausgehenderAnruf(13, { consults: [offeneRueckfrage({ questions: [NUR_LEERZEICHEN, KLINGEL_FRAGE] })] }),
+};
+const ANRUFE_ERLAUBT = [...Object.values(ANRUFE), ...[...MIT_FRAGEN, ...OHNE_WIRKUNG].map(({ anruf }) => anruf)];
 
-test("K8: ohne Kontext und ohne Rueckfrage ist der Hintergrund des Agenten leer", () => {
-  assert.equal(hintergrund({ context: {} }), "");
-});
+const ANRUF_GESPERRT = ausgehenderAnruf(14, { consults: [offeneRueckfrage()] });
 
 const seedMit = (anrufe) => {
   const inbound = spawnSeedWartenderElCall({ callId: "call_7658_h3_inbound", bindungsToken: bindungsToken(0), answeredVorS: 2 });
-  return { ...inbound, calls: [...inbound.calls, ...Object.values(anrufe)] };
+  return { ...inbound, calls: [...inbound.calls, ...anrufe] };
 };
 
-const RUECKFRAGEN_WIEDERHERSTELLEN_SQL = "UPDATE call SET consults = $1::jsonb WHERE id = $2 RETURNING id";
+const RUECKFRAGEN_SETZEN_SQL = "UPDATE call SET consults = $1::jsonb WHERE id = $2 RETURNING id";
+const GESPRAECHSBEGINN_SQL = "SELECT el_bound_at FROM call WHERE id = $1";
 
-async function oeffneGeseedeteKlingelRueckfragen(srv, anrufe) {
-  const mitOffenerRueckfrage = Object.values(anrufe).filter((anruf) => (anruf.consults ?? []).some((consult) => consult.status === "open"));
-  for (const anruf of mitOffenerRueckfrage) {
-    const { rows } = await srv.sql(RUECKFRAGEN_WIEDERHERSTELLEN_SQL, [JSON.stringify(anruf.consults), anruf.id]);
-    assert.equal(rows.length, 1, `Vorbedingung: ${anruf.id} traegt nach dem Start seine offene Klingel-Rueckfrage`);
-  }
+async function setzeRueckfragen(srv, id, consults) {
+  const { rows } = await srv.sql(RUECKFRAGEN_SETZEN_SQL, [JSON.stringify(consults), id]);
+  assert.equal(rows.length, 1, `Vorbedingung: ${id} traegt seine Rueckfragen in der Datenbank`);
+}
+
+async function oeffneBeimStartGeschlosseneRueckfragen(srv, anrufe) {
+  for (const { id, consults } of anrufe) if (consults?.length) await setzeRueckfragen(srv, id, consults);
+}
+
+async function eineMillisekundeNachGespraechsbeginn(srv, id) {
+  const { rows } = await srv.sql(GESPRAECHSBEGINN_SQL, [id]);
+  return new Date(Date.parse(rows[0].el_bound_at) + 1).toISOString();
 }
 
 async function mitServer(env, anrufe, lauf) {
   const srv = await starteHermesAufTestdatenbank({ env: { ...env, ...elInboundInitSpawnEnv(AGENT_ID) }, seed: seedMit(anrufe) });
   try {
-    await oeffneGeseedeteKlingelRueckfragen(srv, anrufe);
+    await oeffneBeimStartGeschlosseneRueckfragen(srv, anrufe);
     return await lauf(srv);
   } finally {
     await srv.stop();
@@ -173,7 +146,9 @@ function assertNenntOffeneFrageMitAbruf(variablen) {
 }
 
 test("K8: offene Klingel-Rueckfrage in der Init-Antwort, Rueckfrage erlaubt", async (ctx) => {
-  await mitServer(RUECKFRAGE_ENV, ANRUFE, async (srv) => {
+  await mitServer(RUECKFRAGE_ENV, ANRUFE_ERLAUBT, async (srv) => {
+    const ohneRueckfrage = await init(srv, ANRUFE.ohneRueckfrage);
+
     await ctx.test("der Agent bekommt die offene Frage mit get_consult, der uebrige Hintergrund und alle Angaben bleiben", async () => {
       const variablen = await init(srv, ANRUFE.offen);
       assertNenntOffeneFrageMitAbruf(variablen);
@@ -187,12 +162,39 @@ test("K8: offene Klingel-Rueckfrage in der Init-Antwort, Rueckfrage erlaubt", as
       assertNenntOffeneFrageMitAbruf(wiederholung);
       assert.equal(wiederholung.background, erster.background);
     });
+
+    for (const { lage, anruf, fragen } of MIT_FRAGEN)
+      await ctx.test(`${lage}: der Agent erfaehrt jede Frage im Wortlaut und holt die Antwort mit get_consult`, async () => {
+        const { background } = await init(srv, anruf);
+        assert.deepEqual([...fragen, GET_CONSULT].filter((teil) => !background.includes(teil)), [], background);
+      });
+
+    for (const { lage, anruf } of OHNE_WIRKUNG)
+      await ctx.test(`eine Rueckfrage, ${lage}, aendert den Hintergrund des Agenten nicht`, async () => {
+        assert.equal((await init(srv, anruf)).background, ohneRueckfrage.background);
+      });
+
+    await ctx.test("eine Rueckfrage, erst nach Gespraechsbeginn gestellt, aendert den Hintergrund des Agenten nicht", async () => {
+      const { spaeterGefragt } = ANRUFE;
+      const vorDerFrage = await init(srv, spaeterGefragt);
+      const askedAt = await eineMillisekundeNachGespraechsbeginn(srv, spaeterGefragt.id);
+      await setzeRueckfragen(srv, spaeterGefragt.id, [offeneRueckfrage({ askedAt })]);
+      assert.equal((await init(srv, spaeterGefragt)).background, vorDerFrage.background);
+    });
+
+    await ctx.test("ein leerer Eintrag neben einer echten Frage aendert den Hintergrund des Agenten nicht", async () => {
+      assert.equal((await init(srv, ANRUFE.leerzeichenUndFrage)).background, (await init(srv, ANRUFE.eineFrage)).background);
+    });
+
+    await ctx.test("ohne Kontext und ohne Rueckfrage ist der Hintergrund des Agenten leer", async () => {
+      assert.equal((await init(srv, ANRUFE.ohneKontext)).background, "");
+    });
   });
 });
 
 test("K8: ist die Rueckfrage fuer den Mandanten gesperrt, erfaehrt der Agent, welcher Inhalt fehlt, und nichts von get_consult", async () => {
-  await mitServer(RUECKFRAGE_GESPERRT_ENV, ANRUFE_GESPERRT, async (srv) => {
-    const variablen = await init(srv, ANRUFE_GESPERRT.offen);
+  await mitServer(RUECKFRAGE_GESPERRT_ENV, [ANRUF_GESPERRT], async (srv) => {
+    const variablen = await init(srv, ANRUF_GESPERRT);
     assert.equal(variablen.consult_available, "unavailable");
     assert.ok(variablen.background.includes(KLINGEL_FRAGE), variablen.background);
     assert.ok(!variablen.background.includes(GET_CONSULT), variablen.background);
