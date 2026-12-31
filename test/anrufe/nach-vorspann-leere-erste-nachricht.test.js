@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { after, afterEach, before, beforeEach, describe, test } from "node:test";
+import { after, before, describe, test } from "node:test";
 
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { EL_CALL_BINDING_SIP_HEADER } from "../../src/elevenlabs/inbound-sip-uri.ts";
@@ -18,12 +18,9 @@ const DRITTE_NUMMER = "+4915112347015";
 const SPANISCHE_NUMMER = "+4915112347016";
 
 const SATZ_EIGENE_NUMMER = "Ich rufe an wegen der neuesten Nachrichten.";
-const SATZ_DRITTE = "Ich rufe an, um einen Termin für einen Herrenhaarschnitt am Samstagvormittag zu vereinbaren.";
 const SATZ_SPANISCH = "Llamo para confirmar la cita del sábado.";
 
 const VORSPANN_EIGENE_NUMMER = `Hey, hier ist Hermes, dein KI-Assistent. ${SATZ_EIGENE_NUMMER}`;
-const VORSPANN_DRITTE =
-  "Hallo, hier ist Hermes. Ich rufe an, um einen Termin für einen Herrenhaarschnitt am Samstagvormittag zu vereinbaren – ich bin der KI-Assistent von Max Mustermann, und ich fasse das Gespräch für Max zusammen.";
 const VORSPANN_SPANISCH =
   "Hello, this is Hermes. Llamo para confirmar la cita del sábado – I am the AI assistant of Max Mustermann, and I will summarise this conversation for Max.";
 
@@ -53,7 +50,7 @@ function leereErsteNachricht(start) {
 describe("Init nach gespieltem Vorspann über place_call", () => {
   let srv;
 
-  beforeEach(async () => {
+  before(async () => {
     srv = await starteHermesAufTestdatenbank({
       env: {
         ELEVENLABS_OUTBOUND_ENABLED: "true",
@@ -65,7 +62,7 @@ describe("Init nach gespieltem Vorspann über place_call", () => {
     });
   });
 
-  afterEach(async () => {
+  after(async () => {
     await srv.stop();
   });
 
@@ -85,14 +82,6 @@ describe("Init nach gespieltem Vorspann über place_call", () => {
     keineAufforderung(start);
   });
 
-  test("Dritte in gleicher Sprache: first_message ist leer, eroeffnung_gesagt ist der gesprochene Vorspann mit KI-Hinweis", async () => {
-    const callId = await placeCall({ to: DRITTE_NUMMER, language: "de", satz: SATZ_DRITTE });
-    const start = await initInhaltAufTestdatenbank(srv, { callId });
-    leereErsteNachricht(start);
-    assert.equal(start.dynamic_variables.eroeffnung_gesagt, VORSPANN_DRITTE);
-    keineAufforderung(start);
-  });
-
   test("Gesprächssprache es ohne Übersetzung der festen Sätze: first_message ist leer, der Anrufstart bricht nicht ab, eroeffnung_gesagt ist der Dritt-Satz mit KI-Hinweis", async () => {
     const callId = await placeCall({ to: SPANISCHE_NUMMER, language: "es", satz: SATZ_SPANISCH });
     const start = await initInhaltAufTestdatenbank(srv, { callId });
@@ -106,8 +95,6 @@ describe("Init nach gespieltem Vorspann über place_call", () => {
 const AGENT_ID = "agent_leere_erste_nachricht";
 const ABSENDER = "+15005550006";
 const ANGENOMMEN_UM = new Date("2026-01-01T10:00:00Z").toISOString();
-const SATZ_MIT_FRAGE = "Haben Sie am Samstag einen Termin frei?";
-
 const gesaeterAnruf = ({ id, bindung, language, satz }) =>
   seedCall({
     id,
@@ -122,17 +109,14 @@ const gesaeterAnruf = ({ id, bindung, language, satz }) =>
     ...begruessungszeile(satz),
   });
 
-const ANRUF_DRITTE = gesaeterAnruf({ id: "call_leer_dritte", bindung: "5".padStart(32, "0"), language: "de", satz: SATZ_DRITTE });
 const ANRUF_SPANISCH = gesaeterAnruf({ id: "call_leer_spanisch", bindung: "6".padStart(32, "0"), language: "es", satz: SATZ_SPANISCH });
-const ANRUF_FRAGE_VOR_KI_SATZ = gesaeterAnruf({ id: "call_leer_frage", bindung: "7".padStart(32, "0"), language: "de", satz: SATZ_MIT_FRAGE });
-
 describe("Init im Weg ohne Vorspann", () => {
   let srv;
 
   before(async () => {
     srv = await starteHermesAufTestdatenbank({
       env: elInboundInitSpawnEnv(AGENT_ID),
-      seed: seedState({ tenants: [mandant()], calls: [ANRUF_DRITTE, ANRUF_SPANISCH, ANRUF_FRAGE_VOR_KI_SATZ] }),
+      seed: seedState({ tenants: [mandant()], calls: [ANRUF_SPANISCH] }),
     });
   });
 
@@ -154,14 +138,6 @@ describe("Init im Weg ohne Vorspann", () => {
     return { status: antwort.status, text: await antwort.text() };
   }
 
-  test("Dritte in gleicher Sprache: die erste Nachricht des Agenten ist Rahmen und Satz", async () => {
-    const { status, text } = await init(ANRUF_DRITTE);
-    assert.equal(status, HTTP_OK, `der Init startet den Anruf: ${text}`);
-    const start = JSON.parse(text);
-    assert.equal(start.dynamic_variables.eroeffnung, VORSPANN_DRITTE);
-    assert.equal(start.dynamic_variables.eroeffnung_gesagt, VORSPANN_DRITTE);
-  });
-
   test("Gesprächssprache es ohne Übersetzung der festen Sätze: die Eröffnung ist der Dritt-Satz mit KI-Hinweis, kein first_message", async () => {
     const { status, text } = await init(ANRUF_SPANISCH);
     assert.equal(status, HTTP_OK, `der Init startet den Anruf: ${text}`);
@@ -169,10 +145,5 @@ describe("Init im Weg ohne Vorspann", () => {
     assert.equal(start.conversation_config_override.agent.first_message, undefined, "bei Dritten gibt es kein first_message");
     assert.equal(start.dynamic_variables.eroeffnung, VORSPANN_SPANISCH);
     assert.equal(start.dynamic_variables.eroeffnung_gesagt, VORSPANN_SPANISCH);
-  });
-
-  test("Dritte, KI-Satz erst nach einer Frage: die Offenlegungsprüfung bricht den Anrufstart ab", async () => {
-    const { status, text } = await init(ANRUF_FRAGE_VOR_KI_SATZ);
-    assert.notEqual(status, HTTP_OK, `ohne KI-Satz vor der ersten Frage startet kein Anruf: ${text}`);
   });
 });

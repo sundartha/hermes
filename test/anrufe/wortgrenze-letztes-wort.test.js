@@ -4,6 +4,7 @@ import { seedState, seedCall } from "../helpers.js";
 import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import http from "node:http";
+import { clampAtWordBoundary } from "../../src/utils/eingang.ts";
 
 const HTTP_OK = 200;
 
@@ -39,7 +40,8 @@ const TITEL_TRENNER = ": ";
 const AUSZUG_ANFANG =
   "Im November 2026 gilt ein neuer Plan: Sprechstunde nur vormittags, Rezepte nur nach Vorbestellung, Befunde per Post, und telefonisch erreichbar ist die Praxis am Brueckentag ";
 const AUSZUG_ENDE = " mehr, auch nicht per Mail.";
-const FAKT_ENDE_BIS_BRUECKENTAG = "und telefonisch erreichbar ist die Praxis am Brueckentag";
+const FAKT_BIS_BRUECKENTAG =
+  "Praxis Dr. Hoffmann: Im November 2026 gilt ein neuer Plan: Sprechstunde nur vormittags, Rezepte nur nach Vorbestellung, Befunde per Post, und telefonisch erreichbar ist die Praxis am Brueckentag";
 
 const LOOKUP_ENV = Object.freeze({
   EXA_API_KEY: "exa-test-key",
@@ -80,7 +82,7 @@ async function fragRecherche(auszug) {
 const faktVon = (wortNachBrueckentag) =>
   `${TITEL}${TITEL_TRENNER}${AUSZUG_ANFANG}${wortNachBrueckentag}${AUSZUG_ENDE}`;
 
-test("wortgrenze S1: Leerzeichen genau an der Grenze, Recherche-Fakt behaelt das letzte Wort 'nicht'", async () => {
+test("wortgrenze S1: endet das Wort nicht genau an der Grenze von 200 Zeichen, liest der Agent den Recherche-Fakt mit diesem Wort vor", async () => {
   const fakt = faktVon("nicht");
   assert.equal(fakt[FAKT_GRENZE_ZEICHEN], " ", "Vorbedingung: Leerzeichen an Stelle 200");
   const erwarteterFakt = fakt.slice(0, FAKT_GRENZE_ZEICHEN);
@@ -92,22 +94,12 @@ test("wortgrenze S1: Leerzeichen genau an der Grenze, Recherche-Fakt behaelt das
   );
 });
 
-test("wortgrenze B2: Grenze mitten im Wort 'niemals' bleibt beim Wort davor", async () => {
-  const fakt = faktVon("niemals");
-  assert.equal(fakt[FAKT_GRENZE_ZEICHEN], "l", "Vorbedingung: 'l' an Stelle 200");
-  const antwort = await fragRecherche(fakt.slice(TITEL.length + TITEL_TRENNER.length));
-  assert.equal(antwort.status, "ok");
-  assert.ok(antwort.answer.endsWith(FAKT_ENDE_BIS_BRUECKENTAG), `Fakt endet bei Brueckentag: ${antwort.answer}`);
-  assert.ok(!antwort.answer.endsWith("niema"), `kein Bruchstueck von niemals am Ende: ${antwort.answer}`);
-});
-
-test("wortgrenze B3: Leerzeichen erst eine Stelle hinter der Grenze behaelt 'nichts' nicht", async () => {
-  const fakt = faktVon("nichts");
-  assert.equal(fakt[FAKT_GRENZE_ZEICHEN], "s", "Vorbedingung: 's' an Stelle 200");
-  assert.equal(fakt[FAKT_GRENZE_ZEICHEN + 1], " ", "Vorbedingung: Leerzeichen an Stelle 201");
-  const antwort = await fragRecherche(fakt.slice(TITEL.length + TITEL_TRENNER.length));
-  assert.equal(antwort.status, "ok");
-  assert.ok(antwort.answer.endsWith(FAKT_ENDE_BIS_BRUECKENTAG), `Fakt endet bei Brueckentag: ${antwort.answer}`);
-  assert.ok(!antwort.answer.includes("nichts"), `kein nichts im Fakt: ${antwort.answer}`);
-});
-
+for (const { fall, wort, zeichenAnDerGrenze } of [
+  { fall: "mitten im Wort niemals", wort: "niemals", zeichenAnDerGrenze: "l" },
+  { fall: "ein Zeichen vor dem Ende des Wortes nichts", wort: "nichts", zeichenAnDerGrenze: "s" },
+])
+  test(`Liegt die Grenze von 200 Zeichen ${fall}, endet der Text mit dem ganzen Wort davor`, () => {
+    const fakt = faktVon(wort);
+    assert.equal(fakt[FAKT_GRENZE_ZEICHEN], zeichenAnDerGrenze, "Vorbedingung: Zeichen an Stelle 200");
+    assert.equal(clampAtWordBoundary(fakt, FAKT_GRENZE_ZEICHEN), FAKT_BIS_BRUECKENTAG);
+  });
