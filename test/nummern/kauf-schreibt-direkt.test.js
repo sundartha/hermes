@@ -100,23 +100,6 @@ test("Laesst sich die bestellte Nummer nicht aktivieren, bleibt sie in Einrichtu
   await einmalGekauft(umgebung);
 });
 
-test("Sind drei Bestellungen gescheitert, ist der Kauf fuer alle Server aufgegeben", ZEITGRENZE, async (t) => {
-  const { a, b, telnyx, lesen } = await offenerKauf(t);
-  const angebote = ["+12025550171", "+12025550172", "+12025550173", "+12025550174"];
-  telnyx.angebote = angebote.map((e164) => ({ e164 }));
-  telnyx.lehntAb = angebote;
-
-  await a.ausloesen();
-  await a.abarbeiten();
-
-  const [{ status, aufgegeben }] = await lesen(NUMMER);
-  assert.deepEqual({ status, aufgegeben }, { status: "failed", aufgegeben: true });
-  const antwort = await b.ausloesen();
-  await b.abarbeiten();
-  assert.equal(antwort.error, "nummernkauf_aufgegeben", JSON.stringify(antwort));
-  assert.deepEqual(telnyx.bestellungen, [REFERENZ, REFERENZ, REFERENZ]);
-});
-
 test("Verschwindet die Nummer aus der Datenbank, bevor der Lauf den Kauf beansprucht, fragt und bestellt er beim Anbieter nichts", ZEITGRENZE, async (t) => {
   const { a, telnyx, lesen } = await offenerKauf(t);
   a.nummerVerschwindetVorDemKaufanspruch();

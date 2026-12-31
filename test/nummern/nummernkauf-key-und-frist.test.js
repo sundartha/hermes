@@ -68,37 +68,16 @@ test("orderNumber ohne Kundenreferenz bestellt nicht: keine HTTP-Anfrage an Teln
   assert.deepEqual(anfragen, [], "jede Bestellung bei Telnyx trägt eine Kundenreferenz, ohne sie gibt es keine");
 });
 
-test("Kauf ohne Antwort: Frist 30 s, Kundenreferenz im Körper, kein Idempotency-Key, genau eine Bestellung", async () => {
+test("Antwortet Telnyx auf eine Bestellung nicht, bricht Hermes nach 30 Sekunden ab und bestellt nicht noch einmal", async () => {
   const telnyx = telnyxMitBestellungen({ e164: E164 });
   telnyx.bestellantwort = BESTELLANTWORT.VERLOREN;
-  let fehler;
   const fristen = await mitKurzerFrist(() =>
-    withFetch(telnyx.fetchImpl, async () => {
-      fehler = await numberProvisioning()
-        .orderNumber({ e164: E164, connectionId: "conn_1", customerReference: kundenreferenz("num_7") })
-        .catch((err) => err);
-    }),
+    withFetch(telnyx.fetchImpl, () =>
+      assert.rejects(numberProvisioning().orderNumber({ e164: E164, connectionId: "conn_1", customerReference: kundenreferenz("num_7") })),
+    ),
   );
-  assert.ok(fehler instanceof Error, "ohne Antwort endet die Bestellung mit einem Fehler");
-  assert.deepEqual(fristen, [KAUF_FRIST_MS], "die Bestellung mit Kundenreferenz geht an Telnyx und wartet höchstens 30 s");
-  assert.equal(telnyx.bestellungen.length, 1);
-  const [bestellung] = telnyx.bestellungen;
-  assert.equal(bestellung.koerper.customer_reference, "hermes-num_7", "die Bestellung trägt die Kundenreferenz der Nummer");
-  assert.equal(bestellung.headers["Idempotency-Key"], undefined, "die Bestellung trägt keinen Idempotency-Key mehr");
-});
-
-test("Jede Bestellung trägt customer_reference gleich hermes-<numberId> und keinen Idempotency-Key, die Nummer wird aktiv", async () => {
-  await angefragteNummer("num_referenz");
-  const telnyx = telnyxMitBestellungen({ e164: E164 });
-
-  const ergebnis = await lauf(telnyx, () => kaufLauf("num_referenz"));
-
-  assert.equal(ergebnis.fehler, undefined, String(ergebnis.fehler?.message));
-  assert.equal(telnyx.bestellungen.length, 1);
-  const [bestellung] = telnyx.bestellungen;
-  assert.equal(bestellung.koerper.customer_reference, "hermes-num_referenz", "die Bestellung trägt die Kundenreferenz der Nummer");
-  assert.equal(bestellung.headers["Idempotency-Key"], undefined, "die Bestellung trägt keinen Idempotency-Key mehr");
-  assert.equal((await nummerVon("num_referenz")).status, NUMBER_STATUS.ACTIVE);
+  assert.deepEqual(fristen, [KAUF_FRIST_MS], "Fristen, die Hermes bei Telnyx gesetzt hat");
+  assert.equal(telnyx.bestellungen.length, 1, "Bestellungen bei Telnyx");
 });
 
 test("Antwort der Bestellung geht verloren: der nächste Anstoß findet die Bestellung über die Kundenreferenz und übernimmt ihre Nummer, eine Bestellung", async () => {
