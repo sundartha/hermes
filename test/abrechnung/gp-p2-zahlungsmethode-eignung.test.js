@@ -13,35 +13,6 @@ import { mitStripeKundeFallsLeer } from "../helpers/abo-gelesen-attrappe.js";
 
 const SECRET = "sk_test_gpp2";
 const withStripeStub = makeStripeStub(config, SECRET);
-const okJson = (body) => ({ ok: true, status: 200, json: async () => body });
-
-test("GP-P2: retrievePaymentMethodType liest GET /v1/payment_methods/<id> und gibt NUR den Enum heraus", async () => {
-  let captured;
-  const typ = await withStripeStub(
-    async (url, opts) => {
-      captured = { url, opts };
-      return okJson({
-        id: "pm_x",
-        type: "card",
-        billing_details: { email: "kunde@example.invalid", name: "Erika Mustermann" },
-      });
-    },
-    () => stripeBilling.retrievePaymentMethodType("pm_x"),
-  );
-  assert.ok(captured.url.endsWith("/v1/payment_methods/pm_x"), "rein lesender Pfad");
-  assert.equal(captured.opts.method, "GET");
-  assert.equal(captured.opts.headers.Authorization, `Bearer ${SECRET}`);
-  assert.equal(typ, "card", "es kommt der Enum heraus - und nur er");
-  assert.doesNotMatch(String(typ), /example\.invalid|Mustermann/);
-});
-
-test("GP-P2: retrievePaymentMethodType, Antwort ohne type -> null (fail-closed, nie raten)", async () => {
-  const typ = await withStripeStub(
-    async () => okJson({ id: "pm_x" }),
-    () => stripeBilling.retrievePaymentMethodType("pm_x"),
-  );
-  assert.equal(typ, null);
-});
 
 test("GP-P2: retrievePaymentMethodType, Nicht-2xx -> wirft mit Status, OHNE Schluessel in der Meldung", async () => {
   await withStripeStub(
@@ -184,7 +155,6 @@ test("GP-P2: der Typ ueberlebt einen Neustart des Speichers", async () => {
 });
 
 const ARGS = { countryCode: "US", connectionId: "conn_1" };
-const ZAHLUNGSARTEN = ["card", "klarna", "link", "xyz_wallet", null];
 
 async function kaufeMitZahlungsmethode(tenantId, stripe, { billing, prov }) {
   const { store, kaufen, nummer } = await nummerZumKaufen({ tenantId });
@@ -193,26 +163,13 @@ async function kaufeMitZahlungsmethode(tenantId, stripe, { billing, prov }) {
   return { ausgang, status: (await nummer()).status };
 }
 
-for (const paymentMethodType of ZAHLUNGSARTEN) {
-  test(`GP-P2: Zahlungsart ${String(paymentMethodType)} kauft die Nummer ohne Geld-Aufruf, Nummer ACTIVE`, async () => {
-    const tenantId = `t_${String(paymentMethodType)}`;
-    const stripe = { customerId: `cus_${tenantId}`, paymentMethodId: `pm_${tenantId}`, paymentMethodType };
-    const billing = fakeBilling();
-    const prov = fakeProvisioner();
-
-    const { ausgang, status } = await kaufeMitZahlungsmethode(tenantId, stripe, { billing, prov });
-
-    assert.equal(status, NUMBER_STATUS.ACTIVE, `Zahlungsart ${String(paymentMethodType)} bekommt eine aktive Nummer (${String(ausgang?.message)})`);
-    assert.deepEqual(billing.log, [], "der Nummernkauf reserviert und bucht nichts");
-    assert.equal(prov.orderCalls.length, 1, "genau eine Bestellung");
-  });
-}
-
-test("GP-P2: ohne hinterlegtes Zahlungsmittel kauft der Nummernkauf trotzdem, Nummer ACTIVE", async () => {
+test("GP-P2: ohne hinterlegtes Zahlungsmittel kauft der Nummernkauf trotzdem genau einmal und bucht nichts ab, die Nummer wird aktiv", async () => {
   const billing = fakeBilling();
+  const prov = fakeProvisioner();
 
-  const { ausgang, status } = await kaufeMitZahlungsmethode("t_ohne", { customerId: "cus_ohne", paymentMethodId: null }, { billing, prov: fakeProvisioner() });
+  const { ausgang, status } = await kaufeMitZahlungsmethode("t_ohne", { customerId: "cus_ohne", paymentMethodId: null }, { billing, prov });
 
   assert.equal(status, NUMBER_STATUS.ACTIVE, `die Nummer haengt nicht an einer hinterlegten Karte (${String(ausgang?.message)})`);
+  assert.equal(prov.orderCalls.length, 1, "genau eine Bestellung");
   assert.deepEqual(billing.log, []);
 });

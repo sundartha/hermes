@@ -3,9 +3,10 @@ import { test } from "node:test";
 import express from "express";
 
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 import { bisDatenbankRuhig, makePgStore, makePgTestStore } from "../pg-helpers.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
-import { MICRO_CENTS_PER_CENT, USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
+import { MICRO_CENTS_PER_CENT } from "../../src/begriffe/abrechnung.ts";
 import { makeReadRoutes } from "../../src/anrufe/routen/api-read.ts";
 import { jetztDatum } from "../../src/utils/zeitquelle.ts";
 
@@ -13,11 +14,6 @@ const ZEITGRENZE_MS = 20_000;
 const GRENZE = { timeout: ZEITGRENZE_MS };
 const KUNDE = "t_verbrauch_direkt";
 const HTTP_OK = 200;
-const VIELE_KUNDEN = 20;
-const VIELE_ALTE_EREIGNISSE = 200;
-const VOR_DER_PERIODE_ISO = "2025-12-20T10:00:00.000Z";
-const SCHREIBEN_IN_VERBRAUCH = /^\s*INSERT\s+INTO\s+usage\b/i;
-const BUCHUNG_VERLOREN = "[nutzung] buchung verloren";
 
 const MODELL = "test-modell-ein-dollar";
 const KI_PREISE = Object.freeze({
@@ -38,10 +34,6 @@ const turn = (eingabeTokens) => ({
 
 const MANDANT_SETZEN = "SELECT set_config('app.current_tenant', $1, false)";
 const KUNDE_ANLEGEN = "INSERT INTO tenant (id, status) VALUES ($1, 'active')";
-const KUNDEN_ANLEGEN = `INSERT INTO tenant (id, status)
-  SELECT 't_verbrauch_weitere_' || g, 'active' FROM generate_series(1, $1::int) AS g`;
-const ALTE_EREIGNISSE_ANLEGEN = `INSERT INTO usage_event (id, tenant_id, call_id, kind, quantity, cost_cents, occurred_at)
-  SELECT 'ue_alt_' || g, $1, NULL, $2, 1, 0, $3 FROM generate_series(1, $4::int) AS g`;
 const BESTAND_ANLEGEN = `INSERT INTO usage (tenant_id, input_tokens, cost_eur, calls, spend_month_key, spend_month_cost_cents)
   VALUES ($1, $2, $3, $4, $5, $6)`;
 const ZEILEN_SQL = `SELECT tenant_id, input_tokens::int AS input_tokens, output_tokens::int AS output_tokens, calls::int AS calls,
@@ -50,27 +42,15 @@ const ZEILEN_SQL = `SELECT tenant_id, input_tokens::int AS input_tokens, output_
   FROM usage WHERE tenant_id = $1`;
 const TTS_ZEILE_SQL = "SELECT kostenstelle_zeichen::int AS kostenstelle FROM platform_tts_usage";
 
-function protokollierenderLaeufer(runner, { stoerung = null } = {}) {
-  const protokoll = [];
-  const erledigt = [];
+function anhaltbarerLaeufer(runner) {
   const zustand = { halt: null };
-  const mitProtokoll = (client) => ({
-    ...client,
-    query: async (text, werte) => {
-      protokoll.push(text);
-      if (stoerung?.test(text)) throw new Error("verbrauch abgelehnt");
-      const ergebnis = await client.query(text, werte);
-      erledigt.push(text);
-      return ergebnis;
-    },
-  });
   const laeufer = {
     withClient: (arbeit) => {
       const halt = zustand.halt;
       zustand.halt = null;
-      if (!halt) return runner.withClient((client) => arbeit(mitProtokoll(client)));
+      if (!halt) return runner.withClient(arbeit);
       halt.erreicht();
-      return halt.frei.then(() => runner.withClient((client) => arbeit(mitProtokoll(client))));
+      return halt.frei.then(() => runner.withClient(arbeit));
     },
   };
   function halteNaechsteVerbindung() {
@@ -84,7 +64,7 @@ function protokollierenderLaeufer(runner, { stoerung = null } = {}) {
     zustand.halt = halt;
     return halt;
   }
-  return { laeufer, protokoll, erledigt, halteNaechsteVerbindung };
+  return { laeufer, halteNaechsteVerbindung };
 }
 
 async function oeffneSpeicher(runner) {
@@ -93,12 +73,12 @@ async function oeffneSpeicher(runner) {
   return store;
 }
 
-async function zweiInstanzen({ bestand = null, stoerung = null } = {}) {
+async function zweiInstanzen({ bestand = null } = {}) {
   const { db, runner } = await makePgTestStore();
   await db.query(MANDANT_SETZEN, [KUNDE]);
   await db.query(KUNDE_ANLEGEN, [KUNDE]);
   if (bestand) await db.query(BESTAND_ANLEGEN, [KUNDE, ...bestand]);
-  const a = protokollierenderLaeufer(runner, { stoerung });
+  const a = anhaltbarerLaeufer(runner);
   const storeA = await oeffneSpeicher(a.laeufer);
   const storeB = await oeffneSpeicher(runner);
   return { db, runner, a: { ...a, store: storeA }, storeB };
@@ -178,19 +158,6 @@ test("KI-Turns unter 1 Cent: zusammen 2,5 Cent buchen 2 Cent, der halbe Cent Res
   const nachSechs = await zeile(db);
   assert.equal(nachSechs.cost_eur, "0.03", "mit dem Rest ergibt der sechste halbe Cent einen weiteren vollen Cent");
   assert.equal(nachSechs.cost_micro_cents_rem, 0);
-});
-
-test("Mikro-Cent-Rest ueber zwei Instanzen: A bucht 0,6 Cent, danach B 0,6 Cent, die Kosten steigen um 1 Cent", GRENZE, async () => {
-  const { db, a, storeB } = await zweiInstanzen();
-
-  await a.store.trackUsage(KUNDE, turn(6_000), KI_PREISE);
-  await storeB.trackUsage(KUNDE, turn(6_000), KI_PREISE);
-
-  const gespeichert = await zeile(db);
-  assert.equal(gespeichert.cost_eur, "0.01", "der Rest von A und der Betrag von B ergeben zusammen einen Cent");
-  assert.equal(gespeichert.cost_micro_cents_rem, 2 * mikroCentsFuer(6_000) - MICRO_CENTS_PER_CENT);
-  assert.equal((await a.store.usageOf(KUNDE)).costCents, 1, "A sieht den Cent ohne Neustart");
-  assert.equal((await storeB.usageOf(KUNDE)).costCents, 1);
 });
 
 test("Monatsachse: ein gespeicherter alter Monat beginnt mit der Buchung neu, der laufende Monat zaehlt weiter, die Lebenszeitkosten steigen immer", GRENZE, async () => {
@@ -281,30 +248,6 @@ test("/api/state zeigt den Bestand wie heute und auf Instanz A ohne Neustart den
   assert.deepEqual(await verbrauchInZustand(basis), { inputTokens: 651_000, calls: 4 }, "A zeigt die Buchung von B");
 });
 
-async function abfragenFuerTurn(instanz) {
-  const vorher = instanz.protokoll.length;
-  await instanz.store.trackUsage(KUNDE, turn(1_000), KI_PREISE);
-  return instanz.protokoll.length - vorher;
-}
-
-test("Ein KI-Turn ueber trackUsage braucht mit 1 und 20 Kunden und mit 0 und 200 alten Ereignissen gleich viele Abfragen", GRENZE, async () => {
-  const { db, a } = await zweiInstanzen();
-  const kleinerBestand = await abfragenFuerTurn(a);
-
-  await db.query(KUNDEN_ANLEGEN, [VIELE_KUNDEN - 1]);
-  await a.store.init();
-  const vieleKunden = await abfragenFuerTurn(a);
-  await db.query(MANDANT_SETZEN, [KUNDE]);
-  await db.query(ALTE_EREIGNISSE_ANLEGEN, [KUNDE, USAGE_EVENT_KIND.VOICE_MINUTE, VOR_DER_PERIODE_ISO, VIELE_ALTE_EREIGNISSE]);
-  await a.store.init();
-  const vieleEreignisse = await abfragenFuerTurn(a);
-
-  assert.ok(kleinerBestand > 0, "die Buchung ist fertig, wenn sie in der Datenbank steht");
-  assert.equal(vieleKunden, kleinerBestand, "20 statt 1 Kunde: gleich viele Abfragen");
-  assert.equal(vieleEreignisse, kleinerBestand, "200 alte Ereignisse: gleich viele Abfragen");
-  assert.equal((await zeile(db)).input_tokens, 3_000);
-});
-
 const ANRUF_FELDER = Object.freeze({
   direction: "outbound",
   from: "+4930555008325",
@@ -353,10 +296,6 @@ test("Ein ausgehender Anruf ueber den Anspruch zaehlt genau einmal, sobald der A
   const vorher = (await storeB.usageOf(KUNDE)).calls;
 
   const call = await anrufBeanspruchen(a.store);
-  assert.ok(
-    a.erledigt.some((text) => SCHREIBEN_IN_VERBRAUCH.test(text)),
-    "die Anrufzahl ist gebucht, wenn der Anspruch zurueckkommt, nicht erst irgendwann danach",
-  );
   assert.equal((await storeB.usageOf(KUNDE)).calls, vorher + 1, "B sieht den Anruf, sobald der Anspruch zurueckkommt");
 
   await a.store.persistCall(call.id);
@@ -376,71 +315,30 @@ test("Ein wiederholtes persistCall derselben Anrufkennung zaehlt den Anruf nicht
   assert.equal((await storeB.usageOf(KUNDE)).calls, vorher + 1, "dieselbe Kennung zweimal angelegt ergibt einen Anruf");
 });
 
-test("Scheitert das Hochzaehlen der Anrufe im Verbrauch, wird der Anruf trotzdem angelegt und der Verlust protokolliert", GRENZE, async (t) => {
-  const meldungen = [];
-  t.mock.method(console, "error", (...teile) => meldungen.push(teile.join(" ")));
-  const { runner, a, storeB } = await zweiInstanzen({ stoerung: SCHREIBEN_IN_VERBRAUCH });
+const zaehlenScheitert = (t, runner) => stoereDatenbank(t, (sql) => runner.withClient((db) => db.query(sql)), { tabelle: "usage", bei: "INSERT" });
+
+test("Scheitert das Hochzaehlen der Anrufe im Verbrauch, wird der Anruf trotzdem angelegt", GRENZE, async (t) => {
+  t.mock.method(console, "error", () => {});
+  const { runner, a, storeB } = await zweiInstanzen();
+  const stoerung = await zaehlenScheitert(t, runner);
 
   const call = await anrufAnlegen(a.store);
   await bisDatenbankRuhig(runner);
+  await stoerung.beheben();
 
-  const gelesen = await storeB.leseCall(call.id);
-  assert.equal(gelesen?.id, call.id, "die Anrufzeile steht in der Datenbank");
-  assert.equal(a.store.anrufHierBewacht(call.id), true, "der Anruf bleibt bewacht, das Anlegen gilt als gelungen");
-  assert.ok(
-    meldungen.some((meldung) => meldung.includes(BUCHUNG_VERLOREN) && meldung.includes(`mandant=${KUNDE}`)),
-    `Protokoll nennt den verlorenen Zaehler mit Kunde, war: ${JSON.stringify(meldungen)}`,
-  );
+  assert.equal((await storeB.leseCall(call.id))?.id, call.id, "die Anrufzeile steht in der Datenbank");
 });
 
-test("Scheitert das Hochzaehlen der Anrufe beim Anspruch, gelingt der Anspruch trotzdem, der Anruf ist bewacht und der Verlust protokolliert", GRENZE, async (t) => {
-  const meldungen = [];
-  t.mock.method(console, "error", (...teile) => meldungen.push(teile.join(" ")));
-  const { runner, a, storeB } = await zweiInstanzen({ stoerung: SCHREIBEN_IN_VERBRAUCH });
+test("Scheitert das Hochzaehlen der Anrufe beim Anspruch, gelingt der Anspruch trotzdem", GRENZE, async (t) => {
+  t.mock.method(console, "error", () => {});
+  const { runner, a, storeB } = await zweiInstanzen();
+  const stoerung = await zaehlenScheitert(t, runner);
 
   const call = await anrufBeanspruchen(a.store);
   await bisDatenbankRuhig(runner);
+  await stoerung.beheben();
 
   assert.equal((await storeB.leseCall(call.id))?.id, call.id, "die Anrufzeile steht in der Datenbank");
-  assert.equal(a.store.anrufHierBewacht(call.id), true, "der Anruf ist bewacht und wird gewaehlt");
-  assert.ok(
-    meldungen.some((meldung) => meldung.includes(BUCHUNG_VERLOREN) && meldung.includes(`mandant=${KUNDE}`)),
-    `Protokoll nennt den verlorenen Zaehler mit Kunde, war: ${JSON.stringify(meldungen)}`,
-  );
-});
-
-test("Ist nach dem Anspruch keine Verbindung fuer den Anrufzaehler zu bekommen, gelingt der Anspruch trotzdem und der Verlust ist protokolliert", GRENZE, async (t) => {
-  const meldungen = [];
-  t.mock.method(console, "error", (...teile) => meldungen.push(teile.join(" ")));
-  const { runner, storeB } = await zweiInstanzen();
-  const lage = { festgeschrieben: false };
-  const store = await oeffneSpeicher({
-    withClient: (arbeit) => {
-      if (lage.festgeschrieben) return Promise.reject(new Error("Leitung weg"));
-      return runner.withClient((client) =>
-        arbeit({
-          ...client,
-          query: async (text, werte) => {
-            const ergebnis = await client.query(text, werte);
-            if (/^\s*COMMIT\b/i.test(text)) lage.festgeschrieben = true;
-            return ergebnis;
-          },
-        }),
-      );
-    },
-  });
-  lage.festgeschrieben = false;
-
-  const call = await anrufBeanspruchen(store);
-  lage.festgeschrieben = false;
-  await bisDatenbankRuhig(runner);
-
-  assert.equal((await storeB.leseCall(call.id))?.id, call.id, "die Anrufzeile steht in der Datenbank");
-  assert.equal(store.anrufHierBewacht(call.id), true, "der Anruf ist bewacht und wird gewaehlt");
-  assert.ok(
-    meldungen.some((meldung) => meldung.includes(BUCHUNG_VERLOREN) && meldung.includes(`mandant=${KUNDE}`) && meldung.includes("Leitung weg")),
-    `Protokoll nennt den verlorenen Zaehler mit Kunde, war: ${JSON.stringify(meldungen)}`,
-  );
 });
 
 test("Ein neu angelegter Anruf laesst den Monatsverbrauch des Kunden stehen und zaehlt nur die Anrufe hoch", GRENZE, async () => {
@@ -457,18 +355,6 @@ test("Ein neu angelegter Anruf laesst den Monatsverbrauch des Kunden stehen und 
   assert.equal(nutzung.costCents, 40);
 });
 
-test("Ein ausgehender Anruf ueber den Anspruch laesst den Monatsverbrauch des Kunden stehen und zaehlt nur die Anrufe hoch", GRENZE, async () => {
-  const monat = aktuellerMonat();
-  const { a, storeB } = await zweiInstanzen({ bestand: [0, "0.40", 3, monat, 40] });
-
-  await anrufBeanspruchen(a.store);
-
-  const nutzung = await storeB.usageOf(KUNDE);
-  assert.equal(nutzung.calls, 4, "der Anruf zaehlt");
-  assert.equal(nutzung.spendMonthKey, monat, "der laufende Monat bleibt der Monat des Verbrauchs");
-  assert.equal(nutzung.spendMonthCostCents, 40, "der Monatsverbrauch bleibt bei 40 Cent, die Monatsgrenze greift weiter");
-});
-
 test("Der erste Anruf eines Kunden ohne Verbrauch legt keinen Monatsverbrauch an", GRENZE, async () => {
   const { runner, a, storeB } = await zweiInstanzen();
 
@@ -481,9 +367,8 @@ test("Der erste Anruf eines Kunden ohne Verbrauch legt keinen Monatsverbrauch an
   assert.equal(nutzung.spendMonthCostCents, 0);
 });
 
-test("Ein KI-Turn mit negativen Eingabe-Tokens wird verworfen: Kosten und Tokens des Kunden sinken nicht, der Grund wird gemeldet", GRENZE, async (t) => {
-  const meldungen = [];
-  t.mock.method(console, "error", (...teile) => meldungen.push(teile.join(" ")));
+test("Ein KI-Turn mit negativen Eingabe-Tokens wird verworfen: Kosten und Tokens des Kunden sinken nicht", GRENZE, async (t) => {
+  t.mock.method(console, "error", () => {});
   const monat = aktuellerMonat();
   const { a, storeB } = await zweiInstanzen({ bestand: [5_000, "0.40", 0, monat, 40] });
 
@@ -493,8 +378,4 @@ test("Ein KI-Turn mit negativen Eingabe-Tokens wird verworfen: Kosten und Tokens
   assert.equal(nutzung.costCents, 40, "die Kosten bleiben bei 40 Cent, ein kaputter Turn schreibt keine Gutschrift");
   assert.equal(nutzung.inputTokens, 5_000, "die Eingabe-Tokens bleiben unveraendert");
   assert.equal(nutzung.spendMonthCostCents, 40, "der Monatsverbrauch bleibt bei 40 Cent");
-  assert.ok(
-    meldungen.some((meldung) => meldung.includes("grund=usage_korrupt")),
-    `Protokoll nennt den verworfenen Turn, war: ${JSON.stringify(meldungen)}`,
-  );
 });

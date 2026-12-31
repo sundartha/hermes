@@ -4,98 +4,18 @@ import { once } from "node:events";
 import http from "node:http";
 import { test } from "node:test";
 
-import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { STRIPE_LESEN_SCHLUESSEL, STRIPE_ROUTEN_GEHEIMNIS, STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH, WEB_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
-import { starteSelfServiceApp } from "../gemeinsam/self-service-app.js";
-import { KONTINGENT_JE_TARIF } from "../helpers/freie-minuten.js";
+import { STRIPE_LESEN_SCHLUESSEL, STRIPE_ROUTEN_GEHEIMNIS, WEB_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import { stripeKundeVerarbeitet } from "../gemeinsam/stripe-kunden-warteschlange.js";
-import { stripeAboFuer } from "../helpers/abo-ueber-abgleich.js";
 import { PLAN_PRICE_BOOT_ENV, seedState } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID, legeMandantAn, makePgTestStore, starteHermesAufTestdatenbank } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
 const HTTP_OK = 200;
-const HTTP_FOUND = 302;
 const HTTP_BAD_REQUEST = 400;
 const ZEITGRENZE_MS = 120_000;
 
-const MANDANT = "t_sub-ohne-schalter";
-const IDENTITAET = "sub-ohne-schalter";
-const KUNDE = "cus_ohne_schalter";
-const KARTE = "pm_ohne_schalter";
-const SITZUNG = "cs_ohne_schalter";
-const ABO = "sub_stripe_ohne_schalter";
-const ZAHLUNGSFELDER = `${SITZUNG}_secret_erfunden`;
-
-const stripeAttrappe = (abos) => ({
-  listOpenCheckoutSessions: async () => [],
-  expireCheckoutSession: async () => {},
-  createSubscriptionCheckoutSession: async () => ({ sessionId: SITZUNG, clientSecret: ZAHLUNGSFELDER }),
-  listCustomerSubscriptions: async () => abos,
-  retrievePaymentMethodType: async () => null,
-});
-
-async function starteSelbstbedienung({ laufend } = {}) {
-  const { store, runner } = await makePgTestStore();
-  await legeMandantAn(store, MANDANT, { firstName: "Kunde", ownerName: "Kunde", idpSubject: IDENTITAET });
-  await store.setTenantStripe(MANDANT, { customerId: KUNDE, paymentMethodId: KARTE });
-  const config = withConfigNamespaces({
-    paymentEnabled: false,
-    publicUrl: "https://test.local",
-    sessionSecret: WEB_SITZUNGS_GEHEIMNIS,
-    stripePublishableKey: STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH,
-    stripeStarterPriceId: "price_starter",
-    stripeBusinessPriceId: "price_business",
-    minutenJeTarif: KONTINGENT_JE_TARIF,
-    stripeNumberSetupPriceId: "price_einrichtung_rufnummer",
-  });
-  return starteSelfServiceApp({
-    store,
-    runner,
-    secret: WEB_SITZUNGS_GEHEIMNIS,
-    sub: IDENTITAET,
-    tenantId: MANDANT,
-    email: "ohne-schalter@kunde.invalid",
-    aktiv: true,
-    audit: () => {},
-    config,
-    billing: stripeAttrappe(laufend ?? [stripeAboFuer({ config, planSlug: "starter", aboKennung: ABO, kunde: KUNDE })]),
-    provision: async () => {},
-    auditStore: { record: async () => {} },
-  });
-}
-
-test("Selbstbedienung mit ausgeschaltetem Zahlungsschalter: die Kasse öffnet und liefert die Zahlungsfelder", async () => {
-  const app = await starteSelbstbedienung({ laufend: [] });
-  try {
-    const res = await abrufMitFrist(`${app.base}/api/self-service/billing/checkout-session`, {
-      method: "POST",
-      headers: { "content-type": "application/json", cookie: app.cookie },
-      body: JSON.stringify({ plan: "starter" }),
-    });
-    const { kasse, clientSecret } = await res.json();
-    assert.equal(res.status, HTTP_OK, "die Kasse antwortet wie mit eingeschalteter Zahlung");
-    assert.deepEqual({ kasse, clientSecret }, { kasse: SITZUNG, clientSecret: ZAHLUNGSFELDER });
-  } finally {
-    await app.close();
-  }
-});
-
-test("Selbstbedienung mit ausgeschaltetem Zahlungsschalter: Rückkehr von Stripe gleicht das Abo ab und leitet ins Portal", async () => {
-  const app = await starteSelbstbedienung();
-  try {
-    const res = await abrufMitFrist(`${app.base}/api/self-service/billing/return?session_id=${SITZUNG}&plan=starter`, {
-      headers: { cookie: app.cookie },
-      redirect: "manual",
-    });
-    await res.arrayBuffer();
-    assert.equal(res.status, HTTP_FOUND, "die Rückkehr antwortet mit der Umleitung, nicht mit payment_disabled");
-    assert.match(res.headers.get("location"), /sub=ok/);
-  } finally {
-    await app.close();
-  }
-});
-
+const KUNDE = "cus_zahlung_offen";
+const ABO = "sub_stripe_zahlung_offen";
 const OFFENES_ABO = {
   id: ABO,
   object: "subscription",
@@ -120,9 +40,8 @@ async function stripeMitOffenemAbo(t) {
 }
 
 const ZAHLUNG_UMGEBUNG = {
-  PAYMENT_ENABLED: "false",
   SESSION_SECRET: WEB_SITZUNGS_GEHEIMNIS,
-  WORKOS_API_BASE: "https://workos.ohne-schalter.invalid",
+  WORKOS_API_BASE: "https://workos.zahlung-offen.invalid",
   STRIPE_SECRET_KEY: STRIPE_LESEN_SCHLUESSEL,
   STRIPE_WEBHOOK_SECRET: STRIPE_ROUTEN_GEHEIMNIS,
   NUMBER_SETUP_FEE_CENTS: "500",
@@ -130,7 +49,7 @@ const ZAHLUNG_UMGEBUNG = {
 };
 
 const ZAHLUNG_OFFEN = JSON.stringify({
-  id: "evt_ohne_schalter",
+  id: "evt_zahlung_offen",
   type: "invoice.payment_action_required",
   data: { object: { customer: KUNDE } },
 });
@@ -148,7 +67,7 @@ async function serverZeitS(srv) {
   return rows[0].jetzt;
 }
 
-test("Stripe-Webhook mit PAYMENT_ENABLED=false: signiertes Ereignis wird angewendet, falsche Signatur abgelehnt", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Eine signierte Stripe-Meldung invoice.payment_action_required wird angewendet, eine gefaelschte abgelehnt", { timeout: ZEITGRENZE_MS }, async (t) => {
   const stripeAdresse = await stripeMitOffenemAbo(t);
   const srv = await starteHermesAufTestdatenbank({
     env: { ...ZAHLUNG_UMGEBUNG, STRIPE_API_BASE: stripeAdresse },
@@ -163,7 +82,7 @@ test("Stripe-Webhook mit PAYMENT_ENABLED=false: signiertes Ereignis wird angewen
     const pruefsumme = crypto.createHmac("sha256", STRIPE_ROUTEN_GEHEIMNIS).update(`${zeit}.${ZAHLUNG_OFFEN}`).digest("hex");
 
     const gefaelscht = await sendeEreignis(srv, `t=${zeit},v1=${"0".repeat(pruefsumme.length)}`);
-    assert.equal(gefaelscht.status, HTTP_BAD_REQUEST, "falsche Signatur wird abgelehnt, die Route gibt es ohne Schalter");
+    assert.equal(gefaelscht.status, HTTP_BAD_REQUEST, "eine falsche Signatur wird abgelehnt");
     assert.deepEqual(await gefaelscht.json(), { error: "invalid_signature" });
     assert.notEqual(await aboZustand(), "zahlung_offen", "ein abgelehntes Ereignis ändert nichts");
 
