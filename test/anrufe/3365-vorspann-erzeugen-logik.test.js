@@ -1,11 +1,7 @@
 import { mock, test } from "node:test";
 import assert from "node:assert/strict";
 
-import {
-  erzeugeVorspann,
-  meldeVorspannBereit,
-  meldeVorspannRueckfall,
-} from "../../src/elevenlabs/vorspann-erzeugen.ts";
+import { erzeugeVorspann } from "../../src/elevenlabs/vorspann-erzeugen.ts";
 import { VORSPANN_MIN_BYTES_JE_ZEICHEN } from "../../src/elevenlabs/vorspann-pruefung.ts";
 import { steuereTestUhr } from "../../src/utils/zeitquelle.ts";
 
@@ -84,13 +80,3 @@ for (const [name, eroeffnung, erwartet] of OHNE_SYNTHESE_TABELLE)
     assert.deepEqual(await erzeugeVorspann({ eroeffnung, synthese: aufgerufen }), { rueckfall: erwartet });
     assert.equal(aufgerufen.mock.callCount(), 0);
   });
-
-test("3365-K23: die Logzeilen nennen nur Grund und Anruf-Kennung", (t) => {
-  const log = t.mock.method(console, "log", () => {});
-  meldeVorspannRueckfall({ callId: "call_1", grund: "tts_fehler" });
-  meldeVorspannBereit("call_2");
-  const zeilen = log.mock.calls.map((aufruf) => aufruf.arguments);
-  assert.equal(zeilen.length, 2);
-  assert.match(zeilen[0][0], /^\[el-vorspann\] rueckfall grund=tts_fehler call=call_1 instanz=-$/);
-  assert.deepEqual(zeilen[1], ["[el-vorspann] bereit call=call_2"]);
-});

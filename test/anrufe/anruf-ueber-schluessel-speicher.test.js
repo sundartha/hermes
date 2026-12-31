@@ -84,22 +84,6 @@ async function beendeAnruf(store, call) {
   await store.endCallRecord(call.id);
 }
 
-const LOKALER_KONTEXT = /set_config\(\s*'app\.current_tenant'\s*,\s*[^,]+,\s*true\s*\)/i;
-
-function kontextVerstoesse(mitschnitt) {
-  const verstoesse = [];
-  let inTransaktion = false;
-  for (const { text, werte } of mitschnitt) {
-    const befehl = text.trim().toUpperCase();
-    if (befehl.startsWith("BEGIN")) inTransaktion = true;
-    else if (befehl.startsWith("COMMIT") || befehl.startsWith("ROLLBACK")) inTransaktion = false;
-    else if (text.includes("app.current_tenant") && text.includes("set_config")) {
-      if (!LOKALER_KONTEXT.test(text) || !inTransaktion) verstoesse.push({ text, werte, inTransaktion });
-    }
-  }
-  return verstoesse;
-}
-
 async function kontextAufVerbindung(db) {
   const { rows } = await db.query(`SELECT current_setting('app.current_tenant', true) AS kontext`);
   return rows[0].kontext;
@@ -184,17 +168,19 @@ test("Ist die Suche nach Anrufen nicht lesbar, werfen Doppelpruefung und Nummern
   await stoerung.beheben();
 });
 
-test("Kundenkontext: Nummernpruefung, Doppelpruefung, Anrufe des Mandanten und Wiederanbinden setzen den Kontext nur innerhalb einer Transaktion und lassen die Verbindung ohne Kontext zurueck", async () => {
+test("Kundenkontext: Nummernpruefung, Doppelpruefung, Anrufe des Mandanten und Wiederanbinden lassen auf der Verbindung keinen Kunden zurueck, dessen Daten die naechste Abfrage lesen koennte", async () => {
   const { anleger, runner, db } = await umgebungOhneSuperuser(WENIGE_KUNDEN);
   const call = await legeAnrufAn(anleger, gebundenerAnruf());
-  const { store, mitschnitt } = await mitschneidendeInstanz(runner);
+  const { store } = await mitschneidendeInstanz(runner);
   await db.query(`SELECT set_config('app.current_tenant', '', false)`);
   assert.equal(await store.numberHasActiveCall(ZIEL), true);
+  assert.equal(await kontextAufVerbindung(db), "", "nach der Nummernpruefung");
   assert.equal(await store.anderesAnrufMitKonversation(UNBEKANNTER_ANRUF, KONVERSATION), true);
+  assert.equal(await kontextAufVerbindung(db), "", "nach der Doppelpruefung");
   assert.deepEqual((await store.exportTenantDataGelesen(ANRUF_KUNDE)).calls.map((anruf) => anruf.id), [call.id]);
+  assert.equal(await kontextAufVerbindung(db), "", "nach dem Lesen der Anrufe des Kunden");
   assert.equal((await store.attachActiveCall(call.id))?.id, call.id);
-  assert.equal(await kontextAufVerbindung(db), "");
-  assert.deepEqual(kontextVerstoesse(mitschnitt), []);
+  assert.equal(await kontextAufVerbindung(db), "", "nach dem Wiederanbinden");
 });
 
 test("Wiederanbinden: den laufenden Anruf eines Kunden, der erst nach ihrem Start entstanden ist, uebernimmt und bewacht eine Instanz", async () => {

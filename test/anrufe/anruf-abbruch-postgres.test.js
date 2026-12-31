@@ -1,32 +1,24 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
 
-import { skriptLauf } from "../gemeinsam/skript-lauf.js";
-import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
+import { starteGeteiltesHermes } from "./elevenlabs-waehlt-geteilt.js";
 
 const ZEITGRENZE_MS = 120_000;
-const KIND = fileURLToPath(new URL("./anruf-abbruch-kind.js", import.meta.url));
+const ERSTES_ZIEL = "+4915112997501";
+const ZWEITES_ZIEL = "+4915112997502";
+const DRITTES_ZIEL = "+4915112997503";
 
-async function imKindprozess(adresse) {
-  const { status, stdout, ausgabe } = await skriptLauf("anruf-abbruch-kind.js", [process.execPath, KIND], { env: { ...process.env, ABBRUCH_KIND_DATENBANK: adresse } });
-  assert.equal(status, 0, ausgabe);
-  return stdout;
-}
+test("ERÖFFNUNG-4: bricht ein Kunde einen seiner zwei Anrufe ab, bevor Telnyx ihn gemeldet hat, kann er sofort den nächsten starten", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const geteilt = await starteGeteiltesHermes(t, { kennung: "abbruch_platz", faelle: 1 });
+  const fall = await geteilt.naechsterFall();
+  const ersterAnruf = await fall.starteAngenommen(ERSTES_ZIEL);
+  await fall.starteAngenommen(ZWEITES_ZIEL);
+  const abgelehnt = await fall.starte(DRITTES_ZIEL);
+  assert.deepEqual({ status: abgelehnt.status, grund: abgelehnt.koerper.reason }, { status: 429, grund: "gleichzeitig_limit" }, "mit zwei laufenden Anrufen ist der Kunde voll");
 
-function letzteZeile(text) {
-  const zeilen = text.trim().split("\n");
-  return zeilen[zeilen.length - 1];
-}
+  const { status, line_hangup_confirmed: aufgelegt } = await fall.brichAb(ersterAnruf);
+  assert.deepEqual({ status, aufgelegt }, { status: "cancelled", aufgelegt: false });
 
-test("ERÖFFNUNG-4: nach dem Abbruch eines ElevenLabs-Anrufs, der nie eine Leitung hatte, ist sein Leitungsplatz sofort frei", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const datenbank = await echteDatenbankMitRolle(t);
-  if (!datenbank) return;
-  const ergebnis = JSON.parse(letzteZeile(await imKindprozess(datenbank.adresse)));
-  assert.equal(ergebnis.belegt, "frei");
-  assert.equal(ergebnis.vorAbbruch, "kunde_voll");
-  assert.equal(ergebnis.koerper.status, "cancelled");
-  assert.equal(ergebnis.koerper.line_hangup_confirmed, false);
-  assert.equal(ergebnis.bewacht, false);
-  assert.equal(ergebnis.nachAbbruch, "frei");
+  const danach = await fall.starte(DRITTES_ZIEL);
+  assert.equal(danach.status, 200, `der Platz des abgebrochenen Anrufs ist frei: ${JSON.stringify(danach.koerper)}`);
 });
