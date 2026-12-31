@@ -51,3 +51,16 @@ auch wenn der Anbieter sie veröffentlicht. Die Werte kommen aus
 
 `category` ist `Productivity`; eine Liste der zulässigen Kategorien nennt die Quelle nicht
 ("category title from the dashboard"). Im Dashboard prüfen.
+
+## Verbindungsdaten stehen nach dem ersten Upload fest
+
+Gemessen am 31.12.2026 im Portal: OpenAI übernimmt Anmelde-Adressen und Scopes nur beim ersten
+Upload in den App-Eintrag. Ein neues ZIP ändert im Entwurf nur die Anzeige, „Connect“ nutzt weiter
+die alten Werte. Ändern sie sich vor der ersten Einreichung:
+
+1. Neuen Entwurf hochladen, mit anderem `name` in `plugin.json`. Mit demselben Namen landet das ZIP
+   im alten Entwurf.
+2. Alten Entwurf löschen. OpenAI erlaubt dieselbe MCP-Adresse nur in einer App je Organisation.
+
+`resource`, `baseScopes` und `defaultScopes` müssen in `mcp.json` stehen. Ohne sie fragt OpenAI
+weder `openid` und `email` noch die Zieladresse an, und Hermes weist den Zugang ab.

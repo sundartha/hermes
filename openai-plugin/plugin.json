@@ -1,6 +1,6 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
-  "name": "hermes-by-sundartha",
+  "name": "hermes-phone-agent",
   "version": "1.0.0",
   "description": "Hermes gives your AI a real phone number: it answers incoming calls, places outgoing calls on your behalf and reports back.",
   "author": {
