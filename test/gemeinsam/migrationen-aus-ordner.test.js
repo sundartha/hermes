@@ -5,7 +5,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { migrationenLesen } from "../../src/db/migrate.js";
+import { migrationenLesen } from "../../src/db/migrationen-lesen.ts";
 import { makePgTestStore, migrationenStarten } from "../pg-helpers.js";
 import { neueTestdatenbank } from "../testdatenbank.js";
 
