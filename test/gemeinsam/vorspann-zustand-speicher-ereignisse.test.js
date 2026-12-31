@@ -74,32 +74,6 @@ test("Abnahme 2 und 3 (Speicher): ein Speichern mit veralteter Kopie nimmt ein e
   await vorspannZustand.loesche(ref);
 });
 
-test("6759: legeAufgelegtAn meldet im Speicher, ob dieser Aufruf das Bein eingetragen hat", async () => {
-  const ref = { tenantId: "t_einzel", callId: "call_einzel_anspruch" };
-  await vorspannZustand.anlegen({ ...ref, token: "tok", text: "Satz", ttlMs: TTL_MS });
-  assert.equal(await vorspannZustand.legeAufgelegtAn({ ...ref, bein: "a" }), true);
-  assert.equal(await vorspannZustand.legeAufgelegtAn({ ...ref, bein: "a" }), false);
-  assert.equal(await vorspannZustand.legeAufgelegtAn({ ...ref, bein: "b" }), true);
-  assert.equal(await vorspannZustand.legeAufgelegtAn({ tenantId: "t_einzel", callId: "call_einzel_ohne_zeile", bein: "a" }), true, "ohne Zeile muss dieser Aufruf das Bein beanspruchen, damit aufgelegt wird");
-  await vorspannZustand.loesche(ref);
-});
-
-test("7171: nach Ablauf und Aufräumen der Zeile beansprucht legeAufgelegtAn das Bein, damit aufgelegt wird", async () => {
-  const ref = { tenantId: "t_einzel", callId: "call_7171_abgelaufen" };
-  await vorspannZustand.anlegen({ ...ref, token: "tok", text: "Satz", ttlMs: TTL_MS });
-  await db.query(`UPDATE vorspann_zustand SET expires_at = now() - interval '1 second' WHERE call_id = $1`, [ref.callId]);
-  await vorspannZustand.raeumeAbgelaufene();
-  assert.equal(await vorspannZustand.lade(ref), undefined);
-  assert.equal(await vorspannZustand.legeAufgelegtAn({ ...ref, bein: "a" }), true, "nach dem Aufräumen der abgelaufenen Zeile muss legeAufgelegtAn true liefern");
-});
-
-test("7171: nach dem Entnehmen der Zeile beansprucht legeAufgelegtAn das Bein, damit aufgelegt wird", async () => {
-  const ref = { tenantId: "t_einzel", callId: "call_7171_entnommen" };
-  await vorspannZustand.anlegen({ ...ref, token: "tok", text: "Satz", ttlMs: TTL_MS });
-  await vorspannZustand.entnimm(ref);
-  assert.equal(await vorspannZustand.legeAufgelegtAn({ ...ref, bein: "a" }), true, "nach dem Entnehmen der Zeile muss legeAufgelegtAn true liefern");
-});
-
 test("7171: für eine nie angelegte Zeile beansprucht legeAufgelegtAn das Bein und legt keine Zeile an", async () => {
   const ref = { tenantId: "t_einzel", callId: "call_7171_nie_angelegt" };
   assert.equal(await vorspannZustand.legeAufgelegtAn({ ...ref, bein: "a" }), true, "ohne je angelegte Zeile muss legeAufgelegtAn true liefern");

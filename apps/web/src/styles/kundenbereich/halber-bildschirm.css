@@ -28,14 +28,6 @@
     min-height: calc(var(--fenster) - 2 * var(--abstand) - var(--fuss));
   }
 
-  /* Anrufe: Jede Zeile bekommt gleich viel von der freien Höhe, die Sprechblasen darunter mehr. */
-  .kb .kb-rolle,
-  .kb .kb-liste {
-    display: flex;
-    flex: 1 0 auto;
-    flex-direction: column;
-  }
-
   /* Drei Anrufe allein füllen das Blatt mit größeren Köpfen und größerer Schrift. */
   .kb .kb-anrufe:not(:has(.kb-ideen:not([hidden]))):not(:has(.kb-liste > :nth-child(4))) {
     --muenze: 5rem;
@@ -51,20 +43,7 @@
     font-size: 1.0625rem;
   }
 
-  .kb .kb-liste > li {
-    display: grid;
-    flex: 1 0 auto;
-    align-items: center;
-  }
-
-  .kb .kb-rolle > .kb-ideen:not([hidden]) {
-    display: flex;
-    flex: 4 0 auto;
-    flex-direction: column;
-  }
-
   .kb .kb-rolle > .kb-ideen ul {
-    flex: 1 0 auto;
     grid-auto-rows: 1fr;
   }
 

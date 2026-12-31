@@ -1,7 +1,7 @@
 import { AUTH_STATE, minutePacksFrom, quotaFrom } from "../../lib/api.js";
 import { fuelleText, getLang, t } from "../../lib/i18n.js";
 import { nextPlan, packOffers } from "../../lib/minute-packs.js";
-import { formatPlanPrice, formatTalkTimeRatio } from "../../lib/plans.js";
+import { findPlan, formatPlanPrice, formatTalkTimeRatio } from "../../lib/plans.js";
 import { fill, periodEndDay, quotaLeftPercent } from "../../lib/subscribe.js";
 import { SUBSCRIPTION_HASH } from "../../lib/window-intent.js";
 import { wireSheet } from "./blatt.js";
@@ -68,10 +68,17 @@ function drawOffer({ slug, minutes, featured, centsPerMinute, savedPercent, shar
   label.style.setProperty("--anteil", shareOfLargest);
 }
 
-function drawPlanHint(plan) {
-  planHint.hidden = !plan;
-  if (!plan) return;
-  fuelleText(planHint.querySelector("p"), "minuten.tarif", { tarif: plan.name, verhaeltnis: formatTalkTimeRatio(plan, getLang()), preis: price(plan) });
+function drawPlanHint(planSlug) {
+  const larger = nextPlan(planSlug);
+  planHint.hidden = !larger;
+  if (!larger) return;
+  const own = findPlan(planSlug);
+  fuelleText(planHint.querySelector("p"), "minuten.tarif", {
+    tarif: larger.name,
+    verhaeltnis: formatTalkTimeRatio(larger, getLang(), own),
+    bisher: own.name,
+    preis: price(larger),
+  });
 }
 
 function drawConsent(latest) {
@@ -177,7 +184,7 @@ function draw(view) {
   validUntil = view.currentPeriodEnd;
   if (!placed) drawConsent(view.zustimmung);
   drawValidity(validUntil);
-  drawPlanHint(nextPlan(view.planSlug));
+  drawPlanHint(view.planSlug);
   drawPurchase();
 }
 

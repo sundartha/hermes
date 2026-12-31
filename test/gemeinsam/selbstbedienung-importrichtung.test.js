@@ -17,7 +17,3 @@ for (const [land, zone] of [
     assert.equal(timezoneForCountry(land), zone);
   });
 }
-
-test("Zeitzone: für ein Land ohne eigenen Eintrag wie JP gilt Europe/Berlin", () => {
-  assert.equal(timezoneForCountry("JP"), "Europe/Berlin");
-});

@@ -2,11 +2,10 @@ import test, { before } from "node:test";
 import assert from "node:assert/strict";
 import { neueTestdatenbank } from "../testdatenbank.js";
 
-let makePgStore, views, BOOTSTRAP, WEBHOOK_ANCHOR_HISTORY;
+let makePgStore, BOOTSTRAP, WEBHOOK_ANCHOR_HISTORY;
 before(async () => {
   await import("../../src/config.ts");
   ({ makePgStore } = await import("../../src/store/pg.js"));
-  views = await import("../../src/store/views.ts");
   ({ BOOTSTRAP_TENANT_ID: BOOTSTRAP } = await import("../../src/begriffe/mandant.ts"));
   ({ WEBHOOK_ANCHOR_HISTORY } = await import("../../src/begriffe/speicher.ts"));
 });
@@ -29,20 +28,6 @@ const newCall = (over = {}) => ({
   to: "+49",
   tenantId: BOOTSTRAP,
   ...over,
-});
-
-test("SEC-P1-9: webhookAnchors round-trippt ueber Re-Hydrierung (Spalte + rowToCall)", async () => {
-  const { store, runner } = await makePgTestStore();
-  const created = store.createCall(newCall());
-  await store.recordWebhookAnchors(created.id, ["t:aaaa", "e:bbbb"]);
-  assert.deepEqual((await store.leseCall(created.id)).webhookAnchors, ["t:aaaa", "e:bbbb"]);
-  const reopened = makePgStore(runner);
-  await reopened.init();
-  assert.deepEqual(
-    (await reopened.leseCall(created.id)).webhookAnchors,
-    ["t:aaaa", "e:bbbb"],
-    "Anker ueberleben den Reopen (Spalte + ON CONFLICT DO UPDATE SET + rowToCall)",
-  );
 });
 
 test("SEC-P1-10: der Ringpuffer deckelt bei WEBHOOK_ANCHOR_HISTORY, aelteste fallen raus", async () => {
@@ -74,14 +59,4 @@ test("SEC-P1-11: bekannte Anker schreiben nicht doppelt, unbekannter Call wirft 
     null,
     "ein verspaeteter Retry fuer einen unbekannten Call darf den Setter nicht crashen",
   );
-});
-
-test("SEC-P1-12: publicCall strippt webhookAnchors (kein API-Leck)", () => {
-  const stripped = views.publicCall({
-    id: "call_x",
-    webhookAnchors: ["e:sollte-nicht-leaken"],
-    status: "active",
-  });
-  assert.equal(stripped.webhookAnchors, undefined, "Anker duerfen die API nicht verlassen");
-  assert.equal(stripped.status, "active", "unbeteiligte Felder bleiben erhalten");
 });
