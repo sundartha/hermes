@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { setTimeout as pause } from "node:timers/promises";
 import { callTools, CLOSE_PX, FINGER } from "./gespraech-im-browser.js";
 import { HOME } from "./halte-im-browser.js";
-import { isShown, shownText, UNKNOWN_ADDRESS } from "./neue-seite-im-browser.js";
+import { FAST_ANIMATIONS, isShown, shownText, UNKNOWN_ADDRESS } from "./neue-seite-im-browser.js";
 import { HALF, inScope, isCovered, scrollToSection } from "./startseite-im-browser.js";
 import { reportLateLikeIphone } from "./verspaetete-scrollposition.js";
 import { ask, assertOnePartFillsWindow, describeOnPhone, flick, goTo, LONG_SWIPE_PX, PHONE, PHONE_VERSION, ROUNDING_PX, SHORT_SWIPE_PX, swipeAndLetGo } from "./wischen-im-browser.js";
@@ -303,4 +303,9 @@ function textSelectionTests(onPhone) {
     }));
 }
 
-describeOnPhone("Startseite auf dem Handy: Wischen in der Geschichte und beim Laden", [storyTests, lateScrollPositionTests, restingFingerTests, pinnedPartsTests, textSelectionTests, slowNetworkTests, busyPhoneTests, answerKnobTests, skipTests, skipAfterSettlingTests]);
+const withFastAnimations = (tests) => (onPhone) => tests((size, check) => onPhone({ ...size, ...FAST_ANIMATIONS }, check));
+
+describeOnPhone("Startseite auf dem Handy: Wischen in der Geschichte und beim Laden", [
+  lateScrollPositionTests, restingFingerTests, skipAfterSettlingTests,
+  ...[storyTests, pinnedPartsTests, textSelectionTests, slowNetworkTests, busyPhoneTests, answerKnobTests, skipTests].map(withFastAnimations),
+]);

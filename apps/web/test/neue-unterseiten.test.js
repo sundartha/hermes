@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { builtSite, removeBuild } from "./gebaute-seite.js";
+import { sharedPages } from "./gemeinsame-seite.js";
 import { AA_NORMAL_TEXT, RATIO_DECIMALS, contrastOf } from "./kontrast.js";
 import { assertClearOfCutout, findChrome, serveSite, startBrowser, statusExpectedAt, UNKNOWN_ADDRESS } from "./neue-seite-im-browser.js";
 import { LEGAL_TRANSLATION_NOTICE } from "../src/lib/legal.js";
@@ -51,7 +53,9 @@ const LEGAL_TEXTS = {
     en: { title: /Terms/, heading: /^General Terms and Conditions$/, content: /These terms apply to the telephone assistant/ },
   },
 };
-const LEGAL_PAGES = { "/impressum": "imprint", "/datenschutz": "privacy", "/agb": "terms", "/legal/imprint": "imprint", "/legal/privacy": "privacy", "/legal/terms": "terms" };
+const LEGAL_PAGES = { "/impressum": "imprint", "/datenschutz": "privacy", "/agb": "terms" };
+const SECOND_ADDRESSES = { "/legal/imprint": "/impressum", "/legal/privacy": "/datenschutz", "/legal/terms": "/agb" };
+const DIFFERS_PER_ADDRESS = /^<(?:link rel="canonical"|meta property="og:url"|meta name="robots")/;
 const LEGAL_SUBPAGES = Object.entries(LEGAL_PAGES).map(([path, slug]) => ({ path, ...LEGAL_TEXTS[slug] }));
 
 const SUBPAGES = [
@@ -330,19 +334,18 @@ async function assertFocusShownOn(tab, { name, unfocused }) {
   assert.notEqual(focused.look, before.look, `„${name}“ sieht mit Fokus genauso aus wie ohne`);
 }
 
-function withdrawalPageTests(visit) {
+function withdrawalPageTests({ visit, onShared }) {
   for (const { lang, browserLanguage } of LANGUAGES) {
     const words = WITHDRAWAL[lang];
     const { necessaryOnly } = WORDS[lang];
 
     for (const size of [PHONE, DESKTOP]) {
       for (const [path, names] of [[FORM_PATH, [...words.labels, words.send]], [UNDO_PATH, [words.undo]]]) {
-        test(`${path} bei ${size.width} px, Browser spricht „${lang}“: Felder und Knöpfe sind groß genug zum Tippen`, () =>
-          visit(path, { ...size, browserLanguage }, async (tab) => {
-            const controls = await inPage(tab, controlsInContent);
-            assert.deepEqual(controls.map(({ name }) => name), names);
-            assertLargeEnough(controls, path);
-          }));
+        onShared(`${path} bei ${size.width} px, Browser spricht „${lang}“: Felder und Knöpfe sind groß genug zum Tippen`, { path, ...size, browserLanguage }, async (tab) => {
+          const controls = await inPage(tab, controlsInContent);
+          assert.deepEqual(controls.map(({ name }) => name), names);
+          assertLargeEnough(controls, path);
+        });
       }
     }
 
@@ -428,17 +431,17 @@ function assertSameWording(shown, expected, path) {
   const longer = shown.length > expected.length ? shown : expected;
   const index = longer.findIndex((line, position) => shown[position] !== expected[position]);
   if (index < 0) return;
-  assert.equal(shown[index], expected[index], `${path}: Der Wortlaut weicht ab Absatz ${index + 1} vom vorgegebenen Text ab`);
+  assert.equal(shown[index], expected[index], `${path}: Der Wortlaut weicht ab Stelle ${index + 1} vom vorgegebenen Text ab`);
 }
 
 const ohneAuszeichnung = (line) => line.replace(/^- /, "").replaceAll("**", "");
 const absaetzeVon = ({ heading, text }) => [heading, ...text.split("\n").map(ohneAuszeichnung)];
 
-function legalPageTests(look) {
+function legalPageTests(onShared) {
   for (const [path, slug] of Object.entries(LEGAL_PAGES)) {
     for (const { lang, browserLanguage } of LANGUAGES) {
-      test(`${path}, Browser spricht „${lang}“: Der Rechtstext steht vollständig und wortgleich da, nur die Übersetzung nennt sich unverbindlich`, async () => {
-        const { contentLines, sectionHeadings } = await look(path, { ...DESKTOP, browserLanguage });
+      onShared(`${path}, Browser spricht „${lang}“: Der Rechtstext steht vollständig und wortgleich da, nur die Übersetzung nennt sich unverbindlich`, { path, ...DESKTOP, browserLanguage }, async (tab) => {
+        const { contentLines, sectionHeadings } = await inPage(tab, whatIsShown);
         const { title, sections, note = "" } = legalDocument(slug, lang);
         const wording = [title, ...sections.flatMap(absaetzeVon), note].map(plain).filter(Boolean);
         assertSameWording(contentLines.filter((line) => line !== LEGAL_TRANSLATION_NOTICE), wording, path);
@@ -450,20 +453,20 @@ function legalPageTests(look) {
   }
 }
 
-function cancelPageTests(look, origin) {
-  test(`${CANCEL_PATH} nennt auf Deutsch Frist, Weg im Kundenbereich und Weg per E-Mail ohne Anmeldung`, async () => {
-    const { content } = await look(CANCEL_PATH, { ...DESKTOP, browserLanguage: "de-DE" });
+function cancelPageTests({ look, onShared }, origin) {
+  onShared(`${CANCEL_PATH} nennt auf Deutsch Frist, Weg im Kundenbereich und Weg per E-Mail ohne Anmeldung`, { path: CANCEL_PATH, ...DESKTOP, browserLanguage: "de-DE" }, async (tab) => {
+    const { content } = await inPage(tab, whatIsShown);
     for (const fact of GERMAN_CANCEL_FACTS) assert.match(content, fact);
   });
 
-  test(`${CANCEL_PATH} nennt auf Englisch Frist, Weg im Kundenbereich und Weg per E-Mail ohne Anmeldung`, async () => {
-    const { content } = await look(CANCEL_PATH, DESKTOP);
+  onShared(`${CANCEL_PATH} nennt auf Englisch Frist, Weg im Kundenbereich und Weg per E-Mail ohne Anmeldung`, { path: CANCEL_PATH, ...DESKTOP, browserLanguage: "en-US" }, async (tab) => {
+    const { content } = await inPage(tab, whatIsShown);
     for (const fact of ENGLISH_CANCEL_FACTS) assert.match(content, fact);
   });
 
   for (const { lang, browserLanguage } of LANGUAGES) {
-    test(`${CANCEL_PATH}, Browser spricht „${lang}“: Der Knopf führt zur Kündigung im Kundenbereich, daneben steht die E-Mail-Adresse`, async () => {
-      const { contentLinks } = await look(CANCEL_PATH, { ...PHONE, browserLanguage });
+    onShared(`${CANCEL_PATH}, Browser spricht „${lang}“: Der Knopf führt zur Kündigung im Kundenbereich, daneben steht die E-Mail-Adresse`, { path: CANCEL_PATH, ...PHONE, browserLanguage }, async (tab) => {
+      const { contentLinks } = await inPage(tab, whatIsShown);
       assertLink(contentLinks, { label: WORDS[lang].cancel, href: CANCEL_IN_CUSTOMER_AREA, where: "Inhalt" });
       assertLink(contentLinks, { label: CONTACT, href: `mailto:${CONTACT}`, where: "Inhalt" });
     });
@@ -479,22 +482,22 @@ function cancelPageTests(look, origin) {
   });
 }
 
-function supportPageTests(look, origin) {
-  test(`${SUPPORT_PATH} beantwortet auf Englisch sechs Fragen zur Hilfe`, async () => {
-    const { content } = await look(SUPPORT_PATH, DESKTOP);
+function supportPageTests(onShared, origin) {
+  onShared(`${SUPPORT_PATH} beantwortet auf Englisch sechs Fragen zur Hilfe`, { path: SUPPORT_PATH, ...DESKTOP, browserLanguage: "en-US" }, async (tab) => {
+    const { content } = await inPage(tab, whatIsShown);
     const missing = Object.keys(ENGLISH_SUPPORT_FACTS).filter((fact) => !ENGLISH_SUPPORT_FACTS[fact].test(content));
     assert.deepEqual(missing, [], `Auf ${SUPPORT_PATH} fehlt auf Englisch: ${missing.join(" | ")}`);
   });
 
-  test(`${SUPPORT_PATH} beantwortet auf Deutsch sechs Fragen zur Hilfe`, async () => {
-    const { content } = await look(SUPPORT_PATH, { ...DESKTOP, browserLanguage: "de-DE" });
+  onShared(`${SUPPORT_PATH} beantwortet auf Deutsch sechs Fragen zur Hilfe`, { path: SUPPORT_PATH, ...DESKTOP, browserLanguage: "de-DE" }, async (tab) => {
+    const { content } = await inPage(tab, whatIsShown);
     const missing = Object.keys(GERMAN_SUPPORT_FACTS).filter((fact) => !GERMAN_SUPPORT_FACTS[fact].test(content));
     assert.deepEqual(missing, [], `Auf ${SUPPORT_PATH} fehlt auf Deutsch: ${missing.join(" | ")}`);
   });
 
   for (const { lang, browserLanguage } of LANGUAGES) {
-    test(`${SUPPORT_PATH}, Browser spricht „${lang}“: Die Verweise im Text führen zu E-Mail, Anmeldung, Kündigung und den Rechtstexten`, async () => {
-      const { contentLinks } = await look(SUPPORT_PATH, { ...PHONE, browserLanguage });
+    onShared(`${SUPPORT_PATH}, Browser spricht „${lang}“: Die Verweise im Text führen zu E-Mail, Anmeldung, Kündigung und den Rechtstexten`, { path: SUPPORT_PATH, ...PHONE, browserLanguage }, async (tab) => {
+      const { contentLinks } = await inPage(tab, whatIsShown);
       const where = `${SUPPORT_PATH}, Inhalt`;
       const { login, cancel } = SUPPORT_LINKS[lang];
       assertLink(contentLinks, { label: CONTACT, href: `mailto:${CONTACT}`, where });
@@ -503,6 +506,55 @@ function supportPageTests(look, origin) {
       for (const [label, target] of Object.entries(WORDS[lang].legal)) {
         assertLink(contentLinks, { label, href: `${origin()}${target}`, where });
       }
+    });
+  }
+}
+
+function readingTests(onShared, page, origin) {
+  const { path, asksOnOpening = [] } = page;
+  for (const size of [PHONE, DESKTOP]) {
+    for (const language of LANGUAGES) {
+      const { lang, browserLanguage } = language;
+      const situation = `${path} bei ${size.width} px, Browser spricht „${lang}“`;
+      const opened = { path, ...size, browserLanguage };
+
+      onShared(`${situation}: vollständig lesbar, Überschrift im Band über die ganze Breite`, opened, async (tab) => {
+        const seen = await inPage(tab, whatIsShown);
+        assertNothingCutOff(seen, path);
+        assertReadable(seen, path);
+        assertHeadingBand(seen, path);
+      });
+
+      onShared(`${situation}: Titel, Überschrift und Inhalt stehen nur in dieser Sprache da`, opened, async (tab) => {
+        assertOnlyInLanguage(await inPage(tab, whatIsShown), page, language);
+      });
+
+      onShared(`${situation}: Im Fuß stehen Rechtstexte, Kündigen und Widerruf`, opened, async (tab) => {
+        const { footerLinks } = await inPage(tab, whatIsShown);
+        const where = `${path}, Fuß`;
+        assertLink(footerLinks, { label: WORDS[lang].cancel, href: `${origin()}${CANCEL_PATH}`, where });
+        assertLink(footerLinks, { label: WORDS[lang].withdraw, href: `${origin()}${WITHDRAW_PATH}`, where });
+        for (const [label, target] of Object.entries(WORDS[lang].legal)) {
+          assertLink(footerLinks, { label, href: `${origin()}${target}`, where });
+        }
+      });
+
+      onShared(`${situation}: Die Seite hält die Content-Security-Policy ein`, opened, async (tab) => {
+        assert.deepEqual(await tab.violations(), [], `${path} verstößt gegen die Content-Security-Policy aus render.yaml`);
+      });
+
+      onShared(`${situation}: Beim Öffnen fragt die Seite keine unerwartete fremde Adresse an`, opened, (tab) => {
+        assert.deepEqual(tab.foreign, asksOnOpening, `${path} fragt beim Öffnen andere Adressen an als erlaubt`);
+      });
+    }
+  }
+}
+
+function secondAddressTests(distDir) {
+  for (const [second, first] of Object.entries(SECOND_ADDRESSES)) {
+    test(`${second} zeigt dieselbe Seite wie ${first}, nur Hauptadresse und Suchmaschinen-Hinweis weichen ab`, () => {
+      const partsOf = (path) => readFileSync(join(distDir(), path, "index.html"), "utf8").split(/(?=<)/).filter((part) => !DIFFERS_PER_ADDRESS.test(part));
+      assertSameWording(partsOf(second), partsOf(first), second);
     });
   }
 }
@@ -524,10 +576,15 @@ describe("Unterseiten im Browser", { skip: SKIP }, () => {
     removeBuild(site?.workDir);
   });
 
-  async function visit(path, options, check) {
+  async function openPage({ path, ...options }) {
     const tab = await browser.openTab(options);
+    assert.equal(await tab.open(path), statusExpectedAt(path.split("#")[0]), `Die gebaute Website hat keine Seite ${path}`);
+    return tab;
+  }
+
+  async function visit(path, options, check) {
+    const tab = await openPage({ path, ...options });
     try {
-      assert.equal(await tab.open(path), statusExpectedAt(path.split("#")[0]), `Die gebaute Website hat keine Seite ${path}`);
       return await check(tab);
     } finally {
       await tab.close();
@@ -535,44 +592,18 @@ describe("Unterseiten im Browser", { skip: SKIP }, () => {
   }
 
   const look = (path, options) => visit(path, options, (tab) => inPage(tab, whatIsShown));
+  const { onShared, describePages } = sharedPages(openPage);
 
   for (const page of SUBPAGES) {
-    const { path, asksOnOpening = [] } = page;
-    for (const size of [PHONE, DESKTOP]) {
-      for (const language of LANGUAGES) {
-        const { lang, browserLanguage } = language;
-        const situation = `${path} bei ${size.width} px, Browser spricht „${lang}“`;
+    const { path } = page;
+    readingTests(onShared, page, () => server.origin);
 
-        test(`${situation}: vollständig lesbar, Überschrift im Band über die ganze Breite`, async () => {
-          const seen = await look(path, { ...size, browserLanguage });
-          assertNothingCutOff(seen, path);
-          assertReadable(seen, path);
-          assertHeadingBand(seen, path);
-        });
-
-        test(`${situation}: nur diese Sprache, Rechtstexte, Kündigen und Widerruf im Fuß, keine fremde Anfrage`, () =>
-          visit(path, { ...size, browserLanguage }, async (tab) => {
-            const seen = await inPage(tab, whatIsShown);
-            assertOnlyInLanguage(seen, page, language);
-            const where = `${path}, Fuß`;
-            assertLink(seen.footerLinks, { label: WORDS[lang].cancel, href: `${server.origin}${CANCEL_PATH}`, where });
-            assertLink(seen.footerLinks, { label: WORDS[lang].withdraw, href: `${server.origin}${WITHDRAW_PATH}`, where });
-            for (const [label, target] of Object.entries(WORDS[lang].legal)) {
-              assertLink(seen.footerLinks, { label, href: `${server.origin}${target}`, where });
-            }
-            assert.deepEqual(await tab.violations(), [], `${path} verstößt gegen die Content-Security-Policy aus render.yaml`);
-            assert.deepEqual(tab.foreign, asksOnOpening, `${path} fragt beim Öffnen andere Adressen an als erlaubt`);
-          }));
-      }
-    }
-
-    test(`${path} auf dem Handy: Jeder Verweis im Inhalt und im Fuß ist mindestens ${MIN_LINK_PX} px hoch`, () =>
-      visit(path, PHONE, async (tab) => {
-        const links = await inPage(tab, linkSizes);
-        assert.ok(links.length > 0, `${path}: Kein Verweis zu sehen, der Test misst nichts`);
-        const tooSmall = links.filter(({ height }) => height < MIN_LINK_PX).map(({ text, height }) => `„${text}“ ${Math.round(height)} px`);
-        assert.deepEqual(tooSmall, [], `${path}: zu kleine Verweise`);
-      }));
+    onShared(`${path} auf dem Handy: Jeder Verweis im Inhalt und im Fuß ist mindestens ${MIN_LINK_PX} px hoch`, { path, ...PHONE, browserLanguage: "en-US" }, async (tab) => {
+      const links = await inPage(tab, linkSizes);
+      assert.ok(links.length > 0, `${path}: Kein Verweis zu sehen, der Test misst nichts`);
+      const tooSmall = links.filter(({ height }) => height < MIN_LINK_PX).map(({ text, height }) => `„${text}“ ${Math.round(height)} px`);
+      assert.deepEqual(tooSmall, [], `${path}: zu kleine Verweise`);
+    });
 
     test(`${path} auf dem quer gehaltenen Handy: kein Text liegt unter der Kamera-Aussparung`, async () => {
       assertClearOfCutout(await look(path, PHONE_SIDEWAYS), { path, cutout: PHONE_SIDEWAYS.cutout });
@@ -609,8 +640,10 @@ describe("Unterseiten im Browser", { skip: SKIP }, () => {
     }
   }
 
-  legalPageTests(look);
-  withdrawalPageTests(visit);
-  cancelPageTests(look, () => server.origin);
-  supportPageTests(look, () => server.origin);
+  legalPageTests(onShared);
+  withdrawalPageTests({ visit, onShared });
+  cancelPageTests({ look, onShared }, () => server.origin);
+  supportPageTests(onShared, () => server.origin);
+  secondAddressTests(() => site.distDir);
+  describePages();
 });

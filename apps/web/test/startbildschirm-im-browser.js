@@ -10,6 +10,9 @@ export const FULLY_SHOWN = 0.9;
 export const ASSISTANT_OF_LOGO = Object.freeze({ claude: "Claude", openai: "ChatGPT", gemini: "Gemini", muse: "Muse" });
 const PHONE_LABELS = Object.values(PHONE_LABEL);
 
+const FIRST_RING_AFTER_MS = 1400;
+const NEXT_CALL_AFTER_MS = 4200;
+
 const CONSTANTS = `const FULLY_SHOWN = ${FULLY_SHOWN};
 const ASSISTANT_OF_LOGO = ${JSON.stringify(ASSISTANT_OF_LOGO)};
 const PHONE_LABELS = ${JSON.stringify(PHONE_LABELS)};
@@ -48,6 +51,7 @@ export function assistantOnPhone() {
 }
 
 function watchAssistants() {
+  const nextFrame = window.__testuhr?.requestRealFrame ?? requestAnimationFrame;
   const seen = [];
   window.callsSeen = seen;
   const look = () => {
@@ -55,9 +59,27 @@ function watchAssistants() {
     const call = { headline: assistantInHeadline(), phone: assistantOnPhone() };
     const last = seen.at(-1);
     if (call.headline && call.phone && !(last?.headline === call.headline && last?.phone === call.phone)) seen.push(call);
-    requestAnimationFrame(look);
+    nextFrame(look);
   };
   look();
 }
 
 export const CALLER_FUNCTIONS = [CONSTANTS, phoneOnStart, opacityOf, assistantInHeadline, namesOnPhone, assistantOnPhone, watchAssistants];
+
+async function untilOldNameLeftAndNewNameArrived(tab) {
+  await tab.settle();
+  await tab.settle();
+}
+
+async function advance(tab, ms) {
+  await tab.uhr.vorstellen(ms);
+  await untilOldNameLeftAndNewNameArrived(tab);
+}
+
+export const untilFirstRing = (tab) => advance(tab, FIRST_RING_AFTER_MS);
+export const untilNextCall = (tab) => advance(tab, NEXT_CALL_AFTER_MS);
+export const beginNextCall = (tab) => tab.uhr.vorstellen(NEXT_CALL_AFTER_MS);
+
+export async function letCallsPass(tab, count) {
+  for (let call = 1; call <= count; call += 1) await untilNextCall(tab);
+}

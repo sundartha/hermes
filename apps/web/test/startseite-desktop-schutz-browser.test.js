@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { builtSite, removeBuild } from "./gebaute-seite.js";
-import { assertClean, clickByText, findChrome, headingInWindow, serveSite, startBrowser } from "./neue-seite-im-browser.js";
+import { sharedPages } from "./gemeinsame-seite.js";
+import { assertClean, clickByText, FAST_ANIMATIONS, findChrome, headingInWindow, serveSite, startBrowser } from "./neue-seite-im-browser.js";
 import {
   assertNothingForbidden, assertOnlyLanguage, assertReadable, chooseLanguage, DESKTOP_VERSION, holderOf, inPage, inScope, scrollThrough, wrongAboutWingInCorner,
 } from "./startseite-im-browser.js";
@@ -101,6 +102,10 @@ async function waitForAnswer(tab, lang = "en") {
   await tab.settle();
 }
 
+function assertNoScriptErrors(tab) {
+  assert.deepEqual(tab.scriptErrors, [], "Ein Skript bricht ab");
+}
+
 async function assertSectionExists(tab) {
   assert.ok(await tab.evaluate(`Boolean(document.querySelector('${SECTION}')?.checkVisibility())`), `Die Startseite ${HOME} hat keinen sichtbaren Abschnitt „${WORDS.en.heading}“ (Sprungziel schutz)`);
 }
@@ -146,13 +151,13 @@ function sceneTests(onDesktop) {
   }
 
   test("Handy im Querformat (844×390): Frage und Antwort erscheinen beim Durchscrollen, auch wenn das Bild kaum hineinpasst", () =>
-    onDesktop(PHONE_SIDEWAYS, async (tab) => {
+    onDesktop({ ...PHONE_SIDEWAYS, ...FAST_ANIMATIONS }, async (tab) => {
       await scrollThrough(tab, "schutz");
       await waitForAnswer(tab);
     }));
 
   test("Ein Link auf /#schutz landet bei der Überschrift, und Frage und Antwort erscheinen auch dann", () =>
-    onDesktop({ path: `${HOME}#schutz` }, async (tab) => {
+    onDesktop({ path: `${HOME}#schutz`, ...FAST_ANIMATIONS }, async (tab) => {
       const seen = condition(`headingInWindow(${JSON.stringify(WORDS.en.heading)})`);
       await tab.until(`Die Überschrift „${WORDS.en.heading}“ steht im Fenster`, seen);
       await waitForAnswer(tab);
@@ -199,42 +204,40 @@ function cropTests(onDesktop) {
   });
 }
 
-function lookTests(onDesktop) {
+function lookTests(onShared) {
   const looks = [
     ...SIZES_WITH_WING.map((size) => ({ size, wing: "der Flügel sitzt frei oben rechts", untilWing: untilWingInCorner })),
     ...HALF_WINDOWS.map((size) => ({ size, wing: "im halben Fenster ist kein Flügel zu sehen", untilWing: untilWingIsGone })),
   ];
   for (const { size, wing, untilWing } of looks) {
     const crop = size.width <= size.height ? TALL : WIDE;
-    test(`${size.width}×${size.height}: Überschrift, Satz, Frage und Antwort sind auf Englisch und Deutsch vollständig lesbar, ${wing}`, () =>
-      onDesktop(size, async (tab) => {
-        for (const lang of ["en", "de"]) {
-          const where = `${size.width}×${size.height}, ${lang}`;
-          await chooseLanguage(tab, lang);
-          await showSection(tab);
-          await waitForAnswer(tab, lang);
-          await assertCrop(tab, { lang, crop, where });
-          await assertHermesShown(tab, where);
-          await untilWing(tab, where);
-          const seen = await ask(tab, "whatIsShown()");
-          assertReadable(seen, where);
-          assertOnlyLanguage(seen, lang, []);
-          assertNothingForbidden(seen, lang);
-        }
-        await assertClean(tab, { erlaubt: [CONSENT_LOG_ALLOWED_AFTER_DECISION] });
-      }));
+    onShared(`${size.width}×${size.height}: Überschrift, Satz, Frage und Antwort sind auf Englisch und Deutsch vollständig lesbar, ${wing}`, size, async (tab) => {
+      for (const lang of ["en", "de"]) {
+        const where = `${size.width}×${size.height}, ${lang}`;
+        await chooseLanguage(tab, lang);
+        await showSection(tab);
+        await waitForAnswer(tab, lang);
+        await assertCrop(tab, { lang, crop, where });
+        await assertHermesShown(tab, where);
+        await untilWing(tab, where);
+        const seen = await ask(tab, "whatIsShown()");
+        assertReadable(seen, where);
+        assertOnlyLanguage(seen, lang, []);
+        assertNothingForbidden(seen, lang);
+      }
+      await assertClean(tab, { erlaubt: [CONSENT_LOG_ALLOWED_AFTER_DECISION] });
+    });
   }
 
   for (const size of [LAPTOP, NARROW_WINDOW]) {
-    test(`${size.width}×${size.height}: Ein Vorleseprogramm liest vor den Tarifen Überschrift, Satz und eine Bildbeschreibung mit Frage und Antwort, die Sprechblasen nicht noch einmal`, () =>
-      onDesktop(size, async (tab) => {
-        for (const lang of ["en", "de"]) {
-          await chooseLanguage(tab, lang);
-          await showSection(tab);
-          await waitForAnswer(tab, lang);
-          await assertReadOnce(tab, { lang, section: SECTION });
-        }
-      }));
+    onShared(`${size.width}×${size.height}: Ein Vorleseprogramm liest vor den Tarifen Überschrift, Satz und eine Bildbeschreibung mit Frage und Antwort, die Sprechblasen nicht noch einmal`, size, async (tab) => {
+      for (const lang of ["en", "de"]) {
+        await chooseLanguage(tab, lang);
+        await showSection(tab);
+        await waitForAnswer(tab, lang);
+        await assertReadOnce(tab, { lang, section: SECTION });
+      }
+    });
   }
 }
 
@@ -255,18 +258,23 @@ describe("Startseite: Schutz", { skip: SKIP }, () => {
     removeBuild(site?.workDir);
   });
 
-  async function onDesktop({ path = HOME, scripts = true, ...options }, check) {
+  async function openHome({ path = HOME, scripts = true, ...options }) {
     const tab = await browser.openTab({ ...LAPTOP, ...options });
+    assert.equal(await tab.open(path, { scripts }), HTTP_OK, `Die gebaute Website hat keine Seite ${path}`);
+    await tab.evaluate(LET_TEST_LOOK);
+    if (scripts) {
+      assert.ok(await tab.evaluate(clickByText("[data-consent-root] button", "Necessary only")), "Die Cookie-Frage hat keinen Knopf „Necessary only“");
+      await tab.settle();
+    }
+    await assertSectionExists(tab);
+    return tab;
+  }
+
+  async function onDesktop(options, check) {
+    const tab = await openHome(options);
     try {
-      assert.equal(await tab.open(path, { scripts }), HTTP_OK, `Die gebaute Website hat keine Seite ${path}`);
-      await tab.evaluate(LET_TEST_LOOK);
-      if (scripts) {
-        assert.ok(await tab.evaluate(clickByText("[data-consent-root] button", "Necessary only")), "Die Cookie-Frage hat keinen Knopf „Necessary only“");
-        await tab.settle();
-      }
-      await assertSectionExists(tab);
       await check(tab);
-      assert.deepEqual(tab.scriptErrors, [], "Ein Skript bricht ab");
+      assertNoScriptErrors(tab);
     } finally {
       await tab.close();
     }
@@ -274,5 +282,7 @@ describe("Startseite: Schutz", { skip: SKIP }, () => {
 
   sceneTests(onDesktop);
   cropTests(onDesktop);
-  lookTests(onDesktop);
+  const { onShared, describePages } = sharedPages((size) => openHome({ ...size, ...FAST_ANIMATIONS }));
+  lookTests(onShared);
+  describePages({ "Kein Skript bricht ab": assertNoScriptErrors });
 });
