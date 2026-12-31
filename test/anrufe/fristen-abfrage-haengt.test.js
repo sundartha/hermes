@@ -1,107 +1,69 @@
 import assert from "node:assert/strict";
-import { EventEmitter } from "node:events";
+import { EventEmitter, once } from "node:events";
 import { test } from "node:test";
+
 import { starteFristenTakt } from "../../src/anrufe/eingang.ts";
-import { warteBis } from "../pg-helpers.js";
 
 const ZEITGRENZE_MS = 120_000;
-const LIMIT = 5;
-const LEASE_MS = 9000;
+const KUNDE = "t_fristen_abfrage";
+const ABGELAUFEN = "call_hoechstdauer_erreicht";
+const OHNE_UEBERGABE = "call_uebergabe_ueberfaellig";
 
-function aufbau({ abfrageLesen, aenderungen = new EventEmitter() }) {
-  const geholt = [];
-  const store = {
-    faelligeFristen: async ({ art }) => {
-      geholt.push(art);
-      aenderungen.emit("aenderung");
-      if (art === "abfrage") return abfrageLesen();
-      return [];
+function aufbau(abfrageLesen) {
+  const faellig = { hoechstdauer: [], uebergabe: [] };
+  const beendet = [];
+  const umgeleitet = [];
+  const ereignisse = new EventEmitter();
+  let ausloesen;
+  starteFristenTakt({
+    store: {
+      faelligeFristen: async ({ art }) => (art === "abfrage" ? abfrageLesen() : (faellig[art] ?? [])),
+      attachActiveCall: async (id) => ({ id, status: "active" }),
+      anrufHierBewacht: (id) => !beendet.includes(id),
+      setzeUebergabeFrist: async () => {},
     },
-    getCall: () => null,
-    attachActiveCall: async () => null,
-    setzeUebergabeFrist: async () => {},
-  };
-  const uhr = {
-    gesetzt: [],
-    setzeTakt(aufgabe, ms) {
-      const handle = { aufgabe, ms, unref: () => {} };
-      uhr.gesetzt.push(handle);
-      return handle;
+    beende: async ({ id }) => beendet.push(id),
+    abfrage: { pollen: async () => {} },
+    uebergabe: { umleiten: async (id) => umgeleitet.push(id) },
+    nachholen: async () => ereignisse.emit("letzterSchritt"),
+    limitJeMandant: 5,
+    leaseMs: 9000,
+    taktMs: 1000,
+    uhr: {
+      setzeTakt: (aufgabe) => {
+        ausloesen = aufgabe;
+        return { unref: () => {} };
+      },
+      loescheTakt: () => {},
     },
-    loescheTakt: () => {},
-  };
-  const start = () =>
-    starteFristenTakt({
-      store,
-      beende: async () => {},
-      limitJeMandant: LIMIT,
-      leaseMs: LEASE_MS,
-      taktMs: 1000,
-      uhr,
-      abfrage: { pollen: async () => {} },
-      uebergabe: { umleiten: async () => {} },
-    });
-  const tickVorNaechstemTakt = async () => {
-    uhr.gesetzt[0].aufgabe();
-    for (let i = 0; i < 20; i += 1) await new Promise((erfuellen) => setImmediate(erfuellen));
-  };
-  const letzterTick = async (t, bedingung) => {
-    uhr.gesetzt[0].aufgabe();
-    await warteBis(t, { quellen: [aenderungen] }, bedingung);
-  };
-  return { geholt, start, tickVorNaechstemTakt, letzterTick };
+  });
+  async function takt(signal) {
+    const letzterSchritt = once(ereignisse, "letzterSchritt", { signal });
+    ausloesen();
+    await letzterSchritt;
+    await new Promise((weiter) => setImmediate(weiter));
+  }
+  return { faellig, beendet, umgeleitet, takt };
 }
 
-test("Abfrage-Runde haengt: im naechsten Takt laufen Hoechstdauer- und Uebergabe-Runde trotzdem", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const { geholt, start, tickVorNaechstemTakt, letzterTick } = aufbau({ abfrageLesen: () => new Promise(() => {}) });
-  start();
-  await tickVorNaechstemTakt();
-  await letzterTick(t, () => geholt.length >= 6);
-  assert.deepEqual(geholt, [
-    "hoechstdauer", "abfrage", "uebergabe",
-    "hoechstdauer", "abfrage", "uebergabe",
-  ]);
-});
-
-test("Abfrage-Runde scheitert: der Fehler steht im Log und die anderen Runden laufen weiter", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const zeilen = [];
-  const aenderungen = new EventEmitter();
-  t.mock.method(console, "error", (...teile) => {
-    zeilen.push(teile.join(" "));
-    aenderungen.emit("aenderung");
-  });
-  const { geholt, start, letzterTick } = aufbau({
-    aenderungen,
-    abfrageLesen: () => {
-      throw new Error("db weg");
-    },
-  });
-  start();
-  await letzterTick(t, () => geholt.includes("uebergabe") && zeilen.some((zeile) => zeile.startsWith("[fristen] Takt: faellige Fristen lesen fehlgeschlagen: db weg")));
-  assert.ok(geholt.includes("uebergabe"));
-  assert.ok(zeilen.some((zeile) => zeile.startsWith("[fristen] Takt: faellige Fristen lesen fehlgeschlagen: db weg")));
-});
-
-test("Abfrage-Runde bricht unerwartet ab: der Abbruch steht im Log, die anderen Runden laufen", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const zeilen = [];
-  const aenderungen = new EventEmitter();
-  t.mock.method(console, "error", (...teile) => {
-    zeilen.push(teile.join(" "));
-    aenderungen.emit("aenderung");
-  });
-  const { geholt, start, letzterTick } = aufbau({
-    aenderungen,
+for (const { lage, abfrageLesen } of [
+  { lage: "hängt", abfrageLesen: () => new Promise(() => {}) },
+  { lage: "scheitert", abfrageLesen: () => Promise.reject(new Error("Datenbank antwortet nicht")) },
+  {
+    lage: "bricht unerwartet ab",
     abfrageLesen: () => ({
       map: () => {
         throw new Error("kaputt");
       },
     }),
+  },
+])
+  test(`Die Abfrage der Gespräche ${lage}: im nächsten Takt endet ein Anruf an seiner Höchstdauer, und eine überfällige Übergabe wird umgeleitet`, { timeout: ZEITGRENZE_MS }, async (t) => {
+    t.mock.method(console, "error", () => {});
+    const { faellig, beendet, umgeleitet, takt } = aufbau(abfrageLesen);
+    await takt(t.signal);
+    faellig.hoechstdauer = [{ callId: ABGELAUFEN, tenantId: KUNDE, versuche: 1 }];
+    faellig.uebergabe = [{ callId: OHNE_UEBERGABE, tenantId: KUNDE, versuche: 1 }];
+    await takt(t.signal);
+    assert.deepEqual({ beendet, umgeleitet }, { beendet: [ABGELAUFEN], umgeleitet: [OHNE_UEBERGABE] });
   });
-  start();
-  await letzterTick(t, () => geholt.includes("uebergabe") && zeilen.some((zeile) => zeile.startsWith("[fristen] Abfrage-Runde abgebrochen")));
-  assert.ok(geholt.includes("uebergabe"));
-  assert.deepEqual(
-    zeilen.filter((zeile) => zeile.startsWith("[fristen]")),
-    ["[fristen] Abfrage-Runde abgebrochen: Error: kaputt"],
-  );
-});

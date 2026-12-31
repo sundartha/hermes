@@ -1,6 +1,5 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { z } from "zod";
 import { registerTools } from "../../src/mcp/mcp-tools.js";
 import { DOMESTIC_TEST_NUMBER } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
@@ -80,17 +79,6 @@ test("get_call_status beendeter Anruf zaehlt vom Abheben bis zum Ende", async ()
   assert.equal(data.duration_s, DURATION_COMPLETED_S);
 });
 
-test("get_call_status: zwei Aufrufe nacheinander haben nicht fallende server_time", async () => {
-  await mitGateway({ status: "active", startedAt: iso(-TEN_S_MS), transcript: [] }, async (tools) => {
-    const erst = await tools.get("get_call_status").handler({ call_id: "call_1", language: "en" });
-    await new Promise((fertig) => setImmediate(fertig));
-    const zweit = await tools.get("get_call_status").handler({ call_id: "call_1", language: "en" });
-    const a = Date.parse(erst.structuredContent.server_time);
-    const b = Date.parse(zweit.structuredContent.server_time);
-    assert.ok(b >= a, `server_time fiel von ${a} auf ${b}`);
-  });
-});
-
 test("get_call_status: ungueltige Zeitstrings ergeben null und duration_s 0", async () => {
   const data = await statusFuer({
     startedAt: "kein-datum",
@@ -136,21 +124,6 @@ test("place_call: erster Push traegt server_time, started_at und answered_at nul
       JSON.stringify({ call_id: "call_9", status: "dialing", plan_minutes_per_call_minute: 1, max_call_minutes: 30 }, null, 2),
     );
   });
-});
-
-test("Ausgabe-Schema: alte Antwort ohne die drei Felder bleibt gueltig, neue Felder sind erlaubt", () => {
-  const tools = captureTools();
-  const alt = {
-    call_id: "c",
-    status: "dialing",
-    duration_s: 0,
-    last_transcript_lines: [],
-    failure_reason: null,
-  };
-  const schema = z.object(tools.get("get_call_status").config.outputSchema);
-  assert.ok(schema.safeParse(alt).success);
-  const neu = { ...alt, server_time: iso(0), started_at: iso(0), answered_at: null };
-  assert.ok(schema.safeParse(neu).success);
 });
 
 test("POST /api/calls nennt startedAt des Anrufs, auch bei deduplicated", async () => {

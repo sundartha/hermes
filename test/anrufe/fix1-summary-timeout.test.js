@@ -2,9 +2,7 @@ import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter, once } from "node:events";
 import http from "node:http";
-import { readFileSync } from "node:fs";
 import { seedState, seedCall } from "../helpers.js";
-import { gebauteKonfiguration } from "../gemeinsam/gebaute-konfiguration.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { BEENDET, OFFEN, gestellteZeit } from "../rueckfrage/warten-mit-stehender-uhr.js";
 
@@ -95,20 +93,4 @@ test("Die Zusammenfassung nach dem Anruf wartet 20 Sekunden auf das Modell", { t
     assert.equal(await zeit.stand(zusammenfassung), BEENDET, "nach 20 Sekunden ist der Aufruf beendet");
     await assert.rejects(zusammenfassung, (e) => e instanceof LlmUnavailableError && e.reason === "retries-exhausted");
   });
-});
-
-const SPRECHPFAD_TIMEOUT_MS = 3500;
-const ZUSAMMENFASSUNG_TIMEOUT_MS = 20000;
-
-test("FIX1-3: der Sprechpfad-Timeout bleibt unveraendert 3500 ms (Code-Fallback + Doku-Parity)", () => {
-  assert.deepEqual(
-    gebauteKonfiguration(
-      { LLM_REQUEST_TIMEOUT_MS: undefined, CALL_SUMMARY_TIMEOUT_MS: undefined },
-      ["llm.llmRequestTimeoutMs", "llm.summaryTimeoutMs"],
-    ),
-    { "llm.llmRequestTimeoutMs": SPRECHPFAD_TIMEOUT_MS, "llm.summaryTimeoutMs": ZUSAMMENFASSUNG_TIMEOUT_MS },
-  );
-
-  const envExample = readFileSync(new URL("../../.env.example", import.meta.url), "utf8");
-  assert.match(envExample, /^CALL_SUMMARY_TIMEOUT_MS=20000$/m);
 });

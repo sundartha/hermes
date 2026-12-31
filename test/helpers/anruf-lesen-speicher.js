@@ -2,7 +2,6 @@ import { EventEmitter } from "node:events";
 
 import { makePgStore, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
-export const ANRUFZEILE_LESEN_SQL = "SELECT * FROM call WHERE id = $1";
 const ANRUFER = "+4915112347859";
 const ZIELNUMMER = "+4930555007859";
 
