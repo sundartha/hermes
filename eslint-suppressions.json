@@ -67,7 +67,7 @@
   },
   "apps/web/test/links.test.js": {
     "no-restricted-properties": {
-      "count": 3
+      "count": 2
     }
   },
   "apps/web/test/subscribe.test.js": {
