@@ -421,16 +421,53 @@ body:has(.rt) > .kopf {
 
 /* ---------------------------------------------------------------- Alles bis zum Fuß passt ins Fenster, nichts ist an der Kante angeschnitten */
 
-/* Band, Verzeichnis und Bogen füllen zusammen genau das Fenster, der Text scrollt im Bogen und läuft unten aus.
-   --oben: was über dem Inhalt steht, Kopfleiste und beim ersten Besuch die Cookie-Frage (scripts/rechtstext.js). */
-@media screen and (min-width: 560px) and (min-height: 760px), screen and (min-width: 1000px) and (min-height: 640px) {
-  .seite:has(> .rt) {
+/* Kopf, Band, Bogen und Fuß füllen zusammen genau das Fenster. Die Seite selbst scrollt nicht, nur der Text im Bogen. Der Fuß ist
+   dafür niedrig: die Tischkarten ohne die Gäste. Erst wenn der Bogen zu kurz würde, etwa neben der offenen Cookie-Frage,
+   wird die Seite länger als das Fenster. */
+@media screen and (min-width: 560px) and (min-height: 760px), screen and (min-width: 1000px) and (min-height: 720px), screen and (min-width: 1250px) and (min-height: 640px) {
+  body:has(.rt) {
     display: flex;
     flex-direction: column;
-    height: calc(100svh - var(--oben, 3.5rem) + var(--ueber-koepfen));
-    min-height: 34rem;
-    /* Die höchsten Köpfe an der Tafel ragen über ihren Streifen hinaus und sollen erst nach dem Scrollen zu sehen sein. */
-    --ueber-koepfen: 2.5rem;
+    height: 100svh;
+  }
+
+  body:has(.rt) > * {
+    flex: none;
+  }
+
+  body:has(.rt) > .seite {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 30rem;
+  }
+
+  body:has(.rt) > .borte,
+  body:has(.rt) > .fu .fu-marke {
+    display: none;
+  }
+
+  body:has(.rt) > .fu {
+    --zeile: 2.75rem;
+    --saum: 1.5rem;
+    --e: 0.875rem;
+    row-gap: 0.375rem;
+    padding: calc(var(--saum) + 0.5rem) max(4.5vw, 2rem, env(safe-area-inset-left), env(safe-area-inset-right)) 0.5rem;
+  }
+
+  body:has(.rt) > .fu nav {
+    display: flex;
+    gap: 0.625rem;
+  }
+
+  body:has(.rt) > .fu nav a {
+    flex: 1 1 auto;
+    padding-inline: 0.5rem;
+    font-size: clamp(1.0625rem, 1.25vw, 1.25rem);
+  }
+
+  body:has(.rt) > .fu nav a::before {
+    content: none;
   }
 
   .seite > :is(.rt-band, .borte) {
@@ -457,7 +494,7 @@ body:has(.rt) > .kopf {
     flex: 1;
     flex-direction: column;
     min-height: 0;
-    margin-bottom: calc(2.25rem + var(--ueber-koepfen));
+    margin-bottom: 2.25rem;
     padding: 0;
   }
 
@@ -516,14 +553,14 @@ body:has(.rt) > .kopf {
 
   /* Das Impressum steht ganz im Bogen: Schrift und Abstände richten sich nach der Höhe des Fensters. */
   .rt-imprint .rt-blatt {
-    --polster-oben: clamp(1.125rem, 3vh, 4rem);
+    --polster-oben: clamp(1rem, 2.4vh, 4rem);
     font-size: clamp(1rem, min(2.1vw, 1.95vh), 1.375rem);
     line-height: 1.45;
   }
 
   .seite .rt-imprint .rt-blatt .rt-hinweis {
-    margin-bottom: 0.5rem;
-    font-size: 1.0625em;
+    margin-bottom: 1rem;
+    font-size: 1.125em;
   }
 
   .rt-imprint .rt-text {
@@ -558,7 +595,15 @@ body:has(.rt) > .kopf {
   }
 
   .rt-band > .rt-gast {
-    height: clamp(8rem, min(23vw, 15.5vh), 14rem);
+    height: clamp(7rem, min(20vw, 12vh), 12rem);
+  }
+
+  .rt-imprint .rt-blatt {
+    font-size: clamp(1rem, min(2.1vw, 1.75vh), 1.375rem);
+  }
+
+  .seite .rt-imprint .rt-blatt h2 {
+    font-size: clamp(1.75rem, min(4.4vw, 3.4vh), 3.25rem);
   }
 
   .rt-inhalt ul {
@@ -570,17 +615,25 @@ body:has(.rt) > .kopf {
   }
 }
 
+/* Breit genug für alles in einer Zeile. */
+@media screen and (min-width: 1360px) and (min-height: 640px) {
+  body:has(.rt) > .fu {
+    grid-template: "nav wahl recht" auto / minmax(0, 1fr) auto auto;
+    column-gap: 1.5rem;
+  }
+}
+
 /* --reihe: Höhe eines Eintrags, damit alle zusammen die Wand neben dem Bogen füllen (12 beim Datenschutz, 15 bei den AGB). */
 .rt-privacy {
-  --reihe: calc((100vh - 25rem) / 12);
+  --reihe: calc((100vh - 31.5rem) / 12);
 }
 
 .rt-terms {
-  --reihe: calc((100vh - 25rem) / 15);
+  --reihe: calc((100vh - 31.5rem) / 15);
 }
 
 /* Rechts der Bogen, links über dieselbe Höhe die Wand: Das Verzeichnis ist immer ganz zu sehen. */
-@media screen and (min-width: 1000px) and (min-height: 640px) {
+@media screen and (min-width: 1000px) and (min-height: 720px), screen and (min-width: 1250px) and (min-height: 640px) {
   .titelband.rt-band {
     padding-top: 0.75rem;
   }
@@ -595,14 +648,14 @@ body:has(.rt) > .kopf {
   }
 
   .rt-band > .rt-gast {
-    height: clamp(7rem, 18vh, 14rem);
+    height: clamp(5.5rem, 14vh, 12rem);
   }
 
   .seite > .rt {
     display: grid;
     grid-template: minmax(0, 1fr) / minmax(17rem, 30%) minmax(0, 1fr);
     column-gap: clamp(2rem, 4vw, 5rem);
-    padding: clamp(1.25rem, 2.8vh, 2.25rem) var(--rand) calc(clamp(1.5rem, 3.6vh, 2.5rem) + var(--ueber-koepfen));
+    padding: clamp(1.25rem, 2.8vh, 2.25rem) var(--rand) clamp(1.5rem, 3.6vh, 2.5rem);
   }
 
   .rt-wand {
@@ -651,14 +704,27 @@ body:has(.rt) > .kopf {
   }
 }
 
+/* Breit und niedrig: Das Verzeichnis steht in zwei Spalten, sonst passt es nicht neben den Bogen. */
+@media screen and (min-width: 1000px) and (min-height: 720px) and (max-height: 819.98px), screen and (min-width: 1250px) and (min-height: 640px) and (max-height: 819.98px) {
+  .seite > .rt:not(.rt-imprint) {
+    --reihe: 2.125rem;
+    grid-template-columns: minmax(0, 42%) minmax(0, 1fr);
+    column-gap: clamp(1.5rem, 2.5vw, 3rem);
+  }
+
+  .rt-inhalt ul {
+    columns: 2;
+    column-gap: 1.25rem;
+  }
+}
+
 /* Die Nische nimmt die Höhe, die das Verzeichnis oder der Knopf an der Wand übrig lässt. */
-@media screen and (min-width: 1000px) and (min-height: 640px) {
+@media screen and (min-width: 1000px) and (min-height: 720px), screen and (min-width: 1250px) and (min-height: 640px) {
   .titelband.rt-band > .rt-fluegel {
     grid-area: gast;
-    align-self: end;
-    width: clamp(5rem, min(7.4vw, 12vh), 9rem);
+    align-self: center;
+    width: clamp(4rem, min(6.6vw, 9.5vh), 8rem);
     height: auto;
-    margin-bottom: -1.625rem;
   }
 
   .rt-nische {
@@ -694,7 +760,7 @@ body:has(.rt) > .kopf {
   }
 
   .rt-bogen > .rt-gast {
-    height: 82%;
+    height: min(82%, 118cqw);
   }
 
   .rt-imprint .rt-wand {
@@ -759,8 +825,27 @@ body:has(.rt) > .kopf {
   }
 }
 
-/* Kurz und nicht sehr breit: Der Bogen bekommt die ganze Breite, die Büste steht wieder oben im Band. */
-@media screen and (min-width: 1000px) and (max-width: 1249.98px) and (min-height: 640px) and (max-height: 859.98px) {
+/* Hochkant, etwa auf dem iPad, ist der Bogen hoch: Die Angaben im Impressum sind dort größer. */
+@media screen and (min-width: 1000px) and (min-height: 960px) and (max-aspect-ratio: 1/1) {
+  .rt-imprint .rt-blatt {
+    font-size: clamp(1rem, min(1.75vw, 1.95vh), 1.375rem);
+  }
+
+  .seite .rt-imprint .rt-blatt h2 {
+    font-size: clamp(1.75rem, min(3.6vw, 3.9vh), 3.25rem);
+  }
+
+  .rt-imprint .rt-text section + section {
+    padding-top: clamp(2rem, 4.5vh, 4rem);
+  }
+
+  .rt-imprint .rt-text section:nth-of-type(2) {
+    padding-top: 0;
+  }
+}
+
+/* Ist neben der Nische zu wenig Platz, bekommt der Bogen die ganze Breite und die Büste steht wieder oben im Band. */
+@media screen and (min-width: 1000px) and (max-width: 1249.98px) and (min-height: 720px) and (max-height: 959.98px), screen and (min-width: 1250px) and (min-height: 640px) and (max-height: 759.98px) {
   .seite > .rt.rt-imprint {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -775,8 +860,15 @@ body:has(.rt) > .kopf {
   }
 }
 
-/* Kurz und breit: Die Angaben stehen zu dritt nebeneinander. */
-@media screen and (min-width: 1250px) and (min-height: 640px) and (max-height: 759.98px) {
+@media screen and (min-width: 1250px) and (min-height: 760px) and (max-height: 959.98px) {
+  .seite > .rt.rt-imprint {
+    grid-template-columns: minmax(14rem, 23%) minmax(0, 1fr);
+    column-gap: clamp(2rem, 3vw, 4rem);
+  }
+}
+
+/* Je niedriger das Fenster, desto mehr Angaben stehen nebeneinander: erst drei, dann vier. */
+@media screen and (min-width: 1000px) and (min-height: 720px) and (max-height: 959.98px), screen and (min-width: 1250px) and (min-height: 640px) and (max-height: 959.98px) {
   .rt-imprint .rt-text > div {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     column-gap: clamp(1.5rem, 2.4vw, 3rem);
@@ -790,6 +882,47 @@ body:has(.rt) > .kopf {
 
   .rt-imprint .rt-text section:last-of-type {
     grid-column: 2 / -1;
+  }
+}
+
+@media screen and (min-width: 1250px) and (min-height: 640px) and (max-height: 759.98px) {
+  .rt-imprint .rt-text > div {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .rt-imprint .rt-text section:nth-of-type(4) {
+    margin-top: 0;
+    padding-top: 0;
+    background: none;
+  }
+
+  .rt-imprint .rt-text section:last-of-type {
+    grid-column: 1 / -1;
+  }
+}
+
+/* Im niedrigen Fenster stehen Überschrift und Unterzeile in einer Zeile, die Höhe bekommt der Bogen. */
+@media screen and (min-width: 1000px) and (min-height: 720px) and (max-height: 819.98px), screen and (min-width: 1250px) and (min-height: 640px) and (max-height: 819.98px) {
+  .titelband.rt-band {
+    grid-template: "titel wozu gast" auto / auto minmax(0, 1fr) auto;
+    column-gap: 1.75rem;
+    align-items: end;
+    padding-top: 0;
+  }
+
+  .seite .titelband.rt-band > h1 {
+    padding-bottom: 1rem;
+    font-size: clamp(2.5rem, min(4.4vw, 7.5vh), 4rem);
+    white-space: nowrap;
+  }
+
+  .seite .titelband.rt-band > .rt-wozu {
+    padding: 0 0 1.125rem;
+    font-size: clamp(1.375rem, min(2.4vw, 3.6vh), 2rem);
+  }
+
+  .titelband.rt-band > .rt-fluegel {
+    align-self: start;
   }
 }
 
