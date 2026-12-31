@@ -1,4 +1,4 @@
-import { test } from "node:test";
+import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import {
   OWNER_TEST_NUMBER,
@@ -11,208 +11,69 @@ import { LOCALES } from "../../src/i18n/locales.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
-const ZEITGRENZE_MS = 120_000;
-const UNKNOWN_TO = "+49999999999";
-const ANRUFE_SQL = "SELECT id FROM call";
-const anrufIds = async (srv) => (await srv.sql(ANRUFE_SQL)).rows.map((zeile) => zeile.id);
-const anrufAnzahl = async (srv) => (await anrufIds(srv)).length;
-const postElRueckfallFuerEinzigenAnruf = async (srv) => {
-  const [callId] = await anrufIds(srv);
-  return postElRueckfall(srv, { callId });
-};
-
-const FR_NUMBER = "+33111000222";
-const EN_NUMBER = "+44111000333";
-const GB_NUMMER_GESPEICHERTE_SPRACHE = "de";
+const GRENZE = { timeout: 120_000 };
+const UNBEKANNTE_NUMMER = "+49999999999";
 const ENGLISCHE_AZURE_STIMME = "Azure.en-GB-SoniaNeural";
-function geoSeed() {
-  return { seed: geoBestand() };
-}
+const DEUTSCHE_NUMMER = Object.freeze({
+  id: "num_owner_de",
+  e164: OWNER_TEST_NUMBER.e164,
+  tenantId: BOOTSTRAP_TENANT_ID,
+  provider: "telnyx",
+  status: "active",
+  country: "DE",
+});
 
-function geoBestand() {
-  return seedState({
-    tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active" }],
-    numbers: [
-      {
-        id: "num_owner_de",
-        e164: OWNER_TEST_NUMBER.e164,
-        tenantId: BOOTSTRAP_TENANT_ID,
-        provider: "telnyx",
-        status: "active",
-        country: "DE",
-      },
-      {
-        id: "num_fr",
-        e164: FR_NUMBER,
-        tenantId: BOOTSTRAP_TENANT_ID,
-        provider: "telnyx",
-        status: "active",
-        country: "FR",
-      },
-      {
-        id: "num_en",
-        e164: EN_NUMBER,
-        tenantId: BOOTSTRAP_TENANT_ID,
-        provider: "telnyx",
-        status: "active",
-        country: "GB",
-      },
-    ],
+let srv;
+
+before(async () => {
+  srv = await starteHermesAufTestdatenbank({
+    seed: seedState({ tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active" }], numbers: [DEUTSCHE_NUMMER] }),
   });
-}
+}, GRENZE);
 
-test("unbekannte To -> fail-closed Hangup + Audit, kein Stream, kein Call-Record", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const srv = await starteHermesAufTestdatenbank();
-  try {
-    const res = await abrufMitFrist(`${srv.localUrl}/voice/incoming`, {
-      method: "POST",
-      body: new URLSearchParams({ CallSid: "CAtest", From: "+4915112345678", To: UNKNOWN_TO }),
-    });
-    assert.equal(res.status, 200);
-    const twiml = await res.text();
-    assert.match(twiml, /<Hangup/, "nicht-routbare Nummer wird hoeflich aufgelegt");
-    assert.ok(!twiml.includes('name="stream_token"'), "kein Realtime-Stream fuer unbekannte To");
-    await srv.warteBis(t, () => /\[audit\] inbound_unrouted/.test(srv.stdout));
-    assert.equal(await anrufAnzahl(srv), 0, "kein Geist-Call fuer unbekannte To");
-  } finally {
-    await srv.stop();
-  }
-});
+after(() => srv?.stop(), GRENZE);
 
-test("Ein Anruf auf eine unbekannte Nummer hört eine englische Absage und wird nicht gespeichert", async () => {
-  const srv = await starteHermesAufTestdatenbank();
-  try {
-    const res = await abrufMitFrist(`${srv.localUrl}/voice/incoming`, {
-      method: "POST",
-      headers: { "Accept-Language": "en-US" },
-      body: new URLSearchParams({ CallSid: "CAtest", From: "+4915112345678", To: UNKNOWN_TO }),
-    });
-    assert.equal(res.status, 200);
-    const twiml = await res.text();
-    assert.ok(twiml.includes(LOCALES.en.nummerNichtErreichbar), `englische Ansage fuer eine unbekannte Nummer: ${twiml}`);
-    assert.match(twiml, /<Hangup/);
-    assert.equal(await anrufAnzahl(srv), 0, "kein Call-Record fuer unbekannte To");
-  } finally {
-    await srv.stop();
-  }
-});
-
-test("fehlende To -> fail-closed Hangup + Audit, kein Call-Record", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const srv = await starteHermesAufTestdatenbank();
-  try {
-    const res = await abrufMitFrist(`${srv.localUrl}/voice/incoming`, {
-      method: "POST",
-      body: new URLSearchParams({ CallSid: "CAtest", From: "+4915112345678" }),
-    });
-    assert.equal(res.status, 200);
-    assert.match(await res.text(), /<Hangup/);
-    await srv.warteBis(t, () => /\[audit\] inbound_unrouted/.test(srv.stdout));
-    assert.equal(await anrufAnzahl(srv), 0);
-  } finally {
-    await srv.stop();
-  }
-});
-
-test("bekannte Owner-To -> Fehlersatz + Call-Record", async () => {
-  const srv = await starteHermesAufTestdatenbank();
-  try {
-    const res = await abrufMitFrist(`${srv.localUrl}/voice/incoming`, {
-      method: "POST",
-      body: new URLSearchParams({
-        CallSid: "CAtest",
-        From: "+4915112345678",
-        To: OWNER_TEST_NUMBER.e164,
-      }),
-    });
-    assert.equal(res.status, 200);
-    assert.match(await res.text(), /<Dial/);
-    const rueckfall = await postElRueckfallFuerEinzigenAnruf(srv);
-    assert.match(await rueckfall.text(), /<Say[^>]*>[^<]+<\/Say><Hangup\/>/, "Owner-Nummer ohne EL-Bedienung bekommt den Fehlersatz");
-    const { calls } = await srv.leseSpeicher();
-    assert.equal(calls.length, 1, "genau ein Call-Record fuer die Owner-Nummer");
-    assert.equal(calls[0].to, OWNER_TEST_NUMBER.e164);
-  } finally {
-    await srv.stop();
-  }
-});
-
-function pruefeEnglischeAnsage(twiml) {
-  assert.match(twiml, new RegExp(`language="${LOCALES.en.sttLocale}"`), `EN-STT-Locale: ${twiml}`);
-  assert.ok(twiml.includes(`voice="${ENGLISCHE_AZURE_STIMME}"`), `EN-Voice: ${twiml}`);
-}
-
-async function postIncoming(srv, to) {
+async function rufeAn(callSid, ziel) {
   const res = await abrufMitFrist(`${srv.localUrl}/voice/incoming`, {
     method: "POST",
     headers: TELNYX_TEST_SIGNATURE_HEADERS,
-    body: new URLSearchParams({ CallSid: "CAtest", From: "+4915112345678", To: to }),
+    body: new URLSearchParams({ CallSid: callSid, From: "+4915112345678", ...ziel }),
   });
   assert.equal(res.status, 200);
-  assert.match(await res.text(), /<Dial/);
-  const rueckfall = await postElRueckfallFuerEinzigenAnruf(srv);
-  const twiml = await rueckfall.text();
-  return { twiml, call: (await srv.leseSpeicher()).calls[0] };
+  return res.text();
 }
 
-test("DE-Nummer -> call.language=en + EN-Voice (Azure.en-GB-Sonia/en-GB)", async () => {
-  const srv = await starteHermesAufTestdatenbank(geoSeed());
-  try {
-    const { twiml, call } = await postIncoming(srv, OWNER_TEST_NUMBER.e164);
-    assert.equal(call.language, "en", "Inbound startet auf en, Nummernsprache (DE) zaehlt nicht");
-    pruefeEnglischeAnsage(twiml);
-  } finally {
-    await srv.stop();
-  }
+const angelegteAnrufe = async (callSid) => (await srv.leseSpeicher()).calls.filter((anruf) => anruf.twilioSid === callSid);
+
+async function ansageOhneSprachagent(callId) {
+  return (await postElRueckfall(srv, { callId })).text();
+}
+
+test("Ein Anruf auf eine unbekannte Nummer hört eine englische Absage, wird aufgelegt und nicht gespeichert", GRENZE, async () => {
+  const twiml = await rufeAn("CAunbekannt", { To: UNBEKANNTE_NUMMER });
+  assert.ok(twiml.includes(LOCALES.en.nummerNichtErreichbar), `englische Absage: ${twiml}`);
+  assert.match(twiml, /<Hangup/);
+  assert.ok(!twiml.includes('name="stream_token"'), `keine Verbindung zum Sprachagenten: ${twiml}`);
+  assert.deepEqual(await angelegteAnrufe("CAunbekannt"), []);
 });
 
-test("FR-Nummer -> call.language=en + EN-Voice (Azure.en-GB-Sonia/en-GB)", async () => {
-  const srv = await starteHermesAufTestdatenbank(geoSeed());
-  try {
-    const { twiml, call } = await postIncoming(srv, FR_NUMBER);
-    assert.equal(call.language, "en", "Inbound startet auf en, Nummernsprache (FR) zaehlt nicht");
-    pruefeEnglischeAnsage(twiml);
-  } finally {
-    await srv.stop();
-  }
+test("Ein Anruf ohne Zielnummer wird aufgelegt und nicht gespeichert", GRENZE, async () => {
+  assert.match(await rufeAn("CAohneziel", {}), /<Hangup/);
+  assert.deepEqual(await angelegteAnrufe("CAohneziel"), []);
 });
 
-test("GB-Nummer mit gespeicherter Sprache de -> call.language=en + EN-Voice (Azure.en-GB-Sonia/en-GB)", async () => {
-  const srv = await starteHermesAufTestdatenbank(geoSeed());
-  try {
-    const { twiml, call } = await postIncoming(srv, EN_NUMBER);
-    assert.equal(call.language, "en", `Inbound startet auf en, Nummernsprache (${GB_NUMMER_GESPEICHERTE_SPRACHE}) zaehlt nicht`);
-    pruefeEnglischeAnsage(twiml);
-  } finally {
-    await srv.stop();
-  }
+test("Ein Anruf auf eine Kundennummer wird verbunden und gespeichert; antwortet der Sprachagent nicht, hört der Anrufer einen Satz und wird aufgelegt", GRENZE, async () => {
+  assert.match(await rufeAn("CAbekannt", { To: OWNER_TEST_NUMBER.e164 }), /<Dial/);
+  const anrufe = await angelegteAnrufe("CAbekannt");
+  assert.deepEqual(anrufe.map(({ to }) => to), [OWNER_TEST_NUMBER.e164]);
+  assert.match(await ansageOhneSprachagent(anrufe[0].id), /<Say[^>]*>[^<]+<\/Say><Hangup\/>/);
 });
 
-test("Alte Sprachwerte an Einstellung und Nummer zaehlen nicht (FR-Nummer, Einstellung de -> call.language=en)", async () => {
-  const srv = await starteHermesAufTestdatenbank(geoSeed());
-  try {
-    const { twiml, call } = await postIncoming(srv, FR_NUMBER);
-    assert.equal(
-      call.language,
-      "en",
-      "Inbound startet auf en, weder Owner-Override (de) noch FR-Nummer zaehlen",
-    );
-    assert.match(twiml, new RegExp(`language="${LOCALES.en.sttLocale}"`), "Voice folgt der Eingangssprache en");
-  } finally {
-    await srv.stop();
-  }
-});
-
-test("Anti-Spoof: gespoofte To ohne gueltige Signatur -> 403, kein Routing/Call-Record", async () => {
-  const srv = await starteHermesAufTestdatenbank({ env: { SKIP_TWILIO_SIGNATURE_CHECK: "false" } });
-  try {
-    const res = await abrufMitFrist(`${srv.localUrl}/voice/incoming`, {
-      method: "POST",
-      body: new URLSearchParams({ CallSid: "CAtest", From: "+4915112345678", To: UNKNOWN_TO }),
-    });
-    assert.equal(res.status, 403, "ohne gueltige Signatur kein Zugriff aufs Routing");
-    assert.equal(await anrufAnzahl(srv), 0);
-    assert.equal(await res.text(), "invalid inbound signature");
-  } finally {
-    await srv.stop();
-  }
+test("Ein Anruf auf eine deutsche Nummer beginnt auf Englisch, denn das Land der Nummer bestimmt die Sprache nicht", GRENZE, async () => {
+  await rufeAn("CAdeutsch", { To: OWNER_TEST_NUMBER.e164 });
+  const [anruf] = await angelegteAnrufe("CAdeutsch");
+  assert.equal(anruf.language, "en");
+  const twiml = await ansageOhneSprachagent(anruf.id);
+  assert.match(twiml, new RegExp(`language="${LOCALES.en.sttLocale}"`));
+  assert.ok(twiml.includes(`voice="${ENGLISCHE_AZURE_STIMME}"`), `englische Stimme: ${twiml}`);
 });

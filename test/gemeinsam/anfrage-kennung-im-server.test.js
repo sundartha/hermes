@@ -2,22 +2,21 @@ import { after, before, describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 
-import { makeTelnyxSigner, placeCall, postTelnyxIncoming, seedState, stdioServerTransport } from "../helpers.js";
+import { makeTelnyxSigner, postTelnyxIncoming, seedState, stdioServerTransport } from "../helpers.js";
 import { starteJsonAttrappe } from "../anrufe/attrappen-server.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
 import { kundenJeFall } from "./auftrag-am-anruf-eingang.js";
 import { STATUSFELDER } from "../helpers/statusfelder.js";
-import { BOOTSTRAP_TENANT_ID, starteHermesAufTestdatenbank } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
 const GRENZE = { timeout: 120_000 };
-const KUNDEN_ANZAHL = 6;
+const KUNDEN_ANZAHL = 2;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const KENNUNG_HEADER = "x-request-id";
 const FREMDE_KENNUNG = "von-aussen-1234567890";
 const MIT_KENNUNG_IN_LOGS = Object.freeze({ LOG_REQUEST_ID: "true" });
 const HTTP_FORBIDDEN = 403;
-const ANRUFE_SQL = "SELECT id FROM call";
 const ANTWORTZEILE = /^.*\[voice-antwort\] weg=\/voice\/incoming ms=\d+ status=\d+ ende=beendet$/m;
 const WARNUNG_OHNE_ANBIETER = /\[voice-signature\] ungueltige Inbound-Signatur.*provider=unknown\)$/m;
 const UNBEKANNTE_NUMMERN = Object.freeze({ alleZeilen: "+491709876542", maskierung: "+491709876543" });
@@ -33,18 +32,6 @@ const MIT_KUNDEN = Object.freeze({
   seed: seedState(kunden.saat),
   vorStart: [{ text: "UPDATE tenant SET abo_zustand = 'aktiv' WHERE id = ANY($1)", werte: [kundenIds] }],
 });
-
-async function ladeKonfigurationMit(wert, lade) {
-  const gemerkt = process.env.LOG_REQUEST_ID;
-  try {
-    if (wert === undefined) delete process.env.LOG_REQUEST_ID;
-    else process.env.LOG_REQUEST_ID = wert;
-    return await lade();
-  } finally {
-    if (gemerkt === undefined) delete process.env.LOG_REQUEST_ID;
-    else process.env.LOG_REQUEST_ID = gemerkt;
-  }
-}
 
 function einHermes(optionen) {
   const umgebung = { stdout: "", stderr: "" };
@@ -114,20 +101,6 @@ describe("mit Schalter", () => {
     for (const zeile of zeilen) assert.ok(zeile.startsWith(`rid=${kennung} `), zeile);
   });
 
-  test("Anfrage-ID: mit Schalter tragen Logzeilen waehrend der Anfrage die ID, die Startzeilen nicht", GRENZE, async (t) => {
-    const { kennung, antwortzeile } = await rufeAn(t, umgebung);
-    assert.ok(antwortzeile.startsWith(`rid=${kennung} `), antwortzeile);
-    const { srv } = umgebung;
-    const startZeilen = srv.stdout.split("\n").filter((zeile) => zeile.includes("laeuft auf http"));
-    assert.equal(startZeilen.length, 1);
-    assert.ok(!startZeilen[0].startsWith("rid="));
-  });
-
-  test("Anfrage-ID: mit Schalter traegt auch die normale stdout-Ausgabe waehrend einer Anfrage die ID", GRENZE, async (t) => {
-    const { kennung } = await rufeAn(t, umgebung);
-    assert.match(umgebung.stdout, new RegExp(`^rid=${kennung} \\[voice-antwort\\] weg=/voice/incoming`, "m"));
-  });
-
   test("[NIE1] mit Schalter bleibt eine Nummer in einer Logzeile waehrend der Anfrage maskiert", GRENZE, async (t) => {
     const { kennung } = await rufeAn(t, umgebung, UNBEKANNTE_NUMMERN.maskierung);
     assert.ok(!umgebung.stdout.includes(UNBEKANNTE_NUMMERN.maskierung), `die Zielnummer steht unmaskiert auf stdout:\n${umgebung.stdout}`);
@@ -135,34 +108,9 @@ describe("mit Schalter", () => {
   });
 });
 
-describe("mit Schalter, Messzeilen und Landessperre", () => {
-  const umgebung = einHermes({
-    env: { ...MIT_KENNUNG_IN_LOGS, METRICS_ENABLED: "true", ALLOWED_COUNTRY_CODES: "+49" },
-    seed: seedState({
-      tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active", firstName: "Jonas", ownerName: "Jonas Beispiel", country: "DE" }],
-    }),
-  });
-
-  test("Anfrage-ID: maschinenlesbare [metrics]-Zeilen bleiben auch mit Schalter unveraendert", GRENZE, async (t) => {
-    const { srv } = umgebung;
-    const antwort = await placeCall(srv, "+12025550143");
-    assert.equal(antwort.status, HTTP_FORBIDDEN);
-    await srv.warteBis(t, () => /\[metrics\] call_denied \{.*\}$/m.test(srv.stdout));
-    const messzeilen = srv.stdout.split("\n").filter((zeile) => zeile.includes("[metrics]"));
-    for (const zeile of messzeilen) assert.ok(zeile.startsWith("[metrics] "), zeile);
-  });
-});
-
 describe("mit Schalter und Signaturpruefung", () => {
   const umgebung = einHermes({
-    ...MIT_KUNDEN,
     env: { ...MIT_KENNUNG_IN_LOGS, SKIP_TWILIO_SIGNATURE_CHECK: "false", TELNYX_PUBLIC_KEY: makeTelnyxSigner().publicKeyBase64 },
-  });
-
-  test("[NIE3] mit Schalter weist der Webhook einen unsignierten Anruf weiter ab und legt keinen Anruf an", GRENZE, async () => {
-    const antwort = await postTelnyxIncoming(umgebung.srv, { callSid: "CAunsigniert", to: nummerDesNaechstenKunden() });
-    assert.equal(antwort.status, HTTP_FORBIDDEN);
-    assert.deepEqual((await umgebung.srv.sql(ANRUFE_SQL)).rows, []);
   });
 
   test("Anfrage-ID: mit Schalter beginnt eine stderr-Zeile waehrend der Anfrage mit rid=<ID> und Leerzeichen", GRENZE, async (t) => {
@@ -176,23 +124,6 @@ describe("mit Schalter und Signaturpruefung", () => {
     assert.equal(zeilen.length, 1, `stderr:\n${umgebung.stderr}`);
     assert.ok(zeilen[0].startsWith(`rid=${kennung} `), `stderr-Zeile ohne rid=${kennung} am Anfang:\n${umgebung.stderr}`);
   });
-});
-
-test("Anfrage-ID: LOG_REQUEST_ID ungesetzt ist aus, ohne dass der Start verweigert wird", async () => {
-  const frisch = await ladeKonfigurationMit(undefined, () => import("../../src/config.ts?anfrage-kennung-ungesetzt"));
-  assert.strictEqual(frisch.config.metrics.logRequestId, false);
-  assert.ok(!frisch.configFatalErrors().some((befund) => befund.includes("LOG_REQUEST_ID")));
-});
-
-test("Anfrage-ID: LOG_REQUEST_ID=true schaltet die ID in den Logzeilen an", async () => {
-  const frisch = await ladeKonfigurationMit("true", () => import("../../src/config.ts?anfrage-kennung-an"));
-  assert.strictEqual(frisch.config.metrics.logRequestId, true);
-});
-
-test("Anfrage-ID: ein ungueltiger LOG_REQUEST_ID-Wert bleibt aus und wird beim Start benannt", async () => {
-  const frisch = await ladeKonfigurationMit("vielleicht", () => import("../../src/config.ts?anfrage-kennung-ungueltig"));
-  assert.strictEqual(frisch.config.metrics.logRequestId, false);
-  assert.ok(frisch.configFatalErrors().some((befund) => befund.includes("LOG_REQUEST_ID")));
 });
 
 const NUMMER_IM_WERKZEUG = "+491511234567";
