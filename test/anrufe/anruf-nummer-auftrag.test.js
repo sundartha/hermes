@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { before, test } from "node:test";
 
 import { planProfileFor } from "../../src/begriffe/plans.ts";
 import {
@@ -24,6 +24,8 @@ const SUB_FREMD = "sub-na-zwei";
 const ABSENDER = { [TENANT]: "+4915110000091", [FREMD]: "+4915110000092" };
 const ZIEL_EINGABE = "+49 211 5550142";
 const ZIEL_NORMALISIERT = "+492115550142";
+const ZEITGRENZE = { timeout: 120_000 };
+const PLAETZE_FRUEHERER_ANRUFE_FREI_SQL = "DELETE FROM leitungsplatz";
 const AUFTRAG = "Ich möchte einen Haarschnitt für Donnerstagvormittag buchen.";
 
 const kunde = (id, idpSubject) => ({ id, idpSubject, status: "active", ownerName: `${id} Kunde`, kycLevel: "card", ...kontingentSaat() });
@@ -44,9 +46,13 @@ function seed() {
   });
 }
 
-async function mitServer(lauf) {
-  const idp = await startIdp();
-  const srv = await starteHermesAufTestdatenbank({
+let srv;
+let idp;
+
+before(async (t) => {
+  idp = await startIdp();
+  t.after(() => idp.close());
+  srv = await starteHermesAufTestdatenbank({
     env: {
       MCP_AUTH: "oauth",
       OAUTH_ISSUER_URL: idp.issuer,
@@ -57,45 +63,43 @@ async function mitServer(lauf) {
     },
     seed: seed(),
   });
-  const werkzeug = async (sub, name, args) =>
-    readToolResult(await mcpPost(`${srv.localUrl}/mcp`, await idp.sign({ sub }), toolCall(name, args)));
-  try {
-    await lauf({ werkzeug });
-  } finally {
-    await srv.stop();
-    await idp.close();
-  }
+  t.after(() => srv.stop());
+}, ZEITGRENZE);
+
+const werkzeug = async (sub, name, args) =>
+  readToolResult(await mcpPost(`${srv.localUrl}/mcp`, await idp.sign({ sub }), toolCall(name, args)));
+
+async function rufeAn(to) {
+  const gestartet = await werkzeug(SUB, "place_call", { to, objective: AUFTRAG, opening_sentence: AUFTRAG, language: "de" });
+  assert.notEqual(gestartet.isError, true, JSON.stringify(gestartet));
+  return gestartet.structuredContent;
 }
 
-test("anruf-nummer-auftrag K1: place_call, get_call_status und get_call_result nennen Nummer und Auftrag des Anrufs", async () => {
-  await mitServer(async ({ werkzeug }) => {
-    const gestartet = await werkzeug(SUB, "place_call", { to: ZIEL_EINGABE, objective: AUFTRAG, opening_sentence: AUFTRAG, language: "de" });
-    assert.notEqual(gestartet.isError, true, JSON.stringify(gestartet));
-    assert.equal(gestartet.structuredContent.to, ZIEL_NORMALISIERT);
-    assert.equal(gestartet.structuredContent.objective, AUFTRAG);
-    const callId = gestartet.structuredContent.call_id;
+test("anruf-nummer-auftrag K1: place_call, get_call_status und get_call_result nennen Nummer und Auftrag des Anrufs", ZEITGRENZE, async () => {
+  await srv.sql(PLAETZE_FRUEHERER_ANRUFE_FREI_SQL);
+  const gestartet = await rufeAn("+49 211 5550142");
+  assert.equal(gestartet.to, "+492115550142");
+  assert.equal(gestartet.objective, AUFTRAG);
+  const callId = gestartet.call_id;
 
-    const status = await werkzeug(SUB, "get_call_status", { call_id: callId, language: "de" });
-    assert.equal(status.structuredContent.to, ZIEL_NORMALISIERT);
-    assert.equal(status.structuredContent.objective, AUFTRAG);
+  const status = await werkzeug(SUB, "get_call_status", { call_id: callId, language: "de" });
+  assert.equal(status.structuredContent.to, ZIEL_NORMALISIERT);
+  assert.equal(status.structuredContent.objective, AUFTRAG);
 
-    const abgebrochen = await werkzeug(SUB, "cancel_call", { call_id: callId });
-    assert.notEqual(abgebrochen.isError, true, JSON.stringify(abgebrochen));
-    const ergebnis = await werkzeug(SUB, "get_call_result", { call_id: callId, language: "de" });
-    assert.notEqual(ergebnis.isError, true, JSON.stringify(ergebnis));
-    assert.equal(ergebnis.structuredContent.to, ZIEL_NORMALISIERT);
-    assert.equal(ergebnis.structuredContent.objective, AUFTRAG);
-  });
+  const abgebrochen = await werkzeug(SUB, "cancel_call", { call_id: callId });
+  assert.notEqual(abgebrochen.isError, true, JSON.stringify(abgebrochen));
+  const ergebnis = await werkzeug(SUB, "get_call_result", { call_id: callId, language: "de" });
+  assert.notEqual(ergebnis.isError, true, JSON.stringify(ergebnis));
+  assert.equal(ergebnis.structuredContent.to, ZIEL_NORMALISIERT);
+  assert.equal(ergebnis.structuredContent.objective, AUFTRAG);
 });
 
-test("anruf-nummer-auftrag K1: ein fremder Mandant bekommt weder Nummer noch Auftrag eines fremden Anrufs", async () => {
-  await mitServer(async ({ werkzeug }) => {
-    const gestartet = await werkzeug(SUB, "place_call", { to: ZIEL_EINGABE, objective: AUFTRAG, opening_sentence: AUFTRAG, language: "de" });
-    const callId = gestartet.structuredContent.call_id;
-    const fremd = await werkzeug(SUB_FREMD, "get_call_status", { call_id: callId, language: "de" });
-    assert.equal(fremd.isError, true);
-    assert.doesNotMatch(JSON.stringify(fremd), /5550142|Haarschnitt/);
-  });
+test("anruf-nummer-auftrag K1: ein fremder Mandant bekommt weder Nummer noch Auftrag eines fremden Anrufs", ZEITGRENZE, async () => {
+  await srv.sql(PLAETZE_FRUEHERER_ANRUFE_FREI_SQL);
+  const { call_id: callId } = await rufeAn("+49 211 5550143");
+  const fremd = await werkzeug(SUB_FREMD, "get_call_status", { call_id: callId, language: "de" });
+  assert.equal(fremd.isError, true);
+  assert.doesNotMatch(JSON.stringify(fremd), /5550143|Haarschnitt/);
 });
 
 function werkzeugeOhneServer() {
@@ -138,12 +142,12 @@ test("anruf-nummer-auftrag K1: eingeschränkte Daten im Auftrag werden beim Lese
   assert.match(status.structuredContent.objective, /^Zahle mit .+ und buche$/);
 });
 
-test("anruf-nummer-auftrag K1: ein erneuter place_call an dieselbe Nummer liefert dieselben Felder als deduplizierter Anruf", async () => {
-  await mitServer(async ({ werkzeug }) => {
-    await werkzeug(SUB, "place_call", { to: ZIEL_EINGABE, objective: AUFTRAG, opening_sentence: AUFTRAG, language: "de" });
-    const zweiter = await werkzeug(SUB, "place_call", { to: ZIEL_EINGABE, objective: AUFTRAG, opening_sentence: AUFTRAG, language: "de" });
-    assert.equal(zweiter.structuredContent.deduplicated, true);
-    assert.equal(zweiter.structuredContent.to, ZIEL_NORMALISIERT);
-    assert.equal(zweiter.structuredContent.objective, AUFTRAG);
-  });
+test("anruf-nummer-auftrag K1: ein erneuter place_call an dieselbe Nummer liefert dieselben Felder als deduplizierter Anruf", ZEITGRENZE, async () => {
+  await srv.sql(PLAETZE_FRUEHERER_ANRUFE_FREI_SQL);
+  const erster = await rufeAn("+49 211 5550144");
+  const zweiter = await rufeAn("+49 211 5550144");
+  assert.equal(zweiter.call_id, erster.call_id);
+  assert.equal(zweiter.deduplicated, true);
+  assert.equal(zweiter.to, "+492115550144");
+  assert.equal(zweiter.objective, AUFTRAG);
 });

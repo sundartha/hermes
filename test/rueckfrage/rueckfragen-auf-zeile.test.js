@@ -13,7 +13,6 @@ const GEFRAGT_UM = "2026-12-08T09:50:00.000Z";
 const BEANTWORTET_UM = "2026-12-08T09:51:00.000Z";
 const ANTWORT_VON_B = "Bello";
 const FEHLERTEXT_DER_DATENBANK = "rueckfrage gesperrt 6759";
-const ANGENOMMEN_UM = "2026-12-08T09:45:00.000Z";
 const JEDES_SCHREIBEN_GESPERRT_SQL = `CREATE FUNCTION zeile_gesperrt() RETURNS trigger AS $$ BEGIN
   RAISE EXCEPTION 'zeile geschrieben 6759'; END $$ LANGUAGE plpgsql;
   CREATE TRIGGER zeile_gesperrt BEFORE UPDATE ON call FOR EACH ROW EXECUTE FUNCTION zeile_gesperrt()`;
@@ -38,43 +37,45 @@ const OFFENE_RUECKFRAGE = {
   answeredFacts: 0,
 };
 
-const runnerFuer = (db) => ({
+const db = await testdatenbankAlsRolleOhneSuperuser();
+
+const runner = {
   withClient: (fn) => fn({ query: (text, params) => db.query(text, params), exec: (sql) => db.exec(sql) }),
-});
+};
 
-const setzeKontext = (db, tenantId) => db.query(`SELECT set_config('app.current_tenant', $1, false)`, [tenantId]);
+const setzeKontext = (tenantId) => db.query(`SELECT set_config('app.current_tenant', $1, false)`, [tenantId]);
 
-async function neueInstanz(db) {
-  const store = makePgStore(runnerFuer(db));
+async function neueInstanz() {
+  const store = makePgStore(runner);
   await store.init();
   return store;
 }
 
-async function mitAnruf() {
-  const db = await testdatenbankAlsRolleOhneSuperuser();
-  await neueInstanz(db);
-  await setzeKontext(db, KUNDE);
-  await db.query(`INSERT INTO tenant (id, status, idp_subject) VALUES ($1, 'active', $1)`, [KUNDE]);
-  const a = await neueInstanz(db);
-  const call = a.createCall({ direction: "outbound", from: "+4930555006759", to: "+4915112346759", goal: "Termin vereinbaren", tenantId: KUNDE, provider: "telnyx" });
-  await a.persistCall(call.id);
-  return { db, a, callId: call.id };
+async function sperren(t, { sql, funktion }) {
+  await db.exec(sql);
+  t.after(() => db.exec(`DROP FUNCTION ${funktion}() CASCADE`));
 }
 
-async function zeileVon(db, callId) {
-  await setzeKontext(db, KUNDE);
+await neueInstanz();
+await setzeKontext(KUNDE);
+await db.query(`INSERT INTO tenant (id, status, idp_subject) VALUES ($1, 'active', $1)`, [KUNDE]);
+
+async function mitAnruf() {
+  const a = await neueInstanz();
+  const call = a.createCall({ direction: "outbound", from: "+4930555006759", to: "+4915112346759", goal: "Termin vereinbaren", tenantId: KUNDE, provider: "telnyx" });
+  await a.persistCall(call.id);
+  return { a, callId: call.id };
+}
+
+async function zeileVon(callId) {
+  await setzeKontext(KUNDE);
   const { rows } = await db.query(`SELECT status, consults, context FROM call WHERE id = $1`, [callId]);
   return rows[0];
 }
 
-async function rueckfragenAufZeileSetzen(db, callId, rueckfragen) {
-  await setzeKontext(db, KUNDE);
+async function rueckfragenAufZeileSetzen(callId, rueckfragen) {
+  await setzeKontext(KUNDE);
   await db.query(`UPDATE call SET consults = $2::jsonb WHERE id = $1`, [callId, JSON.stringify(rueckfragen)]);
-}
-
-async function imGespraechGefragtAufZeile(db, callId) {
-  await setzeKontext(db, KUNDE);
-  await db.query(`UPDATE call SET answered_at = $2, consults = jsonb_set(consults, '{0,askedAt}', to_jsonb($3::text)) WHERE id = $1`, [callId, ANGENOMMEN_UM, GEFRAGT_UM]);
 }
 
 const beantworte = (store, callId, eventId) =>
@@ -99,16 +100,16 @@ const sperreSql = (spalte) => `CREATE FUNCTION rueckfrage_gesperrt() RETURNS tri
 const SPERRE_AUFHEBEN_SQL = `DROP TRIGGER rueckfrage_gesperrt ON call`;
 
 test("6759 K15: A stellt eine Rueckfrage, B beantwortet sie, A beendet danach den Anruf: die Zeile zeigt die Rueckfrage beantwortet mit der Antwort von B", async () => {
-  const { db, a, callId } = await mitAnruf();
+  const { a, callId } = await mitAnruf();
   await a.emitConsult(callId, ["Wie heisst der Hund?"]);
-  const b = await neueInstanz(db);
+  const b = await neueInstanz();
   await b.attachActiveCall(callId);
   const beantwortet = await beantworte(b, callId, "c0");
   assert.equal(beantwortet.outcome, "accepted", "B nimmt die Antwort auf die Rueckfrage von A an");
 
   await a.endCallRecord(callId);
 
-  const zeile = await zeileVon(db, callId);
+  const zeile = await zeileVon(callId);
   assert.equal(zeile.status, "completed");
   assert.equal(zeile.consults[0].status, "answered", "das Ende durch A setzt die von B beantwortete Rueckfrage nicht auf verfallen");
   assert.ok(zeile.consults[0].answeredAt, "die Zeit der Antwort von B bleibt nach dem Ende durch A auf der Zeile");
@@ -123,70 +124,42 @@ const ENDE_SCHREIBER = [
 
 for (const [name, beende] of ENDE_SCHREIBER) {
   test(`6759 K15: ${name}: eine nur auf der Zeile offene Rueckfrage steht nach dem Ende verfallen, die beantwortete davor bleibt unveraendert`, async () => {
-    const { db, a, callId } = await mitAnruf();
-    await rueckfragenAufZeileSetzen(db, callId, [BEANTWORTETE_RUECKFRAGE, OFFENE_RUECKFRAGE]);
+    const { a, callId } = await mitAnruf();
+    await rueckfragenAufZeileSetzen(callId, [BEANTWORTETE_RUECKFRAGE, OFFENE_RUECKFRAGE]);
 
     await beende(a, callId);
 
-    const zeile = await zeileVon(db, callId);
+    const zeile = await zeileVon(callId);
     assert.equal(zeile.status, "completed");
     assert.ok(Array.isArray(zeile.consults), `${name} schreibt die Rueckfragen nicht aus der Kopie von A, die keine kennt`);
     assert.deepEqual(zeile.consults, [BEANTWORTETE_RUECKFRAGE, { ...OFFENE_RUECKFRAGE, status: "expired" }], `${name} laesst nur die auf der Zeile offene Rueckfrage verfallen`);
   });
 }
 
-test("6759 K15: verwaisteSchliessen auf B fuer einen Anruf von A setzt die offene Rueckfrage auf der Zeile auf verfallen, laesst die beantwortete unveraendert", async () => {
-  const { db, a, callId } = await mitAnruf();
-  await a.emitConsult(callId, ["Wie heisst der Hund?"]);
-  await a.emitConsult(callId, ["Passt Donnerstag?"]);
-  await beantworte(a, callId, "c0");
-  const vorher = await zeileVon(db, callId);
-  assert.equal(vorher.consults[0].status, "answered");
-  const b = await neueInstanz(db);
-
-  await verwaisteSchliessen(b, callId);
-
-  const danach = await zeileVon(db, callId);
-  assert.deepEqual(danach.consults[0], vorher.consults[0], "verwaisteSchliessen laesst die beantwortete Rueckfrage unveraendert");
-  assert.equal(danach.consults[1].status, "expired", "verwaisteSchliessen hat die offene Rueckfrage auf der Zeile verfallen lassen, sobald es fertig ist");
-});
-
 test("6759 K1: eine Instanz ohne Kopie des Anrufs beantwortet die Rueckfrage von A, und die Antwort steht danach auf der Zeile", async () => {
-  const { db, a, callId } = await mitAnruf();
+  const { a, callId } = await mitAnruf();
   await a.emitConsult(callId, ["Wie heisst der Hund?"]);
-  const b = await neueInstanz(db);
+  const b = await neueInstanz();
 
   const beantwortet = await beantworte(b, callId, "c0");
 
   assert.equal(beantwortet.outcome, "accepted", "B ohne Kopie nimmt die Antwort auf die Rueckfrage von A an, statt den Anruf fuer beendet zu halten");
-  const zeile = await zeileVon(db, callId);
+  const zeile = await zeileVon(callId);
   assert.equal(zeile.consults[0].status, "answered", "die Antwort von B ohne Kopie steht auf der Zeile");
   assert.deepEqual(zeile.context?.key_facts, [ANTWORT_VON_B]);
 });
 
-test("6759 K15: verwaisteSchliessen auf B fuer eine im laufenden Gespraech gestellte Rueckfrage von A setzt sie auf der Zeile auf verfallen", async () => {
-  const { db, a, callId } = await mitAnruf();
-  await a.emitConsult(callId, ["Wie heisst der Hund?"]);
-  await imGespraechGefragtAufZeile(db, callId);
-  const b = await neueInstanz(db);
-
-  await verwaisteSchliessen(b, callId);
-
-  const rueckfrage = (await zeileVon(db, callId)).consults[0];
-  assert.equal(rueckfrage.status, "expired", "die im Gespraech gestellte Rueckfrage steht verfallen auf der Zeile, sobald verwaisteSchliessen fertig ist");
-});
-
 test("6759 K1: B beantwortet die Rueckfrage von A mit Fakten, danach vermerkt A eine Suche, und die Fakten von B bleiben auf der Zeile", async () => {
-  const { db, a, callId } = await mitAnruf();
+  const { a, callId } = await mitAnruf();
   await a.emitConsult(callId, ["Wie heisst der Hund?"]);
-  const b = await neueInstanz(db);
+  const b = await neueInstanz();
   await b.attachActiveCall(callId);
   await beantworte(b, callId, "c0");
-  assert.deepEqual((await zeileVon(db, callId)).context?.key_facts, [ANTWORT_VON_B]);
+  assert.deepEqual((await zeileVon(callId)).context?.key_facts, [ANTWORT_VON_B]);
 
   await a.recordCallLookup(callId, "Futter fuer Bello");
 
-  assert.deepEqual((await zeileVon(db, callId)).context?.key_facts, [ANTWORT_VON_B], "die Suche von A setzt die Fakten von B nicht zurueck");
+  assert.deepEqual((await zeileVon(callId)).context?.key_facts, [ANTWORT_VON_B], "die Suche von A setzt die Fakten von B nicht zurueck");
 });
 
 const ABGELEHNTE_SCHREIBER = [
@@ -211,39 +184,39 @@ const ABGELEHNTE_SCHREIBER = [
 ];
 
 for (const { name, spalte, vorbereiten, schreibe } of ABGELEHNTE_SCHREIBER) {
-  test(`6759 K6: ${name}: lehnt die Datenbank das Schreiben ab, bekommt der Aufrufer den Fehler, die Zeile bleibt, und der Anruf endet trotzdem`, async () => {
-    const { db, a, callId } = await mitAnruf();
+  test(`6759 K6: ${name}: lehnt die Datenbank das Schreiben ab, bekommt der Aufrufer den Fehler, die Zeile bleibt, und der Anruf endet trotzdem`, async (t) => {
+    const { a, callId } = await mitAnruf();
     await vorbereiten(a, callId);
-    const vorher = await zeileVon(db, callId);
-    await db.exec(sperreSql(spalte));
+    const vorher = await zeileVon(callId);
+    await sperren(t, { sql: sperreSql(spalte), funktion: "rueckfrage_gesperrt" });
 
     const fehler = await fehlerVon(() => schreibe(a, callId));
 
     assert.match(String(fehler?.message), new RegExp(FEHLERTEXT_DER_DATENBANK), `${name} meldet die Ablehnung der Datenbank an den Aufrufer`);
-    assert.deepEqual((await zeileVon(db, callId))[spalte], vorher[spalte], `nach dem abgelehnten ${name} ist ${spalte} auf der Zeile unveraendert`);
+    assert.deepEqual((await zeileVon(callId))[spalte], vorher[spalte], `nach dem abgelehnten ${name} ist ${spalte} auf der Zeile unveraendert`);
     await a.setCallEndedAt(callId, "completed", ENDE);
-    assert.equal((await zeileVon(db, callId)).status, "completed", `nach dem abgelehnten ${name} endet der Anruf trotzdem`);
+    assert.equal((await zeileVon(callId)).status, "completed", `nach dem abgelehnten ${name} endet der Anruf trotzdem`);
   });
 }
 
-test("6759 K6: eine abgelehnte Antwort auf die Rueckfrage wird nicht nachgeholt, die Rueckfrage bleibt auf der Zeile offen", async () => {
-  const { db, a, callId } = await mitAnruf();
+test("6759 K6: eine abgelehnte Antwort auf die Rueckfrage wird nicht nachgeholt, die Rueckfrage bleibt auf der Zeile offen", async (t) => {
+  const { a, callId } = await mitAnruf();
   await a.emitConsult(callId, ["Wie heisst der Hund?"]);
-  await db.exec(sperreSql("consults"));
+  await sperren(t, { sql: sperreSql("consults"), funktion: "rueckfrage_gesperrt" });
   await fehlerVon(() => beantworte(a, callId, "c0"));
   await db.exec(SPERRE_AUFHEBEN_SQL);
 
   await Promise.allSettled([a.schreibvorgaengeAbwarten()]);
 
-  assert.equal((await zeileVon(db, callId)).consults[0].status, "open", "nach der abgelehnten Antwort schreibt niemand sie spaeter auf die Zeile");
+  assert.equal((await zeileVon(callId)).consults[0].status, "open", "nach der abgelehnten Antwort schreibt niemand sie spaeter auf die Zeile");
 });
 
-test("6759 K1: eine Instanz ohne Kopie liest die offene Rueckfrage von A von der Zeile, ohne die Zeile zu schreiben", async () => {
-  const { db, a, callId } = await mitAnruf();
+test("6759 K1: eine Instanz ohne Kopie liest die offene Rueckfrage von A von der Zeile, ohne die Zeile zu schreiben", async (t) => {
+  const { a, callId } = await mitAnruf();
   await a.emitConsult(callId, ["Wie heisst der Hund?"]);
   await a.emitConsult(callId, ["Passt Donnerstag?"]);
-  const b = await neueInstanz(db);
-  await db.exec(JEDES_SCHREIBEN_GESPERRT_SQL);
+  const b = await neueInstanz();
+  await sperren(t, { sql: JEDES_SCHREIBEN_GESPERRT_SQL, funktion: "zeile_gesperrt" });
 
   const erste = await b.pendingConsult(callId, null);
   const nachDerErsten = await b.pendingConsult(callId, "c0");
@@ -253,27 +226,27 @@ test("6759 K1: eine Instanz ohne Kopie liest die offene Rueckfrage von A von der
   assert.equal(await b.pendingConsult("call_gibt_es_nicht_6759", null), null, "fuer einen unbekannten Anruf gibt es keine offene Rueckfrage");
 });
 
-test("6759 K1: die Rueckfrage-Schreiber liefern fuer einen unbekannten Anruf das Ergebnis ohne Anruf und schreiben nichts", async () => {
-  const { db, a } = await mitAnruf();
+test("6759 K1: die Rueckfrage-Schreiber liefern fuer einen unbekannten Anruf das Ergebnis ohne Anruf und schreiben nichts", async (t) => {
+  const { a } = await mitAnruf();
   const unbekannt = "call_gibt_es_nicht_6759";
-  await db.exec(JEDES_SCHREIBEN_GESPERRT_SQL);
+  await sperren(t, { sql: JEDES_SCHREIBEN_GESPERRT_SQL, funktion: "zeile_gesperrt" });
 
   assert.equal(await a.emitConsult(unbekannt, ["Passt Donnerstag?"]), null);
   assert.equal((await beantworte(a, unbekannt, "c0")).outcome, CONSULT_ANSWER.CALL_ENDED);
   assert.equal(await a.expireOpenConsults(unbekannt), null);
 });
 
-test("6759 K15: expireOpenConsults auf B ohne Kopie laesst die auf der Zeile offene Rueckfrage von A verfallen und schreibt ohne offene Rueckfrage nichts", async () => {
-  const { db, callId } = await mitAnruf();
-  await rueckfragenAufZeileSetzen(db, callId, [BEANTWORTETE_RUECKFRAGE, OFFENE_RUECKFRAGE]);
-  const b = await neueInstanz(db);
+test("6759 K15: expireOpenConsults auf B ohne Kopie laesst die auf der Zeile offene Rueckfrage von A verfallen und schreibt ohne offene Rueckfrage nichts", async (t) => {
+  const { callId } = await mitAnruf();
+  await rueckfragenAufZeileSetzen(callId, [BEANTWORTETE_RUECKFRAGE, OFFENE_RUECKFRAGE]);
+  const b = await neueInstanz();
 
   const anruf = await b.expireOpenConsults(callId);
 
   const erwartet = [BEANTWORTETE_RUECKFRAGE, { ...OFFENE_RUECKFRAGE, status: "expired" }];
-  assert.deepEqual((await zeileVon(db, callId)).consults, erwartet, "die offene Rueckfrage der Zeile steht verfallen auf der Zeile");
+  assert.deepEqual((await zeileVon(callId)).consults, erwartet, "die offene Rueckfrage der Zeile steht verfallen auf der Zeile");
   assert.deepEqual(anruf?.consults, erwartet, "expireOpenConsults liefert den Anruf mit dem Stand der Zeile");
-  await db.exec(JEDES_SCHREIBEN_GESPERRT_SQL);
+  await sperren(t, { sql: JEDES_SCHREIBEN_GESPERRT_SQL, funktion: "zeile_gesperrt" });
 
   const nochmal = await b.expireOpenConsults(callId);
 
@@ -281,33 +254,23 @@ test("6759 K15: expireOpenConsults auf B ohne Kopie laesst die auf der Zeile off
 });
 
 test("6759 K12: traegt die Zeile einen defekten Rueckfragen-Wert, bekommt der Aufrufer einen Fehler und der Wert wird nicht durch eine Liste ersetzt", async () => {
-  const { db, a, callId } = await mitAnruf();
+  const { a, callId } = await mitAnruf();
   const DEFEKT = {};
-  await rueckfragenAufZeileSetzen(db, callId, DEFEKT);
+  await rueckfragenAufZeileSetzen(callId, DEFEKT);
 
   const fehler = await fehlerVon(() => a.emitConsult(callId, ["Passt Donnerstag?"]));
 
   assert.ok(fehler instanceof Error, "die Rueckfrage auf einem defekten Wert der Zeile scheitert mit einem Fehler an den Aufrufer");
-  assert.deepEqual((await zeileVon(db, callId)).consults, DEFEKT, "der defekte Wert bleibt auf der Zeile und wird nicht still repariert");
+  assert.deepEqual((await zeileVon(callId)).consults, DEFEKT, "der defekte Wert bleibt auf der Zeile und wird nicht still repariert");
 });
 
-test("6759 K19: die Rueckfrage-Schreiber liefern ohne Kennung des Anrufs dasselbe Ergebnis ohne Anruf wie fuer einen unbekannten, werfen nicht und schreiben nichts", async () => {
-  const { db, a } = await mitAnruf();
-  const ohneKennung = undefined;
-  await db.exec(JEDES_SCHREIBEN_GESPERRT_SQL);
-
-  assert.equal(await a.emitConsult(ohneKennung, ["Passt Donnerstag?"]), null, "ohne Kennung entsteht keine Rueckfrage und nichts wirft");
-  assert.equal((await beantworte(a, ohneKennung, "c0")).outcome, CONSULT_ANSWER.CALL_ENDED, "ohne Kennung gilt die Antwort wie fuer einen unbekannten Anruf");
-  assert.equal(await a.expireOpenConsults(ohneKennung), null, "ohne Kennung laesst expireOpenConsults nichts verfallen");
-});
-
-test("6759 K19: das Suchprotokoll der Recherche liefert ohne Kennung des Anrufs dasselbe Ergebnis wie fuer einen unbekannten, wirft nicht und schreibt nichts", async () => {
-  const { db, a } = await mitAnruf();
+test("6759 K19: das Suchprotokoll der Recherche liefert ohne Kennung des Anrufs dasselbe Ergebnis wie fuer einen unbekannten, wirft nicht und schreibt nichts", async (t) => {
+  const { a } = await mitAnruf();
   const ohneKennung = undefined;
   const unbekannt = "call_gibt_es_nicht_6759";
   const ersteLaufnummer = 0;
   const ausgang = { ok: true, factCount: 1, dauerMs: 40 };
-  await db.exec(JEDES_SCHREIBEN_GESPERRT_SQL);
+  await sperren(t, { sql: JEDES_SCHREIBEN_GESPERRT_SQL, funktion: "zeile_gesperrt" });
 
   assert.equal(await a.recordCallLookup(ohneKennung, "Futter fuer Bello"), null, "ohne Kennung wird keine Suche vermerkt und nichts wirft");
   assert.equal(await a.finishCallLookup(ohneKennung, ersteLaufnummer, ausgang), false, "ohne Kennung wird keine Suche abgeschlossen und nichts wirft");

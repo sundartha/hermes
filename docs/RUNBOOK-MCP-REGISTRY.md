@@ -1,13 +1,14 @@
 # Runbook: Hermes in der offiziellen MCP Registry
 
 Eintrag `com.sundartha/hermes` in https://registry.modelcontextprotocol.io (Plan agent-ready, Phase 2).
-Andere Verzeichnisse (z. B. PulseMCP) übernehmen Einträge von dort automatisch.
+Glama übernimmt den Eintrag von dort automatisch. PulseMCP liest stattdessen den KI-Katalog auf sundartha.com.
 
 ## Bausteine
 
 | Was | Wo |
 |---|---|
 | Server-Beschreibung | `docs/mcp-registry/server.json` (Schema 2025-12-11, Remote `streamable-http`) |
+| KI-Katalog für PulseMCP | `apps/web/public/.well-known/ai-catalog.json`, dieselben Angaben wie `server.json` |
 | Domain-Nachweis | `apps/web/public/.well-known/mcp-registry-auth` → `https://sundartha.com/.well-known/mcp-registry-auth` |
 | Privater Schlüssel (Ed25519) | nur lokal bei Jonas: `~/Documents/Openclaw/_private/mcp-registry-key.pem` (nie ins Repo) |
 
@@ -36,7 +37,7 @@ curl -s "https://registry.modelcontextprotocol.io/v0.1/servers?search=com.sundar
 
 ## Neue Version
 
-`version` in `server.json` hochzählen (z. B. `1.0.1`), dann Schritte 3 und 4. Eine Version lässt sich nicht zweimal veröffentlichen.
+`version` in `server.json` und im KI-Katalog hochzählen (z. B. `1.0.1`), dann Schritte 3 und 4. Eine Version lässt sich nicht zweimal veröffentlichen.
 
 ## Schlüssel verloren oder kompromittiert
 

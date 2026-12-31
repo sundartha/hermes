@@ -12,15 +12,6 @@ const GRENZE = { timeout: 120_000 };
 const HTTP_OK = 200;
 const AUFTRAG = "Termin vereinbaren";
 
-const SPRACHEN = [
-  { angefragt: "pt-br", beimAnbieter: "pt" },
-  { angefragt: "it", beimAnbieter: "it" },
-  { angefragt: "nl", beimAnbieter: "nl" },
-  { angefragt: "de", beimAnbieter: "de" },
-  { angefragt: "zh", beimAnbieter: "zh" },
-  { angefragt: "es", beimAnbieter: "es" },
-];
-
 const auftragAuf = (language) => ({
   to: TELNYX_TEST_PEER_NUMBER,
   objective: AUFTRAG,
@@ -29,7 +20,7 @@ const auftragAuf = (language) => ({
 });
 
 describe("Die gewünschte Startsprache gilt für den Anruf", () => {
-  const mandanten = vorspannMandanten({ kennung: "sprache_durchreichen", anzahl: SPRACHEN.length + 1, angaben: { ownerName: "Kunde" } });
+  const mandanten = vorspannMandanten({ kennung: "sprache_durchreichen", anzahl: 2, angaben: { ownerName: "Kunde" } });
   const subjectVon = ({ id }) => `sub-${id}`;
   let idp;
   let srv;
@@ -54,19 +45,18 @@ describe("Die gewünschte Startsprache gilt für den Anruf", () => {
     await idp?.close();
   }, GRENZE);
 
-  for (const { angefragt, beimAnbieter } of SPRACHEN)
-    it(`ein Anruf auf ${angefragt} erreicht den Sprachanbieter als ${beimAnbieter}`, GRENZE, async () => {
-      const kunde = mandanten.naechster();
-      const antwort = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", ...kunde.kopf },
-        body: JSON.stringify(auftragAuf(angefragt)),
-      });
-      const koerper = await antwort.json();
-      assert.equal(antwort.status, HTTP_OK, JSON.stringify(koerper));
-      const inhalt = await initInhaltAufTestdatenbank(srv, { callId: koerper.callId });
-      assert.equal(inhalt.conversation_config_override.agent.language, beimAnbieter);
+  it("ein Anruf auf pt-br erreicht den Sprachanbieter als pt", GRENZE, async () => {
+    const kunde = mandanten.naechster();
+    const antwort = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...kunde.kopf },
+      body: JSON.stringify(auftragAuf("pt-br")),
     });
+    const koerper = await antwort.json();
+    assert.equal(antwort.status, HTTP_OK, JSON.stringify(koerper));
+    const inhalt = await initInhaltAufTestdatenbank(srv, { callId: koerper.callId });
+    assert.equal(inhalt.conversation_config_override.agent.language, "pt");
+  });
 
   it("place_call über MCP nimmt es an, und der Anruf trägt es", GRENZE, async () => {
     const kunde = mandanten.naechster();

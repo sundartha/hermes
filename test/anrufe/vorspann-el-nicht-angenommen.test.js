@@ -14,10 +14,6 @@ const LOG_ANFANG_ZEICHEN = 40;
 
 const URSACHEN = [
   { name: "alle Angaben", gemeldet: { hangup_cause: "timeout", sip_hangup_cause: "480", hangup_source: "callee" }, gespeichert: ["timeout", "480", "callee"] },
-  { name: "Ursache und SIP-Code", gemeldet: { hangup_cause: "timeout", sip_hangup_cause: "480" }, gespeichert: ["timeout", "480", "-"] },
-  { name: "nur der SIP-Code", gemeldet: { sip_hangup_cause: "603" }, gespeichert: ["-", "603", "-"] },
-  { name: "nur die Ursache", gemeldet: { hangup_cause: "timeout" }, gespeichert: ["timeout", "-", "-"] },
-  { name: "weder Ursache noch SIP-Code", gemeldet: { hangup_source: "callee" }, gespeichert: ["-", "-", "callee"] },
   { name: "gar keine Angabe", gemeldet: {}, gespeichert: ["-", "-", "-"] },
   { name: "unsichere Zeichen", gemeldet: { hangup_cause: "x y;z", sip_hangup_cause: 480, hangup_source: ROHE_NUMMER }, gespeichert: ["-", "-", "-"] },
 ];

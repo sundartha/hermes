@@ -1,0 +1,222 @@
+/* Halber Bildschirm und Tablet: zwei Ansichten wie am Handy. Zuerst füllen Band und Anrufe das Fenster, ganz unten stehen nur die Zettel und der Fuß.
+   So ragt nie ein Zettel angeschnitten ins Fenster. Was an Höhe übrig ist, teilen sich Zeilen, Sprechblasen und Zettel.
+   --band, --abstand und --fuss sind Höhen: Band oben, Wand über und unter den Zetteln, Borte mit Fuß. In sehr hohen Fenstern ist bei 75rem Schluss. */
+@media (min-width: 560px) and (max-width: 999.98px) {
+  body.kb {
+    --fenster: min(100svh, 75rem);
+    --band: calc(17.25rem + 12px);
+    --abstand: 2.5rem;
+    --fuss: calc(4rem + 88px);
+  }
+
+  .kb .kb-innen {
+    min-height: var(--band);
+  }
+
+  .kb :is(.kb-anrufe, .kb-neu):not([hidden]) {
+    display: flex;
+    flex-direction: column;
+    min-height: calc(var(--fenster) - var(--band) - 1.5rem);
+    padding-bottom: 1.5rem;
+  }
+
+  .kb .kb-karte {
+    margin-top: var(--abstand);
+  }
+
+  .kb .kb-karte:has(#kb-verbrauch:not([hidden]) ~ #kb-umleitung-zeile:not([hidden])) {
+    min-height: calc(var(--fenster) - 2 * var(--abstand) - var(--fuss));
+  }
+
+  /* Anrufe: Jede Zeile bekommt gleich viel von der freien Höhe, die Sprechblasen darunter mehr. */
+  .kb .kb-rolle,
+  .kb .kb-liste {
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
+  }
+
+  /* Drei Anrufe allein füllen das Blatt mit größeren Köpfen und größerer Schrift. */
+  .kb .kb-anrufe:not(:has(.kb-ideen:not([hidden]))):not(:has(.kb-liste > :nth-child(4))) {
+    --muenze: 5rem;
+    --luecke: 1.5rem;
+  }
+
+  .kb .kb-anrufe:not(:has(.kb-ideen:not([hidden]))):not(:has(.kb-liste > :nth-child(4))) .kb-wer b {
+    font-size: 2.125rem;
+  }
+
+  .kb .kb-anrufe:not(:has(.kb-ideen:not([hidden]))):not(:has(.kb-liste > :nth-child(4))) .kb-wer span {
+    margin-top: 0.25rem;
+    font-size: 1.0625rem;
+  }
+
+  .kb .kb-liste > li {
+    display: grid;
+    flex: 1 0 auto;
+    align-items: center;
+  }
+
+  .kb .kb-rolle > .kb-ideen:not([hidden]) {
+    display: flex;
+    flex: 4 0 auto;
+    flex-direction: column;
+  }
+
+  .kb .kb-rolle > .kb-ideen ul {
+    flex: 1 0 auto;
+    grid-auto-rows: 1fr;
+  }
+
+  /* Ohne Anrufe: erst die Wahl des Assistenten, darunter das Beispiel. */
+  .kb .kb-neu .kb-kis {
+    flex: 3 0 auto;
+  }
+
+  .kb .kb-neu .ist-gross .kb-knopf {
+    gap: 1rem;
+    font-size: 1.5rem;
+  }
+
+  .kb .kb-neu .ist-gross .lk {
+    width: 3.5rem;
+    height: 3.5rem;
+  }
+
+  .kb .kb-neu .kb-probe {
+    display: flex;
+    flex: 2 0 auto;
+    flex-direction: column;
+  }
+
+  .kb .kb-neu .kb-probe .kb-idee {
+    flex: 1 0 auto;
+  }
+}
+
+/* Zettel: Die freie Höhe geht in größere Angaben, nicht in leeres Papier. */
+@media (min-width: 760px) and (max-width: 999.98px) {
+  .kb .kb-karte > .kb-posten > #kb-nummer-ziffern {
+    margin-block: 0.125rem;
+    font-size: 2.75rem;
+  }
+
+  .kb .kb-karte > .kb-posten > .kb-dazu {
+    font-size: 0.9375rem;
+  }
+
+  .kb .kb-karte:has(> #kb-assistent[hidden]) > .kb-posten > #kb-nummer-ziffern {
+    font-size: 3.25rem;
+  }
+
+  /* Die Bühne der Gesprächszeit: oben die Zahl, unten auf dem Boden die Sanduhr. */
+  .kb .kb-karte:has(#kb-verbrauch:not([hidden]) ~ #kb-umleitung-zeile:not([hidden])) > #kb-verbrauch {
+    grid-template: auto auto 1fr auto auto / minmax(0, 1fr);
+    justify-items: center;
+  }
+
+  .kb .kb-karte:has(#kb-verbrauch:not([hidden]) ~ #kb-umleitung-zeile:not([hidden])) > #kb-verbrauch > * {
+    grid-column: 1;
+  }
+
+  .kb .kb-karte:has(#kb-verbrauch:not([hidden]) ~ #kb-umleitung-zeile:not([hidden])) > #kb-verbrauch > h2 {
+    grid-row: 1;
+  }
+
+  .kb .kb-karte:has(#kb-verbrauch:not([hidden]) ~ #kb-umleitung-zeile:not([hidden])) > #kb-verbrauch > .kb-wert {
+    grid-row: 2;
+    margin-top: 0.25rem;
+    font-size: 4.25rem;
+  }
+
+  .kb .kb-karte:has(#kb-verbrauch:not([hidden]) ~ #kb-umleitung-zeile:not([hidden])) > #kb-verbrauch > .kb-mass {
+    display: block;
+    grid-area: 3 / 1;
+    width: 6.5rem;
+    margin: 0.75rem 0 0;
+  }
+
+  .kb .kb-karte:has(#kb-verbrauch:not([hidden]) ~ #kb-umleitung-zeile:not([hidden])) > #kb-verbrauch > :is(.kb-bis, .kb-dazu) {
+    grid-area: 4 / 1;
+    justify-self: stretch;
+  }
+
+  .kb .kb-karte:has(#kb-verbrauch:not([hidden]) ~ #kb-umleitung-zeile:not([hidden])) > #kb-verbrauch > .kb-minuten-dazu {
+    grid-row: 5;
+  }
+
+  .kb .kb-karte > #kb-assistent > .kb-kis {
+    gap: 1rem;
+    margin-top: 0.625rem;
+  }
+
+  .kb .kb-karte > #kb-assistent .kb-knopf {
+    min-height: 3.75rem;
+    font-size: 1.0625rem;
+  }
+
+  .kb .kb-karte > #kb-assistent ~ .kb-posten:is(:has(#kb-handy-wert), :has(#kb-abo-wert)),
+  .kb .kb-karte > #kb-assistent ~ #kb-umleitung-zeile {
+    grid-template-rows: auto 1fr auto;
+    align-content: stretch;
+  }
+
+  .kb .kb-karte > #kb-assistent ~ .kb-posten:is(:has(#kb-handy-wert), :has(#kb-abo-wert), #kb-umleitung-zeile) > h2 {
+    align-self: end;
+  }
+}
+
+/* Etwas schmaler teilen sich auch Umleitung und Gespräche eine Reihe, sonst passen die Zettel mit dem Fuß nicht ins Fenster. */
+@media (min-width: 640px) and (max-width: 759.98px) {
+  .kb .kb-karte:has(> #kb-email-zeile[hidden]) > #kb-assistent ~ #kb-umleitung-zeile:not([hidden]),
+  .kb .kb-karte:has(> #kb-email-zeile[hidden]) > #kb-assistent ~ #kb-umleitung-zeile:not([hidden]) ~ .kb-posten {
+    grid-column: span 3;
+  }
+
+  .kb .kb-karte:has(> #kb-email-zeile[hidden]) > #kb-assistent ~ #kb-umleitung-zeile:not([hidden]) ~ .kb-posten {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-content: start;
+  }
+
+  .kb .kb-karte:has(> #kb-email-zeile[hidden]) > #kb-assistent ~ #kb-umleitung-zeile:not([hidden]) ~ .kb-posten::before {
+    grid-area: 1 / 1;
+  }
+
+  .kb .kb-karte:has(> #kb-email-zeile[hidden]) > #kb-assistent ~ #kb-umleitung-zeile:not([hidden]) ~ .kb-posten > * {
+    grid-column: 1 / -1;
+  }
+
+  .kb .kb-karte:has(> #kb-email-zeile[hidden]) > #kb-assistent ~ #kb-umleitung-zeile:not([hidden]) ~ .kb-posten > h2 {
+    grid-row: 2;
+    margin-top: 0.5rem;
+  }
+
+  .kb .kb-karte:has(> #kb-email-zeile[hidden]) > #kb-assistent ~ #kb-umleitung-zeile:not([hidden]) ~ .kb-posten > .kb-tun {
+    grid-area: 1 / 2;
+    min-height: 2.25rem;
+  }
+}
+
+/* In schmalen Fenstern rücken die Anrufe enger zusammen, damit auch zwei mit den Ideen und vier mit „Ältere Anrufe“ hineinpassen. */
+@media (min-width: 560px) and (max-width: 759.98px) {
+  .kb .kb-anrufe .kb-zeile {
+    padding-block: 0.625rem;
+  }
+
+  .kb .kb-liste:has(> :nth-child(2)) + .kb-ideen ul {
+    gap: 0.5rem;
+    margin-top: 0.625rem;
+  }
+}
+
+@media (min-width: 560px) and (max-width: 679.98px) {
+  .kb .kb-liste:has(> :nth-child(2)) + .kb-ideen p {
+    display: none;
+  }
+}
+
+@media (min-width: 560px) and (max-width: 639.98px) {
+  .kb .kb-liste:has(> :nth-child(2)) + .kb-ideen q {
+    padding-top: 0.25rem;
+  }
+}

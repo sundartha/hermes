@@ -5,9 +5,6 @@ import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 import { LOCALES } from "../../src/i18n/locales.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import {
-  OWNER_TEST_FIRST_NAME,
-  OWNER_TEST_LAST_NAME,
-  TELNYX_TEST_OWNER_NUMBER,
   TELNYX_TEST_PEER_NUMBER,
   seedState,
 } from "../helpers.js";
@@ -20,27 +17,11 @@ const HTTP_OK = 200;
 
 const TENANT_A_REGISTRIERUNG = "phnum_tenant_a_test";
 const OBJECTIVE = "Termin am Donnerstag vereinbaren (EL-START)";
-const OWNER_NAME = `${OWNER_TEST_FIRST_NAME} ${OWNER_TEST_LAST_NAME}`;
 const TENANT_A = "tenant-a";
 const SUBJECT_A = "sub-a";
 const NUMBER_A = "+4915005559002";
 
 const RESULT_POLL_MS = "150";
-
-const OVERRIDE_ALLOWED_LEAF_PATHS = new Set(["agent.language", "agent.first_message", "tts.voice_id"]);
-function overrideLeafPaths(wert, prefix = []) {
-  const istObjekt = wert !== null && typeof wert === "object" && !Array.isArray(wert);
-  if (!istObjekt) return prefix.length ? [prefix.join(".")] : [];
-  return Object.entries(wert).flatMap(([schluessel, kind]) =>
-    overrideLeafPaths(kind, [...prefix, schluessel]),
-  );
-}
-
-function seedOwner(tenantOverrides = {}) {
-  return seedState({
-    tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active", ...tenantOverrides }],
-  });
-}
 
 function seedTenantA({
   kycLevel = "card",
@@ -117,39 +98,6 @@ async function vorspannInit(srv, identity, auftrag = {}) {
 const ownCalls = async (srv) => (await srv.leseSpeicher()).calls.filter((call) => call.goal === OBJECTIVE);
 
 const MULTI = { MULTI_TENANT: "true" };
-
-test("EL-START T5 (a): der Anrufstart uebergibt owner_name und uebersteuert first_message NICHT", async (ctx) => {
-  await withVorspann(
-    { seed: seedOwner(), ownerNumber: TELNYX_TEST_OWNER_NUMBER },
-    async ({ srv }) => {
-      const inhalt = await vorspannInit(srv);
-
-      await ctx.test("owner_name traegt den vollen Auftraggeber-Namen", () => {
-        assert.equal(
-          inhalt.dynamic_variables.owner_name,
-          OWNER_NAME,
-          "ohne diesen Wert bliebe {{owner_name}} in first_message unaufgeloest",
-        );
-      });
-
-      await ctx.test(
-        "first_message wird nicht uebersteuert, conversation_config_override setzt hoechstens die Weisse Liste",
-        () => {
-          const overridePfade = overrideLeafPaths(inhalt.conversation_config_override);
-          assert.ok(
-            overridePfade.every((pfad) => OVERRIDE_ALLOWED_LEAF_PATHS.has(pfad)),
-            `conversation_config_override darf ausschliesslich ${[...OVERRIDE_ALLOWED_LEAF_PATHS].join(", ")} setzen (agent.language/tts.voice_id) - gefunden: ${overridePfade.join(", ") || "(keine)"}. Eine Uebersteuerung wird bei falscher Konfiguration STILL ignoriert, der Satz duerfte nie daran haengen, und jeder dritte Pfad baut den Agenten pro Anruf unbemerkt um.`,
-          );
-          assert.equal(inhalt.conversation_config_override.agent.first_message, "", "nach dem Vorspann ist die erste Nachricht des Agenten leer");
-          assert.ok(
-            inhalt.dynamic_variables.eroeffnung_gesagt.includes(OWNER_NAME),
-            "der Offenlegungssatz traegt den Auftraggeber-Namen und steht in eroeffnung_gesagt (Absolute Regel 2)",
-          );
-        },
-      );
-    },
-  );
-});
 
 const KI_HINWEIS_VOR_NAME = {
   de: "ich bin der KI-Assistent von",

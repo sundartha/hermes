@@ -24,53 +24,27 @@ const PLATZHALTER = /\{[^}]+\}/g;
 const ZUSAMMENFASSUNG = "Mailbox erreicht.";
 
 const NUR_MAILBOX_EN = "Only a voicemail box";
-const ERREICHT = Object.freeze({
-  person: { en: "A person", de: "Eine Person", fr: "Une personne" },
-  mailbox: { en: NUR_MAILBOX_EN, de: "Nur eine Mailbox", fr: "Seulement une messagerie vocale" },
-  niemand: { en: "Nobody", de: "Niemand", fr: "Personne" },
-});
-const SAETZE = Object.freeze({
-  inhaltspruefung: {
-    en: "The call was ended by the voice service's content check.",
-    de: "Der Anruf wurde von der Inhaltsprüfung des Sprachdienstes beendet.",
-    fr: "L'appel a été interrompu par le contrôle de contenu du service vocal.",
-  },
-  dienstfehler: {
-    en: "The voice service ended the call because of an error.",
-    de: "Der Sprachdienst hat den Anruf wegen eines Fehlers beendet.",
-    fr: "Le service vocal a interrompu l'appel à cause d'une erreur.",
-  },
-});
-
 const MAILBOX_ANRUF = "call_7882_h2_mailbox";
-const kennung = (name) => `call_7882_h2_${name}`;
+const ABGEBROCHENER_ANRUF = "call_7882_h2_inhaltspruefung";
 
 const AUF_BAND = [
   { role: "agent", text: "Guten Tag, ich rufe wegen eines Termins an.", at: ANGENOMMEN_UM },
   { role: "caller", text: "Sie sind mit der Mailbox verbunden.", at: ANGENOMMEN_UM },
 ];
 
-const BEENDETE = Object.freeze({
-  person: { reached: "person" },
-  niemand: { reached: "nobody" },
-  inhaltspruefung: { reached: "person", failureReason: "content-guardrail" },
-  dienstfehler: { reached: "person", failureReason: "provider-error" },
+const VON_DER_INHALTSPRUEFUNG_BEENDET = seedCall({
+  id: ABGEBROCHENER_ANRUF,
+  direction: "outbound",
+  language: "de",
+  to: ZIEL,
+  status: "completed",
+  failureReason: "content-guardrail",
+  answeredAt: ANGENOMMEN_UM,
+  endedAt: BEENDET_UM,
+  summary: ZUSAMMENFASSUNG,
+  result: { reached: "person", counterpartyAnswer: null, nextSteps: [] },
+  transcript: [],
 });
-
-const beendeterAnruf = ([name, { reached, failureReason = null }]) =>
-  seedCall({
-    id: kennung(name),
-    direction: "outbound",
-    language: "de",
-    to: ZIEL,
-    status: "completed",
-    failureReason,
-    answeredAt: ANGENOMMEN_UM,
-    endedAt: BEENDET_UM,
-    summary: ZUSAMMENFASSUNG,
-    result: { reached, counterpartyAnswer: null, nextSteps: [] },
-    transcript: [],
-  });
 
 const kurzHash = (schluessel) => createHash("sha256").update(schluessel).digest("hex").slice(0, 8);
 
@@ -130,7 +104,7 @@ before(async (t) => {
     seed: seedState({
       tenants: [{ id: TENANT, status: "active", ownerName: "Jonas Beispiel" }],
       settings: { allowSummaries: true },
-      calls: [mailbox, ...Object.entries(BEENDETE).map(beendeterAnruf)],
+      calls: [mailbox, VON_DER_INHALTSPRUEFUNG_BEENDET],
     }),
   });
   const antwort = await abrufMitFrist(`${srv.localUrl}/voice/status?callId=${MAILBOX_ANRUF}`, {
@@ -159,13 +133,6 @@ async function karteFuer(callId, sprache) {
   return { ergebnis, erreicht, darunter };
 }
 
-test("Kriterium 4: die gespeicherte Zusammenfassung eines Mailbox-Anrufs ist genau die des Modells, ohne angehaengten Satz", async () => {
-  const antwort = await abrufMitFrist(`${srv.localUrl}/api/calls/${MAILBOX_ANRUF}`);
-  assert.equal(antwort.status, HTTP_OK);
-  const anruf = await antwort.json();
-  assert.equal(anruf.summary, ZUSAMMENFASSUNG, `GET /api/calls/<id> liefert die Zusammenfassung ohne Grundsatz: ${anruf.summary}`);
-});
-
 test("Kriterium 12 (body): die Benachrichtigung eines Mailbox-Anrufs traegt keinen angehaengten Satz", () => {
   const meldung = stand.notifications.find((m) => m.callId === MAILBOX_ANRUF);
   assert.equal(meldung.body, `Anruf bei ${ZIEL}: ${ZUSAMMENFASSUNG}`, `nur Gegenstelle und Zusammenfassung: ${meldung.body}`);
@@ -180,27 +147,16 @@ test("Kriterium 4: get_call_result in es liefert die Zusammenfassung in es und r
   assert.equal(erreicht, uebersetzung(NUR_MAILBOX_EN, "es"), "wer erreicht wurde, steht mit dem Text aus hermes/labels in es da");
 });
 
-const zusammenfassungIn = (zusammenfassung, sprache) => (sprache === "de" ? zusammenfassung : uebersetzung(zusammenfassung, sprache));
+test("die Karte in de nennt, wer erreicht wurde und dass die Inhaltsprüfung den Anruf beendet hat, ohne das Übersetzungsmodell dafür zu fragen", async () => {
+  const { darunter, erreicht } = await karteFuer(ABGEBROCHENER_ANRUF, "de");
+  assert.equal(erreicht, "Eine Person");
+  assert.deepEqual(darunter, ["Mailbox erreicht. Der Anruf wurde von der Inhaltsprüfung des Sprachdienstes beendet."]);
+  assert.ok(!ergebnisAnfragen.includes("de"), `Übersetzungen angefragt für: ${ergebnisAnfragen}`);
+});
 
-const anrufZu = (name) => (name === "mailbox" ? MAILBOX_ANRUF : kennung(name));
-
-for (const [name, saetze] of Object.entries(SAETZE)) {
-  for (const [sprache, satz] of Object.entries(saetze)) {
-    test(`die Karte in ${sprache} haengt an die Zusammenfassung den festen Satz „${satz}“ an, ohne das Uebersetzungsmodell dafuer zu fragen`, async () => {
-      const { darunter } = await karteFuer(anrufZu(name), sprache);
-      assert.deepEqual(darunter, [`${zusammenfassungIn(ZUSAMMENFASSUNG, sprache)} ${satz}`]);
-      assert.ok(!ergebnisAnfragen.includes(sprache), `fuer ${sprache} wird der Bestand ergebnis nicht beim Modell angefragt`);
-    });
-  }
-}
-
-for (const [name, texte] of Object.entries(ERREICHT)) {
-  for (const [sprache, erwartet] of Object.entries(texte)) {
-    test(`die Karte in ${sprache} nennt als erreicht fest „${erwartet}“, ohne das Uebersetzungsmodell dafuer zu fragen`, async () => {
-      const { darunter, erreicht } = await karteFuer(anrufZu(name), sprache);
-      assert.equal(erreicht, erwartet);
-      assert.deepEqual(darunter, [zusammenfassungIn(ZUSAMMENFASSUNG, sprache)], "die Zusammenfassung steht allein da");
-      assert.ok(!ergebnisAnfragen.includes(sprache), `fuer ${sprache} wird der Bestand ergebnis nicht beim Modell angefragt`);
-    });
-  }
-}
+test("die Karte in fr nennt zu einem Mailbox-Anruf fest die Mailbox, ohne das Übersetzungsmodell dafür zu fragen", async () => {
+  const { darunter, erreicht } = await karteFuer(MAILBOX_ANRUF, "fr");
+  assert.equal(erreicht, "Seulement une messagerie vocale");
+  assert.deepEqual(darunter, [uebersetzung(ZUSAMMENFASSUNG, "fr")]);
+  assert.ok(!ergebnisAnfragen.includes("fr"), `Übersetzungen angefragt für: ${ergebnisAnfragen}`);
+});

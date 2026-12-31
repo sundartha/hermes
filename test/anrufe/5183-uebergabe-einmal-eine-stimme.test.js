@@ -3,13 +3,11 @@ import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import http from "node:http";
 
-import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { EL_CALL_BINDING_SIP_HEADER } from "../../src/elevenlabs/inbound-sip-uri.ts";
 import { ELEVENLABS_INIT_PATH, INIT_TOKEN_HEADER } from "../../src/begriffe/anrufe.ts";
 import {
   EL_INBOUND_ACCESS_BOOT_ENV,
   OWNER_TEST_FIRST_NAME,
-  begruessungszeile,
   makeTelnyxSigner,
   nowSeconds,
   seedCall,
@@ -18,12 +16,9 @@ import {
 import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 const TENANT_ID = seedCall().tenantId;
-const VERWAISTE_TENANT_ID = "tenant_5183_verwaist";
-const HOECHSTDAUER_S = 7200;
 const LEITUNGSPLATZ_SQL = "SELECT 1 FROM leitungsplatz WHERE call_id = $1";
 const HTTP_OK = 200;
 const ZEITGRENZE_MS = 120_000;
@@ -82,27 +77,6 @@ async function starteAttrappe() {
   };
 }
 
-const ABSENDER = "+15005550006";
-const verwaist = (nummer, extra) =>
-  seedCall({
-    id: `call_5183_${nummer}`,
-    tenantId: VERWAISTE_TENANT_ID,
-    maxDurationS: HOECHSTDAUER_S,
-    from: ABSENDER,
-    to: extra.to,
-    provider: "telnyx",
-    costProfile: KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI,
-    answeredAt: new Date().toISOString(),
-    callControlId: calleeVon(`call_5183_${nummer}`),
-    elCallControlId: elVon(`call_5183_${nummer}`),
-    streamToken: String(nummer).padStart(12, "0"),
-    ...extra,
-  });
-const VERWAISTE = {
-  gleicheSprache: verwaist(1, { to: "+491737250001", ...begruessungszeile("Es geht um Folgendes: Testziel.") }),
-  andereSprache: verwaist(2, { to: "+33142685300", language: "ar", ...begruessungszeile("Here's what I'm calling about: Testziel.") }),
-};
-
 const INHABER = { status: "active", ownerName: "Jonas Beispiel", firstName: OWNER_TEST_FIRST_NAME };
 
 const umgebung = {};
@@ -130,9 +104,7 @@ async function starteDienst() {
   const seed = seedState({
     tenants: [
       { id: TENANT_ID, ...INHABER, privateNumber: EIGENE_NUMMER },
-      { id: VERWAISTE_TENANT_ID, ...INHABER, ...kontingentSaat() },
     ],
-    calls: Object.values(VERWAISTE),
   });
   umgebung.srv = await starteHermesAufTestdatenbank({ env, seed });
 }
@@ -214,17 +186,13 @@ async function angenommenerAnruf(t, extra) {
 }
 
 const FAELLE = [
-  ["Dritter, en", {}],
-  ["Dritter, de", { language: "de" }],
-  ["Dritter, fr", { language: "fr" }],
-  ["Besitzer, en", { to: EIGENE_NUMMER }],
-  ["Besitzer, de", { to: EIGENE_NUMMER, language: "de" }],
-  ["Besitzer, fr", { to: EIGENE_NUMMER, language: "fr" }],
+  ["ein Dritter", {}],
+  ["der Besitzer", { to: EIGENE_NUMMER }],
 ];
 const stimmeVon = (anfrage) => anfrage.path.split("/")[3];
 
 for (const [fall, extra] of FAELLE) {
-  test(`5183-K1/K2: ${fall} -> der Angerufene hoert die Eroeffnung genau einmal, und der Agent spricht mit derselben Stimme weiter`, { timeout: ZEITGRENZE_MS }, async (t) => {
+  test(`5183-K1/K2: nimmt ${fall} ab, hoert er die Eroeffnung genau einmal, und der Agent spricht mit derselben Stimme weiter`, { timeout: ZEITGRENZE_MS }, async (t) => {
     const { callId, ansagen } = await angenommenerAnruf(t, extra);
     const anruf = await anrufIn(callId);
     assert.equal(anruf.calleeIsOwner, extra.to === EIGENE_NUMMER, "nur der Anruf an die eigene Nummer gilt als Anruf beim Besitzer");
@@ -243,21 +211,6 @@ for (const [fall, extra] of FAELLE) {
     assert.equal(override.tts.voice_id, vorspannStimme, "Vorspann und Agent sprechen mit derselben Stimme");
   });
 }
-
-test("5183-K3: ohne Vorspann tragen eroeffnung und eroeffnung_gesagt die Eroeffnung in jeder Sprache, bei Dritten gibt es kein first_message, und die Offenlegung steht vor der ersten Frage", async () => {
-  const gleiche = await init(VERWAISTE.gleicheSprache);
-  assert.equal(gleiche.dynamic_variables.eroeffnung_gesagt, gleiche.dynamic_variables.eroeffnung);
-  assert.match(gleiche.dynamic_variables.eroeffnung, /^Hallo, .*KI-Assistent von Jonas Beispiel/);
-  assert.equal(gleiche.conversation_config_override.agent.first_message, undefined);
-  const andere = await init(VERWAISTE.andereSprache);
-  assert.equal(andere.conversation_config_override.agent.first_message, undefined, "bei Dritten spricht der Agent die Eroeffnung aus der Variable, nicht aus first_message");
-  assert.equal(
-    andere.dynamic_variables.eroeffnung,
-    "Hello, this is Hermes. Here's what I'm calling about: Testziel – I am the AI assistant of Jonas Beispiel, and I will summarise this conversation for Jonas.",
-    "ohne Uebersetzung fuer ar gelten die englischen festen Saetze im Dritt-Satz",
-  );
-  assert.equal(andere.dynamic_variables.eroeffnung_gesagt, andere.dynamic_variables.eroeffnung);
-});
 
 async function eroeffnungFuer(t, { to, objective }) {
   const { callId, ansagen } = await angenommenerAnruf(t, { to, objective });

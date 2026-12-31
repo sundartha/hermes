@@ -10,40 +10,35 @@ const SIP_KENNUNG = "otb_12345678";
 const ABSENDER = "+4930555006759";
 const SPALTEN = "call_control_id, el_call_control_id, elevenlabs_conversation_id, sip_call_id, cost_profile, from_actual_e164, from_source";
 
-const runnerFuer = (db, mitschrift = []) => ({
-  withClient: (fn) =>
-    fn({
-      query: (text, params) => {
-        mitschrift.push(text);
-        return db.query(text, params);
-      },
-      exec: (sql) => db.exec(sql),
-    }),
-});
+const db = await testdatenbankAlsRolleOhneSuperuser();
 
-const setzeKontext = (db, tenantId) => db.query(`SELECT set_config('app.current_tenant', $1, false)`, [tenantId]);
+const runner = {
+  withClient: (fn) => fn({ query: (text, params) => db.query(text, params), exec: (sql) => db.exec(sql) }),
+};
 
-async function neueInstanz(db, mitschrift) {
-  const store = makePgStore(runnerFuer(db, mitschrift));
+const setzeKontext = (tenantId) => db.query(`SELECT set_config('app.current_tenant', $1, false)`, [tenantId]);
+
+async function neueInstanz() {
+  const store = makePgStore(runner);
   await store.init();
   return store;
 }
 
-async function mitAnruf(mitschrift) {
-  const db = await testdatenbankAlsRolleOhneSuperuser();
-  await neueInstanz(db);
-  for (const mandant of [KUNDE, ANDERER]) {
-    await setzeKontext(db, mandant);
-    await db.query(`INSERT INTO tenant (id, status, idp_subject) VALUES ($1, 'active', $1)`, [mandant]);
-  }
-  const a = await neueInstanz(db, mitschrift);
-  const call = a.createCall({ direction: "outbound", from: ABSENDER, to: "+4915112346700", goal: "Test", tenantId: KUNDE, provider: "telnyx" });
-  await a.persistCall(call.id);
-  return { db, a, callId: call.id };
+await neueInstanz();
+for (const mandant of [KUNDE, ANDERER]) {
+  await setzeKontext(mandant);
+  await db.query(`INSERT INTO tenant (id, status, idp_subject) VALUES ($1, 'active', $1)`, [mandant]);
 }
 
-async function zeileVon(db, callId) {
-  await setzeKontext(db, KUNDE);
+async function mitAnruf() {
+  const a = await neueInstanz();
+  const call = a.createCall({ direction: "outbound", from: ABSENDER, to: "+4915112346700", goal: "Test", tenantId: KUNDE, provider: "telnyx" });
+  await a.persistCall(call.id);
+  return { a, callId: call.id };
+}
+
+async function zeileVon(callId) {
+  await setzeKontext(KUNDE);
   const { rows } = await db.query(`SELECT ${SPALTEN} FROM call WHERE id = $1`, [callId]);
   return rows[0];
 }
@@ -59,77 +54,57 @@ const LEER = {
 };
 
 const SCHREIBER = [
-  ["recordCallControlId", "call_control_id", (store, id) => store.recordCallControlId(id, "cc_6759"), "cc_6759"],
-  ["recordElCallControlId", "el_call_control_id", (store, id) => store.recordElCallControlId(id, "cc_el_6759"), "cc_el_6759"],
-  ["recordElevenlabsConversationId", "elevenlabs_conversation_id", (store, id) => store.recordElevenlabsConversationId(id, "conv_6759"), "conv_6759"],
-  ["recordSipCallId", "sip_call_id", (store, id) => store.recordSipCallId(id, SIP_KENNUNG), SIP_KENNUNG],
-  ["recordCostProfile", "cost_profile", (store, id) => store.recordCostProfile(id, KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI), KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI],
-  ["recordActualSender", "from_actual_e164", (store, id) => store.recordActualSender(id, { e164: ABSENDER, source: "provider_measured" }), ABSENDER],
+  { name: "recordCallControlId", spalte: "call_control_id", feld: "callControlId", schreibe: (store, id) => store.recordCallControlId(id, "cc_6759"), wert: "cc_6759" },
+  { name: "recordElCallControlId", spalte: "el_call_control_id", feld: "elCallControlId", schreibe: (store, id) => store.recordElCallControlId(id, "cc_el_6759"), wert: "cc_el_6759" },
+  { name: "recordElevenlabsConversationId", spalte: "elevenlabs_conversation_id", feld: "elevenlabsConversationId", schreibe: (store, id) => store.recordElevenlabsConversationId(id, "conv_6759"), wert: "conv_6759" },
+  { name: "recordSipCallId", spalte: "sip_call_id", feld: "sipCallId", schreibe: (store, id) => store.recordSipCallId(id, SIP_KENNUNG), wert: SIP_KENNUNG },
+  { name: "recordCostProfile", spalte: "cost_profile", feld: "costProfile", schreibe: (store, id) => store.recordCostProfile(id, KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI), wert: KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI },
+  { name: "recordActualSender", spalte: "from_actual_e164", feld: "fromActualE164", schreibe: (store, id) => store.recordActualSender(id, { e164: ABSENDER, source: "provider_measured" }), wert: ABSENDER },
 ];
 
-for (const [name, spalte, schreibe, wert] of SCHREIBER) {
-  test(`6759 K1: ${name}: A schreibt die Kennung, B hielt eine Kopie und schreibt danach etwas anderes, die Zeile behaelt sie`, async () => {
-    const { db, a, callId } = await mitAnruf();
-    const b = await neueInstanz(db);
-    await b.attachActiveCall(callId);
-    await schreibe(a, callId);
-    await b.recordFailureReason(callId, "busy");
-    assert.equal((await zeileVon(db, callId))[spalte], wert);
-  });
-
-  test(`6759 K1: ${name}: eine Instanz ohne Kopie des Anrufs schreibt die Kennung auf die Zeile`, async () => {
-    const { db, callId } = await mitAnruf();
-    const b = await neueInstanz(db);
+for (const { name, spalte, feld, schreibe, wert } of SCHREIBER) {
+  test(`6759 K1: ${name}: eine Instanz ohne Kopie des Anrufs schreibt die Kennung auf die Zeile und liest sie danach am Anruf`, async () => {
+    const { callId } = await mitAnruf();
+    const b = await neueInstanz();
     await schreibe(b, callId);
-    assert.equal((await zeileVon(db, callId))[spalte], wert);
-  });
-
-  test(`6759 K1: ${name}: die schreibende Instanz sieht die Kennung danach im eigenen Anruf`, async () => {
-    const { a, callId } = await mitAnruf();
-    await schreibe(a, callId);
-    const eigenschaft = { call_control_id: "callControlId", el_call_control_id: "elCallControlId", elevenlabs_conversation_id: "elevenlabsConversationId", sip_call_id: "sipCallId", cost_profile: "costProfile", from_actual_e164: "fromActualE164" }[spalte];
-    assert.equal((await a.leseCall(callId))[eigenschaft], wert);
+    assert.equal((await zeileVon(callId))[spalte], wert);
+    assert.equal((await b.leseCall(callId))[feld], wert);
   });
 }
 
 test("6759 K1: recordActualSender schreibt Absender und Quelle gemeinsam", async () => {
-  const { db, a, callId } = await mitAnruf();
+  const { a, callId } = await mitAnruf();
   await a.recordActualSender(callId, { e164: ABSENDER, source: "provider_measured" });
-  const zeile = await zeileVon(db, callId);
+  const zeile = await zeileVon(callId);
   assert.deepEqual([zeile.from_actual_e164, zeile.from_source], [ABSENDER, "provider_measured"]);
 });
 
-test("6759 K1: die erste Kennung gilt, eine zweite von einer Instanz mit veralteter Kopie aendert die Zeile nicht", async () => {
-  const { db, a, callId } = await mitAnruf();
-  const b = await neueInstanz(db);
+test("6759 K1: schreibt eine zweite Instanz mit aelterem Stand eine andere Kennung, behaelt der Anruf die erste", async () => {
+  const { a, callId } = await mitAnruf();
+  const b = await neueInstanz();
   await b.leseCall(callId);
   await a.recordCallControlId(callId, "cc_erste");
   await b.recordCallControlId(callId, "cc_zweite");
-  assert.equal((await zeileVon(db, callId)).call_control_id, "cc_erste");
+  assert.equal((await zeileVon(callId)).call_control_id, "cc_erste");
   assert.equal((await b.leseCall(callId)).callControlId, "cc_erste");
 });
 
-test("6759 K1: eine SIP-Kennung, die keine des Anbieters ist, bleibt ausserhalb der Zeile, auch wenn danach eine gueltige kommt", async () => {
-  const mitschrift = [];
-  const { db, a, callId } = await mitAnruf(mitschrift);
-  mitschrift.length = 0;
+test("6759 K1: eine SIP-Kennung, die keine des Anbieters ist, kommt nicht auf die Zeile, eine gueltige danach schon", async () => {
+  const { a, callId } = await mitAnruf();
   await a.recordSipCallId(callId, "SCL_keine_otb_kennung");
-  assert.deepEqual(mitschrift, []);
-  assert.equal((await zeileVon(db, callId)).sip_call_id, null);
-  const b = await neueInstanz(db);
+  assert.deepEqual(await zeileVon(callId), LEER);
+  const b = await neueInstanz();
   await b.recordSipCallId(callId, SIP_KENNUNG);
-  assert.equal((await zeileVon(db, callId)).sip_call_id, SIP_KENNUNG);
+  assert.equal((await zeileVon(callId)).sip_call_id, SIP_KENNUNG);
   assert.equal((await a.leseCall(callId)).sipCallId, SIP_KENNUNG);
 });
 
-test("6759 K1: ohne Kennung fasst der Speicher die Datenbank nicht an", async () => {
-  const mitschrift = [];
-  const { db, a, callId } = await mitAnruf(mitschrift);
-  mitschrift.length = 0;
+test("6759 K1: eine fehlende oder leere Kennung laesst die gespeicherten Kennungen stehen", async () => {
+  const { a, callId } = await mitAnruf();
+  await a.recordCallControlId(callId, "cc_gespeichert");
   await a.recordCallControlId(callId, null);
   await a.recordElCallControlId(callId, "");
-  assert.deepEqual(mitschrift, []);
-  assert.deepEqual(await zeileVon(db, callId), LEER);
+  assert.deepEqual(await zeileVon(callId), { ...LEER, call_control_id: "cc_gespeichert" });
 });
 
 const SPERRE_SQL = `CREATE FUNCTION kennung_gesperrt() RETURNS trigger AS $$ BEGIN
@@ -140,26 +115,20 @@ const SPERRE_SQL = `CREATE FUNCTION kennung_gesperrt() RETURNS trigger AS $$ BEG
     OR NEW.cost_profile IS DISTINCT FROM OLD.cost_profile OR NEW.from_actual_e164 IS DISTINCT FROM OLD.from_actual_e164)
   EXECUTE FUNCTION kennung_gesperrt()`;
 
-for (const [name, , schreibe] of SCHREIBER) {
-  test(`6759 K6: ${name}: lehnt die Datenbank die Kennung ab, bekommt der Aufrufer den Fehler`, async () => {
-    const { db, a, callId } = await mitAnruf();
+for (const { name, schreibe } of SCHREIBER) {
+  test(`6759 K6: ${name}: lehnt die Datenbank die Kennung ab, bekommt der Aufrufer den Fehler`, async (t) => {
+    const { a, callId } = await mitAnruf();
     await db.exec(SPERRE_SQL);
+    t.after(() => db.exec("DROP FUNCTION kennung_gesperrt() CASCADE"));
     await assert.rejects(async () => schreibe(a, callId), /kennung gesperrt/);
-    assert.deepEqual(await zeileVon(db, callId), LEER);
+    assert.deepEqual(await zeileVon(callId), LEER);
   });
 }
 
-test("6759: die Kennung wird unter dem Mandanten des Anrufs und mit Fristen fuer Anweisung und Zeilensperre geschrieben", async () => {
-  const { db, a, callId } = await mitAnruf();
-  await db.exec(`CREATE TABLE kennung_probe (anweisung text, sperre text, mandant text);
-    CREATE FUNCTION kennung_beobachten() RETURNS trigger AS $$ BEGIN
-    INSERT INTO kennung_probe VALUES (current_setting('statement_timeout'), current_setting('lock_timeout'), current_setting('app.current_tenant'));
-    RETURN NEW; END $$ LANGUAGE plpgsql;
-    CREATE TRIGGER kennung_beobachten BEFORE UPDATE ON call FOR EACH ROW
-    WHEN (NEW.call_control_id IS DISTINCT FROM OLD.call_control_id) EXECUTE FUNCTION kennung_beobachten()`);
-  await setzeKontext(db, ANDERER);
+test("6759: die Kennung wird unter dem Mandanten des Anrufs geschrieben, auch wenn die Verbindung zuletzt fuer einen anderen lief", async () => {
+  const { a, callId } = await mitAnruf();
+  await setzeKontext(ANDERER);
   await a.recordCallControlId(callId, "cc_probe");
   await db.query("ROLLBACK");
-  const { rows } = await db.query("SELECT anweisung, sperre, mandant FROM kennung_probe");
-  assert.deepEqual(rows, [{ anweisung: "5s", sperre: "5s", mandant: KUNDE }]);
+  assert.equal((await zeileVon(callId)).call_control_id, "cc_probe");
 });

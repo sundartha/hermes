@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { ergebnisVorbefuellung } from "../../src/i18n/eingang.ts";
+import { ERGEBNIS_SAETZE } from "../../src/ui/widgets/gemeinsam/woerterbuch.ts";
 import { ausgelieferteWidgets } from "../gemeinsam/hilfe-7235-widgets.js";
 import { anrufkarte, fachNachDemErgebnis } from "../helpers/anrufkarte-ergebniszeile.js";
 
@@ -10,9 +12,10 @@ const INHALTSPRUEFUNG = "The call was ended by the voice service's content check
 const DIENSTFEHLER = "The voice service ended the call because of an error.";
 const ABGELEHNT = { kind: "declined", text: "Es gibt keinen Termin." };
 
-const fachBei = (felder, status) =>
+const fachBei = (felder, status, meta) =>
   fachNachDemErgebnis(KARTE, {
     status,
+    meta,
     ergebnis: { result_summary: ZUSAMMENFASSUNG, result_pending: false, failure_reason: null, reached: "person", counterparty_answer: null, ...felder },
   });
 
@@ -57,4 +60,22 @@ for (const { reached, kopf } of [
     karte.melde({ structuredContent: { call_id: "anruf_karte", status: "failed", failure_reason: "provider-error" } });
     karte.melde({ structuredContent: { call_id: "anruf_karte", result_summary: ZUSAMMENFASSUNG, result_pending: false, reached, next_steps: [], no_next_steps: true } });
     assert.equal(karte.text("[data-hud-phase]"), kopf);
+  });
+
+const BESCHRIFTUNGEN = ergebnisVorbefuellung(ERGEBNIS_SAETZE);
+
+for (const { sprache, felder, fach } of [
+  { sprache: "de", felder: { reached: "person" }, fach: ["Eine Person", "Resumen."] },
+  { sprache: "de", felder: { reached: "mailbox" }, fach: ["Nur eine Mailbox", "Resumen."] },
+  { sprache: "de", felder: { reached: "nobody" }, fach: ["Niemand", "Resumen."] },
+  { sprache: "de", felder: { failure_reason: "content-guardrail" }, fach: ["Eine Person", "Resumen. Der Anruf wurde von der Inhaltsprüfung des Sprachdienstes beendet."] },
+  { sprache: "de", felder: { failure_reason: "provider-error" }, fach: ["Eine Person", "Resumen. Der Sprachdienst hat den Anruf wegen eines Fehlers beendet."] },
+  { sprache: "fr", felder: { reached: "person" }, fach: ["Une personne", "Resumen."] },
+  { sprache: "fr", felder: { reached: "mailbox" }, fach: ["Seulement une messagerie vocale", "Resumen."] },
+  { sprache: "fr", felder: { reached: "nobody" }, fach: ["Personne", "Resumen."] },
+  { sprache: "fr", felder: { failure_reason: "content-guardrail" }, fach: ["Une personne", "Resumen. L'appel a été interrompu par le contrôle de contenu du service vocal."] },
+  { sprache: "fr", felder: { failure_reason: "provider-error" }, fach: ["Une personne", "Resumen. Le service vocal a interrompu l'appel à cause d'une erreur."] },
+])
+  test(`Anrufkarte in ${sprache} nach einem beendeten Anruf: im Fach steht ${fach.join(" / ")}`, () => {
+    assert.deepEqual(fachBei(felder, "completed", { "hermes/locale": sprache, "hermes/labels": BESCHRIFTUNGEN[sprache] }), fach);
   });

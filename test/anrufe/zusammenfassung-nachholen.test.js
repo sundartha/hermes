@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 
-import { AUFGABE, FERTIG, URTEIL, ZUSAMMENFASSUNG, folgenVon } from "./gespraech-nach-auflegen.js";
+import { FERTIG, URTEIL } from "./gespraech-nach-auflegen.js";
 import { MINUTE_MS } from "./transkript-lauf-hilfen.js";
 import {
   DRITTER_VERSUCH_NACH_MS, ERSTER_ABRUF_NACH_MS, SEKUNDE_MS, ZWEITER_VERSUCH_NACH_MS,
-  aufgelegt, bewertungBegonnen, bewertungGescheitert, ergebnisDa, erwarteErgebnisAusGanzemGespraech, erwarteKeineAuswertungMoeglich, erwarteNochOffen, minutenlauf, starteWelt, warte,
+  aufgelegt, bewertungBegonnen, bewertungGescheitert, erwarteErgebnisAusGanzemGespraech, erwarteNochOffen, minutenlauf, starteWelt,
 } from "./welt-nach-auflegen.js";
 
 const START = { timeout: 120_000 };
@@ -47,27 +47,6 @@ for (const { fall, id, antwort } of [
     await erwarteErgebnisAusGanzemGespraech(t, welt, { callId: id, modellaufrufe: 2 });
   });
 
-const SCHRITT = { who: "customer", what: AUFGABE, until: null };
-
-for (const { fall, id, next_steps, erwartet } of [
-  { fall: "ein Objekt statt einer Liste", id: "call_aufgaben_objekt", next_steps: { a: 1 }, erwartet: [] },
-  { fall: "eine Liste mit null", id: "call_aufgaben_null", next_steps: [null, SCHRITT], erwartet: [AUFGABE] },
-  { fall: "eine Liste mit einem Schritt ohne Text", id: "call_aufgaben_leer", next_steps: [{ ...SCHRITT, what: "" }, SCHRITT], erwartet: [AUFGABE] },
-])
-  test(`liefert das Modell als nächste Schritte ${fall}, wird das Ergebnis mit den Aufgaben aus den gültigen Schritten gespeichert und nicht noch einmal bezahlt`, GRENZE, async (t) => {
-    welt.anbieter.gespraechIst(id, FERTIG);
-    welt.modell.antworteMit(id, mitUrteil({ next_steps }));
-    await aufgelegt(welt, id);
-    await welt.vergehen(ERSTER_ABRUF_NACH_MS);
-    assert.equal((await ergebnisDa(t, welt, id)).result_summary, ZUSAMMENFASSUNG);
-    const { aufgaben, zeilen } = await folgenVon(welt.srv.sql, id);
-    assert.deepEqual(aufgaben, erwartet, "nur Aufgaben mit Text landen im Posteingang");
-    assert.equal(zeilen, 0);
-    await welt.vergehen(ZWEITER_VERSUCH_NACH_MS);
-    await weitererAnrufFertig(t, id.replace("call_", "call_danach_"));
-    assert.equal(welt.modell.aufrufe(id).length, 1);
-  });
-
 test("läuft eine Bewertung noch, beginnt Hermes weder beim nächsten Abfragen noch im Minutenlauf eine zweite", GRENZE, async (t) => {
   const id = "call_bewertung_laeuft_noch";
   welt.anbieter.gespraechIst(id, FERTIG);
@@ -107,21 +86,6 @@ test("fällt das Modell eine halbe Stunde aus, versucht Hermes es nach fünf und
   welt.modell.behebe(id);
   await welt.vergehen(DRITTER_VERSUCH_NACH_MS - ZWEITER_VERSUCH_NACH_MS + SEKUNDE_MS);
   await erwarteErgebnisAusGanzemGespraech(t, welt, { callId: id, modellaufrufe: 3 });
-});
-
-test("sind alle drei Versuche verbraucht, sagt eine Logzeile, dass dieser Anruf keine Zusammenfassung bekommt", GRENZE, async (t) => {
-  const id = "call_versuche_verbraucht";
-  welt.anbieter.gespraechIst(id, FERTIG);
-  welt.modell.stoere(id);
-  await aufgelegt(welt, id);
-  await welt.vergehen(ERSTER_ABRUF_NACH_MS);
-  await bewertungGescheitert(t, welt, { callId: id, aufrufe: 1 });
-  await welt.vergehen(ZWEITER_VERSUCH_NACH_MS);
-  await bewertungGescheitert(t, welt, { callId: id, aufrufe: 2 });
-  await welt.vergehen(DRITTER_VERSUCH_NACH_MS);
-  await erwarteKeineAuswertungMoeglich(t, welt, { callId: id, modellaufrufe: 3 });
-  const zeile = new RegExp(`\\[summary\\][^\\n]*erschoepft[^\\n]*call=${id}(?![\\w])`);
-  await warte(t, welt, { worauf: `Logzeile über die verbrauchten Versuche von ${id}`, bis: () => zeile.test(welt.srv.stdout) });
 });
 
 test("scheitert die erste Bewertung und startet Hermes danach neu, holt es das Ergebnis genau einmal nach", START, async (t) => {

@@ -433,9 +433,9 @@ test("Cookie-Einwilligung: Banner + Wiederoeffnen-Link + viewport-fit auf jeder 
   }
 });
 
-test("ohne PUBLIC_ANALYTICS_* steht kein Mess-Platzhalter im Output", () => {
+test("Ohne PUBLIC_PIRSCH_CODE ist auf keiner öffentlichen Seite eine Statistik eingebaut", () => {
   for (const page of PUBLIC_PAGES) {
-    assert.ok(!readDist(page).includes('type="text/plain"'), `${page} enthaelt einen Analytics-Platzhalter`);
+    assert.ok(!readDist(page).includes("data-statistik-code"), `${page} enthält die Statistik ohne Kennung`);
   }
 });
 

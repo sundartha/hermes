@@ -21,6 +21,7 @@ test("4996: nur eine leere Liste heisst keine Schritte, eine fehlende oder unbra
   assert.deepEqual(norm({ summary: "ok", next_steps: [], next_step: "Unterlagen schicken" }).nextSteps, []);
   assert.equal(norm({ summary: "ok" }).nextSteps, null);
   assert.equal(norm({ summary: "ok", next_steps: "x" }).nextSteps, null);
+  assert.equal(norm({ summary: "ok", next_steps: { a: 1 } }).nextSteps, null);
   assert.equal(norm({ summary: "ok", next_steps: [{ who: "customer" }] }).nextSteps, null);
 });
 

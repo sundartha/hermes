@@ -98,8 +98,8 @@
   }
 }
 
-/* Im halben Bildschirm passt „Satz kopieren“ rechts neben den Satz, wie bei den Ideen unter den Anrufen. */
-@media (min-width: 560px) and (max-width: 1199.98px), (min-width: 1200px) and (max-aspect-ratio: 0.9999) {
+/* Im halben Bildschirm passt „Satz kopieren“ rechts neben den Satz, wie bei den Ideen unter den Anrufen. Ab 1000 px stehen die Zettel daneben, dann bleibt es unten. */
+@media (min-width: 560px) and (max-width: 999.98px) {
   .kb-probe .kb-idee {
     grid-template: auto / var(--muenze) minmax(0, 1fr) auto;
   }

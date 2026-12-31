@@ -1,11 +1,10 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
-import test from "node:test";
+import { before, test } from "node:test";
 
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import {
   TELNYX_TEST_OWNER_NUMBER,
-  TELNYX_TEST_PEER_NUMBER,
   mcpPost,
   readToolResult,
   seedState,
@@ -25,9 +24,9 @@ const HTTP_OK = 200;
 const HTTP_SERVER_ERROR = 500;
 const HTTP_BAD_GATEWAY = 502;
 const STARTS_NACH_ERHOLUNG = 2;
-const DOMESTIC_TARIFF_CENTS = "20";
 const KEINE_CENT = 0;
 const MINUTEN_SQL = "SELECT quantity::int AS minuten FROM usage_event WHERE call_id = $1 AND kind = 'voice_minute'";
+const PLAETZE_FRUEHERER_ANRUFE_FREI_SQL = "DELETE FROM leitungsplatz";
 const AUDIO_BYTES = 200_000;
 const TTS_PFAD = "/v1/text-to-speech/";
 const KONVERSATION_PFAD = "/v1/convai/conversations/";
@@ -39,24 +38,14 @@ const TRANSCRIPT_LINE = CONVERSATION_DONE_WITH_ANALYSIS.transcript.find((zeile) 
 const PROVIDER_ERROR_ENVELOPE = ERROR_ENVELOPES.unauthorizedBadKey;
 const PROVIDER_ERROR_MARKER = PROVIDER_ERROR_ENVELOPE.body.detail.message;
 
-const OBJECTIVE = "Termin am Donnerstag vereinbaren (EL-START)";
 
 const RESULT_POLL_MS = "150";
 
-function seedOwner(tenantOverrides = {}) {
-  return seedState({
-    tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active", ...tenantOverrides }],
-  });
-}
-
-function placeCall(srv, identity, auftrag = {}) {
+function placeCall({ to, objective }) {
   return abrufMitFrist(`${srv.localUrl}/api/calls`, {
     method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      ...(identity ? { "X-Internal-Identity": identity } : {}),
-    },
-    body: JSON.stringify({ to: TELNYX_TEST_PEER_NUMBER, objective: OBJECTIVE, opening_sentence: satzAusAuftrag(OBJECTIVE), ...auftrag }),
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ to, objective, opening_sentence: satzAusAuftrag(objective) }),
   });
 }
 
@@ -94,22 +83,26 @@ const speicherStandBis = (t, srv, genug) =>
     return genug(stand) && stand;
   });
 
-async function withAnbieter(options, run) {
-  const modus = { wahl: "ok", setze: (wahl) => Object.assign(modus, { wahl }) };
-  const befehle = [];
-  const wahlen = new EventEmitter();
+const modus = { wahl: "ok" };
+const befehle = [];
+const wahlen = new EventEmitter();
+let srv;
+
+before(async (t) => {
   const anbieter = await starteSchaltbarenAnbieter(anbieterVerhalten({ modus, befehle, wahlen }), KENNUNG, [BOOTSTRAP_TENANT_ID]);
-  const srv = await starteHermesAufTestdatenbank({
-    env: { ...anbieter.env, ELEVENLABS_RESULT_POLL_MS: RESULT_POLL_MS, ...options.env },
-    seed: options.seed,
-    ownerNumber: options.ownerNumber,
+  t.after(() => anbieter.close());
+  srv = await starteHermesAufTestdatenbank({
+    env: { ...anbieter.env, ELEVENLABS_RESULT_POLL_MS: RESULT_POLL_MS },
+    seed: seedState({ tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active" }] }),
+    ownerNumber: TELNYX_TEST_OWNER_NUMBER,
   });
-  try {
-    return await run({ srv, modus, befehle, wahlen });
-  } finally {
-    await srv.stop();
-    await anbieter.close();
-  }
+  t.after(() => srv.stop());
+}, { timeout: ZEITGRENZE_MS });
+
+async function anbieterAntwortet(wahl) {
+  await srv.sql(PLAETZE_FRUEHERER_ANRUFE_FREI_SQL);
+  modus.wahl = wahl;
+  befehle.length = 0;
 }
 
 async function sendeEreignis(srv, { callId, typ, bein, status }) {
@@ -123,8 +116,8 @@ async function sendeEreignis(srv, { callId, typ, bein, status }) {
   assert.equal(antwort.status, HTTP_OK);
 }
 
-async function gebrueckterAnruf(t, { srv, befehle, wahlen }) {
-  const res = await placeCall(srv);
+async function gebrueckterAnruf(t, auftrag) {
+  const res = await placeCall(auftrag);
   assert.equal(res.status, HTTP_OK, "Vorbedingung: der Anruf muss ueberhaupt starten");
   const { callId } = await res.json();
   await initInhaltAufTestdatenbank(srv, { callId, agentId: `agent_${KENNUNG}` });
@@ -138,143 +131,109 @@ async function gebrueckterAnruf(t, { srv, befehle, wahlen }) {
 }
 
 test("EL-START T3: beendetes Anbieter-Gespraech ohne Ergebnis von Hermes -> get_call_result meldet es als offen und zeigt keinen Text von ElevenLabs", { timeout: ZEITGRENZE_MS }, async (ctx) => {
-  await withAnbieter(
-    {
-      env: { VOICE_TARIFF_DOMESTIC_CENTS: DOMESTIC_TARIFF_CENTS },
-      seed: seedOwner(),
-      ownerNumber: TELNYX_TEST_OWNER_NUMBER,
-    },
-    async (laufzeit) => {
-      const { srv } = laufzeit;
-      const callId = await gebrueckterAnruf(ctx, laufzeit);
+  await anbieterAntwortet("ok");
+  const callId = await gebrueckterAnruf(ctx, { to: "+4915112398001", objective: "Termin am Donnerstag vereinbaren (EL-START T3)" });
 
-      const stand = await speicherStandBis(
-        ctx,
-        srv,
-        (state) => state.calls.some((call) => call.id === callId && call.status !== "active" && call.billedAt),
-      );
-      const call = stand.calls.find((eintrag) => eintrag.id === callId);
-
-      await ctx.test("Bedingung 1: der Call verlaesst 'active'", () => {
-        assert.notEqual(call.status, "active");
-      });
-      await ctx.test("Bedingung 2: transcript ist ein Array", () => {
-        assert.ok(Array.isArray(call.transcript), `transcript=${JSON.stringify(call.transcript)}`);
-      });
-      await ctx.test("die Zusammenfassung des Anbieters steht nicht am Call", () => {
-        assert.equal(call.summary, null);
-      });
-
-      await ctx.test("get_call_result meldet das Ergebnis als offen - und zeigt NICHT das Roh-Transkript", async () => {
-        const antwort = await mcpPost(`${srv.localUrl}/mcp`, null, toolCall("get_call_result", { call_id: callId, language: "de" }));
-        const text = (await readToolResult(antwort)).content[0].text;
-        const ergebnis = JSON.parse(text);
-        assert.equal(ergebnis.result_pending, true, `ohne Ergebnis meldet get_call_result result_pending: ${text}`);
-        assert.equal(ergebnis.result_summary, null, `ohne Ergebnis ist result_summary leer: ${text}`);
-        assert.ok(!text.includes(PROVIDER_SUMMARY), `ohne Ergebnis zeigt get_call_result die vorlaeufige Zusammenfassung des Anbieters nicht: ${text}`);
-        assert.ok(!text.includes(TRANSCRIPT_LINE), "das Roh-Transkript darf NIE nach aussen (Datensparsamkeit)");
-      });
-
-      const nachBuchung = await speicherStandBis(
-        ctx,
-        srv,
-        (state) => state.calls.some((eintrag) => eintrag.id === callId && eintrag.billedAt),
-      );
-
-      await ctx.test("Positiv-Kontrolle: die Buchungskette ist gelaufen, und dieses Leg ist bepreist", () => {
-        const abgerechnet = nachBuchung.calls.find((eintrag) => eintrag.id === callId);
-        assert.ok(abgerechnet.billedAt, "der Erfolgspfad erreicht den EINEN Beender (terminateAndBillCall) gar nicht erst");
-      });
-
-      await ctx.test("der Erfolgspfad bucht die Sprachminuten des Tenants, aber keine Cent-Schätzung", async () => {
-        const { rows } = await srv.sql(MINUTEN_SQL, [callId]);
-        assert.equal(rows.length, 1, `ein gelungener ElevenLabs-Anruf bucht genau ein Ereignis voice_minute: ${JSON.stringify(rows)}`);
-        assert.ok(rows[0].minuten >= 1, `das Ereignis voice_minute trägt mindestens eine Minute: ${JSON.stringify(rows)}`);
-        const gebucht = nachBuchung.usage?.[BOOTSTRAP_TENANT_ID]?.costCents;
-        assert.equal(gebucht, KEINE_CENT, `beim Auflegen wird keine Cent-Schätzung gebucht (usage[${BOOTSTRAP_TENANT_ID}].costCents=${JSON.stringify(gebucht)})`);
-      });
-    },
+  const stand = await speicherStandBis(
+    ctx,
+    srv,
+    (state) => state.calls.some((call) => call.id === callId && call.status !== "active" && call.billedAt),
   );
+  const call = stand.calls.find((eintrag) => eintrag.id === callId);
+
+  await ctx.test("der Call verlaesst 'active'", () => {
+    assert.notEqual(call.status, "active");
+  });
+  await ctx.test("die Zusammenfassung des Anbieters steht nicht am Call", () => {
+    assert.equal(call.summary, null);
+  });
+
+  await ctx.test("get_call_result meldet das Ergebnis als offen - und zeigt NICHT das Roh-Transkript", async () => {
+    const antwort = await mcpPost(`${srv.localUrl}/mcp`, null, toolCall("get_call_result", { call_id: callId, language: "de" }));
+    const text = (await readToolResult(antwort)).content[0].text;
+    const ergebnis = JSON.parse(text);
+    assert.equal(ergebnis.result_pending, true, `ohne Ergebnis meldet get_call_result result_pending: ${text}`);
+    assert.equal(ergebnis.result_summary, null, `ohne Ergebnis ist result_summary leer: ${text}`);
+    assert.ok(!text.includes(PROVIDER_SUMMARY), `ohne Ergebnis zeigt get_call_result die vorlaeufige Zusammenfassung des Anbieters nicht: ${text}`);
+    assert.ok(!text.includes(TRANSCRIPT_LINE), "das Roh-Transkript darf NIE nach aussen (Datensparsamkeit)");
+  });
+
+  const nachBuchung = await speicherStandBis(
+    ctx,
+    srv,
+    (state) => state.calls.some((eintrag) => eintrag.id === callId && eintrag.billedAt),
+  );
+
+  await ctx.test("Positiv-Kontrolle: die Buchungskette ist gelaufen, und dieses Leg ist bepreist", () => {
+    const abgerechnet = nachBuchung.calls.find((eintrag) => eintrag.id === callId);
+    assert.ok(abgerechnet.billedAt, "der Erfolgspfad erreicht den EINEN Beender (terminateAndBillCall) gar nicht erst");
+  });
+
+  await ctx.test("der Erfolgspfad bucht die Sprachminuten des Tenants, aber keine Cent-Schätzung", async () => {
+    const { rows } = await srv.sql(MINUTEN_SQL, [callId]);
+    assert.equal(rows.length, 1, `ein gelungener ElevenLabs-Anruf bucht genau ein Ereignis voice_minute: ${JSON.stringify(rows)}`);
+    assert.ok(rows[0].minuten >= 1, `das Ereignis voice_minute trägt mindestens eine Minute: ${JSON.stringify(rows)}`);
+    const gebucht = nachBuchung.usage?.[BOOTSTRAP_TENANT_ID]?.costCents;
+    assert.equal(gebucht, KEINE_CENT, `beim Auflegen wird keine Cent-Schätzung gebucht (usage[${BOOTSTRAP_TENANT_ID}].costCents=${JSON.stringify(gebucht)})`);
+  });
 });
 
 test("EL-START T4 (a): Anbieter antwortet mit Fehler -> sauberes Ende, Tenant nicht blockiert", { timeout: ZEITGRENZE_MS }, async (ctx) => {
-  await withAnbieter(
-    {
-      env: { VOICE_TARIFF_DOMESTIC_CENTS: DOMESTIC_TARIFF_CENTS },
-      seed: seedOwner(),
-      ownerNumber: TELNYX_TEST_OWNER_NUMBER,
-    },
-    async ({ srv, modus, befehle }) => {
-      modus.setze("fehler");
-      const res = await placeCall(srv);
-      const antwort = await res.json();
+  await anbieterAntwortet("fehler");
+  const auftrag = { to: "+4915112398002", objective: "Termin am Donnerstag vereinbaren (EL-START T4a)" };
+  const res = await placeCall(auftrag);
+  const antwort = await res.json();
 
-      await ctx.test("502 und KEINE rohe Anbieter-Meldung an den Aufrufer", () => {
-        assert.equal(
-          res.status,
-          HTTP_BAD_GATEWAY,
-          "eine echte HTTP-Ablehnung des Anbieters traegt providerStatus -> 502 (Muster Telnyx-Adapter)",
-        );
-        const roh = JSON.stringify(antwort);
-        assert.ok(!roh.includes(PROVIDER_ERROR_MARKER), `Anbieter-Rumpf durchgereicht: ${roh}`);
-        assert.ok(!roh.includes("test-key-"), "Schluessel in der Antwort");
-        assert.ok(!roh.includes("KEYtest-"), "Schluessel in der Antwort");
-      });
+  await ctx.test("502 und KEINE rohe Anbieter-Meldung an den Aufrufer", () => {
+    assert.equal(
+      res.status,
+      HTTP_BAD_GATEWAY,
+      "eine echte HTTP-Ablehnung des Anbieters traegt providerStatus -> 502 (Muster Telnyx-Adapter)",
+    );
+    const roh = JSON.stringify(antwort);
+    assert.ok(!roh.includes(PROVIDER_ERROR_MARKER), `Anbieter-Rumpf durchgereicht: ${roh}`);
+    assert.ok(!roh.includes("test-key-"), "Schluessel in der Antwort");
+    assert.ok(!roh.includes("KEYtest-"), "Schluessel in der Antwort");
+  });
 
-      const stand = await speicherStandBis(
-        ctx,
-        srv,
-        (state) => state.calls.some((call) => call.goal === OBJECTIVE && call.status === "failed"),
-      );
+  await srv.hintergrund.abwarten();
+  const stand = await srv.leseSpeicher();
 
-      await ctx.test("genau EIN Call-Datensatz, Status failed", () => {
-        const eigene = stand.calls.filter((call) => call.goal === OBJECTIVE);
-        assert.equal(eigene.length, 1, "kein Retry/Doppel-Anlegen");
-        assert.equal(eigene[0].status, "failed");
-        assert.equal(eigene[0].elevenlabsConversationId ?? null, null, "keine halbe Kennung");
-      });
+  await ctx.test("genau EIN Call-Datensatz, Status failed", () => {
+    const eigene = stand.calls.filter((call) => call.goal === auftrag.objective);
+    assert.equal(eigene.length, 1, "kein Retry/Doppel-Anlegen");
+    assert.equal(eigene[0].status, "failed");
+    assert.equal(eigene[0].elevenlabsConversationId ?? null, null, "keine halbe Kennung");
+  });
 
-      await ctx.test("danach geht ein neuer Anruf desselben Tenants sofort wieder", async () => {
-        modus.setze("ok");
-        const zweiter = await placeCall(srv);
-        assert.equal(zweiter.status, HTTP_OK, await zweiter.text());
-        assert.equal(befehle.length, STARTS_NACH_ERHOLUNG, "die zweite Wahl erreicht den Anbieter");
-      });
-    },
-  );
+  await ctx.test("danach geht ein neuer Anruf desselben Tenants sofort wieder", async () => {
+    modus.wahl = "ok";
+    const zweiter = await placeCall(auftrag);
+    assert.equal(zweiter.status, HTTP_OK, await zweiter.text());
+    assert.equal(befehle.length, STARTS_NACH_ERHOLUNG, "die zweite Wahl erreicht den Anbieter");
+  });
 });
 
 test("EL-START T4 (b): Anbieter bricht die Verbindung ab -> 500, Call failed, keine Kennung am Call", { timeout: ZEITGRENZE_MS }, async (ctx) => {
-  await withAnbieter(
-    {
-      env: { VOICE_TARIFF_DOMESTIC_CENTS: DOMESTIC_TARIFF_CENTS },
-      seed: seedOwner(),
-      ownerNumber: TELNYX_TEST_OWNER_NUMBER,
-    },
-    async ({ srv, modus, befehle }) => {
-      modus.setze("abbruch");
-      const res = await placeCall(srv);
+  await anbieterAntwortet("abbruch");
+  const auftrag = { to: "+4915112398003", objective: "Termin am Donnerstag vereinbaren (EL-START T4b)" };
+  const res = await placeCall(auftrag);
 
-      await ctx.test("die Wahl hat den Anbieter erreicht (Positiv-Kontrolle)", () => {
-        assert.equal(befehle.length, 1);
-      });
+  await ctx.test("die Wahl hat den Anbieter erreicht (Positiv-Kontrolle)", () => {
+    assert.equal(befehle.length, 1);
+  });
 
-      await ctx.test("500 (ein Transportfehler traegt keinen providerStatus)", async () => {
-        assert.equal(res.status, HTTP_SERVER_ERROR, await res.text());
-      });
+  await ctx.test("500 (ein Transportfehler traegt keinen providerStatus)", async () => {
+    assert.equal(res.status, HTTP_SERVER_ERROR, await res.text());
+  });
 
-      const stand = await speicherStandBis(
-        ctx,
-        srv,
-        (state) => state.calls.some((call) => call.goal === OBJECTIVE && call.status === "failed"),
-      );
+  await srv.hintergrund.abwarten();
+  const stand = await srv.leseSpeicher();
 
-      await ctx.test("Call failed, keine conversation_id", () => {
-        const eigene = stand.calls.filter((call) => call.goal === OBJECTIVE);
-        assert.equal(eigene.length, 1);
-        assert.equal(eigene[0].status, "failed");
-        assert.equal(eigene[0].elevenlabsConversationId ?? null, null);
-      });
-    },
-  );
+  await ctx.test("Call failed, keine conversation_id", () => {
+    const eigene = stand.calls.filter((call) => call.goal === auftrag.objective);
+    assert.equal(eigene.length, 1);
+    assert.equal(eigene[0].status, "failed");
+    assert.equal(eigene[0].elevenlabsConversationId ?? null, null);
+  });
 });

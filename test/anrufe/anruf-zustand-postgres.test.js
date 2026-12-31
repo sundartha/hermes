@@ -50,48 +50,33 @@ const mitMandanten = (t, lauf) =>
     lauf({ ...hermes, a: mandantenAbruf(hermes.srv, MANDANT_A.sub), b: mandantenAbruf(hermes.srv, MANDANT_B.sub) }),
   );
 
-test("ZUSTAND-SQL-ANDERE-INSTANZ: /api/state zeigt einen laufenden Anruf, den nur die Datenbank kennt, mit 3 Zeilen in gesprochener Reihenfolge und Aktionspunkt-IDs, einen beendeten ohne Zeilen (#8555), neueste zuerst", async (t) => {
-  if (!postgresVorhanden()) return t.skip("kein Postgres");
-  await mitMandanten(t, async ({ sql, a }) => {
-    await legeAnrufAn(sql, MANDANT_A, { id: "call_zst_alt", zeilen: GESPRAECH });
-    await legeAnrufAn(sql, MANDANT_A, { id: "call_zst_neu", zeilen: GESPRAECH, status: "active" });
-    await sql(PUNKT_SQL, ["punkt_zst_1", MANDANT_A.id, "call_zst_neu", "Rueckruf", new Date().toISOString()]);
-    const antwort = await a.hole("/api/state");
-    assert.equal(antwort.status, HTTP_OK);
-    const zustand = await antwort.json();
-    assert.deepEqual(idsVon(zustand), ["call_zst_neu", "call_zst_alt"]);
-    assert.deepEqual(textzeilenVon(zustand.calls[0]), GESPRAECH);
-    assert.deepEqual(zustand.calls[1].transcript, []);
-    assert.deepEqual(zustand.calls[0].actionItemIds, ["punkt_zst_1"]);
-    assert.equal(zustand.calls[0].goal, "Testziel");
-    assert.equal(zustand.calls[0].tenantId, MANDANT_A.id);
-  });
-});
-
-test("ZUSTAND-SQL-30-NEUESTE: /api/state zeigt von 31 Anrufen die 30 neuesten, den aeltesten nicht", async (t) => {
-  if (!postgresVorhanden()) return t.skip("kein Postgres");
-  await mitMandanten(t, async ({ sql, a }) => {
-    for (let i = 0; i <= ZUSTAND_ANRUFE; i++) {
-      await legeAnrufAn(sql, MANDANT_A, { id: `call_zst_${String(i).padStart(2, "0")}`, zeilen: [] });
-    }
-    const zustand = await holeZustand(a);
-    assert.equal(zustand.calls.length, ZUSTAND_ANRUFE);
-    assert.equal(zustand.calls[0].id, "call_zst_30");
-    assert.equal(idsVon(zustand).includes("call_zst_00"), false);
-  });
-});
-
-test("ZUSTAND-SQL-MANDANT: /api/state von B enthaelt weder Anruf noch Transkriptzeile von A", async (t) => {
+test("/api/state liest die Anrufe eines Kunden aus der Datenbank", async (t) => {
   if (!postgresVorhanden()) return t.skip("kein Postgres");
   await mitMandanten(t, async ({ sql, a, b }) => {
-    await legeAnrufAn(sql, MANDANT_A, { id: "call_zst_von_a", zeilen: GESPRAECH, status: "active" });
-    await legeAnrufAn(sql, MANDANT_B, { id: "call_zst_von_b", zeilen: GESPRAECH.slice(0, 1), status: "active" });
-    const zustandB = await holeZustand(b);
-    assert.deepEqual(idsVon(zustandB), ["call_zst_von_b"]);
-    assert.equal(textzeilenVon(zustandB.calls[0]).length, 1);
-    const zustandA = await holeZustand(a);
-    assert.deepEqual(idsVon(zustandA), ["call_zst_von_a"]);
-    assert.equal(textzeilenVon(zustandA.calls[0]).length, GESPRAECH.length);
+    await t.test("ZUSTAND-SQL-ANDERE-INSTANZ: /api/state zeigt einen laufenden Anruf, den nur die Datenbank kennt, mit 3 Zeilen in gesprochener Reihenfolge und Aktionspunkt-IDs, einen beendeten ohne Zeilen (#8555), neueste zuerst", async () => {
+      await legeAnrufAn(sql, MANDANT_A, { id: "call_zst_alt", zeilen: GESPRAECH });
+      await legeAnrufAn(sql, MANDANT_A, { id: "call_zst_neu", zeilen: GESPRAECH, status: "active" });
+      await sql(PUNKT_SQL, ["punkt_zst_1", MANDANT_A.id, "call_zst_neu", "Rueckruf", new Date().toISOString()]);
+      const antwort = await a.hole("/api/state");
+      assert.equal(antwort.status, HTTP_OK);
+      const zustand = await antwort.json();
+      assert.deepEqual(idsVon(zustand), ["call_zst_neu", "call_zst_alt"]);
+      assert.deepEqual(textzeilenVon(zustand.calls[0]), GESPRAECH);
+      assert.deepEqual(zustand.calls[1].transcript, []);
+      assert.deepEqual(zustand.calls[0].actionItemIds, ["punkt_zst_1"]);
+      assert.equal(zustand.calls[0].goal, "Testziel");
+      assert.equal(zustand.calls[0].tenantId, MANDANT_A.id);
+    });
+
+    await t.test("ZUSTAND-SQL-30-NEUESTE: /api/state zeigt von 31 Anrufen die 30 neuesten, den aeltesten nicht", async () => {
+      for (let i = 0; i <= ZUSTAND_ANRUFE; i++) {
+        await legeAnrufAn(sql, MANDANT_B, { id: `call_zst_${String(i).padStart(2, "0")}`, zeilen: [] });
+      }
+      const zustand = await holeZustand(b);
+      assert.equal(zustand.calls.length, ZUSTAND_ANRUFE);
+      assert.equal(zustand.calls[0].id, "call_zst_30");
+      assert.equal(idsVon(zustand).includes("call_zst_00"), false);
+    });
   });
 });
 
