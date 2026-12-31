@@ -9,7 +9,6 @@ const HTTP_ERROR = 500;
 const KENNZEICHEN_DER_UEBERSETZUNG = "Hermes · Call";
 const HTTP_BAD_REQUEST = 400;
 const PLATZHALTER = /\{[^}]+\}/g;
-const TEXT_HOECHSTENS_ZEICHEN = 200;
 const WERKZEUGNAME = /^[a-zA-Z0-9_-]{1,64}$/;
 const ROLLEN = new Set(["user", "assistant"]);
 
@@ -17,10 +16,7 @@ export const ANTWORT = Object.freeze({
   GUELTIG: "gueltig",
   SCHLUESSEL_FEHLT: "schluesselFehlt",
   FEHLER: "fehler",
-  GENAU_HOECHSTLAENGE: "genauHoechstlaenge",
 });
-
-export const TEXT_IN_HOECHSTLAENGE = "x".repeat(TEXT_HOECHSTENS_ZEICHEN);
 
 export const uebersetzt = (schluessel, anfrageNummer) => `«Ü${String(anfrageNummer)}» ${schluessel}`;
 
@@ -90,11 +86,8 @@ export function angefragteSchluessel(anfrage) {
   return funde.reduce((laengste, fund) => (fund.length > laengste.length ? fund : laengste), []);
 }
 
-export const ersterOhnePlatzhalter = (schluesselbestand) => schluesselbestand.find((schluessel) => platzhalterIn(schluessel).length === 0);
-
 function texteFuer(schluesselbestand, art, anfrageNummer) {
   const texte = Object.fromEntries(schluesselbestand.map((schluessel) => [schluessel, uebersetzt(schluessel, anfrageNummer)]));
-  if (art === ANTWORT.GENAU_HOECHSTLAENGE) texte[ersterOhnePlatzhalter(schluesselbestand)] = TEXT_IN_HOECHSTLAENGE;
   if (art === ANTWORT.SCHLUESSEL_FEHLT) delete texte[schluesselbestand.at(-1)];
   return texte;
 }

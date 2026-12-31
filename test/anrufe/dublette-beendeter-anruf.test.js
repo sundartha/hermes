@@ -43,7 +43,7 @@ test("DUBLETTE-3: ruft der Kunde über eine andere Instanz dieselbe Nummer noch 
     assert.equal(zweiter.deduplicated, true);
     assert.equal(zweiter.callId, erster.callId);
     assert.equal(zweiter.status, "in_progress");
-    assert.equal(anbieter.starts().length, 1);
+    assert.equal(anbieter.starts().length, 1, "gewählt wird nur einmal");
   });
 });
 

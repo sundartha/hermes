@@ -3,6 +3,7 @@ import { after, before, test } from "node:test";
 
 import { ausgelieferteWidgets } from "../gemeinsam/hilfe-7235-widgets.js";
 import { anrufkarte } from "../helpers/anrufkarte-ergebniszeile.js";
+import { modellfristVerstreicht, sdkUhrUmgebung } from "../helpers/sdk-uhr.js";
 import { BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
 import { ergebnisFelder } from "./ergebnis-ueber-werkzeuge.js";
 import {
@@ -168,19 +169,6 @@ test("Eine Kartennummer in der Zusage oder in einem Schritt geht nur maskiert an
 });
 
 const ANTWORTDAUER_MS = 12_000;
-const SDK_UHR_MELDUNG = "[test-sdk-uhr] vorgestellt";
-const SDK_UHR = `
-const echt = globalThis.setTimeout;
-const fristen = [];
-const gestellt = (fertig, ms, ...rest) => {
-  if (new Error().stack.includes("@anthropic-ai/sdk")) fristen.push({ fertig, ms });
-  return echt(fertig, ms, ...rest);
-};
-globalThis.setTimeout = Object.defineProperties(gestellt, Object.getOwnPropertyDescriptors(echt));
-process.on("SIGUSR2", () => {
-  for (const { fertig, ms } of fristen) if (ms <= ${ANTWORTDAUER_MS}) fertig();
-  process.stdout.write("${SDK_UHR_MELDUNG} fristen=" + fristen.length + "\\n");
-});`;
 
 async function mitEigenemHermes(t, anrufe, env) {
   const eigenesModell = await starteUebersetzer();
@@ -191,17 +179,13 @@ async function mitEigenemHermes(t, anrufe, env) {
 }
 
 test("Braucht das Modell für ein großes Ergebnis 12 Sekunden, kommt es trotzdem übersetzt", START, async (t) => {
-  const { eigenesModell, srv } = await mitEigenemHermes(t, [eingehenderAnruf("call_langsam")], {
-    NODE_OPTIONS: `--import=data:text/javascript,${encodeURIComponent(SDK_UHR)}`,
-  });
+  const { eigenesModell, srv } = await mitEigenemHermes(t, [eingehenderAnruf("call_langsam")], sdkUhrUmgebung({ dauerMs: ANTWORTDAUER_MS }));
   await werkzeug(srv, "get_call_status", { call_id: "call_langsam", language: "de" });
   eigenesModell.lage.gehalten = [];
   t.after(() => eigenesModell.freigeben());
   const ergebnis = ergebnisVon(srv, "call_langsam");
   await srv.warteBis(t, () => eigenesModell.ergebnisAnfragen().length > 0, [eigenesModell.ereignisse]);
-  srv.child.kill("SIGUSR2");
-  await srv.warteBis(t, () => srv.stdout.includes(SDK_UHR_MELDUNG));
-  assert.doesNotMatch(srv.stdout, /\[test-sdk-uhr\] vorgestellt fristen=0/, "Vorbedingung: die Frist der Modellanfrage läuft über die gestellte Uhr");
+  await modellfristVerstreicht(t, srv);
   eigenesModell.freigeben();
   assert.deepEqual(await ergebnis, ERGEBNIS_DEUTSCH);
 });
