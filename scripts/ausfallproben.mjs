@@ -3,6 +3,7 @@ import { postgresNeustart } from "./ausfallproben/proben/postgres-neustart.mjs";
 import { instanzTod } from "./ausfallproben/proben/instanz-tod.mjs";
 import { anbieterStoerung } from "./ausfallproben/proben/anbieter-stoerung.mjs";
 import { deployBeiAnruf } from "./ausfallproben/proben/deploy-bei-anruf.mjs";
+import { fasseZusammen } from "./ausfallproben/gesamtergebnis.mjs";
 import { SCHWELLEN, gesamtFristMs } from "./ausfallproben/schwellen.mjs";
 import { leseAufruf } from "./ausfallproben/ziel.mjs";
 
@@ -75,12 +76,7 @@ async function meldeEinzelprobe(probe, umgebung) {
 async function laufeAlle(umgebung) {
   const proben = [];
   for (const probe of EINZELPROBEN) proben.push(await meldeEinzelprobe(probe, umgebung));
-  const rote = proben.filter((eintrag) => eintrag.ergebnis !== "gruen");
-  const ergebnis = rote.length === 0 ? "gruen" : "rot";
-  const grund =
-    rote.length === 0
-      ? "alle Proben gruen"
-      : `rote Proben: ${rote.map((eintrag) => eintrag.probe).join(", ")}`;
+  const { ergebnis, grund } = fasseZusammen(proben);
   console.log(JSON.stringify({ probe: ALLE, ergebnis, grund, proben }));
   return ergebnis;
 }
