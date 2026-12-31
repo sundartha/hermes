@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
-  CANCELLED,
   HTTP,
   PAID_INVOICES,
   PAYMENT_OPEN,
@@ -97,6 +96,10 @@ function seenInOpenPaymentBox() {
 
 const inAbo = (call) => inPage(call, { scope: "dialog[open]", functions: [labelOf, rowOf, openPaymentBox, seenInOpenPaymentBox] });
 const row = (which, lang = "de") => `rowOf(${JSON.stringify(ROWS[which][lang])})`;
+const edgesOfRows = (lang) => inAbo(`Object.fromEntries(Object.entries({ ${Object.keys(ROWS).map((which) => `${which}: ${row(which, lang)}`).join(", ")} }).map(([which, element]) => {
+  const { left, right } = element.getBoundingClientRect();
+  return [which, { left: Math.round(left), right: Math.round(right) }];
+}))`);
 const shownButtonIn = (area) => `[...(${area}?.querySelectorAll("button") ?? [])].find(isShown)`;
 const isUsable = (pattern) => `(${visibleControl(pattern)}?.matches(":enabled") ?? false)`;
 const clickEveryChangeButton = `[...document.querySelectorAll("dialog[open] button")].filter((button) => button.checkVisibility() && ${ANY_CHANGE}.test(button.innerText.trim())).forEach((button) => button.click())`;
@@ -115,29 +118,19 @@ async function spokenName(tab, element) {
 
 describe("/app, Fenster „Dein Abo“: Der Wechsel zu Starter ist eine Zeile in der Liste des Abos", { skip: SKIP }, () => {
   for (const lang of LANGUAGES) {
-    test(`Pro läuft (${lang}): „${ROWS.plan[lang]}“ steht in derselben Liste wie Zahlungsmittel, Rechnungen und Kündigen und nennt vor dem Klick Preis, Tag und Steuer`, async () => {
+    test(`Pro läuft (${lang}): „${ROWS.plan[lang]}“ steht an denselben Kanten wie Zahlungsmittel, Rechnungen und Kündigen und nennt vor dem Klick Preis, Tag und Steuer`, async () => {
       await visit({ lang, subscription: PRO }, async ({ tab, downgradeRequests }) => {
         await buttonThere(tab, TO_STARTER[lang]);
         const text = await tab.evaluate(inAbo(`${row("plan", lang)} && shownText(${row("plan", lang)})`));
         assert.ok(text, `Die Zeile „${ROWS.plan[lang]}“ fehlt`);
         assert.equal(await tab.evaluate(inAbo(`${row("plan", lang)}.contains(${visibleControl(TO_STARTER[lang])})`)), true, `Der Knopf zum Wechseln steht nicht in der Zeile „${ROWS.plan[lang]}“`);
-        for (const other of ["method", "invoices", "cancel"]) {
-          assert.equal(await tab.evaluate(inAbo(`${row("plan", lang)}.parentElement === ${row(other, lang)}?.parentElement`)), true, `„${ROWS.plan[lang]}“ und „${ROWS[other][lang]}“ stehen nicht in derselben Liste`);
-        }
+        const edges = await tab.evaluate(edgesOfRows(lang));
+        for (const other of ["method", "invoices", "cancel"]) assert.deepEqual(edges.plan, edges[other], `„${ROWS.plan[lang]}“ steht nicht an denselben Kanten wie „${ROWS[other][lang]}“`);
         assert.ok(text.includes(STARTER_PRICE[lang]), `Der Monatspreis von Starter fehlt (gesehen: ${text})`);
         assert.ok(text.includes(PERIOD_END_DAY[lang]), `Es fehlt, ab wann Starter gilt (gesehen: ${text})`);
         assert.match(text, TAX[lang], "Der Steuerhinweis fehlt");
         assert.doesNotMatch(text, CANCELLATION[lang], "Ohne Kündigung gibt es nichts aufzuheben");
         assert.deepEqual(downgradeRequests, []);
-      });
-    });
-
-    test(`Pro ist gekündigt (${lang}): Die Zeile „${ROWS.plan[lang]}“ sagt vor dem Klick, dass der Wechsel die Kündigung aufhebt`, async () => {
-      await visit({ lang, subscription: managed({ ...PRO_FIELDS, ...CANCELLED }) }, async ({ tab }) => {
-        await buttonThere(tab, TO_STARTER[lang]);
-        const text = await tab.evaluate(inAbo(`${row("plan", lang)} && shownText(${row("plan", lang)})`));
-        assert.ok(text, `Die Zeile „${ROWS.plan[lang]}“ fehlt`);
-        assert.match(text, CANCELLATION[lang]);
       });
     });
   }

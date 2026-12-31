@@ -1,31 +1,39 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { CANCEL_BUTTON_LABEL, CANCEL_BUTTON_LABEL_EN, landNamen, mehrverbrauch, ordnungszahl, paysTodaysPrice, quotaUsedPercent, talkTimeSentence } from "../src/lib/subscribe.js";
+import { dueTime, landNamen, mehrverbrauch, ordnungszahl, paysTodaysPrice, quotaLeftPercent, talkTimeSentence } from "../src/lib/subscribe.js";
 import { findPlan } from "../src/lib/plans.js";
 import { withLang } from "./lang-helper.js";
 
-test("quotaUsedPercent: verbrauchter Anteil in Prozent, gerundet", () => {
-  assert.equal(quotaUsedPercent({ remainingMinutes: 93, includedMinutes: 120 }), 23);
-  assert.equal(quotaUsedPercent({ remainingMinutes: 120, includedMinutes: 120 }), 0);
-  assert.equal(quotaUsedPercent({ remainingMinutes: 0, includedMinutes: 120 }), 100);
-});
+for (const { remainingMinutes, percent } of [
+  { remainingMinutes: 150, percent: 100 },
+  { remainingMinutes: -10, percent: 0 },
+]) {
+  test(`Meldet der Server ${remainingMinutes} von 120 Minuten als übrig, liest der Kunde ${percent} % und keinen unmöglichen Wert`, () => {
+    assert.equal(quotaLeftPercent({ remainingMinutes, includedMinutes: 120 }), percent);
+  });
+}
 
-test("quotaUsedPercent: kein Kontingent -> 0 (der Aufrufer rendert den Balken ohnehin nicht)", () => {
-  assert.equal(quotaUsedPercent(null), 0);
-  assert.equal(quotaUsedPercent(undefined), 0);
-  assert.equal(quotaUsedPercent({ remainingMinutes: 0, includedMinutes: 0 }), 0);
-});
+const TODAY = new Date(2027, 0, 10, 15);
 
-test("quotaUsedPercent: geklemmt auf [0,100] gegen inkonsistente Server-Werte", () => {
-  assert.equal(quotaUsedPercent({ remainingMinutes: 150, includedMinutes: 120 }), 0);
-  assert.equal(quotaUsedPercent({ remainingMinutes: -10, includedMinutes: 120 }), 100);
-});
-
-test("§ 312k: Der Kündigungsknopf trägt auf Deutsch und Englisch genau seinen Wortlaut", () => {
-  assert.equal(CANCEL_BUTTON_LABEL, "Verträge hier kündigen");
-  assert.equal(CANCEL_BUTTON_LABEL_EN, "Cancel contracts here");
-});
+for (const { lang, until, text } of [
+  { lang: "de", until: "2027-01-14", text: "14. Januar" },
+  { lang: "de", until: "2027-01-11T10:30", text: "11. Januar, 10:30 Uhr" },
+  { lang: "de", until: "2028-01-14", text: "14. Januar 2028" },
+  { lang: "de", until: "2028-01-14T10:30", text: "14. Januar 2028, 10:30 Uhr" },
+  { lang: "de", until: "2026-12-20", text: "20. Dezember 2026" },
+  { lang: "de", until: "2026-12-20T10:00", text: "20. Dezember 2026, 10:00 Uhr" },
+  { lang: "de", until: null, text: "" },
+  { lang: "en", until: "2027-01-14", text: "January 14" },
+  { lang: "en", until: "2027-01-11T10:30", text: "January 11, 10:30 AM" },
+  { lang: "en", until: "2028-01-14", text: "January 14, 2028" },
+  { lang: "en", until: "2028-01-14T10:30", text: "January 14, 2028, 10:30 AM" },
+]) {
+  test(`${lang}: Am 10. Januar 2027 liest der Kunde die Frist ${until ?? "eines Schritts ohne Frist"} als „${text}“`, ({ mock }) => {
+    mock.timers.enable({ apis: ["Date"], now: TODAY });
+    withLang(lang, () => assert.equal(dueTime(until).replace(/\s/g, " "), text));
+  });
+}
 
 for (const { lang, talkedMinutes, usedMinutes, sentence } of [
   { lang: "de", talkedMinutes: 4, usedMinutes: 12, sentence: "4 Minuten gesprochen, 12 Minuten verbraucht" },

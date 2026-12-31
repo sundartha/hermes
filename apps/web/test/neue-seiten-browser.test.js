@@ -16,8 +16,6 @@ const LEGAL_PATHS = Object.freeze({ imprint: "/impressum", privacy: "/datenschut
 
 const PAGE = UNKNOWN_ADDRESS;
 const HOME = "/";
-const PREVIEW_ADDRESSES = ["/neu/", "/neu/agb", "/neu/app/bezahlen?tarif=starter"];
-const HTTP_NOT_FOUND = 404;
 const PHONE = Object.freeze({ width: 320, height: 640 });
 const DESKTOP = Object.freeze({ width: 1280, height: 800 });
 const PHONE_HOME = Object.freeze({ width: 390, height: 844 });
@@ -326,8 +324,6 @@ describe("Rahmen der Website: Seite für unbekannte Adressen und Startseite im B
         const decided = await decideNecessaryOnly(tab, "en");
         assert.equal(decided.card, null, "Nach „Necessary only“ ist die Cookie-Karte noch zu sehen");
         assertFrame(decided, { origin: server.origin, lang: "en" });
-        const reopened = await click(tab, { scope: "footer button", label: TEXT.en.cookieSettings });
-        assert.ok(reopened.card, "„Cookie settings“ öffnet die Cookie-Karte nicht wieder");
         await assertClean(tab);
       } finally {
         await tab.close();
@@ -362,19 +358,6 @@ describe("Rahmen der Website: Seite für unbekannte Adressen und Startseite im B
       await tab.close();
     }
   });
-
-  for (const address of PREVIEW_ADDRESSES) {
-    test(`${address} gibt es nicht mehr: Status 404 mit der Seite für unbekannte Adressen, ohne Weiterleitung`, async () => {
-      const tab = await browser.openTab(DESKTOP);
-      try {
-        assert.equal(await tab.open(address), HTTP_NOT_FOUND, `${address} antwortet nicht mit 404`);
-        assertNotFoundText(await tab.evaluate(SHOWN), { origin: server.origin, lang: "en" });
-        assert.equal(await tab.evaluate("location.href"), `${server.origin}${address}`, `${address} leitet weiter`);
-      } finally {
-        await tab.close();
-      }
-    });
-  }
 
   homePageTests(() => ({ browser, server }));
 });

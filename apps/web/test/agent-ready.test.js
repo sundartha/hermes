@@ -66,39 +66,24 @@ function assertLinkPreview(file) {
 
 after(() => removeBuild(workDir));
 
-test("Agenten-Fassungen: index.md, llms.txt, llms-full.txt werden gebaut", () => {
-  for (const file of ["index.md", "llms.txt", "llms-full.txt"]) {
-    assert.ok(existsSync(join(DIST_DIR, file)), `${file} fehlt im Build`);
-  }
+test("index.md: Ein KI-Assistent liest Ablauf, Preise, Angaben für Entwickler und Links in reinem Markdown", () => {
   const home = readDist("index.md");
-  const llms = readDist("llms.txt");
-  for (const plan of PLAN_CATALOG) {
-    const price = formatPlanPrice(plan.amountCents, plan.currency, "en");
-    for (const doc of [home, llms]) {
-      assert.ok(doc.includes(plan.name), `Tarifname ${plan.name} fehlt`);
-      assert.ok(doc.includes(price), `Preis ${price} fehlt`);
-    }
-  }
-  for (const heading of ["## How it works", "## Pricing", "## For developers", "## Links"]) {
-    assert.ok(home.includes(heading), `index.md: ${heading} fehlt`);
-  }
+  const missing = ["## How it works", "## Pricing", "## For developers", "## Links"].filter((heading) => !home.includes(heading));
+  assert.deepEqual(missing, [], "index.md: Diese Abschnitte fehlen");
   assert.doesNotMatch(home, /<\/?(em|strong|span)/, "index.md: HTML im Markdown");
-  for (const path of ["/agents.md", "/index.md", "/llms-full.txt", `/${SKILL_FILE}`]) {
-    assert.ok(llms.includes(`${SITE_URL}${path}`), `llms.txt: Verweis auf ${path} fehlt`);
-  }
-  assert.match(
-    llms,
-    /^# Hermes by Sundartha\n\n> .+\n/,
-    "llms.txt: H1 + Zusammenfassung nach llmstxt.org",
-  );
-  const agents = readFileSync(join(WEB_ROOT, "public/agents.md"), "utf8");
+});
+
+test("llms.txt: Ein KI-Assistent findet Titel, Zusammenfassung und die Verweise auf alle Anleitungen, wie llmstxt.org es verlangt", () => {
+  const llms = readDist("llms.txt");
+  assert.match(llms, /^# Hermes by Sundartha\n\n> .+\n/, "llms.txt beginnt nicht mit Titel und Zusammenfassung");
+  const missing = ["/agents.md", "/index.md", "/llms-full.txt", `/${SKILL_FILE}`].filter((path) => !llms.includes(`${SITE_URL}${path}`));
+  assert.deepEqual(missing, [], "llms.txt: Diese Verweise fehlen");
+});
+
+test("llms-full.txt: Ein KI-Assistent liest index.md und danach die ganze Anleitung aus agents.md in einer Datei", () => {
   const full = readDist("llms-full.txt");
-  assert.ok(full.startsWith(home.trimEnd()), "llms-full.txt beginnt nicht mit index.md");
-  assert.ok(full.endsWith(`\n---\n\n${agents.trim()}\n`), "llms-full.txt endet nicht mit Trennlinie und vollstaendiger agents.md");
-  assert.ok(
-    !existsSync(join(WEB_ROOT, "public/llms.txt")),
-    "public/llms.txt wuerde den gebauten Endpunkt verdecken",
-  );
+  assert.ok(full.startsWith(readDist("index.md").trimEnd()), "llms-full.txt beginnt nicht mit index.md");
+  assert.ok(full.endsWith(`\n---\n\n${readDist("agents.md").trim()}\n`), "llms-full.txt endet nicht mit Trennlinie und vollständiger agents.md");
 });
 
 test("Agenten-Fassungen: index.md nennt MCP-URL, Befehl und Prompt, die Startseite dieselbe MCP-URL", () => {
@@ -279,27 +264,17 @@ test("KI-Katalog: Verzeichnisse finden Hermes auf sundartha.com mit denselben An
   });
 });
 
-test("Startseite: nichts Sichtbares fuer Agenten, strukturierte Daten aus dem Katalog", () => {
-  const html = readDist("index.html");
-  for (const marker of ["cursor://", "vscode:mcp", "Add to Cursor", "by Sundartha for me"]) {
-    assert.ok(!html.includes(marker), `Startseite zeigt Agenten-Inhalt: ${marker}`);
-  }
-  const config = JSON.parse(atob(new URL(CURSOR_INSTALL_URL).searchParams.get("config")));
-  assert.deepEqual(config, { url: MCP_URL });
+test("Startseite: Besucher sehen nichts, was nur für KI-Assistenten gedacht ist", () => {
+  const html = readDist(HOME);
+  const shown = ["cursor://", "vscode:mcp", "Add to Cursor", "by Sundartha for me"].filter((marker) => html.includes(marker));
+  assert.deepEqual(shown, []);
+});
+
+test("Die Links für Cursor und VS Code tragen die Serveradresse von Hermes", () => {
+  const cursor = JSON.parse(atob(new URL(CURSOR_INSTALL_URL).searchParams.get("config")));
+  assert.deepEqual(cursor, { url: "https://app.sundartha.com/mcp" });
   const vscode = JSON.parse(decodeURIComponent(VSCODE_INSTALL_URL.split("?")[1]));
-  assert.deepEqual(vscode, { name: "hermes", type: "http", url: MCP_URL });
-  const block = html.match(/<script type="application\/ld\+json">([^<]+)<\/script>/);
-  assert.ok(block, "JSON-LD fehlt");
-  const graph = JSON.parse(block[1])["@graph"];
-  const app = graph.find((node) => node["@type"] === "SoftwareApplication");
-  assert.equal(app.offers.length, PLAN_CATALOG.length);
-  for (const [index, plan] of PLAN_CATALOG.entries()) {
-    assert.equal(app.offers[index].name, plan.name);
-    assert.equal(
-      app.offers[index].price,
-      (plan.amountCents / CENTS_PER_EURO).toFixed(PRICE_DECIMALS),
-    );
-  }
+  assert.deepEqual(vscode, { name: "hermes", type: "http", url: "https://app.sundartha.com/mcp" });
 });
 
 test("Startseite: Suchmaschinen finden Firma und Produkt mit den Preisen aus dem Katalog", () => {

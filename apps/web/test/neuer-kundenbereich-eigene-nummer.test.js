@@ -719,17 +719,21 @@ const VIEWS = [
   { name: "Gerade entfernt", privateNumber: MASKED_BEFORE, pressed: REMOVE, german: [...NOT_CONNECTED_VIEW, REMOVED], english: [...EN_NOT_CONNECTED, "Removed. Hermes introduces itself to you like to anyone else again."] },
 ];
 
+async function assertSafeForCustomers(tab) {
+  assert.deepEqual(await tab.violations(), [], "Die Seite verstößt gegen die Content-Security-Policy des Gateways");
+  assert.deepEqual(tab.foreign, [], "Die Seite fragt einen fremden Ursprung an");
+}
+
 function viewTests() {
   for (const { name, pressed, then = async () => {}, german, english, ...options } of VIEWS) {
-    test(`${name}: EN schaltet jeden Text um`, async () => {
+    test(`${name}: EN schaltet jeden Text um, und die Seite hält die Sicherheitsregeln des Gateways ein und fragt nichts Fremdes an`, async () => {
       await withCustomer({ size: PHONE, ...options }, async (tab, server) => {
         await tab.until(`„${TITLE}“ steht da`, windowSays(TITLE));
         if (pressed) await press(tab, pressed);
         await then(tab, server);
         await showsExactly(tab, german);
         const before = await lookWhen(tab, `„${TITLE}“ steht da`, windowSays(TITLE));
-        assert.deepEqual(await tab.violations(), [], "Die Seite verstößt gegen die Content-Security-Policy des Gateways");
-        assert.deepEqual(tab.foreign, [], "Die Seite fragt einen fremden Ursprung an");
+        await assertSafeForCustomers(tab);
         assert.ok(await tab.evaluate(clickLanguage("EN")), "Im Fuß ist kein Knopf „EN“ zu sehen");
         const after = await lookWhen(tab, "Die englische Fassung steht", textIsShown("Help"));
         await showsExactly(tab, english);
