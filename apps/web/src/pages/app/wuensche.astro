@@ -22,7 +22,7 @@ import { ACCOUNT_PATH, LOGIN_URL } from "../../lib/routes.js";
     <link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2" sizes="180x180" />
   </head>
-  <body class="kb">
+  <body class="kb kw">
     <header class="kb-band">
       <div class="kb-streifen" aria-hidden="true"></div>
       <div class="kb-innen">
@@ -35,7 +35,12 @@ import { ACCOUNT_PATH, LOGIN_URL } from "../../lib/routes.js";
         </div>
         <div class="kb-kopf">
           <h1 class="kb-titel" tabindex="-1" data-titel>Kundenwünsche</h1>
-          <img class="kb-bueste" src="/mail/bueste-caesar.png" alt="" width="470" height="600" />
+        </div>
+        <div class="kb-buehne">
+          <picture class="kb-bueste">
+            <source srcset="/assets/gestaltung/kundenbereich/caesar.webp" media="(min-width: 560px)" />
+            <img src="/assets/gestaltung/kundenbereich/caesar-klein.webp" alt="" width="332" height="550" />
+          </picture>
         </div>
       </div>
     </header>
