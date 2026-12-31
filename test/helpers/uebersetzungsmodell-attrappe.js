@@ -9,25 +9,13 @@ const HTTP_ERROR = 500;
 const KENNZEICHEN_DER_UEBERSETZUNG = "Hermes · Call";
 const HTTP_BAD_REQUEST = 400;
 const PLATZHALTER = /\{[^}]+\}/g;
-const LANGER_PLATZHALTER = "{name}";
-const TEXT_HOECHSTENS_ZEICHEN = 200;
 const WERKZEUGNAME = /^[a-zA-Z0-9_-]{1,64}$/;
 const ROLLEN = new Set(["user", "assistant"]);
 
 export const ANTWORT = Object.freeze({
   GUELTIG: "gueltig",
   SCHLUESSEL_FEHLT: "schluesselFehlt",
-  PLATZHALTER_FEHLT: "platzhalterFehlt",
-  KEIN_TEXT: "keinText",
   FEHLER: "fehler",
-  SCHWEIGT: "schweigt",
-  NUR_LEERZEICHEN: "nurLeerzeichen",
-  ZU_LANG: "zuLang",
-  KEIN_STRING: "keinString",
-  KEIN_OBJEKT: "keinObjekt",
-  LANGER_PLATZHALTER_FEHLT: "langerPlatzhalterFehlt",
-  LANGER_PLATZHALTER_UMBENANNT: "langerPlatzhalterUmbenannt",
-  PLATZHALTER_DAZU: "platzhalterDazu",
 });
 
 export const uebersetzt = (schluessel, anfrageNummer) => `«Ü${String(anfrageNummer)}» ${schluessel}`;
@@ -98,39 +86,9 @@ export function angefragteSchluessel(anfrage) {
   return funde.reduce((laengste, fund) => (fund.length > laengste.length ? fund : laengste), []);
 }
 
-const ersterOhnePlatzhalter = (schluesselbestand) => schluesselbestand.find((schluessel) => platzhalterIn(schluessel).length === 0);
-
-const ERSTER_WIRD = Object.freeze({
-  [ANTWORT.NUR_LEERZEICHEN]: "   ",
-  [ANTWORT.ZU_LANG]: "x".repeat(TEXT_HOECHSTENS_ZEICHEN + 1),
-  [ANTWORT.KEIN_STRING]: 3,
-});
-
-function langerPlatzhalterGeaendert(texte, art) {
-  const ersatz = art === ANTWORT.LANGER_PLATZHALTER_UMBENANNT ? "{nombre}" : "";
-  return Object.fromEntries(
-    Object.entries(texte).map(([schluessel, wert]) => [
-      schluessel,
-      schluessel.includes(LANGER_PLATZHALTER) ? wert.replace(LANGER_PLATZHALTER, ersatz) : wert,
-    ]),
-  );
-}
-
 function texteFuer(schluesselbestand, art, anfrageNummer) {
   const texte = Object.fromEntries(schluesselbestand.map((schluessel) => [schluessel, uebersetzt(schluessel, anfrageNummer)]));
-  const [erster] = schluesselbestand;
-  const ohnePlatzhalter = ersterOhnePlatzhalter(schluesselbestand);
-  if (art === ANTWORT.KEIN_OBJEKT) return uebersetzt(erster, anfrageNummer);
-  if (Object.hasOwn(ERSTER_WIRD, art)) texte[ohnePlatzhalter] = ERSTER_WIRD[art];
-  if (art === ANTWORT.PLATZHALTER_DAZU) texte[ohnePlatzhalter] = `${texte[ohnePlatzhalter]} {n}`;
-  if (art === ANTWORT.LANGER_PLATZHALTER_FEHLT || art === ANTWORT.LANGER_PLATZHALTER_UMBENANNT) return langerPlatzhalterGeaendert(texte, art);
   if (art === ANTWORT.SCHLUESSEL_FEHLT) delete texte[schluesselbestand.at(-1)];
-  if (art === ANTWORT.KEIN_TEXT) texte[erster] = "";
-  if (art === ANTWORT.PLATZHALTER_FEHLT) {
-    for (const schluessel of schluesselbestand.filter((eintrag) => platzhalterIn(eintrag).length > 0)) {
-      texte[schluessel] = uebersetzt(schluessel.replace(PLATZHALTER, "").trim(), anfrageNummer);
-    }
-  }
   return texte;
 }
 
@@ -186,9 +144,8 @@ const FEHLER = Object.freeze({
 });
 
 export async function starteUebersetzungsmodell() {
-  const zustand = { art: ANTWORT.GUELTIG, anfragen: [], gehalten: null, offen: [] };
+  const zustand = { art: ANTWORT.GUELTIG, anfragen: [], gehalten: null };
   const beantworte = (anfrage, antwort, anfrageNummer) => {
-    if (zustand.art === ANTWORT.SCHWEIGT) return zustand.offen.push(antwort);
     const fehler = anfrageFehler(anfrage);
     if (fehler) return antworte(antwort, ungueltig(fehler));
     if (zustand.art === ANTWORT.FEHLER) return antworte(antwort, FEHLER);
@@ -226,7 +183,6 @@ export async function starteUebersetzungsmodell() {
     },
     close: () =>
       new Promise((fertig) => {
-        for (const antwort of zustand.offen) antwort.destroy();
         server.closeAllConnections();
         server.close(fertig);
       }),
