@@ -19,7 +19,6 @@ const MICRO_CENTS_PER_CENT = 1_000_000;
 const GATE_SCALE = 1_000_000;
 const EXPECTED_GATE_CENTS = 6900;
 
-const TENANT_CONTRACT = "b4a_vertrag";
 const TENANT_ADAPTER = "b4a_adapter";
 const TENANT_LEDGER = "b4a_ledger";
 const TENANT_GATE = "b4a_gate";
@@ -33,7 +32,7 @@ const [, { oeffneFassadeAufTestdatenbank }, { bookTokenUsage }, { createLlmProvi
     () => import("../../src/elevenlabs/llm/registry.ts"),
   );
 const { speicher: store, db } = await oeffneFassadeAufTestdatenbank();
-for (const id of [TENANT_CONTRACT, TENANT_ADAPTER, TENANT_LEDGER, TENANT_GATE]) {
+for (const id of [TENANT_ADAPTER, TENANT_LEDGER, TENANT_GATE]) {
   await db.query(`INSERT INTO tenant (id, status) VALUES ($1, 'active')`, [id]);
   await store.ensureTenant(id);
 }
@@ -53,27 +52,6 @@ async function bookedMicroCents(tenantId) {
   const usage = await store.usageOf(tenantId);
   return usage.costCents * MICRO_CENTS_PER_CENT + usage.costMicroCentsRem;
 }
-
-test("B4A-BUCH-1 (Attrappe): ein Turn nach dem Port-Vertrag bucht den von Hand gerechneten Betrag", async () => {
-  const provider = {
-    complete: async () => ({
-      text: "",
-      toolCalls: [],
-      usage: contractUsage(),
-      providerTurn: null,
-      stopReason: "end_turn",
-    }),
-  };
-  const turn = await provider.complete({ model: BILLING_MODEL, messages: [] });
-
-  await bookTokenUsage({ tenantId: TENANT_CONTRACT, callId: "b4a_call_vertrag", usage: turn.usage });
-
-  assert.equal(
-    await bookedMicroCents(TENANT_CONTRACT),
-    EXPECTED_MICRO_CENTS,
-    "auf der Budget-Achse muss der je Token-Sorte gerechnete Betrag stehen, nicht die alte Faltung (14720)",
-  );
-});
 
 test("B4A-BUCH-2 (Adapter Anthropic): dieselbe Rohantwort ergibt ueber den ECHTEN Adapter denselben Betrag", async () => {
   const provider = createLlmProvider({

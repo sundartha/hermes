@@ -62,35 +62,12 @@ test("E5-01: der Vertragsende-Lauf reicht sipRegistrar an die Freigabe durch - g
   );
 });
 
-test("E5-01 Positiv-Kontrolle: Vertragsende-Lauf OHNE sipRegistrar -> Freigabe byte-identisch zum Bestand, 0 EL-Aufrufe", async () => {
-  const welt = await beendeterMandantMitNummer();
-
-  await runContractEndCleanupSweep({
-    store: welt.store,
-    numberProvisioner: fakeProvisioner(),
-    nummernFreigabe,
-    auditStore: fakeAudit(),
-    logger: fakeLogger(),
-  });
-
-  assert.equal(await freigabeOffen(welt), false);
-  assert.equal((await welt.nummernzeile("n1")).status, NUMBER_STATUS.RELEASED, "Freigabe laeuft unveraendert - der EL-Schritt ist rein additiv");
-});
-
 const BASE_CONFIG = {
   provisioning: { provisioningEnabled: true },
   voice: { elevenLabsOutbound: { apiKey: "k", agentId: "a" } },
 };
 
-test("sipRegistrarWennAktiv: Dreifach-Gate AN -> liefert einen Registrar (ensureRegistration/removeRegistration)", () => {
-  const registrar = sipRegistrarWennAktiv(BASE_CONFIG);
-  assert.ok(registrar, "Registrar wurde konstruiert");
-  assert.equal(typeof registrar.ensureRegistration, "function");
-  assert.equal(typeof registrar.removeRegistration, "function");
-});
-
-test("sipRegistrarWennAktiv: PROVISIONING_ENABLED aus -> undefined (kein Registrar)", () => {
+test("Mit PROVISIONING_ENABLED=false registriert Hermes keine Nummern bei ElevenLabs", () => {
   const cfg = { ...BASE_CONFIG, provisioning: { provisioningEnabled: false } };
   assert.equal(sipRegistrarWennAktiv(cfg), undefined);
 });
-

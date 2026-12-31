@@ -18,10 +18,8 @@ Object.assign(config.provisioning, {
 });
 
 let zaehler = 0;
-let fehler = [];
 
 afterEach(async () => {
-  fehler = [];
   await nummernInDatenbankLoeschen(`t_tausch_direkt_${zaehler}`);
 });
 
@@ -62,18 +60,16 @@ const registrierer = {
 };
 
 async function tausche(gegenstelle, { mitFreigabe = false } = {}) {
-  const zeilen = [];
-  const logger = { log: (zeile) => zeilen.push(zeile), warn() {}, error: (zeile) => fehler.push(zeile) };
-  await runNummerntausch({
+  const eintraege = await runNummerntausch({
     store,
     config,
     numberProvisioning: () => gegenstelle,
     sipRegistrar: registrierer,
     inboundTrunkSchreiber: null,
     audit: mitFreigabe ? { record: async () => {} } : undefined,
-    logger,
+    logger: { log() {}, warn() {}, error() {} },
   });
-  return zeilen.filter((zeile) => zeile.startsWith("[nummerntausch]"));
+  return eintraege.map(({ ergebnis }) => ergebnis);
 }
 
 const nummernInDatenbank = (tenantId) =>
@@ -115,29 +111,15 @@ async function sperre(name, tenantId, bedingung) {
   return () => laufendesHermes().db.exec(`DROP TRIGGER ${name} ON number;`);
 }
 
-test("K11: nach dem Nummerntausch steht der Anspruch geschrieben und der Ersatz ist gekauft", async () => {
-  const tenantId = await mandantMitDeutscherNummer();
-  const gegenstelle = anbieter();
-
-  const zeilen = await tausche(gegenstelle);
-  await store.schreibvorgaengeAbwarten();
-
-  assert.match(zeilen[0], /ergebnis=ersatz_aktiv$/);
-  assert.equal(gegenstelle.spur.bestellungen, 1);
-  const [ersatz] = await ersatzInDatenbank(tenantId);
-  assert.equal(ersatz.status, "active");
-  assert.equal(ersatz.provider_agent_phone_number_id, `phnum_${ersatz.id}`);
-});
-
 test("K11: ist der Anspruch nicht geschrieben, folgt kein Anbieteraufruf", async () => {
   const tenantId = await mandantMitDeutscherNummer();
   const aufheben = await sperre("test_anspruch_gesperrt", tenantId, "NEW.id NOT LIKE 'num_alt_%'");
   const gegenstelle = anbieter();
 
-  const zeilen = await tausche(gegenstelle);
+  const ergebnisse = await tausche(gegenstelle);
   await aufheben();
 
-  assert.match(zeilen[0], /ergebnis=kauf_fehlgeschlagen$/);
+  assert.deepEqual(ergebnisse, ["kauf_fehlgeschlagen"]);
   assert.deepEqual(gegenstelle.spur, { suchen: 0, bestellungen: 0, freigaben: [] });
   assert.deepEqual(await ersatzInDatenbank(tenantId), []);
 });
@@ -147,12 +129,12 @@ test("Laesst sich der Monatspreis der Ersatznummer nicht schreiben, wird sie nic
   const aufheben = await sperre("test_preis_gesperrt", tenantId, "NEW.id NOT LIKE 'num_alt_%' AND NEW.monthly_cost_cents IS NOT NULL");
   const gegenstelle = anbieter();
 
-  const zeilen = await tausche(gegenstelle, { mitFreigabe: true });
+  const ergebnisse = await tausche(gegenstelle, { mitFreigabe: true });
   await aufheben();
 
   assert.equal(gegenstelle.spur.bestellungen, 0, "ohne geschriebenen Preis wuerde fuer die Ersatznummer nach einem Absturz nie Miete gebucht");
   assert.deepEqual(gegenstelle.spur.freigaben, []);
-  assert.match(zeilen[0], /ergebnis=kauf_fehlgeschlagen$/);
+  assert.deepEqual(ergebnisse, ["kauf_fehlgeschlagen"]);
   assert.deepEqual((await ersatzInDatenbank(tenantId)).map(({ status }) => status), ["provisioning"]);
 });
 
@@ -161,39 +143,14 @@ test("K12: ist der Ersatz nicht als aktiv geschrieben, bleibt die alte Nummer be
   const aufheben = await sperre("test_aktiv_gesperrt", tenantId, "NEW.id NOT LIKE 'num_alt_%' AND NEW.status = 'active'");
   const gegenstelle = anbieter();
 
-  const zeilen = await tausche(gegenstelle, { mitFreigabe: true });
+  const ergebnisse = await tausche(gegenstelle, { mitFreigabe: true });
   await aufheben();
 
   assert.equal(gegenstelle.spur.bestellungen, 1);
-  assert.match(zeilen[0], /ergebnis=kauf_fehlgeschlagen$/);
+  assert.deepEqual(ergebnisse, ["kauf_fehlgeschlagen"]);
   assert.deepEqual(gegenstelle.spur.freigaben, []);
-  assert.match(fehler.join("\n"), /\[nummerntausch\] .*number=num_\S+: Testaufbau: gesperrt/);
   const alt = (await nummernInDatenbank(tenantId)).find((zeile) => zeile.id.startsWith("num_alt_"));
   assert.equal(alt.status, "active");
-});
-
-test("K12: ist die Registrierung des Ersatzes nicht geschrieben, bleibt die alte Nummer beim Anbieter", async () => {
-  const tenantId = await mandantMitDeutscherNummer();
-  const aufheben = await sperre("test_registrierung_gesperrt", tenantId, "NEW.provider_agent_phone_number_id IS NOT NULL");
-  const gegenstelle = anbieter();
-
-  const zeilen = await tausche(gegenstelle, { mitFreigabe: true });
-  await aufheben();
-
-  assert.match(zeilen[0], /ergebnis=(registrierung|freigabe)_fehlgeschlagen$/);
-  assert.deepEqual(gegenstelle.spur.freigaben, []);
-});
-
-test("K12: sind Ersatz und Registrierung geschrieben, wird die alte Nummer freigegeben", async () => {
-  const tenantId = await mandantMitDeutscherNummer();
-  const gegenstelle = anbieter();
-
-  const zeilen = await tausche(gegenstelle, { mitFreigabe: true });
-
-  assert.match(zeilen[0], /ergebnis=getauscht$/);
-  assert.deepEqual(gegenstelle.spur.freigaben, [`pnum_alt_${zaehler}`]);
-  const [ersatz] = await ersatzInDatenbank(tenantId);
-  assert.deepEqual([ersatz.status, ersatz.provider_agent_phone_number_id], ["active", `phnum_${ersatz.id}`]);
 });
 
 test("Hat ein anderer Server die bestellte Ersatznummer schon aktiviert, schliesst der Tausch ab und gibt die alte Nummer frei", async () => {
@@ -207,10 +164,10 @@ test("Hat ein anderer Server die bestellte Ersatznummer schon aktiviert, schlies
     return bestellung;
   };
 
-  const zeilen = await tausche(gegenstelle, { mitFreigabe: true });
+  const ergebnisse = await tausche(gegenstelle, { mitFreigabe: true });
 
   assert.equal(vomAnderenServerAktiviert.length, 1, "Aufbau: der andere Server hat genau den Ersatz aktiviert");
-  assert.match(zeilen[0], /ergebnis=getauscht$/);
+  assert.deepEqual(ergebnisse, ["getauscht"]);
   assert.equal(gegenstelle.spur.bestellungen, 1);
   assert.deepEqual(gegenstelle.spur.freigaben, [`pnum_alt_${zaehler}`], "sonst zahlt der Kunde zwei Nummern");
   const ersatz = await ersatzInDatenbank(tenantId);

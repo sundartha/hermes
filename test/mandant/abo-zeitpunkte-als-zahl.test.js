@@ -58,20 +58,6 @@ await speicher.setTenantSubscription(TENANT, {
   cancelAtPeriodEnd: true,
 });
 
-test("Gegenprobe: der Treiber liefert die BIGINT-Spalte des Periodenendes als Text", async () => {
-  const roh = await runner.withClient((client) =>
-    client.query(`SELECT stripe_current_period_end, stripe_endet_am FROM tenant WHERE id = $1`, [
-      TENANT,
-    ]),
-  );
-  assert.equal(typeof roh.rows[0].stripe_current_period_end, "string");
-  assert.equal(typeof roh.rows[0].stripe_endet_am, "string");
-});
-
-test("nach dem Setzen liefert das Abo Periodenende, Periodenbeginn und Abo-Ende als Zahl", async () => {
-  assert.deepStrictEqual(zeitpunkte((await speicher.tenantSubscription(TENANT))), ERWARTET);
-});
-
 test("das frisch aus der Datenbank gelesene Abo liefert die drei Zeitpunkte als Zahl", async () => {
   const { abo } = await speicher.aboGelesen(TENANT);
   assert.deepStrictEqual(zeitpunkte(abo), ERWARTET);

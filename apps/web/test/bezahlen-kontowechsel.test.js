@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { uhrVorstellen } from "../../../test/helpers/test-uhr.js";
 import {
+  ANONYMOUS,
   EMAIL,
+  ENDED_SUBSCRIPTION,
   HALF_OFF_FOR_THREE_MONTHS,
   HTTP,
   OTHER_ACCOUNT,
@@ -10,6 +12,7 @@ import {
   SIGNED_OUT,
   SIGNED_OUT_VIA_WORKOS,
   SKIP,
+  SUBSCRIPTION_ENDED,
   VOUCHER,
   WITHOUT_SUBSCRIPTION,
   WORKOS_LOGOUT,
@@ -104,6 +107,30 @@ describe("/app/bezahlen: Das angemeldete Konto steht da", { skip: SKIP }, () => 
       assert.equal(await tab.evaluate(`${field("email")}.value`), "", "Die Adresse aus dem Link steht im E-Mail-Feld");
     });
   });
+});
+
+describe("/app/bezahlen: Das Abo des Kontos ist beendet", { skip: SKIP }, () => {
+  for (const [lang, browserLanguage] of [["de", "de-DE"], ["en", "en-US"]]) {
+    test(`Ein Kunde, dessen Abo beendet ist, liest über dem Zahlungsfeld „${SUBSCRIPTION_ENDED[lang]}“`, async () => {
+      await whenSignedIn({ browserLanguage, subscription: ENDED_SUBSCRIPTION }, async ({ tab }) => {
+        const { text } = await tab.evaluate(SHOWN);
+        assert.ok(text.includes(SUBSCRIPTION_ENDED[lang]), `„${SUBSCRIPTION_ENDED[lang]}“ fehlt (gesehen: „${text}“)`);
+        assert.equal(await tab.evaluate(`(${isAbovePaymentField})(${JSON.stringify(SUBSCRIPTION_ENDED[lang])})`), true, "Der Satz steht nicht über dem Zahlungsfeld");
+      });
+    });
+  }
+
+  for (const { who, given } of [
+    { who: "Ein angemeldeter Kunde, der nie ein Abo hatte,", given: {} },
+    { who: "Wer nicht angemeldet ist,", given: { subscription: ANONYMOUS, checkout: checkoutReady() } },
+    { who: "Wer beim Laden der Kasse nicht mehr angemeldet ist,", given: { subscription: ENDED_SUBSCRIPTION, checkout: checkoutReady() } },
+  ]) {
+    test(`${who} liest nichts von einem beendeten Abo`, async () => {
+      await whenSignedIn(given, async ({ tab }) => {
+        assert.doesNotMatch((await tab.evaluate(SHOWN)).text, /Abo ist beendet/);
+      });
+    });
+  }
 });
 
 describe("/app/bezahlen: „Anderes Konto“ meldet ab", { skip: SKIP }, () => {
