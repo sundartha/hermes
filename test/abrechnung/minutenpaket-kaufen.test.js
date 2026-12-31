@@ -7,6 +7,7 @@ import { steuereTestUhr } from "../../src/utils/zeitquelle.ts";
 import { OEFFENTLICHE_ADRESSE, mandantVon, starteHermesMitNachbau } from "../gemeinsam/abo-kunde-am-nachbau.js";
 import { stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 import { FOLGEPERIODE, GEKUENDIGT, PAKET_PREISE, PERIODE, STARTER, aboVon, gekuendigteKopieVon, kennungenVon, kopieVon, postenZu, starterBestand } from "../gemeinsam/stripe-bestand.js";
+import { kontingentAus } from "../helpers/freie-minuten.js";
 
 const KAUFEN = "/api/self-service/billing/minute-packs";
 const UEBERSICHT = "/api/self-service/state?sprache=de";
@@ -85,6 +86,16 @@ test("Zwei Käufe nacheinander zählen beide, und der Kunde bekommt je Kauf eine
   assert.deepEqual(await minutenVon(kunde), { gesamt: 70, uebrig: 70 });
   const betreffe = (await mailsAn("zweimal")).map(({ betreff }) => betreff);
   assert.deepEqual(betreffe.toSorted(), ["Deine Bestellbestätigung: 10 Minuten für Hermes", "Deine Bestellbestätigung: 30 Minuten für Hermes"]);
+});
+
+test("Ein Kunde mit Starter zum heutigen Preis kauft 30 Minuten dazu: das Verhältnis der Tarife in seiner Übersicht bleibt 1", async () => {
+  const bei = await weiteresHermes({ minutenJeTarif: kontingentAus({ MINUTEN_STARTER: "20", STRIPE_STARTER_PRICE_ID: STARTER.id }) });
+  const kunde = await kundeMitStarter("verhaeltnis", {}, kopieVon("verhaeltnis", { currentPeriodStart: PERIODE.beginn, preisKennung: STARTER.id }));
+
+  await kaufe(kunde, { paket: "medium" }, bei);
+
+  const { quota, subscription } = (await kunde.hole(UEBERSICHT, bei)).body;
+  assert.deepEqual({ minuten: quota.includedMinutes, talkTimeRatio: subscription.talkTimeRatio }, { minuten: 50, talkTimeRatio: 1 });
 });
 
 test("Ein Doppelklick auf Kaufen schickt denselben Auftrag zweimal: die Karte zahlt einmal, die Minuten zählen einmal", async () => {

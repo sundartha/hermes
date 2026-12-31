@@ -1,9 +1,8 @@
 ---
 // Steht im Kopfband, solange nach dem Bezahlen (/app?sub=pending) noch kein aktives Abo da ist. Welcher Satz gilt, sagt nach-kauf.js.
 import { t } from "../../lib/i18n.js";
+import { CONTACT, CONTACT_WAYS } from "../../lib/kontakt.js";
 import { LOGIN_URL } from "../../lib/routes.js";
-
-const CONTACT = "kontakt@sundartha.com";
 ---
 
 <section class="kb-anmelden kb-nach-kauf" id="kb-nach-kauf" role="status" hidden>
@@ -13,7 +12,7 @@ const CONTACT = "kontakt@sundartha.com";
     <button class="kb-knopf" id="kb-pruefen" type="button" data-i18n="nummer.pruefen">{t("nummer.pruefen", "en")}</button>
     <p><a href={LOGIN_URL} data-i18n="buchen.anmelden">{t("buchen.anmelden", "en")}</a></p>
   </div>
-  <p><a href={`mailto:${CONTACT}`}>{CONTACT}</a></p>
+  <p><a href={CONTACT_WAYS.mailApp}>{CONTACT}</a></p>
 </section>
 
 <script>

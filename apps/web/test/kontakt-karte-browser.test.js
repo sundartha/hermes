@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { builtSite, removeBuild } from "./gebaute-seite.js";
-import { CLIPBOARD_ALLOWED, CLIPBOARD_REFUSED, findChrome, serveSite, shownText, startBrowser } from "./neue-seite-im-browser.js";
+import { CARD, CARD_OPEN, CONTACT, COPY, ENGLISH_CARD, FOCUSED_LINK, GERMAN_CARD, WAYS_TO_CLOSE_CARD, openCardWith } from "./kontakt-karte-im-browser.js";
+import { CLIPBOARD_ALLOWED, CLIPBOARD_REFUSED, findChrome, serveSite, startBrowser } from "./neue-seite-im-browser.js";
 
 const CHROME = findChrome();
 const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
@@ -9,47 +10,8 @@ const DESKTOP = Object.freeze({ width: 1440, height: 900 });
 const PHONE = Object.freeze({ width: 320, height: 568 });
 const GERMAN_PHONE = Object.freeze({ width: 402, height: 714, browserLanguage: "de-DE", touch: true });
 const GERMAN = Object.freeze({ browserLanguage: "de-DE" });
-const NEXT_TO_THE_CARD = 20;
-const CONTACT = "kontakt@sundartha.com";
-const GMAIL = "https://mail.google.com/mail/?view=cm&fs=1&to=kontakt@sundartha.com";
-const OUTLOOK = "https://outlook.live.com/mail/0/deeplink/compose?to=kontakt@sundartha.com";
-const MAIL_APP = "mailto:kontakt@sundartha.com";
 const IN_THE_FOOTER = `document.querySelector('footer a[href^="mailto:"]')`;
 const IN_THE_TEXT = `[...document.querySelectorAll('main a[href^="mailto:"]')].find((link) => link.checkVisibility())`;
-
-const CARD = `(() => {
-  const shownText = ${shownText};
-  const card = document.querySelector("dialog[open]");
-  if (!card) return null;
-  const inWindow = (element) => {
-    const { left, top, right, bottom } = element.getBoundingClientRect();
-    return left >= 0 && top >= 0 && right <= innerWidth && bottom <= innerHeight;
-  };
-  return {
-    heading: shownText(card.querySelector("h2")),
-    ways: [...card.querySelectorAll("a")].map((link) => [shownText(link), link.href]),
-    address: shownText(card.querySelector("b")),
-    copy: shownText(card.querySelector("b + button")),
-    allInWindow: [...card.querySelectorAll("h2, a, b, button")].every(inWindow),
-  };
-})()`;
-const CARD_OPEN = `${CARD} !== null`;
-const COPY = `document.querySelector("dialog[open] b + button")`;
-
-const GERMAN_CARD = {
-  heading: "Schreib uns. Wir lesen es.",
-  ways: [["Gmail", GMAIL], ["Outlook", OUTLOOK], ["Mail-App", MAIL_APP]],
-  address: CONTACT,
-  copy: "Adresse kopieren",
-  allInWindow: true,
-};
-const ENGLISH_CARD = {
-  heading: "Write to us. We’ll read it.",
-  ways: [["Gmail", GMAIL], ["Outlook", OUTLOOK], ["Mail app", MAIL_APP]],
-  address: CONTACT,
-  copy: "Copy address",
-  allInWindow: true,
-};
 
 const WHERE_CONTACT_STANDS = [
   { where: "im Fuß der Startseite", path: "/", link: IN_THE_FOOTER },
@@ -63,17 +25,18 @@ const DIMMED_BURGUNDY = "rgb(47, 18, 26)";
 const BURGUNDY = "rgb(85, 34, 46)";
 const FOOTER_CREAM = "rgb(239, 231, 216)";
 
-const closeWithCross = (tab) => tab.clickOn("Schließen", `document.querySelector('dialog[open] [aria-label="Schließen"]')`);
+const POINT_NEXT_TO_THE_CARD = Object.freeze({ "x": 20, "y": 20 });
+const { Kreuz: closeWithCross, Escape: closeWithEscape } = Object.fromEntries(WAYS_TO_CLOSE_CARD);
 
 async function tapNextToTheCard(tab) {
   await tab.settle();
-  await tab.cdp("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ "x": NEXT_TO_THE_CARD, "y": NEXT_TO_THE_CARD }] });
+  await tab.cdp("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [POINT_NEXT_TO_THE_CARD] });
   await tab.cdp("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
 }
 
 const WAYS_TO_CLOSE_ON_THE_PHONE = [
   { way: "dem Kreuz", close: closeWithCross },
-  { way: "Escape", close: (tab) => tab.press("Escape") },
+  { way: "Escape", close: closeWithEscape },
   { way: "einem Fingertipp daneben", close: tapNextToTheCard },
 ];
 
@@ -111,10 +74,7 @@ describe("Kontakt: Die Karte „Schreib uns“", { skip: SKIP }, () => {
     }
   }
 
-  async function openCard(tab, link = IN_THE_FOOTER) {
-    await tab.clickOn("Kontakt", link);
-    await tab.until("Die Karte „Schreib uns“ ist offen", CARD_OPEN);
-  }
+  const openCard = (tab, link = IN_THE_FOOTER) => openCardWith(tab, "Kontakt", link);
 
   for (const { where, path, link } of WHERE_CONTACT_STANDS) {
     test(`Wer ${where} auf den Kontakt klickt, kann ohne eingerichtetes Mailprogramm schreiben: Gmail, Outlook, Mail-App oder Adresse kopieren`, () =>
@@ -148,17 +108,21 @@ describe("Kontakt: Die Karte „Schreib uns“", { skip: SKIP }, () => {
 
   test("Escape, das Kreuz und ein Klick daneben schließen die Karte, der Fokus steht wieder auf „Kontakt“", () =>
     visit("/impressum", GERMAN, async (tab) => {
-      const ways = {
-        Escape: () => tab.press("Escape"),
-        Kreuz: () => closeWithCross(tab),
-        daneben: () => tab.clickAt(NEXT_TO_THE_CARD, NEXT_TO_THE_CARD),
-      };
-      for (const [way, close] of Object.entries(ways)) {
+      for (const [way, close] of WAYS_TO_CLOSE_CARD) {
         await openCard(tab);
-        await close();
+        await close(tab);
         await tab.until(`${way}: Die Karte ist zu`, `!(${CARD_OPEN})`);
-        assert.equal(await tab.evaluate("document.activeElement.innerText"), "Kontakt", `${way}: Der Fokus ist verloren`);
+        assert.equal(await tab.evaluate(FOCUSED_LINK), "Kontakt", `${way}: Der Fokus ist verloren`);
       }
+    }));
+
+  test("Setzt der Browser beim Anklicken keinen Fokus auf den Verweis (Safari), steht er nach dem Schließen trotzdem auf „Kontakt“", () =>
+    visit("/impressum", GERMAN, async (tab) => {
+      await tab.evaluate(`${IN_THE_FOOTER}.click()`);
+      await tab.until("Die Karte „Schreib uns“ ist offen", CARD_OPEN);
+      await tab.press("Escape");
+      await tab.until("Die Karte ist zu", `!(${CARD_OPEN})`);
+      assert.equal(await tab.evaluate(FOCUSED_LINK), "Kontakt");
     }));
 
   async function assertColorsBehindTheClock(tab, { link, close, whileOpen, afterwards }) {

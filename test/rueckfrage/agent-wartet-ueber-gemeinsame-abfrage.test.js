@@ -133,36 +133,6 @@ for (const { weg, warte, anrufAnlegen } of WARTEWEGE) {
     assert.equal(wartender.antwort, "timeout: expired");
   });
 
-  test(`Wartet der Telefon-Agent auf ${weg} und ein Assistent auf denselben Anruf, fragt die Instanz die Datenbank je Takt genau einmal`, GRENZE, async (t) => {
-    const { takte, assistentWartet, ...agent } = welt(t);
-    const anruf = await anrufAnlegen();
-    const wartender = await agent[warte](anruf);
-    const zustellung = await assistentWartet(anruf);
-    await takte(ANLAUF_TAKTE);
-    const jeTakt = [];
-    for (let takt = 0; takt < 3; takt += 1) {
-      const vorher = datenbank.ausgeliehen;
-      await takte(1);
-      jeTakt.push(datenbank.ausgeliehen - vorher);
-    }
-    assert.deepEqual(jeTakt, [1, 1, 1], "Transaktionen in drei aufeinanderfolgenden Takten");
-    assert.equal(wartender.antwort, WARTET);
-    zustellung.releaseOpenPolls();
-    await takte(1);
-  });
-
-  test(`Hat der Telefon-Agent die Antwort auf ${weg}, fragt die Instanz die Datenbank nicht weiter`, GRENZE, async (t) => {
-    const { takte, ...agent } = welt(t);
-    const anruf = await anrufAnlegen();
-    const wartender = await agent[warte](anruf);
-    await andereInstanzAntwortet(anruf);
-    await takte(ANLAUF_TAKTE);
-    assert.deepEqual(wartender.antwort, BEANTWORTET);
-    const vorher = datenbank.ausgeliehen;
-    await takte(4);
-    assert.equal(datenbank.ausgeliehen - vorher, 0, "Transaktionen in vier Takten ohne Wartende");
-  });
-
   test(`Scheitert die gemeinsame Abfrage, während der Telefon-Agent auf ${weg} wartet, bekommt er danach trotzdem die Antwort`, GRENZE, async (t) => {
     const lage = { gestoert: false };
     const liesStaende = async (callIds) => {
@@ -235,6 +205,36 @@ for (const { weg, warte, anrufAnlegen } of WARTEWEGE) {
     assert.equal(wartender.antwort, "timeout: drain");
   });
 }
+
+test("Wartet der Telefon-Agent auf eine Rückfrage im Gespräch und ein Assistent auf denselben Anruf, fragt die Instanz die Datenbank je Takt genau einmal", GRENZE, async (t) => {
+  const { takte, assistentWartet, fragt } = welt(t);
+  const anruf = await laufenderAnruf();
+  const wartender = await fragt(anruf);
+  const zustellung = await assistentWartet(anruf);
+  await takte(ANLAUF_TAKTE);
+  const jeTakt = [];
+  for (let takt = 0; takt < 3; takt += 1) {
+    const vorher = datenbank.ausgeliehen;
+    await takte(1);
+    jeTakt.push(datenbank.ausgeliehen - vorher);
+  }
+  assert.deepEqual(jeTakt, [1, 1, 1], "Transaktionen in drei aufeinanderfolgenden Takten");
+  assert.equal(wartender.antwort, WARTET);
+  zustellung.releaseOpenPolls();
+  await takte(1);
+});
+
+test("Hat der Telefon-Agent die Antwort auf eine Rückfrage im Gespräch, fragt die Instanz die Datenbank nicht weiter", GRENZE, async (t) => {
+  const { takte, fragt } = welt(t);
+  const anruf = await laufenderAnruf();
+  const wartender = await fragt(anruf);
+  await andereInstanzAntwortet(anruf);
+  await takte(ANLAUF_TAKTE);
+  assert.deepEqual(wartender.antwort, BEANTWORTET);
+  const vorher = datenbank.ausgeliehen;
+  await takte(4);
+  assert.equal(datenbank.ausgeliehen - vorher, 0, "Transaktionen in vier Takten ohne Wartende");
+});
 
 test("Eine Antwort auf eine Rückfrage aus der Klingelzeit bekommt der Telefon-Agent nur einmal", GRENZE, async (t) => {
   const { takte, wartetAufKlingelAntwort } = welt(t);

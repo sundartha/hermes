@@ -6,6 +6,7 @@ import "../../styles/kundenbereich/kopfband.css";
 import NachKauf from "./NachKauf.astro";
 import { LOGIN_URL } from "../../lib/routes.js";
 import { t } from "../../lib/i18n.js";
+import { CONTACT_WAYS } from "../../lib/kontakt.js";
 ---
 
 <header class="kb-band">
@@ -34,7 +35,7 @@ import { t } from "../../lib/i18n.js";
 
       <section class="kb-anmelden" id="kb-nicht-frei" hidden>
         <h1 data-i18n="nummer.nichtFrei">{t("nummer.nichtFrei", "en")}</h1>
-        <a class="kb-knopf" href="mailto:kontakt@sundartha.com" data-i18n="konto.schreibUns">{t("konto.schreibUns", "en")}</a>
+        <a class="kb-knopf" href={CONTACT_WAYS.mailApp} data-i18n="konto.schreibUns">{t("konto.schreibUns", "en")}</a>
       </section>
 
       <section class="kb-anmelden" id="kb-fehler" hidden>
