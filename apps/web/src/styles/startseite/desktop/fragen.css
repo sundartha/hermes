@@ -316,6 +316,10 @@
     font-size: calc(38 * var(--m));
   }
 
+  [data-fassung="desktop"] .fr-liste details[open] {
+    margin-bottom: calc(12 * var(--m));
+  }
+
   [data-fassung="desktop"] .fragen-mehr {
     margin: calc(8 * var(--m)) 0 0;
     font-size: max(0.8125rem, calc(13.5 * var(--m)));

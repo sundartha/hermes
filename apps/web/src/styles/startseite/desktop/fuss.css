@@ -1,7 +1,6 @@
 /* Der Fuß der Startseite ist die Tafel aus der Gartenszene (components/geschichte/welt/garten-vorn.html): Hinter einem hellen Tuch mit
    Mäander sitzen sechs Gäste, jeder gehört zu einem Verweis, dessen Tischkarte vor ihm auf dem Tuch liegt. Das HTML kommt aus
-   layouts/Rahmen.astro: Mit der Eigenschaft fussAlsTafel (Startseite, Rechtstexte) sieht der Fuß so aus, die übrigen Unterseiten
-   behalten den aus styles/gestaltung/rahmen.css. */
+   layouts/Rahmen.astro: Mit der Eigenschaft fussAlsTafel (alle Seiten außer Bezahlseite und Kundenbereich) sieht der Fuß so aus. */
 
 /* --e wie in grund.css: Der Fuß wächst auf den Rechtstexten genauso mit dem Fenster wie auf der Startseite. */
 body:where([data-fuss="tafel"]) > :is(.borte, .fu) {
@@ -42,6 +41,15 @@ body:where([data-fuss="tafel"]) > :is(.borte, .fu) {
 
   [data-fassung="desktop"] {
     --fuss: calc(var(--tafel) + var(--saum) + 2 * var(--zeile) + var(--knopf) + 1.8125 * var(--fu-e) + max(2.5rem, 2.5 * var(--fu-e)));
+  }
+}
+
+/* Auf kleinen iPhones braucht die Überschrift im Schluss nur zwei Zeilen (schluss.css). Was das spart, bekommen die Gäste,
+   sonst verschwinden sie hinter dem Schild. */
+@media (max-width: 559.98px) and (max-height: 639.98px) {
+  [data-fassung="desktop"],
+  body:where([data-fuss="tafel"]) > :is(.borte, .fu) {
+    --tafel: clamp(4 * var(--fu-e), 42svh - 9.5rem, min(8.5 * var(--fu-e), 29.4vw - var(--fu-e)));
   }
 }
 
