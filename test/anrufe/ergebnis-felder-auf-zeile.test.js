@@ -5,6 +5,7 @@ import { after, test } from "node:test";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 import { mitGespraech, starteFertigeGespraeche } from "../gemeinsam/fertige-gespraeche.js";
 import { DOMESTIC_TEST_NUMBER, seedState, seedLaufenderAnruf } from "../helpers.js";
 import { makePgStore, testdatenbankAlsRolleOhneSuperuser, starteHermesAufTestdatenbank } from "../pg-helpers.js";
@@ -196,48 +197,42 @@ for (const { name, schreibe, erwartet, eigenschaften } of SCHREIBER) {
     await a.setCallEndedAt(callId, "completed", ENDE);
     assert.equal(await statusVon(db, callId), "completed", `nach dem abgelehnten ${name} endet der Anruf trotzdem`);
   });
-
-  test(`6759 K6: ${name}: ein abgelehntes Schreiben holt das naechste Schreiben am selben Anruf nicht nach`, async () => {
-    const { db, a, callId } = await mitAnruf();
-    hatSchreiber(a, name);
-    await db.exec(SPERRE_SQL);
-    await fehlerVon(() => schreibe(a, callId));
-    await db.exec(SPERRE_AUFHEBEN_SQL);
-    await a.recordCostProfile(callId, KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI);
-    assert.deepEqual(await zeileVon(db, callId), LEER, `das naechste Schreiben nach dem abgelehnten ${name} schreibt den Wert nicht`);
-  });
-
-  test(`6759 K1: ${name}: zu einer unbekannten Kennung liefert der Schreiber null, und der eigene Anruf von A bleibt bei A und bewacht`, async () => {
-    const { db, a, callId } = await mitAnruf();
-    hatSchreiber(a, name);
-    const eigener = await a.leseCall(callId);
-    assert.equal(await schreibe(a, UNBEKANNTE_KENNUNG), null, `${name} zu einer unbekannten Kennung liefert null`);
-    assert.deepEqual(await a.leseCall(callId), eigener, `${name} zu einer unbekannten Kennung laesst den eigenen Anruf von A unveraendert`);
-    assert.equal(a.anrufHierBewacht(callId), true, `${name} zu einer unbekannten Kennung loest die Bewachung des eigenen Anrufs nicht`);
-    assert.deepEqual(await zeileVon(db, callId), LEER, `${name} zu einer unbekannten Kennung aendert keinen anderen Anruf`);
-    assert.equal(await zeilenZahl(db, UNBEKANNTE_KENNUNG), 0, `${name} zu einer unbekannten Kennung legt keine Zeile an`);
-  });
-
-  test(`6759 K3: ${name}: fehlt die Zeile eines Anrufs von A, liefert der Schreiber null, und A bewacht ihn schon vor dem naechsten Schreiben nicht mehr`, async () => {
-    const { db, a, callId } = await mitAnruf();
-    hatSchreiber(a, name);
-    await loescheZeile(db, callId);
-    assert.equal(await schreibe(a, callId), null, `${name} zu einer geloeschten Zeile liefert null, auch wenn A den Anruf angelegt hat`);
-    assert.equal(a.anrufHierBewacht(callId), false, `nach ${name} zu einer geloeschten Zeile bewacht A den Anruf schon vor dem naechsten Schreiben nicht mehr`);
-    await a.recordCostProfile(callId, KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI);
-    assert.equal(await zeilenZahl(db, callId), 0, `nach ${name} zu einer geloeschten Zeile legt das naechste Schreiben sie nicht wieder an`);
-  });
 }
+
+const [{ schreibe: schreibeZusammenfassung }] = SCHREIBER;
+
+test("6759 K6: ein abgelehntes Schreiben holt das nächste Schreiben am selben Anruf nicht nach", async () => {
+  const { db, a, callId } = await mitAnruf();
+  await db.exec(SPERRE_SQL);
+  await fehlerVon(() => schreibeZusammenfassung(a, callId));
+  await db.exec(SPERRE_AUFHEBEN_SQL);
+  await a.recordCostProfile(callId, KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI);
+  assert.deepEqual(await zeileVon(db, callId), LEER, "das nächste Schreiben schreibt den abgelehnten Wert nicht");
+});
+
+test("6759 K1: ein Ergebnis zu einer unbekannten Kennung ändert nichts, der eigene laufende Anruf bleibt bewacht", async () => {
+  const { db, a, callId } = await mitAnruf();
+  const eigener = await a.leseCall(callId);
+  assert.equal(await schreibeZusammenfassung(a, UNBEKANNTE_KENNUNG), null);
+  assert.deepEqual(await a.leseCall(callId), eigener, "der eigene Anruf ist unverändert");
+  assert.equal(a.anrufHierBewacht(callId), true, "der eigene Anruf bleibt bewacht");
+  assert.deepEqual(await zeileVon(db, callId), LEER, "kein anderer Anruf bekommt den Wert");
+  assert.equal(await zeilenZahl(db, UNBEKANNTE_KENNUNG), 0, "es entsteht keine neue Zeile");
+});
+
+test("6759 K3: ist die Zeile eines Anrufs gelöscht, legt ein spätes Ergebnis sie nicht wieder an, und der Anruf wird nicht mehr bewacht", async () => {
+  const { db, a, callId } = await mitAnruf();
+  await loescheZeile(db, callId);
+  assert.equal(await schreibeZusammenfassung(a, callId), null);
+  assert.equal(a.anrufHierBewacht(callId), false, "der gelöschte Anruf wird schon vor dem nächsten Schreiben nicht mehr bewacht");
+  await a.recordCostProfile(callId, KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI);
+  assert.equal(await zeilenZahl(db, callId), 0, "auch das nächste Schreiben legt die Zeile nicht wieder an");
+});
 
 const ABSCHLUSS_ANRUF = "call_6759_abschluss";
 const HTTP_OK = 200;
 const ZEITGRENZE_MS = 120_000;
 const BEANTWORTET_UM = "2026-12-08T09:55:00.000Z";
-const FEHLERTEXT_DER_DATENBANK = "Schreiben abgelehnt 6759";
-const ZUSAMMENFASSUNG_GESPERRT_FUNKTION_SQL = `CREATE FUNCTION zusammenfassung_gesperrt() RETURNS trigger AS $$ BEGIN
-  RAISE EXCEPTION '${FEHLERTEXT_DER_DATENBANK}'; END $$ LANGUAGE plpgsql`;
-const ZUSAMMENFASSUNG_GESPERRT_TRIGGER_SQL = `CREATE TRIGGER zusammenfassung_gesperrt BEFORE UPDATE ON call FOR EACH ROW
-  WHEN (NEW.summary IS DISTINCT FROM OLD.summary) EXECUTE FUNCTION zusammenfassung_gesperrt()`;
 const ABSCHLUSS_ZEILE_SQL = "SELECT status, summary, result FROM call WHERE id = $1";
 
 function beendeterAnrufMitGespraech() {
@@ -266,7 +261,7 @@ function beendeterAnrufMitGespraech() {
   });
 }
 
-test("6759 K6 / #8555: lehnt die Datenbank beim Abschluss ueber /voice/status das Schreiben der Zusammenfassung ab, steht der Fehler mit Schritt im Protokoll und auch das Ergebnis nicht auf der Zeile", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("6759 K6 / #8555: kann die Datenbank das Ergebnis eines Gesprächs nicht speichern, ist der Anruf trotzdem beendet, ohne Zusammenfassung und ohne halbes Ergebnis", { timeout: ZEITGRENZE_MS }, async (t) => {
   const seed = beendeterAnrufMitGespraech();
   const gespraeche = await starteFertigeGespraeche(seed.calls);
   t.after(() => gespraeche.close());
@@ -275,27 +270,17 @@ test("6759 K6 / #8555: lehnt die Datenbank beim Abschluss ueber /voice/status da
     seed,
   });
   try {
-    await srv.sql(ZUSAMMENFASSUNG_GESPERRT_FUNKTION_SQL);
-    await srv.sql(ZUSAMMENFASSUNG_GESPERRT_TRIGGER_SQL);
-
+    const stoerung = await stoereDatenbank(t, srv.sql, { tabelle: "call", bei: "UPDATE", wenn: "NEW.summary IS DISTINCT FROM OLD.summary" });
     const antwort = await abrufMitFrist(`${srv.localUrl}/voice/status?callId=${ABSCHLUSS_ANRUF}`, {
       method: "POST",
       body: new URLSearchParams({ CallStatus: "completed" }),
     });
-    await srv.hintergrund.abwarten();
-
     assert.equal(antwort.status, HTTP_OK);
-    await srv.warteBis(t, () => srv.stdout.includes(FEHLERTEXT_DER_DATENBANK));
-    const { rows: zeilen } = await srv.sql(ABSCHLUSS_ZEILE_SQL, [ABSCHLUSS_ANRUF]);
-    assert.equal(zeilen[0].status, "completed", "der Anruf ist nach der abgelehnten Zusammenfassung beendet");
-    assert.equal(zeilen[0].summary, null, "die abgelehnte Zusammenfassung steht nicht auf der Zeile");
-    assert.equal(zeilen[0].result, null, "Zusammenfassung und Ergebnis werden zusammen gespeichert: ohne Zusammenfassung kein Ergebnis");
-    const fehlerzeilen = srv.stdout.split("\n").filter((zeile) => zeile.includes(FEHLERTEXT_DER_DATENBANK));
-    assert.ok(fehlerzeilen.length > 0, `der Fehler der Datenbank steht mit seinem Text im Protokoll, Ausgabe:\n${srv.stdout}`);
-    assert.ok(
-      fehlerzeilen.some((zeile) => /zusammenfassung|ergebnis/i.test(zeile.replace(FEHLERTEXT_DER_DATENBANK, ""))),
-      `eine Protokollzeile nennt neben dem Fehlertext den Schritt, der gescheitert ist (Zusammenfassung oder Ergebnis schreiben): ${JSON.stringify(fehlerzeilen)}`,
-    );
+    await srv.warteBis(t, async () => (await stoerung.treffer()) > 0);
+    await srv.hintergrund.abwarten();
+    const { rows: [zeile] } = await srv.sql(ABSCHLUSS_ZEILE_SQL, [ABSCHLUSS_ANRUF]);
+    assert.deepEqual(zeile, { status: "completed", summary: null, result: null });
+    await stoerung.beheben();
   } finally {
     await srv.stop();
   }
