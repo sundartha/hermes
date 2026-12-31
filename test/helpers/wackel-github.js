@@ -47,7 +47,8 @@ export function issue({ number, title = TITEL, autor = BOT, state = "open", stat
 function issueListe(issues, abfrage) {
   const state = abfrage.get("state") ?? "open";
   const label = abfrage.get("labels");
-  return issues.filter((eintrag) => (state === "all" || eintrag.state === state) && (label === null || eintrag.labels.some(({ name }) => name === label)));
+  const autor = abfrage.get("creator");
+  return issues.filter((eintrag) => (state === "all" || eintrag.state === state) && (autor === null || eintrag.user.login === autor) && (label === null || eintrag.labels.some(({ name }) => name === label)));
 }
 
 export function fakeGithub({ issues = [], kommentare = {}, ereignisse = {}, laeufe = [] }) {
