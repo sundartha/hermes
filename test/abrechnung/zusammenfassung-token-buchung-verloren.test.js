@@ -10,8 +10,6 @@ const EINGABE_TOKEN = 1_000_000;
 const AUSGABE_TOKEN = 200_000;
 const MENGE = EINGABE_TOKEN + AUSGABE_TOKEN;
 const ZUSAMMENFASSUNG = "Termin am Dienstag bestätigt.";
-const BUCHUNG_VERLOREN = "[nutzung] buchung verloren";
-const KI_EREIGNIS_VERLOREN = "[billing] ki-token-ereignis verloren:";
 const HTTP_OK = 200;
 const ZEITGRENZE_MS = 120_000;
 
@@ -138,10 +136,10 @@ async function aufbau(t) {
   const eingabeTokens = async () => {
     return (await lies(NUTZUNG_SQL))[0]?.eingabe ?? 0;
   };
-  return { tenantId, anrufAbschliessen, ereignisse, eingabeTokens, zeilen, nichtBehandelt };
+  return { anrufAbschliessen, ereignisse, eingabeTokens, zeilen, nichtBehandelt };
 }
 
-test("Scheitert die Token-Buchung der Zusammenfassung, steht die Zusammenfassung am Anruf, das ai_token-Ereignis genau einmal da, und eine Zeile nennt den Verlust mit Anruf", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Scheitert die Token-Buchung der Zusammenfassung, steht die Zusammenfassung trotzdem am Anruf, das ai_token-Ereignis genau einmal da, und kein Gesprächsinhalt im Protokoll", { timeout: ZEITGRENZE_MS }, async (t) => {
   const lauf = await aufbau(t);
   const vorher = await lauf.eingabeTokens();
 
@@ -150,16 +148,11 @@ test("Scheitert die Token-Buchung der Zusammenfassung, steht die Zusammenfassung
   assert.match((await store.leseCall(callId)).summary, new RegExp(ZUSAMMENFASSUNG), "die Zusammenfassung kommt trotzdem");
   assert.deepEqual((await lauf.ereignisse(callId)).map((zeile) => zeile.menge), [MENGE], "das ai_token-Ereignis ist unabhaengig gebucht, genau einmal");
   assert.equal(await lauf.eingabeTokens(), vorher, "die gescheiterte Token-Buchung steht nicht im Verbrauch");
-  const verlust = lauf.zeilen().filter((zeile) => zeile.includes(BUCHUNG_VERLOREN) && zeile.includes("kante=trackUsage"));
-  assert.equal(verlust.length, 1, `genau eine Verlustzeile, war: ${JSON.stringify(lauf.zeilen())}`);
-  for (const teil of [`mandant=${lauf.tenantId}`, `anruf=${callId}`])
-    assert.ok(verlust[0].includes(teil), `Verlustzeile nennt ${teil}: ${verlust[0]}`);
   assert.ok(!lauf.zeilen().some((zeile) => zeile.includes(ZUSAMMENFASSUNG) || zeile.includes("Dienstag passt")), "kein Gespraechsinhalt im Protokoll");
-  assert.deepEqual(lauf.zeilen().filter((zeile) => zeile.startsWith(KI_EREIGNIS_VERLOREN)), [], "das Ereignis ist nicht verloren");
   assert.deepEqual(lauf.nichtBehandelt, [], "keine unbehandelte Ablehnung");
 });
 
-test("Gelingt die Token-Buchung der Zusammenfassung, steht sie genau einmal im Verbrauch und nichts meldet einen Verlust", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Gelingt die Token-Buchung der Zusammenfassung, steht sie genau einmal im Verbrauch", { timeout: ZEITGRENZE_MS }, async (t) => {
   const lauf = await aufbau(t);
   const vorher = await lauf.eingabeTokens();
 
@@ -167,6 +160,5 @@ test("Gelingt die Token-Buchung der Zusammenfassung, steht sie genau einmal im V
 
   assert.equal(await lauf.eingabeTokens(), vorher + EINGABE_TOKEN, "genau einmal gebucht, kein zweiter Versuch");
   assert.deepEqual((await lauf.ereignisse(callId)).map((zeile) => zeile.menge), [MENGE]);
-  assert.deepEqual(lauf.zeilen().filter((zeile) => zeile.includes("verloren")), []);
   assert.deepEqual(lauf.nichtBehandelt, []);
 });

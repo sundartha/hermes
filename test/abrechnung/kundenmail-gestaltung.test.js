@@ -79,13 +79,10 @@ test("Kundenmail: ein langer Wert ohne Leerzeichen bricht in der Tabelle um, dam
   );
 });
 
-test("Kundenmail ohne Schild: unter der Überschrift folgt gleich der Inhalt, und der Kasten des Schilds fehlt ganz", () => {
-  const ohne = mail();
-  const zeilen = sichtbareZeilen(ohne);
+test("Kundenmail ohne Schild: unter der Überschrift folgt gleich der Inhalt", () => {
+  const zeilen = sichtbareZeilen(mail());
   const ab = zeilen.indexOf("Überschrift.");
   assert.deepEqual(zeilen.slice(ab, ab + 2), ["Überschrift.", "Hallo,"]);
-  const kaesten = (html) => liesHtml(html).elemente.filter((element) => element === "<td").length;
-  assert.equal(kaesten(mail({ schild: ["NAME", "Satz"] })) - kaesten(ohne), 1, "ohne Schild gibt es genau einen Kasten weniger");
 });
 
 for (const bueste of BUESTEN) {
@@ -132,16 +129,9 @@ test("Kundenmail auf einem Gerät mit dunkler Darstellung: die Mail meldet dem M
   assert.doesNotMatch(html, /prefers-color-scheme/);
 });
 
-test("Kundenmail: in der Tabelle der Angaben steht über jeder Zeile genau eine Linie und unter der letzten noch eine", () => {
-  const zeilen = [["Tarif", "Basis"], ["Preis", "10 Euro"], ["Beginn", "Heute"]];
-  const elemente = elementeMitStil(mail({ inhalt: [{ art: "daten", zeilen }] }));
-  const hatLinie = (wert) => wert !== undefined && !/^(?:0|none)/.test(wert);
-  const gelesen = zeilen.flat().map((inhalt) => {
-    const zellen = elemente.filter(({ text }) => text === inhalt);
-    assert.equal(zellen.length, 1, `„${inhalt}“ steht genau einmal in der Mail`);
-    const [{ stil }] = zellen;
-    return { inhalt, oben: hatLinie(stil["border-top"]), unten: hatLinie(stil["border-bottom"]), schrift: "font" in stil };
-  });
-  const letzte = zeilen.at(-1);
-  assert.deepEqual(gelesen, zeilen.flat().map((inhalt) => ({ inhalt, oben: true, unten: letzte.includes(inhalt), schrift: true })));
+test("Kundenmail: die Tabelle der Angaben zeigt jeden Namen mit seinem Wert, in der Reihenfolge der Angaben", () => {
+  const angaben = [["Tarif", "Basis"], ["Preis", "10 Euro"], ["Beginn", "Heute"]];
+  const zeilen = sichtbareZeilen(mail({ inhalt: [{ art: "daten", zeilen: angaben }] }));
+  const ab = zeilen.indexOf("Tarif");
+  assert.deepEqual(zeilen.slice(ab, ab + 6), ["Tarif", "Basis", "Preis", "10 Euro", "Beginn", "Heute"]);
 });

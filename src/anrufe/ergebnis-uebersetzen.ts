@@ -7,6 +7,7 @@ import { spracheVon } from "../i18n/eingang.ts";
 import { maskRestrictedText } from "../sperrdaten/eingang.ts";
 import * as store from "../store/eingang.js";
 import { ergebnisOderNull, fehlerText, hoechstensGleichzeitig, jetztMs } from "../utils/eingang.ts";
+import { macheErgebnisUebersetzt } from "./ergebnis-uebersetzt.ts";
 import { macheUebersetzer, type Sperre, spracheBekannt, type Texte } from "./uebersetzungs-modell.ts";
 
 const TEXT_HOECHSTENS_ZEICHEN = 4000;
@@ -37,6 +38,8 @@ interface Lauf {
   ergebnis: Promise<Texte | null>;
   wartezeit: { bisMs: number };
 }
+
+const ergebnisUebersetzt = macheErgebnisUebersetzt({ lesend: store.leseVerbindung, schreibend: store.schreibVerbindung });
 
 const mitPlatz = hoechstensGleichzeitig(GLEICHZEITIG_HOECHSTENS);
 
@@ -77,11 +80,11 @@ async function vomModell(auftrag: Auftrag): Promise<Texte | null> {
 async function erzeugen(auftrag: Auftrag, sperre: Sperre, schluessel: string): Promise<Texte | null> {
   const { tenantId, callId, nach: sprache, texte } = auftrag;
   try {
-    const abgelegt = await store.ergebnisUebersetzt.lesen({ tenantId, callIds: [callId], sprache });
+    const abgelegt = await ergebnisUebersetzt.lesen({ tenantId, callIds: [callId], sprache });
     const vorhanden = nurVollstaendig(abgelegt.get(callId), texte);
     if (vorhanden) return vorhanden;
     const uebersetzt = await vomModell(auftrag);
-    if (uebersetzt) return await store.ergebnisUebersetzt.ablegen({ tenantId, callId, sprache }, uebersetzt);
+    if (uebersetzt) return await ergebnisUebersetzt.ablegen({ tenantId, callId, sprache }, uebersetzt);
     console.warn(`[ergebnis-uebersetzen] unbrauchbare Antwort (anruf=${callId}, sprache=${sprache})`);
     sperre.setzen(schluessel);
   } catch (err) {
@@ -121,7 +124,7 @@ function auftraegeFuer<T extends UebersetzbarerAnruf>({ tenantId, sprache, anruf
 export async function leseUebersetzungen(anfrage: Anfrage<UebersetzbarerAnruf>, settings: unknown): Promise<GespeicherteUebersetzungen> {
   const callIds = [...auftraegeFuer(anfrage).values()].map(({ callId }) => callId);
   if (callIds.length === 0 || !UEBERSETZUNG_ERLAUBT.safeParse(settings).success) return null;
-  return store.ergebnisUebersetzt.lesen({ tenantId: anfrage.tenantId, callIds, sprache: spracheVon(anfrage.sprache) });
+  return ergebnisUebersetzt.lesen({ tenantId: anfrage.tenantId, callIds, sprache: spracheVon(anfrage.sprache) });
 }
 
 async function gespeicherteFuer(anfrage: Anfrage<UebersetzbarerAnruf>): Promise<GespeicherteUebersetzungen> {

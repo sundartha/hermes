@@ -20,8 +20,6 @@ const FRIST_FAELLIG = "2099-01-01T00:00:00.000Z";
 const GESPERRT_SEIT = "2026-12-01T08:00:00.000Z";
 const TABELLEN = ["call", "transcript_segment", "anruf_frist", "action_item", "notification"];
 
-const PRIVATE_NUMMER_SPEICHERN = /^\s*UPDATE tenant SET private_number = handy_anrufer/;
-
 let kundenZaehler = 0;
 
 async function neuerKunde({ sql }) {
@@ -141,16 +139,19 @@ test("Löschen eines Kunden neben laufenden Schreibvorgängen", ZEITGRENZE, asyn
   const loeschende = await andereInstanz(lage);
   const sperren = await sperrAenderungen(t, lage.db.adresse);
 
-  await t.test("Speichert ein Kunde gerade seine private Nummer, während er seine Daten löschen lässt, ist die Nummer danach gelöscht", FALL_GRENZE, async () => {
+  await t.test("Speichert ein Kunde gerade seine private Nummer, während er seine Daten löschen lässt, ist die Nummer danach gelöscht", FALL_GRENZE, async (unterfall) => {
     const tenantId = await neuerKunde(lage);
     await anruferImFenster(lage.store, tenantId, "+4915112349999");
-    const halt = halteAn(PRIVATE_NUMMER_SPEICHERN, { betrifft: tenantId });
+    const halt = halteAn(/^COMMIT$/);
     const speichern = lage.store.handyBestaetigen(tenantId, "+4915112349999");
     await bisAngehalten(halt, speichern);
-    const geloescht = lage.store.eraseTenantData(tenantId);
-    await datenbankAntwortetWeiter(lage);
-    halt.weiter();
-    assert.equal(await speichern, true, "das Löschen wartet, bis die Nummer gespeichert ist");
+    const geloescht = loeschende.store.eraseTenantData(tenantId);
+    try {
+      await fertigOderAnSperre(unterfall, sperren, geloescht);
+    } finally {
+      halt.weiter();
+    }
+    assert.equal(await speichern, true, "Voraussetzung: die private Nummer wurde neben dem Löschen gespeichert");
     await geloescht;
     const { rows } = await lage.sql("SELECT private_number FROM tenant WHERE id = $1", [tenantId]);
     assert.deepEqual(rows, [{ private_number: null }]);

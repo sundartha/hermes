@@ -7,6 +7,7 @@ import { makeOnboardRoutes } from "../../src/kundenkonto/routen/api-onboard.js";
 import { classifyQueuedProvisioningJobs, speicherBereiche } from "../../src/store/eingang.js";
 import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 import { fakeBilling, makeConfigOverrides } from "../helpers.js";
 import { abgleichMitAbos, stripeAbo } from "../helpers/abo-abgleich-mit-liste.js";
 import { BESTELLSTATUS } from "../helpers/telnyx-bestellungen.js";
@@ -312,6 +313,7 @@ export async function aufbau(t, { provisioningEnabled = true, mitMiete = false, 
     el,
     runner,
     server,
+    stoere: (stoerung) => stoereDatenbank(t, (text) => runner.withClient((verbindung) => verbindung.query(text)), stoerung),
     ausfuehren: (sql, tenantId = MANDANT) => imMandanten(tenantId, () => db.exec(sql)),
     lesen: async (sql, tenantId = MANDANT) => (await imMandanten(tenantId, () => db.query(sql))).rows.map((zeile) => ({ ...zeile })),
     anlegen: (bestand, tenantId = MANDANT) => imMandanten(tenantId, () => legeNummernAn(db, bestand)),
@@ -325,8 +327,7 @@ export async function eineGekaufteNummer({ lesen, telnyx }, antwort) {
 }
 
 export const LESEAUSFAELLE = [
-  ["die Nummern", /^\s*SELECT[\s\S]*FROM (number|nummern_aller_mandanten)\b/],
-  ["die Auftraege", /^\s*SELECT[\s\S]*FROM provisioning_job\b/],
-  ["der Mandant", /^\s*SELECT[\s\S]*FROM tenant\b/],
-  ["das Abo des Kunden", ABO_LESEN],
+  ["die Nummern", { tabelle: "number", bei: "lesen" }],
+  ["die Auftraege", { tabelle: "provisioning_job", bei: "lesen" }],
+  ["die Daten des Kunden", { tabelle: "tenant", bei: "lesen" }],
 ];

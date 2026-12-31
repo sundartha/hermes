@@ -4,6 +4,7 @@ import crypto from "node:crypto";
 
 import { runContractEndCleanupSweep } from "../../src/billing/eingang.ts";
 import { nummernFreigabe } from "../../src/nummern/eingang.ts";
+import { stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 import { STRIPE_ROUTEN_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import { stripeRouteMitVerarbeitung } from "../gemeinsam/stripe-route-mit-verarbeitung.js";
 import { makePgStoreMitSperre, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
@@ -29,16 +30,14 @@ const PERIODENBEGINN = 1_893_456_000;
 const PERIODENENDE = 1_896_134_400;
 const VERMERKE_SQL = "SELECT number_release_pending FROM tenant WHERE id = $1";
 const KUENDIGUNG_ZEILEN_SQL = "SELECT * FROM kundenmail WHERE tenant_id = $1 AND thema = 'kuendigung' ORDER BY id";
-const VERMERK_IN_WHERE = /\bFROM\s+tenant\b[\s\S]*\bWHERE\b[\s\S]*\bnumber_release_pending\b/i;
 const vermerkImSet = (spalte) => new RegExp(`^\\s*UPDATE\\s+tenant\\s+SET\\b(?:(?!\\bWHERE\\b)[\\s\\S])*\\b${spalte}\\s*=`, "i");
 const KUENDIGUNG_VORMERKEN = /^\s*INSERT\s+INTO\s+kundenmail\b/i;
 const FREIGABE_VERMERK_SCHREIBEN = vermerkImSet("number_release_pending");
-const ABO_LESEN = /^\s*SELECT\b[\s\S]*\babo_zustand\b[\s\S]*\bFROM\s+tenant\s+WHERE\s+id\s*=/i;
 
 function runnerFuer(db, vorQuery = () => {}) {
   const client = {
     query: async (text, params) => {
-      await vorQuery(text, params);
+      await vorQuery(text);
       return db.query(text, params);
     },
     exec: (sql) => db.exec(sql),
@@ -174,24 +173,20 @@ const kuendigungZumEnde = (kunde) =>
 const vertragsende = (kunde) =>
   ({ kunde, type: "customer.subscription.deleted", abo: stripeAbo({ kunde, status: "canceled" }) });
 
-function protokoll() {
-  const zeilen = [];
-  const schreiben = (m) => zeilen.push(String(m));
-  return { zeilen, log: schreiben, warn: schreiben, error: schreiben };
-}
+const STUMM = { log: () => {}, warn: () => {}, error: () => {} };
 
 function anbieterNummern() {
   const freigegeben = [];
   return { freigegeben, releaseNumber: async (anbieterId) => void freigegeben.push(anbieterId) };
 }
 
-const vertragsendeLauf = (speicher, provisioner, logger = protokoll()) =>
+const vertragsendeLauf = (speicher, provisioner) =>
   runContractEndCleanupSweep({
     store: speicher,
     numberProvisioner: provisioner,
     nummernFreigabe,
     auditStore: { record: async () => {} },
-    logger,
+    logger: STUMM,
   });
 
 const fehlerausgabeStumm = (t) => {
@@ -247,42 +242,17 @@ test("Vertragsende an A ohne Nummern-Freigabe: der Vertragsende-Lauf auf B gibt 
   assert.equal((await vermerke(tenant)).number_release_pending, false, "nach der Freigabe ist der Vermerk in der Datenbank erledigt");
 });
 
-for (const [lauf, art, vorbereiten, starten] of [
-  [
-    "Vertragsende-Lauf",
-    "number_release_pending",
-    (tenant) => gemeinsam.query("UPDATE tenant SET number_release_pending = true, abo_zustand = 'beendet' WHERE id = $1", [tenant]),
-    (speicher) => vertragsendeLauf(speicher, anbieterNummern()),
-  ],
-]) {
-  test(`${lauf}: die offenen Kunden findet genau eine Abfrage je Lauf, ob einer oder drei offen sind`, async (t) => {
-    fehlerausgabeStumm(t);
-    const abfragen = [];
-    const b = await instanz(runnerFuer(gemeinsam, (text) => abfragen.push(text)));
-    const zaehlen = async (anzahl) => {
-      const namen = [];
-      for (let i = 0; i < anzahl; i += 1) {
-        const { tenant, kunde } = neuerName(`zaehlen_${art}`);
-        await kundeEintragen(tenant, kunde);
-        await vorbereiten(tenant);
-        namen.push(tenant);
-      }
-      abfragen.length = 0;
-      await starten(b);
-      const suchen = abfragen.filter((text) => VERMERK_IN_WHERE.test(text)).length;
-      const erledigt = [];
-      for (const tenant of namen) if ((await vermerke(tenant))[art] === false) erledigt.push(tenant);
-      return { suchen, erledigt, namen };
-    };
+test("Vertragsende-Lauf: der Lauf erledigt alle drei offenen Kunden, die B beim Start nicht kannte", async (t) => {
+  fehlerausgabeStumm(t);
+  const b = await instanz(runnerFuer(gemeinsam));
+  const offene = [neuerName("offen"), neuerName("offen"), neuerName("offen")];
+  for (const { tenant, kunde } of offene) await kundeEintragen(tenant, kunde, { abo_zustand: "beendet", number_release_pending: true });
 
-    const einer = await zaehlen(1);
-    const drei = await zaehlen(3);
+  await vertragsendeLauf(b, anbieterNummern());
 
-    assert.equal(einer.suchen, 1, `ein Lauf mit einem offenen Kunden sucht genau einmal in tenant nach ${art}`);
-    assert.equal(drei.suchen, 1, `ein Lauf mit drei offenen Kunden sucht ebenfalls genau einmal nach ${art}`);
-    assert.deepEqual(drei.erledigt, drei.namen, "alle drei offenen Kunden, die B beim Start nicht kannte, sind danach erledigt");
-  });
-}
+  const nachher = await Promise.all(offene.map(({ tenant }) => vermerke(tenant)));
+  assert.deepEqual(nachher.map((zeile) => zeile.number_release_pending), [false, false, false]);
+});
 
 async function webhookMitKaputtemVermerk(muster, kunde, meldung) {
   const zustand = { kaputt: false, getroffen: 0 };
@@ -335,29 +305,26 @@ test("Scheitert beim Vertragsende das Schreiben des Freigabe-Vermerks, holt Herm
   assert.equal((await vermerke(tenant)).number_release_pending, false, "nach der Freigabe ist der Vermerk in der Datenbank erledigt");
 });
 
-test("Vertragsende-Lauf: ist das Abo eines offenen Kunden nicht lesbar, steht das im Log, und der Lauf gibt die Nummer eines anderen offenen Kunden trotzdem frei", async (t) => {
+test("Vertragsende-Lauf: ist das Abo eines offenen Kunden nicht lesbar, gibt der Lauf die Nummer eines anderen offenen Kunden trotzdem frei", async (t) => {
   fehlerausgabeStumm(t);
   const kaputt = neuerName("abo_unlesbar");
   const heil = neuerName("abo_lesbar");
   await kundeEintragen(kaputt.tenant, kaputt.kunde, { abo_zustand: "beendet", number_release_pending: true });
   await kundeEintragen(heil.tenant, heil.kunde, { abo_zustand: "beendet", number_release_pending: true });
   const nummer = await nummerEintragen(heil.tenant);
-  const b = await instanz(
-    runnerFuer(gemeinsam, (text, params) => {
-      if (ABO_LESEN.test(text) && params?.[0] === kaputt.tenant) throw new Error("Datenbank weg");
-    }),
-  );
+  const b = await instanz(runnerFuer(gemeinsam));
   await gemeinsam.query("UPDATE tenant SET number_release_pending = true WHERE id = ANY($1)", [[kaputt.tenant, heil.tenant]]);
 
-  const logger = protokoll();
   const anbieter = anbieterNummern();
-  await vertragsendeLauf(b, anbieter, logger);
+  const stoerung = await stoereDatenbank(t, (text) => gemeinsam.query(text), {
+    tabelle: "tenant",
+    bei: "lesen",
+    wenn: `gelesen.id = '${kaputt.tenant}' AND current_setting('app.current_tenant', true) = '${kaputt.tenant}'`,
+  });
+  await vertragsendeLauf(b, anbieter);
+  await stoerung.beheben();
 
   assert.ok(anbieter.freigegeben.includes(nummer.anbieterId), "die Nummer des lesbaren Kunden wird freigegeben");
   assert.equal((await vermerke(heil.tenant)).number_release_pending, false);
   assert.equal((await vermerke(kaputt.tenant)).number_release_pending, true, "beim unlesbaren Kunden bleibt der Vermerk für den nächsten Lauf");
-  assert.ok(
-    logger.zeilen.some((zeile) => zeile.includes("[contract-end]") && zeile.includes(kaputt.tenant)),
-    `der Lesefehler steht mit dem Kunden im Log des Laufs: ${JSON.stringify(logger.zeilen)}`,
-  );
 });

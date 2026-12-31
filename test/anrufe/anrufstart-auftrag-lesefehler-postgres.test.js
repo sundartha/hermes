@@ -7,8 +7,10 @@ import { makeAnrufstartAuftrag } from "../../src/elevenlabs/anrufstart-auftrag.t
 import { LEITUNGSPLATZ_ENTSCHEIDUNG, makePostgresAnrufstartMarker } from "../../src/store/eingang.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { EL_OUTBOUND_CONFIG } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID, makePgStore, makePgTestStore } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, makePgStore, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { eineVerbindungNacheinander } from "../gemeinsam/ausfall-speicher.js";
+import { lesenDesAnrufs, stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 import { vorspannDiAttrappe, vorspannKonfig } from "../gemeinsam/vorspann-fahrzeug.js";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
@@ -17,7 +19,6 @@ const VON = "+491700006303";
 const ZIEL = "+4917112346303";
 const HTTP_OK = 200;
 const LESE_VERSUCHE = 9;
-const WARTE_TAKT_MS = 1000;
 const WARTEFRIST_MS = 120 * 1000;
 const FRIST_NICHT_LESBAR_MS = 10 * 1000;
 const UHR_MS = Date.parse("2026-01-01T00:00:00.000Z");
@@ -100,27 +101,6 @@ function lauschen(router) {
 
 const schliessen = (server) => new Promise((fertig) => server.close(fertig));
 
-function stoerbarerRunner(runner) {
-  const stoerung = { noch: 0 };
-  const haelt = (text) => stoerung.noch > 0 && /\bFROM call\b/.test(text);
-  return {
-    stoerung,
-    runner: {
-      withClient: (arbeit) =>
-        runner.withClient((client) =>
-          arbeit({
-            exec: (sql) => client.exec(sql),
-            query: (text, werte) => {
-              if (!haelt(text)) return client.query(text, werte);
-              stoerung.noch -= 1;
-              return Promise.reject(new Error("Datenbank antwortet nicht"));
-            },
-          }),
-        ),
-    },
-  };
-}
-
 async function zeileLesen(runner, callId) {
   return runner.withClient(async (client) => {
     await client.query(`SELECT set_config('app.current_tenant', $1, false)`, [TENANT]);
@@ -132,9 +112,11 @@ async function zeileLesen(runner, callId) {
 async function zweiInstanzen(t) {
   t.mock.method(console, "error", () => {});
   t.mock.method(console, "log", () => {});
-  const { store: instanzA, runner } = await makePgTestStore();
-  const { runner: runnerB, stoerung } = stoerbarerRunner(runner);
-  const instanzB = makePgStore(runnerB);
+  const db = await testdatenbankAlsRolleOhneSuperuser();
+  const runner = eineVerbindungNacheinander(db);
+  const instanzA = makePgStore(runner);
+  await instanzA.init();
+  const instanzB = makePgStore(runner);
   await instanzB.init();
   const protokoll = { abgerechnet: [], gewartet: [], eingereiht: [], handler: null };
   const attrappeB = vorspannDiAttrappe();
@@ -149,7 +131,7 @@ async function zweiInstanzen(t) {
       macheAuftrag: (verbindung) =>
         makeAnrufstartAuftrag({
           ...verbindung,
-          store: Object.assign(Object.create(instanzB), { anrufstartMarker: makePostgresAnrufstartMarker(runnerB) }),
+          store: Object.assign(Object.create(instanzB), { anrufstartMarker: makePostgresAnrufstartMarker(runner) }),
           anbieterGespraeche: { liste: async () => null, hole: async () => null },
           haltAnrufStartFest: () => {},
           beendeStartUnklar: async () => {},
@@ -178,7 +160,8 @@ async function zweiInstanzen(t) {
     });
     return { status: antwort.status, body: await antwort.json() };
   };
-  return { instanzB, runner, stoerung, protokoll, attrappeB, einreihen, post };
+  const stoereLesen = (callId, hoechstens) => stoereDatenbank(t, (text) => db.query(text), { ...lesenDesAnrufs(callId), hoechstens });
+  return { instanzB, runner, stoereLesen, protokoll, attrappeB, einreihen, post };
 }
 
 test("Anrufstart Queue-Pfad: ist die Antwort 200 da, liest eine zweite Instanz die Zeile aktiv und nicht leer", async (t) => {
@@ -197,25 +180,28 @@ test("Anrufstart Queue-Pfad: ist die Antwort 200 da, liest eine zweite Instanz d
 });
 
 test("Anrufstart Queue-Pfad: scheitert das Lesen der Anrufzeile zweimal, wartet der Auftrag und startet genau einmal", async (t) => {
-  const { stoerung, protokoll, attrappeB, post } = await zweiInstanzen(t);
+  const { stoereLesen, protokoll, attrappeB, post } = await zweiInstanzen(t);
   const { body } = await post();
-  stoerung.noch = 2;
+  const stoerung = await stoereLesen(body.callId, 2);
   assert.equal(await protokoll.handler({ payload: { callId: body.callId } }), "gestartet");
   assert.deepEqual(attrappeB.gewaehlt, [body.callId]);
-  assert.deepEqual(protokoll.gewartet, [WARTE_TAKT_MS, WARTE_TAKT_MS]);
+  assert.equal(await stoerung.treffer(), 2, "gescheiterte Leseversuche");
   assert.deepEqual(protokoll.abgerechnet, []);
+  await stoerung.beheben();
 });
 
 test("Anrufstart Queue-Pfad: bleibt das Lesen der Anrufzeile unmoeglich, endet der Anruf in der Datenbank ohne Wahl und mit freier Reserve", async (t) => {
-  const { runner, stoerung, protokoll, attrappeB, post } = await zweiInstanzen(t);
+  const { runner, stoereLesen, protokoll, attrappeB, post } = await zweiInstanzen(t);
   const { body } = await post();
-  stoerung.noch = LESE_VERSUCHE;
-  await assert.rejects(protokoll.handler({ payload: { callId: body.callId } }), /Datenbank antwortet nicht/);
+  const stoerung = await stoereLesen(body.callId, LESE_VERSUCHE);
+  await assert.rejects(protokoll.handler({ payload: { callId: body.callId } }), /Testaufbau: Lesen von call .* gestört/);
   assert.deepEqual(attrappeB.gewaehlt, []);
   assert.deepEqual(await zeileLesen(runner, body.callId), { status: "failed", failure_reason: "not-placed:anruf-nicht-lesbar" });
   assert.deepEqual(protokoll.abgerechnet, [body.callId]);
-  assert.deepEqual(protokoll.gewartet, Array(LESE_VERSUCHE - 1).fill(WARTE_TAKT_MS));
-  assert.ok(protokoll.gewartet.reduce((summe, ms) => summe + ms, 0) <= FRIST_NICHT_LESBAR_MS);
+  assert.equal(await stoerung.treffer(), LESE_VERSUCHE, "gescheiterte Leseversuche");
+  const gewartetMs = protokoll.gewartet.reduce((summe, ms) => summe + ms, 0);
+  assert.ok(gewartetMs <= FRIST_NICHT_LESBAR_MS, `bis zum Aufgeben vergehen ${gewartetMs} ms, erlaubt sind ${FRIST_NICHT_LESBAR_MS} ms`);
+  await stoerung.beheben();
 });
 
 test("Anrufstart Queue-Pfad: ein Auftrag mit unbekannter callId wirft, waehlt nicht und legt keine Zeile an", async (t) => {

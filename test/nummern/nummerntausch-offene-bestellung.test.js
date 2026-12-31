@@ -56,9 +56,8 @@ test("Nummerntausch: bei noch offener Bestellung der Ersatznummer gilt der Tausc
   await store.init();
   const anbieter = anbieterMitOffenerBestellung();
   const sipRegistrar = registrierer();
-  const zeilen = [];
 
-  await runNummerntausch({
+  const eintraege = await runNummerntausch({
     store,
     config: withConfigNamespaces({
       provisioningEnabled: true,
@@ -69,12 +68,10 @@ test("Nummerntausch: bei noch offener Bestellung der Ersatznummer gilt der Tausc
     sipRegistrar,
     inboundTrunkSchreiber: null,
     audit: { async record() {} },
-    logger: { log: (zeile) => zeilen.push(zeile), warn() {}, error() {} },
+    logger: { log() {}, warn() {}, error() {} },
   });
 
-  const tauschZeilen = zeilen.filter((zeile) => zeile.startsWith("[nummerntausch]"));
-  assert.equal(tauschZeilen.length, 1);
-  assert.match(tauschZeilen[0], /ergebnis=kauf_fehlgeschlagen$/);
+  assert.deepEqual(eintraege.map(({ ergebnis }) => ergebnis), ["kauf_fehlgeschlagen"]);
   assert.deepEqual(sipRegistrar.registriert, [], "die Ersatznummer wird nicht registriert");
   const { numbers } = await store.nummernbildVon(MANDANT);
   const alt = numbers.find((nummer) => nummer.id === ALTE_NUMMER_ID);

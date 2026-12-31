@@ -65,6 +65,7 @@ const modell = await starteAnbieterServer(({ body, res }) => {
 
 const GESPRAECH_LOESCHEN_GESTOERT = "conv_af_loeschen_gestoert";
 const GESPRAECH_SCHON_WEG = "conv_af_schon_weg";
+const GESPRAECH_OHNE_VERMERK = "conv_af_ohne_vermerk";
 const ZU_LOESCHEN = [GESPRAECH_LOESCHEN_GESTOERT, GESPRAECH_SCHON_WEG];
 const gespraeche = { loeschStatus: HTTP_OK, loeschungen: [] };
 const elevenlabs = await starteAnbieterServer(({ req, res }) => {
@@ -94,6 +95,7 @@ const beendeterAnruf = ({ id, gespraechId = null, summary = null }) =>
 const ANRUF = Object.freeze({
   LOESCHEN_GESTOERT: beendeterAnruf({ id: "call_af_loeschen_gestoert", gespraechId: GESPRAECH_LOESCHEN_GESTOERT }),
   SCHON_WEG: beendeterAnruf({ id: "call_af_schon_weg", gespraechId: GESPRAECH_SCHON_WEG }),
+  LOESCHUNG_OHNE_VERMERK: beendeterAnruf({ id: "call_af_ohne_vermerk", gespraechId: GESPRAECH_OHNE_VERMERK }),
   ABGELEGT: beendeterAnruf({ id: "call_af_abgelegt", summary: "Abgelegt: Termin am Freitag." }),
   IM_PROZESS: beendeterAnruf({ id: "call_af_im_prozess", summary: "Gestoert: Rechnung wird korrigiert." }),
   OHNE_NUTZUNG: beendeterAnruf({ id: "call_af_ohne_nutzung", summary: OHNE_NUTZUNG }),
@@ -194,6 +196,23 @@ test("anrufkosten-fehlen: scheitert das Löschen des Gesprächs bei ElevenLabs, 
   await gestiegen({ loeschen: 2 }, "der Lauf, in dem das Löschen gelingt, zählt nichts");
   await einLauf(t);
   await gestiegen({ loeschen: 2 }, "gelingt das Löschen, steigt nichts");
+});
+
+test("anrufkosten-fehlen: lässt sich eine Löschung bei ElevenLabs nicht vermerken, steigt speicher je Lauf um 1, bis der Vermerk gelingt", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const gestiegen = await zuwachsAb(t);
+  const { id } = ANRUF.LOESCHUNG_OHNE_VERMERK;
+  await setzeZeiten(id, { endeVorSekunden: DREI_MINUTEN_S, gespraechSekunden: GESPRAECH_61_S });
+  await srv.sql(LOESCHEN_VORMERKEN, [id, BOOTSTRAP_TENANT_ID]);
+  const vermerkGestoert = await stoereDatenbank(t, srv.sql, { tabelle: "anruf_kosten", bei: "UPDATE", wenn: `NEW.call_id = '${id}'` });
+
+  await einLauf(t);
+  await gestiegen({ speicher: 1 }, "erster Lauf: die nicht vermerkte Löschung zählt einmal");
+  await einLauf(t);
+  await gestiegen({ speicher: 2 }, "zweiter Lauf: sie zählt noch einmal");
+
+  await vermerkGestoert.beheben();
+  await einLauf(t);
+  await gestiegen({ speicher: 2 }, "gelingt der Vermerk, steigt nichts");
 });
 
 test("anrufkosten-fehlen: kann der Lauf die Datenbank nicht lesen, steigt speicher", { timeout: ZEITGRENZE_MS }, async (t) => {

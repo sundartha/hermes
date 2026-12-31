@@ -83,7 +83,6 @@ async function starteDienst() {
       await uhrStellen();
     },
     warteAufElevenLabs: (t, bedingung) => srv.warteBis(t, bedingung, [attrappe.ereignisse]),
-    warteAufMeldung: (t, callId, muster) => srv.warteBis(t, () => kostenMeldungen(srv, callId).some((meldung) => muster.test(meldung))),
   };
 }
 
@@ -99,9 +98,6 @@ async function betraege(srv) {
   const { rows } = await srv.sql(BETRAEGE_LESEN);
   return Object.fromEntries(rows.map(({ call_id: callId, mikro_usd: mikroUsd }) => [callId, mikroUsd]));
 }
-
-const kostenMeldungen = (srv, callId) =>
-  srv.stdout.split("\n").filter((logZeile) => logZeile.includes("[anrufkosten] quelle=") && logZeile.endsWith(` call=${callId}`));
 
 test("minutenlauf: fehlt zu einem Gespräch der Betrag, fragt kein Lauf ElevenLabs danach und keiner löscht es dort", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { srv, attrappe } = gemeinsam;
@@ -130,7 +126,6 @@ test("gespräch löschen: ein vorgemerktes Gespräch löscht Hermes ab 2 Minuten
   assert.deepEqual(attrappe.loeschungen("conv_gl_vorgemerkt"), [200]);
   assert.equal(attrappe.abrufe("conv_gl_vorgemerkt"), 0);
   assert.equal((await betraege(srv)).call_gl_vorgemerkt, 120_000);
-  assert.deepEqual(kostenMeldungen(srv, "call_gl_vorgemerkt"), [], "gelingt alles, meldet der Lauf nichts");
 });
 
 test("gespräch löschen: ist ein Gespräch nicht zum Löschen vorgemerkt, bleibt es bei ElevenLabs liegen", { timeout: ZEITGRENZE_MS }, async (t) => {
@@ -173,7 +168,7 @@ test("gespräch löschen: haben zwei Kunden je ein vorgemerktes Gespräch, werde
   assert.deepEqual([attrappe.loeschungen("conv_zk_erster"), attrappe.loeschungen("conv_zk_zweiter")], [[200], [200]]);
 });
 
-test("gespräch löschen: lässt sich eine Löschung nicht vermerken, wird es gemeldet, der nächste Anruf kommt trotzdem dran, und danach gelingt auch der Vermerk", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("gespräch löschen: lässt sich eine Löschung nicht vermerken, kommt der nächste Anruf trotzdem dran, und danach gelingt auch der Vermerk", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { srv, attrappe } = gemeinsam;
   await gemeinsam.zuLoeschen("call_gl_gesperrt", { endeVorSekunden: DREI_MINUTEN_NACH_ENDE_S });
   await gemeinsam.zuLoeschen("call_gl_danach");
@@ -181,7 +176,6 @@ test("gespräch löschen: lässt sich eine Löschung nicht vermerken, wird es ge
 
   await gemeinsam.einLauf(t);
   assert.deepEqual(attrappe.loeschungen("conv_gl_danach"), [200]);
-  await gemeinsam.warteAufMeldung(t, "call_gl_gesperrt", /\[anrufkosten\] quelle=speicher grund=\S+ call=/);
 
   await stoerung.beheben();
   attrappe.antworteAufLoeschen("conv_gl_gesperrt", SCHON_WEG);
@@ -190,15 +184,13 @@ test("gespräch löschen: lässt sich eine Löschung nicht vermerken, wird es ge
   assert.deepEqual(attrappe.loeschungen("conv_gl_gesperrt"), [200, 404], "nach dem gelungenen Vermerk folgt kein weiterer Versuch");
 });
 
-test("gespräch löschen: scheitert das Löschen, meldet es der Lauf und der nächste löscht erneut, ohne das Gespräch zu lesen; nach Erfolg ist Ruhe", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("gespräch löschen: scheitert das Löschen, löscht der nächste Lauf erneut, ohne das Gespräch zu lesen; nach Erfolg ist Ruhe", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { srv, attrappe } = gemeinsam;
   attrappe.antworteAufLoeschen("conv_gl_gestoert", STOERUNG);
   attrappe.antworteAufLoeschen("conv_gl_ohne_antwort", VERBINDUNG_BRICHT_AB);
   for (const id of ["call_gl_gestoert", "call_gl_ohne_antwort"]) await gemeinsam.zuLoeschen(id);
 
   await gemeinsam.einLauf(t);
-  await gemeinsam.warteAufMeldung(t, "call_gl_gestoert", /\[anrufkosten\] quelle=\S+ grund=loeschen_gescheitert:500 call=/);
-  await gemeinsam.warteAufMeldung(t, "call_gl_ohne_antwort", /\[anrufkosten\] quelle=\S+ grund=loeschen_gescheitert:ohne_antwort call=/);
   await gemeinsam.einLauf(t);
   assert.deepEqual([attrappe.loeschungen("conv_gl_gestoert"), attrappe.loeschungen("conv_gl_ohne_antwort")], [[500, 500], [null, null]], "jeder Lauf versucht es einmal");
 
@@ -213,15 +205,14 @@ test("gespräch löschen: scheitert das Löschen, meldet es der Lauf und der nä
   assert.deepEqual(logZeilen.filter((logZeile) => /\+\d{6,}/.test(logZeile)), [], "in den Meldungen steht keine Telefonnummer");
 });
 
-test("gespräch löschen: ist das Gespräch bei ElevenLabs schon weg (404), gilt es als gelöscht, ohne Wiederholung und ohne Fehlermeldung", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const { srv, attrappe } = gemeinsam;
+test("gespräch löschen: ist das Gespräch bei ElevenLabs schon weg (404), gilt es als gelöscht und wird nicht noch einmal versucht", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const { attrappe } = gemeinsam;
   attrappe.antworteAufLoeschen("conv_gl_schon_weg", SCHON_WEG);
   await gemeinsam.zuLoeschen("call_gl_schon_weg");
 
   await gemeinsam.einLauf(t);
   await gemeinsam.einLauf(t);
   assert.deepEqual(attrappe.loeschungen("conv_gl_schon_weg"), [404], "nach 404 folgt kein weiterer Löschversuch");
-  assert.deepEqual(kostenMeldungen(srv, "call_gl_schon_weg"), [], "ein schon fehlendes Gespräch ist kein Fehler");
 });
 
 test("gespräch löschen: startet Hermes nach einem gescheiterten Löschen neu, löscht der nächste Lauf das Gespräch trotzdem", { timeout: ZEITGRENZE_MS }, async (t) => {

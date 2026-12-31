@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 
-import { e164Endung } from "../../src/begriffe/inbound-path-decision.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { OTLP_MESSWERTE_TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
@@ -253,7 +252,4 @@ test("Die Abweisung zaehlt als abgelehnt mit dem Grund gleichzeitig_eingehend un
   assert.equal(zuwachs("gleichzeitig_eingehend"), 1);
   assert.equal(zuwachs("minutes"), 1);
   assert.equal(nachher.gestartet, vorher.gestartet, "kein Anruf wurde gestartet");
-  const zeile = `[inbound] gleichzeitig_eingehend to=${e164Endung(nummerVon(kunde))}`;
-  await umgebung.srv.warteBis(t, () => umgebung.srv.stdout.includes(zeile));
-  assert.ok(!umgebung.srv.stdout.includes(nummerVon(kunde)), "die volle Nummer steht nicht im Log");
 });

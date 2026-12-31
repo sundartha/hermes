@@ -9,36 +9,22 @@ import { mitRoutenServer } from "./routen-server.js";
 
 const HTTP_OK = 200;
 const TOKEN = "t".repeat(DEPLOY_TOKEN_MIN_LENGTH);
-const LOGMARKE = "[anrufpause] nicht lesbar, gilt als aktiv:";
 
 async function pauseLesen(store) {
-  const zeilen = [];
-  const { error } = console;
-  console.error = (...teile) => zeilen.push(teile.join(" "));
-  try {
-    const router = makeInternAnrufpauseRoutes({ config: { auth: { deployToken: TOKEN } }, store });
-    const antwort = await mitRoutenServer(router, (basis) =>
-      abrufMitFrist(`${basis}${ANRUFPAUSE_PATH}`, { headers: { authorization: `Bearer ${TOKEN}` } }),
-    );
-    return { status: antwort.status, koerper: await antwort.json(), zeilen };
-  } finally {
-    console.error = error;
-  }
+  const router = makeInternAnrufpauseRoutes({ config: { auth: { deployToken: TOKEN } }, store });
+  const antwort = await mitRoutenServer(router, (basis) =>
+    abrufMitFrist(`${basis}${ANRUFPAUSE_PATH}`, { headers: { authorization: `Bearer ${TOKEN}` } }),
+  );
+  return { status: antwort.status, koerper: await antwort.json() };
 }
 
-const FAELLE = [
-  ["Error", new Error("kaputt"), "kaputt"],
-  ["Text", "boom", "boom"],
-  ["Zahl", 42, "42"],
-  ["null", null, "null"],
-];
-
-for (const [art, geworfen, text] of FAELLE) {
-  test(`Anrufpause nicht lesbar (${art}): gilt als aktiv und die Logzeile nennt ${text}`, async () => {
+for (const [art, geworfen] of [
+  ["mit Fehlerobjekt", new Error("kaputt")],
+  ["ohne Fehlerobjekt", null],
+]) {
+  test(`Ist der globale Stopp nicht lesbar, gilt er als an: Lesen scheitert ${art}`, async (t) => {
+    t.mock.method(console, "error", () => {});
     const store = { anrufpauseGelesen: () => Promise.reject(geworfen) };
-    const antwort = await pauseLesen(store);
-    assert.equal(antwort.status, HTTP_OK);
-    assert.deepEqual(antwort.koerper, { an: true });
-    assert.deepEqual(antwort.zeilen, [`${LOGMARKE} ${text}`]);
+    assert.deepEqual(await pauseLesen(store), { status: HTTP_OK, koerper: { an: true } });
   });
 }

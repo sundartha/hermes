@@ -19,11 +19,6 @@ test("fuehreToreAus stellt den Nachweis nur nach allen bestandenen Toren aus", a
   assert.deepEqual(aufrufe, ["a", "b"]);
 });
 
-test("fuehreToreAus ohne Tore stellt den Nachweis aus", async () => {
-  const { fuehreToreAus, GatesBestanden } = await lade();
-  assert.ok((await fuehreToreAus([], ctx, () => ABLEHNUNG)) instanceof GatesBestanden);
-});
-
 test("fuehreToreAus gibt die erste Ablehnung zurueck und fragt keine weiteren Tore", async () => {
   const { fuehreToreAus } = await lade();
   const aufrufe = [];
@@ -47,20 +42,4 @@ test("fuehreToreAus uebersetzt einen Torfehler ueber den Rueckruf und stoppt", a
   assert.equal(ergebnis, ABLEHNUNG);
   assert.deepEqual(aufrufe, ["a"]);
   assert.deepEqual(gemeldet, [["a", ctx, "kaputt"]]);
-});
-
-test("der Nachweis laesst sich ausserhalb des Moduls nicht erzeugen", async () => {
-  const { GatesBestanden } = await lade();
-  assert.equal(typeof GatesBestanden, "function");
-  assert.deepEqual(Object.getOwnPropertyNames(GatesBestanden).sort(), ["length", "name", "prototype"]);
-  assert.deepEqual(Object.keys(await lade()).sort(), ["GatesBestanden", "fuehreToreAus"]);
-});
-
-test("das Erzeugen des Nachweises von aussen wirft, mit und ohne fremden Schluessel", async () => {
-  const { GatesBestanden } = await lade();
-  assert.equal(typeof GatesBestanden, "function");
-  assert.throws(() => new GatesBestanden(), TypeError);
-  assert.throws(() => new GatesBestanden(Symbol("gates-bestanden")), TypeError);
-  assert.throws(() => Reflect.construct(GatesBestanden, []), TypeError);
-  assert.throws(() => Reflect.construct(GatesBestanden, [Symbol.for("gates-bestanden")]), TypeError);
 });

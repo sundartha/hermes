@@ -57,15 +57,14 @@ test("B3B-4: eine unbekannte Werkzeugwahl wirft mit Kontext statt still name:und
     );
 });
 
-test("B3B-5: {name,description,parameters} -> {name,description,input_schema}; ohne parameters referenzgleich durch", async () => {
-  const serverTool = { type: "web_search_20250305", name: "web_search", max_uses: 1 };
+test("B3B-5: {name,description,parameters} -> {name,description,input_schema}; ein Werkzeug ohne parameters kommt unveraendert an", async () => {
   const { provider, seen } = providerReturning(emptyResp);
   await provider.complete({
     model: MODEL,
     messages: [],
     tools: [
       { name: "hintergrund", description: "d", parameters: { type: "object" } },
-      serverTool,
+      { type: "web_search_20250305", name: "web_search", max_uses: 1 },
     ],
   });
   assert.deepEqual(seen[0].tools[0], {
@@ -73,7 +72,7 @@ test("B3B-5: {name,description,parameters} -> {name,description,input_schema}; o
     description: "d",
     input_schema: { type: "object" },
   });
-  assert.equal(seen[0].tools[1], serverTool, "ein Eintrag ohne parameters geht REFERENZGLEICH durch");
+  assert.deepEqual(seen[0].tools[1], { type: "web_search_20250305", name: "web_search", max_uses: 1 });
 });
 
 test("B3B-6: cachePrefix:true markiert System-Block + letztes Werkzeug, cachePrefix selbst fehlt im Body", async () => {

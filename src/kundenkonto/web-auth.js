@@ -9,6 +9,8 @@ import {
   pruefeKoerper,
   anfrage,
   jetztMs,
+  MS_PER_DAY,
+  MS_PER_SECOND,
   fristSignal,
   createRateLimiter,
   HTTP_BAD_REQUEST,
@@ -25,6 +27,7 @@ import { inEigenerTransaktion, kaufBestaetigen } from "../store/eingang.js";
 import { resolveOnboardCountry, tenantGeoForCountry } from "./geo/resolve.ts";
 import { config } from "../config.ts";
 import { istBetreiber, istEingetragen } from "./betreiber.ts";
+import { SESSION_AUFBEWAHRUNG_TAGE } from "./session-aufbewahrung.ts";
 
 const GRUND = "Der Kunde entsteht erst in dieser Transaktion, eine Ablehnung nimmt ihn zurück";
 const RANDOM_BYTES = 16;
@@ -135,8 +138,11 @@ export const KAUF_COOKIE = "__Host-kauf";
 
 const LOGIN_FLOW_COOKIE_NAMES = ["pkce_verifier", "oauth_state", "oidc_nonce"];
 
+const SITZUNG_ABMELDBAR_SEKUNDEN = (SESSION_AUFBEWAHRUNG_TAGE * MS_PER_DAY) / MS_PER_SECOND;
+
 export function setzeSitzungsCookie(res, { id, secret, ttlSeconds }) {
-  res.append("Set-Cookie", cookieAttrs(SESSION_COOKIE_NAME, signValue(id, secret), ttlSeconds));
+  const cookieSekunden = ttlSeconds + SITZUNG_ABMELDBAR_SEKUNDEN;
+  res.append("Set-Cookie", cookieAttrs(SESSION_COOKIE_NAME, signValue(id, secret), cookieSekunden));
 }
 
 export function readSignedCookie(req, name, secret) {

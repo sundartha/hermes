@@ -133,14 +133,15 @@ test("Hat Server A das Abo beendet, bekommt der Kunde durch eine Anmeldung auf S
   await nichtsAngelegt(umgebung);
 });
 
-for (const [was, bei] of LESEAUSFAELLE) {
+for (const [was, ausfall] of LESEAUSFAELLE) {
   test(`Sind ${was} nicht lesbar, antwortet die Anmeldung mit persistence_failed, legt nichts an und fragt den Anbieter nichts`, async (t) => {
     const umgebung = await aufbau(t);
     const b = await umgebung.server();
-    b.stoerung.bei = bei;
+    const stoerung = await umgebung.stoere(ausfall);
 
     const antwort = await b.anmelden();
     await b.abarbeiten();
+    await stoerung.beheben();
 
     assert.deepEqual(antwort, NICHT_GESPEICHERT);
     await nichtsAngelegt(umgebung);
@@ -187,13 +188,13 @@ test("Lassen sich die Kundendaten bei der Anmeldung nicht schreiben, bleibt kein
   const umgebung = await aufbau(t);
   await umgebung.ausfuehren(ZEITZONE_USA);
   const a = await umgebung.server();
-  a.stoerung.bei = /^\s*UPDATE tenant\b[\s\S]*\bowner_name\b/;
+  const stoerung = await umgebung.stoere({ tabelle: "tenant", bei: "UPDATE", wenn: "NEW.owner_name IS DISTINCT FROM OLD.owner_name" });
 
   assert.deepEqual(await a.anmelden(ANGABEN_AUS_DEUTSCHLAND), NICHT_GESPEICHERT);
   await a.abarbeiten();
   await nichtsAngelegt(umgebung);
 
-  a.stoerung.bei = null;
+  await stoerung.beheben();
   const gelungen = await a.anmelden(ANGABEN_AUS_DEUTSCHLAND);
   await a.abarbeiten();
   assert.equal(gelungen.status, 200, JSON.stringify(gelungen));

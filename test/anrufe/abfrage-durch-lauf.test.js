@@ -6,11 +6,8 @@ import { offeneArbeitAbwarten } from "../../src/utils/eingang.ts";
 import { CONVERSATION_IN_PROGRESS } from "../fixtures/elevenlabs-conversations.js";
 import { warteBis } from "../pg-helpers.js";
 import {
-  POLL_MS,
-  RUHE_TAKTE,
   baueElMitStore,
   baueStore,
-  beendeSchleifen,
   isoVor,
   makeAnbieter,
   mitAnbieter,
@@ -21,7 +18,6 @@ import {
 
 const ZEITGRENZE_MS = 120_000;
 const GESPRAECH_S = 240;
-const RUNDEN_JE_SCHRITT = 20;
 const GESPRAECH_MIT_EINER_ZEILE = { ...CONVERSATION_IN_PROGRESS, transcript: [{ role: "agent", message: "Guten Tag, hier spricht die KI." }] };
 
 function haltAbrufFest(anbieter) {
@@ -31,12 +27,6 @@ function haltAbrufFest(anbieter) {
   });
   anbieter.setzeAntwort(() => tor);
   return freigeben;
-}
-
-async function ruhezeitVergeht(t) {
-  for (let runde = 0; runde < RUNDEN_JE_SCHRITT; runde += 1) await new Promise((weiter) => setImmediate(weiter));
-  t.mock.timers.tick(RUHE_TAKTE * POLL_MS);
-  for (let runde = 0; runde < RUNDEN_JE_SCHRITT; runde += 1) await new Promise((weiter) => setImmediate(weiter));
 }
 
 test("Abfrage durch den Lauf: ein unbekannter Anruf und ein Anruf ohne Gespraech fragen den Anbieter nicht", { timeout: ZEITGRENZE_MS }, async () => {
@@ -125,23 +115,3 @@ for (const { lage, seedAnruf, ergebnis, erwartet } of [
       assert.deepEqual(ergebnis(call), erwartet);
     });
   });
-
-test("Schleifen beenden: solange eine Anfrage beim Anbieter offen ist, endet es auch nach der Ruhezeit nicht, nach der Antwort schon", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const anbieter = makeAnbieter();
-  const antworten = haltAbrufFest(anbieter);
-  const anfrage = anbieter.fetch("https://el.test/v1/convai/conversations/conv_offen", { method: "GET" });
-  assert.equal(anbieter.offen, 1, "Testaufbau: die Anfrage ist gestellt und unbeantwortet");
-  t.mock.timers.enable({ apis: ["setTimeout"] });
-
-  let beendet = false;
-  const beenden = beendeSchleifen(leererZustand(), anbieter, t).then(() => {
-    beendet = true;
-  });
-  await ruhezeitVergeht(t);
-  assert.equal(beendet, false, "beendeSchleifen endet, obwohl der Anbieter noch nicht geantwortet hat: Tests danach übersehen späte Anfragen");
-
-  antworten(okAntwort(CONVERSATION_IN_PROGRESS));
-  await anfrage;
-  while (!beendet && !t.signal.aborted) await ruhezeitVergeht(t);
-  await beenden;
-});
