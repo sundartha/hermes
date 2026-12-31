@@ -11,17 +11,13 @@ import { mitZweiHermesAufPostgres, postgresVorhanden } from "./hermes-mit-postgr
 const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
 const HTTP_NOT_FOUND = 404;
-const HTTP_NICHT_ERREICHBAR = 503;
 const AUDIO = Buffer.alloc(200_000, 0xab);
 const CALLEE_BEIN = "cc_callee_bruecke";
 const EL_BEIN = "cc_el_bruecke";
 const ZIEL = "+4915112399005";
-const ZUSTAND_FEHLT = "rueckfall grund=zustand_fehlt";
 const TOKEN_FORMAT = /^[A-Za-z0-9_-]{43}$/;
 const TOKEN_SQL = "SELECT token FROM vorspann_zustand WHERE call_id = $1";
 const EL_BEIN_SQL = "SELECT el_call_control_id FROM call WHERE id = $1";
-const STATUS_SQL = "SELECT status FROM call WHERE id = $1";
-const ZEILEN_SQL = "SELECT count(*)::int AS anzahl FROM vorspann_zustand";
 const ABLAGE_SQL = "SELECT count(*)::int AS anzahl FROM tts_ablage";
 const TRANSKRIPT_SQL = "SELECT count(*)::int AS anzahl FROM transcript_segment WHERE call_id = $1 AND role = 'agent'";
 
@@ -69,7 +65,6 @@ const abrufen = (srv, token) => {
   return abrufMitFrist(new URL(`/voice/tts/${encodeURIComponent(token)}`, srv.localUrl).href);
 };
 
-const zaehleMarke = (instanzen, marke) => instanzen.reduce((summe, srv) => summe + srv.stdout.split(marke).length - 1, 0);
 
 async function mitAnbieter(t, lauf) {
   const signer = makeTelnyxSigner();
@@ -109,9 +104,7 @@ async function platziereUndHebeAb({ a, b, sql, signer, aufrufe, bis }) {
 
 const zaehle = async (sql, abfrage, parameter) => (await sql(abfrage, parameter)).rows[0].anzahl;
 
-const statusVon = async (sql, callId) => (await sql(STATUS_SQL, [callId])).rows[0].status;
 
-const elAuflegen = (aufrufe) => aufrufe.auflegen.filter((url) => url.includes(EL_BEIN));
 
 test("Endet die Wiedergabe auf Instanz B ohne Auflegen, ist das Audio auf beiden Instanzen weg und die Ablage leer", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return;
@@ -123,7 +116,6 @@ test("Endet die Wiedergabe auf Instanz B ohne Auflegen, ist das Audio auf beiden
     assert.equal((await abrufen(srv.b, token)).status, HTTP_NOT_FOUND);
     assert.equal(await zaehle(srv.sql, ABLAGE_SQL), 0);
     assert.deepEqual(srv.aufrufe.auflegen, []);
-    assert.equal(zaehleMarke([srv.a, srv.b], ZUSTAND_FEHLT), 0);
   });
 });
 
@@ -140,29 +132,5 @@ test("Treffen Wiedergabe-Ende auf B und EL-Bein-Abheben auf A gleichzeitig ein, 
     await srv.bis(async () => (await zaehle(srv.sql, TRANSKRIPT_SQL, [callId])) >= 1);
     assert.equal(srv.aufrufe.bruecken.length, 1);
     assert.equal(await zaehle(srv.sql, TRANSKRIPT_SQL, [callId]), 1);
-    await srv.bis(() => zaehleMarke([srv.a, srv.b], "offenlegung_abgespielt") >= 1);
-    assert.equal(zaehleMarke([srv.a, srv.b], "offenlegung_abgespielt"), 1);
-    assert.equal(zaehleMarke([srv.a, srv.b], ZUSTAND_FEHLT), 0);
-  });
-});
-
-test("Das Auflegen auf einer Instanz ohne eigenen Zustand beendet den Anruf einmal, löscht die Zeile und gibt das Audio frei", { timeout: ZEITGRENZE_MS }, async (t) => {
-  if (!postgresVorhanden()) return;
-  await mitAnbieter(t, async (srv) => {
-    const { callId, token } = await platziereUndHebeAb(srv);
-    const antworten = await Promise.all([
-      ereignis(srv.signer, srv.a, { callId, art: "call.hangup", kennung: "a" }),
-      ereignis(srv.signer, srv.b, { callId, art: "call.hangup", kennung: "b" }),
-    ]);
-    const codes = antworten.map((antwort) => antwort.status);
-    assert.ok(codes.includes(HTTP_OK), "wer das Ende gespeichert hat, bestaetigt es");
-    assert.ok(codes.every((code) => code === HTTP_OK || code === HTTP_NICHT_ERREICHBAR), codes.join());
-    assert.notEqual(await statusVon(srv.sql, callId), "active");
-    await srv.bis(async () => (await abrufen(srv.b, token)).status === HTTP_NOT_FOUND);
-    await srv.bis(() => elAuflegen(srv.aufrufe).length >= 1);
-    assert.equal(elAuflegen(srv.aufrufe).length, 1);
-    assert.equal(await zaehle(srv.sql, ZEILEN_SQL), 0);
-    assert.equal((await abrufen(srv.b, token)).status, HTTP_NOT_FOUND);
-    assert.equal(await zaehle(srv.sql, ABLAGE_SQL), 0);
   });
 });

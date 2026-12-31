@@ -4,7 +4,7 @@ import { uhrVorstellen } from "../../../test/helpers/test-uhr.js";
 import * as api from "../src/lib/api.js";
 import {
   ANSWERS, BROWSER_IS_AT_LOGIN, CALL, COUNTRY_LABEL, DESKTOP, EMAIL, GATEWAY, HELP_TARGET, IN_PAGE, LEAVE_TAB, LOGIN_TARGET, NUMBER, NUMBER_SHOWN, ONE_MINUTE_MS, PAGE,
-  PHONE, RETURN_TO_TAB, SIGNED_OUT_PATH, SKIP, STATE_PATH, TAB_AND_CLOCK, CARD_TEXT, account, answerLogoutWith,
+  PAYMENT_LINKS_OUTSIDE_FOOTER, PHONE, RESTORED_FROM_CACHE, RETURN_TO_TAB, SIGNED_OUT_PATH, SKIP, STATE_PATH, TAB_AND_CLOCK, CARD_TEXT, account, answerLogoutWith,
   answerStateWith, assertTranslated, cardSays, clickLanguage, comeBackAfterAMinute, countryIsShown, linkIsShown, loggedOut, loggedOutVia, loginRequests, logoutCount, lookWhen,
   noConnection, oneLine, openPage, serverError, signedOut, siteOrigin, startAccountSite, stateRequests, stopAccountSite, textIsShown, WEBSITE, withTab,
 } from "./neuer-kundenbereich-im-browser.js";
@@ -32,8 +32,6 @@ const SHORTEST_SENTENCE = 20;
 const having = (options) => ({ language } = {}) => account({ language, ...options });
 const provisioning = having({ numberStatus: "provisioning" });
 const failed = having({ numberStatus: "failed" });
-
-const RESTORED_FROM_CACHE = `dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }))`;
 
 const usableButton = (label) => `[...document.querySelectorAll("button")].find((one) => one.checkVisibility() && !one.disabled && one.innerText.trim() === ${JSON.stringify(label)})`;
 const buttonIsUsable = (label) => `Boolean(${usableButton(label)})`;
@@ -353,6 +351,7 @@ function failureTests() {
         const sentences = (await tab.evaluate(TEXTS_OUTSIDE_FOOTER)).filter((text) => text.length >= SHORTEST_SENTENCE && text !== TRY_AGAIN);
         assert.ok(sentences.length > 0, "Zum Knopf fehlt ein Satz, was los ist");
         assertNoCustomerData(seen);
+        assert.equal(await tab.evaluate(PAYMENT_LINKS_OUTSIDE_FOOTER), 0, "Ohne geladenen Bereich bietet die Seite einen Tarif an");
         assertFooterShown(seen);
         assertNotSentToLogin(tab, "der Kunde angemeldet sein kann");
 

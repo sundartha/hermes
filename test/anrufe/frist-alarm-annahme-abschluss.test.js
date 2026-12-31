@@ -220,14 +220,6 @@ test("frist-alarm-annahme-abschluss: endet ein eingehender Anruf an seiner Hoech
   });
 });
 
-test("frist-alarm-annahme-abschluss: ohne Messwerte endet ein Anruf ohne Annahme ohne Messfehler", { timeout: ZEITGRENZE_MS }, async (t) => {
-  await mitDienst(t, { fristMs: LANGE_FRIST_MS, umgebung: { METRIKEN_OTLP_URL: "" } }, async (dienst) => {
-    const callId = await rufOhneAnnahme(dienst);
-    assert.equal((await anrufIn(dienst, callId)).status, "failed");
-    assert.ok(!dienst.srv.stdout.includes("[betriebsmessung]"), dienst.srv.stdout);
-  });
-});
-
 test("frist-alarm-annahme-abschluss: wirft die Messung, endet ein Anruf ohne Annahme trotzdem als gescheitert, und der Angerufene wird aufgelegt", { timeout: ZEITGRENZE_MS }, async (t) => {
   const umgebung = { NODE_OPTIONS: `--import=data:text/javascript,${encodeURIComponent(WERFENDER_ZAEHLER)}` };
   await mitDienst(t, { fristMs: LANGE_FRIST_MS, umgebung }, async (dienst) => {

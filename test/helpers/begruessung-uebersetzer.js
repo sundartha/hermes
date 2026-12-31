@@ -34,11 +34,6 @@ export const JAPANISCH = Object.freeze({
   ersatz: "依頼人",
 });
 
-export const JAPANISCH_NAME_VOR_OWNER = Object.freeze({
-  ...JAPANISCH,
-  kiSatzMitName: "{name}さんのために、{owner}のAIアシスタントがこの会話を要約します。",
-});
-
 const NACH_ENGLISCHEM_SATZ = Object.freeze({
   "Hello, this is Hermes.": "kopf",
   "I am the AI assistant of {owner}, and I will summarise this conversation for {name}.": "kiSatzMitName",
@@ -48,8 +43,6 @@ const NACH_ENGLISCHEM_SATZ = Object.freeze({
   "I am leaving this message because nobody picked up. {reason} I will try again later. Goodbye.": "mailbox",
   "its owner": "ersatz",
 });
-
-export const ENGLISCHE_SAETZE = Object.freeze(Object.keys(NACH_ENGLISCHEM_SATZ));
 
 function angefragteSaetze(anfrage) {
   const inhalt = (anfrage.messages ?? [])
@@ -88,20 +81,23 @@ function modellAntwort(anfrage, saetze, verhalten) {
   return makeJsonMessage("msg_begruessung")([ohneWerkzeug ? text(JSON.stringify(texte)) : toolUse(werkzeugName, { texte })]);
 }
 
-export async function starteBegruessungsUebersetzer({ art = UEBERSETZER.GUELTIG, abweichend = {} } = {}) {
+export async function starteBegruessungsUebersetzer({ jeSprache = {} } = {}) {
   const lage = { wahlenBisher: () => 0 };
   const begruessungsAnfragen = [];
   const server = await starteAnbieterServer(({ body, res }) => {
     const anfrage = JSON.parse(body);
     const saetze = angefragteSaetze(anfrage);
     if (!saetze.includes(KENNZEICHEN_DER_BEGRUESSUNG)) return antworte(res, HTTP_UNAUTHORIZED, ABGELEHNT);
-    begruessungsAnfragen.push({ sprache: sprachcodeDerAnweisung(anfrage.system), saetze, wahlenVorher: lage.wahlenBisher() });
+    const sprache = sprachcodeDerAnweisung(anfrage.system);
+    const { art = UEBERSETZER.GUELTIG, abweichend = {} } = jeSprache[sprache] ?? {};
+    begruessungsAnfragen.push({ sprache, saetze, wahlenVorher: lage.wahlenBisher() });
     if (art === UEBERSETZER.FEHLER) return antworte(res, HTTP_FEHLER, FEHLERANTWORT);
     return antworte(res, HTTP_OK, modellAntwort(anfrage, saetze, { art, abweichend }));
   });
   return {
     url: server.url,
     begruessungsAnfragen: () => [...begruessungsAnfragen],
+    anfragenFuer: (sprache) => begruessungsAnfragen.filter((anfrage) => anfrage.sprache === sprache),
     beobachteWahlen: (zaehler) => {
       lage.wahlenBisher = zaehler;
     },

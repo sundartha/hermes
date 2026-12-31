@@ -145,6 +145,13 @@ function runOwnScript(doc, options) {
   };
   sandbox.clearTimeout = (id) => timeoutFns.delete(id);
 
+  const netzaufrufe = [];
+  for (const weg of ["fetch", "XMLHttpRequest", "WebSocket"])
+    sandbox[weg] = function netzweg() {
+      netzaufrufe.push(weg);
+      return new Promise(() => {});
+    };
+
   if (options && options.readyBeforeScript) sandbox[UI_READY_FLAG] = true;
 
   vm.createContext(sandbox);
@@ -155,6 +162,7 @@ function runOwnScript(doc, options) {
       for (const h of listeners.message || []) h({ data, source: sandbox.parent });
     },
     posted: sandbox._posted,
+    netzaufrufe,
     intervalFns,
     timeoutFns,
     fireInterval: () => {
@@ -619,4 +627,29 @@ test("Kriterium 10: die neueste Zeile des Gespraechs steht mit ihrem Sprecher im
   assert.deepEqual(doc.fach(), ["Hermes", "Guten Tag"]);
   melde([agent, { role: "counterparty", text: "Hallo <b>da</b>" }]);
   assert.deepEqual(doc.fach(), [meta["hermes/labels"]["Other party"], "Hallo <b>da</b>"]);
+});
+
+const werkzeugaufrufe = (env, name) => env.posted.filter(({ method, params }) => method === "tools/call" && params.name === name);
+const antworteAuf = (env, { id }, felder) =>
+  env.emit({ jsonrpc: "2.0", id, result: { structuredContent: { call_id: "call_1", failure_reason: null, last_transcript_lines: [], ...felder } } });
+
+test("X-6: die Karte spricht von der Anmeldung bis zum Ergebnis nur mit dem Assistenten und oeffnet nie selbst eine Verbindung ins Netz", () => {
+  const doc = makeFakeDocument();
+  const env = runOwnScript(doc, { mitBruecke: true });
+  doc.slot("call_id").textContent = "call_1";
+
+  const [anmeldung] = env.posted;
+  assert.equal(anmeldung.method, "ui/initialize");
+  env.emit({ jsonrpc: "2.0", id: anmeldung.id, result: {} });
+  antworteAuf(env, werkzeugaufrufe(env, "get_call_status")[0], { status: "in_progress", duration_s: 5, last_transcript_lines: [{ role: "agent", text: "hallo" }] });
+  assert.deepEqual(doc.fach(), ["Hermes", "hallo"], "der laufende Anruf ist angezeigt");
+
+  env.fireInterval();
+  doc.cancelButton().click();
+  assert.equal(werkzeugaufrufe(env, "cancel_call").length, 1);
+  antworteAuf(env, werkzeugaufrufe(env, "get_call_status")[1], { status: "completed", duration_s: 42 });
+  antworteAuf(env, werkzeugaufrufe(env, "get_call_result")[0], { result_summary: "Termin gebucht." });
+  assert.deepEqual(doc.fach(), ["Termin gebucht."], "das Ergebnis ist angezeigt");
+
+  assert.deepEqual(env.netzaufrufe, []);
 });

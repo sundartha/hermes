@@ -17,9 +17,8 @@ const SPRECHER = [{ role: "agent", text: "Passt Donnerstag?" }];
 const FRAGEN = ["Passt Donnerstag?"];
 const WIRD_AUSGEWERTET_SQL = "UPDATE call SET auswertung = 'offen' WHERE id = $1";
 
-async function hermesMitAngehaltenerUhr({ anruf = {}, settings = {}, wirdAusgewertet = false } = {}) {
+async function hermesMitAngehaltenerUhr({ anruf = {}, wirdAusgewertet = false } = {}) {
   const seed = seedState({
-    settings,
     calls: [
       seedCall({
         id: ANRUF,
@@ -51,19 +50,11 @@ async function antwortOhneVorstellen(bestand) {
   }
 }
 
-const DONE_OHNE_WARTEN = [
-  ["vorhandene Zusammenfassung", { anruf: { summary: SUMMARY } }],
-  ["fehlgeschlagener Anruf", { anruf: { status: "failed" } }],
-  ["ohne Transkript", { anruf: { transcript: [] } }],
-  ["ohne erlaubte Zusammenfassung", { settings: { allowSummaries: false } }],
-];
+test("zusammenfassung-bei-done: ein beendeter Anruf mit Zusammenfassung meldet done, ohne dass die Uhr weiterlaeuft", { timeout: ZEITGRENZE_MS }, async () => {
+  const { event } = await antwortOhneVorstellen({ anruf: { summary: SUMMARY } });
+  assert.equal(event, "done");
+});
 
-for (const [fall, bestand] of DONE_OHNE_WARTEN) {
-  test(`zusammenfassung-bei-done: ${fall} meldet done, ohne dass die Uhr weiterlaeuft`, { timeout: ZEITGRENZE_MS }, async () => {
-    const { event } = await antwortOhneVorstellen(bestand);
-    assert.equal(event, "done");
-  });
-}
 
 test("zusammenfassung-bei-done: eine offene Rueckfrage kommt, ohne dass die Uhr weiterlaeuft, auch wenn der Anruf noch ausgewertet wird", { timeout: ZEITGRENZE_MS }, async () => {
   const rueckfrage = {

@@ -35,7 +35,8 @@ async function aufbau() {
 test("V3-F2: eine zweite Instanz findet die Konversation eines Anrufs in der Datenbank", async () => {
   const { b, callId } = await aufbau();
   assert.equal(await b.anderesAnrufMitKonversation("call_anderer", KONVERSATION), true);
-  assert.equal(await b.anderesAnrufMitKonversation(callId, KONVERSATION), false);
+  assert.equal(await b.anderesAnrufMitKonversation(callId, KONVERSATION), false, "die eigene Konversation gilt fuer denselben Anruf nicht als belegt");
+  assert.equal(await b.anderesAnrufMitKonversation("call_anderer", "conv_an_keinem_anruf"), false, "eine Konversation, die kein Anruf traegt, ist frei");
 });
 
 test("V3-F3: eine zweite Instanz listet die aktiven Anrufe eines Kunden und zaehlt seine Anrufe seit einem Zeitpunkt aus der Datenbank", async () => {
