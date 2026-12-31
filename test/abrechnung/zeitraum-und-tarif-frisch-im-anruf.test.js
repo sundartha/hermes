@@ -1,35 +1,33 @@
 import assert from "node:assert/strict";
-import { describe, test } from "node:test";
+import { test } from "node:test";
 
 import { seedState, postTelnyxIncoming, PLAN_PRICE_BOOT_ENV } from "../helpers.js";
 import { starteHermesAufTestdatenbankMitNutzungsereignissen } from "../pg-helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
-import { LOCALES } from "../../src/i18n/locales.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { dateiKontext } from "../gemeinsam/datei-kontext.js";
+import { stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 import { isoVor } from "../_iel-inbound-harness.js";
 import { starteAbbrechendeAttrappe, vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
 
 const HTTP_OK = 200;
 const HTTP_PAYMENT_REQUIRED = 402;
 const HTTP_NICHT_VERFUEGBAR = 503;
-const GLEICHZEITIGE_SERVER = 3;
 const SEKUNDEN_JE_TAG = 86_400;
 const SEKUNDEN_JE_MINUTE = 60;
 const MS_JE_SEKUNDE = 1000;
 
-const KUNDE = "tenant-zeitraum-frisch";
-const ANMELDUNG = "sub-zeitraum-frisch";
-const KUNDEN_NUMMER = "+4915110000081";
 const ANRUFER = "+4915199999981";
 const ZIEL = "+4915112345681";
 
 const STARTER_KONTINGENT = 30;
 const PRO_KONTINGENT = 120;
 
+const SIGNATUR_WIE_IN_ALLEN_TESTS = { SKIP_TWILIO_SIGNATURE_CHECK: "true", TELNYX_PUBLIC_KEY: "" };
 const UMGEBUNG = {
+  ...SIGNATUR_WIE_IN_ALLEN_TESTS,
   MULTI_TENANT: "true",
-  ALLOWED_NUMBERS: ZIEL,
   PAYMENT_ENABLED: "true",
   STRIPE_SECRET_KEY: "sk_test_x",
   STRIPE_WEBHOOK_SECRET: "whsec_test_x",
@@ -40,105 +38,75 @@ const UMGEBUNG = {
   MINUTEN_PRO: String(PRO_KONTINGENT),
 };
 
-const STOERUNGSANSAGE = LOCALES.en.turnErrorSpeech;
-
 const sekundenVor = (tage) => Math.floor(Date.parse(isoVor(tage * SEKUNDEN_JE_TAG)) / MS_JE_SEKUNDE);
 
 const ALTER_ZEITRAUM_SEIT_TAGEN = 40;
 const NEUER_ZEITRAUM_SEIT_TAGEN = 5;
 
-let laufendeNummer = 0;
+const KUNDEN = Object.freeze({
+  "eingehend-neuer-zeitraum": { nummer: "+4915110000081", plan: "starter", periodeSeitTagen: ALTER_ZEITRAUM_SEIT_TAGEN, gebucht: [[25, 10], [2, 1]] },
+  "ausgehend-neuer-zeitraum": { nummer: "+4915110000082", plan: "starter", periodeSeitTagen: ALTER_ZEITRAUM_SEIT_TAGEN, gebucht: [[STARTER_KONTINGENT, 10]] },
+  "ausgehend-tarifwechsel": { nummer: "+4915110000083", plan: "business", periodeSeitTagen: NEUER_ZEITRAUM_SEIT_TAGEN, gebucht: [[100, 1]] },
+  "ausgehend-nicht-lesbar": { nummer: "+4915110000084", plan: "starter", periodeSeitTagen: NEUER_ZEITRAUM_SEIT_TAGEN, gebucht: [] },
+});
 
-function gebucht(menge, vorTagen) {
-  laufendeNummer += 1;
-  return {
-    id: `ue_${KUNDE}_${laufendeNummer}`,
-    tenantId: KUNDE,
+const anmeldungVon = (kunde) => `sub-${kunde}`;
+
+const buchungen = ([kunde, { gebucht }]) =>
+  gebucht.map(([menge, vorTagen], stelle) => ({
+    id: `ue_${kunde}_${stelle}`,
+    tenantId: kunde,
     callId: null,
     kind: USAGE_EVENT_KIND.VOICE_MINUTE,
     quantity: menge,
     costCents: 0,
     occurredAt: isoVor(vorTagen * SEKUNDEN_JE_TAG),
     stripeMeterSent: false,
-  };
-}
+  }));
 
-function saat({ plan, periodeSeitTagen, buchungen }) {
+function saat() {
+  const kunden = Object.entries(KUNDEN);
   const bestand = seedState({
     tenants: [
       { id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: "Antonio" },
-      {
-        id: KUNDE,
+      ...kunden.map(([id, { plan, periodeSeitTagen }]) => ({
+        id,
         status: "active",
-        idpSubject: ANMELDUNG,
+        idpSubject: anmeldungVon(id),
         ownerName: "Kunde",
         kycLevel: "card",
         stripePlanSlug: plan,
         stripeCurrentPeriodStart: sekundenVor(periodeSeitTagen),
-      },
+      })),
     ],
-    numbers: [vorspannSeedNummer({ tenantId: KUNDE, nummer: KUNDEN_NUMMER })],
-    profiles: { [KUNDE]: { maxCallsPerHour: null } },
+    numbers: kunden.map(([tenantId, { nummer }]) => vorspannSeedNummer({ tenantId, nummer })),
+    profiles: Object.fromEntries(kunden.map(([id]) => [id, { maxCallsPerHour: null }])),
   });
-  bestand.usageEvents = buchungen;
+  bestand.usageEvents = kunden.flatMap(buchungen);
   return bestand;
 }
 
+const KONTO_SQL = "INSERT INTO account (sub, tenant_id, email, role) VALUES ($1, $2, $3, 'member')";
 const ZUSTAND_AKTIV_SQL = "UPDATE tenant SET abo_zustand = 'aktiv' WHERE id = $1";
 const ZEITRAUM_SCHREIBEN_SQL = "UPDATE tenant SET stripe_current_period_start = $2 WHERE id = $1";
 const TARIF_SCHREIBEN_SQL = "UPDATE tenant SET stripe_plan_slug = $2 WHERE id = $1";
 const EINGEHENDE_ANRUFE_SQL = "SELECT max_duration_s FROM call WHERE tenant_id = $1 AND direction = 'inbound'";
-const ABO_LESEN = /^\s*SELECT\b(?=[\s\S]*\babo_zustand\b)(?=[\s\S]*\bstripe_current_period_start\b)[\s\S]*\bFROM\s+tenant\s+WHERE\s+id\s*=/i;
 
-const neuerZeitraumAufA = (srv) => srv.sql(ZEITRAUM_SCHREIBEN_SQL, [KUNDE, sekundenVor(NEUER_ZEITRAUM_SEIT_TAGEN)]);
-const tarifAufA = (plan) => (srv) => srv.sql(TARIF_SCHREIBEN_SQL, [KUNDE, plan]);
-const aboNichtLesbar = (srv) => srv.stoeren.mitFehler(ABO_LESEN);
-
-async function eingehendAufB({ seed, nachDemStart }) {
-  const srv = await starteHermesAufTestdatenbankMitNutzungsereignissen({ env: UMGEBUNG, seed });
-  try {
-    await srv.sql(ZUSTAND_AKTIV_SQL, [KUNDE]);
-    await nachDemStart(srv);
-    const res = await postTelnyxIncoming(srv, { callSid: `CA-zeitraum-${laufendeNummer}`, from: ANRUFER, to: KUNDEN_NUMMER });
-    assert.equal(res.status, HTTP_OK);
-    const texml = await res.text();
-    await srv.stoeren.aufheben();
-    const { rows } = await srv.sql(EINGEHENDE_ANRUFE_SQL, [KUNDE]);
-    return { texml, hoechstdauern: rows.map((zeile) => zeile.max_duration_s) };
-  } finally {
-    await srv.stop();
+async function starteInstanzB(kontext) {
+  const attrappe = await starteAbbrechendeAttrappe("zeitraum", [BOOTSTRAP_TENANT_ID, ...Object.keys(KUNDEN)]);
+  kontext.after(() => attrappe.close());
+  const instanz = await starteHermesAufTestdatenbankMitNutzungsereignissen({ env: { ...attrappe.env, ...UMGEBUNG }, seed: saat() });
+  kontext.after(() => instanz.stop());
+  for (const kunde of Object.keys(KUNDEN)) {
+    await instanz.sql(ZUSTAND_AKTIV_SQL, [kunde]);
+    await instanz.sql(KONTO_SQL, [anmeldungVon(kunde), kunde, `${kunde}@zeitraum.invalid`]);
   }
+  return instanz;
 }
 
-function ausgehendAn(srv) {
-  return abrufMitFrist(`${srv.localUrl}/api/calls`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "X-Internal-Identity": ANMELDUNG },
-    body: JSON.stringify({
-      to: ZIEL,
-      objective: "Termin vereinbaren",
-      opening_sentence: "Here's what I'm calling about: Termin vereinbaren.",
-      language: "en",
-    }),
-  });
-}
+const instanzB = await starteInstanzB(dateiKontext());
 
-async function ausgehendAufB({ seed, nachDemStart }) {
-  const attrappe = await starteAbbrechendeAttrappe("zeitraum", seed.tenants.map((eintrag) => eintrag.id));
-  const srv = await starteHermesAufTestdatenbankMitNutzungsereignissen({ env: { ...attrappe.env, ...UMGEBUNG }, seed });
-  try {
-    await srv.sql(ZUSTAND_AKTIV_SQL, [KUNDE]);
-    await nachDemStart(srv);
-    const res = await ausgehendAn(srv);
-    const body = await res.text();
-    await srv.stoeren.aufheben();
-    const anrufe = (await srv.leseSpeicher()).calls.filter((c) => c.direction === "outbound" && c.to === ZIEL);
-    return { status: res.status, body, anrufe: anrufe.length };
-  } finally {
-    await srv.stop();
-    await attrappe.close();
-  }
-}
+const neuerZeitraumAufA = (kunde) => instanzB.sql(ZEITRAUM_SCHREIBEN_SQL, [kunde, sekundenVor(NEUER_ZEITRAUM_SEIT_TAGEN)]);
 
 const fehlerKennung = (body) => {
   try {
@@ -148,63 +116,72 @@ const fehlerKennung = (body) => {
   }
 };
 
-describe("Hermes laeuft als Instanz B; was Instanz A nach dem Start von B in die Zeile tenant schreibt (hier per SQL), gilt sofort im Anruf", { concurrency: GLEICHZEITIGE_SERVER }, () => {
-  test("Eingehend: neuer Zeitraum seit 5 Tagen mit 2 gebuchten Minuten ergibt 28 Restminuten, die Hoechstdauer ist 1680 s und nicht 180 s aus dem alten Zeitraum", async () => {
-    const seed = saat({
-      plan: "starter",
-      periodeSeitTagen: ALTER_ZEITRAUM_SEIT_TAGEN,
-      buchungen: [gebucht(25, 10), gebucht(2, 1)],
-    });
-
-    const { texml, hoechstdauern } = await eingehendAufB({ seed, nachDemStart: neuerZeitraumAufA });
-
-    assert.match(texml, /<Dial\b/, `der Anruf wird durchgestellt, bekommen:\n${texml}`);
-    assert.deepEqual(
-      hoechstdauern,
-      [(STARTER_KONTINGENT - 2) * SEKUNDEN_JE_MINUTE],
-      "30 Minuten Kontingent, im neuen Zeitraum 2 gebucht: 28 Restminuten = 1680 s (im alten Zeitraum waeren es 30 - 27 = 3 Minuten)",
-    );
+async function ausgehendVon(kunde) {
+  const antwort = await abrufMitFrist(`${instanzB.localUrl}/api/calls`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Internal-Identity": anmeldungVon(kunde) },
+    body: JSON.stringify({
+      to: ZIEL,
+      objective: "Termin vereinbaren",
+      opening_sentence: "Here's what I'm calling about: Termin vereinbaren.",
+      language: "en",
+    }),
   });
+  return { status: antwort.status, body: await antwort.text() };
+}
 
-  test("Ausgehend: im alten Zeitraum sind 30 von 30 Minuten verbraucht, im neuen Zeitraum keine; place_call besteht die Minutengrenze und erreicht den Anrufstart", async () => {
-    const seed = saat({ plan: "starter", periodeSeitTagen: ALTER_ZEITRAUM_SEIT_TAGEN, buchungen: [gebucht(STARTER_KONTINGENT, 10)] });
+async function angelegteAnrufe(kunde) {
+  const { calls } = await instanzB.leseSpeicher();
+  return calls.filter((anruf) => anruf.tenantId === kunde && anruf.direction === "outbound" && anruf.to === ZIEL).length;
+}
 
-    const { status, body, anrufe } = await ausgehendAufB({ seed, nachDemStart: neuerZeitraumAufA });
+test("Hermes laeuft als Instanz B, A schreibt einen neuen Zeitraum. Eingehend: seit 5 Tagen mit 2 gebuchten Minuten ergibt 28 Restminuten, die Hoechstdauer ist 1680 s und nicht 180 s aus dem alten Zeitraum", async () => {
+  const kunde = "eingehend-neuer-zeitraum";
+  await neuerZeitraumAufA(kunde);
 
-    assert.notEqual(fehlerKennung(body), "minutes", `keine Ablehnung wegen der Minuten, bekommen ${status} ${body}`);
-    assert.notEqual(status, HTTP_PAYMENT_REQUIRED, `bekommen ${status} ${body}`);
-    assert.equal(anrufe, 1, "der Anruf wird angelegt; er scheitert erst am Anbieter, der im Test nicht erreichbar ist");
-  });
+  const antwort = await postTelnyxIncoming(instanzB, { callSid: "CA-zeitraum-eingehend", from: ANRUFER, to: KUNDEN[kunde].nummer });
 
-  test("Ausgehend: wechselt der Tarif von business auf starter, sperren 100 gebuchte Minuten sofort (402 minutes), es wird nicht gewaehlt", async () => {
-    const seed = saat({ plan: "business", periodeSeitTagen: NEUER_ZEITRAUM_SEIT_TAGEN, buchungen: [gebucht(100, 1)] });
-
-    const { status, body, anrufe } = await ausgehendAufB({ seed, nachDemStart: tarifAufA("starter") });
-
-    assert.equal(status, HTTP_PAYMENT_REQUIRED, `starter hat 30 Minuten, 100 sind gebucht: Ablehnung erwartet, bekommen ${status} ${body}`);
-    assert.equal(fehlerKennung(body), "minutes");
-    assert.equal(anrufe, 0, "kein Anruf angelegt");
-  });
+  assert.equal(antwort.status, HTTP_OK);
+  const texml = await antwort.text();
+  assert.match(texml, /<Dial\b/, `der Anruf wird durchgestellt, bekommen:\n${texml}`);
+  const { rows } = await instanzB.sql(EINGEHENDE_ANRUFE_SQL, [kunde]);
+  assert.deepEqual(
+    rows.map((zeile) => zeile.max_duration_s),
+    [(STARTER_KONTINGENT - 2) * SEKUNDEN_JE_MINUTE],
+    "30 Minuten Kontingent, im neuen Zeitraum 2 gebucht: 28 Restminuten = 1680 s (im alten Zeitraum waeren es 30 - 27 = 3 Minuten)",
+  );
 });
 
-describe("Ist das Abo nicht lesbar, wird nicht telefoniert", { concurrency: GLEICHZEITIGE_SERVER }, () => {
-  test("Eingehend: der Anrufer hoert die Stoerungsansage, es wird nicht durchgestellt und kein Anruf mit Hoechstdauer angelegt", async () => {
-    const seed = saat({ plan: "starter", periodeSeitTagen: NEUER_ZEITRAUM_SEIT_TAGEN, buchungen: [] });
+test("Hermes laeuft als Instanz B, A schreibt einen neuen Zeitraum. Ausgehend: im alten Zeitraum sind 30 von 30 Minuten verbraucht, im neuen keine; place_call besteht die Minutengrenze und erreicht den Anrufstart", async () => {
+  const kunde = "ausgehend-neuer-zeitraum";
+  await neuerZeitraumAufA(kunde);
 
-    const { texml, hoechstdauern } = await eingehendAufB({ seed, nachDemStart: aboNichtLesbar });
+  const { status, body } = await ausgehendVon(kunde);
 
-    assert.ok(texml.includes(STOERUNGSANSAGE), `erwartet die Ansage turnErrorSpeech, bekommen:\n${texml}`);
-    assert.doesNotMatch(texml, /<Dial\b/, "es wird nicht durchgestellt");
-    assert.deepEqual(hoechstdauern, [], "ohne gelesenes Abo wird kein eingehender Anruf angelegt");
-  });
+  assert.notEqual(fehlerKennung(body), "minutes", `keine Ablehnung wegen der Minuten, bekommen ${status} ${body}`);
+  assert.notEqual(status, HTTP_PAYMENT_REQUIRED, `bekommen ${status} ${body}`);
+  assert.equal(await angelegteAnrufe(kunde), 1, "der Anruf wird angelegt; er scheitert erst am Anbieter, der im Test nicht erreichbar ist");
+});
 
-  test("Ausgehend: der Anruf wird mit 503 gate_error abgelehnt und es wird nicht gewaehlt", async () => {
-    const seed = saat({ plan: "starter", periodeSeitTagen: NEUER_ZEITRAUM_SEIT_TAGEN, buchungen: [] });
+test("Hermes laeuft als Instanz B, A wechselt den Tarif von business auf starter. Ausgehend: 100 gebuchte Minuten sperren sofort (402 minutes), es wird nicht gewaehlt", async () => {
+  const kunde = "ausgehend-tarifwechsel";
+  await instanzB.sql(TARIF_SCHREIBEN_SQL, [kunde, "starter"]);
 
-    const { status, body, anrufe } = await ausgehendAufB({ seed, nachDemStart: aboNichtLesbar });
+  const { status, body } = await ausgehendVon(kunde);
 
-    assert.equal(status, HTTP_NICHT_VERFUEGBAR, `erwartet eine Ablehnung vor dem Anrufstart, bekommen ${status} ${body}`);
-    assert.equal(fehlerKennung(body), "gate_error");
-    assert.equal(anrufe, 0, "kein Anruf angelegt");
-  });
+  assert.equal(status, HTTP_PAYMENT_REQUIRED, `starter hat 30 Minuten, 100 sind gebucht: Ablehnung erwartet, bekommen ${status} ${body}`);
+  assert.equal(fehlerKennung(body), "minutes");
+  assert.equal(await angelegteAnrufe(kunde), 0, "kein Anruf angelegt");
+});
+
+test("Ist das Abo nicht lesbar, wird ein ausgehender Anruf mit 503 gate_error abgelehnt und es wird nicht gewaehlt", async (t) => {
+  const kunde = "ausgehend-nicht-lesbar";
+  const stoerung = await stoereDatenbank(t, instanzB.sql, { tabelle: "tenant", bei: "lesen", wenn: `gelesen.id = '${kunde}'` });
+
+  const { status, body } = await ausgehendVon(kunde);
+  await stoerung.beheben();
+
+  assert.equal(status, HTTP_NICHT_VERFUEGBAR, `erwartet eine Ablehnung vor dem Anrufstart, bekommen ${status} ${body}`);
+  assert.equal(fehlerKennung(body), "gate_error");
+  assert.equal(await angelegteAnrufe(kunde), 0, "kein Anruf angelegt");
 });

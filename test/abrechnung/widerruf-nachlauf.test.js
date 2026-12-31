@@ -8,6 +8,8 @@ import { config } from "../../src/config.ts";
 import { jetztMs, steuereTestUhr } from "../../src/utils/zeitquelle.ts";
 import { wireWebLogin } from "../../src/wiring/web-login.js";
 import { BREVO_ADRESSE, starteMailAttrappe } from "../anrufe/mail-attrappe.js";
+import { dateiKontext } from "../gemeinsam/datei-kontext.js";
+import { BREVO_ABO_MESSUNG_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
 import { warteAufErgebnis } from "../gemeinsam/instanz-ausgabe.js";
 import { webLoginBasisKonfiguration } from "../gemeinsam/web-login-konfiguration.js";
 import { makePgTestStore, warteBis } from "../pg-helpers.js";
@@ -44,11 +46,6 @@ function beobachtet(runner, aenderungen) {
 }
 
 async function starteHermes(t) {
-  for (const art of ["log", "warn", "error"]) t.mock.method(console, art, () => {});
-  stelleUhr(EINGANG_ISO);
-  const mail = await starteMailAttrappe();
-  t.after(() => mail.schliessen());
-  t.mock.method(globalThis, "fetch", mail.fetchMitUmleitung(globalThis.fetch));
   const { store, db, runner } = await makePgTestStore();
   const aenderungen = new EventEmitter();
   const app = express();
@@ -60,7 +57,7 @@ async function starteHermes(t) {
     app,
     config: {
       ...webLoginBasisKonfiguration("https://api.workos.test"),
-      mail: { smtpHost: "", brevoApiBase: BREVO_ADRESSE, brevoApiKey: mail.umgebung.BREVO_API_KEY, mailFrom: mail.umgebung.MAIL_FROM },
+      mail: { smtpHost: "", brevoApiBase: BREVO_ADRESSE, brevoApiKey: BREVO_ABO_MESSUNG_SCHLUESSEL, mailFrom: "hermes@widerruf-nachlauf.invalid" },
     },
     store,
     audit: () => {},
@@ -74,10 +71,22 @@ async function starteHermes(t) {
   const server = app.listen(0, "127.0.0.1");
   await once(server, "listening");
   t.after(() => new Promise((zu) => server.close(zu)));
+  return { srv: { localUrl: `http://127.0.0.1:${server.address().port}` }, db, aenderungen, laeufe };
+}
+
+stelleUhr(EINGANG_ISO);
+const { srv, db, aenderungen, laeufe } = await starteHermes(dateiKontext());
+
+async function ohneWiderrufe(t) {
+  for (const art of ["log", "warn", "error"]) t.mock.method(console, art, () => {});
+  stelleUhr(EINGANG_ISO);
+  await db.query("DELETE FROM widerruf");
+  const mail = await starteMailAttrappe();
+  t.after(() => mail.schliessen());
+  t.mock.method(globalThis, "fetch", mail.fetchMitUmleitung(globalThis.fetch));
 
   const bis = (bedingung) => warteBis(t, { quellen: [mail.ereignisse, aenderungen] }, bedingung);
   const gespeichert = async () => (await db.query("SELECT email FROM widerruf ORDER BY eingegangen_at")).rows.map(({ email }) => email);
-  const srv = { localUrl: `http://127.0.0.1:${server.address().port}` };
   return {
     mail,
     gespeichert,
@@ -105,7 +114,7 @@ const AUSFAELLE = [
 
 for (const { fall, abgelehnt } of AUSFAELLE) {
   test(`Beim Eingang gescheitert: ${fall}. Ab 10 Minuten später holt der Nachlauf genau das nach, und jede Mail kommt einmal an`, ZEITGRENZE, async (t) => {
-    const { mail, absenden, bis, meldungVermerkt, nachlauf } = await starteHermes(t);
+    const { mail, absenden, bis, meldungVermerkt, nachlauf } = await ohneWiderrufe(t);
     const wiederAnnehmen = abgelehnt.map((adresse) => mail.lehneAb(adresse));
     const { status, koerper } = await absenden();
     assert.equal(status, HTTP_OK);
@@ -137,7 +146,7 @@ const SPRACHEN = [
 
 for (const { sprache, zeitpunkt } of SPRACHEN) {
   test(`Zwei Tage später nachgesendete Bestätigung (${sprache}): Sprache, Angaben und Zeitpunkt sind die des Eingangs`, ZEITGRENZE, async (t) => {
-    const { mail, absenden, meldungVermerkt, nachlauf } = await starteHermes(t);
+    const { mail, absenden, meldungVermerkt, nachlauf } = await ohneWiderrufe(t);
     const wiederAnnehmen = mail.lehneAb(KUNDE);
     assert.equal((await absenden({ sprache })).status, HTTP_OK);
     await meldungVermerkt();
@@ -159,7 +168,7 @@ const NACHGESENDET = [
 
 for (const { fall, vorher } of NACHGESENDET) {
   test(`Der Link aus einer nachgesendeten Bestätigung macht den Widerruf rückgängig: ${fall}`, ZEITGRENZE, async (t) => {
-    const { mail, absenden, bis, meldungVermerkt, nachlauf, rueckgaengig, sql } = await starteHermes(t);
+    const { mail, absenden, bis, meldungVermerkt, nachlauf, rueckgaengig, sql } = await ohneWiderrufe(t);
     const wiederAnnehmen = mail.lehneAb(KUNDE);
     assert.equal((await absenden()).status, HTTP_OK);
     await meldungVermerkt();
@@ -178,7 +187,7 @@ for (const { fall, vorher } of NACHGESENDET) {
 }
 
 test("Auch die nachgesendete Bestätigung hat eine HTML-Fassung mit dem Knopf zum Rückgängigmachen", ZEITGRENZE, async (t) => {
-  const { mail, absenden, meldungVermerkt, nachlauf } = await starteHermes(t);
+  const { mail, absenden, meldungVermerkt, nachlauf } = await ohneWiderrufe(t);
   const wiederAnnehmen = mail.lehneAb(KUNDE);
   assert.equal((await absenden()).status, HTTP_OK);
   await meldungVermerkt();
@@ -192,7 +201,7 @@ test("Auch die nachgesendete Bestätigung hat eine HTML-Fassung mit dem Knopf zu
 });
 
 test("Die Bestätigung kommt doppelt an, weil der Vermerk über den Versand fehlt: beide Mails enthalten denselben Link, also gelten beide", ZEITGRENZE, async (t) => {
-  const { mail, absenden, meldungVermerkt, nachlauf, sql } = await starteHermes(t);
+  const { mail, absenden, meldungVermerkt, nachlauf, sql } = await ohneWiderrufe(t);
   assert.equal((await absenden()).status, HTTP_OK);
   await meldungVermerkt();
   await sql("UPDATE widerruf SET bestaetigt_at = NULL");
@@ -205,7 +214,7 @@ test("Die Bestätigung kommt doppelt an, weil der Vermerk über den Versand fehl
 });
 
 test("Zwei Tage später nachgesendete Meldung an uns: Eingang und Erstattungsfrist bleiben, die Bestätigung gilt als verschickt", ZEITGRENZE, async (t) => {
-  const { mail, absenden, bis, nachlauf } = await starteHermes(t);
+  const { mail, absenden, bis, nachlauf } = await ohneWiderrufe(t);
   const wiederAnnehmen = mail.lehneAb(UNSERE_ADRESSE);
   assert.equal((await absenden()).status, HTTP_OK);
   await bis(() => mail.versuche(UNSERE_ADRESSE) > 0);
@@ -221,7 +230,7 @@ test("Zwei Tage später nachgesendete Meldung an uns: Eingang und Erstattungsfri
 });
 
 test("Der Versand scheitert dauerhaft: jeder Lauf im 15-Minuten-Takt versucht es, 14 Tage lang, dann nicht mehr; der Widerruf bleibt gespeichert", ZEITGRENZE, async (t) => {
-  const { mail, absenden, bis, nachlauf, gespeichert } = await starteHermes(t);
+  const { mail, absenden, bis, nachlauf, gespeichert } = await ohneWiderrufe(t);
   const wiederAnnehmen = [KUNDE, UNSERE_ADRESSE].map((adresse) => mail.lehneAb(adresse));
   assert.equal((await absenden()).status, HTTP_OK);
   await bis(() => mail.versuche(UNSERE_ADRESSE) > 0);
@@ -247,7 +256,7 @@ test("Der Versand scheitert dauerhaft: jeder Lauf im 15-Minuten-Takt versucht es
 });
 
 test("51 ältere Widerrufe mit unzustellbarer Adresse halten einen neueren nicht auf: er geht im selben Lauf raus", ZEITGRENZE, async (t) => {
-  const { mail, absenden, meldungVermerkt, nachlauf } = await starteHermes(t);
+  const { mail, absenden, meldungVermerkt, nachlauf } = await ohneWiderrufe(t);
   const unzustellbar = Array.from({ length: 51 }, (_, nummer) => `unzustellbar-${nummer}@kunde.example`);
   for (const email of unzustellbar) {
     mail.lehneAb(email);
@@ -274,7 +283,7 @@ const ohneAufVersandZuWarten = (t, lauf) =>
   warteAufErgebnis(() => "Ende des Nachlaufs, der nicht auf eine Mail warten darf, die schon die Anfrage verschickt", () => lauf, t.signal);
 
 test("Der Nachlauf startet, während die Mails eines frischen Widerrufs noch unterwegs sind: jede kommt nur einmal an", ZEITGRENZE, async (t) => {
-  const { mail, absenden, bis, meldungVermerkt, nachlauf } = await starteHermes(t);
+  const { mail, absenden, bis, meldungVermerkt, nachlauf } = await ohneWiderrufe(t);
   const bestaetigungWeiter = mail.halteAn(KUNDE);
   const meldungWeiter = mail.halteAn(UNSERE_ADRESSE);
   try {
@@ -312,7 +321,7 @@ const KLICKS = [
 
 for (const { wann, klickNach } of KLICKS) {
   test(`Rückgängig gemacht ${wann}, und unsere Mail darüber scheitert: ab 10 Minuten nach dem Klick kommt sie genau einmal an, mit allen Angaben`, ZEITGRENZE, async (t) => {
-    const hermes = await starteHermes(t);
+    const hermes = await ohneWiderrufe(t);
     const { mail, absenden, meldungVermerkt, nachlauf } = hermes;
     assert.equal((await absenden()).status, HTTP_OK);
     await meldungVermerkt();
@@ -341,7 +350,7 @@ for (const { wann, klickNach } of KLICKS) {
 }
 
 test("Der Nachlauf startet, während die Mail „rückgängig gemacht“ noch unterwegs ist: wir bekommen sie nur einmal", ZEITGRENZE, async (t) => {
-  const hermes = await starteHermes(t);
+  const hermes = await ohneWiderrufe(t);
   const { mail, absenden, meldungVermerkt, rueckgaengigVermerkt, nachlauf } = hermes;
   assert.equal((await absenden()).status, HTTP_OK);
   await meldungVermerkt();
@@ -365,7 +374,7 @@ test("Der Nachlauf startet, während die Mail „rückgängig gemacht“ noch un
 });
 
 test("Die Mail „rückgängig gemacht“ scheitert dauerhaft: Hermes versucht es 14 Tage ab dem Klick, dann nicht mehr; ein weiterer Klick bekommt dieselbe Antwort", ZEITGRENZE, async (t) => {
-  const hermes = await starteHermes(t);
+  const hermes = await ohneWiderrufe(t);
   const { mail, absenden, meldungVermerkt, nachlauf, rueckgaengig } = hermes;
   assert.equal((await absenden()).status, HTTP_OK);
   await meldungVermerkt();
@@ -401,7 +410,7 @@ for (const { fall, scheitert } of [
   { fall: "auch die Mail „rückgängig gemacht“ ist gescheitert", scheitert: true },
 ]) {
   test(`Beim Rückgängigmachen sind die Mails zum Eingang noch offen (${fall}): nachgesendet wird keine davon, „rückgängig gemacht“ bekommen wir einmal`, ZEITGRENZE, async (t) => {
-    const hermes = await starteHermes(t);
+    const hermes = await ohneWiderrufe(t);
     const { mail, absenden, bis, rueckgaengigVermerkt, nachlauf, sql } = hermes;
     const wiederAnnehmen = mail.lehneAb(UNSERE_ADRESSE);
     assert.equal((await absenden()).status, HTTP_OK);
@@ -426,7 +435,7 @@ for (const { fall, scheitert } of [
 }
 
 test("Widerrufe werden sechs Jahre nach Ende des Eingangsjahres gelöscht, gerechnet nach deutscher Zeit", ZEITGRENZE, async (t) => {
-  const { absenden, meldungVermerkt, nachlauf, gespeichert } = await starteHermes(t);
+  const { absenden, meldungVermerkt, nachlauf, gespeichert } = await ohneWiderrufe(t);
   const mai = "mai-2026@kunde.example";
   const silvester = "silvester-2026@kunde.example";
   const neujahr = "neujahr-2027@kunde.example";

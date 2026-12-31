@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { starteNachbau } from "../gemeinsam/nachbau.js";
-import { LEERE_PREISLISTE } from "../gemeinsam/preisliste-saat.js";
-import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
-import { KOPFZEILE, sendeGanz, starteTelnyxMitPreisliste } from "./preisliste-anbieter.js";
+import { dateiKontext } from "../gemeinsam/datei-kontext.js";
+import { leerePreisliste } from "../gemeinsam/preisliste-saat.js";
+import { KOPFZEILE, sendeGanz } from "./preisliste-anbieter.js";
+import { starteHermesFuerPreislisten } from "./preisliste-hermes.js";
 
 const ZEITGRENZE = Object.freeze({ timeout: 120_000 });
 const US_NUMMER = "+14155550100";
@@ -13,16 +13,12 @@ const EIGENE_ZEILE_FUER_EINE_NUMMER = `${KOPFZEILE}GB,United Kingdom,,44,United 
 GB,United Kingdom,,448001111,United Kingdom - Special,60,60,0.0700,,YES
 `;
 
-async function starteHermes(t, env) {
-  const srv = await starteHermesAufTestdatenbank({ env, vorStart: LEERE_PREISLISTE });
-  t.after(() => srv.stop());
-  await srv.hintergrund.abwarten();
-  return srv;
-}
+const gemeinsam = await starteHermesFuerPreislisten(dateiKontext());
+const { srv } = gemeinsam;
 
 test("Mit geladener Preisliste nennt Hermes den Minutenpreis, ohne passende Zeile oder mit ungültiger Nummer keinen", ZEITGRENZE, async (t) => {
-  const { TELNYX_API_BASE, TELNYX_API_KEY } = (await starteNachbau(t)).umgebungFuerHermes;
-  const srv = await starteHermes(t, { TELNYX_API_BASE, TELNYX_API_KEY });
+  await gemeinsam.geladen(t);
+
   assert.deepEqual(
     {
       italienischesHandy: await srv.preisJeMinute({ von: US_NUMMER, nach: ITALIENISCHES_HANDY }),
@@ -48,8 +44,8 @@ test("Mit geladener Preisliste nennt Hermes den Minutenpreis, ohne passende Zeil
 });
 
 test("Den Preis einer Zeile für genau eine Nummer nennt Hermes nur für diese Nummer, für eine längere den ihres Landes", ZEITGRENZE, async (t) => {
-  const { umgebung } = await starteTelnyxMitPreisliste(t, sendeGanz(EIGENE_ZEILE_FUER_EINE_NUMMER));
-  const srv = await starteHermes(t, umgebung);
+  await gemeinsam.geladen(t, sendeGanz(EIGENE_ZEILE_FUER_EINE_NUMMER));
+
   assert.deepEqual(
     {
       genauDieseNummer: await srv.preisJeMinute({ von: US_NUMMER, nach: "+448001111" }),
@@ -59,7 +55,8 @@ test("Den Preis einer Zeile für genau eine Nummer nennt Hermes nur für diese N
   );
 });
 
-test("Solange keine Preisliste geladen ist, nennt Hermes keinen Minutenpreis", ZEITGRENZE, async (t) => {
-  const srv = await starteHermes(t, { TELNYX_API_KEY: "" });
+test("Solange keine Preisliste geladen ist, nennt Hermes keinen Minutenpreis", ZEITGRENZE, async () => {
+  await leerePreisliste(srv.sql);
+
   assert.equal(await srv.preisJeMinute({ von: US_NUMMER, nach: ITALIENISCHES_HANDY }), null);
 });
