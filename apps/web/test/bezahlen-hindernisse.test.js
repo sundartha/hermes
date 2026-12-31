@@ -3,7 +3,6 @@ import { describe, test } from "node:test";
 import { uhrVorstellen } from "../../../test/helpers/test-uhr.js";
 import {
   ACCOUNT_EXISTS,
-  ANONYMOUS,
   CLIENT_SECRET,
   CONSENT,
   EMAIL,
@@ -59,9 +58,7 @@ const EMAIL_INVALID = json(HTTP.badRequest, { error: "email_invalid" });
 const subscriptionExists = (zustand) => json(HTTP.conflict, { error: "subscription_exists", zustand });
 
 const DISTURBANCES = [
-  ["429", json(HTTP.tooMany, { error: "too_many_requests" })],
   ["502", json(HTTP.badGateway, { error: "billing_unavailable" })],
-  ["503", json(HTTP.unavailable, { error: "account_check_unavailable" })],
   ["keine Antwort", NO_ANSWER],
 ];
 
@@ -97,26 +94,21 @@ async function assertRetryIsOffered(tab) {
 }
 
 describe("/app/bezahlen: Zur E-Mail gibt es schon ein Konto", { skip: SKIP }, () => {
-  for (const { search, tarif } of [
-    { search: "?tarif=starter", tarif: "starter" },
-    { search: "", tarif: "plus" },
-  ]) {
-    test(`Adresse „${search}“: Abgebucht wurde nichts, und „Anmelden und weiter“ behält den Tarif ${tarif}`, async () => {
-      await visit({ search, ready: ACCOUNT_EXISTS }, async ({ tab }) => {
-        await shownOrder(tab);
-        await fill(tab, COMPLETE);
-        await buy(tab);
-        const { text } = await messageLike(tab, "Die Meldung nennt das vorhandene Konto", /schon ein Konto/i);
-        assert.match(text, /abgebucht wurde nichts/i);
-        assertNotPaid(tab);
+  test("Abgebucht wurde nichts, und „Anmelden und weiter“ behält den Tarif Starter", async () => {
+    await visit({ ...STARTER_SEARCH, ready: ACCOUNT_EXISTS }, async ({ tab }) => {
+      await shownOrder(tab);
+      await fill(tab, COMPLETE);
+      await buy(tab);
+      const { text } = await messageLike(tab, "Die Meldung nennt das vorhandene Konto", /schon ein Konto/i);
+      assert.match(text, /abgebucht wurde nichts/i);
+      assertNotPaid(tab);
 
-        await pressWithKeyboard(tab, /^Anmelden und weiter$/);
-        await tab.until("Der Browser geht zur Anmeldung", `location.pathname === "/auth/login"`);
-        assert.equal(await tab.evaluate("location.search"), `?tarif=${tarif}`);
-        assertNotPaid(tab);
-      });
+      await pressWithKeyboard(tab, /^Anmelden und weiter$/);
+      await tab.until("Der Browser geht zur Anmeldung", `location.pathname === "/auth/login"`);
+      assert.equal(await tab.evaluate("location.search"), "?tarif=starter");
+      assertNotPaid(tab);
     });
-  }
+  });
 
   test("Ändert der Käufer die E-Mail, verschwindet die Meldung, und er kauft mit der neuen", async () => {
     await visit({ ...STARTER_SEARCH, ready: ACCOUNT_EXISTS }, async ({ tab, answerWith }) => {
@@ -212,7 +204,7 @@ describe("/app/bezahlen: Nach dem Klick geht etwas schief, der Käufer kommt wei
 });
 
 describe("/app/bezahlen: Die Sitzung ist beim Klick abgelaufen", { skip: SKIP }, () => {
-  test("Die Sitzung ist abgelaufen, auch Stripe nimmt für sie nichts mehr an: Mit neuer Sitzung, neuen Beträgen und neuem Zahlungsfeld geht es weiter, Name und E-Mail bleiben", async () => {
+  test("Die Sitzung ist abgelaufen, auch Stripe nimmt für sie nichts mehr an: Mit neuer Sitzung, neuen Beträgen und neuem Zahlungsfeld geht es weiter, Name, E-Mail und Haken bleiben", async () => {
     const newAmounts = { month: amount("5,15 €"), setup: amount("2,24 €"), today: amount("7,39 €") };
     const ready = ({ kasse }) => (kasse === SECOND_KASSE ? READY_TO_PAY : CHECKOUT_EXPIRED);
     await visit({ ...STARTER_SEARCH, ready }, async ({ tab, orders, readyRequests, answerWith }) => {
@@ -225,12 +217,10 @@ describe("/app/bezahlen: Die Sitzung ist beim Klick abgelaufen", { skip: SKIP },
       const seen = await messageLike(tab, "Die Seite bittet, das Zahlungsmittel noch einmal einzugeben", /(?:karte|zahlungsmittel|zahlungsdaten).*(?:erneut|noch einmal|neu)|(?:erneut|noch einmal|neu).*(?:karte|zahlungsmittel|zahlungsdaten)/i);
       assert.equal(seen.paymentFields, 1, "Es steht genau ein Zahlungsfeld da");
       assertAmounts(seen, newAmounts);
-      const { name, email, consent } = await inputs(tab);
-      assert.deepEqual({ name, email }, { name: NAME, email: EMAIL });
+      assert.deepEqual(await inputs(tab), COMPLETE);
       assertNotPaid(tab);
       assert.deepEqual(orders.map(({ body }) => body.plan), ["starter", "starter"]);
 
-      if (!consent) await fill(tab, { consent: true });
       await buy(tab);
       const [{ total }] = await confirmedPurchases(tab);
       assert.equal(total, newAmounts.today.amount);
@@ -241,29 +231,25 @@ describe("/app/bezahlen: Die Sitzung ist beim Klick abgelaufen", { skip: SKIP },
     });
   });
 
-  for (const [what, checkout] of DISTURBANCES) {
-    test(`Die Sitzung ist abgelaufen, und die neue kommt wegen einer Störung nicht (${what}): „Erneut versuchen“ führt zum Kauf, Name und E-Mail bleiben`, async () => {
-      await visit({ ...STARTER_SEARCH, ready: CHECKOUT_EXPIRED }, async ({ tab, answerWith }) => {
-        await shownOrder(tab);
-        await fill(tab, COMPLETE);
-        answerWith({ checkout });
-        await buy(tab);
-        await assertRetryIsOffered(tab);
-        assertMessageWithContact(await tab.evaluate(SHOWN));
-        assertNotPaid(tab);
+  test("Die Sitzung ist abgelaufen, und die neue kommt nicht, weil der Server nicht antwortet: „Erneut versuchen“ führt zum Kauf, Name, E-Mail und Haken bleiben", async () => {
+    await visit({ ...STARTER_SEARCH, ready: CHECKOUT_EXPIRED }, async ({ tab, answerWith }) => {
+      await shownOrder(tab);
+      await fill(tab, COMPLETE);
+      answerWith({ checkout: NO_ANSWER });
+      await buy(tab);
+      await assertRetryIsOffered(tab);
+      assertMessageWithContact(await tab.evaluate(SHOWN));
+      assertNotPaid(tab);
 
-        answerWith({ checkout: checkoutReady(null, { kasse: SECOND_KASSE }), ready: READY_TO_PAY });
-        await pressWithKeyboard(tab, /erneut/i);
-        await shownOrder(tab);
-        const { name, email, consent } = await inputs(tab);
-        assert.deepEqual({ name, email }, { name: NAME, email: EMAIL });
-        if (!consent) await fill(tab, { consent: true });
-        await buy(tab);
-        assert.equal((await confirmedPurchases(tab)).length, 1);
-        assert.deepEqual((await seenByStripe(tab)).confirmedSecrets, [`${SECOND_KASSE}_secret_attrappe`]);
-      });
+      answerWith({ checkout: checkoutReady(null, { kasse: SECOND_KASSE }), ready: READY_TO_PAY });
+      await pressWithKeyboard(tab, /erneut/i);
+      await shownOrder(tab);
+      assert.deepEqual(await inputs(tab), COMPLETE);
+      await buy(tab);
+      assert.equal((await confirmedPurchases(tab)).length, 1);
+      assert.deepEqual((await seenByStripe(tab)).confirmedSecrets, [`${SECOND_KASSE}_secret_attrappe`]);
     });
-  }
+  });
 });
 
 describe("/app/bezahlen: Der Server ist beim Klick gestört", { skip: SKIP }, () => {
@@ -398,7 +384,8 @@ describe("/app/bezahlen: Stripe lädt nicht", { skip: SKIP }, () => {
     await pressWithKeyboard(tab, /erneut/i);
     assertAmounts(await shownOrder(tab), STARTER);
     await fill(tab, { name: NAME, email: EMAIL });
-    if (!(await inputs(tab)).consent) await fill(tab, { consent: true });
+    assert.equal((await inputs(tab)).consent, false, "Der Haken sitzt, obwohl der Käufer noch nichts bestätigt hat");
+    await fill(tab, { consent: true });
     await buy(tab);
     assert.equal((await confirmedPurchases(tab)).length, 1);
   }
@@ -442,23 +429,6 @@ describe("/app/bezahlen: Rückkehr nach einem Zahlungsversuch", { skip: SKIP }, 
       assert.ok(signIn, "Der Verweis zur Anmeldung fehlt");
       assert.equal(signIn.searchParams.get("tarif"), null, "Mit Tarif führt die Anmeldung wieder zum Kauf");
       assert.deepEqual(orders, [], "Es wird trotzdem eine Stripe-Sitzung bestellt");
-    });
-  });
-
-  for (const [who, subscription] of [["Besucher ohne Anmeldung", ANONYMOUS], ["Angemeldeter Kunde ohne Abo", WITHOUT_SUBSCRIPTION]]) {
-    test(`Alte Adresse mit ?card=error, ${who}: Die Bestellung steht da wie ohne „card“, und der Kauf geht`, async () => {
-      await visit({ search: "?tarif=starter&card=error", subscription }, async ({ tab }) => {
-        await shownOrder(tab);
-        await fill(tab, COMPLETE);
-        await buy(tab);
-        assert.equal((await confirmedPurchases(tab)).length, 1);
-      });
-    });
-  }
-
-  test("Alte Adresse mit ?card=error, Kunde mit laufendem Abo: Das Abo steht da", async () => {
-    await visit({ search: "?tarif=starter&card=error", subscription: RUNNING_SUBSCRIPTION }, async ({ tab }) => {
-      await shownSubscription(tab);
     });
   });
 

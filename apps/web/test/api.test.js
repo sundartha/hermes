@@ -10,6 +10,7 @@ import {
   callStatusKind,
   callSummary,
   callsFrom,
+  counterpartyNumber,
   fetchBillingStatus,
   fetchTenantState,
   isAgentTurn,
@@ -323,6 +324,20 @@ test("callCounterparty: outbound -> to, inbound -> from, fehlend -> leer", () =>
   assert.equal(callCounterparty({ direction: CALL_DIRECTION.OUTBOUND }), "");
   assert.equal(callCounterparty(null), "");
 });
+
+for (const { direction, to, from, number } of [
+  { direction: "outbound", to: "+493023125117", from: "+14155550123", number: "+493023125117" },
+  { direction: "inbound", to: "+14155550123", from: "+493023125315", number: "+493023125315" },
+  { direction: "inbound", to: "+14155550123", from: "+49 171 392-0012", number: "+491713920012" },
+  { direction: "inbound", to: "+14155550123", from: null, number: "" },
+  { direction: "inbound", to: "+14155550123", from: "anonymous", number: "" },
+  { direction: "inbound", to: "+14155550123", from: "unbekannt", number: "" },
+  { direction: "inbound", to: "+14155550123", from: "Restricted", number: "" },
+]) {
+  test(`Nummer der Gegenseite (${direction}, von ${from} an ${to}): Der Kunde sieht ${number ? `die Nummer ${number}` : "keine Nummer"}`, () => {
+    assert.equal(counterpartyNumber({ direction, to, from }).replace(/[\s()/-]/g, ""), number);
+  });
+}
 
 test("callStatusKind: ein unbekannter oder fehlender Status gilt als gescheitert", () => {
   for (const status of ["active", "completed", "cancelled", "failed"]) assert.equal(callStatusKind({ status }), status);

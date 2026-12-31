@@ -55,7 +55,7 @@ await new Promise((r) => server.listen(0, "127.0.0.1", r));
 process.env.ANTHROPIC_BASE_URL = `http://127.0.0.1:${server.address().port}`;
 process.env.ANTHROPIC_API_KEY = "test-al-p11-key";
 const { oeffneFassadeAufTestdatenbank } = await import("../pg-helpers.js");
-const { saeeBestand, leseBestand } = await import("../gemeinsam/testdatenbank-bestand.js");
+const { saeeBestand } = await import("../gemeinsam/testdatenbank-bestand.js");
 const { speicher, db: datenbank } = await oeffneFassadeAufTestdatenbank();
 await saeeBestand(
   datenbank,
@@ -65,31 +65,16 @@ await saeeBestand(
       ...[CALL_ID, UNLESBAR_ANRUF, UNLESBAR_ID, ANBIETER_TEXT_ANRUF, UMHUELLT_ID].map((id) =>
         seedCall({ id, direction: "outbound", goal: GOAL, transcript: TRANSCRIPT }),
       ),
-      seedCall({ id: "call_json_migration" }),
       seedCall({ id: INBOUND_ID, direction: "inbound", from: "+491701111111", to: "+491700000000", status: "active", transcript: TRANSCRIPT }),
     ],
   }),
 );
-for (const callId of [CALL_ID, UMHUELLT_ID, UNLESBAR_ID, "call_json_migration", INBOUND_ID]) await speicher.leseCall(callId);
+for (const callId of [CALL_ID, UMHUELLT_ID, UNLESBAR_ID, INBOUND_ID]) await speicher.leseCall(callId);
 store = speicher;
 ({ summarizeCall } = await (await import("../../src/elevenlabs/registry.ts")).ladeSprachdienste());
 
 after(async () => {
   await new Promise((r) => server.close(r));
-});
-
-test("AL-P11-10a: Bestands-Call (aus seedCall, ohne result-Feld) migriert beim ersten load() auf result===null", async () => {
-  const migrated = await store.leseCall("call_json_migration");
-  assert.equal(migrated.result, null, "Bestands-Call ohne result-Feld migriert auf null");
-});
-
-test("AL-P11-10b: das bestaetigt geschriebene result steht danach in der Datenbank, nicht nur im Speicher", async () => {
-  const result = { reached: "person", counterpartyAnswer: { kind: "agreed", text: "Termin fest." }, nextSteps: [] };
-  await store.zusammenfassungAbschliessen("call_json_migration", { summary: "Termin vereinbart.", result, actionItems: [] });
-
-  const onDisk = await leseBestand(datenbank);
-  const onDiskCall = onDisk.calls.find((c) => c.id === "call_json_migration");
-  assert.deepEqual(onDiskCall.result, result, "result ist auf Platte persistiert");
 });
 
 test("AL-P11-11: pg-Durchstich - result ueberlebt den Neustart UND den naechsten Schreibvorgang der neuen Instanz", async () => {

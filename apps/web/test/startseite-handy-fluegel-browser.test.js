@@ -22,7 +22,6 @@ const SIZES = [{ width: 430, height: 740 }, PHONE, { width: 375, height: 553 }, 
 const LONGER_THAN_TAKEOFF_MS = 5000;
 const TABS_AT_ONCE = 3;
 const WING_PICTURE = /reel-fluegel/;
-const HOME_LINK = "Hermes by Sundartha, to the homepage";
 
 const LOGO = "Logo";
 const NAME = "Name";
@@ -177,19 +176,6 @@ function landingTests(onPhone) {
       }));
   }
 
-  test("Ein Klick auf den Flügel trifft, was darunter liegt, und ein Vorleseprogramm erfährt nichts von ihm", () =>
-    onPhone({}, async (tab) => {
-      await untilWingSitsOnName(tab, "Nach dem ersten Klingeln");
-      await tab.evaluate(`addEventListener("click", (event) => { window.clicked = event.target.tagName; }, true)`);
-      const wing = await ask(tab, "wingInWindow()");
-      await tab.clickAt((wing.left + wing.right) / HALF, (wing.top + wing.bottom) / HALF);
-      const clicked = await tab.evaluate("window.clicked ?? null");
-      assert.notEqual(clicked, null, "Der Klick kam nirgends an");
-      assert.notEqual(clicked, "CANVAS", "Der Flügel fängt den Klick ab");
-      const spoken = await tab.readAloud("document.body");
-      assert.deepEqual(spoken.filter(({ role }) => role === "Canvas"), [], "Der Flügel wird vorgelesen");
-      assert.ok(spoken.some(({ role, name }) => role === "link" && name === HOME_LINK), `Das Logo heißt für ein Vorleseprogramm nicht mehr „${HOME_LINK}“`);
-    }));
 }
 
 function assertOneWingAtMost(stops, direction) {

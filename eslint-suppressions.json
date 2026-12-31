@@ -67,7 +67,7 @@
   },
   "apps/web/test/links.test.js": {
     "no-restricted-properties": {
-      "count": 3
+      "count": 2
     }
   },
   "apps/web/test/subscribe.test.js": {
@@ -389,13 +389,13 @@
   },
   "test/rueckfrage/al-p13-consult-channel.test.js": {
     "max-params": {
-      "count": 2
+      "count": 1
     },
     "no-param-reassign": {
       "count": 1
     },
     "no-restricted-syntax": {
-      "count": 19
+      "count": 10
     }
   },
   "test/rueckfrage/gq-p2-consult-deadline.test.js": {

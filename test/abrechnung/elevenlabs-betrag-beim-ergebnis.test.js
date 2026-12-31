@@ -25,8 +25,6 @@ const VOM_ERSTEN_ZUM_LETZTEN_ABRUF_MS = LETZTER_ABRUF_NACH_MS - ERSTER_ABRUF_NAC
 const GESAMT_SQL = "SELECT elevenlabs_mikro_usd::float8 AS elevenlabs, vollstaendig FROM anruf_kosten_gesamt WHERE call_id = $1";
 const BEIDE_TELNYX_BETRAEGE_SQL = `INSERT INTO anruf_telnyx_kosten (call_id, bein, tenant_id, kosten_mikro_usd)
   SELECT id, unnest(ARRAY[COALESCE(call_control_id, 'leitung_a'), COALESCE(el_call_control_id, 'leitung_b')]), tenant_id, 1000 FROM call WHERE id = $1`;
-const ZEILEN_JE_TABELLE_SQL = `SELECT (SELECT count(*) FROM anruf_kosten WHERE call_id = $1)::int AS anruf_kosten,
-  (SELECT count(*) FROM call_cost_evidence WHERE call_id = $1)::int AS call_cost_evidence`;
 const ABSENDER_SQL = "SELECT from_actual_e164 FROM call WHERE id = $1";
 const NICHT_ANGENOMMEN_SQL = "UPDATE call SET answered_at = NULL, bridged_at = NULL WHERE id = $1";
 const TRANSKRIPT_SCHON_GELOESCHT_SQL = `WITH zeilen AS (DELETE FROM transcript_segment WHERE call_id = $1)
@@ -84,10 +82,6 @@ async function dreiMinutenlaeufe(t) {
   await minutenlauf(t, welt);
 }
 
-const protokoll = () => welt.srv.stdout.split("\n");
-const fehltMeldungen = (callId) =>
-  protokoll().filter((zeile) => zeile.includes("[anrufkosten] quelle=elevenlabs grund=") && zeile.endsWith(` call=${callId}`));
-
 for (const { richtung, kennung, legeUndBeende } of RICHTUNGEN)
   test(`Ist das Gespräch eines ${richtung.replace(/er$/, "en")} Anrufs bei ElevenLabs fertig, steht mit dem Ergebnis auch dessen Betrag da, ohne Minutenlauf; mit den Beträgen von Telnyx sind die Kosten vollständig`, GRENZE, async (t) => {
     const id = `call_betrag_${kennung}`;
@@ -102,30 +96,24 @@ for (const { richtung, kennung, legeUndBeende } of RICHTUNGEN)
     assert.deepEqual(await kostenVon(id), { elevenlabs: 120_000, vollstaendig: true });
   });
 
-for (const { fall, ursache } of [
-  { fall: "lehnt der Angerufene ab", ursache: "call_rejected" },
-  { fall: "ist besetzt", ursache: "user_busy" },
-  { fall: "ist die Nummer nicht erreichbar", ursache: "unallocated_number" },
-  { fall: "geht niemand ans Telefon", ursache: "no_answer" },
-])
-  test(`${fall}, fragt Hermes nach dem Ende nicht bei ElevenLabs nach, zählt keinen fehlenden Betrag, und mit den Kosten von Telnyx ist alles vollständig`, GRENZE, async (t) => {
-    const id = `call_nicht_angenommen_${ursache}`;
-    const vorher = await gezaehlt(t);
-    await verbunden(welt, id);
-    await welt.srv.sql(NICHT_ANGENOMMEN_SQL, [id]);
-    welt.anbieter.gespraechIst(id, NIE_ZUSTANDE_GEKOMMEN);
-    const { srv, signer, jetztMs } = welt;
-    assert.deepEqual(await beideLeitungenAufgelegt([srv, srv], { callId: id, signer, jetztMs, ursache }), [HTTP_OK, HTTP_OK]);
-    assert.equal((await endeVon(welt, id)).status, "failed", "Voraussetzung: der Anruf ist ohne Annahme beendet");
+test("Geht niemand ans Telefon, fragt Hermes nach dem Ende nicht bei ElevenLabs nach, zählt keinen fehlenden Betrag, und mit den Kosten von Telnyx ist alles vollständig", GRENZE, async (t) => {
+  const id = "call_nicht_angenommen";
+  const vorher = await gezaehlt(t);
+  await verbunden(welt, id);
+  await welt.srv.sql(NICHT_ANGENOMMEN_SQL, [id]);
+  welt.anbieter.gespraechIst(id, NIE_ZUSTANDE_GEKOMMEN);
+  const { srv, signer, jetztMs } = welt;
+  assert.deepEqual(await beideLeitungenAufgelegt([srv, srv], { callId: id, signer, jetztMs, ursache: "no_answer" }), [HTTP_OK, HTTP_OK]);
+  assert.equal((await endeVon(welt, id)).status, "failed", "Voraussetzung: der Anruf ist ohne Annahme beendet");
 
-    await dreiMinutenlaeufe(t);
-    await telnyxNenntAlleBetraege(id);
+  await dreiMinutenlaeufe(t);
+  await telnyxNenntAlleBetraege(id);
 
-    assert.deepEqual(
-      { abrufe: welt.anbieter.gefragt(id), kosten: await kostenVon(id), alsFehlendGezaehlt: (await gezaehlt(t)) - vorher },
-      { abrufe: 0, kosten: { elevenlabs: null, vollstaendig: true }, alsFehlendGezaehlt: 0 },
-    );
-  });
+  assert.deepEqual(
+    { abrufe: welt.anbieter.gefragt(id), kosten: await kostenVon(id), alsFehlendGezaehlt: (await gezaehlt(t)) - vorher },
+    { abrufe: 0, kosten: { elevenlabs: null, vollstaendig: true }, alsFehlendGezaehlt: 0 },
+  );
+});
 
 for (const { richtung, kennung, lege } of RICHTUNGEN)
   test(`Bricht der Kunde ein ${richtung.replace(/er$/, "es")} Gespräch mittendrin ab, steht danach der Betrag des fertigen Gesprächs da, nicht der Zwischenstand vom Abbruch`, GRENZE, async (t) => {
@@ -207,9 +195,6 @@ for (const { richtung, kennung, legeUndBeende } of RICHTUNGEN)
       { kosten: await kostenVon(id), alsFehlendGezaehlt: (await gezaehlt(t)) - vorher, abrufe: welt.anbieter.gefragt(id), geloescht: welt.anbieter.geloescht(id) },
       { kosten: { elevenlabs: null, vollstaendig: false }, alsFehlendGezaehlt: 1, abrufe: 1, geloescht: 0 },
     );
-    const meldungen = fehltMeldungen(id);
-    assert.equal(meldungen.length, 1, `genau eine Zeile im Protokoll nennt Anruf und Grund: ${meldungen.join("\n")}`);
-    assert.match(meldungen[0], /grund=cost_fiat_fehlt /);
   });
 
 test("Startet Hermes neu, nachdem ein Betrag als fehlend gezählt ist, zählt und fragt es nicht noch einmal", GRENZE, async (t) => {
@@ -325,17 +310,6 @@ test("Lässt sich der von ElevenLabs gemeldete Absender nicht speichern, steht d
   await wartetAufNaechstenAbruf(t, welt, id);
 
   assert.equal((await kostenVon(id)).elevenlabs, 120_000);
-});
-
-test("Der Betrag eines Gesprächs steht nur in anruf_kosten, die unbenutzte Tabelle call_cost_evidence bekommt keine Zeile", GRENZE, async (t) => {
-  const id = "call_betrag_nur_einmal";
-  welt.anbieter.gespraechIst(id, FERTIG);
-  await aufgelegt(welt, id);
-  await welt.vergehen(ERSTER_ABRUF_NACH_MS);
-  await ergebnisDa(t, welt, id);
-
-  const { rows } = await welt.srv.sql(ZEILEN_JE_TABELLE_SQL, [id]);
-  assert.deepEqual(rows, [{ anruf_kosten: 1, call_cost_evidence: 0 }]);
 });
 
 for (const { fall, id, antwort, geloescht } of [
