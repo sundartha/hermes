@@ -9,6 +9,9 @@ import { calleeVon, elVon, legeAnruf, neueAnrufNummer } from "./el-bein-attrappe
 
 const GRENZE = { timeout: 120_000 };
 const WIEDERGABE_FRIST_MS = 1_500;
+const EL_FRIST_MS = 2_731;
+const WIEDERHOLTES_AUFLEGEN_ERST_NACH_DEM_ZAEHLEN_MS = 60_000;
+const OFFENE_FRISTEN_SQL = "SELECT 1 FROM anruf_frist WHERE call_id = $1 AND art IN ('wiedergabe', 'elBein')";
 const GRUND = "vorspann_nicht_abgespielt";
 const ANZAHL_ANRUFE = 5;
 const GEMELDETE_ENDEN = [
@@ -23,7 +26,14 @@ describe("Der Angerufene hört die Ansage mit dem KI-Hinweis nicht: Hermes legt 
 
   before(async () => {
     srv = await starteHermesAufTestdatenbank({
-      env: { ELEVENLABS_OUTBOUND_ENABLED: "true", VORSPANN_WIEDERGABE_FRIST_MS: String(WIEDERGABE_FRIST_MS), FRISTEN_TAKT_MS: "200", ...mandanten.env },
+      env: {
+        ELEVENLABS_OUTBOUND_ENABLED: "true",
+        VORSPANN_WIEDERGABE_FRIST_MS: String(WIEDERGABE_FRIST_MS),
+        EL_BRIDGE_START_DEADLINE_MS: String(EL_FRIST_MS),
+        AUFLEGEN_ERNEUT_MS: String(WIEDERHOLTES_AUFLEGEN_ERST_NACH_DEM_ZAEHLEN_MS),
+        FRISTEN_TAKT_MS: "200",
+        ...mandanten.env,
+      },
       seed: seedState(mandanten.saat),
     });
     await uhrAnhalten(srv);
@@ -36,7 +46,8 @@ describe("Der Angerufene hört die Ansage mit dem KI-Hinweis nicht: Hermes legt 
     const { pfade } = srv.vorspannAttrappe;
     return pfade.filter((pfad) => pfad === `/v2/calls/${bein}/actions/${aktion}`).length;
   };
-  const aufgelegt = (callId) => [calleeVon(callId), elVon(callId)].map((bein) => aktionen(bein, "hangup") >= 1);
+  const auflegungen = (callId) => [calleeVon(callId), elVon(callId)].map((bein) => aktionen(bein, "hangup"));
+  const aufgelegt = (callId) => auflegungen(callId).map((anzahl) => anzahl >= 1);
   const gespeicherterAnruf = async (callId) => (await srv.leseSpeicher()).calls.find(({ id }) => id === callId);
   const neuerAnruf = () => legeAnruf(srv, neueAnrufNummer((nummer += 1)), mandanten.naechster());
 
@@ -50,6 +61,11 @@ describe("Der Angerufene hört die Ansage mit dem KI-Hinweis nicht: Hermes legt 
   async function bisHermesAuflegt(t, callId) {
     await warteAuf(t, () => aufgelegt(callId).every(Boolean));
     await warteAuf(t, async () => Boolean((await gespeicherterAnruf(callId)).failureReason));
+  }
+
+  async function auchDieSpaetereFristVerstreicht(t, callId) {
+    await uhrVorstellen(srv, EL_FRIST_MS);
+    await warteAuf(t, async () => (await srv.sql(OFFENE_FRISTEN_SQL, [callId])).rows.length === 0);
   }
 
   async function pruefeGescheitert(t, callId) {
@@ -70,7 +86,7 @@ describe("Der Angerufene hört die Ansage mit dem KI-Hinweis nicht: Hermes legt 
     await pruefeGescheitert(t, callId);
   });
 
-  it("der Anbieter meldet kein Ende der Ansage: 1 ms vor der Frist läuft der Anruf noch, mit Ablauf wird aufgelegt", GRENZE, async (t) => {
+  it("der Anbieter meldet kein Ende der Ansage: 1 ms vor der Frist läuft der Anruf noch, mit Ablauf legt Hermes jede Leitung genau einmal auf", GRENZE, async (t) => {
     const eineMillisekundeFrueher = await anrufInDerAnsage(t);
     await uhrVorstellen(srv, 1);
     const callId = await anrufInDerAnsage(t);
@@ -84,6 +100,8 @@ describe("Der Angerufene hört die Ansage mit dem KI-Hinweis nicht: Hermes legt 
 
     await uhrVorstellen(srv, 1);
     await bisHermesAuflegt(t, callId);
+    await auchDieSpaetereFristVerstreicht(t, callId);
+    assert.deepEqual(auflegungen(callId), [1, 1], "Telnyx bekommt je Leitung genau ein Auflegen");
     await pruefeGescheitert(t, callId);
   });
 

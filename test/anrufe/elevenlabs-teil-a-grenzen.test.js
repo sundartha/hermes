@@ -38,6 +38,7 @@ test("Nachlauf-Politik: Werte der Konstanten und die Politik je Anruf", () => {
     [{ costProfile: "telnyx_inbound_budget" }, HEUTE],
     [{}, HEUTE],
     [undefined, HEUTE],
+    [null, HEUTE],
   ];
   for (const [anruf, erwartet] of faelle) assert.partialDeepStrictEqual({ ...nachlaufPolitikFuer(anruf) }, erwartet, JSON.stringify(anruf));
 });
@@ -55,6 +56,7 @@ test("Nachlauf-Politik: Abruf wirkt nur bei aktivem Anruf ohne Rueckfall", () =>
     [{ status: "completed", costProfile: IN_EL }, false],
     [{}, false],
     [undefined, false],
+    [null, false],
   ];
   for (const [anruf, erwartet] of faelle) assert.equal(pollDarfWirken(anruf), erwartet, JSON.stringify(anruf));
 });

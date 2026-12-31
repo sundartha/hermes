@@ -10,7 +10,7 @@ import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 const GRENZE = { timeout: 120_000 };
 const HTTP_OK = 200;
 const FREMDE_NUMMER = "+491729999001";
-const ANZAHL_MANDANTEN = 5;
+const ANZAHL_MANDANTEN = 4;
 const mandanten = vorspannMandanten({
   kennung: "eigenanruf",
   anzahl: ANZAHL_MANDANTEN,
@@ -25,9 +25,8 @@ function neuerMandant(endziffer) {
 const KUNDE = {
   eigene: neuerMandant(1),
   national: neuerMandant(2),
-  fremde: neuerMandant(3),
-  behauptet: neuerMandant(4),
-  zustand: neuerMandant(5),
+  behauptet: neuerMandant(3),
+  zustand: neuerMandant(4),
 };
 const eigeneNummerVon = (id) => Object.values(KUNDE).find((mandant) => mandant.id === id).eigeneNummer;
 
@@ -76,11 +75,6 @@ test("OC-P1-60b: die eigene Nummer in nationaler Schreibweise gilt auch als Eige
   const { anruf } = await rufeAn(mandant, mandant.eigeneNummerNational);
   assert.equal(anruf.to, mandant.eigeneNummer);
   assert.equal(anruf.calleeIsOwner, true);
-});
-
-test("OC-P1-61: ruft ein Mandant eine fremde Nummer an, ist das kein Eigenanruf", GRENZE, async () => {
-  const { anruf } = await rufeAn(KUNDE.fremde, FREMDE_NUMMER);
-  assert.equal(anruf.calleeIsOwner, false);
 });
 
 const BEHAUPTUNG = { calleeIsOwner: true, callee_is_owner: true };

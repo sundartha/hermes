@@ -106,29 +106,23 @@ async function lasseBeideFristenVerstreichen(t, callId) {
   await warteAuf(t, async () => (await offeneFristen(callId)) === 0);
 }
 
-async function pruefeAblaufAufDieMillisekunde(t, { beginne, fristMs, grund }) {
-  const eineMillisekundeFrueher = await beginne(t);
+test("5928-4b K7: nimmt ElevenLabs nicht ab, legt Hermes mit Ablauf der Annahmefrist beide Leitungen auf und nennt el_frist", GRENZE, async (t) => {
+  const eineMillisekundeFrueher = await anrufNachDerAnsage(t);
   await stelleVor(1);
-  const callId = await beginne(t);
+  const callId = await anrufNachDerAnsage(t);
 
-  await stelleVor(fristMs - 1);
-  await warteAuf(t, async () => beideAufgelegt(eineMillisekundeFrueher) && (await anrufIn(eineMillisekundeFrueher)).failureReason === grund);
+  await stelleVor(EL_FRIST_MS - 1);
+  await warteAuf(t, async () => beideAufgelegt(eineMillisekundeFrueher) && (await anrufIn(eineMillisekundeFrueher)).failureReason === "el_frist");
   assert.deepEqual(auflegungen(callId), [0, 0], "1 ms vor Ablauf der Frist ist noch keine Leitung aufgelegt");
   assert.equal((await anrufIn(callId)).failureReason ?? null, null, "1 ms vor Ablauf der Frist ist kein Fehlergrund vermerkt");
 
   await stelleVor(1);
-  await warteAuf(t, async () => beideAufgelegt(callId) && (await anrufIn(callId)).failureReason === grund);
+  await warteAuf(t, async () => beideAufgelegt(callId) && (await anrufIn(callId)).failureReason === "el_frist");
 
   await lasseBeideFristenVerstreichen(t, callId);
   assert.deepEqual(auflegungen(callId), [1, 1], "Telnyx bekommt je Leitung genau ein Auflegen");
-  assert.equal((await anrufIn(callId)).failureReason, grund, "der Fehlergrund bleibt der zuerst vermerkte");
-}
-
-test("5928-4b K7: meldet Telnyx kein Ende der Ansage, legt Hermes mit Ablauf der Wiedergabefrist beide Leitungen auf und nennt vorspann_nicht_abgespielt", GRENZE, (t) =>
-  pruefeAblaufAufDieMillisekunde(t, { beginne: abgehobenerAnruf, fristMs: WIEDERGABE_FRIST_MS, grund: "vorspann_nicht_abgespielt" }));
-
-test("5928-4b K7: nimmt ElevenLabs nicht ab, legt Hermes mit Ablauf der Annahmefrist beide Leitungen auf und nennt el_frist", GRENZE, (t) =>
-  pruefeAblaufAufDieMillisekunde(t, { beginne: anrufNachDerAnsage, fristMs: EL_FRIST_MS, grund: "el_frist" }));
+  assert.equal((await anrufIn(callId)).failureReason, "el_frist", "der Fehlergrund bleibt der zuerst vermerkte");
+});
 
 test("5928-4b K7: war der Anruf vor Ablauf der Frist schon abgebrochen, legt die Frist nichts mehr auf und vermerkt nichts", GRENZE, async (t) => {
   const callId = await abgehobenerAnruf(t);

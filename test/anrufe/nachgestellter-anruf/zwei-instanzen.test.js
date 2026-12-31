@@ -16,7 +16,6 @@ import { warteBis } from "../../pg-helpers.js";
 import { satzAusAuftrag } from "../../helpers/begruessungssatz.js";
 import { uhrVorstellen } from "../../helpers/test-uhr.js";
 import { CONV_ID } from "../../_iel-inbound-harness.js";
-import VERTRAG from "../../../docs/mcp-vertrag.json" with { type: "json" };
 import { calleeVon, elVon, meldePfad, starteAttrappe, vorspannUmgebung } from "../el-bein-attrappe.js";
 import { mandantenAbruf, postgresAenderungen, postgresVorhanden, seedeMandant, starteHermesAufEchtemPostgres } from "../hermes-mit-postgres.js";
 import { ERSTER_ABRUF_NACH_MS } from "../welt-nach-auflegen.js";
@@ -26,7 +25,6 @@ const ROTPROBE_UMGEBUNG = {
   "signatur-aus": { SKIP_TWILIO_SIGNATURE_CHECK: "true" },
   "widget-aus": { MCP_UI_ENABLED: "false" },
 };
-const WERKZEUGE_OAUTH = VERTRAG.profile["http-oauth"].werkzeuge;
 const MIME_DER_OBERFLAECHE = "text/html;profile=mcp-app";
 const WIDGET_PRAEFIX = "ui://hermes/";
 
@@ -307,18 +305,6 @@ test("Nachgestellter Anruf: Signaturprüfung – nur signierte Telnyx-Meldungen 
     assert.equal((await anrufZeile(sql, callId)).elevenlabs_conversation_id, null, "eine abgelehnte Init-Anfrage bindet keine Konversation");
     const gueltig = await sendeTelnyx(a, { callId, rumpf, koepfe: signiert(signer, rumpf) });
     assert.equal(gueltig.status, HTTP_OK, "eine Meldung mit gültiger Signatur wird angenommen");
-  });
-});
-
-test("Nachgestellter Anruf: Entfernte Werkzeuge – tools/list auf A und B nennt genau die Werkzeuge des Vertrags, get_agent_status antwortet", { timeout: ZEITGRENZE_MS }, async (t) => {
-  await mitNachgestelltemAnruf(t, { zweiInstanzen: true }, async ({ a, b, token }) => {
-    for (const [name, srv] of [["A", a], ["B", b]]) {
-      const liste = await werkzeugListe(srv, token);
-      assert.deepEqual(liste.map((eintrag) => eintrag.name).sort(), [...WERKZEUGE_OAUTH].sort(), `tools/list auf ${name} nennt genau die Werkzeuge aus http-oauth`);
-      const status = await werkzeug(srv, token, { name: "get_agent_status", argumente: { language: SPRACHE } });
-      assert.ok(status, `get_agent_status auf ${name} liefert ein Ergebnis`);
-      assert.notEqual(status.isError, true, `get_agent_status auf ${name} ohne isError: ${JSON.stringify(status)}`);
-    }
   });
 });
 

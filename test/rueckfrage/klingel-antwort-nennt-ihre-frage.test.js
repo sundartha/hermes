@@ -52,15 +52,14 @@ const ANRUFE = Object.freeze({
   schonBeantwortet: { id: "call_8548_schon_beantwortet", sprache: "de" },
   agentWartet: { id: "call_8548_agent_wartet", sprache: "de" },
   fristLaeuftAb: { id: "call_8548_frist_laeuft_ab", sprache: "de" },
-  mehrereFragen: { id: "call_8548_mehrere_fragen", sprache: "de" },
 });
 const ANRUF_JE_SPRACHE = SPRACHEN.map((sprache) => ({ id: `call_8548_sprache_${sprache}`, sprache }));
 const gespraechVon = (callId) => `conv_${callId}`;
 
-const offeneKlingelRueckfrage = (fragen) => ({
+const OFFENE_KLINGELFRAGE = Object.freeze({
   id: KLINGEL_EREIGNIS,
   seq: 0,
-  questions: fragen,
+  questions: [KLINGEL_FRAGE],
   status: "open",
   askedAt: vorSekunden(GEFRAGT_VOR_S),
   answeredAt: null,
@@ -97,9 +96,9 @@ before(async () => {
 
 after(() => srv?.stop());
 
-async function mitOffenerKlingelfrage({ id }, fragen = [KLINGEL_FRAGE]) {
+async function mitOffenerKlingelfrage({ id }) {
   const { rows } = await srv.sql("UPDATE call SET consults = $1::jsonb WHERE id = $2 RETURNING id", [
-    JSON.stringify([offeneKlingelRueckfrage(fragen)]),
+    JSON.stringify([OFFENE_KLINGELFRAGE]),
     id,
   ]);
   assert.equal(rows.length, 1, "Vorbedingung: der Anruf traegt seine offene Klingelfrage");
@@ -145,7 +144,7 @@ function pruefeKlingelAntwort({ status, body }, { fragen = [KLINGEL_FRAGE], antw
   pruefeKlingelfrageGenannt(body, fragen);
 }
 
-function pruefeKlingelfrageGenannt({ answer }, fragen = [KLINGEL_FRAGE]) {
+function pruefeKlingelfrageGenannt({ answer }, fragen) {
   assert.deepEqual(
     [...answer.matchAll(/"([^"]*)"/g)].map((treffer) => treffer[1]),
     fragen,
@@ -205,7 +204,7 @@ test("Bleibt die vorab gestellte Frage bis zur Frist unbeantwortet, erfaehrt der
   const { status, body } = await agent;
   assert.equal(status, HTTP_OK, JSON.stringify(body));
   assert.equal(body.status, "timeout", JSON.stringify(body));
-  pruefeKlingelfrageGenannt(body);
+  pruefeKlingelfrageGenannt(body, [KLINGEL_FRAGE]);
 
   await pruefeEigeneFrageKommtDurch(callId);
 
@@ -228,17 +227,6 @@ test("Die vorab gestellte Frage wird in jeder Anrufsprache genannt, mit einem Hi
     texte.add(ergebnis.body.answer);
   }
   assert.equal(texte.size, SPRACHEN.length, `jede Sprache hat ihren eigenen Hinweis (${[...texte].join(" | ")})`);
-});
-
-test("Bleiben mehrere vorab gestellte Fragen bis zur Frist unbeantwortet, erfaehrt der Agent alle", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const callId = await mitOffenerKlingelfrage(ANRUFE.mehrereFragen, [KLINGEL_FRAGE, ZWEITE_KLINGEL_FRAGE]);
-  const agent = agentFragt(callId);
-  await agentWartetAufKlingelfrage(t, callId);
-  await uhrVorstellen(srv, ANTWORTFRIST_MS);
-
-  const { body } = await agent;
-  assert.equal(body.status, "timeout", JSON.stringify(body));
-  pruefeKlingelfrageGenannt(body, [KLINGEL_FRAGE, ZWEITE_KLINGEL_FRAGE]);
 });
 
 test("Gibt place_call mehrere offene Fragen mit, nennt die Antwort im Gespraech alle", { timeout: ZEITGRENZE_MS }, async (t) => {

@@ -30,6 +30,7 @@ tabelle(
     [{ status: "in-progress" }, "in-progress"],
     [{ status: "failed" }, "failed"],
     [{ status: "failed", diagnostics: {} }, "failed"],
+    [{ status: "failed", diagnostics: { sipHangupCause: "603", hangupSource: "callee", callDurationS: 12 } }, "unreachable:invite-603"],
   ],
   callFailureReason,
 );
@@ -87,6 +88,7 @@ tabelle(
     ["not-placed:start-401", "not-placed"],
     ["failed", "failed"],
     ["a:b:c", "a"],
+    ["a:b\nc", "a"],
   ],
   failureReasonBase,
 );
@@ -169,6 +171,7 @@ tabelle(
   "pollProviderErrorReason",
   [
     [502, "result-unknown:poll-provider-502"],
+    ["503", "result-unknown:poll-provider-503"],
     [400, "result-unknown:poll-provider-400"],
     [599, "result-unknown:poll-provider-599"],
     [399, "result-unknown:poll-provider"],
