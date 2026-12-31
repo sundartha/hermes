@@ -93,7 +93,8 @@ export function discountedSession({ first, off, next, recurring, regular = START
 
 export const json = (status, body) => ({ status, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 export const ANONYMOUS = json(HTTP.unauthorized, { error: "unauthorized" });
-export const WITHOUT_SUBSCRIPTION = json(HTTP.ok, { subscription: null, paymentMethod: null, invoices: [], publishableKey: PUBLISHABLE_KEY });
+export const withoutSubscription = (email) => json(HTTP.ok, { subscription: null, paymentMethod: null, invoices: [], publishableKey: PUBLISHABLE_KEY, email });
+export const WITHOUT_SUBSCRIPTION = withoutSubscription(EMAIL);
 export const checkoutReady = (email = null, { kasse = KASSE, zustimmung = CONSENT, nummernlaender = ["US", "CA"] } = {}) =>
   json(HTTP.ok, { kasse, clientSecret: `${kasse}_secret_attrappe`, publishableKey: PUBLISHABLE_KEY, email, zustimmung, nummernlaender });
 const PERIOD_END = 1_800_000_000;
@@ -114,6 +115,7 @@ export const runningSubscription = ({ paymentMethod = { id: "pm_bisher", type: "
     paymentMethod,
     invoices,
     publishableKey,
+    email: EMAIL,
   });
 export const RUNNING_SUBSCRIPTION = runningSubscription();
 export const CANCELLED = Object.freeze({ cancelAt: PERIOD_END, nextCharge: null });
