@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { uhrVorstellen } from "../../../test/helpers/test-uhr.js";
+import { MIN_TOUCH_PX, OR, applePayIsGone, applePayIsShown, areaOf, openApplePay, payWithApplePay, reachableByMouse } from "./apple-pay-im-browser.js";
 import {
   ACCOUNT_EXISTS,
   BUY,
@@ -67,9 +68,6 @@ const COMPLETE = { name: NAME, email: EMAIL, consent: true };
 const ACCOUNT_EMAIL = "konto@kunde.example";
 const SIGNED_IN = Object.freeze({ subscription: WITHOUT_SUBSCRIPTION, checkout: checkoutReady(ACCOUNT_EMAIL) });
 const HALF_WINDOW = Object.freeze({ width: 800, height: 900 });
-const OR = Object.freeze({ de: "oder", en: "or" });
-const MIN_TOUCH_PX = 44;
-const STRIPE_SHADOW_PX = 4;
 const VOUCHER_LIMIT_MS = 10_000;
 const MOST_TRIES = 100;
 const DECLINED = "Deine Karte wurde abgelehnt (Wortlaut von Stripe).";
@@ -84,23 +82,6 @@ const HALF_OFF = discountedSession(HALF_OFF_FOR_THREE_MONTHS);
 
 const visit = paymentPage();
 
-function applePayArea({ buttons, word, shadowPx }) {
-  const BOTH_SIDES = 2;
-  const isShown = (element) => element.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && element.getBoundingClientRect().height > 0;
-  const button = buttons.filter(isShown).map((frame) => {
-    const box = frame.getBoundingClientRect();
-    return { left: Math.round(box.left + shadowPx), right: Math.round(box.right - shadowPx), top: Math.round(box.top + shadowPx), height: Math.round(box.height - BOTH_SIDES * shadowPx) };
-  });
-  const words = [...document.querySelectorAll("main *")]
-    .filter((element) => element.children.length === 0 && element.textContent.trim() === word && isShown(element))
-    .map((element) => Math.round(element.getBoundingClientRect().top));
-  return { buttons: button, words };
-}
-const areaOf = (lang) => `(${applePayArea})({ buttons: ${APPLE_PAY_BUTTONS}, word: ${JSON.stringify(OR[lang])}, shadowPx: ${STRIPE_SHADOW_PX} })`;
-
-const applePayIsShown = (tab, lang = "de") => tab.until(`Unter dem Kaufknopf stehen „${OR[lang]}“ und genau ein Apple-Pay-Knopf`, `(({ buttons, words }) => buttons.length === 1 && words.length === 1)(${areaOf(lang)})`);
-const applePayIsGone = (tab) => tab.until("Apple-Pay-Knopf und „oder“ sind weg", `(({ buttons, words }) => buttons.length === 0 && words.length === 0)(${areaOf("de")})`);
-
 const withApplePay = ({ lang = "de", ...given }, check) =>
   visit({ search: "?tarif=starter", reducedMotion: true, ...given }, async (visitor) => {
     await shownOrder(visitor.tab);
@@ -112,27 +93,12 @@ const withApplePay = ({ lang = "de", ...given }, check) =>
     await check(visitor);
   });
 
-async function openApplePay(tab) {
-  assert.equal(await clickApplePay(tab), "open", "Apple Pay öffnet sich trotz vollständiger Angaben nicht");
-}
-
-async function payWithApplePay(tab) {
-  await openApplePay(tab);
-  await confirmInApplePay(tab);
-}
-
 const messagesInclude = (tab, message) => tab.until(`„${message}“ steht da`, `${SHOWN}.text.includes(${JSON.stringify(message)})`);
 
 async function arrivesAtServer(tab, requests) {
   for (let tries = 0; requests.length === 0 && tries < MOST_TRIES; tries += 1) await tab.settle();
   assert.equal(requests.length, 1, "Der Kauf kommt nicht genau einmal beim Server an");
 }
-
-const reachableByMouse = (element) => `((element) => {
-  element?.scrollIntoView({ block: "center", behavior: "instant" });
-  const { left, top, width, height } = element?.getBoundingClientRect() ?? {};
-  return Boolean(element) && document.elementFromPoint(left + width / 2, top + height / 2) === element;
-})(${element})`;
 
 const usableControls = `({
   buy: ${buyButton("de")}?.matches(":enabled") ?? false,
