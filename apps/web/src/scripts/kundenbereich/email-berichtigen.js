@@ -34,9 +34,16 @@ function forget() {
   if (sheet.open) drawer.shut();
 }
 
+function showEmail(email) {
+  const at = email.lastIndexOf("@");
+  const domain = document.createElement("span");
+  domain.textContent = email.slice(at);
+  shown.replaceChildren(email.slice(0, at), domain);
+}
+
 function draw(view) {
   row.hidden = !view?.email;
-  shown.textContent = view?.email ?? "";
+  showEmail(view?.email ?? "");
   submit.disabled = Boolean(view?.sending);
   failure.textContent = view?.failureKey ? t(view.failureKey) : "";
   if (!view) forget();
