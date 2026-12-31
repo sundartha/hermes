@@ -228,7 +228,8 @@
       "testordner": ["anmeldung", "website-onboarding"],
       "fachlogik": [
         "^src/kundenkonto/(abo-auftrag-eingaben|kauf-entscheidung|self-service|onboard-guard|portal-paths|nummer-kuerzen)\\.[jt]s$",
-        "^src/kundenkonto/geo/resolve\\.[jt]s$"
+        "^src/kundenkonto/geo/resolve\\.[jt]s$",
+        "^src/routes/_validation\\.ts$"
       ]
     },
     {

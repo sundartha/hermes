@@ -314,11 +314,6 @@
       "count": 1
     }
   },
-  "test/anmeldung/p5-onboarding-funnel.test.js": {
-    "no-restricted-syntax": {
-      "count": 1
-    }
-  },
   "test/anmeldung/probe-auth-table.test.js": {
     "complexity": {
       "count": 1
@@ -329,7 +324,7 @@
   },
   "test/anmeldung/web-auth-pg.test.js": {
     "no-restricted-syntax": {
-      "count": 17
+      "count": 12
     }
   },
   "test/anmeldung/web-auth.test.js": {
