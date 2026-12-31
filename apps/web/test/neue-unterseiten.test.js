@@ -512,7 +512,7 @@ const HIDDEN_IMPRINT_LINES = `(() => {
 })()`;
 
 const WING_OVER_BORDER_PX = `(() => {
-  const wing = document.querySelector("main .rt-fluegel");
+  const wing = document.querySelector("main .titelband > img");
   if (!wing.checkVisibility()) return 0;
   return Math.max(0, Math.round(wing.getBoundingClientRect().bottom - document.querySelector("main > .borte").getBoundingClientRect().top));
 })()`;
@@ -541,6 +541,13 @@ function windowFitTests(visit) {
           assert.equal(await tab.evaluate(WING_OVER_BORDER_PX), 0, "So viele Pixel ragt der Flügel über die Borte");
         }));
     }
+  }
+
+  for (const size of [PHONE, WIDER_THAN_HALF, TABLET_SIDEWAYS]) {
+    test(`/minutenverbrauch bei ${size.width} px: Der Flügel verdeckt die Borte nicht`, () =>
+      visit("/minutenverbrauch", { ...size, browserLanguage: "de-DE" }, async (tab) => {
+        assert.equal(await tab.evaluate(WING_OVER_BORDER_PX), 0, "So viele Pixel ragt der Flügel über die Borte");
+      }));
   }
 
   test("/agb am Rechner: „Weiterlesen“ führt bis zum letzten Abschnitt und verschwindet dort", () =>
