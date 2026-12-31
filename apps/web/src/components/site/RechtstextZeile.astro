@@ -1,0 +1,9 @@
+---
+// Eine Zeile eines Rechtstexts: fette Stellen, Mailadresse, Telefonnummern und Adressen im Netz zum Antippen, der Wortlaut bleibt.
+const { teile } = Astro.props;
+---
+
+{teile.map(({ text, bold, href }) => {
+  const inhalt = href ? <a href={href}>{text}</a> : text;
+  return bold ? <strong>{inhalt}</strong> : inhalt;
+})}

@@ -232,6 +232,10 @@ function whatIsShown() {
   };
 }
 
+function legalWording() {
+  return ["main h1", ".rt-blatt"].flatMap((part) => linesOf(document.querySelector(part)));
+}
+
 function linkSizes() {
   return [...document.querySelectorAll("main a, footer a")].filter(isShown).map((link) => {
     const lines = [...link.getClientRects()];
@@ -441,7 +445,8 @@ function legalPageTests(onShared) {
   for (const [path, slug] of Object.entries(LEGAL_PAGES)) {
     for (const { lang, browserLanguage } of LANGUAGES) {
       onShared(`${path}, Browser spricht „${lang}“: Der Rechtstext steht vollständig und wortgleich da, nur die Übersetzung nennt sich unverbindlich`, { path, ...DESKTOP, browserLanguage }, async (tab) => {
-        const { contentLines, sectionHeadings } = await inPage(tab, whatIsShown);
+        const { sectionHeadings } = await inPage(tab, whatIsShown);
+        const contentLines = await inPage(tab, legalWording);
         const { title, sections, note = "" } = legalDocument(slug, lang);
         const wording = [title, ...sections.flatMap(absaetzeVon), note].map(plain).filter(Boolean);
         assertSameWording(contentLines.filter((line) => line !== LEGAL_TRANSLATION_NOTICE), wording, path);
@@ -449,6 +454,32 @@ function legalPageTests(onShared) {
         const notices = contentLines.filter((line) => line === LEGAL_TRANSLATION_NOTICE).length;
         assert.equal(notices, lang === "en" ? 1 : 0, `${path}: Hinweis „${LEGAL_TRANSLATION_NOTICE}“ steht ${notices}-mal da`);
       });
+    }
+  }
+}
+
+const KEY_SECTIONS = {
+  "/datenschutz": { de: "Deine Rechte", en: "Your rights" },
+  "/agb": { de: "Haftung", en: "Liability" },
+};
+
+function tableOfContentsTests(visit) {
+  for (const [path, headings] of Object.entries(KEY_SECTIONS)) {
+    for (const { lang, browserLanguage } of LANGUAGES) {
+      for (const size of [PHONE, DESKTOP]) {
+        test(`${path} bei ${size.width} px, Browser spricht „${lang}“: Das Inhaltsverzeichnis führt zum Abschnitt „${headings[lang]}“`, () =>
+          visit(path, { ...size, browserLanguage, reducedMotion: true }, async (tab) => {
+            const heading = headings[lang];
+            const entry = `[...document.querySelectorAll("main details a")].find((link) => link.checkVisibility() && link.innerText.trim() === ${JSON.stringify(heading)})`;
+            if (size === PHONE) await tab.clickOn("Inhalt", `document.querySelector("main summary")`);
+            await tab.clickOn(heading, entry);
+            await tab.until(`Die Überschrift „${heading}“ steht oben im Fenster`, `(() => {
+              const heading = [...document.querySelectorAll("main h2")].find((candidate) => candidate.checkVisibility() && candidate.innerText.trim() === ${JSON.stringify(heading)});
+              const { top, bottom } = heading.getBoundingClientRect();
+              return top >= 0 && bottom <= innerHeight / 2;
+            })()`);
+          }));
+      }
     }
   }
 }
@@ -641,6 +672,7 @@ describe("Unterseiten im Browser", { skip: SKIP }, () => {
   }
 
   legalPageTests(onShared);
+  tableOfContentsTests(visit);
   withdrawalPageTests({ visit, onShared });
   cancelPageTests({ look, onShared }, () => server.origin);
   supportPageTests(onShared, () => server.origin);

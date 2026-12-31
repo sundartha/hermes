@@ -547,8 +547,10 @@ test("Support-Seite (#8556): sagt nicht mehr, dass der Plattform-Anbieter Gespra
   assert.doesNotMatch(text, RETIRED_PROVIDER_CLAIM);
 });
 
-test("Support-Seite: keine Quelle oder kein Link auf einen fremden Host", () => {
-  const allowed = new Set([PUBLISHER_HOST, new URL(GATEWAY_URL).hostname]);
+const MAIL_SERVICES = ["mail.google.com", "outlook.live.com"];
+
+test("Support-Seite: keine Quelle und kein Link auf einen fremden Host, nur Gmail und Outlook zum Schreiben an uns", () => {
+  const allowed = new Set([PUBLISHER_HOST, new URL(GATEWAY_URL).hostname, ...MAIL_SERVICES]);
   for (const host of absoluteLinkHosts(readDist(SUPPORT_PAGE))) {
     assert.ok(allowed.has(host), `Support-Seite verweist auf fremden Host ${host}`);
   }
