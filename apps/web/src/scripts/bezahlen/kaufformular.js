@@ -36,9 +36,13 @@ export function setzeZustimmung(text) {
 
 const laeuft = { kauf: false, abmelden: false, kontopruefung: false };
 
+export const kaufLaeuft = () => laeuft.kauf;
+
+export const istGesperrt = () => Object.values(laeuft).includes(true);
+
 export function sperre(vorgang, an) {
   laeuft[vorgang] = an;
-  const gesperrt = Object.values(laeuft).includes(true);
+  const gesperrt = istGesperrt();
   for (const id of ["kaufen", "gutschein", "anderesKonto"]) element(id).disabled = gesperrt;
   element("applePay").inert = gesperrt;
 }
@@ -63,7 +67,7 @@ function raeumeMeldungenAb() {
   element("kontoHindernis").hidden = true;
 }
 
-export function bereiteFormularVor({ kontoEmail, aboBeendet, zustimmungText, bezahle }) {
+export function bereiteFormularVor({ kontoEmail, aboBeendet, zustimmungText, bezahle, nachKaufversuch }) {
   const knopf = element("kaufen");
   sperre("kauf", false);
   raeumeMeldungenAb();
@@ -94,6 +98,7 @@ export function bereiteFormularVor({ kontoEmail, aboBeendet, zustimmungText, bez
     if (formular.onsubmit !== absenden) return;
     if (fehler) melde("kaufMeldung", t("buchen.nichtGeklappt"));
     sperre("kauf", bezahlt);
+    nachKaufversuch();
   };
   const fuehreAus = async (zahlung) => {
     try {
@@ -108,5 +113,5 @@ export function bereiteFormularVor({ kontoEmail, aboBeendet, zustimmungText, bez
     if (angaben) await fuehreAus(() => bezahle(angaben));
   };
   formular.onsubmit = absenden;
-  return { beginne, fuehreAus, beende };
+  return { beginne, fuehreAus };
 }

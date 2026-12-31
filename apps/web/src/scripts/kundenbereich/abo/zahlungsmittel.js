@@ -118,6 +118,7 @@ async function ladeFeld(versuch) {
     erzeuge: (optionen) => elements.create("expressCheckout", optionen),
     art: "plain",
     nachbarknopf: element("mittelSpeichern"),
+    auftragBeginntBei: "click",
     beginne: beginneSpeichern,
     fuehreAus: (auftrag, fenster) => speichere(auftrag, (bestaetige) => fenster.bestaetige(bestaetige, { mussNochGeschlossenWerden: () => false })),
     beiAbbruch: () => sperreSpeichern(false),

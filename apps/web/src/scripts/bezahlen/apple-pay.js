@@ -9,16 +9,17 @@ const zahlungsmittelAus = (fenster) => ({
     }),
 });
 
-export function zeigeApplePay({ checkout, formular, gezeigterPreis, bezahle }) {
+export function zeigeApplePay({ checkout, formular, gezeigt, bezahle, beiVeralteterBestaetigung }) {
   return zeigeApplePayKnopf({
     erzeuge: (optionen) => checkout.createExpressCheckoutElement(optionen),
     art: "buy",
     nachbarknopf: document.getElementById("kaufen"),
+    auftragBeginntBei: "confirm",
     beginne: () => {
       const angaben = formular.beginne();
-      return angaben && { angaben, gezeigt: gezeigterPreis() };
+      return angaben && { angaben, gezeigt };
     },
     fuehreAus: (auftrag, fenster) => formular.fuehreAus(() => bezahle({ ...auftrag, zahlungsmittel: zahlungsmittelAus(fenster) })),
-    beiAbbruch: () => formular.beende({ bezahlt: false }),
+    beiVeralteterBestaetigung,
   });
 }

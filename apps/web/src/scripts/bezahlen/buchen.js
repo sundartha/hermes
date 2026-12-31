@@ -6,7 +6,7 @@ import { zeigeApplePay } from "./apple-pay.js";
 import { meldeFokusWieEinEigenesFeld } from "./benutzung.js";
 import { bereiteGutscheinVor, zeigeGutschein } from "./gutschein.js";
 import { fuehrtVomKaufWeg, nachAblehnung } from "./hindernisse.js";
-import { bereiteFormularVor, melde } from "./kaufformular.js";
+import { bereiteFormularVor, istGesperrt, kaufLaeuft, melde } from "./kaufformular.js";
 import { betraege } from "./preise.js";
 import { gewaehlterTarif, setzeAnmeldeVerweise, zeichneTarif } from "./seite.js";
 
@@ -122,12 +122,33 @@ async function zeigeBestellung(plan, sitzung, ansicht) {
     verworfen = true;
     zahlungsfeld?.destroy();
     zahlungsfeld = null;
-    applePay?.verwirf();
+    applePay?.knopf.verwirf();
     applePay = null;
   };
   const gibAuf = (grund) => {
     verwerfeKasse();
     ansicht.zeige(grund);
+  };
+  const stelleApplePayHin = () => {
+    const bisher = applePay;
+    applePay = null;
+    const preis = kauf.gezeigterPreis();
+    try {
+      bisher?.knopf.verwirf();
+      const knopf = zeigeApplePay({
+        checkout,
+        formular,
+        gezeigt: preis,
+        bezahle: (auftrag) => bezahle(kauf, auftrag),
+        beiVeralteterBestaetigung: () => !istGesperrt() && meldeAktuell(kauf, "kaufMeldung", t("buchen.betragGeaendert")),
+      });
+      applePay = { knopf, preis };
+    } catch (fehler) {
+      console.error("[bezahlen]", fehler);
+    }
+  };
+  const erneuereApplePayBeiNeuemBetrag = () => {
+    if (applePay && !kaufLaeuft() && applePay.preis !== kauf.gezeigterPreis()) stelleApplePayHin();
   };
   const zeige = (stand) => {
     if (verworfen) return false;
@@ -142,6 +163,7 @@ async function zeigeBestellung(plan, sitzung, ansicht) {
     gezeigt = werte;
     zeigeGutschein(stand);
     trageKurzsatzEin({ plan, werte, steuer: steuerZusatz(stand) });
+    erneuereApplePayBeiNeuemBetrag();
     return true;
   };
   checkout.on("change", zeige);
@@ -172,6 +194,7 @@ async function zeigeBestellung(plan, sitzung, ansicht) {
     aboBeendet: Boolean(email) && email === ansicht.kontoMitBeendetemAbo,
     zustimmungText: zustimmung.text,
     bezahle: (angaben) => bezahle(kauf, { angaben, gezeigt: kauf.gezeigterPreis(), zahlungsmittel: ZAHLUNGSFELD }),
+    nachKaufversuch: erneuereApplePayBeiNeuemBetrag,
   });
   trageNummernlandEin(nummernlaender);
   trageTarifEin(plan);
@@ -184,7 +207,7 @@ async function zeigeBestellung(plan, sitzung, ansicht) {
   const ort = document.getElementById("zahlungsfeld");
   meldeFokusWieEinEigenesFeld(zahlungsfeld, ort);
   zahlungsfeld.mount(ort);
-  applePay = zeigeApplePay({ checkout, formular, gezeigterPreis: kauf.gezeigterPreis, bezahle: (auftrag) => bezahle(kauf, auftrag) });
+  stelleApplePayHin();
 }
 
 export async function buchen(ansicht) {
