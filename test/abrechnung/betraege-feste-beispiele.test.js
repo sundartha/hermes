@@ -348,6 +348,19 @@ for (const { name, planSlug, currentPeriodEnd = ZEITRAUM_ENDE_SEKUNDEN, erwartet
   });
 }
 
+for (const { gebucht, rest, erschoepft, prozent } of [
+  { gebucht: 29, rest: 1, erschoepft: false, prozent: 96 },
+  { gebucht: 30, rest: 0, erschoepft: true, prozent: 100 },
+]) {
+  test(`feste Beispiele: Starter mit ${gebucht} von 30 verbrauchten Minuten zeigt ${prozent} Prozent, abgerundet`, async () => {
+    const quotaView = await rechenfunktion("quotaView");
+    const planUsagePercent = await rechenfunktion("planUsagePercent");
+    const anzeige = quotaView({ usedMinutes: gebucht, planSlug: "starter", currentPeriodEnd: ZEITRAUM_ENDE_SEKUNDEN, minutenJeTarif: TARIFE });
+    assert.deepEqual(anzeige, { includedMinutes: 30, usedMinutes: gebucht, remainingMinutes: rest, exhausted: erschoepft });
+    assert.equal(planUsagePercent(anzeige), prozent);
+  });
+}
+
 const KI_MODELL_MIT_FESTEM_PREIS = "claude-haiku-4-5";
 
 test("feste Beispiele: die KI-Kosten von 1000 Eingabe-, 200 Cache-Schreib-, 400 Cache-Lese- und 300 Ausgabe-Tokens bei claude-haiku-4-5 sind 2790 Mikro-USD", async () => {

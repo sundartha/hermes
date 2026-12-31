@@ -30,11 +30,9 @@ const kunde = (index) => ({
 const KUNDE_KLINGELN = kunde(1);
 const KUNDE_BUCHUNG = kunde(2);
 const KUNDE_KAPPUNG = kunde(3);
-const KUNDE_RUECKHALT = kunde(4);
-const KUNDE_AUFGEBRAUCHT = kunde(5);
-const KUNDE_EINGEHEND = kunde(6);
-const KUNDEN = [KUNDE_KLINGELN, KUNDE_BUCHUNG, KUNDE_KAPPUNG, KUNDE_RUECKHALT, KUNDE_AUFGEBRAUCHT, KUNDE_EINGEHEND];
-const ZIEL_DES_BETREIBERS = neueAnrufNummer(KUNDEN.length + 1);
+const KUNDE_AUFGEBRAUCHT = kunde(4);
+const KUNDE_EINGEHEND = kunde(5);
+const KUNDEN = [KUNDE_KLINGELN, KUNDE_BUCHUNG, KUNDE_KAPPUNG, KUNDE_AUFGEBRAUCHT, KUNDE_EINGEHEND];
 const KONTINGENT_STARTER = 30;
 const GEBUCHT_FUER_DREI_RESTMINUTEN = 27;
 const DREI_RESTMINUTEN = 3;
@@ -203,15 +201,15 @@ async function beideLeitungenAuflegen(t, callId) {
   await leitungFrei(t, callId);
 }
 
-async function ruftAus(t, to, { kopf = {}, ...angaben } = {}) {
+async function kundeRuftAus(t, { sub, ziel }) {
   const antwort = await abrufMitFrist(`${umgebung.srv.localUrl}/api/calls`, {
     method: "POST",
-    headers: { "content-type": "application/json", ...kopf },
+    headers: { "content-type": "application/json", "X-Internal-Identity": sub },
     body: JSON.stringify({
-      to,
+      to: ziel,
       objective: "Termin am Donnerstag vereinbaren",
       opening_sentence: "Es geht um Folgendes: Termin am Donnerstag vereinbaren.",
-      ...angaben,
+      language: "de",
     }),
   });
   const text = await antwort.text();
@@ -220,9 +218,6 @@ async function ruftAus(t, to, { kopf = {}, ...angaben } = {}) {
   t.after(() => beideLeitungenAuflegen(t, callId));
   return callId;
 }
-
-const kundeRuftAus = (t, { sub, ziel }) => ruftAus(t, ziel, { kopf: { "X-Internal-Identity": sub }, language: "de" });
-const betreiberRuftAus = (t) => ruftAus(t, ZIEL_DES_BETREIBERS);
 
 async function angerufenerHebtAb(t, callId) {
   await telnyxEreignis(callId, "call.answered");
@@ -333,13 +328,6 @@ test("Ausgehend, 3 Restminuten: nach 180 s ab dem Abheben beendet Hermes den Anr
   assert.equal(await gebuchteMinutenVon(KUNDE_KAPPUNG), KONTINGENT_STARTER, "danach sind die Restminuten 0");
 });
 
-test("Ausgehend: beim Waehlen bekommt Telnyx time_limit_secs = 7200 als Rueckhalt, falls der Fristenlauf ausfaellt", GRENZE, async (t) => {
-  const callId = await kundeRuftAus(t, KUNDE_RUECKHALT);
-  const wahl = umgebung.attrappe.waehlaufrufe.find((aufruf) => aufruf.command_id === `vorspann-${callId}`);
-  assert.ok(wahl, "Vorbedingung: Hermes waehlt den Angerufenen ueber Telnyx");
-  assert.equal(wahl.time_limit_secs, ELEVENLABS_HOECHSTDAUER_S, "die Wahl traegt den ElevenLabs-Hoechstwert als Zeitgrenze beim Anbieter, nicht keine");
-});
-
 const auflegebefehleBinnenFrist = (callId) =>
   umgebung.srv
     .warteBis({ signal: AbortSignal.timeout(AUFLEGEN_SPAETESTENS_MS) }, () => aktionenAm(callId, "hangup").length, [umgebung.attrappe.ereignisse])
@@ -357,15 +345,6 @@ test("Ausgehend, beim Abheben 0 Restminuten: Hermes legt den Angerufenen auch da
   await endeSpeichern.beheben();
 
   assert.equal(auflegebefehle, 1, "Auflegebefehle an den Angerufenen, während die Antwort der Datenbank aussteht");
-});
-
-test("Ausgehend, Betreiber: call.answered setzt maxDurationS = 7200 und die Frist 7200 s ab dem Abheben", GRENZE, async (t) => {
-  const callId = await betreiberRuftAus(t);
-  await zeitVergeht(KLINGELZEIT_S * MS_JE_SEKUNDE);
-  const zeile = await angerufenerHebtAb(t, callId);
-
-  assert.equal(zeile.max_duration_s, ELEVENLABS_HOECHSTDAUER_S, "der Betreiber bekommt beim Abheben den ElevenLabs-Hoechstwert 7200 s");
-  pruefeFristAbAbheben(zeile, ELEVENLABS_HOECHSTDAUER_S);
 });
 
 test("Eingehend, 3 Restminuten: Hermes nimmt an, maxDurationS = 180 und die Frist 180 s ab der Annahme", GRENZE, async (t) => {

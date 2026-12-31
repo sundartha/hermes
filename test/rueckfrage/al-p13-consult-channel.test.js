@@ -143,6 +143,29 @@ test("AL-P13-5: answerConsult - Ablehnungsreihenfolge Call-vorbei > unbekannt > 
   );
 });
 
+const BEKANNTE_ANGABE = "Es geht um den Termin am Donnerstag";
+
+function nachAblaufBeantwortet({ gefragtUm }) {
+  const zustand = stateWithCall({
+    answeredAt: "2026-01-01T10:00:00.000Z",
+    context: { key_facts: [BEKANNTE_ANGABE] },
+    consults: [{ id: "c0", seq: 0, questions: ["Geht auch Freitag?"], status: "open", askedAt: gefragtUm }],
+  });
+  return ops.answerConsult(zustand, CALL_ID, { eventId: "c0", facts: ["Freitag passt auch"], nowMs: Date.parse("2026-01-01T10:06:00.000Z"), openMs: 60_000 });
+}
+
+test("Eine vor dem Abheben gestellte Frage kann der Auftraggeber auch nach Ablauf der Offen-Frist noch beantworten", () => {
+  const { call, outcome } = nachAblaufBeantwortet({ gefragtUm: "2026-01-01T09:59:00.000Z" });
+  assert.equal(outcome, "accepted");
+  assert.deepEqual(call.context.key_facts, [BEKANNTE_ANGABE, "Freitag passt auch"]);
+});
+
+test("Eine zu späte Antwort auf eine im Gespräch gestellte Frage wird abgelehnt und ändert die Angaben des Anrufs nicht", () => {
+  const { call, outcome, mergedFacts } = nachAblaufBeantwortet({ gefragtUm: "2026-01-01T10:05:00.000Z" });
+  assert.deepEqual({ outcome, mergedFacts }, { outcome: "deadline_passed", mergedFacts: 0 });
+  assert.deepEqual(call.context.key_facts, [BEKANNTE_ANGABE]);
+});
+
 test("AL-P13-6: expireOpenConsults ist idempotent", () => {
   const s = stateWithCall();
   ops.emitConsult(s, CALL_ID, ["A"]);

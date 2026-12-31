@@ -90,13 +90,9 @@ test("SEC-P1-9: /voice/incoming nach Neustart - der Anruf-Datensatz IST der Anke
   }
 });
 
-test("SEC-P1-8: Anker-Ableitung an den Raendern - leere Liste statt Throw", () => {
-  assert.deepEqual(incomingAnchors({ body: { CallSid: "CAx" } }), ["in:CAx"]);
-  assert.deepEqual(incomingAnchors({ body: {} }), [], "fehlende CallSid -> kein Anker");
-  assert.deepEqual(incomingAnchors({}), [], "gar kein Body -> kein Anker");
-});
-
-test("Anker-Ableitung: Nicht-Text (Zahl, Array, Objekt, null, leer) ergibt keinen Anker", () => {
+test("Anker-Ableitung: ohne Koerper, ohne CallSid und bei Nicht-Text (Zahl, Array, Objekt, null, leer) entsteht kein Anker", () => {
+  assert.deepEqual(incomingAnchors({}), [], "ohne Koerper");
+  assert.deepEqual(incomingAnchors({ body: {} }), [], "ohne CallSid");
   for (const wert of [5, ["a"], { a: 1 }, null, ""]) {
     assert.deepEqual(incomingAnchors({ body: { CallSid: wert } }), []);
   }

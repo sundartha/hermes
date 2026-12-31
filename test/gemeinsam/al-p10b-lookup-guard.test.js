@@ -29,6 +29,7 @@ test("AL-P10b-G2: die Rufnummer des Angerufenen wird in jeder Schreibweise verwo
 test("AL-P10b-G3: lange Ziffernfolgen sind gesperrt, eine Jahreszahl bleibt zulaessig", () => {
   assert.equal(sanitizeLookupQuery("IBAN DE44 5001 0517 5407 3249 31", CALL), null);
   assert.equal(sanitizeLookupQuery("Kundennummer 987654 pruefen", CALL), null);
+  assert.equal(sanitizeLookupQuery("Nummer 12345 pruefen", CALL), null);
   assert.ok(sanitizeLookupQuery("Feiertage 2026 in Bayern", CALL));
   assert.ok(sanitizeLookupQuery("oeffnet um 20 Uhr im Jahr 2026", CALL));
 });
@@ -81,6 +82,12 @@ test("AL-P10b-G9: lookupFactsFrom kappt Menge, Laenge und nicht druckbare Zeiche
 
   const over = lookupFactsFrom([`${"a".repeat(50)} `.repeat(20)]);
   assert.ok(over[0].length <= KEY_FACTS_LIMITS.maxLen);
+  assert.equal(lookupFactsFrom(["z".repeat(500)])[0].length, 200, "ein Fakt ohne Wortgrenze wird bei 200 Zeichen gekappt");
+  assert.deepEqual(
+    lookupFactsFrom([5, null, "", " \n ", "a\u0000b", "  c   d  ", "e", "f"]),
+    ["a b", "c d", "e"],
+    "Leeres zaehlt nicht zu den drei Fakten",
+  );
 
   for (const bad of [null, undefined, "text", 7, { facts: [] }]) {
     assert.deepEqual(lookupFactsFrom(bad), [], `nicht leer bei: ${bad}`);

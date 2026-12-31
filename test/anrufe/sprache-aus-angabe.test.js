@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import http from "node:http";
-import { test } from "node:test";
+import { after, before, describe, it, test } from "node:test";
 
 import { LOCALES } from "../../src/i18n/locales.ts";
 import { planProfileFor } from "../../src/begriffe/plans.ts";
@@ -195,23 +195,31 @@ async function startAnfrage(srv, language) {
   });
 }
 
-test("POST /api/calls: language de_AT! antwortet 400 wie bisher ohne Anruf, DE-AT wird angenommen", { timeout: ZEITGRENZE_MS }, async () => {
-  const srv = await starteHermesAufTestdatenbank({
-    env: { ELEVENLABS_OUTBOUND_ENABLED: "true", ELEVENLABS_OUTBOUND_UEBER_TELNYX: "true", ELEVENLABS_OUTBOUND_VORSPANN: "true" },
-    ownerNumber: TELNYX_TEST_OWNER_NUMBER,
-  });
-  try {
-    const vorher = (await srv.leseSpeicher()).calls.length;
+describe("Start über POST /api/calls mit einer Sprachangabe", () => {
+  let srv;
+  before(async () => {
+    srv = await starteHermesAufTestdatenbank({
+      env: { ELEVENLABS_OUTBOUND_ENABLED: "true", ELEVENLABS_OUTBOUND_UEBER_TELNYX: "true", ELEVENLABS_OUTBOUND_VORSPANN: "true" },
+      ownerNumber: TELNYX_TEST_OWNER_NUMBER,
+    });
+  }, { timeout: ZEITGRENZE_MS });
+  after(() => srv?.stop());
+
+  it("Eine ungültige Sprache (de_AT!) wird mit 400 abgelehnt, und es entsteht kein Anruf", { timeout: ZEITGRENZE_MS }, async () => {
+    const anrufe = async () => (await srv.leseSpeicher()).calls.map(({ id }) => id);
+    const vorher = await anrufe();
     const abgelehnt = await startAnfrage(srv, "de_AT!");
     assert.equal(abgelehnt.status, HTTP_BAD_REQUEST);
     assert.deepEqual(await abgelehnt.json(), UNGUELTIGE_SPRACHE);
-    assert.equal((await srv.leseSpeicher()).calls.length, vorher, "ungueltige Sprache legt keinen Anruf an");
+    assert.deepEqual(await anrufe(), vorher);
+  });
+
+  it("DE-AT wird angenommen und als de-at gespeichert", { timeout: ZEITGRENZE_MS }, async () => {
     const angenommen = await startAnfrage(srv, "DE-AT");
     const text = await angenommen.text();
     assert.equal(angenommen.status, HTTP_OK, text);
-    const gespeichert = (await srv.leseSpeicher()).calls.find((eintrag) => eintrag.id === JSON.parse(text).callId);
-    assert.equal(gespeichert?.language, "de-at", "gespeichert wird die normalisierte volle Angabe");
-  } finally {
-    await srv.stop();
-  }
+    const { callId } = JSON.parse(text);
+    const gespeichert = (await srv.leseSpeicher()).calls.find((eintrag) => eintrag.id === callId);
+    assert.equal(gespeichert?.language, "de-at");
+  });
 });

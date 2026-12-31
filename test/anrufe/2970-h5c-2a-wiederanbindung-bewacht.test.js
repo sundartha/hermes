@@ -103,6 +103,7 @@ for (const { meldung, pfad, felder, leitung = "" } of [
 for (const { meldung, pfad, felder } of [
   { meldung: "Statusmeldung mit unbekannter Anruf-Kennung", pfad: `/voice/status?callId=${UNBEKANNT}`, felder: { CallStatus: "in-progress" } },
   { meldung: "Statusmeldung mit unbekannter Leitungskennung ohne Anruf-Kennung", pfad: "/voice/status", felder: { CallSid: "CA_unbekannt", CallStatus: "in-progress" } },
+  { meldung: "Statusmeldung ohne jede Kennung", pfad: "/voice/status", felder: { CallStatus: "completed" } },
   { meldung: "Meldung zum Rueckfall von ElevenLabs mit unbekannter Anruf-Kennung", pfad: `/voice/el-rueckfall?callId=${UNBEKANNT}`, felder: {} },
 ]) {
   test(`Eine ${meldung} beantwortet Hermes mit 200`, async () => {

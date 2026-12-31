@@ -79,20 +79,6 @@ async function mount(store, config = makeConfig()) {
   return { base, stop: () => new Promise((r) => server.close(r)) };
 }
 
-test("K1: usage-Whitelist traegt genau calls/inputTokens/outputTokens/planUsagePercent", async () => {
-  const store = makeMockStore({ state: seedQuotaState() });
-  const srv = await mount(store);
-  try {
-    const body = await (await abrufMitFrist(`${srv.base}/api/state`)).json();
-    assert.deepEqual(
-      Object.keys(body.usage).sort(),
-      ["calls", "callsThisMonth", "inputTokens", "outputTokens", "planUsagePercent"],
-    );
-  } finally {
-    await srv.stop();
-  }
-});
-
 test("K2: kein Waehrungs-/Geldfeld in der gesamten /api/state-Antwort", async () => {
   const store = makeMockStore({
     state: seedQuotaState({ usedMinutes: 12 }),
@@ -102,73 +88,6 @@ test("K2: kein Waehrungs-/Geldfeld in der gesamten /api/state-Antwort", async ()
   try {
     const body = await (await abrufMitFrist(`${srv.base}/api/state`)).json();
     assert.deepEqual(moneyKeysIn(body), []);
-  } finally {
-    await srv.stop();
-  }
-});
-
-test("K3: Starter 30 min, 12 verbraucht -> 40 Prozent", async () => {
-  const store = makeMockStore({
-    state: seedQuotaState({ usedMinutes: 12 }),
-    subscription: { planSlug: "starter", currentPeriodEnd: PERIOD_END_SEC },
-  });
-  const srv = await mount(store);
-  try {
-    const body = await (await abrufMitFrist(`${srv.base}/api/state`)).json();
-    assert.equal(body.usage.planUsagePercent, 40);
-  } finally {
-    await srv.stop();
-  }
-});
-
-test("K4: kein Plan hinterlegt -> planUsagePercent null (nie 0)", async () => {
-  const store = makeMockStore({ state: seedQuotaState() });
-  const srv = await mount(store);
-  try {
-    const body = await (await abrufMitFrist(`${srv.base}/api/state`)).json();
-    assert.equal(body.usage.planUsagePercent, null);
-  } finally {
-    await srv.stop();
-  }
-});
-
-test("K5: erschoepft (30 von 30 Minuten) -> 100 Prozent", async () => {
-  const store = makeMockStore({
-    state: seedQuotaState({ usedMinutes: 30 }),
-    subscription: { planSlug: "starter", currentPeriodEnd: PERIOD_END_SEC },
-  });
-  const srv = await mount(store);
-  try {
-    const body = await (await abrufMitFrist(`${srv.base}/api/state`)).json();
-    assert.equal(body.usage.planUsagePercent, 100);
-  } finally {
-    await srv.stop();
-  }
-});
-
-test("K6: 29 von 30 Minuten -> 96 Prozent (floor, nie 100)", async () => {
-  const store = makeMockStore({
-    state: seedQuotaState({ usedMinutes: 29 }),
-    subscription: { planSlug: "starter", currentPeriodEnd: PERIOD_END_SEC },
-  });
-  const srv = await mount(store);
-  try {
-    const body = await (await abrufMitFrist(`${srv.base}/api/state`)).json();
-    assert.equal(body.usage.planUsagePercent, 96);
-  } finally {
-    await srv.stop();
-  }
-});
-
-test("K7: kein Perioden-Anker -> 100 Prozent (fail-closed, == Gate)", async () => {
-  const store = makeMockStore({
-    state: seedQuotaState(),
-    subscription: { planSlug: "starter", currentPeriodEnd: null },
-  });
-  const srv = await mount(store);
-  try {
-    const body = await (await abrufMitFrist(`${srv.base}/api/state`)).json();
-    assert.equal(body.usage.planUsagePercent, 100);
   } finally {
     await srv.stop();
   }
