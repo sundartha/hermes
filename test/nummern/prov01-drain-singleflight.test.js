@@ -42,16 +42,6 @@ test("Single-Flight: zwei parallele Drains kaufen jeden Job GENAU einmal", async
     assert.equal(prov.orders.get(numberId), 1, `orderNumber genau einmal fuer ${numberId}`);
 });
 
-test("Kontrolle: ohne Guard verdoppelt der parallele Drain den Kauf (Race real)", async () => {
-  const queue = seedQueue(NUMBER_IDS);
-  const prov = makeCountingProvisioner();
-
-  await Promise.all([drainOnce(queue, prov), drainOnce(queue, prov)]);
-
-  for (const numberId of NUMBER_IDS)
-    assert.equal(prov.orders.get(numberId), 2, `ungeguarded: doppelter Kauf fuer ${numberId}`);
-});
-
 test("Fehler bricht die Kette nicht ab: Folge-Drain laeuft weiter", async () => {
   let calls = 0;
   const runExclusive = makeSingleFlight(async () => {

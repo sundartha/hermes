@@ -6,6 +6,7 @@ import { createQueue, handleProvisionJob, makeProvisioningOrchestrator, resolveP
 import { classifyQueuedProvisioningJobs, findNumber } from "../../src/store/eingang.js";
 import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helper.js";
 import { mitAusgang } from "../gemeinsam/auftrag-ausgang.js";
+import { stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 import { fakeBilling, makeConfigOverrides } from "../helpers.js";
 import { BESTELLSTATUS } from "../helpers/telnyx-bestellungen.js";
 import { legeNummernAn, makePgStoreMitSperre, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
@@ -74,12 +75,7 @@ async function aufbau(t) {
 
   async function server(warteschlange) {
     const { queue, ausgang } = mitAusgang(warteschlange);
-    const stoerung = { bei: null };
-    const query = async (text, werte) => {
-      if (stoerung.bei?.test(text)) throw new Error("Datenbank antwortet nicht");
-      return db.query(text, werte);
-    };
-    const store = makePgStoreMitSperre({ withClient: (arbeit) => allein(() => arbeit({ query, exec: (sql) => db.exec(sql) })) });
+    const store = makePgStoreMitSperre({ withClient: allein });
     await store.init();
     const orchestrator = makeProvisioningOrchestrator({
       store,
@@ -94,7 +90,7 @@ async function aufbau(t) {
       classifyQueuedProvisioningJobs,
       findNumber,
     });
-    return { store, stoerung, orchestrator, queue, ausgang };
+    return { store, orchestrator, queue, ausgang };
   }
 
   const imMandanten = (arbeit) =>
@@ -108,6 +104,7 @@ async function aufbau(t) {
     telnyx,
     belege,
     server,
+    stoere: (stoerung) => stoereDatenbank(t, (text) => allein((verbindung) => verbindung.query(text)), stoerung),
     ausfuehren: (sql) => imMandanten(() => db.exec(sql)),
     anlegen: (bestand) => imMandanten(() => legeNummernAn(db, bestand)),
     nummer: () => einzige("SELECT status, e164 FROM number"),
@@ -163,20 +160,22 @@ test("Ein alter Auftrag ohne tenantId wird auch von einem Server gekauft, der di
   assert.deepEqual(await umgebung.auftrag(), { id: AUFTRAG_ID, status: "done" });
 });
 
+const NUMMERN_UNLESBAR = { tabelle: "number", bei: "lesen" };
 const LESEAUSFAELLE = [
-  ["Nummern und Auftraege", /^\s*SELECT[\s\S]*FROM (number|provisioning_job|nummern_aller_mandanten)\b/, PAYLOAD],
-  ["Nummern und Auftraege, alter Auftrag ohne tenantId", /^\s*SELECT[\s\S]*FROM (number|provisioning_job|nummern_aller_mandanten)\b/, PAYLOAD_ALT],
-  ["der Mandant", /^\s*SELECT[\s\S]*FROM tenant\b/, PAYLOAD],
+  ["die Nummern", NUMMERN_UNLESBAR, PAYLOAD],
+  ["die Nummern, alter Auftrag ohne tenantId", NUMMERN_UNLESBAR, PAYLOAD_ALT],
+  ["der Mandant", { tabelle: "tenant", bei: "lesen" }, PAYLOAD],
 ];
 
-for (const [was, bei, payload] of LESEAUSFAELLE) {
+for (const [was, ausfall, payload] of LESEAUSFAELLE) {
   test(`Nicht lesbar (${was}): keine Anfrage beim Anbieter, der Auftrag der Warteschlange gilt als gescheitert`, async (t) => {
     const umgebung = await aufbau(t);
     await umgebung.anlegen(mitAuftrag);
     const b = await umgebung.server(neueWarteschlange());
-    b.stoerung.bei = bei;
+    const stoerung = await umgebung.stoere(ausfall);
 
     const status = await verarbeite(b, payload);
+    await stoerung.beheben();
 
     const { suchen, nachfragen, bestellungen } = umgebung.telnyx;
     assert.deepEqual({ suchen, nachfragen, bestellungen }, { suchen: 0, nachfragen: 0, bestellungen: [] });
