@@ -46,14 +46,19 @@ test("Haengt das Anlegen eines Anrufs in der Datenbank, liest der Kunde seinen K
   await andereArbeit.query("BEGIN");
   await andereArbeit.query("LOCK TABLE call IN SHARE ROW EXCLUSIVE MODE");
   const call = store.createCall({ direction: "outbound", from: "+49", to: "+4915112345678", tenantId: EIGENTUEMER });
-  const haengend = store.persistCall(call.id);
+  let anlegenHaengt = true;
+  const beendet = () => {
+    anlegenHaengt = false;
+  };
+  const haengend = store.persistCall(call.id).then(beendet, beendet);
   try {
     await warteBis(t, { quellen: [sperren] }, async () => (await sperren.lesen()).sitzungen.some(({ wartet }) => wartet));
     const gelesen = await store.getCalendar(EIGENTUEMER).catch((fehler) => assert.fail(`Der Kalender wartet auf das haengende Anlegen eines Anrufs: ${fehler.message}`));
+    assert.equal(anlegenHaengt, true, "Der Kalender kam erst, als das haengende Anlegen eines Anrufs beendet war");
     assert.ok(gelesen.some((ev) => ev.title === "T-A"));
   } finally {
     await andereArbeit.query("ROLLBACK");
-    await Promise.allSettled([haengend]);
+    await haengend;
   }
 });
 
