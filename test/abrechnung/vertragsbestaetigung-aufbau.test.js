@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { VORLAGEN } from "../../src/billing/kundenmail-vorlagen.ts";
+import { sichtbareZeilen, woerter } from "../helpers/mail-html.js";
 import { pruefeFusszeile } from "../helpers/vertragsbestaetigung-teile.js";
 
 const MITTAG = "2026-12-24T12:00:00Z";
@@ -109,6 +110,48 @@ for (const { fall, kauf, betreff, zeilen } of [
     assert.equal(mail.subject, betreff);
     assert.deepEqual(zeilenVorDerFusszeile(mail), zeilen);
   });
+}
+
+for (const { fall, betraege, deutsch, englisch } of [
+  {
+    fall: "Kauf ohne Gutschein, Rechnung über 9,99 €",
+    betraege: { einrichtungCents: 200, heuteCents: 999 },
+    deutsch: ["Einrichtung, einmalig: 2,00 €", "Heute bezahlt: 9,99 €"],
+    englisch: ["Set-up, one-off: €2.00", "Paid today: €9.99"],
+  },
+  {
+    fall: "Kauf mit 100 % Rabatt, Rechnung über 0 €",
+    betraege: { einrichtungCents: 0, heuteCents: 0 },
+    deutsch: ["Einrichtung, einmalig: 0,00 €", "Heute bezahlt: 0,00 €"],
+    englisch: ["Set-up, one-off: €0.00", "Paid today: €0.00"],
+  },
+  {
+    fall: "Kauf mit 5 € festem Rabatt, Rechnung über 4,99 €",
+    betraege: { einrichtungCents: 100, heuteCents: 499 },
+    deutsch: ["Einrichtung, einmalig: 1,00 €", "Heute bezahlt: 4,99 €"],
+    englisch: ["Set-up, one-off: €1.00", "Paid today: €4.99"],
+  },
+  {
+    fall: "Bestätigung, vorgemerkt bevor Hermes die Beträge der Rechnung mitschrieb",
+    betraege: {},
+    deutsch: ["Einrichtung, einmalig: 2,00 €", "Enthalten: 1 Rufnummer"],
+    englisch: ["Set-up, one-off: €2.00", "Included: 1 phone number"],
+  },
+]) {
+  for (const { sprache, zeilen } of [
+    { sprache: "de", zeilen: deutsch },
+    { sprache: "en", zeilen: englisch },
+  ]) {
+    test(`${fall} (${sprache}): ab der Einrichtung steht in Text und HTML „${zeilen.join("“, dann „")}“`, () => {
+      const mail = VORLAGEN.vertrag({ sprache, planSlug: "starter", vertragsschlussAt: new Date(MITTAG), daten: { preisCents: 799, minuten: null, ...betraege } });
+      const text = mail.text.split("\n");
+      const ab = text.findIndex((zeile) => /^(Einrichtung|Set-up),/.test(zeile));
+      assert.deepEqual(text.slice(ab, ab + zeilen.length), zeilen);
+      const html = woerter(sichtbareZeilen(mail).join("\n")).join(" ");
+      const erwartet = woerter(zeilen.join("\n")).join(" ");
+      assert.ok(html.includes(erwartet), `erwartet im HTML: „${erwartet}“, tatsächlich: „${html}“`);
+    });
+  }
 }
 
 const enthalten = (kauf) => vertragsmail(kauf).text.split("\n").filter((text) => /^(Enthalten|Included):/.test(text));

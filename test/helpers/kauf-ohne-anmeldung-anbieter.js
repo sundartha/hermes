@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
 
+import { aboWieStripe, expandZuTief } from "../gemeinsam/stripe-kaufrechnung.js";
+
 const HTTP_OK = 200;
 const HTTP_ANGELEGT = 201;
 const HTTP_UNGUELTIG = 400;
@@ -20,9 +22,11 @@ const STRIPE_KUNDEN = "/v1/customers";
 const EINZELNER_KUNDE = /^\/v1\/customers\/([^/]+)$/;
 const STRIPE_ABOS = "/v1/subscriptions";
 const STRIPE_EREIGNISSE = "/v1/events";
+const BREVO_MAIL = "/v3/smtp/email";
 
 export const ALARM_PFAD = "/alarm-eingang";
 
+const MAIL_SENDEN = "Mail senden";
 const ALARM_SENDEN = "Alarm senden";
 const SITZUNG_VERMERKEN = "Metadaten an die Checkout-Sitzung schreiben";
 const KASSE_ANLEGEN = "Checkout-Sitzung anlegen";
@@ -106,7 +110,7 @@ function workosBestand() {
   };
 }
 
-function aboBeiStripe({ id, kunde, preis, status = "active", sprache = "de" }) {
+function aboBeiStripe({ id, kunde, preis, status = "active", sprache = "de", rechnung = `in_${id}` }) {
   const beendet = status === "canceled";
   return {
     id,
@@ -118,7 +122,7 @@ function aboBeiStripe({ id, kunde, preis, status = "active", sprache = "de" }) {
     ended_at: beendet ? PERIODENBEGINN : null,
     start_date: PERIODENBEGINN,
     default_payment_method: null,
-    latest_invoice: `in_${id}`,
+    latest_invoice: rechnung,
     metadata: { sprache },
     items: {
       object: "list",
@@ -191,9 +195,10 @@ function stripeBestand() {
     metadata = { ...MERKMAL, ...ZUSTIMMUNG },
     sitzung = "complete",
     aboStatus = "active",
+    rechnung,
     id = `cs_${kunde}`,
   }) {
-    const abo = aboBeiStripe({ id: `sub_${kunde}`, kunde, preis, status: aboStatus, sprache });
+    const abo = aboBeiStripe({ id: `sub_${kunde}`, kunde, preis, status: aboStatus, sprache, rechnung });
     abos.push(abo);
     kunden.push({ id: kunde, object: "customer", address: null, email });
     const bezahlt = {
@@ -224,9 +229,10 @@ function kundeAufgeklappt(stripe, abo) {
   return kunde && "address" in kunde ? { ...abo, customer: structuredClone(kunde) } : abo;
 }
 
-function aboAufgeklappt(stripe, sitzung, mitKunde) {
-  const abo = stripe.abos.find(({ id }) => id === sitzung.subscription);
-  if (!abo) return sitzung;
+function aboAufgeklappt(stripe, sitzung, { mitKunde, adresse }) {
+  const gefunden = stripe.abos.find(({ id }) => id === sitzung.subscription);
+  if (!gefunden) return sitzung;
+  const abo = aboWieStripe(gefunden, adresse, "data.subscription.");
   return { ...sitzung, subscription: mitKunde ? kundeAufgeklappt(stripe, abo) : abo };
 }
 
@@ -236,12 +242,14 @@ function sitzungenAuflisten(stripe, adresse) {
   const mitKunde = aufklappen.includes("data.subscription.customer");
   const mitAbo = aufklappen.some((pfad) => pfad === "data.subscription" || pfad.startsWith("data.subscription."));
   const gefunden = desKunden(stripe.sitzungen, adresse).filter((sitzung) => !status || sitzung.status === status);
-  return liste(mitAbo ? gefunden.map((sitzung) => aboAufgeklappt(stripe, sitzung, mitKunde)) : gefunden);
+  return liste(mitAbo ? gefunden.map((sitzung) => aboAufgeklappt(stripe, sitzung, { mitKunde, adresse })) : gefunden);
 }
 
 function abosAuflisten(stripe, adresse) {
   const auchBeendete = adresse.searchParams.get("status") === "all";
-  const gefunden = desKunden(stripe.abos, adresse).filter(({ status }) => auchBeendete || status !== "canceled");
+  const gefunden = desKunden(stripe.abos, adresse)
+    .filter(({ status }) => auchBeendete || status !== "canceled")
+    .map((abo) => aboWieStripe(abo, adresse));
   const mitKunde = adresse.searchParams.getAll("expand[]").includes("data.customer");
   return liste(mitKunde ? gefunden.map((abo) => kundeAufgeklappt(stripe, abo)) : gefunden);
 }
@@ -276,7 +284,17 @@ function alarmAnnehmen(alarme, { incident, text }) {
   return antwort(HTTP_OK, {});
 }
 
-const wegeZu = ({ workos, stripe, anmeldung, alarme }) => [
+const mitTiefengrenze = (auflisten) => (stripe, adresse) => (expandZuTief(adresse) ? stripeLehntAb("property_expansion_max_depth") : auflisten(stripe, adresse));
+const sitzungenZeigen = mitTiefengrenze(sitzungenAuflisten);
+const abosZeigen = mitTiefengrenze(abosAuflisten);
+
+function mailAnnehmen(mails, { to, subject, textContent }) {
+  mails.push({ to: to.map(({ email }) => email), subject, text: textContent });
+  return antwort(HTTP_ANGELEGT, { messageId: `<${randomUUID()}@smtp-relay.mailin.fr>` });
+}
+
+const wegeZu = ({ workos, stripe, anmeldung, alarme, mails }) => [
+  [MAIL_SENDEN, "POST", new RegExp(`^${BREVO_MAIL}$`), ({ json }) => mailAnnehmen(mails, json())],
   [ALARM_SENDEN, "POST", new RegExp(`^${ALARM_PFAD}$`), ({ json }) => alarmAnnehmen(alarme, json())],
   [ANLEGEN, "POST", new RegExp(`^${WORKOS_NUTZER}$`), ({ json, kopf }) => workos.anlegenAufAnfrage(json(), kopf)],
   [SUCHE_NACH_EMAIL, "GET", new RegExp(`^${WORKOS_NUTZER}$`), ({ adresse }) => liste(workos.mitEmail(adresse.searchParams.get("email")))],
@@ -284,14 +302,14 @@ const wegeZu = ({ workos, stripe, anmeldung, alarme }) => [
   ["WorkOS-Nutzer lesen", "GET", EINZELNER_NUTZER, ({ kennung }) => einesOder404(workos.mitId(kennung))],
   [NUTZER_AENDERN, "PUT", EINZELNER_NUTZER, ({ kennung, json, kopf }) => workos.aendernAufAnfrage(kennung, json(), kopf)],
   [ANMELDEN, "POST", new RegExp(`^${WORKOS_ANMELDUNG}$`), () => inhaberBestaetigen(anmeldung.nutzer)],
-  ["Checkout-Sitzungen", "GET", new RegExp(`^${STRIPE_SITZUNGEN}$`), ({ adresse }) => sitzungenAuflisten(stripe, adresse)],
+  ["Checkout-Sitzungen", "GET", new RegExp(`^${STRIPE_SITZUNGEN}$`), ({ adresse }) => sitzungenZeigen(stripe, adresse)],
   [SITZUNG_LESEN, "GET", EINZELNE_SITZUNG, ({ kennung }) => einesOder404(stripe.sitzungen.find(({ id }) => id === kennung))],
   [SITZUNG_VERMERKEN, "POST", EINZELNE_SITZUNG, ({ kennung, rumpf }) => metadatenSchreiben(stripe.sitzungen.find(({ id }) => id === kennung), rumpf)],
   [KASSE_ANLEGEN, "POST", new RegExp(`^${STRIPE_SITZUNGEN}$`), ({ rumpf }) => stripe.kassen.anlegen(rumpf)],
   [KASSE_SCHLIESSEN, "POST", KASSE_SCHLIESSEN_WEG, ({ kennung }) => stripe.kassen.schliessen(stripe.sitzungen.find(({ id }) => id === kennung))],
   ["Stripe-Kunden anlegen", "POST", new RegExp(`^${STRIPE_KUNDEN}$`), () => stripe.kassen.kundeAnlegen()],
   [KUNDEN_AENDERN, "POST", EINZELNER_KUNDE, ({ kennung, rumpf }) => kundenAendern(stripe.kunden.find(({ id }) => id === kennung), rumpf)],
-  [ABOS_LESEN, "GET", new RegExp(`^${STRIPE_ABOS}$`), ({ adresse }) => abosAuflisten(stripe, adresse)],
+  [ABOS_LESEN, "GET", new RegExp(`^${STRIPE_ABOS}$`), ({ adresse }) => abosZeigen(stripe, adresse)],
   ["Ereignisse", "GET", new RegExp(`^${STRIPE_EREIGNISSE}$`), () => liste(stripe.ereignisse)],
 ];
 
@@ -304,7 +322,8 @@ export function anbieterMitKaeufen({ workosSchluessel }) {
   const stripe = stripeBestand();
   const anmeldung = { nutzer: null };
   const alarme = [];
-  const wege = wegeZu({ workos, stripe, anmeldung, alarme });
+  const mails = [];
+  const wege = wegeZu({ workos, stripe, anmeldung, alarme, mails });
   const angelegt = [];
   const aufrufe = [];
   const halte = [];
@@ -344,6 +363,7 @@ export function anbieterMitKaeufen({ workosSchluessel }) {
     angelegt,
     aufrufe,
     alarme,
+    mails,
     anhalten,
     meldetSichAn: (nutzer) => {
       anmeldung.nutzer = nutzer;
