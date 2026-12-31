@@ -43,7 +43,7 @@ export const MCP_DENIAL_TEXTS = Object.freeze({
       "Your Hermes number cannot be used to call this destination country. No call was placed.",
     minutes:
       "The call minutes included in your plan are used up. No call was placed. You can " +
-      "add call minutes in the Hermes dashboard under “Add minutes”.",
+      "get more in the Hermes dashboard under “Add minutes”.",
     kein_preis: "Hermes cannot call this number. No call was placed.",
     ausgelastet:
       "Hermes is at capacity right now. No call was placed. Please try again in a few minutes.",
