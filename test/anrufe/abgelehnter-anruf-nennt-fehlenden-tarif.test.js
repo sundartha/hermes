@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 
 import { MCP_DENIAL_TEXTS } from "../../src/i18n/eingang.ts";
+import { stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { startIdp } from "../helpers.js";
 import { ZIEL } from "../helpers/ausgehende-sperren.js";
@@ -20,7 +21,6 @@ import {
 
 const ZEITGRENZE_MS = 120_000;
 const GESPERRTE_NUMMER = "+870773123456";
-const NUR_AUSKUNFT_ZUM_KONTO = /FROM calendar_event/;
 
 const TARIF_FEHLT = [
   { fall: "angemeldet, nie gekauft", name: "neu", konto: NIE_GEKAUFT },
@@ -77,21 +77,23 @@ function nenntSperrgrundOhneLink(text, { fall, grund }) {
   assert.doesNotMatch(text, /https?:\/\//, `${fall}: kein Link zu den Tarifen`);
 }
 
-test("place_call ohne laufendes Abo nennt den fehlenden Tarif mit Link zur Preisübersicht", { timeout: ZEITGRENZE_MS }, async (t) => {
-  await mitKonten({ idp, konten: TARIF_FEHLT }, async (srv) => {
+test("place_call ohne laufendes Abo", { timeout: ZEITGRENZE_MS }, async (ctx) => {
+  await mitKonten({ idp, konten: [...TARIF_FEHLT, ...ANDERER_GRUND] }, async (srv) => {
     for (const zeile of TARIF_FEHLT)
-      await t.test(zeile.fall, async () => {
+      await ctx.test(`${zeile.fall}: die Absage nennt den fehlenden Tarif mit Link zur Preisübersicht`, async () => {
         nenntFehlendenTarif(await abgelehnterAnruf(srv, zeile), zeile.fall);
       });
-  });
-});
 
-test("place_call schickt niemanden zu den Tarifen, wenn der Anruf aus einem anderen Grund abgelehnt ist", { timeout: ZEITGRENZE_MS }, async (t) => {
-  await mitKonten({ idp, konten: ANDERER_GRUND }, async (srv) => {
     for (const zeile of ANDERER_GRUND)
-      await t.test(zeile.fall, async () => {
+      await ctx.test(`${zeile.fall}: die Absage nennt den Grund ${zeile.grund} und schickt niemanden zu den Tarifen`, async () => {
         nenntSperrgrundOhneLink(await abgelehnterAnruf(srv, zeile), zeile);
       });
+
+    await ctx.test("place_call behauptet keinen fehlenden Tarif, wenn sich der Stand des Kontos nicht lesen lässt", async (t) => {
+      const beendet = TARIF_FEHLT.find(({ name }) => name === "beendet");
+      await stoereDatenbank(t, srv.sql, { tabelle: "calendar_event", bei: "lesen" });
+      nenntSperrgrundOhneLink(await abgelehnterAnruf(srv, beendet), { fall: "Stand nicht lesbar", grund: "abo" });
+    });
   });
 });
 
@@ -99,15 +101,5 @@ test("place_call nennt beim globalen Stopp OUTBOUND_FROZEN den Stopp, auch wenn 
   const [neu] = TARIF_FEHLT;
   await mitKonten({ idp, konten: [neu], env: { OUTBOUND_FROZEN: "true" } }, async (srv) => {
     nenntSperrgrundOhneLink(await abgelehnterAnruf(srv, neu), { fall: "globaler Stopp", grund: "frozen" });
-  });
-});
-
-test("place_call behauptet keinen fehlenden Tarif, wenn sich der Stand des Kontos nicht lesen lässt", { timeout: ZEITGRENZE_MS }, async () => {
-  const beendet = TARIF_FEHLT.find(({ name }) => name === "beendet");
-  await mitKonten({ idp, konten: [beendet] }, async (srv) => {
-    await srv.stoeren.mitFehler(NUR_AUSKUNFT_ZUM_KONTO);
-    const auskunft = await werkzeugAls({ idp, srv, name: beendet.name }, "get_agent_status", { language: "en" });
-    assert.equal(auskunft.isError, true, `Testaufbau: der Stand des Kontos ist nicht lesbar: ${JSON.stringify(auskunft)}`);
-    nenntSperrgrundOhneLink(await abgelehnterAnruf(srv, beendet), { fall: "Stand nicht lesbar", grund: "abo" });
   });
 });

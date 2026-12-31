@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { before, test } from "node:test";
 import { seedCall, seedState } from "../helpers.js";
 import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { starteAufzeichnendeAttrappe } from "../helpers/aufzeichnende-attrappe.js";
@@ -36,7 +36,9 @@ function grundStandSchonInDerBenachrichtigung({ anruf, benachrichtigung }, erwar
   assert.match(benachrichtigung.body, GRUND_IM_TEXT, `die Benachrichtigung entstand ohne den Grund: ${benachrichtigung.body}`);
 }
 
-const aktiverElAnruf = (id) => {
+const GESPRAECH_OHNE_ERGEBNIS = "conv_ohne_ergebnis";
+
+const aktiverElAnruf = (id, gespraech) => {
   const jetzt = new Date().toISOString();
   return seedCall({
     id,
@@ -46,67 +48,51 @@ const aktiverElAnruf = (id) => {
     fristAbfrageAt: jetzt,
     startedAt: jetzt,
     maxDurationS: LANGE_HOECHSTDAUER_S,
-    elevenlabsConversationId: CONVERSATION_FAILED_UNVERIFIED_ORIGINATION.conversation_id,
+    elevenlabsConversationId: gespraech,
   });
 };
 
-async function mitElevenLabsAttrappe(antwort, id, ablauf) {
-  const attrappe = await starteAufzeichnendeAttrappe(antwort);
-  const srv = await starteHermesAufTestdatenbank({
+const antwortVonElevenLabs = (pfad) =>
+  pfad.includes(GESPRAECH_OHNE_ERGEBNIS)
+    ? { status: ERROR_ENVELOPES.notFound.httpStatus, koerper: ERROR_ENVELOPES.notFound.body }
+    : { status: HTTP_OK, koerper: CONVERSATION_FAILED_UNVERIFIED_ORIGINATION };
+
+let srv;
+
+before(async (t) => {
+  const attrappe = await starteAufzeichnendeAttrappe(antwortVonElevenLabs);
+  t.after(() => attrappe.schliesse());
+  srv = await starteHermesAufTestdatenbank({
     env: {
       ELEVENLABS_API_BASE: attrappe.url,
       ELEVENLABS_API_KEY: "test-key",
       ELEVENLABS_RESULT_POLL_MS: SCHNELLER_ABRUF_MS,
       FRISTEN_TAKT_MS: "40",
     },
-    seed: seedState({ calls: [aktiverElAnruf(id)] }),
+    seed: seedState({
+      calls: [
+        seedCall({ id: "status_failed", provider: "telnyx" }),
+        aktiverElAnruf("el_anbieterfehler", CONVERSATION_FAILED_UNVERIFIED_ORIGINATION.conversation_id),
+        aktiverElAnruf("el_ohne_ergebnis", GESPRAECH_OHNE_ERGEBNIS),
+      ],
+    }),
   });
-  try {
-    await ablauf(srv);
-  } finally {
-    await srv.stop();
-    await attrappe.schliesse();
-  }
-}
+  t.after(() => srv.stop());
+}, { timeout: ZEITGRENZE_MS });
 
 test("/voice/status mit failed: der Grund steht am Anruf, bevor Ende und Buchung die Benachrichtigung bauen", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const srv = await starteHermesAufTestdatenbank({
-    seed: seedState({ calls: [seedCall({ id: "status_failed", provider: "telnyx" })] }),
+  const antwort = await abrufMitFrist(`${srv.localUrl}/voice/status?callId=status_failed`, {
+    method: "POST",
+    body: new URLSearchParams({ CallStatus: "failed", SipHangupCause: "603" }),
   });
-  try {
-    const antwort = await abrufMitFrist(`${srv.localUrl}/voice/status?callId=status_failed`, {
-      method: "POST",
-      body: new URLSearchParams({ CallStatus: "failed", SipHangupCause: "603" }),
-    });
-    assert.equal(antwort.status, HTTP_OK);
-    grundStandSchonInDerBenachrichtigung(
-      await beendeterAnrufMitBenachrichtigung(t, srv, "status_failed"),
-      "unreachable:invite-603",
-    );
-  } finally {
-    await srv.stop();
-  }
+  assert.equal(antwort.status, HTTP_OK);
+  grundStandSchonInDerBenachrichtigung(await beendeterAnrufMitBenachrichtigung(t, srv, "status_failed"), "unreachable:invite-603");
 });
 
 test("ElevenLabs-Ergebnis mit Anbieterfehler: der Grund steht am Anruf, bevor Ende und Buchung die Benachrichtigung bauen", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const antwort = () => ({ status: HTTP_OK, koerper: CONVERSATION_FAILED_UNVERIFIED_ORIGINATION });
-  await mitElevenLabsAttrappe(antwort, "el_anbieterfehler", async (srv) => {
-    grundStandSchonInDerBenachrichtigung(
-      await beendeterAnrufMitBenachrichtigung(t, srv, "el_anbieterfehler"),
-      "not-placed:invite-403-D51",
-    );
-  });
+  grundStandSchonInDerBenachrichtigung(await beendeterAnrufMitBenachrichtigung(t, srv, "el_anbieterfehler"), "not-placed:invite-403-D51");
 });
 
 test("ElevenLabs-Abruf dauerhaft ohne Ergebnis: der Grund steht am Anruf, bevor Ende und Buchung die Benachrichtigung bauen", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const antwort = () => ({
-    status: ERROR_ENVELOPES.notFound.httpStatus,
-    koerper: ERROR_ENVELOPES.notFound.body,
-  });
-  await mitElevenLabsAttrappe(antwort, "el_ohne_ergebnis", async (srv) => {
-    grundStandSchonInDerBenachrichtigung(
-      await beendeterAnrufMitBenachrichtigung(t, srv, "el_ohne_ergebnis"),
-      "result-unknown:poll-provider-404",
-    );
-  });
+  grundStandSchonInDerBenachrichtigung(await beendeterAnrufMitBenachrichtigung(t, srv, "el_ohne_ergebnis"), "result-unknown:poll-provider-404");
 });

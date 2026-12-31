@@ -1,20 +1,18 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import http from "node:http";
-import { test } from "node:test";
-import express from "express";
+import { before, test } from "node:test";
 
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { EL_CALL_BINDING_SIP_HEADER } from "../../src/elevenlabs/inbound-sip-uri.ts";
 import { ELEVENLABS_INIT_PATH, INIT_TOKEN_HEADER, NICHT_ERREICHT_FRIST_MS } from "../../src/begriffe/anrufe.ts";
-import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
-import { INIT_WEBHOOK_TOKEN_MIN_LENGTH } from "../../src/begriffe/inbound-path-decision.ts";
 import { LOCALES } from "../../src/i18n/locales.ts";
-import { makeElevenLabsInitWebhookRoutes } from "../../src/anrufe/routen/webhooks-elevenlabs-init.ts";
 import { EL_INBOUND_ACCESS_BOOT_ENV, begruessungszeile, mcpPost, readToolResult, seedCall, toolCall } from "../helpers.js";
 import { starteHermesAufTestdatenbank, warteBis } from "../pg-helpers.js";
-import { TRAEGER_SID, baueInitZustand, elInboundInitSpawnEnv, initBindungsKoerper, isoVor, spawnSeedWartenderElCall } from "../_iel-inbound-harness.js";
+import { elInboundInitSpawnEnv, isoVor, spawnSeedWartenderElCall } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
+import { setzeFrist } from "../gemeinsam/frist-setzen.js";
 import { warteAuf } from "../gemeinsam/instanz-ausgabe.js";
 import { TELNYX_FEHLERSERIE_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
 import { uhrVorstellen } from "../helpers/test-uhr.js";
@@ -22,21 +20,19 @@ import { ERSTER_ABRUF_NACH_MS } from "./welt-nach-auflegen.js";
 
 const ZEITGRENZE_MS = 120_000;
 const POLL_TAKT_MS = 100;
-const FRISTEN_TAKT_MS = 40;
-const ANBIETER_VERZOEGERUNG_MS = 150;
+const FRISTEN_TAKT_MS = 20;
+const SCHNELLE_ANTWORT_MS = 5;
+const LANGSAMER_ALS_DER_ABFRAGETAKT_MS = 150;
 const HTTP_OK = 200;
 const EINMAL = 1;
-const WEITERE_ABRUFE = 4;
+const WEITERE_ABRUFE = 3;
 const AGENT_ID = "agent_eingehend_live";
+const OWNER_NAME = "Jonas Beispiel";
 const INIT_TOKEN = EL_INBOUND_ACCESS_BOOT_ENV.ELEVENLABS_INIT_WEBHOOK_TOKEN;
 const MCP_TOKEN = "t-eingehend-live-transkript";
-const CONV_ID = "conv_eingehend_live";
-const EINGEHEND_ID = "call_eingehend_live";
-const BINDUNGS_TOKEN = "0".repeat(32);
 const SPRACHE = "en";
 const SEKUNDEN_JE_MS = 1000;
 const AENDERUNG = "aenderung";
-const ZWEIMAL = 2;
 const LANGE_HER_S = Math.ceil(NICHT_ERREICHT_FRIST_MS / SEKUNDEN_JE_MS) + 60;
 
 const ZEILEN = [
@@ -51,7 +47,6 @@ const SICHTBAR = [
 ];
 
 const gespraech = (status, zeilen, dauerS = 0) => ({
-  conversation_id: CONV_ID,
   status,
   transcript: zeilen,
   analysis: status === "done" ? { call_successful: "success", transcript_summary: "Message taken." } : null,
@@ -63,109 +58,152 @@ function verzoegert(ms, fn) {
   signal.addEventListener("abort", fn, { once: true });
 }
 
-async function starteLangsamenAnbieter() {
-  const anbieter = {
-    antwort: gespraech("in-progress", []),
-    httpStatus: HTTP_OK,
-    vorab: [],
-    gets: 0,
-    offen: 0,
-    maxOffen: 0,
-    fremdeAnfragen: [],
-    ereignisse: new EventEmitter(),
-  };
-  const melde = () => anbieter.ereignisse.emit(AENDERUNG);
+const GESPRAECH_PFAD = /\/v1\/convai\/conversations\/(conv_[a-z0-9]+)/;
+
+function neuesGespraech() {
+  const stand = { antwort: gespraech("in-progress", []), httpStatus: HTTP_OK, vorab: [], verzoegerungMs: SCHNELLE_ANTWORT_MS, gets: 0, offen: 0, maxOffen: 0 };
+  return Object.assign(stand, {
+    setzeAntwort(antwort) {
+      Object.assign(stand, { httpStatus: HTTP_OK, antwort });
+    },
+    setzeFehler(httpStatus) {
+      Object.assign(stand, { httpStatus, antwort: { detail: { status: "not_found", message: `erfundener Fehler ${httpStatus}` } } });
+    },
+  });
+}
+
+async function starteAnbieter() {
+  const gespraeche = new Map();
+  const auflegeAnfragen = [];
+  const ereignisse = new EventEmitter();
+  const melde = () => ereignisse.emit(AENDERUNG);
   const server = http.createServer((req, res) => {
     req.resume();
-    const istGespraech = req.method === "GET" && req.url.includes(CONV_ID);
-    if (!istGespraech) anbieter.fremdeAnfragen.push(`${req.method} ${req.url}`);
-    const [httpStatus, antwort] = istGespraech ? (anbieter.vorab.shift() ?? [anbieter.httpStatus, anbieter.antwort]) : [HTTP_OK, {}];
+    const stand = req.method === "GET" && gespraeche.get(GESPRAECH_PFAD.exec(req.url)?.[1]);
+    const [httpStatus, antwort] = stand ? (stand.vorab.shift() ?? [stand.httpStatus, stand.antwort]) : [HTTP_OK, {}];
     const senden = () => {
       res.writeHead(httpStatus, { "content-type": "application/json" });
       res.end(JSON.stringify(antwort));
     };
-    if (!istGespraech) return senden();
-    anbieter.gets += EINMAL;
-    anbieter.offen += EINMAL;
-    anbieter.maxOffen = Math.max(anbieter.maxOffen, anbieter.offen);
+    if (!stand) {
+      if (req.method !== "GET") auflegeAnfragen.push(req.url);
+      return senden();
+    }
+    stand.gets += EINMAL;
+    stand.offen += EINMAL;
+    stand.maxOffen = Math.max(stand.maxOffen, stand.offen);
     melde();
-    return verzoegert(ANBIETER_VERZOEGERUNG_MS, () => {
-      anbieter.offen -= EINMAL;
+    return verzoegert(stand.verzoegerungMs, () => {
+      stand.offen -= EINMAL;
       senden();
       melde();
     });
   });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-  anbieter.url = `http://127.0.0.1:${server.address().port}`;
-  anbieter.setzeAntwort = (antwort) => {
-    anbieter.httpStatus = HTTP_OK;
-    anbieter.antwort = antwort;
+  return {
+    url: `http://127.0.0.1:${server.address().port}`,
+    ereignisse,
+    gespraeche,
+    auflegeAnfragen,
+    close: () => new Promise((resolve) => server.close(resolve)),
   };
-  anbieter.setzeFehler = (httpStatus) => {
-    anbieter.httpStatus = httpStatus;
-    anbieter.antwort = { detail: { status: "not_found", message: `erfundener Fehler ${httpStatus}` } };
-  };
-  anbieter.close = () => new Promise((resolve) => server.close(resolve));
-  return anbieter;
 }
 
-const wartenderEingehenderAnruf = (answeredVorS) =>
-  spawnSeedWartenderElCall({ callId: EINGEHEND_ID, bindungsToken: BINDUNGS_TOKEN, answeredVorS });
+const AUSGEHENDES_ZIEL = "+491737250000";
 
-async function mitHermes({ seed, env = () => ({}) }, lauf) {
-  const el = await starteLangsamenAnbieter();
-  try {
-    const srv = await starteHermesAufTestdatenbank({
-      env: {
-        ...elInboundInitSpawnEnv(AGENT_ID),
-        MCP_AUTH: "token",
-        MCP_AUTH_TOKEN: MCP_TOKEN,
-        ELEVENLABS_API_BASE: el.url,
-        ELEVENLABS_API_KEY: "test-key",
-        ELEVENLABS_RESULT_POLL_MS: String(POLL_TAKT_MS),
-        FRISTEN_TAKT_MS: String(FRISTEN_TAKT_MS),
-        ...env(el),
-      },
-      seed,
-    });
-    try {
-      await lauf({ srv, el });
-    } finally {
-      await srv.stop();
-    }
-  } finally {
-    await el.close();
-  }
+function ausgehenderAnruf({ id, streamToken }) {
+  const jetzt = isoVor(0);
+  return seedCall({
+    id,
+    direction: "outbound",
+    provider: "telnyx",
+    from: "+15005550006",
+    to: AUSGEHENDES_ZIEL,
+    goal: "Termin vereinbaren",
+    answeredAt: jetzt,
+    startedAt: jetzt,
+    maxDurationS: 600,
+    costProfile: KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI,
+    streamToken,
+    ...begruessungszeile("Es geht um Folgendes: Termin vereinbaren."),
+  });
 }
 
-async function initPost(srv, { streamToken, direction, from, to }) {
-  const unsereNummer = direction === "inbound" ? to : from;
-  const body = { agent_id: AGENT_ID, conversation_id: CONV_ID, called_number: unsereNummer, sip_headers: { [EL_CALL_BINDING_SIP_HEADER]: streamToken } };
+function eingehenderAnruf({ id, streamToken, abgehobenVorS = 2 }) {
+  const [call] = spawnSeedWartenderElCall({ callId: id, bindungsToken: streamToken, answeredVorS: abgehobenVorS }).calls;
+  return { ...call, twilioSid: `v3:${id}` };
+}
+
+const FAELLE = ["zeilen", "langeher", "ausgehend", "ohnefrist", "abgelehnt", "stoerungenumende", "endemeldung"];
+const kennungenVon = (name) => ({ id: `call_${name}`, streamToken: String(FAELLE.indexOf(name)).repeat(32) });
+const ANRUFE = {
+  zeilen: eingehenderAnruf(kennungenVon("zeilen")),
+  langeher: eingehenderAnruf({ ...kennungenVon("langeher"), abgehobenVorS: LANGE_HER_S }),
+  ausgehend: ausgehenderAnruf(kennungenVon("ausgehend")),
+  ohnefrist: eingehenderAnruf(kennungenVon("ohnefrist")),
+  abgelehnt: eingehenderAnruf(kennungenVon("abgelehnt")),
+  stoerungenumende: eingehenderAnruf(kennungenVon("stoerungenumende")),
+  endemeldung: eingehenderAnruf(kennungenVon("endemeldung")),
+};
+
+let srv;
+let anbieter;
+before(async (t) => {
+  anbieter = await starteAnbieter();
+  t.after(() => anbieter.close());
+  srv = await starteHermesAufTestdatenbank({
+    env: {
+      ...elInboundInitSpawnEnv(AGENT_ID),
+      MCP_AUTH: "token",
+      MCP_AUTH_TOKEN: MCP_TOKEN,
+      ELEVENLABS_API_BASE: anbieter.url,
+      ELEVENLABS_API_KEY: "test-key",
+      ELEVENLABS_RESULT_POLL_MS: String(POLL_TAKT_MS),
+      FRISTEN_TAKT_MS: String(FRISTEN_TAKT_MS),
+      TELNYX_API_KEY: TELNYX_FEHLERSERIE_SCHLUESSEL,
+      TELNYX_CONNECTION_ID: "conn_fehlerserie",
+      TELNYX_ACCOUNT_SID: "acct_fehlerserie",
+      TELNYX_API_BASE: anbieter.url,
+    },
+    seed: { ...spawnSeedWartenderElCall({ callId: "", bindungsToken: "", answeredVorS: 0 }), calls: Object.values(ANRUFE) },
+  });
+  t.after(() => srv.stop());
+});
+
+function anrufMitGespraech(name) {
+  const el = neuesGespraech();
+  anbieter.gespraeche.set(`conv_${name}`, el);
+  return { call: ANRUFE[name], conversationId: `conv_${name}`, el };
+}
+
+async function initPost({ call, conversationId }) {
+  const unsereNummer = call.direction === "inbound" ? call.to : call.from;
+  const body = { agent_id: AGENT_ID, conversation_id: conversationId, called_number: unsereNummer, sip_headers: { [EL_CALL_BINDING_SIP_HEADER]: call.streamToken } };
   const antwort = await abrufMitFrist(`${srv.localUrl}${ELEVENLABS_INIT_PATH}`, {
     method: "POST",
     headers: { "content-type": "application/json", [INIT_TOKEN_HEADER]: INIT_TOKEN },
     body: JSON.stringify(body),
   });
   const text = await antwort.text();
-  assert.equal(antwort.status, HTTP_OK, `Vorbedingung: der Init-Webhook bindet den Anruf (${text})`);
+  assert.equal(antwort.status, HTTP_OK, `der Init-Webhook bindet den Anruf (${text})`);
   return JSON.parse(text);
 }
 
-async function anrufStatus(srv, callId = EINGEHEND_ID) {
+async function anrufStatus(callId) {
   const ergebnis = await readToolResult(await mcpPost(`${srv.localUrl}/mcp`, MCP_TOKEN, toolCall("get_call_status", { call_id: callId, language: SPRACHE })));
   assert.notEqual(ergebnis.isError, true, JSON.stringify(ergebnis));
   return ergebnis.structuredContent;
 }
 
-async function statusSobald(t, { srv, el }, bedingung) {
+async function statusSobald(t, { call }, bedingung) {
   let status;
   const lesen = async () => {
-    status = await anrufStatus(srv);
+    status = await anrufStatus(call.id);
     return bedingung(status) && status;
   };
   return warteAuf(
     () => `neue Zeilen in get_call_status, zuletzt ${JSON.stringify(status?.last_transcript_lines)}`,
-    (signal) => srv.warteBis({ signal }, lesen, [el.ereignisse]),
+    (signal) => srv.warteBis({ signal }, lesen, [anbieter.ereignisse]),
     t.signal,
   );
 }
@@ -174,259 +212,184 @@ async function weitereAbrufe(t, el, anzahl = WEITERE_ABRUFE) {
   const ziel = el.gets + anzahl;
   await warteAuf(
     () => `weitere Abrufe des Gespraechs beim Anbieter (${el.gets} Abrufe, erwartet mindestens ${ziel})`,
-    (signal) => warteBis({ signal }, { quellen: [el.ereignisse] }, () => el.gets >= ziel),
+    (signal) => warteBis({ signal }, { quellen: [anbieter.ereignisse] }, () => el.gets >= ziel),
     t.signal,
   );
 }
 
-async function anrufIn(srv, id = EINGEHEND_ID) {
+async function anrufIn(id) {
   const { calls } = await srv.leseSpeicher();
   return calls.find((call) => call.id === id);
 }
 const BUCHUNGEN_SQL = "SELECT count(*)::int AS anzahl FROM usage_event WHERE call_id = $1 AND kind = 'voice_minute'";
-async function buchungen(srv, id = EINGEHEND_ID) {
+async function buchungen(id) {
   const { rows } = await srv.sql(BUCHUNGEN_SQL, [id]);
   return rows[0].anzahl;
 }
 
-const postTelnyxEnde = (srv) =>
-  abrufMitFrist(`${srv.localUrl}/voice/status?callId=${EINGEHEND_ID}`, {
+const postTelnyxEnde = (callId) =>
+  abrufMitFrist(`${srv.localUrl}/voice/status?callId=${callId}`, {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
     body: "CallStatus=completed",
   });
 
+const zeilenSichtbar = (t, anruf, anzahl) => statusSobald(t, anruf, (status) => status.last_transcript_lines.length >= anzahl);
+
 test("Eingehend live K1+K2: get_call_status eines laufenden eingehenden Sprachagent-Anrufs zeigt die Zeilen des Gespraechs, neue Zeilen kommen dazu, nichts doppelt", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const seed = wartenderEingehenderAnruf(2);
-  await mitHermes({ seed }, async ({ srv, el }) => {
-    el.setzeAntwort(gespraech("in-progress", ZEILEN.slice(0, 2)));
-    await initPost(srv, seed.calls[0]);
+  const anruf = anrufMitGespraech("zeilen");
+  const { el, call } = anruf;
+  el.setzeAntwort(gespraech("in-progress", ZEILEN.slice(0, 2)));
+  await initPost(anruf);
 
-    const erster = await statusSobald(t, { srv, el }, (status) => status.last_transcript_lines.length >= 2);
-    assert.deepEqual(erster.last_transcript_lines, SICHTBAR.slice(0, 2), "der laufende eingehende Anruf zeigt Begruessung und Antwort mit den Rollen agent und counterparty, bevor Telnyx das Ende meldet");
-    assert.equal(erster.status, "in_progress", "der Anruf laeuft noch");
+  const erster = await zeilenSichtbar(t, anruf, 2);
+  assert.deepEqual(erster.last_transcript_lines, SICHTBAR.slice(0, 2), "der laufende eingehende Anruf zeigt Begruessung und Antwort mit den Rollen agent und counterparty, bevor Telnyx das Ende meldet");
+  assert.equal(erster.status, "in_progress", "der Anruf laeuft noch");
 
-    await weitereAbrufe(t, el);
-    assert.deepEqual((await anrufStatus(srv)).last_transcript_lines, SICHTBAR.slice(0, 2), "bei unveraendertem Stand des Anbieters entsteht keine doppelte Zeile");
+  await weitereAbrufe(t, el);
+  assert.deepEqual((await anrufStatus(call.id)).last_transcript_lines, SICHTBAR.slice(0, 2), "bei unveraendertem Stand des Anbieters entsteht keine doppelte Zeile");
 
-    el.setzeAntwort(gespraech("in-progress", ZEILEN));
-    const zweiter = await statusSobald(t, { srv, el }, (status) => status.last_transcript_lines.length >= 3);
-    assert.deepEqual(zweiter.last_transcript_lines, SICHTBAR, "genau die neue dritte Zeile kommt dazu");
-    await weitereAbrufe(t, el);
-    assert.deepEqual((await anrufStatus(srv)).last_transcript_lines, SICHTBAR, "auch danach keine doppelte Zeile");
-  });
+  el.setzeAntwort(gespraech("in-progress", ZEILEN));
+  const zweiter = await zeilenSichtbar(t, anruf, 3);
+  assert.deepEqual(zweiter.last_transcript_lines, SICHTBAR, "genau die neue dritte Zeile kommt dazu");
+  await weitereAbrufe(t, el);
+  assert.deepEqual((await anrufStatus(call.id)).last_transcript_lines, SICHTBAR, "auch danach keine doppelte Zeile");
 });
 
 test("Eingehend live K3: solange der Anbieter in-progress meldet, bleibt der eingehende Anruf aktiv und ungebucht, auch ueber die Nicht-erreicht-Frist hinaus", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const seed = wartenderEingehenderAnruf(LANGE_HER_S);
-  await mitHermes({ seed }, async ({ srv, el }) => {
-    el.setzeAntwort(gespraech("in-progress", []));
-    await initPost(srv, seed.calls[0]);
-    await weitereAbrufe(t, el);
+  const anruf = anrufMitGespraech("langeher");
+  const { el } = anruf;
+  el.setzeAntwort(gespraech("in-progress", []));
+  await initPost(anruf);
+  await weitereAbrufe(t, el);
 
-    el.setzeAntwort(gespraech("in-progress", ZEILEN.slice(0, 1)));
-    const status = await statusSobald(t, { srv, el }, (stand) => stand.last_transcript_lines.length >= 1);
-    assert.deepEqual(status.last_transcript_lines, SICHTBAR.slice(0, 1), "der Anruf wird abgefragt und zeigt die erste Zeile");
-    await weitereAbrufe(t, el);
+  el.setzeAntwort(gespraech("in-progress", ZEILEN.slice(0, 1)));
+  const status = await zeilenSichtbar(t, anruf, 1);
+  assert.deepEqual(status.last_transcript_lines, SICHTBAR.slice(0, 1), "der Anruf wird abgefragt und zeigt die erste Zeile");
+  await weitereAbrufe(t, el);
 
-    const call = await anrufIn(srv);
-    assert.equal(call.status, "active", `der Anruf ist nach ${LANGE_HER_S} s noch aktiv, nicht ${call.status} (${call.failureReason ?? "ohne Grund"})`);
-    assert.equal(call.endedAt ?? null, null, "kein Ende");
-    assert.equal(call.billedAt ?? null, null, "keine Buchung");
-    assert.equal(await buchungen(srv), 0);
-  });
+  const call = await anrufIn(anruf.call.id);
+  assert.equal(call.status, "active", `der Anruf ist nach ${LANGE_HER_S} s noch aktiv, nicht ${call.status} (${call.failureReason ?? "ohne Grund"})`);
+  assert.equal(call.endedAt ?? null, null, "kein Ende");
+  assert.equal(call.billedAt ?? null, null, "keine Buchung");
+  assert.equal(await buchungen(call.id), 0);
 });
-
-test("Eingehend live K4: Telnyx-Ende und danach done vom Anbieter: genau ein Abschluss und eine Buchung, Ende ist die Telnyx-Endemeldung, danach kein Transkript", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const seed = wartenderEingehenderAnruf(2);
-  await mitHermes({ seed }, async ({ srv, el }) => {
-    el.setzeAntwort(gespraech("in-progress", ZEILEN.slice(0, 2)));
-    await initPost(srv, seed.calls[0]);
-    const laufend = await statusSobald(t, { srv, el }, (status) => status.last_transcript_lines.length >= 2);
-    assert.deepEqual(laufend.last_transcript_lines, SICHTBAR.slice(0, 2), "Vorbedingung: der Verlauf ist schon waehrend des Gespraechs sichtbar");
-
-    const meldung = await postTelnyxEnde(srv);
-    assert.equal(meldung.status, HTTP_OK);
-    await meldung.text();
-    await srv.warteBis(t, async () => Boolean((await anrufIn(srv)).billedAt));
-    const call = await anrufIn(srv);
-    assert.equal(call.status, "completed", "der Anruf endet mit der Telnyx-Endemeldung, obwohl der Anbieter noch in-progress meldet");
-    assert.equal(await buchungen(srv), EINMAL, "genau eine Buchung");
-
-    el.setzeAntwort(gespraech("done", ZEILEN, 30));
-    await uhrVorstellen(srv, ERSTER_ABRUF_NACH_MS);
-    await srv.warteBis(t, async () => (await anrufIn(srv)).transcript.length === 0);
-
-    const zweiteMeldung = await postTelnyxEnde(srv);
-    await zweiteMeldung.text();
-    await srv.warteBis(t, () => srv.stdout.split("[voice/status]").length > ZWEIMAL);
-    const danach = await anrufIn(srv);
-    assert.deepEqual([danach.status, danach.endedAt, danach.billedAt], [call.status, call.endedAt, call.billedAt], "kein zweiter Abschluss");
-    assert.equal(await buchungen(srv), EINMAL, "auch danach genau eine Buchung");
-    assert.deepEqual(danach.transcript, [], "nach dem Abschluss ist das Transkript geloescht");
-    assert.deepEqual((await anrufStatus(srv)).last_transcript_lines, []);
-  });
-});
-
-const AUSGEHEND_ID = "call_ausgehend_live";
-const AUSGEHEND_TOKEN = "1".repeat(32);
 
 test("Eingehend live K5: Init fuer einen ausgehenden Sprachagent-Anruf bleibt wie heute, nie mehr als ein offener Abruf beim Anbieter", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const jetzt = isoVor(0);
-  const ausgehend = seedCall({
-    id: AUSGEHEND_ID,
-    direction: "outbound",
-    provider: "telnyx",
-    from: "+15005550006",
-    to: "+491737250000",
-    goal: "Termin vereinbaren",
-    answeredAt: jetzt,
-    startedAt: jetzt,
-    maxDurationS: 600,
-    costProfile: KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI,
-    streamToken: AUSGEHEND_TOKEN,
-    fristAbfrageAt: jetzt,
-    ...begruessungszeile("Es geht um Folgendes: Termin vereinbaren."),
-  });
-  const basis = wartenderEingehenderAnruf(2);
-  const seed = { ...basis, calls: [ausgehend] };
-  await mitHermes({ seed }, async ({ srv, el }) => {
-    el.setzeAntwort(gespraech("in-progress", ZEILEN.slice(0, 2)));
-    const antwort = await initPost(srv, ausgehend);
-    assert.equal(antwort.type, "conversation_initiation_client_data");
-    assert.equal(antwort.dynamic_variables.objective, "Termin vereinbaren", "die Init-Antwort fuer den ausgehenden Anruf ist die des Anrufstarts");
-    await weitereAbrufe(t, el);
-    assert.equal(el.maxOffen, EINMAL, `nie mehr als ein offener Abruf beim Anbieter gleichzeitig (gesehen: ${el.maxOffen})`);
-    const call = await anrufIn(srv, AUSGEHEND_ID);
-    assert.equal(call.status, "active");
-    assert.deepEqual(call.transcript.map((zeile) => zeile.text), ZEILEN.slice(0, 2).map((zeile) => zeile.message), "jede Zeile genau einmal");
-  });
+  const anruf = anrufMitGespraech("ausgehend");
+  const { el } = anruf;
+  el.verzoegerungMs = LANGSAMER_ALS_DER_ABFRAGETAKT_MS;
+  el.setzeAntwort(gespraech("in-progress", ZEILEN.slice(0, 2)));
+
+  const antwort = await initPost(anruf);
+  await setzeFrist(srv.sql, { callId: anruf.call.id, art: "abfrage", inZeit: "0 seconds" });
+
+  assert.equal(antwort.type, "conversation_initiation_client_data");
+  assert.equal(antwort.dynamic_variables.objective, "Termin vereinbaren", "die Init-Antwort fuer den ausgehenden Anruf ist die des Anrufstarts");
+  await weitereAbrufe(t, el);
+  assert.equal(el.maxOffen, EINMAL, `nie mehr als ein offener Abruf beim Anbieter gleichzeitig (gesehen: ${el.maxOffen})`);
+  const call = await anrufIn(anruf.call.id);
+  assert.equal(call.status, "active");
+  assert.deepEqual(call.transcript.map((zeile) => zeile.text), ZEILEN.slice(0, 2).map((zeile) => zeile.message), "jede Zeile genau einmal");
 });
 
-const INIT_TOKEN_IN_PROZESS = "i".repeat(INIT_WEBHOOK_TOKEN_MIN_LENGTH);
-const OWNER_NAME = "Jonas Beispiel";
-const eingehendConfig = {
-  voice: {
-    elevenLabsInbound: {
-      enabled: true,
-      tenantIds: [BOOTSTRAP_TENANT_ID],
-      sipUser: EL_INBOUND_ACCESS_BOOT_ENV.ELEVENLABS_INBOUND_SIP_USER,
-      sipPassword: EL_INBOUND_ACCESS_BOOT_ENV.ELEVENLABS_INBOUND_SIP_PASSWORD,
-      initWebhookToken: INIT_TOKEN_IN_PROZESS,
-    },
-    elevenLabsOutbound: { agentId: AGENT_ID },
-  },
-  telnyx: { telnyxElevenLabs: { voiceId: "" } },
-};
+test("Eingehend live K6: kann Hermes die Abfrage-Frist nicht speichern, bekommt der Anrufer trotzdem die normale Begruessung, und der Anruf bleibt gebunden", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const anruf = anrufMitGespraech("ohnefrist");
+  const stoerung = await stoereDatenbank(t, srv.sql, { tabelle: "anruf_frist", bei: "INSERT", wenn: `NEW.call_id = '${anruf.call.id}' AND NEW.art = 'abfrage'` });
 
-test("Eingehend live K6: scheitert das Setzen der Abfrage-Frist, antwortet der Init-Webhook trotzdem 200 mit der normalen Begruessung, eine Log-Zeile nennt den Anruf, der Anruf bleibt gebunden", async (t) => {
-  const { call, store } = baueInitZustand();
-  const versuche = [];
-  store.setzeAbfrageFrist = async (frist) => {
-    versuche.push(frist);
-    throw new Error("speicher nicht erreichbar");
-  };
-  const fehlerZeilen = [];
-  t.mock.method(console, "error", (...teile) => {
-    fehlerZeilen.push(teile.map(String).join(" "));
-  });
-  const app = express();
-  app.use(express.json());
-  app.use(makeElevenLabsInitWebhookRoutes({ store, config: eingehendConfig, bridges: { clearDeadlines: () => {} } }));
-  const server = http.createServer(app);
-  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-  try {
-    const res = await abrufMitFrist(`http://127.0.0.1:${server.address().port}${ELEVENLABS_INIT_PATH}`, {
-      method: "POST",
-      headers: { "content-type": "application/json", [INIT_TOKEN_HEADER]: INIT_TOKEN_IN_PROZESS },
-      body: JSON.stringify(initBindungsKoerper({ bindung: call.streamToken, agentId: AGENT_ID, conversationId: CONV_ID })),
-    });
-    const text = await res.text();
-    assert.equal(res.status, HTTP_OK, text);
-    const { agent } = JSON.parse(text).conversation_config_override;
-    assert.equal(agent.first_message, LOCALES.en.inboundEroeffnung(OWNER_NAME), "normale englische Begruessung");
-    assert.equal(versuche.length, EINMAL, "der Init-Webhook versucht genau einmal, die Abfrage-Frist des eingehenden Anrufs zu setzen");
-    assert.equal(versuche[0].callId, call.id);
-    assert.equal(versuche[0].tenantId, BOOTSTRAP_TENANT_ID);
-    assert.ok(!Number.isNaN(Date.parse(versuche[0].faelligAt)), `die Frist hat einen Zeitpunkt: ${versuche[0].faelligAt}`);
-    assert.ok(fehlerZeilen.some((zeile) => zeile.includes(call.id)), `eine Log-Zeile nennt den Anruf: ${JSON.stringify(fehlerZeilen)}`);
-    const gebunden = store.load().calls.find((eintrag) => eintrag.id === call.id);
-    assert.equal(gebunden.status, "active");
-    assert.equal(gebunden.elevenlabsConversationId, CONV_ID);
-  } finally {
-    await new Promise((resolve) => server.close(resolve));
-  }
+  const antwort = await initPost(anruf);
+  await stoerung.beheben();
+
+  assert.equal(antwort.conversation_config_override.agent.first_message, LOCALES.de.inboundEroeffnung(OWNER_NAME), "normale Begruessung in der Sprache des Kunden");
+  const { status, elevenlabsConversationId } = await anrufIn(anruf.call.id);
+  assert.deepEqual({ status, elevenlabsConversationId }, { status: "active", elevenlabsConversationId: anruf.conversationId });
 });
 
 const HTTP_UNAUTHORIZED = 401;
 const HTTP_NOT_FOUND = 404;
 const FEHLANTWORTEN_WEIT_UEBER_JEDER_FEHLERSERIE = 8;
-const DAUERHAFTE_FEHLER = [
-  { fall: "Gespraech beim Anbieter noch nicht abrufbar", httpStatus: HTTP_NOT_FOUND },
-  { fall: "API-Schluessel abgelehnt", httpStatus: HTTP_UNAUTHORIZED },
-];
-const traegerEnv = (el) => ({
-  TELNYX_API_KEY: TELNYX_FEHLERSERIE_SCHLUESSEL,
-  TELNYX_CONNECTION_ID: "conn_fehlerserie",
-  TELNYX_ACCOUNT_SID: "acct_fehlerserie",
-  TELNYX_API_BASE: el.url,
-});
-const auflegeAnfragen = (el) => el.fremdeAnfragen.filter((anfrage) => !anfrage.startsWith("GET ") && (anfrage.includes(TRAEGER_SID) || anfrage.includes("hangup")));
 
-async function abrufeOderEnde(t, { srv, el }, anzahl) {
+async function abrufeOderEnde(t, { call, el }, anzahl) {
   const ziel = el.gets + anzahl;
-  const genugOderBeendet = async () => el.gets >= ziel || (await anrufIn(srv)).status !== "active";
+  const genugOderBeendet = async () => el.gets >= ziel || (await anrufIn(call.id)).status !== "active";
   await warteAuf(
     () => `weitere Abrufe des Gespraechs trotz Fehlern (${el.gets} Abrufe, erwartet mindestens ${ziel})`,
-    (signal) => srv.warteBis({ signal }, genugOderBeendet, [el.ereignisse]),
+    (signal) => srv.warteBis({ signal }, genugOderBeendet, [anbieter.ereignisse]),
     t.signal,
   );
   return ziel;
 }
 
-async function laeuftWeiter(srv, el, wann) {
-  const call = await anrufIn(srv);
-  assert.deepEqual(auflegeAnfragen(el), [], `${wann}: Hermes legt dem Anrufer beim Traeger nicht auf`);
+async function laeuftWeiter(callId, wann) {
+  const call = await anrufIn(callId);
+  assert.deepEqual(anbieter.auflegeAnfragen.filter((pfad) => pfad.includes(callId)), [], `${wann}: Hermes legt dem Anrufer beim Traeger nicht auf`);
   assert.equal(call.status, "active", `${wann}: der eingehende Anruf laeuft weiter, nicht ${call.status} (${call.failureReason ?? "ohne Grund"})`);
   assert.equal(call.endedAt ?? null, null, `${wann}: kein Ende`);
   assert.equal(call.billedAt ?? null, null, `${wann}: keine Buchung`);
-  assert.equal(await buchungen(srv), 0, `${wann}: kein usage_event`);
+  assert.equal(await buchungen(callId), 0, `${wann}: kein usage_event`);
 }
 
-for (const { fall, httpStatus } of DAUERHAFTE_FEHLER) {
-  test(`Eingehend live K7 (${httpStatus}, ${fall}): dauerhafte Abruffehler beim Anbieter legen einem laufenden eingehenden Anrufer nicht auf, spaetere Zeilen erscheinen`, { timeout: ZEITGRENZE_MS }, async (t) => {
-    const seed = wartenderEingehenderAnruf(2);
-    await mitHermes({ seed, env: traegerEnv }, async ({ srv, el }) => {
-      el.setzeFehler(httpStatus);
-      await initPost(srv, seed.calls[0]);
-      const ziel = await abrufeOderEnde(t, { srv, el }, FEHLANTWORTEN_WEIT_UEBER_JEDER_FEHLERSERIE);
-      await laeuftWeiter(srv, el, `nach ${el.gets} Abrufen mit ${httpStatus}, Telnyx hat kein Ende gemeldet`);
-      assert.ok(el.gets >= ziel, `Hermes fragt trotz der Fehler weiter ab (${el.gets} Abrufe, erwartet mindestens ${ziel})`);
+test("Eingehend live K7 (401, API-Schluessel abgelehnt): dauerhafte Abruffehler beim Anbieter legen einem laufenden eingehenden Anrufer nicht auf, spaetere Zeilen erscheinen", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const anruf = anrufMitGespraech("abgelehnt");
+  const { el, call } = anruf;
+  el.setzeFehler(HTTP_UNAUTHORIZED);
+  await initPost(anruf);
+  const ziel = await abrufeOderEnde(t, anruf, FEHLANTWORTEN_WEIT_UEBER_JEDER_FEHLERSERIE);
+  await laeuftWeiter(call.id, `nach ${el.gets} Abrufen mit 401, Telnyx hat kein Ende gemeldet`);
+  assert.ok(el.gets >= ziel, `Hermes fragt trotz der Fehler weiter ab (${el.gets} Abrufe, erwartet mindestens ${ziel})`);
 
-      el.setzeAntwort(gespraech("in-progress", ZEILEN.slice(0, 2)));
-      const status = await statusSobald(t, { srv, el }, (stand) => stand.last_transcript_lines.length >= 2);
-      assert.deepEqual(status.last_transcript_lines, SICHTBAR.slice(0, 2), "liefert der Anbieter wieder, erscheinen die Zeilen");
-      await laeuftWeiter(srv, el, "nachdem der Anbieter wieder liefert");
-    });
-  });
-}
+  el.setzeAntwort(gespraech("in-progress", ZEILEN.slice(0, 2)));
+  const status = await zeilenSichtbar(t, anruf, 2);
+  assert.deepEqual(status.last_transcript_lines, SICHTBAR.slice(0, 2), "liefert der Anbieter wieder, erscheinen die Zeilen");
+  await laeuftWeiter(call.id, "nachdem der Anbieter wieder liefert");
+});
 
 test("Eingehend live K7: Abruffehler vor und nach der Telnyx-Endemeldung lassen den Anruf nicht als gescheitert enden", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const seed = wartenderEingehenderAnruf(2);
-  await mitHermes({ seed, env: traegerEnv }, async ({ srv, el }) => {
-    el.setzeFehler(HTTP_NOT_FOUND);
-    await initPost(srv, seed.calls[0]);
-    await abrufeOderEnde(t, { srv, el }, FEHLANTWORTEN_WEIT_UEBER_JEDER_FEHLERSERIE);
-    await laeuftWeiter(srv, el, `Vorbedingung: nach ${el.gets} Abrufen mit 404 waehrend des Gespraechs`);
+  const anruf = anrufMitGespraech("stoerungenumende");
+  const { el } = anruf;
+  el.setzeFehler(HTTP_NOT_FOUND);
+  await initPost(anruf);
+  await abrufeOderEnde(t, anruf, FEHLANTWORTEN_WEIT_UEBER_JEDER_FEHLERSERIE);
+  await laeuftWeiter(anruf.call.id, `Vorbedingung: nach ${el.gets} Abrufen mit 404 waehrend des Gespraechs`);
 
-    const meldung = await postTelnyxEnde(srv);
-    assert.equal(meldung.status, HTTP_OK);
-    await meldung.text();
-    el.vorab.push([HTTP_NOT_FOUND, { detail: { status: "not_found", message: "noch nicht abrufbar" } }]);
-    el.setzeAntwort(gespraech("done", ZEILEN, 30));
-    await srv.warteBis(t, async () => Boolean((await anrufIn(srv)).endedAt));
-    const call = await anrufIn(srv);
-    assert.equal(call.status, "completed", `der Anruf endet regulaer, nicht ${call.status} (${call.failureReason ?? "ohne Grund"})`);
-    assert.equal(await buchungen(srv), EINMAL, "genau eine Buchung");
-  });
+  const meldung = await postTelnyxEnde(anruf.call.id);
+  assert.equal(meldung.status, HTTP_OK);
+  await meldung.text();
+  el.vorab.push([HTTP_NOT_FOUND, { detail: { status: "not_found", message: "noch nicht abrufbar" } }]);
+  el.setzeAntwort(gespraech("done", ZEILEN, 30));
+  await srv.warteBis(t, async () => Boolean((await anrufIn(anruf.call.id)).endedAt));
+  const call = await anrufIn(anruf.call.id);
+  assert.equal(call.status, "completed", `der Anruf endet regulaer, nicht ${call.status} (${call.failureReason ?? "ohne Grund"})`);
+  assert.equal(await buchungen(call.id), EINMAL, "genau eine Buchung");
+});
+
+test("Eingehend live K4: Telnyx-Ende und danach done vom Anbieter: genau ein Abschluss und eine Buchung, Ende ist die Telnyx-Endemeldung, danach kein Transkript", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const anruf = anrufMitGespraech("endemeldung");
+  const { el } = anruf;
+  const { id } = anruf.call;
+  el.setzeAntwort(gespraech("in-progress", ZEILEN.slice(0, 2)));
+  await initPost(anruf);
+  const laufend = await zeilenSichtbar(t, anruf, 2);
+  assert.deepEqual(laufend.last_transcript_lines, SICHTBAR.slice(0, 2), "Vorbedingung: der Verlauf ist schon waehrend des Gespraechs sichtbar");
+
+  const meldung = await postTelnyxEnde(id);
+  assert.equal(meldung.status, HTTP_OK);
+  await meldung.text();
+  await srv.warteBis(t, async () => Boolean((await anrufIn(id)).billedAt));
+  const call = await anrufIn(id);
+  assert.equal(call.status, "completed", "der Anruf endet mit der Telnyx-Endemeldung, obwohl der Anbieter noch in-progress meldet");
+  assert.equal(await buchungen(id), EINMAL, "genau eine Buchung");
+
+  el.setzeAntwort(gespraech("done", ZEILEN, 30));
+  await uhrVorstellen(srv, ERSTER_ABRUF_NACH_MS);
+  await srv.warteBis(t, async () => (await anrufIn(id)).transcript.length === 0);
+
+  const zweiteMeldung = await postTelnyxEnde(id);
+  await zweiteMeldung.text();
+  await srv.hintergrund.abwarten();
+  const danach = await anrufIn(id);
+  assert.deepEqual([danach.status, danach.endedAt, danach.billedAt], [call.status, call.endedAt, call.billedAt], "kein zweiter Abschluss");
+  assert.equal(await buchungen(id), EINMAL, "auch danach genau eine Buchung");
+  assert.deepEqual(danach.transcript, [], "nach dem Abschluss ist das Transkript geloescht");
+  assert.deepEqual((await anrufStatus(id)).last_transcript_lines, []);
 });

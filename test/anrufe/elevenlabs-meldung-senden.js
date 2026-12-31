@@ -69,15 +69,15 @@ export async function gespraechKommtAn({ srv, jetztMs }, callId, antwort = FERTI
   assert.equal(status, HTTP_OK, `Antwort auf die Meldung von ElevenLabs über ${callId}`);
 }
 
-export async function ausApi(srv, pfad) {
-  const antwort = await abrufMitFrist(`${srv.localUrl}${pfad}`);
+export async function ausApi(srv, pfad, kopf = {}) {
+  const antwort = await abrufMitFrist(`${srv.localUrl}${pfad}`, { headers: kopf });
   assert.equal(antwort.status, 200, `GET ${pfad}`);
   return antwort.json();
 }
 
-export async function kundeSieht(srv, callId) {
-  const { status, failureReason } = await ausApi(srv, `/api/calls/${callId}`);
-  const { notifications } = await ausApi(srv, "/api/state");
+export async function kundeSieht(srv, callId, kopf) {
+  const { status, failureReason } = await ausApi(srv, `/api/calls/${callId}`, kopf);
+  const { notifications } = await ausApi(srv, "/api/state", kopf);
   return {
     status,
     grund: failureReason ?? null,

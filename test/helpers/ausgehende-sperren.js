@@ -81,6 +81,13 @@ export async function mitServer({ env = {}, seed }, lauf) {
   }
 }
 
+export async function starteServer(t, { env = {}, seed }) {
+  const mandanten = vorspannMandantenUmgebung(seed.tenants.map(({ id }) => id));
+  const srv = await starteHermesAufTestdatenbank({ env: { ...BASIS_ENV, ...mandanten, ...env }, seed });
+  t.after(() => srv.stop());
+  return srv;
+}
+
 export async function rufe(srv, name, koerper = {}) {
   const res = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
     method: "POST",
