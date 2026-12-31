@@ -45,7 +45,7 @@ function gepruefteAuswahl({ tarif, gutschein }) {
   return { tarif, ...(code.success && { gutschein: code.data }) };
 }
 const stateMitAuswahl = (token, { tarif, gutschein }) =>
-  [token, tarif, gutschein && `${GUTSCHEIN_VORSILBE}${gutschein}`].filter(Boolean).join(STATE_TRENNER);
+  [token, tarif, gutschein && `${GUTSCHEIN_VORSILBE}${gutschein}`].join(STATE_TRENNER);
 const AUSWAHL_IM_STATE = z
   .string()
   .catch("")
