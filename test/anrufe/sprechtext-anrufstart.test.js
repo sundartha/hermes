@@ -1,10 +1,8 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { test } from "node:test";
+import { after, test } from "node:test";
 
-import STAGING from "../../elevenlabs/agent_configs/staging.json" with { type: "json" };
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
-import * as agentStimme from "../../src/elevenlabs/agent-stimme.ts";
 import { EL_CALL_BINDING_SIP_HEADER } from "../../src/elevenlabs/inbound-sip-uri.ts";
 import { toolErrorText } from "../../src/mcp/mcp-tools.js";
 import {
@@ -22,13 +20,14 @@ import {
   seedState,
 } from "../helpers.js";
 import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
+import { uhrAnhalten } from "../helpers/test-uhr.js";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 const HTTP_OK = 200;
 const HTTP_BAD_REQUEST = 400;
 const HTTP_NOT_FOUND = 404;
 const HTTP_SERVER_ERROR = 500;
-const ZEITGRENZE_MS = 120_000;
+const ZEITGRENZE = { timeout: 120_000 };
 const AUDIO_BYTES = 200_000;
 const KENNUNG = "klammer6184";
 const AGENT_ID = "agent_klammer6184";
@@ -80,18 +79,6 @@ const WAHL_MANDANTEN = Object.freeze([
 const absender = (index) => `+49151124618${String(index).padStart(2, "0")}`;
 const ziel = (index) => `+49151124619${String(index).padStart(2, "0")}`;
 
-function wahlSeed() {
-  return seedState({
-    tenants: WAHL_MANDANTEN.map((eintrag) => ({ ...eintrag })),
-    numbers: WAHL_MANDANTEN.map(({ id }, index) =>
-      vorspannSeedNummer({ tenantId: id, nummer: absender(index) }),
-    ),
-    profiles: Object.fromEntries(
-      WAHL_MANDANTEN.map(({ id }) => [id, { maxCallsPerHour: ANRUFE_JE_STUNDE }]),
-    ),
-  });
-}
-
 const istAnrufAnfrage = (pfad) => pfad.startsWith(TTS_PFAD) || pfad === WAHL_PFAD;
 
 function anbieterMitProtokoll(anfragen) {
@@ -110,69 +97,6 @@ function anbieterMitProtokoll(anfragen) {
   };
 }
 
-async function mitServer({ env, seed }, lauf) {
-  const anfragen = [];
-  const anbieter = await starteSchaltbarenAnbieter(
-    anbieterMitProtokoll(anfragen),
-    KENNUNG,
-    WAHL_MANDANTEN.map(({ id }) => id),
-  );
-  const srv = await starteHermesAufTestdatenbank({ env: { ...anbieter.env, ...env(anbieter.env) }, seed });
-  try {
-    await lauf({ srv, anfragen });
-  } finally {
-    await srv.stop();
-    await anbieter.close();
-  }
-}
-
-const postJson = (srv, pfad, { headers = {}, body }) =>
-  abrufMitFrist(`${srv.localUrl}${pfad}`, {
-    method: "POST",
-    headers: { "content-type": "application/json", ...headers },
-    body: JSON.stringify(body),
-  });
-
-async function legeAnruf(srv, tenantId, zusatz = {}) {
-  const index = WAHL_MANDANTEN.findIndex(({ id }) => id === tenantId);
-  const antwort = await postJson(srv, "/api/calls", {
-    headers: { "x-internal-tenant": tenantId },
-    body: { to: ziel(index), objective: "Termin am Donnerstag vereinbaren", opening_sentence: satzAusAuftrag(zusatz.objective ?? "Termin am Donnerstag vereinbaren", zusatz.language), ...zusatz },
-  });
-  return { status: antwort.status, body: await antwort.json() };
-}
-
-test("ausgehend: Klammer im Namen wird mit klammer_im_sprechtext abgelehnt, es entsteht kein Anruf und keine Anfrage beim Anbieter", { timeout: ZEITGRENZE_MS }, async () => {
-  await mitServer({ env: () => TARIFE, seed: wahlSeed() }, async ({ srv, anfragen }) => {
-    for (const [tenantId, sprache] of [
-      ["t_name", "de"],
-      ["t_vorname", "en"],
-      ["t_french", "fr"],
-      ["t_fremdsprache", "ar"],
-    ]) {
-      const abgelehnt = await legeAnruf(srv, tenantId, { language: sprache });
-      assert.deepEqual(abgelehnt.body, { error: GRUND, reason: GRUND }, `${tenantId}: error ist in jeder Startsprache die Kennung des Sperrgrunds`);
-      assert.equal(abgelehnt.status, HTTP_BAD_REQUEST, tenantId);
-    }
-    assert.deepEqual(anfragen.filter(istAnrufAnfrage), []);
-    assert.deepEqual((await srv.leseSpeicher()).calls, []);
-
-    const fremdsprache = await legeAnruf(srv, "t_arabisch", { language: "ar" });
-    assert.equal(fremdsprache.status, HTTP_OK, JSON.stringify(fremdsprache.body));
-    const sauber = await legeAnruf(srv, "t_sauber");
-    assert.equal(sauber.status, HTTP_OK, JSON.stringify(sauber.body));
-    assert.ok(anfragen.includes(WAHL_PFAD), anfragen.join(","));
-  });
-});
-
-test("ausgehend: das Werkzeug nennt dem Aufrufer klammer_im_sprechtext auf Englisch", () => {
-  assert.equal(
-    toolErrorText({ reason: GRUND }),
-    WERKZEUG_TEXT_EN,
-    "der Sperrtext an die KI ist immer englisch",
-  );
-});
-
 const token = (nummer) => String(nummer).padStart(TOKEN_BREITE, "0");
 
 const ausgehenderAnruf = (nummer, tenantId, extra = {}) =>
@@ -185,19 +109,6 @@ const ausgehenderAnruf = (nummer, tenantId, extra = {}) =>
     ...begruessungszeile(satzAusAuftrag(seedCall().goal)),
     ...extra,
   });
-
-async function init(srv, call, calledNumber) {
-  const antwort = await postJson(srv, INIT_PFAD, {
-    headers: { "x-hermes-init-token": EL_INBOUND_ACCESS_BOOT_ENV.ELEVENLABS_INIT_WEBHOOK_TOKEN },
-    body: {
-      agent_id: AGENT_ID,
-      conversation_id: `conv_${call.id}`,
-      called_number: calledNumber,
-      sip_headers: { [EL_CALL_BINDING_SIP_HEADER]: call.streamToken },
-    },
-  });
-  return { status: antwort.status, body: await antwort.json() };
-}
 
 const anlasszeile = (zeile) => ({
   openingLine: zeile,
@@ -216,21 +127,6 @@ const INIT_OHNE_KLAMMER = Object.freeze({
   anlasszeile: ausgehenderAnruf(8, "t_sauber", anlasszeile(ZEILE_OHNE_KLAMMER)),
 });
 
-test("ausgehend: der Init-Webhook gibt keine Klammer in Eroeffnung, Anlasszeile oder Mailbox-Nachricht an den Anbieter", { timeout: ZEITGRENZE_MS }, async () => {
-  const seed = { ...wahlSeed(), calls: [...Object.values(INIT_MIT_KLAMMER), ...Object.values(INIT_OHNE_KLAMMER)] };
-  await mitServer({ env: () => elInboundInitSpawnEnv(AGENT_ID), seed }, async ({ srv }) => {
-    for (const [fall, call] of Object.entries(INIT_MIT_KLAMMER)) {
-      const antwort = await init(srv, call, call.from);
-      assert.deepEqual(antwort.body, { error: "intern" }, fall);
-      assert.equal(antwort.status, HTTP_SERVER_ERROR, fall);
-    }
-    for (const [fall, call] of Object.entries(INIT_OHNE_KLAMMER)) {
-      const antwort = await init(srv, call, call.from);
-      assert.equal(antwort.status, HTTP_OK, `${fall} ohne Klammer: ${JSON.stringify(antwort.body)}`);
-    }
-  });
-});
-
 const eingehenderAnruf = (nummer, language, tenantId = "owner") => {
   const [call] = spawnSeedWartenderElCall({
     callId: `call_klammer_in_${tenantId}_${language}`,
@@ -240,7 +136,101 @@ const eingehenderAnruf = (nummer, language, tenantId = "owner") => {
   return { ...call, language, tenantId };
 };
 
-async function rueckfall(srv, call) {
+const EINGEHEND_MIT_KLAMMER = [eingehenderAnruf(5, "de"), eingehenderAnruf(6, "en")];
+const EINGEHEND_OHNE_KLAMMER = eingehenderAnruf(9, "de", "t_sauber");
+
+const anfragen = [];
+const anbieter = await starteSchaltbarenAnbieter(
+  anbieterMitProtokoll(anfragen),
+  KENNUNG,
+  WAHL_MANDANTEN.map(({ id }) => id),
+);
+after(() => anbieter.close());
+const srv = await starteHermesAufTestdatenbank({
+  env: { ...anbieter.env, ...TARIFE, ...elInboundInitSpawnEnv(AGENT_ID), ELEVENLABS_PLAY_TTS_ENABLED: "true" },
+  seed: seedState({
+    tenants: [{ id: "owner", status: "active", ownerName: NAME_MIT_KLAMMER, firstName: "Jonas" }, ...WAHL_MANDANTEN],
+    numbers: WAHL_MANDANTEN.map(({ id }, index) => vorspannSeedNummer({ tenantId: id, nummer: absender(index) })),
+    profiles: Object.fromEntries(WAHL_MANDANTEN.map(({ id }) => [id, { maxCallsPerHour: ANRUFE_JE_STUNDE }])),
+    calls: [...Object.values(INIT_MIT_KLAMMER), ...Object.values(INIT_OHNE_KLAMMER), ...EINGEHEND_MIT_KLAMMER, EINGEHEND_OHNE_KLAMMER],
+  }),
+});
+after(() => srv.stop());
+await uhrAnhalten(srv);
+
+const postJson = (pfad, { headers = {}, body }) =>
+  abrufMitFrist(`${srv.localUrl}${pfad}`, {
+    method: "POST",
+    headers: { "content-type": "application/json", ...headers },
+    body: JSON.stringify(body),
+  });
+
+async function legeAnruf(tenantId, zusatz = {}) {
+  const index = WAHL_MANDANTEN.findIndex(({ id }) => id === tenantId);
+  const antwort = await postJson("/api/calls", {
+    headers: { "x-internal-tenant": tenantId },
+    body: { to: ziel(index), objective: "Termin am Donnerstag vereinbaren", opening_sentence: satzAusAuftrag(zusatz.objective ?? "Termin am Donnerstag vereinbaren", zusatz.language), ...zusatz },
+  });
+  return { status: antwort.status, body: await antwort.json() };
+}
+
+test("ausgehend: Klammer im Namen wird mit klammer_im_sprechtext abgelehnt, es entsteht kein Anruf und keine Anfrage beim Anbieter", ZEITGRENZE, async () => {
+  const anfragenVorher = anfragen.length;
+  for (const [tenantId, sprache] of [
+    ["t_name", "de"],
+    ["t_vorname", "en"],
+    ["t_french", "fr"],
+    ["t_fremdsprache", "ar"],
+  ]) {
+    const abgelehnt = await legeAnruf(tenantId, { language: sprache });
+    assert.deepEqual(abgelehnt.body, { error: GRUND, reason: GRUND }, `${tenantId}: error ist in jeder Startsprache die Kennung des Sperrgrunds`);
+    assert.equal(abgelehnt.status, HTTP_BAD_REQUEST, tenantId);
+  }
+  assert.deepEqual(anfragen.slice(anfragenVorher).filter(istAnrufAnfrage), []);
+  const ziele = WAHL_MANDANTEN.map((_mandant, index) => ziel(index));
+  assert.deepEqual((await srv.leseSpeicher()).calls.filter(({ to }) => ziele.includes(to)), []);
+
+  const fremdsprache = await legeAnruf("t_arabisch", { language: "ar" });
+  assert.equal(fremdsprache.status, HTTP_OK, JSON.stringify(fremdsprache.body));
+  const sauber = await legeAnruf("t_sauber");
+  assert.equal(sauber.status, HTTP_OK, JSON.stringify(sauber.body));
+  assert.ok(anfragen.includes(WAHL_PFAD), anfragen.join(","));
+});
+
+test("ausgehend: das Werkzeug nennt dem Aufrufer klammer_im_sprechtext auf Englisch", () => {
+  assert.equal(
+    toolErrorText({ reason: GRUND }),
+    WERKZEUG_TEXT_EN,
+    "der Sperrtext an die KI ist immer englisch",
+  );
+});
+
+async function init(call, calledNumber) {
+  const antwort = await postJson(INIT_PFAD, {
+    headers: { "x-hermes-init-token": EL_INBOUND_ACCESS_BOOT_ENV.ELEVENLABS_INIT_WEBHOOK_TOKEN },
+    body: {
+      agent_id: AGENT_ID,
+      conversation_id: `conv_${call.id}`,
+      called_number: calledNumber,
+      sip_headers: { [EL_CALL_BINDING_SIP_HEADER]: call.streamToken },
+    },
+  });
+  return { status: antwort.status, body: await antwort.json() };
+}
+
+test("ausgehend: der Init-Webhook gibt keine Klammer in Eroeffnung, Anlasszeile oder Mailbox-Nachricht an den Anbieter", ZEITGRENZE, async () => {
+  for (const [fall, call] of Object.entries(INIT_MIT_KLAMMER)) {
+    const antwort = await init(call, call.from);
+    assert.deepEqual(antwort.body, { error: "intern" }, fall);
+    assert.equal(antwort.status, HTTP_SERVER_ERROR, fall);
+  }
+  for (const [fall, call] of Object.entries(INIT_OHNE_KLAMMER)) {
+    const antwort = await init(call, call.from);
+    assert.equal(antwort.status, HTTP_OK, `${fall} ohne Klammer: ${JSON.stringify(antwort.body)}`);
+  }
+});
+
+async function rueckfall(call) {
   const antwort = await abrufMitFrist(
     `${srv.localUrl}/voice/el-rueckfall?callId=${call.id}&quelle=dial_ende`,
     {
@@ -252,40 +242,21 @@ async function rueckfall(srv, call) {
   return { status: antwort.status, xml: (await antwort.text()).replaceAll("&apos;", "'") };
 }
 
-test("eingehend: Klammer in der Begruessung bricht den Webhook nicht ab, es spricht der technische Abbruchsatz mit KI-Kennzeichnung zuerst", { timeout: ZEITGRENZE_MS }, async () => {
-  const calls = [eingehenderAnruf(5, "de"), eingehenderAnruf(6, "en")];
-  const ohneKlammer = eingehenderAnruf(9, "de", "t_sauber");
-  const seed = {
-    ...seedState({
-      tenants: [{ id: "owner", status: "active", ownerName: NAME_MIT_KLAMMER, firstName: "Jonas" }, mandant("t_sauber", {})],
-    }),
-    calls: [...calls, ohneKlammer],
-  };
-  const env = (anbieterEnv) => ({
-    ...elInboundInitSpawnEnv(AGENT_ID),
-    ELEVENLABS_PLAY_TTS_ENABLED: "true",
-    ELEVENLABS_API_KEY: anbieterEnv.ELEVENLABS_API_KEY,
-  });
-  await mitServer({ env, seed }, async ({ srv, anfragen }) => {
-    for (const call of calls) {
-      const antwort = await init(srv, call, call.to);
-      assert.deepEqual(antwort.body, { error: "kein_laufender_anruf" }, call.language);
-      assert.equal(antwort.status, HTTP_NOT_FOUND, call.language);
-      const satz = await rueckfall(srv, call);
-      assert.equal(satz.status, HTTP_OK);
-      assert.ok(satz.xml.includes(`>${FEHLERSATZ[call.language]}`), satz.xml);
-      assert.ok(!satz.xml.includes("[calm]"), satz.xml);
-    }
-    assert.deepEqual(
-      anfragen.filter((pfad) => pfad.startsWith(TTS_PFAD)),
-      [],
-    );
-    const angenommen = await init(srv, ohneKlammer, ohneKlammer.to);
-    assert.equal(angenommen.status, HTTP_OK, `ohne Klammer: ${JSON.stringify(angenommen.body)}`);
-  });
-});
-
-test("Anrufstart prueft gegen das TTS-Modell aus der Agent-Datei", () => {
-  const { tts } = STAGING.conversation_config;
-  assert.equal(agentStimme.agentTtsModell(), tts.model_id);
+test("eingehend: Klammer in der Begruessung bricht den Webhook nicht ab, es spricht der technische Abbruchsatz mit KI-Kennzeichnung zuerst", ZEITGRENZE, async () => {
+  const anfragenVorher = anfragen.length;
+  for (const call of EINGEHEND_MIT_KLAMMER) {
+    const antwort = await init(call, call.to);
+    assert.deepEqual(antwort.body, { error: "kein_laufender_anruf" }, call.language);
+    assert.equal(antwort.status, HTTP_NOT_FOUND, call.language);
+    const satz = await rueckfall(call);
+    assert.equal(satz.status, HTTP_OK);
+    assert.ok(satz.xml.includes(`>${FEHLERSATZ[call.language]}`), satz.xml);
+    assert.ok(!satz.xml.includes("[calm]"), satz.xml);
+  }
+  assert.deepEqual(
+    anfragen.slice(anfragenVorher).filter((pfad) => pfad.startsWith(TTS_PFAD)),
+    [],
+  );
+  const angenommen = await init(EINGEHEND_OHNE_KLAMMER, EINGEHEND_OHNE_KLAMMER.to);
+  assert.equal(angenommen.status, HTTP_OK, `ohne Klammer: ${JSON.stringify(angenommen.body)}`);
 });

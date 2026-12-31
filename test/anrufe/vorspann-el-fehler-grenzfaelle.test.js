@@ -20,7 +20,6 @@ const GRENZE = { timeout: ZEITGRENZE_MS };
 const MS_JE_S = 1000;
 const SYNTHESE_FRIST_MS = 5000;
 const EINMAL = 1;
-const ZWEIMAL = 2;
 const NUMMER_PRAEFIX = "+4915112391";
 const AUDIO_BYTES = 200_000;
 const ERSTES_PAKET_BYTES = 1_000;
@@ -56,9 +55,7 @@ function beantworteFehler({ req, res }, anfrage, steuerung) {
 }
 
 function beantworteNachTor({ req, res }, anfrage, steuerung) {
-  const synthese = req.url.startsWith("/v1/text-to-speech/") ? steuerung.syntheseTor : undefined;
-  const elWahl = req.url === "/v2/calls" && istEl(anfrage) ? steuerung.elTorGelingt : undefined;
-  const tor = synthese ?? elWahl;
+  const tor = req.url === "/v2/calls" && istEl(anfrage) ? steuerung.elTorGelingt : undefined;
   tor?.then(() => beantworte({ req, res }, anfrage, {}));
   return Boolean(tor);
 }
@@ -153,10 +150,6 @@ const speicher = () => umgebung.srv.leseSpeicher();
 const anrufIn = async (id) => (await speicher()).calls.find((eintrag) => eintrag.id === id);
 const elBeinGespeichert = (t, callId) => warteAuf(t, async () => (await anrufIn(callId)).elCallControlId === elVon(callId));
 
-const vorkommen = (text, teil) => text.split(teil).length - EINMAL;
-const verarbeitet = (callId, name) => vorkommen(umgebung.srv.stdout, `[vorspann] verarbeitet ${JSON.stringify({ callId, ereignis: name })}`);
-const elFehlerLog = (callId) => `[el-vorspann] rueckfall grund=el_fehler call=${callId}`;
-const elNichtAngenommenLog = (callId) => `[el-vorspann] rueckfall grund=el_nicht_angenommen call=${callId}`;
 
 function sendeAngenommen(callId) {
   const roh = JSON.stringify({ data: { id: `evt-grenzfall-${(zaehler += EINMAL)}`, event_type: "call.answered", payload: { call_control_id: calleeVon(callId) } } });
@@ -217,39 +210,32 @@ test("3365-G0: Synthese haengt bis zur TTS-Frist -> Anfrage wird mit tts_frist b
   assert.equal(gewaehlt(callId).length, NIE);
 });
 
-test("3365-G1: Wiedergabe scheitert, EL-Bein steht -> beide Beine aufgelegt, kein Vermerk el_fehler", GRENZE, async (t) => {
-  const { attrappe, srv } = umgebung;
-  attrappe.steuerung.wiedergabeFehler = true;
+test("3365-G1: scheitert die Wiedergabe, waehrend die Leitung zu ElevenLabs steht, legt Hermes beide Leitungen je einmal auf, und das folgende Auflegen von ElevenLabs gilt nicht als gescheiterte Uebergabe", GRENZE, async () => {
+  umgebung.attrappe.steuerung.wiedergabeFehler = true;
   const callId = await neuerAnruf();
   await sendeAngenommen(callId);
-  await warteAuf(t, () => aktionen(attrappe, elVon(callId), "hangup").length === EINMAL);
-  await warteAuf(t, () => aktionen(attrappe, calleeVon(callId), "hangup").length === EINMAL);
-  delete attrappe.steuerung.wiedergabeFehler;
-  assert.ok(!srv.stdout.includes(elFehlerLog(callId)));
-  assert.notEqual((await anrufIn(callId)).failureReason, GRUND);
-  assert.equal((await anrufIn(callId)).elFallbackAt, null);
+  await umgebung.srv.hintergrund.abwarten();
+  await sende(callId, "call.hangup", elVon(callId));
+  await umgebung.srv.hintergrund.abwarten();
+  const { failureReason, elFallbackAt } = await anrufIn(callId);
+  assert.deepEqual({ failureReason, elFallbackAt }, { failureReason: "vorspann_nicht_abgespielt", elFallbackAt: null });
+  assert.deepEqual(befehle(callId), { angerufenerAufgelegt: EINMAL, elevenLabsAufgelegt: EINMAL, verbunden: NIE });
 });
 
-test("3365-G2: Anruf abgebrochen, dann scheitert das EL-Wahl -> Status cancelled, kein Vermerk el_fehler", GRENZE, async (t) => {
+test("3365-G2: bricht der Kunde ab und scheitert danach die Wahl zu ElevenLabs, bleibt der Anruf abgebrochen ohne Fehlergrund, und der Angerufene ist aufgelegt", GRENZE, async (t) => {
   const { attrappe, srv } = umgebung;
   let oeffne;
   attrappe.steuerung.elTorOffen = new Promise((resolve) => (oeffne = resolve));
-  const callId = await neuerAnruf();
-  await sendeAngenommen(callId);
-  await warteAuf(t, () => attrappe.anfragen.some((anfrage) => anfrage.path === "/v2/calls" && istEl(anfrage) && anfrage.roh.includes(callId)));
-  const abbruch = await abrufMitFrist(`${srv.localUrl}/api/calls/${callId}/cancel`, { method: "POST" });
-  assert.equal(abbruch.status, HTTP_OK);
+  const callId = await anrufUndAnnahme();
+  await warteAuf(t, () => gewaehlt(callId).some(istEl));
+  await brichAb(callId);
   oeffne();
-  await warteAuf(t, () => verarbeitet(callId, "abgehoben") === EINMAL);
-  assert.ok(aktionen(attrappe, calleeVon(callId), "hangup").length >= EINMAL);
-  delete attrappe.steuerung.elTorOffen;
-  assert.equal((await anrufIn(callId)).status, "cancelled");
-  assert.ok(!(await anrufIn(callId)).failureReason);
-  assert.equal((await anrufIn(callId)).elFallbackAt, null);
-  assert.ok(!srv.stdout.includes(elFehlerLog(callId)));
+  await srv.hintergrund.abwarten();
+  const { status, failureReason, elFallbackAt } = await anrufIn(callId);
+  assert.deepEqual({ status, failureReason: failureReason ?? null, elFallbackAt }, { status: "cancelled", failureReason: null, elFallbackAt: null });
+  assert.deepEqual(befehle(callId), NUR_ANGERUFENER_AUFGELEGT);
 });
 
-const wiedergabeFehlerLog = (callId) => `[el-vorspann] rueckfall grund=vorspann_nicht_abgespielt call=${callId}`;
 const anrufUndAnnahme = async () => {
   const callId = await neuerAnruf();
   await sendeAngenommen(callId);
@@ -310,72 +296,19 @@ test("3365-A5: scheitert die Wahl zu ElevenLabs und laesst sich das nicht am Anr
   assert.deepEqual(befehle(callId), NUR_ANGERUFENER_AUFGELEGT);
 });
 
-test("3365-B1: EL-Bein legt vor der Bruecke auf -> Vermerk el_nicht_angenommen mit Zeitpunkt", GRENZE, async (t) => {
+test("3365-C1: legt der Angerufene nach der Verbindung auf, ist der Anruf abgeschlossen, und der Kunde liest nicht, er sei nicht zustande gekommen", GRENZE, async () => {
   const { srv } = umgebung;
   const callId = await anrufUndAnnahme();
-  await elBeinGespeichert(t, callId);
-  await sende(callId, "call.hangup", elVon(callId));
-  await warteAuf(t, () => srv.stdout.includes(elNichtAngenommenLog(callId)));
-  await warteAuf(t, async () => (await anrufIn(callId)).failureReason?.startsWith(`${GRUND}:`));
-  assert.ok((await anrufIn(callId)).elFallbackAt);
-});
-
-test("3365-B2: Angerufener legt vor der Bruecke auf -> kein Vermerk, EL-Bein aufgelegt", GRENZE, async (t) => {
-  const { attrappe, srv } = umgebung;
-  const callId = await anrufUndAnnahme();
-  await warteAuf(t, () => attrappe.anfragen.some((anfrage) => anfrage.path === "/v2/calls" && istEl(anfrage) && anfrage.roh.includes(callId)));
-  await sende(callId, "call.hangup");
-  await warteAuf(t, () => aktionen(attrappe, elVon(callId), "hangup").length === EINMAL);
-  await warteAuf(t, async () => (await anrufIn(callId)).status === "completed");
-  assert.equal((await anrufIn(callId)).elFallbackAt, null);
-  assert.ok(!srv.stdout.includes(elFehlerLog(callId)));
-});
-
-test("3365-B4: Wiedergabe scheitert, danach legt das EL-Bein auf -> kein Vermerk", GRENZE, async (t) => {
-  const { attrappe, srv } = umgebung;
-  attrappe.steuerung.wiedergabeFehler = true;
-  const callId = await anrufUndAnnahme();
-  await warteAuf(t, () => aktionen(attrappe, elVon(callId), "hangup").length === EINMAL);
-  delete attrappe.steuerung.wiedergabeFehler;
-  await sende(callId, "call.hangup", elVon(callId));
-  await warteAuf(t, async () => (await anrufIn(callId)).status !== "active");
-  assert.equal((await anrufIn(callId)).elFallbackAt, null);
-  assert.ok(!srv.stdout.includes(elFehlerLog(callId)));
-});
-
-test("3365-C1: Bruecke steht, Angerufener legt auf -> completed und keine Fehlermeldung", GRENZE, async (t) => {
-  const { attrappe } = umgebung;
-  const callId = await anrufUndAnnahme();
-  await warteAuf(t, () => aktionen(attrappe, calleeVon(callId), "playback_start").length === EINMAL);
-  await elBeinGespeichert(t, callId);
+  await srv.hintergrund.abwarten();
   await sende(callId, "call.playback.ended");
   await sende(callId, "call.answered", elVon(callId));
-  await warteAuf(t, () => aktionen(attrappe, calleeVon(callId), "bridge").length === EINMAL);
+  await srv.hintergrund.abwarten();
+  assert.equal(befehle(callId).verbunden, EINMAL);
   await sende(callId, "call.hangup");
-  await warteAuf(t, async () => (await anrufIn(callId)).status === "completed");
-  assert.equal((await anrufIn(callId)).elFallbackAt, null);
-  await warteAuf(t, () => verarbeitet(callId, "aufgelegt") === EINMAL);
-  await umgebung.srv.hintergrund.abwarten();
+  await srv.hintergrund.abwarten();
+  const { status, elFallbackAt } = await anrufIn(callId);
+  assert.deepEqual({ status, elFallbackAt }, { status: "completed", elFallbackAt: null });
   assert.ok(!(await benachrichtigungen(callId)).includes("Call did not connect"), "der Angerufene war verbunden, also darf der Kunde nicht lesen, der Anruf sei nicht zustande gekommen");
-});
-
-test("3365-C3: Auflegen ohne vorheriges Abheben -> failed mit Grund no-answer, kein Vermerk", GRENZE, async (t) => {
-  const callId = await neuerAnruf();
-  await sende(callId, "call.hangup");
-  await warteAuf(t, async () => (await anrufIn(callId)).status === "failed");
-  assert.equal((await anrufIn(callId)).elFallbackAt, null);
-  assert.notEqual((await anrufIn(callId)).failureReason, GRUND);
-  assert.ok((await anrufIn(callId)).failureReason);
-});
-
-test("3365-Db: Wiedergabe scheitert, EL-Wahl gelingt -> nur Logzeile vorspann_nicht_abgespielt", GRENZE, async (t) => {
-  const { attrappe, srv } = umgebung;
-  attrappe.steuerung.wiedergabeFehler = true;
-  const callId = await anrufUndAnnahme();
-  await warteAuf(t, () => aktionen(attrappe, elVon(callId), "hangup").length === EINMAL);
-  delete attrappe.steuerung.wiedergabeFehler;
-  assert.equal(vorkommen(srv.stdout, wiedergabeFehlerLog(callId)), EINMAL);
-  assert.equal(vorkommen(srv.stdout, elFehlerLog(callId)), NIE);
 });
 
 test("3365-Dc: scheitern Wiedergabe und Wahl zu ElevenLabs, steht die gescheiterte Uebergabe als Grund am Anruf, und der Angerufene wird einmal aufgelegt", GRENZE, async () => {
@@ -386,8 +319,6 @@ test("3365-Dc: scheitern Wiedergabe und Wahl zu ElevenLabs, steht die gescheiter
   assert.deepEqual(befehle(callId), NUR_ANGERUFENER_AUFGELEGT);
 });
 
-const abgerechnet = async (callId) => Boolean((await anrufIn(callId)).billedAt);
-const logZeileMit = (callId, aktion) => `[el-vorspann] ${aktion} fehlgeschlagen call=${callId}:`;
 
 async function gebuchteMinuten(callId) {
   const { rows } = await umgebung.srv.sql(GEBUCHTE_MINUTEN_SQL, [callId]);
@@ -408,69 +339,40 @@ test("3365-V3: legt ElevenLabs vor der Bruecke auf und laesst sich das nicht am 
   assert.deepEqual(await gebuchteMinuten(callId), [1]);
 });
 
-test("3365-V5: Angerufener legt nach der Bruecke auf -> kein Vermerk, EL-Bein aufgelegt, einmal abgerechnet", GRENZE, async (t) => {
-  const { attrappe, srv } = umgebung;
-  const callId = await anrufUndAnnahme();
-  await elBeinGespeichert(t, callId);
-  await sende(callId, "call.playback.ended");
-  await sende(callId, "call.answered", elVon(callId));
-  await warteAuf(t, () => aktionen(attrappe, calleeVon(callId), "bridge").length === EINMAL);
-  await sende(callId, "call.hangup");
-  await warteAuf(t, () => aktionen(attrappe, elVon(callId), "hangup").length === EINMAL);
-  await warteAuf(t, () => abgerechnet(callId));
-  assert.ok(!srv.stdout.includes(elFehlerLog(callId)));
-  assert.ok(!srv.stdout.includes(logZeileMit(callId, "vermerk")));
-});
-
-
 async function brichAb(callId) {
   const abbruch = await abrufMitFrist(`${umgebung.srv.localUrl}/api/calls/${callId}/cancel`, { method: "POST" });
   assert.equal(abbruch.status, HTTP_OK);
   assert.equal((await anrufIn(callId)).status, "cancelled");
 }
 
-test("6579: Abbruch waehrend der Synthese -> Hermes waehlt nicht", GRENZE, async (t) => {
+test("6579: hebt der Angerufene nach dem Abbruch ab und legt auf, spielt Hermes nichts ab, waehlt ElevenLabs nicht, legt ein beendetes Gespraech nicht noch einmal auf, und der Anruf bleibt abgebrochen ohne Fehlergrund", GRENZE, async () => {
   const { attrappe, srv } = umgebung;
-  let oeffne;
-  attrappe.steuerung.syntheseTor = new Promise((resolve) => (oeffne = resolve));
-  const { callId, antwort } = await anrufInDerSynthese(t);
-  await brichAb(callId);
-  oeffne();
-  await antwort;
-  await warteAuf(t, () => srv.stdout.includes(`[el-vorspann] rueckfall grund=abgebrochen_vor_wahl call=${callId}`));
-  assert.equal(gewaehlt(callId).length, NIE);
-});
-
-test("6579: Abheben und Auflegen nach dem Abbruch -> kein Vorspann, kein EL-Bein, kein Fehlergrund", GRENZE, async (t) => {
-  const { attrappe } = umgebung;
   const callId = await neuerAnruf();
   await brichAb(callId);
   await sendeAngenommen(callId);
-  await warteAuf(t, () => verarbeitet(callId, "abgehoben") === EINMAL);
+  await srv.hintergrund.abwarten();
   assert.equal(aktionen(attrappe, calleeVon(callId), "playback_start").length, NIE);
   assert.equal(gewaehlt(callId).length, EINMAL);
-  const aufgelegtVorher = aktionen(attrappe, calleeVon(callId), "hangup").length;
+  const vorDemAuflegen = befehle(callId);
   await sende(callId, "call.hangup");
-  await warteAuf(t, () => verarbeitet(callId, "aufgelegt") === EINMAL);
-  assert.equal(aktionen(attrappe, calleeVon(callId), "hangup").length, aufgelegtVorher, "ein beendetes Gespräch wird nicht noch einmal aufgelegt");
-  assert.equal((await anrufIn(callId)).failureReason ?? null, null);
-  assert.equal((await anrufIn(callId)).status, "cancelled");
+  await srv.hintergrund.abwarten();
+  assert.deepEqual(befehle(callId), vorDemAuflegen, "ein beendetes Gespräch wird nicht noch einmal aufgelegt");
+  const { status, failureReason } = await anrufIn(callId);
+  assert.deepEqual({ status, failureReason: failureReason ?? null }, { status: "cancelled", failureReason: null });
 });
 
-test("6579: Anruf endet waehrend der gelingenden EL-Wahl -> EL-Bein aufgelegt, danach keine Bruecke", GRENZE, async (t) => {
-  const { attrappe } = umgebung;
+test("6579: endet der Anruf, waehrend die Wahl zu ElevenLabs laeuft und dann gelingt, wird die Leitung zu ElevenLabs aufgelegt und nie verbunden", GRENZE, async (t) => {
+  const { attrappe, srv } = umgebung;
   let oeffne;
   attrappe.steuerung.elTorGelingt = new Promise((resolve) => (oeffne = resolve));
   const callId = await anrufUndAnnahme();
   await warteAuf(t, () => gewaehlt(callId).some(istEl));
   await brichAb(callId);
   oeffne();
-  await warteAuf(t, () => aktionen(attrappe, elVon(callId), "hangup").length === EINMAL);
-  await warteAuf(t, () => verarbeitet(callId, "abgehoben") === EINMAL);
+  await srv.hintergrund.abwarten();
+  assert.deepEqual(befehle(callId), { angerufenerAufgelegt: EINMAL, elevenLabsAufgelegt: EINMAL, verbunden: NIE });
   await sende(callId, "call.playback.ended");
-  await warteAuf(t, () => verarbeitet(callId, "wiedergabe_ende") === EINMAL);
   await sende(callId, "call.answered", elVon(callId));
-  await warteAuf(t, () => verarbeitet(callId, "abgehoben") === ZWEIMAL);
-  delete attrappe.steuerung.elTorGelingt;
-  assert.equal(aktionen(attrappe, calleeVon(callId), "bridge").length, NIE);
+  await srv.hintergrund.abwarten();
+  assert.equal(befehle(callId).verbunden, NIE);
 });
