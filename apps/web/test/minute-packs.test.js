@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { nextPlan, packOffers } from "../src/lib/minute-packs.js";
-import { PLAN_CATALOG } from "../src/lib/plans.js";
 
 const PACKS = [
   { slug: "small", minutes: 10, amountCents: 599, currency: "eur", featured: false },
@@ -28,15 +27,12 @@ describe("Was der Kunde je Minutenpaket zum Vergleichen sieht", () => {
 });
 
 describe("Welcher Tarif neben den Paketen empfohlen wird", () => {
-  test("Wer den kleinsten Tarif hat, sieht den nächstgrößeren", () => {
-    assert.equal(nextPlan(PLAN_CATALOG[0].slug).slug, PLAN_CATALOG[1].slug);
-  });
-
-  test("Wer den größten Tarif hat, sieht keinen", () => {
-    assert.equal(nextPlan(PLAN_CATALOG.at(-1).slug), null);
-  });
-
-  test("Bei einem unbekannten Tarif erscheint keiner", () => {
-    assert.equal(nextPlan("gibt-es-nicht"), null);
-  });
+  for (const { name, slug, recommended } of [
+    { name: "Wer Starter hat, sieht Plus", slug: "starter", recommended: "plus" },
+    { name: "Wer Plus hat, sieht Pro", slug: "plus", recommended: "business" },
+    { name: "Wer mit Pro den größten Tarif hat, sieht keinen", slug: "business", recommended: null },
+    { name: "Bei einem unbekannten Tarif erscheint keiner", slug: "gibt-es-nicht", recommended: null },
+  ]) {
+    test(name, () => assert.equal(nextPlan(slug)?.slug ?? null, recommended));
+  }
 });
