@@ -4,6 +4,7 @@ import { ziehtUm } from "../umzug.js";
 import { beiRueckkehrAusZwischenspeicher } from "../zurueck-taste.js";
 import { buchen } from "./buchen.js";
 import { kommtVomZahlungsdienst, vergissEinrichtung } from "./einrichtung.js";
+import { bereiteKontowechselVor } from "./kontowechsel.js";
 import { zeigeAnsicht } from "./seite.js";
 import { standDesAbos } from "./stand.js";
 
@@ -38,6 +39,7 @@ function gehoertInDenKundenbereich() {
 
 function starte() {
   for (const knopf of document.querySelectorAll("[data-erneut]")) knopf.addEventListener("click", oeffne);
+  bereiteKontowechselVor();
   beiRueckkehrAusZwischenspeicher(() => {
     const bestellungOffen = !document.getElementById("kauf").hidden;
     if (!bestellungOffen) oeffne();
