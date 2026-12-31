@@ -1,3 +1,4 @@
+import { merkeSprache, spracheAus } from "../../lib/i18n.js";
 import { PLAN_CATALOG, talkTimeBars } from "../../lib/plans.js";
 
 export function zeigeAnsicht(name) {
@@ -28,6 +29,15 @@ export function merkeGutschein(code) {
   else adresse.searchParams.delete("gutschein");
   history.replaceState(history.state, "", adresse);
   setzeAnmeldeVerweise();
+}
+
+export function uebernimmSpracheAusDerAdresse() {
+  const adresse = new URL(location.href);
+  if (!adresse.searchParams.has("sprache")) return;
+  const sprache = spracheAus(adresse.search);
+  if (sprache) merkeSprache(sprache);
+  adresse.searchParams.delete("sprache");
+  history.replaceState(history.state, "", adresse);
 }
 
 export function zeichneTarif(plan) {

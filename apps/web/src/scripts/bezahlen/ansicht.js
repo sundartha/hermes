@@ -6,7 +6,7 @@ import { buchen } from "./buchen.js";
 import { kommtVomZahlungsdienst, vergissEinrichtung } from "./einrichtung.js";
 import { bestellungLaeuftAuf, sperre } from "./kaufformular.js";
 import { bereiteKontowechselVor, vergissKontowechsel } from "./kontowechsel.js";
-import { zeigeAnsicht } from "./seite.js";
+import { uebernimmSpracheAusDerAdresse, zeigeAnsicht } from "./seite.js";
 import { standDesAbos } from "./stand.js";
 
 const zumAbo = () => location.replace(`${ACCOUNT_PATH}${SUBSCRIPTION_HASH}`);
@@ -65,4 +65,7 @@ function starte() {
   oeffne();
 }
 
-if (!ziehtUm() && !gehoertInDenKundenbereich()) starte();
+if (!ziehtUm()) {
+  uebernimmSpracheAusDerAdresse();
+  if (!gehoertInDenKundenbereich()) starte();
+}
