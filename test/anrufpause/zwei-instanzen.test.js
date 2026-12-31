@@ -1,7 +1,8 @@
-import { test } from "node:test";
+import { before, test } from "node:test";
 import assert from "node:assert/strict";
 
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { gemeinsamerStart } from "../gemeinsam/gemeinsamer-start.js";
 import { sperrAenderungen } from "../gemeinsam/sperr-aenderungen.js";
 import { anrufAnBis, mitZweiHermesAufPostgres, neueAnrufe, postgresVorhanden } from "../anrufe/hermes-mit-postgres.js";
 import { warteBis } from "../pg-helpers.js";
@@ -39,9 +40,6 @@ async function pauseLesen(instanz) {
   return res.json();
 }
 
-const verstecken = (sql) => sql(`ALTER TABLE ${TABELLE} RENAME TO ${TABELLE_VERSTECKT}`);
-const wiederherstellen = (sql) => sql(`ALTER TABLE ${TABELLE_VERSTECKT} RENAME TO ${TABELLE}`);
-
 async function lehntAb(instanz, { rufeAn, anbieter }) {
   const starts = anbieter.starts().length;
   const res = await rufeAn(instanz);
@@ -73,58 +71,78 @@ async function brichWartendeAbfrageAb(t, { sql, sperren }) {
   assert.deepEqual(rows, [{ abgebrochen: true }]);
 }
 
-const mitZweiInstanzen = (t, lauf) =>
-  mitZweiHermesAufPostgres(t, { env: MIT_TOKEN }, (umgebung) => {
-    const { anbieter, sql, aenderungen } = umgebung;
-    return lauf({ ...umgebung, welt: { ...neueAnrufe(), anbieter, sql, aenderungen } });
-  });
+let paar;
+before(async (t) => {
+  if (!postgresVorhanden()) return;
+  paar = await gemeinsamerStart(t, (kontext, lauf) =>
+    mitZweiHermesAufPostgres(kontext, { env: MIT_TOKEN }, (umgebung) => {
+      const { anbieter, sql, aenderungen } = umgebung;
+      return lauf({ ...umgebung, welt: { ...neueAnrufe(), anbieter, sql, aenderungen } });
+    }),
+  );
+}, { timeout: ZEITGRENZE_MS });
+
+async function waehrendDerPause(instanz, lauf) {
+  await pauseSetzen(instanz, true);
+  try {
+    await lauf();
+  } finally {
+    await pauseSetzen(instanz, false);
+  }
+}
+
+async function beiVersteckterPause(sql, lauf) {
+  await sql(`ALTER TABLE ${TABELLE} RENAME TO ${TABELLE_VERSTECKT}`);
+  try {
+    await lauf();
+  } finally {
+    await sql(`ALTER TABLE ${TABELLE_VERSTECKT} RENAME TO ${TABELLE}`);
+  }
+}
 
 test("Anrufpause: eine Pause, die Instanz A setzt, lehnt den naechsten Anruf ueber Instanz B ab, bis A sie aufhebt", { timeout: ZEITGRENZE_MS }, async (t) => {
-  if (!postgresVorhanden()) return t.skip("kein Postgres");
-  await mitZweiInstanzen(t, async ({ a, b, welt }) => {
-    await startetUndEndet(t, b, welt);
-    await pauseSetzen(a, true);
-    await lehntAb(b, welt);
-    await pauseSetzen(a, false);
-    await startetUndEndet(t, b, welt);
-  });
+  if (!paar) return t.skip("kein Postgres");
+  const { a, b, welt } = paar;
+  await startetUndEndet(t, b, welt);
+  await waehrendDerPause(a, () => lehntAb(b, welt));
+  await startetUndEndet(t, b, welt);
 });
 
 test("Anrufpause: ist die Pause nicht lesbar, lehnt Hermes jeden Anruf ab, bis sie wieder lesbar ist", { timeout: ZEITGRENZE_MS }, async (t) => {
-  if (!postgresVorhanden()) return t.skip("kein Postgres");
-  await mitZweiInstanzen(t, async ({ b, sql, welt }) => {
-    await verstecken(sql);
+  if (!paar) return t.skip("kein Postgres");
+  const { b, sql, welt } = paar;
+  await beiVersteckterPause(sql, async () => {
     await lehntAb(b, welt);
     await lehntAb(b, welt);
     assert.deepEqual(await pauseLesen(b), { an: true }, "die Abfrage der Pause meldet sie als aktiv");
-    await wiederherstellen(sql);
-    await startetUndEndet(t, b, welt);
   });
+  await startetUndEndet(t, b, welt);
 });
 
 test("Anrufpause: bricht Postgres das haengende Lesen der Pause ab, lehnt Hermes den Anruf ab", { timeout: ZEITGRENZE_MS }, async (t) => {
-  if (!postgresVorhanden()) return t.skip("kein Postgres");
-  await mitZweiInstanzen(t, async ({ b, db, sql, welt }) => {
-    const sperren = await sperrAenderungen(t, db.adresse);
-    await sql("BEGIN");
-    try {
-      await sql(`LOCK TABLE ${TABELLE} IN ACCESS EXCLUSIVE MODE`);
-      await Promise.all([lehntAb(b, welt), brichWartendeAbfrageAb(t, { sql, sperren })]);
-    } finally {
-      await sql("ROLLBACK");
-    }
-    await startetUndEndet(t, b, welt);
-  });
+  if (!paar) return t.skip("kein Postgres");
+  const { b, db, sql, welt } = paar;
+  const sperren = await sperrAenderungen(t, db.adresse);
+  await sql("BEGIN");
+  try {
+    await sql(`LOCK TABLE ${TABELLE} IN ACCESS EXCLUSIVE MODE`);
+    await Promise.all([lehntAb(b, welt), brichWartendeAbfrageAb(t, { sql, sperren })]);
+  } finally {
+    await sql("ROLLBACK");
+  }
+  await startetUndEndet(t, b, welt);
 });
 
 test("Anrufpause: ein Neustart setzt die Pause nicht zurueck, auch die neue Instanz lehnt Anrufe ab", { timeout: ZEITGRENZE_MS }, async (t) => {
-  if (!postgresVorhanden()) return t.skip("kein Postgres");
-  await mitZweiInstanzen(t, async ({ a, b, starte, welt }) => {
-    await pauseSetzen(a, true);
-    await b.stop();
-    const neueB = await starte();
-    assert.deepEqual(await pauseLesen(a), { an: true });
-    assert.deepEqual(await pauseLesen(neueB), { an: true });
-    await lehntAb(neueB, welt);
+  if (!paar) return t.skip("kein Postgres");
+  const { a, starte, welt } = paar;
+  await waehrendDerPause(a, async () => {
+    const neue = await starte();
+    try {
+      assert.deepEqual(await pauseLesen(neue), { an: true });
+      await lehntAb(neue, welt);
+    } finally {
+      await neue.stop();
+    }
   });
 });

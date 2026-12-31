@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import http from "node:http";
-import test from "node:test";
+import { before, test } from "node:test";
 import { planProfileFor } from "../../src/begriffe/plans.ts";
 import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import {
@@ -49,71 +49,63 @@ function warteAufEnde(srv) {
   return new Promise((fertig) => srv.child.once("close", fertig));
 }
 
-async function startOhneAnmeldung(t) {
-  const srv = await starteHermesAufTestdatenbank({ env: { SHUTDOWN_DRAIN_TIMEOUT_MS: String(GESAMTFRIST_MS) } });
-  t.after(() => {
-    if (srv.child.exitCode === null) srv.child.kill("SIGKILL");
-  });
-  return srv;
-}
+const GRENZE = Object.freeze({ timeout: ZEITGRENZE_MS });
+const vonAussen = (srv, pfad, anfrage = {}) =>
+  abrufMitFrist(`${srv.localUrl}${pfad}`, { ...anfrage, headers: { ...FREMDE_ADRESSE, ...anfrage.headers } });
+const antwortVon = async (antwort) => ({ status: antwort.status, kopf: antwort.headers, text: await antwort.text() });
 
-async function stoppeMitOffenerAnfrage(t, srv, pruefung) {
+async function herunterfahrenMitOffenerAnfrage(t, srv, waehrenddessen) {
   const offen = haengendeAnfrage(srv);
   await abrufMitFrist(`${srv.localUrl}/healthz`);
   const ende = warteAufEnde(srv);
   srv.child.kill("SIGTERM");
   await srv.warteBis(t, () => LOG_SIGNAL.test(srv.stdout));
   try {
-    await pruefung();
+    return { ...(await waehrenddessen()), ende };
   } finally {
     offen.vervollstaendige();
+    await offen.ausgang;
   }
-  await offen.ausgang;
-  return ende;
 }
 
-test("SG-26 Anfrage mit Weiterleitungs-Kopfzeile bekommt nach SIGTERM 503 mit Retry-After und Connection: close", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const srv = await startOhneAnmeldung(t);
-  let antwort;
-
-  const exitCode = await stoppeMitOffenerAnfrage(t, srv, async () => {
-    antwort = await abrufMitFrist(`${srv.localUrl}/healthz`, { headers: FREMDE_ADRESSE });
+let vorher;
+let nachher;
+before(async (t) => {
+  const srv = await starteHermesAufTestdatenbank({ env: { SHUTDOWN_DRAIN_TIMEOUT_MS: String(GESAMTFRIST_MS) } });
+  t.after(() => {
+    if (srv.child.exitCode === null) srv.child.kill("SIGKILL");
   });
+  vorher = await antwortVon(await vonAussen(srv, "/healthz"));
+  nachher = await herunterfahrenMitOffenerAnfrage(t, srv, async () => ({
+    aussen: await antwortVon(await vonAussen(srv, "/healthz")),
+    mcp: await antwortVon(
+      await vonAussen(srv, "/mcp", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(toolCall("place_call", {})),
+      }),
+    ),
+    intern: await antwortVon(await abrufMitFrist(`${srv.localUrl}/healthz`)),
+  }));
+}, GRENZE);
 
-  assert.equal(antwort.status, STATUS_NICHT_VERFUEGBAR);
-  assert.equal(antwort.headers.get("retry-after"), "5");
-  assert.equal(antwort.headers.get("connection"), "close");
-  assert.equal(await antwort.text(), "");
-  assert.equal(exitCode, 0);
-});
-
-test("nach SIGTERM bekommt POST /mcp von aussen 503 und keine Anmeldeaufforderung", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const srv = await startOhneAnmeldung(t);
-  let antwort;
-
-  await stoppeMitOffenerAnfrage(t, srv, async () => {
-    antwort = await abrufMitFrist(`${srv.localUrl}/mcp`, {
-      method: "POST",
-      headers: { ...FREMDE_ADRESSE, "content-type": "application/json" },
-      body: JSON.stringify(toolCall("place_call", {})),
-    });
-  });
-
-  assert.equal(antwort.status, STATUS_NICHT_VERFUEGBAR);
-  assert.equal(antwort.headers.get("www-authenticate"), null);
-});
-
-test("vor und nach SIGTERM beantwortet GET /healthz ueber Loopback ohne Weiterleitungs-Kopfzeile mit 200", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const srv = await startOhneAnmeldung(t);
-  const vorher = await abrufMitFrist(`${srv.localUrl}/healthz`, { headers: FREMDE_ADRESSE });
-  let nachher;
-
-  await stoppeMitOffenerAnfrage(t, srv, async () => {
-    nachher = await abrufMitFrist(`${srv.localUrl}/healthz`);
-  });
-
+test("SG-26 Anfrage mit Weiterleitungs-Kopfzeile bekommt nach SIGTERM 503 mit Retry-After und Connection: close, und der Prozess endet mit Exit 0", GRENZE, async () => {
   assert.equal(vorher.status, STATUS_OK, "vor dem Signal wirkt die Weiche nicht");
-  assert.equal(nachher.status, STATUS_OK);
+  const { status, kopf, text } = nachher.aussen;
+  assert.equal(status, STATUS_NICHT_VERFUEGBAR);
+  assert.equal(kopf.get("retry-after"), "5");
+  assert.equal(kopf.get("connection"), "close");
+  assert.equal(text, "");
+  assert.equal(await nachher.ende, 0);
+});
+
+test("nach SIGTERM bekommt POST /mcp von aussen 503 und keine Anmeldeaufforderung", GRENZE, () => {
+  assert.equal(nachher.mcp.status, STATUS_NICHT_VERFUEGBAR);
+  assert.equal(nachher.mcp.kopf.get("www-authenticate"), null);
+});
+
+test("nach SIGTERM beantwortet GET /healthz ueber Loopback ohne Weiterleitungs-Kopfzeile weiter mit 200", GRENZE, () => {
+  assert.equal(nachher.intern.status, STATUS_OK);
 });
 
 function sendeAufrufMitSpaeteremRumpf(srv, token, rumpf) {
@@ -141,7 +133,7 @@ function sendeAufrufMitSpaeteremRumpf(srv, token, rumpf) {
   return { antwort, sendeRumpf: () => anfrage.end(rumpf) };
 }
 
-test("ein vor SIGTERM begonnener place_call wird nach dem Signal zu Ende gefuehrt und der Prozess endet mit Exit 0", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("ein vor SIGTERM begonnener place_call wird nach dem Signal zu Ende gefuehrt und der Prozess endet mit Exit 0", GRENZE, async (t) => {
   const idp = await startIdp();
   const erfolgreich = await starteErfolgreicheAttrappe("stopp", [TENANT]);
   const srv = await starteHermesAufTestdatenbank({
