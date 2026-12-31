@@ -14,7 +14,7 @@ const VIELE_NACHFRAGEN = 10;
 const FRUEHERER_WARTETEXT_EN = "(No summary available yet - wait about 5 seconds and call again if needed.)";
 const HINWEIS = { de: "Wird ausgewertet", en: "Result being evaluated", fr: "Évaluation en cours" };
 
-function widgetImBrowser(sprache, status) {
+function widgetImBrowser(sprache, status, meta = anrufMeta(sprache)) {
   const elemente = new Map();
   const hole = (selektor) => {
     if (!elemente.has(selektor)) elemente.set(selektor, kartenKnoten());
@@ -55,7 +55,7 @@ function widgetImBrowser(sprache, status) {
   sende({
     method: METHOD_TOOL_RESULT,
     params: {
-      _meta: anrufMeta(sprache),
+      _meta: meta,
       structuredContent: { call_id: "call_1", status, duration_s: 5, last_transcript_lines: [], failure_reason: null },
     },
   });
@@ -63,6 +63,7 @@ function widgetImBrowser(sprache, status) {
   const nachladeUhren = () => zeitgeber.filter((z) => z.ms === NACHLADE_ABSTAND_MS);
   return {
     abrufe,
+    nachladeUhren,
     beantworte: (daten) => {
       const offen = abrufe().at(-1);
       sende({ id: offen.id, result: { structuredContent: { call_id: "call_1", outcome: null, next_step: null, ...daten } } });
@@ -85,6 +86,12 @@ for (const sprache of Object.keys(HINWEIS)) {
     assert.deepEqual(widget.fach(), ["Termin gebucht."]);
   });
 }
+
+test("Wird ausgewertet: ohne mitgelieferte Beschriftungen zeigt die Karte den Hinweis auf Englisch", () => {
+  const widget = widgetImBrowser("de", "completed", { "hermes/locale": "de", "hermes/content_locale": "de" });
+  widget.beantworte(unklar());
+  assert.deepEqual(widget.fach(), ["Result being evaluated"]);
+});
 
 test("Wird ausgewertet: auch nach zehn Wiederholungen bleibt der Hinweis und die Karte fragt weiter", () => {
   const widget = widgetImBrowser("de", "completed");
@@ -109,6 +116,7 @@ test("Wird ausgewertet: ein ausgewertetes Ergebnis mit dem frueheren Wartetext a
   widget.beantworte({ result_summary: FRUEHERER_WARTETEXT_EN, result_pending: false });
   assert.deepEqual(widget.fach(), [FRUEHERER_WARTETEXT_EN], "ohne result_pending zeigt die Karte die Zusammenfassung wörtlich, es gibt keinen Textvergleich");
   assert.equal(widget.abrufe().length, 1, "ohne result_pending wird nicht nachgeladen");
+  assert.equal(widget.nachladeUhren().length, 0, "ohne result_pending ist kein weiterer Abruf geplant");
 });
 
 test("Wird ausgewertet: eine Antwort ohne Ergebnistext laesst den gezeigten Text stehen", () => {

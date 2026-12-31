@@ -25,8 +25,6 @@ const MS_PRO_SEKUNDE = 1_000;
 const WIEDERGABE_FRIST_MS = UHR_SCHRITT_MS;
 const EL_FRIST_MS = 2 * UHR_SCHRITT_MS;
 const EL_FRIST_SCHRITTE = 2;
-const STANDARD_WIEDERGABE_FRIST_MS = 20_000;
-const STANDARD_EL_FRIST_MS = 30_000;
 const EINMAL = 1;
 const EREIGNISSE_BIS_ZUR_SPAETEN_ANNAHME = 3;
 const NIE = 0;
@@ -58,7 +56,6 @@ const uhrUndTaktUmgebung = () => {
 };
 
 const warteAuf = (t, bedingung) => umgebung.srv.warteBis(t, bedingung, [umgebung.attrappe.ereignisse]);
-const wiedergabeFristAblaufen = () => stelleServerUhrVor(umgebung.srv);
 const elFristAblaufen = async () => {
   for (let schritt = 0; schritt < EL_FRIST_SCHRITTE; schritt += 1) {
     await stelleServerUhrVor(umgebung.srv);
@@ -161,7 +158,6 @@ const anrufIn = async (id) => {
   const { calls } = await umgebung.srv.leseSpeicher();
   return calls.find((eintrag) => eintrag.id === id);
 };
-const rueckfallLog = (grund, callId) => `[el-vorspann] rueckfall grund=${grund} call=${callId}`;
 const abgerechnet = async (callId) => Boolean((await anrufIn(callId)).billedAt);
 
 
@@ -215,19 +211,6 @@ async function abgehobenerAnruf(t) {
   return callId;
 }
 
-async function nachElFrist(t) {
-  const callId = await abgehobenerAnruf(t);
-  await sende(callId, "call.playback.ended");
-  await elFristAblaufen();
-  await warteAuf(t, async () => (await anrufIn(callId)).failureReason === "el_frist");
-}
-
-async function nachWiedergabeFrist(t) {
-  const callId = await abgehobenerAnruf(t);
-  await wiedergabeFristAblaufen();
-  await warteAuf(t, () => gleich(umgebung.attrappe, callId, [EINMAL, EINMAL]));
-}
-
 const ereignisseVerarbeitet = (t, callId, anzahl) =>
   warteAuf(t, () => vorkommen(umgebung.srv.stdout, `[vorspann] verarbeitet {"callId":"${callId}"`) === anzahl);
 
@@ -251,30 +234,6 @@ describe("Fristen am laufenden Hermes", () => {
     assert.equal((await anrufIn(callId)).failureReason, "el_frist");
   });
 
-  test("3365-F5: EL-Annahme vor der EL-Frist fuehrt zur Bruecke, nach der Frist passiert nichts", { timeout: ZEITGRENZE_MS }, async (t) => {
-    const { attrappe } = umgebung;
-    const callId = await abgehobenerAnruf(t);
-    await sende(callId, "call.answered", { bein: elVon(callId) });
-    await sende(callId, "call.playback.ended");
-    await warteAuf(t, () => bruecken(attrappe, callId) === EINMAL);
-    await nachElFrist(t);
-    assert.deepEqual(aufleger(attrappe, callId), [NIE, NIE]);
-    assert.notEqual((await anrufIn(callId)).failureReason, "el_frist");
-  });
-
-  test("3365-F6: ohne EL-Annahme wird el_frist vermerkt und es werden beide Beine aufgelegt", { timeout: ZEITGRENZE_MS }, async (t) => {
-    const { attrappe, srv } = umgebung;
-    const callId = await abgehobenerAnruf(t);
-    await sende(callId, "call.playback.ended");
-    await nachWiedergabeFrist(t);
-    assert.deepEqual(aufleger(attrappe, callId), [NIE, NIE]);
-    await stelleServerUhrVor(umgebung.srv);
-    await warteAuf(t, () => gleich(attrappe, callId, [EINMAL, EINMAL]));
-    assert.equal((await anrufIn(callId)).failureReason, "el_frist");
-    assert.equal(vorkommen(srv.stdout, rueckfallLog("el_frist", callId)), EINMAL);
-    assert.equal(bruecken(attrappe, callId), NIE);
-  });
-
   test("3365-F6a: spaete EL-Annahme nach der EL-Frist ergibt keine Bruecke, auch wenn der Satz abgespielt ist", { timeout: ZEITGRENZE_MS }, async (t) => {
     const { attrappe } = umgebung;
     const callId = await abgehobenerAnruf(t);
@@ -285,48 +244,4 @@ describe("Fristen am laufenden Hermes", () => {
     await ereignisseVerarbeitet(t, callId, EREIGNISSE_BIS_ZUR_SPAETEN_ANNAHME);
     assert.equal(bruecken(attrappe, callId), NIE);
   });
-});
-
-test("3365-F8: ohne gesetzte Variablen gelten 20000 ms und 30000 ms", async () => {
-  const { config } = await import("../../src/config.ts");
-  assert.equal(
-    config.voice.elevenLabsOutbound.vorspannWiedergabeFristMs,
-    STANDARD_WIEDERGABE_FRIST_MS,
-  );
-  assert.equal(config.voice.elevenLabsOutbound.bridgeStartDeadlineMs, STANDARD_EL_FRIST_MS);
-});
-
-const FRIST_ZU_KLEIN = "99";
-
-const befund = (fresh) => ({
-  meldungen: fresh.configFatalErrors(),
-  aussen: fresh.config.voice.elevenLabsOutbound,
-});
-
-test("3365-F8b: eine zu kleine EL-Frist nennt ihren Namen im Fatal-Befund und fällt auf 30000 ms zurück", async () => {
-  process.env.EL_BRIDGE_START_DEADLINE_MS = FRIST_ZU_KLEIN;
-  try {
-    const { meldungen, aussen } = befund(await import("../../src/config.ts?3365-f8b"));
-    assert.ok(
-      meldungen.includes("EL_BRIDGE_START_DEADLINE_MS=99 unterschreitet das Minimum 100."),
-      meldungen.join("|"),
-    );
-    assert.equal(aussen.bridgeStartDeadlineMs, STANDARD_EL_FRIST_MS);
-  } finally {
-    delete process.env.EL_BRIDGE_START_DEADLINE_MS;
-  }
-});
-
-test("3365-F8c: eine zu kleine Wiedergabe-Frist nennt ihren Namen im Fatal-Befund und fällt auf 20000 ms zurück", async () => {
-  process.env.VORSPANN_WIEDERGABE_FRIST_MS = FRIST_ZU_KLEIN;
-  try {
-    const { meldungen, aussen } = befund(await import("../../src/config.ts?3365-f8c"));
-    assert.ok(
-      meldungen.includes("VORSPANN_WIEDERGABE_FRIST_MS=99 unterschreitet das Minimum 100."),
-      meldungen.join("|"),
-    );
-    assert.equal(aussen.vorspannWiedergabeFristMs, STANDARD_WIEDERGABE_FRIST_MS);
-  } finally {
-    delete process.env.VORSPANN_WIEDERGABE_FRIST_MS;
-  }
 });

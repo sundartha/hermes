@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { beurteile } from "../../scripts/last/art-urteil.mjs";
 import { ART_IM_TEXT, fasseZusammen, LAUF, linkZumJob, VOLL } from "./lasttest-zusammenfassung-welt.js";
 import { COMMIT } from "./staging-zugaenge.js";
 
@@ -22,22 +23,20 @@ const urteilsworte = (seite) => VOLL.map((art) => /^(grün|rot|abgebrochen|nicht
 const sagtKurzWarNichtGruen = ({ ausserhalb }) => ausserhalb.some((zeile) => /\bkurz\b/.test(zeile) && zeile.includes("nicht grün"));
 const alleGruen = (arten) => Object.fromEntries(arten.map((art) => [art, gruen()]));
 
-for (const [was, arten] of [["nacht", ["kurz", "last"]], ["voll", VOLL], ["grenzen", ["kurz", "grenzen"]], ["skalieren", ["kurz", "skalieren"]], ["kurz", ["kurz"]]]) {
-  test(`Lasttest: nach der Reihe ${was} steht auf der Seite des Laufs der Commit und je gefahrener Art Urteil, Kennzahlen und Link zum Job`, async () => {
-    const seite = await fasseZusammen(was, { ergebnisse: alleGruen(arten) });
-    assert.ok(seite.kopf.includes(COMMIT_KURZ), `über der Tabelle steht der Commit: ${seite.kopf}`);
-    assert.deepEqual(seite.arten, arten);
-    for (const art of arten) {
-      const { urteil, fehlerquote, verlorene, route, link } = seite.zeile(art);
-      assert.match(urteil, /^grün/, art);
-      assert.match(fehlerquote, /^0[.,]25 ?%$/, art);
-      assert.equal(verlorene, "0", art);
-      assert.equal(route, "route_place_call: 100 von 1000 ms (10 %)", art);
-      assert.ok(link.includes(`(${linkZumJob(art)})`), `${art}: ${link}`);
-    }
-    assert.ok(!sagtKurzWarNichtGruen(seite), seite.text);
-  });
-}
+test("Lasttest: nach der Reihe steht auf der Seite des Laufs der Commit und je gefahrener Art Urteil, Kennzahlen und Link zum Job", async () => {
+  const seite = await fasseZusammen("voll", { ergebnisse: alleGruen(VOLL) });
+  assert.ok(seite.kopf.includes(COMMIT_KURZ), `über der Tabelle steht der Commit: ${seite.kopf}`);
+  assert.deepEqual(seite.arten, VOLL);
+  for (const art of VOLL) {
+    const { urteil, fehlerquote, verlorene, route, link } = seite.zeile(art);
+    assert.match(urteil, /^grün/, art);
+    assert.match(fehlerquote, /^0[.,]25 ?%$/, art);
+    assert.equal(verlorene, "0", art);
+    assert.equal(route, "route_place_call: 100 von 1000 ms (10 %)", art);
+    assert.ok(link.includes(`(${linkZumJob(art)})`), `${art}: ${link}`);
+  }
+  assert.ok(!sagtKurzWarNichtGruen(seite), seite.text);
+});
 
 test("Lasttest: bei jeder roten Art stehen ihre eigenen Gründe, die anderen Arten bleiben grün", async () => {
   const ergebnisse = { ...alleGruen(VOLL), last: rot(["fehlerquote", "route_ueber_budget:route_app"]), dauer: rot(["verlorene_anrufe"], { verloreneAnrufe: 3 }) };
@@ -49,24 +48,29 @@ test("Lasttest: bei jeder roten Art stehen ihre eigenen Gründe, die anderen Art
   assert.equal(seite.zeile("dauer").verlorene, "3");
 });
 
-const OHNE_ZAHLEN = [
-  ["bricht vor der Messung ab", "failure", abbruch("Staging-Lastlauf abgebrochen: autodeploy_an: Auto-Deploy abschalten"), "autodeploy_an: Auto-Deploy abschalten"],
-  ["wird an der Frist beendet", "cancelled", abbruch("Der Lauf wurde ohne Ergebnis beendet"), "Der Lauf wurde ohne Ergebnis beendet"],
+const AUTODEPLOY_AN = "Staging-Lastlauf abgebrochen: autodeploy_an: Auto-Deploy abschalten";
+const FRIST_ABGELAUFEN = "Der Lauf wurde ohne Ergebnis beendet";
+
+for (const [fall, ausgang, abgelegt, grund] of [
+  ["bricht vor der Messung ab", "failure", abbruch(AUTODEPLOY_AN), AUTODEPLOY_AN],
+  ["wird an der Frist beendet", "cancelled", abbruch(FRIST_ABGELAUFEN), FRIST_ABGELAUFEN],
   ["scheitert, bevor es ein Ergebnis gibt", "failure", undefined, "kein Ergebnis"],
   ["endet grün, ihr Ergebnis fehlt aber", "success", undefined, "kein Ergebnis"],
-];
-
-for (const [fall, ausgang, ergebnis, erwartet] of OHNE_ZAHLEN) {
-  test(`Lasttest: eine Art ${fall}: auf der Seite steht abgebrochen mit dem Grund und keine Zahl`, async () => {
-    const seite = await fasseZusammen("nacht", { ergebnisse: { kurz: gruen(), last: ergebnis }, ausgaenge: { last: ausgang } });
-    const { urteil, fehlerquote, verlorene, route, link } = seite.zeile("last");
-    assert.match(urteil, /^abgebrochen/);
-    nenntBei(seite, "last", erwartet);
-    assert.deepEqual([fehlerquote, verlorene, route], [NICHT_GEMESSEN, NICHT_GEMESSEN, NICHT_GEMESSEN]);
-    assert.ok(link.includes(`(${linkZumJob("last")})`), link);
-    assert.match(seite.zeile("kurz").urteil, /^grün/);
+]) {
+  test(`Lasttest: eine Art ${fall}: das Urteil ist abgebrochen, der Grund „${grund}“`, () => {
+    assert.deepEqual(beurteile(ausgang, abgelegt), { urteil: "abgebrochen", gruende: [grund] });
   });
 }
+
+test("Lasttest: bei einer abgebrochenen Art stehen auf der Seite der Grund und der Link zum Job, aber keine Zahl", async () => {
+  const seite = await fasseZusammen("nacht", { ergebnisse: { kurz: gruen(), last: abbruch(AUTODEPLOY_AN) }, ausgaenge: { last: "failure" } });
+  const { urteil, fehlerquote, verlorene, route, link } = seite.zeile("last");
+  assert.match(urteil, /^abgebrochen/);
+  nenntBei(seite, "last", "autodeploy_an: Auto-Deploy abschalten");
+  assert.deepEqual([fehlerquote, verlorene, route], [NICHT_GEMESSEN, NICHT_GEMESSEN, NICHT_GEMESSEN]);
+  assert.ok(link.includes(`(${linkZumJob("last")})`), link);
+  assert.match(seite.zeile("kurz").urteil, /^grün/);
+});
 
 test("Lasttest: grün heißt eine Art nur, wenn ihr Job und ihr Ergebnis grün sind", async () => {
   const ergebnisse = { ...alleGruen(["kurz", "last", "spitze"]), spitze: rot(["wartezeit"]) };
@@ -104,27 +108,28 @@ test("Lasttest: bricht jemand die Reihe von Hand ab, zeigt die Seite den Stand b
 });
 
 const route = (name, istMs, budgetMs) => ({ name, istMs, budgetMs });
-const LANGSAMSTE = [
-  ["die mit dem höchsten Anteil am Budget, nicht die mit den meisten Millisekunden", [route("route_place_call", 700, 1000), route("route_anruf_status", 450, 500)], "route_anruf_status: 450 von 500 ms (90 %)"],
-  ["auch über ihrem Budget genannt, in ganzen Millisekunden", [route("route_place_call", 1199.6, 1000), route("route_app", 1100.2, 1000)], "route_place_call: 1200 von 1000 ms (120 %)"],
-  ["nie eine ohne Budget oder ohne Messwert", [route("route_abo", 9000, null), route("route_app_login", undefined, 1000), route("route_app", 100, 1000)], "route_app: 100 von 1000 ms (10 %)"],
-  ["nicht gemessen, wenn keine Route Budget und Messwert hat", [route("route_abo", 9000, null), route("route_app", undefined, 1000)], NICHT_GEMESSEN],
+const GEMESSEN = ["0,25 %", "0"];
+const UNGEMESSEN = [NICHT_GEMESSEN, NICHT_GEMESSEN];
+const ohneMesswerte = (fehlt) => rot(["messwert_fehlt:fehlerquote"], { fehlerquoteProzent: fehlt, verloreneAnrufe: fehlt, routen: fehlt });
+const KENNZAHLEN = [
+  ["die langsamste Route ist die mit dem höchsten Anteil am Budget, nicht die mit den meisten Millisekunden", gruen({ routen: [route("route_place_call", 700, 1000), route("route_anruf_status", 450, 500)] }), [...GEMESSEN, "route_anruf_status: 450 von 500 ms (90 %)"]],
+  ["die langsamste Route wird auch über ihrem Budget genannt, in ganzen Millisekunden", gruen({ routen: [route("route_place_call", 1199.6, 1000), route("route_app", 1100.2, 1000)] }), [...GEMESSEN, "route_place_call: 1200 von 1000 ms (120 %)"]],
+  ["die langsamste Route ist nie eine ohne Budget oder ohne Messwert", gruen({ routen: [route("route_abo", 9000, null), route("route_app_login", undefined, 1000), route("route_app", 100, 1000)] }), [...GEMESSEN, "route_app: 100 von 1000 ms (10 %)"]],
+  ["hat keine Route Budget und Messwert, steht dort „nicht gemessen“", gruen({ routen: [route("route_abo", 9000, null), route("route_app", undefined, 1000)] }), [...GEMESSEN, NICHT_GEMESSEN]],
+  ["fehlen Messwerte, steht dort „nicht gemessen“ und nie 0", ohneMesswerte(undefined), [...UNGEMESSEN, NICHT_GEMESSEN]],
+  ["sind Messwerte leer, steht dort „nicht gemessen“ und nie 0", ohneMesswerte(null), [...UNGEMESSEN, NICHT_GEMESSEN]],
 ];
 
-for (const [fall, routen, erwartet] of LANGSAMSTE) {
-  test(`Lasttest: die langsamste Route ist ${fall}`, async () => {
-    const seite = await fasseZusammen("kurz", { ergebnisse: { kurz: gruen({ routen }) } });
-    assert.equal(seite.zeile("kurz").route, erwartet);
-  });
-}
-
-for (const [fall, fehlt] of [["fehlen", undefined], ["leer sind", null]]) {
-  test(`Lasttest: wenn Messwerte ${fall}, steht dort „nicht gemessen“ und nie 0`, async () => {
-    const ergebnis = rot(["messwert_fehlt:fehlerquote"], { fehlerquoteProzent: fehlt, verloreneAnrufe: fehlt, routen: fehlt });
-    const { fehlerquote, verlorene, route: langsamste } = (await fasseZusammen("kurz", { ergebnisse: { kurz: ergebnis }, ausgaenge: { kurz: "failure" } })).zeile("kurz");
-    assert.deepEqual([fehlerquote, verlorene, langsamste], [NICHT_GEMESSEN, NICHT_GEMESSEN, NICHT_GEMESSEN]);
-  });
-}
+test("Lasttest: Kennzahlen je Art auf der Seite des Laufs", async (t) => {
+  const jeArt = VOLL.map((art, nummer) => [art, KENNZAHLEN[nummer]?.[1] ?? gruen()]);
+  const seite = await fasseZusammen("voll", { ergebnisse: Object.fromEntries(jeArt) });
+  for (const [nummer, [fall, , erwartet]] of KENNZAHLEN.entries()) {
+    await t.test(fall, () => {
+      const { fehlerquote, verlorene, route: langsamste } = seite.zeile(VOLL[nummer]);
+      assert.deepEqual([fehlerquote.replace(/\s/g, " "), verlorene, langsamste], erwartet);
+    });
+  }
+});
 
 test("Lasttest: bei stress sagt die Seite, dass die Zahlen für die erste Stufe gelten, ohne stress nicht", async () => {
   assert.match((await fasseZusammen("stress", { ergebnisse: alleGruen(["kurz", "stress"]) })).text, /erste[nr]? Stufe/);

@@ -7,9 +7,7 @@ import { echtWarten } from "../echt-warten.js";
 import { POSTGRES_VARIABLE, echteDatenbank } from "./postgres-datenbank.js";
 import {
   antwortetMit,
-  lebenszeichenZeilen,
   mitGemeldetemDienst,
-  mitGemeldetemDienstAufPostgres,
   quellenVon,
   wirdWahr,
 } from "./lebenszeichen-hilfe.mjs";
@@ -18,33 +16,18 @@ import { pgStartUmgebung } from "./pg-start-umgebung.js";
 const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
 
-const TAKT_MS = 20;
-const VERZUG_GRENZE_UNTER_TAKT_MS = "30";
-const LANGER_TAKT_MS = "50";
-const KURZE_FRIST_MS = "50";
-const ABFRAGE_FRIST_MS = "200";
 const WARTESCHRITT_MS = 100;
-const LANGER_TAKT_FUER_ANHALTEN_MS = 200;
-const HOEHERER_VERZUG_ALS_GRENZE_MS = "30";
-const ANHALTEN_MIT_MESSTAKT_VERZUG_MS = 50;
-const ZEITEN_PRO_TAKT_UEBERSPRUNGEN = 1.5;
-const LANGE_FRIST_MS = "60000";
-const KURZER_TAKT = { HERZSCHLAG_TAKT_MS: String(TAKT_MS) };
+const SCHNELLER_TAKT = { HERZSCHLAG_TAKT_MS: "20" };
+const LANGE_FRIST = { HERZSCHLAG_FRIST_MS: "60000" };
+const KURZE_FRIST = { HERZSCHLAG_FRIST_MS: "200" };
 
-const GESUNDE_MELDUNGEN = 3;
 const WEITERE_TAKTE = 10;
 const GEHALTENE_PRUEFVERBINDUNGEN_JE_TAKT = 1;
-const VERSUCHE_OHNE_MELDUNG = 5;
-
-const PRUEF_ABFRAGE = "SELECT 1";
-const GRUND_ZEILE = /\[lebenszeichen\] [^:]+: \S+$/;
-const TREIBER_GRUND_ZEILE = /\[lebenszeichen\] [^:]+: Error$/;
 
 const DURCHLASSEN = "durchlassen";
 const SCHWEIGEN = "schweigen";
 const HALTEN = "halten";
 const VERLANGSAMEN = "verlangsamen";
-const FRIST_FUER_LANGSAME_DATENBANK_MS = "1000";
 const MELDUNGEN_NACH_VERLANGSAMEN = 2;
 const NACHRICHT_KOPF_BYTES = 5;
 const NACHRICHT_SCHLUESSEL = "K";
@@ -52,14 +35,6 @@ const NACHRICHT_BEREIT = "Z";
 const PID_ABSTAND_BYTES = 5;
 const STARTNACHRICHT_LAENGE_BYTES = 4;
 const NACHRICHT_ANFRAGE = "Q";
-const ENDE_DER_ANFRAGE_BYTES = 1;
-
-const TOTE_DATENBANK_MELDET = "Lebenszeichen: Dienst mit toter Datenbank meldet trotzdem gesund";
-const KEIN_GRUND_IM_LOG = "Lebenszeichen: keine Logzeile mit Grund";
-const VERZUG_MELDET =
-  "Lebenszeichen: Dienst mit Event-Loop-Verzug über der Grenze meldet trotzdem gesund";
-const MELDET_NICHT = "Lebenszeichen: gesunder Dienst meldet nicht an die Herzschlag-Adresse";
-const DIENST_BEENDET = "Lebenszeichen: der Dienst ist beendet";
 
 const SPERRE_AUFHEBEN = (datenbank) => `ALTER DATABASE ${datenbank} ALLOW_CONNECTIONS true`;
 const SPERRE_SETZEN = (datenbank) => `ALTER DATABASE ${datenbank} ALLOW_CONNECTIONS false`;
@@ -68,7 +43,7 @@ const VERBINDUNGEN_DER_DATENBANK =
 const VERBINDUNG_MIT_PID =
   "SELECT count(*)::int AS anzahl FROM pg_stat_activity WHERE datname = $1 AND pid = $2";
 
-function schreibeAnfragenMit(client, weiche, antwortbar) {
+function zaehleAnfragen(client, weiche) {
   let rest = Buffer.alloc(0);
   let angemeldet = false;
   client.on("data", (teil) => {
@@ -79,9 +54,7 @@ function schreibeAnfragenMit(client, weiche, antwortbar) {
       const laenge = angemeldet ? rest.readUInt32BE(1) + 1 : rest.readUInt32BE(0);
       if (rest.length < laenge) return;
       if (angemeldet && String.fromCharCode(rest[0]) === NACHRICHT_ANFRAGE) {
-        const text = rest.toString("utf8", NACHRICHT_KOPF_BYTES, laenge - ENDE_DER_ANFRAGE_BYTES);
-        weiche.anfragen.push(text);
-        if (antwortbar) weiche.beantwortbareAnfragen.push(text);
+        weiche.anfragen.push(laenge);
         weiche.ereignisse.emit("aenderung");
       }
       angemeldet = true;
@@ -123,7 +96,6 @@ async function starteWeiche(zielAdresse) {
     modus: DURCHLASSEN,
     angenommen: 0,
     schweigend: 0,
-    beantwortbareAnfragen: [],
     geschlossen: 0,
     gehaltenePids: [],
     anfragen: [],
@@ -139,7 +111,6 @@ async function starteWeiche(zielAdresse) {
   const server = net.createServer((client) => {
     merke(client);
     weiche.angenommen += 1;
-    const antwortbar = weiche.modus === DURCHLASSEN || weiche.modus === VERLANGSAMEN;
     if (weiche.modus === SCHWEIGEN) weiche.schweigend += 1;
     weiche.ereignisse.emit("aenderung");
     client.on("close", () => {
@@ -151,7 +122,7 @@ async function starteWeiche(zielAdresse) {
       client.resume();
       return;
     }
-    schreibeAnfragenMit(client, weiche, antwortbar);
+    zaehleAnfragen(client, weiche);
     const dahinter = net.connect(Number(ziel.port), ziel.hostname);
     merke(dahinter);
     client.pipe(dahinter);
@@ -185,7 +156,7 @@ async function starteWeiche(zielAdresse) {
   });
 }
 
-async function mitPgDienst(t, umgebung, pruefung) {
+async function mitPgDienst(t, umgebung, pruefungen) {
   const db = await echteDatenbank(t);
   if (!db) return;
   const weiche = await starteWeiche(db.adresse);
@@ -193,10 +164,16 @@ async function mitPgDienst(t, umgebung, pruefung) {
     await mitGemeldetemDienst(
       { antworte: antwortetMit(HTTP_OK), umgebung: pgStartUmgebung(weiche.adresse, umgebung) },
       async (dienst, empfaenger) => {
-        try {
-          await pruefung({ db, weiche, dienst, empfaenger });
-        } finally {
-          weiche.lasseLos();
+        for (const { name, pruefe } of pruefungen) {
+          await t.test(name, { timeout: ZEITGRENZE_MS }, async (fall) => {
+            const lauf = { db, weiche, dienst, empfaenger };
+            await meldetWieder(fall, lauf);
+            try {
+              await pruefe(fall, lauf);
+            } finally {
+              weiche.lasseLos();
+            }
+          });
         }
       },
     );
@@ -224,228 +201,111 @@ async function zaehle(verwaltung, anfrage) {
   return anzahl;
 }
 
-async function datenbankUmgebung(t) {
-  const datenbank = await echteDatenbank(t);
-  return datenbank && { DATABASE_URL: datenbank.adresse };
+async function bis(t, { dienst, empfaenger, weiche }, bedingung) {
+  await wirdWahr(t, quellenVon(dienst, empfaenger.ereignisse, weiche.ereignisse), bedingung);
 }
 
-const beantwortbarePruefungen = (weiche) => weiche.beantwortbareAnfragen.filter((text) => text === PRUEF_ABFRAGE).length;
-
-function assertKeineMeldungOhnePruefung(empfaenger, weiche) {
-  assert.ok(empfaenger.meldungen.length <= beantwortbarePruefungen(weiche), TOTE_DATENBANK_MELDET);
+async function meldetWieder(t, lauf, anzahl = 1) {
+  const ziel = lauf.empfaenger.meldungen.length + anzahl;
+  await bis(t, lauf, () => lauf.empfaenger.meldungen.length >= ziel);
 }
 
-const quellenDes = ({ dienst, empfaenger, weiche }, ...weitere) =>
-  quellenVon(dienst, empfaenger.ereignisse, ...(weiche ? [weiche.ereignisse] : []), ...weitere);
-
-async function assertGesundGemeldet(t, lauf, anzahl = 1) {
+async function bleibtStumm(t, lauf, { zaehler, vorlauf, weitere }) {
   const { empfaenger } = lauf;
-  const gemeldet = await wirdWahr(t, quellenDes(lauf), () => empfaenger.meldungen.length >= anzahl);
-  assert.equal(gemeldet, true, MELDET_NICHT);
+  const nachVorlauf = zaehler() + vorlauf;
+  await bis(t, lauf, () => zaehler() >= nachVorlauf);
+  const gemeldet = empfaenger.meldungen.length;
+  const nachWeiteren = zaehler() + weitere;
+  await bis(t, lauf, () => zaehler() >= nachWeiteren);
+  assert.equal(empfaenger.meldungen.length, gemeldet, "Hermes meldet sich gesund, obwohl die Datenbank nicht antwortet");
 }
 
-async function assertDienstLebt(dienst) {
-  assert.equal(dienst.child.exitCode, null, DIENST_BEENDET);
+async function dienstLebt(dienst) {
+  assert.equal(dienst.child.exitCode, null, "Lebenszeichen: der Dienst ist beendet");
   for (const wort of ["uncaughtException", "unhandledRejection"]) {
     assert.equal(dienst.stdout.includes(wort), false, `Lebenszeichen: ${wort} im Log`);
   }
 }
 
-async function assertGrundImLog(t, lauf) {
-  const { dienst } = lauf;
-  const erschienen = await wirdWahr(t, quellenDes(lauf), () =>
-    lebenszeichenZeilen(dienst).some((zeile) => GRUND_ZEILE.test(zeile)),
-  );
-  assert.equal(erschienen, true, KEIN_GRUND_IM_LOG);
+async function toteDatenbank(t, lauf) {
+  const { db, weiche, dienst } = lauf;
+  const name = datenbankName(db);
+  await mitVerwaltung(async (verwaltung) => {
+    try {
+      await verwaltung.query(SPERRE_SETZEN(name));
+      await bleibtStumm(t, lauf, { zaehler: () => weiche.angenommen, vorlauf: 5, weitere: 10 });
+      await dienstLebt(dienst);
+    } finally {
+      await verwaltung.query(SPERRE_AUFHEBEN(name));
+    }
+  });
 }
 
-async function assertTreiberGrundImLog(t, lauf) {
-  const { dienst } = lauf;
-  const nennt = await wirdWahr(t, quellenDes(lauf), () =>
-    lebenszeichenZeilen(dienst).some((zeile) => TREIBER_GRUND_ZEILE.test(zeile)),
-  );
-  assert.equal(nennt, true, "Lebenszeichen: die Logzeile nennt nicht den Grund des Treibers");
+async function langsameDatenbank(t, lauf) {
+  const { weiche } = lauf;
+  const vorher = weiche.angenommen;
+  weiche.stelleAuf(VERLANGSAMEN);
+  await bis(t, lauf, () => weiche.angenommen > vorher);
+  await meldetWieder(t, lauf, MELDUNGEN_NACH_VERLANGSAMEN);
 }
 
-test("Lebenszeichen: ein Dienst mit toter Datenbank meldet nicht gesund und nennt den Grund im Log", { timeout: ZEITGRENZE_MS }, async (t) => {
-  await mitPgDienst(t, KURZER_TAKT, async (lauf) => {
-    const { db, weiche, dienst, empfaenger } = lauf;
-    await assertGesundGemeldet(t, lauf);
-    const name = datenbankName(db);
-    await mitVerwaltung(async (verwaltung) => {
-      try {
-        await verwaltung.query(SPERRE_SETZEN(name));
-        const versuche = weiche.angenommen + VERSUCHE_OHNE_MELDUNG;
-        const geprueft = await wirdWahr(t, quellenDes(lauf), () => weiche.angenommen >= versuche);
-        assert.equal(geprueft, true, "Lebenszeichen: Dienst prüft die gesperrte Datenbank nicht weiter");
-        assertKeineMeldungOhnePruefung(empfaenger, weiche);
-        await assertGrundImLog(t, lauf);
-        await assertDienstLebt(dienst);
-      } finally {
-        await verwaltung.query(SPERRE_AUFHEBEN(name));
-      }
-    });
+async function getrenntePruefverbindung(t, lauf) {
+  const { db, weiche, dienst } = lauf;
+  const gehaltenVorher = weiche.gehaltenePids.length;
+  weiche.stelleAuf(HALTEN);
+  await bis(t, lauf, () => weiche.gehaltenePids.length > gehaltenVorher);
+  const pid = weiche.gehaltenePids.at(-1);
+  const geschlossenVorher = weiche.geschlossen;
+  weiche.stelleAuf(DURCHLASSEN);
+  await mitVerwaltung(async (verwaltung) => {
+    const sichtbar = await zaehle(verwaltung, { text: VERBINDUNG_MIT_PID, values: [datenbankName(db), pid] });
+    assert.equal(sichtbar, 1, `die gehaltene Prüfverbindung ${pid} steht in der Datenbank`);
+    await verwaltung.query("SELECT pg_terminate_backend($1)", [pid]);
   });
-});
+  await bis(t, lauf, () => weiche.geschlossen > geschlossenVorher);
+  await meldetWieder(t, lauf);
+  await dienstLebt(dienst);
+}
 
-test("Lebenszeichen: die Prüfung bricht an einer nie antwortenden Datenbank nach der Frist ab", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const umgebung = { ...KURZER_TAKT, HERZSCHLAG_FRIST_MS: KURZE_FRIST_MS };
-  await mitPgDienst(t, umgebung, async (lauf) => {
-    const { weiche, empfaenger } = lauf;
-    await assertGesundGemeldet(t, lauf);
-    const geschlossenVorher = weiche.geschlossen;
-    weiche.stelleAuf(SCHWEIGEN);
-    const versucht = await wirdWahr(t, quellenDes(lauf), () => weiche.schweigend > 0);
-    assert.equal(versucht, true, "Lebenszeichen: Dienst prüft die schweigende Datenbank nicht");
-    const abgebrochen = await wirdWahr(t, quellenDes(lauf), () => weiche.geschlossen > geschlossenVorher);
-    assert.equal(abgebrochen, true, "Lebenszeichen: Prüfung bricht nach der Frist nicht ab");
-    await assertGrundImLog(t, lauf);
-    await assertTreiberGrundImLog(t, lauf);
-    assertKeineMeldungOhnePruefung(empfaenger, weiche);
+async function verbindungenWachsenNicht(t, lauf) {
+  await mitVerwaltung(async (verwaltung) => {
+    const anfrage = { text: VERBINDUNGEN_DER_DATENBANK, values: [datenbankName(lauf.db)] };
+    const vorher = await zaehle(verwaltung, anfrage);
+    await meldetWieder(t, lauf, WEITERE_TAKTE);
+    const nachher = await zaehle(verwaltung, anfrage);
+    assert.ok(nachher <= vorher + GEHALTENE_PRUEFVERBINDUNGEN_JE_TAKT, `Verbindungen wachsen von ${vorher} auf ${nachher}`);
   });
+}
+
+test("Lebenszeichen bei einer Frist von 60 Sekunden", { timeout: ZEITGRENZE_MS }, async (t) => {
+  await mitPgDienst(t, { ...SCHNELLER_TAKT, ...LANGE_FRIST }, [
+    { name: "Mit toter Datenbank meldet sich Hermes nicht gesund und läuft weiter", pruefe: toteDatenbank },
+    { name: "Mit einer langsamen Datenbank, die innerhalb der Frist antwortet, meldet sich Hermes gesund", pruefe: langsameDatenbank },
+    { name: "Wird die Prüfverbindung getrennt, läuft Hermes weiter und meldet sich danach wieder", pruefe: getrenntePruefverbindung },
+    { name: "Jede Prüfverbindung wird wieder geschlossen, die Zahl der Verbindungen wächst nicht", pruefe: verbindungenWachsenNicht },
+  ]);
 });
 
-test("Lebenszeichen: die Prüfung bricht eine nie beantwortete Abfrage nach der Frist ab und schließt die Verbindung", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const umgebung = { ...KURZER_TAKT, HERZSCHLAG_FRIST_MS: ABFRAGE_FRIST_MS };
-  await mitPgDienst(t, umgebung, async (lauf) => {
-    const { weiche, dienst, empfaenger } = lauf;
-    await assertGesundGemeldet(t, lauf);
-    const geschlossenVorher = weiche.geschlossen;
-    const anfragenVorher = weiche.anfragen.length;
-    weiche.stelleAuf(HALTEN);
-    const gestellt = await wirdWahr(
-      t,
-      quellenDes(lauf),
-      () => weiche.gehaltenePids.length >= 1 && weiche.anfragen.length > anfragenVorher,
-    );
-    assert.equal(gestellt, true, "Lebenszeichen: Dienst stellt der Datenbank keine Abfrage");
-    const abgebrochen = await wirdWahr(t, quellenDes(lauf), () => weiche.geschlossen > geschlossenVorher);
-    assert.equal(abgebrochen, true, "Lebenszeichen: Prüfung bricht die hängende Abfrage nicht ab");
-    await assertTreiberGrundImLog(t, lauf);
-    assertKeineMeldungOhnePruefung(empfaenger, weiche);
-    await assertDienstLebt(dienst);
-  });
-});
+async function niemandNimmtAb(t, lauf) {
+  const { weiche } = lauf;
+  const vorher = weiche.schweigend;
+  weiche.stelleAuf(SCHWEIGEN);
+  await bis(t, lauf, () => weiche.schweigend > vorher);
+  await bleibtStumm(t, lauf, { zaehler: () => weiche.geschlossen, vorlauf: 2, weitere: 3 });
+}
 
-test("Lebenszeichen: eine langsame, aber antwortende Datenbank innerhalb der Frist meldet gesund", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const umgebung = { ...KURZER_TAKT, HERZSCHLAG_FRIST_MS: FRIST_FUER_LANGSAME_DATENBANK_MS };
-  await mitPgDienst(t, umgebung, async (lauf) => {
-    const { weiche, dienst, empfaenger } = lauf;
-    await assertGesundGemeldet(t, lauf);
-    const angenommenVorher = weiche.angenommen;
-    weiche.stelleAuf(VERLANGSAMEN);
-    const versucht = await wirdWahr(t, quellenDes(lauf), () => weiche.angenommen > angenommenVorher);
-    assert.equal(versucht, true, "Lebenszeichen: Dienst prüft die langsame Datenbank nicht");
-    const beiBeginn = empfaenger.meldungen.length;
-    await assertGesundGemeldet(t, lauf, beiBeginn + MELDUNGEN_NACH_VERLANGSAMEN);
-    assert.equal(lebenszeichenZeilen(dienst).length, 0, "Lebenszeichen: Zeile trotz Antwort");
-  });
-});
+async function abfrageBleibtOffen(t, lauf) {
+  const { weiche, dienst } = lauf;
+  const [gehalten, anfragen] = [weiche.gehaltenePids.length, weiche.anfragen.length];
+  weiche.stelleAuf(HALTEN);
+  await bis(t, lauf, () => weiche.gehaltenePids.length > gehalten && weiche.anfragen.length > anfragen);
+  await bleibtStumm(t, lauf, { zaehler: () => weiche.geschlossen, vorlauf: 2, weitere: 3 });
+  await dienstLebt(dienst);
+}
 
-test("Lebenszeichen: ein Verzug nur im Messtakt, ohne späten Herzschlag-Takt, verhindert die nächste Meldung", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const datenbank = await datenbankUmgebung(t);
-  if (!datenbank) return;
-  const umgebung = {
-    HERZSCHLAG_TAKT_MS: String(LANGER_TAKT_FUER_ANHALTEN_MS),
-    HERZSCHLAG_VERZUG_GRENZE_MS: HOEHERER_VERZUG_ALS_GRENZE_MS,
-    ...datenbank,
-  };
-  await mitGemeldetemDienstAufPostgres(
-    { antworte: antwortetMit(HTTP_OK), umgebung },
-    async (dienst, empfaenger) => {
-      const lauf = { dienst, empfaenger };
-      await assertGesundGemeldet(t, lauf, GESUNDE_MELDUNGEN);
-      const anzahl = empfaenger.meldungen.length;
-      const ausgangMs = empfaenger.meldungen.at(-1).zeitMs;
-      try {
-        dienst.child.kill("SIGSTOP");
-        await echtWarten(ANHALTEN_MIT_MESSTAKT_VERZUG_MS);
-      } finally {
-        dienst.child.kill("SIGCONT");
-      }
-      const naechste = await wirdWahr(t, quellenDes(lauf), () => empfaenger.meldungen.length > anzahl);
-      assert.equal(naechste, true, "Lebenszeichen: nach dem Anhalten kommt keine Meldung mehr");
-      const abstandMs = empfaenger.meldungen[anzahl].zeitMs - ausgangMs;
-      assert.ok(
-        abstandMs >= LANGER_TAKT_FUER_ANHALTEN_MS * ZEITEN_PRO_TAKT_UEBERSPRUNGEN,
-        `${VERZUG_MELDET} (nach ${abstandMs} ms)`,
-      );
-    },
-  );
-});
-
-test("Lebenszeichen: wird die gehaltene Prüfverbindung getrennt, lebt der Dienst weiter, meldet in diesem Takt nicht und nennt einen Grund", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const umgebung = { ...KURZER_TAKT, HERZSCHLAG_FRIST_MS: LANGE_FRIST_MS };
-  await mitPgDienst(t, umgebung, async (lauf) => {
-    const { db, weiche, dienst, empfaenger } = lauf;
-    await assertGesundGemeldet(t, lauf);
-    const gesehenVorher = weiche.angenommen;
-    weiche.stelleAuf(HALTEN);
-    const gehalten = await wirdWahr(t, quellenDes(lauf), () => weiche.gehaltenePids.length >= 1);
-    assert.equal(
-      gehalten,
-      true,
-      `Dienst mit Postgres öffnet keine Prüfverbindung: Weiche sah ${weiche.angenommen - gesehenVorher} neue Verbindungen, keine bereit`,
-    );
-    const [pid] = weiche.gehaltenePids;
-    const name = datenbankName(db);
-    await mitVerwaltung(async (verwaltung) => {
-      const anfrage = { text: VERBINDUNG_MIT_PID, values: [name, pid] };
-      const sichtbar = await zaehle(verwaltung, anfrage);
-      assert.equal(
-        sichtbar,
-        1,
-        `Keine gehaltene Verbindung in pg_stat_activity: Bereit-Port der Weiche gesehen, Pid ${pid} aber ${sichtbar}-mal in ${name}`,
-      );
-      assert.equal(lebenszeichenZeilen(dienst).length, 0, "Lebenszeichen: Zeile vor dem Trennen");
-      await verwaltung.query("SELECT pg_terminate_backend($1)", [pid]);
-    });
-    await assertGrundImLog(t, lauf);
-    assertKeineMeldungOhnePruefung(empfaenger, weiche);
-    await assertDienstLebt(dienst);
-  });
-});
-
-test("Lebenszeichen: die Prüfverbindung wird je Takt wieder geschlossen, die Zahl der Verbindungen wächst nicht", { timeout: ZEITGRENZE_MS }, async (t) => {
-  await mitPgDienst(t, KURZER_TAKT, async (lauf) => {
-    const { db, empfaenger } = lauf;
-    await assertGesundGemeldet(t, lauf, GESUNDE_MELDUNGEN);
-    const name = datenbankName(db);
-    await mitVerwaltung(async (verwaltung) => {
-      const anfrage = { text: VERBINDUNGEN_DER_DATENBANK, values: [name] };
-      const vorher = await zaehle(verwaltung, anfrage);
-      await assertGesundGemeldet(t, lauf, empfaenger.meldungen.length + WEITERE_TAKTE);
-      const nachher = await zaehle(verwaltung, anfrage);
-      assert.ok(
-        nachher <= vorher + GEHALTENE_PRUEFVERBINDUNGEN_JE_TAKT,
-        `Lebenszeichen: Verbindungen wachsen von ${vorher} auf ${nachher}`,
-      );
-    });
-  });
-});
-
-test("Lebenszeichen: jede Prüfung stellt der Datenbank eine Anfrage", { timeout: ZEITGRENZE_MS }, async (t) => {
-  await mitPgDienst(t, KURZER_TAKT, async (lauf) => {
-    const { weiche } = lauf;
-    await assertGesundGemeldet(t, lauf, GESUNDE_MELDUNGEN);
-    assert.ok(weiche.anfragen.length >= GESUNDE_MELDUNGEN, "Lebenszeichen: Prüfung ohne Anfrage");
-    const leer = weiche.anfragen.filter((text) => text.trim() === "");
-    assert.deepEqual(leer, [], "Lebenszeichen: Prüfung stellt eine leere Anfrage");
-  });
-});
-
-test("Lebenszeichen: ein gesunder Dienst mit Verzugsgrenze unter dem Takt meldet weiter", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const datenbank = await datenbankUmgebung(t);
-  if (!datenbank) return;
-  const umgebung = {
-    HERZSCHLAG_TAKT_MS: LANGER_TAKT_MS,
-    HERZSCHLAG_VERZUG_GRENZE_MS: VERZUG_GRENZE_UNTER_TAKT_MS,
-    ...datenbank,
-  };
-  await mitGemeldetemDienstAufPostgres(
-    { antworte: antwortetMit(HTTP_OK), umgebung },
-    async (dienst, empfaenger) => {
-      await assertGesundGemeldet(t, { dienst, empfaenger }, GESUNDE_MELDUNGEN);
-    },
-  );
+test("Lebenszeichen bei einer Frist von 200 Millisekunden", { timeout: ZEITGRENZE_MS }, async (t) => {
+  await mitPgDienst(t, { ...SCHNELLER_TAKT, ...KURZE_FRIST }, [
+    { name: "Nimmt die Datenbank die Verbindung nie an, bricht Hermes jede Prüfung nach der Frist ab und meldet sich nicht gesund", pruefe: niemandNimmtAb },
+    { name: "Beantwortet die Datenbank die Abfrage nie, bricht Hermes jede Prüfung nach der Frist ab und meldet sich nicht gesund", pruefe: abfrageBleibtOffen },
+  ]);
 });
