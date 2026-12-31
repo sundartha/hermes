@@ -4,6 +4,7 @@ import { fehltBeiStripe, kennung, lehneAb, liste, stempel, WAEHRUNG, zeigeAufgek
 export const RECHNUNGEN = "/v1/invoices";
 const WECHSEL_VORSATZ = "subscription_details[";
 const ZAHLUNGEN = "payments";
+const TESTENDE_OHNE_RECHNUNG = new Set(["pause", "cancel"]);
 const PROZENT = 100;
 const MIT_STEUER_PROZENT = 119;
 
@@ -77,7 +78,17 @@ function naechsteRechnung(abo, { zeitplan, preisZu }) {
   });
 }
 
-export function erzeugeRechnungen({ abos, zeitplaene, rechnungen, zahlungen, preisZu, wechselvorschau }) {
+function testphaseEndetOhneRechnung(abo, kunden) {
+  const mittel = abo.default_payment_method ?? kunden.get(abo.customer)?.invoice_settings.default_payment_method;
+  return abo.status === "trialing" && !mittel && TESTENDE_OHNE_RECHNUNG.has(abo.trial_settings?.end_behavior.missing_payment_method);
+}
+
+export function erzeugeRechnungen({ kunden, abos, zeitplaene, rechnungen, zahlungen, preisZu, wechselvorschau }) {
+  const zeigeNaechste = (antwort, abo, zeitplan) =>
+    testphaseEndetOhneRechnung(abo, kunden)
+      ? lehneAb(antwort, "Die Testphase endet ohne Zahlungsmittel mit Pause oder Kündigung, es gibt keine nächste Rechnung")
+      : antworteJson(antwort, HTTP_OK, naechsteRechnung(abo, { zeitplan, preisZu }));
+
   return {
     liste(antwort, abfrage) {
       const [kunde, abo, status] = ["customer", "subscription", "status"].map((name) => abfrage.get(name));
@@ -105,7 +116,7 @@ export function erzeugeRechnungen({ abos, zeitplaene, rechnungen, zahlungen, pre
       const abo = abos.get(zeitplan ? zeitplan.subscription : form.get("subscription"));
       if (!abo) return fehltBeiStripe(antwort);
       const istWechsel = [...form.keys()].some((name) => name.startsWith(WECHSEL_VORSATZ));
-      return istWechsel ? wechselvorschau(antwort, abo, form) : antworteJson(antwort, HTTP_OK, naechsteRechnung(abo, { zeitplan, preisZu }));
+      return istWechsel ? wechselvorschau(antwort, abo, form) : zeigeNaechste(antwort, abo, zeitplan);
     },
   };
 }
