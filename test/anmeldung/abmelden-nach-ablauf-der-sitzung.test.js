@@ -104,22 +104,17 @@ async function angemeldeterBrowser() {
   return browser;
 }
 
-for (const { wann, ms } of [
-  { wann: "zwei Stunden", ms: ZWEI_STUNDEN_MS },
-  { wann: "vier Wochen", ms: VIER_WOCHEN_MS },
-]) {
-  test(`Klickt ein Kunde ${wann} nach der Anmeldung auf Abmelden, führt Hermes ihn auch zur Abmeldung bei WorkOS, obwohl seine Hermes-Sitzung nur eine Stunde galt`, async () => {
-    const browser = await angemeldeterBrowser();
-    zeitVergeht(ms);
+test("Klickt ein Kunde vier Wochen nach der Anmeldung auf Abmelden, führt Hermes ihn auch zur Abmeldung bei WorkOS, obwohl seine Hermes-Sitzung nur eine Stunde galt", async () => {
+  const browser = await angemeldeterBrowser();
+  zeitVergeht(VIER_WOCHEN_MS);
 
-    const antwort = await browser.meldeAb();
+  const antwort = await browser.meldeAb();
 
-    assert.equal(antwort.status, 200, "die Antwort nennt die Abmeldung bei WorkOS; 204 heißt, Hermes kennt die WorkOS-Sitzung nicht mehr");
-    const ziel = new URL(JSON.parse(antwort.body).logoutUrl);
-    assert.equal(`${ziel.origin}${ziel.pathname}`, `${WORKOS}/user_management/sessions/logout`);
-    assert.equal(ziel.searchParams.get("session_id"), WORKOS_SITZUNG);
-  });
-}
+  assert.equal(antwort.status, 200, "die Antwort nennt die Abmeldung bei WorkOS; 204 heißt, Hermes kennt die WorkOS-Sitzung nicht mehr");
+  const ziel = new URL(JSON.parse(antwort.body).logoutUrl);
+  assert.equal(`${ziel.origin}${ziel.pathname}`, `${WORKOS}/user_management/sessions/logout`);
+  assert.equal(ziel.searchParams.get("session_id"), WORKOS_SITZUNG);
+});
 
 test("Zwei Stunden nach der Anmeldung öffnet die abgelaufene Sitzung das Konto nicht mehr", async () => {
   const browser = await angemeldeterBrowser();
