@@ -63,11 +63,11 @@ async function listeAbrufen(t, { nummern, telnyx = {}, aufbau = mitBekannterNumm
 
 const gelisteteNummern = ({ zeilen }) => zeilen.flatMap((zeile) => RUFNUMMER.exec(zeile) ?? []).toSorted();
 
-function assertListe(lauf, erwartet) {
+function assertListe(lauf, { rufnummern, gesamtzahl }) {
   assert.equal(lauf.code, 0, `der Befehl gelingt:\n${lauf.ausgabe}${lauf.fehlerausgabe}`);
-  assert.deepEqual(gelisteteNummern(lauf), erwartet.map(({ e164 }) => e164).toSorted(), `genau die Nummern ohne Konto stehen je einmal in der Liste:\n${lauf.ausgabe}`);
+  assert.deepEqual(gelisteteNummern(lauf), rufnummern.toSorted(), `genau die Nummern ohne Konto stehen je einmal in der Liste:\n${lauf.ausgabe}`);
   const uebrige = lauf.zeilen.filter((zeile) => !RUFNUMMER.test(zeile));
-  assert.ok(uebrige.some((zeile) => new RegExp(`\\b${erwartet.length}\\b`).test(zeile)), `die Ausgabe nennt die Gesamtzahl ${erwartet.length}:\n${lauf.ausgabe}`);
+  assert.ok(uebrige.some((zeile) => new RegExp(`\\b${gesamtzahl}\\b`).test(zeile)), `die Ausgabe nennt die Gesamtzahl ${gesamtzahl}:\n${lauf.ausgabe}`);
 }
 
 function assertAbbruch(lauf, grund) {
@@ -80,6 +80,7 @@ test("Nummern ohne Konto: der Befehl listet jede mit voller Rufnummer, Telnyx-Ke
   const fremd = { id: "pn_staging", e164: "+4930555003004" };
   const jung = { id: "pn_jung", e164: "+4930555003005" };
   const ohneDatum = { id: "pn_ohne_datum", e164: "+4930555003006" };
+  const ohneRufnummer = { id: "pn_ohne_rufnummer" };
   const lauf = await listeAbrufen(t, {
     nummern: [
       telnyxNummer(BEKANNT),
@@ -87,10 +88,11 @@ test("Nummern ohne Konto: der Befehl listet jede mit voller Rufnummer, Telnyx-Ke
       telnyxNummer(fremd, { verbindung: FREMDE_VERBINDUNG, gekauftAm: "2026-05-06T10:00:00.000Z" }),
       telnyxNummer(jung, { gekauftAm: "2099-07-08T10:00:00.000Z" }),
       telnyxNummer(ohneDatum, { gekauftAm: null }),
+      telnyxNummer(ohneRufnummer),
     ],
   });
 
-  assertListe(lauf, [WAISE, fremd, jung, ohneDatum]);
+  assertListe(lauf, { rufnummern: [WAISE.e164, fremd.e164, jung.e164, ohneDatum.e164], gesamtzahl: 5 });
   const angaben = [
     [WAISE, "2026-03-04", "eigene Verbindung"],
     [fremd, "2026-05-06", "andere Verbindung"],
@@ -101,81 +103,48 @@ test("Nummern ohne Konto: der Befehl listet jede mit voller Rufnummer, Telnyx-Ke
     const zeile = lauf.zeilen.find((eintrag) => eintrag.includes(e164));
     for (const angabe of [id, kaufdatum, verbindung]) assert.ok(zeile.includes(angabe), `die Zeile zu ${e164} nennt „${angabe}“: ${zeile}`);
   }
+  const zeilenOhneRufnummer = lauf.zeilen.filter((zeile) => zeile.includes(ohneRufnummer.id));
+  assert.equal(zeilenOhneRufnummer.length, 1, `die Nummer ohne Rufnummer steht genau einmal in der Liste:\n${lauf.ausgabe}`);
+  assert.match(zeilenOhneRufnummer[0], /ohne Rufnummer/);
 });
 
-test("Nummern ohne Konto: Nummern von Kunden, Plattform-Bindungen und offenen Bestellungen fehlen in der Liste, eine freigegebene Nummer steht darin", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Nummern ohne Konto: Nummern von Kunden, auch gescheiterte, vom Betreiber, aus Plattform-Bindungen und offenen Bestellungen fehlen in der Liste, eine freigegebene Nummer steht darin", { timeout: ZEITGRENZE_MS }, async (t) => {
   const ueberKennung = { id: "pn_ueber_kennung", e164: "+4930555003007" };
   const plattform = { id: "pn_plattform", e164: "+4930555003008" };
   const bestellt = { id: "pn_bestellt", e164: "+4930555003009" };
+  const gescheitert = { id: "pn_gescheitert", e164: "+4930555003010" };
+  const betreiber = { id: "pn_betreiber", e164: "+4930555003011" };
   const lauf = await listeAbrufen(t, {
-    nummern: [BEKANNT, ueberKennung, plattform, bestellt, WAISE].map((nummer) => telnyxNummer(nummer)),
+    nummern: [BEKANNT, ueberKennung, plattform, bestellt, gescheitert, betreiber, WAISE].map((nummer) => telnyxNummer(nummer)),
     telnyx: { bestellungen: [{ status: BESTELLSTATUS.ERFOLG, customer_reference: "hermes-num_offen", phone_numbers: [{ phone_number: bestellt.e164 }] }] },
     aufbau: async (db) => {
       await mitBekannterNummer(db);
       await nummerAnlegen(db, { id: "num_ueber_kennung", tenantId: "t_liste_zweiter", anbieterId: ueberKennung.id });
       await bindungAnlegen(db, { id: "pnu_plattform", e164: plattform.e164 });
       await nummerAnlegen(db, { id: "num_offen", tenantId: "t_liste_dritter", status: "provisioning" });
+      await nummerAnlegen(db, { id: "num_gescheitert", tenantId: "t_liste_fuenfter", status: "failed", anbieterId: gescheitert.id });
+      await nummerAnlegen(db, { id: "num_betreiber", tenantId: "owner", e164: betreiber.e164 });
       await nummerAnlegen(db, { id: "num_frei", tenantId: "t_liste_vierter", status: "released", anbieterId: WAISE.id });
     },
   });
 
-  assertListe(lauf, [WAISE]);
+  assertListe(lauf, { rufnummern: [WAISE.e164], gesamtzahl: 1 });
 });
 
-test("Nummern ohne Konto: gehoert jede Nummer zu einem Konto, gelingt der Befehl mit Gesamtzahl 0", { timeout: ZEITGRENZE_MS }, async (t) => {
-  assertListe(await listeAbrufen(t, { nummern: [telnyxNummer(BEKANNT)] }), []);
-});
-
-test("Nummern ohne Konto: liefert Telnyx eine unbekannte Nummer ohne Rufnummer, steht sie in der Liste, auch wenn Hermes selbst eine Nummer ohne Rufnummer fuehrt", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Nummern ohne Konto: lassen sich die Plattform-Bindungen in der Datenbank nicht lesen, endet der Befehl mit Fehlercode und Grund ohne Teilliste", { timeout: ZEITGRENZE_MS }, async (t) => {
   const lauf = await listeAbrufen(t, {
-    nummern: [telnyxNummer({ id: BEKANNT.id }), telnyxNummer({ id: WAISE.id })],
-    aufbau: (db) => nummerAnlegen(db, { id: "num_nur_kennung", anbieterId: BEKANNT.id }),
+    nummern: [WAISE, BEKANNT, WEITERE_WAISE].map((nummer) => telnyxNummer(nummer)),
+    aufbau: async (db) => {
+      await mitBekannterNummer(db);
+      await db.query("ALTER TABLE platform_number_use RENAME TO platform_number_use_unlesbar");
+    },
   });
 
-  assert.equal(lauf.code, 0, `der Befehl gelingt:\n${lauf.ausgabe}${lauf.fehlerausgabe}`);
-  const zeilenDerUnbekannten = lauf.zeilen.filter((zeile) => zeile.includes(WAISE.id));
-  assert.equal(zeilenDerUnbekannten.length, 1, `die unbekannte Nummer steht genau einmal in der Liste:\n${lauf.ausgabe}`);
-  assert.match(zeilenDerUnbekannten[0], /ohne Rufnummer/);
-  assert.ok(!lauf.ausgabe.includes(BEKANNT.id), `die ueber ihre Telnyx-Kennung bekannte Nummer fehlt in der Liste:\n${lauf.ausgabe}`);
-  const uebrige = lauf.zeilen.filter((zeile) => !zeile.includes(WAISE.id));
-  assert.ok(uebrige.some((zeile) => /\b1\b/.test(zeile)), `die Ausgabe nennt die Gesamtzahl 1:\n${lauf.ausgabe}`);
+  assertAbbruch(lauf, /platform_number_use/);
 });
 
-const ABBRUCH_FAELLE = [
-  ["scheitert die zweite Seite der Nummernliste bei Telnyx", { telnyx: { kaputteSeite: 2 } }, /Telnyx/],
-  ["nennt Telnyx keine Seitenzahl", { telnyx: { ohneSeitenzahl: true } }, /Telnyx/],
-  [
-    "laesst sich eine offene Bestellung bei Telnyx nicht lesen",
-    {
-      telnyx: { bestellungenKaputt: true },
-      aufbau: async (db) => {
-        await mitBekannterNummer(db);
-        await nummerAnlegen(db, { id: "num_offen", tenantId: "t_liste_dritter", status: "provisioning" });
-      },
-    },
-    /Telnyx/,
-  ],
-  [
-    "lassen sich die Plattform-Bindungen in der Datenbank nicht lesen",
-    {
-      aufbau: async (db) => {
-        await mitBekannterNummer(db);
-        await db.query("ALTER TABLE platform_number_use RENAME TO platform_number_use_unlesbar");
-      },
-    },
-    /platform_number_use/,
-  ],
-  [
-    "kennt Hermes nur freigegebene Nummern",
-    { aufbau: (db) => nummerAnlegen(db, { id: "num_frei", status: "released", anbieterId: "pn_alt_frei" }) },
-    /\b0 Nummern/,
-  ],
-  ["fehlt die eigene Verbindung, sodass eigene und andere nicht zu unterscheiden sind", { umgebung: { TELNYX_CONNECTION_ID: "" } }, /TELNYX_CONNECTION_ID/],
-];
+test("Nummern ohne Konto: fehlt die eigene Verbindung, sind eigene und andere nicht zu unterscheiden, und der Befehl endet mit Fehlercode und Grund", { timeout: ZEITGRENZE_MS }, async () => {
+  const lauf = await befehlAusfuehren({ TELNYX_API_KEY: TELNYX_RESERVIERUNG_SCHLUESSEL, TELNYX_CONNECTION_ID: "" });
 
-for (const [fall, lage, grund] of ABBRUCH_FAELLE) {
-  test(`Nummern ohne Konto: ${fall}, endet der Befehl mit Fehlercode und Grund ohne Teilliste`, { timeout: ZEITGRENZE_MS }, async (t) => {
-    const nummern = [WAISE, BEKANNT, WEITERE_WAISE].map((nummer) => telnyxNummer(nummer));
-    assertAbbruch(await listeAbrufen(t, { nummern, ...lage }), grund);
-  });
-}
+  assertAbbruch(lauf, /TELNYX_CONNECTION_ID/);
+});

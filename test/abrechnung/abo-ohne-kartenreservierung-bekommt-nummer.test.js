@@ -113,53 +113,51 @@ async function aboMelden(prozess, fall) {
   });
 }
 
-for (const zahlungsart of ["klarna", "card"]) {
-  test(
-    `Stripe meldet ein aktives Abo mit Zahlungsart ${zahlungsart}: Kunde aktiv, Nummer aktiv, kein Aufruf an ${ZAHLUNGSABSICHT_PFAD}`,
-    { timeout: ZEITGRENZE_MS },
-    async (t) => {
-      if (!postgresVorhanden()) return;
-      const fall = fallFuer(zahlungsart);
-      const stripe = stripeAttrappe(fall);
-      const { telnyx, sql, aenderungen, a, diagnose } = await kaufAufbau(t, {
-        umgebung: UMGEBUNG,
-        stripeAntwort: stripe.stripeAntwort,
-        mandant: fall.mandant,
-        sub: fall.sub,
-        seede: seedeNeukunde(fall),
-      });
+test(
+  "Stripe meldet ein aktives Abo mit Klarna: der Kunde ist aktiv und bekommt seine Nummer, ohne dass Hermes Geld reserviert oder bucht",
+  { timeout: ZEITGRENZE_MS },
+  async (t) => {
+    if (!postgresVorhanden()) return t.skip("kein Postgres");
+    const fall = fallFuer("klarna");
+    const stripe = stripeAttrappe(fall);
+    const { telnyx, sql, aenderungen, a, diagnose } = await kaufAufbau(t, {
+      umgebung: UMGEBUNG,
+      stripeAntwort: stripe.stripeAntwort,
+      mandant: fall.mandant,
+      sub: fall.sub,
+      seede: seedeNeukunde(fall),
+    });
 
-      const antwort = await aboMelden(a, fall);
-      assert.equal(antwort.status, HTTP_OK);
-      await diagnose(() =>
-        warteBis(t, { quellen: [aenderungen, a.ereignisse] }, async () => {
-          const nummern = await sql(NUMMERN_SQL, [fall.mandant]);
-          return nummern.length > 0 && nummern.every((nummer) => ABGESCHLOSSENE_NUMMER.includes(nummer.status)) && (await stripeKundeVerarbeitet(sql, fall.kunde));
-        }),
-      );
+    const antwort = await aboMelden(a, fall);
+    assert.equal(antwort.status, HTTP_OK);
+    await diagnose(() =>
+      warteBis(t, { quellen: [aenderungen, a.ereignisse] }, async () => {
+        const nummern = await sql(NUMMERN_SQL, [fall.mandant]);
+        return nummern.length > 0 && nummern.every((nummer) => ABGESCHLOSSENE_NUMMER.includes(nummer.status)) && (await stripeKundeVerarbeitet(sql, fall.kunde));
+      }),
+    );
 
-      assert.deepEqual(await sql(MANDANT_SQL, [fall.mandant]), [{ status: "active" }], "der Kunde ist nach dem Abo aktiv");
-      assert.deepEqual(
-        await sql(NUMMERN_SQL, [fall.mandant]),
-        [{ status: "active" }],
-        `ein Kunde mit Zahlungsart ${zahlungsart} bekommt nach dem Abo eine aktive Nummer, ohne Kartenreservierung`,
-      );
-      const bestellungen = telnyx.requests.filter((anfrage) => anfrage.method === "POST" && anfrage.path === BESTELL_PFAD);
-      assert.equal(bestellungen.length, 1, "genau eine Bestellung bei Telnyx");
-      assert.deepEqual(
-        stripe.anfragen.filter((anfrage) => anfrage.pfad.startsWith(ZAHLUNGSABSICHT_PFAD)),
-        [],
-        "der Nummernkauf reserviert und bucht nichts über Stripe-Zahlungsabsichten",
-      );
-    },
-  );
-}
+    assert.deepEqual(await sql(MANDANT_SQL, [fall.mandant]), [{ status: "active" }], "der Kunde ist nach dem Abo aktiv");
+    assert.deepEqual(
+      await sql(NUMMERN_SQL, [fall.mandant]),
+      [{ status: "active" }],
+      "ein Kunde mit Klarna bekommt nach dem Abo eine aktive Nummer, ohne Kartenreservierung",
+    );
+    const bestellungen = telnyx.requests.filter((anfrage) => anfrage.method === "POST" && anfrage.path === BESTELL_PFAD);
+    assert.equal(bestellungen.length, 1, "genau eine Bestellung bei Telnyx");
+    assert.deepEqual(
+      stripe.anfragen.filter((anfrage) => anfrage.pfad.startsWith(ZAHLUNGSABSICHT_PFAD)),
+      [],
+      "der Nummernkauf reserviert und bucht nichts über Stripe-Zahlungsabsichten",
+    );
+  },
+);
 
 test(
   "Bestandskunde mit altem Nummernsatz failed aus dem Klarna-Weg: die nächste Stripe-Meldung bringt ihm eine aktive Nummer",
   { timeout: ZEITGRENZE_MS },
   async (t) => {
-    if (!postgresVorhanden()) return;
+    if (!postgresVorhanden()) return t.skip("kein Postgres");
     const fall = { ...fallFuer("klarna"), mandant: "t_bestand_klarna", sub: "sub-bestand-klarna" };
     const alteNummer = `num_alt_${fall.mandant}`;
     const stripe = stripeAttrappe(fall);

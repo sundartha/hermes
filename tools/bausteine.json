@@ -208,7 +208,10 @@
       "eingaenge": [
         "src/nummern/eingang.ts"
       ],
-      "nutzt": ["abrechnung", "elevenlabs"]
+      "nutzt": ["abrechnung", "elevenlabs"],
+      "fachlogik": [
+        "^src/nummern/nummern-loeschauswahl\\.[jt]s$"
+      ]
     },
     {
       "baustein": "kundenkonto",
