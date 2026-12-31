@@ -294,6 +294,7 @@ const KOPF_ROUTES = new Map([
   [`POST /api/calls/${KOPF_CALL_ID}/cancel`, { ok: true }],
   ["GET /api/state", KOPF_STATE],
   ["POST /api/inbox/poll", { entries: [], remaining: 0 }],
+  ["POST /api/feedback", { received: true, reply_by_email: false }],
 ]);
 const KOPF_TOOL_CALLS = [
   ["place_call", PLACE_CALL_ARGS, ["POST /api/calls"]],
@@ -307,9 +308,10 @@ const KOPF_TOOL_CALLS = [
   ["check_inbox", {}, ["POST /api/inbox/poll"]],
   ["list_action_items", {}, ["GET /api/state"]],
   ["get_agent_status", { language: "de" }, ["GET /api/state?language=de"]],
+  ["send_feedback", { feedback: "Bitte auch WhatsApp anbieten.", language: "de" }, ["POST /api/feedback"]],
 ];
 
-test("[NIE2] jeder Gateway-Aufruf der elf Werkzeuge traegt X-Internal-Identity und X-Internal-Tenant", async () => {
+test("[NIE2] jeder Gateway-Aufruf der zwölf Werkzeuge traegt X-Internal-Identity und X-Internal-Tenant", async () => {
   const kopf = { identity: "kunde@example.test", tenant: "tenant_kopfzeilen" };
   const respond = (req) => ({ status: HTTP_OK, json: KOPF_ROUTES.get(`${req.method} ${req.url.split("?")[0]}`) ?? {} });
   await withScriptedGateway(respond, async (requests) => {
