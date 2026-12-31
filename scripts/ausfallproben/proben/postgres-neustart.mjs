@@ -47,6 +47,21 @@ export async function warteAufWiederkehr(kind, url, optionen) {
   return null;
 }
 
+export function rotOhneWiederkehr(kind, schwelle, { beleg, letzte }) {
+  return mitKind(
+    kind,
+    rot(schwelle, "/healthz kam nach dem Neustart nicht zurueck", {
+      beleg: {
+        ...beleg,
+        letzteAntwort: letzte.antwort ?? null,
+        messungen: letzte.messungen ?? 0,
+        wiederbereitNachStoerungMs: null,
+        kindAusgabe: letzteZeilen(kind.ausgabe.text),
+      },
+    }),
+  );
+}
+
 export async function baueAuf(kontext, url, { anzahl = 1, mitRolle = false, zaehlt } = {}) {
   const datenbank = await legeDatenbankAn(url, { mitRolle });
   kontext.aufraeumer.push(() => datenbank.loesche());
@@ -106,19 +121,7 @@ export async function postgresNeustart(kontext, SCHWELLE) {
   const gemessen = await warteAufWiederkehr(kind, messweiche.url, { schwelle: SCHWELLE, letzte });
   if (kind.prozess.exitCode !== null)
     return mitKind(kind, rot(SCHWELLE, "Hermes beendete sich", beleg));
-  if (gemessen === null)
-    return mitKind(
-      kind,
-      rot(SCHWELLE, "/healthz kam nach dem Neustart nicht zurueck", {
-        beleg: {
-          ...beleg.beleg,
-          letzteAntwort: letzte.antwort ?? null,
-          messungen: letzte.messungen ?? 0,
-          wiederbereitNachStoerungMs: null,
-          kindAusgabe: letzteZeilen(kind.ausgabe.text),
-        },
-      }),
-    );
+  if (gemessen === null) return rotOhneWiederkehr(kind, SCHWELLE, { beleg: beleg.beleg, letzte });
   return {
     ergebnis: "gruen",
     schwelle: SCHWELLE.wiederBereitMs,

@@ -11,6 +11,7 @@ import { CONVERSATION_DONE_WITH_ANALYSIS, CONVERSATION_IN_PROGRESS } from "../fi
 import { starteGelingendesZusammenfassungsModell } from "../helpers/zusammenfassungs-modell.js";
 import { starteAttrappe } from "./attrappen-server.js";
 import { speichernDesEndes, stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
+import { serverUhrUmgebung, serverUhrVersatzMs, stelleServerUhrVor } from "../helpers/server-uhr.mjs";
 
 const ZEITGRENZE_MS = 120_000;
 const GRENZE = { timeout: ZEITGRENZE_MS };
@@ -23,17 +24,8 @@ const MS_JE_MINUTE = 60_000;
 const WAHL_PFAD = "/v2/calls";
 const TEXML_ANRUF = "/Calls/";
 const GESPRAECH_PFAD = "/v1/convai/conversations/";
-const ERGEBNIS_ABSTAND_MS = 3_000;
-const TAKT_MS = 50;
-const ERNEUT_MS = 3_000;
-const EL_FRIST_MS = 60_000;
-const TOLERANZ_MS = 1_000;
-const STILLE_MS = 2 * TAKT_MS + 1_000;
-const STOERUNG_MS = 8_000;
-const ENDE_NACH_AUFGELEGT_HOECHSTENS_MS = 3_500;
-const ENDE_SPAETESTENS_MS = 4 * ERNEUT_MS + 5_000;
-const NACH_NEUSTART_SPAETESTENS_MS = 70_000;
-const RUHE_NACH_BESTAETIGUNG_MS = 4 * ERNEUT_MS;
+const MS_JE_SEKUNDE = 1_000;
+const UHR_SPRUNG_MS = 61_000;
 const LANGE_HOECHSTDAUER_S = 1_800;
 const LAEUFT_SEIT_S = 90;
 
@@ -175,6 +167,7 @@ before(async () => {
   umgebung.signer = makeTelnyxSigner();
   const env = {
     ...elInboundInitSpawnEnv("agent_9173"),
+    ...serverUhrUmgebung(UHR_SPRUNG_MS),
     ELEVENLABS_OUTBOUND_ENABLED: "true",
     ELEVENLABS_OUTBOUND_UEBER_TELNYX: "true",
     ELEVENLABS_OUTBOUND_VORSPANN: "true",
@@ -182,7 +175,6 @@ before(async () => {
     ELEVENLABS_API_KEY: ELEVENLABS_AUFLEGEN_SCHLUESSEL,
     ELEVENLABS_API_BASE: umgebung.attrappe.url,
     ELEVENLABS_AGENT_PHONE_NUMBER_ID: "phnum_9173",
-    ELEVENLABS_RESULT_POLL_MS: String(ERGEBNIS_ABSTAND_MS),
     ANTHROPIC_BASE_URL: umgebung.modell.url,
     TELNYX_API_BASE: umgebung.attrappe.url,
     TELNYX_API_KEY: TELNYX_AUFLEGEN_SCHLUESSEL,
@@ -191,15 +183,13 @@ before(async () => {
     SKIP_TWILIO_SIGNATURE_CHECK: "false",
     TELNYX_PUBLIC_KEY: umgebung.signer.publicKeyBase64,
     PUBLIC_URL: "https://agent.test",
-    EL_BRIDGE_START_DEADLINE_MS: String(EL_FRIST_MS),
-    FRISTEN_TAKT_MS: String(TAKT_MS),
-    AUFLEGEN_ERNEUT_MS: String(ERNEUT_MS),
   };
   const seed = seedState({
     tenants: [{ id: BETREIBER, status: "active", ownerName: "Jonas Beispiel", firstName: OWNER_TEST_FIRST_NAME }],
     calls: [OHNE_ZUSTAND, MS_GENAU, OHNE_ZUSTAND_GESTOERT, EINGEHEND_TEXML],
   });
   umgebung.srv = await starteHermesAufTestdatenbank({ env, seed });
+  await umgebung.srv.hintergrund.anhalten();
 }, GRENZE);
 
 after(async () => {
@@ -237,27 +227,28 @@ async function datenbankJetzt() {
   return alsMs(zeile.jetzt);
 }
 
-async function warteHoechstens(ms, bedingung) {
-  const signal = AbortSignal.timeout(ms);
-  await umgebung.srv.warteBis({ signal }, bedingung, [umgebung.attrappe.ereignisse]).catch((fehler) => {
-    if (!signal.aborted) throw fehler;
-  });
+const fristenLauf = () => umgebung.srv.hintergrund.starte("fristen");
+
+async function fristenLaufNachSprung() {
+  await stelleServerUhrVor(umgebung.srv);
+  await fristenLauf();
 }
 
-function verstrichen(ms) {
-  const signal = AbortSignal.timeout(ms);
-  return new Promise((weiter) => signal.addEventListener("abort", weiter, { once: true }));
+async function neustartMitUhrWieVorher() {
+  const versatzVorher = serverUhrVersatzMs(umgebung.srv);
+  umgebung.srv = await umgebung.srv.neustart();
+  await umgebung.srv.hintergrund.anhalten();
+  while (serverUhrVersatzMs(umgebung.srv) < versatzVorher) await stelleServerUhrVor(umgebung.srv);
 }
 
-async function nichtMehrAktiv(callId, ms = ENDE_SPAETESTENS_MS) {
-  await warteHoechstens(ms, async () => (await anrufende(callId)).status !== "active");
-  return anrufende(callId);
+function endetZwischen(ende, { vor, nach }, bedeutung) {
+  assert.ok(ende.ende >= vor && ende.ende <= nach, `${bedeutung} (zwischen ${iso(vor)} und ${iso(nach)}); gelesen ${iso(ende.ende)}`);
 }
 
 let zaehler = 0;
 
 function signiert(pfad, roh, typ) {
-  const zeit = String(nowSeconds());
+  const zeit = String(nowSeconds() + serverUhrVersatzMs(umgebung.srv) / MS_JE_SEKUNDE);
   return abrufMitFrist(`${umgebung.srv.localUrl}${pfad}`, {
     method: "POST",
     headers: { "content-type": typ, "telnyx-timestamp": zeit, "telnyx-signature-ed25519": umgebung.signer.sign(zeit, roh) },
@@ -288,15 +279,16 @@ async function anrufStarten() {
   return (await antwort.json()).callId;
 }
 
-async function verbundenerVorspannAnruf(t) {
+async function verbundenerVorspannAnruf() {
   const callId = await anrufStarten();
   telnyx.antworten.set(elVon(callId), () => ANGENOMMEN);
   telnyx.antworten.set(calleeVon(callId), () => ANGENOMMEN);
   assert.equal((await sende(callId, "call.answered")).status, HTTP_OK);
-  await umgebung.srv.warteBis(t, async () => (await anrufende(callId)).elLeitung === elVon(callId), [umgebung.attrappe.ereignisse]);
+  await umgebung.srv.hintergrund.abwarten();
   assert.equal((await sende(callId, "call.answered", elVon(callId))).status, HTTP_OK);
   assert.equal((await sende(callId, "call.playback.ended")).status, HTTP_OK);
-  await umgebung.srv.warteBis(t, async () => (await anrufende(callId)).verbunden, [umgebung.attrappe.ereignisse]);
+  await umgebung.srv.hintergrund.abwarten();
+  assert.equal((await anrufende(callId)).verbunden, true, "Vorbedingung: der Angerufene und ElevenLabs sind verbunden");
   return callId;
 }
 
@@ -324,24 +316,22 @@ const WUNSCH_MIT_MS_SQL = `INSERT INTO leitung_auflegen (leitung, weg, provider,
   VALUES ($1, 'callControl', 'telnyx', $2, $3, now(), NULL, 0, date_trunc('second', now()) - interval '2 seconds' + interval '537 milliseconds') RETURNING gewollt_um`;
 
 test("9173 K1: scheitert nach call.hangup eines verbundenen Vorspann-Anrufs das Schreiben des Endes einige Sekunden lang, bekommt Telnyx 503, und der Anruf endet danach mit dem Moment des ersten call.hangup als Ende, nicht mit dem Ende der Stoerung", GRENZE, async (t) => {
-  const callId = await verbundenerVorspannAnruf(t);
+  const callId = await verbundenerVorspannAnruf();
   const stoerung = await stoereDatenbank(t, hermesSql, speichernDesEndes(callId));
 
-  const aufgelegt = await datenbankJetzt();
+  const vor = await datenbankJetzt();
   assert.equal((await sende(callId, "call.hangup")).status, HTTP_NICHT_ERREICHBAR, "solange das Ende nicht gespeichert ist, bekommt Telnyx auf call.hangup 503");
+  const nach = await datenbankJetzt();
   assert.ok((await stoerung.treffer()) >= 1, "Vorbedingung: Hermes hat versucht, das Ende zu schreiben, und ist gescheitert");
-  await verstrichen(STOERUNG_MS);
+  await fristenLaufNachSprung();
   assert.equal((await sende(callId, "call.hangup")).status, HTTP_NICHT_ERREICHBAR, "auch die erneute Zustellung waehrend der Stoerung bekommt 503");
   assert.equal((await anrufende(callId)).status, "active", "Vorbedingung: waehrend der Stoerung ist das Ende nicht gespeichert");
-  const stoerungVorbei = await datenbankJetzt();
   await stoerung.beheben();
 
-  const ende = await nichtMehrAktiv(callId);
+  await fristenLauf();
+  const ende = await anrufende(callId);
   assert.notEqual(ende.status, "active", "nach der Stoerung holt Hermes das Ende nach, statt den Anruf auf active zu lassen");
-  assert.ok(
-    ende.ende - aufgelegt >= -TOLERANZ_MS && ende.ende - aufgelegt <= ENDE_NACH_AUFGELEGT_HOECHSTENS_MS,
-    `ended_at liegt beim ersten call.hangup (${iso(aufgelegt)}), nicht beim Ende der Stoerung (${iso(stoerungVorbei)}); gelesen ${iso(ende.ende)}`,
-  );
+  endetZwischen(ende, { vor, nach }, "ended_at ist der Moment des ersten call.hangup, nicht das Ende der Stoerung mindestens eine Minute spaeter");
   assert.equal(ende.minuten, Math.ceil((ende.ende - ende.abgehoben) / MS_JE_MINUTE), "gebucht werden die Minuten von answered_at bis zum call.hangup");
   assert.equal((await sende(callId, "call.hangup")).status, HTTP_OK, "ist das Ende gespeichert, bekommt die naechste Zustellung 200");
   assert.deepEqual(await anrufende(callId), ende, "sie aendert am Ende nichts mehr");
@@ -354,55 +344,51 @@ test("9173 K3: bestaetigt Telnyx das Ende der Leitung eines Anrufs ohne Vorspann
   const stoerung = await stoereDatenbank(t, hermesSql, speichernDesEndes(OHNE_ZUSTAND.id));
   const gewollt = await vermerke({ leitung, weg: "callControl", callId: OHNE_ZUSTAND.id });
 
-  await umgebung.srv.warteBis(t, () => befehleFuer(telnyx.auflegen, leitung).length >= 1, [umgebung.attrappe.ereignisse]);
-  await warteHoechstens(ENDE_SPAETESTENS_MS, async () => (await stoerung.treffer()) >= 1);
+  await fristenLauf();
   assert.ok((await stoerung.treffer()) >= 1, "Vorbedingung: Hermes hat nach der Bestaetigung versucht, das Ende zu schreiben, und ist gescheitert");
-  await verstrichen(STILLE_MS);
   assert.equal((await anrufende(OHNE_ZUSTAND.id)).status, "active", "Vorbedingung: vor dem Neustart ist der Anruf noch nicht beendet");
 
-  umgebung.srv = await umgebung.srv.neustart();
-  const neustartUm = await datenbankJetzt();
+  await neustartMitUhrWieVorher();
   await stoerung.beheben();
-  assert.ok(neustartUm - gewollt > TOLERANZ_MS, "Vorbedingung: der Neustart liegt deutlich nach dem Auflegewunsch");
+  await fristenLaufNachSprung();
 
-  const ende = await nichtMehrAktiv(OHNE_ZUSTAND.id, NACH_NEUSTART_SPAETESTENS_MS);
+  const ende = await anrufende(OHNE_ZUSTAND.id);
   assert.deepEqual(
     { status: ende.status, grund: ende.grund },
     { status: "failed", grund: "zustand_fehlt" },
     "nach dem Neustart weiss Hermes noch vom bestaetigten Leitungsende und beendet den Anruf, statt ihn auf active zu lassen",
   );
-  assert.ok(Math.abs(ende.ende - gewollt) <= TOLERANZ_MS, `ended_at ist der Auflegewunsch (${iso(gewollt)}), nicht der Neustart (${iso(neustartUm)}); gelesen ${iso(ende.ende)}`);
+  assert.equal(iso(ende.ende), iso(gewollt), "ended_at ist der Auflegewunsch vor dem Neustart, nicht der Zeitpunkt des Nachholens mindestens eine Minute spaeter");
 });
 
-test("9173 K4: bestaetigt Telnyx das Ende einer Leitung, deren Anruf es nicht mehr gibt, ist der Vermerk weg und Hermes schickt keine weiteren Auflegebefehle", GRENZE, async (t) => {
+test("9173 K4: bestaetigt Telnyx das Ende einer Leitung, deren Anruf es nicht mehr gibt, ist der Vermerk weg und Hermes schickt keine weiteren Auflegebefehle", GRENZE, async () => {
   const leitung = "cc_9173_ohne_anruf";
   telnyx.antworten.set(leitung, () => SCHON_BEENDET);
   await vermerke({ leitung, weg: "callControl", callId: "call_9173_gibt_es_nicht" });
 
-  await umgebung.srv.warteBis(t, () => befehleFuer(telnyx.auflegen, leitung).length >= 1, [umgebung.attrappe.ereignisse]);
-  await warteHoechstens(ENDE_SPAETESTENS_MS, async () => (await vermerkeFuer(leitung)) === 0);
+  await fristenLauf();
+  assert.equal(befehleFuer(telnyx.auflegen, leitung).length, 1, "Vorbedingung: Hermes hat die Leitung aufgelegt, und Telnyx hat ihr Ende bestaetigt");
   assert.equal(await vermerkeFuer(leitung), 0, "nach der Bestaetigung von Telnyx ist der Vermerk zum Auflegen erledigt");
 
-  const befehleVorher = befehleFuer(telnyx.auflegen, leitung).length;
-  await verstrichen(RUHE_NACH_BESTAETIGUNG_MS);
-  assert.equal(befehleFuer(telnyx.auflegen, leitung).length, befehleVorher, "fuer eine bestaetigte Leitung geht kein weiterer Auflegebefehl an Telnyx");
+  await fristenLaufNachSprung();
+  assert.equal(befehleFuer(telnyx.auflegen, leitung).length, 1, "fuer eine bestaetigte Leitung geht kein weiterer Auflegebefehl an Telnyx");
 });
 
-test("9173 K5: ein Zwischenstatus in-progress ueber /voice/status laesst den Vermerk zum Auflegen eines eingehenden TeXML-Anrufs stehen, erst ein Endstatus erledigt ihn", GRENZE, async (t) => {
+test("9173 K5: ein Zwischenstatus in-progress ueber /voice/status laesst den Vermerk zum Auflegen eines eingehenden TeXML-Anrufs stehen, erst ein Endstatus erledigt ihn", GRENZE, async () => {
   const sid = EINGEHEND_TEXML.twilioSid;
   await vermerke({ leitung: sid, weg: "texml", callId: EINGEHEND_TEXML.id, faelligInMs: MS_JE_MINUTE });
 
   assert.equal((await meldeStatus(EINGEHEND_TEXML, "in-progress")).status, HTTP_OK);
   await umgebung.srv.hintergrund.abwarten();
-  await verstrichen(STILLE_MS);
+  await fristenLauf();
   assert.equal(await vermerkeFuer(sid), 1, "in-progress ist kein Ende der Leitung, der Wunsch aufzulegen bleibt bestehen");
 
   assert.equal((await meldeStatus(EINGEHEND_TEXML, "completed")).status, HTTP_OK);
-  await umgebung.srv.warteBis(t, async () => (await vermerkeFuer(sid)) === 0, [umgebung.attrappe.ereignisse]);
+  await umgebung.srv.hintergrund.abwarten();
   assert.equal(await vermerkeFuer(sid), 0, "completed bestaetigt das Ende der Leitung");
 });
 
-test("9173 H2: bestaetigt Telnyx das Ende einer Leitung, endet der Anruf auf die Millisekunde genau mit dem Auflegewunsch als Ende", GRENZE, async (t) => {
+test("9173 H2: bestaetigt Telnyx das Ende einer Leitung, endet der Anruf auf die Millisekunde genau mit dem Auflegewunsch als Ende", GRENZE, async () => {
   const leitung = MS_GENAU.callControlId;
   telnyx.antworten.set(leitung, () => SCHON_BEENDET);
   telnyx.antworten.set(MS_GENAU.elCallControlId, () => ANGENOMMEN);
@@ -412,13 +398,13 @@ test("9173 H2: bestaetigt Telnyx das Ende einer Leitung, endet der Anruf auf die
   const gewollt = alsMs(zeile.gewollt_um);
   assert.notEqual(gewollt % 1_000, 0, "Vorbedingung: der Auflegewunsch hat einen Bruchteil einer Sekunde");
 
-  await umgebung.srv.warteBis(t, async () => (await anrufende(MS_GENAU.id)).status !== "active", [umgebung.attrappe.ereignisse]);
+  await fristenLauf();
   const ende = await anrufende(MS_GENAU.id);
+  assert.notEqual(ende.status, "active", "nach der Bestaetigung von Telnyx ist der Anruf beendet");
   assert.equal(iso(ende.ende), iso(gewollt), "ended_at ist der Auflegewunsch mit seinen Millisekunden, nicht auf die Sekunde gerundet");
   assert.equal(ende.minuten, Math.ceil((ende.ende - ende.abgehoben) / MS_JE_MINUTE), "gebucht werden die Minuten von answered_at bis zum Auflegewunsch");
 });
 
-const NACH_STOERUNG_SPAETESTENS_MS = 30_000;
 const TRANSKRIPT_SQL = "INSERT INTO transcript_segment (call_id, tenant_id, role, text, at) VALUES ($1, $2, 'user', 'Donnerstag um zehn passt mir', now()::text)";
 const NACH_DEM_ENDE_SQL = `SELECT c.billed_at, c.transcript_closed_at,
     (SELECT count(*)::int FROM transcript_segment s WHERE s.call_id = c.id) AS transkript,
@@ -433,32 +419,30 @@ async function nachDemEnde(callId) {
 }
 
 test("9173 K6: scheitert nach call.hangup eines verbundenen Vorspann-Anrufs einmal das Entnehmen des Vorspann-Zustands, bekommt Telnyx 503, und der Anruf endet mit der naechsten Zustellung wie ein Anruf ohne Fehler", GRENZE, async (t) => {
-  const referenz = await verbundenerVorspannAnruf(t);
+  const referenz = await verbundenerVorspannAnruf();
   assert.equal((await sende(referenz, "call.hangup")).status, HTTP_OK);
-  const referenzEnde = await nichtMehrAktiv(referenz);
+  const referenzEnde = await anrufende(referenz);
   assert.notEqual(referenzEnde.status, "active", "Vorbedingung: ohne Fehler endet der Referenzanruf mit dem call.hangup");
 
-  const callId = await verbundenerVorspannAnruf(t);
+  const callId = await verbundenerVorspannAnruf();
   const stoerung = await stoereDatenbank(t, hermesSql, { tabelle: "vorspann_zustand", bei: "DELETE", wenn: `OLD.call_id = '${callId}'`, hoechstens: 1 });
-  const aufgelegt = await datenbankJetzt();
+  const vor = await datenbankJetzt();
   assert.equal((await sende(callId, "call.hangup")).status, HTTP_NICHT_ERREICHBAR, "Telnyx bekommt auf call.hangup 503 und stellt es deshalb noch einmal zu");
   assert.ok((await stoerung.treffer()) >= 1, "Vorbedingung: Hermes hat versucht, den Vorspann-Zustand zu entnehmen, und ist einmal gescheitert");
 
   assert.equal((await sende(callId, "call.hangup")).status, HTTP_OK, "die erneute Zustellung bekommt 200");
+  const nach = await datenbankJetzt();
   const ende = await anrufende(callId);
   assert.notEqual(ende.status, "active", "mit der 200 auf die erneute Zustellung ist der Anruf beendet");
   assert.equal(ende.status, referenzEnde.status, "der Anruf endet mit demselben Status wie ein call.hangup ohne Fehler");
-  assert.ok(
-    ende.ende - aufgelegt >= -TOLERANZ_MS && ende.ende - aufgelegt <= ENDE_NACH_AUFGELEGT_HOECHSTENS_MS,
-    `ended_at liegt kurz nach dem call.hangup (${iso(aufgelegt)}); gelesen ${iso(ende.ende)}`,
-  );
+  endetZwischen(ende, { vor, nach }, "ended_at liegt zwischen dem ersten call.hangup und der Antwort auf die erneute Zustellung");
 });
 
 const GESTOERTES_ENDE = [
   {
     fall: "mit Vorspann-Zustand",
-    aufbau: async (t) => {
-      const callId = await verbundenerVorspannAnruf(t);
+    aufbau: async () => {
+      const callId = await verbundenerVorspannAnruf();
       return { callId, calleeLeitung: calleeVon(callId), andereLeitung: elVon(callId) };
     },
   },
@@ -474,7 +458,7 @@ const GESTOERTES_ENDE = [
 
 for (const { fall, aufbau } of GESTOERTES_ENDE) {
   test(`9173 K7 (${fall}): scheitert nach call.hangup das Schreiben des Endes einige Sekunden lang, bekommt der Kunde keine Fehlermeldung zum laufenden Anruf, das Transkript bleibt, und abgerechnet wird erst nach dem gespeicherten Ende`, GRENZE, async (t) => {
-    const { callId, calleeLeitung, andereLeitung } = await aufbau(t);
+    const { callId, calleeLeitung, andereLeitung } = await aufbau();
     await umgebung.srv.sql(TRANSKRIPT_SQL, [callId, BETREIBER]);
     const vorher = await nachDemEnde(callId);
     assert.ok(vorher.transkript >= 1, "Vorbedingung: der Anruf hat ein Transkript");
@@ -482,7 +466,7 @@ for (const { fall, aufbau } of GESTOERTES_ENDE) {
 
     assert.equal((await sende(callId, "call.hangup", calleeLeitung)).status, HTTP_NICHT_ERREICHBAR, "Telnyx bekommt auf call.hangup 503");
     assert.ok((await stoerung.treffer()) >= 1, "Vorbedingung: Hermes hat versucht, das Ende zu schreiben, und ist gescheitert");
-    await verstrichen(STOERUNG_MS);
+    await fristenLaufNachSprung();
     assert.equal((await anrufende(callId)).status, "active", "Vorbedingung: waehrend der Stoerung ist das Ende nicht gespeichert");
     assert.ok(befehleFuer(telnyx.auflegen, andereLeitung).length >= 1, "die andere Leitung wird trotz des gescheiterten Endes aufgelegt");
     assert.deepEqual(
@@ -494,7 +478,7 @@ for (const { fall, aufbau } of GESTOERTES_ENDE) {
     await stoerung.beheben();
     assert.equal((await sende(callId, "call.hangup", calleeLeitung)).status, HTTP_OK, "nach der Stoerung bekommt die erneute Zustellung 200");
     assert.notEqual((await anrufende(callId)).status, "active", "mit der 200 ist das Ende gespeichert");
-    await warteHoechstens(NACH_STOERUNG_SPAETESTENS_MS, async () => (await nachDemEnde(callId)).abgerechnet);
+    await umgebung.srv.hintergrund.abwarten();
     assert.equal((await nachDemEnde(callId)).abgerechnet, true, "nach dem gespeicherten Ende ist der Anruf abgerechnet");
   });
 }
@@ -511,21 +495,22 @@ async function klingelnderVorspannAnruf() {
   return callId;
 }
 
-async function abgehobenerVorspannAnruf(t) {
+async function abgehobenerVorspannAnruf() {
   const callId = await klingelnderVorspannAnruf();
   assert.equal((await sende(callId, "call.answered")).status, HTTP_OK);
-  await umgebung.srv.warteBis(t, async () => (await anrufende(callId)).elLeitung === elVon(callId), [umgebung.attrappe.ereignisse]);
+  await umgebung.srv.hintergrund.abwarten();
+  assert.equal((await anrufende(callId)).elLeitung, elVon(callId), "Vorbedingung: Hermes hat nach dem Abheben die Leitung zu ElevenLabs gewaehlt");
   return callId;
 }
 
 for (const { fall, aufbau } of NICHT_VERBUNDEN) {
   test(`9173 K8 (${fall}): scheitert nach call.hangup das Schreiben des Endes und stellt Telnyx sofort nach der 503 erneut zu, sieht der Kunde denselben Status und Grund wie ohne Fehler`, GRENZE, async (t) => {
-    const referenz = await aufbau(t);
+    const referenz = await aufbau();
     assert.equal((await sende(referenz, "call.hangup")).status, HTTP_OK);
-    const ohneFehler = await nichtMehrAktiv(referenz);
+    const ohneFehler = await anrufende(referenz);
     assert.notEqual(ohneFehler.status, "active", "Vorbedingung: ohne Fehler endet der Referenzanruf mit dem call.hangup");
 
-    const callId = await aufbau(t);
+    const callId = await aufbau();
     const stoerung = await stoereDatenbank(t, hermesSql, { ...speichernDesEndes(callId), hoechstens: 1 });
     assert.equal((await sende(callId, "call.hangup")).status, HTTP_NICHT_ERREICHBAR);
     assert.equal((await sende(callId, "call.hangup")).status, HTTP_OK, "die erneute Zustellung bekommt 200");
@@ -541,13 +526,13 @@ for (const { fall, aufbau } of NICHT_VERBUNDEN) {
 }
 
 test("9011 Aufgelegt: beendet Hermes einen abgehobenen, nie verbundenen Anruf nach einer Stoerung selbst, bevor Telnyx erneut zustellt, bekommt der Kunde trotzdem genau eine Meldung ueber den gescheiterten Anruf", GRENZE, async (t) => {
-  const callId = await abgehobenerVorspannAnruf(t);
+  const callId = await abgehobenerVorspannAnruf();
   const stoerung = await stoereDatenbank(t, hermesSql, speichernDesEndes(callId));
   assert.equal((await sende(callId, "call.hangup")).status, HTTP_NICHT_ERREICHBAR);
   await stoerung.beheben();
 
-  assert.notEqual((await nichtMehrAktiv(callId)).status, "active", "Vorbedingung: Hermes beendet den Anruf ohne erneute Zustellung");
-  await warteHoechstens(NACH_STOERUNG_SPAETESTENS_MS, async () => (await nachDemEnde(callId)).meldungen >= 1);
+  await fristenLauf();
+  assert.notEqual((await anrufende(callId)).status, "active", "Vorbedingung: Hermes beendet den Anruf ohne erneute Zustellung");
   assert.equal((await nachDemEnde(callId)).meldungen, 1, "der Kunde erfaehrt vom gescheiterten Anruf");
 
   assert.equal((await sende(callId, "call.hangup")).status, HTTP_OK);
@@ -571,61 +556,62 @@ async function fuerDenKunden(callId) {
   return { ...rest, meldungen: meldungen.map((text) => text.split(": ").at(-1)) };
 }
 
-async function verbundenesGespraech(t) {
-  const callId = await verbundenerVorspannAnruf(t);
+async function verbundenesGespraech() {
+  const callId = await verbundenerVorspannAnruf();
   await umgebung.srv.sql("UPDATE call SET elevenlabs_conversation_id = $2 WHERE id = $1", [callId, gespraechVon(callId)]);
   return callId;
 }
 
-const ABRUF_FAELLIG_SQL = "UPDATE anruf_frist SET faellig_um = now() - interval '1 second' WHERE call_id = $1 AND art = 'abfrage'";
-
 async function liefertDasGespraechSpaeter(callId) {
-  await verstrichen(STILLE_MS);
+  await fristenLauf();
+  assert.equal((await nachDemEnde(callId)).meldungen, 0, "Vorbedingung: solange ElevenLabs das Gespraech nicht liefert, bekommt der Kunde keine Meldung");
   elevenLabs.fertig.add(gespraechVon(callId));
-  await hermesSql(ABRUF_FAELLIG_SQL, [callId]);
-  await warteHoechstens(NACH_STOERUNG_SPAETESTENS_MS, async () => (await nachDemEnde(callId)).meldungen >= 1);
+  await fristenLaufNachSprung();
 }
 
 test("9011 Aufgelegt: beendet Hermes ein verbundenes Gespraech nach einer Stoerung selbst, bevor Telnyx erneut zustellt und bevor ElevenLabs das Gespraech liefert, bekommt der Kunde genau eine Meldung, und sie fasst das Gespraech zusammen, nicht nur den Eroeffnungssatz", GRENZE, async (t) => {
-  const ohneStoerung = await verbundenesGespraech(t);
+  const ohneStoerung = await verbundenesGespraech();
   assert.equal((await sende(ohneStoerung, "call.hangup")).status, HTTP_OK);
   await liefertDasGespraechSpaeter(ohneStoerung);
   const erwartet = { status: "completed", summary: AUS_DEM_GESPRAECH, buchungen: 1, zeilen: 0, meldungen: [AUS_DEM_GESPRAECH] };
   assert.deepEqual(await fuerDenKunden(ohneStoerung), erwartet, "Vorbedingung: ohne Stoerung beruht die Meldung auf dem Gespraech");
 
-  const callId = await verbundenesGespraech(t);
+  const callId = await verbundenesGespraech();
   const stoerung = await stoereDatenbank(t, hermesSql, speichernDesEndes(callId));
   assert.equal((await sende(callId, "call.hangup")).status, HTTP_NICHT_ERREICHBAR);
   await stoerung.beheben();
-  assert.notEqual((await nichtMehrAktiv(callId)).status, "active", "Vorbedingung: Hermes beendet den Anruf ohne erneute Zustellung");
+  await fristenLauf();
+  assert.notEqual((await anrufende(callId)).status, "active", "Vorbedingung: Hermes beendet den Anruf ohne erneute Zustellung");
   await liefertDasGespraechSpaeter(callId);
   assert.deepEqual(await fuerDenKunden(callId), erwartet, "nach der Stoerung bekommt der Kunde dasselbe wie ohne: eine Meldung ueber das Gespraech, eine Buchung, und keine verspaeteten Gespraechszeilen");
 
   assert.equal((await sende(callId, "call.hangup")).status, HTTP_OK);
-  await verstrichen(2 * ERGEBNIS_ABSTAND_MS + STILLE_MS);
+  await fristenLaufNachSprung();
   assert.deepEqual(await fuerDenKunden(callId), erwartet, "die spaete Zustellung aendert nichts mehr");
 });
 
 const auflegeBefehle = (leitung) => befehleFuer(telnyx.auflegen, leitung).length;
 
 test("9012: legt der Angerufene auf und lassen sich weder das Ende noch der Auflegewunsch speichern und scheitert der Befehl an die Leitung zu ElevenLabs, legt Hermes sie ohne Ereignis von aussen erneut auf, sobald es das Ende nachgeholt hat", GRENZE, async (t) => {
-  const callId = await verbundenerVorspannAnruf(t);
+  const callId = await verbundenerVorspannAnruf();
   telnyx.antworten.set(elVon(callId), () => SCHEITERT);
   const ende = await stoereDatenbank(t, hermesSql, speichernDesEndes(callId));
   const wunsch = await stoereDatenbank(t, hermesSql, { tabelle: "leitung_auflegen", bei: "INSERT", wenn: `NEW.leitung = '${elVon(callId)}'` });
 
   assert.equal((await sende(callId, "call.hangup")).status, HTTP_NICHT_ERREICHBAR);
-  await umgebung.srv.warteBis(t, () => auflegeBefehle(elVon(callId)) >= 1, [umgebung.attrappe.ereignisse]);
+  await umgebung.srv.hintergrund.abwarten();
+  assert.ok(auflegeBefehle(elVon(callId)) >= 1, "Vorbedingung: Hermes hat versucht, die Leitung zu ElevenLabs aufzulegen");
   assert.ok((await ende.treffer()) >= 1, "Vorbedingung: Hermes konnte das Ende nicht speichern");
   assert.ok((await wunsch.treffer()) >= 1, "Vorbedingung: Hermes konnte den Auflegewunsch nicht speichern");
-  await verstrichen(STILLE_MS);
+  await fristenLaufNachSprung();
   assert.equal((await anrufende(callId)).status, "active", "Vorbedingung: waehrend der Stoerung ist das Ende nicht gespeichert");
   const vorher = auflegeBefehle(elVon(callId));
 
   await wunsch.beheben();
   await ende.beheben();
-  assert.notEqual((await nichtMehrAktiv(callId)).status, "active", "Vorbedingung: Hermes holt das Ende ohne erneute Zustellung nach");
-  await warteHoechstens(ENDE_SPAETESTENS_MS, () => auflegeBefehle(elVon(callId)) > vorher);
+  await fristenLauf();
+  assert.notEqual((await anrufende(callId)).status, "active", "Vorbedingung: Hermes holt das Ende ohne erneute Zustellung nach");
+  await fristenLaufNachSprung();
   telnyx.antworten.set(elVon(callId), () => SCHON_BEENDET);
   assert.ok(auflegeBefehle(elVon(callId)) > vorher, `nach dem nachgeholten Ende bekommt die noch offene Leitung zu ElevenLabs erneut einen Auflegebefehl; vorher ${vorher}, danach ${auflegeBefehle(elVon(callId))}`);
   assert.equal(auflegeBefehle(calleeVon(callId)), 0, "die Leitung des Angerufenen ist schon beendet und bekommt keinen Befehl");
@@ -637,14 +623,14 @@ const WER_LEGT_AUF = [
 ];
 
 for (const { wer, gemeldet, andere } of WER_LEGT_AUF) {
-  test(`9012: legt ${wer} ein verbundenes Gespraech auf, bekommt nur die andere Leitung einen Auflegebefehl, und zwar genau einen`, GRENZE, async (t) => {
-    const callId = await verbundenerVorspannAnruf(t);
+  test(`9012: legt ${wer} ein verbundenes Gespraech auf, bekommt nur die andere Leitung einen Auflegebefehl, und zwar genau einen`, GRENZE, async () => {
+    const callId = await verbundenerVorspannAnruf();
     telnyx.antworten.set(andere(callId), () => SCHON_BEENDET);
     assert.equal((await sende(callId, "call.hangup", gemeldet(callId))).status, HTTP_OK);
-    assert.notEqual((await nichtMehrAktiv(callId)).status, "active");
-    await umgebung.srv.warteBis(t, () => auflegeBefehle(andere(callId)) >= 1, [umgebung.attrappe.ereignisse]);
+    await umgebung.srv.hintergrund.abwarten();
+    assert.notEqual((await anrufende(callId)).status, "active", "Vorbedingung: das Gespraech ist beendet");
 
-    await verstrichen(ERNEUT_MS + STILLE_MS);
+    await fristenLaufNachSprung();
     assert.deepEqual(
       { gemeldet: auflegeBefehle(gemeldet(callId)), andere: auflegeBefehle(andere(callId)) },
       { gemeldet: 0, andere: 1 },
