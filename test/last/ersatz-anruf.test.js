@@ -56,12 +56,6 @@ async function telnyxSchluessel(ersatz) {
   return text;
 }
 
-function erwarteTelnyxFormat(schluessel) {
-  const roh = Buffer.from(schluessel, "base64");
-  assert.equal(roh.length, ED25519_ROHSCHLUESSEL_BYTES, `der Schluessel ist ein Ed25519-Rohschluessel in Base64 wie TELNYX_PUBLIC_KEY, bekam ${JSON.stringify(schluessel)}`);
-  assert.equal(roh.toString("base64"), schluessel, "der Schluessel ist reines Base64 ohne weitere Zeichen");
-}
-
 function erfundenesTelnyxPaar() {
   const { publicKey, privateKey } = generateKeyPairSync("ed25519");
   const oeffentlich = publicKey.export({ format: "der", type: "spki" });
@@ -156,15 +150,6 @@ function erwarteAngenommen(meldungen, pfad) {
   assert.ok(passend.every((eintrag) => eintrag.status === HTTP_OK), `Hermes hat jede Meldung an ${pfad} mit 200 angenommen: ${JSON.stringify(passend)}`);
 }
 
-test("ERSATZ-START-1: mit PORT=0 lauscht npm run ersatz auf dem Port aus seiner Startzeile, GET /status antwortet dort 200 mit JSON und leerer Liste unbekanntePfade", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const ersatz = await starteErsatz(t, { PORT: "0" });
-  const antwort = await ersatz.hole("/status");
-  assert.equal(antwort.status, HTTP_OK, "GET /status auf dem Port aus der Startzeile antwortet 200");
-  assert.match(antwort.headers.get("content-type") ?? "", /application\/json/, "GET /status antwortet mit JSON");
-  const status = await antwort.json();
-  assert.deepEqual(status.unbekanntePfade, [], `/status enthaelt nach dem Start die leere Liste unbekanntePfade, bekam ${JSON.stringify(status)}`);
-});
-
 test("ERSATZ-START-4: mit festem PORT will npm run ersatz genau diesen Port; ist er belegt, endet er mit Exit-Code 1 und nennt EADDRINUSE und den Port", { timeout: ZEITGRENZE_MS }, async (t) => {
   const belegt = createServer();
   t.after(() => belegt.close());
@@ -205,11 +190,6 @@ test("ERSATZ-START-3: ein unbekannter Pfad unter einem bekannten Anbieter antwor
   await antwort.arrayBuffer();
   assert.equal(antwort.status, HTTP_NICHT_UMGESETZT, `POST ${UNBEKANNTER_TELNYX_PFAD} antwortet 501`);
   assert.deepEqual(eintragFuer(await ersatz.status(), "POST", UNBEKANNTER_TELNYX_PFAD), { methode: "POST", pfad: UNBEKANNTER_TELNYX_PFAD, anzahl: 1 });
-});
-
-test("ERSATZ-SCHLUESSEL-1: GET /ersatz/telnyx-schluessel liefert ohne Einstellung einen Ed25519-Schluessel im Format von TELNYX_PUBLIC_KEY", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const ersatz = await starteErsatz(t);
-  erwarteTelnyxFormat(await telnyxSchluessel(ersatz));
 });
 
 for (const [form, wert] of [

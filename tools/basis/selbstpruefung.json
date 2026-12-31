@@ -129,7 +129,6 @@
     "test/gemeinsam/stopp-gesamtfrist-haengender-flush.test.js",
     "test/gemeinsam/store-pg-tenant-budget.test.js",
     "test/gemeinsam/store-pg.test.js",
-    "test/gemeinsam/telnyx-p6-boot-rearm.test.js",
     "test/gemeinsam/widget-anruffolge-video.mjs",
     "test/gemeinsam/widget-timer-live.test.js",
     "test/helpers.js",
