@@ -7,19 +7,19 @@ const mitZusatztaste = ({ metaKey, ctrlKey, shiftKey, altKey }) => metaKey || ct
 
 export function wireKontakt() {
   const karte = document.querySelector("dialog.kt");
-  let gedruecktAuf;
+  const liegtDaneben = (ziel) => !karte.querySelector(".kt-innen").contains(ziel);
+  let danebenGedrueckt = false;
 
   const beruhigeKopie = kopierknopf({ knopf: karte.querySelector(".kt-adresse button"), quelle: karte.querySelector(".kt-adresse b") });
 
-  document.addEventListener("pointerdown", ({ target }) => {
-    gedruecktAuf = target;
+  document.addEventListener("mousedown", ({ target }) => {
+    danebenGedrueckt = liegtDaneben(target);
   });
 
   document.addEventListener("click", (event) => {
     const { target } = event;
-    if (karte.contains(target)) {
-      const daneben = target === karte && gedruecktAuf === karte;
-      if (daneben || target.closest("[data-kontakt-zu]")) karte.close();
+    if (karte.open) {
+      if ((danebenGedrueckt && liegtDaneben(target)) || target.closest("[data-kontakt-zu]")) karte.close();
       return;
     }
     const verweis = target.closest(VERWEIS);
