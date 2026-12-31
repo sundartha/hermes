@@ -13,7 +13,7 @@ const SCHLIESSEN = "Back";
 const FRAGE = "What would you like to tell us?";
 const DANKE = "Thank you.";
 const ANGEKOMMEN = "Your feedback has reached the Hermes team.";
-const GESCHEITERT = "Not sent. Please try again later, and leave out passwords and card numbers.";
+const GESCHEITERT = "Not sent. Please try again later, and leave out passwords and card numbers. If it still fails, refresh or reconnect Hermes in your assistant's settings.";
 
 interface Fenster extends WerkzeugFenster {
   readonly document: Document;
