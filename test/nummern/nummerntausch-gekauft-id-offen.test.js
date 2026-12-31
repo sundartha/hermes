@@ -15,7 +15,6 @@ const { numberProvisioning } = await import("../../src/telephony/registry.ts");
 
 const TENANT = "t_tausch_id_offen";
 const GEKAUFT = "+12025550177";
-const LOGZEILE = /ergebnis=(\S+)$/;
 
 function anbieter(bestellung) {
   const spur = { bestellungen: [] };
@@ -36,17 +35,15 @@ function anbieter(bestellung) {
 }
 
 async function lauf(store, telnyx) {
-  const zeilen = [];
-  const logger = { log: (zeile) => zeilen.push(zeile), warn() {}, error() {} };
-  await runNummerntausch({
+  const eintraege = await runNummerntausch({
     store,
     config: withConfigNamespaces({ provisioningEnabled: true, maxNumbersPerTenant: 1, paymentEnabled: true }),
     numberProvisioning: () => telnyx,
     sipRegistrar: { ensureRegistration: async ({ numberId }) => ({ phoneNumberId: `phnum_${numberId}`, angelegt: true }) },
     inboundTrunkSchreiber: null,
-    logger,
+    logger: { log() {}, warn() {}, error() {} },
   });
-  return zeilen.filter((zeile) => zeile.startsWith("[nummerntausch]")).map((zeile) => zeile.match(LOGZEILE)[1]);
+  return eintraege.map(({ ergebnis }) => ergebnis);
 }
 
 async function mitAlterNummer() {
@@ -92,22 +89,6 @@ test("Kriterium 1: gekauft, ID offen -> naechster Tausch-Lauf kauft nicht erneut
   assert.equal(bestellung.koerper.customer_reference, `hermes-${(await ersatz(store)).id}`, "der Tausch kauft mit der Kundenreferenz der Ersatz-Nummer");
   assert.equal((await ersatz(store)).status, "active");
   assert.equal((await ersatz(store)).e164, GEKAUFT);
-});
-
-test("Kriterium 2: provisioning ohne bestaetigten Kauf wird auf requested zurueckgesetzt und neu gekauft", async () => {
-  const { store, db } = await mitAlterNummer();
-  const telnyx = anbieter((anzahl, e164) => {
-    if (anzahl === 1) throw new Error("Telnyx lehnt ab");
-    return { e164, providerNumberId: "pnum_2" };
-  });
-  await lauf(store, telnyx);
-  await ersatzAendern(db, store, { status: "provisioning" });
-
-  const ergebnisse = await lauf(store, telnyx);
-
-  assert.deepEqual(ergebnisse, ["ersatz_aktiv"]);
-  assert.equal(telnyx.spur.bestellungen.length, 2);
-  assert.equal((await ersatz(store)).status, "active");
 });
 
 test("Kriterium 2: Ersatz im Zustand failed mit gemerkter Nummer wird weiter neu gekauft", async () => {

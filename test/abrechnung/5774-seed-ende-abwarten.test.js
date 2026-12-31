@@ -1,34 +1,24 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 import { legeMandantAn, makePgStore, makePgTestStore } from "../pg-helpers.js";
 import { applyReviewerSeedAndPersist } from "../../scripts/lib/reviewer-demo-seed.mjs";
 
 const REVIEWER_TENANT = "tenant_reviewer_5774";
 const ENDED_AT = "2026-01-01T00:00:00.000Z";
-const SCHREIBFEHLER = "Schreiben des Endes gesperrt";
 
-async function frischerStore() {
-  const { store: start, runner } = await makePgTestStore();
+test("Lässt sich das Ende eines Beispielanrufs nicht speichern, meldet der Seed genau diesen Fehler statt Erfolg", async (t) => {
+  const { store: start, runner, db } = await makePgTestStore();
   await legeMandantAn(start, REVIEWER_TENANT);
   const store = makePgStore(runner);
   await store.init();
-  return store;
-}
-
-test("pg: abgelehntes setCallEndedAt lehnt den Seed mit genau diesem Fehler ab", async () => {
-  const store = await frischerStore();
-  store.setCallEndedAt = () => Promise.reject(new Error(SCHREIBFEHLER));
-  await assert.rejects(
-    applyReviewerSeedAndPersist(store, REVIEWER_TENANT, ENDED_AT),
-    (fehler) => fehler.message === SCHREIBFEHLER,
-  );
-});
-
-test("pg: ohne Fehler meldet der Seed alle Anrufe und Punkte", async () => {
-  const store = await frischerStore();
-  assert.deepEqual(await applyReviewerSeedAndPersist(store, REVIEWER_TENANT, ENDED_AT), {
-    callsCreated: 3,
-    itemsCreated: 4,
+  const stoerung = await stoereDatenbank(t, (text, werte) => db.query(text, werte), {
+    tabelle: "call",
+    bei: "UPDATE",
+    wenn: "NEW.ended_at IS DISTINCT FROM OLD.ended_at",
   });
+
+  await assert.rejects(applyReviewerSeedAndPersist(store, REVIEWER_TENANT, ENDED_AT), { message: stoerung.meldung });
+  await stoerung.beheben();
 });

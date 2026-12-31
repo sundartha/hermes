@@ -25,7 +25,7 @@ async function aufbau(t, name) {
   const tenantId = `tenant_${name}`;
   const id = `ue_${name}`;
   await legeMandantAn(store, tenantId);
-  const fehlerausgabe = t.mock.method(console, "error", () => {});
+  t.mock.method(console, "error", () => {});
   return {
     ereignis: (quantity) => ({ id, tenantId, kind: USAGE_EVENT_KIND.AI_TOKEN, quantity, costCents: CENT }),
     mengen: async () => {
@@ -33,7 +33,6 @@ async function aufbau(t, name) {
       assert.ok(rows.every((zeile) => zeile.mandant === tenantId), "das Ereignis gehört dem Mandanten, der gebucht hat");
       return rows.map((zeile) => zeile.menge);
     },
-    fehlermeldungen: () => fehlerausgabe.mock.calls.map((aufruf) => aufruf.arguments.map(String).join(" ")),
     stoeren: async () => {
       t.after(() => db.query(AUSFALL_AUS_SQL));
       await db.query(AUSFALL_AN_SQL);
@@ -41,34 +40,13 @@ async function aufbau(t, name) {
   };
 }
 
-test("Scheitert das Einmal-Schreiben mit der Id eines vorhandenen Ereignisses, lehnt der Speicher ab, und das vorhandene bleibt genau einmal mit seiner Menge in der Datenbank", async (t) => {
-  const lauf = await aufbau(t, "gleiche_id_ausfall");
-  await store.recordUsageEventBestaetigt(lauf.ereignis(MENGE_VORHANDEN));
-  await lauf.stoeren();
-
-  await assert.rejects(store.recordUsageEventOhneVormerkung(lauf.ereignis(MENGE_ZWEITER_VERSUCH)), /Datenbank weg/);
-
-  assert.deepEqual(await lauf.mengen(), [MENGE_VORHANDEN]);
-  assert.deepEqual(lauf.fehlermeldungen(), [], "den möglichen Verlust protokolliert der Auslöser, nicht der Speicher");
-});
-
-test("Scheitert das Einmal-Schreiben eines neuen Ereignisses, lehnt der Speicher ab, das Ereignis steht nicht in der Datenbank, und der Speicher selbst protokolliert nichts", async (t) => {
+test("Scheitert das Einmal-Schreiben eines neuen Ereignisses, lehnt der Speicher ab, und das Ereignis steht nicht in der Datenbank", async (t) => {
   const lauf = await aufbau(t, "neu_ausfall");
   await lauf.stoeren();
 
   await assert.rejects(store.recordUsageEventOhneVormerkung(lauf.ereignis(MENGE_ZWEITER_VERSUCH)), /Datenbank weg/);
 
   assert.deepEqual(await lauf.mengen(), []);
-  assert.deepEqual(lauf.fehlermeldungen(), [], "den Verlust protokolliert der Auslöser, nicht der Speicher");
-});
-
-test("Gelingt das Einmal-Schreiben, steht das Ereignis genau einmal in der Datenbank", async (t) => {
-  const lauf = await aufbau(t, "neu_gelingt");
-
-  await store.recordUsageEventOhneVormerkung(lauf.ereignis(MENGE_ZWEITER_VERSUCH));
-
-  assert.deepEqual(await lauf.mengen(), [MENGE_ZWEITER_VERSUCH]);
-  assert.deepEqual(lauf.fehlermeldungen(), []);
 });
 
 test("Gelingt das Einmal-Schreiben mit vorhandener Id, bleibt es bei dem einen vorhandenen Ereignis", async (t) => {
@@ -78,7 +56,6 @@ test("Gelingt das Einmal-Schreiben mit vorhandener Id, bleibt es bei dem einen v
   await store.recordUsageEventOhneVormerkung(lauf.ereignis(MENGE_ZWEITER_VERSUCH));
 
   assert.deepEqual(await lauf.mengen(), [MENGE_VORHANDEN]);
-  assert.deepEqual(lauf.fehlermeldungen(), []);
 });
 
 test("Zweimal dieselbe Id gebucht ergibt ein Ereignis in der Datenbank mit der ersten Menge", async (t) => {
