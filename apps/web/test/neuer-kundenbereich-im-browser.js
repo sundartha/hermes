@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { uhrAnhalten } from "../../../test/helpers/test-uhr.js";
 import { nummerStatusText } from "../../../src/i18n/nummer-status-text.ts";
+import { findPlan } from "../src/lib/plans.js";
 import { builtSite, GATEWAY_URL as GATEWAY, removeBuild } from "./gebaute-seite.js";
 import { answerAsStripe } from "./stripe-attrappe.js";
 import { findChrome, gatewayCsp, serveSite, startBrowser } from "./neue-seite-im-browser.js";
@@ -93,12 +94,13 @@ export function json(status, body) {
   return { status, type: "application/json", body: JSON.stringify(body) };
 }
 
-function subscriptionPart({ zustand, planSlug, currentPeriodEnd, cancelAtPeriodEnd }, booked) {
+function subscriptionPart({ zustand, planSlug, currentPeriodEnd, cancelAtPeriodEnd, talkTimeRatio = findPlan(planSlug)?.talkTimeRatio ?? null }, booked) {
   return {
     planSlug: booked ? planSlug : null,
     currentPeriodEnd: booked ? currentPeriodEnd : null,
     cancelAtPeriodEnd,
     zustand,
+    talkTimeRatio: booked ? talkTimeRatio : null,
   };
 }
 

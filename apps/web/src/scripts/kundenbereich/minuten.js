@@ -49,10 +49,10 @@ let result = null;
 function select({ state, data }) {
   if (state !== AUTH_STATE.AUTHENTICATED) return null;
   const minutePacks = minutePacksFrom(data);
-  const { zustand, planSlug, cancelAtPeriodEnd, currentPeriodEnd } = data.subscription ?? {};
+  const { zustand, planSlug, talkTimeRatio, cancelAtPeriodEnd, currentPeriodEnd } = data.subscription ?? {};
   if (!minutePacks || zustand !== "aktiv" || cancelAtPeriodEnd || !currentPeriodEnd) return null;
   const quota = quotaFrom(data);
-  return { ...minutePacks, planSlug, currentPeriodEnd, isLow: Boolean(quota) && quotaLeftPercent(quota) <= LOW_PERCENT };
+  return { ...minutePacks, planSlug, talkTimeRatio, currentPeriodEnd, isLow: Boolean(quota) && quotaLeftPercent(quota) <= LOW_PERCENT };
 }
 
 function drawOffer({ slug, minutes, featured, centsPerMinute, savedPercent, shareOfLargest, ...pack }) {
@@ -68,12 +68,12 @@ function drawOffer({ slug, minutes, featured, centsPerMinute, savedPercent, shar
   label.style.setProperty("--anteil", shareOfLargest);
 }
 
-function drawPlanHint(planSlug) {
+function drawPlanHint({ planSlug, talkTimeRatio }) {
   const larger = nextPlan(planSlug);
   planHint.hidden = !larger;
   if (!larger) return;
   const own = findPlan(planSlug);
-  fuelleText(planHint.querySelector("p"), "minuten.tarif", {
+  fuelleText(planHint.querySelector("p"), talkTimeRatio ? "minuten.tarif" : "minuten.tarifOhneVergleich", {
     tarif: larger.name,
     verhaeltnis: formatTalkTimeRatio(larger, getLang(), own),
     bisher: own.name,
@@ -184,7 +184,7 @@ function draw(view) {
   validUntil = view.currentPeriodEnd;
   if (!placed) drawConsent(view.zustimmung);
   drawValidity(validUntil);
-  drawPlanHint(view.planSlug);
+  drawPlanHint(view);
   drawPurchase();
 }
 
