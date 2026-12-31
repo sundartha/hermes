@@ -37,7 +37,7 @@ function richtlinie(csp) {
   return Object.fromEntries(benannt.map(([name, ...quellen]) => [name, quellen.join(" ")]));
 }
 
-test("Website-CSP: Stile und Bilder wie in der App, Skripte nur vom eigenen Server, Verbindungen nur zur App und für das Gespräch zu ElevenLabs, keine fremde Schriftquelle", () => {
+test("Website-CSP: Stile und Bilder wie in der App, Skripte nur vom eigenen Server, Verbindungen nur zur App, für die Besucherzählung zu Pirsch und für das Gespräch zu ElevenLabs, keine fremde Schriftquelle", () => {
   const csp = staticServiceHeaderWert(fs.readFileSync(RENDER_YAML, "utf8"), "Content-Security-Policy");
   assert.ok(csp, "render.yaml fuehrt keine Content-Security-Policy");
   const direktiven = richtlinie(csp);
@@ -49,6 +49,7 @@ test("Website-CSP: Stile und Bilder wie in der App, Skripte nur vom eigenen Serv
     [
       "'self'",
       "https://api.elevenlabs.io",
+      "https://api.pirsch.io",
       "https://app.sundartha.com",
       "https://livekit.rtc.elevenlabs.io",
       "wss://livekit.rtc.elevenlabs.io",
