@@ -1,33 +1,34 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { before, test } from "node:test";
 
 import { ELEVENLABS_MELDUNGEN_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
-import { starteAnruf } from "./el-bein-attrappe.js";
 import { ENDET_BESETZT, kundeSieht, LAEUFT, sendeMeldung, signaturkopf, startGescheitertImGespraech } from "./elevenlabs-meldung-senden.js";
-import { EIGENE_NUMMER, NEUER_WEG, starteHermes } from "./elevenlabs-waehlt-hermes.js";
-import { BESETZT, leitungsmeldung, stelleMeldungZu } from "./telnyx-leitung-melden.js";
+import { starteGeteiltesHermes } from "./elevenlabs-waehlt-geteilt.js";
+import { BESETZT } from "./telnyx-leitung-melden.js";
 
 const ZEITGRENZE = { timeout: 120_000 };
-const ZIEL = "+4915112997499";
 
-async function gewaehlterAnruf(t) {
-  const { srv, signer } = await starteHermes(t, { env: { ...NEUER_WEG, ELEVENLABS_WEBHOOK_SECRET: ELEVENLABS_MELDUNGEN_GEHEIMNIS } });
-  const { status, koerper } = await starteAnruf(srv, ZIEL);
-  assert.equal(status, 200, JSON.stringify(koerper));
+let geteilt;
+before(async (t) => {
+  geteilt = await starteGeteiltesHermes(t, { kennung: "absage_9974", faelle: 4, env: { ELEVENLABS_WEBHOOK_SECRET: ELEVENLABS_MELDUNGEN_GEHEIMNIS } });
+});
+
+async function gewaehlterAnruf() {
+  const fall = await geteilt.naechsterFall();
+  const callId = await fall.starteAngenommen();
 
   const telnyxMeldet = async (typ, ursache) => {
-    const meldung = leitungsmeldung(signer, { typ, leitung: "leitung_1", von: EIGENE_NUMMER, an: ZIEL, ursache });
-    assert.equal(await stelleMeldungZu(srv, meldung), 200, `Antwort an Telnyx auf ${typ}`);
+    assert.equal(await fall.melde({ typ, ursache }), 200, `Antwort an Telnyx auf ${typ}`);
   };
   const elevenLabsMeldetBesetzt = async () => {
-    const rohtext = JSON.stringify(startGescheitertImGespraech("conv_1"));
-    assert.equal((await sendeMeldung(srv, rohtext, signaturkopf(rohtext))).status, 200, "Antwort an ElevenLabs");
+    const rohtext = JSON.stringify(startGescheitertImGespraech(fall.gespraech));
+    assert.equal((await sendeMeldung(fall.srv, rohtext, signaturkopf(rohtext))).status, 200, "Antwort an ElevenLabs");
   };
-  return { telnyxMeldet, elevenLabsMeldetBesetzt, sicht: () => kundeSieht(srv, koerper.callId) };
+  return { telnyxMeldet, elevenLabsMeldetBesetzt, sicht: () => kundeSieht(fall.srv, callId, fall.kunde.kopf) };
 }
 
-test("Hat Telnyx das Klingeln gemeldet und ElevenLabs meldet danach „besetzt“, endet der Anruf sofort als besetzt", ZEITGRENZE, async (t) => {
-  const { telnyxMeldet, elevenLabsMeldetBesetzt, sicht } = await gewaehlterAnruf(t);
+test("Hat Telnyx das Klingeln gemeldet und ElevenLabs meldet danach „besetzt“, endet der Anruf sofort als besetzt", ZEITGRENZE, async () => {
+  const { telnyxMeldet, elevenLabsMeldetBesetzt, sicht } = await gewaehlterAnruf();
   await telnyxMeldet("call.initiated");
 
   await elevenLabsMeldetBesetzt();
@@ -35,8 +36,8 @@ test("Hat Telnyx das Klingeln gemeldet und ElevenLabs meldet danach „besetzt�
   assert.deepEqual(await sicht(), ENDET_BESETZT);
 });
 
-test("Melden erst ElevenLabs und dann Telnyx „besetzt“, endet der Anruf einmal, und der Kunde bekommt eine Benachrichtigung", ZEITGRENZE, async (t) => {
-  const { telnyxMeldet, elevenLabsMeldetBesetzt, sicht } = await gewaehlterAnruf(t);
+test("Melden erst ElevenLabs und dann Telnyx „besetzt“, endet der Anruf einmal, und der Kunde bekommt eine Benachrichtigung", ZEITGRENZE, async () => {
+  const { telnyxMeldet, elevenLabsMeldetBesetzt, sicht } = await gewaehlterAnruf();
   await telnyxMeldet("call.initiated");
 
   await elevenLabsMeldetBesetzt();
@@ -45,8 +46,8 @@ test("Melden erst ElevenLabs und dann Telnyx „besetzt“, endet der Anruf einm
   assert.deepEqual(await sicht(), ENDET_BESETZT);
 });
 
-test("Melden erst Telnyx und dann ElevenLabs „besetzt“, endet der Anruf einmal, und der Kunde bekommt eine Benachrichtigung", ZEITGRENZE, async (t) => {
-  const { telnyxMeldet, elevenLabsMeldetBesetzt, sicht } = await gewaehlterAnruf(t);
+test("Melden erst Telnyx und dann ElevenLabs „besetzt“, endet der Anruf einmal, und der Kunde bekommt eine Benachrichtigung", ZEITGRENZE, async () => {
+  const { telnyxMeldet, elevenLabsMeldetBesetzt, sicht } = await gewaehlterAnruf();
   await telnyxMeldet("call.initiated");
 
   await telnyxMeldet("call.hangup", BESETZT);
@@ -56,8 +57,8 @@ test("Melden erst Telnyx und dann ElevenLabs „besetzt“, endet der Anruf einm
   assert.deepEqual(await sicht(), ENDET_BESETZT);
 });
 
-test("Hat der Angerufene schon abgehoben, läuft das Gespräch trotz einer Startabsage von ElevenLabs weiter", ZEITGRENZE, async (t) => {
-  const { telnyxMeldet, elevenLabsMeldetBesetzt, sicht } = await gewaehlterAnruf(t);
+test("Hat der Angerufene schon abgehoben, läuft das Gespräch trotz einer Startabsage von ElevenLabs weiter", ZEITGRENZE, async () => {
+  const { telnyxMeldet, elevenLabsMeldetBesetzt, sicht } = await gewaehlterAnruf();
   await telnyxMeldet("call.answered");
 
   await elevenLabsMeldetBesetzt();
