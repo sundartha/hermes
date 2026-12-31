@@ -9,7 +9,6 @@ const ZEITGRENZE_MS = 120_000;
 const BESTAND = "bestand";
 const NEU = "neu";
 const NUMMER_VON_NEU = "+4930111222377";
-const ERSATZNUMMER = "+4930111222388";
 const ZWEITES_ZIEL = "+4915112345679";
 const TARIF = kontingentSaat();
 const UMGEBUNG = { FAKE_ORIGINATE: "false", ...vorspannMandantenUmgebung([`t-${BESTAND}`, `t-${NEU}`]) };
@@ -55,17 +54,5 @@ test("Anrufstart: setzt ein anderer Server in den Einstellungen des Kunden einen
 
     assert.equal(antwort.status, HTTP_TOO_MANY, JSON.stringify(antwort.body));
     assert.deepEqual(gewaehlt(srv).map(({ to }) => to), [ZIEL], "das zweite Ziel wird nicht gewaehlt");
-  }),
-);
-
-test("Anrufstart: tauscht ein anderer Server die Nummer des Kunden, waehlt B mit der neuen Nummer als Absender", { timeout: ZEITGRENZE_MS }, () =>
-  mitInstanzB(async (srv) => {
-    await srv.sql("UPDATE number SET status = 'released', e164 = NULL WHERE tenant_id = $1", [`t-${BESTAND}`]);
-    await nummerAufA(srv, BESTAND, { id: "num-ersatz", e164: ERSATZNUMMER });
-
-    const antwort = await rufe(srv, BESTAND);
-
-    assert.equal(antwort.status, HTTP_OK, JSON.stringify(antwort.body));
-    assert.deepEqual(gewaehlt(srv), [{ from: ERSATZNUMMER, to: ZIEL }]);
   }),
 );

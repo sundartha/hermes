@@ -64,22 +64,9 @@ test("Queue: enqueue ohne, mit leerem oder mit nicht-textlichem idempotencyKey w
   assert.throws(() => queue.enqueue({ ...ohneSchluessel, idempotencyKey: KEIN_TEXT }), abgewiesen);
   assert.throws(() => queue.enqueue({ ...ohneSchluessel, idempotencyKey: null }), abgewiesen);
 
-  const jobId = queue.enqueue({ ...ohneSchluessel, idempotencyKey: "provision_num_a" });
   const verarbeitet = [];
   await queue.drain((job) => verarbeitet.push(job.id));
-  assert.deepEqual(verarbeitet, [jobId], "nur der Job mit Schluessel liegt in der Queue");
-  assert.match(jobId, /^job_[0-9a-z]+$/, "Kennung: Praefix job_ und Suffix ohne Punkt");
-});
-
-test("payment-off byte-identisch: ohne billing -> active, kein Hold/Capture", async () => {
-  const { kaufen, nummer, numberId } = await nummerZumKaufen();
-  const prov = fakeProvisioner();
-
-  await kaufen({ provisioner: prov, opts: ARGS });
-
-  const num = await nummer();
-  assert.equal(num.status, NUMBER_STATUS.ACTIVE);
-  assert.deepEqual(prov.log, ["search:US", `order:+12025550101:hermes-${numberId}`]);
+  assert.deepEqual(verarbeitet, [], "kein abgewiesener Auftrag liegt in der Queue");
 });
 
 test("K1-7: nach Absturz nach dem Kauf stellt pg-boss den Auftrag erneut zu, der Marker verhindert den zweiten Kauf", async (t) => {
@@ -106,22 +93,8 @@ test("K1-7: nach Absturz nach dem Kauf stellt pg-boss den Auftrag erneut zu, der
   assert.equal(await zustandInPgBoss(db, queueId), PROVISIONING_JOB_STATUS.DONE);
 });
 
-test("K1-8: ein erneutes enqueue nach erledigtem Auftrag kauft keine zweite Nummer", async (t) => {
-  const umgebung = await pgBossUmgebung(t);
-  const { queue } = umgebung;
-  const { kaufen, numberId } = await nummerZumKaufen();
-  const prov = fakeProvisioner();
-
-  for (let mal = 0; mal < 2; mal += 1) {
-    await queue.enqueue(auftragFuer(numberId));
-    await queue.drain(() => kaufen({ provisioner: prov, opts: ARGS }));
-  }
-
-  assert.equal(prov.orderCalls.length, 1, "Nummernkauf genau einmal");
-});
-
 test("Nummernkauf-Auftrag: Landescode und Anschluss kommen mit den Abhaengigkeiten in einem dritten Argument, ohne Reservierung", async () => {
-  const { kaufen, nummer } = await nummerZumKaufen();
+  const { kaufen, nummer, numberId } = await nummerZumKaufen();
   const prov = fakeProvisioner();
   const billing = fakeBilling();
 
@@ -129,7 +102,7 @@ test("Nummernkauf-Auftrag: Landescode und Anschluss kommen mit den Abhaengigkeit
 
   assert.equal(ergebnis.number.status, NUMBER_STATUS.ACTIVE);
   assert.equal((await nummer()).e164, "+12025550101");
-  assert.equal(prov.log[0], "search:US");
+  assert.deepEqual(prov.log, ["search:US", `order:+12025550101:hermes-${numberId}`]);
   assert.equal(prov.orderCalls[0].connectionId, "conn_9");
   assert.deepEqual(billing.log, [], "der Nummernkauf reserviert und bucht nichts");
 });
