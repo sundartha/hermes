@@ -225,6 +225,15 @@ describe("/app, Fenster „Dein Abo“: Der Kunde ändert sein Zahlungsmittel", 
     });
   });
 
+  test("Wer sein Zahlungsmittel ändert, wird bei der Karte immer nach dem Namen auf der Karte gefragt", async () => {
+    await visit({}, async ({ tab }) => {
+      await openField(tab);
+      const { paymentElements } = await seenByStripe(tab);
+      const cardholderName = paymentElements.map(({ fields }) => fields?.card?.billingDetails?.name ?? "nicht verlangt");
+      assert.deepEqual(cardholderName, ["always"], "Stripe soll das Feld „Name auf der Karte“ immer zeigen");
+    });
+  });
+
   test("Doppelklicks auf „Ändern“ und „Speichern“ lösen alles nur einmal aus", async () => {
     await visit(confirmingLeadsTo(WITH_NEW_CARD), async ({ tab, setupRequests, methodRequests }) => {
       await tab.until("Der Knopf zum Ändern steht da", isUsable(CHANGE.de));
