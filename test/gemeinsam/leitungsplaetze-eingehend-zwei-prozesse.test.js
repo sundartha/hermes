@@ -3,6 +3,7 @@ import test from "node:test";
 
 import { abrufMitFrist } from "./antwortfrist.mjs";
 import { mitZweiHermesAufPostgres, neueAnrufe, postgresVorhanden } from "../anrufe/hermes-mit-postgres.js";
+import { mitVerbindung } from "./postgres-datenbank.js";
 import { BOOTSTRAP_TENANT_ID, warteBis } from "../pg-helpers.js";
 
 const ZEITGRENZE_MS = 240_000;
@@ -16,6 +17,10 @@ const BELEGEN_SQL = `INSERT INTO leitungsplatz (call_id, anbieter, tenant_id, ab
 const EINGEHEND_SQL = "SELECT count(*)::int AS anzahl FROM leitungsplatz WHERE richtung = 'eingehend'";
 const GEWAEHLT_SQL = "SELECT call_control_id FROM call WHERE id = $1";
 const ANRUFE_SQL = "SELECT count(*)::int AS anzahl FROM call WHERE direction = 'inbound'";
+const ZWEI_SEKUNDEN_AUF_DIE_TABELLE_WARTEN_SQL = "SET lock_timeout = '2s'; SELECT 1 FROM leitungsplatz LIMIT 1";
+const POSTGRES_WARTEN_ABGELAUFEN = "55P03";
+const VOR_ABLAUF = "Antwort vor Ablauf von 2 Sekunden";
+const NACH_ABLAUF = "Antwort erst nach Ablauf von 2 Sekunden";
 
 let zaehler = 0;
 async function nimmAn(prozess, nummer) {
@@ -28,6 +33,16 @@ async function nimmAn(prozess, nummer) {
     },
   );
   return antwort.status;
+}
+
+async function zweiSekundenAufDieTabelleWarten(verbindung) {
+  try {
+    await verbindung.query(ZWEI_SEKUNDEN_AUF_DIE_TABELLE_WARTEN_SQL);
+    return VOR_ABLAUF;
+  } catch (fehler) {
+    if (fehler.code !== POSTGRES_WARTEN_ABGELAUFEN) throw fehler;
+    return NACH_ABLAUF;
+  }
 }
 
 async function mitBelegterLeitung(t, lauf) {
@@ -62,20 +77,25 @@ test(
 );
 
 test(
-  "SG-31 Eingehender Anruf bei voller Leitung: wird nicht wegen der Leitung abgewiesen und zaehlt nie gegen den ausgehenden Kundenanteil, auch nicht wenn die Datenbank der Leitungsplaetze nicht antwortet",
+  "SG-31 Eingehender Anruf bei voller Leitung: wird nicht wegen der Leitung abgewiesen und zaehlt nie gegen den ausgehenden Kundenanteil, auch nicht wenn die Datenbank der Leitungsplaetze nicht antwortet; der Anrufer bekommt dann trotzdem binnen 2 Sekunden eine Antwort",
   { timeout: ZEITGRENZE_MS },
   async (t) => {
     if (!postgresVorhanden()) return;
-    await mitBelegterLeitung(t, async ({ a, sql, nummer }) => {
-      await sql("BEGIN");
-      await sql("LOCK TABLE leitungsplatz IN ACCESS EXCLUSIVE MODE");
-      let status;
-      try {
-        status = await nimmAn(a, nummer);
-      } finally {
-        await sql("COMMIT");
-      }
+    await mitBelegterLeitung(t, async ({ a, sql, nummer, db }) => {
+      const { status, rechtzeitig } = await mitVerbindung(db.adresse, async (zweiter) => {
+        await sql("BEGIN");
+        await sql("LOCK TABLE leitungsplatz IN ACCESS EXCLUSIVE MODE");
+        const zweiterWartet = zweiSekundenAufDieTabelleWarten(zweiter);
+        let antwort;
+        try {
+          antwort = await nimmAn(a, nummer);
+        } finally {
+          await sql("COMMIT");
+        }
+        return { status: antwort, rechtzeitig: await zweiterWartet };
+      });
       assert.equal(status, HTTP_OK);
+      assert.equal(rechtzeitig, VOR_ABLAUF);
       assert.equal((await sql(ANRUFE_SQL)).rows[0].anzahl, 1);
       assert.equal((await sql(EINGEHEND_SQL)).rows[0].anzahl, EINGEHEND_BELEGT, "kein Platz belegt");
     });
