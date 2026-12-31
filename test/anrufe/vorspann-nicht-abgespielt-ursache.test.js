@@ -10,7 +10,11 @@ import { calleeVon, elVon, legeAnruf, neueAnrufNummer } from "./el-bein-attrappe
 const GRENZE = { timeout: 120_000 };
 const WIEDERGABE_FRIST_MS = 1_500;
 const GRUND = "vorspann_nicht_abgespielt";
-const ANZAHL_ANRUFE = 4;
+const ANZAHL_ANRUFE = 5;
+const GEMELDETE_ENDEN = [
+  { name: "als gescheitert", status: "failed" },
+  { name: "ohne Status", status: undefined },
+];
 
 describe("Der Angerufene hört die Ansage mit dem KI-Hinweis nicht: Hermes legt auf und nennt den Grund", () => {
   const mandanten = vorspannMandanten({ kennung: "nicht_abgespielt", anzahl: ANZAHL_ANRUFE, angaben: { ownerName: "Jonas Beispiel" } });
@@ -83,10 +87,15 @@ describe("Der Angerufene hört die Ansage mit dem KI-Hinweis nicht: Hermes legt 
     await pruefeGescheitert(t, callId);
   });
 
-  it("der Anbieter meldet das Ende der Ansage als gescheitert: Hermes legt sofort auf, ohne die Frist abzuwarten", GRENZE, async (t) => {
-    const callId = await anrufInDerAnsage(t);
-    await meldeEreignis(srv, callId, { typ: "call.playback.ended", bein: calleeVon(callId), status: "failed" });
-    await bisHermesAuflegt(t, callId);
-    await pruefeGescheitert(t, callId);
-  });
+  for (const { name, status } of GEMELDETE_ENDEN)
+    it(`der Anbieter meldet das Ende der Ansage ${name}, ElevenLabs hat schon abgehoben: niemand wird verbunden, Hermes legt ohne Warten auf die Frist auf`, GRENZE, async (t) => {
+      const callId = await anrufInDerAnsage(t);
+      await meldeEreignis(srv, callId, { typ: "call.answered", bein: elVon(callId) });
+      await srv.hintergrund.abwarten();
+      await meldeEreignis(srv, callId, { typ: "call.playback.ended", bein: calleeVon(callId), status });
+      await warteAuf(t, () => aufgelegt(callId).every(Boolean) || aktionen(calleeVon(callId), "bridge") > 0);
+      assert.equal(aktionen(calleeVon(callId), "bridge"), 0, "ohne gehörten KI-Hinweis wird niemand verbunden");
+      await bisHermesAuflegt(t, callId);
+      await pruefeGescheitert(t, callId);
+    });
 });
