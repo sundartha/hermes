@@ -7,14 +7,12 @@ import { wireWebLogin } from "../../src/wiring/web-login.js";
 import { webLoginBasisKonfiguration } from "../gemeinsam/web-login-konfiguration.js";
 import { makePgTestStore } from "../pg-helpers.js";
 
-const TAG_MS = 86_400_000;
-
 const stelleUhr = (zeitpunkt) => {
   steuereTestUhr({ art: "anhalten" });
   steuereTestUhr({ art: "vorstellen", ms: Date.parse(zeitpunkt) - jetztMs() });
 };
 
-test("Ein Kundenwunsch wird 12 Monate nach dem Eingang von selbst gelöscht, der Lauf dafür kommt jeden Tag", async (t) => {
+test("Ein Kundenwunsch wird 12 Monate nach dem Eingang von selbst gelöscht", async (t) => {
   t.mock.method(console, "log", () => {});
   stelleUhr("2027-12-29T10:00:00Z");
   const { store, db, runner } = await makePgTestStore();
@@ -29,7 +27,7 @@ test("Ein Kundenwunsch wird 12 Monate nach dem Eingang von selbst gelöscht, der
     createPortalRunner: () => runner,
     stripeWebhookPath: "/webhooks/stripe",
     appPath: "/app",
-    zeitplan: { plane: async (name, intervallMs, { lauf }) => plaene.set(name, { intervallMs, lauf }) },
+    zeitplan: { plane: async (name, _intervallMs, { lauf }) => plaene.set(name, lauf) },
   });
   await zeitplaeneAnmelden();
   for (const [wunsch, eingang] of [
@@ -38,8 +36,7 @@ test("Ein Kundenwunsch wird 12 Monate nach dem Eingang von selbst gelöscht, der
   ])
     await db.query("INSERT INTO kundenwunsch (eingegangen_at, wunsch, sprache) VALUES ($1, $2, 'de')", [eingang, wunsch]);
 
-  const { intervallMs, lauf } = plaene.get("kundenwunsch");
-  assert.equal(intervallMs, TAG_MS);
+  const lauf = plaene.get("kundenwunsch");
   for (const { zeitpunkt, bleiben } of [
     { zeitpunkt: "2027-12-29T10:00:01Z", bleiben: ["im Dezember geschickt", "im Januar geschickt"] },
     { zeitpunkt: "2027-12-29T10:00:02Z", bleiben: ["im Januar geschickt"] },

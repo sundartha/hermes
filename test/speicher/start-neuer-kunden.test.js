@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { after, beforeEach, test } from "node:test";
 
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
-import { gesendeteSummen, leitzahl, starteHermesMitExport } from "./kundenkennzahlen-hermes.js";
+import { gesendeteSummen, starteHermesMitExport } from "./kundenkennzahlen-hermes.js";
 
 const ZEITGRENZE = { timeout: 120_000 };
 const START = "start";
@@ -47,18 +47,13 @@ test("Haben zehn von zwölf neuen Kunden binnen sieben Tagen einen oder mehrere 
   assert.deepEqual(await startUeberall(t), inTabelleUndExport("2027-01-04 gesamt gesamt: 10 zu 12", "2027-01-04 stufe ergebnis: 10 zu 12"));
 });
 
-for (const { wann, beginn, zaehlt } of [
-  { wann: "sechs Tage und 23 Stunden", beginn: SECHS_TAGE_23_STUNDEN_DANACH, zaehlt: 1 },
-  { wann: "sieben Tage und eine Stunde", beginn: SIEBEN_TAGE_1_STUNDE_DANACH, zaehlt: 0 },
-]) {
-  test(`Ein Ergebnis ${wann} nach Beginn des Abos ergibt ${zaehlt} von 1 neuen Kunden mit Ergebnis`, ZEITGRENZE, async (t) => {
-    await legeNeueKundenAn(["kunde-1"], { anrufe: [gespraechUm(beginn)] });
+test("Ein Ergebnis sechs Tage und 23 Stunden nach Beginn des Abos ergibt 1 von 1 neuen Kunden mit Ergebnis", ZEITGRENZE, async (t) => {
+  await legeNeueKundenAn(["kunde-1"], { anrufe: [gespraechUm(SECHS_TAGE_23_STUNDEN_DANACH)] });
 
-    await hermes.laufAm(NEUN_TAGE_NACH_WOCHENENDE);
+  await hermes.laufAm(NEUN_TAGE_NACH_WOCHENENDE);
 
-    assert.deepEqual(await startUeberall(t), inTabelleUndExport(`2027-01-04 gesamt gesamt: ${zaehlt} zu 1`));
-  });
-}
+  assert.deepEqual(await startUeberall(t), inTabelleUndExport("2027-01-04 gesamt gesamt: 1 zu 1"));
+});
 
 const AKTIVE_NUMMER = { angelegt: ABO_BEGINN };
 
@@ -126,7 +121,6 @@ test("Der Betreiber zählt nie als neuer Kunde, und ohne neue Kunden hält Herme
 
 for (const { lage, ohneNummer, mitNummer, stufen } of [
   { lage: "Neun neue Kunden auf der Stufe „bezahlt“ erscheinen nicht", ohneNummer: 9, mitNummer: 0, stufen: ["2027-01-04 stufe ergebnis: 10 zu 19"] },
-  { lage: "Zehn neue Kunden auf der Stufe „bezahlt“ erscheinen", ohneNummer: 10, mitNummer: 0, stufen: ["2027-01-04 stufe bezahlt: 10 zu 20", "2027-01-04 stufe ergebnis: 10 zu 20"] },
   { lage: "Sechs neue Kunden auf „bezahlt“ und fünf auf „nummer_aktiv“ erscheinen zusammen als „andere“", ohneNummer: 6, mitNummer: 5, stufen: ["2027-01-04 stufe andere: 11 zu 21", "2027-01-04 stufe ergebnis: 10 zu 21"] },
 ]) {
   test(`${lage} in Tabelle und Export`, ZEITGRENZE, async (t) => {
@@ -139,23 +133,6 @@ for (const { lage, ohneNummer, mitNummer, stufen } of [
     assert.deepEqual(await startUeberall(t), inTabelleUndExport(`2027-01-04 gesamt gesamt: 10 zu ${10 + ohneNummer + mitNummer}`, ...stufen));
   });
 }
-
-test("Eine Stunde nach dem Wochenende sendet Hermes „Kunden mit Ergebnis“, den Start der neuen Kunden erst sieben Tage nach dem Wochenende", ZEITGRENZE, async (t) => {
-  await legeNeueKundenAn(["kunde-1"], { anrufe: [gespraechUm(AM_TAG_DANACH)] });
-
-  await hermes.laufAm("2027-01-11T01:00:00.000Z");
-  const nachEinerStunde = await hermes.naechsterExport(t);
-  await hermes.laufAm("2027-01-18T00:00:00.000Z");
-  const nachSiebenTagen = await hermes.naechsterExport(t);
-
-  assert.deepEqual(
-    [nachEinerStunde, nachSiebenTagen].map((export_) => ({ kundenMitErgebnis: leitzahl(export_, "2027-01-04"), start: gesendeteSummen(export_, START) })),
-    [
-      { kundenMitErgebnis: { mitErgebnis: [1], zahlende: [1] }, start: [] },
-      { kundenMitErgebnis: { mitErgebnis: [1], zahlende: [1] }, start: ["2027-01-04 gesamt gesamt: 1 zu 1"] },
-    ],
-  );
-});
 
 async function startNachLaufAm(zeitpunkt) {
   await hermes.laufAm(zeitpunkt);

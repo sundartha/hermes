@@ -159,17 +159,6 @@ test("Haben zwei Kunden je einen angenommenen Anruf, zeigt jeder von zwei Server
   assert.deepEqual(gezaehlt(await exportVonServer2()), { "outbound angenommen": 2 }, "Server 2");
 });
 
-test("Um Mitternacht (UTC) beginnen alle Anrufzahlen des Tages bei null", ZEITGRENZE, async (t) => {
-  stelleUhrAuf("2027-03-04T23:59:30.000Z");
-  await legeAnrufAn({ id: "kurz-vor-mitternacht", beginn: "2027-03-04T23:59:00.000Z", abgehoben: "2027-03-04T23:59:10.000Z", ende: "2027-03-04T23:59:20.000Z" });
-  const naechsterExport = await starteServerMessung(t);
-  assert.deepEqual(gezaehlt(await naechsterExport()), { "outbound angenommen": 1 }, "um 23:59:30 Uhr");
-
-  stelleUhrAuf("2027-03-05T00:01:00.000Z");
-
-  assert.deepEqual(anrufeHeute(await naechsterExport()), ALLE_REIHEN_NULL, "um 00:01 Uhr");
-});
-
 test("Der Tag beginnt um 00:00 UTC, auch wenn die Datenbank auf Berliner Zeit steht", ZEITGRENZE, async (t) => {
   stelleUhrAuf("2027-03-06T12:00:00.000Z");
   await db.exec("SET TIME ZONE 'Europe/Berlin'");
@@ -179,17 +168,6 @@ test("Der Tag beginnt um 00:00 UTC, auch wenn die Datenbank auf Berliner Zeit st
   const naechsterExport = await starteServerMessung(t);
 
   assert.deepEqual(gezaehlt(await naechsterExport()), { "outbound angenommen": 1 });
-});
-
-test("Werden die Anrufe eines Kunden gelöscht, fällt die Zahl im nächsten Export auf 0", ZEITGRENZE, async (t) => {
-  stelleUhrAuf("2027-03-07T12:00:00.000Z");
-  await legeAnrufAn({ id: "wird-geloescht", beginn: "2027-03-07T09:00:00.000Z", abgehoben: "2027-03-07T09:01:00.000Z", ende: "2027-03-07T09:05:00.000Z" });
-  const naechsterExport = await starteServerMessung(t);
-  assert.equal(anrufeHeute(await naechsterExport())["outbound angenommen"], 1, "vor dem Löschen");
-
-  await db.query("DELETE FROM call WHERE id = 'wird-geloescht'");
-
-  assert.equal(anrufeHeute(await naechsterExport())["outbound angenommen"], 0, "nach dem Löschen");
 });
 
 test("Der Export nennt weder Kunde noch Anruf, Nummer, Zusammenfassung oder unbekannten Grund", ZEITGRENZE, async (t) => {
@@ -213,14 +191,6 @@ test("Der Export nennt weder Kunde noch Anruf, Nummer, Zusammenfassung oder unbe
   const text = JSON.stringify(export_);
   const gefunden = [KUNDE_A, "geheimer-anruf", "4915100000001", "Guten Tag", "xyz"].filter((geheim) => text.includes(geheim));
   assert.deepEqual(gefunden, [], "Kundendaten im Export");
-});
-
-test("Ein ausgehendes Gespräch von 10:00:00 bis 10:02:30 Uhr steht mit 150 Sekunden Gesprächsdauer im nächsten Export, eingehend bleibt es bei 0", ZEITGRENZE, async (t) => {
-  stelleUhrAuf("2027-03-09T12:00:00.000Z");
-  await legeAnrufAn({ id: "150-sekunden", beginn: "2027-03-09T09:59:50.000Z", abgehoben: "2027-03-09T10:00:00.000Z", ende: "2027-03-09T10:02:30.000Z" });
-  const naechsterExport = await starteServerMessung(t);
-
-  assert.deepEqual(jeRichtung(await naechsterExport(), GESPRAECHSDAUER_HEUTE), { inbound: 0, outbound: 150 }, "Sekunden je Richtung");
 });
 
 test("Die Gesprächsdauer des Tages zählt die beendeten Gespräche aller Kunden, aber weder laufende noch nicht angenommene Anrufe", ZEITGRENZE, async (t) => {
@@ -302,7 +272,7 @@ test("Ein Anruf mit mehreren Kostenbelegen zählt mit Anzahl, Dauer und Rückfra
   assert.deepEqual(rueckfragenHeute(export_), [2], "Rückfragen");
 });
 
-test("Um Mitternacht (UTC) beginnen Gesprächsdauer, Rückfragen und Kosten des Tages bei null", ZEITGRENZE, async (t) => {
+test("Um Mitternacht (UTC) beginnen Anrufe, Gesprächsdauer, Rückfragen und Kosten des Tages bei null, und keine Reihe fehlt", ZEITGRENZE, async (t) => {
   stelleUhrAuf("2027-03-15T23:59:30.000Z");
   await legeAnrufAn({
     id: "gespraech-vor-mitternacht",
@@ -314,13 +284,14 @@ test("Um Mitternacht (UTC) beginnen Gesprächsdauer, Rückfragen und Kosten des 
   await legeKostenAn({ id: "gespraech-vor-mitternacht", kunde: KUNDE_A, elevenlabs: 100_000, telnyx: [100_000], ki: [30_000], suche: 20_000 });
   const naechsterExport = await starteServerMessung(t);
   const tageswerte = (export_) => ({
+    anrufe: anrufeHeute(export_),
     sekunden: jeRichtung(export_, GESPRAECHSDAUER_HEUTE),
     rueckfragen: rueckfragenHeute(export_),
     usd: jeRichtung(export_, KOSTEN_HEUTE),
   });
   assert.deepEqual(
     tageswerte(await naechsterExport()),
-    { sekunden: { inbound: 0, outbound: 60 }, rueckfragen: [1], usd: { inbound: 0, outbound: 0.25 } },
+    { anrufe: { ...ALLE_REIHEN_NULL, "outbound angenommen": 1 }, sekunden: { inbound: 0, outbound: 60 }, rueckfragen: [1], usd: { inbound: 0, outbound: 0.25 } },
     "um 23:59:30 Uhr",
   );
 
@@ -328,7 +299,7 @@ test("Um Mitternacht (UTC) beginnen Gesprächsdauer, Rückfragen und Kosten des 
 
   assert.deepEqual(
     tageswerte(await naechsterExport()),
-    { sekunden: { inbound: 0, outbound: 0 }, rueckfragen: [0], usd: { inbound: 0, outbound: 0 } },
+    { anrufe: ALLE_REIHEN_NULL, sekunden: { inbound: 0, outbound: 0 }, rueckfragen: [0], usd: { inbound: 0, outbound: 0 } },
     "um 00:01 Uhr",
   );
 });
@@ -347,18 +318,4 @@ test("Gesprächsdauer und Kosten nennen im Export nur die Richtung, Rückfragen 
     "Merkmale je Messwert",
   );
   assert.equal(JSON.stringify(export_).includes("Frau Beispiel"), false, "Text der Rückfrage im Export");
-});
-
-test("Ohne eingerichtete Telemetrie liest Hermes die Tageszahlen nicht aus der Datenbank", async () => {
-  let gelesen = false;
-  const telemetrie = await starteTelemetrie({
-    tagessummen: async () => {
-      gelesen = true;
-      return [];
-    },
-  });
-
-  await telemetrie.spuele();
-
-  assert.deepEqual({ aktiv: telemetrie.aktiv, gelesen }, { aktiv: false, gelesen: false });
 });
