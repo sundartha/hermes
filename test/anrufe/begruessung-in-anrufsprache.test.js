@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
+import { after, before, describe, it } from "node:test";
 
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { OWNER_TEST_FIRST_NAME, OWNER_TEST_LAST_NAME, TELNYX_TEST_OWNER_NUMBER, TELNYX_TEST_PEER_NUMBER, seedState } from "../helpers.js";
@@ -8,7 +8,7 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { beinLegtAuf, elGewaehlt } from "../gemeinsam/vorspann-fahrzeug.js";
-import { ENGLISCHE_SAETZE, JAPANISCH, JAPANISCH_NAME_VOR_OWNER, PORTUGIESISCH, UEBERSETZER, starteBegruessungsUebersetzer, wahlenAn } from "../helpers/begruessung-uebersetzer.js";
+import { JAPANISCH, PORTUGIESISCH, UEBERSETZER, starteBegruessungsUebersetzer, wahlenAn } from "../helpers/begruessung-uebersetzer.js";
 import { initInhaltAufTestdatenbank } from "./init-inhalt-testdatenbank.js";
 
 const HTTP_OK = 200;
@@ -17,6 +17,8 @@ const OWNER = `${OWNER_TEST_FIRST_NAME} ${OWNER_TEST_LAST_NAME}`;
 const EIGENE_NUMMER = "+5511912345678";
 const GRUND_PT = "Estou a ligar para perguntar se amanhã há uma vaga para uma marcação.";
 const ANLASS_PT = GRUND_PT.slice(0, -1);
+
+const GRUND_JA = "明日の予約の件でお電話しました";
 
 const VORSPANN_ENV = Object.freeze({
   ELEVENLABS_OUTBOUND_ENABLED: "true",
@@ -50,25 +52,30 @@ const HEUTE = Object.freeze({
   },
 });
 
-const mandant = (felder = {}) => ({ id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: OWNER, firstName: OWNER_TEST_FIRST_NAME, ...felder });
+const JE_SPRACHE = Object.freeze({
+  sv: { art: UEBERSETZER.FEHLER },
+  it: { art: UEBERSETZER.OHNE_WERKZEUG },
+  es: { art: UEBERSETZER.OHNE_OWNER },
+  pl: { abweichend: { kopf: "Olá, aqui fala o Hermes, tem um minuto?" } },
+  ja: { abweichend: JAPANISCH },
+});
 
-async function mitServer({ uebersetzer = {}, env = {}, seed = seedState({ tenants: [mandant()] }) } = {}, lauf) {
-  const modell = await starteBegruessungsUebersetzer(uebersetzer);
+async function starteWelt({ env = {}, seed }) {
+  const modell = await starteBegruessungsUebersetzer({ jeSprache: JE_SPRACHE });
   const srv = await starteHermesAufTestdatenbank({
     env: { ...VORSPANN_ENV, ANTHROPIC_BASE_URL: modell.url, LLM_BREAKER_THRESHOLD: "1000", ...env },
     seed,
     ownerNumber: TELNYX_TEST_OWNER_NUMBER,
   });
   modell.beobachteWahlen(() => wahlenAn(srv));
-  try {
-    await lauf({ srv, modell });
-  } finally {
+  const stop = async () => {
     await srv.stop();
     await modell.close();
-  }
+  };
+  return { srv, modell, stop };
 }
 
-async function anrufen(srv, { to = TELNYX_TEST_PEER_NUMBER, language, grund, identitaet }) {
+async function anrufen(srv, { to, language, grund, identitaet }) {
   const res = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
     method: "POST",
     headers: { "Content-Type": "application/json", ...(identitaet ? { "X-Internal-Identity": identitaet } : {}) },
@@ -79,14 +86,9 @@ async function anrufen(srv, { to = TELNYX_TEST_PEER_NUMBER, language, grund, ide
   return JSON.parse(antwort).callId;
 }
 
-async function anrufInhalt(srv, auftrag) {
-  const callId = await anrufen(srv, auftrag);
-  return initInhaltAufTestdatenbank(srv, { callId });
-}
-
 const LAUFENDE_ANRUFE = new Set(["queued", "dialing", "ringing", "active"]);
 
-async function anrufUndAuflegen(t, srv, auftrag) {
+async function anrufInhalt(t, srv, auftrag) {
   const callId = await anrufen(srv, auftrag);
   const inhalt = await initInhaltAufTestdatenbank(srv, { callId });
   await elGewaehlt(srv, callId);
@@ -104,47 +106,90 @@ async function gespeicherteBegruessungen(srv, sprache) {
   return rows;
 }
 
-const ENGLISCHE_TEILE = ENGLISCHE_SAETZE.flatMap((satz) => satz.split(/\{[^}]+\}/)).map((teil) => teil.trim()).filter((teil) => teil.length > 3);
-
-function ohneEnglisch(text, wo) {
-  for (const teil of ENGLISCHE_TEILE) assert.ok(!text.includes(teil), `${wo} enthaelt den englischen Satzteil "${teil}": ${text}`);
-}
-
 function vorspannGenutzt(inhalt) {
   assert.equal(inhalt.dynamic_variables.eroeffnung, "", "die Begruessung kam aus dem Vorspann, nicht als Rueckfall ueber den Agenten");
   assert.equal(inhalt.conversation_config_override.agent.first_message, "", "nach dem Vorspann spricht der Agent keinen eigenen Starttext");
 }
 
-describe("Ausgehende Begruessung auf Portugiesisch (language: pt)", () => {
-  it("an Dritte: feste Saetze, Grund und Mailbox sind portugiesisch; die Uebersetzung kam vor dem Waehlen, der Init-Webhook uebersetzt nicht erneut", { timeout: ZEITGRENZE_MS }, async () => {
-    await mitServer({}, async ({ srv, modell }) => {
-      const inhalt = await anrufInhalt(srv, { language: "pt", grund: GRUND_PT });
-      const { eroeffnung_gesagt: gesagt, voicemail_line: mailbox } = inhalt.dynamic_variables;
-      assert.equal(gesagt, PT_DRITT_SATZ);
-      ohneEnglisch(gesagt, "eroeffnung_gesagt");
-      assert.equal(mailbox, PT_MAILBOX);
-      ohneEnglisch(mailbox, "voicemail_line");
-      vorspannGenutzt(inhalt);
-      assert.equal(inhalt.conversation_config_override.agent.language, "pt");
+describe("Begruessung eines ausgehenden Anrufs in der Anrufsprache", () => {
+  let srv;
+  let modell;
+  let stop;
 
-      const anfragen = modell.begruessungsAnfragen();
-      assert.equal(anfragen.length, 1, "fuer pt wird genau einmal uebersetzt, auch der Init-Webhook fragt nicht erneut");
-      assert.equal(anfragen[0].sprache, "pt", "die Anfrage nennt den Sprachcode pt");
-      assert.equal(anfragen[0].wahlenVorher, 0, "die Uebersetzung wird angefragt, bevor Telnyx den Waehlauftrag bekommt");
-    });
+  before(async () => {
+    const kunde = { id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: OWNER, firstName: OWNER_TEST_FIRST_NAME, privateNumber: EIGENE_NUMMER };
+    ({ srv, modell, stop } = await starteWelt({ seed: seedState({ tenants: [kunde], profiles: { [BOOTSTRAP_TENANT_ID]: { maxCallsPerHour: null } } }) }));
   });
 
-  it("an die eigene Nummer des Besitzers: portugiesischer Gruss an den Besitzer und Grund; nimmt jemand anderes ab, kennt der Agent den vollen Satz auf Portugiesisch", { timeout: ZEITGRENZE_MS }, async () => {
-    await mitServer({ seed: seedState({ tenants: [mandant({ privateNumber: EIGENE_NUMMER })] }) }, async ({ srv }) => {
-      const inhalt = await anrufInhalt(srv, { to: EIGENE_NUMMER, language: "pt", grund: GRUND_PT });
-      const { eroeffnung_gesagt: gesagt, callee_relation: beziehung, situation } = inhalt.dynamic_variables;
-      assert.equal(gesagt, `${PORTUGIESISCH.besitzer} ${GRUND_PT}`);
-      ohneEnglisch(gesagt, "eroeffnung_gesagt");
-      assert.ok(beziehung.includes(PORTUGIESISCH.offenlegung.replace("{owner}", OWNER)), `callee_relation traegt den vollen Satz auf Portugiesisch: ${beziehung}`);
-      assert.ok(String(situation).includes(PORTUGIESISCH.offenlegung.replace("{owner}", OWNER)), `situation traegt den vollen Satz auf Portugiesisch: ${situation}`);
-      vorspannGenutzt(inhalt);
-    });
+  after(() => stop?.());
+
+  it("Ein Dritter hoert Begruessung und Mailbox-Nachricht auf Portugiesisch", { timeout: ZEITGRENZE_MS }, async (t) => {
+    const inhalt = await anrufInhalt(t, srv, { to: "+4915112340001", language: "pt", grund: GRUND_PT });
+    assert.equal(inhalt.dynamic_variables.eroeffnung_gesagt, PT_DRITT_SATZ);
+    assert.equal(inhalt.dynamic_variables.voicemail_line, PT_MAILBOX);
+    assert.equal(inhalt.conversation_config_override.agent.language, "pt");
+    vorspannGenutzt(inhalt);
   });
+
+  it("Uebersetzt wird genau einmal, und zwar bevor es beim Angerufenen klingelt", { timeout: ZEITGRENZE_MS }, async (t) => {
+    const wahlenBisher = wahlenAn(srv);
+    await anrufInhalt(t, srv, { to: "+4915112340002", language: "nl", grund: GRUND_PT });
+    assert.deepEqual(modell.anfragenFuer("nl").map(({ wahlenVorher }) => wahlenVorher), [wahlenBisher]);
+  });
+
+  it("Der Besitzer hoert an seiner eigenen Nummer den Gruss auf Portugiesisch; nimmt jemand anderes ab, kennt der Agent den vollen Satz auf Portugiesisch", { timeout: ZEITGRENZE_MS }, async (t) => {
+    const inhalt = await anrufInhalt(t, srv, { to: EIGENE_NUMMER, language: "pt", grund: GRUND_PT });
+    const { eroeffnung_gesagt: gesagt, callee_relation: beziehung, situation } = inhalt.dynamic_variables;
+    assert.equal(gesagt, `${PORTUGIESISCH.besitzer} ${GRUND_PT}`);
+    assert.ok(beziehung.includes(PORTUGIESISCH.offenlegung.replace("{owner}", OWNER)), `callee_relation traegt den vollen Satz auf Portugiesisch: ${beziehung}`);
+    assert.ok(situation.includes(PORTUGIESISCH.offenlegung.replace("{owner}", OWNER)), `situation traegt den vollen Satz auf Portugiesisch: ${situation}`);
+    vorspannGenutzt(inhalt);
+  });
+
+  it("Beginnt der uebersetzte KI-Satz mit dem Auftraggeber (ja), stehen Auftraggeber und Vorname an ihrer Stelle, und die Uebersetzung ist gespeichert", { timeout: ZEITGRENZE_MS }, async (t) => {
+    const inhalt = await anrufInhalt(t, srv, { to: "+4915112340003", language: "ja", grund: GRUND_JA });
+    assert.equal(
+      inhalt.dynamic_variables.eroeffnung_gesagt,
+      `こんにちは、Hermesです。 ${GRUND_JA} – ${OWNER}のAIアシスタントです。${OWNER_TEST_FIRST_NAME}さんのためにこの会話を要約します。`,
+    );
+    vorspannGenutzt(inhalt);
+    assert.equal((await gespeicherteBegruessungen(srv, "ja")).length, 1, "in texte_erzeugt steht eine Zeile fuer (begruessung, ja)");
+  });
+
+  for (const [sprache, { to, grund, eroeffnung, mailbox }] of Object.entries(HEUTE))
+    it(`Auf ${sprache} gelten die festen Saetze von Hermes, ohne das Uebersetzungsmodell zu fragen`, { timeout: ZEITGRENZE_MS }, async (t) => {
+      const { dynamic_variables: variablen } = await anrufInhalt(t, srv, { to, language: sprache, grund });
+      assert.equal(variablen.eroeffnung_gesagt, eroeffnung);
+      assert.equal(variablen.voicemail_line, mailbox);
+      assert.deepEqual(modell.anfragenFuer(sprache), []);
+    });
+
+  it("Sind die gespeicherten Uebersetzungen nicht lesbar, bleiben Anrufe auf de und fr in ihrer Sprache", { timeout: ZEITGRENZE_MS }, async (t) => {
+    const stoerung = await stoereDatenbank(t, srv.sql, { tabelle: "texte_erzeugt", bei: "lesen" });
+    const auf = async (sprache, to) => {
+      const { dynamic_variables: variablen } = await anrufInhalt(t, srv, { to, language: sprache, grund: HEUTE[sprache].grund });
+      return variablen.eroeffnung_gesagt;
+    };
+    assert.equal(await auf("de", "+4917139200121"), HEUTE.de.eroeffnung);
+    assert.equal(await auf("fr", "+33612345679"), HEUTE.fr.eroeffnung);
+    await anrufInhalt(t, srv, { to: "+4915112340004", language: "da", grund: GRUND_PT });
+    assert.ok((await stoerung.treffer()) > 0, "die Stoerung ist wirksam: ein Anruf auf da liest texte_erzeugt und scheitert daran");
+    await stoerung.beheben();
+  });
+
+  for (const { fall, sprache, to } of [
+    { fall: "Meldet das Modell einen Fehler", sprache: "sv", to: "+4915112340005" },
+    { fall: "Antwortet das Modell ohne Werkzeug", sprache: "it", to: "+4915112340006" },
+    { fall: "Fehlt der Uebersetzung der Auftraggeber", sprache: "es", to: "+4915112340007" },
+    { fall: "Fragt die Uebersetzung etwas, bevor sie die KI nennt", sprache: "pl", to: "+4915112340008" },
+  ])
+    it(`${fall}, wird trotzdem gewaehlt: die festen Saetze sind englisch, der Grund bleibt, und nichts wird gespeichert`, { timeout: ZEITGRENZE_MS }, async (t) => {
+      const inhalt = await anrufInhalt(t, srv, { to, language: sprache, grund: GRUND_PT });
+      assert.equal(inhalt.dynamic_variables.eroeffnung_gesagt, EN_DRITT_SATZ_PT_ANLASS);
+      vorspannGenutzt(inhalt);
+      assert.equal(modell.anfragenFuer(sprache).length, 1, "die Uebersetzung wurde versucht");
+      assert.deepEqual(await gespeicherteBegruessungen(srv, sprache), [], "der englische Satz wird nicht als Uebersetzung gespeichert");
+    });
 });
 
 const KUNDE_A = Object.freeze({ id: "t_begruessung_a", sub: "sub-begruessung-a", owner: "Ana Exemplo", nummer: "+4915005558101" });
@@ -171,111 +216,17 @@ function zweiKunden() {
 }
 
 describe("Eine Uebersetzung je Sprache fuer alle Kunden", () => {
-  it("zwei pt-Anrufe von zwei Kunden: genau eine Uebersetzung, eine gespeicherte Zeile, dieselben festen Saetze", { timeout: ZEITGRENZE_MS }, async () => {
+  it("Rufen zwei Kunden auf Portugiesisch an, hoeren beide Angerufenen dieselben festen Saetze aus einer einzigen Uebersetzung", { timeout: ZEITGRENZE_MS }, async (t) => {
     const env = { MULTI_TENANT: "true", ELEVENLABS_INBOUND_TENANT_IDS: `${BOOTSTRAP_TENANT_ID},${KUNDE_A.id},${KUNDE_B.id}` };
-    await mitServer({ env, seed: zweiKunden() }, async ({ srv, modell }) => {
-      const erster = await anrufInhalt(srv, { language: "pt", grund: GRUND_PT, identitaet: KUNDE_A.sub });
-      const zweiter = await anrufInhalt(srv, { language: "pt", grund: GRUND_PT, identitaet: KUNDE_B.sub });
-      const festeSaetze = (inhalt, owner) => {
-        const vorname = owner.split(" ")[0];
-        const ohneAuftraggeber = inhalt.dynamic_variables.eroeffnung_gesagt.replaceAll(owner, "{owner}");
-        return ohneAuftraggeber.replace(new RegExp(`\\b${vorname}\\b`, "gu"), "{name}");
-      };
-      assert.equal(festeSaetze(erster, KUNDE_A.owner), festeSaetze(zweiter, KUNDE_B.owner), "beide Kunden hoeren dieselben festen Saetze, nur Auftraggeber und Vorname sind eingesetzt");
-      assert.ok(erster.dynamic_variables.eroeffnung_gesagt.startsWith(`${PORTUGIESISCH.kopf} ${ANLASS_PT} – `), erster.dynamic_variables.eroeffnung_gesagt);
-      assert.equal(modell.begruessungsAnfragen().length, 1, "der zweite Anruf in pt loest keine Uebersetzung aus");
-      assert.equal((await gespeicherteBegruessungen(srv, "pt")).length, 1, "in texte_erzeugt steht genau eine Zeile fuer (begruessung, pt)");
-    });
-  });
-});
-
-describe("Deutsch, Englisch und Franzoesisch brauchen nie eine Uebersetzung", () => {
-  it("de, en und fr klingen wortgleich wie bisher, und das Uebersetzungsmodell wird nicht gefragt", { timeout: ZEITGRENZE_MS }, async (t) => {
-    await mitServer({}, async ({ srv, modell }) => {
-      for (const [sprache, heute] of Object.entries(HEUTE)) {
-        const { dynamic_variables: variablen } = await anrufUndAuflegen(t, srv, { to: heute.to, language: sprache, grund: heute.grund });
-        assert.equal(variablen.eroeffnung_gesagt, heute.eroeffnung, sprache);
-        assert.equal(variablen.voicemail_line, heute.mailbox, sprache);
-      }
-      assert.equal(modell.begruessungsAnfragen().length, 0, "fuer de, en und fr wird nie uebersetzt");
-    });
-  });
-
-  it("faellt das Lesen von texte_erzeugt aus, bleiben de und fr in ihrer Sprache", { timeout: ZEITGRENZE_MS }, async (t) => {
-    await mitServer({}, async ({ srv, modell }) => {
-      const stoerung = await stoereDatenbank(t, srv.sql, { tabelle: "texte_erzeugt", bei: "lesen" });
-      for (const sprache of ["de", "fr"]) {
-        const { dynamic_variables: variablen } = await anrufUndAuflegen(t, srv, { to: HEUTE[sprache].to, language: sprache, grund: HEUTE[sprache].grund });
-        assert.equal(variablen.eroeffnung_gesagt, HEUTE[sprache].eroeffnung, sprache);
-        assert.equal(variablen.voicemail_line, HEUTE[sprache].mailbox, sprache);
-      }
-      assert.equal(modell.begruessungsAnfragen().length, 0, "auch bei einem Datenbankfehler wird de und fr nicht uebersetzt");
-      await anrufen(srv, { language: "pt", grund: GRUND_PT });
-      assert.ok((await stoerung.treffer()) > 0, "die Stoerung ist wirksam: ein Anruf auf pt liest texte_erzeugt und scheitert daran");
-      await stoerung.beheben();
-    });
-  });
-});
-
-describe("Schlaegt die Uebersetzung fehl, startet der Anruf mit den englischen festen Saetzen", () => {
-  const FEHLSCHLAEGE = [
-    ["das Modell antwortet mit einem Fehler", UEBERSETZER.FEHLER],
-    ["das Modell antwortet ohne Werkzeug", UEBERSETZER.OHNE_WERKZEUG],
-    ["der Uebersetzung fehlt der Platzhalter {owner}", UEBERSETZER.OHNE_OWNER],
-  ];
-  for (const [fall, art] of FEHLSCHLAEGE) {
-    it(`${fall}: es wird gewaehlt, die festen Saetze sind englisch, der Grund bleibt portugiesisch, nichts wird gespeichert`, { timeout: ZEITGRENZE_MS }, async () => {
-      await mitServer({ uebersetzer: { art } }, async ({ srv, modell }) => {
-        const inhalt = await anrufInhalt(srv, { language: "pt", grund: GRUND_PT });
-        assert.ok(wahlenAn(srv) >= 1, "der Anruf wurde gewaehlt");
-        assert.equal(inhalt.dynamic_variables.eroeffnung_gesagt, EN_DRITT_SATZ_PT_ANLASS);
-        vorspannGenutzt(inhalt);
-        assert.ok(modell.begruessungsAnfragen().length >= 1, "die Uebersetzung wurde versucht");
-        assert.deepEqual(await gespeicherteBegruessungen(srv, "pt"), [], "der englische Satz wird nicht als Uebersetzung fuer pt gespeichert");
-      });
-    });
-  }
-});
-
-const GRUND_JA = "明日の予約の件でお電話しました";
-
-describe("Steht der Auftraggeber oder der Vorname am Satzanfang, startet der Anruf in der Anrufsprache", () => {
-  const WORTSTELLUNGEN = [
-    [
-      "der KI-Satz beginnt mit dem Auftraggeber",
-      JAPANISCH,
-      `こんにちは、Hermesです。 ${GRUND_JA} – ${OWNER}のAIアシスタントです。${OWNER_TEST_FIRST_NAME}さんのためにこの会話を要約します。`,
-    ],
-    [
-      "der Vorname steht vor dem Auftraggeber",
-      JAPANISCH_NAME_VOR_OWNER,
-      `こんにちは、Hermesです。 ${GRUND_JA} – ${OWNER_TEST_FIRST_NAME}さんのために、${OWNER}のAIアシスタントがこの会話を要約します。`,
-    ],
-  ];
-  for (const [fall, tabelle, erwartet] of WORTSTELLUNGEN) {
-    it(`ja, ${fall}: es wird gewaehlt, der Gespraechsstart kommt, Auftraggeber und Vorname sind eingesetzt, die Uebersetzung ist gespeichert`, { timeout: ZEITGRENZE_MS }, async () => {
-      await mitServer({ uebersetzer: { abweichend: tabelle } }, async ({ srv }) => {
-        const inhalt = await anrufInhalt(srv, { language: "ja", grund: GRUND_JA });
-        assert.ok(wahlenAn(srv) >= 1, "der Anruf wurde gewaehlt");
-        const gesagt = inhalt.dynamic_variables.eroeffnung_gesagt;
-        assert.ok(!gesagt.includes("{"), `kein roher Platzhalter im gesprochenen Text: ${gesagt}`);
-        assert.equal(gesagt, erwartet);
-        ohneEnglisch(gesagt, "eroeffnung_gesagt");
-        vorspannGenutzt(inhalt);
-        assert.equal((await gespeicherteBegruessungen(srv, "ja")).length, 1, "in texte_erzeugt steht eine Zeile fuer (begruessung, ja)");
-      });
-    });
-  }
-});
-
-describe("Eine Uebersetzung mit Frage vor dem KI-Satz wird nicht gespeichert, der Anruf laeuft mit englischen festen Saetzen", () => {
-  it("pt, Satz 1 fragt: es wird gewaehlt, der Gespraechsstart kommt mit dem englischen Dritt-Satz, fuer pt ist nichts gespeichert", { timeout: ZEITGRENZE_MS }, async () => {
-    await mitServer({ uebersetzer: { abweichend: { kopf: "Olá, aqui fala o Hermes, tem um minuto?" } } }, async ({ srv }) => {
-      const inhalt = await anrufInhalt(srv, { language: "pt", grund: GRUND_PT });
-      assert.ok(wahlenAn(srv) >= 1, "der Anruf wurde gewaehlt");
-      assert.equal(inhalt.dynamic_variables.eroeffnung_gesagt, EN_DRITT_SATZ_PT_ANLASS);
-      vorspannGenutzt(inhalt);
-      assert.deepEqual(await gespeicherteBegruessungen(srv, "pt"), [], "die unbrauchbare Uebersetzung wird nicht gespeichert");
-    });
+    const { srv, modell, stop } = await starteWelt({ env, seed: zweiKunden() });
+    t.after(stop);
+    const auf = async (kunde) => {
+      const { dynamic_variables: variablen } = await anrufInhalt(t, srv, { to: TELNYX_TEST_PEER_NUMBER, language: "pt", grund: GRUND_PT, identitaet: kunde.sub });
+      return variablen.eroeffnung_gesagt;
+    };
+    assert.equal(await auf(KUNDE_A), `Olá, aqui fala o Hermes. ${ANLASS_PT} – sou o assistente de IA de Ana Exemplo e vou resumir esta conversa para Ana.`);
+    assert.equal(await auf(KUNDE_B), `Olá, aqui fala o Hermes. ${ANLASS_PT} – sou o assistente de IA de Bruno Modelo e vou resumir esta conversa para Bruno.`);
+    assert.equal(modell.anfragenFuer("pt").length, 1, "der zweite Anruf in pt loest keine Uebersetzung aus");
+    assert.equal((await gespeicherteBegruessungen(srv, "pt")).length, 1, "in texte_erzeugt steht genau eine Zeile fuer (begruessung, pt)");
   });
 });

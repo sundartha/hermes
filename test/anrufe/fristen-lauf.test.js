@@ -161,3 +161,18 @@ test("Fristenlauf: fehlt der Anruf nach dem Beenden im Spiegel, zaehlt er als be
   betrieb.uhr = 1;
   assert.deepEqual(await lauf.takt(), { beendet: 1, offen: 0, gelesen: true });
 });
+
+test("Fristenlauf: laeuft der Anruf nach dem Beenden noch, zaehlt er als offen, und der naechste Takt beendet ihn", async () => {
+  const { betrieb, store, spiegel } = makeBetrieb();
+  const lauf = makeFristenLauf({
+    store,
+    beende: async (call) => {
+      if (betrieb.versuche === 2) spiegel.get(call.id).status = "failed";
+    },
+    limitJeMandant: LIMIT,
+    leaseMs: TAKT_MS,
+  });
+  assert.deepEqual(await lauf.takt(), { beendet: 0, offen: 1, gelesen: true });
+  betrieb.uhr = TAKT_MS;
+  assert.deepEqual(await lauf.takt(), { beendet: 1, offen: 0, gelesen: true });
+});

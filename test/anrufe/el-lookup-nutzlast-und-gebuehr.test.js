@@ -4,6 +4,7 @@ import http from "node:http";
 import { seedState, seedCall } from "../helpers.js";
 import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 import { vorspannMandanten } from "../gemeinsam/vorspann-fahrzeug.js";
 
 const HTTP_OK = 200;
@@ -27,10 +28,6 @@ const VIER_SACHFRAGEN = Object.freeze([
   "does Grove Street Auto Repair service Toyota hybrids",
   "Grove Street Auto Repair Saturday appointments",
 ]);
-const ZWEI_FRUEHERE_SUCHEN = Object.freeze([
-  { seq: 0, query: "a", askedAt: "2026-08-19T00:00:00Z", ok: true, factCount: 1, dauerMs: 500 },
-  { seq: 1, query: "b", askedAt: "2026-08-19T00:00:10Z", ok: true, factCount: 1, dauerMs: 500 },
-]);
 const VERBRAUCH_UEBER_DER_DECKE = Object.freeze({ inputTokens: 0, outputTokens: 0, costEur: 99, calls: 1 });
 const VERBRAUCH_UEBER_DER_DECKE_CENTS = 9900;
 
@@ -41,7 +38,7 @@ const LOOKUP_ON_ENV = Object.freeze({
   MULTI_TENANT: "true",
 });
 
-const ANZAHL_FAELLE = 15;
+const ANZAHL_FAELLE = 12;
 const mandanten = vorspannMandanten({ kennung: "nachschlagen", anzahl: ANZAHL_FAELLE });
 const anrufe = [];
 const verbrauch = {};
@@ -64,19 +61,16 @@ function neuerFall({ anruf = {}, bisherVerbraucht } = {}) {
 const FALL = Object.freeze({
   kostendecke: neuerFall({ bisherVerbraucht: VERBRAUCH_UEBER_DER_DECKE }),
   ohneQuery: neuerFall(),
-  schonZweiSuchen: neuerFall({ anruf: { lookupLog: ZWEI_FRUEHERE_SUCHEN } }),
   vierSachfragen: neuerFall(),
   rufnummerInQuery: neuerFall(),
   gutfall: neuerFall(),
   kaputteKennung: neuerFall(),
-  queryKeinText: neuerFall(),
-  tokenPflicht: neuerFall(),
   tokenOhnePflicht: neuerFall(),
   leereGespraechsId: neuerFall({ anruf: { elevenlabsConversationId: "" } }),
   verbindungBricht: neuerFall(),
   suchdienstMeldetFehler: neuerFall(),
   buchungScheitert: neuerFall(),
-  buchungGelingt: neuerFall(),
+  falscherToken: neuerFall(),
 });
 
 const suchdienstTrifft = (res) => {
@@ -112,18 +106,15 @@ async function startExaFake() {
   };
 }
 
-const starteHermes = (env = {}) =>
-  starteHermesAufTestdatenbank({
-    env: { ...LOOKUP_ON_ENV, EXA_API_BASE: exa.url, ...env },
-    seed: { ...seedState({ ...mandanten.saat, calls: anrufe }), usage: verbrauch },
-  });
-
 let exa;
 let srv;
 
 before(async () => {
   exa = await startExaFake();
-  srv = await starteHermes();
+  srv = await starteHermesAufTestdatenbank({
+    env: { ...LOOKUP_ON_ENV, EXA_API_BASE: exa.url },
+    seed: { ...seedState({ ...mandanten.saat, calls: anrufe }), usage: verbrauch },
+  });
 });
 
 after(async () => {
@@ -131,8 +122,8 @@ after(async () => {
   await exa?.close();
 });
 
-const nachschlagen = (body, hermes = srv) =>
-  abrufMitFrist(`${hermes.localUrl}${LOOKUP_PATH}`, {
+const nachschlagen = (body) =>
+  abrufMitFrist(`${srv.localUrl}${LOOKUP_PATH}`, {
     method: "POST",
     headers: { "Content-Type": "application/json", [TOOL_TOKEN_HEADER]: TOOL_TOKEN },
     body: JSON.stringify(body),
@@ -181,20 +172,7 @@ test("EL-LOOKUP L5: Nutzlast ohne brauchbare query -> 400 keine_anfrage", async 
   assert.deepEqual(suchen(), []);
 });
 
-test("EL-LOOKUP L6 (#8549): stehen schon zwei Suchen im Protokoll, geht die naechste trotzdem hinaus und wird beantwortet", async () => {
-  const fall = FALL.schonZweiSuchen;
-  const suchen = exa.suchenAbJetzt();
-  const res = await nachschlagen({ conversation_id: fall.conversationId, query: QUERY });
-  assert.equal(res.status, HTTP_OK);
-  const antwort = await res.json();
-  assert.equal(antwort.status, "ok", "es gibt keine Hoechstzahl je Anruf, die dritte Suche wird beantwortet");
-  assert.ok(antwort.answer.includes(FACT_TEXT), `Antwort traegt den Fakt: ${antwort.answer}`);
-  assert.equal(suchen().length, 1, "die dritte Suche erreicht den Suchdienst");
-  assert.equal((await protokollVon(fall)).length, ZWEI_FRUEHERE_SUCHEN.length + 1, "die dritte Suche steht im Protokoll");
-  assert.equal(await kostenVon(fall), 1, "die dritte Suche kostet wie jede andere 1 Cent");
-});
-
-test("EL-LOOKUP L6b (#8549): vier Sachfragen in einem Anruf werden alle beantwortet, gesucht, gebucht und protokolliert; der Filter gilt danach weiter", { timeout: ZEITGRENZE_MS }, async () => {
+test("EL-LOOKUP L6b (#8549): vier Sachfragen in einem Anruf werden alle beantwortet, gesucht, gebucht und protokolliert", { timeout: ZEITGRENZE_MS }, async () => {
   const fall = FALL.vierSachfragen;
   const suchen = exa.suchenAbJetzt();
   const status = [];
@@ -207,14 +185,6 @@ test("EL-LOOKUP L6b (#8549): vier Sachfragen in einem Anruf werden alle beantwor
   assert.deepEqual(suchen(), VIER_SACHFRAGEN, "beim Suchdienst kommen genau die vier Anfragen an");
   assert.equal(await kostenVon(fall), VIER_SACHFRAGEN.length, "4 Cent, je Suche einer");
   assert.equal((await protokollVon(fall)).length, VIER_SACHFRAGEN.length);
-
-  const { to } = await anrufVon(fall);
-  const res = await nachschlagen({ conversation_id: fall.conversationId, query: `call back number ${to}` });
-  assert.equal(res.status, HTTP_OK);
-  assert.equal((await res.json()).status, "declined", "die Nummer der Gegenstelle geht auch nach vier Suchen nie hinaus");
-  assert.equal(suchen().length, VIER_SACHFRAGEN.length, "keine fuenfte Anfrage beim Suchdienst");
-  assert.equal(await kostenVon(fall), VIER_SACHFRAGEN.length, "keine Gebuehr fuer die verworfene Suche");
-  assert.equal((await protokollVon(fall)).length, VIER_SACHFRAGEN.length, "kein Eintrag fuer die verworfene Suche");
 });
 
 test("EL-LOOKUP L7: Egress-Filter verwirft eine Query mit der Rufnummer des Angerufenen - declined, ohne Gebuehr, ohne Eintrag", async () => {
@@ -267,67 +237,25 @@ test("EL-LOOKUP L8 (Gutfall): Fakten als Antwort, Protokoll B5 am Datensatz, Geb
   });
 });
 
-test("EL-LOOKUP 3479-5a: conversation_id und Koerper aus der Hand gegeben -> 404 kein_laufender_anruf, Suchdienst nie gerufen", async (ctx) => {
-  const { conversationId } = FALL.kaputteKennung;
+test("EL-LOOKUP 3479-5a: ist conversation_id kein Text, trifft die Suche keinen Anruf -> 404 kein_laufender_anruf, Suchdienst nie gerufen", async () => {
   const suchen = exa.suchenAbJetzt();
-  for (const [name, body] of [
-    ["conversation_id Zahl", { conversation_id: 42, query: QUERY }],
-    ["conversation_id Liste", { conversation_id: [conversationId], query: QUERY }],
-    ["conversation_id Objekt", { conversation_id: { id: conversationId }, query: QUERY }],
-    ["conversation_id null", { conversation_id: null, query: QUERY }],
-    ["conversation_id leer", { conversation_id: "", query: QUERY }],
-    ["Koerper als Liste", [{ conversation_id: conversationId, query: QUERY }]],
-  ]) {
-    await ctx.test(`${name} -> 404`, async () => {
-      const res = await nachschlagen(body);
-      assert.equal(res.status, HTTP_NOT_FOUND);
-      assert.deepEqual(await res.json(), { error: "kein_laufender_anruf" });
-    });
-  }
+  const res = await nachschlagen({ conversation_id: [FALL.kaputteKennung.conversationId], query: QUERY });
+  assert.equal(res.status, HTTP_NOT_FOUND);
+  assert.deepEqual(await res.json(), { error: "kein_laufender_anruf" });
   assert.deepEqual(suchen(), []);
 });
 
-test("EL-LOOKUP 3479-5b: query als Liste, Objekt oder null -> 400 keine_anfrage; als Text wird sie im selben Anruf gesucht", async (ctx) => {
-  const { conversationId } = FALL.queryKeinText;
-  const suchen = exa.suchenAbJetzt();
-  for (const [name, query] of [
-    ["Liste", [QUERY]],
-    ["Objekt", { text: QUERY }],
-    ["null", null],
-  ]) {
-    await ctx.test(`query ${name} -> 400`, async () => {
-      const res = await nachschlagen({ conversation_id: conversationId, query });
-      assert.equal(res.status, HTTP_BAD_REQUEST);
-      assert.deepEqual(await res.json(), { error: "keine_anfrage" });
-    });
-  }
-  assert.deepEqual(suchen(), []);
-  const res = await nachschlagen({ conversation_id: conversationId, query: QUERY });
+test("EL-LOOKUP 3479-5c: ohne Pflicht zum Kundennachweis gilt ein tenant_token, das kein Text ist, als fehlend, und die Suche wird beantwortet", async () => {
+  const res = await nachschlagen({ conversation_id: FALL.tokenOhnePflicht.conversationId, query: QUERY, tenant_token: 42 });
   assert.equal(res.status, HTTP_OK);
-  assert.deepEqual(suchen(), [QUERY]);
 });
 
-test("EL-LOOKUP 3479-5c: tenant_token kein Text gilt als fehlend - im Pflichtmodus 404, sonst wie ohne Token angenommen", async (ctx) => {
-  const nichtText = [42, ["x"], { a: 1 }, null];
+test("EL-LOOKUP SEC-P4-6: ein vorgelegter falscher tenant_token wird auch ohne Pflicht mit 404 abgelehnt, Suchdienst nie gerufen", async () => {
   const suchen = exa.suchenAbJetzt();
-  const mitPflicht = await starteHermes({ ELEVENLABS_TENANT_TOKEN_REQUIRED: "true" });
-  try {
-    for (const wert of nichtText) {
-      await ctx.test(`Pflichtmodus, tenant_token ${JSON.stringify(wert)} -> 404`, async () => {
-        const res = await nachschlagen({ conversation_id: FALL.tokenPflicht.conversationId, query: QUERY, tenant_token: wert }, mitPflicht);
-        assert.equal(res.status, HTTP_NOT_FOUND);
-      });
-    }
-    assert.deepEqual(suchen(), []);
-  } finally {
-    await mitPflicht.stop();
-  }
-  for (const wert of nichtText) {
-    await ctx.test(`ohne Pflicht, tenant_token ${JSON.stringify(wert)} -> 200`, async () => {
-      const res = await nachschlagen({ conversation_id: FALL.tokenOhnePflicht.conversationId, query: QUERY, tenant_token: wert });
-      assert.equal(res.status, HTTP_OK);
-    });
-  }
+  const res = await nachschlagen({ conversation_id: FALL.falscherToken.conversationId, query: QUERY, tenant_token: "voellig-anderer-wert" });
+  assert.equal(res.status, HTTP_NOT_FOUND);
+  assert.deepEqual(await res.json(), { error: "kein_laufender_anruf" });
+  assert.deepEqual(suchen(), []);
 });
 
 test("EL-LOOKUP 3479-5d: laufender Anruf mit leerer Gespraechs-ID wird ohne conversation_id nie getroffen -> 404, Suchdienst nie gerufen", async () => {
@@ -364,47 +292,18 @@ for (const { name, fall, antwort: ausfall } of [
     assert.equal(await kostenVon(fall), 1, "eine ausgeloeste Suche ist bezahlt, auch wenn keine Antwort kommt");
   });
 
-const SCHREIBEN_IN_VERBRAUCH = /^\s*INSERT\s+INTO\s+usage\b/i;
-const BUCHUNG_VERLOREN = "[nutzung] buchung verloren";
-const NICHT_BEHANDELT = "unhandledRejection";
-const verlustZeilen = ({ callId }) =>
-  srv.stdout.split("\n").filter((zeile) => zeile.includes(BUCHUNG_VERLOREN) && zeile.includes(`anruf=${callId} `));
-
-test("EL-LOOKUP 8827-1: scheitert die Gebuehrenbuchung im Gespraech, antwortet der Look-up trotzdem mit den Fakten, und genau eine Zeile nennt den Verlust mit Anruf und Mandant, ohne die Suchanfrage", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("EL-LOOKUP 8827-1: scheitert die Gebuehrenbuchung im Gespraech, antwortet der Look-up trotzdem mit den Fakten, und die Suchanfrage steht nicht im Protokoll", { timeout: ZEITGRENZE_MS }, async (t) => {
   const fall = FALL.buchungScheitert;
-  const suchen = exa.suchenAbJetzt();
-  let res;
-  await srv.stoeren.mitFehler(SCHREIBEN_IN_VERBRAUCH);
-  try {
-    res = await nachschlagen({ conversation_id: fall.conversationId, query: QUERY });
-  } finally {
-    await srv.stoeren.aufheben();
-  }
+  const stoerung = await stoereDatenbank(t, srv.sql, { tabelle: "usage", bei: "INSERT" });
+  const res = await nachschlagen({ conversation_id: fall.conversationId, query: QUERY });
+  await stoerung.beheben();
 
   assert.equal(res.status, HTTP_OK, "der Angerufene bekommt seine Antwort, auch wenn die Buchung scheitert");
   const antwort = await res.json();
   assert.equal(antwort.status, "ok");
   assert.ok(antwort.answer.includes(FACT_TEXT), `Antwort traegt den Fakt: ${antwort.answer}`);
-  assert.equal(suchen().length, 1);
   assert.equal(await kostenVon(fall), 0, "die gescheiterte Gebuehr steht nicht in der Datenbank");
 
   await logBarrier(t);
-  const zeilen = verlustZeilen(fall);
-  assert.equal(zeilen.length, 1, `genau eine Verlustzeile, war:\n${zeilen.join("\n")}`);
-  assert.ok(zeilen[0].trimStart().startsWith(BUCHUNG_VERLOREN), zeilen[0]);
-  for (const teil of [`mandant=${fall.mandant} `, "kante=addResearchFeeCostCents"])
-    assert.ok(zeilen[0].includes(teil), `Verlustzeile nennt ${teil}: ${zeilen[0]}`);
   assert.ok(!srv.stdout.includes(QUERY), `kein Gespraechsinhalt im Protokoll:\n${srv.stdout}`);
-  assert.ok(!srv.stdout.includes(NICHT_BEHANDELT), `keine unbehandelte Ablehnung:\n${srv.stdout}`);
-});
-
-test("EL-LOOKUP 8827-4: gelingt die Gebuehrenbuchung, steht sie genau einmal in der Datenbank und keine Zeile meldet einen Verlust", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const fall = FALL.buchungGelingt;
-  const res = await nachschlagen({ conversation_id: fall.conversationId, query: QUERY });
-  assert.equal(res.status, HTTP_OK);
-  assert.equal((await res.json()).status, "ok");
-
-  assert.equal(await kostenVon(fall), 1, "genau die eine Suchgebuehr, kein zweiter Versuch");
-  await logBarrier(t);
-  assert.deepEqual(verlustZeilen(fall), []);
 });

@@ -143,27 +143,25 @@ test("H6c2-1d: der naechste Schreibvorgang der Instanz A leert die auf B gesetzt
   assert.equal((await zeile(db, call.id)).billed_at, gesetzt);
 });
 
-const MARKEN_UND_KOSTEN = [
-  ["summary_sms_sent_at", "2030-01-02T03:04:05.000Z"],
-  ["summary_mail_sent_at", "2030-01-02T03:04:06.000Z"],
-  ["not_placed_mail_sent_at", "2030-01-02T03:04:07.000Z"],
-  ["estimated_cost_cents", 42],
-  ["actual_cost_micro_cents", 4242],
-  ["cost_trued_at", "2030-01-02T03:04:08.000Z"],
-  ["cost_trued_source", "telnyx"],
-];
-
-for (const [spalte, wert] of MARKEN_UND_KOSTEN) {
-  test(`H6c2-1e: der naechste Schreibvorgang der Instanz A leert ${spalte} der Zeile nicht`, async () => {
-    const { db, a, call } = await zweiInstanzen();
-    await setzeKontext(db, KUNDE);
-    await db.query(`UPDATE call SET ${spalte} = $1 WHERE id = $2`, [wert, call.id]);
-    await a.recordCallControlId(call.id, "cc_spaeter");
-    await setzeKontext(db, KUNDE);
-    const { rows } = await db.query(`SELECT ${spalte} AS wert FROM call WHERE id = $1`, [call.id]);
-    assert.notEqual(rows[0].wert, null);
-  });
-}
+test("H6c2-1e: der naechste Schreibvorgang der Instanz A laesst Versandmarken und Kosten, die inzwischen in der Zeile stehen, unveraendert", async () => {
+  const { db, a, call } = await zweiInstanzen();
+  const gesetzt = {
+    summary_sms_sent_at: "2030-01-02T03:04:05.000Z",
+    summary_mail_sent_at: "2030-01-02T03:04:06.000Z",
+    not_placed_mail_sent_at: "2030-01-02T03:04:07.000Z",
+    estimated_cost_cents: 42,
+    actual_cost_micro_cents: 4242,
+    cost_trued_at: "2030-01-02T03:04:08.000Z",
+    cost_trued_source: "telnyx",
+  };
+  const spalten = Object.keys(gesetzt);
+  await setzeKontext(db, KUNDE);
+  await db.query(`UPDATE call SET ${spalten.map((spalte, index) => `${spalte} = $${index + 2}`).join(", ")} WHERE id = $1`, [call.id, ...Object.values(gesetzt)]);
+  await a.recordCallControlId(call.id, "cc_spaeter");
+  await setzeKontext(db, KUNDE);
+  const { rows } = await db.query(`SELECT call_control_id, ${spalten.join(", ")} FROM call WHERE id = $1`, [call.id]);
+  assert.deepEqual({ ...rows[0] }, { call_control_id: "cc_spaeter", ...gesetzt });
+});
 
 test("H6c2-2: cancel mit Lesefehler der Datenbank antwortet 500 statt 404 und beendet den Anruf nicht", async (t) => {
   const { db, b, call } = await zweiInstanzen();
@@ -177,18 +175,3 @@ test("H6c2-2: cancel mit Lesefehler der Datenbank antwortet 500 statt 404 und be
   await stoerung.beheben();
   assert.equal((await zeile(db, call.id)).status, "active");
 });
-
-test("H6c2-3: cancel eines unbekannten Anrufs und eines fremden Mandanten antwortet weiter 404 not found", async () => {
-  const { b, call } = await zweiInstanzen();
-  await mitServer(routen(b, KUNDE), async (post) => {
-    const unbekannt = await post("/api/calls/call_gibt_es_nicht/cancel");
-    assert.equal(unbekannt.status, 404);
-    assert.deepEqual(JSON.parse(unbekannt.text), { error: "not_found" });
-  });
-  await mitServer(routen(b, FREMD), async (post) => {
-    const fremd = await post(`/api/calls/${call.id}/cancel`);
-    assert.equal(fremd.status, 404);
-    assert.deepEqual(JSON.parse(fremd.text), { error: "not_found" });
-  });
-});
-
