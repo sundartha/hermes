@@ -2,7 +2,7 @@ import { istGedreht, naechsterZurMitte } from "./drehen.js";
 
 const AREAS = ".kb-band, .kb-anrufe, .kb-neu, .kb-karte, .kb-fuss";
 const PARTS = ".kb-anruf, .kb-ideen, .kb-posten";
-const INPUTS = Object.freeze(["pointerdown", "touchstart", "wheel", "keydown"]);
+const INPUTS = Object.freeze(["pointerdown", "touchstart", "touchmove", "wheel", "keydown"]);
 const BROWSER_MAY_STILL_MOVE_MS = 1000;
 const HALF = 0.5;
 
@@ -13,6 +13,7 @@ let size = windowSize();
 let place = null;
 let opener = null;
 let holdUntil = 0;
+let nextFrame = 0;
 
 function inTheMiddle(elements) {
   return elements[naechsterZurMitte(elements.map((element) => element.getBoundingClientRect()), innerHeight * HALF)];
@@ -40,12 +41,12 @@ const isHolding = () => performance.now() < holdUntil;
 function holdPlace() {
   if (!isHolding()) return;
   elementAt(place).scrollIntoView({ block: "center", behavior: "instant" });
+  nextFrame = requestAnimationFrame(holdPlace);
 }
 
 function scrolled() {
-  if (istGedreht(size, windowSize())) return;
-  if (isHolding()) holdPlace();
-  else place = scrollY > 0 ? placeInTheMiddle() : null;
+  if (isHolding() || istGedreht(size, windowSize())) return;
+  place = scrollY > 0 ? placeInTheMiddle() : null;
 }
 
 function resized() {
@@ -55,7 +56,8 @@ function resized() {
   if (document.querySelector("dialog[open]")) place = opener ?? place;
   if (!place) return;
   holdUntil = performance.now() + BROWSER_MAY_STILL_MOVE_MS;
-  requestAnimationFrame(holdPlace);
+  cancelAnimationFrame(nextFrame);
+  nextFrame = requestAnimationFrame(holdPlace);
 }
 
 function clicked({ target }) {
