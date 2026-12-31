@@ -11,7 +11,7 @@ export {
   createRateLimiter,
   createSameOriginGuard,
   errorHandler,
-  keepNotFoundOutOfCaches,
+  keepErrorsOutOfCaches,
   makeFixedWindowCounter,
   mcpErlaubteOrigins,
   normalisierterOrigin,
