@@ -86,6 +86,7 @@ export function zeigeApplePayKnopf({ erzeuge, art, nachbarknopf, auftragBeginntB
   knopf.mount(element("applePayKnopf"));
 
   return {
+    fokussiere: () => knopf.focus(),
     verwirf() {
       verworfen = true;
       offen = null;

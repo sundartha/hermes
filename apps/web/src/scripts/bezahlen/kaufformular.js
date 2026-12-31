@@ -13,14 +13,27 @@ export function markiere(id, fehlt) {
   element(id).setAttribute("aria-invalid", String(fehlt));
 }
 
-function ersteLuecke(mitKonto) {
-  let erste = null;
-  for (const { id, nurOhneKonto, erfuellt } of PFLICHT) {
-    const fehlt = !(mitKonto && nurOhneKonto) && !erfuellt(element(id));
-    markiere(id, fehlt);
-    if (fehlt) erste ??= element(id);
-  }
-  return erste;
+let kontoDerBestellung = null;
+
+export const bestellungLaeuftAuf = () => kontoDerBestellung;
+
+const fehlt = ({ id, nurOhneKonto, erfuellt }) => !(kontoDerBestellung && nurOhneKonto) && !erfuellt(element(id));
+
+function ersteLuecke() {
+  for (const angabe of PFLICHT) markiere(angabe.id, fehlt(angabe));
+  const erste = PFLICHT.find(fehlt);
+  return erste ? element(erste.id) : null;
+}
+
+let fokussiereApplePayKnopf = () => {};
+
+function gibApplePayNurVollstaendigFrei() {
+  const pruefung = element("applePayPruefung");
+  const unvollstaendig = PFLICHT.some(fehlt);
+  const fokusGingeVerloren = !unvollstaendig && document.activeElement === pruefung;
+  element("applePayKnopf").inert = unvollstaendig;
+  pruefung.hidden = !unvollstaendig;
+  if (fokusGingeVerloren) fokussiereApplePayKnopf();
 }
 
 export function melde(id, text) {
@@ -32,6 +45,7 @@ export function setzeZustimmung(text) {
   if (element("zustimmungText").textContent === text) return;
   element("zustimmung").checked = false;
   element("zustimmungText").textContent = text;
+  gibApplePayNurVollstaendigFrei();
 }
 
 const laeuft = { kauf: false, abmelden: false, kontopruefung: false };
@@ -47,10 +61,6 @@ export function sperre(vorgang, an) {
   element("applePay").inert = gesperrt;
 }
 
-let kontoDerBestellung = null;
-
-export const bestellungLaeuftAuf = () => kontoDerBestellung;
-
 function setzeKonto(email, aboBeendet) {
   if (email !== kontoDerBestellung) element("zustimmung").checked = false;
   kontoDerBestellung = email;
@@ -59,6 +69,7 @@ function setzeKonto(email, aboBeendet) {
   fuelleText(element("kontoName"), "buchen.angemeldetAls", { email: email ?? "" });
   element("aboBeendet").hidden = !aboBeendet;
   element("angaben").hidden = Boolean(email);
+  gibApplePayNurVollstaendigFrei();
 }
 
 function raeumeMeldungenAb() {
@@ -67,8 +78,8 @@ function raeumeMeldungenAb() {
   element("kontoHindernis").hidden = true;
 }
 
-export function bereiteFormularVor({ kontoEmail, aboBeendet, zustimmungText, bezahle, nachKaufversuch }) {
-  const knopf = element("kaufen");
+export function bereiteFormularVor({ kontoEmail, aboBeendet, zustimmungText, bezahle, nachKaufversuch, fokussiereApplePay }) {
+  fokussiereApplePayKnopf = fokussiereApplePay;
   sperre("kauf", false);
   raeumeMeldungenAb();
   setzeKonto(kontoEmail, aboBeendet);
@@ -77,16 +88,17 @@ export function bereiteFormularVor({ kontoEmail, aboBeendet, zustimmungText, bez
     element("kontoHindernis").hidden = true;
   };
   const formular = element("kauf");
-  const beginne = () => {
-    if (knopf.disabled) return null;
+  const pruefeAngaben = () => {
+    if (istGesperrt()) return false;
     raeumeMeldungenAb();
     melde("abmeldenMeldung", "");
     element("zahlungGescheitert").hidden = true;
-    const luecke = ersteLuecke(Boolean(kontoEmail));
-    if (luecke) {
-      luecke.focus();
-      return null;
-    }
+    const luecke = ersteLuecke();
+    luecke?.focus();
+    return !luecke;
+  };
+  const beginne = () => {
+    if (!pruefeAngaben()) return null;
     sperre("kauf", true);
     return {
       name: kontoEmail ? null : element("name").value.trim(),
@@ -113,5 +125,12 @@ export function bereiteFormularVor({ kontoEmail, aboBeendet, zustimmungText, bez
     if (angaben) await fuehreAus(() => bezahle(angaben));
   };
   formular.onsubmit = absenden;
+  formular.oninput = gibApplePayNurVollstaendigFrei;
+  formular.onchange = gibApplePayNurVollstaendigFrei;
+  const pruefung = element("applePayPruefung");
+  pruefung.onclick = () => {
+    pruefung.focus();
+    if (pruefeAngaben()) gibApplePayNurVollstaendigFrei();
+  };
   return { beginne, fuehreAus };
 }
