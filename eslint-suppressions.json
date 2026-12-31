@@ -306,7 +306,7 @@
   },
   "test/abrechnung/prov01-boot-reconcile.test.js": {
     "no-restricted-syntax": {
-      "count": 5
+      "count": 3
     }
   },
   "test/anmeldung/grant-admin.test.js": {

@@ -1,7 +1,6 @@
 {
   "befunde": [
     "test/_iel-inbound-harness.js|2aeec76ad93fe643",
-    "test/abrechnung/312k-p4-contract-end-cleanup.test.js|2aeec76ad93fe643",
     "test/anmeldung/auth-p6-operator-routes.test.js|dd923882a8c32c86",
     "test/anrufe/al-p11-result-card.test.js|2aeec76ad93fe643",
     "test/nummern/e5-01-sipregistrar-produktionspfad.test.js|2aeec76ad93fe643",
@@ -34,9 +33,6 @@
     "test/website-onboarding/p2-onboard-retry.test.js|dd923882a8c32c86",
     "test/anrufe/p4-billing-hold-gate.test.js|2aeec76ad93fe643",
     "test/gemeinsam/platform-spend-warning.test.js|2aeec76ad93fe643",
-    "test/nummern/prov01-retry-redrive-http.test.js|dd923882a8c32c86",
-    "test/nummern/provisioning-enqueue-order.test.js|5d866fe12cbd239b",
-    "test/nummern/provisioning-enqueue-order.test.js|e2fcf5673b435e77",
     "test/anrufe/sec-p6-gate-fehlerpfad.test.js|08c4ce220c765fb0",
     "test/anrufe/sec-p6-gate-fehlerpfad.test.js|2aeec76ad93fe643",
     "test/nummern/tenant-erasure-number-release.test.js|2aeec76ad93fe643",
