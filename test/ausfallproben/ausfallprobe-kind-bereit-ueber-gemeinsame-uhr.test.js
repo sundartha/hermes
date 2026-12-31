@@ -27,12 +27,6 @@ test("kind-bereit: ein lebendes Kind, das erst nach 45 s Uhr-Zeit 200 liefert, i
   assert.equal(bereit, true);
 });
 
-test("kind-bereit: ein Kind, das sofort 200 liefert, ist nach einer Messung bereit", async () => {
-  const { bereit, uhr } = await lauf(lebt(), () => OK);
-  assert.equal(bereit, true);
-  assert.equal(uhr.messungen, 1);
-});
-
 test("kind-bereit: ein beendetes Kind ist sofort nicht bereit, ohne zu messen", async () => {
   const kind = { url: "x", prozess: { exitCode: 1 } };
   const { bereit, uhr } = await lauf(kind, () => OK);

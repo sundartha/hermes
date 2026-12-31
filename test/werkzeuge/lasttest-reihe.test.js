@@ -133,10 +133,12 @@ test("Lasttest: die nächtliche Reihe ist auch bei verspätetem Start und ausges
 });
 
 test("Lasttest: zur Wahl stehen genau der Vergleich, der Ansturm, die Reihen nacht und voll und jede Art, die gegen Staging läuft", () => {
-  const { was } = ladeLasttest().on.workflow_dispatch.inputs;
+  const { was, alt, neu } = ladeLasttest().on.workflow_dispatch.inputs;
+  assert.equal(was.type, "choice");
   assert.deepEqual(arten.STAGING_ARTEN, ALLE_ARTEN);
   assert.deepEqual([...was.options].sort(), ["vergleich", "ansturm", "nacht", "voll", ...ALLE_ARTEN].sort());
   assert.equal(was.default, "vergleich");
+  assert.deepEqual([alt, neu].map(({ required }) => Boolean(required)), [false, false], "alt und neu dürfen leer bleiben");
 });
 
 for (const was of ["quatsch", "", "constructor"]) {

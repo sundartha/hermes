@@ -68,42 +68,51 @@ async function aufrufen({ telnyx = "none", elevenlabs = "none", anlass = "nachtl
   return { empfangen, schreibend, code };
 }
 
-const OHNE = "Anbieter meldet gerade Störung";
+const STOERUNG = "Anbieter meldet gerade Störung";
 
-for (const anlass of ["nachtlauf", "staginglauf"]) {
-  for (const stufe of ["minor", "major", "critical"]) {
-    test(`Anlass ${anlass}: Telnyx meldet ${stufe}, der Slack-Text trägt die Telnyx-Zeile und keine andere`, async () => {
-      const { empfangen, code } = await aufrufen({ anlass, telnyx: stufe });
-      assert.equal(code, 0);
-      assert.equal(empfangen.length, 1);
-      const text = empfangen[0].text;
-      assert.ok(text.split("\n").includes(`${OHNE}: Telnyx`));
-      assert.ok(!text.includes("ElevenLabs"));
-    });
-  }
+const STATUSSEITEN = [
+  { fall: "Telnyx meldet minor", telnyx: "minor", elevenlabs: "none", gestoert: ["Telnyx"] },
+  { fall: "Telnyx meldet major", telnyx: "major", elevenlabs: "none", gestoert: ["Telnyx"] },
+  { fall: "Telnyx meldet critical", telnyx: "critical", elevenlabs: "none", gestoert: ["Telnyx"] },
+  { fall: "nur ElevenLabs meldet major", telnyx: "none", elevenlabs: "major", gestoert: ["ElevenLabs"] },
+  { fall: "beide melden none", telnyx: "none", elevenlabs: "none", gestoert: [] },
+  { fall: "beide melden Wartung", telnyx: "maintenance", elevenlabs: "maintenance", gestoert: [] },
+  { fall: "beide antworten kaputt", telnyx: "kaputt", elevenlabs: "kaputt", gestoert: [] },
+  { fall: "beide antworten mit 503", telnyx: "503", elevenlabs: "503", gestoert: [] },
+];
+
+for (const { fall, telnyx, elevenlabs, gestoert } of STATUSSEITEN) {
+  test(`Statusseiten der Anbieter: ${fall}, als gestört gilt ${gestoert[0] ?? "keiner"}`, async () => {
+    const anbieter = [
+      { name: "Telnyx", url: `http://127.0.0.1:${await statusDienst(telnyx)}` },
+      { name: "ElevenLabs", url: `http://127.0.0.1:${await statusDienst(elevenlabs)}` },
+    ];
+    assert.deepEqual(await anbieterStoerungen(anbieter), gestoert);
+  });
 }
 
-test("ElevenLabs meldet major: die Zeile nennt ElevenLabs", async () => {
-  const { empfangen } = await aufrufen({ elevenlabs: "major" });
-  const text = empfangen[0].text;
-  assert.ok(text.split("\n").includes(`${OHNE}: ElevenLabs`));
-  assert.ok(!text.includes("Telnyx"));
-});
+for (const anlass of ["nachtlauf", "staginglauf"]) {
+  test(`Anlass ${anlass}: Meldet Telnyx eine Störung, trägt der Slack-Text die Telnyx-Zeile und keine andere`, async () => {
+    const { empfangen, code } = await aufrufen({ anlass, telnyx: "major" });
+    assert.equal(code, 0);
+    assert.equal(empfangen.length, 1);
+    const zeilen = empfangen[0].text.split("\n");
+    assert.deepEqual(zeilen.filter((zeile) => zeile.startsWith(STOERUNG)), [`${STOERUNG}: Telnyx`]);
+  });
+}
 
 test("Beide Anbieter melden eine Störung: beide Zeilen stehen im Text", async () => {
   const { empfangen } = await aufrufen({ telnyx: "major", elevenlabs: "minor" });
-  assert.ok(empfangen[0].text.includes(`${OHNE}: Telnyx`));
-  assert.ok(empfangen[0].text.includes(`${OHNE}: ElevenLabs`));
+  assert.ok(empfangen[0].text.includes(`${STOERUNG}: Telnyx`));
+  assert.ok(empfangen[0].text.includes(`${STOERUNG}: ElevenLabs`));
 });
 
-test("Status none, andere Stufe oder kaputte Antwort: keine Anbieterzeile, Text wie bisher", async () => {
-  for (const verhalten of ["none", "maintenance", "kaputt", "503"]) {
-    const { empfangen } = await aufrufen({ telnyx: verhalten, elevenlabs: verhalten });
-    assert.equal(empfangen.length, 1);
-    assert.ok(!empfangen[0].text.includes("Anbieter"));
-    assert.match(empfangen[0].text, /Erster Schritt: Ursache im Lauf lesen/);
-    assert.match(empfangen[0].text, /Staging-Nachtlauf rot/);
-  }
+test("Meldet kein Anbieter eine Störung, nennt der Slack-Text keinen Anbieter, nur den Anlass und den ersten Schritt", async () => {
+  const { empfangen } = await aufrufen();
+  assert.equal(empfangen.length, 1);
+  assert.ok(!empfangen[0].text.includes("Anbieter"));
+  assert.match(empfangen[0].text, /Staging-Nachtlauf rot/);
+  assert.match(empfangen[0].text, /Erster Schritt: Ursache im Lauf lesen/);
 });
 
 test("Antwortet eine Statusseite 5 Sekunden lang nicht, gilt ihr Anbieter nicht als gestört, und die Störung des anderen wird trotzdem genannt", async (t) => {

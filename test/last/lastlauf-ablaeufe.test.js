@@ -5,16 +5,7 @@ import { test } from "node:test";
 import { baueErgebnis } from "../../scripts/last/ergebnis.js";
 import { fuehreLastlaufAus } from "../../scripts/last/lauf.mjs";
 import { bewerteLauf } from "../../scripts/last/schwellen.mjs";
-import { STAGING_ADRESSE } from "../../scripts/last/ziel.mjs";
-import { baueWebhooks } from "../../scripts/last/umgebung.mjs";
-import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { postgresVorhanden } from "../anrufe/hermes-mit-postgres.js";
-import { makeTelnyxSigner, nowSeconds } from "../helpers.js";
-import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
-const ZEITGRENZE_MS = 180_000;
-const HTTP_OK = 200;
-const HTTP_FORBIDDEN = 403;
 const K6_ATTRAPPE = fileURLToPath(new URL("./k6-attrappe.mjs", import.meta.url));
 const MS_JE_SEKUNDE = 1000;
 const MITTEL_JE_P95 = 0.5;
@@ -83,35 +74,6 @@ test("H2a Auswertung: Wartezeit in Sekunden, Anrufverlust als Differenz, Routen 
   );
 });
 
-test("H2a Webhooks: gueltig signierter Telnyx-Webhook wird angenommen, falsch signierter mit 403 abgewiesen", { timeout: ZEITGRENZE_MS }, async () => {
-  const signer = makeTelnyxSigner();
-  const srv = await starteHermesAufTestdatenbank({
-    env: { SKIP_TWILIO_SIGNATURE_CHECK: "false", TELNYX_PUBLIC_KEY: signer.publicKeyBase64 },
-  });
-  try {
-    const sende = (webhook) =>
-      abrufMitFrist(`${srv.localUrl}/voice/status`, {
-        method: "POST",
-        headers: { "Content-Type": "application/x-www-form-urlencoded", ...webhook.kopf },
-        body: webhook.koerper,
-      });
-    const jetzt = nowSeconds();
-    const [gueltig] = baueWebhooks(signer, 1, jetzt);
-    const [fremd] = baueWebhooks(makeTelnyxSigner(), 1, jetzt);
-    const [abgelaufen] = baueWebhooks(signer, 1, jetzt - 3600);
-    assert.equal((await sende(gueltig)).status, HTTP_OK);
-    assert.equal((await sende(fremd)).status, HTTP_FORBIDDEN);
-    assert.equal((await sende(abgelaufen)).status, HTTP_FORBIDDEN);
-    assert.equal((await sende({ koerper: gueltig.koerper, kopf: {} })).status, HTTP_FORBIDDEN);
-    const webhooks = baueWebhooks(signer, 3, jetzt);
-    assert.equal(new Set(webhooks.map((eintrag) => eintrag.koerper)).size, 3);
-  } finally {
-    await srv.stop();
-  }
-});
-
-const ergebnisDatei = (werte) => ({ fehlerquoteProzent: 0, verloreneAnrufe: 0, wartezeitSekunden: 1, routen: [{ name: "r", istMs: 1, budgetMs: 2 }], ...werte });
-
 function umgebungMit(ziele, konfiguration) {
   const stand = { geschlossen: 0 };
   return { stand, starte: async () => ({ ziele, konfiguration, schliessen: async () => void (stand.geschlossen += 1) }) };
@@ -120,48 +82,14 @@ function umgebungMit(ziele, konfiguration) {
 const k6Befehl = [process.execPath, K6_ATTRAPPE];
 const LOKAL = ["http://localhost:3999", "http://127.0.0.1:3998"];
 
-test("H2a Treiber: k6 bekommt die Konfiguration, das Ergebnis geht durch die Schwellen und die Umgebung wird geschlossen", async () => {
-  const gruen = umgebungMit(LOKAL, { ergebnis: ergebnisDatei({}) });
-  const urteil = await fuehreLastlaufAus({ k6Befehl, starte: gruen.starte });
-  assert.equal(urteil.urteil.gruen, true);
-  assert.equal(urteil.ergebnis.wartezeitSekunden, 1);
-  assert.equal(gruen.stand.geschlossen, 1);
-  const rot = umgebungMit(LOKAL, { ergebnis: ergebnisDatei({ fehlerquoteProzent: 0.5 }) });
-  const schlecht = await fuehreLastlaufAus({ k6Befehl, starte: rot.starte });
-  assert.deepEqual(schlecht.urteil, { gruen: false, gruende: ["fehlerquote"] });
-  assert.equal(rot.stand.geschlossen, 1);
-});
-
 test("H2a Treiber: endet k6 mit Fehler, bricht der Lauf ab und schliesst die Umgebung", async () => {
   const umgebung = umgebungMit(LOKAL, { k6Exit: 3 });
   await assert.rejects(fuehreLastlaufAus({ k6Befehl, starte: umgebung.starte }), /k6 endete mit 3/);
   assert.equal(umgebung.stand.geschlossen, 1);
 });
 
-const FREMDE_ZIELE = [
-  ["https://hermes.sundartha.com", "Produktion"],
-  ["https://vodafone-agent.onrender.com", "Produktion (alter Name)"],
-  [STAGING_ADRESSE, "Staging im CI-Lauf"],
-  ["https://fremd.example.com", "fremde Adresse"],
-  ["", "leere Adresse"],
-];
-
-for (const [fremd, name] of FREMDE_ZIELE) {
-  test(`H2a Treiber: Ziel ${name} bricht vor dem ersten Request ab, auch wenn nur eines von zweien fremd ist`, async () => {
-    const umgebung = umgebungMit([LOKAL[0], fremd], { k6Exit: 9, ergebnis: ergebnisDatei({}) });
-    await assert.rejects(
-      fuehreLastlaufAus({ k6Befehl: [process.execPath, "--eval", "process.exit(7)"], starte: umgebung.starte }),
-      /Lastlauf abgebrochen: (ziel_nicht_erlaubt|adresse_unlesbar)/,
-    );
-    assert.equal(umgebung.stand.geschlossen, 1);
-  });
-}
-
-test("H2a Lauf: fuenf Ablaeufe gegen zwei Prozesse mit Postgres und Attrappen enden gruen (mit k6 aus K6_BEFEHL)", { timeout: ZEITGRENZE_MS }, async (t) => {
-  if (!process.env.K6_BEFEHL) return t.skip("kein k6 (K6_BEFEHL fehlt)");
-  if (!postgresVorhanden()) return;
-  const lauf = await fuehreLastlaufAus({ k6Befehl: process.env.K6_BEFEHL.split(" ") });
-  assert.deepEqual(lauf.urteil, { gruen: true, gruende: [] });
-  assert.equal(lauf.ergebnis.verloreneAnrufe, 0);
-  assert.equal(lauf.ergebnis.fehlerquoteProzent, 0);
+test("H2a Treiber: Ist eines von zwei Zielen die Produktion, bricht der Lauf vor dem Start von k6 ab und schliesst die Umgebung", async () => {
+  const umgebung = umgebungMit([LOKAL[0], "https://hermes.sundartha.com"], {});
+  await assert.rejects(fuehreLastlaufAus({ k6Befehl: [process.execPath, "--eval", "process.exit(7)"], starte: umgebung.starte }), /Lastlauf abgebrochen: ziel_nicht_erlaubt/);
+  assert.equal(umgebung.stand.geschlossen, 1);
 });

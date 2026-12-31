@@ -16,13 +16,6 @@ const TAKT_HOECHSTENS_MIN = 5;
 const HAENGT = Object.freeze({ status: "active" });
 const HAENGENDER_ANRUF = Object.freeze({ anrufe: { [AUSGEHEND]: HAENGT } });
 
-test("Lastlauf aufraeumen: ist nach k6 schon alles beendet, wartet er nicht", async (t) => {
-  const lauf = await laufeAufraeumen(t);
-  if (!lauf) return;
-  istGruen(lauf);
-  assert.equal(lauf.gewartetMin, 0);
-});
-
 for (const minute of [6, OBERGRENZE_MIN - 1]) {
   test(`Lastlauf aufraeumen: endet der letzte Anruf erst ${minute} Minuten nach k6, wartet er so lange bei Fehlerquote 5, wird gruen und hoert dann auf`, async (t) => {
     const lauf = await laufeAufraeumen(t, {

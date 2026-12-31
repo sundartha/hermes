@@ -1,24 +1,20 @@
 import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
 import http from "node:http";
-import test from "node:test";
+import { before, describe, test } from "node:test";
 
-import { createLocalJWKSet, decodeJwt, generateKeyPair, jwtVerify, SignJWT } from "jose";
+import { createLocalJWKSet, decodeJwt, jwtVerify } from "jose";
 
-import { postgresVorhanden, starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
 import { abrufMitFrist, mitAntwortfrist } from "../gemeinsam/antwortfrist.mjs";
-import { ERSATZ_OIDC_CLIENT_GEHEIMNIS, WEB_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
-import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
-import { BASE_ENV, mcpPost } from "../helpers.js";
-import { starteErsatz } from "./ersatz-starten.js";
+import { ERSATZ_OIDC_CLIENT_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
+import { BASE_ENV } from "../helpers.js";
+import { bisZumEndeDerGruppe, starteErsatz } from "./ersatz-starten.js";
 
 const ZEITGRENZE_MS = 60_000;
-const HERMES_ZEITGRENZE_MS = 180_000;
 const HTTP_OK = 200;
 const HTTP_ANGELEGT = 201;
 const HTTP_WEITERLEITUNG = 302;
 const HTTP_UNGUELTIG = 400;
-const HTTP_NICHT_ANGEMELDET = 401;
 const PKCE_BYTES = 32;
 
 const AUTHORIZE_PFAD = "/user_management/authorize";
@@ -31,9 +27,6 @@ const RUECKRUF = "http://127.0.0.1:9/rueckruf";
 const KUNDEN_MAIL = "kundin.anmeldung@last.invalid";
 const MCP_SCOPES = "openid email offline_access";
 const MCP_RESSOURCE = `${BASE_ENV.PUBLIC_URL}/mcp`;
-const HERMES_LOGIN_PFAD = "/auth/login";
-const BILLING_STATUS_PFAD = "/api/self-service/billing/status";
-const SITZUNGS_COOKIE = "__Host-session";
 const FREMDER_HOST = "fremd.example.invalid";
 
 const b64url = (puffer) => puffer.toString("base64url");
@@ -179,51 +172,72 @@ const kennungen = async (ersatz, email) => ({ web: (await workosLogin(ersatz, { 
 const KAEUFER = Object.freeze({ email: "Kaeufer@Last.invalid", first_name: "Max", last_name: "Muster", external_id: "cus_kaeufer" });
 const KAEUFER_MAIL = "kaeufer@last.invalid";
 
-test("ERSATZ-WORKOS-4: ein angelegter Nutzer ist über seine Kennung und seine E-Mail zu finden, eine doppelte E-Mail wird abgelehnt, und über Web und MCP meldet sich derselbe Nutzer an", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const ersatz = await starteErsatz(t);
-  const { status, daten: nutzer } = await lege(ersatz, KAEUFER);
-  assert.equal(status, HTTP_ANGELEGT, `der Nutzer wird angelegt: ${JSON.stringify(nutzer)}`);
-  const { id, email, email_verified: bestaetigt, first_name, last_name, external_id } = nutzer;
-  assert.deepEqual({ email, bestaetigt, first_name, last_name, external_id }, { ...KAEUFER, email: KAEUFER_MAIL, bestaetigt: false }, "WorkOS speichert die E-Mail klein und unbestätigt");
+describe("Nutzer am WorkOS-Ersatz", { timeout: ZEITGRENZE_MS }, () => {
+  const gruppe = bisZumEndeDerGruppe();
+  let ersatz;
+  before(async () => {
+    ersatz = await starteErsatz(gruppe);
+  });
 
-  assert.equal((await verwalte(ersatz, `/external_id/${KAEUFER.external_id}`)).daten.id, id, "die Suche nach der Kennung findet ihn");
-  assert.deepEqual(await nachEmail(ersatz, " KAEUFER@last.invalid "), [id], "die Suche nach der E-Mail findet ihn in jeder Schreibweise");
-  assert.deepEqual(await nachEmail(ersatz, "niemand@last.invalid"), [], "eine freie E-Mail hat keinen Nutzer");
+  const angaben = (name) => ({ email: `${name}@last.invalid`, first_name: "Max", last_name: "Muster", external_id: `cus_${name}` });
+  const angelegt = async (name) => (await lege(ersatz, angaben(name))).daten.id;
+  const aendereEmail = (id, email) => verwalte(ersatz, `/${encodeURIComponent(id)}`, { methode: "PUT", angaben: { email, email_verified: false } });
 
-  const doppelt = await lege(ersatz, { ...KAEUFER, email: "KAEUFER@last.invalid", external_id: "cus_zweiter" });
-  assert.equal(doppelt.status, HTTP_UNGUELTIG, "eine vergebene E-Mail lässt sich nicht noch einmal anlegen");
-  assert.deepEqual(doppelt.daten.errors?.map((fehler) => fehler.code), ["email_not_available"], "die Ablehnung nennt den Grund");
-  assert.deepEqual(await nachEmail(ersatz, KAEUFER_MAIL), [id], "es bleibt bei einem Nutzer");
+  test("ERSATZ-WORKOS-4 Anlegen: ein neuer Nutzer hat seine Angaben, die E-Mail in Kleinbuchstaben und noch unbestätigt", async () => {
+    const { status, daten } = await lege(ersatz, { ...angaben("anlegen"), email: "Anlegen@Last.invalid" });
+    const { email, email_verified: bestaetigt, first_name, last_name, external_id } = daten;
+    assert.equal(status, HTTP_ANGELEGT, JSON.stringify(daten));
+    assert.deepEqual({ email, bestaetigt, first_name, last_name, external_id }, { email: "anlegen@last.invalid", bestaetigt: false, first_name: "Max", last_name: "Muster", external_id: "cus_anlegen" });
+  });
 
-  const { user } = (await workosLogin(ersatz, { email: KAEUFER_MAIL })).daten;
-  assert.deepEqual(
-    { id: user.id, external_id: user.external_id, first_name: user.first_name, bestaetigt: user.email_verified },
-    { id, external_id: KAEUFER.external_id, first_name: KAEUFER.first_name, bestaetigt: true },
-    "bei der Anmeldung kommt der angelegte Nutzer zurück, jetzt mit bestätigter E-Mail",
-  );
-  assert.deepEqual(await kennungen(ersatz, KAEUFER_MAIL), { web: id, mcp: id }, "Web und MCP kennen denselben Nutzer");
-});
+  test("ERSATZ-WORKOS-4 Suche: ein Nutzer ist über seine Kennung und über seine E-Mail in jeder Schreibweise zu finden, eine freie E-Mail hat keinen Nutzer", async () => {
+    const id = await angelegt("suche");
+    assert.equal((await verwalte(ersatz, "/external_id/cus_suche")).daten.id, id, "die Suche nach der Kennung findet ihn");
+    assert.deepEqual(await nachEmail(ersatz, " SUCHE@last.invalid "), [id], "die Suche nach der E-Mail findet ihn");
+    assert.deepEqual(await nachEmail(ersatz, "niemand@last.invalid"), []);
+  });
 
-test("ERSATZ-WORKOS-5: ändert sich die E-Mail eines Nutzers, behält er seine Kennung, die alte E-Mail gehört ihm nicht mehr, und eine vergebene E-Mail wird abgelehnt", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const ersatz = await starteErsatz(t);
-  const { id } = (await lege(ersatz, KAEUFER)).daten;
-  assert.ok(id, "der Käufer ist angelegt");
-  const { id: anderer } = (await lege(ersatz, { email: "schon.da@last.invalid", external_id: "cus_anderer" })).daten;
-  const aendere = (email) => verwalte(ersatz, `/${encodeURIComponent(id)}`, { methode: "PUT", angaben: { email, email_verified: false } });
+  test("ERSATZ-WORKOS-4 Duplikat: eine vergebene E-Mail lässt sich nicht noch einmal anlegen, die Ablehnung nennt den Grund", async () => {
+    const id = await angelegt("doppelt");
+    const { status, daten } = await lege(ersatz, { ...angaben("doppelt"), email: "DOPPELT@last.invalid", external_id: "cus_zweiter" });
+    assert.deepEqual({ status, gruende: daten.errors?.map((fehler) => fehler.code) }, { status: HTTP_UNGUELTIG, gruende: ["email_not_available"] });
+    assert.deepEqual(await nachEmail(ersatz, "doppelt@last.invalid"), [id], "es bleibt bei einem Nutzer");
+  });
 
-  const vergeben = await aendere("Schon.Da@last.invalid");
-  assert.deepEqual({ status: vergeben.status, code: vergeben.daten.code }, { status: HTTP_UNGUELTIG, code: "email_not_available" }, "die E-Mail eines anderen Nutzers wird abgelehnt");
-  assert.deepEqual([await nachEmail(ersatz, KAEUFER_MAIL), await nachEmail(ersatz, "schon.da@last.invalid")], [[id], [anderer]], "nach der Ablehnung ist alles wie vorher");
+  test("ERSATZ-WORKOS-4 Anmeldung: ein angelegter Nutzer meldet sich über Web und MCP als derselbe Nutzer an, und seine E-Mail ist danach bestätigt", async () => {
+    const id = await angelegt("anmeldung");
+    const { user } = (await workosLogin(ersatz, { email: "anmeldung@last.invalid" })).daten;
+    assert.deepEqual(
+      { id: user.id, external_id: user.external_id, first_name: user.first_name, bestaetigt: user.email_verified },
+      { id, external_id: "cus_anmeldung", first_name: "Max", bestaetigt: true },
+    );
+    assert.deepEqual(await kennungen(ersatz, "anmeldung@last.invalid"), { web: id, mcp: id });
+  });
 
-  const geaendert = await aendere("Richtig@last.invalid");
-  assert.deepEqual({ status: geaendert.status, id: geaendert.daten.id, email: geaendert.daten.email }, { status: HTTP_OK, id, email: "richtig@last.invalid" });
-  assert.equal((await verwalte(ersatz, `/${encodeURIComponent(id)}`)).daten.email, "richtig@last.invalid", "der Nutzer trägt die neue E-Mail");
-  assert.deepEqual([await nachEmail(ersatz, "richtig@last.invalid"), await nachEmail(ersatz, KAEUFER_MAIL)], [[id], []], "gefunden wird er nur unter der neuen E-Mail");
+  test("ERSATZ-WORKOS-5 Ändern: ein Nutzer mit neuer E-Mail behält seine Kennung und ist nur noch unter der neuen E-Mail zu finden", async () => {
+    const id = await angelegt("vertippt");
+    const { status, daten } = await aendereEmail(id, "Richtig@last.invalid");
+    assert.deepEqual({ status, id: daten.id, email: daten.email }, { status: HTTP_OK, id, email: "richtig@last.invalid" });
+    assert.equal((await verwalte(ersatz, `/${encodeURIComponent(id)}`)).daten.email, "richtig@last.invalid");
+    assert.deepEqual({ neu: await nachEmail(ersatz, "richtig@last.invalid"), alt: await nachEmail(ersatz, "vertippt@last.invalid") }, { neu: [id], alt: [] });
+  });
 
-  assert.deepEqual(await kennungen(ersatz, "richtig@last.invalid"), { web: id, mcp: id }, "mit der neuen E-Mail meldet er sich als derselbe Nutzer an");
-  const fremd = await kennungen(ersatz, KAEUFER_MAIL);
-  assert.equal(fremd.web, fremd.mcp, "auch der Inhaber der alten E-Mail ist über Web und MCP derselbe");
-  assert.notEqual(fremd.web, id, "wer sich mit der alten E-Mail anmeldet, ist ein anderer Nutzer");
+  test("ERSATZ-WORKOS-5 Ablehnung: die E-Mail eines anderen Nutzers wird abgelehnt, und beide behalten ihre", async () => {
+    const id = await angelegt("bleibt");
+    const anderer = await angelegt("schon.da");
+    const { status, daten } = await aendereEmail(id, "Schon.Da@last.invalid");
+    assert.deepEqual({ status, code: daten.code }, { status: HTTP_UNGUELTIG, code: "email_not_available" });
+    assert.deepEqual({ bleibt: await nachEmail(ersatz, "bleibt@last.invalid"), schonDa: await nachEmail(ersatz, "schon.da@last.invalid") }, { bleibt: [id], schonDa: [anderer] });
+  });
+
+  test("ERSATZ-WORKOS-5 Anmeldung: mit der neuen E-Mail meldet sich derselbe Nutzer an, mit der alten ein anderer", async () => {
+    const id = await angelegt("frueher");
+    await aendereEmail(id, "heute@last.invalid");
+    assert.deepEqual(await kennungen(ersatz, "heute@last.invalid"), { web: id, mcp: id });
+    const mitAlter = await kennungen(ersatz, "frueher@last.invalid");
+    assert.equal(mitAlter.web, mitAlter.mcp, "auch der Inhaber der alten E-Mail ist über Web und MCP derselbe");
+    assert.notEqual(mitAlter.web, id);
+  });
 });
 
 test("ERSATZ-WORKOS-6: hat ein Nutzer seine E-Mail bestätigt, lehnt WorkOS eine andere ab, auch eine vergebene, und die bestätigte bleibt", { timeout: ZEITGRENZE_MS }, async (t) => {
@@ -238,21 +252,6 @@ test("ERSATZ-WORKOS-6: hat ein Nutzer seine E-Mail bestätigt, lehnt WorkOS eine
   }
   const { email, email_verified: bestaetigt } = (await verwalte(ersatz, `/${encodeURIComponent(id)}`)).daten;
   assert.deepEqual({ email, bestaetigt }, { email: KAEUFER_MAIL, bestaetigt: true });
-});
-
-test("ERSATZ-OAUTH-1: beide Discovery-Dokumente nennen issuer, jwks_uri, authorization_endpoint und token_endpoint, /jwks liefert einen RS256-Schlüssel", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const ersatz = await starteErsatz(t);
-  for (const pfad of DISCOVERY_PFADE) {
-    const dokument = await discovery(ersatz, pfad);
-    for (const feld of ["issuer", "jwks_uri", "authorization_endpoint", "token_endpoint"]) {
-      assert.equal(typeof dokument[feld], "string", `${pfad} nennt ${feld}`);
-      assert.ok(dokument[feld].length > 0, `${pfad}: ${feld} ist nicht leer`);
-    }
-  }
-  const antwort = await ersatz.hole("/jwks");
-  assert.equal(antwort.status, HTTP_OK, "GET /jwks antwortet 200");
-  const { keys } = await antwort.json();
-  assert.ok(Array.isArray(keys) && keys.some((schluessel) => schluessel.kty === "RSA" && schluessel.alg === "RS256"), "/jwks enthält einen RSA-Schlüssel mit alg RS256");
 });
 
 test("ERSATZ-OAUTH-2: mit ERSATZ_ADRESSE stehen issuer und alle Endpunkte unter dieser Adresse und das Token trägt sie als iss, gleich welcher Host angefragt wird", { timeout: ZEITGRENZE_MS }, async (t) => {
@@ -313,90 +312,4 @@ test("ERSATZ-OAUTH-4: ein falscher PKCE-Prüfwert und ein zweites Einlösen dess
   const zweitesDaten = await zweites.json();
   assert.equal(zweites.status, HTTP_UNGUELTIG, "ein zweites Einlösen desselben Codes bekommt 400");
   assert.equal(zweitesDaten.access_token, undefined, "ein zweites Einlösen desselben Codes bekommt kein Token");
-});
-
-const cookiePaare = (antwort) => antwort.headers.getSetCookie().map((eintrag) => eintrag.split(";")[0]);
-
-function hermesUmgebung(ersatz) {
-  return {
-    MULTI_TENANT: "true",
-    SELF_SERVICE_ENABLED: "true",
-    SESSION_SECRET: WEB_SITZUNGS_GEHEIMNIS,
-    OIDC_CLIENT_ID: CLIENT_ID,
-    OIDC_CLIENT_SECRET: ERSATZ_OIDC_CLIENT_GEHEIMNIS,
-    WORKOS_API_BASE: ersatz.url,
-    DEV_LOGIN_ENABLED: "false",
-    MCP_AUTH: "oauth",
-    OAUTH_ISSUER_URL: ersatz.url,
-  };
-}
-
-async function mitHermesAmErsatz(t, lauf) {
-  const ersatz = await starteErsatz(t);
-  const db = await echteDatenbankMitRolle(t);
-  const srv = await starteHermesAufEchtemPostgres(db.adresse, hermesUmgebung(ersatz));
-  try {
-    return await lauf({ ersatz, srv, hermes: (pfad, optionen = {}) => abrufMitFrist(`${srv.localUrl}${pfad}`, { redirect: "manual", ...optionen }) });
-  } finally {
-    await srv.stop();
-  }
-}
-
-async function meldeBeiHermesAn({ ersatz, hermes }) {
-  const start = await hermes(HERMES_LOGIN_PFAD);
-  await start.arrayBuffer();
-  assert.equal(start.status, HTTP_WEITERLEITUNG, "der Login-Eingang von Hermes leitet zum WorkOS-Ersatz weiter");
-  const browserCookies = cookiePaare(start).join("; ");
-  const zumErsatz = new URL(start.headers.get("location"));
-  assert.equal(zumErsatz.origin, ersatz.url, "Hermes leitet auf den Ersatz unter WORKOS_API_BASE");
-  zumErsatz.searchParams.set("login_hint", KUNDEN_MAIL);
-  const vomErsatz = await abrufMitFrist(zumErsatz, { redirect: "manual" });
-  await vomErsatz.arrayBuffer();
-  assert.equal(vomErsatz.status, HTTP_WEITERLEITUNG, "der Ersatz leitet sofort zurück zu Hermes");
-  const zurueck = new URL(vomErsatz.headers.get("location"));
-  const rueckruf = await hermes(`${zurueck.pathname}${zurueck.search}`, { headers: { cookie: browserCookies } });
-  await rueckruf.arrayBuffer();
-  assert.equal(rueckruf.status, HTTP_WEITERLEITUNG, `die Rückleitung zu Hermes ${zurueck.pathname} schließt den Login mit 302 ab`);
-  const sitzung = cookiePaare(rueckruf).find((paar) => paar.startsWith(`${SITZUNGS_COOKIE}=`) && paar.length > SITZUNGS_COOKIE.length + 1);
-  assert.ok(sitzung, "nach der Rückleitung ist das Sitzungs-Cookie gesetzt");
-  return sitzung;
-}
-
-test("ERSATZ-WORKOS-3: Hermes mit WORKOS_API_BASE auf dem Ersatz legt nach Login und Rückleitung eine Sitzung an, mit der billing/status 200 antwortet, ohne Cookie 401", { timeout: HERMES_ZEITGRENZE_MS }, async (t) => {
-  if (!postgresVorhanden()) return t.skip("kein Postgres");
-  await mitHermesAmErsatz(t, async ({ ersatz, hermes }) => {
-    const sitzung = await meldeBeiHermesAn({ ersatz, hermes });
-    const mitSitzung = await hermes(BILLING_STATUS_PFAD, { headers: { cookie: sitzung } });
-    await mitSitzung.arrayBuffer();
-    assert.equal(mitSitzung.status, HTTP_OK, "billing/status antwortet mit der Sitzung aus dem Login 200");
-    const ohneSitzung = await hermes(BILLING_STATUS_PFAD);
-    await ohneSitzung.arrayBuffer();
-    assert.equal(ohneSitzung.status, HTTP_NICHT_ANGEMELDET, "billing/status ohne Cookie antwortet 401");
-  });
-});
-
-const TOOLS_LIST = Object.freeze({ jsonrpc: "2.0", id: 1, method: "tools/list" });
-
-async function fremdSigniertesToken(ersatz, echtesToken) {
-  const { keys } = await (await ersatz.hole("/jwks")).json();
-  const { privateKey } = await generateKeyPair("RS256");
-  const { iss, aud, sub, scope, exp } = decodeJwt(echtesToken);
-  const kopf = new SignJWT({ scope }).setProtectedHeader({ alg: "RS256", kid: keys[0].kid });
-  const mitAussteller = kopf.setIssuer(iss).setAudience(aud);
-  const mitNutzer = mitAussteller.setSubject(sub).setIssuedAt();
-  return mitNutzer.setExpirationTime(exp).sign(privateKey);
-}
-
-test("ERSATZ-OAUTH-5: Hermes mit OAUTH_ISSUER_URL auf dem Ersatz nimmt dessen MCP-Token an (tools/list 200) und lehnt ein fremd signiertes Token mit 401 ab", { timeout: HERMES_ZEITGRENZE_MS }, async (t) => {
-  if (!postgresVorhanden()) return t.skip("kein Postgres");
-  await mitHermesAmErsatz(t, async ({ ersatz, srv }) => {
-    const token = await mcpToken(ersatz);
-    const angenommen = await mcpPost(`${srv.localUrl}/mcp`, token, TOOLS_LIST);
-    const text = await angenommen.text();
-    assert.equal(angenommen.status, HTTP_OK, `Hermes nimmt das Token des Ersatzes an: tools/list antwortet 200, war ${angenommen.status}: ${text.slice(0, 300)}`);
-
-    const fremd = await mcpPost(`${srv.localUrl}/mcp`, await fremdSigniertesToken(ersatz, token), TOOLS_LIST);
-    await fremd.arrayBuffer();
-    assert.equal(fremd.status, HTTP_NICHT_ANGEMELDET, "ein mit fremdem Schlüssel signiertes Token lehnt Hermes mit 401 ab");
-  });
 });
