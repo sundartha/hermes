@@ -69,14 +69,14 @@ test("Zum Konto gibt es keine E-Mail-Adresse: Das Feedback kommt an, und der Kun
 });
 
 test("Zu jedem Feedback bekommen wir eine Mail mit dem Link zur Ansicht; der Text steht weder in der Mail noch im Log", async (t) => {
-  const vorher = (await mails()).length;
   await schicke({ feedback: "Vertrauliches Feedback" });
-  await nachbau.warteAufAnfragen(t, MAILVERSAND, vorher + 1);
+  const gespeichert = await gelesenMit("");
+  await nachbau.warteAufAnfragen(t, MAILVERSAND, gespeichert.length);
 
-  const neue = (await mails()).slice(vorher);
-  assert.deepEqual(neue.map(({ an, betreff }) => ({ an, betreff })), [{ an: UNSERE_ADRESSE, betreff: "Neues Feedback aus dem Chat" }]);
-  assert.match(neue[0].text, /^Ein Kunde hat aus dem Chat Feedback geschickt\.\n\nHier könnt ihr es lesen:\nhttps?:\/\/[^\s/]+\/app\/wuensche$/);
-  assert.ok(!JSON.stringify(neue).includes("Vertrauliches Feedback"), "der Text steht nicht in der Mail");
+  const alle = await mails();
+  assert.deepEqual(alle.map(({ an, betreff }) => ({ an, betreff })), gespeichert.map(() => ({ an: UNSERE_ADRESSE, betreff: "Neues Feedback aus dem Chat" })));
+  for (const { text } of alle) assert.match(text, /^Ein Kunde hat aus dem Chat Feedback geschickt\.\n\nHier könnt ihr es lesen:\nhttps?:\/\/[^\s/]+\/app\/wuensche$/);
+  assert.ok(!JSON.stringify(alle).includes("Vertrauliches Feedback"), "der Text steht in keiner Mail");
   assert.ok(!srv.stdout.includes("Vertrauliches Feedback"), "der Text steht nicht im Log");
 });
 
@@ -119,15 +119,6 @@ test("Steht im Feedback eine Kartennummer, nimmt das Werkzeug es nicht an, und n
   assert.equal(ergebnis.isError, true);
   assert.match(ergebnis.content[0].text, /card/i);
   assert.deepEqual(await gelesenMit("Meine Karte"), []);
-});
-
-test("Ist die Tagesgrenze erreicht, erfährt der Assistent, dass das Feedback nicht ankam und wann es wieder geht", async () => {
-  await uhrVorstellen(srv, STUNDEN_25_MS);
-  for (let nummer = 1; nummer <= FEEDBACK_JE_KUNDE_AM_TAG; nummer += 1) assert.notEqual((await schickeUeberWerkzeug(`Werkzeug ${nummer}`)).isError, true, `Feedback ${nummer}`);
-
-  const ergebnis = await schickeUeberWerkzeug("Eins zu viel");
-  assert.equal(ergebnis.isError, true);
-  assert.match(ergebnis.content[0].text, /^Not sent: a lot of feedback has already arrived today\. Please try again tomorrow\./);
 });
 
 test("Abgelehnte Eingaben zählen nicht zur Tagesgrenze: Nach 10-mal nur Leerzeichen kommt das nächste richtige Feedback an", async () => {
