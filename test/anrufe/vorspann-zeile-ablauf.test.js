@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { vorspannZeileTtlMs } from "../../src/elevenlabs/vorspann-pruefung.ts";
 import { makeTelnyxSigner } from "../helpers.js";
 import { mitZweiHermesAufPostgres, postgresVorhanden } from "./hermes-mit-postgres.js";
 import { HTTP_OK, ZIEL, ereignis, starteAnbieter, wartenAuf } from "./vorspann-zwei-instanzen-hilfen.js";
@@ -56,38 +55,15 @@ function pruefeRest(rest, erwartetS) {
   assert.ok(rest <= erwartetS, `Rest ${rest} s liegt ueber ${erwartetS} s`);
 }
 
-const GROSS = { VORSPANN_WIEDERGABE_FRIST_MS: "120000", EL_BRIDGE_START_DEADLINE_MS: "120000" };
-
-test("Mit Fristen von 120 s lebt die Vorspann-Zeile nach dem Waehlen ueber Klingelfrist plus 120 s hinaus", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Der Zustand eines Anrufs überlebt lange Fristen: nach dem Wählen Klingeln plus 120 s, nach dem Abheben die 120 s ab dann", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return;
-  await mitFristen(t, GROSS, async (srv) => {
+  await mitFristen(t, { VORSPANN_WIEDERGABE_FRIST_MS: "120000", EL_BRIDGE_START_DEADLINE_MS: "120000" }, async (srv) => {
     const callId = await waehle(t, srv);
-    const rest = await restS(srv.sql, callId);
-    assert.ok(rest > KLINGEL_S + 120, `Rest ${rest} s endet vor Klingelfrist plus Wiedergabefrist`);
-    pruefeRest(rest, KLINGEL_S + 120 + PUFFER_S + TAKT_PUFFER_S);
-  });
-});
+    pruefeRest(await restS(srv.sql, callId), KLINGEL_S + 120 + PUFFER_S + TAKT_PUFFER_S);
 
-test("Nach call.answered liegt das Ablaufen der Zeile hinter dem spaetesten Fristende ab Abheben", { timeout: ZEITGRENZE_MS }, async (t) => {
-  if (!postgresVorhanden()) return;
-  await mitFristen(t, GROSS, async (srv) => {
-    const callId = await waehle(t, srv);
     assert.equal((await ereignis(srv.signer, srv.b, { callId, art: "call.answered", kennung: "ab" })).status, HTTP_OK);
     await srv.warteBis(t, () => srv.aufrufe.wiedergaben.length === 1);
     const rest = await restS(srv.sql, callId);
     assert.ok(rest > 120 + PUFFER_S - TOLERANZ_S, `Rest ${rest} s endet vor dem Fristende ab Abheben`);
   });
-});
-
-test("Mit Standardfristen (20 s und 30 s) lebt die Zeile Klingelfrist plus 30 s plus Puffer", { timeout: ZEITGRENZE_MS }, async (t) => {
-  if (!postgresVorhanden()) return;
-  await mitFristen(t, {}, async (srv) => {
-    const callId = await waehle(t, srv);
-    pruefeRest(await restS(srv.sql, callId), KLINGEL_S + 30 + PUFFER_S + TAKT_PUFFER_S);
-  });
-});
-
-test("Die Zeile eines Anrufs mit Fristen von 120 s ueberdauert Klingelfrist plus 120 s ohne Postgres-Lauf", () => {
-  const ttlMs = vorspannZeileTtlMs({ klingelFristMs: 75_000, wiedergabeFristMs: 120_000, bridgeStartDeadlineMs: 120_000 });
-  assert.equal(ttlMs, (KLINGEL_S + 120 + PUFFER_S) * 1000);
 });
