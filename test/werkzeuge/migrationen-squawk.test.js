@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { ausschlussFreigegeben } from "../../tools/pruefen.mjs";
 import { commitAll, probeRepository, runIn, writeFiles } from "../gemeinsam/umgebung.mjs";
 
 const WURZEL = fileURLToPath(new URL("../..", import.meta.url));
@@ -61,23 +62,23 @@ test("Neue Migration wie 0009 ist grün", (context) => {
   assert.equal(ergebnis.status, 0, ergebnis.ausgabe);
 });
 
-const GEBOTE = [
-  ["DROP TABLE", `${KOPF}DROP TABLE t;\n`, "ban-drop-table"],
-  ["Spaltentyp ändern", `${KOPF}ALTER TABLE t ALTER COLUMN x TYPE bigint;\n`, "changing-column-type"],
-  ["Index ohne CONCURRENTLY", `${KOPF}CREATE INDEX t_x ON t (x);\n`, "require-concurrent-index-creation"],
-  ["CHECK ohne NOT VALID", `${KOPF}ALTER TABLE t ADD CONSTRAINT c CHECK (x > 0);\n`, "constraint-missing-not-valid"],
-  ["NOT NULL ohne Vorgabe", `${KOPF}ALTER TABLE t ADD COLUMN z int NOT NULL;\n`, "adding-required-field"],
-  ["ohne lock_timeout", "SET LOCAL statement_timeout = '30s';\nALTER TABLE t ADD COLUMN z int;\n", "require-lock-timeout"],
-  ["ohne statement_timeout", "SET LOCAL lock_timeout = '2s';\nALTER TABLE t ADD COLUMN z int;\n", "require-statement-timeout"],
-  ["CREATE INDEX CONCURRENTLY in Transaktion", `${KOPF}CREATE INDEX CONCURRENTLY t_x ON t (x);\n`, "ban-concurrent-index-creation-in-transaction"],
+const GEFAEHRLICH = [
+  ["DROP TABLE", "0010_tabelle_weg.sql", `${KOPF}DROP TABLE t;\n`, "ban-drop-table"],
+  ["Spaltentyp ändern", "0011_spaltentyp.sql", `${KOPF}ALTER TABLE t ALTER COLUMN x TYPE bigint;\n`, "changing-column-type"],
+  ["Index ohne CONCURRENTLY", "0012_index.sql", `${KOPF}CREATE INDEX t_x ON t (x);\n`, "require-concurrent-index-creation"],
+  ["CHECK ohne NOT VALID", "0013_check.sql", `${KOPF}ALTER TABLE t ADD CONSTRAINT c CHECK (x > 0);\n`, "constraint-missing-not-valid"],
+  ["NOT NULL ohne Vorgabe", "0014_pflichtfeld.sql", `${KOPF}ALTER TABLE t ADD COLUMN z int NOT NULL;\n`, "adding-required-field"],
+  ["ohne lock_timeout", "0015_ohne_sperrfrist.sql", "SET LOCAL statement_timeout = '30s';\nALTER TABLE t ADD COLUMN z int;\n", "require-lock-timeout"],
+  ["ohne statement_timeout", "0016_ohne_frist.sql", "SET LOCAL lock_timeout = '2s';\nALTER TABLE t ADD COLUMN z int;\n", "require-statement-timeout"],
+  ["CREATE INDEX CONCURRENTLY in Transaktion", "0017_index_in_transaktion.sql", `${KOPF}CREATE INDEX CONCURRENTLY t_x ON t (x);\n`, "ban-concurrent-index-creation-in-transaction"],
 ];
 
-test("Gefährliche Migrationen sind rot und nennen ihre Regel", (context) => {
-  for (const [fall, sql, regel] of GEBOTE) {
-    const ergebnis = mitNeuen(context, migration("0010_x.sql", sql));
-    assert.equal(ergebnis.status, ROT, fall);
-    assert.match(ergebnis.ausgabe, new RegExp(regel), fall);
-  }
+test("Gefährliche Migrationen sind rot, und jede Datei wird mit ihrer eigenen Regel genannt", (context) => {
+  const ergebnis = mitNeuen(context, Object.assign({}, ...GEFAEHRLICH.map(([, datei, sql]) => migration(datei, sql))));
+  assert.equal(ergebnis.status, ROT);
+  const zeilen = ergebnis.ausgabe.split("\n");
+  const nichtGenannt = GEFAEHRLICH.filter(([, datei, , regel]) => !zeilen.some((zeile) => zeile.includes(datei) && zeile.includes(regel)));
+  assert.deepEqual(nichtGenannt.map(([fall]) => fall), [], ergebnis.ausgabe);
 });
 
 test("Squawk-rote Altlast im Stand und der Basis zählt nicht, nur die geänderten Dateien", (context) => {
@@ -86,19 +87,17 @@ test("Squawk-rote Altlast im Stand und der Basis zählt nicht, nur die geändert
   assert.equal(ergebnis.status, 0, ergebnis.ausgabe);
 });
 
-test("squawk-ignore in einer neuen Migration ist ein Befund und braucht die Freigabe", (context) => {
-  const faelle = [
-    `${KOPF}-- squawk-ignore ban-drop-column\nALTER TABLE t DROP COLUMN x;\n`,
-    `${KOPF}-- squawk-ignore-file\nALTER TABLE t DROP COLUMN x;\n`,
-    `${KOPF}-- SQUAWK-IGNORE ban-drop-column\nALTER TABLE t DROP COLUMN x;\n`,
-    `${KOPF}/* squawk-ignore */\nALTER TABLE t ADD COLUMN z int;\n`,
-  ];
-  for (const sql of faelle) {
-    const ergebnis = mitNeuen(context, migration("0010_x.sql", sql));
-    assert.equal(ergebnis.status, ROT, sql);
-    assert.match(ergebnis.ausgabe, /squawk-ignore/i, sql);
-    assert.match(ergebnis.ausgabe, /Freigabe von Antonio/, sql);
-  }
+test("Jede Schreibweise von squawk-ignore in einer neuen Migration ist ein Befund und braucht die Freigabe", (context) => {
+  const dateien = {
+    "0010_regel.sql": `${KOPF}-- squawk-ignore ban-drop-column\nALTER TABLE t DROP COLUMN x;\n`,
+    "0011_ganze_datei.sql": `${KOPF}-- squawk-ignore-file\nALTER TABLE t DROP COLUMN x;\n`,
+    "0012_grossgeschrieben.sql": `${KOPF}-- SQUAWK-IGNORE ban-drop-column\nALTER TABLE t DROP COLUMN x;\n`,
+    "0013_blockkommentar.sql": `${KOPF}/* squawk-ignore */\nALTER TABLE t ADD COLUMN z int;\n`,
+  };
+  const ergebnis = mitNeuen(context, Object.assign({}, ...Object.entries(dateien).map(([name, sql]) => migration(name, sql))));
+  assert.equal(ergebnis.status, ROT);
+  const befunde = ergebnis.ausgabe.split("\n").filter((zeile) => /squawk-ignore .*Freigabe von Antonio/.test(zeile));
+  assert.deepEqual(befunde.map((zeile) => /([^/]+\.sql):/.exec(zeile)?.[1]).toSorted(), Object.keys(dateien));
 });
 
 test("Ohne geänderte Migration ist der Schritt grün", (context) => {
@@ -166,85 +165,35 @@ test("Die Endung .SQL wird geprüft und .sql.txt ist ein Befund", (context) => {
   assert.match(text.ausgabe, /0010_x\.sql\.txt/);
 });
 
-const FREIGEGEBENER_NAME = "0049_alte_sprachspalten_loeschen.sql";
-const ERLAUBTE_ZEILE = "-- squawk-ignore ban-drop-column\n";
-const SETTINGS_LOESCHEN = "ALTER TABLE settings DROP COLUMN IF EXISTS language;\n";
-const UEBRIGE_LOESCHEN = [
-  "ALTER TABLE number DROP COLUMN IF EXISTS language;\n",
-  "ALTER TABLE tenant DROP COLUMN IF EXISTS default_language;\n",
-].map((anweisung) => `${ERLAUBTE_ZEILE}${anweisung}`).join("");
-const FREIGEGEBEN = `${KOPF}\n${ERLAUBTE_ZEILE}${SETTINGS_LOESCHEN}${UEBRIGE_LOESCHEN}`;
-const FREMDE_SPALTE_LOESCHEN = "ALTER TABLE call DROP COLUMN IF EXISTS language;\n";
-
-function mitErsterAusnahme(ausnahme) {
-  return `${KOPF}\n${ausnahme}${UEBRIGE_LOESCHEN}`;
-}
-
-function brauchtFreigabe(ergebnis, fall) {
-  assert.equal(ergebnis.status, ROT, `${fall}: ${ergebnis.ausgabe}`);
-  assert.match(ergebnis.ausgabe, /squawk-ignore .*Freigabe von Antonio/, fall);
-}
-
-test("Das freigegebene Löschen der drei Sprachspalten ist grün, gleich mit welcher Nummer", (context) => {
-  for (const name of [FREIGEGEBENER_NAME, "0051_alte_sprachspalten_loeschen.sql"]) {
-    const ergebnis = mitNeuen(context, migration(name, FREIGEGEBEN));
-    assert.equal(ergebnis.status, 0, `${name} löscht nur die drei freigegebenen Sprachspalten und muss grün sein: ${ergebnis.ausgabe}`);
-  }
-});
-
-test("Die Sprachspalten-Migration bleibt ohne eigene squawk-ignore-Zeile je Anweisung rot", (context) => {
-  const faelle = [
-    ["keine squawk-ignore-Zeile", FREIGEGEBEN.replaceAll(ERLAUBTE_ZEILE, "")],
-    ["vierte Anweisung ohne eigene Zeile", `${FREIGEGEBEN}${FREMDE_SPALTE_LOESCHEN}`],
-  ];
-  for (const [fall, sql] of faelle) {
-    const ergebnis = mitNeuen(context, migration(FREIGEGEBENER_NAME, sql));
-    assert.equal(ergebnis.status, ROT, fall);
-    assert.match(ergebnis.ausgabe, /ban-drop-column/, fall);
-  }
-});
-
-const ZU_BREITE_AUSNAHMEN = [
-  ["andere Anweisung", `${ERLAUBTE_ZEILE}${FREMDE_SPALTE_LOESCHEN}`],
-  ["zweite Anweisung auf derselben Zeile", `${ERLAUBTE_ZEILE}${SETTINGS_LOESCHEN.trimEnd()} ${FREMDE_SPALTE_LOESCHEN}`],
-  ["Anweisung löscht auf der nächsten Zeile weiter", `${ERLAUBTE_ZEILE}${SETTINGS_LOESCHEN.replace(";", "")}, DROP COLUMN agent_name;\n`],
-  ["Leerzeile dazwischen", `${ERLAUBTE_ZEILE}\n${SETTINGS_LOESCHEN}`],
-  ["Kommentar dazwischen", `${ERLAUBTE_ZEILE}-- Sprache\n${SETTINGS_LOESCHEN}`],
-  ["andere Regel", `-- squawk-ignore ban-drop-table\n${SETTINGS_LOESCHEN}`],
-  ["weitere Regel", `-- squawk-ignore ban-drop-column, ban-drop-table\n${SETTINGS_LOESCHEN}`],
-  ["keine Regel", `-- squawk-ignore\n${SETTINGS_LOESCHEN}`],
-  ["ganze Datei", `-- squawk-ignore-file\n${SETTINGS_LOESCHEN}`],
-  ["Großschreibung", `-- SQUAWK-IGNORE ban-drop-column\n${SETTINGS_LOESCHEN}`],
-  ["Block-Kommentar", `/* squawk-ignore ban-drop-column */\n${SETTINGS_LOESCHEN}`],
-];
-
-test("Eine breitere Ausnahme in der Sprachspalten-Migration braucht die Freigabe", (context) => {
-  for (const [fall, ausnahme] of ZU_BREITE_AUSNAHMEN) {
-    brauchtFreigabe(mitNeuen(context, migration(FREIGEGEBENER_NAME, mitErsterAusnahme(ausnahme))), fall);
-  }
-});
-
-test("Das Löschen der Sprachspalten unter anderem Namen oder im Unterordner braucht die Freigabe", (context) => {
-  const namen = [
-    "0049_x.sql",
-    "0049_x_alte_sprachspalten_loeschen.sql",
-    "049_alte_sprachspalten_loeschen.sql",
-    `alt/${FREIGEGEBENER_NAME}`,
-  ];
-  for (const name of namen) brauchtFreigabe(mitNeuen(context, migration(name, FREIGEGEBEN)), name);
-});
-
-test("Zwei Migrationen mit dem freigegebenen Namensende brauchen die Freigabe, auch wenn nur eine neu ist", (context) => {
-  const zweite = migration("0051_alte_sprachspalten_loeschen.sql", FREIGEGEBEN);
-  const beideNeu = mitNeuen(context, { ...migration(FREIGEGEBENER_NAME, FREIGEGEBEN), ...zweite });
-  brauchtFreigabe(beideNeu, "beide neu");
-  const basisDateien = { ...BASIS_DATEIEN, ...migration(FREIGEGEBENER_NAME, FREIGEGEBEN) };
-  brauchtFreigabe(mitNeuen(context, zweite, basisDateien), "eine schon in der Basis");
-});
-
-const ABRECHNUNG_ENDE = "_alte_abrechnungsspalten_loeschen.sql";
-const ABRECHNUNG_NAME = `20261224150000${ABRECHNUNG_ENDE}`;
+const VIERSTELLIG = "0049";
+const ZEITPUNKT = "20261224150000";
 const ANDERER_ZEITPUNKT = "20270101000000";
+const UNBETEILIGT = "0001_t.sql";
+const SPRACHE_ENDE = "_alte_sprachspalten_loeschen.sql";
+const ABRECHNUNG_ENDE = "_alte_abrechnungsspalten_loeschen.sql";
+const TABELLEN_ENDE = "_alte_abrechnungstabellen_loeschen.sql";
+const SCHEMA_ENDE = "_kennzahlen_schema_und_rolle_entfallen.sql";
+const FRIST_ENDE = "_alte_fristspalten_loeschen.sql";
+const FUNKTIONEN_ENDE = "_alte_merklisten_funktionen_loeschen.sql";
+const MERKLISTEN_ENDE = "_alte_merklisten_tabellen_loeschen.sql";
+const TRANSKRIPTFRIST_ENDE = "_alte_transkriptfrist_loeschen.sql";
+const UEBERSETZUNG_ENDE = "_alte_uebersetzungsspalte_loeschen.sql";
+
+const SPALTE_ZEILE = "-- squawk-ignore ban-drop-column\n";
+const TABELLE_ZEILE = "-- squawk-ignore ban-drop-table\n";
+const SCHEMA_ZEILE = "-- squawk-ignore ban-drop-schema\n";
+const FUNKTION_ZEILE = "-- squawk-ignore ban-drop-function\n";
+const SPRACHE_LOESCHEN = "ALTER TABLE settings DROP COLUMN IF EXISTS language;\n";
+const FREMDE_SPALTE_LOESCHEN = "ALTER TABLE call DROP COLUMN IF EXISTS language;\n";
+const SCHEMA_LOESCHEN = "DROP SCHEMA IF EXISTS kennzahlen CASCADE;\n";
+
+function spalteLoeschen(name) {
+  const [tabelle, spalte] = name.split(".");
+  return `${SPALTE_ZEILE}ALTER TABLE ${tabelle} DROP COLUMN IF EXISTS ${spalte};\n`;
+}
+const tabelleLoeschen = (tabelle) => `${TABELLE_ZEILE}DROP TABLE IF EXISTS ${tabelle};\n`;
+const funktionLoeschen = (funktion) => `${FUNKTION_ZEILE}DROP FUNCTION IF EXISTS ${funktion};\n`;
+
 const ABRECHNUNGSSPALTEN = [
   "tenant.stripe_activation_pending",
   "tenant.stripe_billing_hold",
@@ -264,131 +213,6 @@ const ABRECHNUNGSSPALTEN = [
   "call.frist_reserve_versuche",
   "number.payment_intent_id",
 ];
-
-function spalteLoeschen(name) {
-  const [tabelle, spalte] = name.split(".");
-  return `${ERLAUBTE_ZEILE}ALTER TABLE ${tabelle} DROP COLUMN IF EXISTS ${spalte};\n`;
-}
-
-const ABRECHNUNG_FREIGEGEBEN = `${KOPF}\n${ABRECHNUNGSSPALTEN.map(spalteLoeschen).join("")}`;
-
-test("Das freigegebene Löschen der alten Abrechnungsspalten ist grün, gleich mit welchem Zeitpunkt", (context) => {
-  for (const name of [ABRECHNUNG_NAME, `${ANDERER_ZEITPUNKT}${ABRECHNUNG_ENDE}`]) {
-    const ergebnis = mitNeuen(context, migration(name, ABRECHNUNG_FREIGEGEBEN));
-    assert.equal(ergebnis.status, 0, `${name} löscht nur die freigegebenen Abrechnungsspalten und muss grün sein: ${ergebnis.ausgabe}`);
-  }
-});
-
-const NICHT_FREIGEGEBEN = [
-  ["Abo-Zustand", spalteLoeschen("tenant.abo_zustand")],
-  ["Nachweis zum Widerruf", spalteLoeschen("tenant.widerruf_beginn_at")],
-  ["Frist, die ein Trigger liest", spalteLoeschen("call.frist_geld_at")],
-  ["freigegebene Spalte in einer anderen Tabelle", spalteLoeschen("call.payment_intent_id")],
-  ["Sprachspalte aus der anderen Freigabe", `${ERLAUBTE_ZEILE}${SETTINGS_LOESCHEN}`],
-  ["Tabelle", "-- squawk-ignore ban-drop-table\nDROP TABLE IF EXISTS tenant;\n"],
-  ["zweite Anweisung auf derselben Zeile", `${spalteLoeschen("number.payment_intent_id").trimEnd()} ${FREMDE_SPALTE_LOESCHEN}`],
-  ["ganze Datei", `-- squawk-ignore-file\n${FREMDE_SPALTE_LOESCHEN}`],
-];
-
-test("Jede weitere Löschung in der Migration der Abrechnungsspalten braucht die Freigabe", (context) => {
-  for (const [fall, zusatz] of NICHT_FREIGEGEBEN) {
-    brauchtFreigabe(mitNeuen(context, migration(ABRECHNUNG_NAME, `${ABRECHNUNG_FREIGEGEBEN}${zusatz}`)), fall);
-  }
-});
-
-test("Das Löschen der Abrechnungsspalten in einer anderen Datei braucht die Freigabe", (context) => {
-  const namen = [
-    `${ANDERER_ZEITPUNKT}_x.sql`,
-    `${ANDERER_ZEITPUNKT}_x${ABRECHNUNG_ENDE}`,
-    FREIGEGEBENER_NAME,
-    `alt/${ABRECHNUNG_NAME}`,
-  ];
-  for (const name of namen) brauchtFreigabe(mitNeuen(context, migration(name, ABRECHNUNG_FREIGEGEBEN)), name);
-  const zweite = migration(`${ANDERER_ZEITPUNKT}${ABRECHNUNG_ENDE}`, ABRECHNUNG_FREIGEGEBEN);
-  const basisDateien = { ...BASIS_DATEIEN, ...migration(ABRECHNUNG_NAME, ABRECHNUNG_FREIGEGEBEN) };
-  brauchtFreigabe(mitNeuen(context, zweite, basisDateien), "zweite Migration mit demselben Namensende");
-});
-
-const TABELLEN_ENDE = "_alte_abrechnungstabellen_loeschen.sql";
-const TABELLEN_NAME = `20261224170000${TABELLEN_ENDE}`;
-const tabelleLoeschen = (tabelle) => `-- squawk-ignore ban-drop-table\nDROP TABLE IF EXISTS ${tabelle};\n`;
-const TABELLEN_FREIGEGEBEN = `${KOPF}\n${["tenant_budget", "budget_reservierung", "cost_cross_check"].map(tabelleLoeschen).join("")}`;
-
-test("Das freigegebene Löschen der drei alten Abrechnungstabellen ist grün, gleich mit welchem Zeitpunkt", (context) => {
-  for (const name of [TABELLEN_NAME, `${ANDERER_ZEITPUNKT}${TABELLEN_ENDE}`]) {
-    const ergebnis = mitNeuen(context, migration(name, TABELLEN_FREIGEGEBEN));
-    assert.equal(ergebnis.status, 0, `${name} löscht nur die drei freigegebenen Tabellen und muss grün sein: ${ergebnis.ausgabe}`);
-  }
-});
-
-const NICHT_FREIGEGEBENE_TABELLEN = [
-  ["andere Tabelle", tabelleLoeschen("usage_event")],
-  ["abhängige Objekte mitlöschen", tabelleLoeschen("tenant_budget CASCADE")],
-  ["zweite Tabelle in derselben Anweisung", tabelleLoeschen("tenant_budget, usage_event")],
-  ["zweite Anweisung auf derselben Zeile", `${tabelleLoeschen("tenant_budget").trimEnd()} DROP TABLE IF EXISTS usage_event;\n`],
-  ["Spalte aus der anderen Freigabe", spalteLoeschen("number.payment_intent_id")],
-  ["Regel für Spalten über einer Tabelle", `${ERLAUBTE_ZEILE}DROP TABLE IF EXISTS tenant_budget;\n`],
-  ["ganze Datei", "-- squawk-ignore-file\nDROP TABLE IF EXISTS usage_event;\n"],
-];
-
-test("Jede weitere Löschung in der Migration der Abrechnungstabellen braucht die Freigabe", (context) => {
-  for (const [fall, zusatz] of NICHT_FREIGEGEBENE_TABELLEN) {
-    brauchtFreigabe(mitNeuen(context, migration(TABELLEN_NAME, `${TABELLEN_FREIGEGEBEN}${zusatz}`)), fall);
-  }
-});
-
-test("Das Löschen der Abrechnungstabellen in einer anderen Datei braucht die Freigabe", (context) => {
-  const namen = [`${ANDERER_ZEITPUNKT}_x.sql`, `${ANDERER_ZEITPUNKT}_x${TABELLEN_ENDE}`, ABRECHNUNG_NAME, `alt/${TABELLEN_NAME}`];
-  for (const name of namen) brauchtFreigabe(mitNeuen(context, migration(name, TABELLEN_FREIGEGEBEN)), name);
-});
-
-const SCHEMA_ENDE = "_kennzahlen_schema_und_rolle_entfallen.sql";
-const SCHEMA_NAME = `20261229172058${SCHEMA_ENDE}`;
-const SCHEMA_ZEILE = "-- squawk-ignore ban-drop-schema\n";
-const SCHEMA_LOESCHEN = "DROP SCHEMA IF EXISTS kennzahlen CASCADE;\n";
-const SCHEMA_FREIGEGEBEN = `${KOPF}\n${SCHEMA_ZEILE}${SCHEMA_LOESCHEN}`;
-
-test("Das freigegebene Löschen des Schemas kennzahlen ist grün, gleich mit welchem Zeitpunkt", (context) => {
-  for (const name of [SCHEMA_NAME, `${ANDERER_ZEITPUNKT}${SCHEMA_ENDE}`]) {
-    const ergebnis = mitNeuen(context, migration(name, SCHEMA_FREIGEGEBEN));
-    assert.equal(ergebnis.status, 0, `${name} löscht nur das freigegebene Schema und muss grün sein: ${ergebnis.ausgabe}`);
-  }
-});
-
-test("Ein weiteres Schema ohne eigene squawk-ignore-Zeile bleibt in der Kennzahlen-Migration rot", (context) => {
-  const ergebnis = mitNeuen(context, migration(SCHEMA_NAME, `${SCHEMA_FREIGEGEBEN}DROP SCHEMA IF EXISTS public CASCADE;\n`));
-  assert.equal(ergebnis.status, ROT, ergebnis.ausgabe);
-  assert.match(ergebnis.ausgabe, /ban-drop-schema/);
-});
-
-const NICHT_FREIGEGEBENE_SCHEMAS = [
-  ["anderes Schema", `${SCHEMA_ZEILE}DROP SCHEMA IF EXISTS public CASCADE;\n`],
-  ["zweites Schema in derselben Anweisung", `${SCHEMA_ZEILE}DROP SCHEMA IF EXISTS kennzahlen, public CASCADE;\n`],
-  ["zweite Anweisung auf derselben Zeile", `${SCHEMA_ZEILE}${SCHEMA_LOESCHEN.trimEnd()} DROP SCHEMA IF EXISTS public CASCADE;\n`],
-  ["Tabelle mit der Regel für Schemas", `${SCHEMA_ZEILE}DROP TABLE IF EXISTS tenant;\n`],
-  ["Tabelle aus der anderen Freigabe", tabelleLoeschen("tenant_budget")],
-  ["andere Regel", `-- squawk-ignore ban-drop-table\n${SCHEMA_LOESCHEN}`],
-  ["weitere Regel", `-- squawk-ignore ban-drop-schema, ban-drop-table\n${SCHEMA_LOESCHEN}`],
-  ["keine Regel", `-- squawk-ignore\n${SCHEMA_LOESCHEN}`],
-  ["ganze Datei", `-- squawk-ignore-file\n${SCHEMA_LOESCHEN}`],
-];
-
-test("Jede breitere Ausnahme in der Kennzahlen-Migration braucht die Freigabe", (context) => {
-  for (const [fall, zusatz] of NICHT_FREIGEGEBENE_SCHEMAS) {
-    brauchtFreigabe(mitNeuen(context, migration(SCHEMA_NAME, `${SCHEMA_FREIGEGEBEN}${zusatz}`)), fall);
-  }
-});
-
-test("Das Löschen des Schemas kennzahlen in einer anderen Datei braucht die Freigabe", (context) => {
-  const namen = [`${ANDERER_ZEITPUNKT}_x.sql`, `${ANDERER_ZEITPUNKT}_x${SCHEMA_ENDE}`, `0049${SCHEMA_ENDE}`, TABELLEN_NAME, `alt/${SCHEMA_NAME}`];
-  for (const name of namen) brauchtFreigabe(mitNeuen(context, migration(name, SCHEMA_FREIGEGEBEN)), name);
-  const zweite = migration(`${ANDERER_ZEITPUNKT}${SCHEMA_ENDE}`, SCHEMA_FREIGEGEBEN);
-  const basisDateien = { ...BASIS_DATEIEN, ...migration(SCHEMA_NAME, SCHEMA_FREIGEGEBEN) };
-  brauchtFreigabe(mitNeuen(context, zweite, basisDateien), "zweite Migration mit demselben Namensende");
-});
-
-const FRIST_ENDE = "_alte_fristspalten_loeschen.sql";
-const FRIST_NAME = `20261230120000${FRIST_ENDE}`;
 const FRISTSPALTEN = [
   "call.frist_hoechstdauer_at",
   "call.frist_lease_bis",
@@ -413,49 +237,6 @@ const FRISTSPALTEN = [
   "vorspann_zustand.frist_el_bein_versuche",
 ];
 const FRISTFUNKTIONEN = ["anruf_frist_spiegel", "anruf_frist_vorspann_spiegel", "anruf_frist_vorspann_uebernehmen", "anruf_frist_uebernehmen"];
-const FUNKTION_ZEILE = "-- squawk-ignore ban-drop-function\n";
-const funktionLoeschen = (funktion) => `${FUNKTION_ZEILE}DROP FUNCTION IF EXISTS ${funktion};\n`;
-const FRIST_FREIGEGEBEN = `${KOPF}\n${FRISTFUNKTIONEN.map(funktionLoeschen).join("")}${FRISTSPALTEN.map(spalteLoeschen).join("")}`;
-
-test("Das freigegebene Löschen der alten Fristspalten und ihrer vier Funktionen ist grün, gleich mit welchem Zeitpunkt", (context) => {
-  for (const name of [FRIST_NAME, `${ANDERER_ZEITPUNKT}${FRIST_ENDE}`]) {
-    const ergebnis = mitNeuen(context, migration(name, FRIST_FREIGEGEBEN));
-    assert.equal(ergebnis.status, 0, `${name} löscht nur die freigegebenen Fristspalten und Funktionen und muss grün sein: ${ergebnis.ausgabe}`);
-  }
-});
-
-const NICHT_FREIGEGEBENE_FRISTEN = [
-  ["andere Spalte", spalteLoeschen("call.max_duration_s")],
-  ["Fristspalte in der falschen Tabelle", spalteLoeschen("call.frist_klingel_at")],
-  ["schon gelöschte Spalte aus der anderen Freigabe", spalteLoeschen("call.frist_reserve_at")],
-  ["Funktion, die bleibt", funktionLoeschen("anruf_frist_leben")],
-  ["abhängige Objekte mitlöschen", funktionLoeschen("anruf_frist_spiegel CASCADE")],
-  ["zweite Funktion in derselben Anweisung", funktionLoeschen("anruf_frist_spiegel, anruf_frist_leben")],
-  ["Regel für Spalten über einer Funktion", `${ERLAUBTE_ZEILE}DROP FUNCTION IF EXISTS anruf_frist_spiegel;\n`],
-  ["Regel für Funktionen über einer Spalte", `${FUNKTION_ZEILE}ALTER TABLE call DROP COLUMN IF EXISTS frist_geld_at;\n`],
-  ["zweite Anweisung auf derselben Zeile", `${spalteLoeschen("call.frist_geld_at").trimEnd()} ${FREMDE_SPALTE_LOESCHEN}`],
-  ["ganze Datei", `-- squawk-ignore-file\n${FREMDE_SPALTE_LOESCHEN}`],
-];
-
-test("Jede weitere Löschung in der Migration der Fristspalten braucht die Freigabe", (context) => {
-  for (const [fall, zusatz] of NICHT_FREIGEGEBENE_FRISTEN) {
-    brauchtFreigabe(mitNeuen(context, migration(FRIST_NAME, `${FRIST_FREIGEGEBEN}${zusatz}`)), fall);
-  }
-});
-
-test("Das Löschen der Fristspalten in einer anderen Datei braucht die Freigabe", (context) => {
-  const namen = [`${ANDERER_ZEITPUNKT}_x.sql`, `${ANDERER_ZEITPUNKT}_x${FRIST_ENDE}`, `0049${FRIST_ENDE}`, ABRECHNUNG_NAME, `alt/${FRIST_NAME}`];
-  for (const name of namen) brauchtFreigabe(mitNeuen(context, migration(name, FRIST_FREIGEGEBEN)), name);
-  const zweite = migration(`${ANDERER_ZEITPUNKT}${FRIST_ENDE}`, FRIST_FREIGEGEBEN);
-  const basisDateien = { ...BASIS_DATEIEN, ...migration(FRIST_NAME, FRIST_FREIGEGEBEN) };
-  brauchtFreigabe(mitNeuen(context, zweite, basisDateien), "zweite Migration mit demselben Namensende");
-});
-
-const FUNKTIONEN_ENDE = "_alte_merklisten_funktionen_loeschen.sql";
-const MERKLISTEN_ENDE = "_alte_merklisten_tabellen_loeschen.sql";
-const TRANSKRIPTFRIST_ENDE = "_alte_transkriptfrist_loeschen.sql";
-const UEBERSETZUNG_ENDE = "_alte_uebersetzungsspalte_loeschen.sql";
-const FREIGABE_ZEITPUNKT = "20261230130000";
 const ALTE_FUNKTIONEN = [
   "anruf_schluessel_pflegen()",
   "mandant_arbeit_anruf()",
@@ -469,81 +250,206 @@ const ALTE_FUNKTIONEN = [
   "offener_auftrag_schluessel_pflegen()",
 ];
 const ALTE_MERKLISTEN = ["mandant_arbeit", "anruf_schluessel", "nummer_schluessel", "offener_auftrag_schluessel", "konsult_platz", "nummer_lebend_zahl"];
-const FUNKTIONEN_FREIGEGEBEN = `${KOPF}\n${ALTE_FUNKTIONEN.map(funktionLoeschen).join("")}`;
-const MERKLISTEN_FREIGEGEBEN = `${KOPF}LOCK TABLE call IN ACCESS EXCLUSIVE MODE;\n\n${ALTE_MERKLISTEN.map(tabelleLoeschen).join("")}`;
-const TRANSKRIPTFRIST_FREIGEGEBEN = `${KOPF}\n${spalteLoeschen("call.transcript_delete_by")}`;
-const UEBERSETZUNG_FREIGEGEBEN = `${KOPF}\n${spalteLoeschen("zusammenfassung_uebersetzt.text")}`;
 
 const LOESCHFREIGABEN = [
   {
+    was: "der drei alten Sprachspalten",
+    ende: SPRACHE_ENDE,
+    nummer: VIERSTELLIG,
+    freigegeben: ["settings.language", "number.language", "tenant.default_language"].map(spalteLoeschen).join(""),
+    nichtFreigegeben: [
+      ["andere Anweisung", `${SPALTE_ZEILE}${FREMDE_SPALTE_LOESCHEN}`],
+      ["zweite Anweisung auf derselben Zeile", `${SPALTE_ZEILE}${SPRACHE_LOESCHEN.trimEnd()} ${FREMDE_SPALTE_LOESCHEN}`],
+      ["Anweisung löscht auf der nächsten Zeile weiter", `${SPALTE_ZEILE}${SPRACHE_LOESCHEN.replace(";", "")}, DROP COLUMN agent_name;\n`],
+      ["Leerzeile dazwischen", `${SPALTE_ZEILE}\n${SPRACHE_LOESCHEN}`],
+      ["Kommentar dazwischen", `${SPALTE_ZEILE}-- Sprache\n${SPRACHE_LOESCHEN}`],
+      ["andere Regel", `-- squawk-ignore ban-drop-table\n${SPRACHE_LOESCHEN}`],
+      ["weitere Regel", `-- squawk-ignore ban-drop-column, ban-drop-table\n${SPRACHE_LOESCHEN}`],
+      ["keine Regel", `-- squawk-ignore\n${SPRACHE_LOESCHEN}`],
+      ["ganze Datei", `-- squawk-ignore-file\n${SPRACHE_LOESCHEN}`],
+      ["Großschreibung", `-- SQUAWK-IGNORE ban-drop-column\n${SPRACHE_LOESCHEN}`],
+      ["Block-Kommentar", `/* squawk-ignore ban-drop-column */\n${SPRACHE_LOESCHEN}`],
+    ],
+    andereDatei: ABRECHNUNG_ENDE,
+  },
+  {
+    was: "der alten Abrechnungsspalten",
+    ende: ABRECHNUNG_ENDE,
+    nummer: ZEITPUNKT,
+    freigegeben: ABRECHNUNGSSPALTEN.map(spalteLoeschen).join(""),
+    nichtFreigegeben: [
+      ["Abo-Zustand", spalteLoeschen("tenant.abo_zustand")],
+      ["Nachweis zum Widerruf", spalteLoeschen("tenant.widerruf_beginn_at")],
+      ["Frist, die ein Trigger liest", spalteLoeschen("call.frist_geld_at")],
+      ["freigegebene Spalte in einer anderen Tabelle", spalteLoeschen("call.payment_intent_id")],
+      ["Sprachspalte aus der anderen Freigabe", `${SPALTE_ZEILE}${SPRACHE_LOESCHEN}`],
+      ["Tabelle", "-- squawk-ignore ban-drop-table\nDROP TABLE IF EXISTS tenant;\n"],
+      ["zweite Anweisung auf derselben Zeile", `${spalteLoeschen("number.payment_intent_id").trimEnd()} ${FREMDE_SPALTE_LOESCHEN}`],
+      ["ganze Datei", `-- squawk-ignore-file\n${FREMDE_SPALTE_LOESCHEN}`],
+    ],
+    andereDatei: SPRACHE_ENDE,
+  },
+  {
+    was: "der drei alten Abrechnungstabellen",
+    ende: TABELLEN_ENDE,
+    nummer: ZEITPUNKT,
+    freigegeben: ["tenant_budget", "budget_reservierung", "cost_cross_check"].map(tabelleLoeschen).join(""),
+    nichtFreigegeben: [
+      ["andere Tabelle", tabelleLoeschen("usage_event")],
+      ["abhängige Objekte mitlöschen", tabelleLoeschen("tenant_budget CASCADE")],
+      ["zweite Tabelle in derselben Anweisung", tabelleLoeschen("tenant_budget, usage_event")],
+      ["zweite Anweisung auf derselben Zeile", `${tabelleLoeschen("tenant_budget").trimEnd()} DROP TABLE IF EXISTS usage_event;\n`],
+      ["Spalte aus der anderen Freigabe", spalteLoeschen("number.payment_intent_id")],
+      ["Regel für Spalten über einer Tabelle", `${SPALTE_ZEILE}DROP TABLE IF EXISTS tenant_budget;\n`],
+      ["ganze Datei", "-- squawk-ignore-file\nDROP TABLE IF EXISTS usage_event;\n"],
+    ],
+    andereDatei: ABRECHNUNG_ENDE,
+  },
+  {
+    was: "des Schemas kennzahlen",
+    ende: SCHEMA_ENDE,
+    nummer: ZEITPUNKT,
+    freigegeben: `${SCHEMA_ZEILE}${SCHEMA_LOESCHEN}`,
+    nichtFreigegeben: [
+      ["anderes Schema", `${SCHEMA_ZEILE}DROP SCHEMA IF EXISTS public CASCADE;\n`],
+      ["zweites Schema in derselben Anweisung", `${SCHEMA_ZEILE}DROP SCHEMA IF EXISTS kennzahlen, public CASCADE;\n`],
+      ["zweite Anweisung auf derselben Zeile", `${SCHEMA_ZEILE}${SCHEMA_LOESCHEN.trimEnd()} DROP SCHEMA IF EXISTS public CASCADE;\n`],
+      ["Tabelle mit der Regel für Schemas", `${SCHEMA_ZEILE}DROP TABLE IF EXISTS tenant;\n`],
+      ["Tabelle aus der anderen Freigabe", tabelleLoeschen("tenant_budget")],
+      ["andere Regel", `-- squawk-ignore ban-drop-table\n${SCHEMA_LOESCHEN}`],
+      ["weitere Regel", `-- squawk-ignore ban-drop-schema, ban-drop-table\n${SCHEMA_LOESCHEN}`],
+      ["keine Regel", `-- squawk-ignore\n${SCHEMA_LOESCHEN}`],
+      ["ganze Datei", `-- squawk-ignore-file\n${SCHEMA_LOESCHEN}`],
+    ],
+    andereDatei: TABELLEN_ENDE,
+  },
+  {
+    was: "der alten Fristspalten und ihrer vier Funktionen",
+    ende: FRIST_ENDE,
+    nummer: ZEITPUNKT,
+    freigegeben: `${FRISTFUNKTIONEN.map(funktionLoeschen).join("")}${FRISTSPALTEN.map(spalteLoeschen).join("")}`,
+    nichtFreigegeben: [
+      ["andere Spalte", spalteLoeschen("call.max_duration_s")],
+      ["Fristspalte in der falschen Tabelle", spalteLoeschen("call.frist_klingel_at")],
+      ["schon gelöschte Spalte aus der anderen Freigabe", spalteLoeschen("call.frist_reserve_at")],
+      ["Funktion, die bleibt", funktionLoeschen("anruf_frist_leben")],
+      ["abhängige Objekte mitlöschen", funktionLoeschen("anruf_frist_spiegel CASCADE")],
+      ["zweite Funktion in derselben Anweisung", funktionLoeschen("anruf_frist_spiegel, anruf_frist_leben")],
+      ["Regel für Spalten über einer Funktion", `${SPALTE_ZEILE}DROP FUNCTION IF EXISTS anruf_frist_spiegel;\n`],
+      ["Regel für Funktionen über einer Spalte", `${FUNKTION_ZEILE}ALTER TABLE call DROP COLUMN IF EXISTS frist_geld_at;\n`],
+      ["zweite Anweisung auf derselben Zeile", `${spalteLoeschen("call.frist_geld_at").trimEnd()} ${FREMDE_SPALTE_LOESCHEN}`],
+      ["ganze Datei", `-- squawk-ignore-file\n${FREMDE_SPALTE_LOESCHEN}`],
+    ],
+    andereDatei: ABRECHNUNG_ENDE,
+  },
+  {
     was: "der zehn Funktionen der alten Merklisten",
     ende: FUNKTIONEN_ENDE,
-    freigegeben: FUNKTIONEN_FREIGEGEBEN,
-    andereDatei: MERKLISTEN_ENDE,
+    nummer: ZEITPUNKT,
+    freigegeben: ALTE_FUNKTIONEN.map(funktionLoeschen).join(""),
     nichtFreigegeben: [
       ["andere Funktion", funktionLoeschen("anruf_frist_lesbar(TEXT, TIMESTAMPTZ)")],
       ["abhängige Objekte mitlöschen", funktionLoeschen("mandant_arbeit_anruf() CASCADE")],
       ["Tabelle aus der anderen Freigabe", tabelleLoeschen("mandant_arbeit")],
       ["Spalte aus der anderen Freigabe", spalteLoeschen("call.transcript_delete_by")],
     ],
+    andereDatei: MERKLISTEN_ENDE,
   },
   {
     was: "der sechs alten Merklisten",
     ende: MERKLISTEN_ENDE,
-    freigegeben: MERKLISTEN_FREIGEGEBEN,
-    andereDatei: FUNKTIONEN_ENDE,
+    nummer: ZEITPUNKT,
+    freigegeben: `LOCK TABLE call IN ACCESS EXCLUSIVE MODE;\n\n${ALTE_MERKLISTEN.map(tabelleLoeschen).join("")}`,
     nichtFreigegeben: [
       ["andere Tabelle", tabelleLoeschen("anruf_frist")],
       ["abhängige Objekte mitlöschen", tabelleLoeschen("anruf_schluessel CASCADE")],
       ["Funktion aus der anderen Freigabe", funktionLoeschen("mandant_arbeit_anruf()")],
       ["Spalte aus der anderen Freigabe", spalteLoeschen("call.transcript_delete_by")],
     ],
+    andereDatei: FUNKTIONEN_ENDE,
   },
   {
     was: "der gespeicherten Transkriptfrist",
     ende: TRANSKRIPTFRIST_ENDE,
-    freigegeben: TRANSKRIPTFRIST_FREIGEGEBEN,
-    andereDatei: MERKLISTEN_ENDE,
+    nummer: ZEITPUNKT,
+    freigegeben: spalteLoeschen("call.transcript_delete_by"),
     nichtFreigegeben: [
       ["andere Spalte", spalteLoeschen("call.transcript_closed_at")],
       ["abhängige Objekte mitlöschen", spalteLoeschen("call.transcript_delete_by CASCADE")],
       ["Funktion aus der anderen Freigabe", funktionLoeschen("mandant_arbeit_anruf()")],
       ["Tabelle aus der anderen Freigabe", tabelleLoeschen("mandant_arbeit")],
     ],
+    andereDatei: MERKLISTEN_ENDE,
   },
   {
     was: "der alten Spalte der übersetzten Ergebnisse",
     ende: UEBERSETZUNG_ENDE,
-    freigegeben: UEBERSETZUNG_FREIGEGEBEN,
-    andereDatei: TRANSKRIPTFRIST_ENDE,
+    nummer: ZEITPUNKT,
+    freigegeben: spalteLoeschen("zusammenfassung_uebersetzt.text"),
     nichtFreigegeben: [
       ["andere Spalte", spalteLoeschen("zusammenfassung_uebersetzt.texte")],
       ["abhängige Objekte mitlöschen", spalteLoeschen("zusammenfassung_uebersetzt.text CASCADE")],
       ["gleichnamige Spalte einer anderen Tabelle", spalteLoeschen("transcript_segment.text")],
       ["Spalte aus der anderen Freigabe", spalteLoeschen("call.transcript_delete_by")],
     ],
+    andereDatei: TRANSKRIPTFRIST_ENDE,
   },
 ];
 
-for (const { was, ende, freigegeben, andereDatei, nichtFreigegeben } of LOESCHFREIGABEN) {
-  const name = `${FREIGABE_ZEITPUNKT}${ende}`;
-  const spaetererName = `${ANDERER_ZEITPUNKT}${ende}`;
+const freigegeben = (name, sql, namenImOrdner = [UNBETEILIGT, name]) => ausschlussFreigegeben(`${ORDNER}/${name}`, `${KOPF}\n${sql}`, namenImOrdner);
 
-  test(`Das freigegebene Löschen ${was} ist grün, gleich mit welchem Zeitpunkt`, (context) => {
-    for (const datei of [name, spaetererName]) {
-      const ergebnis = mitNeuen(context, migration(datei, freigegeben));
-      assert.equal(ergebnis.status, 0, `${datei} löscht nur Freigegebenes und muss grün sein: ${ergebnis.ausgabe}`);
-    }
+for (const { was, ende, nummer, freigegeben: sql, nichtFreigegeben, andereDatei } of LOESCHFREIGABEN) {
+  const name = `${nummer}${ende}`;
+  const spaetereNummer = nummer === VIERSTELLIG ? "0051" : ANDERER_ZEITPUNKT;
+  const spaetererName = `${spaetereNummer}${ende}`;
+
+  for (const datei of [name, spaetererName]) {
+    test(`Das Löschen ${was} ist in ${datei} freigegeben`, () => {
+      assert.equal(freigegeben(datei, sql), true);
+    });
+  }
+
+  for (const [fall, zusatz] of nichtFreigegeben) {
+    test(`Das Löschen ${was} ist mit einer weiteren Ausnahme nicht freigegeben: ${fall}`, () => {
+      assert.equal(freigegeben(name, `${sql}${zusatz}`), false);
+    });
+  }
+
+  for (const [fall, datei] of [
+    ["mit anderem Namen", `${nummer}_x.sql`],
+    ["mit Zusatz vor dem Namensende", `${nummer}_x${ende}`],
+    ["mit einer Ziffer zu wenig", `${nummer.slice(1)}${ende}`],
+    ["mit einem Buchstaben in der Nummer", `x${nummer.slice(1)}${ende}`],
+    ["mit der falschen Art Nummer", `${nummer === VIERSTELLIG ? ZEITPUNKT : VIERSTELLIG}${ende}`],
+    ["mit dem Namen einer anderen Freigabe", `${nummer}${andereDatei}`],
+  ]) {
+    test(`Das Löschen ${was} ist in einer Datei ${fall} nicht freigegeben: ${datei}`, () => {
+      assert.equal(freigegeben(datei, sql), false);
+    });
+  }
+
+  test(`Das Löschen ${was} ist im Unterordner nicht freigegeben, auch wenn die Datei oben daneben liegt`, () => {
+    assert.equal(freigegeben(`alt/${name}`, sql, [UNBETEILIGT]), false);
+    assert.equal(freigegeben(`alt/${name}`, sql, [UNBETEILIGT, name]), false);
   });
 
-  test(`Jede weitere Löschung in der Migration ${was} braucht die Freigabe`, (context) => {
-    for (const [fall, zusatz] of nichtFreigegeben) brauchtFreigabe(mitNeuen(context, migration(name, `${freigegeben}${zusatz}`)), fall);
-  });
-
-  test(`Das Löschen ${was} in einer anderen oder zweiten Datei braucht die Freigabe`, (context) => {
-    const namen = [`${FREIGABE_ZEITPUNKT}_x.sql`, `${FREIGABE_ZEITPUNKT}_x${ende}`, `${FREIGABE_ZEITPUNKT}${andereDatei}`, `alt/${name}`];
-    for (const datei of namen) brauchtFreigabe(mitNeuen(context, migration(datei, freigegeben)), datei);
-    const basisDateien = { ...BASIS_DATEIEN, ...migration(name, freigegeben) };
-    brauchtFreigabe(mitNeuen(context, migration(spaetererName, freigegeben), basisDateien), "zweite Migration mit demselben Namensende");
+  test(`Das Löschen ${was} ist nicht freigegeben, wenn zwei Dateien so heißen`, () => {
+    assert.equal(freigegeben(spaetererName, sql, [UNBETEILIGT, name, spaetererName]), false);
   });
 }
+
+const alleFreigegebenen = (zusatz = {}) =>
+  Object.assign({}, ...LOESCHFREIGABEN.map(({ ende, nummer, freigegeben: sql }) => migration(`${nummer}${ende}`, `${KOPF}\n${sql}${zusatz[ende] ?? ""}`)));
+
+test("Die freigegebenen Löschmigrationen sind grün", (context) => {
+  const ergebnis = mitNeuen(context, alleFreigegebenen());
+  assert.equal(ergebnis.status, 0, ergebnis.ausgabe);
+});
+
+test("Eine weitere Löschung ohne eigene squawk-ignore-Zeile bleibt auch in einer freigegebenen Migration rot", (context) => {
+  const ergebnis = mitNeuen(context, alleFreigegebenen({ [SPRACHE_ENDE]: FREMDE_SPALTE_LOESCHEN, [SCHEMA_ENDE]: "DROP SCHEMA IF EXISTS public CASCADE;\n" }));
+  assert.equal(ergebnis.status, ROT);
+  const zeilen = ergebnis.ausgabe.split("\n");
+  assert.ok(zeilen.some((zeile) => zeile.includes(SPRACHE_ENDE) && zeile.includes("ban-drop-column")), ergebnis.ausgabe);
+  assert.ok(zeilen.some((zeile) => zeile.includes(SCHEMA_ENDE) && zeile.includes("ban-drop-schema")), ergebnis.ausgabe);
+});

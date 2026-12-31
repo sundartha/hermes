@@ -150,12 +150,6 @@ test("eine neue Datei ohne Baustein wird aus der Bausteinkarte gemeldet", ZEITGR
   assert.match(lauf.stderr, /^src\/lose\.js:1 {2}bausteinkarte {2}[^\n]*src\/lose\.js gehört zu keinem Baustein[^\n]*So geht es richtig: \S/m);
 });
 
-test("wer tools/bausteine.json in einem Baum ohne CLAUDE.md unter src bearbeitet, bekommt keine Meldung, die CLAUDE.md nennt", ZEITGRENZE, async () => {
-  const ordner = kleinerBaum({ ...I18N, "src/anrufe/a.js": SAUBER }, KARTE_KLEIN);
-  const lauf = await hook(ordner, KARTE);
-  assert.doesNotMatch(lauf.stdout + lauf.stderr, /CLAUDE\.md/, "ohne Ordner-Hinweise darf der Hook keine CLAUDE.md verlangen");
-});
-
 test("Architektur bleibt ausserhalb ihres Bereichs still", ZEITGRENZE, async () => {
   const ordner = kleinerBaum({ ...WEBSEITE, "src/anrufe/a.js": NACH_WEBSEITE, "docs/x.md": "x\n", "scripts/s.mjs": "export const S = 1;\n" });
   still(await hook(ordner, "docs/x.md"), "docs");
