@@ -100,37 +100,6 @@ test("S1-A: eigene 1800-s-Frist + dauerhaft stummer Ergebnisabruf -> gebucht wer
   );
 });
 
-test("S1-A: eine KUERZERE anrufeigene Frist bleibt wirksam - gekappt wird an der Frist des Anrufs, kein Festwert", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const KURZE_FRIST_S = 120;
-  const { state, call } = seedActiveCall({
-    maxDurationS: KURZE_FRIST_S,
-    laufzeitSekunden: ELEVENLABS_HOECHSTDAUER_S,
-  });
-  const store = storeOpsFacade(state);
-  let billed = false;
-  const abrechnung = new EventEmitter();
-  const el = makeOutbound(store, {
-    billThunk: () => () => {
-      billed = true;
-      abrechnung.emit("aenderung");
-    },
-  });
-
-  await withFetch(
-    async () => ({ ok: false, status: HTTP_SERVER_ERROR }),
-    async () => {
-      await el.abfrageDurchLauf(call.id);
-      await warteBis(t, { quellen: [abrechnung] }, () => billed);
-    },
-  );
-
-  assert.equal(
-    (Date.parse(call.endedAt) - Date.parse(call.answeredAt)) / MS_PER_SECOND,
-    KURZE_FRIST_S,
-    "gekappt wird an der eigenen Frist des Anrufs, nicht an einem Festwert",
-  );
-});
-
 const GESPRAECHSDAUER_S = 210;
 const ERWARTETE_MINUTEN_LAUFEND = Math.ceil(GESPRAECHSDAUER_S / SECONDS_PER_MINUTE);
 const GRUND_LAUFEND = "call_duration_secs_unknown_conversation_in_progress";

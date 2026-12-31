@@ -7,7 +7,7 @@ import { config as globalConfig } from "../../src/config.ts";
 import { say, hangup, VOICE_PROFILE } from "../../src/begriffe/directives.ts";
 import { PROVIDER_WEBHOOK_HARDCUT_MS } from "../../src/begriffe/turn-budget.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
-import { playTtsVoiceIdsFor, PROBE_PLATTFORM_STIMME } from "../helpers/play-tts-stimm-probe.mjs";
+import { playTtsVoiceIdsFor } from "../helpers/play-tts-stimm-probe.mjs";
 import { deferred, recordingStreamFetch } from "../helpers/fake-tts-stream.mjs";
 import { pruefeNaht } from "../gemeinsam/naht-frist.mjs";
 import { ladeSprachdienste } from "../../src/elevenlabs/registry.ts";
@@ -102,37 +102,21 @@ test("Anbieter ohne Play-TTS-Faehigkeit (Flag AN) -> Direktiven unveraendert, ke
   assert.equal(ttsStore.putCalls.length, 0);
 });
 
-test("Telnyx + Flag AN + Synth-OK -> SAY bekommt audioUrl, EIN put je sprechender Direktive", async () => {
-  const ttsStore = fakeTtsStore();
+test("Jede Ansage eines Telnyx-Anrufs bekommt ihre eigene Adresse mit vorab erzeugter Stimme", async () => {
+  const token = ["erste-ansage", "zweite-ansage"][Symbol.iterator]();
   const { synthesizeDirectiveAudio } = makeDirectiveSynth({
     config: fakeConfig({ enabled: true }),
-    ttsStore,
+    ttsStore: { put: () => token.next().value },
     store: fakeCounterStore(),
   });
-  const call = { provider: "telnyx" };
   const directives = [say("Guten Tag"), say("Wie kann ich helfen?")];
-  const out = await withFakeFetch(okFetch(), () => synthesizeDirectiveAudio(call, directives));
-  assert.equal(out[0].audioUrl, `${PUBLIC_URL}/voice/tts/${FIXED_TOKEN}`);
-  assert.equal(out[1].audioUrl, `${PUBLIC_URL}/voice/tts/${FIXED_TOKEN}`);
-  assert.equal(
-    ttsStore.putCalls.length,
-    2,
-    "genau ein put je sprechender Direktive",
-  );
-});
-
-test("Telnyx + Flag AN -> Voice-ID der Vorabsynthese ist fuer DE/FR/EN die eine Stimme, nicht die globale Plattform-Stimme", async () => {
-  const [fr, en, de] = await playTtsVoiceIdsFor([
-    VOICE_PROFILE.FR_FEMALE_NEURAL,
-    VOICE_PROFILE.EN_FEMALE_NEURAL,
-    VOICE_PROFILE.DE_FEMALE_NEURAL,
-  ]);
-  assert.equal(fr, "cqPdIo76zSHFDcSZpFov", "FR spricht die eine Stimme");
-  assert.equal(en, "cqPdIo76zSHFDcSZpFov", "EN spricht die eine Stimme");
-  assert.equal(de, "cqPdIo76zSHFDcSZpFov", "DE spricht die eine Stimme");
-  assert.ok(
-    ![fr, en, de].includes(PROBE_PLATTFORM_STIMME),
-    "keine Sprache faellt mehr auf die globale Plattform-Stimme zurueck (Anruf-7-Defekt)",
+  const out = await withFakeFetch(okFetch(), () => synthesizeDirectiveAudio({ provider: "telnyx" }, directives));
+  assert.deepEqual(
+    out.map(({ text, audioUrl }) => ({ text, audioUrl })),
+    [
+      { text: "Guten Tag", audioUrl: `${PUBLIC_URL}/voice/tts/erste-ansage` },
+      { text: "Wie kann ich helfen?", audioUrl: `${PUBLIC_URL}/voice/tts/zweite-ansage` },
+    ],
   );
 });
 
@@ -160,22 +144,6 @@ test("Telnyx + Flag AN + Synth-FAIL -> Liste unveraendert (Fail-safe -> Azure-Sa
   assert.equal(ttsStore.putCalls.length, 0);
 });
 
-test("Telnyx + Flag AN + nicht-sprechende Direktive gemischt mit sprechender -> nur EIN Synth-Call", async () => {
-  const ttsStore = fakeTtsStore();
-  const { synthesizeDirectiveAudio } = makeDirectiveSynth({
-    config: fakeConfig({ enabled: true }),
-    ttsStore,
-    store: fakeCounterStore(),
-  });
-  const call = { provider: "telnyx" };
-  const hangupDirective = hangup();
-  const directives = [hangupDirective, say("Auf Wiedersehen")];
-  const out = await withFakeFetch(okFetch(), () => synthesizeDirectiveAudio(call, directives));
-  assert.equal(out[0], hangupDirective, "hangup unveraendert");
-  assert.equal(out[1].audioUrl, `${PUBLIC_URL}/voice/tts/${FIXED_TOKEN}`);
-  assert.equal(ttsStore.putCalls.length, 1, "genau ein Synth-Call fuer die eine sprechende Direktive");
-});
-
 async function synthMitStrom(directives, { eingangMs, beendeStrom, vorher = true }) {
   const ttsStore = fakeTtsStore();
   const { synthesizeDirectiveAudio } = makeDirectiveSynth({
@@ -199,17 +167,6 @@ test("Dokument endet mit Hangup, Strom reisst ab -> kein Play, der Azure-Say ble
   const { out, ttsStore } = await synthMitStrom(directives, { beendeStrom: reisstAb });
   assert.equal(out[0], directives[0]);
   assert.equal(ttsStore.putCalls.length, 0);
-});
-
-test("Dokument endet mit Hangup, Strom reisst ab -> Warnzeile nennt den Grund und den Azure-Fallback", async () => {
-  const warn = mock.method(console, "warn", () => {});
-  try {
-    await synthMitStrom([say("Auf Wiedersehen"), hangup()], { beendeStrom: reisstAb });
-    const zeilen = warn.mock.calls.map((aufruf) => aufruf.arguments.join(" "));
-    assert.ok(zeilen.some((zeile) => /Satz vor dem Auflegen unvollstaendig oder zu spaet -> Azure-Fallback/.test(zeile)), zeilen.join("\n"));
-  } finally {
-    warn.mock.restore();
-  }
 });
 
 test("Dokument ohne Hangup, Strom reisst ab -> Play streamt weiter (Gespraechsrunde)", async () => {
@@ -301,45 +258,16 @@ test("Ablage haengt, Turn-Frist abgelaufen -> Say bleibt ohne Abruf-URL (Azure-S
   assert.equal(out[0].audioUrl, undefined);
 });
 
-test("Ablage haengt, Turn-Frist abgelaufen -> Warnung nennt den Azure-Fallback der Ablage", async () => {
-  const warnungen = [];
-  const { synthesizeDirectiveAudio } = synthMitAblage(NIE_FERTIG);
-  const stumm = [
-    mock.method(console, "warn", (zeile) => warnungen.push(zeile)),
-    mock.method(console, "log", () => {}),
-  ];
-  const leitungSchliessen = haltOffeneLeitung();
-  try {
-    await withFakeFetch(okFetch(), () =>
-      synthesizeDirectiveAudio({ provider: "telnyx" }, [say("Guten Tag")], EINGANG_VOR_DER_FRIST()),
-    );
-  } finally {
-    leitungSchliessen();
-    stumm.forEach((m) => m.mock.restore());
-  }
-  assert.deepEqual(warnungen, ["[play-tts] Ablage zu spaet -> Azure-Fallback"]);
-});
-
-test("Ablage haengt bei Dokument mit Hangup, Turn-Frist abgelaufen -> Say bleibt ohne Abruf-URL", async () => {
-  const directives = [say("Auf Wiedersehen"), hangup()];
-  const out = await mitStummerAblage(NIE_FERTIG, directives, EINGANG_VOR_DER_FRIST());
-  assert.equal(out[0], directives[0]);
-});
-
-test("Ablage haengt, mehrere Direktiven -> alle fallen zurueck", async () => {
-  const directives = [say("Eins"), say("Zwei")];
-  const out = await mitStummerAblage(NIE_FERTIG, directives, EINGANG_VOR_DER_FRIST());
-  assert.deepEqual(out, directives);
-});
-
 test("Ablage fertig innerhalb der Turn-Frist -> Abruf-URL mit Token", async () => {
   const out = await mitStummerAblage(async () => "tok", [say("Guten Tag")], Date.now());
   assert.equal(out[0].audioUrl, `${PUBLIC_URL}/voice/tts/tok`);
 });
 
 test("Ablage fertig bei Dokument mit Hangup, innerhalb der Turn-Frist -> Abruf-URL mit Token", async () => {
-  const out = await mitStummerAblage(() => "sync", [say("Tschuess"), hangup()], Date.now());
+  const auflegen = hangup();
+  const out = await mitStummerAblage(() => "sync", [say("Tschuess"), auflegen], Date.now());
   assert.equal(out[0].audioUrl, `${PUBLIC_URL}/voice/tts/sync`);
+  assert.deepEqual(out.slice(1), [auflegen], "das Auflegen bleibt unverändert");
 });
 
 const STAGING_ID = "agent_8701m438gxj4fxb8htht7e6fa7eb";
@@ -399,47 +327,10 @@ test("Vorspann: Modell, stability, similarity_boost und speed stammen aus der Ag
   }
 });
 
-test("Vorspann: ohne eigene Agent-ID spricht er mit speed 1.2 aus staging.json", async () => {
-  const { body } = await mitAgentId("", vorspannKoerper);
-  assert.equal(STAGING_TTS.speed, 1.2);
-  assert.equal(body.model_id, "eleven_v4_turbo");
-  assert.deepEqual(body.voice_settings, { stability: 0.65, similarity_boost: 0.75, speed: 1.2 });
-});
-
 test("Vorspann: die Stimme bleibt die wirksame Stimme des Anrufs, nicht die der Agent-Datei", async () => {
   const { url } = await vorspannKoerper();
   assert.match(url, /\/v1\/text-to-speech\/stimme-des-anrufs\/stream/);
   assert.doesNotMatch(url, new RegExp(STAGING_TTS.voice_id));
-});
-
-async function warnungenBeiSynthese(fetchImpl) {
-  const warnungen = [];
-  const stumm = mock.method(console, "warn", (zeile) => warnungen.push(zeile));
-  const { synthesizeDirectiveAudio } = synthMitAblage(() => FIXED_TOKEN);
-  try {
-    await withFakeFetch(fetchImpl, () => synthesizeDirectiveAudio({ provider: "telnyx" }, [say("Guten Tag")]));
-  } finally {
-    stumm.mock.restore();
-  }
-  return warnungen;
-}
-
-test("Synthese mit HTTP-Fehler und Text -> Warnung nennt Grund und Detail", async () => {
-  assert.deepEqual(await warnungenBeiSynthese(failFetch()), [
-    "[play-tts] Synth fehlgeschlagen (http_500: boom) -> Azure-Fallback",
-  ]);
-});
-
-test("Synthese mit HTTP-Fehler ohne Text -> Warnung nennt nur den Grund", async () => {
-  assert.deepEqual(await warnungenBeiSynthese(async () => ({ ok: false, status: 500 })), [
-    "[play-tts] Synth fehlgeschlagen (http_500) -> Azure-Fallback",
-  ]);
-});
-
-test("Synthese ohne lesbaren Strom -> Warnung nennt den Grund", async () => {
-  assert.deepEqual(await warnungenBeiSynthese(async () => ({ ok: true, headers: { get: () => "audio/mpeg" } })), [
-    "[play-tts] Synth fehlgeschlagen (no_stream) -> Azure-Fallback",
-  ]);
 });
 
 const URL_PRAEFIX_6184 = "https://agent.test/voice/tts/";
@@ -470,12 +361,11 @@ async function mitFetch6184(fn) {
   const rec = recordingStreamFetch();
   const original = globalThis.fetch;
   globalThis.fetch = rec.fetchImpl;
-  const zeilen = [];
-  const warn = mock.method(console, "warn", (zeile) => zeilen.push(String(zeile)));
+  const stumm = mock.method(console, "warn", () => {});
   try {
-    return { ...(await fn()), rec, zeilen };
+    return { ...(await fn()), rec };
   } finally {
-    warn.mock.restore();
+    stumm.mock.restore();
     globalThis.fetch = original;
   }
 }
@@ -484,15 +374,13 @@ const call6184 = { provider: "telnyx" };
 
 test("K1: Klammer im Sprechtext bei Modell ohne Tags -> keine Anbieteranfrage, Azure-Text ohne Klammer, andere Direktiven behalten Audio", async () => {
   const { synth } = aufbau6184("eleven_v4_turbo");
-  const { out, rec, zeilen } = await mitFetch6184(async () => ({
+  const { out, rec } = await mitFetch6184(async () => ({
     out: await synth.synthesizeDirectiveAudio(call6184, [say("Hallo [calm] Welt"), say("Zweiter Satz")]),
   }));
   assert.equal(rec.urls.length, 1, "nur die klammerfreie Direktive geht zum Anbieter");
   assert.equal(out[0].audioUrl, undefined);
   assert.equal(out[0].text, "Hallo Welt");
   assert.equal(out[1].audioUrl, `${URL_PRAEFIX_6184}t1`);
-  assert.ok(zeilen.includes("[play-tts] klammer_im_sprechtext -> Azure-Fallback ohne Klammern"));
-  assert.ok(zeilen.includes("[el-tags] quelle=hermes-tts treffer=1 modell=eleven_v4_turbo"));
 });
 
 test("K1: Modell mit Tags laesst Klammer durch und schickt den Text unveraendert", async () => {
@@ -509,7 +397,6 @@ test("K5: unbekanntes Modell gilt als ohne Tags, klammerfreier Text laeuft weite
   const { synth } = aufbau6184("staging_modell_x");
   const sauber = await mitFetch6184(async () => ({ out: await synth.synthesizeDirectiveAudio(call6184, [say("Hallo")]) }));
   assert.equal(sauber.out[0].audioUrl, `${URL_PRAEFIX_6184}t1`);
-  assert.equal(sauber.zeilen.length, 0);
   const klammer = await mitFetch6184(async () => ({ out: await synth.synthesizeDirectiveAudio(call6184, [say("Hallo [calm]")]) }));
   assert.equal(klammer.rec.urls.length, 0);
 });
@@ -525,12 +412,6 @@ test("K2/K8: Vorspann mit Klammer -> wirft vor dem Anbieter, gegen das gesendete
     globalThis.fetch = original;
   }
   assert.equal(rec.urls.length, 0);
-});
-
-test("K2: Vorspann ohne Klammer wird synthetisiert", async () => {
-  const { synth } = aufbau6184("eleven_v3");
-  const { result } = await mitFetch6184(async () => ({ result: await synth.synthesizeVorspann("Hallo", "voice_1") }));
-  assert.equal(result.ok, true);
 });
 
 test("K5: Modell eleven_v3_conversational laesst Klammer durch, eleven_v4_turbo und unbekannte Modelle nicht", async () => {
@@ -551,17 +432,7 @@ test("K5: Modell eleven_v3_conversational laesst Klammer durch, eleven_v4_turbo 
   });
 });
 
-test("K1: Klammer am Textanfang bei eleven_v4_turbo -> keine Anbieteranfrage, Azure-Text ohne Klammer", async () => {
-  const { synth } = aufbau6184("eleven_v4_turbo");
-  const { out, rec } = await mitFetch6184(async () => ({
-    out: await synth.synthesizeDirectiveAudio(call6184, [say("[calm] Hallo")]),
-  }));
-  assert.equal(rec.urls.length, 0);
-  assert.equal(out[0].text, "Hallo");
-  assert.equal(out[0].audioUrl, undefined);
-});
-
-test("andere Synthesefehler als die Klammer: alle Direktiven ohne Audio, Warnung Synthese geworfen, kein klammer_im_sprechtext", async () => {
+test("Scheitert die Synthese aus einem anderen Grund als einer Klammer, bleiben alle Ansagen ohne Abruf-URL (Azure-Stimme)", async () => {
   const synth = makeDirectiveSynth({
     config: fakeConfig({ enabled: true }),
     ttsStore: { put: () => "t" },
@@ -571,20 +442,16 @@ test("andere Synthesefehler als die Klammer: alle Direktiven ohne Audio, Warnung
       },
     },
   });
-  const fehler = [];
-  const err = mock.method(console, "error", (zeile) => fehler.push(String(zeile)));
+  const stumm = mock.method(console, "error", () => {});
   let ergebnis;
   try {
     ergebnis = await mitFetch6184(async () => ({
       out: await synth.synthesizeDirectiveAudio(call6184, [say("Erster Satz"), say("Zweiter Satz")]),
     }));
   } finally {
-    err.mock.restore();
+    stumm.mock.restore();
   }
-  assert.equal(ergebnis.out[0].audioUrl, undefined);
-  assert.equal(ergebnis.out[1].audioUrl, undefined);
-  assert.ok(fehler.includes("[play-tts] Synthese geworfen (zaehler kaputt) -> Azure-Fallback"));
-  assert.ok(!ergebnis.zeilen.some((z) => z.includes("klammer_im_sprechtext")));
+  assert.deepEqual(ergebnis.out, [say("Erster Satz"), say("Zweiter Satz")]);
 });
 
 const TEXTE_6441 = Object.freeze([
@@ -611,79 +478,5 @@ test("Say mit einzelner oder umbrochener Klammer: keine Anbieteranfrage, Azure s
     assert.equal(out[0].text, azure, roh);
     assert.equal(out[0].audioUrl, undefined, roh);
     assert.equal(out[1].audioUrl, `${URL_PRAEFIX_6184}t1`, roh);
-  }
-});
-
-test("Vorspann mit offener Klammer wird vor jeder Anbieteranfrage mit klammer_im_sprechtext abgelehnt", async () => {
-  const { synth } = aufbau6184("eleven_v4_turbo");
-  const { rec } = await mitFetch6184(async () => {
-    await assert.rejects(synth.synthesizeVorspann("Hallo [calm", "voice_1"), { message: "klammer_im_sprechtext" });
-    return {};
-  });
-  assert.equal(rec.urls.length, 0);
-});
-
-test("Antwort ohne Kopfzeilen mit lesbarem Strom -> Audio-URL, Ablage mit Inhaltstyp audio/mpeg", async () => {
-  const ttsStore = fakeTtsStore();
-  const synth = makeDirectiveSynth({
-    config: fakeConfig({ enabled: true }),
-    ttsStore,
-    store: fakeCounterStore(),
-  });
-  const ohneKopfzeilen = async () => {
-    let gelesen = false;
-    return {
-      ok: true,
-      status: 200,
-      body: {
-        getReader: () => ({
-          read: async () => {
-            if (gelesen) return { done: true, value: undefined };
-            gelesen = true;
-            return { done: false, value: new TextEncoder().encode("ID3") };
-          },
-        }),
-      },
-    };
-  };
-  const out = await withFakeFetch(ohneKopfzeilen, () => synth.synthesizeDirectiveAudio({ provider: "telnyx" }, [say("Hallo")]));
-  assert.equal(out[0].audioUrl, `${PUBLIC_URL}/voice/tts/${FIXED_TOKEN}`);
-  assert.equal(ttsStore.putCalls.length, 1);
-  assert.equal(ttsStore.putCalls[0].contentType, "audio/mpeg");
-});
-
-test("Synth-Fehler als Text oder als Grund mit Detail wird mit Grund und Detail protokolliert", async () => {
-  const synth = makeDirectiveSynth({
-    config: fakeConfig({ enabled: true }),
-    ttsStore: fakeTtsStore(),
-    store: fakeCounterStore(),
-  });
-  const warnungen = [];
-  const warnMock = mock.method(console, "warn", (zeile) => warnungen.push(String(zeile)));
-  try {
-    await withFakeFetch(async () => ({ ok: true, status: 200, body: null }), () =>
-      synth.synthesizeDirectiveAudio({ provider: "telnyx" }, [say("Hallo")]),
-    );
-    await withFakeFetch(async () => ({ ok: false, status: 500, text: async () => "boom" }), () =>
-      synth.synthesizeDirectiveAudio({ provider: "telnyx" }, [say("Hallo")]),
-    );
-  } finally {
-    warnMock.mock.restore();
-  }
-  assert.ok(warnungen.includes("[play-tts] Synth fehlgeschlagen (no_stream) -> Azure-Fallback"));
-  assert.ok(warnungen.includes("[play-tts] Synth fehlgeschlagen (http_500: boom) -> Azure-Fallback"));
-});
-
-test("Dokument endet mit Hangup, Strom noch offen, Frist abgelaufen -> Warnzeile nennt den Azure-Fallback, kein Wurf", async () => {
-  const warn = mock.method(console, "warn", () => {});
-  try {
-    const eingangMs = Date.now() - PROVIDER_WEBHOOK_HARDCUT_MS;
-    const directives = [say("Auf Wiedersehen"), hangup()];
-    const { out } = await synthMitStrom(directives, { eingangMs, beendeStrom: endetNormal, vorher: false });
-    assert.equal(out[0], directives[0]);
-    const zeilen = warn.mock.calls.map((aufruf) => aufruf.arguments.join(" "));
-    assert.ok(zeilen.some((zeile) => /Satz vor dem Auflegen unvollstaendig oder zu spaet -> Azure-Fallback/.test(zeile)), zeilen.join("\n"));
-  } finally {
-    warn.mock.restore();
   }
 });

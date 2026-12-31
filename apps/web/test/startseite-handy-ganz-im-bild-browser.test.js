@@ -10,7 +10,7 @@ const CHROME = findChrome();
 const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 
 const PHONES = [
-  { width: 360, height: 640 }, { width: 360, height: 740 }, { width: 360, height: 800 }, { width: 375, height: 667 }, { width: 375, height: 812 },
+  { width: 375, height: 553 }, { width: 360, height: 640 }, { width: 360, height: 740 }, { width: 360, height: 800 }, { width: 375, height: 667 }, { width: 375, height: 812 },
   { width: 390, height: 664 }, { width: 390, height: 762 }, { width: 390, height: 844 }, { width: 430, height: 932 },
 ];
 const HALF_SCREENS_AND_TABLETS = [{ width: 640, height: 740 }, { width: 720, height: 900 }, { width: 740, height: 860 }, { width: 740, height: 1000 }, { width: 820, height: 1180 }, { width: 960, height: 1000 }];
@@ -28,6 +28,8 @@ const FINGER_PX = 44;
 const CONTRACT_BUTTONS = 2;
 const PHONE_HELD_SIDEWAYS = Object.freeze({ width: 667, height: 375 });
 const SAFARI_BAR_PX = 42;
+const SMALL_PHONE = Object.freeze({ width: 375, height: 553 });
+const GUEST_FACE_PX = 48;
 const SMALLEST_PHONE = Object.freeze({ width: 320, height: 454 });
 const PHONES_AND_COMPUTERS = [...PHONES, { width: 430, height: 739 }, { width: 500, height: 860 }, ...COMPUTERS];
 const LANGUAGES = ["en-US", "de-DE"];
@@ -229,7 +231,7 @@ async function colorAtLeftEdge(tab, top) {
   return tab.evaluate(inPage(`meanColor(${JSON.stringify(data)})`));
 }
 
-const inPage = (call) => `(() => { ${[isShown, headingBelowTopEdge, placeOfSection, meanColor, planPlaces, largestGapInPlans, linesOfSmallPrint, filledShareOfWindow, answersThatMakeQuestionsTallerThanWindow, tallerThanWindow, closingWithFooterIsTallerThanWindowBy, closingOnPhone, bubbleBoxes, wrongAboutWingInClosing, wingAboveScreenPx, footerFields, contractButtonsOnSeveralLines, closingHeading, widthsWithoutOwnLineForHighlight].map(String).join("\n")} return ${call}; })()`;
+const inPage = (call) => `(() => { ${[isShown, headingBesideGuests, headingBelowTopEdge, placeOfSection, meanColor, planPlaces, largestGapInPlans, linesOfSmallPrint, filledShareOfWindow, answersThatMakeQuestionsTallerThanWindow, tallerThanWindow, closingWithFooterIsTallerThanWindowBy, closingOnPhone, bubbleBoxes, wrongAboutWingInClosing, wingAboveScreenPx, footerFields, contractButtonsOnSeveralLines, closingHeading, widthsWithoutOwnLineForHighlight].map(String).join("\n")} return ${call}; })()`;
 
 function halfWindowAndQuestionTests({ onHome, onShared }) {
   for (const size of HALF_WINDOWS) {
@@ -321,6 +323,23 @@ function closingOnPhoneTests(onShared) {
         assert.ok(buttonNarrowerThanTextColumnPx <= ROUNDING_PX, `Der Knopf ist ${buttonNarrowerThanTextColumnPx} px schmaler als die Textspalte`);
       });
     }
+  }
+}
+
+function headingBesideGuests() {
+  const closing = [...document.querySelectorAll("section")].findLast(isShown);
+  scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" });
+  const sign = document.querySelector("footer .fu-marke").getBoundingClientRect();
+  return { headingTop: Math.round(closing.querySelector("h2").getBoundingClientRect().top), guestsAboveSignPx: Math.round(sign.top - closing.getBoundingClientRect().bottom) };
+}
+
+function smallPhoneTests(onShared) {
+  for (const browserLanguage of LANGUAGES) {
+    onShared(`${SMALL_PHONE.width}×${SMALL_PHONE.height}, ${browserLanguage}: Am Seitenende steht auf einem kleinen iPhone die ganze Überschrift im Bild, und die Gäste sind über dem Schild zu sehen`, { ...SMALL_PHONE, browserLanguage }, async (tab) => {
+      const { headingTop, guestsAboveSignPx } = await tab.evaluate(inPage("headingBesideGuests()"));
+      assert.ok(headingTop >= 0, `Die Überschrift beginnt ${-headingTop} px über dem oberen Rand`);
+      assert.ok(guestsAboveSignPx >= GUEST_FACE_PX, `Über dem Schild sind ${guestsAboveSignPx} px der Gäste zu sehen, erwartet mindestens ${GUEST_FACE_PX} px`);
+    });
   }
 }
 
@@ -483,6 +502,7 @@ describe("Startseite: nichts ist angeschnitten", { skip: SKIP }, () => {
   }
 
   closingOnPhoneTests(onShared);
+  smallPhoneTests(onShared);
   closingHeadingTests({ onHome, onShared });
   footerOnPhoneTests({ onHome, onShared });
 

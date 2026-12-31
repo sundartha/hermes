@@ -106,9 +106,9 @@
   }
 
   [data-fassung="desktop"] .sw-szene {
-    --bild: min(100%, (100vh - 21 * var(--e)) / 0.9938);
+    --bild: min(100%, (100svh - 21 * var(--e)) / 0.9938);
     width: var(--bild);
-    margin-top: calc(min(100vw, (100vh - 21 * var(--e)) / 0.9938) * -0.2313);
+    margin-top: calc(min(100vw, (100svh - 21 * var(--e)) / 0.9938) * -0.2313);
   }
 
   [data-fassung="desktop"] .sw-mauer {
@@ -128,8 +128,8 @@
    Platz für den Flügel, so groß und an derselben Stelle wie über den Tarifen (tarife.css). */
 @media (min-width: 560px) and (min-aspect-ratio: 1001/1000) and (max-aspect-ratio: 5/4) {
   [data-fassung="desktop"] .sw-szene {
-    --bild: min(100%, (100vh - 19 * var(--e)) / 0.9938);
-    margin-top: calc(min(100vw, (100vh - 19 * var(--e)) / 0.9938) * -0.2313);
+    --bild: min(100%, (100svh - 19 * var(--e)) / 0.9938);
+    margin-top: calc(min(100vw, (100svh - 19 * var(--e)) / 0.9938) * -0.2313);
   }
 }
 
@@ -140,7 +140,7 @@
 
   [data-fassung="desktop"] .schutz-fluegel {
     --breite: min(14vw, 13vh);
-    top: calc(16 * min(100vw / 740, 100vh / 990));
+    top: calc(16 * min(100vw / 740, 100svh / 990));
     right: 5.5vw;
     bottom: auto;
     display: block;
@@ -242,6 +242,12 @@
 @media (min-aspect-ratio: 1251/1000) {
   [data-fassung="desktop"] .sw-szene {
     position: relative;
+  }
+
+  /* Das Seitenverhältnis steht innen: An der Szene selbst behält Safari nach dem Drehen des iPads eine falsche Höhe. */
+  [data-fassung="desktop"] .sw-szene::before {
+    content: "";
+    display: block;
     aspect-ratio: 1700 / 730;
   }
 

@@ -227,7 +227,8 @@
     margin-bottom: calc(1.25rem - var(--fuge) + var(--leiste));
   }
 
-  .kb .kb-karte > #kb-assistent ~ .kb-posten:is(:has(#kb-handy-wert), :has(#kb-abo-wert)) {
+  /* Steht im Abo mehr Text, bleiben die Zeilen beider Zettel oben beisammen (karte.css). */
+  .kb .kb-karte:not(:has(#kb-abo-ende:not(:empty))) > #kb-assistent ~ .kb-posten:is(:has(#kb-handy-wert), :has(#kb-abo-wert)) {
     align-content: space-evenly;
   }
 

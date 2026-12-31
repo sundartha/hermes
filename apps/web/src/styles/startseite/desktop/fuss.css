@@ -1,6 +1,17 @@
 /* Der Fuß der Startseite ist die Tafel aus der Gartenszene (components/geschichte/welt/garten-vorn.html): Hinter einem hellen Tuch mit
    Mäander sitzen sechs Gäste, jeder gehört zu einem Verweis, dessen Tischkarte vor ihm auf dem Tuch liegt. Das HTML kommt aus
-   layouts/Rahmen.astro, die Unterseiten behalten den Fuß aus styles/gestaltung/rahmen.css. */
+   layouts/Rahmen.astro: Mit der Eigenschaft fussAlsTafel (alle Seiten außer Bezahlseite und Kundenbereich) sieht der Fuß so aus. */
+
+/* --e wie in grund.css: Der Fuß wächst auf den Rechtstexten genauso mit dem Fenster wie auf der Startseite. */
+body:where([data-fuss="tafel"]) > :is(.borte, .fu) {
+  --e: clamp(0.875rem, min(1.7778vh, 1.1111vw), 4.5rem);
+}
+
+@media (max-aspect-ratio: 5/4) {
+  body:where([data-fuss="tafel"]) > :is(.borte, .fu) {
+    --e: clamp(0.875rem, min(0.8rem + 0.82vw, 1.95vh), 4.5rem);
+  }
+}
 
 /* --fuss: ganze Höhe unter dem Schluss, der Streifen mit den Gästen (--tafel, statt der Borte) und das Tuch.
    --saum: Tuchkante mit Mäander. --zeile: Höhe einer Tischkarte, am Handy samt dem Rand, der sie für den Finger größer
@@ -9,7 +20,7 @@
    deshalb nach rechts rücken. Am Handy sitzen die Gäste gleichmäßig über die Breite, die Karten liegen dort in zwei Reihen.
    --fu-e: Hochkant ist --e groß, der Fuß behält dort die Schriftgröße, mit der seine Zeilen nebeneinander passen. */
 [data-fassung="desktop"],
-body:where(:has([data-fassung="desktop"])) > :is(.borte, .fu) {
+body:where([data-fuss="tafel"]) > :is(.borte, .fu) {
   --fu-e: var(--e);
   --saum: calc(1.75 * var(--fu-e));
   --spalt: 0px;
@@ -22,7 +33,7 @@ body:where(:has([data-fassung="desktop"])) > :is(.borte, .fu) {
    Sonst verdecken sie sich gegenseitig die Gesichter. */
 @media (max-width: 659.98px) {
   [data-fassung="desktop"],
-  body:where(:has([data-fassung="desktop"])) > :is(.borte, .fu) {
+  body:where([data-fuss="tafel"]) > :is(.borte, .fu) {
     --zeile: 2.75rem;
     --knopf: 2.5rem;
     --tafel: clamp(4 * var(--fu-e), 42svh - 12.5rem, min(8.5 * var(--fu-e), 29.4vw - var(--fu-e)));
@@ -33,9 +44,18 @@ body:where(:has([data-fassung="desktop"])) > :is(.borte, .fu) {
   }
 }
 
+/* Auf kleinen iPhones braucht die Überschrift im Schluss nur zwei Zeilen (schluss.css). Was das spart, bekommen die Gäste,
+   sonst verschwinden sie hinter dem Schild. */
+@media (max-width: 559.98px) and (max-height: 639.98px) {
+  [data-fassung="desktop"],
+  body:where([data-fuss="tafel"]) > :is(.borte, .fu) {
+    --tafel: clamp(4 * var(--fu-e), 42svh - 9.5rem, min(8.5 * var(--fu-e), 29.4vw - var(--fu-e)));
+  }
+}
+
 @media (min-width: 660px) {
   [data-fassung="desktop"],
-  body:where(:has([data-fassung="desktop"])) > :is(.borte, .fu) {
+  body:where([data-fuss="tafel"]) > :is(.borte, .fu) {
     --zeile: max(2.75rem, 2.75 * var(--fu-e));
     --tafel: calc(9.5 * var(--fu-e));
     --spalt: calc(0.75 * var(--fu-e));
@@ -49,7 +69,7 @@ body:where(:has([data-fassung="desktop"])) > :is(.borte, .fu) {
 
 @media (min-width: 1000px) and (min-aspect-ratio: 1251/1000), (min-width: 1280px) {
   [data-fassung="desktop"],
-  body:where(:has([data-fassung="desktop"])) > :is(.borte, .fu) {
+  body:where([data-fuss="tafel"]) > :is(.borte, .fu) {
     --spalten-luecken: 6;
     --luecke: calc(16 * var(--fu-e));
     --versatz: calc(var(--luecke) + var(--spalt));
@@ -58,17 +78,17 @@ body:where(:has([data-fassung="desktop"])) > :is(.borte, .fu) {
 
 @media (min-width: 660px) and (max-aspect-ratio: 5/4) {
   [data-fassung="desktop"],
-  body:where(:has([data-fassung="desktop"])) > :is(.borte, .fu) {
+  body:where([data-fuss="tafel"]) > :is(.borte, .fu) {
     --fu-e: clamp(0.875rem, 2.1vw, 1.25rem);
   }
 
-  body:where(:has([data-fassung="desktop"])) > :is(.borte, .fu) {
+  body:where([data-fuss="tafel"]) > :is(.borte, .fu) {
     --e: var(--fu-e);
   }
 }
 
 /* Dieselben Kanten wie .wrap (grund.css). */
-body:where(:has([data-fassung="desktop"])) > :is(.borte, .fu) {
+body:where([data-fuss="tafel"]) > :is(.borte, .fu) {
   --rand: max(1.5 * var(--e), 4.5vw, 50% - 46 * var(--e), env(safe-area-inset-left) + 0.5rem, env(safe-area-inset-right) + 0.5rem);
   --tuch: #efe7d8;
 }
@@ -81,12 +101,12 @@ body.neu[data-am-fuss] {
 
 /* Hinter den Gästen geht der Schluss weiter, mit derselben Farbe und Körnung: schwarz und halb so deckend wie --korn, das
    dort mit halber Deckkraft multipliziert wird. */
-body:where(:has([data-fassung="desktop"])) > .borte {
+body:where([data-fuss="tafel"]) > .borte {
   height: var(--tafel);
   background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 .25 0'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23n)'/%3E%3C/svg%3E"), var(--aubergine);
 }
 
-body:where(:has([data-fassung="desktop"])) > .fu {
+body:where([data-fuss="tafel"]) > .fu {
   position: relative;
   z-index: 1;
   display: grid;
@@ -99,7 +119,7 @@ body:where(:has([data-fassung="desktop"])) > .fu {
 }
 
 /* Die Tuchkante liegt vor den Gästen und verdeckt ihre Sockel. */
-body:where(:has([data-fassung="desktop"])) > .fu::before {
+body:where([data-fuss="tafel"]) > .fu::before {
   content: "";
   position: absolute;
   inset: 0 0 auto;
@@ -111,12 +131,12 @@ body:where(:has([data-fassung="desktop"])) > .fu::before {
 }
 
 /* .fu-unten löst sich auf, damit Marke und Sprachwahl im Raster des Fußes liegen. */
-body:where(:has([data-fassung="desktop"])) > .fu .fu-unten {
+body:where([data-fuss="tafel"]) > .fu .fu-unten {
   display: contents;
 }
 
 /* Die Marke ist das Schild vorn an der Tafel. Der Flügel steht als ::before, weil ein Sprachwechsel den Inhalt der Marke ersetzt. */
-body:where(:has([data-fassung="desktop"])) > .fu .fu-marke {
+body:where([data-fuss="tafel"]) > .fu .fu-marke {
   position: absolute;
   top: 0;
   left: 50%;
@@ -133,7 +153,7 @@ body:where(:has([data-fassung="desktop"])) > .fu .fu-marke {
   transform: translate(-50%, -58%);
 }
 
-body:where(:has([data-fassung="desktop"])) > .fu .fu-marke::before {
+body:where([data-fuss="tafel"]) > .fu .fu-marke::before {
   content: "";
   position: absolute;
   bottom: calc(0.25 * var(--e));
@@ -144,7 +164,7 @@ body:where(:has([data-fassung="desktop"])) > .fu .fu-marke::before {
   filter: drop-shadow(0.0625rem 0.0625rem 0 rgba(74, 48, 36, 0.55));
 }
 
-body:where(:has([data-fassung="desktop"])) > .fu .fu-marke small {
+body:where([data-fuss="tafel"]) > .fu .fu-marke small {
   margin-left: calc(0.25 * var(--e));
   color: var(--text);
   font: 400 calc(0.8125 * var(--e)) / 1 var(--sans);
@@ -154,7 +174,7 @@ body:where(:has([data-fassung="desktop"])) > .fu .fu-marke small {
 
 /* reading-flow: Tab folgt der sichtbaren Reihenfolge, die order und die Spalten ändern. Am ganzen Fuß würde es wegen
    display: contents Knöpfe überspringen. */
-body:where(:has([data-fassung="desktop"])) > .fu nav {
+body:where([data-fuss="tafel"]) > .fu nav {
   grid-area: nav;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -162,12 +182,12 @@ body:where(:has([data-fassung="desktop"])) > .fu nav {
   reading-flow: grid-rows;
 }
 
-body:where(:has([data-fassung="desktop"])) > .fu .fu-knoepfe {
+body:where([data-fuss="tafel"]) > .fu .fu-knoepfe {
   reading-flow: flex-visual;
 }
 
 /* Die Tischkarten. */
-body:where(:has([data-fassung="desktop"])) > .fu nav a {
+body:where([data-fuss="tafel"]) > .fu nav a {
   justify-content: center;
   min-height: var(--zeile);
   border-top: calc(0.1875 * var(--e)) solid var(--ocker);
@@ -178,7 +198,7 @@ body:where(:has([data-fassung="desktop"])) > .fu nav a {
   white-space: nowrap;
 }
 
-body:where(:has([data-fassung="desktop"])) > .fu nav a[href^="mailto:"] {
+body:where([data-fuss="tafel"]) > .fu nav a[href^="mailto:"] {
   order: 1;
 }
 
@@ -188,7 +208,7 @@ body:where(:has([data-fassung="desktop"])) > .fu nav a[href^="mailto:"] {
    --mitte die Stelle, die über der Mitte des Platzes steht. Wer links sitzt, verdeckt den Hinterkopf des Nachbarn, nicht
    der Nachbar sein Gesicht (--vorn). Die Köpfe ragen etwas über ihren Streifen in den Rand des Schlusses, nur nicht dort,
    wo der Streifen am niedrigsten ist: Da stünde gleich die Preiszeile darüber. Antippen lässt sich nur die Karte. */
-body:where(:has([data-fassung="desktop"])) > .fu nav a::before {
+body:where([data-fuss="tafel"]) > .fu nav a::before {
   --h: calc((var(--tafel) + clamp(0px, var(--tafel) - 4 * var(--e), 0.75 * var(--e))) / 0.84);
   --b: calc(var(--h) * var(--hoch) * var(--seite));
   --spalte: calc((100% - 2 * var(--rand) - var(--luecke) - var(--spalten-luecken) * var(--spalt)) / 6);
@@ -205,7 +225,7 @@ body:where(:has([data-fassung="desktop"])) > .fu nav a::before {
   pointer-events: none;
 }
 
-body:where(:has([data-fassung="desktop"])) > .fu nav a:nth-child(1) {
+body:where([data-fuss="tafel"]) > .fu nav a:nth-child(1) {
   --kopf: url("/assets/home/gast-caesar.webp");
   --platz: 0;
   --rechts: 0;
@@ -215,7 +235,7 @@ body:where(:has([data-fassung="desktop"])) > .fu nav a:nth-child(1) {
   --mitte: 0.502;
 }
 
-body:where(:has([data-fassung="desktop"])) > .fu nav a:nth-child(2) {
+body:where([data-fuss="tafel"]) > .fu nav a:nth-child(2) {
   --kopf: url("/assets/home/gast-socrates.webp");
   --platz: 1;
   --rechts: 0;
@@ -225,7 +245,7 @@ body:where(:has([data-fassung="desktop"])) > .fu nav a:nth-child(2) {
   --mitte: 0.504;
 }
 
-body:where(:has([data-fassung="desktop"])) > .fu nav a:nth-child(3) {
+body:where([data-fuss="tafel"]) > .fu nav a:nth-child(3) {
   --kopf: url("/assets/home/gast-aphrodite.webp");
   --platz: 5;
   --rechts: 1;
@@ -235,7 +255,7 @@ body:where(:has([data-fassung="desktop"])) > .fu nav a:nth-child(3) {
   --mitte: 0.5;
 }
 
-body:where(:has([data-fassung="desktop"])) > .fu nav a:nth-child(4) {
+body:where([data-fuss="tafel"]) > .fu nav a:nth-child(4) {
   --kopf: url("/assets/home/gast-marcus.webp");
   --platz: 2;
   --rechts: 0;
@@ -245,7 +265,7 @@ body:where(:has([data-fassung="desktop"])) > .fu nav a:nth-child(4) {
   --mitte: 0.502;
 }
 
-body:where(:has([data-fassung="desktop"])) > .fu nav a:nth-child(5) {
+body:where([data-fuss="tafel"]) > .fu nav a:nth-child(5) {
   --kopf: url("/assets/home/gast-cleopatra.webp");
   --platz: 3;
   --rechts: 1;
@@ -255,7 +275,7 @@ body:where(:has([data-fassung="desktop"])) > .fu nav a:nth-child(5) {
   --mitte: 0.501;
 }
 
-body:where(:has([data-fassung="desktop"])) > .fu nav a:nth-child(6) {
+body:where([data-fuss="tafel"]) > .fu nav a:nth-child(6) {
   --kopf: url("/assets/home/gast-napoleon.webp");
   --platz: 4;
   --rechts: 1;
@@ -269,7 +289,7 @@ body:where(:has([data-fassung="desktop"])) > .fu nav a:nth-child(6) {
    umrandet. Pflichtangaben: Zum Antippen sind sie überall 2.75rem hoch wie auf den Unterseiten. Kleiner sieht nur der
    Knopf aus, der Rest der Höhe ist ein durchsichtiger Rand, in dem unten und rechts der Schatten als zwei Streifen liegt
    (--oben, --schatten). Die Farbe des Knopfs reicht nur bis zu diesem Rand, weil die letzte Schicht dort endet. */
-body:where(:has([data-fassung="desktop"])) > .fu .fu-recht {
+body:where([data-fuss="tafel"]) > .fu .fu-recht {
   --schatten: calc(0.1875 * var(--e));
   --oben: max(0px, 2.75rem - var(--knopf) - var(--schatten));
   grid-area: recht;
@@ -279,7 +299,7 @@ body:where(:has([data-fassung="desktop"])) > .fu .fu-recht {
   margin: calc(0.5 * var(--e) - var(--oben)) calc(-1 * var(--schatten)) calc(-1 * var(--schatten)) 0;
 }
 
-body:where(:has([data-fassung="desktop"])) > .fu .fu-recht a {
+body:where([data-fuss="tafel"]) > .fu .fu-recht a {
   min-height: 2.75rem;
   padding: 0 calc(0.25 * var(--e));
   border: solid transparent;
@@ -303,46 +323,46 @@ body:where(:has([data-fassung="desktop"])) > .fu .fu-recht a {
   transition: transform 0.12s;
 }
 
-body:where(:has([data-fassung="desktop"])) > .fu .fu-recht a:active {
+body:where([data-fuss="tafel"]) > .fu .fu-recht a:active {
   --schattenfarbe: transparent;
   transform: translate(var(--schatten), var(--schatten));
 }
 
-body:where(:has([data-fassung="desktop"])) > .fu .fu-knoepfe {
+body:where([data-fuss="tafel"]) > .fu .fu-knoepfe {
   grid-area: wahl;
   gap: calc(0.25 * var(--e));
   justify-content: space-between;
   margin: calc(0.25 * var(--e)) calc(-0.5 * var(--e)) 0;
 }
 
-body:where(:has([data-fassung="desktop"])) > .fu .fu-knoepfe button {
+body:where([data-fuss="tafel"]) > .fu .fu-knoepfe button {
   min-height: max(2.5rem, 2.5 * var(--e));
   padding: 0 calc(0.5 * var(--e));
   color: var(--text);
   font-size: max(0.8125rem, 0.8125 * var(--e));
 }
 
-body:where(:has([data-fassung="desktop"])) > .fu .fu-knoepfe button[aria-pressed="true"] {
+body:where([data-fuss="tafel"]) > .fu .fu-knoepfe button[aria-pressed="true"] {
   color: var(--tinte);
 }
 
-body:where(:has([data-fassung="desktop"])) > .fu .fu-cookies {
+body:where([data-fuss="tafel"]) > .fu .fu-cookies {
   order: 1;
 }
 
-body:where(:has([data-fassung="desktop"])) > .fu :is(a, button):focus-visible {
+body:where([data-fuss="tafel"]) > .fu :is(a, button):focus-visible {
   outline-color: var(--rot);
 }
 
 /* Am Handy sieht eine Tischkarte kleiner aus, als sie für den Finger ist: Oben, rechts und unten gehört ein durchsichtiger
    Rand dazu, in dem rechts und unten ihr Schatten liegt. Die Kante in Ocker und der Schatten sind deshalb hier gemalt. */
 @media (max-width: 659.98px) {
-  body:where(:has([data-fassung="desktop"])) > .fu nav {
+  body:where([data-fuss="tafel"]) > .fu nav {
     gap: calc(0.1875 * var(--e)) calc(0.3125 * var(--e));
     margin-right: calc(-0.1875 * var(--e));
   }
 
-  body:where(:has([data-fassung="desktop"])) > .fu nav a {
+  body:where([data-fuss="tafel"]) > .fu nav a {
     --schatten: calc(0.1875 * var(--e));
     --oben: calc(0.125 * var(--e));
     border: solid transparent;
@@ -356,37 +376,37 @@ body:where(:has([data-fassung="desktop"])) > .fu :is(a, button):focus-visible {
 
 /* Ab hier sitzt jeder Gast über seiner Tischkarte. Darunter Sprachwahl links, Kündigen und Widerruf rechts. */
 @media (min-width: 660px) {
-  body:where(:has([data-fassung="desktop"])) > .fu {
+  body:where([data-fuss="tafel"]) > .fu {
     grid-template: "nav nav" var(--zeile) "wahl recht" var(--zeile) / 1fr auto;
     gap: calc(0.5 * var(--e)) calc(2 * var(--e));
     padding: calc(var(--saum) + 0.75 * var(--e)) var(--rand) var(--e);
   }
 
-  body:where(:has([data-fassung="desktop"])) > .fu .fu-marke {
+  body:where([data-fuss="tafel"]) > .fu .fu-marke {
     padding-left: calc(3.375 * var(--e));
     font-size: calc(1.875 * var(--e));
     line-height: calc(3 * var(--e));
   }
 
-  body:where(:has([data-fassung="desktop"])) > .fu .fu-marke::before {
+  body:where([data-fuss="tafel"]) > .fu .fu-marke::before {
     width: calc(2.125 * var(--e));
   }
 
-  body:where(:has([data-fassung="desktop"])) > .fu .fu-marke small {
+  body:where([data-fuss="tafel"]) > .fu .fu-marke small {
     font-size: calc(0.9375 * var(--e));
   }
 
-  body:where(:has([data-fassung="desktop"])) > .fu nav {
+  body:where([data-fuss="tafel"]) > .fu nav {
     grid-template-columns: repeat(6, minmax(0, 1fr));
     gap: var(--spalt);
   }
 
-  body:where(:has([data-fassung="desktop"])) > .fu nav a {
+  body:where([data-fuss="tafel"]) > .fu nav a {
     min-height: calc(var(--zeile) - 0.375 * var(--e));
     font-size: min(1.3125 * var(--e), 2.5vw);
   }
 
-  body:where(:has([data-fassung="desktop"])) > .fu .fu-recht {
+  body:where([data-fuss="tafel"]) > .fu .fu-recht {
     --oben: var(--schatten);
     display: flex;
     flex-wrap: nowrap;
@@ -394,13 +414,13 @@ body:where(:has([data-fassung="desktop"])) > .fu :is(a, button):focus-visible {
     margin: 0 calc(-1 * var(--schatten)) 0 0;
   }
 
-  body:where(:has([data-fassung="desktop"])) > .fu .fu-recht a {
+  body:where([data-fuss="tafel"]) > .fu .fu-recht a {
     height: var(--zeile);
     padding: 0 calc(1.25 * var(--e));
     font-size: max(0.9rem, 1.125 * var(--e));
   }
 
-  body:where(:has([data-fassung="desktop"])) > .fu .fu-knoepfe {
+  body:where([data-fuss="tafel"]) > .fu .fu-knoepfe {
     justify-content: flex-start;
     margin-top: 0;
   }
@@ -408,27 +428,27 @@ body:where(:has([data-fassung="desktop"])) > .fu :is(a, button):focus-visible {
 
 /* Ab hier ist Platz für ein großes Schild in der Mitte: drei Gäste links, drei rechts, alle schauen zu ihm. */
 @media (min-width: 1000px) and (min-aspect-ratio: 1251/1000), (min-width: 1280px) {
-  body:where(:has([data-fassung="desktop"])) > .fu .fu-marke {
+  body:where([data-fuss="tafel"]) > .fu .fu-marke {
     padding: 0 calc(1.25 * var(--e)) 0 calc(4 * var(--e));
     border-top-width: calc(0.3125 * var(--e));
     font-size: calc(2.25 * var(--e));
     line-height: calc(3.75 * var(--e));
   }
 
-  body:where(:has([data-fassung="desktop"])) > .fu .fu-marke::before {
+  body:where([data-fuss="tafel"]) > .fu .fu-marke::before {
     left: calc(0.875 * var(--e));
     width: calc(2.625 * var(--e));
   }
 
-  body:where(:has([data-fassung="desktop"])) > .fu .fu-marke small {
+  body:where([data-fuss="tafel"]) > .fu .fu-marke small {
     font-size: calc(1.0625 * var(--e));
   }
 
-  body:where(:has([data-fassung="desktop"])) > .fu nav {
+  body:where([data-fuss="tafel"]) > .fu nav {
     grid-template-columns: repeat(3, minmax(0, 1fr)) var(--luecke) repeat(3, minmax(0, 1fr));
   }
 
-  body:where(:has([data-fassung="desktop"])) > .fu nav a {
+  body:where([data-fuss="tafel"]) > .fu nav a {
     grid-row: 1;
     grid-column: calc(1 + var(--platz) + var(--rechts));
     font-size: min(1.3125 * var(--e), 1.9vw);
@@ -437,26 +457,26 @@ body:where(:has([data-fassung="desktop"])) > .fu :is(a, button):focus-visible {
 
 /* Mit der Maus: Der Gast hebt sich, wenn man auf seine Karte zeigt. */
 @media (hover: hover) and (pointer: fine) {
-  body:where(:has([data-fassung="desktop"])) > .fu nav a:hover::before {
+  body:where([data-fuss="tafel"]) > .fu nav a:hover::before {
     translate: 0 -7%;
   }
 
-  body:where(:has([data-fassung="desktop"])) > .fu nav a:hover {
+  body:where([data-fuss="tafel"]) > .fu nav a:hover {
     background: #fff;
   }
 
-  body:where(:has([data-fassung="desktop"])) > .fu button:hover {
+  body:where([data-fuss="tafel"]) > .fu button:hover {
     color: var(--rot);
   }
 
-  body:where(:has([data-fassung="desktop"])) > .fu .fu-recht a:hover {
+  body:where([data-fuss="tafel"]) > .fu .fu-recht a:hover {
     background-color: var(--rot);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  body:where(:has([data-fassung="desktop"])) > .fu nav a::before,
-  body:where(:has([data-fassung="desktop"])) > .fu .fu-recht a {
+  body:where([data-fuss="tafel"]) > .fu nav a::before,
+  body:where([data-fuss="tafel"]) > .fu .fu-recht a {
     transition: none;
   }
 }

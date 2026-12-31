@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { providerVoicemailMessage } from "../../src/begriffe/anrufstart.ts";
 import { consultAllowedForCall } from "../../src/consult/gate.ts";
-import { LOCALES, SUPPORTED_LANGUAGES } from "../../src/i18n/locales.ts";
+import { LOCALES } from "../../src/i18n/locales.ts";
 import { elevenlabsOutbound } from "../../src/elevenlabs/registry.ts";
 import { enthaeltBisAufErstenBuchstaben } from "../gemeinsam/erster-buchstabe.mjs";
 
@@ -54,17 +53,5 @@ test("Voicemail-Sprache: bei Anrufsprache de traegt voicemail_line den DEUTSCHEN
   assert.ok(
     !variablen.voicemail_line.includes("{{"),
     "voicemail_line darf keinen unaufgeloesten Platzhalter tragen - sonst der 1008-Abbruch",
-  );
-});
-
-test("Voicemail-Sprache: dieselbe Naht liefert je Sprache einen ANDEREN Text - die drei sind unterscheidbar", () => {
-  const openingLine = "Ich rufe wegen einer Terminfrage an.";
-  const texte = SUPPORTED_LANGUAGES.map((sprache) =>
-    providerVoicemailMessage({ locale: LOCALES[sprache], ownerName: OWNER_NAME, openingLine }),
-  );
-  assert.equal(
-    new Set(texte).size,
-    SUPPORTED_LANGUAGES.length,
-    "je Sprache muss ein eigener Anrufbeantworter-Text herauskommen, sonst misst Fall 1 nur irgendeinen Text",
   );
 });

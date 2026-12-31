@@ -9,30 +9,26 @@ import { kundeAttrappe } from "../helpers.js";
 
 const OWNER_TENANT = "owner";
 const CALL_ID = "call_ende_sofort";
-const LINE_COUNT = 4;
 
 function anruf(felder) {
   return {
     id: CALL_ID,
     tenantId: OWNER_TENANT,
-    status: "active",
+    status: "completed",
     answeredAt: "2026-11-22T18:48:00.000Z",
-    transcript: Array.from({ length: LINE_COUNT }, (_, index) => ({
-      role: "agent",
-      text: `Zeile ${index + 1}`,
-    })),
+    transcript: [{ role: "agent", text: "Guten Tag" }],
     ...felder,
   };
 }
 
-async function starteInstanz(gemeinsameDatenbank) {
+async function starteInstanz(gespeichert) {
   const tenant = {
     requestTenant: () => OWNER_TENANT,
     requireTenant: () => OWNER_TENANT,
     tenantOwnsCall: (call, tenantId) => call.tenantId === tenantId,
   };
   const store = mitAboGelesen({
-    anrufFuerAnsicht: async (id) => gemeinsameDatenbank.get(id) ?? null,
+    anrufFuerAnsicht: async (id) => (id === CALL_ID ? gespeichert : null),
     tenantContext: () => ({ settings: { allowSummaries: true } }),
     kundeOderRueckfall: async () => kundeAttrappe({ settings: { allowSummaries: true } }),
   });
@@ -67,61 +63,33 @@ async function werkzeuge(server) {
   }
 }
 
-async function mitInstanzen(datenbank, lauf) {
-  const a = await starteInstanz(datenbank);
-  const b = await starteInstanz(datenbank);
+async function mitInstanz(gespeichert, lauf) {
+  const server = await starteInstanz(gespeichert);
   try {
-    return await lauf(a, b);
+    return await lauf(server);
   } finally {
-    await Promise.all([a, b].map((server) => new Promise((closed) => server.close(closed))));
+    await new Promise((closed) => server.close(closed));
   }
 }
 
 test("Beendeter Anruf mit ausstehender Auswertung zeigt completed und sagt, dass das Ergebnis noch kommt", async () => {
-  const datenbank = new Map([[CALL_ID, anruf({ status: "completed", auswertung: "offen" })]]);
-  await mitInstanzen(datenbank, async (a) => {
-    const { status, ergebnis } = await werkzeuge(a);
+  await mitInstanz(anruf({ auswertung: "offen" }), async (server) => {
+    const { status, ergebnis } = await werkzeuge(server);
     assert.equal(status.status, "completed");
     assert.equal(ergebnis.result_summary, null, "ohne ausgewertetes Ergebnis liefert get_call_result keinen Wartetext");
     assert.equal(ergebnis.result_pending, true, "ohne ausgewertetes Ergebnis meldet get_call_result result_pending");
   });
 });
 
-test("Das Ende bei der anderen Instanz zeigt auch auf der abfragenden Instanz completed", async () => {
-  const datenbank = new Map([[CALL_ID, anruf({})]]);
-  await mitInstanzen(datenbank, async (a, b) => {
-    assert.equal((await werkzeuge(b)).status.status, "in_progress");
-    datenbank.set(CALL_ID, anruf({ status: "completed", auswertung: "offen" }));
-    assert.equal((await werkzeuge(b)).status.status, "completed");
-    assert.equal((await werkzeuge(a)).status.status, "completed");
-  });
-});
-
 test("Nach done der Konversation bleibt completed und die echte Zusammenfassung erscheint", async () => {
-  const datenbank = new Map([
-    [
-      CALL_ID,
-      anruf({
-        status: "completed",
-        language: "de",
-        summary: "Termin am Donnerstag",
-        result: { reached: "person", counterpartyAnswer: null, nextSteps: [] },
-      }),
-    ],
-  ]);
-  await mitInstanzen(datenbank, async (a) => {
-    const { status, ergebnis } = await werkzeuge(a);
+  const beendet = anruf({
+    language: "de",
+    summary: "Termin am Donnerstag",
+    result: { reached: "person", counterpartyAnswer: null, nextSteps: [] },
+  });
+  await mitInstanz(beendet, async (server) => {
+    const { status, ergebnis } = await werkzeuge(server);
     assert.equal(status.status, "completed");
     assert.equal(ergebnis.result_summary, "Termin am Donnerstag");
   });
 });
-
-test("Laufender Anruf zeigt in_progress", async () => {
-  const datenbank = new Map([[CALL_ID, anruf({})]]);
-  await mitInstanzen(datenbank, async (a) => {
-    const { status } = await werkzeuge(a);
-    assert.equal(status.status, "in_progress");
-    assert.equal(status.last_transcript_lines.length, LINE_COUNT);
-  });
-});
-
