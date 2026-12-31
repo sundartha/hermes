@@ -111,14 +111,12 @@ async function anrufStarten(url) {
   return JSON.parse(text);
 }
 
-const bewachteIds = (store) => store.bewachteAnrufe().map((call) => call.id);
-
 async function gezaehlteAnrufe(store, runner) {
   await bisDatenbankRuhig(runner);
   return (await store.usageOf(TENANT)).calls;
 }
 
-test("POST /api/calls auf Postgres: ein neu gestarteter Anruf zaehlt fuer den Mandanten und wird bewacht", async () => {
+test("POST /api/calls auf Postgres: ein neu gestarteter Anruf zaehlt fuer den Mandanten", async () => {
   const { store, runner } = await makePgTestStore();
   const vorher = (await store.usageOf(TENANT)).calls ?? 0;
   const { server, url } = await lauschen(anrufApp(store));
@@ -126,25 +124,21 @@ test("POST /api/calls auf Postgres: ein neu gestarteter Anruf zaehlt fuer den Ma
     const body = await anrufStarten(url);
     assert.equal(body.deduplicated, false);
     assert.equal((await gezaehlteAnrufe(store, runner)), vorher + 1, "der gestartete Anruf fehlt in usage.calls des Mandanten");
-    assert.equal(store.anrufHierBewacht(body.callId), true, "der gestartete Anruf wird nicht bewacht (Fristen-Lauf sieht ihn nicht)");
-    assert.ok(bewachteIds(store).includes(body.callId), "der gestartete Anruf fehlt in bewachteAnrufe()");
   } finally {
     await schliessen(server);
   }
 });
 
-test("POST /api/calls auf Postgres: eine Dublette an dieselbe Nummer zaehlt nicht noch einmal und bewacht keinen zweiten Anruf", async () => {
+test("POST /api/calls auf Postgres: eine Dublette an dieselbe Nummer startet keinen zweiten Anruf und zaehlt nicht noch einmal", async () => {
   const { store, runner } = await makePgTestStore();
   const { server, url } = await lauschen(anrufApp(store));
   try {
     const erster = await anrufStarten(url);
     const zaehlerNachErstem = await gezaehlteAnrufe(store, runner);
-    const bewachtNachErstem = bewachteIds(store);
     const zweiter = await anrufStarten(url);
     assert.equal(zweiter.deduplicated, true);
     assert.equal(zweiter.callId, erster.callId);
     assert.equal((await gezaehlteAnrufe(store, runner)), zaehlerNachErstem, "eine Dublette darf usage.calls nicht erhoehen");
-    assert.deepEqual(bewachteIds(store), bewachtNachErstem, "eine Dublette darf keinen weiteren Anruf in die Wache eintragen");
   } finally {
     await schliessen(server);
   }

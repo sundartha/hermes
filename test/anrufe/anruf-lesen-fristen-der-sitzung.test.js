@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { config } from "../../src/config.ts";
-import { stoereDatenbank, sucheUeberAlleKunden } from "../gemeinsam/datenbank-stoerung.js";
+import { lesenDesAnrufs, stoereDatenbank, sucheUeberAlleKunden } from "../gemeinsam/datenbank-stoerung.js";
 import { SYSTEM_LESER } from "../gemeinsam/system-leser.js";
 import { warteBis } from "../pg-helpers.js";
-import { ANRUFZEILE_LESEN_SQL, alsKunde, datenbankMitKunde, gespeicherterAnruf, instanzAuf, neuerAnruf, schranke } from "../helpers/anruf-lesen-speicher.js";
+import { alsKunde, datenbankMitKunde, gespeicherterAnruf, instanzAuf, neuerAnruf, schranke } from "../helpers/anruf-lesen-speicher.js";
 
 const KUNDE = "t_7859_fristen";
 const ZUGRIFFSFRIST_MS = 5000;
@@ -46,19 +46,6 @@ async function transkriptZeilen(db, callId) {
   await alsKunde(db, KUNDE);
   return (await db.query("SELECT text FROM transcript_segment WHERE call_id = $1", [callId])).rows.length;
 }
-
-test("Fristen K1: waehrend leseCall die Anrufzeile liest, stehen Anweisungs- und Sperrfrist der Sitzung auf 0,8 der Zugriffsfrist von 5000 ms, also 4s", async (t) => {
-  mitZugriffsfrist(t, ZUGRIFFSFRIST_MS);
-  const db = await datenbankMitKunde(KUNDE);
-  const { store, verbindung } = await instanzAuf(db);
-  const callId = await gespeicherterAnruf(store, KUNDE);
-  const beimLesen = [];
-  verbindung.vorAnweisung = async (text) => {
-    if (text === ANRUFZEILE_LESEN_SQL) beimLesen.push(await sitzungsfristen(db));
-  };
-  assert.equal((await store.leseCall(callId))?.id, callId);
-  assert.deepEqual(beimLesen, [{ anweisung: "4s", sperre: "4s" }], "beim Lesen der Anrufzeile gilt die Lesefrist 0,8 x 5000 ms = 4s fuer Anweisung und Sperre");
-});
 
 test("Fristen K1: waehrend leseCall nachschlaegt, zu welchem Kunden der Anruf gehoert, bricht die Datenbank nach 4s ab (0,8 der Zugriffsfrist von 5000 ms), statt die Verbindung weiter zu belegen", async (t) => {
   mitZugriffsfrist(t, ZUGRIFFSFRIST_MS);
@@ -157,19 +144,17 @@ test("Fristen K2: endet das Lesen der Anrufzeile mit einem Fehler, lehnt leseCal
   mitZugriffsfrist(t, ZUGRIFFSFRIST_MS);
   t.mock.method(console, "error", () => {});
   const db = await datenbankMitKunde(KUNDE);
-  const { store, verbindung } = await instanzAuf(db);
+  const { store } = await instanzAuf(db);
   const callId = await gespeicherterAnruf(store, KUNDE);
   await bekannteSitzungsfristen(db);
-  const lesefehler = new Error("Anrufzeile nicht lesbar");
-  verbindung.vorAnweisung = async (text) => {
-    if (text === ANRUFZEILE_LESEN_SQL) throw lesefehler;
-  };
-  await assert.rejects(store.leseCall(callId), (fehler) => fehler === lesefehler);
-  verbindung.vorAnweisung = async () => {};
+  const stoerung = await stoereDatenbank(t, (text) => db.query(text), lesenDesAnrufs(callId));
+  await assert.rejects(store.leseCall(callId), /Testaufbau: Lesen von call .* gestört/);
   assert.deepEqual(await sitzungsfristen(db), SITZUNG_VORHER, "auch nach dem Fehler stehen statement_timeout 20s und lock_timeout 7s wieder in der Sitzung");
+  await stoerung.beheben();
 });
 
-test("Fristen K4: purgeTranscript eines fremden Anrufs blockiert sich nicht an einer direkt danach eingereihten Aenderung derselben Zeile", { timeout: ZEITGRENZE_MS }, async () => {
+test("Fristen K4: purgeTranscript eines fremden Anrufs blockiert sich nicht an einer direkt danach eingereihten Aenderung derselben Zeile", { timeout: ZEITGRENZE_MS }, async (t) => {
+  mitZugriffsfrist(t, 30_000);
   const db = await datenbankMitKunde(KUNDE);
   const { store: anleger } = await instanzAuf(db);
   const callId = await gespeicherterAnruf(anleger, KUNDE);

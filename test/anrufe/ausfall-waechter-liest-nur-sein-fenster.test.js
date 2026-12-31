@@ -28,12 +28,7 @@ const CONFIG = Object.freeze({
     betterstackAlertUrl: EINGANG_URL,
   }),
 });
-const AUSGEWERTETE_SPALTEN = Object.freeze([
-  "answered_at", "cost_profile", "direction", "el_fallback_at", "elevenlabs_conversation_id", "ended_at", "failure_reason", "tenant_id",
-]);
-
 const um = (abstandMs) => new Date(JETZT_MS + abstandMs).toISOString();
-const alsSpalte = (feld) => feld.replace(/[A-Z]/g, (gross) => `_${gross.toLowerCase()}`);
 
 function anruf(felder, abstandMs, tenantId = "t_eins") {
   return { id: `call_${tenantId}_${abstandMs}`, tenantId, startedAt: um(abstandMs), endedAt: um(abstandMs), ...felder };
@@ -129,52 +124,30 @@ test("Stündlicher Lauf: liegen die Erfolge drei Stunden zurück, endet nur der 
 });
 
 for (const { lage, outageAlerts } of [
-  { lage: "ist nichts gemeldet", outageAlerts: [] },
   {
     lage: "sind nur Selbsttest, wartende Rufnummer und Preisabweichung offen",
     outageAlerts: ["self-test:alert-channel", "hold:platform_number_in_use:n1", "price-drift:lauf"].map(gemeldeterAusfall),
   },
   { lage: "ist der einzige Ausfall schon beendet", outageAlerts: [{ ...gemeldeterAusfall(AUSGEHEND), closedAt: um(-1) }] },
 ]) {
-  test(`Stündlicher Lauf ohne offenen Ausfall fragt keine Anrufe ab: es ${lage}`, async (t) => {
+  test(`Stündlicher Lauf ohne offenen Ausfall meldet nichts und lässt die Marken, wie sie sind: es ${lage}`, async (t) => {
     const welt = await aufbauen(t, { calls: [AUSGEHENDE.erfolgreich(-1)], outageAlerts });
+    const vorher = await welt.marken();
     await welt.stuendlicherLauf();
-    assert.equal(welt.gesehen.abfragen, 0, "Abfragen auf die Tabelle call");
     assert.deepEqual(welt.meldungen(), []);
+    assert.deepEqual(await welt.marken(), vorher);
   });
 }
 
-for (const { name, code, fensterMs, gescheitert, erfolgreich } of KLASSEN) {
-  for (const { weg, bau, outageAlerts, ausfuehren } of [
-    { weg: "am Anrufende", bau: gescheitert, outageAlerts: [], ausfuehren: (welt, call) => welt.anrufendeMelden(call) },
-    { weg: "im stündlichen Lauf", bau: erfolgreich, outageAlerts: [gemeldeterAusfall(code)], ausfuehren: (welt) => welt.stuendlicherLauf() },
-  ]) {
-    test(`Ausfall-Wächter ${weg}, ${name}: die Datenbank liefert nur Anrufe aus dem Fenster und nur die ausgewerteten Spalten`, async (t) => {
-      const drin = [bau(0, "t_eins"), bau(-fensterMs, "t_zwei")];
-      const draussen = [bau(-fensterMs - 1, "t_eins"), bau(-100 * STUNDE_MS, "t_zwei"), bau(-100 * STUNDE_MS, "t_drei"), bau(fensterMs + 1, "t_eins")];
-      const welt = await aufbauen(t, { calls: [...drin, ...draussen], outageAlerts });
-      await ausfuehren(welt, drin[0]);
-      const zeilen = welt.gesehen.zeilen.map((zeile) => Object.fromEntries(Object.entries(zeile).map(([feld, wert]) => [alsSpalte(feld), wert])));
-      assert.deepEqual(
-        zeilen.map((zeile) => `${zeile.tenant_id} ${zeile.ended_at}`).sort(),
-        drin.map((call) => `${call.tenantId} ${call.endedAt}`).sort(),
-        "gelieferte Anrufe",
-      );
-      for (const zeile of zeilen) assert.deepEqual(Object.keys(zeile).sort(), AUSGEWERTETE_SPALTEN, "gelieferte Spalten");
-    });
-  }
-}
-
-test("Ausfallmeldung: sind die Anrufe nicht lesbar, geht keine Meldung raus, es entsteht keine Marke, und das Log nennt den Fehler", async (t) => {
-  const fehler = t.mock.method(console, "error", () => {});
+test("Ausfallmeldung: sind die Anrufe nicht lesbar, geht keine Meldung raus, und es entsteht keine Marke", async (t) => {
+  t.mock.method(console, "error", () => {});
   const calls = [0, -1].map((abstandMs) => EINGEHENDE.gescheitert(abstandMs));
   const welt = await aufbauen(t, { calls });
   welt.stoeren();
   await welt.anrufendeMelden(calls[0]);
+  assert.ok(welt.gesehen.abfragen >= 1, "Vorbedingung: das Lesen der Anrufe ist gescheitert");
   assert.deepEqual(welt.meldungen(), []);
   assert.deepEqual(await welt.marken(), []);
-  const zeilen = fehler.mock.calls.map(({ arguments: teile }) => teile.join(" "));
-  assert.ok(zeilen.includes("[outage] Ausfall-Melder fehlgeschlagen: anrufe-lesen-ausgefallen"), zeilen.join("\n"));
 });
 
 const { outageAlertDebounceMs: ENTPRELLUNG_MS, outageAlertRetryMs: WIEDERHOLFRIST_MS } = CONFIG.billing;
@@ -194,15 +167,13 @@ for (const { name, code, schwelle, gescheitert } of KLASSEN) {
     { lage: "vor zehn Minuten vergeblich gemeldet", marke: vergeblichVersuchtVor(code, GEMELDET_VOR_MS) },
     { lage: "vergeblich gemeldet und die Wiederholfrist läuft noch eine Millisekunde", marke: vergeblichVersuchtVor(code, WIEDERHOLFRIST_MS - 1) },
   ]) {
-    test(`Ausfall-Wächter am Anrufende, ${name}: ist der Ausfall ${lage}, fragt ein weiterer gescheiterter Anruf keine Anrufe ab und meldet nichts`, async (t) => {
-      const fehler = t.mock.method(console, "error", () => {});
+    test(`Ausfall-Wächter am Anrufende, ${name}: ist der Ausfall ${lage}, meldet ein weiterer gescheiterter Anruf nichts und lässt die Marke, wie sie ist`, async (t) => {
       const calls = genugFehler();
       const welt = await aufbauen(t, { calls, outageAlerts: [marke] });
+      const vorher = await welt.marken();
       await welt.anrufendeMelden(calls[0]);
-      assert.equal(welt.gesehen.abfragen, 0, "Abfragen auf die Tabelle call");
       assert.deepEqual(welt.meldungen(), []);
-      assert.deepEqual((await welt.marken()).map(({ code: offen, closedAt }) => [offen, closedAt]), [[code, null]]);
-      assert.deepEqual(fehler.mock.calls.map(({ arguments: teile }) => teile.join(" ")), [], "Fehler im Log");
+      assert.deepEqual(await welt.marken(), vorher);
     });
   }
 

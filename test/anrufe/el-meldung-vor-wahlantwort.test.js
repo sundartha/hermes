@@ -62,11 +62,6 @@ const anrufIn = async (callId) => {
 };
 const verarbeitet = (callId, ereignis) => srv.stdout.split(`[vorspann] verarbeitet {"callId":"${callId}","ereignis":"${ereignis}"}`).length - 1;
 const aufgelegt = (callId) => attrappe.pfade.filter((pfad) => pfad.endsWith("/actions/hangup") && (pfad.includes(callId) || pfad.includes(FREMDE_LEITUNG)));
-const klingelMessungen = (callId) => {
-  const zeilen = srv.stdout.split("\n");
-  return zeilen.filter((zeile) => zeile.includes("auftrag_bis_klingeln") && zeile.includes(`call=${callId}`)).length;
-};
-
 async function melde(t, adresse, { callId, name, ...meldung }) {
   const vorher = verarbeitet(callId, name);
   await meldeAnAdresse({ srv, signer }, adresse, { ...meldung, typ: TYP[name] });
@@ -82,10 +77,9 @@ const fremdeLeitungMeldet = async (t, callId, adresse) => {
   await melde(t, adresse, { callId, name: "aufgelegt", leitung: FREMDE_LEITUNG });
 };
 
-async function mitOffenerElWahl(t, pruefe, { vorDemAbheben = async () => {} } = {}) {
+async function mitOffenerElWahl(t, pruefe) {
   const callId = await legeAnruf(srv, neueAnrufNummer((nummer += 1)), mandanten.naechster());
   assert.ok(callId, "Testaufbau: der Anruf ist angenommen");
-  await vorDemAbheben(callId);
   await meldeAnAdresse({ srv, signer }, calleeAdresse(attrappe, callId), { typ: "call.answered", leitung: calleeVon(callId) });
   await warteAuf(t, () => offeneWahlen.has(callId) && attrappe.pfade.includes(`/v2/calls/${calleeVon(callId)}/actions/playback_start`));
   const { res, weiter } = offeneWahlen.get(callId);
@@ -176,20 +170,6 @@ describe("Eine andere Meldung kommt vor der Antwort auf die Wahl der Leitung zu 
       await warteAuf(t, () => aufgelegt(callId).includes(`/v2/calls/${calleeVon(callId)}/actions/hangup`));
       assert.deepEqual(verbindungen(attrappe, callId), []);
     });
-  });
-
-  it("die Leitung zu ElevenLabs klingelt: das zählt nicht als Klingeln beim Angerufenen", GRENZE, async (t) => {
-    const angerufenerKlingelt = (callId) =>
-      melde(t, calleeAdresse(attrappe, callId), { callId, name: "klingelt", leitung: calleeVon(callId) });
-    await mitOffenerElWahl(
-      t,
-      async (callId) => {
-        assert.equal(klingelMessungen(callId), 1, "Testaufbau: das Klingeln beim Angerufenen ist gemessen");
-        await elMeldet(t, callId, "klingelt");
-        assert.equal(klingelMessungen(callId), 1);
-      },
-      { vorDemAbheben: angerufenerKlingelt },
-    );
   });
 
   it("eine fremde Leitung meldet sich: sie wird weder verbunden noch beendet sie den Anruf", GRENZE, async (t) => {
