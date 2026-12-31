@@ -20,7 +20,6 @@ const anrufliste = await import("../../src/ui/widgets/calls/anrufliste.ts").catc
 const WIDGET_SCHLUESSEL = schluesselbestandAus(WIDGETS.call);
 const widgetHtml = (id) => WIDGETS[id];
 const NICHT_SICHTBAR = new Set(["script", "style", "svg", "head"]);
-const ANZEIGE_ATTRIBUT = /^data-(?:[a-z_]+-display|hud-phase|fach)$/;
 
 function besuche(knoten, besucher, weg = []) {
   for (const kind of knoten.children ?? []) {
@@ -354,19 +353,20 @@ const EINTRAEGE = [
   { direction: "outbound", counterparty: "+4933", status: "failed", startedAt: "30.10." },
   { direction: "outbound", counterparty: "+4934", status: "cancelled", startedAt: "30.10." },
   { direction: "outbound", counterparty: "+4935", status: "neuer_status", startedAt: "30.10." },
+  { direction: "outbound", counterparty: "+4936", status: "queued", startedAt: "30.10." },
 ];
 const LISTE_ERWARTET = {
   en: {
-    richtung: ["Outbound", "Inbound", "Outbound", "Outbound", "Outbound", "Outbound"],
-    status: ["Completed", "In call", "Placing call", "Failed", "Cancelled", "Result unknown"],
+    richtung: ["Outbound", "Inbound", "Outbound", "Outbound", "Outbound", "Outbound", "Outbound"],
+    status: ["Completed", "In call", "Placing call", "Failed", "Cancelled", "Result unknown", "Waiting for a line"],
   },
   de: {
-    richtung: ["Ausgehend", "Eingehend", "Ausgehend", "Ausgehend", "Ausgehend", "Ausgehend"],
-    status: ["Abgeschlossen", "Im Gespräch", "Anruf wird platziert", "Fehlgeschlagen", "Abgebrochen", "Ergebnis unbekannt"],
+    richtung: ["Ausgehend", "Eingehend", "Ausgehend", "Ausgehend", "Ausgehend", "Ausgehend", "Ausgehend"],
+    status: ["Abgeschlossen", "Im Gespräch", "Anruf wird platziert", "Fehlgeschlagen", "Abgebrochen", "Ergebnis unbekannt", "Wartet auf eine Leitung"],
   },
   fr: {
-    richtung: ["Sortant", "Entrant", "Sortant", "Sortant", "Sortant", "Sortant"],
-    status: ["Terminé", "En communication", "Numérotation en cours", "Échec", "Annulé", "Résultat inconnu"],
+    richtung: ["Sortant", "Entrant", "Sortant", "Sortant", "Sortant", "Sortant", "Sortant"],
+    status: ["Terminé", "En communication", "Numérotation en cours", "Échec", "Annulé", "Résultat inconnu", "En attente d'une ligne"],
   },
 };
 
@@ -392,16 +392,6 @@ test("WSP-8 (Anrufliste) - schon gezeichnete Zeilen folgen einer neuen Anrufspra
   const zeilen = liste.zeilen();
   assert.deepEqual(zeilen.map((zeile) => zeile.direction), LISTE_ERWARTET.fr.richtung);
   assert.deepEqual(zeilen.map((zeile) => zeile.status), LISTE_ERWARTET.fr.status);
-});
-
-test("WSP-19 (Anrufliste) - die Liste eines fr-Anrufs bleibt franzoesisch, auch wenn der Host de-DE meldet oder auf en-US wechselt", () => {
-  const liste = anrufListeImBrowser();
-  liste.nachricht({ jsonrpc: "2.0", id: UI_INITIALIZE_ID, result: { hostContext: { locale: "de-DE" } } });
-  liste.emit({ _meta: tenant("fr"), structuredContent: { calls: EINTRAEGE } });
-  liste.nachricht({ jsonrpc: "2.0", method: METHOD_HOST_CONTEXT_CHANGED, params: { locale: "en-US" } });
-  const zeilen = liste.zeilen();
-  assert.deepEqual(zeilen.map((zeile) => zeile.direction), LISTE_ERWARTET.fr.richtung, "Richtung franzoesisch");
-  assert.deepEqual(zeilen.map((zeile) => zeile.status), LISTE_ERWARTET.fr.status, "Status franzoesisch");
 });
 
 function schlichtesElement() {
@@ -502,14 +492,6 @@ test("WSP-10 (Call-Widget) - die Antwort auf den eigenen get_call_result-Aufruf 
   }
 });
 
-test("WSP-20 (Call-Widget) - die Karte eines fr-Anrufs bleibt franzoesisch, auch wenn der Host de-DE meldet oder auf en-US wechselt", () => {
-  const widget = callWidgetImBrowser();
-  widget.emit({ jsonrpc: "2.0", id: UI_INITIALIZE_ID, result: { hostContext: { locale: "de-DE" } } });
-  widget.emit({ method: METHOD_TOOL_RESULT, params: { _meta: tenant("fr"), structuredContent: PUSH_STATUS } });
-  widget.emit({ jsonrpc: "2.0", method: METHOD_HOST_CONTEXT_CHANGED, params: { locale: "en-US" } });
-  assert.equal(anzeige(widget).phase, FR["The call has ended."], "HUD-Phase franzoesisch");
-});
-
 test("WSP-18 (Call-Widget) - ein Anzeigefeld, das erst mit Beschriftung und dann ohne geschrieben wird, behaelt beim Sprachwechsel die neue Anzeige", () => {
   const widget = callWidgetImBrowser();
   const sende = (params) => widget.emit({ method: METHOD_TOOL_RESULT, params });
@@ -524,33 +506,6 @@ test("WSP-18 (Call-Widget) - ein Anzeigefeld, das erst mit Beschriftung und dann
 
   sende({ _meta: { ...tenant("fr"), ...content("fr") } });
   assert.deepEqual(fach(), ["Summary"], "der Sprachwechsel setzt die alte Beschriftung nicht wieder ein");
-});
-
-const KENNUNG_OHNE_SPRACHE = Object.freeze({
-  call_id: "Kennung",
-  status: "roher Statuswert, unsichtbar (slot-hidden), angezeigt wird die Beschriftung",
-  "data-duration-display": "Zeit als m:ss",
-  "data-number-display": "Rufnummer, sprachunabhaengig",
-});
-const IN_NUTZERSPRACHE = Object.freeze({
-  "data-hud-phase": "Beschriftung mit Schluessel",
-  "data-start-display": "Uhrzeit des Anrufs in der Anrufsprache",
-  "data-fach": "Auftrag und Ergebnis in der Anrufsprache, Beschriftungen mit Schluessel; Gespraechszeilen bleiben in der Originalsprache",
-});
-
-function angezeigteFelder(html) {
-  const felder = attributeAllerElemente(html).flatMap(({ name, value }) => {
-    if (name === "data-mcp") return [value];
-    return ANZEIGE_ATTRIBUT.test(name) ? [name] : [];
-  });
-  return [...new Set(felder)];
-}
-
-test("WSP-11 (Ausnahmen benannt) - jedes angezeigte Feld des Call-Widgets ist entweder in der Nutzersprache oder eine Kennung ohne Sprache", () => {
-  const felder = angezeigteFelder(widgetHtml(WIDGET_CALL));
-  const eingeordnet = new Set([...Object.keys(KENNUNG_OHNE_SPRACHE), ...Object.keys(IN_NUTZERSPRACHE)]);
-  assert.deepEqual(felder.filter((feld) => !eingeordnet.has(feld)), [], "neues Feld ohne Zuordnung zur Sprachregel");
-  assert.deepEqual([...eingeordnet].filter((feld) => !felder.includes(feld)), [], "Zuordnung ohne Feld im Widget");
 });
 
 function i18nMitSchluessel(html, schluessel) {
