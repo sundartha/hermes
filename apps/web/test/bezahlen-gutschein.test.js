@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { uhrVorstellen } from "../../../test/helpers/test-uhr.js";
 import {
+  ACCOUNT_EXISTS,
   EMAIL,
   HALF_OFF_FOR_THREE_MONTHS,
   HALF_OFF_FOR_THREE_MONTHS_EN,
@@ -637,6 +638,44 @@ describe("/app/bezahlen: Die Sitzung ist beim Einlösen oder Entfernen schon bee
       assert.doesNotMatch(text, ENTER_PAYMENT_AGAIN);
       assert.equal(await tab.evaluate("window.paymentFieldBefore.isConnected"), true, "Das Zahlungsfeld mit den Eingaben ist weg");
       assert.equal(orders.length, 1, "Der Server legt eine zweite Sitzung an");
+    });
+  });
+});
+
+describe("/app/bezahlen: Der Gutschein beim Anmelden", { skip: SKIP }, () => {
+  async function signInTargets(tab) {
+    const { links } = await tab.evaluate(SHOWN);
+    const targets = links.map(({ href }) => new URL(href));
+    return targets.filter(({ pathname }) => pathname === "/auth/login").map(({ pathname, search }) => pathname + search);
+  }
+
+  test("Ein im Feld eingelöster Code steht im Verweis „Anmelden“, nach „Entfernen“ nicht mehr", async () => {
+    await atOrder({}, async ({ tab }) => {
+      assert.deepEqual(await signInTargets(tab), ["/auth/login?tarif=starter"]);
+      await redeemVoucher(tab, "MIDAS");
+      await voucherIsRedeemed(tab);
+      assert.deepEqual(await signInTargets(tab), ["/auth/login?tarif=starter&gutschein=MIDAS"]);
+      await removeVoucher(tab);
+      await voucherIsRemoved(tab);
+      assert.deepEqual(await signInTargets(tab), ["/auth/login?tarif=starter"]);
+    });
+  });
+
+  test("Zur E-Mail gibt es schon ein Konto: „Anmelden und weiter“ nimmt Tarif und Code aus dem Link mit", async () => {
+    await atOrder({ search: STARTER_WITH_CODE, ready: ACCOUNT_EXISTS }, async ({ tab }) => {
+      await fill(tab, COMPLETE);
+      await buy(tab);
+      await messageLike(tab, /schon ein Konto/);
+      await pressWithKeyboard(tab, /^Anmelden und weiter$/);
+      await tab.until("Der Browser geht zur Anmeldung", `location.pathname === "/auth/login"`);
+      assert.equal(await tab.evaluate("location.search"), "?tarif=starter&gutschein=MIDAS");
+    });
+  });
+
+  test("Ein Code aus dem Link, der nicht gilt, steht nicht im Verweis „Anmelden“", async () => {
+    await atOrder({ search: STARTER_WITH_CODE, promotionReply: promotionRefused("invalidCode") }, async ({ tab }) => {
+      await messageLike(tab, NOT_VALID);
+      assert.deepEqual(await signInTargets(tab), ["/auth/login?tarif=starter"]);
     });
   });
 });

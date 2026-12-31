@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
+  ACCOUNT_EXISTS,
   DESKTOP,
   EMAIL,
   HALF_OFF_FOR_THREE_MONTHS,
@@ -55,7 +56,6 @@ const MIN_LOCKED_SHARE = 0.1;
 const MAX_NOISE_SHARE = 0.02;
 const CONSENT_REQUEST = /\/checkout-bereit$/;
 const DECLINED = "Deine Karte wurde abgelehnt.";
-const ACCOUNT_EXISTS = json(HTTP.conflict, { error: "account_exists" });
 
 const visit = paymentPage();
 
