@@ -42,7 +42,7 @@ export function formatPlanPrice(amountCents, currency, lang) {
   const major = Math.floor(cents / CENTS_PER_MAJOR);
   const minor = String(cents % CENTS_PER_MAJOR).padStart(2, "0");
   if (currency === "eur" && lang !== "en") {
-    return `${sign}${major},${minor} €`;
+    return `${sign}${major},${minor}\u00a0€`;
   }
   return `${sign}${CURRENCY_SYMBOLS[currency] || ""}${major}.${minor}`;
 }
