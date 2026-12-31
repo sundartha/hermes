@@ -1583,7 +1583,7 @@ process.stdout.write(JSON.stringify({ fehler: configFatalErrors(), ...werte }));
 `;
 
 test("Alle Einstellungen aus der Umgebung kommen beim Start in der Konfiguration an", () => {
-  const umgebung = { ...KLEINE_GESETZT, ...GROSSE_GESETZT, ...ANMELDUNG_SPRACHMODELL_GESETZT, ...SICHERHEIT_STIMME_GESETZT, ...ABRECHNUNG_GESETZT };
+  const umgebung = { ...KLEINE_GESETZT, ...GROSSE_GESETZT, ...ANMELDUNG_SPRACHMODELL_GESETZT, ...SICHERHEIT_STIMME_GESETZT, ...ABRECHNUNG_GESETZT, PROVIDER_TO_BUCKET_RATE_MICRO: "500000" };
   const erwartet = {
     ...KLEINE_ERWARTET,
     ...GROSSE_ERWARTET,
@@ -1591,6 +1591,8 @@ test("Alle Einstellungen aus der Umgebung kommen beim Start in der Konfiguration
     ...SICHERHEIT_STIMME_ERWARTET,
     ...ABRECHNUNG_ERWARTET,
     auth: { ...ANMELDUNG_SPRACHMODELL_ERWARTET.auth, devLoginEnabled: false },
+    llm: { ...ANMELDUNG_SPRACHMODELL_ERWARTET.llm, usdToEur: 0.5 },
+    billing: { ...ABRECHNUNG_ERWARTET.billing, providerToBucketRateMicro: 500000 },
   };
   const namen = Object.fromEntries(Object.entries(erwartet).map(([raum, werte]) => [raum, Object.keys(werte)]));
   const ausgabe = execFileSync(process.execPath, ["--input-type=module", "-e", KONFIGURATION_LESEN, JSON.stringify(namen)], {

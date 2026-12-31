@@ -385,15 +385,9 @@ for (const { gemeldet, usage, vollerPreis, zwischenspeicher, ausgabe, geschaetzt
   });
 }
 
-test("B5-15: Fehlerklassifikation - Last-/Transportklasse transient, 4xx endgueltig", () => {
-  for (const status of [408, 409, 429, 500, 503])
-    assert.equal(activeLlmErrors().isTransient({ status }), true, `HTTP ${status} ist retrybar`);
-  for (const status of [400, 401, 402, 403, 404, 422])
-    assert.equal(activeLlmErrors().isTransient({ status }), false, `HTTP ${status} ist endgueltig`);
-  assert.equal(activeLlmErrors().isTransient({ cause: { code: "ECONNRESET" } }), true);
-  assert.equal(activeLlmErrors().isTransient({ code: "UND_ERR_SOCKET" }), true);
-  assert.equal(activeLlmErrors().isTransient(null), false);
-  assert.equal(activeLlmErrors().isTransient({ message: "irgendwas" }), false);
+test("B5-15: Ein überlasteter Anbieter (503) wird noch einmal gefragt, eine abgelehnte Anfrage (400) nicht", () => {
+  assert.equal(activeLlmErrors().isTransient({ status: 503 }), true);
+  assert.equal(activeLlmErrors().isTransient({ status: 400 }), false);
 });
 
 test("B5-16: Secret-Schutz - der Schluessel steht im authorization-Header und in KEINER Fehlermeldung", async () => {

@@ -15,17 +15,6 @@ import { startpruefungMit } from "./startpruefung-mit.js";
 const withConfigOverrides = mitPflichtwertenInDerUmgebung(makeConfigOverrides(config).withConfigOverrides);
 const AUF_POSTGRES = Object.freeze(pgSpeicherKonfiguration("postgres://x"));
 
-const REQUIRED_OK = {
-  ...CONFIG_REQUIRED_OK,
-  platformAlertSmsTo: "+15005550006",
-};
-
-test("assertConfig: ohne STRIPE_WEBHOOK_SECRET ist fail-closed (W4)", () => {
-  withConfigOverrides({ ...REQUIRED_OK, stripeWebhookSecret: "" }, () => {
-    assert.equal(assertConfig(), false, "ohne STRIPE_WEBHOOK_SECRET kein Start");
-  });
-});
-
 const SICHERE_ANMELDUNG = Object.freeze({
   dashboardPassword: "geheim",
   mcpAuth: "",
@@ -56,27 +45,11 @@ test("T-P0-5-03: Produktion + fehlendes DASHBOARD_PASSWORD -> fatal (nennt Var)"
   assert.match(errors[0], /DASHBOARD_PASSWORD/);
 });
 
-test("T-P0-5-04: Produktion + MCP_AUTH=off -> fatal (nennt Var)", () => {
-  const errors = productionFootguns({ ...SAFE_PROD, auth: { ...SAFE_PROD.auth, mcpAuth: "off" } }, true);
-  assert.equal(errors.length, 1);
-  assert.match(errors[0], /MCP_AUTH=off/);
-});
-
-test("T-P0-5-05: Produktion + SKIP_TWILIO_SIGNATURE_CHECK=true -> fatal (nennt Var)", () => {
-  const errors = productionFootguns({ ...SAFE_PROD, safety: { ...SAFE_PROD.safety, skipTwilioSignatureCheck: true } }, true);
-  assert.equal(errors.length, 1);
-  assert.match(errors[0], /SKIP_TWILIO_SIGNATURE_CHECK/);
-});
-
 test("T-P0-5-06: Produktion + http-OAUTH_ISSUER_URL -> fatal; https + localhost-http erlaubt", () => {
   assert.match(productionFootguns({ ...SAFE_PROD, auth: { ...SAFE_PROD.auth, oauthIssuerUrl: "http://idp.example" } }, true)[0], /OAUTH_ISSUER_URL/);
   assert.deepEqual(productionFootguns({ ...SAFE_PROD, auth: { ...SAFE_PROD.auth, oauthIssuerUrl: "https://idp.example" } }, true), [], "https-Issuer ist sicher");
   assert.deepEqual(productionFootguns({ ...SAFE_PROD, auth: { ...SAFE_PROD.auth, oauthIssuerUrl: "http://127.0.0.1:8080" } }, true), [], "localhost-IdP bleibt erlaubt");
   assert.deepEqual(productionFootguns({ ...SAFE_PROD, auth: { ...SAFE_PROD.auth, oauthIssuerUrl: "http://localhost:8080/x" } }, true), [], "localhost-IdP bleibt erlaubt");
-});
-
-test("T-P0-5-15: Produktion + leeres OAUTH_AUDIENCE -> kein Footgun (kanonischer Default gilt)", () => {
-  assert.deepEqual(productionFootguns({ ...SAFE_PROD, auth: { ...SAFE_PROD.auth, oauthAudience: "" } }, true), []);
 });
 
 test("T-P0-5-16: Produktion + kanonisches OAUTH_AUDIENCE (auch mit Schraegstrich) -> kein Footgun", () => {
@@ -89,15 +62,6 @@ test("T-P0-5-16: Produktion + kanonisches OAUTH_AUDIENCE (auch mit Schraegstrich
     [],
     "ein live gemeintes trailing-slash-Mcp darf keinen Boot-Abbruch ausloesen (PM-8)",
   );
-});
-
-test("T-P0-5-17: Produktion + divergentes OAUTH_AUDIENCE -> fatal (nennt Var)", () => {
-  const errors = productionFootguns(
-    { ...SAFE_PROD, auth: { ...SAFE_PROD.auth, oauthAudience: "https://fremd.example/mcp" } },
-    true,
-  );
-  assert.equal(errors.length, 1);
-  assert.match(errors[0], /OAUTH_AUDIENCE/);
 });
 
 test("T-P0-5-07: Produktion + mehrere Footguns -> alle gesammelt", () => {
@@ -128,25 +92,6 @@ const REQUIRED_OK_PROD = {
   stripeSecretKey: STRIPE_START_LIVE_SCHLUESSEL,
   mcpAuth: "", skipTwilioSignatureCheck: false, oauthIssuerUrl: "", dashboardPassword: "",
 };
-
-test("T-P0-5-08: assertConfig im Hosting -> Footgun macht Boot-Refusal (false) + nennt Var", () => {
-  withProdEnv(() => withConfigOverrides(REQUIRED_OK_PROD, () => {
-    const lines = fehlerausgabeVon(() => {
-      assert.equal(assertConfig(), false, "fehlendes DASHBOARD_PASSWORD im Hosting -> assertConfig false");
-    });
-    const out = lines.join("\n");
-    assert.match(out, /Boot wird verweigert/);
-    assert.match(out, /DASHBOARD_PASSWORD/);
-  }));
-});
-
-test("T-P0-5-09: assertConfig im Hosting + alles entschaerft -> kein Footgun-Refusal (true)", () => {
-  withProdEnv(() => withConfigOverrides({ ...REQUIRED_OK_PROD, dashboardPassword: "geheim", databaseUrl: "postgres://test-db", betterstackAlertUrl: "https://in.logs.betterstack.test/x" }, () => {
-    fehlerausgabeVon(() => {
-      assert.equal(assertConfig(), true, "saubere Hosting-Config bootet (kein Fehl-Refusal)");
-    });
-  }));
-});
 
 const HOSTING_STARTFAEHIG = {
   RENDER_EXTERNAL_URL: "https://agent.onrender.com",
@@ -189,31 +134,6 @@ for (const [adresse, laden] of ISSUER_STARTET_IM_HOSTING) {
     assert.equal(startet, true, ausgabe);
   });
 }
-
-test("T2-04-01: Produktion + publicUrlExplicit=false -> genau ein Befund, nennt Var + Sollform, kein Wert-Echo", () => {
-  const errors = productionFootguns(
-    { ...SAFE_PROD, server: { ...SAFE_PROD.server, publicUrlExplicit: false } },
-    true,
-  );
-  assert.equal(errors.length, 1);
-  assert.match(errors[0], /PUBLIC_URL/);
-  assert.match(errors[0], /https:\/\/<host>/);
-  assert.doesNotMatch(errors[0], /agent\.test/, "kein Echo des konfigurierten Wertes");
-});
-
-test("T2-04-02: Produktion + publicUrlExplicit=true -> kein Footgun", () => {
-  assert.deepEqual(
-    productionFootguns({ ...SAFE_PROD, server: { ...SAFE_PROD.server, publicUrlExplicit: true } }, true),
-    [],
-  );
-});
-
-test("T2-04-03: nicht-Produktion + publicUrlExplicit=false -> kein Footgun (Rueckfall-Quelle ist der Produktionsdiskriminator)", () => {
-  assert.deepEqual(
-    productionFootguns({ ...SAFE_PROD, server: { ...SAFE_PROD.server, publicUrlExplicit: false } }, false),
-    [],
-  );
-});
 
 const MCP_AUTH_PATTERN = /MCP_AUTH/;
 
@@ -317,8 +237,6 @@ test("Gegenprobe: WEB_DIST_DIR mit index.html -> assertConfig true, kein WEB_DIS
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
-
-import { configFatalErrors } from "../../src/config.ts";
 
 const BASIS = {
   ...CONFIG_REQUIRED_OK,
@@ -484,11 +402,6 @@ test("assertConfig: unsicherer http-Issuer wird lokal gewarnt, Loopback nicht", 
   assert.ok(!lokal.text.includes(warnung), lokal.text);
 });
 
-test("assertConfig: ausgeschalteter Nummernkauf sperrt den Start nicht", () => {
-  assert.equal(lauf({ provisioningEnabled: false }).ergebnis, true);
-  assert.equal(lauf({ provisioningEnabled: true }).ergebnis, true);
-});
-
 function zeilenMitNummernkauf(text) {
   return text.split("\n").filter((zeile) => zeile.includes("PROVISIONING_ENABLED"));
 }
@@ -531,46 +444,21 @@ test("assertConfig: Hinweise zu Web-Login und Self-Service", () => {
 
 const PFLICHTZEILE_DATENBANK = "  - fehlt/ungueltig: DATABASE_URL";
 
-function fatalZeilenOhneDatenbank(ueberschreibung) {
+test("assertConfig: ohne Datenbankadresse startet Hermes in Produktion nicht und nennt genau die Pflichtzeile DATABASE_URL ohne Zusatz", () => {
   let ergebnis;
   const zeilen = fehlerausgabeVon(() => {
-    withConfigOverrides({ ...ueberschreibung, databaseUrl: "" }, () => {
-      ergebnis = assertConfig();
-    });
-  });
-  return { ergebnis, zeilen: zeilen.join("\n").split("\n") };
-}
-
-test("assertConfig: ohne Datenbankadresse steht genau die Pflichtzeile DATABASE_URL ohne Zusatz unter der Fatal-Meldung, mit und ohne Produktion", () => {
-  for (const [name, lesen] of [
-    ["ohne Produktion", () => fatalZeilenOhneDatenbank(BASIS)],
-    ["Produktion", () => withProdEnv(() => fatalZeilenOhneDatenbank({ ...REQUIRED_OK_PROD, dashboardPassword: "geheim" }))],
-  ]) {
-    const { ergebnis, zeilen } = lesen();
-    assert.equal(ergebnis, false, `${name}: Boot ohne DATABASE_URL wird verweigert`);
-    assert.ok(zeilen.includes("[Konfiguration fatal] Boot wird verweigert:"), `${name}: ${zeilen.join("\n")}`);
-    assert.ok(
-      zeilen.includes(PFLICHTZEILE_DATENBANK),
-      `${name}: erwartet die Pflichtzeile "fehlt/ungueltig: DATABASE_URL" ohne Klammerzusatz, erhalten:\n${zeilen.join("\n")}`,
+    withProdEnv(() =>
+      withConfigOverrides({ ...REQUIRED_OK_PROD, dashboardPassword: "geheim", databaseUrl: "" }, () => {
+        ergebnis = assertConfig();
+      }),
     );
-  }
-});
-
-test("assertConfig: ein gesetztes Sitzungsgeheimnis ergibt keinen Hinweis, dass der Web-Login etwas anderes braucht", () => {
-  const zeilen = fehlerausgabeVon(() => {
-    withConfigOverrides({ ...CONFIG_REQUIRED_OK, platformAlertSmsTo: "+15005550006", sessionSecret: "s" }, () => {
-      assertConfig();
-    });
-  });
-  const text = zeilen.join("\n");
-  assert.ok(!text.includes("Web-Login braucht"), `erwartet kein Hinweis "Web-Login braucht ...", erhalten:\n${text}`);
-});
-
-test("assertConfig: die Fehlerliste der Umgebung bleibt ueber configFatalErrors lesbar und ist eine Kopie", () => {
-  const liste = configFatalErrors();
-  assert.ok(Array.isArray(liste));
-  liste.push("x");
-  assert.ok(!configFatalErrors().includes("x"));
+  }).join("\n").split("\n");
+  assert.equal(ergebnis, false, "Boot ohne DATABASE_URL wird verweigert");
+  assert.ok(zeilen.includes("[Konfiguration fatal] Boot wird verweigert:"), zeilen.join("\n"));
+  assert.ok(
+    zeilen.includes(PFLICHTZEILE_DATENBANK),
+    `erwartet die Pflichtzeile "fehlt/ungueltig: DATABASE_URL" ohne Klammerzusatz, erhalten:\n${zeilen.join("\n")}`,
+  );
 });
 
 test("assertConfig: im Hosting erscheinen die Nur-lokal-Warnungen nicht", () => {

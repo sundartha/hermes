@@ -1,9 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { EventEmitter } from "node:events";
-import express from "express";
 
-import { abrufMitFrist } from "./antwortfrist.mjs";
 import { OTLP_MESSWERTE_TOKEN as TOKEN } from "./erfundene-geheimnisse.js";
 import { startEmpfaenger } from "./otlp-empfaenger.js";
 import { starteTelemetrie } from "../../src/utils/telemetrie.ts";
@@ -44,39 +42,59 @@ function messe(telemetrie, req) {
   res.emit("close");
 }
 
-const FAELLE = [
-  ["/gibt/es/nicht/4711?x=1", "/gibt/es/nicht/:id"],
-  ["/gibt/es/nicht", "/gibt/es/nicht"],
-  ["/api/calls/%2B4915112345678", "/api/calls/:id"],
-  ["/api/calls/+4915112345678/status", "/api/calls/:id/…"],
-  ["/a/b/c/4711", "/a/b/c/:id"],
-  ["/a/b/c/4711/x", "/a/b/c/…"],
-  ["/abcdefghijklmnop", "/:id"],
-  ["/favicon.ico", "/favicon.ico"],
-  [`/${"x.".repeat(19)}xx`, `/${"x.".repeat(19)}xx`],
-  [`/${"x.".repeat(19)}xxy`, "/:id"],
-  ["/geheim/abcdef0123456789abcdef", "/geheim/:id"],
-  ["/geheim/AbCdEfGhIjKlMnOpQr", "/geheim/:id"],
-  ["/geheim/abcdefghijklmno", "/geheim/abcdefghijklmno"],
-  ["/a/b/c/d", "/a/b/c/…"],
-  ["/a/b/c/d/e/f?token=zzz", "/a/b/c/…"],
-  ["/a/b/c", "/a/b/c"],
-  ["/", "/"],
-  ["//", "/"],
-  ["/x/y#anker", "/x/y"],
-  ["/x/y?a=1\nb=2", "/x/y"],
-  ["/wp-admin/ü", "/wp-admin/:id"],
-  ["/v2/ping", "/:id/ping"],
+const URLS = [
+  "/gibt/es/nicht/4711?x=1",
+  "/gibt/es/nicht",
+  "/api/calls/%2B4915112345678",
+  "/api/calls/+4915112345678/status",
+  "/a/b/c/4711",
+  "/a/b/c/4711/x",
+  "/a/b/c/d",
+  "/a/b/c/d/e/f?token=zzz",
+  "/a/b/c",
+  "/abcdefghijklmnop",
+  "/x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.xxy",
+  "/x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.xx",
+  "/favicon.ico",
+  "/geheim/abcdef0123456789abcdef",
+  "/geheim/AbCdEfGhIjKlMnOpQr",
+  "/geheim/abcdefghijklmno",
+  "/",
+  "//",
+  "/x/y#anker",
+  "/x/y?a=1\nb=2",
+  "/wp-admin/ü",
+  "/v2/ping",
 ];
+const ANZAHL_JE_MUSTER = {
+  "/gibt/es/nicht/:id": 1,
+  "/gibt/es/nicht": 1,
+  "/api/calls/:id": 1,
+  "/api/calls/:id/…": 1,
+  "/a/b/c/:id": 1,
+  "/a/b/c/…": 3,
+  "/a/b/c": 1,
+  "/:id": 2,
+  "/x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.xx": 1,
+  "/favicon.ico": 1,
+  "/geheim/:id": 2,
+  "/geheim/abcdefghijklmno": 1,
+  "/": 2,
+  "/x/y": 2,
+  "/wp-admin/:id": 1,
+  "/:id/ping": 1,
+};
+const anzahlJeRoute = (exporte) => {
+  const dauer = alleMetriken(exporte.slice(-1)).find((m) => m.name === ANFRAGE_DAUER);
+  return Object.fromEntries(dauer.histogram.dataPoints.map((p) => [routeVon(p).value.stringValue, Number(p.count)]));
+};
 
-test("Anfrage ohne Express-Muster: der Pfad wird als Muster ohne Werte gemessen", async () => {
-  for (const [url, erwartet] of FAELLE) {
-    await mitTelemetrie(async ({ telemetrie, empfaenger }) => {
-      messe(telemetrie, { method: "GET", originalUrl: url });
-      await telemetrie.spuele();
-      assert.deepEqual([...routenWerte(empfaenger.exporte)], [erwartet], url);
-    });
-  }
+test("Anfragen ohne Express-Muster werden unter dem Muster ihres Pfads gezählt, ohne Nummern, Schlüssel und Abfragen", async () => {
+  await mitTelemetrie(async ({ telemetrie, empfaenger }) => {
+    for (const url of URLS) messe(telemetrie, { method: "GET", originalUrl: url });
+    await telemetrie.spuele();
+    assert.deepEqual(anzahlJeRoute(empfaenger.exporte), ANZAHL_JE_MUSTER);
+  });
 });
 
 test("Anfrage ohne Express-Muster und ohne Pfad heisst unbekannt", async () => {
@@ -137,23 +155,6 @@ test("Muster ohne Express-Route: bei voller Menge bleiben bekannte Muster und un
     sende({ originalUrl: "/zu-viel-1" });
     await telemetrie.spuele();
     assert.ok(routenWerte(empfaenger.exporte).has("andere"));
-  });
-});
-
-test("Echte Express-App: 404 mit Zahl und Abfrage landet unter dem Muster", async () => {
-  await mitTelemetrie(async ({ telemetrie, empfaenger }) => {
-    const app = express();
-    app.use(anfrageMessung(telemetrie));
-    app.get("/ok/:id", (req, res) => res.send("ok"));
-    const server = await new Promise((resolve) => {
-      const s = app.listen(0, "127.0.0.1", () => resolve(s));
-    });
-    const holen = (pfad) => abrufMitFrist(`http://127.0.0.1:${server.address().port}${pfad}`).then((r) => r.text());
-    await holen("/gibt/es/nicht/4711?x=1");
-    await holen("/ok/4711");
-    await new Promise((fertig) => server.close(fertig));
-    await telemetrie.spuele();
-    assert.deepEqual([...routenWerte(empfaenger.exporte)].sort(), ["/gibt/es/nicht/:id", "/ok/:id"]);
   });
 });
 

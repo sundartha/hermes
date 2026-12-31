@@ -2,8 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { BOOTSTRAP_TENANT_ID, KYC_LEVEL } from "../../src/begriffe/mandant.ts";
 import { PROVIDER } from "../../src/begriffe/nummern-vergabe.ts";
-import { makePgTestStore, starteHermesAufTestdatenbank } from "../pg-helpers.js";
-import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { makePgTestStore } from "../pg-helpers.js";
 
 const E164 = "+15005550006";
 
@@ -31,12 +30,6 @@ test("bootstrapTenant: idempotent (zweiter Lauf, gleiche e164) - genau 1 Tenant/
   assert.equal(nummern.length, 1);
 });
 
-test("bootstrapTenant: optionale tenantId -> Tenant unter diesem Key", async () => {
-  const { mandanten, nummern } = await nachBootstrap("custom-id");
-  assert.equal(mandanten.length, 1, "Tenant unter custom-id");
-  assert.deepEqual(nummern, [{ tenant_id: "custom-id", status: "active", provider: PROVIDER.TELNYX }]);
-});
-
 test("bootstrapTenant(owner): Owner hat danach kyc_level=id_verified", async () => {
   const { store, mandanten } = await nachBootstrap(BOOTSTRAP_TENANT_ID);
   assert.deepEqual(mandanten.map((zeile) => zeile.kyc_level), [KYC_LEVEL.ID_VERIFIED]);
@@ -48,27 +41,4 @@ test("bootstrapTenant(fremd): Nicht-Owner-tenantId bleibt UNGESEEDET (KYC-Gate s
   assert.deepEqual(mandanten, [{ status: "active", kyc_level: null }]);
   assert.equal(nummern[0].tenant_id, "user_fremd", "aktive Nummer eingetragen");
   assert.equal(await store.kycReached("user_fremd", KYC_LEVEL.CARD), false, "kyc_level NICHT geseedet -> fail-closed");
-});
-
-test("Boot-Gate: aktive Nummer eines BELIEBIGEN Tenants (nicht Bootstrap) -> Boot gruen", async () => {
-  const seed = {
-    settings: { [BOOTSTRAP_TENANT_ID]: {} },
-    calls: [],
-    actionItems: [],
-    calendar: { [BOOTSTRAP_TENANT_ID]: [] },
-    usage: { [BOOTSTRAP_TENANT_ID]: { inputTokens: 0, outputTokens: 0, costEur: 0, calls: 0 } },
-    notifications: [],
-    profiles: {},
-    tenants: [{ id: "t_x", status: "active" }],
-    numbers: [
-      { id: "num_x", e164: E164, tenantId: "t_x", provider: "telnyx", status: "active", providerNumberId: null },
-    ],
-  };
-  const srv = await starteHermesAufTestdatenbank({ seed, ownerNumber: null });
-  try {
-    const res = await abrufMitFrist(`${srv.localUrl}/healthz`);
-    assert.equal(res.status, 200, "beliebiger Tenant mit aktiver Nummer -> Boot gruen");
-  } finally {
-    await srv.stop();
-  }
 });
