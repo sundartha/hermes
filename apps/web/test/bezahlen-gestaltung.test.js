@@ -34,10 +34,13 @@ import {
 import { AA_NORMAL_TEXT, RATIO_DECIMALS } from "./kontrast.js";
 import {
   LOOK_FUNCTIONS,
+  MAX_NOISE_SHARE,
+  MIN_LOCKED_SHARE,
   MIN_SHAPE_CONTRAST,
   OUTSIDE_PX,
   assertContrast,
   assertEveryControlShowsFocus,
+  changedShare,
   contrastBetween,
   faintEdges,
   hexOf,
@@ -56,9 +59,6 @@ const FONT = "Space Grotesk";
 const MIN_CHANGED_SHARE = 0.05;
 const MOST_TRIES = 100;
 const INSIDE_PX = 8;
-const VISIBLE_CHANGE = 1.5;
-const MIN_LOCKED_SHARE = 0.1;
-const MAX_NOISE_SHARE = 0.02;
 const CONSENT_REQUEST = /\/checkout-bereit$/;
 const LONG_EMAIL = "maximilianefriederikevonundzuhohenlohelangenburg@kundenbuchhaltungsueddeutschland.example";
 const DECLINED = "Deine Karte wurde abgelehnt.";
@@ -323,11 +323,6 @@ describe("/app/bezahlen: Kontrastdesign von Windows", { skip: SKIP }, () => {
     });
   }
 });
-
-function changedShare(one, other) {
-  if (one.width !== other.width || one.height !== other.height) return 1;
-  return one.pixels.filter((pixel, index) => contrastBetween(pixel, other.pixels[index]) >= VISIBLE_CHANGE).length / one.pixels.length;
-}
 
 function textContrast({ pixels, width, height }) {
   const margin = OUTSIDE_PX + INSIDE_PX;
