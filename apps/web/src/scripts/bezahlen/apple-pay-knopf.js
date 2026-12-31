@@ -34,9 +34,10 @@ function offenesFenster(ereignis) {
   };
 }
 
-export function zeigeApplePayKnopf({ erzeuge, art, nachbarknopf, beginne, fuehreAus, beiAbbruch }) {
+export function zeigeApplePayKnopf({ erzeuge, art, nachbarknopf, auftragBeginntBei, beginne, fuehreAus, beiAbbruch, beiVeralteterBestaetigung }) {
   let offen = null;
   let laufend = null;
+  let verworfen = false;
 
   const knopf = erzeuge({
     paymentMethods: { applePay: "always", amazonPay: "never", googlePay: "never", klarna: "never", link: "never", paypal: "never" },
@@ -48,21 +49,20 @@ export function zeigeApplePayKnopf({ erzeuge, art, nachbarknopf, beginne, fuehre
     console.error("[bezahlen]", error);
     zeige(false);
   });
-  knopf.on("click", ({ resolve, reject }) => {
-    const auftrag = beginne();
-    if (!auftrag) {
-      reject();
-      return;
-    }
-    offen = auftrag;
-    resolve();
-  });
+  if (auftragBeginntBei === "click") {
+    knopf.on("click", ({ resolve, reject }) => {
+      offen = beginne();
+      if (offen) resolve();
+      else reject();
+    });
+  }
   knopf.on("confirm", async (ereignis) => {
-    const auftrag = offen;
+    const auftrag = auftragBeginntBei === "confirm" && !verworfen ? beginne() : offen;
     offen = null;
     const fenster = offenesFenster(ereignis);
     if (!auftrag) {
       fenster.schliesseAlsGescheitert();
+      if (verworfen) beiVeralteterBestaetigung?.();
       return;
     }
     laufend = fenster;
@@ -77,12 +77,13 @@ export function zeigeApplePayKnopf({ erzeuge, art, nachbarknopf, beginne, fuehre
     laufend?.brichAb();
     if (!offen) return;
     offen = null;
-    beiAbbruch();
+    beiAbbruch?.();
   });
   knopf.mount(element("applePayKnopf"));
 
   return {
     verwirf() {
+      verworfen = true;
       offen = null;
       laufend?.schliesseAlsGescheitert();
       zeige(false);
