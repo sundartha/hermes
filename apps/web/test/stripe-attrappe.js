@@ -1,18 +1,21 @@
 export const STRIPE_JS = "https://js.stripe.com/dahlia/stripe.js";
 const STRIPE_FRAME = "https://js.stripe.com/attrappe/zahlungsfeld.html";
 const STRIPE_SESSION = "https://api.stripe.com/attrappe/sitzung";
+const STRIPE_PROMOTION = "https://api.stripe.com/attrappe/gutschein";
 const RECORD = "__stripeAttrappe";
 const LONGEST_NAME = 150;
 const FOCUS_IS_REPORTED_LATE_MS = 100;
 export const STRIPE_CONFIRMATION = "https://api.stripe.com/attrappe/bestaetigung";
+export const PROMOTION_REFUSAL = "Stripe: this promotion code was refused.";
 export const CARD_INCOMPLETE = "Die Kartennummer ist unvollständig.";
 
-function stripeSessionActions({ seen, handlers, clientSecret, confirmationUrl, sessionUrl, longestName, cardIncomplete }) {
+function stripeSessionActions({ seen, handlers, clientSecret, confirmationUrl, sessionUrl, promotionUrl, longestName, cardIncomplete }) {
   const sessionEnded = "Stripe: diese Sitzung ist beendet";
   let session = null;
   let totalWasRead = false;
   let individualName = null;
   let billingAddress = null;
+  let promotionCode = null;
 
   function take(next) {
     const { amount: text, ...total } = next.total.total;
@@ -32,13 +35,25 @@ function stripeSessionActions({ seen, handlers, clientSecret, confirmationUrl, s
     if (!email) return refuse("Stripe: die E-Mail fehlt");
     return seen.cardComplete ? null : refuse(cardIncomplete);
   }
-  const load = async () => take(await (await fetch(sessionUrl)).json());
+  const readWithCode = async (url, code) => (await fetch(code === null ? url : `${url}?code=${encodeURIComponent(code)}`)).json();
+  const load = async () => take(await readWithCode(sessionUrl, promotionCode));
   const change = (next) => {
     take(next);
     for (const handler of handlers) handler(session);
   };
+  async function usePromotionCode(code) {
+    seen.promotionRequests.push(code);
+    if (isEnded()) return refuse(sessionEnded);
+    const { error, session: next } = await readWithCode(promotionUrl, code);
+    if (error) return { type: "error", error };
+    promotionCode = code;
+    change(next);
+    return { type: "success", session };
+  }
 
   const actions = {
+    applyPromotionCode: (code) => usePromotionCode(code),
+    removePromotionCode: () => usePromotionCode(null),
     getSession: () => session,
     async validateElements() {
       if (seen.cardComplete) return { type: "success", session };
@@ -145,8 +160,8 @@ function stripeSetupActions({ seen, makePaymentElement, cardIncomplete }) {
   return { elements, confirmSetup };
 }
 
-function installStripe({ record, frameUrl, confirmationUrl, sessionUrl, longestName, cardIncomplete }) {
-  const seen = { keys: [], clientSecrets: [], elementsOptions: [], paymentElements: [], confirmations: [], confirmedSecrets: [], endedSecrets: [], serverUpdates: [], approvals: [], setupElements: [], setupConfirmations: [], redirectStatus: null, finishApproval: null, cardComplete: true, declineMessage: null, change: null, failToLoad: null };
+function installStripe({ record, frameUrl, confirmationUrl, sessionUrl, promotionUrl, longestName, cardIncomplete }) {
+  const seen = { keys: [], clientSecrets: [], elementsOptions: [], paymentElements: [], confirmations: [], confirmedSecrets: [], endedSecrets: [], serverUpdates: [], promotionRequests: [], approvals: [], setupElements: [], setupConfirmations: [], redirectStatus: null, finishApproval: null, cardComplete: true, declineMessage: null, change: null, failToLoad: null };
   window[record] = seen;
 
   function makePaymentElement(options) {
@@ -189,7 +204,7 @@ function installStripe({ record, frameUrl, confirmationUrl, sessionUrl, longestN
     seen.elementsOptions.push(elementsOptions);
     const handlers = [];
     let hasPaymentElement = false;
-    const { load, change, actions } = stripeSessionActions({ seen, handlers, clientSecret, confirmationUrl, sessionUrl, longestName, cardIncomplete });
+    const { load, change, actions } = stripeSessionActions({ seen, handlers, clientSecret, confirmationUrl, sessionUrl, promotionUrl, longestName, cardIncomplete });
     seen.change = change;
     const loaded = Promise.resolve(clientSecret).then(async (secret) => {
       seen.clientSecrets.push(secret);
@@ -240,27 +255,41 @@ function reportFocus(lateMs) {
 }
 const PAYMENT_FIELD = `<!doctype html><title>Stripe</title><style>input { position: fixed; inset: 0; width: 100%; }</style><input aria-label="Kartennummer"><script>(${reportFocus})(${FOCUS_IS_REPORTED_LATE_MS})</script>`;
 
-export function answerAsStripe({ url }, session) {
-  const cors = { "Access-Control-Allow-Origin": "*" };
-  switch (url) {
-    case STRIPE_JS: {
-      const setup = { record: RECORD, frameUrl: STRIPE_FRAME, confirmationUrl: STRIPE_CONFIRMATION, sessionUrl: STRIPE_SESSION, longestName: LONGEST_NAME, cardIncomplete: CARD_INCOMPLETE };
-      return { headers: { ...cors, "Content-Type": "text/javascript; charset=utf-8" }, body: `(() => { ${stripeSessionActions}\n${stripeSetupActions}\n(${installStripe})(${JSON.stringify(setup)}); })();` };
-    }
-    case STRIPE_FRAME:
-      return { headers: { "Content-Type": "text/html; charset=utf-8" }, body: PAYMENT_FIELD };
-    case STRIPE_SESSION:
-      return { headers: { ...cors, "Content-Type": "application/json" }, body: JSON.stringify(session) };
-    case STRIPE_CONFIRMATION:
-      return { headers: cors };
-    default:
-      return null;
-  }
+const CORS = { "Access-Control-Allow-Origin": "*" };
+const asJson = (value) => ({ headers: { ...CORS, "Content-Type": "application/json" }, body: JSON.stringify(value) });
+export const promotionAccepted = (session) => asJson({ session });
+export const promotionRefused = (code) => asJson({ error: { code, message: PROMOTION_REFUSAL } });
+
+function answerWithSession({ session, code, promotionCodes = {} }) {
+  return asJson(promotionCodes[code?.toUpperCase()] ?? session);
+}
+
+function answerToPromotion({ session, code, promotionCodes = {}, promotionReply }) {
+  if (promotionReply) return promotionReply;
+  const next = code === null ? session : promotionCodes[code.toUpperCase()];
+  return next ? promotionAccepted(next) : promotionRefused("invalidCode");
+}
+
+const STRIPE_SETUP = { record: RECORD, frameUrl: STRIPE_FRAME, confirmationUrl: STRIPE_CONFIRMATION, sessionUrl: STRIPE_SESSION, promotionUrl: STRIPE_PROMOTION, longestName: LONGEST_NAME, cardIncomplete: CARD_INCOMPLETE };
+const STRIPE_ANSWERS = {
+  [STRIPE_JS]: () => ({
+    headers: { ...CORS, "Content-Type": "text/javascript; charset=utf-8" },
+    body: `(() => { ${stripeSessionActions}\n${stripeSetupActions}\n(${installStripe})(${JSON.stringify(STRIPE_SETUP)}); })();`,
+  }),
+  [STRIPE_FRAME]: () => ({ headers: { "Content-Type": "text/html; charset=utf-8" }, body: PAYMENT_FIELD }),
+  [STRIPE_SESSION]: answerWithSession,
+  [STRIPE_PROMOTION]: answerToPromotion,
+  [STRIPE_CONFIRMATION]: () => ({ headers: CORS }),
+};
+
+export function answerAsStripe({ url }, session, promotion) {
+  const { origin, pathname, searchParams } = new URL(url);
+  return STRIPE_ANSWERS[`${origin}${pathname}`]?.({ ...promotion, session, code: searchParams.get("code") }) ?? null;
 }
 
 export function seenByStripe(tab) {
   return tab.evaluate(
-    `(({ keys, clientSecrets, elementsOptions, paymentElements, confirmations, confirmedSecrets, serverUpdates, approvals, setupElements, setupConfirmations } = {}) => ({ keys, clientSecrets, elementsOptions, paymentElements, confirmations, confirmedSecrets, serverUpdates, approvals, setupElements, setupConfirmations }))(window.${RECORD})`,
+    `(({ keys, clientSecrets, elementsOptions, paymentElements, confirmations, confirmedSecrets, serverUpdates, promotionRequests, approvals, setupElements, setupConfirmations } = {}) => ({ keys, clientSecrets, elementsOptions, paymentElements, confirmations, confirmedSecrets, serverUpdates, promotionRequests, approvals, setupElements, setupConfirmations }))(window.${RECORD})`,
   );
 }
 
