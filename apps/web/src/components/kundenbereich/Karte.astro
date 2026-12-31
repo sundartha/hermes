@@ -8,6 +8,7 @@ import EmailZeile from "./EmailZeile.astro";
 import GespraechsdatenZeile from "./GespraechsdatenZeile.astro";
 import Verbrauch from "./Verbrauch.astro";
 import { t } from "../../lib/i18n.js";
+import { CONTACT_WAYS } from "../../lib/kontakt.js";
 ---
 
 <aside class="kb-karte" id="kb-karte" aria-label={t("konto.karte", "en")} data-i18n-attr="aria-label:konto.karte" hidden>
@@ -18,7 +19,7 @@ import { t } from "../../lib/i18n.js";
     <p class="kb-dazu" id="kb-nummer-land" hidden></p>
     <p class="kb-dazu" id="kb-nummer-hinweis" aria-live="polite"></p>
     <p class="kb-dazu kb-stand" id="kb-nummer-stand" aria-live="polite" hidden></p>
-    <a class="kb-tun kb-kontakt" id="kb-nummer-kontakt" href="mailto:kontakt@sundartha.com" data-i18n="konto.schreibUns" hidden>{t("konto.schreibUns", "en")}</a>
+    <a class="kb-tun kb-kontakt" id="kb-nummer-kontakt" href={CONTACT_WAYS.mailApp} data-i18n="konto.schreibUns" hidden>{t("konto.schreibUns", "en")}</a>
   </section>
   <Verbrauch />
   <section class="kb-posten" id="kb-assistent" aria-labelledby="kb-assistent-titel" hidden>

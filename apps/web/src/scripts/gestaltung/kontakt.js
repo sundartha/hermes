@@ -7,7 +7,6 @@ const mitZusatztaste = ({ metaKey, ctrlKey, shiftKey, altKey }) => metaKey || ct
 
 export function wireKontakt() {
   const karte = document.querySelector("dialog.kt");
-  if (!karte) return;
   let gedruecktAuf;
 
   const beruhigeKopie = kopierknopf({ knopf: karte.querySelector(".kt-adresse button"), quelle: karte.querySelector(".kt-adresse b") });
@@ -23,8 +22,10 @@ export function wireKontakt() {
       if (daneben || target.closest("[data-kontakt-zu]")) karte.close();
       return;
     }
-    if (!target.closest(VERWEIS) || mitZusatztaste(event)) return;
+    const verweis = target.closest(VERWEIS);
+    if (!verweis || mitZusatztaste(event)) return;
     event.preventDefault();
+    verweis.focus({ preventScroll: true });
     karte.showModal();
   });
 

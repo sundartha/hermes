@@ -5,11 +5,11 @@ import BiText from "../site/BiText.astro";
 import { LEGAL_CONTENT } from "../../lib/legal-content.js";
 import { legalFooterLinks } from "../../lib/legal.js";
 import { t } from "../../lib/i18n.js";
+import { CONTACT_WAYS } from "../../lib/kontakt.js";
 import { CANCEL_PAGE_PATH, WIDERRUF_PAGE_PATH, WISHES_PAGE_PATH } from "../../lib/routes.js";
 import { CANCEL_BUTTON_LABEL, CANCEL_BUTTON_LABEL_EN } from "../../lib/subscribe.js";
 import { WIDERRUF_LABEL } from "../../lib/widerruf.js";
 
-const CONTACT = "kontakt@sundartha.com";
 const legalHrefs = (language) =>
   Object.fromEntries(legalFooterLinks(LEGAL_CONTENT, language).map((link) => [link.slug, link.href]));
 const en = legalHrefs("en");
@@ -23,7 +23,7 @@ const legal = [
 
 <footer class="kb-fuss">
   <nav aria-label="Pages" data-i18n-attr="aria-label:fuss.navAria">
-    <a href={`mailto:${CONTACT}`} data-i18n="konto.hilfe">{t("konto.hilfe", "en")}</a>
+    <a href={CONTACT_WAYS.mailApp} data-i18n="konto.hilfe">{t("konto.hilfe", "en")}</a>
     {legal.map((item) => (
       <a href={item.href} data-href-de={item.hrefDe} data-i18n={item.key}>{t(item.key, "en")}</a>
     ))}
