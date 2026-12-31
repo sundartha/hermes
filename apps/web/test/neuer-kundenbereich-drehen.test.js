@@ -29,10 +29,12 @@ const PACKS = Object.freeze([
 ]);
 
 const JUST_TURNED_MS = 50;
+const SAFARI_IS_TURNING_MS = 300;
 const TURN_IS_LONG_OVER_MS = 3000;
 const PART_WAY_DOWN_PX = 300;
 const SCROLLED_BY_CUSTOMER_PX = 300;
 const CLEARLY_SCROLLED_PX = 200;
+const FINGER_STEPS = 10;
 const HALF = 0.5;
 const ROUNDING_PX = 1;
 
@@ -110,6 +112,48 @@ async function closeWindow(tab) {
   await tapClose(tab);
   await tab.until("Das Fenster ist zu", NO_SHEET);
   await tab.settle();
+}
+
+function ignoreScrollCommandsWhileTurning(turningMs) {
+  let turningUntil = 0;
+  const isTurning = () => performance.now() < turningUntil;
+  addEventListener("resize", () => { turningUntil = performance.now() + turningMs; }, { capture: true });
+  for (const [owner, names] of [
+    [window, ["scroll", "scrollTo", "scrollBy"]],
+    [Element.prototype, ["scroll", "scrollTo", "scrollBy", "scrollIntoView"]],
+  ]) {
+    for (const name of names) {
+      const command = owner[name];
+      owner[name] = function scrollUnlessTurning(...given) {
+        if (!isTurning()) command.apply(this, given);
+      };
+    }
+  }
+  const scrollTop = Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop");
+  Object.defineProperty(Element.prototype, "scrollTop", {
+    ...scrollTop,
+    set(top) {
+      if (!isTurning()) scrollTop.set.call(this, top);
+    },
+  });
+}
+
+async function putFingerDown(tab) {
+  const touch = (type, touchPoints) => tab.cdp("Input.dispatchTouchEvent", { type, touchPoints });
+  const { left, top } = { left: HALF * PHONE_UPRIGHT.width, top: HALF * PHONE_SIDEWAYS.height };
+  await touch("touchStart", [{ "x": left, "y": top }]);
+  return {
+    async pullDown(distance) {
+      for (let step = 1; step <= FINGER_STEPS; step += 1) await touch("touchMove", [{ "x": left, "y": top + (distance * step) / FINGER_STEPS }]);
+      await tab.settle();
+    },
+    letGo: () => touch("touchEnd", []),
+  };
+}
+
+async function assertScrolledUpSince(tab, before) {
+  const moved = before - (await scrollPosition(tab));
+  assert.ok(moved >= CLEARLY_SCROLLED_PX, `Die Seite steht ${moved} px weiter oben als direkt nach dem Drehen, mindestens ${CLEARLY_SCROLLED_PX} px sollen es sein`);
 }
 
 function withoutWindowTests() {
@@ -249,6 +293,16 @@ function rightAfterTurningTests() {
     });
   });
 
+  test("Führt Safari Rollbefehle der Seite während der Drehanimation nicht aus, ist „Dein Handy“ danach trotzdem ganz zu sehen", async () => {
+    await visit({ size: TABLET_SIDEWAYS }, async (tab) => {
+      await tab.evaluate(`(${ignoreScrollCommandsWhileTurning})(${SAFARI_IS_TURNING_MS})`);
+      await scrollToEnd(tab);
+      await assertPhoneInView(tab, "Vor dem Drehen");
+      await resizeAndWait(tab, TABLET_UPRIGHT);
+      await assertPhoneInView(tab, "Nach der Drehanimation");
+    });
+  });
+
   for (const { means, touch, scrollUp } of [
     { means: "dem Mausrad", touch: false, scrollUp: (tab) => tab.turnWheel(SCROLLED_BY_CUSTOMER_PX) },
     { means: "dem Finger", touch: true, scrollUp: (tab) => tab.swipe(SCROLLED_BY_CUSTOMER_PX) },
@@ -260,11 +314,23 @@ function rightAfterTurningTests() {
         const afterTurning = await scrollPosition(tab);
         await scrollUp(tab);
         await uhrVorstellen(tab, TURN_IS_LONG_OVER_MS);
-        const moved = afterTurning - (await scrollPosition(tab));
-        assert.ok(moved >= CLEARLY_SCROLLED_PX, `Die Seite steht ${moved} px weiter oben als direkt nach dem Drehen, mindestens ${CLEARLY_SCROLLED_PX} px sollen es sein`);
+        await assertScrolledUpSince(tab, afterTurning);
       });
     });
   }
+
+  test("Wer beim Drehen den Finger schon auf dem Bildschirm hat und danach zieht, bleibt dort, wohin er gezogen hat", async () => {
+    await visit({ size: PHONE_SIDEWAYS, touch: true }, async (tab) => {
+      await scrollToMiddle(tab, YOUR_PHONE.part);
+      const finger = await putFingerDown(tab);
+      await resizeAndWait(tab, PHONE_UPRIGHT, JUST_TURNED_MS);
+      const afterTurning = await scrollPosition(tab);
+      await finger.pullDown(SCROLLED_BY_CUSTOMER_PX);
+      await finger.letGo();
+      await uhrVorstellen(tab, TURN_IS_LONG_OVER_MS);
+      await assertScrolledUpSince(tab, afterTurning);
+    });
+  });
 
   test("Wer direkt nach dem Drehen zum dritten Anruf rollt und noch einmal dreht, sieht diesen Anruf", async () => {
     await visit({ size: PHONE_SIDEWAYS }, async (tab) => {
