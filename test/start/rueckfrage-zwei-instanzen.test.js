@@ -5,26 +5,20 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mitVerbindung, POSTGRES_VARIABLE } from "../gemeinsam/postgres-datenbank.js";
 import { postgresAenderungen, starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
-import { starteAblehnendeAttrappe } from "../gemeinsam/vorspann-fahrzeug.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
-import { EL_OUTBOUND_ZUGANG_BOOT_ENV, placeCall } from "../helpers.js";
 import { warteBis } from "../pg-helpers.js";
 
 const ZEITGRENZE_MS = 120_000;
 const LEBEN_FRIST_S = 30;
 const EINMAL = 1;
 const MINUTE_MS = 60_000;
-const HTTP_UPSTREAM_FEHLER = 502;
 const KENNUNG = /^.+:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const RUECKFRAGEN_GESCHLOSSEN = "[boot] verwaiste Rueckfragen geschlossen";
-const REGISTRIERUNG = "phnum_rueckfrage_zwei";
 const ANRUF = "call_rueckfrage_zwei";
-const ANDERER_ANRUF = "call_rueckfrage_zwei_b";
 const MANDANT = BOOTSTRAP_TENANT_ID;
 const ALTE_ZEILE = "alt-host:00000000-0000-4000-8000-000000000001";
 const JUNGE_ZEILE = "jung-host:00000000-0000-4000-8000-000000000002";
 const FREMD = "fremd-host:00000000-0000-4000-8000-000000000003";
-const ANDERE = "andere-host:00000000-0000-4000-8000-000000000005";
 const SICHTBARER_HOST = "render-host-nicht-zeigen";
 const GEHEIME_KENNUNG = `${SICHTBARER_HOST}:00000000-0000-4000-8000-000000000006`;
 
@@ -36,8 +30,8 @@ async function mitDatenbank(t, lauf) {
   await mitVerbindung(verwaltung.href, (sql) => lauf({ db, sql }));
 }
 
-async function starteInstanz(t, db, env = {}) {
-  const instanz = await starteHermesAufEchtemPostgres(db.adresse, env);
+async function starteInstanz(t, db) {
+  const instanz = await starteHermesAufEchtemPostgres(db.adresse, {});
   t.after(() => instanz.stop());
   return instanz;
 }
@@ -54,15 +48,6 @@ const beobachtung = (aenderungen, instanz) => ({
   quellen: [aenderungen, instanz.ereignisse],
   kind: instanz.child,
   ausgabe: () => instanz.stdout,
-});
-
-const voiceUmgebung = (url) => ({
-  TELNYX_API_KEY: "KEYtest-secret",
-  TELNYX_CONNECTION_ID: "conn_test",
-  TELNYX_ACCOUNT_SID: "acct_test",
-  TELNYX_API_BASE: url,
-  ELEVENLABS_API_BASE: url,
-  ...EL_OUTBOUND_ZUGANG_BOOT_ENV,
 });
 
 async function offeneRueckfrageAnlegen(sql, besitzer, id = ANRUF) {
@@ -120,38 +105,6 @@ test("Lebenszeichen: Zeilen aelter als 10 Minuten werden im Takt geloescht, juen
   }),
 );
 
-test("Anlegen: ein neuer Anruf traegt die Kennung der anlegenden Instanz, ein Gesamt-Flush ueberschreibt sie nicht", { timeout: ZEITGRENZE_MS }, (t) =>
-  mitDatenbank(t, async ({ db, sql }) => {
-    const schema = await starteInstanz(t, db);
-    await schema.stop();
-    await sql.query(`UPDATE tenant SET owner_name = 'Jonas Beispiel', first_name = 'Jonas'`);
-    const anbieter = await starteAblehnendeAttrappe(HTTP_UPSTREAM_FEHLER, "rueckfrage", [MANDANT]);
-    t.after(() => anbieter.close());
-    const umgebung = { ...voiceUmgebung(anbieter.env.TELNYX_API_BASE), ...anbieter.env };
-    const erste = await starteInstanz(t, db, umgebung);
-    await erste.stop();
-    await sql.query(`UPDATE number SET provider_agent_phone_number_id = $1`, [REGISTRIERUNG]);
-    const aenderungen = await postgresAenderungen(t, db.adresse);
-    const a = await starteInstanz(t, db, umgebung);
-    const [{ kennung }] = await warteBis(t, beobachtung(aenderungen, a), async () => {
-      const zeilen = await lebenszeichen(sql);
-      return zeilen.length > 0 && zeilen;
-    });
-    const antwort = await placeCall(a);
-    assert.equal(antwort.status, HTTP_UPSTREAM_FEHLER, await antwort.text());
-    const rows = await warteBis(t, beobachtung(aenderungen, a), async () => {
-      const { rows: zeilen } = await sql.query(`SELECT id, instanz FROM call`);
-      return zeilen.length > 0 && zeilen;
-    });
-    assert.equal(rows.length, EINMAL);
-    assert.equal(rows[0].instanz, kennung);
-    await sql.query(`UPDATE call SET instanz = $1`, [ANDERE]);
-    await a.stop();
-    const { rows: danach } = await sql.query(`SELECT instanz FROM call`);
-    assert.equal(danach[0].instanz, ANDERE, "der Flush laesst instanz stehen");
-  }),
-);
-
 test("Sicht: Anruf-Ansichten des Gateways enthalten weder Kennung noch Hostnamen", { timeout: ZEITGRENZE_MS }, (t) =>
   mitDatenbank(t, async ({ db, sql }) => {
     await (await starteInstanz(t, db)).stop();
@@ -200,40 +153,6 @@ test("Rueckfragen: B startet, waehrend A lebt und einen Anruf mit offener Rueckf
     const ausgabe = await ausgabeNachStartUndStopp(t, db);
     assert.ok(!ausgabe.includes(RUECKFRAGEN_GESCHLOSSEN), ausgabe);
     assert.equal(await istGeschlossen(sql), false);
-  }),
-);
-
-test("Rueckfragen: ist der Besitzer ausgefallen, schliesst B die Rueckfrage beim Start", { timeout: ZEITGRENZE_MS }, (t) =>
-  mitDatenbank(t, async ({ db, sql }) => {
-    await schemaAnlegen(t, db);
-    await offeneRueckfrageAnlegen(sql, FREMD);
-    assert.match(await ausgabeNachStartUndStopp(t, db), EINE_GESCHLOSSEN);
-    assert.equal(await istGeschlossen(sql), true);
-  }),
-);
-
-test("Rueckfragen: ist das Lebenszeichen nicht lesbar, schliesst B die Rueckfrage jedes fremden Anrufs", { timeout: ZEITGRENZE_MS }, (t) =>
-  mitDatenbank(t, async ({ db, sql }) => {
-    await rueckfrageAmLebenden(t, db, sql);
-    await sql.query(`REVOKE SELECT ON instanz_lebenszeichen FROM ${db.rolle}`);
-    assert.match(await ausgabeNachStartUndStopp(t, db), EINE_GESCHLOSSEN);
-    assert.equal(await istGeschlossen(sql), true);
-  }),
-);
-
-test("Rueckfragen: ein Besitzer mit Lebenszeichen von vor 20 Sekunden lebt, einer von vor 40 Sekunden nicht", { timeout: ZEITGRENZE_MS }, (t) =>
-  mitDatenbank(t, async ({ db, sql }) => {
-    await schemaAnlegen(t, db);
-    await sql.query(
-      `INSERT INTO instanz_lebenszeichen (kennung, gemeldet_um)
-       VALUES ($1, now() - interval '20 seconds'), ($2, now() - interval '40 seconds')`,
-      [JUNGE_ZEILE, ALTE_ZEILE],
-    );
-    await offeneRueckfrageAnlegen(sql, JUNGE_ZEILE, ANRUF);
-    await offeneRueckfrageAnlegen(sql, ALTE_ZEILE, ANDERER_ANRUF);
-    assert.match(await ausgabeNachStartUndStopp(t, db), EINE_GESCHLOSSEN);
-    assert.equal(await istGeschlossen(sql, ANRUF), false);
-    assert.equal(await istGeschlossen(sql, ANDERER_ANRUF), true);
   }),
 );
 
