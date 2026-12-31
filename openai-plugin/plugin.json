@@ -1,6 +1,6 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
-  "name": "hermes-by-sundartha",
+  "name": "hermes-phone-agent",
   "version": "1.0.0",
   "description": "Hermes gives your AI a real phone number: it answers incoming calls, places outgoing calls on your behalf and reports back.",
   "author": {
@@ -46,28 +46,28 @@
               "expected_behavior": "Returns the phone number assigned to the demo account's Hermes agent."
             },
             {
-              "description": "List recent calls from the sample data",
-              "prompt": "Show me my recent Hermes calls.",
-              "tools_triggered": "list_calls",
-              "expected_behavior": "Lists the ended sample calls of the demo account with their status, without full transcripts."
-            },
-            {
-              "description": "Read the result of a finished call",
-              "prompt": "What did the bike repair shop want when they called?",
-              "tools_triggered": "list_calls, get_call_result",
-              "expected_behavior": "Finds the sample call from the bike repair shop and says the repair is finished and the bike can be picked up until 6 pm."
-            },
-            {
-              "description": "List open follow-ups",
-              "prompt": "Which follow-ups from my calls are still open?",
-              "tools_triggered": "list_action_items",
-              "expected_behavior": "Lists the open action items of the sample calls without inventing new ones."
+              "description": "Check the state of the phone agent",
+              "prompt": "Is my Hermes phone agent active, and how much of my talk time have I used this month?",
+              "tools_triggered": "get_agent_status",
+              "expected_behavior": "Says that the subscription and the phone number are active and gives the share of the monthly talk time used so far."
             },
             {
               "description": "Place a call to the review test number and report the status",
-              "prompt": "Call the test number from the review instructions and ask whether they are open on Saturday.",
+              "prompt": "Call the test number from the review instructions and leave a message that I will arrive at 3 pm on Saturday.",
               "tools_triggered": "place_call, get_call_status, get_call_result",
-              "expected_behavior": "Places one call to the test number; the agent's first sentence says that an AI is speaking; the assistant tracks the call with get_call_status and, once it has ended, reports the answer from get_call_result."
+              "expected_behavior": "Places one call to the test number; the agent's first sentence says that an AI is speaking; the assistant tracks the call with get_call_status and, once it has ended, reports from get_call_result whether the message was passed on."
+            },
+            {
+              "description": "List recent calls, run after the call in test case 3",
+              "prompt": "Show me my recent Hermes calls.",
+              "tools_triggered": "list_calls",
+              "expected_behavior": "Lists the calls of the demo account, including the call from test case 3, with their status and without full transcripts."
+            },
+            {
+              "description": "Read the result of the finished call, run after the call in test case 3 has ended",
+              "prompt": "What was the outcome of my last Hermes call?",
+              "tools_triggered": "list_calls, get_call_result",
+              "expected_behavior": "Finds the most recent call and reports its summary from get_call_result without inventing details."
             }
           ],
           "negative": [

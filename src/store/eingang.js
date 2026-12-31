@@ -1,29 +1,37 @@
 import { abfragefristAnRolleSetzen } from "../db/abfragefrist.ts";
 import { laufendeAdresse } from "../utils/eingang.ts";
+import { createPgPoolRunner, mitDirekterVerbindung } from "./pg-runner.js";
+import { macheLaufendeVerbindung } from "./verbindung.ts";
+import { macheSchreibvorgaenge } from "./schreibvorgaenge.ts";
 import { macheSpeicherSperre } from "./sperre.js";
+import {
+  besitzLage as besitzLageVon,
+  makeInstanzTakt,
+
+  uebernimmAnruf as uebernimmAnrufVon,
+} from "./instanz-besitz.js";
+import { macheDatenbankzustand } from "./datenbankzustand-sql.ts";
+
+import { macheWacheRegister } from "./wache-register.ts";
+
+import { macheAnrufkostenFassade, makePostgresAnrufkosten } from "./anrufkosten-sql.ts";
+import { makePostgresPreisliste } from "./preisliste-sql.ts";
+
+import { makePostgresLeitungsplaetze } from "./leitungsplaetze-pg.js";
+import { makePostgresAnrufstartMarker } from "./anrufstart-marker.js";
+import { makePostgresAnrufstartFehler } from "./anrufstart-fehler-sql.ts";
+import { makePostgresVorspannZustand } from "./vorspann-zustand.js";
+import { fristenEintraege, macheVorspannFristenSql } from "./vorspann-fristen-sql.js";
+import { macheFristenSql } from "./fristen-sql.js";
+import { macheLeitungAuflegenSql } from "./leitung-auflegen-sql.ts";
+import { macheLeitungNachfrageSql } from "./leitung-nachfrage-sql.ts";
+import { macheTexteFassade, makePostgresTexteErzeugt } from "./texte-erzeugt.ts";
+
+import { rueckfrageLeser } from "./rueckfrage-sql.js";
+
 import { macheAnrufStaende } from "./anruf-stand-sql.ts";
 import { macheTagessummen } from "./tagessummen-sql.ts";
 import { macheKundenkennzahlen } from "./kundenkennzahlen-sql.ts";
-import { macheDatenbankzustand } from "./datenbankzustand-sql.ts";
-import { rueckfrageLeser } from "./rueckfrage-sql.js";
-import { besitzLage as besitzLageVon, makeInstanzTakt, uebernimmAnruf as uebernimmAnrufVon } from "./instanz-besitz.js";
-import { macheFristenSql } from "./fristen-sql.js";
-import { macheWacheRegister } from "./wache-register.ts";
-import { macheSchreibvorgaenge } from "./schreibvorgaenge.ts";
-import { makePostgresAnrufstartFehler } from "./anrufstart-fehler-sql.ts";
-import { makePostgresAnrufstartMarker } from "./anrufstart-marker.js";
-import { makePostgresLeitungsplaetze } from "./leitungsplaetze-pg.js";
-import { macheErgebnisUebersetztFassade, makePostgresErgebnisUebersetzt } from "./ergebnis-uebersetzt.ts";
-import { macheAnrufkostenFassade, makePostgresAnrufkosten } from "./anrufkosten-sql.ts";
-import { makePostgresPreisliste } from "./preisliste-sql.ts";
-import { macheTexteFassade, makePostgresTexteErzeugt } from "./texte-erzeugt.ts";
-import { fristenEintraege, macheVorspannFristenSql } from "./vorspann-fristen-sql.js";
-import { makePostgresVorspannZustand } from "./vorspann-zustand.js";
-import { macheLeitungAuflegenSql } from "./leitung-auflegen-sql.ts";
-import { macheLeitungNachfrageSql } from "./leitung-nachfrage-sql.ts";
-import { createPgPoolRunner, mitDirekterVerbindung } from "./pg-runner.js";
-export { makeAuditStore } from "./audit-store.js";
-export { makeDurableAudit } from "./durable-audit.js";
 
 async function oeffnePgSpeicher(makePgStore, { runner, schreibvorgaenge, direkt }) {
   const wache = macheWacheRegister();
@@ -86,128 +94,57 @@ async function createPgBackend() {
   };
   return {
     ...store,
+
+    runner,
+    schreiber,
     poolZustand,
     pruefeVerbindung: () => runner.withClient((client) => client.query("SELECT 1")),
-    webhookZustellung,
+    mitStartSperre,
+    nummernVorhanden,
+    startBestand,
+    besitzLage: () => besitzLageVon(runner, kennung),
+    starteInstanzTakt,
+    datenbankzustand: macheDatenbankzustand(runner),
+
+    uebernimmAnruf,
+
     stripeEreignisRegister: makeStripeEreignisRegister(schreiber),
+    anrufkosten: makePostgresAnrufkosten(runner, schreiber),
+    preisliste: makePostgresPreisliste(runner),
+
+    ttsAblage: makePostgresTtsAblage(runner, { ttlMs: config.voice.elevenLabsPlayTts.tokenTtlMs }),
+
     leitungsplaetze: makePostgresLeitungsplaetze(schreiber),
     anrufstartMarker: makePostgresAnrufstartMarker(schreiber),
     anrufstartFehler: makePostgresAnrufstartFehler(schreiber),
-    texteErzeugt: makePostgresTexteErzeugt(runner),
-    ergebnisUebersetzt: makePostgresErgebnisUebersetzt(runner, schreiber), anrufkosten: makePostgresAnrufkosten(runner, schreiber),
-    preisliste: makePostgresPreisliste(runner),
-    ttsAblage: makePostgresTtsAblage(runner, { ttlMs: config.voice.elevenLabsPlayTts.tokenTtlMs }),
     vorspannZustand: makePostgresVorspannZustand({ runner, schreiber }),
     ...macheLeitungAuflegenSql({ runner, schreiber }),
     ...macheLeitungNachfrageSql({ runner, schreiber }),
     ...fristenEintraege({ vorspann: macheVorspannFristenSql({ runner, schreiber }), uebrige: makePostgresFristen(runner).faellige }),
     ...fristenSchreiber({ runner, store }),
+    texteErzeugt: makePostgresTexteErzeugt(runner),
+
+    ...rueckfrageLeser(macheRueckfrageSql({ runner, schreiber })),
+
+    webhookZustellung,
     starteZustellungsLoeschtakt,
-    mitStartSperre,
-    nummernVorhanden,
-    startBestand,
-    besitzLage: () => besitzLageVon(runner, kennung),
-    uebernimmAnruf,
-    starteInstanzTakt,
     anrufStaende: macheAnrufStaende(runner),
     tagessummen: macheTagessummen(runner),
     ...macheKundenkennzahlen(runner, { kennung, aufbewahrungTage: config.privacy.retentionDays }),
-    datenbankzustand: macheDatenbankzustand(runner),
-    ...rueckfrageLeser(macheRueckfrageSql({ runner, schreiber })),
   };
 }
 
 let offenesBackend = null;
 let oeffnung = null;
 
-const aktiveLeitungsplaetze = () => geoeffnetesBackend().leitungsplaetze;
-
-export const leitungsplaetze = {
-  pruefenAusgehend: (anfrage) => aktiveLeitungsplaetze().pruefenAusgehend(anfrage),
-  belegenAusgehend: (anfrage) => aktiveLeitungsplaetze().belegenAusgehend(anfrage),
-  belegung: () => aktiveLeitungsplaetze().belegung(),
-  belegteAnrufe: (callIds) => aktiveLeitungsplaetze().belegteAnrufe(callIds),
-};
-
-const aktiverAnrufstartMarker = () => geoeffnetesBackend().anrufstartMarker;
-
-export const anrufstartMarker = {
-  setze: (anfrage) => aktiverAnrufstartMarker().setze(anfrage),
-  lies: (callId) => aktiverAnrufstartMarker().lies(callId),
-  vermerkeAuftrag: (auftrag) => aktiverAnrufstartMarker().vermerkeAuftrag(auftrag),
-  nimmAusZuordnung: (callId) => aktiverAnrufstartMarker().nimmAusZuordnung(callId),
-  ordneLeitungZu: (meldung) => aktiverAnrufstartMarker().ordneLeitungZu(meldung),
-};
-
-const aktiveAnrufstartFehler = () => geoeffnetesBackend().anrufstartFehler;
-
-export const anrufstartFehler = {
-  ablegen: (meldung) => aktiveAnrufstartFehler().ablegen(meldung),
-  grundZu: (conversationId) => aktiveAnrufstartFehler().grundZu(conversationId),
-};
-
-const aktiverStripeAbgleich = () => geoeffnetesBackend().stripeAbgleich;
-
-export const stripeAbgleich = {
-  melde: (kunde) => aktiverStripeAbgleich().melde(kunde),
-  uhr: () => aktiverStripeAbgleich().uhr(),
-  ergebnisSeit: (kunde, zeit) => aktiverStripeAbgleich().ergebnisSeit(kunde, zeit),
-  erledige: (kunde, gelesen) => aktiverStripeAbgleich().erledige(kunde, gelesen),
-  lage: (kunde) => aktiverStripeAbgleich().lage(kunde),
-  vermerkeFehlversuch: (kunde, versuch) => aktiverStripeAbgleich().vermerkeFehlversuch(kunde, versuch),
-  faellige: (jetzt) => aktiverStripeAbgleich().faellige(jetzt),
-  zuAlarmieren: (abVersuchen) => aktiverStripeAbgleich().zuAlarmieren(abVersuchen),
-  vermerkeAlarm: (kunden, jetzt) => aktiverStripeAbgleich().vermerkeAlarm(kunden, jetzt),
-  loescheErledigte: (vor) => aktiverStripeAbgleich().loescheErledigte(vor),
-};
-
-export const texteErzeugt = macheTexteFassade(() => offenesBackend?.texteErzeugt);
-export const ergebnisUebersetzt = macheErgebnisUebersetztFassade(() => geoeffnetesBackend().ergebnisUebersetzt);
-export const anrufkosten = macheAnrufkostenFassade(() => geoeffnetesBackend().anrufkosten);
-
-const aktivePreisliste = () => geoeffnetesBackend().preisliste;
-
-export const preisliste = {
-  stand: () => aktivePreisliste().stand(),
-  hatPreise: () => aktivePreisliste().hatPreise(),
-  preisJeMinute: (nummern) => aktivePreisliste().preisJeMinute(nummern),
-  mitVorwahlpreisen: (arbeit) => aktivePreisliste().mitVorwahlpreisen(arbeit),
-  uebernimm: (fassung) => aktivePreisliste().uebernimm(fassung),
-};
-
-export { makePostgresAnrufstartMarker, makePostgresLeitungsplaetze, makePostgresPreisliste, macheTagessummen, macheDatenbankzustand };
-
-export const ttsAblage = {
-  ablegen: (token, audio, optionen) => offenesBackend.ttsAblage.ablegen(token, audio, optionen),
-  holen: (token) => offenesBackend.ttsAblage.holen(token),
-  lesen: (token) => offenesBackend.ttsAblage.lesen(token),
-  freigeben: (token) => offenesBackend.ttsAblage.freigeben(token),
-};
-
-const aktiverVorspannZustand = () => geoeffnetesBackend().vorspannZustand;
-
-export const vorspannZustand = {
-  anlegen: (anfrage) => aktiverVorspannZustand().anlegen(anfrage),
-  raeumeAbgelaufene: () => aktiverVorspannZustand().raeumeAbgelaufene(),
-  leseText: (anfrage) => aktiverVorspannZustand().leseText(anfrage),
-  loesche: (anfrage) => aktiverVorspannZustand().loesche(anfrage),
-  lade: (anfrage) => aktiverVorspannZustand().lade(anfrage),
-  setzeCallee: (anfrage) => aktiverVorspannZustand().setzeCallee(anfrage),
-  beanspruecheAbgehoben: (anfrage) => aktiverVorspannZustand().beanspruecheAbgehoben(anfrage),
-  beanspruecheMarke: (anfrage) => aktiverVorspannZustand().beanspruecheMarke(anfrage),
-  entnimm: (anfrage) => aktiverVorspannZustand().entnimm(anfrage),
-  speichere: (anfrage) => aktiverVorspannZustand().speichere(anfrage),
-  legeAufgelegtAn: (anfrage) => aktiverVorspannZustand().legeAufgelegtAn(anfrage),
-};
-
-export const makePostgresFristen = (runner) => macheFristenSql({ runner, besitzLage: async () => besitzLageVon(runner, await eigeneKennung()) });
-
 function setzeBackend(neu) {
   offenesBackend = neu;
-  webhookZustellung = neu.webhookZustellung;
+
   stripeEreignisRegister = neu.stripeEreignisRegister;
   recordUsageEventBestaetigt = neu.recordUsageEventBestaetigt;
   recordUsageEventOhneVormerkung = neu.recordUsageEventOhneVormerkung;
+
+  webhookZustellung = neu.webhookZustellung;
 }
 
 async function pgOeffnen() {
@@ -244,72 +181,172 @@ const backend = new Proxy(
   { get: (_ziel, name) => (...argumente) => geoeffnetesBackend()[name](...argumente) },
 );
 
-export const zustellungSchreiben = async (...argumente) =>
-  geoeffnetesBackend().zustellungSchreiben?.(...argumente);
+export const leseVerbindung = macheLaufendeVerbindung(() => geoeffnetesBackend().runner);
+export const schreibVerbindung = macheLaufendeVerbindung(() => geoeffnetesBackend().schreiber);
+
+export const withStoreLock = macheSpeicherSperre();
 
 export const getCall = (callId) => geoeffnetesBackend().getCall?.(callId);
 
-export let webhookZustellung = null;
+const aktiverStripeAbgleich = () => geoeffnetesBackend().stripeAbgleich;
+
+export const stripeAbgleich = {
+  melde: (kunde) => aktiverStripeAbgleich().melde(kunde),
+  uhr: () => aktiverStripeAbgleich().uhr(),
+  ergebnisSeit: (kunde, zeit) => aktiverStripeAbgleich().ergebnisSeit(kunde, zeit),
+  erledige: (kunde, gelesen) => aktiverStripeAbgleich().erledige(kunde, gelesen),
+  lage: (kunde) => aktiverStripeAbgleich().lage(kunde),
+  vermerkeFehlversuch: (kunde, versuch) => aktiverStripeAbgleich().vermerkeFehlversuch(kunde, versuch),
+  faellige: (jetzt) => aktiverStripeAbgleich().faellige(jetzt),
+  zuAlarmieren: (abVersuchen) => aktiverStripeAbgleich().zuAlarmieren(abVersuchen),
+  vermerkeAlarm: (kunden, jetzt) => aktiverStripeAbgleich().vermerkeAlarm(kunden, jetzt),
+  loescheErledigte: (vor) => aktiverStripeAbgleich().loescheErledigte(vor),
+};
+
+export const anrufkosten = macheAnrufkostenFassade(() => geoeffnetesBackend().anrufkosten);
+
+const aktivePreisliste = () => geoeffnetesBackend().preisliste;
+
+export const preisliste = {
+  stand: () => aktivePreisliste().stand(),
+  hatPreise: () => aktivePreisliste().hatPreise(),
+  preisJeMinute: (nummern) => aktivePreisliste().preisJeMinute(nummern),
+  mitVorwahlpreisen: (arbeit) => aktivePreisliste().mitVorwahlpreisen(arbeit),
+  uebernimm: (fassung) => aktivePreisliste().uebernimm(fassung),
+};
+
 export let stripeEreignisRegister = null;
 export let recordUsageEventBestaetigt = null;
 export let recordUsageEventOhneVormerkung = null;
 
+export const ttsAblage = {
+  ablegen: (token, audio, optionen) => offenesBackend.ttsAblage.ablegen(token, audio, optionen),
+  holen: (token) => offenesBackend.ttsAblage.holen(token),
+  lesen: (token) => offenesBackend.ttsAblage.lesen(token),
+  freigeben: (token) => offenesBackend.ttsAblage.freigeben(token),
+};
+
+const aktiveLeitungsplaetze = () => geoeffnetesBackend().leitungsplaetze;
+
+export const leitungsplaetze = {
+  pruefenAusgehend: (anfrage) => aktiveLeitungsplaetze().pruefenAusgehend(anfrage),
+  belegenAusgehend: (anfrage) => aktiveLeitungsplaetze().belegenAusgehend(anfrage),
+  belegung: () => aktiveLeitungsplaetze().belegung(),
+  belegteAnrufe: (callIds) => aktiveLeitungsplaetze().belegteAnrufe(callIds),
+};
+
+const aktiverAnrufstartMarker = () => geoeffnetesBackend().anrufstartMarker;
+
+export const anrufstartMarker = {
+  setze: (anfrage) => aktiverAnrufstartMarker().setze(anfrage),
+  lies: (callId) => aktiverAnrufstartMarker().lies(callId),
+  vermerkeAuftrag: (auftrag) => aktiverAnrufstartMarker().vermerkeAuftrag(auftrag),
+  nimmAusZuordnung: (callId) => aktiverAnrufstartMarker().nimmAusZuordnung(callId),
+  ordneLeitungZu: (meldung) => aktiverAnrufstartMarker().ordneLeitungZu(meldung),
+};
+
+const aktiveAnrufstartFehler = () => geoeffnetesBackend().anrufstartFehler;
+
+export const anrufstartFehler = {
+  ablegen: (meldung) => aktiveAnrufstartFehler().ablegen(meldung),
+  grundZu: (conversationId) => aktiveAnrufstartFehler().grundZu(conversationId),
+};
+
+const aktiverVorspannZustand = () => geoeffnetesBackend().vorspannZustand;
+
+export const vorspannZustand = {
+  anlegen: (anfrage) => aktiverVorspannZustand().anlegen(anfrage),
+  raeumeAbgelaufene: () => aktiverVorspannZustand().raeumeAbgelaufene(),
+  leseText: (anfrage) => aktiverVorspannZustand().leseText(anfrage),
+  loesche: (anfrage) => aktiverVorspannZustand().loesche(anfrage),
+  lade: (anfrage) => aktiverVorspannZustand().lade(anfrage),
+  setzeCallee: (anfrage) => aktiverVorspannZustand().setzeCallee(anfrage),
+  beanspruecheAbgehoben: (anfrage) => aktiverVorspannZustand().beanspruecheAbgehoben(anfrage),
+  beanspruecheMarke: (anfrage) => aktiverVorspannZustand().beanspruecheMarke(anfrage),
+  entnimm: (anfrage) => aktiverVorspannZustand().entnimm(anfrage),
+  speichere: (anfrage) => aktiverVorspannZustand().speichere(anfrage),
+  legeAufgelegtAn: (anfrage) => aktiverVorspannZustand().legeAufgelegtAn(anfrage),
+};
+
+export const makePostgresFristen = (runner) => macheFristenSql({ runner, besitzLage: async () => besitzLageVon(runner, await eigeneKennung()) });
+
+export const texteErzeugt = macheTexteFassade(() => offenesBackend?.texteErzeugt);
+
+export const zustellungSchreiben = async (...argumente) =>
+  geoeffnetesBackend().zustellungSchreiben?.(...argumente);
+
+export let webhookZustellung = null;
+
 export const {
   poolZustand,
   pruefeVerbindung,
-  starteZustellungsLoeschtakt,
-  faelligeFristen,
-  setzeHoechstdauerFrist,
-  setzeGeldFrist,
-  setzeAbfrageFrist,
-  fortschreibeFehlerserie,
-  setzeUebergabeFrist,
-  vermerkeAuflegen,
-  faelligeAuflegungen,
-  verschiebeAuflegen,
-  auflegenErledigt,
-  kundeDerLeitung,
-  faelligeNachfragen,
-  vermerkeLeitungLebt,
-  setzeVorspannFrist,
-  leereVorspannFrist,
   mitStartSperre,
   nummernVorhanden,
   startBestand,
   besitzLage,
-  uebernimmAnruf,
   starteInstanzTakt,
-  anrufpauseGelesen,
-  mandantSperreGelesen,
-  identitaetSetzenFallsLeer,
-  rueckfrageGelesen,
-  anrufStaende,
-  tagessummen,
-  kundenkennzahlen,
-  kundenkennzahlenFesthalten,
   datenbankzustand,
-  ausfallSql,
-  nummernSql,
-  nummernkaufSql,
-  plattformBindungenLesen,
-  plattformBindungenAbgleichen,
-  eigenePlattformBindungenSchliessen,
-  plattformBindungenWiederOeffnen,
   schreibvorgaengeAbwarten,
   imArbeitsschritt,
+
+  ensureTenant,
+  kunde,
+  kundeMitAbo,
+  kundeOderRueckfall,
+  tenantContext,
+  tenantTimezone,
+  setTenantGeo,
+  tenantPrivateNumber,
+  handyFensterOeffnen,
+  handyAnruferMerken,
+  handyBestaetigen,
+  privateNummerLoeschen,
+  updateSettings,
+  resolveProfile,
+  setProfile,
+  deleteProfile,
+  identitaetSetzenFallsLeer,
+  mandantZuAnmeldung,
+  mandantSperreGelesen,
+  mandantenSperren,
+  setKycLevel,
+  kycReached,
+  tenantActiveSubscriber,
+  tenantInactive,
+  setSuspendedAtIfAbsent,
+  clearSuspendedAt,
+  tenantSuspendedAt,
+  aboGelesen,
+  tenantSubscription,
+  setTenantSubscription,
+  setTenantStripe,
+  stripeKundeSetzenFallsLeer,
+  findTenantByCustomer,
+  setContractEndCleanupPending,
+  contractEndCleanupPending,
+  tenantsPendingContractEndCleanup,
+  kontoLoeschKandidaten,
+  kontoLoeschStand,
+  kontoLoeschen,
+
   newId,
   createCall,
   persistCall,
   beanspruecheAnruf,
   beanspruecheEingehend,
+  uebernimmAnruf,
   anrufHierBewacht,
   bewachteAnrufe,
   leseCall,
   leseCallUngebunden,
   leseCallAusDatenbank,
   attachActiveCall,
+  activeCallsForSql,
+  aktiveAnrufeAlle,
+  anrufeFuerAnsicht,
   addTranscript,
   purgeTranscript,
+  transkripteAufraeumen,
   markAnswered,
   recordAnsweredUnclearReason,
   endCallRecord,
@@ -319,7 +356,6 @@ export const {
   markBilled,
   recordWebhookAnchors,
   markInboxEntry,
-  takeInboxEntries,
   recordFailureReason,
   recordElevenlabsConversationId,
   recordSipCallId,
@@ -334,6 +370,74 @@ export const {
   recordProviderCallResult,
   recordProviderCollectedFields,
   recordCalleeConfirmedTimezone,
+  recordCallLookup,
+  finishCallLookup,
+  countNoSpeechTurn,
+  clearNoSpeechStreak,
+  pruneOldData,
+  eraseTenantData,
+
+  nummernSql,
+  nummernkaufSql,
+  aktiveNummerVon,
+  aktiveNummerVorhanden,
+  alleNummern,
+  nummernbildVon,
+  numberRecordByE164,
+  numberHasActiveCall,
+  ersatzAnfordern,
+  seedBootstrapNumber,
+  bootstrapTenant,
+  plattformBindungenLesen,
+  plattformBindungenAbgleichen,
+  eigenePlattformBindungenSchliessen,
+  plattformBindungenWiederOeffnen,
+
+  trackUsage,
+  usageOf,
+  addResearchFeeCostCents,
+  recordTtsCharacters,
+  gebuchteSprachminuten,
+  gebuchteNummernmonate,
+  offeneSprachminuten,
+  minutenpaketAnlegen,
+  minutenpaketZumAuftrag,
+  offeneMinutenpakete,
+  kundenMitOffenemMinutenpaket,
+  minutenpaketGutschreiben,
+  minutenpaketStornieren,
+  zusatzminuten,
+  paketrestMitnehmen,
+  kundenmailVormerken,
+  kundenmailFreigeben,
+  kundenmailVerwerfen,
+
+  anderesAnrufMitKonversation,
+
+  faelligeFristen,
+  setzeHoechstdauerFrist,
+  setzeGeldFrist,
+  setzeAbfrageFrist,
+  fortschreibeFehlerserie,
+  setzeUebergabeFrist,
+  setzeVorspannFrist,
+  leereVorspannFrist,
+  vermerkeAuflegen,
+  faelligeAuflegungen,
+  verschiebeAuflegen,
+  auflegenErledigt,
+  kundeDerLeitung,
+  faelligeNachfragen,
+  vermerkeLeitungLebt,
+  countOutboundCallsSince,
+  aktiveAnrufeMitSchluessel,
+  anrufZumGespraech,
+  anrufFuerAnsicht,
+  zaehleAnrufeSeit,
+  exportTenantDataGelesen,
+  getCalendar,
+
+  rueckfrageGelesen,
   emitConsult,
   answerConsult,
   markConsultAskDelivered,
@@ -344,98 +448,22 @@ export const {
   expireOpenConsults,
   pendingConsult,
   noteConsultPoll,
-  recordCallLookup,
-  finishCallLookup,
-  countNoSpeechTurn,
-  clearNoSpeechStreak,
-  countOutboundCallsSince,
-  numberRecordByE164,
-  aktiveNummerVon,
-  nummernbildVon,
-  alleNummern,
-  aktiveNummerVorhanden,
+
   addActionItem,
   toggleActionItem,
-  getCalendar,
-  trackUsage,
-  activeCallsForSql,
-  aktiveAnrufeAlle,
-  laufendeAnrufBeginne,
-  aktiveAnrufeMitSchluessel,
-  anrufZumGespraech,
-  anderesAnrufMitKonversation,
-  numberHasActiveCall,
-  addResearchFeeCostCents,
-  recordTtsCharacters,
-  usageOf,
   addNotification,
-  pruneOldData,
-  transkripteAufraeumen,
-  eraseTenantData,
-  kontoLoeschKandidaten,
-  kontoLoeschStand,
-  kontoLoeschen,
-  exportTenantDataGelesen,
-  anrufeFuerAnsicht,
-  anrufFuerAnsicht,
-  zaehleAnrufeSeit,
-  updateSettings,
-  resolveProfile,
-  setProfile,
-  deleteProfile,
-  tenantContext,
-  kunde,
-  kundeMitAbo,
-  kundeOderRueckfall,
-  mandantZuAnmeldung,
-  ensureTenant,
-  gebuchteSprachminuten,
-  gebuchteNummernmonate,
-  offeneSprachminuten,
-  setKycLevel,
-  kycReached,
-  tenantActiveSubscriber,
-  tenantInactive,
-  setSuspendedAtIfAbsent,
-  clearSuspendedAt,
-  tenantSuspendedAt,
-  setTenantStripe,
-  setTenantSubscription,
-  tenantSubscription,
-  findTenantByCustomer,
-  aboGelesen,
-  kundenmailVormerken,
-  kundenmailFreigeben,
-  kundenmailVerwerfen,
-  minutenpaketAnlegen,
-  minutenpaketZumAuftrag,
-  offeneMinutenpakete,
-  kundenMitOffenemMinutenpaket,
-  minutenpaketGutschreiben,
-  minutenpaketStornieren,
-  zusatzminuten,
-  paketrestMitnehmen,
-  mandantenSperren,
-  stripeKundeSetzenFallsLeer,
-  setContractEndCleanupPending,
-  contractEndCleanupPending,
-  tenantsPendingContractEndCleanup,
-  handyFensterOeffnen,
-  handyAnruferMerken,
-  handyBestaetigen,
-  privateNummerLoeschen,
-  tenantPrivateNumber,
-  setTenantGeo,
-  tenantTimezone,
-  seedBootstrapNumber,
-  bootstrapTenant,
-  anrufpauseSetzen,
-  ersatzAnfordern,
-} = backend;
+  takeInboxEntries,
 
-export function setzeAnrufpause(an) {
-  return anrufpauseSetzen(an);
-}
+  starteZustellungsLoeschtakt,
+  anrufpauseGelesen,
+  anrufpauseSetzen,
+  ausfallSql,
+  laufendeAnrufBeginne,
+  anrufStaende,
+  tagessummen,
+  kundenkennzahlen,
+  kundenkennzahlenFesthalten,
+} = backend;
 
 export function transkriptGeschlossen(callId) {
   return backend.transkriptGeschlossen(callId);
@@ -469,53 +497,96 @@ export function ergebnisSchliessen(call, auswertung) {
   return backend.ergebnisSchliessen(call, auswertung);
 }
 
+export function setzeAnrufpause(an) {
+  return anrufpauseSetzen(an);
+}
+
 export {
-  classifyCallTime,
   SUBSCRIPTION_PATCH_FIELDS,
-  aiCostCents,
-  classifyQueuedProvisioningJobs,
-  convertProviderMicroToBucketCents,
-  kaufAufgegebenFuer,
-  findNumber,
-  hasOpenInCallConsult,
-  hasPrunedSomething,
-  inputTokensOf,
-  isConsultEventId,
-  numberBusyReason,
-  numbersDueForMonthMeter,
-  requestNumber,
-  kaufNummer,
-  tenantMayRequestNumber,
-  tenantHasLiveNumber,
-  tenantNumbersForErase,
-  tokenCostMicroCents,
-  newId as newIdImZustand,
-  takeOpeningAnswerOrWait as takeOpeningAnswerOrWaitImZustand,
   tenantActiveSubscriber as tenantActiveSubscriberImZustand,
   tenantInactive as tenantInactiveImZustand,
   tenantSubscription as tenantSubscriptionImZustand,
+
+  newId as newIdImZustand,
+  classifyCallTime,
+  hasPrunedSomething,
+
+  requestNumber,
+  kaufNummer,
+  findNumber,
+  numberBusyReason,
+  kaufAufgegebenFuer,
+  classifyQueuedProvisioningJobs,
+  tenantMayRequestNumber,
+  tenantHasLiveNumber,
+  tenantNumbersForErase,
+
+  aiCostCents,
+  convertProviderMicroToBucketCents,
+  inputTokensOf,
+  tokenCostMicroCents,
+  numbersDueForMonthMeter,
+
+  takeOpeningAnswerOrWait as takeOpeningAnswerOrWaitImZustand,
+  hasOpenInCallConsult,
+  isConsultEventId,
 } from "./state-ops.js";
-export { ANBIETER, AUSGEHEND_JE_KUNDE, LEITUNGSPLATZ_ENTSCHEIDUNG, WARTENDE_GESAMT, WARTENDE_JE_KUNDE, makeLeitungsplaetze } from "./leitungsplaetze.js";
-export { arbeitGehoertLebenderFremder, auftragHaltGrund } from "./zustand/besitz.js";
-export { kundenmailEintragen, makeKundenmailAblage } from "./kundenmail-sql.ts";
+
+export {
+  NUMBER_STATUS,
+  NUMBER_DISPLAY_STATUS,
+  TAUSCH_ERGEBNIS,
+  assertKaufbareRufnummer,
+  assertKaufbaresLand,
+  kauflandFuer,
+
+  ELEVENLABS_HOECHSTDAUER_S,
+} from "../begriffe/eingang.ts";
+
+export {
+  publicCall,
+
+  findActiveNumber,
+  activeNumberFor,
+  numberStatusFor,
+
+  upcomingCalendar,
+} from "./views.ts";
+
+export {
+  DEFAULT_GREETING,
+  defaultSettings,
+  defaultSettingsMap,
+
+  emptyUsage,
+
+  demoCalendar,
+} from "./leerzustaende.js";
+
+export {
+  arbeitGehoertLebenderFremder,
+
+  auftragHaltGrund,
+} from "./zustand/besitz.js";
+
 export { bisZeitpunkt } from "../db/antwortfrist.ts";
 export { mitSchritten } from "../db/arbeitsschritt.ts";
 export { imMandantenArbeit, inEigenerTransaktion } from "../db/im-mandanten-arbeit.ts";
 export { createPgPoolRunner };
-export { kaufBestaetigen } from "./mandant-sql.js";
+export { macheDatenbankzustand };
 export { speicherBereiche } from "./bereiche.js";
-export {
-  ELEVENLABS_HOECHSTDAUER_S,
-  assertKaufbareRufnummer,
-  assertKaufbaresLand,
-  kauflandFuer,
-  TAUSCH_ERGEBNIS,
-  NUMBER_STATUS,
-  NUMBER_DISPLAY_STATUS,
-} from "../begriffe/eingang.ts";
-export { publicCall, findActiveNumber, activeNumberFor, numberStatusFor, upcomingCalendar } from "./views.ts";
-export { makePortalStore, makeLoginBremse } from "./portal.js";
-export { DEFAULT_GREETING, defaultSettings, defaultSettingsMap, demoCalendar, emptyUsage } from "./leerzustaende.js";
 
-export const withStoreLock = macheSpeicherSperre();
+export { kaufBestaetigen } from "./mandant-sql.js";
+
+export { kundenmailEintragen, makeKundenmailAblage } from "./kundenmail-sql.ts";
 export { buchungVerloren } from "./nutzung-pg.js";
+export { makePostgresPreisliste };
+
+export { makePortalStore, makeLoginBremse } from "./portal.js";
+export { makeAuditStore } from "./audit-store.js";
+export { makeDurableAudit } from "./durable-audit.js";
+
+export { ANBIETER, AUSGEHEND_JE_KUNDE, LEITUNGSPLATZ_ENTSCHEIDUNG, WARTENDE_GESAMT, WARTENDE_JE_KUNDE, makeLeitungsplaetze } from "./leitungsplaetze.js";
+export { makePostgresLeitungsplaetze, makePostgresAnrufstartMarker };
+
+export { macheTagessummen };
