@@ -1,10 +1,16 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { LESEFEHLER, startMitDatenbank } from "./2973-h7b-start-helfer.js";
+import { stoereDatenbank, sucheUeberAlleKunden } from "../gemeinsam/datenbank-stoerung.js";
+import { startMitDatenbank } from "./2973-h7b-start-helfer.js";
 
-test("H7b-12: scheitert das Lesen der laufenden Anrufe fuer die verwaisten Rueckfragen, bricht der Start ab", async () => {
-  const { fehler, server } = await startMitDatenbank({ lesenScheitert: true });
-  assert.equal(fehler?.message, LESEFEHLER);
+test("H7b-12: kann Hermes beim Start die laufenden Anrufe nicht lesen, startet kein Server, und der Start meldet den Fehler der Datenbank", async (t) => {
+  let stoerung;
+  const vorDemStart = async (db) => {
+    stoerung = await stoereDatenbank(t, (text) => db.query(text), sucheUeberAlleKunden("anruf_frist"));
+  };
+  const { fehler, server } = await startMitDatenbank({ vorDemStart });
+  assert.equal(fehler?.message, stoerung.meldung);
   assert.equal(server, undefined);
+  await stoerung.beheben();
 });

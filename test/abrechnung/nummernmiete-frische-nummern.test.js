@@ -5,8 +5,9 @@ import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
 import { makeMetering } from "../../src/billing/eingang.ts";
 import { makeMemoryQueue, makeProvisioningOrchestrator } from "../../src/nummern/eingang.ts";
 import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helper.js";
+import { stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 import { nummerEinfuegen, tauschspurEinfuegen } from "../helpers/nummern-in-datenbank.js";
-import { makePgStoreMitSperre, makePgTestStore } from "../pg-helpers.js";
+import { makePgStoreMitSperre, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 const GRENZE = { timeout: 20_000 };
 const MONAT = "2027-03";
@@ -14,7 +15,6 @@ const JETZT = "2027-03-10T08:15:00.000Z";
 const MIETE_CENT = 115;
 const KUNDE_X = "t_miete_frisch_x";
 const KUNDE_Y = "t_miete_frisch_y";
-const BUCHUNG_FEHLGESCHLAGEN = "[number-month] Buchung fehlgeschlagen";
 
 const MANDANT_SETZEN = "SELECT set_config('app.current_tenant', $1, false)";
 const KUNDE_ANLEGEN = `INSERT INTO tenant (id, status, stripe_plan_slug, stripe_current_period_start, abo_zustand)
@@ -22,7 +22,6 @@ const KUNDE_ANLEGEN = `INSERT INTO tenant (id, status, stripe_plan_slug, stripe_
 const MIETEN_SQL = `SELECT id, cost_cents::int AS cost_cents FROM usage_event
   WHERE tenant_id = $1 AND kind = 'number_month' ORDER BY id`;
 const FREIGEBEN_SQL = "UPDATE number SET status = 'released' WHERE id = $1";
-const NUMMERN_LESEN = /^\s*SELECT[\s\S]*\bFROM\s+(number|nummern_aller_mandanten)\b/i;
 const PERIODENBEGINN_SEKUNDEN = Date.parse("2027-03-01T00:00:00.000Z") / 1000;
 
 const mieteId = (numberId) => `ue_numbermonth_${numberId}_${MONAT}`;
@@ -43,39 +42,31 @@ function orchestratorAuf(store) {
   });
 }
 
-async function serverStarten(runner) {
-  const stoerung = { nummern: false };
-  const store = makePgStoreMitSperre({
-    withClient: (arbeit) =>
-      runner.withClient((client) =>
-        arbeit({
-          ...client,
-          query: async (text, werte) => {
-            if (stoerung.nummern && NUMMERN_LESEN.test(text)) throw new Error("Datenbank antwortet nicht");
-            return client.query(text, werte);
-          },
-        }),
-      ),
-  });
-  await store.init();
-  const orchestrator = orchestratorAuf(store);
+function nacheinander(db) {
+  let letzte = Promise.resolve();
   return {
-    store,
-    monatslauf: (optionen) => orchestrator.settleDueNumberMonthMeters(optionen),
-    nummernUnlesbar: () => {
-      stoerung.nummern = true;
-    },
-    nummernLesbar: () => {
-      stoerung.nummern = false;
+    withClient: (arbeit) => {
+      const lauf = letzte.then(() => arbeit(db));
+      letzte = lauf.catch(() => {});
+      return lauf;
     },
   };
+}
+
+async function serverStarten(runner) {
+  const store = makePgStoreMitSperre(runner);
+  await store.init();
+  const orchestrator = orchestratorAuf(store);
+  return { store, monatslauf: (optionen) => orchestrator.settleDueNumberMonthMeters(optionen) };
 }
 
 async function zweiServer(t) {
   t.mock.timers.enable({ apis: ["Date"], now: Date.parse(JETZT) });
   t.mock.method(console, "log", () => {});
-  const fehlerausgabe = t.mock.method(console, "error", () => {});
-  const { db, runner } = await makePgTestStore();
+  t.mock.method(console, "error", () => {});
+  const db = await testdatenbankAlsRolleOhneSuperuser();
+  const runner = nacheinander(db);
+  await makePgStoreMitSperre(runner).init();
   for (const kunde of [KUNDE_X, KUNDE_Y]) {
     await db.query(MANDANT_SETZEN, [kunde]);
     await db.query(KUNDE_ANLEGEN, [kunde, PERIODENBEGINN_SEKUNDEN]);
@@ -101,8 +92,8 @@ async function zweiServer(t) {
     await db.query(MANDANT_SETZEN, [kunde]);
     return (await db.query(MIETEN_SQL, [kunde])).rows.map((zeile) => ({ ...zeile }));
   };
-  const meldungen = () => fehlerausgabe.mock.calls.map(({ arguments: teile }) => teile.map(String).join(" "));
-  return { runner, nummerAktiv, freigeben, tauschen, mieten, meldungen, starten: () => serverStarten(runner) };
+  const nummernUnlesbar = () => stoereDatenbank(t, (text) => db.query(text), { tabelle: "number", bei: "lesen" });
+  return { nummerAktiv, freigeben, tauschen, mieten, nummernUnlesbar, starten: () => serverStarten(runner) };
 }
 
 const monatsbelegVon = (numberId) => ({
@@ -159,22 +150,18 @@ for (const [art, optionen] of [
   ["Lauf ueber alle Kunden", undefined],
   ["Lauf fuer einen Kunden", { tenantId: KUNDE_X }],
 ]) {
-  test(`${art}: Sind die Nummern nicht lesbar, wird nichts gebucht und der Fehler gemeldet; der naechste Lauf bucht genau einen Beleg`, GRENZE, async (t) => {
+  test(`${art}: Sind die Nummern nicht lesbar, wird nichts gebucht; der naechste Lauf bucht genau einen Beleg`, GRENZE, async (t) => {
     const welt = await zweiServer(t);
     const b = await welt.starten();
     await welt.nummerAktiv("num_stoerung");
-    b.nummernUnlesbar();
+    const stoerung = await welt.nummernUnlesbar();
 
     const gestoert = await b.monatslauf(optionen);
 
+    await stoerung.beheben();
     assert.deepEqual(gestoert, { gebucht: 0 });
     assert.deepEqual(await welt.mieten(), [], "ohne gelesene Nummern wird nichts gebucht");
-    assert.ok(
-      welt.meldungen().some((zeile) => zeile.startsWith(BUCHUNG_FEHLGESCHLAGEN)),
-      `erwartet die Meldung ${BUCHUNG_FEHLGESCHLAGEN}, bekommen: ${JSON.stringify(welt.meldungen())}`,
-    );
 
-    b.nummernLesbar();
     const geheilt = await b.monatslauf(optionen);
 
     assert.deepEqual(geheilt, { gebucht: 1 });

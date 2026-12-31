@@ -1,74 +1,51 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { EventEmitter } from "node:events";
 
+import { offeneArbeitAbwarten } from "../../src/utils/eingang.ts";
+import { CONVERSATION_DONE_WITH_ANALYSIS } from "../fixtures/elevenlabs-conversations.js";
 import { warteBis } from "../pg-helpers.js";
-import { baueElMitStore, baueHarness, leererZustand, seedAusgehenderElCall, seedInboundElCall } from "../_iel-inbound-harness.js";
+import { baueElMitStore, baueHarness, leererZustand, makeAnbieter, mitAnbieter, okAntwort, seedAusgehenderElCall } from "../_iel-inbound-harness.js";
 
 const LAUFZEIT_S = 60;
 const ZEITGRENZE_MS = 120_000;
-const ZEILE = "[el-outbound] Ergebnisabruf unerwartet gescheitert";
 
-async function beobachte(aufgabe) {
-  const zeilen = [];
-  const meldungsquelle = new EventEmitter();
-  const unbehandelt = [];
-  const bisherFehler = console.error;
-  const bisherListener = process.listeners("unhandledRejection");
-  process.removeAllListeners("unhandledRejection");
-  const zaehler = (grund) => unbehandelt.push(String(grund));
-  process.on("unhandledRejection", zaehler);
-  console.error = (...teile) => {
-    zeilen.push(teile.map(String).join(" "));
-    meldungsquelle.emit("aenderung");
-  };
-  try {
-    await aufgabe(zeilen, meldungsquelle);
-  } finally {
-    console.error = bisherFehler;
-    process.off("unhandledRejection", zaehler);
-    for (const listener of bisherListener) process.on("unhandledRejection", listener);
-  }
-  return { zeilen, unbehandelt };
-}
+for (const { art, geworfen } of [
+  { art: "mit Fehlerobjekt", geworfen: new Error("Datenbank antwortet nicht") },
+  { art: "ohne Fehlerobjekt", geworfen: null },
+])
+  test(`Ist der Anruf nicht lesbar, wenn ElevenLabs das Ergebnis liefert (${art}), läuft Hermes weiter, und der nächste Abruf beendet den Anruf`, { timeout: ZEITGRENZE_MS }, async (t) => {
+    t.mock.method(console, "error", () => {});
+    const unbehandelt = [];
+    const merkeUnbehandelt = (grund) => unbehandelt.push(String(grund));
+    process.on("unhandledRejection", merkeUnbehandelt);
+    t.after(() => process.off("unhandledRejection", merkeUnbehandelt));
 
-const meldungen = (zeilen, callId) => zeilen.filter((z) => z.includes(ZEILE) && z.includes(`call=${callId}`));
+    const state = leererZustand();
+    const call = seedAusgehenderElCall(state, { answeredVorS: LAUFZEIT_S, mitGespraech: true });
+    const { store } = baueHarness(state);
+    const el = baueElMitStore(store);
+    const { leseCall } = store;
+    const { promise: antwort, resolve: antworten } = Promise.withResolvers();
+    const anbieter = makeAnbieter(() => antwort);
+    let gescheitert = 0;
 
-test("Im Abfragetakt meldet ein gescheiterter Ergebnisabruf eine Zeile je Takt, ohne unhandledRejection, und der nächste Takt läuft weiter", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const state = leererZustand();
-  const call = seedAusgehenderElCall(state, { answeredVorS: LAUFZEIT_S, mitGespraech: true });
-  const { store } = baueHarness(state);
-  const el = baueElMitStore(store);
-  const lesen = store.leseCall;
-  let lesungen = 0;
-  store.leseCall = async (id) => {
-    lesungen += 1;
-    if (lesungen % 2 === 0) throw new Error("takt weg 6174");
-    return lesen(id);
-  };
-  const { zeilen, unbehandelt } = await beobachte(async (laufend, meldungsquelle) => {
-    await el.abfrageDurchLauf(call.id);
-    await warteBis(t, { quellen: [meldungsquelle] }, () => meldungen(laufend, call.id).length === 1);
-    await el.abfrageDurchLauf(call.id);
-    await warteBis(t, { quellen: [meldungsquelle] }, () => meldungen(laufend, call.id).length === 2);
+    await mitAnbieter({ state, anbieter }, async () => {
+      await el.abfrageDurchLauf(call.id);
+      await warteBis(t, { quellen: [anbieter.ereignisse] }, () => anbieter.offen === 1);
+      store.leseCall = () => {
+        gescheitert += 1;
+        return Promise.reject(geworfen);
+      };
+      antworten(okAntwort(CONVERSATION_DONE_WITH_ANALYSIS));
+      await offeneArbeitAbwarten();
+      await new Promise((weiter) => setImmediate(weiter));
+      assert.ok(gescheitert >= 1, "Vorbedingung: das Lesen des Anrufs ist gescheitert");
+      assert.deepEqual(unbehandelt, []);
+      assert.equal(call.status, "active");
+
+      store.leseCall = leseCall;
+      await el.abfrageDurchLauf(call.id);
+      await offeneArbeitAbwarten();
+      assert.equal(call.status, "completed");
+    });
   });
-  assert.deepEqual(unbehandelt, []);
-  assert.equal(meldungen(zeilen, call.id).length, 2, zeilen.join("\n"));
-  assert.ok(meldungen(zeilen, call.id).every((z) => z.endsWith("takt weg 6174")), zeilen.join("\n"));
-});
-
-test("Scheitert der Ergebnisabruf ohne Fehlerobjekt, steht die Zeile ohne Meldung und es gibt keine unhandledRejection", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const state = leererZustand();
-  const call = seedInboundElCall(state, { answeredVorS: LAUFZEIT_S });
-  const { store } = baueHarness(state);
-  const el = baueElMitStore(store);
-  const lesen = store.leseCall;
-  let lesungen = 0;
-  store.leseCall = (id) => ((lesungen += 1) === 1 ? lesen(id) : Promise.reject(null));
-  const { zeilen, unbehandelt } = await beobachte(async (laufend, meldungsquelle) => {
-    await el.abfrageDurchLauf(call.id);
-    await warteBis(t, { quellen: [meldungsquelle] }, () => meldungen(laufend, call.id).length > 0);
-  });
-  assert.deepEqual(unbehandelt, []);
-  assert.equal(meldungen(zeilen, call.id).length, 1, zeilen.join("\n"));
-});

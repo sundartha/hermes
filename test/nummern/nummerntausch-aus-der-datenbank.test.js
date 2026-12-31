@@ -79,8 +79,7 @@ function runnerOhneVerschraenkteTransaktionen(db) {
 async function serverStarten(runner) {
   const store = makePgStoreMitSperre(runner);
   await store.init();
-  const zeilen = [];
-  const logger = { log: (zeile) => zeilen.push(zeile), warn: () => {}, error: (zeile) => zeilen.push(zeile) };
+  const logger = { log: () => {}, warn: () => {}, error: () => {} };
   const optionen = (provisioner) => ({
     store,
     config: konfiguration(),
@@ -90,8 +89,7 @@ async function serverStarten(runner) {
     logger,
   });
   return {
-    tausche: (provisioner) => runNummerntausch(optionen(provisioner)),
-    ergebnisse: () => zeilen.filter((zeile) => zeile.startsWith("[nummerntausch] tenant=")).map((zeile) => zeile.split("ergebnis=")[1]),
+    tausche: async (provisioner) => (await runNummerntausch(optionen(provisioner))).map(({ ergebnis }) => ergebnis),
   };
 }
 
@@ -224,10 +222,10 @@ test("Kriterium 6: Ist die alte Nummer beim Anfordern nicht mehr aktiv und hat k
   const { spur, provisioner } = anbieter();
   const serverA = await welt.serverASchreibt(freigeben(ALT_ID), KUNDE_WIRD_GESPERRT);
 
-  await serverB.tausche(provisioner);
+  const ergebnisse = await serverB.tausche(provisioner);
 
   await serverA.beheben();
-  assert.deepEqual(serverB.ergebnisse(), ["kauf_fehlgeschlagen"]);
+  assert.deepEqual(ergebnisse, ["kauf_fehlgeschlagen"]);
   ohneAnbieter(spur);
   assert.deepEqual(await welt.nummern(), [{ id: ALT_ID, status: "released", e164: ALT_E164 }], "die Freigabe durch A bleibt, und es gibt keinen Ersatz");
   assert.deepEqual(await welt.spuren(), []);
@@ -267,10 +265,10 @@ test("Gibt Server A die Ersatznummer frei, während B den Tausch fortsetzen will
   const { spur, provisioner } = anbieter();
   const serverA = await welt.serverASchreibt(freigeben(ERSATZ_ID), GESCHEITERTER_ERSATZ_BEIM_ANFORDERN);
 
-  await serverB.tausche(provisioner);
+  const ergebnisse = await serverB.tausche(provisioner);
 
+  assert.deepEqual(ergebnisse, ["manuell"], "eine freigegebene Ersatznummer muss ein Mensch ansehen");
   await serverA.beheben();
-  assert.deepEqual(serverB.ergebnisse(), ["manuell"], "eine freigegebene Ersatznummer muss ein Mensch ansehen");
   ohneAnbieter(spur);
   assert.deepEqual(await welt.ersatzNummern(), [{ id: ERSATZ_ID, status: "released", e164: null }], "die freigegebene Ersatznummer wird nicht wieder geöffnet");
   assert.equal((await welt.alteNummer()).status, "active", "die alte Nummer bleibt aktiv");
@@ -282,9 +280,9 @@ test("Hat die Ersatznummer schon eine Rufnummer, ist aber noch nicht aktiv, kauf
   await welt.ersatzVonServerA({ status: "provisioning", e164: ERSATZ_E164 });
   const { spur, provisioner } = anbieter();
 
-  await serverB.tausche(provisioner);
+  const ergebnisse = await serverB.tausche(provisioner);
 
-  assert.deepEqual(serverB.ergebnisse(), ["manuell"]);
+  assert.deepEqual(ergebnisse, ["manuell"]);
   ohneAnbieter(spur);
   assert.deepEqual(await welt.ersatzNummern(), [{ id: ERSATZ_ID, status: "provisioning", e164: ERSATZ_E164 }], "die Ersatznummer ist unverändert");
   assert.deepEqual(await welt.spuren(), [{ number_id: ERSATZ_ID, attempts: 1 }], "es zählt kein weiterer Versuch");
@@ -306,11 +304,11 @@ for (const { wer, kunde, e164, status } of NACHBARN_OHNE_TAUSCHBEDARF)
     const { provisioner } = anbieter();
     const stoerung = await welt.stoeren({ tabelle: "provisioning_job", bei: "lesen", wenn: `gelesen.tenant_id = '${kunde}'` });
 
-    await serverB.tausche(provisioner);
+    const ergebnisse = await serverB.tausche(provisioner);
 
     await assert.rejects(welt.spuren(kunde), /Lesen von provisioning_job .* gestört/, "die Daten des Nachbarn sind bis zum Ende des Tauschs nicht lesbar");
     await stoerung.beheben();
-    assert.deepEqual(serverB.ergebnisse(), ["ersatz_aktiv"], "genau der Kunde mit Tauschbedarf wird getauscht");
+    assert.deepEqual(ergebnisse, ["ersatz_aktiv"], "genau der Kunde mit Tauschbedarf wird getauscht");
     assert.deepEqual(await welt.nummern(kunde), [{ id: "num_nachbar", status, e164 }], "die Nummer des Nachbarn ist unverändert");
   });
 
@@ -327,14 +325,14 @@ test("Lehnt der Anbieter jede Bestellung ab, bleibt es über zwei Server bei dre
     },
   };
 
-  await serverA.tausche(provisioner);
+  const zuerst = await serverA.tausche(provisioner);
   await serverB.tausche(provisioner);
   await serverB.tausche(provisioner);
-  await serverA.tausche(provisioner);
+  const zuletzt = await serverA.tausche(provisioner);
 
   assert.equal(bestellungen, 3, "nach drei abgelehnten Bestellungen wird nicht weiter bestellt");
   assert.deepEqual((await welt.spuren()).map(({ attempts }) => attempts), [3]);
-  assert.deepEqual(serverA.ergebnisse(), ["kauf_fehlgeschlagen", "manuell"]);
+  assert.deepEqual([zuerst, zuletzt], [["kauf_fehlgeschlagen"], ["manuell"]]);
 });
 
 test("Ein Kunde, der erst nach dem Start des Servers in die Datenbank kam, wird getauscht", GRENZE, async (t) => {
@@ -345,8 +343,8 @@ test("Ein Kunde, der erst nach dem Start des Servers in die Datenbank kam, wird 
   await nummerEinfuegen(welt.db, { id: "num_neuer_kunde", tenantId: NEUER_KUNDE, e164: "+4915799990080", country: "DE", providerNumberId: "pn_neuer_kunde" });
   const { spur, provisioner } = anbieter();
 
-  await serverB.tausche(provisioner);
+  const ergebnisse = await serverB.tausche(provisioner);
 
-  assert.deepEqual(serverB.ergebnisse(), ["ersatz_aktiv"]);
+  assert.deepEqual(ergebnisse, ["ersatz_aktiv"]);
   assert.equal(spur.bestellungen.length, 1, "genau eine Bestellung beim Anbieter");
 });

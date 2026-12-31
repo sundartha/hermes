@@ -16,7 +16,7 @@ const HTTP_OK = 200;
 const HTTP_NICHT_ERREICHBAR = 503;
 const SPERRE = 9011;
 const ENTNAHME_WARTET_SQL = `SELECT count(*)::int AS anzahl FROM pg_stat_activity
-  WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE '%vorspann_zustand%'`;
+  WHERE datname = current_database() AND cardinality(pg_blocking_pids(pid)) > 0`;
 const SPEICHERN_WARTET_SQL = "SELECT count(*)::int AS anzahl FROM pg_locks WHERE locktype = 'advisory' AND objid = $1 AND NOT granted";
 const SPEICHERN_HAENGT_UND_SCHEITERT_SQL = `CREATE FUNCTION speichern_haengt() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER AS $$ BEGIN
     PERFORM pg_advisory_xact_lock_shared(${SPERRE});

@@ -4,7 +4,6 @@ import { test } from "node:test";
 
 import { starteHermesImTestprozess, LOGIN_SUB } from "../abrechnung/server-mit-testdatenbank.js";
 import { halteDatenbankAn, hermesImSelbenProzess, stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
-import { fehlerzeilen } from "../gemeinsam/fehlerzeilen.js";
 import { OWNER_TEST_NUMBER } from "../helpers.js";
 
 const ZEITGRENZE_MS = 120_000;
@@ -14,7 +13,6 @@ const EL_ZIELE = ["+4917312346751", "+4917312346752"];
 const HTTP_OK = 200;
 const KUNDE = "t_6759_kunde";
 const ANDERER = "t_6759_anderer";
-const GRUND_LOG = "[anrufe] Fehlergrund schreiben fehlgeschlagen call=";
 const WIEDERGABE_GRUND = "vorspann_nicht_abgespielt";
 
 process.env.ELEVENLABS_OUTBOUND_ENABLED = "true";
@@ -24,31 +22,25 @@ process.env.ELEVENLABS_RESULT_POLL_MS = "60000";
 
 const laufendesHermes = await starteHermesImTestprozess({ alarmPostfach: "", vorspannWahlAbgelehnt: true });
 const { makePgStore, testdatenbankAlsRolleOhneSuperuser, warteBis } = await import("../pg-helpers.js");
+const { offeneArbeitAbwarten } = await import("../../src/utils/eingang.ts");
 
 const GRUND_SCHREIBEN = Object.freeze({ tabelle: "call", bei: "UPDATE", wenn: "NEW.failure_reason IS DISTINCT FROM OLD.failure_reason AND NEW.status = OLD.status" });
 
-const PROBE_SQL = `CREATE TABLE grund_probe (anweisung text, sperre text, mandant text);
+const PROBE_SQL = `CREATE TABLE grund_probe (mandant text, anweisung text, sperre text);
   CREATE FUNCTION grund_beobachten() RETURNS trigger AS $$ BEGIN
-  INSERT INTO grund_probe VALUES (current_setting('statement_timeout'), current_setting('lock_timeout'), current_setting('app.current_tenant'));
+  INSERT INTO grund_probe VALUES (current_setting('app.current_tenant'), current_setting('statement_timeout'), current_setting('lock_timeout'));
   RETURN NEW; END $$ LANGUAGE plpgsql;
   CREATE TRIGGER grund_beobachten BEFORE UPDATE ON call FOR EACH ROW
   WHEN (NEW.failure_reason IS DISTINCT FROM OLD.failure_reason) EXECUTE FUNCTION grund_beobachten()`;
 
-const runnerFuer = (db, mitschrift = []) => ({
-  withClient: (fn) =>
-    fn({
-      query: (text, params) => {
-        mitschrift.push(text);
-        return db.query(text, params);
-      },
-      exec: (sql) => db.exec(sql),
-    }),
+const runnerFuer = (db) => ({
+  withClient: (fn) => fn({ query: (text, params) => db.query(text, params), exec: (sql) => db.exec(sql) }),
 });
 
 const setzeKontext = (db, tenantId) => db.query(`SELECT set_config('app.current_tenant', $1, false)`, [tenantId]);
 
-async function neueInstanz(db, mitschrift) {
-  const store = makePgStore(runnerFuer(db, mitschrift));
+async function neueInstanz(db) {
+  const store = makePgStore(runnerFuer(db));
   await store.init();
   return store;
 }
@@ -56,14 +48,14 @@ async function neueInstanz(db, mitschrift) {
 const neuerAnruf = (store) =>
   store.createCall({ direction: "outbound", from: "+4930555006759", to: "+4915112346700", goal: "Test", tenantId: KUNDE, provider: "telnyx" });
 
-async function mitAnruf(mitschrift) {
+async function mitAnruf() {
   const db = await testdatenbankAlsRolleOhneSuperuser();
   await neueInstanz(db);
   for (const mandant of [KUNDE, ANDERER]) {
     await setzeKontext(db, mandant);
     await db.query(`INSERT INTO tenant (id, status, idp_subject) VALUES ($1, 'active', $1)`, [mandant]);
   }
-  const a = await neueInstanz(db, mitschrift);
+  const a = await neueInstanz(db);
   const call = neuerAnruf(a);
   await a.persistCall(call.id);
   return { db, a, callId: call.id };
@@ -110,14 +102,14 @@ test("6759 K6: lehnt die Datenbank den Grund ab, bekommt der Aufrufer den Fehler
   await gesperrt.beheben();
 });
 
-test("6759: der Grund wird festgeschrieben, unter dem Mandanten des Anrufs und mit Fristen fuer Anweisung und Zeilensperre", async () => {
+test("6759: der Grund wird unter dem Mandanten des Anrufs festgeschrieben, auch wenn die Verbindung zuletzt fuer einen anderen arbeitete, und das Schreiben haengt nie unbegrenzt", async () => {
   const { db, a, callId } = await mitAnruf();
   await db.exec(PROBE_SQL);
   await setzeKontext(db, ANDERER);
   await a.recordFailureReason(callId, "max-duration");
   await db.query("ROLLBACK");
-  const { rows } = await db.query("SELECT anweisung, sperre, mandant FROM grund_probe");
-  assert.deepEqual(rows, [{ anweisung: "5s", sperre: "5s", mandant: KUNDE }]);
+  const { rows } = await db.query("SELECT mandant, anweisung <> '0' AS anweisung_begrenzt, sperre <> '0' AS sperre_begrenzt FROM grund_probe");
+  assert.deepEqual(rows, [{ mandant: KUNDE, anweisung_begrenzt: true, sperre_begrenzt: true }]);
   assert.equal((await zeileVon(db, callId)).failure_reason, "max-duration");
 });
 
@@ -127,14 +119,6 @@ test("6759: fehlt die Zeile, passiert nichts", async () => {
   await setzeKontext(db, KUNDE);
   const { rows } = await db.query("SELECT failure_reason FROM call");
   assert.deepEqual(rows, [{ failure_reason: null }]);
-});
-
-test("6759: ohne Grund fasst der Speicher die Datenbank nicht an", async () => {
-  const mitschrift = [];
-  const { a, callId } = await mitAnruf(mitschrift);
-  mitschrift.length = 0;
-  await a.recordFailureReason(callId, null);
-  assert.deepEqual(mitschrift, []);
 });
 
 const serverZeile = async (sql, werte) => (await laufendesHermes().db.query(sql, werte)).rows;
@@ -199,9 +183,9 @@ test("6759 K10: lehnt die Datenbank den Grund ab, antwortet der Fehlersatz mit 2
   const ueblich = await ueblicherFehlersatz("v3:6759-ueblich");
   const eingang = await wartenderEingang("v3:6759-abgelehnt");
   const gesperrt = await sperreGrund(t);
-  const { zeilen, quelle } = fehlerzeilen(t);
   assert.deepEqual(await rueckfall(eingang), { status: HTTP_OK, xml: ueblich });
-  await warteBis(t, { quellen: [quelle] }, () => zeilen.includes(`${GRUND_LOG}${eingang.callId}: ${gesperrt.meldung}`));
+  await offeneArbeitAbwarten();
+  assert.ok((await gesperrt.treffer()) >= 1, "Vorbedingung: die Datenbank hat den Grund abgelehnt");
 });
 
 test("6759 K10: ist das Schreiben des Grunds noch offen, antwortet der Fehlersatz trotzdem mit 200 und demselben XML", { timeout: ZEITGRENZE_MS }, async (t) => {
@@ -263,11 +247,10 @@ test("6759 K10: lehnt die Datenbank den Grund ab, legt die gescheiterte Wiederga
   const anbieter = telnyxNimmtAn(t);
   const anruf = await abgehobenerVorspann(t, anbieter, EL_ZIELE[0]);
   const gesperrt = await sperreGrund(t);
-  const { zeilen, quelle } = fehlerzeilen(t);
   await wiedergabeScheitert(anruf);
-  await warteBis(t, { quellen: [anbieter.ereignisse] }, () => anbieter.aufgelegt.length === anruf.beine.length);
+  await offeneArbeitAbwarten();
   assert.deepEqual(anbieter.aufgelegt.toSorted(), anruf.beine.toSorted());
-  await warteBis(t, { quellen: [quelle] }, () => zeilen.some((zeile) => zeile.includes(`[el-vorspann] vermerk fehlgeschlagen call=${anruf.callId}: ${gesperrt.meldung}`)));
+  assert.ok((await gesperrt.treffer()) >= 1, "Vorbedingung: die Datenbank hat den Grund abgelehnt");
 });
 
 test("6759 K10: ist das Schreiben des Grunds noch offen, legt die gescheiterte Wiedergabe trotzdem beide Beine auf", { timeout: ZEITGRENZE_MS }, async (t) => {

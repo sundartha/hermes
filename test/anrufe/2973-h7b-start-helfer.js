@@ -4,7 +4,6 @@ import { aufraeumenVormerken, vorlage } from "../testdatenbank.js";
 import { poolAufTestdatenbank, serverImportieren } from "../abrechnung/server-mit-testdatenbank.js";
 
 export const MANDANT = "t_start_h7b";
-const LAUFENDE_ANRUFE_LESEN = "FROM anruf_frist WHERE art = 'beginn'";
 const ANGENOMMEN_VOR_DER_FRAGE_MS = 60_000;
 
 const BEENDETER_ANRUF = "call_h7b_beendet";
@@ -14,19 +13,6 @@ const TOTE_INSTANZ = "tote-instanz:00000000-0000-4000-8000-000000000042";
 const OFFENE_FRAGE = { id: "c0", seq: 0, questions: ["Passt Donnerstag?"], status: "open", askedAt: new Date().toISOString(), answeredAt: null, answeredFacts: 0 };
 const ANRUF_EINFUEGEN = `INSERT INTO call (id, tenant_id, stream_token, direction, status, started_at, max_duration_s, consults, instanz)
   VALUES ($1, $2, 'token', 'outbound', $6, $3, 3600, $4::jsonb, $5)`;
-
-function beobachteteDatenbank(db, { lesenScheitert }) {
-  const beobachtet = (ausfuehren) => async (text, ...rest) => {
-    if (lesenScheitert && String(text).includes(LAUFENDE_ANRUFE_LESEN)) throw new Error(LESEFEHLER);
-    return ausfuehren(text, ...rest);
-  };
-  return new Proxy(db, {
-    get(ziel, name) {
-      const wert = Reflect.get(ziel, name).bind(ziel);
-      return name === "query" || name === "exec" ? beobachtet(wert) : wert;
-    },
-  });
-}
 
 async function anrufNurInDerDatenbank(db, { rueckfrageImGespraech }) {
   const fragen = (status) => JSON.stringify([{ ...OFFENE_FRAGE, status }]);
@@ -42,7 +28,7 @@ async function anrufNurInDerDatenbank(db, { rueckfrageImGespraech }) {
   });
 }
 
-export async function startMitDatenbank({ lesenScheitert = false, neuerAnruf = false, rueckfrageImGespraech = false, beiMeldung = () => {} }) {
+export async function startMitDatenbank({ vorDemStart = async () => {}, neuerAnruf = false, rueckfrageImGespraech = false, beiMeldung = () => {} }) {
   Object.assign(process.env, BASE_ENV, pgSpeicherUmgebung("postgres://start-h7b-attrappe.invalid/hermes"), {
     SESSION_SECRET: "start-h7b-signierwert",
   });
@@ -52,7 +38,7 @@ export async function startMitDatenbank({ lesenScheitert = false, neuerAnruf = f
   await db.exec(`CREATE ROLE start_h7b_app NOSUPERUSER NOBYPASSRLS CREATEROLE;
     GRANT CREATE, USAGE ON SCHEMA public TO start_h7b_app;
     SET ROLE start_h7b_app;`);
-  poolAufTestdatenbank(beobachteteDatenbank(db, { lesenScheitert }));
+  poolAufTestdatenbank(db);
   store = await import("../../src/store/eingang.js");
   await store.oeffneSpeicher();
   const { legeMandantAn, legeNummernAn } = await import("../pg-helpers.js");
@@ -72,6 +58,7 @@ export async function startMitDatenbank({ lesenScheitert = false, neuerAnruf = f
     }),
   );
   if (neuerAnruf) await anrufNurInDerDatenbank(db, { rueckfrageImGespraech });
+  await vorDemStart(db);
   const meldungen = [];
   const log = console.log;
   console.log = (...teile) => {
@@ -87,5 +74,3 @@ export async function startMitDatenbank({ lesenScheitert = false, neuerAnruf = f
   await store.schreibvorgaengeAbwarten();
   return { ...ergebnis, db, meldungen };
 }
-
-export const LESEFEHLER = "Start ohne Datenbank (h7b-test)";

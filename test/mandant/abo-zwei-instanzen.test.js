@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
+import { stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 import { makePgStore, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 const ABO_ZEILE_SQL = `SELECT stripe_subscription_id, stripe_plan_slug, stripe_current_period_end, stripe_current_period_start, stripe_cancel_at_period_end, abo_zustand FROM tenant WHERE id = $1`;
@@ -8,16 +9,7 @@ const PERIODE_ENDE = 1_900_000_000;
 const PERIODE_START = 1_897_000_000;
 const NEUER_START = 1_898_000_000;
 
-function runnerFuer(db, vorQuery = () => {}) {
-  const client = {
-    query: async (text, params) => {
-      await vorQuery(text);
-      return db.query(text, params);
-    },
-    exec: (sql) => db.exec(sql),
-  };
-  return { withClient: (fn) => fn(client) };
-}
+const runnerFuer = (db) => ({ withClient: (arbeit) => arbeit(db) });
 
 async function instanz(runner) {
   const speicher = makePgStore(runner);
@@ -29,7 +21,7 @@ const gemeinsam = await testdatenbankAlsRolleOhneSuperuser();
 await instanz(runnerFuer(gemeinsam));
 let laufendeNummer = 0;
 
-async function zweiInstanzen(vorQuery) {
+async function zweiInstanzen() {
   laufendeNummer += 1;
   const tenant = `t_abo_${laufendeNummer}`;
   await gemeinsam.query(
@@ -37,7 +29,7 @@ async function zweiInstanzen(vorQuery) {
     [tenant],
   );
   const a = await instanz(runnerFuer(gemeinsam));
-  const b = await instanz(runnerFuer(gemeinsam, vorQuery));
+  const b = await instanz(runnerFuer(gemeinsam));
   return { a, b, tenant };
 }
 
@@ -130,15 +122,13 @@ test("Kriterium 19: ein leeres Setzen schreibt nichts und die Kopie bleibt unver
   assert.equal((await a.tenantSubscription(tenant)).planSlug, "starter");
 });
 
-test("Kriterium 19: scheitert das Schreiben, bekommt der Aufrufer den Fehler und die Spalte bleibt leer", async () => {
-  const zustand = { kaputt: false };
-  const { b, tenant } = await zweiInstanzen((text) => {
-    if (zustand.kaputt && /^UPDATE tenant SET stripe_plan_slug = /.test(text)) throw new Error("Datenbank weg");
-  });
+test("Kriterium 19: scheitert das Schreiben, bekommt der Aufrufer den Fehler und die Spalte bleibt leer", async (t) => {
+  const { b, tenant } = await zweiInstanzen();
+  const stoerung = await stoereDatenbank(t, (text) => gemeinsam.query(text), { tabelle: "tenant", bei: "UPDATE", wenn: `NEW.id = '${tenant}'` });
 
-  zustand.kaputt = true;
-  await assert.rejects(b.setTenantSubscription(tenant, { planSlug: "starter" }), /Datenbank weg/);
-  zustand.kaputt = false;
+  await assert.rejects(b.setTenantSubscription(tenant, { planSlug: "starter" }), { message: stoerung.meldung });
+
+  await stoerung.beheben();
 
   assert.equal((await aboZeile(tenant)).stripe_plan_slug, null);
 });

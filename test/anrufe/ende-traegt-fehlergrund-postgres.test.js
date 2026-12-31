@@ -20,7 +20,9 @@ const ENV = Object.freeze({ FRISTEN_TAKT_MS: "40" });
 const KUNDE = Object.freeze({ id: "t_ende_grund_a", sub: "ende-grund-a", e164: "+4930555006761" });
 const ANDERER = Object.freeze({ id: "t_ende_grund_b", sub: "ende-grund-b", e164: "+4930555006762" });
 
-const NUR_GANZE_ZEILE_SQL = `CREATE FUNCTION nur_ganze_zeile() RETURNS trigger AS $$ BEGIN
+const NUR_GANZE_ZEILE_SQL = `CREATE SEQUENCE grund_abgelehnt;
+  GRANT USAGE ON SEQUENCE grund_abgelehnt TO PUBLIC;
+  CREATE FUNCTION nur_ganze_zeile() RETURNS trigger AS $$ BEGIN
   IF TG_OP = 'INSERT' THEN
     PERFORM set_config('test.ganze_zeile', NEW.id, true);
     RETURN NEW;
@@ -28,6 +30,7 @@ const NUR_GANZE_ZEILE_SQL = `CREATE FUNCTION nur_ganze_zeile() RETURNS trigger A
   IF current_setting('test.ganze_zeile', true) = NEW.id THEN RETURN NEW; END IF;
   IF OLD.status = 'active' AND NEW.status <> 'active' THEN RETURN NULL; END IF;
   IF NEW.failure_reason IS DISTINCT FROM OLD.failure_reason THEN
+    PERFORM nextval('grund_abgelehnt');
     RAISE EXCEPTION 'Schreiben nur des Grunds abgelehnt';
   END IF;
   RETURN NEW; END $$ LANGUAGE plpgsql;
@@ -44,17 +47,16 @@ const FREMDES_ENDE_SQL = `UPDATE call SET status = 'completed', answered_at = $2
 const ENDE_SQL = "SELECT status, failure_reason FROM call WHERE to_e164 = $1";
 
 const gestartet = (anruf) => Boolean(anruf.konversation);
-const grundAbgelehnt = (callId) => `Fehlergrund schreiben fehlgeschlagen call=${callId}`;
 
 async function laufenderAnruf({ kunde, sql, warten }, to) {
   assert.equal((await kunde.rufeAn(to)).status, HTTP_OK);
-  const anruf = await anrufAnBis(sql, { ziel: to, genug: gestartet, ...warten });
+  await anrufAnBis(sql, { ziel: to, genug: gestartet, ...warten });
   await hoechstdauerGespeichert(sql, to, warten);
-  return anruf;
 }
 
 const ZWEITER_HOECHSTDAUER_TAKT = 2;
-const grundAblehnungen = (srv, callId) => srv.stdout.split(grundAbgelehnt(callId)).length - 1;
+const GRUND_ABLEHNUNGEN_SQL = "SELECT CASE WHEN is_called THEN last_value ELSE 0 END::int AS anzahl FROM grund_abgelehnt";
+const grundAblehnungen = async (sql) => (await sql(GRUND_ABLEHNUNGEN_SQL)).rows[0].anzahl;
 
 async function endeErstDurchDasSpeichern(t, { waehrenddessen = async () => {} } = {}) {
   const { ziel } = neueAnrufe();
@@ -64,11 +66,11 @@ async function endeErstDurchDasSpeichern(t, { waehrenddessen = async () => {} } 
     const warten = { t, aenderungen };
     const [kunde, anderer] = [KUNDE, ANDERER].map(({ sub }) => mandantenAbruf(srv, sub));
     const [endet, ausloeser] = [ziel(), ziel()];
-    const anruf = await laufenderAnruf({ kunde, sql, warten }, endet);
+    await laufenderAnruf({ kunde, sql, warten }, endet);
     await sql(NUR_GANZE_ZEILE_SQL);
     await sql(ENDE_ZURUECKHALTEN_SQL);
     await hoechstdauerFaellig(sql, endet, warten);
-    await warteBis(t, () => grundAblehnungen(srv, anruf.id) >= ZWEITER_HOECHSTDAUER_TAKT);
+    await warteBis(t, async () => (await grundAblehnungen(sql)) >= ZWEITER_HOECHSTDAUER_TAKT);
     await waehrenddessen(sql, endet);
     await sql(ENDE_FREIGEBEN_SQL);
     await laufenderAnruf({ kunde: anderer, sql, warten }, ausloeser);

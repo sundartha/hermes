@@ -28,7 +28,7 @@ const ABLEGEN_SQL = `INSERT INTO zusammenfassung_uebersetzt AS alt (call_id, spr
   WHERE alt.tenant_id = EXCLUDED.tenant_id
   RETURNING call_id, texte`;
 
-export function makePostgresErgebnisUebersetzt(runner: Runner): UebersetzungAblage {
+export function makePostgresErgebnisUebersetzt(runner: Runner, schreiber: Runner): UebersetzungAblage {
   return {
     lesen: async ({ tenantId, callIds, sprache }) => {
       const { rows } = await runner.withClient((client) =>
@@ -38,7 +38,7 @@ export function makePostgresErgebnisUebersetzt(runner: Runner): UebersetzungAbla
     },
     ablegen: async ({ tenantId, callId, sprache }, texte) => {
       const werte = [callId, sprache, tenantId, JSON.stringify(texte)];
-      const { rows } = await runner.withClient((client) =>
+      const { rows } = await schreiber.withClient((client) =>
         imMandantenArbeit(client, { tenantId }, () => client.query(ABLEGEN_SQL, werte)),
       );
       return rows[0]?.texte ?? texte;

@@ -7,6 +7,7 @@ import {
   HALF_OFF_FOR_THREE_MONTHS,
   HTTP,
   NAME,
+  OTHER_ACCOUNT,
   PHONE,
   READY_TO_PAY,
   SHOWN,
@@ -15,6 +16,8 @@ import {
   WITHOUT_SUBSCRIPTION,
   buy,
   buyButton,
+  checkoutReady,
+  clickOnControl,
   discountedSession,
   field,
   fill,
@@ -55,6 +58,7 @@ const VISIBLE_CHANGE = 1.5;
 const MIN_LOCKED_SHARE = 0.1;
 const MAX_NOISE_SHARE = 0.02;
 const CONSENT_REQUEST = /\/checkout-bereit$/;
+const LONG_EMAIL = "maximilianefriederikevonundzuhohenlohelangenburg@kundenbuchhaltungsueddeutschland.example";
 const DECLINED = "Deine Karte wurde abgelehnt.";
 
 const visit = paymentPage();
@@ -80,6 +84,11 @@ function touchArea(element) {
 const inOrderPage = (call) => inPage(call, { scope: "main", functions: LOOK_FUNCTIONS });
 
 const OPERATOR = json(HTTP.ok, { ...JSON.parse(WITHOUT_SUBSCRIPTION.body), betreiber: true });
+const VIEWS = [
+  { size: PHONE, lang: "de", browserLanguage: "de-DE" },
+  { size: PHONE, lang: "en", browserLanguage: "en-US" },
+  { size: DESKTOP, lang: "de", browserLanguage: "de-DE" },
+];
 const STATES = [
   {
     what: "Bestellung, alle Angaben fehlen",
@@ -130,11 +139,17 @@ const STATES = [
   { what: "Buchen ist nicht möglich", given: { checkout: json(HTTP.forbidden, {}) } },
   { what: "Das Abo ist unklar", given: { subscription: json(HTTP.conflict, { error: "subscription_unclear" }) } },
   { what: "Bezahlt, aber das Konto gibt es schon", given: { search: "?sub=account_exists" } },
-];
-const VIEWS = [
-  { size: PHONE, lang: "de", browserLanguage: "de-DE" },
-  { size: PHONE, lang: "en", browserLanguage: "en-US" },
-  { size: DESKTOP, lang: "de", browserLanguage: "de-DE" },
+  {
+    what: "Angemeldet mit einer sehr langen Adresse, und das Abmelden ist gescheitert",
+    given: { subscription: WITHOUT_SUBSCRIPTION, checkout: checkoutReady(LONG_EMAIL), logout: json(HTTP.serverError, {}) },
+    views: [...VIEWS, { size: DESKTOP, lang: "en", browserLanguage: "en-US" }],
+    async reach(tab, lang) {
+      const { text } = await shownOrder(tab);
+      assert.ok(text.includes(LONG_EMAIL), `Die Adresse des Kontos steht nicht da (gesehen: „${text}“)`);
+      await clickOnControl(tab, OTHER_ACCOUNT[lang]);
+      await tab.until("Die Meldung zum gescheiterten Abmelden steht da", `${SHOWN}.messages.some((message) => /Abmelden hat nicht geklappt|Signing out didn’t work/.test(message))`);
+    },
+  },
 ];
 
 describe("/app/bezahlen: Aufteilung auf Handy und Desktop", { skip: SKIP }, () => {
@@ -153,6 +168,16 @@ describe("/app/bezahlen: Aufteilung auf Handy und Desktop", { skip: SKIP }, () =
         assert.ok(height >= MIN_TOUCH_PX, `${what} ist nur ${height} px hoch, nötig sind ${MIN_TOUCH_PX} px`);
         assert.ok(font >= MIN_FIELD_FONT_PX, `${what} hat nur ${font} px Schrift, nötig sind ${MIN_FIELD_FONT_PX} px`);
       }
+    });
+  });
+
+  test("Auf dem Handy trifft der Finger „Anderes Konto“ auf mindestens 44 px Höhe", async () => {
+    await visit({ size: PHONE, subscription: WITHOUT_SUBSCRIPTION, checkout: checkoutReady(EMAIL) }, async ({ tab }) => {
+      await shownOrder(tab);
+      const button = visibleControl(OTHER_ACCOUNT.de);
+      assert.ok(await tab.evaluate(`Boolean(${button})`), "Auf der Seite fehlt der Knopf „Anderes Konto“");
+      const { height } = await tab.evaluate(`(${touchArea})(${button})`);
+      assert.ok(height >= MIN_TOUCH_PX, `„Anderes Konto“ ist für den Finger nur ${height} px hoch, nötig sind ${MIN_TOUCH_PX} px`);
     });
   });
 
@@ -178,9 +203,9 @@ describe("/app/bezahlen: Aufteilung auf Handy und Desktop", { skip: SKIP }, () =
 });
 
 describe("/app/bezahlen: Jede Ansicht ist lesbar", { skip: SKIP }, () => {
-  for (const { what, given, reach = shownMessage } of STATES) {
+  for (const { what, given, views = VIEWS, reach = shownMessage } of STATES) {
     test(`${what}: Auf Handy und Desktop ist kein Text abgeschnitten oder verdeckt, und jeder hebt sich genug vom Grund ab`, async () => {
-      for (const { size, lang, browserLanguage } of VIEWS) {
+      for (const { size, lang, browserLanguage } of views) {
         await visit({ ...given, size, browserLanguage }, async ({ tab }) => {
           await reach(tab, lang);
           await tab.settle();
