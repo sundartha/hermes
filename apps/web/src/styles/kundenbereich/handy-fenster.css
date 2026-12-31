@@ -315,21 +315,21 @@
     --oben: 40px;
     grid-template: 1fr auto auto 1fr / 280px minmax(0, 1fr);
     column-gap: 32px;
-    min-height: 340px;
-    margin: -16px 0 -30px -20px;
-    padding: 28px 12px 30px 0;
+    min-height: calc(310px + var(--unten));
+    margin: -16px 0 calc(-1 * var(--unten)) -20px;
+    padding: 28px 12px var(--unten) 0;
   }
 
   .kb-handyweg:has(> .kb-qr:not([hidden])) {
     --scheibe: 224px;
-    min-height: 390px;
+    min-height: calc(360px + var(--unten));
   }
 
   .kb-hb {
     grid-area: 1 / 1 / -1 / 2;
     justify-content: space-between;
-    margin: -28px 0 -30px;
-    padding-bottom: 26px;
+    margin: -28px 0 calc(-1 * var(--unten));
+    padding-bottom: calc(var(--unten) - 4px);
     border-bottom: 0;
     border-right: 3px solid var(--ocker);
   }
