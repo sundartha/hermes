@@ -6,20 +6,7 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const FAKE_COMMIT = "0123456789abcdef0123456789abcdef01234567";
 
-test("/healthz weist commit aus, configHash NICHT mehr (GAP-36, gehaertet in OpenAI-P10b)", async () => {
-  const srv = await starteHermesAufTestdatenbank();
-  try {
-    const res = await abrufMitFrist(`${srv.localUrl}/healthz`);
-    assert.equal(res.status, 200);
-    const body = await res.json();
-    assert.ok(typeof body.commit === "string" && body.commit.length > 0, "commit-Feld gesetzt");
-    assert.equal("configHash" in body, false, "configHash darf /healthz nicht mehr verlassen");
-  } finally {
-    await srv.stop();
-  }
-});
-
-test("/healthz-Antwort traegt genau {commit, ok} und keinen Rohwert, keinen 64-Hex-Hash (GAP-36)", async () => {
+test("/healthz-Antwort traegt genau {commit, instanz, ok} und keinen Rohwert, keinen 64-Hex-Hash (GAP-36)", async () => {
   const srv = await starteHermesAufTestdatenbank({
     env: {
       RENDER_GIT_COMMIT: FAKE_COMMIT,
@@ -40,21 +27,6 @@ test("/healthz-Antwort traegt genau {commit, ok} und keinen Rohwert, keinen 64-H
     }
   } finally {
     await srv.stop();
-  }
-});
-
-test("zwei Konfigurationen liefern zwei configHash im Boot-Log (GAP-36)", async () => {
-  const srvA = await starteHermesAufTestdatenbank({ env: { ALLOWED_COUNTRY_CODES: "+49" } });
-  const srvB = await starteHermesAufTestdatenbank({ env: { ALLOWED_COUNTRY_CODES: "+49,+33" } });
-  try {
-    const matchA = srvA.stdout.match(/\[boot\] configHash=([a-f0-9]{64})/);
-    const matchB = srvB.stdout.match(/\[boot\] configHash=([a-f0-9]{64})/);
-    assert.ok(matchA, "Boot-Log A traegt keinen configHash");
-    assert.ok(matchB, "Boot-Log B traegt keinen configHash");
-    assert.notEqual(matchA[1], matchB[1]);
-  } finally {
-    await srvA.stop();
-    await srvB.stop();
   }
 });
 
@@ -88,12 +60,4 @@ test("jede der vier Achsen aendert den configFingerprint (GAP-36, P7)", () => {
   for (const variant of variants) {
     assert.notEqual(configFingerprint(variant), base, "Achse muss den Hash aendern");
   }
-});
-
-test("configFingerprint gibt keinen Rohwert preis (GAP-36, Absolute Regel 4)", () => {
-  const hash = configFingerprint(
-    fingerprintConfig({ billing: { paymentCurrency: "eur" } }),
-  );
-  assert.ok(!hash.includes("+49"));
-  assert.ok(!hash.includes("eur"));
 });

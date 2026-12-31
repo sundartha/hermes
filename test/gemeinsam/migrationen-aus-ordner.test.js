@@ -147,6 +147,18 @@ test("K4: eine vierstellige Nummer, die nach einer Migration mit Zeitpunkt dazuk
   assert.equal(rows[0].anzahl, 1, "die Migration mit Zeitpunkt darf nicht noch einmal laufen");
 });
 
+test("Jede Migration schreibt im Bereich des Betreibers, auch wenn die vorige den Bereich auf einen Kunden gestellt hat", async (t) => {
+  const db = await datenbankAufHeutigemStand();
+  const ordner = ordnerMitEchtenMigrationen(t, {
+    [`${ZEITPUNKT_A}_a.sql`]: "SELECT set_config('app.current_tenant', 'k-fremd', false);\n",
+    [`${ZEITPUNKT_B}_b.sql`]: "CREATE TABLE bereich_marker AS SELECT current_setting('app.current_tenant', true) AS bereich;\n",
+  });
+
+  await starten(db, ordner);
+
+  assert.deepEqual((await db.query("SELECT bereich FROM bereich_marker")).rows, [{ bereich: "owner" }]);
+});
+
 const ordnerNurMit = (t, namen) => {
   const ordner = fs.mkdtempSync(path.join(os.tmpdir(), "migrationen-"));
   t.after(() => fs.rmSync(ordner, { recursive: true, force: true }));

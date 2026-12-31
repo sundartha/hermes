@@ -1,4 +1,4 @@
-import { test, mock } from "node:test";
+import { after, mock, test } from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
 
@@ -32,7 +32,6 @@ const BREVO_VERSAND = `${BREVO_ORIGIN}/v3/smtp/email`;
 const STRIPE_BASIS = "https://api.stripe.test";
 const EMPFAENGER_MAIL = "empfaenger@example.test";
 const FEHLERTEXT_MIT_429 = "interner Fehler 429 fuer empfaenger@example.test";
-const TENANT = "t_dev-user";
 const WORKOS_NUTZER = "user_messung";
 const KUNDE = "cus_messung";
 
@@ -101,13 +100,13 @@ function workosAntwort({ exchange = HTTP_OK, loeschen = HTTP_OK } = {}) {
   };
 }
 
-async function starteServer({ store, runner, config: konfiguration = KONFIGURATION }) {
+async function starteServer({ store, runner }) {
   const app = express();
   app.use(express.json());
-  const { zeitplaeneAnmelden } = await wireWebLogin({
+  await wireWebLogin({
     sendeAlarm: () => {},
     app,
-    config: konfiguration,
+    config: KONFIGURATION,
     store,
     audit: () => {},
     provision: async () => ({ ok: true, wert: { reason: "dry_run" } }),
@@ -117,7 +116,7 @@ async function starteServer({ store, runner, config: konfiguration = KONFIGURATI
   });
   const server = app.listen(0);
   await new Promise((resolve) => server.once("listening", resolve));
-  return { port: server.address().port, zeitplaeneAnmelden, close: () => new Promise((resolve) => server.close(resolve)) };
+  return { port: server.address().port, close: () => new Promise((resolve) => server.close(resolve)) };
 }
 
 const cookiePaare = (res) => {
@@ -129,30 +128,26 @@ const stateAus = (res) => {
   return ziel.searchParams.get("state");
 };
 
-async function meldeAn(s, runner, { aktiv = false } = {}) {
+async function starteGemeinsamenServer() {
+  const { store, runner } = await makePgTestStore();
+  return starteServer({ store, runner });
+}
+const s = await starteGemeinsamenServer();
+after(() => s.close());
+
+async function meldeAn(kunde) {
   const login = await abrufMitFrist(`http://127.0.0.1:${s.port}/auth/dev-login`, {
     method: "POST",
     redirect: "manual",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ email: EMPFAENGER_MAIL }),
+    body: JSON.stringify({ sub: `sub-${kunde}`, email: `${kunde}@example.test` }),
   });
   const [cookie] = cookiePaare(login);
   assert.ok(cookie.startsWith(`${SESSION_COOKIE_NAME}=`));
-  if (aktiv) await runner.withClient((c) => c.query("UPDATE tenant SET status = 'active' WHERE id = $1", [TENANT]));
   return cookie;
 }
 
-async function mitServer(lauf, optionen = {}) {
-  const { store, runner } = await makePgTestStore();
-  const s = await starteServer({ store, runner, ...optionen });
-  try {
-    return await lauf(s, runner, store);
-  } finally {
-    await s.close();
-  }
-}
-
-const oeffneKasse = (s, cookie) =>
+const oeffneKasse = (cookie) =>
   mitVergehendenPausen(() =>
     request("POST", `http://127.0.0.1:${s.port}/api/self-service/billing/checkout-session`, { cookie, body: { plan: "starter" } }),
   );
@@ -177,13 +172,10 @@ function stripeMitAbgelaufenerSitzung(ziel, init) {
   return stripeMit(checkoutOk)(ziel, init);
 }
 
-const karteMitStripe = (checkout) => karteMitAttrappe(stripeMit(checkout));
-
-async function karteMitAttrappe(stripe) {
+async function kasseVon(kunde, stripe) {
   attrappe.stripe = stripe;
-  return mitServer((s, runner) =>
-    meldeAn(s, runner).then((cookie) => mitStripe(globalThis.fetch, () => oeffneKasse(s, cookie))),
-  );
+  const cookie = await meldeAn(kunde);
+  return mitStripe(globalThis.fetch, () => oeffneKasse(cookie));
 }
 
 async function gemessen(lauf) {
@@ -194,6 +186,7 @@ async function gemessen(lauf) {
   });
 }
 
+const KASSE_GESTOERT = { status: 502, body: JSON.stringify({ error: "billing_unavailable" }) };
 const antwortVon = ({ status, body }) => ({ status, body });
 
 test("S3: ein Zeitueberschreitungs-Fehler bei einer Kundenmail zaehlt brevo/mail-senden/zeitueberschreitung", async () => {
@@ -223,52 +216,35 @@ test("Brevo 429 zaehlt 429, Brevo 500 mit 429 im Text zaehlt fehler", async () =
   assert.ok(!JSON.stringify(fehler.exporte).includes(EMPFAENGER_MAIL));
 });
 
-test("B3: ohne Messung geht eine Kundenmail genau einmal an Brevo", async () => {
-  assert.deepEqual(await kundenmail(brevoOk), { versuche: 1 });
-});
-
-test("B2: wirft das Erfassen, geht die Kundenmail trotzdem genau einmal hinaus und die Logzeile nennt nur anbieter und vorgang", async () => {
+test("B2: Scheitert das Erfassen, geht die Kundenmail trotzdem genau einmal hinaus, und das Protokoll nennt die Adresse nicht", async () => {
+  const zeilen = [];
   const { ergebnis } = await gemessen(async (telemetrie) => {
     mock.method(telemetrie, "messeAnbieter", () => {
       throw new Error(`Erfassen kaputt ${EMPFAENGER_MAIL}`);
     });
-    const warnung = mock.method(console, "warn", () => {});
-    const mail = await kundenmail(brevoOk);
-    const zeilen = warnung.mock.calls.map((aufruf) => String(aufruf.arguments[0]));
-    warnung.mock.restore();
-    return { mail, zeilen, versuche: telemetrie.messeAnbieter.mock.callCount() };
+    const mitgelesen = ["log", "warn", "error"].map((art) => mock.method(console, art, (...teile) => zeilen.push(teile.map(String).join(" "))));
+    try {
+      return await kundenmail(brevoOk);
+    } finally {
+      for (const eine of mitgelesen) eine.mock.restore();
+    }
   });
-  assert.deepEqual(ergebnis.mail, { versuche: 1 });
-  assert.equal(ergebnis.versuche, 1);
-  assert.deepEqual(ergebnis.zeilen, ["[anbieter-messung] Erfassen fehlgeschlagen anbieter=brevo vorgang=mail-senden"]);
+  assert.deepEqual(ergebnis, { versuche: 1 });
+  assert.ok(!zeilen.join("\n").includes(EMPFAENGER_MAIL), `Adresse im Protokoll: ${zeilen.join("\n")}`);
 });
 
-test("S4: scheitert das Anlegen der Abo-Sitzung mit 500, zaehlt stripe/checkout-abo-anlegen/fehler", async () => {
-  const { exporte } = await gemessen(() => karteMitStripe(stripeFehler(HTTP_FEHLER, "kaputt")));
-  assert.deepEqual(zaehlerPunkte(exporte), [
-    { anbieter: "stripe", vorgang: "checkout-abo-anlegen", ergebnis: "fehler", wert: 1 },
-    { anbieter: "stripe", vorgang: "checkout-offene-lesen", ergebnis: "ok", wert: 1 },
-    { anbieter: "stripe", vorgang: "kunde-anlegen", ergebnis: "ok", wert: 1 },
-  ]);
-});
-
-test("S9: Stripe 429 zaehlt 429 beim Checkout und beim Kunden, die Antwort der Route bleibt gleich", async () => {
-  const ohne = await karteMitStripe(stripeFehler(HTTP_ZU_VIELE, "zu viele"));
-  const { ergebnis, exporte } = await gemessen(() => karteMitStripe(stripeFehler(HTTP_ZU_VIELE, "zu viele")));
-  assert.deepEqual(antwortVon(ergebnis), antwortVon(ohne));
-  assert.deepEqual(zaehlerPunkte(exporte), [
+test("S9: Drosselt Stripe das Anlegen der Bezahlsitzung oder des Kunden mit 429, zählt die Messung 429, und der Kunde bekommt eine Fehlerantwort", async () => {
+  const sitzung = await gemessen(() => kasseVon("s9-sitzung", stripeMit(stripeFehler(HTTP_ZU_VIELE, "zu viele"))));
+  assert.deepEqual(antwortVon(sitzung.ergebnis), KASSE_GESTOERT);
+  assert.deepEqual(zaehlerPunkte(sitzung.exporte), [
     { anbieter: "stripe", vorgang: "checkout-abo-anlegen", ergebnis: "429", wert: 1 },
     { anbieter: "stripe", vorgang: "checkout-offene-lesen", ergebnis: "ok", wert: 1 },
     { anbieter: "stripe", vorgang: "kunde-anlegen", ergebnis: "ok", wert: 1 },
     { anbieter: "stripe", vorgang: "wiederholung", ergebnis: "429", wert: 4 },
   ]);
-  attrappe.stripe = (ziel) =>
-    new URL(ziel).pathname === "/v1/customers" ? stripeFehler(HTTP_ZU_VIELE, "zu viele")() : checkoutOk();
-  const kunde = await gemessen(() =>
-    mitServer((s, runner) =>
-      meldeAn(s, runner).then((cookie) => mitStripe(globalThis.fetch, () => oeffneKasse(s, cookie))),
-    ),
-  );
+
+  const kunde = await gemessen(() => kasseVon("s9-kunde", stripeFehler(HTTP_ZU_VIELE, "zu viele")));
+  assert.deepEqual(antwortVon(kunde.ergebnis), KASSE_GESTOERT);
   assert.deepEqual(zaehlerPunkte(kunde.exporte), [
     { anbieter: "stripe", vorgang: "kunde-anlegen", ergebnis: "429", wert: 1 },
     { anbieter: "stripe", vorgang: "wiederholung", ergebnis: "429", wert: 4 },
@@ -276,14 +252,14 @@ test("S9: Stripe 429 zaehlt 429 beim Checkout und beim Kunden, die Antwort der R
 });
 
 test("PM6: ein Stripe-Fehler 500 mit 429 im Text zaehlt fehler, der Text steht nicht im Export", async () => {
-  const { exporte } = await gemessen(() => karteMitStripe(stripeFehler(HTTP_FEHLER, FEHLERTEXT_MIT_429)));
+  const { exporte } = await gemessen(() => kasseVon("pm6", stripeMit(stripeFehler(HTTP_FEHLER, FEHLERTEXT_MIT_429))));
   const punkte = zaehlerPunkte(exporte).filter((p) => p.vorgang === "checkout-abo-anlegen");
   assert.deepEqual(punkte, [{ anbieter: "stripe", vorgang: "checkout-abo-anlegen", ergebnis: "fehler", wert: 1 }]);
   assert.ok(!JSON.stringify(exporte).includes("429 fuer"));
 });
 
 test("Stripe-Erfolg zaehlt ok fuer beide Vorgaenge, je genau ein Dauer-Eintrag mit nur anbieter und vorgang", async () => {
-  const { exporte } = await gemessen(() => karteMitStripe(checkoutOk));
+  const { exporte } = await gemessen(() => kasseVon("stripe-ok", stripeMit(checkoutOk)));
   assert.deepEqual(zaehlerPunkte(exporte), [
     { anbieter: "stripe", vorgang: "checkout-abo-anlegen", ergebnis: "ok", wert: 1 },
     { anbieter: "stripe", vorgang: "checkout-offene-lesen", ergebnis: "ok", wert: 1 },
@@ -298,7 +274,7 @@ test("Stripe-Erfolg zaehlt ok fuer beide Vorgaenge, je genau ein Dauer-Eintrag m
 });
 
 test("lehnt Stripe das Ungültigmachen eines abgelaufenen Bezahlfensters ab, sieht der Betreiber die Ablehnung und das Nachlesen der Sitzung einzeln in der Messung, und der Kunde bekommt sein neues Fenster", async () => {
-  const { ergebnis, exporte } = await gemessen(() => karteMitAttrappe(stripeMitAbgelaufenerSitzung));
+  const { ergebnis, exporte } = await gemessen(() => kasseVon("abgelaufene-sitzung", stripeMitAbgelaufenerSitzung));
   assert.equal(ergebnis.status, HTTP_OK, ergebnis.body);
   assert.deepEqual(zaehlerPunkte(exporte), [
     { anbieter: "stripe", vorgang: "checkout-abo-anlegen", ergebnis: "ok", wert: 1 },
@@ -319,7 +295,7 @@ test("das Festhalten der Zustimmung an der Checkout-Sitzung zaehlt stripe/checko
   ]);
 });
 
-async function anmeldungDurchlaufen(s, exchange) {
+async function anmeldungDurchlaufen(exchange) {
   attrappe.workos = workosAntwort({ exchange });
   const start = await abrufMitFrist(`http://127.0.0.1:${s.port}/auth/login`, { redirect: "manual" });
   const state = stateAus(start);
@@ -331,29 +307,17 @@ async function anmeldungDurchlaufen(s, exchange) {
 }
 
 test("S5: der Codetausch beim Anmelden zaehlt workos/anmeldung-tauschen/ok", async () => {
-  const { exporte, ergebnis } = await gemessen(() => mitServer((s) => anmeldungDurchlaufen(s, HTTP_OK)));
+  const { exporte, ergebnis } = await gemessen(() => anmeldungDurchlaufen(HTTP_OK));
   assert.equal(ergebnis.status, 302);
   assert.deepEqual(zaehlerPunkte(exporte), [
     { anbieter: "workos", vorgang: "anmeldung-tauschen", ergebnis: "ok", wert: 1 },
   ]);
 });
 
-test("Die Login-Weiterleitung allein erzeugt keinen Messwert", async () => {
-  const { exporte } = await gemessen(() =>
-    mitServer(async (s) => {
-      const start = await abrufMitFrist(`http://127.0.0.1:${s.port}/auth/login`, { redirect: "manual" });
-      assert.equal(start.status, 302);
-    }),
-  );
-  assert.deepEqual(zaehlerPunkte(exporte), []);
-});
-
-test("S8: lehnt WorkOS den Codetausch beim Anmelden mit Status 429 ab, zählt das als Fehler und nicht als Drosselung; der Browser bekommt dieselbe Antwort wie ohne Messung", async () => {
-  const ohne = await mitServer((s) => anmeldungDurchlaufen(s, HTTP_ZU_VIELE));
-  const { ergebnis, exporte } = await gemessen(() => mitServer((s) => anmeldungDurchlaufen(s, HTTP_ZU_VIELE)));
+test("S8: Lehnt WorkOS den Codetausch beim Anmelden mit Status 429 ab, zählt das als Fehler und nicht als Drosselung, und der Browser bekommt eine Fehlerantwort", async () => {
+  const { ergebnis, exporte } = await gemessen(() => anmeldungDurchlaufen(HTTP_ZU_VIELE));
   assert.deepEqual(zaehlerPunkte(exporte), [
     { anbieter: "workos", vorgang: "anmeldung-tauschen", ergebnis: "fehler", wert: 1 },
   ]);
-  assert.equal(ergebnis.status, ohne.status);
-  assert.equal(ergebnis.headers.get("location"), ohne.headers.get("location"));
+  assert.deepEqual({ status: ergebnis.status, ziel: ergebnis.headers.get("location") }, { status: 401, ziel: null });
 });

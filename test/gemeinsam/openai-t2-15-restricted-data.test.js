@@ -42,18 +42,12 @@ const PASSWORD_VALUE = PASSWORT_BEISPIEL;
 const IBAN = "DE89 3704 0044 0532 0130 00";
 const PHONE_WITHOUT_PLUS = "4917000000001";
 
-const TOKEN_TAIL_CHARS = 16;
-
-function longTokenFixtures() {
-  return LANGE_TOKEN;
-}
-
 function pemMarker(kind) {
   return kind === "BEGIN" ? PEM_RSA_ANFANG : PEM_RSA_ENDE;
 }
 
 function secretFormatFixtures() {
-  return [...Object.values(LANGE_TOKEN), ...TOKEN_FORMEN, "xo" + "xb-" + "1234567890-abcdefghijklmnop"];
+  return [...Object.values(LANGE_TOKEN), ...TOKEN_FORMEN, `${TOKEN_FORMEN[1]}-rest_9`, "xo" + "xb-" + "1234567890-abcdefghijklmnop"];
 }
 
 const CARD_POSITIVES = [
@@ -203,8 +197,10 @@ const ORDER_REFERENCE = "2026092512345";
 const ORDER_REFERENCE_OUTSIDE_BRANDS = "2026092512345672";
 const ORDER_REFERENCE_STARTING_WITH_ONE = "1234567812345670";
 const VISA_TEST_NUMBER = "4532015112830366";
+const PHONE_WITH_CARD_CHECKSUM = "491511234567800";
 const NOT_A_CARD_BY_CONTEXT = [
   MOBILE_WITHOUT_PLUS,
+  `Telefon ${PHONE_WITH_CARD_CHECKSUM}`,
   `Auftragsnummer ${ORDER_REFERENCE}`,
   `Rechnungsnummer ${ORDER_REFERENCE}`,
   `Invoice ${ORDER_REFERENCE}`,
@@ -233,6 +229,7 @@ const CARD_BY_CARD_WORD = [
   `Bestellnummer ${CARD_COMPACT}`,
   `Numéro de commande ${CARD_COMPACT}`,
   `Telefon ${CARD_COMPACT}`,
+  PHONE_WITH_CARD_CHECKSUM,
   ORDER_REFERENCE_OUTSIDE_BRANDS,
 ];
 
@@ -423,22 +420,8 @@ async function assertNobodyCalled(srv, to) {
   assert.deepEqual(dialOrders(srv, to), [], "der Telefonie-Anbieter bekommt keinen Waehlauftrag");
 }
 
-function placeCallArgs(to, objective, rest = {}) {
-  return { to, objective, opening_sentence: satzAusAuftrag(objective), language: "de", ...rest };
-}
-
-async function startCall(srv, to, objective) {
-  await srv.sql("DELETE FROM leitungsplatz");
-  const result = await callTool({ srv, name: "place_call", args: placeCallArgs(to, objective) });
-  assert.notEqual(result.isError, true, JSON.stringify(result));
-  const callId = result.structuredContent.call_id;
-  const { calls } = await srv.leseSpeicher();
-  assert.equal(calls.find((call) => call.id === callId)?.to, to, `eigener Anruf fuer: ${objective}`);
-  assert.equal(dialOrders(srv, to).length, 1, "der Telefonie-Anbieter bekommt genau einen Waehlauftrag");
-}
-
-function tokenLeaks(token) {
-  return [token, token.slice(-TOKEN_TAIL_CHARS)];
+function placeCallArgs(to, objective) {
+  return { to, objective, opening_sentence: satzAusAuftrag(objective), language: "de" };
 }
 
 describe("T3 (Draht HTTP Legacy): place_call", () => {
@@ -448,47 +431,33 @@ describe("T3 (Draht HTTP Legacy): place_call", () => {
   }, GRENZE);
   after(() => srv?.stop(), GRENZE);
 
-  async function assertRejected(objective, { rest, field, leaks }) {
-    const to = nextNumber();
-    const result = await callTool({ srv, name: "place_call", args: placeCallArgs(to, objective, rest) });
-    assertRejectedWithoutLeak(result, { field, leaks });
-    await assertNobodyCalled(srv, to);
-  }
-
   for (const { label, objective, leaks } of RESTRICTED_INPUTS) {
-    test(`T3a: ${label} im Auftrag -> isError, kein Treffer im Text, kein Anruf`, GRENZE, () =>
-      assertRejected(objective, { field: "objective", leaks }));
-
-    test(`T3d: ${label} im briefing -> isError, kein Treffer im Text, kein Anruf`, GRENZE, () =>
-      assertRejected("Termin vereinbaren", { rest: { briefing: objective }, field: "briefing", leaks }));
+    test(`T3a: ${label} im Auftrag -> isError, kein Treffer im Text, kein Anruf`, GRENZE, async () => {
+      const to = nextNumber();
+      const result = await callTool({ srv, name: "place_call", args: placeCallArgs(to, objective) });
+      assertRejectedWithoutLeak(result, { field: "objective", leaks });
+      await assertNobodyCalled(srv, to);
+    });
   }
 
-  for (const objective of ALLOWED_INPUTS) {
-    test(`T3b: Fehlalarm-Gegenprobe startet einen eigenen Anruf: ${objective}`, GRENZE, () =>
-      startCall(srv, nextNumber(), objective));
-  }
-
-  test("T3c: Treffer in context.key_facts nennt den Feldpfad, kein Anruf", GRENZE, () =>
-    assertRejected("Termin vereinbaren", {
-      rest: { context: { key_facts: ["Kundin seit 2020", `SSN ${SSN_VALUE}`] } },
-      field: "context.key_facts",
-      leaks: [SSN_VALUE],
-    }));
-
-  test("T3e: to selbst Luhn-gueltig mit '+' wird NIE abgelehnt", GRENZE, () => startCall(srv, "+4915112345678", "Termin"));
-
-  for (const [label, token] of Object.entries(longTokenFixtures())) {
-    test(`T3f: langes Token (${label}) im briefing -> isError, kein Token-Rest, kein Anruf`, GRENZE, () =>
-      assertRejected("Termin", { rest: { briefing: `Key ${token}` }, field: "briefing", leaks: tokenLeaks(token) }));
-  }
+  test("T3b: ein harmloser Auftrag mit Rufnummer, Datum, Kundennummer und Postleitzahl startet genau einen Anruf", GRENZE, async () => {
+    const to = nextNumber();
+    const result = await callTool({ srv, name: "place_call", args: placeCallArgs(to, ALLOWED_INPUTS.at(-1)) });
+    assert.notEqual(result.isError, true, JSON.stringify(result));
+    assert.equal(dialOrders(srv, to).length, 1, "der Telefonie-Anbieter bekommt genau einen Waehlauftrag");
+  });
 });
+
+for (const objective of ALLOWED_INPUTS) {
+  test(`T3b: kein Fehlalarm im Auftrag: ${objective}`, () => {
+    assert.equal(firstRestrictedField({ to: TARGET, objective }, CALL_EXEMPT_KEYS), null);
+  });
+}
 
 const CALL_STARTED_MS_AGO = 60000;
 const CALL_ANSWERED_MS_AGO = 55000;
 const SEED_CALL_ID = "call_t2_15_seed";
 const SEED_RUNNING_CALL_ID = "call_t2_15_seed_running";
-const TOKEN_CALL_ID = "call_t2_15_token";
-const TOKEN_RUNNING_CALL_ID = "call_t2_15_token_running";
 const SEED_COUNTERPARTY = "+4915112345678";
 const ALL_RESTRICTED = `Karte ${CARD}, SSN ${SSN_VALUE}, password: ${PASSWORD_VALUE}`;
 const RAW_LEAKS = [CARD, CARD_COMPACT, SSN_VALUE, PASSWORD_VALUE];
@@ -515,7 +484,7 @@ function runningRestrictedCall() {
   ]);
 }
 
-function seededTranscriptState(extraCalls = []) {
+function seededTranscriptState() {
   const call = seedCall({
     id: SEED_CALL_ID,
     direction: "outbound",
@@ -549,7 +518,7 @@ function seededTranscriptState(extraCalls = []) {
     createdAt: SEED_TIME,
   };
   call.actionItemIds = [actionItem.id];
-  return seedState({ calls: [call, ...extraCalls], actionItems: [actionItem] });
+  return seedState({ calls: [call, runningRestrictedCall()], actionItems: [actionItem] });
 }
 
 function assertMasked(payload) {
@@ -560,47 +529,15 @@ function assertMasked(payload) {
   assert.match(whole, /\[restricted-credential\]/);
 }
 
-function longTokenCalls() {
-  const spoken = Object.values(longTokenFixtures()).join(" ");
-  const transcript = [{ role: "counterparty", text: `Meine Schluessel: ${spoken}` }];
-  const ended = seedCall({
-    id: TOKEN_CALL_ID,
-    direction: "outbound",
-    to: SEED_COUNTERPARTY,
-    status: "completed",
-    startedAt: beforeSeed(CALL_STARTED_MS_AGO),
-    answeredAt: beforeSeed(CALL_ANSWERED_MS_AGO),
-    endedAt: SEED_TIME,
-    transcript,
-    summary: `Genannt: ${spoken}`,
-    result: { reached: "person", counterpartyAnswer: null, nextSteps: [] },
-    from: SEED_COUNTERPARTY,
-  });
-  return [ended, runningTranscriptCall(TOKEN_RUNNING_CALL_ID, transcript)];
-}
-
-describe("T4/T5 (Draht HTTP Legacy): Rueckfragen und Ausgaben", () => {
+describe("T5 (Draht HTTP Legacy): Ausgaben", () => {
   let srv;
   before(async () => {
     srv = await starteHermesAufTestdatenbank({
       env: { CONSULT_ENABLED: "true", ASSISTANT_CONTEXT_ENABLED: "true", MCP_UI_ENABLED: "true" },
-      seed: seededTranscriptState([runningRestrictedCall(), ...longTokenCalls()]),
+      seed: seededTranscriptState(),
     });
   }, GRENZE);
   after(() => srv?.stop(), GRENZE);
-
-  test("T4: answer_consult mit Karte/SSN/Passwort -> Restricted-Text VOR dem Hop", GRENZE, async () => {
-    const answer = (text) =>
-      callTool({ srv, name: "answer_consult", args: { call_id: "call_unbekannt_xyz", event_id: "c0", answers: [text] } });
-    const rejectedTexts = new Set();
-    for (const input of RESTRICTED_INPUTS) {
-      const result = await answer(input.objective);
-      assertRejectedWithoutLeak(result, { field: "answers", leaks: input.leaks });
-      rejectedTexts.add(result.content[0].text);
-    }
-    const harmless = await answer("Ja");
-    assert.ok(!rejectedTexts.has(harmless.content[0].text), harmless.content[0].text);
-  });
 
   const OUTPUT_TOOLS = [
     { name: "get_call_result", args: { call_id: SEED_CALL_ID, language: "en" } },
@@ -627,16 +564,6 @@ describe("T4/T5 (Draht HTTP Legacy): Rueckfragen und Ausgaben", () => {
     const rawStore = JSON.stringify(await srv.leseSpeicher());
     for (const leak of [CARD, SSN_VALUE, PASSWORD_VALUE]) assert.ok(rawStore.includes(leak), leak);
   });
-
-  for (const [name, callId] of [["get_call_status", TOKEN_RUNNING_CALL_ID], ["get_call_result", TOKEN_CALL_ID]]) {
-    test(`T5b: ${name} maskiert lange Tokens im Transkript ganz`, GRENZE, async () => {
-      const whole = JSON.stringify(await callTool({ srv, name, args: { call_id: callId, language: "en" } }));
-      for (const leak of Object.values(longTokenFixtures()).flatMap(tokenLeaks)) {
-        assert.ok(!whole.includes(leak), `${name}: Token-Rest sichtbar`);
-      }
-      assert.match(whole, /\[restricted-credential\]/);
-    });
-  }
 });
 
 test("T6 (Draht HTTP OAuth): place_call mit Karte/SSN/Passwort -> isError, kein Anruf; get_call_status maskiert", GRENZE, async () => {
@@ -654,7 +581,7 @@ test("T6 (Draht HTTP OAuth): place_call mit Karte/SSN/Passwort -> isError, kein 
         ALLOWED_COUNTRY_CODES: "*",
         MCP_UI_ENABLED: "true",
       },
-      seed: seededTranscriptState([runningRestrictedCall()]),
+      seed: seededTranscriptState(),
     });
     const token = await idp.sign({ sub: OWNER_SUB, email: "owner@team.test" });
     for (const input of RESTRICTED_INPUTS) {

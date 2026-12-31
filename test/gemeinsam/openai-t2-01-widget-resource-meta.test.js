@@ -87,9 +87,9 @@ const GATEWAY_KAPUTT = {};
 
 async function pruefeSprachfeldNurBeiErfolg(anfrage, gateway) {
   gateway.antworteMit(GATEWAY_HEIL);
-  const erfolg = await rufeWerkzeug(anfrage, "get_agent_number", { language: "en" });
+  const erfolg = await rufeWerkzeug(anfrage, "get_agent_number", { language: "de" });
   assert.notEqual(erfolg.isError, true, "mit heilem Gateway kein Fehler");
-  assert.equal(erfolg._meta?.[SPRACHFELD], "en", "das Ergebnis nennt dem Widget die Sprache");
+  assert.equal(erfolg._meta?.[SPRACHFELD], "de", "das Ergebnis nennt dem Widget die Sprache");
 
   gateway.antworteMit(GATEWAY_KAPUTT);
   const fehler = await rufeWerkzeug(anfrage, "get_agent_number", { language: "en" });
@@ -186,15 +186,6 @@ describe("Widgets mit OAuth-Anmeldung", () => {
     assert.deepEqual(drahtEn.reads, drahtDe.reads);
   });
 
-  test("get_agent_number nennt dem Widget die Sprache, list_action_items ohne Widget nicht", async () => {
-    for (const [land, token] of [["DE", tokenDe], ["US", tokenEn]]) {
-      const ergebnis = await rufeWerkzeug(httpAnfrage(srv.localUrl, token), "get_agent_number", { language: "de" });
-      assert.notEqual(ergebnis.isError, true, `${land}: kein Fehler`);
-      assert.equal(ergebnis._meta?.[SPRACHFELD], "de", `${land}: ohne Anruf gilt die Sprache des Aufrufs`);
-    }
-    await pruefeAufgabenOhneSprachfeld(httpAnfrage(srv.localUrl, tokenDe));
-  });
-
   test("ruft ChatGPT ein Widget ab, steht unsere Domain zusaetzlich in _meta.ui.domain", async () => {
     const { resources } = await httpAnfrage(srv.localUrl, tokenDe)("resources/list");
     assert.equal(resources.length, WIDGET_COUNT, "genau 4 Widgets");
@@ -248,10 +239,6 @@ describe("Widgets mit festem Token", () => {
   after(async () => {
     await srv?.stop();
     await gateway?.close();
-  });
-
-  test("mit richtigem Token kommen ueber localhost alle vier Widgets", async () => {
-    pruefeWidgetInhalte(await leseDraht(httpAnfrage(srv.localUrl, TEST_TOKEN)));
   });
 
   test("von aussen bleibt der Zugang trotz richtigem Token gesperrt", async (t) => {
@@ -333,55 +320,35 @@ describe("Widgets ohne Anmeldung, ueber HTTP und stdio", () => {
     assert.deepEqual(await leseDraht(wege.stdio), ueberHttp);
   });
 
-  for (const weg of ["HTTP", "stdio"]) {
-    test(`jede Widget-Ressource hat Inhalt, mimeType, Metadaten und einen Titel (${weg})`, async () => {
-      const draht = await leseDraht(wege[weg]);
-      pruefeWidgetInhalte(draht);
-      for (const resource of draht.resources) {
-        assert.deepEqual(Object.keys(resource).sort(), ["mimeType", "name", "title", "uri"], `${resource.uri}: Felder in der Liste`);
-        assert.notEqual(resource.title.trim(), "", `${resource.uri}: nicht leerer Titel`);
-      }
-    });
+  test("jede Widget-Ressource hat Inhalt, mimeType, Metadaten und einen Titel", async () => {
+    const draht = await leseDraht(wege.HTTP);
+    pruefeWidgetInhalte(draht);
+    for (const resource of draht.resources) {
+      assert.deepEqual(Object.keys(resource).sort(), ["mimeType", "name", "title", "uri"], `${resource.uri}: Felder in der Liste`);
+      assert.notEqual(resource.title.trim(), "", `${resource.uri}: nicht leerer Titel`);
+    }
+  });
 
-    test(`vier Werkzeuge nennen je ein eigenes Widget, ohne ui.domain und ohne Skybridge-Alias (${weg})`, async () => {
-      const draht = await leseDraht(wege[weg]);
-      const widgetTools = draht.tools.filter((tool) => tool._meta?.ui);
+  test("vier Werkzeuge nennen je ein eigenes Widget, ohne ui.domain und ohne Skybridge-Alias", async () => {
+    const draht = await leseDraht(wege.HTTP);
+    const widgetTools = draht.tools.filter((tool) => tool._meta?.ui);
+    assert.deepEqual(
+      widgetTools.map(widgetAdresse).sort(),
+      draht.resources.map((resource) => resource.uri).sort(),
+      "jedes Widget gehoert zu genau einem Werkzeug",
+    );
+    assert.equal(widgetTools.length, WIDGET_COUNT);
+    for (const tool of widgetTools) {
       assert.deepEqual(
-        widgetTools.map(widgetAdresse).sort(),
-        draht.resources.map((resource) => resource.uri).sort(),
-        "jedes Widget gehoert zu genau einem Werkzeug",
+        Object.keys(tool._meta).sort(),
+        ["openai/toolInvocation/invoked", "openai/toolInvocation/invoking", "ui"],
+        `${tool.name}: Metadaten des Werkzeugs`,
       );
-      assert.equal(widgetTools.length, WIDGET_COUNT);
-      for (const tool of widgetTools) {
-        assert.deepEqual(
-          Object.keys(tool._meta).sort(),
-          ["openai/toolInvocation/invoked", "openai/toolInvocation/invoking", "ui"],
-          `${tool.name}: Metadaten des Werkzeugs`,
-        );
-        assert.deepEqual(Object.keys(tool._meta.ui), ["resourceUri"], `${tool.name}: _meta.ui nennt nur die Ressource`);
-      }
-      assert.equal(findUiDomainHits({ outer: [{ _meta: { ui: { domain: "x" } } }] }, null, "$").length, 1, "die Suche findet ui.domain");
-      assert.deepEqual(findUiDomainHits(draht, null, "$"), [], "kein ui.domain");
-      assert.equal(JSON.stringify(draht).includes("openai/outputTemplate"), false, "kein Skybridge-Alias");
-    });
-  }
-
-  test("eine Skybridge-Faehigkeit bei initialize oder in der Anfrage selbst aendert ueber HTTP nichts", async () => {
-    const vorher = await leseDraht(wege.HTTP);
-    const init = await mcpPost(`${srv.localUrl}/mcp`, null, {
-      jsonrpc: "2.0",
-      id: 1,
-      method: "initialize",
-      params: {
-        protocolVersion: "2025-06-18",
-        capabilities: SKYBRIDGE_CAPABILITIES,
-        clientInfo: { name: "widget-http-client", version: "0.0.0" },
-      },
-    });
-    assert.equal(init.status, HTTP_OK, "initialize mit Skybridge-Faehigkeit wird angenommen");
-    assert.deepEqual(await leseDraht(wege.HTTP), vorher, "nach initialize");
-    const mitFaehigkeit = (method, params) => wege.HTTP(method, { ...params, capabilities: SKYBRIDGE_CAPABILITIES });
-    assert.deepEqual(await leseDraht(mitFaehigkeit), vorher, "Faehigkeit in jeder Anfrage");
+      assert.deepEqual(Object.keys(tool._meta.ui), ["resourceUri"], `${tool.name}: _meta.ui nennt nur die Ressource`);
+    }
+    assert.equal(findUiDomainHits({ outer: [{ _meta: { ui: { domain: "x" } } }] }, null, "$").length, 1, "die Suche findet ui.domain");
+    assert.deepEqual(findUiDomainHits(draht, null, "$"), [], "kein ui.domain");
+    assert.equal(JSON.stringify(draht).includes("openai/outputTemplate"), false, "kein Skybridge-Alias");
   });
 
   test("kein ausgeliefertes Widget laedt etwas von aussen", async () => {

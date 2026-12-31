@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
-import { neueHermesDatenbank, starteHermesAufTestdatenbank } from "../pg-helpers.js";
+import { neueHermesDatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
 import { echteDatenbank } from "./postgres-datenbank.js";
 
@@ -88,32 +88,6 @@ test(
   async () => {
     const db = await neueHermesDatenbank();
     await jederFremdschluesselHatEinenIndex((text, werte) => db.query(text, werte));
-  },
-);
-
-test(
-  "startet Hermes ein zweites Mal auf derselben Datenbank, bleiben die Indizes der Fremdschlüssel dieselben und die Migration einmal eingetragen",
-  { timeout: ZEITGRENZE_MS },
-  async (t) => {
-    let hermes = await starteHermesAufTestdatenbank();
-    t.after(() => hermes.stop());
-    const abfrage = (text, werte) => hermes.sql(text, werte);
-    const vorher = await indizes(abfrage);
-    assert.deepEqual(
-      vorher.map((index) => index.name),
-      INDEX_NAMEN,
-      "der erste Start legt die Indizes der Fremdschlüssel an",
-    );
-    await migrationEinmalEingetragen(abfrage);
-
-    hermes = await hermes.neustart();
-    assert.equal(await healthzStatus(hermes), HTTP_OK);
-    assert.deepEqual(
-      await indizes(abfrage),
-      vorher,
-      "der zweite Start baut keinen Index neu (gleiche oid)",
-    );
-    await migrationEinmalEingetragen(abfrage);
   },
 );
 

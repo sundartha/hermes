@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { before, describe, test } from "node:test";
 
+import { abgleichsblock } from "../../scripts/last/abgleich.mjs";
 import { reiheNachts } from "../helpers/lasttest-reihe.js";
 import { IM_KURZ, IM_LAST, missKurzUndLast, STUNDE_MS, TAG_MS, um, WEICHT_AB, zeigtKeineZahl, zeigtWerte, ZU_WENIGE, zur } from "./abgleich-welt.js";
 import { anbieterReihen, DIENSTE, JETZT_MS, starteGrafana, UNERREICHBAR } from "./grafana-welt.js";
-import { fasseZusammen, VOLL } from "./lasttest-zusammenfassung-welt.js";
+import { fasseZusammen } from "./lasttest-zusammenfassung-welt.js";
+import { ZUGAENGE } from "./staging-zugaenge.js";
 
-const ZUGLEICH = Object.freeze({ concurrency: 4 });
 const FENSTER_KURZ = [["04:30", "04:35"], ["05:30", "05:35"]];
 const FENSTER_LAST = [["06:00", "06:15"], ["07:00", "07:15"]];
 const KURZ_VOR_ENDE = um("06:15:00");
@@ -194,17 +195,12 @@ test("Lasttest: hat last kein Ergebnis, gilt für den Abgleich das Zeitfenster v
   assert.ok(nenntFenster(abgleich.text, FENSTER_KURZ), `kurz lief von 04:30 bis 04:35 UTC: ${abgleich.text}`);
 });
 
-for (const [was, arten] of [["voll", VOLL], ["last", ["kurz", "last"]], ["kurz", ["kurz"]]]) {
-  test(`Lasttest: nach einem Start mit ${was} gibt es keinen Abgleich und keine Anfrage an Grafana, nach nacht schon`, async (t) => {
-    const ergebnisse = Object.fromEntries(arten.map((art) => [art, gemessen[art]]));
-    const [grafana, nachts] = await Promise.all([starteGrafana(t, BEIDE_SEITEN), starteGrafana(t, BEIDE_SEITEN)]);
-    const seite = await fasseZusammen(was, { ergebnisse, grafana });
-    assert.doesNotMatch(seite.text, /Abgleich/);
-    assert.deepEqual(grafana.anfragen, []);
-    await fasseZusammen("nacht", { ergebnisse: gemessen, grafana: nachts });
-    assert.ok(nachts.anfragen.length > 0, "nach nacht wird Grafana gefragt");
-  });
-}
+test("Lasttest: nach einem Start mit voll gibt es keinen Abgleich und keine Anfrage an Grafana", async (t) => {
+  const grafana = await starteGrafana(t, BEIDE_SEITEN);
+  const seite = await fasseZusammen("voll", { ergebnisse: gemessen, grafana });
+  assert.doesNotMatch(seite.text, /Abgleich/);
+  assert.deepEqual(grafana.anfragen, []);
+});
 
 test("Lasttest: hat nach nacht keine Art ein Ergebnis, sagt die Seite, dass der Abgleich deshalb fehlt", async (t) => {
   const seite = await fasseZusammen("nacht", { ergebnisse: {}, ausgaenge: { kurz: "failure" }, grafana: await starteGrafana(t, BEIDE_SEITEN) });
@@ -214,42 +210,43 @@ test("Lasttest: hat nach nacht keine Art ein Ergebnis, sagt die Seite, dass der 
   assert.deepEqual(zeilen, []);
 });
 
-const SEITEN = {
-  produktion: { dienst: DIENSTE.produktion, genannt: /Produktion/, nichtGenannt: /Staging|\bTest/ },
-  test: { dienst: DIENSTE.test, genannt: /Staging|\bTest/, nichtGenannt: /Produktion/ },
-};
-const UNLESBAR = /lesbar|lesen|liefer|antwort|HTTP|Fehler/i;
+test("Lasttest: antwortet Grafana zur Produktion mit einem Fehler, sagt ein Satz, dass der Abgleich fehlt, alles andere erscheint wie sonst und nichts Geheimes wird öffentlich", async (t) => {
+  const grafana = await starteGrafana(t, BEIDE_SEITEN, (frage) => (frage.includes(DIENSTE.produktion) ? { status: 500, text: JSON.stringify({ error: `${grafana.geheim.join(" ")} failed` }) } : undefined));
+  const ergebnisse = { ...gemessen, last: mitUrteil(gemessen.last, { gruen: false, gruende: ["verlorene_anrufe"] }) };
+  const seite = await fasseZusammen("nacht", { ergebnisse, ausgaenge: { last: "failure" }, grafana });
+  const { fehlt, zeilen, text } = seite.abgleich();
+  assert.equal(fehlt.length, 1, `genau ein Satz sagt, dass der Abgleich fehlt: ${text}`);
+  assert.deepEqual(zeilen, []);
+  assert.match(seite.zeile("kurz").urteil, /^grün/);
+  assert.match(seite.zeile("last").urteil, /^rot/);
+  assert.match(seite.text, /verlorene_anrufe/);
+  assert.deepEqual(seite.verlauf.map(({ art }) => art), ["kurz", "last"]);
+  assert.match(seite.umgebungen().serverPlan.produktion, /\w/);
+  ohneGeheimnis(seite, grafana);
+});
+
+const UNLESBAR = /lesbar|lesen|liefer/i;
+const NUR_PRODUKTION = { genannt: /die Produktion/, nichtGenannt: /Staging \(|für Staging/ };
 const STOERUNGEN = [
-  ["antwortet Grafana nicht", () => UNERREICHBAR, /antwort|erreich/i],
-  ["lehnt Grafana den Zugang ab", () => ({ status: 401, text: "unauthorized" }), UNLESBAR],
-  ["antwortet Grafana mit einem Fehler", (anfang) => ({ status: 500, text: JSON.stringify({ error: `${anfang} failed` }) }), UNLESBAR],
-  ["antwortet Grafana ohne JSON", () => ({ status: 200, text: "<html>Anmeldung</html>" }), UNLESBAR],
-  ["antwortet Grafana ohne Ergebnis", () => ({ status: 200, text: JSON.stringify({ status: "success" }) }), UNLESBAR],
-  ["kennt Grafana keine Reihe", undefined, /kein/i],
+  { fall: "Produktion: Grafana antwortet nicht", dienst: DIENSTE.produktion, antwort: UNERREICHBAR, ...NUR_PRODUKTION, grund: /antworten nicht/ },
+  { fall: "Produktion: Grafana lehnt den Zugang ab", dienst: DIENSTE.produktion, antwort: { status: 401, text: "unauthorized" }, ...NUR_PRODUKTION, grund: UNLESBAR },
+  { fall: "Produktion: Grafana antwortet mit einem Fehler", dienst: DIENSTE.produktion, antwort: { status: 500, text: "{}" }, ...NUR_PRODUKTION, grund: UNLESBAR },
+  { fall: "Produktion: Grafana antwortet ohne JSON", dienst: DIENSTE.produktion, antwort: { status: 200, text: "<html>Anmeldung</html>" }, ...NUR_PRODUKTION, grund: UNLESBAR },
+  { fall: "Produktion: Grafana antwortet ohne Ergebnis", dienst: DIENSTE.produktion, antwort: { status: 200, text: JSON.stringify({ status: "success" }) }, ...NUR_PRODUKTION, grund: UNLESBAR },
+  { fall: "Produktion: Grafana kennt keine Reihe", dienst: DIENSTE.produktion, antwort: { status: 200, text: JSON.stringify({ status: "success", data: { result: [] } }) }, ...NUR_PRODUKTION, grund: /kein/i },
+  { fall: "Test: Grafana antwortet mit einem Fehler", dienst: DIENSTE.test, antwort: { status: 500, text: "{}" }, genannt: /Staging/, nichtGenannt: /Produktion/, grund: UNLESBAR },
 ];
 
-describe("Lasttest: lassen sich die Zeiten einer Seite nicht lesen, sagt ein Satz, dass der Abgleich fehlt, warum und auf welcher Seite, und alles andere erscheint wie sonst", ZUGLEICH, () => {
-  for (const [seitenname, { dienst, genannt, nichtGenannt }] of Object.entries(SEITEN)) {
-    for (const [fall, antwort, grund] of STOERUNGEN) {
-      test(`${seitenname === "test" ? "Zeitfenster des Tests" : "Produktion"}: ${fall}`, async (t) => {
-        const andere = seitenname === "test" ? "produktion" : "test";
-        const grafana = await starteGrafana(t, antwort ? BEIDE_SEITEN : EIN_VORGANG[andere], (frage) => (antwort && frage.includes(dienst) ? antwort(grafana.geheim.join(" ")) : undefined));
-        const ergebnisse = { ...gemessen, last: mitUrteil(gemessen.last, { gruen: false, gruende: ["verlorene_anrufe"] }) };
-        const seite = await fasseZusammen("nacht", { ergebnisse, ausgaenge: { last: "failure" }, grafana });
-        const { fehlt, zeilen, text } = seite.abgleich();
-        assert.equal(fehlt.length, 1, `genau ein Satz sagt, dass der Abgleich fehlt: ${text}`);
-        const danach = fehlt[0].slice(fehlt[0].indexOf("fehlt"));
-        assert.match(danach, genannt);
-        assert.doesNotMatch(danach, nichtGenannt, "nur die betroffene Seite ist genannt");
-        assert.match(danach, grund);
-        assert.deepEqual(zeilen, []);
-        assert.match(seite.zeile("kurz").urteil, /^grün/);
-        assert.match(seite.zeile("last").urteil, /^rot/);
-        assert.match(seite.text, /verlorene_anrufe/);
-        assert.deepEqual(seite.verlauf.map(({ art }) => art), ["kurz", "last"]);
-        assert.match(seite.umgebungen().serverPlan.produktion, /\w/);
-        ohneGeheimnis(seite, grafana);
-      });
-    }
-  }
-});
+for (const { fall, dienst, antwort, genannt, nichtGenannt, grund } of STOERUNGEN) {
+  test(`Lasttest, Abgleich je Anbieter. ${fall}: der Satz, dass er fehlt, nennt diese Seite und den Grund`, async (t) => {
+    t.mock.timers.enable({ apis: ["Date"], now: JETZT_MS });
+    const grafana = await starteGrafana(t, BEIDE_SEITEN, (frage) => (frage.includes(dienst) ? antwort : undefined));
+    const umgebung = { STAGING_METRIK_URL: grafana.adresse, STAGING_METRIK_TOKEN: ZUGAENGE.STAGING_METRIK_TOKEN };
+    const block = await abgleichsblock([{ art: "last", zeitfenster: { beginnMs: um("06:00:05"), endeMs: um("06:15:05") } }], umgebung);
+    const saetze = block.split("\n").filter((zeile) => zeile.startsWith("Der Abgleich der Anbieter fehlt:"));
+    assert.equal(saetze.length, 1, block);
+    assert.match(saetze[0], genannt);
+    assert.doesNotMatch(saetze[0], nichtGenannt, "nur die betroffene Seite ist genannt");
+    assert.match(saetze[0], grund);
+  });
+}

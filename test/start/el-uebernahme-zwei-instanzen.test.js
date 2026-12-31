@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { createServer } from "node:http";
-import { test } from "node:test";
+import { before, test } from "node:test";
 
 import { mitVerbindung, POSTGRES_VARIABLE } from "../gemeinsam/postgres-datenbank.js";
+import { gemeinsamerStart } from "../gemeinsam/gemeinsamer-start.js";
 import { setzeFrist } from "../gemeinsam/frist-setzen.js";
 import { TELNYX_MESSZEILE_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
 import { postgresAenderungen, starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
@@ -17,14 +18,7 @@ const HTTP_OK = 200;
 const EINMAL = 1;
 const MANDANT = BOOTSTRAP_TENANT_ID;
 const FRISTEN_TAKT_MS = "200";
-const LEBENDER_BESITZER = "lebender-host:00000000-0000-4000-8000-0000000000a1";
-const KONVERSATION_FREMD = "conv_fremd_abfrage";
-const KONVERSATION_OHNE_BESITZER = "conv_ohne_besitzer";
-const KONVERSATION_EIGEN = "conv_eigen";
-const KONVERSATION_FREMD_SPAETER = "conv_fremd_abfrage_spaeter";
-const KONVERSATION_HAENGT = "conv_abruf_haengt";
-const KONVERSATION_TAKT_A = "conv_takt_a";
-const KONVERSATION_TAKT_B = "conv_takt_b";
+const KONVERSATION_HAENGT = "conv_call_haengt";
 const WEITERE_RUNDEN = 5;
 const PROFIL_OUTBOUND = "telnyx_outbound_el_convai";
 const PROFIL_INBOUND = "telnyx_inbound_el_convai";
@@ -77,7 +71,7 @@ async function starteInstanz(t, { db, attrappe, env = {} }) {
 }
 
 async function kennungen(sql) {
-  const { rows } = await sql.query(`SELECT kennung FROM instanz_lebenszeichen WHERE kennung <> $1`, [LEBENDER_BESITZER]);
+  const { rows } = await sql.query("SELECT kennung FROM instanz_lebenszeichen");
   return rows.map((zeile) => zeile.kennung);
 }
 
@@ -112,7 +106,7 @@ async function lebenszeichenSetzen(sql, kennung, sekundenAlt) {
 
 const fristJetztFaellig = (sql, callId, art) => setzeFrist((text, werte) => sql.query(text, werte), { callId, art, inZeit: "-1 second" });
 
-async function elAnrufAnlegen(sql, { id, besitzer, profil, konversation = null, abfrageFaellig = false, uebergabeFaellig = false }) {
+async function elAnrufAnlegen(sql, { id, besitzer, profil, konversation = null }) {
   await sql.query(
     `INSERT INTO call (id, tenant_id, stream_token, twilio_sid, direction, status, started_at, answered_at, provider,
        max_duration_s, cost_profile, elevenlabs_conversation_id, instanz)
@@ -120,8 +114,6 @@ async function elAnrufAnlegen(sql, { id, besitzer, profil, konversation = null, 
        'telnyx', 3600, $6, $7, $8)`,
     [id, MANDANT, `tok_${id}`, `CA_${id}`, profil === PROFIL_INBOUND ? "inbound" : "outbound", profil, konversation, besitzer],
   );
-  if (abfrageFaellig) await fristJetztFaellig(sql, id, "abfrage");
-  if (uebergabeFaellig) await fristJetztFaellig(sql, id, "uebergabe");
 }
 
 async function besitzerVon(sql, id) {
@@ -134,75 +126,88 @@ async function leaseGenommen(sql, id, art) {
   return (rows[0]?.lease ?? null) !== null;
 }
 
-test("Abfrage: B startet, waehrend der Besitzer lebt; B fragt dessen Gespraech nicht ab, ein Anruf ohne Besitzer schon, nach dem Ausfall uebernimmt B die Abfrage", { timeout: ZEITGRENZE_MS }, (t) =>
-  mitDatenbank(t, async ({ db, sql }) => {
-    const attrappe = await starteAttrappe(t);
-    const aenderungen = await schemaAnlegen(t, { db, attrappe });
-    await lebenszeichenSetzen(sql, LEBENDER_BESITZER, -3600);
-    await elAnrufAnlegen(sql, { id: "call_el_fremd", besitzer: LEBENDER_BESITZER, profil: PROFIL_OUTBOUND, konversation: KONVERSATION_FREMD, abfrageFaellig: true });
-    await elAnrufAnlegen(sql, { id: "call_el_ohne", besitzer: null, profil: PROFIL_OUTBOUND, konversation: KONVERSATION_OHNE_BESITZER, abfrageFaellig: true });
-    const b = await neueInstanzMitKennung(t, { db, sql, attrappe, aenderungen });
-    const beiB = beobachtung({ aenderungen, attrappe }, b.instanz);
-    await warteBis(t, beiB, () => leaseGenommen(sql, "call_el_ohne", "abfrage"));
-    await warteBis(t, beiB, () => attrappe.abfragen(KONVERSATION_OHNE_BESITZER) >= EINMAL);
-    assert.equal(await leaseGenommen(sql, "call_el_fremd", "abfrage"), false);
-    assert.equal(attrappe.abfragen(KONVERSATION_FREMD), 0);
-    assert.equal(await besitzerVon(sql, "call_el_fremd"), LEBENDER_BESITZER);
-    await elAnrufAnlegen(sql, { id: "call_el_eigen", besitzer: b.kennung, profil: PROFIL_OUTBOUND, konversation: KONVERSATION_EIGEN, abfrageFaellig: true });
-    await warteBis(t, beiB, () => attrappe.abfragen(KONVERSATION_EIGEN) >= EINMAL);
-    await lebenszeichenSetzen(sql, LEBENDER_BESITZER, 40);
-    await fristJetztFaellig(sql, "call_el_fremd", "abfrage");
-    await warteBis(t, beiB, () => attrappe.abfragen(KONVERSATION_FREMD) >= EINMAL);
-    await warteBis(t, beiB, async () => (await besitzerVon(sql, "call_el_fremd")) === b.kennung);
-  }),
-);
+const GRENZE = Object.freeze({ timeout: ZEITGRENZE_MS });
+const konversationVon = (callId) => `conv_${callId}`;
+const NOCH_LANGE = -3600;
+const AUSGEFALLEN = 40;
+const BESTAND_VOR_DEM_START_VON_B = [
+  { id: "call_el_fremd", besitzer: "besitzer-fremd", profil: PROFIL_OUTBOUND },
+  { id: "call_el_ohne", besitzer: null, profil: PROFIL_OUTBOUND },
+  { id: "call_el_ausfall", besitzer: "besitzer-ausfall", profil: PROFIL_OUTBOUND },
+  { id: "call_el_unlesbar", besitzer: "besitzer-unlesbar", profil: PROFIL_OUTBOUND },
+  { id: "call_uebergabe_fremd", besitzer: "besitzer-uebergabe", profil: PROFIL_INBOUND },
+  { id: "call_uebergabe_ohne", besitzer: null, profil: PROFIL_INBOUND },
+];
 
-test("Abfrage: ist das Lebenszeichen nicht lesbar, fragt B das fremde Gespraech ab", { timeout: ZEITGRENZE_MS }, (t) =>
-  mitDatenbank(t, async ({ db, sql }) => {
-    const attrappe = await starteAttrappe(t);
-    const aenderungen = await schemaAnlegen(t, { db, attrappe });
-    await lebenszeichenSetzen(sql, LEBENDER_BESITZER, -3600);
-    await elAnrufAnlegen(sql, { id: "call_el_unlesbar", besitzer: LEBENDER_BESITZER, profil: PROFIL_OUTBOUND, konversation: KONVERSATION_FREMD_SPAETER });
-    const b = await starteInstanz(t, { db, attrappe });
-    await sql.query(`REVOKE SELECT ON instanz_lebenszeichen FROM ${db.rolle}`);
+let umgebung;
+before(async (t) => {
+  umgebung = await gemeinsamerStart(t, (kontext, lauf) =>
+    mitDatenbank(kontext, async ({ db, sql }) => {
+      const attrappe = await starteAttrappe(kontext);
+      const aenderungen = await schemaAnlegen(kontext, { db, attrappe });
+      for (const { id, besitzer, profil } of BESTAND_VOR_DEM_START_VON_B) {
+        if (besitzer) await lebenszeichenSetzen(sql, besitzer, NOCH_LANGE);
+        await elAnrufAnlegen(sql, { id, besitzer, profil, konversation: profil === PROFIL_OUTBOUND ? konversationVon(id) : null });
+      }
+      const starte = () => neueInstanzMitKennung(kontext, { db, sql, attrappe, aenderungen, env: { ELEVENLABS_RESULT_POLL_MS: "100" } });
+      const b = await starte();
+      await lauf({ b, starte, db, sql, attrappe, beiB: beobachtung({ aenderungen, attrappe }, b.instanz) });
+    }),
+  );
+}, GRENZE);
+
+test("Abfrage: B fragt das Gespräch einer anderen laufenden Instanz nicht ab, ein Gespräch ohne Besitzer schon", GRENZE, async (t) => {
+  const { sql, attrappe, beiB } = umgebung;
+  await fristJetztFaellig(sql, "call_el_fremd", "abfrage");
+  await fristJetztFaellig(sql, "call_el_ohne", "abfrage");
+  await warteBis(t, beiB, () => attrappe.abfragen("conv_call_el_ohne") >= EINMAL);
+  assert.equal(await leaseGenommen(sql, "call_el_fremd", "abfrage"), false);
+  assert.equal(attrappe.abfragen("conv_call_el_fremd"), 0);
+  assert.equal(await besitzerVon(sql, "call_el_fremd"), "besitzer-fremd");
+});
+
+test("Abfrage: Fällt die Instanz eines Gesprächs aus, übernimmt B das Gespräch und fragt es ab", GRENZE, async (t) => {
+  const { b, sql, attrappe, beiB } = umgebung;
+  assert.equal(attrappe.abfragen("conv_call_el_ausfall"), 0, "solange der Besitzer lebt, fragt B nicht ab");
+  await lebenszeichenSetzen(sql, "besitzer-ausfall", AUSGEFALLEN);
+  await fristJetztFaellig(sql, "call_el_ausfall", "abfrage");
+  await warteBis(t, beiB, () => attrappe.abfragen("conv_call_el_ausfall") >= EINMAL);
+  await warteBis(t, beiB, async () => (await besitzerVon(sql, "call_el_ausfall")) === b.kennung);
+});
+
+test("Abfrage: ist das Lebenszeichen nicht lesbar, fragt B das fremde Gespraech ab", GRENZE, async (t) => {
+  const { db, sql, attrappe, beiB } = umgebung;
+  await sql.query(`REVOKE SELECT ON instanz_lebenszeichen FROM ${db.rolle}`);
+  try {
     await fristJetztFaellig(sql, "call_el_unlesbar", "abfrage");
-    await warteBis(t, beobachtung({ aenderungen, attrappe }, b), () => attrappe.abfragen(KONVERSATION_FREMD_SPAETER) >= EINMAL);
-  }),
-);
+    await warteBis(t, beiB, () => attrappe.abfragen("conv_call_el_unlesbar") >= EINMAL);
+  } finally {
+    await sql.query(`GRANT SELECT ON instanz_lebenszeichen TO ${db.rolle}`);
+  }
+});
 
-test("Abfrage: antwortet ElevenLabs auf einen Abruf nicht, fragt keine der beiden Instanzen dasselbe Gespraech ein zweites Mal ab, waehrend beide andere Gespraeche weiter abfragen", { timeout: ZEITGRENZE_MS }, (t) =>
-  mitDatenbank(t, async ({ db, sql }) => {
-    const attrappe = await starteAttrappe(t);
-    const aenderungen = await schemaAnlegen(t, { db, attrappe });
-    const umgebung = { db, sql, attrappe, aenderungen, env: { ELEVENLABS_RESULT_POLL_MS: "100" } };
-    const a = await neueInstanzMitKennung(t, umgebung);
-    const b = await neueInstanzMitKennung(t, umgebung);
-    const bei = beobachtung({ aenderungen, attrappe }, a.instanz);
-    await elAnrufAnlegen(sql, { id: "call_takt_a", besitzer: a.kennung, profil: PROFIL_OUTBOUND, konversation: KONVERSATION_TAKT_A, abfrageFaellig: true });
-    await elAnrufAnlegen(sql, { id: "call_takt_b", besitzer: b.kennung, profil: PROFIL_OUTBOUND, konversation: KONVERSATION_TAKT_B, abfrageFaellig: true });
-    await elAnrufAnlegen(sql, { id: "call_haengt", besitzer: null, profil: PROFIL_OUTBOUND, konversation: KONVERSATION_HAENGT, abfrageFaellig: true });
-    await warteBis(t, bei, () => attrappe.abfragen(KONVERSATION_HAENGT) >= EINMAL);
-    for (const konversation of [KONVERSATION_TAKT_A, KONVERSATION_TAKT_B]) {
-      const ziel = attrappe.abfragen(konversation) + WEITERE_RUNDEN;
-      await warteBis(t, bei, () => attrappe.abfragen(konversation) >= ziel);
-    }
-    assert.equal(attrappe.abfragen(KONVERSATION_HAENGT), EINMAL, "solange der erste Abruf laeuft, darf keine Instanz einen zweiten starten");
-  }),
-);
+test("Uebergabefrist: B leitet einen wartenden Anruf des lebenden Besitzers nicht um, nach dessen Ausfall schon", GRENZE, async (t) => {
+  const { sql, attrappe, beiB } = umgebung;
+  await fristJetztFaellig(sql, "call_uebergabe_fremd", "uebergabe");
+  await fristJetztFaellig(sql, "call_uebergabe_ohne", "uebergabe");
+  await warteBis(t, beiB, () => attrappe.umleitungen("CA_call_uebergabe_ohne") >= EINMAL);
+  assert.equal(await leaseGenommen(sql, "call_uebergabe_fremd", "uebergabe"), false);
+  assert.equal(attrappe.umleitungen("CA_call_uebergabe_fremd"), 0);
+  await lebenszeichenSetzen(sql, "besitzer-uebergabe", AUSGEFALLEN);
+  await warteBis(t, beiB, () => attrappe.umleitungen("CA_call_uebergabe_fremd") >= EINMAL);
+});
 
-test("Uebergabefrist: B leitet einen wartenden Anruf des lebenden Besitzers nicht um, nach dessen Ausfall schon", { timeout: ZEITGRENZE_MS }, (t) =>
-  mitDatenbank(t, async ({ db, sql }) => {
-    const attrappe = await starteAttrappe(t);
-    const aenderungen = await schemaAnlegen(t, { db, attrappe });
-    await lebenszeichenSetzen(sql, LEBENDER_BESITZER, -3600);
-    await elAnrufAnlegen(sql, { id: "call_uebergabe_fremd", besitzer: LEBENDER_BESITZER, profil: PROFIL_INBOUND, uebergabeFaellig: true });
-    await elAnrufAnlegen(sql, { id: "call_uebergabe_ohne", besitzer: null, profil: PROFIL_INBOUND, uebergabeFaellig: true });
-    const beiB = beobachtung({ aenderungen, attrappe }, await starteInstanz(t, { db, attrappe }));
-    await warteBis(t, beiB, () => leaseGenommen(sql, "call_uebergabe_ohne", "uebergabe"));
-    await warteBis(t, beiB, () => attrappe.umleitungen("CA_call_uebergabe_ohne") >= EINMAL);
-    assert.equal(await leaseGenommen(sql, "call_uebergabe_fremd", "uebergabe"), false);
-    assert.equal(attrappe.umleitungen("CA_call_uebergabe_fremd"), 0);
-    await lebenszeichenSetzen(sql, LEBENDER_BESITZER, 40);
-    await warteBis(t, beiB, () => attrappe.umleitungen("CA_call_uebergabe_fremd") >= EINMAL);
-  }),
-);
+test("Abfrage: antwortet ElevenLabs auf einen Abruf nicht, fragt keine der beiden Instanzen dasselbe Gespraech ein zweites Mal ab, waehrend jede ihr eigenes Gespraech weiter abfragt", GRENZE, async (t) => {
+  const { b, starte, sql, attrappe, beiB } = umgebung;
+  const a = await starte();
+  for (const [id, besitzer] of [["call_takt_a", a.kennung], ["call_takt_b", b.kennung], ["call_haengt", null]]) {
+    await elAnrufAnlegen(sql, { id, besitzer, profil: PROFIL_OUTBOUND, konversation: konversationVon(id) });
+    await fristJetztFaellig(sql, id, "abfrage");
+  }
+  await warteBis(t, beiB, () => attrappe.abfragen(KONVERSATION_HAENGT) >= EINMAL);
+  for (const konversation of ["conv_call_takt_a", "conv_call_takt_b"]) {
+    const ziel = attrappe.abfragen(konversation) + WEITERE_RUNDEN;
+    await warteBis(t, beiB, () => attrappe.abfragen(konversation) >= ziel);
+  }
+  assert.equal(attrappe.abfragen(KONVERSATION_HAENGT), EINMAL, "solange der erste Abruf laeuft, darf keine Instanz einen zweiten starten");
+});

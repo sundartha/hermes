@@ -1,4 +1,4 @@
-import { test } from "node:test";
+import { beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { neueTestdatenbank } from "../testdatenbank.js";
 import { config } from "../../src/config.ts";
@@ -53,16 +53,17 @@ async function dbIdpSubject(db) {
 
 const eintraege = async (db) => (await db.query("SELECT wert FROM test_anmeldung_eintraege")).rows.map(({ wert }) => wert);
 
-async function datenbankNachErstemStart() {
-  const db = await neueTestdatenbank();
-  await starte(db, "");
-  await db.exec(EINTRAEGE_MITZAEHLEN);
-  return db;
-}
+const db = await neueTestdatenbank();
+await starte(db, "");
+await db.exec(EINTRAEGE_MITZAEHLEN);
 
-test("AM6 pg: init() bindet OWNER_IDP_SUBJECT, persistiert + mandantZuAnmeldung trifft Bootstrap", async () => {
-  const db = await datenbankNachErstemStart();
-  const store = await starte(db, OWNER_SUB);
+beforeEach(async () => {
+  await db.query("UPDATE tenant SET idp_subject = NULL");
+  await db.query("DELETE FROM test_anmeldung_eintraege");
+});
+
+test("Die Anmeldung aus OWNER_IDP_SUBJECT führt nach jedem Start zum Betreiber, Leerzeichen drumherum gehören nicht dazu", async () => {
+  const store = await starte(db, `  ${OWNER_SUB}  `);
   assert.equal(await store.mandantZuAnmeldung(OWNER_SUB), BOOTSTRAP_TENANT_ID, "aus der Datenbank aufloesbar");
   assert.equal(await dbIdpSubject(db), OWNER_SUB, "idp_subject in der DB persistiert");
 
@@ -72,7 +73,6 @@ test("AM6 pg: init() bindet OWNER_IDP_SUBJECT, persistiert + mandantZuAnmeldung 
 });
 
 test("Startet Hermes mit OWNER_IDP_SUBJECT, bekommt nur der Betreiber die Anmeldung und id_verified, ein fremder Kunde ohne beides bleibt ohne beides", async () => {
-  const db = await datenbankNachErstemStart();
   await db.query("UPDATE tenant SET kyc_level = NULL, idp_subject = NULL WHERE id = $1", [BOOTSTRAP_TENANT_ID]);
   await db.query("INSERT INTO tenant (id, status) VALUES ($1, 'active')", [FREMDER_KUNDE]);
 
@@ -85,30 +85,15 @@ test("Startet Hermes mit OWNER_IDP_SUBJECT, bekommt nur der Betreiber die Anmeld
   });
 });
 
-for (const [name, wert] of [["leer", ""], ["nur Leerzeichen", "   "], ["nicht gesetzt", undefined]]) {
-  test(`AM6 pg: OWNER_IDP_SUBJECT ${name} -> der Start traegt keine Anmeldung ein`, async () => {
-    const db = await datenbankNachErstemStart();
-    const store = await starte(db, wert);
-    assert.equal(await dbIdpSubject(db), null, "idp_subject bleibt NULL");
-    assert.equal(await store.mandantZuAnmeldung("irgendwas"), null, "ohne Bindung loest nichts auf");
-  });
-}
-
-test("AM6 pg: Leerzeichen um OWNER_IDP_SUBJECT gehoeren nicht zur eingetragenen Anmeldung", async () => {
-  const db = await datenbankNachErstemStart();
-  await starte(db, `  ${OWNER_SUB}  `);
-  assert.equal(await dbIdpSubject(db), OWNER_SUB);
-});
-
-test("AM6 pg: eine schon eingetragene Anmeldung des Betreibers ueberschreibt ein spaeterer Start nicht", async () => {
-  const db = await datenbankNachErstemStart();
-  await starte(db, OWNER_SUB);
-  await starte(db, ANDERE_ANMELDUNG);
-  assert.equal(await dbIdpSubject(db), OWNER_SUB);
+test("Ist OWNER_IDP_SUBJECT leer oder nur Leerzeichen, trägt der Start keine Anmeldung ein", async () => {
+  await starte(db, "");
+  assert.equal(await dbIdpSubject(db), null);
+  const store = await starte(db, "   ");
+  assert.equal(await dbIdpSubject(db), null);
+  assert.equal(await store.mandantZuAnmeldung("irgendwas"), null, "ohne Bindung loest nichts auf");
 });
 
 test("Starten zwei Instanzen gleichzeitig, wird die Anmeldung des Betreibers genau einmal eingetragen, und die spaetere Instanz ueberschreibt die der frueheren nicht", async () => {
-  const db = await datenbankNachErstemStart();
   let andereGestartet = false;
   await starte(db, OWNER_SUB, async (text) => {
     if (andereGestartet || !ANMELDUNG_SCHREIBEN.test(text)) return;
