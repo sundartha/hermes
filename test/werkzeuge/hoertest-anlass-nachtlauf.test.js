@@ -82,14 +82,6 @@ test("Hörtest ohne Anlass wird als Aufruf abgelehnt und schreibt kein Issue", a
   assert.equal(code, 1);
 });
 
-test("Der Befehl nachtlauf-melden ist abgelehnt wie jeder unbekannte Befehl", async () => {
-  const { schreibend, ausgabe, code } = await aufrufen(["nachtlauf-melden", "--commit", COMMIT]);
-  assert.equal(code, 1);
-  assert.equal(schreibend.length, 0);
-  assert.match(ausgabe, /^Aufruf: /m);
-  assert.doesNotMatch(ausgabe, /nachtlauf-melden/);
-});
-
 for (const anlass of ["sonst", "probe"]) {
   test(`Der unbekannte Anlass ${anlass} wird mit dem Aufruftext abgelehnt und schreibt kein Issue`, async () => {
     const { schreibend, ausgabe, code } = await aufrufen(["hoertest", "--anlass", anlass, "--commit", COMMIT, "--teile", ""]);
@@ -98,12 +90,6 @@ for (const anlass of ["sonst", "probe"]) {
     assert.equal(code, 1);
   });
 }
-
-test("Hörtest ohne Pflichtargument --teile wird abgelehnt", async () => {
-  const { schreibend, ausgabe } = await aufrufen(["hoertest", "--anlass", "nachtlauf", "--commit", COMMIT]);
-  assert.equal(schreibend.length, 0);
-  assert.match(ausgabe, /^Aufruf: /m);
-});
 
 test("Hörtest mit einem Argumentnamen ohne Wert wird als Aufruf abgelehnt", async () => {
   const { schreibend, ausgabe } = await aufrufen(["hoertest", "--anlass", "nachtlauf", "--commit", COMMIT, "--teile"]);

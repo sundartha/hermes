@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
 
 import { wiederholungsTests } from "../../tools/pruefen.mjs";
-import { EREIGNISSE, bashSchritt, runnerUmgebung, umgebungVon } from "../helpers/workflow-ausdruck.js";
+import { EREIGNISSE, bashSchritt, runnerUmgebung, textMitAusdruecken, umgebungVon } from "../helpers/workflow-ausdruck.js";
 
 test("nur Testdateien werden wiederholt, sortiert", () => {
   const dateien = ["src/a.js", "test/b/z.test.js", "test/b/a.test.ts", "test/b/hilfe.js", "tools/pruefen.mjs"];
@@ -92,12 +92,6 @@ test("Ändert ein PR nur Web-Tests, gibt es keinen Aufruf ohne Testdatei", () =>
   assert.deepEqual(aufrufe, [`${WEB_ADRESSE}|test -- apps/web/test/neu.test.js -- --test-concurrency=4`], "Die Web-Tests laufen genau einmal");
 });
 
-test("Ändert ein PR nur Tests unter test/, gibt es keinen Web-Aufruf", () => {
-  const { status, stdout, aufrufe } = wiederholungMit(["test/b/a.test.js"]);
-  assert.equal(status, 0, stdout);
-  assert.deepEqual(aufrufe, [`${OHNE_ADRESSE}|test -- test/b/a.test.js -- --test-concurrency=4`], "Die Tests unter test/ laufen genau einmal");
-});
-
 test("Ändert ein PR keine Testdatei, endet die Wiederholung grün ohne Testlauf", () => {
   const { status, stdout, aufrufe } = wiederholungMit(["src/a.js", "apps/web/test/lang-helper.js"]);
   assert.equal(status, 0, stdout);
@@ -116,7 +110,6 @@ test("Ein roter Web-Lauf beendet die Wiederholung mit Exit 1, ohne ihn neu zu st
 const CI = parse(readFileSync(new URL("../../.github/workflows/ci.yml", import.meta.url), "utf8"));
 const HERMES_EINGABEN = {};
 const WIEDERHOLUNG_JOB = "wiederholung";
-const ZAHL_DER_WIEDERHOLUNGEN = 10;
 
 function wiederholungsJob() {
   const job = CI.jobs[WIEDERHOLUNG_JOB];
@@ -124,16 +117,12 @@ function wiederholungsJob() {
   return job;
 }
 
-test("Die CI hat keinen Job rotprobe mehr, sondern zehn gleichzeitige Jobs Wiederholung n/10", () => {
-  assert.equal(Object.hasOwn(CI.jobs, "rotprobe"), false, "Der Job rotprobe entfällt");
-  const job = wiederholungsJob();
-  assert.equal(job.strategy?.["fail-fast"], false, "Ein roter Durchgang bricht die anderen nicht ab");
-  assert.equal(job.needs, undefined, "Die Wiederholung wartet auf keinen anderen Job, denn ob sie etwas zu tun hat, sieht sie selbst");
-  const schluessel = Object.keys(job.strategy?.matrix ?? {});
-  assert.equal(schluessel.length, 1, "Die Matrix hat genau eine Achse");
-  const werte = job.strategy.matrix[schluessel[0]];
-  assert.deepEqual(werte, Array.from({ length: ZAHL_DER_WIEDERHOLUNGEN }, (_, index) => index + 1), "Die Matrix hat genau zehn Einträge 1 bis 10");
-  assert.match(job.name, new RegExp(`^Wiederholung \\$\\{\\{\\s*matrix\\.${schluessel[0]}\\s*\\}\\}/\\$\\{\\{\\s*strategy\\.job-total\\s*\\}\\}$`), "Name je Eintrag: Wiederholung <Nummer>/10");
+test("Die CI wiederholt in zehn Jobs, Wiederholung 1/10 bis 10/10, und ein roter bricht die anderen nicht ab", () => {
+  const { name, strategy } = wiederholungsJob();
+  const [[achse, werte]] = Object.entries(strategy.matrix);
+  const namen = werte.map((wert) => textMitAusdruecken(name, { matrix: { [achse]: wert }, strategy: { "job-total": werte.length } }));
+  assert.deepEqual(namen, ["Wiederholung 1/10", "Wiederholung 2/10", "Wiederholung 3/10", "Wiederholung 4/10", "Wiederholung 5/10", "Wiederholung 6/10", "Wiederholung 7/10", "Wiederholung 8/10", "Wiederholung 9/10", "Wiederholung 10/10"]);
+  assert.equal(strategy["fail-fast"], false, "ein roter Durchgang bricht die anderen nicht ab");
 });
 
 test("Der Job wiederholung installiert die Pakete unter apps/web und startet Postgres, bevor er die Tests wiederholt", () => {

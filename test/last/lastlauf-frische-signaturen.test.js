@@ -125,6 +125,8 @@ test("Lastlauf frisch signiert: ohne Wiederholung traegt der eine k6-Aufruf den 
       `k6-Aufruf: alle Webhooks mit telnyx-timestamp ${aufrufS} statt ${START_S} vom Start der Umgebung, war ${[...new Set(zeitstempel(konfiguration))]}`,
     );
     pruefeSignaturen(konfiguration, SCHLUESSEL.publicKey);
+    const { gueltig } = konfiguration.webhooks;
+    assert.equal(new Set(gueltig.map(({ koerper }) => koerper)).size, WEBHOOKS_IM_TEST, "jeder Webhook meldet einen anderen Anruf");
     assert.ok(!text.includes("PRIVATE KEY"), "die k6-Konfiguration enthaelt keinen privaten Schluessel");
   });
 });

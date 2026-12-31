@@ -60,6 +60,8 @@ test("Schliessen schliesst die offene Zeile (Historie bleibt stehen)", async () 
   const zeilen = await zeilenZu(code);
   assert.equal(zeilen.length, 1, "die Zeile selbst bleibt stehen (Historie)");
   assert.equal(zeilen[0].closedAt, EINE_MINUTE_ISO);
+  await ausfall.markerSchliessen({ code, nowMs: EINE_MINUTE_MS + 60_000 });
+  assert.equal((await zeilenZu(code))[0].closedAt, EINE_MINUTE_ISO, "ein späteres Schliessen ändert den Zeitpunkt nicht");
 });
 
 test("Schliessen ohne offene Zeile -> kein Wurf, keine Zeile", async () => {
