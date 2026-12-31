@@ -46,12 +46,13 @@ let kontoDerBestellung = null;
 
 export const bestellungLaeuftAuf = () => kontoDerBestellung;
 
-function setzeKonto(email) {
+function setzeKonto(email, aboBeendet) {
   if (email !== kontoDerBestellung) element("zustimmung").checked = false;
   kontoDerBestellung = email;
   element("neukunde").hidden = Boolean(email);
   element("konto").hidden = !email;
   fuelleText(element("kontoName"), "buchen.angemeldetAls", { email: email ?? "" });
+  element("aboBeendet").hidden = !aboBeendet;
   element("angaben").hidden = Boolean(email);
 }
 
@@ -61,11 +62,11 @@ function raeumeMeldungenAb() {
   element("kontoHindernis").hidden = true;
 }
 
-export function bereiteFormularVor({ kontoEmail, zustimmungText, bezahle }) {
+export function bereiteFormularVor({ kontoEmail, aboBeendet, zustimmungText, bezahle }) {
   const knopf = element("kaufen");
   sperre("kauf", false);
   raeumeMeldungenAb();
-  setzeKonto(kontoEmail);
+  setzeKonto(kontoEmail, aboBeendet);
   setzeZustimmung(zustimmungText);
   element("email").oninput = () => {
     element("kontoHindernis").hidden = true;

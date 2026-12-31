@@ -156,7 +156,12 @@ async function zeigeBestellung(plan, sitzung, ansicht) {
       fassung = neue;
     },
   };
-  bereiteFormularVor({ kontoEmail: email, zustimmungText: zustimmung.text, bezahle: (angaben) => bezahle(kauf, angaben) });
+  bereiteFormularVor({
+    kontoEmail: email,
+    aboBeendet: Boolean(email) && email === ansicht.kontoMitBeendetemAbo,
+    zustimmungText: zustimmung.text,
+    bezahle: (angaben) => bezahle(kauf, angaben),
+  });
   trageNummernlandEin(nummernlaender);
   trageTarifEin(plan);
   ansicht.zeige("bestellung");

@@ -47,6 +47,7 @@ test("Laufendes Starter-Abo: der Kunde sieht seine E-Mail-Adresse, Tarif, Preis,
       ],
       publishableKey: STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH,
       email: mailadresseVon("erfolg"),
+      aboBeendet: false,
     },
   });
   assert.deepEqual(await beiStripe("erfolg"), vorher, "Ansehen ändert bei Stripe nichts");
@@ -79,7 +80,7 @@ test("Pro mit vorgemerktem Wechsel zu Starter: der Kunde sieht Pro, den Wechsel 
   );
 });
 
-test("Abo beendet: der Kunde sieht kein Abo mehr, seine alten Rechnungen aber weiter", async () => {
+test("Abo beendet: der Kunde erfährt das und sieht kein Abo mehr, seine alten Rechnungen aber weiter", async () => {
   const kunde = await angemeldeterKunde("beendet", starterBestand("beendet", { abos: [aboVon("beendet", { status: "canceled", ended_at: PERIODE.beginn })] }));
 
   assert.deepEqual(await kunde.hole(STAND), {
@@ -90,6 +91,7 @@ test("Abo beendet: der Kunde sieht kein Abo mehr, seine alten Rechnungen aber we
       invoices: [{ createdAt: PERIODE.beginn, amountCents: 594, currency: "eur", status: "paid", pdfUrl: "https://pay.stripe.test/in_beendet/pdf", dueCents: null }],
       publishableKey: STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH,
       email: mailadresseVon("beendet"),
+      aboBeendet: true,
     },
   });
 });
@@ -156,7 +158,7 @@ test("Noch nie gekauft: der Kunde sieht einen leeren Stand, und bei Stripe kommt
 
   assert.deepEqual(await besucher.hole(STAND), {
     status: 200,
-    body: { subscription: null, paymentMethod: null, invoices: [], publishableKey: STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH, email: mailadresseVon("nie_gekauft") },
+    body: { subscription: null, paymentMethod: null, invoices: [], publishableKey: STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH, email: mailadresseVon("nie_gekauft"), aboBeendet: false },
   });
   assert.deepEqual(await nachbau.anfragen(), vorher);
 });

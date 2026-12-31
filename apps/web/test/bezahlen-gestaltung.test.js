@@ -4,6 +4,7 @@ import {
   ACCOUNT_EXISTS,
   DESKTOP,
   EMAIL,
+  ENDED_SUBSCRIPTION,
   HALF_OFF_FOR_THREE_MONTHS,
   HTTP,
   NAME,
@@ -12,6 +13,7 @@ import {
   READY_TO_PAY,
   SHOWN,
   SKIP,
+  SUBSCRIPTION_ENDED,
   VOUCHER,
   WITHOUT_SUBSCRIPTION,
   buy,
@@ -148,6 +150,15 @@ const STATES = [
       assert.ok(text.includes(LONG_EMAIL), `Die Adresse des Kontos steht nicht da (gesehen: „${text}“)`);
       await clickOnControl(tab, OTHER_ACCOUNT[lang]);
       await tab.until("Die Meldung zum gescheiterten Abmelden steht da", `${SHOWN}.messages.some((message) => /Abmelden hat nicht geklappt|Signing out didn’t work/.test(message))`);
+    },
+  },
+  {
+    what: "Angemeldet, und das Abo ist beendet",
+    given: { subscription: ENDED_SUBSCRIPTION, checkout: checkoutReady(EMAIL) },
+    views: [...VIEWS, { size: DESKTOP, lang: "en", browserLanguage: "en-US" }],
+    async reach(tab, lang) {
+      const { text } = await shownOrder(tab);
+      assert.ok(text.includes(SUBSCRIPTION_ENDED[lang]), `„${SUBSCRIPTION_ENDED[lang]}“ steht nicht da (gesehen: „${text}“)`);
     },
   },
 ];

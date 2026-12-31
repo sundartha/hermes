@@ -22,14 +22,14 @@ const rueckkehr = new URLSearchParams(location.search);
 async function oeffne(bekannterStand) {
   if (rueckkehr.get("sub") === "account_exists") return zeigeAnsicht("kontoVorhanden");
   zeigeAnsicht("laden");
-  const { ansicht, betreiber } = bekannterStand ?? (await standDesAbos());
+  const { ansicht, betreiber, aboBeendet, email } = bekannterStand ?? (await standDesAbos());
   document.getElementById("wuenscheLink").hidden = !betreiber;
   if (ansicht === "abo") return zumAbo();
   if (ansicht !== "frei") return zeigeAnsicht(ansicht);
   forgetWindow();
   vergissEinrichtung();
   document.getElementById("zahlungGescheitert").hidden = rueckkehr.get("sub") !== "failed";
-  await buchen({ zeige: zeigeAnsicht, zeigeBestehendesAbo });
+  await buchen({ zeige: zeigeAnsicht, zeigeBestehendesAbo, kontoMitBeendetemAbo: aboBeendet ? email : null });
 }
 
 let letztePruefung = null;
