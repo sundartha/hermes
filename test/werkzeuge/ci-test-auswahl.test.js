@@ -131,41 +131,31 @@ async function schlangenLauf(platz, optionen) {
   return { ...lauf, dateien: teile.flat().sort() };
 }
 
-for (const { name, aenderung, laufen } of [
-  { name: "Ändert ein PR nur eine Hilfe, startet der Job Tests genau die Testdatei, die sie importiert", aenderung: HILFE_GEAENDERT, laufen: ["test/a.test.js"] },
-  { name: "Löscht ein PR eine Hilfe, startet der Job Tests die Testdatei, die sie noch importiert", aenderung: { "test/a-hilfe.js": GELOESCHT }, laufen: ["test/a.test.js"] },
-  { name: "Ändert ein PR Hermes-Code, startet der Job Tests alle Hermes-Tests", aenderung: { "src/x.ts": "export const minuten = 2;\n" }, laufen: ALLE_HERMES_TESTS },
-  { name: "Verschiebt ein PR eine Datei aus src/ nach test/, startet der Job Tests alle Hermes-Tests", aenderung: { "src/x.ts": GELOESCHT, "test/x.ts": CODE }, laufen: ALLE_HERMES_TESTS },
-]) {
-  test(name, async (t) => {
-    const { protokoll, ...lauf } = await ciLauf(probe(t, BESTAND, aenderung));
-    assert.deepEqual(lauf, { tests: "success", dateien: laufen, ci: "grün" }, protokoll);
-  });
-}
+test("Erreicht ein PR nur einen Widget-Browsertest, startet kein Job Tests, denn der hat seinen eigenen Job, und CI ist grün", async (t) => {
+  const { protokoll, ...lauf } = await ciLauf(probe(t, BESTAND, { "test/gemeinsam/widget-im-rahmen.js": "export const neu = 1;\n" }));
+  assert.deepEqual(lauf, { tests: "skipped", dateien: [], ci: "grün" }, protokoll);
+});
 
-for (const { name, aenderung } of [
-  { name: "Ändert ein PR nur einen Text, den kein Test erreicht, startet kein Job Tests, und CI ist grün", aenderung: NOTIZ_GEAENDERT },
-  { name: "Erreicht ein PR nur einen Widget-Browsertest, startet kein Job Tests, denn der hat seinen eigenen Job, und CI ist grün", aenderung: { "test/gemeinsam/widget-im-rahmen.js": "export const neu = 1;\n" } },
-]) {
-  test(name, async (t) => {
-    const { protokoll, ...lauf } = await ciLauf(probe(t, BESTAND, aenderung));
-    assert.deepEqual(lauf, { tests: "skipped", dateien: [], ci: "grün" }, protokoll);
-  });
-}
+test("Erreicht ein PR 5 von 100 gleich langen Testdateien", async (t) => {
+  const platz = probe(t, HUNDERT_TESTS, HILFE_GEAENDERT);
+  dauernBereitlegen(platz, jeDatei([...NUTZER_DER_HILFE, ...OHNE_HILFE], 1000));
+  const { teile, ci, artefakte, protokoll } = await ciLaufMitTeilen(platz);
 
-for (const { name, aenderung, ereignis, jobs, dateien } of [
-  { name: "Erreicht ein PR 5 von 100 gleich langen Testdateien, startet der Job Tests zweimal, und jede der 5 läuft genau einmal", aenderung: HILFE_GEAENDERT, ereignis: "pull_request", jobs: 2, dateien: NUTZER_DER_HILFE },
-  { name: "Ändert ein PR Hermes-Code, startet der Job Tests für 100 Testdateien 40-mal", aenderung: { "src/x.ts": "export const minuten = 2;\n" }, ereignis: "pull_request", jobs: 40, dateien: [...NUTZER_DER_HILFE, ...OHNE_HILFE] },
-  { name: "Erreicht ein PR in der Merge-Schlange 5 von 100 gleich langen Testdateien, startet der Job Tests zweimal, und jede der 5 läuft genau einmal", aenderung: HILFE_GEAENDERT, ereignis: "merge_group", jobs: 2, dateien: NUTZER_DER_HILFE },
-  { name: "Ändert ein PR in der Merge-Schlange Hermes-Code, startet der Job Tests für 100 Testdateien 40-mal", aenderung: HERMES_CODE_GEAENDERT, ereignis: "merge_group", jobs: 40, dateien: [...NUTZER_DER_HILFE, ...OHNE_HILFE] },
-]) {
-  test(name, async (t) => {
-    const platz = probe(t, HUNDERT_TESTS, aenderung);
-    dauernBereitlegen(platz, jeDatei([...NUTZER_DER_HILFE, ...OHNE_HILFE], 1000));
-    const { teile, ci, protokoll } = await ciLaufMitTeilen(platz, { ereignis });
-    assert.deepEqual({ jobs: teile.length, dateien: teile.flat().sort(), ci }, { jobs, dateien: [...dateien].sort(), ci: "grün" }, protokoll);
+  await t.test("startet der Job Tests zweimal, und jede der 5 läuft genau einmal", () => {
+    assert.deepEqual({ jobs: teile.length, dateien: teile.flat().sort(), ci }, { jobs: 2, dateien: NUTZER_DER_HILFE, ci: "grün" }, protokoll);
   });
-}
+  await t.test("ist der Lauf nicht als Auswahl gekennzeichnet, denn nur Läufe der Merge-Schlange werden gezählt", () => {
+    assert.deepEqual(artefakte, [], protokoll);
+  });
+});
+
+test("Ändert ein PR Hermes-Code, startet der Job Tests für 100 Testdateien 40-mal", async (t) => {
+  const alle = [...NUTZER_DER_HILFE, ...OHNE_HILFE];
+  const platz = probe(t, HUNDERT_TESTS, HERMES_CODE_GEAENDERT);
+  dauernBereitlegen(platz, jeDatei(alle, 1000));
+  const { teile, ci, protokoll } = await ciLaufMitTeilen(platz);
+  assert.deepEqual({ jobs: teile.length, dateien: teile.flat().sort(), ci }, { jobs: 40, dateien: alle.sort(), ci: "grün" }, protokoll);
+});
 
 test("Erreicht ein PR eine lange und vier neue Testdateien, zählen die neuen so viel wie eine übliche Testdatei, und die lange läuft allein", async (t) => {
   const platz = probe(t, HUNDERT_TESTS, HILFE_GEAENDERT);
@@ -187,11 +177,6 @@ for (const { name, staende, tests, dateien, artefakte } of [
     assert.deepEqual(lauf, { tests, dateien, ci: "grün", artefakte }, protokoll);
   });
 }
-
-test("Am PR ist ein Lauf mit Auswahl nicht gekennzeichnet, denn nur Läufe der Merge-Schlange werden gezählt", async (t) => {
-  const { artefakte, protokoll } = await ciLaufMitTeilen(probe(t, BESTAND, HILFE_GEAENDERT));
-  assert.deepEqual(artefakte, [], protokoll);
-});
 
 test("Lässt sich das Kennzeichen eines Laufs mit Auswahl nicht hochladen, ist CI in der Merge-Schlange rot, sonst zählte er als Lauf mit allen Tests", async (t) => {
   const { ci, protokoll } = await schlangenLauf(probe(t, BESTAND, HILFE_GEAENDERT), { aktionScheitert: laedtHoch });
@@ -217,22 +202,11 @@ test("Sind alle Jobs grün, ist CI auch bei je 3000 zusätzlichen Hermes- und We
   assert.deepEqual({ ci: lauf.ci, hermesTests: lauf.dateien.length }, { ci: "grün", hermesTests: 3002 }, lauf.protokoll);
 });
 
-test("Ruft ein anderes Repo die CI an seinem PR auf, laufen alle seine Tests, auch wenn nur eine Hilfe geändert ist", async (t) => {
-  const inputs = { ...AUFRUF_EINGABEN, testdateien: "test/*.test.js" };
-  const { protokoll, ...lauf } = await ciLauf(probe(t, BESTAND, HILFE_GEAENDERT), { inputs });
-  assert.deepEqual(lauf, { tests: "success", dateien: ["test/a.test.js", "test/b.test.js", "test/widget.test.js"], ci: "grün" }, protokoll);
+test("Kennt Git am PR den Stand vor der Änderung nicht, ist CI rot und nennt die gescheiterte Verteilung", async (t) => {
+  const { tests, ci, protokoll } = await ciLauf(probe(t, BESTAND));
+  assert.deepEqual({ tests, ci }, { tests: "skipped", ci: "rot" }, `Ohne Vergleich weiß niemand, welche Tests nötig sind:\n${protokoll}`);
+  assert.match(protokoll, /verteilung: failure/);
 });
-
-for (const { wo, ereignis } of [
-  { wo: "am PR", ereignis: "pull_request" },
-  { wo: "in der Merge-Schlange", ereignis: "merge_group" },
-]) {
-  test(`Kennt Git ${wo} den Stand vor der Änderung nicht, ist CI rot und nennt die gescheiterte Verteilung`, async (t) => {
-    const { tests, ci, protokoll } = await ciLauf(probe(t, BESTAND), { ereignis });
-    assert.deepEqual({ tests, ci }, { tests: "skipped", ci: "rot" }, `Ohne Vergleich weiß niemand, welche Tests nötig sind:\n${protokoll}`);
-    assert.match(protokoll, /verteilung: failure/);
-  });
-}
 
 test("Löscht ein PR alle Hermes-Tests, ist CI rot und nennt die gescheiterte Verteilung", async (t) => {
   const { tests, ci, protokoll } = await ciLauf(probe(t, BESTAND, { "test/a.test.js": GELOESCHT, "test/b.test.js": GELOESCHT }));

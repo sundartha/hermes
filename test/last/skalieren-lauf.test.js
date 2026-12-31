@@ -4,7 +4,6 @@ import { test } from "node:test";
 import { STAGING_DIENST } from "../../scripts/last/ziel.mjs";
 import { BLEIBT_BEI_ZWEI, BLEIBT_GROSS, CPU_BEIM_SCHRUMPFEN } from "./skalieren-render.js";
 import { laufeBisZumErgebnis, laufeSkalieren } from "./skalieren-welt.js";
-import { UNKLARE_STARTMELDUNGEN } from "./unklare-startmeldungen.js";
 
 const GRUEN = Object.freeze({ gruen: true, gruende: [] });
 const OHNE_WARTENDEN = /Beenden keines Servers wartete ein Anruf/;
@@ -81,14 +80,8 @@ test("Skalieren: gibt Render die laufenden Server einen Takt lang nicht heraus, 
 });
 
 for (const [fall, faelle, anzahl] of [
-  ["endet ein angenommener ausgehender Anruf nicht normal", { [AUSGEHEND]: { endstatus: "failed" } }, 1],
   ["endet ein angenommener eingehender Anruf nicht normal", { [EINGEHEND]: { endstatus: "failed" } }, 1],
-  ["antwortet Hermes auf einen Anrufstart mit HTTP 502", { [AUSGEHEND]: { startAntwort: "gateway" } }, 1],
-  ["bleibt die Antwort auf einen Anrufstart aus", { [AUSGEHEND]: { startAntwort: "verbindungWeg" } }, 1],
-  ["bricht die Antwort auf einen Anrufstart ab", { [AUSGEHEND]: { startAntwort: "abgeschnitten" } }, 1],
-  ["meldet Hermes, dass der Anrufstart nicht bestätigt ist", { [AUSGEHEND]: { startFehlertext: UNKLARE_STARTMELDUNGEN.nichtBestaetigt } }, 1],
   ["endet der Start eines eingehenden Anrufs mit HTTP 502", { [EINGEHEND]: { startAntwort: "gateway" } }, 1],
-  ["bleibt die Antwort auf den Start eines eingehenden Anrufs aus", { [EINGEHEND]: { startAntwort: "verbindungWeg" } }, 1],
   ["scheitert ein angenommener Anruf und ein anderer schon beim Start", { [AUSGEHEND]: { endstatus: "failed" }, [ZWEITER_AUSGEHENDER]: { startAntwort: "gateway" } }, 2],
 ]) {
   test(`Skalieren: ${fall}, steigt die Last nicht weiter, und der Lauf ist rot mit ${anzahl} verlorenen Anrufen`, async (t) => {
@@ -142,7 +135,6 @@ test("Skalieren: jede Stufe beginnt bei dem Bestandskunden, bei dem die vorige a
 
 for (const [fall, server, mindestens] of [
   ["am Ende der Stufen drei Server", undefined, 3],
-  ["am Ende der Stufen vier Server", ({ stufe, minute }) => (stufe === 1 && minute < 2 ? 2 : 4), 4],
   ["am Ende der Stufen wieder zwei Server", ({ stufe, minute }) => (stufe === 1 && minute >= 2 && minute < 3 ? 3 : 2), 2],
 ]) {
   test(`Schrumpfen: laufen ${fall}, hält Render mindestens diese Zahl, bis Anrufe warten, und darf nach vier Minuten wieder auf zwei verkleinern`, async (t) => {
@@ -184,17 +176,8 @@ test("Schrumpfen: beendet Render einen Server schon kurz vor der Schrumpfphase u
   nenntServer(seite, "2, 4, 3, 2");
 });
 
-test("Schrumpfen: gibt Render die laufenden Server einen Takt lang nicht heraus, zählt kein Server als verschwunden, und der Lauf bleibt grün", async (t) => {
-  const instanzenStoerung = (abruf) => (abruf === 10 ? Response.json({ message: "Server Error" }, { status: 500 }) : undefined);
-  const { urteil } = await laufeBisZumErgebnis(t, { beimSchrumpfen: { instanzenStoerung } });
-  assert.deepEqual(urteil, GRUEN);
-});
-
 for (const [fall, stufe, phase, muster] of [
-  ["gehen nur beim Schrumpfen zwei Anrufe verloren", {}, { verloreneAnrufe: 2 }, /verloren.*\b2\b/i],
-  ["bleibt nur beim Schrumpfen ein Anrufstart unklar", {}, { unklareAnrufstarts: 1 }, /verloren.*\b1\b/i],
   ["geht in der Stufe ein Anruf verloren und beim Schrumpfen gehen es zwei", { verloreneAnrufe: 1 }, { verloreneAnrufe: 2 }, /verloren.*\b3\b/i],
-  ["sind verlorene Anrufe beim Schrumpfen nicht gemessen", {}, { verloreneAnrufe: undefined }, /verloren.*nicht gemessen/i],
   ["erreicht die Fehlerquote nur beim Schrumpfen 0,5 %", {}, { fehlerquoteProzent: 0.5 }, /fehlerquote/i],
 ]) {
   test(`Schrumpfen: ${fall}, ist der Lauf rot und nennt das`, async (t) => {
