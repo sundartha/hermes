@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import pg from "pg";
 
+import { warteBis } from "../pg-helpers.js";
 import { echteDatenbank } from "./postgres-datenbank.js";
 import { WEB_SITZUNGS_GEHEIMNIS } from "./erfundene-geheimnisse.js";
 import { warteAuf } from "./instanz-ausgabe.js";
@@ -72,6 +73,24 @@ export async function oeffneSpeicherMitHaltestellen(t, konfiguration = {}) {
   const verwaltung = await db.verbinden();
   verwaltung.on("error", () => {});
   return { store, db, sql: (text, werte) => verwaltung.query(text, werte) };
+}
+
+export async function halteTabelleAn(t, { db, sperren }, { tabelle, auch }) {
+  const halter = await db.verbinden();
+  t.after(() => halter.end());
+  const loslassen = () => halter.query("ROLLBACK");
+  await halter.query("BEGIN");
+  await halter.query(`LOCK TABLE ${tabelle} IN ${auch === "lesen" ? "ACCESS EXCLUSIVE" : "SHARE"} MODE`);
+  const { rows } = await halter.query("SELECT pg_backend_pid() AS pid");
+  const wartender = warteBis(t, { quellen: [sperren] }, async () => (await sperren.wartendeHinter(rows[0].pid))[0]);
+  return {
+    angekommen: wartender,
+    weiter: loslassen,
+    scheitern: async () => {
+      await halter.query("SELECT pg_cancel_backend($1)", [await wartender]);
+      await loslassen();
+    },
+  };
 }
 
 export async function datenbankAntwortetWeiter({ sql }) {

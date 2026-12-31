@@ -1,10 +1,9 @@
-import { once } from "node:events";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { seedCall, seedState } from "../helpers.js";
 import { CONV_ID, isoVor } from "../_iel-inbound-harness.js";
-import { PLATFORM_ALERT_SMS_TO_BEISPIEL } from "./erfundene-geheimnisse.js";
+import { starteBetterStackAttrappe } from "./better-stack-attrappe.mjs";
 import { starteHermesAufTestdatenbankMitAusfallVorab } from "./hilfe-7235-ausfall-vorab.js";
 
 const AUSFALL_CODE = "outbound-el:uebergabe";
@@ -14,16 +13,10 @@ const ZEITGRENZE_MS = 120_000;
 const MARKER_SEIT_S = 600;
 const ANRUF_ENDE_VOR_S = 120;
 const ANRUF_ANZAHL = 3;
-const EINMAL = 1;
-const NIE = 0;
-const ENTWARNUNG = `[outage] outage_recovered klasse=${AUSFALL_CODE} fehler=0`;
-const ALARM_KONSOLE = `outage_alert klasse=${AUSFALL_CODE}`;
-const ALARM_AUDIT = new RegExp(`\\[audit\\] outage_alert[^\\n]*\\nklasse=${AUSFALL_CODE}`);
 
 const SERVER_ENV = Object.freeze({
   OUTAGE_ALERT_SELF_TEST_INTERVAL_MS: String(TAG_MS),
   OUTAGE_ALERT_WINDOW_MS: String(TAG_MS),
-  PLATFORM_ALERT_SMS_TO: PLATFORM_ALERT_SMS_TO_BEISPIEL,
 });
 
 function gebundenerAusgehenderElAnruf(id) {
@@ -50,9 +43,9 @@ function offenerMarker() {
     code: AUSFALL_CODE,
     firstSeenAt: seit,
     lastSeenAt: seit,
-    lastAttemptAt: null,
-    reportedAt: null,
-    deliveredChannels: null,
+    lastAttemptAt: seit,
+    reportedAt: seit,
+    deliveredChannels: "better-stack",
     closedAt: null,
   };
 }
@@ -64,15 +57,15 @@ async function markerIn(srv) {
   return rows[0];
 }
 
-const zeilenMit = (text, teil) => text.split("\n").filter((zeile) => zeile.includes(teil));
-
 test(
-  "3329-AK1: offener outbound-el-Marker + nur gebundene EL-Anrufe im Fenster -> der Lauf outage-recovery schliesst ihn mit genau einer Entwarnung und ohne Alarm",
+  "3329-AK1: offener outbound-el-Marker + nur gebundene EL-Anrufe im Fenster -> der Lauf outage-recovery schliesst ihn, und der Betreiber bekommt genau eine Entwarnung und keinen Alarm",
   { timeout: ZEITGRENZE_MS },
-  async () => {
+  async (t) => {
+    const eingang = await starteBetterStackAttrappe();
+    t.after(eingang.close);
     const calls = Array.from({ length: ANRUF_ANZAHL }, (_, i) => gebundenerAusgehenderElAnruf(`call_3329_${i}`));
     const srv = await starteHermesAufTestdatenbankMitAusfallVorab({
-      env: SERVER_ENV,
+      env: { ...SERVER_ENV, BETTERSTACK_ALERT_URL: eingang.url },
       seed: { ...seedState({ calls }), outageAlerts: [offenerMarker()] },
     });
     try {
@@ -81,12 +74,8 @@ test(
       assert.notEqual((await markerIn(srv)).closedAt, null, "der erste Lauf schliesst den Marker");
       await srv.hintergrund.starte(LAUF);
       assert.notEqual((await markerIn(srv)).closedAt, null, "nach dem zweiten Lauf bleibt er geschlossen");
-      const ausgabeVollstaendig = once(srv.child, "close");
-      await srv.stop();
-      await ausgabeVollstaendig;
-      assert.equal(zeilenMit(srv.stdout, ENTWARNUNG).length, EINMAL, srv.stdout);
-      assert.equal(zeilenMit(srv.stdout, ALARM_KONSOLE).length, NIE, srv.stdout);
-      assert.doesNotMatch(srv.stdout, ALARM_AUDIT);
+      await eingang.schranke();
+      assert.deepEqual(eingang.meldungen.map(({ id, status }) => ({ id, status })), [{ id: AUSFALL_CODE, status: "resolved" }]);
     } finally {
       await srv.stop();
     }
