@@ -41,8 +41,14 @@ async function wiederholung(tenantId, ergebnis) {
 test("Der Ausgang des Nummern-Ausloesers entscheidet ueber Klaerung und Pruefprotokoll-Zeile", () => {
   const faelle = [
     [{ ok: true, wert: { reason: "queued" } }, true, "provision=queued"],
+    [{ ok: true, wert: { reason: "redrive" } }, true, "provision=redrive"],
+    [{ ok: true, wert: { reason: "dry_run" } }, true, "provision=dry_run"],
+    [{ ok: true, wert: { reason: "already_provisioned" } }, true, "provision=already_provisioned"],
     [{ ok: false, fehler: "already_provisioned" }, true, "provision=already_provisioned"],
     [{ ok: false, fehler: "tenant_cap" }, false, "provision=withheld:tenant_cap"],
+    [{ ok: false, fehler: "persist_error" }, false, "provision=withheld:persist_error"],
+    [{ ok: false, fehler: "tenant_inactive" }, false, "provision=withheld:tenant_inactive"],
+    [{ ok: true, wert: { reason: "ein_frei_erfundener_grund" } }, false, "provision=withheld:ein_frei_erfundener_grund"],
     [{ ok: false, fehler: { reason: "tenant_cap" } }, false, "provision=withheld:tenant_cap"],
     [{ ok: true, wert: {} }, false, "provision=none"],
     [null, false, "provision=none"],

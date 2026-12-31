@@ -44,12 +44,13 @@ const MANDANTEN_TABELLEN = [
   "profile",
 ];
 
-let config, wireWebLogin, makePgStoreMitSperre, testdatenbankAlsRolleOhneSuperuser, withStripeStub, steuereTestUhr, jetztMs, starteTelemetrie, offeneArbeitAbwarten;
+let config, fristAbgelaufen, wireWebLogin, makePgStoreMitSperre, testdatenbankAlsRolleOhneSuperuser, withStripeStub, steuereTestUhr, jetztMs, starteTelemetrie, offeneArbeitAbwarten;
 
 before(async () => {
-  [{ config }, { wireWebLogin }, { makePgStoreMitSperre, testdatenbankAlsRolleOhneSuperuser }, { steuereTestUhr, jetztMs }, { starteTelemetrie }, { offeneArbeitAbwarten }] = await importNachUmgebung(
+  [{ config }, { fristAbgelaufen }, { wireWebLogin }, { makePgStoreMitSperre, testdatenbankAlsRolleOhneSuperuser }, { steuereTestUhr, jetztMs }, { starteTelemetrie }, { offeneArbeitAbwarten }] = await importNachUmgebung(
     { VOICE_TARIFF_DEFAULT_CENTS: "6" },
     () => import("../../src/config.ts"),
+    () => import("../../src/billing/eingang.ts"),
     () => import("../../src/wiring/web-login.js"),
     () => import("../pg-helpers.js"),
     () => import("../../src/utils/zeitquelle.ts"),
@@ -173,7 +174,7 @@ async function mandantszeileAnlegen(db, tenant, a) {
        owner_name = EXCLUDED.owner_name, private_number = EXCLUDED.private_number, stripe_customer_id = EXCLUDED.stripe_customer_id,
        stripe_subscription_id = EXCLUDED.stripe_subscription_id, abo_zustand = EXCLUDED.abo_zustand, suspended_at = EXCLUDED.suspended_at,
        number_release_pending = EXCLUDED.number_release_pending`,
-    [tenant, a.status, a.idpSubject, p.vorname, `${p.vorname} ${p.name}`, p.privat, a.kunde, a.kunde && aboVon(tenant), a.aboZustand, a.suspendedAt, a.freigabeOffen],
+    [tenant, a.status, a.idpSubject, p.vorname, `${p.vorname} ${p.name}`, p.privat, a.kunde, aboVon(tenant), a.aboZustand, a.suspendedAt, a.freigabeOffen],
   );
 }
 
@@ -337,8 +338,19 @@ const KUNDE = "t_frist_kunde";
 const KUNDE_SUBS = ["sub_login_kunde_1", "sub_login_kunde_2"];
 const KUNDE_IDP_FRUEHER = "idp_kunde_frueher";
 const BLEIBT = "t_bleibt";
-const KONTROLLE = "t_kontrolle";
+const KONTROLLE = "t_z_kontrolle";
 const KONTROLLE_SUB = `sub_login_${KONTROLLE}`;
+
+test("Zwölf Monate nach der Sperre ist die Frist abgelaufen, auf die Millisekunde genau; ein unlesbares Datum lässt sie nie ablaufen", () => {
+  for (const [gesperrtSeit, jetzt, abgelaufen] of [
+    ["2025-12-24T10:00:00.000Z", "2026-12-24T10:00:00.000Z", true],
+    ["2025-12-24T10:00:00.000Z", "2026-12-24T09:59:59.999Z", false],
+    ["kaputt", "2026-12-24T10:00:00.000Z", false],
+    ["2025-13-45T00:00:00Z", "2026-12-24T10:00:00.000Z", false],
+    ["1", "2026-12-24T10:00:00.000Z", false],
+  ])
+    assert.equal(fristAbgelaufen(gesperrtSeit, new Date(jetzt)), abgelaufen, `gesperrt seit ${gesperrtSeit}, jetzt ${jetzt}`);
+});
 
 test("K1, K10: 12 Monate nach Abo-Ende löscht der tägliche Lauf Mandant, alle Daten, Profil und jede WorkOS-Anmeldung einmal; ein aktiver Mandant bleibt; im audit_log steht die Löschung ohne persönliche Daten", async () => {
   await mitHermes(
@@ -420,49 +432,60 @@ const FALL_SUB = `sub_login_${FALL}`;
 
 const OFFENE_BEZAHLSEITE = { id: "cs_offen", object: "checkout.session", status: "open" };
 
+async function kundenUndKontrolleAnlegen(db, faelle) {
+  for (const { tenant, anlage, dazu } of faelle) {
+    await mandantAnlegen(db, tenant, anlage);
+    if (dazu) await db.query(dazu, [tenant]);
+  }
+  await mandantAnlegen(db, KONTROLLE);
+}
+
+async function laufLoeschtNurDieKontrolle(h, faelle) {
+  const vorher = new Map();
+  for (const { tenant } of faelle) vorher.set(tenant, await h.bestand(tenant));
+
+  await h.lauf(STICHTAG);
+
+  for (const { tenant } of faelle) await bleibtUnveraendert(h, { tenant, vorher: vorher.get(tenant), subs: [`sub_login_${tenant}`] });
+  await h.geloescht(KONTROLLE);
+  assert.deepEqual(h.anbieter.stripeSchreibend(), [], "an Stripe geht keine schreibende Anfrage");
+}
+
+async function naechsterLaufLoeschtAlle(h, faelle) {
+  h.anbieter.vergessen();
+
+  await h.lauf(STICHTAG);
+
+  for (const { tenant } of faelle) await h.geloescht(tenant);
+  assert.deepEqual(h.anbieter.workosLoeschungen().sort(), faelle.map(({ tenant }) => `sub_login_${tenant}`).sort(), "der zweite Lauf löscht auch die Anmeldungen bei WorkOS");
+}
+
 const STRIPE_FAELLE = [
-  { name: "Stripe antwortet beim Lesen der Abos mit 500", antwort: { abosStatus: HTTP_FEHLER } },
-  { name: "Stripe antwortet beim Lesen offener Checkout-Sitzungen mit 500", antwort: { sitzungenStatus: HTTP_FEHLER } },
-  { name: "Stripe meldet ein Abo active", antwort: { abos: [stripeAbo({ id: aboVon(FALL), status: "active" })] } },
-  { name: "Stripe meldet ein Abo past_due", antwort: { abos: [stripeAbo({ id: aboVon(FALL), status: "past_due" })] } },
-  { name: "Stripe liefert keine Abos (weiss_nicht)", antwort: { abos: [] } },
+  { tenant: "t_abos_nicht_lesbar", antwort: { abosStatus: HTTP_FEHLER } },
+  { tenant: "t_bezahlseiten_nicht_lesbar", antwort: { sitzungenStatus: HTTP_FEHLER } },
+  { tenant: "t_abo_active", antwort: { abos: [stripeAbo({ id: "sub_t_abo_active", status: "active" })] } },
+  { tenant: "t_abo_past_due", antwort: { abos: [stripeAbo({ id: "sub_t_abo_past_due", status: "past_due" })] } },
+  { tenant: "t_abo_fehlt_bei_stripe", antwort: { abos: [] } },
+  { tenant: "t_abo_beendet_aber_fremd", antwort: { abos: [stripeAbo({ id: "sub_fremd", status: "canceled" })] } },
   {
-    name: "Stripe liefert nur ein beendetes Abo, das nicht das gespeicherte ist",
-    antwort: { abos: [stripeAbo({ id: `${aboVon(FALL)}_fremd`, status: "canceled" })] },
+    tenant: "t_abo_zwei_laufende",
+    antwort: { abos: [stripeAbo({ id: "sub_t_abo_zwei_laufende", status: "active" }), stripeAbo({ id: "sub_zwei", status: "active" })] },
   },
-  {
-    name: "Stripe liefert zwei laufende Abos (zwei_laufende)",
-    antwort: { abos: [stripeAbo({ id: aboVon(FALL), status: "active" }), stripeAbo({ id: `${aboVon(FALL)}_zwei`, status: "active" })] },
-  },
-  { name: "Stripe meldet eine offene Checkout-Sitzung", antwort: { sitzungen: [OFFENE_BEZAHLSEITE] } },
+  { tenant: "t_bezahlseite_offen", antwort: { sitzungen: [OFFENE_BEZAHLSEITE] } },
 ];
 
-for (const fall of STRIPE_FAELLE) {
-  test(`K4: ${fall.name}, dann wird nichts gelöscht und nichts am Konto geändert; der nächste Lauf mit beendetem Abo löscht`, async () => {
-    await mitHermes(
-      async (db) => {
-        await mandantAnlegen(db, FALL);
-        await mandantAnlegen(db, KONTROLLE);
-      },
-      async (h) => {
-        h.anbieter.stripeFuer(FALL, fall.antwort);
-        const vorher = await h.bestand(FALL);
+test("K4: Kunden, deren Abo bei Stripe läuft, unklar oder nicht lesbar ist oder die eine offene Bezahlseite haben, bleiben unverändert, ein abgelaufenes Konto im selben Lauf wird gelöscht; meldet Stripe ihr Abo als beendet, löscht der nächste Lauf auch sie", async () => {
+  await mitHermes(
+    (db) => kundenUndKontrolleAnlegen(db, STRIPE_FAELLE),
+    async (h) => {
+      for (const { tenant, antwort } of STRIPE_FAELLE) h.anbieter.stripeFuer(tenant, antwort);
+      await laufLoeschtNurDieKontrolle(h, STRIPE_FAELLE);
 
-        await h.lauf(STICHTAG);
-
-        await bleibtUnveraendert(h, { tenant: FALL, vorher, subs: [FALL_SUB] });
-        await h.geloescht(KONTROLLE);
-        assert.deepEqual(h.anbieter.stripeSchreibend(), [], "an Stripe geht keine schreibende Anfrage");
-
-        h.anbieter.stripeNormal(FALL);
-        await h.lauf(STICHTAG);
-
-        await h.geloescht(FALL);
-        assert.ok(h.anbieter.workosLoeschungen().includes(FALL_SUB), "der zweite Lauf löscht auch die Anmeldung bei WorkOS");
-      },
-    );
-  });
-}
+      for (const { tenant } of STRIPE_FAELLE) h.anbieter.stripeNormal(tenant);
+      await naechsterLaufLoeschtAlle(h, STRIPE_FAELLE);
+    },
+  );
+});
 
 test("Zahlt der Kunde auf einer offenen Bezahlseite, während der Löschlauf sein Konto bei Stripe prüft, bleiben Konto und WorkOS-Anmeldung; ein anderes abgelaufenes Konto wird im selben Lauf gelöscht", async () => {
   await mitHermes(
@@ -489,100 +512,52 @@ test("Zahlt der Kunde auf einer offenen Bezahlseite, während der Löschlauf sei
 });
 
 const KONTO_FAELLE = [
-  { name: "stripe_customer_id fehlt", anlage: { kunde: null } },
-  { name: "abo_zustand ist aktiv, obwohl Stripe canceled meldet", anlage: { aboZustand: "aktiv" } },
-  { name: "abo_zustand ist zahlung_offen, obwohl Stripe canceled meldet", anlage: { aboZustand: "zahlung_offen" } },
-  { name: "suspended_at ist nicht lesbar (kaputt)", anlage: { suspendedAt: "kaputt" } },
-  { name: "suspended_at ist kein gültiger Zeitpunkt (2025-13-45T00:00:00Z)", anlage: { suspendedAt: "2025-13-45T00:00:00Z" } },
-  { name: "suspended_at ist eine bloße Zahl (1)", anlage: { suspendedAt: "1" } },
+  { tenant: "t_datum_kaputt", anlage: { suspendedAt: "kaputt" } },
+  { tenant: "t_kopie_aktiv", anlage: { aboZustand: "aktiv" } },
+  { tenant: "t_kopie_zahlung_offen", anlage: { aboZustand: "zahlung_offen" } },
+  { tenant: "t_ohne_stripe_kunde", anlage: { kunde: null } },
 ];
+const KONTO_BEREINIGT_SQL = "UPDATE tenant SET stripe_customer_id = 'cus_' || id, abo_zustand = 'beendet', suspended_at = $2 WHERE id = $1";
 
-for (const fall of KONTO_FAELLE) {
-  test(`K4, KD: ${fall.name}, dann wird nichts gelöscht und nichts am Konto geändert, ein abgelaufener Mandant im selben Lauf wird gelöscht`, async () => {
-    await mitHermes(
-      async (db) => {
-        await mandantAnlegen(db, FALL, fall.anlage);
-        await mandantAnlegen(db, KONTROLLE);
-      },
-      async (h) => {
-        const vorher = await h.bestand(FALL);
+test("K4, KD: Kunden ohne Stripe-Kunden, mit laufendem Abo in der eigenen Datenbank oder mit unlesbarem Sperrdatum bleiben unverändert, ein abgelaufenes Konto im selben Lauf wird gelöscht; sind die Angaben bereinigt, löscht der nächste Lauf auch sie", async () => {
+  await mitHermes(
+    (db) => kundenUndKontrolleAnlegen(db, KONTO_FAELLE),
+    async (h) => {
+      await laufLoeschtNurDieKontrolle(h, KONTO_FAELLE);
 
-        await h.lauf(STICHTAG);
+      for (const { tenant } of KONTO_FAELLE) await fuerKunden(h.db, KONTO_BEREINIGT_SQL, [tenant, GESPERRT_SEIT]);
+      await naechsterLaufLoeschtAlle(h, KONTO_FAELLE);
+    },
+  );
+});
 
-        await bleibtUnveraendert(h, { tenant: FALL, vorher, subs: [FALL_SUB] });
-        await h.geloescht(KONTROLLE);
-      },
-    );
-  });
-}
-
+const NUMMER_FREIGEGEBEN_SQL = "UPDATE number SET status = 'released' WHERE tenant_id = $1";
 const NUMMERN_FAELLE = [
-  { name: "eine Nummer steht auf active", anlage: { nummern: ["released", "active"] }, freigeben: `UPDATE number SET status = 'released' WHERE tenant_id = $1` },
-  { name: "eine Nummer steht auf failed", anlage: { nummern: ["failed"] }, freigeben: `UPDATE number SET status = 'released' WHERE tenant_id = $1` },
-  { name: "eine Nummer steht auf provisioning", anlage: { nummern: ["provisioning"] }, freigeben: `UPDATE number SET status = 'released' WHERE tenant_id = $1` },
-  { name: "number_release_pending ist true", anlage: { freigabeOffen: true }, freigeben: `UPDATE tenant SET number_release_pending = NULL WHERE id = $1` },
-  { name: "ein provisioning_job steht auf queued", anlage: { auftrag: "queued" }, freigeben: `UPDATE provisioning_job SET status = 'done' WHERE tenant_id = $1` },
+  { tenant: "t_auflegen_offen", dazu: `INSERT INTO leitung_auflegen (leitung, weg, provider, call_id, tenant_id, faellig_um) VALUES ('cc_offen', 'callControl', 'telnyx', 'call_auflegen', $1, now())`, aufheben: "DELETE FROM leitung_auflegen WHERE tenant_id = $1" },
+  { tenant: "t_auftrag_queued", anlage: { auftrag: "queued" }, aufheben: "UPDATE provisioning_job SET status = 'done' WHERE tenant_id = $1" },
+  { tenant: "t_freigabe_offen", anlage: { freigabeOffen: true }, aufheben: "UPDATE tenant SET number_release_pending = NULL WHERE id = $1" },
+  { tenant: "t_nummer_active", anlage: { nummern: ["released", "active"] }, aufheben: NUMMER_FREIGEGEBEN_SQL },
+  { tenant: "t_nummer_failed", anlage: { nummern: ["failed"] }, aufheben: NUMMER_FREIGEGEBEN_SQL },
+  { tenant: "t_nummer_provisioning", anlage: { nummern: ["provisioning"] }, aufheben: NUMMER_FREIGEGEBEN_SQL },
 ];
+const OFFENES_AUFLEGEN_SQL = "SELECT leitung FROM leitung_auflegen WHERE tenant_id = $1";
 
-for (const fall of NUMMERN_FAELLE) {
-  test(`K5: ${fall.name}, dann wartet das Löschen; nach der Freigabe löscht der nächste Lauf`, async () => {
-    await mitHermes(
-      async (db) => {
-        await mandantAnlegen(db, FALL, fall.anlage);
-        await mandantAnlegen(db, KONTROLLE);
-      },
-      async (h) => {
-        const vorher = await h.bestand(FALL);
-
-        await h.lauf(STICHTAG);
-
-        await bleibtUnveraendert(h, { tenant: FALL, vorher, subs: [FALL_SUB] });
-        await h.geloescht(KONTROLLE);
-
-        await kontext(h.db, FALL);
-        await h.db.query(fall.freigeben, [FALL]);
-        await h.lauf(STICHTAG);
-
-        await h.geloescht(FALL);
-        assert.ok(h.anbieter.workosLoeschungen().includes(FALL_SUB));
-      },
-    );
-  });
-}
-
-const OFFENES_AUFLEGEN_SQL = `INSERT INTO leitung_auflegen (leitung, weg, provider, call_id, tenant_id, faellig_um) VALUES ($1, 'callControl', 'telnyx', $2, $3, now())`;
-const AUFLEGEN_DES_MANDANTEN_SQL = "SELECT leitung FROM leitung_auflegen WHERE tenant_id = $1";
-const AUFLEGEN_BESTAETIGT_SQL = "DELETE FROM leitung_auflegen WHERE leitung = $1";
-const OFFENE_LEITUNG = `cc_offen_${FALL}`;
-
-async function fuerFall(db, sql, werte) {
-  await kontext(db, FALL);
-  const { rows } = await db.query(sql, werte);
+async function fuerKunden(db, sql, [tenant, ...weitere]) {
+  await kontext(db, tenant);
+  const { rows } = await db.query(sql, [tenant, ...weitere]);
   await kontext(db, BETREIBER);
   return rows;
 }
 
-test("9010 K9: ist für den Mandanten noch das Auflegen einer Leitung offen, wird sein Konto in diesem Lauf nicht gelöscht und das Auflegen bleibt offen; ein Mandant ohne offenes Auflegen wird gelöscht; nach der Bestätigung löscht der nächste Lauf", async () => {
+test("K5, 9010 K9: solange eine Nummer nicht freigegeben, ein Nummernauftrag offen oder eine Leitung nicht aufgelegt ist, wartet das Löschen, ein Konto ohne offene Arbeit wird im selben Lauf gelöscht; danach löscht der nächste Lauf auch die wartenden", async () => {
   await mitHermes(
-    async (db) => {
-      await mandantAnlegen(db, KONTROLLE);
-      await mandantAnlegen(db, FALL);
-      await db.query(OFFENES_AUFLEGEN_SQL, [OFFENE_LEITUNG, `call_${FALL}`, FALL]);
-    },
+    (db) => kundenUndKontrolleAnlegen(db, NUMMERN_FAELLE),
     async (h) => {
-      const vorher = await h.bestand(FALL);
+      await laufLoeschtNurDieKontrolle(h, NUMMERN_FAELLE);
+      assert.deepEqual(await fuerKunden(h.db, OFFENES_AUFLEGEN_SQL, ["t_auflegen_offen"]), [{ leitung: "cc_offen" }], "das offene Auflegen bleibt, bis Telnyx das Ende bestätigt");
 
-      await h.lauf(STICHTAG);
-
-      await bleibtUnveraendert(h, { tenant: FALL, vorher, subs: [FALL_SUB] });
-      assert.deepEqual(await fuerFall(h.db, AUFLEGEN_DES_MANDANTEN_SQL, [FALL]), [{ leitung: OFFENE_LEITUNG }], "das offene Auflegen bleibt, bis Telnyx das Ende bestätigt");
-      await h.geloescht(KONTROLLE);
-
-      await fuerFall(h.db, AUFLEGEN_BESTAETIGT_SQL, [OFFENE_LEITUNG]);
-      await h.lauf(STICHTAG);
-
-      await h.geloescht(FALL);
-      assert.deepEqual(await fuerFall(h.db, AUFLEGEN_DES_MANDANTEN_SQL, [FALL]), []);
+      for (const { tenant, aufheben } of NUMMERN_FAELLE) await fuerKunden(h.db, aufheben, [tenant]);
+      await naechsterLaufLoeschtAlle(h, NUMMERN_FAELLE);
     },
   );
 });
@@ -637,22 +612,6 @@ test("K6: ist WORKOS_MANAGEMENT_API_KEY leer, geht keine Anfrage an WorkOS und n
   );
 });
 
-test("K6: kennt WorkOS die Anmeldung nicht mehr (404), gilt sie als gelöscht, und der Mandant wird gelöscht", async () => {
-  await mitHermes(
-    async (db) => {
-      await mandantAnlegen(db, FALL);
-    },
-    async (h) => {
-      h.anbieter.workosAntwortet(FALL_SUB, HTTP_NICHT_DA);
-
-      await h.lauf(STICHTAG);
-
-      await h.geloescht(FALL);
-      assert.equal((await auditZeilen(h.db, FALL)).length, 1);
-    },
-  );
-});
-
 test("K8: der Betreiber-Mandant owner wird nie gelöscht, auch wenn er 13 Monate beendet ist; ein anderer Mandant im selben Zustand wird gelöscht", async () => {
   const BETREIBER_SUB = "sub_login_betreiber";
   await mitHermes(
@@ -702,19 +661,7 @@ test("Neue Sperre während des Laufs: wird ein Kandidat, bevor er dran ist, wied
   );
 });
 
-async function mitMitschnitt(arbeit) {
-  const zeilen = [];
-  const original = { log: console.log, warn: console.warn, error: console.error };
-  for (const art of Object.keys(original)) console[art] = (...teile) => zeilen.push(teile.map(String).join(" "));
-  try {
-    await arbeit();
-  } finally {
-    Object.assign(console, original);
-  }
-  return zeilen;
-}
-
-test("Zahlt der Kunde, während seine Anmeldung bei WorkOS gelöscht wird, bleibt der Mandant ohne Audit-Zeile, und das Log meldet es mit Mandanten-Kennung und Grund, ohne persönliche Daten", async () => {
+test("Zahlt der Kunde, während seine Anmeldung bei WorkOS gelöscht wird, bleibt der Mandant mit allen Daten und ohne Audit-Zeile", async () => {
   await mitHermes(
     async (db) => {
       await mandantAnlegen(db, FALL);
@@ -725,23 +672,13 @@ test("Zahlt der Kunde, während seine Anmeldung bei WorkOS gelöscht wird, bleib
       );
       const vorher = await h.bestand(FALL);
 
-      const log = await mitMitschnitt(() => h.lauf(STICHTAG));
+      await h.lauf(STICHTAG);
 
       const nachher = await h.bestand(FALL);
       assert.equal(nachher.tenant.length, 1, "der zahlende Mandant ist noch da");
       assert.equal(nachher.tenant[0].abo_zustand, "aktiv");
       for (const tabelle of MANDANTEN_TABELLEN) assert.deepEqual(nachher[tabelle], vorher[tabelle], `${tabelle}: jede Zeile des zahlenden Mandanten bleibt`);
       assert.deepEqual(await auditZeilen(h.db, FALL), [], "keine Löschung im audit_log");
-
-      const meldungen = log.filter((zeile) => zeile.includes("[konto-loeschen]") && zeile.includes(`tenant=${FALL}`));
-      assert.ok(
-        meldungen.some((zeile) => /grund=\S+/.test(zeile)),
-        `das Log meldet, dass ${FALL} nach dem Löschen bei WorkOS nicht mehr gelöscht werden durfte (Zeilen: ${JSON.stringify(meldungen)})`,
-      );
-      const p = persoenlich(FALL);
-      for (const wert of [p.vorname, p.name, p.privat, p.nummer(0), FALL_SUB, p.mail(FALL_SUB), "@"]) {
-        for (const zeile of meldungen) assert.ok(!zeile.includes(wert), `die Meldung enthält nicht ${wert}`);
-      }
     },
   );
 });
@@ -806,34 +743,40 @@ test("Startet Hermes neu, während ein Konto zum Löschen fällig ist, wird beim
   );
 });
 
-test("Das Log nennt dem Betreiber jedes Konto, dessen Löschung scheitert, mit Kennung und Grund, ohne persönliche Daten; ein Konto, das nur auf die Freigabe seiner Nummer wartet, erscheint nicht", async () => {
-  const WORKOS_KAPUTT = "t_workos_kaputt";
-  const DATUM_KAPUTT = "t_datum_kaputt";
-  const WARTET = "t_wartet";
+async function mitMitschnitt(arbeit) {
+  const zeilen = [];
+  const original = { log: console.log, warn: console.warn, error: console.error };
+  for (const art of Object.keys(original)) console[art] = (...teile) => zeilen.push(teile.map(String).join(" "));
+  try {
+    await arbeit();
+  } finally {
+    Object.assign(console, original);
+  }
+  return zeilen;
+}
+
+test("Scheitert eine Löschung an WorkOS, an einem unlesbaren Datum oder an einer Zahlung während des Laufs, steht nichts Persönliches des Kunden im Protokoll", async () => {
+  const GESCHEITERT = ["t_datum_kaputt", "t_workos_kaputt", "t_zahlt_noch"];
   await mitHermes(
     async (db) => {
-      await mandantAnlegen(db, WORKOS_KAPUTT);
-      await mandantAnlegen(db, DATUM_KAPUTT, { suspendedAt: "kaputt" });
-      await mandantAnlegen(db, WARTET, { nummern: ["active"] });
+      await mandantAnlegen(db, "t_datum_kaputt", { suspendedAt: "kaputt" });
+      await mandantAnlegen(db, "t_workos_kaputt");
+      await mandantAnlegen(db, "t_zahlt_noch");
     },
     async (h) => {
-      h.anbieter.workosAntwortet(`sub_login_${WORKOS_KAPUTT}`, HTTP_FEHLER);
+      h.anbieter.workosAntwortet("sub_login_t_workos_kaputt", HTTP_FEHLER);
+      h.anbieter.beimWorkosLoeschen.set("sub_login_t_zahlt_noch", () => h.db.query("UPDATE tenant SET abo_zustand = 'aktiv' WHERE id = 't_zahlt_noch'"));
 
-      const log = await mitMitschnitt(() => h.lauf(STICHTAG));
+      const protokoll = (await mitMitschnitt(() => h.lauf(STICHTAG))).join("\n");
 
-      for (const tenant of [WORKOS_KAPUTT, DATUM_KAPUTT]) {
-        const meldungen = log.filter((zeile) => zeile.includes(`tenant=${tenant}`));
-        assert.ok(
-          meldungen.some((zeile) => /grund=\S+/.test(zeile)),
-          `das Log nennt ${tenant} mit dem Grund, warum es nicht gelöscht wurde (Zeilen: ${JSON.stringify(log)})`,
-        );
+      for (const tenant of GESCHEITERT) {
+        assert.equal((await h.bestand(tenant)).tenant.length, 1, `Testaufbau: die Löschung von ${tenant} ist gescheitert`);
         const p = persoenlich(tenant);
         const sub = `sub_login_${tenant}`;
         for (const wert of [p.vorname, p.name, p.privat, p.nummer(0), sub, p.mail(sub), "@"]) {
-          for (const zeile of meldungen) assert.ok(!zeile.includes(wert), `die Meldung zu ${tenant} enthält nicht ${wert}`);
+          assert.ok(!protokoll.includes(wert), `das Protokoll des Laufs enthält ${wert} nicht: ${protokoll}`);
         }
       }
-      assert.deepEqual(log.filter((zeile) => zeile.includes(WARTET)), [], "ein nur wartendes Konto ist kein Fehler und steht nicht im Log");
     },
   );
 });

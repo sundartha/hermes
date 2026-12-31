@@ -10,7 +10,7 @@ process.env.TELNYX_API_KEY = "KEYtest-laenderliste";
 const { searchParamsForCountry } = await import("../../src/nummern/eingang.ts");
 const { numberProvisioning } = await import("../../src/telephony/registry.ts");
 
-const KUNDENLAENDER = ["US", "us", "DE", "FR", "XX", "", null, undefined];
+const KUNDENLAENDER = ["US", "us", "DE", "FR", "fr", "XX", "", null, undefined];
 const KANADISCHE_NUMMER = "+14165550123";
 
 for (const land of KUNDENLAENDER) {
