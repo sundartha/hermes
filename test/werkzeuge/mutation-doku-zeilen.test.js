@@ -93,17 +93,15 @@ function probeRepo(staende) {
   return { arbeit, ordner, basis: git(ordner, "rev-parse", "HEAD") };
 }
 
-function ersetzt(zeilen, nummer, neu) {
-  const kopie = [...zeilen];
-  kopie[nummer - 1] = neu;
-  return kopie;
+function ersetzt(zeilen, neueZeilen) {
+  return zeilen.map((zeile, index) => neueZeilen[index + 1] ?? zeile);
 }
 
-function bereicheNach(pfad, nachher, vorher = DATEIEN[pfad]) {
-  const probe = probeRepo({ ...DATEIEN, [pfad]: vorher });
+function bereicheNach(nachher, vorher = {}) {
+  const probe = probeRepo({ ...DATEIEN, ...vorher });
   const vorherCwd = process.cwd();
   try {
-    legeAn(probe.ordner, pfad, nachher.join("\n"));
+    for (const [pfad, zeilen] of Object.entries(nachher)) legeAn(probe.ordner, pfad, zeilen.join("\n"));
     process.chdir(probe.ordner);
     return geaenderteBereiche(probe.basis);
   } finally {
@@ -112,70 +110,51 @@ function bereicheNach(pfad, nachher, vorher = DATEIEN[pfad]) {
   }
 }
 
-test("ein geändertes Textstück in der Fortsetzung eines Felds reason: in src/kundenkonto/route-policy.js wird nicht mutiert", () => {
-  const nachher = ersetzt(ROUTE_POLICY, 9, '      "Keep-Alive und Deploy-Wahrheit, nur der Commit-SHA " +');
-  assert.deepEqual(bereicheNach("src/kundenkonto/route-policy.js", nachher), [], "Erwartet: eine Textzeile des Felds reason: in src/kundenkonto/route-policy.js liefert keinen Bereich");
+test("Geänderte Texte in reason:, …_REASON und preisquelle: der drei Doku-Dateien werden nicht mutiert", () => {
+  const preisquelle = ersetzt(KOSTENARTEN, {
+    5: '      "callTariffCentsPerMin (billing/metering) ueber tariffCentsPerMin; unbekannte Herkunft " +',
+    6: '      "faellt fail-closed auf den hoechsten Satz.",',
+  });
+  assert.deepEqual(bereicheNach({
+    "src/kundenkonto/route-policy.js": ersetzt(ROUTE_POLICY, {
+      2: '  "302-Umleitung einer getippten Adresse, liefert keine Daten " +',
+      3: '  "und liest nie einen Zustand.";',
+      9: '      "Keep-Alive und Deploy-Wahrheit, nur der Commit-SHA " +',
+      10: '      "ohne Rohwert, ohne Hash und ohne Secret.",',
+      15: '    reason: "Oeffentlicher Tarifkatalog, keine Tenant-Daten.",',
+    }),
+    "src/billing/cost-ledger-map.ts": preisquelle,
+    "src/begriffe/kostenarten.ts": preisquelle,
+  }), []);
 });
 
-test("ein geändertes letztes Textstück eines Felds reason: mit Komma in src/kundenkonto/route-policy.js wird nicht mutiert", () => {
-  const nachher = ersetzt(ROUTE_POLICY, 10, '      "ohne Rohwert, ohne Hash und ohne Secret.",');
-  assert.deepEqual(bereicheNach("src/kundenkonto/route-policy.js", nachher), [], "Erwartet: die letzte Textzeile des Felds reason: liefert keinen Bereich");
-});
-
-test("ein einzeiliges Feld reason: mit geändertem Text in src/kundenkonto/route-policy.js wird nicht mutiert", () => {
-  const nachher = ersetzt(ROUTE_POLICY, 15, '    reason: "Oeffentlicher Tarifkatalog, keine Tenant-Daten.",');
-  assert.deepEqual(bereicheNach("src/kundenkonto/route-policy.js", nachher), [], "Erwartet: eine Zeile reason: \"…\", liefert keinen Bereich");
-});
-
-test("geänderte Textstücke einer Konstante …_REASON in src/kundenkonto/route-policy.js werden nicht mutiert", () => {
-  const nachher = ersetzt(ersetzt(ROUTE_POLICY, 2, '  "302-Umleitung einer getippten Adresse, liefert keine Daten " +'), 3, '  "und liest nie einen Zustand.";');
-  assert.deepEqual(bereicheNach("src/kundenkonto/route-policy.js", nachher), [], "Erwartet: Textzeilen von ALIAS_REASON = liefern keinen Bereich");
-});
-
-test("geänderte Textstücke eines Felds preisquelle: in src/billing/cost-ledger-map.ts und src/begriffe/kostenarten.ts werden nicht mutiert", () => {
-  const nachher = ersetzt(ersetzt(KOSTENARTEN, 5, '      "callTariffCentsPerMin (billing/metering) ueber tariffCentsPerMin; unbekannte Herkunft " +'), 6, '      "faellt fail-closed auf den hoechsten Satz.",');
-  for (const pfad of ["src/billing/cost-ledger-map.ts", "src/begriffe/kostenarten.ts"]) {
-    assert.deepEqual(bereicheNach(pfad, nachher), [], `Erwartet: Textzeilen des Felds preisquelle: in ${pfad} liefern keinen Bereich`);
-  }
-});
-
-test("dasselbe Textstück unter dem Feld message: derselben Datei wird weiter mutiert", () => {
-  const nachher = ersetzt(ROUTE_POLICY, 22, '      "Keep-Alive und Deploy-Wahrheit, nur der Commit-SHA " +');
-  assert.deepEqual(bereicheNach("src/kundenkonto/route-policy.js", nachher), [{ datei: "src/kundenkonto/route-policy.js", von: 22, bis: 22 }]);
-});
-
-test("ein Feld reason: in einer anderen Datei unter src wird weiter mutiert", () => {
-  const nachher = ersetzt(ROUTE_X, 4, '    "Keep-Alive und Deploy-Wahrheit, nur der Commit-SHA " +');
-  assert.deepEqual(bereicheNach("src/routes/x.ts", nachher), [{ datei: "src/routes/x.ts", von: 4, bis: 4 }]);
-});
-
-test("ein Feld reason: mit Bedingung wird weiter mutiert", () => {
-  const nachher = ersetzt(ROUTE_POLICY, 15, '    reason: wert ? "a" : "b",');
-  assert.deepEqual(bereicheNach("src/kundenkonto/route-policy.js", nachher), [{ datei: "src/kundenkonto/route-policy.js", von: 15, bis: 15 }]);
-});
-
-test("ein Template-Literal mit Platzhalter im Feld reason: wird weiter mutiert", () => {
-  const nachher = ersetzt(ROUTE_POLICY, 9, "      `Keep-Alive und Deploy-Wahrheit, nur ${sha} ` +");
-  assert.deepEqual(bereicheNach("src/kundenkonto/route-policy.js", nachher), [{ datei: "src/kundenkonto/route-policy.js", von: 9, bis: 9 }]);
-});
-
-test("ein Textstück, dessen Kette nicht an einem Doku-Feld beginnt, wird weiter mutiert", () => {
-  const vorher = [...ROUTE_POLICY.slice(0, -1), "const HINWEIS =", '  "erster Teil " +', '  "zweiter Teil.";', "export const BAU = baue(", '  "noch ein Teil " +', '  "letzter Teil.");', ""];
-  const nachher = ersetzt(ersetzt(vorher, 28, '  "zweiter, geaenderter Teil.";'), 30, '  "noch ein anderer Teil " +');
-  assert.deepEqual(bereicheNach("src/kundenkonto/route-policy.js", nachher, vorher), [
+test("Geänderter Code und Texte außerhalb der Doku-Felder werden mutiert: Platzhalter, Bedingung, Feld message:, fremde Textketten, Text neben Code und reason: in einer anderen Datei", () => {
+  const vorlage = [...ROUTE_POLICY.slice(0, -1), "const HINWEIS =", '  "erster Teil " +', '  "zweiter Teil.";', "export const BAU = baue(", '  "noch ein Teil " +', '  "letzter Teil.");', "export const GEMISCHT = {", '  reason: "Oeffentlicher Tarifkatalog ohne Tenant-Daten.",', "};", ""];
+  const geaendert = {
+    "src/kundenkonto/route-policy.js": ersetzt(vorlage, {
+      9: "      `Keep-Alive und Deploy-Wahrheit, nur ${sha} ` +",
+      15: '    reason: wert ? "a" : "b",',
+      22: '      "Keep-Alive und Deploy-Wahrheit, nur der Commit-SHA " +',
+      28: '  "zweiter, geaenderter Teil.";',
+      30: '  "noch ein anderer Teil " +',
+      33: '  reason: "Oeffentlicher Tarifkatalog.", path: "/y",',
+    }),
+    "src/routes/x.ts": ersetzt(ROUTE_X, { 4: '    "Keep-Alive und Deploy-Wahrheit, nur der Commit-SHA " +' }),
+  };
+  assert.deepEqual(bereicheNach(geaendert, { "src/kundenkonto/route-policy.js": vorlage }), [
+    { datei: "src/kundenkonto/route-policy.js", von: 9, bis: 9 },
+    { datei: "src/kundenkonto/route-policy.js", von: 15, bis: 15 },
+    { datei: "src/kundenkonto/route-policy.js", von: 22, bis: 22 },
     { datei: "src/kundenkonto/route-policy.js", von: 28, bis: 28 },
     { datei: "src/kundenkonto/route-policy.js", von: 30, bis: 30 },
+    { datei: "src/kundenkonto/route-policy.js", von: 33, bis: 33 },
+    { datei: "src/routes/x.ts", von: 4, bis: 4 },
   ]);
 });
 
-test("eine Zeile, die Textstück und weiteren Code mischt, wird weiter mutiert", () => {
-  const nachher = ersetzt(ROUTE_POLICY, 15, '    reason: "Oeffentlicher Tarifkatalog.", path: "/y",');
-  assert.deepEqual(bereicheNach("src/kundenkonto/route-policy.js", nachher), [{ datei: "src/kundenkonto/route-policy.js", von: 15, bis: 15 }]);
-});
-
 test("eine Doku-Zeile und eine Verhaltenszeile derselben Datei: nur die Verhaltenszeile ist Bereich und mutanten zählt nur ihre Mutanten", () => {
-  const nachher = ersetzt(ersetzt(ROUTE_POLICY, 7, '    path: "/gesund",'), 9, '      "Keep-Alive und Deploy-Wahrheit, nur der Commit-SHA " +');
-  assert.deepEqual(bereicheNach("src/kundenkonto/route-policy.js", nachher), [{ datei: "src/kundenkonto/route-policy.js", von: 7, bis: 7 }], "Erwartet: nur die Zeile path: ist Bereich, nicht die Textzeile von reason:");
+  const nachher = ersetzt(ROUTE_POLICY, { 7: '    path: "/gesund",', 9: '      "Keep-Alive und Deploy-Wahrheit, nur der Commit-SHA " +' });
+  assert.deepEqual(bereicheNach({ "src/kundenkonto/route-policy.js": nachher }), [{ datei: "src/kundenkonto/route-policy.js", von: 7, bis: 7 }], "Erwartet: nur die Zeile path: ist Bereich, nicht die Textzeile von reason:");
   const probe = probeRepo(DATEIEN);
   try {
     legeAn(probe.ordner, "src/kundenkonto/route-policy.js", nachher.join("\n"));

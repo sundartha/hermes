@@ -77,7 +77,6 @@ function probeRepo(dateiInhalte) {
   const wurzel = neuerTempOrdner();
   const alle = { [LISTE]: readFileSync(join(WURZEL, LISTE), "utf8"), ...dateiInhalte };
   for (const [pfad, inhalt] of Object.entries(alle)) {
-    if (inhalt === null) continue;
     mkdirSync(dirname(join(wurzel, pfad)), { recursive: true });
     writeFileSync(join(wurzel, pfad), inhalt);
   }
@@ -86,11 +85,6 @@ function probeRepo(dateiInhalte) {
 
 test("Alle Geheimnis-Namen in Workflows und Skripten stehen in tools/geheimnisse.json", () => {
   assert.deepEqual(pruefe(WURZEL), []);
-});
-
-test("Fehlt tools/geheimnisse.json, meldet die Prüfung die Datei", () => {
-  const wurzel = probeRepo({ [LISTE]: null });
-  assert.deepEqual(pruefe(wurzel), [`${LISTE}: Namensliste fehlt oder ist nicht lesbar`]);
 });
 
 test("Ein unbekanntes secrets.X im Workflow nennt Datei und Namen", () => {

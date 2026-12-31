@@ -100,8 +100,8 @@ test("Jede Schreibweise von squawk-ignore in einer neuen Migration ist ein Befun
   assert.deepEqual(befunde.map((zeile) => /([^/]+\.sql):/.exec(zeile)?.[1]).toSorted(), Object.keys(dateien));
 });
 
-test("Ohne geänderte Migration ist der Schritt grün", (context) => {
-  const repo = probeRepository(context, BASIS_DATEIEN);
+test("Ohne geänderte Migration ist der Schritt grün, auch wenn im Ordner Nummern fehlen und Zeitpunkte daneben stehen", (context) => {
+  const repo = probeRepository(context, { ...BASIS_DATEIEN, ...migration("0003_u.sql", SAUBER), ...migration("20261222120000_v.sql", SAUBER) });
   writeFiles(repo, { "README.md": "x\n" });
   const basis = basisVon(repo);
   commitAll(repo, "Stand");

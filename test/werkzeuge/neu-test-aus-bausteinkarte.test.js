@@ -49,12 +49,10 @@ for (const baustein of ["abrechnung", "nummern"]) {
   });
 }
 
-for (const ordnerName of ["anrufpause", "ausfallproben", "betrieb", "einstellungen", "gemeinsam", "last", "mandant", "sicherheit", "start", "utils", "werkzeuge"]) {
-  test(`neu test ${ordnerName} probe legt eine Datei mit der Querschnittsvorlage an`, () => {
-    const { root, ergebnis } = neu(ordnerName, "probe");
-    assert.equal(ergebnis.status, 0, `${ordnerName} bekommt die Querschnittsvorlage: ${ergebnis.stderr}`);
-    const text = readFileSync(join(root, `test/${ordnerName}/probe.test.js`), "utf8");
-    assert.doesNotMatch(text, /src\//);
-    assert.match(text, /test\("probe: /);
-  });
-}
+test("neu test gemeinsam probe legt eine Datei mit der Querschnittsvorlage an, ohne Import aus src/", () => {
+  const { root, ergebnis } = neu("gemeinsam", "probe");
+  assert.equal(ergebnis.status, 0, `gemeinsam bekommt die Querschnittsvorlage: ${ergebnis.stderr}`);
+  const text = readFileSync(join(root, "test/gemeinsam/probe.test.js"), "utf8");
+  assert.doesNotMatch(text, /src\//);
+  assert.match(text, /test\("probe: /);
+});

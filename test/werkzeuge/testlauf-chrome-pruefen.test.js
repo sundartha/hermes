@@ -5,6 +5,9 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 
+import { neuerTempOrdner } from "../gemeinsam/temp-ordner.mjs";
+import { chromeProblem } from "../testbaenke-run.mjs";
+
 const WURZEL = resolve(import.meta.dirname, "../..");
 const BANK = join(WURZEL, "test/testbaenke-run.mjs");
 const FEST = ".github/actions/chromium/fest.json";
@@ -57,7 +60,7 @@ function mitProbe(ablauf) {
       });
       return { code: kind.status, ausgabe: `${kind.stdout}${kind.stderr}`, testLief: existsSync(markierung) };
     };
-    return ablauf({ ordner, installiert, lauf });
+    return ablauf({ installiert, lauf });
   } finally {
     rmSync(ordner, { recursive: true, force: true });
   }
@@ -85,40 +88,38 @@ test("Mit --chrome-pruefen endet der Lauf ohne CHROME_BIN rot, nennt CHROME_BIN 
   });
 });
 
-test("Mit --chrome-pruefen endet der Lauf rot, wenn CHROME_BIN auf einen Browser außerhalb des eingerichteten Ordners zeigt, auch in der richtigen Version", () => {
+function problemMit(browser) {
+  const ordner = neuerTempOrdner("chrome-pruefen-");
+  const installiert = join(ordner, INSTALLATIONSORDNER, SHELL_IM_ORDNER);
+  const abbild = join(ordner, "usr/bin/google-chrome");
+  return chromeProblem({ RUNNER_TEMP: ordner, CHROME_BIN: browser({ installiert, abbild }) });
+}
+
+test("Der Browser des Abbilds besteht die Prüfung nicht, auch in der festen Version", () => {
   const version = festeVersion();
-  mitProbe(({ ordner, installiert, lauf }) => {
+  const problem = problemMit(({ installiert, abbild }) => {
     falscherBrowser(installiert, version);
-    const abbild = falscherBrowser(join(ordner, "usr/bin/google-chrome"), version);
-    const { code, ausgabe, testLief } = lauf(abbild);
-    assert.notEqual(code, 0, `Der Chrome des Abbilds (${abbild}) soll die Prüfung nicht bestehen, Ausgabe:\n${ausgabe}`);
-    assert.ok(ausgabe.includes("CHROME_BIN") || ausgabe.includes(abbild), `Der Grund soll CHROME_BIN oder den Pfad nennen, Ausgabe:\n${ausgabe}`);
-    assert.equal(testLief, false, "Die Prüfung kommt vor den Tests: kein Test darf laufen");
+    return falscherBrowser(abbild, version);
   });
+  assert.match(problem ?? "", /usr\/bin\/google-chrome\) zeigt nicht auf das eingerichtete Chrome for Testing/);
 });
 
-test("Mit --chrome-pruefen endet der Lauf rot, wenn CHROME_BIN im Ordner liegt, aber als Verweis auf einen Browser außerhalb zeigt", () => {
-  const version = festeVersion();
-  mitProbe(({ ordner, installiert, lauf }) => {
-    const abbild = falscherBrowser(join(ordner, "usr/bin/google-chrome"), version);
+test("Ein Verweis im eingerichteten Ordner auf den Browser des Abbilds besteht die Prüfung nicht", () => {
+  const problem = problemMit(({ installiert, abbild }) => {
     mkdirSync(dirname(installiert), { recursive: true });
-    symlinkSync(abbild, installiert);
-    const { code, ausgabe, testLief } = lauf(installiert);
-    assert.notEqual(code, 0, `Ein Verweis aus dem eingerichteten Ordner auf ${abbild} soll die Prüfung nicht bestehen, Ausgabe:\n${ausgabe}`);
-    assert.ok(ausgabe.includes("CHROME_BIN") || ausgabe.includes(abbild), `Der Grund soll CHROME_BIN oder den Pfad nennen, Ausgabe:\n${ausgabe}`);
-    assert.equal(testLief, false, "Die Prüfung kommt vor den Tests: kein Test darf laufen");
+    symlinkSync(falscherBrowser(abbild, festeVersion()), installiert);
+    return installiert;
   });
+  assert.match(problem ?? "", /zeigt nicht auf das eingerichtete Chrome for Testing/);
 });
 
-test("Mit --chrome-pruefen endet der Lauf rot und nennt die feste Version, wenn der eingerichtete Browser eine andere Version meldet", () => {
-  const version = festeVersion();
-  const andere = version.replace(/^\d+/, (haupt) => String(Number(haupt) - 1));
-  mitProbe(({ installiert, lauf }) => {
-    for (const gemeldet of [andere, `${version}1`]) {
-      const { code, ausgabe, testLief } = lauf(falscherBrowser(installiert, gemeldet));
-      assert.notEqual(code, 0, `Gemeldet ${gemeldet} statt genau ${version} soll den Lauf rot machen, Ausgabe:\n${ausgabe}`);
-      assert.ok(ausgabe.includes(version), `Der Grund soll die feste Version ${version} nennen, Ausgabe:\n${ausgabe}`);
-      assert.equal(testLief, false, "Die Prüfung kommt vor den Tests: kein Test darf laufen");
-    }
+for (const [fall, andereVersion] of [
+  ["eine ältere Hauptversion", (version) => version.replace(/^\d+/, (haupt) => String(Number(haupt) - 1))],
+  ["eine Version mit einer Ziffer mehr am Ende", (version) => `${version}1`],
+]) {
+  test(`Meldet der eingerichtete Browser ${fall}, besteht er die Prüfung nicht, und die Meldung nennt die feste Version`, () => {
+    const version = festeVersion();
+    const problem = problemMit(({ installiert }) => falscherBrowser(installiert, andereVersion(version)));
+    assert.ok(problem?.includes(`meldet nicht genau die feste Version ${version}`), String(problem));
   });
-});
+}

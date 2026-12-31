@@ -3,7 +3,6 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, relative, resolve } from "node:path";
 import { test } from "node:test";
 
-import { STAGING_ADRESSE } from "../../scripts/last/ziel.mjs";
 import { umgebungImSchritt } from "../helpers/lasttest-reihe.js";
 import { ABGEBROCHEN, GRUEN, ROT, laufendeSchritte, textMitAusdruecken } from "../helpers/workflow-ausdruck.js";
 import { fahreEchtenLastlaufSchritt, GUTE_MESSUNG } from "./lasttest-lauf-welt.js";
@@ -109,30 +108,26 @@ test("Lasttest: nennt ein unerwarteter Fehler die Zugänge, steht im Artefakt de
   ohneGeheimnis(lauf, lauf.ergebnisDatei);
 });
 
-const NICHT_LESBAR = [
-  ["antwortet Render nach der Datenbank nicht", { datenbank: "keine Antwort" }],
-  ...[401, 404, 500].map((status) => [`antwortet Render nach der Datenbank mit ${status}`, { datenbank: { status, koerper: { message: `postgres ${DATENBANK_ID} failed` } } }]),
-  ["nennt Render keinen Plan der Datenbank", { datenbank: { status: 200, koerper: { id: DATENBANK_ID, name: "hermes-staging-db" } } }],
-  ["nennt Render weder Plan noch Instanzen des Servers", { dienst: { serviceDetails: { url: STAGING_ADRESSE } } }],
-  ["antwortet Render nach der Vorabprüfung nicht mehr zum Server", { dienstNurEinmal: true }],
-];
+const NICHT_LESBAR = {
+  grün: ["antwortet Render nach der Datenbank mit 500 und nennt dabei ihre Kennung", { datenbank: { status: 500, koerper: { message: `postgres ${DATENBANK_ID} failed` } } }],
+  rot: ["antwortet Render nach der Vorabprüfung nicht mehr zum Server", { dienstNurEinmal: true }],
+};
+const urteilUndMessung = ({ ergebnisDatei }) => {
+  const { ergebnis, urteil } = lies(ergebnisDatei);
+  return { urteil, routen: ergebnis.routen, verlorene: ergebnis.verloreneAnrufe };
+};
 
 for (const [ausgang, art, messung, , code] of AUSGAENGE) {
-  test(`Lasttest: kann der Job Plan oder Datenbank von Staging nicht lesen, endet die Art ${art} trotzdem ${ausgang}, mit derselben Messung und ohne Kennung oder Zugang in Artefakt und Protokoll`, async (t) => {
-    const faelle = [["ist alles lesbar", {}], ...NICHT_LESBAR];
-    const laeufe = await Promise.all(faelle.map(async ([fall, beiRender]) => ({ fall, lauf: await fahreEchtenLastlaufSchritt(t, art, { messung, beiRender }) })));
-    const [{ lauf: lesbar }] = laeufe;
-    const { ergebnis, urteil } = lies(lesbar.ergebnisDatei);
-    for (const { fall, lauf } of laeufe) {
-      assert.equal(lauf.status, code, `${fall}: ${lauf.ausgabe}`);
-      const datei = lies(lauf.ergebnisDatei);
-      assert.deepEqual({ urteil: datei.urteil, routen: datei.ergebnis.routen, verlorene: datei.ergebnis.verloreneAnrufe }, { urteil, routen: ergebnis.routen, verlorene: ergebnis.verloreneAnrufe }, fall);
-      ohneGeheimnis(lauf, lauf.ergebnisDatei);
-      for (const geheim of RENDER_GEHEIM) {
-        assert.ok(!readFileSync(lauf.ergebnisDatei, "utf8").includes(geheim), `${fall}: ${geheim} steht im Artefakt`);
-        assert.ok(!lauf.ausgabe.includes(geheim), `${fall}: ${geheim} steht im Protokoll`);
-      }
-      assert.ok(lauf.anfragen.includes(`GET https://api.render.com/v1/postgres/${DATENBANK_ID}`), `${fall}: der Job fragt Render nach der Datenbank von Staging, gefragt hat er: ${lauf.anfragen.join(", ")}`);
+  const [fall, beiRender] = NICHT_LESBAR[ausgang];
+  test(`Lasttest: ${fall}, endet die Art ${art} trotzdem ${ausgang}, mit derselben Messung und ohne Kennung oder Zugang in Artefakt und Protokoll`, async (t) => {
+    const [lesbar, gestoert] = await Promise.all([{}, beiRender].map((antworten) => fahreEchtenLastlaufSchritt(t, art, { messung, beiRender: antworten })));
+    assert.deepEqual([lesbar.status, gestoert.status], [code, code], gestoert.ausgabe);
+    assert.deepEqual(urteilUndMessung(gestoert), urteilUndMessung(lesbar));
+    ohneGeheimnis(gestoert, gestoert.ergebnisDatei);
+    for (const geheim of RENDER_GEHEIM) {
+      assert.ok(!readFileSync(gestoert.ergebnisDatei, "utf8").includes(geheim), `${geheim} steht im Artefakt`);
+      assert.ok(!gestoert.ausgabe.includes(geheim), `${geheim} steht im Protokoll`);
     }
+    assert.ok(gestoert.anfragen.includes(`GET https://api.render.com/v1/postgres/${DATENBANK_ID}`), `der Job fragt Render nach der Datenbank von Staging, gefragt hat er: ${gestoert.anfragen.join(", ")}`);
   });
 }

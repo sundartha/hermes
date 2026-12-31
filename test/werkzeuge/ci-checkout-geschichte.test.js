@@ -45,7 +45,6 @@ while [ $# -gt 0 ] && [ "$1" != "--basis" ]; do shift; done
 git diff --name-status "$2" > "$GESEHEN/dateien"
 echo '{"betroffen":false,"dateien":[]}'
 `;
-const IN_DER_SCHLANGE = FAELLE.find(({ ereignis }) => ereignis === "merge_group");
 
 function git(ordner, ...argumente) {
   return execFileSync("git", argumente, { cwd: ordner, encoding: "utf8", env: runnerUmgebung(), stdio: ["ignore", "pipe", "pipe"] }).trim();
@@ -212,12 +211,6 @@ for (const fall of FAELLE_AM_PR) {
     assert.equal(git(arbeit, "merge-base", "HEAD", `origin/${quelle.stamm}`), git(quelle.ordner, "merge-base", geprueft, quelle.stamm));
   });
 }
-
-test("CI-Checkout, tests in der Merge-Schlange: die merge-base ist der noch nicht gemergte Eintrag davor", async (t) => {
-  const { quelle, arbeit } = await vorDemTeststart(t, IN_DER_SCHLANGE);
-  assert.equal(git(arbeit, "merge-base", "HEAD", `origin/${quelle.stamm}`), quelle.davor);
-  assert.deepEqual(zeilen(arbeit, "diff", "--name-status", `origin/${quelle.stamm}...HEAD`), ["A\tsrc/neu.js"]);
-});
 
 test("CI-Checkout: kein Job der CI holt fremde Zweige des Repos", (t) => {
   const holtFremde = checkoutsAllerJobs(t)

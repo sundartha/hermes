@@ -5,6 +5,8 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
 
+import { failuresIn } from "../testbaenke-run.mjs";
+
 const BANK = resolve(import.meta.dirname, "../testbaenke-run.mjs");
 
 function ausgabeFuer(testName, meldung) {
@@ -35,19 +37,17 @@ test("Eine mehrzeilige Fehlermeldung erscheint mit allen drei Zeilen in der Ausg
   assert.match(ausgabe, /^ {4}dritte Zeile$/m);
 });
 
-test("Eine einzeilige Fehlermeldung erscheint unverändert ohne Zusatzzeilen", () => {
-  const ausgabe = ausgabeFuer("einzeilig", "nur eine Zeile");
-  assert.match(ausgabe, /✗ einzeilig[^\n]*\n {2}nur eine Zeile\n(?! {4})/);
-});
+const tapMitFehler = (fehler) => ["TAP version 13", "# Subtest: probe", "not ok 1 - probe", "  ---", "  failureType: 'testCodeFailure'", ...fehler, "  code: 'ERR_TEST_FAILURE'", "  ..."].join("\n");
+const mehrzeilig = (...zeilen) => ["  error: |-", ...zeilen.map((zeile) => `    ${zeile}`)];
+const zeilenVonBis = (von, bis) => Array.from({ length: bis - von + 1 }, (_, index) => `z${von + index}`);
 
-test("Eine mehrzeilige Meldung wird auf 20 Zeilen begrenzt", () => {
-  const zeilen = Array.from({ length: 30 }, (_, i) => `z${i + 1}`).join("\n");
-  const ausgabe = ausgabeFuer("lang", zeilen);
-  assert.match(ausgabe, /^ {4}z20$/m);
-  assert.doesNotMatch(ausgabe, /^ {4}z21$/m);
-});
-
-test("Jede Zusatzzeile der Meldung ist auf 200 Zeichen gekürzt", () => {
-  const ausgabe = ausgabeFuer("breit", `kopf\n${"x".repeat(300)}`);
-  assert.match(ausgabe, new RegExp(`^ {4}x{200}$`, "m"));
-});
+for (const [fall, fehler, erwartet] of [
+  ["eine einzeilige Meldung hat keine Zusatzzeilen", ["  error: 'nur eine Zeile'"], []],
+  ["von 30 Zeilen erscheinen die ersten 20, also 19 Zusatzzeilen", mehrzeilig(...zeilenVonBis(1, 30)), zeilenVonBis(2, 20)],
+  ["eine Zusatzzeile mit 300 Zeichen ist auf 200 gekürzt", mehrzeilig("kopf", "x".repeat(300)), ["x".repeat(200)]],
+]) {
+  test(`Fehlermeldung im Testbericht: ${fall}`, () => {
+    const [{ moreLines }] = failuresIn(tapMitFehler(fehler));
+    assert.deepEqual(moreLines.map((zeile) => zeile.trim()), erwartet);
+  });
+}

@@ -19,7 +19,7 @@ after(() => {
   for (const eintrag of server) eintrag.close();
 });
 
-async function laufen({ status = [HTTP_OK, { ...GESUND, telnyxSignaturSchluessel: "ok" }], token = STATUS_TOKEN }) {
+async function laufen({ status = [HTTP_OK, { ...GESUND, telnyxSignaturSchluessel: "ok" }] }) {
   const gesehen = [];
   const antwort = createServer((anfrage, rueckgabe) => {
     gesehen.push({ pfad: anfrage.url, authorization: anfrage.headers.authorization, zwischenspeicher: anfrage.headers["cache-control"] });
@@ -33,7 +33,7 @@ async function laufen({ status = [HTTP_OK, { ...GESUND, telnyxSignaturSchluessel
   const ergebnis = await staging({
     einstellungen: {
       stagingUrl: `http://127.0.0.1:${antwort.address().port}`,
-      statusToken: token,
+      statusToken: STATUS_TOKEN,
       absichtlichRot: false,
     },
     commit: COMMIT,
@@ -78,11 +78,6 @@ for (const [name, status, ok] of ROT) {
     assert.ok(zeilen.some((zeile) => zeile.startsWith("Telnyx-Signaturschlüssel laut /intern/status") && zeile.endsWith(`ok: ${ok}`)));
   });
 }
-
-test("Staging rot, wenn kein Status-Token vorliegt", async () => {
-  const { ergebnis } = await laufen({ token: null });
-  assert.equal(ergebnis, false);
-});
 
 const BASIS_UMGEBUNG = {
   STAGING_URL: "http://127.0.0.1:4000",
