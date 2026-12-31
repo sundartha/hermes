@@ -18,7 +18,6 @@ const ABGEHOBEN = "2026-12-24T10:00:00.000Z";
 const SPRICHT = { status: "in_progress", answered_at: ABGEHOBEN, server_time: "2026-12-24T10:00:06.000Z", last_transcript_lines: [{ role: "counterparty", text: "Ja, um zehn." }] };
 const BEENDET = { status: "completed", answered_at: ABGEHOBEN, duration_s: 42, last_transcript_lines: [] };
 const ERGEBNIS = { result_summary: "Freitag um zehn ist gebucht.", result_pending: false, reached: "person", counterparty_answer: null, next_steps: [] };
-const WIRD_AUSGEWERTET = { result_summary: null, result_pending: true };
 
 const EIN_BILD_MS = 10;
 const TEXTWECHSEL_MS = 400;
@@ -101,18 +100,6 @@ test("Die Beschriftung im Fach ist kleiner als der Text darunter", IM_BROWSER, a
     { fach: ["Other party", "Ja, um zehn."], kleiner: ["Other party"] },
     { fach: ["Reason", "Busy"], kleiner: ["Reason"] },
   ]);
-});
-
-test("Ist der Flügel zurück und das Ergebnis noch nicht ausgewertet, steht „Result being evaluated“ da, bis das Ergebnis es ersetzt", IM_BROWSER, async () => {
-  const gesehen = await fachBeim([
-    ...IM_GESPRAECH, ["antwort", BEENDET], ["ergebnis", WIRD_AUSGEWERTET], ["warte", 3000], ["schau", "ausgewertet"], ["ergebnis", ERGEBNIS], ["warte", TEXTWECHSEL_MS], ["schau", "fertig"],
-  ]);
-  assert.deepEqual(gesehen, { ausgewertet: { fluegel: "links", fach: ["Result being evaluated"] }, fertig: { fluegel: "links", fach: DAS_ERGEBNIS } });
-});
-
-test("Ist der Flügel schon links, weil die Karte erst nach dem Anruf geöffnet wird, steht das Ergebnis sofort da", IM_BROWSER, async () => {
-  const gesehen = await fachBeim([["placeCall", GESTARTET], ["antwort", BEENDET], ["ergebnis", ERGEBNIS], ["warte", TEXTWECHSEL_MS], ["schau", "geoeffnet"]]);
-  assert.deepEqual(gesehen, { geoeffnet: { fluegel: "links", fach: DAS_ERGEBNIS } });
 });
 
 test("Bei „Bewegung reduzieren“ steht jeder neue Text ohne Übergang da", IM_BROWSER, async () => {

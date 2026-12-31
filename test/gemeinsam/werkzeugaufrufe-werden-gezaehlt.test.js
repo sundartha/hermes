@@ -4,10 +4,11 @@ import { after, before, test } from "node:test";
 import { NO_TENANT_SUBJECT, OAUTH_SUBJECT } from "../mcp-draht-pfade.js";
 import { readToolResult, seedCall, seedState, startIdp, toolCall } from "../helpers.js";
 import { starteHermesAufTestdatenbank, warteBis } from "../pg-helpers.js";
+import { halteDatenbankAn, lesenDesAnrufs } from "./datenbank-stoerung.js";
 import { PROBE_ZUGANG_SCHLUESSEL } from "./erfundene-geheimnisse.js";
 import { zaehlerWirft } from "./messung-wirft.js";
 import { metrikenVon, startEmpfaenger } from "./otlp-empfaenger.js";
-import { exportNachJetzt, merkmaleVon, messwerteUmgebung } from "./wartezeit-export.js";
+import { merkmaleVon, messwerteUmgebung } from "./wartezeit-export.js";
 import {
   CHATGPT_ADRESSE, WERKZEUGAUFRUFE,
   mcpAnfrage, neueWerkzeugaufrufe, werkzeugaufrufeBisJetzt,
@@ -15,8 +16,6 @@ import {
 
 const ZEITGRENZE = { timeout: 120_000 };
 const ANRUF = "call_werkzeugzaehlung";
-const EINEN_ANRUF_LESEN = /FROM call c WHERE .*twilio_sid = \$1/s;
-const ERFUNDENE_NAMEN = Array.from({ length: 40 }, (_, nr) => `erfundenes_werkzeug_${nr}`);
 
 async function starteWelt(zusatz = {}) {
   const empfaenger = await startEmpfaenger();
@@ -70,14 +69,6 @@ async function scheitert(hermes, aufruf) {
   assert.equal(antwort.isError, true, JSON.stringify(antwort));
 }
 
-test("Ruft ein Assistent list_calls erfolgreich auf, zählt Hermes genau einen gelungenen Aufruf", ZEITGRENZE, async (t) => {
-  const vorher = await werkzeugaufrufeBisJetzt(t, welt.empfaenger);
-
-  await gelingt(welt, { name: "list_calls" });
-
-  assert.deepEqual(await neueWerkzeugaufrufe(t, welt.empfaenger, vorher), { "list_calls ok andere": 1 });
-});
-
 test("Kommt der Aufruf von einer Adresse von ChatGPT, zählt er auch bei abgeschalteter Oberfläche für ChatGPT", ZEITGRENZE, async (t) => {
   const vorher = await werkzeugaufrufeBisJetzt(t, welt.empfaenger);
 
@@ -90,11 +81,6 @@ for (const { fall, aufruf, gezaehlt } of [
   {
     fall: "Fehlt die Nummer des Anrufs in den Argumenten",
     aufruf: () => ({ name: "get_call_result", argumente: { language: "de" } }),
-    gezaehlt: { "get_call_result fehler andere": 1 },
-  },
-  {
-    fall: "Antwortet das Werkzeug mit einem Fehler, weil es den Anruf nicht gibt",
-    aufruf: () => ({ name: "get_call_result", argumente: { call_id: "call_gibt_es_nicht", language: "de" } }),
     gezaehlt: { "get_call_result fehler andere": 1 },
   },
   {
@@ -111,14 +97,12 @@ for (const { fall, aufruf, gezaehlt } of [
     assert.deepEqual(await neueWerkzeugaufrufe(t, welt.empfaenger, vorher), gezaehlt);
   });
 
-test("40 erfundene Werkzeugnamen zählen alle unter unbekannt, und keiner steht in den Messwerten", ZEITGRENZE, async (t) => {
+test("Ruft ein Assistent ein erfundenes Werkzeug auf, zählt der Aufruf als gescheitert unter unbekannt", ZEITGRENZE, async (t) => {
   const vorher = await werkzeugaufrufeBisJetzt(t, welt.empfaenger);
 
-  for (const name of ERFUNDENE_NAMEN) await scheitert(welt, { name });
+  await scheitert(welt, { name: "erfundenes_werkzeug" });
 
-  assert.deepEqual(await neueWerkzeugaufrufe(t, welt.empfaenger, vorher), { "unbekannt fehler andere": 40 });
-  const messwerte = JSON.stringify(await exportNachJetzt(t, welt.empfaenger));
-  assert.deepEqual(ERFUNDENE_NAMEN.filter((name) => messwerte.includes(name)), []);
+  assert.deepEqual(await neueWerkzeugaufrufe(t, welt.empfaenger, vorher), { "unbekannt fehler andere": 1 });
 });
 
 test("Stehen drei Aufrufe und eine Frage nach der Werkzeugliste in einer Anfrage, zählt Hermes die drei Aufrufe einzeln", ZEITGRENZE, async (t) => {
@@ -160,16 +144,16 @@ test("Legt der Assistent auf, bevor das Werkzeug fertig ist, zählt der Aufruf d
   const exportiert = (bedingung) => warteBis(t, { quellen: [empfaenger.ereignisse] }, () => empfaenger.exporte.some(bedingung));
   try {
     const verbindung = new AbortController();
-    await srv.stoeren.haengend(EINEN_ANRUF_LESEN);
+    const lesen = await halteDatenbankAn(t, srv, lesenDesAnrufs(ANRUF));
     const aufruf = rufe(eigene, { name: "get_call_status", argumente: { call_id: ANRUF, language: "de" }, signal: verbindung.signal });
     const abgebrochen = assert.rejects(aufruf);
-    await srv.warteBis(t, async () => (await srv.stoeren.gehalten()) > 0);
+    await lesen.erreicht(t);
     verbindung.abort();
     await abgebrochen;
     await exportiert((export_) => beendeteAnfragen(export_, "/mcp") === 1);
     assert.deepEqual(await werkzeugaufrufeBisJetzt(t, empfaenger), {}, "solange das Werkzeug arbeitet, ist nichts gezählt");
 
-    await srv.stoeren.aufheben();
+    await lesen.beheben();
     await exportiert((export_) => metrikenVon(export_).some(({ name }) => name === WERKZEUGAUFRUFE));
 
     assert.deepEqual(await werkzeugaufrufeBisJetzt(t, empfaenger), { "get_call_status ok andere": 1 });

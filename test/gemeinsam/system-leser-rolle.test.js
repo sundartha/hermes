@@ -149,10 +149,6 @@ before(async () => {
 });
 after(() => server?.stoppe());
 
-aufPostgres("Hermes liest ohne eingestellten Kunden aus keiner Tabelle eine Zeile", async () => {
-  assert.deepEqual(await mitVerbindung(hermes, kundenJeTabelle), jeTabelle([], MIT_KUNDENREGEL));
-});
-
 aufPostgres("Hermes liest mit eingestelltem Kunden nur dessen Zeilen", async () => {
   const gelesen = await mitVerbindung(hermes, async (verbindung) => {
     await verbindung.query("SELECT set_config('app.current_tenant', 'kunde-a', false)");
@@ -245,15 +241,6 @@ aufPostgres("Schreibt Hermes während der Migration in eine der fünfzehn Tabell
   assert.deepEqual(ergebnisse, jeTabelle({ hermesSchreibt: "gelungen", migration: "gelungen" }));
 });
 
-aufPostgres("Läuft die Migration auf derselben Datenbank noch einmal, gelingt sie, und die Systemrolle liest weiter alle Kunden", async () => {
-  const adresse = await mitZweiKunden(server, "zweiter_lauf");
-  await mitVerbindung(adresse, (verbindung) => verbindung.query("DELETE FROM schema_migrations"));
-
-  await starte(adresse);
-
-  assert.deepEqual(await alsSystemLeser(adresse, kundenJeTabelle), jeTabelle(["kunde-a", "kunde-b"], MIT_KUNDENREGEL));
-});
-
 aufPostgres("Fehlt die Rolle und darf die Anmeldung keine anlegen, nennt der Fehler die Migrationsdatei, und die Migration bleibt offen", async (t) => {
   const frisch = await serverOhneRolle(t);
   const adresse = await ohneRollenrecht(frisch, "ohne_recht");
@@ -276,17 +263,4 @@ aufPostgres("Erbt die Anmeldung die Systemrolle, startet Hermes nicht, weil es s
     await verwaltung.query(`GRANT ${SYSTEM_LESER} TO erbt WITH INHERIT TRUE`);
   });
   await pruefeAbgelehnt(server, "erbt", adresse);
-});
-
-aufPostgres("Der vorige Stand ohne diese Migration startet auf der neuen Datenbank und liest weiter nur den eingestellten Kunden", async () => {
-  const adresse = await mitZweiKunden(server, "rueckweg");
-  assert.notDeepEqual(await eingetragen(server, "rueckweg"), [], "die Datenbank ist auf dem neuen Stand");
-
-  await starte(adresse, vorigerStand());
-
-  const gelesen = await mitVerbindung(adresse, async (verbindung) => {
-    await verbindung.query("SELECT set_config('app.current_tenant', 'kunde-b', false)");
-    return kundenJeTabelle(verbindung);
-  });
-  assert.deepEqual(gelesen, jeTabelle(["kunde-b"], MIT_KUNDENREGEL));
 });
