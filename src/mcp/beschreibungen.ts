@@ -120,3 +120,11 @@ export const CHECK_INBOX_DESCRIPTION =
   ERGEBNIS_SPRACHE_TEXT;
 
 export const LIST_ACTION_ITEMS_DESCRIPTION = "Lists open action items from all calls.";
+
+export const SEND_FEEDBACK_DESCRIPTION =
+  "Sends feedback about Hermes itself to the team that builds it: a wish, a problem or praise. " +
+  "Use it when the user wants to send feedback, or offer it once when they say that Hermes lacks something or did not work well. " +
+  "ALWAYS show the user the exact text first and send it only once they agree. " +
+  "Keep to what the user means, in the user's language, and add nothing of your own. " +
+  "Leave out names and phone numbers of other people, what was said on a call, health details, passwords and payment data. " +
+  "The team sees the text without the user's name or account. This does not place a call and changes nothing in the account.";

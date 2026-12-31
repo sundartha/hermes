@@ -9,6 +9,7 @@ import {
   registerGetCallResult,
   registerListCalls,
 } from "./anruf-lesen.ts";
+import { registerSendFeedback } from "./feedback.ts";
 import { registerAwaitCallEvent, registerAnswerConsult } from "./rueckfrage.ts";
 import { registerCheckInbox, registerListActionItems } from "./posteingang.ts";
 
@@ -34,4 +35,5 @@ export function registerTools(server, optionen = {}) {
   registerCheckInbox(ctx);
   registerListActionItems(ctx);
   registerGetAgentStatus(ctx);
+  registerSendFeedback(ctx);
 }

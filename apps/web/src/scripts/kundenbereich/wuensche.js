@@ -1,5 +1,5 @@
 import { ApiError, HTTP_FORBIDDEN, HTTP_UNAUTHORIZED, deleteWish, fetchWishes } from "../../lib/api.js";
-import { wishTime } from "../../lib/subscribe.js";
+import { languageName, wishTime } from "../../lib/subscribe.js";
 import { ziehtUm } from "../umzug.js";
 
 const HTTP_NOT_FOUND = 404;
@@ -27,6 +27,17 @@ function zeigeAntwort(eintrag, email) {
   if (!email) return;
   antwort.textContent = email;
   antwort.href = `mailto:${encodeURIComponent(email).replace("%40", "@")}`;
+}
+
+function herkunftsangabe({ herkunft, sprache }) {
+  if (herkunft !== "chat") return sprache === "en" ? "auf der englischen Seite geschrieben" : "";
+  return /^de\b/.test(sprache) ? "aus dem Chat" : `aus dem Chat, auf ${languageName(sprache)}`;
+}
+
+function zeigeHerkunft(eintrag, wunsch) {
+  const herkunft = eines("herkunft", eintrag);
+  herkunft.textContent = herkunftsangabe(wunsch);
+  herkunft.hidden = !herkunft.textContent;
 }
 
 function fragtNach(eintrag, fragt) {
@@ -67,12 +78,12 @@ async function loesche(eintrag, id) {
   fehler.hidden = false;
 }
 
-function baueEintrag({ id, eingegangenAt, wunsch, email, sprache }) {
+function baueEintrag({ id, eingegangenAt, wunsch, email, sprache, herkunft }) {
   const eintrag = vorlage.content.firstElementChild.cloneNode(true);
   const zeit = eintrag.querySelector("time");
   zeit.dateTime = eingegangenAt;
   zeit.textContent = wishTime(eingegangenAt);
-  eines("sprache", eintrag).hidden = sprache !== "en";
+  zeigeHerkunft(eintrag, { herkunft, sprache });
   eines("text", eintrag).textContent = wunsch;
   zeigeAntwort(eintrag, email);
   eines("loeschen", eintrag).addEventListener("click", () => {

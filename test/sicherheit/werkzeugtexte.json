@@ -88,6 +88,16 @@
       "annotations.title": "Place a phone call",
       "_meta.openai/toolInvocation/invoking": "Placing the call",
       "_meta.openai/toolInvocation/invoked": "Call started"
+    },
+    "send_feedback": {
+      "title": "Send feedback",
+      "description": "Sends feedback about Hermes itself to the team that builds it: a wish, a problem or praise. Use it when the user wants to send feedback, or offer it once when they say that Hermes lacks something or did not work well. ALWAYS show the user the exact text first and send it only once they agree. Keep to what the user means, in the user's language, and add nothing of your own. Leave out names and phone numbers of other people, what was said on a call, health details, passwords and payment data. The team sees the text without the user's name or account. This does not place a call and changes nothing in the account.",
+      "inputSchema.properties.feedback.description": "The feedback exactly as the user approved it, in the language the user writes in.",
+      "inputSchema.properties.language.description": "REQUIRED. The language the feedback is written in - any language code, e.g. es or pt-br. A malformed code is REJECTED with an error.",
+      "inputSchema.properties.reply_by_email.description": "true ONLY if the user said that the Hermes team may answer by email. The team then sees the email address of the user's Hermes account. Without it nobody can reply.",
+      "annotations.title": "Send feedback",
+      "_meta.openai/toolInvocation/invoking": "Sending your feedback",
+      "_meta.openai/toolInvocation/invoked": "Feedback sent"
     }
   },
   "mit Consult": {

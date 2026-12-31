@@ -54,6 +54,8 @@ const GATEWAY_BODY = {
   usage: { calls: 1, ...AUDIO_FROM_GATEWAY },
   settings: { allowSummaries: true, ...AUDIO_FROM_GATEWAY },
   ...STATUSFELDER,
+  received: true,
+  reply_by_email: false,
 };
 const CANCEL_BODY = { status: "cancelled" };
 const TOOL_ARGS = {
@@ -66,6 +68,7 @@ const TOOL_ARGS = {
   get_agent_status: { language: "en" },
   get_agent_number: { language: "en" },
   cancel_call: { call_id: CALL_ID },
+  send_feedback: { feedback: "Mehr Sprachen bitte.", language: "en" },
 };
 
 async function withGateway(fn) {

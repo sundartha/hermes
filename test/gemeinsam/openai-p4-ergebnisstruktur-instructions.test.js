@@ -76,6 +76,7 @@ const SUCCESS_BODY_OF = new Map([
   ["list_calls", { calls: [] }],
   ["check_inbox", { entries: [], remaining: 0 }],
   ["get_agent_status", { agent: {}, usage: {}, settings: {}, ...STATUSFELDER }],
+  ["send_feedback", { received: true, reply_by_email: false }],
 ]);
 
 const ARGS_OF = new Map([
@@ -88,6 +89,7 @@ const ARGS_OF = new Map([
   ["list_calls", { language: "en" }],
   ["check_inbox", { include_seen: false }],
   ["get_agent_status", { language: "en" }],
+  ["send_feedback", { feedback: "Mehr Sprachen bitte.", language: "en" }],
 ]);
 
 const ERROR_MOCK_OVERRIDE_OF = new Map([

@@ -76,6 +76,14 @@ export const WIDGET_SCHLUESSEL = Object.freeze([
   "Budget used up",
   "Result being evaluated",
   "No longer updating",
+  "Send feedback",
+  "Back",
+  "What would you like to tell us?",
+  "You may answer me by email",
+  "Send",
+  "Not sent. Please try again later, and leave out passwords and card numbers.",
+  "Thank you.",
+  "Your feedback has reached the Hermes team.",
 ]);
 
 export const ERGEBNIS_SAETZE = Object.freeze({

@@ -44,7 +44,7 @@ import {
 } from "../billing/eingang.ts";
 import { config as globaleConfig, isSelfServiceLive, mailerKonstruierbar } from "../config.ts";
 import { makeSmtpMailer, makeBrevoMailer } from "../betrieb/eingang.ts";
-import { makeEmailBerichtigen, makeEmailHatKonto, makeKaufKonto, makeWorkosManagement, mountKundenwunsch } from "../kundenkonto/eingang.ts";
+import { makeEmailBerichtigen, makeEmailHatKonto, makeFeedbackAnnahme, makeKaufKonto, makeWorkosManagement, mountKundenwunsch } from "../kundenkonto/eingang.ts";
 import { scheduleSessionRetention } from "../kundenkonto/session-aufbewahrung.ts";
 
 function verdrahteWiderruf({ app, runner, store, mailer, webAuthPendingMw, zaehleVersuch }) {
@@ -300,6 +300,7 @@ export async function wireWebLogin({
     zaehleVersuch,
     operatorAuth: { webAuthMw: webAuthPendingMw, adminMw },
   });
+  const feedbackAnnahme = makeFeedbackAnnahme({ runner: portalRunner, accounts, mailer, publicUrl: config.server.publicUrl, zaehleVersuch });
 
   if (isSelfServiceLive(config)) {
     app.use(
@@ -347,5 +348,5 @@ export async function wireWebLogin({
       alarmieren: (alarm) => sendeAlarm({ messaging, config, store, ...alarm, logTag: "kundenmail", jetzt: () => jetztDatum() }),
       zeitplan, portalRunner, store, config, telnyxProvisioner, auditStore, mailer, accounts, stripeWebhookDeps, abgleich, nummern, widerrufNachlauf, wuenscheAufraeumen, cookieProtokollAufraeumen, workos, offeneKunden: { stripeAbgleich: store.stripeAbgleich, reiheEin: reiheStripeKundeEin, alarm } });
 
-  return { webAuthMw, adminMw, accounts, auditStore, zeitplaeneAnmelden, verarbeiteStripeKunde };
+  return { webAuthMw, adminMw, accounts, auditStore, zeitplaeneAnmelden, verarbeiteStripeKunde, feedbackAnnahme };
 }

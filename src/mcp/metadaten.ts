@@ -92,6 +92,13 @@ export const TOOL_ANNOTATIONS = {
     destructiveHint: false,
     openWorldHint: false,
   },
+  send_feedback: {
+    title: "Send feedback",
+    readOnlyHint: false,
+    destructiveHint: false,
+    idempotentHint: false,
+    openWorldHint: false,
+  },
 };
 
 const OPENAI_INVOKING_KEY = "openai/toolInvocation/invoking";
@@ -117,6 +124,7 @@ const TOOL_INVOCATION_STATUS: Readonly<Record<string, Einblendung>> = {
     invoked: "Action items listed",
   },
   get_agent_status: { invoking: "Checking the agent status", invoked: "Agent status read" },
+  send_feedback: { invoking: "Sending your feedback", invoked: "Feedback sent" },
 };
 
 export const withOpenAiToolMetadata = <K extends ToolKonfiguration>(
