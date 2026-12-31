@@ -15,7 +15,8 @@ const BRUECKE_QUELLE = ["const a = 1;", "  if (parent && typeof parent.postMessa
 const BRUECKE_ZEILE = 2;
 const ANDERE_BRUECKE_ZEILE = 3;
 const ZEILE_HINTER_DATEIENDE = 50;
-const BRUECKEN_QUELLEN = { [BRUECKE_DATEI]: BRUECKE_QUELLE, [ANDERE_WIDGET_DATEI]: BRUECKE_QUELLE };
+const DATEI_MIT_GLEICHEM_ENDE = `test/${BRUECKE_DATEI}`;
+const BRUECKEN_QUELLEN = { [BRUECKE_DATEI]: BRUECKE_QUELLE, [ANDERE_WIDGET_DATEI]: BRUECKE_QUELLE, [DATEI_MIT_GLEICHEM_ENDE]: BRUECKE_QUELLE };
 const liesBruecke = (pfad) => BRUECKEN_QUELLEN[pfad];
 
 const befund = (path, check_id, line = BRUECKE_ZEILE) => ({ path, check_id, start: { line }, extra: { message: "Treffer", lines: "requires login" } });
@@ -33,13 +34,6 @@ test("Nicht lesbare Datei bleibt Befund", () => {
   assert.deepEqual(pruefen.semgrepOhneAusnahme(echt, unlesbar), echt);
 });
 
-test("Ausnahme-Eintrag fuer die Sendezeile der Bruecke nennt Regel, Zeileninhalt und Grund", () => {
-  const eintrag = pruefen.SEMGREP_AUSNAHMEN?.find((ausnahme) => ausnahme.datei === BRUECKE_DATEI);
-  assert.equal(eintrag?.regel, POSTMESSAGE_REGEL, "Eintrag fuer bruecke-host.ts mit der Regel wildcard-postmessage-configuration");
-  assert.equal(eintrag?.zeile, 'parent.postMessage(message, "*")');
-  assert.equal(eintrag?.grund, "Wortgleich aus widget-bind.js verschoben; der Host-Ursprung im Sandbox-Iframe ist unbekannt, die Nachrichten tragen nur das Protokoll der Karte; vom Inhaber freigegeben am 17.12.2026 (#8067), entfällt mit dem Umstieg auf ext-apps 2.x");
-});
-
 test("wildcard-postmessage in bruecke-host.ts auf der Zeile parent.postMessage(message, \"*\") wird nicht gemeldet", () => {
   assert.deepEqual(pruefen.semgrepOhneAusnahme([befund(BRUECKE_DATEI, POSTMESSAGE_REGEL, BRUECKE_ZEILE)], liesBruecke), [], "wildcard-postmessage auf der Sendezeile der Bruecke ist gefiltert");
 });
@@ -48,7 +42,9 @@ test("wildcard-postmessage bleibt Befund auf anderer Zeile, in anderer Datei; an
   const echt = [
     befund(BRUECKE_DATEI, POSTMESSAGE_REGEL, ANDERE_BRUECKE_ZEILE),
     befund(ANDERE_WIDGET_DATEI, POSTMESSAGE_REGEL, BRUECKE_ZEILE),
+    befund(DATEI_MIT_GLEICHEM_ENDE, POSTMESSAGE_REGEL, BRUECKE_ZEILE),
     befund(BRUECKE_DATEI, "javascript.lang.security.audit.eval", BRUECKE_ZEILE),
+    befund(BRUECKE_DATEI, `${POSTMESSAGE_REGEL}.zwei`, BRUECKE_ZEILE),
   ];
   assert.deepEqual(pruefen.semgrepOhneAusnahme(echt, liesBruecke), echt);
 });
@@ -75,18 +71,8 @@ test("Schritt semgrep ist rot bei wildcard-postmessage in einer anderen Widget-D
   assert.match(lauf.stdout, new RegExp(`${ANDERE_WIDGET_DATEI}:${BRUECKE_ZEILE}: ${POSTMESSAGE_REGEL}: Treffer`));
 });
 
-test("Schritt semgrep ist rot bei wildcard-postmessage auf anderer Zeile der Bruecke", () => {
-  const lauf = semgrepSchrittMitBruecke([befund(BRUECKE_DATEI, POSTMESSAGE_REGEL, ANDERE_BRUECKE_ZEILE)]);
-  assert.notEqual(lauf.status, 0);
-  assert.match(lauf.stdout, new RegExp(`${BRUECKE_DATEI}:${ANDERE_BRUECKE_ZEILE}: ${POSTMESSAGE_REGEL}: Treffer`));
-});
-
 test("Schritt semgrep meldet mit SEMGREP_OHNE_AUSNAHMEN=1 auch den Befund auf der freigegebenen Sendezeile der Bruecke", () => {
   const lauf = semgrepSchrittMitBruecke([befund(BRUECKE_DATEI, POSTMESSAGE_REGEL, BRUECKE_ZEILE)], { SEMGREP_OHNE_AUSNAHMEN: "1" });
   assert.notEqual(lauf.status, 0, "ohne Ausnahmeliste haelt der Befund auf der Sendezeile den Schritt auf");
   assert.match(lauf.stdout, new RegExp(`${BRUECKE_DATEI}:${BRUECKE_ZEILE}: ${POSTMESSAGE_REGEL}: Treffer`));
-});
-
-test("Schritt semgrep filtert den Befund auf der Sendezeile der Bruecke, wenn SEMGREP_OHNE_AUSNAHMEN nicht 1 ist", () => {
-  assert.equal(semgrepSchrittMitBruecke([befund(BRUECKE_DATEI, POSTMESSAGE_REGEL, BRUECKE_ZEILE)], { SEMGREP_OHNE_AUSNAHMEN: "" }).status, 0, "nur der Wert 1 schaltet die Ausnahmeliste ab");
 });

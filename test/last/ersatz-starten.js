@@ -4,6 +4,7 @@ import { createPublicKey, verify } from "node:crypto";
 import { EventEmitter } from "node:events";
 import http from "node:http";
 import { connect } from "node:net";
+import { after } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { starteAttrappe } from "../anrufe/attrappen-server.js";
@@ -108,6 +109,14 @@ export function unfertigeAnfrage(url, { pfad, kopf, teile }) {
 export async function stelleEin(url, einstellungen) {
   const antwort = await abrufMitFrist(`${url}${EINSTELLUNGEN_PFAD}`, { method: "POST", headers: { "content-type": "application/json", ...ZUGANGS_KOPF }, body: JSON.stringify(einstellungen) });
   assert.equal(antwort.status, HTTP_OK, `der Ersatz-Server nimmt die Einstellungen ${JSON.stringify(einstellungen)} an, bekam: ${await antwort.text()}`);
+}
+
+export function bisZumEndeDerGruppe() {
+  const schritte = [];
+  after(async () => {
+    for (const schritt of schritte.toReversed()) await schritt();
+  });
+  return { after: (schritt) => schritte.push(schritt) };
 }
 
 export async function starteErsatz(t, umgebung = {}, einstellungen = undefined) {

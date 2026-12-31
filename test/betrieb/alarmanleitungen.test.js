@@ -1,13 +1,12 @@
 import { strict as assert } from "node:assert";
-import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
 
+import { pruefeAlarme } from "../../scripts/betrieb-pruefen.mjs";
 import { ROOT } from "../helpers.js";
 
-const SKRIPT = path.join(ROOT, "scripts", "betrieb-pruefen.mjs");
 const REGELN = path.join("docs", "betrieb", "grafana", "alarmregeln.json");
 const SEITEN = path.join("docs", "betrieb", "alarme");
 const QUELLEN = path.join("src", "utils");
@@ -21,38 +20,26 @@ function kopiere() {
   return wurzel;
 }
 
-function pruefe(wurzel) {
-  return spawnSync(process.execPath, [SKRIPT, "--wurzel", wurzel], { encoding: "utf8" });
-}
-
 describe("Alarmregeln und Anleitungen", () => {
-  it("Regel ohne Seite wird gemeldet", () => {
+  it("Fehlt die Seite zu einer Alarmregel, wird genau diese Regel mit ihrer Seite gemeldet", () => {
     const wurzel = kopiere();
     fs.rmSync(path.join(wurzel, SEITEN, "db-pool-wartend.md"));
-    const lauf = pruefe(wurzel);
-    assert.notEqual(lauf.status, 0);
-    assert.match(lauf.stdout + lauf.stderr, /db-pool-wartend/);
+    assert.deepEqual(pruefeAlarme(wurzel), ["db-pool-wartend: Seite docs/betrieb/alarme/db-pool-wartend.md fehlt"]);
   });
 
-  it("Seite ohne Abschnitt Eskalieren wird gemeldet", () => {
+  it("Fehlt einer Seite der Abschnitt Eskalieren, werden Regel, Abschnitt und Seite gemeldet", () => {
     const wurzel = kopiere();
     const seite = path.join(wurzel, SEITEN, "eventloop-p99.md");
     fs.writeFileSync(seite, fs.readFileSync(seite, "utf8").replace("## Eskalieren", "## Weiter"));
-    const lauf = pruefe(wurzel);
-    assert.notEqual(lauf.status, 0);
-    const ausgabe = lauf.stdout + lauf.stderr;
-    assert.match(ausgabe, /eventloop-p99/);
-    assert.match(ausgabe, /Eskalieren/);
+    assert.deepEqual(pruefeAlarme(wurzel), ['eventloop-p99: Abschnitt "## Eskalieren" fehlt in docs/betrieb/alarme/eventloop-p99.md']);
   });
 
-  it("Regel mit fremdem runbook_url wird gemeldet", () => {
+  it("Verweist eine Regel mit runbook_url auf eine fremde Seite, werden die Regel und die richtige Seite gemeldet", () => {
     const wurzel = kopiere();
     const datei = path.join(wurzel, REGELN);
     const regeln = JSON.parse(fs.readFileSync(datei, "utf8"));
-    regeln[0].annotations.runbook_url = "docs/betrieb/alarme/anderes.md";
+    regeln.find((regel) => regel.uid === "http-dauer-p95").annotations.runbook_url = "docs/betrieb/alarme/anderes.md";
     fs.writeFileSync(datei, JSON.stringify(regeln));
-    const lauf = pruefe(wurzel);
-    assert.notEqual(lauf.status, 0);
-    assert.match(lauf.stdout + lauf.stderr, /http-dauer-p95/);
+    assert.deepEqual(pruefeAlarme(wurzel), ["http-dauer-p95: runbook_url muss docs/betrieb/alarme/http-dauer-p95.md sein"]);
   });
 });
