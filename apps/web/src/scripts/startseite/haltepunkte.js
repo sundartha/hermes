@@ -1,4 +1,4 @@
-import { behalteRichtung, buehne, folge, haltepunkte } from "../geschichte/desktop.js";
+import { behalteRichtung, buehne, folge, haltepunkte, setzeRichtung } from "../geschichte/desktop.js";
 import { lageImDokument } from "../geschichte/masse.js";
 import { dauerFuerWeg, neueFahrt, neuesZugtempo } from "./fahrt.js";
 import { lassMitFingerWischen } from "./finger.js";
@@ -109,7 +109,7 @@ class Anhalten {
     return this.fahrt?.lauf.tempo() ?? this.zug.tempo(performance.now());
   }
 
-  gleite(ziel, { dauer, tempo = this.tempo(), setze = () => {} } = {}) {
+  gleite(ziel, { dauer, tempo = this.tempo(), vorDemSetzen = () => {} } = {}) {
     this.fuehre();
     this.zug.vergiss();
     const von = this.ort.jetzt();
@@ -125,8 +125,9 @@ class Anhalten {
       }
       const stelle = lauf.weiter(vorher === null ? ERSTES_BILD_MS : jetzt - vorher);
       vorher = jetzt;
-      this.ort.setze(Math.max(0, Math.min(seitenende(), stelle)));
-      setze();
+      const aufDerSeite = Math.max(0, Math.min(seitenende(), stelle));
+      vorDemSetzen(aufDerSeite);
+      this.ort.setze(aufDerSeite);
       if (stelle === ziel) this.kommeAn();
       else fahrt.bild = requestAnimationFrame(zeichne);
     };
@@ -162,6 +163,7 @@ class Anhalten {
   zieheZu(stelle) {
     this.fuehre();
     this.zug.merke(stelle, performance.now());
+    behalteRichtung(stelle);
     this.ort.setze(stelle);
   }
 
@@ -169,9 +171,10 @@ class Anhalten {
     this.gezogen = true;
   }
 
-  lasseLos(ziel) {
+  lasseLos({ hier, ziel }) {
     this.gezogen = false;
-    this.gleite(ziel);
+    if (ziel !== hier) setzeRichtung(ziel < hier);
+    this.gleite(ziel, { vorDemSetzen: behalteRichtung });
   }
 
   uebernimm(richtung) {
@@ -278,8 +281,9 @@ class Anhalten {
   bleibeAmHalt() {
     const { steht } = this;
     if (!steht || this.fahrt || this.gezogen || rastetDerBrowserEin()) return;
-    this.ort.setze(this.halte()[steht.nummer]);
-    behalteRichtung();
+    const halt = this.halte()[steht.nummer];
+    behalteRichtung(halt);
+    this.ort.setze(halt);
     this.kommeAn();
   }
 
@@ -294,7 +298,7 @@ class Anhalten {
     if (this.fahrt || this.gezogen || rastetDerBrowserEin()) return;
     const ziel = this.ruhig.matches ? null : halbVerlassenerHalt(haltepunkte(), scrollY);
     if (ziel === null) this.kommeAn();
-    else this.gleite(ziel, { setze: behalteRichtung });
+    else this.gleite(ziel, { vorDemSetzen: behalteRichtung });
   }
 
   setzeRastpunkte() {

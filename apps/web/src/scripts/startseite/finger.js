@@ -88,12 +88,12 @@ export function lassMitFingerWischen(seite) {
   };
 
   const lasseLos = () => {
-    if (finger?.art === "fuehrt") seite.lasseLos(zielVon(finger));
+    if (finger?.art === "fuehrt") seite.lasseLos({ hier: finger.grenzen.hier, ziel: zielVon(finger) });
     finger = null;
   };
 
   function brichAb() {
-    if (finger?.art === "fuehrt") seite.lasseLos(finger.grenzen.hier);
+    if (finger?.art === "fuehrt") seite.lasseLos({ hier: finger.grenzen.hier, ziel: finger.grenzen.hier });
     finger = null;
   }
 
