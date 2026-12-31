@@ -1,11 +1,12 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { kindUmgebung } from "./gemeinsam/kind-umgebung.mjs";
 import { skriptLauf } from "./gemeinsam/skript-lauf.js";
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
+const FETCH_ATTRAPPE = pathToFileURL(path.join(ROOT, "test", "_iel-fetch-attrappe.mjs")).href;
 
 export const BASIS_ENV = Object.freeze(kindUmgebung({
   NODE_ENV: "test",
@@ -63,7 +64,7 @@ export function setzeZusatzFall(dir, name, fall) {
 
 function messlauf(dir, args, { env }) {
   const skriptPfad = path.join(dir, "scripts", "iel-mess.mjs");
-  return skriptLauf(`iel-mess.mjs ${args.join(" ")}`, [process.execPath, skriptPfad, ...args], { cwd: dir, env });
+  return skriptLauf(`iel-mess.mjs ${args.join(" ")}`, [process.execPath, "--import", FETCH_ATTRAPPE, skriptPfad, ...args], { cwd: dir, env });
 }
 
 export function spawnDry(dir, args, zusatzEnv = {}) {

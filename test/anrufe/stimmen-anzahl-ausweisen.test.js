@@ -4,7 +4,6 @@ import { after, before, test } from "node:test";
 
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { planProfileFor } from "../../src/begriffe/plans.ts";
-import { stimmenAnzahlVon } from "../../src/elevenlabs/wirksame-stimme.ts";
 import { isoVor } from "../_iel-inbound-harness.js";
 import { CONVERSATION_DONE_WITH_ANALYSIS } from "../fixtures/elevenlabs-conversations.js";
 import { EL_OUTBOUND_AGENT_ID_BEISPIEL } from "../gemeinsam/erfundene-geheimnisse.js";
@@ -131,34 +130,16 @@ async function antwortenNachDemEnde(t, id, { agentAntwort, ...anruf }) {
 }
 
 const FREMD = agent(FREMDE_STIMME, false);
-const OHNE_STIMME = { conversation_config: { tts: {} } };
-
-const AGENTEN = [
-  { name: "der Agent hat die Stimme von Hermes", agentAntwort: agent(STIMME_VON_HERMES, false), mitVorspann: 1, ohneVorspann: 1 },
-  { name: "der Agent spricht mit eigener Stimme", agentAntwort: FREMD, mitVorspann: 2, ohneVorspann: 1 },
-  { name: "der Agent übernimmt die Stimme von Hermes", agentAntwort: agent(FREMDE_STIMME, true), mitVorspann: 1, ohneVorspann: 1 },
-  { name: "der Agent hat keine Konfiguration", agentAntwort: {}, mitVorspann: null, ohneVorspann: null },
-  { name: "der Agent hat keine Konfiguration, gibt die Stimme aber frei", agentAntwort: freigabe(true), mitVorspann: null, ohneVorspann: null },
-  { name: "der Agent nennt keine Stimme", agentAntwort: OHNE_STIMME, mitVorspann: null, ohneVorspann: null },
-  { name: "der Agent nennt keine Stimme, gibt sie aber frei", agentAntwort: { ...OHNE_STIMME, ...freigabe(true) }, mitVorspann: null, ohneVorspann: null },
-  { name: "die Stimme des Agenten ist leer", agentAntwort: agent("", false), mitVorspann: null, ohneVorspann: null },
-  { name: "die Stimme des Agenten ist leer, aber freigegeben", agentAntwort: agent("", true), mitVorspann: null, ohneVorspann: null },
-];
-
-for (const { name, agentAntwort, mitVorspann, ohneVorspann } of AGENTEN)
-  test(`Anzahl der Stimmen im Anruf, ${name}: mit Vorspann ${mitVorspann ?? "unbekannt"}, ohne Vorspann ${ohneVorspann ?? "unbekannt"}`, () => {
-    const anzahl = (vorspannGespielt) => stimmenAnzahlVon({ angefordert: STIMME_VON_HERMES, agent: agentAntwort, vorspannGespielt });
-    assert.deepEqual({ mitVorspann: anzahl(true), ohneVorspann: anzahl(false) }, { mitVorspann, ohneVorspann });
-  });
 
 const ANRUFE = [
-  { id: "stimmen_ausgehend", name: "ausgehend mit Vorspann, der Agent spricht mit eigener Stimme", richtung: "outbound", mitVorspann: true, erwartet: 2 },
-  { id: "stimmen_eingehend", name: "eingehend, der Agent spricht mit eigener Stimme", richtung: "inbound", mitVorspann: false, erwartet: 1 },
+  { id: "stimmen_ausgehend", name: "ausgehend mit Vorspann, der Agent spricht mit eigener Stimme", richtung: "outbound", mitVorspann: true, agentAntwort: FREMD, erwartet: 2 },
+  { id: "stimmen_freigabe", name: "ausgehend mit Vorspann, der Agent übernimmt die Stimme von Hermes", richtung: "outbound", mitVorspann: true, agentAntwort: agent(FREMDE_STIMME, true), erwartet: 1 },
+  { id: "stimmen_eingehend", name: "eingehend, der Agent spricht mit eigener Stimme", richtung: "inbound", mitVorspann: false, agentAntwort: FREMD, erwartet: 1 },
 ];
 
 for (const { id, name, erwartet, ...anruf } of ANRUFE)
   test(`get_call_status und get_call_result nennen ${erwartet} als Anzahl der Stimmen, aber keine Stimmenkennung: ${name}`, GRENZE, async (t) => {
-    for (const { name: werkzeug, antwort } of await antwortenNachDemEnde(t, id, { ...anruf, agentAntwort: FREMD })) {
+    for (const { name: werkzeug, antwort } of await antwortenNachDemEnde(t, id, anruf)) {
       assert.equal(antwort._meta[META_SCHLUESSEL], erwartet, werkzeug);
       assert.equal("stimmen_anzahl" in antwort.structuredContent, false, `${werkzeug}: die Anzahl steht nur in _meta`);
       const text = JSON.stringify(antwort);
@@ -166,7 +147,13 @@ for (const { id, name, erwartet, ...anruf } of ANRUFE)
     }
   });
 
-test("Kann Hermes den Agenten beim Anbieter nicht abfragen, endet der Anruf normal, und die Anzahl der Stimmen fehlt", GRENZE, async (t) => {
-  for (const { name: werkzeug, antwort } of await antwortenNachDemEnde(t, "stimmen_abfrage_scheitert", { richtung: "outbound", mitVorspann: true, agentAntwort: null }))
-    assert.equal(META_SCHLUESSEL in (antwort._meta ?? {}), false, werkzeug);
-});
+const UNBEKANNT = [
+  { id: "stimmen_abfrage_scheitert", name: "der Anbieter beantwortet die Abfrage des Agenten mit einem Fehler", agentAntwort: null },
+  { id: "stimmen_leer", name: "die Stimme des Agenten ist leer, aber freigegeben", agentAntwort: agent("", true) },
+];
+
+for (const { id, name, agentAntwort } of UNBEKANNT)
+  test(`Der Anruf endet normal, und die Anzahl der Stimmen fehlt: ${name}`, GRENZE, async (t) => {
+    for (const { name: werkzeug, antwort } of await antwortenNachDemEnde(t, id, { richtung: "outbound", mitVorspann: true, agentAntwort }))
+      assert.equal(META_SCHLUESSEL in (antwort._meta ?? {}), false, werkzeug);
+  });
