@@ -39,7 +39,8 @@ test("Warten mehrere Deploys und Lastläufe auf Staging, wird keiner davon abgeb
 });
 
 test("Warten mehrere Merges, läuft danach nur der neueste, und der laufende wird nicht abgebrochen", () => {
-  assert.equal(gruppe(STAGING.concurrency, PUSH), "staging-push");
+  const naechsterMerge = { ...PUSH, github: { ...EREIGNISSE.push, sha: "naechster-kopf", event: { ...EREIGNISSE.push.event, after: "naechster-kopf" } } };
+  assert.equal(gruppe(STAGING.concurrency, naechsterMerge), gruppe(STAGING.concurrency, PUSH), "ohne gemeinsame Gruppe deployen alle wartenden Merges nacheinander");
   assert.notEqual(STAGING.concurrency.queue, "max", "mit queue: max am Workflow stauen sich die Merges und deployen einzeln nacheinander");
   assert.equal(brichtAb(STAGING.concurrency, PUSH), false, "ein neuer Merge darf den laufenden Deploy nicht abbrechen");
 });
@@ -54,9 +55,8 @@ test("Ein Merge ohne nötigen Deploy belegt Staging nicht, und kein Lauf wartet 
   }
 });
 
-test("Nachtlauf und Handstart behalten ihre eigene Gruppe und brechen nichts ab", () => {
-  assert.equal(gruppe(STAGING.concurrency, NACHTLAUF), "staging-schedule");
-  assert.equal(brichtAb(STAGING.concurrency, NACHTLAUF), false);
-  assert.equal(gruppe(STAGING.concurrency, HANDSTART), "staging-workflow_dispatch");
-  assert.equal(brichtAb(STAGING.concurrency, HANDSTART), false);
+test("Merge, Nachtlauf und Handstart verdrängen sich nicht gegenseitig aus der Warteschlange und brechen nichts ab", () => {
+  const gruppen = [PUSH, NACHTLAUF, HANDSTART].map((kontext) => gruppe(STAGING.concurrency, kontext));
+  assert.equal(new Set(gruppen).size, 3, `jeder Anlass braucht seine eigene Gruppe, belegt sind ${gruppen.join(", ")}`);
+  for (const kontext of [NACHTLAUF, HANDSTART]) assert.equal(brichtAb(STAGING.concurrency, kontext), false, kontext.github.event_name);
 });

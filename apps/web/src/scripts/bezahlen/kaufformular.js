@@ -1,4 +1,4 @@
-import { t } from "../../lib/i18n.js";
+import { fuelleText, t } from "../../lib/i18n.js";
 
 const element = (id) => document.getElementById(id);
 
@@ -34,9 +34,12 @@ export function setzeZustimmung(text) {
   element("zustimmungText").textContent = text;
 }
 
-function sperre(laeuft) {
-  element("kaufen").disabled = laeuft;
-  element("gutschein").disabled = laeuft;
+const laeuft = { kauf: false, abmelden: false };
+
+export function sperre(vorgang, an) {
+  laeuft[vorgang] = an;
+  const gesperrt = laeuft.kauf || laeuft.abmelden;
+  for (const id of ["kaufen", "gutschein", "anderesKonto"]) element(id).disabled = gesperrt;
 }
 
 function raeumeMeldungenAb() {
@@ -47,9 +50,11 @@ function raeumeMeldungenAb() {
 
 export function bereiteFormularVor({ kontoEmail, zustimmungText, bezahle }) {
   const knopf = element("kaufen");
-  sperre(false);
+  sperre("kauf", false);
   raeumeMeldungenAb();
   element("neukunde").hidden = Boolean(kontoEmail);
+  element("konto").hidden = !kontoEmail;
+  fuelleText(element("kontoName"), "buchen.angemeldetAls", { email: kontoEmail ?? "" });
   element("angaben").hidden = Boolean(kontoEmail);
   setzeZustimmung(zustimmungText);
   element("email").oninput = () => {
@@ -60,13 +65,14 @@ export function bereiteFormularVor({ kontoEmail, zustimmungText, bezahle }) {
     ereignis.preventDefault();
     if (knopf.disabled) return;
     raeumeMeldungenAb();
+    melde("abmeldenMeldung", "");
     element("zahlungGescheitert").hidden = true;
     const luecke = ersteLuecke(Boolean(kontoEmail));
     if (luecke) {
       luecke.focus();
       return;
     }
-    sperre(true);
+    sperre("kauf", true);
     let bezahlt = false;
     try {
       bezahlt = await bezahle({
@@ -77,7 +83,7 @@ export function bereiteFormularVor({ kontoEmail, zustimmungText, bezahle }) {
       console.error("[bezahlen]", fehler);
       if (formular.onsubmit === absenden) melde("kaufMeldung", t("buchen.nichtGeklappt"));
     }
-    if (formular.onsubmit === absenden) sperre(bezahlt);
+    if (formular.onsubmit === absenden) sperre("kauf", bezahlt);
   };
   formular.onsubmit = absenden;
 }

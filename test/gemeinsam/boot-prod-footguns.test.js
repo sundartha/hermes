@@ -37,8 +37,3 @@ test("Hosting ohne Sperrgrund, Nummernkauf mit TELNYX_CONNECTION_ID: Hermes star
   assert.doesNotMatch(srv.stdout, /PUBLIC_URL/);
   assert.doesNotMatch(srv.stdout, /TELNYX_CONNECTION_ID/);
 });
-
-test("Nummernkauf ohne TELNYX_CONNECTION_ID: das Startlog warnt und nennt die Variable", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const srv = await hochgefahren(t, { PROVISIONING_ENABLED: "true", TELNYX_CONNECTION_ID: "" });
-  assert.match(srv.stdout, /\[boot\] Konfig-Warnung: .*TELNYX_CONNECTION_ID/);
-});

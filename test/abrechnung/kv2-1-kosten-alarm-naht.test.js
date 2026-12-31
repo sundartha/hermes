@@ -18,31 +18,27 @@ test("KV2-1 (a1): durableAudit ruft die Konsolen-Audit-Funktion UND den durablen
   assert.deepEqual(recordCalls, [{ action: "x", tenantId: null, detail: "y" }]);
 });
 
-test("KV2-1 (a2): fail-soft - null-Sink, synchroner Wurf, rejectete Promise brechen NIE", async () => {
-  const auditCalls = [];
-  const audit = (action, req, detail) => auditCalls.push({ action, req, detail });
-  const errors = [];
-  const originalError = console.error;
-  console.error = (...args) => errors.push(args.map(String).join(" "));
-  try {
-    const auditStoreRef1 = { current: null };
-    assert.doesNotThrow(() => makeDurableAudit({ audit, auditStoreRef: auditStoreRef1 })("a", null, "1"));
+const GESTOERTE_ABLAGEN = [
+  ["fehlt die dauerhafte Ablage", null],
+  ["wirft die dauerhafte Ablage sofort", { record: () => { throw new Error("sofort gescheitert"); } }],
+  ["lehnt die dauerhafte Ablage später ab", { record: () => Promise.reject(new Error("später gescheitert")) }],
+];
 
-    const auditStoreRef2 = { current: { record: () => { throw new Error("sync-boom"); } } };
-    assert.doesNotThrow(() => makeDurableAudit({ audit, auditStoreRef: auditStoreRef2 })("b", null, "2"));
+for (const [stoerung, ablage] of GESTOERTE_ABLAGEN) {
+  test(`KV2-1 (a2): ${stoerung}, läuft das normale Audit trotzdem, und der Aufrufer bekommt keinen Fehler`, async (t) => {
+    t.mock.method(console, "error", () => {});
+    const eintraege = [];
+    const durableAudit = makeDurableAudit({
+      audit: (action, req, detail) => eintraege.push({ action, req, detail }),
+      auditStoreRef: { current: ablage },
+    });
 
-    const auditStoreRef3 = { current: { record: () => Promise.reject(new Error("async-boom")) } };
-    assert.doesNotThrow(() => makeDurableAudit({ audit, auditStoreRef: auditStoreRef3 })("c", null, "3"));
-    await Promise.resolve().then(() => {}).then(() => {});
+    await durableAudit("vorgang", null, "angabe");
+    await new Promise((weiter) => setImmediate(weiter));
 
-    const WERFENDE_SINKS = 2;
-    assert.deepEqual(auditCalls.map((entry) => entry.action), ["a", "b", "c"], "audit lief in JEDEM Fall");
-    assert.equal(errors.filter((zeile) => zeile.includes("durabler Eintrag fehlgeschlagen")).length, WERFENDE_SINKS,
-      "genau die zwei werfenden Sinks hinterlassen eine Fehlerzeile - der null-Sink keine");
-  } finally {
-    console.error = originalError;
-  }
-});
+    assert.deepEqual(eintraege, [{ action: "vorgang", req: null, detail: "angabe" }]);
+  });
+}
 
 test("KV2-1 (d1): kostenAlarmFindings - beide Ziele leer meldet, ein vollstaendiger Kanal nicht", () => {
   const leer = kostenAlarmFindings({ billing: { platformAlertSmsTo: "" }, mail: { platformAlertMailTo: "" } });

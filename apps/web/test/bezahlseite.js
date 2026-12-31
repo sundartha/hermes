@@ -22,6 +22,8 @@ const CONFIRM_PAYMENT_METHOD = `${PAYMENT_METHOD}/confirm`;
 export const PLANS = "/api/plans";
 const CHECKOUT = "/api/self-service/billing/checkout-session";
 const SIGN_IN = "/auth/login";
+const SIGN_OUT = "/auth/logout";
+export const WORKOS_LOGOUT = `https://api.workos.com/user_management/sessions/logout?session_id=session_attrappe&return_to=${encodeURIComponent(`${APP}${SIGN_IN}`)}`;
 const READY = "/api/self-service/billing/checkout-bereit";
 const STATE = "/api/self-service/state";
 const BILLING_STATUS = "/api/self-service/billing/status";
@@ -51,7 +53,7 @@ export const OTHERS_GET_US_NUMBER = Object.freeze({
   en: /(?:everyone else|all others|otherwise)[^.]*US number/i,
 });
 
-export const HTTP = Object.freeze({ ok: 200, badRequest: 400, unauthorized: 401, paymentRequired: 402, forbidden: 403, notFound: 404, conflict: 409, tooMany: 429, serverError: 500, badGateway: 502, unavailable: 503 });
+export const HTTP = Object.freeze({ ok: 200, noContent: 204, badRequest: 400, unauthorized: 401, paymentRequired: 402, forbidden: 403, notFound: 404, conflict: 409, tooMany: 429, serverError: 500, badGateway: 502, unavailable: 503 });
 
 const LABELS = {
   de: { month: /monat/i, setup: /setup/i, today: /heute/i },
@@ -128,6 +130,8 @@ export const STORAGE_LOCKED = `Object.defineProperty(window, "sessionStorage", {
 const SERVER_PAGE = Object.freeze({ headers: { "Content-Type": "text/html; charset=utf-8" }, body: "<!doctype html><title>Seite vom Server</title>" });
 export const READY_TO_PAY = json(HTTP.ok, { bereit: true });
 export const ACCOUNT_EXISTS = json(HTTP.conflict, { error: "account_exists" });
+export const SIGNED_OUT_VIA_WORKOS = json(HTTP.ok, { logoutUrl: WORKOS_LOGOUT });
+export const SIGNED_OUT = Object.freeze({ status: HTTP.noContent });
 export const DONE = json(HTTP.ok, { status: "done" });
 export const PLAN_PRICES = json(HTTP.ok, [
   { slug: "starter", name: "Starter", amountCents: 511, currency: "eur", cadence: "month", talkTimeRatio: 1, numberCount: 1, featured: false },
@@ -221,9 +225,21 @@ const phoneRoutes = (answers) => ({
   [REMOVE_PHONE]: () => answerFrom(answers.removePhone),
 });
 
-function answerFromElsewhere({ url }, { signIn, returnPage, stripeJs }) {
+const accountRoutes = (answers, { logoutRequests, emailRequests }) => ({
+  [SIGN_OUT](sent) {
+    recordIn(logoutRequests, sent);
+    return answerFrom(answers.logout);
+  },
+  [CHANGE_EMAIL](sent) {
+    recordIn(emailRequests, sent);
+    return answerFrom(answers.changeEmail, sent.body);
+  },
+});
+
+function answerFromElsewhere({ url }, { signIn, returnPage, workosLogout, stripeJs }) {
   if (new URL(url).pathname === SIGN_IN) return signIn;
   if (url === RETURN_URL) return returnPage;
+  if (url === WORKOS_LOGOUT) return workosLogout;
   return url === STRIPE_JS ? stripeJs : null;
 }
 
@@ -251,10 +267,11 @@ export function paymentPage() {
   });
 
   return async function visit({ search = "", page = PAGE, size = DESKTOP, browserLanguage = "de-DE", reducedMotion = false, contrastTheme = null, cutout = 0, beforeScripts, gatewayServesWebsite = false, testuhr = false, ...given }, check) {
-    const answers = { subscription: ANONYMOUS, signIn: SERVER_PAGE, returnPage: SERVER_PAGE, checkout: checkoutReady(), ready: READY_TO_PAY, cancel: DONE, resume: DONE, session: sessionOf(STARTER), ...given };
+    const answers = { subscription: ANONYMOUS, signIn: SERVER_PAGE, returnPage: SERVER_PAGE, workosLogout: SERVER_PAGE, checkout: checkoutReady(), ready: READY_TO_PAY, cancel: DONE, resume: DONE, session: sessionOf(STARTER), ...given };
     const answerWith = (next) => Object.assign(answers, next);
     const orders = [];
     const readyRequests = [];
+    const logoutRequests = [];
     const emailRequests = [];
     const cancelRequests = [];
     const resumeRequests = [];
@@ -310,10 +327,7 @@ export function paymentPage() {
         recordIn(readyRequests, sent);
         return answerFrom(answers.ready, sent.body);
       },
-      [CHANGE_EMAIL](sent) {
-        recordIn(emailRequests, sent);
-        return answerFrom(answers.changeEmail, sent.body);
-      },
+      ...accountRoutes(answers, { logoutRequests, emailRequests }),
       ...phoneRoutes(answers),
     };
     const answer = (request) => {
@@ -329,7 +343,7 @@ export function paymentPage() {
     const tab = await browser.openTab({ ...size, browserLanguage, reducedMotion, contrastTheme, cutout, beforeScripts, answer });
     try {
       await openGivenPage(tab, { page, search, testuhr });
-      await check({ tab, orders, readyRequests, emailRequests, cancelRequests, resumeRequests, upgradeRequests, downgradeRequests, abortRequests, keepProRequests, setupRequests, methodRequests, answerWith });
+      await check({ tab, orders, readyRequests, logoutRequests, emailRequests, cancelRequests, resumeRequests, upgradeRequests, downgradeRequests, abortRequests, keepProRequests, setupRequests, methodRequests, answerWith });
     } finally {
       await tab.close();
     }
@@ -440,6 +454,8 @@ export async function fill(tab, { name, email, consent }) {
   }
   if (consent) assert.equal(await tab.evaluate(`(() => { const box = ${field("consent")}; box?.click(); return box?.checked ?? false; })()`), true, "Der Haken für die Zustimmung fehlt oder lässt sich nicht setzen");
 }
+
+export const OTHER_ACCOUNT = Object.freeze({ de: /^Anderes Konto$/, en: /^Use another account$/ });
 
 export const VOUCHER = Object.freeze({
   de: { open: /^Gutschein einlösen$/, redeem: /^Einlösen$/, remove: /^Entfernen$/ },

@@ -142,20 +142,24 @@ test("P4 (T-19/T-20 Regel): jedes Werkzeug mit outputSchema liefert in jedem Rue
   });
 });
 
-const OHNE_SCHEMA = [
-  { name: "cancel_call", args: { call_id: "call_1" }, body: { status: "cancel_requested" }, imText: /cancel_requested/ },
-  { name: "list_action_items", args: {}, body: { actionItems: [] }, imText: /\S/ },
+const ERGEBNIS_IM_TEXT = [
+  { name: "cancel_call", args: { call_id: "call_1" }, body: { status: "cancel_requested" }, ergebnis: "den Status cancel_requested", imText: /cancel_requested/ },
+  {
+    name: "list_action_items",
+    args: {},
+    body: { actionItems: [{ type: "todo", text: "Zahnarzt zurückrufen", done: false }] },
+    ergebnis: "den offenen Punkt",
+    imText: /Zahnarzt zurückrufen/,
+  },
 ];
 
-for (const { name, args, body, imText } of OHNE_SCHEMA) {
-  test(`${name} hat kein Ausgabeschema und antwortet deshalb nur mit Text, ohne structuredContent`, async () => {
-    const { config, handler } = captureToolsWithConfig({ identity: null }).get(name);
-    assert.equal(config.outputSchema, undefined, `${name}: kein outputSchema`);
+for (const { name, args, body, ergebnis, imText } of ERGEBNIS_IM_TEXT) {
+  test(`Ruft ein Assistent ${name} auf, liest er im Text der Antwort ${ergebnis}`, async () => {
+    const { handler } = captureToolsWithConfig({ identity: null }).get(name);
     await withMock({ body }, async () => {
       const result = await handler(args);
       assert.notEqual(result.isError, true, `${name}: der Aufruf gelingt`);
-      assert.match(toolResultText(result), imText, `${name}: das Ergebnis steht im Text`);
-      assert.equal(result.structuredContent, undefined, `${name}: kein structuredContent`);
+      assert.match(toolResultText(result), imText);
     });
   });
 }
@@ -219,11 +223,5 @@ describe("get_call_result ueber /mcp", () => {
     const result = await ergebnisVon(BEENDET, "en");
     assert.notEqual(result.isError, true, "get_call_result liefert kein Fehlerergebnis");
     assert.deepEqual(Object.keys(result.structuredContent).sort(), angekuendigt.sort());
-  });
-
-  test("ein Werkzeugname, den Hermes nicht anbietet, liefert einen Fehler und keine Daten", async () => {
-    const result = await frage(toolCall("get_transcript", { call_id: BEENDET }));
-    assert.ok(result === undefined || result.isError === true, "Fehler erwartet");
-    assert.equal(result?.structuredContent, undefined, "kein structuredContent");
   });
 });

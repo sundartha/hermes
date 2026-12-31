@@ -94,7 +94,7 @@ async function createPgBackend() {
     anrufstartMarker: makePostgresAnrufstartMarker(schreiber),
     anrufstartFehler: makePostgresAnrufstartFehler(schreiber),
     texteErzeugt: makePostgresTexteErzeugt(runner),
-    ergebnisUebersetzt: makePostgresErgebnisUebersetzt(runner), anrufkosten: makePostgresAnrufkosten(runner, schreiber),
+    ergebnisUebersetzt: makePostgresErgebnisUebersetzt(runner, schreiber), anrufkosten: makePostgresAnrufkosten(runner, schreiber),
     preisliste: makePostgresPreisliste(runner),
     ttsAblage: makePostgresTtsAblage(runner, { ttlMs: config.voice.elevenLabsPlayTts.tokenTtlMs }),
     vorspannZustand: makePostgresVorspannZustand({ runner, schreiber }),

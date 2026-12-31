@@ -1,7 +1,7 @@
 import { test } from "node:test";
-import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import http from "node:http";
-import { PLATFORM_ALERT_SMS_TO_BEISPIEL } from "./erfundene-geheimnisse.js";
+import { starteBetterStackAttrappe } from "./better-stack-attrappe.mjs";
 import { seedState, PLAN_PRICE_BOOT_ENV, EL_OUTBOUND_BOOT_ENV } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
 import { starteHermesAufTestdatenbankMitAusfallVorab } from "./hilfe-7235-ausfall-vorab.js";
@@ -16,10 +16,7 @@ const PREISSONDE_OHNE_SPERRFRIST_MS = "1";
 const ZIEL = "+4915112345678";
 const AUSFALL_EIMER = "not-placed:invite-403";
 const ABWEICHENDER_PREIS = { unit_amount: 1, currency: "eur" };
-const WIEDERANLAUF_ZEILE = "[provision-retry-sweep]";
-const WACHE_BEZAHLT_OHNE_NUMMER_ZEILE = "[paid-no-number]";
-const PREIS_ABWEICHUNG_BEIM_START =
-  /\[price-drift\] anlass=boot geprueft=\d+ abweichungen=[1-9]\d* unbekannt=0/;
+const TARIFPREISE = Object.values(PLAN_PRICE_BOOT_ENV);
 
 const taktVerkuerzen = [
   "const takt = Number(process.env.COST_TRUING_SWEEP_INTERVAL_MS);",
@@ -35,15 +32,17 @@ const SCHNELLER_TAKT = {
 
 async function mitAttrappe(antworten, ablauf) {
   const anfragen = [];
+  const ereignisse = new EventEmitter();
   const server = http.createServer((req, res) => {
     anfragen.push(req.url);
+    ereignisse.emit("aenderung");
     const treffer = antworten.find(([praefix]) => req.url.startsWith(praefix));
     res.writeHead(treffer ? 200 : 404, { "content-type": "application/json" });
     res.end(JSON.stringify(treffer ? treffer[1] : {}));
   });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   try {
-    return await ablauf({ url: `http://127.0.0.1:${server.address().port}`, anfragen });
+    return await ablauf({ url: `http://127.0.0.1:${server.address().port}`, anfragen, ereignisse });
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
@@ -58,13 +57,15 @@ async function mitServer(optionen, ablauf) {
   }
 }
 
-const erwarteAusgabe = (t, srv, zeile) => srv.warteBis(t, () => srv.stdout.includes(zeile));
+const abrufeJeTarifpreis = ({ anfragen }) => TARIFPREISE.map((preis) => anfragen.filter((anfrage) => anfrage.endsWith(`/prices/${preis}`)).length);
+
+const mindestens = (anzahl, stripe) => abrufeJeTarifpreis(stripe).every((abrufe) => abrufe >= anzahl);
 
 function standMitErholtemAusfall() {
   const stand = seedState();
   const vorhin = new Date(Date.now() - AUSFALL_SEIT_MS).toISOString();
   stand.outageAlerts = [
-    { code: AUSFALL_EIMER, firstSeenAt: vorhin, lastSeenAt: vorhin, closedAt: null },
+    { code: AUSFALL_EIMER, firstSeenAt: vorhin, lastSeenAt: vorhin, lastAttemptAt: vorhin, closedAt: null },
   ];
   stand.calls = [
     {
@@ -84,7 +85,6 @@ function standMitErholtemAusfall() {
 
 const stripeEnv = (stripeUrl) => ({
   ...EL_OUTBOUND_BOOT_ENV,
-  PLATFORM_ALERT_SMS_TO: PLATFORM_ALERT_SMS_TO_BEISPIEL,
   PAYMENT_ENABLED: "true",
   STRIPE_SECRET_KEY: "sk_test_x",
   STRIPE_WEBHOOK_SECRET: "whsec_test_x",
@@ -95,47 +95,31 @@ const stripeEnv = (stripeUrl) => ({
 });
 
 test(
-  "E3B-01 / GP-P0 / GP-P6: der laufende Server ruft im Sweep-Takt jede Wache auf, keine Wache „bezahlt ohne Nummer“ und keinen zeitgesteuerten Wiederanlauf des Nummernkaufs",
+  "E3B-01 / GP-P0 / GP-P6: im Sweep-Takt meldet der laufende Server einen erholten Ausfall, prüft den Alarmkanal und fragt die Tarifpreise nach dem Start erneut bei Stripe ab",
   { timeout: ZEITGRENZE_MS },
-  (t) =>
-    mitAttrappe([], (stripe) =>
+  async (t) => {
+    const eingang = await starteBetterStackAttrappe();
+    t.after(eingang.close);
+    const gemeldet = (id, status) => eingang.meldungen.some((meldung) => meldung.id === id && meldung.status === status);
+    await mitAttrappe([["/v1/prices/", ABWEICHENDER_PREIS]], (stripe) =>
       mitServer(
-        { seed: standMitErholtemAusfall(), env: { ...SCHNELLER_TAKT, ...stripeEnv(stripe.url) } },
+        { seed: standMitErholtemAusfall(), env: { ...SCHNELLER_TAKT, ...stripeEnv(stripe.url), BETTERSTACK_ALERT_URL: eingang.url } },
         async (srv) => {
-          for (const zeile of [
-            `[outage] outage_recovered klasse=${AUSFALL_EIMER}`,
-            "[outage] alert_channel_self_test",
-            "[price-drift] anlass=sweep",
-          ])
-            await erwarteAusgabe(t, srv, zeile);
-          assert.equal(
-            srv.stdout.includes(WACHE_BEZAHLT_OHNE_NUMMER_ZEILE),
-            false,
-            `erwartet: der Sweep-Takt startet keine Wache "bezahlt ohne Nummer" mehr:\n${srv.stdout}`,
-          );
-          assert.equal(
-            srv.stdout.includes(WIEDERANLAUF_ZEILE),
-            false,
-            `erwartet: der Sweep-Takt startet keinen zeitgesteuerten Wiederanlauf des Nummernkaufs mehr:\n${srv.stdout}`,
-          );
+          const bis = (bedingung) => srv.warteBis(t, bedingung, [eingang.ereignisse, stripe.ereignisse]);
+          await bis(() => gemeldet(AUSFALL_EIMER, "resolved"));
+          await bis(() => gemeldet("self-test:alert-channel", "alert"));
+          await bis(() => mindestens(2, stripe));
         },
       ),
-    ),
+    );
+  },
 );
 
 test(
-  "GP-P6: beim Start fragt die Preissonde die Tarifpreise ueber den Stripe-Adapter ab",
+  "GP-P6: beim Start fragt Hermes jeden Tarifpreis bei Stripe ab",
   { timeout: ZEITGRENZE_MS },
   (t) =>
     mitAttrappe([["/v1/prices/", ABWEICHENDER_PREIS]], (stripe) =>
-      mitServer({ env: stripeEnv(stripe.url) }, async (srv) => {
-        await erwarteAusgabe(t, srv, "[price-drift] anlass=boot");
-        assert.match(srv.stdout, PREIS_ABWEICHUNG_BEIM_START, srv.stdout);
-        for (const preis of Object.values(PLAN_PRICE_BOOT_ENV))
-          assert.ok(
-            stripe.anfragen.some((anfrage) => anfrage.endsWith(`/prices/${preis}`)),
-            `kein Abruf von ${preis}: ${stripe.anfragen.join(", ")}`,
-          );
-      }),
+      mitServer({ env: stripeEnv(stripe.url) }, (srv) => srv.warteBis(t, () => mindestens(1, stripe), [stripe.ereignisse])),
     ),
 );

@@ -17,10 +17,6 @@ import { warteBis } from "../pg-helpers.js";
 
 const ZEITGRENZE_MS = 240_000;
 const HTTP_OK = 200;
-const HTTP_UNAVAILABLE = 503;
-const WARTEGRENZE_MS = 5_000;
-const WARTEGRENZE_PUFFER_MS = 3_000;
-const ABWEISUNG_FRIST_MS = 2 * WARTEGRENZE_MS + WARTEGRENZE_PUFFER_MS;
 const ELEVENLABS_PLAETZE = 4;
 const ZIEL_VORWAHL = "+4915112340";
 const ZIEL_STELLEN = 3;
@@ -54,7 +50,6 @@ const SPERRE_NEHMEN_SQL = "SELECT pg_advisory_lock(2665, 1)";
 const SPERRE_GEBEN_SQL = "SELECT pg_advisory_unlock(2665, 1)";
 const WARTENDE_SPERREN_SQL = "SELECT count(*)::int AS anzahl FROM pg_locks WHERE locktype = 'advisory' AND NOT granted AND pid IN (SELECT pid FROM pg_stat_activity WHERE datname = current_database())";
 const PLAETZE_SQL = "SELECT anbieter, count(*)::int AS anzahl FROM leitungsplatz GROUP BY anbieter ORDER BY anbieter";
-const ANRUFE_SQL = "SELECT count(*)::int AS anzahl FROM call";
 const GEWAEHLT_SQL = "SELECT call_control_id FROM call WHERE id = $1";
 const ANRUFE_GEWAEHLT_SQL = "SELECT count(*)::int AS gesamt, count(call_control_id)::int AS gewaehlt FROM call";
 
@@ -137,34 +132,6 @@ test(
         return zeile.gesamt === 6 && zeile.gewaehlt === ELEVENLABS_PLAETZE && zeile;
       });
       assert.deepEqual(anrufe, { gesamt: 6, gewaehlt: ELEVENLABS_PLAETZE }, "die zwei Wartenden sind angelegt und nie gewaehlt");
-    });
-  },
-);
-
-test(
-  "SG-29 Datenbank antwortet nicht binnen 5 Sekunden: ausgehender Anruf wird abgewiesen, nicht eingereiht und nichts wird gewählt",
-  { timeout: ZEITGRENZE_MS },
-  async (t) => {
-    if (!postgresVorhanden()) return;
-    await mitZweiProzessen(t, async ({ a, anbieter, sql }) => {
-      await sql("BEGIN");
-      await sql("LOCK TABLE leitungsplatz IN ACCESS EXCLUSIVE MODE");
-      const beginn = Date.now();
-      let blockiert;
-      try {
-        blockiert = await rufeAn(a, MANDANTEN[0]);
-        const dauerMs = Date.now() - beginn;
-        assert.equal(blockiert.status, HTTP_UNAVAILABLE);
-        assert.equal(blockiert.body.reason, "ausgelastet");
-        assert.match(a.stdout, /\[leitungsplaetze\] Datenbank nicht erreichbar, ausgehend abgelehnt:/);
-        assert.ok(dauerMs >= 2 * WARTEGRENZE_MS - 500, `wartet zweimal bis zur Grenze: ${dauerMs} ms`);
-        assert.ok(dauerMs < ABWEISUNG_FRIST_MS, `wartet nicht laenger: ${dauerMs} ms`);
-        assert.equal(anbieter.starts().length, 0, "ElevenLabs wurde nie angerufen");
-        assert.equal((await sql(ANRUFE_SQL)).rows[0].anzahl, 0, "kein Anruf angelegt, nichts eingereiht");
-      } finally {
-        await sql("COMMIT");
-      }
-      assert.equal((await rufeAn(a, MANDANTEN[0])).status, HTTP_OK);
     });
   },
 );

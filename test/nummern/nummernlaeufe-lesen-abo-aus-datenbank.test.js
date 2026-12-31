@@ -5,6 +5,7 @@ import { speicherBereiche } from "../../src/store/eingang.js";
 import { runNummernAbgleich, runNummerntausch } from "../../src/nummern/eingang.ts";
 import { runStuendlicherAbgleich } from "../../src/billing/eingang.ts";
 import { runPlatformHoldEscalationSweep } from "../../src/anrufe/eingang.ts";
+import { stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { makePgStoreMitSperre, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
@@ -12,29 +13,13 @@ const GROSSZUEGIGE_FRIST_MS = 60_000;
 const KUNDE = "t_abo_db_kunde";
 const ZWEITER = "t_abo_db_zweiter";
 const NEU = "t_abo_db_neu";
-const LESEFEHLER = "tenant-Tabelle nicht lesbar";
 const NOW_MS = Date.parse("2026-08-27T16:45:00Z");
 const MAX_AGE_MS = 86_400_000;
 const ALT_GESPERRT = "2026-08-20T10:00:00Z";
 const DEUTSCHE_NUMMER = "+4930123450071";
-const VIELE_KUNDEN = 25;
 
-const liestTenant = (text) => /\bFROM\s+tenant\b/i.test(String(text));
-
-function runnerFuer(db, zustand) {
-  const stand = zustand;
-  return {
-    withClient: (arbeit) =>
-      arbeit({
-        query: async (text, werte) => {
-          if (stand.tenantKaputt && liestTenant(text)) throw new Error(LESEFEHLER);
-          if (stand.zaehlen && liestTenant(text)) stand.tenantAbfragen += 1;
-          return db.query(text, werte);
-        },
-        exec: (sql) => db.exec(sql),
-      }),
-  };
-}
+const runnerFuer = (db) => ({ withClient: (arbeit) => arbeit(db) });
+const kundentabelleUnlesbar = (t, db) => stoereDatenbank(t, (text) => db.query(text), { tabelle: "tenant", bei: "lesen" });
 
 const kontext = (db, mandant) => db.query("SELECT set_config('app.current_tenant', $1, false)", [mandant]);
 
@@ -45,10 +30,9 @@ async function datenbank() {
 }
 
 async function instanzA(db) {
-  const stand = { tenantKaputt: false, zaehlen: false, tenantAbfragen: 0 };
-  const store = makePgStoreMitSperre(runnerFuer(db, stand), { einstellungenFristMs: GROSSZUEGIGE_FRIST_MS });
+  const store = makePgStoreMitSperre(runnerFuer(db), { einstellungenFristMs: GROSSZUEGIGE_FRIST_MS });
   await store.init();
-  return { store, stand, bereiche: speicherBereiche(store) };
+  return { store, bereiche: speicherBereiche(store) };
 }
 
 async function kundeMitAbo(db, id) {
@@ -71,8 +55,8 @@ async function nummer(db, { id, mandant, status, e164 = null, anbieterId = null,
 async function plattformBindung(db, e164) {
   await db.query(
     `INSERT INTO platform_number_use (id, e164, purpose, provider, provider_number_id, released_at)
-     VALUES ('pnu_hold_abo_db', $1, 'outbound_ani', 'telnyx', NULL, NULL)`,
-    [e164],
+     VALUES ($1, $2, 'outbound_ani', 'telnyx', NULL, NULL)`,
+    [`pnu_hold_${e164}`, e164],
   );
 }
 
@@ -97,23 +81,19 @@ function kaufSpion() {
   return { gekauft, provision: async (tenantId) => gekauft.push(tenantId) };
 }
 
-function logSpion() {
-  const zeilen = [];
-  const schreiben = (...teile) => zeilen.push(teile.join(" "));
-  return { zeilen, logger: { log: () => {}, warn: schreiben, error: schreiben } };
-}
+const STUMM = { log: () => {}, warn: () => {}, error: () => {} };
 
-const nummernAbgleich = (bereiche, provision, logger) =>
+const nummernAbgleich = (bereiche, provision) =>
   runNummernAbgleich({
     bereiche,
     provision,
     numberProvisioner: null,
     auditStore: { record: async () => {} },
     eigeneVerbindung: () => null,
-    logger,
+    logger: STUMM,
   });
 
-const stuendlicherAbgleich = (bereiche, provision, logger) =>
+const stuendlicherAbgleich = (bereiche, provision) =>
   runStuendlicherAbgleich({
     mandantFuerStripeKunde: async () => null,
     store: { findTenantByCustomer: async () => null },
@@ -121,8 +101,41 @@ const stuendlicherAbgleich = (bereiche, provision, logger) =>
     provision,
     billing: { listEvents: async () => [] },
     abgleichDeps: {},
-    logger,
+    logger: STUMM,
   });
+
+const bindungenAusFrueheremLaufBekannt = (a) => a.store.plattformBindungenLesen();
+
+async function mandantOhneAboAngaben(db, id, { status = "active", gesperrtSeit = null } = {}) {
+  await kontext(db, id);
+  await db.query("INSERT INTO tenant (id, status, suspended_at) VALUES ($1, $2, $3)", [id, status, gesperrtSeit]);
+}
+
+const deutscheNummer = (id, mandant, e164) => ({ id, mandant, status: "active", e164, anbieterId: `tel_${id}`, land: "DE" });
+
+async function kundenMitUndOhneAbo() {
+  const db = await datenbank();
+  for (const id of ["t_ohne_abo_kauf", "t_ohne_abo_haengt"]) await mandantOhneAboAngaben(db, id);
+  await mandantOhneAboAngaben(db, "t_ohne_abo_tausch", { status: "suspended" });
+  await mandantOhneAboAngaben(db, "t_ohne_abo_hold", { gesperrtSeit: ALT_GESPERRT });
+  for (const id of ["t_abo_kauf_1", "t_abo_kauf_2", "t_abo_haengt", "t_abo_tausch", "t_abo_beendet_hold"]) await kundeMitAbo(db, id);
+
+  await nummer(db, { id: "num_ohne_abo_haengt", mandant: "t_ohne_abo_haengt", status: "provisioning" });
+  await nummer(db, { id: "num_abo_haengt", mandant: "t_abo_haengt", status: "provisioning" });
+  await nummer(db, deutscheNummer("num_ohne_abo_tausch", "t_ohne_abo_tausch", "+4930123450081"));
+  await nummer(db, deutscheNummer("num_abo_tausch", "t_abo_tausch", "+4930123450082"));
+  await nummer(db, deutscheNummer("num_ohne_abo_hold", "t_ohne_abo_hold", "+4930123450083"));
+  await nummer(db, deutscheNummer("num_abo_beendet_hold", "t_abo_beendet_hold", "+4930123450084"));
+  await plattformBindung(db, "+4930123450083");
+  await plattformBindung(db, "+4930123450084");
+  await instanzBGibtNummerZurueck(db, "t_abo_beendet_hold");
+
+  const a = await instanzA(db);
+  await bindungenAusFrueheremLaufBekannt(a);
+  return a;
+}
+
+const lageMitUndOhneAbo = await kundenMitUndOhneAbo();
 
 test("7a: der Nummern-Abgleich kauft keine Nummer fuer einen Kunden, dessen Abo eine andere Instanz nach dem Start beendet hat", async () => {
   const db = await datenbank();
@@ -133,7 +146,7 @@ test("7a: der Nummern-Abgleich kauft keine Nummer fuer einen Kunden, dessen Abo 
   await instanzBBeendetAbo(db, KUNDE);
 
   const { gekauft, provision } = kaufSpion();
-  await nummernAbgleich(a.bereiche, provision, logSpion().logger);
+  await nummernAbgleich(a.bereiche, provision);
   assert.deepEqual(gekauft, [ZWEITER], "nur der Kunde mit laufendem Abo bekommt eine Nummer, der gekuendigte nicht");
 });
 
@@ -144,7 +157,7 @@ test("7b: der Nummern-Abgleich kauft eine Nummer fuer einen Kunden, den eine and
   await kundeMitAbo(db, NEU);
 
   const { gekauft, provision } = kaufSpion();
-  await nummernAbgleich(a.bereiche, provision, logSpion().logger);
+  await nummernAbgleich(a.bereiche, provision);
   assert.deepEqual(gekauft, [NEU], "der neue Kunde mit laufendem Abo und ohne Nummer bekommt genau einen Kauf");
 });
 
@@ -157,7 +170,7 @@ test("7c: der stuendliche Abgleich setzt einen haengenden Kauf nicht fort, wenn 
   await instanzBBeendetAbo(db, KUNDE);
 
   const { gekauft, provision } = kaufSpion();
-  await stuendlicherAbgleich(a.bereiche, provision, logSpion().logger);
+  await stuendlicherAbgleich(a.bereiche, provision);
   assert.deepEqual(gekauft, [], "fuer einen gekuendigten Kunden wird kein Kauf fortgesetzt");
 });
 
@@ -168,7 +181,7 @@ test("7c Gegenprobe: mit laufendem Abo setzt der stuendliche Abgleich den haenge
   const a = await instanzA(db);
 
   const { gekauft, provision } = kaufSpion();
-  await stuendlicherAbgleich(a.bereiche, provision, logSpion().logger);
+  await stuendlicherAbgleich(a.bereiche, provision);
   assert.deepEqual(gekauft, [KUNDE]);
 });
 
@@ -203,8 +216,6 @@ async function gehalteneNummerAnlegen(db) {
   await plattformBindung(db, DEUTSCHE_NUMMER);
 }
 
-const bindungenAusFrueheremLaufBekannt = (a) => a.store.plattformBindungenLesen();
-
 test("7e: die HOLD-Eskalation sieht eine Nummer, deren Rueckgabe eine andere Instanz nach dem Start vorgemerkt hat", async () => {
   const db = await datenbank();
   await gehalteneNummerAnlegen(db);
@@ -217,67 +228,62 @@ test("7e: die HOLD-Eskalation sieht eine Nummer, deren Rueckgabe eine andere Ins
   assert.deepEqual(ids(kandidaten), ["num_hold"], "die am Plattform-Hold haengende Nummer des gekuendigten Kunden wird eskaliert");
 });
 
-const enthaeltLesefehler = (zeilen) => zeilen.some((zeile) => zeile.includes(LESEFEHLER));
-
-test("7f: ist die Kundentabelle nicht lesbar, kauft der Nummern-Abgleich nichts und schreibt den Fehler ins Log", async () => {
+test("7f: ist die Kundentabelle nicht lesbar, kauft der Nummern-Abgleich nichts nach einem alten Stand", async (t) => {
   const db = await datenbank();
   await kundeMitAbo(db, KUNDE);
   const a = await instanzA(db);
-  a.stand.tenantKaputt = true;
+  const stoerung = await kundentabelleUnlesbar(t, db);
 
   const { gekauft, provision } = kaufSpion();
-  const { zeilen, logger } = logSpion();
-  await nummernAbgleich(a.bereiche, provision, logger);
+  await nummernAbgleich(a.bereiche, provision);
   assert.deepEqual(gekauft, [], "kein Kauf nach einem alten Stand");
-  assert.ok(enthaeltLesefehler(zeilen), `Log: ${JSON.stringify(zeilen)}`);
+  await stoerung.beheben();
 });
 
-test("7f: ist die Kundentabelle nicht lesbar, setzt der stuendliche Abgleich keinen Kauf fort und schreibt den Fehler ins Log", async () => {
+test("7f: ist die Kundentabelle nicht lesbar, setzt der stuendliche Abgleich keinen Kauf nach einem alten Stand fort", async (t) => {
   const db = await datenbank();
   await kundeMitAbo(db, KUNDE);
   await nummer(db, { id: "num_haengt", mandant: KUNDE, status: "provisioning" });
   const a = await instanzA(db);
-  a.stand.tenantKaputt = true;
+  const stoerung = await kundentabelleUnlesbar(t, db);
 
   const { gekauft, provision } = kaufSpion();
-  const { zeilen, logger } = logSpion();
-  await stuendlicherAbgleich(a.bereiche, provision, logger);
+  await stuendlicherAbgleich(a.bereiche, provision);
   assert.deepEqual(gekauft, [], "kein Kauf nach einem alten Stand");
-  assert.ok(enthaeltLesefehler(zeilen), `Log: ${JSON.stringify(zeilen)}`);
+  await stoerung.beheben();
 });
 
-test("7f: ist die Kundentabelle nicht lesbar, tauscht der Nummerntausch nichts und gilt als gescheitert", async () => {
+test("7f: ist die Kundentabelle nicht lesbar, tauscht der Nummerntausch nichts und gilt als gescheitert", async (t) => {
   const db = await datenbank();
   await tauschkandidatAnlegen(db);
   const a = await instanzA(db);
-  a.stand.tenantKaputt = true;
+  const stoerung = await kundentabelleUnlesbar(t, db);
 
   const anbieter = [];
   const numberProvisioning = () =>
     new Proxy({}, { get: (_ziel, name) => async () => { anbieter.push(String(name)); throw new Error("Anbieter darf nicht gerufen werden"); } });
-  const { logger } = logSpion();
   const lauf = runNummerntausch({
     store: a.store,
     config: { provisioning: { provisioningEnabled: true, maxNumbersPerTenant: 1 } },
     numberProvisioning,
     sipRegistrar: null,
     inboundTrunkSchreiber: null,
-    logger,
+    logger: STUMM,
   });
-  await assert.rejects(lauf, { message: LESEFEHLER }, "der Lauf bricht ab, statt nach einem alten Stand zu tauschen");
+  await assert.rejects(lauf, { message: stoerung.meldung }, "der Lauf bricht ab, statt nach einem alten Stand zu tauschen");
   assert.deepEqual(anbieter, [], "beim Anbieter wird nichts gesucht oder gekauft");
+  await stoerung.beheben();
 });
 
-test("7f: ist die Kundentabelle nicht lesbar, meldet die HOLD-Eskalation nichts und schreibt den Fehler ins Betreiber-Log", async (t) => {
+test("7f: ist die Kundentabelle nicht lesbar, meldet die HOLD-Eskalation nichts nach einem alten Stand", async (t) => {
   const db = await datenbank();
   await gehalteneNummerAnlegen(db);
   await instanzBGibtNummerZurueck(db, KUNDE);
   const a = await instanzA(db);
   await bindungenAusFrueheremLaufBekannt(a);
-  a.stand.tenantKaputt = true;
+  const stoerung = await kundentabelleUnlesbar(t, db);
 
-  const zeilen = [];
-  t.mock.method(console, "error", (...teile) => zeilen.push(teile.join(" ")));
+  t.mock.method(console, "error", () => {});
   const meldungen = [];
   t.mock.method(globalThis, "fetch", async () => {
     meldungen.push("vorfall");
@@ -296,50 +302,26 @@ test("7f: ist die Kundentabelle nicht lesbar, meldet die HOLD-Eskalation nichts 
     nowMs: NOW_MS,
   });
   assert.deepEqual(meldungen, [], "keine Eskalation nach einem alten Stand");
-  assert.ok(enthaeltLesefehler(zeilen), `Log: ${JSON.stringify(zeilen)}`);
+  await stoerung.beheben();
 });
 
-async function tenantAbfragenBei(kundenzahl) {
-  const db = await datenbank();
-  for (let nr = 0; nr < kundenzahl; nr += 1) await kundeMitAbo(db, `t_abo_zaehl_${String(nr).padStart(2, "0")}`);
-  const a = await instanzA(db);
-  a.stand.zaehlen = true;
-  const ergebnis = await a.bereiche.nummernkauf.aktiveKundenOhneNummer();
-  a.stand.zaehlen = false;
-  return { abfragen: a.stand.tenantAbfragen, ergebnis };
-}
-
-test("7g: aktiveKundenOhneNummer liest die Kunden mit genau einer Abfrage, bei 1 wie bei 25 Kunden", async () => {
-  const beiEinem = await tenantAbfragenBei(1);
-  const beiVielen = await tenantAbfragenBei(VIELE_KUNDEN);
-  assert.equal(beiVielen.ergebnis.length, VIELE_KUNDEN, "Positivkontrolle: alle 25 Kunden ohne Nummer werden gefunden");
-  assert.equal(beiEinem.abfragen, 1, `Abfragen auf tenant bei 1 Kunde: ${beiEinem.abfragen}`);
-  assert.equal(beiVielen.abfragen, 1, `Abfragen auf tenant bei 25 Kunden: ${beiVielen.abfragen}`);
-});
-
-const OHNE_ABO = "t_abo_db_ohne_abo";
-
-async function mandantOhneAboAngaben(db, id) {
-  await kontext(db, id);
-  await db.query("INSERT INTO tenant (id, status) VALUES ($1, 'active')", [id]);
-}
-
-test("7h: ein Mandant ohne jede Abo-Angabe in der Datenbank ist in keinem Nummernlauf Kandidat, der Kunde mit Abo daneben schon", async () => {
-  const db = await datenbank();
-  await mandantOhneAboAngaben(db, OHNE_ABO);
-  await nummer(db, { id: "num_ohne_abo_haengt", mandant: OHNE_ABO, status: "provisioning" });
-  await nummer(db, { id: "num_ohne_abo_de", mandant: OHNE_ABO, status: "active", e164: DEUTSCHE_NUMMER, anbieterId: "tel_ohne_abo", land: "DE" });
-  await plattformBindung(db, DEUTSCHE_NUMMER);
-  await kundeMitAbo(db, KUNDE);
-  const a = await instanzA(db);
-  await bindungenAusFrueheremLaufBekannt(a);
-
-  assert.deepEqual(await a.bereiche.nummernkauf.aktiveKundenOhneNummer(), [KUNDE], "nur der Kunde mit laufendem Abo gilt als aktiver Kunde ohne Nummer");
-  assert.deepEqual(await a.bereiche.nummernkauf.mandantenMitHaengenderNummer(), [], "der haengende Kauf des Mandanten ohne Abo wird nicht fortgesetzt");
-  assert.deepEqual(ids(await a.bereiche.nummern.nummerntauschKandidaten()), [], "die Nummer des Mandanten ohne Abo wird nicht getauscht");
-  assert.deepEqual(ids(await a.bereiche.ausfall.holdKandidaten({ nowMs: NOW_MS, maxAgeMs: MAX_AGE_MS })), [], "die Nummer des Mandanten ohne Abo wird nicht eskaliert");
-
+test("7h: der Nummern-Abgleich kauft fuer jeden der zwei Kunden mit Abo und ohne Nummer, fuer einen Mandanten ohne Abo-Angabe nicht", async () => {
   const { gekauft, provision } = kaufSpion();
-  await nummernAbgleich(a.bereiche, provision, logSpion().logger);
-  assert.deepEqual(gekauft, [KUNDE], "der Nummern-Abgleich kauft nur fuer den Kunden mit Abo");
+  await nummernAbgleich(lageMitUndOhneAbo.bereiche, provision);
+  assert.deepEqual(gekauft.toSorted(), ["t_abo_kauf_1", "t_abo_kauf_2"]);
+});
+
+test("7h: der stuendliche Abgleich setzt nur den haengenden Kauf des Kunden mit Abo fort, nicht den eines Mandanten ohne Abo-Angabe", async () => {
+  const { gekauft, provision } = kaufSpion();
+  await stuendlicherAbgleich(lageMitUndOhneAbo.bereiche, provision);
+  assert.deepEqual(gekauft, ["t_abo_haengt"]);
+});
+
+test("7h: getauscht wird nur die deutsche Nummer des Kunden mit Abo, nicht die eines nicht freigeschalteten Mandanten ohne Abo-Angabe und keine, die die Plattform selbst nutzt", async () => {
+  assert.deepEqual(ids(await lageMitUndOhneAbo.bereiche.nummern.nummerntauschKandidaten()), ["num_abo_tausch"]);
+});
+
+test("7h: eskaliert wird nur die Nummer, deren Rueckgabe vorgemerkt ist, nicht die eines Mandanten ohne Abo-Angabe", async () => {
+  const kandidaten = await lageMitUndOhneAbo.bereiche.ausfall.holdKandidaten({ nowMs: NOW_MS, maxAgeMs: MAX_AGE_MS });
+  assert.deepEqual(ids(kandidaten), ["num_abo_beendet_hold"]);
 });

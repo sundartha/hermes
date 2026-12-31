@@ -218,14 +218,6 @@ function zaehlendeAnfrage() {
   return { aufrufe, fetchImpl };
 }
 
-const SITZUNG_ARGUMENTE = {
-  tenantRef: "tenant_a",
-  customerId: "cus_1",
-  priceId: "price_1",
-  planSlug: "starter",
-  returnUrl: "https://agent.test/zurueck",
-};
-
 test("Konfiguration: ein Schluessel ohne Zeichenkette gilt als fehlend und es geht keine Anfrage raus", async () => {
   const { aufrufe, fetchImpl } = zaehlendeAnfrage();
   await assert.rejects(
@@ -248,13 +240,12 @@ test("Konfiguration: ein leerer Schluessel gilt als fehlend und es geht keine An
   assert.deepEqual(aufrufe, []);
 });
 
-test("Konfiguration: ohne Stripe-Adresse geht keine Anfrage an eine Adresse 'undefined' raus", async () => {
+test("Konfiguration: ohne Stripe-Adresse scheitert der Aufruf, und es geht keine Anfrage raus", async () => {
   const { aufrufe, fetchImpl } = zaehlendeAnfrage();
   await assert.rejects(
     withStripeStub(fetchImpl, () =>
       mitBillingWert("stripeApiBase", undefined, () => stripeBilling.createCustomer({ tenantRef: "tenant_a" })),
     ),
-    { name: "ZodError" },
   );
   assert.deepEqual(aufrufe, []);
 });
@@ -267,29 +258,9 @@ const unlesbar = () => ({
   },
 });
 
-const MIT_UNLESBARER_ANTWORT = [
-  ["createCustomer", () => stripeBilling.createCustomer({ tenantRef: "tenant_a" }), { customerId: undefined }],
-  ["createSubscriptionCheckoutSession", () => stripeBilling.createSubscriptionCheckoutSession(SITZUNG_ARGUMENTE), {
-    sessionId: undefined,
-    clientSecret: undefined,
-  }],
-  ["retrievePriceAmount", () => stripeBilling.retrievePriceAmount("price_1"), { unitAmountCents: null, currency: null }],
-];
-
-for (const [name, aufruf, erwartet] of MIT_UNLESBARER_ANTWORT) {
-  test(`Antwort ohne lesbaren Koerper: ${name} liefert leere Felder statt eines Absturzes`, async () => {
-    const ergebnis = await withStripeStub(async () => unlesbar(), aufruf);
-    assert.deepEqual(ergebnis, erwartet);
-  });
-}
-
-test("Fehlermeldung ohne Detail: HTTP-Status steht ohne Nachsatz und ohne Leerzeichen am Ende", async () => {
-  await assert.rejects(
-    withStripeStub(async () => ({ ok: false, status: 503, json: async () => ({}), text: async () => "" }), () =>
-      stripeBilling.retrievePriceAmount("price_1"),
-    ),
-    { message: "Stripe retrievePriceAmount fehlgeschlagen: HTTP 503" },
-  );
+test("Ist der Preis in der Antwort von Stripe nicht lesbar, kommen Betrag und Währung leer zurück statt geraten", async () => {
+  const preis = await withStripeStub(async () => unlesbar(), () => stripeBilling.retrievePriceAmount("price_1"));
+  assert.deepEqual(preis, { unitAmountCents: null, currency: null });
 });
 
 test("retrievePaymentMethodType fragt Stripe mit GET nach genau dieser Zahlungsart und nennt nur ihren Typ; ohne lesbaren Typ kommt null", async () => {

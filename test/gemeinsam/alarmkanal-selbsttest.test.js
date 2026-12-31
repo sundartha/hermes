@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { runAlertChannelSelfTest, runOutageRecoverySweep } from "../../src/anrufe/eingang.ts";
 import { PLATFORM_NUMBER_PURPOSE } from "../../src/begriffe/nummern-vergabe.ts";
 import { ausfallSpeicher } from "./ausfall-speicher.js";
+import { stoereDatenbank } from "./datenbank-stoerung.js";
 
 const CONFIG = Object.freeze({
   billing: {
@@ -174,20 +175,17 @@ test("S6: PII-Regex - der Selbsttest-Body traegt keine Rufnummer/Tenant-ID", asy
   assert.ok(!/t_user_/.test(body), `keine Tenant-ID im Body: ${body}`);
 });
 
-const SPEICHER_FEHLER = [
-  ["Error", new Error("speicher kaputt"), "speicher kaputt"],
-  ["Text", "speicher als text", "speicher als text"],
-];
+test("Alarmkanal-Selbsttest: laesst sich der Vermerk nicht speichern, geht keine Meldung hinaus und nichts bricht ab; danach geht der Selbsttest genau einmal hinaus", async (t) => {
+  const spies = makeSpies();
+  const { store, db } = await makeStore();
+  const selbsttest = () => runAlertChannelSelfTest({ store, config: CONFIG, audit: spies.audit, nowMs: NOW_MS });
+  const stoerung = await stoereDatenbank(t, (text, werte) => db.query(text, werte), { tabelle: "outage_alert", bei: "INSERT" });
 
-for (const [art, wurf, text] of SPEICHER_FEHLER) {
-  test("Alarmkanal-Selbsttest: ein Speicherfehler (" + art + ") steht mit seinem Text im Betreiber-Log", async (t) => {
-    const zeilen = [];
-    t.mock.method(console, "error", (...teile) => zeilen.push(teile));
-    const { store } = await makeStore();
-    store.ausfallSql = () => {
-      throw wurf;
-    };
-    await runAlertChannelSelfTest({ store, config: CONFIG, audit: () => {}, nowMs: NOW_MS });
-    assert.deepEqual(zeilen, [["[outage] Alarmkanal-Selbsttest fehlgeschlagen:", text]]);
-  });
-}
+  await assert.doesNotReject(selbsttest());
+  assert.deepEqual(spies.vorfaelle, []);
+  await stoerung.beheben();
+  await selbsttest();
+  await selbsttest();
+
+  assert.deepEqual(spies.vorfaelle.map(({ id, status }) => ({ id, status })), [{ id: "self-test:alert-channel", status: "alert" }]);
+});

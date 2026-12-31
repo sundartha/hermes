@@ -33,18 +33,6 @@ test("Hat Server A fuer den Kunden gekauft, lehnt Server B den Anstoss mit alrea
   await eineGekaufteNummer(umgebung, gekauft);
 });
 
-test("Steht beim Kunden noch der alte Vermerk global_cap, kauft der Anstoss ihm trotzdem genau eine Nummer", async (t) => {
-  const umgebung = await aufbau(t);
-  const a = await umgebung.server();
-  await umgebung.ausfuehren(`UPDATE tenant SET number_provision_skip_reason = '${ALTER_VERMERK}', number_provision_skip_at = now()`);
-
-  const antwort = await a.ausloesen();
-  await a.abarbeiten();
-
-  assert.equal(antwort.status, 200);
-  await eineGekaufteNummer(umgebung, antwort);
-});
-
 test("Hat Server A Nummer und Auftrag angelegt und nicht gekauft, setzt Server B genau diesen Kauf fort", async (t) => {
   const umgebung = await aufbau(t);
   const b = await umgebung.server();
@@ -90,15 +78,16 @@ test("Laesst sich der Auftrag nicht anlegen, bleibt auch keine Nummer zurueck, u
   await eineGekaufteNummer(umgebung, gelungen);
 });
 
-for (const [was, bei] of LESEAUSFAELLE) {
+for (const [was, ausfall] of LESEAUSFAELLE) {
   test(`Sind ${was} nicht lesbar, antwortet der Anstoss mit persist_error, legt nichts an und fragt den Anbieter nichts`, async (t) => {
     const umgebung = await aufbau(t);
     const b = await umgebung.server();
     await umgebung.anlegen(OFFENER_KAUF);
-    b.stoerung.bei = bei;
+    const stoerung = await umgebung.stoere(ausfall);
 
     const antwort = await b.ausloesen();
     await b.abarbeiten();
+    await stoerung.beheben();
 
     assert.deepEqual(antwort, { status: 503, error: "persist_error" });
     assert.deepEqual(await umgebung.lesen(NUMMERN), [{ id: NUMMER_ID, status: "provisioning" }]);

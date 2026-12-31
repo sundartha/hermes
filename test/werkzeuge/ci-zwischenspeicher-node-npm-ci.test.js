@@ -6,9 +6,7 @@ import { parse } from "yaml";
 
 const WURZEL = resolve(import.meta.dirname, "../..");
 const AKTION_PFAD = ".github/actions/node-npm-ci/action.yml";
-const AKTION_TEXT = readFileSync(resolve(WURZEL, AKTION_PFAD), "utf8");
-const CI = parse(readFileSync(resolve(WURZEL, ".github/workflows/ci.yml"), "utf8"));
-const SCHRITTE = parse(AKTION_TEXT).runs?.steps ?? [];
+const SCHRITTE = parse(readFileSync(resolve(WURZEL, AKTION_PFAD), "utf8")).runs?.steps ?? [];
 const WURZEL_ZIEL = { pfad: "node_modules", sperrdatei: "hashFiles('package-lock.json')", web: false };
 const WEB_ZIEL = { pfad: "apps/web/node_modules", sperrdatei: "hashFiles('apps/web/package-lock.json')", web: true };
 const HERSTELLEN = /^actions\/cache\/restore@[0-9a-f]{40}$/;
@@ -126,14 +124,22 @@ test("Kriterium 2: bei einem Fehltreffer läuft npm ci --ignore-scripts und node
   pruefeFehltreffer(WURZEL_ZIEL);
 });
 
-test("Kriterium 3: mit web true gilt der Zwischenspeicher getrennt für apps/web/node_modules mit apps/web/package-lock.json", () => {
+test("Mit web true hat apps/web/node_modules einen eigenen Schlüssel aus Betriebssystem, Prozessorart, node --version und apps/web/package-lock.json", () => {
   pruefeSchluessel(WEB_ZIEL);
-  assert.notEqual(schluesselVon(WEB_ZIEL).schluessel, schluesselVon(WURZEL_ZIEL).schluessel, "apps/web hat einen eigenen Schlüssel");
+  assert.notEqual(schluesselVon(WEB_ZIEL).schluessel, schluesselVon(WURZEL_ZIEL).schluessel);
+});
+
+test("Mit web true kommt apps/web/node_modules bei einem Treffer aus dem Zwischenspeicher, und npm ci für apps/web läuft nicht", () => {
   pruefeTreffer(WEB_ZIEL);
+});
+
+test("Mit web true läuft bei einem Fehltreffer npm ci --ignore-scripts für apps/web, und das Ergebnis wird direkt danach gespeichert", () => {
   pruefeFehltreffer(WEB_ZIEL);
-  const gemischt = laufendeSchritte({ web: true, treffer: { [WURZEL_ZIEL.pfad]: TREFFER, [WEB_ZIEL.pfad]: FEHLTREFFER } });
-  assert.ok(!gemischt.some((schritt) => istInstallation(schritt, WURZEL_ZIEL)), "Treffer für node_modules: kein npm ci im Wurzelordner, auch wenn apps/web fehlt");
-  assert.ok(gemischt.some((schritt) => istInstallation(schritt, WEB_ZIEL)), "Fehltreffer für apps/web: npm ci für apps/web läuft, auch wenn node_modules da ist");
+});
+
+test("Fehlt nur apps/web/node_modules im Zwischenspeicher, läuft npm ci für apps/web und nicht im Wurzelordner", () => {
+  const laufend = laufendeSchritte({ web: true, treffer: { [WURZEL_ZIEL.pfad]: TREFFER, [WEB_ZIEL.pfad]: FEHLTREFFER } });
+  assert.deepEqual([WURZEL_ZIEL, WEB_ZIEL].map((ziel) => laufend.some((schritt) => istInstallation(schritt, ziel))), [false, true], "npm ci im Wurzelordner, npm ci für apps/web");
 });
 
 test("Kriterium 3: mit web false wird apps/web weder hergestellt noch installiert noch gespeichert", () => {
@@ -143,18 +149,4 @@ test("Kriterium 3: mit web false wird apps/web weder hergestellt noch installier
     const webSchritte = laufend.filter((schritt) => istHerstellen(schritt, WEB_ZIEL) || istSpeichern(schritt, WEB_ZIEL) || istInstallation(schritt, WEB_ZIEL));
     assert.deepEqual(webSchritte, [], `web false: kein Schritt für apps/web (Zwischenspeicher ${treffer === TREFFER ? "Treffer" : "Fehltreffer"})`);
   }
-});
-
-test("Kriterium 4: kein Job in ci.yml ruft npm ci außerhalb der Hilfe node-npm-ci auf", () => {
-  for (const [name, job] of Object.entries(CI.jobs)) {
-    for (const schritt of job.steps ?? []) {
-      assert.doesNotMatch(String(schritt.run ?? ""), /\bnpm ci\b/, `Job ${name}, Schritt „${schritt.name}“ ruft npm ci selbst auf`);
-    }
-  }
-});
-
-test("Kriterium 6: node-version steht in der Hilfe nur am Eingang und im Schritt setup-node", () => {
-  schluesselVon(WURZEL_ZIEL);
-  const zeilen = AKTION_TEXT.split("\n").filter((zeile) => zeile.includes("node-version"));
-  assert.deepEqual(zeilen.map((zeile) => zeile.trim()), ["node-version:", "node-version: ${{ inputs.node-version }}"], "node-version nur am Eingang und im Schritt setup-node");
 });

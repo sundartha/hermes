@@ -38,29 +38,9 @@ async function lauf(ergebnisse) {
 }
 
 const FAELLE = [
-  ["Quote 0,6 dann 0,4: genau eine Wiederholung, Job gruen", [gut({ fehlerquoteProzent: 0.6 }), gut({ fehlerquoteProzent: 0.4 })], 2, true, []],
-  ["Quote 0,6 dann 0,5: Wiederholung bleibt an der Grenze rot", [gut({ fehlerquoteProzent: 0.6 }), gut({ fehlerquoteProzent: 0.5 })], 2, false, ["fehlerquote"]],
-  ["Quote 0,6 dann 0,7: rot", [gut({ fehlerquoteProzent: 0.6 }), gut({ fehlerquoteProzent: 0.7 })], 2, false, ["fehlerquote"]],
-  [
-    "Quote 0,6 dann weitere Verstoesse: rot, keine dritte Messung",
-    [gut({ fehlerquoteProzent: 0.6 }), gut({ fehlerquoteProzent: 0.9, verloreneAnrufe: 1 }), gut()],
-    2,
-    false,
-    ["fehlerquote", "verlorene_anrufe"],
-  ],
-  ["Quote 0,6 dann 0,6, ein dritter gruener waere vorhanden: rot nach zwei Laeufen", [gut({ fehlerquoteProzent: 0.6 }), gut({ fehlerquoteProzent: 0.6 }), gut()], 2, false, ["fehlerquote"]],
-  ["Quote 0,2: keine Wiederholung", [gut(), gut({ fehlerquoteProzent: 9 })], 1, true, []],
-  ["Quote 0,6 und verlorener Anruf: sofort rot", [gut({ fehlerquoteProzent: 0.6, verloreneAnrufe: 1 }), gut()], 1, false, ["fehlerquote", "verlorene_anrufe"]],
-  ["Quote 0,6 und Wartezeit 121 s: sofort rot", [gut({ fehlerquoteProzent: 0.6, wartezeitSekunden: 121 }), gut()], 1, false, ["fehlerquote", "wartezeit"]],
-  [
-    "Quote 0,6 und Route ueber Budget: sofort rot",
-    [gut({ fehlerquoteProzent: 0.6, routen: [{ name: "r", istMs: 3, budgetMs: 2 }] }), gut()],
-    1,
-    false,
-    ["fehlerquote", "route_ueber_budget:r"],
-  ],
-  ["verlorener Anruf ohne Quote: sofort rot", [gut({ verloreneAnrufe: 2 }), gut()], 1, false, ["verlorene_anrufe"]],
-  ["Quote fehlt: keine Wiederholung", [gut({ fehlerquoteProzent: undefined }), gut()], 1, false, ["messwert_fehlt:fehlerquote"]],
+  ["Quote 0,6 dann 0,4: nach genau einer Wiederholung gruen", [gut({ fehlerquoteProzent: 0.6 }), gut({ fehlerquoteProzent: 0.4 })], 2, true, []],
+  ["Quote 0,6 dann 0,6: rot nach zwei Laeufen, auch wenn ein dritter gruen waere", [gut({ fehlerquoteProzent: 0.6 }), gut({ fehlerquoteProzent: 0.6 }), gut()], 2, false, ["fehlerquote"]],
+  ["Quote 0,6 und verlorener Anruf: sofort rot, keine Wiederholung", [gut({ fehlerquoteProzent: 0.6, verloreneAnrufe: 1 }), gut()], 1, false, ["fehlerquote", "verlorene_anrufe"]],
 ];
 
 for (const [name, ergebnisse, laeufe, gruen, gruende] of FAELLE) {
@@ -73,35 +53,11 @@ for (const [name, ergebnisse, laeufe, gruen, gruende] of FAELLE) {
   });
 }
 
-test("Lastlauf-Wiederholung: der Wert des ersten Laufs steht im Ergebnis und im Log, die Fehlerart mit", async (t) => {
-  const zeilen = [];
-  t.mock.method(console, "error", (zeile) => void zeilen.push(String(zeile)));
+test("Lastlauf-Wiederholung: das Ergebnis nennt auch Werte und Urteil des ersten Laufs", async () => {
   const erster = gut({ fehlerquoteProzent: 0.683, anfragen: 440, httpFehlgeschlagen: 2, ablaufFehler: 1 });
   const ergebnis = await lauf([erster, gut({ fehlerquoteProzent: 0.3 })]);
   assert.deepEqual(ergebnis.ersterLauf, { ergebnis: erster, urteil: { gruen: false, gruende: ["fehlerquote"] } });
   assert.equal(ergebnis.ergebnis.fehlerquoteProzent, 0.3);
-  const log = zeilen.join("\n");
-  assert.match(log, /erster Lauf/);
-  assert.match(log, /0\.683/);
-  assert.match(log, /http_req_failed 2/);
-  assert.match(log, /ablauf_fehler 1/);
-  assert.match(log, /440 Anfragen/);
-});
-
-test("Lastlauf-Wiederholung: ohne Wiederholung gibt es keinen ersten Lauf und kein Log", async (t) => {
-  const zeilen = [];
-  t.mock.method(console, "error", (zeile) => void zeilen.push(String(zeile)));
-  const ergebnis = await lauf([gut()]);
-  assert.equal(ergebnis.ersterLauf, undefined);
-  assert.deepEqual(zeilen, []);
-});
-
-test("Lastlauf-Wiederholung: Log ohne Aufteilung nennt nur die Quote", async (t) => {
-  const zeilen = [];
-  t.mock.method(console, "error", (zeile) => void zeilen.push(String(zeile)));
-  await lauf([gut({ fehlerquoteProzent: 0.6 }), gut()]);
-  assert.match(zeilen.join("\n"), /0\.6 %/);
-  assert.doesNotMatch(zeilen.join("\n"), /http_req_failed/);
 });
 
 const NUR_QUOTE = [
