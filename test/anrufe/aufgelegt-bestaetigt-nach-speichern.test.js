@@ -98,25 +98,39 @@ for (const { fall, anruf } of FAELLE)
     assert.deepEqual(await stand(id), ende, "sie aendert nichts mehr");
   });
 
+async function meldeAufgelegtUndStoereLesen(t, anruf, beimZugriff) {
+  const id = await laufenderAnruf(anruf);
+  const stoerung = await stoereDatenbank(t, umgebung.srv.sql, { ...lesenDesAnrufs(id), abMal: beimZugriff, hoechstens: 1 });
+  const { status: antwort } = await meldeAufgelegt(id);
+  const gescheitert = (await stoerung.treffer()) > 0;
+  const { status } = await stand(id);
+  await stoerung.zurueckziehen();
+  const { status: erneuteAntwort } = await meldeAufgelegt(id);
+  return { beimZugriff, gescheitert, antwort, status, erneuteAntwort, danach: (await stand(id)).status };
+}
+
+async function stoereJedesLesenEinmal(t, anruf) {
+  const zustellungen = [];
+  do zustellungen.push(await meldeAufgelegtUndStoereLesen(t, anruf, zustellungen.length + 1));
+  while (zustellungen.at(-1).gescheitert && zustellungen.length < HOECHSTENS_ZUGRIFFE);
+  return zustellungen;
+}
+
 for (const { fall, anruf } of FAELLE)
   test(`9011 K2 (${fall}): scheitert waehrend call.hangup irgendein einzelnes Lesen des Anrufs, bekommt Telnyx nur dann 200, wenn der Anruf beendet ist, sonst 503, und die naechste Zustellung beendet ihn`, GRENZE, async (t) => {
-    let getroffen = 0;
-    for (let beimZugriff = 1; beimZugriff <= HOECHSTENS_ZUGRIFFE; beimZugriff += 1) {
-      const id = await laufenderAnruf(anruf);
-      const stoerung = await stoereDatenbank(t, umgebung.srv.sql, { ...lesenDesAnrufs(id), abMal: beimZugriff, hoechstens: 1 });
-      const { status: antwort } = await meldeAufgelegt(id);
-      const gescheitert = (await stoerung.treffer()) > 0;
-      const { status } = await stand(id);
-      await stoerung.zurueckziehen();
-
-      if (status === "active") assert.equal(antwort, HTTP_NICHT_ERREICHBAR, `Lesen Nr. ${beimZugriff} scheitert und der Anruf laeuft noch: Telnyx muss erneut zustellen`);
-      else assert.ok([HTTP_OK, HTTP_NICHT_ERREICHBAR].includes(antwort), `Lesen Nr. ${beimZugriff}: Antwort ${antwort}`);
-      assert.equal((await meldeAufgelegt(id)).status, HTTP_OK, `Lesen Nr. ${beimZugriff}: die naechste Zustellung gelingt`);
-      assert.notEqual((await stand(id)).status, "active", `Lesen Nr. ${beimZugriff}: nach der naechsten Zustellung ist der Anruf beendet`);
-      if (!gescheitert) break;
-      getroffen += 1;
-    }
-    assert.ok(getroffen >= 1, "Vorbedingung: mindestens ein Lesen ist waehrend der Zustellung gescheitert");
+    const zustellungen = await stoereJedesLesenEinmal(t, anruf);
+    assert.ok(zustellungen.some(({ gescheitert }) => gescheitert), "Vorbedingung: mindestens ein Lesen ist waehrend der Zustellung gescheitert");
+    assert.deepEqual(
+      zustellungen.filter(({ status, antwort }) => status === "active" && antwort !== HTTP_NICHT_ERREICHBAR),
+      [],
+      "laeuft der Anruf noch, muss Telnyx erneut zustellen",
+    );
+    assert.deepEqual(zustellungen.filter(({ antwort }) => ![HTTP_OK, HTTP_NICHT_ERREICHBAR].includes(antwort)), [], "andere Antworten kennt Telnyx hier nicht");
+    assert.deepEqual(
+      zustellungen.filter(({ erneuteAntwort, danach }) => erneuteAntwort !== HTTP_OK || danach === "active"),
+      [],
+      "die naechste Zustellung beendet den Anruf",
+    );
   });
 
 async function mitHaltendemElevenLabs(callId, arbeit) {
@@ -150,15 +164,17 @@ test("9011 K3: laesst sich das Ende nicht speichern und haelt ElevenLabs die Erg
   assert.equal((await stand(id)).status, "completed");
 });
 
-test("9011 K4: call.hangup zu einem unbekannten Anruf oder einer fremden Leitung bekommt 200, und der laufende Anruf laeuft weiter", GRENZE, async () => {
+test("9011 K4: call.hangup zu einem unbekannten Anruf bekommt 200", GRENZE, async () => {
   assert.equal((await meldeAufgelegt("call_9011_gibt_es_nicht")).status, HTTP_OK);
-  for (const { fall, anruf } of FAELLE) {
-    const id = await laufenderAnruf(anruf);
-    assert.equal((await meldeAufgelegt(id, "cc_fremde_leitung")).status, HTTP_OK, fall);
-    assert.equal((await stand(id)).status, "active", fall);
-    assert.deepEqual([calleeVon(id), elVon(id)].map(umgebung.attrappe.aufgelegt), [0, 0], fall);
-  }
 });
+
+for (const { fall, anruf } of FAELLE)
+  test(`9011 K4 (${fall}): call.hangup zu einer fremden Leitung bekommt 200, der Anruf laeuft weiter, und keine seiner Leitungen wird aufgelegt`, GRENZE, async () => {
+    const id = await laufenderAnruf(anruf);
+    assert.equal((await meldeAufgelegt(id, "cc_fremde_leitung")).status, HTTP_OK);
+    assert.equal((await stand(id)).status, "active");
+    assert.deepEqual([calleeVon(id), elVon(id)].map(umgebung.attrappe.aufgelegt), [0, 0]);
+  });
 
 for (const { fall, anruf } of FAELLE)
   test(`9011 Aufgelegt (${fall}): kommt beim ersten call.hangup nicht einmal das Lesen durch und gelingt erst eine spaetere Zustellung, endet der Anruf mit dem occurred_at der Meldung, und die Zeit dazwischen zahlt der Kunde nicht`, GRENZE, async (t) => {

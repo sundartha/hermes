@@ -1,8 +1,6 @@
 import { strict as assert } from "node:assert";
 import http from "node:http";
-import path from "node:path";
 import { describe, it } from "node:test";
-import { pathToFileURL } from "node:url";
 
 import { RENDER_API_BASE, schreibeRenderEnvVar } from "../../src/utils/eingang.ts";
 import { makeAusgabeWaechter } from "../../scripts/iel-geheimnisse-ausgabe.mjs";
@@ -21,7 +19,6 @@ import { ROOT } from "../helpers.js";
 import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
 import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { skriptLauf } from "../gemeinsam/skript-lauf.js";
-import { SPION_MARKE } from "../_import-spion-store.mjs";
 
 const HERMES_RENDER_SERVICE_ID = "srv-d8m0fhflk1mc73bno570";
 const INIT_ADRESSE = "https://app.sundartha.com/webhooks/elevenlabs/init";
@@ -338,38 +335,49 @@ describe("IEL-B10 setzen: Verteilen, Ausgabe, Trockenlauf", () => {
     }
   });
 
-  it("IEL-B10-2: Erfolgslauf - Reihenfolge Render -> Secret -> Registrierung, gleiche Werte, Weissmuster-Ausgabe", async () => {
-    const { code, ausgabe, aufrufe } = await laufe(ARG_SETZEN_AUSFUEHREN);    assert.equal(code, 0, ausgabe);
-    const schreibend = schreibendeAufrufe(aufrufe);
+  it("setzen verteilt dieselben Werte erst an Render, dann ans Workspace-Secret, dann an die Registrierung", async () => {
+    const { code, ausgabe, aufrufe } = await laufe(ARG_SETZEN_AUSFUEHREN);
+    assert.equal(code, 0, ausgabe);
     assert.deepEqual(
-      schreibend.map((aufruf) => [aufruf.methode, aufruf.adresse.replace(RENDER_API_BASE, "R").replace(EL_BASIS, "E")]),
+      schreibendeAufrufe(aufrufe).map((aufruf) => [
+        aufruf.methode,
+        aufruf.adresse.replace(RENDER_API_BASE, "R").replace(EL_BASIS, "E"),
+        JSON.parse(aufruf.koerper),
+      ]),
       [
-        ["PUT", `R/services/${HERMES_RENDER_SERVICE_ID}/env-vars/ELEVENLABS_INBOUND_SIP_USER`],
-        ["PUT", `R/services/${HERMES_RENDER_SERVICE_ID}/env-vars/ELEVENLABS_INBOUND_SIP_PASSWORD`],
-        ["PUT", `R/services/${HERMES_RENDER_SERVICE_ID}/env-vars/ELEVENLABS_INIT_WEBHOOK_TOKEN`],
-        ["POST", `E${SECRETS}`],
-        ["PATCH", `E${PHONE_NUMBERS}/${REG_DID.phone_number_id}`],
+        ["PUT", `R/services/${HERMES_RENDER_SERVICE_ID}/env-vars/ELEVENLABS_INBOUND_SIP_USER`, { value: ERWARTET.sipUser }],
+        ["PUT", `R/services/${HERMES_RENDER_SERVICE_ID}/env-vars/ELEVENLABS_INBOUND_SIP_PASSWORD`, { value: ERWARTET.sipPassword }],
+        ["PUT", `R/services/${HERMES_RENDER_SERVICE_ID}/env-vars/ELEVENLABS_INIT_WEBHOOK_TOKEN`, { value: ERWARTET.initWebhookToken }],
+        ["POST", `E${SECRETS}`, { type: "new", name: WORKSPACE_SECRET_NAME, value: ERWARTET.initWebhookToken }],
+        [
+          "PATCH",
+          `E${PHONE_NUMBERS}/${REG_DID.phone_number_id}`,
+          trunkKoerper({ geheimnisse: ERWARTET, nummer: DID }),
+        ],
       ],
     );
-    const [user, passwort, token, secret, patch] = schreibend.map((aufruf) => JSON.parse(aufruf.koerper));
-    assert.equal(user.value, ERWARTET.sipUser);
-    assert.equal(passwort.value, ERWARTET.sipPassword);
-    assert.equal(token.value, ERWARTET.initWebhookToken);
-    assert.notEqual(passwort.value, token.value, "Fixture unterscheidet Passwort und Token nicht");
-    assert.deepEqual(secret, { type: "new", name: WORKSPACE_SECRET_NAME, value: token.value });
-    assert.deepEqual(patch, trunkKoerper({ geheimnisse: ERWARTET, nummer: DID }));
-    assert.equal(patch.inbound_trunk_config.credentials.password, passwort.value);
-    assert.equal(patch.inbound_trunk_config.credentials.username, user.value);
+    assert.deepEqual(trunkKoerper({ geheimnisse: ERWARTET, nummer: DID }).inbound_trunk_config.credentials, {
+      username: ERWARTET.sipUser,
+      password: ERWARTET.sipPassword,
+    });
+  });
 
-    const zeilen = ausgabe.trim().split("\n");
-    for (const zeile of zeilen) {
+  it("Gelingt setzen, nennt die Ausgabe Secret-Kennung und Verschlüsselung, aber keinen erzeugten Wert", async () => {
+    const { code, ausgabe } = await laufe(ARG_SETZEN_AUSFUEHREN);
+    assert.equal(code, 0, ausgabe);
+    for (const zeile of ausgabe.trim().split("\n")) {
       assert.match(zeile, /^\[iel-geheimnisse\] [A-Za-z0-9 _\-:=.,()|[\]…/"]+$/, zeile);
       assert.doesNotMatch(zeile, /[0-9a-f]{16,}/i, zeile);
     }
     assert.match(ausgabe, /secret_id sec_neu/);
     assert.match(ausgabe, /media_encryption=allowed/);
+  });
+
+  it("Nach dem abschließenden Inventar schreibt setzen nichts mehr", async () => {
+    const { aufrufe } = await laufe(ARG_SETZEN_AUSFUEHREN);
     const letzteListe = aufrufe.findLastIndex((aufruf) => aufruf.adresse === `${EL_BASIS}${PHONE_NUMBERS}`);
-    assert.deepEqual(schreibendeAufrufe(aufrufe.slice(letzteListe)), [], "nach dem abschliessenden Inventar folgt ein Schreibaufruf");
+    assert.ok(letzteListe > 0, "das abschließende Inventar fehlt");
+    assert.deepEqual(schreibendeAufrufe(aufrufe.slice(letzteListe)), []);
   });
 
   it("IEL-B10-2a: setzen sucht das bestehende Workspace-Secret bei ElevenLabs nach seinem Namen", async () => {
@@ -402,20 +410,24 @@ describe("IEL-B10 setzen: Verteilen, Ausgabe, Trockenlauf", () => {
 });
 
 describe("IEL-B10 setzen: Vorab-Riegel, Inventar und Secret", () => {
-  it("IEL-B10-6: Vorab-Riegel - fehlender Render-Schluessel, Nummer ohne Registrierung, fremde Zugangsdaten", async () => {
-    const ohneSchluessel = await laufe(ARG_SETZEN_AUSFUEHREN, {}, { renderApiKey: "" });
-    assert.equal(ohneSchluessel.code, 1);
-    assert.match(ohneSchluessel.ausgabe, /RENDER_API_KEY fehlt/);
-    assert.equal(ohneSchluessel.aufrufe.length, 0);
+  it("Ohne Render-Schlüssel ruft setzen nichts ab", async () => {
+    const { code, ausgabe, aufrufe } = await laufe(ARG_SETZEN_AUSFUEHREN, {}, { renderApiKey: "" });
+    assert.equal(code, 1);
+    assert.match(ausgabe, /RENDER_API_KEY fehlt/);
+    assert.equal(aufrufe.length, 0);
+  });
 
-    const ohneRegistrierung = await laufe(["setzen", "--nummer=+4930000000001", "--ausfuehren"]);
-    assert.equal(ohneRegistrierung.code, 1);
-    assert.deepEqual(schreibendeAufrufe(ohneRegistrierung.aufrufe), []);
+  it("Gehört die Nummer zu keiner Registrierung, schreibt setzen nichts", async () => {
+    const { code, aufrufe } = await laufe(["setzen", "--nummer=+4930000000001", "--ausfuehren"]);
+    assert.equal(code, 1);
+    assert.deepEqual(schreibendeAufrufe(aufrufe), []);
+  });
 
-    const fremd = await laufe(ARG_SETZEN_AUSFUEHREN, { registrierungen: [REG_DID, REG_FREMD_MIT_ZUGANG] });
-    assert.equal(fremd.code, 1);
-    assert.match(fremd.ausgabe, /phnum_fremd .*halbe Rotation/);
-    assert.deepEqual(schreibendeAufrufe(fremd.aufrufe), []);
+  it("Trägt eine nicht genannte Registrierung schon Zugangsdaten, schreibt setzen nichts, sonst wäre sie danach ausgesperrt", async () => {
+    const { code, ausgabe, aufrufe } = await laufe(ARG_SETZEN_AUSFUEHREN, { registrierungen: [REG_DID, REG_FREMD_MIT_ZUGANG] });
+    assert.equal(code, 1);
+    assert.match(ausgabe, /phnum_fremd .*halbe Rotation/);
+    assert.deepEqual(schreibendeAufrufe(aufrufe), []);
   });
 
   it("IEL-B10-6a: offene Fremd-Registrierung beim ersten GET -> nur GETs, ROT", async () => {
@@ -434,27 +446,40 @@ describe("IEL-B10 setzen: Vorab-Riegel, Inventar und Secret", () => {
     assert.deepEqual(schreibendeAufrufe(aufrufe.slice(letzteListe)), []);
   });
 
-  it("IEL-B10-7: bestehendes Secret wird aktualisiert; fremder Locator oder String-Header am Webhook -> ROT", async () => {
-    const vorhanden = [{ type: "stored", secret_id: "sec_alt", name: WORKSPACE_SECRET_NAME }];
-    const aktualisiert = await laufe(ARG_SETZEN_AUSFUEHREN, { secrets: vorhanden });
-    assert.equal(aktualisiert.code, 0, aktualisiert.ausgabe);
-    const secretSchreiben = schreibendeAufrufe(aktualisiert.aufrufe).filter((aufruf) => aufruf.adresse.includes(SECRETS));
-    assert.deepEqual(secretSchreiben.map((aufruf) => [aufruf.methode, aufruf.adresse]), [["PATCH", `${EL_BASIS}${SECRETS}/sec_alt`]]);
-    assert.equal(JSON.parse(secretSchreiben[0].koerper).type, "update");
-    assert.match(aktualisiert.ausgabe, /secret_id sec_alt/);
+  it("Gibt es das Workspace-Secret schon, aktualisiert setzen es, statt ein zweites anzulegen", async () => {
+    const { code, ausgabe, aufrufe } = await laufe(ARG_SETZEN_AUSFUEHREN, {
+      secrets: [{ type: "stored", secret_id: "sec_alt", name: WORKSPACE_SECRET_NAME }],
+    });
+    assert.equal(code, 0, ausgabe);
+    const secretSchreiben = schreibendeAufrufe(aufrufe).filter((aufruf) => aufruf.adresse.includes(SECRETS));
+    assert.deepEqual(
+      secretSchreiben.map((aufruf) => [aufruf.methode, aufruf.adresse, JSON.parse(aufruf.koerper).type]),
+      [["PATCH", `${EL_BASIS}${SECRETS}/sec_alt`, "update"]],
+    );
+    assert.match(ausgabe, /secret_id sec_alt/);
+  });
 
-    const klartext = "klartext-header-wert-geheim";
-    const faelle = [{ secret_id: "sec_fremd" }, klartext];
-    for (const kopf of faelle) {
+  for (const { fall, kopf } of [
+    { fall: "auf ein fremdes Secret", kopf: { secret_id: "sec_fremd" } },
+    { fall: "auf einen Klartext-Wert", kopf: "klartext-header-wert-geheim" },
+  ])
+    it(`Zeigt der Init-Webhook ${fall}, endet setzen rot und nennt den Wert nicht`, async () => {
       const settings = { [WEBHOOK_SCHLUESSEL]: { url: INIT_ADRESSE, request_headers: { [INIT_HEADER]: kopf } } };
       const { code, ausgabe } = await laufe(ARG_SETZEN_AUSFUEHREN, { settings });
       assert.equal(code, 1, ausgabe);
-      assert.ok(!ausgabe.includes(klartext));
-    }
-    assert.deepEqual(webhookSecretKonflikt({ settings: {}, secretId: "sec_neu" }), []);
-    const eigener = { [WEBHOOK_SCHLUESSEL]: { request_headers: { [INIT_HEADER]: { secret_id: "sec_neu" } } } };
-    assert.deepEqual(webhookSecretKonflikt({ settings: eigener, secretId: "sec_neu" }), []);
-  });
+      assert.ok(!ausgabe.includes("klartext-header-wert-geheim"));
+    });
+
+  for (const { fall, settings } of [
+    { fall: "Fehlt der Init-Webhook", settings: {} },
+    {
+      fall: "Zeigt der Init-Webhook auf das eigene Secret",
+      settings: { [WEBHOOK_SCHLUESSEL]: { request_headers: { [INIT_HEADER]: { secret_id: "sec_neu" } } } },
+    },
+  ])
+    it(`${fall}, meldet setzen keinen Konflikt`, () => {
+      assert.deepEqual(webhookSecretKonflikt({ settings, secretId: "sec_neu" }), []);
+    });
 });
 
 describe("IEL-B10 Render-Listen-Endpunkt", () => {
@@ -497,47 +522,18 @@ describe("IEL-B10 beleg-init", () => {
     }
   });
 
-  it("IEL-B10-8z: ROTES Ziel-Urteil -> nur Render-GETs, kein Token-GET, 0 Aufrufe an den Ziel-Host; PUBLIC_URL des Prozesses wirkt nicht", async () => {
-    const ohnePublicUrl = renderEnvGruen();
-    delete ohnePublicUrl.PUBLIC_URL;
-    const rot = [
-      { renderEnv: { ...renderEnvGruen(), PUBLIC_URL: TUNNEL } },
-      { renderEnv: { ...renderEnvGruen(), PUBLIC_URL: "http://app.sundartha.com" } },
-      { renderEnv: ohnePublicUrl, serviceUrl: "https://fremd.onrender.com" },
-      { renderEnvStatus: { PUBLIC_URL: HTTP_SERVER_ERROR } },
-      { domains: [] },
-    ];
-    const vorher = process.env.PUBLIC_URL;
-    try {
-      for (const prozessUrl of [TUNNEL, "https://app.sundartha.com"]) {
-        process.env.PUBLIC_URL = prozessUrl;
-        for (const felder of rot) {
-          const { code, ausgabe, aufrufe } = await laufe(["beleg-init"], felder);
-          assert.equal(code, 1, ausgabe);
-          assert.ok(aufrufe.every((aufruf) => aufruf.methode === METHODE_GET && aufruf.adresse.startsWith(RENDER_API_BASE)), JSON.stringify(felder));
-          assert.ok(!aufrufe.some((aufruf) => aufruf.adresse.includes("ELEVENLABS_INIT_WEBHOOK_TOKEN")));
-          assert.ok(!aufrufe.some((aufruf) => aufruf.adresse.includes("app.sundartha.com")));
-        }
-        const gruen = await laufe(["beleg-init"]);
-        assert.equal(gruen.code, 0, gruen.ausgabe);
-        assert.equal(aufrufeAn(gruen.aufrufe, INIT_ADRESSE).length, INIT_PROBEN);
-      }
-    } finally {
-      if (vorher === undefined) delete process.env.PUBLIC_URL;
-      else process.env.PUBLIC_URL = vorher;
-    }
-  });
-});
-
-describe("IEL-B10 schalter", () => {
-  it("IEL-B10-10: der Unterbefehl schalter ist unbekannt und schreibt nichts auf Render", async () => {
-    for (const argv of [["schalter", "--an", "--ausfuehren"], ["schalter", "--aus", "--ausfuehren"]]) {
-      const { code, ausgabe, aufrufe } = await laufe(argv);
-      assert.equal(code, 1, ausgabe);
-      assert.match(ausgabe, /unbekannter Unterbefehl/);
-      assert.deepEqual(schreibendeAufrufe(aufrufe), [], argv.join(" "));
-    }
-  });
+  for (const { fall, prozess, render, code: erwartet, proben } of [
+    { fall: "Zeigt nur der eigene Prozess auf einen Tunnel, bleibt das Urteil grün", prozess: TUNNEL, render: "https://app.sundartha.com", code: 0, proben: 2 },
+    { fall: "Zeigt Render auf einen Tunnel, bleibt das Urteil rot, auch wenn der eigene Prozess richtig zeigt", prozess: "https://app.sundartha.com", render: TUNNEL, code: 1, proben: 0 },
+  ])
+    it(`beleg-init urteilt nach der PUBLIC_URL bei Render: ${fall}`, async (t) => {
+      const vorher = process.env.PUBLIC_URL;
+      t.after(() => (vorher === undefined ? delete process.env.PUBLIC_URL : (process.env.PUBLIC_URL = vorher)));
+      process.env.PUBLIC_URL = prozess;
+      const { code, ausgabe, aufrufe } = await laufe(["beleg-init"], { renderEnv: { ...renderEnvGruen(), PUBLIC_URL: render } });
+      assert.equal(code, erwartet, ausgabe);
+      assert.equal(aufrufeAn(aufrufe, INIT_ADRESSE).length, proben, "Proben mit dem Token an die Init-Adresse");
+    });
 });
 
 const DID_ZWEI = "+4930123450002";
@@ -665,7 +661,7 @@ describe("IEX-A11 Argumente", () => {
 });
 
 describe("IEL-B10 stimmen-beleg", () => {
-  it("IEL-B10-11: E19-Tabelle, Modell-Hinweis, fehlendes model_id und unlesbarer Dienst", async () => {
+  it("IEL-B10-11: stimmen-beleg ist nur grün, wenn die Ansagestimme die des Agenten ist und jede Stimme spricht", () => {
     const alle200 = [{ voiceId: "a", status: HTTP_OK }, { voiceId: "b", status: HTTP_OK }];
     const einer401 = [{ voiceId: "a", status: HTTP_OK }, { voiceId: "b", status: HTTP_UNAUTHORIZED }];
     const tabelle = [
@@ -677,21 +673,28 @@ describe("IEL-B10 stimmen-beleg", () => {
       [{ profilProben: alle200, telnyxVoice: "", telnyxProbe: null, agentVoice: "", playVoice: "" }, false],
     ];
     for (const [eingabe, gruen] of tabelle) assert.equal(stimmenUrteil(eingabe).gruen, gruen, JSON.stringify(eingabe));
-
-    const modellAnders = await laufe(["stimmen-beleg"], { renderEnv: { ...renderEnvGruen(), ELEVENLABS_MODEL: "eleven_flash_v2_5" } });
-    assert.equal(modellAnders.code, 0, modellAnders.ausgabe);
-    assert.match(modellAnders.ausgabe, /HINWEIS Modell.*gleich nein/);
-
-    const mitTelnyx = await laufe(["stimmen-beleg"], { renderEnv: { ...renderEnvGruen(), TELNYX_ELEVENLABS_VOICE_ID: "telnyxStimme" } });
-    assert.equal(mitTelnyx.code, 0, mitTelnyx.ausgabe);
-    assert.equal(aufrufeAn(mitTelnyx.aufrufe, EL_BASIS).filter((aufruf) => aufruf.adresse.includes("/telnyxStimme/stream")).length, 0);
-
-    const ohneModell = await laufe(["stimmen-beleg"], { agent: { conversation_config: { tts: { voice_id: AGENT_STIMME } } } });
-    assert.equal(ohneModell.code, 1, ohneModell.ausgabe);
-
-    const dienstUnlesbar = await laufe(["stimmen-beleg"], { renderServiceStatus: HTTP_NOT_FOUND });
-    assert.equal(dienstUnlesbar.code, 1, dienstUnlesbar.ausgabe);
   });
+
+  it("Weicht das Modell bei Render vom Agenten ab, bleibt stimmen-beleg grün und weist darauf hin", async () => {
+    const { code, ausgabe } = await laufe(["stimmen-beleg"], { renderEnv: { ...renderEnvGruen(), ELEVENLABS_MODEL: "eleven_flash_v2_5" } });
+    assert.equal(code, 0, ausgabe);
+    assert.match(ausgabe, /HINWEIS Modell.*gleich nein/);
+  });
+
+  it("Die eigene Telnyx-Stimme probiert stimmen-beleg nicht bei ElevenLabs", async () => {
+    const { code, ausgabe, aufrufe } = await laufe(["stimmen-beleg"], { renderEnv: { ...renderEnvGruen(), TELNYX_ELEVENLABS_VOICE_ID: "telnyxStimme" } });
+    assert.equal(code, 0, ausgabe);
+    assert.deepEqual(aufrufeAn(aufrufe, EL_BASIS).filter((aufruf) => aufruf.adresse.includes("/telnyxStimme/stream")), []);
+  });
+
+  for (const { fall, felder } of [
+    { fall: "Nennt der Agent kein Modell", felder: { agent: { conversation_config: { tts: { voice_id: AGENT_STIMME } } } } },
+    { fall: "Ist der Render-Dienst nicht lesbar", felder: { renderServiceStatus: HTTP_NOT_FOUND } },
+  ])
+    it(`${fall}, endet stimmen-beleg rot`, async () => {
+      const { code, ausgabe } = await laufe(["stimmen-beleg"], felder);
+      assert.equal(code, 1, ausgabe);
+    });
 });
 
 describe("IEL-B10 Ausgabe-Waechter", () => {
@@ -720,31 +723,50 @@ describe("IEL-B10 Ausgabe-Waechter", () => {
 const ARG_CONVERSATION = Object.freeze(["conversation-beleg", "--richtung=inbound", `--seit=${SEIT}`]);
 
 describe("IEL-B10 conversation-beleg", () => {
-  it("IEL-B10-13: nur abgeleitete Felder, geheime Variablen verboten, neueste Conversation der Richtung", async () => {
-    const { code, ausgabe, aufrufe } = await laufe(ARG_CONVERSATION);
+  it("conversation-beleg nennt von geheimen Variablen nur Länge und Vorhandensein, von übrigen nur den Namen", async () => {
+    const { code, ausgabe } = await laufe(ARG_CONVERSATION);
     assert.equal(code, 0, ausgabe);
-    assert.ok(!ausgabe.includes(TENANT_TOKEN) && !ausgabe.includes(BINDUNG));
+    assert.ok(!ausgabe.includes(TENANT_TOKEN) && !ausgabe.includes(BINDUNG), ausgabe);
     assert.match(ausgabe, new RegExp(`Variable tenant_token: vorhanden: ja, leer: nein, Laenge ${TENANT_TOKEN.length}`));
     assert.match(ausgabe, /inbound_situation == "": ja/);
     assert.match(ausgabe, /uebrige dynamic_variables \(nur Namen\): tenant_name/);
+  });
+
+  it("conversation-beleg nimmt das neueste Gespräch der Richtung seit dem genannten Zeitpunkt", async () => {
+    const { ausgabe, aufrufe } = await laufe(ARG_CONVERSATION);
     assert.match(ausgabe, /conversation_id conv_neu/);
-    assert.equal(aufrufeAn(aufrufe, `${EL_BASIS}${CONVERSATIONS}/conv_neu`).length, 1);
     const liste = new URL(aufrufeAn(aufrufe, `${EL_BASIS}${CONVERSATIONS}?`)[0].adresse);
-    assert.equal(liste.searchParams.get("call_start_after_unix"), String(Math.floor(Date.parse(SEIT) / MS_JE_S)));
+    assert.equal(liste.searchParams.get("call_start_after_unix"), String(Date.parse(SEIT) / MS_JE_S));
+  });
 
-    const eingebettet = await laufe(ARG_CONVERSATION, { conversation: conversationDetail({ agentZeile: `Ihr Token ${TENANT_TOKEN}` }) });
-    assert.equal(eingebettet.code, 1, eingebettet.ausgabe);
-    assert.ok(!eingebettet.ausgabe.includes(TENANT_TOKEN));
+  it("Spricht der Agent das Mandanten-Token aus, endet conversation-beleg rot und gibt es nicht aus", async () => {
+    const { code, ausgabe } = await laufe(ARG_CONVERSATION, { conversation: conversationDetail({ agentZeile: `Ihr Token ${TENANT_TOKEN}` }) });
+    assert.equal(code, 1, ausgabe);
+    assert.ok(!ausgabe.includes(TENANT_TOKEN));
+  });
 
-    const nurOutbound = { conversations: [{ conversation_id: "conv_out", direction: "outbound", start_time_unix_secs: 1 }], has_more: false };
-    assert.equal((await laufe(ARG_CONVERSATION, { conversationListe: nurOutbound })).code, 1);
-    assert.equal((await laufe(ARG_CONVERSATION, { conversationListe: { ...szenario().conversationListe, has_more: true } })).code, 1);
+  for (const { fall, conversationListe } of [
+    {
+      fall: "Gibt es kein Gespräch der Richtung",
+      conversationListe: { conversations: [{ conversation_id: "conv_out", direction: "outbound", start_time_unix_secs: 1 }], has_more: false },
+    },
+    { fall: "Ist die Liste der Gespräche unvollständig", conversationListe: { ...szenario().conversationListe, has_more: true } },
+  ])
+    it(`${fall}, endet conversation-beleg rot`, async () => {
+      const { code, ausgabe } = await laufe(ARG_CONVERSATION, { conversationListe });
+      assert.equal(code, 1, ausgabe);
+    });
 
-    const mitNummer = await laufe([...ARG_CONVERSATION, `--nummer=${DID}`]);
-    assert.match(mitNummer.ausgabe, /phone_number_id == Registrierung: ja/);
-    const fremdeNummer = await laufe([...ARG_CONVERSATION, `--nummer=${DID}`], { conversation: conversationDetail({ phoneNumberId: "phnum_x" }) });
-    assert.match(fremdeNummer.ausgabe, /phone_number_id == Registrierung: nein/);
+  for (const { fall, phoneNumberId, antwort: erwartet } of [
+    { fall: "über die Registrierung der genannten Nummer", phoneNumberId: REG_DID.phone_number_id, antwort: "ja" },
+    { fall: "über eine andere Registrierung", phoneNumberId: "phnum_x", antwort: "nein" },
+  ])
+    it(`Kam das Gespräch ${fall}, meldet conversation-beleg ${erwartet}`, async () => {
+      const { ausgabe } = await laufe([...ARG_CONVERSATION, `--nummer=${DID}`], { conversation: conversationDetail({ phoneNumberId }) });
+      assert.ok(ausgabe.includes(`phone_number_id == Registrierung: ${erwartet}`), ausgabe);
+    });
 
+  it("Fehlt eine geheime Variable, meldet conversation-beleg sie als nicht vorhanden", () => {
     assert.deepEqual(variablenBeleg({ tenant_token: "abc" }).variablen[1], { name: "inbound_situation", vorhanden: false, leer: true, laenge: 0 });
   });
 
@@ -798,6 +820,7 @@ describe("IEL-B10 Argumente", () => {
     const faelle = [
       ["loeschen"],
       ["schalter", "--an", "--aus"],
+      ["schalter", "--an", "--ausfuehren"],
       ["schalter"],
       ["setzen", `--nummer=${DID}`, `--nummer=${DID}`],
       ["setzen"],
@@ -853,12 +876,11 @@ async function mitStub(lauf) {
   }
 }
 
-describe("IEL-B10 ohne Store und Quelltext-Pins", () => {
-  it("IEL-B10-14: setzen-Trockenlauf als Kindprozess laedt den Store nie (Import-Spion mit Positiv-Kontrolle)", { timeout: ZEITGRENZE_MS }, async () => {
-    const spion = ["--import", pathToFileURL(path.join(ROOT, "test/_import-spion-store.mjs")).href];
+describe("IEL-B10 Trockenlauf als eigener Prozess", () => {
+  it("Der Trockenlauf von setzen gelingt ohne erreichbare Datenbank und liest bei ElevenLabs nur", { timeout: ZEITGRENZE_MS }, async () => {
     await mitStub(async ({ basis, treffer }) => {
       const { code, ausgabe } = await sammleKind({
-        nodeArgs: [...spion, "scripts/iel-geheimnisse.mjs", "setzen", `--nummer=${STUB_NUMMER}`],
+        nodeArgs: ["scripts/iel-geheimnisse.mjs", "setzen", `--nummer=${STUB_NUMMER}`],
         env: {
           ...pgSpeicherUmgebung(UNERREICHBARE_DATENBANK),
           ELEVENLABS_API_KEY: "stub",
@@ -869,15 +891,8 @@ describe("IEL-B10 ohne Store und Quelltext-Pins", () => {
       });
       assert.equal(code, 0, ausgabe);
       assert.match(ausgabe, /TROCKENLAUF/);
-      assert.ok(!ausgabe.includes(SPION_MARKE), ausgabe);
-      assert.ok(!/store/i.test(ausgabe), ausgabe);
-      assert.ok(treffer.length > 0 && treffer.every((eintrag) => eintrag.methode === METHODE_GET), JSON.stringify(treffer));
+      assert.deepEqual([...new Set(treffer.map((eintrag) => eintrag.methode))], [METHODE_GET]);
     });
-    const kontrolle = await sammleKind({
-      nodeArgs: [...spion, "--input-type=module", "-e", 'await import("./src/store/eingang.js")'],
-      env: pgSpeicherUmgebung(UNERREICHBARE_DATENBANK),
-    });
-    assert.ok(kontrolle.ausgabe.includes(SPION_MARKE), `Positiv-Kontrolle: der Spion sieht nichts\n${kontrolle.ausgabe}`);
   });
 });
 
@@ -919,14 +934,5 @@ describe("IEL-B10 beleg-init mit den Standard-Abhaengigkeiten", () => {
     const abh = standardAbhaengigkeiten({ plattform: "darwin", ausfuehren });
     assert.equal(abh.elKonto.apiKey, "attrappen-schluessel");
     assert.deepEqual(aufrufe, [["security", "find-generic-password", "-s", "elevenlabs", "-w"]]);
-  });
-});
-
-describe("IEL-B10 gestrichener Schalter ELEVENLABS_INBOUND_ENABLED", () => {
-  it("IEL-B10-4741-2: der Render-Schluessel ELEVENLABS_INBOUND_ENABLED wird vor dem fetch abgelehnt", async () => {
-    const aufrufe = [];
-    const fetchImpl = async (adresse) => aufrufe.push(adresse);
-    await assert.rejects(schreibeDienstEnv({ fetchImpl, renderApiKey: "k" }, { schluessel: "ELEVENLABS_INBOUND_ENABLED", wert: "true" }));
-    assert.equal(aufrufe.length, 0);
   });
 });

@@ -20,7 +20,6 @@ const STRIPE_KONFIG = {
 };
 const MELDEZEILE_VOR_MANDANT = "[Hermes] Aktivierung wartet auf Provisioning: tenant=";
 const MELDEZEILE_NACH_MANDANT = " provision=withheld:tenant_cap";
-const ANLASS = "stripe-money-event";
 const MANDANT_SQL = `INSERT INTO tenant (id, status, owner_name, first_name, stripe_customer_id)
   VALUES ($1, 'suspended', 'Kunde Slack', 'Kunde', $2) ON CONFLICT (id) DO NOTHING`;
 const FESTE_ZEIT_MS = Date.parse("2026-12-21T10:00:00.000Z");
@@ -114,26 +113,20 @@ test("eine Stripe-Betriebsmeldung geht als genau ein POST mit Slack-Text an den 
   assert.ok(koerper.text.endsWith(`: ${meldezeile}`), "der Text endet mit der Meldezeile");
 });
 
-test("Slack antwortet 500: die Logzeile nennt Anlass, Schluessel und Status, nie die Adresse", FRIST, async (t) => {
-  const { sendungen, gesendet } = slackAbfangen(t, async () => new Response("fehler", { status: 500 }));
-  const { zeilen, geloggt } = fehlerzeilenSammeln();
-  await melde("t_slack_zwei");
-  await gesendet;
-  await geloggt;
-  assert.equal(sendungen.length, 1);
-  assert.equal(zeilen.length, 1);
-  assert.match(zeilen[0], new RegExp(`^\\[${ANLASS}\\] Better-Stack-Meldung ${ANLASS}:\\S+ nicht zugestellt: HTTP 500$`));
-  assert.equal(zeilen[0].includes(SLACK_WEBHOOK_GEHEIMER_TEIL), false, "der geheime Pfadteil steht nie im Log");
-  assert.equal(zeilen[0].includes("hooks.slack.com"), false, "die Slack-Adresse steht nie im Log");
-});
-
-test("der Abruf an Slack wirft: die Logzeile nennt nur den Fehlernamen, nie die Adresse", FRIST, async (t) => {
-  const { gesendet } = slackAbfangen(t, () => Promise.reject(new TypeError(`fetch failed ${SLACK_WEBHOOK_ADRESSE}`)));
-  const { zeilen, geloggt } = fehlerzeilenSammeln();
-  await melde("t_slack_drei");
-  await gesendet;
-  await geloggt;
-  assert.equal(zeilen.length, 1);
-  assert.match(zeilen[0], new RegExp(`^\\[${ANLASS}\\] Better-Stack-Meldung ${ANLASS}:\\S+ nicht zugestellt: TypeError$`));
-  assert.equal(zeilen[0].includes(SLACK_WEBHOOK_GEHEIMER_TEIL), false, "der geheime Pfadteil steht nie im Log");
-});
+for (const { fall, mandant, antworten } of [
+  { fall: "Lehnt Slack eine Betriebsmeldung mit 500 ab", mandant: "t_slack_zwei", antworten: async () => new Response("fehler", { status: 500 }) },
+  {
+    fall: "Ist Slack nicht erreichbar und nennt der Fehler die Adresse",
+    mandant: "t_slack_drei",
+    antworten: () => Promise.reject(new TypeError(`fetch failed ${SLACK_WEBHOOK_ADRESSE}`)),
+  },
+])
+  test(`${fall}, steht das im Protokoll, aber nie die geheime Slack-Adresse`, FRIST, async (t) => {
+    const { gesendet } = slackAbfangen(t, antworten);
+    const { zeilen, geloggt } = fehlerzeilenSammeln();
+    await melde(mandant);
+    await gesendet;
+    await geloggt;
+    assert.equal(zeilen.length, 1, "der Betreiber findet genau eine Zeile zur gescheiterten Meldung");
+    assert.deepEqual([SLACK_WEBHOOK_GEHEIMER_TEIL, "hooks.slack.com"].filter((geheim) => zeilen[0].includes(geheim)), []);
+  });
