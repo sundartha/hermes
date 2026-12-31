@@ -7,7 +7,9 @@ import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const HTTP_OK = 200;
+const HTTP_BAD_REQUEST = 400;
 const HTTP_NOT_FOUND = 404;
+const EDGE_KEEPS_BROWSER_ASKS = "public, max-age=0, s-maxage=31536000";
 
 const WEB_DIST = fs.mkdtempSync(path.join(os.tmpdir(), "hermes-webdist-p9a-"));
 fs.writeFileSync(
@@ -25,6 +27,8 @@ fs.mkdirSync(path.join(WEB_DIST, "_astrophysik"));
 fs.writeFileSync(path.join(WEB_DIST, "_astrophysik", "hinweis.js"), "console.log('kein chunk');");
 fs.mkdirSync(path.join(WEB_DIST, "assets"));
 fs.writeFileSync(path.join(WEB_DIST, "assets", "hero.js"), "console.log('hero');");
+fs.writeFileSync(path.join(WEB_DIST, "assets", "fluegel.png"), "PNG");
+fs.writeFileSync(path.join(WEB_DIST, "favicon.svg"), "<svg xmlns='http://www.w3.org/2000/svg'/>");
 const FONTS = ["/assets/fonts/space-grotesk.woff2", "/assets/gestaltung/schriften/inter.woff2"];
 for (const font of FONTS) {
   fs.mkdirSync(path.join(WEB_DIST, path.dirname(font)), { recursive: true });
@@ -56,12 +60,39 @@ test("AUTH-P9A-2 - HTML traegt no-cache (App-Shell und Marketing-Index)", async 
   assert.equal(marketing.headers.get("cache-control"), "no-cache");
 });
 
-test("AUTH-P9A-3 - Gegenprobe: eine Datei NEBEN /_astro/ bekommt NICHT immutable", async () => {
-  const res = await abrufMitFrist(`${srv.localUrl}/assets/hero.js`);
+for (const [kind, address] of [
+  ["Ein Bild", "/assets/fluegel.png"],
+  ["Eine Schrift", "/assets/fonts/space-grotesk.woff2"],
+  ["Das Seitensymbol", "/favicon.svg"],
+  ["Ein Skript ohne Hash im Namen", "/assets/hero.js"],
+  ["Das Hermes-Symbol aus dem Ordner public/", "/brand/hermes-icon.png"],
+]) {
+  test(`${kind} bleibt bis zum nächsten Ausrollen bei Cloudflare, der Browser fragt jedes Mal nach (${address})`, async () => {
+    const res = await abrufMitFrist(`${srv.localUrl}${address}`);
+    assert.equal(res.status, HTTP_OK);
+    assert.equal(res.headers.get("cache-control"), EDGE_KEEPS_BROWSER_ASKS);
+  });
+}
+
+for (const [address, header, value] of [
+  ["/assets/fluegel.png", "If-Match", '"x"'],
+  ["/assets/fluegel.png", "Range", "bytes=999999-"],
+  ["/brand/hermes-icon.png", "If-Match", '"x"'],
+  ["/brand/hermes-icon.png", "Range", "bytes=999999-"],
+  ["/_astro/chunk.AbC12345.js", "If-Match", '"x"'],
+  ["/_astro/chunk.AbC12345.js", "Range", "bytes=999999-"],
+]) {
+  test(`Scheitert der Abruf einer vorhandenen Datei, speichert Cloudflare den Fehler nicht für alle (${address} mit ${header}: ${value})`, async () => {
+    const res = await abrufMitFrist(`${srv.localUrl}${address}`, { headers: { [header]: value } });
+    assert.ok(res.status >= HTTP_BAD_REQUEST, `erwartet: Status ab 400, bekommen: ${res.status}`);
+    assert.equal(res.headers.get("cache-control"), "no-store");
+  });
+}
+
+test("Eine unbekannte Adresse unter /app/ zeigt die App, und Cloudflare hält diese Seite nicht fest", async () => {
+  const res = await abrufMitFrist(`${srv.localUrl}/app/unbekannt`);
   assert.equal(res.status, HTTP_OK);
-  const cc = res.headers.get("cache-control");
-  assert.doesNotMatch(cc, /immutable/, "nicht fingerprintet - immutable waere im Browser nicht mehr einholbar");
-  assert.equal(cc, "public, max-age=0", "serve-static-Default steht unveraendert");
+  assert.equal(res.headers.get("cache-control"), "public, max-age=0");
 });
 
 test("AUTH-P9A-4 - exakter Praefix: /_astrophysik/... bekommt NICHT immutable", async () => {

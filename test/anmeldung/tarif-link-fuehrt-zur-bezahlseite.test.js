@@ -108,7 +108,7 @@ function browser(basis) {
     return oeffne(rueckweg);
   }
 
-  return { oeffne, anmeldenUeber, anmeldenMitCookieVerlust };
+  return { oeffne, zurAnmeldeseite, anmeldenUeber, anmeldenMitCookieVerlust };
 }
 
 let laufnummer = 0;
@@ -136,7 +136,7 @@ function leitetAuf(antwort, ziel) {
   assert.deepEqual({ status: antwort.status, ziel: antwort.location }, { status: HTTP_FOUND, ziel });
 }
 
-const linksAuf = (html) => [...html.matchAll(/href="([^"]*)"/g)].map(([, ziel]) => ziel);
+const linksAuf = (html) => [...html.matchAll(/href="([^"]*)"/g)].map(([, ziel]) => ziel.replaceAll("&amp;", "&"));
 
 function zeigtSitzungAbgelaufen(antwort, anmeldeLink) {
   assert.equal(antwort.status, HTTP_OK);
@@ -174,6 +174,91 @@ for (const [name, tarif] of TARIFE) {
     await mitBesucher(async ({ anmeldenMitCookieVerlust }) => {
       const neustart = await anmeldenMitCookieVerlust(anmeldeLink);
       zeigtSitzungAbgelaufen(await anmeldenMitCookieVerlust(neustart.location), anmeldeLink);
+    });
+  });
+}
+
+const LAENGSTER_CODE = "A".repeat(500);
+const GUTSCHEINE = [
+  ["mit allen erlaubten Zeichen", "Midas_2026-X"],
+  ["mit der größten Länge (500 Zeichen)", LAENGSTER_CODE],
+  ["der wie ein Tarif heißt", "business"],
+  ["der wie der Neustart heißt", "retry"],
+];
+
+for (const [fall, code] of GUTSCHEINE) {
+  const anmeldeLink = `/auth/login?tarif=starter&gutschein=${code}`;
+  const bezahlseite = `/app/bezahlen?tarif=starter&gutschein=${code}`;
+
+  test(`Wer sich mit Tarif Starter und einem Gutscheincode ${fall} anmeldet, steht danach mit beidem auf der Bezahlseite`, async () => {
+    await mitBesucher(async ({ anmeldenUeber }) => {
+      leitetAuf(await anmeldenUeber(anmeldeLink), bezahlseite);
+    });
+  });
+
+  test(`Gehen die Login-Cookies unterwegs verloren, startet die Anmeldung neu und behält Tarif Starter und den Gutscheincode ${fall}`, async () => {
+    await mitBesucher(async ({ anmeldenUeber, anmeldenMitCookieVerlust }) => {
+      const neustart = await anmeldenMitCookieVerlust(anmeldeLink);
+      assert.equal(neustart.status, HTTP_FOUND, "die Anmeldung startet von selbst neu");
+      leitetAuf(await anmeldenUeber(neustart.location), bezahlseite);
+    });
+  });
+
+  test(`Scheitert auch der zweite Versuch, behält der Link „Sign in again“ Tarif Starter und den Gutscheincode ${fall}`, async () => {
+    await mitBesucher(async ({ anmeldenMitCookieVerlust }) => {
+      const neustart = await anmeldenMitCookieVerlust(anmeldeLink);
+      zeigtSitzungAbgelaufen(await anmeldenMitCookieVerlust(neustart.location), anmeldeLink);
+    });
+  });
+}
+
+const UNGUELTIGE_GUTSCHEINE = [
+  ["mit HTML", `gutschein=${encodeURIComponent('"><script>')}`],
+  ["mit fremder Adresse", "gutschein=//boese.example"],
+  ["mit angehängtem Tarif", "gutschein=a~business"],
+  ["mit 501 Zeichen", `gutschein=${LAENGSTER_CODE}A`],
+  ["ohne Inhalt", "gutschein="],
+  ["doppelt angegeben", "gutschein=MIDAS&gutschein=MIDAS"],
+  ["als Liste", "gutschein[]=MIDAS"],
+];
+
+for (const [fall, abfrage] of UNGUELTIGE_GUTSCHEINE) {
+  test(`Ein ungültiger Gutscheincode im Anmelde-Link (${fall}) wird ignoriert, der Tarif Starter gilt weiter`, async () => {
+    await mitBesucher(async ({ anmeldenUeber }) => {
+      leitetAuf(await anmeldenUeber(`/auth/login?tarif=starter&${abfrage}`), "/app/bezahlen?tarif=starter");
+    });
+  });
+}
+
+for (const abfrage of ["gutschein=MIDAS", "tarif=gibtsnicht&gutschein=MIDAS", "gutschein=business"]) {
+  test(`Ein Gutscheincode ohne gültigen Tarif (${abfrage}) führt in den Kundenbereich, auch nach einem Neustart`, async () => {
+    await mitBesucher(async ({ anmeldenUeber, anmeldenMitCookieVerlust }) => {
+      leitetAuf(await anmeldenUeber(`/auth/login?${abfrage}`), KUNDENBEREICH);
+      const neustart = await anmeldenMitCookieVerlust(`/auth/login?${abfrage}`);
+      leitetAuf(await anmeldenUeber(neustart.location), KUNDENBEREICH);
+    });
+  });
+}
+
+for (const [fall, angabe] of [
+  ["HTML", '"><script>alert(1)</script>'],
+  ["eine fremde Adresse", "//boese.example"],
+  ["501 Zeichen", `${LAENGSTER_CODE}A`],
+]) {
+  test(`Steht im Rücksprung ohne Cookies statt des Gutscheincodes ${fall}, behält der Kunde nur den Tarif, und nichts daraus erscheint auf der Seite`, async () => {
+    await mitBesucher(async ({ zurAnmeldeseite }) => {
+      const gefaelscht = async (link) => {
+        const echt = await zurAnmeldeseite(link);
+        assert.ok(echt.includes("MIDAS"), `der Rücksprung trägt den Gutscheincode nicht weiter: ${echt}`);
+        return echt.replace("MIDAS", encodeURIComponent(angabe));
+      };
+      const ersterVersuch = await gefaelscht("/auth/login?tarif=starter&gutschein=MIDAS");
+      const zweiterVersuch = await gefaelscht("/auth/login?tarif=starter&gutschein=MIDAS&retry=1");
+      const { oeffne: ohneCookies } = browser(hermes);
+      leitetAuf(await ohneCookies(ersterVersuch), "/auth/login?tarif=starter&retry=1");
+      const seite = await ohneCookies(zweiterVersuch);
+      zeigtSitzungAbgelaufen(seite, "/auth/login?tarif=starter");
+      assert.ok(!seite.body.includes(angabe), "die gefälschte Angabe steht nicht im HTML");
     });
   });
 }

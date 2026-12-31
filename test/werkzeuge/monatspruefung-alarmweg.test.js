@@ -8,8 +8,8 @@ import { after, test } from "node:test";
 
 import { ausgabeAnlegen } from "../../tools/deploy-weg/ausgabe.mjs";
 import { monatspruefung } from "../../tools/deploy-weg/hoertest.mjs";
+import { EREIGNISSE, GRUEN, laeuft, ROT, umgebungVon, workflow } from "../helpers/workflow-ausdruck.js";
 
-const WORKFLOW = readFileSync(new URL("../../.github/workflows/staging.yml", import.meta.url), "utf8");
 const MONATSERSTER = Date.parse("2026-12-01T02:17:00Z");
 const SCHRITT_MS = 7;
 const UHR_FESTLEGEN = new URL("../helpers/uhr-festlegen.mjs", import.meta.url).href;
@@ -171,17 +171,20 @@ test("Der Befehl pruefung am Monatsersten: zwei Proben im Slack, Zeiten in Ausga
   assert.ok(!sichtbar.includes("geheim"));
 });
 
-test("Der Befehl pruefung an einem anderen Tag: übersprungen, Exit 0, keine Nachricht, Zusammenfassung leer", async () => {
-  const { code, sichtbar, empfangen, zusammenfassung } = await befehlLaufen("2026-12-02T02:17:00Z");
-  assert.equal(code, 0, sichtbar);
-  assert.match(sichtbar, /^Prüfung der Prüfung: übersprungen \(nicht der Monatserste\)$/m);
-  assert.deepEqual(empfangen, []);
-  assert.equal(zusammenfassung, "");
-});
+const { steps: STAGING_SCHRITTE } = workflow("staging.yml").jobs.staging;
+const MONATSPRUEFUNG = STAGING_SCHRITTE.find(({ run }) => run === "node tools/deploy-weg.mjs pruefung");
 
-test("Workflow: der Schritt Prüfung der Prüfung steht direkt vor dem Heartbeat Nachtlauf, nur im Zeitplan und nur mit SLACK_ALERT_URL", () => {
-  const treffer = WORKFLOW.match(
-    /^ {6}- name: Prüfung der Prüfung \(monatlich\)\n {8}id: monatspruefung\n {8}if: success\(\) && github\.event_name == 'schedule'\n {8}env:\n {10}SLACK_ALERT_URL: \$\{\{ secrets\.SLACK_ALERT_URL \}\}\n {8}run: node tools\/deploy-weg\.mjs pruefung\n\n {6}- name: Heartbeat Nachtlauf\n/m,
-  );
-  assert.ok(treffer, "Schritt fehlt oder steht an der falschen Stelle");
+for (const [lage, github, status, erwartet] of [
+  ["im grünen Nachtlauf", EREIGNISSE.schedule, GRUEN, true],
+  ["im roten Nachtlauf", EREIGNISSE.schedule, ROT, false],
+  ["nach einem Merge", EREIGNISSE.push, GRUEN, false],
+  ["bei einem Handstart", { event_name: "workflow_dispatch" }, GRUEN, false],
+]) {
+  test(`Ablauf staging: die Prüfung der Prüfung läuft ${lage}${erwartet ? "" : " nicht"}`, () => {
+    assert.equal(laeuft(MONATSPRUEFUNG.if, { github, inputs: {} }, status), erwartet);
+  });
+}
+
+test("Ablauf staging: die Prüfung der Prüfung bekommt die Slack-Adresse aus SLACK_ALERT_URL", () => {
+  assert.equal(umgebungVon(MONATSPRUEFUNG, { secrets: { SLACK_ALERT_URL: "https://slack.example/alarm" } }).SLACK_ALERT_URL, "https://slack.example/alarm");
 });

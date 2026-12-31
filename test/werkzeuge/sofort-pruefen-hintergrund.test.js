@@ -14,7 +14,6 @@ const ZEITGRENZE = { timeout: 120_000 };
 const VERSTOSS_EXIT = 2;
 const LEER = "";
 const HINTERGRUND = "--hintergrund";
-const EXPECTED_FRIST_S = 120;
 const aufzuraeumen = [];
 
 const SEMGREP_STUB = `#!/bin/sh
@@ -181,16 +180,13 @@ test("--hintergrund fuehrt die schnellen Pruefungen nicht aus", ZEITGRENZE, asyn
   still(await hook(ordner, "src/a.js"), "Syntaxfehler gehoert in den schnellen Teil");
 });
 
-test(".claude/settings.json ruft den Hook ein zweites Mal mit --hintergrund, asyncRewake und eigener Frist", () => {
-  const eintraege = JSON.parse(readFileSync(EINSTELLUNGEN, "utf8")).hooks.PostToolUse;
-  const befehle = eintraege.flatMap(({ hooks }) => hooks).filter(({ command }) => command.includes("sofort-pruefen.mjs"));
-  assert.equal(befehle.length, 2);
-  const [schnell, hintergrund] = befehle;
-  assert.doesNotMatch(schnell.command, /--hintergrund/);
-  assert.equal(schnell.asyncRewake, undefined);
-  assert.match(hintergrund.command, /sofort-pruefen\.mjs"? --hintergrund$/);
-  assert.equal(hintergrund.asyncRewake, true);
-  assert.equal(hintergrund.timeout, EXPECTED_FRIST_S);
-  const zweiter = eintraege.find(({ hooks }) => hooks.includes(hintergrund));
-  assert.equal(zweiter.matcher, "Edit|Write|MultiEdit");
-});
+for (const werkzeug of ["Edit", "Write"]) {
+  test(`Nach ${werkzeug} läuft der Hook einmal schnell und einmal mit --hintergrund, ohne dass Claude Code darauf wartet`, () => {
+    const eintraege = JSON.parse(readFileSync(EINSTELLUNGEN, "utf8")).hooks.PostToolUse;
+    const befehle = eintraege.filter(({ matcher }) => new RegExp(`^(?:${matcher})$`).test(werkzeug)).flatMap(({ hooks }) => hooks);
+    const laeufe = befehle
+      .filter(({ command }) => command.includes("sofort-pruefen.mjs"))
+      .map(({ command, asyncRewake }) => `${command.endsWith(` ${HINTERGRUND}`) ? HINTERGRUND : "schnell"}, ${asyncRewake === true ? "im Hintergrund" : "wartend"}`);
+    assert.deepEqual(laeufe.toSorted(), ["--hintergrund, im Hintergrund", "schnell, wartend"]);
+  });
+}

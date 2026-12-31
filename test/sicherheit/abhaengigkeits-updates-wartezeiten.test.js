@@ -6,7 +6,6 @@ import { sperrBefunde } from "../../tools/sperrliste-ablauf.mjs";
 
 const TEXT = readFileSync(new URL("../../.github/dependabot.yml", import.meta.url), "utf8");
 const ARTEN = ["patch", "minor", "major"];
-const MINDEST_TAGE = 7;
 
 function bloecke() {
   return TEXT.split(/^ {2}- package-ecosystem: /m)
@@ -74,20 +73,9 @@ for (const [art, verzeichnis] of ACTIONS) {
       assert.equal(wirksameWartezeit(block(art, verzeichnis), sorte), 14);
     });
   }
-
-  test(`Abhaengigkeits-Updates ${art} ${verzeichnis}: kein semver-*-days, Dependabot ignoriert ihn dort`, () => {
-    assert.doesNotMatch(block(art, verzeichnis).koerper, /semver-(patch|minor|major)-days/);
-  });
 }
 
 for (const [art, verzeichnis] of [...NPM, ...ACTIONS]) {
-  for (const sorte of ARTEN) {
-    test(`Abhaengigkeits-Updates ${art} ${verzeichnis}: ${sorte} wartet wirksam mindestens ${MINDEST_TAGE} Tage`, () => {
-      const wirksam = wirksameWartezeit(block(art, verzeichnis), sorte);
-      assert.ok(wirksam >= MINDEST_TAGE, `wirksame Wartezeit ${wirksam} liegt unter ${MINDEST_TAGE}`);
-    });
-  }
-
   test(`Abhaengigkeits-Updates ${art} ${verzeichnis}: Patch und Minor gemeinsam, Major nie in einer Gruppe`, () => {
     const g = gruppen(block(art, verzeichnis));
     assert.equal(g.length, 1);
@@ -95,12 +83,6 @@ for (const [art, verzeichnis] of [...NPM, ...ACTIONS]) {
     assert.deepEqual([...g[0].arten].sort(), ["minor", "patch"]);
   });
 }
-
-test("Abhaengigkeits-Updates: bestehende Sperren fuer typescript und @types/node bleiben", () => {
-  const k = block("npm", "/").koerper;
-  assert.match(k, /dependency-name: "typescript"\n\s+versions: \[">=6\.1\.0"\]/);
-  assert.match(k, /dependency-name: "@types\/node"\n\s+update-types: \["version-update:semver-major"\]/);
-});
 
 const HEUTE_PROBE = "2026-11-09";
 

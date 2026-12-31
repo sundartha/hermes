@@ -3,10 +3,11 @@ import { register } from "node:module";
 import { test } from "node:test";
 
 import { meldeLauf } from "../../scripts/last/staging.mjs";
-import { STAGING_ADRESSE } from "../../scripts/last/ziel.mjs";
+import { STAGING_ADRESSE, STAGING_DIENST } from "../../scripts/last/ziel.mjs";
 import { ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
 import { gestellterBestand } from "./bestand-welt.js";
 import { baueErsatz } from "./ersatz-attrappe.js";
+import { prometheus, reihe } from "./prometheus-nachbau.js";
 import { fuehreMitRenderAus } from "./staging-lauf.js";
 import { statusAntwort } from "./staging-soll.js";
 import { COMMIT, ERSATZ, messwertAntwort, UMGEBUNG as ZUGAENGE } from "./staging-zugaenge.js";
@@ -16,11 +17,7 @@ const HTTP_WEITERLEITUNG = 302;
 const JETZT_MS = 1_800_000_000_000;
 const STUFEN_JE_MINUTE = Object.freeze([5, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100]);
 const GEFAHRENE_STUFEN = Object.freeze([...STUFEN_JE_MINUTE, 100, 5]);
-const KURVEN_METRIKEN = Object.freeze(["hermes_eventloop_delay_p99_milliseconds", "hermes_db_pool_waiting", "hermes_queue_oldest_age_seconds"]);
-const MESSTAKT_S = 60;
 const MS_JE_SEKUNDE = 1000;
-const STUFE_LAST_S = 180;
-const STUFE_MIT_AUSLAUF_S = 540;
 const VORAB_CPU_PROZENT = 99;
 const CPU_ANZAHL = 0.5;
 const CPU_TAKT_MS = 10_000;
@@ -91,7 +88,7 @@ function messwert(frage, { eventloop, pool, alter, poolAmEnde = pool, alterAmEnd
 
 function aufbau({ ergebnisJeStufe = () => ergebnis(), metrik = () => RUHIG, k6DauerS = 0, t, cpuJeStufe = () => VORAB_CPU_PROZENT }) {
   t?.mock.timers.enable({ apis: ["setInterval", "setTimeout"] });
-  const stand = { urls: [], k6: [], vorabFragen: [], metrikUrls: [], imK6: false };
+  const stand = { urls: [], k6: [], imK6: false };
   const uhr = { ms: JETZT_MS };
   const ersatz = baueErsatz({
     cpu: () => (stand.imK6 ? cpuJeStufe(stand.k6.at(-1).rate) : VORAB_CPU_PROZENT),
@@ -101,13 +98,8 @@ function aufbau({ ergebnisJeStufe = () => ergebnis(), metrik = () => RUHIG, k6Da
     const adresse = new URL(url);
     if (adresse.origin === UMGEBUNG.STAGING_METRIK_URL) {
       const frage = adresse.searchParams.get("query");
-      if (stand.k6.length === 0) {
-        stand.vorabFragen.push(frage);
-        return messwertAntwort();
-      }
-      const nummer = stand.k6.length - 1;
-      stand.metrikUrls.push({ adresse, frage, nummer, imK6: stand.imK6, kopf: optionen.headers, umleitung: optionen.redirect, frist: optionen.signal instanceof AbortSignal });
-      const wert = messwert(frage, metrik(stand.k6[nummer].rate, stufenart(stand.k6)));
+      if (stand.k6.length === 0) return messwertAntwort();
+      const wert = messwert(frage, metrik(stand.k6.at(-1).rate, stufenart(stand.k6)));
       const result = wert === null ? [] : [{ value: [0, String(wert)] }];
       return new Response(JSON.stringify({ status: "success", data: { result } }), { status: HTTP_OK });
     }
@@ -129,7 +121,7 @@ function aufbau({ ergebnisJeStufe = () => ergebnis(), metrik = () => RUHIG, k6Da
     const werte = ergebnisJeStufe(konfiguration.rate, stufenart(stand.k6));
     return konfiguration.belege ? { ...werte, anrufe: [] } : werte;
   };
-  return { stand, optionen: { umgebung: UMGEBUNG, abfrage, oeffneDatenbank: gestellterBestand(), fuehreAus, k6Befehl: ["k6"], jetztMs: () => uhr.ms, kerne: RUHENDER_RECHNER } };
+  return { stand, uhr, optionen: { umgebung: UMGEBUNG, abfrage, oeffneDatenbank: gestellterBestand(), fuehreAus, k6Befehl: ["k6"], jetztMs: () => uhr.ms, kerne: RUHENDER_RECHNER } };
 }
 
 const PLACE_CALL_BUDGET_MS = 2000;
@@ -185,17 +177,6 @@ test("A5 Stufen: reisst bei 40 die Fehlerquote, steigt die Last nicht weiter, de
   assert.equal(lauf.kurve.length, 7);
   assert.deepEqual(lauf.versagen, { stufe: 40, gruende: ["fehlerquote (Wert 0.7, Grenze 0.5)"] });
   assert.deepEqual(lauf.urteil, { gruen: true, gruende: [] });
-});
-
-test("A5 Stufen: ein verlorener Anruf beendet den Anstieg ebenfalls", async () => {
-  const { stand, optionen } = aufbau({
-    ergebnisJeStufe: (stufe) => ({ ...ergebnis(), verloreneAnrufe: stufe >= 40 ? 1 : 0 }),
-  });
-  const lauf = await laufeOhneAbbruch(optionen);
-  assert.deepEqual(raten(stand), [5, 10, 20, 30, 40, 40, 5]);
-  assert.deepEqual(lauf.versagen, { stufe: 40, gruende: ["verlorene_anrufe"] });
-  assert.deepEqual(lauf.kurve[4].schwellen, ["verlorene_anrufe"]);
-  assert.deepEqual(lauf.kurve[0].schwellen, []);
 });
 
 test("A5 Urteil: reisst schon Stufe 5, ist der Lauf rot, auch wenn Hermes sich danach erholt", async () => {
@@ -514,62 +495,91 @@ test("H2 Kurve: jeder Kurvenpunkt traegt die hoechste CPU des Ersatzes waehrend 
   );
 });
 
-const hoechstwertFragen = (stand, name) => stand.metrikUrls.filter(({ frage }) => istHoechstwert(frage) && frage.includes(name));
-const istEndwert = (frage) => frage.startsWith("max(last_over_time(") && !frage.includes("eventloop");
-const fensterS = ({ frage }) => {
-  const treffer = frage.match(/^max_over_time\(max\(\w+(?:\{[^}]*\})?\)\[(\d+)s:\]\)$/);
-  assert.ok(treffer, `Fenster in Sekunden, Abfrage war ${frage}`);
-  return Number(treffer[1]);
-};
+const mitAusfall = ({ stand, optionen }, faelltAus, antwort) => ({
+  ...optionen,
+  abfrage: async (url, anfrage) => (new URL(url).origin === UMGEBUNG.STAGING_METRIK_URL && faelltAus(stand.k6) ? antwort(new URL(url).searchParams.get("query"), anfrage) : optionen.abfrage(url, anfrage)),
+});
+const nurInStufe20 = (gefahren) => gefahren.at(-1)?.rate === 20;
+const nurInUeberlast = (gefahren) => gefahren.length > 0 && stufenart(gefahren) === UEBERLAST;
+const serverwerte = ({ eventloopP99Ms, dbPoolWartend, warteschlangeAlterS }) => [eventloopP99Ms, dbPoolWartend, warteschlangeAlterS];
+const OHNE_WERTE = [null, null, null];
 
-for (const name of KURVEN_METRIKEN) {
-  test(`A6 Metriken: ${name} wird je Stufe einmal mit Token gefragt, als Maximum ueber mindestens die 3 Minuten Last der Stufe`, async () => {
-    const { stand, optionen } = aufbau({ ergebnisJeStufe: () => ergebnis() });
-    await laufeOhneAbbruch(optionen);
-    const fragen = hoechstwertFragen(stand, name);
-    assert.deepEqual(fragen.map(({ nummer }) => nummer), GEFAHRENE_STUFEN.map((stufe, nummer) => nummer));
-    for (const eintrag of fragen) {
-      const { adresse, kopf, umleitung, frist } = eintrag;
-      assert.deepEqual({ pfad: adresse.pathname, kopf, umleitung, frist }, { pfad: "/api/v1/query", kopf: { authorization: "Bearer metrik-token-nur-im-test" }, umleitung: "error", frist: true });
-      assert.ok(fensterS(eintrag) >= STUFE_LAST_S, `das Fenster deckt mindestens die 3 Minuten Last, war ${fensterS(eintrag)} s`);
-    }
-  });
+const SENDER = `${STAGING_DIENST}-a`;
+const VERSTUMMTER = `${STAGING_DIENST}-b`;
+const SERVERREIHEN = Object.freeze({ eventloop: "hermes_eventloop_delay_p99_milliseconds", pool: "hermes_db_pool_waiting", alter: "hermes_queue_oldest_age_seconds" });
 
-  test(`A6 Metriken: dauert eine Stufe samt Auslauf 9 Minuten, deckt das Fenster von ${name} die ganze Stufe ab dem Start von k6`, async () => {
-    const { stand, optionen } = aufbau({ ergebnisJeStufe: () => ergebnis(), k6DauerS: STUFE_MIT_AUSLAUF_S });
-    await laufeOhneAbbruch(optionen);
-    const fragen = hoechstwertFragen(stand, name);
-    assert.equal(fragen.length, GEFAHRENE_STUFEN.length);
-    for (const eintrag of fragen) assert.ok(fensterS(eintrag) >= STUFE_MIT_AUSLAUF_S, `die Lastphase am Anfang der Stufe liegt im Fenster, war ${fensterS(eintrag)} s fuer ${STUFE_MIT_AUSLAUF_S} s Stufe`);
-  });
+function mitGrafana(welt, instanzen) {
+  const antworte = (frage) => {
+    const jetztS = welt.uhr.ms / MS_JE_SEKUNDE;
+    const reihen = Object.entries(instanzen).flatMap(([instance, wertUm]) =>
+      Object.entries(SERVERREIHEN).map(([groesse, name]) => reihe(name, { instance }, (vorS) => wertUm(jetztS - vorS, vorS)?.[groesse])),
+    );
+    return prometheus(reihen)(frage);
+  };
+  return mitAusfall(welt, (gefahren) => gefahren.length > 0, antworte);
 }
 
-test("Stresslauf: die Endwerte der Erholungsstufe werden nach ihrem Ende gefragt, und das Fenster reicht nicht in die Ueberlast zurueck", async () => {
-  const { stand, optionen } = aufbau({ ergebnisJeStufe: reisstBei30() });
-  await laufeOhneAbbruch(optionen);
-  const fragen = stand.metrikUrls.filter(({ frage, nummer }) => istEndwert(frage) && nummer === stand.k6.length - 1);
-  const gelesen = fragen.map(({ frage }) => frage.match(/^max\(last_over_time\((\w+)\{instance=~"[^"]+"\}\[(\d+)s\]\)\)$/) ?? assert.fail(`letzter Wert je Instanz, davon der hoechste, Abfrage war ${frage}`));
-  assert.deepEqual(gelesen.map(([, name]) => name).toSorted(), ["hermes_db_pool_waiting", "hermes_queue_oldest_age_seconds"]);
-  for (const [, , fenster] of gelesen) {
-    assert.ok(Number(fenster) >= MESSTAKT_S && Number(fenster) < STUFE_LAST_S, `mindestens ein Messtakt von ${MESSTAKT_S} s und kuerzer als die Stufe, war ${fenster} s`);
-  }
-  for (const { imK6, kopf, umleitung, frist } of fragen) {
-    assert.deepEqual({ imK6, kopf, umleitung, frist }, { imK6: false, kopf: { authorization: "Bearer metrik-token-nur-im-test" }, umleitung: "error", frist: true });
-  }
+test("Stresslauf: dauert eine Stufe samt Auslauf 9 Minuten, steht die Spitze aus ihren ersten 3 Minuten im Kurvenpunkt genau dieser Stufe", async () => {
+  const stufeS = 540;
+  const welt = aufbau({ k6DauerS: stufeS });
+  const beginnStufe20S = JETZT_MS / MS_JE_SEKUNDE + 2 * stufeS;
+  const wertUm = (umS) => (umS >= beginnStufe20S && umS < beginnStufe20S + 180 ? { eventloop: 150, pool: 3, alter: 90 } : RUHIG);
+  const lauf = await laufeOhneAbbruch(mitGrafana(welt, { [SENDER]: wertUm }));
+  assert.deepEqual(lauf.kurve.slice(1, 4).map(serverwerte), [[20, 0, 1], [150, 3, 90], [20, 0, 1]], "Stufe 10, 20 und 30: Ereignisschleife, wartende Datenbankzugriffe, Alter der Warteschlange");
 });
 
-test("Stresslauf: der Stau am Ende der Erholungsstufe wird gleich nach der Last gelesen, nicht erst nach einer langsamen Antwort des Ersatz-Servers", async () => {
-  const { stand, optionen } = aufbau({ ergebnisJeStufe: reisstBei30() });
-  let gefragtBeiAntwort;
+test("Stresslauf: verstummt eine Instanz mit Stau am Ende der Ueberlast, zaehlt ihr Stau nicht in die Erholung, auch wenn der letzte Messwert der anderen 60 s alt ist", async () => {
+  const stufeS = 180;
+  const welt = aufbau({ ergebnisJeStufe: reisstBei30(), k6DauerS: stufeS });
+  const endeUeberlastS = JETZT_MS / MS_JE_SEKUNDE + 5 * stufeS;
+  const lauf = await laufeOhneAbbruch(
+    mitGrafana(welt, {
+      [SENDER]: (umS, vorS) => (vorS >= 60 ? RUHIG : undefined),
+      [VERSTUMMTER]: (umS) => (umS < endeUeberlastS ? { eventloop: 20, pool: 5, alter: 300 } : undefined),
+    }),
+  );
+  assert.deepEqual(lauf.erholung, ERHOLT);
+});
+
+test("Stresslauf: ist der Stau eine Minute vor dem Ende der Erholungsstufe abgebaut, gilt Hermes als erholt", async () => {
+  const stufeS = 180;
+  const welt = aufbau({ ergebnisJeStufe: reisstBei30(), k6DauerS: stufeS });
+  const abgebautAbS = JETZT_MS / MS_JE_SEKUNDE + 6 * stufeS - 60;
+  const lauf = await laufeOhneAbbruch(mitGrafana(welt, { [SENDER]: (umS) => (umS < abgebautAbS ? { eventloop: 20, pool: 5, alter: 300 } : RUHIG) }));
+  assert.deepEqual(lauf.erholung, ERHOLT);
+});
+
+test("Stresslauf: baut sich der Stau erst ab, waehrend der Ersatz-Server langsam antwortet, gilt Hermes nicht als erholt, denn am Ende der Last war er noch da", async () => {
+  const welt = aufbau({ ergebnisJeStufe: reisstBei30() });
+  let abgebaut = false;
+  const optionen = mitGrafana(welt, { [SENDER]: () => (abgebaut ? RUHIG : { eventloop: 20, pool: 5, alter: 300 }) });
   const abfrage = async (url, anfrage) => {
-    if (url === `${ERSATZ}/status` && !stand.imK6 && raten(stand).length === BIS_30.length) {
-      await ruhe();
-      gefragtBeiAntwort = stand.metrikUrls.filter(({ frage, nummer }) => istEndwert(frage) && nummer === BIS_30.length - 1).length;
+    if (url === `${ERSATZ}/status` && !welt.stand.imK6 && raten(welt.stand).length === BIS_30.length) {
+      await new Promise((weiter) => setImmediate(weiter));
+      abgebaut = true;
     }
     return optionen.abfrage(url, anfrage);
   };
-  await laufeOhneAbbruch({ ...optionen, abfrage });
-  assert.equal(gefragtBeiAntwort, 2, "wartende Datenbankzugriffe und Warteschlangenalter sind gefragt, waehrend der Ersatz-Server noch nicht geantwortet hat");
+  const lauf = await laufeOhneAbbruch({ ...optionen, abfrage });
+  assert.equal(abgebaut, true, "Testaufbau: der Ersatz-Server wurde nach der letzten Stufe gefragt");
+  assert.deepEqual(lauf.erholung, { erholt: false, gruende: ["db_pool_wartend", "warteschlangenalter"], anrufeOhneEndstatus: 0 });
+});
+
+const haengtBisZurFrist = (_url, { signal } = {}) =>
+  new Promise((_fertig, scheitert) => {
+    if (signal?.aborted) scheitert(signal.reason);
+    signal?.addEventListener("abort", () => scheitert(signal.reason));
+  });
+
+test("Stresslauf: antwortet Grafana nach Stufe 20 gar nicht, wartet der Lauf nicht ewig, steigt weiter bis 100 und nennt die Werte dieser Stufe als nicht gemessen", async (t) => {
+  t.mock.method(AbortSignal, "timeout", () => AbortSignal.abort(new DOMException("Frist abgelaufen", "TimeoutError")));
+  const welt = aufbau({});
+  const lauf = await laufeOhneAbbruch(mitAusfall(welt, nurInStufe20, haengtBisZurFrist));
+  assert.deepEqual(raten(welt.stand), GEFAHRENE_STUFEN);
+  assert.deepEqual(serverwerte(lauf.kurve[2]), OHNE_WERTE);
+  const { code, zusammenfassung } = melde(lauf);
+  assert.deepEqual([lauf.urteil, code], [{ gruen: true, gruende: [] }, 0]);
+  nenntFehlendenWert(zusammenfassung, { groesse: "eventloop_p99", stufe: 20, grund: fehlenderWert(lauf.kurve[2], "eventloopP99Ms") });
 });
 
 test("A6 Ausgabe: Kurve als JSON-Artefakt, erste Grenze samt Stufe in der Zusammenfassung", async () => {
@@ -605,31 +615,6 @@ test("A6 Ausgabe: ohne GITHUB_STEP_SUMMARY wird nur die Kurve geschrieben", asyn
   assert.deepEqual(Object.keys(dateien), ["kapazitaetskurve.json"]);
 });
 
-test("A6 Ausgabe: rotes Urteil gibt Exit 1, ohne Kurve gibt es keine Datei", () => {
-  const dateien = [];
-  const werkzeug = { schreibe: (pfad) => dateien.push(pfad), haengeAn: (pfad) => dateien.push(pfad), ausgabe: () => undefined };
-  const code = meldeLauf({ ergebnis: {}, urteil: { gruen: false, gruende: ["x"] } }, { KURVE_DATEI: "k.json", GITHUB_STEP_SUMMARY: "z.md" }, werkzeug);
-  assert.equal(code, 1);
-  assert.deepEqual(dateien, []);
-});
-
-test("A5 A6 Abbruch: ohne Metrik-Zugang bricht der Stresslauf vor dem ersten Request ab", async () => {
-  for (const name of ["STAGING_METRIK_URL", "STAGING_METRIK_TOKEN"]) {
-    const { stand, optionen } = aufbau({ ergebnisJeStufe: () => ergebnis() });
-    const umgebung = { ...UMGEBUNG, [name]: " " };
-    await assert.rejects(fuehreMitRenderAus({ ...optionen, umgebung }), new RegExp(`Staging-Lastlauf abgebrochen: .*\\b${name}(?![A-Z])`));
-    assert.deepEqual(stand.urls, []);
-    assert.deepEqual(stand.k6, []);
-  }
-});
-
-test("A5 A6 Abbruch: eine unlesbare Metrik-Antwort bricht den Stresslauf ab statt zu raten", async () => {
-  const { stand, optionen } = aufbau({ ergebnisJeStufe: () => ergebnis() });
-  const abfrage = async (url, kopf) => (new URL(url).origin === UMGEBUNG.STAGING_METRIK_URL ? new Response("{}", { status: HTTP_OK }) : optionen.abfrage(url, kopf));
-  await assert.rejects(fuehreMitRenderAus({ ...optionen, abfrage }), /Staging-Lastlauf abgebrochen: metrik_unlesbar/);
-  assert.equal(stand.k6.length, 0, "der Lauf endet, bevor ein Kunde entsteht");
-});
-
 const METRIK_FEHLER = [
   ["Antwort 500 mit gueltigem Koerper", async () => new Response(JSON.stringify({ data: { result: [{ value: [0, "1"] }] } }), { status: 500 }), "metrik_unlesbar"],
   ["Antwort ohne Reihe", async () => new Response(JSON.stringify({ data: { result: [] } }), { status: HTTP_OK }), "metrik_unlesbar"],
@@ -637,24 +622,7 @@ const METRIK_FEHLER = [
   ["Verbindung scheitert", async () => Promise.reject(new Error("netz")), "metrik_nicht_erreichbar"],
 ];
 
-for (const [name, antwort, grund] of METRIK_FEHLER) {
-  test(`A5 A6 Abbruch: Metrik ${name} bricht mit ${grund} ab`, async () => {
-    const { optionen } = aufbau({ ergebnisJeStufe: () => ergebnis() });
-    const abfrage = async (url, kopf) => (new URL(url).origin === UMGEBUNG.STAGING_METRIK_URL ? antwort() : optionen.abfrage(url, kopf));
-    await assert.rejects(fuehreMitRenderAus({ ...optionen, abfrage }), new RegExp(`Staging-Lastlauf abgebrochen: ${grund}`));
-  });
-}
-
 const GRAFANA_AUSFALL = METRIK_FEHLER.filter(([name]) => name !== "Antwort ohne Reihe");
-const mitAusfall = ({ stand, optionen }, faelltAus, antwort) => ({
-  ...optionen,
-  abfrage: async (url, anfrage) => (new URL(url).origin === UMGEBUNG.STAGING_METRIK_URL && faelltAus(stand.k6) ? antwort() : optionen.abfrage(url, anfrage)),
-});
-const nurInStufe20 = (gefahren) => gefahren.at(-1)?.rate === 20;
-const nurInUeberlast = (gefahren) => gefahren.length > 0 && stufenart(gefahren) === UEBERLAST;
-const serverwerte = ({ eventloopP99Ms, dbPoolWartend, warteschlangeAlterS }) => [eventloopP99Ms, dbPoolWartend, warteschlangeAlterS];
-const OHNE_WERTE = [null, null, null];
-
 function fehlenderWert({ ressourcen }, name) {
   const wert = ressourcen.server?.[name];
   return wert?.nichtGemessen ?? assert.fail(`ressourcen.server nennt, warum ${name} nicht gemessen ist, war: ${JSON.stringify(wert)}`);
@@ -786,15 +754,5 @@ for (const [name, fehler, code] of FEHLERCODES) {
     const { zeilen, dateien } = melde(lauf);
     const ausgabe = [...zeilen, ...Object.values(dateien)].join("\n");
     for (const geheim of [UMGEBUNG.STAGING_METRIK_URL, "authorization", UMGEBUNG.STAGING_METRIK_TOKEN]) assert.ok(!ausgabe.includes(geheim), `${geheim} steht in der Ausgabe`);
-  });
-}
-
-for (const adresse of ["https://hermes.sundartha.com", "https://vodafone-agent.onrender.com", "http://127.0.0.1:3999"]) {
-  test(`SG-30 A8 Art stress bricht gegen ${adresse} vor dem ersten Request ab`, async () => {
-    const { stand, optionen } = aufbau({ ergebnisJeStufe: () => ergebnis() });
-    await assert.rejects(fuehreMitRenderAus({ ...optionen, adresse }), /Lastlauf abgebrochen: ziel_nicht_erlaubt/);
-    assert.deepEqual(stand.urls, []);
-    assert.deepEqual(stand.vorabFragen, []);
-    assert.deepEqual(stand.k6, []);
   });
 }

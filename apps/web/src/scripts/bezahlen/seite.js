@@ -15,14 +15,19 @@ export function gewaehlterTarif() {
 
 export const gewaehlterGutschein = () => new URLSearchParams(location.search).get("gutschein")?.trim() || null;
 
+export function setzeAnmeldeVerweise() {
+  const gutschein = gewaehlterGutschein();
+  const auswahl = new URLSearchParams({ tarif: gewaehlterTarif().slug, ...(gutschein && { gutschein }) });
+  for (const verweis of document.querySelectorAll("[data-anmelden]")) verweis.href = `/auth/login?${auswahl}`;
+}
+
 export function merkeGutschein(code) {
   const adresse = new URL(location.href);
   if (code) adresse.searchParams.set("gutschein", code);
   else adresse.searchParams.delete("gutschein");
   history.replaceState(history.state, "", adresse);
+  setzeAnmeldeVerweise();
 }
-
-export const anmeldeAdresse = (plan) => `/auth/login?tarif=${plan.slug}`;
 
 export function zeichneTarif(plan) {
   document.getElementById("tarifName").textContent = plan.name;
