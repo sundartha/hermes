@@ -1,5 +1,4 @@
 import { createHash } from "node:crypto";
-import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import {
@@ -11,6 +10,7 @@ import {
 import { DEFAULT_GREETING } from "../i18n/eingang.ts";
 import { MS_PER_SECOND, POOL_GRENZEN, jetztDatum, jetztMs, schlafe } from "../utils/eingang.ts";
 import { imMandantenArbeit } from "./im-mandanten-arbeit.ts";
+import { migrationenLesen } from "./migrationen-lesen.ts";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const OHNE_TRANSAKTION_ENDUNG = "_ohne_transaktion.sql";
@@ -18,26 +18,6 @@ const OHNE_TRANSAKTION_ENDUNG = "_ohne_transaktion.sql";
 const TAKEOVER_LOCK_TIMEOUT = "2s";
 
 const MIGRATIONSORDNER = path.join(__dirname, "migrations");
-const MIGRATIONSNAME = /^(\d{4}|\d{14})_[a-z0-9_]+\.sql$/;
-
-function migrationenLesen(ordner) {
-  const dateien = fs.readdirSync(ordner, { withFileTypes: true })
-    .filter((eintrag) => !eintrag.isDirectory() && /\.sql$/i.test(eintrag.name))
-    .map((eintrag) => eintrag.name);
-  const nachVersion = new Map();
-  for (const name of dateien) {
-    const treffer = MIGRATIONSNAME.exec(name);
-    if (!treffer) {
-      throw new Error(`Migrationsdatei ${name} passt nicht zum Muster JJJJMMTTHHMMSS_<name>.sql oder NNNN_<name>.sql`);
-    }
-    const version = Number(treffer[1]);
-    if (nachVersion.has(version)) {
-      throw new Error(`Migrationen ${nachVersion.get(version).name} und ${name} haben dieselbe Nummer ${version}`);
-    }
-    nachVersion.set(version, { name, version, read: () => fs.readFileSync(path.join(ordner, name), "utf8") });
-  }
-  return [...nachVersion.values()].sort((links, rechts) => links.version - rechts.version);
-}
 
 const ohneTransaktion = (entry) => entry.name.endsWith(OHNE_TRANSAKTION_ENDUNG);
 const INDEX_ANWEISUNG = /^CREATE INDEX CONCURRENTLY IF NOT EXISTS ([a-z0-9_]+) /;

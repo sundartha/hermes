@@ -94,7 +94,7 @@ function statusKlasse(code: number) {
   return stelle >= 1 && stelle < STATUS_KLASSEN_ANZAHL ? `${String(stelle)}xx` : ANDERE;
 }
 
-function anfrageLabelsOhneRoute({ method, status }: AnfrageMesswert) {
+export function anfrageLabelsOhneRoute({ method, status }: Pick<AnfrageMesswert, "method" | "status">): { method: string; status_class: string } {
   return {
     method: ERLAUBTE_METHODEN.has(method) ? method : ANDERE,
     status_class: statusKlasse(status),

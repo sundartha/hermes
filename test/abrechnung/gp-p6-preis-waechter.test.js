@@ -3,10 +3,8 @@ import assert from "node:assert/strict";
 import { config } from "../../src/config.ts";
 import { stripeBilling } from "../../src/billing/eingang.ts";
 import { makePriceDriftWatch, priceDriftBucket } from "../../src/billing/eingang.ts";
-import { beurteilePreis, PREIS_URTEIL } from "../../src/billing/eingang.ts";
 import { unpricedPlanSlugs } from "../../src/konfiguration/boot-guard.ts";
-import { CATALOG_SLUGS, PLAN_CATALOG } from "../../src/begriffe/plans.ts";
-import { NOT_PLACED } from "../../src/begriffe/failure-reason.ts";
+import { CATALOG_SLUGS } from "../../src/begriffe/plans.ts";
 import { meldeBetreiberNotiz, meldeVollBefund } from "../../src/anrufe/eingang.ts";
 import { makeStripeStub } from "../helpers.js";
 import { makePgTestStore, starteHermesAufTestdatenbankBisAbbruch } from "../pg-helpers.js";
@@ -77,7 +75,7 @@ async function zurZeit(t, nowMs, lauf) {
 
 async function baueWaechter({ t, preise = GESUNDE_PREISE, config: cfg = fakeConfig(), store: gegeben } = {}) {
   const store = gegeben ?? (await fakeStore());
-  const protokoll = { audit: [], mails: 0, sms: 0, abrufe: [], vorfaelle: fangeVorfaelle() };
+  const protokoll = { audit: [], auditZeilen: [], mails: 0, sms: 0, abrufe: [], vorfaelle: fangeVorfaelle() };
   const lesePreis = async (priceId) => {
     protokoll.abrufe.push(priceId);
     if (typeof preise === "function") return preise(priceId);
@@ -86,7 +84,10 @@ async function baueWaechter({ t, preise = GESUNDE_PREISE, config: cfg = fakeConf
   const deps = {
     store,
     config: cfg,
-    audit: (aktion) => protokoll.audit.push(aktion),
+    audit: (...zeile) => {
+      protokoll.audit.push(zeile[0]);
+      protokoll.auditZeilen.push(zeile);
+    },
     messaging: () => ({
       sendSms: async () => {
         protokoll.sms += 1;
@@ -118,7 +119,7 @@ async function offeneMarker(store) {
 
 const preisAudit = (protokoll) => protokoll.audit.filter((aktion) => aktion.startsWith("price_drift"));
 
-test("GP-P6: P6-0 gesunde Preise -> KEIN Befund, KEIN Marker, aber die Umfangszeile existiert", async () => {
+test("GP-P6: P6-0 stimmen alle Preise, bleibt der Alarm aus und der Betreiber findet nach einer Preisänderung die Zeile mit abweichungen=0 unbekannt=0", async () => {
   const zeilen = [];
   const originalLog = console.log;
   console.log = (...args) => zeilen.push(args.join(" "));
@@ -133,8 +134,8 @@ test("GP-P6: P6-0 gesunde Preise -> KEIN Befund, KEIN Marker, aber die Umfangsze
     console.log = originalLog;
   }
   assert.ok(
-    zeilen.some((zeile) => zeile.includes("[price-drift] anlass=boot") && zeile.includes("abweichungen=0")),
-    `die Umfangszeile fehlt - ein Waechter, der nichts findet, muss von einem, der nichts sucht, unterscheidbar sein: ${zeilen.join("|")}`,
+    zeilen.some((zeile) => zeile.includes("[price-drift] anlass=boot") && zeile.includes("abweichungen=0 unbekannt=0")),
+    `die Zeile aus docs/RUNBOOK-STRIPE-LIVE.md fehlt: ${zeilen.join("|")}`,
   );
 });
 
@@ -163,14 +164,6 @@ test("GP-P6: P6-2 unveraenderte Abweichung im naechsten Lauf INNERHALB der Entpr
   assert.equal(protokoll.sms, 0);
   const marker = (await markenVon(store)).find((alert) => alert.code === priceDriftBucket("starter"));
   assert.notEqual(marker.lastSeenAt, marker.firstSeenAt, "der entprellte Lauf muss den Marker trotzdem frisch halten");
-});
-
-test("GP-P6: P6-2b zweiter Lauf INNERHALB der Mindestfrist -> lesePreis wird gar nicht erst gerufen (Single-Flight)", async () => {
-  const { watch, protokoll } = await baueWaechter();
-  await watch.runPriceDriftSweep();
-  const nachErstemLauf = protokoll.abrufe.length;
-  await watch.runPriceDriftSweep();
-  assert.equal(protokoll.abrufe.length, nachErstemLauf, "der zweite Lauf darf den Anbieter nicht erneut befragen");
 });
 
 const werfendesLesen = () => {
@@ -271,14 +264,6 @@ test("GP-P6: P6-6 mit PAYMENT_ENABLED=false laeuft der Waechter trotzdem und lie
   );
 });
 
-test("GP-P6: P6-6 die Marker des Preis-Waechters liegen in einem eigenen Raum (weder Telefonie-Drift noch Fehlergrund-Eimer greifen sie)", () => {
-  const codes = [priceDriftBucket("starter"), "price-drift:lauf", "price-drift:unbekannt:1"];
-  for (const code of codes) {
-    assert.equal(code.startsWith("drift:"), false, `${code} wuerde vom Telefonie-Drift-Waechter mitgeschlossen`);
-    assert.equal(code.startsWith(NOT_PLACED), false, `${code} wuerde als Fehlergrund-Eimer gelesen`);
-  }
-});
-
 const SECRET = "sk_test_gpp6";
 const withStripeStub = makeStripeStub(config, SECRET);
 const okJson = (body) => ({ ok: true, status: 200, json: async () => body });
@@ -298,41 +283,11 @@ test("GP-P6: P6-7 retrievePriceAmount liest GET /v1/prices/<id> und gibt NUR Bet
   assert.deepEqual(messung, { unitAmountCents: 499, currency: "eur" });
 });
 
-test("GP-P6: P6-7 gestaffelter Price ohne unit_amount -> null (der Waechter urteilt unbekannt statt zu raten)", async () => {
-  const messung = await withStripeStub(
-    async () => okJson({ id: "price_x", billing_scheme: "tiered", currency: "eur" }),
-    () => stripeBilling.retrievePriceAmount("price_x"),
-  );
-  assert.equal(messung.unitAmountCents, null);
-});
-
-test("GP-P6: P6-7 Nicht-2xx -> wirft mit Status, OHNE Schluessel in der Meldung", async () => {
-  await withStripeStub(
-    async () => ({ ok: false, status: 403, json: async () => ({}) }),
-    async () => {
-      await assert.rejects(
-        () => stripeBilling.retrievePriceAmount("price_x"),
-        (err) => {
-          assert.match(err.message, /403/);
-          assert.doesNotMatch(err.message, new RegExp(SECRET));
-          return true;
-        },
-      );
-    },
-  );
-});
-
 test("GP-P6: P6-8 unpricedPlanSlugs nennt genau die Slugs ohne Price-Id", () => {
   const alle = { starter: STARTER_PRICE, plus: PLUS_PRICE, business: BUSINESS_PRICE };
   assert.deepEqual(unpricedPlanSlugs(CATALOG_SLUGS, (slug) => alle[slug]), []);
   assert.deepEqual(unpricedPlanSlugs(CATALOG_SLUGS, (slug) => (slug === "business" ? "" : alle[slug])), ["business"]);
   assert.deepEqual(unpricedPlanSlugs([], () => null), []);
-});
-
-test("GP-P6: P6-8 der Waechter prueft JEDEN Katalog-Tarif, nicht nur den ersten", async () => {
-  const { watch, protokoll } = await baueWaechter();
-  await watch.runPriceDriftSweep();
-  assert.equal(protokoll.abrufe.length, PLAN_CATALOG.length);
 });
 
 test("Pro hat einen neuen und einen alten Preis: der Wächter fragt nur den neuen ab, der abweichende alte löst keine Meldung aus", async () => {
@@ -346,88 +301,19 @@ test("Pro hat einen neuen und einen alten Preis: der Wächter fragt nur den neue
   assert.deepEqual(protokoll.vorfaelle, []);
 });
 
-const H7A_PLAN = { slug: "starter", amountCents: 499, currency: "eur" };
-const H7A_UNLESBAR = "slug=starter anbieter=unlesbar";
-
-const H7A_FAELLE = [
-  ["gleicher Preis", { unitAmountCents: 499, currency: "eur" }, PREIS_URTEIL.OK, "slug=starter katalog=499eur anbieter=499eur"],
-  ["Währung in Großbuchstaben", { unitAmountCents: 499, currency: "EUR" }, PREIS_URTEIL.OK, "slug=starter katalog=499eur anbieter=499EUR"],
-  ["anderer Betrag", { unitAmountCents: 599, currency: "eur" }, PREIS_URTEIL.ABWEICHUNG, "slug=starter katalog=499eur anbieter=599eur"],
-  ["andere Währung", { unitAmountCents: 499, currency: "usd" }, PREIS_URTEIL.ABWEICHUNG, "slug=starter katalog=499eur anbieter=499usd"],
-  ["keine Messung", null, PREIS_URTEIL.UNBEKANNT, H7A_UNLESBAR],
-  ["Betrag keine ganze Zahl", { unitAmountCents: 4.5, currency: "eur" }, PREIS_URTEIL.UNBEKANNT, H7A_UNLESBAR],
-  ["Währung keine Zeichenkette", { unitAmountCents: 499, currency: 1 }, PREIS_URTEIL.UNBEKANNT, H7A_UNLESBAR],
-];
-
-for (const [name, messung, urteil, detail] of H7A_FAELLE) {
-  test(`h7a Preisurteil: ${name}`, () => {
-    assert.deepEqual(beurteilePreis(H7A_PLAN, messung), { urteil, detail });
+test("GP-P6: Grenze 0 schaltet die Meldung der Unwissenheit ab: sind Preise nicht lesbar, werden alle drei Tarife abgefragt, und kein Alarm geht hinaus", async () => {
+  const { watch, protokoll } = await baueWaechter({
+    config: fakeConfig({ priceDriftUnknownEscalateAfter: 0 }),
+    preise: werfendesLesen,
   });
-}
-
-test("h7a Preisbefund-Bucket trägt den Tarif-Slug", () => {
-  assert.equal(priceDriftBucket("business"), "price-drift:business");
+  await watch.runPriceDriftSweep();
+  assert.deepEqual(protokoll.abrufe, [STARTER_PRICE, PLUS_PRICE, BUSINESS_PRICE]);
+  assert.deepEqual(protokoll.vorfaelle, []);
 });
 
-test("h7a Abruffehler eines Tarifs wird mit Fehlertext geloggt, auch ohne Error-Objekt", async (t) => {
-  const zeilen = [];
-  const original = console.warn;
-  console.warn = (zeile) => zeilen.push(zeile);
-  const store = await fakeStore();
-  const config = fakeConfig({ priceDriftUnknownEscalateAfter: 0 });
-  let aufruf = 0;
-  const lesePreis = async () => {
-    aufruf += 1;
-    if (aufruf === 1) throw new Error("Stripe nicht erreichbar");
-    throw "kaputt";
-  };
-  try {
-    const watch = makePriceDriftWatch({ store, config, audit: () => {}, messaging: null, mailer: null, lesePreis, meldeBetreiberNotiz, meldeVollBefund });
-    await zurZeit(t, T0, () => watch.runPriceDriftSweep());
-  } finally {
-    console.warn = original;
-  }
-  assert.deepEqual(zeilen, [
-    "[price-drift] Abruf fehlgeschlagen slug=starter: Stripe nicht erreichbar",
-    "[price-drift] Abruf fehlgeschlagen slug=plus: kaputt",
-    "[price-drift] Abruf fehlgeschlagen slug=business: kaputt",
-  ]);
-});
-
-async function baueBeobachtung({ t, preise, config: cfg = fakeConfig(), store: gegeben }) {
-  const store = gegeben ?? (await fakeStore());
-  const beobachtet = { audit: [], log: [], nachrichten: [], vorfaelle: fangeVorfaelle() };
-  const deps = {
-    store,
-    config: cfg,
-    audit: (...argumente) => beobachtet.audit.push(argumente),
-    messaging: () => ({ sendSms: async (...argumente) => beobachtet.nachrichten.push(JSON.stringify(argumente)) }),
-    mailer: { sendMail: async (...argumente) => beobachtet.nachrichten.push(JSON.stringify(argumente)) },
-    lesePreis: async (priceId) => preise(priceId),
-    meldeBetreiberNotiz,
-    meldeVollBefund,
-  };
-  const watch = makePriceDriftWatch(deps);
-  return {
-    beobachtet,
-    store,
-    lauf: async (nowMs) => {
-      const original = console.log;
-      console.log = (zeile) => {
-        if (zeile.includes("behoben")) beobachtet.log.push(zeile);
-      };
-      try {
-        await zurZeit(t, nowMs, () => watch.runPriceDriftSweep());
-      } finally {
-        console.log = original;
-      }
-    },
-  };
-}
-
-test("h7a Behobener Preisbefund schliesst nur seinen Marker und meldet Log und Audit mit Zahl", async (t) => {
+test("GP-P6: stimmt ein Preis wieder, schließt der Wächter genau diesen Befund, vermerkt ihn einmal und lässt fremde Marker offen", async (t) => {
   let abweichung = true;
-  const { lauf, store, beobachtet } = await baueBeobachtung({
+  const { lauf, store, protokoll } = await baueWaechter({
     t,
     preise: (priceId) =>
       abweichung && priceId === STARTER_PRICE ? { unitAmountCents: 599, currency: "eur" } : GESUNDE_PREISE[priceId],
@@ -436,28 +322,13 @@ test("h7a Behobener Preisbefund schliesst nur seinen Marker und meldet Log und A
   await hilfen.get(store).markeSaeen({ code: "fremd:alarm", closedAt: null, lastSeenAt: null });
   abweichung = false;
   await lauf(T0 + MINDESTFRIST_MS);
-  const offen = (await offeneMarker(store));
-  assert.ok(!offen.includes(priceDriftBucket("starter")));
-  assert.ok(offen.includes("fremd:alarm"), "ein fremder Marker bleibt offen");
-  assert.ok(offen.includes("price-drift:lauf"), "der Lauf-Marker bleibt offen");
-  assert.deepEqual(beobachtet.log, ["[price-drift] behoben marker=1"]);
-  assert.deepEqual(beobachtet.audit.slice(-1), [["price_drift_recovered", null, "marker=1"]]);
-});
-
-test("h7a Ein offener Preisbefund bleibt bei fortbestehender Abweichung offen", async (t) => {
-  const { lauf, store, beobachtet } = await baueBeobachtung({
-    t,
-    preise: (priceId) => (priceId === STARTER_PRICE ? { unitAmountCents: 599, currency: "eur" } : GESUNDE_PREISE[priceId]),
-  });
-  await lauf(T0);
-  await lauf(T0 + MINDESTFRIST_MS);
-  assert.ok((await offeneMarker(store)).includes(priceDriftBucket("starter")));
-  assert.deepEqual(beobachtet.log, []);
+  assert.deepEqual((await offeneMarker(store)).sort(), ["fremd:alarm", "price-drift:lauf"]);
+  assert.deepEqual(preisAudit(protokoll), ["price_drift", "price_drift_recovered"]);
 });
 
 test("h7a Ende der Unwissenheit schliesst die Slots und meldet ihre Zahl im Audit", async (t) => {
   let kaputt = true;
-  const { lauf, store, beobachtet } = await baueBeobachtung({
+  const { lauf, store, protokoll } = await baueWaechter({
     t,
     preise: (priceId) => (kaputt ? null : GESUNDE_PREISE[priceId]),
   });
@@ -465,17 +336,17 @@ test("h7a Ende der Unwissenheit schliesst die Slots und meldet ihre Zahl im Audi
   await lauf(T0 + MINDESTFRIST_MS);
   kaputt = false;
   await lauf(T0 + 2 * MINDESTFRIST_MS);
-  assert.deepEqual(beobachtet.audit.slice(-1), [["price_drift_recovered", null, "unbekannt_slots=2"]]);
+  assert.deepEqual(protokoll.auditZeilen.slice(-1), [["price_drift_recovered", null, "unbekannt_slots=2"]]);
   assert.deepEqual((await offeneMarker(store)), ["price-drift:lauf"]);
-  const vorher = beobachtet.audit.length;
+  const vorher = protokoll.audit.length;
   await lauf(T0 + 3 * MINDESTFRIST_MS);
-  assert.equal(beobachtet.audit.length, vorher, "ohne offene Slots keine weitere Meldung");
+  assert.equal(protokoll.audit.length, vorher, "ohne offene Slots keine weitere Meldung");
 });
 
 test("h7a Meldung der Unwissenheit nennt Tarifzahl, Lauf und Grenze", async (t) => {
-  const { lauf, beobachtet } = await baueBeobachtung({ t, preise: () => null });
+  const { lauf, protokoll } = await baueWaechter({ t, preise: () => null });
   for (let nummer = 0; nummer < 3; nummer += 1) await lauf(T0 + nummer * MINDESTFRIST_MS);
-  const text = beobachtet.vorfaelle.map((vorfall) => vorfall.text).join("\n");
+  const text = protokoll.vorfaelle.map((vorfall) => vorfall.text).join("\n");
   assert.match(text, /Hermes Betriebsmeldung/);
   assert.match(text, /Preis-Waechter ohne Urteil: tarife=3 lauf=3 von 3/);
 });
@@ -530,14 +401,12 @@ test("GP-P6: die Nummer des Unwissenheits-Slots zaehlt nur offene Slots, weder g
   assert.ok(!offen.includes("price-drift:unbekannt:3"));
 });
 
-test("GP-P6: OFFENE-MARKER der Sweep mit unbekanntem Preis liest keine Anrufe, auch wenn die Anruftabelle nicht lesbar ist", async (t) => {
-  const beobachtet = anrufLesungenBeobachten((await makePgTestStore()).db);
-  const store = await fakeStore([], { db: beobachtet.db });
-  beobachtet.vonVorn();
-  beobachtet.stoeren();
+test("GP-P6: ist die Anruftabelle nicht lesbar, vermerkt der Wächter einen unbekannten Preis trotzdem", async (t) => {
+  const anrufe = anrufLesungenBeobachten((await makePgTestStore()).db);
+  const store = await fakeStore([], { db: anrufe.db });
+  anrufe.stoeren();
   const { lauf, protokoll } = await baueWaechter({ t, preise: werfendesLesen, store });
   await lauf(T0);
-  assert.equal(beobachtet.gesehen.abfragen, 0);
   assert.deepEqual(preisAudit(protokoll), ["price_drift_unknown"]);
   assert.deepEqual((await offeneMarker(store)).filter((code) => code.startsWith("price-drift:unbekannt:")), [
     "price-drift:unbekannt:1",

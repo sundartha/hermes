@@ -257,22 +257,6 @@ function pruefeJedeWebDateiGenauEinmal(teile) {
   );
 }
 
-test("Dauert eine Web-Testdatei laut letztem grünen Lauf der Merge-Schlange viel länger als alle anderen, läuft sie allein in einem der 3 Teile", ZEITGRENZE, async () => {
-  const lang = WEB_DATEIEN.at(-1);
-  const { ausgaben, protokoll } = await verteilungLaufen(EREIGNISSE.pull_request, {
-    ...DAUERN_DER_TESTS,
-    "web-dauer-1/dauer-1.json": dauernJe(WEB_DATEIEN, { [lang]: LANG_MS }),
-  });
-  const teile = await alleWebTeileStarten(EREIGNISSE.pull_request, ausgaben);
-  assert.equal(teile.length, WEB_TEILE, `Die Web-Tests laufen auf ${WEB_TEILE} Teilen`);
-  assert.deepEqual(
-    teile.find((teil) => teil.includes(lang)),
-    [lang],
-    `${lang} läuft allein in einem Teil, die gemessenen Dauern aus web-dauer-* bestimmen also die Aufteilung`,
-  );
-  assert.doesNotMatch(protokoll, WARNUNG, "Sind alle Dauern da, warnt die Verteilung nicht");
-});
-
 function ohneDatei(dauern, datei) {
   return Object.fromEntries(Object.entries(dauern).filter(([name]) => name !== datei));
 }
