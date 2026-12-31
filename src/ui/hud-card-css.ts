@@ -99,6 +99,7 @@ export const HUD_CARD_CSS = `
   .feedback-tuer{height:44px;margin-left:auto;padding:0;border:0;background:none;color:var(--fg2);font:inherit;font-size:13px;white-space:nowrap;cursor:pointer}
   .feedback-tuer:hover{color:var(--fg)}
   .klein[data-feedback]{height:400px}
+  .klein[data-feedback]:has(.feedback-meldung:not(:empty)){height:500px}
   .w[data-feedback]>:not(.szene,.marke,.feedback,.rimcard){visibility:hidden}
   .w>.feedback{position:absolute;inset:72px 24px 12px;display:flex;flex-direction:column}
   .klein>.feedback{inset-block-start:92px}

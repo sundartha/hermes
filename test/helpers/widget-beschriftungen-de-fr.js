@@ -87,7 +87,7 @@ export const BESCHRIFTUNGEN_DE = Object.freeze({
   "What would you like to tell us?": "Was möchtest du uns sagen?",
   "You may answer me by email": "Ihr dürft mir per E-Mail antworten",
   "Send": "Senden",
-  "Not sent. Please try again later, and leave out passwords and card numbers.": "Nicht gesendet. Bitte versuch es später noch einmal und lass Passwörter und Kartennummern weg.",
+  "Not sent. Please try again later, and leave out passwords and card numbers. If it still fails, refresh or reconnect Hermes in your assistant's settings.": "Nicht gesendet. Bitte versuch es später noch einmal und lass Passwörter und Kartennummern weg. Klappt es weiterhin nicht, aktualisiere Hermes in den Einstellungen deines Assistenten oder verbinde es neu.",
   "Thank you.": "Danke dir.",
   "Your feedback has reached the Hermes team.": "Dein Feedback ist beim Hermes-Team angekommen.",
 });
@@ -178,7 +178,7 @@ export const BESCHRIFTUNGEN_FR = Object.freeze({
   "What would you like to tell us?": "Que souhaitez-vous nous dire ?",
   "You may answer me by email": "Vous pouvez me répondre par e-mail",
   "Send": "Envoyer",
-  "Not sent. Please try again later, and leave out passwords and card numbers.": "Non envoyé. Réessayez plus tard, sans mot de passe ni numéro de carte.",
+  "Not sent. Please try again later, and leave out passwords and card numbers. If it still fails, refresh or reconnect Hermes in your assistant's settings.": "Non envoyé. Réessayez plus tard, sans mot de passe ni numéro de carte. Si cela échoue encore, actualisez ou reconnectez Hermes dans les réglages de votre assistant.",
   "Thank you.": "Merci.",
   "Your feedback has reached the Hermes team.": "Votre avis est bien arrivé chez l'équipe Hermes.",
 });

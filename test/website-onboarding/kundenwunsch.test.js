@@ -17,7 +17,9 @@ const WUENSCHE_JE_SEITE = 50;
 const BETREIBER_PFAD = "/api/admin/wuensche";
 const MAILVERSAND = Object.freeze({ methode: "POST", pfad: "/v3/smtp/email" });
 
-const { srv, mails, lehneMailAb, nachbau } = await starteHermesAmNachbau({ after });
+const ZWEI_BETREIBER = Object.freeze({ ADMIN_EMAILS: "t_betreiber@handy.invalid,t_betreiber_ohne_abo@handy.invalid" });
+
+const { srv, mails, lehneMailAb, nachbau } = await starteHermesAmNachbau({ after }, [], ZWEI_BETREIBER);
 
 async function wuensche(felder, { von = neuerAnschluss(), origin = WEBSITE, bei = srv } = {}) {
   const antwort = await abrufMitFrist(`${bei.localUrl}/api/wunsch`, {
@@ -28,17 +30,18 @@ async function wuensche(felder, { von = neuerAnschluss(), origin = WEBSITE, bei 
   return { status: antwort.status, text: await antwort.text(), kopf: (name) => antwort.headers.get(name) };
 }
 
-async function anmeldung(tenantId, { rolle, status = "active", bei = srv }) {
+async function anmeldung(tenantId, { rolle = "user", status = "active", bei = srv } = {}) {
   await bei.sql("INSERT INTO tenant (id, status, kyc_level, country) VALUES ($1, $2, 'card', 'DE')", [tenantId, status]);
   const cookie = await anmeldenAls(bei.sql, tenantId);
   await bei.sql("UPDATE account SET role = $2 WHERE tenant_id = $1", [tenantId, rolle]);
   return cookie;
 }
 
-const betreiber = await anmeldung("t_betreiber", { rolle: "admin" });
-const betreiberOhneAbo = await anmeldung("t_betreiber_ohne_abo", { rolle: "admin", status: "suspended" });
-const kunde = await anmeldung("t_kunde", { rolle: "user" });
-const kundeOhneAbo = await anmeldung("t_kunde_ohne_abo", { rolle: "user", status: "suspended" });
+const betreiber = await anmeldung("t_betreiber");
+const betreiberOhneAbo = await anmeldung("t_betreiber_ohne_abo", { status: "suspended" });
+const kunde = await anmeldung("t_kunde");
+const kundeOhneAbo = await anmeldung("t_kunde_ohne_abo", { status: "suspended" });
+const nurInDatenbankAdmin = await anmeldung("t_nur_rolle", { rolle: "admin" });
 
 async function frage(pfad, { cookie = betreiber, method = "GET", bei = srv } = {}) {
   const antwort = await abrufMitFrist(`${bei.localUrl}${pfad}`, { method, headers: cookie ? { cookie } : {} });
@@ -124,9 +127,9 @@ test("Der Mailversand fällt aus: Der Wunsch ist trotzdem gespeichert, und der B
 });
 
 test("Ist kein Mailversand eingerichtet, ist der Wunsch trotzdem gespeichert", async (t) => {
-  const ohneMail = await starteHermesMitUhr({});
+  const ohneMail = await starteHermesMitUhr(ZWEI_BETREIBER);
   t.after(() => ohneMail.stop());
-  const cookie = await anmeldung("t_betreiber", { rolle: "admin", bei: ohneMail });
+  const cookie = await anmeldung("t_betreiber", { bei: ohneMail });
 
   assert.equal((await wuensche({ wunsch: "Ohne Mailversand" }, { bei: ohneMail })).status, 204);
   assert.equal((await gespeichertMit("Ohne Mailversand", { cookie, bei: ohneMail })).length, 1);
@@ -148,6 +151,7 @@ for (const { wer, status, fehler, cookie } of [
   { wer: "Wer nicht angemeldet ist", status: 401, fehler: "unauthorized", cookie: null },
   { wer: "Ein angemeldeter Kunde", status: 403, fehler: "forbidden", cookie: kunde },
   { wer: "Ein angemeldeter Kunde ohne laufendes Abo", status: 403, fehler: "forbidden", cookie: kundeOhneAbo },
+  { wer: "Ein Konto, das nur in der Datenbank als Admin markiert ist,", status: 403, fehler: "forbidden", cookie: nurInDatenbankAdmin },
 ]) {
   test(`${wer} kann die Wünsche weder lesen noch löschen`, async () => {
     assert.equal((await wuensche({ wunsch: `Nicht für: ${wer}` })).status, 204);
