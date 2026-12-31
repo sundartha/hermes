@@ -194,6 +194,7 @@ test("T12: Boot leitet ZWEI Bindungen ab (Alarm-Absender, Bootstrap-Halt), idemp
 const SECOND_DID = "+4915198765432";
 const UNRELATED_DID = "+4915155500000";
 const EIGENE_BINDUNG = bindung({ e164: CUSTOMER_DID, tenantId: "t1" });
+const FREMDE_BINDUNG = bindung({ e164: CUSTOMER_DID, tenantId: "t2" });
 const GETEILTE_BINDUNG = bindung({ e164: CUSTOMER_DID, purpose: PLATFORM_NUMBER_PURPOSE.ALERT_SMS_SENDER });
 
 for (const { fall, anrufe = [], bindungen = [], mandant = "t1", grund } of [
@@ -204,6 +205,7 @@ for (const { fall, anrufe = [], bindungen = [], mandant = "t1", grund } of [
   { fall: "ein laufender Anruf an sie haelt sie", anrufe: [{ status: "active", from: SECOND_DID, to: CUSTOMER_DID }], grund: "active_call_on_number" },
   { fall: "nur die eigene Bindung des Kunden haelt sie nicht", bindungen: [EIGENE_BINDUNG], grund: null },
   { fall: "eine geteilte Bindung der Plattform haelt sie", bindungen: [GETEILTE_BINDUNG], grund: "platform_number_in_use" },
+  { fall: "die Bindung eines anderen Kunden haelt sie", bindungen: [FREMDE_BINDUNG], grund: "platform_number_in_use" },
   { fall: "neben der eigenen haelt die geteilte Bindung sie trotzdem", bindungen: [EIGENE_BINDUNG, GETEILTE_BINDUNG], grund: "platform_number_in_use" },
   { fall: "ohne freigebenden Kunden haelt jede Bindung sie", bindungen: [EIGENE_BINDUNG], mandant: null, grund: "platform_number_in_use" },
 ]) {
@@ -218,6 +220,7 @@ test("Schliessen der eigenen Bindungen nimmt nur Bindungen des eigenen Mandanten
     bindungen: [
       { id: "pnu_eigen", e164: CUSTOMER_DID, tenantId: "t1" },
       { id: "pnu_fremd", e164: CUSTOMER_DID, purpose: PLATFORM_NUMBER_PURPOSE.ALERT_SMS_SENDER, tenantId: "t2" },
+      { id: "pnu_plattform", e164: CUSTOMER_DID, purpose: "outbound_ani", tenantId: null },
     ],
   });
   assert.deepEqual(await store.eigenePlattformBindungenSchliessen({ e164: null, tenantId: "t1" }), []);
@@ -225,8 +228,8 @@ test("Schliessen der eigenen Bindungen nimmt nur Bindungen des eigenen Mandanten
   assert.deepEqual(geschlossen.map((binding) => binding.id), ["pnu_eigen"]);
   assert.equal(typeof geschlossen[0].releasedAt, "string");
   assert.deepEqual(
-    (await bindungenIn(db)).map(({ tenant_id: tenantId, offen }) => [tenantId, offen]),
-    [["t2", true], ["t1", false]],
+    Object.fromEntries((await bindungenIn(db)).map(({ tenant_id: tenantId, offen }) => [tenantId ?? "Plattform", offen])),
+    { t1: false, t2: true, Plattform: true },
   );
 });
 

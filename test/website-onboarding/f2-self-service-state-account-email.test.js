@@ -1,43 +1,23 @@
-import { test } from "node:test";
+import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import request from "../gemeinsam/testserver-anfrage.mjs";
 import express from "express";
-import { mitAbfrage } from "../gemeinsam/abfragen-zaehlen.js";
-import { legeMandantAn, makePgStore, makePgTestStore } from "../pg-helpers.js";
+import { stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
+import { legeMandantAn, makePgStore, makePgTestStore, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
 import { SESSION_COOKIE_NAME, webAuth, webAuthAllowPending, makeAccounts, makeSessions, signValue } from "../../src/kundenkonto/web-auth.js";
 import { makeSelfServiceRoutes } from "../../src/kundenkonto/routen/self-service-routes.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 
 const SECRET = "account-email-web-secret-0123456789";
-const SUB_A = "sub-mail-a";
-const TENANT_A = "t_sub-mail-a";
-const TENANT_B = "t_sub-mail-b";
-const ACCOUNT_EMAIL = "kunde-mail-a@example.test";
-const ANGELEGT_A = "2026-01-02T00:00:00Z";
+const ANGELEGT = "2026-01-02T00:00:00Z";
+const SPAETER = "2026-01-03T00:00:00Z";
 const KONTO_SQL = "INSERT INTO account (sub, email, tenant_id, created_at) VALUES ($1, $2, $3, $4)";
 
 const cookieFor = (id) => `${SESSION_COOKIE_NAME}=${encodeURIComponent(signValue(id, SECRET))}`;
 
-async function seedActiveTenant(store, accounts, { sub, tenantId, email }) {
-  await legeMandantAn(store, tenantId, { status: "active", idpSubject: sub, firstName: "Kunde", ownerName: "Kunde Mail" });
-  await accounts.upsertOnFirstLogin({ sub, email });
-  await accounts.setStatus(tenantId, "active");
-}
-
-async function setup(t, { weitereKonten = [], laeufer = (runner) => runner, anmeldekonten = (accounts) => accounts } = {}) {
-  const { store: aufbau, db, runner: datenbank } = await makePgTestStore();
-  const runner = laeufer(datenbank);
-  const store = makePgStore(runner);
-  await store.init();
+async function starteDienst({ store, runner, db }, { anmeldekonten = (accounts) => accounts } = {}) {
   const accounts = makeAccounts(runner);
   const sessions = makeSessions(runner);
-
-  await seedActiveTenant(aufbau, accounts, { sub: SUB_A, tenantId: TENANT_A, email: ACCOUNT_EMAIL });
-  await legeMandantAn(aufbau, TENANT_B);
-  await db.query("UPDATE account SET created_at = $1 WHERE sub = $2", [ANGELEGT_A, SUB_A]);
-  for (const { sub, email, tenantId, angelegt } of weitereKonten) await db.query(KONTO_SQL, [sub, email, tenantId, angelegt]);
-  const { id: sessionId } = await sessions.create({ sub: SUB_A, tenantId: TENANT_A, ttlSeconds: 3600 });
-
   const anmeldung = { secret: SECRET, sessions, accounts: anmeldekonten(accounts) };
   const app = express();
   app.use(express.json());
@@ -53,89 +33,117 @@ async function setup(t, { weitereKonten = [], laeufer = (runner) => runner, anme
       provision: async () => {},
     }),
   );
-  const server = await new Promise((r) => {
-    const sv = app.listen(0, "127.0.0.1", () => r(sv));
+  const server = await new Promise((fertig) => {
+    const lauscht = app.listen(0, "127.0.0.1", () => fertig(lauscht));
   });
-  t.after(() => new Promise((r) => server.close(r)));
 
-  return { base: `http://127.0.0.1:${server.address().port}`, cookie: cookieFor(sessionId) };
+  async function kundeMitKonten(sub, email, weitereKonten = []) {
+    const tenantId = `t_${sub}`;
+    await legeMandantAn(db, tenantId, { status: "active", idpSubject: sub, firstName: "Kunde", ownerName: "Kunde Mail" });
+    await accounts.upsertOnFirstLogin({ sub, email });
+    await accounts.setStatus(tenantId, "active");
+    await db.query("UPDATE account SET created_at = $1 WHERE sub = $2", [ANGELEGT, sub]);
+    for (const konto of weitereKonten) await db.query(KONTO_SQL, [konto.sub, konto.email, tenantId, konto.angelegt]);
+    const { id: sessionId } = await sessions.create({ sub, tenantId, ttlSeconds: 3600 });
+    return () => request("GET", `http://127.0.0.1:${server.address().port}/api/self-service/state`, { cookie: cookieFor(sessionId) });
+  }
+
+  return { kundeMitKonten, close: () => new Promise((zu) => server.close(zu)) };
 }
 
-const getState = (s) => request("GET", `${s.base}/api/self-service/state`, { cookie: s.cookie });
+const dienst = await starteDienst(await makePgTestStore());
+
+after(dienst.close);
 
 const FAELLE = [
-  { fall: "ein Konto: dessen Adresse", weitereKonten: [], accountEmail: "kunde-mail-a@example.test" },
-  {
-    fall: "ein Konto, ein anderer Kunde hat ein neueres mit anderer Adresse: die eigene Adresse",
-    weitereKonten: [{ sub: "sub-mail-b", email: "kunde-mail-b@example.test", tenantId: TENANT_B, angelegt: "2026-01-03T00:00:00Z" }],
-    accountEmail: "kunde-mail-a@example.test",
-  },
+  { fall: "ein Konto: dessen Adresse", kunde: "eins", email: "kunde-eins@example.test", accountEmail: "kunde-eins@example.test" },
   {
     fall: "zwei Konten mit derselben Adresse in anderer Schreibweise: die des neueren",
-    weitereKonten: [{ sub: "sub-mail-neu", email: "Kunde-Mail-A@Example.test", tenantId: TENANT_A, angelegt: "2026-01-03T00:00:00Z" }],
-    accountEmail: "Kunde-Mail-A@Example.test",
+    kunde: "neuer",
+    email: "kunde-neuer@example.test",
+    weitereKonten: [{ sub: "neuer-zweit", email: "Kunde-Neuer@Example.test", angelegt: SPAETER }],
+    accountEmail: "Kunde-Neuer@Example.test",
   },
   {
     fall: "zwei gleichzeitig angelegte Konten mit derselben Adresse in anderer Schreibweise: die der kleineren Kennung",
-    weitereKonten: [{ sub: "sub-mail-0", email: "Kunde-Mail-A@Example.test", tenantId: TENANT_A, angelegt: ANGELEGT_A }],
-    accountEmail: "Kunde-Mail-A@Example.test",
+    kunde: "gleichzeitig",
+    email: "kunde-gleichzeitig@example.test",
+    weitereKonten: [{ sub: "gleichzeiti0", email: "Kunde-Gleichzeitig@Example.test", angelegt: ANGELEGT }],
+    accountEmail: "Kunde-Gleichzeitig@Example.test",
   },
   {
     fall: "zwei Konten mit verschiedenen Adressen: keine Adresse",
-    weitereKonten: [{ sub: "sub-mail-neu", email: "zweite-mail-a@example.test", tenantId: TENANT_A, angelegt: "2026-01-03T00:00:00Z" }],
+    kunde: "verschieden",
+    email: "kunde-verschieden@example.test",
+    weitereKonten: [{ sub: "verschieden-zweit", email: "zweite-mail@example.test", angelegt: SPAETER }],
     accountEmail: null,
   },
 ];
 
-for (const { fall, weitereKonten, accountEmail } of FAELLE) {
-  test(`Der Kontostand nennt die E-Mail des Kontos (${fall})`, async (t) => {
-    const res = await getState(await setup(t, { weitereKonten }));
+for (const { fall, kunde, email, weitereKonten, accountEmail } of FAELLE) {
+  test(`Der Kontostand nennt die E-Mail des Kontos (${fall})`, async () => {
+    const getState = await dienst.kundeMitKonten(kunde, email, weitereKonten);
+    const res = await getState();
     assert.equal(res.status, 200, res.body);
     assert.equal(JSON.parse(res.body).accountEmail, accountEmail);
   });
 }
 
-test("Der Kontostand verrät bei zwei Konten mit verschiedenen Adressen weder Adressen noch Kennungen der Konten", async (t) => {
-  const weitereKonten = [{ sub: "sub-mail-neu", email: "zweite-mail-a@example.test", tenantId: TENANT_A, angelegt: "2026-01-03T00:00:00Z" }];
-  const res = await getState(await setup(t, { weitereKonten }));
+test("Hat ein anderer Kunde ein neueres Konto mit anderer Adresse, nennt der Kontostand trotzdem die eigene E-Mail", async () => {
+  const getState = await dienst.kundeMitKonten("eigene", "kunde-eigene@example.test");
+  await dienst.kundeMitKonten("fremde", "kunde-fremde@example.test", [{ sub: "fremde-zweit", email: "kunde-fremde@example.test", angelegt: SPAETER }]);
+  assert.equal(JSON.parse((await getState()).body).accountEmail, "kunde-eigene@example.test");
+});
+
+test("Der Kontostand verrät bei zwei Konten mit verschiedenen Adressen weder Adressen noch Kennungen der Konten", async () => {
+  const getState = await dienst.kundeMitKonten("still", "erste-still@example.test", [{ sub: "still-zweit", email: "zweite-still@example.test", angelegt: SPAETER }]);
+  const res = await getState();
   assert.equal(res.status, 200, res.body);
-  const verraten = ["kunde-mail-a@example.test", "zweite-mail-a@example.test", "sub-mail-neu"].filter((angabe) => res.body.includes(angabe));
+  const verraten = ["erste-still@example.test", "zweite-still@example.test", "still-zweit"].filter((angabe) => res.body.includes(angabe));
   assert.deepEqual(verraten, []);
 });
 
 test("Wird das einzige Konto direkt nach der Anmeldung gelöscht, kommt der Kontostand ohne E-Mail", async (t) => {
-  const s = await setup(t, {
-    anmeldekonten: (accounts) => ({
-      ...accounts,
-      resolve: async (sub) => {
-        const konto = await accounts.resolve(sub);
-        await accounts.dropAccount(sub);
-        return konto;
-      },
-    }),
+  const anmeldekonten = (accounts) => ({
+    ...accounts,
+    resolve: async (sub) => {
+      const konto = await accounts.resolve(sub);
+      await accounts.dropAccount(sub);
+      return konto;
+    },
   });
-  const res = await getState(s);
+  const mitLoeschung = await starteDienst(await makePgTestStore(), { anmeldekonten });
+  t.after(mitLoeschung.close);
+  const getState = await mitLoeschung.kundeMitKonten("geloescht", "kunde-geloescht@example.test");
+  const res = await getState();
   assert.equal(res.status, 200, res.body);
   assert.equal(JSON.parse(res.body).accountEmail, null);
 });
 
 test("Sind die Konten des Kunden nicht lesbar, meldet der Kontostand einen Fehler statt einer fehlenden E-Mail", async (t) => {
   t.mock.method(console, "error", () => {});
-  const stoerung = { an: false, getroffen: 0 };
-  const kontenDesKunden = (sql, werte) => /\baccount\b/.test(sql) && werte?.includes(TENANT_A);
-  const s = await setup(t, {
-    laeufer: (runner) =>
-      mitAbfrage(runner, async (client, sql, werte) => {
-        if (stoerung.an && kontenDesKunden(sql, werte)) {
-          stoerung.getroffen += 1;
-          throw new Error("Datenbank gestört");
-        }
-        return client.query(sql, werte);
-      }),
+  const db = await testdatenbankAlsRolleOhneSuperuser();
+  const runner = { withClient: (arbeit) => arbeit(db) };
+  const store = makePgStore(runner);
+  await store.init();
+  const stoerungen = [];
+  let vorDemLesen = async () => {};
+  const anmeldekonten = (accounts) => ({
+    ...accounts,
+    resolve: async (sub) => {
+      const konto = await accounts.resolve(sub);
+      await vorDemLesen();
+      return konto;
+    },
   });
-  assert.equal((await getState(s)).status, 200, "Ausgangslage: ohne Störung antwortet der Kontostand");
-  stoerung.an = true;
-  const res = await getState(s);
-  assert.ok(stoerung.getroffen > 0, "Ausgangslage: die Störung hat das Lesen der Konten getroffen");
+  const mitStoerung = await starteDienst({ store, runner, db }, { anmeldekonten });
+  t.after(mitStoerung.close);
+  const getState = await mitStoerung.kundeMitKonten("gestoert", "kunde-gestoert@example.test");
+  assert.equal((await getState()).status, 200, "Ausgangslage: ohne Störung antwortet der Kontostand");
+  vorDemLesen = async () => stoerungen.push(await stoereDatenbank(t, db.query, { tabelle: "account", bei: "lesen" }));
+
+  const res = await getState();
+  for (const stoerung of stoerungen) await stoerung.beheben();
+
   assert.equal(res.status, 500, res.body);
 });

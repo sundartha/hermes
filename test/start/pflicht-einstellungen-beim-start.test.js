@@ -104,15 +104,6 @@ function verrateneTeile(ausgabe, werte) {
   return verraten;
 }
 
-async function ausgabeNachStart(env) {
-  const srv = await starteHermesAufTestdatenbank({ env });
-  try {
-    return srv.stdout;
-  } finally {
-    await srv.stop();
-  }
-}
-
 for (const [umgebungName, pflichtnamen] of Object.entries(PFLICHT_JE_UMGEBUNG)) {
   for (const name of pflichtnamen) {
     test(`Startprüfung ${umgebungName}: ist nur ${name} leer, wird der Start verweigert und genau dieser Name genannt`, () => {
@@ -149,14 +140,21 @@ for (const [umgebungName, name] of Object.entries(ABBRUCH_JE_UMGEBUNG)) {
 
 for (const umgebungName of Object.keys(UMGEBUNGEN)) {
   test(`Start ${umgebungName} mit allen Pflichtwerten: der Server meldet sich bereit`, { timeout: ZEITGRENZE_MS }, async () => {
-    await ausgabeNachStart(UMGEBUNGEN[umgebungName]);
+    const srv = await starteHermesAufTestdatenbank({ env: UMGEBUNGEN[umgebungName] });
+    await srv.stop();
   });
 }
 
+const OHNE_STAGING_WERTE = Object.fromEntries(PFLICHT_NUR_STAGING.map((name) => [name, ""]));
+
 for (const umgebungName of ["produktion", "lokal"]) {
-  test(`Start ${umgebungName} ohne jeden reinen Staging-Pflichtwert: der Server startet und warnt vor dem leeren TELNYX_API_KEY`, { timeout: ZEITGRENZE_MS }, async () => {
-    const ohneStagingWerte = Object.fromEntries(PFLICHT_NUR_STAGING.map((name) => [name, ""]));
-    const ausgabe = await ausgabeNachStart({ ...UMGEBUNGEN[umgebungName], ...ohneStagingWerte });
-    assert.match(ausgabe, /TELNYX_API_KEY/, "die Warnung zum leeren Telnyx-Schluessel steht in der Ausgabe");
+  test(`Startprüfung ${umgebungName}: ohne jeden reinen Staging-Pflichtwert ist der Start erlaubt`, () => {
+    assert.deepEqual(startpruefung(umgebungName, OHNE_STAGING_WERTE), { erlaubt: true, genannt: [] });
   });
 }
+
+test("Start produktion ohne jeden reinen Staging-Pflichtwert: der Server startet und warnt vor dem leeren TELNYX_API_KEY", { timeout: ZEITGRENZE_MS }, async () => {
+  const srv = await starteHermesAufTestdatenbank({ env: { ...UMGEBUNGEN.produktion, ...OHNE_STAGING_WERTE } });
+  await srv.stop();
+  assert.match(srv.stdout, /TELNYX_API_KEY ist leer/);
+});

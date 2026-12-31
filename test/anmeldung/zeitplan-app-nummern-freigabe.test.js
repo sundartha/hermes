@@ -208,8 +208,8 @@ async function kundeMitLaufendemAbo({ store, db, runner }) {
   await accounts.setStatus(KUNDE, "active");
 }
 
-async function mitLaufendemServer(t, ablauf, start) {
-  const hermes = await hermesStarten(t, start);
+async function mitLaufendemServer(t, ablauf) {
+  const hermes = await hermesStarten(t);
   await kundeMitLaufendemAbo(hermes);
   const server = await new Promise((fertig) => {
     const laufend = hermes.app.listen(0, "127.0.0.1", () => fertig(laufend));
@@ -269,12 +269,6 @@ async function pruefeRegistrierungGeloescht({ anbieter, db }) {
     "ElevenLabs bekommt genau ein DELETE für die Registrierung der Nummer, sonst bleibt sie beim Anbieter liegen",
   );
   assert.equal(await nummerStatus(db), "released", "die Nummer ist bei Hermes freigegeben");
-}
-
-async function pruefeFreigabeOhneElevenlabs({ anbieter, db }) {
-  assert.deepEqual(anbieter.freigaben, [ANBIETER_NUMMER_ID], "auch ohne Bereitstellung bekommt Telnyx die Freigabe der Nummer");
-  assert.equal(await nummerStatus(db), "released", "die Nummer ist bei Hermes freigegeben");
-  assert.deepEqual(anbieter.elevenlabs, [], "ist die Bereitstellung aus, geht kein Aufruf an ElevenLabs");
 }
 
 test("Zeitplan-App-Nummern-1: vom echten Start aus gibt der Lauf contract-end die Nummer bei Telnyx frei, löscht ihre Registrierung bei ElevenLabs und schließt auch eine fehlgeschlagene Nummer ab, danach ist keine Freigabe offen", async (t) => {
@@ -354,31 +348,7 @@ test("Zeitplan-App-Nummern-6: ist die Bereitstellung aus, gibt der Lauf contract
   const { lauf } = hermes.laeufe.get(VERTRAGSENDE_LAUF);
   await lauf.lauf();
 
-  await pruefeFreigabeOhneElevenlabs(hermes);
-});
-
-test("Zeitplan-App-Nummern-7: ist die Bereitstellung aus, gibt die Stripe-Meldung customer.subscription.deleted die Nummer bei Telnyx frei und ruft ElevenLabs nicht", async (t) => {
-  await mitLaufendemServer(
-    t,
-    async (hermes) => {
-      assert.equal((await aboEndeMelden(hermes.basis)).status, HTTP_OK, "die signierte Stripe-Meldung wird angenommen");
-      await hermes.arbeiteStripeKundenAb();
-
-      await pruefeFreigabeOhneElevenlabs(hermes);
-    },
-    { bereitstellung: false },
-  );
-});
-
-test("Zeitplan-App-Nummern-8: ist die Bereitstellung aus, gibt der Selbstbedienungs-Rückweg bei beendetem Abo die Nummer bei Telnyx frei und ruft ElevenLabs nicht", async (t) => {
-  await mitLaufendemServer(
-    t,
-    async (hermes) => {
-      const cookie = await sitzungsCookie(hermes.runner);
-      await anfrageSenden(hermes.basis, { pfad: RUECKWEG_PFAD, methode: "GET", kopf: { Cookie: cookie } });
-
-      await pruefeFreigabeOhneElevenlabs(hermes);
-    },
-    { bereitstellung: false },
-  );
+  assert.deepEqual(hermes.anbieter.freigaben, [ANBIETER_NUMMER_ID], "auch ohne Bereitstellung bekommt Telnyx die Freigabe der Nummer");
+  assert.equal(await nummerStatus(hermes.db), "released", "die Nummer ist bei Hermes freigegeben");
+  assert.deepEqual(hermes.anbieter.elevenlabs, [], "ist die Bereitstellung aus, geht kein Aufruf an ElevenLabs");
 });

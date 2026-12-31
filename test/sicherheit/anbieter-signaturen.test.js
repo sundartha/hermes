@@ -32,14 +32,14 @@ const STRIPE_EVENT = JSON.stringify({
 const telnyx = makeTelnyxSigner();
 const hermes = {};
 
-function stripeOnly() {
+function stripeOnly(pruefprotokoll) {
   const app = express();
   app.use(createRateLimiter(1000));
   const keepRawBody = (req, _res, buf) => Object.assign(req, { rawBody: buf });
   const route = makeStripeWebhookRoute({
     sendeAlarm: () => {},
     config: withConfigNamespaces({ paymentEnabled: true, stripeWebhookSecret: STRIPE_SECRET }),
-    audit: () => {},
+    audit: (ereignis, _req, detail) => pruefprotokoll.push([ereignis, detail]),
   });
   app.post(STRIPE_PATH, express.json({ verify: keepRawBody }), (req, res, next) => route(req, res).catch(next));
   return new Promise((listening) => {
@@ -51,7 +51,8 @@ before(async () => {
   hermes.srv = await starteHermesAufTestdatenbank({
     env: { SKIP_TWILIO_SIGNATURE_CHECK: "false", TELNYX_PUBLIC_KEY: telnyx.publicKeyBase64 },
   });
-  hermes.stripe = await stripeOnly();
+  hermes.pruefprotokoll = [];
+  hermes.stripe = await stripeOnly(hermes.pruefprotokoll);
 });
 
 after(async () => {
@@ -102,7 +103,8 @@ test("SG-05 Telnyx-Webhook ohne Signatur, mit falscher Signatur oder altem Zeits
   assert.equal(genuine.status, HTTP_OK);
 });
 
-test("SG-07 Stripe-Webhook mit falscher Signatur oder abgelaufenem Zeitstempel wird abgelehnt", async () => {
+test("SG-07 Stripe-Webhook mit falscher Signatur oder abgelaufenem Zeitstempel wird abgelehnt und steht im Pruefprotokoll", async () => {
+  hermes.pruefprotokoll.length = 0;
   const now = nowSeconds();
 
   const forged = await sendStripe({ secret: FOREIGN_STRIPE_SECRET, timestamp: now });
@@ -112,6 +114,10 @@ test("SG-07 Stripe-Webhook mit falscher Signatur oder abgelaufenem Zeitstempel w
   assert.equal(forged.status, HTTP_BAD_REQUEST);
   assert.equal(replayed.status, HTTP_BAD_REQUEST);
   assert.deepEqual(await genuine.json(), { received: true });
+  assert.deepEqual(hermes.pruefprotokoll.filter(([ereignis]) => ereignis === "stripe_webhook_rejected"), [
+    ["stripe_webhook_rejected", "signature"],
+    ["stripe_webhook_rejected", "signature"],
+  ]);
 });
 
 test("SG-07 Stripe-Webhook mit einer Signatur, die kein Hex ist, wird mit 400 abgelehnt", async () => {
