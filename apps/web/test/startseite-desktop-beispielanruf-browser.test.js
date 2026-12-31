@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { DESKTOP, exampleCallTests, PHONE_NODE, SKIP } from "./beispielanruf-ablauf-im-browser.js";
+import { DESKTOP, exampleCallTests, PHONE_NODE, sameOnEveryDeviceTests, SKIP } from "./beispielanruf-ablauf-im-browser.js";
 import { WORDS } from "./gespraech-im-browser.js";
 
 const VISIBLE_REST_PX = 120;
 
 describe("Startseite am Desktop: Wer annimmt, liest einen Beispielanruf mit", { skip: SKIP }, () => {
-  const { inTab, tools } = exampleCallTests(DESKTOP);
+  const kit = exampleCallTests(DESKTOP);
+  const { inTab, tools } = kit;
+  sameOnEveryDeviceTests(kit);
 
   test("Ist noch ein Stück vom Telefon im Fenster, läuft der Anruf weiter", () =>
     inTab({}, async (tab) => {

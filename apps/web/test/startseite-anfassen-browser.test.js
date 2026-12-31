@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { builtSite, removeBuild } from "./gebaute-seite.js";
-import { clickByText, findChrome, serveSite, startBrowser } from "./neue-seite-im-browser.js";
+import { clickByText, FAST_ANIMATIONS, findChrome, serveSite, startBrowser } from "./neue-seite-im-browser.js";
 import { chooseLanguage, inPage, scrollToSection } from "./startseite-im-browser.js";
 
 const HOME = "/";
@@ -98,7 +98,7 @@ describe("Startseite zum Anfassen: Caesar und Auswahl", { skip: SKIP }, () => {
   function onEveryDevice(what, check, devices = DEVICES) {
     for (const [device, size] of Object.entries(devices)) {
       test(`${device}: ${what}`, async () => {
-        const tab = await browser.openTab(size);
+        const tab = await browser.openTab({ ...size, ...FAST_ANIMATIONS });
         try {
           assert.equal(await tab.open(HOME), HTTP_OK, `Die gebaute Website hat keine Seite ${HOME}`);
           assert.ok(await tab.evaluate(clickByText("[data-consent-root] button", "Necessary only")), "Die Cookie-Frage hat keinen Knopf „Necessary only“");

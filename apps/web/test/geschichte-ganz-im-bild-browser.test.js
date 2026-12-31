@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
-import { goToScene, holdStoryWhen, STORY_CLOCK, TAVERN, untilStoryHolds } from "./anrufkarte-im-browser.js";
+import { goToScene, holdStoryWhen, rewindStory, STORY_CLOCK, TAVERN, untilStoryHolds, untilTitleIsReadable } from "./anrufkarte-im-browser.js";
+import { sharedPages } from "./gemeinsame-seite.js";
 import { builtSite, removeBuild } from "./gebaute-seite.js";
 import { findChrome, isShown, serveSite, startBrowser } from "./neue-seite-im-browser.js";
 import { inPage } from "./startseite-im-browser.js";
@@ -31,8 +32,6 @@ const onlyBubbleWith = (sentence) => `((bubbles) => bubbles.length === 1 && getC
 const CLOSING_IS_READABLE = `((closing) => (${isShown})(closing) && getComputedStyle(closing).opacity === "1")(document.querySelector("[data-geschichte] .fa-schluss"))`;
 
 const COOKS_PHONE_RINGS = `document.querySelector('[data-geschichte] [data-teil="telefon-koch"]').matches('[data-stand~="klingelt"]')`;
-
-const TITLE_IS_READABLE = `(${isShown})(document.querySelector('[data-geschichte] [data-teil="titel"] h2'))`;
 
 function widthOutsideNote() {
   const note = document.querySelector("[data-geschichte] .zt").getBoundingClientRect();
@@ -193,15 +192,14 @@ function skyAboveRoof(room) {
   return Math.max(0, Math.round(top));
 }
 
-function testRoomsFillPicture(openStory) {
+function testRoomsFillPicture(onStory) {
   for (const size of [{ width: 390, height: 664 }, { width: 390, height: 844 }, { width: 740, height: 990 }]) {
     for (const [scene, room, name, arrived] of [
       [BEDROOM, "ort-zimmer", "das Schlafzimmer", bubbleWith(FIRST_SENTENCE.bedroom)],
       [TAVERN, "ort-taverne", "die Taverne", bubbleWith(FIRST_SENTENCE.tavern)],
       [SENATE, "ort-senat", "der Senat", bubbleWith(HERMES_ANSWERS)],
     ]) {
-      test(`${size.width}×${size.height}: Wie am Computer füllt ${name} das Bild bis zum oberen Rand`, async (context) => {
-        const tab = await openStory(context, size);
+      onStory(`${size.width}×${size.height}: Wie am Computer füllt ${name} das Bild bis zum oberen Rand`, size, async (tab) => {
         await holdStoryWhen(tab, arrived);
         await goToScene(tab, scene);
         await untilStoryHolds(tab, "Das Gespräch läuft");
@@ -211,11 +209,10 @@ function testRoomsFillPicture(openStory) {
   }
 }
 
-function testHalfWindow(openStory) {
+function testHalfWindow(onStory) {
   for (const size of [{ width: 560, height: 800 }, { width: 740, height: 990 }, { width: 820, height: 1180 }]) {
     for (const lang of ["en", "de"]) {
-      test(`${size.width}×${size.height}: Uhr, Satz, Zettel und Sprechblasen liegen in der Taverne nebeneinander, nichts verdeckt etwas anderes (${lang})`, async (context) => {
-        const tab = await openStory(context, { ...size, browserLanguage: BROWSER_LANGUAGE[lang] });
+      onStory(`${size.width}×${size.height}: Uhr, Satz, Zettel und Sprechblasen liegen in der Taverne nebeneinander, nichts verdeckt etwas anderes (${lang})`, { ...size, browserLanguage: BROWSER_LANGUAGE[lang] }, async (tab) => {
         await holdStoryWhen(tab, onlyBubbleWith(TAVERN_TALK[lang].hermes));
         await goToScene(tab, TAVERN);
         const overlaps = () => tab.evaluate(inPage("overlapsAtTheTop()", { functions: [isShown, overlapsAtTheTop] }));
@@ -230,8 +227,7 @@ function testHalfWindow(openStory) {
   }
 
   for (const size of [{ width: 390, height: 664 }, { width: 390, height: 750 }, { width: 740, height: 990 }, { width: 820, height: 1180 }]) {
-    test(`${size.width}×${size.height}: Im Schlafzimmer ist das Telefon neben Caesar ganz zu sehen`, async (context) => {
-      const tab = await openStory(context, size);
+    onStory(`${size.width}×${size.height}: Im Schlafzimmer ist das Telefon neben Caesar ganz zu sehen`, size, async (tab) => {
       await holdStoryWhen(tab, bubbleWith(FIRST_SENTENCE.bedroom));
       await goToScene(tab, BEDROOM);
       await untilStoryHolds(tab, "Der Assistent sagt den ersten Satz");
@@ -240,10 +236,9 @@ function testHalfWindow(openStory) {
   }
 }
 
-function testCleopatrasCall(openStory) {
+function testCleopatrasCall(onStory) {
   for (const size of [{ width: 390, height: 844 }, { width: 390, height: 664 }, { width: 900, height: 1043 }]) {
-    test(`${size.width}×${size.height}: Während Hermes mit Kleopatra spricht, bleiben Caesar und sein Telefon ganz im Bild`, async (context) => {
-      const tab = await openStory(context, size);
+    onStory(`${size.width}×${size.height}: Während Hermes mit Kleopatra spricht, bleiben Caesar und sein Telefon ganz im Bild`, size, async (tab) => {
       await holdStoryWhen(tab, bubbleWith(HERMES_ANSWERS));
       await goToScene(tab, SENATE);
       await untilStoryHolds(tab, "Hermes antwortet Kleopatra");
@@ -252,8 +247,7 @@ function testCleopatrasCall(openStory) {
   }
 
   for (const size of [{ width: 740, height: 360 }, { width: 1366, height: 600 }]) {
-    test(`${size.width}×${size.height}: Bei Kleopatras Anruf verdeckt die Antwort von Hermes ihren Satz nicht`, async (context) => {
-      const tab = await openStory(context, size);
+    onStory(`${size.width}×${size.height}: Bei Kleopatras Anruf verdeckt die Antwort von Hermes ihren Satz nicht`, size, async (tab) => {
       await holdStoryWhen(tab, bubbleWith(HERMES_ANSWERS));
       await goToScene(tab, SENATE);
       await untilStoryHolds(tab, "Hermes antwortet Kleopatra");
@@ -262,8 +256,7 @@ function testCleopatrasCall(openStory) {
   }
 
   for (const size of [{ width: 844, height: 390 }, { width: 1440, height: 789 }, { width: 1024, height: 768 }]) {
-    test(`${size.width}×${size.height}: Bei Kleopatras Anruf liegt keine Sprechblase auf den Köpfen der Senatoren`, async (context) => {
-      const tab = await openStory(context, size);
+    onStory(`${size.width}×${size.height}: Bei Kleopatras Anruf liegt keine Sprechblase auf den Köpfen der Senatoren`, size, async (tab) => {
       await holdStoryWhen(tab, bubbleWith(HERMES_ANSWERS));
       await goToScene(tab, SENATE);
       await untilStoryHolds(tab, "Hermes antwortet Kleopatra");
@@ -317,17 +310,30 @@ describe("Startseite: In der Geschichte ist nichts angeschnitten", { skip: SKIP 
     removeBuild(site?.workDir);
   });
 
-  async function openStory(context, options) {
+  async function openHome(options) {
     const tab = await browser.openTab({ beforeScripts: [STORY_CLOCK], ...options });
-    context.after(() => tab.close());
     assert.equal(await tab.open(HOME), HTTP_OK, `Die gebaute Website hat keine Seite ${HOME}`);
     return tab;
   }
 
+  async function openStory(context, options) {
+    const tab = await openHome(options);
+    context.after(() => tab.close());
+    return tab;
+  }
+
+  const { onShared, describePages } = sharedPages(openHome);
+
+  function onStory(name, options, check) {
+    onShared(name, { browserLanguage: BROWSER_LANGUAGE.en, ...options }, async (tab) => {
+      await rewindStory(tab);
+      await check(tab);
+    });
+  }
+
   for (const size of [{ width: 320, height: 454 }, { width: 375, height: 553 }]) {
     for (const lang of ["en", "de"]) {
-      test(`${size.width}×${size.height}: Die Überschrift des Zettels mit den Aufgaben steht ganz auf dem Zettel (${lang})`, async (context) => {
-        const tab = await openStory(context, { ...size, browserLanguage: BROWSER_LANGUAGE[lang] });
+      onStory(`${size.width}×${size.height}: Die Überschrift des Zettels mit den Aufgaben steht ganz auf dem Zettel (${lang})`, { ...size, browserLanguage: BROWSER_LANGUAGE[lang] }, async (tab) => {
         await goToScene(tab, TAVERN);
         await tab.until("Der Zettel hängt da", `(${isShown})(document.querySelector("[data-geschichte] .zt"))`);
         assert.equal(await tab.evaluate(inPage("widthOutsideNote()", { functions: [widthOutsideNote] })), 0, "So viele Pixel ragen über den Rand");
@@ -338,8 +344,7 @@ describe("Startseite: In der Geschichte ist nichts angeschnitten", { skip: SKIP 
   testCookIsCalled(openStory);
 
   for (const size of [{ width: 740, height: 990 }, { width: 820, height: 1106 }]) {
-    test(`${size.width}×${size.height}: Im Schlafzimmer ist Caesars Telefon beim ersten Satz nicht angeschnitten`, async (context) => {
-      const tab = await openStory(context, size);
+    onStory(`${size.width}×${size.height}: Im Schlafzimmer ist Caesars Telefon beim ersten Satz nicht angeschnitten`, size, async (tab) => {
       await holdStoryWhen(tab, bubbleWith(FIRST_SENTENCE.bedroom));
       await goToScene(tab, BEDROOM);
       await untilStoryHolds(tab, "Der Assistent sagt den ersten Satz");
@@ -354,8 +359,7 @@ describe("Startseite: In der Geschichte ist nichts angeschnitten", { skip: SKIP 
       [BANQUET, "Beim letzten Satz des Gastmahls", bubbleWith(LAST_REPLY)],
       [LAST_SENTENCE, "Beim Schlusssatz", CLOSING_IS_READABLE],
     ]) {
-      test(`${size.width}×${size.height}: ${situation} ist niemand angeschnitten`, async (context) => {
-        const tab = await openStory(context, size);
+      onStory(`${size.width}×${size.height}: ${situation} ist niemand angeschnitten`, size, async (tab) => {
         await holdStoryWhen(tab, arrived);
         await goToScene(tab, scene);
         await untilStoryHolds(tab, situation);
@@ -365,41 +369,39 @@ describe("Startseite: In der Geschichte ist nichts angeschnitten", { skip: SKIP 
     }
   }
 
-  testCleopatrasCall(openStory);
-  testHalfWindow(openStory);
-  testRoomsFillPicture(openStory);
+  testCleopatrasCall(onStory);
+  testHalfWindow(onStory);
+  testRoomsFillPicture(onStory);
 
   for (const size of [{ width: 1366, height: 600 }, { width: 2560, height: 1080 }, { width: 960, height: 970 }]) {
-    test(`${size.width}×${size.height}: Auf dem Titelbild ragen das Regal und die Säule aus dem Schlafzimmer nicht angeschnitten ins Bild`, async (context) => {
-      const tab = await openStory(context, size);
+    onStory(`${size.width}×${size.height}: Auf dem Titelbild ragen das Regal und die Säule aus dem Schlafzimmer nicht angeschnitten ins Bild`, size, async (tab) => {
       await goToScene(tab, TITLE);
-      await tab.until("Der Titel steht da", TITLE_IS_READABLE);
+      await untilTitleIsReadable(tab);
       assert.deepEqual(await tab.evaluate(inPage("cutFurniture()", { functions: [cutFurniture] })), { regal: "ganz oder gar nicht", saeule: "ganz oder gar nicht" });
     });
   }
 
   for (const size of [{ width: 390, height: 844 }, { width: 740, height: 990 }, { width: 900, height: 1043 }, { width: 1000, height: 1000 }]) {
-    test(`${size.width}×${size.height}: Auf dem Titelbild stehen Schrift, Hahn und beide Tasten in der Mitte`, async (context) => {
-      const tab = await openStory(context, size);
+    onStory(`${size.width}×${size.height}: Auf dem Titelbild stehen Schrift, Hahn und beide Tasten in der Mitte`, size, async (tab) => {
       await goToScene(tab, TITLE);
-      await tab.until("Der Titel steht da", TITLE_IS_READABLE);
+      await untilTitleIsReadable(tab);
       assert.deepEqual(await tab.evaluate(inPage("besideTheMiddle()", { functions: [besideTheMiddle] })), [], "Neben der Mitte stehen");
     });
   }
 
   for (const size of [{ width: 844, height: 390 }, { width: 1366, height: 600 }, { width: 2560, height: 1080 }]) {
-    test(`${size.width}×${size.height}: Der Tisch des Gastmahls reicht über die ganze Breite`, async (context) => {
-      const tab = await openStory(context, size);
+    onStory(`${size.width}×${size.height}: Der Tisch des Gastmahls reicht über die ganze Breite`, size, async (tab) => {
       await goToScene(tab, LAST_SENTENCE);
       await tab.until("Der Schlusssatz steht da", CLOSING_IS_READABLE);
       assert.deepEqual(await tab.evaluate(inPage("gapBesideTable()", { functions: [gapBesideTable] })), { links: 0, rechts: 0 }, "So viele Pixel fehlen neben dem Tisch");
     });
   }
 
-  test("1280×620: Bricht die Überschrift des Zettels um, steht in der zweiten Zeile kein einzelnes Wort", async (context) => {
-    const tab = await openStory(context, { width: 1280, height: 620, browserLanguage: BROWSER_LANGUAGE.en });
+  onStory("1280×620: Bricht die Überschrift des Zettels um, steht in der zweiten Zeile kein einzelnes Wort", { width: 1280, height: 620, browserLanguage: BROWSER_LANGUAGE.en }, async (tab) => {
     await goToScene(tab, TAVERN);
     await tab.until("Der Zettel hängt da", `(${isShown})(document.querySelector("[data-geschichte] .zt"))`);
     assert.equal(await tab.evaluate(inPage("wordsInLastLineOfHeading()", { functions: [wordsInLastLineOfHeading] })), "IS ON IT".split(" ").length, "Wörter in der letzten Zeile");
   });
+
+  describePages();
 });
