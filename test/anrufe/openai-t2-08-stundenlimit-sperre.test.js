@@ -8,6 +8,7 @@ import { makeOutboundGates, billThunk } from "../../src/anrufe/eingang.ts";
 import { makeCallRoutes } from "../../src/anrufe/routen/api-calls.ts";
 import { neueAbrechnungsverfolgung } from "../helpers/abrechnungsverfolgung.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { warteAufErgebnis } from "../gemeinsam/instanz-ausgabe.js";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { mitSperreGelesen } from "../gemeinsam/sperre-gelesen-attrappe.js";
 import { vorspannDiAttrappe, vorspannKonfig, vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
@@ -32,7 +33,7 @@ const TENANT_T5 = "t208-t5";
 const TENANT_T6 = "t208-t6";
 const MANDANTEN_T3_BIS_T6 = [TENANT_T3, TENANT_A, TENANT_B, TENANT_T5, TENANT_T6];
 const OWNER_NAME = "Alice";
-const LLM_MOCK_DELAY_MS = 300;
+const ZEITGRENZE_MS = 120_000;
 const HOUR_LIMIT_T1 = 2;
 const HOUR_LIMIT_T1_REQUESTS = 8;
 const HOUR_LIMIT_T2 = 2;
@@ -40,21 +41,21 @@ const HOUR_LIMIT_T2_A_REQUESTS = 4;
 const T1_TARGET_SUFFIX_START = 10;
 const T2_TARGET_SUFFIX_START = 20;
 
-function startDelayedLlmMock(delayMs) {
+function llmDieAufAlleWartet(erwartet) {
   let hits = 0;
-  const server = http.createServer((req, res) => {
+  const { promise: alleDa, resolve: antworten } = Promise.withResolvers();
+  const server = http.createServer(async (req, res) => {
     hits += 1;
     req.resume();
-    setTimeout(() => {
-      res.writeHead(HTTP_SERVER_ERROR, { "content-type": "application/json" });
-      res.end(JSON.stringify({ type: "error", error: { type: "api_error", message: "probe" } }));
-    }, delayMs);
+    if (hits === erwartet) antworten();
+    await alleDa;
+    res.writeHead(HTTP_SERVER_ERROR, { "content-type": "application/json" });
+    res.end(JSON.stringify({ type: "error", error: { type: "api_error", message: "probe" } }));
   });
   return {
     server,
-    get hits() {
-      return hits;
-    },
+    antworten,
+    bisAlleDa: (t) => warteAufErgebnis(() => `${erwartet} Anrufwuensche gleichzeitig beim Sprachmodell, angekommen: ${hits}`, () => alleDa, t.signal),
     listen: () => new Promise((resolve) => server.listen(0, "127.0.0.1", resolve)),
     close: () => new Promise((resolve) => server.close(resolve)),
   };
@@ -66,6 +67,7 @@ function briefingEnv(llmPort, tenantIds = [BOOTSTRAP_TENANT_ID]) {
     ...EL_OUTBOUND_BOOT_ENV,
     ...vorspannMandantenUmgebung(tenantIds),
     PRECALL_BRIEFING_ENABLED: "true",
+    PRECALL_BRIEFING_TIMEOUT_MS: String(ZEITGRENZE_MS),
     ASSISTANT_CONTEXT_ENABLED: "true",
     LLM_PROVIDER: "anthropic",
     ANTHROPIC_API_KEY: "test-dummy",
@@ -87,10 +89,10 @@ function postDe(baseUrl, to, identity) {
   );
 }
 
-test("T1: N parallele place_call eines Mandanten am Stundenlimit -> hoechstens L werden gewaehlt", async () => {
+test("T1: N parallele place_call eines Mandanten am Stundenlimit -> hoechstens L werden gewaehlt", { timeout: ZEITGRENZE_MS }, async (t) => {
   const LIMIT = HOUR_LIMIT_T1;
   const TOTAL_REQUESTS = HOUR_LIMIT_T1_REQUESTS;
-  const llm = startDelayedLlmMock(LLM_MOCK_DELAY_MS);
+  const llm = llmDieAufAlleWartet(TOTAL_REQUESTS);
   await llm.listen();
   const srv = await starteHermesAufTestdatenbank({
     ownerNumber: DOMESTIC_TEST_NUMBER,
@@ -98,42 +100,39 @@ test("T1: N parallele place_call eines Mandanten am Stundenlimit -> hoechstens L
   });
   try {
     const targets = Array.from({ length: TOTAL_REQUESTS }, (_unused, index) => `+49151123400${String(T1_TARGET_SUFFIX_START + index)}`);
-    const responses = await Promise.all(targets.map((to) => postDe(srv.localUrl, to)));
+    const antworten = Promise.all(targets.map((to) => postDe(srv.localUrl, to)));
+    await llm.bisAlleDa(t);
+    const responses = await antworten;
     const statuses = responses.map((response) => response.status);
     const okCount = statuses.filter((status) => status === HTTP_OK).length;
-    const deniedCount = statuses.filter((status) => status === HTTP_TOO_MANY).length;
     assert.equal(
       okCount,
       LIMIT,
       `erwartet genau ${LIMIT}x 200 (Limit), bekommen: ${JSON.stringify(statuses)}`,
     );
-    assert.equal(
-      deniedCount,
-      TOTAL_REQUESTS - LIMIT,
-      `erwartet genau ${TOTAL_REQUESTS - LIMIT}x 429, bekommen: ${JSON.stringify(statuses)}`,
-    );
-    const deniedRes = responses.find((response) => response.status === HTTP_TOO_MANY);
-    const deniedBody = await deniedRes.json();
-    assert.equal(deniedBody.error, STUNDENLIMIT_KENNUNG, "429-Body nennt in error die Kennung stundenlimit, keinen Satz");
-    assert.ok(
-      llm.hits >= LIMIT,
-      `Positiv-Kontrolle: die LLM-Attrappe muss mindestens ${LIMIT}x getroffen worden sein (hits=${llm.hits}) - sonst war das Rennfenster nicht offen und der Test beweist nichts`,
+    const abgelehnt = responses.filter((response) => response.status !== HTTP_OK);
+    const ablehnungen = await Promise.all(abgelehnt.map(async (response) => ({ status: response.status, error: (await response.json()).error })));
+    assert.deepEqual(
+      ablehnungen,
+      Array(TOTAL_REQUESTS - LIMIT).fill({ status: HTTP_TOO_MANY, error: STUNDENLIMIT_KENNUNG }),
+      "alle uebrigen Anfragen bekommen 429 mit der Kennung stundenlimit",
     );
     assert.equal((await srv.leseSpeicher()).calls.length, LIMIT, "genau L Datensaetze duerfen entstanden sein");
   } finally {
+    llm.antworten();
     await srv.stop();
     await llm.close();
   }
 });
 
-test("T2: Stundenlimit gilt weiterhin PRO Tenant, auch mit geoeffnetem Rennfenster - Tenant B bleibt frei", async () => {
+test("T2: Stundenlimit gilt weiterhin PRO Tenant, auch mit geoeffnetem Rennfenster - Tenant B bleibt frei", { timeout: ZEITGRENZE_MS }, async (t) => {
   const LIMIT = HOUR_LIMIT_T2;
   const TENANT_A_REQUESTS = HOUR_LIMIT_T2_A_REQUESTS;
   const SUB_A = "sub-t208-a";
   const SUB_B = "sub-t208-b";
   const NUM_A = "+4915120020001";
   const NUM_B = "+4915120020002";
-  const llm = startDelayedLlmMock(LLM_MOCK_DELAY_MS);
+  const llm = llmDieAufAlleWartet(TENANT_A_REQUESTS + 1);
   await llm.listen();
   const activeNumber = (id, e164, tenantId) => ({
     id,
@@ -171,10 +170,12 @@ test("T2: Stundenlimit gilt weiterhin PRO Tenant, auch mit geoeffnetem Rennfenst
       { length: TENANT_A_REQUESTS },
       (_unused, index) => `+49151123500${String(T2_TARGET_SUFFIX_START + index)}`,
     );
-    const [responsesA, responseB] = await Promise.all([
+    const antworten = Promise.all([
       Promise.all(targetsA.map((to) => postDe(srv.localUrl, to, SUB_A))),
       postDe(srv.localUrl, "+4915112350099", SUB_B),
     ]);
+    await llm.bisAlleDa(t);
+    const [responsesA, responseB] = await antworten;
     const statusesA = responsesA.map((response) => response.status);
     const okA = statusesA.filter((status) => status === HTTP_OK).length;
     assert.equal(okA, LIMIT, `Tenant A: erwartet genau ${LIMIT}x 200, bekommen: ${JSON.stringify(statusesA)}`);
@@ -183,11 +184,8 @@ test("T2: Stundenlimit gilt weiterhin PRO Tenant, auch mit geoeffnetem Rennfenst
       HTTP_TOO_MANY,
       `Tenant B darf NICHT wegen Tenant A's Rennen blockiert werden - hier: ${responseB.status}`,
     );
-    assert.ok(
-      llm.hits >= LIMIT,
-      `Positiv-Kontrolle: die LLM-Attrappe muss mindestens ${LIMIT}x getroffen worden sein (hits=${llm.hits})`,
-    );
   } finally {
+    llm.antworten();
     await srv.stop();
     await llm.close();
   }

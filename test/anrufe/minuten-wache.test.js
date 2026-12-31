@@ -7,6 +7,7 @@ import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
 import { OWNER_TEST_FIRST_NAME, OWNER_TEST_NUMBER, nowSeconds, seedState } from "../helpers.js";
 import { starteHermesAufTestdatenbankMitNutzungsereignissen } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { uhrStellen } from "../helpers/test-uhr.js";
 import { halteDatenbankAn } from "../gemeinsam/datenbank-stoerung.js";
 import { vorspannMandantenUmgebung, vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
 import { isoVor } from "../_iel-inbound-harness.js";
@@ -18,7 +19,6 @@ const HTTP_OK = 200;
 const MS_JE_SEKUNDE = 1_000;
 const SEKUNDEN_JE_TAG = 86_400;
 const MINUTEN_WACHE_TAKT_S = 15;
-const LAST_ZUSCHLAG_S = 5;
 const LESEFRIST_MS = 3_000;
 const KURZER_ANRUF_LAEUFT_SEIT_S = 1;
 const ENDGRUND_MINUTEN_ERSCHOEPFT = "budget-exhausted";
@@ -115,8 +115,6 @@ async function anrufzeile(callId) {
   return zeile;
 }
 
-const fristZeit = (zeile) => (zeile.geld_geprueft_bis ? new Date(zeile.geld_geprueft_bis).toISOString() : null);
-
 function ruftAn(to) {
   const body = new URLSearchParams({ CallSid: `CA-7975-h4-${to.slice(-4)}`, From: ANRUFER, To: to }).toString();
   const zeit = String(nowSeconds());
@@ -140,8 +138,8 @@ async function eingehenderAnruf(to) {
 const LAUFENDER_ANRUF_SQL = `INSERT INTO call (id, tenant_id, stream_token, direction, status, started_at, answered_at, max_duration_s)
   VALUES ($1, $2, $3, 'inbound', 'active', $4, $4, $5)`;
 
-async function anrufLaeuftInAnderemProzess({ id, tenantId, seitSekunden, hoechstdauerS = HOECHSTDAUER_DES_FREMDEN_ANRUFS_S }) {
-  await umgebung.srv.sql(LAUFENDER_ANRUF_SQL, [id, tenantId, `token-${id}`, isoVor(seitSekunden), hoechstdauerS]);
+async function anrufLaeuftInAnderemProzess({ id, tenantId, seitSekunden, jetztMs, hoechstdauerS = HOECHSTDAUER_DES_FREMDEN_ANRUFS_S }) {
+  await umgebung.srv.sql(LAUFENDER_ANRUF_SQL, [id, tenantId, `token-${id}`, isoVor(seitSekunden, jetztMs), hoechstdauerS]);
   return id;
 }
 
@@ -159,29 +157,25 @@ function vonDerWacheBeendet(zeile, warum) {
 test(
   "SG-33 Zwei Prozesse: verbraucht ein Anruf eines anderen Prozesses die Restminuten, beendet die Minuten-Wache den laufenden Anruf dieses Prozesses binnen 15 s",
   GRENZE,
-  async (t) => {
+  async () => {
+    const { srv } = umgebung;
+    const beginn = isoVor(MINUTEN_WACHE_TAKT_S);
+    const beginnMs = Date.parse(beginn);
+    const nach15Sekunden = isoVor(-MINUTEN_WACHE_TAKT_S, beginnMs);
+    await srv.hintergrund.anhalten();
+    await uhrStellen(srv, beginn);
     const hier = await eingehenderAnruf(KUNDENNUMMER);
-    const erstePruefung = fristZeit(await umgebung.srv.warteBis(t, async () => {
-      const zeile = await anrufzeile(hier);
-      return zeile.geld_geprueft_bis ? zeile : null;
-    }));
+    await srv.hintergrund.abwarten();
+    await srv.hintergrund.starte("fristen");
     assert.equal((await anrufzeile(hier)).status, "active", "Vorbedingung: mit 2 Restminuten laeuft der angenommene Anruf");
+    await anrufLaeuftInAnderemProzess({ id: "call_fremd_7975_h4", tenantId: KUNDE, seitSekunden: FREMDER_ANRUF_LAEUFT_SEIT_S, jetztMs: beginnMs });
 
-    const {
-      rows: [{ jetzt: verbrauchtAb }],
-    } = await umgebung.srv.sql("SELECT now() AS jetzt");
-    await anrufLaeuftInAnderemProzess({ id: "call_fremd_7975_h4", tenantId: KUNDE, seitSekunden: FREMDER_ANRUF_LAEUFT_SEIT_S });
-    const ende = await umgebung.srv.warteBis(t, async () => {
-      const zeile = await anrufzeile(hier);
-      return zeile.status !== "active" || fristZeit(zeile) !== erstePruefung ? zeile : null;
-    });
+    await uhrStellen(srv, nach15Sekunden);
+    await srv.hintergrund.starte("fristen");
 
+    const ende = await anrufzeile(hier);
     vonDerWacheBeendet(ende, "2 Restminuten, der Anruf im anderen Prozess laeuft seit 150 s");
-    const nachSekunden = (Date.parse(new Date(ende.ended_at).toISOString()) - Date.parse(new Date(verbrauchtAb).toISOString())) / MS_JE_SEKUNDE;
-    assert.ok(
-      nachSekunden <= MINUTEN_WACHE_TAKT_S + LAST_ZUSCHLAG_S,
-      `die Minuten-Wache beendet binnen ${MINUTEN_WACHE_TAKT_S} s, nachdem die Restsekunden 0 erreichen, gebraucht: ${nachSekunden} s`,
-    );
+    assert.equal(ende.ended_at, nach15Sekunden, `der Anruf endet ${MINUTEN_WACHE_TAKT_S} s nach der letzten Pruefung`);
   },
 );
 
