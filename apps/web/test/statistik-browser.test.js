@@ -14,8 +14,9 @@ const LINKEDIN_POST = `/?${CAMPAIGN}&email=anna%40beispiel.de#preise`;
 const GATEWAY = "https://app.sundartha.com";
 const HTTP_NO_CONTENT = 204;
 const DEADLINE_MS = 5_000;
+const LONGER_THAN_A_LOOK_MS = 1_500;
 
-describe("Besucherstatistik mit Pirsch", { skip: SKIP }, () => {
+function startPage() {
   let site;
   let server;
   let browser;
@@ -57,13 +58,17 @@ describe("Besucherstatistik mit Pirsch", { skip: SKIP }, () => {
     }
   }
 
+  return { visit, openAt, port: () => port };
+}
+
+function countsVisits({ visit, openAt, port }) {
   test("Wer zustimmt, wird mit der Kampagne des Links gezählt, ohne Mailadresse, Sprungmarke und Bildschirmgröße", () =>
     visit(LINKEDIN_POST, async ({ tab, pirsch, decide, counted }) => {
       assert.deepEqual(pirsch.requests, [], "Pirsch erfährt schon vor der Zustimmung vom Besuch");
       const title = await tab.evaluate("document.title");
       await decide("Accept all");
       await counted(["Besuch"]);
-      assert.deepEqual(pirsch.counted, [{ art: "Besuch", code: CODE, url: `http://sundartha.com:${port}/?${CAMPAIGN}`, "t": title }]);
+      assert.deepEqual(pirsch.counted, [{ art: "Besuch", code: CODE, url: `http://sundartha.com:${port()}/?${CAMPAIGN}`, "t": title }]);
       assert.deepEqual(await tab.violations(), [], "Die Content-Security-Policy aus render.yaml blockiert Pirsch");
     }));
 
@@ -120,4 +125,82 @@ describe("Besucherstatistik mit Pirsch", { skip: SKIP }, () => {
       await atApp.stop();
     }
   });
+}
+
+function countsInteractions({ visit }) {
+  const lastClick = ({ counted }) => {
+    const { event_name: name, event_meta: details } = counted.at(-1);
+    return { name, details };
+  };
+
+  for (const [what, selector, expected] of [
+    ["Claude verbindet", ".vb a[data-zu]", { name: "KI verbinden", details: { Weg: "Claude" } }],
+    ["den Auftrag für einen anderen Assistenten kopiert", ".vb .vb-kopie", { name: "KI verbinden", details: { Weg: "Auftrag kopiert" } }],
+    ["uns im Fuß eine Mail schreibt", 'footer a[href^="mailto:"]', { name: "Kontakt per E-Mail", details: {} }],
+  ]) {
+    test(`Wer zugestimmt hat und ${what}, wird mit diesem Klick gezählt`, () =>
+      visit("/", async ({ tab, pirsch, decide, counted }) => {
+        await decide("Accept all");
+        await counted(["Besuch"]);
+        await tab.evaluate(`{
+          const element = document.querySelector(${JSON.stringify(selector)});
+          element.addEventListener("click", (event) => event.preventDefault());
+          element.click();
+        }`);
+        await counted(["Besuch", "Klick"]);
+        assert.deepEqual(lastClick(pirsch), expected);
+      }));
+  }
+
+  test("Wer den Beispielanruf annimmt, wird damit einmal gezählt", () =>
+    visit("/", async ({ tab, pirsch, decide, counted }) => {
+      await decide("Accept all");
+      await counted(["Besuch"]);
+      await tab.evaluate(`document.querySelector(".hy").classList.remove("aus")`);
+      await tab.evaluate(`document.querySelector(".hy-schieber").click()`);
+      await counted(["Besuch", "Klick"]);
+      assert.deepEqual(lastClick(pirsch), { name: "Beispielanruf angenommen", details: {} });
+    }));
+
+  test("Wer einen Wunsch abschickt, wird damit gezählt, ohne den Text des Wunsches", () =>
+    visit("/", async ({ tab, pirsch, decide, counted }) => {
+      await decide("Accept all");
+      await counted(["Besuch"]);
+      await tab.evaluate(`{
+        const form = document.querySelector("[data-wunsch]");
+        form.elements.wunsch.value = "Ruf bitte meine Oma an";
+        form.requestSubmit();
+      }`);
+      await counted(["Besuch", "Klick"]);
+      assert.deepEqual(lastClick(pirsch), { name: "Wunsch abgeschickt", details: {} });
+    }));
+
+  test("Wer die Preise ansieht, wird damit einmal gezählt, auch wenn er später zurückkommt", () =>
+    visit("/", async ({ tab, pirsch, decide, counted }) => {
+      const scrollTo = (selector) => tab.evaluate(`document.querySelector("${selector}").scrollIntoView({ behavior: "instant", block: "center" })`);
+      await decide("Accept all");
+      await counted(["Besuch"]);
+      await scrollTo("#preise");
+      await counted(["Besuch", "Klick"]);
+      assert.deepEqual(lastClick(pirsch), { name: "Preise angesehen", details: {} });
+      await scrollTo("footer");
+      await scrollTo("#preise");
+      await tab.evaluate(`new Promise((done) => setTimeout(done, ${LONGER_THAN_A_LOOK_MS}))`);
+      await counted(["Besuch", "Klick"]);
+    }));
+
+  test("Wer nur Notwendiges erlaubt, wird auch beim Ansehen der Preise und beim Kontakt nicht gezählt", () =>
+    visit("/", async ({ tab, pirsch, decide }) => {
+      await decide("Necessary only");
+      await tab.evaluate(`document.querySelector("#preise").scrollIntoView({ behavior: "instant", block: "center" })`);
+      await tab.evaluate(`document.querySelector('footer a[href^="mailto:"]').click()`);
+      await tab.evaluate(`new Promise((done) => setTimeout(done, ${LONGER_THAN_A_LOOK_MS}))`);
+      assert.deepEqual(pirsch.requests, []);
+    }));
+}
+
+describe("Besucherstatistik mit Pirsch", { skip: SKIP }, () => {
+  const page = startPage();
+  countsVisits(page);
+  countsInteractions(page);
 });
