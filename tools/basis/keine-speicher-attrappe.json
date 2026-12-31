@@ -50,7 +50,6 @@
     "test/anrufe/sec-p6-gate-fehlerpfad.test.js|2aeec76ad93fe643",
     "test/nummern/tenant-erasure-number-release.test.js|2aeec76ad93fe643",
     "test/nummern/tenant-prolif-d-reconcile.test.js|2aeec76ad93fe643",
-    "test/nummern/tenant-prolif-d-reconcile.test.js|2aeec76ad93fe643",
-    "test/anrufe/web-14-call-finish-sms-text-language.test.js|2aeec76ad93fe643"
+    "test/nummern/tenant-prolif-d-reconcile.test.js|2aeec76ad93fe643"
   ]
 }

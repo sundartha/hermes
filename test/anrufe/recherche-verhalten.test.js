@@ -2,12 +2,11 @@ import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { makeConfigOverrides } from "../helpers.js";
 import { EXA_SCHLUESSEL_BEISPIEL } from "../gemeinsam/erfundene-geheimnisse.js";
-import { starteNachbau } from "../gemeinsam/nachbau.js";
+import { schweigeBisZurFrist, starteNachbau } from "../gemeinsam/nachbau.js";
 
 const EXA_KEY = EXA_SCHLUESSEL_BEISPIEL;
 const HTTP_OK = 200;
 const HTTP_SERVER_ERROR = 503;
-const KURZE_FRIST_MS = 30;
 const LANGE_FRIST_MS = 5000;
 
 const SUCHE = Object.freeze({ methode: "POST", pfad: "/search" });
@@ -271,13 +270,13 @@ test("Exa: der Betrag aus costDollars.total kommt mit den Fakten zurueck, ein un
   }
 });
 
-test("Exa: Fehler werden als Grund gemeldet statt geworfen", async () => {
+test("Exa: Fehler werden als Grund gemeldet statt geworfen", async (t) => {
   await nachbau.bestelle({ ...SUCHE, status: HTTP_SERVER_ERROR, inhalt: "{}" });
   assert.deepEqual(await exaSuche("x"), { ok: false, reason: "http_503" });
   await nachbau.bestelle({ ...SUCHE, status: HTTP_OK, inhalt: "kein json" });
   assert.deepEqual(await exaSuche("x"), { ok: false, reason: "error" });
-  await nachbau.bestelle({ ...SUCHE, ausbleibt: true });
-  assert.deepEqual(await exaSuche("x", KURZE_FRIST_MS), { ok: false, reason: "timeout" });
+  const nachSchweigen = await schweigeBisZurFrist(t, nachbau, { weg: SUCHE, fristMs: LANGE_FRIST_MS, anfrage: () => exaSuche("x", LANGE_FRIST_MS) });
+  assert.deepEqual(nachSchweigen, { ok: false, reason: "timeout" });
 });
 
 test("Sucheingabe: eine Anrufer-Zeile ohne Text wird uebersprungen, die uebrigen zaehlen weiter", () => {

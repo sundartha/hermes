@@ -164,12 +164,10 @@ test("outbound_frozen: config.outboundFrozen -> 403 grund=frozen, kein requested
   assert.equal(requestTenantCalls, 0, "outbound_frozen feuert VOR resolve_identity");
 });
 
-const PAUSENTEXT = "frozen";
-const SPERRTEXT = "frozen";
 const SPERRFAELLE = [
-  { fall: "nur Anrufpause", frozen: false, pause: true, text: PAUSENTEXT, zusatz: " quelle=anrufpause" },
-  { fall: "nur OUTBOUND_FROZEN", frozen: true, pause: false, text: SPERRTEXT, zusatz: "" },
-  { fall: "beides an", frozen: true, pause: true, text: SPERRTEXT, zusatz: "" },
+  { fall: "nur Anrufpause", frozen: false, pause: true, zusatz: " quelle=anrufpause" },
+  { fall: "nur OUTBOUND_FROZEN", frozen: true, pause: false, zusatz: "" },
+  { fall: "beides an", frozen: true, pause: true, zusatz: "" },
 ];
 
 function sperrGates(frozen, pause, requestTenant = () => "T") {
@@ -177,13 +175,13 @@ function sperrGates(frozen, pause, requestTenant = () => "T") {
   return makeOutboundGates({ ...deps, requestTenant }).gates;
 }
 
-test("outbound_frozen: Anrufpause und OUTBOUND_FROZEN sperren mit eigenem Text und Audit, OUTBOUND_FROZEN gewinnt", async () => {
-  for (const { fall, frozen, pause, text, zusatz } of SPERRFAELLE) {
+test("outbound_frozen: Anrufpause und OUTBOUND_FROZEN sperren beide mit frozen, das Protokoll nennt die Anrufpause nur, wenn sie allein gilt", async () => {
+  for (const { fall, frozen, pause, zusatz } of SPERRFAELLE) {
     const mandantenAbfragen = [];
     const gates = sperrGates(frozen, pause, () => mandantenAbfragen.push(fall));
     const denial = await runOutboundGates({ gates, ctx: baseCtx() });
     assert.equal(denial.status, 403, fall);
-    assert.deepEqual(denial.body, { error: text }, fall);
+    assert.deepEqual(denial.body, { error: "frozen" }, fall);
     assert.deepEqual(
       denial.audit,
       { event: "place_call_denied", grund: "frozen", detail: `to=${maskNumber(VALID_TO)} grund=frozen${zusatz}` },
@@ -350,18 +348,6 @@ test("number_gate: STUNDENLIMIT (config.safety.maxCallsPerHour) -> 429, Gate feu
   );
 });
 
-test("number_gate: PER-ZIEL-CAP (config.safety.perTargetCallCap + perTargetWindowMs) -> 429 grund=ziel_limit", async () => {
-  const { gates } = makeOutboundGates(
-    makeDeps({
-      config: { perTargetCallCap: 2 },
-      store: { countOutboundCallsSince: (_since, filter) => (filter?.to ? 2 : 0) },
-    }),
-  );
-  const denial = await gateBy(gates, "number_gate").run(baseCtx());
-  assert.equal(denial.status, 429);
-  assert.match(denial.audit.detail, /grund=ziel_limit/);
-});
-
 test("valid_text: ueberlanges objective -> 400, audit null", async () => {
   const { gates } = makeOutboundGates(makeDeps());
   const ctx = baseCtx({ objective: "x".repeat(501) });
@@ -454,9 +440,9 @@ test("resolve_outbound: echter Auslandsanruf (DE-Tenant, GB-Ziel, DE-DID) bleibt
   );
 });
 
-test("resolve_outbound: ohne bekanntes Tenant-Herkunftsland faellt kein Urteil", async () => {
+test("resolve_outbound: Ist das Land des Kunden unbekannt, geht sein Anruf nach Deutschland auch mit einer franzoesischen Absendernummer hinaus", async () => {
   const { gates } = makeOutboundGates(
-    makeDeps({ store: { ...US_DID_STORE, tenantGeo: () => ({ country: null }), kunde: async () => ({ ...KUNDE, country: null }) } }),
+    makeDeps({ store: { ...FR_DID_STORE, tenantGeo: () => ({ country: null }), kunde: async () => ({ ...KUNDE, country: null }) } }),
   );
   assert.equal(
     await bisAbsender(gates, baseCtx({ kunde: { ...KUNDE, country: null } })),

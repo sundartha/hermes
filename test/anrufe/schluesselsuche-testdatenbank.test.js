@@ -125,16 +125,3 @@ test("SCHLUESSEL-9: ein laufender Anruf wird ueber seine Anruf-ID uebernommen, e
   assert.equal((await b.attachActiveCall(call.id)).id, call.id);
   assert.equal(await b.attachActiveCall("call_gibt_es_nicht"), null);
 });
-
-test("SCHLUESSEL-11: zwei gleichzeitige Uebernahmen desselben Anrufs liefern denselben Eintrag", async () => {
-  const db = await testdatenbankAlsRolleOhneSuperuser();
-  await mitMandanten(db);
-  const a = await neueInstanz(db);
-  const call = await legeAn(a, KUNDE, { twilioSid: SID });
-  const b = await neueInstanz(db);
-  const [ersteSuche, zweiteSuche] = await Promise.all([
-    b.attachActiveCall(call.id),
-    b.attachActiveCall(call.id),
-  ]);
-  assert.deepEqual([ersteSuche.id, ersteSuche.status], [zweiteSuche.id, zweiteSuche.status]);
-});

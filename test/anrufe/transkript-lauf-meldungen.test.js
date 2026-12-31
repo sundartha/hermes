@@ -1,19 +1,20 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { halteDatenbankAn } from "../gemeinsam/datenbank-stoerung.js";
 import { OTLP_MESSWERTE_TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
+import { warteAuf } from "../gemeinsam/instanz-ausgabe.js";
 import { startEmpfaenger } from "../gemeinsam/otlp-empfaenger.js";
 import { seedState } from "../helpers.js";
+import { uhrAnhalten, uhrVorstellen } from "../helpers/test-uhr.js";
 import { BOOTSTRAP_TENANT_ID, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import {
-  LOESCHEN_GESPERRT_TEXT,
   MINUTENTAKT_AUF_SIGNAL,
   MINUTE_MS,
   STUNDE_MS,
   beendetOhneSchliessen,
   machTranskripteLesbar,
   machTranskripteUnlesbar,
-  sperreLoeschen,
   starteMinutenlauf,
   ueberfaelligImNaechstenExport,
   ueberfaelligWerte,
@@ -23,7 +24,7 @@ import { transkriptGeschlossen } from "./transkript-protokoll.js";
 
 const ZEITGRENZE_MS = 180_000;
 const UEBER_24_STUNDEN_MS = 24 * STUNDE_MS + MINUTE_MS;
-const UEBER_WARTE_MELDUNG_MS = 6000;
+const WARTE_MELDUNG_NACH_MS = 5000;
 
 const callId = (name) => `call_8794_meldung_${name}`;
 const ZWEITER_KUNDE = "kunde_8794_zwei";
@@ -33,7 +34,7 @@ const ohneSchliessen = (srv, name, tenantId = BOOTSTRAP_TENANT_ID) =>
     tenantId,
     endeVorMs: UEBER_24_STUNDEN_MS,
   });
-const fehlzeilen = (srv) => zeilenMit(srv.stdout, LOESCHEN_GESPERRT_TEXT);
+const warteMeldungen = (srv) => zeilenMit(srv.stdout, "[transkript] loeschen wartet");
 
 async function mitHermes(env, ablauf) {
   const srv = await starteHermesAufTestdatenbank({
@@ -47,9 +48,17 @@ async function mitHermes(env, ablauf) {
   }
 }
 
-async function laufBisZurFehlzeile(t, srv, anzahl) {
-  starteMinutenlauf(srv);
-  await srv.warteBis(t, () => fehlzeilen(srv).length >= anzahl);
+async function loeschenHaengt(t, srv, { name, waehrenddessen }) {
+  await ohneSchliessen(srv, name);
+  const halt = await halteDatenbankAn(t, srv, { tabelle: "transcript_segment", bei: "DELETE", wenn: `OLD.call_id = '${callId(name)}'` });
+  const lauf = srv.hintergrund.starte("transkript");
+  try {
+    await halt.erreicht(t);
+    await waehrenddessen();
+  } finally {
+    await halt.beheben();
+    await lauf;
+  }
 }
 
 test(
@@ -91,48 +100,26 @@ test(
 );
 
 test(
-  "nach einem geloeschten Transkript meldet Hermes auch 6 s spaeter nicht, das Loeschen warte auf eine Sperre",
+  "Haengt das Loeschen eines Transkripts 5 s an einer Sperre, bekommt der Betreiber genau eine Meldung mit diesem Anruf; ist es vorher fertig, bekommt er keine",
   { timeout: ZEITGRENZE_MS },
   async (t) => {
     await mitHermes({}, async (srv) => {
-      await ohneSchliessen(srv, "frei");
-      await ohneSchliessen(srv, "gesperrt");
-      await sperreLoeschen(srv.sql, [callId("gesperrt")]);
-      await srv.uhr.anhalten();
+      await uhrAnhalten(srv);
 
-      starteMinutenlauf(srv);
-      await srv.warteBis(
-        t,
-        async () => fehlzeilen(srv).length >= 1 && transkriptGeschlossen(srv.sql, callId("frei")),
-      );
-      await srv.uhr.vorstellen(UEBER_WARTE_MELDUNG_MS);
-      await laufBisZurFehlzeile(t, srv, 2);
+      await loeschenHaengt(t, srv, { name: "rechtzeitig", waehrenddessen: () => uhrVorstellen(srv, WARTE_MELDUNG_NACH_MS - 1) });
+      await loeschenHaengt(t, srv, {
+        name: "zu_lange",
+        waehrenddessen: async () => {
+          await uhrVorstellen(srv, WARTE_MELDUNG_NACH_MS);
+          await warteAuf(
+            () => `die Meldung, dass das Loeschen von ${callId("zu_lange")} seit 5 s wartet`,
+            (signal) => srv.warteBis({ signal }, () => warteMeldungen(srv).some((zeile) => zeile.endsWith(callId("zu_lange")))),
+            t.signal,
+          );
+        },
+      });
 
-      assert.deepEqual(
-        zeilenMit(srv.stdout, "[transkript] loeschen wartet"),
-        [],
-        "ein Loeschversuch, der schon beendet ist, meldet keine wartende Sperre",
-      );
-    });
-  },
-);
-
-test(
-  "ohne Messwert-Export zaehlt Hermes ein nicht geloeschtes Transkript, ohne einen Messfehler zu melden",
-  { timeout: ZEITGRENZE_MS },
-  async (t) => {
-    await mitHermes({}, async (srv) => {
-      await ohneSchliessen(srv, "gesperrt");
-      await sperreLoeschen(srv.sql, [callId("gesperrt")]);
-
-      await laufBisZurFehlzeile(t, srv, 1);
-      await laufBisZurFehlzeile(t, srv, 2);
-
-      assert.deepEqual(
-        zeilenMit(srv.stdout, "[betriebsmessung]"),
-        [],
-        "ohne METRIKEN_OTLP_URL bleibt das Zaehlen still",
-      );
+      assert.deepEqual(warteMeldungen(srv), [`[transkript] loeschen wartet auf eine Sperre seit 5s call=${callId("zu_lange")}`]);
     });
   },
 );

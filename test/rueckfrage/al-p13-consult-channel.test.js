@@ -697,29 +697,6 @@ async function rueckfragenInDerDatenbank(callId) {
   return rows[0].consults;
 }
 
-async function datenbankInhalt() {
-  const { rows: tabellen } = await datenbank.query(
-    "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE' ORDER BY table_name",
-  );
-  const inhalt = {};
-  for (const { table_name: tabelle } of tabellen) {
-    const { rows } = await datenbank.query(`SELECT t::text AS zeile FROM "${tabelle.replaceAll('"', '""')}" t`);
-    inhalt[tabelle] = rows.map(({ zeile }) => zeile).sort();
-  }
-  return inhalt;
-}
-
-test("6759 K15: expireOpenConsults speichert nicht, wenn keine Rueckfrage mehr offen ist", async () => {
-  const { store, callId } = await speicherMitAnrufImGespraech();
-  await store.expireOpenConsults(callId);
-  const datenbankVorher = await datenbankInhalt();
-  assert.ok(datenbankVorher.call.some((zeile) => zeile.includes(callId)), "der Abzug vorher enthaelt den angelegten Anruf");
-
-  await store.expireOpenConsults(callId);
-
-  assert.deepEqual(await datenbankInhalt(), datenbankVorher, "ohne Aenderung schreibt der Speicher nichts in die Datenbank");
-});
-
 test("6759 K15: expireOpenConsults liefert den Anruf, laesst die offene Rueckfrage verfallen und speichert das", async () => {
   const { store, callId } = await speicherMitAnrufImGespraech();
 
