@@ -99,14 +99,16 @@ describe("/app/bezahlen: Mit „Zurück“ aus dem Zwischenspeicher des Browsers
     });
   });
 
-  test("Inzwischen mit einem anderen Konto angemeldet: Dessen Adresse steht da, die alte nicht, und die neue Bestellung läuft auf das neue Konto", async () => {
+  test("Inzwischen mit einem anderen Konto angemeldet: Dessen Adresse steht da, die alte nicht, der Haken ist leer, und die neue Bestellung läuft auf das neue Konto", async () => {
     await whenSignedIn({}, async ({ tab, answerWith }) => {
+      await fill(tab, { consent: true });
       answerWith(NOW_OTHER_ACCOUNT);
       await comeBack(tab);
       await untilGone(tab, EMAIL);
       await untilShown(tab, `Angemeldet als ${OTHER_EMAIL}`);
       await shownOrder(tab);
       assert.equal(await tab.evaluate(pageShows(EMAIL)), false, "Die alte Adresse steht wieder da");
+      assert.equal(await consentGiven(tab), false, "Die Zustimmung des alten Kontos gilt für das neue");
       await fill(tab, { consent: true });
       await buy(tab);
       assert.deepEqual((await confirmedPurchases(tab)).map(({ email }) => email), [OTHER_EMAIL]);

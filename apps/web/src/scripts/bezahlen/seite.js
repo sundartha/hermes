@@ -15,9 +15,10 @@ export function gewaehlterTarif() {
 
 export const gewaehlterGutschein = () => new URLSearchParams(location.search).get("gutschein")?.trim() || null;
 
+export const auswahlMit = (gutschein) => ({ tarif: gewaehlterTarif().slug, ...(gutschein && { gutschein }) });
+
 export function setzeAnmeldeVerweise() {
-  const gutschein = gewaehlterGutschein();
-  const auswahl = new URLSearchParams({ tarif: gewaehlterTarif().slug, ...(gutschein && { gutschein }) });
+  const auswahl = new URLSearchParams(auswahlMit(gewaehlterGutschein()));
   for (const verweis of document.querySelectorAll("[data-anmelden]")) verweis.href = `/auth/login?${auswahl}`;
 }
 
