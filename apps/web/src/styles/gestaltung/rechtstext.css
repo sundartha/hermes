@@ -63,6 +63,7 @@ body:has(.rt) > .kopf {
   grid-area: titel;
   font-size: clamp(2rem, 11vw, 3rem);
   line-height: 1;
+  hyphens: manual;
 }
 
 .seite .titelband.rt-band > .rt-wozu {
@@ -187,7 +188,7 @@ body:has(.rt) > .kopf {
   --polster: 1.125rem;
   --polster-oben: 1.5rem;
   margin: 1.25rem 0.875rem 2.25rem 0.625rem;
-  padding: var(--polster-oben) var(--polster) 0;
+  padding: var(--polster-oben) var(--polster) 3.5rem;
   border-top: 0.375rem solid var(--ocker);
   background: var(--papier) var(--korn-hell);
   color: var(--text);
@@ -195,19 +196,6 @@ body:has(.rt) > .kopf {
   line-height: 1.6;
   overflow-wrap: break-word;
   box-shadow: 0.375rem 0.375rem 0 rgba(30, 10, 8, 0.34);
-}
-
-/* Der Text läuft an der Fensterkante aus, statt mitten in einer Zeile zu enden. Am Ende des Bogens liegt der Auslauf im leeren Rand. */
-.rt-blatt::after {
-  content: "";
-  position: sticky;
-  bottom: 0;
-  display: block;
-  height: 3.5rem;
-  margin-inline: calc(-1 * var(--polster));
-  background: var(--papier) var(--korn-hell);
-  mask-image: linear-gradient(transparent, #000 80%);
-  pointer-events: none;
 }
 
 .rt-blatt section {
@@ -471,10 +459,6 @@ body:has(.rt) > .kopf {
     min-height: 0;
     margin-bottom: calc(2.25rem + var(--ueber-koepfen));
     padding: 0;
-  }
-
-  .rt-blatt::after {
-    content: none;
   }
 
   .rt-text {
@@ -813,10 +797,6 @@ body:has(.rt) > .kopf {
 @media (min-width: 1000px) and (max-height: 639.98px) {
   .rt:not(.rt-imprint) .rt-blatt {
     --polster: max(4vw, 50% - 23rem);
-  }
-
-  .rt-blatt::after {
-    margin-inline: 0;
   }
 }
 
