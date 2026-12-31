@@ -12,6 +12,7 @@ export const HOME_PATH = "/";
 export const GERMAN_HOME_PATH = "/de/";
 
 export const LOGIN_URL = `${GATEWAY_URL}/auth/login`;
+export const ANMELDESTAND_URL = `${GATEWAY_URL}/api/self-service/billing/status`;
 
 export const ACCOUNT_PATH = "/app";
 export const PAYMENT_PAGE_PATH = "/app/bezahlen";
