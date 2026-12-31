@@ -8,7 +8,9 @@ export const RECHNUNGSZEILE = z.object({
 });
 const RECHNUNGEN = z.array(z.object({ lines: z.object({ data: z.array(RECHNUNGSZEILE) }) }));
 
-export function nachRabatt({ amount, discount_amounts: rabatte }: Pick<z.infer<typeof RECHNUNGSZEILE>, "amount" | "discount_amounts">): number {
+export type Rechnungszeile = z.infer<typeof RECHNUNGSZEILE>;
+
+export function nachRabatt({ amount, discount_amounts: rabatte }: Pick<Rechnungszeile, "amount" | "discount_amounts">): number {
   return (rabatte ?? []).reduce((rest, rabatt) => rest - rabatt.amount, amount);
 }
 
@@ -32,10 +34,12 @@ export function gutschriftCents({ gezahltCents, zeitraum: { beginn, ende }, zeit
   return Math.round(gezahltCents * uebrig);
 }
 
+export function monatszeileAus(zeilen: readonly Rechnungszeile[], periodenBeginn: number): Rechnungszeile | undefined {
+  return zeilen.find(({ parent, period }) => parent?.subscription_item_details?.proration === false && period.start === periodenBeginn);
+}
+
 export function gezahlterPreisAus(bezahlteRechnungen: unknown, periodenBeginn: number): number | null {
   const zeilen = RECHNUNGEN.parse(bezahlteRechnungen).flatMap(({ lines }) => lines.data);
-  const monatspreis = zeilen.find(
-    ({ parent, period }) => parent?.subscription_item_details?.proration === false && period.start === periodenBeginn,
-  );
+  const monatspreis = monatszeileAus(zeilen, periodenBeginn);
   return monatspreis ? nachRabatt(monatspreis) : null;
 }

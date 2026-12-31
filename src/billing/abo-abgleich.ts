@@ -1,3 +1,4 @@
+import { preisNachRabatt } from "./abo-preis.ts";
 import { activatePaidTenant, profileAuditDetail } from "./activation.ts";
 import { provisionAuditDetail, provisionWiederholen } from "./provision-outcome.ts";
 import { bindPaymentMethodOnTenant, hasCardOnFile } from "./card-setup.ts";
@@ -307,8 +308,12 @@ async function kuendigungNachfuehren(auftrag: AbgleichAbhaengigkeiten, zustand: 
   }
 }
 
-function preisUndMinuten({ deps }: AbgleichAbhaengigkeiten, { planSlug, preisKennung, preisCents }: Kundenzustand) {
-  return { preisCents, minuten: kontingentFuerTarif(deps.config.billing.minutenJeTarif, planSlug, preisKennung) };
+function preisUndMinuten({ deps }: AbgleichAbhaengigkeiten, zustand: Kundenzustand) {
+  const { planSlug, preisKennung, preisCents: listenpreisCents, monatCents, rabattEnden, currentPeriodEnd: periodenende } = zustand;
+  return {
+    ...preisNachRabatt({ listenpreisCents, monatCents, rabattEnden, periodenende }),
+    minuten: kontingentFuerTarif(deps.config.billing.minutenJeTarif, planSlug, preisKennung),
+  };
 }
 
 function vertragsdaten(auftrag: AbgleichAbhaengigkeiten, zustand: Kundenzustand) {
