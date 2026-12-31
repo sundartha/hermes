@@ -1,4 +1,5 @@
 import { LANG_EVENT, fuelleText } from "../../lib/i18n.js";
+import { reportEvent } from "../statistik-melden.js";
 import { starteBeispielanruf } from "./beispielanruf.js";
 import { tonDesBeispielanrufs } from "./ton.js";
 
@@ -241,6 +242,7 @@ export function lassAnnehmen(telefon, { gleitMs = 0, nachAuflegen = () => {} } =
     };
   };
   const nimmAn = () => {
+    reportEvent("Beispielanruf angenommen");
     bild.entsperreTon();
     stelle(telefon, 1);
     handy.classList.remove("nimmt-an");
