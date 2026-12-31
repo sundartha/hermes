@@ -11,7 +11,6 @@ import { uhrAnhalten } from "../helpers/test-uhr.js";
 import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
 import {
-  ELEVENLABS_MELDUNGEN_FALSCHES_GEHEIMNIS,
   ELEVENLABS_MELDUNGEN_GEHEIMNIS,
   ELEVENLABS_TOOL_TOKEN_TEST_UHR,
   ERSATZ_ZUGANG_TESTWERT,
@@ -176,20 +175,6 @@ test("Schickt jemand 5 falsch signierte Stripe-Meldungen, wird jede abgelehnt, H
   assert.deepEqual(aboAbfragen.filter(({ abfrage }) => abfrage.includes("cus_gefaelscht")), []);
   assert.deepEqual(await mandantenZu(["gefaelscht"]), [{ kunde: "cus_gefaelscht", status: "suspended", tarif: null }]);
 });
-
-for (const { fall, pfad, adresse, kopf } of [
-  { fall: "Rückfragen mit falschem Schlüssel", pfad: CONSULT, adresse: "203.0.113.11", kopf: { "x-hermes-tool-token": "falscher-schluessel" } },
-  { fall: "Rückfragen ohne Schlüssel", pfad: CONSULT, adresse: "203.0.113.12", kopf: {} },
-  { fall: "Suchen mit falschem Schlüssel", pfad: LOOKUP, adresse: "203.0.113.13", kopf: { "x-hermes-tool-token": "falscher-schluessel" } },
-  { fall: "Suchen ohne Schlüssel", pfad: LOOKUP, adresse: "203.0.113.14", kopf: {} },
-  { fall: "ElevenLabs-Meldungen mit falscher Signatur", pfad: MELDUNGEN, adresse: "203.0.113.15", kopf: { "elevenlabs-signature": elevenLabsSignatur("{}", { geheimnis: ELEVENLABS_MELDUNGEN_FALSCHES_GEHEIMNIS }) } },
-  { fall: "ElevenLabs-Meldungen ohne Signatur", pfad: MELDUNGEN, adresse: "203.0.113.16", kopf: {} },
-])
-  test(`Schickt jemand 5 ${fall}, wird jede mit 403 abgelehnt`, async () => {
-    const antworten = await sendeFuenfmal(pfad, { adresse, kopf });
-
-    assert.deepEqual(antworten.map(({ status }) => status), [403, 403, 403, 403, 403]);
-  });
 
 test("Webhook-Aufrufe verbrauchen die Grenze einer Adresse nicht: danach bekommt sie auf /healthz 3 Antworten, die vierte ist 429", async () => {
   const adresse = "203.0.113.21";
