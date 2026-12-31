@@ -6,7 +6,7 @@ import { Window } from "happy-dom";
 import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
 import { buildSite, removeBuild } from "./gebaute-seite.js";
 
-const ORIGIN = "http://sundartha.test";
+const ORIGIN = "http://sundartha.com";
 const ENDPOINT = "/api/widerruf";
 export const PREFILL_ENDPOINT = "/api/widerruf/angaben";
 const SIGN_IN_PATH = "/__test-anmelden";
