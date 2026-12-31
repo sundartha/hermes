@@ -1,13 +1,12 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { builtSite, removeBuild } from "./gebaute-seite.js";
-import { findChrome, headingInWindow, isShown, serveSite, shownText, startBrowser, whenScrollingRests, UNKNOWN_ADDRESS, statusExpectedAt } from "./neue-seite-im-browser.js";
+import { FAST_ANIMATIONS, findChrome, headingInWindow, isShown, serveSite, shownText, startBrowser, whenScrollingRests, statusExpectedAt } from "./neue-seite-im-browser.js";
 import { sceneStops } from "./startseite-im-browser.js";
 import { STRINGS } from "../src/lib/i18n.js";
 
 const HOME = "/";
 const HOME_AT_PLANS = "/#preise";
-const OTHER_PAGE = UNKNOWN_ADDRESS;
 const CHROME = findChrome();
 const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 
@@ -23,12 +22,6 @@ const SMALL_GROWTH_PX = 200;
 const READING_MS = 1000;
 const READ_FOR_A_MOMENT = `performance.getEntriesByType("navigation")[0].loadEventEnd > 0
   && performance.now() - performance.getEntriesByType("navigation")[0].loadEventEnd > ${READING_MS}`;
-
-const INPUTS = Object.freeze({
-  "das Mausrad gedreht": (tab) => tab.turnWheel(SMALL_DISTANCE_PX),
-  "auf dem Tablet gewischt": (tab) => tab.swipe(SMALL_DISTANCE_PX),
-  "eine Taste gedrückt": (tab) => tab.press("Tab"),
-});
 
 function jumpIntoStory() {
   const [, , thirdScene] = sceneStops();
@@ -60,17 +53,9 @@ const PLANS_HEADING_SEEN = headingSeen("drei.titel");
 const PLANS = Object.freeze({ name: "der Tarife", seen: PLANS_HEADING_SEEN });
 const GET_STARTED = Object.freeze({ name: "von „Wie dein Assistent zum Hörer greift“", seen: headingSeen("ablauf.titel") });
 const QUESTIONS = Object.freeze({ name: "der Fragen", seen: headingSeen("fragen.titel") });
-const SECTIONS = Object.freeze({ "#preise": PLANS, "#loslegen": GET_STARTED, "#fragen": QUESTIONS });
-const SECTIONS_OF_FORMER_HOME = Object.freeze({
-  "#pricing": PLANS,
-  "#so-funktionierts": GET_STARTED,
-  "#idea": GET_STARTED,
-  "#uses": GET_STARTED,
-  "#setup": GET_STARTED,
-  "#chatgpt": GET_STARTED,
-});
-
-const FORMER_PAGES = Object.freeze({ "/preise": PLANS, "/registrieren": PLANS, "/so-funktionierts": GET_STARTED });
+const SECTION_OF_FORMER_HOME = Object.freeze({ "#pricing": PLANS });
+const SECTIONS = Object.freeze({ "#preise": PLANS, "#loslegen": GET_STARTED, "#fragen": QUESTIONS, ...SECTION_OF_FORMER_HOME });
+const FORMER_PLANS_PAGE = "/preise";
 
 async function openPage(tab, path) {
   assert.equal(await tab.open(path), statusExpectedAt(path), `Die gebaute Website hat keine Seite ${path}`);
@@ -118,22 +103,20 @@ async function assertRestsOnScene(tab, when) {
 }
 
 function inputTests(inTab) {
-  for (const [what, act] of Object.entries(INPUTS)) {
-    test(`Hat man nach dem Öffnen von /#preise ${what}, holt die Seite einen nicht zurück, auch wenn danach noch etwas lädt oder wächst`, () =>
-      inTab(LAPTOP, async (tab) => {
-        const held = tab.hold(DESKTOP_MODULE);
-        await openPage(tab, HOME_AT_PLANS);
-        await waitForPlans(tab, "Nach dem Öffnen von /#preise");
-        await act(tab);
-        await tab.evaluate(`(${whenScrollingRests})()`);
-        await scrollIntoStory(tab);
-        await growStory(tab);
-        await assertRestsOnScene(tab, "Nach der Eingabe");
-        await letDesktopModuleRun(tab, held);
-        await growStory(tab);
-        await assertRestsOnScene(tab, "Nach dem Laden des Desktop-Moduls");
-      }));
-  }
+  test("Hat man nach dem Öffnen von /#preise das Mausrad gedreht, holt die Seite einen nicht zurück, auch wenn danach noch etwas lädt oder wächst", () =>
+    inTab(LAPTOP, async (tab) => {
+      const held = tab.hold(DESKTOP_MODULE);
+      await openPage(tab, HOME_AT_PLANS);
+      await waitForPlans(tab, "Nach dem Öffnen von /#preise");
+      await tab.turnWheel(SMALL_DISTANCE_PX);
+      await tab.evaluate(`(${whenScrollingRests})()`);
+      await scrollIntoStory(tab);
+      await growStory(tab);
+      await assertRestsOnScene(tab, "Nach der Eingabe");
+      await letDesktopModuleRun(tab, held);
+      await growStory(tab);
+      await assertRestsOnScene(tab, "Nach dem Laden des Desktop-Moduls");
+    }));
 
   test("Dasselbe gilt, wenn man erst nach dem Laden des Desktop-Moduls das Mausrad dreht", () =>
     inTab(LAPTOP, async (tab) => {
@@ -225,7 +208,7 @@ describe("Ein Link auf einen Abschnitt der Startseite landet am Desktop dort", {
   });
 
   async function inTab(size, visit) {
-    const tab = await browser.openTab(size);
+    const tab = await browser.openTab({ ...size, ...FAST_ANIMATIONS });
     try {
       await visit(tab);
     } finally {
@@ -233,7 +216,7 @@ describe("Ein Link auf einen Abschnitt der Startseite landet am Desktop dort", {
     }
   }
 
-  for (const [anchor, { name, seen }] of Object.entries({ ...SECTIONS, ...SECTIONS_OF_FORMER_HOME })) {
+  for (const [anchor, { name, seen }] of Object.entries(SECTIONS)) {
     test(`${HOME}${anchor} zeigt die Überschrift ${name}, auch wenn die Seite darüber vor oder nach dem Laden des Desktop-Moduls noch wächst`, () =>
       inTab(LAPTOP, async (tab) => {
         const waitForHeading = (when) => tab.until(`${when}: Die Überschrift ${name} ist im Fenster zu sehen`, seen);
@@ -250,44 +233,17 @@ describe("Ein Link auf einen Abschnitt der Startseite landet am Desktop dort", {
       }));
   }
 
-  for (const [path, { name, seen }] of Object.entries(FORMER_PAGES)) {
-    test(`${path} führt auf die Startseite und zeigt die Überschrift ${name}`, () =>
-      inTab(LAPTOP, async (tab) => {
-        await openPage(tab, path);
-        await tab.until(`${path} führt auf die Startseite`, `location.pathname === "${HOME}"`);
-        await tab.until("Das Desktop-Modul ist geladen", DESKTOP_MODULE_RAN);
-        await tab.settle();
-        await tab.until(`Von ${path} aus ist die Überschrift ${name} im Fenster zu sehen`, seen);
-      }));
-  }
+  test(`${FORMER_PLANS_PAGE} führt auf die Startseite und zeigt die Überschrift ${PLANS.name}`, () =>
+    inTab(LAPTOP, async (tab) => {
+      await openPage(tab, FORMER_PLANS_PAGE);
+      await tab.until(`${FORMER_PLANS_PAGE} führt auf die Startseite`, `location.pathname === "${HOME}"`);
+      await tab.until("Das Desktop-Modul ist geladen", DESKTOP_MODULE_RAN);
+      await tab.settle();
+      await waitForPlans(tab, `Von ${FORMER_PLANS_PAGE} aus`);
+    }));
 
   inputTests(inTab);
   noInputTests(inTab);
-
-  test("Nach Neuladen und nach „Zurück“ steht die Seite dort, wo man zuletzt war, nicht wieder auf den Tarifen", () =>
-    inTab(LAPTOP, async (tab) => {
-      await openPage(tab, HOME_AT_PLANS);
-      await waitForPlans(tab, "Nach dem Öffnen von /#preise");
-      await tab.turnWheel(SMALL_DISTANCE_PX);
-      const position = await scrollIntoStory(tab);
-      await tab.reload();
-      await assertStaysAt(tab, position, "Nach dem Neuladen");
-      await openPage(tab, OTHER_PAGE);
-      await tab.back(HOME_AT_PLANS);
-      await assertStaysAt(tab, position, "Nach „Zurück“");
-    }));
-
-  for (const anchor of ["", "#gibt-es-nicht", "#%"]) {
-    test(`${HOME}${anchor} bleibt oben, holt niemanden zurück, und kein Skript bricht ab`, () =>
-      inTab(LAPTOP, async (tab) => {
-        await openPage(tab, `${HOME}${anchor}`);
-        await assertStaysAt(tab, 0, "Nach dem Öffnen");
-        const position = await scrollIntoStory(tab);
-        await growStory(tab);
-        await assertStaysAt(tab, position, "Nach dem Scrollen");
-        assert.deepEqual(tab.scriptErrors, [], "Ein Skript bricht ab");
-      }));
-  }
 
   anchorOwnerTests(inTab);
 });

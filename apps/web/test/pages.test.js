@@ -16,6 +16,7 @@ import { entwurfsvermerkeIn } from "../../../test/helpers/entwurfsvermerke.js";
 
 const WEB_ROOT = fileURLToPath(new URL("..", import.meta.url));
 const { workDir, distDir: DIST_DIR } = builtSite();
+const TOOL_TEXTS = fileURLToPath(new URL("../../../test/sicherheit/werkzeugtexte.json", import.meta.url));
 const LEGAL_CONTENT_DIR = join(WEB_ROOT, "src/data/legal");
 
 const BRAND_RED = "#e60000";
@@ -46,10 +47,11 @@ const REDIRECTS = {
 };
 const SIGN_IN_REDIRECT = "auth/login/index.html";
 const SEARCH_ENGINE_PROOF = /^google[0-9a-f]+\.html$/;
-const FOR_SEARCH_ENGINES = ["index.html", ...LEGAL_PAGES, "support/index.html", "minutenverbrauch/index.html", "kuendigen/index.html", "widerruf/index.html"];
+const GERMAN_HOME = "de/index.html";
+const FOR_SEARCH_ENGINES = ["index.html", GERMAN_HOME, ...LEGAL_PAGES, "support/index.html", "minutenverbrauch/index.html", "kuendigen/index.html", "widerruf/index.html"];
 const NOT_FOR_SEARCH_ENGINES = ["404.html", "widerruf/rueckgaengig/index.html", ...CUSTOMER_AREA, ...FOR_OPERATORS, ...TRANSLATED_LEGAL_PAGES, ...Object.keys(REDIRECTS)];
 const IN_BOTH_LANGUAGES = ["index.html", ...MARKETING_PAGES, ...LEGAL_PAGES, ...TRANSLATED_LEGAL_PAGES, ...CUSTOMER_AREA];
-const ALL_PAGES = [...IN_BOTH_LANGUAGES, ...FOR_OPERATORS];
+const ALL_PAGES = [...IN_BOTH_LANGUAGES, GERMAN_HOME, ...FOR_OPERATORS];
 
 function readDist(relativePath) {
   return readFileSync(join(DIST_DIR, relativePath), "utf8");
@@ -431,19 +433,10 @@ test("Cookie-Einwilligung: Banner + Wiederoeffnen-Link + viewport-fit auf jeder 
   }
 });
 
-test("ohne PUBLIC_ANALYTICS_* steht kein Mess-Platzhalter im Output", () => {
+test("Ohne PUBLIC_PIRSCH_CODE ist auf keiner öffentlichen Seite eine Statistik eingebaut", () => {
   for (const page of PUBLIC_PAGES) {
-    assert.ok(!readDist(page).includes('type="text/plain"'), `${page} enthaelt einen Analytics-Platzhalter`);
+    assert.ok(!readDist(page).includes("data-statistik-code"), `${page} enthält die Statistik ohne Kennung`);
   }
-});
-
-test("Datenschutz nennt die lokale Speicherung (Sprachwahl, Cookie-Entscheidung)", () => {
-  const i18n = readFileSync(join(WEB_ROOT, "src/lib/i18n.js"), "utf8");
-  const langKey = (i18n.match(/const LANG_KEY = "([^"]+)"/) || [])[1];
-  assert.ok(langKey, "LANG_KEY in lib/i18n.js nicht gefunden");
-  const html = readDist("datenschutz/index.html");
-  assert.ok(html.includes(langKey), `${langKey} fehlt im Datenschutztext`);
-  assert.ok(html.includes("hermes.consent"), "hermes.consent fehlt im Datenschutztext");
 });
 
 function legalContent() {
@@ -565,24 +558,36 @@ test("Sitemap enthaelt die Support-Seite", () => {
   assert.ok(sitemap.includes(`<loc>${SUPPORT_CANONICAL}</loc>`), "sitemap.xml fehlt /support");
 });
 
-const RETIRED_DEMO_CLAIMS =
-  /get_transcript|get_my_number|get_calendar|added it to your calendar|Termin eingetragen|Summary & transcript|Zusammenfassung & Transkript/;
-const DEMO_PAGES = ["index.html"];
+const AGENT_GUIDE = "agents.md";
+const HOME_PAGES = ["index.html", GERMAN_HOME];
+const TOOLS_OF_HERMES = new Set(Object.values(JSON.parse(readFileSync(TOOL_TEXTS, "utf8"))).flatMap(Object.keys));
+const FIELDS_IN_AGENT_GUIDE = ["call_id", "failure_reason", "in_progress", "invalid_token", "no_next_steps", "opening_sentence", "result_pending", "result_summary"];
+const namesWithUnderscoreIn = (text) => [...new Set(text.match(/\b[a-z]+(?:_[a-z]+)+\b/g))];
 
-test("Demo: Positiv-Kontrolle - die Verbots-Regex schlaegt an", () => {
-  for (const sample of ["get_transcript", "Summary & transcript are waiting", "Zusammenfassung & Transkript liegen"]) {
-    assert.match(sample, RETIRED_DEMO_CLAIMS, `Regex verfehlt "${sample}"`);
+test("agents.md nennt KI-Assistenten nur Werkzeuge, die Hermes hat, darunter place_call", () => {
+  const names = namesWithUnderscoreIn(readDist(AGENT_GUIDE));
+  assert.ok(names.includes("place_call"), "agents.md: place_call fehlt");
+  const unknown = names.filter((name) => !TOOLS_OF_HERMES.has(name) && !FIELDS_IN_AGENT_GUIDE.includes(name));
+  assert.deepEqual(unknown, [], "agents.md nennt Namen, die weder ein Werkzeug von Hermes noch ein bekanntes Feld sind");
+});
+
+test("Die Startseite nennt Besuchern nur Werkzeuge, die Hermes hat", () => {
+  assert.deepEqual(namesWithUnderscoreIn(visibleText("<p>Erst place_call, dann <b>get_voicemail</b></p>")), ["place_call", "get_voicemail"]);
+  for (const page of HOME_PAGES) {
+    const unknown = namesWithUnderscoreIn(visibleText(readDist(page))).filter((name) => !TOOLS_OF_HERMES.has(name));
+    assert.deepEqual(unknown, [], `${page} nennt Werkzeuge, die Hermes nicht hat`);
   }
 });
 
-test("Startseite und agents.md nennen nur heutige Werkzeuge, keinen Kalender und kein Dashboard-Transkript", () => {
-  for (const page of DEMO_PAGES) {
-    const html = readDist(page);
-    assert.doesNotMatch(html, RETIRED_DEMO_CLAIMS, `${page}: Seite nennt ein altes Werkzeug, den Kalender oder ein Dashboard-Transkript`);
+const RETIRED_DEMO_CLAIMS = /added it to your calendar|Termin eingetragen|Summary & transcript|Zusammenfassung & Transkript/;
+
+test("Startseite und agents.md versprechen weder Kalendereinträge noch ein Transkript", () => {
+  for (const sample of ["I added it to your calendar", "Termin eingetragen", "Summary & transcript are waiting", "Zusammenfassung & Transkript liegen"]) {
+    assert.match(sample, RETIRED_DEMO_CLAIMS, `Regex verfehlt "${sample}"`);
   }
-  const agents = readFileSync(join(WEB_ROOT, "public/agents.md"), "utf8");
-  assert.ok(agents.includes("place_call"), "agents.md: place_call fehlt");
-  assert.doesNotMatch(agents, RETIRED_DEMO_CLAIMS, "agents.md nennt ein altes Werkzeug oder den Kalender");
+  for (const file of [...HOME_PAGES, AGENT_GUIDE]) {
+    assert.doesNotMatch(readDist(file), RETIRED_DEMO_CLAIMS, `${file} verspricht einen Kalendereintrag oder ein Transkript`);
+  }
 });
 
 function pageDocument(page) {

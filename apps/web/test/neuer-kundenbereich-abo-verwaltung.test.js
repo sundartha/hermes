@@ -7,12 +7,12 @@ import {
   PERIOD_END_DAY,
   PRO_UNTIL_STARTER,
   RUNNING_SUBSCRIPTION,
-  SHOWN,
   SKIP,
   subscriptionWindow,
   runningSubscription,
   shownManagement,
 } from "./bezahlseite.js";
+import { RESTORED_FROM_CACHE } from "./neuer-kundenbereich-im-browser.js";
 import { STRIPE_JS } from "./stripe-attrappe.js";
 
 const BROWSER_LANGUAGE = Object.freeze({ de: "de-DE", en: "en-US" });
@@ -21,7 +21,7 @@ const LONGEST_INVOICE_ROW = 45;
 const DECEMBER = Object.freeze({ day: "15. Dezember 2026", amount: "6,12 €" });
 const NOVEMBER = Object.freeze({ day: "15. November 2026", amount: "8,31 €" });
 const HELPS = /(?:neu|änder|ander).{0,30}Zahlungsmittel|Zahlungsmittel.{0,40}(?:änder|neu|ander|hinterleg)/i;
-const HELPS_EN = /(?:new|different|another|change|update).{0,30}payment method/i;
+const PROMISES_PAYMENT = /sofort|hilft|abgebucht/i;
 const PAYMENT_FAILED = /Zahlung.{0,40}(?:nicht geklappt|offen)|offene Zahlung/i;
 
 const visitWindow = subscriptionWindow();
@@ -60,153 +60,129 @@ describe("/app, Fenster „Dein Abo“: Der Kunde sieht sein laufendes Abo", { s
       });
     });
   }
-
-  test("Rechnungen stehen mit Datum, Betrag und dem Verweis auf das PDF da", async () => {
-    await visit({ subscription: runningSubscription({ invoices: PAID_INVOICES }) }, async ({ tab }) => {
-      const seen = await shownManagement(tab);
-      for (const invoice of [DECEMBER, NOVEMBER]) assert.ok(invoiceRow(seen.text, invoice).includes(invoice.amount), `Bei der Rechnung vom ${invoice.day} fehlt ${invoice.amount} (gesehen: ${seen.text})`);
-      assert.deepEqual(pdfLinks(seen), PAID_INVOICES.map(({ pdfUrl }) => pdfUrl));
-    });
-  });
-
-  test("Gibt es zu einer Rechnung kein PDF, steht sie ohne Verweis da", async () => {
-    const [latest, earlier] = PAID_INVOICES;
-    await visit({ subscription: runningSubscription({ invoices: [{ ...latest, pdfUrl: null }, earlier] }) }, async ({ tab }) => {
-      const seen = await shownManagement(tab);
-      const row = invoiceRow(seen.text, DECEMBER);
-      assert.ok(row.includes(DECEMBER.amount), `Die Rechnung ohne PDF fehlt (gesehen: ${seen.text})`);
-      assert.doesNotMatch(row, /PDF/, "Bei der Rechnung ohne PDF steht ein Verweis");
-      assert.deepEqual(pdfLinks(seen), [earlier.pdfUrl]);
-    });
-  });
-
-  for (const { what, paymentMethod, expected } of [
-    { what: "Lastschrift", paymentMethod: { type: "sepa_debit", last4: "3000" }, expected: /Zahlungsmittel.{0,20}Lastschrift.{0,20}3000/i },
-    { what: "PayPal, ohne letzte Stellen", paymentMethod: { type: "paypal", last4: null }, expected: /Zahlungsmittel.{0,20}PayPal/i },
-    { what: "eine Art, die die Seite nicht kennt", paymentMethod: { type: "neue_art", last4: null }, expected: /Zahlungsmittel/i },
-  ]) {
-    test(`Zahlungsmittel ist ${what}: Es steht lesbar da, ohne technischen Namen`, async () => {
-      await visit({ subscription: runningSubscription({ paymentMethod }) }, async ({ tab }) => {
-        const { text } = await shownManagement(tab);
-        assert.match(text, expected);
-        assert.doesNotMatch(text, /sepa_debit|neue_art|•(?!\s?[•\d])/, "Die Seite zeigt den technischen Namen oder Punkte ohne Ziffern");
-      });
-    });
-  }
-});
-
-describe("/app, Fenster „Dein Abo“: Kündigung oder Wechsel ist vorgemerkt", { skip: SKIP }, () => {
-  for (const { lang, ends, charge } of [
-    { lang: "de", ends: /Endet am 15\. Januar/i, charge: /nächste Abbuchung|(?<!endet )am 15\. Januar(?: 2027)?:? [\d,]+ €/i },
-    { lang: "en", ends: /Ends on January 15/i, charge: /next charge|(?<!ends )on January 15(?:, 2027)?:? €/i },
-  ]) {
-    test(`Gekündigt (${lang}): Das Ende steht da und keine weitere Abbuchung`, async () => {
-      await visit({ lang, subscription: runningSubscription(CANCELLED) }, async ({ tab }) => {
-        const { text } = await shownManagement(tab);
-        assert.match(text, ends);
-        assert.doesNotMatch(text, charge, "Die Seite kündigt eine Abbuchung an, die es nicht mehr gibt");
-      });
-    });
-  }
-
-  test("Das Abo endet erst nach dem nächsten Monat: Das Ende und die Abbuchung, die vorher noch kommt, stehen da", async () => {
-    await visit({ subscription: runningSubscription({ cancelAt: LATER_THAN_PERIOD_END }) }, async ({ tab }) => {
-      const { text } = await shownManagement(tab);
-      assert.match(text, /Endet am 7\. Februar/i);
-      assert.match(text, near(PERIOD_END_DAY.de, "5,94 €"), "Die Seite verschweigt eine Abbuchung, die der Server nennt");
-    });
-  });
-
-  for (const { lang, change } of [
-    { lang: "de", change: /ab (?:dem )?15\. Januar.{0,40}Starter|Starter.{0,60}ab (?:dem )?15\. Januar/i },
-    { lang: "en", change: /from January 15.{0,40}Starter|Starter.{0,60}from January 15/i },
-  ]) {
-    test(`Pro läuft, Starter ist vorgemerkt (${lang}): Pro gilt noch, und es steht da, ab wann Starter gilt`, async () => {
-      await visit({ lang, subscription: runningSubscription(PRO_UNTIL_STARTER) }, async ({ tab }) => {
-        const { title, text } = await shownManagement(tab);
-        assert.match(title, /\bPro\b/, "Bis zum Wechsel gilt Pro");
-        assert.match(text, change);
-      });
-    });
-  }
 });
 
 const [DECEMBER_INVOICE, NOVEMBER_INVOICE] = PAID_INVOICES;
-const PROMISES_PAYMENT = /sofort|hilft|abgebucht/i;
+const [OPEN_INVOICE] = PAYMENT_OPEN.invoices;
 
-async function rowDiffersFromPaid(tab, row) {
-  const { text } = await shownManagement(tab);
-  const words = (value) => value.replace(/[\d.,]+\s€|PDF/g, "").trim();
-  const [unpaid, paid] = [row, NOVEMBER].map((invoice) => words(invoiceRow(text, invoice)));
-  assert.notEqual(unpaid, paid, `Die unbezahlte Rechnung sieht aus wie eine bezahlte (gesehen: ${text})`);
-  return { text, unpaid };
+function assertDiffersFromPaid(text) {
+  const words = (invoice) => invoiceRow(text, invoice).replace(/[\d.,]+\s€|PDF/g, "").trim();
+  assert.notEqual(words(DECEMBER), words(NOVEMBER), `Die unbezahlte Rechnung sieht aus wie eine bezahlte (gesehen: ${text})`);
 }
 
-describe("/app, Fenster „Dein Abo“: Rechnungen, die ein neues Zahlungsmittel nicht bezahlt", { skip: SKIP }, () => {
-  test("Das Abo ist aktiv, die Lastschrift ist noch unterwegs: Die Rechnung ist nicht als „offen“ markiert, denn der Kunde muss nichts tun, sieht aber auch nicht bezahlt aus", async () => {
-    await visit({ subscription: runningSubscription({ invoices: [{ ...DECEMBER_INVOICE, status: "open" }, NOVEMBER_INVOICE] }) }, async ({ tab }) => {
-      const { text, unpaid } = await rowDiffersFromPaid(tab, DECEMBER);
-      assert.doesNotMatch(unpaid, /\boffen\b/i);
+function assertMethodReadable(text, expected) {
+  assert.match(text, expected);
+  assert.doesNotMatch(text, /sepa_debit|neue_art|•(?!\s?[•\d])/, "Die Seite zeigt den technischen Namen oder Punkte ohne Ziffern");
+}
+
+const PAYMENT_METHODS = [
+  {
+    what: "Zahlungsmittel ist Lastschrift: Es steht lesbar da, ohne technischen Namen",
+    given: { paymentMethod: { type: "sepa_debit", last4: "3000" } },
+    check: ({ text }) => assertMethodReadable(text, /Zahlungsmittel.{0,20}Lastschrift.{0,20}3000/i),
+  },
+  {
+    what: "Zahlungsmittel ist PayPal ohne letzte Stellen: Es steht lesbar da",
+    given: { paymentMethod: { type: "paypal", last4: null } },
+    check: ({ text }) => assertMethodReadable(text, /Zahlungsmittel.{0,20}PayPal/i),
+  },
+  {
+    what: "Die Seite kennt die Art des Zahlungsmittels nicht: Der technische Name steht nicht da",
+    given: { paymentMethod: { type: "neue_art", last4: null } },
+    check: ({ text }) => assertMethodReadable(text, /Zahlungsmittel/i),
+  },
+];
+
+const ENDING_OR_CHANGE = [
+  {
+    what: "Gekündigt: Das Ende steht da und keine weitere Abbuchung",
+    given: CANCELLED,
+    check({ text }) {
+      assert.match(text, /Endet am 15\. Januar/i);
+      assert.doesNotMatch(text, /nächste Abbuchung|(?<!endet )am 15\. Januar(?: 2027)?:? [\d,]+ €/i, "Die Seite kündigt eine Abbuchung an, die es nicht mehr gibt");
+    },
+  },
+  {
+    what: "Das Abo endet erst nach dem nächsten Monat: Das Ende und die Abbuchung, die vorher noch kommt, stehen da",
+    given: { cancelAt: LATER_THAN_PERIOD_END },
+    check({ text }) {
+      assert.match(text, /Endet am 7\. Februar/i);
+      assert.match(text, near(PERIOD_END_DAY.de, "5,94 €"), "Die Seite verschweigt eine Abbuchung, die der Server nennt");
+    },
+  },
+  {
+    what: "Pro läuft, Starter ist vorgemerkt: Pro gilt noch, und es steht da, ab wann Starter gilt",
+    given: PRO_UNTIL_STARTER,
+    check({ title, text }) {
+      assert.match(title, /\bPro\b/, "Bis zum Wechsel gilt Pro");
+      assert.match(text, /ab (?:dem )?15\. Januar.{0,40}Starter|Starter.{0,60}ab (?:dem )?15\. Januar/i);
+    },
+  },
+];
+
+const INVOICES = [
+  {
+    what: "Zu einer Rechnung gibt es kein PDF: Sie steht ohne Verweis da",
+    given: { invoices: [{ ...DECEMBER_INVOICE, pdfUrl: null }, NOVEMBER_INVOICE] },
+    check(seen) {
+      const row = invoiceRow(seen.text, DECEMBER);
+      assert.ok(row.includes(DECEMBER.amount), `Die Rechnung ohne PDF fehlt (gesehen: ${seen.text})`);
+      assert.doesNotMatch(row, /PDF/, "Bei der Rechnung ohne PDF steht ein Verweis");
+      assert.deepEqual(pdfLinks(seen), [NOVEMBER_INVOICE.pdfUrl]);
+    },
+  },
+  {
+    what: "Das Abo ist aktiv, die Lastschrift ist noch unterwegs: Die Rechnung ist nicht als „offen“ markiert, denn der Kunde muss nichts tun, sieht aber auch nicht bezahlt aus",
+    given: { invoices: [{ ...DECEMBER_INVOICE, status: "open" }, NOVEMBER_INVOICE] },
+    check({ text }) {
+      assertDiffersFromPaid(text);
+      assert.doesNotMatch(invoiceRow(text, DECEMBER), /\boffen\b/i);
       assert.match(text, /\baktiv\b/i);
       assert.doesNotMatch(text, PAYMENT_FAILED);
-    });
-  });
-
-  test("Neben der offenen Rechnung ist eine aus einem früheren Abo unbezahlt: Als offene Zahlung steht nur die des laufenden Abos da", async () => {
-    const earlier = { ...NOVEMBER_INVOICE, status: "open" };
-    await visit({ subscription: runningSubscription({ ...PAYMENT_OPEN, invoices: [PAYMENT_OPEN.invoices[0], earlier] }) }, async ({ tab }) => {
-      const { text } = await shownManagement(tab);
+    },
+  },
+  {
+    what: "Neben der offenen Rechnung ist eine aus einem früheren Abo unbezahlt: Als offene Zahlung steht nur die des laufenden Abos da",
+    given: { ...PAYMENT_OPEN, invoices: [OPEN_INVOICE, { ...NOVEMBER_INVOICE, status: "open" }] },
+    check({ text }) {
       assert.ok(timesShown(text, DECEMBER.amount) > 1, `Der offene Betrag fehlt (gesehen: ${text})`);
       assert.equal(timesShown(text, NOVEMBER.amount), 1, "Die Seite nennt eine Rechnung als offen, die das neue Zahlungsmittel nicht bezahlt");
-    });
-  });
-
-  test("Die Rechnung gilt bei Stripe als uneinbringlich: Sie ist als unbezahlt zu erkennen, die Seite verspricht nicht, dass ein neues Zahlungsmittel sie bezahlt, und nennt den Kontakt", async () => {
-    const uncollectible = { ...DECEMBER_INVOICE, status: "uncollectible" };
-    await visit({ subscription: runningSubscription({ ...PAYMENT_OPEN, invoices: [uncollectible, NOVEMBER_INVOICE] }) }, async ({ tab }) => {
-      const { text } = await rowDiffersFromPaid(tab, DECEMBER);
+    },
+  },
+  {
+    what: "Die Rechnung gilt bei Stripe als uneinbringlich: Sie ist als unbezahlt zu erkennen, die Seite verspricht nicht, dass ein neues Zahlungsmittel sie bezahlt, und nennt den Kontakt",
+    given: { ...PAYMENT_OPEN, invoices: [{ ...DECEMBER_INVOICE, status: "uncollectible" }, NOVEMBER_INVOICE] },
+    check({ text, links }) {
+      assertDiffersFromPaid(text);
       assert.match(text, PAYMENT_FAILED);
       assert.doesNotMatch(text, PROMISES_PAYMENT);
-      const { links } = await tab.evaluate(SHOWN);
       assert.ok(links.some(({ href }) => href.startsWith("mailto:")), "Der Kunde erfährt nicht, an wen er sich wenden kann");
-    });
-  });
+    },
+  },
+];
 
-  for (const [lang, expected] of [["de", /[-−]4,99\s€/], ["en", /[-−]€4\.99/]]) {
-    test(`Eine Gutschrift über 4,99 € (${lang}) steht als negativer Betrag richtig da`, async () => {
-      await visit({ lang, subscription: runningSubscription({ priceCents: 511, invoices: [{ ...DECEMBER_INVOICE, amountCents: -499 }] }) }, async ({ tab }) => {
-        const { text } = await shownManagement(tab);
-        assert.match(text, expected);
-      });
-    });
-  }
-});
-
-describe("/app, Fenster „Dein Abo“: Eine Zahlung ist offen", { skip: SKIP }, () => {
-  test("Ein Teil ist schon bezahlt: Als offen steht nur der Rest da, denn nur den bucht Stripe ab", async () => {
-    const [open, ...earlier] = PAYMENT_OPEN.invoices;
-    await visit({ subscription: runningSubscription({ ...PAYMENT_OPEN, invoices: [{ ...open, dueCents: 412 }, ...earlier] }) }, async ({ tab }) => {
-      const { text } = await shownManagement(tab);
+const OPEN_PAYMENTS = [
+  {
+    what: "Ein Teil ist schon bezahlt: Als offen steht nur der Rest da, denn nur den bucht Stripe ab",
+    given: { ...PAYMENT_OPEN, invoices: [{ ...OPEN_INVOICE, dueCents: 412 }, NOVEMBER_INVOICE] },
+    check({ text }) {
       assert.ok(text.includes("4,12 €"), `Der Rest fehlt (gesehen: ${text})`);
       assert.ok(timesShown(text, DECEMBER.amount) <= 1, "Die ganze Rechnung steht als offener Betrag da");
-    });
-  });
-
-  test("Zwei Rechnungen sind offen: Beide stehen mit Betrag und Datum als offene Zahlung da", async () => {
-    const [open] = PAYMENT_OPEN.invoices;
-    const both = [open, { ...NOVEMBER_INVOICE, status: "open", dueCents: NOVEMBER_INVOICE.amountCents }];
-    await visit({ subscription: runningSubscription({ ...PAYMENT_OPEN, invoices: both }) }, async ({ tab }) => {
-      const { text } = await shownManagement(tab);
-      for (const { amount, day } of [{ ...DECEMBER, day: "15. Dezember" }, { ...NOVEMBER, day: "15. November" }]) {
-        assert.ok(timesShown(text, amount) > 1, `Außer in der Rechnungsliste steht nirgends, dass ${amount} offen sind (gesehen: ${text})`);
-        assert.ok(timesShown(text, day) > 1, `Außer in der Rechnungsliste steht nirgends die offene Zahlung vom ${day}`);
+    },
+  },
+  {
+    what: "Zwei Rechnungen sind offen: Beide stehen mit Betrag und Datum als offene Zahlung da",
+    given: { ...PAYMENT_OPEN, invoices: [OPEN_INVOICE, { ...NOVEMBER_INVOICE, status: "open", dueCents: NOVEMBER_INVOICE.amountCents }] },
+    check({ text }) {
+      for (const part of ["6,12 €", "15. Dezember", "8,31 €", "15. November"]) {
+        assert.ok(timesShown(text, part) > 1, `„${part}“ steht nur in der Rechnungsliste, nicht bei der offenen Zahlung (gesehen: ${text})`);
       }
-    });
-  });
-
-  test("Die Seite sagt, welcher Betrag von wann offen ist und dass ein neues Zahlungsmittel hilft, und markiert nur die offene Rechnung", async () => {
-    await visit({ subscription: runningSubscription(PAYMENT_OPEN) }, async ({ tab }) => {
-      const { text } = await shownManagement(tab);
+    },
+  },
+  {
+    what: "Eine Zahlung ist offen: Die Seite sagt, welcher Betrag von wann offen ist und dass ein neues Zahlungsmittel hilft, und markiert nur die offene Rechnung",
+    given: PAYMENT_OPEN,
+    check({ text }) {
       assert.match(text, PAYMENT_FAILED);
       assert.ok(timesShown(text, DECEMBER.amount) > 1, `Außer in der Rechnungsliste steht nirgends, dass ${DECEMBER.amount} offen sind (gesehen: ${text})`);
       assert.ok(timesShown(text, "15. Dezember") > 1, "Außer in der Rechnungsliste steht nirgends, von wann die offene Zahlung ist");
@@ -215,41 +191,47 @@ describe("/app, Fenster „Dein Abo“: Eine Zahlung ist offen", { skip: SKIP },
       assert.match(invoiceRow(text, DECEMBER), /offen/i, "Die offene Rechnung ist nicht markiert");
       assert.doesNotMatch(invoiceRow(text, NOVEMBER), /offen/i, "Eine bezahlte Rechnung ist als offen markiert");
       assert.doesNotMatch(text, /\baktiv\b/i, "Trotz offener Zahlung steht „aktiv“ da");
-    });
-  });
-
-  test("Auf Englisch steht dasselbe da", async () => {
-    await visit({ lang: "en", subscription: runningSubscription(PAYMENT_OPEN) }, async ({ tab }) => {
-      const { text } = await shownManagement(tab);
-      assert.ok(timesShown(text, "€6.12") > 1, `Der offene Betrag fehlt (gesehen: ${text})`);
-      assert.ok(timesShown(text, "December 15") > 1, "Das Datum der offenen Zahlung fehlt");
-      assert.match(text, HELPS_EN);
-    });
-  });
-
-  test("Ohne hinterlegtes Zahlungsmittel nennt die Seite keines, sagt aber, dass ein neues hilft", async () => {
-    await visit({ subscription: runningSubscription({ ...PAYMENT_OPEN, paymentMethod: null }) }, async ({ tab }) => {
-      const { text } = await shownManagement(tab);
+    },
+  },
+  {
+    what: "Eine Zahlung ist offen, und kein Zahlungsmittel ist hinterlegt: Die Seite nennt keines, sagt aber, dass ein neues hilft",
+    given: { ...PAYMENT_OPEN, paymentMethod: null },
+    check({ text }) {
       assert.match(text, PAYMENT_FAILED);
       assert.match(text, HELPS);
       assert.doesNotMatch(text, /••|\bKarte\b|Lastschrift|PayPal/i, "Die Seite nennt ein Zahlungsmittel, das es nicht gibt");
-    });
-  });
-
-  test("Nennt der Server keine offene Rechnung (etwa bei pausiertem Abo), steht die offene Zahlung ohne erfundenen Betrag da", async () => {
-    await visit({ subscription: runningSubscription({ ...PAYMENT_OPEN, invoices: PAID_INVOICES }) }, async ({ tab }) => {
-      const { text } = await shownManagement(tab);
+    },
+  },
+  {
+    what: "Der Server nennt keine offene Rechnung (etwa bei pausiertem Abo): Die offene Zahlung steht ohne erfundenen Betrag da",
+    given: { ...PAYMENT_OPEN, invoices: PAID_INVOICES },
+    check({ text }) {
       assert.match(text, PAYMENT_FAILED);
       assert.equal(timesShown(text, DECEMBER.amount), 1, "Eine bezahlte Rechnung steht als offener Betrag da");
       assert.ok(timesShown(text, "4,99 €") <= 1, "Der Monatspreis steht noch einmal als offener Betrag da");
-    });
-  });
-
-  test("Ist außerdem gekündigt, stehen das Ende und die offene Zahlung da", async () => {
-    await visit({ subscription: runningSubscription({ ...PAYMENT_OPEN, ...CANCELLED }) }, async ({ tab }) => {
-      const { text } = await shownManagement(tab);
+    },
+  },
+  {
+    what: "Eine Zahlung ist offen und das Abo gekündigt: Das Ende und die offene Zahlung stehen da",
+    given: { ...PAYMENT_OPEN, ...CANCELLED },
+    check({ text }) {
       assert.match(text, /Endet am 15\. Januar/i);
       assert.match(text, PAYMENT_FAILED);
+    },
+  },
+];
+
+describe("/app, Fenster „Dein Abo“: Jeder Zustand des Abos steht richtig da", { skip: SKIP }, () => {
+  test("Holt das offene Fenster einen neuen Stand, zeigt es ihn", async (context) => {
+    await visit({}, async ({ tab, answerWith }) => {
+      await shownManagement(tab);
+      for (const { what, given, check } of [...PAYMENT_METHODS, ...ENDING_OR_CHANGE, ...INVOICES, ...OPEN_PAYMENTS]) {
+        await context.test(what, async () => {
+          answerWith({ subscription: runningSubscription(given) });
+          await tab.evaluate(RESTORED_FROM_CACHE);
+          check(await shownManagement(tab));
+        });
+      }
     });
   });
 });

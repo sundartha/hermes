@@ -26,7 +26,15 @@ function browserLang() {
   return language.split("-")[0].toLowerCase() === "de" ? "de" : "en";
 }
 
+export function festeSprache() {
+  const wurzel = globalThis.document?.documentElement;
+  const sprache = wurzel?.dataset?.festeSprache;
+  return SUPPORTED_LANGS.has(sprache) ? sprache : null;
+}
+
 export function getLang() {
+  const fest = festeSprache();
+  if (fest) return fest;
   let saved = null;
   try {
     saved = localStorage.getItem(LANG_KEY);
@@ -36,13 +44,17 @@ export function getLang() {
   return chosenLang ?? browserLang();
 }
 
-export function setLang(lang) {
-  const next = SUPPORTED_LANGS.has(lang) ? lang : "en";
-  chosenLang = next;
+export function merkeSprache(lang) {
+  chosenLang = lang;
   try {
-    localStorage.setItem(LANG_KEY, next);
+    localStorage.setItem(LANG_KEY, lang);
   } catch {
   }
+}
+
+export function setLang(lang) {
+  const next = SUPPORTED_LANGS.has(lang) ? lang : "en";
+  merkeSprache(next);
   document.documentElement.lang = next;
   document.dispatchEvent(new CustomEvent(LANG_EVENT));
   return next;
@@ -55,11 +67,12 @@ export function t(key, lang = getLang()) {
 const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
 
 function richNode(part, parent) {
-  if (typeof part === "string") return document.createTextNode(part);
+  const { ownerDocument } = parent;
+  if (typeof part === "string") return ownerDocument.createTextNode(part);
   const element =
     parent.namespaceURI === SVG_NAMESPACE
-      ? document.createElementNS(SVG_NAMESPACE, part.tag)
-      : document.createElement(part.tag);
+      ? ownerDocument.createElementNS(SVG_NAMESPACE, part.tag)
+      : ownerDocument.createElement(part.tag);
   element.textContent = part.text;
   if (part.className) element.className = part.className;
   if (part.href) element.setAttribute("href", part.href);
@@ -122,13 +135,13 @@ export const STRINGS = {
     cookieSettings: "Cookie settings",
 
     ckTitle: "Cookies & privacy",
-    ckQuote: "“Cookies for analytics and marketing? Only if you say yes.”",
+    ckQuote: "“May we count visits? Only if you say yes.”",
     ckText: ["Socrates ", { tag: "a", href: "/legal/privacy", text: "Privacy policy" }],
     ckNecessary: "Necessary",
     ckNecessaryDesc: "Language, login, this choice.",
     ckNecessaryAria: "Necessary — always on",
     ckStats: "Analytics",
-    ckStatsDesc: "Anonymous. Not active yet.",
+    ckStatsDesc: "Pirsch (Germany), without cookies.",
     ckMarketing: "Marketing",
     ckMarketingDesc: "Advertising. Not active yet.",
     ckAcceptAll: "Accept all",
@@ -173,13 +186,13 @@ export const STRINGS = {
     cookieSettings: "Cookie-Einstellungen",
 
     ckTitle: "Cookies & Datenschutz",
-    ckQuote: "„Cookies für Statistik und Marketing? Nur mit deinem Ja.“",
+    ckQuote: "„Dürfen wir Besuche zählen? Nur mit deinem Ja.“",
     ckText: ["Sokrates ", { tag: "a", href: "/datenschutz", text: "Datenschutz" }],
     ckNecessary: "Notwendig",
     ckNecessaryDesc: "Sprache, Login, diese Auswahl.",
     ckNecessaryAria: "Notwendig — immer aktiv",
     ckStats: "Statistik",
-    ckStatsDesc: "Anonym. Noch nicht aktiv.",
+    ckStatsDesc: "Pirsch (Deutschland), ohne Cookies.",
     ckMarketing: "Marketing",
     ckMarketingDesc: "Werbung. Noch nicht aktiv.",
     ckAcceptAll: "Alle akzeptieren",

@@ -1,8 +1,8 @@
-/* Kopfleiste, Band und Fuß auf der Startseite, nach vorlage/desktop (styles.css, saal.css, knoepfe.css). Das HTML kommt aus
+/* Kopfleiste auf der Startseite, nach vorlage/desktop (styles.css, saal.css, knoepfe.css). Das HTML kommt aus
    layouts/Rahmen.astro, die Unterseiten behalten styles/gestaltung/rahmen.css.
    :where hält das Gewicht klein, damit die Regeln von .flug-los (fluegel.css) gewinnen. */
 /* Dieselben Kanten wie .wrap (grund.css). */
-body:where(:has([data-fassung="desktop"])) > :is(.kopf, .fu) {
+body:where(:has([data-fassung="desktop"])) > .kopf {
   --rand: max(1.5 * var(--e), 4.5vw, 50% - 46 * var(--e), env(safe-area-inset-left) + 0.5rem, env(safe-area-inset-right) + 0.5rem);
 }
 
@@ -76,244 +76,6 @@ body:where(:has([data-fassung="desktop"])) > .kopf .k-klein {
   font-size: calc(0.9375 * var(--e));
 }
 
-body:where(:has([data-fassung="desktop"])) > .borte {
-  height: calc(2.25 * var(--e));
-  background-size: calc(2.25 * var(--e)) calc(2.25 * var(--e));
-}
-
-/* --fuss: Fuß und Borte zusammen. Schmal steht der Fuß in einer Spalte, ab 660 px in zwei Zeilen von je 2.75rem.
-   Hochkant ist --e groß, der Fuß behält dort die Schriftgröße, mit der seine Zeilen nebeneinander passen. */
-[data-fassung="desktop"] {
-  --fu-e: var(--e);
-  --fuss: calc(19 * var(--e));
-}
-
-/* Am Handy steht der Fuß dicht, damit er mit dem ganzen Schluss auf einen Bildschirm passt.
-   --zeile: Höhe einer Zeile der Tafel, auf hohen Handys etwas mehr. */
-@media (max-width: 559.98px) {
-  [data-fassung="desktop"],
-  body:where(:has([data-fassung="desktop"])) > .fu {
-    --zeile: clamp(2.75rem, 6.2svh, 3.25rem);
-  }
-
-  [data-fassung="desktop"] {
-    --fuss: calc(6.6 * var(--e) + 3 * var(--zeile) + 2.75rem);
-  }
-}
-
-@media (min-width: 560px) and (max-width: 659.98px) {
-  [data-fassung="desktop"] {
-    --fuss: calc(14.9 * var(--e) + 5.3125rem);
-  }
-}
-
-@media (min-width: 660px) {
-  [data-fassung="desktop"] {
-    --fuss: calc(2.25 * var(--e) + 5.75 * var(--fu-e) + 0.0625rem + max(2.75rem, 2.18 * var(--fu-e)) + max(2.75rem, 2.5 * var(--fu-e)));
-  }
-}
-
-@media (min-width: 660px) and (max-aspect-ratio: 1/1) {
-  [data-fassung="desktop"],
-  body:where(:has([data-fassung="desktop"])) > .fu {
-    --fu-e: clamp(0.875rem, 2.1vw, 1.25rem);
-  }
-
-  body:where(:has([data-fassung="desktop"])) > .fu {
-    --e: var(--fu-e);
-  }
-}
-
-/* Unter dem Seitenende zeigt Safari hinter seiner Leiste die Farbe von body. Solange der Fuß im Bild ist (scripts/startseite/fuss.js),
-   ist es seine, sonst stünde ein weinroter Streifen unter dem schwarzen Fuß. Oben bleibt es die des Startbildschirms. */
-body.neu[data-am-fuss] {
-  background: var(--nacht);
-}
-
-/* Fuß: .fu-unten löst sich auf, damit Marke, Sprachwahl, Verweise und Kündigen in einem Raster liegen. */
-body:where(:has([data-fassung="desktop"])) > .fu {
-  display: grid;
-  grid-template: "marke" "nav" "linie" "wahl" "recht" / minmax(0, 1fr);
-  gap: var(--e) calc(1.75 * var(--e));
-  align-items: center;
-  padding: calc(1.625 * var(--e)) var(--rand) calc(2.125 * var(--e));
-  font-size: calc(0.875 * var(--e));
-  --goldlinie: rgba(227, 185, 106, 0.36);
-}
-
-body:where(:has([data-fassung="desktop"])) > .fu::before {
-  content: "";
-  grid-area: linie;
-  border-top: max(1px, 0.0625rem) solid var(--goldlinie);
-}
-
-body:where(:has([data-fassung="desktop"])) > .fu .fu-unten {
-  display: contents;
-}
-
-@media (max-width: 559.98px) {
-  body:where(:has([data-fassung="desktop"])) > .borte {
-    height: calc(1.75 * var(--e));
-    background-size: calc(1.75 * var(--e)) calc(1.75 * var(--e));
-  }
-
-  body:where(:has([data-fassung="desktop"])) > .fu {
-    grid-template: "marke" "nav" "recht" "wahl" / minmax(0, 1fr);
-    row-gap: 0;
-    padding-block: calc(0.9375 * var(--e)) calc(0.625 * var(--e));
-  }
-
-  /* Die Marke steht mitten auf einer goldenen Linie, die nach außen ausläuft. */
-  body:where(:has([data-fassung="desktop"])) > .fu::before {
-    grid-area: marke;
-    height: max(1px, 0.0625rem);
-    border: 0;
-    background: linear-gradient(90deg, transparent, var(--goldlinie) 24% 76%, transparent);
-  }
-}
-
-/* Der Flügel steht als ::before, weil ein Sprachwechsel den Inhalt der Marke ersetzt. Die Zeile ist so hoch wie
-   der Flügel, der 0.375 --e nach oben hinausragt. */
-body:where(:has([data-fassung="desktop"])) > .fu .fu-marke {
-  position: relative;
-  grid-area: marke;
-  justify-self: start;
-  padding-left: calc(2.3125 * var(--e));
-  font-size: calc(1.4375 * var(--e));
-  line-height: calc(2.18 * var(--e));
-  letter-spacing: -0.01em;
-  white-space: nowrap;
-}
-
-body:where(:has([data-fassung="desktop"])) > .fu .fu-marke::before {
-  content: "";
-  position: absolute;
-  top: calc(-0.375 * var(--e));
-  left: 0;
-  width: calc(1.6875 * var(--e));
-  aspect-ratio: 434 / 657;
-  background: url("/assets/home/reel-fluegel-klein.webp") center / contain no-repeat;
-  transform: rotate(-8deg);
-}
-
-body:where(:has([data-fassung="desktop"])) > .fu .fu-marke small {
-  margin-left: calc(0.25 * var(--e));
-  font: 400 calc(0.8125 * var(--e)) / 1 var(--sans);
-  letter-spacing: inherit;
-  text-transform: none;
-}
-
-/* reading-flow: Tab folgt der sichtbaren Reihenfolge, die order ändert. Am ganzen Fuß würde es wegen
-   display: contents Knöpfe überspringen. */
-body:where(:has([data-fassung="desktop"])) > .fu :is(nav, .fu-knoepfe) {
-  reading-flow: flex-visual;
-}
-
-body:where(:has([data-fassung="desktop"])) > .fu nav {
-  grid-area: nav;
-  gap: 0 1.5rem;
-}
-
-body:where(:has([data-fassung="desktop"])) > .fu nav a {
-  min-height: 2.75rem;
-  font: 400 max(1.125rem, 1.1875 * var(--e)) / 1.1 var(--serif);
-  color: #e2d6c4;
-}
-
-body:where(:has([data-fassung="desktop"])) > .fu nav a[href^="mailto:"] {
-  order: 1;
-}
-
-body:where(:has([data-fassung="desktop"])) > .fu .fu-knoepfe {
-  grid-area: wahl;
-  gap: calc(0.25 * var(--e));
-  margin-left: calc(-0.5 * var(--e));
-}
-
-body:where(:has([data-fassung="desktop"])) > .fu .fu-knoepfe button {
-  min-height: max(2.5rem, 2.5 * var(--e));
-  padding: 0 calc(0.5 * var(--e));
-  font-size: max(0.8125rem, 0.8125 * var(--e));
-}
-
-body:where(:has([data-fassung="desktop"])) > .fu .fu-cookies {
-  order: 1;
-}
-
-body:where(:has([data-fassung="desktop"])) > .fu .fu-recht {
-  grid-area: recht;
-  gap: calc(0.625 * var(--e));
-  margin: 0;
-}
-
-/* Pflichtangaben: nie kleiner als auf den Unterseiten, auch wenn --e auf kleinen Laptops schrumpft. */
-body:where(:has([data-fassung="desktop"])) > .fu .fu-recht a {
-  min-height: 2.75rem;
-  padding: 0 var(--e);
-  font-size: max(0.9rem, 0.875 * var(--e));
-  font-weight: 400;
-  box-shadow: inset 0 0 0 max(1px, 0.0625rem) rgba(227, 185, 106, 0.55);
-  transition: background-color 0.2s;
-}
-
-/* Am Handy stehen alle Verweise in einer Tafel mit goldenen Linien: sechs gleich große Felder, darunter heller Kündigen und
-   Widerruf. Die Linien sind der Grund der Tafel, der zwischen den Feldern durchscheint. */
-@media (max-width: 559.98px) {
-  body:where(:has([data-fassung="desktop"])) > .fu .fu-marke {
-    justify-self: center;
-    margin-bottom: calc(0.6875 * var(--e));
-    padding-inline: calc(3.0625 * var(--e)) calc(0.875 * var(--e));
-    background: var(--nacht);
-  }
-
-  body:where(:has([data-fassung="desktop"])) > .fu .fu-marke::before {
-    left: calc(0.875 * var(--e));
-  }
-
-  body:where(:has([data-fassung="desktop"])) > .fu :is(nav, .fu-recht) {
-    gap: max(1px, 0.0625rem);
-    padding: max(1px, 0.0625rem);
-    background: linear-gradient(var(--goldlinie) 0 0), var(--nacht);
-  }
-
-  body:where(:has([data-fassung="desktop"])) > .fu nav {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    border-radius: 0.1875rem 0.1875rem 0 0;
-  }
-
-  body:where(:has([data-fassung="desktop"])) > .fu .fu-recht {
-    padding-top: 0;
-    border-radius: 0 0 0.1875rem 0.1875rem;
-  }
-
-  body:where(:has([data-fassung="desktop"])) > .fu :is(nav, .fu-recht) a {
-    justify-content: center;
-    min-height: var(--zeile);
-    border-radius: 0.125rem;
-    outline-offset: -0.1875rem;
-  }
-
-  body:where(:has([data-fassung="desktop"])) > .fu nav a {
-    background: #1c1813;
-  }
-
-  body:where(:has([data-fassung="desktop"])) > .fu .fu-recht a {
-    padding: 0 calc(0.375 * var(--e));
-    background: #33271c;
-    box-shadow: none;
-    line-height: 1.2;
-  }
-
-  body:where(:has([data-fassung="desktop"])) > .fu :is(nav, .fu-recht) a:active {
-    background: #45331f;
-  }
-
-  body:where(:has([data-fassung="desktop"])) > .fu .fu-knoepfe {
-    justify-content: space-between;
-    margin: calc(0.25 * var(--e)) calc(-0.5 * var(--e)) 0;
-  }
-}
-
 /* Schmal steht im Kopf neben der Marke nur „Anmelden“, als feine Linie wie ein Knopf. Der große Knopf steht gleich darunter. */
 @media (max-width: 640.98px) {
   body:where(:has([data-fassung="desktop"])) > .kopf .k-text {
@@ -348,32 +110,6 @@ body:where(:has([data-fassung="desktop"])) > .fu .fu-recht a {
   }
 }
 
-/* Die mittlere Spalte gehört oben den Verweisen und unten der Sprachwahl: So nimmt keine Zeile der anderen Platz. */
-@media (min-width: 660px) {
-  body:where(:has([data-fassung="desktop"])) > .fu {
-    grid-template: "marke nav nav" "linie linie linie" "wahl wahl recht" / auto 1fr auto;
-  }
-
-  body:where(:has([data-fassung="desktop"])) > .fu nav {
-    gap: 0 clamp(0.75rem, 2vw, 1.5rem);
-  }
-
-  body:where(:has([data-fassung="desktop"])) > .fu :is(nav, .fu-recht) {
-    justify-self: end;
-    justify-content: flex-end;
-  }
-}
-
-@media (hover: hover) and (pointer: fine) {
-  body:where(:has([data-fassung="desktop"])) > .fu :is(nav a, button):hover {
-    color: var(--stein);
-  }
-
-  body:where(:has([data-fassung="desktop"])) > .fu .fu-recht a:hover {
-    background: rgba(242, 236, 227, 0.1);
-  }
-}
-
 @media (min-width: 641px) and (hover: hover) and (pointer: fine) {
   body:where(:has([data-fassung="desktop"])) > .kopf .k-text:hover::after {
     transform: scaleX(1);
@@ -381,8 +117,7 @@ body:where(:has([data-fassung="desktop"])) > .fu .fu-recht a {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  body:where(:has([data-fassung="desktop"])) > .kopf .k-text::after,
-  body:where(:has([data-fassung="desktop"])) > .fu .fu-recht a {
+  body:where(:has([data-fassung="desktop"])) > .kopf .k-text::after {
     transition: none;
   }
 }

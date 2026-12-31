@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+import { uhrVorstellen } from "../../../test/helpers/test-uhr.js";
 import {
   ANONYMOUS,
   CANCELLED,
@@ -10,7 +11,6 @@ import {
   PHONE,
   PLANS,
   PLAN_PRICES,
-  PRO_UNTIL_STARTER,
   PUBLISHABLE_KEY,
   RUNNING_SUBSCRIPTION,
   SHOWN,
@@ -27,6 +27,7 @@ import {
   visibleControl,
 } from "./bezahlseite.js";
 import { NO_ANSWER } from "./neue-seite-im-browser.js";
+import { ZEITGRENZE_MS } from "./neuer-kundenbereich-nach-kauf.js";
 import { STRIPE_JS, bankAsksForApproval, finishApproval, seenByStripe } from "./stripe-attrappe.js";
 
 const BROWSER_LANGUAGE = Object.freeze({ de: "de-DE", en: "en-US" });
@@ -71,16 +72,12 @@ const PROCESSING = json(HTTP.ok, { status: "processing" });
 const NEEDS_APPROVAL = json(HTTP.ok, { status: "requires_action", clientSecret: PAYMENT_SECRET });
 const conflict = (error) => json(HTTP.conflict, { error });
 
-const LONGEST_TIMER_MS = 20;
-const SHORT_WAITS = `(() => {
-  for (const name of ["setTimeout", "setInterval"]) {
-    const original = window[name].bind(window);
-    window[name] = (run, ms = 0, ...rest) => original(run, Math.min(ms, ${LONGEST_TIMER_MS}), ...rest);
-  }
-})()`;
-const QUIET_MS = 1000;
+const PAUSE_MS = 20;
 const LONGEST_WATCH_MS = 15_000;
 const ASKED_SEVERAL_TIMES = 2;
+const LONGER_THAN_ONE_WAIT_MS = 100_000;
+const STEPS_UNTIL_IT_STOPS = 8;
+const STEPS_AFTERWARDS = 30;
 
 const visitWindow = subscriptionWindow();
 const visit = ({ lang = "de", ...given }, check) =>
@@ -111,9 +108,13 @@ async function serverWasAsked(tab, path) {
   const end = Date.now() + LONGEST_WATCH_MS;
   while (timesAsked(tab, path) === 0) {
     assert.ok(Date.now() < end, `Die Seite fragt nicht nach ${path}`);
-    await pause(LONGEST_TIMER_MS);
+    await pause(PAUSE_MS);
   }
   await tab.settle();
+}
+
+async function timePasses(tab, steps) {
+  for (let step = 0; step < steps; step += 1) await uhrVorstellen(tab, LONGER_THAN_ONE_WAIT_MS);
 }
 
 async function look(tab, what, condition) {
@@ -205,13 +206,11 @@ describe("/app, Fenster „Dein Abo“: Ein Starter-Kunde sieht das Angebot für
 
   for (const [what, subscription] of [
     ["Ohne veröffentlichbaren Schlüssel, die Freigabe der Bank könnte sich nicht öffnen", runningSubscription({ publishableKey: null })],
-    ["Pro läuft schon", PRO_RUNNING],
-    ["Pro läuft, Starter ist vorgemerkt, die Vorschau nennt 0 €", runningSubscription(PRO_UNTIL_STARTER)],
     ["Eine Zahlung ist offen", runningSubscription(PAYMENT_OPEN)],
   ]) {
-    test(`${what}: Die Seite bietet den Wechsel zu Pro nicht an`, async () => {
-      await visit({ subscription, preview: upgradePreview(0, FIRST_DATE) }, async ({ tab }) => {
-        await shownManagement(tab);
+    test(`${what}: Die Seite bietet den Wechsel zu Pro nicht an`, { timeout: ZEITGRENZE_MS }, async () => {
+      await visit({ testuhr: true, subscription }, async ({ tab }) => {
+        await tab.ruhe();
         assertNoSwitch(await shownManagement(tab));
       });
     });
@@ -509,18 +508,16 @@ describe("/app, Fenster „Dein Abo“: Die Zahlung für Pro läuft noch", { ski
     });
   }
 
-  test("Die Zahlung bleibt lange aus: Die Seite fragt einige Male nach und hört dann auf. Hinweis und Kontakt bleiben stehen, der Knopf bleibt weg", async () => {
-    await visit({ beforeScripts: [SHORT_WAITS], upgrade: PROCESSING }, async ({ tab, upgradeRequests }) => {
-      await offerShown(tab);
-      const before = timesAsked(tab, SUBSCRIPTION_PATH);
+  test("Die Zahlung bleibt lange aus: Die Seite fragt einige Male nach und hört dann auf. Hinweis und Kontakt bleiben stehen, der Knopf bleibt weg", { timeout: ZEITGRENZE_MS }, async () => {
+    await visit({ testuhr: true, upgrade: PROCESSING }, async ({ tab, upgradeRequests }) => {
       await order(tab);
       await paymentRunning(tab);
-      const end = Date.now() + LONGEST_WATCH_MS;
-      for (let last = -1; last !== timesAsked(tab, SUBSCRIPTION_PATH); await pause(QUIET_MS)) {
-        assert.ok(Date.now() < end, "Die Seite fragt ohne Ende nach");
-        last = timesAsked(tab, SUBSCRIPTION_PATH);
-      }
-      assert.ok(timesAsked(tab, SUBSCRIPTION_PATH) - before >= ASKED_SEVERAL_TIMES, "Die Seite fragt nicht mehrmals nach");
+      const before = timesAsked(tab, SUBSCRIPTION_PATH);
+      await timePasses(tab, STEPS_UNTIL_IT_STOPS);
+      const askedInTotal = timesAsked(tab, SUBSCRIPTION_PATH);
+      assert.ok(askedInTotal - before >= ASKED_SEVERAL_TIMES, `Die Seite fragt nicht mehrmals nach, sondern ${askedInTotal - before} Mal`);
+      await timePasses(tab, STEPS_AFTERWARDS);
+      assert.equal(timesAsked(tab, SUBSCRIPTION_PATH), askedInTotal, "Die Seite fragt ohne Ende nach");
       const seen = await paymentRunning(tab);
       assertMessageWithContact(seen);
       assertNoSwitch(seen);

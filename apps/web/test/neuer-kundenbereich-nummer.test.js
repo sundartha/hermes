@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
+import { uhrVorstellen } from "../../../test/helpers/test-uhr.js";
 import { CLIPBOARD_ALLOWED, CLIPBOARD_MISSING, CLIPBOARD_REFUSED, UNKNOWN_ADDRESS } from "./neue-seite-im-browser.js";
 import {
   ANSWERS, BROWSER_IS_AT_LOGIN, CARD_TEXT, COUNTRY_LABEL, DESKTOP, EMAIL, HELP_TARGET, IN_PAGE, LOGIN_TARGET, NUMBER, NUMBER_SHOWN, PAGE,
@@ -7,6 +8,7 @@ import {
   comeBackAfterAMinute, countryIsShown, linkIsShown, lookWhen, notActivated, openPage, openWithNumber,
   signedOut, siteOrigin, startAccountSite, stopAccountSite, textIsShown, withTab,
 } from "./neuer-kundenbereich-im-browser.js";
+import { ZEITGRENZE_MS } from "./neuer-kundenbereich-nach-kauf.js";
 
 const PAGE_BEFORE = UNKNOWN_ADDRESS;
 const CANCEL_WITHOUT_LOGIN = "/kuendigen";
@@ -177,12 +179,12 @@ function copyTests() {
     });
   });
 
-  test("Muss der Kunde die Nummer selbst kopieren, bleibt der Hinweis darauf stehen, statt nach einem Moment zu verschwinden", async () => {
-    await withTab({ beforeScripts: [CLIPBOARD_REFUSED] }, async (tab) => {
+  test("Muss der Kunde die Nummer selbst kopieren, bleibt der Hinweis darauf stehen, statt nach einem Moment zu verschwinden", { timeout: ZEITGRENZE_MS }, async () => {
+    await withTab({ testuhr: true, beforeScripts: [CLIPBOARD_REFUSED] }, async (tab) => {
       await openWithNumber(tab);
       assert.ok(await tab.evaluate(CLICK_COPY), "Bei der Nummer ist kein Knopf „Kopieren“ zu sehen");
       await tab.until("Die Seite sagt, dass die Nummer markiert ist", MARKED_HINT_SHOWN);
-      await new Promise((resolve) => setTimeout(resolve, READING_TIME_MS));
+      await uhrVorstellen(tab, READING_TIME_MS);
       assert.ok(await tab.evaluate(MARKED_HINT_SHOWN), "Der Hinweis „markiert“ ist verschwunden, bevor der Kunde kopieren konnte");
     });
   });

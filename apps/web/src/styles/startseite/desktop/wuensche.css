@@ -256,8 +256,10 @@
 @media (min-width: 560px) and (max-aspect-ratio: 1/1) {
   [data-fassung="desktop"] .wuensche {
     --m: min(calc(100vw / 740), calc(100vh / 990));
-    --flug: min(160 * var(--m), 20vw);
-    --gasse: calc(38 * var(--m));
+    --titel: min(72 * var(--m), 9.7vw);
+    --flug: min(14vw, 13vh);
+    --flug-oben: calc(16 * var(--m));
+    --flug-rechts: 5.5vw;
     --zeilen: 4;
     --innen: calc(30 * var(--m));
     --frage: calc(34 * var(--m));
@@ -266,26 +268,16 @@
   }
 
   [data-fassung="desktop"] .wunsch-saal {
-    grid-template: "bild titel" minmax(0, 1fr) "zettel zettel" auto / minmax(0, 1fr) auto;
-    column-gap: calc(24 * var(--m));
+    grid-template: "titel" auto "bild" minmax(0, 1fr) "zettel" auto / minmax(0, 1fr);
   }
 
   [data-fassung="desktop"] .wuensche h2 {
-    align-self: end;
-    margin: 0 var(--gasse) calc(28 * var(--m)) 0;
-    font-size: min(62 * var(--m), 7.7vw);
-  }
-
-  /* Der Flügel schwebt groß über dem Ende der Überschrift. Beim Weiterscrollen fliegt er durch die Gasse rechts neben ihr. Säße er mittig, wäre der Weg dorthin zu weit und er streifte die Schrift, säße er ganz rechts, ragte er beim Losfliegen aus dem Fenster. */
-  [data-fassung="desktop"] .wunsch-flugplatz {
-    position: static;
-    grid-area: titel;
-    justify-self: end;
-    margin: calc(20 * var(--m)) calc(14 * var(--m)) 0 0;
+    padding-top: calc(var(--titel-oben) - 0.11 * var(--titel));
+    font-size: var(--titel);
   }
 
   [data-fassung="desktop"] .wunsch-buehne {
-    margin: calc(30 * var(--m)) 0 0 calc(12 * var(--m) - var(--rand));
+    margin-top: calc(20 * var(--m));
   }
 }
 
@@ -312,6 +304,12 @@
     font-size: calc(46 * var(--m));
   }
 
+  /* Die Frage bricht vor „du dir?“ um. */
+  [data-fassung="desktop"] .wuensche h2 em {
+    max-width: 5.8em;
+    text-wrap: balance;
+  }
+
   /* Auf kurzen Handys ragt der Hut neben „du dir?“ hoch, so bleibt Hermes groß. */
   [data-fassung="desktop"] .wunsch-buehne {
     margin-top: calc(-30 * var(--m));
@@ -329,12 +327,6 @@
 @media (max-aspect-ratio: 1/1), (max-width: 559.98px) {
   [data-fassung="desktop"] .wunsch-saal {
     padding: 0 var(--rand) calc(1.1 * var(--innen));
-  }
-
-  /* Die Frage bricht vor „du dir?“ um. */
-  [data-fassung="desktop"] .wuensche h2 em {
-    max-width: 5.8em;
-    text-wrap: balance;
   }
 
   [data-fassung="desktop"] .wunsch-buehne {
@@ -399,7 +391,6 @@
 
 @media (min-width: 560px) and (max-aspect-ratio: 1/1) and (max-height: 800px) {
   [data-fassung="desktop"] .wuensche {
-    --flug: calc(140 * var(--m));
     --zeilen: 3;
   }
 }

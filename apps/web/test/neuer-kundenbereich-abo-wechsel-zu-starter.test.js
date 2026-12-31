@@ -8,7 +8,6 @@ import {
   PAYMENT_OPEN,
   PERIOD_END_DAY,
   PHONE,
-  PLANS,
   PLAN_PRICES,
   PRO_UNTIL_STARTER,
   RUNNING_SUBSCRIPTION,
@@ -25,6 +24,7 @@ import {
   visibleControl,
 } from "./bezahlseite.js";
 import { NO_ANSWER } from "./neue-seite-im-browser.js";
+import { ZEITGRENZE_MS } from "./neuer-kundenbereich-nach-kauf.js";
 import { STRIPE_JS } from "./stripe-attrappe.js";
 
 const BROWSER_LANGUAGE = Object.freeze({ de: "de-DE", en: "en-US" });
@@ -118,15 +118,6 @@ async function proStays(tab, lang = "de") {
   return seen;
 }
 
-async function plansWereAsked(tab) {
-  const end = Date.now() + LONGEST_WAIT_MS;
-  while (!tab.requests.some((url) => new URL(url).pathname === PLANS)) {
-    assert.ok(Date.now() < end, `Die Seite fragt nicht nach ${PLANS}`);
-    await new Promise((resolve) => setTimeout(resolve, PAUSE_MS));
-  }
-  await tab.settle();
-}
-
 describe("/app, Fenster „Dein Abo“: Ein Pro-Kunde wechselt zum Monatsende zu Starter", { skip: SKIP }, () => {
   for (const { lang, size } of [{ lang: "de" }, { lang: "en", size: PHONE }]) {
     test(`${lang}, nur mit der Tastatur: Vor dem Klick stehen der Preis von Starter und das Ende des bezahlten Monats da, danach, ab wann Starter gilt und dass Pro bis dahin bleibt`, async () => {
@@ -177,10 +168,9 @@ describe("/app, Fenster „Dein Abo“: Ein Pro-Kunde wechselt zum Monatsende zu
     });
   }
 
-  test("Der Preis von Starter lädt nicht: Es gibt keinen Knopf zum Wechseln, der Rest des Abos steht da", async () => {
-    await visit({ plans: SERVER_ERROR }, async ({ tab }) => {
-      await shownManagement(tab);
-      await plansWereAsked(tab);
+  test("Der Preis von Starter lädt nicht: Es gibt keinen Knopf zum Wechseln, der Rest des Abos steht da", { timeout: ZEITGRENZE_MS }, async () => {
+    await visit({ testuhr: true, plans: SERVER_ERROR }, async ({ tab }) => {
+      await tab.ruhe();
       const seen = await shownManagement(tab);
       assert.match(seen.title, /\bPro\b/);
       assert.equal(await tab.evaluate(isThere(TO_STARTER.de)), false, "Der Kunde soll wechseln, ohne den Preis zu kennen");
@@ -192,11 +182,11 @@ describe("/app, Fenster „Dein Abo“: Ein Pro-Kunde wechselt zum Monatsende zu
     ["Starter ist schon vorgemerkt", STARTER_NEXT],
     ["Eine Zahlung für Pro ist offen, der Server lehnt den Wechsel dann ab", PRO_UNPAID],
   ]) {
-    test(`${what}: Die Seite bietet den Wechsel zu Starter nicht an`, async () => {
-      await visit({ subscription }, async ({ tab }) => {
+    test(`${what}: Die Seite bietet den Wechsel zu Starter nicht an`, { timeout: ZEITGRENZE_MS }, async () => {
+      await visit({ testuhr: true, subscription }, async ({ tab }) => {
+        await tab.ruhe();
         await shownManagement(tab);
-        await shownManagement(tab);
-        assert.equal(await tab.evaluate(isThere(TO_STARTER.de)), false);
+        assert.equal(await tab.evaluate(isThere(TO_STARTER.de)), false, "Die Seite bietet den Wechsel zu Starter an");
       });
     });
   }

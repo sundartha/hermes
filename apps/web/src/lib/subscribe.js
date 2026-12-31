@@ -5,9 +5,9 @@ export function fill(text, values) {
   return Object.entries(values).reduce((out, [name, value]) => out.replace(`{${name}}`, () => String(value)), text);
 }
 
-export function talkTimeSentence(plan) {
-  if (!hasMoreTalkTime(plan)) return t("buchen.mengeStarter");
-  return fill(t("buchen.menge"), { verhaeltnis: formatTalkTimeRatio(plan, getLang()) });
+export function talkTimeSentence(plan, lang = getLang()) {
+  if (!hasMoreTalkTime(plan)) return t("buchen.mengeStarter", lang);
+  return fill(t("buchen.menge", lang), { verhaeltnis: formatTalkTimeRatio(plan, lang) });
 }
 
 export function paysTodaysPrice({ planSlug, priceCents }, plans) {

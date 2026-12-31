@@ -23,16 +23,14 @@ import {
   startSite,
   textOf,
   until,
+  untilLaterAnswerArrives,
 } from "./widerruf-seite.js";
 
 const ENDPOINT = "/api/widerruf/rueckgaengig";
 const CONTACT = "mailto:kontakt@sundartha.com";
-const STATISTICS_HOST = "https://statistik.example";
-const ANALYTICS = Object.freeze({
-  PUBLIC_ANALYTICS_PROVIDER: "plausible",
-  PUBLIC_ANALYTICS_HOST: STATISTICS_HOST,
-  PUBLIC_ANALYTICS_ID: "sundartha.com",
-});
+const STATISTICS_HOST = "https://api.pirsch.io";
+const STATISTICS_CODE = "0123456789abcdefghijABCDEFGHIJ01";
+const ANALYTICS = Object.freeze({ PUBLIC_PIRSCH_CODE: STATISTICS_CODE });
 const LINK_UUID = randomUUID();
 const SCHLUESSEL = `41.${LINK_UUID}`;
 const HASH = `#schluessel=${SCHLUESSEL}`;
@@ -48,7 +46,6 @@ const HTTP_BAD_GATEWAY = 502;
 const HTTP_SERVICE_UNAVAILABLE = 503;
 const DEADLINE_MS = 30_000;
 const LAST_SECOND_MS = 1_000;
-const LATE_ANSWER_MS = 200;
 const HEADERS_WITHOUT_PREFLIGHT = new Set(["accept", "accept-language", "content-language", "content-type"]);
 
 const BUTTON = { de: "Widerruf rückgängig machen", en: "Undo withdrawal" };
@@ -362,7 +359,7 @@ onEachPage("Kommt die Antwort zum ersten Link erst, während der zweite gesendet
     await press(page);
     assert.deepEqual(sentSchluessel(), [SCHLUESSEL, OTHER_SCHLUESSEL]);
     UNDONE(waiting[0]);
-    await new Promise((resolve) => setTimeout(resolve, LATE_ANSWER_MS));
+    await untilLaterAnswerArrives(site, page);
     assert.deepEqual(statementsOn(page), [], `die Antwort zum ersten Link steht unter dem zweiten: ${page.text()}`);
     assert.ok(isSending(page) && isLocked(undoButton(page)), "der zweite Link wird noch gesendet, die Seite zeigt das nicht mehr");
     json(HTTP_NOT_FOUND, { error: "not_found" })(waiting[1]);
@@ -508,7 +505,7 @@ onEachPage("Auch wer allen Cookies zustimmt, lädt auf der Rückgängig-Seite ke
     await acceptAllCookies(page);
     assert.equal(askedStatistics(page), false, "der Statistikdienst wird geladen und könnte den Schlüssel lesen");
     const markup = page.document.documentElement.outerHTML;
-    assert.ok(!markup.includes(STATISTICS_HOST), "das Statistik-Skript steht auf der Seite");
+    assert.ok(!markup.includes(STATISTICS_CODE), "die Statistik steht auf der Seite");
   });
   const form = await openPage(site, formPath);
   try {

@@ -18,6 +18,7 @@ import AnalyticsSlot from "../components/site/AnalyticsSlot.astro";
 import BiText from "../components/site/BiText.astro";
 import Marke from "../components/site/Marke.astro";
 
+// lang: Sprache, in der die Seite ausgeliefert wird. festeSprache: Sie bleibt in dieser Sprache (/de/).
 // noindex: für Seiten, die Suchmaschinen nicht aufnehmen sollen.
 // randlos: Die Seite füllt die ganze Breite und bringt Grund, Abstände und Schrift selbst mit.
 // grosserFluegel: siehe components/site/Marke.astro.
@@ -27,6 +28,8 @@ const {
   titleKey,
   description,
   descriptionKey,
+  lang = "en",
+  festeSprache = false,
   noindex = false,
   schmal = false,
   randlos = false,
@@ -35,6 +38,7 @@ const {
   statistik = true,
 } = Astro.props;
 const canonical = new URL(Astro.url.pathname, Astro.site);
+const OG_LOCALES = { en: "en_US", de: "de_DE" };
 const CONTACT = "kontakt@sundartha.com";
 // Das Bild, das WhatsApp und andere beim Teilen eines Links zeigen. Ohne Satz darin, damit es in jeder Sprache passt.
 const VORSCHAUBILD = "/assets/vorschau-teilen.jpg";
@@ -48,7 +52,7 @@ const legal = [
 ---
 
 <!doctype html>
-<html lang="en">
+<html lang={lang} data-feste-sprache={festeSprache ? lang : undefined}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
@@ -65,7 +69,7 @@ const legal = [
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
     <meta property="og:url" content={canonical} />
-    <meta property="og:locale" content="en_US" />
+    <meta property="og:locale" content={OG_LOCALES[lang]} />
     <meta property="og:image" content={new URL(VORSCHAUBILD, Astro.site)} />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
@@ -78,7 +82,7 @@ const legal = [
     {!schmal && (
       <header class="kopf">
         <Marke grosserFluegel={grosserFluegel} />
-        <a class="k-text" href={LOGIN_URL} data-i18n="kopf.anmelden">Sign in</a>
+        <a class="k-text" href={LOGIN_URL} data-statistik-ereignis="Anmelden" data-i18n="kopf.anmelden">Sign in</a>
         <slot name="kopf" />
       </header>
     )}

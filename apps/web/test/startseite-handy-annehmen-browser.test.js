@@ -4,7 +4,7 @@ import { builtSite, removeBuild } from "./gebaute-seite.js";
 import {
   assertClockRan, buttonNames, CALL_FUNCTIONS, callTools, CLOSE_PX, FINGER, isInCall, isRinging, problemsOf, saysOnPhone, textPartsOfPhone, WORDS,
 } from "./gespraech-im-browser.js";
-import { assertClean, findChrome, serveSite, shownText, startBrowser } from "./neue-seite-im-browser.js";
+import { assertClean, FAST_ANIMATIONS, findChrome, serveSite, shownText, startBrowser } from "./neue-seite-im-browser.js";
 import { ASSISTANT_OF_LOGO, assistantInHeadline, PHONE_UNDER_TEST } from "./startbildschirm-im-browser.js";
 import { HALF, inPage, inScope } from "./startseite-im-browser.js";
 import { SKIPPABLE_TIME } from "./zeit-ueberspringen.js";
@@ -14,6 +14,7 @@ const CONSENT_LOG_ALLOWED_AFTER_DECISION = `${APP}/api/cookie-consent`;
 const CHROME = findChrome();
 const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 
+const REAL_SPEED = Object.freeze({ animationSpeed: 1 });
 const PHONE = Object.freeze({ width: 390, height: 664 });
 
 const [FIRST_SENTENCE] = WORDS.en.sentences;
@@ -105,7 +106,7 @@ function answerTests(onPhone) {
     }));
 
   test("Der Knopf folgt dem Finger. Lässt man auf halbem Weg los, springt er zurück, und das Handy klingelt weiter", () =>
-    onPhone({}, async (tab) => {
+    onPhone(REAL_SPEED, async (tab) => {
       const pull = await pullKnob(tab, FINGER, TOO_SHORT);
       const moved = (await ask(tab, "placeOfKnob()")).left - pull.start.left;
       const pulled = pull.end.left - pull.start.left;
@@ -253,7 +254,7 @@ describe("Startseite auf dem Handy: Annehmen und Auflegen", { skip: SKIP }, () =
   });
 
   async function onPhone(options, check) {
-    const tab = await browser.openTab({ touch: true, ...PHONE, beforeScripts: [SKIPPABLE_TIME], ...options });
+    const tab = await browser.openTab({ touch: true, ...PHONE, ...FAST_ANIMATIONS, beforeScripts: [SKIPPABLE_TIME], ...options });
     try {
       await openRingingPhone(tab);
       await check(tab);

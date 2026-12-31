@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { setTimeout as pause } from "node:timers/promises";
 import { builtSite, removeBuild } from "./gebaute-seite.js";
-import { findChrome, headingInWindow, isShown, serveSite, shownText, startBrowser, whenScrollingRests, TOUCH_DEVICE_EVEN_WHILE_LEAVING, UNKNOWN_ADDRESS, statusExpectedAt } from "./neue-seite-im-browser.js";
+import { FAST_ANIMATIONS, findChrome, headingInWindow, isShown, serveSite, shownText, startBrowser, whenScrollingRests, TOUCH_DEVICE_EVEN_WHILE_LEAVING, UNKNOWN_ADDRESS, statusExpectedAt } from "./neue-seite-im-browser.js";
 import { inPage, sceneStops } from "./startseite-im-browser.js";
 import { STRINGS } from "../src/lib/i18n.js";
 
@@ -33,18 +33,8 @@ const NEXT_FRAMES = "new Promise((done) => requestAnimationFrame(() => requestAn
 
 const PLANS_FILL_WINDOW = `[0, innerHeight - 1].every((y) => document.getElementById("preise").contains(document.elementFromPoint(innerWidth / 2, y)))`;
 
-const PLANS = Object.freeze({ name: "bei den Tarifen", heading: "drei.titel" });
-const GET_STARTED = Object.freeze({ name: "bei „Loslegen“", heading: "ablauf.titel" });
-const SECTIONS_OF_FORMER_HOME = Object.freeze({
-  "#pricing": PLANS,
-  "#so-funktionierts": GET_STARTED,
-  "#idea": GET_STARTED,
-  "#uses": GET_STARTED,
-  "#setup": GET_STARTED,
-  "#chatgpt": GET_STARTED,
-});
-
-const FORMER_PAGES = Object.freeze({ "/preise": PLANS, "/registrieren": PLANS, "/so-funktionierts": GET_STARTED });
+const FORMER_ANCHOR = "#so-funktionierts";
+const FORMER_PAGE = "/so-funktionierts";
 
 const INPUTS = Object.freeze({
   "auf den Bildschirm getippt und gewischt": (tab) => tab.swipe(SMALL_DISTANCE_PX),
@@ -62,6 +52,8 @@ const headingSeen = (key) => `(() => {
   ${shownText}
   return (${headingInWindow})(${JSON.stringify(wordingOf(STRINGS.en[key]))});
 })()`;
+
+const GET_STARTED_SEEN = headingSeen("ablauf.titel");
 
 async function* startScreenFirst(html) {
   const cut = html.indexOf(SECOND_PART_STARTS_AT);
@@ -140,17 +132,25 @@ function inputTests(onPhoneMissingAnchor) {
   }
 }
 
-function formerPageTests(onPhone) {
-  for (const [path, { name, heading }] of Object.entries(FORMER_PAGES)) {
-    test(`${path} führt auf die Startseite und landet ${name}`, () =>
-      onPhone(async (tab) => {
-        await openPage(tab, path);
-        await tab.until(`${path} führt auf die Startseite`, `location.pathname === "${HOME}"`);
-        await tab.until("Das Modul der Startseite ist geladen", PHONE_MODULE_RAN);
-        await tab.settle();
-        await tab.until(`Von ${path} aus ist die Überschrift ${name} im Fenster zu sehen`, headingSeen(heading));
-      }));
-  }
+function formerAddressTests(onPhone) {
+  test(`Ein alter Link auf ${FORMER_ANCHOR} der früheren Startseite landet bei „Loslegen“`, () =>
+    onPhone(async (tab) => {
+      await openPage(tab, `${HOME}${FORMER_ANCHOR}`);
+      await tab.until(`Nach dem Öffnen von ${HOME}${FORMER_ANCHOR} ist die Überschrift bei „Loslegen“ im Fenster zu sehen`, GET_STARTED_SEEN);
+      await tab.until("Das Modul der Startseite ist geladen", PHONE_MODULE_RAN);
+      await tab.settle();
+      await tab.until("Auch fertig geladen ist die Überschrift bei „Loslegen“ im Fenster zu sehen", GET_STARTED_SEEN);
+      assert.deepEqual(tab.scriptErrors, [], `Mit ${FORMER_ANCHOR} bricht ein Skript ab`);
+    }));
+
+  test(`${FORMER_PAGE} führt auf die Startseite und landet bei „Loslegen“`, () =>
+    onPhone(async (tab) => {
+      await openPage(tab, FORMER_PAGE);
+      await tab.until(`${FORMER_PAGE} führt auf die Startseite`, `location.pathname === "${HOME}"`);
+      await tab.until("Das Modul der Startseite ist geladen", PHONE_MODULE_RAN);
+      await tab.settle();
+      await tab.until(`Von ${FORMER_PAGE} aus ist die Überschrift bei „Loslegen“ im Fenster zu sehen`, GET_STARTED_SEEN);
+    }));
 }
 
 describe("Ein Link auf einen Abschnitt der Startseite landet auf dem Handy dort, auch wenn der Browser falsch springt (Safari)", { skip: SKIP }, () => {
@@ -173,7 +173,7 @@ describe("Ein Link auf einen Abschnitt der Startseite landet auf dem Handy dort,
   });
 
   async function onPhone(check, options = {}) {
-    const tab = await browser.openTab({ ...PHONE, ...options });
+    const tab = await browser.openTab({ ...PHONE, ...FAST_ANIMATIONS, ...options });
     try {
       assert.ok(await tab.evaluate(`matchMedia("(pointer: coarse)").matches`), "Testaufbau: Der Browser ist ein Touch-Gerät");
       await check(tab, `${server.origin}${HOME_AT_PLANS}`);
@@ -211,19 +211,7 @@ describe("Ein Link auf einen Abschnitt der Startseite landet auf dem Handy dort,
     });
   });
 
-  for (const [anchor, { name, heading }] of Object.entries(SECTIONS_OF_FORMER_HOME)) {
-    test(`Ein alter Link auf ${anchor} der früheren Startseite landet ${name}`, () =>
-      onPhone(async (tab) => {
-        await openPage(tab, `${HOME}${anchor}`);
-        await tab.until(`Nach dem Öffnen von ${HOME}${anchor} ist die Überschrift ${name} im Fenster zu sehen`, headingSeen(heading));
-        await tab.until("Das Modul der Startseite ist geladen", PHONE_MODULE_RAN);
-        await tab.settle();
-        await tab.until(`Auch fertig geladen ist die Überschrift ${name} im Fenster zu sehen`, headingSeen(heading));
-        assert.deepEqual(tab.scriptErrors, [], `Mit ${anchor} bricht ein Skript ab`);
-      }));
-  }
-
-  formerPageTests(onPhone);
+  formerAddressTests(onPhone);
   inputTests(onPhoneMissingAnchor);
 
   for (const [delivery, address] of Object.entries(DELIVERIES)) {

@@ -6,7 +6,7 @@ import { Window } from "happy-dom";
 import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
 import { buildSite, removeBuild } from "./gebaute-seite.js";
 
-const ORIGIN = "http://sundartha.test";
+const ORIGIN = "http://sundartha.com";
 const ENDPOINT = "/api/widerruf";
 export const PREFILL_ENDPOINT = "/api/widerruf/angaben";
 const SIGN_IN_PATH = "/__test-anmelden";
@@ -320,6 +320,11 @@ export async function openPage(site, path, options = {}) {
     outgoing,
     wantsReload: () => reloadAsked,
   };
+}
+
+export async function untilLaterAnswerArrives(site, { window }) {
+  const later = await window.fetch(`${site.gateway.url}/`);
+  await later.text();
 }
 
 export async function reloadPage(site, page) {

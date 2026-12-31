@@ -11,7 +11,7 @@ export const LONGER_THAN_THE_WAY_BACK_MS = 2600;
 
 
 export const PAYMENT_FRAME = `document.querySelector("main iframe")`;
-export const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function wings() {
   return [...document.querySelectorAll("img")].filter((image) => /fluegel|wing/i.test(image.currentSrc) && !image.closest("footer") && isShown(image));
@@ -96,16 +96,16 @@ function offsetFrom(target) {
 
 function record() {
   window.wingSoFar = [];
-  const look = (now) => {
+  const look = () => {
     const shown = wings();
     const { left, top } = shown.length > 0 ? middleOf(shown[0].getBoundingClientRect()) : { left: null, top: null };
     const last = window.wingSoFar.at(-1);
     if (last?.left !== left || last?.top !== top || last?.count !== shown.length) {
-      window.wingSoFar.push({ count: shown.length, left, top, inLogo: shown.length === 1 && isInLogo(shown[0]), since: now });
+      window.wingSoFar.push({ count: shown.length, left, top, inLogo: shown.length === 1 && isInLogo(shown[0]) });
     }
     requestAnimationFrame(look);
   };
-  look(performance.now());
+  look();
 }
 
 const FUNCTIONS = [wings, logo, middleOf, isInLogo, onlyWingInLogo, gapBetween, isAt, innerPlace, hiddenByWing, landing, offsetFrom, record, isInWindow];

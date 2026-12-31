@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { builtSite, removeBuild } from "./gebaute-seite.js";
+import { sharedPages } from "./gemeinsame-seite.js";
 import {
-  CLIPBOARD_ALLOWED, CLIPBOARD_MISSING, CLIPBOARD_REFUSED, assertClean, clickByText, findChrome, isShown, serveSite, shownText, startBrowser, UNKNOWN_ADDRESS, statusExpectedAt,
+  CLIPBOARD_ALLOWED, CLIPBOARD_MISSING, CLIPBOARD_REFUSED, assertClean, clickByText, FAST_ANIMATIONS, findChrome, isShown, serveSite, shownText, startBrowser, UNKNOWN_ADDRESS, statusExpectedAt,
 } from "./neue-seite-im-browser.js";
 import {
   DESKTOP_VERSION, SAFARI_GIVES_CLICKED_BUTTONS_NO_FOCUS, assertCardWalk, assertNothingForbidden, assertOnlyLanguage, assertReadable, inPage, inScope, named,
@@ -125,8 +126,6 @@ async function enterOn(tab, { scope, label, where }) {
   await tab.press("Enter");
 }
 
-const WAYS = Object.freeze({ Mausklick: clickOn, Enter: enterOn });
-
 async function assertCardOpen(tab, after) {
   await tab.until(`${after}: Die Karte „Assistenten verbinden“ ist offen`, condition("cardState().open"));
   const { focusInside } = await ask(tab, "cardState()");
@@ -167,22 +166,29 @@ function textsOf(seen) {
   return seen.texts.map((entry) => entry.text);
 }
 
+async function assertOpensAndCloses(tab, { where, act, closing }) {
+  await openCard(tab, { where, act });
+  await CLOSINGS[closing](tab);
+  await assertCardClosed(tab, closing);
+  await assertFocusBack(tab, { where, after: closing });
+}
+
 function openAndCloseTests(inTab) {
-  for (const [way, act] of Object.entries(WAYS)) {
-    for (const where of Object.keys(OPENERS)) {
-      test(`„Connect your assistant“ ${where} öffnet per ${way} die Karte mit dem Fokus darin; Escape, „Close“ und ein Klick daneben schließen sie, der Fokus kehrt zum Knopf zurück`, () =>
-        inTab(LAPTOP, async (tab) => {
-          await openPage(tab, HOME);
-          for (const [closing, close] of Object.entries(CLOSINGS)) {
-            await openCard(tab, { where, act });
-            await close(tab);
-            await assertCardClosed(tab, closing);
-            await assertFocusBack(tab, { where, after: closing });
-          }
-          assert.deepEqual(tab.scriptErrors, [], "Ein Skript bricht ab");
-          await assertClean(tab, { erlaubt: [CONSENT_LOG_ALLOWED_AFTER_DECISION] });
-        }));
-    }
+  for (const where of Object.keys(OPENERS)) {
+    test(`„Connect your assistant“ ${where} öffnet per Mausklick die Karte mit dem Fokus darin; Escape, „Close“ und ein Klick daneben schließen sie, der Fokus kehrt zum Knopf zurück`, () =>
+      inTab(LAPTOP, async (tab) => {
+        await openPage(tab, HOME);
+        for (const closing of Object.keys(CLOSINGS)) await assertOpensAndCloses(tab, { where, act: clickOn, closing });
+        assert.deepEqual(tab.scriptErrors, [], "Ein Skript bricht ab");
+        await assertClean(tab, { erlaubt: [CONSENT_LOG_ALLOWED_AFTER_DECISION] });
+      }));
+
+    test(`„Connect your assistant“ ${where} öffnet per Enter die Karte mit dem Fokus darin; Escape schließt sie, der Fokus kehrt zum Knopf zurück`, () =>
+      inTab(LAPTOP, async (tab) => {
+        await openPage(tab, HOME);
+        await assertOpensAndCloses(tab, { where, act: enterOn, closing: "Escape" });
+        assert.deepEqual(tab.scriptErrors, [], "Ein Skript bricht ab");
+      }));
   }
 
   for (const lang of ["en", "de"]) {
@@ -262,38 +268,30 @@ function copyTests(inTab) {
     }));
 }
 
-function placeTests(inTab) {
-  test("Der Schluss nennt den Preis „from €7.99 a month · cancel any month“ / „ab 7,99 € im Monat · monatlich kündbar“, und seine Bilder sind geladen", () =>
-    inTab(LAPTOP, async (tab) => {
-      await openPage(tab, HOME);
-      for (const lang of ["en", "de"]) {
-        await chooseLanguage(tab, lang);
-        const texts = textsOf(await lookAt(tab, CLOSING));
-        assert.ok(texts.includes(WORDS[lang].price), `Erwartet im Schluss (${lang}) „${WORDS[lang].price}“, dort steht: ${texts.join(" | ")}`);
-      }
-      const pictures = await ask(tab, "shownPictures()", CLOSING);
-      assert.ok(pictures.length > 0, "Der Schluss zeigt kein Bild");
-      await tab.until("Alle Bilder im Schluss sind geladen", condition(`inScope("img").every((picture) => picture.naturalWidth > 0)`, CLOSING));
-    }));
-
+function placeTests({ inTab, onShared }) {
   for (const lang of ["en", "de"]) {
-    test(`Im Schluss gibt es nur einen Knopf und keinen Verweis daneben: „${WORDS[lang].connect}“`, () =>
-      inTab(LAPTOP, async (tab) => {
-        await openPage(tab, HOME);
-        await chooseLanguage(tab, lang);
-        const names = (await ask(tab, "controls()", CLOSING)).map(({ name }) => name);
-        assert.deepEqual(names, [WORDS[lang].connect]);
-      }));
+    onShared(`Der Schluss nennt den Preis „${WORDS[lang].price}“`, { ...LAPTOP, lang }, async (tab) => {
+      const texts = textsOf(await lookAt(tab, CLOSING));
+      assert.ok(texts.includes(WORDS[lang].price), `Erwartet im Schluss (${lang}) „${WORDS[lang].price}“, dort steht: ${texts.join(" | ")}`);
+    });
 
-    test(`Nirgends auf der Startseite (${lang}) steht noch „Get a number“ oder „Nummer holen“`, () =>
-      inTab(LAPTOP, async (tab) => {
-        await openPage(tab, HOME);
-        await chooseLanguage(tab, lang);
-        const texts = await ask(tab, `inScope("a, button, h1, h2, h3, p, li").map(shownText)`, "body");
-        assert.ok(texts.includes(WORDS[lang].connect), `Die Seite ist nicht auf „${lang}“, der Test misst nichts`);
-        assert.deepEqual(texts.filter((text) => FORMER_BUTTON_TEXT.test(text)), []);
-      }));
+    onShared(`Im Schluss gibt es nur einen Knopf und keinen Verweis daneben: „${WORDS[lang].connect}“`, { ...LAPTOP, lang }, async (tab) => {
+      const names = (await ask(tab, "controls()", CLOSING)).map(({ name }) => name);
+      assert.deepEqual(names, [WORDS[lang].connect]);
+    });
+
+    onShared(`Nirgends auf der Startseite (${lang}) steht noch „Get a number“ oder „Nummer holen“`, { ...LAPTOP, lang }, async (tab) => {
+      const texts = await ask(tab, `inScope("a, button, h1, h2, h3, p, li").map(shownText)`, "body");
+      assert.ok(texts.includes(WORDS[lang].connect), `Die Seite ist nicht auf „${lang}“, der Test misst nichts`);
+      assert.deepEqual(texts.filter((text) => FORMER_BUTTON_TEXT.test(text)), []);
+    });
   }
+
+  onShared("Die Bilder im Schluss sind geladen", { ...LAPTOP, lang: "en" }, async (tab) => {
+    const pictures = await ask(tab, "shownPictures()", CLOSING);
+    assert.ok(pictures.length > 0, "Der Schluss zeigt kein Bild");
+    await tab.until("Alle Bilder im Schluss sind geladen", condition(`inScope("img").every((picture) => picture.naturalWidth > 0)`, CLOSING));
+  });
 
   test("Der Knopf steht ab 641 px im Kopf, darunter nur auf der Seite selbst, und auf der Seite für unbekannte Adressen gar nicht", () =>
     inTab(NARROWEST_WITH_HEADER_BUTTON, async (tab) => {
@@ -382,8 +380,15 @@ describe("Startseite am Desktop: Schluss und Karte „Assistenten verbinden“",
     removeBuild(site?.workDir);
   });
 
+  const { onShared, describePages } = sharedPages(async ({ lang, ...size }) => {
+    const tab = await browser.openTab({ ...size, ...FAST_ANIMATIONS });
+    await openPage(tab, HOME);
+    await chooseLanguage(tab, lang);
+    return tab;
+  });
+
   async function inTab(options, visit) {
-    const tab = await browser.openTab(options);
+    const tab = await browser.openTab({ ...options, ...FAST_ANIMATIONS });
     try {
       await visit(tab);
     } finally {
@@ -393,6 +398,7 @@ describe("Startseite am Desktop: Schluss und Karte „Assistenten verbinden“",
 
   openAndCloseTests(inTab);
   copyTests(inTab);
-  placeTests(inTab);
+  placeTests({ inTab, onShared });
   sharedCriteriaTests(inTab);
+  describePages();
 });

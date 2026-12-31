@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { uhrAnhalten } from "../../../test/helpers/test-uhr.js";
 import { nummerStatusText } from "../../../src/i18n/nummer-status-text.ts";
 import { builtSite, GATEWAY_URL as GATEWAY, removeBuild } from "./gebaute-seite.js";
 import { answerAsStripe } from "./stripe-attrappe.js";
@@ -10,7 +11,7 @@ export const PAGE = "/app";
 export const PAYMENT_PATH = "/app/bezahlen";
 export const HELP_TARGET = "mailto:kontakt@sundartha.com";
 export const SIGNED_OUT_PATH = "/abgemeldet-beim-anbieter";
-const STATE_PATH = "/api/self-service/state";
+export const STATE_PATH = "/api/self-service/state";
 const LOGOUT_PATH = "/auth/logout";
 const PRIVATE_NUMBER_PATH = "/api/self-service/private-number";
 const MINUTE_PACKS_PATH = "/api/self-service/billing/minute-packs";
@@ -81,6 +82,7 @@ const CLOCK = `(() => {
   window.__spaeter = (ms) => { ahead += ms; };
 })();`;
 export const TAB_AND_CLOCK = `${HIDEABLE_TAB}\n${CLOCK}`;
+export const RESTORED_FROM_CACHE = `dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }))`;
 export const LEAVE_TAB = "__verbergen(true)";
 export const RETURN_TO_TAB = "__verbergen(false)";
 
@@ -251,6 +253,11 @@ export function textIsShown(text) {
   return `(() => { ${IN_PAGE}; return shownTexts().join(" ").includes(${JSON.stringify(text)}); })()`;
 }
 
+export const PAYMENT_LINKS_OUTSIDE_FOOTER = `(() => { ${IN_PAGE};
+  const toPayment = (selector) => shownElements(selector).filter(({ href }) => href && new URL(href).pathname === ${JSON.stringify(PAYMENT_PATH)});
+  return toPayment("a[href]").length - toPayment("footer a[href]").length;
+})()`;
+
 export const EVERYTHING_IN_DOCUMENT = `[document.body.outerHTML, ...[...document.querySelectorAll("input, textarea")].map((one) => one.value)].join(" | ")`;
 
 export const dialLinks = (seen) => seen.links.filter(({ href }) => href.startsWith("tel:")).map(({ text, href }) => ({ text, href }));
@@ -413,7 +420,7 @@ export function stateRequests(tab) {
   return tab.requests.filter((url) => new URL(url).pathname === STATE_PATH).length;
 }
 
-export async function withTab({ size = DESKTOP, lang = "de", beforeScripts, userAgent, reply = account, onWebsite = false }, check) {
+export async function withTab({ size = DESKTOP, lang = "de", beforeScripts, userAgent, reply = account, onWebsite = false, testuhr = false, answer = () => null }, check) {
   answerStateWith(reply);
   answerLogoutWith(notFound);
   logouts = 0;
@@ -422,8 +429,10 @@ export async function withTab({ size = DESKTOP, lang = "de", beforeScripts, user
   sentPhoneRequests = [];
   answerMinutePackOrdersWith(notFound());
   orders = [];
-  const tab = await browser.openTab({ ...size, browserLanguage: BROWSER_LANGUAGE[lang], beforeScripts, userAgent, answer: onWebsite ? answerAsWebsiteOrGateway : answerAsLoginOrStripe });
+  const answerElsewhere = onWebsite ? answerAsWebsiteOrGateway : answerAsLoginOrStripe;
+  const tab = await browser.openTab({ ...size, browserLanguage: BROWSER_LANGUAGE[lang], beforeScripts, userAgent, answer: (request) => answer(request) ?? answerElsewhere(request) });
   try {
+    if (testuhr) await uhrAnhalten(tab);
     await check(tab);
   } finally {
     await tab.close();

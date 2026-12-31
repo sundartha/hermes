@@ -50,6 +50,22 @@
   }
 }
 
+/* Am Computer beginnt die Überschrift so hoch wie in den anderen Abschnitten. --luft: was darunter frei bleibt, die Sanduhren
+   (drei-uhren.css) wachsen hinein. */
+@media (min-width: 1000px) and (min-aspect-ratio: 1001/1000) and (min-height: 640.02px) {
+  [data-fassung="desktop"] .preise {
+    --titel: min(5.1vw, 8.7vh);
+    --oben: calc(var(--titel-oben) - 0.13 * var(--titel));
+    --luft: max(0px, 100vh - var(--oben) - 1.02 * var(--titel) - 44.5 * var(--e));
+    justify-content: flex-start;
+    padding: var(--oben) 0 0;
+  }
+
+  [data-fassung="desktop"] .preise h2 {
+    font-size: var(--titel);
+  }
+}
+
 /* Schmale und hochkante Fenster ab 560 px (halber Bildschirm, Tablet). */
 @media (min-width: 560px) and (max-width: 700px), (min-width: 560px) and (max-aspect-ratio: 1/1) {
   [data-fassung="desktop"] .preise {
@@ -62,7 +78,9 @@
 @media (min-width: 560px) and (max-aspect-ratio: 1/1) {
   [data-fassung="desktop"] .preise {
     --h: min(calc(100vw / 740), calc(100vh / 990));
-    padding: calc(20 * var(--h)) 0;
+    --luft: max(0px, 100vh - 990 * var(--h));
+    justify-content: flex-start;
+    padding: calc(var(--titel-oben) - 0.11 * 66 * var(--h)) 0 calc(20 * var(--h));
   }
 
   [data-fassung="desktop"] .preise h2 {
@@ -96,12 +114,12 @@
   }
 }
 
-/* Am Handy (unter 560 px). --u: 1 auf einem Bildschirm von 402 × 717, auf kleineren im selben Verhältnis kleiner. --luft: was ein höherer Bildschirm
+/* Am Handy (unter 560 px). --u: 1 auf einem Bildschirm von 402 × 744, auf kleineren im selben Verhältnis kleiner. --luft: was ein höherer Bildschirm
    darüber hinaus an Platz hat, es verteilt sich auf die Abstände. */
 @media (max-width: 559.98px) {
   [data-fassung="desktop"] .preise {
-    --u: min(calc(1vw / 4.02), calc(1svh / 7.17));
-    --luft: max(0px, calc(100svh - 717 * var(--u)));
+    --u: min(calc(1vw / 4.02), calc(1svh / 7.44));
+    --luft: max(0px, calc(100svh - 744 * var(--u)));
     --e: calc(16 * var(--u));
     justify-content: flex-start;
     padding: 0;
