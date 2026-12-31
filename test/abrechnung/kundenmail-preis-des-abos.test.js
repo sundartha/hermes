@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { VORLAGEN } from "../../src/billing/kundenmail-vorlagen.ts";
+import { kaufrechnung } from "../gemeinsam/stripe-kaufrechnung.js";
 import { KAUF, aboAngelegt, aboGeaendert, gekauftesAbo, mitHermes } from "../helpers/vertragsbestaetigung-ablauf.js";
 
 const ZEITGRENZE_MS = 180_000;
@@ -67,6 +68,36 @@ for (const { fall, staende, betreffe, preis } of [
     const mails = await mailsNach(t, staende);
     assert.deepEqual(mails.map(({ subject }) => subject), betreffe);
     assert.deepEqual(preiszeilen(mails.at(-1)), [preis]);
+  });
+}
+
+const PERIODE = { beginn: KAUF_S, ende: Date.UTC(2027, 0, 24, 10, 0) / 1000 };
+const WECHSEL = { beginn: KUENDIGUNG_S, ende: Date.UTC(2027, 0, 24, 13, 5) / 1000 };
+const DAUERHAFT = { id: "di_gutschein", object: "discount", end: null };
+const wechselrechnung = (angaben) => ({ ...kaufrechnung({ id: "in_wechsel", einrichtung: null, ...angaben }), billing_reason: "subscription_update" });
+
+for (const { fall, staende, preis } of [
+  {
+    fall: "mit dauerhaft 50 % Rabatt: die Mail nennt 13,99 € wie die Rechnung des Wechsels, nicht den Listenpreis 27,99 €",
+    staende: [
+      starter({ ...PERIODE, betrag: 799, latest_invoice: kaufrechnung({ ...PERIODE, monat: { cent: 799, rabatt: 400 }, faellig: 599 }), discounts: [DAUERHAFT] }),
+      pro({ ...WECHSEL, betrag: 2799, latest_invoice: wechselrechnung({ ...WECHSEL, monat: { cent: 2799, rabatt: 1400 }, faellig: 1399 }), discounts: [DAUERHAFT] }),
+    ],
+    preis: "Preis: 13,99 € im Monat",
+  },
+  {
+    fall: "ohne Rabatt, direkt in Stripe und ohne neue Rechnung: die Mail nennt 27,99 € und hält die alte Rechnung über 7,99 € nicht für einen Rabatt",
+    staende: [
+      starter({ ...PERIODE, betrag: 799, latest_invoice: kaufrechnung({ ...PERIODE, faellig: 999 }), discounts: [] }),
+      pro({ ...PERIODE, betrag: 2799, latest_invoice: kaufrechnung({ ...PERIODE, faellig: 999 }), discounts: [] }),
+    ],
+    preis: "Preis: 27,99 € im Monat",
+  },
+]) {
+  test(`Tarifwechsel von Starter zu Pro ${fall}`, { timeout: ZEITGRENZE_MS }, async (t) => {
+    const mails = await mailsNach(t, staende);
+    assert.deepEqual(mails.map(({ subject }) => subject), ["Deine Bestellbestätigung für Hermes", "Du hast jetzt Hermes Pro"]);
+    assert.deepEqual(preiszeilen(mails[1]), [preis]);
   });
 }
 

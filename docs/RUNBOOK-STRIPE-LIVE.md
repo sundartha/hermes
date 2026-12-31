@@ -566,3 +566,16 @@ Preisen und Minuten, während der Server die alten berechnet.
 
 Das ist ein Notbehelf: Der nächste Sync stellt die Werte aus `render.yaml` wieder her. Für noch ältere Stände
 gelten die Hinweise in Abschnitt 14 und 15.
+
+## 18. Gutscheincodes anlegen
+
+Hermes setzt keinen Rabatt selbst fest. Die Mails nennen die Beträge der Stripe-Rechnung und die Dauer, die
+am Abo steht.
+
+Einen dauerhaften oder mehrmonatigen Gutschein über einen **festen Betrag** in Stripe auf das Produkt des
+Tarifs begrenzen („Auf bestimmte Produkte anwenden“). Ohne die Begrenzung verteilt Stripe den Betrag im
+ersten Monat auf Tarif und Einrichtung: 5 € auf 7,99 € und 2,00 € ergeben 3,99 € und 1,00 €. Die Mail nennt
+dann 3,99 € im Monat, ab dem zweiten Monat bucht Stripe aber nur 2,99 € ab.
+
+Prozentuale Gutscheine und solche nur für die erste Rechnung brauchen die Begrenzung nicht. Mit ihr bleibt
+die Einrichtung immer voll zu zahlen, auch bei 100 %.

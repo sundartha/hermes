@@ -35,7 +35,7 @@ for (const { fall, kauf, betreff, zeilen } of [
       "Enthalten: 1 Rufnummer",
       "Laufzeit: 1 Monat, verlängert sich monatlich",
       "Kündigen: jederzeit zum Ende des Zeitraums",
-      "Alle Preise inklusive Mehrwertsteuer. Hast du einen Gutschein eingelöst, steht der tatsächlich abgebuchte Betrag auf deiner Rechnung.",
+      "Alle Preise inklusive Mehrwertsteuer.",
       "Zum Kundenbereich:",
       "https://app.sundartha.com/app",
       HINWEIS_AUF_PDF.de,
@@ -56,7 +56,7 @@ for (const { fall, kauf, betreff, zeilen } of [
       "Enthalten: 1 Rufnummer",
       "Laufzeit: 1 Monat, verlängert sich monatlich",
       "Kündigen: jederzeit zum Ende des Zeitraums",
-      "Alle Preise inklusive Mehrwertsteuer. Hast du einen Gutschein eingelöst, steht der tatsächlich abgebuchte Betrag auf deiner Rechnung.",
+      "Alle Preise inklusive Mehrwertsteuer.",
       "Zum Kundenbereich:",
       "https://app.sundartha.com/app",
       HINWEIS_AUF_PDF.de,
@@ -77,7 +77,7 @@ for (const { fall, kauf, betreff, zeilen } of [
       "Included: 1 phone number",
       "Term: 1 month, renews monthly",
       "Cancellation: any time, effective at the end of the billing period",
-      "All prices include VAT. If you redeemed a voucher, the amount actually charged is shown on your invoice.",
+      "All prices include VAT.",
       "Go to your account:",
       "https://app.sundartha.com/app",
       HINWEIS_AUF_PDF.en,
@@ -98,14 +98,14 @@ for (const { fall, kauf, betreff, zeilen } of [
       "Included: 1 phone number",
       "Term: 1 month, renews monthly",
       "Cancellation: any time, effective at the end of the billing period",
-      "All prices include VAT. If you redeemed a voucher, the amount actually charged is shown on your invoice.",
+      "All prices include VAT.",
       "Go to your account:",
       "https://app.sundartha.com/app",
       HINWEIS_AUF_PDF.en,
     ],
   },
 ]) {
-  test(`Die Vertragsbestätigung für ${fall} nennt genau die Vertragsdaten, den Gutscheinhinweis und den Anhang mit Widerrufsbelehrung und AGB`, () => {
+  test(`Die Vertragsbestätigung für ${fall} nennt genau die Vertragsdaten, den Hinweis auf die Mehrwertsteuer und den Anhang mit Widerrufsbelehrung und AGB`, () => {
     const mail = vertragsmail(kauf);
     assert.equal(mail.subject, betreff);
     assert.deepEqual(zeilenVorDerFusszeile(mail), zeilen);
@@ -149,6 +149,37 @@ for (const { fall, betraege, deutsch, englisch } of [
       assert.deepEqual(text.slice(ab, ab + zeilen.length), zeilen);
       const html = woerter(sichtbareZeilen(mail).join("\n")).join(" ");
       const erwartet = woerter(zeilen.join("\n")).join(" ");
+      assert.ok(html.includes(erwartet), `erwartet im HTML: „${erwartet}“, tatsächlich: „${html}“`);
+    });
+  }
+}
+
+for (const { fall, preis, deutsch, englisch } of [
+  { fall: "ohne Gutschein", preis: { preisCents: 799 }, deutsch: "Preis: 7,99 € im Monat", englisch: "Price: €7.99 per month" },
+  { fall: "mit dauerhaft 100 %", preis: { preisCents: 0 }, deutsch: "Preis: 0,00 € im Monat", englisch: "Price: €0.00 per month" },
+  {
+    fall: "mit 100 % nur im ersten Monat",
+    preis: { preisCents: 0, danachCents: 799 },
+    deutsch: "Preis: 0,00 € für einen Monat, danach 7,99 € im Monat",
+    englisch: "Price: €0.00 for one month, then €7.99 per month",
+  },
+  {
+    fall: "mit 50 % für drei Monate",
+    preis: { preisCents: 399, danachCents: 799, rabattBis: "2027-03-24T10:00:00.000Z" },
+    deutsch: "Preis: 3,99 € im Monat bis 24.03.2027, danach 7,99 € im Monat",
+    englisch: "Price: €3.99 per month until 24 Mar 2027, then €7.99 per month",
+  },
+  { fall: "mit dauerhaft 5 € weniger", preis: { preisCents: 399 }, deutsch: "Preis: 3,99 € im Monat", englisch: "Price: €3.99 per month" },
+]) {
+  for (const { sprache, zeile } of [
+    { sprache: "de", zeile: deutsch },
+    { sprache: "en", zeile: englisch },
+  ]) {
+    test(`Kauf ${fall} (${sprache}): in Text und HTML steht „${zeile}“`, () => {
+      const mail = VORLAGEN.vertrag({ sprache, planSlug: "starter", vertragsschlussAt: new Date(MITTAG), daten: { minuten: null, ...preis } });
+      assert.deepEqual(mail.text.split("\n").filter((text) => /^(Preis|Price):/.test(text)), [zeile]);
+      const html = woerter(sichtbareZeilen(mail).join("\n")).join(" ");
+      const erwartet = woerter(`${zeile}\n${sprache === "de" ? "Einrichtung" : "Set-up"}`).join(" ");
       assert.ok(html.includes(erwartet), `erwartet im HTML: „${erwartet}“, tatsächlich: „${html}“`);
     });
   }

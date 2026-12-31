@@ -29,7 +29,7 @@ const WORTE = {
     rufnummer: (anzahl: number) => `${String(anzahl)} Rufnummer`,
     laufzeit: ["Laufzeit", "1 Monat, verlängert sich monatlich"],
     kuendigen: ["Kündigen", "jederzeit zum Ende des Zeitraums"],
-    gutschein: "Alle Preise inklusive Mehrwertsteuer. Hast du einen Gutschein eingelöst, steht der tatsächlich abgebuchte Betrag auf deiner Rechnung.",
+    mehrwertsteuer: "Alle Preise inklusive Mehrwertsteuer.",
     knopf: "Zum Kundenbereich",
   },
   en: {
@@ -46,7 +46,7 @@ const WORTE = {
     rufnummer: (anzahl: number) => `${String(anzahl)} phone number`,
     laufzeit: ["Term", "1 month, renews monthly"],
     kuendigen: ["Cancellation", "any time, effective at the end of the billing period"],
-    gutschein: "All prices include VAT. If you redeemed a voucher, the amount actually charged is shown on your invoice.",
+    mehrwertsteuer: "All prices include VAT.",
     knopf: "Go to your account",
   },
 } as const;
@@ -88,7 +88,7 @@ export function vertragsbestaetigung({ sprache, planSlug, vertragsschlussAt, dat
           worte.kuendigen,
         ],
       },
-      absatz(worte.gutschein),
+      absatz(worte.mehrwertsteuer),
       { art: "knopf", text: worte.knopf, ziel: KUNDENBEREICH },
       hinweisAufRechtsanhang(sprache),
     ],
