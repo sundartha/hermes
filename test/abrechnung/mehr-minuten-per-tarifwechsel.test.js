@@ -30,8 +30,8 @@ const VERBRAUCH_VOR_TAGEN = 1;
 const SITZUNG_DAUER_S = 3600;
 
 const NEUER_MINUTEN_TEXT =
-  "The call minutes included in your plan are used up. No call was placed. For more minutes right away, " +
-  "upgrade your plan under “Your subscription” in the Hermes dashboard.";
+  "The call minutes included in your plan are used up. No call was placed. " +
+  "You can see your remaining minutes in the Hermes dashboard.";
 const ALTER_SATZ = "More minutes become available when the next billing period starts.";
 
 const NUTZUNG_SQL = `INSERT INTO usage_event (id, tenant_id, call_id, kind, quantity, cost_cents, occurred_at, stripe_meter_sent)
