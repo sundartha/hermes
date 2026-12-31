@@ -105,6 +105,16 @@ async function bezahle(kauf, auftrag) {
   return bestaetige(kauf, auftrag);
 }
 
+function stelleZahlungsfeldHin(zahlungsfeld, laedtNicht) {
+  zahlungsfeld.on("loaderror", ({ error }) => {
+    console.error("[bezahlen]", error);
+    laedtNicht();
+  });
+  const ort = document.getElementById("zahlungsfeld");
+  meldeFokusWieEinEigenesFeld(zahlungsfeld, ort);
+  zahlungsfeld.mount(ort);
+}
+
 let verwerfeKasse = () => {};
 
 async function zeigeBestellung(plan, sitzung, ansicht) {
@@ -195,18 +205,13 @@ async function zeigeBestellung(plan, sitzung, ansicht) {
     zustimmungText: zustimmung.text,
     bezahle: (angaben) => bezahle(kauf, { angaben, gezeigt: kauf.gezeigterPreis(), zahlungsmittel: ZAHLUNGSFELD }),
     nachKaufversuch: erneuereApplePayBeiNeuemBetrag,
+    fokussiereApplePay: () => applePay?.knopf.fokussiere(),
   });
   trageNummernlandEin(nummernlaender);
   trageTarifEin(plan);
   ansicht.zeige("bestellung");
   zahlungsfeld = checkout.createPaymentElement(ZAHLUNGSFELD_OPTIONEN);
-  zahlungsfeld.on("loaderror", ({ error }) => {
-    console.error("[bezahlen]", error);
-    gibAuf("zahlungLaedtNicht");
-  });
-  const ort = document.getElementById("zahlungsfeld");
-  meldeFokusWieEinEigenesFeld(zahlungsfeld, ort);
-  zahlungsfeld.mount(ort);
+  stelleZahlungsfeldHin(zahlungsfeld, () => gibAuf("zahlungLaedtNicht"));
   stelleApplePayHin();
 }
 

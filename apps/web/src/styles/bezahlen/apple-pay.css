@@ -30,3 +30,27 @@
 #applePayKnopf iframe {
   max-width: calc(100% + 8px);
 }
+
+.apple-pay .platz {
+  position: relative;
+}
+
+/* Solange Angaben fehlen, fängt diese Schaltfläche den Klick ab. Zu sehen ist weiter Stripes Knopf darunter, von ihr nur der Fokusrahmen. */
+#applePayPruefung,
+#applePayPruefung:hover:enabled {
+  position: absolute;
+  inset: 0;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  transform: none;
+  forced-color-adjust: none;
+}
+
+@media (forced-colors: active) {
+  #applePayPruefung:focus-visible {
+    outline-color: CanvasText;
+  }
+}

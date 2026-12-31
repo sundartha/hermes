@@ -440,7 +440,7 @@ function reportButton() {
   for (const type of ["click", "focus", "blur"]) button.addEventListener(type, () => parent.postMessage({ fieldEvent: type }, "*"));
   addEventListener("focus", () => button.focus());
 }
-const APPLE_PAY_BUTTON = `<!doctype html><title>Apple Pay</title><style>button { position: fixed; inset: 4px; border: 0; background: #000; color: #fff; }</style><button>Apple Pay</button><script>(${reportButton})()</script>`;
+const APPLE_PAY_BUTTON = `<!doctype html><title>Apple Pay</title><style>button { position: fixed; inset: 4px; border: 0; background: #000; color: #fff; forced-color-adjust: none; }</style><button>Apple Pay</button><script>(${reportButton})()</script>`;
 
 const CORS = { "Access-Control-Allow-Origin": "*" };
 const asJson = (value) => ({ headers: { ...CORS, "Content-Type": "application/json" }, body: JSON.stringify(value) });

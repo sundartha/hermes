@@ -129,7 +129,9 @@ const CONTACT = "kontakt@sundartha.com";
         <p><a class="knopf" data-anmelden href="/auth/login" data-i18n="buchen.anmeldenWeiter">{t("buchen.anmeldenWeiter", "en")}</a></p>
       </div>
       <button id="kaufen" type="submit" data-i18n="buchen.kaufen">{t("buchen.kaufen", "en")}</button>
-      <ApplePay />
+      <ApplePay>
+        <button id="applePayPruefung" type="button" aria-label={t("buchen.mitApplePay", "en")} data-i18n-attr="aria-label:buchen.mitApplePay"></button>
+      </ApplePay>
     </form>
     <form id="gutscheinFormular" hidden></form>
 
