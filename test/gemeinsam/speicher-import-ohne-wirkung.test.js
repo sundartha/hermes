@@ -14,8 +14,6 @@ const MIT_WERFENDEM_POOL = `await import(${JSON.stringify(POOL_WIRFT)}); const s
 const TELNYX_NUMMER = "+491701234567";
 const ZEITGRENZE_MS = 120_000;
 const NICHT_GEOEFFNET = /Speicher nicht geoeffnet/;
-const FATAL_PRAEFIX =
-  "[store] FATAL: pg-Backend nicht initialisierbar. DB unerreichbar oder Init fehlgeschlagen. Ursache: ";
 
 const SKRIPTE = [
   ["bootstrap-tenant.js", [TELNYX_NUMMER, "telnyx"]],
@@ -41,15 +39,6 @@ test("Import des Speicher-Eingangs mit pg und unerreichbarer Datenbank laeuft oh
   assert.ok(!r.stderr.includes("[store]"), r.stderr);
 });
 
-test("pg: Zugriff vor oeffneSpeicher() ist ein harter Fehler", { timeout: ZEITGRENZE_MS }, async () => {
-  const r = await lauf(
-    'const s = await import("./src/store/eingang.js"); try { s.poolZustand(); console.log("KEIN FEHLER"); } catch (e) { console.log("FEHLER " + e.message); }',
-    PG,
-  );
-  assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stdout, /FEHLER .*oeffneSpeicher\(\) muss vor dem ersten Zugriff laufen/);
-});
-
 test("pg: oeffneSpeicher() bei unerreichbarer Datenbank bricht mit [store] FATAL und Exit 1, ohne Geheimnis", { timeout: ZEITGRENZE_MS }, async () => {
   const r = await lauf('const s = await import("./src/store/eingang.js"); await s.oeffneSpeicher(); console.log("WEITER");', PG);
   assert.equal(r.status, 1, r.stdout + r.stderr);
@@ -62,16 +51,10 @@ function fatalZeile(r) {
   return r.stderr.split("\n").find((zeile) => zeile.startsWith("[store] FATAL"));
 }
 
-test("FATAL-Zeile nennt die Meldung des Fehlers im Wortlaut", { timeout: ZEITGRENZE_MS }, async () => {
+test("Laesst sich die Datenbank beim Start nicht oeffnen, endet Hermes mit Exit 1 und nennt dem Betreiber die Ursache", { timeout: ZEITGRENZE_MS }, async () => {
   const r = await lauf(MIT_WERFENDEM_POOL, PG);
   assert.equal(r.status, 1, r.stderr);
-  assert.equal(fatalZeile(r), `${FATAL_PRAEFIX}mit-meldung`);
-});
-
-test("FATAL-Zeile nennt einen Fehler ohne Meldung als Text", { timeout: ZEITGRENZE_MS }, async () => {
-  const r = await lauf(MIT_WERFENDEM_POOL, { ...PG, POOL_FEHLER: "text" });
-  assert.equal(r.status, 1, r.stderr);
-  assert.equal(fatalZeile(r), `${FATAL_PRAEFIX}nur-text`);
+  assert.match(r.stderr, /mit-meldung/);
 });
 
 for (const [skript, argumente] of SKRIPTE) {

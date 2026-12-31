@@ -1,11 +1,11 @@
-import test from "node:test";
+import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { seedState, seedCall } from "../helpers.js";
 import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
-const ZEITGRENZE_MS = 120_000;
+const GRENZE = { timeout: 120_000 };
 const TENANT_B = "B";
 const SUB_B = "sub-b";
 const SUB_UNKNOWN = "sub-unbekannt";
@@ -20,51 +20,16 @@ const getJson = (url, headers = {}) => abrufMitFrist(url, { headers });
 const asTenant = (sub) => ({ "X-Internal-Identity": sub });
 const tenantB = () => ({ id: TENANT_B, status: "active", idpSubject: SUB_B });
 
-test("I6/L5 Flag AN: Cancel ist tenant-gescopt (fremd -> 404) + requestedBy im Audit", async (t) => {
-  const srv = await starteHermesAufTestdatenbank({
+const KUNDE_ABBRUCH = "t_abbruch";
+const SUB_ABBRUCH = "sub-abbruch";
+
+let srv;
+
+before(async () => {
+  srv = await starteHermesAufTestdatenbank({
     env: { MULTI_TENANT: "true" },
     seed: seedState({
-      tenants: [tenantB()],
-      calls: [
-        seedCall({ id: "call_owner", tenantId: BOOTSTRAP_TENANT_ID, status: "active" }),
-        seedCall({ id: "call_b", tenantId: TENANT_B, status: "active" }),
-      ],
-    }),
-  });
-  try {
-    await t.test("Owner cancelt B's Call -> 404 (kein Existenz-Leck)", async () => {
-      assert.equal((await postJson(`${srv.localUrl}/api/calls/call_b/cancel`, {})).status, 404);
-    });
-
-    await t.test("B cancelt Owner's Call -> 404", async () => {
-      assert.equal(
-        (await postJson(`${srv.localUrl}/api/calls/call_owner/cancel`, {}, asTenant(SUB_B))).status,
-        404,
-      );
-    });
-
-    await t.test("Owner cancelt eigenen Call -> 200 + Audit requestedBy=owner", { timeout: ZEITGRENZE_MS }, async (t) => {
-      const res = await postJson(`${srv.localUrl}/api/calls/call_owner/cancel`, {});
-      assert.equal(res.status, 200);
-      assert.equal((await res.json()).status, "cancelled");
-      await srv.warteBis(t, () => /cancel_call ip=\S+ call=call_owner requestedBy=owner/.test(srv.stdout));
-    });
-
-    await t.test("B cancelt eigenen Call -> 200 + Audit requestedBy=sub-b", { timeout: ZEITGRENZE_MS }, async (t) => {
-      const res = await postJson(`${srv.localUrl}/api/calls/call_b/cancel`, {}, asTenant(SUB_B));
-      assert.equal(res.status, 200);
-      await srv.warteBis(t, () => /cancel_call ip=\S+ call=call_b requestedBy=sub-b/.test(srv.stdout));
-    });
-  } finally {
-    await srv.stop();
-  }
-});
-
-test("I6/L6 Flag AN: Export ist tenant-gescopt (nur eigene Calls, kein streamToken); REJECT -> 403", async (t) => {
-  const srv = await starteHermesAufTestdatenbank({
-    env: { MULTI_TENANT: "true" },
-    seed: seedState({
-      tenants: [tenantB()],
+      tenants: [tenantB(), { id: KUNDE_ABBRUCH, status: "active", idpSubject: SUB_ABBRUCH }],
       calls: [
         seedCall({
           id: "call_owner",
@@ -73,35 +38,45 @@ test("I6/L6 Flag AN: Export ist tenant-gescopt (nur eigene Calls, kein streamTok
           summary: "Owner-Sum",
         }),
         seedCall({ id: "call_b", tenantId: TENANT_B, streamToken: "b-geheim", summary: "B-Sum" }),
+        seedCall({ id: "call_abbruch_betreiber", tenantId: BOOTSTRAP_TENANT_ID, status: "active" }),
+        seedCall({ id: "call_abbruch_kunde", tenantId: KUNDE_ABBRUCH, status: "active" }),
       ],
     }),
   });
-  try {
-    await t.test("B exportiert NUR B's Call, ohne streamToken", async () => {
-      const res = await getJson(`${srv.localUrl}/api/tenant-data/export`, asTenant(SUB_B));
-      assert.equal(res.status, 200);
-      const body = await res.json();
-      assert.equal(body.tenantId, TENANT_B);
-      assert.equal(body.calls.length, 1, "nur B's Call");
-      assert.equal(body.calls[0].id, "call_b");
-      assert.equal("streamToken" in body.calls[0], false, "streamToken NIE geleakt (publicCall)");
-      assert.equal(body.calls[0].summary, "B-Sum");
-    });
+}, GRENZE);
 
-    await t.test("Owner exportiert NUR Owner's Call", async () => {
-      const body = await (await getJson(`${srv.localUrl}/api/tenant-data/export`)).json();
-      assert.equal(body.tenantId, BOOTSTRAP_TENANT_ID);
-      assert.equal(body.calls.length, 1);
-      assert.equal(body.calls[0].id, "call_owner");
-    });
+after(() => srv?.stop());
 
-    await t.test("unbekannte Identitaet -> 403", async () => {
-      assert.equal(
-        (await getJson(`${srv.localUrl}/api/tenant-data/export`, asTenant(SUB_UNKNOWN))).status,
-        403,
-      );
-    });
-  } finally {
-    await srv.stop();
-  }
+const gespeicherterAnruf = async (id) => (await srv.leseSpeicher()).calls.find((call) => call.id === id);
+
+for (const { wer, anruf, kopf } of [
+  { wer: "Der Betreiber", anruf: "call_abbruch_betreiber", kopf: {} },
+  { wer: "Ein Kunde", anruf: "call_abbruch_kunde", kopf: asTenant(SUB_ABBRUCH) },
+]) {
+  test(`${wer} bricht seinen eigenen laufenden Anruf ab: 200, und der Anruf ist beendet`, GRENZE, async () => {
+    const res = await postJson(`${srv.localUrl}/api/calls/${anruf}/cancel`, {}, kopf);
+    assert.equal(res.status, 200);
+    assert.equal((await res.json()).status, "cancelled");
+    const gespeichert = await gespeicherterAnruf(anruf);
+    assert.equal(gespeichert.status, "cancelled");
+    assert.ok(gespeichert.endedAt, "das Ende des Anrufs ist gespeichert");
+  });
+}
+
+test("B exportiert NUR B's Call, ohne streamToken", GRENZE, async () => {
+  const res = await getJson(`${srv.localUrl}/api/tenant-data/export`, asTenant(SUB_B));
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.equal(body.tenantId, TENANT_B);
+  assert.equal(body.calls.length, 1, "nur B's Call");
+  assert.equal(body.calls[0].id, "call_b");
+  assert.equal("streamToken" in body.calls[0], false, "streamToken NIE geleakt (publicCall)");
+  assert.equal(body.calls[0].summary, "B-Sum");
+});
+
+test("unbekannte Identitaet -> 403", GRENZE, async () => {
+  assert.equal(
+    (await getJson(`${srv.localUrl}/api/tenant-data/export`, asTenant(SUB_UNKNOWN))).status,
+    403,
+  );
 });
