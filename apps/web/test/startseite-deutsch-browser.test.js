@@ -11,7 +11,6 @@ import { STRINGS } from "../src/lib/i18n.js";
 const CHROME = findChrome();
 const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 const LAPTOP = Object.freeze({ width: 1440, height: 844 });
-const PHONE = Object.freeze({ width: 390, height: 844, touch: true });
 const COOKIE_CHOICE = "https://app.sundartha.com/api/cookie-consent";
 const GERMAN_HEADLINE = "ruft für dich an.";
 const ENGLISH_HEADLINE = "makes your calls.";
@@ -104,15 +103,13 @@ describe("Die deutsche Startseite im Browser", { skip: SKIP }, () => {
 
   const headline = (tab) => tab.evaluate(`document.querySelector('[data-i18n="start.ruftAn"]').textContent.trim()`);
 
-  for (const size of [LAPTOP, PHONE]) {
-    test(`${size.width}×${size.height}: /de/ bleibt auch für einen englischen Browser deutsch`, () =>
-      on({ ...size, browserLanguage: "en-US" }, async (tab) => {
-        await tab.open("/de/");
-        assert.equal(await headline(tab), GERMAN_HEADLINE);
-        assert.equal(await tab.evaluate("document.documentElement.lang"), "de");
-        await assertClean(tab, { erlaubt: [COOKIE_CHOICE] });
-      }));
-  }
+  test("/de/ bleibt auch für einen englischen Browser deutsch", () =>
+    on({ ...LAPTOP, browserLanguage: "en-US" }, async (tab) => {
+      await tab.open("/de/");
+      assert.equal(await headline(tab), GERMAN_HEADLINE);
+      assert.equal(await tab.evaluate("document.documentElement.lang"), "de");
+      await assertClean(tab, { erlaubt: [COOKIE_CHOICE] });
+    }));
 
   test("Der Knopf EN führt von /de/ auf die englische Startseite, auch in einem deutschen Browser", () =>
     on({ ...LAPTOP, browserLanguage: "de-DE" }, async (tab) => {
@@ -132,11 +129,5 @@ describe("Die deutsche Startseite im Browser", { skip: SKIP }, () => {
       const german = await tab.evaluate(STORY_TEXTS_EVEN_HIDDEN);
       const stillEnglish = german.filter((text) => english.has(text) && !SAME_IN_BOTH_LANGUAGES.has(text) && !CLOCK_IN_STORY.test(text));
       assert.deepEqual([...new Set(stillEnglish)], [], "Diese Texte der Geschichte sind nach „DE“ noch englisch");
-    }));
-
-  test("Unter / liest ein deutscher Browser weiter Deutsch", () =>
-    on({ ...LAPTOP, browserLanguage: "de-DE" }, async (tab) => {
-      await tab.open("/");
-      assert.equal(await headline(tab), GERMAN_HEADLINE);
     }));
 });

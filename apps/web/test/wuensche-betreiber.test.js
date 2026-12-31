@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
 import { builtSite, removeBuild } from "./gebaute-seite.js";
+import { sharedPages } from "./gemeinsame-seite.js";
 import { assertClean, clickByText, findChrome, gatewayCsp, serveSite, startBrowser } from "./neue-seite-im-browser.js";
 import { DESKTOP, IN_PAGE, LOGIN_TARGET, PHONE, SKIP, account, json, linkIsShown, noConnection, serverError, signedOut, textIsShown } from "./neuer-kundenbereich-im-browser.js";
 
@@ -70,12 +71,17 @@ async function beenden() {
   removeBuild(gebaut?.workDir);
 }
 
-async function aufDerSeite({ lesen, dashboard, loeschen = entfernt, size = DESKTOP, pfad = SEITE }, pruefe) {
+async function oeffne({ lesen, dashboard, loeschen = entfernt, size = DESKTOP, pfad = SEITE }) {
   antworten = { lesen, loeschen, dashboard };
   geloescht = [];
   const tab = await browser.openTab({ ...size, browserLanguage: "de-DE" });
+  assert.equal(await tab.open(pfad), HTTP_OK);
+  return tab;
+}
+
+async function aufDerSeite(besuch, pruefe) {
+  const tab = await oeffne(besuch);
   try {
-    assert.equal(await tab.open(pfad), HTTP_OK);
     await pruefe(tab);
     await assertClean(tab);
   } finally {
@@ -86,10 +92,7 @@ async function aufDerSeite({ lesen, dashboard, loeschen = entfernt, size = DESKT
 const steht = (tab, text) => tab.until(`„${text}“ steht da`, textIsShown(text));
 const klicke = async (tab, name) => assert.equal(await tab.evaluate(clickByText("main button", name)), true, `Der Knopf „${name}“ ist da`);
 
-describe("Kundenwünsche für Betreiber: lesen und löschen", { skip: SKIP }, () => {
-  before(starten);
-  after(beenden);
-
+function lesenUndLoeschen() {
   test("Der Betreiber liest Eingang, Text und Adresse; was ein Besucher als HTML schreibt, bleibt Text", async () => {
     await aufDerSeite({ lesen: seite([SMS, KALENDER]) }, async (tab) => {
       await steht(tab, "SMS schreiben.");
@@ -159,11 +162,17 @@ describe("Kundenwünsche für Betreiber: lesen und löschen", { skip: SKIP }, ()
       assert.equal(await tab.evaluate(textIsShown("Ältere Wünsche")), false);
     });
   });
-});
+}
 
-describe("Kundenwünsche für Betreiber: Zugang, Ausfall und Größen", { skip: SKIP }, () => {
-  before(starten);
-  after(beenden);
+function zugangAusfallUndGroessen() {
+  const { onShared, describePages } = sharedPages((size) => oeffne({ lesen: seite([SMS, KALENDER]), size }));
+
+  const mitZweiWuenschen = (name, size, pruefe) =>
+    onShared(name, size, async (tab) => {
+      await steht(tab, "SMS schreiben.");
+      await pruefe(tab);
+      await assertClean(tab);
+    });
 
   for (const { wer, lesen, text } of [
     { wer: "Wer nicht angemeldet ist, bekommt den Weg zur Anmeldung", lesen: signedOut, text: "Bitte melde dich an." },
@@ -190,31 +199,25 @@ describe("Kundenwünsche für Betreiber: Zugang, Ausfall und Größen", { skip: 
   });
 
   for (const { name, size } of GROESSEN) {
-    test(`${name}: Der Betreiber liest den neuesten Wunsch, ohne zu scrollen`, async () => {
-      await aufDerSeite({ lesen: seite([SMS, KALENDER]), size }, async (tab) => {
-        await steht(tab, "SMS schreiben.");
-        const unterkante = await tab.evaluate(`document.querySelector("main li [data-text]").getBoundingClientRect().bottom`);
-        assert.ok(unterkante <= size.height, `Der Text endet bei ${unterkante} px, das Fenster bei ${size.height} px`);
-      });
+    mitZweiWuenschen(`${name}: Der Betreiber liest den neuesten Wunsch, ohne zu scrollen`, size, async (tab) => {
+      const unterkante = await tab.evaluate(`document.querySelector("main li [data-text]").getBoundingClientRect().bottom`);
+      assert.ok(unterkante <= size.height, `Der Text endet bei ${unterkante} px, das Fenster bei ${size.height} px`);
     });
 
-    test(`${name}: Überschrift und Weg zum Dashboard stehen ganz sichtbar über den Wünschen`, async () => {
-      await aufDerSeite({ lesen: seite([SMS, KALENDER]), size }, async (tab) => {
-        await steht(tab, "SMS schreiben.");
-        const verdeckt = await tab.evaluate(`(() => {
-          const rand = document.querySelector("main").getBoundingClientRect();
-          const links = document.querySelector("main li").getBoundingClientRect().left;
-          return ["h1", "header a[href='/app']"].filter((wahl) => {
-            const ziel = document.querySelector(wahl);
-            const { left, right, top, bottom } = ziel.getBoundingClientRect();
-            const oben = document.elementFromPoint((left + right) / 2, (top + bottom) / 2);
-            const text = document.createRange();
-            text.selectNodeContents(ziel);
-            return oben !== ziel || bottom > rand.top || text.getBoundingClientRect().right > innerWidth - links;
-          });
-        })()`);
-        assert.deepEqual(verdeckt, []);
-      });
+    mitZweiWuenschen(`${name}: Überschrift und Weg zum Dashboard stehen ganz sichtbar über den Wünschen`, size, async (tab) => {
+      const verdeckt = await tab.evaluate(`(() => {
+        const rand = document.querySelector("main").getBoundingClientRect();
+        const links = document.querySelector("main li").getBoundingClientRect().left;
+        return ["h1", "header a[href='/app']"].filter((wahl) => {
+          const ziel = document.querySelector(wahl);
+          const { left, right, top, bottom } = ziel.getBoundingClientRect();
+          const oben = document.elementFromPoint((left + right) / 2, (top + bottom) / 2);
+          const text = document.createRange();
+          text.selectNodeContents(ziel);
+          return oben !== ziel || bottom > rand.top || text.getBoundingClientRect().right > innerWidth - links;
+        });
+      })()`);
+      assert.deepEqual(verdeckt, []);
     });
 
     test(`${name}: Auch ein sehr langes Wort und eine lange Adresse ragen nicht über den Rand`, async () => {
@@ -226,12 +229,11 @@ describe("Kundenwünsche für Betreiber: Zugang, Ausfall und Größen", { skip: 
       });
     });
   }
-});
 
-describe("Kundenwünsche: der Weg aus dem Dashboard", { skip: SKIP }, () => {
-  before(starten);
-  after(beenden);
+  describePages();
+}
 
+function wegAusDemDashboard() {
   for (const { name, size } of GROESSEN) {
     test(`${name}: Ein Betreiber kommt mit einem Klick im Fuß des Dashboards zu den Wünschen`, async () => {
       await aufDerSeite({ pfad: DASHBOARD, dashboard: dashboardFuer({ betreiber: true }), lesen: seite([SMS]), size }, async (tab) => {
@@ -249,4 +251,13 @@ describe("Kundenwünsche: der Weg aus dem Dashboard", { skip: SKIP }, () => {
       assert.equal(await tab.evaluate(linkIsShown(`${server.origin}${SEITE}`)), false);
     });
   });
+}
+
+describe("Kundenwünsche für Betreiber", { skip: SKIP }, () => {
+  before(starten);
+  after(beenden);
+
+  describe("Lesen und löschen", lesenUndLoeschen);
+  describe("Zugang, Ausfall und Größen", zugangAusfallUndGroessen);
+  describe("Der Weg aus dem Dashboard", wegAusDemDashboard);
 });
