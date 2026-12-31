@@ -24,12 +24,13 @@ function pruefe(rohKarte, dateien) {
   return bausteinPruefung(karteAus(rohKarte), { dateien, importe: [] });
 }
 
-test("eine neue .js-Datei unter src/ außerhalb der Bestandsliste bricht mit Pfad, Regel und npm run neu", () => {
+test("eine neue .js-Datei unter src/ lässt die Prüfung rot werden und sagt, in welchen Ordner sie als .ts gehört", () => {
   const { javascript } = pruefe(roh(), [...quelldateien(), NEUE_DATEI]);
   assert.equal(javascript.length, 1);
   assert.ok(javascript[0].includes(NEUE_DATEI));
   assert.match(javascript[0], /neue Dateien nur \.ts/);
-  assert.match(javascript[0], /npm run neu/);
+  assert.match(javascript[0], /als \.ts in den Ordner des Bausteins/);
+  assert.match(javascript[0], /tools\/bausteine\.json/);
 });
 
 test("ein Listeneintrag ohne Datei lässt die Prüfung rot werden und sagt, dass er aus der Liste zu streichen ist", () => {
