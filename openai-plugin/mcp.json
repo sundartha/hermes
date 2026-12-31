@@ -8,8 +8,8 @@
         "com.openai": {
           "auth": {
             "type": "oauth",
-            "authorizationUrl": "https://fearless-network-26.authkit.app/oauth2/authorize",
-            "tokenUrl": "https://fearless-network-26.authkit.app/oauth2/token",
+            "authorizationUrl": "https://sundartha.authkit.app/oauth2/authorize",
+            "tokenUrl": "https://sundartha.authkit.app/oauth2/token",
             "client": {
               "mode": "cimd"
             }

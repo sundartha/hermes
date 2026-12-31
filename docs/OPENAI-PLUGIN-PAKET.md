@@ -46,7 +46,7 @@ OAuth-Erkennung läuft dann über `/.well-known/oauth-protected-resource` und de
 
 `authorizationUrl` und `tokenUrl` stehen in `mcp.json`, weil die Quelle beide für `oauth` verlangt,
 auch wenn der Anbieter sie veröffentlicht. Die Werte kommen aus
-`https://fearless-network-26.authkit.app/.well-known/oauth-authorization-server` (abgerufen
+`https://sundartha.authkit.app/.well-known/oauth-authorization-server` (abgerufen
 2026-12-31). Ändert sich die Anmeldeadresse, müssen sie hier mit.
 
 `category` ist `Productivity`; eine Liste der zulässigen Kategorien nennt die Quelle nicht
