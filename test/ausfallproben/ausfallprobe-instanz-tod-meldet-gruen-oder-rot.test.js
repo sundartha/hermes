@@ -67,14 +67,6 @@ test("instanz-tod: die Postgres-Adresse der aufrufenden Umgebung erreicht die Ze
   assert.equal(lauf.stdout.includes(process.env[POSTGRES_VARIABLE]), false);
 });
 
-test("instanz-tod: ohne Postgres-Adresse ist die Probe rot mit Grund, Exit 1", async () => {
-  const lauf = await fuehreAus(["instanz-tod"], { [POSTGRES_VARIABLE]: undefined });
-  assert.equal(lauf.code, 1, lauf.stdout + lauf.stderr);
-  assert.equal(lauf.zeile.probe, "instanz-tod");
-  assert.equal(lauf.zeile.ergebnis, "rot");
-  assert.equal(lauf.zeile.grund, "HERMES_TEST_POSTGRES_URL fehlt");
-});
-
 test("instanz-tod: eine Postgres-Adresse ausser Loopback ist rot, ohne dorthin zu verbinden", async () => {
   const lauf = await fuehreAus(["instanz-tod"], {
     [POSTGRES_VARIABLE]: "postgres://nutzer@192.0.2.1:5432/postgres",

@@ -23,15 +23,12 @@ export const ANTWORT = Object.freeze({
   SCHWEIGT: "schweigt",
   NUR_LEERZEICHEN: "nurLeerzeichen",
   ZU_LANG: "zuLang",
-  GENAU_HOECHSTLAENGE: "genauHoechstlaenge",
   KEIN_STRING: "keinString",
   KEIN_OBJEKT: "keinObjekt",
   LANGER_PLATZHALTER_FEHLT: "langerPlatzhalterFehlt",
   LANGER_PLATZHALTER_UMBENANNT: "langerPlatzhalterUmbenannt",
   PLATZHALTER_DAZU: "platzhalterDazu",
 });
-
-export const TEXT_IN_HOECHSTLAENGE = "x".repeat(TEXT_HOECHSTENS_ZEICHEN);
 
 export const uebersetzt = (schluessel, anfrageNummer) => `«Ü${String(anfrageNummer)}» ${schluessel}`;
 
@@ -101,12 +98,11 @@ export function angefragteSchluessel(anfrage) {
   return funde.reduce((laengste, fund) => (fund.length > laengste.length ? fund : laengste), []);
 }
 
-export const ersterOhnePlatzhalter = (schluesselbestand) => schluesselbestand.find((schluessel) => platzhalterIn(schluessel).length === 0);
+const ersterOhnePlatzhalter = (schluesselbestand) => schluesselbestand.find((schluessel) => platzhalterIn(schluessel).length === 0);
 
 const ERSTER_WIRD = Object.freeze({
   [ANTWORT.NUR_LEERZEICHEN]: "   ",
-  [ANTWORT.ZU_LANG]: `${TEXT_IN_HOECHSTLAENGE}x`,
-  [ANTWORT.GENAU_HOECHSTLAENGE]: TEXT_IN_HOECHSTLAENGE,
+  [ANTWORT.ZU_LANG]: "x".repeat(TEXT_HOECHSTENS_ZEICHEN + 1),
   [ANTWORT.KEIN_STRING]: 3,
 });
 

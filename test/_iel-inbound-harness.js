@@ -230,15 +230,20 @@ function beantworteTts(attrappe, { req, res, treffer }) {
   res.end(TTS_BYTES);
 }
 
+function antwortFuer(attrappe, url) {
+  const conversationId = new URL(url, "http://attrappe").pathname.split("/").at(-1);
+  return attrappe.antwortJeGespraech.get(conversationId) ?? attrappe.antwort;
+}
+
 function beantworteConversation(attrappe, { req, res }) {
   attrappe.anfragen.push({ method: req.method, url: req.url, atMs: Date.now() });
   attrappe.ereignisse.emit(EREIGNIS_AENDERUNG);
   res.writeHead(HTTP_OK, { "content-type": "application/json" });
-  res.end(JSON.stringify(req.method === "DELETE" ? {} : attrappe.antwort));
+  res.end(JSON.stringify(req.method === "DELETE" ? {} : antwortFuer(attrappe, req.url)));
 }
 
 export async function starteAnbieterAttrappe() {
-  const attrappe = { anfragen: [], ttsStimmen: [], antwort: CONVERSATION_IN_PROGRESS, ereignisse: new EventEmitter() };
+  const attrappe = { anfragen: [], ttsStimmen: [], antwort: CONVERSATION_IN_PROGRESS, antwortJeGespraech: new Map(), ereignisse: new EventEmitter() };
   attrappe.setzeAntwort = (conversation) => {
     attrappe.antwort = conversation;
   };
@@ -249,7 +254,7 @@ export async function starteAnbieterAttrappe() {
   });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   attrappe.url = `http://127.0.0.1:${server.address().port}`;
-  attrappe.gets = () => attrappe.anfragen.filter((anfrage) => anfrage.method === "GET" && anfrage.url.includes(CONV_ID));
+  attrappe.gets = (conversationId = CONV_ID) => attrappe.anfragen.filter((anfrage) => anfrage.method === "GET" && anfrage.url.includes(conversationId));
   attrappe.deletes = () => attrappe.anfragen.filter((anfrage) => anfrage.method === "DELETE");
   attrappe.close = () => new Promise((resolve) => server.close(resolve));
   return attrappe;

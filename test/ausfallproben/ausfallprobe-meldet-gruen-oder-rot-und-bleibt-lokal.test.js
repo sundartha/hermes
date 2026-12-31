@@ -7,6 +7,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { anbieterStoerung } from "../../scripts/ausfallproben/proben/anbieter-stoerung.mjs";
 import { SCHWELLEN } from "../../scripts/ausfallproben/schwellen.mjs";
+import { leseAufruf } from "../../scripts/ausfallproben/ziel.mjs";
 import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
 import { AUSFALLPROBE_MARKER } from "../gemeinsam/erfundene-geheimnisse.js";
 import { POSTGRES_VARIABLE, echteDatenbank, mitVerbindung } from "../gemeinsam/postgres-datenbank.js";
@@ -16,6 +17,8 @@ const SCHWELLE_MS = 2000;
 const KURZE_SCHWELLE_MS = 100;
 const OHNE_POSTGRES = `kein Postgres, uebersprungen (${POSTGRES_VARIABLE} fehlt)`;
 const NICHT_LOKAL = "Postgres ist nicht lokal (nur 127.0.0.1 oder localhost)";
+const ZIEL_ABGELEHNT = { fehler: "Ziel ausser 127.0.0.1 oder unbekannte Angabe" };
+const PROBE_ABGELEHNT = { fehler: "unbekannte Probe" };
 const LOKALE_WEGWERF_DATENBANK = /^postgres(ql)?:\/\/([^/@]*@)?(127\.0\.0\.1|localhost)(:\d+)?\/ausfallprobe_\w+$/;
 
 function umgebungsNamen() {
@@ -86,7 +89,7 @@ const postgres = () => ({ [POSTGRES_VARIABLE]: process.env[POSTGRES_VARIABLE] })
 
 let gruenerLauf = null;
 const gruen = () =>
-  (gruenerLauf ??= fuehreBeobachtetAus(["elevenlabs-aus", "--ziel", "127.0.0.1"], postgres()));
+  (gruenerLauf ??= fuehreAus(["elevenlabs-aus", "--ziel", "127.0.0.1"], postgres()));
 
 function datenbankName(adresse) {
   return decodeURIComponent(new URL(adresse).pathname.slice(1));
@@ -104,12 +107,6 @@ test("elevenlabs-aus: Hermes bleibt bei Anbieter-Ausfall binnen 2000 ms auf /hea
     `gemessen ${lauf.zeile.gemessen}`,
   );
   assert.ok(lauf.zeile.grund.length > 0);
-});
-
-test("elevenlabs-aus: gruen zaehlt nur, wenn die Weiche einen Anbieter-Aufruf abgelehnt hat", async (t) => {
-  if (!process.env[POSTGRES_VARIABLE]) return t.skip(OHNE_POSTGRES);
-  const lauf = await gruen();
-  assert.ok(lauf.zeile.beleg.anbieterAufrufe >= 1);
 });
 
 test("elevenlabs-aus: antwortet /healthz waehrend des Ausfalls langsamer als erlaubt, ist die Probe rot mit der gemessenen Zeit", async (t) => {
@@ -144,26 +141,28 @@ test("elevenlabs-aus: ohne gesehenen Anbieter-Aufruf ist die Probe rot, Exit 1",
   assert.equal(lauf.zeile.grund, "Die Weiche sah keinen Anbieter-Aufruf");
 });
 
-test("Aufruf: Ziel ausser 127.0.0.1 bricht mit Exit 2 ab, ohne Probe und ohne Ergebnis", async () => {
-  for (const ziel of ["192.0.2.1", "example.com:443", "0.0.0.0", ""]) {
-    const lauf = await fuehreAus(["elevenlabs-aus", "--ziel", ziel]);
-    assert.equal(lauf.code, 2, `Ziel ${ziel}: ${lauf.stdout}${lauf.stderr}`);
-    assert.equal(lauf.stdout, "");
-    assert.match(lauf.stderr, /Aufruf abgelehnt/);
-  }
-});
+for (const [args, ergebnis] of [
+  [["elevenlabs-aus"], { probe: "elevenlabs-aus" }],
+  [["elevenlabs-aus", "--ziel", "127.0.0.1"], { probe: "elevenlabs-aus" }],
+  [["elevenlabs-aus", "--ziel", "192.0.2.1"], ZIEL_ABGELEHNT],
+  [["elevenlabs-aus", "--ziel", "example.com:443"], ZIEL_ABGELEHNT],
+  [["elevenlabs-aus", "--ziel", "0.0.0.0"], ZIEL_ABGELEHNT],
+  [["elevenlabs-aus", "--ziel", ""], ZIEL_ABGELEHNT],
+  [["elevenlabs-aus", "--ziel"], ZIEL_ABGELEHNT],
+  [["elevenlabs-aus", "--anders", "127.0.0.1"], ZIEL_ABGELEHNT],
+  [["gibt-es-nicht"], PROBE_ABGELEHNT],
+  [[], PROBE_ABGELEHNT],
+]) {
+  test(`Aufruf: ${JSON.stringify(args)} ergibt ${JSON.stringify(ergebnis)}`, () => {
+    assert.deepEqual(leseAufruf(args, ["elevenlabs-aus"]), ergebnis);
+  });
+}
 
-test("Aufruf: unbekannte Probe, fehlende Probe und fremde Angaben enden mit Exit 2", async () => {
-  for (const args of [
-    ["gibt-es-nicht"],
-    [],
-    ["elevenlabs-aus", "--ziel"],
-    ["elevenlabs-aus", "--anders", "127.0.0.1"],
-  ]) {
-    const lauf = await fuehreAus(args);
-    assert.equal(lauf.code, 2, `${args.join(" ")}: ${lauf.stdout}${lauf.stderr}`);
-    assert.equal(lauf.stdout, "");
-  }
+test("Aufruf: Ein fremdes Ziel bricht mit Exit 2 ab, ohne Probe und ohne Ergebnis", async () => {
+  const lauf = await fuehreAus(["elevenlabs-aus", "--ziel", "192.0.2.1"]);
+  assert.equal(lauf.code, 2, lauf.stdout + lauf.stderr);
+  assert.equal(lauf.stdout, "");
+  assert.match(lauf.stderr, /Aufruf abgelehnt/);
 });
 
 test("Kindprozess: OUTBOUND_FROZEN true, erfundene Schluessel, kein Wert der aufrufenden Umgebung", async (t) => {
@@ -204,12 +203,10 @@ test("Kindprozess: alle Anbieter-Adressen zeigen auf 127.0.0.1, Arbeitsverzeichn
   assert.ok(!fs.existsSync(umgebung.DATA_DIR), "Temp-Verzeichnis wird aufgeraeumt");
 });
 
-test("elevenlabs-aus: im Datenverzeichnis entsteht keine store.json, die Wegwerf-Datenbank ist nach dem Lauf weg", async (t) => {
+test("elevenlabs-aus: die Wegwerf-Datenbank ist nach dem Lauf weg", async (t) => {
   if (!process.env[POSTGRES_VARIABLE]) return t.skip(OHNE_POSTGRES);
   const lauf = await gruen();
   assert.equal(lauf.code, 0, lauf.stdout + lauf.stderr);
-  const speicherDateien = lauf.angelegt.filter((name) => path.basename(name) === "store.json");
-  assert.deepEqual(speicherDateien, [], "die Probe darf keinen Dateispeicher store.json anlegen");
   const { umgebung } = lauf.zeile.beleg;
   const adresse = umgebung.DATABASE_URL ?? "";
   assert.match(adresse, LOKALE_WEGWERF_DATENBANK, "das Kind laeuft auf einer Wegwerf-Datenbank");

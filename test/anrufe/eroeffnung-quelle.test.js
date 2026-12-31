@@ -1,80 +1,88 @@
 import assert from "node:assert/strict";
-import { after, before, describe, it } from "node:test";
+import { test } from "node:test";
 
+import { BEGRUESSUNG_BESTAND, begruessungAus, drittEroeffnung } from "../../src/i18n/eingang.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { vorspannMandanten } from "../gemeinsam/vorspann-fahrzeug.js";
 import { seedState } from "../helpers.js";
-import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { initInhaltAufTestdatenbank } from "./init-inhalt-testdatenbank.js";
 
+const GRENZE = { timeout: 120_000 };
 const HTTP_OK = 200;
-const AUFTRAGGEBER = "Jonas Beispiel";
-const PLATZHALTER = "{{x}}";
+const { de: DEUTSCH, fr: FRANZOESISCH } = BEGRUESSUNG_BESTAND.vorbefuellt;
+const ENGLISCH = null;
 
-const SPRACHEN = [
-  { sprache: "de", ziel: "+4915112345678", auftrag: "Termin vereinbaren", vorname: "Mika", kiHinweis: /KI-Assistent/, ohneVorname: /meinen Auftraggeber/ },
-  { sprache: "en", ziel: "+447400123456", auftrag: "arrange an appointment", vorname: "Robin", kiHinweis: /AI assistant/, ohneVorname: /the person I represent/ },
-  { sprache: "fr", ziel: "+33612345678", auftrag: "prendre rendez-vous", vorname: "Camille", kiHinweis: /assistant IA/, ohneVorname: /mon mandant/ },
-];
-const SCHLUSSZEICHEN = { ...SPRACHEN[0], auftrag: "Termin vereinbaren!!", vorname: "Toni" };
-
-const VORNAMEN = [...SPRACHEN.flatMap(({ vorname }) => [vorname, PLATZHALTER]), SCHLUSSZEICHEN.vorname];
-
-describe("Eröffnung an Dritte: Anlass, KI im Namen des Auftraggebers, für wen zusammengefasst wird", () => {
-  const mandanten = vorspannMandanten({ kennung: "eroeffnung", anzahl: VORNAMEN.length, angaben: { ownerName: AUFTRAGGEBER } });
-  const tenants = mandanten.saat.tenants.map((mandant, index) => ({ ...mandant, firstName: VORNAMEN[index] }));
-  let srv;
-
-  before(async () => {
-    srv = await starteHermesAufTestdatenbank({
-      env: { ELEVENLABS_OUTBOUND_ENABLED: "true", ...mandanten.env },
-      seed: seedState({ ...mandanten.saat, tenants }),
-    });
+for (const { fall, texte, vorname, anlass, satz } of [
+  {
+    fall: "deutsch, mit Vornamen",
+    texte: DEUTSCH,
+    vorname: "Max",
+    anlass: "Ich rufe an, um einen Termin für einen Herrenhaarschnitt am Samstagvormittag zu vereinbaren.",
+    satz: "Hallo, hier ist Hermes. Ich rufe an, um einen Termin für einen Herrenhaarschnitt am Samstagvormittag zu vereinbaren – ich bin der KI-Assistent von Max Mustermann, und ich fasse das Gespräch für Max zusammen.",
+  },
+  {
+    fall: "deutsch, ohne Vornamen",
+    texte: DEUTSCH,
+    vorname: "",
+    anlass: "Es geht um Folgendes: Termin vereinbaren.",
+    satz: "Hallo, hier ist Hermes. Es geht um Folgendes: Termin vereinbaren – ich bin der KI-Assistent von Max Mustermann, und ich fasse das Gespräch für meinen Auftraggeber zusammen.",
+  },
+  {
+    fall: "deutsch, Anlass mit zwei Ausrufezeichen am Ende",
+    texte: DEUTSCH,
+    vorname: "Max",
+    anlass: "Es geht um Folgendes: Termin vereinbaren!!",
+    satz: "Hallo, hier ist Hermes. Es geht um Folgendes: Termin vereinbaren – ich bin der KI-Assistent von Max Mustermann, und ich fasse das Gespräch für Max zusammen.",
+  },
+  {
+    fall: "englisch, mit Vornamen",
+    texte: ENGLISCH,
+    vorname: "Max",
+    anlass: "I am calling to book a men's haircut for Saturday morning.",
+    satz: "Hello, this is Hermes. I am calling to book a men's haircut for Saturday morning – I am the AI assistant of Max Mustermann, and I will summarise this conversation for Max.",
+  },
+  {
+    fall: "englisch, ohne Vornamen",
+    texte: ENGLISCH,
+    vorname: "",
+    anlass: "I am calling to book a men's haircut for Saturday morning.",
+    satz: "Hello, this is Hermes. I am calling to book a men's haircut for Saturday morning – I am the AI assistant of Max Mustermann, and I will summarise this conversation for the person I represent.",
+  },
+  {
+    fall: "französisch, mit Vornamen",
+    texte: FRANZOESISCH,
+    vorname: "Max",
+    anlass: "J'appelle pour prendre rendez-vous pour une coupe homme samedi matin.",
+    satz: "Bonjour, ici Hermes. J'appelle pour prendre rendez-vous pour une coupe homme samedi matin – je suis l'assistant IA de Max Mustermann, et je résume cette conversation pour Max.",
+  },
+  {
+    fall: "französisch, ohne Vornamen",
+    texte: FRANZOESISCH,
+    vorname: "",
+    anlass: "J'appelle pour prendre rendez-vous pour une coupe homme samedi matin.",
+    satz: "Bonjour, ici Hermes. J'appelle pour prendre rendez-vous pour une coupe homme samedi matin – je suis l'assistant IA de Max Mustermann, et je résume cette conversation pour mon mandant.",
+  },
+])
+  test(`Ein Dritter hört im ersten Satz den Anlass, dass eine KI anruft, in wessen Auftrag und für wen sie zusammenfasst: ${fall}`, () => {
+    const { text } = drittEroeffnung(begruessungAus(texte), { ownerName: "Max Mustermann", firstName: vorname, reason: anlass });
+    assert.equal(text, satz);
   });
 
-  after(() => srv?.stop());
-
-  async function eroeffnung(t, { sprache, ziel, auftrag }, vorname) {
-    const kunde = mandanten.naechster();
-    assert.equal(tenants.find(({ id }) => id === kunde.id).firstName, vorname, "Vorbedingung: der Kunde dieses Falls hat diesen Vornamen");
-    const antwort = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", ...kunde.kopf },
-      body: JSON.stringify({ to: ziel, objective: auftrag, opening_sentence: satzAusAuftrag(auftrag, sprache), language: sprache }),
-    });
-    const text = await antwort.text();
-    assert.equal(antwort.status, HTTP_OK, text);
-    const inhalt = await initInhaltAufTestdatenbank(srv, { callId: JSON.parse(text).callId, signal: t.signal });
-    return { gesagt: inhalt.dynamic_variables.eroeffnung_gesagt, anlass: inhalt.dynamic_variables.opening_line, agent: inhalt.conversation_config_override.agent };
-  }
-
-  function pruefeOffenlegung(gesagt, { auftrag, kiHinweis }) {
-    assert.ok(gesagt.includes(auftrag), `nennt den Anlass: ${gesagt}`);
-    assert.match(gesagt, kiHinweis, "nennt die KI");
-    assert.ok(gesagt.includes(AUFTRAGGEBER), `nennt den Auftraggeber: ${gesagt}`);
-  }
-
-  for (const fall of SPRACHEN) {
-    it(`${fall.sprache}: nennt Anlass, KI und Auftraggeber und fasst für den Vornamen zusammen`, async (t) => {
-      const { gesagt, anlass, agent } = await eroeffnung(t, fall, fall.vorname);
-      pruefeOffenlegung(gesagt, fall);
-      assert.ok(gesagt.includes(fall.vorname), `fasst für ${fall.vorname} zusammen: ${gesagt}`);
-      assert.ok(anlass.includes(fall.auftrag), `der Agent kennt den Anlass: ${anlass}`);
-      assert.equal(agent.first_message, "", "der Agent wiederholt die schon gesprochene Eröffnung nicht");
-    });
-
-    it(`${fall.sprache}: ein Vorname mit Platzhalter wird nicht gesprochen, der Satz nennt stattdessen den Auftraggeber`, async (t) => {
-      const { gesagt } = await eroeffnung(t, fall, PLATZHALTER);
-      pruefeOffenlegung(gesagt, fall);
-      assert.doesNotMatch(gesagt, /[{}]/, "kein Platzhalter wird gesprochen");
-      assert.match(gesagt, fall.ohneVorname, "die Zusammenfassung geht an den Auftraggeber");
-    });
-  }
-
-  it("mehrere Schlusszeichen des Anlasses werden nicht mitten im Satz gesprochen", async (t) => {
-    const { gesagt } = await eroeffnung(t, SCHLUSSZEICHEN, SCHLUSSZEICHEN.vorname);
-    pruefeOffenlegung(gesagt, SPRACHEN[0]);
-    assert.doesNotMatch(gesagt, /!|vereinbaren\./, `kein Satzende zwischen Anlass und KI-Hinweis: ${gesagt}`);
+test("Steht im Vornamen des Kunden ein Platzhalter, spricht Hermes ihn nicht aus, sondern sagt „meinen Auftraggeber“", GRENZE, async (t) => {
+  const mandanten = vorspannMandanten({ kennung: "eroeffnung", anzahl: 1, angaben: { ownerName: "Jonas Beispiel", firstName: "{{x}}" } });
+  const srv = await starteHermesAufTestdatenbank({ env: { ELEVENLABS_OUTBOUND_ENABLED: "true", ...mandanten.env }, seed: seedState(mandanten.saat) });
+  t.after(() => srv.stop());
+  const antwort = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...mandanten.naechster().kopf },
+    body: JSON.stringify({ to: "+4915112345678", objective: "Termin vereinbaren", opening_sentence: "Es geht um einen Termin.", language: "de" }),
   });
+  const koerper = await antwort.json();
+  assert.equal(antwort.status, HTTP_OK, JSON.stringify(koerper));
+  const { dynamic_variables: gesprochen } = await initInhaltAufTestdatenbank(srv, { callId: koerper.callId, signal: t.signal });
+  assert.equal(
+    gesprochen.eroeffnung_gesagt,
+    "Hallo, hier ist Hermes. Es geht um einen Termin – ich bin der KI-Assistent von Jonas Beispiel, und ich fasse das Gespräch für meinen Auftraggeber zusammen.",
+  );
 });

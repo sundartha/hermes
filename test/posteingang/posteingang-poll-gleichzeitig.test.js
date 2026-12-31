@@ -3,9 +3,11 @@ import assert from "node:assert/strict";
 import { seedState, seedCall } from "../helpers.js";
 import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 
 const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
+const HTTP_FEHLER = 500;
 const EINGETRAGEN = "2026-08-21T10:00:00.000Z";
 const EINTRAEGE = [0, 1, 2];
 const JSON_TYP = "application/json";
@@ -27,6 +29,8 @@ const KOERPER_OHNE_OBJEKT = [
 const ZU_ZWEIT = neuerMandant("zu_zweit");
 const ZU_SECHST = neuerMandant("zu_sechst");
 const RUECKSCHAU = neuerMandant("rueckschau");
+const LESEN_SCHEITERT = neuerMandant("lesen_scheitert");
+const MARKIEREN_SCHEITERT = neuerMandant("markieren_scheitert");
 
 const idsVon = (mandant) => EINTRAEGE.map((stelle) => `call_${mandant.id}_${stelle}`);
 
@@ -57,12 +61,16 @@ before(async () => {
 
 after(() => srv?.stop());
 
-async function gelieferteIds(mandant, { koerper, typ = JSON_TYP } = {}) {
-  const antwort = await abrufMitFrist(`${srv.localUrl}/api/inbox/poll`, {
+function abrufen(mandant, { koerper, typ = JSON_TYP } = {}) {
+  return abrufMitFrist(`${srv.localUrl}/api/inbox/poll`, {
     method: "POST",
     headers: { "x-internal-identity": mandant.sub, ...(koerper === undefined ? {} : { "content-type": typ }) },
     body: koerper,
   });
+}
+
+async function gelieferteIds(mandant, anfrage) {
+  const antwort = await abrufen(mandant, anfrage);
   assert.equal(antwort.status, HTTP_OK);
   const { entries } = await antwort.json();
   return entries.map((eintrag) => eintrag.call_id);
@@ -101,3 +109,17 @@ test("include_seen holt gesehene Einträge zurück, in einem Array-Körper wirkt
   assert.deepEqual(await gelieferteIds(RUECKSCHAU, { koerper: JSON.stringify([{ include_seen: true }]) }), []);
   assert.deepEqual(await gelieferteIds(RUECKSCHAU, { koerper: JSON.stringify({ include_seen: true }) }), idsVon(RUECKSCHAU));
 });
+
+for (const { was, mandant, stoerung } of [
+  { was: "Lesen", mandant: LESEN_SCHEITERT, stoerung: { tabelle: "call", bei: "lesen", wenn: `gelesen.tenant_id = '${LESEN_SCHEITERT.id}'` } },
+  { was: "Markieren", mandant: MARKIEREN_SCHEITERT, stoerung: { tabelle: "call", bei: "UPDATE", wenn: `NEW.tenant_id = '${MARKIEREN_SCHEITERT.id}'` } },
+]) {
+  test(`Scheitert das ${was} der Einträge, bekommt der Kunde einen Fehler statt einer leeren Liste, und der nächste Abruf liefert alle`, { timeout: ZEITGRENZE_MS }, async (t) => {
+    const { beheben } = await stoereDatenbank(t, srv.sql, stoerung);
+    const gescheitert = await abrufen(mandant);
+    await beheben();
+    const { entries } = await gescheitert.json();
+    assert.deepEqual({ status: gescheitert.status, entries }, { status: HTTP_FEHLER, entries: undefined });
+    assert.deepEqual(await gelieferteIds(mandant), idsVon(mandant));
+  });
+}

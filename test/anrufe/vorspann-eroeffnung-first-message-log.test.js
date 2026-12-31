@@ -21,6 +21,13 @@ const ANGENOMMEN_UM = new Date("2026-01-01T10:00:00Z").toISOString();
 const EIGENE_NUMMER = "+491737256125";
 const MANDANT_ID = seedCall().tenantId;
 
+function auftragNurMaskiertIm(log, callId) {
+  const zeile = log.split("\n").find((eintrag) => eintrag.includes(`[begruessung] call=${callId} `));
+  assert.ok(zeile, `Vorbedingung: das Protokoll nennt die Begrüßung von ${callId}`);
+  assert.ok(zeile.includes("Tisch ####"), `Ziffern aus dem Auftrag stehen maskiert im Protokoll: ${zeile}`);
+  assert.ok(!zeile.includes("4711"), `Ziffern aus dem Auftrag stehen nicht im Protokoll: ${zeile}`);
+}
+
 test("6125-A5: ohne gesagten Vorspann loggt der Init beim Anruf an die eigene Nummer Laenge und maskierten Anfang des first_message-Texts mit Instanz", async () => {
   const inbound = spawnSeedWartenderElCall({ callId: "call_6125_inbound", bindungsToken: "0".repeat(32), answeredVorS: 2 });
   const anruf = seedCall({
@@ -59,6 +66,7 @@ test("6125-A5: ohne gesagten Vorspann loggt der Init beim Anruf an die eigene Nu
     const zeile = srv.stdout.split("\n").find((eintrag) => eintrag.includes("[el-vorspann] eroeffnung ") && eintrag.includes(`call=${CALL_ID}`));
     const anfang = JSON.stringify(eroeffnung.replace(/\d/g, "#").slice(0, ANFANG_LAENGE));
     assert.equal(zeile, `[el-vorspann] eroeffnung laenge=${eroeffnung.length} anfang=${anfang} call=${CALL_ID} instanz=${INSTANZ}`);
+    auftragNurMaskiertIm(srv.stdout, CALL_ID);
   } finally {
     await srv.stop();
   }
@@ -96,6 +104,7 @@ test("6125-A6: ohne gesagten Vorspann und ohne first_message loggt der Init Laen
     const zeile = srv.stdout.split("\n").find((eintrag) => eintrag.includes("[el-vorspann] eroeffnung ") && eintrag.includes("call=call_6125_dv"));
     const anfang = JSON.stringify(eroeffnung.replace(/\d/g, "#").slice(0, ANFANG_LAENGE));
     assert.equal(zeile, `[el-vorspann] eroeffnung laenge=${eroeffnung.length} anfang=${anfang} call=call_6125_dv instanz=${INSTANZ}`);
+    auftragNurMaskiertIm(srv.stdout, "call_6125_dv");
   } finally {
     await srv.stop();
   }

@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import test from "node:test";
 
+import { neuerTempOrdner } from "../gemeinsam/temp-ordner.mjs";
 import { dockerMitschrift, echtesDockerMitEingriff, ohneDocker } from "./nachbau-hilfe.js";
 import { commitMitStartbefehl, npmAufBeidenSeiten, npmMitPaketenDesLaufs, npmOhneInstallation, pruefeAufgeraeumt, pruefeGrundBeiSeite, standDesLaufs, vergleiche, weitererCommit } from "./vergleich-hilfe.js";
 
@@ -9,8 +12,10 @@ const ZEITGRENZE_MS = 480_000;
 const EXIT_SIGTERM = 143;
 const EXIT_DER_LAST = 7;
 const CONTAINER_BEIDER_SEITEN = 4;
-const HERMES_SOFORT_BEREIT = `node -e "require('node:http').createServer((anfrage, antwort) => antwort.end('ok')).listen(process.env.PORT, '127.0.0.1')"`;
-const HERMES_SCHEITERT_SPAET = "sleep 20; echo 'Probe: Hermes startet nicht' >&2; exit 1";
+const ORDNER_IM_CONTAINER = "/gemeinsam";
+const MARKE = "alte-seite-hat-geantwortet";
+const HERMES_MELDET_ERSTE_ANTWORT = `node -e "require('node:http').createServer((anfrage, antwort) => antwort.end('ok', () => require('node:fs').writeFileSync('${ORDNER_IM_CONTAINER}/${MARKE}', ''))).listen(process.env.PORT, '127.0.0.1')"`;
+const HERMES_SCHEITERT_NACH_DIESER_ANTWORT = `until [ -e ${ORDNER_IM_CONTAINER}/${MARKE} ]; do sleep 0.1; done; echo 'Probe: Hermes startet nicht' >&2; exit 1`;
 
 const { repo } = standDesLaufs();
 const ALT = weitererCommit(repo, "alter Stand");
@@ -28,11 +33,13 @@ test("Lasttest: SIGTERM während der Installation endet mit 143, erst wenn npm a
 
 test("Lasttest: startet Hermes nur auf der neuen Seite nicht, nennt der Lauf sie und räumt auch die alte weg, die schon läuft", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (ohneDocker(t)) return;
-  const alt = commitMitStartbefehl(repo, "sofort bereit", HERMES_SOFORT_BEREIT);
-  const neu = commitMitStartbefehl(repo, "startet nicht", HERMES_SCHEITERT_SPAET);
-  const docker = echtesDockerMitEingriff(t);
+  const alt = commitMitStartbefehl(repo, "sofort bereit", HERMES_MELDET_ERSTE_ANTWORT);
+  const neu = commitMitStartbefehl(repo, "startet nicht", HERMES_SCHEITERT_NACH_DIESER_ANTWORT);
+  const gemeinsam = neuerTempOrdner();
+  const docker = echtesDockerMitEingriff(t, (echtes) => `"run "*" node:"*) shift; exec '${echtes}' run --volume '${gemeinsam}:${ORDNER_IM_CONTAINER}' "$@" ;;`);
   const lauf = await vergleiche(t, { repo, staende: [`--alt=${alt}`, `--neu=${neu}`], pfad: npmOhneInstallation(docker.pfad) });
   assert.equal(docker.gestartet().length, CONTAINER_BEIDER_SEITEN, `beide Seiten wurden gestartet:\n${lauf.ausgabe}`);
+  assert.ok(existsSync(join(gemeinsam, MARKE)), `Hermes auf der alten Seite lief und antwortete, bevor die neue scheiterte:\n${lauf.ausgabe}`);
   pruefeGrundBeiSeite(lauf, { seite: "neu", andere: "alt", grund: /Hermes/ });
   assert.ok(lauf.ausgabe.includes("Probe: Hermes startet nicht"), `das Protokoll zeigt die letzten Zeilen von Hermes:\n${lauf.ausgabe}`);
   assert.ok(!lauf.zusammenfassung.includes("Probe: Hermes startet nicht"), "die öffentliche Zusammenfassung zeigt keine Protokollzeilen von Hermes");

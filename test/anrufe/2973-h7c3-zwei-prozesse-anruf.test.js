@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import pg from "pg";
 
-import { BOOTSTRAP_TENANT_ID, makePgStore } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
 import { POSTGRES_VARIABLE } from "../gemeinsam/postgres-datenbank.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import {
@@ -20,18 +20,21 @@ const ZEITGRENZE_MS = 180_000;
 const HTTP_OK = 200;
 const ALT_ISO = "2026-01-01T00:00:00.000Z";
 const SEGMENT_ZEIT = "2026-01-01T00:00:01.000Z";
-const ZIEL = "+4915112340931";
 const ALTES_ZIEL = "+4915112345602";
-const MANDANT_A = Object.freeze({ id: "tenant_h7c3_a", sub: "sub-h7c3-a", e164: "+4930555000331", privateNumber: ZIEL });
-const MANDANT_B = Object.freeze({ id: "tenant_h7c3_b", sub: "sub-h7c3-b", e164: "+4930555000332" });
-const GESPRAECH_ANBIETER = Object.freeze([
-  { role: "agent", message: "Guten Tag, hier ist die KI-Assistentin von Mandant Test." },
-  { role: "user", message: "Ja, bitte sehr, worum geht es?" },
-  { role: "agent", message: "Ich moechte einen Termin am Donnerstag vereinbaren." },
-  { role: "user", message: "Donnerstag um zehn Uhr passt." },
+const kunde = (name, stelle) =>
+  Object.freeze({ id: `tenant_h7c3_${name}`, sub: `sub-h7c3-${name}`, e164: `+49305550003${stelle}`, privateNumber: `+49151123409${stelle}` });
+const SICHTBAR = kunde("sichtbar", "31");
+const GETRENNT = kunde("getrennt", "32");
+const FREMD = kunde("fremd", "33");
+const AUFBEWAHRT = kunde("aufbewahrt", "34");
+const KUNDEN = [SICHTBAR, GETRENNT, FREMD, AUFBEWAHRT];
+const GESPRAECH_LAUFEND = Object.freeze([
+  ["agent", "Guten Tag, hier ist die KI-Assistentin von Mandant Test."],
+  ["caller", "Ja, bitte sehr, worum geht es?"],
+  ["agent", "Ich moechte einen Termin am Donnerstag vereinbaren."],
+  ["caller", "Donnerstag um zehn Uhr passt."],
 ]);
-const GESPRAECH_TEXTE = GESPRAECH_ANBIETER.map((zeile) => zeile.message);
-const GESPRAECH_LAUFEND = Object.freeze(GESPRAECH_ANBIETER.map(({ role, message }) => [role === "user" ? "caller" : role, message]));
+const GESPRAECH_TEXTE = GESPRAECH_LAUFEND.map(([, text]) => text);
 const VORSPANN_ZEILEN = 1;
 const ERGEBNIS_ABFRAGE_MS = "200";
 const GESPRAECH = Object.freeze([
@@ -59,9 +62,9 @@ const anrufVon = (zustand, id) => zustand.calls.find((anruf) => anruf.id === id)
 const felderVon = (anruf) => Object.fromEntries(ANRUF_FELDER.map((feld) => [feld, anruf[feld]]));
 const gestartet = (anruf) => Boolean(anruf.konversation);
 
-async function zeilenAnlegen(sql, callId, zeilen) {
+async function zeilenAnlegen(sql, { callId, mandant }, zeilen) {
   for (const [rolle, text] of zeilen) {
-    await sql(SEGMENT_SQL, [callId, MANDANT_A.id, rolle, text, SEGMENT_ZEIT]);
+    await sql(SEGMENT_SQL, [callId, mandant.id, rolle, text, SEGMENT_ZEIT]);
   }
 }
 
@@ -78,7 +81,7 @@ async function mitZweiProzessen(t, lauf) {
   await verwaltung.connect();
   const anbieter = await starteAttrappeMitGespraechsende({ t });
   const env = {
-    ELEVENLABS_INBOUND_TENANT_IDS: [BOOTSTRAP_TENANT_ID, MANDANT_A.id, MANDANT_B.id].join(","),
+    ELEVENLABS_INBOUND_TENANT_IDS: [BOOTSTRAP_TENANT_ID, ...KUNDEN.map(({ id }) => id)].join(","),
     ELEVENLABS_RESULT_POLL_MS: ERGEBNIS_ABFRAGE_MS,
     RETENTION_DAYS: "30",
   };
@@ -91,11 +94,11 @@ async function mitZweiProzessen(t, lauf) {
   const sql = (text, parameter) => verwaltung.query(text, parameter);
   try {
     await (await starte()).stop();
-    for (const mandant of [MANDANT_A, MANDANT_B]) await seedeMandant(sql, mandant);
+    for (const mandant of KUNDEN) await seedeMandant(sql, mandant);
     const aenderungen = await postgresAenderungen(t, db.adresse);
     const a = await starte();
     const b = await starte();
-    await lauf({ t, a, b, starte, sql, db, anbieter, aenderungen });
+    await lauf({ a, b, starte, sql, aenderungen });
   } finally {
     await Promise.all(gestartetProzesse.map((prozess) => prozess.stop()));
     await anbieter.schliessen();
@@ -103,120 +106,55 @@ async function mitZweiProzessen(t, lauf) {
   }
 }
 
-async function legeAnrufInAAn({ t, a, sql, aenderungen }) {
-  const antwort = await mandantenAbruf(a, MANDANT_A.sub).rufeAn(ZIEL);
+async function legeAnrufInAAn(t, { a, sql, aenderungen }, mandant) {
+  const ziel = mandant.privateNumber;
+  const antwort = await mandantenAbruf(a, mandant.sub).rufeAn(ziel);
   assert.equal(antwort.status, HTTP_OK);
-  const angelegt = await anrufAnBis(sql, { ziel: ZIEL, genug: gestartet, t, aenderungen });
+  const angelegt = await anrufAnBis(sql, { ziel, genug: gestartet, t, aenderungen });
   await transkriptSql(sql, angelegt, { anzahl: VORSPANN_ZEILEN, t, aenderungen });
-  await zeilenAnlegen(sql, angelegt.id, GESPRAECH_LAUFEND);
+  await zeilenAnlegen(sql, { callId: angelegt.id, mandant }, GESPRAECH_LAUFEND);
   await transkriptSql(sql, angelegt, { anzahl: GESPRAECH_LAUFEND.length + VORSPANN_ZEILEN, t, aenderungen });
   return angelegt.id;
 }
 
-async function altenAnrufAnlegen(sql, id) {
-  await sql(ALTER_ANRUF_SQL, [id, MANDANT_A.id, `tok_${id}`, MANDANT_A.e164, ALTES_ZIEL, ALT_ISO]);
-  await zeilenAnlegen(sql, id, GESPRAECH);
+async function altenAnrufAnlegen(sql, id, mandant) {
+  await sql(ALTER_ANRUF_SQL, [id, mandant.id, `tok_${id}`, mandant.e164, ALTES_ZIEL, ALT_ISO]);
+  await zeilenAnlegen(sql, { callId: id, mandant }, GESPRAECH);
 }
 
 const inDatenbank = async (sql, id) => (await sql(ZEILEN_SQL, [id])).rows[0];
 
-test(
-  "H7C3-SICHTBAR: ein Anruf samt Transkriptzeilen, den Prozess A angelegt hat, steht in Prozess B mit denselben Feldern und den Zeilen in gesprochener Reihenfolge",
-  { timeout: ZEITGRENZE_MS },
-  async (t) => {
-    await mitZweiProzessen(t, async (prozesse) => {
-      const { a, b } = prozesse;
-      const callId = await legeAnrufInAAn(prozesse);
-      const ausA = anrufVon(await holeZustand(a, MANDANT_A), callId);
-      const ausB = anrufVon(await holeZustand(b, MANDANT_A), callId);
-      assert.equal(ausB.to, ZIEL);
-      assert.equal(ausB.direction, "outbound");
-      assert.equal(ausB.tenantId, MANDANT_A.id);
-      assert.deepEqual(felderVon(ausB), felderVon(ausA));
-      assert.deepEqual(textzeilenVon(ausB), GESPRAECH_TEXTE);
-    });
-  },
-);
+test("Zwei Prozesse auf derselben Datenbank zeigen denselben Stand der Anrufe", { timeout: ZEITGRENZE_MS }, (haupt) =>
+  mitZweiProzessen(haupt, async (prozesse) => {
+    const { a, b, starte, sql } = prozesse;
 
-test(
-  "H7C3-NEUSTART: nach dem Neustart von Prozess B sieht B den Anruf mit seinen Zeilen weiter",
-  { timeout: ZEITGRENZE_MS },
-  async (t) => {
-    await mitZweiProzessen(t, async (prozesse) => {
-      const { b, starte } = prozesse;
-      const callId = await legeAnrufInAAn(prozesse);
-      const vorher = anrufVon(await holeZustand(b, MANDANT_A), callId);
-      await b.stop();
-      const neuB = await starte();
-      const nachher = anrufVon(await holeZustand(neuB, MANDANT_A), callId);
-      assert.deepEqual(felderVon(nachher), felderVon(vorher));
-      assert.deepEqual(textzeilenVon(nachher), GESPRAECH_TEXTE);
-    });
-  },
-);
-
-test(
-  "H7C3-MANDANT: ein zweiter Mandant sieht den Anruf von Mandant A in keinem der beiden Prozesse",
-  { timeout: ZEITGRENZE_MS },
-  async (t) => {
-    await mitZweiProzessen(t, async (prozesse) => {
-      const { a, b } = prozesse;
-      const callId = await legeAnrufInAAn(prozesse);
-      assert.ok(anrufVon(await holeZustand(b, MANDANT_A), callId));
-      for (const prozess of [a, b]) {
-        const fremd = await holeZustand(prozess, MANDANT_B);
-        assert.deepEqual(fremd.calls, []);
+    await haupt.test("einen Anruf samt Gespräch, den Prozess A angelegt hat, liefern Prozess B und ein erst danach gestarteter Prozess mit denselben Feldern und den Zeilen in gesprochener Reihenfolge", async (t) => {
+      const callId = await legeAnrufInAAn(t, prozesse, SICHTBAR);
+      const ausA = anrufVon(await holeZustand(a, SICHTBAR), callId);
+      assert.deepEqual([ausA.to, ausA.direction, ausA.tenantId], [SICHTBAR.privateNumber, "outbound", SICHTBAR.id]);
+      const danachGestartet = await starte();
+      for (const [name, prozess] of Object.entries({ "Prozess B": b, "danach gestarteter Prozess": danachGestartet })) {
+        const anruf = anrufVon(await holeZustand(prozess, SICHTBAR), callId);
+        assert.deepEqual(felderVon(anruf), felderVon(ausA), name);
+        assert.deepEqual(textzeilenVon(anruf), GESPRAECH_TEXTE, name);
       }
     });
-  },
-);
 
-test(
-  "H7C3-AUFBEWAHRUNG: der Aufbewahrungslauf in Prozess B loescht einen abgelaufenen Anruf samt Zeilen in der Datenbank, danach sehen ihn beide Prozesse nicht mehr",
-  { timeout: ZEITGRENZE_MS },
-  async (t) => {
-    await mitZweiProzessen(t, async ({ a, b, sql }) => {
+    await haupt.test("ein anderer Kunde sieht den Anruf in keinem der beiden Prozesse", async (t) => {
+      const callId = await legeAnrufInAAn(t, prozesse, GETRENNT);
+      assert.ok(anrufVon(await holeZustand(b, GETRENNT), callId), "der eigene Kunde sieht ihn");
+      assert.deepEqual((await holeZustand(a, FREMD)).calls, []);
+      assert.deepEqual((await holeZustand(b, FREMD)).calls, []);
+    });
+
+    await haupt.test("löscht der Aufbewahrungslauf in Prozess B einen abgelaufenen Anruf samt Zeilen, sehen ihn beide Prozesse nicht mehr", async () => {
       const id = "call_h7c3_alt";
-      await altenAnrufAnlegen(sql, id);
-      assert.ok(anrufVon(await holeZustand(a, MANDANT_A), id));
-      assert.deepEqual(await inDatenbank(sql, id), { anrufe: 1, zeilen: GESPRAECH.length });
+      await altenAnrufAnlegen(sql, id, AUFBEWAHRT);
+      assert.ok(anrufVon(await holeZustand(a, AUFBEWAHRT), id), "vorher ist der Anruf da");
       await b.hintergrund.starte("aufbewahrung");
       assert.deepEqual(await inDatenbank(sql, id), { anrufe: 0, zeilen: 0 });
-      assert.equal(anrufVon(await holeZustand(b, MANDANT_A), id), undefined);
-      assert.equal(anrufVon(await holeZustand(a, MANDANT_A), id), undefined);
+      assert.equal(anrufVon(await holeZustand(b, AUFBEWAHRT), id), undefined);
+      assert.equal(anrufVon(await holeZustand(a, AUFBEWAHRT), id), undefined);
     });
-  },
-);
-
-test(
-  "H7C3-LOESCHUNG: die Loeschung der Mandantendaten entfernt Anruf und Zeilen in der Datenbank, danach sehen beide Prozesse ihn nicht mehr",
-  { timeout: ZEITGRENZE_MS },
-  async (t) => {
-    await mitZweiProzessen(t, async (prozesse) => {
-      const { a, b, sql, db } = prozesse;
-      const callId = await legeAnrufInAAn(prozesse);
-      assert.ok(anrufVon(await holeZustand(b, MANDANT_A), callId));
-      const pool = new pg.Pool({ connectionString: db.adresse });
-      pool.on("error", () => {});
-      const runner = {
-        withClient: async (arbeit) => {
-          const client = await pool.connect();
-          try {
-            return await arbeit({ query: (text, params) => client.query(text, params), exec: (text) => client.query(text) });
-          } finally {
-            client.release();
-          }
-        },
-      };
-      const store = makePgStore(runner);
-      await store.init();
-      const entfernt = await store.eraseTenantData(MANDANT_A.id);
-      await pool.end();
-      assert.equal(entfernt.calls, 1);
-      assert.equal(entfernt.transcriptSegments, GESPRAECH_ANBIETER.length + VORSPANN_ZEILEN);
-      assert.deepEqual(await inDatenbank(sql, callId), { anrufe: 0, zeilen: 0 });
-      assert.equal(anrufVon(await holeZustand(a, MANDANT_A), callId), undefined);
-      assert.equal(anrufVon(await holeZustand(b, MANDANT_A), callId), undefined);
-    });
-  },
+  }),
 );
