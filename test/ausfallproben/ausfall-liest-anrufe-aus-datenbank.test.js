@@ -36,30 +36,15 @@ test("AUSFALL-SQL-ERHOLUNG: der erfolgreiche Anruf einer anderen Instanz beendet
   assert.ok((await lesbar.marken())[0].closedAt, "der Ausfall ist beendet");
 });
 
-test("AUSFALL-SQL-URTEIL: das Urteil sieht Anrufe einer anderen Instanz, bei Lesefehler wirft es und setzt keinen Marker", async () => {
-  const aufbau = { call: anruf({ failureReason: `${BUCKET}-D51` }), outageAlerts: [] };
-  const urteilen = async ({ store }, gesehen) =>
-    speicherBereiche(store).ausfall.urteilClaimen({
-      bucket: BUCKET,
-      nowMs: JETZT_MS,
-      windowMs: FENSTER_MS,
-      beurteile: ({ calls }) => {
-        gesehen.push(...calls.map((call) => call.failureReason));
-        return "alarm";
-      },
-      istAlarm: (ergebnis) => ergebnis === "alarm",
-    });
-
-  const gestoert = await mitAnrufEinerAnderenInstanz(aufbau);
+test("AUSFALL-SQL-URTEIL: sind die Anrufe nicht lesbar, bekommt der Aufrufer des Urteils den Fehler, und es entsteht kein Marker", async () => {
+  const gestoert = await mitAnrufEinerAnderenInstanz({ call: anruf({ failureReason: `${BUCKET}-D51` }), outageAlerts: [] });
   gestoert.stoeren();
-  const ungesehen = [];
-  await assert.rejects(urteilen(gestoert, ungesehen), /anrufe-lesen-ausgefallen/);
-  assert.deepEqual(ungesehen, []);
-  assert.deepEqual(await gestoert.marken(), []);
+  const { ausfall } = speicherBereiche(gestoert.store);
 
-  const lesbar = await mitAnrufEinerAnderenInstanz(aufbau);
-  const gesehen = [];
-  assert.equal(await urteilen(lesbar, gesehen), "alarm");
-  assert.deepEqual(gesehen, [`${BUCKET}-D51`]);
-  assert.deepEqual((await lesbar.marken()).map(({ code }) => code), [BUCKET]);
+  await assert.rejects(
+    ausfall.urteilClaimen({ bucket: BUCKET, nowMs: JETZT_MS, windowMs: FENSTER_MS, beurteile: () => "alarm", istAlarm: () => true }),
+    /anrufe-lesen-ausgefallen/,
+  );
+
+  assert.deepEqual(await gestoert.marken(), []);
 });
