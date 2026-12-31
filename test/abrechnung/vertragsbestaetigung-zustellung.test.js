@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
+import { stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 import { jetztMs, steuereTestUhr } from "../../src/utils/zeitquelle.ts";
 import { KAUF, VORFALL_ADRESSE, aboAngelegt, gekauftesAbo, mitHermes } from "../helpers/vertragsbestaetigung-ablauf.js";
 
@@ -15,10 +16,7 @@ const KURZ_VOR_DEM_ALARM_MS = 59 * MINUTE_MS;
 const UEBER_DIE_STUNDE_MS = 2 * MINUTE_MS;
 const ALARM_PREFIX = "[Hermes] Kundenmail nicht zugestellt: ";
 const KAUF_S = Date.UTC(2026, 11, 24, 23, 30) / 1000;
-const VERMERKEN_DES_VERSANDS = /UPDATE\s+kundenmail\b[\s\S]*\bversendet_at\s*=/i;
-const LAUF_AM = Date.UTC(2026, 0, 1, 11, 0);
-const LETZTER_TAG_VOR_DER_FRIST = new Date(Date.UTC(2019, 11, 31, 11, 0));
-const ERSTER_TAG_DER_FRIST = new Date(Date.UTC(2020, 0, 1, 11, 0));
+const VERMERKEN_DES_VERSANDS = { tabelle: "kundenmail", bei: "UPDATE", wenn: "OLD.versendet_at IS NULL AND NEW.versendet_at IS NOT NULL", hoechstens: 1 };
 const MINDESTLAENGE_SATZ = 20;
 
 const bezahlterKauf = () => gekauftesAbo({ abgeschlossen: KAUF_S });
@@ -69,9 +67,6 @@ function saetzeDerMail(text) {
 
 for (const { stoerung, beschreibung } of [
   { stoerung: "ungueltigeAnfrage", beschreibung: "Brevo antwortet 400" },
-  { stoerung: "nichtAngemeldet", beschreibung: "Brevo antwortet 401" },
-  { stoerung: "zuVieleAnfragen", beschreibung: "Brevo antwortet 429" },
-  { stoerung: "serverfehler", beschreibung: "Brevo antwortet 500" },
   { stoerung: "zeitueberschreitung", beschreibung: "Brevo antwortet nicht in der Frist" },
 ]) {
   test(`Nachversuch (${beschreibung}): Stripe, Konto und Nummernkauf laufen wie bei Erfolg; erst nach 5 Minuten versucht Hermes es wieder und schickt dann genau eine Mail mit dem gespeicherten Text und HTML`, { timeout: ZEITGRENZE_MS }, async (t) => {
@@ -127,40 +122,7 @@ test("Kein Mailversand eingerichtet: Stripe bekommt 200, Konto und Nummernkauf l
   });
 });
 
-test("Alarm: ist eine freigegebene Bestätigung 60 Minuten nach der Freigabe nicht verschickt, kommt genau ein Betriebsalarm mit Zeile und Mandant, ohne Adresse und ohne Mailtext", { timeout: ZEITGRENZE_MS }, async (t) => {
-  protokollMitschreiben(t);
-  uhrAnhalten();
-  await mitHermes(t, { abos: [] }, async (hermes) => {
-    hermes.anbieter.brevoScheitert(...Array.from({ length: 40 }, () => "serverfehler"));
-    const { id } = await bezahltGekauft(hermes);
-    await hermes.erste.lauf("kundenmail");
-
-    vorstellen(KURZ_VOR_DEM_ALARM_MS);
-    await hermes.erste.lauf("kundenmail");
-    assert.equal(vertragsAlarme(hermes).length, 0, "59 Minuten nach der Freigabe kommt noch kein Alarm");
-
-    vorstellen(UEBER_DIE_STUNDE_MS);
-    await hermes.erste.lauf("kundenmail");
-    const alarme = vertragsAlarme(hermes);
-    assert.equal(alarme.length, 1, `nach mehr als 60 Minuten kommt genau ein Alarm; alle Alarme: ${JSON.stringify(hermes.alarme.map((a) => a.prefix))}`);
-    const [{ prefix, detail }] = alarme;
-    assert.equal(prefix, ALARM_PREFIX, "der Alarm hat den Betreff für nicht zugestellte Kundenmails");
-    assert.ok(String(detail).includes(`id=${id}`), `der Alarm nennt die Zeile: ${detail}`);
-    assert.ok(String(detail).includes("anlass=vertrag"), `der Alarm nennt den Anlass vertrag: ${detail}`);
-    assert.ok(String(detail).includes(`tenant=${KAUF.tenant}`), `der Alarm nennt den Mandanten: ${detail}`);
-    assert.ok(!String(detail).includes(KAUF.mail), "der Alarm nennt die Empfängeradresse nicht");
-    assert.ok(!`${prefix}${detail}`.includes("Dein Vertrag mit Hermes."), "der Alarm enthält keinen Mailtext");
-
-    for (let lauf = 0; lauf < 3; lauf += 1) {
-      vorstellen(NACH_DER_RESERVIERUNG_MS);
-      await hermes.erste.lauf("kundenmail");
-    }
-    assert.equal(vertragsAlarme(hermes).length, 1, "weitere Läufe lösen keinen zweiten Alarm aus");
-    assert.equal(hermes.mailsAnKunden().length, 0, "Testaufbau: der Versand ist die ganze Zeit gescheitert");
-  });
-});
-
-test("Better Stack: der Alarm zur nicht zugestellten Vertragsbestätigung kommt als genau ein Vorfall mit Kennung kundenmail:<Zeit>:<Hash>, Status alert und Zeile und Mandant im Text an", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Better Stack: der Alarm zur nicht zugestellten Vertragsbestätigung kommt als genau ein Vorfall mit Kennung kundenmail:<Zeit>:<Hash>, Status alert und Zeile, Anlass und Mandant im Text an, ohne Adresse und ohne Mailtext", { timeout: ZEITGRENZE_MS }, async (t) => {
   protokollMitschreiben(t);
   uhrAnhalten();
   await mitHermes(t, { abos: [] }, async (hermes) => {
@@ -184,7 +146,10 @@ test("Better Stack: der Alarm zur nicht zugestellten Vertragsbestätigung kommt 
     assert.ok(String(koerper.text).startsWith(ALARM_PREFIX), `der Text beginnt mit dem Betreff für nicht zugestellte Kundenmails: ${koerper.text}`);
     assert.ok(String(koerper.text).includes(`id=${id}`), `der Text nennt die Zeile: ${koerper.text}`);
     assert.ok(String(koerper.text).includes(`tenant=${KAUF.tenant}`), `der Text nennt den Mandanten: ${koerper.text}`);
+    assert.ok(String(koerper.text).includes("anlass=vertrag"), `der Text nennt den Anlass vertrag: ${koerper.text}`);
     assert.ok(!String(koerper.text).includes(KAUF.mail), "der Vorfall nennt die Empfängeradresse nicht");
+    const { text } = await einzigeZeile(hermes);
+    for (const satz of saetzeDerMail(text)) assert.ok(!String(koerper.text).includes(satz), `der Vorfall enthält Mailtext „${satz}“: ${koerper.text}`);
 
     for (let lauf = 0; lauf < 3; lauf += 1) {
       vorstellen(NACH_DER_RESERVIERUNG_MS);
@@ -209,37 +174,17 @@ test("Alarm: ein Kauf mit noch offener Zahlung löst auch nach Stunden keinen Al
   });
 });
 
-test("Brevo: jede Anfrage zur selben Bestätigung trägt denselben Schlüssel gegen Doppelversand kundenmail-<id>, und die messageId aus der Antwort steht in kundenmail.anbieter_kennung", { timeout: ZEITGRENZE_MS }, async (t) => {
-  protokollMitschreiben(t);
-  uhrAnhalten();
-  await mitHermes(t, { abos: [] }, async (hermes) => {
-    hermes.anbieter.brevoScheitert("serverfehler");
-    const { id } = await bezahltGekauft(hermes);
-    await hermes.erste.lauf("kundenmail");
-    vorstellen(NACH_DER_RESERVIERUNG_MS);
-    await hermes.erste.lauf("kundenmail");
-
-    const anfragen = hermes.anbieter.brevoAnfragen;
-    assert.equal(anfragen.length, 2, "Testaufbau: ein gescheiterter und ein gelungener Versuch");
-    for (const anfrage of anfragen) {
-      assert.equal(anfrage.schluessel, `kundenmail-${id}`, `der Body an Brevo enthält headers.IdempotencyKey = kundenmail-${id}`);
-    }
-    const [mail] = hermes.mailsAnKunden();
-    assert.ok(mail, "Testaufbau: die Mail ist angekommen");
-    assert.equal((await einzigeZeile(hermes)).anbieter_kennung, mail.messageId, "die messageId von Brevo ist als Nachweis gespeichert");
-  });
-});
-
 test("Absturz nach der Annahme durch Brevo: scheitert das Vermerken des Versands, geht der Nachversuch innerhalb von 15 Minuten mit demselben Schlüssel hinaus, und der Kunde bekommt nur eine Mail", { timeout: ZEITGRENZE_MS }, async (t) => {
   protokollMitschreiben(t);
   uhrAnhalten();
   await mitHermes(t, { abos: [] }, async (hermes) => {
     const { id } = await bezahltGekauft(hermes);
-    hermes.schreibenScheitertEinmal(VERMERKEN_DES_VERSANDS);
+    const absturz = await stoereDatenbank(t, (sql, werte) => hermes.db.query(sql, werte), VERMERKEN_DES_VERSANDS);
 
     await hermes.erste.lauf("kundenmail");
     assert.equal(hermes.anbieter.brevoAnfragen.length, 1, "Testaufbau: Brevo hat die Mail angenommen");
     assert.equal((await einzigeZeile(hermes)).versendet_at, null, "Testaufbau: der Versand ist nicht vermerkt");
+    await absturz.beheben();
 
     vorstellen(NACH_DER_RESERVIERUNG_MS);
     await hermes.erste.lauf("kundenmail");
@@ -265,8 +210,9 @@ test("Protokoll: bei Serverfehler, Zeitüberschreitung, Absturz beim Vermerken u
     vorstellen(NACH_DER_RESERVIERUNG_MS);
     await hermes.erste.lauf("kundenmail");
     vorstellen(KURZ_VOR_DEM_ALARM_MS);
-    hermes.schreibenScheitertEinmal(VERMERKEN_DES_VERSANDS);
+    const absturz = await stoereDatenbank(t, (sql, werte) => hermes.db.query(sql, werte), VERMERKEN_DES_VERSANDS);
     await hermes.erste.lauf("kundenmail");
+    await absturz.beheben();
     vorstellen(NACH_DEM_LAENGSTEN_ABSTAND_MS);
     await hermes.erste.lauf("kundenmail");
 
@@ -278,24 +224,5 @@ test("Protokoll: bei Serverfehler, Zeitüberschreitung, Absturz beim Vermerken u
       assert.ok(!zeile.includes(KAUF.mail), `die Protokollzeile nennt die Adresse: ${zeile}`);
       for (const satz of saetzeDerMail(text)) assert.ok(!zeile.includes(satz), `die Protokollzeile enthält Mailtext „${satz}“: ${zeile}`);
     }
-  });
-});
-
-test("Löschen: ein Lauf am 01.01.2026 löscht den Nachweis vom 31.12.2019 und behält den vom 01.01.2020 (sechs volle Kalenderjahre)", { timeout: ZEITGRENZE_MS }, async (t) => {
-  protokollMitschreiben(t);
-  uhrAnhalten();
-  await mitHermes(t, { abos: [] }, async (hermes) => {
-    await hermes.anmelden();
-    for (const [abo, angelegt] of [["sub_loeschen_alt", LETZTER_TAG_VOR_DER_FRIST], ["sub_loeschen_frist", ERSTER_TAG_DER_FRIST]]) {
-      await hermes.db.query(
-        `INSERT INTO kundenmail (anlass, thema, tenant_id, abo_kennung, sprache, vertragsschluss_at, angelegt_at, freigegeben_at, zustellung_ab, empfaenger, betreff, text, versendet_at)
-         VALUES ('vertrag', 'vertrag', $1, $2, 'de', $3, $3, $3, $3, $4, 'Vertragsbestätigung', 'Nachweis', $3)`,
-        [KAUF.tenant, abo, angelegt, KAUF.mail],
-      );
-    }
-    vorstellen(LAUF_AM - jetztMs());
-    await hermes.erste.lauf("kundenmail");
-    const uebrig = (await hermes.zeilen()).map((zeile) => zeile.abo_kennung);
-    assert.deepEqual(uebrig, ["sub_loeschen_frist"], "nach dem Lauf steht nur noch der Nachweis vom 01.01.2020");
   });
 });

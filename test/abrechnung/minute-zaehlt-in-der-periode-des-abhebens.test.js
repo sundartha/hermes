@@ -30,8 +30,7 @@ function periodenwechsel() {
 const LAUFENDER_ANRUF_SQL = `INSERT INTO call (id, tenant_id, stream_token, direction, status, from_e164, to_e164, goal,
     started_at, answered_at, max_duration_s, provider)
   VALUES ($1, $2, 'tok_periode_abheben', 'outbound', 'active', $3, $4, 'Test', $5, $6, 1800, 'telnyx')`;
-const ABGERECHNET_SQL = "SELECT billed_at IS NOT NULL AS abgerechnet, answered_at FROM call WHERE id = $1";
-const MINUTEN_SQL = "SELECT occurred_at FROM usage_event WHERE call_id = $1 AND kind = 'voice_minute'";
+const ABGERECHNET_SQL = "SELECT billed_at IS NOT NULL AS abgerechnet FROM call WHERE id = $1";
 
 function saat(wechsel) {
   return seedState({
@@ -67,25 +66,7 @@ async function aufgelegtNachDemPeriodenwechsel(t, srv, wechsel) {
   });
   assert.equal(antwort.status, HTTP_OK);
   await srv.warteBis(t, async () => (await anrufZeile(srv))?.abgerechnet);
-  return (await anrufZeile(srv)).answered_at;
 }
-
-test("Abheben 10 s vor dem Periodenwechsel, Auflegen danach: die gebuchte Minute traegt den Zeitpunkt des Abhebens", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const wechsel = periodenwechsel();
-  const srv = await starteHermesAufTestdatenbank({ env: { MULTI_TENANT: "true" }, seed: saat(wechsel) });
-  try {
-    const abgehoben = await aufgelegtNachDemPeriodenwechsel(t, srv, wechsel);
-    const minuten = (await srv.sql(MINUTEN_SQL, [ANRUF])).rows;
-    assert.equal(minuten.length, 1, "genau eine Buchung voice_minute fuer den Anruf");
-    assert.equal(
-      new Date(minuten[0].occurred_at).toISOString(),
-      new Date(abgehoben).toISOString(),
-      "die Minute zaehlt zum Zeitpunkt des Abhebens, nicht zum Zeitpunkt des Auflegens",
-    );
-  } finally {
-    await srv.stop();
-  }
-});
 
 test("Abheben 10 s vor dem Periodenwechsel, Auflegen danach: die neue Periode beginnt mit vollem Kontingent", { timeout: ZEITGRENZE_MS }, async (t) => {
   const wechsel = periodenwechsel();

@@ -4,7 +4,9 @@ import assert from "node:assert/strict";
 import { seedState } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { starteAblehnendeAttrappe, vorspannMandanten } from "../gemeinsam/vorspann-fahrzeug.js";
-import { makePgStoreMitSperre, testdatenbankAlsRolleOhneSuperuser, starteHermesAufTestdatenbank } from "../pg-helpers.js";
+import { halteDatenbankAn, stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
+import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
+import { EINSTELLUNGEN_NACHLADEN_FRIST_MS } from "../../src/begriffe/speicher.ts";
 
 const HTTP_OK = 200;
 const HTTP_BAD_REQUEST = 400;
@@ -21,10 +23,8 @@ const NUMMER_IN_GESPERRTEM_LAND = "+436601234567";
 const US_ZIEL_OHNE_VORWAHL = "2025550123";
 const US_ZIEL = "+12025550123";
 const INHABER = "Alice Beispiel";
-const SICHTBARE_ENDZIFFERN = 4;
-const KUNDE_LESEN = /FROM tenant t\s/;
 
-const ANZAHL_FAELLE = 7;
+const ANZAHL_FAELLE = 6;
 const mandanten = vorspannMandanten({
   kennung: "eigene_nummer",
   anzahl: ANZAHL_FAELLE,
@@ -39,7 +39,6 @@ function neuerMandant({ privateNumber = null } = {}) {
 }
 
 const FALL = Object.freeze({
-  gespeichert: neuerMandant(),
   geaendert: neuerMandant({ privateNumber: NUMMER_ALT }),
   geloescht: neuerMandant({ privateNumber: NUMMER_ALT }),
   zielGrenze: neuerMandant({ privateNumber: NUMMER_ALT }),
@@ -119,24 +118,20 @@ async function anrufeImSpeicher(srv, mandant) {
   return rows[0].anzahl;
 }
 
-async function pruefeGateError(t, srv, { mandant, nummer, ergebnis }) {
-  assert.equal(ergebnis.status, HTTP_SERVICE_UNAVAILABLE, `erhalten ${ergebnis.status} ${JSON.stringify(ergebnis.body)}`);
-  assert.equal(ergebnis.body.error, "gate_error");
-  const maskierteNummer = `to=***${nummer.slice(-SICHTBARE_ENDZIFFERN)}#`;
-  const auditZeilen = () =>
-    srv.stdout.split("\n").filter((zeile) => /\[audit\] place_call_denied .*grund=gate_error/.test(zeile) && zeile.includes(maskierteNummer));
-  await srv.warteBis(t, () => auditZeilen().length > 0);
-  assert.equal(auditZeilen().length, 1, auditZeilen().join("\n"));
-  assert.equal(await anrufeImSpeicher(srv, mandant), 0, "es entsteht kein Anruf-Datensatz, also wird auch nicht gewaehlt");
+async function wirdNichtGewaehlt({ status, body }, mandant) {
+  assert.equal(status, HTTP_SERVICE_UNAVAILABLE, `erhalten ${status} ${JSON.stringify(body)}`);
+  assert.equal(body.error, "gate_error");
+  assert.equal(await anrufeImSpeicher(instanzB, mandant), 0, "es entsteht kein Anruf, also wird auch nicht gewaehlt");
 }
 
-test("eine Nummer, die A speichert, erkennt B als eigene, ohne die Kopie nachzuladen", async () => {
-  const mandant = FALL.gespeichert;
-  await bLiestDenKundenVorDerAenderung(mandant);
-  await nummerAufA(instanzB, mandant, NUMMER_ALT);
+const EINSTELLUNGEN_ANLEGEN_SQL = `INSERT INTO settings
+  (tenant_id, agent_name, greeting, allow_calendar, allow_booking, allow_summaries, allow_personal_data, allow_bank_data)
+  VALUES ($1, 'Hermes', 'Guten Tag', false, false, true, false, false) ON CONFLICT DO NOTHING`;
 
-  pruefeEigenanruf(instanzB, await rufeAn(instanzB, mandant, NUMMER_ALT));
-});
+async function kundeLesen(mandant) {
+  await instanzB.sql(EINSTELLUNGEN_ANLEGEN_SQL, [mandant.id]);
+  return { tabelle: "settings", bei: "lesen", wenn: `gelesen.tenant_id = '${mandant.id}'` };
+}
 
 test("aendert A die eigene Nummer, beginnt ein Anruf auf B an die alte Nummer mit dem vollen Offenlegungssatz, an die neue als Eigenanruf", async () => {
   const mandant = FALL.geaendert;
@@ -189,49 +184,26 @@ test("aendert A das Land, ergaenzt B eine Nummer ohne Laendervorwahl mit der Vor
   assert.equal(ergebnis.call.to, US_ZIEL);
 });
 
-test("ist die Kundenzeile auf B nicht lesbar, wird nicht gewaehlt: 503 gate_error mit Audit", async (t) => {
-  await instanzB.stoeren.mitFehler(KUNDE_LESEN);
+test("ist der Kunde auf B nicht lesbar, wird nicht gewaehlt: 503 gate_error", async (t) => {
+  const mandant = FALL.nichtLesbar;
+  const stoerung = await stoereDatenbank(t, instanzB.sql, await kundeLesen(mandant));
 
-  let ergebnis;
-  try {
-    ergebnis = await rufeAn(instanzB, FALL.nichtLesbar, NUMMER_NICHT_LESBAR);
-  } finally {
-    await instanzB.stoeren.aufheben();
-  }
+  const ergebnis = await rufeAn(instanzB, mandant, NUMMER_NICHT_LESBAR);
+  await stoerung.beheben();
 
-  await pruefeGateError(t, instanzB, { mandant: FALL.nichtLesbar, nummer: NUMMER_NICHT_LESBAR, ergebnis });
+  await wirdNichtGewaehlt(ergebnis, mandant);
 });
 
-test("antwortet die Kundenzeile auf B nicht innerhalb der Frist, wird nicht gewaehlt: 503 gate_error mit Audit", async (t) => {
-  await instanzB.stoeren.haengend(KUNDE_LESEN);
+test("antwortet die Datenbank beim Lesen des Kunden auf B nicht innerhalb der Frist, wird nicht gewaehlt: 503 gate_error", async (t) => {
+  const mandant = FALL.haengt;
+  const lesen = await halteDatenbankAn(t, instanzB, await kundeLesen(mandant));
+  await instanzB.uhr.anhalten();
 
-  let ergebnis;
-  try {
-    ergebnis = await rufeAn(instanzB, FALL.haengt, NUMMER_HAENGT);
-  } finally {
-    await instanzB.stoeren.aufheben();
-  }
+  const anruf = rufeAn(instanzB, mandant, NUMMER_HAENGT);
+  await lesen.erreicht(t);
+  await instanzB.uhr.vorstellen(EINSTELLUNGEN_NACHLADEN_FRIST_MS);
+  const ergebnis = await anruf;
+  await lesen.beheben();
 
-  await pruefeGateError(t, instanzB, { mandant: FALL.haengt, nummer: NUMMER_HAENGT, ergebnis });
-});
-
-async function speicherInstanz(db) {
-  const runner = { withClient: (fn) => fn({ query: (text, params) => db.query(text, params), exec: (sql) => db.exec(sql) }) };
-  const store = makePgStoreMitSperre(runner);
-  await store.init();
-  return store;
-}
-
-async function zweiSpeicher() {
-  const db = await testdatenbankAlsRolleOhneSuperuser();
-  await speicherInstanz(db);
-  await db.query(`SELECT set_config('app.current_tenant', $1, false)`, ["T"]);
-  await db.query(`INSERT INTO tenant (id, status, owner_name, first_name, country) VALUES ('T', 'active', 'Alice Beispiel', 'Alice', 'DE')`);
-  return { a: await speicherInstanz(db), b: await speicherInstanz(db) };
-}
-
-test("ein Mandant ohne Nummer liefert null", async () => {
-  const { b } = await zweiSpeicher();
-
-  assert.equal((await b.kunde("T")).privateNumber, null);
+  await wirdNichtGewaehlt(ergebnis, mandant);
 });

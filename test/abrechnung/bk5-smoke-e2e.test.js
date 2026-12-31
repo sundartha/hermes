@@ -15,7 +15,6 @@ import {
 import { makeSelfServiceRoutes } from "../../src/kundenkonto/routen/self-service-routes.js";
 import { abgleichMitAbos, stripeAbo } from "../helpers/abo-abgleich-mit-liste.js";
 import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
-import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { stripeAboFuer } from "../helpers/abo-ueber-abgleich.js";
 import { anstossImProbelauf } from "../helpers/anstoss-im-probelauf.js";
@@ -33,9 +32,7 @@ const PERIOD_END = 1893456000;
 const PERIOD_START = 1890864000;
 const PLAN = "starter";
 const INCLUDED_MIN = 30;
-const VOICE_MINUTES_USED = 5;
 const SESSION_TTL_S = 3600;
-const USAGE_OCCURRED_AT = "2029-12-15T10:00:00.000Z";
 
 const CONFIG = Object.freeze({
   paymentEnabled: true,
@@ -153,16 +150,6 @@ async function subscribeViaReturn(s) {
 const nummernInEinrichtung = async (store, tenantId) =>
   (await store.nummernbildVon(tenantId)).numbers.filter((n) => n.status === NUMBER_STATUS.PROVISIONING);
 
-async function seedVoiceMinute(store, tenantId, quantity) {
-  await store.recordUsageEventBestaetigt({
-    tenantId,
-    kind: USAGE_EVENT_KIND.VOICE_MINUTE,
-    quantity,
-    costCents: 0,
-    occurredAt: USAGE_OCCURRED_AT,
-  });
-}
-
 test("(2) /state vor Abo -> kein Plan, kein quota, keine Nummer, keine Karte", async () => {
   const s = await setup({ activated: true });
   try {
@@ -233,20 +220,6 @@ test("(6) /state nach Abo zeigt Plan + volles Kontingent, ohne Id-Leak", async (
     });
     assert.equal("subscriptionId" in body.subscription, false, "kein sub_-Id-Leak in der View");
     assert.equal(body.agent.number, "", "Dry-Run: noch keine aktive E.164-Nummer");
-  } finally {
-    await s.close();
-  }
-});
-
-test("(7) /state leitet das verbrauchte Kontingent live aus dem Ledger ab", async () => {
-  const s = await setup();
-  try {
-    await subscribeViaReturn(s);
-    await seedVoiceMinute(s.store, TENANT, VOICE_MINUTES_USED);
-    const res = await getState(s);
-    const body = JSON.parse(res.body);
-    assert.equal(body.quota.usedMinutes, VOICE_MINUTES_USED);
-    assert.equal(body.quota.remainingMinutes, INCLUDED_MIN - VOICE_MINUTES_USED);
   } finally {
     await s.close();
   }

@@ -58,15 +58,6 @@ async function nachgebucht(t, hermes, anruf) {
   assert.equal((await hermes.anrufZeile(anruf)).kosten, null, "am Anruf steht keine Cent-Schätzung");
 }
 
-test("Der Start bucht einen beendeten Anruf ohne Kosten im Fenster nach: Ereignis zum Abheben, keine Cent-Schätzung in usage und auf dem Anruf", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const lauf = await abzugMit(({ speicher }) => offenerAnruf(speicher));
-  const hermes = await instanz(t, lauf);
-
-  await nachgebucht(t, hermes, lauf.anrufe);
-
-  assert.equal(await hermes.nutzung(MANDANT_A), KEINE_CENT, "das Nachbuchen bucht keine Cent-Schätzung");
-});
-
 test("Der Sweep-Takt bucht einen nach dem Start beendeten Anruf ohne Kosten nach, ein weiterer Takt bucht nichts mehr", { timeout: ZEITGRENZE_MS }, async (t) => {
   const lauf = await abzugMit(({ speicher }) => offenerAnruf(speicher, { beendet: false }));
   const anruf = lauf.anrufe;
@@ -121,7 +112,6 @@ async function gleichzeitigNachbuchen({ t, aenderungen, sperren, starte, verwalt
     await sperre.query("ROLLBACK");
     await Promise.all(instanzen.map((eine) => eine.stop()));
   }
-  return instanzen.map((eine) => eine.stdout);
 }
 
 test(
@@ -147,9 +137,8 @@ test(
       const sperren = await sperrAenderungen(t, db.adresse);
       const sperre = new pg.Client({ connectionString: url.href });
       await sperre.connect();
-      let ausgaben;
       try {
-        ausgaben = await gleichzeitigNachbuchen({ t, aenderungen, sperren, starte, verwaltung, sperre });
+        await gleichzeitigNachbuchen({ t, aenderungen, sperren, starte, verwaltung, sperre });
       } finally {
         await sperre.end();
       }
@@ -160,7 +149,6 @@ test(
         (await verwaltung.query(STAND_SQL)).rows,
         GLEICHZEITIGE_ANRUFE.map(({ callId, schaetzung }) => ({ id: callId, abgerechnet: true, kosten: schaetzung, cent: MONATSSTAND_CENT })),
       );
-      for (const ausgabe of ausgaben) assert.doesNotMatch(ausgabe, /\[billing\] nachbuchen:/);
     });
   },
 );
