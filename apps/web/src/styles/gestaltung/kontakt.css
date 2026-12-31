@@ -16,9 +16,10 @@
   background: rgba(28, 10, 15, 0.66);
 }
 
-/* Hinter der Uhr zeigt Safari am iPhone die Farbe von body, und die dunkelt der Schleier nicht ab. Solange die Karte offen ist,
-   ist es deshalb das Weinrot (--aubergine) unter dem Schleier von .kt::backdrop. */
-body.neu:has(.kt[open]) {
+/* Bei offener Karte zeigt Safari am iPhone hinter der Uhr die Farbe von body unter dem Schleier. Am Fuß der Startseite ist
+   body creme (fuss.css), hinter der Uhr liegt aber der weinrote Schluss: Nur dort wird body dunkel. Auf AGB und Impressum
+   liegt Papier hinter der Uhr, da passt Creme, und eine Umfärbung ließ nach dem Schließen einen grauen Rest stehen. */
+body.neu[data-am-fuss]:has([data-fassung="desktop"]):has(.kt[open]) {
   background: #2f121a;
 }
 
