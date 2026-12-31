@@ -34,12 +34,25 @@ export function setzeZustimmung(text) {
   element("zustimmungText").textContent = text;
 }
 
-const laeuft = { kauf: false, abmelden: false };
+const laeuft = { kauf: false, abmelden: false, kontopruefung: false };
 
 export function sperre(vorgang, an) {
   laeuft[vorgang] = an;
-  const gesperrt = laeuft.kauf || laeuft.abmelden;
+  const gesperrt = Object.values(laeuft).includes(true);
   for (const id of ["kaufen", "gutschein", "anderesKonto"]) element(id).disabled = gesperrt;
+}
+
+let kontoDerBestellung = null;
+
+export const bestellungLaeuftAuf = () => kontoDerBestellung;
+
+function setzeKonto(email) {
+  if (email !== kontoDerBestellung) element("zustimmung").checked = false;
+  kontoDerBestellung = email;
+  element("neukunde").hidden = Boolean(email);
+  element("konto").hidden = !email;
+  fuelleText(element("kontoName"), "buchen.angemeldetAls", { email: email ?? "" });
+  element("angaben").hidden = Boolean(email);
 }
 
 function raeumeMeldungenAb() {
@@ -52,10 +65,7 @@ export function bereiteFormularVor({ kontoEmail, zustimmungText, bezahle }) {
   const knopf = element("kaufen");
   sperre("kauf", false);
   raeumeMeldungenAb();
-  element("neukunde").hidden = Boolean(kontoEmail);
-  element("konto").hidden = !kontoEmail;
-  fuelleText(element("kontoName"), "buchen.angemeldetAls", { email: kontoEmail ?? "" });
-  element("angaben").hidden = Boolean(kontoEmail);
+  setzeKonto(kontoEmail);
   setzeZustimmung(zustimmungText);
   element("email").oninput = () => {
     element("kontoHindernis").hidden = true;

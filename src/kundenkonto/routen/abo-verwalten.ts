@@ -82,8 +82,10 @@ async function zeigeAboStand(abhaengigkeiten: Abhaengigkeiten, req: Request, res
   const { customerId } = await stripeKunde(abhaengigkeiten, req);
   const stand = await aboStandFuer({ billing, config, customerId });
   const publishableKey = config.billing.stripePublishableKey || null;
-  const kennzeichen = betreiberKennzeichen(ANGEMELDET.parse(req).tenant, adminEmails);
-  antworte(res, stand.ok ? ok({ ...stand.wert, publishableKey, ...kennzeichen }) : stand);
+  const { tenant } = ANGEMELDET.parse(req);
+  const email = tenant.email ?? null;
+  const kennzeichen = betreiberKennzeichen(tenant, adminEmails);
+  antworte(res, stand.ok ? ok({ ...stand.wert, publishableKey, email, ...kennzeichen }) : stand);
 }
 
 async function zeigeWechselvorschau(abhaengigkeiten: Abhaengigkeiten, req: Request, res: Response): Promise<void> {
