@@ -2,8 +2,10 @@ import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { seedState, seedCall } from "../helpers.js";
 import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
+import { uhrAnhalten, uhrVorstellen } from "../helpers/test-uhr.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
+const HTTP_OK = 200;
 const HTTP_FORBIDDEN = 403;
 const GLEICHZEITIGE_SERVER = 3;
 const HTTP_NOT_FOUND = 404;
@@ -25,8 +27,9 @@ const OWNER_CONVERSATION_ID = "conv_el_owner_1";
 
 const QUESTION = "Darf ich den Termin am Donnerstag zusagen?";
 const ANBIETER_FRAGE = "Welche Automarke, welches Modell und Baujahr hat das Auto für die Bremsenprüfung?";
-const ZUSTELLFRIST_MS = 400;
-const ZEITTOLERANZ_MS = 100;
+const ZUSTELLFRIST_MS = 20_000;
+const GEMEINSAME_ABFRAGE = /\bxmin\b/;
+const RUNDEN_NACH_DEM_VORSTELLEN = 3;
 const ZEITGRENZE_MS = 120_000;
 
 const CONSULT_ON_ENV = Object.freeze({
@@ -303,50 +306,47 @@ describe("Rueckfrage-Webhook: Gutfall und Betreiber-Anruf", { concurrency: GLEIC
     }
   });
 
-  test("EL-CONSULT S5: Rueckfrage auf einem OWNER-Anruf -> angenommen (#4395), mit Halt und mit Datensatz", { timeout: ZEITGRENZE_MS }, async (ctx) => {
+  test("EL-CONSULT S5: Holt niemand die Rueckfrage ab, wartet der Agent bis zur Zustellfrist und bekommt dann timeout mit not_delivered, auch wenn der Auftraggeber selbst am Telefon ist", { timeout: ZEITGRENZE_MS }, async (ctx) => {
     const srv = await starteHermesAufTestdatenbank({
-      env: { ...CONSULT_ON_ENV, ELEVENLABS_TOOL_TOKEN: TOOL_TOKEN, ...SHORT_CONSULT_ENV },
+      env: { ...CONSULT_ON_ENV, ELEVENLABS_TOOL_TOKEN: TOOL_TOKEN, EL_CONSULT_DELIVERY_MS: String(ZUSTELLFRIST_MS) },
       seed: seedState({
         calls: [
           activeCall({ id: OWN_CALL_ID, elevenlabsConversationId: OWN_CONVERSATION_ID }),
-          activeCall({
-            id: OWNER_CALL_ID,
-            elevenlabsConversationId: OWNER_CONVERSATION_ID,
-            calleeIsOwner: true,
-          }),
+          activeCall({ id: OWNER_CALL_ID, elevenlabsConversationId: OWNER_CONVERSATION_ID, calleeIsOwner: true }),
         ],
       }),
     });
     try {
-      const start = Date.now();
-      const res = await withToken(srv, {
-        conversation_id: OWNER_CONVERSATION_ID,
-        question: QUESTION,
-      });
-      const dauer = Date.now() - start;
+      await uhrAnhalten(srv);
+      for (const [name, callId, conversationId] of [
+        ["Anruf an den Auftraggeber selbst", OWNER_CALL_ID, OWNER_CONVERSATION_ID],
+        ["Anruf an einen Dritten", OWN_CALL_ID, OWN_CONVERSATION_ID],
+      ]) {
+        await ctx.test(name, { timeout: ZEITGRENZE_MS }, async (t) => {
+          let beantwortet = false;
+          const abruf = withToken(srv, { conversation_id: conversationId, question: QUESTION }).finally(() => {
+            beantwortet = true;
+          });
+          await srv.warteBis(t, () => beantwortet || srv.stdout.includes(`[consult-raised] gestellt call=${callId}`));
 
-      await ctx.test("kein Gate hat gesperrt (2xx)", async () => {
-        assert.ok(res.ok, `2xx erwartet, war ${res.status}`);
-      });
+          await uhrVorstellen(srv, ZUSTELLFRIST_MS - 1);
+          const runden = await srv.anfragen.zaehlen(GEMEINSAME_ABFRAGE, callId);
+          await srv.warteBis(t, async () => beantwortet || (await srv.anfragen.gezaehlt(runden)) >= RUNDEN_NACH_DEM_VORSTELLEN);
+          assert.equal(beantwortet, false, "1 ms vor der Zustellfrist wartet der Agent noch auf die Antwort");
 
-      await ctx.test("Halt: die Antwort kommt erst nach der Zustellfrist", async () => {
-        assert.ok(dauer >= ZUSTELLFRIST_MS - ZEITTOLERANZ_MS, `Antwort nach ${dauer} ms - es wurde nicht gehalten`);
-      });
-
-      await ctx.test("ein Consult-Datensatz am Owner-Anruf", async () => {
-        assert.equal(consultCount(await callOf(srv, OWNER_CALL_ID)), 1);
-      });
-
-      await ctx.test("Gegenprobe: derselbe Aufruf auf einem NICHT-Owner-Anruf bleibt unveraendert", { timeout: ZEITGRENZE_MS }, async (t) => {
-        const ok = await withToken(srv, { conversation_id: OWN_CONVERSATION_ID, question: QUESTION });
-        assert.ok(ok.ok, `2xx erwartet, war ${ok.status} - dann misst der 404 oben nichts`);
-        assert.equal(consultCount(await callOf(srv, OWN_CALL_ID)), 1);
-        await srv.warteBis(t, () => new RegExp(`\\[consult-raised\\] gestellt call=${OWN_CALL_ID}`).test(srv.stdout));
-      });
-
-      await ctx.test("die [consult-raised]-Zeile steht fuer den Owner-Anruf", { timeout: ZEITGRENZE_MS }, async (t) => {
-        await srv.warteBis(t, () => new RegExp(`\\[consult-raised\\] gestellt call=${OWNER_CALL_ID}`).test(srv.stdout));
-      });
+          await uhrVorstellen(srv, 1);
+          const antwort = await abruf;
+          assert.equal(antwort.status, HTTP_OK);
+          const { status, reason } = await antwort.json();
+          assert.deepEqual({ status, reason }, { status: "timeout", reason: "not_delivered" });
+          const rueckfragen = (await callOf(srv, callId)).consults;
+          assert.deepEqual(
+            rueckfragen.map((rueckfrage) => [rueckfrage.questions, rueckfrage.status, rueckfrage.timeoutReason]),
+            [[[QUESTION], "timed_out", "not_delivered"]],
+            "die Rueckfrage steht einmal und mit ihrem Grund am Anruf",
+          );
+        });
+      }
     } finally {
       await srv.stop();
     }

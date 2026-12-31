@@ -2,6 +2,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { seedState, seedCall } from "../helpers.js";
 import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
+import { uhrAnhalten } from "../helpers/test-uhr.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const WERKZEUG_GEHEIMNIS = "owner-anruf-rueckfrage-geheimnis";
@@ -14,9 +15,6 @@ const ENV = Object.freeze({
   CONSULT_ENABLED: "true",
   IN_CALL_CONSULT_ENABLED: "true",
   ASSISTANT_CONTEXT_ENABLED: "true",
-  EL_CONSULT_DELIVERY_MS: "1500",
-  EL_CONSULT_ACK_MS: "600",
-  EL_CONSULT_ANSWER_MS: "3000",
 });
 
 const jsonPost = (url, body, headers = {}) =>
@@ -41,6 +39,7 @@ async function rueckfrageBisZurAntwort(calleeIsOwner) {
   const gespraech = `conv_owner_rf_${calleeIsOwner}`;
   const srv = await starteHermesAufTestdatenbank({ env: ENV, seed: seedState({ calls: [anrufMit(id, gespraech, calleeIsOwner)] }) });
   try {
+    await uhrAnhalten(srv);
     const gestellt = jsonPost(
       `${srv.localUrl}/webhooks/elevenlabs/consult`,
       { conversation_id: gespraech, question: FRAGE },
