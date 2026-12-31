@@ -1,6 +1,6 @@
 import { reihe, SENDETAKT_S } from "../last/prometheus-nachbau.js";
 
-const MINUTEN_SEIT_START = 240;
+export const MINUTEN_SEIT_START = 240;
 const instanzVon = (dienst, instanz) => `${dienst}-68f8bd56b6-${instanz}`;
 const minutenSeitStart = (vorS) => MINUTEN_SEIT_START - Math.floor(vorS / SENDETAKT_S);
 

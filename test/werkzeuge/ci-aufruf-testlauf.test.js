@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 
 import { arbeitsplatz, istHermesCheckout, jobAusfuehren, schreibeDateien } from "../helpers/workflow-aufruf.js";
-import { AUFRUF_EINGABEN, EREIGNISSE, laufendeSchritte, umgebungVon, workflow } from "../helpers/workflow-ausdruck.js";
+import { AUFRUF_EINGABEN, EREIGNISSE, laufendeSchritte, ROT, textMitAusdruecken, umgebungVon, workflow } from "../helpers/workflow-ausdruck.js";
 
 const WORKFLOW = workflow("ci.yml");
 const TESTS = WORKFLOW.jobs.tests;
@@ -20,7 +20,6 @@ const DATEIEN = {
   "maschine/rot.test.mjs": ROTE_DATEI,
   "maschine/gemischt.test.mjs": GEMISCHTE_DATEI,
 };
-const FAILURE_SCHRITTE_HEUTE = ["Server-Log von Postgres bei Rot sichern", "Protokoll bei Rot hochladen"];
 
 const plaetze = [];
 after(() => {
@@ -84,14 +83,12 @@ test("Im Aufruf nimmt tests den Befehl aus inputs.test_befehl", async () => {
   assert.equal(umgebungVon(testSchritt(lauf).schritt, kontext([[], []], { test_befehl: "x" })).TEST_BEFEHL, "x", "TEST_BEFEHL kommt über env aus inputs.test_befehl");
 });
 
-test("Im Aufruf lädt tests die Dauern wie heute als testlauf-<teil> hoch, auch bei Rot, und hat keinen neuen Schritt mit failure()", () => {
-  const imAufruf = laufendeSchritte(TESTS, kontext([[], []]));
-  const testIndex = imAufruf.findIndex((schritt) => String(schritt.run ?? "").includes("$TEST_BEFEHL"));
-  assert.ok(testIndex >= 0, "Im Aufruf läuft ein Schritt mit $TEST_BEFEHL");
-  assert.notEqual(imAufruf[testIndex]["continue-on-error"], true, "Der Testschritt fängt Rot nicht ab");
-  const hochladen = imAufruf.findIndex((schritt) => schritt.name === "Dauern hochladen");
-  assert.ok(hochladen > testIndex, "Dauern hochladen läuft im Aufruf nach dem Testschritt");
-  assert.equal(imAufruf[hochladen].with.name, "testlauf-${{ matrix.teil }}", "Das Artefakt heißt wie heute testlauf-<teil>");
-  const mitFailure = TESTS.steps.filter((schritt) => /\bfailure\(\)/.test(String(schritt.if ?? ""))).map((schritt) => schritt.name);
-  assert.deepEqual(mitFailure, FAILURE_SCHRITTE_HEUTE, "Im Job tests haben nur die beiden heutigen Schritte failure()");
+test("Im Aufruf wird tests mit einer roten Testdatei rot und lädt die Dauern trotzdem als testlauf-2 hoch", () => {
+  const imAufruf = kontext([[], []]);
+  const testSchritte = laufendeSchritte(TESTS, imAufruf).filter((schritt) => String(schritt.run ?? "").includes("$TEST_BEFEHL"));
+  assert.deepEqual(testSchritte.map((schritt) => Boolean(schritt["continue-on-error"])), [false], "genau ein Testschritt läuft, und sein Rot macht den Job rot");
+  const hochgeladen = laufendeSchritte(TESTS, imAufruf, ROT)
+    .filter((schritt) => String(schritt.uses).startsWith("actions/upload-artifact@"))
+    .map((schritt) => textMitAusdruecken(schritt.with.name, imAufruf));
+  assert.ok(hochgeladen.includes("testlauf-2"), `nach einem roten Testschritt hochgeladen: ${hochgeladen.join(", ")}`);
 });

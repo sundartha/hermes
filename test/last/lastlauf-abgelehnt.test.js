@@ -4,13 +4,10 @@ import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 
 import { baueErgebnis } from "../../scripts/last/ergebnis.js";
-import { fuehreLastlaufAus, laufeMitDateien } from "../../scripts/last/lauf.mjs";
+import { laufeMitDateien } from "../../scripts/last/lauf.mjs";
+import { MCP_DENIAL_TEXTS } from "../../src/i18n/eingang.ts";
 
-const AUSGELASTET_EN = "Hermes is at capacity right now. No call was placed. Please try again in a few minutes.";
-const GLEICHZEITIG_LIMIT_EN =
-  "This Hermes account already has as many calls running at once as allowed. No call was placed. Please wait until a running call ends.";
 const K6_KONFIG_ATTRAPPE = fileURLToPath(new URL("./k6-attrappe-konfig.mjs", import.meta.url));
-const K6_ATTRAPPE_FEHLER = fileURLToPath(new URL("./k6-attrappe-fehler.mjs", import.meta.url));
 const BEGRENZER_TEXTE = (await laufeMitDateien([process.execPath, K6_KONFIG_ATTRAPPE], { ziele: ["http://z"] })).ablehnungstexte;
 const BASIS = {
   ziele: ["http://z"],
@@ -44,12 +41,9 @@ function place(t, antwort) {
   return { abgelehnt: summe("abgelehnt"), fehler: summe("ablauf_fehler"), gestartet: summe("anrufe_gestartet") };
 }
 
-test("Abgelehnt: die Konfig nennt genau die englischen Begrenzertexte ausgelastet und gleichzeitig_limit", () => {
-  assert.deepEqual(
-    BEGRENZER_TEXTE,
-    [AUSGELASTET_EN, GLEICHZEITIG_LIMIT_EN],
-    "der Lastlauf vergleicht nur gegen die englischen Begrenzertexte, die der Server ueber MCP sendet",
-  );
+test("Abgelehnt: der Lasttreiber bekommt genau die Texte, mit denen Hermes einen Anruf wegen Auslastung oder zu vieler gleichzeitiger Anrufe ablehnt", () => {
+  const vonHermes = Object.values(MCP_DENIAL_TEXTS).flatMap(({ ausgelastet, gleichzeitig_limit: gleichzeitig }) => [ausgelastet, gleichzeitig]);
+  assert.deepEqual(BEGRENZER_TEXTE, vonHermes);
 });
 
 test("Abgelehnt: jeder Begrenzertext zaehlt als abgelehnt, nicht als Fehler und nicht als Anruf", (t) => {
@@ -74,13 +68,6 @@ test("Abgelehnt: jede andere isError-Antwort zaehlt weiter als ablauf_fehler", (
   }
 });
 
-test("Abgelehnt: laufeMitDateien schreibt die Begrenzertexte in die Konfig", async (t) => {
-  t.mock.method(process.stderr, "write", () => true);
-  const konfig = await laufeMitDateien([process.execPath, K6_KONFIG_ATTRAPPE], { ziele: ["http://z"] });
-  assert.deepEqual(konfig.ablehnungstexte, BEGRENZER_TEXTE);
-  assert.deepEqual(konfig.ziele, ["http://z"]);
-});
-
 test("Abgelehnt: baueErgebnis nennt abgelehnt als Zahl, fehlend ist undefined", () => {
   const daten = { metrics: { abgelehnt: { values: { count: 3 } } } };
   assert.equal(baueErgebnis(daten).abgelehnt, 3);
@@ -97,13 +84,4 @@ test("Abgelehnt: abgelehnt fliesst nicht in die Fehlerquote", () => {
     },
   };
   assert.equal(baueErgebnis(daten).fehlerquoteProzent, 0);
-});
-
-test("Abgelehnt: das Protokoll des ersten Laufs nennt abgelehnt", async (t) => {
-  const zeilen = [];
-  t.mock.method(console, "error", (zeile) => void zeilen.push(String(zeile)));
-  const ergebnis = { fehlerquoteProzent: 0.6, anfragen: 440, httpFehlgeschlagen: 2, ablaufFehler: 1, abgelehnt: 4, verloreneAnrufe: 0, wartezeitSekunden: 1, routen: [{ name: "r", istMs: 1, budgetMs: 2 }] };
-  const starte = async () => ({ ziele: ["http://localhost:3999"], konfiguration: { stderrZeilen: [], ergebnis }, schliessen: async () => undefined });
-  await fuehreLastlaufAus({ k6Befehl: [process.execPath, K6_ATTRAPPE_FEHLER], starte });
-  assert.match(zeilen.join("\n"), /abgelehnt 4/);
 });

@@ -198,7 +198,7 @@ for (const art of ["Stress", "Last", "last ", "__proto__", "constructor", "alle"
   });
 }
 
-for (const art of ["kurz", "last", "spitze", "dauer", "ausfall", "aufraeumen", "grenzen", "skalieren", "vergleich"]) {
+for (const art of ["kurz", "last", "spitze", "dauer", "stress", "ausfall", "aufraeumen", "grenzen", "skalieren", "vergleich"]) {
   for (const adresse of PRODUKTION) {
     test(`SG-30 A8 Art ${art} bricht gegen ${adresse} vor dem ersten Request ab`, async () => {
       const { stand, optionen } = aufbau(art);
