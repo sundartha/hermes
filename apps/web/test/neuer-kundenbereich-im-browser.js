@@ -158,13 +158,24 @@ export function oneLine(text) {
   return text.replace(/\s+/g, " ").trim();
 }
 
+function continuesWord(before, node) {
+  const parent = node.parentElement;
+  const adjacent = before?.nextSibling === parent && getComputedStyle(parent).display.startsWith("inline");
+  return adjacent && /\S$/.test(before.data) && /^\S/.test(node.data);
+}
+
 function shownTexts(root = document.body) {
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   const texts = [];
+  let before = null;
   while (walker.nextNode()) {
-    const text = oneLine(walker.currentNode.data);
-    const parent = walker.currentNode.parentElement;
-    if (text && !parent.closest("script, style, noscript") && isShown(parent)) texts.push(text);
+    const node = walker.currentNode;
+    const text = oneLine(node.data);
+    const parent = node.parentElement;
+    if (!text || parent.closest("script, style, noscript") || !isShown(parent)) continue;
+    if (continuesWord(before, node)) texts.push(texts.pop() + text);
+    else texts.push(text);
+    before = node;
   }
   return texts;
 }
@@ -247,7 +258,7 @@ function whatIsShown() {
   };
 }
 
-export const IN_PAGE = [oneLine, shownTexts, isShown, boxOf, shownElements, boxOfText, shownCard, cardText, planLine, isAccountAreaShown, shownButton, callRow, openSheet, whatIsShown].map(String).join("\n");
+export const IN_PAGE = [oneLine, continuesWord, shownTexts, isShown, boxOf, shownElements, boxOfText, shownCard, cardText, planLine, isAccountAreaShown, shownButton, callRow, openSheet, whatIsShown].map(String).join("\n");
 const SHOWN = `(() => { ${IN_PAGE}; return whatIsShown(); })()`;
 
 export function textIsShown(text) {
