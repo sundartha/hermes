@@ -90,7 +90,7 @@ function pruefeGrenzen({ nanoCpus, speicher, speicherMitAuslagerung }, name, hoe
   assert.equal(speicherMitAuslagerung, speicher, `${name} bekommt keinen zusätzlichen Auslagerungsspeicher`);
 }
 
-function pruefeUmgebung({ container, hermesAdresse, ersatzAdresse }) {
+function pruefeAdressen({ container, hermesAdresse, ersatzAdresse }) {
   const { umgebung } = container.hermes;
   const eigene = [new URL(hermesAdresse).origin, new URL(ersatzAdresse).origin];
   for (const adresse of eigene) assert.equal(new URL(adresse).hostname, "127.0.0.1");
@@ -99,7 +99,10 @@ function pruefeUmgebung({ container, hermesAdresse, ersatzAdresse }) {
   );
   assert.deepEqual(fremde, [], "keine Einstellung zeigt auf eine Adresse außerhalb des Aufbaus");
   for (const name of ANBIETER_ADRESSEN) assert.equal(new URL(umgebung[name]).origin, eigene[1], `${name} zeigt auf den Ersatz-Server`);
-  assert.deepEqual(WEGE_OHNE_ERSATZ.filter((name) => umgebung[name]), [], "Dienste mit fester Adresse im Code haben keinen Schlüssel und keine Adresse");
+}
+
+function pruefeZugaenge({ container }) {
+  assert.deepEqual(WEGE_OHNE_ERSATZ.filter((name) => container.hermes.umgebung[name]), [], "Dienste mit fester Adresse im Code haben keinen Schlüssel und keine Adresse");
   for (const teil of Object.values(container)) {
     assert.ok(!Object.values(teil.umgebung).includes(STRIPE_REGISTER_SCHLUESSEL), `ein Schlüssel aus der Umgebung des Aufrufers kommt nicht im Container ${teil.name} an`);
   }
@@ -110,17 +113,32 @@ test("Nachbau: ein Aufruf misst einen fremden Stand in Render-Größe mit eigene
   const stand = fremderStand();
   const { lauf, ergebnisDatei, beobachtung } = await messeMitBeobachter(t, { verzeichnis: stand.verzeichnis, last: "k6", umgebung: { STRIPE_SECRET_KEY: STRIPE_REGISTER_SCHLUESSEL } });
 
+  const { container, rolle } = beobachtung;
   assert.equal(lauf.status, 0, `der Nachbau endet mit 0:\n${lauf.ausgabe}`);
-  assert.deepEqual(uebrigeContainer(beobachtung), [], "nach dem Ende gibt es keinen Container des Aufbaus mehr, auch keinen gestoppten");
-  assert.deepEqual({ art: beobachtung.art, gespraechMs: beobachtung.gespraechMs }, { art: "vergleich", gespraechMs: GESPRAECH_MS }, "der Lasttreiber fährt vergleich mit Gesprächen von 5 Sekunden");
-  assert.deepEqual(beobachtung.ersatzWerte, WERTE_DER_LASTLAEUFE, "beim Start der Last gelten am Ersatz-Server dieselben Werte wie bei einem Lastlauf gegen Staging, sonst misst der Nachbau eine andere Last");
-  assert.equal(beobachtung.appStatus, HTTP_OK, "ein Web-Besuch auf /app/ bekommt eine Seite");
-  pruefeGrenzen(beobachtung.container.hermes.grenzen, "Hermes", HERMES_SPEICHER);
-  pruefeGrenzen(beobachtung.container.postgres.grenzen, "Postgres", POSTGRES_SPEICHER);
-  pruefeUmgebung(beobachtung);
-  assert.deepEqual({ superuser: beobachtung.rolle.superuser, bypassrls: beobachtung.rolle.bypassrls }, { superuser: false, bypassrls: false }, `die Mandantentrennung gilt für die Rolle ${beobachtung.rolle.name}, mit der Hermes verbunden ist`);
   const ergebnis = JSON.parse(readFileSync(ergebnisDatei, "utf8"));
-  pruefeErgebnis(ergebnis, { commit: stand.commit, neueAnrufe: beobachtung.neueAnrufe });
-  pruefeKennzahlen(ergebnis);
-  pruefeDatenbankwerte(ergebnis);
+
+  await t.test("nach dem Ende gibt es keinen Container des Aufbaus mehr, auch keinen gestoppten", () => {
+    assert.deepEqual(uebrigeContainer(beobachtung), []);
+  });
+  await t.test("der Lasttreiber fährt vergleich mit Gesprächen von 5 Sekunden", () => {
+    assert.deepEqual({ art: beobachtung.art, gespraechMs: beobachtung.gespraechMs }, { art: "vergleich", gespraechMs: GESPRAECH_MS });
+  });
+  await t.test("beim Start der Last gelten am Ersatz-Server dieselben Werte wie bei einem Lastlauf gegen Staging", () => {
+    assert.deepEqual(beobachtung.ersatzWerte, WERTE_DER_LASTLAEUFE);
+  });
+  await t.test("ein Web-Besuch auf /app/ bekommt eine Seite", () => {
+    assert.equal(beobachtung.appStatus, HTTP_OK);
+  });
+  await t.test("Hermes bekommt höchstens 0,5 CPU und 512 MB", () => pruefeGrenzen(container.hermes.grenzen, "Hermes", HERMES_SPEICHER));
+  await t.test("Postgres bekommt höchstens 0,5 CPU und 1024 MB", () => pruefeGrenzen(container.postgres.grenzen, "Postgres", POSTGRES_SPEICHER));
+  await t.test("keine Einstellung zeigt auf eine Adresse außerhalb des Aufbaus", () => pruefeAdressen(beobachtung));
+  await t.test("kein Dienst mit fester Adresse hat einen Zugang, und kein Schlüssel des Aufrufers kommt in einem Container an", () => pruefeZugaenge(beobachtung));
+  await t.test("die Mandantentrennung gilt für die Rolle, mit der Hermes verbunden ist", () => {
+    assert.deepEqual({ superuser: rolle.superuser, bypassrls: rolle.bypassrls }, { superuser: false, bypassrls: false }, `Rolle ${rolle.name}`);
+  });
+  await t.test("die Ergebnisdatei gehört zum gemessenen Stand und nennt Routen, Budgets und die Anrufe des Laufs", () => {
+    pruefeErgebnis(ergebnis, { commit: stand.commit, neueAnrufe: beobachtung.neueAnrufe });
+  });
+  await t.test("die Ergebnisdatei nennt die Kosten je Anruf und die teuersten Abfragen ohne Werte von Kunden", () => pruefeKennzahlen(ergebnis));
+  await t.test("die Ergebnisdatei nennt Verbindungen, Sperren, Transaktionen und Fehler der Datenbank", () => pruefeDatenbankwerte(ergebnis));
 });

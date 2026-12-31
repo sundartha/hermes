@@ -13,7 +13,7 @@ const HINWEIS = "Der Nachbau misst Verhältnisse, keine absoluten Zahlen für Re
 const LINK = "https://github.com/sundartha/hermes/commit/";
 const ERGEBNISDATEIEN = ["bericht.md", ...RUNDEN.flatMap((runde) => [`runde-${runde}-alt.json`, `runde-${runde}-neu.json`])];
 
-function pruefeRunden(protokoll, { alt, neu, repo }) {
+function pruefeRunden(protokoll, { alt, neu }) {
   const stelle = (was, runde, commit) => protokoll.findIndex((eintrag) => eintrag.was === was && eintrag.runde === runde && eintrag.commit === commit);
   assert.equal(protokoll.length, RUNDEN.length * 4, `beide Seiten beginnen und beenden genau drei Lasten: ${JSON.stringify(protokoll)}`);
   for (const runde of RUNDEN) {
@@ -23,9 +23,16 @@ function pruefeRunden(protokoll, { alt, neu, repo }) {
     const spaeter = protokoll.slice(0, Math.max(...enden)).filter((eintrag) => eintrag.runde > runde);
     assert.deepEqual(spaeter, [], `die nächste Runde beginnt erst, wenn beide Seiten mit Runde ${runde} fertig sind`);
   }
+}
+
+function pruefeTreiber(protokoll, repo) {
   const beginne = protokoll.filter(({ was }) => was === "beginn");
   assert.deepEqual([...new Set(beginne.map(({ art }) => art))], ["vergleich"], "jede Last ist von der Art vergleich");
   assert.deepEqual([...new Set(beginne.map(({ treiber }) => treiber))], [join(repo, "scripts/last/ablaeufe.js")], "beide Seiten bekommen den Lasttreiber aus dem Stand des Laufs");
+}
+
+function pruefeAbschottung(protokoll) {
+  const beginne = protokoll.filter(({ was }) => was === "beginn");
   assert.deepEqual([...new Set(beginne.map(({ mailversand }) => mailversand))], [false], "Hermes läuft ohne Mailversand, ein älterer Stand schriebe sonst an den echten Anbieter");
   assert.deepEqual([...new Set(beginne.map(({ kenntToken }) => kenntToken))], [false], "der Lasttreiber bekommt das Token von GitHub nicht");
 }
@@ -73,10 +80,12 @@ test("Lasttest ohne Angaben: drei Runden messen Produktion und Stand des Laufs g
   const lauf = await vergleiche(t, { repo, produktion: meldet(alt), pfad: npmMitPaketenDesLaufs(docker.pfad), last });
 
   assert.equal(lauf.status, 0, `der Vergleich endet mit 0:\n${lauf.ausgabe}`);
-  pruefeRunden(lauf.protokoll, { alt, neu, repo });
-  pruefePlaetze(lauf.protokoll, { alt, neu });
-  assert.deepEqual(lauf.dateien, ERGEBNISDATEIEN, "je Runde und Seite liegt eine Datei da, dazu der Bericht");
-  pruefeBericht(lauf, { alt, neu });
-  assert.equal(docker.gestartet().length, CONTAINER_BEIDER_SEITEN, "beide Aufbauten laufen über alle Runden weiter");
-  pruefeAufgeraeumt(lauf, docker);
+  await t.test("in jeder der drei Runden laufen beide Seiten gleichzeitig, und die nächste beginnt erst danach", () => pruefeRunden(lauf.protokoll, { alt, neu }));
+  await t.test("beide Seiten rechnen auf getrennten Kernen und tauschen sie in Runde 2", () => pruefePlaetze(lauf.protokoll, { alt, neu }));
+  await t.test("beide Seiten fahren die Art vergleich mit dem Lasttreiber aus dem Stand des Laufs", () => pruefeTreiber(lauf.protokoll, repo));
+  await t.test("Hermes läuft ohne Mailversand, und der Lasttreiber kennt das Token von GitHub nicht", () => pruefeAbschottung(lauf.protokoll));
+  await t.test("je Runde und Seite liegt eine Datei da, dazu der Bericht", () => assert.deepEqual(lauf.dateien, ERGEBNISDATEIEN));
+  await t.test("der Bericht verlinkt beide Stände und nennt Urteil und Kennzahlen", () => pruefeBericht(lauf, { alt, neu }));
+  await t.test("beide Aufbauten laufen über alle Runden weiter", () => assert.equal(docker.gestartet().length, CONTAINER_BEIDER_SEITEN));
+  await t.test("danach bleiben weder Prozesse noch Ordner noch Container übrig", () => pruefeAufgeraeumt(lauf, docker));
 });

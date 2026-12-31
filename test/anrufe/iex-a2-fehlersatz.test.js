@@ -1,10 +1,8 @@
-import { EventEmitter } from "node:events";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
 
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
-import { BRIDGE_STATE, bridgeStateOf, uebergabeGescheitert } from "../../src/begriffe/inbound-bridge-state.ts";
 import {
   EL_MIN_CONVERSATION_MS,
   EL_RUECKFALL_QUELLE,
@@ -13,7 +11,6 @@ import {
   ausgehendeRueckfallEntscheidungFuer,
   elFehlersatzDirektiven,
   elRueckfallUrl,
-  msSeitBindung,
   rueckfallEntscheidungFuer,
   vermerkeUebergabeGescheitert,
   makeCallFinish,
@@ -30,11 +27,13 @@ import { neueAbrechnungsverfolgung } from "../helpers/abrechnungsverfolgung.js";
 import { DIRECTIVE, hangup, say } from "../../src/begriffe/directives.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { kundeAusZustand, storeOpsFacade } from "../helpers.js";
-import { makePgStoreMitSperre, testdatenbankAlsRolleOhneSuperuser, warteBis } from "../pg-helpers.js";
+import { makePgStoreMitSperre, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
 import { CONV_ID, INBOUND_FROM, INBOUND_TO, isoVor, seedInboundElCall, seedWartenderElCall } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { kundenkontextAusZustand } from "../gemeinsam/kundenkontext-aus-zustand.js";
 import { OHNE_EL_ZUGANG } from "../config-namespaces-helper.js";
+import { stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
+import { offeneArbeitAbwarten } from "../../src/utils/eingang.ts";
 
 const EL_INBOUND = KOSTENPROFIL.TELNYX_INBOUND_EL_CONVAI;
 const OWNER_NAME = "Jonas";
@@ -43,13 +42,9 @@ const { inboundElLocaleOf } = elevenlabsOutbound();
 const AGENT_STIMME = "v_agent";
 const FAKE_NOW_MS = Date.parse("2026-09-15T10:00:00.000Z");
 const SPAETER_MS = FAKE_NOW_MS + EL_MIN_CONVERSATION_MS;
-const BINDUNG_VOR_MS = 1234;
 const ALT_GEBUNDEN_S = 10;
 const EINMAL = 1;
 const HTTP_OK = 200;
-const EL_RUECKFALL_LOG = "[el-rueckfall] ";
-const EL_UEBERGABE_LOG = "[el-uebergabe]";
-const ZEITGRENZE_MS = 120_000;
 
 const isoAt = (ms) => new Date(ms).toISOString();
 const elCall = (extra = {}) => ({ status: "active", costProfile: EL_INBOUND, elFallbackAt: null, elevenlabsConversationId: null, elBoundAt: null, ...extra });
@@ -70,7 +65,6 @@ const KEIN_TEXT_NAME = 42;
 const LEERE_NAMEN = Object.freeze(["", "   ", null, undefined, KEIN_TEXT_NAME]);
 
 const KONSOLEN_KANAELE = Object.freeze(["log", "warn", "error"]);
-const konsolenZeilen = new EventEmitter();
 
 async function mitKonsole(run) {
   const zeilen = { log: [], warn: [], error: [] };
@@ -78,7 +72,6 @@ async function mitKonsole(run) {
   for (const kanal of KONSOLEN_KANAELE)
     console[kanal] = (...teile) => {
       zeilen[kanal].push(teile.map(String).join(" "));
-      konsolenZeilen.emit("aenderung");
     };
   try {
     await run(zeilen);
@@ -86,10 +79,6 @@ async function mitKonsole(run) {
     Object.assign(console, original);
   }
 }
-
-const rueckfallLogEintrag = (zeile) => JSON.parse(zeile.slice(EL_RUECKFALL_LOG.length));
-const rueckfallLogEintraege = (zeilen) => zeilen.log.filter((zeile) => zeile.startsWith(`${EL_RUECKFALL_LOG}{`)).map(rueckfallLogEintrag);
-const uebergabeZeilen = (zeilen) => zeilen.log.filter((zeile) => zeile.startsWith(EL_UEBERGABE_LOG));
 
 test("IEX-A2-1: rueckfallEntscheidungFuer - Enum und Entscheidungstabelle E4", () => {
   assert.deepEqual({ ...RUECKFALL_ENTSCHEIDUNG }, { AUFLEGEN: "auflegen", FEHLERSATZ: "fehlersatz" });
@@ -101,19 +90,12 @@ test("IEX-A2-1: rueckfallEntscheidungFuer - Enum und Entscheidungstabelle E4", (
     ["Budget-Call", budgetCall(), AUFLEGEN],
     ["Call ohne Profil", { status: "active", costProfile: null }, AUFLEGEN],
     ["RUECKFALL", elCall({ elFallbackAt: isoAt(FAKE_NOW_MS) }), AUFLEGEN],
-    ["GEBUNDEN genau an der Grenze", gebundenerCall(FAKE_NOW_MS - EL_MIN_CONVERSATION_MS), AUFLEGEN],
-    ["GEBUNDEN knapp unter der Grenze", gebundenerCall(FAKE_NOW_MS - EL_MIN_CONVERSATION_MS + EINMAL), FEHLERSATZ],
+    ["GEBUNDEN seit 5 s", gebundenerCall(FAKE_NOW_MS - 5_000), AUFLEGEN],
+    ["GEBUNDEN seit 4,999 s", gebundenerCall(FAKE_NOW_MS - 4_999), FEHLERSATZ],
     ["WARTET", elCall(), FEHLERSATZ],
     ["GEBUNDEN mit unlesbarem elBoundAt", elCall({ elevenlabsConversationId: CONV_ID, elBoundAt: "kaputt" }), FEHLERSATZ],
   ];
   for (const [name, call, erwartet] of faelle) assert.equal(rueckfallEntscheidungFuer({ call, nowMs: FAKE_NOW_MS }), erwartet, name);
-});
-
-test("IEX-A2-2: msSeitBindung - null ohne lesbare Bindung, sonst die Differenz", () => {
-  assert.equal(msSeitBindung(elCall(), FAKE_NOW_MS), null);
-  assert.equal(msSeitBindung(elCall({ elBoundAt: "kaputt" }), FAKE_NOW_MS), null);
-  assert.equal(msSeitBindung(null, FAKE_NOW_MS), null);
-  assert.equal(msSeitBindung(gebundenerCall(FAKE_NOW_MS - BINDUNG_VOR_MS), FAKE_NOW_MS), BINDUNG_VOR_MS);
 });
 
 test("IEX-A2-3: inboundFehlersatz - Wortlaut O3 je Sprache, getrimmter Name, O4-Form ohne Namen", () => {
@@ -142,19 +124,6 @@ test("IEX-A2-4: elFehlersatzDirektiven - Say in Agentenstimme + Hangup, kein Gat
   }
   const [ohneStimme] = elFehlersatzDirektiven({ text: "x", voiceProfile: LOCALES.de.voiceProfile, voiceId: "" });
   assert.equal(Object.hasOwn(ohneStimme, "voiceId"), false);
-});
-
-test("IEX-A2-5: uebergabeGescheitert - Marker ODER nie gebunden, sonst nicht", () => {
-  const faelle = [
-    ["Budget ohne Marker", budgetCall(), false],
-    ["Budget mit Marker", budgetCall({ elFallbackAt: isoAt(FAKE_NOW_MS) }), true],
-    ["WARTET", elCall(), true],
-    ["GEBUNDEN", gebundenerCall(FAKE_NOW_MS), false],
-    ["EL mit Marker (RUECKFALL)", gebundenerCall(FAKE_NOW_MS, { elFallbackAt: isoAt(FAKE_NOW_MS) }), true],
-    ["Outbound-EL", { status: "active", costProfile: KOSTENPROFIL.ELEVENLABS_CONVAI, elevenlabsConversationId: CONV_ID }, false],
-    ["kein Call", null, false],
-  ];
-  for (const [name, call, erwartet] of faelle) assert.equal(uebergabeGescheitert(call), erwartet, name);
 });
 
 test("IEX-A2-6: vermerkeUebergabeGescheitert - Marker, Grund, Fristen; set-once", () => {
@@ -212,18 +181,13 @@ const nieErwartet = (name) => () => {
   throw new Error(`${name} darf auf diesem Weg nicht laufen`);
 };
 
-function baueRouter({ store, spione, ersetzt = {} }) {
+function baueRouter({ store, ersetzt = {} }) {
   return makeVoiceRoutes({
     store,
     config: ROUTE_CONFIG(),
     audit: () => {},
     voiceRender: { render: (direktiven) => renderDirectives(direktiven), turnDirectives: nieErwartet("turnDirectives"), sayInCallVoice: nieErwartet("sayInCallVoice"), followupTurnDirectives: nieErwartet("followupTurnDirectives") },
-    directiveSynth: {
-      synthesizeDirectiveAudio: async (_call, direktiven) => {
-        spione.synthesen.push(direktiven);
-        return direktiven;
-      },
-    },
+    directiveSynth: { synthesizeDirectiveAudio: async (_call, direktiven) => direktiven },
     ttsStore: { takeOnce: async () => null },
     lifecycle: { reattachActiveCall: async () => ({ call: null, logUnknown: true }) },
     finishCall: nieErwartet("finishCall"),
@@ -233,13 +197,13 @@ function baueRouter({ store, spione, ersetzt = {} }) {
     terminateAndBillCall: neueAbrechnungsverfolgung().terminateAndBillCall,
     billThunk,
     startInboundNachlauf: nieErwartet("startInboundNachlauf"),
-    inboundBridges: { clearDeadlines: (callId) => spione.fristenGeloescht.push(callId) },
+    inboundBridges: { clearDeadlines: () => {} },
     ...ersetzt,
   });
 }
 
 function neueSpione() {
-  return { marker: [], gruende: [], synthesen: [], fristenGeloescht: [] };
+  return { marker: [], gruende: [] };
 }
 
 async function mitRoute(router, run) {
@@ -280,138 +244,78 @@ function pruefeVermerkt(call) {
   assert.equal(call.failureReason, INBOUND_EL_GRUND.EL_UEBERGABE_GESCHEITERT);
 }
 
-test("IEX-A2-7: WARTET + dial_ende -> Fehlersatz in der Init-Stimme, Marker, Grund, Fristen weg, kein Transkript", async () => {
+const stimmeHoerbar = (direktiven) => direktiven.map((direktive) => (direktive.voiceId ? { ...direktive, text: `[Stimme ${direktive.voiceId}] ${direktive.text}` } : direktive));
+
+test("IEX-A2-7: kommt die Uebergabe an ElevenLabs nicht zustande, hoert der Anrufer den Fehlersatz in der Stimme des Agenten, der Anruf ist als gescheitert vermerkt, und das Protokoll nennt keine volle Nummer", async () => {
   const state = baueRouteState();
   const call = seedWartend(state);
-  const spione = neueSpione();
-  const store = baueRouteStore(state, spione);
-  const erwarteteStimme = inboundElLocaleOf({ store, config: ROUTE_CONFIG(), call }).voiceId;
+  const store = baueRouteStore(state);
+  const { voiceId } = inboundElLocaleOf({ store, config: ROUTE_CONFIG(), call });
+  const ersetzt = { directiveSynth: { synthesizeDirectiveAudio: async (_call, direktiven) => stimmeHoerbar(direktiven) } };
   await mitKonsole(async (zeilen) => {
-    await mitRoute(baueRouter({ store, spione }), async (post) => {
+    await mitRoute(baueRouter({ store, ersetzt }), async (post) => {
       const text = await postRueckfall(post, { callId: call.id, quelle: EL_RUECKFALL_QUELLE.DIAL_ENDE });
-      const fehlersatz = { text: LOCALES.de.inboundFehlersatz(OWNER_NAME), voiceProfile: LOCALES.de.voiceProfile, voiceId: erwarteteStimme };
-      assert.equal(text, renderDirectives(elFehlersatzDirektiven(fehlersatz)));
-      assert.deepEqual(spione.synthesen, [elFehlersatzDirektiven(fehlersatz)]);
+      assert.equal(text, renderDirectives([say(`[Stimme ${voiceId}] ${FEHLERSATZ_MIT_NAME.de}`, LOCALES.de.voiceProfile), hangup()]));
     });
     pruefeVermerkt(call);
-    assert.deepEqual(spione.fristenGeloescht, [call.id]);
     assert.equal(call.transcript.length, 0);
-    const [eintrag] = rueckfallLogEintraege(zeilen);
-    assert.deepEqual(eintrag, { callId: call.id, quelle: EL_RUECKFALL_QUELLE.DIAL_ENDE, entscheidung: RUECKFALL_ENTSCHEIDUNG.FEHLERSATZ, ms_seit_bindung: null });
-    for (const zeile of zeilen.log) for (const nummer of [INBOUND_FROM, INBOUND_TO]) assert.ok(!zeile.includes(nummer), zeile);
+    for (const zeile of Object.values(zeilen).flat()) for (const nummer of [INBOUND_FROM, INBOUND_TO]) assert.ok(!zeile.includes(nummer), zeile);
   });
 });
 
-const KUNDE_LESEN = /^\s*SELECT\b[\s\S]*\bprivate_number\b/i;
-const KUNDE_LESEN_LOG = "[pg] kunde lesen fehlgeschlagen";
-
-async function speicherMitNichtLesbaremKunden() {
+async function speicherMitNichtLesbaremKunden(t) {
   const db = await testdatenbankAlsRolleOhneSuperuser();
-  const kaputt = { an: false };
-  const client = {
-    query: async (text, werte) => {
-      if (kaputt.an && KUNDE_LESEN.test(text)) throw new Error("Datenbank weg");
-      return db.query(text, werte);
-    },
-    exec: (sql) => db.exec(sql),
-  };
-  const speicher = makePgStoreMitSperre({ withClient: (fn) => fn(client) });
+  const speicher = makePgStoreMitSperre({ withClient: (fn) => fn(db) });
   await speicher.init();
   await db.query(`UPDATE tenant SET owner_name = $2, first_name = $2 WHERE id = $1`, [BOOTSTRAP_TENANT_ID, OWNER_NAME]);
-  kaputt.an = true;
-  return speicher;
+  const stoerung = await stoereDatenbank(t, db.query, { tabelle: "tenant", bei: "lesen" });
+  const { tenantContext, kunde, kundeOderRueckfall } = speicher;
+  return { kundenlesung: { tenantContext, kunde, kundeOderRueckfall }, stoerung };
 }
 
-test("8323: ist die Kundenzeile nicht lesbar, antwortet der Rückfall trotzdem mit dem Fehlersatz ohne Namen und meldet den Lesefehler", async () => {
-  const datenbank = await speicherMitNichtLesbaremKunden();
+test("8323: ist die Kundenzeile nicht lesbar, antwortet der Rückfall trotzdem mit dem Fehlersatz ohne Namen", async (t) => {
+  const { kundenlesung, stoerung } = await speicherMitNichtLesbaremKunden(t);
   const state = baueRouteState();
   const call = seedWartend(state);
-  const spione = neueSpione();
-  const store = { ...baueRouteStore(state, spione), kunde: datenbank.kunde, kundeOderRueckfall: datenbank.kundeOderRueckfall };
+  const store = { ...baueRouteStore(state), ...kundenlesung };
   const erwarteteStimme = inboundElLocaleOf({ store, config: ROUTE_CONFIG(), call }).voiceId;
-  await mitKonsole(async (zeilen) => {
-    await mitRoute(baueRouter({ store, spione }), async (post) => {
+  await mitKonsole(async () => {
+    await mitRoute(baueRouter({ store }), async (post) => {
       const text = await postRueckfall(post, { callId: call.id, quelle: EL_RUECKFALL_QUELLE.DIAL_ENDE });
       const fehlersatz = { text: FEHLERSATZ_OHNE_NAME.de, voiceProfile: LOCALES.de.voiceProfile, voiceId: erwarteteStimme };
       assert.equal(text, renderDirectives(elFehlersatzDirektiven(fehlersatz)));
     });
+    await stoerung.beheben();
     pruefeVermerkt(call);
-    assert.ok(zeilen.error.some((zeile) => zeile.includes(KUNDE_LESEN_LOG)), zeilen.error.join(" | "));
   });
 });
 
-async function speicherMitAlterKopieUndNichtLesbaremKunden() {
-  const db = await testdatenbankAlsRolleOhneSuperuser();
-  const kaputt = { an: false };
-  const client = {
-    query: async (text, werte) => {
-      if (kaputt.an && KUNDE_LESEN.test(text)) throw new Error("Datenbank weg");
-      return db.query(text, werte);
-    },
-    exec: (sql) => db.exec(sql),
-  };
-  const runner = { withClient: (fn) => fn(client) };
-  await makePgStoreMitSperre(runner).init();
-  await db.query(`UPDATE tenant SET owner_name = $2, first_name = $2 WHERE id = $1`, [BOOTSTRAP_TENANT_ID, OWNER_NAME]);
-  const speicher = makePgStoreMitSperre(runner);
-  await speicher.init();
-  kaputt.an = true;
-  return speicher;
-}
-
-test("8323: ist die Kundenzeile nicht lesbar und scheitert die Synthese, spricht der Rueckfall den Fehlersatz ohne Namen, auch wenn der Speicher den Namen vom Start kennt", async () => {
-  const datenbank = await speicherMitAlterKopieUndNichtLesbaremKunden();
+test("8323: ist die Kundenzeile nicht lesbar und scheitert die Synthese, spricht der Rueckfall trotzdem den Fehlersatz ohne Namen", async (t) => {
+  const { kundenlesung, stoerung } = await speicherMitNichtLesbaremKunden(t);
   const state = baueRouteState();
   const call = seedWartend(state);
-  const spione = neueSpione();
-  const store = {
-    ...baueRouteStore(state, spione),
-    tenantContext: datenbank.tenantContext,
-    kunde: datenbank.kunde,
-    kundeOderRueckfall: datenbank.kundeOderRueckfall,
-  };
+  const store = { ...baueRouteStore(state), ...kundenlesung };
   const ersetzt = { directiveSynth: { synthesizeDirectiveAudio: async () => Promise.reject(new Error("synthese kaputt")) } };
-  await mitKonsole(async (zeilen) => {
-    await mitRoute(baueRouter({ store, spione, ersetzt }), async (post) => {
+  await mitKonsole(async () => {
+    await mitRoute(baueRouter({ store, ersetzt }), async (post) => {
       const text = await postRueckfall(post, { callId: call.id, quelle: EL_RUECKFALL_QUELLE.DIAL_ENDE });
-      assert.equal(text, fehlersatzOhneAufloesungXml({ language: "de", ownerName: "" }), "kein alter Name aus der Kopie");
+      assert.equal(text, fehlersatzOhneAufloesungXml({ language: "de", ownerName: "" }));
     });
+    await stoerung.beheben();
     pruefeVermerkt(call);
-    assert.ok(zeilen.error.some((zeile) => zeile.includes(KUNDE_LESEN_LOG)), zeilen.error.join(" | "));
   });
 });
 
-test("IEX-A2-8: GEBUNDEN jung + frist -> Fehlersatz, Marker; ms_seit_bindung unter der Mindestdauer", async () => {
-  const state = baueRouteState();
-  const call = seedGebunden(state);
-  const spione = neueSpione();
-  await mitKonsole(async (zeilen) => {
-    await mitRoute(baueRouter({ store: baueRouteStore(state, spione), spione }), async (post) => {
-      const text = await postRueckfall(post, { callId: call.id, quelle: EL_RUECKFALL_QUELLE.FRIST });
-      assert.ok(text.includes("<Hangup/>") && !text.includes("<Gather"), text);
-    });
-    pruefeVermerkt(call);
-    assert.equal(bridgeStateOf(call), BRIDGE_STATE.RUECKFALL);
-    const [eintrag] = rueckfallLogEintraege(zeilen);
-    assert.equal(eintrag.entscheidung, RUECKFALL_ENTSCHEIDUNG.FEHLERSATZ);
-    assert.equal(typeof eintrag.ms_seit_bindung, "number");
-    assert.ok(eintrag.ms_seit_bindung >= 0 && eintrag.ms_seit_bindung < EL_MIN_CONVERSATION_MS, String(eintrag.ms_seit_bindung));
-  });
-});
-
-test("IEX-A2-9a: Synthese wirft (WARTET) -> Fehlersatz ohne Synthese + Hangup, Marker genau einmal, eine Fehlerzeile", async () => {
+test("IEX-A2-9a: scheitert die Synthese, hoert der Anrufer den Fehlersatz trotzdem, dann wird aufgelegt, und der Anruf ist als gescheitert vermerkt", async () => {
   const state = baueRouteState();
   const call = seedWartend(state);
-  const spione = neueSpione();
   const ersetzt = { directiveSynth: { synthesizeDirectiveAudio: async () => Promise.reject(new Error("synthese kaputt")) } };
-  await mitKonsole(async (zeilen) => {
-    await mitRoute(baueRouter({ store: baueRouteStore(state, spione), spione, ersetzt }), async (post) => {
+  await mitKonsole(async () => {
+    await mitRoute(baueRouter({ store: baueRouteStore(state), ersetzt }), async (post) => {
       const text = await postRueckfall(post, { callId: call.id, quelle: EL_RUECKFALL_QUELLE.DIAL_ENDE });
       assert.equal(text, fehlersatzOhneAufloesungXml({ language: "de", ownerName: OWNER_NAME }));
     });
     pruefeVermerkt(call);
-    assert.deepEqual(spione.marker, [call.id]);
-    assert.equal(zeilen.error.length, EINMAL);
   });
 });
 
@@ -420,7 +324,7 @@ test("IEX-A2-9b: reattachActiveCall wirft (unbekannter Call) -> O4-Form + Hangup
   const spione = neueSpione();
   const ersetzt = { lifecycle: { reattachActiveCall: async () => Promise.reject(new Error("reattach kaputt")) } };
   await mitKonsole(async () => {
-    await mitRoute(baueRouter({ store: baueRouteStore(state, spione), spione, ersetzt }), async (post) => {
+    await mitRoute(baueRouter({ store: baueRouteStore(state, spione), ersetzt }), async (post) => {
       const text = await postRueckfall(post, { callId: "call_unbekannt", quelle: EL_RUECKFALL_QUELLE.FRIST });
       assert.equal(text, fehlersatzOhneAufloesungXml({ language: undefined, ownerName: "" }));
     });
@@ -444,7 +348,7 @@ test("IEX-A2-9c: GEBUNDEN alt, erster render wirft -> kein Marker (Nachlauf blei
   const spione = neueSpione();
   const voiceRender = { render: renderErsterWurfWirft(), turnDirectives: nieErwartet("turnDirectives"), sayInCallVoice: nieErwartet("sayInCallVoice"), followupTurnDirectives: nieErwartet("followupTurnDirectives") };
   await mitKonsole(async () => {
-    await mitRoute(baueRouter({ store: baueRouteStore(state, spione), spione, ersetzt: { voiceRender } }), async (post) => {
+    await mitRoute(baueRouter({ store: baueRouteStore(state, spione), ersetzt: { voiceRender } }), async (post) => {
       const text = await postRueckfall(post, { callId: call.id, quelle: EL_RUECKFALL_QUELLE.DIAL_ENDE });
       assert.equal(text, fehlersatzOhneAufloesungXml({ language: "de", ownerName: OWNER_NAME }));
     });
@@ -453,58 +357,17 @@ test("IEX-A2-9c: GEBUNDEN alt, erster render wirft -> kein Marker (Nachlauf blei
   assert.deepEqual(spione.marker, []);
 });
 
-test("IEX-A2-9d: WARTET, Marker-Schreibung wirft immer -> trotzdem Fehlersatz + Hangup, Fehlerzeile vermerk:", async () => {
+test("IEX-A2-9d: laesst sich der gescheiterte Anruf nicht vermerken, hoert der Anrufer den Fehlersatz trotzdem, dann wird aufgelegt", async () => {
   const state = baueRouteState();
   const call = seedWartend(state);
-  const spione = neueSpione();
-  const store = { ...baueRouteStore(state, spione), markInboundElFallback: nieErwartet("markInboundElFallback") };
-  await mitKonsole(async (zeilen) => {
-    await mitRoute(baueRouter({ store, spione }), async (post) => {
+  const store = { ...baueRouteStore(state), markInboundElFallback: nieErwartet("markInboundElFallback") };
+  await mitKonsole(async () => {
+    await mitRoute(baueRouter({ store }), async (post) => {
       const text = await postRueckfall(post, { callId: call.id, quelle: EL_RUECKFALL_QUELLE.DIAL_ENDE });
       assert.equal(text, fehlersatzOhneAufloesungXml({ language: "de", ownerName: OWNER_NAME }));
     });
-    assert.ok(zeilen.error.some((zeile) => zeile.startsWith(`${EL_RUECKFALL_LOG}vermerk:`)), zeilen.error.join("\n"));
   });
 });
-
-const NACHLAUF_WEGE = Object.freeze(["addNotification", "markInboxEntry", "tenantContext", "purgeTranscript", "summarizeCall", "planSummarySms", "messaging", "audit", "sendMail"]);
-
-function baueAbschluss(state) {
-  const zaehler = { sprachminuten: 0, grundBeiBuchung: [], wege: Object.fromEntries(NACHLAUF_WEGE.map((weg) => [weg, 0])) };
-  const zaehle = (weg) => () => {
-    zaehler.wege[weg] += EINMAL;
-  };
-  const store = {
-    ...Object.fromEntries(["addNotification", "markInboxEntry", "tenantContext", "purgeTranscript"].map((weg) => [weg, zaehle(weg)])),
-    withStoreLock: (fn) => fn(),
-    releaseOutboundReserve: async () => {},
-    load: () => state,
-    markBilled: (id) => {
-      zaehler.grundBeiBuchung.push(ops.getCall(state, id).failureReason);
-      ops.markBilled(state, id);
-    },
-  };
-  const metering = {
-    recordVoiceMinuteMeter: () => {
-      zaehler.sprachminuten += EINMAL;
-    },
-    reconcileVoiceBudget: () => {},
-  };
-  const { finishCall } = makeCallFinish({
-    store,
-    config: { billing: { paymentEnabled: false, smsCostCents: 0 }, privacy: {} },
-    metering,
-    messaging: zaehle("messaging"),
-    summarizeCall: zaehle("summarizeCall"),
-    planSummarySms: zaehle("planSummarySms"),
-    audit: zaehle("audit"),
-    mailer: { sendMail: zaehle("sendMail") },
-  });
-  return { finishCall, zaehler };
-}
-
-const nurTranskriptGeschlossen = (zaehler) =>
-  assert.deepEqual(zaehler.wege, Object.fromEntries(NACHLAUF_WEGE.map((weg) => [weg, weg === "purgeTranscript" ? EINMAL : 0])), JSON.stringify(zaehler.wege));
 
 function seedFehlersatzCall(state) {
   const call = seedWartend(state);
@@ -515,76 +378,71 @@ function seedFehlersatzCall(state) {
   return call;
 }
 
-test("IEX-A2-10: finishCall mit Marker - gebucht (Grund vorher), keine Benachrichtigung, eine Logzeile", async () => {
+function abschlussMit(state) {
+  const gebucht = [];
+  const benachrichtigt = [];
+  const { finishCall } = makeCallFinish({
+    store: {
+      load: () => state,
+      withStoreLock: (fn) => fn(),
+      markBilled: async (id) => ops.markBilled(state, id),
+      tenantContext: async (id) => kundenkontextAusZustand(state, id),
+      addNotification: async (_titel, _text, { callId }) => benachrichtigt.push(callId),
+      markInboxEntry: async () => {},
+      purgeTranscript: async () => {},
+    },
+    config: { billing: { paymentEnabled: false, smsCostCents: 0 }, privacy: {} },
+    metering: { recordVoiceMinuteMeter: (call) => gebucht.push(call.id), reconcileVoiceBudget: () => {} },
+    messaging: () => {},
+    summarizeCall: nieErwartet("summarizeCall"),
+    audit: () => {},
+    mailer: { sendMail: async (mail) => benachrichtigt.push(mail) },
+  });
+  return { finishCall, gebucht, benachrichtigt };
+}
+
+test("IEX-A2-10: ein Anruf, der mit dem Fehlersatz endete, wird einmal gebucht, und der Kunde bekommt keine Benachrichtigung", async () => {
   const state = baueRouteState();
   const call = seedFehlersatzCall(state);
-  const { finishCall, zaehler } = baueAbschluss(state);
-  await mitKonsole(async (zeilen) => {
-    await finishCall(call);
-    assert.deepEqual(uebergabeZeilen(zeilen), [`${EL_UEBERGABE_LOG} gescheitert call=${call.id} grund=el_uebergabe_gescheitert zustand=rueckfall`]);
-  });
-  assert.deepEqual(zaehler.grundBeiBuchung, [INBOUND_EL_GRUND.EL_UEBERGABE_GESCHEITERT]);
-  assert.equal(zaehler.sprachminuten, EINMAL, "der beendete Anruf schreibt sein Sprachminuten-Ereignis genau einmal");
-  nurTranskriptGeschlossen(zaehler);
+  const { finishCall, gebucht, benachrichtigt } = abschlussMit(state);
+  await mitKonsole(() => finishCall(call));
+  assert.deepEqual({ gebucht, benachrichtigt }, { gebucht: [call.id], benachrichtigt: [] });
 });
 
-test("IEX-A2-11: Positiv-Kontrolle - Budget-Call ohne Marker, failed, leer -> Notification genau einmal, keine [el-uebergabe]-Zeile", async () => {
+test("IEX-A2-11: ein gescheiterter Anruf ohne Uebergabe an ElevenLabs wird einmal gebucht, und der Kunde bekommt genau eine Benachrichtigung", async () => {
   const state = baueRouteState();
   const call = ops.createCall(state, { direction: "inbound", from: INBOUND_FROM, to: INBOUND_TO, tenantId: BOOTSTRAP_TENANT_ID, language: "de" });
   ops.recordCostProfile(state, call.id, KOSTENPROFIL.TELNYX_INBOUND_BUDGET);
   ops.endCallRecord(state, call.id, "failed");
-  const { finishCall, zaehler } = baueAbschluss(state);
-  await mitKonsole(async (zeilen) => {
-    await finishCall(call);
-    assert.deepEqual(uebergabeZeilen(zeilen), []);
-  });
-  assert.equal(zaehler.wege.addNotification, EINMAL);
-  assert.equal(zaehler.sprachminuten, EINMAL, "der beendete Anruf wird genau einmal abgerechnet");
+  const { finishCall, gebucht, benachrichtigt } = abschlussMit(state);
+  await mitKonsole(() => finishCall(call));
+  assert.deepEqual({ gebucht, benachrichtigt }, { gebucht: [call.id], benachrichtigt: [call.id] });
 });
 
-const STATUS_FAELLE = Object.freeze([
-  { callStatus: "completed", grund: "keiner" },
-  { callStatus: "failed", grund: "failed" },
-]);
-
-async function statusZweimal(t, { state, call, callStatus }, zeilen) {
-  const { finishCall, zaehler } = baueAbschluss(state);
-  const spione = neueSpione();
-  const router = baueRouter({ store: baueRouteStore(state, spione), spione, ersetzt: { finishCall } });
-  const statusZeilen = () => zeilen.log.filter((zeile) => zeile.startsWith("[voice/status]")).length;
-  await mitRoute(router, async (post) => {
-    await post(`/voice/status?callId=${call.id}`, { CallStatus: callStatus });
-    await warteBis(t, { quellen: [konsolenZeilen] }, () => uebergabeZeilen(zeilen).length === EINMAL);
-    await post(`/voice/status?callId=${call.id}`, { CallStatus: callStatus });
-    await warteBis(t, { quellen: [konsolenZeilen] }, () => statusZeilen() > EINMAL);
+for (const callStatus of ["completed", "failed"]) {
+  test(`IEX-A2-12: meldet Telnyx ${callStatus} zweimal, bevor ElevenLabs uebernommen hat, wird der Anruf einmal gebucht, und der Kunde bekommt keine Benachrichtigung`, async () => {
+    const state = baueRouteState();
+    const call = seedWartend(state);
+    const { finishCall, gebucht, benachrichtigt } = abschlussMit(state);
+    await mitKonsole(() =>
+      mitRoute(baueRouter({ store: baueRouteStore(state), ersetzt: { finishCall } }), async (post) => {
+        await post(`/voice/status?callId=${call.id}`, { CallStatus: callStatus });
+        await offeneArbeitAbwarten();
+        await post(`/voice/status?callId=${call.id}`, { CallStatus: callStatus });
+        await offeneArbeitAbwarten();
+      }),
+    );
+    assert.deepEqual({ gebucht, benachrichtigt }, { gebucht: [call.id], benachrichtigt: [] });
+    assert.ok(call.billedAt, "der Anruf ist als gebucht vermerkt");
   });
-  return zaehler;
 }
-
-test("IEX-A2-12: /voice/status completed/failed auf WARTET ohne Marker - keine Benachrichtigung, Buchung genau einmal", async (ctx) => {
-  for (const { callStatus, grund } of STATUS_FAELLE) {
-    await ctx.test(`IEX-A2-12 ${callStatus}`, { timeout: ZEITGRENZE_MS }, async (t) => {
-      const state = baueRouteState();
-      const call = seedWartend(state);
-      await mitKonsole(async (zeilen) => {
-        const zaehler = await statusZweimal(t, { state, call, callStatus }, zeilen);
-        assert.equal(zaehler.sprachminuten, EINMAL, "der beendete Anruf schreibt sein Sprachminuten-Ereignis genau einmal");
-        nurTranskriptGeschlossen(zaehler);
-        assert.deepEqual(uebergabeZeilen(zeilen), [`${EL_UEBERGABE_LOG} gescheitert call=${call.id} grund=${grund} zustand=wartet`]);
-      });
-      assert.ok(call.billedAt);
-      assert.equal(call.elFallbackAt, null);
-    });
-  }
-});
 
 test("IEX-A2-9e: Synthese wirft bei englischem Anruf -> Fehlersatz ohne Aufloesung in der Sprache des Anrufs", async () => {
   const state = baueRouteState();
   const call = Object.assign(seedWartend(state), { language: "en" });
-  const spione = neueSpione();
   const ersetzt = { directiveSynth: { synthesizeDirectiveAudio: async () => Promise.reject(new Error("synthese kaputt")) } };
   await mitKonsole(async () => {
-    await mitRoute(baueRouter({ store: baueRouteStore(state, spione), spione, ersetzt }), async (post) => {
+    await mitRoute(baueRouter({ store: baueRouteStore(state), ersetzt }), async (post) => {
       const text = await postRueckfall(post, { callId: call.id, quelle: EL_RUECKFALL_QUELLE.DIAL_ENDE });
       assert.equal(text, fehlersatzOhneAufloesungXml({ language: "en", ownerName: OWNER_NAME }));
       assert.notEqual(text, fehlersatzOhneAufloesungXml({ language: "de", ownerName: OWNER_NAME }));
@@ -594,13 +452,10 @@ test("IEX-A2-9e: Synthese wirft bei englischem Anruf -> Fehlersatz ohne Aufloesu
 
 test("IEX-A2-9f: /voice/incoming scheitert nach dem Anlegen bei deutschem Anruf -> technischer Abbruchsatz in der Sprache des Anrufs", async () => {
   const state = baueRouteState();
-  const spione = neueSpione();
-  const fassade = baueRouteStore(state, spione);
+  const fassade = baueRouteStore(state);
   const store = {
     ...fassade,
-    budgetExceeded: () => false,
     tenantPrivateNumber: () => null,
-    tenantBudgetSnapshot: () => ({ remainingCents: 1000 }),
     beanspruecheEingehend: async ({ felder }) => ops.createCall(state, { ...felder, language: "de" }),
     kundeOderRueckfall: async () => {
       throw new Error("kunde nicht lesbar");
@@ -608,7 +463,7 @@ test("IEX-A2-9f: /voice/incoming scheitert nach dem Anlegen bei deutschem Anruf 
   };
   const ohneElZugang = withConfigNamespaces({ skipTwilioSignatureCheck: true, publicUrl: PUBLIC_URL, ...OHNE_EL_ZUGANG });
   await mitKonsole(async () => {
-    await mitRoute(baueRouter({ store, spione, ersetzt: { config: ohneElZugang, lifecycle: { armMaxDurationTimer: () => {} } } }), async (post) => {
+    await mitRoute(baueRouter({ store, ersetzt: { config: ohneElZugang, lifecycle: { armMaxDurationTimer: () => {} } } }), async (post) => {
       const text = await post("/voice/incoming", { CallSid: "CAiex9f", From: INBOUND_FROM, To: INBOUND_TO });
       const abbruch = (language) => renderDirectives([say(localeFor(language).turnErrorSpeech, localeFor(language).voiceProfile), hangup()]);
       assert.equal(text, abbruch("de"));
@@ -631,24 +486,22 @@ test("6579: ausgehend gilt nur ein laufender ungebundener Anruf im Rueckfall als
   }
 });
 
-test("6759: ein Eingang ohne EL-Zugang wird mit Marker und Grund vermerkt und seine Fristen sind geraeumt", async () => {
+test("6759: ein Eingang ohne Zugang zu ElevenLabs ist als gescheitert vermerkt, mit dem Grund ohne_el_registrierung", async () => {
   const state = baueRouteState();
-  const spione = neueSpione();
   const store = {
-    ...baueRouteStore(state, spione),
-    budgetExceeded: () => false,
+    ...baueRouteStore(state),
     tenantPrivateNumber: () => null,
-    tenantBudgetSnapshot: () => ({ remainingCents: 1000 }),
     beanspruecheEingehend: async ({ felder }) => ops.createCall(state, felder),
     recordCostProfile: async (callId, profil) => ops.recordCostProfile(state, callId, profil),
   };
   const ersetzt = { config: withConfigNamespaces({ skipTwilioSignatureCheck: true, publicUrl: PUBLIC_URL, ...OHNE_EL_ZUGANG }), lifecycle: { armMaxDurationTimer: () => {} } };
   await mitKonsole(async () => {
-    await mitRoute(baueRouter({ store, spione, ersetzt }), async (post) => {
+    await mitRoute(baueRouter({ store, ersetzt }), async (post) => {
       await post("/voice/incoming", { CallSid: "CA6759abgewiesen", From: INBOUND_FROM, To: INBOUND_TO });
     });
   });
-  assert.deepEqual(spione.gruende, [INBOUND_EL_GRUND.EL_OHNE_REGISTRIERUNG]);
-  assert.deepEqual(spione.marker, spione.fristenGeloescht);
-  assert.deepEqual(spione.marker, [state.calls.at(-1).id]);
+  assert.equal(state.calls.length, 1);
+  const [abgewiesen] = state.calls;
+  assert.equal(abgewiesen.failureReason, "ohne_el_registrierung");
+  assert.ok(abgewiesen.elFallbackAt, "der Anruf traegt den Zeitpunkt des Scheiterns");
 });

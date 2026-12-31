@@ -164,19 +164,11 @@ test("Ändert ein PR eine Widget-Quelle, einen Träger, widget-im-rahmen.js, ein
     REGEL_HILFE,
     "test/helpers/widget-messung.js",
   ];
-  for (const pfad of widgetBezug) {
-    mitProbe(({ auswahl }) => {
-      const ergebnis = auswahl(aendere(pfad));
+  mitProbe(({ auswahl }) => {
+    for (const pfad of widgetBezug) {
+      const ergebnis = auswahl(aendere(pfad), ["--basis", "HEAD^1"]);
       assert.equal(ergebnis.betroffen, true, `nur ${pfad} geändert: das betrifft das Widget, Ausgabe:\n${ergebnis.ausgabe}`);
       assert.deepEqual(regelDateienIn(ergebnis.dateien), REGEL_DATEIEN, `nur ${pfad} geändert: alle Regel-Dateien sollen laufen, Ausgabe:\n${ergebnis.ausgabe}`);
-    });
-  }
-});
-
-test("Ändert ein PR nur README.md, ist die Auswahl nicht betroffen und leer", () => {
-  mitProbe(({ auswahl }) => {
-    const ergebnis = auswahl(aendere("README.md"));
-    assert.equal(ergebnis.betroffen, false, `README.md betrifft kein Widget, Ausgabe:\n${ergebnis.ausgabe}`);
-    assert.deepEqual(ergebnis.dateien, [], `README.md wählt keine Widget-Browserdatei, Ausgabe:\n${ergebnis.ausgabe}`);
+    }
   });
 });

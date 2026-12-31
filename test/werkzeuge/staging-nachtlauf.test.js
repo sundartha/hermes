@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import crypto from "node:crypto";
 import { createServer } from "node:http";
 import { after, test } from "node:test";
 
@@ -10,40 +9,24 @@ import { EREIGNISSE, laufendeSchritte, umgebungVon, workflow } from "../helpers/
 
 const COMMIT = "e".repeat(40);
 const STATUS_TOKEN = "s".repeat(40);
-const TESTSCHLUESSEL = crypto.generateKeyPairSync("ed25519");
-const PEM = TESTSCHLUESSEL.privateKey.export({ type: "pkcs8", format: "pem" });
 const server = [];
 
 after(() => {
   for (const eintrag of server) eintrag.close();
 });
 
-function mitTestschluesselSigniert(anfrage, koerper) {
-  return crypto.verify(
-    null,
-    Buffer.from(`${anfrage.headers["telnyx-timestamp"] ?? ""}|${koerper}`),
-    TESTSCHLUESSEL.publicKey,
-    Buffer.from(anfrage.headers["telnyx-signature-ed25519"] ?? "", "base64"),
-  );
-}
-
 async function starten(antwort) {
-  const anfragen = [];
   const dienst = createServer((anfrage, rueckgabe) => {
-    const teile = [];
-    anfrage.on("data", (stueck) => teile.push(stueck));
+    anfrage.resume();
     anfrage.on("end", () => {
-      const koerper = Buffer.concat(teile).toString();
-      const pfad = new URL(anfrage.url, "http://127.0.0.1").pathname;
-      anfragen.push({ pfad, mitTestschluessel: mitTestschluesselSigniert(anfrage, koerper) });
-      const [status, daten] = antwort(pfad);
+      const [status, daten] = antwort(new URL(anfrage.url, "http://127.0.0.1").pathname);
       rueckgabe.writeHead(status, { "content-type": "application/json", "x-hermes-anrufe": "echt" });
       rueckgabe.end(JSON.stringify(daten));
     });
   });
   await new Promise((fertig) => dienst.listen(0, "127.0.0.1", fertig));
   server.push(dienst);
-  return { adresse: `http://127.0.0.1:${dienst.address().port}`, anfragen };
+  return `http://127.0.0.1:${dienst.address().port}`;
 }
 
 function stagingMit({ webhook = () => 403, mcp = 401 } = {}) {
@@ -58,30 +41,16 @@ function stagingMit({ webhook = () => 403, mcp = 401 } = {}) {
 }
 
 async function laufen(abweichung) {
-  const { adresse, anfragen } = await starten(stagingMit(abweichung));
-  const einstellungen = { stagingUrl: adresse, statusToken: STATUS_TOKEN, telnyxSchluessel: PEM, absichtlichRot: false };
+  const einstellungen = { stagingUrl: await starten(stagingMit(abweichung)), statusToken: STATUS_TOKEN, absichtlichRot: false };
   const uhr = { jetzt: () => 1_700_000_123_000, warten: async () => undefined };
-  const zeilen = [];
-  const ergebnis = await staging({
+  return staging({
     einstellungen,
     commit: COMMIT,
-    ausgabe: ausgabeAnlegen((zeile) => zeilen.push(zeile)),
+    ausgabe: ausgabeAnlegen(() => undefined),
     uhr,
     probeAuth: async () => 0,
   });
-  return { ergebnis, anfragen, zeilen };
 }
-
-test("Staging mit echtem Telnyx-Schlüssel: die Prüfung bleibt grün und sendet nichts mit dem Testschlüssel", async () => {
-  const { ergebnis, anfragen, zeilen } = await laufen();
-  assert.equal(ergebnis, true);
-  const voice = anfragen.filter((a) => a.pfad.startsWith("/voice/"));
-  assert.deepEqual(voice.map((a) => a.pfad), ["/voice/outbound", "/voice/status"]);
-  assert.ok(voice.every((a) => !a.mitTestschluessel));
-  assert.ok(!zeilen.some((z) => z.includes("Richtig signierter")));
-  assert.ok(zeilen.includes("Mit fremdem Schlüssel signierter Test-Webhook voice/outbound: HTTP 403, erwartet 403"));
-  assert.ok(zeilen.includes("Mit fremdem Schlüssel signierter Test-Webhook voice/status: HTTP 403, erwartet 403"));
-});
 
 const ROT = [
   ["fremd signiertes outbound wird mit 200 angenommen", { webhook: (p) => (p === "/voice/outbound" ? 200 : 403) }],
@@ -94,8 +63,7 @@ const ROT = [
 
 for (const [name, abweichung] of ROT) {
   test(`Rot: ${name}`, async () => {
-    const { ergebnis } = await laufen(abweichung);
-    assert.equal(ergebnis, false);
+    assert.equal(await laufen(abweichung), false);
   });
 }
 

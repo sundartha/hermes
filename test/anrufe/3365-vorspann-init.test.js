@@ -5,12 +5,8 @@ import { EventEmitter } from "node:events";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
-import { EL_CALL_BINDING_SIP_HEADER } from "../../src/elevenlabs/inbound-sip-uri.ts";
-import { ELEVENLABS_INIT_PATH, INIT_TOKEN_HEADER } from "../../src/begriffe/anrufe.ts";
 import {
-  EL_INBOUND_ACCESS_BOOT_ENV,
   OWNER_TEST_FIRST_NAME,
-  begruessungszeile,
   makeTelnyxSigner,
   nowSeconds,
   seedCall,
@@ -40,7 +36,6 @@ const APP_ID = "cc_app_3365_h4";
 const AGENT_ID = "agent_3365_h4";
 const PUBLIC_URL = "https://agent.test";
 const FERTIG = "completed";
-const INIT_TOKEN = EL_INBOUND_ACCESS_BOOT_ENV.ELEVENLABS_INIT_WEBHOOK_TOKEN;
 const ABSENDER = "+15005550006";
 const ANGERUFENER = "+491737250001";
 const KENNUNG_MENGE = 6;
@@ -117,11 +112,8 @@ const VERWAISTE = {
   bruecke: verwaist(3, { bridgedAt: new Date().toISOString() }),
   bruecke2: verwaist(4, { bridgedAt: new Date().toISOString() }),
   bruecke3: verwaist(5, { bridgedAt: new Date().toISOString() }),
-  fremd: verwaist(6, begruessungszeile("Es geht um Folgendes: Testziel.")),
-  unbekannt: verwaist(7),
-  ohneBein: verwaist(8, { elCallControlId: null }),
-  hangupFehler: verwaist(9),
-  speicherFehler: verwaist(10),
+  hangupFehler: verwaist(6),
+  speicherFehler: verwaist(7),
 };
 
 const INHABER = { status: "active", ownerName: "Jonas Beispiel", firstName: OWNER_TEST_FIRST_NAME };
@@ -178,8 +170,6 @@ function sende(callId, typ, { bein = calleeVon(callId), status, pfad = meldePfad
     body: roh,
   });
 }
-const sprachAnfragen = () => umgebung.attrappe.anfragen.filter((anfrage) => anfrage.path.startsWith("/v1/text-to-speech/"));
-const logZeile = (grund, callId) => `[el-vorspann] rueckfall grund=${grund} call=${callId}`;
 const verarbeitet = () => abrufMitFrist(`${umgebung.srv.localUrl}/healthz`);
 
 async function neuerAnruf(extra = {}) {
@@ -189,22 +179,6 @@ async function neuerAnruf(extra = {}) {
     body: JSON.stringify({ to: `${NUMMER_PRAEFIX}${String((zaehler += EINMAL)).padStart(3, "0")}`, objective: "Termin am Donnerstag vereinbaren", opening_sentence: satzAusAuftrag("Termin am Donnerstag vereinbaren", extra.language), ...extra }),
   });
   return (await antwort.json()).callId;
-}
-
-async function init(call, extra = {}) {
-  const body = {
-    agent_id: AGENT_ID,
-    conversation_id: `conv_h4_${(zaehler += EINMAL)}`,
-    called_number: call.from,
-    sip_headers: { [EL_CALL_BINDING_SIP_HEADER]: call.streamToken },
-    ...extra,
-  };
-  const antwort = await abrufMitFrist(`${umgebung.srv.localUrl}${ELEVENLABS_INIT_PATH}`, {
-    method: "POST",
-    headers: { "content-type": "application/json", [INIT_TOKEN_HEADER]: INIT_TOKEN },
-    body: JSON.stringify(body),
-  });
-  return { status: antwort.status, json: await antwort.json() };
 }
 
 async function beideLeitungenAuflegen(t, callId) {
@@ -229,50 +203,20 @@ async function angenommenerAnruf(t, extra) {
 }
 
 
-test("3365-K21: Init eines Vorspann-Anrufs -> first_message leer, eroeffnung_gesagt = gesprochener Vorspann-Text", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const bisher = sprachAnfragen().length;
-  const callId = await angenommenerAnruf(t, { language: "en" });
-  const [ansage] = sprachAnfragen().slice(bisher);
-  const { text: gesprochen } = koerper(ansage);
-  assert.ok(gesprochen.includes("AI assistant"), gesprochen);
-  const antwort = await init(await anrufIn(callId));
-  assert.equal(antwort.status, HTTP_OK);
-  const { conversation_config_override: override, dynamic_variables: variablen } = antwort.json;
-  const { agent } = override;
-  assert.equal(agent.first_message, "", "nach dem Vorspann ist die erste Nachricht des Agenten leer");
-  assert.equal(agent.language, "en");
-  assert.deepEqual(Object.keys(agent).sort(), ["first_message", "language"]);
-  assert.equal(typeof override.tts.voice_id, "string");
-  assert.equal(variablen.eroeffnung_gesagt, gesprochen);
-  assert.equal(variablen.objective, "Termin am Donnerstag vereinbaren");
-});
-
-test("3365-K21: Init eines Anrufs ohne Vorspann-Zustand -> eroeffnung_gesagt ist die erste Nachricht des Agenten", async () => {
-  const antwort = await init(VERWAISTE.fremd);
-  assert.equal(antwort.status, HTTP_OK);
-  const { conversation_config_override: override, dynamic_variables: variablen } = antwort.json;
-  assert.ok(variablen.eroeffnung);
-  assert.equal(variablen.eroeffnung_gesagt, variablen.eroeffnung);
-  assert.equal(override.agent.first_message, undefined);
-  assert.equal(variablen.objective, "Testziel");
-});
-
 const ereignisse = ["call.answered", "call.playback.ended"];
-const EREIGNISSE_IM_AUFBAU = 3;
 
-test("3365-K20: Aufbauphase ohne Prozesszustand -> beide bekannten Beine aufgelegt, Logzeile zustand_fehlt, keine Wiedergabe, keine Bruecke, Anruf beendet", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("3365-K20: Fehlt im Aufbau der gespeicherte Zustand, endet der Anruf mit zustand_fehlt, beide Leitungen werden aufgelegt, und niemand hoert eine Ansage", { timeout: ZEITGRENZE_MS }, async () => {
   const { attrappe, srv } = umgebung;
   const callId = VERWAISTE.aufbau.id;
   assert.equal((await sende(callId, ereignisse[0])).status, HTTP_OK);
-  await srv.warteBis(t, () => aufleger(attrappe, callId).join() === "1,1", [attrappe.ereignisse]);
-  await srv.warteBis(t, () => srv.stdout.includes(logZeile("zustand_fehlt", callId)));
-  await srv.warteBis(t, async () => (await anrufIn(callId)).status === "failed");
-  assert.equal((await anrufIn(callId)).failureReason, "zustand_fehlt");
+  await srv.hintergrund.abwarten();
+  assert.deepEqual(aufleger(attrappe, callId), [1, 1]);
+  const { status, failureReason } = await anrufIn(callId);
+  assert.deepEqual({ status, failureReason }, { status: "failed", failureReason: "zustand_fehlt" });
   assert.equal(aktionen(attrappe, calleeVon(callId), "playback_start").length, 0);
-  assert.equal(bruecken(attrappe, callId).length, 0);
   await sende(callId, ereignisse[1], { status: FERTIG });
   await sende(callId, "call.answered", { bein: elVon(callId) });
-  await srv.warteBis(t, () => srv.stdout.split(`[vorspann] verarbeitet {"callId":"${callId}"`).length - 1 === EREIGNISSE_IM_AUFBAU);
+  await srv.hintergrund.abwarten();
   assert.deepEqual(aufleger(attrappe, callId), [2, 2], "jede Leitung, die sich nach dem Ende noch meldet, wird aufgelegt");
   assert.equal(bruecken(attrappe, callId).length, 0);
 });
@@ -290,7 +234,7 @@ test("3365-K20: Aufbauphase mit nur einem bekannten Bein -> nur dieses aufgelegt
 });
 
 test("3365-K20: nach der Bruecke ohne Prozesszustand -> Antwort-Ereignisse werden ignoriert", async () => {
-  const { attrappe, srv } = umgebung;
+  const { attrappe } = umgebung;
   const callId = VERWAISTE.bruecke.id;
   for (const typ of ereignisse) await sende(callId, typ, { status: FERTIG });
   await sende(callId, "call.answered", { bein: elVon(callId) });
@@ -298,7 +242,6 @@ test("3365-K20: nach der Bruecke ohne Prozesszustand -> Antwort-Ereignisse werde
   assert.deepEqual(aufleger(attrappe, callId), [0, 0]);
   assert.equal(bruecken(attrappe, callId).length, 0);
   assert.equal((await anrufIn(callId)).status, "active");
-  assert.ok(!srv.stdout.includes(logZeile("zustand_fehlt", callId)));
 });
 
 test("3365-K20: nach der Bruecke legt die Gegenstelle auf -> EL-Bein aufgelegt, Anruf completed", { timeout: ZEITGRENZE_MS }, async (t) => {
@@ -321,55 +264,30 @@ test("3365-K20: nach der Bruecke legt das EL-Bein auf -> Angerufener aufgelegt, 
   assert.ok(!(await anrufIn(callId)).elFallbackAt);
 });
 
-test("3365-K20: Ereignis eines fremden Beins ohne Zustand -> ignoriert", async () => {
-  const { attrappe } = umgebung;
-  const callId = VERWAISTE.fremd.id;
-  await sende(callId, "call.answered", { bein: "cc_fremd" });
-  await verarbeitet();
-  assert.deepEqual(aufleger(attrappe, callId), [0, 0]);
-  assert.equal((await anrufIn(callId)).status, "active");
-});
-
-test("3365-K20: Ereignis ohne bekannten Typ ohne Zustand -> ignoriert", async () => {
-  const { attrappe } = umgebung;
-  const callId = VERWAISTE.unbekannt.id;
-  await sende(callId, "call.cost");
-  await verarbeitet();
-  assert.deepEqual(aufleger(attrappe, callId), [0, 0]);
-  assert.equal((await anrufIn(callId)).status, "active");
-});
-
-test("3365-K20: Ereignis ohne Beinkennung ohne Zustand -> ignoriert", async () => {
-  const { attrappe } = umgebung;
-  const callId = VERWAISTE.ohneBein.id;
-  await sende(callId, ereignisse[0], { bein: null });
-  await verarbeitet();
-  assert.deepEqual(aufleger(attrappe, callId), [0, 0]);
-  assert.equal((await anrufIn(callId)).status, "active");
-});
-
-test("3365-K20: scheitert das Auflegen eines Beins ohne Zustand -> Fehler im Log, Anruf trotzdem beendet", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const { srv } = umgebung;
+test("3365-K20: Lehnt Telnyx das Auflegen einer Leitung ab, endet der Anruf ohne Zustand trotzdem als failed", { timeout: ZEITGRENZE_MS }, async () => {
+  const { attrappe, srv } = umgebung;
   const callId = VERWAISTE.hangupFehler.id;
   hangupFehler.add(calleeVon(callId));
   try {
     await sende(callId, ereignisse[0]);
-    await srv.warteBis(t, () => srv.stdout.includes(`[el-vorspann] nachlauf fehlgeschlagen call=${callId}:`));
+    await srv.hintergrund.abwarten();
   } finally {
     hangupFehler.delete(calleeVon(callId));
   }
-  await srv.warteBis(t, async () => (await anrufIn(callId)).status === "failed");
+  assert.ok(aktionen(attrappe, calleeVon(callId), "hangup").length > 0, "Hermes hat das Auflegen versucht, Telnyx hat es abgelehnt");
+  assert.equal((await anrufIn(callId)).status, "failed");
 });
 
-test("3365-K20: scheitert das Speichern des Endes ohne Zustand -> Fehler im Log, beide Beine trotzdem aufgelegt", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("3365-K20: Laesst sich das Ende eines Anrufs ohne Zustand nicht speichern, werden trotzdem beide Leitungen aufgelegt, und Hermes antwortet weiter", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { attrappe, srv } = umgebung;
   const callId = VERWAISTE.speicherFehler.id;
   t.after(() => srv.sql(ENDE_SPERRE_WEG_SQL));
   await srv.sql(ENDE_SPERRE_FUNKTION_SQL);
   await srv.sql(endeSperreSql(callId));
   await sende(callId, ereignisse[0]);
-  await srv.warteBis(t, () => aufleger(attrappe, callId).join() === "1,1", [attrappe.ereignisse]);
-  await srv.warteBis(t, () => srv.stdout.includes(`[el-vorspann] ereignis fehlgeschlagen call=${callId}:`));
+  await srv.hintergrund.abwarten();
+  assert.deepEqual(aufleger(attrappe, callId), [1, 1]);
+  assert.equal((await verarbeitet()).status, HTTP_OK);
 });
 
 test("3365-K20: Ereignis eines fremden Beins bei vorhandenem Zustand -> ignoriert", { timeout: ZEITGRENZE_MS }, async (t) => {

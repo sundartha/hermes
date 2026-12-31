@@ -23,7 +23,7 @@ function tabelle(name, faelle, fn) {
 tabelle(
   "Telnyx-SIP-Call-ID erkennen",
   [
-    ["otb_12345678", true], ["OTB_12345678", true], ["Otb_abcdefgh1", true], ["otb_1234567", false],
+    ["otb_12345678", true], ["OTB_12345678", true], ["Otb_abcdefgh1", true], ["otb_1234567", false], ["otb_4801-m08d-8gnc-e3xs", true],
     ["otb_", false], ["xotb_12345678", false], ["otb12345678", false], ["", false],
     [undefined, false], [null, false], [12345678, false], [["otb_12345678"], false],
   ],

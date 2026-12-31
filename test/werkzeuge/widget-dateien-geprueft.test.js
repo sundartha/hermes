@@ -22,7 +22,7 @@ function befunde(dateien) {
   return checkTokens({ rootDir }).problems;
 }
 
-test("check:tokens läuft ohne die gelöschten Stilvariablen der alten Website durch", () => {
+test("Gültige Widget-Dateien ergeben keinen Befund", () => {
   assert.deepEqual(befunde(IN_ORDNUNG), []);
 });
 

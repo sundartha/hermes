@@ -9,7 +9,6 @@ import { operatorAuthPassThrough } from "../operator-route-app.js";
 import { OTLP_MESSWERTE_TOKEN as TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
 const BENUTZER = "123456";
 const HTTP_OK = 200;
-const HTTP_ZU_VIELE = 429;
 const HTTP_FEHLER = 500;
 const NUMMER = "+12025550100";
 const FEHLERTITEL = "Kaufsperre fuer Kunde Mustermann";
@@ -167,37 +166,31 @@ async function onboardMitKauf(antwort) {
   }
 }
 
-test("S10: ein 429 mit Telnyx-Code 10011 beim Nummernkauf ueber POST /api/onboard zaehlt nummer-kaufen/429 genau einmal", async () => {
-  const { status, koerper, exporte } = await onboardMitKauf({
-    status: HTTP_ZU_VIELE,
-    koerper: { errors: [{ code: "10011", title: "Rate limit" }] },
-  });
-  assert.equal(status, HTTP_OK);
-  assert.equal(koerper.provisioning, "queued");
-  assert.deepEqual(kaufPunkte(exporte), [
-    { anbieter: "telnyx", vorgang: "nummer-kaufen", ergebnis: "429", wert: 1 },
-  ]);
-});
-
-test("B9/R3: ein 500 beim Kauf laesst die Nummer provisioning (Bestellung offen), reserviert nichts und zaehlt fehler ohne Inhalte im Export", async () => {
-  const { nummern, billing, auftraege, exporte } = await onboardMitKauf({
+test("Scheitert der Nummernkauf bei Telnyx mit 500:", async (t) => {
+  const { nummern, billing, auftraege, status, koerper, exporte } = await onboardMitKauf({
     status: HTTP_FEHLER,
     koerper: { errors: [{ code: "20000", title: FEHLERTITEL, detail: FEHLERDETAIL }] },
   });
   const nummer = nummern.find((n) => n.tenantId === TENANT);
-  assert.equal(nummer.status, NUMBER_STATUS.PROVISIONING, "nach 5xx bleibt die Bestellung offen, die Nummer wird eingerichtet");
-  assert.deepEqual(auftraege, [
-    {
-      id: `job_${nummer.id}`,
-      status: "failed",
-      lastError: `Telnyx orderNumber fehlgeschlagen: HTTP ${HTTP_FEHLER} (20000 ${FEHLERTITEL}: ${FEHLERDETAIL})`,
-    },
-  ]);
-  assert.deepEqual(billing.log, [], "der Nummernkauf reserviert und bucht nichts");
-  assert.deepEqual(kaufPunkte(exporte), [
-    { anbieter: "telnyx", vorgang: "nummer-kaufen", ergebnis: "fehler", wert: 1 },
-  ]);
-  const text = JSON.stringify(exporte);
-  for (const verboten of [NUMMER, FEHLERTITEL, FEHLERDETAIL, TENANT, nummer.id])
-    assert.ok(!text.includes(verboten), `Export enthaelt ${verboten}`);
+
+  await t.test("die Einrichtung ist angenommen und eingereiht", () => {
+    assert.deepEqual({ status, provisioning: koerper.provisioning }, { status: HTTP_OK, provisioning: "queued" });
+  });
+  await t.test("die Nummer bleibt in Einrichtung, denn die Bestellung ist offen", () => {
+    assert.equal(nummer.status, NUMBER_STATUS.PROVISIONING);
+  });
+  await t.test("der Auftrag ist gescheitert und nennt den Grund von Telnyx", () => {
+    const lastError = "Telnyx orderNumber fehlgeschlagen: HTTP 500 (20000 Kaufsperre fuer Kunde Mustermann: Bestellung abgelehnt wegen Konto 4711)";
+    assert.deepEqual(auftraege, [{ id: `job_${nummer.id}`, status: "failed", lastError }]);
+  });
+  await t.test("dem Kunden wird nichts reserviert oder gebucht", () => {
+    assert.deepEqual(billing.log, []);
+  });
+  await t.test("der Betreiber sieht genau einen Kauf mit dem Ergebnis fehler", () => {
+    assert.deepEqual(kaufPunkte(exporte), [{ anbieter: "telnyx", vorgang: "nummer-kaufen", ergebnis: "fehler", wert: 1 }]);
+  });
+  await t.test("die Messwerte enthalten weder Nummer noch Fehlertext noch Mandant", () => {
+    const text = JSON.stringify(exporte);
+    assert.deepEqual([NUMMER, FEHLERTITEL, FEHLERDETAIL, TENANT, nummer.id].filter((geheim) => text.includes(geheim)), []);
+  });
 });

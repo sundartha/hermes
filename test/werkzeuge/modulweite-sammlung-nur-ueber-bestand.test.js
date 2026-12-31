@@ -59,7 +59,7 @@ test("modulweite-sammlung: eine Sammlung innerhalb einer Funktion ist erlaubt", 
   }
 });
 
-test("modulweite-sammlung: außerhalb von elevenlabs, telephony und routes meldet die Regel nichts", async () => {
+test("modulweite-sammlung: in src/billing/abrechnung-nachholen.ts und src/store/anruf-ende.ts, die nicht zu den Ordnern der Regel gehören, meldet sie nichts", async () => {
   for (const datei of AUSSERHALB) {
     for (const quelltext of NEUE_SAMMLUNGEN) {
       assert.deepEqual(await meldungen(datei, quelltext), [], `${datei}:\n${quelltext}`);

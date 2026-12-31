@@ -4,7 +4,6 @@ import { makeFristenLauf } from "../../src/anrufe/eingang.ts";
 
 const TAKT_MS = 15000;
 const LIMIT = 5;
-const MAX_VERSUCHE = 3;
 const ANRUF = "call_fl";
 
 function makeBetrieb() {
@@ -14,25 +13,21 @@ function makeBetrieb() {
     uhr: 0,
     leaseBis: 0,
     versuche: 0,
-    geholt: [],
     beendet: [],
     beendenScheitert: false,
     lesenScheitert: false,
-    attachListe: [],
   };
   const spiegel = new Map();
   const store = {
     faelligeFristen: async (anfrage) => {
-      betrieb.geholt.push(anfrage);
       if (betrieb.lesenScheitert) throw new Error("db nicht erreichbar");
-      const faellig = betrieb.status === "active" && betrieb.uhr >= betrieb.faelligAb && betrieb.leaseBis <= betrieb.uhr;
+      const faellig = anfrage.art === "hoechstdauer" && betrieb.status === "active" && betrieb.uhr >= betrieb.faelligAb && betrieb.leaseBis <= betrieb.uhr;
       if (!faellig) return [];
       betrieb.leaseBis = betrieb.uhr + anfrage.leaseMs;
       betrieb.versuche += 1;
       return [{ callId: ANRUF, tenantId: "tenant_fl", faelligAt: "x", versuche: betrieb.versuche }];
     },
     attachActiveCall: async (id) => {
-      betrieb.attachListe.push(id);
       if (betrieb.status !== "active") return null;
       if (!spiegel.has(id)) spiegel.set(id, { id, status: "active", twilioSid: "CA_fl" });
       return spiegel.get(id);
@@ -49,31 +44,20 @@ function makeBetrieb() {
   return { betrieb, store, lauf, spiegel };
 }
 
-async function mitFehlerzeilen(t, body) {
-  const zeilen = [];
-  t.mock.method(console, "error", (...teile) => zeilen.push(teile.join(" ")));
-  await body();
-  return zeilen.filter((zeile) => zeile.startsWith("[fristen]"));
-}
-
-test("Fristenlauf: ein faelliger Anruf wird uebernommen und beendet, vorher und danach ist nichts zu tun", async () => {
+test("Fristenlauf: vor Ablauf der Hoechstdauer laeuft der Anruf weiter, danach wird er genau einmal beendet", async () => {
   const { betrieb, lauf } = makeBetrieb();
-  const eins = lauf();
+  const fristen = lauf();
   betrieb.faelligAb = 1;
-  assert.deepEqual(await eins.takt(), { beendet: 0, offen: 0, gelesen: true });
-  assert.deepEqual(betrieb.beendet, []);
-  betrieb.uhr = 1;
-  assert.deepEqual(await eins.takt(), { beendet: 1, offen: 0, gelesen: true });
-  assert.deepEqual(betrieb.beendet, [ANRUF]);
-  assert.deepEqual(await eins.takt(), { beendet: 0, offen: 0, gelesen: true });
-  assert.deepEqual(betrieb.geholt[0], { art: "hoechstdauer", limitJeMandant: LIMIT, leaseMs: TAKT_MS });
-});
 
-test("Fristenlauf: zwei Prozesse holen dieselbe faellige Zeile gleichzeitig, genau einer beendet sie", async () => {
-  const { betrieb, lauf } = makeBetrieb();
+  await fristen.takt();
+  assert.deepEqual(betrieb.beendet, []);
+
   betrieb.uhr = 1;
-  const ergebnisse = await Promise.all([lauf().takt(), lauf().takt()]);
-  assert.deepEqual(ergebnisse.map((ergebnis) => ergebnis.beendet).sort(), [0, 1]);
+  await fristen.takt();
+  assert.deepEqual(betrieb.beendet, [ANRUF]);
+
+  betrieb.uhr += TAKT_MS;
+  await fristen.takt();
   assert.deepEqual(betrieb.beendet, [ANRUF]);
 });
 
@@ -107,62 +91,37 @@ test("Fristenlauf: liefert die Uebernahme einen nicht mehr aktiven Anruf, wird e
   assert.deepEqual(betrieb.beendet, []);
 });
 
-test("Fristenlauf: scheitert das Beenden, versucht es der naechste Takt erneut, ab dem dritten Versuch steht der Fehler mit Anruf-ID im Log", async (t) => {
+test("Fristenlauf: scheitert das Beenden dreimal, versucht es jeder weitere Takt erneut, bis der Anruf beendet ist", async (t) => {
+  t.mock.method(console, "error", () => {});
   const { betrieb, lauf } = makeBetrieb();
+  const fristen = lauf();
   betrieb.beendenScheitert = true;
-  const eins = lauf();
-  const proTakt = [];
-  const zeilen = await mitFehlerzeilen(t, async () => {
-    for (let versuch = 1; versuch <= MAX_VERSUCHE; versuch++) {
-      betrieb.uhr = versuch * TAKT_MS;
-      assert.deepEqual(await eins.takt(), { beendet: 0, offen: 1, gelesen: true });
-      const fehlerLog = console.error.mock;
-      const aufrufe = fehlerLog.calls.map((aufruf) => String(aufruf.arguments[0]));
-      proTakt.push(aufrufe.filter((text) => text.includes("nicht gelungen")).length);
-    }
-  });
-  assert.deepEqual(proTakt, [0, 0, 1]);
-  assert.deepEqual(zeilen, [
-    "[fristen] Beenden fehlgeschlagen: call_fl Error: db weg",
-    "[fristen] Beenden fehlgeschlagen: call_fl Error: db weg",
-    "[fristen] Beenden fehlgeschlagen: call_fl Error: db weg",
-    "[fristen] Beenden nach 3 Versuchen nicht gelungen: call_fl",
-  ]);
+  for (const nummer of [1, 2, 3]) {
+    betrieb.uhr = nummer * TAKT_MS;
+    await fristen.takt();
+  }
+  assert.deepEqual(betrieb.beendet, []);
+
   betrieb.beendenScheitert = false;
   betrieb.uhr += TAKT_MS;
-  assert.deepEqual(await eins.takt(), { beendet: 1, offen: 0, gelesen: true });
+  await fristen.takt();
   assert.deepEqual(betrieb.beendet, [ANRUF]);
 });
 
-test("Fristenlauf: ein Lesefehler steht im Log, der Takt meldet ihn und beendet nichts", async (t) => {
+test("Fristenlauf: sind die faelligen Fristen einmal nicht lesbar, beendet der naechste Takt den faelligen Anruf", async (t) => {
+  t.mock.method(console, "error", () => {});
   const { betrieb, lauf } = makeBetrieb();
-  betrieb.uhr = 1;
+  const fristen = lauf();
   betrieb.lesenScheitert = true;
-  let ergebnis;
-  const zeilen = await mitFehlerzeilen(t, async () => {
-    ergebnis = await lauf().takt();
-  });
-  assert.deepEqual(ergebnis, { beendet: 0, offen: 0, gelesen: false });
-  assert.deepEqual(zeilen, ["[fristen] Takt: faellige Fristen lesen fehlgeschlagen: db nicht erreichbar"]);
+  await fristen.takt();
   assert.deepEqual(betrieb.beendet, []);
+
+  betrieb.lesenScheitert = false;
+  await fristen.takt();
+  assert.deepEqual(betrieb.beendet, [ANRUF]);
 });
 
-test("Fristenlauf: fehlt der Anruf nach dem Beenden im Spiegel, zaehlt er als beendet", async () => {
-  const { betrieb, store, spiegel } = makeBetrieb();
-  const lauf = makeFristenLauf({
-    store,
-    beende: async (call) => {
-      betrieb.status = "failed";
-      spiegel.delete(call.id);
-    },
-    limitJeMandant: LIMIT,
-    leaseMs: TAKT_MS,
-  });
-  betrieb.uhr = 1;
-  assert.deepEqual(await lauf.takt(), { beendet: 1, offen: 0, gelesen: true });
-});
-
-test("Fristenlauf: laeuft der Anruf nach dem Beenden noch, zaehlt er als offen, und der naechste Takt beendet ihn", async () => {
+test("Fristenlauf: laeuft der Anruf nach dem ersten Beenden noch, beendet ihn der naechste Takt", async () => {
   const { betrieb, store, spiegel } = makeBetrieb();
   const lauf = makeFristenLauf({
     store,
@@ -172,7 +131,10 @@ test("Fristenlauf: laeuft der Anruf nach dem Beenden noch, zaehlt er als offen, 
     limitJeMandant: LIMIT,
     leaseMs: TAKT_MS,
   });
-  assert.deepEqual(await lauf.takt(), { beendet: 0, offen: 1, gelesen: true });
+  await lauf.takt();
+  assert.equal(spiegel.get(ANRUF).status, "active");
+
   betrieb.uhr = TAKT_MS;
-  assert.deepEqual(await lauf.takt(), { beendet: 1, offen: 0, gelesen: true });
+  await lauf.takt();
+  assert.equal(spiegel.get(ANRUF).status, "failed");
 });

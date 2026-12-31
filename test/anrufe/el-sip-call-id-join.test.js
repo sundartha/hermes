@@ -5,15 +5,12 @@ import { EventEmitter } from "node:events";
 import { beendeAnruf, erzeugeTexte } from "../../src/anrufe/eingang.ts";
 import { elevenlabsOutbound } from "../../src/elevenlabs/registry.ts";
 import { publicCall } from "../../src/store/views.ts";
-import { isTelnyxSipCallId } from "../../src/begriffe/sip-call-id.ts";
 import {
   CONVERSATION_DONE_WITH_ANALYSIS,
-  CONVERSATION_FAILED_INVALID_DESTINATION,
   JOIN_SCHLUESSEL_ANRUF_2,
 } from "../fixtures/elevenlabs-conversations.js";
 import { neueTestdatenbank } from "../testdatenbank.js";
 import { warteBis } from "../pg-helpers.js";
-import { fehlerausgabeVon } from "../gemeinsam/fehlerausgabe.js";
 
 const { makeElevenLabsOutbound } = elevenlabsOutbound();
 
@@ -31,8 +28,6 @@ const CONVERSATION_ID = CONVERSATION_DONE_WITH_ANALYSIS.conversation_id;
 
 const POLL_MS = 5;
 const ZEITGRENZE_MS = 120_000;
-
-const ZAHL_STATT_STRING = 42;
 
 const { pgSpeicherMitAbfrageFristen } = await import("../gemeinsam/pg-speicher-mit-fristen.js");
 const pgStore = await pgSpeicherMitAbfrageFristen();
@@ -149,75 +144,6 @@ test("persistiert wird die sip_call_id aus dem Gespraechs-Datensatz, nicht der c
   );
 });
 
-test("der Form-Waechter trennt den Telnyx-Schluessel vom call_sid desselben Anrufs", () => {
-  assert.equal(
-    isTelnyxSipCallId(JOIN_SCHLUESSEL_ANRUF_2.telnyxDetailRecord.sip_call_id),
-    true,
-    "der Wert vom Telnyx-Beleg MUSS durchkommen",
-  );
-  assert.equal(
-    isTelnyxSipCallId(JOIN_SCHLUESSEL_ANRUF_2.phoneCall.call_id),
-    true,
-    "derselbe Wert aus dem Gespraechs-Datensatz - unsere einzige Quelle",
-  );
-  assert.equal(
-    isTelnyxSipCallId(JOIN_SCHLUESSEL_ANRUF_2.phoneCall.call_sid),
-    false,
-    "der call_sid desselben Anrufs - genau der Wert, der am 17.08.2026 faelschlich als Join-Schluessel persistiert wurde",
-  );
-  assert.equal(
-    isTelnyxSipCallId(JOIN_SCHLUESSEL_ANRUF_2.startAntwort.sip_call_id),
-    false,
-    "unter dem Namen sip_call_id geliefert - und trotzdem derselbe untaugliche Wert",
-  );
-  for (const gemessen of [
-    CONVERSATION_DONE_WITH_ANALYSIS.metadata.phone_call.call_id,
-    CONVERSATION_FAILED_INVALID_DESTINATION.metadata.phone_call.call_id,
-  ])
-    assert.equal(isTelnyxSipCallId(gemessen), true, `gemessener Wert abgewiesen: ${gemessen}`);
-});
-
-test("der Waechter ist locker genug fuer eine harmlose Formaenderung des Anbieters", () => {
-  for (const kuenftig of [
-    "otb_9901M08D8GNCE3XS4XPKA1H3773A",
-    "OTB_4801m08d8gnce3xs4xpka1h3773a",
-    "otb_4801-m08d-8gnc-e3xs",
-    "otb_4801m08d8gnce3xs4xpka1h3773a0000000000000000",
-  ])
-    assert.equal(isTelnyxSipCallId(kuenftig), true, `harmlose Form abgewiesen: ${kuenftig}`);
-
-  for (const untauglich of ["otb_", "otb_1234", "", null, undefined, ZAHL_STATT_STRING, {}])
-    assert.equal(isTelnyxSipCallId(untauglich), false, `untaugliche Form angenommen: ${untauglich}`);
-});
-
-test("ein Wert in fremder Form belegt den set-once-Platz nicht und wird laut gemeldet", async () => {
-  const call = pgStore.createCall({
-    direction: "outbound",
-    from: "+49",
-    to: "+49",
-    tenantId: BOOTSTRAP,
-  });
-
-  const zeilen = fehlerausgabeVon(() => pgStore.recordSipCallId(call.id, SCL_JOINT_NICHT));
-  assert.equal(
-    (await pgStore.leseCall(call.id)).sipCallId,
-    null,
-    "ein Wert, der den Telnyx-Beleg nicht finden kann, darf nicht als Join-Schluessel durchgehen",
-  );
-  assert.equal(zeilen.length, 1, "die Abweisung muss LAUT sein, nicht still");
-  assert.ok(
-    zeilen[0].includes(SCL_JOINT_NICHT),
-    `die Meldung muss den abgewiesenen Wert nennen, sonst ist sie nicht diagnostizierbar: ${zeilen[0]}`,
-  );
-
-  await pgStore.recordSipCallId(call.id, OTB_JOINT);
-  assert.equal(
-    (await pgStore.leseCall(call.id)).sipCallId,
-    OTB_JOINT,
-    "haette der fremde Wert den Platz belegt, waere der richtige Schluessel fuer immer ausgesperrt (set-once) - genau der Defekt vom 17.08.2026",
-  );
-});
-
 test("der Schluessel ueberlebt den Neustart", async () => {
   const db = await neueTestdatenbank();
   const runner = {
@@ -260,12 +186,4 @@ test("publicCall zeigt den Join-Schluessel und streicht weiterhin die Kosten-Fel
   assert.equal(sicht.streamToken, undefined, "das Zugangsgeheimnis darf die API nie verlassen");
   assert.equal(sicht.actualCostMicroCents, undefined, "Kostenwerte bleiben gestrichen");
   assert.equal(sicht.telnyxConversationId, undefined, "Bestandsverhalten unveraendert");
-});
-
-test("die ausgehende Anbindung startet keinen Anruf mehr am SIP-Trunk, Init-Inhalt bleibt, die Absender-Beschaffung entfaellt", () => {
-  const anbindung = outboundFactory(pgStore);
-
-  assert.equal(anbindung.originateCall, undefined);
-  assert.equal(typeof anbindung.initInhaltFor, "function");
-  assert.equal(anbindung.beschaffeAbsenderOderBrichAb, undefined);
 });

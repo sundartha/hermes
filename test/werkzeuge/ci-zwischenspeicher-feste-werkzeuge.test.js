@@ -36,16 +36,21 @@ function speicherJob() {
   return treffer[0];
 }
 
-test("Bei einem Push auf master richtet genau ein Job nur das feste Chromium und das feste ffmpeg ein, ohne Tests, npm oder eigene Befehle", () => {
-  const [name, job] = speicherJob();
-  const schritte = job.steps;
-  assert.equal(schritte.length, 3, `Job ${name} hat genau drei Schritte: Checkout, Chromium, ffmpeg`);
-  assert.match(String(schritte[0].uses), SHA_PIN, `Job ${name} holt den Stand mit actions/checkout, per SHA gepinnt`);
-  assert.equal(schritte[0].with?.["persist-credentials"], false, `Job ${name} behält das Token nach dem Checkout nicht`);
-  assert.equal(schritte[1].uses, CHROMIUM, `Job ${name} richtet danach das feste Chromium über die Aktion ein`);
-  assert.equal(schritte[2].uses, FFMPEG, `Job ${name} richtet danach das feste ffmpeg über die Aktion ein`);
-  assert.ok(schritte.every((schritt) => schritt.run === undefined), `Job ${name} führt keinen eigenen Befehl aus, also weder npm ci noch Tests`);
-  assert.equal(job.services, undefined, `Job ${name} startet keine Dienste wie Postgres`);
+test("Bei einem Push auf master macht der Job für den Zwischenspeicher nur drei Dinge: Checkout, festes Chromium, festes ffmpeg, ohne Tests, npm oder eigene Befehle", () => {
+  const [, { steps }] = speicherJob();
+  assert.deepEqual(steps.map(({ uses }) => String(uses).split("@")[0]), ["actions/checkout", CHROMIUM, FFMPEG]);
+  assert.deepEqual(steps.filter(({ run }) => run !== undefined), []);
+});
+
+test("Der Job für den Zwischenspeicher holt den Stand mit einem per SHA gepinnten Checkout und behält das Token danach nicht", () => {
+  const [, { steps: [checkout] }] = speicherJob();
+  assert.match(String(checkout.uses), SHA_PIN);
+  assert.equal(checkout.with?.["persist-credentials"], false);
+});
+
+test("Der Job für den Zwischenspeicher startet keine Dienste wie Postgres", () => {
+  const [, job] = speicherJob();
+  assert.equal(job.services, undefined);
 });
 
 test("Der Job für den Zwischenspeicher läuft nicht bei PR, Merge-Schlange und Tageslauf und nie, wenn ein anderes Repo ci.yml aufruft", () => {

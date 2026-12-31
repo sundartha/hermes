@@ -56,27 +56,32 @@ async function messenMitRotem(probe) {
   const { status, ausgabe, abdeckung } = await messen(probe, GEMESSEN);
   assert.notEqual(status, 0, `Der Testlauf mit der roten Testdatei ist rot: ${ausgabe.slice(-2000)}`);
   assert.ok(abdeckung !== undefined, "Mit TESTABDECKUNG_DATEI schreibt der Testlauf die Abdeckung je Testdatei nach abdeckung-<teil>.json");
-  return { ausgabe, abdeckung };
+  return { abdeckung };
 }
 
 const sortiert = (liste) => [...liste].sort();
 
-test("Der Testlauf misst je Testdatei die Abdeckung mit Kindprozessen, trägt den Blob-Hash je Quelldatei und setzt rote und unlesbare Testdateien auf null", ZEITGRENZE, async () => mitQuellen(async (probe) => {
-  const { abdeckung, ausgabe } = await messenMitRotem(probe);
-  const text = JSON.stringify(abdeckung);
-  assert.equal(eintrag(abdeckung, "test/rot.test.js"), null, "Eine rote Testdatei steht in abdeckung-<teil>.json mit null");
-  assert.equal(eintrag(abdeckung, "test/unlesbar.test.js"), null, "Eine Testdatei mit unlesbarer Abdeckung steht in abdeckung-<teil>.json mit null");
-  for (const datei of ["test/eins.test.js", "test/zwei-im-kind.test.js", "test/keins.test.js", "test/andere.test.js"]) {
-    const gemessen = eintrag(abdeckung, datei);
-    assert.ok(gemessen !== undefined && gemessen !== null, `${datei} ist grün und hat in abdeckung-<teil>.json eine Messung`);
-  }
-  assert.equal(eintrag(abdeckung, "test/neu.test.js"), undefined, "Eine Testdatei, die nicht lief, hat keinen Eintrag");
-  for (const quelle of ["src/quelle.mjs", "src/andere.mjs"]) {
-    const blob = imRepo(probe.repo, "hash-object", quelle);
-    assert.ok(text.includes(blob), `abdeckung-<teil>.json trägt für ${quelle} den Git-Blob-Hash ${blob} ihres Inhalts zur Zeit der Messung`);
-  }
-  const unlesbar = ausgabe.split("\n").filter((zeile) => /test\/unlesbar\.test\.js: Abdeckung unlesbar \(.+\), ungefiltert/.test(zeile));
-  assert.ok(unlesbar.length > 0, "Im Protokoll steht die Zeile test/unlesbar.test.js: Abdeckung unlesbar (<Meldung>), ungefiltert");
+test("Der Testlauf schreibt je Testdatei, welchen Code sie ausgeführt hat", ZEITGRENZE, async (t) => mitQuellen(async (probe) => {
+  const { abdeckung } = await messenMitRotem(probe);
+  await t.test("jede grüne Testdatei hat eine Messung", () => {
+    for (const datei of ["test/eins.test.js", "test/zwei-im-kind.test.js", "test/keins.test.js", "test/andere.test.js"]) assert.ok(eintrag(abdeckung, datei), `${datei} ist grün und hat eine Messung`);
+  });
+  await t.test("eine Testdatei, die nicht lief, hat keinen Eintrag", () => {
+    assert.equal(eintrag(abdeckung, "test/neu.test.js"), undefined);
+  });
+  await t.test("eine rote Testdatei steht mit null darin", () => {
+    assert.equal(eintrag(abdeckung, "test/rot.test.js"), null);
+  });
+  await t.test("eine Testdatei mit unlesbarer Abdeckung steht mit null darin", () => {
+    assert.equal(eintrag(abdeckung, "test/unlesbar.test.js"), null);
+  });
+  await t.test("zu jeder Quelldatei steht der Git-Blob-Hash ihres Inhalts zur Zeit der Messung", () => {
+    const text = JSON.stringify(abdeckung);
+    for (const quelldatei of ["src/quelle.mjs", "src/andere.mjs"]) {
+      const blob = imRepo(probe.repo, "hash-object", quelldatei);
+      assert.ok(text.includes(blob), `der Blob-Hash ${blob} von ${quelldatei} fehlt`);
+    }
+  });
 }));
 
 test("mutation --zaehlen startet keine Testdatei, gibt die Teile aus und schreibt die Stellen der Mutanten", ZEITGRENZE, () => mitQuellen(async (probe) => {

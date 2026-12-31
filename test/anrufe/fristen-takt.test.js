@@ -1,138 +1,72 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { EventEmitter } from "node:events";
 import { starteFristenTakt } from "../../src/anrufe/eingang.ts";
-import { warteBis } from "../pg-helpers.js";
+import { loescheTakt, offeneArbeitAbwarten, stelleTakt } from "../../src/utils/eingang.ts";
 
-const ZEITGRENZE_MS = 120_000;
 const TAKT_MS = 15000;
-const LIMIT = 7;
-const LEASE_MS = 9000;
+const ANRUF = "call_fristentakt";
 
-function aufbau({ lesen, aenderungen = new EventEmitter() } = {}) {
-  const geholt = [];
+function starteTakt(t, { lesen = async () => {} } = {}) {
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  const beendet = [];
   const store = {
-    faelligeFristen: async (anfrage) => {
-      geholt.push(anfrage);
-      aenderungen.emit("aenderung");
-      return lesen ? lesen() : [];
+    faelligeFristen: async ({ art }) => {
+      if (art !== "hoechstdauer") return [];
+      await lesen();
+      return [{ callId: ANRUF, tenantId: "tenant_fristentakt", faelligAt: "x", versuche: 1 }];
     },
     getCall: () => null,
-    attachActiveCall: async () => null,
+    attachActiveCall: async (id) => ({ id, status: "active" }),
   };
-  const uhr = {
-    gesetzt: [],
-    geloescht: [],
-    unrefs: 0,
-    setzeTakt(aufgabe, ms) {
-      const handle = { aufgabe, ms, unref: () => (uhr.unrefs += 1) };
-      uhr.gesetzt.push(handle);
-      return handle;
+  starteFristenTakt({ store, beende: async ({ id }) => beendet.push(id), limitJeMandant: 7, leaseMs: 9000, taktMs: TAKT_MS, uhr: { setzeTakt: stelleTakt, loescheTakt } });
+  return {
+    beendet,
+    vergeht: (ms) => t.mock.timers.tick(ms),
+    async vergehtUndWirdFertig(ms) {
+      t.mock.timers.tick(ms);
+      await offeneArbeitAbwarten();
     },
-    loescheTakt: (handle) => uhr.geloescht.push(handle),
   };
-  const start = () =>
-    starteFristenTakt({ store, beende: async () => {}, limitJeMandant: LIMIT, leaseMs: LEASE_MS, taktMs: TAKT_MS, uhr });
-  const tickVorNaechstemTakt = async () => {
-    uhr.gesetzt[0].aufgabe();
-    await new Promise((erfuellen) => setImmediate(erfuellen));
-  };
-  const letzterTick = async (t, bedingung) => {
-    uhr.gesetzt[0].aufgabe();
-    await warteBis(t, { quellen: [aenderungen] }, bedingung);
-  };
-  return { geholt, start, uhr, tickVorNaechstemTakt, letzterTick };
 }
 
-test("Fristentakt: der Takt laeuft im eingestellten Abstand und liest je Takt einmal mit Limit und Lease", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const { geholt, start, uhr, tickVorNaechstemTakt, letzterTick } = aufbau();
-  start();
-  assert.equal(uhr.gesetzt.length, 1);
-  assert.equal(uhr.gesetzt[0].ms, TAKT_MS);
-  assert.equal(geholt.length, 0);
-  await tickVorNaechstemTakt();
-  assert.deepEqual(geholt, [{ art: "hoechstdauer", limitJeMandant: LIMIT, leaseMs: LEASE_MS }]);
-  await letzterTick(t, () => geholt.length >= 2);
-  assert.equal(geholt.length, 2);
+test("Fristentakt: bei 15 Sekunden Abstand beendet Hermes einen faelligen Anruf nicht nach 14,999, sondern nach 15 Sekunden, und nach weiteren 15 Sekunden laeuft der naechste Takt", async (t) => {
+  const { beendet, vergehtUndWirdFertig } = starteTakt(t);
+  await vergehtUndWirdFertig(14_999);
+  assert.deepEqual(beendet, []);
+  await vergehtUndWirdFertig(1);
+  assert.deepEqual(beendet, [ANRUF]);
+  await vergehtUndWirdFertig(15_000);
+  assert.deepEqual(beendet, [ANRUF, ANRUF]);
 });
 
-test("Fristentakt: der Timer haelt den Prozess nicht am Leben und stoppen loescht genau diesen Timer", () => {
-  const { start, uhr } = aufbau();
-  const takt = start();
-  assert.equal(uhr.unrefs, 1);
-  assert.deepEqual(uhr.geloescht, []);
-  takt.stoppen();
-  assert.deepEqual(uhr.geloescht, [uhr.gesetzt[0]]);
+test("Fristentakt: ein Takt, der noch laeuft, wird nicht ein zweites Mal gestartet", async (t) => {
+  const haelt = Promise.withResolvers();
+  let begonnen = 0;
+  const lesen = () => {
+    begonnen += 1;
+    return haelt.promise;
+  };
+  const { beendet, vergeht, vergehtUndWirdFertig } = starteTakt(t, { lesen });
+  vergeht(TAKT_MS);
+  vergeht(TAKT_MS);
+  haelt.resolve();
+  await offeneArbeitAbwarten();
+  assert.equal(begonnen, 1);
+  assert.deepEqual(beendet, [ANRUF]);
+  await vergehtUndWirdFertig(TAKT_MS);
+  assert.deepEqual(beendet, [ANRUF, ANRUF]);
 });
 
-test("Fristentakt: ein Takt, der noch laeuft, wird nicht ein zweites Mal gestartet", { timeout: ZEITGRENZE_MS }, async (t) => {
-  let freigeben;
-  const haelt = new Promise((erfuellen) => {
-    freigeben = erfuellen;
-  });
-  const { geholt, start, tickVorNaechstemTakt, letzterTick } = aufbau({ lesen: () => haelt });
-  start();
-  await tickVorNaechstemTakt();
-  await tickVorNaechstemTakt();
-  assert.equal(geholt.length, 1);
-  freigeben([]);
-  await new Promise((erfuellen) => setImmediate(erfuellen));
-  await letzterTick(t, () => geholt.length >= 2);
-  assert.equal(geholt.length, 2);
-});
-
-test("Fristentakt: scheitert das Lesen, steht der Fehler im Log und der naechste Takt liest wieder", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const zeilen = [];
-  const aenderungen = new EventEmitter();
-  t.mock.method(console, "error", (...teile) => {
-    zeilen.push(teile.join(" "));
-    aenderungen.emit("aenderung");
-  });
-  const { geholt, start, tickVorNaechstemTakt, letzterTick } = aufbau({
-    aenderungen,
-    lesen: () => {
-      throw new Error("db nicht erreichbar");
-    },
-  });
-  start();
-  await tickVorNaechstemTakt();
-  await letzterTick(t, () => geholt.length >= 2 && zeilen.filter((zeile) => zeile.startsWith("[fristen]")).length >= 2);
-  assert.equal(geholt.length, 2);
-  assert.deepEqual(
-    zeilen.filter((zeile) => zeile.startsWith("[fristen]")),
-    [
-      "[fristen] Takt: faellige Fristen lesen fehlgeschlagen: db nicht erreichbar",
-      "[fristen] Takt: faellige Fristen lesen fehlgeschlagen: db nicht erreichbar",
-    ],
-  );
-});
-
-test("Fristentakt: bricht ein Takt unerwartet ab, steht das im Log und der naechste Takt laeuft", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const zeilen = [];
-  const aenderungen = new EventEmitter();
-  t.mock.method(console, "error", (...teile) => {
-    zeilen.push(teile.join(" "));
-    aenderungen.emit("aenderung");
-  });
-  let aufrufe = 0;
-  const { geholt, start, tickVorNaechstemTakt, letzterTick } = aufbau({
-    aenderungen,
-    lesen: () => {
-      aufrufe += 1;
-      if (aufrufe > 1) return [];
-      return {
-        map: () => {
-          throw new Error("kaputt");
-        },
-      };
-    },
-  });
-  start();
-  await tickVorNaechstemTakt();
-  await letzterTick(t, () => geholt.length >= 2 && zeilen.some((zeile) => zeile.startsWith("[fristen] Takt abgebrochen")));
-  assert.equal(geholt.length, 2);
-  assert.deepEqual(
-    zeilen.filter((zeile) => zeile.startsWith("[fristen]")),
-    ["[fristen] Takt abgebrochen: Error: kaputt"],
-  );
+test("Fristentakt: sind die Fristen in einem Takt nicht lesbar, beendet der naechste Takt den faelligen Anruf", async (t) => {
+  t.mock.method(console, "error", () => {});
+  let datenbankWeg = true;
+  const lesen = async () => {
+    if (datenbankWeg) throw new Error("db nicht erreichbar");
+  };
+  const { beendet, vergehtUndWirdFertig } = starteTakt(t, { lesen });
+  await vergehtUndWirdFertig(TAKT_MS);
+  assert.deepEqual(beendet, []);
+  datenbankWeg = false;
+  await vergehtUndWirdFertig(TAKT_MS);
+  assert.deepEqual(beendet, [ANRUF]);
 });

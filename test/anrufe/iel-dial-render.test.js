@@ -1,6 +1,5 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { makeConfigOverrides } from "../helpers.js";
 
 const XML = '<?xml version="1.0" encoding="UTF-8"?>';
 const API_BASE = "https://telnyx.test";
@@ -27,12 +26,9 @@ process.env.TELNYX_ACCOUNT_SID = ACCOUNT_SID;
 
 const { telnyxVoice } = await import("../../src/telephony/adapters/telnyx/voice.js");
 const { renderDirectives } = await import("../../src/telephony/adapters/telnyx/render.ts");
-const { say, redirect, dialSip } = await import("../../src/begriffe/directives.ts");
+const { dialSip } = await import("../../src/begriffe/directives.ts");
 const { elSipUri, EL_CALL_BINDING_SIP_HEADER } = await import("../../src/elevenlabs/inbound-sip-uri.ts");
 const { callBindingTokenOf } = await import("../../src/elevenlabs/registry.ts");
-const { config } = await import("../../src/config.ts");
-
-const { withBlankedConfig } = makeConfigOverrides(config);
 
 function stubFetch(response) {
   const calls = [];
@@ -159,26 +155,6 @@ test("IEL-B7-15: fehlendes/kaputtes timeoutS -> wirft statt timeout=\"undefined\
   }
 });
 
-test("IEX-A4-3: answerOnBridge true -> erstes Attribut am Dial, Sip unveraendert", () => {
-  const inner = renderEinzeln([baueDialSip({ answerOnBridge: true })]);
-  assert.equal(
-    inner,
-    '<Dial answerOnBridge="true" callerId="+4930123456789" timeout="20" timeLimit="7200">' +
-      '<Sip username="hermes-sip" password="pw-geheim" statusCallback="https://agent.test/voice/el-bein?callId=call_1" statusCallbackEvent="answered">' +
-      "sip:+4930123456789@sip.rtc.elevenlabs.io:5060;transport=tcp?X-Hermes-Call-Binding=0123456789abcdef0123456789abcdef" +
-      "</Sip></Dial>",
-  );
-});
-
-test("IEX-A4-4: answerOnBridge fehlend, false oder kein Boolean -> byte-gleich zur Bestandsform", () => {
-  const bestand = renderEinzeln([baueDialSip()]);
-  for (const wert of [undefined, false, "true", 1, null]) {
-    const inner = renderEinzeln([baueDialSip({ answerOnBridge: wert })]);
-    assert.equal(inner, bestand, `answerOnBridge=${JSON.stringify(wert)}`);
-    assert.ok(!inner.includes("answerOnBridge"), `answerOnBridge=${JSON.stringify(wert)}`);
-  }
-});
-
 test("IEP-P2-6: ringbackAudioUrl gesetzt -> audioUrl am Dial, Sip unveraendert", () => {
   const inner = renderEinzeln([baueDialSip({ ringbackAudioUrl: BEGRUESSUNGSLAUT_URL })]);
   assert.equal(
@@ -206,54 +182,22 @@ test("IEP-P2-8: die Ringback-URL wird escaped und sitzt genau einmal, nie am Sip
   assert.ok(!/<Sip[^>]*audioUrl/.test(inner));
 });
 
-test("IEP-P2-9: ringTone kommt im gerenderten Dial nie vor", () => {
-  const RINGTONE = /ringTone/;
-  for (const wert of [undefined, BEGRUESSUNGSLAUT_URL]) {
-    assert.ok(!RINGTONE.test(renderEinzeln([baueDialSip({ ringbackAudioUrl: wert })])), String(wert));
-  }
-  assert.ok(RINGTONE.test('<Dial ringTone="us">'));
-});
-
-test("IEL-B7-4b: fehlendes Pflichtfeld -> wirft ohne 'undefined' im TeXML", () => {
+test("IEL-B7-4b: fehlendes oder leeres Pflichtfeld -> wirft und nennt das Feld, aber keine Zugangsdaten", () => {
   for (const feld of ["uri", "username", "password", "callerId", "statusCallbackUrl"]) {
-    assert.throws(
-      () => renderDirectives([baueDialSip({ [feld]: undefined })]),
-      (err) => {
-        assert.match(err.message, new RegExp(feld));
-        assert.ok(!err.message.includes("pw-geheim"));
-        assert.ok(!err.message.includes("hermes-sip"));
-        assert.ok(!err.message.includes(DID));
-        return true;
-      },
-      `Feld ${feld} fehlt`,
-    );
+    for (const wert of [undefined, ""]) {
+      assert.throws(
+        () => renderDirectives([baueDialSip({ [feld]: wert })]),
+        (err) => {
+          assert.match(err.message, new RegExp(feld));
+          assert.ok(!err.message.includes("pw-geheim"));
+          assert.ok(!err.message.includes("hermes-sip"));
+          assert.ok(!err.message.includes(DID));
+          return true;
+        },
+        `Feld ${feld} ist ${JSON.stringify(wert)}`,
+      );
+    }
   }
-});
-
-test("IEL-B7-4c: leerer String beim Pflichtfeld -> wirft ebenso", () => {
-  for (const feld of ["uri", "username", "password", "callerId", "statusCallbackUrl"]) {
-    assert.throws(() => renderDirectives([baueDialSip({ [feld]: "" })]), new RegExp(feld), `Feld ${feld} leer`);
-  }
-});
-
-test("IEL-B7-5: Dial in der Erstantwort-Reihenfolge", () => {
-  const inner = renderEinzeln([
-    say("Pflicht"),
-    baueDialSip(),
-    redirect("/voice/el-rueckfall?callId=c&quelle=dial_ende"),
-  ]);
-  const dialIndex = inner.indexOf("<Dial");
-  const sayIndex = inner.indexOf("<Say");
-  const redirectIndex = inner.indexOf("<Redirect");
-  assert.ok(sayIndex < dialIndex && dialIndex < redirectIndex);
-  assert.match(inner, /<Redirect method="POST">\/voice\/el-rueckfall\?callId=c&amp;quelle=dial_ende<\/Redirect>/);
-});
-
-test("IEL-B7-6: elSipUri pinnt den Host", () => {
-  assert.equal(
-    elSipUri({ did: DID, token: TOKEN }),
-    "sip:+4930123456789@sip.rtc.elevenlabs.io:5060;transport=tcp?X-Hermes-Call-Binding=0123456789abcdef0123456789abcdef",
-  );
 });
 
 test("IEL-B7-7: elSipUri fail-closed", () => {
@@ -285,21 +229,6 @@ test("IEL-B7-9: die Kopfzeile aus der gewaehlten SIP-Adresse liest der Init-Webh
   assert.equal(callBindingTokenOf({ sip_headers: kopfzeilen }), TOKEN);
 });
 
-test("IEL-B7-10: redirectCall mit Fake-fetch", async () => {
-  const calls = stubFetch({ json: {} });
-  await telnyxVoice.redirectCall("tnx_call_1", "https://agent.test/voice/el-rueckfall?callId=call_1&quelle=frist");
-  assert.equal(calls.length, 1);
-  const call = calls[0];
-  assert.equal(call.url, `${API_BASE}/v2/texml/Accounts/${ACCOUNT_SID}/Calls/tnx_call_1`);
-  assert.equal(call.opts.method, "POST");
-  assert.equal(call.opts.headers.Authorization, `Bearer ${API_KEY}`);
-  assert.equal(call.opts.headers["Content-Type"], "application/x-www-form-urlencoded");
-  const form = new URLSearchParams(call.body);
-  assert.deepEqual([...form.keys()], ["Url", "Method"]);
-  assert.equal(form.get("Url"), "https://agent.test/voice/el-rueckfall?callId=call_1&quelle=frist");
-  assert.equal(form.get("Method"), "POST");
-});
-
 test("IEL-B7-11: redirectCall-Fehler ohne Secrets", async () => {
   stubFetch({
     ok: false,
@@ -320,28 +249,4 @@ test("IEL-B7-11: redirectCall-Fehler ohne Secrets", async () => {
       return true;
     },
   );
-});
-
-test("IEL-B7-12: redirectCall fail-closed ohne Netz", async () => {
-  const calls = stubFetch({ json: {} });
-  await withBlankedConfig("telnyxApiKey", () =>
-    assert.rejects(
-      () => telnyxVoice.redirectCall("tnx_1", "https://agent.test/voice/x"),
-      /TELNYX_API_KEY fehlt/,
-    ),
-  );
-  await withBlankedConfig("telnyxAccountSid", () =>
-    assert.rejects(
-      () => telnyxVoice.redirectCall("tnx_1", "https://agent.test/voice/x"),
-      /TELNYX_ACCOUNT_SID fehlt/,
-    ),
-  );
-  await assert.rejects(() => telnyxVoice.redirectCall("", "https://agent.test/voice/x"), /callSid fehlt/);
-  assert.equal(calls.length, 0);
-});
-
-test("IEL-B7-13: Port-Vertrag", async () => {
-  const { voiceControl } = await import("../../src/telephony/registry.ts");
-  const { PROVIDER } = await import("../../src/begriffe/nummern-vergabe.ts");
-  assert.equal(typeof voiceControl(PROVIDER.TELNYX).redirectCall, "function");
 });

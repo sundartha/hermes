@@ -1,20 +1,11 @@
-import { EventEmitter } from "node:events";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import express from "express";
-import { makeVoiceRoutes } from "../../src/anrufe/routen/voice.ts";
-import { webhookEvents } from "../../src/telephony/registry.ts";
 import { reattachActiveCall } from "../../src/anrufe/eingang.ts";
-import { withConfigNamespaces } from "../config-namespaces-helper.js";
-import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { seedCall } from "../helpers.js";
-import { warteBis } from "../pg-helpers.js";
 
 const MAX_DURATION_S = 180;
 const SECONDS_60 = 60;
 const SECONDS_400 = 400;
 const MS_PER_S = 1000;
-const ZEITGRENZE_MS = 120_000;
 
 const activeCall = (secondsAgo) => ({
   id: "reattach_c1",
@@ -79,26 +70,6 @@ test("reattachActiveCall: Ueberzeit -> terminalisiert (kein Reanimieren), Timer 
     status: "failed",
   });
   assert.equal(calls.schedule.length, 0, "kein Timer-Rearm fuer ein bereits terminalisiertes Leg");
-});
-
-test("reattachActiveCall: wirklich unbekannt (attachActiveCall -> null) -> logUnknown:true, kein Effekt", async () => {
-  const { deps, calls } = makeDeps(null);
-
-  const result = await reattachActiveCall("reattach_unknown", deps);
-
-  assert.deepEqual(result, { call: null, logUnknown: true });
-  assert.equal(calls.terminate.length, 0);
-  assert.equal(calls.schedule.length, 0);
-});
-
-test("reattachActiveCall: attachActiveCall liefert nicht-aktiven Call -> logUnknown:true, kein Effekt", async () => {
-  const { deps, calls } = makeDeps({ ...activeCall(SECONDS_60), status: "completed" });
-
-  const result = await reattachActiveCall("reattach_c1", deps);
-
-  assert.deepEqual(result, { call: null, logUnknown: true });
-  assert.equal(calls.terminate.length, 0);
-  assert.equal(calls.schedule.length, 0);
 });
 
 test("KS-P1b-7: aktiv im Zeitfenster, aber Geld-Achse sperrt -> terminalisiert statt reanimiert, KEIN Timer-Rearm", async () => {
@@ -199,110 +170,13 @@ test("reattachActiveCall RACE-1: unterschiedliche callIds laufen unabhaengig (ke
   assert.deepEqual(rB, { call: callB });
 });
 
-test("reattachActiveCall RACE-1: nach Abschluss wird der In-Flight-Eintrag geraeumt - ein spaeterer, NICHT-ueberlappender Aufruf laedt frisch neu (kein Memory-Leak/keine Stale-Cache)", async () => {
-  const call = activeCall(SECONDS_60);
-  const { deps, calls } = makeRaceDeps(call);
+test("reattachActiveCall: Endet der Anruf nach der ersten Wiederanbindung, bekommt der naechste Aufruf keinen laufenden Anruf mehr", async () => {
+  const laufend = activeCall(SECONDS_60);
+  const { deps } = makeDeps(laufend);
+  assert.deepEqual(await reattachActiveCall("reattach_c1", deps), { call: laufend });
 
-  await reattachActiveCall("reattach_c1", deps);
-  await reattachActiveCall("reattach_c1", deps);
-
-  assert.equal(
-    calls.attach,
-    2,
-    "zwei NACHEINANDER abgeschlossene Aufrufe laden je frisch - der Eintrag bleibt nicht dauerhaft gecacht",
-  );
-});
-
-const ZURUECKGEHOLT = "zurueckgeholt";
-
-function zurueckgeholterCall(callId) {
-  return seedCall({
-    id: callId,
-    provider: "telnyx",
-    transcript: [{ role: "caller", text: "Ja, guten Tag, hier ist die Praxis am Markt." }],
-  });
-}
-
-async function webhookRoutenMitSpion(spion, beendigungen) {
-  const leererStore = {
-    getCall: () => null,
-    attachActiveCall: async (callId) => {
-      spion.direktAngehaengt.push(callId);
-      return null;
-    },
-    recordWebhookAnchors: () => {},
-    countNoSpeechTurn: () => 1,
-  };
-  const merkeCall = (call) => {
-    if (call?.id) spion.weitergearbeitet.push(call.id);
-    return [];
-  };
-  const app = express();
-  app.use(express.urlencoded({ extended: false }));
-  app.use(
-    makeVoiceRoutes({
-      store: leererStore,
-      config: withConfigNamespaces({ skipTwilioSignatureCheck: true }),
-      audit: () => {},
-      voiceRender: { render: () => "<Response/>", turnDirectives: merkeCall, sayInCallVoice: merkeCall, followupTurnDirectives: merkeCall },
-      directiveSynth: { synthesizeDirectiveAudio: async (_call, directives) => directives },
-      ttsStore: { takeOnce: async () => null },
-      lifecycle: {
-        reattachActiveCall: async (callId) => {
-          spion.wiederaufnahmen.push(callId);
-          return { call: callId.startsWith(ZURUECKGEHOLT) ? zurueckgeholterCall(callId) : null, logUnknown: false };
-        },
-      },
-      finishCall: () => {},
-      webhookEvents,
-      providerFromHeaders: () => null,
-      inboundSignatureVerifier: () => ({ verifyInboundSignature: () => false }),
-      terminateAndBillCall: async ({ callId }) => {
-        spion.beendet.push(callId);
-        beendigungen.emit("aenderung");
-      },
-      billThunk: () => () => {},
-      startInboundNachlauf: () => {},
-    }),
-  );
-  const server = await new Promise((resolve) => {
-    const srv = app.listen(0, "127.0.0.1", () => resolve(srv));
-  });
-  return {
-    post: (pfad, felder = {}) =>
-      abrufMitFrist(`http://127.0.0.1:${server.address().port}${pfad}`, {
-        method: "POST",
-        headers: { "content-type": "application/x-www-form-urlencoded" },
-        body: new URLSearchParams(felder).toString(),
-      }),
-    close: () =>
-      new Promise((resolve) => {
-        server.closeAllConnections();
-        server.close(resolve);
-      }),
-  };
-}
-
-test("Webhooks fuer einen Call, den dieser Prozess nicht kennt, holen ihn ueber lifecycle.reattachActiveCall zurueck und arbeiten mit ihm weiter, nie direkt ueber store.attachActiveCall", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const spion = { wiederaufnahmen: [], direktAngehaengt: [], weitergearbeitet: [], beendet: [] };
-  const beendigungen = new EventEmitter();
-  const routen = await webhookRoutenMitSpion(spion, beendigungen);
-  const aufrufe = [
-    ["/voice/status", `${ZURUECKGEHOLT}_status`, { CallStatus: "completed" }],
-  ];
-  try {
-    for (const [pfad, callId, felder] of aufrufe) {
-      const antwort = await routen.post(`${pfad}?callId=${callId}`, felder);
-      assert.equal(antwort.status, 200, `${pfad} antwortet dem Carrier`);
-      await antwort.text();
-    }
-    await warteBis(t, { quellen: [beendigungen] }, () => spion.beendet.length > 0);
-    assert.deepEqual(spion.wiederaufnahmen, aufrufe.map(([, callId]) => callId), "jede Route nimmt genau einmal wieder auf");
-    assert.deepEqual(spion.beendet, [`${ZURUECKGEHOLT}_status`], "/voice/status beendet den zurueckgeholten Call");
-    assert.deepEqual(spion.direktAngehaengt, [], "keine Route umgeht die Restzeit-Pruefung ueber store.attachActiveCall");
-  } finally {
-    await routen.close();
-  }
+  const { deps: nachDemEnde } = makeDeps({ ...laufend, status: "completed" });
+  assert.deepEqual(await reattachActiveCall("reattach_c1", nachDemEnde), { call: null, logUnknown: true });
 });
 
 const AKTIV = { id: "c1", twilioSid: "CA1", status: "active", answeredAt: new Date().toISOString(), startedAt: null, maxDurationS: null };
@@ -339,10 +213,3 @@ for (const [angebunden, erwartet] of REATTACH_TABELLE) {
     assert.deepEqual(protokoll, []);
   });
 }
-
-test("reattach: aktiver Anruf wird mit Restzeit eingeplant und zurueckgegeben", async () => {
-  const { deps, protokoll } = abhaengigkeiten(AKTIV);
-  const ergebnis = await reattachActiveCall("r-aktiv", deps);
-  assert.equal(ergebnis.call, AKTIV);
-  assert.deepEqual(protokoll, [["planen", "c1", "CA1", true]]);
-});

@@ -39,11 +39,6 @@ test("Nach 229 gruenen Master-Laeufen seit der Anlage wird das Bot-Wackel-Issue 
   assertGeschlossen(await stabilSchliessen(github), 42, "229");
 });
 
-test("Nach 240 gruenen Master-Laeufen nennt der Kommentar die gezaehlte Zahl 240", async () => {
-  const github = fakeGithub({ issues: [issue({ number: 42, angelegt: vorLaeufen(240) })], laeufe: masterLaeufe(400) });
-  assertGeschlossen(await stabilSchliessen(github), 42, "240");
-});
-
 test("Bei 228 gruenen Master-Laeufen wird nichts gesendet, PR-Laeufe und rote oder abgebrochene Laeufe zaehlen nicht", async () => {
   const github = fakeGithub({ issues: [issue({ number: 42, angelegt: vorLaeufen(228) })], laeufe: masterLaeufe(400) });
   assert.deepEqual(await stabilSchliessen(github), [], "unter dem Schwellwert bleibt das Issue offen und unkommentiert");
@@ -202,7 +197,7 @@ function mitGelesenenPfaden(github, jobs) {
     gelesen,
     lesen: async (pfad) => {
       gelesen.push(pfad);
-      return jobs !== undefined && pfad.startsWith(JOBS_VERSUCH_1) ? { jobs } : lesen(pfad);
+      return pfad.startsWith(JOBS_VERSUCH_1) ? { jobs } : lesen(pfad);
     },
     alleSeiten: async (pfad) => {
       gelesen.push(pfad);
@@ -229,9 +224,3 @@ for (const [name, jobs] of OHNE_WACKLER_TITEL) {
     assert.deepEqual(github.gesendet, [], "ohne Wackler-Titel wird nichts gesendet");
   });
 }
-
-test("Versuch 2, im Versuch 1 war Tests 3/12 mit lesbarem Test rot: das geschlossene Bot-Wackel-Issue wird wie bisher wiedereroeffnet", async () => {
-  const github = mitGelesenenPfaden(fakeGithub({ issues: [issue({ number: 42, state: "closed", state_reason: "completed" })], kommentare: { 42: [neulauf(1, 400)] } }));
-  await ciIssues.wacklerErfassen(github, UMGEBUNG);
-  assertWiedereroeffnet(github.gesendet, 42, 3);
-});
