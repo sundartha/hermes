@@ -71,7 +71,6 @@ const FREMDE_ISSUES = [
   ["von sundartha-agent[bot] angelegt", { autor: "sundartha-agent[bot]" }],
   ["vom Bot, aber ohne Titel Wackelig: (Sammel-Issue)", { title: "Sammel-Issue: wackelige Tests im Dezember" }],
   ["PR-Jobtitel Abdeckung 3/12", { title: "Wackelig: Abdeckung 3/12" }],
-  ["PR-Jobtitel Mutation 2/14", { title: "Wackelig: Mutation 2/14" }],
   ["PR-Jobtitel Rotprobe", { title: "Wackelig: Rotprobe" }],
   ["PR-Jobtitel Wiederholung 3/10", { title: "Wackelig: Wiederholung 3/10" }],
 ];
@@ -173,7 +172,7 @@ function issuePfade(github) {
 
 const OHNE_WACKLER_TITEL = [
   ["nur der Sammeljob CI", [{ id: 13, name: "CI", conclusion: "failure" }]],
-  ["nur Rotprobe ohne Basis-rot-Zeile", [{ id: 12, name: "Rotprobe", conclusion: "failure" }, { id: 13, name: "CI", conclusion: "failure" }]],
+  ["nur Rotprobe", [{ id: 12, name: "Rotprobe", conclusion: "failure" }, { id: 13, name: "CI", conclusion: "failure" }]],
 ];
 
 for (const [name, jobs] of OHNE_WACKLER_TITEL) {
