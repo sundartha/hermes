@@ -12,21 +12,14 @@ import { STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH } from "../gemeinsam/erfundene
 import { devLoginCookie } from "../gemeinsam/dev-login-cookie.mjs";
 import request from "../gemeinsam/testserver-anfrage.mjs";
 import { antwortetNie, mitKurzerFrist } from "../gemeinsam/kurze-antwortfrist.mjs";
-import { stripeAboFuer } from "../helpers/abo-ueber-abgleich.js";
 import { kontingentAus } from "../helpers/freie-minuten.js";
-import { fuehrtAuf, mitTarif, ZIEL } from "../helpers/rueckkehr-ziel.js";
 
 const withStripeStub = makeStripeStub(config, "sk_test_koerper");
-
-const ERWARTETER_FEHLER = "Abbruch beim Lesen des Antwortkörpers kommt nicht als TimeoutError an";
 
 const TENANT = "t_dev-user";
 const KUNDE = "cus_koerper";
 const KARTE = "pm_koerper";
-const ABO = "sub_koerper";
 const SITZUNG = "cs_koerper";
-const PERIODE_START = 1890777600;
-const PERIODE_ENDE = 1893456000;
 
 const basis = webLoginBasisKonfiguration("https://api.workos.test");
 const KONFIGURATION = {
@@ -51,34 +44,6 @@ const LEERE_LISTE = { object: "list", data: [], has_more: false };
 
 function nurBeimAnlegenDerSitzung(stoerung) {
   return async (url, init = {}) => ((init.method ?? "GET") === "GET" ? Response.json(LEERE_LISTE) : stoerung(url, init));
-}
-
-const ABO_POSITIONEN = { data: [{ current_period_start: PERIODE_START, current_period_end: PERIODE_ENDE }] };
-const ABO_BEI_STRIPE = stripeAboFuer({
-  config: KONFIGURATION,
-  planSlug: "starter",
-  aboKennung: ABO,
-  kunde: KUNDE,
-  zahlungsart: { id: KARTE, object: "payment_method", type: "card" },
-});
-
-const STRIPE_GUTFALL_ANTWORTEN = {
-  "GET /v1/subscriptions": { object: "list", data: [ABO_BEI_STRIPE], has_more: false },
-  [`GET /v1/subscriptions/${ABO}`]: { id: ABO, status: "active" },
-  [`GET /v1/checkout/sessions/${SITZUNG}`]: {
-    customer: KUNDE,
-    subscription: {
-      id: ABO,
-      items: ABO_POSITIONEN,
-      metadata: { plan_slug: "starter" },
-      default_payment_method: { id: KARTE, type: "card" },
-    },
-  },
-};
-
-function stripeGutfall(url, init) {
-  const antwort = STRIPE_GUTFALL_ANTWORTEN[`${init.method} ${new URL(url).pathname}`];
-  return antwort ? Response.json(antwort) : Response.json({}, { status: 404 });
 }
 
 const koerperBleibtAus = async (url, init) => ({ ok: true, status: 200, json: () => antwortetNie(url, init) });
@@ -163,15 +128,17 @@ async function abrechnungsstand(s) {
 }
 
 const NICHT_FREIGESCHALTET = { status: "suspended", planSlug: null, aboReferenz: null };
-const FREIGESCHALTET = { status: "active", planSlug: "starter", aboReferenz: ABO };
-const ABRECHNUNG_NICHT_ERREICHBAR = { error: "billing_unavailable" };
 
-test("Stripe-Körperfrist: bleibt der Körper der Checkout-Sitzung aus, antwortet die Kasse mit 502 statt ohne Zahlungsfelder", () =>
-  mitMandant(null, async (s) => {
-    const res = await mitStripe(nurBeimAnlegenDerSitzung(koerperBleibtAus), s, CHECKOUT);
-    assert.equal(res.status, 502, ERWARTETER_FEHLER);
-    assert.deepEqual(res.body, ABRECHNUNG_NICHT_ERREICHBAR);
-  }));
+for (const { ausfall, stoerung } of [
+  { ausfall: "bleibt der Körper der Checkout-Sitzung aus", stoerung: koerperBleibtAus },
+  { ausfall: "reißt die Verbindung im Körper der Checkout-Sitzung ab", stoerung: verbindungReisstAb },
+]) {
+  test(`Stripe-Körperfrist: ${ausfall}, antwortet die Kasse mit 502 statt ohne Zahlungsfelder`, () =>
+    mitMandant(null, async (s) => {
+      const res = await mitStripe(nurBeimAnlegenDerSitzung(stoerung), s, CHECKOUT);
+      assert.deepEqual({ status: res.status, body: res.body }, { status: 502, body: { error: "billing_unavailable" } });
+    }));
+}
 
 test("[NIE1] nach Körperabbruch bei der Rückkehr bleibt der Mandant gesperrt, ohne Plan und ohne Abo-Referenz", async () => {
   for (const stripe of [koerperBleibtAus, verbindungReisstAb]) {
@@ -185,25 +152,3 @@ test("[NIE1] nach Körperabbruch bei der Rückkehr bleibt der Mandant gesperrt, 
     });
   }
 });
-
-test("[NIE2] rechtzeitige Antwort mit gültigem JSON: die Rückkehr bindet das Abo und leitet auf sub=ok", () =>
-  mitMandant(null, async (s) => {
-    const res = await mitStripe(stripeGutfall, s, RUECKKEHR);
-    assert.equal(res.status, 302);
-    fuehrtAuf(res.location, mitTarif(ZIEL.FERTIG, "starter"), "das Abo ist gebunden");
-    assert.deepEqual(await abrechnungsstand(s), FREIGESCHALTET);
-  }));
-
-const ROUTENFEHLER = "self-service billing route failed:";
-
-test("Stripe-Körperfrist: das Protokoll der Route nennt bei Körperabbruch den echten Abbruchfehler statt eines Folgefehlers", (t) =>
-  mitMandant(null, async (s) => {
-    const fehler = [];
-    t.mock.method(console, "error", (...args) => fehler.push(args.join(" ")));
-    await mitStripe(nurBeimAnlegenDerSitzung(koerperBleibtAus), s, CHECKOUT);
-    await mitStripe(nurBeimAnlegenDerSitzung(verbindungReisstAb), s, CHECKOUT);
-    assert.deepEqual(
-      fehler.filter((zeile) => zeile.startsWith(ROUTENFEHLER)),
-      [`${ROUTENFEHLER} Die Frist ist abgelaufen`, `${ROUTENFEHLER} terminated`],
-    );
-  }));

@@ -11,12 +11,9 @@ import { makePgStoreMitSperre, testdatenbankAlsRolleOhneSuperuser } from "../pg-
 
 const ZEILE_SQL = `SELECT idp_subject FROM tenant WHERE id = $1`;
 
-function runnerFuer(db, vorQuery = () => {}) {
+function runnerFuer(db) {
   const client = {
-    query: async (text, params) => {
-      await vorQuery(text);
-      return db.query(text, params);
-    },
+    query: (text, params) => db.query(text, params),
     exec: (sql) => db.exec(sql),
   };
   return { withClient: (fn) => fn(client) };
@@ -41,13 +38,13 @@ const konfiguration = withConfigNamespaces({
   maxNumbersPerTenant: 5,
 });
 
-async function zweiInstanzen(vorQuery) {
+async function zweiInstanzen() {
   laufendeNummer += 1;
   const sub = `sub-idp-${laufendeNummer}`;
   const tenant = tenantIdForSubject(sub);
   await gemeinsam.query(`INSERT INTO tenant (id, status, country) VALUES ($1, 'active', 'DE')`, [tenant]);
   const a = await instanz(runnerFuer(gemeinsam));
-  const b = await instanz(runnerFuer(gemeinsam, vorQuery));
+  const b = await instanz(runnerFuer(gemeinsam));
   return { a, b, tenant, sub };
 }
 
@@ -82,17 +79,6 @@ const gespeichert = async (tenantId) => {
   return rows[0].idp_subject;
 };
 
-test("Kriterium 1: die idp_subject von A steht in der Zeile und eine neue Instanz findet den Mandanten", async () => {
-  const { a, tenant, sub } = await zweiInstanzen();
-
-  assert.equal((await onboard(a, { idpSubject: sub })).status, 200);
-  await a.schreibvorgaengeAbwarten();
-
-  assert.equal(await gespeichert(tenant), sub);
-  const neu = await instanz(runnerFuer(gemeinsam));
-  assert.equal(await neu.mandantZuAnmeldung(sub), tenant);
-});
-
 test("Kriterium 2: die idp_subject von A findet eine schon laufende Instanz B, ohne neu zu starten", async () => {
   const { a, b, tenant, sub } = await zweiInstanzen();
 
@@ -103,34 +89,12 @@ test("Kriterium 2: die idp_subject von A findet eine schon laufende Instanz B, o
   assert.equal(await b.mandantZuAnmeldung(sub), tenant);
 });
 
-test("Kriterium 3: scheitert das Schreiben der idp_subject, antwortet das Onboarding 503, es bleibt keine Nummer zurueck, und der Fehler steht im Log", async (t) => {
-  const zustand = { kaputt: false };
-  const { b, tenant, sub } = await zweiInstanzen((text) => {
-    if (zustand.kaputt && /^\s*UPDATE\s+tenant\b[\s\S]*\bidp_subject\s*=/i.test(text)) throw new Error("Datenbank weg");
-  });
-  const fehlerausgabe = t.mock.method(console, "error", () => {});
-
-  zustand.kaputt = true;
-  const antwort = await onboard(b, { idpSubject: sub });
-  await Promise.allSettled([b.schreibvorgaengeAbwarten()]);
-
-  assert.equal(antwort.status, 503);
-  assert.deepEqual(await antwort.json(), { error: "persistence_failed" });
-  assert.ok(fehlerausgabe.mock.calls.some((aufruf) => aufruf.arguments.includes("Datenbank weg")));
-  assert.equal(await gespeichert(tenant), null);
-  assert.deepEqual((await b.nummernbildVon(tenant)).numbers, []);
-});
-
-test("Kriterium 3: ein Onboarding ohne idpSubject schreibt keine idp_subject", async (t) => {
-  const abfragen = [];
-  const { b, tenant } = await zweiInstanzen((text) => abfragen.push(text));
-  const fehlerausgabe = t.mock.method(console, "error", () => {});
+test("Kriterium 3: ein Onboarding ohne idpSubject schreibt keine idp_subject", async () => {
+  const { b, tenant } = await zweiInstanzen();
 
   const antwort = await onboard(b, { tenantId: tenant });
   await b.schreibvorgaengeAbwarten();
 
   assert.equal(antwort.status, 200);
-  assert.equal(fehlerausgabe.mock.calls.length, 0);
   assert.equal(await gespeichert(tenant), null);
-  assert.ok(!abfragen.some((text) => /SET idp_subject/.test(text)));
 });

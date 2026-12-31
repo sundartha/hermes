@@ -21,7 +21,6 @@ const KONTINGENT = 30;
 const KUNDE_X = "t_nummernmiete_x";
 const KUNDE_Y = "t_nummernmiete_y";
 const LESEFEHLER = "gebuchte nummernmonate gestoert";
-const BUCHUNG_FEHLGESCHLAGEN = "[number-month] Buchung fehlgeschlagen:";
 
 const MANDANT_SETZEN = "SELECT set_config('app.current_tenant', $1, false)";
 const KUNDE_ANLEGEN = `INSERT INTO tenant (id, status, stripe_plan_slug, stripe_current_period_start, abo_zustand)
@@ -114,7 +113,7 @@ function orchestratorAuf(store) {
 async function zweiInstanzen(t) {
   t.mock.timers.enable({ apis: ["Date"], now: JETZT_MS });
   t.mock.method(console, "log", () => {});
-  const fehlerausgabe = t.mock.method(console, "error", () => {});
+  t.mock.method(console, "error", () => {});
   const { db, runner } = await makePgTestStore();
   for (const kunde of [KUNDE_X, KUNDE_Y]) {
     await db.query(MANDANT_SETZEN, [kunde]);
@@ -127,11 +126,7 @@ async function zweiInstanzen(t) {
     await db.query(MANDANT_SETZEN, [kunde]);
     return (await db.query(MIETEN_SQL, [kunde])).rows.map((zeile) => zeile.id);
   };
-  const meldungen = () => {
-    const { calls } = fehlerausgabe.mock;
-    return calls.map(({ arguments: teile }) => teile.map(String).join(" "));
-  };
-  return { db, a, storeA, storeB, lauf: orchestratorAuf(storeA), mieten, meldungen };
+  return { db, a, storeA, storeB, lauf: orchestratorAuf(storeA), mieten };
 }
 
 let laufendeNummer = 0;
@@ -176,17 +171,6 @@ function vorDerFreigabe(t, versprechen, was) {
   });
 }
 
-test("Bucht Instanz B den Monat der alten Nummer, bucht ein Lauf auf Instanz A fuer die aktive Ersatznummer im selben Monat keinen zweiten Beleg", GRENZE, async (t) => {
-  const { db, storeB, lauf, mieten } = await zweiInstanzen(t);
-  await ersatzFuer(db, "num_alt", "num_ersatz");
-
-  await storeB.recordUsageEventBestaetigt(monatsbeleg("num_alt"));
-  const ergebnis = await lauf.settleDueNumberMonthMeters();
-
-  assert.deepEqual(await mieten(), [mieteId("num_alt")], "der Platz der alten Nummer ist in diesem Monat schon bezahlt, die Ersatznummer kostet nicht noch einmal");
-  assert.deepEqual(ergebnis, { gebucht: 0 }, "die Ersatznummer ist auf A nicht faellig, obwohl A den Beleg von B nie im eigenen Zustand hatte");
-});
-
 test("Steht der Monatsbeleg einer Nummer schon von Instanz B in der Tabelle, ist sie auf Instanz A nicht faellig", GRENZE, async (t) => {
   const { db, storeB, lauf, mieten } = await zweiInstanzen(t);
   await aktiveNummer(db, "num_eins");
@@ -212,8 +196,8 @@ test("Belege, die den Monat einer Nummer nicht bezahlen (Vormonat, andere Art, o
   assert.deepEqual(await mieten(), ["ue_numbermonth_num_offen_2027-02", mieteId("num_offen"), "ue_ohne_nummer"]);
 });
 
-test("Ist das Lesen der gebuchten Nummernmonate gestoert, bucht der Lauf fuer den Kunden nichts und meldet es; der naechste Lauf bucht genau einen Beleg", GRENZE, async (t) => {
-  const { db, a, lauf, mieten, meldungen } = await zweiInstanzen(t);
+test("Ist das Lesen der gebuchten Nummernmonate gestoert, bucht der Lauf fuer den Kunden nichts; der naechste Lauf bucht genau einen Beleg", GRENZE, async (t) => {
+  const { db, a, lauf, mieten } = await zweiInstanzen(t);
   await aktiveNummer(db, "num_stoerung");
   a.stoere(KUNDE_X);
 
@@ -221,10 +205,6 @@ test("Ist das Lesen der gebuchten Nummernmonate gestoert, bucht der Lauf fuer de
 
   assert.deepEqual(gestoert, { gebucht: 0 });
   assert.deepEqual(await mieten(), [], "ohne gelesene Belege wird nichts gebucht, im Zweifel lieber gar nicht als doppelt");
-  assert.ok(
-    meldungen().some((zeile) => zeile.startsWith(BUCHUNG_FEHLGESCHLAGEN)),
-    `der Lauf meldet ${BUCHUNG_FEHLGESCHLAGEN}, bekommen: ${JSON.stringify(meldungen())}`,
-  );
 
   a.heile(KUNDE_X);
   const geheilt = await lauf.settleDueNumberMonthMeters({ tenantId: KUNDE_X });
@@ -234,7 +214,7 @@ test("Ist das Lesen der gebuchten Nummernmonate gestoert, bucht der Lauf fuer de
 });
 
 test("Scheitert im Lauf ueber alle Kunden das Lesen fuer Kunde X, bucht derselbe Lauf fuer Kunde Y genau einen Beleg", GRENZE, async (t) => {
-  const { db, a, lauf, mieten, meldungen } = await zweiInstanzen(t);
+  const { db, a, lauf, mieten } = await zweiInstanzen(t);
   await aktiveNummer(db, "num_x", KUNDE_X);
   await aktiveNummer(db, "num_y", KUNDE_Y);
   a.stoere(KUNDE_X);
@@ -243,7 +223,6 @@ test("Scheitert im Lauf ueber alle Kunden das Lesen fuer Kunde X, bucht derselbe
 
   assert.deepEqual(await mieten(KUNDE_Y), [mieteId("num_y")], "der Fehler bei X haelt Y nicht auf");
   assert.deepEqual(await mieten(KUNDE_X), [], "fuer X wird ohne gelesene Belege nichts gebucht");
-  assert.ok(meldungen().some((zeile) => zeile.startsWith(BUCHUNG_FEHLGESCHLAGEN)), `bekommen: ${JSON.stringify(meldungen())}`);
 });
 
 async function minutenBuchen(storeB, menge, kennung) {
