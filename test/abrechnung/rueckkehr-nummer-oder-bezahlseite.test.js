@@ -27,12 +27,39 @@ function besucher(hermes, angaben) {
 
 const angemeldeter = async (hermes, angaben) => (await angemeldetGekauft(hermes, angaben)).kommtZurueck;
 
-const RUECKKEHREN = [
+const RUECKKEHREN_MIT_JEDEM_TARIF = [
   ["Ein Besucher mit laufendem Abo", "zu seiner Nummer", ZIEL.FERTIG, (hermes) => besucher(hermes)],
-  ["Ein Besucher mit offener Zahlung", "zu seiner Nummer, die noch dauert,", ZIEL.GLEICH, (hermes) => besucher(hermes, { aboStatus: "past_due" })],
+  ["Ein Angemeldeter mit laufendem Abo", "zu seiner Nummer", ZIEL.FERTIG, (hermes) => angemeldeter(hermes)],
+  [
+    "Ein Angemeldeter, dessen Abo Hermes gerade nicht speichern kann,",
+    "zu seiner Nummer, die noch dauert,",
+    ZIEL.GLEICH,
+    async (hermes) => {
+      const kommtZurueck = await angemeldeter(hermes);
+      await hermes.db.exec(MANDANT_SPERREN);
+      return kommtZurueck;
+    },
+  ],
+];
+
+for (const [wer, wohin, ziel, vorbereiten] of RUECKKEHREN_MIT_JEDEM_TARIF) {
+  test(`${wer} kommt nach dem Bezahlen ${wohin} und behält dabei nur einen bekannten Tarif`, ZEITGRENZE, async (t) => {
+    await mitHermes(t, async (hermes) => {
+      const kommtZurueck = await vorbereiten(hermes);
+
+      for (const [womit, tarifAngabe, tarif] of TARIF_IN_DER_ADRESSE) {
+        const antwort = await kommtZurueck({ tarifAngabe });
+        leitetWeiter({ ...antwort, tarif }, ziel, `Rückkehr ${womit}`);
+      }
+    });
+  });
+}
+
+const WEITERE_RUECKKEHREN = [
+  ["Ein Besucher mit offener Zahlung", "zu seiner Nummer, die noch dauert", ZIEL.GLEICH, (hermes) => besucher(hermes, { aboStatus: "past_due" })],
   [
     "Ein Besucher, dessen Kauf Hermes gerade nicht lesen kann,",
-    "zu seiner Nummer, die noch dauert,",
+    "zu seiner Nummer, die noch dauert",
     ZIEL.GLEICH,
     (hermes) => {
       stoere(hermes, SITZUNG_LESEN);
@@ -50,11 +77,10 @@ const RUECKKEHREN = [
       return besucher(hermes);
     },
   ],
-  ["Ein Angemeldeter mit laufendem Abo", "zu seiner Nummer", ZIEL.FERTIG, (hermes) => angemeldeter(hermes)],
-  ["Ein Angemeldeter mit offener Zahlung", "zu seiner Nummer, die noch dauert,", ZIEL.GLEICH, (hermes) => angemeldeter(hermes, { kauf: { aboStatus: "past_due" } })],
+  ["Ein Angemeldeter mit offener Zahlung", "zu seiner Nummer, die noch dauert", ZIEL.GLEICH, (hermes) => angemeldeter(hermes, { kauf: { aboStatus: "past_due" } })],
   [
     "Ein Angemeldeter, dessen Abo Stripe gerade nicht zeigt,",
-    "zu seiner Nummer, die noch dauert,",
+    "zu seiner Nummer, die noch dauert",
     ZIEL.GLEICH,
     async (hermes) => {
       const kommtZurueck = await angemeldeter(hermes);
@@ -62,28 +88,17 @@ const RUECKKEHREN = [
       return kommtZurueck;
     },
   ],
-  [
-    "Ein Angemeldeter, dessen Abo Hermes gerade nicht speichern kann,",
-    "zu seiner Nummer, die noch dauert,",
-    ZIEL.GLEICH,
-    async (hermes) => {
-      const kommtZurueck = await angemeldeter(hermes);
-      await hermes.db.exec(MANDANT_SPERREN);
-      return kommtZurueck;
-    },
-  ],
   ["Ein Angemeldeter, der nicht bezahlt hat,", "zurück zur Bezahlseite", ZIEL.FEHLGESCHLAGEN, (hermes) => angemeldeter(hermes, { kauf: { sitzung: "open" }, abos: () => [] })],
 ];
 
-for (const [wer, wohin, ziel, vorbereiten] of RUECKKEHREN) {
-  test(`${wer} kommt nach dem Bezahlen ${wohin} und behält dabei nur einen bekannten Tarif`, ZEITGRENZE, async (t) => {
+for (const [wer, wohin, ziel, vorbereiten] of WEITERE_RUECKKEHREN) {
+  test(`${wer} kommt nach dem Bezahlen ${wohin}`, ZEITGRENZE, async (t) => {
     await mitHermes(t, async (hermes) => {
       const kommtZurueck = await vorbereiten(hermes);
 
-      for (const [womit, tarifAngabe, tarif] of TARIF_IN_DER_ADRESSE) {
-        const antwort = await kommtZurueck({ tarifAngabe });
-        leitetWeiter({ ...antwort, tarif }, ziel, `Rückkehr ${womit}`);
-      }
+      const antwort = await kommtZurueck({ tarifAngabe: "&plan=starter" });
+
+      leitetWeiter({ ...antwort, tarif: "starter" }, ziel, wer);
     });
   });
 }

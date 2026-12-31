@@ -18,6 +18,7 @@ test("4996: ein Schritt ohne weitere Angaben bleibt in der Karte", () => {
 
 test("4996: nur eine leere Liste heisst keine Schritte, eine fehlende oder unbrauchbare Angabe heisst unbekannt", () => {
   assert.deepEqual(norm({ summary: "ok", next_steps: [] }).nextSteps, []);
+  assert.deepEqual(norm({ summary: "ok", next_steps: [], next_step: "Unterlagen schicken" }).nextSteps, []);
   assert.equal(norm({ summary: "ok" }).nextSteps, null);
   assert.equal(norm({ summary: "ok", next_steps: "x" }).nextSteps, null);
   assert.equal(norm({ summary: "ok", next_steps: [{ who: "customer" }] }).nextSteps, null);

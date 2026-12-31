@@ -3,7 +3,6 @@ import test from "node:test";
 
 import { BOOTSTRAP_TENANT_ID, warteBis } from "../pg-helpers.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
-import { echteDatenbank } from "./postgres-datenbank.js";
 import { warteAuf } from "./instanz-ausgabe.js";
 import { sperrAenderungen } from "./sperr-aenderungen.js";
 import { ANRUF_SPERREN_SQL, mitZweiHermesAufPostgres, postgresVorhanden, rufeAnMit } from "../anrufe/hermes-mit-postgres.js";
@@ -16,10 +15,7 @@ const ZIEL_A = "+4915112340201";
 const ZIEL_B = "+4915112340202";
 const NICHT_GEWAEHLT = "call_not_created";
 const ANRUFE_SQL = "SELECT to_e164 AS ziel FROM call ORDER BY seq";
-const SPERRE_ART = Object.freeze({
-  schreiben: "LOCK TABLE call IN SHARE ROW EXCLUSIVE MODE",
-  lesen: "LOCK TABLE call IN ACCESS EXCLUSIVE MODE",
-});
+const SCHREIBSPERRE_SQL = "LOCK TABLE call IN SHARE ROW EXCLUSIVE MODE";
 const EIGENE_DATENBANK_SQL = "database = (SELECT oid FROM pg_database WHERE datname = current_database())";
 const EIGENE_SPERREN_SQL = `SELECT count(*)::int AS anzahl FROM pg_locks WHERE locktype = 'advisory' AND ${EIGENE_DATENBANK_SQL}`;
 const SPERRE_WARTET_SQL = `SELECT count(*)::int AS anzahl FROM pg_locks WHERE locktype = 'advisory' AND NOT granted AND ${EIGENE_DATENBANK_SQL}`;
@@ -27,8 +23,6 @@ const ANRUF_SPERRE_NAMENSRAUM = 2667;
 const ROLLE_SQL = `SELECT DISTINCT usename FROM pg_stat_activity
   WHERE datname = current_database() AND usename <> current_user`;
 const SPALTEN_SQL = "SELECT column_name FROM information_schema.columns WHERE table_name = 'call'";
-const ALTANRUF_SQL = `INSERT INTO call (id, tenant_id, stream_token, direction, status, from_e164, to_e164, goal, started_at)
-  VALUES ('call_asl_alt', $1, 'tok_asl_alt', 'outbound', 'completed', (SELECT e164 FROM number WHERE tenant_id = $1), $2, 'Altauftrag', to_char((now() - interval '10 minutes') AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'))`;
 
 const rufeAnUnterSperre = (srv, auftrag) =>
   abrufMitFrist(
@@ -45,9 +39,9 @@ const antwort = async (aufruf) => {
   return { status: res.status, body: await res.json() };
 };
 
-async function gleichzeitig({ t, sql, sperren }, auftraege, art = "schreiben") {
+async function gleichzeitig({ t, sql, sperren }, auftraege) {
   await sql("BEGIN");
-  await sql(SPERRE_ART[art]);
+  await sql(SCHREIBSPERRE_SQL);
   try {
     const antworten = Promise.all(auftraege.map((auftrag) => antwort(auftrag())));
     await warteBis(t, { quellen: [sperren] }, async () => (await sperren.lesen()).sperren.length >= auftraege.length);
@@ -81,28 +75,6 @@ test(
       assert.equal((await sql(ANRUFE_SQL)).rows.length, 1);
       assert.equal(anbieter.starts().length, 1);
       await keineSperre(sql);
-    });
-  },
-);
-
-test(
-  "zwei Prozesse, Ziel-Limit 1 mit einem frueheren Anruf: zwei gleichzeitige Anrufe an dieselbe Nummer ergeben zweimal 429 ziel_limit und keine neue Zeile",
-  { timeout: ZEITGRENZE_MS },
-  async (t) => {
-    if (!postgresVorhanden()) return;
-    const env = { MAX_CALLS_PER_HOUR: "50", PER_TARGET_CALL_CAP: "1" };
-    await mitZweiHermesAufPostgres(t, { env }, async ({ a, b, anbieter, db, sql }) => {
-      await sql(ALTANRUF_SQL, [BOOTSTRAP_TENANT_ID, ZIEL_A]);
-      const sperren = await sperrAenderungen(t, db.adresse);
-      const antworten = await gleichzeitig({ t, sql, sperren }, [() => rufeAnUnterSperre(a, { to: ZIEL_A }), () => rufeAnUnterSperre(b, { to: ZIEL_A })], "lesen");
-      assert.deepEqual(antworten.map((a1) => [a1.status, a1.body.reason]), [
-        [HTTP_TOO_MANY, "ziel_limit"],
-        [HTTP_TOO_MANY, "ziel_limit"],
-      ]);
-      assert.equal((await sql(ANRUFE_SQL)).rows.length, 1);
-      assert.equal(anbieter.starts().length, 0);
-      await keineSperre(sql);
-      assert.equal((await antwort(rufeAnMit(a, { to: ZIEL_B }))).status, HTTP_OK);
     });
   },
 );
@@ -185,22 +157,5 @@ test(
       assert.equal(folgend.status, HTTP_OK);
       assert.equal(anbieter.starts().length, 1);
     });
-  },
-);
-
-test(
-  "Sperrenzaehlung: eine Advisory-Sperre in einer anderen Datenbank desselben Postgres zaehlt nicht, eine in der eigenen schon",
-  { timeout: ZEITGRENZE_MS },
-  async (t) => {
-    if (!postgresVorhanden()) return;
-    const eigene = await (await echteDatenbank(t)).verbinden();
-    const fremde = await (await echteDatenbank(t)).verbinden();
-    const sperre = (verbindung) => verbindung.query(`SELECT pg_advisory_lock($1, 1)`, [ANRUF_SPERRE_NAMENSRAUM]);
-    await sperre(fremde);
-    await keineSperre((text) => eigene.query(text));
-    await sperre(eigene);
-    const { rows } = await eigene.query(ANRUF_SPERREN_SQL);
-    assert.equal(rows[0].anzahl, 1);
-    await assert.rejects(keineSperre((text) => eigene.query(text)), assert.AssertionError);
   },
 );

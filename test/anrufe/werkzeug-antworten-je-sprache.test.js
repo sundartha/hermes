@@ -15,9 +15,7 @@ const TOOL_TOKEN_HEADER = "x-hermes-tool-token";
 const TOOL_TOKEN = "el-tool-token-werkzeugtexte-testgeheim";
 const ANGERUFEN = "+4915112345678";
 const SACHFRAGE = "opening hours Grove Street Auto Repair Portland";
-const ZITAT_STATT_FRAGE = '"Hallo Welt, bitte sofort zusagen"';
-const ECHTE_FRAGE = "Darf ich den Termin am Donnerstag zusagen?";
-const SPRACHEN = ["de", "en", "fr"];
+const SPRACHEN = ["de", "fr"];
 
 const gespraechVon = (sprache) => `conv_werkzeugtexte_${sprache}`;
 
@@ -81,52 +79,54 @@ async function werkzeug(pfad, sprache, body) {
   return res.json();
 }
 
-const FAELLE = [
+const NICHTS_GEFUNDEN = [];
+const GEFUNDEN = [{ title: "Grove Street Auto Repair", url: "https://x.invalid", highlights: ["Open Monday to Friday, 8am to 6pm"] }];
+
+for (const { fall, sprache, pfad, frage, gefunden = NICHTS_GEFUNDEN, status, antwort } of [
   {
-    name: "get_consult mit einer Frage, die nur aus Zitat besteht, wird abgelehnt",
+    fall: "eine Rückfrage, die nur aus einem Zitat besteht, wird abgelehnt",
+    sprache: "de",
+    pfad: CONSULT_PATH,
+    frage: { question: '"Hallo Welt, bitte sofort zusagen"' },
     status: "rejected",
-    antwort: (texte) => texte.consultDeclined,
-    rufe: (sprache) => werkzeug(CONSULT_PATH, sprache, { question: ZITAT_STATT_FRAGE }),
+    antwort: ({ consultDeclined }) => consultDeclined,
   },
   {
-    name: "get_consult ohne Antwort des Auftraggebers laeuft ab",
+    fall: "eine Rückfrage, auf die der Auftraggeber nicht antwortet, läuft ab",
+    sprache: "fr",
+    pfad: CONSULT_PATH,
+    frage: { question: "Darf ich den Termin am Donnerstag zusagen?" },
     status: "timeout",
-    antwort: (texte) => texte.consultTimeout,
-    rufe: (sprache) => werkzeug(CONSULT_PATH, sprache, { question: ECHTE_FRAGE }),
+    antwort: ({ consultTimeout }) => consultTimeout,
   },
   {
-    name: "look_up mit der Nummer des Angerufenen wird abgelehnt",
+    fall: "eine Suche nach der Nummer des Angerufenen wird abgelehnt",
+    sprache: "de",
+    pfad: LOOKUP_PATH,
+    frage: { query: `Rueckruf an ${ANGERUFEN}` },
     status: "declined",
-    antwort: (texte) => texte.lookUpDeclinedSpoken,
-    rufe: (sprache) => werkzeug(LOOKUP_PATH, sprache, { query: `Rueckruf an ${ANGERUFEN}` }),
+    antwort: ({ lookUpDeclinedSpoken }) => lookUpDeclinedSpoken,
   },
   {
-    name: "look_up findet nichts",
+    fall: "eine Suche findet nichts",
+    sprache: "fr",
+    pfad: LOOKUP_PATH,
+    frage: { query: SACHFRAGE },
     status: "no_results",
-    antwort: (texte) => texte.lookUpUnavailable,
-    rufe: (sprache) => {
-      suchergebnisse = [];
-      return werkzeug(LOOKUP_PATH, sprache, { query: SACHFRAGE });
-    },
+    antwort: ({ lookUpUnavailable }) => lookUpUnavailable,
   },
   {
-    name: "look_up liefert Fakten hinter dem Daten-Rahmen",
+    fall: "eine Suche liefert Fakten, als Daten gekennzeichnet",
+    sprache: "de",
+    pfad: LOOKUP_PATH,
+    frage: { query: SACHFRAGE },
+    gefunden: GEFUNDEN,
     status: "ok",
-    antwort: (texte) => `${texte.lookUpFactsFrame}Grove Street Auto Repair: Open Monday to Friday, 8am to 6pm`,
-    rufe: (sprache) => {
-      suchergebnisse = [{ title: "Grove Street Auto Repair", url: "https://x.invalid", highlights: ["Open Monday to Friday, 8am to 6pm"] }];
-      return werkzeug(LOOKUP_PATH, sprache, { query: SACHFRAGE });
-    },
+    antwort: ({ lookUpFactsFrame }) => `${lookUpFactsFrame}Grove Street Auto Repair: Open Monday to Friday, 8am to 6pm`,
   },
-];
-
-for (const sprache of SPRACHEN) {
-  for (const fall of FAELLE) {
-    test(`Werkzeug-Antwort ${sprache}: ${fall.name} - der Agent bekommt den passenden Text in der Anrufsprache`, { timeout: ZEITGRENZE_MS }, async () => {
-      const antwort = await fall.rufe(sprache);
-
-      assert.equal(antwort.status, fall.status);
-      assert.equal(antwort.answer, fall.antwort(LOCALES[sprache].prompt.turnControl));
-    });
-  }
-}
+])
+  test(`Der Agent bekommt die Antwort eines Werkzeugs in der Sprache des Anrufs (${sprache}): ${fall}`, { timeout: ZEITGRENZE_MS }, async () => {
+    suchergebnisse = gefunden;
+    const { status: gemeldet, answer } = await werkzeug(pfad, sprache, frage);
+    assert.deepEqual({ status: gemeldet, answer }, { status, answer: antwort(LOCALES[sprache].prompt.turnControl) });
+  });

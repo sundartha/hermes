@@ -11,7 +11,12 @@ import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 const PEER = "+4915112340094";
 const AM_10_12_UM_14_30_ORTSZEIT = new Date(2026, 11, 10, 14, 30).toISOString();
 
-const WOHLGEFORMT = ["es", "pt-br", "el", "ja"];
+const WOHLGEFORMT = [
+  { language: "es", karte: "es" },
+  { language: "pt-br", karte: "pt" },
+  { language: "el", karte: "el" },
+  { language: "ja", karte: "ja" },
+];
 const ABGELEHNT = [
   { name: "ohne language" },
   { name: "mit missgeformter language de_DE", language: "de_DE" },
@@ -103,10 +108,11 @@ for (const { name, ...zusatz } of ABGELEHNT)
     assert.equal(wahlenVon(kunde).length, 0, "keine Wahl beim Anbieter");
   });
 
-for (const language of WOHLGEFORMT)
-  test(`place_call mit ${language} wird angenommen, und der Anruf traegt diese Sprache`, async () => {
+for (const { language, karte } of WOHLGEFORMT)
+  test(`place_call mit ${language} wird angenommen, der Anruf traegt ${language}, und die Anrufkarte erscheint auf ${karte}`, async () => {
     const kunde = mandanten.naechster();
-    await anrufen(kunde, { language });
+    const ergebnis = await anrufen(kunde, { language });
+    assert.equal(ergebnis._meta["hermes/locale"], karte, "die Anrufkarte erscheint in der Sprache des Anrufs");
     assert.deepEqual((await anrufeVon(kunde)).map((anruf) => anruf.language), [language]);
     assert.equal(wahlenVon(kunde).length, 1, "der Angerufene wird genau einmal gewaehlt");
   });

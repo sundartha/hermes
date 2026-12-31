@@ -130,7 +130,7 @@ before(async () => {
     starte({ ...oauthEnv(), GATEWAY_URL: spy.url }, seedTenantC()),
     starte({ MCP_AUTH: "token", MCP_AUTH_TOKEN: MCP_TOKEN }, seedTenantC()),
     starte({ MCP_AUTH: "" }, seedTenantC()),
-    starte({ ...oauthEnv(), OWNER_IDP_SUBJECT: BETREIBER_SUB }),
+    starte({ ...oauthEnv(), OWNER_IDP_SUBJECT: BETREIBER_SUB }, seedTenantC()),
   ]);
 });
 
@@ -337,6 +337,11 @@ test("Der Betreiber bekommt mit seiner hinterlegten Anmeldung seine Nummer genan
     const result = await callAsUrl(betreiberHermes, await idp.sign(angaben), { name: "get_agent_number", args: { language: "en" } });
     assert.equal(result.structuredContent?.number, OWNER_NUM, `Token mit ${Object.keys(angaben).join(" und ")}`);
   }
+});
+
+test("Ein Kunde bekommt mit seiner Anmeldung seine eigene Nummer genannt, nicht die des Betreibers", async () => {
+  const result = await callAsUrl(betreiberHermes, await idp.sign({ sub: SUB_C }), { name: "get_agent_number", args: { language: "en" } });
+  assert.equal(result.structuredContent?.number, NUM_C);
 });
 
 test("Ist der Betreiber schon an eine Anmeldung gebunden, gilt diese weiter und eine abweichende OWNER_IDP_SUBJECT nicht", async () => {

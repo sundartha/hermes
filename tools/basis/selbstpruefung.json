@@ -21,9 +21,7 @@
   ],
   "uhrTestsBestand": [
     "test/_iel-inbound-harness.js",
-    "test/abrechnung/abo-ende-fremdes-abo.test.js",
     "test/abrechnung/abo-plan-nach-verlorener-antwort.test.js",
-    "test/abrechnung/bk4-self-service-quota.test.js",
     "test/abrechnung/h11-api-billing-fehlerweitergabe.test.js",
     "test/abrechnung/nur-us-nummern-zahlung.test.js",
     "test/abrechnung/openai-t2-09-neutrale-fehlertexte.test.js",
@@ -47,7 +45,6 @@
     "test/anrufe/3365-vorspann-erzeugen-logik.test.js",
     "test/anrufe/3365-vorspann-init.test.js",
     "test/anrufe/3395-routen-consult-verhalten.test.js",
-    "test/anrufe/3395-routen-init-verhalten.test.js",
     "test/anrufe/5183-uebergabe-einmal-eine-stimme.test.js",
     "test/anrufe/a8-abschluss-zusammenfassung.test.js",
     "test/anrufe/al-p11-result-card.test.js",

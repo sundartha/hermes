@@ -362,11 +362,6 @@
       "count": 3
     }
   },
-  "test/gemeinsam/cq-p8-briefing-http.test.js": {
-    "no-param-reassign": {
-      "count": 1
-    }
-  },
   "test/gemeinsam/mcp-ui-w1-bind.test.js": {
     "no-restricted-syntax": {
       "count": 8
@@ -380,11 +375,6 @@
   "test/gemeinsam/mcp-ui-wing-canvas-mount.test.js": {
     "no-param-reassign": {
       "count": 2
-    }
-  },
-  "test/gemeinsam/outbound-tenant.test.js": {
-    "max-params": {
-      "count": 1
     }
   },
   "test/gemeinsam/rls-with-check.test.js": {

@@ -23,24 +23,16 @@ const ERGEBNIS_NICHT_MOEGLICH = Object.freeze({
   ergebnis: { auswertung: "nicht_moeglich" },
 });
 
-for (const [name, anrufe] of [
-  ["ein ausgehender Anruf, dessen Auswertung offen bleibt", { [AUSGEHEND]: ERGEBNIS_OFFEN }],
-  [
-    "ein gescheiterter Anruf, dessen Auswertung offen bleibt",
-    { [AUSGEHEND]: { ...ERGEBNIS_OFFEN, status: "failed" } },
-  ],
-  ["ein eingehender Anruf, dessen Auswertung offen bleibt", { [EINGEHEND]: ERGEBNIS_OFFEN }],
-  ["zwei Anrufe", { [EINGEHEND]: ERGEBNIS_OFFEN, [AUSGEHEND]: ERGEBNIS_OFFEN }],
-]) {
-  test(`Lastlauf aufraeumen: wartet der Kunde ${OBERGRENZE_MIN} Minuten nach der Last noch auf das Ergebnis eines beendeten Anrufs, ist er rot und nennt Zahl und Kennungen: ${name}`, async (t) => {
-    const lauf = await laufeAufraeumen(t, { anrufe });
-    if (!lauf) return;
-    const grund = einzigerGrund(lauf);
-    nenntGenauDieAnrufe(grund, Object.keys(anrufe).map(anrufVon));
-    assert.match(grund, /ergebnis/i);
-    assert.equal(lauf.gewartetMin, OBERGRENZE_MIN);
+test(`Lastlauf aufraeumen: wartet der Kunde ${OBERGRENZE_MIN} Minuten nach der Last noch auf das Ergebnis eines beendeten eingehenden und eines gescheiterten ausgehenden Anrufs, ist er rot und nennt Zahl und Kennungen`, async (t) => {
+  const lauf = await laufeAufraeumen(t, {
+    anrufe: { [EINGEHEND]: ERGEBNIS_OFFEN, [AUSGEHEND]: { ...ERGEBNIS_OFFEN, status: "failed" } },
   });
-}
+  if (!lauf) return;
+  const grund = einzigerGrund(lauf);
+  nenntGenauDieAnrufe(grund, [anrufVon(EINGEHEND), anrufVon(AUSGEHEND)]);
+  assert.match(grund, /ergebnis/i);
+  assert.equal(lauf.gewartetMin, OBERGRENZE_MIN);
+});
 
 test("Lastlauf aufraeumen: laeuft ein Anruf noch und fehlt einem anderen das Ergebnis, nennt er beide getrennt", async (t) => {
   const lauf = await laufeAufraeumen(t, {
@@ -126,26 +118,24 @@ test("Lastlauf aufraeumen: steht fest, dass ein Ergebnis nicht moeglich ist, ist
   );
 });
 
-for (const [name, kunde, anruf] of [
-  ["ein abgehobener ausgehender Anruf ohne Auswertung", AUSGEHEND, OHNE_AUSWERTUNG],
-  ["ein abgehobener eingehender Anruf ohne Auswertung", EINGEHEND, OHNE_AUSWERTUNG],
-  ["ein gescheiterter Anruf ohne Auswertung", AUSGEHEND, { status: "failed" }],
-  ["ein abgebrochener Anruf ohne Auswertung", AUSGEHEND, { status: "cancelled" }],
-  [
-    "ein eingehender Anruf mit verfehltem Ziel und ohne Ergebniskarte",
-    EINGEHEND,
-    { abgehoben: true, ergebnis: { zielErreicht: "false" } },
-  ],
-  [
-    "ein eingehender Anruf mit Ergebniskarte und unklarem Ziel",
-    EINGEHEND,
-    { abgehoben: true, ergebnis: { zielErreicht: "unclear", karte: { reached: "person", counterpartyAnswer: null, nextSteps: [] } } },
-  ],
-]) {
-  test(`Lastlauf aufraeumen: wartet der Kunde auf nichts mehr, ist er ohne Warten gruen: ${name}`, async (t) => {
-    const lauf = await laufeAufraeumen(t, { anrufe: { [kunde]: anruf } });
-    if (!lauf) return;
-    istGruen(lauf);
-    assert.equal(lauf.gewartetMin, 0);
-  });
-}
+const WARTET_AUF_NICHTS_MEHR = [
+  { id: "call_ausgehend_abgehoben_ohne_auswertung", kunde: AUSGEHEND, ...OHNE_AUSWERTUNG },
+  { id: "call_eingehend_abgehoben_ohne_auswertung", kunde: EINGEHEND, richtung: "inbound", ...OHNE_AUSWERTUNG },
+  { id: "call_gescheitert_ohne_auswertung", kunde: AUSGEHEND, status: "failed" },
+  { id: "call_abgebrochen_ohne_auswertung", kunde: AUSGEHEND, status: "cancelled" },
+  { id: "call_eingehend_ziel_verfehlt_ohne_ergebniskarte", kunde: EINGEHEND, richtung: "inbound", abgehoben: true, ergebnis: { zielErreicht: "false" } },
+  {
+    id: "call_eingehend_ziel_unklar_mit_ergebniskarte",
+    kunde: EINGEHEND,
+    richtung: "inbound",
+    abgehoben: true,
+    ergebnis: { zielErreicht: "unclear", karte: { reached: "person", counterpartyAnswer: null, nextSteps: [] } },
+  },
+];
+
+test("Lastlauf aufraeumen: wartet der Kunde bei keinem beendeten Anruf mehr auf ein Ergebnis, ist er ohne Warten gruen, auch bei gescheiterten, abgebrochenen und nie ausgewerteten Anrufen", async (t) => {
+  const lauf = await laufeAufraeumen(t, { weitere: WARTET_AUF_NICHTS_MEHR });
+  if (!lauf) return;
+  istGruen(lauf);
+  assert.equal(lauf.gewartetMin, 0);
+});

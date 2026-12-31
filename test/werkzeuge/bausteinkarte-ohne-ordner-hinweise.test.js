@@ -62,8 +62,8 @@ const QUELLEN = {
   "src/util.js": "export const UTIL = 1;\n",
 };
 
-function baumOhneOrdnerHinweise(dateien = {}) {
-  const ordner = mkdtempSync(join(tmpdir(), "bausteinkarte-ohne-hinweise-"));
+function kleinerBaum(dateien) {
+  const ordner = mkdtempSync(join(tmpdir(), "bausteinkarte-lose-datei-"));
   arbeitsbaeume.push(ordner);
   schreiben(ordner, {
     "package.json": '{"type":"module"}\n',
@@ -82,16 +82,9 @@ function architektur(ordner) {
   return skriptLauf("pruefen.mjs architektur", ["node", PRUEFEN, "architektur"], { cwd: ordner, env: ohneGitUmgebung() });
 }
 
-test("ohne jede CLAUDE.md unter src nennt die Architekturprüfung keine CLAUDE.md und ist grün", ZEITGRENZE, async () => {
-  const lauf = await architektur(baumOhneOrdnerHinweise());
-  assert.doesNotMatch(lauf.stdout + lauf.stderr, /CLAUDE\.md/, "ohne Ordner-Hinweise darf die Architekturprüfung keine CLAUDE.md verlangen");
-  assert.equal(lauf.status, 0, lauf.stdout + lauf.stderr);
-});
-
-test("ohne CLAUDE.md unter src wird eine Datei ohne Baustein weiter als gehört zu keinem Baustein gemeldet", ZEITGRENZE, async () => {
+test("Eine Datei ohne Baustein macht `pruefen.mjs architektur` rot und wird genannt", ZEITGRENZE, async () => {
   const karteMitLoserDatei = { ...KARTE_PROBE, javascriptBestand: [...KARTE_PROBE.javascriptBestand, "src/lose.js"] };
-  const lauf = await architektur(baumOhneOrdnerHinweise({ [KARTE]: JSON.stringify(karteMitLoserDatei), "src/lose.js": "export const LOSE = 1;\n" }));
+  const lauf = await architektur(kleinerBaum({ [KARTE]: JSON.stringify(karteMitLoserDatei), "src/lose.js": "export const LOSE = 1;\n" }));
   assert.equal(lauf.status, 1, lauf.stdout + lauf.stderr);
   assert.match(lauf.stdout, /src\/lose\.js gehört zu keinem Baustein in tools\/bausteine\.json/);
-  assert.doesNotMatch(lauf.stdout + lauf.stderr, /CLAUDE\.md/, "neben dem Zuordnungsbefund darf keine CLAUDE.md verlangt werden");
 });

@@ -46,7 +46,7 @@ function fakeProvisioning() {
   };
 }
 
-async function startOnboardApp({ config = onboardConfig(), provisioning = fakeProvisioning() } = {}) {
+async function startOnboardApp({ config = onboardConfig(), provisioning = fakeProvisioning(), audit = () => {} } = {}) {
   const { store, db } = await speicherMitNummern({});
   const app = express();
   app.use(express.json());
@@ -54,7 +54,7 @@ async function startOnboardApp({ config = onboardConfig(), provisioning = fakePr
     makeOnboardRoutes({
       store,
       config,
-      audit: () => {},
+      audit,
       provisioning,
       operatorAuth: operatorAuthPassThrough(),
     }),
@@ -120,14 +120,17 @@ test("Fehlende tenantId -> 400 mit demselben Text wie /api/onboard (POST /api/on
   }
 });
 
-test("Per-Tenant-Cap blockt die zweite Nummer desselben Tenants -> 409 tenant_cap, und es bleibt bei einer Nummer", async () => {
-  const app = await startOnboardApp({ config: onboardConfig({ maxNumbersPerTenant: 1 }) });
+test("Per-Tenant-Cap blockt die zweite Nummer desselben Tenants -> 409 tenant_cap, es bleibt bei einer Nummer, und das Pruefprotokoll nennt die Ablehnung", async () => {
+  const pruefprotokoll = [];
+  const audit = (aktion, _anfrage, detail) => pruefprotokoll.push([aktion, detail]);
+  const app = await startOnboardApp({ config: onboardConfig({ maxNumbersPerTenant: 1 }), audit });
   try {
     assert.equal((await postJson(app, "/api/onboard", { tenantId: "t_user1" })).status, 200);
     const second = await postJson(app, "/api/onboard", { tenantId: "t_user1" });
     assert.equal(second.status, 409);
     assert.deepEqual(await second.json(), { error: "tenant_cap" });
     assert.equal((await app.nummern("t_user1")).length, 1);
+    assert.deepEqual(pruefprotokoll.filter(([aktion]) => aktion === "onboard_denied"), [["onboard_denied", "tenant=t_user1 grund=tenant_cap"]]);
   } finally {
     await app.close();
   }

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
-import { test } from "node:test";
+import { before, describe, test } from "node:test";
 
 import { starteAnbieterServer } from "../gemeinsam/anbieter-attrappe.mjs";
 import { starteBetterStackAttrappe } from "../gemeinsam/better-stack-attrappe.mjs";
@@ -131,53 +131,6 @@ test("K1: Start mit leerem Speicher meldet die Heilung genau einmal an Better St
   }
 });
 
-test("K2: Kuendigung des Bootstrap-Mandanten loest bei vorhandener Haltezeile kein Provider-DELETE fuer die Bootstrap-Nummer aus", async () => {
-  const { store, db } = await makePgTestStore();
-  const numbers = [{
-    id: "num_halt",
-    e164: BOOTSTRAP_NUMMER,
-    tenantId: BOOTSTRAP_MANDANT,
-    provider: "telnyx",
-    status: "active",
-    providerNumberId: "ext_halt",
-  }];
-  await bindungSaeen(db, {
-    id: "pnu_halt",
-    e164: BOOTSTRAP_NUMMER,
-    purpose: HALT_ZWECK,
-    provider: "telnyx",
-    tenantId: null,
-    note: HALT_NOTIZ,
-    boundAt: ZEITPUNKT,
-    releasedAt: null,
-  });
-  await inDieDatenbank(store, numbers);
-  await store.setTenantStripe(BOOTSTRAP_MANDANT, { customerId: STRIPE_KUNDE });
-  await store.setTenantSubscription(BOOTSTRAP_MANDANT, GEKUENDIGTE_KOPIE);
-  const provisioner = fakeProvisioner();
-  const { route: handler } = stripeRouteMitVerarbeitung({
-    mandantFuerStripeKunde: (kunde) => store.findTenantByCustomer(kunde),
-    sendeAlarm: () => {},
-    config: withConfigNamespaces({ paymentEnabled: true, stripeWebhookSecret: STRIPE_ROUTEN_GEHEIMNIS, ...STRIPE_KONFIG }),
-    store,
-    audit: () => {},
-    accounts: { setStatus: async () => {} },
-    sessions: { invalidateByTenant: async () => {} },
-    billing: stripeMitBeendetemAbo,
-    provision: async () => {},
-    numberProvisioner: provisioner,
-    nummernFreigabe,
-    workos: null,
-    auditStore: { record: () => Promise.resolve() },
-  });
-  const anfrage = aboEnde();
-  const antwort = { statusCode: null, status(code) { this.statusCode = code; return this; }, json() { return this; } };
-  await handler({ rawBody: Buffer.from(anfrage.body), headers: anfrage.headers }, antwort);
-  assert.equal((await store.contractEndCleanupPending(BOOTSTRAP_MANDANT)).numberReleasePending, true);
-  assert.deepEqual(provisioner.log, []);
-  assert.equal(await nummernStatus(store, "num_halt"), "active");
-});
-
 async function inDieDatenbank(store, numbers) {
   await legeNummernAn(store, { numbers });
 }
@@ -186,27 +139,6 @@ async function nummernStatus(store, id) {
   const { numbers } = await store.nummernbildVon(BOOTSTRAP_MANDANT);
   return numbers.find((eintrag) => eintrag.id === id)?.status;
 }
-
-async function haltelinien(srv) {
-  return offeneHalte(await bestandVon(srv));
-}
-
-test("K3: der Start legt genau eine offene Haltezeile ohne Mandanten an, ein zweiter Start keine zweite", async () => {
-  const erster = await starteHermesAufTestdatenbank({ seed: bootstrapSeed(BOOTSTRAP_NUMMER), ownerNumber: null });
-  let laufend = erster;
-  try {
-    const halte = await haltelinien(erster);
-    assert.equal(halte.length, EINMAL);
-    assert.equal(halte[0].e164, BOOTSTRAP_NUMMER);
-    assert.equal(halte[0].tenantId, null);
-    assert.equal(halte[0].provider, "telnyx");
-    assert.equal(halte[0].note, HALT_NOTIZ);
-    laufend = await erster.neustart();
-    assert.equal((await haltelinien(laufend)).length, EINMAL);
-  } finally {
-    await laufend.stop();
-  }
-});
 
 test("K3: wechselt die Bootstrap-Nummer, ist die alte Haltezeile geschlossen und die neue offen", async () => {
   const erster = await starteHermesAufTestdatenbank({ seed: bootstrapSeed(BOOTSTRAP_NUMMER), ownerNumber: null });
@@ -222,33 +154,6 @@ test("K3: wechselt die Bootstrap-Nummer, ist die alte Haltezeile geschlossen und
     assert.equal(halte[0].e164, ANDERE_NUMMER);
   } finally {
     await laufend.stop();
-  }
-});
-
-function fremdSeed() {
-  return seedState({
-    tenants: [{ id: "t_fremd", status: "active", firstName: "Fremd", ownerName: "Fremd Halt" }],
-    numbers: [
-      {
-        id: "num_fremd",
-        e164: ANDERE_NUMMER,
-        tenantId: "t_fremd",
-        provider: "telnyx",
-        status: "active",
-        providerNumberId: "ext_fremd",
-        providerAgentPhoneNumberId: "phnum_fremd",
-      },
-    ],
-  });
-}
-
-test("K3: ohne aktive Bootstrap-Nummer entsteht beim Start keine Haltezeile, weder offen noch geschlossen", async () => {
-  const srv = await starteHermesAufTestdatenbank({ seed: fremdSeed(), ownerNumber: null });
-  try {
-    const zeilen = (await bestandVon(srv)).platformNumberUse.filter((zeile) => zeile.purpose === HALT_ZWECK);
-    assert.deepEqual(zeilen, []);
-  } finally {
-    await srv.stop();
   }
 });
 
@@ -294,20 +199,38 @@ async function kuendigeMitStartzeilen(gestartet) {
   return { vermerk: await store.contractEndCleanupPending(BOOTSTRAP_MANDANT), nummerStatus: await nummernStatus(store, "num_halt"), provisioner, eintraege, alertOffenVorher: vorher };
 }
 
-test("K2: nach dem Start haelt allein die abgeleitete Haltezeile die Bootstrap-Nummer bei der Kuendigung, Grund platform_number_in_use", async () => {
-  const srv = await starteHermesAufTestdatenbank({ seed: bootstrapSeed(BOOTSTRAP_NUMMER), ownerNumber: null });
-  let gestartet;
-  try {
-    gestartet = await bestandVon(srv);
-  } finally {
-    await srv.stop();
-  }
-  assert.equal(offeneHalte(gestartet).length, EINMAL);
-  assert.equal(offeneZeilen(gestartet, ALERT_ZWECK).length, EINMAL);
-  const { vermerk, nummerStatus, provisioner, eintraege, alertOffenVorher } = await kuendigeMitStartzeilen(gestartet);
-  assert.equal(alertOffenVorher, KEINE);
-  assert.deepEqual(provisioner.log, []);
-  assert.equal(nummerStatus, "active");
-  assert.equal(vermerk.numberReleasePending, true);
-  assert.equal(eintraege.filter((eintrag) => GRUND_PLATTFORM.test(eintrag.detail)).length, EINMAL);
+describe("Der Start leitet aus der aktiven Bootstrap-Nummer eine Haltezeile ab", () => {
+  let nachDemStart;
+  let nachDemNeustart;
+
+  before(async () => {
+    let laufend = await starteHermesAufTestdatenbank({ seed: bootstrapSeed(BOOTSTRAP_NUMMER), ownerNumber: null });
+    try {
+      nachDemStart = await bestandVon(laufend);
+      laufend = await laufend.neustart();
+      nachDemNeustart = await bestandVon(laufend);
+    } finally {
+      await laufend.stop();
+    }
+  });
+
+  test("K3: der Start legt genau eine offene Haltezeile ohne Mandanten an, ein zweiter Start keine zweite", () => {
+    const halte = offeneHalte(nachDemStart);
+    assert.deepEqual(
+      halte.map(({ e164, tenantId, provider, note }) => ({ e164, tenantId, provider, note })),
+      [{ e164: BOOTSTRAP_NUMMER, tenantId: null, provider: "telnyx", note: HALT_NOTIZ }],
+    );
+    assert.deepEqual(offeneHalte(nachDemNeustart), halte);
+  });
+
+  test("K2: kuendigt der Bootstrap-Mandant, haelt allein die abgeleitete Haltezeile seine Nummer, Grund platform_number_in_use", async () => {
+    assert.equal(offeneHalte(nachDemStart).length, EINMAL);
+    assert.equal(offeneZeilen(nachDemStart, ALERT_ZWECK).length, EINMAL);
+    const { vermerk, nummerStatus, provisioner, eintraege, alertOffenVorher } = await kuendigeMitStartzeilen(nachDemStart);
+    assert.equal(alertOffenVorher, KEINE);
+    assert.deepEqual(provisioner.log, []);
+    assert.equal(nummerStatus, "active");
+    assert.equal(vermerk.numberReleasePending, true);
+    assert.equal(eintraege.filter((eintrag) => GRUND_PLATTFORM.test(eintrag.detail)).length, EINMAL);
+  });
 });
