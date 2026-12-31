@@ -6,6 +6,8 @@ import {
   fehler,
   ok,
   operatorRoutes,
+  HTTP_BAD_REQUEST,
+  HTTP_CONFLICT,
   HTTP_FORBIDDEN,
   HTTP_SERVICE_UNAVAILABLE,
   antworteFehler,
@@ -13,7 +15,6 @@ import {
   jetztMs,
 } from "../../utils/eingang.ts";
 import { validIdentity } from "../../routes/_validation.ts";
-import { onboardAblehnung, wiederholungAblehnung } from "../onboard-ablehnung.ts";
 import { checkSubAlreadyMerged } from "../onboard-guard.js";
 import { geoLookupAdapter } from "../geo/registry.ts";
 import { resolveOnboardCountry, tenantGeoForCountry } from "../geo/resolve.ts";
@@ -28,10 +29,30 @@ import {
 import { provisionReason } from "../../billing/eingang.ts";
 import { kaufNummer } from "../../store/eingang.js";
 
+const ONBOARD_REASON_STATUS = {
+  tenant_inactive: HTTP_FORBIDDEN,
+  tenant_cap: HTTP_CONFLICT,
+};
+
 const ABLEHNUNG_JE_GRUND = {
   inaktiv: REQUEST_NUMBER_REASON.TENANT_INACTIVE,
   mandant: REQUEST_NUMBER_REASON.TENANT_CAP,
 };
+
+const RETRY_REASON_STATUS = {
+  already_provisioned: HTTP_CONFLICT,
+  tenant_cap: HTTP_CONFLICT,
+  persist_error: HTTP_SERVICE_UNAVAILABLE,
+};
+const KENNUNG_ZEICHEN = "abcdefghijklmnopqrstuvwxyz0123456789_";
+
+function istKennung(wert) {
+  return typeof wert === "string" && wert !== "" && [...wert].every((zeichen) => KENNUNG_ZEICHEN.includes(zeichen));
+}
+
+function kennungOderErsatz(grund, ersatz) {
+  return istKennung(grund) ? grund : ersatz;
+}
 
 function requireValidTenantId(res, tenantId) {
   return !lehneEingabeAb(res, !validIdentity(tenantId), "invalid_tenant_id");
@@ -158,8 +179,9 @@ export function makeOnboardRoutes({ store, config, audit, provisioning, operator
     if (!gebucht) return antworteFehler(res, HTTP_SERVICE_UNAVAILABLE, "persistence_failed");
     if (!gebucht.ok) {
       audit("onboard_denied", req, `tenant=${tenantId} grund=${gebucht.fehler}`);
-      const { status, error } = onboardAblehnung(gebucht.fehler);
-      return antworteFehler(res, status, error);
+      return res
+        .status(ONBOARD_REASON_STATUS[gebucht.fehler] || HTTP_BAD_REQUEST)
+        .json({ error: kennungOderErsatz(gebucht.fehler, "onboard_rejected") });
     }
     const angebot = { tenantId, number: gebucht.wert.number, country };
     return nummerBereitstellen({ config, audit, provisioning }, { req, res }, angebot);
@@ -182,10 +204,10 @@ export function makeOnboardRoutes({ store, config, audit, provisioning, operator
     const result = await provisioning.triggerTenantProvisioning(tenantId);
     const grund = provisionReason(result);
     audit("onboard_retry", req, `tenant=${tenantId} ok=${result.ok} grund=${grund}`);
-    if (!result.ok) {
-      const { status, error } = wiederholungAblehnung(grund);
-      return antworteFehler(res, status, error);
-    }
+    if (!result.ok)
+      return res
+        .status(RETRY_REASON_STATUS[grund] || HTTP_BAD_REQUEST)
+        .json({ error: kennungOderErsatz(grund, "retry_rejected") });
     res.json({ tenantId, numberId: result.wert.numberId, reason: grund, jobId: result.wert.jobId });
   });
 
