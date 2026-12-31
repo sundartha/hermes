@@ -47,7 +47,7 @@ body:where(:has([data-fassung="desktop"])) > :is(.borte, .fu) {
   }
 }
 
-@media (min-width: 1000px) {
+@media (min-width: 1000px) and (min-aspect-ratio: 1251/1000), (min-width: 1280px) {
   [data-fassung="desktop"],
   body:where(:has([data-fassung="desktop"])) > :is(.borte, .fu) {
     --spalten-luecken: 6;
@@ -56,7 +56,7 @@ body:where(:has([data-fassung="desktop"])) > :is(.borte, .fu) {
   }
 }
 
-@media (min-width: 660px) and (max-aspect-ratio: 1/1) {
+@media (min-width: 660px) and (max-aspect-ratio: 5/4) {
   [data-fassung="desktop"],
   body:where(:has([data-fassung="desktop"])) > :is(.borte, .fu) {
     --fu-e: clamp(0.875rem, 2.1vw, 1.25rem);
@@ -407,7 +407,7 @@ body:where(:has([data-fassung="desktop"])) > .fu :is(a, button):focus-visible {
 }
 
 /* Ab hier ist Platz für ein großes Schild in der Mitte: drei Gäste links, drei rechts, alle schauen zu ihm. */
-@media (min-width: 1000px) {
+@media (min-width: 1000px) and (min-aspect-ratio: 1251/1000), (min-width: 1280px) {
   body:where(:has([data-fassung="desktop"])) > .fu .fu-marke {
     padding: 0 calc(1.25 * var(--e)) 0 calc(4 * var(--e));
     border-top-width: calc(0.3125 * var(--e));

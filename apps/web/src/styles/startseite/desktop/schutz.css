@@ -63,7 +63,7 @@
   aspect-ratio: 800 / 980;
 }
 
-@media (max-aspect-ratio: 1/1) {
+@media (max-aspect-ratio: 5/4) {
   [data-fassung="desktop"] .schutz {
     padding-top: calc(3.25 * var(--e));
   }
@@ -89,7 +89,7 @@
 
 /* Im halb breiten Fenster am Computer und auf dem Tablet füllt die Überschrift die Breite, und Hermes steht groß darunter. Die
    Zeichnung reicht dafür unter die Knöpfe; ihre leere obere Kante (185 von 980) liegt hinter dem Text. */
-@media (min-width: 560px) and (max-aspect-ratio: 1/1) {
+@media (min-width: 560px) and (max-aspect-ratio: 5/4) {
   [data-fassung="desktop"] .schutz {
     --titel: min(8.7vw, 3.75 * var(--e));
     padding-top: calc(var(--titel-oben) - 0.11 * var(--titel));
@@ -121,6 +121,29 @@
 
   [data-fassung="desktop"] .sw-antwort {
     transform: translate(0, 40px);
+  }
+}
+
+/* Ist es breiter als hoch, steht die Frage neben den Zetteln, und Hermes wird um ihre Zeile größer. Neben der Überschrift ist jetzt
+   Platz für den Flügel, so groß und an derselben Stelle wie über den Tarifen (tarife.css). */
+@media (min-width: 560px) and (min-aspect-ratio: 1001/1000) and (max-aspect-ratio: 5/4) {
+  [data-fassung="desktop"] .sw-szene {
+    --bild: min(100%, (100vh - 19 * var(--e)) / 0.9938);
+    margin-top: calc(min(100vw, (100vh - 19 * var(--e)) / 0.9938) * -0.2313);
+  }
+}
+
+@media (min-width: 700px) and (min-aspect-ratio: 21/20) and (max-aspect-ratio: 5/4) {
+  [data-fassung="desktop"] .schutz .wrap {
+    position: static;
+  }
+
+  [data-fassung="desktop"] .schutz-fluegel {
+    --breite: min(14vw, 13vh);
+    top: calc(16 * min(100vw / 740, 100vh / 990));
+    right: 5.5vw;
+    bottom: auto;
+    display: block;
   }
 }
 
@@ -179,7 +202,7 @@
 }
 
 /* Hinter der Leiste von Safari (grund.css) geht der Boden weiter. */
-@media (max-aspect-ratio: 1/1) and (pointer: coarse) {
+@media (max-aspect-ratio: 5/4) and (pointer: coarse) {
   [data-fassung="desktop"] .schutz::after {
     content: "";
     position: absolute;
@@ -190,13 +213,33 @@
   }
 }
 
-@media (min-width: 560px) and (min-aspect-ratio: 1001/1000) {
+@media (min-width: 560px) and (min-aspect-ratio: 1251/1000) {
   [data-fassung="desktop"] .schutz {
     padding-top: calc(var(--titel-oben) - 0.14 * clamp(2 * var(--e), 3.75vw, 3.5 * var(--e)));
   }
 }
 
-@media (min-aspect-ratio: 1001/1000) {
+/* Fast so hoch wie breit: Die Überschrift füllt wie im halben Fenster zwei Zeilen. */
+@media (min-width: 1000px) and (min-aspect-ratio: 1251/1000) and (max-aspect-ratio: 3/2) and (min-height: 640.02px) {
+  [data-fassung="desktop"] .schutz {
+    padding-top: calc(var(--titel-oben) - 0.13 * 8.7vh);
+  }
+
+  [data-fassung="desktop"] .schutz h2 {
+    font-size: 8.7vh;
+    line-height: 1.02;
+  }
+
+  [data-fassung="desktop"] .schutz h2 em {
+    display: block;
+  }
+
+  [data-fassung="desktop"] .schutz-fluegel {
+    bottom: 10vh;
+  }
+}
+
+@media (min-aspect-ratio: 1251/1000) {
   [data-fassung="desktop"] .sw-szene {
     position: relative;
     aspect-ratio: 1700 / 730;

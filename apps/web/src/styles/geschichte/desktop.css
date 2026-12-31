@@ -170,7 +170,7 @@
 }
 
 /* Rechts hängt der Zettel, deshalb steht die Inschrift im Senat im Querformat links von ihm. Hochkant hängt er darüber im Himmel. */
-@media not all and (max-aspect-ratio: 1/1) {
+@media not all and (max-aspect-ratio: 5/4) {
   [data-fassung="desktop"] .f-inschrift {
     transform: translateX(-17px);
   }
@@ -195,7 +195,7 @@
 }
 
 /* Die zweite Zypresse rahmt hochkant das Titelbild. */
-@media not all and (max-aspect-ratio: 1/1) {
+@media not all and (max-aspect-ratio: 5/4) {
   [data-fassung="desktop"] .f-nur-hoch {
     display: none;
   }
@@ -203,7 +203,7 @@
 
 /* Hochkant ist die Welt breiter als das Fenster: Der Rahmen füllt das Bild, die Kamera (hoch.halte in desktop.json) fährt hinein.
    Dieselbe Bedingung steht in scripts/geschichte/ablauf.js. */
-@media (max-aspect-ratio: 1/1) {
+@media (max-aspect-ratio: 5/4) {
   /* Passen nicht alle Gäste ins Fenster, wird das Gastmahl kleiner (tafel.js). Die Lichterkette bleibt dabei auf ihrer Höhe: während des Gesprächs
      über den Sprechblasen, und wenn im Schlussbild der Zettel sinkt (--schluss von 0 bis 1), unter ihm. */
   [data-fassung="desktop"] .f-kette {
@@ -543,7 +543,7 @@
 }
 
 /* Quer gehaltenes Handy: Der Name des Sprechers bleibt lesbar groß, dafür rücken die zwei Blasen aus Kleopatras Anruf innen zusammen. */
-@media not all and (max-aspect-ratio: 1/1) {
+@media not all and (max-aspect-ratio: 5/4) {
   @media (max-height: 560px) {
     [data-fassung="desktop"] :is([data-blase="c4"], [data-blase="c5"]) {
       padding-block: 1.5em 1.8em;
@@ -556,14 +556,14 @@
 }
 
 /* In sehr niedrigen Fenstern reicht das Gespräch sonst bis unter den Zettel: Zu sehen ist nur, was gerade gesagt wird. */
-@media (max-aspect-ratio: 1/1) and (max-height: 500px) {
+@media (max-aspect-ratio: 5/4) and (max-height: 500px) {
   [data-fassung="desktop"] .fa-bl:has(~ .fa-bl:not([hidden])) {
     visibility: hidden;
   }
 }
 
 /* Am Handy ist neben der Anrufkarte kein Platz für Sprechblasen: Das Gespräch mit dem Koch steht in der Karte (anrufkarte-hochkant.css). */
-@media (max-aspect-ratio: 1/1) and (max-width: 519.98px) {
+@media (max-aspect-ratio: 5/4) and (max-width: 519.98px) {
   [data-fassung="desktop"] :is([data-blase="b1"], [data-blase="b2"]) {
     clip-path: inset(50%);
   }
@@ -571,7 +571,7 @@
 
 /* Im Senat stehen die vorderen Zuhörer höher, sonst liegen die Tasten auf ihren Gesichtern. Das „z“ des Schlafenden ragt sonst hinter
    Caesars Sprechblase hervor. */
-@media (min-aspect-ratio: 1/1) {
+@media (min-aspect-ratio: 5/4) {
   [data-fassung="desktop"] .f-zk {
     display: none;
   }
@@ -589,20 +589,20 @@
 
 /* Ist das halbe Fenster fast quadratisch, schiebt die Antwort die ältere Sprechblase sonst auf den Satz zur Szene.
    Auf Englisch ist Caesars Antwort eine Zeile länger, dort wird es schon in etwas höheren Fenstern eng. */
-@media (min-aspect-ratio: 22/25) and (max-aspect-ratio: 1/1) and (min-width: 520px) {
+@media (min-aspect-ratio: 22/25) and (max-aspect-ratio: 5/4) and (min-width: 520px) {
   [data-fassung="desktop"] :is([data-blase="a1"], [data-blase="a2"]):has(~ .fa-bl:not([hidden])) {
     visibility: hidden;
   }
 }
 
-@media (min-aspect-ratio: 4/5) and (max-aspect-ratio: 1/1) and (min-width: 520px) {
+@media (min-aspect-ratio: 4/5) and (max-aspect-ratio: 5/4) and (min-width: 520px) {
   [data-fassung="desktop"]:lang(en) :is([data-blase="a1"], [data-blase="a2"]):has(~ .fa-bl:not([hidden])) {
     visibility: hidden;
   }
 }
 
 /* Auf kurzen Handys ist es eng: Im Schlafzimmer liegt sonst die ältere Sprechblase auf dem Wandbild. */
-@media (min-aspect-ratio: 53/100) and (max-aspect-ratio: 1/1) and (max-width: 519.98px) {
+@media (min-aspect-ratio: 53/100) and (max-aspect-ratio: 5/4) and (max-width: 519.98px) {
   [data-fassung="desktop"] :is([data-blase="a1"], [data-blase="a2"]):has(~ .fa-bl:not([hidden])) {
     visibility: hidden;
   }
@@ -623,7 +623,7 @@
    und die Sprechblasen sind größer. Ferne und Bäume liegen tiefer, damit der Titel frei steht.
    Der Zettel wächst erst im Schlussbild (--schluss von 0 bis 1, gesetzt von einblendungen.js), vorher läge er groß auf den Sprechblasen.
    Dort hängt die Lichterkette hinter dem Zettel, denn darunter sitzen gleich die Gäste. */
-@media (max-aspect-ratio: 1/1) and (min-width: 520px) {
+@media (max-aspect-ratio: 5/4) and (min-width: 520px) {
   [data-fassung="desktop"] .fa-welt,
   [data-fassung="desktop"] .fa-rahmen {
     font-size: max(calc(var(--voll) * 0.0056), min(100vw / 104, calc(var(--voll) * 0.0074)));
@@ -740,8 +740,16 @@
   }
 }
 
+/* Ist das Fenster breiter als hoch, bleibt der Zettel im Schlussbild etwas kleiner und hängt tiefer: So steht der Satz darüber frei. */
+@media (min-aspect-ratio: 1001/1000) and (max-aspect-ratio: 5/4) and (min-width: 520px) {
+  [data-fassung="desktop"] .zt {
+    --gross: calc(var(--voll) * 0.0138);
+    top: calc(1.8em + 8.6em * var(--schluss, 0));
+  }
+}
+
 /* Im halben Fenster ist neben dem Zettel Platz für den ganzen Ort in einer Zeile, auf schmaleren Tablets nicht. */
-@media (min-aspect-ratio: 4/5) and (max-aspect-ratio: 1/1) and (min-width: 520px) {
+@media (min-aspect-ratio: 4/5) and (max-aspect-ratio: 5/4) and (min-width: 520px) {
   [data-fassung="desktop"] .fa-uhr span {
     max-width: none;
   }
@@ -751,7 +759,7 @@
    und Adressleiste. ablauf.js schiebt sie genau so weit nach unten, wie die Seite nach oben läuft, und zwar im selben Bild, in dem
    haltepunkte.js scrollt. Eine CSS-Animation am Scrollstand käme ein Bild zu spät, das Bild zitterte dann senkrecht. Oben und unten
    hat die Bühne einen Rand (--bl, --bu), in dem das Bild weitergeht; Rahmen, Welt und Uhr bleiben so hoch wie das Fenster (100lvh). */
-@media (max-aspect-ratio: 1/1) and (pointer: coarse) {
+@media (max-aspect-ratio: 5/4) and (pointer: coarse) {
   [data-fassung="desktop"] .fahrt {
     --voll: 100lvh;
     --bl: 5rem;

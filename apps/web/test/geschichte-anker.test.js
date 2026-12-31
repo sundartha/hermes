@@ -66,6 +66,11 @@ describe("Geschichte: Am Tisch des Gastmahls ist kein Gast angeschnitten", () =>
     test(name, () => assert.deepEqual(tafelImBild(TABLE, width), { mitte: 70, zoom }));
   }
 
+  test("Breites Fenster: Die Gäste werden nur so groß, dass der Zettel über Caesar noch Platz hat", () => {
+    const WIDE_WINDOW = 150;
+    assert.deepEqual(tafelImBild({ ...TABLE, zoomHoechstens: 1.05 }, WIDE_WINDOW), { mitte: 70, zoom: 1.05 });
+  });
+
   const STOPS = [{ from: 0, to: 100 }, { from: 50, to: 150 }].map(Object.values);
 
   for (const { name, guest, isSeated } of [

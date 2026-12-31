@@ -198,7 +198,7 @@
 }
 
 /* Quer. --m: 1px in einem Fenster von 1440 × 844. */
-@media (min-width: 560px) and (min-aspect-ratio: 1001/1000) {
+@media (min-width: 560px) and (min-aspect-ratio: 1251/1000) {
   [data-fassung="desktop"] .fragen {
     --m: min(calc(100vw / 1440), calc(100vh / 844));
     --buehne: max(41vw, calc(var(--rand) + 500 * var(--m)));
@@ -250,8 +250,17 @@
   }
 }
 
+/* Fast so hoch wie breit: Die Fragen rücken auseinander und füllen die freie Höhe (--hoeher). */
+@media (min-width: 560px) and (min-aspect-ratio: 1251/1000) and (max-aspect-ratio: 8/5) {
+  [data-fassung="desktop"] .fragen {
+    --hoeher: max(0px, 100vh - 844 * var(--m));
+    --zeile: calc(86 * var(--m) + var(--hoeher) / 7);
+    --muenze: calc(62 * var(--m) + var(--hoeher) / 24);
+  }
+}
+
 /* Hochkant, halber Bildschirm und Tablet. --m: 1px in einem Fenster von 740 × 990. */
-@media (min-width: 560px) and (max-aspect-ratio: 1/1) {
+@media (min-width: 560px) and (max-aspect-ratio: 5/4) {
   [data-fassung="desktop"] .fragen {
     --m: min(calc(100vw / 740), calc(100vh / 990));
     --hoehe: calc(352 * var(--m));
@@ -313,7 +322,7 @@
   }
 }
 
-@media (max-aspect-ratio: 1/1), (max-width: 559.98px) {
+@media (max-aspect-ratio: 5/4), (max-width: 559.98px) {
   [data-fassung="desktop"] .fragen-saal {
     grid-template-rows: auto 1fr;
   }

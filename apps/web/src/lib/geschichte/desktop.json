@@ -56,7 +56,7 @@
     ],
     "bett": { "kopf": 110 },
     "senat": { "mitte": 620, "mittigBis": 700, "linksHoechstens": 590, "rechts": [691, 684, 664] },
-    "tafel": { "von": 823, "bis": 937 },
+    "tafel": { "von": 823, "bis": 937, "zoomHoechstens": 1.05 },
     "schildHoehe": 4.7,
     "sonne": { "x": [[0, 9.4], [1, -9.4]], "zug": [0.5, 1], "weich": true, "tief": -101, "hub": 50, "start": 0.08, "bogen": 0.92 },
     "mond": { "x": [1, -10], "y": 11.9, "hub": 78.7, "amSchluss": { "x": [0.2, -4], "y": [-0.37, 97] } },

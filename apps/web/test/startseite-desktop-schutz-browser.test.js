@@ -19,8 +19,8 @@ const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 
 const LAPTOP = Object.freeze({ width: 1280, height: 800 });
 const NARROW_WINDOW = Object.freeze({ width: 700, height: 900 });
-const WIDEST_WITH_TALL_PICTURE = Object.freeze({ width: 1000, height: 1000 });
-const NARROWEST_WITH_WIDE_PICTURE = Object.freeze({ width: 1001, height: 1000 });
+const WIDEST_WITH_TALL_PICTURE = Object.freeze({ width: 1250, height: 1000 });
+const NARROWEST_WITH_WIDE_PICTURE = Object.freeze({ width: 1251, height: 1000 });
 const PHONE = Object.freeze({ width: 390, height: 664 });
 const PHONE_SIDEWAYS = Object.freeze({ width: 844, height: 390 });
 const TALL = "hoher Ausschnitt: Frage und Antwort stehen auf verschiedener Höhe";
@@ -172,7 +172,7 @@ function cropTests(onDesktop) {
       await waitForAnswer(tab);
       await assertCrop(tab, { crop: WIDE, where: "1280 px" });
       await ask(tab, "watchTurning()");
-      for (const [size, crop, untilWing] of [[WIDEST_WITH_TALL_PICTURE, TALL, untilWingIsGone], [NARROWEST_WITH_WIDE_PICTURE, WIDE, untilWingInCorner], [NARROW_WINDOW, TALL, untilWingIsGone], [LAPTOP, WIDE, untilWingInCorner]]) {
+      for (const [size, crop, untilWing] of [[WIDEST_WITH_TALL_PICTURE, TALL, untilWingInCorner], [NARROWEST_WITH_WIDE_PICTURE, WIDE, untilWingInCorner], [NARROW_WINDOW, TALL, untilWingIsGone], [LAPTOP, WIDE, untilWingInCorner]]) {
         await tab.resize(size);
         const where = `Auf ${size.width} px gezogen`;
         await assertCrop(tab, { crop, where });

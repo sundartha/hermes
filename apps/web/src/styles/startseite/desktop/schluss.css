@@ -57,7 +57,7 @@
 }
 
 /* Quer läuft die Überschrift in zwei Zeilen bis an den Flügel heran und füllt die Mitte. */
-@media (min-aspect-ratio: 1001/1000) {
+@media (min-aspect-ratio: 1251/1000) {
   [data-fassung="desktop"] .schluss h2 {
     width: fit-content;
     max-width: none;
@@ -75,7 +75,7 @@
 }
 
 /* Die Überschrift beginnt so hoch wie in den anderen Abschnitten. --luft: was bis zum Fuß frei bleibt, es verteilt sich auf die Abstände. */
-@media (min-width: 560px) and (min-aspect-ratio: 1001/1000) and (min-height: 640.02px) {
+@media (min-width: 560px) and (min-aspect-ratio: 1251/1000) and (min-height: 640.02px) {
   [data-fassung="desktop"] > .schluss {
     --titel: min(6.4vw, 13vh, 8 * var(--e));
     --oben: calc(var(--titel-oben) - 0.13 * var(--titel));
@@ -101,7 +101,7 @@
 }
 
 /* In niedrigen Fenstern rückt alles zusammen, damit die Überschrift über dem Fuß ganz zu sehen ist. */
-@media (min-aspect-ratio: 1001/1000) and (max-height: 640px) {
+@media (min-aspect-ratio: 1251/1000) and (max-height: 640px) {
   [data-fassung="desktop"] > .schluss {
     padding-block: calc(1 * var(--e));
   }
@@ -124,7 +124,7 @@
 }
 
 /* Hochkant steht der Flügel unter der Schrift statt neben ihr. */
-@media (max-aspect-ratio: 1/1) {
+@media (max-aspect-ratio: 5/4) {
   [data-fassung="desktop"] > .schluss {
     justify-content: flex-start;
     padding: calc(4 * var(--e)) 0 calc(3 * var(--e));
@@ -149,7 +149,7 @@
 }
 
 /* Im halb breiten Fenster am Computer und auf dem Tablet füllt die Überschrift die Breite. */
-@media (min-width: 560px) and (max-aspect-ratio: 1/1) {
+@media (min-width: 560px) and (max-aspect-ratio: 5/4) {
   [data-fassung="desktop"] > .schluss {
     --titel: min(14.6vw, (100vh - var(--fuss)) * 0.138);
     justify-content: flex-start;
@@ -173,9 +173,41 @@
 }
 
 /* Bis hierhin steht der Fuß in einer Spalte und ist höher (--fuss: rahmen.css). */
-@media (min-width: 560px) and (max-width: 659.98px) and (max-aspect-ratio: 1/1) {
+@media (min-width: 560px) and (max-width: 659.98px) and (max-aspect-ratio: 5/4) {
   [data-fassung="desktop"] > .schluss {
     --titel: min(14.6vw, (100vh - var(--fuss)) * 0.118);
+  }
+}
+
+/* Ist das Fenster niedrig und dabei breiter als hoch, reichen zwei Zeilen: So bleibt die Überschrift über dem Fuß ganz zu sehen. */
+@media (min-width: 560px) and (min-aspect-ratio: 1001/1000) and (max-aspect-ratio: 5/4) and (max-height: 760px) {
+  [data-fassung="desktop"] > .schluss {
+    padding-bottom: calc(0.5 * var(--e));
+  }
+
+  [data-fassung="desktop"] .schluss h2 {
+    max-width: none;
+    white-space: nowrap;
+  }
+
+  [data-fassung="desktop"] .schluss h2 span {
+    display: block;
+  }
+
+  [data-fassung="desktop"] .schluss h2 em {
+    display: inline;
+  }
+
+  [data-fassung="desktop"] .schluss .verbinden {
+    margin-top: var(--e);
+  }
+
+  [data-fassung="desktop"] .schluss-mit {
+    margin-top: calc(0.75 * var(--e));
+  }
+
+  [data-fassung="desktop"] .schluss-note {
+    margin-top: calc(0.25 * var(--e));
   }
 }
 

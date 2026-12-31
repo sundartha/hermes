@@ -1,6 +1,6 @@
 /* Grundmaße der Startseite. --e ersetzt das rem der Vorlage, auch in Kopf, Band und Fuß (rahmen.css), und wächst stufenlos mit
    dem Fenster: quer mit Höhe und Breite, hochkant vor allem mit der Breite. Unter 0.875rem geht es nie, damit alles lesbar
-   bleibt. Es gibt genau zwei Anordnungen, quer und hochkant (max-aspect-ratio: 1/1, wie in der Geschichte), keine Fassung je
+   bleibt. Es gibt genau zwei Anordnungen, quer und hochkant (max-aspect-ratio: 5/4, wie in der Geschichte), keine Fassung je
    Gerät. Die Karte „Assistenten verbinden“ und die Cookie-Karte bleiben in rem. */
 [data-fassung="desktop"],
 body:where(:has([data-fassung="desktop"])) > :is(.kopf, .borte, .fu) {
@@ -10,7 +10,7 @@ body:where(:has([data-fassung="desktop"])) > :is(.kopf, .borte, .fu) {
   --u: min(max(0.992svh, min(1.19svh, 0.29rem)), 0.62vw);
 }
 
-@media (max-aspect-ratio: 1/1) {
+@media (max-aspect-ratio: 5/4) {
   [data-fassung="desktop"],
   body:where(:has([data-fassung="desktop"])) > :is(.kopf, .borte, .fu) {
     --e: clamp(0.875rem, min(0.8rem + 0.82vw, 1.95vh), 4.5rem);
@@ -31,13 +31,13 @@ body:where(:has([data-fassung="desktop"])) > :is(.kopf, .borte, .fu) {
   }
 }
 
-@media (min-width: 560px) and (max-aspect-ratio: 1/1) {
+@media (min-width: 560px) and (max-aspect-ratio: 5/4) {
   [data-fassung="desktop"] {
     --titel-oben: 6.3vh;
   }
 }
 
-@media (min-width: 560px) and (min-aspect-ratio: 1001/1000) {
+@media (min-width: 560px) and (min-aspect-ratio: 1251/1000) {
   [data-fassung="desktop"] {
     --titel-oben: min(4.6vw, 7.85vh);
   }
@@ -119,7 +119,7 @@ html[data-rastet-ein]:not([data-gefuehrt]) {
    unten mit seiner Farbe über den Bildschirm hinaus: So steht nie der Rand des Nachbarn im Bild.
    --spiel: so viel höher wird das Fenster, wenn die Leiste einklappt. Der Inhalt ist so hoch wie das kleine Fenster und steht
    mitten im großen: So ist er mit und ohne Leiste ganz zu sehen, und die Seite muss dabei nicht umbauen. */
-@media (max-aspect-ratio: 1/1) and (pointer: coarse) {
+@media (max-aspect-ratio: 5/4) and (pointer: coarse) {
   [data-fassung="desktop"] {
     --spiel: calc(100lvh - 100svh);
     --ob: calc(4.5rem + 0.5 * var(--spiel));

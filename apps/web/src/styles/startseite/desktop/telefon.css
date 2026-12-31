@@ -174,7 +174,7 @@
   display: none;
 }
 
-@media (min-aspect-ratio: 1/1) and (max-height: 925px), (min-aspect-ratio: 1/1) and (max-width: 1480px) {
+@media (min-aspect-ratio: 5/4) and (max-height: 925px), (min-aspect-ratio: 5/4) and (max-width: 1480px) {
   [data-fassung="desktop"] .hy-txt {
     display: none;
   }
@@ -184,7 +184,7 @@
   }
 }
 
-@media (min-aspect-ratio: 1/1) and (max-height: 480px) {
+@media (min-aspect-ratio: 5/4) and (max-height: 480px) {
   [data-fassung="desktop"] .hy-mini {
     display: none;
   }
@@ -236,13 +236,13 @@
 
 /* Quer ist das Telefon kleiner als in der Vorlage. Über --e statt über zoom, weil Safari damit Maße aus vw und svh nicht
    verkleinert. Hochkant setzt start.css die Größe. */
-@media (min-aspect-ratio: 1001/1000) {
+@media (min-aspect-ratio: 1251/1000) {
   [data-fassung="desktop"] .telefon {
     --e: calc(var(--u) / 0.558 * 0.762);
   }
 }
 
-@media (max-aspect-ratio: 1/1) {
+@media (max-aspect-ratio: 5/4) {
   [data-fassung="desktop"] .telefon {
     right: auto;
     bottom: calc(0.75 * var(--s));
