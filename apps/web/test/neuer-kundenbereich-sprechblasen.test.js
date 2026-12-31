@@ -11,6 +11,8 @@ const LARGE_SCREEN = Object.freeze({ width: 1920, height: 1080 });
 const SMALL_NOTEBOOK = Object.freeze({ width: 1200, height: 700 });
 const WIDE_WINDOW = Object.freeze({ width: 1800, height: 953 });
 const HALF_SCREEN = Object.freeze({ width: 900, height: 1043 });
+const HALF_OF_A_MAC = Object.freeze({ width: 803, height: 1000 });
+const UPRIGHT_TABLET = Object.freeze({ width: 1024, height: 1366 });
 const TALL_PHONE = Object.freeze({ width: 440, height: 795 });
 const LONG_REQUEST = "Tisch für vier am Freitag um acht Uhr reservieren";
 const TWO_LONG_CALLS = Object.freeze([
@@ -26,6 +28,12 @@ const IDEAS = Object.freeze([
   "Lass Hermes beim Italiener für Samstag reservieren.",
   "Lass Hermes fragen, ob mein Auto fertig ist.",
 ]);
+const FIRST_IDEA = Object.freeze({ de: IDEAS[0], en: "Have Hermes book me a dentist appointment." });
+const TWO_CALLS = Object.freeze(["erster", "zweiter"].map((id) => ({ ...CALL, id })));
+const NEIGHBOURS = Object.freeze({
+  de: ["Dein Handy", "Abo", "Wenn du nicht rangehst"],
+  en: ["Your phone", "Subscription", "When you don’t pick up"],
+});
 const TITLES = Object.freeze({
   "Hermes berichtet.": { calls: [CALL] },
   "Hermes ist bereit.": { calls: [] },
@@ -37,6 +45,7 @@ const HALF_LEFT = 53;
 const BREATHING_ROOM_PX = 8;
 const HEADING_TO_HOURGLASS_PX = 16;
 const ALIGNED_PX = 4;
+const EXAMPLE_LINES = 3;
 const PACKS = Object.freeze([{ id: "klein", minutes: 20, amountCents: 499, currency: "eur" }]);
 const having = (options) => ({ language }) => account({ language, ...options });
 
@@ -79,6 +88,11 @@ const talkTimeCard = inPage(`(() => {
   };
 })()`);
 
+const valuesUnder = (titles) => inPage(`${JSON.stringify(titles)}.map((title) => {
+  const heading = [...document.querySelectorAll("aside h2")].find((one) => isShown(one) && oneLine(one.innerText) === title);
+  return Math.round(heading.nextElementSibling.getBoundingClientRect().top);
+})`);
+
 const exampleBox = inPage(`(() => {
   const sentence = [...document.querySelectorAll("main q")].find(isShown);
   const bubble = sentence.parentElement.getBoundingClientRect();
@@ -91,10 +105,16 @@ const exampleBox = inPage(`(() => {
   };
 })()`);
 
+const exampleLines = inPage(`(() => {
+  const words = document.createRange();
+  words.selectNodeContents([...document.querySelectorAll("main q")].find(isShown));
+  return new Set([...words.getClientRects()].map((line) => Math.round(line.bottom))).size;
+})()`);
+
 const copyExample = `[...document.querySelectorAll("main q")].find((one) => one.checkVisibility() && one.innerText.includes(${JSON.stringify(EXAMPLE)})).parentElement.querySelector("button").click()`;
 
-async function withDashboard({ size, shown, scripts, ...options }, check) {
-  await withTab({ size, reply: having(options), beforeScripts: scripts }, async (tab) => {
+async function withDashboard({ size, lang, shown, scripts, ...options }, check) {
+  await withTab({ size, lang, reply: having(options), beforeScripts: scripts }, async (tab) => {
     await openPage(tab);
     await lookWhen(tab, `„${shown}“ steht da`, textIsShown(shown));
     await check(tab);
@@ -132,6 +152,38 @@ function stackedIdeaTests() {
       });
     });
   }
+}
+
+function halfScreenTests() {
+  for (const size of [HALF_OF_A_MAC, UPRIGHT_TABLET]) {
+    for (const lang of ["de", "en"]) {
+      test(`${size.width} × ${size.height} px, ${lang}: Unter zwei Anrufen sind alle drei Ideen samt Knopf zum Kopieren ganz zu sehen, ohne zu scrollen`, async () => {
+        await withDashboard({ size, lang, shown: FIRST_IDEA[lang], calls: TWO_CALLS }, async (tab) => {
+          const { boxes } = await tab.evaluate(ideaBoxes);
+          assert.equal(boxes.length, IDEAS.length);
+          assert.ok(boxes.at(-1).bottom <= size.height, `Die dritte Idee endet bei ${boxes.at(-1).bottom} px, das Fenster ist ${size.height} px hoch`);
+        });
+      });
+    }
+  }
+
+  for (const size of [HALF_OF_A_MAC, HALF_SCREEN]) {
+    for (const lang of ["de", "en"]) {
+      test(`${size.width} × ${size.height} px, ${lang}: Handynummer, Tarif und Umleitung stehen nebeneinander auf einer Höhe`, async () => {
+        await withDashboard({ size, lang, shown: NUMBER_SHOWN, calls: [CALL], privateNumber: "+491701234567" }, async (tab) => {
+          const [phone, plan, forwarding] = await tab.evaluate(valuesUnder(NEIGHBOURS[lang]));
+          assert.deepEqual({ plan, forwarding }, { plan: phone, forwarding: phone }, `Die Handynummer beginnt bei ${phone} px`);
+        });
+      });
+    }
+  }
+
+  test(`${UPRIGHT_TABLET.width} × ${UPRIGHT_TABLET.height} px: Ohne Anrufe steht der Beispielsatz in höchstens drei Zeilen in seiner Sprechblase`, async () => {
+    await withDashboard({ size: UPRIGHT_TABLET, shown: CONNECT_TITLE, calls: [] }, async (tab) => {
+      const lines = await tab.evaluate(exampleLines);
+      assert.ok(lines <= EXAMPLE_LINES, `Der Beispielsatz hat ${lines} Zeilen, höchstens ${EXAMPLE_LINES} sollen es sein`);
+    });
+  });
 }
 
 function exampleTests() {
@@ -189,6 +241,7 @@ describe("Neuer Kundenbereich /app: Sprechblasen, Flügel und Gesprächszeit fü
   after(stopAccountSite);
 
   stackedIdeaTests();
+  halfScreenTests();
   exampleTests();
   wingTests();
   talkTimeTests();

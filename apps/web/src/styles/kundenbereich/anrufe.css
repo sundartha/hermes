@@ -319,14 +319,14 @@
 }
 
 /* Ist die Blase breit, steht „Satz kopieren“ rechts neben dem Satz, so bleibt jede Idee eine Zeile. */
-@container (min-width: 40rem) {
+@container (min-width: 33rem) {
   .kb-ideen .kb-idee {
     grid-template: auto / var(--muenze) minmax(0, 1fr) auto;
   }
 
   .kb-ideen .kb-idee q {
     grid-area: 1 / 2 / 2 / 4;
-    padding: 1rem 9rem 1rem 1.25rem;
+    padding: 0.875rem 8.5rem 0.875rem 1.25rem;
   }
 
   .kb-ideen .kb-idee .kb-muenze {
@@ -412,6 +412,51 @@
 
   .kb-wann span:not(:empty)::before {
     content: none;
+  }
+}
+
+/* Halber Bildschirm: Stehen Ideen unter den Anrufen, rücken beide zusammen, damit alle drei Sprechblasen ins Fenster passen. */
+@media (min-width: 560px) and (max-width: 1199.98px), (min-width: 1200px) and (max-aspect-ratio: 0.9999) {
+  .kb-anrufe:has(> .kb-rolle > .kb-ideen:not([hidden])) {
+    --muenze: 3.25rem;
+  }
+
+  .kb-anrufe:has(> .kb-rolle > .kb-ideen:not([hidden])) .kb-liste {
+    margin-top: 0.25rem;
+  }
+
+  .kb-anrufe:has(> .kb-rolle > .kb-ideen:not([hidden])) .kb-zeile {
+    padding-block: 0.75rem;
+  }
+
+  .kb-rolle > .kb-ideen {
+    --muenze: 3.25rem;
+    margin-top: 0.5rem;
+    padding-top: 1.125rem;
+  }
+
+  .kb-rolle > .kb-ideen p {
+    margin-top: 0.25rem;
+  }
+
+  .kb-rolle > .kb-ideen ul {
+    gap: 0.625rem;
+    margin-top: 0.875rem;
+  }
+
+  .kb-rolle > .kb-ideen q {
+    font-size: 1.1875rem;
+  }
+
+  .kb-ideen q {
+    padding-block: 0.5rem 2.5rem;
+  }
+
+  /* Die Schrift folgt der Breite, so steht jeder Satz in einer Zeile neben „Satz kopieren“, und die Blasen sind gleich hoch. */
+  @container (min-width: 33rem) {
+    .kb-rolle > .kb-ideen q {
+      font-size: clamp(1.0625rem, 3.1cqi, 1.375rem);
+    }
   }
 }
 
