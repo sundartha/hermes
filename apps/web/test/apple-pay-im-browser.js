@@ -37,3 +37,32 @@ export const reachableByMouse = (element) => `((element) => {
   const { left, top, width, height } = element?.getBoundingClientRect() ?? {};
   return Boolean(element) && document.elementFromPoint(left + width / 2, top + height / 2) === element;
 })(${element})`;
+
+export const BUY_WITH_APPLE_PAY = Object.freeze({ de: "Mit Apple Pay kaufen", en: "Buy with Apple Pay" });
+const nameOf = `((element) => element.ariaLabel || element.title || element.innerText || "")`;
+const MIDDLE_OF_APPLE_PAY = `((frame) => {
+  frame.scrollIntoView({ block: "center", behavior: "instant" });
+  const { left, top, width, height } = frame.getBoundingClientRect();
+  return { left: left + width / 2, top: top + height / 2 };
+})(${APPLE_PAY_BUTTONS}[0])`;
+
+export const applePayUnderMouse = `(({ left, top }) => {
+  const control = document.elementFromPoint(left, top)?.closest("button, iframe");
+  return control ? ${nameOf}(control) : null;
+})(${MIDDLE_OF_APPLE_PAY})`;
+
+export async function clickOnApplePay(tab) {
+  await tab.settle();
+  const { left, top } = await tab.evaluate(MIDDLE_OF_APPLE_PAY);
+  await tab.clickAt(left, top);
+}
+
+export async function offeredForApplePay(tab) {
+  const spoken = await tab.readAloud(`document.querySelector("main")`);
+  return spoken.filter(({ role, name }) => ["button", "Iframe"].includes(role) && name.includes("Apple Pay")).map(({ role, name }) => ({ role, name }));
+}
+
+export async function nextTabStop(tab) {
+  await tab.press("Tab");
+  return tab.evaluate(`${nameOf}(document.activeElement)`);
+}
