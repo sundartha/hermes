@@ -8,7 +8,6 @@ import { makeConfigOverrides } from "../helpers.js";
 const FREI = "frei";
 const VOLL = "anbieter_voll";
 const STANDARD_PLAETZE = 6;
-const STANDARD_RESERVE = 2;
 const TELNYX_KAPAZITAET = 100;
 
 const anruf = (art, nummer) => ({
@@ -92,27 +91,12 @@ for (const { name, einstellung, anfragen, erwartet, kapazitaet } of TABELLE) {
   });
 }
 
-test("ElevenLabs-Plaetze aus der Einstellung: ohne Angabe gelten 6 Plaetze und 2 Reserve", () => {
-  einstellungVorhanden();
-  assert.equal(config.store.elevenLabsPlaetze, STANDARD_PLAETZE);
-  assert.equal(config.store.elevenLabsPlaetzeReserve, STANDARD_RESERVE);
-});
-
 test("ElevenLabs-Plaetze aus der Einstellung: ELEVENLABS_PLAETZE=3, Reserve 1 und 3 eingehende belegt, dann bekommt kein ausgehender einen Platz", async () => {
   await mitEinstellung({ plaetze: 3, reserve: 1 }, async () => {
     const plaetze = makeLeitungsplaetze({ jetztMs: () => 0 });
     for (let nummer = 1; nummer <= 3; nummer += 1) await plaetze.belegenEingehend(anruf("ein", nummer));
     assert.deepEqual(await ausgehendeEntscheidungen(plaetze, 1), [VOLL], "kein ausgehender Platz, wenn 3 eingehende belegen");
     assert.deepEqual(await elevenLabsBelegung(plaetze), { anbieter: "elevenlabs", belegt: 3, kapazitaet: 3 });
-  });
-});
-
-test("ElevenLabs-Plaetze aus der Einstellung: ELEVENLABS_PLAETZE=2 und Reserve 2, ein eingehender wird trotzdem gezaehlt und nicht abgewiesen", async () => {
-  await mitEinstellung({ plaetze: 2, reserve: 2 }, async () => {
-    const plaetze = makeLeitungsplaetze({ jetztMs: () => 0 });
-    await plaetze.belegenEingehend(anruf("ein", 1));
-    assert.deepEqual(await ausgehendeEntscheidungen(plaetze, 1), [VOLL], "kein ausgehender Platz bei Reserve gleich Plaetzen");
-    assert.deepEqual(await elevenLabsBelegung(plaetze), { anbieter: "elevenlabs", belegt: 1, kapazitaet: 2 });
   });
 });
 

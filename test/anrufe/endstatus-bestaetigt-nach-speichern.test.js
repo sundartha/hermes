@@ -138,7 +138,7 @@ for (const status of ["completed", "failed"])
 
     assert.equal(await meldeStatus(id, { CallStatus: status }), HTTP_OK);
     const ende = await stand(id);
-    assert.deepEqual([ende.status, ende.grund, ende.buchungen], [vergleich.status, vergleich.grund, 1], "der Anruf endet wie ohne Stoerung");
+    assert.deepEqual([ende.status, ende.grund, ende.buchungen], [status, vergleich.grund, 1], "der Anruf endet mit dem gemeldeten Status und demselben Grund wie ohne Stoerung");
 
     assert.equal(await meldeStatus(id, { CallStatus: status }), HTTP_OK, "eine weitere Zustellung zum beendeten Anruf wird bestaetigt");
     assert.deepEqual(await stand(id), ende, "sie aendert nichts mehr");

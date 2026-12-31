@@ -50,6 +50,17 @@ for (const { fall, vorher = STIL_WARM, aenderung, geaendert, danach } of [
   });
 }
 
+for (const { fall, wert, geaendert, danach } of [
+  { fall: "true schaltet es ein", wert: true, geaendert: ["allowCallMemory"], danach: true },
+  { fall: "ein Text ändert nichts", wert: "ja", geaendert: [], danach: false },
+])
+  test(`Gedächtnis in den Einstellungen: ${fall}`, () => {
+    assert.deepStrictEqual(einstellungenPatch({ allowCallMemory: false }, { allowCallMemory: wert }), {
+      settings: { allowCallMemory: danach },
+      changed: geaendert,
+    });
+  });
+
 test("Ein gewählter Gesprächsstil steht beim nächsten Lesen in den Einstellungen des Kunden", async () => {
   const { store, db } = await makePgTestStore();
   await db.query("INSERT INTO tenant (id, status) VALUES ('maria', 'active')");

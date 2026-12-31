@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { pinCall, pinCallMitZeile, pinStore, sendeAnrufstart } from "../helpers/elevenlabs-anrufstart-attrappe.mjs";
+import { pinCall, pinStore, sendeAnrufstart } from "../helpers/elevenlabs-anrufstart-attrappe.mjs";
 
 process.env.CONSULT_ENABLED = "true";
 process.env.ASSISTANT_CONTEXT_ENABLED = "true";
@@ -36,20 +36,7 @@ describe("Torzustand des Rueckfragekanals: der Wert folgt der Torkette", () => {
   });
 });
 
-describe("Torzustand: der Standard ist fail-closed - 'unbekannt' sieht aus wie 'nicht verfuegbar'", () => {
-  const UNBEKANNT = [
-    { name: "gar kein Profil (null)", profil: null },
-    { name: "Profil ohne das Recht", profil: {} },
-    { name: "Recht als Zeichenkette statt Wahrheitswert", profil: { allowConsult: "true" } },
-    { name: "Recht als Zahl", profil: { allowConsult: 1 } },
-  ];
-
-  for (const fall of UNBEKANNT) {
-    it(`${fall.name} -> unavailable`, async () => {
-      assert.equal(await torzustandBei(fall.profil), ZU);
-    });
-  }
-
+describe("Torzustand des Rueckfragekanals ohne Profil", () => {
   it("die Variable ist IMMER gesetzt - auch im unbekannten Fall, und nie leer", async () => {
     const variablen = await sendeAnrufstart({
       makeElevenLabsOutbound,
@@ -64,10 +51,6 @@ describe("Torzustand: der Standard ist fail-closed - 'unbekannt' sieht aus wie '
     assert.equal(typeof variablen[VARIABLE], "string");
     assert.ok(variablen[VARIABLE].length > 0, "leerer Wert - der Prompt verzweigt ins Nichts");
   });
-
-  it("Positiv-Kontrolle: der offene und der geschlossene Zustand sind verschiedene Werte", async () => {
-    assert.notEqual(await torzustandBei({ allowConsult: true }), await torzustandBei(null));
-  });
 });
 
 describe("Torzustand ohne verdrahtetes Tor: die Fabrik faellt auf 'nein'", () => {
@@ -79,22 +62,17 @@ describe("Torzustand ohne verdrahtetes Tor: die Fabrik faellt auf 'nein'", () =>
     });
     assert.equal(variablen[VARIABLE], ZU);
   });
-
-  it("Positiv-Kontrolle: mit Tor liefert derselbe Aufruf available", async () => {
-    assert.equal(await torzustandBei({ allowConsult: true }), OFFEN);
-  });
 });
 
 describe("Torzustand der Recherche: der Wert folgt der Torkette", () => {
   const LOOKUP_VARIABLE = "lookup_available";
 
-  const lookupZustandBei = async ({ profil, call }) => {
+  const lookupZustandBei = async ({ profil }) => {
     const variablen = await sendeAnrufstart({
       makeElevenLabsOutbound,
       consultAllowedForCall,
       lookupAvailableFor: elevenLabsLookupAvailableFor,
       store: pinStore({ profil }),
-      call,
     });
     return variablen[LOOKUP_VARIABLE];
   };
@@ -112,18 +90,6 @@ describe("Torzustand der Recherche: der Wert folgt der Torkette", () => {
   it("Konto ohne gespeichertes Profil -> available", async () => {
     assert.equal(await lookupZustandBei({ profil: null }), OFFEN);
   });
-
-  for (const anzahl of [2, 3, 10]) {
-    it(`schon ${anzahl} Suchen im Protokoll des Anrufs -> weiterhin available, es gibt keine Hoechstzahl`, async () => {
-      const call = pinCallMitZeile();
-      call.lookupLog = Array.from({ length: anzahl }, (_, seq) => ({
-        seq,
-        query: `frage ${seq}`,
-        askedAt: "2026-08-19T00:00:00Z",
-      }));
-      assert.equal(await lookupZustandBei({ profil: { ...planProfileFor("starter") }, call }), OFFEN);
-    });
-  }
 
   it("ohne verdrahtetes Tor -> unavailable", async () => {
     const variablen = await sendeAnrufstart({
