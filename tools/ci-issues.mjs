@@ -172,10 +172,13 @@ function ciDatei(umgebung) {
 
 async function masterLaeufe(github, bis, umgebung) {
   const laeufe = new Map();
-  for (let nummer = 1; ; nummer += 1) {
-    const { workflow_runs: seite } = await github.lesen(`/actions/workflows/${ciDatei(umgebung)}/runs?event=merge_group&status=success&per_page=${LAEUFE_PRO_SEITE}&page=${nummer}`);
+  let bisAeltestenGelesenen = "";
+  for (;;) {
+    const { workflow_runs: seite } = await github.lesen(`/actions/workflows/${ciDatei(umgebung)}/runs?event=merge_group&status=success&per_page=${LAEUFE_PRO_SEITE}${bisAeltestenGelesenen}`);
+    const bekannte = laeufe.size;
     for (const lauf of seite) laeufe.set(lauf.id, lauf);
-    if (seite.length === 0 || seite.some(({ created_at }) => Date.parse(created_at) <= bis)) return [...laeufe.values()];
+    if (laeufe.size === bekannte || seite.some(({ created_at }) => Date.parse(created_at) <= bis)) return [...laeufe.values()];
+    bisAeltestenGelesenen = `&created=${encodeURIComponent(`<=${seite.at(-1).created_at}`)}`;
   }
 }
 

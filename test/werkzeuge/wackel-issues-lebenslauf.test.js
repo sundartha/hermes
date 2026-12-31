@@ -96,9 +96,14 @@ for (const [name, title] of TESTTITEL) {
   });
 }
 
-test("Endet das Blaettern am Deckel von 1000 Laeufen mit einer leeren Seite, lautet der Kommentar mindestens 1000", async () => {
+test("Liegt der letzte Vorfall 1500 gruene Laeufe zurueck, zaehlt der Kommentar alle 1500, obwohl GitHub je Abfrage hoechstens 1000 liefert", async () => {
+  const github = fakeGithub({ issues: [issue({ number: 42, angelegt: vorLaeufen(1500) })], laeufe: masterLaeufe(2000) });
+  assertGeschlossen(await stabilSchliessen(github), 42, "1500");
+});
+
+test("Liegen alle 5000 gruenen Laeufe nach dem letzten Vorfall, lautet der Kommentar mindestens 5000", async () => {
   const github = fakeGithub({ issues: [issue({ number: 42, angelegt: vorLaeufen(5000) })], laeufe: masterLaeufe(5000) });
-  assertGeschlossen(await stabilSchliessen(github), 42, "mindestens 1000");
+  assertGeschlossen(await stabilSchliessen(github), 42, "mindestens 5000");
 });
 
 test("Gibt es nur 300 Laeufe und alle liegen nach dem letzten Vorfall, lautet der Kommentar mindestens 300", async () => {
@@ -185,39 +190,4 @@ test("Versuch 2, im Versuch 1 war Tests 3/12 mit lesbarem Test rot: das geschlos
   const github = mitGelesenenPfaden(fakeGithub({ issues: [issue({ number: 42, state: "closed", state_reason: "completed" })], kommentare: { 42: [neulauf(1, 400)] } }));
   await ciIssues.wacklerErfassen(github, UMGEBUNG);
   assertWiedereroeffnet(github.gesendet, 42, 3);
-});
-
-const WIEDERHOLTE_LAEUFE = 20;
-
-function mitVerschobenenSeiten(github) {
-  const { lesen } = github;
-  const seiteLesen = async (adresse, nummer) => {
-    adresse.searchParams.set("page", String(nummer));
-    return lesen(`${adresse.pathname}${adresse.search}`);
-  };
-  return Object.assign(github, {
-    lesen: async (pfad) => {
-      const adresse = new URL(pfad, "https://api.invalid");
-      const nummer = Number(adresse.searchParams.get("page") ?? 1);
-      if (!adresse.pathname.endsWith("/runs") || nummer === 1) return lesen(pfad);
-      const vorige = await seiteLesen(adresse, nummer - 1);
-      const seite = await seiteLesen(adresse, nummer);
-      return { ...seite, workflow_runs: [...vorige.workflow_runs.slice(-WIEDERHOLTE_LAEUFE), ...seite.workflow_runs] };
-    },
-  });
-}
-
-test("Bei 228 verschiedenen gruenen Master-Laeufen wird nichts gesendet, auch wenn jede Folgeseite die letzten 20 Laeufe der vorigen wiederholt", async () => {
-  const github = mitVerschobenenSeiten(fakeGithub({ issues: [issue({ number: 42, angelegt: vorLaeufen(228) })], laeufe: masterLaeufe(400) }));
-  assert.deepEqual(await stabilSchliessen(github), [], "ein beim Blaettern doppelt gelieferter Lauf zaehlt nur einmal, 228 verschiedene Laeufe liegen unter dem Schwellwert");
-});
-
-test("Bei 229 verschiedenen gruenen Master-Laeufen mit doppelt gelieferten Laeufen nennt der Kommentar 229", async () => {
-  const github = mitVerschobenenSeiten(fakeGithub({ issues: [issue({ number: 42, angelegt: vorLaeufen(SCHWELLWERT) })], laeufe: masterLaeufe(400) }));
-  assertGeschlossen(await stabilSchliessen(github), 42, "229");
-});
-
-test("Gibt es nur 300 verschiedene Laeufe, alle nach dem letzten Vorfall, und liefert das Blaettern einige doppelt, lautet der Kommentar mindestens 300", async () => {
-  const github = mitVerschobenenSeiten(fakeGithub({ issues: [issue({ number: 42, angelegt: vorLaeufen(400) })], laeufe: masterLaeufe(300) }));
-  assertGeschlossen(await stabilSchliessen(github), 42, "mindestens 300");
 });
