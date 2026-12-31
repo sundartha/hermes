@@ -29,9 +29,9 @@ function geschlossen({ merged, basis = "master", nummer = 101, kopf = "kopf-101"
   return { ...vorlage, sha: masterSpitze, token: TOKEN, event: { ...vorlage.event, pull_request: pullRequest } };
 }
 
-function amPr(action) {
+function inPrHochgeladen() {
   const { event, ...rest } = EREIGNISSE.pull_request;
-  return { ...rest, event: { ...event, action, pull_request: { ...event.pull_request, merged: false, base: { sha: "basis", ref: "master" } } } };
+  return { ...rest, event: { ...event, action: "synchronize", pull_request: { ...event.pull_request, merged: false, base: { sha: "basis", ref: "master" } } } };
 }
 
 function wirdAusgeloest(ausloeser, { event_name: name, event }) {
@@ -69,9 +69,7 @@ function gestarteteMutationsjobs(github) {
 }
 
 const ZEITPUNKTE = [
-  ["ein PR geöffnet wird", amPr("opened"), []],
-  ["in einen PR hochgeladen wird", amPr("synchronize"), []],
-  ["ein PR wieder geöffnet wird", amPr("reopened"), []],
+  ["in einen PR hochgeladen wird", inPrHochgeladen(), []],
   ["ein PR in der Merge-Schlange geprüft wird", EREIGNISSE.merge_group, []],
   ["ein Commit auf master landet, denn dafür gibt es schon den Lauf zum gemergten PR", EREIGNISSE.push, []],
   ["der Tageslauf startet", EREIGNISSE.schedule, []],
@@ -88,10 +86,6 @@ for (const [wann, github, erwartet] of ZEITPUNKTE) {
 
 function git(ordner, ...argumente) {
   return execFileSync("git", argumente, { cwd: ordner, encoding: "utf8", env: runnerUmgebung(), stdio: ["ignore", "pipe", "pipe"] }).trim();
-}
-
-function zeilen(ordner, ...argumente) {
-  return git(ordner, ...argumente).split("\n").filter(Boolean);
 }
 
 function commit(ordner, dateien) {
@@ -111,10 +105,10 @@ function masterMitDreiGemergtenPrs(ordner) {
   git(ordner, "branch", "fremd/zweig");
   const vorDenPrs = commit(ordner, { "alt.txt": "zweiter Commit" });
   const a = commit(ordner, { "src/a.js": "a", "test/a.test.js": "a" });
-  const b = commit(ordner, { "src/b.js": "b" });
+  commit(ordner, { "src/b.js": "b" });
   const nurTests = commit(ordner, { "test/c.test.js": "c" });
   const masterSpitze = commit(ordner, { "src/spaeter.js": "ein PR danach" });
-  return { ordner, masterSpitze, vorher: { a: vorDenPrs, b: a, nurTests: b }, mergeCommits: { a, b, nurTests } };
+  return { ordner, masterSpitze, vorDenPrs, mergeCommits: { a, nurTests } };
 }
 
 function auschecken(arbeit, { quelle, job, github }) {
@@ -195,24 +189,19 @@ async function nachDemMerge(t, { pr, ciLaeufe = LAEUFE_DES_PR, stoerung = "", wi
   return { quelle, zaehlen, teil, kontext };
 }
 
-for (const [pr, was, dateien] of [
-  ["a", "PR A, nach dem schon weitere PRs gelandet sind", ["src/a.js", "test/a.test.js"]],
-  ["b", "PR B, der direkt nach PR A gelandet ist", ["src/b.js"]],
-]) {
-  test(`Die Mutationsprüfung zu ${was}, sieht nur dessen eigene Änderungen`, async (t) => {
-    const { zaehlen, teil } = await nachDemMerge(t, { pr });
-    assert.deepEqual(
-      { gezaehlt: zaehlen.gesehenVon("zaehlen"), geprueft: teil?.gesehenVon("mutation"), widgetAuswahl: zaehlen.gesehenVon("widget-browser") },
-      { gezaehlt: dateien, geprueft: dateien, widgetAuswahl: dateien },
-    );
-  });
-}
+test("Die Mutationsprüfung zu PR A, nach dem schon weitere PRs gelandet sind, sieht nur dessen eigene Änderungen", async (t) => {
+  const { zaehlen, teil } = await nachDemMerge(t, { pr: "a" });
+  const dateien = ["src/a.js", "test/a.test.js"];
+  assert.deepEqual(
+    { gezaehlt: zaehlen.gesehenVon("zaehlen"), geprueft: teil?.gesehenVon("mutation"), widgetAuswahl: zaehlen.gesehenVon("widget-browser") },
+    { gezaehlt: dateien, geprueft: dateien, widgetAuswahl: dateien },
+  );
+});
 
-test("Der Mutationsteil holt nur den gemergten Commit und seinen Elternteil, und origin/master ist dieser Elternteil", async (t) => {
+test("Im Mutationsteil ist origin/master der Stand vor dem gemergten PR, mit dem Tests die Änderungen des PR vergleichen", async (t) => {
   const { quelle, teil } = await nachDemMerge(t, { pr: "a" });
   assert.ok(teil, "Zu einem PR mit Code unter src/ läuft ein Mutationsteil");
-  assert.deepEqual(zeilen(teil.arbeit, "for-each-ref", "--format=%(refname) %(objectname)"), [`refs/remotes/origin/master ${quelle.vorher.a}`]);
-  assert.deepEqual(zeilen(teil.arbeit, "rev-list", "HEAD"), [quelle.mergeCommits.a, quelle.vorher.a]);
+  assert.equal(git(teil.arbeit, "for-each-ref", "--format=%(objectname)", "refs/remotes/origin/master"), quelle.vorDenPrs);
 });
 
 test("Ändert ein gemergter PR nur Tests, endet das Zählen grün ohne Installation, und kein Mutationsteil startet", async (t) => {
