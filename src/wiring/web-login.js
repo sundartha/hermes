@@ -18,6 +18,7 @@ import {
   webAuth,
   webAuthAllowPending,
   adminOnly,
+  nurEingetragene,
   LOGIN_ROUTE,
 } from "../kundenkonto/web-auth.js";
 import { bezahlseitenPfad } from "../kundenkonto/portal-paths.js";
@@ -238,6 +239,7 @@ function anmeldeSperren({ config, sessions, accounts }) {
     webAuthMw: webAuth({ secret, sessions, accounts }),
     webAuthPendingMw: webAuthAllowPending({ secret, sessions, accounts }),
     adminMw: adminOnly({ adminEmails }),
+    eingetragenMw: nurEingetragene({ adminEmails }),
   };
 }
 
@@ -265,7 +267,7 @@ export async function wireWebLogin({
   const telnyxProvisioner = numberProvisioning(PROVIDER.TELNYX);
   const mailer = selectMailer(config);
   const { workos, applyTenantIdentity, mandantFuerStripeKunde, emailDienste, alarm } = verdrahteKauf({ store, accounts, config, sendeVorfall });
-  const { webAuthMw, webAuthPendingMw, adminMw } = anmeldeSperren({ config, sessions, accounts });
+  const { webAuthMw, webAuthPendingMw, adminMw, eingetragenMw } = anmeldeSperren({ config, sessions, accounts });
 
   const zaehleVersuch = mountLoginBremse({ app, runner: portalRunner, config });
   app.use(
@@ -298,7 +300,7 @@ export async function wireWebLogin({
     mailer,
     publicUrl: config.server.publicUrl,
     zaehleVersuch,
-    operatorAuth: { webAuthMw: webAuthPendingMw, adminMw },
+    operatorAuth: { webAuthMw: webAuthPendingMw, adminMw: eingetragenMw },
   });
   const feedbackAnnahme = makeFeedbackAnnahme({ runner: portalRunner, accounts, mailer, publicUrl: config.server.publicUrl, zaehleVersuch });
 
