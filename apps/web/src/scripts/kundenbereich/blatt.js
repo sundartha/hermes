@@ -43,7 +43,7 @@ export function wireSheet(id) {
 
   sheet.addEventListener("close", straighten);
   sheet.querySelector(".kb-zettel-zu").addEventListener("click", close);
-  sheet.addEventListener("pointerdown", (event) => {
+  sheet.addEventListener("mousedown", (event) => {
     pressStartedBeside = event.target === sheet;
   });
   sheet.addEventListener("click", (event) => {
