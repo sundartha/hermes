@@ -48,7 +48,7 @@ test("DUBLETTE-2: fehlt die Zeile eines schon geschriebenen Anrufs in der Datenb
 test("DUBLETTE-3: eine echte Dublette nennt den echten Stand des laufenden Anrufs statt dialing", async (t) => {
   if (!postgresVorhanden()) return t.skip("kein Postgres");
   const { ziel } = neueAnrufe();
-  await mitZweiHermesAufPostgres(t, {}, async ({ a, b, sql }) => {
+  await mitZweiHermesAufPostgres(t, {}, async ({ a, b, sql, anbieter }) => {
     const to = ziel();
     const erster = await (await rufeAnMit(a, { to })).json();
     assert.equal(erster.status, "dialing");
@@ -57,6 +57,7 @@ test("DUBLETTE-3: eine echte Dublette nennt den echten Stand des laufenden Anruf
     assert.equal(zweiter.deduplicated, true);
     assert.equal(zweiter.callId, erster.callId);
     assert.equal(zweiter.status, "in_progress");
+    assert.equal(anbieter.starts().length, 1, "gewählt wird nur einmal");
   });
 });
 

@@ -23,12 +23,13 @@ const SATZ_HOECHSTLAENGE = satzMitLaenge(HOECHSTLAENGE);
 const SATZ_ZU_LANG = satzMitLaenge(HOECHSTLAENGE + 1);
 
 const UNGUELTIGE_SAETZE = [
-  ["mit Fragezeichen", "Hast du morgen um acht Zeit?"],
-  ["mit 201 Zeichen", SATZ_ZU_LANG],
-  ["mit eckiger Klammer auf", "Ich rufe an, um [Termin] zu vereinbaren."],
-  ["mit eckiger Klammer zu", "Ich rufe an, um einen Termin] zu vereinbaren."],
-  ["mit geschweifter Klammer auf", "Ich rufe an, um {Termin} zu vereinbaren."],
-  ["mit geschweifter Klammer zu", "Ich rufe an, um einen Termin} zu vereinbaren."],
+  ["ohne Satz", undefined],
+  ["mit einem Satz mit Fragezeichen", "Hast du morgen um acht Zeit?"],
+  ["mit einem Satz mit 201 Zeichen", SATZ_ZU_LANG],
+  ["mit einem Satz mit eckiger Klammer auf", "Ich rufe an, um [Termin] zu vereinbaren."],
+  ["mit einem Satz mit eckiger Klammer zu", "Ich rufe an, um einen Termin] zu vereinbaren."],
+  ["mit einem Satz mit geschweifter Klammer auf", "Ich rufe an, um {Termin} zu vereinbaren."],
+  ["mit einem Satz mit geschweifter Klammer zu", "Ich rufe an, um einen Termin} zu vereinbaren."],
 ];
 
 function starteModellAttrappe() {
@@ -185,15 +186,15 @@ test("Begrüßungssatz mit genau 200 Zeichen wird angenommen und unverändert ge
   });
 });
 
-test("Begrüßungssatz außerhalb der Formgrenze: HTTP 400 mit Hinweis auf opening_sentence, MCP mit Eingabefehler, kein Anruf", { timeout: ZEITGRENZE_MS }, async () => {
+test("Begrüßungssatz fehlt oder liegt außerhalb der Formgrenze: HTTP 400 mit Hinweis auf opening_sentence, MCP mit Eingabefehler, kein Anruf", { timeout: ZEITGRENZE_MS }, async () => {
   assert.equal(SATZ_ZU_LANG.length, HOECHSTLAENGE + 1);
   await mitHermes(async (srv) => {
     for (const [fall, satz] of UNGUELTIGE_SAETZE) {
       const perRoute = await perHttp(srv, satz);
-      assert.equal(perRoute.status, HTTP_BAD_REQUEST, `POST /api/calls lehnt einen Satz ${fall} ab: ${perRoute.text}`);
+      assert.equal(perRoute.status, HTTP_BAD_REQUEST, `POST /api/calls lehnt den Anruf ${fall} ab: ${perRoute.text}`);
       assert.match(perRoute.text, /opening_sentence/, `die Meldung ${fall} nennt das Feld`);
       const perWerkzeug = await perMcp(srv, satz);
-      assert.equal(perWerkzeug.abgelehnt, true, `place_call lehnt einen Satz ${fall} ab: ${perWerkzeug.text}`);
+      assert.equal(perWerkzeug.abgelehnt, true, `place_call lehnt den Anruf ${fall} ab: ${perWerkzeug.text}`);
       assert.match(perWerkzeug.text, /opening_sentence/, `der Eingabefehler ${fall} nennt das Feld`);
     }
     const { calls } = await srv.leseSpeicher();

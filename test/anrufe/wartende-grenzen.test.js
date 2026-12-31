@@ -231,6 +231,7 @@ test("Gesamt: sind WARTENDE_GESAMT Anrufe eingereiht, lehnt die Route den naechs
       const abgelehnt = await rufe("kunde_neu");
       assert.equal(abgelehnt.status, HTTP_SERVICE_UNAVAILABLE);
       assert.equal(abgelehnt.body.reason, "ausgelastet");
+      assert.equal(abgelehnt.body.error, "ausgelastet", "error ist die Kennung, kein Satz");
       assert.equal(await angelegt(), gesamt());
       assert.equal(protokoll.eingereiht.length, gesamt());
       assert.deepEqual(attrappe.gewaehlt, []);
