@@ -22,6 +22,7 @@ const SAETZE_AM_ZIEL = {
 const amRechner = matchMedia("(min-width: 1001px)");
 const anruf = schau.querySelector(".anruf");
 const satz = anruf.querySelector("p");
+const danachZeile = document.getElementById("danachZeile");
 const gesagt = new Set();
 
 let laufend = null;
@@ -42,8 +43,10 @@ function sprich([name, ...danach]) {
   lege(stueck);
 }
 
+const istPlatzUnterDerBestellung = () => amRechner.matches && danachZeile.hidden;
+
 function setzeFort({ id }) {
-  if (!amRechner.matches) return;
+  if (!istPlatzUnterDerBestellung()) return;
   const saetze = SAETZE_AM_ZIEL[id];
   const offen = saetze.filter((name) => !gesagt.has(name));
   sprich(offen.length > 0 ? offen : saetze.slice(-1));
@@ -62,3 +65,6 @@ folgeBenutzung(ziele, { benutzt: setzeFort, ruhe: legeAuf });
 amRechner.addEventListener("change", legeAuf);
 const beiWechselDerAnsicht = new MutationObserver(legeAuf);
 beiWechselDerAnsicht.observe(anruf, { attributeFilter: ["hidden"] });
+const legeAufWennPlatzFehlt = () => danachZeile.hidden || legeAuf();
+const beiPreisNachRabatt = new MutationObserver(legeAufWennPlatzFehlt);
+beiPreisNachRabatt.observe(danachZeile, { attributeFilter: ["hidden"] });

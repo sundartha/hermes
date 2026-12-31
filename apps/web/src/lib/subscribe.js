@@ -54,6 +54,13 @@ export function landNamen(codes) {
   return new Intl.ListFormat(dateLocale()).format(codes.map(landName));
 }
 
+const ORDINAL_ENDINGS = Object.freeze({ one: "st", two: "nd", few: "rd", other: "th" });
+
+export function ordnungszahl(zahl) {
+  if (getLang() === "de") return `${zahl}.`;
+  return `${zahl}${ORDINAL_ENDINGS[new Intl.PluralRules(dateLocale(), { type: "ordinal" }).select(zahl)]}`;
+}
+
 const LAND_IN_JEDER_SPRACHE = ["de", "en"].flatMap((sprache) => ["short", "long"].map((style) => new Intl.DisplayNames([sprache], { type: "region", style })));
 
 export function landNamenInJederSprache(code) {

@@ -1,23 +1,26 @@
 import { ApiError, HTTP_FORBIDDEN, HTTP_UNAUTHORIZED, confirmCheckoutReady, startCheckoutSession } from "../../lib/api.js";
-import { fuelleText, t } from "../../lib/i18n.js";
+import { applyStaticTranslations, fuelleText, t } from "../../lib/i18n.js";
 import { ladeStripe, stripeAussehen } from "../../lib/stripe-laden.js";
-import { landNamen, talkTimeSentence } from "../../lib/subscribe.js";
+import { landNamen, ordnungszahl, talkTimeSentence } from "../../lib/subscribe.js";
 import { meldeFokusWieEinEigenesFeld } from "./benutzung.js";
 import { fuehrtVomKaufWeg, nachAblehnung } from "./hindernisse.js";
 import { bereiteFormularVor, melde } from "./kaufformular.js";
+import { betraege } from "./preise.js";
 import { anmeldeAdresse, gewaehlterTarif, zeichneTarif } from "./seite.js";
 
 const DAUERHAFT_ABGELEHNT = [HTTP_UNAUTHORIZED, HTTP_FORBIDDEN];
 
-function betraege({ lineItems, total }) {
-  const monat = lineItems.filter((posten) => posten.recurring);
-  const setup = lineItems.filter((posten) => !posten.recurring);
-  if (monat.length !== 1 || setup.length !== 1) return null;
-  return { betragMonat: monat[0].total.amount, betragSetup: setup[0].total.amount, betragHeute: total.total.amount };
-}
+const KEINE_BETRAEGE = Object.freeze({ betragMonat: "", betragSetup: "", betragHeute: "", danach: null });
 
-function trageEin(werte) {
-  for (const [id, betrag] of Object.entries(werte)) document.getElementById(id).textContent = betrag;
+function trageEin({ danach, ...heutige }) {
+  for (const [id, betrag] of Object.entries(heutige)) document.getElementById(id).textContent = betrag;
+  const monatszeile = document.getElementById("monatszeile");
+  monatszeile.querySelector("dt").dataset.i18n = danach ? "buchen.ersterMonat" : "buchen.jedenMonat";
+  applyStaticTranslations(monatszeile);
+  const danachZeile = document.getElementById("danachZeile");
+  if (danach) fuelleText(danachZeile.querySelector("dt"), "buchen.abMonat", { monat: ordnungszahl(danach.abMonat) });
+  document.getElementById("betragDanach").textContent = danach?.betrag ?? "";
+  danachZeile.hidden = !danach;
 }
 
 function steuerZusatz({ tax, total }) {
@@ -26,8 +29,15 @@ function steuerZusatz({ tax, total }) {
   return steuer > 0 ? t("buchen.steuerEnthalten") : "";
 }
 
-function trageKurzsatzEin({ plan, werte: { betragMonat, betragSetup, betragHeute }, steuer }) {
-  fuelleText(document.getElementById("kurz"), "buchen.kurz", { tarif: plan.name, preis: betragMonat, setup: betragSetup, heute: betragHeute, steuer });
+function kurzsatzFuer(danach) {
+  if (!danach) return "buchen.kurz";
+  if (danach.rabattMonate === null) return "buchen.kurzDauerhaft";
+  return danach.rabattMonate === 1 ? "buchen.kurzEinMonat" : "buchen.kurzMonate";
+}
+
+function trageKurzsatzEin({ plan, werte: { betragMonat, betragSetup, betragHeute, danach }, steuer }) {
+  const spaeter = danach && { danach: danach.betrag, abMonat: ordnungszahl(danach.abMonat), monate: danach.rabattMonate };
+  fuelleText(document.getElementById("kurz"), kurzsatzFuer(danach), { tarif: plan.name, preis: betragMonat, setup: betragSetup, heute: betragHeute, steuer, ...spaeter });
 }
 
 function trageNummernlandEin(nummernlaender) {
@@ -39,8 +49,6 @@ function trageTarifEin(plan) {
   document.getElementById("menge").textContent = talkTimeSentence(plan);
   for (const verweis of document.querySelectorAll("[data-anmelden]")) verweis.href = anmeldeAdresse(plan);
 }
-
-const gezeigteBetraege = () => ["betragMonat", "betragSetup", "betragHeute"].map((id) => document.getElementById(id).textContent).join();
 
 async function haltZustimmungFest(actions, angaben) {
   let serverFehler = null;
@@ -68,7 +76,7 @@ async function bestaetige(kauf, { name, email }, gezeigt) {
     if (benannt.type === "error") return meldeAktuell(kauf, "kaufMeldung", benannt.error.message);
   }
   if (!zeige(actions.getSession())) return false;
-  if (gezeigteBetraege() !== gezeigt) return melde("kaufMeldung", t("buchen.betragGeaendert"));
+  if (kauf.gezeigterPreis() !== gezeigt) return melde("kaufMeldung", t("buchen.betragGeaendert"));
   const ergebnis = await actions.confirm({ email });
   if (ergebnis.type === "error") return meldeAktuell(kauf, "zahlungsHinweis", ergebnis.error.message);
   return true;
@@ -76,7 +84,7 @@ async function bestaetige(kauf, { name, email }, gezeigt) {
 
 async function bezahle(kauf, angaben) {
   const { actions } = kauf;
-  const gezeigt = gezeigteBetraege();
+  const gezeigt = kauf.gezeigterPreis();
   const karte = await actions.validateElements();
   if (kauf.verworfen()) return false;
   if (karte.type === "error") return melde("zahlungsHinweis", karte.error.message);
@@ -97,6 +105,7 @@ async function zeigeBestellung(plan, sitzung, ansicht) {
 
   let zahlungsfeld = null;
   let verworfen = false;
+  let gezeigt = KEINE_BETRAEGE;
   verwerfeKasse = () => {
     verworfen = true;
     zahlungsfeld?.destroy();
@@ -110,12 +119,13 @@ async function zeigeBestellung(plan, sitzung, ansicht) {
     if (verworfen) return false;
     const werte = betraege(stand);
     if (!werte) {
-      trageEin({ betragMonat: "", betragSetup: "", betragHeute: "" });
+      trageEin(KEINE_BETRAEGE);
       document.getElementById("tarifName").textContent = "";
       gibAuf("nichtMoeglich");
       return false;
     }
     trageEin(werte);
+    gezeigt = werte;
     trageKurzsatzEin({ plan, werte, steuer: steuerZusatz(stand) });
     return true;
   };
@@ -126,6 +136,7 @@ async function zeigeBestellung(plan, sitzung, ansicht) {
   const kauf = {
     actions: geladen.actions,
     zeige,
+    gezeigterPreis: () => JSON.stringify(gezeigt),
     verworfen: () => verworfen,
     ansicht,
     kasse,
