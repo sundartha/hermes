@@ -3,6 +3,7 @@ import { describe, test } from "node:test";
 import {
   DESKTOP,
   EMAIL,
+  HALF_OFF_FOR_THREE_MONTHS,
   HTTP,
   NAME,
   PHONE,
@@ -12,6 +13,7 @@ import {
   WITHOUT_SUBSCRIPTION,
   buy,
   buyButton,
+  discountedSession,
   field,
   fill,
   json,
@@ -77,6 +79,14 @@ const STATES = [
       await fill(tab, { name: NAME, email: EMAIL, consent: true });
       await buy(tab, lang);
       await tab.until("Die Meldung zum vorhandenen Konto steht da", `${SHOWN}.messages.some((message) => /schon ein Konto|already an account|already has an account/i.test(message))`);
+    },
+  },
+  {
+    what: "Bestellung mit einem Rabatt für 3 Monate",
+    given: { session: discountedSession(HALF_OFF_FOR_THREE_MONTHS) },
+    async reach(tab) {
+      await shownOrder(tab);
+      await tab.until("Neben dem Preis des ersten Monats steht der Preis danach (5,11 €)", `${SHOWN}.amounts.some(({ amount }) => amount === "5,11 €")`);
     },
   },
   { what: "Ein Betreiber ohne Abo sieht den Weg zu den Kundenwünschen", given: { subscription: OPERATOR }, reach: shownOrder },

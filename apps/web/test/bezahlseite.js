@@ -4,7 +4,7 @@ import { uhrAnhalten } from "../../../test/helpers/test-uhr.js";
 import { builtSite, GATEWAY_URL as APP, removeBuild } from "./gebaute-seite.js";
 import { account } from "./neuer-kundenbereich-im-browser.js";
 import { findChrome, gatewayCsp, serveSite, startBrowser, statusExpectedAt } from "./neue-seite-im-browser.js";
-import { STRIPE_JS, amount, answerAsStripe, lineItem, seenByStripe, stripeSession } from "./stripe-attrappe.js";
+import { STRIPE_JS, amount, answerAsStripe, discountAmount, lineItem, seenByStripe, stripeSession } from "./stripe-attrappe.js";
 
 const PAGE = "/app/bezahlen";
 export const ACCOUNT_PAGE = "/app";
@@ -65,6 +65,21 @@ export const STARTER_EN = { month: amount("€5.11"), setup: amount("€2.22"), 
 export const monthItem = (net, more) => lineItem({ name: "Abo", net, recurring: true, ...more });
 export const setupItem = (net, more) => lineItem({ name: "Einrichtung", net, ...more });
 export const sessionOf = ({ month, setup, today }, tax) => stripeSession([monthItem(month), setupItem(setup)], { total: today, ...tax });
+
+export const HALF_OFF_FOR_THREE_MONTHS = Object.freeze({
+  first: { month: amount("2,55 €"), setup: amount("2,22 €"), today: amount("4,77 €") },
+  off: { month: amount("2,56 €"), setup: amount("0,00 €"), today: amount("2,56 €") },
+  next: amount("2,55 €"),
+  recurring: { type: "repeating", durationInMonths: 3 },
+});
+
+export function discountedSession({ first, off, next, recurring, regular = STARTER }) {
+  const discount = (part) => discountAmount(off[part], recurring);
+  return stripeSession(
+    [monthItem(regular.month, { gross: first.month, discount: discount("month") }), setupItem(regular.setup, { gross: first.setup, discount: discount("setup") })],
+    { total: first.today, subtotal: regular.today, discount: discount("today"), dueNext: next },
+  );
+}
 
 export const json = (status, body) => ({ status, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 export const ANONYMOUS = json(HTTP.unauthorized, { error: "unauthorized" });
