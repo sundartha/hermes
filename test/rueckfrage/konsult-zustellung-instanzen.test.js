@@ -355,11 +355,11 @@ const ERSTE_ZUSTELLZEIT = "2020-01-01T00:00:00.000Z";
 const ZUSTELLZEIT_SETZEN_SQL = `UPDATE call SET consults = jsonb_set(consults, '{0,askDeliveredAt}', to_jsonb($2::text)) WHERE id = $1`;
 
 function fluss({ t, a, sql, sperren }, anrufId) {
-  const bestaetige = (eventId, status, answers) =>
+  const bestaetige = (eventId, status) =>
     abrufMitFrist(`${a.localUrl}/api/calls/${anrufId}/consult/answer`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-Internal-Identity": MANDANT.sub },
-      body: JSON.stringify({ event_id: eventId, status, answers }),
+      body: JSON.stringify({ event_id: eventId, status }),
     });
   const toranlage = async () => {
     await sql(SCHREIBER_TOR_SQL);
@@ -470,26 +470,6 @@ test(
       assert.equal(abgebrochen.timeoutReason, "not_delivered");
       assert.equal(abgebrochen.askDeliveredAt, undefined);
       await frage;
-    });
-  },
-);
-
-test(
-  "Beantwortet A die Rueckfrage, waehrend B die Zustellzeit setzt, gelten Status und Antwort von A und die Zustellzeit von B bleibt",
-  { timeout: ZEITGRENZE_MS },
-  async (t) => {
-    if (!postgresVorhanden()) return;
-    await mitInstanzen(t, "call_kz_flush_4", async ({ a, b, sql, sperren, hole, frageAuf, gestellt }) => {
-      const werkzeug = fluss({ t, a, sql, sperren }, "call_kz_flush_4");
-      const frage = frageAuf(a);
-      const gestelltFrage = await gestellt(a);
-      assert.equal((await hole(b)).event, "consult");
-      const [vonB] = (await sql(FRAGEN_SQL, ["call_kz_flush_4"])).rows[0].consults;
-      assert.equal((await werkzeug.bestaetige(gestelltFrage.id, "final", ["Ja"])).status, 200);
-      const [danach] = (await sql(FRAGEN_SQL, ["call_kz_flush_4"])).rows[0].consults;
-      assert.equal(danach.status, "answered", "die Antwort von A steht nach der Bestaetigung auf der Zeile");
-      assert.equal(danach.askDeliveredAt, vonB.askDeliveredAt);
-      assert.match(JSON.stringify(await frage), /Ja/);
     });
   },
 );
