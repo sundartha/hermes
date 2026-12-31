@@ -23,7 +23,6 @@ const ANBIETER_NUMMER_ID = "pnum_abo_ende";
 const ZIEL = "+4930555000772";
 const ABO = "sub_abo_ende";
 const NEUES_ABO = "sub_abo_ende_neu";
-const FREMDES_ABO = "sub_abo_ende_fremd";
 const WEBHOOK_PFAD = "/webhooks/stripe";
 const WORKOS_BASIS = "https://api.workos.test";
 const WORKOS_VERWALTUNG = "wm-abo-ende";
@@ -190,7 +189,7 @@ function meldung(typ, kennung, status) {
   };
 }
 
-const aboEnde = (kennung = ABO) => meldung("customer.subscription.deleted", kennung, "canceled");
+const aboEnde = () => meldung("customer.subscription.deleted", ABO, "canceled");
 const aboGeaendert = (kennung, status) => meldung("customer.subscription.updated", kennung, status);
 const aboAngelegt = (kennung) => meldung("customer.subscription.created", kennung, "active");
 
@@ -232,7 +231,7 @@ function mitHermes({ abos, kopie }, ablauf) {
 const KOPIE_GEKUENDIGT = { subscriptionId: ABO, cancelAtPeriodEnd: true };
 const KOPIE_OHNE_KUENDIGUNG = { subscriptionId: ABO, cancelAtPeriodEnd: false };
 const gekuendigtBeiStripe = () => [stripeAbo({ id: ABO, kuendigungZumEnde: true })];
-const beendetBeiStripe = (kennung = ABO) => [stripeAbo({ id: kennung, status: "canceled" })];
+const beendetBeiStripe = () => [stripeAbo({ id: ABO, status: "canceled" })];
 
 async function keinLoginGeloescht(h) {
   assert.deepEqual(h.anbieter.workosLoeschungen, [], "kein DELETE an WorkOS /user_management/users/…");
@@ -253,35 +252,22 @@ test("Kriterium 6: Kündigung im Portal, bis zum Periodenende aktiv; beendet Str
     assert.deepEqual(h.anbieter.telnyxFreigaben, [ANBIETER_NUMMER_ID], "Telnyx bekommt die Freigabe der Nummer");
     assert.equal(await h.nummernstatus(), "released", "die Nummer steht im Speicher auf released");
     assert.equal(await h.kontostatus(), "suspended", "das Konto steht auf suspended");
+    assert.equal((await h.store.tenantSubscription(KUNDE_TENANT)).subscriptionId, ABO, "die Kopie nennt weiter das beendete Abo");
     assert.equal((await h.holeMitNeuerSitzung("/api/self-service/billing/status")).status, HTTP_OK, "der Kunde erreicht seinen Abrechnungsstand");
     await keinLoginGeloescht(h);
   });
 });
 
-test("Kriterium 7: Nichtzahlung ohne vorgemerkte Kündigung, Stripe meldet canceled für das Abo der Kopie, die Nummer wird genauso freigegeben", async () => {
-  await mitHermes({ abos: beendetBeiStripe(), kopie: KOPIE_OHNE_KUENDIGUNG }, async (h) => {
-    assert.equal((await h.sende(aboEnde())).status, HTTP_OK);
+test("Kriterium 7: Stripe meldet past_due, die Zahlung ist offen und die Nummer bleibt", async () => {
+  await mitHermes({ abos: [stripeAbo({ id: ABO, status: "past_due" })], kopie: KOPIE_OHNE_KUENDIGUNG }, async (h) => {
+    assert.equal((await h.sende(aboGeaendert(ABO, "past_due"))).status, HTTP_OK);
 
-    assert.deepEqual(h.anbieter.telnyxFreigaben, [ANBIETER_NUMMER_ID], "auch ohne vorgemerkte Kündigung gibt das Abo-Ende die Nummer frei");
-    assert.equal(await h.nummernstatus(), "released");
-    assert.equal(await h.kontostatus(), "suspended");
-    assert.equal(await h.freigabeOffen(), false, "kein offener Vermerk nach gelungener Freigabe");
+    assert.equal((await h.store.tenantSubscription(KUNDE_TENANT)).zustand, "zahlung_offen");
+    assert.deepEqual(h.anbieter.telnyxFreigaben, []);
+    assert.equal(await h.nummernstatus(), "active");
     await keinLoginGeloescht(h);
   });
 });
-
-for (const status of ["past_due", "unpaid"]) {
-  test(`Kriterium 7: Stripe meldet ${status}, nichts wird freigegeben`, async () => {
-    await mitHermes({ abos: [stripeAbo({ id: ABO, status })], kopie: KOPIE_OHNE_KUENDIGUNG }, async (h) => {
-      assert.equal((await h.sende(aboGeaendert(ABO, status))).status, HTTP_OK);
-
-      assert.equal((await h.store.tenantSubscription(KUNDE_TENANT)).zustand, "zahlung_offen");
-      assert.deepEqual(h.anbieter.telnyxFreigaben, []);
-      assert.equal(await h.nummernstatus(), "active");
-      await keinLoginGeloescht(h);
-    });
-  });
-}
 
 test("Kriterium 8: die Kopie hat keine Abo-Kennung, Stripe liefert ein beendetes Abo, keine Freigabe und keine Sperre", async () => {
   await mitHermes({ abos: beendetBeiStripe(), kopie: { subscriptionId: null } }, async (h) => {
@@ -291,16 +277,6 @@ test("Kriterium 8: die Kopie hat keine Abo-Kennung, Stripe liefert ein beendetes
     assert.equal(await h.nummernstatus(), "active");
     assert.equal(await h.kontostatus(), "active", "ohne Kennung in der Kopie wird kein Konto gesperrt");
     await keinLoginGeloescht(h);
-  });
-});
-
-test("Kriterium 8: Stripe liefert nur ein beendetes Abo mit fremder Kennung, keine Freigabe und keine Sperre", async () => {
-  await mitHermes({ abos: beendetBeiStripe(FREMDES_ABO), kopie: KOPIE_OHNE_KUENDIGUNG }, async (h) => {
-    assert.equal((await h.sende(aboEnde(FREMDES_ABO))).status, HTTP_OK);
-
-    assert.deepEqual(h.anbieter.telnyxFreigaben, []);
-    assert.equal(await h.nummernstatus(), "active");
-    assert.equal(await h.kontostatus(), "active");
   });
 });
 

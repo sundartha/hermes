@@ -113,7 +113,8 @@ test("Ist der Nummernkauf abgeschaltet, legt die Anmeldung eine Nummer ohne Auft
   const antwort = await a.anmelden();
   await a.abarbeiten();
 
-  assert.equal(antwort.provisioning, "disabled");
+  const [{ id: numberId }] = await umgebung.lesen(NUMMERN);
+  assert.deepEqual(antwort, { status: 200, tenantId: MANDANT, numberId, country: "US", provisioning: "disabled" });
   assert.deepEqual(await umgebung.lesen(NUMMERN), [{ id: antwort.numberId, status: "provisioning" }]);
   assert.deepEqual(await umgebung.lesen(AUFTRAEGE), [], "ein Auftrag wuerde spaeter gekauft");
   assert.equal(umgebung.telnyx.anfragen, 0);

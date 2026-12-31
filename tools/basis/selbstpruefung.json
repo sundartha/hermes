@@ -21,9 +21,7 @@
   ],
   "uhrTestsBestand": [
     "test/_iel-inbound-harness.js",
-    "test/abrechnung/abo-ende-fremdes-abo.test.js",
     "test/abrechnung/abo-plan-nach-verlorener-antwort.test.js",
-    "test/abrechnung/bk4-self-service-quota.test.js",
     "test/abrechnung/h11-api-billing-fehlerweitergabe.test.js",
     "test/abrechnung/nur-us-nummern-zahlung.test.js",
     "test/abrechnung/openai-t2-09-neutrale-fehlertexte.test.js",

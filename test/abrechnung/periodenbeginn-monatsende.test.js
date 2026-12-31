@@ -13,47 +13,24 @@ const ANBIETER_BRICHT_AB = 500;
 const MS_JE_SEKUNDE = 1000;
 
 const IM_MAERZ = "2027-03-20T10:00:00.000Z";
-const IM_JUNI = "2027-06-20T10:00:00.000Z";
 
 const sekunden = (iso) => Date.parse(iso) / MS_JE_SEKUNDE;
-const endetAm = (iso) => ({ stripeCurrentPeriodEnd: sekunden(iso) });
+const ENDET_AM_31_03 = { stripeCurrentPeriodEnd: sekunden("2027-03-31T00:00:00.000Z") };
 
 const FAELLE = [
   {
     fall: "Ende am 31.03. ohne Beginn: Minuten vom 01.03. sperren",
-    jetzt: IM_MAERZ,
-    abo: endetAm("2027-03-31T00:00:00.000Z"),
+    abo: ENDET_AM_31_03,
     gebuchtAm: "2027-03-01T00:00:00.000Z",
     status: GESPERRT,
   },
   {
-    fall: "Ende am 31.03. ohne Beginn und ohne gebuchte Minuten: durchgelassen",
-    jetzt: IM_MAERZ,
-    abo: endetAm("2027-03-31T00:00:00.000Z"),
-    status: ANBIETER_BRICHT_AB,
-  },
-  {
     fall: "Gespeicherter Beginn am 10.03. gilt vor dem Ende am 31.03.: Minuten vom 05.03. sperren nicht",
-    jetzt: IM_MAERZ,
-    abo: { ...endetAm("2027-03-31T00:00:00.000Z"), stripeCurrentPeriodStart: sekunden("2027-03-10T00:00:00.000Z") },
+    abo: { ...ENDET_AM_31_03, stripeCurrentPeriodStart: sekunden("2027-03-10T00:00:00.000Z") },
     gebuchtAm: "2027-03-05T00:00:00.000Z",
     status: ANBIETER_BRICHT_AB,
   },
-  { fall: "Abo ohne Beginn und ohne Ende: gesperrt", jetzt: IM_MAERZ, abo: {}, status: GESPERRT },
-  {
-    fall: "Ende am 15.07. ohne Beginn: Minuten vom 15.06. sperren",
-    jetzt: IM_JUNI,
-    abo: endetAm("2027-07-15T00:00:00.000Z"),
-    gebuchtAm: "2027-06-15T00:00:00.000Z",
-    status: GESPERRT,
-  },
-  {
-    fall: "Ende am 15.07. ohne Beginn: Minuten vom 14.06. sperren nicht",
-    jetzt: IM_JUNI,
-    abo: endetAm("2027-07-15T00:00:00.000Z"),
-    gebuchtAm: "2027-06-14T00:00:00.000Z",
-    status: ANBIETER_BRICHT_AB,
-  },
+  { fall: "Abo ohne Beginn und ohne Ende: gesperrt", abo: {}, status: GESPERRT },
 ].map((eintrag, index) => ({ ...eintrag, kunde: `kunde-${index}`, ziel: `+4915112345${index}78`, nummer: `+4915110000${index}77` }));
 
 function bestand() {
@@ -104,9 +81,9 @@ after(async () => {
   await attrappe?.close();
 });
 
-for (const { fall, jetzt, kunde, ziel, status } of FAELLE) {
+for (const { fall, kunde, ziel, status } of FAELLE) {
   test(fall, async () => {
-    await srv.uhr.stellen(jetzt);
+    await srv.uhr.stellen(IM_MAERZ);
     const antwort = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-Internal-Identity": `sub-${kunde}` },

@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { isoVor } from "../_iel-inbound-harness.js";
 import {
   seedState,
   seedLaufenderAnruf,
@@ -19,7 +20,8 @@ const speicherStand = (t, srv, genug) =>
 const HTTP_OK = 200;
 const ZEITGRENZE_MS = 120_000;
 const ANGENOMMEN_UM = "2026-01-01T00:00:00.000Z";
-const SEIT_VIEREINHALB_MINUTEN_SQL = "UPDATE call SET answered_at = now() - interval '270 seconds' WHERE id = $1";
+const VIEREINHALB_MINUTEN_S = 270;
+const ABGEHOBEN_SQL = "UPDATE call SET answered_at = $2 WHERE id = $1";
 const GEBUCHT = "wdh_gebucht";
 const MARKE = "wdh_marke";
 
@@ -91,7 +93,7 @@ test(
     let davor;
     let neu;
     try {
-      await srv.sql(SEIT_VIEREINHALB_MINUTEN_SQL, [GEBUCHT]);
+      await srv.sql(ABGEHOBEN_SQL, [GEBUCHT, isoVor(VIEREINHALB_MINUTEN_S)]);
       assert.equal((await meldeCompleted(srv, GEBUCHT)).status, HTTP_OK);
       davor = await buchungsstand(srv, await speicherStand(t, srv, (stand) => anrufVon(stand, GEBUCHT).billedAt));
       assert.deepEqual(davor.minuten, [GEBUCHTE_MINUTEN]);

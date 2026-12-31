@@ -132,6 +132,13 @@ test("Die Zahlung ist bei Stripe offen: der gesperrte Kunde sieht das, bleibt ge
   assert.deepEqual(await standVon(kunde), { status: "suspended", planSlug: "starter", zustand: "zahlung_offen", hasCard: true });
 });
 
+test("Stripe meldet eine gescheiterte Zahlung, ohne das Abo zu nennen: der aktive Kunde sieht die offene Zahlung und bleibt aktiv und angemeldet", async () => {
+  const kunde = await angemeldeterKunde("zahlung_gescheitert", mitAbo("zahlung_gescheitert", { status: "past_due" }), kopieVon("zahlung_gescheitert"));
+
+  assert.deepEqual(await stelleZu(stripeEreignis("invoice.payment_failed", { customer: "cus_zahlung_gescheitert" })), ANGENOMMEN);
+  assert.deepEqual(await standVon(kunde), { status: "active", planSlug: "starter", zustand: "zahlung_offen", hasCard: true });
+});
+
 test("Das Abo ist bei Stripe zum 01.01.2030 gekündigt: der Kunde sieht das Ende; nimmt er zurück, sieht er es nicht mehr", async () => {
   const kunde = await angemeldeterKunde("gekuendigt", mitAbo("gekuendigt", GEKUENDIGT), kopieVon("gekuendigt"));
 

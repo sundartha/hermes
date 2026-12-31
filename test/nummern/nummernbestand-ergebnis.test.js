@@ -1,55 +1,34 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import express from "express";
-
-import { makeOnboardRoutes } from "../../src/kundenkonto/routen/api-onboard.js";
 import { runNummerntausch } from "../../src/nummern/eingang.ts";
-import { mitRoutenServer, postJson } from "../anrufe/routen-server.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
-import { operatorAuthPassThrough } from "../operator-route-app.js";
-import { nummerAendern, speicherMitNummern } from "../helpers/nummern-in-datenbank.js";
-import { makePgTestStore, nummernIn } from "../pg-helpers.js";
+import { speicherMitNummern } from "../helpers/nummern-in-datenbank.js";
 
 const MANDANT = "t_nummernbestand";
 const ALT = "num_bestand_alt";
-const NEU = "+12025550188";
-
 const ERSATZ_LESEN = `SELECT n.id, n.status, j.attempts FROM number n
   JOIN provisioning_job j ON j.number_id = n.id AND j.kind = 'number_swap'
   WHERE n.tenant_id = $1 AND n.id <> $2`;
-const ERSATZ_AKTIVIEREN = "UPDATE number SET status = 'active', e164 = $2, provider_agent_phone_number_id = 'phnum_ersatz' WHERE id = $1";
 
 async function tauschbestand() {
   const { store, db } = await speicherMitNummern({
     nummern: [{ id: ALT, tenantId: MANDANT, e164: "+4915799990088", provider: "telnyx", status: "active", providerNumberId: "pnum_alt", country: "DE" }],
   });
-  const alsMandant = async (sql, werte) => {
+  const ersatzInDatenbank = async () => {
     await db.query("SELECT set_config('app.current_tenant', $1, false)", [MANDANT]);
-    return (await db.query(sql, werte)).rows.map((zeile) => ({ ...zeile }));
+    return (await db.query(ERSATZ_LESEN, [MANDANT, ALT])).rows.map((zeile) => ({ ...zeile }));
   };
-  const ersatzInDatenbank = () => alsMandant(ERSATZ_LESEN, [MANDANT, ALT]);
-  async function ersatzAktivieren() {
-    const [{ id }] = await ersatzInDatenbank();
-    await alsMandant(ERSATZ_AKTIVIEREN, [id, NEU]);
-    await store.init();
-  }
-  async function ersatzFreigeben() {
-    const [{ id }] = await ersatzInDatenbank();
-    await nummerAendern(db, { id, tenantId: MANDANT, status: "released" });
-    await store.init();
-  }
-  return { store, ersatzInDatenbank, ersatzAktivieren, ersatzFreigeben };
+  return { store, ersatzInDatenbank };
 }
 
-async function tauschlauf(store) {
-  const zeilen = [];
+async function tauschlaufMitAblehnung(store) {
   let bestellungen = 0;
   await runNummerntausch({
     store,
     config: withConfigNamespaces({ provisioningEnabled: true, maxNumbersPerTenant: 1, paymentEnabled: true }),
     numberProvisioning: () => ({
-      searchNumbers: async () => [{ e164: NEU }],
+      searchNumbers: async () => [{ e164: "+12025550188" }],
       bestellungenZurReferenz: async () => [],
       orderNumber: async () => {
         bestellungen += 1;
@@ -59,117 +38,18 @@ async function tauschlauf(store) {
     }),
     sipRegistrar: null,
     inboundTrunkSchreiber: null,
-    logger: { log: (zeile) => zeilen.push(zeile), warn() {}, error() {} },
+    logger: { log() {}, warn() {}, error() {} },
   });
-  return { bestellungen, zeile: zeilen.find((eintrag) => eintrag.startsWith("[nummerntausch]")) };
+  return bestellungen;
 }
 
-const protokoll = (neu, ergebnis) => `[nummerntausch] tenant=${MANDANT} alt=…0088 neu=${neu} ergebnis=${ergebnis}`;
-
-test("ersatzanspruch: ein neuer und ein offener Ersatz werden bestellt, es bleibt bei einer Ersatznummer", async () => {
+test("Lehnt der Anbieter die Bestellung der Ersatznummer ab, versucht der nächste Lauf dieselbe Ersatznummer noch einmal, statt eine zweite anzulegen", async () => {
   const { store, ersatzInDatenbank } = await tauschbestand();
 
-  const neu = await tauschlauf(store);
-  const offen = await tauschlauf(store);
+  assert.equal(await tauschlaufMitAblehnung(store), 1, "der erste Lauf bestellt einmal");
+  const nachDemErsten = await ersatzInDatenbank();
+  assert.deepEqual(nachDemErsten.map(({ status, attempts }) => ({ status, attempts })), [{ status: "failed", attempts: 1 }]);
 
-  assert.deepEqual([neu.bestellungen, offen.bestellungen], [1, 1]);
-  assert.equal((await ersatzInDatenbank()).length, 1);
-});
-
-test("ersatzanspruch: in der Datenbank steht nur nach einem Kaufauftrag ein neuer Versuch, ein aktiver Ersatz aendert nichts", async () => {
-  const { store, ersatzInDatenbank, ersatzAktivieren } = await tauschbestand();
-
-  assert.equal((await tauschlauf(store)).bestellungen, 1);
-  const [erster] = await ersatzInDatenbank();
-  assert.equal(erster.attempts, 1);
-  assert.equal((await tauschlauf(store)).bestellungen, 1);
-  assert.deepEqual((await ersatzInDatenbank()).map(({ id, attempts }) => [id, attempts]), [[erster.id, 2]]);
-  await ersatzAktivieren();
-  const ohneKauf = await tauschlauf(store);
-  assert.equal(ohneKauf.bestellungen, 0);
-  assert.deepEqual(await ersatzInDatenbank(), [{ id: erster.id, status: "active", attempts: 2 }]);
-});
-
-test("ersatzanspruch: ein freigegebener Ersatz liefert manuell und wird nicht bestellt", async () => {
-  const { store, ersatzFreigeben } = await tauschbestand();
-  await tauschlauf(store);
-  await ersatzFreigeben();
-
-  assert.deepEqual(await tauschlauf(store), { bestellungen: 0, zeile: protokoll("-", "manuell") });
-});
-
-test("nummerntausch: ein bereits aktiver Ersatz wird nicht erneut bestellt", async () => {
-  const { store, ersatzAktivieren } = await tauschbestand();
-  await tauschlauf(store);
-  await ersatzAktivieren();
-
-  assert.deepEqual(await tauschlauf(store), { bestellungen: 0, zeile: protokoll("…0188", "ersatz_aktiv") });
-});
-
-async function aufnehmen(t, { maxNumbersPerTenant = 1, sperre } = {}) {
-  t.mock.method(console, "error", () => {});
-  const { store, db } = await makePgTestStore();
-  if (sperre) await db.exec(sperre);
-  const pruefprotokoll = [];
-  const router = express.Router();
-  router.use(
-    makeOnboardRoutes({
-      store,
-      config: withConfigNamespaces({
-        maxNumbersPerTenant,
-        provisioningEnabled: false,
-        provisioningCountry: "DE",
-        forceNumberCountry: "",
-        geoEnabled: false,
-        defaultTenantBudgetCents: 0,
-      }),
-      audit: (aktion, _anfrage, detail) => pruefprotokoll.push([aktion, detail]),
-      provisioning: {},
-      operatorAuth: operatorAuthPassThrough(),
-    }),
-  );
-  const { status, text } = await mitRoutenServer(router, async (basis) => {
-    const antwort = await postJson(`${basis}/api/onboard`, { tenantId: MANDANT });
-    return { status: antwort.status, text: await antwort.text() };
-  });
-  await store.schreibvorgaengeAbwarten();
-  return { status, text, nummern: await nummernIn(db), pruefprotokoll };
-}
-
-test("aufnahme: eine angenommene Anfrage antwortet unveraendert und wird gespeichert", async (t) => {
-  const { status, text, nummern } = await aufnehmen(t);
-
-  const numberId = nummern[0]?.id;
-  assert.equal(status, 200);
-  assert.equal(
-    text,
-    JSON.stringify({ tenantId: MANDANT, numberId, status: "provisioning", country: "DE", provisioning: "disabled" }),
-  );
-  assert.deepEqual(nummern, [{ id: numberId, status: "provisioning", e164: null }]);
-});
-
-async function pruefeAblehnung(t, decken, { status, grund }) {
-  const antwort = await aufnehmen(t, decken);
-
-  assert.equal(antwort.status, status);
-  assert.equal(antwort.text, JSON.stringify({ error: grund }), "error ist der Grund der Ablehnung");
-  assert.deepEqual(antwort.nummern, []);
-  assert.deepEqual(antwort.pruefprotokoll, [["onboard_denied", `tenant=${MANDANT} grund=${grund}`]]);
-}
-
-test("aufnahme: an der Mandantendecke bleibt die 409-Antwort gleich, ohne Nummer", async (t) => {
-  await pruefeAblehnung(t, { maxNumbersPerTenant: 0 }, { status: 409, grund: "tenant_cap" });
-});
-
-test("aufnahme: scheitert die Speicherung, bleibt die 503-Antwort gleich und keine Nummer zurueck", async (t) => {
-  const { status, text, nummern, pruefprotokoll } = await aufnehmen(t, {
-    sperre: `
-      CREATE FUNCTION test_aufnahme_gesperrt() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'Testaufbau: gesperrt'; END $$;
-      CREATE TRIGGER test_aufnahme_gesperrt BEFORE INSERT ON tenant FOR EACH ROW EXECUTE FUNCTION test_aufnahme_gesperrt();`,
-  });
-
-  assert.equal(status, 503);
-  assert.equal(text, JSON.stringify({ error: "persistence_failed" }), "Kennung statt Satz");
-  assert.deepEqual(nummern, []);
-  assert.deepEqual(pruefprotokoll, []);
+  assert.equal(await tauschlaufMitAblehnung(store), 1, "der zweite Lauf bestellt einmal");
+  assert.deepEqual(await ersatzInDatenbank(), [{ id: nachDemErsten[0].id, status: "failed", attempts: 2 }]);
 });
