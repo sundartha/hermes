@@ -134,16 +134,18 @@ async function zeigeBestellung(plan, sitzung, ansicht) {
     return true;
   };
   checkout.on("change", zeige);
-  if (!zeige(geladen.actions.getSession())) return;
-
-  let { fassung } = zustimmung;
   const { actions } = geladen;
   const istVerworfen = () => verworfen;
   const neueKasse = () => buchen(ansicht);
+  const gutschein = bereiteGutscheinVor({ actions, neueKasse, verworfen: istVerworfen });
+  await gutschein.loeseAusDerAdresseEin();
+  if (!zeige(actions.getSession())) return;
+
+  let { fassung } = zustimmung;
   const kauf = {
     actions,
     neueKasse,
-    gutschein: bereiteGutscheinVor({ actions, neueKasse, verworfen: istVerworfen }),
+    gutschein,
     zeige,
     gezeigterPreis: () => JSON.stringify(gezeigt),
     verworfen: istVerworfen,
