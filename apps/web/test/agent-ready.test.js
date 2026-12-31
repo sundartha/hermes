@@ -259,6 +259,26 @@ test("MCP Registry: Domain-Nachweis und server.json fuer com.sundartha/hermes", 
   assert.ok(server.description.length <= REGISTRY_DESCRIPTION_MAX, "Registry-Beschreibung zu lang");
 });
 
+test("KI-Katalog: Verzeichnisse finden Hermes auf sundartha.com mit denselben Angaben wie im MCP Registry", () => {
+  const catalog = JSON.parse(readDist(".well-known/ai-catalog.json"));
+  const registryEntry = JSON.parse(
+    readFileSync(join(WEB_ROOT, "../../docs/mcp-registry/server.json"), "utf8"),
+  );
+  assert.deepEqual(catalog, {
+    specVersion: "1.0",
+    entries: [
+      {
+        identifier: "urn:air:sundartha.com:mcp:hermes",
+        type: "application/mcp-server-card+json",
+        data: {
+          ...registryEntry,
+          $schema: "https://static.modelcontextprotocol.io/schemas/v1/server-card.schema.json",
+        },
+      },
+    ],
+  });
+});
+
 test("Startseite: nichts Sichtbares fuer Agenten, strukturierte Daten aus dem Katalog", () => {
   const html = readDist("index.html");
   for (const marker of ["cursor://", "vscode:mcp", "Add to Cursor", "by Sundartha for me"]) {
