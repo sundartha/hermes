@@ -225,7 +225,7 @@ export function erzeugeStripe(umgebung, { werte, abgewieseneAufrufe, abgewiesene
   const bezahlung = erzeugeRechnungsBezahlung({ rechnungen, zahlungen, zahlungsmittel });
   const einmalrechnungen = einmalrechnungsWege({ kunden: kunden.speicher, rechnungen, zahlungen, preisZu });
   const tarifwechsel = erzeugeTarifwechsel({ abos, rechnungen, zahlungen, preisZu });
-  const verweise = { subscription: abos, customer: kunden.speicher, default_payment_method: zahlungsmittel, schedule: zeitplaene };
+  const verweise = { subscription: abos, customer: kunden.speicher, default_payment_method: zahlungsmittel, schedule: zeitplaene, latest_invoice: rechnungen };
   const aboWege = erzeugeAbos({ abos, wechsleTarif: tarifwechsel.wechsle, verweise });
   const zeitplanWege = erzeugeZeitplaene({ abos, zeitplaene });
   const wechsleMonat = erzeugeMonatswechsel({ abos, zeitplaene, preisZu, loeseZeitplan: zeitplanWege.loeseZeitplan });

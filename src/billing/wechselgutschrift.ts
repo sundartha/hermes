@@ -1,12 +1,16 @@
 import { z } from "zod";
 
-const RECHNUNGSZEILE = z.object({
+export const RECHNUNGSZEILE = z.object({
   amount: z.number().int(),
   discount_amounts: z.array(z.object({ amount: z.number().int() })).nullish(),
   period: z.object({ start: z.number() }),
   parent: z.object({ subscription_item_details: z.object({ proration: z.boolean() }).nullish() }).nullish(),
 });
 const RECHNUNGEN = z.array(z.object({ lines: z.object({ data: z.array(RECHNUNGSZEILE) }) }));
+
+export function nachRabatt({ amount, discount_amounts: rabatte }: Pick<z.infer<typeof RECHNUNGSZEILE>, "amount" | "discount_amounts">): number {
+  return (rabatte ?? []).reduce((rest, rabatt) => rest - rabatt.amount, amount);
+}
 
 interface Zeitraum {
   beginn: number;
@@ -33,7 +37,5 @@ export function gezahlterPreisAus(bezahlteRechnungen: unknown, periodenBeginn: n
   const monatspreis = zeilen.find(
     ({ parent, period }) => parent?.subscription_item_details?.proration === false && period.start === periodenBeginn,
   );
-  if (!monatspreis) return null;
-  const rabatte = monatspreis.discount_amounts ?? [];
-  return rabatte.reduce((rest, { amount }) => rest - amount, monatspreis.amount);
+  return monatspreis ? nachRabatt(monatspreis) : null;
 }
