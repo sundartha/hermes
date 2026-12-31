@@ -227,8 +227,9 @@ Merge-Commit; `git revert` des Commits als neuer PR nimmt ihn zurueck.
   Aenderung dort erst beim naechsten Bau aus anderem Anlass raus.
 - CSP beachten: keine Inline-Skripte, kein `eval`. three.js/WebGL ist mit
   `script-src 'self'` kompatibel, solange alles gebundelt ist.
-- `public/`-Assets werden nicht gehasht: bei Aenderungen Dateinamen
-  versionieren und pfadgenaue Cache-Header mitziehen.
+- `public/`-Assets werden nicht gehasht. Sie liegen bis zum naechsten Ausrollen
+  bei Cloudflare, und der Browser fragt immer nach. Eine geaenderte Datei
+  braucht deshalb keinen neuen Namen.
 - Ein Standardwert steht nur im Code. In `render.yaml` steht nur, was bei
   Render gelten soll.
 
@@ -305,8 +306,15 @@ auf 1.
 
 ## Edge Caching bei Render
 
-Handschritt fuer Antonio: Cloudflare liefert die unveraenderlichen Dateien der
-Website selbst aus, statt jede bei Hermes abzurufen.
+Handschritt fuer Antonio: Cloudflare liefert die Dateien der Website selbst aus,
+statt jede bei Hermes abzurufen: die unveraenderlichen unter `/_astro/` und
+ebenso Bilder, Schriften und Symbole. HTML fragt es immer nach, und jede
+Fehlerantwort ab 400 traegt `no-store`.
+
+Render leert den Zwischenspeicher nach jedem erfolgreichen Ausrollen. Fuer einen
+Rollback sagt Render das nicht zu: Danach pruefen, ob ein geaendertes Bild im
+alten Stand ankommt, sonst den Zwischenspeicher im Render-Dashboard von Hand
+leeren.
 
 1. Erst einschalten, wenn die Produktion 404-Antworten mit `no-store` schickt.
    `curl -sI https://app.sundartha.com/_astro/fehlt.js` zeigt dann 404 und
