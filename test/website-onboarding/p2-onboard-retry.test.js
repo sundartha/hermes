@@ -105,6 +105,24 @@ test("(b) Tenant mit lebender Nummer -> 409 already_provisioned", async () => {
   }
 });
 
+for (const [fall, fehler, status, error] of [
+  ["wegen der Höchstzahl an Nummern", "tenant_cap", 409, "tenant_cap"],
+  ["mit einem Grund, der keine Kennung ist", "Grund mit Leerzeichen", 400, "retry_rejected"],
+  ["mit einem leeren Grund", "", 400, "retry_rejected"],
+  ["ohne Grund", {}, 400, "retry_rejected"],
+]) {
+  test(`Stößt der Betreiber eine Nummer erneut an und das wird ${fall} abgelehnt, lautet die Antwort ${status} ${error}`, async () => {
+    const state = { ...makeDefaultState(), tenants: [subscriberTenant("t_abgelehnt", "sub-abgelehnt")] };
+    const app = await startRetryApp({ state, provisioning: fixedResultProvisioning({ ok: false, fehler }) });
+    try {
+      const res = await retryInProcess(app, { tenantId: "t_abgelehnt" });
+      assert.deepEqual({ status: res.status, body: await res.json() }, { status, body: { error } });
+    } finally {
+      await app.close();
+    }
+  });
+}
+
 test("(c) suspendierter/unbekannter Tenant -> 403 (Geld-Safety, kein Kauf)", async () => {
   const state = {
     ...makeDefaultState(),

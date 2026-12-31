@@ -153,11 +153,13 @@ async function einrichtungStarten() {
 async function exportNach(antwort, aufruf) {
   telnyxAntwort = { verzoegerungMs: 0, ...antwort };
   return mitTelemetrie(async ({ telemetrie, empfaenger }) => {
-    await aufruf().catch(() => {});
+    await aufruf();
     await telemetrie.spuele();
     return empfaenger.empfangen;
   });
 }
+
+const exportNachFehlschlag = (antwort, aufruf) => exportNach(antwort, () => assert.rejects(aufruf));
 
 const sucheUS = () => numberProvisioning("telnyx").searchNumbers({ countryCode: "US" });
 
@@ -194,13 +196,13 @@ for (const [vorgang, aufruf] of [
   ["preisliste-abfragen", () => preisliste("telnyx").preislisteLink()],
 ]) {
   test(`Drosselt Telnyx ${vorgang} mit 429, sieht der Betreiber den Aufruf als 429 und nicht als fehler`, async () => {
-    assert.deepEqual(zaehlerPunkte(await exportNach(SUCHE_429, aufruf)), [{ anbieter: "telnyx", vorgang, ergebnis: "429", wert: 1 }]);
+    assert.deepEqual(zaehlerPunkte(await exportNachFehlschlag(SUCHE_429, aufruf)), [{ anbieter: "telnyx", vorgang, ergebnis: "429", wert: 1 }]);
   });
 }
 
 test("S8: ein 500 mit '429' im Fehlertext zaehlt als fehler, nicht als 429, und die Nummer steht nirgends im Export", async () => {
   const text = `Number ${NUMMER_IM_FEHLERTEXT} not available, code 429`;
-  const exporte = await exportNach({ status: HTTP_FEHLER, koerper: { errors: [{ code: "20000", title: text }] } }, sucheUS);
+  const exporte = await exportNachFehlschlag({ status: HTTP_FEHLER, koerper: { errors: [{ code: "20000", title: text }] } }, sucheUS);
   assert.deepEqual(zaehlerPunkte(exporte), [{ anbieter: "telnyx", vorgang: "nummern-suchen", ergebnis: "fehler", wert: 1 }]);
   assert.ok(!JSON.stringify(exporte).includes(NUMMER_IM_FEHLERTEXT));
 });
@@ -319,11 +321,11 @@ test("Ein Fehlerwert ohne Eigenschaften wird unveraendert weitergeworfen und als
 
 test("Drosselcode: beim Nummernkauf zaehlt 429 mit Telnyx-Code 10011 (ohne Status am Fehler) als 429, ohne den Code als fehler", async () => {
   const kaufen = () => numberProvisioning("telnyx").orderNumber({ e164: "+12025550100", customerReference: "hermes-num_x" });
-  const mitCode = await exportNach({ status: HTTP_ZU_VIELE, koerper: { errors: [{ code: "10011", title: "Rate limit" }] } }, kaufen);
+  const mitCode = await exportNachFehlschlag({ status: HTTP_ZU_VIELE, koerper: { errors: [{ code: "10011", title: "Rate limit" }] } }, kaufen);
   assert.deepEqual(zaehlerPunkte(mitCode), [
     { anbieter: "telnyx", vorgang: "nummer-kaufen", ergebnis: "429", wert: 1 },
   ]);
-  const ohneCode = await exportNach({ status: HTTP_ZU_VIELE, koerper: { errors: [{ code: "99999", title: "Rate limit" }] } }, kaufen);
+  const ohneCode = await exportNachFehlschlag({ status: HTTP_ZU_VIELE, koerper: { errors: [{ code: "99999", title: "Rate limit" }] } }, kaufen);
   assert.deepEqual(zaehlerPunkte(ohneCode), [
     { anbieter: "telnyx", vorgang: "nummer-kaufen", ergebnis: "fehler", wert: 1 },
   ]);
