@@ -82,6 +82,20 @@ for (const [fall, nutzlast, erwartet] of [
     assert.deepEqual(telnyxWebhookEvents.parseCallControlEvent({ data: { event_type: "call.answered", payload: nutzlast } }), erwartet);
   });
 
+for (const { fall, gemeldet, gelesen } of [
+  { fall: "nur Ursache und SIP-Code", gemeldet: { hangup_cause: "timeout", sip_hangup_cause: "480" }, gelesen: { hangupCause: "timeout", sipHangupCause: "480" } },
+  { fall: "nur der SIP-Code", gemeldet: { sip_hangup_cause: "603" }, gelesen: { sipHangupCause: "603" } },
+  { fall: "nur die Ursache", gemeldet: { hangup_cause: "timeout" }, gelesen: { hangupCause: "timeout" } },
+  { fall: "nur wer aufgelegt hat", gemeldet: { hangup_source: "callee" }, gelesen: { hangupSource: "callee" } },
+  { fall: "ein Text mit Leerzeichen oder Semikolon fehlt", gemeldet: { hangup_cause: "x y", hangup_source: "y;z" }, gelesen: {} },
+  { fall: "eine Rufnummer fehlt", gemeldet: { hangup_source: "+4915112399871" }, gelesen: {} },
+  { fall: "eine Zahl statt eines Textes fehlt", gemeldet: { sip_hangup_cause: 480 }, gelesen: {} },
+])
+  test(`Eine Telnyx-Meldung nennt, warum aufgelegt wurde: ${fall}`, () => {
+    const meldung = { data: { event_type: "call.hangup", payload: { call_control_id: "cc_1", ...gemeldet } } };
+    assert.deepEqual(telnyxWebhookEvents.parseCallControlEvent(meldung), { ereignis: "aufgelegt", callControlId: "cc_1", ...gelesen });
+  });
+
 for (const { fall, typ, start_time, occurred_at, gewaehltUm } of [
   { fall: "die Meldung über die Wahl selbst zählt mit ihrer eigenen Zeit", typ: "call.initiated", occurred_at: "2026-12-29T12:00:02.000Z", gewaehltUm: "2026-12-29T12:00:02.000Z" },
   { fall: "beim Abheben zählt der genannte Beginn, nicht das Abheben", typ: "call.answered", start_time: "2026-12-29T12:00:02.000Z", occurred_at: "2026-12-29T12:00:15.000Z", gewaehltUm: "2026-12-29T12:00:02.000Z" },

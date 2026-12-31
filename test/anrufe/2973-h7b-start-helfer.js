@@ -7,8 +7,8 @@ export const MANDANT = "t_start_h7b";
 const LAUFENDE_ANRUFE_LESEN = "FROM anruf_frist WHERE art = 'beginn'";
 const ANGENOMMEN_VOR_DER_FRAGE_MS = 60_000;
 
-export const BEENDETER_ANRUF = "call_h7b_beendet";
-export const BEANTWORTETER_ANRUF = "call_h7b_beantwortet";
+const BEENDETER_ANRUF = "call_h7b_beendet";
+const BEANTWORTETER_ANRUF = "call_h7b_beantwortet";
 export const FREMDER_ANRUF = "call_h7b_nur_datenbank";
 const TOTE_INSTANZ = "tote-instanz:00000000-0000-4000-8000-000000000042";
 const OFFENE_FRAGE = { id: "c0", seq: 0, questions: ["Passt Donnerstag?"], status: "open", askedAt: new Date().toISOString(), answeredAt: null, answeredFacts: 0 };

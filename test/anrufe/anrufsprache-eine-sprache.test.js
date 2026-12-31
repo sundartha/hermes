@@ -21,6 +21,7 @@ const FAELLE = [
   { language: "de", gespraech: "de", begruessung: "de" },
   { language: undefined, gespraech: "en", begruessung: "en" },
   { language: null, gespraech: "en", begruessung: "en" },
+  { language: "", gespraech: "en", begruessung: "en" },
   { language: "ja", gespraech: "ja", begruessung: "en" },
   { language: "ar", gespraech: "ar", begruessung: "en" },
   { language: "es", gespraech: "es", begruessung: "en" },
@@ -29,7 +30,7 @@ const FAELLE = [
 ];
 
 for (const { language, gespraech, begruessung } of FAELLE)
-  test(`Anrufsprache ${language ?? `nicht gewählt (${language})`}: Der Agent spricht ${gespraech}, die Begrüßung ist auf ${begruessung}`, () => {
+  test(`Anrufsprache ${language || `nicht gewählt (${JSON.stringify(language)})`}: Der Agent spricht ${gespraech}, die Begrüßung ist auf ${begruessung}`, () => {
     const { providerLanguage, language: texte } = callLocaleOf({ call: { language } });
     assert.deepEqual({ gespraech: providerLanguage, begruessung: texte }, { gespraech, begruessung });
   });

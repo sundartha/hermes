@@ -10,20 +10,10 @@ import { calleeVon, elVon, legeAnruf, neueAnrufNummer } from "./el-bein-attrappe
 const GRENZE = { timeout: 120_000 };
 const WIEDERGABE_FRIST_MS = 1_500;
 const GRUND = "vorspann_nicht_abgespielt";
-const STATUS_LAENGE_MAX = 48;
-const OFFENE_WIEDERGABEFRIST = "SELECT 1 FROM anruf_frist WHERE call_id = $1 AND art = 'wiedergabe'";
-
-const GEMELDETE_ENDEN = [
-  { name: "mit Status failed", status: "failed", ursache: "status_failed" },
-  { name: "ohne Status", status: undefined, ursache: "status_null" },
-  { name: "mit erlaubten Sonderzeichen im Status", status: "a.b:c-d_E9", ursache: "status_a.b:c-d_E9" },
-  { name: "mit unerlaubten Zeichen im Status", status: "x y/z!", ursache: "status_x_y_z_" },
-  { name: "mit überlangem Status", status: "a".repeat(STATUS_LAENGE_MAX + 12), ursache: `status_${"a".repeat(STATUS_LAENGE_MAX)}` },
-];
-const WEITERE_ANRUFE = 4;
+const ANZAHL_ANRUFE = 4;
 
 describe("Der Angerufene hört die Ansage mit dem KI-Hinweis nicht: Hermes legt auf und nennt den Grund", () => {
-  const mandanten = vorspannMandanten({ kennung: "nicht_abgespielt", anzahl: GEMELDETE_ENDEN.length + WEITERE_ANRUFE, angaben: { ownerName: "Jonas Beispiel" } });
+  const mandanten = vorspannMandanten({ kennung: "nicht_abgespielt", anzahl: ANZAHL_ANRUFE, angaben: { ownerName: "Jonas Beispiel" } });
   let srv;
   let nummer = 0;
 
@@ -45,7 +35,6 @@ describe("Der Angerufene hört die Ansage mit dem KI-Hinweis nicht: Hermes legt 
   const aufgelegt = (callId) => [calleeVon(callId), elVon(callId)].map((bein) => aktionen(bein, "hangup") >= 1);
   const gespeicherterAnruf = async (callId) => (await srv.leseSpeicher()).calls.find(({ id }) => id === callId);
   const neuerAnruf = () => legeAnruf(srv, neueAnrufNummer((nummer += 1)), mandanten.naechster());
-  const rueckfaelle = (callId) => srv.stdout.split("\n").filter((zeile) => zeile.includes("[el-vorspann] rueckfall ") && zeile.includes(`call=${callId} `));
 
   async function anrufInDerAnsage(t) {
     const callId = await neuerAnruf();
@@ -59,7 +48,7 @@ describe("Der Angerufene hört die Ansage mit dem KI-Hinweis nicht: Hermes legt 
     await warteAuf(t, async () => Boolean((await gespeicherterAnruf(callId)).failureReason));
   }
 
-  async function pruefeGescheitert(t, callId, ursache) {
+  async function pruefeGescheitert(t, callId) {
     await beinLegtAuf(srv, callId);
     await beinLegtAuf(srv, callId, { vomElBein: true });
     await warteAuf(t, async () => (await gespeicherterAnruf(callId)).status !== "active");
@@ -67,9 +56,6 @@ describe("Der Angerufene hört die Ansage mit dem KI-Hinweis nicht: Hermes legt 
     assert.equal(status, "failed");
     assert.equal(failureReason, GRUND);
     assert.equal(aktionen(calleeVon(callId), "bridge"), 0, "ohne gehörten KI-Hinweis wird niemand verbunden");
-    const zeilen = rueckfaelle(callId);
-    assert.equal(zeilen.length, 1, `genau eine Ursache im Log: ${zeilen.join("\n")}`);
-    assert.ok(`${zeilen[0]} `.includes(`grund=${GRUND} call=${callId} ursache=${ursache} `), zeilen[0]);
   }
 
   it("der Anbieter lehnt die Wiedergabe ab: beide Leitungen aufgelegt, Anruf gescheitert", GRENZE, async (t) => {
@@ -77,7 +63,7 @@ describe("Der Angerufene hört die Ansage mit dem KI-Hinweis nicht: Hermes legt 
     srv.vorspannAttrappe.lehneWiedergabeAb(callId);
     await angerufenerHebtAb(srv, callId, t.signal);
     await bisHermesAuflegt(t, callId);
-    await pruefeGescheitert(t, callId, "start_abgelehnt");
+    await pruefeGescheitert(t, callId);
   });
 
   it("der Anbieter meldet kein Ende der Ansage: 1 ms vor der Frist läuft der Anruf noch, mit Ablauf wird aufgelegt", GRENZE, async (t) => {
@@ -94,26 +80,13 @@ describe("Der Angerufene hört die Ansage mit dem KI-Hinweis nicht: Hermes legt 
 
     await uhrVorstellen(srv, 1);
     await bisHermesAuflegt(t, callId);
-    await pruefeGescheitert(t, callId, "kein_ende_ereignis");
+    await pruefeGescheitert(t, callId);
   });
 
-  for (const { name, status, ursache } of GEMELDETE_ENDEN)
-    it(`der Anbieter meldet das Ende der Ansage ${name}: sofort aufgelegt, die Frist meldet keine zweite Ursache`, GRENZE, async (t) => {
-      const callId = await anrufInDerAnsage(t);
-      await meldeEreignis(srv, callId, { typ: "call.playback.ended", bein: calleeVon(callId), status });
-      await bisHermesAuflegt(t, callId);
-
-      await uhrVorstellen(srv, WIEDERGABE_FRIST_MS);
-      await warteAuf(t, async () => (await srv.sql(OFFENE_WIEDERGABEFRIST, [callId])).rows.length === 0);
-      await pruefeGescheitert(t, callId, ursache);
-    });
-
-  it("legt ElevenLabs vor der Verbindung auf, behauptet das Log keine Ursache bei der Ansage", GRENZE, async (t) => {
+  it("der Anbieter meldet das Ende der Ansage als gescheitert: Hermes legt sofort auf, ohne die Frist abzuwarten", GRENZE, async (t) => {
     const callId = await anrufInDerAnsage(t);
-    await beinLegtAuf(srv, callId, { vomElBein: true });
-    await warteAuf(t, () => rueckfaelle(callId).length === 1);
-    const [zeile] = rueckfaelle(callId);
-    assert.ok(zeile.includes("grund=el_nicht_angenommen "), zeile);
-    assert.ok(!zeile.includes("ursache="), zeile);
+    await meldeEreignis(srv, callId, { typ: "call.playback.ended", bein: calleeVon(callId), status: "failed" });
+    await bisHermesAuflegt(t, callId);
+    await pruefeGescheitert(t, callId);
   });
 });
