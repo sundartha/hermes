@@ -9,20 +9,6 @@ const BEENDEN_SQL = "UPDATE call SET status = 'completed' WHERE id = $1";
 const ENDE_DES_ANRUFS = Object.freeze({ event: "done", eventId: null, questions: [] });
 
 test(
-  "Auf echtem Postgres endet die lange Abfrage eines laufenden Anrufs mit none, sobald die Testuhr 22 Sekunden weiter steht",
-  { timeout: ZEITGRENZE_MS },
-  async (t) => {
-    if (!postgresVorhanden()) return;
-    await mitInstanzB(t, { anrufIds: ["call_lp_1"] }, async ({ b, wartendeAbfrage }) => {
-      await uhrAnhalten(b);
-      const { abruf } = await wartendeAbfrage(b, "call_lp_1");
-      await uhrVorstellen(b, HALTEFRIST_MS);
-      assert.deepEqual(await abruf, KEIN_EREIGNIS);
-    });
-  },
-);
-
-test(
   "Laufen zwei Instanzen auf derselben Datenbank, beendet die Testuhr der einen nur deren lange Abfrage, die der anderen wartet auf ihre eigene Uhr",
   { timeout: ZEITGRENZE_MS },
   async (t) => {

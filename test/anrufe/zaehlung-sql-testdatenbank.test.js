@@ -39,7 +39,7 @@ async function legeAn(store, { tenantId, to, requestedBy = null }) {
   return call;
 }
 
-test("ZAEHLUNG-3R: die Zaehlung filtert nach Mandant, setzt den Kontext selbst und liefert unter fremdem Kontext dasselbe", async () => {
+test("Jeder Kunde zählt nur seine eigenen Anrufe", async () => {
   const db = await testdatenbankAlsRolleOhneSuperuser();
   const store = await mitKunden(db);
   await legeAn(store, { tenantId: KUNDE, to: ZIEL });
@@ -53,13 +53,13 @@ test("ZAEHLUNG-3R: die Zaehlung filtert nach Mandant, setzt den Kontext selbst u
   }
 });
 
-test("ZAEHLUNG-3S: ohne Mandant wird nicht gezaehlt, sondern abgelehnt", async () => {
+test("Ohne Angabe des Kunden wird nicht gezählt, sondern abgelehnt", async () => {
   const db = await testdatenbankAlsRolleOhneSuperuser();
   const store = await mitKunden(db);
   await assert.rejects(store.countOutboundCallsSince(SEIT_FRUEH, {}), /tenantId/);
 });
 
-test("ZAEHLUNG-5S: ein bestaetigt angelegter Anruf steht auf einer zweiten Instanz derselben Datenbank sofort in der Zaehlung", async () => {
+test("Ein bestätigt angelegter Anruf steht auf einer zweiten Instanz derselben Datenbank sofort in der Zählung", async () => {
   const db = await testdatenbankAlsRolleOhneSuperuser();
   const a = await mitKunden(db);
   const b = await neueInstanz(db);
@@ -70,24 +70,43 @@ test("ZAEHLUNG-5S: ein bestaetigt angelegter Anruf steht auf einer zweiten Insta
   assert.equal(await b.countOutboundCallsSince(SEIT_FRUEH, { tenantId: KUNDE, requestedBy: "andere" }), 0);
 });
 
-test("ZAEHLUNG-4S: ein Datenbankfehler beim Anlegen oder Zaehlen wirft, statt 0 oder einen Anruf vorzutaeuschen", async () => {
+const versteckeAnrufe = (db) => db.exec("ALTER TABLE call RENAME TO call_versteckt");
+
+test("Scheitert das Anlegen eines Anrufs an der Datenbank, erfährt es der Aufrufer, statt dass ein Anruf vorgetäuscht wird", async () => {
   const db = await testdatenbankAlsRolleOhneSuperuser();
   const store = await mitKunden(db);
   const call = store.createCall({ direction: "outbound", from: "+4930555000300", to: ZIEL, goal: "Test", tenantId: KUNDE });
-  await db.exec("ALTER TABLE call RENAME TO call_versteckt");
+  await versteckeAnrufe(db);
+
   await assert.rejects(store.persistCall(call.id));
+});
+
+test("Scheitert das Zählen an der Datenbank, erfährt es der Aufrufer, statt dass 0 Anrufe gemeldet werden", async () => {
+  const db = await testdatenbankAlsRolleOhneSuperuser();
+  const store = await mitKunden(db);
+  await versteckeAnrufe(db);
+
   await assert.rejects(store.countOutboundCallsSince(SEIT_FRUEH, { tenantId: KUNDE }));
 });
 
-test("ZAEHLUNG-6: eingehende Anrufe zaehlen nicht, ein Anruf genau zur Fenstergrenze zaehlt, einer davor nicht", async () => {
+test("Eingehende Anrufe zählen nicht", async () => {
   const db = await testdatenbankAlsRolleOhneSuperuser();
   const store = await mitKunden(db);
   const eingehend = store.createCall({ direction: "inbound", from: ZIEL, to: "+4930555000300", tenantId: KUNDE });
   await store.persistCall(eingehend.id);
+
+  assert.equal(await store.countOutboundCallsSince(SEIT_FRUEH, { tenantId: KUNDE }), 0);
+});
+
+test("Ein Anruf genau an der Fenstergrenze zählt, einer eine Millisekunde davor nicht", async () => {
+  const db = await testdatenbankAlsRolleOhneSuperuser();
+  const store = await mitKunden(db);
   const genau = await legeAn(store, { tenantId: KUNDE, to: ZIEL });
-  const davor = await legeAn(store, { tenantId: KUNDE, to: ZIEL });
+  const davor = await legeAn(store, { tenantId: KUNDE, to: ANDERES_ZIEL });
   await setzeKontext(db, KUNDE);
   await db.query(`UPDATE call SET started_at = $2 WHERE id = $1`, [genau.id, GRENZE]);
   await db.query(`UPDATE call SET started_at = $2 WHERE id = $1`, [davor.id, VOR_DER_GRENZE]);
-  assert.equal(await store.countOutboundCallsSince(GRENZE, { tenantId: KUNDE }), 1);
+
+  assert.equal(await store.countOutboundCallsSince(GRENZE, { tenantId: KUNDE, to: ZIEL }), 1, "genau an der Grenze");
+  assert.equal(await store.countOutboundCallsSince(GRENZE, { tenantId: KUNDE, to: ANDERES_ZIEL }), 0, "eine Millisekunde davor");
 });

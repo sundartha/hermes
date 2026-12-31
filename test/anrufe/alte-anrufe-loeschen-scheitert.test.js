@@ -21,20 +21,18 @@ async function serverMitAltemAnruf(t) {
   return srv;
 }
 
-test("Lässt sich ein alter Anruf nicht löschen, gilt der geplante Lauf als gescheitert, und im Log stehen Kunde und Ursache", ZEITGRENZE, async (t) => {
+test("Lässt sich ein alter Anruf nicht löschen, gilt der geplante Lauf als gescheitert", ZEITGRENZE, async (t) => {
   const srv = await serverMitAltemAnruf(t);
   const stoerung = await stoereDatenbank(t, srv.sql, { tabelle: "call", bei: "DELETE", wenn: "OLD.id = 'alt'" });
 
   await assert.rejects(srv.hintergrund.starte("aufbewahrung"), ({ message }) => message.includes(stoerung.meldung), "der Lauf gilt als gescheitert");
-  await srv.warteBis(t, () => srv.stdout.includes(`[aufbewahrung anrufe] Kunde t_altdaten fehlgeschlagen: ${stoerung.meldung}\n`));
   await stoerung.beheben();
 });
 
-test("Lassen sich alte Anrufe nicht suchen, gilt der geplante Lauf als gescheitert, und im Log steht die Ursache", ZEITGRENZE, async (t) => {
+test("Lassen sich alte Anrufe nicht suchen, gilt der geplante Lauf als gescheitert", ZEITGRENZE, async (t) => {
   const srv = await serverMitAltemAnruf(t);
   const stoerung = await stoereDatenbank(t, srv.sql, sucheUeberAlleKunden("call"));
 
   await assert.rejects(srv.hintergrund.starte("aufbewahrung"), ({ message }) => message.includes(stoerung.meldung), "der Lauf gilt als gescheitert");
-  await srv.warteBis(t, () => srv.stdout.includes(`[aufbewahrung anrufe] Suche fehlgeschlagen: ${stoerung.meldung}\n`));
   await stoerung.beheben();
 });

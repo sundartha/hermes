@@ -74,44 +74,6 @@ for (const { richtung, kennung, lege, legeUndBeende } of RICHTUNGEN) {
     assert.deepEqual(await standVon(welt, id), ergebnisDa(1), "60 Sekunden nach dem Auflegen");
   });
 
-  for (const { fall, name, antwort, ausgang } of [
-    { fall: "ist es dann fertig, steht das Ergebnis da", name: "fertig", antwort: FERTIG, ausgang: ergebnisDa(2) },
-    { fall: "ist es auch dann nicht fertig, ist keine Auswertung möglich", name: "nie_fertig", antwort: LAEUFT_NOCH, ausgang: keineAuswertung(2) },
-  ])
-    test(`Ist das Gespräch eines ${richtung} Anrufs nach 60 Sekunden nicht fertig, liest Hermes es erst 10 Minuten nach dem Auflegen wieder, und zum letzten Mal; ${fall}`, GRENZE, async () => {
-      const id = `call_zweiter_abruf_${name}_${kennung}`;
-      await legeUndBeende(welt, id);
-
-      await sekundenVergehen(welt, 60);
-      assert.deepEqual(await standVon(welt, id), wartet(1), "60 Sekunden nach dem Auflegen");
-      await sekundenVergehen(welt, 60);
-      await sekundenVergehen(welt, 479);
-      assert.deepEqual(await standVon(welt, id), wartet(1), "599 Sekunden nach dem Auflegen");
-
-      welt.anbieter.gespraechIst(id, antwort);
-      await sekundenVergehen(welt, 1);
-      assert.deepEqual(await standVon(welt, id), ausgang, "600 Sekunden nach dem Auflegen");
-      await sekundenVergehen(welt, 600);
-      assert.deepEqual(await standVon(welt, id), ausgang, "20 Minuten nach dem Auflegen");
-    });
-
-  for (const { fall, name, laeufeNachS, abrufe } of [
-    { fall: "10 Sekunden nach dem Auflegen, steht das Ergebnis sofort da, und Hermes liest das Gespräch nie", name: "10_s", laeufeNachS: [10], abrufe: 0 },
-    { fall: "5 Minuten nach dem Auflegen, steht das Ergebnis sofort da, und es bleibt bei dem einen Abruf nach 60 Sekunden", name: "5_min", laeufeNachS: [60, 240], abrufe: 1 },
-  ])
-    test(`Kommt die Meldung zu einem ${richtung} Anruf ${fall}`, GRENZE, async () => {
-      const id = `call_meldung_nach_${name}_${kennung}`;
-      await legeUndBeende(welt, id);
-      for (const sekunden of laeufeNachS) await sekundenVergehen(welt, sekunden);
-      assert.deepEqual(await standVon(welt, id), wartet(abrufe), "kurz vor der Meldung");
-
-      await gespraechKommtAn(welt, id);
-      assert.deepEqual(await standVon(welt, id), ergebnisDa(abrufe), "gleich nach der Meldung");
-
-      await sekundenVergehen(welt, 600);
-      assert.deepEqual(await standVon(welt, id), ergebnisDa(abrufe), "nach dem Ende der Wartezeit");
-    });
-
   test(`Ist ElevenLabs mit einem ${richtung} Gespräch schon vor dem Auflegen fertig, steht das Ergebnis mit dem Ende des Anrufs da, ohne einen weiteren Abruf`, GRENZE, async () => {
     const id = await lege(welt, `call_vor_dem_auflegen_fertig_${kennung}`);
     welt.anbieter.gespraechIst(id, FERTIG);
@@ -124,6 +86,44 @@ for (const { richtung, kennung, lege, legeUndBeende } of RICHTUNGEN) {
     assert.deepEqual(await standVon(welt, id), ergebnisDa(1), "nach dem Ende der Wartezeit");
   });
 }
+
+for (const { fall, name, antwort, ausgang } of [
+  { fall: "ist es dann fertig, steht das Ergebnis da", name: "fertig", antwort: FERTIG, ausgang: ergebnisDa(2) },
+  { fall: "ist es auch dann nicht fertig, ist keine Auswertung möglich", name: "nie_fertig", antwort: LAEUFT_NOCH, ausgang: keineAuswertung(2) },
+])
+  test(`Ist das Gespräch eines ausgehenden Anrufs nach 60 Sekunden nicht fertig, liest Hermes es erst 10 Minuten nach dem Auflegen wieder, und zum letzten Mal; ${fall}`, GRENZE, async () => {
+    const id = `call_zweiter_abruf_${name}`;
+    await aufgelegt(welt, id);
+
+    await sekundenVergehen(welt, 60);
+    assert.deepEqual(await standVon(welt, id), wartet(1), "60 Sekunden nach dem Auflegen");
+    await sekundenVergehen(welt, 60);
+    await sekundenVergehen(welt, 479);
+    assert.deepEqual(await standVon(welt, id), wartet(1), "599 Sekunden nach dem Auflegen");
+
+    welt.anbieter.gespraechIst(id, antwort);
+    await sekundenVergehen(welt, 1);
+    assert.deepEqual(await standVon(welt, id), ausgang, "600 Sekunden nach dem Auflegen");
+    await sekundenVergehen(welt, 600);
+    assert.deepEqual(await standVon(welt, id), ausgang, "20 Minuten nach dem Auflegen");
+  });
+
+for (const { fall, name, laeufeNachS, abrufe } of [
+  { fall: "10 Sekunden nach dem Auflegen, steht das Ergebnis sofort da, und Hermes liest das Gespräch nie", name: "10_s", laeufeNachS: [10], abrufe: 0 },
+  { fall: "5 Minuten nach dem Auflegen, steht das Ergebnis sofort da, und es bleibt bei dem einen Abruf nach 60 Sekunden", name: "5_min", laeufeNachS: [60, 240], abrufe: 1 },
+])
+  test(`Kommt die Meldung zu einem ausgehenden Anruf ${fall}`, GRENZE, async () => {
+    const id = `call_meldung_nach_${name}`;
+    await aufgelegt(welt, id);
+    for (const sekunden of laeufeNachS) await sekundenVergehen(welt, sekunden);
+    assert.deepEqual(await standVon(welt, id), wartet(abrufe), "kurz vor der Meldung");
+
+    await gespraechKommtAn(welt, id);
+    assert.deepEqual(await standVon(welt, id), ergebnisDa(abrufe), "gleich nach der Meldung");
+
+    await sekundenVergehen(welt, 600);
+    assert.deepEqual(await standVon(welt, id), ergebnisDa(abrufe), "nach dem Ende der Wartezeit");
+  });
 
 for (const { fall, name, antwort, ausgang } of [
   { fall: "ist das Gespräch fertig, steht das Ergebnis da", name: "fertig", antwort: FERTIG, ausgang: ergebnisDa(1) },

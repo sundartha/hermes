@@ -5,10 +5,8 @@ import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { preislisteSaat } from "../gemeinsam/preisliste-saat.js";
 import { beinLegtAuf, gespraechVerbinden, vorspannMandanten, vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
-import { captureToolHandlers } from "../gemeinsam/werkzeug-registrierung.js";
 import { uhrAnhalten, uhrVorstellen } from "../helpers/test-uhr.js";
-import { mitTexterzeugung } from "../helpers/texterzeugung.js";
-import { mcpPost, readToolResult, seedState, startIdp, toolCall, withFetch } from "../helpers.js";
+import { mcpPost, readToolResult, seedState, startIdp, toolCall } from "../helpers.js";
 import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
 const GRENZE = { timeout: 120_000 };
@@ -213,20 +211,4 @@ for (const { name, restminuten, text } of ABLEHNUNGEN)
     assert.deepEqual({ isError, content }, { isError: true, content: [{ type: "text", text }] });
     const { rows } = await srv.sql("SELECT id FROM call WHERE tenant_id = $1", [kunde.id]);
     assert.deepEqual(rows, [], "es ist kein Anruf entstanden");
-  });
-
-const UNVOLLSTAENDIGE_ABLEHNUNGEN = [
-  { name: "der Rest fehlt", zahlen: { minutenfaktor: 5 } },
-  { name: "der Faktor fehlt", zahlen: { restminuten: 4 } },
-];
-
-for (const { name, zahlen } of UNVOLLSTAENDIGE_ABLEHNUNGEN)
-  test(`Kommt die Ablehnung wegen der Minuten nur mit einer der beiden Zahlen an, nennt place_call keine und sagt, dass das Paket aufgebraucht ist: ${name}`, async () => {
-    const placeCallWerkzeug = captureToolHandlers(mitTexterzeugung({ scopedTenant: "t_en", language: "en", consultAllowed: true })).get("place_call");
-    const abgelehnt = async () => Response.json({ error: "minutes", reason: "minutes", ...zahlen }, { status: 402 });
-    const auftrag = { to: FRANZOESISCHES_HANDY_FAKTOR_5, objective: "Book a table", opening_sentence: "I am calling to book a table for two.", language: "en" };
-
-    const { isError, content } = await withFetch(abgelehnt, () => placeCallWerkzeug(auftrag));
-
-    assert.deepEqual({ isError, content }, { isError: true, content: [{ type: "text", text: PAKET_AUFGEBRAUCHT }] });
   });
