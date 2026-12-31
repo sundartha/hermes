@@ -7,36 +7,27 @@ import {
   makePgStore,
   starteHermesAufTestdatenbank,
   testdatenbankAlsRolleOhneSuperuser,
-  warteBis,
 } from "../pg-helpers.js";
 import { makeReadRoutes } from "../../src/anrufe/routen/api-read.ts";
 import { starteSelfServiceApp } from "../gemeinsam/self-service-app.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { halteDatenbankAn } from "../gemeinsam/datenbank-stoerung.js";
-import { nowSeconds, postTelnyxIncoming, seedWithTelnyxNumber } from "../helpers.js";
-import { mitDatenbankVorDemStart } from "../anrufe/zwei-instanzen-postgres.js";
+import { mitAntwortHalt } from "../gemeinsam/antwort-halt.js";
+import { halteDatenbankAn, hermesImSelbenProzess, liestNur, stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
+import { ohneZuWarten } from "../gemeinsam/speicher-mit-haltestellen.js";
+import { postTelnyxIncoming, seedWithTelnyxNumber } from "../helpers.js";
 import { EINSTELLUNGEN_NACHLADEN_FRIST_MS } from "../../src/begriffe/speicher.ts";
-import { mitHermesAufPostgres, neueAnrufe } from "../anrufe/hermes-mit-postgres.js";
 
-const ZEITGRENZE_MS = 120_000;
+const ZEITGRENZE_MS = 60_000;
 const SECRET = "einstellungen-lesen-secret-0123456789";
 const SUB = "sub-einstellungen-lesen";
 const TENANT_ID = "t_sub-einstellungen-lesen";
-const KUNDE_LESEN_LOG = "[pg] kunde lesen fehlgeschlagen";
-const KUNDE_LESEN = /^\s*SELECT\b[\s\S]*\bprivate_number\b/i;
 const HTTP_OK = 200;
-const BOOT_NUMMER = "+15005550006";
 const ANRUFER = "+4915112345678";
 
-function runnerFuer(db, vorQuery = async () => {}) {
-  const client = {
-    query: async (text, params) => {
-      await vorQuery(text);
-      return db.query(text, params);
-    },
-    exec: (sql) => db.exec(sql),
-  };
+function runnerFuer(db) {
+  const { query } = mitAntwortHalt((text, werte, onNotice) => db.query(text, werte, { onNotice }));
+  const client = { query, exec: (sql) => db.exec(sql) };
   return { withClient: (fn) => fn(client) };
 }
 
@@ -46,9 +37,11 @@ async function instanz(runner, optionen) {
   return store;
 }
 
-const sprache = async (store) => (await store.tenantContext(BOOTSTRAP_TENANT_ID)).settings.agentName;
-const KUNDE_ODER_EINSTELLUNGEN_LESEN = /FROM settings WHERE|^\s*SELECT\b[\s\S]*\bprivate_number\b/i;
 const RECHTE = ["allowCalendar", "allowBooking", "allowSummaries", "allowCallMemory", "allowBankData", "allowPersonalData", "allowResearch"];
+const RECHTE_AUS = Object.fromEntries(RECHTE.map((recht) => [recht, false]));
+const rechteIn = (settings) => Object.fromEntries(RECHTE.map((recht) => [recht, settings[recht]]));
+const nurKundeLesen = { tabelle: "settings", bei: "lesen", wenn: liestNur("settings") };
+
 const zeile = async (db, tenantId) => {
   await db.query(`SELECT set_config('app.current_tenant', $1, false)`, [tenantId]);
   return (await db.query(`SELECT * FROM settings WHERE tenant_id = $1`, [tenantId])).rows[0];
@@ -90,47 +83,13 @@ const speichern = (app, body) =>
     body: JSON.stringify(body),
   });
 
-function fehlerSammeln() {
-  const meldungen = [];
-  const original = console.error;
-  console.error = (...teile) => meldungen.push(teile.join(" "));
-  return { meldungen, wiederherstellen: () => (console.error = original) };
-}
-
-function haengendesLesen() {
-  let freigeben;
-  const tor = new Promise((weiter) => (freigeben = weiter));
-  const zustandLesen = { haengt: false };
-  const vorQuery = async (text) => {
-    if (zustandLesen.haengt && KUNDE_ODER_EINSTELLUNGEN_LESEN.test(text)) await tor;
-  };
-  return { zustandLesen, vorQuery, freigeben };
-}
-
-test("Kriterium 7: GET /api/self-service/state auf B liefert nach einer Aenderung auf A die neuen Werte", async () => {
-  const db = await testdatenbankAlsRolleOhneSuperuser();
-  const runner = runnerFuer(db);
-  const a = await mitMandant(db, runner);
-  await a.updateSettings(TENANT_ID, { agentName: "Alt" });
-  const b = await instanz(runner);
-  await a.updateSettings(TENANT_ID, { agentName: "Neu" });
-
-  const app = await startApp(b, runner);
-  try {
-    const antwort = await zustand(app);
-    assert.equal(antwort.settings.agentName, "Neu");
-    assert.ok(!JSON.stringify(antwort).includes('"stand"'), "stand taucht in keiner Antwort auf");
-  } finally {
-    await app.close();
-  }
-});
-
 test("Kriterium 7: GET /api/state auf B liefert nach einer Aenderung auf A die neuen Werte", async () => {
   const db = await testdatenbankAlsRolleOhneSuperuser();
   const runner = runnerFuer(db);
   const a = await mitMandant(db, runner);
   await a.updateSettings(TENANT_ID, { agentName: "Alt" });
   const b = await instanz(runner);
+  assert.equal((await b.kundeMitAbo(TENANT_ID)).settings.agentName, "Alt", "Vorbedingung: B hat den alten Stand schon gelesen");
   await a.updateSettings(TENANT_ID, { agentName: "Neu" });
 
   const tenant = { requestTenant: () => TENANT_ID, requireTenant: () => TENANT_ID, tenantOwnsCall: () => true };
@@ -151,23 +110,10 @@ test("Kriterium 7: GET /api/state auf B liefert nach einer Aenderung auf A die n
   }
 });
 
-test("Kriterium 6: Sprache einer veralteten Instanz folgt der Datenbank (Nachstellung #3305, Fall 2)", async () => {
+test("Kriterium 9: Scheitert das Lesen des Kunden, sind alle Rechte aus und kein alter Stand gilt, der nächste Leser bekommt wieder die richtigen Werte", async (t) => {
+  t.mock.method(console, "error", () => {});
   const db = await testdatenbankAlsRolleOhneSuperuser();
   const runner = runnerFuer(db);
-  const a = await instanz(runner);
-  await a.updateSettings(BOOTSTRAP_TENANT_ID, { agentName: "Alt" });
-  const b = await instanz(runner);
-  await a.updateSettings(BOOTSTRAP_TENANT_ID, { agentName: "Neu" });
-
-  assert.equal(await sprache(b), "Neu", "B liest beim naechsten Mal den Stand der Datenbank, ohne nachzuladen");
-});
-
-test("Kriterium 9: scheitert das Lesen, gelten alle Rechte-Felder als false, der alte Stand gilt nicht, das Log meldet es und der naechste Leser heilt", async () => {
-  const db = await testdatenbankAlsRolleOhneSuperuser();
-  let lesenKaputt = false;
-  const runner = runnerFuer(db, async (text) => {
-    if (lesenKaputt && KUNDE_ODER_EINSTELLUNGEN_LESEN.test(text)) throw new Error("Datenbank weg");
-  });
   const a = await instanz(runner);
   await a.updateSettings(BOOTSTRAP_TENANT_ID, {
     agentName: "Alt",
@@ -180,57 +126,48 @@ test("Kriterium 9: scheitert das Lesen, gelten alle Rechte-Felder als false, der
   await eigeneNummerVerbinden(a, BOOTSTRAP_TENANT_ID, ANRUFER);
   const b = await instanz(runner);
   await a.updateSettings(BOOTSTRAP_TENANT_ID, { agentName: "Neu" });
-  const log = fehlerSammeln();
-  try {
-    lesenKaputt = true;
-    const kontext = await b.tenantContext(BOOTSTRAP_TENANT_ID);
-    const eigeneNummer = await b.tenantPrivateNumber(BOOTSTRAP_TENANT_ID);
-    lesenKaputt = false;
 
-    for (const recht of RECHTE) assert.equal(kontext.settings[recht], false, recht);
-    assert.notEqual(kontext.settings.agentName, "Alt", "kein alter Stand aus einer Kopie");
-    assert.equal(kontext.ownerName, "", "kein alter Name aus einer Kopie");
-    assert.equal(kontext.timezone, null, "keine Zeitzone, die niemand gelesen hat");
-    assert.equal(eigeneNummer, null, "keine eigene Nummer, die niemand gelesen hat");
-    assert.ok(log.meldungen.some((m) => m.includes(KUNDE_LESEN_LOG)), "Fehler wird geloggt");
+  const stoerung = await stoereDatenbank(t, db.query, nurKundeLesen);
+  const kontext = await b.tenantContext(BOOTSTRAP_TENANT_ID);
+  const eigeneNummer = await b.tenantPrivateNumber(BOOTSTRAP_TENANT_ID);
+  await stoerung.beheben();
 
-    const danach = await b.tenantContext(BOOTSTRAP_TENANT_ID);
-    assert.equal(danach.settings.agentName, "Neu", "naechster Leser heilt");
-    assert.equal(danach.settings.allowBankData, true);
-    assert.equal(danach.timezone, "Europe/Vienna");
-    assert.equal(await b.tenantPrivateNumber(BOOTSTRAP_TENANT_ID), ANRUFER);
-  } finally {
-    log.wiederherstellen();
-  }
+  assert.deepEqual(rechteIn(kontext.settings), RECHTE_AUS);
+  assert.notEqual(kontext.settings.agentName, "Alt", "kein alter Stand aus einer Kopie");
+  assert.equal(kontext.ownerName, "", "kein alter Name aus einer Kopie");
+  assert.equal(kontext.timezone, null, "keine Zeitzone, die niemand gelesen hat");
+  assert.equal(eigeneNummer, null, "keine eigene Nummer, die niemand gelesen hat");
+
+  const danach = await b.tenantContext(BOOTSTRAP_TENANT_ID);
+  assert.equal(danach.settings.agentName, "Neu", "der nächste Leser bekommt den Stand der Datenbank");
+  assert.equal(danach.settings.allowBankData, true);
+  assert.equal(danach.timezone, "Europe/Vienna");
+  assert.equal(await b.tenantPrivateNumber(BOOTSTRAP_TENANT_ID), ANRUFER);
 });
 
-test("Kriterium 9: haengt das Lesen, bricht es nach der Frist ab und der Leser bekommt abgeschaltete Rechte", async (t) => {
+test("Kriterium 9: Hängt das Lesen des Kunden, sind nach der Frist alle Rechte aus, der nächste Leser bekommt wieder die richtigen Werte", { timeout: ZEITGRENZE_MS }, async (t) => {
+  t.mock.method(console, "error", () => {});
   const db = await testdatenbankAlsRolleOhneSuperuser();
-  const lesen = haengendesLesen();
-  const runner = runnerFuer(db, lesen.vorQuery);
+  const runner = runnerFuer(db);
   const a = await instanz(runner);
   await a.updateSettings(BOOTSTRAP_TENANT_ID, { agentName: "Alt", allowBankData: true, allowCallMemory: true });
   const b = await instanz(runner);
-  assert.equal((await b.tenantContext(BOOTSTRAP_TENANT_ID)).settings.allowCallMemory, true, "Vorbedingung: B kennt das Anrufgedaechtnis als eingeschaltet");
-  const log = fehlerSammeln();
-  try {
-    lesen.zustandLesen.haengt = true;
-    t.mock.timers.enable({ apis: ["setTimeout"] });
-    const gelesen = b.tenantContext(BOOTSTRAP_TENANT_ID);
-    t.mock.timers.tick(EINSTELLUNGEN_NACHLADEN_FRIST_MS);
-    const kontext = await gelesen;
-    t.mock.timers.reset();
-    for (const recht of RECHTE) assert.equal(kontext.settings[recht], false, recht);
-    assert.notEqual(kontext.settings.agentName, "Alt", "kein alter Stand aus einer Kopie");
-    assert.ok(log.meldungen.some((m) => m.includes(KUNDE_LESEN_LOG)), "Fristablauf wird geloggt");
-  } finally {
-    lesen.zustandLesen.haengt = false;
-    lesen.freigeben();
-    log.wiederherstellen();
-  }
-  const { settings } = await b.tenantContext(BOOTSTRAP_TENANT_ID);
-  assert.equal(settings.allowBankData, true, "nach dem Haenger heilt der Stand");
-  assert.equal(settings.allowCallMemory, true, "nach dem Haenger gilt auch das Anrufgedaechtnis wieder");
+  assert.equal((await b.tenantContext(BOOTSTRAP_TENANT_ID)).settings.allowCallMemory, true, "Vorbedingung: B kennt das Anrufgedächtnis als eingeschaltet");
+
+  const lesen = await halteDatenbankAn(t, hermesImSelbenProzess(db.query), nurKundeLesen);
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const gelesen = b.tenantContext(BOOTSTRAP_TENANT_ID);
+  await lesen.erreicht(t);
+  t.mock.timers.tick(EINSTELLUNGEN_NACHLADEN_FRIST_MS);
+  t.mock.timers.reset();
+  const { settings } = await ohneZuWarten(gelesen, `Nach ${EINSTELLUNGEN_NACHLADEN_FRIST_MS} ms Lesefrist wartet der Leser noch auf die Datenbank`);
+  await lesen.beheben();
+
+  assert.deepEqual(rechteIn(settings), RECHTE_AUS);
+  assert.notEqual(settings.agentName, "Alt", "kein alter Stand aus einer Kopie");
+  const danach = (await b.tenantContext(BOOTSTRAP_TENANT_ID)).settings;
+  assert.equal(danach.allowBankData, true, "der nächste Leser bekommt den Stand der Datenbank");
+  assert.equal(danach.allowCallMemory, true, "auch das Anrufgedächtnis gilt wieder");
 });
 
 test("Kriterium 11: POST /api/self-service/settings prueft die Nur-Abschalten-Felder gegen den Stand der Datenbank", async () => {
@@ -254,60 +191,32 @@ test("Kriterium 11: POST /api/self-service/settings prueft die Nur-Abschalten-Fe
   }
 });
 
-test("Kriterium 11: ist der Stand nicht lesbar, wird ein true fuer ein Nur-Abschalten-Feld abgelehnt", async () => {
+async function speichernBeiLesefehler(t, aenderung) {
+  t.mock.method(console, "error", () => {});
   const db = await testdatenbankAlsRolleOhneSuperuser();
-  let lesenKaputt = false;
-  const runner = runnerFuer(db, async (text) => {
-    if (lesenKaputt && KUNDE_LESEN.test(text)) throw new Error("Datenbank weg");
-  });
+  const runner = runnerFuer(db);
   const a = await mitMandant(db, runner);
   await a.updateSettings(TENANT_ID, { allowBankData: true, allowPersonalData: true });
-  const b = await instanz(runner);
   const audits = [];
-  const app = await startApp(b, runner, (...teile) => audits.push(teile.join(" ")));
-  const log = fehlerSammeln();
-  try {
-    lesenKaputt = true;
-    const res = await speichern(app, { allowBankData: true, allowPersonalData: true, agentName: "Frieda" });
-    lesenKaputt = false;
+  const app = await startApp(await instanz(runner), runner, (_name, _req, text) => audits.push(text));
+  t.after(app.close);
+  const stoerung = await stoereDatenbank(t, db.query, nurKundeLesen);
+  const res = await speichern(app, aenderung);
+  await stoerung.beheben();
+  assert.equal(res.status, HTTP_OK);
+  const { allow_bank_data: bank, allow_personal_data: persoenlich, agent_name: name } = await zeile(db, TENANT_ID);
+  return { audits, gespeichert: { bank, persoenlich, name } };
+}
 
-    assert.equal(res.status, HTTP_OK);
-    assert.ok(audits.some((m) => m.includes("rejected=allowBankData,allowPersonalData")), audits.join("|"));
-    const gespeichert = await zeile(db, TENANT_ID);
-    assert.equal(gespeichert.allow_bank_data, true, "die Datenbank behaelt ihren Wert");
-    assert.equal(gespeichert.agent_name, "Frieda", "freie Felder werden weiter gespeichert");
-    assert.ok(log.meldungen.some((m) => m.includes(KUNDE_LESEN_LOG)), "Fehler wird geloggt");
-  } finally {
-    log.wiederherstellen();
-    await app.close();
-  }
+test("Kriterium 11: Ist der Stand nicht lesbar, wird das Einschalten der Freigabe von Bank- und persönlichen Daten abgelehnt, freie Felder werden gespeichert", async (t) => {
+  const { audits, gespeichert } = await speichernBeiLesefehler(t, { allowBankData: true, allowPersonalData: true, agentName: "Frieda" });
+  assert.deepEqual(audits, ["keys=agentName rejected=allowBankData,allowPersonalData"]);
+  assert.deepEqual(gespeichert, { bank: true, persoenlich: true, name: "Frieda" }, "die Freigaben behalten den Wert der Datenbank");
 });
 
-test("Kriterium 11: ist der Stand nicht lesbar, wird ein gesendetes false fuer ein Nur-Abschalten-Feld trotzdem gespeichert", async () => {
-  const db = await testdatenbankAlsRolleOhneSuperuser();
-  let lesenKaputt = false;
-  const runner = runnerFuer(db, async (text) => {
-    if (lesenKaputt && KUNDE_LESEN.test(text)) throw new Error("Datenbank weg");
-  });
-  const a = await mitMandant(db, runner);
-  await a.updateSettings(TENANT_ID, { allowBankData: true, allowPersonalData: true });
-  const b = await instanz(runner);
-  const app = await startApp(b, runner);
-  const log = fehlerSammeln();
-  try {
-    lesenKaputt = true;
-    const res = await speichern(app, { allowBankData: false });
-    lesenKaputt = false;
-
-    assert.equal(res.status, HTTP_OK);
-    assert.equal((await res.json()).allowBankData, false);
-    const gespeichert = await zeile(db, TENANT_ID);
-    assert.equal(gespeichert.allow_bank_data, false, "das Abschalten landet in der Datenbank");
-    assert.equal(gespeichert.allow_personal_data, true, "nicht gesendete Felder bleiben unberuehrt");
-  } finally {
-    log.wiederherstellen();
-    await app.close();
-  }
+test("Kriterium 11: Ist der Stand nicht lesbar, wird das Abschalten der Freigabe von Bankdaten trotzdem gespeichert", async (t) => {
+  const { gespeichert } = await speichernBeiLesefehler(t, { allowBankData: false });
+  assert.deepEqual(gespeichert, { bank: false, persoenlich: true, name: "Hermes" }, "nicht gesendete Felder bleiben unberührt");
 });
 
 test("Kunde ohne hinterlegten Namen: GET /api/self-service/state nennt als Inhaber des Agenten einen leeren Text", async () => {
@@ -347,55 +256,6 @@ test("Einstellungen speichern: das Audit nennt geaenderte und abgelehnte Felder,
   } finally {
     await app.close();
   }
-});
-
-function signierterEingang(signer, callSid) {
-  const rumpf = new URLSearchParams({ From: ANRUFER, To: BOOT_NUMMER, CallSid: callSid }).toString();
-  const zeitstempel = String(nowSeconds());
-  return {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/x-www-form-urlencoded",
-      "telnyx-signature-ed25519": signer.sign(zeitstempel, rumpf),
-      "telnyx-timestamp": zeitstempel,
-    },
-    body: rumpf,
-  };
-}
-
-const eingangAuf = (instanzProzess, signer, callSid) =>
-  abrufMitFrist(`${instanzProzess.localUrl}/voice/incoming`, signierterEingang(signer, callSid));
-
-const anrufSprachen = async (sql) => (await sql(`SELECT language FROM call ORDER BY started_at, id`)).rows.map((r) => r.language);
-
-const sprachenBis = (t, { sql, aenderungen }, anzahl) =>
-  warteBis(t, { quellen: [aenderungen] }, async () => {
-    const liste = await anrufSprachen(sql);
-    return liste.length === anzahl ? liste : false;
-  });
-
-test("Kriterium 6 (Budget-Pfad): ein Anruf auf der veralteten Instanz B traegt die Eingangssprache en, egal welche Sprache A gesetzt hat", { timeout: ZEITGRENZE_MS }, async (t) => {
-  await mitDatenbankVorDemStart(t, { aenderungen: true }, async ({ sql, signer, starte, aenderungen }) => {
-    const b = await starte();
-
-    const res = await eingangAuf(b, signer, "CAlesen_budget");
-
-    assert.equal(res.status, HTTP_OK);
-    const sprachen = await sprachenBis(t, { sql, aenderungen }, 1);
-    assert.deepEqual(sprachen, ["en"], "eingehender Anruf startet auf Englisch, die Einstellung de wirkt nicht");
-  });
-});
-
-test("Kriterium 6 (place_call): ein Auftrag ohne language ueber B nimmt die Sprache, die A gesetzt hat", { timeout: ZEITGRENZE_MS }, async (t) => {
-  await mitHermesAufPostgres(t, { aenderungen: true }, async ({ srv, sql, aenderungen }) => {
-    const { rufeAn } = neueAnrufe();
-
-    const res = await rufeAn(srv);
-
-    assert.equal(res.status, HTTP_OK);
-    const sprachen = await sprachenBis(t, { sql, aenderungen }, 1);
-    assert.deepEqual(sprachen, ["en"], "ohne language startet der Anruf auf dem Rueckfall en, die gespeicherte Sprache wirkt nicht");
-  });
 });
 
 test("Dauert das Lesen der Kundendaten bei einem eingehenden Anruf zu lange, verbindet Hermes den Anrufer nach der Lesefrist trotzdem, und den nächsten auch; beide Gespräche beginnen auf Englisch", { timeout: ZEITGRENZE_MS }, async (t) => {

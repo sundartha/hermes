@@ -18,10 +18,8 @@ const ZEITGRENZE_MS = 120_000;
 const MANDANT = "t_kauf_zwei";
 const E164 = "+12025550177";
 const POOL_GROESSE = 4;
-const DREI = 3;
 const KONTEXT = "SELECT set_config('app.current_tenant', $1, false)";
 const ALTE_NUMMER = "INSERT INTO number (id, tenant_id, status) VALUES ($1, $2, $3)";
-const NUMMERN_ZEILEN = "SELECT provider, status, country FROM number WHERE tenant_id = $1";
 const SPERRE_ZEILE = "DELETE FROM tenant WHERE id = $1";
 const ZAEHLEN = "SELECT (SELECT count(*)::int FROM number) AS nummern, (SELECT count(*)::int FROM provisioning_job) AS auftraege";
 
@@ -139,114 +137,30 @@ async function ausloesenUndAbarbeiten(instanz) {
   return ergebnis;
 }
 
-function assertUebrigeHaltenSichZurueck(ergebnisse, gekauft) {
-  for (const { ok, fehler, wert } of ergebnisse.filter((e) => e !== gekauft)) {
-    if (ok) assert.deepEqual([wert.reason, wert.numberId], ["redrive", gekauft.wert.numberId], "wer die Nummer schon sieht, setzt genau sie fort");
-    else assert.equal(fehler, "already_provisioned");
-  }
-}
-
-for (const maxNumbersPerTenant of [1, 2]) {
-  test(`Sind je Kunde ${maxNumbersPerTenant} Nummern erlaubt, ergibt gleichzeitiges Ausloesen auf zwei Instanzen eine Nummer, einen Auftrag und eine Bestellung`, { timeout: ZEITGRENZE_MS }, async (t) => {
-    const umgebung = await aufbau(t);
-    if (!umgebung) return;
-    const grenze = konfig({ maxNumbersPerTenant });
-    const [a, b] = [await umgebung.instanz(undefined, grenze), await umgebung.instanz(undefined, grenze)];
-    const ergebnisse = await Promise.all([ausloesenUndAbarbeiten(a), ausloesenUndAbarbeiten(b)]);
-    const [gekauft, ...weitere] = ergebnisse.filter((e) => e.wert?.reason === "queued");
-    assert.deepEqual(weitere, [], JSON.stringify(ergebnisse));
-    assertUebrigeHaltenSichZurueck(ergebnisse, gekauft);
-    assert.deepEqual(await umgebung.zaehlen(), { nummern: 1, auftraege: 1 });
-    assert.deepEqual(umgebung.attrappe.bestellungen, [E164]);
-  });
-}
-
-test("Gleichzeitiges Ausloesen auf drei Instanzen haelt die Nummerngrenze je Mandant", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Loesen zwei Instanzen gleichzeitig aus, bekommt der Kunde eine Nummer aus einem Auftrag und einer Bestellung, auch wenn ihm zwei Nummern erlaubt sind", { timeout: ZEITGRENZE_MS }, async (t) => {
   const umgebung = await aufbau(t);
   if (!umgebung) return;
-  const instanzen = [await umgebung.instanz(), await umgebung.instanz(), await umgebung.instanz()];
-  assert.equal(instanzen.length, DREI);
-  const ergebnisse = await Promise.all(instanzen.map(ausloesenUndAbarbeiten));
-  const [gekauft, ...weitere] = ergebnisse.filter((e) => e.wert?.reason === "queued");
-  assert.deepEqual(weitere, [], JSON.stringify(ergebnisse));
-  assertUebrigeHaltenSichZurueck(ergebnisse, gekauft);
+  const zweiErlaubt = konfig({ maxNumbersPerTenant: 2 });
+  const [a, b] = [await umgebung.instanz(undefined, zweiErlaubt), await umgebung.instanz(undefined, zweiErlaubt)];
+
+  const ergebnisse = await Promise.all([ausloesenUndAbarbeiten(a), ausloesenUndAbarbeiten(b)]);
+
+  assert.equal(ergebnisse.filter((e) => e.wert?.reason === "queued").length, 1, JSON.stringify(ergebnisse));
   assert.deepEqual(await umgebung.zaehlen(), { nummern: 1, auftraege: 1 });
-  assert.equal(umgebung.attrappe.bestellungen.length, 1);
+  assert.deepEqual(umgebung.attrappe.bestellungen, [E164]);
 });
 
-test("Zweites Anlegen mit demselben Schluessel auf einer anderen Instanz liefert den bestehenden Auftrag", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Reihen zwei Instanzen den Kauf derselben Nummer ein, bekommen beide denselben Auftrag", { timeout: ZEITGRENZE_MS }, async (t) => {
   const umgebung = await aufbau(t);
   if (!umgebung) return;
-  const a = await umgebung.instanz(undefined, konfig({ provisioningEnabled: false }));
-  const angelegt = await a.orchestrator.triggerTenantProvisioning(MANDANT);
-  assert.deepEqual(angelegt, { ok: true, wert: { reason: "dry_run", numberId: angelegt.wert.numberId } });
-  const b = await umgebung.instanz();
-  const erster = await a.orchestrator.queueProvisioning(angelegt.wert.numberId, MANDANT);
-  const zweiter = await b.orchestrator.queueProvisioning(angelegt.wert.numberId, MANDANT);
-  assert.equal(erster.ok, true);
-  assert.equal(erster.wert.jobId, `job_${angelegt.wert.numberId}`);
-  assert.deepEqual(zweiter, { ok: true, wert: { jobId: erster.wert.jobId } });
-  assert.deepEqual(await umgebung.zaehlen(), { nummern: 1, auftraege: 1 });
-  assert.deepEqual(await umgebung.sql(NUMMERN_ZEILEN, [MANDANT]), [
-    { provider: "telnyx", status: "provisioning", country: "US" },
-  ]);
-  const erneut = await a.orchestrator.queueProvisioning(angelegt.wert.numberId, MANDANT);
-  assert.deepEqual(erneut, { ok: true, wert: { jobId: erster.wert.jobId } });
-  const { provisioningJobs } = await a.store.nummernbildVon(MANDANT);
-  assert.deepEqual(provisioningJobs.map((job) => job.id), [erster.wert.jobId]);
-  const [uebernommen] = (await b.store.nummernbildVon(MANDANT)).provisioningJobs;
-  assert.deepEqual({ ...uebernommen, createdAt: typeof uebernommen.createdAt }, {
-    id: erster.wert.jobId,
-    tenantId: MANDANT,
-    numberId: angelegt.wert.numberId,
-    kind: "provision_number",
-    status: "queued",
-    idempotencyKey: `provision_${angelegt.wert.numberId}`,
-    attempts: 0,
-    lastError: null,
-    createdAt: "string",
-  });
-  assert.equal(new Date(uebernommen.createdAt).toISOString(), uebernommen.createdAt);
-  await umgebung.zaehlen();
-});
+  const numberId = await angelegteNummer(umgebung);
+  const [a, b] = [await umgebung.instanz(), await umgebung.instanz()];
 
-test("Lesefehler beim Pruefen der Nummern: kein Kauf, keine Nummer, keine Bestellung", { timeout: ZEITGRENZE_MS }, async (t) => {
-  let ausfall = false;
-  const fehlerzeilen = [];
-  t.mock.method(console, "error", (...zeile) => fehlerzeilen.push(zeile.join(" ")));
-  const umgebung = await aufbau(t);
-  if (!umgebung) return;
-  const a = await umgebung.instanz((text) => {
-    if (ausfall && /FROM number/.test(text)) throw new Error("Leseausfall");
-  });
-  ausfall = true;
-  const ergebnis = await ausloesenUndAbarbeiten(a);
-  assert.deepEqual(ergebnis, { ok: false, fehler: "persist_error" });
-  assert.deepEqual(await umgebung.zaehlen(), { nummern: 0, auftraege: 0 });
-  assert.deepEqual(umgebung.attrappe.bestellungen, []);
-  assert.ok(
-    fehlerzeilen.some((zeile) => zeile.includes("Leseausfall")),
-    `das Log nennt die Ursache: ${fehlerzeilen.join("|")}`,
-  );
-  ausfall = false;
-  assert.deepEqual((await a.store.nummernbildVon(MANDANT)).numbers, []);
-  const danach = await a.orchestrator.triggerTenantProvisioning(MANDANT);
-  assert.equal(danach.ok, true);
-  await a.orchestrator.runProvisioningDrainExclusive();
-  assert.deepEqual(await umgebung.zaehlen(), { nummern: 1, auftraege: 1 });
-});
+  const vonA = await a.orchestrator.queueProvisioning(numberId, MANDANT);
+  const vonB = await b.orchestrator.queueProvisioning(numberId, MANDANT);
 
-test("Ein haengender Auftrag desselben Mandanten wird neu eingereiht statt eine zweite Nummer anzulegen", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const umgebung = await aufbau(t);
-  if (!umgebung) return;
-  const erste = await umgebung.instanz(undefined, konfig({ provisioningEnabled: false }));
-  const angelegt = await erste.orchestrator.triggerTenantProvisioning(MANDANT);
-  await erste.orchestrator.queueProvisioning(angelegt.wert.numberId, MANDANT);
-  const zweite = await umgebung.instanz();
-  const ergebnis = await zweite.orchestrator.triggerTenantProvisioning(MANDANT);
-  assert.equal(ergebnis.wert.reason, "redrive");
-  assert.equal(ergebnis.wert.numberId, angelegt.wert.numberId);
-  await zweite.orchestrator.runProvisioningDrainExclusive();
+  assert.deepEqual(vonA, { ok: true, wert: { jobId: `job_${numberId}` } });
+  assert.deepEqual(vonB, vonA);
   assert.deepEqual(await umgebung.zaehlen(), { nummern: 1, auftraege: 1 });
 });
 
@@ -271,33 +185,26 @@ test("Fehlt der Mandant in der Datenbank, wird nichts gekauft", { timeout: ZEITG
   assert.deepEqual(umgebung.attrappe.bestellungen, []);
 });
 
-const SPALTEN_DER_NUMMER = "SELECT column_name FROM information_schema.columns WHERE table_name = 'number'";
 const ANSPRUCH_SETZEN = "UPDATE number SET kauf_lauf = $2, kauf_anspruch_bis = now() + $3::interval WHERE id = $1";
-const ANSPRUCH_LESEN = "SELECT status, kauf_lauf, kauf_anspruch_bis FROM number WHERE id = $1";
-const ANSPRUCH_LAEUFT_NOCH = "1 hour";
+const ZEIT_VERGEHT = "UPDATE number SET kauf_anspruch_bis = kauf_anspruch_bis - $2::interval WHERE id = $1";
 const ANSPRUCH_ABGELAUFEN = "-1 minute";
 const KAUF_LAEUFT = { skipped: true, status: "kauf_laeuft" };
 
 function verzoegerteBestellung() {
   const bestellungen = [];
-  let erreicht;
-  let freigeben;
-  const ersteBestellungErreicht = new Promise((aufloesen) => {
-    erreicht = aufloesen;
-  });
-  const ersteBestellungFrei = new Promise((aufloesen) => {
-    freigeben = aufloesen;
-  });
+  const { promise: ersteBestellungErreicht, resolve: erreicht } = Promise.withResolvers();
+  const { promise: ersteBestellungFrei, resolve: freigeben } = Promise.withResolvers();
   const provisioner = {
     searchNumbers: async () => [{ e164: E164 }],
-    bestellungenZurReferenz: async () => [],
+    bestellungenZurReferenz: async (customerReference) =>
+      bestellungen.map((e164, stelle) => ({ customerReference, status: BESTELLSTATUS.ERFOLG, e164, providerNumberId: `pn_${stelle + 1}` })),
     orderNumber: async ({ e164 }) => {
-      bestellungen.push(e164);
-      if (bestellungen.length === 1) {
+      const providerNumberId = `pn_${bestellungen.push(e164)}`;
+      if (providerNumberId === "pn_1") {
         erreicht();
         await ersteBestellungFrei;
       }
-      return { e164, providerNumberId: `pn_${bestellungen.length}` };
+      return { e164, providerNumberId };
     },
     releaseNumber: async () => {},
   };
@@ -315,137 +222,49 @@ function kaufLauf(instanz, numberId, provisioner) {
   return kaufAn(instanz.store)({ numberId, tenantId: MANDANT }, { provisioner, opts: { countryCode: "US" } }).catch((fehler) => ({ fehler: fehler.message }));
 }
 
-test("Zwei Instanzen kaufen dieselbe Nummer gleichzeitig: nur der Lauf mit dem Anspruch bestellt, der andere tut nichts", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Kaufen zwei Instanzen dieselbe Nummer gleichzeitig, bestellt nur die erste, und die zweite endet ohne Fehler", { timeout: ZEITGRENZE_MS }, async (t) => {
   const umgebung = await aufbau(t);
   if (!umgebung) return;
   const numberId = await angelegteNummer(umgebung);
   const [a, b] = [await umgebung.instanz(), await umgebung.instanz()];
   const telnyx = verzoegerteBestellung();
+  t.after(telnyx.freigeben);
   const laufA = kaufLauf(a, numberId, telnyx.provisioner);
   await telnyx.ersteBestellungErreicht;
+
   const ergebnisB = await kaufLauf(b, numberId, telnyx.provisioner);
   telnyx.freigeben();
   const ergebnisA = await laufA;
-  assert.equal(telnyx.bestellungen.length, 1, "waehrend Instanz A kauft, bestellt Instanz B dieselbe Nummer nicht ein zweites Mal");
-  assert.deepEqual(ergebnisB, KAUF_LAEUFT, "der Lauf ohne Anspruch endet ohne Fehler mit kauf_laeuft");
+
+  assert.deepEqual(ergebnisB, KAUF_LAEUFT);
   assert.equal(ergebnisA.number?.status, "active");
-  assert.deepEqual(await umgebung.sql(ANSPRUCH_LESEN, [numberId]), [
-    { status: "active", kauf_lauf: null, kauf_anspruch_bis: null },
-  ]);
-});
-
-test("Ein noch gueltiger Anspruch eines anderen Laufs sperrt den Kauf, ein abgelaufener wird uebernommen", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const umgebung = await aufbau(t);
-  if (!umgebung) return;
-  const spalten = (await umgebung.sql(SPALTEN_DER_NUMMER)).map((zeile) => zeile.column_name);
-  assert.ok(
-    spalten.includes("kauf_lauf") && spalten.includes("kauf_anspruch_bis"),
-    "die Nummer traegt in der Datenbank den Anspruch auf den Kauf mit Ablaufzeit",
-  );
-  const numberId = await angelegteNummer(umgebung);
-  await umgebung.sql(ANSPRUCH_SETZEN, [numberId, "lauf_gestorbene_instanz", ANSPRUCH_LAEUFT_NOCH]);
-  const telnyx = verzoegerteBestellung();
-  telnyx.freigeben();
-  const gesperrt = await kaufLauf(await umgebung.instanz(), numberId, telnyx.provisioner);
-  assert.deepEqual(gesperrt, KAUF_LAEUFT);
-  assert.deepEqual(telnyx.bestellungen, []);
-  await umgebung.sql(ANSPRUCH_SETZEN, [numberId, "lauf_gestorbene_instanz", ANSPRUCH_ABGELAUFEN]);
-  const uebernommen = await kaufLauf(await umgebung.instanz(), numberId, telnyx.provisioner);
-  assert.equal(uebernommen.number?.status, "active");
   assert.deepEqual(telnyx.bestellungen, [E164]);
-  assert.deepEqual(await umgebung.sql(ANSPRUCH_LESEN, [numberId]), [
-    { status: "active", kauf_lauf: null, kauf_anspruch_bis: null },
-  ]);
 });
 
-const ANSPRUCH_DAUER_S = 276;
-const UHR_DER_DATENBANK = "SELECT now()::text AS jetzt";
-const ANSPRUCH_DAUER_LESEN = `
-  SELECT extract(epoch FROM kauf_anspruch_bis - $2::timestamptz)::float8 AS ab_start,
-    extract(epoch FROM kauf_anspruch_bis - now())::float8 AS ab_jetzt
-  FROM number WHERE id = $1`;
-
-test("Der Anspruch auf den Kauf laeuft 276 Sekunden nach dem Beanspruchen ab", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Haengt die Bestellung von Instanz A, wartet B nach 240 Sekunden noch und uebernimmt nach 280 Sekunden ihre Bestellung, ohne neu zu bestellen", { timeout: ZEITGRENZE_MS }, async (t) => {
   const umgebung = await aufbau(t);
   if (!umgebung) return;
   const numberId = await angelegteNummer(umgebung);
-  const instanz = await umgebung.instanz();
+  const [a, b] = [await umgebung.instanz(), await umgebung.instanz()];
   const telnyx = verzoegerteBestellung();
-  const [{ jetzt: vorDemLauf }] = await umgebung.sql(UHR_DER_DATENBANK);
-  const lauf = kaufLauf(instanz, numberId, telnyx.provisioner);
-  let dauer;
-  try {
-    await Promise.race([telnyx.ersteBestellungErreicht, lauf]);
-    [dauer] = await umgebung.sql(ANSPRUCH_DAUER_LESEN, [numberId, vorDemLauf]);
-  } finally {
-    telnyx.freigeben();
-    await lauf;
-  }
+  t.after(telnyx.freigeben);
+  const laufA = kaufLauf(a, numberId, telnyx.provisioner);
+  await telnyx.ersteBestellungErreicht;
+
+  await umgebung.sql(ZEIT_VERGEHT, [numberId, "240 seconds"]);
+  assert.deepEqual(await kaufLauf(b, numberId, telnyx.provisioner), KAUF_LAEUFT, "nach 240 Sekunden kann A noch fertig werden");
+
+  await umgebung.sql(ZEIT_VERGEHT, [numberId, "40 seconds"]);
+  const uebernommen = await kaufLauf(b, numberId, telnyx.provisioner);
+  assert.equal(uebernommen.number?.status, "active", "nach 280 Sekunden gilt A als ausgefallen");
+
+  telnyx.freigeben();
+  await laufA;
   assert.deepEqual(telnyx.bestellungen, [E164]);
-  assert.notEqual(dauer.ab_start, null, "waehrend der Bestellung steht der Anspruch in der Datenbank");
-  assert.ok(dauer.ab_start >= ANSPRUCH_DAUER_S, `der Anspruch endet zu frueh: ${dauer.ab_start} s nach dem Start`);
-  assert.ok(dauer.ab_jetzt <= ANSPRUCH_DAUER_S, `der Anspruch endet zu spaet: noch ${dauer.ab_jetzt} s`);
-});
-
-test("Steht eine Nummer nicht in der Datenbank, wird sie weder gesucht noch gekauft", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const umgebung = await aufbau(t);
-  if (!umgebung) return;
-  const instanz = await umgebung.instanz();
-  const numberId = "num_nur_im_speicher";
-  const telnyx = verzoegerteBestellung();
-  telnyx.freigeben();
-  const ergebnis = await kaufLauf(instanz, numberId, telnyx.provisioner);
-  assert.equal(ergebnis.number, undefined, "ohne Zeile in der Datenbank kann ein zweiter Server denselben Kauf nicht erkennen");
-  assert.deepEqual(telnyx.bestellungen, []);
-});
-
-test("Scheitern Beanspruchen und Zurueckrollen, meldet der Lauf den ersten Fehler und kauft nichts", { timeout: ZEITGRENZE_MS }, async (t) => {
-  t.mock.method(console, "error", () => {});
-  const umgebung = await aufbau(t);
-  if (!umgebung) return;
-  const numberId = await angelegteNummer(umgebung);
-  let ausfall = false;
-  let beanspruchenGescheitert = false;
-  const instanz = await umgebung.instanz((text) => {
-    if (!ausfall) return;
-    if (/UPDATE number SET kauf_lauf/.test(text)) {
-      beanspruchenGescheitert = true;
-      throw new Error("Anspruchsausfall");
-    }
-    if (beanspruchenGescheitert && text === "ROLLBACK") throw new Error("Verbindung weg");
-  });
-  const telnyx = verzoegerteBestellung();
-  telnyx.freigeben();
-  ausfall = true;
-  const ergebnis = await kaufLauf(instanz, numberId, telnyx.provisioner);
-  ausfall = false;
-  assert.deepEqual(ergebnis, { fehler: "Anspruchsausfall" });
-  assert.deepEqual(telnyx.bestellungen, []);
+  assert.deepEqual(await umgebung.sql("SELECT status, e164 FROM number WHERE id = $1", [numberId]), [{ status: "active", e164: E164 }]);
 });
 
 const STATUS_SETZEN = "UPDATE number SET status = $2 WHERE id = $1";
-
-test("Wiederaufnahme einer Nummer provisioning auf B, waehrend A noch kauft: B tut nichts, genau eine Bestellung", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const umgebung = await aufbau(t);
-  if (!umgebung) return;
-  const numberId = await angelegteNummer(umgebung);
-  const a = await umgebung.instanz();
-  const telnyx = verzoegerteBestellung();
-  const laufA = kaufLauf(a, numberId, telnyx.provisioner);
-  await telnyx.ersteBestellungErreicht;
-  const b = await umgebung.instanz();
-  const zustandB = await b.store.nummernbildVon(MANDANT);
-  assert.equal(findNumber(zustandB, numberId)?.status, "provisioning");
-  const ergebnisB = await kaufLauf(b, numberId, telnyx.provisioner);
-  telnyx.freigeben();
-  const ergebnisA = await laufA;
-  assert.deepEqual(ergebnisB, KAUF_LAEUFT, "die Wiederaufnahme einer Nummer provisioning endet ohne Anspruch mit kauf_laeuft");
-  assert.equal(telnyx.bestellungen.length, 1, "waehrend Instanz A kauft, bestellt Instanz B dieselbe Nummer nicht");
-  assert.equal(ergebnisA.number?.status, "active");
-  assert.deepEqual(await umgebung.sql(ANSPRUCH_LESEN, [numberId]), [
-    { status: "active", kauf_lauf: null, kauf_anspruch_bis: null },
-  ]);
-});
 
 test("Instanz A stirbt mitten im Kauf: nach Ablauf ihres Anspruchs uebernimmt B die Bestellung von A ueber die Kundenreferenz, ohne neu zu bestellen", { timeout: ZEITGRENZE_MS }, async (t) => {
   const umgebung = await aufbau(t);

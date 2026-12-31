@@ -6,6 +6,7 @@ import { test } from "node:test";
 import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { TELNYX_TEST_SIGNATURE_HEADERS, postTelnyxIncoming, seedWithTelnyxNumber } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { warteAufErgebnis } from "../gemeinsam/instanz-ausgabe.js";
 import { playTtsEnv } from "../gemeinsam/play-tts-server.mjs";
 import { FAKE_FIRST_CHUNK, FAKE_REST_CHUNK } from "../helpers/fake-tts-stream.mjs";
 import { uhrAnhalten, uhrVorstellen } from "../helpers/test-uhr.js";
@@ -14,7 +15,9 @@ const HTTP_OK = 200;
 const ZEITGRENZE_MS = 120_000;
 
 const ERSTES_AUDIO_NACH_MS = 1234;
+const REST_NACH_ERSTEM_AUDIO_MS = 10_000;
 const GESAMTFRIST_SPRACHAUSGABE_MS = 30_000;
+const MEHR_ALS_DIE_LEITUNG_PUFFERT = 32 * 1024 * 1024;
 
 function starteHaltendeAttrappe() {
   const angekommen = new EventEmitter();
@@ -74,82 +77,49 @@ async function mitSprachausgabe(lauf) {
   }
 }
 
-const SYNTHESEZEILE = /\[play-tts\] Synthese (vollstaendig|abgebrochen) \(/;
-
-async function synthesezeile(t, srv) {
-  await srv.warteBis(t, () => SYNTHESEZEILE.test(srv.stdout));
-  return srv.stdout.split("\n").find((zeile) => SYNTHESEZEILE.test(zeile));
-}
-
 async function zeichenGebucht(srv) {
   const { rows } = await srv.sql("SELECT kostenstelle_zeichen FROM platform_tts_usage");
   return rows.some((zeile) => Number(zeile.kostenstelle_zeichen) > 0);
 }
 
-function beobachteStrom(res) {
-  const geschlossen = new EventEmitter();
-  const strom = { zu: false, ereignisse: geschlossen };
-  res.once("close", () => {
-    strom.zu = true;
-    geschlossen.emit("aenderung", "close");
-  });
-  return strom;
-}
-
-async function restfristLaeuftAb(t, srv, res) {
-  const strom = beobachteStrom(res);
-  const bisKurzVorFrist = GESAMTFRIST_SPRACHAUSGABE_MS - ERSTES_AUDIO_NACH_MS - 1;
-  await uhrVorstellen(srv, bisKurzVorFrist);
-  assert.equal(
-    strom.zu,
-    false,
-    `1 ms vor Ablauf der Gesamtfrist von ${GESAMTFRIST_SPRACHAUSGABE_MS} ms auf der Test-Uhr laesst Hermes den Strom des Anbieters offen`,
-  );
-  await uhrVorstellen(srv, 1);
-  const abgebrochen = await srv.warteBis(t, () => strom.zu, [strom.ereignisse]);
-  assert.equal(
-    abgebrochen,
-    true,
-    `erreicht die Test-Uhr die Gesamtfrist von ${GESAMTFRIST_SPRACHAUSGABE_MS} ms ab Beginn der Synthese, bricht Hermes den Strom des Anbieters ab, ` +
-      "statt dem Rest nach dem ersten Audio eine neue Frist zu geben",
-  );
-}
-
-async function erstesAudioNach(srv, anbieter, { t, vorstellenMs, mitRest }) {
+async function bisZumErstenAudio(srv, anbieter, t) {
   await uhrAnhalten(srv);
   const antwort = rueckfall(srv);
   const res = await srv.warteBis(t, anbieter.naechste, [anbieter.ereignisse]);
-  await uhrVorstellen(srv, vorstellenMs);
+  await uhrVorstellen(srv, ERSTES_AUDIO_NACH_MS);
   res.writeHead(HTTP_OK, { "content-type": "audio/mpeg" });
   res.write(Buffer.from(FAKE_FIRST_CHUNK));
   const gebucht = await srv.warteBis(t, () => zeichenGebucht(srv));
   assert.equal(gebucht, true, "nach dem ersten Audio bucht Hermes die gesprochenen Zeichen, erst danach kommt der Rest");
-  if (mitRest) res.end(Buffer.from(FAKE_REST_CHUNK));
-  else await restfristLaeuftAb(t, srv, res);
-  const texml = await (await antwort).text();
-  return { texml, zeile: await synthesezeile(t, srv) };
+  return { antwort, res };
 }
 
-test("sprachausgabe-folgt-der-test-uhr: kommt das erste Audio 1234 ms spaet auf der Test-Uhr, meldet Hermes 1234 ms und laesst den Rest innerhalb der verbleibenden Frist fertig laufen", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Kommt das erste Audio nach 1234 ms und der Rest 10 s spaeter, hoert der Angerufene die Aufnahme", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitSprachausgabe(async (srv, anbieter) => {
-    const { texml, zeile } = await erstesAudioNach(srv, anbieter, { t, vorstellenMs: ERSTES_AUDIO_NACH_MS, mitRest: true });
-    assert.match(
-      zeile,
-      new RegExp(`Synthese vollstaendig \\(erstes Audio ${ERSTES_AUDIO_NACH_MS} ms, Gesamt ${ERSTES_AUDIO_NACH_MS} ms\\)`),
-      "erstes Audio und Gesamtdauer kommen aus der Zeitquelle, und die verbleibende Frist laesst den Rest fertig laufen",
-    );
-    assert.match(texml, /<Play>/, "der vollstaendige Satz wird als Audio abgespielt");
+    const { antwort, res } = await bisZumErstenAudio(srv, anbieter, t);
+    await uhrVorstellen(srv, REST_NACH_ERSTEM_AUDIO_MS);
+    res.end(Buffer.from(FAKE_REST_CHUNK));
+    assert.match(await (await antwort).text(), /<Play>/, "der vollstaendige Satz wird als Aufnahme abgespielt");
   });
 });
 
-test("sprachausgabe-folgt-der-test-uhr: kommt das erste Audio nach 1234 ms auf der Test-Uhr, endet die Synthese bei 30000 ms Gesamtfrist ab Beginn und nicht erst 30000 ms nach dem ersten Audio", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Fehlt der Rest der Aufnahme 30000 ms nach Beginn, spricht die Ersatzstimme, und Hermes schliesst die Anfrage bei ElevenLabs, auch wenn das erste Audio erst nach 1234 ms kam", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitSprachausgabe(async (srv, anbieter) => {
-    const { texml, zeile } = await erstesAudioNach(srv, anbieter, { t, vorstellenMs: ERSTES_AUDIO_NACH_MS, mitRest: false });
-    assert.match(
-      zeile,
-      new RegExp(`Synthese abgebrochen \\(erstes Audio ${ERSTES_AUDIO_NACH_MS} ms, Gesamt ${GESAMTFRIST_SPRACHAUSGABE_MS} ms\\)`),
-      "der Rest nach dem ersten Audio bekommt nur die verbleibende Zeit der Gesamtfrist",
+    const { antwort, res } = await bisZumErstenAudio(srv, anbieter, t);
+    const geschlossen = new Promise((fertig) => res.once("close", () => fertig("geschlossen")));
+
+    await uhrVorstellen(srv, GESAMTFRIST_SPRACHAUSGABE_MS - ERSTES_AUDIO_NACH_MS - 1);
+    const angenommen = new Promise((fertig) => res.write(Buffer.alloc(MEHR_ALS_DIE_LEITUNG_PUFFERT), (fehler) => fertig(fehler ? "abgewiesen" : "angenommen")));
+    assert.equal(
+      await warteAufErgebnis(() => "Hermes nimmt 1 ms vor der Gesamtfrist noch Audio an", () => Promise.race([angenommen, geschlossen]), t.signal),
+      "angenommen",
+      "1 ms vor Ablauf der Gesamtfrist nimmt Hermes noch Audio von ElevenLabs an",
     );
-    assert.doesNotMatch(texml, /<Play>/, "ein abgebrochener Satz vor dem Auflegen wird nicht abgespielt");
+
+    await uhrVorstellen(srv, 1);
+    await warteAufErgebnis(() => "Hermes schliesst die Anfrage bei ElevenLabs 30000 ms nach Beginn", () => geschlossen, t.signal);
+    const texml = await (await antwort).text();
+    assert.doesNotMatch(texml, /<Play>/, "eine unvollstaendige Aufnahme wird nicht abgespielt");
+    assert.match(texml, /<Say\b[^>]*>[^<]+<\/Say>/, "der Angerufene hoert den Satz mit der Ersatzstimme statt Stille");
   });
 });

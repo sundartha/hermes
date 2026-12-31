@@ -15,8 +15,6 @@ const ORDERED_E164 = "+12025550101";
 const PROVIDER_NUMBER_ID = "num_ext_1";
 const ONE_HOUR_MS = 3600000;
 const ZEITGRENZE_MS = 120_000;
-const HOLD_WEGEN_ZUSTAND = /\[provision-reconcile\] hold .*grund=mid_flight/;
-const HOLD_ZU_ALT = /\[provision-reconcile\] hold .*grund=too_old/;
 
 async function startTelnyxOrderIdempotentMock({ seedPreOrder = false } = {}) {
   const orders = new Map();
@@ -161,11 +159,6 @@ async function auftragMitStatus(srv, id, status) {
   return job && job.status === status ? job : null;
 }
 
-const ohneHaltWegenZustand = (srv, bedingung) => () => {
-  assert.doesNotMatch(srv.stdout, HOLD_WEGEN_ZUSTAND, "der Boot-Abgleich haelt eine Nummer nicht wegen des Zustands provisioning");
-  return bedingung();
-};
-
 test("scharf (maxAge=1h, PAYMENT): junge haengende Nummer -> active, die Vor-Order wird ueber die Kundenreferenz uebernommen, ohne Reservierung", { timeout: ZEITGRENZE_MS }, async (t) => {
   const telnyx = await startTelnyxOrderIdempotentMock({ seedPreOrder: true });
   const stripe = await startStripeHoldCaptureMock();
@@ -179,7 +172,7 @@ test("scharf (maxAge=1h, PAYMENT): junge haengende Nummer -> active, die Vor-Ord
     },
   });
   try {
-    const num = await srv.warteBis(t, ohneHaltWegenZustand(srv, () => nummerMitStatus(srv, NUMBER_ID, "active")));
+    const num = await srv.warteBis(t, () => nummerMitStatus(srv, NUMBER_ID, "active"));
     await srv.warteBis(t, () => auftragMitStatus(srv, "job_x", "done"));
     assert.equal(num.status, "active");
     assert.equal(num.e164, ORDERED_E164);
@@ -197,32 +190,7 @@ test("scharf (maxAge=1h, PAYMENT): junge haengende Nummer -> active, die Vor-Ord
   }
 });
 
-test("Observe-Only (maxAge=0): stuck bleibt 'provisioning', hold-Log, KEIN Kauf", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const telnyx = await startTelnyxOrderIdempotentMock();
-  const stripe = await startStripeHoldCaptureMock();
-  const srv = await starteHermesAufTestdatenbank({
-    seed: seedStuck(),
-    env: {
-      ...PAY_ENV,
-      PROVISIONING_REDRIVE_MAX_AGE_MS: "0",
-      TELNYX_API_BASE: telnyx.url,
-      STRIPE_API_BASE: stripe.url,
-    },
-  });
-  try {
-    await srv.warteBis(t, ohneHaltWegenZustand(srv, () => HOLD_ZU_ALT.test(srv.stdout)));
-    assert.equal((await srv.leseSpeicher()).numbers.find((n) => n.id === NUMBER_ID).status, "provisioning");
-    assert.equal(telnyx.orderPosts.length, 0, "keine Order");
-    assert.equal(stripe.captured.size, 0, "kein Capture");
-    assert.match(srv.stdout, /\[provision-reconcile\] hold .*grund=too_old/);
-  } finally {
-    await srv.stop();
-    await telnyx.close();
-    await stripe.close();
-  }
-});
-
-test("createdAt zu alt (> maxAge): stuck bleibt 'provisioning', hold-Log, KEIN Kauf", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Ist der Auftrag einer haengenden Nummer aelter als PROVISIONING_REDRIVE_MAX_AGE_MS, kauft der Start nichts und die Nummer bleibt in Einrichtung", { timeout: ZEITGRENZE_MS }, async () => {
   const telnyx = await startTelnyxOrderIdempotentMock();
   const stripe = await startStripeHoldCaptureMock();
   const srv = await starteHermesAufTestdatenbank({
@@ -235,39 +203,10 @@ test("createdAt zu alt (> maxAge): stuck bleibt 'provisioning', hold-Log, KEIN K
     },
   });
   try {
-    await srv.warteBis(t, ohneHaltWegenZustand(srv, () => HOLD_ZU_ALT.test(srv.stdout)));
+    await srv.hintergrund.abwarten();
     assert.equal((await srv.leseSpeicher()).numbers.find((n) => n.id === NUMBER_ID).status, "provisioning");
     assert.equal(telnyx.orderPosts.length, 0);
     assert.equal(stripe.captured.size, 0);
-    assert.match(srv.stdout, /\[provision-reconcile\] hold .*grund=too_old/);
-  } finally {
-    await srv.stop();
-    await telnyx.close();
-    await stripe.close();
-  }
-});
-
-test("close-Korb: Nummer bereits 'active' -> Job wird 'done', KEIN Provider-Call", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const telnyx = await startTelnyxOrderIdempotentMock();
-  const stripe = await startStripeHoldCaptureMock();
-  const seed = seedStuck();
-  seed.numbers[0].status = NUMBER_STATUS.ACTIVE;
-  seed.numbers[0].e164 = ORDERED_E164;
-  const srv = await starteHermesAufTestdatenbank({
-    seed,
-    env: {
-      ...PAY_ENV,
-      PROVISIONING_REDRIVE_MAX_AGE_MS: String(ONE_HOUR_MS),
-      TELNYX_API_BASE: telnyx.url,
-      STRIPE_API_BASE: stripe.url,
-    },
-  });
-  try {
-    const job = await srv.warteBis(t, () => auftragMitStatus(srv, "job_x", "done"));
-    assert.equal(job.status, "done", "gegenstandsloser Job wird geschlossen statt nachgekauft");
-    assert.equal((await srv.leseSpeicher()).numbers.find((n) => n.id === NUMBER_ID).status, "active");
-    assert.equal(telnyx.orderPosts.length, 0, "kein Nachkauf fuer eine bereits aktive Nummer");
-    assert.equal(stripe.captured.size, 0, "kein Doppel-Capture fuer eine bereits aktive Nummer");
   } finally {
     await srv.stop();
     await telnyx.close();

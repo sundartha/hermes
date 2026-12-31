@@ -5,7 +5,7 @@ import { E164, NUMMER_ID, OFFENER_KAUF, aufbau } from "./zwei-server-hilfen.js";
 
 const ZEITGRENZE = { timeout: 60_000 };
 const REFERENZ = `hermes-${NUMMER_ID}`;
-const EIN_DOLLAR = { currency: "USD", upfrontMicroCents: 100_000_000, monthlyMicroCents: 100_000_000 };
+const EIN_DOLLAR_MIETE = { currency: "USD", upfrontMicroCents: 300_000_000, monthlyMicroCents: 100_000_000 };
 const EIN_DOLLAR_IN_CENT = 92;
 
 const NUMMER = "SELECT status, e164, monthly_cost_cents AS preis, kauf_aufgegeben_at IS NOT NULL AS aufgegeben FROM number";
@@ -23,7 +23,7 @@ const EINE_MIETE = [{ number_id: NUMMER_ID, betrag: EIN_DOLLAR_IN_CENT }];
 async function offenerKauf(t) {
   const umgebung = await aufbau(t, { mitMiete: true });
   await umgebung.anlegen(OFFENER_KAUF);
-  umgebung.telnyx.angebote = [{ e164: E164, price: EIN_DOLLAR }];
+  umgebung.telnyx.angebote = [{ e164: E164, price: EIN_DOLLAR_MIETE }];
   return { ...umgebung, a: await umgebung.server(), b: await umgebung.server() };
 }
 

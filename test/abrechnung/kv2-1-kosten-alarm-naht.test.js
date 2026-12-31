@@ -56,6 +56,12 @@ test("KV2-1 (d1): kostenAlarmFindings - beide Ziele leer meldet, ein vollstaendi
     "SMS allein reicht",
   );
 
+  assert.deepEqual(
+    kostenAlarmFindings({ billing: { platformAlertSmsTo: "", betterstackAlertUrl: "https://eingang.example.test/hook" }, mail: { platformAlertMailTo: "" } }),
+    [],
+    "der Alarm-Eingang allein reicht",
+  );
+
   assert.equal(
     kostenAlarmFindings({
       billing: { platformAlertSmsTo: "" },

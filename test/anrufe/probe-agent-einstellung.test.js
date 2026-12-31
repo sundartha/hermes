@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
-import { join } from "node:path";
-import { pathToFileURL } from "node:url";
+import { env } from "node:process";
 import { after, before, test } from "node:test";
 
-import { ROOT, seedState, EL_OUTBOUND_BOOT_ENV } from "../helpers.js";
+import { seedState, EL_OUTBOUND_BOOT_ENV } from "../helpers.js";
 import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import {
   agentAntwort,
@@ -23,11 +22,23 @@ import {
 } from "../gemeinsam/erfundene-geheimnisse.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
+const STAGING_ID = "agent_8701m438gxj4fxb8htht7e6fa7eb";
+const PRODUKTION_ID = "agent_5301kwkh9vv3ezesf100pggfj9rs";
+env[AUSTAUSCH_DATEI_VARIABLE] = "staging.json";
+env[TTS_AUSTAUSCH_VARIABLE] = JSON.stringify({ model_id: "nur_staging_modell" });
+
+const { config } = await import("../../src/config.ts");
+const { elevenlabsConvai } = await import("../../src/elevenlabs/registry.ts");
+const { steuereTestUhr } = await import("../../src/utils/zeitquelle.ts");
+const { probeAgentMaengel } = elevenlabsConvai();
+
 const PFAD = "/intern/probe/mcp";
 const HTTP_OK = 200;
 const HTTP_UNGUELTIG = 400;
 const HTTP_UNAUTH = 401;
 const HTTP_FEHLER = 500;
+const FRIST_JE_ABRUF_MS = 3500;
+const EINE_STUNDE_MS = 3_600_000;
 const ZIEL = "+12722205602";
 const GUT = Object.freeze({ status: "active", ownerName: "Probe GmbH", firstName: "Anna" });
 const SOLL = Object.freeze({ auftraggeber: "Probe GmbH", vorname: "Anna" });
@@ -44,7 +55,6 @@ const ABWEICHUNGEN = Object.freeze([
   ["tts.model_id", "ist_modell_vom_dashboard"],
   ["tts.voice_id", "ist_stimme_vom_dashboard"],
 ]);
-const ALLE_NAMEN = ABWEICHUNGEN.map(([feld]) => `agent_weicht_ab:${feld}`);
 const BETREIBER_NUMMER = Object.freeze({
   id: "num_probe_agent",
   e164: ZIEL,
@@ -55,8 +65,8 @@ const BETREIBER_NUMMER = Object.freeze({
   providerAgentPhoneNumberId: "phnum_probe_agent",
 });
 
-function abweichend(paare) {
-  const konfiguration = vorlagenKonfiguration();
+function abweichend(paare, ausgang = vorlagenKonfiguration()) {
+  const konfiguration = structuredClone(ausgang);
   for (const [feld, wert] of paare) {
     const [abschnitt, name] = feld.split(".");
     konfiguration[abschnitt][name] = wert;
@@ -64,11 +74,11 @@ function abweichend(paare) {
   return konfiguration;
 }
 
-async function starteDienst({ antworten, env = {} }) {
+async function starteDienst(antworten) {
   const agent = await starteProbeAgent(antworten);
   try {
     const srv = await starteHermesAufTestdatenbank({
-      env: { HERMES_PROBE_TOKEN: TOKEN, MULTI_TENANT: "true", ...EL_OUTBOUND_BOOT_ENV, ELEVENLABS_API_BASE: agent.url, ...env },
+      env: { HERMES_PROBE_TOKEN: TOKEN, MULTI_TENANT: "true", ...EL_OUTBOUND_BOOT_ENV, ELEVENLABS_API_BASE: agent.url },
       seed: seedState({ tenants: [{ id: "owner", ...GUT }], numbers: [BETREIBER_NUMMER] }),
       ownerNumber: null,
     });
@@ -113,7 +123,7 @@ function antwortDesFalls() {
 }
 
 before(async () => {
-  dienst = await starteDienst({ antworten: antwortDesFalls });
+  dienst = await starteDienst(antwortDesFalls);
 });
 after(() => dienst?.stop());
 
@@ -133,52 +143,11 @@ async function mitDienst({ antworten = () => agentAntwort(), owner = GUT }, lauf
   }
 }
 
-async function mitEigenemDienst({ antworten, env }, lauf) {
-  const { srv, agent, stop } = await starteDienst({ antworten, env });
-  try {
-    await lauf({ ...anfragenAn(srv, eigeneAdresseGegenDasAbrufLimit(1)), abrufe: agent.abrufe });
-  } finally {
-    await stop();
-  }
-}
-
-async function erwarteMaengel(konfiguration, erwartet) {
-  await mitDienst({ antworten: () => agentAntwort(konfiguration) }, async ({ maengel }) => {
-    assert.deepEqual(await maengel(), erwartet);
-  });
-}
-
 test("Agent-Einstellung: entspricht der Agent der Vorlage, ist die Liste leer, nach einem Abruf mit dem Schlüssel des Dienstes", async () => {
   assert.equal(vorlagenKonfiguration().conversation.max_duration_seconds, ELEVENLABS_HOECHSTDAUER_S, "die Vorlage fuehrt die Hoechstdauer 7200 s");
   await mitDienst({}, async ({ maengel, abrufe }) => {
     assert.deepEqual(await maengel(), []);
     assert.deepEqual(abrufe, [{ methode: "GET", pfad: `/v1/convai/agents/${AGENT_ID}`, schluessel: ANBIETER_SCHLUESSEL }]);
-  });
-});
-
-const STAGING_ID = "agent_8701m438gxj4fxb8htht7e6fa7eb";
-const PRODUKTION_ID = "agent_5301kwkh9vv3ezesf100pggfj9rs";
-const AUSTAUSCH_HOOK = pathToFileURL(join(ROOT, "test/gemeinsam/vorlage-tts-austausch.mjs")).href;
-const NUR_STAGING_MODELL = "eleven_v3";
-const mitAndererStagingStimme = (agentId) => ({
-  NODE_OPTIONS: `--import ${AUSTAUSCH_HOOK}`,
-  [AUSTAUSCH_DATEI_VARIABLE]: "staging.json",
-  [TTS_AUSTAUSCH_VARIABLE]: JSON.stringify({ model_id: NUR_STAGING_MODELL }),
-  ELEVENLABS_AGENT_ID: agentId,
-});
-const produktionsAgent = () => agentAntwort(agentDateiKonfiguration("produktion.json"));
-
-test("Agent-Einstellung: der Produktions-Agent wird gegen produktion.json geprüft, auch wenn staging.json ein anderes Modell trägt", async () => {
-  assert.notEqual(agentDateiKonfiguration("produktion.json").tts.model_id, NUR_STAGING_MODELL);
-  await mitEigenemDienst({ antworten: produktionsAgent, env: mitAndererStagingStimme(PRODUKTION_ID) }, async ({ maengel, abrufe }) => {
-    assert.deepEqual(await maengel(), []);
-    assert.equal(abrufe[0].pfad, `/v1/convai/agents/${PRODUKTION_ID}`);
-  });
-});
-
-test("Agent-Einstellung: der Staging-Agent wird gegen staging.json geprüft, nicht gegen produktion.json", async () => {
-  await mitEigenemDienst({ antworten: produktionsAgent, env: mitAndererStagingStimme(STAGING_ID) }, async ({ maengel }) => {
-    assert.deepEqual(await maengel(), ["agent_weicht_ab:tts.model_id"]);
   });
 });
 
@@ -188,41 +157,6 @@ test("Agent-Einstellung: ohne gültigen Probe-Wert oder außerhalb des Schemas w
     assert.equal((await senden({ auftraggeber: SOLL.auftraggeber })).status, HTTP_UNGUELTIG);
     assert.deepEqual(abrufe, []);
   });
-});
-
-test("Agent-Einstellung: jedes der neun Felder heißt einzeln agent_weicht_ab mit seinem Namen", async () => {
-  let konfiguration;
-  await mitDienst({ antworten: () => agentAntwort(konfiguration) }, async ({ maengel }) => {
-    for (const abweichung of ABWEICHUNGEN) {
-      konfiguration = abweichend([abweichung]);
-      assert.deepEqual(await maengel(), [`agent_weicht_ab:${abweichung[0]}`]);
-    }
-  });
-});
-
-test("Agent-Einstellung: alle neun Abweichungen stehen zusammen in fester Reihenfolge", async () => {
-  await erwarteMaengel(abweichend([...ABWEICHUNGEN].reverse()), ALLE_NAMEN);
-});
-
-test("Agent-Einstellung: eine Zahl als Text ist eine Abweichung", async () => {
-  await erwarteMaengel(abweichend([["turn.turn_timeout", String(vorlagenKonfiguration().turn.turn_timeout)]]), [
-    "agent_weicht_ab:turn.turn_timeout",
-  ]);
-});
-
-test("Agent-Einstellung: ein fehlendes Feld und ein fehlender Abschnitt sind Abweichungen", async () => {
-  const konfiguration = { ...vorlagenKonfiguration(), conversation: null };
-  delete konfiguration.tts.voice_id;
-  await erwarteMaengel(konfiguration, ["agent_weicht_ab:conversation.max_duration_seconds", "agent_weicht_ab:tts.voice_id"]);
-});
-
-test("Agent-Einstellung: Felder außerhalb der Liste dürfen abweichen", async () => {
-  const konfiguration = abweichend([
-    ["tts.stability", 0.1],
-    ["turn.mode", "silence"],
-    ["agent.prompt", { prompt: "anderer Auftrag" }],
-  ]);
-  await erwarteMaengel({ ...konfiguration, language_presets: {} }, []);
 });
 
 test("Agent-Einstellung: Mängel von Mandant und Agent stehen zusammen in einer Antwort", async () => {
@@ -250,41 +184,98 @@ test("Agent-Einstellung: Antwort und Ausgabe des Dienstes nennen nur Feldnamen, 
   });
 });
 
-test("Agent-Einstellung: scheitert nur der erste Abruf, zählt der zweite Versuch", async () => {
-  const antworten = (nummer) => (nummer === 1 ? { status: HTTP_FEHLER, koerper: {} } : agentAntwort());
-  await mitDienst({ antworten }, async ({ maengel, abrufe }) => {
-    assert.deepEqual(await maengel(), []);
-    assert.equal(abrufe.length, 2);
+async function pruefeAgent(t, antworten, agentId = PRODUKTION_ID) {
+  const agent = await starteProbeAgent(antworten);
+  t.after(() => agent.close());
+  const ausgehend = config.voice.elevenLabsOutbound;
+  const vorher = ausgehend.agentId;
+  t.after(() => Object.assign(ausgehend, { agentId: vorher }));
+  Object.assign(ausgehend, { agentId });
+  const maengel = await probeAgentMaengel({ apiBase: agent.url, apiKey: ANBIETER_SCHLUESSEL, agentId });
+  return { maengel, abrufe: agent.abrufe.length };
+}
+
+const produktionsKonfiguration = () => agentDateiKonfiguration("produktion.json");
+const produktionMit = (paare) => abweichend(paare, produktionsKonfiguration());
+
+function ohneGespraechUndStimme() {
+  const konfiguration = { ...produktionsKonfiguration(), conversation: null };
+  delete konfiguration.tts.voice_id;
+  return konfiguration;
+}
+
+for (const { fall, konfiguration, maengel } of [
+  ...ABWEICHUNGEN.map(([feld, wert]) => ({ fall: `Weicht nur ${feld} ab, steht genau dieses Feld in der Liste`, konfiguration: produktionMit([[feld, wert]]), maengel: [`agent_weicht_ab:${feld}`] })),
+  {
+    fall: "Weichen alle neun Felder ab, stehen sie in fester Reihenfolge in der Liste",
+    konfiguration: produktionMit([...ABWEICHUNGEN].reverse()),
+    maengel: [
+      "agent_weicht_ab:agent.language",
+      "agent_weicht_ab:agent.first_message",
+      "agent_weicht_ab:turn.initial_wait_time",
+      "agent_weicht_ab:turn.turn_timeout",
+      "agent_weicht_ab:turn.turn_eagerness",
+      "agent_weicht_ab:turn.silence_end_call_timeout",
+      "agent_weicht_ab:conversation.max_duration_seconds",
+      "agent_weicht_ab:tts.model_id",
+      "agent_weicht_ab:tts.voice_id",
+    ],
+  },
+  {
+    fall: "Eine Zahl als Text ist eine Abweichung",
+    konfiguration: produktionMit([["turn.turn_timeout", String(produktionsKonfiguration().turn.turn_timeout)]]),
+    maengel: ["agent_weicht_ab:turn.turn_timeout"],
+  },
+  {
+    fall: "Ein fehlendes Feld und ein fehlender Abschnitt sind Abweichungen",
+    konfiguration: ohneGespraechUndStimme(),
+    maengel: ["agent_weicht_ab:conversation.max_duration_seconds", "agent_weicht_ab:tts.voice_id"],
+  },
+  {
+    fall: "Andere Felder dürfen abweichen",
+    konfiguration: { ...produktionMit([["tts.stability", 0.1], ["turn.mode", "silence"], ["agent.prompt", { prompt: "anderer Auftrag" }]]), language_presets: {} },
+    maengel: [],
+  },
+])
+  test(`Agent-Einstellung: ${fall}`, async (t) => {
+    assert.deepEqual((await pruefeAgent(t, () => agentAntwort(konfiguration))).maengel, maengel);
   });
+
+for (const { agent, agentId, maengel } of [
+  { agent: "Produktions-Agent wird gegen produktion.json", agentId: PRODUKTION_ID, maengel: [] },
+  { agent: "Staging-Agent wird gegen staging.json", agentId: STAGING_ID, maengel: ["agent_weicht_ab:tts.model_id"] },
+])
+  test(`Agent-Einstellung: der ${agent} geprüft, wenn nur staging.json ein anderes Modell trägt`, async (t) => {
+    assert.deepEqual((await pruefeAgent(t, () => agentAntwort(produktionsKonfiguration()), agentId)).maengel, maengel);
+  });
+
+for (const koerper of [{}, null, { conversation_config: null }, { conversation_config: "leer" }, { conversation_config: [] }, "kein json"])
+  test(`Agent-Einstellung: die Antwort ${JSON.stringify(koerper)} ist nicht lesbar und keine Abweichung`, async (t) => {
+    assert.deepEqual((await pruefeAgent(t, () => ({ status: HTTP_OK, koerper }))).maengel, NICHT_LESBAR);
+  });
+
+const GESTOERT = { ...agentAntwort(produktionsKonfiguration()), status: HTTP_FEHLER };
+
+test("Agent-Einstellung: scheitert nur der erste Abruf, zählt der zweite", async (t) => {
+  const antworten = (nummer) => (nummer === 1 ? GESTOERT : agentAntwort(produktionsKonfiguration()));
+  assert.deepEqual(await pruefeAgent(t, antworten), { maengel: [], abrufe: 2 });
 });
 
-test("Agent-Einstellung: scheitern beide Abrufe, heißt der Mangel agent_nicht_lesbar, ohne dritten Versuch", async () => {
-  const antworten = (nummer) => (nummer <= 2 ? { ...agentAntwort(), status: HTTP_FEHLER } : agentAntwort());
-  await mitDienst({ antworten, owner: { ...GUT, ownerName: "Probe AG" } }, async ({ maengel, abrufe }) => {
-    assert.deepEqual(await maengel(), ["auftraggeber_weicht_ab", ...NICHT_LESBAR]);
-    assert.equal(abrufe.length, 2);
-  });
+test("Agent-Einstellung: scheitern beide Abrufe, ist der Agent nicht lesbar, und es folgt kein dritter", async (t) => {
+  assert.deepEqual(await pruefeAgent(t, () => GESTOERT), { maengel: NICHT_LESBAR, abrufe: 2 });
 });
 
-test("Agent-Einstellung: antwortet der Anbieter auf keinen der beiden Abrufe, bricht der Server sie ab und meldet agent_nicht_lesbar", async () => {
-  await mitDienst({ antworten: () => null }, async ({ maengel, abrufe }) => {
-    assert.deepEqual(await maengel(), NICHT_LESBAR);
-    assert.equal(abrufe.length, 2);
+test("Agent-Einstellung: antwortet der Anbieter nicht, bricht Hermes jeden der beiden Abrufe nach 3,5 Sekunden ab und meldet den Agenten als nicht lesbar", { timeout: 10_000 }, async (t) => {
+  let vergeht = FRIST_JE_ABRUF_MS;
+  const zeitVergeht = () => steuereTestUhr({ art: "vorstellen", ms: vergeht });
+  t.after(() => {
+    vergeht = EINE_STUNDE_MS;
+    zeitVergeht();
   });
-});
-
-const UNLESBAR = [
-  {},
-  null,
-  { conversation_config: null },
-  { conversation_config: "leer" },
-  { conversation_config: [] },
-  "kein json",
-];
-
-test("Agent-Einstellung: eine Antwort ohne Gesprächskonfiguration ist nicht lesbar und keine Abweichung", async () => {
-  let koerper;
-  await mitDienst({ antworten: () => ({ status: HTTP_OK, koerper }) }, async ({ maengel }) => {
-    for (koerper of UNLESBAR) assert.deepEqual(await maengel(), NICHT_LESBAR, JSON.stringify(koerper));
-  });
+  steuereTestUhr({ art: "anhalten" });
+  const nieAntworten = () => {
+    setImmediate(zeitVergeht);
+    return null;
+  };
+  assert.deepEqual(await pruefeAgent(t, nieAntworten), { maengel: NICHT_LESBAR, abrufe: 2 });
 });

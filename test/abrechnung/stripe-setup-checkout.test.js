@@ -292,15 +292,21 @@ test("Fehlermeldung ohne Detail: HTTP-Status steht ohne Nachsatz und ohne Leerze
   );
 });
 
-test("retrievePaymentMethodType: Karte liefert 'card', unlesbare Antwort liefert null", async () => {
-  const karte = await withStripeStub(async () => okJson({ type: "card" }), () =>
-    stripeBilling.retrievePaymentMethodType("pm_1"),
-  );
-  assert.equal(karte, "card");
-  const unlesbarErgebnis = await withStripeStub(async () => unlesbar(), () =>
-    stripeBilling.retrievePaymentMethodType("pm_1"),
-  );
-  assert.equal(unlesbarErgebnis, null);
+test("retrievePaymentMethodType fragt Stripe mit GET nach genau dieser Zahlungsart und nennt nur ihren Typ; ohne lesbaren Typ kommt null", async () => {
+  const anfragen = [];
+  const typVon = (antwort) =>
+    withStripeStub(
+      async (url, { method }) => {
+        anfragen.push([method, new URL(url).pathname]);
+        return antwort;
+      },
+      () => stripeBilling.retrievePaymentMethodType("pm_1"),
+    );
+
+  assert.equal(await typVon(okJson({ id: "pm_1", type: "card", billing_details: { email: "kunde@example.invalid" } })), "card");
+  assert.equal(await typVon(okJson({ id: "pm_1" })), null, "eine Antwort ohne type wird nicht geraten");
+  assert.equal(await typVon(unlesbar()), null, "eine unlesbare Antwort wird nicht geraten");
+  assert.deepEqual(anfragen[0], ["GET", "/v1/payment_methods/pm_1"]);
 });
 
 const WIDERRUF_SESSION = {

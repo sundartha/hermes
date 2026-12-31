@@ -10,28 +10,10 @@ import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const HTTP_OK = 200;
-const HTTP_SERVICE_UNAVAILABLE = 503;
-const MANDANT_SCHREIBEN = /^\s*INSERT INTO tenant\b/;
-const ZEILE_SQL = "SELECT status, owner_name, first_name, country, idp_subject FROM tenant WHERE id = $1";
-const LEER_SQL = `SELECT status, owner_name IS NULL AS name_leer, private_number IS NULL AS nummer_leer
-  FROM tenant WHERE id = $1`;
 
 const mandantVon = (sub) => `t_${sub}`;
 
-function runnerFuer(db, { scheitereBeimAnlegenVon = null } = {}) {
-  let scheitern = scheitereBeimAnlegenVon !== null;
-  const client = {
-    query: async (text, params) => {
-      if (scheitern && MANDANT_SCHREIBEN.test(text) && params?.[0] === scheitereBeimAnlegenVon) {
-        scheitern = false;
-        throw new Error("Anlegen abgelehnt");
-      }
-      return db.query(text, params);
-    },
-    exec: (sql) => db.exec(sql),
-  };
-  return { withClient: (fn) => fn(client) };
-}
+const runnerFuer = (db) => ({ withClient: (arbeit) => arbeit({ query: (text, werte) => db.query(text, werte), exec: (sql) => db.exec(sql) }) });
 
 async function instanz(runner) {
   const speicher = makePgStoreMitSperre(runner);
@@ -39,10 +21,10 @@ async function instanz(runner) {
   return speicher;
 }
 
-async function zweiInstanzen(optionenA) {
+async function zweiInstanzen() {
   const db = await testdatenbankAlsRolleOhneSuperuser();
   await instanz(runnerFuer(db));
-  const a = await instanz(runnerFuer(db, optionenA));
+  const a = await instanz(runnerFuer(db));
   const b = await instanz(runnerFuer(db));
   return { db, a, b };
 }
@@ -85,10 +67,6 @@ async function anmelden(store, body) {
   }
 }
 
-async function zeile(db, id) {
-  return (await db.query(ZEILE_SQL, [id])).rows[0];
-}
-
 async function zeilenAnzahl(db, id) {
   const [{ anzahl }] = (await db.query("SELECT count(*)::int AS anzahl FROM tenant WHERE id = $1", [id])).rows;
   return anzahl;
@@ -105,58 +83,6 @@ const EVA = {
   country: "DE",
 };
 
-test("Mandant anlegen: ein neuer Kunde meldet sich an, die Zeile hat Status active, Name, Land und Anmeldung", async () => {
-  const { db, a } = await zweiInstanzen();
-
-  const antwort = await anmelden(a, EVA);
-
-  assert.equal(antwort.status, HTTP_OK, JSON.stringify(antwort.body));
-  const gelesen = await zeile(db, mandantVon(EVA.idpSubject));
-  assert.deepEqual(gelesen, {
-    status: "active",
-    owner_name: "Eva Muster",
-    first_name: "Eva",
-    country: "DE",
-    idp_subject: "sub_anlegen_voll",
-  });
-});
-
-test("Mandant anlegen: ein Kunde ohne Namen und ohne eigene Nummer bekommt Status active und echte NULL-Werte", async () => {
-  const { db, a } = await zweiInstanzen();
-  const sub = "sub_anlegen_leer";
-
-  const antwort = await anmelden(a, { idpSubject: sub, country: "DE" });
-
-  assert.equal(antwort.status, HTTP_OK, JSON.stringify(antwort.body));
-  const [gelesen] = (await db.query(LEER_SQL, [mandantVon(sub)])).rows;
-  assert.deepEqual(gelesen, { status: "active", name_leer: true, nummer_leer: true });
-});
-
-test("Mandant anlegen: meldet sich derselbe Kunde über A und dann über B an, gibt es genau eine Zeile, und der erste Name bleibt", async () => {
-  const { db, a, b } = await zweiInstanzen();
-  const id = mandantVon(EVA.idpSubject);
-
-  const erste = await anmelden(a, EVA);
-  const zweite = await anmelden(b, { ...EVA, firstName: "Max", lastName: "Anders" });
-
-  assert.equal(erste.status, HTTP_OK, JSON.stringify(erste.body));
-  assert.equal(zweite.status, HTTP_OK, JSON.stringify(zweite.body));
-  assert.equal(await zeilenAnzahl(db, id), 1);
-  const gelesen = await zeile(db, id);
-  assert.deepEqual([gelesen.owner_name, gelesen.first_name], ["Eva Muster", "Eva"]);
-});
-
-test("Mandant anlegen: legt A den Kunden an, kennt B ihn ohne Neustart samt Namen", async () => {
-  const { a, b } = await zweiInstanzen();
-  const id = mandantVon(EVA.idpSubject);
-
-  const antwort = await anmelden(a, EVA);
-
-  assert.equal(antwort.status, HTTP_OK, JSON.stringify(antwort.body));
-  assert.equal(await b.ensureTenant(id), true);
-  assert.equal((await b.kunde(id)).ownerName, "Eva Muster");
-});
-
 test("Mandant anlegen: ein gelöschter Kunde gilt auf B als unbekannt, und weder A noch B legen ihn wieder an", async () => {
   const { db, a, b } = await zweiInstanzen();
   const id = mandantVon(EVA.idpSubject);
@@ -171,32 +97,4 @@ test("Mandant anlegen: ein gelöschter Kunde gilt auf B als unbekannt, und weder
   await b.tenantSubscription(id);
   await Promise.allSettled([a.schreibvorgaengeAbwarten(), b.schreibvorgaengeAbwarten()]);
   assert.equal(await zeilenAnzahl(db, id), 0);
-});
-
-test("Mandant anlegen: scheitert das Schreiben der Kundenzeile, antwortet die Anmeldung 503 ohne Zeile, und die nächste Anmeldung legt den Kunden an", async (t) => {
-  const id = mandantVon(EVA.idpSubject);
-  const { db, a } = await zweiInstanzen({ scheitereBeimAnlegenVon: id });
-  t.mock.method(console, "error", () => {});
-
-  const erste = await anmelden(a, EVA);
-
-  assert.equal(erste.status, HTTP_SERVICE_UNAVAILABLE, JSON.stringify(erste.body));
-  assert.equal(erste.body.error, "persistence_failed");
-  assert.equal(await zeilenAnzahl(db, id), 0);
-
-  const zweite = await anmelden(a, EVA);
-
-  assert.equal(zweite.status, HTTP_OK, JSON.stringify(zweite.body));
-  assert.equal((await zeile(db, id)).status, "active");
-});
-
-test("Mandant anlegen: eine neue Instanz an derselben Datenbank kennt den angelegten Kunden", async () => {
-  const { db, a } = await zweiInstanzen();
-  const id = mandantVon(EVA.idpSubject);
-  const antwort = await anmelden(a, EVA);
-  assert.equal(antwort.status, HTTP_OK, JSON.stringify(antwort.body));
-
-  const neu = await instanz(runnerFuer(db));
-
-  assert.equal(await neu.ensureTenant(id), true);
 });

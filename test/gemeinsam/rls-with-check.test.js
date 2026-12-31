@@ -109,6 +109,14 @@ test("WITH CHECK: INSERT ohne GUC wird von RLS blockiert (fail-closed)", async (
   );
 });
 
+test("Ohne Kunden sieht die Datenbankrolle keinen Anruf, auch wenn einer in der Tabelle steht", async () => {
+  const { db } = await setup();
+  await insertCall(db, "c_ungelesen", TENANT_A);
+  const zaehle = async () => (await db.query("SELECT count(*)::int AS anzahl FROM call")).rows;
+  assert.deepEqual(await zaehle(), [{ anzahl: 1 }], "Vorbedingung: der Anruf steht in der Tabelle");
+  assert.deepEqual(await asAppRole(db, null, zaehle), [{ anzahl: 0 }]);
+});
+
 test("WITH CHECK: UPDATE das tenant_id auf fremden Tenant setzt, wird blockiert", async () => {
   const { db } = await setup();
   await insertCall(db, "c_update", TENANT_A);

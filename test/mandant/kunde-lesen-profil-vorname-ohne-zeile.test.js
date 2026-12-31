@@ -4,18 +4,16 @@ import { test } from "node:test";
 import { defaultSettings, speicherBereiche } from "../../src/store/eingang.js";
 import { makePgTestStore } from "../pg-helpers.js";
 
-async function aufbau() {
-  const { store, db } = await makePgTestStore();
-  return { db, bereiche: speicherBereiche(store) };
-}
+const { store, db } = await makePgTestStore();
+const bereiche = speicherBereiche(store);
 
-test("kunde: das gespeicherte Profil des Mandanten kommt aus Postgres zurueck, ohne Profilzeile ist es null", async () => {
-  const { db, bereiche } = await aufbau();
-  await db.query(`INSERT INTO tenant (id, status, owner_name) VALUES ('t_p', 'active', 'Ada'), ('t_ohne', 'active', 'Bea')`);
+test("kunde: das gespeicherte Profil und der Anrede-Vorname des Mandanten kommen aus Postgres zurueck, ohne Profilzeile ist das Profil null", async () => {
+  await db.query(`INSERT INTO tenant (id, status, owner_name) VALUES ('t_p', 'active', 'Ada Lovelace'), ('t_ohne', 'active', 'Bea')`);
   await db.query(`INSERT INTO profile (tenant_id, data) VALUES ($1, $2)`, ["t_p", JSON.stringify({ maxCallsPerHour: 3 })]);
 
   assert.deepEqual((await bereiche.mandant.kunde("t_p")).profile, { maxCallsPerHour: 3 });
   assert.equal((await bereiche.mandant.kunde("t_ohne")).profile, null);
+  assert.equal((await bereiche.mandant.tenantContext("t_p")).firstName, "Ada");
 });
 
 const VORNAMEN = [
@@ -33,21 +31,14 @@ const VORNAMEN = [
 
 for (const [nr, { ownerName, firstName, erwartet }] of VORNAMEN.entries()) {
   test(`kunde: Anrede-Vorname fuer owner_name ${JSON.stringify(ownerName)} und first_name ${JSON.stringify(firstName)} ist ${JSON.stringify(erwartet)}`, async () => {
-    const { db, bereiche } = await aufbau();
     const id = `t_v${nr}`;
-    await db.query(`INSERT INTO tenant (id, status, owner_name, first_name) VALUES ($1, 'active', $2, $3)`, [
-      id,
-      ownerName,
-      firstName,
-    ]);
+    await db.query("INSERT INTO tenant (id, status, owner_name, first_name) VALUES ($1, 'active', $2, $3)", [id, ownerName, firstName]);
 
     assert.equal((await bereiche.mandant.tenantContext(id)).firstName, erwartet);
   });
 }
 
 test("kunde: ein Mandant ohne Zeile in Postgres liefert leere Stammdaten und Standard-Einstellungen statt eines Fehlers", async () => {
-  const { bereiche } = await aufbau();
-
   const kunde = await bereiche.mandant.kunde("t_gibt_es_nicht");
   assert.equal(kunde.ownerName, null);
   assert.equal(kunde.country, null);

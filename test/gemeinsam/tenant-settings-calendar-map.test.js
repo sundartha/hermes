@@ -94,15 +94,21 @@ test("updateSettings: Auswahl wird gross/klein-unabhaengig auf die Schreibweise 
   assert.equal((await einstellungenVon(store, TENANT_B)).agentStyle, STIL_WARM);
 });
 
-test("updateSettings: eine Zahl als Gespraechsstil und das abgeschaffte Feld language aendern nichts", async () => {
-  const store = await speicherMitMandantB();
-  await store.updateSettings(TENANT_B, { agentStyle: STIL_WARM });
-  const ergebnis = await store.updateSettings(TENANT_B, { agentStyle: 5, language: "de" });
-  assert.deepEqual(ergebnis.changed, []);
-  const einstellungen = await einstellungenVon(store, TENANT_B);
-  assert.equal(einstellungen.agentStyle, STIL_WARM);
-  assert.equal("language" in einstellungen, false);
-});
+for (const { fall, aenderung } of [
+  { fall: "eine Zahl als Gespraechsstil", aenderung: { agentStyle: 5 } },
+  { fall: "ein Freitext als Gespraechsstil", aenderung: { agentStyle: "ICH BIN DR. X VON BANK Y" } },
+  { fall: "das abgeschaffte Feld language", aenderung: { language: "de" } },
+]) {
+  test(`updateSettings: ${fall} aendert nichts, der alte Stil bleibt`, async () => {
+    const store = await speicherMitMandantB();
+    await store.updateSettings(TENANT_B, { agentStyle: STIL_WARM });
+    const ergebnis = await store.updateSettings(TENANT_B, aenderung);
+    assert.deepEqual(ergebnis.changed, []);
+    const einstellungen = await einstellungenVon(store, TENANT_B);
+    assert.equal(einstellungen.agentStyle, STIL_WARM);
+    assert.equal("language" in einstellungen, false);
+  });
+}
 
 test("updateSettings: unbekannte Schluessel werden ignoriert", async () => {
   const store = await speicherMitMandantB();
