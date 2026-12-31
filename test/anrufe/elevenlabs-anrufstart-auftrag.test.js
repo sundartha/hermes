@@ -37,7 +37,7 @@ const AUFTRAEGE = [
     auftrag: {},
     liest: [],
     liestNicht: [VORRANG_DER_VERBOTE, DARF_IM_SPIELRAUM_ZUSAGEN],
-    variablen: { constraints: "", may_agree: TEXTE.keineZusage },
+    variablen: { constraints: "", may_agree: TEXTE.keineZusage, mandate: DARF_NICHTS_ZUSAGEN },
   },
   {
     name: "spielraum",
@@ -45,7 +45,10 @@ const AUFTRAEGE = [
     auftrag: { mandate: { decide_freely: SPIELRAUM } },
     liest: [SPIELRAUM],
     liestNicht: [DARF_NICHTS_ZUSAGEN],
-    variablen: { may_agree: "Termin an jedem Werktag zwischen 9 und 12 Uhr, bis 60 Euro" },
+    variablen: {
+      may_agree: "Termin an jedem Werktag zwischen 9 und 12 Uhr, bis 60 Euro",
+      mandate: `${SPIELRAUM}\n${DARF_IM_SPIELRAUM_ZUSAGEN}`,
+    },
   },
   {
     name: "voller-auftrag",
