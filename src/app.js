@@ -220,7 +220,7 @@ export function registerStaticServing({ app, config }) {
       const search = queryAt === -1 ? "" : req.originalUrl.slice(queryAt);
       res.redirect(HTTP_FOUND, APP_PATH + search);
     });
-    app.use(express.static(config.server.webDistDir, { extensions: ["html"], setHeaders }));
+    app.use(express.static(config.server.webDistDir, { setHeaders }));
     app.get("/app/*", (_req, res) => res.sendFile(path.join(config.server.webDistDir, "app", "index.html")));
   }
   app.use(express.static(config.server.publicDir, { setHeaders }));
