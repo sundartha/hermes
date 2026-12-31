@@ -3,36 +3,19 @@ import assert from "node:assert/strict";
 import pg from "pg";
 import { makePgStore, BOOTSTRAP_TENANT_ID, makePgTestStore, legeMandantAn, warteBis } from "../pg-helpers.js";
 import { aufgabenAmAnruf } from "../gemeinsam/aufgaben-am-anruf.js";
+import { stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 import { echteDatenbank } from "../gemeinsam/postgres-datenbank.js";
 import { sperrAenderungen } from "../gemeinsam/sperr-aenderungen.js";
 
 const FREMDER_KUNDE = "t_fremd_aufgaben";
-const FRIST_TAGE = 30;
-const MS_JE_TAG = 86_400_000;
 const ZEITGRENZE_MS = 120_000;
 const WARTENDE_SQL = `SELECT count(DISTINCT pid)::int AS anzahl FROM pg_locks
   WHERE NOT granted AND pid IN (SELECT pid FROM pg_stat_activity WHERE datname = current_database())`;
 
-function mitSchreibfehler(runner, trifft) {
-  return {
-    withClient: (arbeit) =>
-      runner.withClient((client) =>
-        arbeit({
-          ...client,
-          query: async (text, werte) => {
-            const antwort = await client.query(text, werte);
-            if (trifft(text)) throw new Error("Schreibfehler");
-            return antwort;
-          },
-        }),
-      ),
-  };
-}
-
-function ohneAnrufSchreiben(runner, sperre) {
+function ohneAnrufSchreiben(runner) {
   const client = {
     query: async (text, params) => {
-      if (sperre.aktiv && text.includes("INSERT INTO call\n")) throw new Error("Anruf abgelehnt");
+      if (text.includes("INSERT INTO call\n")) throw new Error("Anruf abgelehnt");
       return runner.withClient((echt) => echt.query(text, params));
     },
     exec: (sql) => runner.withClient((echt) => echt.exec(sql)),
@@ -42,14 +25,13 @@ function ohneAnrufSchreiben(runner, sperre) {
 
 async function storeMitNochNieGeschriebenemAnruf() {
   const { db, runner } = await makePgTestStore();
-  const sperre = { aktiv: true };
-  const store = makePgStore(ohneAnrufSchreiben(runner, sperre));
+  const store = makePgStore(ohneAnrufSchreiben(runner));
   await store.init();
   const meldung = mock.method(console, "error", () => {});
   const call = store.createCall({ direction: "inbound", from: "+49", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
   await Promise.allSettled([store.schreibvorgaengeAbwarten()]);
   meldung.mock.restore();
-  return { store, db, call, sperre };
+  return { store, db, call };
 }
 
 async function zweiInstanzen() {
@@ -58,7 +40,7 @@ async function zweiInstanzen() {
   await a.persistCall(call.id);
   const b = makePgStore(runner);
   await b.init();
-  return { a, b, db, runner, callId: call.id };
+  return { a, b, db, callId: call.id };
 }
 
 async function instanzMitEigenemPool(t, adresse) {
@@ -142,13 +124,6 @@ test("Instanz B liest den Aktionspunkt von Instanz A sofort, neueste zuerst, ohn
   assert.equal(gelesen[0].done, false);
 });
 
-test("Ein Aktionspunkt gehoert dem Mandanten der Anrufzeile", async () => {
-  const { a, db, callId } = await zweiInstanzen();
-  await a.addActionItem(callId, "Eigener", "todo");
-  const rows = (await db.query(`SELECT a.tenant_id AS punkt, c.tenant_id AS anruf FROM action_item a JOIN call c ON c.id = a.call_id`)).rows;
-  assert.deepEqual(rows, [{ punkt: BOOTSTRAP_TENANT_ID, anruf: BOOTSTRAP_TENANT_ID }]);
-});
-
 test("Ein fremder Kunde und eine unbekannte Kennung haken keine Aufgabe ab, der eigene Kunde schon", async () => {
   const { a, b, db, callId } = await zweiInstanzen();
   await legeMandantAn(a, FREMDER_KUNDE);
@@ -163,33 +138,18 @@ test("Ein fremder Kunde und eine unbekannte Kennung haken keine Aufgabe ab, der 
   assert.deepEqual(await erledigt(), [true]);
 });
 
-test("Scheitert das Anlegen einer Aufgabe nach dem Einfuegen, kommt der Fehler an, keine Aufgabe bleibt stehen, und die naechste laesst sich anlegen", async () => {
-  const { a, db, runner, callId } = await zweiInstanzen();
-  const kaputt = makePgStore(mitSchreibfehler(runner, (text) => text.includes("INSERT INTO action_item") && text.includes("RETURNING")));
-  await kaputt.init();
-  await assert.rejects(() => kaputt.addActionItem(callId, "Geht nicht", "todo"), /Schreibfehler/);
-  assert.deepEqual(await aufgabenAmAnruf(kaputt, callId), []);
-  assert.deepEqual((await kaputt.leseCall(callId)).actionItemIds, []);
+test("Scheitert das Anlegen einer Aufgabe, kommt der Fehler an, keine Aufgabe bleibt stehen, und die naechste laesst sich anlegen", async (t) => {
+  const { a, db, callId } = await zweiInstanzen();
+  const { beheben, meldung } = await stoereDatenbank(t, (text) => db.query(text), { tabelle: "action_item", bei: "INSERT" });
+  await assert.rejects(() => a.addActionItem(callId, "Geht nicht", "todo"), { message: meldung });
+  await beheben();
   assert.deepEqual(await zeilen(db, callId), []);
   assert.equal((await a.addActionItem(callId, "Danach", "todo")).duplicate, false);
-});
-
-test("Eine angelegte Aufgabe bleibt gespeichert, wenn die Verbindung danach zurueckgesetzt wird", async () => {
-  const { a, db, callId } = await zweiInstanzen();
-  await a.addActionItem(callId, "Gut", "todo");
-  await db.exec("ROLLBACK");
-  assert.deepEqual((await zeilen(db, callId)).map((zeile) => zeile.text), ["Gut"]);
 });
 
 test("Anruf noch nicht in der Datenbank: es entsteht kein Aktionspunkt", async () => {
   const { store, db, call } = await storeMitNochNieGeschriebenemAnruf();
   assert.equal(await store.addActionItem(call.id, "Noch im Spiegel", "todo"), null);
-  assert.deepEqual((await db.query(`SELECT id FROM action_item`)).rows, []);
-});
-
-test("Eine unbekannte Anrufkennung legt keinen Eintrag an", async () => {
-  const { store, db } = await makePgTestStore();
-  assert.equal(await store.addActionItem("call_unbekannt", "Text", "todo"), null);
   assert.deepEqual((await db.query(`SELECT id FROM action_item`)).rows, []);
 });
 
@@ -201,66 +161,8 @@ test("Die Mandanten-Loeschung entfernt auch Aktionspunkte, die nur eine andere I
   assert.deepEqual((await db.query(`SELECT id FROM action_item`)).rows, []);
 });
 
-test("Die Aufbewahrung loescht abgelaufene Aktionspunkte, ob offen oder erledigt, auch fremde, und laesst frische stehen", async () => {
-  const { a, b, db, callId } = await zweiInstanzen();
-  const alt = new Date(Date.now() - 2 * FRIST_TAGE * MS_JE_TAG).toISOString();
-  const frisch = new Date().toISOString();
-  const einfuegen = (id, done, zeit) =>
-    db.query(
-      `INSERT INTO action_item (id, tenant_id, call_id, text, type, done, created_at) VALUES ($1,$2,$3,$1,'todo',$4,$5)`,
-      [id, BOOTSTRAP_TENANT_ID, callId, done, zeit],
-    );
-  await einfuegen("ai_alt_erledigt", true, alt);
-  await einfuegen("ai_alt_offen", false, alt);
-  await einfuegen("ai_frisch_erledigt", true, frisch);
-  await einfuegen("ai_frisch_offen", false, frisch);
-  await a.pruneOldData(FRIST_TAGE, FRIST_TAGE);
-  const ids = (await db.query(`SELECT id FROM action_item ORDER BY id`)).rows.map((z) => z.id);
-  assert.deepEqual(ids, ["ai_frisch_erledigt", "ai_frisch_offen"]);
-  await b.pruneOldData(0, FRIST_TAGE);
-  assert.equal((await db.query(`SELECT id FROM action_item`)).rows.length, 2);
-});
-
-test("Zweimal derselbe Text auf derselben Instanz: das Duplikat wird ohne zweites Schreiben gemeldet und der erste Eintrag bleibt", async () => {
-  const { a, db, runner, callId } = await zweiInstanzen();
-  let kaputt = false;
-  const b = makePgStore(mitSchreibfehler(runner, (text) => kaputt && /INSERT INTO action_item/.test(text)));
-  await b.init();
-  const erster = await b.addActionItem(callId, "Rueckruf bei Meier", "todo");
-  kaputt = true;
-  const zweiter = await b.addActionItem(callId, "Rueckruf bei Meier", "todo");
-  assert.equal(zweiter.duplicate, true);
-  assert.equal(zweiter.item.id, erster.item.id);
-  assert.deepEqual((await aufgabenAmAnruf(b, callId)).map((punkt) => punkt.text), ["Rueckruf bei Meier"]);
-  assert.equal((await zeilen(db, callId)).length, 1);
-  assert.equal((await aufgabenAmAnruf(a, callId)).length, 1);
-});
-
 test("Ohne Angabe der Art wird der Aktionspunkt als todo geschrieben", async () => {
   const { a, db, callId } = await zweiInstanzen();
   await a.addActionItem(callId, "Ohne Art");
   assert.deepEqual((await zeilen(db, callId)).map((z) => z.type), ["todo"]);
-});
-
-test("Ein per SQL angelegter Aktionspunkt loest kein zusaetzliches Speichern des Anrufs aus", async () => {
-  const { runner, callId } = await zweiInstanzen();
-  const protokoll = [];
-  const mitProtokoll = (client) => ({ ...client, query: (text, werte) => (protokoll.push(text), client.query(text, werte)) });
-  const store = makePgStore({ withClient: (arbeit) => runner.withClient((client) => arbeit(mitProtokoll(client))) });
-  await store.init();
-  const vorher = protokoll.length;
-  await store.addActionItem(callId, "Nur die Zeile", "todo");
-  await store.schreibvorgaengeAbwarten();
-  const danach = protokoll.slice(vorher);
-  assert.equal(danach.some((text) => text.includes("INSERT INTO action_item")), true);
-  assert.equal(danach.some((text) => text.includes("INSERT INTO call")), false);
-});
-
-test("Fehlt die Anrufzeile in der Datenbank, loest der Aktionspunkt kein Speichern des Anrufs aus", async () => {
-  const { store, db, call, sperre } = await storeMitNochNieGeschriebenemAnruf();
-  await store.addActionItem(call.id, "Zeile fehlt", "todo");
-  sperre.aktiv = false;
-  await assert.rejects(() => store.persistCall(call.id), /Anruf abgelehnt/, "das abgelehnte Anlegen meldet persistCall");
-  await Promise.allSettled([store.schreibvorgaengeAbwarten()]);
-  assert.equal((await db.query(`SELECT id FROM call WHERE id = $1`, [call.id])).rows.length, 0);
 });

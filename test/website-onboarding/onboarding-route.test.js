@@ -120,12 +120,14 @@ test("Fehlende tenantId -> 400 mit demselben Text wie /api/onboard (POST /api/on
   }
 });
 
-test("Per-Tenant-Cap blockt die zweite Nummer desselben Tenants -> 409", async () => {
+test("Per-Tenant-Cap blockt die zweite Nummer desselben Tenants -> 409 tenant_cap, und es bleibt bei einer Nummer", async () => {
   const app = await startOnboardApp({ config: onboardConfig({ maxNumbersPerTenant: 1 }) });
   try {
     assert.equal((await postJson(app, "/api/onboard", { tenantId: "t_user1" })).status, 200);
     const second = await postJson(app, "/api/onboard", { tenantId: "t_user1" });
     assert.equal(second.status, 409);
+    assert.deepEqual(await second.json(), { error: "tenant_cap" });
+    assert.equal((await app.nummern("t_user1")).length, 1);
   } finally {
     await app.close();
   }
@@ -173,6 +175,7 @@ const UNGUELTIGE_TENANT_KOERPER = [
   ["leeres Array", []],
   ["Array mit Objekt", [{ tenantId: "t_arr" }]],
   ["tenantId Zahl", { tenantId: 5 }],
+  ["tenantId leer", { tenantId: "" }],
   ["tenantId null", { tenantId: null }],
   ["tenantId Array", { tenantId: ["t_arr"] }],
   ["tenantId Objekt", { tenantId: {} }],

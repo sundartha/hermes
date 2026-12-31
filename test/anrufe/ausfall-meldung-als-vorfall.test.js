@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 
-import { seedState, seedCall, DOMESTIC_TEST_NUMBER } from "../helpers.js";
-import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
+import { seedState, seedCall, mcpPost, readToolResult, toolCall, DOMESTIC_TEST_NUMBER } from "../helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { starteBetterStackAttrappe, starteEingangOhneAnnahme } from "../gemeinsam/better-stack-attrappe.mjs";
 import { TELNYX_MESSZEILE_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
+import { starteErfolgreicheAttrappe } from "../gemeinsam/vorspann-fahrzeug.js";
 import { starteAttrappe } from "./attrappen-server.js";
 
 const ZEITGRENZE_MS = 120_000;
@@ -208,19 +209,33 @@ const anrufEnde = (stand, id) => {
   return anruf?.endedAt;
 };
 
+const ANRUFAUFTRAG = {
+  to: "+4917312345678",
+  objective: "Termin vereinbaren",
+  opening_sentence: "Es geht um Folgendes: Termin vereinbaren.",
+  language: "de",
+};
+
 test("S17: ein Eingang ohne Listener laesst place_call durch, die Ausgabe nennt weder Adresse noch Pfad", { timeout: ZEITGRENZE_MS }, async (t) => {
   const stillgelegt = await starteEingangOhneAnnahme();
   geoeffnet.push(stillgelegt.close);
   const adresse = stillgelegt.url;
   const host = stillgelegt.host;
-  const [telnyx, brevo] = await Promise.all([starteZaehler(), starteZaehler()]);
-  await mitServer({ env: umgebung({ telnyx, brevo, adresse }), seed: ausfallStand() }, async (srv) => {
+  const [anbieter, brevo] = await Promise.all([starteErfolgreicheAttrappe("s17", [BOOTSTRAP_TENANT_ID]), starteZaehler()]);
+  geoeffnet.push(anbieter.close);
+  const zusatz = { ...anbieter.env, SKIP_TWILIO_SIGNATURE_CHECK: "true" };
+  const gewaehlt = () => anbieter.attrappe.waehlaufrufe.map(({ to }) => to);
+  await mitServer({ env: umgebung({ telnyx: anbieter.attrappe, brevo, adresse, zusatz }), seed: ausfallStand() }, async (srv) => {
     await meldeEnde(srv, "call_aus_1");
     await meldeEnde(srv, "call_aus_2");
     await srv.warteBis(t, () => srv.stdout.includes(`Better-Stack-Meldung ${GRUND} nicht zugestellt: `));
     assert.ok(!srv.stdout.includes(GEHEIMER_PFAD), srv.stdout);
     assert.ok(!srv.stdout.includes(host), srv.stdout);
     assert.equal((await marker(srv, GRUND)).reportedAt, null);
+    const anruf = await readToolResult(await mcpPost(`${srv.localUrl}/mcp`, null, toolCall("place_call", ANRUFAUFTRAG)));
+    assert.ok(!anruf.isError, `place_call startet trotz gescheiterter Meldung: ${JSON.stringify(anruf)}`);
+    await srv.warteBis(t, () => gewaehlt().length > 0, [anbieter.attrappe.ereignisse]);
+    assert.deepEqual(gewaehlt(), ["+4917312345678"], "der Angerufene wird genau einmal gewaehlt");
   });
 });
 

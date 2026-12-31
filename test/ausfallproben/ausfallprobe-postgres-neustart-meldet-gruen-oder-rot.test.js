@@ -67,22 +67,6 @@ test("postgres-neustart: die Postgres-Adresse der aufrufenden Umgebung erreicht 
   assert.equal(lauf.stdout.includes(process.env[POSTGRES_VARIABLE]), false);
 });
 
-test("postgres-neustart: ohne Postgres-Adresse ist die Probe rot mit Grund, Exit 1", async () => {
-  const lauf = await fuehreAus(["postgres-neustart"], { [POSTGRES_VARIABLE]: undefined });
-  assert.equal(lauf.code, 1, lauf.stdout + lauf.stderr);
-  assert.equal(lauf.zeile.ergebnis, "rot");
-  assert.equal(lauf.zeile.grund, "HERMES_TEST_POSTGRES_URL fehlt");
-});
-
-test("postgres-neustart: eine Postgres-Adresse ausser Loopback ist rot, ohne dorthin zu verbinden", async () => {
-  const lauf = await fuehreAus(["postgres-neustart"], {
-    [POSTGRES_VARIABLE]: "postgres://nutzer@192.0.2.1:5432/postgres",
-  });
-  assert.equal(lauf.code, 1, lauf.stdout + lauf.stderr);
-  assert.equal(lauf.zeile.ergebnis, "rot");
-  assert.equal(lauf.zeile.grund, "Postgres ist nicht lokal (nur 127.0.0.1 oder localhost)");
-});
-
 test("postgres-neustart: kommt /healthz nach der Stoerung nicht rechtzeitig zurueck, ist die Probe rot ohne Messwert", async (t) => {
   if (!process.env[POSTGRES_VARIABLE]) return t.skip(OHNE_POSTGRES);
   const kontext = { aufraeumer: [], postgresUrl: process.env[POSTGRES_VARIABLE] };

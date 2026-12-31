@@ -5,12 +5,14 @@ import { after, before, test } from "node:test";
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { isoVor } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { warteAuf } from "../gemeinsam/instanz-ausgabe.js";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { beinLegtAuf, gespraechVerbinden, meldeEreignis, starteSchaltbarenAnbieter, vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 import { seedState } from "../helpers.js";
 import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { speichernDesEndes, stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
+import { serverUhrUmgebung, serverUhrVersatzMs, stelleServerUhrVor } from "../helpers/server-uhr.mjs";
 import { calleeVon, elVon } from "./el-bein-attrappe.js";
 import { fehler, TEXML_UNBEKANNT, texmlBeendet, texmlStatus } from "./leitung-nachfrage-attrappe.js";
 
@@ -26,11 +28,9 @@ const WAHL_PFAD = "/v2/calls";
 const AUFLEGEN_ENDUNG = "/actions/hangup";
 const TEXML_PFAD = /^\/v2\/texml\/Accounts\/[^/]+\/Calls\/([^/?]+)$/;
 const AUFTRAG = "Tisch fuer zwei reservieren (Platz bis Anrufende)";
-const TAKT_MS = 50;
-const ERNEUT_MS = 300;
-const STILLE_MS = 3 * TAKT_MS + ERNEUT_MS;
-const WARTETAKT_MS = 1_000;
-const FREI_SPAETESTENS_MS = 15_000;
+const MS_JE_SEKUNDE = 1_000;
+const UHR_SPRUNG_MS = 61_000;
+const SPRUENGE_FUER_13_MINUTEN = 13;
 const KUNDEN_ANZAHL = 24;
 const GENUG_ELEVENLABS_PLAETZE = "80";
 const LANGE_HOECHSTDAUER_S = 1_800;
@@ -109,12 +109,15 @@ const seed = () =>
 
 const KUNDEN_AKTIV = { text: "UPDATE tenant SET abo_zustand = 'aktiv' WHERE id = ANY($1)", werte: [KUNDEN] };
 
-const starteHermes = (plaetze = {}) =>
-  starteHermesAufTestdatenbank({
-    env: { ...umgebung.anbieter.env, FRISTEN_TAKT_MS: String(TAKT_MS), AUFLEGEN_ERNEUT_MS: String(ERNEUT_MS), ...plaetze },
+async function starteHermes(plaetze = {}) {
+  const srv = await starteHermesAufTestdatenbank({
+    env: { ...umgebung.anbieter.env, ...serverUhrUmgebung(UHR_SPRUNG_MS), ...plaetze },
     seed: seed(),
     vorStart: [KUNDEN_AKTIV],
   });
+  await srv.hintergrund.anhalten();
+  return srv;
+}
 
 const umgebung = {};
 
@@ -128,10 +131,19 @@ after(async () => {
   await umgebung.anbieter?.close();
 });
 
-function verstrichen(ms) {
-  const signal = AbortSignal.timeout(ms);
-  return new Promise((weiter) => signal.addEventListener("abort", weiter, { once: true }));
+async function fristenLaufNachSprung(srv = umgebung.srv) {
+  await stelleServerUhrVor(srv);
+  await srv.hintergrund.starte("fristen");
 }
+
+async function neustartMitUhrWieVorher() {
+  const versatzVorher = serverUhrVersatzMs(umgebung.srv);
+  umgebung.srv = await umgebung.srv.neustart();
+  await umgebung.srv.hintergrund.anhalten();
+  while (serverUhrVersatzMs(umgebung.srv) < versatzVorher) await stelleServerUhrVor(umgebung.srv);
+}
+
+const isoVorNachServerUhr = (sekunden) => isoVor(sekunden - serverUhrVersatzMs(umgebung.srv) / MS_JE_SEKUNDE);
 
 let kundenZaehler = 0;
 const neuerKunde = () => kundeVon((kundenZaehler += 1) - 1);
@@ -179,27 +191,32 @@ const ersteZeile = async (srv, frage, werte) => {
 };
 const LAUFEND_SQL = "SELECT status FROM call WHERE id = $1";
 const statusVon = async (callId) => (await ersteZeile(umgebung.srv, LAUFEND_SQL, [callId])).status;
-const beendetBis = (t, callId) => umgebung.srv.warteBis(t, async () => (await statusVon(callId)) !== "active", [telnyx.ereignisse]);
-const auflegenVersucht = (t, leitungen) => umgebung.srv.warteBis(t, () => leitungen.every((leitung) => telnyx.befehle.includes(leitung)), [telnyx.ereignisse]);
+const wahlenFuer = (to) => telnyx.gewaehlt.filter((wahl) => wahl.to === to).length;
+const befehleFuer = (leitung) => telnyx.befehle.filter((eintrag) => eintrag === leitung).length;
+
+async function istAufgelegt(leitungen) {
+  await umgebung.srv.hintergrund.abwarten();
+  assert.deepEqual(leitungen.filter((leitung) => befehleFuer(leitung) === 0), [], "Vorbedingung: Hermes hat jede noch offene Leitung aufgelegt");
+}
+
+async function istBeendet(callId) {
+  await umgebung.srv.hintergrund.abwarten();
+  assert.notEqual(await statusVon(callId), "active", "Vorbedingung: der Anruf ist beendet");
+}
 
 async function wirdAbgelehnt(kunde, warum) {
-  await verstrichen(STILLE_MS);
   const antwort = await rufeAn(kunde);
   assert.deepEqual([antwort.status, antwort.reason], [HTTP_ZU_VIELE, "gleichzeitig_limit"], warum);
 }
 
 async function wirdAngenommen(kunde, warum) {
-  const frist = AbortSignal.timeout(FREI_SPAETESTENS_MS);
-  let antwort = await rufeAn(kunde);
-  while (antwort.status === HTTP_ZU_VIELE && !frist.aborted) {
-    await verstrichen(ERNEUT_MS);
-    antwort = await rufeAn(kunde);
-  }
+  const antwort = await rufeAn(kunde);
   assert.equal(antwort.status, HTTP_OK, `${warum}; Antwort: ${JSON.stringify(antwort)}`);
 }
 
-const DREIZEHN_MINUTEN_VERGEHEN_SQL = "UPDATE leitungsplatz SET ablauf_um = ablauf_um - interval '13 minutes'";
-const dreizehnMinutenVergehen = (srv = umgebung.srv) => srv.sql(DREIZEHN_MINUTEN_VERGEHEN_SQL);
+async function dreizehnMinutenVergehen(srv = umgebung.srv) {
+  for (let sprung = 0; sprung < SPRUENGE_FUER_13_MINUTEN; sprung += 1) await stelleServerUhrVor(srv);
+}
 
 test("9012: fuehrt ein Kunde zwei Gespraeche, die laenger als 12 Minuten dauern, wird sein dritter Anruf mit 429 gleichzeitig_limit abgelehnt", GRENZE, async (t) => {
   const kunde = neuerKunde();
@@ -235,11 +252,12 @@ for (const { fall, ausgehend, eingehend } of BELEGTE_LEITUNGEN) {
       await srv.warteBis(t, async () => (await ersteZeile(srv, EINGEHENDE_PLAETZE_SQL)).anzahl === eingehend);
       await dreizehnMinutenVergehen(srv);
 
-      const wartend = await rufeAn(kundeVon(ausgehend), { srv });
+      const to = neuesZiel();
+      const wartend = await rufeAn(kundeVon(ausgehend), { to, srv });
       assert.deepEqual([wartend.status, wartend.ok], [HTTP_OK, true], "der Anruf wird angenommen und wartet auf eine Leitung");
-      await verstrichen(2 * WARTETAKT_MS + STILLE_MS);
+      assert.equal(wahlenFuer(to), 0, "Telnyx bekommt keine Wahl: solange die Gespraeche laufen, ist keine Leitung frei");
       const { rows } = await srv.sql(GEWAEHLT_SQL, [wartend.callId]);
-      assert.deepEqual(rows, [{ status: "active", call_control_id: null }], "solange die Gespraeche laufen, ist keine Leitung frei");
+      assert.deepEqual(rows, [{ status: "active", call_control_id: null }], "der Anruf wartet weiter, statt abgelehnt oder beendet zu werden");
     } finally {
       await srv.stop();
     }
@@ -251,31 +269,38 @@ const EINGEHENDER_ANRUF_SQL = "SELECT id FROM call WHERE twilio_sid = $1";
 const AUFLEGEN_ABGELEHNT = fehler(HTTP_NICHT_VERARBEITBAR, "10032");
 const BEENDET = texmlBeendet("completed", isoVor(0));
 
-async function mitBeendetemEingehenden(t, { aufAuflegen, standNachAuflegen }, pruefe) {
+async function mitEingehendemAnruf(t, { aufAuflegen, standNachAuflegen }, pruefe) {
   const [anrufer, wartender] = KUNDEN;
   const sid = sidVon(0);
   telnyx.befehle = telnyx.befehle.filter((leitung) => leitung !== sid);
   telnyx.texml.set(sid, { aufAuflegen, standNachAuflegen });
   const srv = await starteHermes(EINE_LEITUNG);
+  const to = neuesZiel();
+  let wartenderCallId;
   try {
     await nimmEingehendAn(srv, { index: 0, nummer: 0 });
     await srv.warteBis(t, async () => (await ersteZeile(srv, EINGEHENDE_PLAETZE_SQL)).anzahl === 1);
-    const to = neuesZiel();
-    assert.equal((await rufeAn(wartender, { to, srv })).status, HTTP_OK, "Vorbedingung: der ausgehende Anruf wird angenommen");
-    const gewaehlt = () => telnyx.gewaehlt.some((wahl) => wahl.to === to);
-    await verstrichen(WARTETAKT_MS + STILLE_MS);
-    assert.equal(gewaehlt(), false, "Vorbedingung: der eingehende Anruf belegt die einzige Leitung, der ausgehende wartet");
-
-    await brichAb(anrufer, (await ersteZeile(srv, EINGEHENDER_ANRUF_SQL, [sid])).id, srv);
-    const befehle = () => telnyx.befehle.filter((leitung) => leitung === sid).length;
-    const wirdGewaehlt = async (warum) => {
-      const frist = AbortSignal.timeout(FREI_SPAETESTENS_MS);
-      await srv.warteBis({ signal: frist }, gewaehlt, [telnyx.ereignisse]).catch((grund) => {
-        if (!frist.aborted) throw grund;
-      });
-      assert.equal(gewaehlt(), true, warum);
-    };
-    await pruefe({ sid, gewaehlt, befehle, wirdGewaehlt });
+    await pruefe({
+      sid,
+      srv,
+      brichEingehendenAb: async () => {
+        await brichAb(anrufer, (await ersteZeile(srv, EINGEHENDER_ANRUF_SQL, [sid])).id, srv);
+        await srv.hintergrund.abwarten();
+      },
+      wirdAngenommenAberNichtGewaehlt: async (warum) => {
+        const antwort = await rufeAn(wartender, { to, srv });
+        assert.equal(antwort.status, HTTP_OK, "der ausgehende Anruf wird angenommen");
+        wartenderCallId = antwort.callId;
+        assert.equal(wahlenFuer(to), 0, warum);
+      },
+      wirdGenauEinmalGewaehlt: async (warum) => {
+        const bisGewaehlt = (signal) => srv.warteBis({ signal }, async () => (await ersteZeile(srv, GEWAEHLT_SQL, [wartenderCallId])).call_control_id);
+        await warteAuf(() => `Wahl des wartenden Anrufs, bisher ${wahlenFuer(to)} (${warum})`, bisGewaehlt, t.signal);
+        await gespraechVerbinden(srv, wartenderCallId, t.signal);
+        await srv.hintergrund.abwarten();
+        assert.equal(wahlenFuer(to), 1, warum);
+      },
+    });
   } finally {
     await srv.stop();
   }
@@ -289,11 +314,14 @@ const TELNYX_KENNT_DAS_ENDE = [
 
 for (const { fall, ...antworten } of TELNYX_KENNT_DAS_ENDE)
   test(`9012 eingehend: bleibt nach cancel_call der Endstatus an /voice/status aus, ${fall}, wird die Leitung frei und der wartende Anruf gewaehlt`, GRENZE, (t) =>
-    mitBeendetemEingehenden(t, antworten, async ({ befehle, wirdGewaehlt }) => {
-      await wirdGewaehlt("der eingehende Anruf ist laut Telnyx beendet, er darf die Leitung nicht weiter belegen");
-      const bisher = befehle();
-      await verstrichen(2 * STILLE_MS);
-      assert.equal(befehle(), bisher, "fuer eine Leitung, die Telnyx als beendet meldet, geht kein Auflegebefehl mehr hinaus");
+    mitEingehendemAnruf(t, antworten, async ({ sid, srv, brichEingehendenAb, wirdAngenommenAberNichtGewaehlt, wirdGenauEinmalGewaehlt }) => {
+      await wirdAngenommenAberNichtGewaehlt("Vorbedingung: der eingehende Anruf belegt die einzige Leitung, der ausgehende wartet");
+      await brichEingehendenAb();
+      await wirdGenauEinmalGewaehlt("der eingehende Anruf ist laut Telnyx beendet, der wartende wird einmal gewaehlt");
+      const bisher = befehleFuer(sid);
+      assert.ok(bisher >= 1, "Vorbedingung: Hermes hat den eingehenden Anruf aufgelegt");
+      await fristenLaufNachSprung(srv);
+      assert.equal(befehleFuer(sid), bisher, "fuer eine Leitung, die Telnyx als beendet meldet, geht kein Auflegebefehl mehr hinaus");
     }));
 
 const TELNYX_BESTAETIGT_NICHTS = [
@@ -304,13 +332,15 @@ const TELNYX_BESTAETIGT_NICHTS = [
 
 for (const { fall, standNachAuflegen } of TELNYX_BESTAETIGT_NICHTS)
   test(`9012 eingehend: ${fall}, bleibt die Leitung nach cancel_call belegt und wird erneut aufgelegt; erst mit completed wird der wartende Anruf gewaehlt`, GRENZE, (t) =>
-    mitBeendetemEingehenden(t, { aufAuflegen: TEXML_LAEUFT, standNachAuflegen }, async ({ sid, gewaehlt, befehle, wirdGewaehlt }) => {
-      await verstrichen(2 * WARTETAKT_MS + STILLE_MS);
-      assert.equal(gewaehlt(), false, "Telnyx hat das Ende nicht bestaetigt, die Leitung besteht vielleicht noch");
-      assert.ok(befehle() >= 2, `das Auflegen wird wiederholt, bisher ${befehle()} Befehle`);
+    mitEingehendemAnruf(t, { aufAuflegen: TEXML_LAEUFT, standNachAuflegen }, async ({ sid, srv, brichEingehendenAb, wirdAngenommenAberNichtGewaehlt, wirdGenauEinmalGewaehlt }) => {
+      await brichEingehendenAb();
+      await fristenLaufNachSprung(srv);
+      assert.ok(befehleFuer(sid) >= 2, `das Auflegen wird wiederholt, bisher ${befehleFuer(sid)} Befehle`);
+      await wirdAngenommenAberNichtGewaehlt("Telnyx hat das Ende nicht bestaetigt, die Leitung besteht vielleicht noch");
 
       telnyx.texml.set(sid, { aufAuflegen: TEXML_LAEUFT, standNachAuflegen: BEENDET });
-      await wirdGewaehlt("jetzt meldet Telnyx den Anruf als beendet");
+      await fristenLaufNachSprung(srv);
+      await wirdGenauEinmalGewaehlt("jetzt meldet Telnyx den Anruf als beendet, der wartende wird einmal gewaehlt");
     }));
 
 const VERBRAUCH = { anlegen: "INSERT INTO usage_event (id, tenant_id, kind, quantity, cost_cents, occurred_at, stripe_meter_sent) VALUES ($1, $2, 'voice_minute', $3, 0, $4, true)", entfernen: "DELETE FROM usage_event WHERE id = $1" };
@@ -348,7 +378,10 @@ const ENDEN = [
   {
     fall: "die Minuten des Kunden sind aufgebraucht",
     anfangen: verbundenesGespraech,
-    beenden: ({ kunde }) => umgebung.srv.sql(VERBRAUCH.anlegen, [verbrauchVon(kunde), kunde, VIELE_MINUTEN, isoVor(0)]),
+    beenden: async ({ kunde }) => {
+      await umgebung.srv.sql(VERBRAUCH.anlegen, [verbrauchVon(kunde), kunde, VIELE_MINUTEN, isoVorNachServerUhr(0)]);
+      await fristenLaufNachSprung();
+    },
     offen: (callId) => [calleeVon(callId), elVon(callId)],
     vorDemNaechsten: (kunde) => umgebung.srv.sql(VERBRAUCH.entfernen, [verbrauchVon(kunde)]),
     bestaetigen: meldetEndeBeiderLeitungen,
@@ -358,12 +391,13 @@ const ENDEN = [
 for (const { fall, anfangen, beenden, offen, bestaetigen, vorDemNaechsten = () => undefined } of ENDEN) {
   test(`9012 Ende (${fall}): solange Telnyx das Ende einer Leitung nicht gemeldet hat, zaehlt der Anruf mit; danach wird der naechste Anruf des Kunden angenommen`, GRENZE, async (t) => {
     const kunde = neuerKunde();
+    await verbundenesGespraech(t, kunde);
     const callId = await anfangen(t, kunde);
-    await gewaehlterAnruf(kunde);
     await beenden({ kunde, callId });
-    await beendetBis(t, callId);
-    await auflegenVersucht(t, offen(callId));
+    await istBeendet(callId);
+    await istAufgelegt(offen(callId));
     await vorDemNaechsten(kunde);
+    await fristenLaufNachSprung();
     await wirdAbgelehnt(kunde, "der Anruf ist beendet, aber Telnyx hat den Auflegebefehl nur angenommen: die Leitung besteht noch");
 
     await bestaetigen(callId);
@@ -371,13 +405,13 @@ for (const { fall, anfangen, beenden, offen, bestaetigen, vorDemNaechsten = () =
   });
 }
 
-test("9012 Ende (nicht erreicht): meldet Telnyx das Ende der einzigen Leitung, bevor jemand abgehoben hat, wird der naechste Anruf des Kunden angenommen", GRENZE, async (t) => {
+test("9012 Ende (nicht erreicht): meldet Telnyx das Ende der einzigen Leitung, bevor jemand abgehoben hat, wird der naechste Anruf des Kunden angenommen", GRENZE, async () => {
   const kunde = neuerKunde();
   const callId = await gewaehlterAnruf(kunde);
   await gewaehlterAnruf(kunde);
   await wirdAbgelehnt(kunde, "Vorbedingung: solange es klingelt, zaehlt der Anruf mit");
   await meldetEndeDesAngerufenen(callId);
-  await beendetBis(t, callId);
+  await istBeendet(callId);
   await wirdAngenommen(kunde, "die einzige Leitung ist weg");
 });
 
@@ -393,14 +427,15 @@ test("9012 Ende (Startfehler): lehnt Telnyx die Wahl ab, gab es nie eine Leitung
 
 test("9012 Ende (Startfehler, Ausgang unklar): meldet sich die Leitung nach dem gescheiterten Start doch noch, zaehlt sie mit, bis Telnyx ihr Ende bestaetigt", GRENZE, async (t) => {
   const kunde = neuerKunde();
-  await gewaehlterAnruf(kunde);
+  await verbundenesGespraech(t, kunde);
   const to = neuesZiel();
   telnyx.unklareZiele.add(to);
   assert.equal((await rufeAn(kunde, { to })).error, "provider_rejected", "Vorbedingung: Telnyx beantwortet die Wahl mit 500");
   const { callId } = telnyx.gewaehlt.find((wahl) => wahl.to === to);
   telnyx.antworten.set(calleeVon(callId), SCHEITERT);
   await meldeEreignis(umgebung.srv, callId, { typ: "call.answered", bein: calleeVon(callId) });
-  await auflegenVersucht(t, [calleeVon(callId)]);
+  await istAufgelegt([calleeVon(callId)]);
+  await fristenLaufNachSprung();
   await wirdAbgelehnt(kunde, "die Leitung besteht trotz des gescheiterten Starts");
   await meldetEndeDesAngerufenen(callId);
   await wirdAngenommen(kunde, "die Leitung ist weg");
@@ -408,14 +443,15 @@ test("9012 Ende (Startfehler, Ausgang unklar): meldet sich die Leitung nach dem 
 
 test("9012 Ende (Startfehler nach der Wahl): die schon gewaehlte Leitung zaehlt mit, bis Telnyx ihr Ende meldet", GRENZE, async (t) => {
   const kunde = neuerKunde();
-  await gewaehlterAnruf(kunde);
+  await verbundenesGespraech(t, kunde);
   const to = neuesZiel();
   const stoerung = await stoereDatenbank(t, umgebung.srv.sql, { tabelle: "call", bei: "UPDATE", wenn: `NEW.tenant_id = '${kunde}' AND NEW.call_control_id IS DISTINCT FROM OLD.call_control_id` });
   assert.equal((await rufeAn(kunde, { to })).status, HTTP_SERVER_FEHLER, "Vorbedingung: der Start scheitert nach der Wahl");
   await stoerung.beheben();
   const { callId } = telnyx.gewaehlt.find((wahl) => wahl.to === to);
-  await beendetBis(t, callId);
-  await auflegenVersucht(t, [calleeVon(callId)]);
+  await istBeendet(callId);
+  await istAufgelegt([calleeVon(callId)]);
+  await fristenLaufNachSprung();
   await wirdAbgelehnt(kunde, "die gewaehlte Leitung besteht noch");
   await meldetEndeDesAngerufenen(callId);
   await wirdAngenommen(kunde, "die gewaehlte Leitung ist weg");
@@ -426,47 +462,55 @@ async function abgebrochenOhneAufzulegen(t, kunde) {
   const leitungen = [calleeVon(callId), elVon(callId)];
   for (const leitung of leitungen) telnyx.antworten.set(leitung, SCHEITERT);
   await brichAb(kunde, callId);
-  await auflegenVersucht(t, leitungen);
+  await istAufgelegt(leitungen);
   return callId;
 }
 
 test("9012: lassen sich die Leitungen eines abgebrochenen Anrufs nicht auflegen, zaehlt er mit, bis Telnyx das Ende beider bestaetigt; eine bestaetigte Leitung reicht nicht", GRENZE, async (t) => {
   const kunde = neuerKunde();
-  await gewaehlterAnruf(kunde);
+  await verbundenesGespraech(t, kunde);
   const callId = await abgebrochenOhneAufzulegen(t, kunde);
+  await fristenLaufNachSprung();
   await wirdAbgelehnt(kunde, "beide Leitungen bestehen noch");
   await dreizehnMinutenVergehen();
   await wirdAbgelehnt(kunde, "auch nach 13 Minuten bestehen beide Leitungen noch");
 
   await meldetEndeDesAngerufenen(callId);
+  await fristenLaufNachSprung();
   await wirdAbgelehnt(kunde, "die Leitung zu ElevenLabs besteht noch");
 
   telnyx.antworten.set(elVon(callId), SCHON_BEENDET);
+  await fristenLaufNachSprung();
   await wirdAngenommen(kunde, "Telnyx hat eine Leitung mit call.hangup und die andere mit 90018 als beendet bestaetigt");
 });
 
 test("9012: startet Hermes neu, waehrend die Leitungen eines abgebrochenen Anrufs noch bestehen, zaehlt er weiter mit und ist nach der Bestaetigung frei", GRENZE, async (t) => {
   const kunde = neuerKunde();
-  await gewaehlterAnruf(kunde);
+  await verbundenesGespraech(t, kunde);
   const callId = await abgebrochenOhneAufzulegen(t, kunde);
-  umgebung.srv = await umgebung.srv.neustart();
+  await neustartMitUhrWieVorher();
+  await fristenLaufNachSprung();
   await wirdAbgelehnt(kunde, "der Neustart legt keine Leitung auf");
   for (const leitung of [calleeVon(callId), elVon(callId)]) telnyx.antworten.set(leitung, SCHON_BEENDET);
+  await fristenLaufNachSprung();
   await wirdAngenommen(kunde, "nach dem Neustart bestaetigt Telnyx beide Leitungen");
 });
 
 test("9012: laesst sich das Ende zunaechst nicht speichern, zaehlt der Anruf nach dem nachgeholten Ende mit, bis auch die Leitung zu ElevenLabs weg ist", GRENZE, async (t) => {
   const kunde = neuerKunde();
-  await gewaehlterAnruf(kunde);
+  await verbundenesGespraech(t, kunde);
   const callId = await verbundenesGespraech(t, kunde);
   telnyx.antworten.set(elVon(callId), SCHEITERT);
   const stoerung = await stoereDatenbank(t, umgebung.srv.sql, speichernDesEndes(callId));
   await beinLegtAuf(umgebung.srv, callId).catch(() => undefined);
-  await umgebung.srv.warteBis(t, async () => (await stoerung.treffer()) >= 1, [telnyx.ereignisse]);
+  await umgebung.srv.hintergrund.abwarten();
+  assert.equal(await statusVon(callId), "active", "Vorbedingung: das Ende liess sich nicht speichern");
   await stoerung.beheben();
-  await beendetBis(t, callId);
+  await fristenLaufNachSprung();
+  await istBeendet(callId);
   await wirdAbgelehnt(kunde, "das Ende ist nachgeholt, die Leitung zu ElevenLabs besteht noch");
   telnyx.antworten.set(elVon(callId), SCHON_BEENDET);
+  await fristenLaufNachSprung();
   await wirdAngenommen(kunde, "Ende gespeichert und jede Leitung weg");
 });
 
@@ -481,7 +525,7 @@ function halteWahl(to) {
 
 test("9012: bricht der Kunde ab, waehrend Telnyx noch waehlt, und laesst sich die Leitung danach nicht auflegen, zaehlt sie mit, bis Telnyx ihr Ende bestaetigt", GRENZE, async (t) => {
   const kunde = neuerKunde();
-  await gewaehlterAnruf(kunde);
+  await verbundenesGespraech(t, kunde);
   const to = neuesZiel();
   const gibWahlFrei = halteWahl(to);
   const start = rufeAn(kunde, { to });
@@ -494,9 +538,11 @@ test("9012: bricht der Kunde ab, waehrend Telnyx noch waehlt, und laesst sich di
     gibWahlFrei();
     await start;
   }
-  await auflegenVersucht(t, [calleeVon(callId)]);
+  await istAufgelegt([calleeVon(callId)]);
+  await fristenLaufNachSprung();
   await wirdAbgelehnt(kunde, "die Leitung kam erst nach dem Abbruch zustande und besteht noch");
   telnyx.antworten.set(calleeVon(callId), SCHON_BEENDET);
+  await fristenLaufNachSprung();
   await wirdAngenommen(kunde, "die verspaetete Leitung ist weg");
 });
 
@@ -520,19 +566,20 @@ test("9012 Ausrollen: beendet die Vorgaengerfassung einen Anruf der neuen Fassun
   };
   assert.deepEqual(await gelesen(), ["elevenlabs", "telnyx"], "auch die Vorgaengerfassung zaehlt das lange Gespraech mit");
 
-  await umgebung.srv.sql(ALTE_FASSUNG.beendet, [callId, isoVor(0)]);
+  await umgebung.srv.sql(ALTE_FASSUNG.beendet, [callId, isoVorNachServerUhr(0)]);
   assert.deepEqual(await gelesen(), [], "die Vorgaengerfassung sieht nach dem Ende keinen Platz mehr");
   await wirdAngenommen(kunde, "die neue Fassung lehnt nicht zu Unrecht ab");
 });
 
 test("9012 Ausrollen: beendet die neue Fassung einen Anruf der Vorgaengerfassung, ist sein Platz nach der Bestaetigung beider Leitungen frei", GRENZE, async (t) => {
   const kunde = neuerKunde();
-  await gewaehlterAnruf(kunde);
+  await verbundenesGespraech(t, kunde);
   const callId = "call_pba_vorgaenger";
-  await umgebung.srv.sql(ALTE_FASSUNG.legtAn, [callId, kunde, `token-${callId}`, KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI, isoVor(60), LANGE_HOECHSTDAUER_S, calleeVon(callId), elVon(callId)]);
+  await umgebung.srv.sql(ALTE_FASSUNG.legtAn, [callId, kunde, `token-${callId}`, KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI, isoVorNachServerUhr(60), LANGE_HOECHSTDAUER_S, calleeVon(callId), elVon(callId)]);
   await umgebung.srv.sql(ALTE_FASSUNG.belegt, [callId, kunde]);
   await brichAb(kunde, callId);
-  await auflegenVersucht(t, [calleeVon(callId), elVon(callId)]);
+  await istAufgelegt([calleeVon(callId), elVon(callId)]);
+  await fristenLaufNachSprung();
   await wirdAbgelehnt(kunde, "beide Leitungen bestehen noch");
   await meldetEndeBeiderLeitungen(callId);
   await wirdAngenommen(kunde, "der Anruf der Vorgaengerfassung haelt keinen Platz mehr");

@@ -59,16 +59,19 @@ after(async () => {
   hermes.stripe?.close();
 });
 
-function sendTelnyx({ signer, timestamp }) {
+function sendTelnyx(signaturKopf) {
   return abrufMitFrist(`${hermes.srv.localUrl}/voice/incoming`, {
     method: "POST",
     headers: {
       "Content-Type": "application/x-www-form-urlencoded",
-      "telnyx-signature-ed25519": signer.sign(timestamp, INCOMING_CALL),
-      "telnyx-timestamp": timestamp,
+      ...signaturKopf,
     },
     body: INCOMING_CALL,
   });
+}
+
+function telnyxSignatur({ signer, timestamp }) {
+  return { "telnyx-signature-ed25519": signer.sign(timestamp, INCOMING_CALL), "telnyx-timestamp": timestamp };
 }
 
 function sendStripeMitKopf(kopf) {
@@ -84,14 +87,16 @@ function sendStripe({ secret, timestamp }) {
   return sendStripeMitKopf(`t=${timestamp},v1=${mac}`);
 }
 
-test("SG-05 Telnyx-Webhook mit falscher Signatur oder altem Zeitstempel wird mit 403 abgelehnt", async () => {
+test("SG-05 Telnyx-Webhook ohne Signatur, mit falscher Signatur oder altem Zeitstempel wird mit 403 abgelehnt", async () => {
   const fresh = String(nowSeconds());
   const stale = String(nowSeconds() - STALE_SECONDS);
 
-  const forged = await sendTelnyx({ signer: makeTelnyxSigner(), timestamp: fresh });
-  const replayed = await sendTelnyx({ signer: telnyx, timestamp: stale });
-  const genuine = await sendTelnyx({ signer: telnyx, timestamp: fresh });
+  const unsigned = await sendTelnyx({});
+  const forged = await sendTelnyx(telnyxSignatur({ signer: makeTelnyxSigner(), timestamp: fresh }));
+  const replayed = await sendTelnyx(telnyxSignatur({ signer: telnyx, timestamp: stale }));
+  const genuine = await sendTelnyx(telnyxSignatur({ signer: telnyx, timestamp: fresh }));
 
+  assert.equal(unsigned.status, HTTP_FORBIDDEN);
   assert.equal(forged.status, HTTP_FORBIDDEN);
   assert.equal(replayed.status, HTTP_FORBIDDEN);
   assert.equal(genuine.status, HTTP_OK);

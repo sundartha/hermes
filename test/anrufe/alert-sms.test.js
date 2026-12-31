@@ -9,7 +9,7 @@ import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
 import { mock } from "node:test";
 import { starteBetterStackAttrappe } from "../gemeinsam/better-stack-attrappe.mjs";
-import { warteBis } from "../pg-helpers.js";
+import { speicherMitNummern, warteBis } from "../pg-helpers.js";
 
 const ZEITGRENZE_MS = 120_000;
 const TO = "+49999";
@@ -46,10 +46,12 @@ test("resolveBootstrapAlertSender: liefert die aktive Nummer des BOOTSTRAP-Tenan
 });
 
 test("resolveBootstrapAlertSender: keine aktive Bootstrap-Nummer -> null (kein Fremd-Tenant)", async () => {
-  const store = makeStoreStub([
-    { tenantId: "kunde-x", status: NUMBER_STATUS.ACTIVE, provider: "telnyx", e164: "+49222" },
-    { tenantId: BOOTSTRAP_TENANT_ID, status: NUMBER_STATUS.PROVISIONING, provider: "telnyx", e164: "+49333" },
-  ]);
+  const { store } = await speicherMitNummern({
+    numbers: [
+      { id: "num_kunde", tenantId: "kunde-x", status: "active", e164: "+4930111222333" },
+      { id: "num_betreiber", tenantId: BOOTSTRAP_TENANT_ID, status: "provisioning", e164: "+4930111222444" },
+    ],
+  });
   assert.equal(await resolveBootstrapAlertSender(store), null);
 });
 
@@ -89,21 +91,6 @@ async function meldeUndWarte(t, { platformAlertSmsTo, numbers, prefix, detail, l
     await attrappe.close();
   }
 }
-
-test("sendBootstrapAlertSms: Body = prefix+detail, Empfaenger aus config, Bootstrap-Nummer als Absender", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const { meldungen, smsCalls } = await meldeUndWarte(t, {
-    platformAlertSmsTo: TO,
-    numbers: [BOOTSTRAP_SENDER],
-    prefix: "[Hermes] Warnung: ",
-    detail: "zeichen=800/1000",
-    logTag: "betriebsmeldung",
-  });
-  assert.equal(meldungen.length, 1);
-  assert.equal(meldungen[0].text, "[Hermes] Warnung: zeichen=800/1000");
-  assert.equal(meldungen[0].status, "alert");
-  assert.match(meldungen[0].id, /^betriebsmeldung:/);
-  assert.equal(smsCalls.length, 0, "keine SMS mehr");
-});
 
 test("sendBootstrapAlertSms: ohne konfigurierten Empfaenger KEIN Versand", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { meldungen, smsCalls } = await meldeUndWarte(t, {
