@@ -1,4 +1,4 @@
-import { AUSGEHEND_JE_KUNDE, LEITUNGSPLATZ_ENTSCHEIDUNG } from "../../src/store/eingang.js";
+import { AUSGEHEND_JE_KUNDE, LEITUNGSPLATZ_ENTSCHEIDUNG, makePostgresLeitungsplaetze } from "../../src/store/eingang.js";
 import { test, before } from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
@@ -20,6 +20,7 @@ const FREMD = "t_fremd";
 const ANRUFE_SQL = "SELECT id FROM call ORDER BY started_at, id";
 const PLATZ_SQL = `INSERT INTO leitungsplatz (call_id, anbieter, tenant_id, ablauf_um, richtung)
   VALUES ($1, 'elevenlabs', $2, now() + interval '1 hour', 'ausgehend')`;
+const ALLE_LEITUNGEN_FREI_SQL = "DELETE FROM leitungsplatz WHERE richtung = 'ausgehend'";
 
 let makeCallRoutes;
 
@@ -32,7 +33,7 @@ before(async () => {
 });
 
 async function baueStore(protokoll) {
-  const { store: echt, db: datenbank } = await makePgTestStore();
+  const { store: echt, db: datenbank, runner } = await makePgTestStore();
   await legeMandantAn(echt, TENANT);
   const beendeInDatenbank = echt.beendeAnrufEinmal;
   const basis = {
@@ -81,7 +82,7 @@ async function baueStore(protokoll) {
     },
     save: () => {},
   };
-  return { store: mitSperreGelesen(Object.assign(echt, basis)), datenbank };
+  return { store: mitSperreGelesen(Object.assign(echt, basis)), datenbank, leitungsplaetze: makePostgresLeitungsplaetze(runner) };
 }
 
 const TABELLE_BEI = {
@@ -129,11 +130,6 @@ const KONTEXT = Object.freeze({
   context: null,
 });
 
-const leitungsplaetzeMit = (entscheidung) => ({
-  pruefenAusgehend: async () => entscheidung,
-  belegenAusgehend: async () => ({ entscheidung }),
-});
-
 async function postBeiVollerPlattform({
   anrufstart,
   vorbereitung = () => {},
@@ -144,7 +140,7 @@ async function postBeiVollerPlattform({
   arm = { armMaxDurationTimer: () => {}, armReserveReleaseTimer: () => {} },
 }) {
   const protokoll = { angelegt: [], gruende: [], enden: [], abgerechnet: [], pause: false };
-  const { store, datenbank } = await baueStore(protokoll);
+  const { store, datenbank, leitungsplaetze } = await baueStore(protokoll);
   await belegeTabelle(datenbank, belegenEntscheidung);
   const config = konfig();
   const app = express();
@@ -153,7 +149,7 @@ async function postBeiVollerPlattform({
     makeCallRoutes({
       ...attrappe,
       store,
-      leitungsplaetze: leitungsplaetzeMit(entscheidung),
+      leitungsplaetze: { ...leitungsplaetze, pruefenAusgehend: async () => entscheidung },
       config,
       audit: () => {},
       outboundGates: [{ name: "kontext", run: (ctx) => Object.assign(ctx, KONTEXT) && null }, ...gates],
@@ -185,7 +181,7 @@ async function postBeiVollerPlattform({
     });
     const body = await res.json();
     protokoll.angelegt.push(...(await angelegteAnrufe(store, datenbank)));
-    const ergebnis = { status: res.status, body, wahlversuche: attrappe.gewaehlt.length, gewaehlt: attrappe.gewaehlt, protokoll, config, store };
+    const ergebnis = { status: res.status, body, wahlversuche: attrappe.gewaehlt.length, gewaehlt: attrappe.gewaehlt, protokoll, config, store, datenbank };
     await vorbereitung(ergebnis);
     return ergebnis;
   } finally {
@@ -354,6 +350,19 @@ test("Wartender Anruf: ab der Wahl wird nur die Hoechstdauer mit Anruf und Sitzu
   verbindung.armeTimer(anruf);
   assert.deepEqual(arm.gestellt, [["max", anruf, "sid_wartend"]], "ohne Budget-Reserve gibt es keine Frist zur Reserve-Freigabe");
 });
+
+const LEITUNG_FUER_WARTENDEN = [
+  { name: "Führt der Kunde einen Anruf, bekommt sein wartender Anruf die freie Leitung", laufende: ["laufend_1"], bekommtLeitung: true },
+  { name: "Führt der Kunde schon zwei Anrufe, bekommt sein wartender Anruf keine Leitung, auch wenn eine frei ist", laufende: ["laufend_1", "laufend_2"], bekommtLeitung: false },
+];
+
+for (const { name, laufende, bekommtLeitung } of LEITUNG_FUER_WARTENDEN)
+  test(`Wartender Anruf: ${name}`, async () => {
+    const { ergebnis, verbindung, anruf } = await wartenderAuftrag();
+    await ergebnis.datenbank.query(ALLE_LEITUNGEN_FREI_SQL);
+    for (const callId of laufende) await ergebnis.datenbank.query(PLATZ_SQL, [callId, TENANT]);
+    assert.equal(await verbindung.platz.belege(anruf), bekommtLeitung);
+  });
 
 const NICHT_GEWAEHLT = (anruf) => new RegExp(`\\[anrufstart\\] nicht gewaehlt \\(call=${anruf.id}\\)`);
 
