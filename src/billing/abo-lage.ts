@@ -1,10 +1,11 @@
 import { z } from "zod";
 import { fehler, ok, type Ergebnis } from "../utils/eingang.ts";
-import { KUNDENZUSTAND, kundenzustandAus, type Kundenzustand } from "./kundenzustand.ts";
+import { KUNDENZUSTAND, kundenzustandAus, laeuftEinAbo, type Kundenzustand } from "./kundenzustand.ts";
 
 const ABO_NICHT_EINDEUTIG = "subscription_unclear";
 
 const STATUS_NIE_GEKAUFT = "incomplete";
+const STATUS_BEENDET = "canceled";
 const GEZEIGTE_RECHNUNGEN: ReadonlySet<string> = new Set(["paid", "open", "uncollectible"]);
 
 const STATUS = z.object({ status: z.string() });
@@ -76,8 +77,16 @@ export interface AboStand {
   invoices: (Betrag & { createdAt: number; status: string; pdfUrl: string | null; dueCents: number | null })[];
 }
 
+const statusVon = (abo: unknown): string | undefined => STATUS.safeParse(abo).data?.status;
+
+const gekaufteAus = (abos: readonly unknown[]): unknown[] => abos.filter((abo) => statusVon(abo) !== STATUS_NIE_GEKAUFT);
+
+export function aboBeendetAus(abos: readonly unknown[]): boolean {
+  return abos.some((abo) => statusVon(abo) === STATUS_BEENDET) && !laeuftEinAbo(gekaufteAus(abos));
+}
+
 export function laufenderStandAus(abos: readonly unknown[], tarife: Tarife): Ergebnis<LaufenderStand | null> {
-  const gekauft = abos.filter((abo) => STATUS.safeParse(abo).data?.status !== STATUS_NIE_GEKAUFT);
+  const gekauft = gekaufteAus(abos);
   if (gekauft.length === 0) return ok(null);
   const stand = kundenzustandAus(gekauft, { tarifZuPreis: tarife, kennungInKopie: null });
   if (stand.ergebnis === KUNDENZUSTAND.BEENDET) return ok(null);
