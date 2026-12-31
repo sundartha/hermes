@@ -110,7 +110,18 @@ function workosBestand() {
   };
 }
 
-function aboBeiStripe({ id, kunde, preis, status = "active", sprache = "de", rechnung = `in_${id}` }) {
+function aboBeiStripe({
+  id,
+  kunde,
+  preis,
+  betrag,
+  status = "active",
+  sprache = "de",
+  rechnung = `in_${id}`,
+  rabatte = [],
+  beginn = PERIODENBEGINN,
+  ende = PERIODENENDE,
+}) {
   const beendet = status === "canceled";
   return {
     id,
@@ -123,10 +134,11 @@ function aboBeiStripe({ id, kunde, preis, status = "active", sprache = "de", rec
     start_date: PERIODENBEGINN,
     default_payment_method: null,
     latest_invoice: rechnung,
+    discounts: rabatte,
     metadata: { sprache },
     items: {
       object: "list",
-      data: [{ id: `si_${id}`, price: { id: preis }, current_period_start: PERIODENBEGINN, current_period_end: PERIODENENDE }],
+      data: [{ id: `si_${id}`, price: { id: preis, unit_amount: betrag }, current_period_start: beginn, current_period_end: ende }],
     },
   };
 }
@@ -195,10 +207,10 @@ function stripeBestand() {
     metadata = { ...MERKMAL, ...ZUSTIMMUNG },
     sitzung = "complete",
     aboStatus = "active",
-    rechnung,
     id = `cs_${kunde}`,
+    ...weitereAngabenZumAbo
   }) {
-    const abo = aboBeiStripe({ id: `sub_${kunde}`, kunde, preis, status: aboStatus, sprache, rechnung });
+    const abo = aboBeiStripe({ id: `sub_${kunde}`, kunde, preis, status: aboStatus, sprache, ...weitereAngabenZumAbo });
     abos.push(abo);
     kunden.push({ id: kunde, object: "customer", address: null, email });
     const bezahlt = {

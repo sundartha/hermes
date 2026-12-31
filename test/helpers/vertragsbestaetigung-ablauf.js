@@ -108,9 +108,11 @@ export function gekauftesAbo({
   abgeschlossen,
   status = "active",
   betrag,
+  beginn,
+  ende,
   ...weiteres
 } = {}) {
-  const abo = stripeAbo({ id, tarif, status, betrag });
+  const abo = stripeAbo({ id, tarif, status, betrag, beginn, ende });
   return {
     ...abo,
     customer: KAUF.stripeKunde,

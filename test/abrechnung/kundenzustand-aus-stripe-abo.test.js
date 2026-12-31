@@ -165,6 +165,17 @@ test("Zahlungsproblem: die Kennung der letzten Rechnung kommt aus latest_invoice
   }
 });
 
+for (const { fall, discounts } of [
+  { fall: "gar nicht", discounts: null },
+  { fall: "nur als Kennung", discounts: ["di_gutschein"] },
+  { fall: "ohne Ende", discounts: [{ id: "di_gutschein" }] },
+]) {
+  test(`Stripe nennt die Rabatte eines Abos ${fall}: das bezahlte Abo gilt trotzdem als aktiv`, async () => {
+    const zustand = await kundenzustandAus([{ ...abo("sub_1", "active"), discounts }], { tarifZuPreis: TARIF_ZU_PREIS, kennungInKopie: null });
+    assert.equal(zustand.ergebnis, "aktiv");
+  });
+}
+
 const KUENDIGUNG_ZUM = 1_768_000_000;
 const PERIODENENDE = 1_769_904_000;
 const GEKUENDIGT_ZUM = [
