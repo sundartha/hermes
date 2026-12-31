@@ -11,7 +11,7 @@ import { BOOTSTRAP_TENANT_ID, TENANT_STATUS } from "../../src/begriffe/mandant.t
 import { releaseTenantNumbersOnErase, nummernFreigabe } from "../../src/nummern/eingang.ts";
 import { runContractEndCleanupSweep } from "../../src/billing/eingang.ts";
 import { derivePlatformNumberBindings } from "../../src/boot.js";
-import { fakeProvisioner } from "../helpers.js";
+import { fakeProvisioner, fakeSipRegistrar } from "../helpers.js";
 import { makePgTestStore } from "../pg-helpers.js";
 import { speicherMitNummern } from "../helpers/nummern-in-datenbank.js";
 
@@ -86,23 +86,25 @@ test("T5: tenantNumbersForErase liefert Koerbe - die gebundene Nummer fehlt nich
 
 async function datenbankMitNummer({ bound = false, bindingTenantId = null } = {}) {
   return speicherMitNummern({
-    nummern: [{ id: "n1", tenantId: "t1", e164: CUSTOMER_DID, provider: PROVIDER.TELNYX, providerNumberId: "ext_n1" }],
+    nummern: [{ id: "n1", tenantId: "t1", e164: CUSTOMER_DID, provider: PROVIDER.TELNYX, providerNumberId: "ext_n1", providerAgentPhoneNumberId: "phnum_n1" }],
     bindungen: bound ? [{ id: "pnu_n1", e164: CUSTOMER_DID, purpose: "outbound_ani", tenantId: bindingTenantId }] : [],
   });
 }
 
 const nummernStatus = async (welt) => (await welt.nummernzeile("n1")).status;
 
-const loescheFuer = (welt, { provisioner = fakeProvisioner(), audit = fakeAudit() } = {}) =>
-  releaseTenantNumbersOnErase({ store: welt.store, provisioner, audit, logger: fakeLogger(), tenantId: "t1" });
+const loescheFuer = (welt, { provisioner = fakeProvisioner(), audit = fakeAudit(), sipRegistrar } = {}) =>
+  releaseTenantNumbersOnErase({ store: welt.store, provisioner, audit, logger: fakeLogger(), sipRegistrar, tenantId: "t1" });
 
-test("T6: Orchestrator zaehlt HOLD als aborted, KEIN Provider-DELETE, GENAU EINE Audit-Zeile - keine E.164 im Detail", async () => {
+test("T6: Orchestrator zaehlt HOLD als aborted, KEIN Provider-DELETE, KEIN Loeschversuch der Registrierung, GENAU EINE Audit-Zeile - keine E.164 im Detail", async () => {
   const welt = await datenbankMitNummer({ bound: true });
   const provisioner = fakeProvisioner();
   const audit = fakeAudit();
-  const result = await loescheFuer(welt, { provisioner, audit });
+  const sipRegistrar = fakeSipRegistrar();
+  const result = await loescheFuer(welt, { provisioner, audit, sipRegistrar });
   assert.deepEqual(result, { released: 0, aborted: 1 });
   assert.deepEqual(provisioner.log, []);
+  assert.deepEqual(sipRegistrar.removeCalls, [], "die Registrierung bei ElevenLabs bleibt bestehen");
   const abortedRecords = audit.records.filter((record) => record.action === "did_release_aborted");
   assert.equal(abortedRecords.length, 1);
   assert.match(abortedRecords[0].detail, /grund=platform_number_in_use/);

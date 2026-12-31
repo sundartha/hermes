@@ -11,7 +11,7 @@ import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const HTTP_OK = 200;
-const ANRUF_DATENSAETZE_ERWARTET = 1;
+const LEERE_ANTWORT = '<?xml version="1.0" encoding="UTF-8"?><Response></Response>';
 
 function deliverIncoming(srv, signer, callSid) {
   const zeitstempel = String(nowSeconds());
@@ -31,42 +31,24 @@ function deliverIncoming(srv, signer, callSid) {
   });
 }
 
-async function pruefeBudgetBein(srv, signer) {
-  const res = await deliverIncoming(srv, signer, "CAie4budget");
-  const xml = await res.text();
+async function gespeicherteAnrufe(srv) {
+  await srv.hintergrund.abwarten();
+  const { calls } = await srv.leseSpeicher();
+  return calls.map(({ id, transcript }) => ({ id, zeilen: transcript.length })).sort((a, b) => a.id.localeCompare(b.id));
+}
+
+async function pruefeWiederholung(srv, signer, callSid) {
+  const vorher = await gespeicherteAnrufe(srv);
+
+  const res = await deliverIncoming(srv, signer, callSid);
+  assert.equal(await res.text(), LEERE_ANTWORT);
   assert.equal(res.status, HTTP_OK);
   assert.match(res.headers.get("content-type"), /^text\/xml/);
 
-  assert.equal(xml, `<?xml version="1.0" encoding="UTF-8"?><Response></Response>`);
-  assert.doesNotMatch(xml, /<Gather|<Redirect|voice\/turn/);
+  assert.deepEqual(await gespeicherteAnrufe(srv), vorher, "die Wiederholung legt keinen Anruf an und schreibt in keinen");
 }
 
-async function pruefeUebergebenesBein(srv, signer) {
-  const res = await deliverIncoming(srv, signer, "CAie4uebergeben");
-  const xml = await res.text();
-  assert.equal(res.status, HTTP_OK, "kein Fehlerstatus fuer ein uebergebenes Bein");
-  assert.match(res.headers.get("content-type"), /^text\/xml/);
-  assert.equal(xml, `<?xml version="1.0" encoding="UTF-8"?><Response></Response>`);
-  assert.doesNotMatch(xml, /<Gather|<Say|<Play|<Hangup/);
-
-  const calls = (await srv.leseSpeicher()).calls;
-  assert.equal(
-    calls.filter((call) => call.id === "call_ie4_uebergeben").length,
-    ANRUF_DATENSAETZE_ERWARTET,
-    "kein zweiter Anruf-Datensatz - wir fielen nicht durch den Handler",
-  );
-  assert.equal(calls.find((call) => call.id === "call_ie4_uebergeben").transcript.length, 0);
-}
-
-async function pruefeUnbelegtesProfil(srv, signer) {
-  const res = await deliverIncoming(srv, signer, "CAie4unbelegt");
-  const xml = await res.text();
-  assert.equal(res.status, HTTP_OK);
-  assert.equal(xml, `<?xml version="1.0" encoding="UTF-8"?><Response></Response>`);
-  assert.doesNotMatch(xml, /<Gather|<Redirect|voice\/turn/);
-}
-
-test("IE4-3/4/5: Wiederholungs-Antwort auf /voice/incoming - pfadgerecht je Kostenprofil", async (ctx) => {
+test("Meldet Telnyx einen eingehenden Anruf noch einmal, ist die Antwort in jedem Kostenprofil leer, und es bleibt bei den vorhandenen Anrufen", async (ctx) => {
   const signer = makeTelnyxSigner();
   const srv = await starteHermesAufTestdatenbank({
     env: { SKIP_TWILIO_SIGNATURE_CHECK: "false", TELNYX_PUBLIC_KEY: signer.publicKeyBase64 },
@@ -99,17 +81,9 @@ test("IE4-3/4/5: Wiederholungs-Antwort auf /voice/incoming - pfadgerecht je Kost
     }),
   });
   try {
-    await ctx.test(
-      "IE4-3: Budget-Bein - leeres Dokument, kein Gather und kein Redirect",
-      () => pruefeBudgetBein(srv, signer),
-    );
-    await ctx.test(
-      "IE4-4: uebergebenes Bein - leeres, aber gueltiges Dokument, kein Fehlerstatus",
-      () => pruefeUebergebenesBein(srv, signer),
-    );
-    await ctx.test("IE4-5: unbelegtes Kostenprofil - leeres Dokument, kein Wurf", () =>
-      pruefeUnbelegtesProfil(srv, signer),
-    );
+    await ctx.test("IE4-3: Budget-Bein", () => pruefeWiederholung(srv, signer, "CAie4budget"));
+    await ctx.test("IE4-4: an ElevenLabs uebergebenes Bein", () => pruefeWiederholung(srv, signer, "CAie4uebergeben"));
+    await ctx.test("IE4-5: Anruf ohne Kostenprofil", () => pruefeWiederholung(srv, signer, "CAie4unbelegt"));
   } finally {
     await srv.stop();
   }

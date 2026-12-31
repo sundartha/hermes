@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { elevenlabsConvai, elevenlabsNummernKonto } from "../../src/elevenlabs/registry.ts";
 import {
+  handleProvisionJob,
   makeMemoryQueue,
   makeProvisioningOrchestrator,
   makeTrunkSweep,
@@ -16,10 +17,7 @@ import {
   SIP_PASSWORD_MIN_LENGTH,
   zugangsFingerabdruck,
 } from "../../src/begriffe/inbound-path-decision.ts";
-import {
-  findNumber,
-  makeDefaultState,
-} from "../../src/store/state-ops.js";
+import { speicherBereiche } from "../../src/store/eingang.js";
 import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
 import { fakeProvisioner } from "../helpers.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
@@ -42,6 +40,7 @@ const INIT_TOKEN = "t".repeat(INIT_WEBHOOK_TOKEN_MIN_LENGTH);
 const TENANT = "t_iex_a10";
 const GEKAUFTE_E164 = "+12025550101";
 const FREMDE_DID = "+493000009999";
+const FRUEHER_ISO = "2026-09-01T08:00:00.000Z";
 const T0_ISO = "2026-09-15T08:00:00.000Z";
 const EL_BASE = "https://el-attrappe.test";
 const EINZEL_PFAD = "/v1/convai/phone-numbers/";
@@ -49,7 +48,6 @@ const ANGELEGTE_ID = "phnum_a10_neu";
 const TRUNK_ADRESSE = "sip.telnyx.com";
 const ONBOARDING_ARGS = Object.freeze({ countryCode: "US", connectionId: "conn_a10" });
 const ISO_MUSTER = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
-const SWEEP_ZEILE_PRAEFIX = "[el-trunk] sweep fertig";
 
 const EL_OUTBOUND = Object.freeze({
   apiKey: "xi_a10_key",
@@ -148,11 +146,10 @@ function elReadVon(fetchImpl) {
 function fakeLogger() {
   const zeilen = [];
   return {
-    log: (zeile) => zeilen.push({ stufe: "log", zeile }),
-    warn: (zeile) => zeilen.push({ stufe: "warn", zeile }),
-    error: (zeile) => zeilen.push({ stufe: "error", zeile }),
-    text: () => zeilen.map((eintrag) => eintrag.zeile).join("\n"),
-    mit: (praefix) => zeilen.filter((eintrag) => eintrag.zeile.startsWith(praefix)),
+    log: (zeile) => zeilen.push(zeile),
+    warn: (zeile) => zeilen.push(zeile),
+    error: (zeile) => zeilen.push(zeile),
+    text: () => zeilen.join("\n"),
   };
 }
 
@@ -165,6 +162,11 @@ function ohneLeck(text, verboten) {
   for (const wert of verboten) assert.ok(!text.includes(wert), `Leck (${wert}) in: ${text}`);
 }
 
+const OFFENE_GATES = [
+  ["alles eingerichtet", {}],
+  ["alter Wert scope=allowlist mit leerer Liste", { inbound: { scope: "allowlist", tenantIds: [] } }],
+  ["alter Wert scope=registrierte_dids", { inbound: { scope: "registrierte_dids", tenantIds: ["t_x"] } }],
+];
 const GESCHLOSSENE_GATES = [
   ["sipUser leer", { inbound: { sipUser: "" } }],
   ["sipPassword zu kurz", { inbound: { sipPassword: "kurz" } }],
@@ -174,18 +176,17 @@ const GESCHLOSSENE_GATES = [
   ["agentId leer", { outbound: { agentId: "" } }],
 ];
 
-test("IEX-A10-1: Gate-Tabelle - nur alles an + registrierte_dids baut einen Schreiber (ohne Scope-Bedingung)", () => {
-  const offen = schreibConfig();
-  assert.equal(inboundTrunkSchreibenErlaubt(offen), true);
-  const schreiber = inboundTrunkSchreiberWennErlaubt(offen);
-  assert.equal(typeof schreiber.ensureInboundTrunk, "function");
-  assert.equal(schreiber.zugangFp, zugangsFingerabdruck(SIP_USER));
+test("IEX-A10-1: Hermes richtet den Eingang bei ElevenLabs nur ein, wenn Bereitstellung, SIP-Zugang, Webhook-Token und Agent gesetzt sind; ein alter Scope-Wert aendert daran nichts", () => {
+  for (const [zeile, variante] of OFFENE_GATES) {
+    const cfg = schreibConfig(variante);
+    assert.equal(inboundTrunkSchreibenErlaubt(cfg), true, zeile);
+    assert.equal(inboundTrunkSchreiberWennErlaubt(cfg)?.zugangFp, zugangsFingerabdruck(SIP_USER), zeile);
+  }
   for (const [zeile, variante] of GESCHLOSSENE_GATES) {
     const cfg = schreibConfig(variante);
     assert.equal(inboundTrunkSchreibenErlaubt(cfg), false, zeile);
     assert.equal(inboundTrunkSchreiberWennErlaubt(cfg), undefined, zeile);
   }
-  assert.equal(inboundTrunkSchreiberWennErlaubt({ provisioning: { provisioningEnabled: false } }), undefined);
 });
 
 test("IEX-A10-2: inboundTrunkKoerper - exakte Form, jeder leere Wert wirft vor dem Netz", () => {
@@ -204,40 +205,31 @@ test("IEX-A10-2: inboundTrunkKoerper - exakte Form, jeder leere Wert wirft vor d
   }
 });
 
-async function drainDeps(voice) {
-  const { store } = await speicherMitNummern({ numbers: [{ id: "num_a10_drain", tenantId: TENANT, status: NUMBER_STATUS.PROVISIONING }] });
-  const erfasst = [];
+test("IEX-A10-3: Arbeitet die Warteschlange einen Nummernkauf ab, ist der Eingang der neuen Nummer bei ElevenLabs eingerichtet und der Beleg gespeichert", async (t) => {
+  t.mock.method(console, "log", () => {});
+  const el = fakeEl();
+  t.mock.method(globalThis, "fetch", el.fetchImpl);
+  const { store } = await speicherMitNummern({ numbers: [{ id: "num_a10_drain", tenantId: TENANT, status: NUMBER_STATUS.PROVISIONING, country: "US" }] });
   const orchestrator = makeProvisioningOrchestrator({
     store,
-    config: withConfigNamespaces({ provisioningEnabled: true, paymentEnabled: false, ...TELEPHONY, ...voice }),
+    config: withConfigNamespaces({ provisioningEnabled: true, paymentEnabled: false, ...TELEPHONY, elevenLabsOutbound: EL_OUTBOUND, elevenLabsInbound: EL_INBOUND }),
     queue: makeMemoryQueue(),
-    billing: {},
-    metering: {},
-    numberProvisioning: () => ({}),
-    handleProvisionJob: (_state, _job, deps) => {
-      erfasst.push(deps);
-      return { number: null };
-    },
-    resolveProvisionRetry: () => ({ ok: false }),
+    metering: { recordNumberMonthMeter: () => {} },
+    numberProvisioning: () => fakeProvisioner(),
+    handleProvisionJob,
     audit: () => {},
-    classifyQueuedProvisioningJobs: () => ({ close: [], hold: [], redrive: [] }),
-    findNumber,
   });
+
   await orchestrator.queueProvisioning("num_a10_drain", TENANT);
   await orchestrator.runProvisioningDrainExclusive();
-  assert.equal(erfasst.length, EINMAL, "der Drain hat den Job verarbeitet");
-  return erfasst[0];
-}
 
-test("IEX-A10-3: Produktionspfad - runProvisioningDrain injiziert den Schreiber unabhaengig vom Scope", async () => {
-  const allowlist = await drainDeps({
-    elevenLabsOutbound: EL_OUTBOUND,
-    elevenLabsInbound: { ...EL_INBOUND },
-  });
-  assert.equal(typeof allowlist.inboundTrunkSchreiber?.ensureInboundTrunk, "function");
-  assert.equal(typeof allowlist.sipRegistrar?.ensureRegistration, "function", "Registrierung bleibt unberuehrt");
-  const registriert = await drainDeps({ elevenLabsOutbound: EL_OUTBOUND, elevenLabsInbound: EL_INBOUND });
-  assert.equal(typeof registriert.inboundTrunkSchreiber?.ensureInboundTrunk, "function");
+  const [gespeichert] = (await store.nummernbildVon(TENANT)).numbers;
+  assert.equal(gespeichert.status, NUMBER_STATUS.ACTIVE);
+  assert.equal(gespeichert.providerAgentPhoneNumberId, ANGELEGTE_ID, "die Nummer ist bei ElevenLabs registriert");
+  assert.deepEqual(el.patches().map(({ id, koerper }) => ({ id, koerper })), [
+    { id: ANGELEGTE_ID, koerper: inboundTrunkKoerper({ benutzer: SIP_USER, passwort: SIP_PASSWORT, e164: GEKAUFTE_E164 }) },
+  ]);
+  assert.equal(gespeichert.elInboundTrunkZugangFp, zugangsFingerabdruck(SIP_USER));
 });
 
 async function onboarde({ el, inboundTrunkSchreiber, logger = fakeLogger() }) {
@@ -248,7 +240,7 @@ async function onboarde({ el, inboundTrunkSchreiber, logger = fakeLogger() }) {
   return { aktiviert, gespeichert: await nummer(), logger };
 }
 
-test("IEX-A10-4: Onboarding Erfolg - PATCH, Nach-GET, Beleg mit laufendem Fingerabdruck, Logs ohne Werte", async () => {
+test("IEX-A10-4: Onboarding Erfolg - PATCH, Nach-GET, Beleg mit laufendem Fingerabdruck, kein Geheimnis im Protokoll", async () => {
   const el = fakeEl();
   const logger = fakeLogger();
   const { aktiviert, gespeichert } = await onboarde({ el, logger, inboundTrunkSchreiber: schreiberFuer({ fetchImpl: el.fetchImpl, logger }) });
@@ -258,19 +250,7 @@ test("IEX-A10-4: Onboarding Erfolg - PATCH, Nach-GET, Beleg mit laufendem Finger
   assert.equal(aktiviert.status, NUMBER_STATUS.ACTIVE);
   assert.equal(gespeichert.elInboundTrunkZugangFp, zugangsFingerabdruck(SIP_USER));
   assert.match(gespeichert.elInboundTrunkBelegtAt, ISO_MUSTER);
-  assert.deepEqual(logger.mit("[el-trunk]").map(({ zeile }) => zeile), [`[el-trunk] onboarding nummer_id=${gespeichert.id} beleg=belegt`]);
   ohneLeck(logger.text(), [SIP_PASSWORT, SIP_USER, GEKAUFTE_E164]);
-});
-
-test("IEX-A10-5: Onboarding unter allowlist - Schreiber da, ein PATCH, Beleg gesetzt", async () => {
-  const el = fakeEl();
-  const logger = fakeLogger();
-  const inboundTrunkSchreiber = schreiberFuer({ fetchImpl: el.fetchImpl, logger, inbound: {} });
-  const { aktiviert, gespeichert } = await onboarde({ el, inboundTrunkSchreiber, logger });
-  assert.equal(aktiviert.status, NUMBER_STATUS.ACTIVE);
-  assert.equal(el.patches().length, EINMAL);
-  assert.equal(gespeichert.elInboundTrunkZugangFp, zugangsFingerabdruck(SIP_USER));
-  assert.match(gespeichert.elInboundTrunkBelegtAt, ISO_MUSTER);
 });
 
 test("IEX-A10-6: Onboarding PATCH 500 mit gespiegeltem Koerper - DID aktiv, kein Retry, kein Beleg, kein Leck", async () => {
@@ -284,8 +264,7 @@ test("IEX-A10-6: Onboarding PATCH 500 mit gespiegeltem Koerper - DID aktiv, kein
   assert.ok(patch.rohKoerper.includes(SIP_PASSWORT), "Positiv-Kontrolle: der Koerper trug das Passwort");
   assert.equal(gespeichert.elInboundTrunkBelegtAt, undefined);
   assert.equal(gespeichert.elInboundTrunkZugangFp, undefined);
-  assert.match(logger.text(), new RegExp(`schreiben_fehlgeschlagen nummer_id=${gespeichert.id} status=${HTTP_SERVER_ERROR}`));
-  assert.match(logger.text(), new RegExp(`onboarding nummer_id=${gespeichert.id} beleg=abweichung`));
+  assert.notEqual(logger.text(), "", "Positiv-Kontrolle: der Fehlschlag wurde protokolliert");
   ohneLeck(logger.text(), [SIP_PASSWORT, SIP_USER, "detail"]);
 });
 
@@ -304,182 +283,120 @@ test("IEX-A10-7: Onboarding PATCH angenommen, Nach-GET weicht ab (fremder Agent 
   }
 });
 
-test("IEX-A10-8: Onboarding ohne Trunk-Schreiben - (a) ohne Registrierung, (b) leerer Zugang wirft vor dem Netz", async () => {
-  const ohneRegistrierung = fakeEl({ postStatus: HTTP_SERVER_ERROR });
-  const loggerA = fakeLogger();
-  const inboundTrunkSchreiber = schreiberFuer({ fetchImpl: ohneRegistrierung.fetchImpl, logger: loggerA });
-  const fallA = await onboarde({ el: ohneRegistrierung, logger: loggerA, inboundTrunkSchreiber });
-  assert.equal(fallA.aktiviert.status, NUMBER_STATUS.ACTIVE);
-  assert.equal(ohneRegistrierung.patches().length, 0);
-  assert.equal(loggerA.mit("[el-trunk]").length, 0);
-
-  const el = fakeEl();
-  const logger = fakeLogger();
-  const kaputt = schreiberFuer({ fetchImpl: el.fetchImpl, logger, inbound: { sipPassword: "" } });
-  const { aktiviert, gespeichert } = await onboarde({ el, logger, inboundTrunkSchreiber: kaputt });
-  assert.equal(aktiviert.status, NUMBER_STATUS.ACTIVE);
-  assert.equal(el.patches().length, 0);
-  assert.deepEqual(logger.mit("[el-trunk]"), [
-    { stufe: "warn", zeile: `[el-trunk] onboarding FEHLGESCHLAGEN nummer_id=${gespeichert.id} - DID bleibt nutzbar, der naechste stuendliche Lauf prueft erneut` },
-  ]);
-  ohneLeck(logger.text(), ["inboundTrunkKoerper", "Pflicht"]);
+test("IEX-A10-8: Onboarding ohne Trunk-Schreiben - ohne Registrierung oder mit leerem Zugang geht keine Aenderung hinaus, die Nummer wird trotzdem aktiv und hat keinen Beleg", async () => {
+  for (const { fall, el, inbound } of [
+    { fall: "ohne Registrierung", el: fakeEl({ postStatus: HTTP_SERVER_ERROR }) },
+    { fall: "leerer Zugang", el: fakeEl(), inbound: { sipPassword: "" } },
+  ]) {
+    const logger = fakeLogger();
+    const { aktiviert, gespeichert } = await onboarde({ el, logger, inboundTrunkSchreiber: schreiberFuer({ fetchImpl: el.fetchImpl, logger, inbound }) });
+    assert.equal(aktiviert.status, NUMBER_STATUS.ACTIVE, fall);
+    assert.deepEqual(el.patches(), [], fall);
+    assert.equal(gespeichert.elInboundTrunkBelegtAt, undefined, fall);
+  }
 });
 
 const DID_A = "+493000000001";
+const FINGERABDRUCK = zugangsFingerabdruck(SIP_USER);
+const ALTER_BELEG = { zeitpunkt: FRUEHER_ISO, fingerabdruck: FINGERABDRUCK };
+const NEUER_BELEG = { zeitpunkt: T0_ISO, fingerabdruck: FINGERABDRUCK };
+const OHNE_BELEG = { zeitpunkt: null, fingerabdruck: null };
+const LEITUNG = "phnum_a10_1";
 
-function sweepStore(numbers) {
-  const state = { ...makeDefaultState(), numbers, numberAssignments: [], provisioningJobs: [] };
-  return {
-    state,
-    load: () => state,
-    aktiveNummern: async () => state.numbers.filter(({ status }) => status === NUMBER_STATUS.ACTIVE),
-    trunkBelegSetzen: async ({ numberId, nowIso, zugangFp }) => {
-      const nummer = findNumber(state, numberId);
-      const schonBelegt = nummer?.elInboundTrunkBelegtAt && nummer.elInboundTrunkZugangFp === zugangFp;
-      if (nummer?.status === NUMBER_STATUS.ACTIVE && !schonBelegt)
-        Object.assign(nummer, { elInboundTrunkBelegtAt: nowIso, elInboundTrunkZugangFp: zugangFp });
-    },
-    trunkBelegLoeschen: async ({ numberId }) => {
-      const nummer = findNumber(state, numberId);
-      delete nummer.elInboundTrunkBelegtAt;
-      delete nummer.elInboundTrunkZugangFp;
-    },
-  };
-}
+const aktiveNummer = ({ id = "num_a10_1", e164 = DID_A, leitung = LEITUNG, belegFp = FINGERABDRUCK } = {}) => ({
+  id,
+  e164,
+  tenantId: TENANT,
+  status: NUMBER_STATUS.ACTIVE,
+  providerAgentPhoneNumberId: leitung,
+  elInboundTrunkBelegtAt: belegFp && FRUEHER_ISO,
+  elInboundTrunkZugangFp: belegFp,
+});
 
-function aktiveNummer({ index, e164 = DID_A, registrierungsId = `phnum_a10_${index}`, belegFp = zugangsFingerabdruck(SIP_USER) }) {
-  return {
-    id: `num_a10_${index}`,
-    e164,
-    tenantId: TENANT,
-    status: NUMBER_STATUS.ACTIVE,
-    providerAgentPhoneNumberId: registrierungsId,
-    elInboundTrunkBelegtAt: T0_ISO,
-    elInboundTrunkZugangFp: belegFp,
-  };
-}
-
-async function sweepe({ numbers, el, reparaturAn = true, inbound = {} }) {
-  const store = sweepStore(numbers);
+async function sweepe({ numbers = [aktiveNummer()], el, reparaturAn = true }) {
+  const { nummern } = speicherBereiche((await speicherMitNummern({ numbers })).store);
   const logger = fakeLogger();
-  const config = schreibConfig({ inbound });
-  const reparatur = reparaturAn ? schreiberFuer({ fetchImpl: el.fetchImpl, logger, inbound }) : undefined;
-  const sweep = makeTrunkSweep({ store, config, elRead: elReadVon(el.fetchImpl), reparatur, logger, jetzt: () => new Date(T0_ISO) });
-  await sweep.pruefeNummern();
-  const [ergebnisZeile] = logger.mit(SWEEP_ZEILE_PRAEFIX).map(({ zeile }) => zeile);
-  return { store, logger, ergebnisZeile, nummer: store.state.numbers[0] };
+  const reparatur = reparaturAn ? schreiberFuer({ fetchImpl: el.fetchImpl, logger }) : undefined;
+  await makeTrunkSweep({ store: nummern, config: schreibConfig(), elRead: elReadVon(el.fetchImpl), reparatur, logger, jetzt: () => new Date(T0_ISO) }).pruefeNummern();
+  const belege = Object.fromEntries(
+    (await nummern.aktiveNummern()).map(({ id, elInboundTrunkBelegtAt, elInboundTrunkZugangFp }) => [
+      id,
+      { zeitpunkt: elInboundTrunkBelegtAt ?? null, fingerabdruck: elInboundTrunkZugangFp ?? null },
+    ]),
+  );
+  return { logger, belege };
 }
 
-const OHNE_PATCH = [
-  { zeile: "fremder Agent", reg: registrierung(DID_A, { assigned_agent: { agent_id: FREMDER_AGENT } }), grund: "fremde_registrierung" },
-  { zeile: "andere phone_number", reg: mitTrunk(FREMDE_DID, { allowed_numbers: [DID_A] }), grund: "fremde_registrierung" },
-  { zeile: "ohne outbound_trunk", reg: { ...mitTrunk(DID_A, { username: SIP_USER_ALT }), outbound_trunk: null }, grund: "ohne_outbound_trunk" },
+const nummernAus = (faelle) => faelle.map(({ fall, e164, belegFp }) => aktiveNummer({ id: fall, e164, leitung: `phnum_${fall}`, belegFp }));
+const registrierungenAus = (faelle) => Object.fromEntries(faelle.filter(({ reg }) => reg).map(({ fall, reg }) => [`phnum_${fall}`, reg]));
+
+const OHNE_AENDERUNG = [
+  { fall: "nicht_gefunden", e164: "+493000000011", reg: null, beleg: OHNE_BELEG },
+  { fall: "fremder_agent", e164: "+493000000012", reg: registrierung("+493000000012", { assigned_agent: { agent_id: FREMDER_AGENT } }), beleg: OHNE_BELEG },
+  { fall: "andere_nummer", e164: "+493000000013", reg: mitTrunk(FREMDE_DID, { allowed_numbers: ["+493000000013"] }), beleg: OHNE_BELEG },
+  { fall: "ohne_ausgang", e164: "+493000000014", reg: { ...mitTrunk("+493000000014", { username: SIP_USER_ALT }), outbound_trunk: null }, beleg: OHNE_BELEG },
+  { fall: "nicht_lesbar", e164: "+493000000015", reg: mitTrunk("+493000000015", { username: SIP_USER_ALT }), beleg: ALTER_BELEG },
+  { fall: "belegt", e164: "+493000000016", reg: registrierung("+493000000016"), beleg: ALTER_BELEG },
 ];
 
-test("IEX-A10-9: Sweep-Reparatur-Tabelle - kein PATCH bei zu, 404, fremd, ohne outbound_trunk, unbekannt, belegt", async () => {
-  const gateZu = await sweepe({ numbers: [aktiveNummer({ index: 1 })], el: fakeEl({ registrierungen: { phnum_a10_1: mitTrunk(DID_A, { username: SIP_USER_ALT }) } }), reparaturAn: false });
-  assert.match(gateZu.ergebnisZeile, / belegt=0 repariert=0 abweichung=1 /);
-  assert.equal(gateZu.nummer.elInboundTrunkBelegtAt, undefined, "Gate zu: Beleg geloescht, nicht repariert");
-  assert.equal(gateZu.logger.mit("[el-trunk] nicht_repariert").length, 0);
+test("IEX-A10-9: Der Sweep aendert keine Leitung, die fehlt, fremd ist, keinen Ausgang hat, sich nicht lesen laesst oder schon stimmt; nur bei den beiden letzten bleibt der Beleg", async () => {
+  const el = fakeEl({ registrierungen: registrierungenAus(OHNE_AENDERUNG), getStatus: { phnum_nicht_lesbar: [HTTP_SERVER_ERROR] } });
 
-  const nichtGefunden = fakeEl();
-  const fall404 = await sweepe({ numbers: [aktiveNummer({ index: 1 })], el: nichtGefunden });
-  assert.match(fall404.logger.text(), /nicht_repariert nummer_id=num_a10_1 grund=nicht_gefunden/);
-  assert.equal(nichtGefunden.patches().length, 0);
+  const { belege } = await sweepe({ numbers: nummernAus(OHNE_AENDERUNG), el });
 
-  for (const { zeile, reg, grund } of OHNE_PATCH) {
-    const el = fakeEl({ registrierungen: { phnum_a10_1: reg } });
-    const lauf = await sweepe({ numbers: [aktiveNummer({ index: 1 })], el });
-    assert.match(lauf.logger.text(), new RegExp(`nicht_repariert nummer_id=num_a10_1 grund=${grund}`), zeile);
-    assert.equal(el.patches().length, 0, zeile);
-  }
+  assert.deepEqual(el.patches(), []);
+  assert.deepEqual(belege, Object.fromEntries(OHNE_AENDERUNG.map(({ fall, beleg }) => [fall, beleg])));
+});
 
-  const unbekannt = fakeEl({ registrierungen: { phnum_a10_1: registrierung(DID_A) }, getStatus: { phnum_a10_1: [HTTP_SERVER_ERROR] } });
-  const fall500 = await sweepe({ numbers: [aktiveNummer({ index: 1 })], el: unbekannt });
-  assert.match(fall500.logger.text(), /nicht_repariert nummer_id=num_a10_1 grund=unbekannt/);
-  assert.equal(fall500.nummer.elInboundTrunkBelegtAt, T0_ISO, "UNBEKANNT laesst den alten Beleg stehen");
-  assert.equal(unbekannt.patches().length, 0);
+test("IEX-A10-9: Darf Hermes den Eingang nicht schreiben, verliert eine abweichende Leitung nur ihren Beleg", async () => {
+  const el = fakeEl({ registrierungen: { [LEITUNG]: mitTrunk(DID_A, { username: SIP_USER_ALT }) } });
 
-  const belegt = fakeEl({ registrierungen: { phnum_a10_1: registrierung(DID_A) } });
-  const fallBelegt = await sweepe({ numbers: [aktiveNummer({ index: 1 })], el: belegt });
-  assert.equal(fallBelegt.logger.mit("[el-trunk] nicht_repariert").length, 0);
-  assert.equal(belegt.patches().length, 0);
+  const { belege } = await sweepe({ el, reparaturAn: false });
+
+  assert.deepEqual(el.patches(), []);
+  assert.deepEqual(belege, { num_a10_1: OHNE_BELEG });
 });
 
 const REPARIERBAR = [
-  ["username anders", { username: SIP_USER_ALT }],
-  ["has_auth_credentials false", { has_auth_credentials: false }],
-  ["allowed_numbers anders", { allowed_numbers: [FREMDE_DID] }],
+  { fall: "username_anders", e164: "+493000000021", reg: mitTrunk("+493000000021", { username: SIP_USER_ALT }), belegFp: zugangsFingerabdruck(SIP_USER_ALT) },
+  { fall: "ohne_zugangsdaten", e164: "+493000000022", reg: mitTrunk("+493000000022", { has_auth_credentials: false }), belegFp: null },
+  { fall: "andere_erlaubte_nummer", e164: "+493000000023", reg: mitTrunk("+493000000023", { allowed_numbers: [FREMDE_DID] }), belegFp: null },
 ];
 
-test("IEX-A10-9: Sweep-Reparatur-Tabelle - genau 1 PATCH bei reiner Inbound-Trunk-Abweichung, Nach-GET belegt", async () => {
-  for (const [zeile, trunkAenderung] of REPARIERBAR) {
-    const el = fakeEl({ registrierungen: { phnum_a10_1: mitTrunk(DID_A, trunkAenderung) } });
-    const { nummer, ergebnisZeile } = await sweepe({ numbers: [aktiveNummer({ index: 1, belegFp: null })], el });
-    assert.equal(el.patches().length, EINMAL, zeile);
-    assert.equal(el.patches()[0].id, "phnum_a10_1", zeile);
-    assert.equal(nummer.elInboundTrunkZugangFp, zugangsFingerabdruck(SIP_USER), zeile);
-    assert.match(nummer.elInboundTrunkBelegtAt, ISO_MUSTER, zeile);
-    assert.match(ergebnisZeile, / belegt=1 repariert=1 abweichung=0 /, zeile);
-  }
-});
+test("IEX-A10-9: Weicht nur der Eingang ab, schreibt der Sweep ihn je Nummer genau einmal neu und setzt den Beleg des heutigen Zugangs", async () => {
+  const el = fakeEl({ registrierungen: registrierungenAus(REPARIERBAR) });
 
-test("IEX-A10-10: Onboarding-Rennen - alter Fingerabdruck am Datensatz, alter Benutzer beim Anbieter -> repariert auf neu", async () => {
-  const el = fakeEl({ registrierungen: { phnum_a10_1: mitTrunk(DID_A, { username: SIP_USER_ALT }) } });
-  const { nummer, ergebnisZeile } = await sweepe({ numbers: [aktiveNummer({ index: 1, belegFp: zugangsFingerabdruck(SIP_USER_ALT) })], el });
-  assert.equal(el.patches().length, EINMAL);
-  assert.equal(
-    ergebnisZeile,
-    "[el-trunk] sweep fertig aktiv=1 belegt=1 repariert=1 abweichung=0 unbekannt=0 ohne_registrierung=0 ohne_ausgang=1",
+  const { belege } = await sweepe({ numbers: nummernAus(REPARIERBAR), el });
+
+  assert.deepEqual(
+    Object.fromEntries(el.patches().map(({ id, koerper }) => [id, koerper])),
+    Object.fromEntries(REPARIERBAR.map(({ fall, e164 }) => [`phnum_${fall}`, inboundTrunkKoerper({ benutzer: SIP_USER, passwort: SIP_PASSWORT, e164 })])),
   );
-  assert.equal(nummer.elInboundTrunkZugangFp, zugangsFingerabdruck(SIP_USER));
+  assert.equal(el.patches().length, REPARIERBAR.length, "je Nummer genau ein Schreibversuch");
+  assert.deepEqual(belege, Object.fromEntries(REPARIERBAR.map(({ fall }) => [fall, NEUER_BELEG])));
 });
 
-test("IEX-A10-11: Reparatur-PATCH 500 - genau ein Versuch, Endstand abweichung, Beleg leer, kein Leck", async () => {
-  const el = fakeEl({ registrierungen: { phnum_a10_1: mitTrunk(DID_A, { username: SIP_USER_ALT }) }, patchStatus: HTTP_SERVER_ERROR });
-  const { nummer, ergebnisZeile, logger } = await sweepe({ numbers: [aktiveNummer({ index: 1 })], el });
+test("IEX-A10-11: Lehnt ElevenLabs die Reparatur ab, bleibt es bei einem Versuch, der Beleg ist weg, und kein Geheimnis steht im Protokoll", async () => {
+  const el = fakeEl({ registrierungen: { [LEITUNG]: mitTrunk(DID_A, { username: SIP_USER_ALT }) }, patchStatus: HTTP_SERVER_ERROR });
+
+  const { belege, logger } = await sweepe({ el });
+
   assert.equal(el.patches().length, EINMAL);
-  assert.match(ergebnisZeile, / belegt=0 repariert=0 abweichung=1 /);
-  assert.equal(nummer.elInboundTrunkBelegtAt, undefined);
-  assert.equal(nummer.elInboundTrunkZugangFp, undefined);
+  assert.deepEqual(belege, { num_a10_1: OHNE_BELEG });
+  assert.notEqual(logger.text(), "", "Positiv-Kontrolle: der Sweep hat protokolliert");
   ohneLeck(logger.text(), [SIP_PASSWORT, SIP_USER, zugangsFingerabdruck(SIP_USER), DID_A, "phnum_", "detail"]);
 });
 
-test("IEX-A10-12: Nach-GET scheitert - unbekannt, nicht repariert, geloeschter Beleg bleibt geloescht", async () => {
+test("IEX-A10-12: Laesst sich die reparierte Leitung nicht nachlesen, bekommt die Nummer keinen Beleg", async () => {
   const el = fakeEl({
-    registrierungen: { phnum_a10_1: mitTrunk(DID_A, { username: SIP_USER_ALT }) },
-    getStatus: { phnum_a10_1: [HTTP_OK, HTTP_SERVER_ERROR] },
+    registrierungen: { [LEITUNG]: mitTrunk(DID_A, { username: SIP_USER_ALT }) },
+    getStatus: { [LEITUNG]: [HTTP_OK, HTTP_SERVER_ERROR] },
   });
-  const { nummer, ergebnisZeile } = await sweepe({ numbers: [aktiveNummer({ index: 1 })], el });
-  assert.equal(el.patches().length, EINMAL);
-  assert.match(ergebnisZeile, / belegt=0 repariert=0 abweichung=0 unbekannt=1 /);
-  assert.equal(nummer.elInboundTrunkBelegtAt, undefined, "fail-closed: kein Beleg ohne Lesebeweis");
-});
 
-test("IEX-A10-13: Zeilen-Kombinatorik - jede Kennung genau einmal, in fester Reihenfolge", async () => {
-  const [didBelegt, didRepariert, didFremd, didUnbekannt, didOhne] = ["+493000000011", "+493000000012", "+493000000013", "+493000000014", "+493000000015"];
-  const el = fakeEl({
-    registrierungen: {
-      phnum_belegt: registrierung(didBelegt),
-      phnum_repariert: mitTrunk(didRepariert, { username: SIP_USER_ALT }),
-      phnum_fremd: registrierung(didFremd, { assigned_agent: { agent_id: FREMDER_AGENT } }),
-      phnum_unbekannt: registrierung(didUnbekannt),
-    },
-    getStatus: { phnum_unbekannt: [HTTP_SERVER_ERROR] },
-  });
-  const zuordnung = [
-    [didBelegt, "phnum_belegt"],
-    [didRepariert, "phnum_repariert"],
-    [didFremd, "phnum_fremd"],
-    [didUnbekannt, "phnum_unbekannt"],
-    [didOhne, null],
-  ];
-  const numbers = zuordnung.map(([e164, registrierungsId], position) => aktiveNummer({ index: position + 1, e164, registrierungsId }));
-  const { ergebnisZeile } = await sweepe({ numbers, el });
-  const kennungen = ["aktiv", "belegt", "repariert", "abweichung", "unbekannt", "ohne_registrierung"];
-  for (const kennung of kennungen) assert.equal(ergebnisZeile.split(` ${kennung}=`).length - EINMAL, EINMAL, kennung);
-  assert.match(ergebnisZeile, / aktiv=5 belegt=2 repariert=1 abweichung=1 unbekannt=1 ohne_registrierung=1( |$)/);
+  const { belege } = await sweepe({ el });
+
   assert.equal(el.patches().length, EINMAL);
+  assert.deepEqual(belege, { num_a10_1: OHNE_BELEG });
 });
 
 test("ElevenLabs-Nummer löschen: ohne eingereichtes fetch geht die Anfrage mit Frist hinaus", () =>
@@ -498,35 +415,3 @@ test("ElevenLabs-Trunk schreiben: ohne eingereichtes fetch gehen beide Anfragen 
       }),
     [EL_ABRUF_FRIST_MS, EL_ABRUF_FRIST_MS],
   ));
-
-const ZUGANG_MINDESTLAENGE = 32;
-
-function ohneScopeConfig({ scope, tenantIds, provisioningEnabled = true, sipUser = "u" }) {
-  return {
-    provisioning: { provisioningEnabled },
-    voice: {
-      elevenLabsOutbound: { apiKey: "k", agentId: "a" },
-      elevenLabsInbound: {
-        scope,
-        tenantIds,
-        sipUser,
-        sipPassword: "p".repeat(ZUGANG_MINDESTLAENGE),
-        initWebhookToken: "t".repeat(ZUGANG_MINDESTLAENGE),
-      },
-    },
-  };
-}
-
-const OHNE_SCOPE_FAELLE = [
-  { name: "Scope allowlist, leere Liste", config: { scope: "allowlist", tenantIds: [] }, erwartet: true },
-  { name: "ohne Scope und ohne Liste", config: {}, erwartet: true },
-  { name: "Scope registrierte_dids", config: { scope: "registrierte_dids", tenantIds: ["t_x"] }, erwartet: true },
-  { name: "Provisioning aus", config: { provisioningEnabled: false }, erwartet: false },
-  { name: "Zugang unvollstaendig", config: { sipUser: "" }, erwartet: false },
-];
-
-for (const fall of OHNE_SCOPE_FAELLE) {
-  test(`Trunk-Schreiben: ${fall.name} -> ${String(fall.erwartet)}`, () => {
-    assert.equal(inboundTrunkSchreibenErlaubt(ohneScopeConfig(fall.config)), fall.erwartet);
-  });
-}

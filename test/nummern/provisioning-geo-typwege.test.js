@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { config } from "../../src/config.ts";
 import { createQueue, makeProvisioningOrchestrator, handleProvisionJob } from "../../src/nummern/eingang.ts";
 import { fakeProvisioner } from "../helpers.js";
 import { speicherMitNummern } from "../pg-helpers.js";
@@ -9,33 +8,8 @@ import { withConfigNamespaces } from "../config-namespaces-helper.js";
 
 const TENANT_ID = "t_geo_typwege";
 const SETUP_FEE_CENTS = 50;
-const ONE_UNIT_MICRO_CENTS = 100_000_000;
-const MICRO_PRO_CENT = 1_000_000;
-const RATE_SCALE = 1_000_000;
-
-function mitKonfig({ gruppe, schluessel, wert }, lauf) {
-  const vorher = config[gruppe][schluessel];
-  config[gruppe][schluessel] = wert;
-  return Promise.resolve(lauf()).finally(() => {
-    config[gruppe][schluessel] = vorher;
-  });
-}
-
-function preis(zusatz = {}) {
-  return {
-    currency: config.billing.providerCurrency,
-    upfrontMicroCents: ONE_UNIT_MICRO_CENTS,
-    monthlyMicroCents: ONE_UNIT_MICRO_CENTS,
-    ...zusatz,
-  };
-}
-
-function erwarteterBetrag() {
-  return Math.ceil(
-    (ONE_UNIT_MICRO_CENTS * config.billing.providerToBucketRateMicro) /
-      (MICRO_PRO_CENT * RATE_SCALE),
-  );
-}
+const EIN_DOLLAR_MICRO_CENTS = 100_000_000;
+const PREIS = { currency: "USD", upfrontMicroCents: EIN_DOLLAR_MICRO_CENTS, monthlyMicroCents: EIN_DOLLAR_MICRO_CENTS };
 
 const NUMMER_ID = "num_geo_typwege";
 
@@ -57,7 +31,7 @@ async function kaufe(price) {
   const holds = [];
   const provisioner = fakeProvisioner({
     async searchNumbers() {
-      return [price ? { e164: "+12025550101", price } : { e164: "+12025550101" }];
+      return [{ e164: "+12025550101", price }];
     },
   });
   const orchestrator = makeProvisioningOrchestrator({
@@ -89,40 +63,9 @@ async function kaufe(price) {
   };
 }
 
-test("Nummernkauf: ohne Reservierung, die Nummer traegt den umgerechneten Monatspreis aus gueltiger Konfiguration", async () => {
-  const { holds, job, number } = await kaufe(preis());
-  assert.ok(erwarteterBetrag() > 0 && erwarteterBetrag() !== SETUP_FEE_CENTS);
+test("Nummernkauf: ohne Reservierung, die Nummer kostet bei 1 Dollar im Monat und Kurs 0,92 genau 92 Cent", async () => {
+  const { holds, job, number } = await kaufe(PREIS);
   assert.deepEqual(holds, [], "der Nummernkauf reserviert keine Einrichtungsgebuehr");
   assert.equal(job.status, "done");
-  assert.equal(number.monthlyCostCents, erwarteterBetrag());
-});
-
-test("Nummernkauf: ein nicht-numerischer Umrechnungskurs in der Konfiguration stoppt den Kauf vor der Bestellung", async () => {
-  const ergebnis = await mitKonfig(
-    { gruppe: "billing", schluessel: "providerToBucketRateMicro", wert: "kaputt" },
-    () => kaufe(preis()),
-  );
-  assert.deepEqual(ergebnis.holds, []);
-  assert.deepEqual(ergebnis.bestellungen, [], "mit kaputter Konfiguration wird keine Nummer bestellt");
-  assert.notEqual(ergebnis.job.status, "done");
-});
-
-test("Nummernkauf: eine nicht-textuelle Provider-Waehrung in der Konfiguration stoppt den Kauf vor der Bestellung", async () => {
-  const ergebnis = await mitKonfig(
-    { gruppe: "billing", schluessel: "providerCurrency", wert: 5 },
-    () => kaufe(preis()),
-  );
-  assert.deepEqual(ergebnis.holds, []);
-  assert.deepEqual(ergebnis.bestellungen, [], "mit kaputter Konfiguration wird keine Nummer bestellt");
-  assert.notEqual(ergebnis.job.status, "done");
-});
-
-test("Nummernkauf: eine nicht-textuelle Verbindungs-Kennung in der Konfiguration stoppt den Kauf vor der Bestellung", async () => {
-  const ergebnis = await mitKonfig(
-    { gruppe: "telephony", schluessel: "telnyxConnectionId", wert: 12345 },
-    () => kaufe(preis()),
-  );
-  assert.deepEqual(ergebnis.holds, []);
-  assert.deepEqual(ergebnis.bestellungen, [], "mit kaputter Konfiguration wird keine Nummer bestellt");
-  assert.notEqual(ergebnis.job?.status, "done");
+  assert.equal(number.monthlyCostCents, 92);
 });

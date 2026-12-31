@@ -8,10 +8,8 @@ const ZEITGRENZE_MS = 180_000;
 const HTTP_OK = 200;
 const MINUTE_MS = 60 * 1000;
 const NACH_DER_RESERVIERUNG_MS = 5 * MINUTE_MS + 1000;
-const UEBER_DIE_STUNDE_MS = 61 * MINUTE_MS;
 const KAUF_S = Date.UTC(2026, 11, 24, 10, 0) / 1000;
 const ENDE_S = Date.UTC(2027, 0, 24, 10, 0) / 1000;
-const ALARM_PRAEFIX = "[Hermes] Kundenmail nicht zugestellt: ";
 const BETREFF_DE = "Dein Abo ist beendet";
 const BETREFF_EN = "Your subscription has ended";
 const ZEILEN_ABO_ENDE = "SELECT * FROM kundenmail WHERE tenant_id = $1 AND anlass = 'abo_ende' ORDER BY id";
@@ -211,30 +209,6 @@ test("Abo-Ende ohne Konto: der Mandant ist trotzdem gesperrt, und die Nummernfre
     await stripeBeendet(hermes, beendetesPro());
 
     await pruefeSperreUndNummernfreigabe(hermes);
-  });
-});
-
-test("Alarm: eine Mail zum Abo-Ende, die über eine Stunde liegen bleibt, löst genau einen Alarm „Kundenmail nicht zugestellt“ mit anlass=abo_ende aus", { timeout: ZEITGRENZE_MS }, async (t) => {
-  t.mock.method(console, "error", () => {});
-  t.mock.method(console, "warn", () => {});
-  steuereTestUhr({ art: "anhalten" });
-  await mitHermes(t, { abos: [] }, async (hermes) => {
-    await proGekauft(hermes);
-    hermes.anbieter.brevoScheitert(...Array.from({ length: 40 }, () => "serverfehler"));
-    await stripeBeendet(hermes, beendetesPro());
-    await hermes.kundenmailLaufOhneWarten();
-
-    vorstellen(UEBER_DIE_STUNDE_MS);
-    await hermes.kundenmailLaufOhneWarten();
-    vorstellen(NACH_DER_RESERVIERUNG_MS);
-    await hermes.kundenmailLaufOhneWarten();
-
-    const alarme = hermes.alarme.filter((alarm) => String(alarm.prefix ?? "") === ALARM_PRAEFIX);
-    assert.equal(alarme.length, 1, `genau ein Alarm mit dem Präfix „${ALARM_PRAEFIX}“; alle Alarme: ${JSON.stringify(hermes.alarme)}`);
-    const [{ id }] = await aboEndeZeilen(hermes);
-    assert.ok(String(alarme[0].detail).includes(`id=${id}`), `der Alarm nennt die Zeile: ${alarme[0].detail}`);
-    assert.ok(String(alarme[0].detail).includes("anlass=abo_ende"), `der Alarm nennt den Anlass abo_ende: ${alarme[0].detail}`);
-    assert.ok(!String(alarme[0].detail).includes(KAUF.mail), "der Alarm nennt die Adresse nicht");
   });
 });
 

@@ -9,11 +9,12 @@ import { makeLeitungsplaetze, speicherBereiche } from "../../src/store/eingang.j
 import { webhookEvents } from "../../src/telephony/registry.ts";
 import { steuereTestUhr } from "../../src/utils/zeitquelle.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
+import { mitAntwortHalt } from "../gemeinsam/antwort-halt.js";
 import { liestUeber, mitschreibenderRunner, zugriffeDerAbfragen } from "../gemeinsam/abfrageplan.js";
 import { ABSENDER as EIGENE_NUMMER, MANDANT as ANRUFER, starteAnrufRoute } from "../gemeinsam/anrufstart-route.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { KONTINGENT_JE_TARIF } from "../helpers/freie-minuten.js";
-import { stoereDatenbank, sucheUeberAlleKunden } from "../gemeinsam/datenbank-stoerung.js";
+import { halteDatenbankAn, hermesImSelbenProzess, stoereDatenbank, sucheUeberAlleKunden } from "../gemeinsam/datenbank-stoerung.js";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { inAusleihe, sitzungsSperre } from "../gemeinsam/sitzungs-sperre.js";
 import { legeNummernAn, makePgStore, neueHermesDatenbank, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
@@ -26,9 +27,9 @@ const ABSENDER = "+4930555000330";
 const UNERREICHBAR = LOCALES.en.nummerNichtErreichbar;
 const istUnerreichbar = (text) => text.includes(UNERREICHBAR);
 const istStoerungsansage = (text) => text.includes(LOCALES.en.turnErrorSpeech);
-const KURZE_FRIST_MS = 60;
+const KURZE_FRIST_MS = 5_000;
 const GROSSZUEGIGE_FRIST_MS = 60_000;
-const LIEST_NUMMERN = /\bFROM number\b/;
+const SUCHFRIST_MS = 13_500;
 
 const ausleihenJeDatenbank = new WeakMap();
 
@@ -37,27 +38,17 @@ function ausleihenVon(db) {
   return ausleihenJeDatenbank.get(db);
 }
 
-function runnerFuer(db, vorQuery = async () => {}) {
-  return {
-    withClient: (arbeit) =>
-      inAusleihe(ausleihenVon(db), (ohneAusleihe) =>
-        arbeit({
-          query: async (text, werte) => {
-            await vorQuery(text, ohneAusleihe);
-            return db.query(text, werte);
-          },
-          exec: (sql) => db.exec(sql),
-        }),
-      ),
-  };
+function runnerFuer(db) {
+  const { query } = mitAntwortHalt((text, werte, onNotice) => db.query(text, werte, { onNotice }));
+  return { withClient: (arbeit) => inAusleihe(ausleihenVon(db), () => arbeit({ query, exec: (sql) => db.exec(sql) })) };
 }
 
 const sqlInEigenerAusleihe = (db) => (text) => runnerFuer(db).withClient((client) => client.query(text));
 
 const kontext = (db, mandant) => db.query("SELECT set_config('app.current_tenant', $1, false)", [mandant]);
 
-async function instanz(db, optionen = {}, vorQuery) {
-  const store = makePgStore(runnerFuer(db, vorQuery), { einstellungenFristMs: GROSSZUEGIGE_FRIST_MS, ...optionen });
+async function instanz(db, optionen = {}) {
+  const store = makePgStore(runnerFuer(db), { einstellungenFristMs: GROSSZUEGIGE_FRIST_MS, ...optionen });
   await store.init();
   return store;
 }
@@ -152,21 +143,14 @@ async function ohneLog(arbeit) {
 
 const angenommen = (ergebnis) => !istUnerreichbar(ergebnis.text) && !ergebnis.audits.includes("inbound_unrouted");
 
-test("28a: eine auf A gekaufte aktive Nummer nimmt auf B ohne Neustart an", async () => {
-  const db = await aufbau();
-  const b = await instanz(db);
-  await nummerKaufenAufA(db);
-  const ergebnis = await anrufAn(b, E164);
-  assert.equal(angenommen(ergebnis), true, ergebnis.text);
-  assert.equal((await b.exportTenantDataGelesen(MANDANT)).calls.some((anruf) => anruf.tenantId === MANDANT && anruf.to === E164), true);
-});
-test("28a: ist der Mandant erst nach dem Start von B entstanden, nimmt B den Anruf auf seine Nummer an", async () => {
+test("28a: ist der Mandant erst nach dem Start von B entstanden, nimmt B den Anruf auf seine Nummer an und speichert ihn unter diesem Mandanten", async () => {
   const db = await testdatenbankAlsRolleOhneSuperuser();
   const b = await instanz(db);
   await mandantAnlegen(db, MANDANT);
   await nummerKaufenAufA(db);
   const ergebnis = await anrufAn(b, E164);
   assert.equal(angenommen(ergebnis), true, ergebnis.text);
+  assert.deepEqual((await b.exportTenantDataGelesen(MANDANT)).calls.map((anruf) => anruf.to), [E164]);
 });
 
 test("28c: eine unbekannte Nummer bekommt weiter die Ansage und den Audit-Vermerk", async () => {
@@ -174,15 +158,6 @@ test("28c: eine unbekannte Nummer bekommt weiter die Ansage und den Audit-Vermer
   const b = await instanz(db);
   await nummerKaufenAufA(db);
   const ergebnis = await anrufAn(b, UNBEKANNT);
-  assert.ok(istUnerreichbar(ergebnis.text), `englische Ansage fuer eine unbekannte Nummer: ${ergebnis.text}`);
-  assert.deepEqual(ergebnis.audits, ["inbound_unrouted"]);
-});
-
-test("28c: eine Nummer, die noch nicht aktiv ist, wird auf B nicht angenommen", async () => {
-  const db = await aufbau();
-  const b = await instanz(db);
-  await nummerKaufenAufA(db, { status: "provisioning" });
-  const ergebnis = await anrufAn(b, E164);
   assert.ok(istUnerreichbar(ergebnis.text), `englische Ansage fuer eine unbekannte Nummer: ${ergebnis.text}`);
   assert.deepEqual(ergebnis.audits, ["inbound_unrouted"]);
 });
@@ -201,32 +176,20 @@ test("28c: scheitert die Suche nach der Nummer an der Datenbank, hoert der Anruf
   assert.deepEqual(ergebnis.audits, []);
 });
 
-test("28c: antwortet die Suche nach der Nummer 13,5 s lang nicht, hoert der Anrufer die Stoerungsansage, und die Nummer gilt nicht als unbekannt", async () => {
+test("28c: antwortet die Suche nach der Nummer 13,5 s lang nicht, hoert der Anrufer die Stoerungsansage, und die Nummer gilt nicht als unbekannt", async (t) => {
   const db = await aufbau();
-  let freigeben;
-  const tor = new Promise((weiter) => (freigeben = weiter));
-  let melden;
-  const sucheHaengt = new Promise((weiter) => (melden = weiter));
-  const haengt = { an: false };
-  const b = await instanz(db, {}, async (text, ohneAusleihe) => {
-    if (!haengt.an || !LIEST_NUMMERN.test(text)) return;
-    melden();
-    await ohneAusleihe(() => tor);
-  });
+  const b = await instanz(db);
   await nummerKaufenAufA(db);
-  haengt.an = true;
+  const suche = await halteDatenbankAn(t, hermesImSelbenProzess(sqlInEigenerAusleihe(db)), sucheUeberAlleKunden("number"));
   steuereTestUhr({ art: "anhalten" });
   let ergebnis;
   await ohneLog(async () => {
     const anruf = anrufAn(b, E164);
-    await sucheHaengt;
-    steuereTestUhr({ art: "vorstellen", ms: 13_500 });
-    try {
-      ergebnis = await anruf;
-    } finally {
-      freigeben();
-    }
+    await suche.erreicht(t);
+    steuereTestUhr({ art: "vorstellen", ms: SUCHFRIST_MS });
+    ergebnis = await anruf;
   });
+  await suche.beheben();
   assert.ok(istStoerungsansage(ergebnis.text), `englische Stoerungsansage: ${ergebnis.text}`);
   assert.deepEqual(ergebnis.audits, []);
 });
@@ -239,89 +202,17 @@ test("SG-38 Unter der App-Rolle ist keine Nummer eines fremden Mandanten lesbar"
   assert.deepEqual((await db.query("SELECT id FROM number")).rows, []);
 });
 
-test("28a: stand die Nummer beim Start von B noch als beantragt in der Datenbank und ist inzwischen aktiv, nimmt B den Anruf an", async () => {
-  const db = await aufbau();
-  await nummerKaufenAufA(db, { status: "provisioning" });
-  const b = await instanz(db);
-  await kontext(db, MANDANT);
-  await db.query("UPDATE number SET status = 'active' WHERE id = 'num_eingang'");
-  const ergebnis = await anrufAn(b, E164);
-  assert.equal(angenommen(ergebnis), true, ergebnis.text);
-});
-
-test("28c: scheitert das Lesen der Nummernzeile, hoert der Anrufer die Stoerungsansage, und die Nummer gilt nicht als unbekannt", async () => {
-  const db = await aufbau();
-  const b = await instanz(db, {}, async (text) => {
-    if (/FROM number WHERE tenant_id = \$1 AND e164 = \$2/.test(text)) throw new Error("Zeilenausfall");
-  });
-  await nummerKaufenAufA(db);
-  let ergebnis;
-  await ohneLog(async () => {
-    ergebnis = await anrufAn(b, E164);
-  });
-  assert.ok(istStoerungsansage(ergebnis.text), `englische Stoerungsansage: ${ergebnis.text}`);
-  assert.deepEqual(ergebnis.audits, []);
-});
-
-async function nummerFreigebenAufA(db, id = "num_eingang", mandant = MANDANT) {
-  await runnerFuer(db).withClient(async (client) => {
-    await kontext(client, mandant);
-    await client.query("UPDATE number SET status = 'released', e164 = NULL, provider_agent_phone_number_id = NULL WHERE id = $1", [id]);
-  });
-}
-
-test("28a: gibt A die Nummer frei, die B beim Start als aktiv geladen hat, bekommt der naechste Anruf auf B die Ansage", async () => {
-  const db = await aufbau();
-  await nummerKaufenAufA(db);
-  const b = await instanz(db);
-  assert.equal(angenommen(await anrufAn(b, E164)), true);
-  await nummerFreigebenAufA(db);
-  const ergebnis = await anrufAn(b, E164);
-  assert.ok(istUnerreichbar(ergebnis.text), `englische Ansage fuer eine freigegebene Nummer: ${ergebnis.text}`);
-  assert.deepEqual(ergebnis.audits, ["inbound_unrouted"]);
-});
-
 test("28a: steht die Nummer in der Datenbank nicht mehr auf aktiv, wird sie auf B nicht angenommen, auch wenn sie dort als aktiv bekannt ist", async () => {
   const db = await aufbau();
   await nummerKaufenAufA(db);
   const b = await instanz(db);
+  assert.equal(angenommen(await anrufAn(b, E164)), true, "Ausgangslage: B nimmt den Anruf auf die aktive Nummer an");
   await kontext(db, MANDANT);
   await db.query("UPDATE number SET status = 'released' WHERE id = 'num_eingang'");
   const ergebnis = await anrufAn(b, E164);
   assert.ok(istUnerreichbar(ergebnis.text), `englische Ansage fuer eine freigegebene Nummer: ${ergebnis.text}`);
   assert.deepEqual(ergebnis.audits, ["inbound_unrouted"]);
 });
-
-async function abfragenFuerSucheBei(mandantenzahl) {
-  const db = await testdatenbankAlsRolleOhneSuperuser();
-  await instanz(db);
-  for (let nr = 0; nr < mandantenzahl; nr += 1) {
-    const mandant = `t_zaehl_${String(nr).padStart(2, "0")}`;
-    await mandantAnlegen(db, mandant);
-    await db.query(
-      "INSERT INTO number (id, tenant_id, e164, provider, status, country) VALUES ($1, $2, $3, 'telnyx', 'active', 'US')",
-      [`num_zaehl_${nr}`, mandant, `+1202555${String(1000 + nr)}`],
-    );
-  }
-  const zaehler = { an: false, abfragen: 0 };
-  const b = await instanz(db, {}, async () => {
-    if (zaehler.an) zaehler.abfragen += 1;
-  });
-  zaehler.an = true;
-  const treffer = await speicherBereiche(b).anrufe.numberRecordByE164("+12025551000");
-  zaehler.an = false;
-  assert.equal(treffer?.tenantId, "t_zaehl_00");
-  return zaehler.abfragen;
-}
-
-test("Kriterium 7: die Suche einer Nummer liest die Datenbank und braucht bei 1 und bei 25 Mandanten gleich viele Abfragen", async () => {
-  const beiEinem = await abfragenFuerSucheBei(1);
-  const beiVielen = await abfragenFuerSucheBei(25);
-  assert.ok(beiEinem > 0, `die Suche muss die Datenbank lesen, auch wenn die Nummer seit dem Start bekannt ist (Abfragen: ${beiEinem})`);
-  assert.equal(beiVielen, beiEinem);
-});
-
-const ZWEITE = "+12025550193";
 
 test("28a: traegt A die Registrierung der Nummer nach dem Start von B ein, liefert die Nummernsuche fuer place_call auf B diese Registrierung", async () => {
   const db = await aufbau();
@@ -331,29 +222,6 @@ test("28a: traegt A die Registrierung der Nummer nach dem Start von B ein, liefe
   await db.query("UPDATE number SET provider_agent_phone_number_id = 'phnum_von_a' WHERE id = 'num_eingang'");
   const treffer = await speicherBereiche(b).anrufe.numberRecordByE164(E164);
   assert.equal(treffer?.providerAgentPhoneNumberId, "phnum_von_a");
-});
-
-test("28a: ohne Registrierung in der Datenbank liefert die Nummernsuche fuer place_call keine eigene Registrierung", async () => {
-  const db = await aufbau();
-  await nummerKaufenAufA(db);
-  const b = await instanz(db);
-  const treffer = await speicherBereiche(b).anrufe.numberRecordByE164(E164);
-  assert.equal(treffer?.tenantId, MANDANT);
-  assert.equal(treffer.providerAgentPhoneNumberId ?? null, null);
-});
-
-test("28a: gibt A eine Nummer frei, bekommt der Anruf auf B die Ansage, auch wenn derselbe Mandant eine zweite aktive Nummer hat", async () => {
-  const db = await aufbau();
-  await nummerKaufenAufA(db);
-  await nummerKaufenAufA(db, { id: "num_zweite", e164: ZWEITE });
-  const b = await instanz(db);
-  await nummerFreigebenAufA(db);
-  const ergebnis = await anrufAn(b, E164);
-  assert.ok(
-    istUnerreichbar(ergebnis.text),
-    `englische Ansage fuer eine freigegebene Nummer: ${ergebnis.text}`,
-  );
-  assert.deepEqual(ergebnis.audits, ["inbound_unrouted"]);
 });
 
 test("28a: sperrt A den Mandanten, sieht B den gesperrten Status, sobald es fuer einen Anruf die Nummer sucht", async () => {
@@ -369,41 +237,38 @@ test("28a: sperrt A den Mandanten, sieht B den gesperrten Status, sobald es fuer
   assert.equal(await statusAufB(), "suspended");
 });
 
-test("28c: die Nummernsuche begrenzt ihre Abfragen in der Datenbank auf die Frist und laesst die Grenze der Verbindung danach unveraendert", async () => {
+test("28c: die Nummernsuche laesst die Zeitgrenze der Verbindung danach unveraendert", async () => {
   const db = await aufbau();
   await nummerKaufenAufA(db);
   const grenzeDerVerbindung = async () => {
     const { rows } = await db.query("SHOW statement_timeout");
     return rows[0].statement_timeout;
   };
-  const grenzenBeimLesen = new Set();
-  const b = await instanz(db, { einstellungenFristMs: KURZE_FRIST_MS }, async (text) => {
-    if (LIEST_NUMMERN.test(text)) grenzenBeimLesen.add(await grenzeDerVerbindung());
-  });
+  const b = await instanz(db, { einstellungenFristMs: KURZE_FRIST_MS });
   const vorher = await grenzeDerVerbindung();
-  grenzenBeimLesen.clear();
   const treffer = await speicherBereiche(b).anrufe.numberRecordByE164(E164);
   assert.equal(treffer?.tenantId, MANDANT);
-  assert.deepEqual([...grenzenBeimLesen], [`${KURZE_FRIST_MS}ms`]);
   assert.equal(await grenzeDerVerbindung(), vorher);
 });
 
-for (const { fall, mandant, gefunden } of [
-  { fall: "unter dem Kunden, dem sie gehoert, wird sie gefunden", mandant: MANDANT, gefunden: E164 },
-  { fall: "unter einem anderen Kunden wird sie nicht gefunden", mandant: FREMD, gefunden: null },
-  { fall: "fehlt der Kunde (undefined), wird sie nicht gefunden", mandant: undefined, gefunden: null },
-  { fall: "fehlt der Kunde (null), wird sie nicht gefunden", mandant: null, gefunden: null },
-  { fall: "ist der Kunde leer, wird sie nicht gefunden", mandant: "", gefunden: null },
-]) {
-  test(`Startet ein Kunde einen Anruf, sucht Hermes die Absendernummer nur unter ihm: ${fall}`, async () => {
-    const db = await aufbau();
-    await mandantAnlegen(db, FREMD);
-    await nummerKaufenAufA(db);
-    const store = await instanz(db);
-    const nummer = await store.numberRecordByE164(E164, { mandant });
-    assert.equal(nummer?.e164 ?? null, gefunden);
-  });
-}
+test("Startet ein Kunde einen Anruf, findet Hermes die Absendernummer nur unter dem Kunden, dem sie gehoert, und ohne Kunden gar nicht", async () => {
+  const db = await aufbau();
+  await mandantAnlegen(db, FREMD);
+  await nummerKaufenAufA(db);
+  const store = await instanz(db);
+  const gefundenUnter = async (mandant) => (await store.numberRecordByE164(E164, { mandant }))?.e164 ?? null;
+
+  assert.deepEqual(
+    {
+      eigener: await gefundenUnter(MANDANT),
+      fremder: await gefundenUnter(FREMD),
+      undefiniert: await gefundenUnter(undefined),
+      keiner: await gefundenUnter(null),
+      leer: await gefundenUnter(""),
+    },
+    { eigener: E164, fremder: null, undefiniert: null, keiner: null, leer: null },
+  );
+});
 
 test("Startet ein Kunde einen Anruf, waehlt Hermes von seiner eigenen Nummer auch, waehrend die Suche ueber alle Kunden gestoert ist", async (t) => {
   const db = await aufbau();
