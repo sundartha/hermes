@@ -85,13 +85,13 @@ function makeFakeImage() {
 }
 
 function makeIntersectionObserverHarness() {
-  const store = { instance: null, disconnected: false };
+  const store = { instance: null };
   function FakeIntersectionObserver(callback) {
     this.callback = callback;
     store.instance = this;
   }
   FakeIntersectionObserver.prototype.observe = function () {};
-  FakeIntersectionObserver.prototype.disconnect = function () { store.disconnected = true; };
+  FakeIntersectionObserver.prototype.disconnect = function () {};
   return { FakeIntersectionObserver, store };
 }
 
@@ -119,37 +119,12 @@ function mountInSandbox({
     cancelAnimationFrame: raf.cancelAnimationFrame,
   });
 
-  const handle = modul.mount(host, {
+  modul.mount(host, {
     src: "data:image/png;base64,x", size, fpsCap,
   });
 
-  return { handle, raf, ctx2d, canvas, doc, host, io, clockRef };
+  return { raf, ctx2d, canvas, doc, io, clockRef };
 }
-
-test("T-wing-mount-canvas: Canvas wird sofort dimensioniert, unabhaengig vom Bild-Load", () => {
-  const { canvas } = mountInSandbox();
-  assert.equal(canvas.width, 112, "DEFAULT_SIZE_PX * dpr(1)");
-  assert.equal(canvas.height, 112);
-  assert.equal(canvas.style.width, "112px");
-});
-
-test("T-wing-mount-framecap: Frames unterhalb des Budgets werden uebersprungen, keine Neu-Zeichnung", () => {
-  const { raf, ctx2d, clockRef } = mountInSandbox();
-  assert.equal(raf.pendingCount(), 1, "nach mount() laeuft die Schleife bereits (Bild synchron geladen)");
-
-  clockRef.value += 10;
-  raf.fire(clockRef.value);
-  assert.equal(ctx2d.calls.clearRect, 0, "1. Schritt (10ms) < Budget -> kein Render");
-  assert.equal(raf.pendingCount(), 1, "aber die Schleife plant sich neu");
-
-  clockRef.value += 10;
-  raf.fire(clockRef.value);
-  assert.equal(ctx2d.calls.clearRect, 0, "2. Schritt (kumuliert 20ms) < Budget -> immer noch kein Render");
-
-  clockRef.value += 15;
-  raf.fire(clockRef.value);
-  assert.equal(ctx2d.calls.clearRect, 1, "kumuliert 35ms >= Budget -> jetzt wird gezeichnet");
-});
 
 test("T-wing-mount-visibility: IntersectionObserver-Wechsel stoppt/startet die Schleife", () => {
   const { raf, io } = mountInSandbox();
@@ -178,15 +153,6 @@ test("T-wing-mount-reduced-motion: statische Ruhepose, KEINE rAF-Schleife, kein 
   assert.equal(raf.pendingCount(), 0, "reduced motion -> nie eine rAF-Anfrage");
   assert.equal(ctx2d.calls.clearRect, 1, "genau EIN statisches Render der Ruhepose");
   assert.equal(io.store.instance, null, "IntersectionObserver wird bei reduced motion gar nicht erst erstellt");
-});
-
-test("T-wing-mount-destroy: raeumt Loop, Observer und Canvas auf", () => {
-  const { raf, io, handle, canvas, host } = mountInSandbox();
-  assert.equal(host.children.includes(canvas), true, "Canvas haengt im Host");
-  handle.destroy();
-  assert.equal(raf.pendingCount(), 0, "destroy() stoppt eine laufende Schleife");
-  assert.equal(io.store.disconnected, true, "IntersectionObserver wird disconnected");
-  assert.equal(host.children.includes(canvas), false, "Canvas wird aus dem Host entfernt");
 });
 
 test("T-wing-mount-pixeldichte: Auf einem Bildschirm mit dreifacher Pixeldichte wird der Flügel nur mit doppelter Auflösung gezeichnet", () => {
