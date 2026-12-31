@@ -1,14 +1,16 @@
-import { test, before, after } from "node:test";
+import { after, before, describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { Window } from "happy-dom";
 import { builtSite, removeBuild } from "./gebaute-seite.js";
 import { AA_NORMAL_TEXT, RATIO_DECIMALS, contrastOf } from "./kontrast.js";
+import { findChrome, serveSite, startBrowser } from "./neue-seite-im-browser.js";
+import { SKIP, STATE_PATH, account } from "./neuer-kundenbereich-im-browser.js";
 import { isShown, textOf } from "./widerruf-seite.js";
 
 const ORIGIN = "https://sundartha.test";
-const STATE_PATH = "/api/self-service/state";
+const CHROME = findChrome();
 const LANG_STORAGE_NAME = "hermes.lang.v2";
 const WITHDRAW = { href: "/widerruf", label: { de: "Vertrag widerrufen", en: "Withdraw from contract" } };
 const CANCEL = { href: "/kuendigen", label: { de: "Verträge hier kündigen", en: "Cancel contracts here" } };
@@ -21,9 +23,9 @@ const HTTP_UNAUTHORIZED = 401;
 const HTTP_FORBIDDEN = 403;
 const HTTP_SERVER_ERROR = 500;
 
-const DESKTOP = { name: "Rechner", width: 1280, height: 800, phone: false };
-const PHONE = { name: "Handy", width: 375, height: 667, phone: true };
-const PHONE_LANDSCAPE = { name: "Handy quer", width: 667, height: 375, phone: true };
+const DESKTOP = { name: "Rechner", width: 1280, height: 800 };
+const PHONE = { name: "Handy", width: 375, height: 667 };
+const PHONE_LANDSCAPE = { name: "Handy quer", width: 667, height: 375 };
 const VIEWPORTS = [DESKTOP, PHONE, PHONE_LANDSCAPE];
 
 const PAGES = [
@@ -173,11 +175,6 @@ function borderedAreaOf(window, link) {
   return ownBoxesOf(link).find((box) => hasBorder(window.getComputedStyle(box))) ?? null;
 }
 
-function targetHeightPx(window, element) {
-  const style = window.getComputedStyle(element);
-  return Math.max(parseFloat(style.minHeight) || 0, parseFloat(style.height) || 0);
-}
-
 async function withPage(path, options, check) {
   const page = await openPage(path, options);
   try {
@@ -203,16 +200,52 @@ for (const path of PAGES) {
     }));
 
   for (const viewport of VIEWPORTS) {
-    test(`${path} ${viewport.name} (${viewport.width}×${viewport.height}): „Vertrag widerrufen“ ist sichtbar, lesbar${viewport.phone ? ` und ${MIN_TOUCH_PX} px hoch` : ""}`, () =>
+    test(`${path} ${viewport.name} (${viewport.width}×${viewport.height}): „Vertrag widerrufen“ ist sichtbar und lesbar`, () =>
       withPage(path, { lang: "de", viewport }, async (page) => {
         const link = theLegalLink(page, WITHDRAW, { lang: "de", where: path });
         const ratio = contrastOf(lookOf(page.window, link));
         assert.ok(ratio >= AA_NORMAL_TEXT, `${path}: Kontrast ${ratio.toFixed(RATIO_DECIMALS)} unter ${AA_NORMAL_TEXT}`);
-        const height = targetHeightPx(page.window, link);
-        assert.ok(!viewport.phone || height >= MIN_TOUCH_PX, `${path}: Ziel nur ${height} px hoch statt mindestens ${MIN_TOUCH_PX} px`);
       }));
   }
 }
+
+function heightOfShownLinkPx(label) {
+  const link = [...document.querySelectorAll("footer a")].find((candidate) => candidate.checkVisibility() && candidate.innerText.trim() === label);
+  return link ? link.getBoundingClientRect().height : 0;
+}
+
+describe("Im echten Browser", { skip: SKIP }, () => {
+  let server;
+  let browser;
+
+  before(async () => {
+    server = await serveSite(distDir, { respond: ({ path }) => (path === STATE_PATH ? account({ language: "de" }) : null) });
+    browser = await startBrowser(CHROME, server.origin);
+  });
+
+  after(async () => {
+    await browser?.stop();
+    await server?.close();
+  });
+
+  for (const path of PAGES) {
+    for (const { name, width, height } of [PHONE, PHONE_LANDSCAPE]) {
+      test(`${path} ${name} (${width}×${height}): „Vertrag widerrufen“ ist mindestens ${MIN_TOUCH_PX} px hoch, der Daumen trifft es`, async () => {
+        const tab = await browser.openTab({ width, height, browserLanguage: "de-DE" });
+        try {
+          await tab.open(path);
+          const measured = `(${heightOfShownLinkPx})(${JSON.stringify(WITHDRAW.label.de)})`;
+          await tab.until(`${path} zeigt im Fuß „${WITHDRAW.label.de}“`, `${measured} > 0`);
+          await tab.settle();
+          const heightPx = await tab.evaluate(measured);
+          assert.ok(heightPx >= MIN_TOUCH_PX, `${path}: „${WITHDRAW.label.de}“ ist nur ${heightPx} px hoch statt mindestens ${MIN_TOUCH_PX} px`);
+        } finally {
+          await tab.close();
+        }
+      });
+    }
+  }
+});
 
 for (const { name, answer, stateNeverArrives } of APP_STATES) {
   test(`Kundenbereich ${name}: Im Fuß führt „${CANCEL.label.de}“ auf ${CANCEL.href} und „${WITHDRAW.label.de}“ auf ${WITHDRAW.href}`, () =>

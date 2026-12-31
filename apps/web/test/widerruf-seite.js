@@ -322,6 +322,11 @@ export async function openPage(site, path, options = {}) {
   };
 }
 
+export async function untilLaterAnswerArrives(site, { window }) {
+  const later = await window.fetch(`${site.gateway.url}/`);
+  await later.text();
+}
+
 export async function reloadPage(site, page) {
   const { window } = page;
   const { pathname, hash } = window.location;

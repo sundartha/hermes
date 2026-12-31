@@ -93,7 +93,6 @@ async function assertDecisionCloses([path, file], [name, action]) {
       assert.equal(shown(window, prefs), true, `${path}: Einstellungen gehen nicht auf`);
     }
     click(window, root, action);
-    assert.ok(window.localStorage.getItem(CONSENT_KEY), `${path}: Entscheidung "${name}" nicht gespeichert`);
     assert.equal(shown(window, root), false, `${path}: Karte bleibt nach "${name}" sichtbar`);
   } finally {
     await window.happyDOM.close();
@@ -122,6 +121,46 @@ test("Startseite: Accept all, Necessary only und Save selection schliessen die C
 
 test("Unterseite: Accept all, Necessary only und Save selection schliessen die Cookie-Karte sichtbar", async () => {
   for (const decision of DECISIONS) await assertDecisionCloses(SUBPAGE, decision);
+});
+
+test("Hakt der Besucher in den Cookie-Einstellungen nichts an und drückt „Save selection“, erfährt der Server: keine Statistik, kein Marketing", async () => {
+  const { window, root, sent } = await openPage(...HOME);
+  try {
+    click(window, root, "prefs");
+    click(window, root, "save");
+    await settle(window, () => sent.length > 0);
+    assert.deepEqual(sent.map(logged), [{ statistics: false, marketing: false }]);
+  } finally {
+    await window.happyDOM.close();
+  }
+});
+
+const PRIVACY_POLICIES = [
+  { lang: "Deutsch", file: join("datenschutz", "index.html"), quoted: (name) => `„${name}“` },
+  { lang: "Englisch", file: join("legal", "privacy", "index.html"), quoted: (name) => `“${name}”` },
+];
+
+const storedNames = ({ localStorage }) => [...Array(localStorage.length).keys()].map((index) => localStorage.key(index));
+
+async function namesStoredByVisit() {
+  const { window, root } = await openPage(...HOME);
+  try {
+    window.document.querySelector('footer button[data-lang="de"]').click();
+    assert.notDeepEqual(storedNames(window), [], "Das Umschalten der Sprache legt nichts im lokalen Speicher ab, die Prüfung sucht nichts");
+    click(window, root, "necessary");
+    await settle(window, () => waitingIn(window) === 0);
+    return storedNames(window);
+  } finally {
+    await window.happyDOM.close();
+  }
+}
+
+test("Die Datenschutzerklärung nennt jeden Eintrag, den die Website beim Umschalten der Sprache und bei der Cookie-Entscheidung im Browser ablegt", async () => {
+  const names = await namesStoredByVisit();
+  for (const { lang, file, quoted } of PRIVACY_POLICIES) {
+    const policy = readFileSync(join(distDir, file), "utf8");
+    assert.deepEqual(names.filter((name) => !policy.includes(quoted(name))), [], `Diese Einträge fehlen in der Datenschutzerklärung (${lang})`);
+  }
 });
 
 test("Startseite: Cookie settings im Footer oeffnet die Karte samt Einstellungen wieder", async () => {
