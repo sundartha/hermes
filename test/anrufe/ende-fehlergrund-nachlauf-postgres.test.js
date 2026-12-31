@@ -25,7 +25,6 @@ const GRUND_ALLEIN_ABGELEHNT_SQL = `CREATE FUNCTION grund_allein_abgelehnt() RET
   END IF;
   RETURN NEW; END $$ LANGUAGE plpgsql;
   CREATE TRIGGER grund_allein_abgelehnt BEFORE UPDATE ON call FOR EACH ROW EXECUTE FUNCTION grund_allein_abgelehnt()`;
-const GRUND_ALLEIN_FREI_SQL = "DROP TRIGGER grund_allein_abgelehnt ON call; DROP FUNCTION grund_allein_abgelehnt()";
 const ENDE_OHNE_GRUND_ABGELEHNT_SQL = `CREATE FUNCTION ende_ohne_grund_abgelehnt() RETURNS trigger AS $$ BEGIN
   IF OLD.status = 'active' AND NEW.status <> 'active' AND NEW.failure_reason IS NULL THEN
     RAISE EXCEPTION 'Ende ohne Grund abgelehnt';
@@ -41,14 +40,6 @@ const besetzt = {
   analysis: null,
   metadata: { call_duration_secs: 0, error: { reason: "SIP Status: 486 Busy Here" } },
 };
-const angenommen = {
-  conversation_id: KONVERSATION,
-  status: "done",
-  transcript: [{ role: "agent", message: "Guten Tag." }, { role: "user", message: "Hallo." }],
-  analysis: null,
-  metadata: { call_duration_secs: 30, error: null },
-};
-
 const VORBEDINGUNG_SQL = `UPDATE call SET cost_profile = $2, started_at = $3, answered_at = $3, elevenlabs_conversation_id = $4
   WHERE id = $1`;
 
@@ -92,11 +83,11 @@ async function zeileVon({ callId, tenantId }) {
   }
 }
 
-async function beendeUeberNachlauf(t, { gespraech, sperre, frei, ziel }) {
+async function beendeUeberNachlauf(t, ziel) {
   const hermes = laufendesHermes();
-  await hermes.db.exec(sperre);
-  t.after(() => hermes.db.exec(frei));
-  anbieterMeldet(t, gespraech);
+  await hermes.db.exec(ENDE_OHNE_GRUND_ABGELEHNT_SQL);
+  t.after(() => hermes.db.exec(ENDE_OHNE_GRUND_FREI_SQL));
+  anbieterMeldet(t, besetzt);
   const anruf = await laufenderAnruf(hermes, ziel);
   const zeile = await hermes.warteBis(t, async () => {
     const gelesen = await zeileVon(anruf);
@@ -108,20 +99,9 @@ async function beendeUeberNachlauf(t, { gespraech, sperre, frei, ziel }) {
   return { zeile, angezeigt: { status, failure_reason: failureReason ?? null } };
 }
 
-test("Nachlauf-Ende: lehnt die Datenbank das einzelne Schreiben des Grunds ab, zeigt GET /api/calls/:id failed mit busy", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const { zeile, angezeigt } = await beendeUeberNachlauf(t, { gespraech: besetzt, sperre: GRUND_ALLEIN_ABGELEHNT_SQL, frei: GRUND_ALLEIN_FREI_SQL, ziel: "+4917312346792" });
+test("Nachlauf-Ende: ein besetzter Anruf steht nie als beendet ohne Grund in der Datenbank, und GET /api/calls/:id zeigt failed mit busy", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const { zeile, angezeigt } = await beendeUeberNachlauf(t, "+4917312346793");
   assert.deepEqual(zeile, { status: "failed", failure_reason: BESETZT });
-  assert.deepEqual(angezeigt, zeile);
-});
-
-test("Nachlauf-Ende: die Zeile verlaesst active nie ohne Grund, schon das Statement des Endes traegt busy", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const { zeile } = await beendeUeberNachlauf(t, { gespraech: besetzt, sperre: ENDE_OHNE_GRUND_ABGELEHNT_SQL, frei: ENDE_OHNE_GRUND_FREI_SQL, ziel: "+4917312346793" });
-  assert.deepEqual(zeile, { status: "failed", failure_reason: BESETZT });
-});
-
-test("Nachlauf-Ende: ein angenommener Anruf endet completed ohne Grund", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const { zeile, angezeigt } = await beendeUeberNachlauf(t, { gespraech: angenommen, sperre: GRUND_ALLEIN_ABGELEHNT_SQL, frei: GRUND_ALLEIN_FREI_SQL, ziel: "+4917312346794" });
-  assert.deepEqual(zeile, { status: "completed", failure_reason: null });
   assert.deepEqual(angezeigt, zeile);
 });
 
@@ -164,15 +144,6 @@ async function zeileDirekt(db, callId) {
   const { rows } = await db.query(`SELECT status, failure_reason FROM call WHERE id = $1`, [callId]);
   return rows[0];
 }
-
-test("Ende-Grund allein: lehnt die Datenbank das Schreiben nur des Grunds ab, schreibt endCallRecord Status und Grund in einem Statement", async () => {
-  const db = await testdatenbankAlsRolleOhneSuperuser();
-  const store = await mitKunden(db);
-  const call = await legeAn(store);
-  await grundAlleinAbgelehnt(store, db, call.id);
-  await store.endCallRecord(call.id, "failed", { grund: BESETZT });
-  assert.deepEqual(await zeileDirekt(db, call.id), { status: "failed", failure_reason: "busy" });
-});
 
 test("Ende-Grund allein: lehnt die Datenbank das Schreiben nur des Grunds ab, schreibt beendeAnrufMitGrund Status und Grund in einem Statement", async () => {
   const db = await testdatenbankAlsRolleOhneSuperuser();

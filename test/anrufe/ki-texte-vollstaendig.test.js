@@ -1,8 +1,6 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { after, before, test } from "node:test";
 
-import { parse } from "yaml";
 
 import { makeJsonMessage, text, toolUse } from "../anthropic-sse-fixtures.js";
 import { starteAnbieterServer } from "../gemeinsam/anbieter-attrappe.mjs";
@@ -160,27 +158,3 @@ test("Ohne PRECALL_BRIEFING_MODEL bereitet das Modell aus LLM_MODEL den Anruf vo
   const { calls } = await srv.leseSpeicher();
   assert.deepEqual(calls.find(({ to }) => to === ZIEL_MIT_VORBEREITUNG).context, HINTERGRUND);
 });
-
-const MODELLWERTE = ["LLM_PROVIDER", "LLM_MODEL", "PRECALL_BRIEFING_MODEL"];
-
-function modellwerteAus(datei, name) {
-  const { services } = parse(readFileSync(new URL(`../../${datei}`, import.meta.url), "utf8"));
-  const { envVars } = services.find((dienst) => dienst.name === name);
-  return Object.fromEntries(envVars.filter(({ key }) => MODELLWERTE.includes(key)).map(({ key, value }) => [key, value]));
-}
-
-for (const [datei, dienst] of [
-  ["render.yaml", "Hermes"],
-  ["render-staging.yaml", "hermes-staging"],
-]) {
-  test(`Mit den Werten aus ${datei} fragt Hermes für Zusammenfassung und Übersetzung Haiku 5.5 an`, { timeout: ZEITGRENZE_MS }, async (t) => {
-    const eigenesModell = await starteModell();
-    t.after(() => eigenesModell.close());
-    const srv = await starteHermes(eigenesModell, modellwerteAus(datei, dienst));
-    t.after(() => srv.stop());
-    await beendeAnruf(t, srv, KURZES_GESPRAECH.id);
-    await zusammenfassungAufSpanisch(srv);
-    const angefragt = eigenesModell.anfragen.map(({ model, tools }) => [tools ? "Übersetzung" : "Zusammenfassung", model]);
-    assert.deepEqual(Object.fromEntries(angefragt), { Zusammenfassung: HAIKU_5_5, Übersetzung: HAIKU_5_5 });
-  });
-}

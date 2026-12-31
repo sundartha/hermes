@@ -73,7 +73,6 @@ export const LASTLAUF_WERKZEUG_TOKEN = "lastlauf-erfundenes-werkzeug-token-01234
 
 export const LLM_SCHLUESSEL_BEISPIEL = "test-llm-anbieter-erfunden-key";
 export const LLM_SCHLUESSEL_ABGELEHNT = "test-llm-abgelehnt-erfunden-key";
-export const EL_R5_SCHLUESSEL = "el-r5-geheim";
 
 export const EL_OUTBOUND_SCHLUESSEL_BEISPIEL = "el-outbound-erfunden-key";
 export const EL_OUTBOUND_AGENT_ID_BEISPIEL = "agent_el_outbound_erfunden";

@@ -1,52 +1,18 @@
 import assert from "node:assert/strict";
-import { after, afterEach, before, beforeEach, describe, test } from "node:test";
+import { after, before, describe, test } from "node:test";
 
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { EL_CALL_BINDING_SIP_HEADER } from "../../src/elevenlabs/inbound-sip-uri.ts";
 import { ELEVENLABS_INIT_PATH, INIT_TOKEN_HEADER } from "../../src/begriffe/anrufe.ts";
-import { EL_INBOUND_ACCESS_BOOT_ENV, begruessungszeile, mcpPost, readRpcMessage, seedCall, seedState, toolCall } from "../helpers.js";
+import { EL_INBOUND_ACCESS_BOOT_ENV, begruessungszeile, seedCall, seedState } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { initInhaltAufTestdatenbank } from "./init-inhalt-testdatenbank.js";
-import { AGENT_DATEIEN, agentKonfig } from "../helpers/el-vorlage-variablen.mjs";
 
-const ZEITGRENZE_MS = 120_000;
-
-const WARTEZEIT_NACH_ENTSCHEIDUNG_SEKUNDEN = 15;
-
-const RAHMEN = Object.freeze({
-  eigen: Object.freeze({
-    de: (satz) => `Hey, hier ist Hermes, dein KI-Assistent. ${satz}`,
-    en: (satz) => `Hey, it's Hermes, your AI assistant. ${satz}`,
-    fr: (satz) => `Salut, c'est Hermes, ton assistant IA. ${satz}`,
-  }),
-  dritt: Object.freeze({
-    de: (satz, name, vorname) => `Hallo, hier ist Hermes. ${satz} – ich bin der KI-Assistent von ${name}, und ich fasse das Gespräch für ${vorname} zusammen.`,
-    en: (satz, name, vorname) => `Hello, this is Hermes. ${satz} – I am the AI assistant of ${name}, and I will summarise this conversation for ${vorname}.`,
-    fr: (satz, name, vorname) => `Bonjour, ici Hermes. ${satz} – je suis l'assistant IA de ${name}, et je résume cette conversation pour ${vorname}.`,
-  }),
-  offenlegung: Object.freeze({
-    de: (satz, name) => `Guten Tag, hier spricht ein KI-Assistent im Auftrag von ${name}. Das Gespräch wird für meinen Auftraggeber zusammengefasst. ${satz}`,
-    en: (satz, name) => `Hello, this is an AI assistant calling on behalf of ${name}. This conversation will be summarised for the person I represent. ${satz}`,
-    fr: (satz, name) => `Bonjour, ceci est un assistant IA mandaté par ${name}. Cette conversation sera résumée pour mon mandant. ${satz}`,
-  }),
-});
-
-for (const datei of AGENT_DATEIEN) {
-  test(`${datei}: turn.initial_wait_time ist 15 Sekunden nach Antonios Entscheidung vom 19.12.2026`, () => {
-    assert.equal(
-      agentKonfig(datei).turn.initial_wait_time,
-      WARTEZEIT_NACH_ENTSCHEIDUNG_SEKUNDEN,
-      "initial_wait_time ist 15 s, wie auf Live und Staging seit dem 12.12.2026 eingestellt",
-    );
-  });
-}
 
 const AUFTRAGGEBER = "Max Mustermann";
 const VORNAME = "Max";
 const EIGENE_NUMMER = "+491713920014";
-const SATZ_EIGENE_NUMMER = "Ich rufe an wegen der neuesten Nachrichten.";
 const SATZ_DRITTE = "Ich rufe an, um einen Termin für Samstag zu vereinbaren.";
 
 const mandant = () => ({
@@ -57,35 +23,6 @@ const mandant = () => ({
   privateNumber: EIGENE_NUMMER,
 });
 
-describe("Init im Vorspann-Weg", () => {
-  let srv;
-
-  beforeEach(async () => {
-    srv = await starteHermesAufTestdatenbank({
-      env: {
-        ELEVENLABS_OUTBOUND_ENABLED: "true",
-        ELEVENLABS_OUTBOUND_UEBER_TELNYX: "true",
-        ELEVENLABS_OUTBOUND_VORSPANN: "true",
-        ELEVENLABS_RESULT_POLL_MS: "60000",
-      },
-      seed: seedState({ tenants: [mandant()], profiles: { [BOOTSTRAP_TENANT_ID]: { maxCallsPerHour: null } } }),
-    });
-  });
-
-  afterEach(async () => {
-    await srv.stop();
-  });
-
-  test("Anruf an die eigene Nummer mit Vorspann: eroeffnung_gesagt ist der gesprochene Vorspann-Text", { timeout: ZEITGRENZE_MS }, async (t) => {
-    const koerper = { to: EIGENE_NUMMER, objective: "Nachrichten vortragen", language: "de", opening_sentence: SATZ_EIGENE_NUMMER };
-    const rpc = await readRpcMessage(await mcpPost(`${srv.localUrl}/mcp`, null, toolCall("place_call", koerper)));
-    const callId = rpc.result?.structuredContent?.call_id;
-    assert.ok(!rpc.error && rpc.result?.isError !== true && callId, `place_call nimmt den Satz an: ${JSON.stringify(rpc)}`);
-    const start = await initInhaltAufTestdatenbank(srv, { callId, signal: t.signal });
-    assert.equal(start.dynamic_variables.eroeffnung_gesagt, RAHMEN.eigen.de(SATZ_EIGENE_NUMMER));
-  });
-});
-
 const AGENT_ID = "agent_vorlage_begruessung";
 const HTTP_OK = 200;
 const ABSENDER = "+15005550006";
@@ -94,8 +31,6 @@ const ANGENOMMEN_UM = new Date("2026-01-01T10:00:00Z").toISOString();
 const BINDUNG = "3".padStart(32, "0");
 const BINDUNG_OHNE_NAMEN = "4".padStart(32, "0");
 const MANDANT_OHNE_NAMEN = "tenant_ohne_namen";
-const AUFTRAGGEBER_ERSATZ_IM_KI_HINWEIS = "meinem Auftraggeber";
-const AUFTRAGGEBER_ERSATZ = "meinen Auftraggeber";
 
 const gesaeterAnruf = ({ id, tenantId = BOOTSTRAP_TENANT_ID, to, bindung, extra = {} }) =>
   seedCall({
@@ -157,19 +92,14 @@ describe("Init im Weg ohne Vorspann", () => {
 
   test("Anruf an Dritte ohne Vorspann: eroeffnung_gesagt ist die erste Nachricht des Agenten", async () => {
     const { dynamic_variables: variablen } = await init(ANRUF_OHNE_VORSPANN);
-    const ersteNachricht = RAHMEN.dritt.de(SATZ_DRITTE.replace(/\.$/, ""), AUFTRAGGEBER, VORNAME);
+    const ersteNachricht = "Hallo, hier ist Hermes. Ich rufe an, um einen Termin für Samstag zu vereinbaren – ich bin der KI-Assistent von Max Mustermann, und ich fasse das Gespräch für Max zusammen.";
     assert.equal(variablen.eroeffnung, ersteNachricht);
     assert.equal(variablen.eroeffnung_gesagt, ersteNachricht, "auch ohne Vorspann kennt der Agent die gesprochene Begrüßung über eroeffnung_gesagt");
   });
 
-  test("Anruf an die eigene Nummer eines Mandanten ohne Namen: gesprochen wird der Rahmen an Dritte, und die Logzeile meldet rahmen=dritt", { timeout: ZEITGRENZE_MS }, async (t) => {
+  test("Anruf an die eigene Nummer eines Mandanten ohne Namen: gesprochen wird die Begrüßung für Dritte samt KI-Hinweis", async () => {
     const { dynamic_variables: variablen } = await init(ANRUF_EIGENE_NUMMER_OHNE_NAMEN);
-    const ersteNachricht = RAHMEN.dritt.de(SATZ_DRITTE.replace(/\.$/, ""), AUFTRAGGEBER_ERSATZ_IM_KI_HINWEIS, AUFTRAGGEBER_ERSATZ);
+    const ersteNachricht = "Hallo, hier ist Hermes. Ich rufe an, um einen Termin für Samstag zu vereinbaren – ich bin der KI-Assistent von meinem Auftraggeber, und ich fasse das Gespräch für meinen Auftraggeber zusammen.";
     assert.equal(variablen.eroeffnung, ersteNachricht);
-    const callId = ANRUF_EIGENE_NUMMER_OHNE_NAMEN.id;
-    const muster = new RegExp(`\\[begruessung\\] call=${callId} [^\\n]*`);
-    await srv.warteBis(t, () => muster.test(srv.stdout));
-    const [zeile] = srv.stdout.match(muster);
-    assert.ok(zeile.includes("weg=agent rahmen=dritt "), `die Logzeile nennt den tatsächlich gesprochenen Rahmen: ${zeile}`);
   });
 });

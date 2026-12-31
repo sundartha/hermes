@@ -111,22 +111,24 @@ const gespraech = (id, status, metadata) => ({ conversation_id: `conv_${id}`, st
 
 const beendet = (t, srv, id) => speicherStandBis(t, srv, (s) => s.calls.find((c) => c.id === id)?.status !== "active");
 
-test("EL-Ende S7: ein vom Anbieter als beendet gemeldeter Anruf mit 0 s Dauer zaehlt als failed no-answer, nie als completed", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const gespraeche = { conv_nie: gespraech("nie", "done", { call_duration_secs: 0, error: null }) };
-  await mitAnbieter({ gespraeche, anrufe: [elAnruf("nie", 5)] }, async ({ srv, empfaenger }) => {
-    await beendet(t, srv, "nie");
-    const punkte = await endeExportBis(t, empfaenger);
-    assert.deepEqual(punkte, [{ labels: { direction: "outbound", ergebnis: "failed", grund: "no-answer" }, wert: 1 }]);
-    assert.ok(!punkte.some((p) => p.labels.ergebnis === "completed"));
-  });
-});
-
-test("EL-Ende S25: done mit sip status 403 ohne Dauer zaehlt als failed not-placed", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const gespraeche = { conv_abgelehnt: gespraech("abgelehnt", "done", { error: FEHLER_403 }) };
-  await mitAnbieter({ gespraeche, anrufe: [elAnruf("abgelehnt", 5)] }, async ({ srv, empfaenger }) => {
-    await beendet(t, srv, "abgelehnt");
-    const punkte = await endeExportBis(t, empfaenger);
-    assert.deepEqual(punkte, [{ labels: { direction: "outbound", ergebnis: "failed", grund: "not-placed" }, wert: 1 }]);
+test("EL-Ende S7/S15/S25: beendete Anrufe ohne Gespraech zaehlen als failed mit ihrem Grund und liefern weder Dauer noch Annahmezeit", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const gespraeche = {
+    conv_null_a: gespraech("null_a", "done", { call_duration_secs: 0, error: null }),
+    conv_null_b: gespraech("null_b", "done", { call_duration_secs: 0, error: null }),
+    conv_abgelehnt: gespraech("abgelehnt", "done", { error: FEHLER_403 }),
+  };
+  const ids = ["null_a", "null_b", "abgelehnt"];
+  await mitAnbieter({ gespraeche, anrufe: ids.map((id) => elAnruf(id, 5, { answeredAt: null })) }, async ({ empfaenger }) => {
+    const enden = await exportBis(t, empfaenger, (e) => {
+      const punkte = summenVon(e, ENDE);
+      return punkte.reduce((summe, { wert }) => summe + wert, 0) >= ids.length ? punkte : [];
+    });
+    const gezaehlt = enden.toSorted((a, b) => a.labels.grund.localeCompare(b.labels.grund));
+    assert.deepEqual(gezaehlt, [
+      { labels: { direction: "outbound", ergebnis: "failed", grund: "no-answer" }, wert: 2 },
+      { labels: { direction: "outbound", ergebnis: "failed", grund: "not-placed" }, wert: 1 },
+    ]);
+    assert.ok(empfaenger.exporte.every((e) => histogrammeVon(e, DAUER).length === 0 && histogrammeVon(e, ANNAHME).length === 0));
   });
 });
 
@@ -168,16 +170,6 @@ test("EL-Ende S14: klingelt ein Anruf 9 s bis zum Abheben, bekommt der Betreiber
     assert.deepEqual({ anzahl: annahme.anzahl, summe: annahme.summe }, { anzahl: 1, summe: 9 });
     const text = JSON.stringify(empfaenger.exporte);
     for (const verboten of ["+4915112345678", id]) assert.ok(!text.includes(verboten), `${verboten} steht in den Messwerten`);
-  });
-});
-
-test("EL-Ende S15: 0 s Dauer liefert weder Dauer noch Annahmezeit", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const gespraeche = { conv_null: gespraech("null", "done", { call_duration_secs: 0, error: null }) };
-  await mitAnbieter({ gespraeche, anrufe: [elAnruf("null", 5, { answeredAt: null })] }, async ({ srv, empfaenger }) => {
-    await beendet(t, srv, "null");
-    await endeExportBis(t, empfaenger);
-    await exportNachJetzt(t, empfaenger);
-    assert.ok(empfaenger.exporte.every((e) => histogrammeVon(e, DAUER).length === 0 && histogrammeVon(e, ANNAHME).length === 0));
   });
 });
 

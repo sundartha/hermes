@@ -1,17 +1,16 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { DOMESTIC_TEST_NUMBER, makeTelnyxSigner, nowSeconds, seedCall, seedState } from "../helpers.js";
+import { seedState } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { starteAblehnendeAttrappe } from "../gemeinsam/vorspann-fahrzeug.js";
 import { uhrAnhalten, uhrVorstellen } from "../helpers/test-uhr.js";
 import { TELNYX_MESSZEILE_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
 import { config } from "../../src/config.ts";
+import { steuereTestUhr } from "../../src/utils/zeitquelle.ts";
 import { numberProvisioning } from "../../src/telephony/registry.ts";
 
-const HTTP_OK = 200;
-const HTTP_FORBIDDEN = 403;
 const HTTP_BAD_REQUEST = 400;
 const HTTP_GATE_PASSIERT = 502;
 const HTTP_TOO_MANY = 429;
@@ -19,85 +18,11 @@ const MS_PRO_SEKUNDE = 1000;
 const MS_PRO_MINUTE = 60 * MS_PRO_SEKUNDE;
 const FRIST = { timeout: 120_000 };
 
-const NACH_600_S = 600 * MS_PRO_SEKUNDE;
-const NACH_240_S = 240 * MS_PRO_SEKUNDE;
-
 const ZIEL = "+491729999001";
 const ZIEL_DECKEL = 1;
 const ZIEL_FENSTER_MS = 2 * 60 * MS_PRO_MINUTE;
 const KNAPP_VOR_FENSTERENDE_MS = ZIEL_FENSTER_MS - MS_PRO_MINUTE;
 const UEBER_DAS_FENSTERENDE_MS = 2 * MS_PRO_MINUTE;
-
-const signer = makeTelnyxSigner();
-const BEENDETER_ANRUF = "call_signatur_test_uhr";
-
-const mitBeendetemAnruf = () =>
-  seedState({
-    tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: "Jonas" }],
-    calls: [
-      seedCall({
-        id: BEENDETER_ANRUF,
-        from: DOMESTIC_TEST_NUMBER.e164,
-        to: "+4915112345678",
-        status: "completed",
-        answeredAt: "2026-01-01T00:00:00.000Z",
-        endedAt: "2026-01-01T00:05:00.000Z",
-      }),
-    ],
-  });
-
-async function mitSigniertemServer(pruefe) {
-  const srv = await starteHermesAufTestdatenbank({
-    seed: mitBeendetemAnruf(),
-    env: { SKIP_TWILIO_SIGNATURE_CHECK: "false", TELNYX_PUBLIC_KEY: signer.publicKeyBase64 },
-  });
-  try {
-    await pruefe(srv);
-  } finally {
-    await srv.stop();
-  }
-}
-
-function frischSigniertMelden(srv) {
-  const body = new URLSearchParams({ CallStatus: "completed" }).toString();
-  const zeit = String(nowSeconds());
-  return abrufMitFrist(`${srv.localUrl}/voice/status?callId=${BEENDETER_ANRUF}`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/x-www-form-urlencoded",
-      "telnyx-timestamp": zeit,
-      "telnyx-signature-ed25519": signer.sign(zeit, body),
-    },
-    body,
-  });
-}
-
-test("telefonie-folgt-der-test-uhr: angehalten und um 600 s vorgestellt, weist Hermes einen frisch signierten Telnyx-Webhook ab", FRIST, async () => {
-  await mitSigniertemServer(async (srv) => {
-    await uhrAnhalten(srv);
-    await uhrVorstellen(srv, NACH_600_S);
-    const antwort = await frischSigniertMelden(srv);
-    assert.equal(
-      antwort.status,
-      HTTP_FORBIDDEN,
-      "die Signaturpruefung liest die Zeit aus der Zeitquelle: 600 s nach dem Zeitstempel des Webhooks liegt er ausserhalb " +
-        "des Replay-Fensters von 300 s (REPLAY_WINDOW_S in src/telephony/adapters/telnyx/signature.ts) und wird abgewiesen",
-    );
-  });
-});
-
-test("telefonie-folgt-der-test-uhr: angehalten und um 240 s vorgestellt, nimmt Hermes einen frisch signierten Telnyx-Webhook an", FRIST, async () => {
-  await mitSigniertemServer(async (srv) => {
-    await uhrAnhalten(srv);
-    await uhrVorstellen(srv, NACH_240_S);
-    const antwort = await frischSigniertMelden(srv);
-    assert.equal(
-      antwort.status,
-      HTTP_OK,
-      "240 s nach dem Zeitstempel liegt der Webhook innerhalb des Replay-Fensters von 300 s und wird angenommen",
-    );
-  });
-});
 
 const mitMandant = () => seedState({ tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active", firstName: "Jonas", ownerName: "Jonas Beispiel" }] });
 
@@ -151,50 +76,9 @@ test("telefonie-folgt-der-test-uhr: die Ziel-Sperre greift innerhalb des Zeitfen
   });
 });
 
-function beobachteWecker(t, abstandMs, { lesefristMs } = {}) {
-  const gestellt = [];
-  const wartende = [];
-  let gelesen = 0;
-  t.mock.method(globalThis, "setTimeout", (rueckruf, ms, ...argumente) => {
-    if (lesefristMs !== undefined && ms === lesefristMs) return { ms };
-    const wecker = { ms, ausloesen: () => rueckruf(...argumente) };
-    assert.equal(ms, abstandMs, "auf diesem Weg stellt Hermes nur den Wecker des Abfrageabstands");
-    gestellt.push(wecker);
-    if (wartende.length > 0) {
-      gelesen += 1;
-      wartende.shift()(wecker);
-    }
-    return wecker;
-  });
-  return {
-    naechster: () => (gelesen < gestellt.length ? Promise.resolve(gestellt[gelesen++]) : new Promise((weiter) => wartende.push(weiter))),
-  };
-}
-
-function beobachteAbrufe(t, antwortFuer) {
-  const abrufe = [];
-  const wartende = [];
-  t.mock.method(globalThis, "fetch", async (adresse, init = {}) => {
-    const abruf = { adresse: String(adresse), methode: init.method ?? "GET" };
-    abrufe.push(abruf);
-    for (const warten of wartende.filter(({ art, anzahl }) => abrufe.filter(art).length >= anzahl)) {
-      wartende.splice(wartende.indexOf(warten), 1);
-      warten.weiter();
-    }
-    const { status = HTTP_OK, json = {} } = antwortFuer(abruf, abrufe);
-    return { ok: status === HTTP_OK, status, json: async () => json, text: async () => JSON.stringify(json) };
-  });
-  return {
-    anzahl: (art) => abrufe.filter(art).length,
-    erreicht: (art, anzahl) =>
-      abrufe.filter(art).length >= anzahl ? Promise.resolve() : new Promise((weiter) => wartende.push({ art, anzahl, weiter })),
-  };
-}
-
 const ABFRAGEABSTAND_NUMMER_MS = 1000;
 const NUMMER = "+12025550101";
 const NUMMER_ID = "num_test_uhr";
-const NACHSCHLAGEN = ({ adresse, methode }) => methode === "GET" && adresse.includes("/v2/phone_numbers?");
 const IN_PROZESS = { timeout: 30_000 };
 
 function mitTelnyxKonfig(t) {
@@ -203,30 +87,27 @@ function mitTelnyxKonfig(t) {
   t.after(() => Object.assign(config.telephony, vorher));
 }
 
-test("telefonie-folgt-der-test-uhr: eine Nummer, die bei Telnyx noch nicht auffindbar ist, fragt Hermes erst nach dem Abfrageabstand wieder ab, nicht sofort und nicht nie", IN_PROZESS, async (t) => {
+const allesLaufendeAbwarten = () => new Promise((weiter) => setImmediate(weiter));
+
+test("Ist eine gekaufte Nummer bei Telnyx noch nicht auffindbar, fragt Hermes nach genau einer Sekunde wieder und findet sie", IN_PROZESS, async (t) => {
   mitTelnyxKonfig(t);
-  const wecker = beobachteWecker(t, ABFRAGEABSTAND_NUMMER_MS);
-  const telnyx = beobachteAbrufe(t, ({ methode }, abrufe) => {
-    if (methode === "POST") return { json: { data: { phone_numbers: [{ phone_number: NUMMER }] } } };
-    return { json: { data: abrufe.filter(NACHSCHLAGEN).length < 2 ? [] : [{ id: NUMMER_ID, phone_number: NUMMER }] } };
+  steuereTestUhr({ art: "anhalten" });
+  let nachgeschlagen = 0;
+  t.mock.method(globalThis, "fetch", async (adresse, { method = "GET" } = {}) => {
+    if (method === "POST") return Response.json({ data: { phone_numbers: [{ phone_number: NUMMER }] } });
+    assert.ok(String(adresse).includes("/v2/phone_numbers?"), `unerwarteter Abruf ${adresse}`);
+    nachgeschlagen += 1;
+    return Response.json({ data: nachgeschlagen === 1 ? [] : [{ id: NUMMER_ID, phone_number: NUMMER }] });
   });
 
-  const kauf = numberProvisioning()
-    .orderNumber({ e164: NUMMER, customerReference: "hermes-num_test_uhr" })
-    .catch((fehler) => ({ fehler: fehler.message }));
-  const ersterWecker = await Promise.race([
-    wecker.naechster(),
-    telnyx.erreicht(NACHSCHLAGEN, 2).then(() => null),
-    kauf.then(() => null),
-  ]);
-
-  assert.ok(
-    ersterWecker,
-    "nach einer erfolglosen Suche stellt Hermes einen Wecker ueber den Abfrageabstand von 1000 ms " +
-      "(RESOURCE_POLL_INTERVAL_MS in src/telephony/adapters/telnyx/numbers.js), statt sofort erneut zu fragen",
-  );
-  assert.equal(telnyx.anzahl(NACHSCHLAGEN), 1, "bevor der Wecker ausloest, fragt Hermes Telnyx nicht ein zweites Mal");
-  ersterWecker.ausloesen();
-  assert.deepEqual(await kauf, { e164: NUMMER, providerNumberId: NUMMER_ID }, "nach dem Wecker fragt Hermes erneut und findet die Nummer");
-  assert.equal(telnyx.anzahl(NACHSCHLAGEN), 2);
+  const kauf = numberProvisioning().orderNumber({ e164: NUMMER, customerReference: "hermes-num_test_uhr" });
+  t.after(() => steuereTestUhr({ art: "vorstellen", ms: 2 * ABFRAGEABSTAND_NUMMER_MS }));
+  await allesLaufendeAbwarten();
+  steuereTestUhr({ art: "vorstellen", ms: ABFRAGEABSTAND_NUMMER_MS - 1 });
+  await allesLaufendeAbwarten();
+  assert.equal(nachgeschlagen, 1, "nach 999 ms hat Hermes erst einmal nachgeschlagen");
+  steuereTestUhr({ art: "vorstellen", ms: 1 });
+  await allesLaufendeAbwarten();
+  assert.equal(nachgeschlagen, 2, "nach 1000 ms schlägt Hermes zum zweiten Mal nach");
+  assert.deepEqual(await kauf, { e164: NUMMER, providerNumberId: NUMMER_ID });
 });

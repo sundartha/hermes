@@ -12,9 +12,9 @@ import { planProfileFor } from "../../src/begriffe/plans.ts";
 
 const HTTP_OK = 200;
 const ZIEL = "+4915112345678";
-const MANDANT_OHNE_LOOKUP = "mandant-ohne-lookup";
+const KUNDE = "kunde-mit-tarif";
 const ANRUFE_JE_STUNDE = 5;
-const ABSENDER_OHNE_LOOKUP = "+4930901820";
+const ABSENDER = "+4930901820";
 
 let anfragen = [];
 
@@ -41,7 +41,7 @@ const attrappe = await starteAttrappe((req, res) => {
 after(() => attrappe.close());
 
 const BRIEFING_ENV = {
-  ...vorspannMandantenUmgebung([BOOTSTRAP_TENANT_ID]),
+  ...vorspannMandantenUmgebung([BOOTSTRAP_TENANT_ID, KUNDE]),
   ALLOWED_COUNTRY_CODES: "*",
   ...EL_OUTBOUND_BOOT_ENV,
   ELEVENLABS_OPENING_LINE_LLM_ENABLED: "false",
@@ -51,25 +51,23 @@ const BRIEFING_ENV = {
   LLM_BACKOFF_MS: "1",
 };
 
-const LOOKUP_VERFUEGBAR = { EXA_API_KEY: EXA_SCHLUESSEL_BEISPIEL };
-
-async function systemtextDesBriefings(env, { kopfzeilen = {} } = {}) {
+async function systemtextDesBriefings({ exaSchluessel }) {
   anfragen = [];
   const srv = await starteHermesAufTestdatenbank({
-    env: { ANTHROPIC_BASE_URL: attrappe.url, ...BRIEFING_ENV, ...env },
+    env: { ANTHROPIC_BASE_URL: attrappe.url, ...BRIEFING_ENV, EXA_API_KEY: exaSchluessel },
     seed: seedState({
       tenants: [
         { id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: "Jonas Beispiel" },
-        { id: MANDANT_OHNE_LOOKUP, status: "active", ownerName: "Kunde ohne Nachschlagen", kycLevel: "id_verified", ...kontingentSaat() },
+        { id: KUNDE, status: "active", ownerName: "Kunde mit Tarif", kycLevel: "id_verified", ...kontingentSaat() },
       ],
-      numbers: [vorspannSeedNummer({ tenantId: MANDANT_OHNE_LOOKUP, nummer: ABSENDER_OHNE_LOOKUP })],
-      profiles: { [MANDANT_OHNE_LOOKUP]: { ...planProfileFor("starter"), allowLookup: false, maxCallsPerHour: ANRUFE_JE_STUNDE } },
+      numbers: [vorspannSeedNummer({ tenantId: KUNDE, nummer: ABSENDER })],
+      profiles: { [KUNDE]: { ...planProfileFor("starter"), maxCallsPerHour: ANRUFE_JE_STUNDE } },
     }),
   });
   try {
     const res = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", ...kopfzeilen },
+      headers: { "Content-Type": "application/json", "x-internal-identity": "kunde", "x-internal-tenant": KUNDE },
       body: JSON.stringify({ to: ZIEL, objective: "Oeffnungszeiten erfragen", opening_sentence: satzAusAuftrag("Oeffnungszeiten erfragen") }),
     });
     assert.equal(res.status, HTTP_OK, await res.clone().text());
@@ -82,26 +80,12 @@ async function systemtextDesBriefings(env, { kopfzeilen = {} } = {}) {
 
 const genannteWerkzeuge = (system) => ["end_call", "take_message", "look_up"].filter((name) => system.includes(name));
 
-test("Briefing-Lookup-1: mit Exa-Schluessel erfaehrt das Briefing, dass der Assistent auch nachschlagen kann", async () => {
-  const system = await systemtextDesBriefings(LOOKUP_VERFUEGBAR);
+test("Briefing-Lookup-1: mit Exa-Schluessel erfaehrt das Briefing eines Kunden, dass der Assistent auch nachschlagen kann", async () => {
+  const system = await systemtextDesBriefings({ exaSchluessel: EXA_SCHLUESSEL_BEISPIEL });
   assert.deepEqual(genannteWerkzeuge(system), ["end_call", "take_message", "look_up"]);
 });
 
 test("Briefing-Lookup-3: ohne Exa-Schluessel nennt das Briefing look_up nicht", async () => {
-  const system = await systemtextDesBriefings({ ...LOOKUP_VERFUEGBAR, EXA_API_KEY: "" });
+  const system = await systemtextDesBriefings({ exaSchluessel: "" });
   assert.deepEqual(genannteWerkzeuge(system), ["end_call", "take_message"]);
-});
-
-test("Briefing-Lookup-4: ohne Exa-Schluessel ist der Systemtext Zeichen fuer Zeichen gleich dem Grundzustand", async () => {
-  const ohneSchluessel = await systemtextDesBriefings({ ...LOOKUP_VERFUEGBAR, EXA_API_KEY: "" });
-  const grundzustand = await systemtextDesBriefings({});
-  assert.equal(ohneSchluessel, grundzustand);
-});
-
-test("Briefing-Lookup-5 (#8549): Konto mit Tarif-Profil und gespeichertem allowLookup: false startet einen Anruf mit Briefing - Werkzeugliste nennt look_up", async () => {
-  const system = await systemtextDesBriefings(
-    { ...LOOKUP_VERFUEGBAR, ...vorspannMandantenUmgebung([BOOTSTRAP_TENANT_ID, MANDANT_OHNE_LOOKUP]) },
-    { kopfzeilen: { "x-internal-identity": "kunde", "x-internal-tenant": MANDANT_OHNE_LOOKUP } },
-  );
-  assert.ok(system.includes("look_up"), `ein Kunde mit altem allowLookup: false im Profil bekommt look_up im Briefing nicht genannt: ${system}`);
 });

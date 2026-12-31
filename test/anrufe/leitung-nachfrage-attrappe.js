@@ -30,8 +30,6 @@ const texmlZeit = (iso) => new Date(iso).toUTCString().replace("GMT", "+0000");
 
 export const texmlStatus = (status) => texmlDaten({ status });
 export const texmlBeendet = (status, endeUm) => texmlDaten({ status, end_time: texmlZeit(endeUm) });
-export const texmlMitEndezeitText = (status, text) => texmlDaten({ status, end_time: text });
-export const TEXML_OHNE_STATUS = Object.freeze(texmlDaten({}));
 export const TEXML_UNBEKANNT = Object.freeze({ status: HTTP_NICHT_GEFUNDEN, rumpf: JSON.stringify({ errors: [{ detail: "Resource not found" }] }) });
 
 export const sidVon = (callId) => `v3:${callId}`;
