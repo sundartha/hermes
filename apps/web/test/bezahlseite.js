@@ -184,7 +184,7 @@ function whatIsShown() {
     links: inArea("a").map(link),
     buttons: inArea("button").map(words),
     messages: inArea('[role="alert"], [role="status"], [aria-live]').map(words).filter(Boolean),
-    paymentFields: inArea("iframe").filter((frame) => new URL(frame.src).origin === "https://js.stripe.com").length,
+    paymentFields: inArea("iframe").filter((frame) => new URL(frame.src).origin === "https://js.stripe.com" && frame.title !== "Apple Pay").length,
     overflow: document.documentElement.scrollWidth - innerWidth,
     lang: document.documentElement.lang,
     noindex: document.querySelector('meta[name="robots"]')?.content ?? "",

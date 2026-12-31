@@ -45,7 +45,7 @@ import {
 } from "./lesbarkeit.js";
 import { assertClearOfCutout } from "./neue-seite-im-browser.js";
 import { assertReadable, inPage } from "./startseite-im-browser.js";
-import { declineAtStripe, seenByStripe } from "./stripe-attrappe.js";
+import { APPLE_PAY_BUTTONS, applePayAtStripe, declineAtStripe, seenByStripe } from "./stripe-attrappe.js";
 
 const CAMERA_CUTOUT_PX = 47;
 const PHONE_SIDEWAYS = Object.freeze({ width: 844, height: 390 });
@@ -81,6 +81,13 @@ function touchArea(element) {
     return steps;
   };
   return { width: reach(-1, 0) + 1 + reach(1, 0), height: reach(0, -1) + 1 + reach(0, 1) };
+}
+
+const OR = { de: "oder", en: "or" };
+
+async function showApplePay(tab, lang = "de") {
+  await applePayAtStripe(tab, { available: true });
+  await tab.until(`Unter dem Kaufknopf steht „${OR[lang]}“`, `[...document.querySelectorAll("main *")].some((element) => element.textContent.trim() === "${OR[lang]}" && element.checkVisibility({ visibilityProperty: true }))`);
 }
 
 const inOrderPage = (call) => inPage(call, { scope: "main", functions: LOOK_FUNCTIONS });
@@ -132,6 +139,13 @@ const STATES = [
       await shownOrder(tab);
       await redeemVoucher(tab, "MIDAS", lang);
       await tab.until("Neben dem eingelösten Code steht „Entfernen“", `Boolean(${visibleControl(VOUCHER[lang].remove)})`);
+    },
+  },
+  {
+    what: "Das Gerät kann Apple Pay",
+    async reach(tab, lang) {
+      await shownOrder(tab);
+      await showApplePay(tab, lang);
     },
   },
   { what: "Ein Betreiber ohne Abo sieht den Weg zu den Kundenwünschen", given: { subscription: OPERATOR }, reach: shownOrder },
@@ -376,4 +390,25 @@ describe("/app/bezahlen: Der Kaufknopf zeigt, dass die Zahlung läuft", { skip: 
       });
     });
   }
+
+  test("Solange ein Kauf mit Karte läuft, sieht auch der Apple-Pay-Knopf anders aus, nach einer Störung wieder wie am Anfang", async () => {
+    await visit({ reducedMotion: true, ready: null }, async ({ tab }) => {
+      await shownOrder(tab);
+      await showApplePay(tab);
+      await fill(tab, { name: NAME, email: EMAIL, consent: true });
+      const applePay = `${APPLE_PAY_BUTTONS}[0]`;
+      const before = await pictureOf(tab, applePay);
+
+      const held = tab.hold(CONSENT_REQUEST);
+      await buy(tab);
+      await tab.until("Der Kauf läuft", `${BUTTON}.disabled`);
+      const locked = changedShare(before, await pictureOf(tab, applePay));
+      assert.ok(locked >= MIN_LOCKED_SHARE, `Der gesperrte Apple-Pay-Knopf sieht aus wie der freie: nur ${locked.toFixed(RATIO_DECIMALS)} seiner Fläche ist anders, nötig ${MIN_LOCKED_SHARE}`);
+
+      held.release();
+      await tab.until("Die Störung wird gemeldet", messageShown("noch einmal"));
+      const afterFailure = changedShare(before, await pictureOf(tab, applePay));
+      assert.ok(afterFailure <= MAX_NOISE_SHARE, `Nach der Störung sieht der Apple-Pay-Knopf nicht wieder aus wie am Anfang: ${afterFailure.toFixed(RATIO_DECIMALS)} der Fläche ist anders`);
+    });
+  });
 });
