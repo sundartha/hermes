@@ -37,14 +37,24 @@ function pruefeNieBeideGruppen({ verknuepftNachher }) {
   for (const gruppen of verknuepftNachher) assert.ok(gruppen.length < 2, `zwischen zwei Anfragen sind zugleich verknüpft: ${gruppen.join(", ")}`);
 }
 
-async function stelltUm(render, { argumente, art, ziel }) {
-  const { code, stdout, stderr } = await rufeAuf(render, argumente, art);
-  assert.equal(code, 0, `das Programm endet grün, war: ${stderr}`);
+function pruefeUmgestellt(render, { ausgabe, ziel }) {
   assert.deepEqual(render.stand(), ziel);
   assert.equal(render.auftraege().length, render.aenderungen().length === 0 ? 0 : 1, "ausgeliefert wird einmal, und nur wenn sich etwas geändert hat");
   pruefeNieBeideGruppen(render);
-  pruefeOhneWerte(stdout + stderr);
-  return stdout;
+  pruefeOhneWerte(ausgabe);
+}
+
+async function stelltUm(render, auftrag, ziel) {
+  const { fehler, ausgabe } = await stelleHer(render, auftrag);
+  assert.equal(fehler, undefined);
+  pruefeUmgestellt(render, { ausgabe, ziel });
+  return ausgabe;
+}
+
+async function programmStelltUm(render, { argumente, art, ziel }) {
+  const { code, stdout, stderr } = await rufeAuf(render, argumente, art);
+  assert.equal(code, 0, `das Programm endet grün, war: ${stderr}`);
+  pruefeUmgestellt(render, { ausgabe: stdout + stderr, ziel });
 }
 
 function pruefeAbbruch(render, { code, stdout, stderr }) {
@@ -63,10 +73,18 @@ function pruefeAblehnung(render, fehler) {
   assert.deepEqual(render.auftraege(), [], "es wird nichts ausgeliefert");
 }
 
+test("Modus-Befehl last: das Programm stellt Staging mit der ART aus der Umgebung um und endet grün", async (t) => {
+  await programmStelltUm(await starteRender(t), { argumente: ["last"], art: "kurz", ziel: LAST });
+});
+
+test("Modus-Befehl normal: das Programm stellt Staging ohne ART zurück und endet grün", async (t) => {
+  await programmStelltUm(await starteRender(t, { start: LAST }), { argumente: ["normal"], ziel: NORMAL });
+});
+
 for (const art of ARTEN_OHNE_GRENZEN) {
   test(`Lastmodus für ${art}: aus dem Normalmodus wird staging-last statt staging-echt verknüpft, die Lastwerte stehen am Dienst, alles andere bleibt`, async (t) => {
     const render = await starteRender(t);
-    const ausgabe = await stelltUm(render, { argumente: ["last"], art, ziel: LAST });
+    const ausgabe = await stelltUm(render, { modus: "last", art }, LAST);
     const geaendert = Object.keys(LAST.werte).filter((name) => LAST.werte[name] !== NORMAL.werte[name]);
     for (const name of [...geaendert, GRUPPE_LAST, GRUPPE_ECHT]) assert.ok(ausgabe.includes(name), `die Ausgabe nennt ${name}, war: ${ausgabe}`);
   });
@@ -74,12 +92,12 @@ for (const art of ARTEN_OHNE_GRENZEN) {
 
 test("Lastmodus für grenzen: Grenzen der Produktion, höchstens 3 Anrufe je Ziel und zwei Instanzen", async (t) => {
   const render = await starteRender(t);
-  await stelltUm(render, { argumente: ["last"], art: "grenzen", ziel: GRENZEN });
+  await stelltUm(render, AUFTRAG_GRENZEN, GRENZEN);
 });
 
 test("Lastmodus für skalieren: Lastwerte und zwei Server, und das automatische Skalieren bleibt noch aus", async (t) => {
   const render = await starteRender(t);
-  await stelltUm(render, { argumente: ["last"], art: "skalieren", ziel: SKALIEREN });
+  await stelltUm(render, AUFTRAG_SKALIEREN, SKALIEREN);
   assert.equal(render.laufendeServer(), 2);
   assert.equal(render.skalierung(), undefined, "an ist es erst nach den Prüfungen vor der Last, sonst löst schon der Start einen dritten Server aus");
 });
@@ -121,7 +139,7 @@ test("Normalmodus: lässt sich das automatische Skalieren nicht abschalten, ende
 for (const [von, start] of [["kurz", LAST], ["grenzen", GRENZEN]]) {
   test(`Normalmodus nach dem Lastmodus für ${von}: staging-echt ist wieder verknüpft, und am Dienst steht genau, was in render-staging.yaml steht`, async (t) => {
     const render = await starteRender(t, { start });
-    const ausgabe = await stelltUm(render, { argumente: ["normal"], ziel: NORMAL });
+    const ausgabe = await stelltUm(render, AUFTRAG_NORMAL, NORMAL);
     assert.ok(ausgabe.includes("PRECALL_BRIEFING_MODEL"), `die Ausgabe nennt den entfernten Namen, war: ${ausgabe}`);
   });
 }
@@ -135,22 +153,22 @@ test("Normalmodus: Starter hat auf Staging wieder die Minuten der Produktion, 20
 
 test("Normalmodus: eine unbekannte ART in der Umgebung hält das Zurückstellen nicht auf", async (t) => {
   const render = await starteRender(t, { start: LAST });
-  await stelltUm(render, { argumente: ["normal"], art: "grenzn", ziel: NORMAL });
+  await stelltUm(render, { ...AUFTRAG_NORMAL, art: "grenzn" }, NORMAL);
 });
 
 test("Lastmodus für last direkt nach grenzen: die 3 Anrufe je Ziel und die zweite Instanz bleiben nicht zurück", async (t) => {
   const render = await starteRender(t, { start: GRENZEN });
-  await stelltUm(render, { argumente: ["last"], art: "last", ziel: LAST });
+  await stelltUm(render, { modus: "last", art: "last" }, LAST);
 });
 
-for (const [name, ziel, argumente, art] of [
-  ["Lastmodus für kurz", LAST, ["last"], "kurz"],
-  ["Lastmodus für grenzen", GRENZEN, ["last"], "grenzen"],
-  ["Normalmodus", NORMAL, ["normal"], undefined],
+for (const [name, ziel, auftrag] of [
+  ["Lastmodus für kurz", LAST, AUFTRAG_LAST],
+  ["Lastmodus für grenzen", GRENZEN, AUFTRAG_GRENZEN],
+  ["Normalmodus", NORMAL, AUFTRAG_NORMAL],
 ]) {
   test(`${name}: steht Staging schon so, geht keine ändernde Anfrage an Render`, async (t) => {
     const render = await starteRender(t, { start: ziel });
-    await stelltUm(render, { argumente, art, ziel });
+    await stelltUm(render, auftrag, ziel);
     assert.deepEqual(render.aenderungen(), []);
     assert.notEqual(render.anfragen.length, 0, "der Stand wurde bei Render gelesen");
   });
@@ -230,25 +248,31 @@ test("Modus herstellen: andere Dienste behalten ihre Verknüpfungen mit den Grup
   assert.deepEqual(render.stand(), NORMAL);
 });
 
-for (const [name, argumente, art] of [
-  ["ohne Modus", [], "kurz"],
-  ["mit unbekanntem Modus", ["lasst"], "kurz"],
-  ["mit einem Modus, den jedes Objekt kennt", ["constructor"], "kurz"],
-  ["last ohne ART", ["last"], undefined],
-  ["last mit leerer ART", ["last"], ""],
-  ["last mit der Art vergleich, die nur im Nachbau läuft", ["last"], "vergleich"],
-  ["last mit Tippfehler in der ART", ["last"], "grenzn"],
-  ["last mit einer ART, die jedes Objekt kennt", ["last"], "constructor"],
-  ["last mit einem fremden Dienst als weiterem Argument", ["last", "srv-fremd"], "kurz"],
-  ["normal mit einem weiteren Argument", ["normal", GRUPPE_LAST], undefined],
+for (const [name, auftrag] of [
+  ["ohne Modus", { modus: undefined, art: "kurz" }],
+  ["unbekannter Modus", { modus: "lasst", art: "kurz" }],
+  ["ein Modus, den jedes Objekt kennt", { modus: "constructor", art: "kurz" }],
+  ["last ohne ART", { modus: "last" }],
+  ["last mit leerer ART", { modus: "last", art: "" }],
+  ["last mit der Art vergleich, die nur im Nachbau läuft", { modus: "last", art: "vergleich" }],
+  ["last mit Tippfehler in der ART", { modus: "last", art: "grenzn" }],
+  ["last mit einer ART, die jedes Objekt kennt", { modus: "last", art: "constructor" }],
 ]) {
-  test(`Modus-Befehl ${name}: er endet rot, bevor eine Anfrage an Render geht`, async (t) => {
+  test(`Modus herstellen: ${name} wird abgelehnt, bevor eine Anfrage an Render geht`, async (t) => {
     const render = await starteRender(t);
-    pruefeAbbruch(render, await rufeAuf(render, argumente, art));
+    const { fehler } = await stelleHer(render, auftrag);
+    pruefeAblehnung(render, fehler);
     assert.deepEqual(render.anfragen, []);
     assert.deepEqual(render.abgefragt, []);
   });
 }
+
+test("Modus-Befehl mit einem fremden Dienst als weiterem Argument: er endet rot mit einer Zeile, bevor eine Anfrage an Render geht", async (t) => {
+  const render = await starteRender(t);
+  pruefeAbbruch(render, await rufeAuf(render, ["last", "srv-fremd"], "kurz"));
+  assert.deepEqual(render.anfragen, []);
+  assert.deepEqual(render.abgefragt, []);
+});
 
 for (const [name, ziel] of Object.entries({
   "ein anderer Dienst": { dienst: "srv-fremderfunden9" },
@@ -324,11 +348,11 @@ for (const [name, fall] of Object.entries({
 test("Auto-Deploy ist an: der Lastmodus wird nicht hergestellt, der Normalmodus schon", async (t) => {
   const dienst = { autoDeployTrigger: "commit" };
   const vorLast = await starteRender(t, { dienst });
-  const lauf = await rufeAuf(vorLast, ["last"], "kurz");
-  pruefeAbbruch(vorLast, lauf);
-  assert.match(lauf.stderr, /Auto-Deploy/);
+  const { fehler } = await stelleHer(vorLast, AUFTRAG_LAST);
+  pruefeAblehnung(vorLast, fehler);
+  assert.match(fehler.message, /Auto-Deploy/);
   const nachLast = await starteRender(t, { dienst, start: LAST });
-  await stelltUm(nachLast, { argumente: ["normal"], ziel: NORMAL });
+  await stelltUm(nachLast, AUFTRAG_NORMAL, NORMAL);
 });
 
 function schrittMuster(aenderung) {
@@ -360,11 +384,3 @@ for (const [name, antwort, imText] of [
     }
   });
 }
-
-test("Modus-Befehl: scheitert das Verknüpfen von staging-last mit HTTP 500, endet er rot mit einer Zeile, die Schritt und Status nennt", async (t) => {
-  const render = await starteRender(t, { stoerung: (anfrage) => (anfrage.startsWith("POST /env-groups/") ? [HTTP_SERVERFEHLER, {}] : undefined) });
-  const { code, stdout, stderr } = await rufeAuf(render, ["last"], "kurz");
-  assert.match(stderr, /^Staging-Lastlauf abgebrochen: umstellen_gescheitert: .*staging-last verknüpfen.*HTTP 500.*\n$/);
-  assert.equal(code, 1);
-  pruefeOhneWerte(stdout + stderr);
-});

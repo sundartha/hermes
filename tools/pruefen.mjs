@@ -344,15 +344,15 @@ function geaenderteMigrationen(basis) {
   return liste === "" ? [] : liste.split("\0").filter((pfad) => pfad !== "");
 }
 
-function istFreigegebeneDatei(pfad, { ende, stellen }) {
-  const namen = migrationsNamenImOrdner().filter((name) => name.endsWith(ende));
+function istFreigegebeneDatei(pfad, { ende, stellen }, namenImOrdner) {
+  const namen = namenImOrdner.filter((name) => name.endsWith(ende));
   if (namen.length !== 1 || pfad !== `${MIGRATIONEN}/${namen[0]}`) return false;
   const nummer = namen[0].slice(0, -ende.length);
   return nummer.length === stellen && [...nummer].every((zeichen) => ZIFFERN.includes(zeichen));
 }
 
-function ausschlussFreigegeben(pfad, sql) {
-  const freigabe = FREIGEGEBENE_LOESCHUNGEN.find((eintrag) => istFreigegebeneDatei(pfad, eintrag));
+export function ausschlussFreigegeben(pfad, sql, namenImOrdner) {
+  const freigabe = FREIGEGEBENE_LOESCHUNGEN.find((eintrag) => istFreigegebeneDatei(pfad, eintrag, namenImOrdner));
   if (freigabe === undefined) return false;
   const zeilen = sql.split("\n");
   return zeilen.every((zeile, stelle) => !enthaeltAusschluss(zeile) || freigabe.anweisungen.get(zeile)?.has(zeilen[stelle + 1]));
@@ -360,7 +360,7 @@ function ausschlussFreigegeben(pfad, sql) {
 
 function unerlaubterAusschluss(pfad) {
   const sql = readFileSync(pfad, "utf8");
-  return enthaeltAusschluss(sql) && !ausschlussFreigegeben(pfad, sql);
+  return enthaeltAusschluss(sql) && !ausschlussFreigegeben(pfad, sql, migrationsNamenImOrdner());
 }
 
 function unerlaubteZeilen(pfad) {
@@ -937,8 +937,13 @@ async function mutantGegenTests(plan, { datei: quelle, id, merkmale, umfeld }) {
 const teilNummer = () => Number(env.TEIL ?? 0);
 const teilAnzahl = () => Number(env.TEILE ?? 1);
 
+export function fehlerDesTeils(fehler, { teil, teile }) {
+  return fehler.filter((eintrag, index) => index % teile === teil);
+}
+
 function eigeneFehler(dateien) {
-  return dateien.flatMap(([datei, { mutants, source }]) => mutants.map((fehler) => ({ datei, source, fehler }))).filter((eintrag, index) => index % teilAnzahl() === teilNummer());
+  const alle = dateien.flatMap(([datei, { mutants, source }]) => mutants.map((fehler) => ({ datei, source, fehler })));
+  return fehlerDesTeils(alle, { teil: teilNummer(), teile: teilAnzahl() });
 }
 
 function fehlerBeschreiben({ datei, source, fehler }) {
@@ -956,9 +961,13 @@ function mutantenZeilen(dateien) {
   return { anzahl: zeilen.length, zeilen: [...zeilen, ...proDatei] };
 }
 
+export function teileAnzahl(mutanten) {
+  return Math.min(TEILE_HOECHSTENS, Math.max(1, Math.ceil(mutanten / MUTANTEN_JE_TEIL)));
+}
+
 function zaehlungAusgeben(dateien) {
   const { anzahl, zeilen } = mutantenZeilen(dateien);
-  const teile = Math.min(TEILE_HOECHSTENS, Math.max(1, Math.ceil(anzahl / MUTANTEN_JE_TEIL)));
+  const teile = teileAnzahl(anzahl);
   for (const zeile of zeilen) console.log(zeile);
   console.log(`${anzahl} Mutanten, ${teile} Teile`);
   return teile;

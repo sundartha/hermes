@@ -443,6 +443,12 @@ const PREISURTEIL_FAELLE = [
     detail: "slug=starter anbieter=unlesbar",
   },
   {
+    name: "Währung keine Zeichenkette",
+    messung: { unitAmountCents: STARTER_CENT, currency: 978 },
+    urteil: "unbekannt",
+    detail: "slug=starter anbieter=unlesbar",
+  },
+  {
     name: "keine Messung",
     messung: null,
     urteil: "unbekannt",

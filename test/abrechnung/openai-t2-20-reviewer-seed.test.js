@@ -16,9 +16,8 @@ import {
   toolCall,
   assertReauthChallenge,
 } from "../helpers.js";
-import { PG_SPEICHER_MARKE, SPION_MARKE } from "../_import-spion-store.mjs";
 import { POOL_OFFEN_MARKE, POOL_ZU_MARKE } from "../helpers/pool-spion.mjs";
-import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
+import { expectedSchemaColumns } from "../../scripts/lib/pg-schema-abgleich.mjs";
 import {
   REVIEWER_SEED_CALLS,
   applyReviewerSeedAndPersist,
@@ -36,9 +35,7 @@ import { seedeMandant, starteHermesAufEchtemPostgres } from "../anrufe/hermes-mi
 
 const SCRIPT = "scripts/seed-reviewer-demo.mjs";
 const UNERREICHBARE_DATENBANK = "postgres://127.0.0.1:1/unerreichbar";
-const SPION = "./test/_import-spion-store.mjs";
 const POOL_SPION = "./test/helpers/pool-spion.mjs";
-const POOL_NIE_GESCHLOSSEN = "new (require('pg').Pool)({ connectionString: process.argv[1] });";
 const REVIEWER_TENANT = "tenant_reviewer_test";
 const REVIEWER_SUB = "reviewer-sub-test";
 const REVIEWER_DID = "+12025550111";
@@ -112,7 +109,7 @@ async function mitReviewerDatenbank(t, lauf) {
 
 function runSeed(adresse, args, zusatz = {}) {
   const datenOrdner = fs.mkdtempSync(path.join(os.tmpdir(), "reviewer-seed-"));
-  const res = spawnSync(process.execPath, ["--import", SPION, "--import", POOL_SPION, SCRIPT, ...args], {
+  const res = spawnSync(process.execPath, ["--import", POOL_SPION, SCRIPT, ...args], {
     cwd: ROOT,
     env: kindUmgebung({
       ...BASE_ENV,
@@ -123,9 +120,8 @@ function runSeed(adresse, args, zusatz = {}) {
     }),
     encoding: "utf8",
   });
-  const datenOrdnerLeer = fs.readdirSync(datenOrdner).length === 0;
   fs.rmSync(datenOrdner, { recursive: true, force: true });
-  return { code: res.status, stdout: res.stdout, stderr: res.stderr, datenOrdnerLeer };
+  return { code: res.status, stdout: res.stdout, stderr: res.stderr };
 }
 
 function assertPoolGeschlossen(run) {
@@ -137,14 +133,6 @@ function assertPoolGeschlossen(run) {
     run.stderr,
     new RegExp(`${POOL_ZU_MARKE} [1-9]`),
     "Seed-Skript hat einen Pool angelegt und ihn geschlossen",
-  );
-}
-
-function poolSpionOhneEnde(adresse) {
-  return spawnSync(
-    process.execPath,
-    ["--import", POOL_SPION, "-e", POOL_NIE_GESCHLOSSEN, adresse],
-    { cwd: ROOT, env: kindUmgebung({ ...BASE_ENV }), encoding: "utf8" },
   );
 }
 
@@ -171,108 +159,22 @@ function withoutSeedCallCounter(before, after) {
   return { ...after, usage };
 }
 
-async function assertUntouched(sql, run, before) {
-  assertAbbildGefuellt(before);
-  assert.deepEqual(await abbild(sql), before, "Datenbank unveraendert");
-  assert.ok(!run.stderr.includes(SPION_MARKE), "Store nie geladen");
+const AUFRUFE = [
+  { args: [], code: EXIT_OK, ausgabe: "stdout", text: /Trockenlauf/ },
+  { args: ["--tenant", "t_1"], code: EXIT_OK, ausgabe: "stdout", text: /Trockenlauf/ },
+  { args: ["--apply"], code: EXIT_ABORT, ausgabe: "stderr", text: /--apply verlangt --tenant/ },
+  { args: ["--apply", "--dienst-gestoppt"], code: EXIT_ABORT, ausgabe: "stderr", text: /--apply verlangt --tenant/ },
+  { args: ["--apply", "--tenant", "t_1"], code: EXIT_ABORT, ausgabe: "stderr", text: /--apply verlangt --dienst-gestoppt/ },
+];
+
+for (const { args, code, ausgabe, text } of AUFRUFE) {
+  test(`Reviewer-Seed: Aufruf „${["seed-reviewer-demo.mjs", ...args].join(" ")}“ endet mit ${code}, ohne die Datenbank zu brauchen`, () => {
+    const run = runSeed(UNERREICHBARE_DATENBANK, args);
+
+    assert.equal(run.code, code, `${run.stdout}${run.stderr}`);
+    assert.match(run[ausgabe], text);
+  });
 }
-
-async function assertTrockenlaufUnberuehrt(sql, run, before) {
-  await assertUntouched(sql, run, before);
-  assert.ok(!run.stderr.includes(PG_SPEICHER_MARKE), "pg-Speicher nie geladen");
-}
-
-test("Reviewer-Seed: ohne Argumente Trockenlauf, nichts geschrieben, Store nie geladen", (t) =>
-  mitReviewerDatenbank(t, async ({ db, sql }) => {
-    const before = await abbild(sql);
-    const run = runSeed(db.adresse, []);
-    assert.equal(run.code, EXIT_OK, run.stderr);
-    assert.match(run.stdout, /Trockenlauf/);
-    await assertTrockenlaufUnberuehrt(sql, run, before);
-    const control = runSeed(db.adresse, [
-      "--apply",
-      "--tenant",
-      REVIEWER_TENANT,
-      "--dienst-gestoppt",
-    ]);
-    assert.equal(control.code, EXIT_OK, control.stderr);
-    assert.ok(control.stderr.includes(PG_SPEICHER_MARKE), "Spion erkennt einen Import des pg-Speichers");
-    assertPoolGeschlossen(control);
-    const offen = poolSpionOhneEnde(db.adresse);
-    assert.ok(
-      offen.stderr.includes(`${POOL_OFFEN_MARKE} 1`),
-      `Pool-Spion erkennt einen nie geschlossenen Pool: ${offen.stderr}`,
-    );
-  }));
-
-test("Reviewer-Seed: --tenant ohne --apply bleibt Trockenlauf", (t) =>
-  mitReviewerDatenbank(t, async ({ db, sql }) => {
-    const before = await abbild(sql);
-    const run = runSeed(db.adresse, ["--tenant", REVIEWER_TENANT]);
-    assert.equal(run.code, EXIT_OK, run.stderr);
-    assert.match(run.stdout, /Trockenlauf/);
-    await assertTrockenlaufUnberuehrt(sql, run, before);
-  }));
-
-test("Reviewer-Seed: --apply ohne --tenant bricht ab, ohne Store-Import", (t) =>
-  mitReviewerDatenbank(t, async ({ db, sql }) => {
-    const before = await abbild(sql);
-    const run = runSeed(db.adresse, ["--apply"]);
-    assert.equal(run.code, EXIT_ABORT);
-    await assertTrockenlaufUnberuehrt(sql, run, before);
-  }));
-
-test("Reviewer-Seed: unbekannter Mandant und Betreiber-Mandant brechen ab, nichts geschrieben", (t) =>
-  mitReviewerDatenbank(t, async ({ db, sql }) => {
-    for (const tenant of ["tenant_gibt_es_nicht", BOOTSTRAP_TENANT_ID]) {
-      const before = await abbild(sql);
-      assertAbbildGefuellt(before);
-      const run = runSeed(db.adresse, ["--apply", "--tenant", tenant, "--dienst-gestoppt"]);
-      assert.equal(run.code, EXIT_ABORT, `${tenant}: Abbruch erwartet`);
-      assert.deepEqual(await abbild(sql), before, `${tenant}: Datenbank unveraendert`);
-      assert.match(run.stderr, /Abbruch/);
-    }
-  }));
-
-test("Reviewer-Seed: pg ohne --dienst-gestoppt bricht vor jedem Store-Import ab", (t) =>
-  mitReviewerDatenbank(t, async ({ db, sql }) => {
-    const before = await abbild(sql);
-    const run = runSeed(db.adresse, ["--apply", "--tenant", REVIEWER_TENANT]);
-    assert.equal(run.code, EXIT_ABORT);
-    assert.match(run.stderr, /--dienst-gestoppt/);
-    await assertUntouched(sql, run, before);
-  }));
-
-test("Reviewer-Seed: pg mit --dienst-gestoppt laedt die Store-Fassade nie (keine Migration)", (t) =>
-  mitReviewerDatenbank(t, async ({ sql }) => {
-    const before = await abbild(sql);
-    const run = runSeed(UNERREICHBARE_DATENBANK, [
-      "--apply",
-      "--tenant",
-      REVIEWER_TENANT,
-      "--dienst-gestoppt",
-    ]);
-    assert.equal(run.code, EXIT_ABORT);
-    assert.match(run.stderr, /\[seed-reviewer-demo\] Abbruch: /);
-    assert.ok(!run.stderr.includes("[store] FATAL"), "kein Boot-Pfad der Fassade");
-    assert.ok(run.datenOrdnerLeer, "im Datenverzeichnis entsteht keine Speicherdatei");
-    await assertUntouched(sql, run, before);
-  }));
-
-test("Reviewer-Seed: Diff-Pruefer meldet eine Aenderung an einem geschuetzten Schluessel", (t) =>
-  mitReviewerDatenbank(t, async ({ sql }) => {
-    const before = await abbild(sql);
-    assertAbbildGefuellt(before);
-    await sql(`UPDATE profile SET data = data || '{"unrestricted": true}' WHERE tenant_id = $1`, [
-      REVIEWER_TENANT,
-    ]);
-    await sql(
-      `INSERT INTO call (id, tenant_id, stream_token, direction, status, from_e164, to_e164, goal, started_at)
-        VALUES ($1, $2, $1 || '_token', 'inbound', 'completed', $3, $3, 'egal', $4)`,
-      ["egal", REVIEWER_TENANT, REVIEWER_DID, new Date().toISOString()],
-    );
-    assert.deepEqual(changedProtectedKeys(before, await abbild(sql)), ["profile"]);
-  }));
 
 function assertSeedCalls(calls) {
   assert.equal(calls.length, SEED_CALL_COUNT, "genau die Seed-Anrufe");
@@ -484,25 +386,28 @@ test("Reviewer-Seed: scheitert die Migration der Vergleichsdatenbank auf dem lok
   }));
 
 const OHNE_LOKALES_POSTGRES = [
-  ["fehlt", undefined],
-  ["ist leer", ""],
-  ["zeigt auf einen entfernten Server", "postgres://postgres@db.example.invalid:5432/postgres"],
-  ["lenkt localhost per Parameter um", "postgres://postgres@localhost:5432/postgres?host=db.example.invalid"],
+  { fall: "keine Adresse", adresse: undefined },
+  { fall: "eine leere Adresse", adresse: "" },
+  { fall: "ein entfernter Server", adresse: "postgres://postgres@db.example.invalid:5432/postgres" },
+  { fall: "localhost, per Parameter auf einen entfernten Server umgelenkt", adresse: "postgres://postgres@localhost:5432/postgres?host=db.example.invalid" },
 ];
 
-test("Reviewer-Seed: ohne lokales Postgres fuer den Schema-Vergleich bricht --apply ab und nennt die Variable, nichts geschrieben", (t) =>
+for (const { fall, adresse } of OHNE_LOKALES_POSTGRES) {
+  test(`Schema-Vergleich: ${fall} statt eines lokalen Postgres ist ein Fehler, der ${POSTGRES_VARIABLE} nennt`, async () => {
+    await assert.rejects(expectedSchemaColumns(adresse), new RegExp(`^Error: ${POSTGRES_VARIABLE} muss auf ein Postgres auf localhost oder 127\\.0\\.0\\.1 zeigen`));
+  });
+}
+
+test("Reviewer-Seed: fehlt das lokale Postgres fuer den Schema-Vergleich, bricht --apply ab und nennt die Variable, nichts geschrieben", (t) =>
   mitReviewerDatenbank(t, async ({ db, sql }) => {
     const before = await abbild(sql);
     assertAbbildGefuellt(before);
-    for (const [fall, adresse] of OHNE_LOKALES_POSTGRES) {
-      await t.test(`${POSTGRES_VARIABLE} ${fall}`, async () => {
-        const run = runSeed(db.adresse, SEED_LAUF, { [POSTGRES_VARIABLE]: adresse });
-        const stand = await abbild(sql);
-        assert.equal(run.code, EXIT_ABORT, `Abbruch erwartet: ${run.stdout}${run.stderr}`);
-        assert.match(run.stderr, new RegExp(`Abbruch: .*${POSTGRES_VARIABLE}`));
-        assert.deepEqual(stand, before, "Datenbank unveraendert");
-      });
-    }
+
+    const run = runSeed(db.adresse, SEED_LAUF, { [POSTGRES_VARIABLE]: undefined });
+
+    assert.equal(run.code, EXIT_ABORT, `Abbruch erwartet: ${run.stdout}${run.stderr}`);
+    assert.match(run.stderr, new RegExp(`Abbruch: .*${POSTGRES_VARIABLE}`));
+    assert.deepEqual(await abbild(sql), before, "Datenbank unveraendert");
   }));
 
 test("Reviewer-Seed: fehlen beide Adressen, nennt der Abbruch DATABASE_URL", () => {

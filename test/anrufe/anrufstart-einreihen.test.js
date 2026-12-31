@@ -405,14 +405,18 @@ test("Wartender Anruf: ein Wahlfehler beendet den Anruf als gescheitert, rechnet
   assert.equal(anruf.callControlId, null);
 });
 
-test("Wartender Anruf: sperrt die Vorwahl-Pruefung, endet er ohne Grund-Eintrag und der Auftrag meldet den Abbruch", async (t) => {
+test("Wartender Anruf: bricht der Kunde kurz vor der Wahl ab, wird nicht gewaehlt, der Anruf bleibt abgebrochen und der Auftrag meldet den Abbruch", async (t) => {
   t.mock.method(console, "log", () => {});
   const attrappe = vorspannDiAttrappe();
-  attrappe.vorspannAblauf.pruefe = async () => ({ grund: "gesperrt" });
   const { ergebnis, verbindung, anruf } = await wartenderAuftrag({ attrappe });
+  attrappe.vorspannAblauf.pruefe = async ({ call }) => {
+    await ergebnis.store.beendeAnrufEinmal(call.id, { status: "cancelled" });
+    return { grund: "abgebrochen_vor_wahl" };
+  };
   await assert.rejects(verbindung.starte(anruf), new RegExp(`\\[anrufstart\\] nicht gewaehlt \\(call=${anruf.id}\\)`));
-  assert.equal(ergebnis.wahlversuche, 0);
-  assert.deepEqual(ergebnis.protokoll.gruende, []);
+  assert.deepEqual(ergebnis.gewaehlt, [], "niemand wird angerufen");
+  const { status, failureReason } = await ergebnis.store.leseCallUngebunden(anruf.id);
+  assert.deepEqual({ status, failureReason }, { status: "cancelled", failureReason: null });
 });
 
 test("Wartender Anruf: die Sperren des Auftrags lesen Einfrieren, Anrufpause und Abbruch", async () => {

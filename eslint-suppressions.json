@@ -296,7 +296,7 @@
   },
   "test/abrechnung/bk2-checkout-return-plan.test.js": {
     "no-param-reassign": {
-      "count": 2
+      "count": 1
     }
   },
   "test/abrechnung/bk5-smoke-e2e.test.js": {

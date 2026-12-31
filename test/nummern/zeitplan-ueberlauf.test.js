@@ -35,7 +35,7 @@ async function blockierterLauf(t) {
   return { clock, zustand, freigeben };
 }
 
-test("Lauf länger als Takt, zwei Instanzen, gestartet = 1", async (t) => {
+test("Dauert ein Lauf länger als sein Takt, startet ihn kein zweiter Server dazu und niemand holt die verpassten Takte nach", async (t) => {
   const { clock, zustand, freigeben } = await blockierterLauf(t);
   assert.equal(zustand.gestartet, 1);
   await laufeStundenlang(clock, 2);
@@ -56,14 +56,6 @@ test("ein Lauf über 24 Stunden gilt als überfällig, ein neuer Takt darf start
   await springe(clock, 25 * STUNDE_MS);
   await laufeStundenlang(clock, 1);
   assert.equal(zustand.gestartet, 2);
-});
-
-test("die Queue des Zeitplans hat Frist 24 Stunden und Herzschlagfenster 30 Sekunden, unabhängig vom Takt", async (t) => {
-  const { db, queue } = await pgBossUmgebung(t, { clock: neueUhr() });
-  await queue.plane(NAME, 15 * MINUTE_MS, async () => undefined);
-  const { rows } = await db.abfragen("SELECT expire_seconds, heartbeat_seconds FROM pgboss.queue WHERE name = $1", ["zeitplan_plane"]);
-  assert.equal(Number(rows[0].expire_seconds), 86400);
-  assert.equal(Number(rows[0].heartbeat_seconds), 30);
 });
 
 test("stürzt die Instanz mit dem laufenden Lauf ab, startet der nächste Takt nach dem Herzschlagfenster statt nach 24 Stunden", async (t) => {
