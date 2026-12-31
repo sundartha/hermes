@@ -1,7 +1,7 @@
 import { folgeBenutzung } from "./benutzung.js";
 
 const ZIELE = "#kauf :is(input, button, .knopf, #zahlungsfeld)";
-const RECHTS_IST_PLATZ = "#email, #zahlungsfeld";
+const RECHTS_IST_PLATZ = "#email, #zahlungsfeld, #gutscheinEinloesen, #gutscheinEntfernen";
 
 const NEIGUNG = { logo: -8, links: 6, rechts: 10, unterwegs: 24 };
 const HALB = 0.5;
