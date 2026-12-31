@@ -1,6 +1,6 @@
 /* Das Fenster „Dein Handy“ im Look der Startseite: eine dunkle Bühne mit dem geflügelten Handy auf der roten Scheibe
    und den drei Stufen (verbinden, anrufen, bestätigen), daneben Satz, Nummer und Knöpfe.
-   Welche Stufe gilt und was das Handy zeigt, steht in data-ansicht (eigene-nummer.js).
+   Welche Stufe gilt und was das Handy zeigt, steht in data-handy-ansicht (eigene-nummer.js).
    Am Rechner liegt der QR-Code auf der Bühne, dort, wo sonst das Handy steht. */
 .kb-handyweg {
   --stufe: 1;
@@ -12,17 +12,17 @@
   grid-template-columns: minmax(0, 1fr);
 }
 
-.kb-handyweg[data-ansicht="wartet"],
-.kb-handyweg[data-ansicht="unterdrueckt"],
-.kb-handyweg[data-ansicht="abgelaufen"] {
+.kb-handyweg[data-handy-ansicht="wartet"],
+.kb-handyweg[data-handy-ansicht="unterdrueckt"],
+.kb-handyweg[data-handy-ansicht="abgelaufen"] {
   --stufe: 2;
 }
 
-.kb-handyweg[data-ansicht="gesehen"] {
+.kb-handyweg[data-handy-ansicht="gesehen"] {
   --stufe: 3;
 }
 
-.kb-handyweg[data-ansicht="verbunden"] {
+.kb-handyweg[data-handy-ansicht="verbunden"] {
   --stufe: 4;
 }
 
@@ -112,12 +112,12 @@
   stroke: none;
 }
 
-.kb-handyweg:not([data-ansicht]) [data-fuer="ruhe"],
-.kb-handyweg[data-ansicht="nicht_verbunden"] [data-fuer="ruhe"],
-.kb-handyweg:is([data-ansicht="wartet"], [data-ansicht="unterdrueckt"]) [data-fuer="ruf"],
-.kb-handyweg[data-ansicht="abgelaufen"] [data-fuer="uhr"],
-.kb-handyweg[data-ansicht="gesehen"] [data-fuer="frage"],
-.kb-handyweg[data-ansicht="verbunden"] [data-fuer="haken"] {
+.kb-handyweg:not([data-handy-ansicht]) [data-fuer="ruhe"],
+.kb-handyweg[data-handy-ansicht="nicht_verbunden"] [data-fuer="ruhe"],
+.kb-handyweg:is([data-handy-ansicht="wartet"], [data-handy-ansicht="unterdrueckt"]) [data-fuer="ruf"],
+.kb-handyweg[data-handy-ansicht="abgelaufen"] [data-fuer="uhr"],
+.kb-handyweg[data-handy-ansicht="gesehen"] [data-fuer="frage"],
+.kb-handyweg[data-handy-ansicht="verbunden"] [data-fuer="haken"] {
   display: inline;
 }
 
@@ -145,8 +145,8 @@
 }
 
 /* Solange Hermes auf den Anruf wartet, gehen von der Scheibe Ringe aus. */
-.kb-handyweg:is([data-ansicht="wartet"], [data-ansicht="unterdrueckt"]) .kb-hb-scheibe::before,
-.kb-handyweg:is([data-ansicht="wartet"], [data-ansicht="unterdrueckt"]) .kb-hb-scheibe::after {
+.kb-handyweg:is([data-handy-ansicht="wartet"], [data-handy-ansicht="unterdrueckt"]) .kb-hb-scheibe::before,
+.kb-handyweg:is([data-handy-ansicht="wartet"], [data-handy-ansicht="unterdrueckt"]) .kb-hb-scheibe::after {
   content: "";
   position: absolute;
   inset: -4px;
@@ -156,7 +156,7 @@
   animation: kb-ruf 2.4s ease-out infinite;
 }
 
-.kb-handyweg:is([data-ansicht="wartet"], [data-ansicht="unterdrueckt"]) .kb-hb-scheibe::after {
+.kb-handyweg:is([data-handy-ansicht="wartet"], [data-handy-ansicht="unterdrueckt"]) .kb-hb-scheibe::after {
   animation-delay: 1.2s;
 }
 
@@ -248,16 +248,16 @@
 }
 
 /* Erledigte Stufen: goldener Rand und ein Haken. */
-.kb-handyweg:is([data-ansicht="wartet"], [data-ansicht="unterdrueckt"], [data-ansicht="abgelaufen"], [data-ansicht="gesehen"], [data-ansicht="verbunden"]) .kb-stufen li:nth-child(1),
-.kb-handyweg:is([data-ansicht="gesehen"], [data-ansicht="verbunden"]) .kb-stufen li:nth-child(2),
-.kb-handyweg[data-ansicht="verbunden"] .kb-stufen li:nth-child(3) {
+.kb-handyweg:is([data-handy-ansicht="wartet"], [data-handy-ansicht="unterdrueckt"], [data-handy-ansicht="abgelaufen"], [data-handy-ansicht="gesehen"], [data-handy-ansicht="verbunden"]) .kb-stufen li:nth-child(1),
+.kb-handyweg:is([data-handy-ansicht="gesehen"], [data-handy-ansicht="verbunden"]) .kb-stufen li:nth-child(2),
+.kb-handyweg[data-handy-ansicht="verbunden"] .kb-stufen li:nth-child(3) {
   border-color: var(--gold);
   color: var(--gold);
 }
 
-.kb-handyweg:is([data-ansicht="wartet"], [data-ansicht="unterdrueckt"], [data-ansicht="abgelaufen"], [data-ansicht="gesehen"], [data-ansicht="verbunden"]) .kb-stufen li:nth-child(1)::before,
-.kb-handyweg:is([data-ansicht="gesehen"], [data-ansicht="verbunden"]) .kb-stufen li:nth-child(2)::before,
-.kb-handyweg[data-ansicht="verbunden"] .kb-stufen li:nth-child(3)::before {
+.kb-handyweg:is([data-handy-ansicht="wartet"], [data-handy-ansicht="unterdrueckt"], [data-handy-ansicht="abgelaufen"], [data-handy-ansicht="gesehen"], [data-handy-ansicht="verbunden"]) .kb-stufen li:nth-child(1)::before,
+.kb-handyweg:is([data-handy-ansicht="gesehen"], [data-handy-ansicht="verbunden"]) .kb-stufen li:nth-child(2)::before,
+.kb-handyweg[data-handy-ansicht="verbunden"] .kb-stufen li:nth-child(3)::before {
   content: "";
   width: 0.7em;
   height: 0.36em;
@@ -268,10 +268,10 @@
 }
 
 /* Die geltende Stufe: gefüllt und etwas größer. */
-.kb-handyweg:not([data-ansicht]) .kb-stufen li:nth-child(1),
-.kb-handyweg[data-ansicht="nicht_verbunden"] .kb-stufen li:nth-child(1),
-.kb-handyweg:is([data-ansicht="wartet"], [data-ansicht="unterdrueckt"], [data-ansicht="abgelaufen"]) .kb-stufen li:nth-child(2),
-.kb-handyweg[data-ansicht="gesehen"] .kb-stufen li:nth-child(3) {
+.kb-handyweg:not([data-handy-ansicht]) .kb-stufen li:nth-child(1),
+.kb-handyweg[data-handy-ansicht="nicht_verbunden"] .kb-stufen li:nth-child(1),
+.kb-handyweg:is([data-handy-ansicht="wartet"], [data-handy-ansicht="unterdrueckt"], [data-handy-ansicht="abgelaufen"]) .kb-stufen li:nth-child(2),
+.kb-handyweg[data-handy-ansicht="gesehen"] .kb-stufen li:nth-child(3) {
   border-color: var(--gold);
   background: var(--gold);
   color: var(--aubergine);
