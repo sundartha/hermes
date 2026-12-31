@@ -5,6 +5,7 @@ import { argv, env } from "node:process";
 import { api } from "../../tools/github.mjs";
 import { abgleichsblock } from "./abgleich.mjs";
 import { ART_KURZ, ART_STRESS, REIHE_NACHT } from "./arten.mjs";
+import { beurteile } from "./art-urteil.mjs";
 import { alsText, hervorgehoben, tabelle } from "./markdown.mjs";
 import { istZahl } from "./messwert.mjs";
 import { leseProduktionsStand, vergleicheUmgebungen } from "./umgebungsstand.mjs";
@@ -49,19 +50,6 @@ async function leseGithubJobs() {
     console.error(`Links zu den Jobs fehlen, die Tabelle verlinkt den Lauf: ${fehler.message}`);
     return [];
   }
-}
-
-function beurteile(ausgang, abgelegt) {
-  if (ausgang === "skipped") return { urteil: "nicht gestartet", gruende: [] };
-  if (abgelegt === undefined) return { urteil: "abgebrochen", gruende: ["kein Ergebnis"] };
-  if (abgelegt.abbruch !== undefined) return { urteil: "abgebrochen", gruende: [abgelegt.abbruch] };
-  const { ergebnis, urteil, verlauf } = abgelegt;
-  if (urteil.gruen && ausgang !== "success") {
-    return { urteil: "abgebrochen", gruende: ["kein Ergebnis aus diesem Versuch: Der Job endete nicht grün, das abgelegte Ergebnis ist aber grün"] };
-  }
-  const farbe = urteil.gruen ? "grün" : "rot";
-  if (ergebnis.gueltig !== false) return { urteil: farbe, gruende: urteil.gruende, ergebnis, verlauf };
-  return { urteil: `${farbe}, aber Messung ungültig`, gruende: [...urteil.gruende, `ungültig: ${ergebnis.grund}`], ergebnis, verlauf };
 }
 
 function langsamsteRoute(routen) {

@@ -138,14 +138,14 @@ test("H7a-7: ein Fehler beim Notieren der Abfrage lehnt ab, der Speicher meldet 
   assert.equal((await a.leseCall(call.id)).consultPolledAtMs, 0, "die abgelehnte Abfrage steht nicht im Anruf, nur die Datenbank zaehlt");
 });
 
-test("H7a-8: ein unbekannter Anruf zaehlt 0 und schreibt nichts", async () => {
-  const { a } = await zweiInstanzen();
-  await ohneLog(async () => {
-    assert.equal(await a.countNoSpeechTurn("call_unbekannt_h7a"), 0);
-    await a.noteConsultPoll("call_unbekannt_h7a");
-    await a.clearNoSpeechStreak("call_unbekannt_h7a");
-  });
-  assert.deepEqual(meldungen, []);
+test("H7a-8: zu einem unbekannten Anruf zaehlt niemand etwas, und die Zaehler eines vorhandenen Anrufs bleiben stehen", async () => {
+  const { db, a } = await zweiInstanzen();
+  const vorhanden = await angelegt(a);
+  await a.countNoSpeechTurn(vorhanden.id);
+  assert.equal(await a.countNoSpeechTurn("call_unbekannt_h7a"), 0);
+  await a.noteConsultPoll("call_unbekannt_h7a");
+  await a.clearNoSpeechStreak("call_unbekannt_h7a");
+  assert.deepEqual(await zeile(db, KUNDE, vorhanden.id), { stille: 1, abfrage: 0 });
 });
 
 test("H7a-9: Anruf noch nicht in der Datenbank: kein Zaehler zaehlt, und das abgelehnte Anlegen hinterlaesst keine Zeile", async () => {
@@ -176,6 +176,18 @@ test("H7a-11: ein Zaehler eines Mandanten beruehrt den Anruf eines anderen nicht
   await a.countNoSpeechTurn(eigener.id);
   assert.deepEqual(await zeile(db, FREMD, fremder.id), { stille: 0, abfrage: 0 });
   assert.equal((await a.leseCall(fremder.id)).noSpeechStreak, 0);
+});
+
+test("H7a-13: Stille, Zuruecksetzen und Rueckfrage-Abfrage eines Anrufs lassen einen anderen Anruf desselben Kunden unberuehrt", async () => {
+  const { db, a } = await zweiInstanzen();
+  const gezaehlt = await angelegt(a);
+  const anderer = await angelegt(a);
+  await a.countNoSpeechTurn(anderer.id);
+  await a.countNoSpeechTurn(gezaehlt.id);
+  assert.deepEqual(await zeile(db, KUNDE, anderer.id), { stille: 1, abfrage: 0 }, "nach dem Zaehlen");
+  await a.clearNoSpeechStreak(gezaehlt.id);
+  await a.noteConsultPoll(gezaehlt.id);
+  assert.deepEqual(await zeile(db, KUNDE, anderer.id), { stille: 1, abfrage: 0 }, "nach Zuruecksetzen und Abfrage");
 });
 
 test("H7a-12: eine neue Zeile steht mit beiden Zaehlern auf 0", async () => {

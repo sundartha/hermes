@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { warteBis } from "../pg-helpers.js";
+import { ersterAbrufNachAuflegen } from "./erster-abruf-nach-auflegen.js";
 import { postgresVorhanden } from "./hermes-mit-postgres.js";
 import { mitZweiInstanzenUndGespraechsende, sendeEnde } from "./zwei-instanzen-kernwege-hilfen.js";
 import { geschriebeneZeilen, protokolliereTranskript, transkriptAbgeschlossen } from "./transkript-protokoll.js";
@@ -33,6 +34,7 @@ async function endeInReihenfolge(t, [erste, zweite]) {
     await warteBis(t, { quellen: [aenderungen] }, async () => (await sql(BRUECKE_SQL, [callId])).rows[0]?.verbunden === true);
     beendeGespraech(`conv_${callId}`, GESPRAECH);
     await sendeEnde(instanzen[erste], callId);
+    await ersterAbrufNachAuflegen(t, { instanzen: [a, b], sql, aenderungen, callId });
     await mindestensZeilen(VORSPANN_ZEILEN + GESPRAECH.length);
     await sendeEnde(instanzen[zweite], callId);
     await warteBis(t, { quellen: [aenderungen] }, () => transkriptAbgeschlossen(sql, callId));

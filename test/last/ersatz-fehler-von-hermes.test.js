@@ -67,6 +67,16 @@ test("Antwortet Hermes auf denselben Aufruf erst mit 503, dann mit 502, dann gar
   ]);
 });
 
+test("Startet der Ersatz-Server neu, nennt /status eine andere Startkennung, vorher bleibt sie gleich", ZEITGRENZE, async (t) => {
+  const ersterStart = await starteErsatz(t);
+  const { startkennung } = await ersterStart.status();
+  assert.equal(typeof startkennung, "string", "/status nennt eine Startkennung");
+  assert.equal((await ersterStart.status()).startkennung, startkennung);
+  await ersterStart.stoppe();
+  const zweiterStart = await starteErsatz(t);
+  assert.notEqual((await zweiterStart.status()).startkennung, startkennung);
+});
+
 test("Weist Hermes eine Rückfrage mit 404 ab, ist das kein Serverfehler, und /status am Ersatz-Server nennt keinen Fehler", ZEITGRENZE, async (t) => {
   assert.deepEqual(await fehlerNachEinemGespraech(t, { betrifft: anPfad(RUECKFRAGE_PFAD), antworten: [404] }), []);
 });

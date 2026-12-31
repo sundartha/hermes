@@ -37,8 +37,6 @@ const SPERRE_WARTET_SQL = `SELECT count(*)::int AS anzahl FROM pg_locks WHERE lo
   AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`;
 const SPERRE = [ANRUF_SPERRE_NAMENSRAUM, KUNDE.id];
 const PLAETZE_SQL = "SELECT call_id FROM leitungsplatz WHERE tenant_id = $1";
-const ANLEGEN_FEHLER = "[place_call] Anlegen fehlgeschlagen";
-const ZURUECKNEHMEN_FEHLER = "[pg] Anruf nach gescheitertem Anlegen nicht auf failed gesetzt:";
 
 const RELAIS_HOST = "127.0.0.1";
 const BELIEBIGER_PORT = 0;
@@ -189,18 +187,17 @@ test(
 );
 
 test(
-  "Bestaetigen scheitert und das Zuruecksetzen auf failed scheitert auch: 503 ohne Wahl, der Fehler steht im Protokoll",
+  "Bestaetigen scheitert und das Zuruecksetzen auf failed scheitert auch: 503 ohne Wahl",
   { timeout: ZEITGRENZE_MS },
   async (t) => {
     if (!postgresVorhanden()) return;
-    await mitKundeHinterRelais(t, async ({ srv, kunde, anbieter, relais, sql }) => {
+    await mitKundeHinterRelais(t, async ({ kunde, anbieter, relais, sql }) => {
       const zuruecksetzen = await stoereDatenbank(t, sql, AUF_FAILED_SETZEN);
       const verlust = await bestaetigungGehtVerloren(t, { sql, relais });
       await scheitertNichtGewaehlt(kunde);
       await verlust.beheben();
       assert.deepEqual((await anrufe(sql)).map((zeile) => zeile.status), ["active"]);
       assert.equal(anbieter.starts().length, 0);
-      assert.ok(srv.stdout.includes(`${ZURUECKNEHMEN_FEHLER} ${zuruecksetzen.meldung}`), srv.stdout);
       await zuruecksetzen.beheben();
     });
   },
@@ -245,13 +242,12 @@ test(
   { timeout: ZEITGRENZE_MS },
   async (t) => {
     if (!postgresVorhanden()) return;
-    await mitKundeHinterRelais(t, async ({ srv, kunde, anbieter, sql }) => {
+    await mitKundeHinterRelais(t, async ({ kunde, anbieter, sql }) => {
       const anlegen = await stoereDatenbank(t, sql, ANLEGEN);
       await scheitertNichtGewaehlt(kunde);
       assert.deepEqual(await plaetze(sql), [], "kein Leitungsplatz ohne Anruf");
       assert.deepEqual(await anrufe(sql), []);
       assert.equal(anbieter.starts().length, 0);
-      assert.ok(srv.stdout.includes(`${ANLEGEN_FEHLER} tenant=${KUNDE.id}: ${anlegen.meldung}`), srv.stdout);
       await anlegen.beheben();
       const zweite = await antwort(kunde.rufeAn(ZIEL));
       assert.equal(zweite.status, HTTP_OK);

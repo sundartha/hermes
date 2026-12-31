@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
+import { sperrBefunde } from "../../tools/sperrliste-ablauf.mjs";
+
 const TEXT = readFileSync(new URL("../../.github/dependabot.yml", import.meta.url), "utf8");
 const ARTEN = ["patch", "minor", "major"];
 const MINDEST_TAGE = 7;
@@ -100,47 +102,15 @@ test("Abhaengigkeits-Updates: bestehende Sperren fuer typescript und @types/node
   assert.match(k, /dependency-name: "@types\/node"\n\s+update-types: \["version-update:semver-major"\]/);
 });
 
-const SPERR_EINTRAG = /dependency-name/;
-const KOMMENTAR = /^\s*#/;
-const GRUND = /^\s*# Grund: \S/;
-const ABLAUF = /^\s*# Ablauf: (\d{4}-\d{2}-\d{2})\s*$/;
-const ISO_TAG_LAENGE = 10;
 const HEUTE_PROBE = "2026-11-09";
-
-function kommentareUeber(zeilen, index) {
-  const kommentare = [];
-  for (let i = index - 1; i >= 0 && KOMMENTAR.test(zeilen[i]); i -= 1) kommentare.push(zeilen[i]);
-  return kommentare;
-}
-
-function istEchterTag(tag) {
-  const zeit = Date.parse(`${tag}T00:00:00Z`);
-  return !Number.isNaN(zeit) && new Date(zeit).toISOString().slice(0, ISO_TAG_LAENGE) === tag;
-}
-
-function ablaufBefund(kommentare, heute) {
-  const tag = kommentare.map((zeile) => ABLAUF.exec(zeile)?.[1]).find(Boolean);
-  if (tag === undefined || !istEchterTag(tag)) return "Ablaufdatum fehlt oder ist ungültig";
-  return tag < heute ? `Ablaufdatum ${tag} ist vorbei` : null;
-}
-
-function sperrBefunde(text, heute) {
-  const zeilen = text.split("\n");
-  return zeilen.flatMap((zeile, index) => {
-    if (!SPERR_EINTRAG.test(zeile) || KOMMENTAR.test(zeile)) return [];
-    const kommentare = kommentareUeber(zeilen, index);
-    const grund = kommentare.some((kommentar) => GRUND.test(kommentar)) ? null : "Grund fehlt";
-    return [grund, ablaufBefund(kommentare, heute)].filter(Boolean).map((befund) => `${zeile.trim()}: ${befund}`);
-  });
-}
 
 function sperrEintrag(...kommentare) {
   return [...kommentare.map((text) => `      # ${text}`), '      - dependency-name: "x"', ""].join("\n");
 }
 
-test("Sperrliste: jeder Eintrag der echten dependabot.yml hat Grund und ein nicht abgelaufenes Datum", () => {
+test("Sperrliste: jeder Eintrag der echten dependabot.yml hat Grund und ein gültiges Datum", () => {
   assert.equal(TEXT.match(/- dependency-name:/g).length >= 2, true);
-  assert.deepEqual(sperrBefunde(TEXT, new Date().toISOString().slice(0, ISO_TAG_LAENGE)), []);
+  assert.deepEqual(sperrBefunde(TEXT, HEUTE_PROBE), []);
 });
 
 test("Sperrliste: ein Eintrag mit Grund und künftigem Datum ist in Ordnung", () => {

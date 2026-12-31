@@ -6,7 +6,6 @@ import { VOLL } from "./lasttest-zusammenfassung-welt.js";
 import { COMMIT } from "./staging-zugaenge.js";
 
 const COMMIT_KURZ = 7;
-const FRIST_MS = 300;
 const NOCH_KEINER = /noch kein Verlauf/i;
 const VERLAUF_FEHLT = /Verlauf[^.]*fehlt|fehlt[^.]*Verlauf/i;
 const FUENF = [140, 145, 150, 155, 160];
@@ -89,9 +88,9 @@ const mitDownload = (download) => laeufe(FUENF).map((lauf, stelle) => (stelle ==
 const LAEDT_NICHT = [
   ["GitHub die Liste mit 500 beantwortet", { github: "gestört" }, /500/],
   ["GitHub nicht erreichbar ist", { github: "nicht erreichbar" }, /fetch failed|nicht erreichbar/i],
-  ["GitHub auf die Frage nach der Liste nie antwortet", { github: "hängt", fristMs: FRIST_MS }, /Frist|Zeit|Sekunde|Minute/i],
+  ["GitHub auf die Frage nach der Liste nie antwortet", { github: "hängt", fristLaeuftBeimHaengenAb: true }, /Frist von 120 Sekunden/],
   ["einer der Downloads scheitert", { vorher: mitDownload("scheitert") }, /502/],
-  ["einer der Downloads hängt", { vorher: mitDownload("hängt"), fristMs: FRIST_MS }, /Frist|Zeit|Sekunde|Minute/i],
+  ["einer der Downloads hängt", { vorher: mitDownload("hängt"), fristLaeuftBeimHaengenAb: true }, /Frist von 120 Sekunden/],
 ];
 
 for (const [fall, lage, grund] of LAEDT_NICHT) {
