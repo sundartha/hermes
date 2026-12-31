@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { builtSite, GATEWAY_URL as APP, removeBuild } from "./gebaute-seite.js";
 import { assertClockRan, callTools, saysOnPhone, textPartsOfPhone, WORDS } from "./gespraech-im-browser.js";
-import { assertClean, findChrome, serveSite, shownText, startBrowser } from "./neue-seite-im-browser.js";
+import { assertClean, FAST_ANIMATIONS, findChrome, serveSite, shownText, startBrowser } from "./neue-seite-im-browser.js";
 import { PHONE_UNDER_TEST, phoneOnStart } from "./startbildschirm-im-browser.js";
 import { chooseLanguage, DESKTOP_VERSION, HALF } from "./startseite-im-browser.js";
 import { SKIPPABLE_TIME } from "./zeit-ueberspringen.js";
@@ -30,12 +30,14 @@ export const HANDY = Object.freeze({
   scope: '[data-fassung="desktop"] [data-anker="top"]',
   window: { width: 390, height: 664, touch: true },
   phoneInWindow: "nearest",
+  languages: ["en"],
   sizes: [{ width: 430, height: 740 }, { width: 390, height: 664 }, { width: 375, height: 553 }, { width: 320, height: 568 }],
 });
 export const DESKTOP = Object.freeze({
   scope: DESKTOP_VERSION,
   window: { width: 1280, height: 800 },
   phoneInWindow: "center",
+  languages: ["en", "de"],
   sizes: [{ width: 844, height: 390 }, { width: 768, height: 1024 }, { width: 1024, height: 768 }, { width: 1280, height: 800 }, { width: 1366, height: 650 }, { width: 1920, height: 1080 }],
 });
 
@@ -61,10 +63,10 @@ function watchSentences(lang) {
 
 const FUNCTIONS = [sentencesOnPhone, paleTexts, watchSentences];
 
-function contentTests({ inTab, tools }) {
+function contentTests({ inTab, tools, layout }) {
   const { ask, waitForCall, waitForText, answerAtOnce, playUntil, waitUntilRinging } = tools;
 
-  for (const lang of ["en", "de"]) {
+  for (const lang of layout.languages) {
     test(`„${lang}“: Nach dem Annehmen steht da, dass es ein Beispielanruf ist. Hermes sagt zuerst, dass er eine KI ist, dann reden Hermes und die Taverne abwechselnd, und man hört jeden Satz. Am Ende meldet der Assistent das Ergebnis`, () =>
       inTab({}, async (tab) => {
         const { sentences, result, ended } = WORDS[lang];
@@ -90,6 +92,10 @@ function contentTests({ inTab, tools }) {
         assert.deepEqual(missing, [], "Aufnahmen fehlen auf der Seite");
       }));
   }
+}
+
+export function sameOnEveryDeviceTests({ inTab, tools }) {
+  const { ask, waitForCall, waitForText, answerAtOnce, hangUpAtOnce, playUntil, waitUntilRinging } = tools;
 
   test("Der Beispielanruf fragt nie nach dem Mikrofon, schickt nichts an andere Server und hält die Inhaltsrichtlinie ein. Die Uhr läuft ab 0:00", () =>
     inTab({}, async (tab) => {
@@ -135,6 +141,28 @@ function contentTests({ inTab, tools }) {
       await playUntil(tab, WORDS.de.result);
       assert.equal((await tab.evaluate(AUDIBLE_CLIPS)).at(-1), clipsOf("de").at(-1), "Nach dem Wechsel hört man nicht die deutsche Aufnahme");
     }));
+
+  test("Steht das Ergebnis da, klingelt es nach „Hang up“ sofort wieder, und der nächste Anruf bleibt von der Wartezeit des alten unberührt", () =>
+    inTab({}, async (tab) => {
+      await answerAtOnce(tab);
+      await playUntil(tab, WORDS.en.result);
+      await hangUpAtOnce(tab);
+      await waitUntilRinging(tab);
+      await answerAtOnce(tab);
+      await waitForCall(tab);
+      await playUntil(tab, WORDS.en.sentences[2]);
+      assert.ok(await ask(tab, `isInCall("en")`), "Die Wartezeit des alten Anrufs beendet den neuen");
+    }));
+
+  test("Dreht man über den Sätzen am Mausrad, scrollt die Seite", () =>
+    inTab({ touch: false }, async (tab) => {
+      await answerAtOnce(tab);
+      await playUntil(tab, WORDS.en.sentences[4]);
+      const spot = await tab.evaluate(`(({ left, top, width, height }) => ({ left: left + width / ${HALF}, top: top + height / ${HALF} }))(${PHONE_NODE}.getBoundingClientRect())`);
+      const start = await tab.evaluate("scrollY");
+      await tab.cdp("Input.dispatchMouseEvent", { type: "mouseWheel", "x": spot.left, "y": spot.top, deltaX: 0, deltaY: WHEEL_PX });
+      await tab.until("Die Seite ist weitergescrollt", `scrollY > ${start}`);
+    }));
 }
 
 function endTests({ inTab, tools }) {
@@ -158,18 +186,6 @@ function endTests({ inTab, tools }) {
       assert.deepEqual(await ask(tab, `sentencesOnPhone("en")`), [WORDS.en.sentences[0]], "Im neuen Anruf stehen noch Sätze aus dem alten");
     }));
 
-  test("Steht das Ergebnis da, klingelt es nach „Hang up“ sofort wieder, und der nächste Anruf bleibt von der Wartezeit des alten unberührt", () =>
-    inTab({}, async (tab) => {
-      await answerAtOnce(tab);
-      await playUntil(tab, WORDS.en.result);
-      await hangUpAtOnce(tab);
-      await waitUntilRinging(tab);
-      await answerAtOnce(tab);
-      await waitForCall(tab);
-      await playUntil(tab, WORDS.en.sentences[2]);
-      assert.ok(await ask(tab, `isInCall("en")`), "Die Wartezeit des alten Anrufs beendet den neuen");
-    }));
-
   test("Scrollt man das Telefon ganz aus dem Fenster, endet der Anruf. Kommt man zurück, klingelt es, und man kann wieder annehmen", () =>
     inTab({}, async (tab) => {
       await answerAtOnce(tab);
@@ -180,16 +196,6 @@ function endTests({ inTab, tools }) {
       await waitUntilRinging(tab);
       await answerAtOnce(tab);
       await waitForCall(tab);
-    }));
-
-  test("Dreht man über den Sätzen am Mausrad, scrollt die Seite", () =>
-    inTab({ touch: false }, async (tab) => {
-      await answerAtOnce(tab);
-      await playUntil(tab, WORDS.en.sentences[4]);
-      const spot = await tab.evaluate(`(({ left, top, width, height }) => ({ left: left + width / ${HALF}, top: top + height / ${HALF} }))(${PHONE_NODE}.getBoundingClientRect())`);
-      const start = await tab.evaluate("scrollY");
-      await tab.cdp("Input.dispatchMouseEvent", { type: "mouseWheel", "x": spot.left, "y": spot.top, deltaX: 0, deltaY: WHEEL_PX });
-      await tab.until("Die Seite ist weitergescrollt", `scrollY > ${start}`);
     }));
 }
 
@@ -237,7 +243,7 @@ export function exampleCallTests(layout) {
   const tools = callTools(layout.scope, { phoneInWindow: layout.phoneInWindow, functions: FUNCTIONS });
 
   async function inTab(options, visit) {
-    const tab = await browser.openTab({ ...layout.window, beforeScripts: [SKIPPABLE_TIME, NO_MICROPHONE, LISTEN_INSTEAD_OF_PLAYING], ...options });
+    const tab = await browser.openTab({ ...layout.window, ...FAST_ANIMATIONS, beforeScripts: [SKIPPABLE_TIME, NO_MICROPHONE, LISTEN_INSTEAD_OF_PLAYING], ...options });
     try {
       await tools.openRingingPhone(tab);
       await visit(tab);

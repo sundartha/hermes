@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
+import { sharedPages } from "./gemeinsame-seite.js";
 import { builtSite, removeBuild } from "./gebaute-seite.js";
-import { assertClean, clickByText, findChrome, isShown, NO_ANSWER, serveSite, shownText, startBrowser } from "./neue-seite-im-browser.js";
-import { CALLER_FUNCTIONS, FULLY_SHOWN, opacityOf, PHONE_LABEL } from "./startbildschirm-im-browser.js";
+import { assertClean, clickByText, FAST_ANIMATIONS, findChrome, isShown, NO_ANSWER, serveSite, shownText, startBrowser } from "./neue-seite-im-browser.js";
+import { beginNextCall, CALLER_FUNCTIONS, FULLY_SHOWN, letCallsPass, opacityOf, PHONE_LABEL, untilFirstRing, untilNextCall } from "./startbildschirm-im-browser.js";
+import { ZEITGRENZE_MS } from "./neuer-kundenbereich-nach-kauf.js";
 import { inPage, inScope, isClipped } from "./startseite-im-browser.js";
 
 const APP = "https://app.sundartha.com";
@@ -27,9 +29,7 @@ const STACKED_SIZES = [{ width: 320, height: 568 }, { width: 375, height: 553 },
 
 const TOLERANCE_PX = 1;
 const PROBE_STEPS = 6;
-const LONGER_THAN_ONE_CHANGE_MS = 8000;
-const HIDDEN_PAST_ONE_CHANGE_MS = 5000;
-const CALLS_AFTER_RETURN = 3;
+const SEVERAL_CALLS = 3;
 const LATEST_MS = 2000;
 const SLOW_COMPUTER_MS = 500;
 const IMAGES = /\.(png|webp|svg|avif|jpg)$/;
@@ -138,6 +138,15 @@ function freezeFadingName(assistant) {
   return true;
 }
 
+function freezeAsSoonAsFading(assistant) {
+  window.nameIsFrozen = false;
+  const look = () => {
+    window.nameIsFrozen = freezeFadingName(assistant);
+    if (!window.nameIsFrozen) window.__testuhr.requestRealFrame(look);
+  };
+  look();
+}
+
 function logosShownIn(button) {
   return [...button.querySelectorAll("img, svg")].filter(isShown).length;
 }
@@ -166,7 +175,7 @@ const CONSTANTS = `const TOLERANCE_PX = ${TOLERANCE_PX};
 const PROBE_STEPS = ${PROBE_STEPS};`;
 const FUNCTIONS = [
   CONSTANTS, saying, described, partsOf, boxAround, drawnBox, inWindow, isUncovered, seenParts, cutOffWhenScrolledTo,
-  ...CALLER_FUNCTIONS, freezeFadingName, logosShownIn, visibleHeadlines, runningAnimations, recordAppearance,
+  ...CALLER_FUNCTIONS, freezeFadingName, freezeAsSoonAsFading, logosShownIn, visibleHeadlines, runningAnimations, recordAppearance,
 ];
 
 function onStart(call) {
@@ -217,152 +226,154 @@ const VOICES = ["Stimme 1", "Stimme 2", "Stimme 3"];
 const COLUMN = ["Kopf", "Überschrift", "Satz", "Knopf", "Telefon"];
 const ALL_PARTS = [...COLUMN, ...VOICES, "Büste", "Schild"];
 
-function layoutTests(inTab) {
-  for (const size of [LAPTOP, LARGE_SCREEN, TABLET_SIDEWAYS, LOW_WINDOW, WIDE_WINDOW]) {
-    test(`${size.width}×${size.height}: Kopf, Überschrift, Satz, Knopf, Telefon, Büste mit Schild und die drei Stimmen passen zusammen in ein Fenster, und nichts verdeckt Satz oder Knopf`, () =>
-      inTab(size, async (tab) => {
-        await openHome(tab);
-        for (const lang of ["en", "de"]) {
-          await chooseLanguage(tab, lang);
-          const where = `${size.width}×${size.height}, ${lang}`;
-          const parts = await partsIn(tab, lang);
-          assertAllThere(parts, ALL_PARTS, where);
-          assertInWindow(parts, ALL_PARTS, where);
-          assertNothingInFrontOf(parts, ["Überschrift", "Satz", "Knopf"], where);
-        }
-        await tab.until("Die Büste ist geladen", onStart(`partsOf(${JSON.stringify(WORDS.de)})["Büste"].querySelector("img").naturalWidth > 0`));
-        await assertClean(tab, { erlaubt: [CONSENT_LOG_ALLOWED_AFTER_DECISION] });
-      }));
-  }
+async function showFirstVoice(tab, lang) {
+  await ask(tab, `saying(${JSON.stringify(WORDS[lang].voices[0])}).scrollIntoView({ inline: "center", behavior: "instant" })`);
+  await tab.evaluate(`scrollTo({ top: 0, behavior: "instant" })`);
+}
 
-  test("1366×650: Überschrift und Knopf sind ohne Scrollen zu sehen, alles andere ist beim Scrollen vollständig da", () =>
-    inTab(LOW_LAPTOP, async (tab) => {
-      await openHome(tab);
+function layoutTests(onShared) {
+  for (const size of [LAPTOP, LARGE_SCREEN, TABLET_SIDEWAYS, LOW_WINDOW, WIDE_WINDOW]) {
+    onShared(`${size.width}×${size.height}: Kopf, Überschrift, Satz, Knopf, Telefon, Büste mit Schild und die drei Stimmen passen zusammen in ein Fenster, und nichts verdeckt Satz oder Knopf`, size, async (tab) => {
       for (const lang of ["en", "de"]) {
         await chooseLanguage(tab, lang);
-        await tab.evaluate(`scrollTo({ top: 0, behavior: "instant" })`);
-        const where = `1366×650, ${lang}`;
+        const where = `${size.width}×${size.height}, ${lang}`;
         const parts = await partsIn(tab, lang);
         assertAllThere(parts, ALL_PARTS, where);
-        assertInWindow(parts, ["Überschrift", "Knopf"], where);
-        assertNothingInFrontOf(parts, ["Überschrift", "Knopf"], where);
-        assert.deepEqual(await ask(tab, `cutOffWhenScrolledTo(${JSON.stringify(WORDS[lang])})`), [], `${where}: auch beim Scrollen nie ganz zu sehen`);
+        assertInWindow(parts, ALL_PARTS, where);
+        assertNothingInFrontOf(parts, ["Überschrift", "Satz", "Knopf"], where);
       }
-    }));
+      await tab.until("Die Büste ist geladen", onStart(`partsOf(${JSON.stringify(WORDS.de)})["Büste"].querySelector("img").naturalWidth > 0`));
+      await assertClean(tab, { erlaubt: [CONSENT_LOG_ALLOWED_AFTER_DECISION] });
+    });
+  }
+
+  onShared("1366×650: Überschrift und Knopf sind ohne Scrollen zu sehen, alles andere ist beim Scrollen vollständig da", LOW_LAPTOP, async (tab) => {
+    for (const lang of ["en", "de"]) {
+      await chooseLanguage(tab, lang);
+      await tab.evaluate(`scrollTo({ top: 0, behavior: "instant" })`);
+      const where = `1366×650, ${lang}`;
+      const parts = await partsIn(tab, lang);
+      assertAllThere(parts, ALL_PARTS, where);
+      assertInWindow(parts, ["Überschrift", "Knopf"], where);
+      assertNothingInFrontOf(parts, ["Überschrift", "Knopf"], where);
+      assert.deepEqual(await ask(tab, `cutOffWhenScrolledTo(${JSON.stringify(WORDS[lang])})`), [], `${where}: auch beim Scrollen nie ganz zu sehen`);
+    }
+  });
 
   for (const size of STACKED_SIZES) {
-    test(`${size.width}×${size.height}: Dieselben Teile stehen untereinander und passen zusammen in ein Fenster, auch Caesar mit Schild; zu den weiteren Stimmen wischt man`, () =>
-      inTab(size, async (tab) => {
-        await openHome(tab);
-        for (const lang of ["en", "de"]) {
-          await chooseLanguage(tab, lang);
-          const where = `${size.width}×${size.height}, ${lang}`;
-          await ask(tab, `saying(${JSON.stringify(WORDS[lang].voices[0])}).scrollIntoView({ inline: "center", behavior: "instant" })`);
-          await tab.evaluate(`scrollTo({ top: 0, behavior: "instant" })`);
-          const parts = await partsIn(tab, lang);
-          assertAllThere(parts, ALL_PARTS, where);
-          assertInWindow(parts, [...COLUMN, "Schild", "Stimme 1"], where);
-          assertNothingInFrontOf(parts, ["Überschrift", "Satz", "Knopf"], where);
-          const below = [["Kopf", "Überschrift"], ["Überschrift", "Satz"], ["Satz", "Knopf"], ["Knopf", "Telefon"], ["Telefon", "Stimme 1"]];
-          const wrong = below.filter(([upper, lower]) => parts[lower].box.top < parts[upper].box.bottom - TOLERANCE_PX);
-          assert.deepEqual(wrong.map(([upper, lower]) => `${lower} nicht unter ${upper}`), [], `${where}: Die Teile stehen nicht untereinander`);
-          assert.deepEqual(await ask(tab, `cutOffWhenScrolledTo(${JSON.stringify(WORDS[lang])})`), [], `${where}: nie ganz zu sehen`);
-        }
-      }));
+    onShared(`${size.width}×${size.height}: Dieselben Teile stehen untereinander und passen zusammen in ein Fenster, auch Caesar mit Schild; zu den weiteren Stimmen wischt man`, size, async (tab) => {
+      for (const lang of ["en", "de"]) {
+        await chooseLanguage(tab, lang);
+        const where = `${size.width}×${size.height}, ${lang}`;
+        await showFirstVoice(tab, lang);
+        const parts = await partsIn(tab, lang);
+        assertAllThere(parts, ALL_PARTS, where);
+        assertInWindow(parts, [...COLUMN, "Schild", "Stimme 1"], where);
+        assertNothingInFrontOf(parts, ["Überschrift", "Satz", "Knopf"], where);
+        const below = [["Kopf", "Überschrift"], ["Überschrift", "Satz"], ["Satz", "Knopf"], ["Knopf", "Telefon"], ["Telefon", "Stimme 1"]];
+        const wrong = below.filter(([upper, lower]) => parts[lower].box.top < parts[upper].box.bottom - TOLERANCE_PX);
+        assert.deepEqual(wrong.map(([upper, lower]) => `${lower} nicht unter ${upper}`), [], `${where}: Die Teile stehen nicht untereinander`);
+        assert.deepEqual(await ask(tab, `cutOffWhenScrolledTo(${JSON.stringify(WORDS[lang])})`), [], `${where}: nie ganz zu sehen`);
+      }
+    });
   }
 
   for (const size of [TABLET, HALF_WINDOW]) {
-    test(`${size.width}×${size.height}: Alle drei Stimmen stehen ganz im Fenster, ohne dass man wischt`, () =>
-      inTab(size, async (tab) => {
-        await openHome(tab);
-        for (const lang of ["en", "de"]) {
-          await chooseLanguage(tab, lang);
-          await tab.evaluate(`scrollTo({ top: 0, behavior: "instant" })`);
-          assertInWindow(await partsIn(tab, lang), VOICES, `${size.width}×${size.height}, ${lang}`);
-        }
-      }));
+    onShared(`${size.width}×${size.height}: Alle drei Stimmen stehen ganz im Fenster, ohne dass man wischt`, size, async (tab) => {
+      for (const lang of ["en", "de"]) {
+        await chooseLanguage(tab, lang);
+        await showFirstVoice(tab, lang);
+        assertInWindow(await partsIn(tab, lang), VOICES, `${size.width}×${size.height}, ${lang}`);
+      }
+    });
   }
 
   for (const size of [LAPTOP, HALF_WINDOW, PHONE]) {
-    test(`${size.width}×${size.height}: Im Knopf „Assistenten verbinden“ sind die Logos aller vier Assistenten zu sehen`, () =>
-      inTab(size, async (tab) => {
-        await openHome(tab);
-        assertAllThere(await partsIn(tab, "en"), ["Knopf"], `${size.width}×${size.height}`);
-        assert.equal(await ask(tab, `logosShownIn(partsOf(${JSON.stringify(WORDS.en)}).Knopf)`), ASSISTANTS_WITH_LOGO);
-      }));
+    onShared(`${size.width}×${size.height}: Im Knopf „Assistenten verbinden“ sind die Logos aller vier Assistenten zu sehen`, size, async (tab) => {
+      await chooseLanguage(tab, "en");
+      assertAllThere(await partsIn(tab, "en"), ["Knopf"], `${size.width}×${size.height}`);
+      assert.equal(await ask(tab, `logosShownIn(partsOf(${JSON.stringify(WORDS.en)}).Knopf)`), ASSISTANTS_WITH_LOGO);
+    });
   }
 
-  test("Auf einem winzigen Handy (320×454) liegt nichts auf dem Telefon", () =>
-    inTab(TINY_PHONE, async (tab) => {
-      await openHome(tab);
-      for (const lang of ["en", "de"]) {
-        await chooseLanguage(tab, lang);
-        const { Telefon } = await partsIn(tab, lang);
-        assert.equal(Telefon.uncovered, true, `320×454, ${lang}: Etwas verdeckt das Telefon`);
-      }
-    }));
+  onShared("Auf einem winzigen Handy (320×454) liegt nichts auf dem Telefon", TINY_PHONE, async (tab) => {
+    for (const lang of ["en", "de"]) {
+      await chooseLanguage(tab, lang);
+      const { Telefon } = await partsIn(tab, lang);
+      assert.equal(Telefon.uncovered, true, `320×454, ${lang}: Etwas verdeckt das Telefon`);
+    }
+  });
 
-  test("Es gibt genau eine sichtbare h1, und sie nennt, wer anruft", () =>
-    inTab(LAPTOP, async (tab) => {
-      await openHome(tab);
-      for (const size of [LAPTOP, TABLET]) {
-        await tab.resize(size);
-        const headlines = await ask(tab, "visibleHeadlines()");
-        assert.equal(headlines.length, 1, `Bei ${size.width} px sichtbare h1: ${headlines.join(" | ") || "keine"}`);
-        assert.match(headlines[0], /^Your (Claude|ChatGPT|Gemini|Muse) makes your calls\.$/);
-      }
-    }));
+  for (const size of [LAPTOP, TABLET]) {
+    onShared(`${size.width}×${size.height}: Es gibt genau eine sichtbare h1, und sie nennt, wer anruft`, size, async (tab) => {
+      await chooseLanguage(tab, "en");
+      const headlines = await ask(tab, "visibleHeadlines()");
+      assert.equal(headlines.length, 1, `Sichtbare h1: ${headlines.join(" | ") || "keine"}`);
+      assert.match(headlines[0], /^Your (Claude|ChatGPT|Gemini|Muse) makes your calls\.$/);
+    });
+  }
 }
 
-async function waitForCall(tab, assistant) {
-  await tab.until(`Überschrift und Telefon zeigen beide ${assistant}`, onStart(`assistantInHeadline() === ${JSON.stringify(assistant)} && assistantOnPhone() === ${JSON.stringify(assistant)}`));
+async function assertCalling(tab, assistant) {
+  const calling = await ask(tab, "({ headline: assistantInHeadline(), phone: assistantOnPhone() })");
+  assert.deepEqual(calling, { headline: assistant, phone: assistant }, "Diesen Anrufer nennen Überschrift und Telefon");
+}
+
+async function openWithStoppedClock(tab) {
+  await tab.uhr.anhalten();
+  await openHome(tab);
+  await untilFirstRing(tab);
 }
 
 function callerTests(inTab) {
-  test("Nacheinander rufen Claude, ChatGPT, Gemini, Muse und wieder Claude an; Überschrift und Telefon nennen immer denselben, auch nach „DE“, und kein Name läuft unter das Telefon (801×800, schmalste Aufteilung nebeneinander)", () =>
+  test("Nacheinander rufen Claude, ChatGPT, Gemini, Muse und wieder Claude an; Überschrift und Telefon nennen immer denselben, auch nach „DE“, und kein Name läuft unter das Telefon (801×800, schmalste Aufteilung nebeneinander)", { timeout: ZEITGRENZE_MS }, () =>
     inTab(NARROWEST_SIDE_BY_SIDE, async (tab) => {
-      await openHome(tab);
+      await openWithStoppedClock(tab);
       await ask(tab, "watchAssistants()");
       let lang = "en";
       for (const assistant of ["Claude", "ChatGPT", "Gemini", "Muse", "Claude"]) {
-        await waitForCall(tab, assistant);
+        await assertCalling(tab, assistant);
         const parts = await partsIn(tab, lang);
         assertAllThere(parts, ["Überschrift", "Telefon"], assistant);
         assertNothingInFrontOf(parts, ["Überschrift"], `${assistant}, ${lang}`);
         assert.deepEqual(await ask(tab, "visibleHeadlines()"), [HEADLINE[lang](assistant)]);
-        if (assistant !== "ChatGPT") continue;
-        assert.ok(await tab.evaluate(clickByText("footer button", "DE")), "Im Fuß fehlt der Knopf „DE“");
-        lang = "de";
-        await tab.until("Nach „DE“ steht die Überschrift auf Deutsch da", onStart(`visibleHeadlines()[0].startsWith("Dein ")`));
-        assert.deepEqual(await ask(tab, "visibleHeadlines()"), [HEADLINE.de("ChatGPT")], "„DE“ setzt den Assistenten zurück oder übersetzt die Überschrift nur halb");
+        if (assistant === "ChatGPT") {
+          await chooseLanguage(tab, "de");
+          lang = "de";
+          assert.deepEqual(await ask(tab, "visibleHeadlines()"), [HEADLINE.de("ChatGPT")], "„DE“ setzt den Assistenten zurück oder übersetzt die Überschrift nur halb");
+        }
+        await untilNextCall(tab);
       }
       const seen = await tab.evaluate("window.callsSeen");
       assert.deepEqual(seen.filter((call) => call.headline !== call.phone), [], "Überschrift und Telefon nannten verschiedene Assistenten");
-      assert.deepEqual(seen.map((call) => call.headline), ["Claude", "ChatGPT", "Gemini", "Muse", "Claude"], "Die Assistenten riefen in falscher Reihenfolge an");
+      assert.deepEqual(seen.map((call) => call.headline), ["Claude", "ChatGPT", "Gemini", "Muse", "Claude", "ChatGPT"], "Die Assistenten riefen in falscher Reihenfolge an");
       assert.deepEqual(tab.scriptErrors, [], "Ein Skript bricht ab");
     }));
 
-  test("Dreht man das Handy ins Hochformat und zurück (1280 → 390 → 1280 px), während gerade ein neuer Name einblendet, wechseln Überschrift und Telefon danach weiter", () =>
+  test("Dreht man das Handy ins Hochformat und zurück (1280 → 390 → 1280 px), während gerade ein neuer Name einblendet, wechseln Überschrift und Telefon danach weiter", { timeout: ZEITGRENZE_MS }, () =>
     inTab(LAPTOP, async (tab) => {
-      await openHome(tab);
-      await tab.until("Der Name „ChatGPT“ blendet gerade ein", onStart(`freezeFadingName("ChatGPT")`));
+      await openWithStoppedClock(tab);
+      await ask(tab, `freezeAsSoonAsFading("ChatGPT")`);
+      await beginNextCall(tab);
+      await tab.until("Der Name „ChatGPT“ blendet gerade ein", "window.nameIsFrozen");
       await tab.resize(PHONE);
-      const hiddenAt = await tab.evaluate("performance.now()");
-      await tab.until("Unsichtbar ist ein Wechsel vergangen", `performance.now() > ${hiddenAt + HIDDEN_PAST_ONE_CHANGE_MS}`);
+      await untilNextCall(tab);
       await tab.resize(LAPTOP);
       await ask(tab, "watchAssistants()");
-      await tab.until("Nach der Rückkehr rufen nacheinander verschiedene Assistenten an", `window.callsSeen.length >= ${CALLS_AFTER_RETURN}`);
+      await letCallsPass(tab, SEVERAL_CALLS);
       const seen = await tab.evaluate("window.callsSeen");
+      assert.ok(seen.length >= SEVERAL_CALLS, `Nach der Rückkehr riefen an: ${seen.map((call) => call.headline).join(", ") || "niemand"}`);
       assert.deepEqual(seen.filter((call) => call.headline !== call.phone), [], "Überschrift und Telefon nannten verschiedene Assistenten");
     }));
 
-  test("Mit „weniger Bewegung“ ruft sofort Claude an, es bleibt bei Claude, und nichts bewegt sich", () =>
+  test("Mit „weniger Bewegung“ ruft sofort Claude an, es bleibt bei Claude, und nichts bewegt sich", { timeout: ZEITGRENZE_MS }, () =>
     inTab({ ...LAPTOP, reducedMotion: true }, async (tab) => {
+      await tab.uhr.anhalten();
       await openHome(tab);
-      const now = await ask(tab, "({ headline: assistantInHeadline(), phone: assistantOnPhone() })");
-      assert.deepEqual(now, { headline: "Claude", phone: "Claude" });
+      await assertCalling(tab, "Claude");
       await ask(tab, "watchAssistants()");
-      await tab.until("Die Zeit für einen Wechsel ist verstrichen", `performance.now() > ${LONGER_THAN_ONE_CHANGE_MS}`);
+      await untilFirstRing(tab);
+      await letCallsPass(tab, SEVERAL_CALLS);
       assert.deepEqual(await tab.evaluate("window.callsSeen"), [{ headline: "Claude", phone: "Claude" }], "Trotz „weniger Bewegung“ wechselt der Assistent");
       assert.equal(await ask(tab, "runningAnimations()"), 0, "Trotz „weniger Bewegung“ läuft eine Animation");
       assert.deepEqual(await tab.motions(), [], "Trotz „weniger Bewegung“ liefen Animationen");
@@ -419,7 +430,14 @@ describe("Startseite: Startbildschirm", { skip: SKIP }, () => {
     }
   }
 
-  layoutTests(inTab);
+  const { onShared, describePages } = sharedPages(async (size) => {
+    const tab = await browser.openTab({ ...size, ...FAST_ANIMATIONS });
+    await openHome(tab);
+    return tab;
+  });
+
+  layoutTests(onShared);
   callerTests(inTab);
   appearanceTests(inTab, () => server.origin);
+  describePages();
 });

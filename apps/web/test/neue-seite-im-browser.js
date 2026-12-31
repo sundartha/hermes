@@ -38,6 +38,7 @@ const SWIPE_STEP_PX = 50;
 const FINGER_RESTS_MS = 200;
 const FINGERS = 5;
 export const TOUCH_DEVICE_EVEN_WHILE_LEAVING = Object.freeze(["--blink-settings=primaryPointerType=2,availablePointerTypes=2,primaryHoverType=1,availableHoverTypes=1"]);
+export const FAST_ANIMATIONS = Object.freeze({ animationSpeed: 8 });
 export const NO_ANSWER = Symbol("keine Antwort");
 const VIOLATIONS = "__cspVerstoesse";
 const MOTIONS = "__bewegungen";
@@ -379,7 +380,12 @@ function pageTools(send, sessionId, isClockStopped) {
   return { reach, evaluate, onFinalPage, until, settle, holdKey, press, clickAt, clickOn };
 }
 
-async function imitateVisitor(send, sessionId, { userAgent, browserLanguage, reducedMotion, contrastTheme, touch = false }) {
+async function playAnimationsAt(playbackRate, send, sessionId) {
+  await send("Animation.enable", {}, sessionId);
+  await send("Animation.setPlaybackRate", { playbackRate }, sessionId);
+}
+
+async function imitateVisitor(send, sessionId, { userAgent, browserLanguage, reducedMotion, contrastTheme, touch = false, animationSpeed }) {
   const language = browserLanguage.split("-")[0];
   await send("Emulation.setUserAgentOverride", { userAgent, acceptLanguage: `${browserLanguage},${language}` }, sessionId);
   await send("Emulation.setLocaleOverride", { locale: browserLanguage }, sessionId);
@@ -389,6 +395,7 @@ async function imitateVisitor(send, sessionId, { userAgent, browserLanguage, red
   const motion = { name: "prefers-reduced-motion", value: reducedMotion ? "reduce" : "no-preference" };
   const contrast = contrastTheme ? [{ name: "forced-colors", value: "active" }, { name: "prefers-color-scheme", value: contrastTheme }] : [];
   await send("Emulation.setEmulatedMedia", { features: [motion, ...contrast] }, sessionId);
+  if (animationSpeed) await playAnimationsAt(animationSpeed, send, sessionId);
 }
 
 function inputTools(send, sessionId) {
@@ -531,7 +538,7 @@ export async function startBrowser(chrome, origin, browserArgs = []) {
     if (page) page.handle(message);
   });
 
-  async function openTab({ width, height, browserLanguage = "en-US", reducedMotion = false, contrastTheme = null, answer = () => null, cutout = 0, beforeScripts = [], userAgent = ownUserAgent, touch }) {
+  async function openTab({ width, height, browserLanguage = "en-US", reducedMotion = false, contrastTheme = null, answer = () => null, cutout = 0, beforeScripts = [], userAgent = ownUserAgent, touch, animationSpeed }) {
     const { browserContextId } = await send("Target.createBrowserContext", { disposeOnDetach: true });
     const { targetId } = await send("Target.createTarget", { url: "about:blank", browserContextId });
     const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
@@ -545,7 +552,7 @@ export async function startBrowser(chrome, origin, browserArgs = []) {
     const { reach, evaluate, onFinalPage, until, settle, holdKey, press, clickAt, clickOn } = pageTools(send, sessionId, () => clock.isStopped());
     const clock = browserClock({ send: (method, params) => send(method, params, sessionId), loads: page.loads, onFinalPage, requests: open });
     for (const source of beforeScripts) await clock.addPageScript(source);
-    await imitateVisitor(send, sessionId, { userAgent, browserLanguage, reducedMotion, contrastTheme, touch });
+    await imitateVisitor(send, sessionId, { userAgent, browserLanguage, reducedMotion, contrastTheme, touch, animationSpeed });
     const setSize = (size) =>
       send("Emulation.setDeviceMetricsOverride", { width: size.width, height: size.height, deviceScaleFactor: 1, mobile: false }, sessionId);
     await setSize({ width, height });

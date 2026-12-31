@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { describeHome, partAt } from "./halte-im-browser.js";
-import { whenScrollingRests } from "./neue-seite-im-browser.js";
+import { FAST_ANIMATIONS, whenScrollingRests } from "./neue-seite-im-browser.js";
 import { DESKTOP_VERSION, inPage, sceneStops, scrollToSection } from "./startseite-im-browser.js";
 
 const LAPTOP = Object.freeze({ width: 1440, height: 900 });
@@ -87,10 +87,13 @@ function stopTests(onComputer) {
 }
 
 function resizeTests(onComputer) {
-  const WAYS_DOWN = { "mit dem Mausrad": (tab) => turnThroughPage(tab, WHEEL_TURN_PX), "mit der Taste Ende": (tab) => tab.press("End") };
-  for (const [how, goDown] of Object.entries(WAYS_DOWN)) {
+  const WAYS_DOWN = {
+    "mit dem Mausrad": { size: { ...LAPTOP, ...FAST_ANIMATIONS }, goDown: (tab) => turnThroughPage(tab, WHEEL_TURN_PX) },
+    "mit der Taste Ende": { size: LAPTOP, goDown: (tab) => tab.press("End") },
+  };
+  for (const [how, { size, goDown }] of Object.entries(WAYS_DOWN)) {
     test(`Wer ${how} ans Seitenende kommt und das Fenster halbiert, bleibt am Seitenende`, () =>
-      onComputer(LAPTOP, async (tab) => {
+      onComputer(size, async (tab) => {
         await scrollToSection(tab, "fragen");
         await goDown(tab);
         await ask(tab, "whenScrollingRests()");
@@ -121,7 +124,8 @@ function freeTests(onComputer) {
 }
 
 describeHome("Startseite am Desktop: Haltepunkte beim Scrollen", (onComputer) => {
-  stopTests(onComputer);
+  const onComputerFast = (size, check) => onComputer({ ...size, ...FAST_ANIMATIONS }, check);
+  stopTests(onComputerFast);
   resizeTests(onComputer);
-  freeTests(onComputer);
+  freeTests(onComputerFast);
 });

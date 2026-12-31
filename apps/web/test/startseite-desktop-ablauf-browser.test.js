@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { assertOnlyTheThreeSteps, everyLine, undrawnWords, WORDS } from "./ablauf-im-browser.js";
 import { builtSite, removeBuild } from "./gebaute-seite.js";
-import { assertClean, clickByText, findChrome, serveSite, startBrowser } from "./neue-seite-im-browser.js";
-import { ASSISTANT_OF_LOGO, assistantInHeadline, CALLER_FUNCTIONS, FULLY_SHOWN, opacityOf } from "./startbildschirm-im-browser.js";
+import { sharedPages } from "./gemeinsame-seite.js";
+import { assertClean, clickByText, FAST_ANIMATIONS, findChrome, serveSite, startBrowser } from "./neue-seite-im-browser.js";
+import { ZEITGRENZE_MS } from "./neuer-kundenbereich-nach-kauf.js";
+import { ASSISTANT_OF_LOGO, assistantInHeadline, CALLER_FUNCTIONS, FULLY_SHOWN, letCallsPass, opacityOf, untilFirstRing } from "./startbildschirm-im-browser.js";
 import {
   assertNothingForbidden, assertOnlyLanguage, assertReadable, chooseLanguage, DESKTOP_VERSION, HALF, inPage, inScope, scrollThrough, TURNING_FUNCTIONS, wrongAboutWingInCorner,
 } from "./startseite-im-browser.js";
@@ -34,7 +36,8 @@ const TAVERN_HAS_PROMISED_MS = 7400;
 const NOTE_STOPS = [["chat", "400"], ["Hermes", "2100"], ["Taverne", "4800"], ["Hermes", "7200"], ["chat", "9000"]];
 const BARELY_SHOWN = 0.1;
 const SAME_IN_BOTH_LANGUAGES = ["Hermes"];
-const ALL_ASSISTANTS = ["ChatGPT", "Claude", "Gemini", "Muse"];
+const CALLERS_IN_WIDE_PICTURE = ["Claude", "ChatGPT", "Gemini", "Muse", "Claude"];
+const CALLERS_IN_TALL_PICTURE = ["ChatGPT", "Gemini"];
 const FINISHED = Object.freeze({ task: true, call: false, promise: true, summary: true });
 
 const READING_DIRECTION = Object.freeze({
@@ -203,11 +206,12 @@ function assistantInChat(headText) {
 }
 
 function watchAgreement(headText) {
+  const nextFrame = window.__testuhr?.requestRealFrame ?? requestAnimationFrame;
   window.agreed = [];
   const look = () => {
     const calling = assistantInHeadline();
     if (calling && calling === assistantInChat(headText) && calling !== window.agreed.at(-1)) window.agreed.push(calling);
-    requestAnimationFrame(look);
+    nextFrame(look);
   };
   look();
 }
@@ -269,7 +273,7 @@ function storyTests(onDesktop) {
   }
 
   test("Handy im Querformat (844×390): Beim Durchscrollen wird das Bild fertig, auch wenn es nie ganz hineinpasst", () =>
-    onDesktop(PHONE_SIDEWAYS, async (tab) => {
+    onDesktop({ ...PHONE_SIDEWAYS, ...FAST_ANIMATIONS }, async (tab) => {
       await scrollThrough(tab, "loslegen");
       await waitForFinishedPicture(tab);
     }));
@@ -345,74 +349,69 @@ function turningTests(onDesktop) {
 }
 
 function callerTests(onDesktop) {
-  test("Im Chatfenster steht immer das Logo des Assistenten, der oben gerade anruft, im queren wie im hohen Bild", () =>
-    onDesktop(LAPTOP, async (tab) => {
+  test("Im Chatfenster steht immer das Logo des Assistenten, der oben gerade anruft, im queren wie im hohen Bild", { timeout: ZEITGRENZE_MS }, () =>
+    onDesktop({ stoppedClock: true, ...FAST_ANIMATIONS }, async (tab) => {
       await loadPictureAndReturnToCaller(tab);
       await ask(tab, `watchAgreement(${JSON.stringify(WORDS.en.chatHead)})`, DESKTOP_VERSION);
-      for (let count = 1; count <= ALL_ASSISTANTS.length; count += 1) {
-        await tab.until(`Überschrift und Chatfenster zeigen zum ${count}. Mal einen neuen, gemeinsamen Assistenten`, `window.agreed.length >= ${count}`);
-      }
-      const seen = await tab.evaluate("window.agreed");
-      assert.deepEqual(seen.slice(0, ALL_ASSISTANTS.length).sort(), ALL_ASSISTANTS, `Nicht jeder Assistent stand zugleich in der Überschrift und im Chat: ${seen.join(", ")}`);
+      await untilFirstRing(tab);
+      await letCallsPass(tab, CALLERS_IN_WIDE_PICTURE.length - 1);
+      assert.deepEqual(await tab.evaluate("window.agreed"), CALLERS_IN_WIDE_PICTURE, "Im queren Bild zeigen Überschrift und Chatfenster nicht nacheinander gemeinsam alle Assistenten");
       await tab.resize(TABLET);
       await loadPictureAndReturnToCaller(tab);
-      const before = await tab.evaluate("window.agreed.length");
-      await tab.until("Auch im hohen Bild wechselt das Logo mit der Überschrift", `window.agreed.length > ${before} + 1`);
+      await letCallsPass(tab, CALLERS_IN_TALL_PICTURE.length);
+      assert.deepEqual(await tab.evaluate("window.agreed"), [...CALLERS_IN_WIDE_PICTURE, ...CALLERS_IN_TALL_PICTURE], "Im hohen Bild wechselt das Logo nicht mit der Überschrift");
     }));
 }
 
-function lookTests(onDesktop) {
-  test("Halb breites Browserfenster (740×990): Das Bild nutzt mindestens 90 % der Breite, und ein Strang führt vom Chat zu Hermes", () =>
-    onDesktop({ ...HALF_WINDOW, reducedMotion: true }, async (tab) => {
-      const MOST_UNUSED_PERCENT = 10;
-      await bringIntoView(tab);
-      await waitForFinishedPicture(tab);
-      const unused = await ask(tab, "unusedWidthPercent()");
-      assert.ok(unused <= MOST_UNUSED_PERCENT, `Neben dem Bild bleiben ${unused} % der Breite leer`);
-      assert.ok(await ask(tab, "taskReachesHermes()"), "Kein Strang verbindet den Chat mit Hermes");
-    }));
+function lookTests({ onDesktop, onShared }) {
+  onShared("Halb breites Browserfenster (740×990): Das Bild nutzt mindestens 90 % der Breite, und ein Strang führt vom Chat zu Hermes", { ...HALF_WINDOW, reducedMotion: true }, async (tab) => {
+    const MOST_UNUSED_PERCENT = 10;
+    await chooseLanguage(tab, "en");
+    await bringIntoView(tab);
+    await waitForFinishedPicture(tab);
+    const unused = await ask(tab, "unusedWidthPercent()");
+    assert.ok(unused <= MOST_UNUSED_PERCENT, `Neben dem Bild bleiben ${unused} % der Breite leer`);
+    assert.ok(await ask(tab, "taskReachesHermes()"), "Kein Strang verbindet den Chat mit Hermes");
+  });
 
-  test("Im Abschnitt stehen genau die drei Schritte „Du sagst, was ansteht.“, „Hermes ruft an.“ und „Die Taverne sagt zu.“, dazu die drei Aufträge zum Aussuchen, kein Werkzeugname und keine MCP-Adresse, in beiden Sprachen", () =>
-    onDesktop({ reducedMotion: true }, async (tab) => {
-      for (const lang of ["en", "de"]) {
-        await chooseLanguage(tab, lang);
-        await assertOnlyTheThreeSteps(tab, ask, { lang });
-      }
-    }));
+  onShared("Im Abschnitt stehen genau die drei Schritte „Du sagst, was ansteht.“, „Hermes ruft an.“ und „Die Taverne sagt zu.“, dazu die drei Aufträge zum Aussuchen, kein Werkzeugname und keine MCP-Adresse, in beiden Sprachen", { ...LAPTOP, reducedMotion: true }, async (tab) => {
+    for (const lang of ["en", "de"]) {
+      await chooseLanguage(tab, lang);
+      await assertOnlyTheThreeSteps(tab, ask, { lang });
+    }
+  });
 
   for (const size of [LAPTOP, TABLET]) {
-    test(`${size.width}×${size.height}: Nach „DE“ und wieder „EN“ stehen alle Sätze des Bildes in der gewählten Sprache da, auch „Hermes ruft an.“, und jedes Wort ist gezeichnet`, () =>
-      onDesktop({ ...size, reducedMotion: true }, async (tab) => {
-        for (const lang of ["de", "en"]) {
-          await chooseLanguage(tab, lang);
-          assert.deepEqual(await ask(tab, `missingInPicture(${JSON.stringify(everySentence(lang))})`), [], `Nach „${lang.toUpperCase()}“ fehlen Sätze im Bild`);
-          assert.deepEqual(await ask(tab, "undrawnInPicture()"), [], `Nach „${lang.toUpperCase()}“ stehen Wörter im Bild, sind aber nicht gezeichnet`);
-        }
-        assert.equal(tab.loads(), 1, "Die Seite wurde neu geladen");
-      }));
+    onShared(`${size.width}×${size.height}: Nach „DE“ und wieder „EN“ stehen alle Sätze des Bildes in der gewählten Sprache da, auch „Hermes ruft an.“, und jedes Wort ist gezeichnet`, { ...size, reducedMotion: true }, async (tab) => {
+      for (const lang of ["de", "en"]) {
+        await chooseLanguage(tab, lang);
+        assert.deepEqual(await ask(tab, `missingInPicture(${JSON.stringify(everySentence(lang))})`), [], `Nach „${lang.toUpperCase()}“ fehlen Sätze im Bild`);
+        assert.deepEqual(await ask(tab, "undrawnInPicture()"), [], `Nach „${lang.toUpperCase()}“ stehen Wörter im Bild, sind aber nicht gezeichnet`);
+      }
+      assert.equal(tab.loads(), 1, "Die Seite wurde neu geladen");
+    });
   }
 
   for (const size of SIZES) {
-    test(`${size.width}×${size.height}: Überschrift und jeder Text im Bild sind auf Englisch und Deutsch vollständig lesbar, Marcus, Hermes und sein Flügel stehen richtig`, () =>
-      onDesktop({ ...size, reducedMotion: true }, async (tab) => {
-        for (const lang of ["en", "de"]) {
-          const where = `${size.width}×${size.height}, ${lang}`;
-          await chooseLanguage(tab, lang);
-          await bringIntoView(tab);
-          await waitForFinishedPicture(tab, lang);
-          await assertPicture(tab, { lang, shown: pictureAt(size), where });
-          await assertPicturesInPlace(tab, { lang, where });
-          const seen = await ask(tab, "whatIsShown()");
-          assertReadable(seen, where);
-          assertOnlyLanguage(seen, lang, SAME_IN_BOTH_LANGUAGES);
-          assertNothingForbidden(seen, lang);
-        }
-        await assertClean(tab, { erlaubt: [CONSENT_LOG_ALLOWED_AFTER_DECISION] });
-      }));
+    onShared(`${size.width}×${size.height}: Überschrift und jeder Text im Bild sind auf Englisch und Deutsch vollständig lesbar, Marcus, Hermes und sein Flügel stehen richtig`, { ...size, reducedMotion: true }, async (tab) => {
+      for (const lang of ["en", "de"]) {
+        const where = `${size.width}×${size.height}, ${lang}`;
+        await chooseLanguage(tab, lang);
+        await bringIntoView(tab);
+        await waitForFinishedPicture(tab, lang);
+        await assertPicture(tab, { lang, shown: pictureAt(size), where });
+        await assertPicturesInPlace(tab, { lang, where });
+        const seen = await ask(tab, "whatIsShown()");
+        assertReadable(seen, where);
+        assertOnlyLanguage(seen, lang, SAME_IN_BOTH_LANGUAGES);
+        assertNothingForbidden(seen, lang);
+      }
+      await assertClean(tab, { erlaubt: [CONSENT_LOG_ALLOWED_AFTER_DECISION] });
+    });
   }
 
   test("Ein Vorleseprogramm liest vor dem Schutz die Überschrift, die Auswahl und genau eine Bildbeschreibung in Leserichtung des Bildes, die Zeilen im Bild nicht noch einmal", () =>
-    onDesktop({ reducedMotion: true }, async (tab) => {
+    onDesktop({ reducedMotion: true, ...FAST_ANIMATIONS }, async (tab) => {
       for (const size of [LAPTOP, TABLET]) {
         await tab.resize(size);
         for (const lang of ["en", "de"]) {
@@ -421,6 +420,10 @@ function lookTests(onDesktop) {
         }
       }
     }));
+}
+
+function assertNoScriptErrors(tab) {
+  assert.deepEqual(tab.scriptErrors, [], "Ein Skript bricht ab");
 }
 
 async function assertReadOnce(tab, { lang, shown, where }) {
@@ -454,17 +457,23 @@ describe("Startseite: Wie dein Assistent zum Hörer greift", { skip: SKIP }, () 
     removeBuild(site?.workDir);
   });
 
-  async function onDesktop({ scripts = true, ...options }, check) {
+  async function openHome({ scripts = true, stoppedClock = false, ...options }) {
     const tab = await browser.openTab({ ...LAPTOP, ...options });
+    if (stoppedClock) await tab.uhr.anhalten();
+    assert.equal(await tab.open(HOME, { scripts }), HTTP_OK, `Die gebaute Website hat keine Seite ${HOME}`);
+    if (scripts) {
+      assert.ok(await tab.evaluate(clickByText("[data-consent-root] button", "Necessary only")), "Die Cookie-Frage hat keinen Knopf „Necessary only“");
+      await tab.settle();
+    }
+    assert.ok(await tab.evaluate(`Boolean(document.querySelector('${SECTION}')?.checkVisibility())`), `Die Startseite ${HOME} hat keinen sichtbaren Abschnitt „${WORDS.en.heading}“ (Sprungziel loslegen)`);
+    return tab;
+  }
+
+  async function onDesktop(options, check) {
+    const tab = await openHome(options);
     try {
-      assert.equal(await tab.open(HOME, { scripts }), HTTP_OK, `Die gebaute Website hat keine Seite ${HOME}`);
-      if (scripts) {
-        assert.ok(await tab.evaluate(clickByText("[data-consent-root] button", "Necessary only")), "Die Cookie-Frage hat keinen Knopf „Necessary only“");
-        await tab.settle();
-      }
-      assert.ok(await tab.evaluate(`Boolean(document.querySelector('${SECTION}')?.checkVisibility())`), `Die Startseite ${HOME} hat keinen sichtbaren Abschnitt „${WORDS.en.heading}“ (Sprungziel loslegen)`);
       await check(tab);
-      assert.deepEqual(tab.scriptErrors, [], "Ein Skript bricht ab");
+      assertNoScriptErrors(tab);
     } finally {
       await tab.close();
     }
@@ -474,5 +483,7 @@ describe("Startseite: Wie dein Assistent zum Hörer greift", { skip: SKIP }, () 
   noteTests(onDesktop);
   turningTests(onDesktop);
   callerTests(onDesktop);
-  lookTests(onDesktop);
+  const { onShared, describePages } = sharedPages((options) => openHome({ ...options, ...FAST_ANIMATIONS }));
+  lookTests({ onDesktop, onShared });
+  describePages({ "Kein Skript bricht ab": assertNoScriptErrors });
 });

@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { builtSite, removeBuild } from "./gebaute-seite.js";
-import { clickByText, findChrome, serveSite, startBrowser } from "./neue-seite-im-browser.js";
+import { sharedPages } from "./gemeinsame-seite.js";
+import { clickByText, FAST_ANIMATIONS, findChrome, serveSite, startBrowser } from "./neue-seite-im-browser.js";
 import { chooseLanguage, inPage, named } from "./startseite-im-browser.js";
 
 const CLAUDE_WITH_HERMES_FILLED_IN =
@@ -59,6 +60,10 @@ async function assertCardClosed(tab, afterWhat) {
   await tab.settle();
 }
 
+function assertNoScriptErrors(tab) {
+  assert.deepEqual(tab.scriptErrors, [], "Ein Skript bricht ab");
+}
+
 function claudeTests(onHome, { opener }) {
   for (const lang of LANGUAGES) {
     test(`„Claude“ öffnet Claude mit eingetragenem Hermes in einem neuen Tab, und die Startseite bleibt, wo sie war (${lang})`, () =>
@@ -73,22 +78,18 @@ function claudeTests(onHome, { opener }) {
   }
 }
 
-function otherAiTests(onHome, { opener }) {
+function otherAiTests(onShared) {
   for (const lang of LANGUAGES) {
-    test(`Einen eigenen Knopf hat in der Karte nur „Claude“, ChatGPT hat keinen (${lang})`, () =>
-      onHome({ lang }, async (tab) => {
-        await openCard(tab, { opener, lang });
-        const { close, copy } = WORDS[lang];
-        const assistants = (await cardControls(tab)).filter((name) => ![close, copy].includes(name));
-        assert.deepEqual(assistants.map((name) => name.split(" ")[0]), ["Claude"], "In der Karte stehen andere Assistenten zum Drücken als nur Claude");
-      }));
+    onShared(`Einen eigenen Knopf hat in der Karte nur „Claude“, ChatGPT hat keinen (${lang})`, { lang }, async (tab) => {
+      const { close, copy } = WORDS[lang];
+      const assistants = (await cardControls(tab)).filter((name) => ![close, copy].includes(name));
+      assert.deepEqual(assistants.map((name) => name.split(" ")[0]), ["Claude"], "In der Karte stehen andere Assistenten zum Drücken als nur Claude");
+    });
 
-    test(`Wer ChatGPT oder eine andere KI nutzt, liest in der Karte, dass er ihr den Auftrag geben soll (${lang})`, () =>
-      onHome({ lang }, async (tab) => {
-        await openCard(tab, { opener, lang });
-        const text = await cardText(tab);
-        assert.ok(text.includes(WORDS[lang].otherAi), `In der Karte fehlt „${WORDS[lang].otherAi}“ (gesehen: ${text})`);
-      }));
+    onShared(`Wer ChatGPT oder eine andere KI nutzt, liest in der Karte, dass er ihr den Auftrag geben soll (${lang})`, { lang }, async (tab) => {
+      const text = await cardText(tab);
+      assert.ok(text.includes(WORDS[lang].otherAi), `In der Karte fehlt „${WORDS[lang].otherAi}“ (gesehen: ${text})`);
+    });
   }
 }
 
@@ -110,22 +111,35 @@ describe("Startseite: Claude oder eine andere KI in der Karte „Assistenten ver
   });
 
   for (const [name, device] of Object.entries(DEVICES)) {
-    const onHome = async ({ lang }, check) => {
-      const tab = await browser.openTab({ ...device.size, beforeScripts: [RECORD_TABS_INSTEAD_OF_OPENING] });
+    const openHome = async ({ lang }) => {
+      const tab = await browser.openTab({ ...device.size, ...FAST_ANIMATIONS, beforeScripts: [RECORD_TABS_INSTEAD_OF_OPENING] });
+      assert.equal(await tab.open(HOME), HTTP_OK, "Die gebaute Website hat keine Startseite");
+      assert.ok(await tab.evaluate(clickByText("[data-consent-root] button", "Necessary only")), "Die Cookie-Frage hat keinen Knopf „Necessary only“");
+      await chooseLanguage(tab, lang);
+      return tab;
+    };
+
+    const onHome = async (options, check) => {
+      const tab = await openHome(options);
       try {
-        assert.equal(await tab.open(HOME), HTTP_OK, "Die gebaute Website hat keine Startseite");
-        assert.ok(await tab.evaluate(clickByText("[data-consent-root] button", "Necessary only")), "Die Cookie-Frage hat keinen Knopf „Necessary only“");
-        await chooseLanguage(tab, lang);
         await check(tab);
-        assert.deepEqual(tab.scriptErrors, [], "Ein Skript bricht ab");
+        assertNoScriptErrors(tab);
       } finally {
         await tab.close();
       }
     };
 
+    const openCardOnHome = async ({ lang }) => {
+      const tab = await openHome({ lang });
+      await openCard(tab, { opener: device.opener, lang });
+      return tab;
+    };
+
     describe(name, () => {
+      const { onShared, describePages } = sharedPages(openCardOnHome);
       claudeTests(onHome, device);
-      otherAiTests(onHome, device);
+      otherAiTests(onShared);
+      describePages({ "Kein Skript bricht ab": assertNoScriptErrors });
     });
   }
 });

@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { builtSite, removeBuild } from "./gebaute-seite.js";
-import { assertClean, assertClearOfCutout, clickByText, findChrome, isShown, serveSite, shownText, startBrowser, UNKNOWN_ADDRESS, statusExpectedAt } from "./neue-seite-im-browser.js";
+import { sharedPages } from "./gemeinsame-seite.js";
+import { assertClean, assertClearOfCutout, clickByText, FAST_ANIMATIONS, findChrome, isShown, serveSite, shownText, startBrowser, UNKNOWN_ADDRESS, statusExpectedAt } from "./neue-seite-im-browser.js";
 import { assertAmountsFit, assertNothingForbidden, assertOnlyLanguage, assertReadable, inPage, inScope } from "./startseite-im-browser.js";
 import { CANCEL_BUTTON_LABEL_EN } from "../src/lib/subscribe.js";
 import { WIDERRUF_LABEL } from "../src/lib/widerruf.js";
@@ -99,11 +100,6 @@ async function openPage(tab, path) {
   assert.equal(await tab.open(path), statusExpectedAt(path), `Die gebaute Website hat keine Seite ${path}`);
 }
 
-async function openHome(tab) {
-  await openPage(tab, HOME);
-  await click(tab, { scope: "[data-consent-root] button", label: "Necessary only" });
-}
-
 async function lookIn(tab, lang) {
   await click(tab, { scope: "footer button", label: lang.toUpperCase() });
   return look(tab);
@@ -131,11 +127,10 @@ async function walkWithTab(tab) {
   return reached;
 }
 
-function edgeClickTests(inTab) {
+function edgeClickTests(onHome) {
   for (const size of [LAPTOP, LARGE_SCREEN]) {
     test(`${size.width}×${size.height}: ein Mausklick knapp innerhalb des Rands eines Tarifknopfs öffnet dessen Link, auch wenn man die Taste hält`, () =>
-      inTab(size, async (tab) => {
-        await openHome(tab);
+      onHome(size, async (tab) => {
         await tab.evaluate(onHomePage("catchClicks()"));
         const opened = {};
         const expected = {};
@@ -154,49 +149,43 @@ function edgeClickTests(inTab) {
   }
 }
 
-function amountTests(inTab) {
+function amountTests(onShared) {
   for (const size of [...SIZES, PHONE_SIDEWAYS]) {
-    test(`${size.width}×${size.height}: der Betrag jedes Tarifs steht auf einer Zeile innerhalb seiner Karte, auf Englisch und Deutsch`, () =>
-      inTab(size, async (tab) => {
-        await openHome(tab);
-        for (const lang of ["en", "de"]) {
-          await lookIn(tab, lang);
-          await assertAmountsFit(tab, { cards: PLAN_CARDS, amounts: AMOUNTS[lang], where: `${size.width}×${size.height}, ${lang}` });
-        }
-      }));
+    onShared(`${size.width}×${size.height}: der Betrag jedes Tarifs steht auf einer Zeile innerhalb seiner Karte, auf Englisch und Deutsch`, size, async (tab) => {
+      for (const lang of ["en", "de"]) {
+        await lookIn(tab, lang);
+        await assertAmountsFit(tab, { cards: PLAN_CARDS, amounts: AMOUNTS[lang], where: `${size.width}×${size.height}, ${lang}` });
+      }
+    });
   }
 }
 
-function frameTests(inTab) {
+function frameTests({ onHome, onShared }) {
   for (const size of [LOW_LAPTOP, LARGE_SCREEN]) {
     test(`${size.width}×${size.height}: Kündigen und Widerrufen sind neben den Tarifen mindestens so groß geschrieben wie auf der Seite für unbekannte Adressen`, () =>
-      inTab(size, async (tab) => {
+      onHome(size, async (tab) => {
         const labels = JSON.stringify([CANCEL_BUTTON_LABEL_EN, WIDERRUF_LABEL.en]);
-        await openHome(tab);
         assertPlans(await look(tab), "en");
-        const onHome = await tab.evaluate(onHomePage(`legalLinkSizes(${labels})`));
+        const besidePlans = await tab.evaluate(onHomePage(`legalLinkSizes(${labels})`));
         await openPage(tab, NOT_FOUND_PAGE);
         const onNotFound = await tab.evaluate(onHomePage(`legalLinkSizes(${labels})`));
         assert.ok(onNotFound.every((fontSize) => fontSize.endsWith("px")), `Fuß von ${NOT_FOUND_PAGE}: ${onNotFound.join(", ")}`);
-        const smaller = onHome.filter((fontSize, index) => !(parseFloat(fontSize) >= parseFloat(onNotFound[index])));
+        const smaller = besidePlans.filter((fontSize, index) => !(parseFloat(fontSize) >= parseFloat(onNotFound[index])));
         assert.deepEqual(smaller, [], `Fuß von ${HOME}: kleiner geschrieben als auf ${NOT_FOUND_PAGE} (${onNotFound.join(", ")})`);
       }));
   }
 
-  test("Seitentitel und Beschreibung sagen, was Hermes ist und ab welchem Preis, auf Englisch und Deutsch", () =>
-    inTab(LAPTOP, async (tab) => {
-      await openHome(tab);
-      for (const lang of ["en", "de"]) {
-        const seen = await lookIn(tab, lang);
-        assert.equal(seen.title, PAGE_HEAD[lang].title);
-        assert.ok(seen.description.includes(PAGE_HEAD[lang].price), `Beschreibung nennt nicht „${PAGE_HEAD[lang].price}“, sondern: ${seen.description}`);
-      }
-    }));
+  onShared("Seitentitel und Beschreibung sagen, was Hermes ist und ab welchem Preis, auf Englisch und Deutsch", LAPTOP, async (tab) => {
+    for (const lang of ["en", "de"]) {
+      const seen = await lookIn(tab, lang);
+      assert.equal(seen.title, PAGE_HEAD[lang].title);
+      assert.ok(seen.description.includes(PAGE_HEAD[lang].price), `Beschreibung nennt nicht „${PAGE_HEAD[lang].price}“, sondern: ${seen.description}`);
+    }
+  });
 
   test("zieht man das Fenster von 1280 auf 390 px und zurück, hat am Computer jeder Tarif genau einen Knopf und am Handy nur der gewählte", () =>
-    inTab(LAPTOP, async (tab) => {
+    onHome(LAPTOP, async (tab) => {
       const buttons = async () => (await look(tab)).cards.map(({ button }) => button).filter((button) => button.startsWith("Choose"));
-      await openHome(tab);
       assert.deepEqual(await buttons(), ["Choose Starter", "Choose Plus", "Choose Pro"]);
       await tab.resize(PHONE);
       assert.deepEqual(await buttons(), ["Choose Plus"]);
@@ -222,8 +211,17 @@ describe("Startseite im Browser", { skip: SKIP }, () => {
     removeBuild(site?.workDir);
   });
 
-  async function inTab(options, visit) {
-    const tab = await browser.openTab(options);
+  async function openHome(options) {
+    const tab = await browser.openTab({ ...options, ...FAST_ANIMATIONS });
+    await openPage(tab, HOME);
+    await click(tab, { scope: "[data-consent-root] button", label: "Necessary only" });
+    return tab;
+  }
+
+  const { onShared, describePages } = sharedPages(openHome);
+
+  async function onHome(options, visit) {
+    const tab = await openHome(options);
     try {
       await visit(tab);
     } finally {
@@ -231,74 +229,64 @@ describe("Startseite im Browser", { skip: SKIP }, () => {
     }
   }
 
-  test("zeigt Starter, Plus und Pro mit Preis und Setup-Gebühr, die Knöpfe führen zum Bezahlen in der App, auf Englisch und Deutsch", () =>
-    inTab(LAPTOP, async (tab) => {
-      await openHome(tab);
-      assertPlans(await look(tab), "en");
-      assertPlans(await lookIn(tab, "de"), "de");
-      await assertClean(tab, { erlaubt: [CONSENT_LOG_ALLOWED_AFTER_DECISION] });
-    }));
+  onShared("zeigt Starter, Plus und Pro mit Preis und Setup-Gebühr, die Knöpfe führen zum Bezahlen in der App, auf Englisch und Deutsch", LAPTOP, async (tab) => {
+    assertPlans(await lookIn(tab, "en"), "en");
+    assertPlans(await lookIn(tab, "de"), "de");
+    await assertClean(tab, { erlaubt: [CONSENT_LOG_ALLOWED_AFTER_DECISION] });
+  });
 
   for (const size of SIZES) {
-    test(`${size.width}×${size.height}: alle Texte sind auf Englisch und Deutsch vollständig lesbar`, () =>
-      inTab(size, async (tab) => {
-        await openHome(tab);
-        for (const lang of ["en", "de"]) {
-          const seen = await lookIn(tab, lang);
-          assertPlans(seen, lang);
-          assertReadable(seen, `${size.width}×${size.height}, ${lang}`);
-        }
-      }));
+    onShared(`${size.width}×${size.height}: alle Texte sind auf Englisch und Deutsch vollständig lesbar`, size, async (tab) => {
+      for (const lang of ["en", "de"]) {
+        const seen = await lookIn(tab, lang);
+        assertPlans(seen, lang);
+        assertReadable(seen, `${size.width}×${size.height}, ${lang}`);
+      }
+    });
   }
 
   for (const size of PHONES) {
-    test(`${size.width}×${size.height}: alle Texte sind auch am Handy auf Englisch und Deutsch vollständig lesbar`, () =>
-      inTab(size, async (tab) => {
-        await openHome(tab);
-        for (const lang of ["en", "de"]) {
-          const seen = await lookIn(tab, lang);
-          assertReadable(seen, `${size.width}×${size.height}, ${lang}`);
-          assertOnlyLanguage(seen, lang, SAME_IN_BOTH_LANGUAGES);
-        }
-      }));
-  }
-
-  test("Handy im Querformat (844×390): kein Text liegt unter der Kamera-Aussparung, auf Englisch und Deutsch", () =>
-    inTab(PHONE_SIDEWAYS, async (tab) => {
-      await openHome(tab);
+    onShared(`${size.width}×${size.height}: alle Texte sind auch am Handy auf Englisch und Deutsch vollständig lesbar`, size, async (tab) => {
       for (const lang of ["en", "de"]) {
         const seen = await lookIn(tab, lang);
-        assertPlans(seen, lang);
-        assertClearOfCutout(seen, { path: `${HOME} (${lang})`, cutout: CAMERA_CUTOUT_PX });
-      }
-    }));
-
-  test("„DE“ und „EN“ stellen ohne Neuladen jeden sichtbaren Text und Vorlesetext um", () =>
-    inTab(LAPTOP, async (tab) => {
-      await openHome(tab);
-      for (const lang of ["de", "en"]) {
-        const seen = await lookIn(tab, lang);
-        assertPlans(seen, lang);
+        assertReadable(seen, `${size.width}×${size.height}, ${lang}`);
         assertOnlyLanguage(seen, lang, SAME_IN_BOTH_LANGUAGES);
       }
-    }));
+    });
+  }
 
-  test("nennt in keiner Sprache eine Bewertungsnote oder Sterne", () =>
-    inTab(LAPTOP, async (tab) => {
-      await openHome(tab);
-      for (const lang of ["en", "de"]) {
-        const seen = await lookIn(tab, lang);
-        assertPlans(seen, lang);
-        assertNothingForbidden(seen, lang);
-      }
-    }));
+  onShared("Handy im Querformat (844×390): kein Text liegt unter der Kamera-Aussparung, auf Englisch und Deutsch", PHONE_SIDEWAYS, async (tab) => {
+    for (const lang of ["en", "de"]) {
+      const seen = await lookIn(tab, lang);
+      assertPlans(seen, lang);
+      assertClearOfCutout(seen, { path: `${HOME} (${lang})`, cutout: CAMERA_CUTOUT_PX });
+    }
+  });
 
-  test("mit „weniger Bewegung“ steht alles sofort still da, und jeder Knopf ist mit Tab erreichbar und zeigt den Fokus", () =>
-    inTab({ ...LAPTOP, reducedMotion: true }, async (tab) => {
-      await openHome(tab);
+  onShared("„DE“ und „EN“ stellen ohne Neuladen jeden sichtbaren Text und Vorlesetext um", LAPTOP, async (tab) => {
+    for (const lang of ["de", "en"]) {
+      const seen = await lookIn(tab, lang);
+      assertPlans(seen, lang);
+      assertOnlyLanguage(seen, lang, SAME_IN_BOTH_LANGUAGES);
+    }
+  });
+
+  onShared("nennt in keiner Sprache eine Bewertungsnote oder Sterne", LAPTOP, async (tab) => {
+    for (const lang of ["en", "de"]) {
+      const seen = await lookIn(tab, lang);
+      assertPlans(seen, lang);
+      assertNothingForbidden(seen, lang);
+    }
+  });
+
+  test("mit „weniger Bewegung“ steht alles sofort still da", () =>
+    onHome({ ...LAPTOP, reducedMotion: true }, async (tab) => {
       assertPlans(await look(tab), "en");
       assert.deepEqual(await tab.motions(), [], "Trotz „weniger Bewegung“ laufen Animationen");
+    }));
 
+  test("mit „weniger Bewegung“ ist jeder Knopf mit Tab erreichbar und zeigt den Fokus", () =>
+    onHome({ ...LAPTOP, reducedMotion: true }, async (tab) => {
       const expected = await tab.evaluate(inPage("controls()"));
       await tab.evaluate(`scrollTo({ top: 0, behavior: "instant" })`);
       const controlsReached = (await walkWithTab(tab)).filter((entry) => !entry.inStory);
@@ -307,7 +295,8 @@ describe("Startseite im Browser", { skip: SKIP }, () => {
       assert.deepEqual(unmarked, [], "Diese Bedienelemente zeigen den Fokus nicht");
     }));
 
-  amountTests(inTab);
-  edgeClickTests(inTab);
-  frameTests(inTab);
+  amountTests(onShared);
+  edgeClickTests(onHome);
+  frameTests({ onHome, onShared });
+  describePages();
 });
