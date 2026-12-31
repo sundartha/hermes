@@ -14,6 +14,7 @@ import {
 } from "./beschreibungen.ts";
 import { TOOL_ANNOTATIONS } from "./metadaten.ts";
 import { callTimestamps } from "./anruf-lesen.ts";
+import { gegenstelleName } from "../begriffe/eingang.ts";
 import { MCP_ERROR_CODE, MCP_TEXTS } from "../i18n/eingang.ts";
 
 interface KontextEmpfangen {
@@ -80,11 +81,6 @@ function verbrauchsHinweis(faktor: number | null, hoechstminuten: number | null)
   return MCP_TEXTS.en.planMinutesHint(faktor, hoechstminuten);
 }
 
-function bereinigterName(name: string | undefined): string | null {
-  const bereinigt = name?.trim() ?? "";
-  return bereinigt === "" ? null : bereinigt;
-}
-
 const GRUENDE_BEI_FEHLENDEM_TARIF: ReadonlySet<unknown> = new Set(["kyc", "abo", "allowlist"]);
 
 async function mitFehlendemTarif(err: unknown, call: PlaceCallKontext["call"]): Promise<unknown> {
@@ -129,7 +125,7 @@ export function registerPlaceCall({
         status: "dialing",
         to: placed.to ?? null,
         objective: placed.objective ?? null,
-        recipient_name: bereinigterName(args.recipient_name),
+        recipient_name: gegenstelleName(args.recipient_name),
         ...callTimestamps({ startedAt: placed.startedAt }),
         duration_s: 0,
         last_transcript_lines: [],
