@@ -72,7 +72,7 @@ const ownCalls = async (srv) => (await srv.leseSpeicher()).calls.filter((call) =
 const EROEFFNUNG_VARIABLE = "{{eroeffnung}}";
 
 for (const datei of AGENT_DATEIEN) {
-  test(`EL-START T5 (c, Mechanismus, gruen) ${datei}: first_message des Agenten ist nur die Variable eroeffnung`, () => {
+  test(`EL-START T5c ${datei}: den ersten Satz des Agenten bestimmt allein Hermes, die Datei traegt nur den Platzhalter {{eroeffnung}}`, () => {
     const { agent } = agentKonfig(datei);
     assert.equal(
       agent.first_message,
@@ -82,7 +82,7 @@ for (const datei of AGENT_DATEIEN) {
     assert.equal(agent.language, "en", "Sprache des Agenten und Sprache des Satzes gehoeren zusammen");
   });
 
-  test(`EL-START T5 (e, Mechanismus, gruen) ${datei}: jede Sprache mit kuratiertem Offenlegungssatz hat ein Preset mit GENAU diesem Satz - und keine andere hat einen`, () => {
+  test(`EL-START T5e ${datei}: in jeder Sprache, fuer die Hermes einen Offenlegungssatz hat, sagt der Agent diesen Satz zuerst; fuer andere Sprachen steht kein eigener erster Satz in der Datei`, () => {
     const conversationConfig = agentKonfig(datei);
     const presets = conversationConfig.language_presets;
     const basisSprache = conversationConfig.agent.language;
@@ -142,7 +142,7 @@ const blattAnPfad = (wurzel, pfad) =>
   pfad.split(".").reduce((knoten, teil) => (knoten == null ? undefined : knoten[teil]), wurzel);
 
 for (const datei of AGENT_DATEIEN) {
-  test(`EL-START T5 (f, Mechanismus) ${datei}: die Offenlegung ist gegen Unterbrechung gesichert`, () => {
+  test(`EL-START T5f ${datei}: ein Geraeusch des Angerufenen bricht den Offenlegungssatz nicht ab und zaehlt nicht als Antwort`, () => {
     const inhalt = ladeAgentDatei(datei);
     for (const { pfad, soll, zweck } of OFFENLEGUNG_UNTERBRECHUNG) {
       assert.equal(blattAnPfad(inhalt, pfad), soll, `${datei}: ${pfad} steht nicht auf ${soll}. Das Feld ${zweck}.`);

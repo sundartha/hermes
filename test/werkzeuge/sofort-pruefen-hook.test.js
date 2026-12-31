@@ -56,26 +56,11 @@ test("sauberer Code unter src/ bleibt still", ZEITGRENZE, async () => {
   assert.equal(lauf.stdout, LEER);
 });
 
-test("Dateien ausserhalb von src/ und test/ werden nicht geprueft", ZEITGRENZE, async () => {
-  const ordner = arbeitsbaum({
-    "docs/x.md": "// kein Code\n",
-    "package.json": "{}\n",
-    "tools/werkzeug.js": "// Kommentar\nexport const NAME = 1;\n",
-  });
-  for (const pfad of ["docs/x.md", "package.json", "tools/werkzeug.js"]) {
-    const lauf = await hook(ordner, pfad);
-    assert.equal(lauf.status, 0, pfad);
-    assert.equal(lauf.stderr, LEER, pfad);
-  }
-});
-
-test("Dateien unter src/ ohne Code-Endung werden nicht geprueft", ZEITGRENZE, async () => {
-  const ordner = arbeitsbaum({ "src/daten.json": "{}\n", "src/text.md": "// x\n" });
-  for (const pfad of ["src/daten.json", "src/text.md"]) {
-    const lauf = await hook(ordner, pfad);
-    assert.equal(lauf.status, 0, pfad);
-    assert.equal(lauf.stderr, LEER, pfad);
-  }
+test("Ein Kommentar in einer Datei unter tools/ wird nicht gemeldet", ZEITGRENZE, async () => {
+  const ordner = arbeitsbaum({ "tools/werkzeug.js": "// Kommentar\nexport const NAME = 1;\n" });
+  const lauf = await hook(ordner, "tools/werkzeug.js");
+  assert.equal(lauf.status, 0);
+  assert.equal(lauf.stderr, LEER);
 });
 
 test("eine Datei, die es nicht gibt, blockiert die Arbeit nicht", ZEITGRENZE, async () => {

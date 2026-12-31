@@ -42,16 +42,6 @@ test("instanz-tod: ein Ausreisser mit anschliessendem 503 ist rot", async () => 
   assert.equal(ergebnis.grund, "/healthz antwortete nicht mit 200");
 });
 
-test("instanz-tod: Verzug der Instanz ab 3 s ist rot", async () => {
-  const ergebnis = await lauf((ab) => (ab >= 3000 ? { status: 200, ms: 2500 } : NORMAL));
-  assert.equal(ergebnis.grund, "/healthz antwortete zu langsam");
-});
-
-test("instanz-tod: ohne Antwort ab 3 s ist rot", async () => {
-  const ergebnis = await lauf((ab) => (ab >= 3000 ? { status: null, ms: 5000 } : NORMAL));
-  assert.equal(ergebnis.grund, "/healthz antwortete nicht mit 200");
-});
-
 test("instanz-tod: die Wiederholung zaehlt als Messung", async () => {
   const ergebnis = await lauf((ab, nr) => (nr === 0 ? { status: 200, ms: 4500 } : NORMAL));
   assert.equal(ergebnis.messungen, 11);

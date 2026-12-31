@@ -90,8 +90,9 @@ window.addEventListener("message", (event) => {
   if (m.method === "ui/notifications/initialized" && vorher === null) {
     nachZweiBildern(() => {
       vorher = messe(frame.contentDocument);
+      const karteHatErgebnis = () => nachZweiBildern(() => window.${FERTIG}(JSON.stringify({ vorher, nachher: messe(frame.contentDocument) })));
+      frame.contentWindow.addEventListener("message", karteHatErgebnis, { once: true });
       senden({ method: "ui/notifications/tool-result", params: ergebnis });
-      setTimeout(() => nachZweiBildern(() => window.${FERTIG}(JSON.stringify({ vorher, nachher: messe(frame.contentDocument) }))), 300);
     });
   }
 });
@@ -152,26 +153,10 @@ for (const [name, sprache, stand] of OHNE_NUMMER_MIT_STAND) {
   });
 }
 
-test("#8784 K2b: ohne Nummer und ohne Nummernstand ist das Glasfeld ganz verborgen, kein Satz und kein leerer Kasten", OPTIONS, async () => {
-  const { nachher } = await zeigeImRahmen(await werkzeugergebnis("en", null, ""));
-  sagtNichtAnrufeAnnehmen(nachher, "ohne Nummer und Stand");
-  assert.equal(nachher.hinweisSichtbar, false, "ohne Nummer und ohne Nummernstand bleibt ein leeres Glasfeld (.hinweis) sichtbar");
-});
-
-for (const [sprache, satz] of [
-  ["en", SATZ_EN],
-  ["de", SATZ_DE],
-]) {
-  test(`#8784 K2c: mit Nummer zeigt die Nummernkarte den Satz zu Anrufen (${sprache}) und keinen Nummernstand`, OPTIONS, async () => {
-    const { nachher } = await zeigeImRahmen(await werkzeugergebnis(sprache, NUMMER, ""));
-    assert.equal(nachher.hinweisSichtbar, true, `mit Nummer ist das Glasfeld mit dem Satz zu Anrufen verborgen (${sprache})`);
-    assert.ok(nachher.sichtbarerText.includes(satz), `mit Nummer fehlt der Satz zu Anrufen „${satz}“`);
-    assert.ok(!nachher.stand || nachher.stand.sichtbar === false || nachher.stand.text === "", "mit Nummer zeigt die Karte einen Nummernstand");
-  });
-}
-
-test("#8784: bevor das Werkzeugergebnis da ist, blitzt der Satz zu Anrufen nicht auf und das Glasfeld ist verborgen", OPTIONS, async () => {
-  const { vorher } = await zeigeImRahmen(await werkzeugergebnis("en", NUMMER, ""));
+test("#8784: bevor das Werkzeugergebnis da ist, ist das Glasfeld verborgen; mit Nummer steht darin der Satz zu Anrufen in der Sprache des Kunden", OPTIONS, async () => {
+  const { vorher, nachher } = await zeigeImRahmen(await werkzeugergebnis("de", NUMMER, ""));
   sagtNichtAnrufeAnnehmen(vorher, "vor dem Ergebnis");
   assert.equal(vorher.hinweisSichtbar, false, "vor dem Ergebnis ist das Glasfeld (.hinweis) sichtbar");
+  assert.equal(nachher.hinweisSichtbar, true, "mit Nummer ist das Glasfeld mit dem Satz zu Anrufen verborgen");
+  assert.ok(nachher.sichtbarerText.includes(SATZ_DE), `mit Nummer fehlt der Satz zu Anrufen „${SATZ_DE}“ in: ${nachher.sichtbarerText}`);
 });

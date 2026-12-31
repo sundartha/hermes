@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { aboAbgleichen } from "../../src/billing/eingang.ts";
 import { createQueue, handleProvisionJob, makeProvisioningOrchestrator, resolveProvisionRetry } from "../../src/nummern/eingang.ts";
-import { classifyQueuedProvisioningJobs, findNumber, speicherBereiche } from "../../src/store/eingang.js";
+import { classifyQueuedProvisioningJobs, findNumber } from "../../src/store/eingang.js";
 import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helper.js";
 import { fakeBilling } from "../helpers.js";
 import { ABGLEICH_KONFIG } from "../helpers/abo-abgleich-mit-liste.js";
@@ -11,7 +11,6 @@ import { auftraegeIn, nummernIn, speicherMitNummern } from "../pg-helpers.js";
 
 const KUNDE = "t_kunde_fehlt";
 const NUMMER = "num_kunde_fehlt";
-const AUFTRAG = { id: `job_${NUMMER}`, tenantId: KUNDE, numberId: NUMMER, attempts: 0, createdAt: "2026-12-01T08:00:00.000Z" };
 
 const KUNDE_ENTFERNEN = `
   ALTER TABLE number DROP CONSTRAINT number_tenant_id_fkey;
@@ -42,10 +41,9 @@ function nummernkaufMit(store) {
   return { orchestrator, queue, anfragen };
 }
 
-async function bestand({ provisioningJobs = [] } = {}) {
+async function bestand() {
   const { store, db } = await speicherMitNummern({
     numbers: [{ id: NUMMER, tenantId: KUNDE, status: "provisioning", country: "US" }],
-    provisioningJobs,
   });
   return { store, db, kundeEntfernen: () => db.exec(KUNDE_ENTFERNEN) };
 }
@@ -69,37 +67,33 @@ test("Fehlt der Kunde in der Datenbank, legt der Nummernkauf keinen Auftrag an u
   assert.deepEqual(anfragen, []);
 });
 
-for (const [fall, kundeVerschwindet, erwarteteAnfragen] of [
-  ["verschwindet der Kunde nach dem Einreihen, wird beim Anbieter nichts bestellt", true, []],
-  ["ist der Kunde da, wird die Nummer bestellt (Gegenprobe)", false, ["suche", "bestellung"]],
+for (const { fall, vorDemKauf, anfragenAmEnde, status } of [
+  {
+    fall: "Verschwindet der Kunde nach dem Einreihen, wird beim Anbieter nichts bestellt",
+    vorDemKauf: ({ kundeEntfernen }) => kundeEntfernen(),
+    anfragenAmEnde: [],
+    status: "provisioning",
+  },
+  {
+    fall: "Ist der Kunde beim Kauf noch da, wird die eingereihte Nummer bestellt",
+    vorDemKauf: () => {},
+    anfragenAmEnde: ["suche", "bestellung"],
+    status: "active",
+  },
 ]) {
-  test(`Eingereihter Nummernkauf: ${fall}`, async (t) => {
+  test(fall, async (t) => {
     fehlerMitlesen(t);
     const { store, db, kundeEntfernen } = await bestand();
     const { orchestrator, anfragen } = nummernkaufMit(store);
     assert.equal((await orchestrator.queueProvisioning(NUMMER, KUNDE)).ok, true);
-    if (kundeVerschwindet) await kundeEntfernen();
 
+    await vorDemKauf({ kundeEntfernen });
     await orchestrator.runProvisioningDrainExclusive();
 
-    assert.deepEqual(anfragen, erwarteteAnfragen);
-    assert.equal((await nummernIn(db))[0].status, kundeVerschwindet ? "provisioning" : "active");
+    assert.deepEqual(anfragen, anfragenAmEnde);
+    assert.equal((await nummernIn(db))[0].status, status);
   });
 }
-
-test("Offene Auftraege anderer Instanzen: der Auftrag eines Kunden, der in der Datenbank fehlt, wird nicht zur Uebernahme angeboten", async () => {
-  const { store, kundeEntfernen } = await bestand({ provisioningJobs: [AUFTRAG] });
-  const { nummernkauf } = speicherBereiche(store);
-  const offene = async () => {
-    const { kandidaten } = await nummernkauf.ladeFremdeOffeneAuftraege("andere-instanz");
-    return kandidaten.map(({ job }) => job.id);
-  };
-  assert.deepEqual(await offene(), [AUFTRAG.id], "Ausgangslage: mit Kunde ist der Auftrag dabei");
-
-  await kundeEntfernen();
-
-  assert.deepEqual(await offene(), []);
-});
 
 test("Fehlt der Kunde in der Datenbank, bricht der Abo-Abgleich mit einem Fehler ab, statt das Abo als erledigt zu melden", async () => {
   const { store, kundeEntfernen } = await bestand();

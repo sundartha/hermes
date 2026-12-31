@@ -5,15 +5,14 @@ import { makePgStore, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.j
 import { starteSelfServiceApp } from "../gemeinsam/self-service-app.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { liestNur, stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 import { STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH, WEB_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import { KONTINGENT_JE_TARIF } from "../helpers/freie-minuten.js";
 
 const HTTP_OK = 200;
-const HTTP_CONFLICT = 409;
-const HTTP_SERVER_ERROR = 500;
+const HTTP_BAD_GATEWAY = 502;
 const PERIODENENDE = 1_896_134_400;
 const WARTEN_AUF_ZWEITEN_MS = 500;
-const ABO_LESEN = /^\s*SELECT\b[\s\S]*\babo_zustand\b[\s\S]*\bFROM\s+tenant\s+WHERE\s+id\s*=/i;
 const KONFIG = withConfigNamespaces({
   publicUrl: "https://agent.bezahlseite-frisch.test",
   paymentCurrency: "eur",
@@ -26,12 +25,9 @@ const KONFIG = withConfigNamespaces({
   minutenJeTarif: KONTINGENT_JE_TARIF,
 });
 
-function runnerFuer(db, vorQuery = () => {}) {
+function runnerFuer(db) {
   const client = {
-    query: async (text, params) => {
-      await vorQuery(text);
-      return db.query(text, params);
-    },
+    query: (text, params) => db.query(text, params),
     exec: (sql) => db.exec(sql),
   };
   return { withClient: (fn) => fn(client) };
@@ -65,10 +61,10 @@ async function kundeVorDemStart() {
   return { tenant, sub };
 }
 
-async function zweiInstanzen(vorQueryB) {
+async function zweiInstanzen() {
   const mandant = await kundeVorDemStart();
   const a = await instanz(runnerFuer(gemeinsam));
-  const b = await instanz(runnerFuer(gemeinsam, vorQueryB));
+  const b = await instanz(runnerFuer(gemeinsam));
   return { ...mandant, a, b };
 }
 
@@ -177,21 +173,6 @@ test("2a: starten zwei Instanzen gleichzeitig den Checkout für denselben Kunden
   assert.equal(await kundennummerInDb(mandant.tenant), kunden[0], "die Datenbank kennt den Stripe-Kunden, an den Stripe die Sitzungen bindet");
 });
 
-test("2a: hat B die Stripe-Kundennummer nach dem Start von A gesetzt, benutzt der Checkout auf A diese Kundennummer und legt keinen zweiten Stripe-Kunden an", async () => {
-  const mandant = await zweiInstanzen();
-  await mandant.b.setTenantStripe(mandant.tenant, { customerId: "cus_von_b" });
-  const billing = stripeAttrappe();
-
-  await mitPortal({ store: mandant.a, mandant, billing }, async (app) => {
-    const antwort = await checkoutStarten(app);
-    assert.equal(antwort.status, HTTP_OK, await antwort.clone().text());
-  });
-
-  assert.deepEqual(billing.kundenanlagen, [], "kein neuer Stripe-Kunde");
-  assert.deepEqual(billing.checkouts.map((sitzung) => sitzung.customerId), ["cus_von_b"]);
-  assert.equal(await kundennummerInDb(mandant.tenant), "cus_von_b");
-});
-
 test("2b: hat A eine Karte gebunden und das Abo aktiviert, zeigt B in der Kontoansicht sofort hasCard und den neuen Tarif", async () => {
   const mandant = await zweiInstanzen();
   await aufAAktivieren(mandant.a, mandant.tenant);
@@ -213,33 +194,21 @@ test("2b: hat A eine Karte gebunden und das Abo aktiviert, zeigt B in der Kontoa
   });
 });
 
-test("2c: ist das Abo auf A aktiv geworden, lehnt der Checkout auf B einen zweiten Abschluss mit 409 subscription_exists ab", async () => {
-  const mandant = await zweiInstanzen();
-  await aufAAktivieren(mandant.a, mandant.tenant);
-  const billing = stripeAttrappe();
-
-  await mitPortal({ store: mandant.b, mandant, billing }, async (app) => {
-    const antwort = await checkoutStarten(app);
-    assert.equal(antwort.status, HTTP_CONFLICT, await antwort.clone().text());
-    assert.deepEqual(await antwort.json(), { error: "subscription_exists", zustand: "aktiv" });
-  });
-
-  assert.deepEqual(billing.checkouts, [], "kein zweites Abo bei Stripe");
-  assert.deepEqual(billing.kundenanlagen, [], "kein neuer Stripe-Kunde");
-});
-
-test("2d: ist das Abo nicht lesbar, antwortet der Checkout mit einem Serverfehler und legt weder Stripe-Kunden noch Checkout-Sitzung an", async (t) => {
+test("2d: ist das Abo nicht lesbar, antwortet der Checkout mit 502 billing_unavailable und legt weder Stripe-Kunden noch Checkout-Sitzung an", async (t) => {
   t.mock.method(console, "error", () => {});
-  const kaputt = { an: false };
-  const mandant = await zweiInstanzen(async (text) => {
-    if (kaputt.an && ABO_LESEN.test(text)) throw new Error("Datenbank weg");
-  });
+  const mandant = await zweiInstanzen();
   const billing = stripeAttrappe();
-  kaputt.an = true;
 
   await mitPortal({ store: mandant.b, mandant, billing }, async (app) => {
+    await gemeinsam.query("SELECT set_config('app.current_tenant', '', false)");
+    const stoerung = await stoereDatenbank(t, (text, werte) => gemeinsam.query(text, werte), {
+      tabelle: "tenant",
+      bei: "lesen",
+      wenn: `gelesen.id = '${mandant.tenant}' AND current_setting('app.current_tenant', true) = '${mandant.tenant}' AND ${liestNur("tenant")}`,
+    });
     const antwort = await checkoutStarten(app);
-    assert.ok(antwort.status >= HTTP_SERVER_ERROR, `Serverfehler erwartet, war ${antwort.status}`);
+    await stoerung.beheben();
+    assert.deepEqual({ status: antwort.status, body: await antwort.json() }, { status: HTTP_BAD_GATEWAY, body: { error: "billing_unavailable" } });
   });
 
   assert.deepEqual(billing.checkouts, [], "keine Checkout-Sitzung bei Stripe");

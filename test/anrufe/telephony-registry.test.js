@@ -7,15 +7,9 @@ import {
   webhookEvents,
   numberProvisioning,
   voiceRenderer,
-  providerFromHeaders,
   inboundSignatureVerifier,
 } from "../../src/telephony/registry.ts";
-import { PROVIDER, DEFAULT_PROVIDER } from "../../src/begriffe/nummern-vergabe.ts";
-import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
-import {
-  makeDefaultState,
-  createCall,
-} from "../../src/store/state-ops.js";
+import { PROVIDER } from "../../src/begriffe/nummern-vergabe.ts";
 
 const ANBIETER_ZUGAENGE = [
   ["voiceControl", voiceControl],
@@ -70,16 +64,4 @@ test("inboundSignatureVerifier wirft nie und liefert false", () => {
       false,
     );
   });
-});
-
-test("call.provider-Eintrittspfade produzieren nur Enum-Werte", () => {
-  assert.equal(providerFromHeaders({ "x-random": "1" }), null);
-  const s = { ...makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
-  const c = createCall(s, {
-    direction: "outbound",
-    from: "+491",
-    to: "+490",
-    tenantId: BOOTSTRAP_TENANT_ID,
-  });
-  assert.equal(c.provider, DEFAULT_PROVIDER);
 });

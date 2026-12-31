@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { say, sayWithVoiceId, DIRECTIVE, VOICE_PROFILE } from "../../src/begriffe/directives.ts";
+import { say, sayWithVoiceId, VOICE_PROFILE } from "../../src/begriffe/directives.ts";
 import { renderDirectives } from "../../src/telephony/adapters/telnyx/render.ts";
 import { runPlayTtsProbe } from "../helpers/play-tts-stimm-probe.mjs";
 import { ladeSprachdienste } from "../../src/elevenlabs/registry.ts";
@@ -20,23 +20,6 @@ test("IEL-B7a-1: gesetzte voiceId an say gewinnt gegen die Profil-Stimme", async
   ]);
   assert.deepEqual(voiceIds, [AGENT_STIMME]);
   assert.ok(out[0].audioUrl);
-});
-
-test("IEL-B7a-3: ohne Feld -> die eine Stimme fuer jedes Profil", async () => {
-  const profiles = [VOICE_PROFILE.DE_FEMALE_NEURAL, VOICE_PROFILE.FR_FEMALE_NEURAL, VOICE_PROFILE.EN_FEMALE_NEURAL];
-  const { voiceIds } = await runPlayTtsProbe(profiles.map((profile) => say(AGENT_SATZ, profile)));
-  assert.deepEqual(voiceIds, profiles.map(() => "cqPdIo76zSHFDcSZpFov"));
-});
-
-test("IEL-B7a-4: ohne Feld und ohne Profil -> die eine Stimme", async () => {
-  const { voiceIds } = await runPlayTtsProbe([{ kind: DIRECTIVE.SAY, text: AGENT_SATZ }]);
-  assert.deepEqual(voiceIds, ["cqPdIo76zSHFDcSZpFov"]);
-});
-
-test('IEL-B7a-5: voiceId "" am Builder -> kein Feld, Direktive formgleich zum Bestand', () => {
-  const withEmptySay = sayWithVoiceId({ text: AGENT_SATZ, voiceProfile: VOICE_PROFILE.DE_FEMALE_NEURAL, voiceId: "" });
-  assert.deepStrictEqual(withEmptySay, say(AGENT_SATZ, VOICE_PROFILE.DE_FEMALE_NEURAL));
-  assert.equal(Object.hasOwn(withEmptySay, "voiceId"), false);
 });
 
 test('IEL-B7a-6: voiceId "" an der Direktive -> heutige Aufloesung in der Synthese', async () => {

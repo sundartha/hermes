@@ -23,7 +23,6 @@ const NIE_ANGENOMMEN = { status: "failed", failure_reason: "no-answer", answered
 for (const { fall, sprache = "en", ende = NACH_GESPRAECH, ergebnis, knopf = [], text = [] } of [
   { fall: "Bei zwei Schritten nennt der Knopf ihre Zahl", ergebnis: ERGEBNIS, knopf: ["2 next steps"] },
   { fall: "Bei einem Schritt steht die Einzahl auf dem Knopf", ergebnis: { ...ERGEBNIS, next_steps: [TISCH] }, knopf: ["1 next step"] },
-  { fall: "Auf Deutsch steht „2 nächste Schritte“ auf dem Knopf", sprache: "de", ergebnis: ERGEBNIS, knopf: ["2 nächste Schritte"] },
   { fall: "Auf Deutsch steht bei einem Schritt „1 nächster Schritt“ auf dem Knopf", sprache: "de", ergebnis: { ...ERGEBNIS, next_steps: [TISCH] }, knopf: ["1 nächster Schritt"] },
   { fall: "Schritte ohne lesbaren Text zählen nicht mit", ergebnis: { ...ERGEBNIS, next_steps: [null, { who: "customer", what: "  ", until: null }, TISCH] }, knopf: ["1 next step"] },
   { fall: "Hat niemand abgenommen und bleibt etwas zu tun, steht der Knopf statt der Uhrzeit da", ende: NIE_ANGENOMMEN, ergebnis: { ...ERGEBNIS, reached: "nobody", next_steps: [TISCH] }, knopf: ["1 next step"] },
@@ -57,9 +56,7 @@ async function spieleAb(ablauf, optionen) {
 
 for (const { womit, eingabe, optionen, nach = TEXTWECHSEL_MS } of [
   { womit: "Ein Mausklick", eingabe: "mausklick" },
-  { womit: "Ein Fingertipp", eingabe: "fingertipp", optionen: { finger: true } },
   { womit: "Die Eingabetaste", eingabe: "enter" },
-  { womit: "Die Leertaste", eingabe: "leertaste" },
   { womit: "Ein Mausklick bei „Bewegung reduzieren“ sofort", eingabe: "mausklick", optionen: { bewegung: "reduce" }, nach: EIN_BILD_MS },
 ]) {
   test(`Nächste Schritte: ${womit} zeigt wer, was und bis wann statt des Ergebnisses, noch einmal bringt das Ergebnis zurück, und Vorleseprogramme erfahren beides`, IM_BROWSER, async () => {

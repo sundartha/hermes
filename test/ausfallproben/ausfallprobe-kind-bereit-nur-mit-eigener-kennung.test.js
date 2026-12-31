@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import http from "node:http";
-import os from "node:os";
 import { test } from "node:test";
 import {
   legeDatenVerzeichnisAn,
@@ -83,34 +82,6 @@ test("kind-bereit: ein 200 mit der eigenen Kennung macht das Kind nach genau ein
   });
 });
 
-test("kind-bereit: zwei gestartete Kinder tragen verschiedene frische Kennungen und setzen sie als RENDER_INSTANCE_ID", async (t) => {
-  if (!process.env[POSTGRES_VARIABLE]) return t.skip(OHNE_POSTGRES);
-  const datenbanken = [await echteDatenbank(t), await echteDatenbank(t)];
-  const verzeichnisse = [legeDatenVerzeichnisAn(), legeDatenVerzeichnisAn()];
-  const kinder = [];
-  try {
-    for (const [nummer, datenVerzeichnis] of verzeichnisse.entries())
-      kinder.push(
-        await starteKind({
-          weicheUrl: "http://127.0.0.1:1",
-          datenVerzeichnis,
-          datenbankUrl: datenbanken[nummer].adresse,
-        }),
-      );
-    const [erstes, zweites] = kinder;
-    for (const kind of kinder) {
-      assert.equal(typeof kind.kennung, "string", "jedes Kind traegt eine eigene Kennung");
-      assert.ok(kind.kennung.length > 0);
-      assert.notEqual(kind.kennung, os.hostname());
-      assert.equal(kind.umgebung.RENDER_INSTANCE_ID, kind.kennung, "das Kind meldet seine Kennung als instanz");
-    }
-    assert.notEqual(erstes.kennung, zweites.kennung, "zwei Kinder tragen verschiedene Kennungen");
-  } finally {
-    for (const kind of kinder) await stoppeKind(kind);
-    for (const datenVerzeichnis of verzeichnisse) raeumeDatenVerzeichnisAuf(datenVerzeichnis);
-  }
-});
-
 test("kind-bereit: zwei gleichzeitig laufende Kinder holen sich je einen eigenen Port vom Betriebssystem und antworten dort mit ihrer Kennung", async (t) => {
   if (!process.env[POSTGRES_VARIABLE]) return t.skip(OHNE_POSTGRES);
   const datenbanken = [await echteDatenbank(t), await echteDatenbank(t)];
@@ -131,6 +102,7 @@ test("kind-bereit: zwei gleichzeitig laufende Kinder holen sich je einen eigenen
     }
     const [erstes, zweites] = kinder;
     assert.notEqual(erstes.port, zweites.port);
+    assert.notEqual(erstes.kennung, zweites.kennung, "zwei Kinder tragen verschiedene Kennungen");
     for (const kind of kinder) {
       assert.ok(Number.isInteger(kind.port) && kind.port > 0, `Port ${kind.port}`);
       const antwort = await abrufMitFrist(`http://${LOOPBACK}:${kind.port}/healthz`);

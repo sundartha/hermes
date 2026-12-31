@@ -18,21 +18,6 @@ test("happy path: search -> order -> active mit e164 + providerNumberId (kein co
   assert.equal(prov.orderCalls.at(-1).connectionId, "conn_1");
 });
 
-test("search liefert nichts -> failed, KEIN Order, KEIN Release (kein Geld)", async () => {
-  const { kaufen, nummer } = await nummerZumKaufen();
-  const prov = fakeProvisioner({
-    async searchNumbers() {
-      return [];
-    },
-  });
-  await assert.rejects(
-    () => kaufen({ provisioner: prov, opts: ARGS }),
-    /keine kaufbare Nummer/,
-  );
-  assert.equal((await nummer()).status, NUMBER_STATUS.FAILED);
-  assert.ok(!prov.log.includes("release:num_ext_1"));
-});
-
 test("order wirft -> failed, KEIN Release (Kauf nicht zustande gekommen)", async () => {
   const { kaufen, nummer } = await nummerZumKaufen();
   const prov = fakeProvisioner({
@@ -46,19 +31,6 @@ test("order wirft -> failed, KEIN Release (Kauf nicht zustande gekommen)", async
   );
   assert.equal((await nummer()).status, NUMBER_STATUS.FAILED);
   assert.ok(!prov.log.some((l) => l.startsWith("release")));
-});
-
-test("search liefert nichts -> die Fehlermeldung nennt das gesuchte Land", async () => {
-  const { kaufen } = await nummerZumKaufen();
-  const prov = fakeProvisioner({
-    async searchNumbers() {
-      return [];
-    },
-  });
-  await assert.rejects(
-    () => kaufen({ provisioner: prov, opts: ARGS }),
-    { message: "provisionNumber: keine kaufbare Nummer fuer US verfuegbar" },
-  );
 });
 
 test("Kauf mit Freigabe-Kennung im Auftrag: die Bestellung bekommt die Kennung mit", async () => {

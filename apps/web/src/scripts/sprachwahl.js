@@ -1,7 +1,7 @@
 import { LANG_EVENT, applyStaticTranslations, festeSprache, getLang, merkeSprache, setLang } from "../lib/i18n.js";
 import { HOME_PATH } from "../lib/routes.js";
 
-function translateLegalLinks(lang, seite) {
+function setzeLinksDerSprache(lang, seite) {
   for (const link of seite.querySelectorAll("[data-href-de]")) {
     if (!link.dataset.hrefEn) link.dataset.hrefEn = link.getAttribute("href");
     link.setAttribute("href", lang === "de" ? link.dataset.hrefDe : link.dataset.hrefEn);
@@ -17,7 +17,7 @@ function markLangButtons(lang, seite) {
 export function zeigeSprache(lang, seite = document) {
   seite.documentElement.setAttribute("lang", lang);
   applyStaticTranslations(seite, lang);
-  translateLegalLinks(lang, seite);
+  setzeLinksDerSprache(lang, seite);
   markLangButtons(lang, seite);
 }
 

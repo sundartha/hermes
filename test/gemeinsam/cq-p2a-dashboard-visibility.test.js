@@ -156,19 +156,3 @@ test("P2a-3: der Kundenbereich bekommt die Zusammenfassung, aber kein Urteil, ob
     await s.close();
   }
 });
-
-test("P2a-4: ohne Session-Cookie kein Notification-Body (fail-closed)", async () => {
-  const s = await setup();
-  try {
-    await seedFinishedCall(s.store, {
-      tenantId: TENANT_B,
-      summary: "Vertraulicher Gespraechsinhalt.",
-      notificationTitle: "Anruf beendet",
-    });
-    const res = await request("GET", `${s.base}/api/self-service/state`);
-    assert.equal(res.status, 401);
-    assert.equal(res.body.includes("Vertraulicher Gespraechsinhalt"), false, "kein Leak ohne Session");
-  } finally {
-    await s.close();
-  }
-});

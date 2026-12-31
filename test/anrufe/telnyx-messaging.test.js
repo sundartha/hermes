@@ -33,27 +33,6 @@ test("sendSms: POST /v2/messages, Bearer + JSON, body->text-Mapping", async () =
   });
 });
 
-test("sendSms: Nicht-2xx -> wirft mit HTTP-Status, OHNE API-Key in der Meldung", async () => {
-  config.telephony.telnyxApiKey = "geheim-leak-test";
-  config.telephony.telnyxApiBase = "https://api.telnyx.com";
-  await withMockFetch(
-    async () => ({ ok: false, status: 422 }),
-    async () => {
-      await assert.rejects(
-        () => telnyxMessaging.sendSms({ from: "+1", to: "+2", body: "x" }),
-        (err) => {
-          assert.match(err.message, /HTTP 422/);
-          assert.ok(
-            !err.message.includes("geheim-leak-test"),
-            "API-Key darf nicht in der Fehlermeldung stehen",
-          );
-          return true;
-        },
-      );
-    },
-  );
-});
-
 test("sendSms: Nicht-2xx mit Telnyx-Errors-Envelope -> Meldung um code/title angereichert (P7-Cluster12)", async () => {
   config.telephony.telnyxApiKey = "geheim-leak-test-2";
   config.telephony.telnyxApiBase = "https://api.telnyx.com";

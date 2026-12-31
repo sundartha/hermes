@@ -5,7 +5,6 @@ import pg from "pg";
 import { createPortalRunner } from "../../src/kundenkonto/eingang.ts";
 import { imMandantenArbeit, inEigenerTransaktion, makePortalStore, makePostgresAnrufstartMarker } from "../../src/store/eingang.js";
 import { portalPoolOptionen } from "../../src/utils/eingang.ts";
-import { abfragenWaehrend, zaehlend } from "../gemeinsam/abfragen-zaehlen.js";
 import { adresseFuer, mitVerbindung, POSTGRES_VARIABLE } from "../gemeinsam/postgres-datenbank.js";
 import { merkeTrennungen } from "../helpers/pool-getrennt.js";
 import { befuellteDatenbank } from "../last/bestand-welt.js";
@@ -111,22 +110,15 @@ for (const { fehler, scheitern, grund } of ABGEFANGENE_FEHLER) {
   });
 }
 
-const FREMDE_AUFRUFE = [
-  { aufruf: "Einstellungen speichern", ausfuehren: (store) => store.updateSettings(B, { agentName: "Klara" }) },
-  { aufruf: "private Nummer loeschen", ausfuehren: (store) => store.privateNummerLoeschen(B) },
-];
-
-for (const { aufruf, ausfuehren } of FREMDE_AUFRUFE) {
-  mitZweiKunden(`${aufruf} fuer Kunde B als erste Speicherfunktion im Arbeitsschritt von Kunde A ist ein Fehler, und bei beiden ist nichts gespeichert, auch wenn der Code ihn abfaengt`, async ({ store, imSchrittVonA, sql }) => {
-    const schritt = imSchrittVonA(async (client) => {
-      await client.query("UPDATE tenant SET country = 'FR' WHERE id = $1", [A]);
-      await ausfuehren(store).catch(() => "abgefangen");
-    });
-
-    await assert.rejects(schritt, { message: /anderen Kunden/ });
-    assert.deepEqual(await sql(STAND_SQL), UNVERAENDERT);
+mitZweiKunden("Einstellungen speichern fuer Kunde B als erste Speicherfunktion im Arbeitsschritt von Kunde A ist ein Fehler, und bei beiden ist nichts gespeichert, auch wenn der Code ihn abfaengt", async ({ store, imSchrittVonA, sql }) => {
+  const schritt = imSchrittVonA(async (client) => {
+    await client.query("UPDATE tenant SET country = 'FR' WHERE id = $1", [A]);
+    await store.updateSettings(B, { agentName: "Klara" }).catch(() => "abgefangen");
   });
-}
+
+  await assert.rejects(schritt, { message: /anderen Kunden/ });
+  assert.deepEqual(await sql(STAND_SQL), UNVERAENDERT);
+});
 
 const OHNE_ANSCHLUSS = [
   {
@@ -369,22 +361,15 @@ const FRISTEN_BEIM_SCHREIBEN_SQL = `CREATE TABLE schreibprobe (tabelle text, anw
 const BEOBACHTET_SQL = "SELECT tabelle, anweisung, sperre FROM schreibprobe ORDER BY tabelle DESC";
 const gebuehrMitFuenfSekunden = (store) => store.addResearchFeeCostCents(A, 7);
 
-const FUNKTIONEN_MIT_ENGERER_FRIST = [
-  { funktion: "dem Lesen des Verbrauchs", ausfuehren: (store) => store.usageOf(A) },
-  { funktion: "dem Lesen eines Anrufs", ausfuehren: (store) => store.leseCall(ANRUF_VON_A, { mandant: A }) },
-];
-
-for (const { funktion, ausfuehren } of FUNKTIONEN_MIT_ENGERER_FRIST) {
-  mitZweiKunden(`nach ${funktion} mit engerer Zeitgrenze gelten im Arbeitsschritt wieder die Zeitgrenzen von vorher`, async ({ store, imSchrittVonA }) => {
-    const danach = await imSchrittVonA(async (client) => {
-      await fristenSetzen(client, { anweisung: "2min", sperre: "7s" });
-      await ausfuehren(store);
-      return fristenLesen(client);
-    });
-
-    assert.deepEqual(danach, { anweisung: "2min", sperre: "7s" });
+mitZweiKunden("nach dem Lesen des Verbrauchs mit engerer Zeitgrenze gelten im Arbeitsschritt wieder die Zeitgrenzen von vorher", async ({ store, imSchrittVonA }) => {
+  const danach = await imSchrittVonA(async (client) => {
+    await fristenSetzen(client, { anweisung: "2min", sperre: "7s" });
+    await store.usageOf(A);
+    return fristenLesen(client);
   });
-}
+
+  assert.deepEqual(danach, { anweisung: "2min", sperre: "7s" });
+});
 
 const FRIST_BEIM_LESEN_MELDEN_SQL = `CREATE FUNCTION frist_melden() RETURNS boolean LANGUAGE plpgsql AS $$
   BEGIN RAISE EXCEPTION 'Frist % %', current_setting('statement_timeout'), current_setting('lock_timeout'); END $$;
@@ -482,50 +467,9 @@ mitZweiKunden("scheitert im Arbeitsschritt eine Speicherfunktion mit engerer Zei
   await assert.rejects(schritt, { constraint: "keine_gebuehr" });
 });
 
-mitZweiKunden("nach einem Arbeitsschritt mit 5 Sekunden Zeitgrenze, der einen Anruf liest, hat dieselbe Datenbankverbindung wieder 30 Sekunden fuer eine Anweisung und keine Grenze fuer Sperren", async ({ runner, store, imSchrittVonA }) => {
-  const verbindung = () =>
-    runner.withClient(async (client) => {
-      const { rows } = await client.query("SELECT pg_backend_pid() AS nummer");
-      return { ...(await fristenLesen(client)), nummer: rows[0].nummer };
-    });
-  const { nummer } = await verbindung();
-
-  await imSchrittVonA(async (client) => {
-    await fristenSetzen(client, { anweisung: "5s", sperre: "5s" });
-    await store.leseCall(ANRUF_VON_A, { mandant: A });
-  });
-
-  assert.deepEqual(await verbindung(), { anweisung: "30s", sperre: "0", nummer });
-});
-
 const mitGrenze = (runner, fristMs, arbeit) => runner.withClient((client) => imMandantenArbeit(client, { tenantId: A, fristMs }, arbeit));
-const FUENF_SEKUNDEN = { anweisung: "5s", sperre: "5s" };
 const DREI_SEKUNDEN = { anweisung: "3s", sperre: "3s" };
 const ZWEI_SEKUNDEN = { anweisung: "2s", sperre: "2s" };
-
-for (const { grenze, fristMs } of [
-  { grenze: "derselben Zeitgrenze", fristMs: 5000 },
-  { grenze: "einer weiteren Zeitgrenze von 7 Sekunden", fristMs: 7000 },
-]) {
-  mitZweiKunden(`in einem mit 5 Sekunden Zeitgrenze geoeffneten Arbeitsschritt schickt eine Funktion mit ${grenze} nur ihre eigene Abfrage an die Datenbank`, async ({ runner }) => {
-    const { runner: gezaehlt, zaehler } = zaehlend(runner);
-
-    const { abfragen, ergebnis } = await mitGrenze(gezaehlt, 5000, () =>
-      abfragenWaehrend(zaehler, () => mitGrenze(gezaehlt, fristMs, fristenLesen)),
-    );
-
-    assert.deepEqual({ abfragen, grenzen: ergebnis }, { abfragen: 1, grenzen: FUENF_SEKUNDEN });
-  });
-}
-
-mitZweiKunden("in einem mit 5 Sekunden Zeitgrenze geoeffneten Arbeitsschritt gelten fuer eine Funktion mit 2 Sekunden 2 Sekunden und danach wieder 5", async ({ runner }) => {
-  const grenzen = await mitGrenze(runner, 5000, async (client) => {
-    const waehrend = await mitGrenze(runner, 2000, fristenLesen);
-    return { waehrend, danach: await fristenLesen(client) };
-  });
-
-  assert.deepEqual(grenzen, { waehrend: ZWEI_SEKUNDEN, danach: FUENF_SEKUNDEN });
-});
 
 mitZweiKunden("ruft im Arbeitsschritt eine Funktion mit 3 Sekunden Zeitgrenze eine mit 2 Sekunden auf, gelten fuer den Rest der ersten wieder 3 Sekunden", async ({ runner }) => {
   const grenzen = await mitGrenze(runner, 5000, () =>

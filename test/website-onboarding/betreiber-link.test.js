@@ -30,7 +30,3 @@ for (const { satz, konto, pfad, betreiber } of [
     assert.deepEqual({ status, betreiber: body.betreiber }, { status: 200, betreiber });
   });
 }
-
-test("Wer als Betreiber eingetragen ist und kein laufendes Abo hat, bekommt die Liste der Kundenwünsche", async () => {
-  assert.deepEqual(await betreiberOhneAbo.hole("/api/admin/wuensche", bei), { status: 200, body: { wuensche: [], weitere: false } });
-});

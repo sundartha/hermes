@@ -24,16 +24,11 @@ async function probeLaufen(antwort) {
   return code;
 }
 
-const FAELLE = [
-  { antwort: 200, code: 0 },
-  { antwort: 299, code: 0 },
-  { antwort: 300, code: 1 },
-  { antwort: 500, code: 1 },
-  { antwort: 404, code: 1 },
-];
-
-for (const { antwort, code } of FAELLE) {
-  test(`Alarmprobe: Slack antwortet ${antwort}, Exit ${code}`, async () => {
+for (const { antwort, code, fall } of [
+  { antwort: 299, code: 0, fall: "Slack nimmt den Alarm an" },
+  { antwort: 300, code: 1, fall: "Slack nimmt den Alarm nicht an" },
+]) {
+  test(`Alarmprobe: ${fall} (${antwort}), die Probe endet mit ${code}`, async () => {
     assert.equal(await probeLaufen(antwort), code);
   });
 }

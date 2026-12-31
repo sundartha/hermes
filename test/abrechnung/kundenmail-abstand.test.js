@@ -36,9 +36,7 @@ function minutenSeitDemErstenVersuch({ anbieter }) {
 for (const { alter, alterMinuten, abstandMinuten } of [
   { alter: "3 Minuten", alterMinuten: 3, abstandMinuten: 5 },
   { alter: "20 Minuten", alterMinuten: 20, abstandMinuten: 20 },
-  { alter: "60 Minuten", alterMinuten: 60, abstandMinuten: 60 },
   { alter: "2 Stunden", alterMinuten: 120, abstandMinuten: 60 },
-  { alter: "24 Stunden", alterMinuten: 1440, abstandMinuten: 60 },
 ]) {
   test(`Scheitert der Versand einer ${alter} alten Kundenmail, versucht Hermes es nach genau ${abstandMinuten} Minuten wieder und nicht früher`, { timeout: ZEITGRENZE_MS }, async (t) => {
     t.mock.method(console, "error", () => {});

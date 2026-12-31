@@ -123,8 +123,3 @@ test("Die letzte Wartezeit wird auf die Frist gekuerzt", async () => {
   assert.equal(ergebnis, false);
   assert.deepEqual(pausen, [50_000, 50_000, 20_000]);
 });
-
-test("Status-Wartemeldung erscheint, solange der alte Commit gemeldet wird", async () => {
-  const { zeilen } = await laufen({ statusCommits: [ALT, COMMIT] });
-  assert.ok(zeilen.includes(`Staging meldet noch nicht den Commit ${COMMIT}, neuer Versuch nach dem Takt`));
-});

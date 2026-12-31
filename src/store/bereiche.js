@@ -1,19 +1,24 @@
+import { imHintergrund, loescheWecker, stelleWecker } from "../utils/eingang.ts";
+
 import {
-  NUMBER_STATUS,
   BOOTSTRAP_TENANT_ID,
-  hatKaufbareVorwahl,
   resolveProfileFrom,
+
+  NUMBER_STATUS,
+  hatKaufbareVorwahl,
 } from "../begriffe/eingang.ts";
-import { activeNumberFor, findActiveNumber, numberStatusFor } from "./views.ts";
-import * as ausfall from "./zustand/ausfall.ts";
+
 import { bestandsKundennummern } from "./zustand/mandant.ts";
 import { kontextAusKunde } from "./kunde-sql.ts";
+
+import { activeNumberFor, findActiveNumber, numberStatusFor } from "./views.ts";
 import {
   aktiveKundenOhneNummer,
   mandantenMitHaengenderNummer,
   nummerntauschKandidaten,
 } from "./zustand/nummern.ts";
-import { imHintergrund, loescheWecker, stelleWecker } from "../utils/eingang.ts";
+
+import * as ausfall from "./zustand/ausfall.ts";
 
 const TRANSKRIPT_FRIST_MS = 500;
 
@@ -86,6 +91,7 @@ function ausfallBereich(speicher) {
 function abgleichBereich(speicher) {
   return {
     bestandsKundennummern: async () => bestandsKundennummern({ tenants: await speicher.mandantenSperren() }),
+
     kundenMitOffenemMinutenpaket: async () => speicher.kundenMitOffenemMinutenpaket(),
   };
 }
@@ -241,8 +247,52 @@ export function speicherBereiche(speicher) {
         resolveProfileFrom(tenantId, (await speicher.kundeOderRueckfall(tenantId)).profile),
       setProfile: async (tenantId, tier) => speicher.setProfile(tenantId, tier),
       updateSettings: async (tenantId, patch) => speicher.updateSettings(tenantId, patch),
+
       recordCostProfile: async (callId, profil) => speicher.recordCostProfile(callId, profil),
     },
+    mandant: {
+      tenantContext: async (tenantId) => {
+        const kunde = await speicher.kundeOderRueckfall(tenantId);
+        return { ...kontextAusKunde(tenantId, kunde), profile: kunde.profile };
+      },
+      kunde: async (tenantId) => speicher.kunde(tenantId),
+    },
+    mandantProfil: mandantProfilBereich(speicher),
+    konto: {
+      exportTenantDataGelesen: async (tenantId) => speicher.exportTenantDataGelesen(tenantId),
+
+      tenantPrivateNumber: async (tenantId) => (await speicher.kunde(tenantId)).privateNumber,
+      handyFensterOeffnen: async (tenantId) => speicher.handyFensterOeffnen(tenantId),
+      handyAnruferMerken: async (tenantId, anrufer) => speicher.handyAnruferMerken(tenantId, anrufer),
+      handyBestaetigen: async (tenantId, nummer) => speicher.handyBestaetigen(tenantId, nummer),
+      privateNummerLoeschen: async (tenantId) => speicher.privateNummerLoeschen(tenantId),
+      tenantStripe: async (tenantId) => (await speicher.aboGelesen(tenantId)).stripe,
+      tenantSubscription: async (tenantId) => (await speicher.aboGelesen(tenantId)).abo,
+    },
+    kuendigung: kuendigungBereich(speicher),
+
+    anrufe: {
+      addTranscript: async (callId, rolle, text) => transkriptMitFrist(callId, speicher.addTranscript(callId, rolle, text)),
+      countNoSpeechTurn: async (callId) => speicher.countNoSpeechTurn(callId),
+      clearNoSpeechStreak: async (callId) => speicher.clearNoSpeechStreak(callId),
+
+      numberRecordByE164: async (e164) => speicher.numberRecordByE164(e164),
+    },
+    gespraech: {
+      getCall: async (callId) => (speicher.leseCall ? speicher.leseCall(callId) : speicher.getCall(callId)),
+    },
+    recherche: {
+      finishCallLookup: async (callId, laufnummer, eingabe) =>
+        speicher.finishCallLookup(callId, laufnummer, eingabe),
+    },
+
+    nummern: nummernBereich(speicher),
+    nummernkauf: nummernkaufBereich(speicher),
+
+    abgleich: abgleichBereich(speicher),
+
+    zustandAnrufe: { auszugFuerZustand: auszugFuerZustandVon(speicher), anzahlSeit: anzahlAnrufeSeitVon(speicher) },
+
     rueckfrage: {
       ackConsult: async (callId, eingabe) => speicher.ackConsult(callId, eingabe),
       answerConsult: async (callId, eingabe) => speicher.answerConsult(callId, eingabe),
@@ -260,47 +310,14 @@ export function speicherBereiche(speicher) {
       zustellungSchreiben: async (...args) => speicher.zustellungSchreiben?.(...args),
       verwaisteSchliessen: async (callId) => speicher.expireOpenConsults(callId),
     },
-    recherche: {
-      finishCallLookup: async (callId, laufnummer, eingabe) =>
-        speicher.finishCallLookup(callId, laufnummer, eingabe),
-    },
+
     posteingang: {
       addActionItem: async (callId, text, art) => speicher.addActionItem(callId, text, art),
-      markInboxEntry: async (callId, qualifiziert) => speicher.markInboxEntry(callId, qualifiziert),
       takeInboxEntries: async (tenantId, optionen) => speicher.takeInboxEntries(tenantId, optionen),
+
+      markInboxEntry: async (callId, qualifiziert) => speicher.markInboxEntry(callId, qualifiziert),
     },
-    anrufe: {
-      addTranscript: async (callId, rolle, text) => transkriptMitFrist(callId, speicher.addTranscript(callId, rolle, text)),
-      countNoSpeechTurn: async (callId) => speicher.countNoSpeechTurn(callId),
-      clearNoSpeechStreak: async (callId) => speicher.clearNoSpeechStreak(callId),
-      numberRecordByE164: async (e164) => speicher.numberRecordByE164(e164),
-    },
-    gespraech: {
-      getCall: async (callId) => (speicher.leseCall ? speicher.leseCall(callId) : speicher.getCall(callId)),
-    },
-    mandant: {
-      tenantContext: async (tenantId) => {
-        const kunde = await speicher.kundeOderRueckfall(tenantId);
-        return { ...kontextAusKunde(tenantId, kunde), profile: kunde.profile };
-      },
-      kunde: async (tenantId) => speicher.kunde(tenantId),
-    },
-    zustandAnrufe: { auszugFuerZustand: auszugFuerZustandVon(speicher), anzahlSeit: anzahlAnrufeSeitVon(speicher) },
-    mandantProfil: mandantProfilBereich(speicher),
-    konto: {
-      exportTenantDataGelesen: async (tenantId) => speicher.exportTenantDataGelesen(tenantId),
-      tenantPrivateNumber: async (tenantId) => (await speicher.kunde(tenantId)).privateNumber,
-      handyFensterOeffnen: async (tenantId) => speicher.handyFensterOeffnen(tenantId),
-      handyAnruferMerken: async (tenantId, anrufer) => speicher.handyAnruferMerken(tenantId, anrufer),
-      handyBestaetigen: async (tenantId, nummer) => speicher.handyBestaetigen(tenantId, nummer),
-      privateNummerLoeschen: async (tenantId) => speicher.privateNummerLoeschen(tenantId),
-      tenantStripe: async (tenantId) => (await speicher.aboGelesen(tenantId)).stripe,
-      tenantSubscription: async (tenantId) => (await speicher.aboGelesen(tenantId)).abo,
-    },
-    kuendigung: kuendigungBereich(speicher),
+
     ausfall: ausfallBereich(speicher),
-    nummern: nummernBereich(speicher),
-    nummernkauf: nummernkaufBereich(speicher),
-    abgleich: abgleichBereich(speicher),
   };
 }

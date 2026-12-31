@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { uhrAnhalten } from "../../../test/helpers/test-uhr.js";
 import { nummerStatusText } from "../../../src/i18n/nummer-status-text.ts";
+import { findPlan } from "../src/lib/plans.js";
 import { builtSite, GATEWAY_URL as GATEWAY, removeBuild } from "./gebaute-seite.js";
 import { answerAsStripe } from "./stripe-attrappe.js";
 import { findChrome, gatewayCsp, serveSite, startBrowser } from "./neue-seite-im-browser.js";
@@ -93,12 +94,13 @@ export function json(status, body) {
   return { status, type: "application/json", body: JSON.stringify(body) };
 }
 
-function subscriptionPart({ zustand, planSlug, currentPeriodEnd, cancelAtPeriodEnd }, booked) {
+function subscriptionPart({ zustand, planSlug, currentPeriodEnd, cancelAtPeriodEnd, talkTimeRatio = findPlan(planSlug)?.talkTimeRatio ?? null }, booked) {
   return {
     planSlug: booked ? planSlug : null,
     currentPeriodEnd: booked ? currentPeriodEnd : null,
     cancelAtPeriodEnd,
     zustand,
+    talkTimeRatio: booked ? talkTimeRatio : null,
   };
 }
 
@@ -111,6 +113,7 @@ const ACCOUNT = Object.freeze({
   language: "de",
   zustand: "aktiv",
   numberStatus: "active",
+  number: NUMBER,
   accountEmail: EMAIL,
   privateNumber: null,
   handyFenster: null,
@@ -125,7 +128,7 @@ const ACCOUNT = Object.freeze({
 
 export function account(options) {
   const customer = { ...ACCOUNT, ...options };
-  const { language, zustand, numberStatus, accountEmail, privateNumber, handyFenster, calls, minutePacks } = customer;
+  const { language, zustand, numberStatus, number, accountEmail, privateNumber, handyFenster, calls, minutePacks } = customer;
   const active = numberStatus === "active";
   const { numberCountry = active ? "US" : null } = customer;
   const booked = zustand === "aktiv" || zustand === "zahlung_offen";
@@ -133,7 +136,7 @@ export function account(options) {
     accountEmail,
     privateNumber,
     handyFenster,
-    agent: { number: active ? NUMBER : "", numberCountry, numberStatus, numberStatusText: nummerStatusText(language, numberStatus) },
+    agent: { number: active ? number : "", numberCountry, numberStatus, numberStatusText: nummerStatusText(language, numberStatus) },
     subscription: subscriptionPart(customer, booked),
     quota: booked ? quotaPart(customer) : null,
     calls,
@@ -157,13 +160,24 @@ export function oneLine(text) {
   return text.replace(/\s+/g, " ").trim();
 }
 
+function continuesWord(before, node) {
+  const parent = node.parentElement;
+  const adjacent = before?.nextSibling === parent && getComputedStyle(parent).display.startsWith("inline");
+  return adjacent && /\S$/.test(before.data) && /^\S/.test(node.data);
+}
+
 function shownTexts(root = document.body) {
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   const texts = [];
+  let before = null;
   while (walker.nextNode()) {
-    const text = oneLine(walker.currentNode.data);
-    const parent = walker.currentNode.parentElement;
-    if (text && !parent.closest("script, style, noscript") && isShown(parent)) texts.push(text);
+    const node = walker.currentNode;
+    const text = oneLine(node.data);
+    const parent = node.parentElement;
+    if (!text || parent.closest("script, style, noscript") || !isShown(parent)) continue;
+    if (continuesWord(before, node)) texts.push(texts.pop() + text);
+    else texts.push(text);
+    before = node;
   }
   return texts;
 }
@@ -246,7 +260,7 @@ function whatIsShown() {
   };
 }
 
-export const IN_PAGE = [oneLine, shownTexts, isShown, boxOf, shownElements, boxOfText, shownCard, cardText, planLine, isAccountAreaShown, shownButton, callRow, openSheet, whatIsShown].map(String).join("\n");
+export const IN_PAGE = [oneLine, continuesWord, shownTexts, isShown, boxOf, shownElements, boxOfText, shownCard, cardText, planLine, isAccountAreaShown, shownButton, callRow, openSheet, whatIsShown].map(String).join("\n");
 const SHOWN = `(() => { ${IN_PAGE}; return whatIsShown(); })()`;
 
 export function textIsShown(text) {
@@ -420,7 +434,7 @@ export function stateRequests(tab) {
   return tab.requests.filter((url) => new URL(url).pathname === STATE_PATH).length;
 }
 
-export async function withTab({ size = DESKTOP, lang = "de", beforeScripts, userAgent, reply = account, onWebsite = false, testuhr = false, answer = () => null }, check) {
+export async function withTab({ size = DESKTOP, lang = "de", beforeScripts, userAgent, reply = account, onWebsite = false, testuhr = false, touch = false, answer = () => null }, check) {
   answerStateWith(reply);
   answerLogoutWith(notFound);
   logouts = 0;
@@ -430,7 +444,7 @@ export async function withTab({ size = DESKTOP, lang = "de", beforeScripts, user
   answerMinutePackOrdersWith(notFound());
   orders = [];
   const answerElsewhere = onWebsite ? answerAsWebsiteOrGateway : answerAsLoginOrStripe;
-  const tab = await browser.openTab({ ...size, browserLanguage: BROWSER_LANGUAGE[lang], beforeScripts, userAgent, answer: (request) => answer(request) ?? answerElsewhere(request) });
+  const tab = await browser.openTab({ ...size, browserLanguage: BROWSER_LANGUAGE[lang], beforeScripts, userAgent, touch, answer: (request) => answer(request) ?? answerElsewhere(request) });
   try {
     if (testuhr) await uhrAnhalten(tab);
     await check(tab);

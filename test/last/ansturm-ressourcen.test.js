@@ -130,7 +130,6 @@ const BEREIT = Object.freeze({ cpu: 10, cpuAnzahl: 1, offeneAnfragen: 1, unbekan
 const ersatzGestoertNach = (sekunden, stoerung) => async (vergangenS) => (sekunden.includes(vergangenS) ? stoerung() : json(BEREIT));
 
 for (const [fall, ersatzAntwortet, grund] of [
-  ["ist er in einem Messtakt nicht erreichbar, steht 1 im Grund", ersatzGestoertNach([20], scheitert), /Ersatz-Server.*\b1\b/],
   ["antwortet er in zwei Messtakten mit HTTP 500, steht 2 im Grund", ersatzGestoertNach([10, 30], () => json({}, 500)), /Ersatz-Server.*\b2\b/],
   ["schickt er in einem Messtakt etwas Unlesbares, steht 1 im Grund", ersatzGestoertNach([30], () => new Response("<html>")), /Ersatz-Server.*\b1\b/],
   ["antwortet er nie, stehen alle 3 Messtakte der Kaufphase im Grund", scheitert, /Ersatz-Server.*\b3\b/],

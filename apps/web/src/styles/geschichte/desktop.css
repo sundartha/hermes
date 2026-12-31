@@ -1,6 +1,52 @@
 /* Maße und Lage der Geschichte. Maße in em sind Hundertstel der Bildhöhe (welt.css). */
 [data-fassung="desktop"] .fahrt {
   --voll: 100vh;
+  --taste: max(12px, min(calc(var(--voll) * 0.0145), 0.90625vw));
+  --taste-hoch: calc(3.45 * var(--taste));
+  --taste-rand: calc(2.07 * var(--taste));
+  --taste-titel: calc(3.45 * max(15px, 1.5 * var(--taste)));
+  --platz-szene: calc(var(--leiste-hoechstens) + var(--taste-rand) + var(--taste-hoch) + 0.7 * var(--taste));
+  --platz-titel: calc(var(--leiste-hoechstens) + var(--taste-rand) + var(--taste-titel) + 0.7 * var(--taste));
+  --sockel: max(0px, (var(--platz-szene) - 0.11 * var(--voll)) / 0.89);
+  --leiste-jetzt: env(safe-area-inset-bottom, 0px);
+  --leiste-hoechstens: env(safe-area-inset-bottom, 0px);
+}
+
+/* Am Handy liegt unten Safaris Leiste über der Bühne. Die Tasten stehen immer direkt darüber (--leiste-jetzt). Die Szene rechnet mit der
+   größten Leiste (--leiste-hoechstens), damit sie nicht springt, wenn Safari die Leiste einklappt. */
+@supports (height: 1dvh) {
+  [data-fassung="desktop"] .fahrt {
+    --leiste-jetzt: calc(100lvh - 100dvh + env(safe-area-inset-bottom, 0px));
+    --leiste-hoechstens: max(100lvh - 100svh, env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* So viel Platz brauchen unten die Tasten in den Szenen (padding-bottom), die Tasten beim Titel (padding-top) und im Schlussbild nur Safaris
+   Leiste (padding-left). kamera.js liest die drei Werte und hebt die Szene, bis Personen und Telefone darüber stehen. Der Innenabstand selbst
+   verschiebt nichts, denn alles im Rahmen liegt absolut. */
+[data-fassung="desktop"] .f-r {
+  box-sizing: border-box;
+  padding-bottom: max(0px, var(--platz-szene) - var(--sockel));
+  padding-top: max(0px, var(--platz-titel) - var(--sockel));
+  padding-left: max(0px, var(--leiste-hoechstens) - var(--sockel));
+}
+
+/* In niedrigen Fenstern reichen die Tasten höher als die Bänke im Senat (11 % der Bildhöhe). Dann wird das ganze Bild kleiner und steht auf einem
+   Sockel (--sockel), damit Schild, Sprechblasen und Zettel ihren Abstand behalten. */
+[data-fassung="desktop"] :is(.fa-welt, .fa-rahmen) {
+  font-size: min(calc((var(--voll) - var(--sockel)) / 100), 0.625vw);
+}
+
+[data-fassung="desktop"] :is(.f-r, .fa-rahmen) {
+  bottom: var(--sockel);
+}
+
+@media not all and (max-aspect-ratio: 5/4) {
+  @media (max-height: 500px) {
+    [data-fassung="desktop"] .fahrt {
+      --taste-rand: var(--taste);
+    }
+  }
 }
 
 /* Die Räume enden am Dach, darüber ist Himmel. Die Schnittkante liegt hinter dem Dachbalken, nach unten und zur Seite ist sie offen. */
@@ -142,17 +188,17 @@
 }
 
 [data-fassung="desktop"] .fa-skip-halter {
-  font-size: min(calc(var(--voll) / 100), 0.625vw);
+  font-size: var(--taste);
 }
 
 [data-fassung="desktop"] .fa-skip {
   right: 2.07em;
-  bottom: 2.07em;
+  bottom: calc(var(--leiste-jetzt) + var(--taste-rand));
   gap: 0.7em;
   box-sizing: border-box;
-  height: 3.45em;
+  height: var(--taste-hoch);
   padding: 0 1.15em 0 1.3em;
-  font-size: max(12px, 1.45em);
+  font-size: 1em;
   letter-spacing: 0.14em;
   text-transform: uppercase;
 }
@@ -208,11 +254,16 @@
      über den Sprechblasen, und wenn im Schlussbild der Zettel sinkt (--schluss von 0 bis 1), unter ihm. */
   [data-fassung="desktop"] .f-kette {
     --kleiner: calc(1 / var(--tafel-zoom, 1) - 1);
-    transform: translateY(calc(-6.5px - 99px * var(--kleiner) + (30px + 20px * var(--kleiner)) * var(--schluss, 0)));
+    transform: translateY(calc(-6.5px - 99px * var(--kleiner) + (30px + 20px * var(--kleiner)) * var(--schluss, 0) + 0.2px * var(--hebt, 0)));
   }
 
   [data-fassung="desktop"] .fahrt {
     --o: min(2.564vw, calc(var(--voll) * 0.0133), 14px);
+    --taste: var(--o);
+    --taste-hoch: max(44px, 3.9 * var(--taste));
+    --taste-rand: calc(1.2 * var(--taste));
+    --taste-titel: calc(var(--taste-hoch) + 5.3 * var(--taste));
+    --sockel: 0px;
   }
 
   [data-fassung="desktop"] .fa-welt,
@@ -228,18 +279,19 @@
     margin: 0;
   }
 
-  /* Wie am Computer füllt der Raum das ganze Bild: Die Wände reichen bis zum oberen Rand, dort sitzt das Dach. */
+  /* Wie am Computer füllt der Raum das ganze Bild: Die Wände reichen bis zum oberen Rand, dort sitzt das Dach. Fährt die Kamera zurück (--zoom)
+     oder hebt sie die Szene (--hebt, beides aus ablauf.js), ist der Raum entsprechend höher oder niedriger. */
   [data-fassung="desktop"] .f-dach {
-    top: calc(98em - var(--voll));
+    top: calc(98em - var(--voll) / var(--zoom, 1) + var(--hebt, 0) * 1em);
   }
 
   [data-fassung="desktop"] .f-raum {
-    clip-path: inset(calc(107em - var(--voll)) -300% -300%);
+    clip-path: inset(calc(107em - var(--voll) / var(--zoom, 1) + var(--hebt, 0) * 1em) -300% -300%);
   }
 
-  /* Unten liegen die Tasten: Die Zuhörer in der ersten Reihe des Senats entfallen, und am Handy auch die Schrift am Sockel.
+  /* Unten liegen die Tasten: Die Zuhörer in der ersten Reihe des Senats entfallen samt ihrer Bank, und am Handy auch die Schrift am Sockel.
      Die Inschrift an der Wand steht über den Sprechblasen. */
-  [data-fassung="desktop"] :is(.f-sen, .f-zk, .f-sockelschrift) {
+  [data-fassung="desktop"] :is(.f-sen, .f-zk, .f-bank, .f-sockelschrift) {
     display: none;
   }
 
@@ -247,6 +299,7 @@
     font-size: 2.9px;
     letter-spacing: 1px;
     transform: translateY(-27px);
+    opacity: calc(0.85 - var(--hebt, 0));
   }
 
   /* Die Büsten und Telefone, um die es geht, sind größer als am Computer. scale und translate wirken zusätzlich zu dem transform,
@@ -286,18 +339,9 @@
   }
 
   [data-fassung="desktop"] .bett-rueckt .f-wandbild {
-    transform: translate(-13px, -82px) scale(0.85);
+    transform: translate(-13px, calc(-82px + var(--hebt, 0) * 1px)) scale(0.85);
     transform-origin: 62px 58.6px;
     opacity: calc(1 - var(--zettel, 0));
-  }
-
-  /* Im Schlafzimmer fährt die Kamera zurück, bis Telefon und Caesar zusammen zu sehen sind (anker.js). Der Raum ist dafür höher. */
-  [data-fassung="desktop"] [data-teil="ort-zimmer"] .f-dach {
-    top: calc(98em - var(--voll) / var(--zimmer-zoom, 1));
-  }
-
-  [data-fassung="desktop"] [data-teil="ort-zimmer"] .f-raum {
-    clip-path: inset(calc(107em - var(--voll) / var(--zimmer-zoom, 1)) -300% -300%);
   }
 
   /* Die ferne Stadt ist größer, damit Pinien, Tempel und Aquädukt über die Dächer schauen. Die Sterne füllen das Hochformat. */
@@ -513,25 +557,11 @@
     font-size: max(var(--klein), 1.3em);
   }
 
-  [data-fassung="desktop"] .fa-skip-halter {
-    font-size: var(--o);
-  }
-
   [data-fassung="desktop"] .fa-skip {
     right: 1.2em;
-    bottom: calc(1.2em + env(safe-area-inset-bottom, 0px));
-    height: 4.4em;
     gap: 0.7em;
     padding: 0 1.2em 0 1.4em;
-    font-size: 1em;
     --schatten: 0.3em 0.35em 0 rgb(20 8 4 / 26%);
-  }
-
-  /* Mit eingeblendeter Leiste ist das Fenster in Safari niedriger als --voll. */
-  @supports (height: 1dvh) {
-    [data-fassung="desktop"] .fa-skip {
-      bottom: calc(100lvh - 100dvh + 1.2em + env(safe-area-inset-bottom, 0px));
-    }
   }
 
   [data-fassung="desktop"] .fa-skip span {
@@ -557,6 +587,42 @@
   }
 }
 
+/* In so niedrigen Fenstern sind die Sprechblasen im Verhältnis groß. Zu sehen ist nur, was gerade gesagt wird, und es steht weiter oben, wo sonst die
+   ältere Blase steht: So bleiben Caesar und die Zuhörer im Senat frei. Schild und Satz rücken nach links, weg vom Zettel. */
+@media not all and (max-aspect-ratio: 5/4) {
+  @media (max-height: 500px) {
+    [data-fassung="desktop"] .fa-bl:has(~ .fa-bl:not([hidden])) {
+      visibility: hidden;
+    }
+
+    [data-fassung="desktop"] :is([data-blase="a1"], [data-blase="a3"]) .fa-wer {
+      letter-spacing: 0;
+    }
+
+    [data-fassung="desktop"] [data-blase="a1"] {
+      translate: 0 -6em;
+    }
+
+    [data-fassung="desktop"] [data-blase="a3"] {
+      translate: 0 -28em;
+    }
+
+    [data-fassung="desktop"] [data-blase="c5"] {
+      translate: 0 -19em;
+    }
+
+    [data-fassung="desktop"] :is([data-blase="d2"], [data-blase="d4"]) {
+      translate: 0 -6em;
+    }
+  }
+
+  @media (max-height: 500px) and (min-aspect-ratio: 2/1) {
+    [data-fassung="desktop"] :is(.fa-uhr, .fa-satz) {
+      translate: calc((var(--voll) - var(--sockel)) * -0.14) 0;
+    }
+  }
+}
+
 /* In sehr niedrigen Fenstern reicht das Gespräch sonst bis unter den Zettel: Zu sehen ist nur, was gerade gesagt wird. */
 @media (max-aspect-ratio: 5/4) and (max-height: 500px) {
   [data-fassung="desktop"] .fa-bl:has(~ .fa-bl:not([hidden])) {
@@ -568,6 +634,11 @@
 @media (max-aspect-ratio: 5/4) and (max-width: 519.98px) {
   [data-fassung="desktop"] :is([data-blase="b1"], [data-blase="b2"]) {
     clip-path: inset(50%);
+  }
+
+  /* Unter der Karte schauten sonst halbe Pfannen hervor. */
+  [data-fassung="desktop"] [data-teil="topfleiste"] {
+    display: none;
   }
 }
 
@@ -603,21 +674,65 @@
   }
 }
 
-/* Auf kurzen Handys ist es eng: Im Schlafzimmer liegt sonst die ältere Sprechblase auf dem Wandbild. */
+/* Auf kurzen Handys ist es eng: Zu sehen ist nur, was gerade gesagt wird. Die ältere Sprechblase läge sonst auf dem Wandbild oder hinter dem Zettel. */
 @media (min-aspect-ratio: 53/100) and (max-aspect-ratio: 5/4) and (max-width: 519.98px) {
-  [data-fassung="desktop"] :is([data-blase="a1"], [data-blase="a2"]):has(~ .fa-bl:not([hidden])) {
+  [data-fassung="desktop"] .fa-bl:has(~ .fa-bl:not([hidden])) {
     visibility: hidden;
+  }
+
+  [data-fassung="desktop"] .bett-rueckt .f-wandbild {
+    transform: translate(-13px, calc(-87px + var(--hebt, 0) * 1px)) scale(0.7);
+  }
+
+  /* Zettel und Sprechblasen sind niedriger, damit im Senat beide zwischen Uhr und Caesar passen. */
+  [data-fassung="desktop"] .zt {
+    padding-top: 1em;
+  }
+
+  [data-fassung="desktop"] .zt-kopf {
+    margin-bottom: 0.3em;
+  }
+
+  [data-fassung="desktop"] .zt-titel {
+    margin-bottom: 0.35em;
+  }
+
+  [data-fassung="desktop"] .zt-zeile {
+    height: 2.7em;
+  }
+
+  [data-fassung="desktop"] .fa-bl {
+    padding-block: 0.8em 0.9em;
   }
 
   /* Und die Anrufkarte läge auf der Mütze des Kochs und auf dem Flügel. Sie ist deshalb flacher und nutzt die ganze Breite. */
   [data-fassung="desktop"] .ff {
-    top: calc(24 * var(--o));
+    top: calc(22.5 * var(--o));
     width: 66em;
     font-size: min(calc(0.61 * var(--o)), calc((100vw - 3.2 * var(--o)) / 66));
   }
 
   [data-fassung="desktop"] [data-teil="anrufkarte"] {
     width: 660px;
+  }
+}
+
+/* Auf den kleinsten iPhones mit eingeblendeter Leiste ist über den Sprechblasen kein Platz für das Wandbild, und jede Zeile zählt. */
+@media (min-aspect-ratio: 62/100) and (max-aspect-ratio: 5/4) and (max-width: 519.98px) {
+  [data-fassung="desktop"] .bett-rueckt .f-wandbild {
+    display: none;
+  }
+
+  [data-fassung="desktop"] .zt-zeile {
+    height: 2.4em;
+  }
+
+  [data-fassung="desktop"] .ff {
+    top: calc(21.4 * var(--o));
+  }
+
+  [data-fassung="desktop"] .fa-wer {
+    margin-bottom: 0.1em;
   }
 }
 
@@ -633,6 +748,7 @@
 
   [data-fassung="desktop"] .fahrt {
     --o: min(100vw / 49.5, calc(var(--voll) * 0.0148));
+    --taste: max(9px, calc(var(--o) * 0.6));
   }
 
   [data-fassung="desktop"] [data-teil="ferne"] .f-svg {
@@ -734,11 +850,6 @@
 
   [data-fassung="desktop"] [data-teil="telefon-kleopatra"] {
     --mal: 1.2;
-  }
-
-  /* Die Tasten sind Nebensache und bleiben klein, mit dem Finger aber gut zu treffen. */
-  [data-fassung="desktop"] .fa-skip-halter {
-    font-size: max(9px, calc(var(--o) * 0.6));
   }
 }
 

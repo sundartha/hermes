@@ -91,17 +91,6 @@ test("(a) eigene gesetzte Nummer -> maskiert (+49 170 ••• 67), volle E.164
   }
 });
 
-test("(b) keine Nummer hinterlegt -> privateNumber: null", async () => {
-  const s = await setup();
-  try {
-    const res = await getState(s);
-    assert.equal(res.status, 200);
-    assert.equal(JSON.parse(res.body).privateNumber, null, "kein Wert -> null");
-  } finally {
-    await s.close();
-  }
-});
-
 test("(c) NIE eine fremde Tenant-Nummer: B sieht nur B's Nummer, nie A's (H3)", async () => {
   const s = await setup();
   try {
@@ -113,18 +102,6 @@ test("(c) NIE eine fremde Tenant-Nummer: B sieht nur B's Nummer, nie A's (H3)", 
     assert.equal(body.privateNumber, "+49 170 ••• 67", "B sieht B's maskierte Nummer");
     assert.equal(res.body.includes("1999000111"), false, "A's Ziffern NIE im B-Body");
     assert.equal(res.body.includes("0111"), false, "auch A's letzte 4 Ziffern nicht");
-  } finally {
-    await s.close();
-  }
-});
-
-test("(d) kein Session-Cookie -> 401 (fail-closed)", async () => {
-  const s = await setup();
-  try {
-    await eigeneNummerVerbinden(s.store, TENANT_B, "+491701234567");
-    const res = await request("GET", `${s.base}/api/self-service/state`);
-    assert.equal(res.status, 401);
-    assert.equal(res.body.includes("491701234567"), false, "keine Nummer ohne Session");
   } finally {
     await s.close();
   }

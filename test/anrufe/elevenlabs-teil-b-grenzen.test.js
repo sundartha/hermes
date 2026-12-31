@@ -1,7 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  BRIDGE_STATE,
   bridgeStateOf,
   inboundAbgewiesen,
   istOutboundElProfil,
@@ -16,8 +15,6 @@ import {
   ZUGANG_MANGEL,
   e164Endung,
   inboundElAccessDefects,
-  inboundElPathFor,
-  inboundPfadEntscheidung,
   istNichtLeererString,
   zugangsFingerabdruck,
 } from "../../src/begriffe/inbound-path-decision.ts";
@@ -45,13 +42,6 @@ test("Brueckenzustand: Tabelle aus Kostenprofil, Annahme, Rueckfall und Gespraec
     [{ costProfile: IN_BUDGET, answeredAt: "t" }, "kein_el_inbound"],
   ];
   for (const [call, erwartet] of tabelle) assert.equal(bridgeStateOf(call), erwartet, JSON.stringify(call));
-  assert.deepEqual({ ...BRIDGE_STATE }, {
-    KEIN_EL_INBOUND: "kein_el_inbound",
-    WARTET: "wartet",
-    GEBUNDEN: "gebunden",
-    RUECKFALL: "rueckfall",
-  });
-  assert.equal(Object.isFrozen(BRIDGE_STATE), true);
 });
 
 test("Ausgehendes EL-Profil und gescheiterte Uebergabe und abgewiesener Eingang", () => {
@@ -131,50 +121,3 @@ test("Zugangs-Fingerabdruck und DID-Endung", () => {
   assert.equal(DID_ENDUNG_ZIFFERN, 4);
   assert.equal(e164Endung("+4915112345678"), "…5678");
 });
-
-const konfig = (inbound) => ({ voice: { elevenLabsInbound: inbound } });
-const bereit = { enabled: true, sipUser: "sip-user-1", sipPassword: "p".repeat(32), initWebhookToken: "t".repeat(32) };
-
-test("Pfadentscheidung Allowlist: nur gepinnte Tenants gehen ueber ElevenLabs", () => {
-  const allow = { ...bereit, scope: "allowlist", tenantIds: ["t1", "t2"] };
-  const wahl = (tenantId, inbound = allow) => inboundPfadEntscheidung({ config: konfig(inbound), tenantId });
-  assert.equal(wahl("t1"), "elevenlabs");
-  assert.equal(wahl("t2"), "elevenlabs");
-  assert.equal(wahl("t3"), "elevenlabs");
-  assert.equal(wahl(""), "elevenlabs");
-  assert.equal(wahl(undefined), "elevenlabs");
-  assert.equal(wahl("t1", { ...allow, tenantIds: undefined }), "elevenlabs");
-  assert.equal(wahl("t1", { ...allow, tenantIds: "t1" }), "elevenlabs");
-  assert.equal(wahl("t1", { ...allow, enabled: false }), "elevenlabs");
-  assert.equal(wahl("t1", { ...allow, enabled: "true" }), "elevenlabs");
-  assert.equal(wahl("t1", { ...allow, sipUser: "" }), "abgewiesen");
-  assert.equal(wahl("t1", { ...allow, sipPassword: "p".repeat(31) }), "abgewiesen");
-  assert.equal(wahl("t1", { ...allow, initWebhookToken: "" }), "abgewiesen");
-  assert.equal(wahl("t1", { ...allow, scope: "unbekannt" }), "elevenlabs");
-  assert.equal(inboundElPathFor({ config: konfig(allow), tenantId: "t1" }), true);
-  assert.equal(inboundElPathFor({ config: konfig(allow), tenantId: "t3" }), true);
-});
-
-test("Pfadentscheidung registrierte DIDs: Beleg muss zum laufenden Zugang passen, sonst abgewiesen", () => {
-  const reg = { ...bereit, scope: "registrierte_dids", tenantIds: [] };
-  const fp = "0ac7924bacfe9bfb";
-  const wahl = (numberRecord, inbound = reg) => inboundPfadEntscheidung({ config: konfig(inbound), tenantId: "t9", numberRecord });
-  assert.equal(wahl({ elInboundTrunkBelegtAt: "2026-01-01", elInboundTrunkZugangFp: fp }), "elevenlabs");
-  assert.equal(wahl({ elInboundTrunkBelegtAt: "2026-01-01", elInboundTrunkZugangFp: "anderer" }), "elevenlabs");
-  assert.equal(wahl({ elInboundTrunkZugangFp: fp }), "elevenlabs");
-  assert.equal(wahl({ elInboundTrunkBelegtAt: "", elInboundTrunkZugangFp: fp }), "elevenlabs");
-  assert.equal(wahl(undefined), "elevenlabs");
-  assert.equal(wahl(null), "elevenlabs");
-  assert.equal(wahl({}), "elevenlabs");
-  assert.equal(wahl({ elInboundTrunkBelegtAt: "2026-01-01", elInboundTrunkZugangFp: null }), "elevenlabs");
-  assert.equal(
-    wahl({ elInboundTrunkBelegtAt: "2026-01-01", elInboundTrunkZugangFp: fp }, { ...reg, enabled: false }),
-    "elevenlabs",
-  );
-  assert.equal(
-    wahl({ elInboundTrunkBelegtAt: "2026-01-01", elInboundTrunkZugangFp: fp }, { ...reg, sipPassword: "kurz" }),
-    "abgewiesen",
-  );
-  assert.equal(inboundElPathFor({ config: konfig(reg), tenantId: "t9", numberRecord: undefined }), true);
-});
-

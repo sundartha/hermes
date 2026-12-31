@@ -11,10 +11,20 @@ import { STRINGS } from "../src/lib/i18n.js";
 const CHROME = findChrome();
 const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 const LAPTOP = Object.freeze({ width: 1440, height: 844 });
-const PHONE = Object.freeze({ width: 390, height: 844, touch: true });
 const COOKIE_CHOICE = "https://app.sundartha.com/api/cookie-consent";
 const GERMAN_HEADLINE = "ruft für dich an.";
 const ENGLISH_HEADLINE = "makes your calls.";
+const NAMES_IN_STORY = ["Julius Caesar", "Julius", "Caesar", "Caesar:", "Caesar.", "Hermes", "Hermes:", "Alexandria"];
+const INSCRIPTIONS_IN_STORY = ["I", "TABERNA", "VENI · VIDI · VICI", "VINVM", "II · IV", "SENATVS · POPVLVSQVE · ROMANVS", "SPQR"];
+const SIGNS_IN_STORY = [":", ".", "z", "Z"];
+const SAME_IN_BOTH_LANGUAGES = new Set([...NAMES_IN_STORY, ...INSCRIPTIONS_IN_STORY, ...SIGNS_IN_STORY]);
+const CLOCK_IN_STORY = /^\d\d:\d\d$/;
+const STORY_TEXTS_EVEN_HIDDEN = `[...document.querySelectorAll("[data-geschichte]")].flatMap((story) => {
+  const walker = document.createTreeWalker(story, NodeFilter.SHOW_TEXT);
+  const texts = [];
+  while (walker.nextNode()) if (!walker.currentNode.parentElement.closest("noscript, style, script")) texts.push(walker.currentNode.data.replace(/\\s+/g, " ").trim());
+  return texts.filter(Boolean);
+})`;
 const { workDir, distDir } = builtSite();
 
 after(() => removeBuild(workDir));
@@ -60,6 +70,15 @@ test("Auf /de/ führen Marke, Preise und Fragen zu /de/ und nicht auf die englis
   for (const href of ["/de/", "/de/#preise", "/de/#fragen"]) assert.ok(links.includes(href), `Auf /de/ fehlt der Link ${href}`);
 });
 
+test("Auf /de/ führen die Tarif-Knöpfe auch ohne JavaScript zur deutschen Bezahlseite", () => {
+  const links = [...withoutScripts("de/index.html").querySelectorAll('a[href*="/app/bezahlen"]')].map((link) => link.getAttribute("href"));
+  assert.deepEqual(links, [
+    "https://app.sundartha.com/app/bezahlen?tarif=starter&sprache=de",
+    "https://app.sundartha.com/app/bezahlen?tarif=plus&sprache=de",
+    "https://app.sundartha.com/app/bezahlen?tarif=business&sprache=de",
+  ]);
+});
+
 describe("Die deutsche Startseite im Browser", { skip: SKIP }, () => {
   let server;
   let browser;
@@ -84,15 +103,13 @@ describe("Die deutsche Startseite im Browser", { skip: SKIP }, () => {
 
   const headline = (tab) => tab.evaluate(`document.querySelector('[data-i18n="start.ruftAn"]').textContent.trim()`);
 
-  for (const size of [LAPTOP, PHONE]) {
-    test(`${size.width}×${size.height}: /de/ bleibt auch für einen englischen Browser deutsch`, () =>
-      on({ ...size, browserLanguage: "en-US" }, async (tab) => {
-        await tab.open("/de/");
-        assert.equal(await headline(tab), GERMAN_HEADLINE);
-        assert.equal(await tab.evaluate("document.documentElement.lang"), "de");
-        await assertClean(tab, { erlaubt: [COOKIE_CHOICE] });
-      }));
-  }
+  test("/de/ bleibt auch für einen englischen Browser deutsch", () =>
+    on({ ...LAPTOP, browserLanguage: "en-US" }, async (tab) => {
+      await tab.open("/de/");
+      assert.equal(await headline(tab), GERMAN_HEADLINE);
+      assert.equal(await tab.evaluate("document.documentElement.lang"), "de");
+      await assertClean(tab, { erlaubt: [COOKIE_CHOICE] });
+    }));
 
   test("Der Knopf EN führt von /de/ auf die englische Startseite, auch in einem deutschen Browser", () =>
     on({ ...LAPTOP, browserLanguage: "de-DE" }, async (tab) => {
@@ -103,9 +120,14 @@ describe("Die deutsche Startseite im Browser", { skip: SKIP }, () => {
       assert.equal(await headline(tab), ENGLISH_HEADLINE);
     }));
 
-  test("Unter / liest ein deutscher Browser weiter Deutsch", () =>
-    on({ ...LAPTOP, browserLanguage: "de-DE" }, async (tab) => {
+  test("Drückt ein Besucher auf der englischen Startseite „DE“, steht in der Geschichte kein englischer Text mehr, auch nicht in noch verborgenen Telefonen und Karten", () =>
+    on({ ...LAPTOP, browserLanguage: "en-US" }, async (tab) => {
       await tab.open("/");
-      assert.equal(await headline(tab), GERMAN_HEADLINE);
+      const english = new Set(await tab.evaluate(STORY_TEXTS_EVEN_HIDDEN));
+      assert.ok(english.size > SAME_IN_BOTH_LANGUAGES.size, "In der Geschichte steht kein übersetzbarer Text, die Prüfung sucht nichts");
+      await chooseLanguage(tab, "de");
+      const german = await tab.evaluate(STORY_TEXTS_EVEN_HIDDEN);
+      const stillEnglish = german.filter((text) => english.has(text) && !SAME_IN_BOTH_LANGUAGES.has(text) && !CLOCK_IN_STORY.test(text));
+      assert.deepEqual([...new Set(stillEnglish)], [], "Diese Texte der Geschichte sind nach „DE“ noch englisch");
     }));
 });

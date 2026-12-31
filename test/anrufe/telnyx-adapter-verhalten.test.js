@@ -226,6 +226,7 @@ test("dialCallControl: bildet jedes Feld auf den Telnyx-Koerper ab und liefert d
   const [anfrage] = calls;
   assert.equal(anfrage.url, `${API_BASE}/v2/calls`);
   assert.equal(anfrage.opts.method, "POST");
+  assert.equal(anfrage.opts.headers.Authorization, `Bearer ${API_KEY}`);
   assert.equal(anfrage.opts.headers["Content-Type"], "application/json");
   assert.deepEqual(JSON.parse(anfrage.body), {
     connection_id: "conn_x",

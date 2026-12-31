@@ -18,6 +18,7 @@ const MS_JE_SEKUNDE = 1000;
 const STUNDE_MS = 3_600_000;
 const ZWEI_STUNDEN_MS = 2 * STUNDE_MS;
 const VIER_WOCHEN_MS = 28 * 24 * STUNDE_MS;
+const EINUNDDREISSIG_TAGE_MS = 31 * 24 * STUNDE_MS;
 
 let vergangenMs = 0;
 function zeitVergeht(ms) {
@@ -103,22 +104,17 @@ async function angemeldeterBrowser() {
   return browser;
 }
 
-for (const { wann, ms } of [
-  { wann: "zwei Stunden", ms: ZWEI_STUNDEN_MS },
-  { wann: "vier Wochen", ms: VIER_WOCHEN_MS },
-]) {
-  test(`Klickt ein Kunde ${wann} nach der Anmeldung auf Abmelden, führt Hermes ihn auch zur Abmeldung bei WorkOS, obwohl seine Hermes-Sitzung nur eine Stunde galt`, async () => {
-    const browser = await angemeldeterBrowser();
-    zeitVergeht(ms);
+test("Klickt ein Kunde vier Wochen nach der Anmeldung auf Abmelden, führt Hermes ihn auch zur Abmeldung bei WorkOS, obwohl seine Hermes-Sitzung nur eine Stunde galt", async () => {
+  const browser = await angemeldeterBrowser();
+  zeitVergeht(VIER_WOCHEN_MS);
 
-    const antwort = await browser.meldeAb();
+  const antwort = await browser.meldeAb();
 
-    assert.equal(antwort.status, 200, "die Antwort nennt die Abmeldung bei WorkOS; 204 heißt, Hermes kennt die WorkOS-Sitzung nicht mehr");
-    const ziel = new URL(JSON.parse(antwort.body).logoutUrl);
-    assert.equal(`${ziel.origin}${ziel.pathname}`, `${WORKOS}/user_management/sessions/logout`);
-    assert.equal(ziel.searchParams.get("session_id"), WORKOS_SITZUNG);
-  });
-}
+  assert.equal(antwort.status, 200, "die Antwort nennt die Abmeldung bei WorkOS; 204 heißt, Hermes kennt die WorkOS-Sitzung nicht mehr");
+  const ziel = new URL(JSON.parse(antwort.body).logoutUrl);
+  assert.equal(`${ziel.origin}${ziel.pathname}`, `${WORKOS}/user_management/sessions/logout`);
+  assert.equal(ziel.searchParams.get("session_id"), WORKOS_SITZUNG);
+});
 
 test("Zwei Stunden nach der Anmeldung öffnet die abgelaufene Sitzung das Konto nicht mehr", async () => {
   const browser = await angemeldeterBrowser();
@@ -135,4 +131,11 @@ test("Meldet sich ein Kunde nach Ablauf seiner Sitzung ab, bleibt im Browser kei
   await browser.meldeAb();
 
   assert.equal(browser.kenntSitzung(), false);
+});
+
+test("31 Tage nach der Anmeldung hat der Browser eines Kunden, der sich nie abgemeldet hat, das Sitzungs-Cookie vergessen", async () => {
+  const browser = await angemeldeterBrowser();
+  zeitVergeht(EINUNDDREISSIG_TAGE_MS);
+
+  assert.equal(browser.kenntSitzung(), false, "true heißt, das Cookie bleibt auf dem Gerät, obwohl Hermes die Sitzung nur 30 Tage nach ihrem Ablauf aufbewahrt");
 });

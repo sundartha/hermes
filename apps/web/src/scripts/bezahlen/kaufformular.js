@@ -34,12 +34,26 @@ export function setzeZustimmung(text) {
   element("zustimmungText").textContent = text;
 }
 
-const laeuft = { kauf: false, abmelden: false };
+const laeuft = { kauf: false, abmelden: false, kontopruefung: false };
 
 export function sperre(vorgang, an) {
   laeuft[vorgang] = an;
-  const gesperrt = laeuft.kauf || laeuft.abmelden;
+  const gesperrt = Object.values(laeuft).includes(true);
   for (const id of ["kaufen", "gutschein", "anderesKonto"]) element(id).disabled = gesperrt;
+}
+
+let kontoDerBestellung = null;
+
+export const bestellungLaeuftAuf = () => kontoDerBestellung;
+
+function setzeKonto(email, aboBeendet) {
+  if (email !== kontoDerBestellung) element("zustimmung").checked = false;
+  kontoDerBestellung = email;
+  element("neukunde").hidden = Boolean(email);
+  element("konto").hidden = !email;
+  fuelleText(element("kontoName"), "buchen.angemeldetAls", { email: email ?? "" });
+  element("aboBeendet").hidden = !aboBeendet;
+  element("angaben").hidden = Boolean(email);
 }
 
 function raeumeMeldungenAb() {
@@ -48,42 +62,47 @@ function raeumeMeldungenAb() {
   element("kontoHindernis").hidden = true;
 }
 
-export function bereiteFormularVor({ kontoEmail, zustimmungText, bezahle }) {
+export function bereiteFormularVor({ kontoEmail, aboBeendet, zustimmungText, bezahle }) {
   const knopf = element("kaufen");
   sperre("kauf", false);
   raeumeMeldungenAb();
-  element("neukunde").hidden = Boolean(kontoEmail);
-  element("konto").hidden = !kontoEmail;
-  fuelleText(element("kontoName"), "buchen.angemeldetAls", { email: kontoEmail ?? "" });
-  element("angaben").hidden = Boolean(kontoEmail);
+  setzeKonto(kontoEmail, aboBeendet);
   setzeZustimmung(zustimmungText);
   element("email").oninput = () => {
     element("kontoHindernis").hidden = true;
   };
   const formular = element("kauf");
-  const absenden = async (ereignis) => {
-    ereignis.preventDefault();
-    if (knopf.disabled) return;
+  const beginne = () => {
+    if (knopf.disabled) return null;
     raeumeMeldungenAb();
     melde("abmeldenMeldung", "");
     element("zahlungGescheitert").hidden = true;
     const luecke = ersteLuecke(Boolean(kontoEmail));
     if (luecke) {
       luecke.focus();
-      return;
+      return null;
     }
     sperre("kauf", true);
-    let bezahlt = false;
+    return {
+      name: kontoEmail ? null : element("name").value.trim(),
+      email: kontoEmail || element("email").value,
+    };
+  };
+  const beende = ({ bezahlt = false, fehler = null }) => {
+    if (fehler) console.error("[bezahlen]", fehler);
+    if (formular.onsubmit !== absenden) return;
+    if (fehler) melde("kaufMeldung", t("buchen.nichtGeklappt"));
+    sperre("kauf", bezahlt);
+  };
+  const absenden = async (ereignis) => {
+    ereignis.preventDefault();
+    const angaben = beginne();
+    if (!angaben) return;
     try {
-      bezahlt = await bezahle({
-        name: kontoEmail ? null : element("name").value.trim(),
-        email: kontoEmail || element("email").value,
-      });
+      beende({ bezahlt: await bezahle(angaben) });
     } catch (fehler) {
-      console.error("[bezahlen]", fehler);
-      if (formular.onsubmit === absenden) melde("kaufMeldung", t("buchen.nichtGeklappt"));
+      beende({ fehler });
     }
-    if (formular.onsubmit === absenden) sperre("kauf", bezahlt);
   };
   formular.onsubmit = absenden;
 }

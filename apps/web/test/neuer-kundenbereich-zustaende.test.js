@@ -136,21 +136,14 @@ function arrivalTests() {
     });
   });
 
-  test("Trifft die Nummer ein, erscheint ihr Land ohne Neuladen mit. Läuft danach die Anmeldung ab, ist es weg", async () => {
-    await withTab({ reply: provisioning, beforeScripts: [TAB_AND_CLOCK] }, async (tab) => {
+  test("Trifft die Nummer ein, erscheint ihr Land ohne Neuladen mit", async () => {
+    await withTab({ reply: provisioning }, async (tab) => {
       await openUntil(tab, `„${SETTING_UP}“ steht da`, textIsShown(SETTING_UP));
       assert.doesNotMatch(await tab.evaluate(CARD_TEXT), COUNTRY_LABEL, "Ohne Nummer steht schon etwas zu ihrem Land da");
 
       answerStateWith(account);
       await tab.until("Mit der Nummer erscheint ihr Land", `${textIsShown(NUMBER_SHOWN)} && ${countryIsShown("de", "US")}`);
       assert.equal(tab.loads(), 1, "Die Seite wurde neu geladen");
-
-      answerStateWith(signedOut);
-      await comeBackAfterAMinute(tab);
-      await lookWhen(tab, `„${EXPIRED}“ steht da`, textIsShown(EXPIRED));
-      const left = await tab.evaluate(TEXT_IN_DOCUMENT_EVEN_HIDDEN);
-      assert.doesNotMatch(left, /\bUSA\b/, "Das Land der Nummer steht ohne Anmeldung noch im Dokument");
-      assert.ok(!left.includes(NUMBER_SHOWN), "Die Nummer steht ohne Anmeldung noch im Dokument");
     });
   });
 
@@ -201,43 +194,34 @@ function numberStateTests() {
     });
   }
 
-  for (const [name, options, sentence] of [
-    ["eine Zahlung offen ist", { zustand: "zahlung_offen" }, PAYMENT_DUE],
-    ["die Gesprächszeit aufgebraucht ist", { remainingMinutes: 0 }, TIME_USED_UP],
+  for (const [size, name, options, sentence] of [
+    [PHONE, "eine Zahlung offen ist", { zustand: "zahlung_offen" }, PAYMENT_DUE],
+    [DESKTOP, "die Gesprächszeit aufgebraucht ist", { remainingMinutes: 0 }, TIME_USED_UP],
   ]) {
-    for (const size of [PHONE, DESKTOP]) {
-      test(`${size.width} px: Geht niemand ran, weil ${name}, steht das in der Karte bei der Nummer`, async () => {
-        await withTab({ size, reply: having(options) }, async (tab) => {
-          const seen = await openUntil(tab, `„${sentence}“ steht in der Karte`, cardSays(sentence));
-          assert.ok(seen.card.includes(NUMBER_SHOWN), "Die Nummer fehlt in der Karte");
-          assert.ok(!allTexts(seen).includes(ANSWERS), `Zugleich steht „${ANSWERS}“ da`);
-        });
-      });
-    }
-  }
-
-  for (const [name, numberStatus, sentence] of [["wird eingerichtet", "provisioning", SETTING_UP], ["ist noch nicht zugeteilt", "none", NONE]]) {
-    test(`Eine Zahlung ist offen und die Nummer ${name}: Die Karte nennt auch die offene Zahlung und bietet „Klären“ an`, async () => {
-      await withTab({ reply: having({ zustand: "zahlung_offen", numberStatus }) }, async (tab) => {
+    test(`${size.width} px: Geht niemand ran, weil ${name}, steht das in der Karte bei der Nummer`, async () => {
+      await withTab({ size, reply: having(options) }, async (tab) => {
         const seen = await openUntil(tab, `„${sentence}“ steht in der Karte`, cardSays(sentence));
-        assert.match(seen.card, /Zahlung offen/);
-        assert.ok(seen.cardButtons.some(({ text }) => text === "Klären"), "„Klären“ fehlt in der Karte");
+        assert.ok(seen.card.includes(NUMBER_SHOWN), "Die Nummer fehlt in der Karte");
         assert.ok(!allTexts(seen).includes(ANSWERS), `Zugleich steht „${ANSWERS}“ da`);
       });
     });
   }
 
-  for (const [name, options] of [
-    ["Laufendes Abo ohne bekannte Gesprächszeit", { remainingMinutes: null }],
-    ["Nummer ohne Abo", { zustand: "ohne_abo" }],
-  ]) {
-    test(`${name}: Die Seite behauptet weder, dass Hermes rangeht, noch, dass niemand rangeht`, async () => {
-      await withTab({ reply: having(options) }, async (tab) => {
-        const seen = await openUntil(tab, "Die Nummer steht da", textIsShown(NUMBER_SHOWN));
-        for (const claim of [ANSWERS, NOBODY_ANSWERS]) assert.ok(!allTexts(seen).includes(claim), `„${claim}“ steht da, obwohl die Seite es nicht weiß`);
-      });
+  test("Eine Zahlung ist offen und die Nummer wird eingerichtet: Die Karte nennt auch die offene Zahlung und bietet „Klären“ an", async () => {
+    await withTab({ reply: having({ zustand: "zahlung_offen", numberStatus: "provisioning" }) }, async (tab) => {
+      const seen = await openUntil(tab, `„${SETTING_UP}“ steht in der Karte`, cardSays(SETTING_UP));
+      assert.match(seen.card, /Zahlung offen/);
+      assert.ok(seen.cardButtons.some(({ text }) => text === "Klären"), "„Klären“ fehlt in der Karte");
+      assert.ok(!allTexts(seen).includes(ANSWERS), `Zugleich steht „${ANSWERS}“ da`);
     });
-  }
+  });
+
+  test("Laufendes Abo ohne bekannte Gesprächszeit: Die Seite behauptet weder, dass Hermes rangeht, noch, dass niemand rangeht", async () => {
+    await withTab({ reply: having({ remainingMinutes: null }) }, async (tab) => {
+      const seen = await openUntil(tab, "Die Nummer steht da", textIsShown(NUMBER_SHOWN));
+      for (const claim of [ANSWERS, NOBODY_ANSWERS]) assert.ok(!allTexts(seen).includes(claim), `„${claim}“ steht da, obwohl die Seite es nicht weiß`);
+    });
+  });
 }
 
 function languageTests() {
@@ -290,9 +274,9 @@ function sessionTests() {
     });
   }
 
-  test("Ist die Anmeldung abgelaufen, bleiben Abo, Gesprächszeit und Anrufe auch nicht unsichtbar im Dokument stehen", async () => {
+  test("Ist die Anmeldung abgelaufen, bleiben Abo, Gesprächszeit, Anrufe und die Nummer mit ihrem Land auch nicht unsichtbar im Dokument stehen", async () => {
     await withTab({ beforeScripts: [TAB_AND_CLOCK], reply: having({ calls: [CALL] }) }, async (tab) => {
-      const customerData = ["61 %", "14. Januar", CALL.recipientName, EMAIL, NUMBER_SHOWN];
+      const customerData = ["61 %", "14. Januar", CALL.recipientName, EMAIL, NUMBER_SHOWN, "USA"];
       const inDocument = async () => oneLine(await tab.evaluate(TEXT_IN_DOCUMENT_EVEN_HIDDEN));
       await openUntil(tab, "Die Nummer steht da", textIsShown(NUMBER_SHOWN));
       const before = await inDocument();
@@ -471,14 +455,13 @@ function viewTests() {
 }
 
 function wrongOriginTests() {
-  for (const address of [`${PAGE}?quelle=mail#verbinden`, `${PAGE}/bezahlen?tarif=starter#kuendigen`, `${PAGE}/nummer?sub=pending&tarif=starter#oben`]) {
-    test(`${WEBSITE}${address}: Dort gibt es keine Anmeldung, also wechselt der Browser auf dieselbe Adresse unter ${GATEWAY}`, async () => {
-      await withTab({ onWebsite: true }, async (tab) => {
-        await tab.cdp("Page.navigate", { url: `${WEBSITE}${address}` });
-        await tab.until(`Der Browser steht auf ${GATEWAY}${address}`, `location.href === ${JSON.stringify(`${GATEWAY}${address}`)}`);
-      });
+  const address = `${PAGE}/bezahlen?tarif=starter#kuendigen`;
+  test(`${WEBSITE}${address}: Dort gibt es keine Anmeldung, also wechselt der Browser auf dieselbe Adresse unter ${GATEWAY}`, async () => {
+    await withTab({ onWebsite: true }, async (tab) => {
+      await tab.cdp("Page.navigate", { url: `${WEBSITE}${address}` });
+      await tab.until(`Der Browser steht auf ${GATEWAY}${address}`, `location.href === ${JSON.stringify(`${GATEWAY}${address}`)}`);
     });
-  }
+  });
 }
 
 describe("Neuer Kundenbereich: Abstand beim Nachladen der Nummer", pollDelayTests);

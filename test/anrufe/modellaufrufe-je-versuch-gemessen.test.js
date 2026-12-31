@@ -46,22 +46,19 @@ async function gemesseneAufrufe({ anbieter, antworten, versuche = 1, fristMs = R
   );
 }
 
-for (const { name, anbieter } of [
-  { name: "anthropic", anbieter: ANTHROPIC },
-  { name: "openai-kompatibel", anbieter: OPENAI_KOMPATIBEL },
+for (const { name, anbieter, fall, antworte, fristMs, ergebnis } of [
+  { name: "anthropic", anbieter: ANTHROPIC, fall: "antwortet das Modell mit 500", antworte: lehntAb(500), ergebnis: "fehler" },
+  { name: "anthropic", anbieter: ANTHROPIC, fall: "antwortet das Modell nicht innerhalb der Frist", antworte: schweigt, fristMs: FRIST_MS, ergebnis: "zeitueberschreitung" },
+  { name: "openai-kompatibel", anbieter: OPENAI_KOMPATIBEL, fall: "drosselt das Modell mit 429", antworte: lehntAb(429), ergebnis: "429" },
+  { name: "openai-kompatibel", anbieter: OPENAI_KOMPATIBEL, fall: "antwortet das Modell nicht innerhalb der Frist", antworte: schweigt, fristMs: FRIST_MS, ergebnis: "zeitueberschreitung" },
 ])
-  for (const { fall, antworte, fristMs, ergebnis } of [
-    { fall: "antwortet das Modell mit 500", antworte: lehntAb(500), ergebnis: "fehler" },
-    { fall: "drosselt das Modell mit 429", antworte: lehntAb(429), ergebnis: "429" },
-    { fall: "antwortet das Modell nicht innerhalb der Frist", antworte: schweigt, fristMs: FRIST_MS, ergebnis: "zeitueberschreitung" },
-  ])
-    test(`Anbieter ${name}: ${fall}, steht der Aufruf einmal als ${ergebnis} mit seiner Dauer in den Messwerten, ohne Gespräch, Fehlertext und Anruf`, async () => {
-      const { aufrufe, dauern, roh } = await gemesseneAufrufe({ anbieter, antworten: [antworte], fristMs });
+  test(`Anbieter ${name}: ${fall}, steht der Aufruf einmal als ${ergebnis} mit seiner Dauer in den Messwerten, ohne Gespräch, Fehlertext und Anruf`, async () => {
+    const { aufrufe, dauern, roh } = await gemesseneAufrufe({ anbieter, antworten: [antworte], fristMs });
 
-      assert.deepEqual(aufrufe, [{ anbieter: name, vorgang: "zusammenfassung", ergebnis, wert: 1 }]);
-      assert.deepEqual(dauern, [{ attribute: { anbieter: name, vorgang: "zusammenfassung" }, anzahl: 1 }]);
-      assert.deepEqual([GESPROCHEN, FEHLERTEXT, ANRUF].filter((text) => roh.includes(text)), [], "Texte, die im Export stehen");
-    });
+    assert.deepEqual(aufrufe, [{ anbieter: name, vorgang: "zusammenfassung", ergebnis, wert: 1 }]);
+    assert.deepEqual(dauern, [{ attribute: { anbieter: name, vorgang: "zusammenfassung" }, anzahl: 1 }]);
+    assert.deepEqual([GESPROCHEN, FEHLERTEXT, ANRUF].filter((text) => roh.includes(text)), [], "Texte, die im Export stehen");
+  });
 
 test("Gelingt ein Modellaufruf erst beim dritten Versuch, zählt jeder Versuch einzeln mit seinem Ergebnis", async () => {
   const { ausgang, aufrufe, dauern } = await gemesseneAufrufe({ anbieter: ANTHROPIC, antworten: [lehntAb(500), lehntAb(429), gelingt] });

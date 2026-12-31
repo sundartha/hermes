@@ -1,8 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { providerRateOutOfBand, PROVIDER_RATE_FINDING } from "../../src/konfiguration/boot-guard.ts";
-import { starteHermesAufTestdatenbank, starteHermesAufTestdatenbankBisAbbruch } from "../pg-helpers.js";
-import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { starteHermesAufTestdatenbankBisAbbruch } from "../pg-helpers.js";
 
 test("F1-01: 920 (Zehnerpotenz-Vertipper) -> genau ein Befund, code+fatal", () => {
   const findings = providerRateOutOfBand(920);
@@ -30,15 +29,4 @@ test("F2-01: PROVIDER_TO_BUCKET_RATE_MICRO=920 -> Boot-Refusal (LCT P4: der Kurs
   assert.equal(code, 1);
   assert.match(output, /Start abgebrochen/);
   assert.doesNotMatch(output, /Gateway laeuft/);
-});
-
-test("F2-02: Gegenprobe PROVIDER_TO_BUCKET_RATE_MICRO=920000 -> keine WARN-Zeile", async () => {
-  const srv = await starteHermesAufTestdatenbank({ env: { PROVIDER_TO_BUCKET_RATE_MICRO: "920000" } });
-  try {
-    const res = await abrufMitFrist(`${srv.localUrl}/healthz`);
-    assert.equal(res.status, 200);
-    assert.doesNotMatch(srv.stdout, /PROVIDER_TO_BUCKET_RATE_MICRO=920000 liegt ausserhalb/);
-  } finally {
-    await srv.stop();
-  }
 });

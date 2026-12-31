@@ -14,12 +14,6 @@ const ACHT_VON_ZEHN_JETZT_ZWEI = {
   kapazitaet: [{ abMs: vor(10), anzahl: 10 }],
 };
 
-test("„Abstand zur Grenze“ zeigt den Höchststand im Zeitraum: Waren 8 von 10 Leitungen gleichzeitig belegt und sind es jetzt 2, stehen dort 80 %", async () => {
-  const zeilen = await auslastung(leitungen({ anbieter: "telnyx", ...ACHT_VON_ZEHN_JETZT_ZWEI }));
-  assert.deepEqual(zeilen, [{ Dienst: "telnyx", "Anteil belegt": "80 %", "Höchstens belegt": 8, Kapazität: 10 }]);
-  assert.deepEqual(Object.keys(zeilen[0]), ["Dienst", "Anteil belegt", "Höchstens belegt", "Kapazität"], "Spalten von links nach rechts");
-});
-
 test("In „Abstand zur Grenze“ steht der höchste Anteil oben, auch wenn bei einem anderen Dienst mehr Leitungen belegt waren", async () => {
   const zeilen = await auslastung([
     ...leitungen({ anbieter: "telnyx", belegt: [{ abMs: vor(10), anzahl: 20 }], kapazitaet: [{ abMs: vor(10), anzahl: 100 }] }),
@@ -31,9 +25,10 @@ test("In „Abstand zur Grenze“ steht der höchste Anteil oben, auch wenn bei 
   ]);
 });
 
-test("Melden zwei Server denselben Stand von 8 belegten Leitungen, zeigt „Abstand zur Grenze“ 8 und nicht 16", async () => {
+test("„Abstand zur Grenze“ zeigt den Höchststand im Zeitraum, auch wenn ihn zwei Server melden: Waren 8 von 10 Leitungen gleichzeitig belegt und sind es jetzt 2, stehen dort 8 und 80 %, nicht 2 oder 16", async () => {
   const zeilen = await auslastung([...leitungen({ instanz: "a", ...ACHT_VON_ZEHN_JETZT_ZWEI }), ...leitungen({ instanz: "b", ...ACHT_VON_ZEHN_JETZT_ZWEI })]);
   assert.deepEqual(zeilen, [{ Dienst: "telnyx", "Anteil belegt": "80 %", "Höchstens belegt": 8, Kapazität: 10 }]);
+  assert.deepEqual(Object.keys(zeilen[0]), ["Dienst", "Anteil belegt", "Höchstens belegt", "Kapazität"], "Spalten von links nach rechts");
 });
 
 test("Wählt der Betreiber die letzten 3 Stunden, zählt in „Abstand zur Grenze“ ein höherer Stand von vor 5 Stunden nicht", async () => {

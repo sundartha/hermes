@@ -43,18 +43,16 @@ async function testsJob(t, { dateien, mitWerkzeugen = false, ...fall }) {
   return { ausgabe, arbeit: platz.arbeit, vonNode: vonNodeUmgewandelt(protokoll) };
 }
 
-for (const ereignis of ["pull_request", "merge_group"]) {
-  test(`Der CI-Job tests startet Hermes-Tests bei ${ereignis} mit vorab umgewandeltem TypeScript`, async (t) => {
-    const dateien = {
-      "package.json": JSON.stringify({ type: "module", scripts: { test: 'NODE_OPTIONS="--import=./spion.mjs $NODE_OPTIONS" node start.mjs' } }),
-      "src/wert.ts": "export const wert: number = 41;\n",
-      "start.mjs": 'import { wert } from "./src/wert.ts";\nconsole.log(`Wert ist ${wert}`);\n',
-    };
-    const { ausgabe, vonNode } = await testsJob(t, { ereignis, dateien, mitWerkzeugen: true });
-    assert.match(ausgabe, /Wert ist 41/);
-    assert.deepEqual(vonNode, [], "Diese Dateien wandelt Node im Schritt „Tests“ noch selbst um");
-  });
-}
+test("Der CI-Job tests startet Hermes-Tests mit vorab umgewandeltem TypeScript", async (t) => {
+  const dateien = {
+    "package.json": JSON.stringify({ type: "module", scripts: { test: 'NODE_OPTIONS="--import=./spion.mjs $NODE_OPTIONS" node start.mjs' } }),
+    "src/wert.ts": "export const wert: number = 41;\n",
+    "start.mjs": 'import { wert } from "./src/wert.ts";\nconsole.log(`Wert ist ${wert}`);\n',
+  };
+  const { ausgabe, vonNode } = await testsJob(t, { ereignis: "pull_request", dateien, mitWerkzeugen: true });
+  assert.match(ausgabe, /Wert ist 41/);
+  assert.deepEqual(vonNode, [], "Diese Dateien wandelt Node im Schritt „Tests“ noch selbst um");
+});
 
 test("Der CI-Job tests wandelt TypeScript erst um, wenn Node und die Pakete eingerichtet sind", () => {
   const schritte = laufendeSchritte(WORKFLOW.jobs.tests, kontextVon({ ereignis: "pull_request" }));

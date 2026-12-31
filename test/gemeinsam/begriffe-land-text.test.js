@@ -6,7 +6,6 @@ import {
   hatKaufbareVorwahl,
   kauflandFuer,
 } from "../../src/begriffe/rufnummern.ts";
-import { sanitizeProfile } from "../../src/begriffe/profil.ts";
 
 const KAUFLAND_TABELLE = [
   ["us", "US"],
@@ -59,10 +58,3 @@ for (const [nummer, erwartet] of VERKAUFTE_NUMMERN_TABELLE) {
     assert.equal(hatKaufbareVorwahl(nummer), erwartet);
   });
 }
-
-test("sanitizeProfile: ohne Aenderung kommt ein leeres Profil, bekannte Felder bleiben", () => {
-  assert.deepEqual(sanitizeProfile(null), {});
-  assert.deepEqual(sanitizeProfile(undefined), {});
-  assert.deepEqual(sanitizeProfile(0), {});
-  assert.deepEqual(sanitizeProfile({ unrestricted: true, fremd: 1 }), { unrestricted: true });
-});

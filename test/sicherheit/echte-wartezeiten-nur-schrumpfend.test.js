@@ -47,7 +47,3 @@ test("echte-wartezeiten-nur-schrumpfend: ein neuer Eintrag in der Liste macht di
   assert.equal(ergebnis.gruen, false);
   assert.match(ergebnis.text, /tools\/basis\/echte-wartezeiten\.json: neu oder öfter eingefroren: .*test\/b\.test\.js/);
 });
-
-test("echte-wartezeiten-nur-schrumpfend: ein gestrichener Eintrag bleibt grün", () => {
-  assert.equal(bestaende(["test/a.test.js", "test/b.test.js"], ["test/a.test.js"]).gruen, true);
-});

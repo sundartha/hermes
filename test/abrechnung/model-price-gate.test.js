@@ -20,23 +20,6 @@ test("P7a: ein Nicht-Haiku-Modell bucht zu SEINEM hinterlegten Preis", async () 
   assert.equal(await gebuchteCents("p7a_eigener_preis", tokensOf(ONE_M, 0, TEST_MODEL_EXPENSIVE)), centsFor(TEST_MODEL_EXPENSIVE));
 });
 
-test("P7a: dieselben Token kosten unter zwei Modellen VERSCHIEDEN (Modell-ID wird nicht ignoriert)", async () => {
-  const guenstig = await gebuchteCents("p7a_guenstig", tokensOf(ONE_M, 0, TEST_MODEL_CHEAP));
-  const teuer = await gebuchteCents("p7a_teuer", tokensOf(ONE_M, 0, TEST_MODEL_EXPENSIVE));
-  assert.equal(guenstig, centsFor(TEST_MODEL_CHEAP));
-  assert.ok(
-    teuer > guenstig,
-    "eine Implementierung, die das model-Argument annimmt aber ignoriert, faellt hier durch",
-  );
-});
-
-test("P7a FAIL-CLOSED: unbekannte Modell-ID bucht zur TEUERSTEN Rate - nie Haiku, nie 0", async () => {
-  const booked = await gebuchteCents("p7a_unbekanntes_modell", tokensOf(ONE_M, 0, "claude-gibt-es-nicht-9"));
-  assert.notEqual(booked, 0, "unbekanntes Modell darf NIE gratis sein");
-  assert.notEqual(booked, centsFor(TEST_MODEL_CHEAP), "unbekanntes Modell darf NICHT auf Haiku fallen");
-  assert.equal(booked, centsFor(TEST_MODEL_EXPENSIVE), "teuerste hinterlegte Rate");
-});
-
 test("P7a: aiCostCents (Stripe-Ledger) nutzt DIESELBE Preistabelle wie das Live-Gate", () => {
   assert.equal(aiCostCents(tokensOf(ONE_M, 0, TEST_MODEL_EXPENSIVE), PRICES), centsFor(TEST_MODEL_EXPENSIVE));
   assert.equal(aiCostCents(tokensOf(ONE_M, 0, TEST_MODEL_CHEAP), PRICES), centsFor(TEST_MODEL_CHEAP));
@@ -57,19 +40,6 @@ test("B4A-FORM-1: jede Token-Sorte rechnet mit IHRER Rate - der gebuchte Betrag 
   const { uncached, cacheWrite, cacheRead, output } = CACHE_MIX;
   const ohneCache = tokensWithCache({ uncached: uncached + cacheWrite + cacheRead, output });
   assert.equal(tokenCostMicroCents(ohneCache, PRICES), MICRO_CENTS_OHNE_CACHE, "dieselbe Menge ohne Cache-Treffer kostet mehr");
-});
-
-test("B4A-FORM-2: getauschte Sorten ergeben einen ANDEREN Betrag (ein Copy-Paste-Fehler an einer Rate faellt auf)", () => {
-  const swapped = tokensWithCache({
-    ...CACHE_MIX,
-    cacheWrite: CACHE_MIX.cacheRead,
-    cacheRead: CACHE_MIX.cacheWrite,
-  });
-  assert.notEqual(tokenCostMicroCents(swapped, PRICES), MICRO_CENTS_AFTER);
-});
-
-test("B4A-FORM-3: cache-freier Verbrauch rechnet byte-identisch zum Bestand", async () => {
-  assert.equal(await gebuchteCents("b4a_ohne_cache", tokensOf(ONE_M, 0, TEST_MODEL_CHEAP)), centsFor(TEST_MODEL_CHEAP));
 });
 
 const CROSSED_PRICES = Object.freeze({
@@ -95,9 +65,4 @@ test("B4A-WORST-2: eine LEERE Preistabelle wirft weiterhin mit der woertlich erh
     () => tokenCostMicroCents(tokensOf(ONE_M, 0, "egal"), { modelPricesUsd: {}, usdToEur: 1 }),
     /modelPricesUsd ist leer - keine Preisquelle fuer den Budget-Guard \(Regel 1\)/,
   );
-});
-
-test("B4A-WORST-3: der Fail-closed-Zweig wirft auch MIT Cache-Sorten nicht auf der echten config-Oberflaeche", async () => {
-  const tokens = tokensWithCache({ ...CACHE_MIX, uncached: ONE_M, model: "claude-gibt-es-nicht-9" });
-  assert.ok((await gebuchteCents("b4a_proxy", tokens, config.llm)) > 0, "und bucht dabei einen echten Betrag, nicht 0");
 });

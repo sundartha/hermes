@@ -64,3 +64,12 @@ test("Der beim Anlegen vergebene streamToken eines Anrufs gilt nach einem Neusta
 
   assert.strictEqual((await nachNeustartLesen(runner, angelegt.id)).streamToken, vergeben);
 });
+
+test("Der Begrüßungssatz eines Anrufs trägt vom Anlegen an seine SHA-256-Prüfsumme, auch nach einem Neustart", async () => {
+  const openingLine = "Es geht um die Bremsenprüfung.";
+  const angelegt = store.createCall({ direction: "outbound", from: "+49", to: "+49", tenantId: BOOTSTRAP_TENANT_ID, openingLine });
+  await store.persistCall(angelegt.id);
+  const geladen = await nachNeustartLesen(runner, angelegt.id);
+  assert.equal(geladen.openingLine, openingLine);
+  assert.equal(geladen.openingLineSha256, "b4bf901f1c6cb07ea400ba17872ac5dcbca4303c20028c351df82b55da92c818");
+});

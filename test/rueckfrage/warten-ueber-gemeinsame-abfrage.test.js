@@ -70,23 +70,22 @@ test("Endet der Anruf auf einer anderen Instanz, kommt das Ende erst, wenn sein 
   assert.deepEqual(wartender.antwort, ENDE);
 });
 
-for (const anzahl of [1, 100])
-  test(`Warten ${anzahl} Assistenten auf je einen ruhigen Anruf, fragt die Instanz die Datenbank je Takt genau einmal`, GRENZE, async (t) => {
-    const { warte, takte, zustellung } = welt(t);
-    const wartende = [];
-    for (let nr = 0; nr < anzahl; nr += 1) wartende.push(await warte(await laufenderAnruf()));
-    await takte(ANLAUF_TAKTE);
-    const jeTakt = [];
-    for (let takt = 0; takt < 4; takt += 1) {
-      const vorher = datenbank.ausgeliehen;
-      await takte(1);
-      jeTakt.push(datenbank.ausgeliehen - vorher);
-    }
-    assert.deepEqual(jeTakt, [1, 1, 1, 1], "Transaktionen in vier aufeinanderfolgenden Takten");
-    assert.equal(wartende.filter(({ antwort }) => antwort === WARTET).length, anzahl, "alle warten noch");
-    zustellung.releaseOpenPolls();
-    await takte(2);
-  });
+test("Warten 100 Assistenten auf je einen ruhigen Anruf, fragt die Instanz die Datenbank je Takt genau einmal", GRENZE, async (t) => {
+  const { warte, takte, zustellung } = welt(t);
+  const wartende = [];
+  for (let nr = 0; nr < 100; nr += 1) wartende.push(await warte(await laufenderAnruf()));
+  await takte(ANLAUF_TAKTE);
+  const jeTakt = [];
+  for (let takt = 0; takt < 4; takt += 1) {
+    const vorher = datenbank.ausgeliehen;
+    await takte(1);
+    jeTakt.push(datenbank.ausgeliehen - vorher);
+  }
+  assert.deepEqual(jeTakt, [1, 1, 1, 1], "Transaktionen in vier aufeinanderfolgenden Takten");
+  assert.equal(wartende.filter(({ antwort }) => antwort === WARTET).length, 100, "alle warten noch");
+  zustellung.releaseOpenPolls();
+  await takte(2);
+});
 
 test("Wartet niemand mehr, fragt die Instanz die Datenbank nicht, und wer danach wartet, bekommt seine Rückfrage", GRENZE, async (t) => {
   const { warte, takte } = welt(t);

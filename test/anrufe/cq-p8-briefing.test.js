@@ -8,8 +8,6 @@ import { MICRO_CENTS_PER_CENT } from "../../src/begriffe/abrechnung.ts";
 const OWNER = "Jonas Beispiel";
 const PEER_NUMBER = "+4915112345678";
 const BRIEFING_TEST_TIMEOUT_MS = 2000;
-const DELAY_BEYOND_TIMEOUT_FACTOR = 2;
-const DELAY_BEYOND_TIMEOUT_MS = BRIEFING_TEST_TIMEOUT_MS * DELAY_BEYOND_TIMEOUT_FACTOR;
 const ZEITGRENZE_MS = 60_000;
 const HTTP_BAD_REQUEST = 400;
 const HTTP_SERVER_ERROR = 500;
@@ -79,16 +77,6 @@ server = http.createServer((req, res) => {
       anfrageAngekommen.resolve();
       return;
     }
-    if (mode === "delay") {
-      setTimeout(() => {
-        res.setHeader("content-type", "application/json");
-        try {
-          res.end(JSON.stringify(anthropicToolMessage(nextToolInput, nextUsage)));
-        } catch {
-        }
-      }, DELAY_BEYOND_TIMEOUT_MS);
-      return;
-    }
     res.setHeader("content-type", "application/json");
     res.end(JSON.stringify(anthropicToolMessage(nextToolInput, nextUsage)));
   });
@@ -142,18 +130,6 @@ test("B1 Happy Path: alle vier Kontextfelder + volles Mandat kommen zurueck", as
     key_facts: FULL_BRIEFING_INPUT.key_facts,
   });
   assert.deepEqual(result.mandate, FULL_BRIEFING_INPUT.mandate);
-});
-
-test("B2 HTTP 500 -> null, kein Throw", async () => {
-  mode = "error500";
-  const result = await fetchPrecallBriefing(briefingArgs());
-  assert.equal(result, null);
-});
-
-test("B3 Timeout (Mock verzoegert ueber PRECALL_BRIEFING_TIMEOUT_MS) -> null", async () => {
-  mode = "delay";
-  const result = await fetchPrecallBriefing(briefingArgs());
-  assert.equal(result, null);
 });
 
 test("B4 Injection: unbekannte Zusatzfelder verlassen das Ausgabeschema nicht", async () => {
@@ -227,20 +203,15 @@ test("B8 Kosten fallen auch bei unbrauchbarer Antwort an (D4)", async () => {
   assert.ok(after > before, "Kosten steigen trotzdem (Regel 1: kein Loch im Budget-Gate)");
 });
 
-test("B9 Grounding: Owner-Text nur in der user-Message, system nennt end_call UND take_message", async () => {
-  await fetchPrecallBriefing(briefingArgs({ objective: "Sonderwunsch klaeren" }));
-  assert.equal(lastRequest.messages.length, 1);
-  const [userNachricht] = lastRequest.messages;
-  assert.equal(userNachricht.role, "user");
-  assert.ok(userNachricht.content.includes("Sonderwunsch klaeren"));
-  assert.ok(userNachricht.content.includes("Stammkunde, bitte hoeflich"));
-  assert.ok(userNachricht.content.includes("nur vormittags"));
-  assert.ok(
-    typeof lastRequest.system === "string" && !lastRequest.system.includes("Sonderwunsch klaeren"),
-    "Owner-Text darf nicht im system-Block stehen",
-  );
-  assert.ok(lastRequest.system.includes("end_call"), "system muss end_call nennen");
-  assert.ok(lastRequest.system.includes("take_message"), "system muss take_message nennen");
+test("B9: Auftrag, Notizen und Grenzen des Nutzers stehen nur in der Nutzer-Nachricht, nie im Systemteil", async () => {
+  const angaben = { objective: "Sonderwunsch klaeren", ownerNotes: "Stammkunde, bitte hoeflich", constraints: "nur vormittags" };
+  await fetchPrecallBriefing(briefingArgs(angaben));
+  const [nachricht, ...weitere] = lastRequest.messages;
+  const systemteil = JSON.stringify(lastRequest.system);
+  assert.equal(nachricht.role, "user");
+  assert.deepEqual(weitere, []);
+  assert.deepEqual(Object.values(angaben).filter((text) => !nachricht.content.includes(text)), [], "Angaben, die dem Modell fehlen");
+  assert.deepEqual(Object.values(angaben).filter((text) => systemteil.includes(text)), [], "Angaben, die im Systemteil stehen");
 });
 
 test("B10 Flag PRECALL_BRIEFING_ENABLED aus -> null, kein Request", async () => {

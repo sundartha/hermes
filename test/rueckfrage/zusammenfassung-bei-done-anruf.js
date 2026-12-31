@@ -4,6 +4,7 @@ import http from "node:http";
 import { seedState, seedCall, nowSeconds } from "../helpers.js";
 import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist, mitAntwortfrist } from "../gemeinsam/antwortfrist.mjs";
+import { halteDatenbankAn, sucheUeberAlleKunden } from "../gemeinsam/datenbank-stoerung.js";
 import { registerTools } from "../../src/mcp/mcp-tools.js";
 import { uhrAnhalten, uhrVorstellen } from "../helpers/test-uhr.js";
 import { mitTexterzeugung } from "../helpers/texterzeugung.js";
@@ -30,6 +31,34 @@ export async function rundenDerAbfrage(srv, anruf) {
       await srv.warteBis(t, async () => (await srv.stoeren.gehalten()) >= 1);
     },
     weiterlaufen: () => srv.stoeren.aufheben(),
+  };
+}
+
+const LESUNGEN_BIS_FRIST_BERECHNET = 3;
+const WEITERE_LESUNGEN = 4;
+
+export async function lesungenDerLangenAbfrage(t, srv) {
+  await srv.hintergrund.anhalten();
+  await uhrAnhalten(srv);
+  const lesen = await halteDatenbankAn(t, srv, sucheUeberAlleKunden("call"));
+
+  async function stand(abfrage, lesungen) {
+    const beantwortet = new AbortController();
+    const antwort = abfrage.then(() => "beantwortet");
+    const gelesen = srv.warteBis({ signal: AbortSignal.any([t.signal, beantwortet.signal]) }, async () => (await lesen.halte()) >= lesungen);
+    const ergebnis = await Promise.race([antwort, gelesen.then(() => "offen", () => antwort)]);
+    beantwortet.abort();
+    return ergebnis;
+  }
+
+  return {
+    async bisFristBerechnet(abfrage) {
+      await lesen.erreicht(t);
+      await lesen.freigeben();
+      await stand(abfrage, LESUNGEN_BIS_FRIST_BERECHNET);
+    },
+    standNachWeiteren: async (abfrage) => stand(abfrage, (await lesen.halte()) + WEITERE_LESUNGEN),
+    beheben: lesen.beheben,
   };
 }
 

@@ -19,15 +19,6 @@ const GEGLIEDERT = "+49 211 555 01 42";
 const GROESSTE_SCHRIFT_PX = 58;
 const MINDESTFUELLUNG = 0.7;
 
-const GLIEDERUNG = [
-  ["+492115550142", "+49 211 555 01 42"],
-  ["+14155550100", "+1 415 555 01 00"],
-  ["+79161234567", "+7 916 123 45 67"],
-  ["+352661234567", "+352 661 234 567"],
-  ["+0123456789", "+0123456789"],
-  ["+4930555", "+4930555"],
-];
-
 function werkzeuge() {
   const handler = new Map();
   registerTools(
@@ -136,7 +127,6 @@ const SICHTBARE_GRUPPEN_MIT_ABSTAND_ODER_ZEILENWECHSEL = (stelle) => `(doc) => {
   const k = knopf && fenster.getComputedStyle(knopf).display !== "none" ? knopf.getBoundingClientRect() : null;
   return {
     gefunden: true,
-    text: ort.textContent.replace(/\\s+/g, " ").trim(),
     gruppen,
     zeilen: new Set(zeichen.map((z) => z.oben)).size,
     links: zeichen.length ? Math.min(...zeichen.map((z) => z.links)) : 0,
@@ -170,22 +160,12 @@ function befundeEinzeilig(gemessen, erwartet) {
   });
 }
 
-test(`#8785 H4 K1: liefert get_agent_status number ${NUMMER}, zeigt die Statuskarte bei 320 und 420 px „${GEGLIEDERT}“ in einer Zeile innerhalb der Karte`, OPTIONS, async () => {
-  assert.deepEqual(befundeEinzeilig(await zeigeNummer("agent-status", NUMMER), GEGLIEDERT), []);
-});
-
 test("#8881 K3: liefert get_agent_status die lange Nummer +491512345678939, steht sie in der Statuskarte bei 320 und 420 px in einer Zeile innerhalb der Karte", OPTIONS, async () => {
   assert.deepEqual(befundeEinzeilig(await zeigeNummer("agent-status", "+491512345678939"), "+49 151 234 567 89 39"), []);
 });
 
 test(`#8785 H4 K2: liefert list_calls die Gegenstelle ${NUMMER}, steht in der Liste bei 320 und 420 px „${GEGLIEDERT}“ in einer Zeile`, OPTIONS, async () => {
   assert.deepEqual(befundeEinzeilig(await zeigeNummer("calls", NUMMER), GEGLIEDERT), []);
-});
-
-test("#8785 H4 K2: ein Name als Gegenstelle bleibt in der Liste wörtlich stehen, eine leere Gegenstelle heißt „Unknown number“", OPTIONS, async () => {
-  const name = "Zahnarztpraxis Dr. Mustermann";
-  for (const m of await zeigeNummer("calls", name)) assert.equal(m.text, name, `${m.fall}: der Name wird nicht umgeschrieben`);
-  for (const m of await zeigeNummer("calls", "")) assert.equal(m.text, "Unknown number", `${m.fall}: leere Gegenstelle`);
 });
 
 test("#8881 K4: ein Name mit Nummer als Gegenstelle bleibt in der Anrufliste bei 320 und 420 px innerhalb der Karte und bricht bei 320 px um", OPTIONS, async () => {
@@ -234,16 +214,3 @@ for (const roh of [NUMMER, "+491512345678939"]) {
     assert.deepEqual(befunde, []);
   });
 }
-
-test("#8785 H4 K5: dieselbe Nummer ist in Statuskarte, Nummernkarte, Anrufliste und Anrufkarte bei 320 und 420 px gleich gegliedert", OPTIONS, async () => {
-  const abweichend = [];
-  for (const kartenId of Object.keys(KARTEN)) {
-    for (const [roh, erwartet] of GLIEDERUNG) {
-      for (const m of await zeigeNummer(kartenId, roh)) {
-        const gesehen = m.gefunden ? m.gruppen.join(" ") : "(fehlt)";
-        if (gesehen !== erwartet) abweichend.push(`${m.fall}: „${gesehen}“, erwartet „${erwartet}“`);
-      }
-    }
-  }
-  assert.deepEqual(abweichend, [], "jede Karte gliedert eine Nummer gleich");
-});

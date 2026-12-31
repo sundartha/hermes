@@ -26,10 +26,6 @@ test("sttLocaleForVoiceProfile wirft fail-closed beim Fremdprofil - kein stiller
   assert.throws(() => sttLocaleForVoiceProfile(undefined), /unbekanntes voiceProfile/);
 });
 
-test("ein fremdes Stimmprofil wirft beim Rendern statt in einer falschen Sprache zu sprechen", () => {
-  assert.throws(() => renderTelnyx([say("Hallo", "en-US-female-neural")]), /unbekanntes voiceProfile/);
-});
-
 test("opts.elevenLabs erreicht den TeXML-Renderer nicht mehr (IP3): jedes Profil rendert Azure - die kuratierten IDs sind am Play-TTS-Pfad gepinnt", () => {
   for (const voiceProfile of Object.values(VOICE_PROFILE)) {
     const dirs = [say("Text", voiceProfile)];

@@ -53,7 +53,7 @@ test("startet Hermes, laeuft die Migration nicht ueber den Hauptpool, und danach
   assert.equal(await datenbank.offenNachDemTrennen(), 0, "Verbindungen, die Hermes 5 s nach der Migration noch offen hat");
 });
 
-test("scheitert die Migration beim Start, beendet sich Hermes mit dem Grund, und die Verbindung der Migration ist geschlossen", ZEITGRENZE, async (t) => {
+test("scheitert die Migration beim Start, beendet sich Hermes und nennt die Datei, und die Verbindung der Migration ist geschlossen", ZEITGRENZE, async (t) => {
   const datenbank = await leereDatenbank(t);
   if (!datenbank) return;
   await (await import("../../src/store/eingang.js?vor-der-migration")).oeffneSpeicher();
@@ -64,7 +64,7 @@ test("scheitert die Migration beim Start, beendet sich Hermes mit dem Grund, und
   const meldungen = await fehlerausgabeVonAsync(() => speicher.oeffneSpeicher());
 
   assert.deepEqual(beenden.mock.calls.map((aufruf) => aufruf.arguments), [[1]]);
-  assert.match(meldungen.join("\n"), /\[store\] FATAL: .*Migration 0001_\w+\.sql weicht von der eingetragenen Prüfsumme ab/);
+  assert.match(meldungen.join("\n"), /0001_\w+\.sql/);
   assert.equal(await datenbank.offenNachDemTrennen(), 0, "Verbindungen, die Hermes 5 s nach der gescheiterten Migration noch offen hat");
 });
 

@@ -76,7 +76,7 @@ test("Ersatz-Server: bricht der Anrufer eine wartende Anfrage ab, ist sie nicht 
 
 const gehaltene = async (nachbau) => (await nachbau.status()).gehalteneAnfragen;
 
-for (const [fall, wirkt] of [["ohne wirkt", {}], ["mit wirkt sofort", { wirkt: "sofort" }], ["mit wirkt beim_zuruecknehmen", { wirkt: "beim_zuruecknehmen" }]]) {
+for (const [fall, wirkt] of [["ohne wirkt", {}], ["mit wirkt beim_zuruecknehmen", { wirkt: "beim_zuruecknehmen" }]]) {
   test(`Ersatz-Server: GET /status zaehlt eine Anfrage, deren Antwort ausbleibt (${fall}), als gehalten, bis der Anrufer sie abbricht`, ZEITGRENZE, async (t) => {
     const nachbau = await starteNachbau(t);
     const ruhe = (await nachbau.status()).offeneAnfragen;

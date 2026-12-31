@@ -1,14 +1,17 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 
-import { jetztMs } from "../../src/utils/zeitquelle.ts";
 import { legeStripeBestandAn, sendeStripeBestand, sendeZahlungsabschluss, starteNachbau } from "../gemeinsam/nachbau.js";
 import { PERIODE, PRO, STARTER, aboVon, kennungenVon, starterBestand, wechselvorschauVon } from "../gemeinsam/stripe-bestand.js";
 import { ZUGANGS_KOPF } from "./ersatz-starten.js";
 
 const FREMDER_ZUGANG = Object.freeze({ authorization: "Bearer falsch" });
 
-const nachbau = await starteNachbau({ after });
+const FESTE_UHR = new URL("../helpers/uhr-festlegen.mjs", import.meta.url).href;
+const JANUAR_31_12_UHR = 1_769_860_800;
+const FEBRUAR_28_12_UHR = 1_772_280_000;
+
+const nachbau = await starteNachbau({ after }, { NODE_OPTIONS: `--import=${FESTE_UHR}`, UHR_FESTGELEGT: "2026-01-31T12:00:00Z" });
 
 async function frage(pfad, { felder, schluessel } = {}) {
   const headers = { ...ZUGANGS_KOPF, ...(schluessel && { "idempotency-key": schluessel }) };
@@ -60,22 +63,14 @@ const abzugVon = (cents) => ({
   "add_invoice_items[0][quantity]": "1",
   "add_invoice_items[0][discountable]": "false",
 });
-const einenMonatSpaeter = (beginn) => {
-  const ziel = new Date(beginn * 1000);
-  const tag = ziel.getUTCDate();
-  ziel.setUTCMonth(ziel.getUTCMonth() + 1);
-  if (ziel.getUTCDate() !== tag) ziel.setUTCDate(0);
-  return ziel.getTime() / 1000;
-};
 
 async function wechsleZuPro(name, zahlung) {
   const posten = await legeStarterAn(name, zahlung);
   return verlange(aboPfad(name), { felder: aufPro(posten) });
 }
 
-test("Tarifwechsel, die Zahlung gelingt: Pro ersetzt Starter am selben Posten, die Rechnung über den vorgegebenen Betrag ist bezahlt, und ab jetzt läuft ein neuer Monat", async () => {
+test("Tarifwechsel, die Zahlung gelingt: Pro ersetzt Starter am selben Posten, die Rechnung über den vorgegebenen Betrag ist bezahlt, und ab jetzt läuft ein neuer Monat, vom 31. Januar bis zum 28. Februar", async () => {
   const posten = await legeStarterAn("gelingt", "gelingt");
-  const vorher = Math.floor(jetztMs() / 1000);
   const { items, pending_update: wartet, latest_invoice: letzte, billing_cycle_anchor: anker } = await verlange(aboPfad("gelingt"), { felder: aufPro(posten) });
 
   assert.deepEqual(items.data.map(({ id, price }) => [id, price.id]), [[posten, PRO.id]]);
@@ -83,8 +78,7 @@ test("Tarifwechsel, die Zahlung gelingt: Pro ersetzt Starter am selben Posten, d
   const { status, total, amount_paid: bezahlt, amount_remaining: offen } = await rechnungMitZahlung(letzte);
   assert.deepEqual({ status, total, bezahlt, offen }, { status: "paid", total: 397, bezahlt: 297, offen: 0 });
   const [{ current_period_start: beginn, current_period_end: ende }] = items.data;
-  assert.ok(beginn >= vorher && beginn <= jetztMs() / 1000, `der Monat beginnt jetzt, bekam: ${beginn}`);
-  assert.deepEqual({ anker, ende }, { anker: beginn, ende: einenMonatSpaeter(beginn) });
+  assert.deepEqual({ beginn, anker, ende }, { beginn: JANUAR_31_12_UHR, anker: JANUAR_31_12_UHR, ende: FEBRUAR_28_12_UHR });
 });
 
 test("Tarifwechsel mit Abzug und ohne vorgegebenen Betrag: die Rechnung nennt den vollen Preis des neuen Tarifs und den Abzug, bezahlt ist der Unterschied", async () => {

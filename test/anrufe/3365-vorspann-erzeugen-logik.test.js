@@ -9,7 +9,7 @@ const FRIST_MS = 5000;
 const TESTFRIST_MS = 10_000;
 const PFLICHTSATZ = "Hier spricht eine KI.";
 const EROEFFNUNG = { text: `${PFLICHTSATZ} Es geht um X.`, pflichtsatz: PFLICHTSATZ, voiceId: "stimme" };
-const CONTENT_TYPE = "audio/mpeg";
+const CONTENT_TYPE = "audio/ogg";
 const mindestBytes = (zeichen) => Buffer.alloc(VORSPANN_MIN_BYTES_JE_ZEICHEN * zeichen);
 
 const bereitesAudio = () => ({ complete: true, bytes: mindestBytes(EROEFFNUNG.text.length) });

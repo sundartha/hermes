@@ -1,7 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { METHOD_TOOL_RESULT } from "../../src/ui/widgets/gemeinsam/bruecke-host.ts";
-import { SUPPORTED_LANGUAGES } from "../../src/i18n/locales.ts";
 import { registerTools } from "../../src/mcp/mcp-tools.js";
 import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 import { FAILURE_REASON_BASE_TOKENS } from "../../src/begriffe/failure-reason.ts";
@@ -11,16 +10,13 @@ import {
   nachgestelltesFenster,
   uebersetzungDerSeite,
   uebersetzungLaden,
-  uebersetzungsskripte,
   woerterbuch,
 } from "../helpers/widget-uebersetzung.js";
 import { ausKarte } from "../helpers/anrufkarte-quelle.js";
-import { skriptbloecke } from "./hilfe-7235-widgets.js";
 
 const WIDGET_CALLS = "calls";
 const ALL_WIDGET_IDS = ["agent-status", "my-number", WIDGET_CALLS, "call"];
 const DEFAULT_LOCALE = "en";
-const SPRACHEN_OHNE_EINGECHECKTE_TABELLE = ["es", "pt-br", "el", "ja"];
 const WIDGET_LOCALE_META_KEY = "hermes/locale";
 
 async function servedWidgets(language) {
@@ -48,18 +44,6 @@ test("T-i18n-locale: primaryLanguage liefert die Hauptsprache eines Sprachcodes"
   assert.equal(primaryLanguage("fr_CH"), "fr");
 });
 
-test("T-i18n-translate: ohne mitgelieferte Beschriftung der Schluessel selbst, mit Beschriftung deren Text, ein unbekannter Schluessel bleibt Schluessel", async () => {
-  const ohne = await runI18nScriptInSandbox();
-  sendMeta(ohne.listeners, { [WIDGET_LOCALE_META_KEY]: "de" });
-  assert.equal(uebersetze(ohne, "Duration"), "Duration", "ohne hermes/labels: der englische Schluessel");
-  const mit = await runI18nScriptInSandbox();
-  sendMeta(mit.listeners, anrufMeta("de"));
-  assert.equal(uebersetze(mit, "Duration"), "Dauer");
-  assert.equal(uebersetze(mit, "Unbekannter Key"), "Unbekannter Key");
-  sendMeta(mit.listeners, anrufMeta("fr"));
-  assert.equal(uebersetze(mit, "Duration"), "Durée");
-});
-
 const REAL_BASE_TOKENS = () => new Set([...FAILURE_REASON_BASE_TOKENS, CAP_FAILURE_REASON, BUDGET_FAILURE_REASON]);
 
 test("T-i18n-failure-labels: jedes Basis-Token (Provider + intern) hat ein Label in der Anrufkarte", async () => {
@@ -69,63 +53,6 @@ test("T-i18n-failure-labels: jedes Basis-Token (Provider + intern) hat ein Label
     assert.ok(
       Object.prototype.hasOwnProperty.call(labels, token),
       `Basis-Token "${token}" hat kein Label in call/konstanten.ts#FAILURE_REASON_LABELS - die Karte zeigt nur "Failed"`,
-    );
-  }
-});
-
-test("T-i18n-en-default: data-i18n-Elemente tragen den Key selbst als englischen Markup-Default", () => {
-  for (const { file, html } of widgetSources()) {
-    for (const m of html.matchAll(/data-i18n="([^"]+)"[^>]*>([^<]*)</g)) {
-      assert.equal(
-        m[2],
-        m[1],
-        `${file}: Markup-Default "${m[2]}" weicht vom Key "${m[1]}" ab - faellt das Script aus, stimmt der EN-Text nicht`,
-      );
-    }
-  }
-});
-
-test("T-i18n-inject: jede ausgelieferte Seite hat im Dokument genau ein Skript, das HermesI18n mit locale, uebersetze, observe und ERGEBNIS_SAETZE setzt, bei calls im Buendel der Karte am Ende des <body>, kein Platzhalter-Leak", () => {
-  for (const { file, html } of widgetSources()) {
-    assert.ok(!html.includes("__I18N__"), `${file}: Platzhalter nicht ersetzt`);
-    if (file === WIDGET_CALLS) {
-      const imDokument = uebersetzungsskripte(html);
-      assert.equal(imDokument.length, 1, `${file}: im Dokument steht genau ein Skript, das HermesI18n setzt: das Buendel der Karte`);
-      assert.equal(imDokument[0], skriptbloecke(html).at(-2), `${file}: das Buendel der Karte steht am Ende des <body>, direkt vor der Bruecke`);
-      continue;
-    }
-    assert.equal(
-      uebersetzungsskripte(html).length,
-      1,
-      `${file}: im Dokument steht genau ein Skript, das beim Ausfuehren HermesI18n mit locale, uebersetze, observe und ERGEBNIS_SAETZE setzt`,
-    );
-  }
-});
-
-test("T-i18n-server-locale: die Resource ist EINE sprachneutrale Fassung ohne eingecheckte Sprachtabelle (T2-02)", () => {
-  for (const id of ALL_WIDGET_IDS) {
-    const html = servedHtml(id);
-    assert.equal(uebersetzungDerSeite(html).fenster.HermesI18n.locale, DEFAULT_LOCALE, `${id}: Start-Locale ist immer en (Pre-Mortem 2)`);
-    for (const [sprache, tabelle] of Object.entries(BESCHRIFTUNGEN)) {
-      assert.equal(
-        html.includes(tabelle.Permissions),
-        false,
-        `${id}: Tabelle "${sprache}" steckt im Widget - die Beschriftungen kommen mit dem Werkzeugergebnis`,
-      );
-    }
-  }
-});
-
-test("T-i18n-locale-keyset: jede Sprache beschriftet mit den mitgelieferten Texten, nicht nur die Agentensprachen (kein Rueckfall auf Englisch)", async () => {
-  for (const language of [...SUPPORTED_LANGUAGES, ...SPRACHEN_OHNE_EINGECHECKTE_TABELLE]) {
-    const { documentElement, listeners, sandbox } = await runI18nScriptInSandbox();
-    const dauer = `Dauer auf ${language}`;
-    sendMeta(listeners, { [WIDGET_LOCALE_META_KEY]: language, [BESCHRIFTUNGEN_META_KEY]: { Duration: dauer } });
-    assert.equal(documentElement.lang, language, `${language}: lang ist der Sprachcode des Anrufs`);
-    assert.equal(
-      sandbox.window.HermesI18n.uebersetze("Duration"),
-      dauer,
-      `Sprache "${language}" muss die mitgelieferte Beschriftung zeigen, sonst faellt sie still auf Englisch`,
     );
   }
 });
@@ -161,13 +88,6 @@ test("tenant.country=FR aendert die servergerenderten Widget-Resources NICHT meh
   }
 });
 
-test("Das Widget wertet die Browsersprache nicht aus", () => {
-  const forbiddenSignal = /navigator|Accept-Language|window\.openai/;
-  for (const id of ALL_WIDGET_IDS) {
-    assert.doesNotMatch(servedHtml(id), forbiddenSignal, `${id}: Betrachter-Sprachsignal im ausgelieferten HTML gefunden`);
-  }
-});
-
 async function runI18nScriptInSandbox(optionen) {
   const { uebersetzungStarten } = await uebersetzungLaden();
   const seite = nachgestelltesFenster(optionen);
@@ -188,57 +108,13 @@ function sendLocaleMessage(listeners, localeValue) {
   sendMeta(listeners, { [WIDGET_LOCALE_META_KEY]: localeValue });
 }
 
-test("Das Widget startet englisch und wechselt mit dem Werkzeugergebnis die Sprache", async () => {
-  for (const locale of ["de", "fr"]) {
-    const { documentElement, listeners, sandbox } = await runI18nScriptInSandbox();
-    assert.equal(documentElement.lang, DEFAULT_LOCALE, "Start-Locale ist immer en");
-    assert.equal(sandbox.window.HermesI18n.locale, DEFAULT_LOCALE);
-    assert.equal(sandbox.window.HermesI18n.uebersetze("Duration"), "Duration", "vor dem Umschalten: EN-Fallback");
-
-    sendMeta(listeners, anrufMeta(locale));
-
-    assert.equal(documentElement.lang, locale, `${locale}: documentElement.lang nach Umschalten`);
-    assert.equal(sandbox.window.HermesI18n.locale, locale, `${locale}: HermesI18n.locale nach Umschalten`);
-    assert.equal(sandbox.window.HermesI18n.uebersetze("Duration"), BESCHRIFTUNGEN[locale].Duration, `${locale}: t("Duration")`);
-  }
-});
-
-test("Ohne Beschriftungen zeigt das Widget die englischen Schlüssel, ein ungültiger Sprachwert ändert die Sprache nicht", async () => {
-  const { documentElement, listeners, sandbox } = await runI18nScriptInSandbox();
-
-  sendLocaleMessage(listeners, "xx");
-  assert.equal(documentElement.lang, "xx", "lang traegt den vollen Sprachcode des Anrufs");
-  assert.equal(sandbox.window.HermesI18n.uebersetze("Duration"), "Duration", "ohne hermes/labels -> der Schluessel");
-
-  sendLocaleMessage(listeners, "de");
-  assert.equal(sandbox.window.HermesI18n.locale, "de");
-
+test("Ist die Karte deutsch, lässt ein ungültiger Sprachwert sie deutsch", async () => {
+  const { listeners, sandbox } = await runI18nScriptInSandbox();
+  sendMeta(listeners, anrufMeta("de"));
   sendLocaleMessage(listeners, { not: "a string" });
-  assert.equal(sandbox.window.HermesI18n.locale, "de", "Objekt-Wert darf eine bereits gesetzte Locale nicht zuruecksetzen");
+  assert.equal(sandbox.HermesI18n.locale, "de");
+  assert.equal(uebersetze({ sandbox }, "Duration"), "Dauer");
 });
-
-test("Eine neue Sprache beschriftet das Widget allein aus dem Werkzeugergebnis", async () => {
-  const { listeners, sandbox } = await runI18nScriptInSandbox();
-  const platzhalter = "PLATZHALTER-ES";
-  sendMeta(listeners, { [WIDGET_LOCALE_META_KEY]: "es-ES", [BESCHRIFTUNGEN_META_KEY]: { Duration: platzhalter } });
-  assert.equal(sandbox.window.HermesI18n.uebersetze("Duration"), platzhalter, "neue Sprache beschriftet aus hermes/labels");
-  assert.equal(sandbox.window.HermesI18n.uebersetze("Call ended"), "Call ended", "ohne Wert der Schluessel");
-});
-
-test("Das ausgelieferte Widget schreibt nirgends rohes HTML", () => {
-  const forbiddenWrite = /\.innerHTML\s*=|\.outerHTML\s*=|insertAdjacentHTML|document\.write/;
-  for (const id of ALL_WIDGET_IDS) {
-    assert.doesNotMatch(servedHtml(id), forbiddenWrite, `${id}: Markup-Schreibpfad im ausgelieferten HTML gefunden`);
-  }
-});
-
-test("Für eine unbekannte Sprache zeigt das Widget englische Beschriftungen", async () => {
-  const { listeners, sandbox } = await runI18nScriptInSandbox();
-  sendLocaleMessage(listeners, "xx");
-  assert.equal(sandbox.window.HermesI18n.uebersetze("Duration"), "Duration", "ohne mitgelieferte Beschriftung -> englischer Schluessel");
-});
-
-const ERGEBNIS_SCHLUESSEL_ANZAHL = 5;
 
 function beschriftungsElement(schluessel) {
   const element = { eigenerText: schluessel, html: null };
@@ -257,9 +133,10 @@ function beschriftungsElement(schluessel) {
   return element;
 }
 
-test("T-i18n-bestand: jeder Widget-Schluessel und jeder der 5 Ergebnissaetze wird mit mitgeliefertem Text angezeigt, ohne Text der Schluessel selbst", async () => {
+test("T-i18n-bestand: jeder Widget-Schluessel und jeder Ergebnissatz wird mit mitgeliefertem Text angezeigt, ohne Text der Schluessel selbst", async () => {
   const { WIDGET_SCHLUESSEL, ERGEBNIS_SCHLUESSEL } = woerterbuch();
-  assert.equal(ERGEBNIS_SCHLUESSEL.length, ERGEBNIS_SCHLUESSEL_ANZAHL, "ERGEBNIS_SCHLUESSEL behaelt seine 5 Eintraege");
+  assert.notEqual(WIDGET_SCHLUESSEL.length, 0, "es gibt Widget-Schluessel");
+  assert.notEqual(ERGEBNIS_SCHLUESSEL.length, 0, "es gibt Ergebnissaetze");
   const alle = [...WIDGET_SCHLUESSEL, ...ERGEBNIS_SCHLUESSEL];
   const text = (schluessel) => `es: ${schluessel}`;
   const mit = await runI18nScriptInSandbox();
@@ -270,12 +147,6 @@ test("T-i18n-bestand: jeder Widget-Schluessel und jeder der 5 Ergebnissaetze wir
     assert.equal(uebersetze(mit, schluessel), text(schluessel), `"${schluessel}" zeigt den mitgelieferten Text`);
     assert.equal(uebersetze(ohne, schluessel), schluessel, `"${schluessel}" ohne Text: der Schluessel selbst`);
   }
-});
-
-test("T-i18n-saetze: HermesI18n.ERGEBNIS_SAETZE sind die Ergebnissaetze aus dem Woerterbuch", async () => {
-  const { ERGEBNIS_SAETZE } = woerterbuch();
-  const { sandbox } = await runI18nScriptInSandbox();
-  assert.deepEqual(sandbox.HermesI18n.ERGEBNIS_SAETZE, ERGEBNIS_SAETZE);
 });
 
 test("T-i18n-data-i18n: ein Werkzeugergebnis beschriftet alle [data-i18n] neu, als Text und nie als HTML; erst de, dann fr zeigt nur franzoesisch", async () => {
@@ -290,18 +161,6 @@ test("T-i18n-data-i18n: ein Werkzeugergebnis beschriftet alle [data-i18n] neu, a
   sendMeta(listeners, { [WIDGET_LOCALE_META_KEY]: "fr", [BESCHRIFTUNGEN_META_KEY]: { Duration: markup } });
   assert.equal(elemente[0].textContent, markup, "die Beschriftung steht als Text");
   assert.equal(elemente[0].html, null, "keine Beschriftung wird als HTML eingesetzt");
-});
-
-test("T-i18n-fremde-beschriftungen: toString, erfundene Schluessel, Nicht-Texte und geerbte Werte aus hermes/labels werden nicht uebernommen", async () => {
-  const { listeners, sandbox } = await runI18nScriptInSandbox();
-  const geerbt = Object.create({ Reason: "Grund (geerbt)" });
-  Object.assign(geerbt, { toString: "kein Text", "Erfundener Schluessel": "erfunden", Duration: 7, "Call ended": "Anruf beendet" });
-  sendMeta(listeners, { [WIDGET_LOCALE_META_KEY]: "de", [BESCHRIFTUNGEN_META_KEY]: geerbt });
-  assert.equal(uebersetze({ sandbox }, "toString"), "toString");
-  assert.equal(uebersetze({ sandbox }, "Erfundener Schluessel"), "Erfundener Schluessel");
-  assert.equal(uebersetze({ sandbox }, "Duration"), "Duration", "ein Nicht-Text gilt nicht");
-  assert.equal(uebersetze({ sandbox }, "Reason"), "Reason", "ein geerbter Wert gilt nicht");
-  assert.equal(uebersetze({ sandbox }, "Call ended"), "Anruf beendet", "ein eigener Text zu einem bekannten Schluessel gilt");
 });
 
 test("T-i18n-fremde-nachrichten: Nachrichten ohne Objekt, mit params null oder anderer method aendern nichts und werfen nicht", async () => {

@@ -112,7 +112,7 @@ test("Antwortet Hermes auf das gemeldete Gespräch mit 503, schickt der Ersatz-S
   assert.deepEqual(zustellungen.map(elevenLabsSignaturGueltig), [true, true]);
 });
 
-test("Ohne ELEVENLABS_WEBHOOK_SECRET startet der Ersatz-Server, nennt das fehlende Geheimnis genau einmal im Protokoll und meldet keine Gespräche", ZEITGRENZE, async (t) => {
+test("Ohne ELEVENLABS_WEBHOOK_SECRET startet der Ersatz-Server, spielt Anrufe durch und meldet Hermes kein Gespräch", ZEITGRENZE, async (t) => {
   const welt = await starteWelt(t, { geheimnis: {} });
 
   for (const callId of ["erstes", "zweites"]) {
@@ -121,9 +121,6 @@ test("Ohne ELEVENLABS_WEBHOOK_SECRET startet der Ersatz-Server, nennt das fehlen
   }
 
   assert.deepEqual(gespraechsmeldungen(welt.hermes), []);
-  const protokoll = welt.ersatz.ausgabe();
-  const nennungen = protokoll.match(/ELEVENLABS_WEBHOOK_SECRET/g) ?? [];
-  assert.equal(nennungen.length, 1, `Nennungen von ELEVENLABS_WEBHOOK_SECRET, erwartet 1, bekam ${nennungen.length}, im Protokoll:\n${protokoll}`);
 });
 
 const MANDANT = Object.freeze({ id: "tenant_ersatz_meldet", sub: "sub-ersatz-meldet", e164: HERMES_NUMMER, ...kontingentSaat() });

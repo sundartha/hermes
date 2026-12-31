@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { bestandsnummerAn, waehleKunde } from "../../scripts/last/kundenwahl.mjs";
 import { laufeMitDateien } from "../../scripts/last/lauf.mjs";
 import { STAGING_ADRESSE } from "../../scripts/last/ziel.mjs";
 import { ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
@@ -27,11 +28,9 @@ const MIT_LUECKE = Object.freeze([
   { ab: 0, kunden: 3 },
   { ab: 10, kunden: 2 },
 ]);
-const NUMMERN_MIT_LUECKE = [0, 1, 2, 10, 11];
 
 const reihe = (anzahl) => Array.from({ length: anzahl }, (_, nummer) => nummer);
 const ohneDoppelte = (liste) => [...new Set(liste)];
-const aufsteigend = (liste) => liste.toSorted((links, rechts) => links - rechts);
 
 async function laufe(t, { art = "last", kunden = 0, bestandskunden, konfig = STAGING_KONFIG, ...welt }) {
   const ordner = await mkdtemp(join(tmpdir(), "hermes-bestandskunden-"));
@@ -120,39 +119,29 @@ test("Lastlauf: endet der eingehende Anruf eines Bestandskunden nicht, zählt se
   assert.equal(await beendete({ 0: { haengt: true } }), 1, "der hängende Anruf ist verloren");
 });
 
-test("Lastlauf: gibt es mehr Kundenwege als Bestandskunden, kommt jeder einmal dran, bevor einer zum zweiten Mal kommt", async (t) => {
-  const lauf = await laufe(t, { kunden: 40, bestandskunden: { bereiche: [{ ab: 0, kunden: 7 }], start: 3 } });
-  const nummern = bestandsnummern(lauf);
-  assert.ok(nummern.length > 14, `der Bestand reicht für mehrere Runden, Kundenwege waren ${nummern.length}`);
-  for (let ab = 0; ab < nummern.length; ab += 7) {
-    const runde = nummern.slice(ab, ab + 7);
-    assert.equal(new Set(runde).size, runde.length, `in einer Runde kommt jeder höchstens einmal dran, war ${runde.join(", ")}`);
-  }
+const bestandsnummernDerWege = (von, bis, bestandskunden) => reihe(bis - von + 1).map((stelle) => waehleKunde(von + stelle, bestandskunden).bestandsnummer);
+
+for (const [name, von, bis, bestandskunden, erwartet] of [
+  ["gibt es mehr Kundenwege als Bestandskunden, kommt jeder einmal dran, bevor einer zum zweiten Mal kommt", 0, 15, { bereiche: [{ ab: 0, kunden: 7 }], start: 3 }, [3, 4, 5, 6, 0, 1, 2, 3, 4, 5, 6, 0, 1, 2, 3, 4]],
+  ["ein Lauf ab dem ersten Bestandskunden nutzt die ersten drei", 0, 2, { bereiche: TAUSEND, start: 0 }, [0, 1, 2]],
+  ["ein zweiter Lauf, der hinter den drei Bestandskunden des ersten startet, nutzt keinen davon noch einmal", 0, 2, { bereiche: TAUSEND, start: 3 }, [3, 4, 5]],
+  ["der 20. Kundenweg ist ein neuer Kunde und ueberspringt keinen Bestandskunden", 17, 21, { bereiche: TAUSEND, start: 0 }, [17, 18, undefined, 19, 20]],
+  ["fehlen im Bestand Nummern, kommen nur die vorhandenen Kunden dran, und jeder", 0, 4, { bereiche: MIT_LUECKE, start: 4 }, [11, 0, 1, 2, 10]],
+]) {
+  test(`Lastlauf, Wahl des Kunden: ${name}`, () => {
+    assert.deepEqual(bestandsnummernDerWege(von, bis, bestandskunden), erwartet);
+  });
+}
+
+test("Lastlauf: hat der Bestand eine Luecke, sind der erste und der letzte Bestandskunde waehlbar, aber keiner aus der Luecke", () => {
+  assert.deepEqual([0, 1, 2, 3, 4].map((stelle) => bestandsnummerAn({ bereiche: MIT_LUECKE }, stelle)), [0, 1, 2, 10, 11]);
 });
 
-test("Lastlauf: ein zweiter Lauf, der hinter den Bestandskunden des ersten startet, nutzt keinen davon noch einmal", async (t) => {
-  const erster = await laufe(t, { kunden: 20, bestandskunden: { bereiche: TAUSEND, start: 0 } });
-  const zweiter = await laufe(t, { kunden: 20, bestandskunden: { bereiche: TAUSEND, start: vonBestand(erster).length } });
-  assert.ok(vonBestand(erster).length > 0 && vonBestand(zweiter).length > 0, "in beiden Läufen rufen Bestandskunden an");
-  assert.deepEqual(bestandsnummern(zweiter).filter((nummer) => bestandsnummern(erster).includes(nummer)), []);
-});
-
-test("Lastlauf: fehlen im Bestand Nummern, melden sich nur die vorhandenen Kunden an und jeder kommt dran", async (t) => {
-  const lauf = await laufe(t, { kunden: 20, bestandskunden: { bereiche: MIT_LUECKE, start: 4 } });
-  assert.deepEqual(aufsteigend(ohneDoppelte(bestandsnummern(lauf))), NUMMERN_MIT_LUECKE);
-});
-
-test("Lastlauf: Besuche im Kundenbereich macht ein zufälliger Bestandskunde, auch der erste und der letzte, aber keiner aus einer Lücke", async (t) => {
-  const besucher = [];
-  for (const zufall of [0, 0.3, 0.5, 0.7, 0.9999]) {
-    const { anfragen, ergebnis } = await laufe(t, { bestandskunden: { bereiche: MIT_LUECKE, start: 0 }, zufall });
-    const [{ loginHinweis }] = anfragen.filter((anfrage) => anfrage.loginHinweis);
-    assert.match(loginHinweis, BESTAND_EMAIL, "den Besuch macht ein Bestandskunde");
-    besucher.push(Number(BESTAND_EMAIL.exec(loginHinweis)[1]));
-    assert.equal(anzahlAn(anfragen, "/app/"), 1, "der Bestandskunde öffnet den Kundenbereich");
-    assert.deepEqual(ergebnis.kundenwege, { bestandskunden: 0, neukunden: 0 }, "ein Besuch zählt nicht als Kundenweg");
-  }
-  assert.deepEqual(aufsteigend(besucher), NUMMERN_MIT_LUECKE);
+test("Lastlauf: einen Besuch im Kundenbereich macht ein Bestandskunde, bei der hoechsten Zufallszahl der letzte, und der Besuch zaehlt nicht als Kundenweg", async (t) => {
+  const { anfragen, ergebnis } = await laufe(t, { bestandskunden: { bereiche: MIT_LUECKE, start: 0 }, zufall: 0.9999 });
+  assert.equal(anfragen.find(({ loginHinweis }) => loginHinweis).loginHinweis, "k6-bestand-11@last.invalid");
+  assert.equal(anzahlAn(anfragen, "/app/"), 1, "der Bestandskunde öffnet den Kundenbereich");
+  assert.deepEqual(ergebnis.kundenwege, { bestandskunden: 0, neukunden: 0 });
 });
 
 for (const [name, bestandskunden] of [

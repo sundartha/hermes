@@ -76,6 +76,7 @@ test("Kriterium 1: gleichzeitiges Reservieren auf zwei Instanzen liefert genau e
   assert.equal(await alle(code), 1);
   assert.equal(await a.ausfall.sendeplatzReserviert({ bucket: code, nowMs: JETZT_MS }), true);
   assert.equal(await a.ausfall.sendeplatzReserviert({ bucket: code, nowMs: JETZT_MS + 1 }), false);
+  assert.equal(await a.ausfall.sendeplatzReserviert({ bucket: `${code}-anderer`, nowMs: JETZT_MS }), false);
 });
 
 test("Kriterium 2: den Marker von A sieht B, er steht als offene Zeile in der Datenbank", async () => {
@@ -113,6 +114,15 @@ test("Kriterium 4: selbsttestClaimen liefert bei zwei Instanzen genau einmal tru
 
   assert.deepEqual(ergebnisse.sort(), [false, true]);
   assert.equal(await alle(code), 1);
+  assert.equal((await a.ausfall.offenerMarker({ code })).lastAttemptAt, "2026-09-01T10:00:00.000Z");
+});
+
+test("Kriterium 4: ein nicht fälliger Selbsttest wird nicht beansprucht und legt keinen Marker an", async () => {
+  const { a, code } = await zweiInstanzen();
+
+  assert.equal(await a.ausfall.selbsttestClaimen({ bucket: code, nowMs: JETZT_MS, faellig: () => false }), false);
+
+  assert.equal(await alle(code), 0);
 });
 
 test("Kriterium 4: holdEskalationClaimen liefert bei zwei Instanzen genau einmal true", async () => {
@@ -124,6 +134,7 @@ test("Kriterium 4: holdEskalationClaimen liefert bei zwei Instanzen genau einmal
 
   assert.deepEqual(ergebnisse.sort(), [false, true]);
   assert.equal(await alle(code), 1);
+  assert.equal((await a.ausfall.offenerMarker({ code })).lastAttemptAt, "2026-09-01T10:00:00.000Z");
 });
 
 test("Kriterium 4: beanspruchMarker liefert bei zwei Instanzen genau einmal true und hält lastSeenAt fest", async () => {
@@ -171,6 +182,9 @@ test("Marker: urteilClaimen reicht den Marker an beurteile und claimt nur bei Al
   assert.equal(gesehen[0].marker, undefined);
   assert.ok(Array.isArray(gesehen[0].calls));
   assert.equal((await offene(code)).length, 1);
+  await a.ausfall.urteilClaimen({ bucket: code, nowMs: JETZT_MS + 1000, windowMs: FENSTER_MS, beurteile, istAlarm });
+  const { marker } = gesehen[2];
+  assert.deepEqual({ code: marker?.code, versuch: marker?.lastAttemptAt }, { code, versuch: "2026-09-01T10:00:00.000Z" }, "das nächste Urteil sieht den vorhandenen Marker");
 });
 
 test("Marker: offeneMarkerSchliessen schliesst nur die gewählten Marker und zählt sie", async () => {

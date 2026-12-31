@@ -60,10 +60,3 @@ for (const [fall, antwort] of [
     assert.deepEqual(aufrufe, [[BESTAND, "es"]]);
   });
 }
-
-test("kundentext: ein verbindlicher Text in es kommt synchron und englisch, ohne Weg zu einem Uebersetzer", async () => {
-  const kundentext = await ladeKundentext();
-  const ergebnis = kundentext("es", titel);
-  assert.ok(!(ergebnis instanceof Promise), "verbindlicher Text ist kein Promise");
-  assert.equal(ergebnis, ENGLISCH);
-});

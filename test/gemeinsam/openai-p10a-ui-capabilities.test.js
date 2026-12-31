@@ -1,14 +1,11 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
-import { mcpServerOptions } from "../../src/mcp/mcp-server-info.js";
 import { seedState, mcpPost, readToolResult } from "../helpers.js";
 import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { ersteStdioAntwort } from "../gemeinsam/stdio-antwort.js";
 
 const ZEITGRENZE_MS = 120_000;
 const UI_CAPABILITY_KEY = "io.modelcontextprotocol/ui";
-const CAPABILITIES_KEY = "capabilities";
-
 const CLIENTS = Object.freeze([
   { client: "ohne UI-Faehigkeit", capabilities: {} },
   { client: "mit UI-Faehigkeit", capabilities: { extensions: { [UI_CAPABILITY_KEY]: { mimeTypes: ["text/html;profile=mcp-app"] } } } },
@@ -51,29 +48,13 @@ async function rawStdioInitialize(env) {
   return { capabilities: antwort.result?.capabilities, fehlerausgabe };
 }
 
-test("P10a (H3, Fall 1): mcpServerOptions traegt keine capabilities, wenn uiEnabled:false - unabhaengig von consultLoop", () => {
-  assert.equal(
-    Object.hasOwn(mcpServerOptions({ uiEnabled: false, consultLoop: false }), CAPABILITIES_KEY),
-    false,
-  );
-  assert.equal(
-    Object.hasOwn(mcpServerOptions({ uiEnabled: false, consultLoop: true }), CAPABILITIES_KEY),
-    false,
-  );
-  const withUi = mcpServerOptions({ uiEnabled: true, consultLoop: false });
-  assert.ok(
-    withUi.capabilities?.extensions?.[UI_CAPABILITY_KEY],
-    "uiEnabled:true traegt die io.modelcontextprotocol/ui-Extension",
-  );
-});
-
 for (const { client, capabilities } of CLIENTS) {
   test(`P10a (H3, Fall 2 und 4 - HTTP): bei MCP_UI_ENABLED=false bekommt ein Client ${client} keine UI-Extension, auch nicht durch CONSULT_ENABLED und ASSISTANT_CONTEXT_ENABLED`, { timeout: ZEITGRENZE_MS }, async () => {
     assert.equal(await uiErweiterungUeberHttp(uiAus, capabilities), undefined);
   });
 
-  test(`P10a (H3, Fall 2 - HTTP): bei MCP_UI_ENABLED=true bekommt ein Client ${client} die UI-Extension`, { timeout: ZEITGRENZE_MS }, async () => {
-    assert.ok(await uiErweiterungUeberHttp(uiAn, capabilities));
+  test(`P10a (H3, Fall 2 - HTTP): bei MCP_UI_ENABLED=true bekommt ein Client ${client} die UI-Extension mit dem MIME-Typ der Karten`, { timeout: ZEITGRENZE_MS }, async () => {
+    assert.deepEqual(await uiErweiterungUeberHttp(uiAn, capabilities), { mimeTypes: ["text/html;profile=mcp-app"] });
   });
 }
 

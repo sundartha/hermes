@@ -13,20 +13,16 @@ const ZEITGRENZE_MS = 120_000;
 const GRENZE = { timeout: ZEITGRENZE_MS };
 const HTTP_OK = 200;
 const HTTP_NICHT_VERARBEITBAR = 422;
-const HTTP_SERVERFEHLER = 500;
 const SCHON_BEENDET = { errors: [{ code: "90018", title: "Call has already ended" }] };
 const AUDIO = Buffer.alloc(200_000, 0xab);
 const ZIEL_PRAEFIX = "+49151123990";
 const ZIEL_STELLEN = 2;
 const AUFTRAG = "Termin am Donnerstag vereinbaren";
-const ZUSTAND_FEHLT = "rueckfall grund=zustand_fehlt";
-const NICHT_ABGESPIELT = "rueckfall grund=vorspann_nicht_abgespielt";
 const FRISTEN_UMGEBUNG = { VORSPANN_WIEDERGABE_FRIST_MS: "100000", EL_BRIDGE_START_DEADLINE_MS: "120000", FRISTEN_TAKT_MS: "200" };
 const STATUS_SQL = "SELECT status, failure_reason FROM call WHERE id = $1";
 const BEINE_SQL = "SELECT call_control_id, el_call_control_id FROM call WHERE id = $1";
-const ZEILE_SQL = "SELECT callee_id, abgehoben, stand, aufgelegt FROM vorspann_zustand WHERE call_id = $1";
 const ANRUF_AN_SQL = "SELECT id FROM call WHERE to_e164 = $1";
-const ZUSTAND_AN_SQL = "SELECT v.call_id, v.callee_id FROM vorspann_zustand v JOIN call c ON c.id = v.call_id WHERE c.to_e164 = $1";
+const ZUSTAND_AN_SQL = "SELECT v.call_id FROM vorspann_zustand v JOIN call c ON c.id = v.call_id WHERE c.to_e164 = $1";
 const LEITUNGSPLATZ_SQL = "SELECT 1 FROM leitungsplatz WHERE call_id = $1";
 const FRIST_JETZT_FAELLIG_SQL = "UPDATE anruf_frist SET faellig_um = now() - interval '1 second' WHERE call_id = $1 AND art = $2";
 const FRIST_OHNE_ZEILE_SQL = `INSERT INTO anruf_frist (call_id, art, tenant_id, faellig_um)
@@ -62,7 +58,7 @@ async function starteAnbieter() {
   const wiedergaben = [];
   const auflegen = [];
   const beendet = new Set();
-  const verhalten = { beiWahl: null, auflegenScheitert: false };
+  const verhalten = { beiWahl: null };
   const json = (antwort, status, inhalt) => {
     antwort.writeHead(status, { "content-type": "application/json" });
     antwort.end(JSON.stringify(inhalt));
@@ -74,14 +70,14 @@ async function starteAnbieter() {
       return antwort.end(AUDIO);
     }
     if (anfrage.url === "/v2/calls") {
-      await verhalten.beiWahl;
-      return json(antwort, HTTP_OK, { data: { call_control_id: gewaehltesBein(roh) } });
+      const bein = gewaehltesBein(roh);
+      if (bein.startsWith(calleeVon(""))) await verhalten.beiWahl;
+      return json(antwort, HTTP_OK, { data: { call_control_id: bein } });
     }
     const [, bein, befehl] = BEIN_BEFEHL.exec(anfrage.url) ?? [];
     if (befehl === "playback_start") wiedergaben.push({ bein, ...JSON.parse(roh) });
     if (befehl === "hangup") auflegen.push(bein);
     if (befehl === "hangup" && beendet.has(bein)) return json(antwort, HTTP_NICHT_VERARBEITBAR, SCHON_BEENDET);
-    if (befehl === "hangup" && verhalten.auflegenScheitert) return json(antwort, HTTP_SERVERFEHLER, {});
     return json(antwort, HTTP_OK, { data: { sid: "v3:andere", result: "ok" } });
   });
   return {
@@ -160,19 +156,20 @@ function werkzeugFuer(paar, t) {
     return callId;
   }
 
-  function zeilenMit(marke, callId) {
-    const zeilen = instanzen.flatMap((srv) => srv.stdout.split("\n"));
-    return zeilen.filter((zeile) => zeile.includes(marke) && zeile.includes(callId)).length;
-  }
+  const laeuft = ({ child }) => child.exitCode === null && child.signalCode === null;
+  const alleFertig = () => Promise.all(instanzen.filter(laeuft).map((srv) => srv.hintergrund.abwarten()));
+  const beideBeine = (callId) => [calleeVon(callId), elVon(callId)].sort();
+  const aufgelegt = (callId) => anbieter.aufgelegtVon(callId).sort();
 
   async function endetMitGrund(callId, grund) {
-    await sobald(() => new Set(anbieter.aufgelegtVon(callId)).size === 2);
-    await sobald(async () => (await eineZeile(STATUS_SQL, callId)).failure_reason === grund);
-    assert.equal(zeilenMit(`rueckfall grund=${grund}`, callId), 1);
-    assert.equal(zeilenMit(ZUSTAND_FEHLT, callId), 0);
+    await sobald(async () => (await eineZeile(STATUS_SQL, callId)).failure_reason !== null);
+    await sobald(() => new Set(aufgelegt(callId)).size === 2);
+    await alleFertig();
+    assert.equal((await eineZeile(STATUS_SQL, callId)).failure_reason, grund);
+    assert.deepEqual(aufgelegt(callId), beideBeine(callId));
   }
 
-  return { sobald, eineZeile, melde, fristLaeuftAb, beendeAnruf, anrufUeber, abgehobenUeber, zeilenMit, endetMitGrund };
+  return { sobald, eineZeile, melde, fristLaeuftAb, beendeAnruf, anrufUeber, abgehobenUeber, alleFertig, aufgelegt, beideBeine, endetMitGrund };
 }
 
 async function beendeInstanz(srv) {
@@ -205,35 +202,35 @@ async function mitPaar(t, lauf) {
   });
 }
 
+const LAEUFT_OHNE_GRUND = Object.freeze({ status: "active", failure_reason: null });
+
 const FAELLE = {
   "Landet das Abheben auf Instanz B, obwohl A den Anruf aufgebaut hat, spielt B den Vorspann ab und der Anruf bleibt aktiv": async (t, paar) => {
-    const { sobald, eineZeile, melde, anrufUeber, zeilenMit } = werkzeugFuer(paar, t);
+    const { eineZeile, melde, anrufUeber, alleFertig, aufgelegt } = werkzeugFuer(paar, t);
     const callId = await anrufUeber(paar.a);
     await melde(paar.b, callId, { art: "call.answered" });
-    await sobald(() => paar.anbieter.wiedergabenVon(callId).length >= 1);
-    const [wiedergabe] = paar.anbieter.wiedergabenVon(callId);
+    await alleFertig();
     const { token } = await eineZeile("SELECT token FROM vorspann_zustand WHERE call_id = $1", callId);
-    assert.match(wiedergabe.audio_url, new RegExp(`^https://instanz-\\d+\\.agent\\.test/voice/tts/${token}$`));
-    assert.deepEqual(await eineZeile(STATUS_SQL, callId), { status: "active", failure_reason: null });
-    assert.equal(zeilenMit(ZUSTAND_FEHLT, callId), 0);
-    assert.deepEqual(paar.anbieter.aufgelegtVon(callId), []);
+    const wiedergaben = paar.anbieter.wiedergabenVon(callId);
+    assert.equal(wiedergaben.length, 1);
+    assert.match(wiedergaben[0].audio_url, new RegExp(`^https://instanz-\\d+\\.agent\\.test/voice/tts/${token}$`));
+    assert.deepEqual(await eineZeile(STATUS_SQL, callId), LAEUFT_OHNE_GRUND);
+    assert.deepEqual(aufgelegt(callId), []);
   },
 
   "Trifft dasselbe Abheben gleichzeitig auf beiden Instanzen ein, startet die Wiedergabe genau einmal": async (t, paar) => {
-    const { sobald, eineZeile, melde, anrufUeber, zeilenMit } = werkzeugFuer(paar, t);
+    const { melde, anrufUeber, alleFertig } = werkzeugFuer(paar, t);
     const callId = await anrufUeber(paar.a);
     await Promise.all([
       melde(paar.a, callId, { art: "call.answered", kennung: "a" }),
       melde(paar.b, callId, { art: "call.answered", kennung: "b" }),
     ]);
-    await sobald(() => zeilenMit("[vorspann] verarbeitet", callId) === 2);
+    await alleFertig();
     assert.equal(paar.anbieter.wiedergabenVon(callId).length, 1);
-    assert.equal(zeilenMit("playback_start", callId), 1);
-    assert.equal((await eineZeile(ZEILE_SQL, callId)).abgehoben, true);
   },
 
-  "Das Abheben vor dem Eintragen der Bein-Kennung geht nicht verloren und ist kein fehlender Zustand": async (t, paar) => {
-    const { sobald, eineZeile, melde, beendeAnruf, zeilenMit } = werkzeugFuer(paar, t);
+  "Kommt das Abheben, bevor die Kennung des Beins gespeichert ist, hoert der Angerufene den Satz genau einmal und der Anruf laeuft weiter": async (t, paar) => {
+    const { sobald, eineZeile, melde, beendeAnruf, alleFertig, aufgelegt } = werkzeugFuer(paar, t);
     const { verhalten } = paar.anbieter;
     let wahlFreigeben;
     verhalten.beiWahl = new Promise((fertig) => (wahlFreigeben = fertig));
@@ -246,63 +243,37 @@ const FAELLE = {
       const { rows } = await paar.sql(ANRUF_AN_SQL, [ziel]);
       for (const { id } of rows) await beendeAnruf(id);
     });
-    const zustand = await sobald(async () => (await paar.sql(ZUSTAND_AN_SQL, [ziel])).rows[0]);
-    const { call_id: callId } = zustand;
-    assert.equal(zustand.callee_id, null);
+    const { call_id: callId } = await sobald(async () => (await paar.sql(ZUSTAND_AN_SQL, [ziel])).rows[0]);
     await melde(paar.b, callId, { art: "call.answered" });
-    await sobald(() => paar.anbieter.wiedergabenVon(callId).length === 1);
+    await paar.b.hintergrund.abwarten();
+    assert.equal(paar.anbieter.wiedergabenVon(callId).length, 1);
     wahlFreigeben();
     assert.equal((await start).status, HTTP_OK);
-    assert.equal((await eineZeile(ZEILE_SQL, callId)).callee_id, calleeVon(callId));
-    assert.equal(zeilenMit(ZUSTAND_FEHLT, callId), 0);
-    assert.deepEqual(paar.anbieter.aufgelegtVon(callId), []);
+    await alleFertig();
+    assert.equal(paar.anbieter.wiedergabenVon(callId).length, 1);
+    assert.deepEqual(aufgelegt(callId), []);
+    assert.deepEqual(await eineZeile(STATUS_SQL, callId), LAEUFT_OHNE_GRUND);
   },
 
-  "Bricht B den Vorspann ab, steht der Abbruch samt aufgelegtem Bein in der Zeile und A sieht ihn": async (t, paar) => {
-    const { sobald, eineZeile, melde, anrufUeber } = werkzeugFuer(paar, t);
-    const callId = await anrufUeber(paar.a);
-    await melde(paar.b, callId, { art: "call.answered" });
-    await sobald(() => paar.anbieter.wiedergabenVon(callId).length >= 1);
+  "Bricht B den Vorspann ab, legt B jedes der beiden Beine genau einmal auf": async (t, paar) => {
+    const { melde, abgehobenUeber, alleFertig, aufgelegt, beideBeine } = werkzeugFuer(paar, t);
+    const callId = await abgehobenUeber(paar.b);
     await melde(paar.b, callId, { art: "call.playback.ended", status: "ok" });
-    const zeile = await sobald(async () => {
-      const gelesen = await eineZeile(ZEILE_SQL, callId);
-      return gelesen?.aufgelegt.includes(calleeVon(callId)) && gelesen;
-    });
-    assert.deepEqual(Object.keys(zeile.stand).sort(), ["ABGEBROCHEN", "ABGEHOBEN"]);
-    await sobald(() => paar.anbieter.aufgelegtVon(callId).includes(calleeVon(callId)));
+    await alleFertig();
+    assert.deepEqual(aufgelegt(callId), beideBeine(callId));
   },
 
-  "Gelingt das Auflegen eines Beins nicht, bleibt es in der Zeile als aufgelegt beansprucht, weil der Auflegevermerk die Wiederholung uebernimmt": async (t, paar) => {
-    const { sobald, eineZeile, melde, anrufUeber, zeilenMit } = werkzeugFuer(paar, t);
-    const { verhalten } = paar.anbieter;
-    t.after(() => (verhalten.auflegenScheitert = false));
-    verhalten.auflegenScheitert = true;
-    const callId = await anrufUeber(paar.a);
-    await melde(paar.b, callId, { art: "call.answered" });
-    await sobald(() => paar.anbieter.wiedergabenVon(callId).length >= 1);
-    await melde(paar.b, callId, { art: "call.playback.ended", status: "ok" });
-    await sobald(() => paar.anbieter.aufgelegtVon(callId).includes(calleeVon(callId)));
-    await sobald(() => zeilenMit("[el-vorspann] auflegen fehlgeschlagen", callId) >= 1);
-    const zeile = await eineZeile(ZEILE_SQL, callId);
-    assert.ok("ABGEBROCHEN" in zeile.stand);
-    assert.ok(zeile.aufgelegt.includes(calleeVon(callId)));
-  },
-
-  "Ist die Zeile beim Ablauf der Wiedergabefrist verschwunden, wirft die Frist nichts und tut nichts": async (t, paar) => {
-    const { sobald, eineZeile, abgehobenUeber, fristLaeuftAb, zeilenMit } = werkzeugFuer(paar, t);
-    const unbehandelteVorher = zeilenMit("[guard] unhandledRejection", "");
+  "Fehlt beim Ablauf der Wiedergabefrist der Zustand des Vorspanns, laeuft der Anruf weiter, ein Anruf mit Zustand endet": async (t, paar) => {
+    const { sobald, eineZeile, abgehobenUeber, fristLaeuftAb, endetMitGrund, aufgelegt } = werkzeugFuer(paar, t);
     const ohneZeile = await abgehobenUeber(paar.a);
     await paar.sql("DELETE FROM vorspann_zustand WHERE call_id = $1", [ohneZeile]);
     const mitZeile = await abgehobenUeber(paar.a);
     await paar.sql(FRIST_OHNE_ZEILE_SQL, [ohneZeile]);
     await sobald(() => eineZeile(FRIST_BEARBEITET_SQL, ohneZeile));
     await fristLaeuftAb(mitZeile, "wiedergabe");
-    await sobald(() => zeilenMit(NICHT_ABGESPIELT, mitZeile) >= 1);
-    assert.equal(zeilenMit("[guard] unhandledRejection", ""), unbehandelteVorher);
-    assert.equal(zeilenMit("Vorspann-Frist behandeln fehlgeschlagen", ohneZeile), 0);
-    assert.equal(zeilenMit(NICHT_ABGESPIELT, ohneZeile), 0);
-    assert.deepEqual(paar.anbieter.aufgelegtVon(ohneZeile), []);
-    assert.equal((await eineZeile(STATUS_SQL, ohneZeile)).status, "active");
+    await endetMitGrund(mitZeile, "vorspann_nicht_abgespielt");
+    assert.deepEqual(aufgelegt(ohneZeile), []);
+    assert.deepEqual(await eineZeile(STATUS_SQL, ohneZeile), LAEUFT_OHNE_GRUND);
   },
 
   "5928-4b K7: nach dem Abheben stehen Wiedergabe- und EL-Bein-Frist in der Zeile, je mit ihrer eigenen Dauer ab jetzt": async (t, paar) => {
@@ -312,16 +283,15 @@ const FAELLE = {
     assert.deepEqual(rows, [{ abstand_ms: 20000, wiedergabe_weit: true, wiedergabe_nah: true }]);
   },
 
-  "5928-4b K7: scheitert das Schreiben der Fristen, steht der Fehler im Log, das Bein wird aufgelegt und der Satz nicht gestartet": async (t, paar) => {
-    const { sobald, melde, anrufUeber, zeilenMit } = werkzeugFuer(paar, t);
+  "5928-4b K7: scheitert das Schreiben der Fristen, wird nur das Bein des Angerufenen aufgelegt und der Satz nicht gestartet": async (t, paar) => {
+    const { melde, anrufUeber, alleFertig, aufgelegt } = werkzeugFuer(paar, t);
     const callId = await anrufUeber(paar.a);
     t.after(() => paar.sql(FRISTEN_SPERRE_WEG_SQL));
     await paar.sql(FRISTEN_SPERRE_FUNKTION_SQL);
     await paar.sql(fristenSperreSql(callId));
     await melde(paar.a, callId, { art: "call.answered" });
-    await sobald(() => zeilenMit("[el-vorspann] frist fehlgeschlagen", callId) >= 1);
-    await sobald(() => paar.anbieter.aufgelegtVon(callId).length >= 1);
-    assert.deepEqual(paar.anbieter.aufgelegtVon(callId), [calleeVon(callId)]);
+    await alleFertig();
+    assert.deepEqual(aufgelegt(callId), [calleeVon(callId)]);
     assert.deepEqual(paar.anbieter.wiedergabenVon(callId), []);
   },
 
@@ -331,15 +301,14 @@ const FAELLE = {
     await beendeInstanz(paar.a);
     await fristLaeuftAb(callId, "wiedergabe");
     await endetMitGrund(callId, "vorspann_nicht_abgespielt");
-    assert.equal(paar.anbieter.aufgelegtVon(callId).length, 2);
   },
 
   "5928-4b K7: kommt nach dem Wiedergabe-Ende auf B kein EL-Bein und ist A beendet, legt B beide Beine auf und vermerkt el_frist": async (t, paar) => {
     const a = await paar.starteWeitere();
-    const { sobald, eineZeile, melde, abgehobenUeber, fristLaeuftAb, endetMitGrund } = werkzeugFuer(paar, t);
+    const { melde, abgehobenUeber, fristLaeuftAb, endetMitGrund } = werkzeugFuer(paar, t);
     const callId = await abgehobenUeber(a);
     await melde(paar.b, callId, { art: "call.playback.ended" });
-    await sobald(async () => "WIEDERGABE" in (await eineZeile(ZEILE_SQL, callId)).stand);
+    await paar.b.hintergrund.abwarten();
     await beendeInstanz(a);
     await fristLaeuftAb(callId, "elBein");
     await endetMitGrund(callId, "el_frist");

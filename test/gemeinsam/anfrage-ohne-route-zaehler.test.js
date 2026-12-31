@@ -1,13 +1,8 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
 import { test } from "node:test";
 import { EventEmitter } from "node:events";
 import express from "express";
 
-import { ROOT } from "../helpers.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
 import { OTLP_MESSWERTE_TOKEN as TOKEN } from "./erfundene-geheimnisse.js";
 import { startEmpfaenger } from "./otlp-empfaenger.js";
@@ -15,7 +10,6 @@ import { starteTelemetrie } from "../../src/utils/telemetrie.ts";
 import { anfrageMessung } from "../../src/utils/anfrage-messung.ts";
 
 const ZAEHLER = "hermes.http.server.ohne_route";
-const SKRIPT = path.join(ROOT, "scripts", "betrieb-pruefen.mjs");
 
 async function mitTelemetrie(lauf) {
   const empfaenger = await startEmpfaenger();
@@ -93,25 +87,6 @@ test("Echte Express-App: nur der 404 zaehlt, ohne route-Label und ohne Pfad", as
     assert.deepEqual(punkte.map(labelsVon), [{ method: "GET", status_class: "4xx" }]);
     assert.ok(!JSON.stringify(empfaenger.exporte).includes("4915112345678"));
   });
-});
-
-test("Das Panel Anfragen ohne Route deckt den Zaehler: ohne den Ausdruck meldet die Pruefung ihn", () => {
-  const wurzel = fs.mkdtempSync(path.join(os.tmpdir(), "ohne-route-panel-"));
-  const ziel = path.join(wurzel, "docs", "betrieb", "grafana");
-  fs.mkdirSync(path.join(wurzel, "src", "utils"), { recursive: true });
-  fs.cpSync(path.join(ROOT, "docs", "betrieb"), path.join(wurzel, "docs", "betrieb"), { recursive: true });
-  for (const quelle of ["telemetrie.ts", "betriebsmessung.ts"]) {
-    fs.copyFileSync(path.join(ROOT, "src", "utils", quelle), path.join(wurzel, "src", "utils", quelle));
-  }
-  const lauf = () => spawnSync(process.execPath, [SKRIPT, "--panels", "--wurzel", wurzel], { encoding: "utf8" });
-  assert.equal(lauf().status, 0);
-  const datei = path.join(ziel, "dashboard.json");
-  const dashboard = JSON.parse(fs.readFileSync(datei, "utf8"));
-  const panel = dashboard.panels.find((p) => p.title === "Anfragen ohne Route");
-  panel.targets[0].expr = "sum(rate(hermes_http_server_duration_milliseconds_count[5m]))";
-  fs.writeFileSync(datei, JSON.stringify(dashboard));
-  const befund = lauf();
-  assert.match(befund.stdout + befund.stderr, /hermes\.http\.server\.ohne_route: kein Panel/);
 });
 
 test("Wiederholte und ueberzaehlige Muster zaehlen ebenfalls, je Anfrage einmal", async () => {

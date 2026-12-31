@@ -11,6 +11,8 @@ const ENDET_NICHT_WAEHREND_DES_TESTS_S = 3600;
 
 const ABSENDER = "+15005550006";
 const ANGERUFENER = "+4915112345678";
+const ANSAGE_ABSENDER = "+15005550117";
+const ANSAGE_ANGERUFENER = "+4915112340117";
 
 const laufenderAnruf = (id, angaben = { provider: "telnyx" }) =>
   seedCall({ id, from: ABSENDER, to: ANGERUFENER, status: "active", maxDurationS: ENDET_NICHT_WAEHREND_DES_TESTS_S, ...angaben });
@@ -49,6 +51,7 @@ before(async () => {
         laufenderAnruf("st_persoenliches"),
         laufenderAnruf("st_altanbieter", { provider: "altanbieter" }),
         laufenderAnruf("st_nach_altanbieter"),
+        laufenderAnruf("st_ansage_gescheitert", { provider: "telnyx", from: ANSAGE_ABSENDER, to: ANSAGE_ANGERUFENER }),
       ],
     }),
   });
@@ -103,4 +106,19 @@ test("Schickt Telnyx beim Auflegen eine Rufnummer oder einen Namen mit, steht be
   assert.ok((await anruf("st_persoenliches")).endedAt, "Vorbedingung: Hermes hat die Meldung verarbeitet");
   for (const persoenlich of ["491511234", "Erika Mustermann", ABSENDER, ANGERUFENER])
     assert.ok(!srv.stdout.includes(persoenlich), `das Protokoll des Servers enthaelt ${persoenlich}`);
+});
+
+test("Kann Telnyx eine Ansage nicht sprechen, laeuft der Anruf weiter, und die Nummern des Anrufs stehen nicht im Protokoll", GRENZE, async (t) => {
+  const antwort = await abrufMitFrist(`${srv.localUrl}/voice/status?callId=st_ansage_gescheitert`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ data: { event_type: "call.speak.failed", payload: { status: "failed" } } }),
+  });
+  await srv.hintergrund.abwarten();
+  assert.equal(antwort.status, HTTP_OK);
+  const { status, answeredAt, endedAt } = await anruf("st_ansage_gescheitert");
+  assert.deepEqual({ status, answeredAt, endedAt }, { status: "active", answeredAt: null, endedAt: null });
+  await srv.warteBis(t, () => srv.stdout.includes("st_ansage_gescheitert"));
+  for (const nummer of [ANSAGE_ABSENDER, ANSAGE_ANGERUFENER])
+    assert.ok(!srv.stdout.includes(nummer), `das Protokoll des Servers enthaelt ${nummer}`);
 });

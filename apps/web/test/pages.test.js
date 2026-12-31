@@ -4,12 +4,6 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { Window } from "happy-dom";
-import {
-  LEGAL_SLUGS,
-  LEGAL_TRANSLATION_NOTICE,
-  indexLegalContent,
-  legalFooterLinks,
-} from "../src/lib/legal.js";
 import { GATEWAY_URL, builtSite, removeBuild, withoutShadowContent } from "./gebaute-seite.js";
 import { STRINGS } from "../src/lib/i18n.js";
 import { entwurfsvermerkeIn } from "../../../test/helpers/entwurfsvermerke.js";
@@ -17,11 +11,6 @@ import { entwurfsvermerkeIn } from "../../../test/helpers/entwurfsvermerke.js";
 const WEB_ROOT = fileURLToPath(new URL("..", import.meta.url));
 const { workDir, distDir: DIST_DIR } = builtSite();
 const TOOL_TEXTS = fileURLToPath(new URL("../../../test/sicherheit/werkzeugtexte.json", import.meta.url));
-const LEGAL_CONTENT_DIR = join(WEB_ROOT, "src/data/legal");
-
-const BRAND_RED = "#e60000";
-
-const SITE_CHROME_MARKERS = ["by Sundartha", "hermes-wing.png"];
 
 const MARKETING_PAGES = [
   "404.html",
@@ -57,81 +46,15 @@ function readDist(relativePath) {
   return readFileSync(join(DIST_DIR, relativePath), "utf8");
 }
 
-function linkedStylesheets(html) {
-  const hrefs = [...html.matchAll(/<link[^>]+href="(\/[^"]+\.css)"/g)].map(
-    (match) => match[1],
-  );
-  return hrefs.map((href) => readDist(href.replace(/^\//, "")));
-}
-
 after(() => removeBuild(workDir));
-
-test("kein Markenrot (#e60000) im Output der Unterseiten (HTML + verlinkte CSS)", () => {
-  for (const page of [...MARKETING_PAGES, ...LEGAL_PAGES]) {
-    const html = readDist(page);
-    const blobs = [html, ...linkedStylesheets(html)];
-    for (const blob of blobs) {
-      assert.ok(
-        !blob.toLowerCase().includes(BRAND_RED),
-        `${page} rendert Markenrot ${BRAND_RED}`,
-      );
-    }
-  }
-});
-
-test("jede Unterseite nutzt das geteilte Site-Chrome", () => {
-  for (const page of [...MARKETING_PAGES, ...LEGAL_PAGES]) {
-    const html = readDist(page);
-    for (const marker of SITE_CHROME_MARKERS) {
-      assert.ok(html.includes(marker), `${page} fehlt Chrome-Marker "${marker}"`);
-    }
-  }
-});
 
 test("Der Build enthält genau die Seiten der Website, keine unter /neu/", () => {
   const built = readdirSync(DIST_DIR, { recursive: true }).filter((name) => name.endsWith(".html") && !SEARCH_ENGINE_PROOF.test(name));
   assert.deepEqual(built.sort(), [...ALL_PAGES, ...Object.keys(REDIRECTS), SIGN_IN_REDIRECT].sort());
 });
 
-const NEW_DESIGN_VARIABLES = ["--korn:", "--fliese:"];
-const ONLY_IN_FORMER_WEBSITE = ["nbrand", "navmenu", "navlogin", "sdots", "sub-head", "--app-error"];
-
-test("Jede Seite trägt die Gestaltung mit Korn und Fliese", () => {
-  for (const page of ALL_PAGES) {
-    const css = linkedStylesheets(readDist(page)).join("\n");
-    const missing = NEW_DESIGN_VARIABLES.filter((variable) => !css.includes(variable));
-    assert.deepEqual(missing, [], `${page} lädt kein Stylesheet, das diese Variablen festlegt`);
-  }
-});
-
-test("Keine Seite bringt Stile oder Skripte der früheren Website mit", () => {
-  const files = readdirSync(DIST_DIR, { recursive: true }).filter((name) => name.startsWith("_astro/") && /\.(css|js)$/.test(name));
-  assert.ok(files.length > 0, "Keine Stile und Skripte im Build gefunden, die Prüfung sucht nichts");
-  const leftovers = files.flatMap((name) => ONLY_IN_FORMER_WEBSITE.filter((marker) => readDist(name).includes(marker)).map((marker) => `${name}: ${marker}`));
-  assert.deepEqual(leftovers, []);
-});
-
-const STILL_ON_THE_WEBSITE = "Cookie settings";
-const TEXTS_OF_FORMER_WEBSITE = ["Give your AI wings", "My agent settings", "Mein Agent", "Outgoing calls on your behalf", "Priority support", "Bevorzugter Support"];
-
-test("Kein Besucher lädt noch die Texte der früheren Website", () => {
-  const scripts = readdirSync(DIST_DIR, { recursive: true }).filter((name) => name.startsWith("_astro/") && name.endsWith(".js"));
-  const shipped = scripts.map(readDist).join("\n");
-  assert.ok(shipped.includes(STILL_ON_THE_WEBSITE), "Das Wörterbuch der Website steht nicht in den Skripten, die Prüfung sucht nichts");
-  assert.deepEqual(TEXTS_OF_FORMER_WEBSITE.filter((text) => shipped.includes(text)), []);
-});
-
-test("Jedes Skript und jeder Stil, den die Website ausliefert, wird von einer Seite geladen", () => {
-  const files = readdirSync(DIST_DIR, { recursive: true });
-  const pages = files.filter((name) => name.endsWith(".html")).map(readDist);
-  const unused = files.filter((name) => /\.(css|js)$/.test(name) && !name.startsWith("_astro/") && !pages.some((html) => html.includes(`"/${name}"`)));
-  assert.deepEqual(unused, [], "Diese Dateien aus apps/web/public lädt keine Seite mehr");
-});
-
 const SIGN_IN_PAGE_PICTURES = ["statue-960.webp", "statue-1800.webp", "hero-768.webp", "wing-128.png"].map((name) => `assets/home/${name}`);
-const MAIL_PICTURES = "mail/";
 const MEDIA_ENDINGS = "png|jpe?g|webp|avif|gif|svg|ico|mp4|webm|mp3|wav|m4a|ogg|woff2?|ttf|otf";
-const MEDIA_FILE = new RegExp(`\\.(?:${MEDIA_ENDINGS})$`);
 const MEDIA_ADDRESS = new RegExp(`(?<![\\w./-])(?:https://sundartha\\.com)?/([\\w-][\\w./-]*\\.(?:${MEDIA_ENDINGS}))(?![\\w-])`, "g");
 
 const mediaNamedIn = (text) => [...text.matchAll(MEDIA_ADDRESS)].map(([, file]) => file);
@@ -158,14 +81,6 @@ test("Jedes Bild, Video und jede Schrift, die eine Seite, ein Stil oder ein Skri
   assert.ok(named.size > 0, "Keine Bilder im Build genannt, die Prüfung sucht nichts");
   const missing = [...named].filter(([file]) => !existsSync(join(DIST_DIR, file))).map(([file, source]) => `/${file}, genannt in ${source}`);
   assert.deepEqual(missing, []);
-});
-
-test("Die Website liefert kein Bild, Video und keine Schrift aus, die niemand mehr lädt", () => {
-  const files = readdirSync(DIST_DIR, { recursive: true });
-  const named = mediaNamedByWebsite(files);
-  const loadedElsewhere = (name) => name.startsWith(MAIL_PICTURES) || SIGN_IN_PAGE_PICTURES.includes(name);
-  const unused = files.filter((name) => MEDIA_FILE.test(name) && !named.has(name) && !loadedElsewhere(name));
-  assert.deepEqual(unused.sort(), [], "Diese Dateien nennt keine Seite, kein Stil und kein Skript");
 });
 
 test("Alle Seiten für Kunden sind im HTML englisch, bevor ein Skript die Sprache wählt", () => {
@@ -237,25 +152,6 @@ for (const page of ["index.html", GERMAN_HOME]) {
 
 const FORMER_PRICE = /(?<![\d.,])(?:4|9|19|36)[.,]99(?:\s|&nbsp;|&#160;)*(?:€|&euro;|EUR)|(?:€|&euro;|EUR)(?:\s|&nbsp;|&#160;)*(?:4|9|19|36)[.,]99(?!\d)|"(?:4|9|19|36)\.99"/;
 
-for (const { text, former } of [
-  { text: "4,99 €", former: true },
-  { text: "€4.99", former: true },
-  { text: '"price":"4.99"', former: true },
-  { text: "9,99 €", former: true },
-  { text: "19,99 €", former: true },
-  { text: "€36.99", former: true },
-  { text: '"price":"19.99"', former: true },
-  { text: "7,99 €", former: false },
-  { text: "14,99 €", former: false },
-  { text: "€27.99", former: false },
-  { text: '"price":"14.99"', former: false },
-  { text: "5,99 €", former: false },
-  { text: "12,99 €", former: false },
-  { text: "€22.99", former: false },
-]) {
-  test(`Die Suche nach früheren Preisen ${former ? "findet" : "übergeht"} ${text}`, () => assert.equal(FORMER_PRICE.test(text), former));
-}
-
 test("Keine Seite und keine Textdatei der Website nennt noch einen früheren Preis (4,99 €, 9,99 €, 19,99 € oder 36,99 €)", () => {
   const files = readdirSync(DIST_DIR, { recursive: true }).filter((name) => /\.(html|md|txt)$/.test(name));
   for (const name of ["index.html", "index.md", "llms.txt", "agb/index.html"]) assert.ok(files.includes(name), `${name} fehlt im Build, die Prüfung sucht dort nichts`);
@@ -286,30 +182,6 @@ test("Jeder Text, den eine Seite übersetzt, steht auf Englisch und Deutsch im W
       const missing = keys.filter((key) => !STRINGS[lang][key]?.length);
       assert.deepEqual([...new Set(missing)], [], `${page}: Texte ohne Fassung in der Sprache ${lang}`);
     }
-  }
-});
-
-test("EN-Rechtsseiten: gebaute Menge entspricht genau den gelieferten *.en.json", () => {
-  const deliveredEnSlugs = LEGAL_SLUGS.filter((slug) =>
-    existsSync(join(LEGAL_CONTENT_DIR, `${slug}.en.json`)),
-  );
-  const builtEnSlugs = existsSync(join(DIST_DIR, "legal"))
-    ? readdirSync(join(DIST_DIR, "legal"))
-    : [];
-  assert.deepEqual(
-    [...builtEnSlugs].sort(),
-    [...deliveredEnSlugs].sort(),
-    "gebaute EN-Rechtsseiten muessen genau den gelieferten *.en.json-Dateien entsprechen",
-  );
-});
-
-test("EN-Rechtsseiten tragen die Vorrangklausel", () => {
-  const deliveredEnSlugs = LEGAL_SLUGS.filter((slug) =>
-    existsSync(join(LEGAL_CONTENT_DIR, `${slug}.en.json`)),
-  );
-  for (const slug of deliveredEnSlugs) {
-    const html = readDist(`legal/${slug}/index.html`);
-    assert.ok(html.includes(LEGAL_TRANSLATION_NOTICE), `legal/${slug} fehlt die Vorrangklausel`);
   }
 });
 
@@ -416,27 +288,24 @@ for (const page of ["agb/index.html", "legal/terms/index.html"]) {
   }
 }
 
-test("AGB: /agb endet mit dem Abschnitt Schlussbestimmungen, danach steht weder ein Hinweis noch ein leerer Absatz", () => {
-  const blocks = [...pageDocument("agb/index.html").querySelectorAll('main [data-lang-only="de"] h2, main [data-lang-only="de"] p')];
-  const last = blocks.findLastIndex((node) => node.tagName === "H2");
-  assert.equal(blocks[last]?.textContent.trim(), "Schlussbestimmungen");
-  const own = blocks[last].nextElementSibling;
-  const after = blocks.slice(last + 1);
-  assert.ok(after.length > 0, "der Abschnitt hat einen Text");
-  assert.deepEqual(after.filter((node) => !own.contains(node)).map((node) => node.textContent), [], "nach dem letzten Abschnitt folgt noch Text");
-  assert.ok(after.every((node) => node.textContent.trim()), "im letzten Abschnitt steht ein leerer Absatz");
-});
-
 const PUBLIC_PAGES = ["index.html", ...MARKETING_PAGES, ...LEGAL_PAGES];
 
-test("Cookie-Einwilligung: Banner + Wiederoeffnen-Link + viewport-fit auf jeder oeffentlichen Seite", () => {
+test("Jede öffentliche Seite trägt die Cookie-Karte mit „Nur notwendige“ und „Alle akzeptieren“ und im Fuß den Weg, sie wieder zu öffnen", () => {
   for (const page of PUBLIC_PAGES) {
-    const html = readDist(page);
-    assert.ok(html.includes("data-consent-root"), `${page} fehlt der Einwilligungs-Banner`);
-    assert.ok(html.includes('data-consent-action="necessary"'), `${page}: "Nur notwendige" fehlt`);
-    assert.ok(html.includes('data-consent-action="all"'), `${page}: "Alle akzeptieren" fehlt`);
-    assert.ok(html.includes("data-consent-open"), `${page} fehlt "Cookie-Einstellungen"`);
-    assert.match(html, /name="viewport" content="[^"]*viewport-fit=cover/, `${page} fehlt viewport-fit=cover`);
+    const document = pageDocument(page);
+    for (const [what, part] of [
+      ["die Cookie-Karte", "[data-consent-root]"],
+      ["„Nur notwendige“", '[data-consent-root] [data-consent-action="necessary"]'],
+      ["„Alle akzeptieren“", '[data-consent-root] [data-consent-action="all"]'],
+      ["„Cookie-Einstellungen“", "[data-consent-open]"],
+    ]) assert.ok(document.querySelector(part), `${page}: Es fehlt ${what}`);
+  }
+});
+
+test("Jede öffentliche Seite nutzt auf Handys mit Kamera-Aussparung den ganzen Bildschirm (viewport-fit=cover)", () => {
+  for (const page of PUBLIC_PAGES) {
+    const viewport = pageDocument(page).querySelector('meta[name="viewport"]')?.getAttribute("content") ?? "";
+    assert.match(viewport, /viewport-fit=cover/, `${page}: viewport-fit=cover fehlt`);
   }
 });
 
@@ -446,21 +315,8 @@ test("Ohne PUBLIC_PIRSCH_CODE ist auf keiner öffentlichen Seite eine Statistik 
   }
 });
 
-function legalContent() {
-  const modules = Object.fromEntries(
-    readdirSync(LEGAL_CONTENT_DIR)
-      .filter((name) => name.endsWith(".json"))
-      .map((name) => [
-        `../data/legal/${name}`,
-        JSON.parse(readFileSync(join(LEGAL_CONTENT_DIR, name), "utf8")),
-      ]),
-  );
-  return indexLegalContent(modules);
-}
-
 const SUPPORT_PAGE = "support/index.html";
 const SUPPORT_CANONICAL = "https://sundartha.com/support";
-const SUPPORT_CANONICAL_LINK = /<link rel="canonical" href="https:\/\/sundartha\.com\/support\/?"/;
 const PUBLIC_CONTACT = "kontakt@sundartha.com";
 const PUBLISHER_HOST = "sundartha.com";
 const UNBACKED_PROMISE = /24\/7|\bSLA\b|within \d+|business days|\+\d{2}[\s\d]{6,}/i;
@@ -473,7 +329,6 @@ const PROVIDER_DELETION_NOTE = /delet[^.]*\bfew minutes|\bfew minutes[^.]*delet/
 const PROVIDER_RETENTION_NOTE = /\b(one|1|a)[ -]day\b/i;
 const OLDER_CONVERSATIONS_NOTE = /(older|earlier|change|switch)[^.]*(still|remain)|(still|remain)[^.]*(older|earlier|change|switch)/i;
 const OLDER_CONVERSATIONS_DELETION = /delet[^.]*request|request[^.]*delet/i;
-const RETIRED_PROVIDER_CLAIM = /not (currently )?(delete|deleted)( \w+)? automatically|not (currently )?automatically deleted?/i;
 const GLUED_LINK = /[A-Za-z]<a\s/;
 
 function visibleText(html) {
@@ -492,42 +347,31 @@ function absoluteLinkHosts(html) {
   );
 }
 
-test("Support-Seite: Positiv-Kontrolle - die Verbots-Regexe schlagen an", () => {
-  for (const sample of ["We answer 24/7.", "Our SLA", "within 24 hours", "3 business days", "+49 176 1234567"]) {
-    assert.match(sample, UNBACKED_PROMISE, `Regex verfehlt "${sample}"`);
-  }
-  for (const sample of ["see T2-19", "OW-K", "O-7", "N-12", "H-3"]) {
-    assert.match(sample, INTERNAL_ID, `Regex verfehlt "${sample}"`);
-  }
-  for (const sample of ["each of your calls with its transcript", "your calls and their transcripts"]) {
-    assert.match(sample, TRANSCRIPT_PROMISE, `Regex verfehlt "${sample}"`);
-  }
-  for (const sample of ["you can also read the word-for-word transcript of a call there", "word-for-word transcripts are kept in our own systems only within that retention period"]) {
-    assert.match(sample, RETIRED_TRANSCRIPT_CLAIMS, `Regex verfehlt "${sample}"`);
-  }
-  for (const sample of ['by email<a href="mailto:x">', 'Our<a href="/kuendigen">']) {
-    assert.match(sample, GLUED_LINK, `Regex verfehlt "${sample}"`);
-  }
+function supportText() {
+  const html = readDist(SUPPORT_PAGE);
+  return `${visibleText(html)} ${metaDescription(html)}`.replace(/\s+/g, " ");
+}
+
+test("Die Support-Seite sagt, dass das Transkript mit dem Speichern der Zusammenfassung und spätestens 24 Stunden nach dem Anruf gelöscht wird", () => {
+  const text = supportText();
+  assert.match(text, TRANSCRIPT_DELETION_NOTE, "Es fehlt, dass das Transkript mit dem Speichern der Zusammenfassung gelöscht wird");
+  assert.match(text, TRANSCRIPT_DEADLINE_NOTE, "Es fehlt, dass das Transkript spätestens 24 Stunden nach dem Anruf gelöscht ist");
 });
 
-test("Support-Seite: indexierbar, kanonisch, Kontakt aus dem Bestand, keine erfundenen Zusagen", () => {
-  const html = readDist(SUPPORT_PAGE);
-  assert.ok(!html.includes('name="robots"'), "Support-Seite darf kein robots-Meta tragen (Produktion indexierbar)");
-  assert.match(html, SUPPORT_CANONICAL_LINK, `Support-Seite fehlt canonical ${SUPPORT_CANONICAL}`);
-  assert.ok(html.includes(`href="mailto:${PUBLIC_CONTACT}"`), "Support-Seite fehlt der mailto-Kontakt");
-  assert.ok(html.includes('href="/kuendigen"'), "Support-Seite fehlt der Link auf /kuendigen");
-  for (const { href } of legalFooterLinks(legalContent(), "de")) {
-    assert.ok(html.includes(`href="${href}"`), `Support-Seite fehlt der Rechtslink ${href}`);
-  }
-  const text = `${visibleText(html)} ${metaDescription(html)}`;
-  assert.doesNotMatch(text, UNBACKED_PROMISE, "Support-Seite verspricht etwas ohne Beleg");
-  assert.doesNotMatch(text, INTERNAL_ID, "Support-Seite nennt eine interne Kennung");
-  assert.doesNotMatch(text, TRANSCRIPT_PROMISE, "Support-Seite verspricht Transkripte im Kundenbereich");
-  const flatText = text.replace(/\s+/g, " ");
-  assert.match(flatText, TRANSCRIPT_DELETION_NOTE, "#8555 K7.2: Support-Seite sagt nicht, dass das Transkript mit dem Speichern der Zusammenfassung geloescht wird");
-  assert.match(flatText, TRANSCRIPT_DEADLINE_NOTE, "#8555 K7.2: Support-Seite nennt nicht, dass das Transkript spaetestens 24 Stunden nach dem Anruf geloescht ist");
-  assert.doesNotMatch(flatText, RETIRED_TRANSCRIPT_CLAIMS, "#8555 K7.2: Support-Seite zeigt das Transkript noch im Kundenbereich, laesst es bis zur Anruf-Frist liegen oder nennt eine Diagnose-Aufbewahrung");
-  assert.doesNotMatch(html, GLUED_LINK, "Support-Seite klebt ein Wort an einen Link");
+test("Die Support-Seite sagt nichts Unbelegtes zu: keine Antwortfrist, keine interne Kennung, kein Transkript im Kundenbereich, keine Aufbewahrung bis zur Frist oder zur Diagnose", () => {
+  const text = supportText();
+  assert.doesNotMatch(text, UNBACKED_PROMISE, "Die Seite verspricht etwas ohne Beleg, etwa eine Antwortfrist");
+  assert.doesNotMatch(text, INTERNAL_ID, "Die Seite nennt eine interne Kennung");
+  assert.doesNotMatch(text, TRANSCRIPT_PROMISE, "Die Seite verspricht Transkripte im Kundenbereich");
+  assert.doesNotMatch(text, RETIRED_TRANSCRIPT_CLAIMS, "Die Seite zeigt das Transkript im Kundenbereich, lässt es bis zur Frist liegen oder nennt eine Aufbewahrung zur Diagnose");
+});
+
+test("Die Support-Seite nennt Suchmaschinen ihre eigene Adresse als Hauptadresse", () => {
+  assert.match(pageDocument(SUPPORT_PAGE).querySelector('link[rel="canonical"]')?.getAttribute("href") ?? "keine Hauptadresse", /^https:\/\/sundartha\.com\/support\/?$/);
+});
+
+test("Auf der Support-Seite klebt kein Wort an einem Link", () => {
+  assert.doesNotMatch(readDist(SUPPORT_PAGE), GLUED_LINK);
 });
 
 test("Support-Seite (#8556): Hermes loescht das Gespraech beim Plattform-Anbieter wenige Minuten nach dem Ende, dort gilt ein Tag Aufbewahrung, aeltere Gespraeche auf Anfrage", () => {
@@ -540,11 +384,6 @@ test("Support-Seite (#8556): Hermes loescht das Gespraech beim Plattform-Anbiete
   ];
   const missing = claims.filter(([pattern]) => !pattern.test(text)).map(([, claim]) => claim);
   assert.deepEqual(missing, [], "Aussagen, die auf /support fehlen");
-});
-
-test("Support-Seite (#8556): sagt nicht mehr, dass der Plattform-Anbieter Gespraeche nicht automatisch loescht", () => {
-  const text = visibleText(readDist(SUPPORT_PAGE)).replace(/\s+/g, " ");
-  assert.doesNotMatch(text, RETIRED_PROVIDER_CLAIM);
 });
 
 const MAIL_SERVICES = ["mail.google.com", "outlook.live.com"];

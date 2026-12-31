@@ -27,11 +27,6 @@ const HTTP_OK = 200;
 const ZEITGRENZE_MS = 180_000;
 const LESE_WERKZEUGE = ["get_call_status", "get_call_result", "list_calls", "get_agent_status", "get_agent_number"];
 const OHNE_SPRACHFELD = ["cancel_call", "answer_consult", "list_action_items"];
-const SPRACHFELD_BESCHREIBUNG =
-  "REQUIRED. The language the user writes in this conversation with you - any language code, e.g. es or pt-br. " +
-  "There is no default. It is the language of the labels shown to the user and of the result texts of a call (summary, answer of the other party and next steps); " +
-  "it does not change the language of the call. " +
-  "A malformed code is REJECTED with an error.";
 const FORMFALSCHE_CODES = ["x!", "", "de_DE"];
 const BERECHTIGUNG_NEUES_KONTO = Object.freeze({
   de: "Darf Zusammenfassungen weitergeben",
@@ -127,7 +122,7 @@ async function pruefeStatusUndNummer(werkzeug, modell) {
   }
 }
 
-async function pruefeRegionalcodeUndUnbekannteSprache(t, { lage, werkzeug, modell }) {
+async function pruefeRegionalcode(t, { lage, werkzeug }) {
   for (const name of LESE_WERKZEUGE) {
     const regional = await werkzeug(name, argumenteFuer(name, "de-AT"));
     assert.notEqual(regional.isError, true, JSON.stringify(regional));
@@ -142,12 +137,17 @@ async function pruefeRegionalcodeUndUnbekannteSprache(t, { lage, werkzeug, model
   assert.notEqual(angelegt.isError, true, JSON.stringify(angelegt));
   assert.equal(angelegt._meta?.[SPRACHE], "de", "place_call mit de-AT zeigt die Hauptsprache de");
   await anrufBeenden(t, lage.srv, angelegt.structuredContent.call_id);
+}
 
+async function pruefeErfundenenCode(werkzeug, modell) {
   for (const name of LESE_WERKZEUGE) {
     const erfunden = await ohneUebersetzung(modell, () => werkzeug(name, argumenteFuer(name, "qaa")));
     assert.notEqual(erfunden.isError, true, `${name} mit qaa antwortet ohne Fehler: ${JSON.stringify(erfunden)}`);
     assert.ok(ohneBeschriftungen(erfunden), `${name} mit qaa liefert kein ${BESCHRIFTUNGEN}`);
   }
+}
+
+async function pruefeUnbekanntenAnruf(werkzeug, modell) {
   const unbekannt = await ohneUebersetzung(modell, () => werkzeug("get_call_status", { call_id: "call_gibt_es_nicht", language: "it" }));
   assert.equal(unbekannt.isError, true, "ein unbekannter Anruf wird abgelehnt");
 }
@@ -159,9 +159,9 @@ test("Lese-Werkzeuge ueber /mcp: language ist Pflicht, und die Anzeige folgt der
     await t.test("Kriterium 2: ein de-Anruf, abgefragt auf es und en, zeigt die Sprache der Anfrage", () => pruefeAnrufInAndererSprache(werkzeug, modell));
     await t.test("Kriterium 3: list_calls folgt der Anfrage, nicht dem neuesten Anruf, auch bei leerer Liste", () => pruefeAnrufliste(werkzeugFuer, modell));
     await t.test("Kriterium 4 und 5: Status und Nummer auf fr, Berechtigungssatz in de, en und fr", () => pruefeStatusUndNummer(werkzeug, modell));
-    await t.test("Kriterium 7 und 8: de-AT ergibt de, ein erfundener Code qaa und ein unbekannter Anruf fragen das Modell nicht", (unter) =>
-      pruefeRegionalcodeUndUnbekannteSprache(unter, umgebung),
-    );
+    await t.test("Kriterium 7: der Regionalcode de-AT zeigt bei jedem Werkzeug die Hauptsprache de", (unter) => pruefeRegionalcode(unter, umgebung));
+    await t.test("Kriterium 8: der erfundene Code qaa bekommt eine Antwort ohne Beschriftungen, ohne Uebersetzung", () => pruefeErfundenenCode(werkzeug, modell));
+    await t.test("Kriterium 8: ein unbekannter Anruf wird abgelehnt, ohne Uebersetzung", () => pruefeUnbekanntenAnruf(werkzeug, modell));
   });
 });
 
@@ -200,14 +200,13 @@ async function mitStdioClient(lauf) {
 
 const rufe = (client, name, args) => client.request({ method: "tools/call", params: { name, arguments: args } }, ANY);
 
-const ERWARTETES_SPRACHFELD = Object.freeze({ type: "string", minLength: 1, description: SPRACHFELD_BESCHREIBUNG });
-
 function pruefeWerkzeugliste(werkzeuge) {
   const schemaVon = new Map(werkzeuge.map((werkzeug) => [werkzeug.name, werkzeug.inputSchema ?? {}]));
   for (const name of LESE_WERKZEUGE) {
     const { required = [], properties = {} } = schemaVon.get(name) ?? {};
     assert.ok(required.includes("language"), `${name}: language steht in required`);
-    assert.deepEqual(properties.language, ERWARTETES_SPRACHFELD, `${name}: language ist Text mit minLength 1 und der Beschreibung aus Kriterium 1`);
+    const { type, minLength } = properties.language;
+    assert.deepEqual({ type, minLength }, { type: "string", minLength: 1 }, `${name}: language ist ein nicht leerer Text`);
   }
   for (const name of OHNE_SPRACHFELD.filter((werkzeug) => schemaVon.has(werkzeug))) {
     const { properties = {} } = schemaVon.get(name);
@@ -215,23 +214,31 @@ function pruefeWerkzeugliste(werkzeuge) {
   }
 }
 
-test("Lese-Werkzeuge ueber stdio: tools/list verlangt language, ohne language Fehler, Status und Nummer auf fr zeigen fr", { timeout: ZEITGRENZE_MS }, async () => {
-  await mitStdioClient(async ({ client, modell, stderr }) => {
-    pruefeWerkzeugliste((await client.request({ method: "tools/list" }, ANY)).tools);
+async function pruefeAblehnungUeberStdio(client, modell) {
+  for (const name of ["get_agent_status", "get_agent_number", "list_calls"]) {
+    const ohne = await ohneUebersetzung(modell, () => rufe(client, name, {}));
+    assert.equal(ohne.isError, true, `${name} ohne language wird ueber stdio abgelehnt: ${JSON.stringify(ohne)}`);
+  }
+}
 
-    for (const name of ["get_agent_status", "get_agent_number", "list_calls"]) {
-      const ohne = await rufe(client, name, {});
-      assert.equal(ohne.isError, true, `${name} ohne language wird ueber stdio abgelehnt: ${JSON.stringify(ohne)}`);
-    }
-    assert.equal(modell.anfragen(), 0, "ein abgelehnter Aufruf fragt das Modell nicht");
+async function pruefeFranzoesischUeberStdio({ client, modell, stderr }) {
+  for (const name of ["get_agent_status", "get_agent_number"]) {
+    const ergebnis = await rufe(client, name, { language: "fr" });
+    assert.notEqual(ergebnis.isError, true, `${name} fr ueber stdio (stderr: ${stderr()})`);
+    assert.equal(ergebnis._meta?.[SPRACHE], "fr", `${name} ueber stdio zeigt die Sprache der Anfrage (fr)`);
+    pruefeBeschriftungen(ergebnis, modell, `${name} fr ueber stdio`);
+  }
+  const status = await rufe(client, "get_agent_status", { language: "fr" });
+  assert.equal(status.structuredContent?.permissions, BERECHTIGUNG_OHNE_FREIGABEN_FR, "der Berechtigungssatz steht ueber stdio in fr");
+}
 
-    for (const name of ["get_agent_status", "get_agent_number"]) {
-      const ergebnis = await rufe(client, name, { language: "fr" });
-      assert.notEqual(ergebnis.isError, true, `${name} fr ueber stdio (stderr: ${stderr()})`);
-      assert.equal(ergebnis._meta?.[SPRACHE], "fr", `${name} ueber stdio zeigt die Sprache der Anfrage (fr)`);
-      pruefeBeschriftungen(ergebnis, modell, `${name} fr ueber stdio`);
-    }
-    const status = await rufe(client, "get_agent_status", { language: "fr" });
-    assert.equal(status.structuredContent?.permissions, BERECHTIGUNG_OHNE_FREIGABEN_FR, "der Berechtigungssatz steht ueber stdio in fr");
+test("Lese-Werkzeuge ueber stdio: language ist Pflicht, und Status und Nummer folgen der Sprache der Anfrage", { timeout: ZEITGRENZE_MS }, async (t) => {
+  await mitStdioClient(async (umgebung) => {
+    const { client, modell } = umgebung;
+    await t.test("tools/list verlangt language bei allen fuenf Lese-Werkzeugen und bei keinem anderen", async () =>
+      pruefeWerkzeugliste((await client.request({ method: "tools/list" }, ANY)).tools),
+    );
+    await t.test("ohne language wird der Aufruf abgelehnt, ohne Uebersetzung", () => pruefeAblehnungUeberStdio(client, modell));
+    await t.test("auf fr angefragt zeigen Status und Nummer fr", () => pruefeFranzoesischUeberStdio(umgebung));
   });
 });

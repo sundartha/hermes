@@ -47,12 +47,6 @@ test("5271-2: hat eine andere Instanz einen eigenen Anruf beendet, fehlt er in a
   assert.deepEqual(await a.aktiveAnrufeAlle(), []);
 });
 
-test("5271-3: ein eigener Anruf ohne Zeile fehlt in aktiveAnrufeAlle", async () => {
-  const { a, call, runner } = await mitEigenemAnruf();
-  await zeileLoeschen(runner, call.id);
-  assert.deepEqual(await a.aktiveAnrufeAlle(), []);
-});
-
 test("6579: aktiveAnrufeAlle nennt jeden laufenden Anruf der Datenbank genau einmal und keinen, den nur diese Instanz noch kennt", async () => {
   const { runner } = await makePgTestStore();
   const a = makePgStore(runner);

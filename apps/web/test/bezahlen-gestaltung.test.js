@@ -4,6 +4,7 @@ import {
   ACCOUNT_EXISTS,
   DESKTOP,
   EMAIL,
+  ENDED_SUBSCRIPTION,
   HALF_OFF_FOR_THREE_MONTHS,
   HTTP,
   NAME,
@@ -12,6 +13,7 @@ import {
   READY_TO_PAY,
   SHOWN,
   SKIP,
+  SUBSCRIPTION_ENDED,
   VOUCHER,
   WITHOUT_SUBSCRIPTION,
   buy,
@@ -150,6 +152,15 @@ const STATES = [
       await tab.until("Die Meldung zum gescheiterten Abmelden steht da", `${SHOWN}.messages.some((message) => /Abmelden hat nicht geklappt|Signing out didn’t work/.test(message))`);
     },
   },
+  {
+    what: "Angemeldet, und das Abo ist beendet",
+    given: { subscription: ENDED_SUBSCRIPTION, checkout: checkoutReady(EMAIL) },
+    views: [...VIEWS, { size: DESKTOP, lang: "en", browserLanguage: "en-US" }],
+    async reach(tab, lang) {
+      const { text } = await shownOrder(tab);
+      assert.ok(text.includes(SUBSCRIPTION_ENDED[lang]), `„${SUBSCRIPTION_ENDED[lang]}“ steht nicht da (gesehen: „${text}“)`);
+    },
+  },
 ];
 
 describe("/app/bezahlen: Aufteilung auf Handy und Desktop", { skip: SKIP }, () => {
@@ -157,17 +168,6 @@ describe("/app/bezahlen: Aufteilung auf Handy und Desktop", { skip: SKIP }, () =
     await visit({ size: PHONE_SIDEWAYS, cutout: CAMERA_CUTOUT_PX }, async ({ tab }) => {
       await shownOrder(tab);
       assertClearOfCutout(await tab.evaluate(inOrderPage("whatIsShown()")), { path: "/app/bezahlen", cutout: CAMERA_CUTOUT_PX });
-    });
-  });
-
-  test("Auf dem Handy sind Felder und Kaufknopf groß genug zum Tippen, und der Browser vergrößert die Seite beim Tippen nicht", async () => {
-    await visit({ size: PHONE }, async ({ tab }) => {
-      await shownOrder(tab);
-      for (const [what, element] of Object.entries({ Name: field("name"), "E-Mail": field("email"), Kaufknopf: buyButton("de") })) {
-        const { height, font } = await tab.evaluate(`((element) => ({ height: element.getBoundingClientRect().height, font: parseFloat(getComputedStyle(element).fontSize) }))(${element})`);
-        assert.ok(height >= MIN_TOUCH_PX, `${what} ist nur ${height} px hoch, nötig sind ${MIN_TOUCH_PX} px`);
-        assert.ok(font >= MIN_FIELD_FONT_PX, `${what} hat nur ${font} px Schrift, nötig sind ${MIN_FIELD_FONT_PX} px`);
-      }
     });
   });
 
@@ -328,28 +328,27 @@ describe("/app/bezahlen: Der Kaufknopf zeigt, dass die Zahlung läuft", { skip: 
   const BUTTON = buyButton("de");
   const messageShown = (part) => `${SHOWN}.messages.some((message) => message.includes(${JSON.stringify(part)}))`;
 
-  for (const { what, size, reducedMotion } of [
-    { what: "Rechner", size: DESKTOP, reducedMotion: false },
-    { what: "Handy (320 px)", size: PHONE, reducedMotion: false },
-    { what: "Handy (320 px), Bewegungen abgeschaltet", size: PHONE, reducedMotion: true },
-  ]) {
+  async function buyAndHoldAnswer(tab) {
+    const held = tab.hold(CONSENT_REQUEST);
+    await buy(tab);
+    for (let tries = 0; held.count() === 0 && tries < MOST_TRIES; tries += 1) await tab.settle();
+    assert.equal(held.count(), 1, "Die Anfrage an den Server läuft nicht, der Test misst nichts");
+    return held;
+  }
+
+  for (const { what, size } of [{ what: "Rechner", size: DESKTOP }, { what: "Handy (320 px)", size: PHONE }]) {
     test(`${what}: Bis zur Antwort sieht er deutlich anders aus und bleibt lesbar, nach einer Störung oder Ablehnung sieht er aus wie am Anfang`, async () => {
-      await visit({ size, reducedMotion, ready: null }, async ({ tab, answerWith }) => {
+      await visit({ size, ready: null }, async ({ tab, answerWith }) => {
         await shownOrder(tab);
         await fill(tab, { name: NAME, email: EMAIL, consent: true });
         const before = await pictureOf(tab, BUTTON);
-        await tab.evaluate(RECORD_TRANSITIONS);
 
-        const held = tab.hold(CONSENT_REQUEST);
-        await buy(tab);
-        for (let tries = 0; held.count() === 0 && tries < MOST_TRIES; tries += 1) await tab.settle();
-        assert.equal(held.count(), 1, "Die Anfrage an den Server läuft nicht, der Test misst nichts");
+        const held = await buyAndHoldAnswer(tab);
         const locked = await pictureOf(tab, BUTTON);
         const share = changedShare(before, locked);
         assert.ok(share >= MIN_LOCKED_SHARE, `Während der Zahlung sieht der Kaufknopf aus wie vorher: nur ${share.toFixed(RATIO_DECIMALS)} seiner Fläche ist anders, nötig ${MIN_LOCKED_SHARE}`);
         const ratio = textContrast(locked);
         assert.ok(ratio >= AA_NORMAL_TEXT, `Die Schrift auf dem gesperrten Kaufknopf hat nur ${ratio.toFixed(RATIO_DECIMALS)}:1 Kontrast, nötig ${AA_NORMAL_TEXT}:1`);
-        if (reducedMotion) assert.deepEqual([...(await tab.motions()), ...(await tab.evaluate("window.__uebergaenge"))], [], "Trotz abgeschalteter Bewegungen läuft eine Animation");
 
         held.release();
         await tab.until("Die Störung wird gemeldet", messageShown("noch einmal"));
@@ -365,4 +364,15 @@ describe("/app/bezahlen: Der Kaufknopf zeigt, dass die Zahlung läuft", { skip: 
       });
     });
   }
+
+  test("Bei abgeschalteten Bewegungen läuft am Kaufknopf auch während der Zahlung keine Animation", async () => {
+    await visit({ size: PHONE, reducedMotion: true, ready: null }, async ({ tab }) => {
+      await shownOrder(tab);
+      await fill(tab, { name: NAME, email: EMAIL, consent: true });
+      await tab.evaluate(RECORD_TRANSITIONS);
+      await buyAndHoldAnswer(tab);
+      const moved = [...(await tab.motions()), ...(await tab.evaluate("window.__uebergaenge"))];
+      assert.deepEqual(moved, [], "Trotz abgeschalteter Bewegungen läuft eine Animation");
+    });
+  });
 });

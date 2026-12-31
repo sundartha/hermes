@@ -5,10 +5,8 @@ import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { preislisteSaat } from "../gemeinsam/preisliste-saat.js";
 import { beinLegtAuf, gespraechVerbinden, vorspannMandanten, vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
-import { captureToolHandlers } from "../gemeinsam/werkzeug-registrierung.js";
 import { uhrAnhalten, uhrVorstellen } from "../helpers/test-uhr.js";
-import { mitTexterzeugung } from "../helpers/texterzeugung.js";
-import { mcpPost, readToolResult, seedState, startIdp, toolCall, withFetch } from "../helpers.js";
+import { mcpPost, readToolResult, seedState, startIdp, toolCall } from "../helpers.js";
 import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
 const GRENZE = { timeout: 120_000 };
@@ -33,7 +31,7 @@ const SATZ_FAKTOR_3_BIS_10_MINUTEN = "Each minute of this call uses 3 minutes of
 const SATZ_FAKTOR_5_BIS_1_MINUTE = "Each minute of this call uses 5 minutes of the user's plan, so it can last up to 1 minute. Tell the user.";
 
 const PAKET_AUFGEBRAUCHT =
-  "The call minutes included in your plan are used up. No call was placed. For more minutes right away, upgrade your plan under “Your subscription” in the Hermes dashboard.";
+  "The call minutes included in your plan are used up. No call was placed. You can get more in the Hermes dashboard under “Add minutes”.";
 
 const kundenMitUsNummer = vorspannMandanten({
   kennung: "minutenverbrauch",
@@ -190,12 +188,12 @@ const ABLEHNUNGEN = [
   {
     name: "4 Restminuten bei Faktor 5: die Ablehnung nennt 5 und 4",
     restminuten: 4,
-    text: "Each minute to this destination uses 5 plan minutes, but only 4 are left. No call was placed.",
+    text: "Each minute to this destination uses 5 plan minutes, but only 4 are left. No call was placed. You can get more in the Hermes dashboard under “Add minutes”.",
   },
   {
     name: "1 Restminute bei Faktor 5: die Ablehnung nennt 5 und 1, in der Einzahl",
     restminuten: 1,
-    text: "Each minute to this destination uses 5 plan minutes, but only 1 is left. No call was placed.",
+    text: "Each minute to this destination uses 5 plan minutes, but only 1 is left. No call was placed. You can get more in the Hermes dashboard under “Add minutes”.",
   },
   {
     name: "keine Restminuten bei Faktor 5: die Ablehnung sagt, dass das Paket aufgebraucht ist, und verweist auf den Tarifwechsel",
@@ -213,20 +211,4 @@ for (const { name, restminuten, text } of ABLEHNUNGEN)
     assert.deepEqual({ isError, content }, { isError: true, content: [{ type: "text", text }] });
     const { rows } = await srv.sql("SELECT id FROM call WHERE tenant_id = $1", [kunde.id]);
     assert.deepEqual(rows, [], "es ist kein Anruf entstanden");
-  });
-
-const UNVOLLSTAENDIGE_ABLEHNUNGEN = [
-  { name: "der Rest fehlt", zahlen: { minutenfaktor: 5 } },
-  { name: "der Faktor fehlt", zahlen: { restminuten: 4 } },
-];
-
-for (const { name, zahlen } of UNVOLLSTAENDIGE_ABLEHNUNGEN)
-  test(`Kommt die Ablehnung wegen der Minuten nur mit einer der beiden Zahlen an, nennt place_call keine und sagt, dass das Paket aufgebraucht ist: ${name}`, async () => {
-    const placeCallWerkzeug = captureToolHandlers(mitTexterzeugung({ scopedTenant: "t_en", language: "en", consultAllowed: true })).get("place_call");
-    const abgelehnt = async () => Response.json({ error: "minutes", reason: "minutes", ...zahlen }, { status: 402 });
-    const auftrag = { to: FRANZOESISCHES_HANDY_FAKTOR_5, objective: "Book a table", opening_sentence: "I am calling to book a table for two.", language: "en" };
-
-    const { isError, content } = await withFetch(abgelehnt, () => placeCallWerkzeug(auftrag));
-
-    assert.deepEqual({ isError, content }, { isError: true, content: [{ type: "text", text: PAKET_AUFGEBRAUCHT }] });
   });

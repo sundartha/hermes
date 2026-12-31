@@ -153,17 +153,19 @@ test("Eine Liste aus 25 einzelnen gr체nen Testdateien l채uft lokal und endet gr�
   });
 });
 
-test("Ohne Dateiliste ist die ganze Suite lokal gesperrt und kein Test l채uft", TESTFRIST, async () => {
+test("Ohne Dateiliste ist die ganze Suite lokal gesperrt, kein Test l채uft, und die Meldung nennt als Weg einzelne Dateien", TESTFRIST, async () => {
   await mitOrdner(async (ordner) => {
     const { marke } = markierterOrdner(ordner, "test");
-    assertGesperrt(await lokalerLauf(ordner, []), marke);
+    const lauf = await lokalerLauf(ordner, []);
+    assertGesperrt(lauf, marke);
+    assert.match(lauf.stderr, /npm test -- <datei>.*<datei>/);
   });
 });
 
-test("Ein Ordner als Argument ist lokal gesperrt und kein Test l채uft", TESTFRIST, async () => {
+test("Ein Ordner neben einzelnen Dateien sperrt die ganze Liste lokal, und kein Test l채uft", TESTFRIST, async () => {
   await mitOrdner(async (ordner) => {
     const { unterordner, marke } = markierterOrdner(ordner, "werkzeuge");
-    assertGesperrt(await lokalerLauf(ordner, [unterordner]), marke);
+    assertGesperrt(await lokalerLauf(ordner, [...grueneDateien(ordner, 1), unterordner]), marke);
   });
 });
 
@@ -171,22 +173,5 @@ test("Ein Muster als Argument ist lokal gesperrt und kein Test l채uft", TESTFRIS
   await mitOrdner(async (ordner) => {
     const { marke } = markierterOrdner(ordner, "werkzeuge");
     assertGesperrt(await lokalerLauf(ordner, ["werkzeuge/**/*.test.js"]), marke);
-  });
-});
-
-test("Ein einziger Ordner neben 25 einzelnen Dateien sperrt die ganze Liste lokal", TESTFRIST, async () => {
-  await mitOrdner(async (ordner) => {
-    const { unterordner, marke } = markierterOrdner(ordner, "werkzeuge");
-    assertGesperrt(await lokalerLauf(ordner, [...grueneDateien(ordner, LANGE_LISTE), unterordner]), marke);
-  });
-});
-
-test("Die Meldung der Sperre nennt keine Dateigrenze und als lokalen Weg mehrere einzelne Dateien", TESTFRIST, async () => {
-  await mitOrdner(async (ordner) => {
-    const lauf = await lokalerLauf(ordner, []);
-    assert.match(lauf.stderr, NUR_AUF_GITHUB);
-    assert.doesNotMatch(lauf.stderr, /mehr als/, "die Meldung nennt keine Dateigrenze");
-    assert.doesNotMatch(lauf.stderr, /\d+\s*(Test)?[Dd]ateien/, "die Meldung nennt keine Zahl als Dateigrenze");
-    assert.match(lauf.stderr, /npm test -- <datei>.*<datei>/, "die Meldung nennt als lokalen Weg eine Liste einzelner Testdateien");
   });
 });

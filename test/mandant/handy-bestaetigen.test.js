@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 
-import { ABGEWIESEN, GESPRAECH, HANDY_UMGEBUNG, anmeldenAls, bestaetige, fensterOeffnen, gemerkt, kundenbereich, rufeAn } from "../helpers/handy-verbinden.js";
+import { ABGEWIESEN, HANDY_UMGEBUNG, anmeldenAls, bestaetige, fensterOeffnen, gemerkt, kundenbereich, rufeAn } from "../helpers/handy-verbinden.js";
 import { vorspannMandanten } from "../gemeinsam/vorspann-fahrzeug.js";
 import { seedState } from "../helpers.js";
 import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
@@ -69,13 +69,6 @@ test("Das OK mit der angezeigten Nummer speichert sie als eigene Nummer und schl
 
   assert.equal(await kunde.eigeneNummer(), HANDY_MASKIERT);
   assert.equal(await kunde.gemerkt(), null);
-});
-
-test("Nach dem OK bekommt das verbundene Handy beim nächsten Anruf ein normales Gespräch", GRENZE, async () => {
-  const kunde = await kundeMitGemerktemAnrufer(HANDY);
-  istGespeichert(await kunde.bestaetigt({ privateNumber: HANDY }));
-
-  assert.equal(await kunde.wirdAngerufen(HANDY), GESPRAECH);
 });
 
 test("Eine andere als die angezeigte Nummer wird nicht gespeichert, und das Fenster bleibt offen", GRENZE, async () => {

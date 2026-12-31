@@ -309,7 +309,7 @@ const KONTINGENT_ANZEIGE_FAELLE = [
   {
     name: "Starter ohne Zeitraum",
     planSlug: "starter",
-    ohneZeitraum: true,
+    currentPeriodEnd: null,
     erwartet: {
       includedMinutes: STARTER_MINUTEN,
       usedMinutes: 0,
@@ -330,20 +330,33 @@ const KONTINGENT_ANZEIGE_FAELLE = [
     prozent: 10,
   },
   { name: "unbekannter Tarif", planSlug: "enterprise", erwartet: null, prozent: null },
+  { name: "einen Kunden ohne Tarif", planSlug: null, erwartet: null, prozent: null },
 ];
 
-for (const { name, planSlug, ohneZeitraum, erwartet, prozent } of KONTINGENT_ANZEIGE_FAELLE) {
+for (const { name, planSlug, currentPeriodEnd = ZEITRAUM_ENDE_SEKUNDEN, erwartet, prozent } of KONTINGENT_ANZEIGE_FAELLE) {
   test(`feste Beispiele: die Kontingentanzeige für ${name} zeigt ${JSON.stringify(erwartet)} und ${prozent} Prozent`, async () => {
     const quotaView = await rechenfunktion("quotaView");
     const planUsagePercent = await rechenfunktion("planUsagePercent");
-    const zeitraum = ohneZeitraum ? {} : { currentPeriodEnd: ZEITRAUM_ENDE_SEKUNDEN };
     const anzeige = quotaView({
       usedMinutes: GEBUCHT_IM_ZEITRAUM,
       planSlug,
-      ...zeitraum,
+      currentPeriodEnd,
       minutenJeTarif: TARIFE,
     });
     assert.deepEqual(anzeige, erwartet);
+    assert.equal(planUsagePercent(anzeige), prozent);
+  });
+}
+
+for (const { gebucht, rest, erschoepft, prozent } of [
+  { gebucht: 29, rest: 1, erschoepft: false, prozent: 96 },
+  { gebucht: 30, rest: 0, erschoepft: true, prozent: 100 },
+]) {
+  test(`feste Beispiele: Starter mit ${gebucht} von 30 verbrauchten Minuten zeigt ${prozent} Prozent, abgerundet`, async () => {
+    const quotaView = await rechenfunktion("quotaView");
+    const planUsagePercent = await rechenfunktion("planUsagePercent");
+    const anzeige = quotaView({ usedMinutes: gebucht, planSlug: "starter", currentPeriodEnd: ZEITRAUM_ENDE_SEKUNDEN, minutenJeTarif: TARIFE });
+    assert.deepEqual(anzeige, { includedMinutes: 30, usedMinutes: gebucht, remainingMinutes: rest, exhausted: erschoepft });
     assert.equal(planUsagePercent(anzeige), prozent);
   });
 }

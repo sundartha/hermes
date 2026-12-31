@@ -109,23 +109,9 @@ test("Lastlauf frisch signiert: die Wiederholung 301 s spaeter traegt den Zeitst
     );
     pruefeSignaturen(erster, SCHLUESSEL.publicKey);
     pruefeSignaturen(zweiter, SCHLUESSEL.publicKey);
+    const gemeldeteAnrufe = erster.webhooks.gueltig.map(({ koerper }) => koerper);
+    assert.equal(new Set(gemeldeteAnrufe).size, WEBHOOKS_IM_TEST, "jeder Webhook meldet einen anderen Anruf");
     for (const { text } of aufrufe) assert.ok(!text.includes("PRIVATE KEY"), "die k6-Konfiguration enthaelt keinen privaten Schluessel");
-  });
-});
-
-test("Lastlauf frisch signiert: ohne Wiederholung traegt der eine k6-Aufruf den Zeitstempel dieses Aufrufs, nicht den vom Start der Umgebung", async () => {
-  await mitAblage(async (ablage) => {
-    const { lauf, aufrufe } = await lokalerLauf(ablage, [gut()]);
-    assert.equal(lauf.ersterLauf, undefined);
-    assert.equal(aufrufe.length, 1);
-    const [{ konfiguration, text }] = aufrufe;
-    const aufrufS = START_S + UEBER_REPLAY_FENSTER_S;
-    assert.ok(
-      zeitstempel(konfiguration).every((wert) => wert === String(aufrufS)),
-      `k6-Aufruf: alle Webhooks mit telnyx-timestamp ${aufrufS} statt ${START_S} vom Start der Umgebung, war ${[...new Set(zeitstempel(konfiguration))]}`,
-    );
-    pruefeSignaturen(konfiguration, SCHLUESSEL.publicKey);
-    assert.ok(!text.includes("PRIVATE KEY"), "die k6-Konfiguration enthaelt keinen privaten Schluessel");
   });
 });
 

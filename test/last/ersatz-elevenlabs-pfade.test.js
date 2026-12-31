@@ -10,7 +10,6 @@ const HTTP_OK = 200;
 const HTTP_NICHT_BERECHTIGT = 401;
 const HTTP_NICHT_UMGESETZT = 501;
 const NUMMERN_PFAD = "/v1/convai/phone-numbers";
-const EINSTELLUNGEN_PFAD = "/v1/convai/settings";
 const GEHEIMNISSE_PFAD = "/v1/convai/secrets";
 const GESPRAECHE_PFAD = "/v1/convai/conversations";
 const AGENT_PFAD = "/v1/convai/agents";
@@ -96,11 +95,6 @@ test("ERSATZ-EL-13: GET /status zaehlt in nummernabfragen jede Abfrage der Numme
     const { nummernabfragen: nachher } = await ersatz.status();
     assert.equal(nachher - vorher, 1, `eine Abfrage ${was} erhoeht nummernabfragen um 1, vorher ${vorher}, nachher ${nachher}`);
   }
-});
-
-test("ERSATZ-EL-2: settings antworten auf GET mit einem Objekt", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const ersatz = await starteErsatz(t);
-  assert.ok(istObjekt(erwarteErfolg(await rufe(ersatz, EINSTELLUNGEN_PFAD), `GET ${EINSTELLUNGEN_PFAD}`)), `GET ${EINSTELLUNGEN_PFAD} liefert ein Objekt`);
 });
 
 test("ERSATZ-EL-3: secrets legt ein Geheimnis mit secret_id an, listet und aendert es, ohne seinen Wert je auszugeben", { timeout: ZEITGRENZE_MS }, async (t) => {

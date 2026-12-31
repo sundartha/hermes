@@ -21,7 +21,6 @@ const WORKFLOW = workflow("ci.yml");
 const HERMES = {};
 const AUSWAHL = "website-auswahl";
 const WERKZEUG = "tools/website-auswahl.mjs";
-const EREIGNISSE_MIT_AUSWAHL = ["pull_request", "merge_group"];
 
 const DATEIEN_DER_WEBSITE = {
   ".github/actions/chromium/action.yml": "name: Chromium\n",
@@ -110,13 +109,13 @@ function dateienNachCheckout(kontext, arbeit) {
   return dateien.filter((datei) => existsSync(join(arbeit, datei)) && !datei.startsWith("tools/"));
 }
 
-for (const ereignis of EREIGNISSE_MIT_AUSWAHL) {
-  test(`Erreicht die Änderung die Website nicht, startet bei ${ereignis} kein Website-Test, und CI ist grün`, async (t) => {
-    const { webtestsLaufen, ciRot, protokoll } = await ciNach(t, ereignis, ANDERES_GEAENDERT);
-    assert.equal(webtestsLaufen, false, `Die Website-Tests werden übersprungen:\n${protokoll}`);
-    assert.equal(ciRot, false, `CI ist grün:\n${protokoll}`);
-  });
+test("Erreicht die Änderung die Website nicht, startet kein Website-Test, und CI ist grün", async (t) => {
+  const { webtestsLaufen, ciRot, protokoll } = await ciNach(t, "pull_request", ANDERES_GEAENDERT);
+  assert.equal(webtestsLaufen, false, `Die Website-Tests werden übersprungen:\n${protokoll}`);
+  assert.equal(ciRot, false, `CI ist grün:\n${protokoll}`);
+});
 
+for (const ereignis of ["pull_request", "merge_group"]) {
   test(`Erreicht die Änderung die Website, starten bei ${ereignis} die Website-Tests`, async (t) => {
     const { webtestsLaufen, ciRot, protokoll } = await ciNach(t, ereignis, WEBSITE_GEAENDERT);
     assert.equal(webtestsLaufen, true, `Die Website-Tests laufen:\n${protokoll}`);

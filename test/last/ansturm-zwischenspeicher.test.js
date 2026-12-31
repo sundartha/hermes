@@ -40,16 +40,20 @@ test("Zwischenspeicher im Nachbau: nach dem Abruf vor der Last laden 20 Käufer 
   });
 });
 
-for (const pfad of ["/app/", "/api/self-service/state", "/assets/schrift.woff2", "/favicon.svg"]) {
-  test(`Zwischenspeicher im Nachbau: ${pfad} liegt nicht unter /_astro/ und erreicht Hermes bei jedem Aufruf, auch wenn die Antwort als haltbar gilt`, { timeout: ZEITGRENZE_MS }, async (t) => {
-    if (ohneDocker(t)) return;
-    const server = [await nachgestellterServer(t, liefereUnveraenderlich)];
-    await mitVerteiler(t, server, async (adresse) => {
-      for (let aufruf = 1; aufruf <= 3; aufruf += 1) await rufeAuf(`${adresse}${pfad}`);
-      assert.deepEqual(pfadeBei(server), [pfad, pfad, pfad]);
-    });
+const aufrufeVon = (server, gesucht) => pfadeBei(server).filter((pfad) => pfad === gesucht).length;
+
+test("Zwischenspeicher im Nachbau: was nicht unter /_astro/ liegt, erreicht Hermes bei jedem Aufruf, auch wenn die Antwort als haltbar gilt", { timeout: ZEITGRENZE_MS }, async (t) => {
+  if (ohneDocker(t)) return;
+  const server = [await nachgestellterServer(t, liefereUnveraenderlich)];
+  await mitVerteiler(t, server, async (adresse) => {
+    for (const pfad of ["/app/", "/api/self-service/state", "/assets/schrift.woff2", "/favicon.svg"]) {
+      await t.test(`${pfad} kommt bei drei Aufrufen dreimal an`, async () => {
+        for (let aufruf = 1; aufruf <= 3; aufruf += 1) await rufeAuf(`${adresse}${pfad}`);
+        assert.equal(aufrufeVon(server, pfad), 3);
+      });
+    }
   });
-}
+});
 
 test("Zwischenspeicher im Nachbau: fragt ein Käufer nach, ob sich die Schrift geändert hat, kommt seine Nachfrage bei Hermes an, und er bekommt 304", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (ohneDocker(t)) return;
@@ -60,22 +64,30 @@ test("Zwischenspeicher im Nachbau: fragt ein Käufer nach, ob sich die Schrift g
   });
 });
 
-for (const { fall, status, kopf } of [
-  { fall: "ohne Cache-Control", status: 200, kopf: {} },
-  { fall: "mit max-age=0", status: 200, kopf: { "cache-control": "public, max-age=0" } },
-  { fall: "mit no-store", status: 200, kopf: { "cache-control": "no-store" } },
-  { fall: "mit 404", status: 404, kopf: { "cache-control": "no-store" } },
-]) {
-  test(`Zwischenspeicher im Nachbau: antwortet Hermes auf eine Datei unter /_astro/ ${fall}, erreicht ihn jeder Aufruf`, { timeout: ZEITGRENZE_MS }, async (t) => {
-    if (ohneDocker(t)) return;
-    const server = [await nachgestellterServer(t, ({ antwort }) => antwort.writeHead(status, kopf).end("Inhalt"))];
-    await mitVerteiler(t, server, async (adresse) => {
-      const antworten = [];
-      for (let aufruf = 1; aufruf <= 3; aufruf += 1) antworten.push((await rufeAuf(`${adresse}/_astro/konto.js`)).status);
-      assert.deepEqual({ antworten, beiHermes: pfadeBei(server).length }, { antworten: [status, status, status], beiHermes: 3 });
-    });
+const NICHT_HALTBAR = Object.freeze([
+  { fall: "ohne Cache-Control", datei: "/_astro/ohne-cache-control.js", status: 200, kopf: {} },
+  { fall: "mit max-age=0", datei: "/_astro/max-age-0.js", status: 200, kopf: { "cache-control": "public, max-age=0" } },
+  { fall: "mit no-store", datei: "/_astro/no-store.js", status: 200, kopf: { "cache-control": "no-store" } },
+  { fall: "mit 404", datei: "/_astro/fehlt.js", status: 404, kopf: { "cache-control": "no-store" } },
+]);
+
+test("Zwischenspeicher im Nachbau: eine Datei unter /_astro/, die Hermes nicht als haltbar ausliefert, erreicht ihn bei jedem Aufruf", { timeout: ZEITGRENZE_MS }, async (t) => {
+  if (ohneDocker(t)) return;
+  const liefere = ({ anfrage, antwort }) => {
+    const { status, kopf } = NICHT_HALTBAR.find(({ datei }) => datei === anfrage.url);
+    antwort.writeHead(status, kopf).end("Inhalt");
+  };
+  const server = [await nachgestellterServer(t, liefere)];
+  await mitVerteiler(t, server, async (adresse) => {
+    for (const { fall, datei, status } of NICHT_HALTBAR) {
+      await t.test(`antwortet Hermes ${fall}, kommen drei Aufrufe dreimal an`, async () => {
+        const antworten = [];
+        for (let aufruf = 1; aufruf <= 3; aufruf += 1) antworten.push((await rufeAuf(`${adresse}${datei}`)).status);
+        assert.deepEqual({ antworten, beiHermes: aufrufeVon(server, datei) }, { antworten: [status, status, status], beiHermes: 3 });
+      });
+    }
   });
-}
+});
 
 for (const { fall, antworte, genannt } of [
   { fall: "antwortet Hermes mit 503", antworte: ({ antwort }) => antwort.writeHead(503).end(), genannt: /\/_astro\/konto\.js.*\b503\b/ },

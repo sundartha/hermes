@@ -14,33 +14,18 @@ import { SPOKEN_TRANSLITERATION_STEMS } from ".././umlaut-stems-helper.js";
 
 const alteFassung = (vorlage) => vorlage.replaceAll("für", "fuer");
 
-const ANZAHL_DE_VORLAGEN = 3;
-const ANZAHL_ALLER_VORLAGEN = 9;
-
-test("IP1-G1: jede DE-Begruessungsvorlage - keine Transliteration, echte Umlaute, Pflichtsatz", () => {
-  const templates = greetingTemplatesFor("de");
-  assert.equal(templates.length, ANZAHL_DE_VORLAGEN, "Anzahl waehlbarer DE-Vorlagen veraendert");
-  for (const [index, vorlage] of templates.entries()) {
-    assert.equal(
-      vorlage.match(SPOKEN_TRANSLITERATION_STEMS),
-      null,
-      `Vorlage ${index}: Transliteration in: ${vorlage}`,
-    );
-    assert.match(vorlage, /[äöü]/u, `Vorlage ${index}: kein Umlaut - Wortlaut versehentlich entfernt?`);
-    assert.ok(hasInboundNotice(vorlage), `Vorlage ${index}: Pflichtsatz verloren`);
+test("IP1-G1: die drei deutschen Begruessungen schreiben Umlaute aus, statt sie mit ae, oe oder ue zu umschreiben", () => {
+  const vorlagen = greetingTemplatesFor("de");
+  assert.equal(vorlagen.length, 3, "Zahl der waehlbaren deutschen Begruessungen");
+  for (const vorlage of vorlagen) {
+    assert.equal(vorlage.match(SPOKEN_TRANSLITERATION_STEMS), null, `umschriebener Umlaut in: ${vorlage}`);
+    assert.match(vorlage, /[äöü]/u, `kein Umlaut in: ${vorlage}`);
   }
-  assert.equal(
-    ALL_GREETING_TEMPLATES.length,
-    ANZAHL_ALLER_VORLAGEN,
-    "Sprach-Union veraendert (FR/EN beruehrt?)",
-  );
 });
 
-test("IP1-M1: eine gespeicherte Begruessung in alter Schreibweise wird auf die heutige gehoben", () => {
-  for (const vorlage of greetingTemplatesFor("de")) {
-    assert.equal(greetingWithCurrentOrthography(alteFassung(vorlage)), vorlage);
-    assert.equal(greetingForLanguage(alteFassung(vorlage), "de"), vorlage);
-  }
+test("IP1-G1: jede der neun Begruessungen nennt dem Anrufer den Pflichtsatz seiner Sprache", () => {
+  assert.equal(ALL_GREETING_TEMPLATES.length, 9, "Zahl der Begruessungen aller Sprachen");
+  for (const vorlage of ALL_GREETING_TEMPLATES) assert.ok(hasInboundNotice(vorlage), `Pflichtsatz fehlt in: ${vorlage}`);
 });
 
 test("IP1-M2: Abgrenzung - frei gesetzter Text, null und undefined bleiben unveraendert", () => {
@@ -51,15 +36,6 @@ test("IP1-M2: Abgrenzung - frei gesetzter Text, null und undefined bleiben unver
   assert.equal(greetingWithCurrentOrthography(undefined), undefined);
   assert.equal(greetingWithCurrentOrthography("toString"), "toString");
   assert.equal(greetingWithCurrentOrthography("constructor"), "constructor");
-});
-
-test("IP1-M3: die historischen Fassungen sind KEINE waehlbaren Vorlagen", () => {
-  for (const vorlage of greetingTemplatesFor("de")) {
-    const alt = alteFassung(vorlage);
-    if (alt === vorlage) continue;
-    assert.ok(!greetingTemplatesFor("de").includes(alt), "Karten-Schluessel ist waehlbar geworden");
-    assert.ok(!ALL_GREETING_TEMPLATES.includes(alt), "Karten-Schluessel in der Sprach-Union");
-  }
 });
 
 test("IP1-M4: alte DE-Fassung auf einem EN-Tenant faellt auf die EN-Standardvorlage (Reihenfolge)", () => {
@@ -83,20 +59,18 @@ test("IP1-M5: jede historische Rohfassung wird auf denselben Satz in heutiger Sc
   }
 });
 
-const KEIN_TEXT = 42;
-
-test("IP1-M6: gespeicherteBegruessungFuer nennt bei fehlender oder nicht-textlicher Begruessung die Operation", () => {
-  const ownerName = "Jonas Beispiel";
-  for (const fehlend of [null, undefined, KEIN_TEXT]) {
+test("IP1-M6: ohne Text als gespeicherte Begruessung nennt der Fehler die Operation", () => {
+  for (const storedGreeting of [null, undefined, 42]) {
     assert.throws(
-      () => gespeicherteBegruessungFuer({ storedGreeting: fehlend, language: "de", ownerName }),
+      () => gespeicherteBegruessungFuer({ storedGreeting, language: "de", ownerName: "Jonas Beispiel" }),
       (err) => err instanceof TypeError && err.message.includes("gespeicherteBegruessungFuer"),
+      String(storedGreeting),
     );
   }
-  const text = gespeicherteBegruessungFuer({
-    storedGreeting: greetingTemplatesFor("de")[0],
-    language: "de",
-    ownerName,
-  });
-  assert.ok(text.includes(ownerName) && !text.includes("{owner}"), "Besitzer nicht eingesetzt");
+});
+
+test("IP1-M6: die Begruessung nennt den Besitzer beim Namen, kein Platzhalter bleibt stehen", () => {
+  const text = gespeicherteBegruessungFuer({ storedGreeting: greetingTemplatesFor("de")[0], language: "de", ownerName: "Jonas Beispiel" });
+  assert.ok(text.includes("Jonas Beispiel"), text);
+  assert.ok(!text.includes("{owner}"), text);
 });

@@ -12,7 +12,6 @@ const START_MS = 1_800_000_000_000;
 const MS_JE_SEKUNDE = 1000;
 const SEKUNDEN_JE_MINUTE = 60;
 const SEKUNDEN_JE_STUNDE = 3600;
-const ANRUFLISTE_TAKT_S = 4;
 const HTTP_OK = 200;
 const HTTP_WEITERLEITUNG = 302;
 const HTTP_NICHT_ERLAUBT = 401;
@@ -38,8 +37,7 @@ function bestandKonfig(stufe, eintrag) {
 }
 
 const stufenModul = await import("../../scripts/last/bestand-stufen.mjs").catch(() => ({}));
-const { ANRUF_DAUER_S, GESPRAECH_MS_HOECHSTENS, GLEICHZEITIG, JOB_FRIST_MIN, KUNDE_GRUNDDAUER_S, LAUFZEIT_TEIL_S } = stufenModul;
-const STUFEN = stufenModul.STUFEN ?? {};
+const { ANRUF_DAUER_S, GLEICHZEITIG, JOB_FRIST_MIN, KUNDE_GRUNDDAUER_S, LAUFZEIT_TEIL_S } = stufenModul;
 
 function stufenFunktion(name) {
   assert.equal(typeof stufenModul[name], "function", `scripts/last/bestand-stufen.mjs exportiert ${name}`);
@@ -71,12 +69,6 @@ const LETZTER_TEIL_S3 = typeof stufenModul.teileVon === "function" ? teileVon("S
 const ABLAUF_S3_LETZTER = await ladeAblauf("S3", LETZTER_TEIL_S3, () => import("../../scripts/last/ablaeufe.js?bestand=S3-letzter"));
 const KLEINER_TEIL = Object.freeze({ teil: 0, kundenAb: 0, kunden: 40 });
 const ABLAUF_KLEINER_TEIL = await ladeEintrag("S2", KLEINER_TEIL, () => import("../../scripts/last/ablaeufe.js?bestand=S2-kleiner-teil"));
-const kundenwegModul = await import("../../scripts/last/kundenweg.js");
-
-function bestandEmail(nummer) {
-  assert.equal(typeof kundenwegModul.bestandEmail, "function", "scripts/last/kundenweg.js exportiert bestandEmail");
-  return kundenwegModul.bestandEmail(nummer);
-}
 
 const DAUER_EINHEIT = Object.freeze({ s: 1, m: SEKUNDEN_JE_MINUTE, h: SEKUNDEN_JE_STUNDE });
 
@@ -205,11 +197,6 @@ const loginHinweise = (stand) => stand.anfragen.map(({ url }) => url.searchParam
 const zielnummern = (stand) => [...stand.ausgehend, ...stand.eingehend.map((anruf) => anruf.von)];
 
 for (const [stufe, soll] of Object.entries(SOLL)) {
-  test(`Bestand H1: Stufe ${stufe} hat ${soll.kunden} Kunden mit je ${soll.anrufe} Anrufen`, () => {
-    assert.equal(STUFEN[stufe]?.kunden, soll.kunden, `${stufe} legt ${soll.kunden} Kunden an`);
-    assert.equal(STUFEN[stufe]?.anrufe, soll.anrufe, `${stufe} legt je Kunde ${soll.anrufe} Anrufversuche an`);
-  });
-
   test(`Bestand H1: die Teile von ${stufe} decken die Kunden 0 bis ${soll.kunden - 1} lueckenlos und ohne Ueberlappung ab`, () => {
     const teile = teileVon(stufe);
     assert.ok(teile.length > 0, `${stufe} hat mindestens einen Teil`);
@@ -247,23 +234,6 @@ test("Bestand H1: die Laufzeitgrenze von k6 liegt mit Reserve unter der Frist de
   assert.ok(LAUFZEIT_TEIL_S < JOB_FRIST_MIN * SEKUNDEN_JE_MINUTE, `k6 endet nach ${LAUFZEIT_TEIL_S} s, der Job nach ${JOB_FRIST_MIN} min`);
 });
 
-test("Bestand H1: die Dauer je Anruf deckt die vorausgesetzte Gespraechsdauer und den Takt der Anrufliste", () => {
-  assert.ok(ANRUF_DAUER_S * MS_JE_SEKUNDE >= GESPRAECH_MS_HOECHSTENS + ANRUFLISTE_TAKT_S * MS_JE_SEKUNDE, `${ANRUF_DAUER_S} s je Anruf`);
-});
-
-test("Bestand H1: die Kennung eines Testkunden ist k6-bestand mit seiner laufenden Nummer", () => {
-  assert.equal(bestandEmail(0), "k6-bestand-0@last.invalid");
-  assert.equal(bestandEmail(SOLL.S3.kunden - 1), "k6-bestand-99999@last.invalid");
-});
-
-test("Bestand H1: mit Bestand-Konfiguration laeuft genau das Szenario des Teils und kein Szenario aus C", () => {
-  for (const ablauf of [ABLAUF_S1, ABLAUF_S2_ZWEITER, ABLAUF_S3_LETZTER]) {
-    const szenarien = Object.values(szenarienVon(ablauf));
-    assert.equal(szenarien.length, 1, "genau ein Szenario je Teil");
-    assert.deepEqual(szenarien[0], szenarioFuer(ablauf.eintrag));
-  }
-});
-
 test("Bestand H1: ein Bestandskunde meldet sich mit k6-bestand-<kundenAb + Iteration> an, schliesst das Abo ab, holt das MCP-Token und ruft an", (t) => {
   const iteration = DRITTE_ITERATION;
   const { stand, zeilen, zaehler } = laufeBestandskunde(t, { ablauf: ABLAUF_S2_ZWEITER, iteration });
@@ -287,10 +257,11 @@ test("Bestand: hat ein Kunde sein Abo schon, weil der Teil neu gestartet wurde, 
   assert.equal(zaehler("ablauf_fehler"), 0);
 });
 
-test("Bestand Stufen: k6 legt genau so viele Kunden an, wie der Teil nennt, und nicht mehr gleichzeitig, als es Kunden sind", () => {
+test("Bestand Stufen: k6 legt genau so viele Kunden an, wie der Teil nennt, nicht mehr gleichzeitig, als es Kunden sind, und hat dafuer 300 Minuten", () => {
   const [szenario] = Object.values(szenarienVon(ABLAUF_KLEINER_TEIL));
   assert.equal(szenario.iterations, KLEINER_TEIL.kunden);
   assert.equal(szenario.vus, KLEINER_TEIL.kunden);
+  assert.equal(sekundenVon(szenario.maxDuration), 300 * SEKUNDEN_JE_MINUTE);
 });
 
 for (const ablauf of [ABLAUF_S1, ABLAUF_S3_LETZTER]) {

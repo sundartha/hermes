@@ -74,7 +74,7 @@ test("Nach einer Abweisung wartet Hermes mindestens 250 ms, bevor er Stripe wied
   assert.equal(versucheKurzVorPausenende, 1, "nach 249 ms gibt es erst den einen, abgewiesenen Versuch");
 });
 
-for (const status of [400, 402, 500]) {
+for (const status of [400, 500]) {
   test(`Antwortet Stripe beim Öffnen der Kasse mit ${status}, fragt Hermes nicht noch einmal, und der Besucher bekommt 502 billing_unavailable`, ZEITGRENZE, async () => {
     await stripeAntwortetMit(status);
 

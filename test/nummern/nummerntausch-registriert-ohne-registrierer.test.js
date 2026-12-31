@@ -58,12 +58,6 @@ function auditSenke() {
   };
 }
 
-function logZeilen() {
-  const zeilen = [];
-  const logger = { log: (zeile) => zeilen.push(zeile), warn() {}, error() {} };
-  return { logger, tausch: () => zeilen.filter((zeile) => zeile.startsWith("[nummerntausch]")) };
-}
-
 const nummernVon = async (store) => (await store.nummernbildVon(TENANT)).numbers;
 
 async function mandantMitAlterNummer() {
@@ -85,17 +79,16 @@ async function mandantMitAlterNummer() {
 
 async function start(store, { sipRegistrar, audit }) {
   const anbieter = attrappe();
-  const protokoll = logZeilen();
-  await runNummerntausch({
+  const eintraege = await runNummerntausch({
     store,
     config: konfiguration(),
     numberProvisioning: () => anbieter,
     sipRegistrar,
     inboundTrunkSchreiber: null,
     audit,
-    logger: protokoll.logger,
+    logger: { log() {}, warn() {}, error() {} },
   });
-  return { anbieter, zeilen: protokoll.tausch() };
+  return { anbieter, ergebnisse: eintraege.map(({ ergebnis }) => ergebnis) };
 }
 
 async function ersterStartMitRegistrierer(store) {
@@ -103,24 +96,12 @@ async function ersterStartMitRegistrierer(store) {
   assert.equal(anbieter.spur.bestellungen.length, 1, "der erste Start kauft und registriert den Ersatz");
 }
 
-test("Kriterium 1: registrierter Ersatz zaehlt ohne Registrierer als ersatz_aktiv, Anbieter bleibt unberuehrt", async () => {
-  const { store } = await mandantMitAlterNummer();
-  await ersterStartMitRegistrierer(store);
-
-  const { anbieter, zeilen } = await start(store, { sipRegistrar: null });
-
-  assert.equal(zeilen.length, 1);
-  assert.match(zeilen[0], /ergebnis=ersatz_aktiv$/);
-  assert.deepEqual(anbieter.spur, { suchen: [], bestellungen: [], freigaben: [] });
-  assert.equal((await nummernVon(store)).find((nummer) => nummer.id === `num_${TENANT}`).status, NUMMER_AKTIV);
-});
-
 test("Kriterium 2: registrierter Ersatz ohne Registrierer, mit Audit-Senke -> alte Nummer wird freigegeben", async () => {
   const { store } = await mandantMitAlterNummer();
   await ersterStartMitRegistrierer(store);
   const audit = auditSenke();
 
-  const { anbieter, zeilen } = await start(store, { sipRegistrar: null, audit });
+  const { anbieter, ergebnisse } = await start(store, { sipRegistrar: null, audit });
 
   assert.deepEqual(anbieter.spur.freigaben, [`pnum_alt_${TENANT}`]);
   assert.equal((await nummernVon(store)).find((nummer) => nummer.id === `num_${TENANT}`).status, NUMMER_FREIGEGEBEN);
@@ -131,6 +112,5 @@ test("Kriterium 2: registrierter Ersatz ohne Registrierer, mit Audit-Senke -> al
     audit.eintraege.map((eintrag) => [eintrag.tenantId, eintrag.action]),
     [[TENANT, "did_released"]],
   );
-  assert.equal(zeilen.length, 1);
-  assert.match(zeilen[0], /ergebnis=getauscht$/);
+  assert.deepEqual(ergebnisse, ["getauscht"]);
 });

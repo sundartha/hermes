@@ -9,14 +9,6 @@ async function freshDb() {
   return db;
 }
 
-test("account/session/audit_log existieren", async () => {
-  const db = await freshDb();
-  for (const t of ["account", "session", "audit_log"]) {
-    const r = await db.query(`SELECT to_regclass($1) AS x`, [t]);
-    assert.ok(r.rows[0].x, `${t} fehlt`);
-  }
-});
-
 test("CASCADE: tenant-Loeschung entfernt account/session, NICHT audit_log", async () => {
   const db = await freshDb();
   await db.query(`INSERT INTO tenant (id) VALUES ('t1')`);

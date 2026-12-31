@@ -169,19 +169,20 @@
   }
 
   .kb .kb-kis.ist-gross {
-    margin: 0.5rem 0 0;
+    margin: 0.5rem 0 0.875rem;
   }
 
   .kb .ist-gross .kb-knopf {
-    gap: calc(0.25rem + var(--hoch) * 0.05);
-    min-height: calc(4.25rem + var(--hoch) * 0.24);
-    padding-block: 0.375rem;
+    gap: calc(0.1875rem + var(--hoch) * 0.04);
+    min-height: 44px;
+    padding-block: calc(0.25rem + var(--hoch) * 0.02);
     font-size: 1.0625rem;
+    line-height: 1.2;
   }
 
   .kb .ist-gross .lk {
-    width: calc(1.875rem + var(--hoch) * 0.12);
-    height: calc(1.875rem + var(--hoch) * 0.12);
+    width: calc(1.75rem + var(--hoch) * 0.08);
+    height: calc(1.75rem + var(--hoch) * 0.08);
   }
 
   .kb .kb-probe {
@@ -227,7 +228,8 @@
     margin-bottom: calc(1.25rem - var(--fuge) + var(--leiste));
   }
 
-  .kb .kb-karte > #kb-assistent ~ .kb-posten:is(:has(#kb-handy-wert), :has(#kb-abo-wert)) {
+  /* Steht im Abo mehr Text, bleiben die Zeilen beider Zettel oben beisammen (karte.css). */
+  .kb .kb-karte:not(:has(#kb-abo-ende:not(:empty))) > #kb-assistent ~ .kb-posten:is(:has(#kb-handy-wert), :has(#kb-abo-wert)) {
     align-content: space-evenly;
   }
 

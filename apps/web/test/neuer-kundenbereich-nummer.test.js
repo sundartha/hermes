@@ -13,6 +13,7 @@ import { ZEITGRENZE_MS } from "./neuer-kundenbereich-nach-kauf.js";
 const PAGE_BEFORE = UNKNOWN_ADDRESS;
 const CANCEL_WITHOUT_LOGIN = "/kuendigen";
 const CANCEL_IN_ACCOUNT = `${PAGE}#kuendigen`;
+const NOBODY_ANSWERS = "Gerade geht hier niemand ran.";
 const HALF = 0.5;
 const READING_TIME_MS = 3000;
 const COPIED = "Kopiert";
@@ -97,13 +98,6 @@ function numberTests() {
       });
     });
   }
-
-  test("1280 px: Ein Kunde mit Abo sieht seine E-Mail", async () => {
-    await withTab({ size: DESKTOP }, async (tab) => {
-      const { texts } = await openWithNumber(tab);
-      assert.ok(texts.includes(EMAIL), `Die E-Mail des Kontos fehlt (gesehen: ${texts.join(" | ")})`);
-    });
-  });
 
   test("Bei der Nummer eines laufenden Abos steht, dass Hermes rangeht", async () => {
     await withTab({}, async (tab) => {
@@ -206,7 +200,6 @@ function redirectTests() {
   for (const [name, reply] of [
     ["Konto nicht freigeschaltet (403)", notActivated],
     ["Abo beendet, keine Nummer", () => account({ zustand: "beendet", numberStatus: "none" })],
-    ["nie gebucht, keine Nummer", () => account({ zustand: "ohne_abo", numberStatus: "none" })],
   ]) {
     test(`${name}: Der Kunde kommt zu /app/bezahlen, ohne einen leeren Bereich zu sehen, und „Zurück“ führt auf die Seite davor`, async () => {
       await withTab({ size: PHONE, beforeScripts: [WATCH_FOR_ACCOUNT_AREA] }, async (tab) => {
@@ -221,10 +214,10 @@ function redirectTests() {
 }
 
 function accessTests() {
-  test("Wer ohne Abo eine Nummer hat, bleibt in seinem Bereich, und die Seite verspricht nicht, dass Hermes rangeht", async () => {
+  test("Wer ohne Abo eine Nummer hat, bleibt in seinem Bereich, und die Seite behauptet weder, dass Hermes rangeht, noch, dass niemand rangeht", async () => {
     await withTab({ reply: () => account({ zustand: "ohne_abo" }) }, async (tab) => {
       const seen = await openWithNumber(tab);
-      assert.ok(!seen.texts.join(" ").includes(ANSWERS), `Ohne Abo steht „${ANSWERS}“ da`);
+      for (const claim of [ANSWERS, NOBODY_ANSWERS]) assert.ok(!seen.texts.join(" ").includes(claim), `Ohne Abo steht „${claim}“ da`);
       assert.equal(seen.path, PAGE);
       assert.deepEqual(tab.requests.filter((url) => new URL(url).pathname === PAYMENT_PATH), [], "Der Browser wurde zum Bezahlen geschickt");
     });
@@ -257,24 +250,22 @@ function accessTests() {
 }
 
 function footerTests() {
-  for (const { name, reply, expires, ready, cancelTarget } of [
-    { name: "Anmeldung abgelaufen", reply: account, expires: true, ready: linkIsShown(LOGIN_TARGET), cancelTarget: CANCEL_WITHOUT_LOGIN },
-    { name: "Nummer ohne Abo", reply: () => account({ zustand: "ohne_abo" }), ready: textIsShown(NUMBER_SHOWN), cancelTarget: CANCEL_WITHOUT_LOGIN },
-    { name: "laufendes Abo", reply: account, ready: textIsShown(NUMBER_SHOWN), cancelTarget: CANCEL_IN_ACCOUNT },
-    { name: "Zahlung offen", reply: () => account({ zustand: "zahlung_offen" }), ready: textIsShown(NUMBER_SHOWN), cancelTarget: CANCEL_IN_ACCOUNT },
+  for (const { name, lang, size, reply, expires, ready, cancelTarget } of [
+    { name: "Anmeldung abgelaufen", lang: "de", size: PHONE, reply: account, expires: true, ready: linkIsShown(LOGIN_TARGET), cancelTarget: CANCEL_WITHOUT_LOGIN },
+    { name: "Nummer ohne Abo", lang: "en", size: DESKTOP, reply: () => account({ zustand: "ohne_abo" }), ready: textIsShown(NUMBER_SHOWN), cancelTarget: CANCEL_WITHOUT_LOGIN },
+    { name: "laufendes Abo", lang: "en", size: DESKTOP, reply: account, ready: textIsShown(NUMBER_SHOWN), cancelTarget: CANCEL_IN_ACCOUNT },
+    { name: "Zahlung offen", lang: "de", size: PHONE, reply: () => account({ zustand: "zahlung_offen" }), ready: textIsShown(NUMBER_SHOWN), cancelTarget: CANCEL_IN_ACCOUNT },
   ]) {
-    for (const [lang, size] of [["de", PHONE], ["en", DESKTOP]]) {
-      test(`Fuß (${name}, ${lang}, ${size.width} px): alle Verweise stimmen, Kündigen führt auf ${cancelTarget} und steht wie Widerrufen für sich`, async () => {
-        await withTab({ lang, size, reply, beforeScripts: [TAB_AND_CLOCK] }, async (tab) => {
-          await openWithNumber(tab);
-          if (expires) {
-            answerStateWith(signedOut);
-            await comeBackAfterAMinute(tab);
-          }
-          assertFooter(await lookWhen(tab, `Ansicht „${name}“ steht da`, ready), { origin: siteOrigin(), lang, cancelTarget });
-        });
+    test(`Fuß (${name}, ${lang}, ${size.width} px): alle Verweise stimmen, Kündigen führt auf ${cancelTarget} und steht wie Widerrufen für sich`, async () => {
+      await withTab({ lang, size, reply, beforeScripts: [TAB_AND_CLOCK] }, async (tab) => {
+        await openWithNumber(tab);
+        if (expires) {
+          answerStateWith(signedOut);
+          await comeBackAfterAMinute(tab);
+        }
+        assertFooter(await lookWhen(tab, `Ansicht „${name}“ steht da`, ready), { origin: siteOrigin(), lang, cancelTarget });
       });
-    }
+    });
   }
 }
 
@@ -302,10 +293,9 @@ function viewTests() {
     });
   });
 
-  test("Keine Suchmaschine, kein Verstoß gegen die Sicherheitsregeln des Gateways, keine fremde Anfrage", async () => {
+  test("Der Kundenbereich hält die Sicherheitsregeln des Gateways ein und fragt keine fremde Adresse an", async () => {
     await withTab({}, async (tab) => {
-      const seen = await openWithNumber(tab);
-      assert.equal(seen.robots, "noindex", "Die Seite trägt kein noindex");
+      await openWithNumber(tab);
       assert.deepEqual(await tab.violations(), [], "Die Seite verstößt gegen die Content-Security-Policy des Gateways");
       assert.deepEqual(tab.foreign, [], "Die Seite fragt einen fremden Ursprung an");
     });

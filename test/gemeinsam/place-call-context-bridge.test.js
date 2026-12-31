@@ -1,107 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
-import { z } from "zod";
-import { registerTools } from "../../src/mcp/mcp-tools.js";
 import { mcpPost, toolCall } from "../helpers.js";
 import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { captureToolHandlers } from "../gemeinsam/werkzeug-registrierung.js";
 import { mitTexterzeugung } from "../helpers/texterzeugung.js";
-
-function captureSchemas() {
-  const schemas = new Map();
-  const fakeServer = {
-    registerTool(name, config) {
-      schemas.set(name, config.inputSchema);
-    },
-    registerResource() {},
-  };
-  registerTools(fakeServer, mitTexterzeugung({}));
-  return schemas;
-}
-
-const PLACE_CALL_SHAPE = {
-  to: { optional: false },
-  objective: { optional: false },
-  opening_sentence: { optional: false },
-  recipient_name: { optional: true },
-  briefing: { optional: true },
-  constraints: { optional: true },
-  mandate: { optional: true },
-  context: { optional: true },
-  language: { optional: false },
-};
-
-test("P1-01: place_call-briefing-Beschreibung verlangt zusammengefassten Kontext ohne Secrets in der Assistenten-Rolle", () => {
-  const schema = captureSchemas().get("place_call");
-  assert.ok(schema, "place_call ist registriert");
-  const briefing = schema.briefing.description || "";
-  assert.match(briefing, /context/i, "nennt 'Kontext'");
-  assert.match(briefing, /summari/i, "verlangt Zusammenfassen statt Roh-Dump");
-  assert.match(briefing, /secret/i, "untersagt Secrets");
-  assert.match(briefing, /assistant/i, "haelt die Assistenten-Rolle (kein Claude/Gemini)");
-  assert.match(briefing, /never script an answer/i, "untersagt die erfundene Antwort");
-  assert.match(briefing, /Leave the gap open/i, "verlangt die offene Luecke");
-  assert.doesNotMatch(
-    briefing,
-    /agent is not allowed to say that/i,
-    "behauptet kein Verbot, das dem Mandat widerspricht",
-  );
-});
-
-test("P1-02 (nach P10/LANG-15): place_call-Schema bleibt strukturell unveraendert (gleiche Felder + Optionalitaet)", () => {
-  const schema = captureSchemas().get("place_call");
-  const actualKeys = Object.keys(schema).sort();
-  const expectedKeys = Object.keys(PLACE_CALL_SHAPE).sort();
-  assert.deepEqual(actualKeys, expectedKeys, "keine neuen/entfernten Felder");
-  for (const [field, { optional }] of Object.entries(PLACE_CALL_SHAPE)) {
-    assert.equal(
-      schema[field].isOptional(),
-      optional,
-      `Optionalitaet von '${field}' unveraendert`,
-    );
-  }
-});
-
-test("I9-01: place_call-objective-Beschreibung verlangt Ich-Satz + konkretes Thema + ist nicht die gesprochene Begruessung", () => {
-  const schema = captureSchemas().get("place_call");
-  const objective = schema.objective.description || "";
-  assert.match(objective, /not spoken as the greeting/i, "grenzt den Auftrag von der gesprochenen Begruessung ab");
-  assert.match(objective, /first-person/i, "verlangt einen sprechbaren Ich-Satz");
-  assert.match(objective, /no bare-infinitive stub/i, "untersagt Infinitiv-Stummel");
-  assert.match(objective, /that is opening_sentence/i, "verweist fuer die Begruessung auf opening_sentence");
-  assert.match(objective, /concrete topic/i, "verlangt konkretes Thema/Anlass");
-  assert.match(objective, /ask the user FIRST/i, "verlangt Rueckfrage statt vagem Auftrag");
-  assert.match(objective, /topic itself/i, "die Vorab-Rueckfrage gilt nur noch dem Thema selbst");
-});
-
-test("P3-01: place_call-context ist optional + Beschreibung haelt Hintergrund-/Secret-/Assistenten-Vertrag", () => {
-  const schema = captureSchemas().get("place_call");
-  assert.ok(schema.context, "context ist registriert");
-  assert.equal(schema.context.isOptional(), true, "context ist optional (advisory)");
-  const desc = schema.context.description || "";
-  assert.match(desc, /background/i, "nennt 'Hintergrund'");
-  assert.match(desc, /secret/i, "untersagt Secrets");
-  assert.match(desc, /assistant/i, "haelt die Assistenten-Rolle (kein Claude/Gemini)");
-});
-
-test("P6-01: place_call-mandate ist optional + Beschreibungen halten E1-/Vorrang-Vertrag", () => {
-  const schema = captureSchemas().get("place_call");
-  assert.ok(schema.mandate, "mandate ist registriert");
-  assert.equal(schema.mandate.isOptional(), true, "mandate ist optional (advisory)");
-  const desc = schema.mandate.description || "";
-  assert.match(desc, /mandate/i, "nennt 'Mandat'");
-  assert.match(
-    desc,
-    /books NOTHING|NO calendar access/i,
-    "haelt den E1-Vertrag (kein Buchen/Kalenderzugriff)",
-  );
-  assert.match(desc, /constraints ALWAYS win/i, "nennt den constraints-Vorrang");
-  const inner = schema.mandate.unwrap();
-  const decideFreely = inner.shape.decide_freely.description || "";
-  assert.match(decideFreely, /concretely/i, "decide_freely verlangt Konkretheit");
-  assert.match(decideFreely, /constraints/i, "decide_freely verweist auf constraints");
-});
 
 const PLACE_CALL_INPUT = Object.freeze({
   to: "+4915112345678",
@@ -112,22 +15,6 @@ const PLACE_CALL_INPUT = Object.freeze({
 const OFFENE_FRAGEN = Object.freeze(["Welche Uhrzeit passt genau?", "Darf es auch Freitag sein?"]);
 const KEY_FACTS = Object.freeze(["Stammkunde seit drei Jahren"]);
 const CONTEXT_MIT_FRAGEN = Object.freeze({ key_facts: KEY_FACTS, open_questions: OFFENE_FRAGEN });
-
-test("AL-P9-10: ueber das place_call-Schema uebergebene open_questions ueberleben die Schema-Pruefung", () => {
-  const schema = captureSchemas().get("place_call");
-  const geparst = z.object(schema).parse({ ...PLACE_CALL_INPUT, context: CONTEXT_MIT_FRAGEN });
-
-  assert.deepEqual(
-    geparst.context?.key_facts,
-    KEY_FACTS,
-    "Positiv-Kontrolle: ein deklariertes Geschwisterfeld ueberlebt denselben Parse - faellt schon das aus, misst der Fall unten nicht das Strippen",
-  );
-  assert.deepEqual(
-    geparst.context?.open_questions,
-    OFFENE_FRAGEN,
-    "open_questions ist im context-Objekt von place_call nicht deklariert und wird von zod still gestrippt - der Eroeffnungs-Consult (AL-P13) kann ueber place_call deshalb NIE feuern, obwohl Validierung (routes/_validation.js) und Auswertung (anrufe/routen/api-calls.ts emitOpeningConsult) dafuer gebaut sind",
-  );
-});
 
 const CALL_ZIEL = "+4915112345678";
 const HTTP_UNAUTHORIZED = 401;

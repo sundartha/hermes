@@ -2,22 +2,21 @@
 // Was auf der Bezahlseite und im Fenster „Dein Abo“ dasteht, solange der Stand lädt oder sich nicht zeigen lässt. zeigeAnsicht in scripts/bezahlen/seite.js zeigt eine.
 import BiText from "../site/BiText.astro";
 import { t } from "../../lib/i18n.js";
+import { CONTACT, CONTACT_WAYS } from "../../lib/kontakt.js";
 import { CANCEL_PAGE_PATH } from "../../lib/routes.js";
 import { CANCEL_BUTTON_LABEL, CANCEL_BUTTON_LABEL_EN } from "../../lib/subscribe.js";
-
-const CONTACT = "kontakt@sundartha.com";
 ---
 
 <p data-ansicht="laden" role="status" data-i18n="buchen.laden">{t("buchen.laden", "en")}</p>
 
 <div data-ansicht="unklar" role="alert" hidden>
   <p data-i18n="buchen.unklar">{t("buchen.unklar", "en")}</p>
-  <p><a href={`mailto:${CONTACT}`}>{CONTACT}</a></p>
+  <p><a href={CONTACT_WAYS.mailApp}>{CONTACT}</a></p>
   <p><a href={CANCEL_PAGE_PATH}><BiText en={CANCEL_BUTTON_LABEL_EN} de={CANCEL_BUTTON_LABEL} /></a></p>
 </div>
 
 <div data-ansicht="standFehlt" role="alert" hidden>
   <p data-i18n="buchen.standFehlt">{t("buchen.standFehlt", "en")}</p>
   <p><button data-erneut type="button" data-i18n="buchen.erneut">{t("buchen.erneut", "en")}</button></p>
-  <p><a href={`mailto:${CONTACT}`}>{CONTACT}</a></p>
+  <p><a href={CONTACT_WAYS.mailApp}>{CONTACT}</a></p>
 </div>

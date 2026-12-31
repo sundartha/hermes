@@ -118,7 +118,7 @@ export const MCP_TEXTS = Object.freeze({
     callAlreadyRunningHint:
       "This call was already running - the running call is returned, no second call was started.",
     notEnoughMinutes: (planMinutesPerCallMinute: number, planMinutesLeft: number) =>
-      `Each minute to this destination uses ${String(planMinutesPerCallMinute)} plan minutes, but only ${areLeft(planMinutesLeft)}. No call was placed.`,
+      `Each minute to this destination uses ${String(planMinutesPerCallMinute)} plan minutes, but only ${areLeft(planMinutesLeft)}. No call was placed. You can get more in the Hermes dashboard under “Add minutes”.`,
     planMinutesHint: (planMinutesPerCallMinute: number, maxCallMinutes: number) =>
       `Each minute of this call uses ${minutes(planMinutesPerCallMinute)} of the user's plan, so it can last up to ${minutes(maxCallMinutes)}. Tell the user.`,
     consultAnswerAccepted: countedText(

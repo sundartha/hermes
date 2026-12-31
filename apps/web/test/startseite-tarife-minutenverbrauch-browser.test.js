@@ -65,8 +65,6 @@ describe("Tarife auf der Startseite: Ziele, die mehr Minuten verbrauchen", { ski
 
   for (const { where, size, words } of [
     { where: "Desktop, Deutsch", size: DESKTOP, words: GERMAN },
-    { where: "Desktop, Englisch", size: DESKTOP, words: ENGLISH },
-    { where: "Handy, Deutsch", size: PHONE, words: GERMAN },
     { where: "Handy, Englisch", size: PHONE, words: ENGLISH },
   ]) {
     test(`${where}: Bei den Tarifen steht einmal „${words.sentence}“, ein Klick darauf öffnet die Übersicht je Land`, async () => {

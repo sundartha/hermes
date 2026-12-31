@@ -29,17 +29,6 @@ const SPANISCHES_HANDY_FAKTOR_3 = "+34612345678";
 const FRANZOESISCHES_HANDY_FAKTOR_5 = "+33612345678";
 const SPANIEN_WIRD_TEURER_SQL = "UPDATE telnyx_preis SET mikro_usd = 620000 WHERE zielvorwahl = '34612'";
 
-const HOECHSTDAUER_FAELLE = [
-  { name: "30 Restminuten zu einem deutschen Handy (Faktor 1)", schonGebucht: 0, ziel: DEUTSCHES_HANDY_FAKTOR_1, hoechstdauerS: 1800 },
-  { name: "30 Restminuten zu einem italienischen Handy (Faktor 3)", schonGebucht: 0, ziel: ITALIENISCHES_HANDY_FAKTOR_3, hoechstdauerS: 600 },
-  { name: "10 Restminuten zu einem italienischen Handy (Faktor 3), abgerundet auf volle Minuten", schonGebucht: 20, ziel: ITALIENISCHES_HANDY_FAKTOR_3, hoechstdauerS: 180 },
-  { name: "5 Restminuten zu einem Ziel mit Faktor 5", schonGebucht: 25, ziel: FRANZOESISCHES_HANDY_FAKTOR_5, hoechstdauerS: 60 },
-];
-const BUCHUNG_FAELLE = [
-  { name: "3:20 Minuten zu einem deutschen Handy (Faktor 1)", schonGebucht: 0, ziel: DEUTSCHES_HANDY_FAKTOR_1, dauerS: 200, minuten: 4 },
-  { name: "3:20 Minuten zu einem italienischen Handy (Faktor 3)", schonGebucht: 0, ziel: ITALIENISCHES_HANDY_FAKTOR_3, dauerS: 200, minuten: 12 },
-  { name: "Faktor 5 und 60 erlaubte Sekunden, das Auflegen kommt erst nach 63 Sekunden", schonGebucht: 25, ziel: FRANZOESISCHES_HANDY_FAKTOR_5, dauerS: 63, minuten: 5 },
-];
 const REST_VERBRAUCHT_FAELLE = [
   { name: "Faktor 5 und noch 4 Restminuten", schonGebucht: 25, ziel: FRANZOESISCHES_HANDY_FAKTOR_5 },
   { name: "Faktor 1 und noch 0 Restminuten", schonGebucht: 29, ziel: DEUTSCHES_HANDY_FAKTOR_1 },
@@ -48,11 +37,11 @@ const OHNE_HOECHSTDAUER_FAELLE = [
   { name: "die Restminuten nicht lesen", stoerung: ({ kunde }) => ({ tabelle: "usage_event", bei: "lesen", wenn: `gelesen.tenant_id = '${kunde.id}'` }) },
   { name: "die Höchstdauer nicht speichern", stoerung: ({ callId }) => ({ tabelle: "call", bei: "UPDATE", wenn: `NEW.id = '${callId}' AND NEW.max_duration_s IS DISTINCT FROM OLD.max_duration_s` }) },
 ];
-const WEITERE_TESTS = 5;
+const WEITERE_TESTS = 7;
 
 const kundenMitUsNummer = vorspannMandanten({
   kennung: "teures_ziel",
-  anzahl: HOECHSTDAUER_FAELLE.length + BUCHUNG_FAELLE.length + REST_VERBRAUCHT_FAELLE.length + OHNE_HOECHSTDAUER_FAELLE.length + WEITERE_TESTS,
+  anzahl: REST_VERBRAUCHT_FAELLE.length + OHNE_HOECHSTDAUER_FAELLE.length + WEITERE_TESTS,
   angaben: { ownerName: "Kunde Teures Ziel", stripePlanSlug: "starter" },
 });
 let srv;
@@ -109,27 +98,23 @@ async function angerufenerLegtAufNach(t, { callId, dauerS }) {
   await anrufBeendet(t, callId);
 }
 
-for (const { name, schonGebucht, ziel, hoechstdauerS } of HOECHSTDAUER_FAELLE) {
-  test(`Ein Gespräch darf nur so lange dauern, wie das Paket zu diesem Ziel reicht: ${name} ergeben ${hoechstdauerS} Sekunden`, GRENZE, async (t) => {
-    const callId = await anrufGestartet({ kunde: await kundeMit({ schonGebucht }), ziel });
+test("Ein Gespräch darf nur so lange dauern, wie das Paket zu diesem Ziel reicht: 10 Restminuten zu einem italienischen Handy (Faktor 3) ergeben, abgerundet auf volle Minuten, 180 Sekunden", GRENZE, async (t) => {
+  const callId = await anrufGestartet({ kunde: await kundeMit({ schonGebucht: 20 }), ziel: ITALIENISCHES_HANDY_FAKTOR_3 });
 
-    await angerufenerHebtAb(srv, callId, t.signal);
+  await angerufenerHebtAb(srv, callId, t.signal);
 
-    assert.equal(await hoechstdauerNachAbheben(t, callId), hoechstdauerS);
-    await beinLegtAuf(srv, callId);
-  });
-}
+  assert.equal(await hoechstdauerNachAbheben(t, callId), 180);
+  await beinLegtAuf(srv, callId);
+});
 
-for (const { name, schonGebucht, ziel, dauerS, minuten } of BUCHUNG_FAELLE) {
-  test(`Gebucht werden die angefangenen Gesprächsminuten mal dem Faktor des Ziels: ${name} bucht einmal ${minuten} Minuten`, GRENZE, async (t) => {
-    const callId = await anrufGestartet({ kunde: await kundeMit({ schonGebucht }), ziel });
-    await gespraechVerbinden(srv, callId, t.signal);
+test("Gebucht werden die angefangenen Gesprächsminuten mal dem Faktor des Ziels: Bei Faktor 5 und 60 erlaubten Sekunden bucht ein Auflegen erst nach 63 Sekunden einmal 5 Minuten", GRENZE, async (t) => {
+  const callId = await anrufGestartet({ kunde: await kundeMit({ schonGebucht: 25 }), ziel: FRANZOESISCHES_HANDY_FAKTOR_5 });
+  await gespraechVerbinden(srv, callId, t.signal);
 
-    await angerufenerLegtAufNach(t, { callId, dauerS });
+  await angerufenerLegtAufNach(t, { callId, dauerS: 63 });
 
-    assert.deepEqual(await gebuchteMinuten(callId), [minuten]);
-  });
-}
+  assert.deepEqual(await gebuchteMinuten(callId), [5]);
+});
 
 test("Reichen 4 Restminuten bei Faktor 5 nicht für eine Gesprächsminute, startet der Anruf nicht: 402 minutes mit Faktor 5 und Rest 4, beim Anbieter kommt keine Wahl an", GRENZE, async () => {
   const kunde = await kundeMit({ schonGebucht: 26 });

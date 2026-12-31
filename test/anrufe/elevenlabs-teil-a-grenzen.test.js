@@ -1,11 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import {
-  BEENDE_VERSUCH,
-  ENDE_ANKER,
-  nachlaufPolitikFuer,
-  pollDarfWirken,
-} from "../../src/elevenlabs/nachlauf-politik.ts";
+import { nachlaufPolitikFuer, pollDarfWirken } from "../../src/elevenlabs/nachlauf-politik.ts";
 import { spokenTimezoneName, timezoneHypothesisForNumber } from "../../src/elevenlabs/nanp-area-codes.ts";
 import { callTimeContext, calleeTimezone, todayIn } from "../../src/elevenlabs/time-context.ts";
 
@@ -25,9 +20,7 @@ const OUTBOUND = INBOUND;
 const IN_EL = "telnyx_inbound_el_convai";
 const OUT_EL = "telnyx_outbound_el_convai";
 
-test("Nachlauf-Politik: Werte der Konstanten und die Politik je Anruf", () => {
-  assert.deepEqual({ ...BEENDE_VERSUCH }, { EL: "el", TRAEGER: "traeger" });
-  assert.deepEqual({ ...ENDE_ANKER }, { JETZT: "jetzt", CARRIER_ENDE: "carrier_ende" });
+test("Nachlauf-Politik: Bei Telnyx-Anrufen legt Telnyx auf und bestimmt das Ende, sonst ElevenLabs", () => {
   const faelle = [
     [{ costProfile: OUT_EL }, OUTBOUND],
     [{ costProfile: OUT_EL, answeredAt: "2026-01-01T00:00:00Z" }, OUTBOUND],
@@ -38,6 +31,7 @@ test("Nachlauf-Politik: Werte der Konstanten und die Politik je Anruf", () => {
     [{ costProfile: "telnyx_inbound_budget" }, HEUTE],
     [{}, HEUTE],
     [undefined, HEUTE],
+    [null, HEUTE],
   ];
   for (const [anruf, erwartet] of faelle) assert.partialDeepStrictEqual({ ...nachlaufPolitikFuer(anruf) }, erwartet, JSON.stringify(anruf));
 });
@@ -55,6 +49,7 @@ test("Nachlauf-Politik: Abruf wirkt nur bei aktivem Anruf ohne Rueckfall", () =>
     [{ status: "completed", costProfile: IN_EL }, false],
     [{}, false],
     [undefined, false],
+    [null, false],
   ];
   for (const [anruf, erwartet] of faelle) assert.equal(pollDarfWirken(anruf), erwartet, JSON.stringify(anruf));
 });

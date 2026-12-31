@@ -1,11 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { FROM_SOURCE } from "../../src/store/state-ops.js";
-import {
-  CONVERSATION_DONE_WITH_ANALYSIS,
-  CONVERSATION_FAILED_UNVERIFIED_ORIGINATION,
-} from "../fixtures/elevenlabs-conversations.js";
+import { FROM_SOURCE, createCall, makeDefaultState, recordActualSender } from "../../src/store/state-ops.js";
 import { BOOTSTRAP_TENANT_ID as BOOTSTRAP, makePgTestStore } from "../pg-helpers.js";
 
 const { store } = await makePgTestStore();
@@ -15,67 +11,31 @@ async function ausDerDatenbank(callId) {
   return store.leseCallAusDatenbank(callId);
 }
 
-async function gespeicherterAnruf(eingabe) {
-  const call = store.createCall({ ...eingabe, tenantId: BOOTSTRAP });
-  await store.schreibvorgaengeAbwarten();
-  return call;
+const ANGERUFENER = "+4915005550002";
+const HERMES_NUMMER = "+18643028341";
+const ANDERE_NUMMER = "+15005550001";
+
+for (const { fall, richtung, gemeldet, absender, quelle } of [
+  { fall: "eine Nummer, gilt sie als Absender", richtung: "outbound", gemeldet: HERMES_NUMMER, absender: HERMES_NUMMER, quelle: "provider_measured" },
+  { fall: "eine andere Nummer als geplant, gilt die gemeldete", richtung: "outbound", gemeldet: ANDERE_NUMMER, absender: ANDERE_NUMMER, quelle: "provider_measured" },
+  { fall: "eine maskierte Nummer, bleibt der Absender unbekannt", richtung: "outbound", gemeldet: "***8341", absender: null, quelle: null },
+  { fall: "keine Nummer, bleibt der Absender unbekannt", richtung: "outbound", gemeldet: undefined, absender: null, quelle: null },
+  { fall: "bei einem eingehenden Anruf eine Nummer, wird sie nicht eingetragen", richtung: "inbound", gemeldet: HERMES_NUMMER, absender: null, quelle: null },
+]) {
+  test(`Meldet der Anbieter ${fall}, und die geplante Nummer bleibt stehen`, () => {
+    const zustand = { ...makeDefaultState(), calls: [] };
+    const { id } = createCall(zustand, { direction: richtung, from: HERMES_NUMMER, to: ANGERUFENER, goal: "Termin", tenantId: BOOTSTRAP });
+    const { call } = recordActualSender(zustand, id, { e164: gemeldet, source: FROM_SOURCE.PROVIDER_MEASURED });
+    assert.deepEqual([call.fromActualE164, call.fromSource, call.from], [absender, quelle, HERMES_NUMMER]);
+  });
 }
 
-const neuerOutboundAnruf = (from = "+18643028341") =>
-  gespeicherterAnruf({ direction: "outbound", from, to: "+4915005550002", goal: "Absender-Wahrheit sichern" });
-
-test("T1: maskierte Anbieter-Nutzlast (kein E.164) -> fromActualE164 bleibt null", async () => {
-  const call = await neuerOutboundAnruf();
-  const geliefert = CONVERSATION_DONE_WITH_ANALYSIS.metadata.phone_call.agent_number;
-  assert.match(geliefert, /^\*\*\*/, "Vorbedingung: die Fixture ist maskiert, kein E.164");
-  store.recordActualSender(call.id, { e164: geliefert, source: FROM_SOURCE.PROVIDER_MEASURED });
-  const gespeichert = await ausDerDatenbank(call.id);
-  assert.equal(gespeichert.fromActualE164, null);
-  assert.equal(gespeichert.fromSource, null, "kein Schreibweg hat einen Wert hinterlassen - ehrlich unbekannt");
-});
-
-test("T3: EL-Fixture ohne metadata.phone_call -> fromActualE164/fromSource bleiben null", async () => {
-  const call = await neuerOutboundAnruf();
-  assert.equal(CONVERSATION_FAILED_UNVERIFIED_ORIGINATION.metadata.phone_call, undefined, "Vorbedingung");
-  const geliefert = CONVERSATION_FAILED_UNVERIFIED_ORIGINATION.metadata?.phone_call?.agent_number;
-  store.recordActualSender(call.id, { e164: geliefert, source: FROM_SOURCE.PROVIDER_MEASURED });
-  const gespeichert = await ausDerDatenbank(call.id);
-  assert.equal(gespeichert.fromActualE164, null);
-  assert.equal(gespeichert.fromSource, null);
-});
-
-test("T4-b: TeXML-Zweig (benannte Auslassung) -> fromSource bleibt unangetastet (unknown)", async () => {
-  const call = await neuerOutboundAnruf();
-  const gespeichert = await ausDerDatenbank(call.id);
-  assert.equal(gespeichert.fromActualE164, null);
-  assert.equal(gespeichert.fromSource, null);
-});
-
 test("T5: set-once - ein zweiter Schreibversuch mit anderem Wert bleibt wirkungslos", async () => {
-  const call = await neuerOutboundAnruf();
+  const call = store.createCall({ direction: "outbound", from: HERMES_NUMMER, to: ANGERUFENER, goal: "Termin", tenantId: BOOTSTRAP });
+  await store.schreibvorgaengeAbwarten();
   store.recordActualSender(call.id, { e164: "+18643028341", source: FROM_SOURCE.PROVIDER_MEASURED });
   store.recordActualSender(call.id, { e164: "+15005550001", source: FROM_SOURCE.TENANT_DID });
   const gespeichert = await ausDerDatenbank(call.id);
   assert.equal(gespeichert.fromActualE164, "+18643028341", "der ERSTE Wert zaehlt");
   assert.equal(gespeichert.fromSource, FROM_SOURCE.PROVIDER_MEASURED);
-});
-
-test("T6: Inbound-Anruf -> recordActualSender bleibt No-op, fromActualE164 bleibt null", async () => {
-  const call = await gespeicherterAnruf({
-    direction: "inbound",
-    from: "+4915005550002",
-    to: "+18643028341",
-  });
-  store.recordActualSender(call.id, { e164: "+18643028341", source: FROM_SOURCE.PROVIDER_MEASURED });
-  const gespeichert = await ausDerDatenbank(call.id);
-  assert.equal(gespeichert.fromActualE164, null);
-  assert.equal(gespeichert.fromSource, null);
-});
-
-test("T7: Bestandsschutz - call.from (from_e164) bleibt von recordActualSender unberuehrt", async () => {
-  const call = await neuerOutboundAnruf("+18643028341");
-  store.recordActualSender(call.id, { e164: "+15005550001", source: FROM_SOURCE.PROVIDER_MEASURED });
-  const gespeichert = await ausDerDatenbank(call.id);
-  assert.equal(gespeichert.from, "+18643028341", "from_e164 unveraendert trotz abweichender Messung");
-  assert.notEqual(gespeichert.fromActualE164, gespeichert.from, "Messung und Soll-Nummer duerfen auseinanderlaufen");
 });

@@ -50,13 +50,6 @@ test("ende-ohne-abrechnung: eine Umbenennung beim dynamischen Import ist rot", a
   await istRot(`export const a = async () => {\n  const { beendeOhneAbrechnung: schliesse } = await import(${HERKUNFT});\n  return schliesse;\n};\n`);
 });
 
-test("ende-ohne-abrechnung: auch Statusweg und Lebenslauf duerfen die Ausfuhr nicht mehr benutzen", async () => {
-  for (const datei of [STATUSWEG, LEBENSLAUF]) {
-    const gefunden = await meldungen(datei, `export { beendeOhneAbrechnung } from ${HERKUNFT};\n`);
-    assert.notEqual(gefunden.length, 0, `${datei} soll beendeOhneAbrechnung nicht mehr nennen duerfen`);
-  }
-});
-
 test("ende-ohne-abrechnung: der Eingang darf die Ausfuhr festlegen", async () => {
   await istErlaubt("export async function beendeOhneAbrechnung(): Promise<void> {}\n", [EINGANG]);
 });

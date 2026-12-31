@@ -1,7 +1,7 @@
 import { AUTH_STATE, minutePacksFrom, quotaFrom } from "../../lib/api.js";
 import { fuelleText, getLang, t } from "../../lib/i18n.js";
 import { nextPlan, packOffers } from "../../lib/minute-packs.js";
-import { formatPlanPrice, formatTalkTimeRatio } from "../../lib/plans.js";
+import { findPlan, formatPlanPrice, formatTalkTimeRatio } from "../../lib/plans.js";
 import { fill, periodEndDay, quotaLeftPercent } from "../../lib/subscribe.js";
 import { SUBSCRIPTION_HASH } from "../../lib/window-intent.js";
 import { wireSheet } from "./blatt.js";
@@ -49,10 +49,10 @@ let result = null;
 function select({ state, data }) {
   if (state !== AUTH_STATE.AUTHENTICATED) return null;
   const minutePacks = minutePacksFrom(data);
-  const { zustand, planSlug, cancelAtPeriodEnd, currentPeriodEnd } = data.subscription ?? {};
+  const { zustand, planSlug, talkTimeRatio, cancelAtPeriodEnd, currentPeriodEnd } = data.subscription ?? {};
   if (!minutePacks || zustand !== "aktiv" || cancelAtPeriodEnd || !currentPeriodEnd) return null;
   const quota = quotaFrom(data);
-  return { ...minutePacks, planSlug, currentPeriodEnd, isLow: Boolean(quota) && quotaLeftPercent(quota) <= LOW_PERCENT };
+  return { ...minutePacks, planSlug, talkTimeRatio, currentPeriodEnd, isLow: Boolean(quota) && quotaLeftPercent(quota) <= LOW_PERCENT };
 }
 
 function drawOffer({ slug, minutes, featured, centsPerMinute, savedPercent, shareOfLargest, ...pack }) {
@@ -68,10 +68,17 @@ function drawOffer({ slug, minutes, featured, centsPerMinute, savedPercent, shar
   label.style.setProperty("--anteil", shareOfLargest);
 }
 
-function drawPlanHint(plan) {
-  planHint.hidden = !plan;
-  if (!plan) return;
-  fuelleText(planHint.querySelector("p"), "minuten.tarif", { tarif: plan.name, verhaeltnis: formatTalkTimeRatio(plan, getLang()), preis: price(plan) });
+function drawPlanHint({ planSlug, talkTimeRatio }) {
+  const larger = nextPlan(planSlug);
+  planHint.hidden = !larger;
+  if (!larger) return;
+  const own = findPlan(planSlug);
+  fuelleText(planHint.querySelector("p"), talkTimeRatio ? "minuten.tarif" : "minuten.tarifOhneVergleich", {
+    tarif: larger.name,
+    verhaeltnis: formatTalkTimeRatio(larger, getLang(), own),
+    bisher: own.name,
+    preis: price(larger),
+  });
 }
 
 function drawConsent(latest) {
@@ -177,7 +184,7 @@ function draw(view) {
   validUntil = view.currentPeriodEnd;
   if (!placed) drawConsent(view.zustimmung);
   drawValidity(validUntil);
-  drawPlanHint(nextPlan(view.planSlug));
+  drawPlanHint(view);
   drawPurchase();
 }
 

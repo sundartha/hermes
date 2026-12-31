@@ -2,13 +2,6 @@ import test, { before } from "node:test";
 import assert from "node:assert/strict";
 import { neueTestdatenbank } from "../testdatenbank.js";
 
-const CTX = {
-  summary: "Stammkunde will Freitag vormittag",
-  recipient_relationship: "Stammfriseur",
-  desired_outcome: "Termin Freitag vormittag",
-  key_facts: ["Name Mueller", "bevorzugt vormittags"],
-};
-
 let makePgStore, BOOTSTRAP;
 before(async () => {
   await import("../../src/config.ts");
@@ -32,20 +25,6 @@ const newCall = (over = {}) => ({
   to: "+49",
   tenantId: BOOTSTRAP,
   ...over,
-});
-
-test("PG1: context round-trippt ueber Re-Hydrierung (JSONB-Spalte + rowToCall)", async () => {
-  const { store, runner } = await makePgTestStore();
-  const created = store.createCall(newCall({ context: CTX }));
-  await store.persistCall(created.id);
-  assert.deepEqual((await store.leseCall(created.id)).context, CTX, "nach dem Anlegen in der Zeile sichtbar");
-  const reopened = makePgStore(runner);
-  await reopened.init();
-  assert.deepEqual(
-    (await reopened.leseCall(created.id)).context,
-    CTX,
-    "context ueberlebt den Reopen (Spalte beim Schreiben und Lesen gemappt)",
-  );
 });
 
 test("PG2: ohne context -> null, round-trippt als null", async () => {

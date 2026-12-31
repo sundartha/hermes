@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  baueUsageEvent,
   makeDefaultState,
   numbersDueForMonthMeter,
 } from "../../src/store/state-ops.js";
@@ -58,58 +59,29 @@ test("INV(6b): Buchen mit unbekanntem kind scheitert und schreibt nichts (fail-c
   assert.deepEqual(await zeilen(), [], "kein Event bei ungueltigem kind");
 });
 
-test("Buchen: callId optional (number_month-Meter ohne Call -> null)", async () => {
-  const { buchen } = await speicher();
-  const zeile = await buchen({
-    tenantId: TENANT_A,
-    kind: USAGE_EVENT_KIND.NUMBER_MONTH,
-    quantity: 1,
-    costCents: 500,
+for (const { fall, angaben, erwartet } of [
+  {
+    fall: "ohne Anruf, Nummer und Zeitpunkt trägt keins von beiden und den jetzigen Zeitpunkt",
+    angaben: {},
+    erwartet: { callId: null, numberId: null, occurredAt: FEBRUAR },
+  },
+  {
+    fall: "für einen Anruf nennt den Anruf",
+    angaben: { callId: "call_1" },
+    erwartet: { callId: "call_1", numberId: null, occurredAt: FEBRUAR },
+  },
+  {
+    fall: "für die Miete einer Nummer nennt die Nummer und den Zeitpunkt der Fälligkeit",
+    angaben: { numberId: NUMBER_ID_A, occurredAt: JANUAR },
+    erwartet: { callId: null, numberId: NUMBER_ID_A, occurredAt: JANUAR },
+  },
+]) {
+  test(`Ein Nutzungsereignis ${fall}`, (t) => {
+    t.mock.timers.enable({ apis: ["Date"], now: Date.parse(FEBRUAR) });
+    const { callId, numberId, occurredAt } = baueUsageEvent({ tenantId: TENANT_A, kind: USAGE_EVENT_KIND.NUMBER_MONTH, quantity: 1, costCents: MIETE_CENTS, ...angaben });
+    assert.deepEqual({ callId, numberId, occurredAt }, erwartet);
   });
-  assert.equal(zeile.call_id, null);
-});
-
-test("Buchen: numberId optional (Default null, voice_minute traegt keine Nummer)", async () => {
-  const { buchen } = await speicher();
-  const ohne = await buchen({
-    tenantId: TENANT_A,
-    callId: "call_1",
-    kind: USAGE_EVENT_KIND.VOICE_MINUTE,
-    quantity: 1,
-    costCents: 10,
-  });
-  const mit = await buchen({
-    tenantId: TENANT_A,
-    numberId: NUMBER_ID_A,
-    kind: USAGE_EVENT_KIND.NUMBER_MONTH,
-    quantity: 1,
-    costCents: MIETE_CENTS,
-  });
-  assert.equal(ohne.number_id, null, "kein undefined-Drift");
-  assert.equal(mit.number_id, NUMBER_ID_A);
-});
-
-test("Buchen: occurredAt vom Aufrufer wird uebernommen (Default bleibt die Uhr)", async () => {
-  const { buchen } = await speicher();
-  const vorher = new Date().toISOString();
-  const gestempelt = await buchen({
-    tenantId: TENANT_A,
-    numberId: NUMBER_ID_A,
-    kind: USAGE_EVENT_KIND.NUMBER_MONTH,
-    quantity: 1,
-    costCents: MIETE_CENTS,
-    occurredAt: JANUAR,
-  });
-  const default_ = await buchen({
-    tenantId: TENANT_A,
-    callId: "call_1",
-    kind: USAGE_EVENT_KIND.VOICE_MINUTE,
-    quantity: 1,
-    costCents: 10,
-  });
-  assert.equal(gestempelt.occurred_at, JANUAR, "der Aufrufer reicht seine Uhr durch");
-  assert.ok(default_.occurred_at >= vorher, "ohne Argument stempelt weiterhin new Date()");
-});
+}
 
 function seedNumber(s, { id, tenantId = TENANT_A, status = NUMBER_STATUS.ACTIVE }) {
   s.numbers.push({ id, tenantId, status, e164: null, country: "DE" });

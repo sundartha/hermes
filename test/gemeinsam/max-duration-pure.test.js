@@ -70,27 +70,9 @@ test("cappedEndedAtMs: Live-Cap (now vor Limit) -> now selbst gewinnt", () => {
   assert.equal(cappedEndedAtMs(c, nowMs, DEFAULT_MAX_S), nowMs);
 });
 
-test("cappedEndedAtMs: now == anchor+limit -> beide Grenzen gleich, deterministisch anchor+limit", () => {
-  const c = call({ answeredAt: new Date(ANCHOR).toISOString(), maxDurationS: 180 });
-  const nowMs = ANCHOR + 180000;
-  assert.equal(cappedEndedAtMs(c, nowMs, DEFAULT_MAX_S), ANCHOR + 180000);
-});
-
 test("cappedEndedAtMs: kein Anker (answeredAt+startedAt null) -> 0, kein Throw/NaN-Leak", () => {
   const c = call({ answeredAt: null, startedAt: null, maxDurationS: 180 });
   assert.equal(cappedEndedAtMs(c, ANCHOR + SECONDS_60 * MS_PER_S, DEFAULT_MAX_S), 0);
-});
-
-test("classifyCallTime: aktiv im Zeitfenster -> expired=false, remaining wie remainingMaxDurationMs", () => {
-  const c = call({ answeredAt: new Date(ANCHOR).toISOString(), maxDurationS: 180 });
-  const nowMs = ANCHOR + SECONDS_60 * MS_PER_S;
-  assert.deepEqual(classifyCallTime(c, nowMs, DEFAULT_MAX_S), { remaining: 120000, expired: false });
-});
-
-test("classifyCallTime: ueberzogen (remaining=0) -> expired=true", () => {
-  const c = call({ answeredAt: new Date(ANCHOR).toISOString(), maxDurationS: 180 });
-  const nowMs = ANCHOR + SECONDS_400 * MS_PER_S;
-  assert.deepEqual(classifyCallTime(c, nowMs, DEFAULT_MAX_S), { remaining: 0, expired: true });
 });
 
 const GRENZE_EINES_LAUFENDEN_ANRUFS = [

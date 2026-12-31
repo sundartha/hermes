@@ -1,9 +1,9 @@
 ---
 // Ergebnis eines Auftrags zum Abo. scripts/kundenbereich/abo/meldung.js füllt es.
-const CONTACT = "kontakt@sundartha.com";
+import { CONTACT, CONTACT_WAYS } from "../../../lib/kontakt.js";
 ---
 
 <div id="aboMeldung" class="meldung" role="alert" tabindex="-1" hidden>
   <p id="aboMeldungText"></p>
-  <p id="aboMeldungKontakt" hidden><a href={`mailto:${CONTACT}`}>{CONTACT}</a></p>
+  <p id="aboMeldungKontakt" hidden><a href={CONTACT_WAYS.mailApp}>{CONTACT}</a></p>
 </div>

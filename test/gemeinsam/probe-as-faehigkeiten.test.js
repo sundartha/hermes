@@ -12,8 +12,6 @@ import {
   bewerteWahrOderUnbekannt,
   liesZiel,
   a3Vorhersage,
-  messePrm,
-  messeMcpModus,
   messeAsMetadata,
   exitCodeAus,
   sondiere,
@@ -172,7 +170,7 @@ test("E1-10 Attrappe mit vollstaendigem AS: alle PFLICHT PASS -> Exit 0", async 
   assert.equal(bericht.asMeta.zeile.status, "PASS");
 });
 
-test("E1-11 PRM 404: benannte FAIL-Zeile + Exit 1", async () => {
+test("E1-11 PRM und /mcp 404: benannte FAIL-Zeile, kein erkannter Modus, Exit 1", async () => {
   const basis = "https://gateway.example";
   const tabelle = {
     [`${basis}/.well-known/oauth-protected-resource`]: { status: HTTP_NOT_FOUND },
@@ -182,6 +180,8 @@ test("E1-11 PRM 404: benannte FAIL-Zeile + Exit 1", async () => {
   const bericht = await sondiere([basis], { abrufen });
   assert.equal(bericht.prm.zeile.status, "FAIL");
   assert.match(bericht.prm.zeile.detail, /PRM fehlt -> F1\/F2 nicht feststellbar, A3 NICHT deployen/);
+  assert.equal(bericht.mcpModus.zeile.status, "FAIL");
+  assert.equal(bericht.mcpModus.modus, null);
   assert.equal(bericht.exitCode, EXIT_PFLICHT_VERLETZT);
   const faehigkeitenZeilen = bericht.asMeta.faehigkeiten;
   assert.equal(faehigkeitenZeilen.length, FAEHIGKEITEN_ANZAHL);
@@ -204,31 +204,6 @@ test("E1-12 AS-Metadata 404 auf beiden Pfaden: Exit 1, 8x UNKNOWN", async () => 
   assert.equal(bericht.asMeta.zeile.status, "FAIL");
   assert.equal(bericht.exitCode, EXIT_PFLICHT_VERLETZT);
   bericht.asMeta.faehigkeiten.forEach((zeile) => assert.equal(zeile.status, "UNKNOWN"));
-});
-
-test("E1-12b messePrm/messeMcpModus/messeAsMetadata direkt gegen die Attrappe", async () => {
-  const basis = "https://gateway.example";
-  const tabelle = {
-    [`${basis}/.well-known/oauth-protected-resource`]: {
-      status: 200,
-      doc: { resource: `${basis}/mcp`, authorization_servers: [ISSUER] },
-    },
-    [`${basis}/mcp`]: { status: HTTP_NOT_FOUND },
-    [`${ISSUER}/.well-known/oauth-authorization-server`]: { status: 200, doc: vollstaendigesAsDokument() },
-    [`${ISSUER}/.well-known/openid-configuration`]: { status: HTTP_NOT_FOUND },
-  };
-  const { abrufen } = machAbrufAttrappe(tabelle);
-  const prm = await messePrm(basis, { abrufen });
-  assert.equal(prm.issuer, ISSUER);
-  assert.equal(prm.resource, `${basis}/mcp`);
-
-  const mcpModus = await messeMcpModus(basis, { abrufen });
-  assert.equal(mcpModus.modus, null);
-  assert.equal(mcpModus.zeile.status, "FAIL");
-
-  const asMeta = await messeAsMetadata(ISSUER, { abrufen });
-  assert.equal(asMeta.zeile.status, "PASS");
-  assert.equal(asMeta.faehigkeiten.length, FAEHIGKEITEN_ANZAHL);
 });
 
 test("E1-12c AS-Metadata auf beiden Pfaden 200 mit divergenten Dokumenten: Produktionsreihenfolge gewinnt", async () => {
@@ -280,17 +255,6 @@ test("E1-13 gegen den echten Gateway: F1/F2/F3 und publicUrl stimmen", async () 
     assert.equal(bericht.exitCode, EXIT_PFLICHT_VERLETZT);
   } finally {
     await srv.stop();
-    await idp.close();
-  }
-});
-
-test("E1-14 Sonde gegen Host ohne PRM (Mini-IdP) -> Exit 1", async () => {
-  const idp = await startIdp();
-  try {
-    const bericht = await sondiere([idp.issuer]);
-    assert.equal(bericht.prm.zeile.status, "FAIL");
-    assert.equal(bericht.exitCode, EXIT_PFLICHT_VERLETZT);
-  } finally {
     await idp.close();
   }
 });

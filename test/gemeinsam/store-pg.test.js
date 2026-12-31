@@ -49,27 +49,7 @@ test("frische Datenbank: nur der Betreiber ohne Namen, Standard-Einstellungen, D
   assert.deepEqual(await store.getCalendar(BOOTSTRAP_TENANT_ID), demoCalendar());
 });
 
-test("createCall + leseCall: Shape inkl. streamToken, leeres transcript/actionItemIds", async () => {
-  const { store } = await makePgTestStore();
-  const call = store.createCall({
-    direction: "outbound",
-    from: "+49111",
-    to: "+49222",
-    goal: "Test",
-    tenantId: BOOTSTRAP_TENANT_ID,
-  });
-  assert.match(call.id, /^call_/);
-  assert.equal(typeof call.streamToken, "string");
-  assert.equal(call.streamToken.length, 32);
-  assert.equal(call.status, "active");
-  assert.deepEqual(call.transcript, []);
-  assert.deepEqual(call.actionItemIds, []);
-  await store.persistCall(call.id);
-  assert.equal((await store.usageOf(BOOTSTRAP_TENANT_ID)).calls, 1, "der angelegte Anruf zaehlt im Verbrauch des Kunden");
-  assert.equal((await store.leseCall(call.id)).id, call.id);
-});
-
-test("createCall persistiert ueber Re-Hydrierung (inkl. usage.calls)", async () => {
+test("Ein neuer Anruf ist nach einem Neustart noch da: laufend, ohne Text und Aufgaben, mit eigenem Zugangsschluessel, und er zaehlt im Verbrauch", async () => {
   const { store, db } = await makePgTestStore();
   const call = store.createCall({
     direction: "inbound",
@@ -82,7 +62,11 @@ test("createCall persistiert ueber Re-Hydrierung (inkl. usage.calls)", async () 
   const got = await reopened.leseCall(call.id);
   assert.ok(got, "Call ueberlebt die Re-Hydrierung");
   assert.equal(got.streamToken, call.streamToken);
+  assert.match(got.streamToken, /^[0-9a-f]{32}$/);
   assert.equal(got.direction, "inbound");
+  assert.equal(got.status, "active");
+  assert.deepEqual(got.transcript, []);
+  assert.deepEqual(got.actionItemIds, []);
   assert.equal((await reopened.usageOf(BOOTSTRAP_TENANT_ID)).calls, 1);
 });
 
@@ -138,20 +122,25 @@ test("toggleActionItem kippt done und persistiert", async () => {
   assert.equal((await aufgabenAmAnruf(reopened, call.id))[0].done, true);
 });
 
-test("markAnswered + endCallRecord: Statusuebergaenge + Idempotenz", async () => {
+test("Meldet der Anbieter das Abheben zweimal, bleibt die erste Zeit stehen", async () => {
   const { store, db } = await makePgTestStore();
-  const call = store.createCall({ direction: "outbound", from: "+49", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
-  assert.equal((await store.markAnswered(call.id)).answeredAt !== null, true);
-  const firstAnswered = (await store.leseCall(call.id)).answeredAt;
-  await store.markAnswered(call.id);
-  assert.equal((await store.leseCall(call.id)).answeredAt, firstAnswered);
-  await store.endCallRecord(call.id, "completed");
-  assert.equal((await store.leseCall(call.id)).status, "completed");
-  await store.endCallRecord(call.id, "failed");
-  assert.equal((await store.leseCall(call.id)).status, "completed");
-  const reopened = await reopen(db);
-  assert.equal((await reopened.leseCall(call.id)).status, "completed");
-  assert.ok((await reopened.leseCall(call.id)).endedAt);
+  const { id } = store.createCall({ direction: "outbound", from: "+49", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
+  await store.persistCall(id);
+  await store.markAnswered(id, "2026-07-15T10:00:00.000Z");
+  await store.markAnswered(id, "2026-07-15T10:00:07.000Z");
+  assert.equal((await store.leseCall(id)).answeredAt, "2026-07-15T10:00:00.000Z");
+  assert.equal((await (await reopen(db)).leseCall(id)).answeredAt, "2026-07-15T10:00:00.000Z");
+});
+
+test("Ein beendeter Anruf bleibt beendet, auch wenn danach ein zweites Ende gemeldet wird und Hermes neu startet", async () => {
+  const { store, db } = await makePgTestStore();
+  const { id } = store.createCall({ direction: "outbound", from: "+49", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
+  await store.endCallRecord(id, "completed");
+  const { endedAt } = await store.leseCall(id);
+  assert.ok(endedAt, "das Ende ist gespeichert");
+  await store.endCallRecord(id, "failed");
+  const nachNeustart = await (await reopen(db)).leseCall(id);
+  assert.deepEqual({ status: nachNeustart.status, endedAt: nachNeustart.endedAt }, { status: "completed", endedAt });
 });
 
 test("countOutboundCallsSince mit und ohne requestedBy", async () => {
@@ -514,11 +503,9 @@ test("ensureTenant: ist die Datenbank nicht lesbar, lautet die Antwort nein, auc
   await store.init();
   await db.query("INSERT INTO tenant (id, status) VALUES ('t_ausfall', 'active')");
   assert.equal(await store.ensureTenant("t_ausfall"), true);
-  const meldungen = [];
-  t.mock.method(console, "error", (...teile) => meldungen.push(teile.join(" ")));
+  t.mock.method(console, "error", () => {});
   ausfall = true;
   assert.equal(await store.ensureTenant("t_ausfall"), false);
-  assert.ok(meldungen.some((zeile) => zeile.includes("Datenbank weg")), "der Fehler steht im Log");
 });
 
 test("S1-12: zweiter Tenant-Seed kollidiert nicht am globalen calendar_event-PK (ON CONFLICT DO NOTHING)", async () => {

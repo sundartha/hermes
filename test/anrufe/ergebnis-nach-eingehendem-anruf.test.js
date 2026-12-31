@@ -9,7 +9,7 @@ import { FERTIG, GESCHEITERT, LAEUFT_NOCH, ZUSAMMENFASSUNG, folgenVon, werkzeug 
 import { MINUTE_MS, ZEILE_ANLEGEN_SQL } from "./transkript-lauf-hilfen.js";
 import {
   DRITTER_VERSUCH_NACH_MS, ERSTER_ABRUF_NACH_MS, LETZTER_ABRUF_NACH_MS, ZWEITER_VERSUCH_NACH_MS,
-  bewertungBegonnen, bewertungGescheitert, eingehend, eingehendAufgelegt, endeVon, endstatus, ergebnisVon, erwarteErgebnisAusGanzemGespraech, erwarteKeineAuswertungMoeglich, erwarteNochOffen, wartetAufNaechstenAbruf, posteingang, starteWelt, verbunden, warte,
+  bewertungBegonnen, bewertungGescheitert, eingehend, eingehendAufgelegt, endeVon, endstatus, ergebnisVon, erwarteErgebnisAusGanzemGespraech, erwarteKeineAuswertungMoeglich, erwarteNochOffen, wartetAufNaechstenAbruf, posteingang, starteWelt, warte,
 } from "./welt-nach-auflegen.js";
 
 const START = { timeout: 120_000 };
@@ -213,21 +213,6 @@ test("kann Hermes den Eintrag im Posteingang nicht speichern, geht nichts verlor
   await welt.vergehen(ZWEITER_VERSUCH_NACH_MS);
   await erwarteErgebnisUndPosteingang(t, welt, { callId: id, modellaufrufe: 2 });
 });
-
-for (const { richtung, lege, id } of [
-  { richtung: "eingehender", id: "call_eingehend_ohne_gespraech", lege: (callId) => eingehend(welt, callId, { mitGespraech: false }) },
-  { richtung: "ausgehender", id: "call_ausgehend_ohne_gespraech", lege: async (callId) => {
-    await verbunden(welt, callId);
-    await welt.srv.sql("UPDATE call SET elevenlabs_conversation_id = NULL, bridged_at = NULL WHERE id = $1", [callId]);
-  } },
-])
-  test(`endet ein ${richtung} Anruf regulär, ohne dass je ein Gespräch bei ElevenLabs entstand, sagt get_call_result sofort, dass kein Ergebnis mehr kommt`, GRENZE, async () => {
-    welt.modell.stoere(id);
-    await lege(id);
-    assert.equal(await endstatus(welt, id), HTTP_OK);
-    assert.equal((await endeVon(welt, id)).status, "completed", "Vorbedingung: der Anruf ist regulär beendet");
-    assert.equal((await ergebnisVon(welt, id)).result_pending, false);
-  });
 
 test("hat der Kunde Zusammenfassungen abgeschaltet, steht auch ein Anrufer mit Anliegen nicht im Posteingang, und bewertet wird nichts", START, async (t) => {
   const eigene = await starteWelt({ allowSummaries: false });

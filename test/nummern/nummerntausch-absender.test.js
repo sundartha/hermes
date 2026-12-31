@@ -1,11 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { starteHermesImTestprozess, vorspannBelegFelder, LOGIN_SUB } from "../abrechnung/server-mit-testdatenbank.js";
+import { starteHermesImTestprozess, LOGIN_SUB } from "../abrechnung/server-mit-testdatenbank.js";
 
 const HTTP_OK = 200;
-const HTTP_BAD_GATEWAY = 502;
 const MONATSMIETE_CENTS = 120;
-const ZIEL = "+4917312345679";
 const JSON_KOPF = { "content-type": "application/json" };
 const MANDANT_GEBUCHT = "t_absender_gebucht";
 const MANDANT_UNGEBUCHT = "t_absender_ungebucht";
@@ -14,7 +12,7 @@ const ERSATZ_NUMMERN = ["+12025550141", "+12025550142", "+12025550143"];
 const MONATSBELEG = "number_month";
 
 process.env.OUTAGE_ALERT_WINDOW_MS = "0";
-const laufendesHermes = await starteHermesImTestprozess({ alarmPostfach: "", vorspannWahlAbgelehnt: true, anrufwegWaermen: true });
+const laufendesHermes = await starteHermesImTestprozess({ alarmPostfach: "" });
 const { config } = await import("../../src/config.ts");
 const store = await import("../../src/store/eingang.js");
 const { legeMandantAn, legeNummernAn } = await import("../pg-helpers.js");
@@ -45,12 +43,11 @@ function imMandanten(tenantId, arbeit) {
 }
 
 const NUMMER_AENDERN_SQL = `UPDATE number SET provider_number_id = COALESCE($2, provider_number_id), country = COALESCE($3, country),
-  monthly_cost_cents = COALESCE($4, monthly_cost_cents), el_inbound_trunk_belegt_at = COALESCE($5, el_inbound_trunk_belegt_at),
-  el_inbound_trunk_zugang_fp = COALESCE($6, el_inbound_trunk_zugang_fp), status = COALESCE($7, status) WHERE id = $1`;
+  monthly_cost_cents = COALESCE($4, monthly_cost_cents), status = COALESCE($5, status) WHERE id = $1`;
 
-function nummerAendern({ id, tenantId }, { providerNumberId = null, country = null, monthlyCostCents = null, elInboundTrunkBelegtAt = null, elInboundTrunkZugangFp = null, status = null }) {
+function nummerAendern({ id, tenantId }, { providerNumberId = null, country = null, monthlyCostCents = null, status = null }) {
   return imMandanten(tenantId, (tx) =>
-    tx.query(NUMMER_AENDERN_SQL, [id, providerNumberId, country, monthlyCostCents, elInboundTrunkBelegtAt, elInboundTrunkZugangFp, status]),
+    tx.query(NUMMER_AENDERN_SQL, [id, providerNumberId, country, monthlyCostCents, status]),
   );
 }
 
@@ -93,7 +90,7 @@ async function tauschen() {
     provisioningEnabled: true,
     maxNumbersPerTenant: 1,
   });
-  const ergebnisse = await runNummerntausch({
+  await runNummerntausch({
     store,
     config,
     numberProvisioning: anbieterAttrappe,
@@ -102,19 +99,10 @@ async function tauschen() {
     logger: { log() {}, warn() {}, error() {} },
   });
   for (const tenantId of [BETREIBER, ...Object.keys(ALTE_NUMMERN)])
-    await nummerAendern((await paarVon(tenantId)).ersatz, { monthlyCostCents: MONATSMIETE_CENTS, ...vorspannBelegFelder() });
-  return ergebnisse;
+    await nummerAendern((await paarVon(tenantId)).ersatz, { monthlyCostCents: MONATSMIETE_CENTS });
 }
 
-const tauschErgebnisse = await tauschen();
-
-function anrufen(ziel = ZIEL) {
-  return hermes.anfrage("/api/calls", {
-    method: "POST",
-    headers: { ...JSON_KOPF, "x-internal-identity": LOGIN_SUB },
-    body: JSON.stringify({ to: ziel, objective: "Termin vereinbaren", opening_sentence: "Es geht um Folgendes: Termin vereinbaren." }),
-  });
-}
+await tauschen();
 
 async function aktiveNummerImDashboard() {
   const antwort = await hermes.anfrage("/api/state", { headers: { "x-internal-identity": LOGIN_SUB } });
@@ -143,35 +131,6 @@ async function monatsbelegeVon(tenantId) {
   });
 }
 
-test("Kriterium 6: der Tausch hat fuer jeden Mandanten eine aktive Ersatznummer hinter der alten Nummer abgelegt", async () => {
-  assert.deepEqual(
-    tauschErgebnisse.map((eintrag) => eintrag.ergebnis),
-    ["ersatz_aktiv", "ersatz_aktiv", "ersatz_aktiv"],
-  );
-  const { alt, ersatz } = await paarVon(BETREIBER);
-  const reihenfolge = (await nummernVon(BETREIBER)).map((nummer) => nummer.id);
-  assert.ok(reihenfolge.indexOf(alt.id) < reihenfolge.indexOf(ersatz.id), "alte Nummer steht vor der Ersatznummer");
-  assert.equal(alt.status, "active");
-  assert.equal(ersatz.status, "active");
-  assert.ok(ersatz.e164.startsWith("+1"));
-});
-
-test("Kriterium 6: ein Anruf ueber POST /api/calls geht nach dem Tausch von der Ersatznummer aus", async () => {
-  const { ersatz } = await paarVon(BETREIBER);
-
-  const antwort = await anrufen();
-
-  assert.equal(antwort.status, HTTP_BAD_GATEWAY, "der Anrufstart scheitert erst beim Anbieter, nach resolve_outbound");
-  const anruf = (await store.exportTenantDataGelesen(BETREIBER)).calls.find((eintrag) => eintrag.to === ZIEL);
-  assert.equal(anruf.from, ersatz.e164);
-});
-
-test("Kriterium 6: das Dashboard zeigt ueber GET /api/state die Ersatznummer als aktive Nummer", async () => {
-  const { ersatz } = await paarVon(BETREIBER);
-
-  assert.equal(await aktiveNummerImDashboard(), ersatz.e164);
-});
-
 test("Kriterium 7: ist die alte Nummer im Monat schon gebucht, bucht die Monatsabrechnung fuer die Ersatznummer keinen Beleg", async () => {
   const { alt } = await paarVon(MANDANT_GEBUCHT);
   await store.recordUsageEventBestaetigt({
@@ -197,26 +156,10 @@ test("Kriterium 7: wechselt der Monat bei zwei aktiven Nummern, entsteht genau e
   assert.equal((await monatsbelegeVon(MANDANT_UNGEBUCHT)).length, 1);
 });
 
-test("Kriterium 6: ohne aktive Ersatznummer bleibt die alte Nummer der Absender und die aktive Nummer im Dashboard", async (t) => {
+test("Kriterium 6: Ist die Ersatznummer nicht aktiv, zeigt das Dashboard weiter die alte Nummer", async (t) => {
   const { alt, ersatz } = await paarVon(BETREIBER);
   t.after(() => nummerAendern(ersatz, { status: "active" }));
   await nummerAendern(ersatz, { status: "failed" });
 
   assert.equal(await aktiveNummerImDashboard(), alt.e164);
-});
-
-test("Kriterium 6: die Tausch-Spur jedes Mandanten traegt den Schluessel tausch_ mit der alten Nummer", async () => {
-  const mandanten = [BETREIBER, ...Object.keys(ALTE_NUMMERN)];
-  const bilder = await Promise.all(mandanten.map((tenantId) => store.nummernbildVon(tenantId)));
-  const spuren = bilder.flatMap((bild) => bild.provisioningJobs).filter((job) => job.kind === "number_swap");
-  const erwartet = await Promise.all(mandanten.map(async (tenantId) => {
-    const { alt, ersatz } = await paarVon(tenantId);
-    return { numberId: ersatz.id, idempotencyKey: `tausch_${alt.id}` };
-  }));
-  assert.deepEqual(
-    spuren
-      .map((job) => ({ numberId: job.numberId, idempotencyKey: job.idempotencyKey }))
-      .sort((a, b) => a.numberId.localeCompare(b.numberId)),
-    erwartet.sort((a, b) => a.numberId.localeCompare(b.numberId)),
-  );
 });

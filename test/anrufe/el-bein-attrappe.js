@@ -23,8 +23,8 @@ export function setzeVorAuflegenHaken(haken) {
 
 const vorHangupAntwort = (url) => (url.endsWith("/actions/hangup") ? vorAuflegenHaken(url) : undefined);
 
-function ohneWahlBeantwortet(url, res, abgelehnteWiedergaben) {
-  if (abgelehnteWiedergaben.has(url)) {
+function ohneWahlBeantwortet(url, res, abgelehnteBefehle) {
+  if (abgelehnteBefehle.has(url)) {
     res.writeHead(HTTP_SERVER_FEHLER, { "content-type": "application/json" });
     res.end(JSON.stringify({ errors: [{ code: "99", title: "Fehler" }] }));
     return true;
@@ -66,7 +66,7 @@ export async function starteAttrappe(vorElAntwort = async () => {}, wahlAblehnun
   const waehlaufrufe = [];
   const rohkoerper = [];
   const ereignisse = new EventEmitter();
-  const abgelehnteWiedergaben = new Set();
+  const abgelehnteBefehle = new Set();
   const halten = zurueckhaltung();
   const vorWahl = (befehl, res) => {
     if (!befehl) return undefined;
@@ -83,7 +83,7 @@ export async function starteAttrappe(vorElAntwort = async () => {}, wahlAblehnun
       const gehalten = halten.pruefe(req.url, roh, res);
       ereignisse.emit("aenderung");
       await gehalten;
-      if (ohneWahlBeantwortet(req.url, res, abgelehnteWiedergaben)) return;
+      if (ohneWahlBeantwortet(req.url, res, abgelehnteBefehle)) return;
       await vorHangupAntwort(req.url);
       const waehlaufruf = req.url === "/v2/calls" ? JSON.parse(roh) : null;
       if (waehlaufruf) waehlaufrufe.push(waehlaufruf);
@@ -113,7 +113,8 @@ export async function starteAttrappe(vorElAntwort = async () => {}, wahlAblehnun
     rohkoerper,
     ereignisse,
     halteZurueck: halten.beginne,
-    lehneWiedergabeAb: (callId) => abgelehnteWiedergaben.add(`/v2/calls/${calleeVon(callId)}/actions/playback_start`),
+    lehneWiedergabeAb: (callId) => abgelehnteBefehle.add(`/v2/calls/${calleeVon(callId)}/actions/playback_start`),
+    lehneAuflegenAb: (leitung) => abgelehnteBefehle.add(`/v2/calls/${leitung}/actions/hangup`),
     halteAntwortZurueck: (pfad) => halten.beginne((gerufen) => gerufen === pfad).gibFrei,
     url: `http://127.0.0.1:${server.address().port}`,
     close: () => {

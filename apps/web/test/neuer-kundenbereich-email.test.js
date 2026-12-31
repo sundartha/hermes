@@ -14,7 +14,7 @@ const OTHER_EMAIL = "ganz.richtig@kunde.example";
 const POLLED_AGAIN = 2;
 const NEXT_LOOK_AT_ACCOUNT_MS = 4000;
 const CHANGE = /^(?:Ändern|Change)$/;
-const SAVE = /^Speichern$/;
+const SAVE = /^(?:Speichern|Save)$/;
 
 const stateRequests = (tab) => tab.requests.filter((url) => new URL(url).pathname === STATE_PATH).length;
 
@@ -233,4 +233,123 @@ describe("Kundenbereich: Der Käufer ändert erst sein Handy und dann seine E-Ma
       });
     });
   }
+});
+
+const LONG_EMAIL = "vorname.nachname@beispielfirma.de";
+const IPHONE = Object.freeze({ width: 402, height: 714 });
+const LARGE_IPHONE = Object.freeze({ width: 440, height: 800 });
+const IPAD = Object.freeze({ width: 820, height: 1106 });
+const COMPUTER = Object.freeze({ width: 1440, height: 900 });
+const SMALLEST_TAP_HEIGHT = 44;
+const ROUNDING = 1;
+const EMAIL_IN_CARD = `${EMAIL_ROW}.querySelector("p")`;
+const WINDOW_LAYOUT = `(() => {
+  const boxOf = (element) => {
+    const { top, bottom, left, right, width, height } = element.getBoundingClientRect();
+    return { top, bottom, left, right, width, height };
+  };
+  const field = ${EMAIL_FIELD};
+  return { field: boxOf(field), save: boxOf(${button(SAVE)}), hiddenText: field.scrollWidth - field.clientWidth };
+})()`;
+const EMAIL_LINES = `(() => {
+  const walker = document.createTreeWalker(${EMAIL_IN_CARD}, NodeFilter.SHOW_TEXT);
+  const lines = [];
+  while (walker.nextNode()) {
+    const { data } = walker.currentNode;
+    for (let at = 0; at < data.length; at += 1) {
+      const range = document.createRange();
+      range.setStart(walker.currentNode, at);
+      range.setEnd(walker.currentNode, at + 1);
+      const [{ top, height }] = range.getClientRects();
+      const line = lines.at(-1);
+      if (line && Math.abs(line.top - top) < height / 2) line.text += data[at];
+      else lines.push({ top, text: data[at] });
+    }
+  }
+  return lines.map(({ text }) => text);
+})()`;
+const SELECTED_EMAIL = `(() => {
+  getSelection().selectAllChildren(${EMAIL_IN_CARD});
+  return getSelection().toString();
+})()`;
+
+async function layoutOfWindow({ size, browserLanguage }) {
+  let layout;
+  await visit({ ...correctableCustomer({ accountEmail: LONG_EMAIL }), size, browserLanguage }, async ({ tab }) => {
+    await openEmailWindow(tab);
+    await tab.settle();
+    layout = await tab.evaluate(WINDOW_LAYOUT);
+  });
+  return layout;
+}
+
+async function withEmailInCard(accountEmail, check) {
+  await visit({ ...correctableCustomer({ accountEmail }), size: IPHONE }, async ({ tab }) => {
+    await tab.until("In der Karte steht eine Zeile mit der E-Mail und „Ändern“", `Boolean(${OPEN_EMAIL_WINDOW})`);
+    await tab.settle();
+    await check(tab);
+  });
+}
+
+function assertWidth(actual, expected) {
+  assert.ok(Math.abs(actual - expected) <= ROUNDING, `Das Feld ist ${actual.toFixed(1)} px breit statt ${expected} px`);
+}
+
+describe("Kundenbereich: Der Käufer sieht seine E-Mail-Adresse ganz, wenn er sie prüft und ändert", { skip: SKIP }, () => {
+  for (const { size, browserLanguage, windowContentWidth } of [
+    { size: IPHONE, browserLanguage: "de-DE", windowContentWidth: 362 },
+    { size: IPHONE, browserLanguage: "en-US", windowContentWidth: 362 },
+    { size: LARGE_IPHONE, browserLanguage: "de-DE", windowContentWidth: 400 },
+    { size: LARGE_IPHONE, browserLanguage: "en-US", windowContentWidth: 400 },
+  ]) {
+    test(`Am Handy (${size.width} × ${size.height} px, ${browserLanguage}) füllt das Feld das Fenster, die Adresse passt ganz hinein, und „Speichern“ steht darunter`, { timeout: ZEITGRENZE_MS }, async () => {
+      const { field, save, hiddenText } = await layoutOfWindow({ size, browserLanguage });
+      assertWidth(field.width, windowContentWidth);
+      assert.ok(save.top >= field.bottom, `„Speichern“ beginnt bei ${save.top} px, das Feld endet erst bei ${field.bottom} px`);
+      assert.ok(save.height >= SMALLEST_TAP_HEIGHT, `„Speichern“ ist nur ${save.height} px hoch statt mindestens ${SMALLEST_TAP_HEIGHT} px`);
+      assert.ok(hiddenText <= 0, `Von der Adresse sind ${hiddenText} px im Feld abgeschnitten`);
+    });
+  }
+
+  for (const { size, browserLanguage, fieldWidth } of [
+    { size: IPAD, browserLanguage: "de-DE", fieldWidth: 460 },
+    { size: IPAD, browserLanguage: "en-US", fieldWidth: 501 },
+    { size: COMPUTER, browserLanguage: "de-DE", fieldWidth: 460 },
+    { size: COMPUTER, browserLanguage: "en-US", fieldWidth: 501 },
+  ]) {
+    test(`Auf iPad und Rechner (${size.width} × ${size.height} px, ${browserLanguage}) steht „Speichern“ rechts neben dem Feld`, { timeout: ZEITGRENZE_MS }, async () => {
+      const { field, save } = await layoutOfWindow({ size, browserLanguage });
+      assertWidth(field.width, fieldWidth);
+      assert.ok(save.left >= field.right, `„Speichern“ beginnt bei ${save.left} px, das Feld endet erst bei ${field.right} px`);
+      assert.ok(save.top < field.bottom && save.bottom > field.top, `„Speichern“ (${save.top} bis ${save.bottom} px) steht nicht auf der Höhe des Feldes (${field.top} bis ${field.bottom} px)`);
+    });
+  }
+
+  for (const { email, lines } of [
+    { email: LONG_EMAIL, lines: ["vorname.nachname", "@beispielfirma.de"] },
+    { email: "vorname.nachname@beispiel-firma.de", lines: ["vorname.nachname", "@beispiel-firma.de"] },
+    { email: "kunde@example.com", lines: ["kunde@example.com"] },
+  ]) {
+    test(`Am Handy steht ${email} in der Karte so da: ${lines.join(" / ")}`, { timeout: ZEITGRENZE_MS }, async () => {
+      await withEmailInCard(email, async (tab) => {
+        assert.deepEqual(await tab.evaluate(EMAIL_LINES), lines);
+      });
+    });
+  }
+
+  test("Sind am Handy beide Teile der Adresse zu lang für eine Zeile, beginnt trotzdem eine Zeile mit dem @, und die Seite lässt sich nicht seitlich schieben", { timeout: ZEITGRENZE_MS }, async () => {
+    await withEmailInCard("maximilianefriederikevonundzuhohenlohelangenburg@kundenbuchhaltungsueddeutschland.example", async (tab) => {
+      const lines = await tab.evaluate(EMAIL_LINES);
+      assert.ok(lines.some((line) => line.startsWith("@")), `Keine Zeile beginnt mit „@“ (gesehen: ${lines.join(" / ")})`);
+      assert.equal(await tab.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth"), 0, "So viele px lässt sich die Seite seitlich schieben");
+    });
+  });
+
+  test("Wer die umgebrochene Adresse in der Karte markiert, kopiert genau die Adresse, und nach „Ändern“ steht genau sie im Feld", { timeout: ZEITGRENZE_MS }, async () => {
+    await withEmailInCard(LONG_EMAIL, async (tab) => {
+      assert.equal(await tab.evaluate(SELECTED_EMAIL), LONG_EMAIL, "Der markierte Text ist nicht genau die Adresse");
+      await openEmailWindow(tab);
+      assert.equal(await typedEmail(tab), LONG_EMAIL, "Im Feld steht nicht genau die Adresse");
+    });
+  });
 });

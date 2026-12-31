@@ -76,6 +76,7 @@ test("pruneOldData loescht nur Altes und Beendetes", async () => {
   assert.ok(!callIds.includes("call_old_done"), "alter beendeter Call ist weg (samt Transkript)");
   assert.ok(callIds.includes("call_fresh_done"), "frischer beendeter Call bleibt");
   assert.ok(callIds.includes("call_old_active"), "aktiver Call bleibt trotz Alter");
+  assert.ok(!JSON.stringify(s).includes("altes Transkript"), "auch der Text des alten Gesprächs steht nicht mehr in der Datenbank");
 
   assert.deepEqual(
     s.notifications.map((n) => n.id),
@@ -85,23 +86,6 @@ test("pruneOldData loescht nur Altes und Beendetes", async () => {
   const itemIds = s.actionItems.map((a) => a.id);
   assert.ok(!itemIds.includes("ai_old_done"), "erledigtes altes Item ist weg");
   assert.ok(!itemIds.includes("ai_old_open"), "offenes altes Item ist auch weg");
-});
-
-test("Loeschung ist persistiert (in der Datenbank)", async () => {
-  const gespeichert = await leseAusDatenbank();
-  assert.ok(!JSON.stringify(gespeichert).includes("altes Transkript"));
-  assert.ok(gespeichert.calls.some((c) => c.id === "call_old_active"));
-});
-
-test("RETENTION_DAYS=0 schaltet die Retention ab", async () => {
-  const countsBefore = (await leseAusDatenbank()).calls.length;
-  assert.deepEqual(await store.pruneOldData(0), {
-    calls: 0,
-    notifications: 0,
-    actionItems: 0,
-    resultEvidence: 0,
-  });
-  assert.equal((await leseAusDatenbank()).calls.length, countsBefore);
 });
 
 test("6579: pruneOldData behaelt laufende Anrufe jeden Alters, beendete ohne Endezeit und den genau an der Grenze beendeten", async (t) => {
@@ -125,9 +109,12 @@ test("6579: pruneOldData behaelt laufende Anrufe jeden Alters, beendete ohne End
   assert.deepEqual(geblieben, ["call_grenze_laufend", "call_grenze_ohne_ende", "call_grenze_genau"]);
 });
 
-test("8455: RETENTION_DAYS=0 behaelt auch alte Aktionspunkte, ob offen oder erledigt", async () => {
+test("8455: RETENTION_DAYS=0 behaelt alte Anrufe, Meldungen und Aktionspunkte, ob offen oder erledigt", async () => {
   await saeeBestand(db, {
-    calls: [seedCall({ id: "call_fresh_bei_null", status: "completed", startedAt: FRESH, endedAt: FRESH })],
+    calls: [
+      seedCall({ id: "call_fresh_bei_null", status: "completed", startedAt: FRESH, endedAt: FRESH }),
+      seedCall({ id: "call_old_bei_null", status: "completed", startedAt: OLD, endedAt: OLD }),
+    ],
     actionItems: [
       {
         id: "ai_old_done_bei_null",
@@ -147,9 +134,12 @@ test("8455: RETENTION_DAYS=0 behaelt auch alte Aktionspunkte, ob offen oder erle
       },
     ],
   });
-  const entfernt = await store.pruneOldData(0);
-  assert.equal(entfernt.actionItems, 0, "bei abgeschalteter Aufbewahrung darf kein Aktionspunkt geloescht werden");
-  const itemIds = (await leseAusDatenbank()).actionItems.map((a) => a.id);
+  await db.query(MELDUNG_SAEEN_SQL, ["nt_old_bei_null", BOOTSTRAP_TENANT_ID, "alt", "", null, OLD]);
+  assert.deepEqual(await store.pruneOldData(0), { calls: 0, notifications: 0, actionItems: 0, resultEvidence: 0 });
+  const bestand = await leseAusDatenbank();
+  assert.ok(bestand.calls.some((c) => c.id === "call_old_bei_null"), "der alte beendete Anruf steht weiter in der Datenbank");
+  assert.ok(bestand.notifications.some((n) => n.id === "nt_old_bei_null"), "die alte Meldung steht weiter in der Datenbank");
+  const itemIds = bestand.actionItems.map((a) => a.id);
   assert.ok(itemIds.includes("ai_old_done_bei_null"), "der alte erledigte Aktionspunkt steht weiter in der Datenbank");
   assert.ok(itemIds.includes("ai_old_open_bei_null"), "der alte offene Aktionspunkt steht weiter in der Datenbank");
 });

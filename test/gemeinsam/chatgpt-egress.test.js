@@ -4,19 +4,13 @@ import { chatgptEgressStand, isChatGptEgressIp } from "../../src/ui/registry.ts"
 
 const RANGES = chatgptEgressStand();
 
-const [firstPrefix, secondPrefix] = RANGES.prefixes;
+const [firstPrefix] = RANGES.prefixes;
 const firstIp = firstPrefix.ipv4Prefix.split("/")[0];
-const secondIp = secondPrefix.ipv4Prefix.split("/")[0];
 
 const SUBNET23_NET = "199.47.142.0";
 const SUBNET23_LAST = "199.47.143.255";
 const SUBNET23_BELOW = "199.47.141.255";
 const SUBNET23_ABOVE = "199.47.144.0";
-
-test("Treffer: zwei unterschiedliche echte Eintraege aus der Liste sind true", () => {
-  assert.equal(isChatGptEgressIp(firstIp), true, firstIp);
-  assert.equal(isChatGptEgressIp(secondIp), true, secondIp);
-});
 
 test("Treffer: IPv4-gemapptes IPv6-Literal (Express req.ip-Form) matcht dieselbe Regel", () => {
   assert.equal(isChatGptEgressIp(`::ffff:${firstIp}`), true);

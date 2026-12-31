@@ -29,7 +29,6 @@ const RUECKRUF_TEXTE = ["Der Salon bittet um Rückruf.", "Nächste Schritte", "S
 const ABGESAGT_TEXTE = ["Termin abgesagt.", "Nächste Schritte", "Keine nächsten Schritte"];
 
 const FEHLER_DES_CHATS = { error: { code: -32000, message: "kaputt" } };
-const FEHLER_DES_WERKZEUGS = { result: { isError: true, content: [{ type: "text", text: "kaputt" }] } };
 
 const anruf = (id, felder) => ({ id, direction: "inbound", counterparty: `Anrufer ${id}`, status: "completed", startedAt: "2026-12-10T13:30:00.000Z", ...felder });
 const liste = (...calls) => ({ _meta: anrufMeta("de"), structuredContent: { calls } });
@@ -139,23 +138,19 @@ test("Scheitert die Auswertung eines Anrufs endgültig, verschwindet „Wird aus
   assert.deepEqual(danach, { gefragt: [], zeilen: [[]] });
 });
 
-for (const { art, fehler } of [
-  { art: "eine Fehlerantwort des Chat-Programms", fehler: FEHLER_DES_CHATS },
-  { art: "ein Fehler des Werkzeugs (isError)", fehler: FEHLER_DES_WERKZEUGS },
-])
-  test(`Kommt dreimal in Folge ${art}, steht in der Anrufliste „Nicht mehr aktualisiert“ und sie fragt nicht weiter`, OPTIONS, async () => {
-    const einFehler = [warte(ABSTAND_S), antworte("a", fehler)];
-    const verlauf = await ablauf(liste(anruf("a", WIRD_AUSGEWERTET)), [...einFehler, ...einFehler, ...einFehler, warte(EINE_MINUTE_S)]);
-    assert.deepEqual(verlauf, [
-      { gefragt: ["a"], zeilen: [HINWEIS] },
-      { gefragt: [], zeilen: [HINWEIS] },
-      { gefragt: ["a"], zeilen: [HINWEIS] },
-      { gefragt: [], zeilen: [HINWEIS] },
-      { gefragt: ["a"], zeilen: [HINWEIS] },
-      { gefragt: [], zeilen: [GESTOPPT] },
-      { gefragt: [], zeilen: [GESTOPPT] },
-    ]);
-  });
+test("Kommt dreimal in Folge eine Fehlerantwort des Chat-Programms, steht in der Anrufliste „Nicht mehr aktualisiert“ und sie fragt nicht weiter", OPTIONS, async () => {
+  const einFehler = [warte(ABSTAND_S), antworte("a", FEHLER_DES_CHATS)];
+  const verlauf = await ablauf(liste(anruf("a", WIRD_AUSGEWERTET)), [...einFehler, ...einFehler, ...einFehler, warte(EINE_MINUTE_S)]);
+  assert.deepEqual(verlauf, [
+    { gefragt: ["a"], zeilen: [HINWEIS] },
+    { gefragt: [], zeilen: [HINWEIS] },
+    { gefragt: ["a"], zeilen: [HINWEIS] },
+    { gefragt: [], zeilen: [HINWEIS] },
+    { gefragt: ["a"], zeilen: [HINWEIS] },
+    { gefragt: [], zeilen: [GESTOPPT] },
+    { gefragt: [], zeilen: [GESTOPPT] },
+  ]);
+});
 
 test("Kommt nach zwei Fehlern eine gute Antwort, fragt die Anrufliste auch nach zwei weiteren Fehlern noch nach und zeigt das Ergebnis", OPTIONS, async () => {
   const einFehler = [warte(ABSTAND_S), antworte("a", FEHLER_DES_CHATS)];

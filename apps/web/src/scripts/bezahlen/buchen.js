@@ -1,6 +1,6 @@
 import { ApiError, HTTP_FORBIDDEN, HTTP_UNAUTHORIZED, confirmCheckoutReady, startCheckoutSession } from "../../lib/api.js";
 import { applyStaticTranslations, fuelleText, t } from "../../lib/i18n.js";
-import { ladeStripe, stripeAussehen } from "../../lib/stripe-laden.js";
+import { NAME_AUF_DER_KARTE, ladeStripe, stripeAussehen } from "../../lib/stripe-laden.js";
 import { landNamen, ordnungszahl, talkTimeSentence } from "../../lib/subscribe.js";
 import { meldeFokusWieEinEigenesFeld } from "./benutzung.js";
 import { bereiteGutscheinVor, zeigeGutschein } from "./gutschein.js";
@@ -70,7 +70,12 @@ async function haltZustimmungFest(actions, angaben) {
 
 const meldeAktuell = (kauf, id, text) => !kauf.verworfen() && melde(id, text);
 
-async function bestaetige(kauf, { name, email }, gezeigt) {
+const ZAHLUNGSFELD = Object.freeze({
+  pruefe: (actions) => actions.validateElements(),
+  zurBestaetigung: {},
+});
+
+async function bestaetige(kauf, { angaben: { name, email }, gezeigt, zahlungsmittel }) {
   const { actions, zeige } = kauf;
   if (name !== null) {
     const benannt = await actions.updateIndividualName(name);
@@ -78,23 +83,23 @@ async function bestaetige(kauf, { name, email }, gezeigt) {
   }
   if (!zeige(actions.getSession())) return false;
   if (kauf.gezeigterPreis() !== gezeigt) return melde("kaufMeldung", t("buchen.betragGeaendert"));
-  const ergebnis = await actions.confirm({ email });
+  const ergebnis = await actions.confirm({ email, ...zahlungsmittel.zurBestaetigung });
   if (ergebnis.type === "error") return meldeAktuell(kauf, "zahlungsHinweis", ergebnis.error.message);
   return true;
 }
 
-async function bezahle(kauf, angaben) {
+async function bezahle(kauf, auftrag) {
   const { actions } = kauf;
-  const gezeigt = kauf.gezeigterPreis();
+  const { angaben, zahlungsmittel } = auftrag;
   await kauf.gutschein.fertig();
   if (kauf.verworfen()) return false;
-  const karte = await actions.validateElements();
+  const pruefung = await zahlungsmittel.pruefe(actions);
   if (kauf.verworfen()) return false;
-  if (karte.type === "error") return melde("zahlungsHinweis", karte.error.message);
+  if (pruefung.type === "error") return melde("zahlungsHinweis", pruefung.error.message);
   const ablehnung = await haltZustimmungFest(actions, { kasse: kauf.kasse, email: angaben.email, fassung: kauf.fassung() });
   if (kauf.verworfen()) return false;
   if (ablehnung) return nachAblehnung(ablehnung, { kauf, ansicht: kauf.ansicht, neueKasse: kauf.neueKasse });
-  return bestaetige(kauf, angaben, gezeigt);
+  return bestaetige(kauf, auftrag);
 }
 
 let verwerfeKasse = () => {};
@@ -156,11 +161,19 @@ async function zeigeBestellung(plan, sitzung, ansicht) {
       fassung = neue;
     },
   };
-  bereiteFormularVor({ kontoEmail: email, zustimmungText: zustimmung.text, bezahle: (angaben) => bezahle(kauf, angaben) });
+  bereiteFormularVor({
+    kontoEmail: email,
+    aboBeendet: Boolean(email) && email === ansicht.kontoMitBeendetemAbo,
+    zustimmungText: zustimmung.text,
+    bezahle: (angaben) => bezahle(kauf, { angaben, gezeigt: kauf.gezeigterPreis(), zahlungsmittel: ZAHLUNGSFELD }),
+  });
   trageNummernlandEin(nummernlaender);
   trageTarifEin(plan);
   ansicht.zeige("bestellung");
-  zahlungsfeld = checkout.createPaymentElement({ wallets: { link: "never" } });
+  zahlungsfeld = checkout.createPaymentElement({
+    wallets: { link: "never" },
+    fields: NAME_AUF_DER_KARTE,
+  });
   zahlungsfeld.on("loaderror", ({ error }) => {
     console.error("[bezahlen]", error);
     gibAuf("zahlungLaedtNicht");

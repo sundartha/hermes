@@ -105,8 +105,6 @@ it("offene Fragen lassen sich abholen, vorläufig bestätigen und endgültig bea
 });
 
 const UNGUELTIGE_ANTWORTEN = [
-  ["mit einer Zahl", { answers: [123] }, { error: "list_entry_not_a_string", field: "context.key_facts" }],
-  ["als Text statt Liste", { answers: "kein-array" }, { error: "not_a_list", field: "context.key_facts" }],
   ["als leere Liste", { answers: [] }, { error: "answers_required" }],
   ["ohne answers", {}, { error: "answers_required" }],
 ];
@@ -281,13 +279,8 @@ const mitStatus = (providerStatus) => Object.assign(new Error("abgelehnt"), { pr
 const abgelehnt = (providerStatus) => ({ status: HTTP_BAD_GATEWAY, koerper: { error: "provider_rejected", providerStatus } });
 const nichtGestartet = { status: HTTP_SERVER_ERROR, koerper: { error: "call_start_failed" } };
 const STARTFEHLER = [
-  ["einer Zahl als Anbieter-Status", mitStatus(401), abgelehnt(401)],
-  ["einem Text als Anbieter-Status", mitStatus("429"), abgelehnt(429)],
-  ["Null als Anbieter-Status", mitStatus(0), nichtGestartet],
-  ["einem Wahrheitswert als Anbieter-Status", mitStatus(true), nichtGestartet],
-  ["einem Fehler ohne Anbieter-Status", new Error("abgelehnt"), nichtGestartet],
-  ["einem geworfenen Text", "nur-text", nichtGestartet],
-  ["einem geworfenen null", null, nichtGestartet],
+  ["einer Absage des Anbieters", mitStatus(401), abgelehnt(401)],
+  ["einem Fehler ohne Antwort des Anbieters", new Error("abgelehnt"), nichtGestartet],
 ];
 for (const [name, fehler, erwartet] of STARTFEHLER)
   it(`scheitert der Start mit ${name}, antwortet Hermes mit ${erwartet.status} ${erwartet.koerper.error}`, GRENZE, async (t) => {

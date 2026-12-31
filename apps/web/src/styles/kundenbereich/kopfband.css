@@ -57,7 +57,9 @@
   gap: 0.25rem 1.75rem;
 }
 
+/* Liegt beim Tippen über dem Textkasten der Überschrift, der darüberragt. */
 .kb .kb-marke {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 0.42em;
@@ -160,6 +162,19 @@
 
 .kb-anmelden .kb-knopf {
   margin-top: 1.375rem;
+}
+
+/* Trefferfläche: 44 px hoch. Der kleinere Abstand gleicht die höhere Zeile aus. */
+@media (pointer: coarse) {
+  .kb-nach-kauf a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+
+  .kb-nach-kauf p:has(> a) {
+    margin-top: 0.25rem;
+  }
 }
 
 /* Der Flügel schwebt neben der Überschrift und berührt weder Text noch Büste. */
@@ -502,6 +517,8 @@ body.kb:has(.kb-anmelden:not([hidden])) .kb-band {
 }
 
 body.kb:has(.kb-anmelden:not([hidden])) .kb-innen {
+  --weite: 6.5;
+
   position: relative;
   display: grid;
   flex: 1 0 auto;
@@ -515,7 +532,7 @@ body.kb:has(.kb-anmelden:not([hidden])) .kb-kopf {
 }
 
 body.kb:has(.kb-anmelden:not([hidden])) .kb-anmelden h1 {
-  max-width: 6.5em;
+  max-width: calc(var(--weite) * 1em);
 }
 
 body.kb:has(.kb-anmelden:not([hidden])) .kb-buehne {
@@ -547,6 +564,8 @@ body.kb:has(.kb-anmelden:not([hidden])) .kb-bueste {
 /* Breit: links der Text, rechts Caesar. */
 @media (min-width: 1000px) and (min-aspect-ratio: 1/1) {
   body.kb:has(.kb-anmelden:not([hidden])) .kb-innen {
+    --titel: min(6rem, 6.6vw);
+
     grid-template: "leiste leiste" auto "kopf buehne" minmax(17rem, 1fr) "schild schild" var(--boden) / minmax(0, 1fr) minmax(0, 1fr);
   }
 
@@ -556,7 +575,7 @@ body.kb:has(.kb-anmelden:not([hidden])) .kb-bueste {
   }
 
   body.kb:has(.kb-anmelden:not([hidden])) .kb-anmelden h1 {
-    font-size: min(6rem, 6.6vw);
+    font-size: var(--titel);
   }
 
   body.kb:has(.kb-anmelden:not([hidden])) .kb-anmelden p {
@@ -567,10 +586,12 @@ body.kb:has(.kb-anmelden:not([hidden])) .kb-bueste {
     margin: 0;
   }
 
+  /* Der Flügel beginnt hinter der größten Breite der Überschrift und liegt so bei jedem Text frei. */
   body.kb:has(.kb-anmelden:not([hidden])) .kb-fluegel {
     top: 5rem;
-    right: 53%;
-    width: 7rem;
+    right: auto;
+    left: calc(var(--rand) + var(--weite) * var(--titel) + 0.75rem);
+    width: min(7rem, 7.5vw);
   }
 
   body.kb:has(.kb-anmelden:not([hidden])) .kb-konto {

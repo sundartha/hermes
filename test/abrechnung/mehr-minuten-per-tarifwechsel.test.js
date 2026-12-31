@@ -31,8 +31,8 @@ const VERBRAUCH_VOR_TAGEN = 1;
 const SITZUNG_DAUER_S = 3600;
 
 const NEUER_MINUTEN_TEXT =
-  "The call minutes included in your plan are used up. No call was placed. For more minutes right away, " +
-  "upgrade your plan under “Your subscription” in the Hermes dashboard.";
+  "The call minutes included in your plan are used up. No call was placed. " +
+  "You can get more in the Hermes dashboard under “Add minutes”.";
 const ALTER_SATZ = "More minutes become available when the next billing period starts.";
 
 const NUTZUNG_SQL = `INSERT INTO usage_event (id, tenant_id, call_id, kind, quantity, cost_cents, occurred_at, stripe_meter_sent)
@@ -163,7 +163,7 @@ async function placeCall(name) {
   return readToolResult(await mcpPost(`${srv.localUrl}/mcp`, token, toolCall("place_call", argumente)));
 }
 
-test("Kriterium 15: aufgebrauchtes Kontingent -> place_call nennt den Tarifwechsel unter „Your subscription“, nicht die nächste Periode", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Kriterium 15: aufgebrauchtes Kontingent -> place_call sagt, dass die Minuten verbraucht sind, und wirbt weder für ein Upgrade noch vertröstet es auf die nächste Periode", { timeout: ZEITGRENZE_MS }, async (t) => {
   const name = KUNDEN.AUFGEBRAUCHT;
   await starterMitAufgebrauchtenMinuten(t, name);
   const ergebnis = await placeCall(name);
@@ -172,7 +172,7 @@ test("Kriterium 15: aufgebrauchtes Kontingent -> place_call nennt den Tarifwechs
   assert.equal(
     text,
     NEUER_MINUTEN_TEXT,
-    "die Ablehnung wegen aufgebrauchter Minuten nennt den sofortigen Tarifwechsel unter „Your subscription“",
+    "die Ablehnung wegen aufgebrauchter Minuten nennt den Grund und das Dashboard, ohne für einen Tarif zu werben",
   );
   assert.ok(!text.includes(ALTER_SATZ), "der Satz zur nächsten Abrechnungsperiode kommt nicht mehr vor");
   const rest = await rufe(srv, name);

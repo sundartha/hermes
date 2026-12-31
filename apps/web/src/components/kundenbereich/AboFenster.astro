@@ -3,6 +3,7 @@
 // (#abo, #kuendigen) und holt dabei jedes Mal den Stand neu.
 import "../../styles/kundenbereich/abo.css";
 import { t } from "../../lib/i18n.js";
+import { CONTACT, CONTACT_WAYS } from "../../lib/kontakt.js";
 import { CANCEL_PAGE_PATH } from "../../lib/routes.js";
 import { CANCEL_BUTTON_LABEL, CANCEL_BUTTON_LABEL_EN } from "../../lib/subscribe.js";
 import AboAngaben from "./abo/AboAngaben.astro";
@@ -11,8 +12,6 @@ import AboMeldung from "./abo/AboMeldung.astro";
 import Verwaltung from "./abo/Verwaltung.astro";
 import BiText from "../site/BiText.astro";
 import Fenster from "./Fenster.astro";
-
-const CONTACT = "kontakt@sundartha.com";
 ---
 
 <Fenster id="kb-abo-fenster" titel="konto.aboFenster">
@@ -22,7 +21,7 @@ const CONTACT = "kontakt@sundartha.com";
     <div data-ansicht="keinAbo" role="status" hidden>
       <p data-i18n="buchen.keinAbo">{t("buchen.keinAbo", "en")}</p>
       <p><a href={CANCEL_PAGE_PATH}><BiText en={CANCEL_BUTTON_LABEL_EN} de={CANCEL_BUTTON_LABEL} /></a></p>
-      <p><a href={`mailto:${CONTACT}`}>{CONTACT}</a></p>
+      <p><a href={CONTACT_WAYS.mailApp}>{CONTACT}</a></p>
     </div>
     <p class="kb-abo-tarif" data-ansicht="abo" hidden>
       <span>Hermes <span id="tarifName"></span></span>

@@ -6,7 +6,6 @@ import { AUFRUF_EINGABEN, EREIGNISSE, bashSchritt, runnerUmgebung, umgebungVon, 
 const WORKFLOW = workflow("ci.yml");
 const { ci: SAMMELJOB } = WORKFLOW.jobs;
 const PFLICHT_JOBS = [SAMMELJOB.needs].flat();
-const DUERFEN_HEUTE_FEHLEN = ["wiederholung", "lastlauf", "nachgestellter-anruf"];
 const NICHT_GRUEN = ["failure", "skipped", "cancelled"];
 const PFLICHT_IM_AUFRUF = ["pruefungen", "tests"];
 const PFLICHT_GRUEN = Object.fromEntries(PFLICHT_IM_AUFRUF.map((name) => [name, "success"]));
@@ -21,10 +20,6 @@ function urteil(needs, inputs) {
 
 function alle(ergebnis, abweichend = {}) {
   return Object.fromEntries(PFLICHT_JOBS.map((name) => [name, { result: abweichend[name] ?? ergebnis }]));
-}
-
-function heute(needs) {
-  return Object.entries(needs).every(([name, { result }]) => result === "success" || (DUERFEN_HEUTE_FEHLEN.includes(name) && result === "skipped"));
 }
 
 test("Im Aufruf ist Alle Pflicht-Jobs erfolgreich grün, wenn pruefungen und tests grün sind und die übrigen Jobs grün oder übersprungen sind", async () => {
@@ -44,15 +39,31 @@ test("Im Aufruf ist Alle Pflicht-Jobs erfolgreich rot, wenn pruefungen oder test
   }
 });
 
-test("Im Kontext hermes urteilt Alle Pflicht-Jobs erfolgreich für jedes Ergebnis eines Pflicht-Jobs wie heute", async () => {
-  const faelle = [alle("success"), alle("success", Object.fromEntries(DUERFEN_HEUTE_FEHLEN.map((name) => [name, "skipped"])))];
-  for (const name of PFLICHT_JOBS) for (const ergebnis of NICHT_GRUEN) faelle.push(alle("success", { [name]: ergebnis }));
-  for (const needs of faelle) {
+for (const [fall, needs] of [
+  ["alle Jobs grün sind", alle("success")],
+  ["Wiederholung, Lastlauf und nachgestellter Anruf übersprungen sind und der Rest grün ist", alle("success", { wiederholung: "skipped", lastlauf: "skipped", "nachgestellter-anruf": "skipped" })],
+]) {
+  test(`In hermes ist CI grün, wenn ${fall}`, async () => {
     const lauf = await urteil(needs, {});
-    assert.equal(lauf.status === 0, heute(needs), `In hermes urteilt CI bei ${JSON.stringify(needs)} wie heute: ${lauf.ausgabe}`);
-  }
-  assert.equal((await urteil(alle("success", { webtests: "skipped" }), {})).status, 1, "In hermes macht webtests: skipped CI rot");
-});
+    assert.equal(lauf.status, 0, lauf.ausgabe);
+  });
+}
+
+const DUERFEN_NICHT_FEHLEN = ["pruefungen", "semgrep", "tests", "webtests", "widget-browser", "widget-auswahl", "website-auswahl", "verteilung"];
+const ALLE_JOBS = [...DUERFEN_NICHT_FEHLEN, "wiederholung", "lastlauf", "nachgestellter-anruf"];
+
+for (const [ergebnis, genannt] of [
+  ["failure", ALLE_JOBS],
+  ["cancelled", ALLE_JOBS],
+  ["skipped", DUERFEN_NICHT_FEHLEN],
+]) {
+  test(`In hermes macht ${ergebnis} CI rot bei ${genannt.join(", ")}`, async () => {
+    const lauf = await urteil(alle(ergebnis), {});
+    assert.equal(lauf.status, 1, lauf.ausgabe);
+    const jobs = [...lauf.ausgabe.matchAll(/([\w-]+): (?:failure|cancelled|skipped)/g)].map(([, job]) => job);
+    assert.deepEqual(jobs.toSorted(), genannt.toSorted());
+  });
+}
 
 function mitWebsite(webtests, auswahl, betroffen) {
   const outputs = betroffen === undefined ? {} : { betroffen };

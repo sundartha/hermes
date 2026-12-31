@@ -31,6 +31,7 @@ test("3395-1: Transient-Tabelle - jeder Transportcode, Statusgrenzen, Ursachenke
     [{ status: 500 }, true],
     [{ status: 407 }, false],
     [{ status: 408 }, true],
+    [{ status: 429 }, true],
     [{ status: "503", code: "EPIPE" }, true],
     [{ status: 404, code: "ECONNRESET" }, false],
     [{ status: 400, message: "Premature close" }, false],
@@ -40,17 +41,12 @@ test("3395-1: Transient-Tabelle - jeder Transportcode, Statusgrenzen, Ursachenke
     [selbst, false],
     [{ cause: undefined }, false],
     [undefined, false],
+    ["ECONNRESET", false],
+    [503, false],
+    [{ cause: 503 }, false],
   ];
   for (const [err, erwartet] of faelle)
     assert.equal(isTransient(err), erwartet, String(err?.code ?? err?.status ?? err?.message));
-});
-
-test("3395-2: Transient-Klassifizierer - Anbieter-Verbindungsfehler zaehlt nur, wenn der Anbieter ihn meldet", () => {
-  const verbindung = { name: "Verbindung" };
-  assert.equal(isTransient(verbindung), false);
-  const mitAnbieter = makeTransientClassifier((err) => err === verbindung);
-  assert.equal(mitAnbieter(verbindung), true);
-  assert.equal(mitAnbieter({ name: "andere" }), false);
 });
 
 function sendet(antwort) {
@@ -86,36 +82,36 @@ test("3395-5: OpenAI-kompatibel - eingestellte Adresse, Methode und Kopfzeilen",
   });
 });
 
-test("3395-6: OpenAI-kompatibel - Werkzeug-Argumente null/fehlend sind leer, Name fehlt oder ist leer wirft, Antwortform ohne Text/Liste", async () => {
-  const mitAufrufen = async (toolCalls) =>
-    sendet(ok({ content: "x", tool_calls: toolCalls })).provider.complete(roh);
-  const leer = await mitAufrufen([
+const mitAufrufen = (toolCalls) => sendet(ok({ content: "x", tool_calls: toolCalls })).provider.complete(roh);
+
+test("OpenAI-kompatibel: Ein Werkzeugaufruf ohne Argumente kommt mit leeren Argumenten an", async () => {
+  const { toolCalls } = await mitAufrufen([
     { id: "c1", function: { name: "a", arguments: null } },
     { id: "c2", function: { name: "b" } },
     { id: "c3", function: { name: "c", arguments: "   " } },
   ]);
+  assert.deepEqual(toolCalls.map(({ input }) => input), [{}, {}, {}]);
+});
+
+for (const { fall, werkzeug } of [
+  { fall: "mit leerem Namen", werkzeug: { name: "", arguments: "{}" } },
+  { fall: "ohne Namen", werkzeug: { arguments: "{}" } },
+])
+  test(`OpenAI-kompatibel: Ein Werkzeugaufruf ${fall} ist ein Fehler, der den Aufruf nennt`, async () => {
+    await assert.rejects(() => mitAufrufen([{ id: "c9", function: werkzeug }]), /ohne Namen \(Aufruf c9\)/);
+  });
+
+test("OpenAI-kompatibel: Eine Antwort ohne lesbaren Text und ohne Werkzeugliste gilt als leere Antwort", async () => {
+  const { text, toolCalls, providerTurn, stopReason } = await sendet(ok({ content: 5, tool_calls: "kaputt" })).provider.complete(roh);
   assert.deepEqual(
-    leer.toolCalls.map((c) => c.input),
-    [{}, {}, {}],
+    { text, toolCalls, providerTurn, stopReason },
+    { text: "", toolCalls: [], providerTurn: { role: "assistant", content: "" }, stopReason: null },
   );
-  await assert.rejects(
-    () => mitAufrufen([{ id: "c9", function: { name: "", arguments: "{}" } }]),
-    /ohne Namen \(Aufruf c9\)/,
-  );
-  await assert.rejects(
-    () => mitAufrufen([{ id: "c8", function: { arguments: "{}" } }]),
-    /ohne Namen \(Aufruf c8\)/,
-  );
-  const form = await sendet(ok({ content: 5, tool_calls: "kaputt" })).provider.complete(roh);
-  assert.equal(form.text, "");
-  assert.deepEqual(form.toolCalls, []);
-  assert.deepEqual(form.providerTurn, { role: "assistant", content: "" });
-  assert.equal(form.stopReason, null);
-  const einfach = await sendet(
-    ok({ content: "Hi" }, { finish_reason: "length" }),
-  ).provider.complete(roh);
-  assert.deepEqual(einfach.providerTurn, { role: "assistant", content: "Hi" });
-  assert.equal(einfach.stopReason, "length");
+});
+
+test("OpenAI-kompatibel: Eine Antwort bringt ihren Text und den Grund, warum sie endete", async () => {
+  const { providerTurn, stopReason } = await sendet(ok({ content: "Hi" }, { finish_reason: "length" })).provider.complete(roh);
+  assert.deepEqual({ providerTurn, stopReason }, { providerTurn: { role: "assistant", content: "Hi" }, stopReason: "length" });
 });
 
 test("3395-8: OpenAI-kompatibel - Fehlerantwort - Text gekuerzt auf 200 Zeichen, ohne Anbieter-Text nur Status, unlesbarer Body ebenso", async () => {

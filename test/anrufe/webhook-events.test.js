@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { telnyxWebhookEvents } from "../../src/telephony/adapters/telnyx/webhook-events.js";
 import { webhookEvents } from "../../src/telephony/registry.ts";
 import { SPEAK_OUTCOME } from "../../src/telephony/adapters/telnyx/speak-events.ts";
-import { DEFAULT_PROVIDER, PROVIDER } from "../../src/begriffe/nummern-vergabe.ts";
+import { PROVIDER } from "../../src/begriffe/nummern-vergabe.ts";
 
 test("Telnyx parseLifecycleEvent: CallDuration + Hangup-Diagnose PII-frei, sanitisiert", () => {
   assert.deepEqual(
@@ -42,10 +42,6 @@ test("Telnyx parseLifecycleEvent: unsauberes HangupCause (Leerzeichen/zu lang) -
 test("Telnyx parseSpeakOutcome: Delegation an parseSpeakEvent (call.speak.failed-Envelope)", () => {
   const ev = { data: { event_type: "call.speak.failed", payload: { status: "failed" } } };
   assert.deepEqual(telnyxWebhookEvents.parseSpeakOutcome(ev), { outcome: SPEAK_OUTCOME.FAILED, reason: "failed" });
-});
-
-test("webhookEvents(): kein Arg -> DEFAULT_PROVIDER (kein eigener Anbieter-Default)", () => {
-  assert.equal(webhookEvents(), webhookEvents(DEFAULT_PROVIDER));
 });
 
 test("webhookEvents('telnyx') -> telnyxWebhookEvents; unbekannter Provider wirft fail-closed", () => {

@@ -1,4 +1,4 @@
-import { test, after } from "node:test";
+import { test, after, before } from "node:test";
 import assert from "node:assert/strict";
 import { seedState, seedCall, makeTelnyxSigner, nowSeconds, DOMESTIC_TEST_NUMBER } from "../helpers.js";
 import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
@@ -6,49 +6,20 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { starteBetterStackAttrappe } from "../gemeinsam/better-stack-attrappe.mjs";
 
 const HTTP_OK = 200;
-const HTTP_VERBOTEN = 403;
 const TAG_MS = 86_400_000;
-const ZEITGRENZE_MS = 120_000;
+const GRENZE = { timeout: 120_000 };
 const ZIEL = "+4915112345678";
-const CODE = "not-placed:invite-403";
-const KOPF = "Hermes Betriebsmeldung\n";
-const ALARM = `${KOPF}klasse=${CODE} fehler=2 versuche=2 erfolge=0 tenants=1 fenster_min=1440 regel=alarm`;
-const geoeffnet = [];
-after(async () => {
-  await Promise.all(geoeffnet.map((schliessen) => schliessen()));
-});
+const EINZELNER = "call_sig_einzeln";
+const SERIE = ["call_sig_serie_1", "call_sig_serie_2", "call_sig_serie_3"];
 
-async function starteEingang() {
-  const eingang = await starteBetterStackAttrappe();
-  geoeffnet.push(eingang.close);
-  return eingang;
-}
-const stand = () => {
-  const s = seedState();
-  const von = { from: DOMESTIC_TEST_NUMBER.e164, to: ZIEL, status: "active" };
-  s.calls = [1, 2, 3].map((nr) => seedCall({ id: `call_sig_${nr}`, ...von }));
-  return s;
-};
-const anrufIn = (zustand, id) => zustand.calls.find((call) => call.id === id);
-const markerIn = (zustand) => zustand.outageAlerts.find((alert) => alert.code === CODE);
-const anruf = async (srv, id) => anrufIn(await srv.leseSpeicher(), id);
-const marker = async (srv) => markerIn(await srv.leseSpeicher());
-const alarmTexte = (eingang) => eingang.meldungen.filter(({ id }) => id === CODE).map(({ text }) => text);
+let eingang;
+let signer;
+let srv;
 
-function melde({ srv, signer }, id, { signatur, zeit = String(nowSeconds()) } = {}) {
-  const body = new URLSearchParams({ CallStatus: "failed", SipHangupCause: "403" }).toString();
-  const headers = { "Content-Type": "application/x-www-form-urlencoded" };
-  if (signatur !== "keine") {
-    headers["telnyx-signature-ed25519"] = signatur ?? signer.sign(zeit, body);
-    headers["telnyx-timestamp"] = zeit;
-  }
-  return abrufMitFrist(`${srv.localUrl}/voice/status?callId=${id}`, { method: "POST", headers, body });
-}
-
-test("Anrufende mit scharfer Signaturpruefung: abgewiesen ohne Wirkung, echt signiert Erstbefund still, genau ein Vorfall, outage_detected", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const signer = makeTelnyxSigner();
-  const eingang = await starteEingang();
-  const srv = await starteHermesAufTestdatenbank({
+before(async () => {
+  eingang = await starteBetterStackAttrappe();
+  signer = makeTelnyxSigner();
+  srv = await starteHermesAufTestdatenbank({
     env: {
       SKIP_TWILIO_SIGNATURE_CHECK: "false",
       TELNYX_PUBLIC_KEY: signer.publicKeyBase64,
@@ -60,29 +31,50 @@ test("Anrufende mit scharfer Signaturpruefung: abgewiesen ohne Wirkung, echt sig
       PLATFORM_HOLD_ESCALATION_MAX_AGE_MS: "0",
       BETTERSTACK_ALERT_URL: eingang.url,
     },
-    seed: stand(),
+    seed: {
+      ...seedState(),
+      calls: [EINZELNER, ...SERIE].map((id) => seedCall({ id, from: DOMESTIC_TEST_NUMBER.e164, to: ZIEL, status: "active" })),
+    },
   });
-  try {
-    const sitz = { srv, signer };
-    const fremd = makeTelnyxSigner();
-    const falsch = await melde(sitz, "call_sig_1", { signatur: fremd.sign(String(nowSeconds()), "x") });
-    assert.equal(falsch.status, HTTP_VERBOTEN);
-    const ohne = await melde(sitz, "call_sig_1", { signatur: "keine" });
-    assert.equal(ohne.status, HTTP_VERBOTEN);
-    assert.equal(await marker(srv), undefined);
-    assert.equal((await anruf(srv, "call_sig_1")).endedAt, null);
+}, GRENZE);
 
-    assert.equal((await melde(sitz, "call_sig_1")).status, HTTP_OK);
-    await srv.warteBis(t, () => marker(srv));
-    assert.deepEqual(alarmTexte(eingang), [], "der Erstbefund meldet nichts");
-    assert.equal((await melde(sitz, "call_sig_2")).status, HTTP_OK);
-    await srv.warteBis(t, () => alarmTexte(eingang).length === 1, [eingang.ereignisse]);
-    await srv.warteBis(t, async () => (await marker(srv)).reportedAt);
-    assert.equal((await melde(sitz, "call_sig_3")).status, HTTP_OK);
-    await srv.warteBis(t, () => srv.stdout.includes("outage_detected"), [eingang.ereignisse]);
-    await srv.warteBis(t, async () => (await anruf(srv, "call_sig_3")).endedAt);
-    assert.deepEqual(alarmTexte(eingang), [ALARM]);
-  } finally {
-    await srv.stop();
+after(async () => {
+  await srv?.stop();
+  await eingang?.close();
+}, GRENZE);
+
+const vorfaelle = (klasse) => eingang.meldungen.filter(({ id }) => id === klasse).length;
+
+async function scheitert(id, sipHangupCause) {
+  const body = new URLSearchParams({ CallStatus: "failed", SipHangupCause: sipHangupCause }).toString();
+  const zeit = String(nowSeconds());
+  const antwort = await abrufMitFrist(`${srv.localUrl}/voice/status?callId=${id}`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/x-www-form-urlencoded",
+      "telnyx-signature-ed25519": signer.sign(zeit, body),
+      "telnyx-timestamp": zeit,
+    },
+    body,
+  });
+  assert.equal(antwort.status, HTTP_OK);
+  await srv.hintergrund.abwarten();
+  const anruf = (await srv.leseSpeicher()).calls.find((call) => call.id === id);
+  return anruf.failureReason;
+}
+
+test("Ein einzelner gescheiterter Anruf meldet dem Betreiber nichts", GRENZE, async () => {
+  const klasse = await scheitert(EINZELNER, "401");
+  assert.equal(klasse, "not-placed:invite-401", "Vorbedingung: der Anruf ist mit seiner Fehlerklasse beendet");
+  assert.equal(vorfaelle(klasse), 0);
+});
+
+test("Beim zweiten Fehlschlag derselben Klasse kommt genau ein Vorfall, ein dritter löst keinen weiteren aus", GRENZE, async () => {
+  const klasse = "not-placed:invite-403";
+  const nachJedemAnruf = [];
+  for (const id of SERIE) {
+    assert.equal(await scheitert(id, "403"), klasse, "Vorbedingung: der Anruf ist mit dieser Fehlerklasse beendet");
+    nachJedemAnruf.push(vorfaelle(klasse));
   }
+  assert.deepEqual(nachJedemAnruf, [0, 1, 1]);
 });

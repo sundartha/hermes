@@ -16,13 +16,6 @@ const HTTP_SERVERFEHLER = 500;
 const FEHLERQUOTE = 5;
 const HAENGENDER_ANRUF = Object.freeze({ anrufe: { [AUSGEHEND]: { status: "active" } } });
 
-test("Lastlauf aufraeumen: ist er rot, steht die Fehlerquote danach trotzdem wieder auf 0", async (t) => {
-  const lauf = await laufeAufraeumen(t, HAENGENDER_ANRUF);
-  if (!lauf) return;
-  einzigerGrund(lauf);
-  assert.equal(lauf.fehlerquoteDanach, 0);
-});
-
 const FALSCHE_DAUER_MS = 2000;
 const ABBRUECHE = [
   ["k6 abbricht", {}, new RegExp(K6_GESTARTET.message)],

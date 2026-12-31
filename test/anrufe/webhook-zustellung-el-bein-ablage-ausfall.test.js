@@ -1,22 +1,18 @@
 import assert from "node:assert/strict";
-import { EventEmitter } from "node:events";
 import { test } from "node:test";
 
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { TELNYX_GAP10_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
+import { mitVerbindung } from "../gemeinsam/postgres-datenbank.js";
 import { nowSeconds } from "../helpers.js";
-import { warteBis } from "../pg-helpers.js";
 import { starteAttrappe } from "./attrappen-server.js";
 import { WEBHOOK_ZUSTELLUNG_SECRET, mitDatenbankVorDemStart } from "./zwei-instanzen-postgres.js";
 
 const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
-const ANTWORT_FRIST_MS = 3_000;
-const EINE_UMLEITUNG = 1;
+const FRIST_FAELLIG_SQL = "UPDATE anruf_frist SET faellig_um = now() WHERE call_id = $1 AND art = 'uebergabe'";
 const ABLAGE_TABELLE = "webhook_zustellung";
 const KONTO = "acct_beinaus";
-const OHNE_ERKENNUNG_ZEILE =
-  "[webhook-idempotenz] wiederholte_zustellung weg=el-bein art=ohne_erkennung";
 const KOSTENPROFIL_SQL =
   "UPDATE call SET cost_profile = 'telnyx_outbound_el_convai', twilio_sid = $2, answered_at = now()::text WHERE id = $1";
 
@@ -43,16 +39,11 @@ function signierterBeinStatus(signer, anruf) {
   };
 }
 
-const ausgabenVon = (instanzen) => instanzen.map((instanz) => instanz.ereignisse);
-
-function starteTelnyxAttrappe(anruf, umleitungen, ereignisse) {
+function starteTelnyxAttrappe(anruf, umleitungen) {
   return starteAttrappe((anfrage, antwort) => {
     anfrage.resume();
     anfrage.on("end", () => {
-      if (anfrage.url === umleitungsPfad(anruf)) {
-        umleitungen.push(anfrage.url);
-        ereignisse.emit("aenderung", "telnyx");
-      }
+      if (anfrage.url === umleitungsPfad(anruf)) umleitungen.push(anfrage.url);
       antwort.writeHead(HTTP_OK, { "content-type": "application/json" });
       antwort.end("{}");
     });
@@ -61,8 +52,7 @@ function starteTelnyxAttrappe(anruf, umleitungen, ereignisse) {
 
 async function mitBeinAnruf(t, anruf, lauf) {
   const umleitungen = [];
-  const ereignisse = new EventEmitter();
-  const telnyx = await starteTelnyxAttrappe(anruf, umleitungen, ereignisse);
+  const telnyx = await starteTelnyxAttrappe(anruf, umleitungen);
   t.after(() => telnyx.close());
   const env = {
     TELNYX_API_BASE: telnyx.url,
@@ -70,56 +60,41 @@ async function mitBeinAnruf(t, anruf, lauf) {
     TELNYX_ACCOUNT_SID: KONTO,
     WEBHOOK_ZUSTELLUNG_SECRET,
   };
-  await mitDatenbankVorDemStart(t, { anrufe: [anruf], env }, async ({ sql, signer, starte }) => {
+  await mitDatenbankVorDemStart(t, { anrufe: [anruf], env }, async ({ sql, adresse, signer, starte }) => {
     await sql(KOSTENPROFIL_SQL, [anruf, sidVon(anruf)]);
     await lauf({
-      t,
+      anruf,
       sql,
+      adresse,
       instanz: await starte(),
       zustellung: signierterBeinStatus(signer, anruf),
       umleitungen,
-      ereignisse,
     });
   });
 }
 
-async function sendeUndWarteAufUmleitung({ t, instanz, zustellung, umleitungen, ereignisse }, logZeile) {
-  const beginn = Date.now();
+async function leitetEinmalUm({ sql, anruf, instanz, zustellung, umleitungen }) {
   const antwort = await abrufMitFrist(`${instanz.localUrl}${zustellung.pfad}`, zustellung.optionen);
-  assert.ok(Date.now() - beginn < ANTWORT_FRIST_MS, "el-bein antwortet innerhalb von 3 s");
   assert.equal(antwort.status, HTTP_OK);
-  await warteBis(
-    t,
-    { quellen: [ereignisse, ...ausgabenVon([instanz])], kind: instanz.child, ausgabe: () => instanz.stdout },
-    () => umleitungen.length > 0 && instanz.stdout.includes(logZeile),
-  );
-  assert.equal(umleitungen.length, EINE_UMLEITUNG);
+  await instanz.hintergrund.abwarten();
+  assert.equal((await sql(FRIST_FAELLIG_SQL, [anruf])).rowCount, 1);
+  await instanz.hintergrund.starte("fristen");
+  assert.equal(umleitungen.length, 1);
 }
 
-test("el-bein bei gesperrter Ablage: Antwort 200 binnen 3 s, genau eine Umleitung, grund=frist", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Haengt die Erkennung wiederholter Zustellungen, antwortet das EL-Bein trotzdem mit 200 und leitet genau einmal in den Rueckfall um", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitBeinAnruf(t, "call_beinfrist", async (ctx) => {
-    await ctx.sql("BEGIN");
-    try {
-      await ctx.sql(`LOCK TABLE ${ABLAGE_TABELLE} IN ACCESS EXCLUSIVE MODE`);
-      await sendeUndWarteAufUmleitung(ctx, `${OHNE_ERKENNUNG_ZEILE} grund=frist`);
-      assert.ok(
-        ctx.instanz.stdout.includes(`${OHNE_ERKENNUNG_ZEILE} grund=frist`),
-        `Logzeile fehlt:\n${ctx.instanz.stdout}`,
-      );
-    } finally {
-      await ctx.sql("ROLLBACK");
-    }
+    await mitVerbindung(ctx.adresse, async (sperre) => {
+      await sperre.query("BEGIN");
+      await sperre.query(`LOCK TABLE ${ABLAGE_TABELLE} IN ACCESS EXCLUSIVE MODE`);
+      await leitetEinmalUm(ctx);
+    });
   });
 });
 
-test("el-bein bei fehlender Ablage: Antwort 200, genau eine Umleitung, grund=fehler statt frist", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Scheitert die Erkennung wiederholter Zustellungen, antwortet das EL-Bein trotzdem mit 200 und leitet genau einmal in den Rueckfall um", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitBeinAnruf(t, "call_beinfehler", async (ctx) => {
     await ctx.sql(`DROP TABLE ${ABLAGE_TABELLE}`);
-    await sendeUndWarteAufUmleitung(ctx, `${OHNE_ERKENNUNG_ZEILE} grund=fehler`);
-    assert.ok(
-      ctx.instanz.stdout.includes(`${OHNE_ERKENNUNG_ZEILE} grund=fehler`),
-      `Logzeile fehlt:\n${ctx.instanz.stdout}`,
-    );
-    assert.ok(!ctx.instanz.stdout.includes("grund=frist"), "ein Fehler ist keine Frist");
+    await leitetEinmalUm(ctx);
   });
 });
