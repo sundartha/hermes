@@ -86,7 +86,7 @@ trifft den **naechsten** `POST /mcp` als HTTP 401 mit Bearer-Challenge inkl.
 `resource_metadata` (`deny401`, jetzt ueber die geteilte Funktion `oauthBearerChallenge`,
 `src/kundenkonto/auth.js`; Challenge belegt fuer den OAuth-Zweig in
 `test/openai-p7-token-pruefachsen.test.js`, `OpenAI-P7-T1`, UND fuer den B-1-Fall in
-`test/openai-t2-05-reauth-challenge.test.js` T05-9) — nicht als Tool-Ergebnis mit
+`test/anmeldung/mcp-oauth.test.js`) — nicht als Tool-Ergebnis mit
 `isError: true`. Das ist bewusst so geblieben: ein Tool-Fehler statt 401 verlangte, dass
 `initialize` ohne gueltiges Token gelingt — das hiesse, die Authentisierung aufzuweichen;
 der Server nimmt ohne gueltiges Token keine MCP-Sitzung an.
@@ -363,7 +363,7 @@ verification runs as HTTP middleware (`mcpAuth`, `src/mcp/routen/mcp.js`) in fro
 token that becomes invalid between turns hits the *next* `POST /mcp` as HTTP 401 with a bearer
 challenge including `resource_metadata` (`deny401`, now via the shared `oauthBearerChallenge`,
 `src/kundenkonto/auth.js`; asserted in `test/openai-p7-token-pruefachsen.test.js` case T1 AND in
-`test/openai-t2-05-reauth-challenge.test.js` T05-9 for the B-1 case) — never as a tool result.
+`test/anmeldung/mcp-oauth.test.js` for the B-1 case) — never as a tool result.
 This stayed deliberate: a tool error instead of a 401 would require `initialize` to succeed
 without a valid token — that would weaken authentication; the server accepts no MCP session
 without a valid token.

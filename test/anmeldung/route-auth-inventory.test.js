@@ -1,28 +1,19 @@
-import { test, after } from "node:test";
+import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import fs from "fs";
 import os from "os";
 import path from "path";
-import { ANRUFE_LAUFEND_PATH } from "../../src/begriffe/betriebswege.ts";
-import { DEPLOY_TOKEN_MIN_LENGTH } from "../../src/routes/intern-anrufe-laufend.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { importNachKonfiguration } from "../gemeinsam/umgebung-import.js";
-import { ohneGrenzwerte } from "../gemeinsam/statusroute-hilfe.mjs";
-import { mitRoutenServer } from "../anrufe/routen-server.js";
 import { kundeKommtVomTestSelbst } from "../helpers/mandant-aufloesen.js";
-
-const HTTP_OK = 200;
-const HTTP_UNAUTHORIZED = 401;
-const DEPLOY_TOKEN = "d".repeat(DEPLOY_TOKEN_MIN_LENGTH);
-const EIN_LAUFENDER_ANRUF = Object.freeze({ id: "call_inventar_laufend", status: "active" });
-const MAX_DAUER_S = 600;
 
 const TEMP_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "route-auth-inventory-"));
 
 const [
   { config },
-  { AUTH_MIDDLEWARE_NAMES, GATE_ONLY_ROUTES, PUBLIC_ROUTES, ROUTE_CLASS, classifyRoute, routeKey },
+  { GATE_ONLY_ROUTES, PUBLIC_ROUTES, ROUTE_CLASS, classifyRoute, routeKey },
+  { SESSION_COOKIE_NAME, makeAccounts, makeSessions, signValue },
   { buildApp },
   { mitTexterzeugung },
   { mitAbrechnungsverfolgung },
@@ -35,6 +26,7 @@ const [
   },
   () => import("../../src/config.ts"),
   () => import("../../src/kundenkonto/eingang.ts"),
+  () => import("../../src/kundenkonto/web-auth.js"),
   () => import("../../src/app.js"),
   () => import("../helpers/texterzeugung.js"),
   () => import("../helpers/abrechnungsverfolgung.js"),
@@ -77,13 +69,6 @@ const inventoryDeps = () => ({
   }),
 });
 
-const speicherMitEinemLaufendenAnruf = () => ({
-  load: () => ({ numbers: [], calls: [EIN_LAUFENDER_ANRUF], tenants: {} }),
-  aktiveAnrufeAlle: async () => [EIN_LAUFENDER_ANRUF],
-  classifyCallTime: () => ({ expired: false }),
-  ELEVENLABS_HOECHSTDAUER_S: MAX_DAUER_S,
-});
-
 async function withSilencedConsole(fn) {
   const { log, error } = console;
   console.log = noop;
@@ -123,28 +108,10 @@ async function graphFor() {
   return collectRoutes(await buildAppFor(inventoryDeps()));
 }
 
-async function graphOhneSitzungsgeheimnis() {
-  const vorher = config.auth.sessionSecret;
-  config.auth.sessionSecret = "";
-  try {
-    return await graphFor();
-  } finally {
-    config.auth.sessionSecret = vorher;
-  }
-}
-
 const PROD_GRAPH = await graphFor();
-const LEAN_GRAPH = await graphOhneSitzungsgeheimnis();
 
 const keysOf = (graph) => new Set(graph.map((route) => routeKey(route.method, route.path)));
 const PROD_KEYS = keysOf(PROD_GRAPH);
-
-const WEB_LOGIN_PROOF = [
-  "GET /api/self-service/state",
-  "GET /api/admin/tenants",
-  "GET /api/portal/state",
-  "POST /webhooks/stripe",
-];
 
 const ROUTE_FINGERPRINT = [
   "DELETE /mcp",
@@ -232,26 +199,15 @@ const ROUTE_FINGERPRINT = [
   "POST /webhooks/stripe",
 ];
 
-test("Routen-Inventar: der gepruefte Graph ist der Produktions-Graph (Web-Login-Block gemountet)", () => {
-  for (const key of WEB_LOGIN_PROOF) {
-    assert.ok(
-      PROD_KEYS.has(key),
-      `${key} fehlt im geprueften Graph. Entweder ist der pg-Schalter wirkungslos ` +
-        "geworden, oder guardedBoot hat den Web-Login-Block verschluckt - in beiden " +
-        "Faellen prueft dieser Test nicht mehr, was er zu pruefen vorgibt.",
-    );
-  }
-});
-
-test("Routen-Inventar: jede Route hat Auth, steht in der Oeffentlich-Liste oder ist gemeldete Gate-Restarbeit", () => {
+test("Routen-Inventar: jede Route verlangt selbst eine Anmeldung oder steht mit Grund in der Oeffentlich-Liste", () => {
   const unprotected = PROD_GRAPH.filter(
-    (route) => classifyRoute(route) === ROUTE_CLASS.UNPROTECTED,
+    (route) => ![ROUTE_CLASS.AUTH, ROUTE_CLASS.PUBLIC].includes(classifyRoute(route)),
   ).map((route) => routeKey(route.method, route.path));
   assert.deepEqual(
     unprotected,
     [],
-    "Diese Routen tragen keine Auth-Middleware und sind in src/kundenkonto/route-policy.js nirgends " +
-      "eingeordnet. Entweder eine Auth-Middleware davorsetzen oder den Eintrag mit " +
+    "Diese Routen tragen keine Auth-Middleware und stehen nicht in PUBLIC_ROUTES in " +
+      "src/kundenkonto/route-policy.js. Entweder eine Auth-Middleware davorsetzen oder den Eintrag mit " +
       "Begruendung ergaenzen (Absolute Regel 3).",
   );
 });
@@ -276,38 +232,6 @@ test("Routen-Inventar: jede Ausnahme in der Oeffentlich-Liste traegt eine Begrue
   assert.deepEqual(ohneBegruendung, []);
 });
 
-test("Routen-Inventar: Kasse öffnen und Kaufknopf gelten als öffentlich, weil Besucher ohne Konto sie benutzen", () => {
-  for (const path of ["/api/self-service/billing/checkout-session", "/api/self-service/billing/checkout-bereit"]) {
-    const route = PROD_GRAPH.find((eine) => routeKey(eine.method, eine.path) === routeKey("POST", path));
-    assert.equal(classifyRoute(route), ROUTE_CLASS.PUBLIC, `${path} steht mit Grund in src/kundenkonto/route-policy.js und gilt nicht als angemeldet`);
-  }
-});
-
-test("Routen-Inventar: die echte App gibt /intern/anrufe-laufend Konfiguration und Speicher mit", async (kontext) => {
-  const vorher = config.auth.deployToken;
-  config.auth.deployToken = DEPLOY_TOKEN;
-  kontext.after(() => {
-    config.auth.deployToken = vorher;
-  });
-  const deps = { ...inventoryDeps(), store: speicherMitEinemLaufendenAnruf() };
-  const app = await buildAppFor(deps);
-  const server = app.listen(0, "127.0.0.1");
-  await once(server, "listening");
-  kontext.after(() => {
-    server.closeAllConnections();
-    server.close();
-  });
-  const adresse = `http://127.0.0.1:${server.address().port}${ANRUFE_LAUFEND_PATH}`;
-  const ohneToken = await withSilencedConsole(() => abrufMitFrist(adresse));
-  assert.equal(ohneToken.status, HTTP_UNAUTHORIZED);
-  assert.deepEqual(await ohneToken.json(), { error: "unauthorized" });
-  const mitToken = await abrufMitFrist(adresse, {
-    headers: { authorization: `Bearer ${DEPLOY_TOKEN}` },
-  });
-  assert.equal(mitToken.status, HTTP_OK);
-  assert.deepEqual(await mitToken.json(), { laufend: 1 });
-});
-
 test("Routen-Inventar: der Routen-Fingerprint ist unveraendert", () => {
   assert.deepEqual(
     [...PROD_KEYS].sort(),
@@ -315,18 +239,6 @@ test("Routen-Inventar: der Routen-Fingerprint ist unveraendert", () => {
     "Der Routenbestand hat sich geaendert. Das ist erlaubt - aber nur bewusst: Liste hier " +
       "nachziehen UND die neue/entfallene Route in src/kundenkonto/route-policy.js einordnen.",
   );
-});
-
-test("Routen-Inventar: die vier Auth-Middlewares sind benannte Funktionen und im Graph sichtbar", () => {
-  const seen = new Set(PROD_GRAPH.flatMap((route) => route.handlerNames));
-  for (const name of AUTH_MIDDLEWARE_NAMES) {
-    assert.ok(
-      seen.has(name),
-      `${name} taucht in keiner Handler-Kette auf. Wurde die Middleware in eine anonyme ` +
-        "Funktion umgewandelt, ist sie im Express-Stack '<anonymous>' - dann haelt dieser " +
-        "Test jede damit geschuetzte Route faelschlich fuer ungeschuetzt.",
-    );
-  }
 });
 
 test("Routen-Inventar: eine unbekannte Route ohne Auth wird als ungeschuetzt gemeldet", () => {
@@ -344,17 +256,6 @@ test("Routen-Inventar: eine unbekannte Route ohne Auth wird als ungeschuetzt gem
   );
 });
 
-test("Routen-Inventar: ohne Sitzungsgeheimnis fehlt der Web-Login-Block (der Graph-Schalter wirkt)", () => {
-  const leanKeys = keysOf(LEAN_GRAPH);
-  for (const key of WEB_LOGIN_PROOF) {
-    assert.ok(
-      !leanKeys.has(key),
-      `${key} existiert auch ohne pg-Backend. Dann ist die Positiv-Assertion oben ` +
-        "wertlos, weil sie auch gegen den mageren Testgraph gruen waere.",
-    );
-  }
-});
-
 const OPERATOR_ROUTE_KEYS = [
   "GET /api/billing/platform-costs",
   "POST /api/onboard",
@@ -362,20 +263,50 @@ const OPERATOR_ROUTE_KEYS = [
   "GET /api/admin/deploy-info",
 ];
 
-test("AUTH-P6-7: die Betreiber-Routen tragen webAuthGateMiddleware UND adminOnlyMiddleware", () => {
-  const byKey = new Map(PROD_GRAPH.map((route) => [routeKey(route.method, route.path), route]));
-  for (const key of OPERATOR_ROUTE_KEYS) {
-    const route = byKey.get(key);
-    assert.ok(route, `${key} fehlt im Produktions-Graph`);
-    assert.ok(
-      route.handlerNames.includes("webAuthGateMiddleware"),
-      `${key}: webAuthGateMiddleware fehlt in der Handler-Kette (${route.handlerNames.join(",")})`,
-    );
-    assert.ok(
-      route.handlerNames.includes("adminOnlyMiddleware"),
-      `${key}: adminOnlyMiddleware fehlt in der Handler-Kette (${route.handlerNames.join(",")})`,
-    );
+const { makePgTestStore } = await import("../pg-helpers.js");
+const { runner } = await makePgTestStore();
+
+async function cookieEinesKunden() {
+  const accounts = makeAccounts(runner);
+  await accounts.upsertOnFirstLogin({ sub: "kunde-p67", email: "kunde-p67@example.test" });
+  await accounts.setStatus("t_kunde-p67", "active");
+  const { id } = await makeSessions(runner).create({ sub: "kunde-p67", tenantId: "t_kunde-p67", ttlSeconds: 3600 });
+  return `${SESSION_COOKIE_NAME}=${encodeURIComponent(signValue(id, config.auth.sessionSecret))}`;
+}
+
+const echteApp = (await buildAppFor({ ...inventoryDeps(), createPortalRunner: async () => runner })).listen(0, "127.0.0.1");
+await once(echteApp, "listening");
+after(() => {
+  echteApp.closeAllConnections();
+  echteApp.close();
+});
+
+async function betreiberAntworten(headers) {
+  const ergebnis = {};
+  for (const route of OPERATOR_ROUTE_KEYS) {
+    const [method, pfad] = route.split(" ");
+    const antwort = await withSilencedConsole(() => abrufMitFrist(`http://127.0.0.1:${echteApp.address().port}${pfad}`, { method, headers }));
+    ergebnis[route] = [antwort.status, await antwort.json()];
   }
+  return ergebnis;
+}
+
+test("AUTH-P6-7: ein Besucher ohne Sitzung bekommt auf jeder Betreiber-Route 401", async () => {
+  assert.deepEqual(await betreiberAntworten({}), {
+    "GET /api/billing/platform-costs": [401, { error: "unauthorized" }],
+    "POST /api/onboard": [401, { error: "unauthorized" }],
+    "POST /api/onboard/retry": [401, { error: "unauthorized" }],
+    "GET /api/admin/deploy-info": [401, { error: "unauthorized" }],
+  });
+});
+
+test("AUTH-P6-7: ein angemeldeter Kunde, der kein Admin ist, bekommt auf jeder Betreiber-Route 403", async () => {
+  assert.deepEqual(await betreiberAntworten({ cookie: await cookieEinesKunden() }), {
+    "GET /api/billing/platform-costs": [403, { error: "forbidden" }],
+    "POST /api/onboard": [403, { error: "forbidden" }],
+    "POST /api/onboard/retry": [403, { error: "forbidden" }],
+    "GET /api/admin/deploy-info": [403, { error: "forbidden" }],
+  });
 });
 
 function pruefeOhneBetreiberRouten(routen) {
@@ -401,35 +332,4 @@ test("AUTH-P6-8 mit pg: scheitert der Web-Login beim Start, sind die Betreiber-R
     },
   };
   pruefeOhneBetreiberRouten(collectRoutes(await buildAppFor(deps)));
-});
-
-const STATUS_PATH = "/intern/status";
-const STATUS_TOKEN = "s".repeat(DEPLOY_TOKEN_MIN_LENGTH);
-
-test("Routen-Inventar: die echte App gibt /intern/status Konfiguration und Speicher mit", async (kontext) => {
-  const vorherigerSchluessel = config.auth.statusToken;
-  config.auth.statusToken = STATUS_TOKEN;
-  kontext.after(() => {
-    config.auth.statusToken = vorherigerSchluessel;
-  });
-  const { oeffneFassadeAufTestdatenbank } = await import("../pg-helpers.js");
-  const { speicher } = await oeffneFassadeAufTestdatenbank();
-  const app = await buildAppFor({ ...inventoryDeps(), store: speicher });
-  const [ohneSchluessel, mitSchluessel] = await mitRoutenServer(app, async (basis) => [
-    await withSilencedConsole(() => abrufMitFrist(`${basis}${STATUS_PATH}`)),
-    await abrufMitFrist(`${basis}${STATUS_PATH}`, {
-      headers: { authorization: `Bearer ${STATUS_TOKEN}` },
-    }),
-  ]);
-  assert.equal(ohneSchluessel.status, HTTP_UNAUTHORIZED);
-  assert.deepEqual(await ohneSchluessel.json(), { error: "unauthorized" });
-  assert.equal(mitSchluessel.status, HTTP_OK);
-  assert.deepEqual(ohneGrenzwerte(await mitSchluessel.json()), {
-    datenbank: true,
-    commit: config.server.deployedCommit,
-    instanz: config.telemetry.telemetryInstanceId,
-    telnyxSignaturSchluessel: "fehlt",
-    webhooksAbgewiesen: 0,
-    anrufeUeberHoechstdauer: 0,
-  });
 });

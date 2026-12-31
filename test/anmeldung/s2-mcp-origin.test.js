@@ -103,6 +103,10 @@ test("E5-U05: mcpErlaubteOrigins({ publicUrl: '' }) -> [] (definiertes Verhalten
   assert.deepEqual(mcpErlaubteOrigins({ publicUrl: "" }), []);
 });
 
+test("Ohne eigene Adresse gelten für /mcp nur die zusätzlich erlaubten Seiten", () => {
+  assert.deepEqual(mcpErlaubteOrigins({ publicUrl: undefined, zusaetzlicheOrigins: ["https://b.test"] }), ["https://b.test"]);
+});
+
 test("E5-U06: mcpOriginErlaubt ohne Origin-Header -> true", () => {
   assert.equal(mcpOriginErlaubt(undefined, []), true);
   assert.equal(mcpOriginErlaubt("", ["https://agent.test"]), true);
