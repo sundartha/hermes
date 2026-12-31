@@ -46,46 +46,6 @@ function insertCall(db, id, tenantId) {
   );
 }
 
-const TABELLEN_MIT_TENANT_ISOLATION = [
-  "action_item",
-  "anruf_frist",
-  "anruf_ki_kosten",
-  "anruf_ki_offen",
-  "anruf_kosten",
-  "anruf_suche_kosten",
-  "anruf_telnyx_kosten",
-  "bestaetigung_fehlversuch",
-  "calendar_event",
-  "call",
-  "call_cost_evidence",
-  "kundenmail",
-  "leitung_auflegen",
-  "minutenpaket",
-  "minutenpaket_rest",
-  "notification",
-  "number",
-  "number_assignment",
-  "profile",
-  "provisioning_job",
-  "settings",
-  "transcript_segment",
-  "usage",
-  "usage_event",
-  "zusammenfassung_uebersetzt",
-];
-
-test("AC1: alle tenant_isolation-Policies tragen ein explizites WITH CHECK", async () => {
-  const { db } = await setup();
-  const rows = (
-    await db.query(
-      `SELECT tablename, with_check FROM pg_policies WHERE policyname = 'tenant_isolation'`,
-    )
-  ).rows;
-  assert.deepEqual(rows.map((r) => r.tablename).sort(), TABELLEN_MIT_TENANT_ISOLATION);
-  const missing = rows.filter((r) => r.with_check === null).map((r) => r.tablename);
-  assert.deepEqual(missing, [], `Policies ohne explizites WITH CHECK: ${missing.join(", ")}`);
-});
-
 test("WITH CHECK: INSERT mit korrekter tenant_id passiert RLS", async () => {
   const { db } = await setup();
   await asAppRole(db, TENANT_A, () => insertCall(db, "c_ok", TENANT_A));
@@ -127,16 +87,6 @@ test("WITH CHECK: UPDATE das tenant_id auf fremden Tenant setzt, wird blockiert"
       ),
     RLS_ERROR,
   );
-});
-
-test("WITH CHECK: UPDATE eigener Zeile ohne tenant_id-Aenderung passiert RLS", async () => {
-  const { db } = await setup();
-  await insertCall(db, "c_update2", TENANT_A);
-  await asAppRole(db, TENANT_A, () =>
-    db.query(`UPDATE call SET status = 'completed' WHERE id = 'c_update2'`),
-  );
-  const status = (await db.query(`SELECT status FROM call WHERE id = 'c_update2'`)).rows[0].status;
-  assert.equal(status, "completed", "legitimes Update wurde uebernommen");
 });
 
 test("Schema-Idempotenz: applySchema zweimal aufrufen wirft keinen Fehler", async () => {

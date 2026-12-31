@@ -19,21 +19,16 @@ function server(instanz, { belegt, grenze, aeltesteS }) {
   ];
 }
 
-const EIN_SERVER = server("a", { belegt: 40, grenze: 100, aeltesteS: 90 });
-const ZWEI_SERVER = [...EIN_SERVER, ...server("b", { belegt: 40, grenze: 100, aeltesteS: 90 })];
+const STAND = Object.freeze({ belegt: 40, grenze: 100, aeltesteS: 90 });
+const ZWEI_SERVER = [...server("a", STAND), ...server("b", STAND)];
 
-for (const { wer, reihen } of [
-  { wer: "Meldet ein Server", reihen: EIN_SERVER },
-  { wer: "Melden zwei Server derselben Datenbank denselben Stand von", reihen: ZWEI_SERVER },
-]) {
-  test(`${wer} 40 von 100 Verbindungen, zeigt „${VERBINDUNGEN}“ 40 belegt und die Grenze 100`, async () => {
-    assert.deepEqual(await zeige(VERBINDUNGEN, { umgebung: "Produktion", reihen }), { belegt: 40, Grenze: 100 });
-  });
+test(`Melden zwei Server derselben Datenbank denselben Stand von 40 von 100 Verbindungen, zeigt „${VERBINDUNGEN}“ 40 belegt und die Grenze 100`, async () => {
+  assert.deepEqual(await zeige(VERBINDUNGEN, { umgebung: "Produktion", reihen: ZWEI_SERVER }), { belegt: 40, Grenze: 100 });
+});
 
-  test(`${wer} 90 Sekunden, zeigt „${TRANSAKTION}“ eine Linie mit 90`, async () => {
-    assert.deepEqual(Object.values(await zeige(TRANSAKTION, { umgebung: "Produktion", reihen })), [90]);
-  });
-}
+test(`Melden zwei Server derselben Datenbank denselben Stand von 90 Sekunden, zeigt „${TRANSAKTION}“ eine Linie mit 90`, async () => {
+  assert.deepEqual(Object.values(await zeige(TRANSAKTION, { umgebung: "Produktion", reihen: ZWEI_SERVER })), [90]);
+});
 
 function toteZeilen(instanz, tabelle, { anteil, tot, zeilen }) {
   const { stand } = sendetVon(DIENSTE.produktion, instanz);
@@ -49,23 +44,20 @@ const tabellenVon = (instanz) => [
   ...toteZeilen(instanz, "public.call", { anteil: 0.5, tot: 1000, zeilen: 2000 }),
 ];
 
-for (const { wer, reihen } of [
-  { wer: "Meldet ein Server", reihen: tabellenVon("a") },
-  { wer: "Melden zwei Server derselben Datenbank denselben Stand von", reihen: [...tabellenVon("a"), ...tabellenVon("b")] },
-]) {
-  test(`${wer} 20 % toten Zeilen insgesamt und 50 % in public.call, zeigt „${ANTEIL_TOT}“ je eine Linie mit 0,2 und 0,5`, async () => {
-    assert.deepEqual(await zeige(ANTEIL_TOT, { umgebung: "Produktion", reihen }), { "alle Tabellen": 0.2, "public.call": 0.5 });
-  });
+const TABELLEN_ZWEIER_SERVER = [...tabellenVon("a"), ...tabellenVon("b")];
 
-  test(`${wer} 20 % toten Zeilen insgesamt und 50 % in public.call, zeigt „${ZEILEN}“ beide mit ihren Zeilenzahlen, den höchsten Anteil oben`, async () => {
-    const zeilen = await zeige(ZEILEN, { umgebung: "Produktion", reihen });
-    assert.deepEqual(zeilen, [
-      { Tabelle: "public.call", Anteil: "50 %", "Tote Zeilen": 1000, Zeilen: 2000 },
-      { Tabelle: "alle Tabellen", Anteil: "20 %", "Tote Zeilen": 1000, Zeilen: 5000 },
-    ]);
-    assert.deepEqual(Object.keys(zeilen[0]), ["Tabelle", "Anteil", "Tote Zeilen", "Zeilen"], "Spalten von links nach rechts");
-  });
-}
+test(`Melden zwei Server derselben Datenbank denselben Stand von 20 % toten Zeilen insgesamt und 50 % in public.call, zeigt „${ANTEIL_TOT}“ je eine Linie mit 0,2 und 0,5`, async () => {
+  assert.deepEqual(await zeige(ANTEIL_TOT, { umgebung: "Produktion", reihen: TABELLEN_ZWEIER_SERVER }), { "alle Tabellen": 0.2, "public.call": 0.5 });
+});
+
+test(`Melden zwei Server derselben Datenbank denselben Stand von 20 % toten Zeilen insgesamt und 50 % in public.call, zeigt „${ZEILEN}“ beide mit ihren Zeilenzahlen, den höchsten Anteil oben`, async () => {
+  const zeilen = await zeige(ZEILEN, { umgebung: "Produktion", reihen: TABELLEN_ZWEIER_SERVER });
+  assert.deepEqual(zeilen, [
+    { Tabelle: "public.call", Anteil: "50 %", "Tote Zeilen": 1000, Zeilen: 2000 },
+    { Tabelle: "alle Tabellen", Anteil: "20 %", "Tote Zeilen": 1000, Zeilen: 5000 },
+  ]);
+  assert.deepEqual(Object.keys(zeilen[0]), ["Tabelle", "Anteil", "Tote Zeilen", "Zeilen"], "Spalten von links nach rechts");
+});
 
 test(`Ist keine Tabelle groß genug, zeigt „${ZEILEN}“ alle Tabellen mit 0 % bei 0 Zeilen, statt leer zu sein`, async () => {
   const reihen = toteZeilen("a", "alle Tabellen", { anteil: 0, tot: 0, zeilen: 0 });

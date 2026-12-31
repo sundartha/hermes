@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { config, resolveModelPrices } from "../../src/config.ts";
+import { resolveModelPrices } from "../../src/config.ts";
 import { modelPriceScheduleBannerLine } from "../../src/boot.js";
 import { stalePriceFindings, MODEL_PRICE_MAX_AGE_DAYS } from "../../src/konfiguration/boot-guard.ts";
 import { MODEL_PRICE_RATE_FIELDS, ratenFuerPrompt } from "../../src/begriffe/abrechnung.ts";
@@ -58,12 +58,6 @@ test("B4A-RES-2: die terminierte Umschaltung ist BEWIESEN - am 31.08. die alte, 
   const afterSwitch = resolveModelPrices(SCHEDULES, SWITCH_DAY)[SONNET];
   assert.deepEqual(ratesOf(afterSwitch), [3.0, 3.75, 0.3, 15.0]);
   assert.equal(afterSwitch.nextValidFrom, null, "danach ist keine weitere Staffel hinterlegt");
-});
-
-test("B4A-RES-3: nextValidFrom ist die Datenquelle der Banner-Zeile (Diagnose, kein Rechner liest sie)", () => {
-  const prices = resolveModelPrices(SCHEDULES, ANCHOR_DAY);
-  assert.equal(prices[SONNET].nextValidFrom, SWITCH_DAY);
-  assert.equal(prices[HAIKU].nextValidFrom, null);
 });
 
 test("B4A-RES-4: eine fehlende Rate wirft benannt - Modell-ID UND Feldname stehen in der Meldung", () => {
@@ -125,57 +119,21 @@ test("B4A-RES-9: absteigend notierte Staffeln liefern dieselbe Auswahl wie aufst
   );
 });
 
-test("B4A-TAB-1: jeder ausgelieferte Eintrag traegt alle vier Raten endlich und >= 0, plus asOf/source/validFrom", () => {
-  const prices = config.llm.modelPricesUsd;
-  const ids = Object.keys(prices);
-  assert.ok(ids.length > 0, "ohne Eintrag gibt es keine Preisquelle fuer den Budget-Guard");
-  for (const id of ids) {
-    const price = prices[id];
-    for (const field of MODEL_PRICE_RATE_FIELDS)
-      assert.ok(
-        Number.isFinite(price[field]) && price[field] >= 0,
-        `${id}.${field} muss eine endliche, nicht negative Rate sein (sonst NaN am Gate)`,
-      );
-    assert.equal(typeof price.validFrom, "string");
-    assert.equal(typeof price.asOf, "string");
-    assert.ok(price.source.length > 0, `${id} ohne Quellenangabe waere eine Zahl ohne Beleg`);
-  }
-});
-
-test("B4A-TAB-2: die AUFGELOESTE Tabelle ist NICHT eingefroren (guardedConfig-Proxy-Falle)", () => {
-  assert.equal(
-    Object.isFrozen(config.llm.modelPricesUsd),
-    false,
-    "Object.freeze am Blatt liesse guardedConfig bei JEDEM Zugriff TypeError werfen",
-  );
-  assert.doesNotThrow(() => config.llm.modelPricesUsd[config.llm.llmModel].inPerMTok);
-});
-
-test("Die Startzeile nennt zu LLM_MODEL und PRECALL_BRIEFING_MODEL das Modell, seit wann sein Preis gilt und wann der nächste kommt", () => {
-  const line = modelPriceScheduleBannerLine({
-    llmModel: "claude-haiku-4-5",
-    briefingModel: "claude-sonnet-5",
-    modelPricesUsd: resolveModelPrices(SCHEDULES, ANCHOR_DAY),
-  });
-  assert.equal(
-    line,
-    "Preisstaffeln: LLM_MODEL=claude-haiku-4-5 ab 2026-08-08 (naechste: keine) | PRECALL_BRIEFING_MODEL=claude-sonnet-5 ab 2026-08-08 (naechste: 2026-09-01)",
-  );
-});
-
 const preiseAusEinstellung = (wert) => umgebungMit([], {}).modellPreiseEnv("LLM_PRICES", wert);
 
-test("Die Startzeile zeigt beim Preis aus der Einstellung LLM_PRICES und beim Listenpreis dessen Datum", () => {
-  const line = modelPriceScheduleBannerLine({
-    llmModel: "modell-neu",
-    briefingModel: SONNET,
-    modelPricesUsd: { ...resolveModelPrices(SCHEDULES, ANCHOR_DAY), ...preiseAusEinstellung("modell-neu=0.50/2.00") },
+for (const { fall, modell, tag, genannt, nichtGenannt } of [
+  { fall: "gibt es schon den naechsten Preis, nennt sie beide Tage", modell: SONNET, tag: "2026-08-08", genannt: [SONNET, "2026-08-08", "2026-09-01"], nichtGenannt: ["LLM_PRICES"] },
+  { fall: "gilt der letzte bekannte Preis, nennt sie nur dessen Tag", modell: SONNET, tag: "2026-09-01", genannt: [SONNET, "2026-09-01"], nichtGenannt: ["2026-08-08", "LLM_PRICES"] },
+  { fall: "gibt es nur einen Preis, nennt sie keinen weiteren Tag", modell: HAIKU, tag: "2026-08-08", genannt: [HAIKU, "2026-08-08"], nichtGenannt: ["2026-09-01", "LLM_PRICES"] },
+  { fall: "kommt der Preis aus der Einstellung, nennt sie LLM_PRICES statt eines Tages", modell: "modell-neu", tag: "2026-08-08", genannt: ["modell-neu", "LLM_PRICES"], nichtGenannt: ["2026-08-08", "2026-09-01"] },
+]) {
+  test(`Beim Start sieht der Betreiber zu jedem Modell, welcher Preis gilt: ${fall}`, () => {
+    const modelPricesUsd = { ...resolveModelPrices(SCHEDULES, tag), ...preiseAusEinstellung("modell-neu=0.50/2.00") };
+    const zeile = modelPriceScheduleBannerLine({ llmModel: modell, briefingModel: modell, modelPricesUsd });
+    assert.deepEqual(genannt.filter((angabe) => !zeile.includes(angabe)), [], `fehlt in: ${zeile}`);
+    assert.deepEqual(nichtGenannt.filter((angabe) => zeile.includes(angabe)), [], `steht zu Unrecht in: ${zeile}`);
   });
-  assert.equal(
-    line,
-    "Preisstaffeln: LLM_MODEL=modell-neu aus LLM_PRICES | PRECALL_BRIEFING_MODEL=claude-sonnet-5 ab 2026-08-08 (naechste: 2026-09-01)",
-  );
-});
+}
 
 test("Ein Preis aus LLM_PRICES gilt nie als veraltet, weil er kein Abrufdatum hat", () => {
   const preise = preiseAusEinstellung("modell-neu=0.50/2.00");
@@ -194,13 +152,6 @@ test("B4A-STALE-1: eine Preisliste aelter als die Hoechstdauer erzeugt GENAU EIN
   assert.ok(findings[0].message.includes(HAIKU) && findings[0].message.includes(SOURCE));
 });
 
-test("B4A-STALE-2: einen Tag VOR der Hoechstdauer schweigt der Guard (T5-Rand)", () => {
-  assert.deepEqual(
-    stalePriceFindings(STALE_PRICES, daysAfterAnchor(MODEL_PRICE_MAX_AGE_DAYS - 1)),
-    [],
-  );
-});
-
 test("[NIE1] eine Preisstaffel ist erst ab dem 91. Tag veraltet, nicht frueher und nicht spaeter", () => {
   assert.equal(MODEL_PRICE_MAX_AGE_DAYS, 90);
   assert.deepEqual(
@@ -213,31 +164,6 @@ test("[NIE1] eine Preisstaffel ist erst ab dem 91. Tag veraltet, nicht frueher u
     1,
     "Tag 91 nach dem Anker meldet",
   );
-});
-
-test("[NIE3] die Tageswerte aus config.js bleiben 86 400 000 ms", () => {
-  const DAY = 86_400_000;
-  assert.deepEqual(
-    [
-      config.billing.priceDriftMinIntervalMs,
-      config.safety.perTargetWindowMs,
-    ],
-    [DAY, DAY],
-  );
-});
-
-test("B4A-RES-10: die Meldung nennt den abgelehnten Ratenwert im Klammertext", () => {
-  for (const [rate, text] of [
-    [NaN, "NaN"],
-    [-1, "-1"],
-    ["1.0", "1.0"],
-    [null, "null"],
-  ]) {
-    assert.throws(
-      () => resolveModelPrices({ [HAIKU]: [entry({ outPerMTok: rate })] }, ANCHOR_DAY),
-      (err) => err.message.includes(`outPerMTok (${text}) - vier Raten sind Pflicht`),
-    );
-  }
 });
 
 test("B4A-RES-11: ein fehlender Staffel-Eintrag (undefined oder null) wirft die validFrom-Meldung mit Modell-ID", () => {

@@ -62,10 +62,11 @@ for (const { fall, koerper, erwartet } of [
 
 for (const { fall, koerper } of [
   { fall: "ohne Körper", koerper: undefined },
-  { fall: "ohne Zeitpunkt der Vorschau", koerper: {} },
-  { fall: "leerer Zeitpunkt", koerper: { prorationDate: null } },
-  { fall: "Zeitpunkt als Text", koerper: { prorationDate: "gestern" } },
-  { fall: "Zeitpunkt keine ganze Zahl", koerper: { prorationDate: VORSCHAU_VOM, creditCents: 500 - 0.5 } },
+  { fall: "ohne Zeitpunkt der Vorschau", koerper: { creditCents: 500 } },
+  { fall: "leerer Zeitpunkt", koerper: { prorationDate: null, creditCents: 500 } },
+  { fall: "Zeitpunkt als Text", koerper: { prorationDate: "gestern", creditCents: 500 } },
+  { fall: "Zeitpunkt keine ganze Zahl", koerper: { prorationDate: 1767312000.5, creditCents: 500 } },
+  { fall: "Abzug mit einem halben Cent", koerper: { prorationDate: VORSCHAU_VOM, creditCents: 499.5 } },
   { fall: "liftsCancellation als Text", koerper: { prorationDate: VORSCHAU_VOM, creditCents: 500, liftsCancellation: "ja" } },
   { fall: "liftsCancellation als Zahl", koerper: { prorationDate: VORSCHAU_VOM, creditCents: 500, liftsCancellation: 1 } },
   { fall: "liftsCancellation leer", koerper: { prorationDate: VORSCHAU_VOM, creditCents: 500, liftsCancellation: null } },

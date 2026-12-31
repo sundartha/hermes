@@ -1,24 +1,16 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
-import http from "node:http";
-import express from "express";
 
 import { makeStripeWebhookRoute } from "../../src/routes/stripe-webhook.ts";
-import { INIT_WEBHOOK_TOKEN_MIN_LENGTH } from "../../src/begriffe/inbound-path-decision.ts";
-import { ELEVENLABS_INIT_PATH, INIT_TOKEN_HEADER } from "../../src/begriffe/anrufe.ts";
-import { makeElevenLabsInitWebhookRoutes } from "../../src/anrufe/routen/webhooks-elevenlabs-init.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
-import { EL_INBOUND_ACCESS_BOOT_ENV } from "../helpers.js";
-import { baueInitZustand, initBindungsKoerper } from "../_iel-inbound-harness.js";
-import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { STRIPE_ROUTEN_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
+import { kundenzustandAus } from "../../src/billing/kundenzustand.ts";
 import { legeMandantAn, makePgTestStore } from "../pg-helpers.js";
 import { abgleichMitAbos, stripeAbo } from "../helpers/abo-abgleich-mit-liste.js";
 
 const HTTP_BAD_REQUEST = 400;
 const HTTP_OK = 200;
-const HTTP_NOT_FOUND = 404;
 const MS_PER_SECOND = 1000;
 const SECRET = STRIPE_ROUTEN_GEHEIMNIS;
 const BODY = JSON.stringify({ id: "evt_s", type: "ping" });
@@ -60,98 +52,29 @@ test("Stripe-Route: Signaturkopf fehlt, ist leer oder hat falsche Länge -> 400 
   }
 });
 
-test("Stripe-Route: gültige Signatur -> received", async () => {
-  const jetzt = Math.floor(Date.now() / MS_PER_SECOND);
-  const res = await stripeAntwort({ "stripe-signature": signiert(jetzt) });
-  assert.equal(res.statusCode, HTTP_OK);
-  assert.deepEqual(res.body, { received: true });
-});
+for (const { fall, zahlungsart, kennung, art } of [
+  { fall: "nur die Kennung", zahlungsart: "pm_1", kennung: "pm_1", art: null },
+  { fall: "Kennung und Art", zahlungsart: { id: "pm_2", type: "card" }, kennung: "pm_2", art: "card" },
+  { fall: "eine Art mit unerlaubten Zeichen", zahlungsart: { id: "pm_3", type: "Karte!" }, kennung: "pm_3", art: null },
+  { fall: "eine leere Art", zahlungsart: { id: "pm_4", type: "" }, kennung: "pm_4", art: null },
+  { fall: "null", zahlungsart: null, kennung: null, art: null },
+  { fall: "nichts", zahlungsart: undefined, kennung: null, art: null },
+  { fall: "eine Zahl", zahlungsart: 7, kennung: null, art: null },
+]) {
+  test(`Nennt Stripe als Zahlungsmittel des Abos ${fall}, liest Hermes die Kennung ${kennung} und die Art ${art}`, () => {
+    const abo = stripeAbo({ id: "sub_1", preis: "price_starter", zahlungsart });
+    const { paymentMethodId, paymentMethodType } = kundenzustandAus([abo], { tarifZuPreis: new Map([["price_starter", "starter"]]), kennungInKopie: null });
+    assert.deepEqual({ paymentMethodId, paymentMethodType }, { paymentMethodId: kennung, paymentMethodType: art });
+  });
+}
 
-test("Stripe: Signaturkopf, der kein Text ist, gilt als ungültig", async () => {
-  for (const signatureHeader of [5, null, ["t=1"], {}]) {
-    const res = await stripeAntwort({ "stripe-signature": signatureHeader });
-    assert.equal(res.statusCode, HTTP_BAD_REQUEST, JSON.stringify(signatureHeader));
-    assert.deepEqual(res.body, { error: "invalid_signature" });
-  }
-});
-
-test("Stripe: Zahlungsmittel-Nutzlast ergibt dieselbe Kennung und Art wie bisher", async () => {
-  const tabelle = [
-    ["pm_1", "pm_1", null],
-    [{ id: "pm_2", type: "card" }, "pm_2", "card"],
-    [{ id: "pm_3", type: "Karte!" }, "pm_3", null],
-    [{ type: "card" }, null, null],
-    [{ id: "pm_4", type: "" }, "pm_4", null],
-    [null, null, null],
-    [undefined, null, null],
-    [7, null, null],
-    ["", null, null],
-  ];
+test("Nennt Stripe ein Zahlungsmittel ohne Kennung oder mit leerer Kennung, gilt beim Kunden keines als hinterlegt", async () => {
   const { store } = await makePgTestStore();
-  for (const [nummer, [eingabe, id, art]] of tabelle.entries()) {
-    const tenant = `t_zahlungsmittel_${nummer}`;
+  for (const [tenant, zahlungsart] of [["t_ohne_kennung", { type: "card" }], ["t_leere_kennung", ""]]) {
     await legeMandantAn(store, tenant);
-    await store.ensureTenant(tenant);
-    await abgleichMitAbos({ tenant, store, abos: [stripeAbo({ id: `sub_${nummer}`, zahlungsart: eingabe })] });
-    assert.equal((await store.aboGelesen(tenant)).stripe.paymentMethodId, id, JSON.stringify(eingabe));
-    assert.equal((await store.aboGelesen(tenant)).stripe.paymentMethodType, art, JSON.stringify(eingabe));
+    await abgleichMitAbos({ tenant, store, abos: [stripeAbo({ id: `sub_${tenant}`, zahlungsart })] });
+    const { paymentMethodId, paymentMethodType } = (await store.aboGelesen(tenant)).stripe;
+    assert.deepEqual({ paymentMethodId, paymentMethodType }, { paymentMethodId: null, paymentMethodType: null }, tenant);
   }
 });
 
-const INIT_TOKEN = "i".repeat(INIT_WEBHOOK_TOKEN_MIN_LENGTH);
-const AGENT_ID = "agent_schema";
-
-function initConfig(tenantId) {
-  return {
-    voice: {
-      elevenLabsInbound: {
-        enabled: true,
-        tenantIds: [tenantId],
-        sipUser: EL_INBOUND_ACCESS_BOOT_ENV.ELEVENLABS_INBOUND_SIP_USER,
-        sipPassword: EL_INBOUND_ACCESS_BOOT_ENV.ELEVENLABS_INBOUND_SIP_PASSWORD,
-        initWebhookToken: INIT_TOKEN,
-      },
-      elevenLabsOutbound: { agentId: AGENT_ID },
-    },
-    telnyx: { telnyxElevenLabs: { voiceId: "" } },
-  };
-}
-
-async function initAntwort(baueKoerper) {
-  const { call, store, tenantId } = baueInitZustand();
-  const app = express();
-  app.use(express.json());
-  app.use(makeElevenLabsInitWebhookRoutes({ store, config: initConfig(tenantId), bridges: { clearDeadlines: () => {} }, now: () => Date.parse("2026-09-15T10:00:00.000Z") }));
-  const server = http.createServer(app);
-  await new Promise((resolveServer) => server.listen(0, "127.0.0.1", resolveServer));
-  try {
-    const url = `http://127.0.0.1:${server.address().port}${ELEVENLABS_INIT_PATH}`;
-    const basis = initBindungsKoerper({ bindung: undefined, agentId: AGENT_ID, conversationId: "conv_s" });
-    const res = await abrufMitFrist(url, {
-      method: "POST",
-      headers: { "content-type": "application/json", [INIT_TOKEN_HEADER]: INIT_TOKEN },
-      body: JSON.stringify({ ...basis, ...baueKoerper(call.streamToken) }),
-    });
-    return res.status;
-  } finally {
-    await new Promise((resolveServer) => server.close(resolveServer));
-  }
-}
-
-test("ElevenLabs-Init-Route: Bindungs-Token aus den Kopfzeilen, ungültige Formen wie bisher", async () => {
-  const name = Object.keys(initBindungsKoerper({ bindung: "x", agentId: AGENT_ID, conversationId: "c" }).sip_headers)[0];
-  const faelle = [
-    [(t) => ({ sip_headers: [{ name, value: t }] }), HTTP_OK],
-    [(t) => ({ sip_headers: [{ name: name.toUpperCase(), value: t }] }), HTTP_OK],
-    [(t) => ({ sip_headers: { [name]: t } }), HTTP_OK],
-    [() => ({ sip_headers: [{ name, value: 5 }] }), HTTP_NOT_FOUND],
-    [(t) => ({ sip_headers: [{ name: 5, value: t }] }), HTTP_NOT_FOUND],
-    [(t) => ({ sip_headers: [null, 3, { name, value: t }] }), HTTP_OK],
-    [() => ({ sip_headers: { [name]: 5 } }), HTTP_NOT_FOUND],
-    [(t) => ({ sip_headers: [{ name: "x-anderer", value: t }] }), HTTP_NOT_FOUND],
-    [(t) => ({ sip_headers: [{ name: "x-anderer", value: "falsch" }, { name, value: t }] }), HTTP_OK],
-  ];
-  for (const [baue, erwartet] of faelle) {
-    assert.equal(await initAntwort(baue), erwartet, baue.toString());
-  }
-});

@@ -83,20 +83,31 @@ test("Mitschrift des Ersatz-Servers: ohne Angabe eines Weges stehen alle Anfrage
   );
 });
 
-test("Mitschrift des Ersatz-Servers: die Frage nach einem unbekannten Weg wird abgelehnt statt mit einer leeren Liste beantwortet", ZEITGRENZE, async (t) => {
+test("Mitschrift des Ersatz-Servers: eine Frage, die er nicht beantworten darf oder kann, lehnt er ab, statt eine leere Liste zu liefern", ZEITGRENZE, async (t) => {
   const nachbau = await starteNachbau(t);
-  const antwort = await frageMitschrift(nachbau, { methode: "GET", pfad: "/v2/gibt-es-nicht" });
-  const text = await antwort.text();
-  assert.equal(antwort.status, 400, `bekam: ${text}`);
-  assert.match(JSON.parse(text).fehler, /GET \/v2\/gibt-es-nicht/);
-});
 
-for (const [fall, kopf] of [["ohne Zugang", {}], ["mit falschem Zugang", { authorization: `Bearer ${ERSATZ_ZUGANG_FALSCH}` }]]) {
-  test(`Mitschrift des Ersatz-Servers: ${fall} ist sie nicht lesbar`, ZEITGRENZE, async (t) => {
-    const nachbau = await starteNachbau(t);
-    assert.equal((await frageMitschrift(nachbau, {}, { kopf })).status, 401);
+  await t.test("zu einem unbekannten Weg nennt die Meldung den Weg", async () => {
+    const antwort = await frageMitschrift(nachbau, { methode: "GET", pfad: "/v2/gibt-es-nicht" });
+    const text = await antwort.text();
+    assert.equal(antwort.status, 400, `bekam: ${text}`);
+    assert.match(JSON.parse(text).fehler, /GET \/v2\/gibt-es-nicht/);
   });
-}
+
+  for (const [fall, kopf] of [["ohne Zugang", {}], ["mit falschem Zugang", { authorization: `Bearer ${ERSATZ_ZUGANG_FALSCH}` }]]) {
+    await t.test(`${fall} ist sie nicht lesbar`, async () => {
+      assert.equal((await frageMitschrift(nachbau, {}, { kopf })).status, 401);
+    });
+  }
+
+  for (const mindestens of ["0", "-1", "1.5", "viele", ""]) {
+    await t.test(`auf ${JSON.stringify(mindestens)} Anfragen kann niemand warten, die Meldung nennt die Angabe`, async () => {
+      const antwort = await frageMitschrift(nachbau, { ...SUCHE, mindestens });
+      const text = await antwort.text();
+      assert.equal(antwort.status, 400, `bekam: ${text}`);
+      assert.match(JSON.parse(text).fehler, /mindestens/);
+    });
+  }
+});
 
 test("Mitschrift des Ersatz-Servers: im Lasttest ist sie aus, und wer sie lesen will, erfaehrt, welche Einstellung fehlt", ZEITGRENZE, async (t) => {
   const ersatz = await starteErsatz(t);
@@ -138,16 +149,6 @@ test("Mitschrift des Ersatz-Servers: sind genug Anfragen schon da, muss niemand 
   await sucheNach(nachbau, "zweite");
   assert.deepEqual((await nachbau.warteAufAnfragen(t, SUCHE, 2)).map(({ inhalt }) => inhalt), ['{"query":"erste"}', '{"query":"zweite"}']);
 });
-
-for (const mindestens of ["0", "-1", "1.5", "viele", ""]) {
-  test(`Mitschrift des Ersatz-Servers: auf ${JSON.stringify(mindestens)} Anfragen kann niemand warten, die Meldung nennt die Angabe`, ZEITGRENZE, async (t) => {
-    const nachbau = await starteNachbau(t);
-    const antwort = await frageMitschrift(nachbau, { ...SUCHE, mindestens });
-    const text = await antwort.text();
-    assert.equal(antwort.status, 400, `bekam: ${text}`);
-    assert.match(JSON.parse(text).fehler, /mindestens/);
-  });
-}
 
 test("Mitschrift des Ersatz-Servers: bricht der Wartende ab, bleibt keine offene Anfrage zurueck, und die naechste wird normal beantwortet", ZEITGRENZE, async (t) => {
   const nachbau = await starteNachbau(t);

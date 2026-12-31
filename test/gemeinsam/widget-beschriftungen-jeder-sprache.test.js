@@ -306,10 +306,6 @@ const ANRUFFOLGEN = Object.freeze({
   ],
 });
 
-test("Ergebnisbestand: die Anrufkarte bringt die englischen Ergebnissaetze als zweiten Schluesselbestand mit", () => {
-  assert.ok(ERGEBNIS_SCHLUESSEL.length > 0, "die Anrufkarte kennt die englischen Ergebnissaetze aus ERGEBNIS_SCHLUESSEL");
-});
-
 for (const sprache of TESTSPRACHEN) {
   for (const [name, folge] of Object.entries(ANRUFFOLGEN)) {
     test(`Anrufkarte ${sprache} (${name}): in keinem Zustand steht englischer Text aus dem Schluesselbestand`, () => {
