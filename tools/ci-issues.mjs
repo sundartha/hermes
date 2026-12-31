@@ -10,33 +10,23 @@ const EXIT_ROT = 1;
 const WACKELIG = "wackelig";
 const SAMMEL_JOB = "CI";
 const ROT = "failure";
-const ROTPROBE_JOB = "Rotprobe";
-const MUTATION_PRAEFIX = "Mutation ";
-const WIEDERHOLUNG_PRAEFIX = "Wiederholung ";
-const MUTATION_TEILE = 2;
+const PR_TEXT_JOB = /^(?:Rotprobe|Wiederholung \d+\/\d+)$/;
 const LAUF_ZAEHLER = /^Neulauf-Wackler Nr\. \d+: /;
 const ERSTES_VORKOMMEN_ZAEHLT_MIT = 2;
 const STABIL_SCHWELLE = 229;
 const BOT_AUTOR = "github-actions[bot]";
 const TITEL_PRAEFIX = "Wackelig: ";
-const PR_JOBTITEL = /^Wackelig: (?:Abdeckung \d+\/\d+|Mutation \d+\/\d+|Wiederholung \d+\/\d+|Rotprobe)$/;
+const PR_JOBTITEL = /^Wackelig: (?:Abdeckung \d+\/\d+|Wiederholung \d+\/\d+|Rotprobe)$/;
 const LAEUFE_PRO_SEITE = 100;
 const ZEITSTEMPEL = /^\S+Z /;
 const DATEI_ZEILE = /^# Subtest: (.+\.test\.[cm]?[jt]s)$/;
 const TEST_ZEILE = /^(\s+)not ok \d+ - (.+?)(?: # .*)?$/;
 const SPEC_ZEILE = /^\s*✗ (.+) \((\S+\.test\.[cm]?[jt]s):\d+:\d+\)$/;
-const BASIS_ROT_ZEILE = /^Basis rot: (\S+) war bei /;
-const BASIS_ROT_TEST = "Mutation: ohne eingebauten Fehler rot";
 const TESTORDNER = /^.*?\/((?:apps\/web\/)?test\/)/;
 const PRAEFIX_DES_AUFRUFERS = /^.+? \/ /;
 
 function bereinigteZeile(roh) {
   return roh.replace(ZEITSTEMPEL, "").replace(/\r$/, "");
-}
-
-function basisRotEintrag(zeile) {
-  const datei = BASIS_ROT_ZEILE.exec(zeile)?.[1];
-  return datei === undefined ? [] : [{ stelle: datei, test: BASIS_ROT_TEST }];
 }
 
 function ohneArbeitsordner(pfad) {
@@ -51,7 +41,7 @@ function kurzerJobName(name) {
 
 function speczeilenEintraege(zeile) {
   const spec = SPEC_ZEILE.exec(zeile);
-  return [...(spec === null ? [] : [{ stelle: ohneArbeitsordner(spec[2]), test: spec[1] }]), ...basisRotEintrag(zeile)];
+  return spec === null ? [] : [{ stelle: ohneArbeitsordner(spec[2]), test: spec[1] }];
 }
 
 function rotTests(log, jobName) {
@@ -76,24 +66,9 @@ function rotTests(log, jobName) {
   return eintraege.length === 0 ? [{ stelle: jobName }] : eintraege;
 }
 
-function basisRotEintraege(log) {
-  return log.split("\n").flatMap((roh) => basisRotEintrag(bereinigteZeile(roh)));
-}
-
-function istZahl(teil) {
-  return String(Number(teil)) === teil;
-}
-
-function istPrTextJob(name) {
-  const kurz = kurzerJobName(name);
-  if (kurz === ROTPROBE_JOB) return true;
-  const praefix = [MUTATION_PRAEFIX, WIEDERHOLUNG_PRAEFIX].find((kandidat) => kurz.startsWith(kandidat));
-  const teile = praefix ? kurz.slice(praefix.length).split("/") : [];
-  return teile.length === MUTATION_TEILE && teile.every(istZahl);
-}
-
 function wacklerEintraege(job, log) {
-  return istPrTextJob(job.name) ? basisRotEintraege(log) : rotTests(log, kurzerJobName(job.name));
+  const name = kurzerJobName(job.name);
+  return PR_TEXT_JOB.test(name) ? [] : rotTests(log, name);
 }
 
 function wacklerJeTitel(versuche, logs) {
