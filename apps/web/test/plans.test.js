@@ -7,6 +7,7 @@ const ROUND_EURO_CENTS = 100;
 const STARTER_CENTS = 799;
 const PLUS_CENTS = 1499;
 const PRO_CENTS = 2799;
+const CREDIT_CENTS = -499;
 
 test("formatPlanPrice: Ganzzahl-Cents -> EUR-Anzeige (Komma-Trenner, Symbol nachgestellt)", () => {
   assert.equal(formatPlanPrice(STARTER_CENTS, "eur"), "7,99 €");
@@ -24,6 +25,15 @@ test("formatPlanPrice: lang=en -> englische Notation (Punkt-Trenner, Symbol vora
   assert.equal(formatPlanPrice(STARTER_CENTS, "eur", "de"), "7,99 €");
   assert.equal(formatPlanPrice(STARTER_CENTS, "eur"), "7,99 €");
 });
+
+for (const { lang, shown } of [
+  { lang: "de", shown: "-4,99 €" },
+  { lang: "en", shown: "-€4.99" },
+]) {
+  test(`Eine Gutschrift über 4,99 € steht mit Minus da (${lang}): „${shown}“`, () => {
+    assert.equal(formatPlanPrice(CREDIT_CENTS, "eur", lang), shown);
+  });
+}
 
 test("formatPlanPrice: unbekannte Waehrung -> ohne Symbol (fail-soft, kein Muell-Glyph)", () => {
   assert.equal(formatPlanPrice(STARTER_CENTS, "xyz"), "7.99");

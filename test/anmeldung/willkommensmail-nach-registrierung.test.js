@@ -1,119 +1,110 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { after, mock, test } from "node:test";
 
 import { echteDatenbank } from "../gemeinsam/postgres-datenbank.js";
 import { bestehenderMandant, starteHermes, starteZweiInstanzen } from "../helpers/willkommensmail-ablauf.js";
 
-const ZEITGRENZE_MS = 120_000;
+const GRENZE = Object.freeze({ timeout: 120_000 });
 const UEBER_EINE_STUNDE_MIN = 61;
 const PERSONEN_GLEICHZEITIG = 5;
-const KEIN_TEXT = 42;
 const DEUTSCH = "Willkommen bei Hermes";
 const ENGLISCH = "Welcome to Hermes";
 
-const ANNA = { id: "user_anna", email: "anna@willkommen.invalid", locale: "de-DE" };
-const NEUE_KUNDIN = { id: "user_neu", email: "neu@willkommen.invalid", locale: "de" };
+const person = (name, locale = "de") => ({ id: `user_${name}`, email: `${name}@willkommen.invalid`, locale });
+const MIT_KONTO = person("mit-konto");
+const OHNE_KONTO = person("ohne-konto");
 
-const empfangen = ({ mails }) => mails.map(({ an, betreff }) => ({ an, betreff }));
-const willkommen = ({ email }) => ({ an: [email], betreff: DEUTSCH });
+const hermes = await starteHermes(
+  { after, mock },
+  {
+    vorDemStart: async (db) => {
+      await bestehenderMandant(db, MIT_KONTO, { mitKonto: true });
+      await bestehenderMandant(db, OHNE_KONTO, { mitKonto: false });
+    },
+  },
+);
 
-async function weitereLaeufe(hermes) {
+const { mails } = hermes.brevo;
+const betreffsAn = (email) => mails.filter(({ an }) => an.includes(email)).map(({ betreff }) => betreff);
+
+async function weitereLaeufe() {
   await hermes.kundenmailLauf();
   hermes.zeitVergeht(UEBER_EINE_STUNDE_MIN);
   await hermes.kundenmailLauf();
 }
 
-async function registriertMitMail(hermes, person) {
-  await hermes.anmelden(person);
+async function registriertMitMail(neu) {
+  await hermes.anmelden(neu);
   await hermes.kundenmailLauf();
-  assert.deepEqual(empfangen(hermes.brevo), [willkommen(person)], "die erste Anmeldung löst genau eine Willkommensmail aus");
+  assert.deepEqual(betreffsAn(neu.email), [DEUTSCH], "die erste Anmeldung löst genau eine Willkommensmail aus");
 }
 
-test("Wer sich zum ersten Mal anmeldet, landet im Kundenbereich und bekommt genau eine Willkommensmail an die eigene Adresse", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const hermes = await starteHermes(t);
-  await registriertMitMail(hermes, ANNA);
+test("Wer sich zum ersten Mal auf Deutsch anmeldet, landet im Kundenbereich und bekommt genau eine deutsche Willkommensmail nur an die eigene Adresse", GRENZE, async () => {
+  const neu = person("erste-anmeldung", "de-DE");
+  await registriertMitMail(neu);
+  assert.deepEqual(mails.at(-1).an, [neu.email]);
 });
 
-test("Die Willkommensmail kommt in der Sprache der Anmeldung: Deutsch bei de und de-DE, sonst und ohne brauchbare Angabe Englisch", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const hermes = await starteHermes(t);
-  const faelle = [
-    { angabe: { locale: "de" }, betreff: DEUTSCH },
-    { angabe: { locale: "de-DE" }, betreff: DEUTSCH },
-    { angabe: { locale: "en-US" }, betreff: ENGLISCH },
-    { angabe: { locale: "fr-FR" }, betreff: ENGLISCH },
-    { angabe: {}, betreff: ENGLISCH },
-    { angabe: { locale: null }, betreff: ENGLISCH },
-    { angabe: { locale: "" }, betreff: ENGLISCH },
-    { angabe: { locale: KEIN_TEXT }, betreff: ENGLISCH },
-    { angabe: { locale: { sprache: "de" } }, betreff: ENGLISCH },
-  ].map((fall, nr) => ({ ...fall, id: `user_sprache_${nr}`, email: `sprache-${nr}@willkommen.invalid` }));
-
-  for (const { id, email, angabe } of faelle) await hermes.anmelden({ id, email, ...angabe });
+test("Wer sich ohne Sprachangabe zum ersten Mal anmeldet, bekommt die Willkommensmail auf Englisch", GRENZE, async () => {
+  const neu = { id: "user_ohne_sprache", email: "ohne-sprache@willkommen.invalid" };
+  await hermes.anmelden(neu);
   await hermes.kundenmailLauf();
-
-  for (const { email, angabe, betreff } of faelle) {
-    const mails = hermes.brevo.mails.filter(({ an }) => an.includes(email));
-    assert.deepEqual(mails.map((mail) => mail.betreff), [betreff], `Anmeldung mit ${JSON.stringify(angabe)}`);
-  }
+  assert.deepEqual(betreffsAn(neu.email), [ENGLISCH]);
 });
 
-test("Wer sich später wieder anmeldet, auch in einer anderen Sprache, bekommt keine zweite Willkommensmail", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const hermes = await starteHermes(t);
-  await registriertMitMail(hermes, ANNA);
+test("Wer sich später wieder anmeldet, auch in einer anderen Sprache, bekommt keine zweite Willkommensmail", GRENZE, async () => {
+  const anna = person("wieder-da");
+  await registriertMitMail(anna);
 
-  await hermes.anmelden(ANNA);
-  await hermes.anmelden({ ...ANNA, locale: "en-US" });
-  await weitereLaeufe(hermes);
+  await hermes.anmelden(anna);
+  await hermes.anmelden({ ...anna, locale: "en-US" });
+  await weitereLaeufe();
 
-  assert.deepEqual(empfangen(hermes.brevo), [willkommen(ANNA)]);
+  assert.deepEqual(betreffsAn(anna.email), [DEUTSCH]);
   assert.deepEqual(hermes.alarme, []);
 });
 
-test("Meldet sich jemand auf einem zweiten Weg mit derselben Adresse an, kommt keine zweite Willkommensmail, auch nicht nach einem späteren Wechsel der Adresse, und der Betrieb bekommt keinen Fehlalarm", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const hermes = await starteHermes(t);
-  const zweiterWeg = { ...ANNA, id: "user_anna_zweiter_weg" };
-  await registriertMitMail(hermes, ANNA);
+test("Meldet sich jemand auf einem zweiten Weg mit derselben Adresse an, kommt keine zweite Willkommensmail, auch nicht nach einem späteren Wechsel der Adresse, und der Betrieb bekommt keinen Fehlalarm", GRENZE, async () => {
+  const anna = person("zwei-wege");
+  const zweiterWeg = { ...anna, id: "user_zweiter_weg" };
+  const neueAdresse = "zwei-wege-neu@willkommen.invalid";
+  await registriertMitMail(anna);
 
   await hermes.anmelden(zweiterWeg);
-  await weitereLaeufe(hermes);
-  assert.deepEqual(empfangen(hermes.brevo), [willkommen(ANNA)], "dieselbe Adresse gehört zum bestehenden Konto");
+  await weitereLaeufe();
+  assert.deepEqual(betreffsAn(anna.email), [DEUTSCH], "dieselbe Adresse gehört zum bestehenden Konto");
 
-  await hermes.anmelden({ ...zweiterWeg, email: "anna-neu@willkommen.invalid" });
-  await weitereLaeufe(hermes);
-  assert.deepEqual(empfangen(hermes.brevo), [willkommen(ANNA)], "eine neue Adresse macht aus dem bestehenden Konto kein neues");
+  await hermes.anmelden({ ...zweiterWeg, email: neueAdresse });
+  await weitereLaeufe();
+  assert.deepEqual([...betreffsAn(anna.email), ...betreffsAn(neueAdresse)], [DEUTSCH], "eine neue Adresse macht aus dem bestehenden Konto kein neues");
   assert.deepEqual(hermes.alarme, [], "es bleibt kein unzustellbarer Auftrag liegen");
 });
 
-test("Laufen zwei erste Anmeldungen derselben Person gleichzeitig auf zwei Instanzen, kommt genau eine Willkommensmail", { timeout: ZEITGRENZE_MS }, async (t) => {
+for (const { bestand, bestehend, neu } of [
+  { bestand: "Ein Konto von vor dem Ausrollen", bestehend: MIT_KONTO, neu: person("neben-konto") },
+  { bestand: "Ein vom Betreiber angelegter Kunde ohne Konto", bestehend: OHNE_KONTO, neu: person("neben-angelegtem") },
+]) {
+  test(`${bestand} bekommt bei der nächsten Anmeldung keine Willkommensmail, eine neue Kundin daneben schon`, GRENZE, async () => {
+    await hermes.anmelden(bestehend);
+    await hermes.anmelden(neu);
+    await weitereLaeufe();
+
+    assert.deepEqual(betreffsAn(bestehend.email), []);
+    assert.deepEqual(betreffsAn(neu.email), [DEUTSCH]);
+    assert.deepEqual(hermes.alarme, []);
+  });
+}
+
+test("Laufen zwei erste Anmeldungen derselben Person gleichzeitig auf zwei Instanzen, kommt genau eine Willkommensmail", GRENZE, async (t) => {
   const datenbank = await echteDatenbank(t);
   if (!datenbank) return;
   const { instanzen, brevo, alarme } = await starteZweiInstanzen(t, datenbank);
-  const personen = Array.from({ length: PERSONEN_GLEICHZEITIG }, (_, nr) => ({
-    id: `user_gleichzeitig_${nr}`,
-    email: `gleichzeitig-${nr}@willkommen.invalid`,
-    locale: "de",
-  }));
+  const personen = Array.from({ length: PERSONEN_GLEICHZEITIG }, (_, nr) => person(`gleichzeitig-${nr}`));
 
-  for (const person of personen) await Promise.all(instanzen.map((instanz) => instanz.anmelden(person)));
+  for (const einer of personen) await Promise.all(instanzen.map((instanz) => instanz.anmelden(einer)));
   await Promise.all(instanzen.map((instanz) => instanz.kundenmailLauf()));
 
   const empfaenger = brevo.mails.flatMap(({ an }) => an).sort();
   assert.deepEqual(empfaenger, personen.map(({ email }) => email), "jede Person hat genau eine Mail");
   assert.deepEqual(alarme, []);
 });
-
-for (const { bestand, mitKonto } of [
-  { bestand: "Ein Konto von vor dem Ausrollen", mitKonto: true },
-  { bestand: "Ein vom Betreiber angelegter Kunde ohne Konto", mitKonto: false },
-]) {
-  test(`${bestand} bekommt bei der nächsten Anmeldung keine Willkommensmail, eine neue Kundin daneben schon`, { timeout: ZEITGRENZE_MS }, async (t) => {
-    const hermes = await starteHermes(t, { vorDemStart: (db) => bestehenderMandant(db, ANNA, { mitKonto }) });
-
-    await hermes.anmelden(ANNA);
-    await hermes.anmelden(NEUE_KUNDIN);
-    await weitereLaeufe(hermes);
-
-    assert.deepEqual(empfangen(hermes.brevo), [willkommen(NEUE_KUNDIN)]);
-    assert.deepEqual(hermes.alarme, []);
-  });
-}

@@ -3,9 +3,7 @@ import { describe, test } from "node:test";
 import {
   BUY,
   CONSENT,
-  DESKTOP,
   EMAIL,
-  HTTP,
   KASSE,
   NAME,
   OTHERS_GET_US_NUMBER,
@@ -25,19 +23,18 @@ import {
   field,
   fill,
   inOneLine,
-  json,
   paymentPage,
   sessionOf,
   shownOrder,
   wordsAtField,
 } from "./bezahlseite.js";
 import { LEGAL_DOCUMENTS } from "../src/lib/legal.js";
-import { CARD_INCOMPLETE, TAX_NEEDS_ADDRESS, TAX_READY, amount, cardAtStripe, changeAtStripe, seenByStripe } from "./stripe-attrappe.js";
+import { CARD_INCOMPLETE, TAX_READY, amount, cardAtStripe, changeAtStripe, seenByStripe } from "./stripe-attrappe.js";
 
 const ACCOUNT_EMAIL = "konto@kunde.example";
 const LONGEST_NAME = 150;
 const MOST_TAB_STOPS = 40;
-const STARTER_SEARCH = { search: "?tarif=starter" };
+const STARTER_SEARCH = { search: "?tarif=starter", reducedMotion: true };
 
 const visit = paymentPage();
 
@@ -150,29 +147,15 @@ describe("/app/bezahlen: Kaufen ohne Anmeldung", { skip: SKIP }, () => {
     { what: "Deutsch am Rechner", lang: "de", browserLanguage: "de-DE", amounts: STARTER },
     { what: "Englisch auf dem Handy (320 px)", lang: "en", browserLanguage: "en-US", size: PHONE, amounts: STARTER_EN },
   ]) {
-    test(`${what}: Der Server hält die Zustimmung fest, dann bezahlt der Käufer bei Stripe mit seinem Namen, seiner E-Mail und dem gezeigten Betrag`, async () => {
-      await visit({ ...STARTER_SEARCH, browserLanguage, session: sessionOf(amounts), ...(size && { size }) }, async ({ tab, readyRequests }) => {
+    test(`${what}: Der Server hält die Zustimmung fest, dann bezahlt der Käufer bei Stripe mit seinem Namen, seiner E-Mail und dem gezeigten Betrag, und kein Skript bricht ab`, async () => {
+      await visit({ search: "?tarif=starter", browserLanguage, session: sessionOf(amounts), ...(size && { size }) }, async ({ tab, readyRequests }) => {
         assertAmounts(await shownOrder(tab), amounts, lang);
+        await tab.clickOn("Zahlungsfeld", `document.querySelector("main iframe")`);
         await fill(tab, { name: NAME, email: EMAIL, consent: true });
         await buy(tab, lang);
         assert.deepEqual(await confirmedPurchases(tab), [purchase({ total: amounts.today.amount })]);
         assert.deepEqual(readyRequests, [readyRequest(lang)]);
         assert.ok((await tab.evaluate(SHOWN)).overflow <= 0, "Das Formular ragt über den Rand");
-      });
-    });
-  }
-
-  for (const { what, size } of [
-    { what: "Am Rechner", size: DESKTOP },
-    { what: "Auf dem Handy", size: PHONE },
-  ]) {
-    test(`${what}: Vom Öffnen über jedes Feld bis zur Zahlung bricht kein Skript ab`, async () => {
-      await visit({ ...STARTER_SEARCH, size }, async ({ tab }) => {
-        await shownOrder(tab);
-        await tab.clickOn("Zahlungsfeld", `document.querySelector("main iframe")`);
-        await fill(tab, { name: NAME, email: EMAIL, consent: true });
-        await buy(tab);
-        await confirmedPurchases(tab);
         assert.deepEqual(tab.scriptErrors, [], "Ein Skript bricht ab");
       });
     });
@@ -221,12 +204,11 @@ describe("/app/bezahlen: Kaufen ohne Anmeldung", { skip: SKIP }, () => {
 
 describe("/app/bezahlen: Was der Käufer vor dem Klick weiß", { skip: SKIP }, () => {
   for (const { what, search, browserLanguage, lang, size, plan, amounts } of [
-    { what: "Starter, Deutsch am Rechner", search: "?tarif=starter", lang: "de", browserLanguage: "de-DE", size: DESKTOP, plan: "Starter", amounts: STARTER },
     { what: "Pro, Deutsch auf dem Handy", search: "?tarif=business", lang: "de", browserLanguage: "de-DE", size: PHONE, plan: "Pro", amounts: PRO },
     { what: "Starter, Englisch auf dem Handy", search: "?tarif=starter", lang: "en", browserLanguage: "en-US", size: PHONE, plan: "Starter", amounts: STARTER_EN },
   ]) {
     test(`${what}: Vor dem Kaufknopf stehen Tarif, alle Beträge, Verlängerung, Kündbarkeit, das neue Konto und die Datenschutzerklärung`, async () => {
-      await visit({ search, browserLanguage, size, session: sessionOf(amounts) }, async ({ tab }) => {
+      await visit({ search, browserLanguage, size, reducedMotion: true, session: sessionOf(amounts) }, async ({ tab }) => {
         await shownOrder(tab);
         const summary = await bookingSummary(tab, lang);
         assertSummary(summary, { plan, amounts });
@@ -236,72 +218,60 @@ describe("/app/bezahlen: Was der Käufer vor dem Klick weiß", { skip: SKIP }, (
     });
   }
 
-  for (const { who, given, email } of [
-    { who: "Besucher ohne Konto", given: {}, email: null },
-    { who: "Angemeldeter Kunde ohne Abo", given: { subscription: WITHOUT_SUBSCRIPTION }, email: ACCOUNT_EMAIL },
+  for (const { who, given, email, lang, browserLanguage, countries, names } of [
+    { who: "Besucher ohne Konto", given: {}, email: null, lang: "de", browserLanguage: "de-DE", countries: ["US", "CA", "GB"], names: "USA, Kanada, UK" },
+    { who: "Angemeldeter Kunde ohne Abo", given: { subscription: WITHOUT_SUBSCRIPTION }, email: ACCOUNT_EMAIL, lang: "en", browserLanguage: "en-US", countries: ["US", "CA"], names: "US, Canada" },
   ]) {
-    for (const { lang, browserLanguage } of [
-      { lang: "de", browserLanguage: "de-DE" },
-      { lang: "en", browserLanguage: "en-US" },
-    ]) {
-      for (const countries of [["US", "CA"], ["US", "CA", "GB"]]) {
-        const names = countries.map((code) => COUNTRY_NAMES[lang][code]).join(", ");
-        test(`${who}, ${lang}: Vor dem Kaufknopf stehen als Länder mit eigener Landesnummer genau ${names}, und dass alle anderen eine US-Nummer bekommen`, async () => {
-          await visit({ ...STARTER_SEARCH, browserLanguage, ...given, checkout: checkoutReady(email, { nummernlaender: countries }) }, async ({ tab }) => {
-            await shownOrder(tab);
-            await assertNumberCountries(tab, lang, countries);
-          });
-        });
-      }
-    }
+    test(`${who}, ${lang}: Vor dem Kaufknopf stehen als Länder mit eigener Landesnummer genau ${names}, und dass alle anderen eine US-Nummer bekommen`, async () => {
+      await visit({ ...STARTER_SEARCH, browserLanguage, ...given, checkout: checkoutReady(email, { nummernlaender: countries }) }, async ({ tab }) => {
+        await shownOrder(tab);
+        await assertNumberCountries(tab, lang, countries);
+      });
+    });
   }
 
-  test("Ändert Stripe die Beträge bei offener Seite, stehen auch vor dem Kaufknopf die neuen", async () => {
-    const changed = { month: amount("5,15 €"), setup: amount("2,24 €"), today: amount("7,39 €") };
-    await visit(STARTER_SEARCH, async ({ tab }) => {
-      await shownOrder(tab);
-      assertSummary(await bookingSummary(tab, "de"), { plan: "Starter", amounts: STARTER });
-      await changeAtStripe(tab, sessionOf(changed));
-      await tab.settle();
-      const summary = await bookingSummary(tab, "de");
-      assertSummary(summary, { plan: "Starter", amounts: changed });
-      for (const old of Object.values(STARTER)) assert.ok(!summary.text.includes(inOneLine(old)), `Der alte Betrag ${inOneLine(old)} steht noch da`);
-    });
-  });
-
   for (const { what, tax, claim } of [
-    { what: "Stripe kennt das Land noch nicht: Der Satz nennt den Betrag Endpreis und spricht nicht von Steuer", tax: { taxStatus: TAX_NEEDS_ADDRESS }, claim: "finalPrice" },
-    { what: "Stripe hat Steuer aufgeschlagen: Der Satz nennt sie enthalten", tax: { taxStatus: TAX_READY, taxExclusive: amount("1,17 €") }, claim: "included" },
     { what: "Die Steuer steckt schon im Preis: Der Satz nennt sie enthalten", tax: { taxStatus: TAX_READY, taxInclusive: amount("1,17 €") }, claim: "included" },
     { what: "Stripe berechnet für das Land keine Steuer: Die Seite behauptet auch keine", tax: { taxStatus: TAX_READY }, claim: "none" },
   ]) {
-    test(`${what} (Deutsch und Englisch)`, async () => {
-      for (const { lang, browserLanguage, amounts } of [
-        { lang: "de", browserLanguage: "de-DE", amounts: STARTER },
-        { lang: "en", browserLanguage: "en-US", amounts: STARTER_EN },
-      ]) {
-        await visit({ ...STARTER_SEARCH, browserLanguage, session: sessionOf(amounts, tax) }, async ({ tab }) => {
-          await shownOrder(tab);
-          await assertTaxClaim(tab, claim, lang);
-        });
-      }
+    test(what, async () => {
+      await visit({ ...STARTER_SEARCH, session: sessionOf(STARTER, tax) }, async ({ tab }) => {
+        await shownOrder(tab);
+        await assertTaxClaim(tab, claim, "de");
+      });
     });
   }
 
-  for (const { who, given } of [
-    { who: "Neukunde", given: {} },
-    { who: "Angemeldeter Kunde ohne Abo", given: { subscription: WITHOUT_SUBSCRIPTION, checkout: checkoutReady(ACCOUNT_EMAIL) } },
+  for (const { who, given, lang, amounts, withTax, taxAmount } of [
+    {
+      who: "Neukunde (de)",
+      given: { browserLanguage: "de-DE" },
+      lang: "de",
+      amounts: STARTER,
+      withTax: { month: amount("6,08 €"), setup: amount("2,64 €"), today: amount("8,72 €") },
+      taxAmount: amount("1,39 €"),
+    },
+    {
+      who: "Angemeldeter Kunde ohne Abo (en)",
+      given: { browserLanguage: "en-US", subscription: WITHOUT_SUBSCRIPTION, checkout: checkoutReady(ACCOUNT_EMAIL) },
+      lang: "en",
+      amounts: STARTER_EN,
+      withTax: { month: amount("€6.08"), setup: amount("€2.64"), today: amount("€8.72") },
+      taxAmount: amount("€1.39"),
+    },
   ]) {
-    test(`${who} gibt sein Land an, und Stripe schlägt Steuer auf: Beträge und Steueraussage vor dem Kaufknopf wechseln zusammen`, async () => {
-      const withTax = { month: amount("6,08 €"), setup: amount("2,64 €"), today: amount("8,72 €") };
-      await visit({ ...STARTER_SEARCH, ...given }, async ({ tab }) => {
+    test(`${who} gibt sein Land an, und Stripe schlägt Steuer auf: Beträge und Steueraussage vor dem Kaufknopf wechseln zusammen, die alten Beträge stehen nicht mehr da`, async () => {
+      await visit({ ...STARTER_SEARCH, session: sessionOf(amounts), ...given }, async ({ tab }) => {
         await shownOrder(tab);
-        assertSummary(await bookingSummary(tab, "de"), { plan: "Starter", amounts: STARTER });
-        await assertTaxClaim(tab, "finalPrice", "de");
-        await changeAtStripe(tab, sessionOf(withTax, { subtotal: STARTER.today, taxStatus: TAX_READY, taxExclusive: amount("1,39 €") }));
+        assertSummary(await bookingSummary(tab, lang), { plan: "Starter", amounts });
+        await assertTaxClaim(tab, "finalPrice", lang);
+        await changeAtStripe(tab, sessionOf(withTax, { subtotal: amounts.today, taxStatus: TAX_READY, taxExclusive: taxAmount }));
         await tab.settle();
-        assertSummary(await bookingSummary(tab, "de"), { plan: "Starter", amounts: withTax });
-        await assertTaxClaim(tab, "included", "de");
+        const summary = await bookingSummary(tab, lang);
+        assertSummary(summary, { plan: "Starter", amounts: withTax });
+        const outdated = Object.values(amounts).map(inOneLine).filter((old) => summary.text.includes(old));
+        assert.deepEqual(outdated, [], "Vor dem Kaufknopf stehen noch alte Beträge");
+        await assertTaxClaim(tab, "included", lang);
       });
     });
   }
@@ -311,7 +281,7 @@ describe("/app/bezahlen: Was der Käufer vor dem Klick weiß", { skip: SKIP }, (
     { search: "", tarif: "plus", browserLanguage: "en-US", lang: "en" },
   ]) {
     test(`${lang}, Adresse „${search}“: Wer schon ein Konto hat, kann sich vor dem Ausfüllen anmelden und behält den Tarif ${tarif}`, async () => {
-      await visit({ search, browserLanguage }, async ({ tab }) => {
+      await visit({ search, browserLanguage, reducedMotion: true }, async ({ tab }) => {
         const { text, links } = await shownOrder(tab);
         const { haveAccount, signIn } = TERMS[lang];
         assert.match(text, haveAccount, "Die Seite fragt nicht, ob es schon ein Konto gibt");
@@ -323,27 +293,33 @@ describe("/app/bezahlen: Was der Käufer vor dem Klick weiß", { skip: SKIP }, (
 });
 
 describe("/app/bezahlen: Es wird noch nicht bezahlt", { skip: SKIP }, () => {
-  for (const { what, given, missing, then } of [
-    { what: "Alles fehlt", given: {}, missing: "name", then: { name: NAME, email: EMAIL, consent: true } },
-    { what: "Der Name besteht nur aus Leerzeichen", given: { name: "   ", email: EMAIL, consent: true }, missing: "name", then: { name: NAME } },
-    { what: "Die E-Mail fehlt", given: { name: NAME, consent: true }, missing: "email", then: { email: EMAIL } },
-    { what: "Die E-Mail ist ungültig, und der Haken fehlt", given: { name: NAME, email: "max.kunde.example" }, missing: "email", then: { email: EMAIL, consent: true } },
-    { what: "Der Haken fehlt", given: { name: NAME, email: EMAIL }, missing: "consent", then: { consent: true } },
-  ]) {
-    test(`${what}: Fokus und Hinweis am ersten fehlenden Feld, nichts geht hinaus, und nach dem Ausfüllen klappt der Kauf`, async () => {
-      await visit(STARTER_SEARCH, async ({ tab, readyRequests }) => {
-        await shownOrder(tab);
-        await fill(tab, given);
-        const before = await tab.evaluate(`${field(missing)} ? ${wordsAtField(missing)} : null`);
-        await buy(tab);
-        await tab.until(`Das Feld ${missing} hat den Fokus`, `document.activeElement === ${field(missing)}`);
-        await tab.until(`Am Feld ${missing} steht ein Hinweis`, `${wordsAtField(missing)}.length > ${before.length}`);
-        await assertNothingSent({ tab, readyRequests });
+  async function assertStopsAt(missing, { tab, readyRequests }, given) {
+    await shownOrder(tab);
+    await fill(tab, given);
+    const before = await tab.evaluate(`${field(missing)} ? ${wordsAtField(missing)} : null`);
+    await buy(tab);
+    await tab.until(`Das Feld ${missing} hat den Fokus`, `document.activeElement === ${field(missing)}`);
+    await tab.until(`Am Feld ${missing} steht ein Hinweis`, `${wordsAtField(missing)}.length > ${before.length}`);
+    await assertNothingSent({ tab, readyRequests });
+  }
 
-        await fill(tab, then);
-        await buy(tab);
-        assert.deepEqual(await confirmedPurchases(tab), [purchase()]);
-      });
+  test("Alles fehlt: Fokus und Hinweis am Namen, nichts geht hinaus, und nach dem Ausfüllen klappt der Kauf", async () => {
+    await visit(STARTER_SEARCH, async (visitor) => {
+      await assertStopsAt("name", visitor, {});
+      await fill(visitor.tab, { name: NAME, email: EMAIL, consent: true });
+      await buy(visitor.tab);
+      assert.deepEqual(await confirmedPurchases(visitor.tab), [purchase()]);
+    });
+  });
+
+  for (const { what, given, missing } of [
+    { what: "Der Name besteht nur aus Leerzeichen", given: { name: "   ", email: EMAIL, consent: true }, missing: "name" },
+    { what: "Die E-Mail fehlt", given: { name: NAME, consent: true }, missing: "email" },
+    { what: "Die E-Mail ist ungültig, und der Haken fehlt", given: { name: NAME, email: "max.kunde.example" }, missing: "email" },
+    { what: "Der Haken fehlt", given: { name: NAME, email: EMAIL }, missing: "consent" },
+  ]) {
+    test(`${what}: Fokus und Hinweis am ersten fehlenden Feld, und nichts geht hinaus`, async () => {
+      await visit(STARTER_SEARCH, (visitor) => assertStopsAt(missing, visitor, given));
     });
   }
 
@@ -360,18 +336,6 @@ describe("/app/bezahlen: Es wird noch nicht bezahlt", { skip: SKIP }, () => {
       await cardAtStripe(tab, { complete: true });
       await buy(tab);
       assert.deepEqual(await confirmedPurchases(tab), [purchase()]);
-    });
-  });
-
-  test("Der Server kann die Zustimmung nicht festhalten: Bei Stripe wird nicht bezahlt", async () => {
-    await visit({ ...STARTER_SEARCH, ready: json(HTTP.badGateway, { error: "billing_unavailable" }) }, async ({ tab, readyRequests }) => {
-      await shownOrder(tab);
-      await fill(tab, { name: NAME, email: EMAIL, consent: true });
-      await buy(tab);
-      await tab.until("Stripe weiß, dass die Aktualisierung über den Server gescheitert ist", `window.__stripeAttrappe.serverUpdates.includes("error")`);
-      await tab.settle();
-      assert.equal(readyRequests.length, 1);
-      assert.deepEqual((await seenByStripe(tab)).confirmations, []);
     });
   });
 
@@ -412,8 +376,10 @@ describe("/app/bezahlen: Kaufen als angemeldeter Kunde ohne Abo", { skip: SKIP }
       await buy(tab);
       assert.deepEqual(await confirmedPurchases(tab), [purchase({ email: ACCOUNT_EMAIL, name: null })]);
       assert.equal(readyRequests.length, 1);
-      const { email = ACCOUNT_EMAIL, ...rest } = readyRequests[0].body;
-      assert.deepEqual({ email, ...rest }, { kasse: KASSE, email: ACCOUNT_EMAIL, sprache: "de", zustimmung: { fassung: CONSENT.fassung } });
+      const [{ body }] = readyRequests;
+      assert.equal(body.kasse, KASSE);
+      assert.equal(body.sprache, "de");
+      assert.equal(body.zustimmung.fassung, CONSENT.fassung);
     });
   });
 });

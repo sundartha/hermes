@@ -81,6 +81,9 @@ test("Start-Ablehnung des Anbieters (403): der Anruf traegt den Grund, die Antwo
       "die Start-Ablehnung MUSS einen Grund tragen - auch auf dem TeXML-Weg",
     );
 
+    const { rows } = await srv.sql("SELECT ended_at IS NOT NULL AS beendet FROM call WHERE id = $1", [callId]);
+    assert.deepEqual(rows, [{ beendet: true }], "der abgelehnte Anruf hat einen Endzeitpunkt");
+
     await srv.hintergrund.abwarten();
     const stateRes = await abrufMitFrist(`${srv.localUrl}/api/state`);
     const state = await stateRes.json();

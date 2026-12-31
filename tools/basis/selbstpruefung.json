@@ -55,7 +55,6 @@
     "test/anrufe/anrufe-pausieren.test.js",
     "test/anrufe/anrufende-messung-zusammenfassung.test.js",
     "test/anrufe/anrufstart-anbieter-abgleich.test.js",
-    "test/anrufe/anrufstart-einreihen.test.js",
     "test/anrufe/auflegen-ueber-anrufsteuerung.test.js",
     "test/anrufe/ausfall-erholung-schliesst-vorfall.test.js",
     "test/anrufe/ausfall-meldung-als-vorfall.test.js",

@@ -1,4 +1,4 @@
-import { test } from "node:test";
+import { before, test } from "node:test";
 import assert from "node:assert/strict";
 
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
@@ -8,6 +8,7 @@ import { CONV_ID, isoVor, starteAnbieterAttrappe } from "../_iel-inbound-harness
 import { starteBetterStackAttrappe } from "./better-stack-attrappe.mjs";
 import { PLATFORM_ALERT_SMS_TO_BEISPIEL } from "./erfundene-geheimnisse.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { gemeinsamerStart } from "./gemeinsamer-start.js";
 
 const OUTBOUND_EL = KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI;
 const ZEITGRENZE_MS = 120_000;
@@ -18,7 +19,6 @@ const ENDE_VOR_S = 120;
 const FENSTER_MS = 3600000;
 const UNERREICHBAR = 100;
 const EINMAL = 1;
-const ZWEIMAL = 2;
 const MELDUNG_TITEL = "Anruf nicht zustande gekommen";
 const AUSFALL_CODE = "outbound-el:uebergabe";
 const SCHWELLEN_ENV = Object.freeze({
@@ -83,20 +83,38 @@ async function scheiternLassen(t, srv, id) {
   return abgerechnet(t, srv, id);
 }
 
-test("3322-AK1: gescheiterte Uebergabe eines abgehobenen ausgehenden EL-Auftrags -> genau 1 Meldung, auch nach zweitem completed", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const id = "call_3322_ak1";
-  await mitServer({ calls: [abgehoben(id)] }, async ({ srv }) => {
-    const stand = await scheiternLassen(t, srv, id);
-    await speicherBis(t, srv, (s) => meldungenFuer(s, id).length > 0);
-    assert.equal(anrufIn(stand, id).status, "failed");
-    const meldungen = meldungenFuer(await srv.leseSpeicher(), id);
-    assert.equal(meldungen.length, EINMAL);
-    assert.equal(meldungen[0].title, MELDUNG_TITEL);
+const UEBERWIEGEND_GEBUNDEN = Object.freeze({
+  calls: ["a", "b", "c", "d", "e"].map((suffix) => frueherGebunden(`call_3322_ak3_${suffix}`)),
+  outageAlerts: [offenerMarker()],
+  env: { ...SCHWELLEN_ENV, OUTAGE_ALERT_MIN_FAILURES: "1" },
+});
 
-    await postStatus(srv, id, "completed");
-    await srv.warteBis(t, () => srv.stdout.split("[voice/status]").length > ZWEIMAL);
-    assert.equal(meldungenFuer(await srv.leseSpeicher(), id).length, EINMAL);
-  });
+let gebunden;
+before(async (t) => {
+  const { calls, ...rest } = UEBERWIEGEND_GEBUNDEN;
+  gebunden = await gemeinsamerStart(t, (_kontext, lauf) =>
+    mitServer({ calls: [...calls, abgehoben("call_3322_ak1"), abgehoben("call_3322_ak3")], ...rest }, lauf),
+  );
+}, { timeout: ZEITGRENZE_MS });
+
+test("3322-AK1: gescheiterte Uebergabe eines abgehobenen ausgehenden EL-Auftrags -> genau 1 Meldung, auch nach zweitem completed", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const { srv } = gebunden;
+  const id = "call_3322_ak1";
+  const stand = await scheiternLassen(t, srv, id);
+  assert.equal(anrufIn(stand, id).status, "failed");
+  const gemeldet = await speicherBis(t, srv, (s) => meldungenFuer(s, id).length > 0);
+  assert.deepEqual(meldungenFuer(gemeldet, id).map(({ title }) => title), [MELDUNG_TITEL]);
+
+  await postStatus(srv, id, "completed");
+  await srv.hintergrund.abwarten();
+  assert.equal(meldungenFuer(await srv.leseSpeicher(), id).length, EINMAL);
+});
+
+test("3322-AK3: im selben Fenster enden ueberwiegend gebundene ausgehende EL-Anrufe -> der Betreiber bekommt keinen Vorfall", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const { srv, betterStack } = gebunden;
+  await scheiternLassen(t, srv, "call_3322_ak3");
+  await srv.hintergrund.abwarten();
+  assert.deepEqual(vorfaelle(betterStack), []);
 });
 
 test("3322-AK2: gehaeufte gescheiterte ausgehende EL-Uebergaben im Fenster -> der Betreiber bekommt genau 1 Vorfall outbound-el:uebergabe", { timeout: ZEITGRENZE_MS }, async (t) => {
@@ -106,15 +124,5 @@ test("3322-AK2: gehaeufte gescheiterte ausgehende EL-Uebergaben im Fenster -> de
     await scheiternLassen(t, srv, id);
     await srv.hintergrund.abwarten();
     assert.deepEqual(vorfaelle(betterStack), [{ id: AUSFALL_CODE, status: "alert" }]);
-  });
-});
-
-test("3322-AK3: im selben Fenster enden ueberwiegend gebundene ausgehende EL-Anrufe -> der Betreiber bekommt keinen Vorfall", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const id = "call_3322_ak3";
-  const gebundene = ["a", "b", "c", "d", "e"].map((suffix) => frueherGebunden(`call_3322_ak3_${suffix}`));
-  await mitServer({ calls: [...gebundene, abgehoben(id)], outageAlerts: [offenerMarker()], env: { ...SCHWELLEN_ENV, OUTAGE_ALERT_MIN_FAILURES: "1" } }, async ({ srv, betterStack }) => {
-    await scheiternLassen(t, srv, id);
-    await srv.hintergrund.abwarten();
-    assert.deepEqual(vorfaelle(betterStack), []);
   });
 });

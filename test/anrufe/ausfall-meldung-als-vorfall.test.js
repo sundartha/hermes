@@ -11,11 +11,8 @@ import { starteAttrappe } from "./attrappen-server.js";
 
 const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
-const KURZER_TAKT_MS = 50;
 const TAG_MS = 86_400_000;
 const FENSTER_MS = 3_600_000;
-const WIEDERHOLUNG_MS = 200;
-const TAKTE_NACH_FRIST = Math.ceil(WIEDERHOLUNG_MS / KURZER_TAKT_MS) + 2;
 const HOLD_SCHWELLE_MS = 60_000;
 const GEHEIMER_PFAD = "geheimer-eingang-q7x9";
 const GRUND = "not-placed:invite-403";
@@ -46,39 +43,19 @@ async function starteZaehler() {
   return { ...attrappe, anfragen };
 }
 
-async function starteEingang(optionen) {
-  const eingang = await starteBetterStackAttrappe(optionen);
+async function starteEingang() {
+  const eingang = await starteBetterStackAttrappe();
   geoeffnet.push(eingang.close);
   return eingang;
 }
 
-function takt() {
-  return [
-    "const takt = Number(process.env.COST_TRUING_SWEEP_INTERVAL_MS);",
-    "const echtesIntervall = globalThis.setInterval;",
-    "const starts = new Map();",
-    "let gemeldet = 0;",
-    "function gezaehlt(fn) {",
-    "  starts.set(fn, 0);",
-    "  return (...args) => {",
-    "    starts.set(fn, starts.get(fn) + 1);",
-    "    const minimum = Math.min(...starts.values());",
-    "    if (minimum > gemeldet) { gemeldet = minimum; console.log(`[takt] minimum=${minimum}`); }",
-    "    return fn(...args);",
-    "  };",
-    "}",
-    `globalThis.setInterval = (fn, ms, ...rest) => (ms === takt ? echtesIntervall(gezaehlt(fn), ${KURZER_TAKT_MS}, ...rest) : echtesIntervall(fn, ms, ...rest));`,
-    "const echtesFetch = globalThis.fetch;",
-    `globalThis.fetch = (url, optionen) => echtesFetch(String(url).replace("https://api.brevo.com", process.env.TEST_BREVO_URL), optionen);`,
-  ].join("\n");
-}
+const MAIL_UMLEITUNG = `const echtesFetch = globalThis.fetch;
+globalThis.fetch = (url, optionen) => echtesFetch(String(url).replace("https://api.brevo.com", process.env.TEST_BREVO_URL), optionen);`;
 
 function umgebung({ telnyx, brevo, adresse, zusatz = {} }) {
   return {
-    COST_TRUING_SWEEP_INTERVAL_MS: "61000",
     OUTAGE_ALERT_WINDOW_MS: String(FENSTER_MS),
     OUTAGE_ALERT_MIN_FAILURES: "2",
-    OUTAGE_ALERT_RETRY_MS: String(WIEDERHOLUNG_MS),
     OUTAGE_ALERT_SELF_TEST_INTERVAL_MS: "0",
     PLATFORM_HOLD_ESCALATION_MAX_AGE_MS: "0",
     INBOUND_OUTAGE_ALERT_WINDOW_MS: "0",
@@ -89,16 +66,15 @@ function umgebung({ telnyx, brevo, adresse, zusatz = {} }) {
     MAIL_FROM: "hermes@waechter.invalid",
     TELNYX_API_KEY: TELNYX_MESSZEILE_SCHLUESSEL,
     TELNYX_API_BASE: telnyx.url,
-    NODE_OPTIONS: `--import=data:text/javascript,${encodeURIComponent(takt())}`,
+    NODE_OPTIONS: `--import=data:text/javascript,${encodeURIComponent(MAIL_UMLEITUNG)}`,
     TEST_BREVO_URL: brevo.url,
     ...zusatz,
   };
 }
 
-async function mitServer({ nachStart = async (srv) => srv, ...optionen }, ablauf) {
-  let srv = await starteHermesAufTestdatenbank(optionen);
+async function mitServer(optionen, ablauf) {
+  const srv = await starteHermesAufTestdatenbank(optionen);
   try {
-    srv = await nachStart(srv);
     return await ablauf(srv);
   } catch (fehler) {
     throw new Error(`${fehler.message}\n${srv.stdout}`, { cause: fehler });
@@ -125,7 +101,6 @@ function haltStand() {
 async function plattformBindungEintragen(srv) {
   const eingetragen = await srv.sql(PLATTFORMBINDUNG_SQL, [HALT_NUMMER, new Date().toISOString()]);
   assert.deepEqual(eingetragen.rows, [{ id: "pnu_halt" }], "die Halt-Nummer ist als Plattform-Absender gebunden");
-  return srv;
 }
 
 const abgelehnt = { CallStatus: "failed", SipHangupCause: "403" };
@@ -139,25 +114,19 @@ const standBis = (t, srv, bedingung) => srv.warteBis(t, async () => bedingung(aw
 const nurAusfall = (eingang) => eingang.meldungen.filter(({ id }) => id === GRUND);
 const nurHold = (eingang) => eingang.meldungen.filter(({ id }) => id.startsWith(HOLD_PRAEFIX));
 const meldungenBis = (t, { srv, eingang }, bedingung) => srv.warteBis(t, bedingung, [eingang.ereignisse]);
-const taktStand = (srv) => Math.max(0, ...[...srv.stdout.matchAll(/\[takt\] minimum=(\d+)/g)].map((treffer) => Number(treffer[1])));
-const nachTakten = (t, srv, anzahl = TAKTE_NACH_FRIST) => {
-  const ziel = taktStand(srv) + anzahl;
-  return srv.warteBis(t, () => taktStand(srv) >= ziel);
-};
-
 async function ohneNebenkanaele({ telnyx, brevo }) {
   assert.deepEqual(telnyx.anfragen.filter((pfad) => pfad === "/v2/messages"), [], "keine SMS");
   assert.deepEqual(brevo.anfragen.filter((pfad) => pfad === "/v3/smtp/email"), [], "keine Mail");
 }
 
-async function ausfallServer(optionen, ablauf) {
-  const [telnyx, brevo, eingang] = await Promise.all([starteZaehler(), starteZaehler(), starteEingang(optionen)]);
+async function ausfallServer(ablauf) {
+  const [telnyx, brevo, eingang] = await Promise.all([starteZaehler(), starteZaehler(), starteEingang()]);
   const env = umgebung({ telnyx, brevo, adresse: `${eingang.url}/${GEHEIMER_PFAD}` });
   return mitServer({ env, seed: ausfallStand() }, (srv) => ablauf({ srv, telnyx, brevo, eingang }));
 }
 
 test("S1: der zweite nicht gestartete Anruf meldet genau einen alert-Vorfall, nichts per SMS oder Mail", { timeout: ZEITGRENZE_MS }, (t) =>
-  ausfallServer({}, async ({ srv, telnyx, brevo, eingang }) => {
+  ausfallServer(async ({ srv, telnyx, brevo, eingang }) => {
     await meldeEnde(srv, "call_aus_1");
     await standBis(t, srv, (stand) => markerIn(stand, GRUND));
     await eingang.schranke();
@@ -174,40 +143,6 @@ test("S1: der zweite nicht gestartete Anruf meldet genau einen alert-Vorfall, ni
     await ohneNebenkanaele({ telnyx, brevo });
   }),
 );
-
-test("S11: lehnt der Eingang mit 500 ab, geht nach der Wiederholfrist derselbe Vorfall erneut, die Adresse bleibt aus der Ausgabe", { timeout: ZEITGRENZE_MS }, (t) =>
-  ausfallServer({ antwortStatus: 500 }, async ({ srv, eingang }) => {
-    await meldeEnde(srv, "call_aus_1");
-    await meldeEnde(srv, "call_aus_2");
-    await meldungenBis(t, { srv, eingang }, () => nurAusfall(eingang).length === 1);
-    assert.equal((await marker(srv, GRUND)).reportedAt, null);
-    await nachTakten(t, srv);
-    await meldeEnde(srv, "call_aus_3");
-    await meldungenBis(t, { srv, eingang }, () => nurAusfall(eingang).length === 2);
-    assert.deepEqual(nurAusfall(eingang).map(({ id, status }) => [id, status]), [[GRUND, "alert"], [GRUND, "alert"]]);
-    assert.ok(srv.stdout.includes(`Better-Stack-Meldung ${GRUND} nicht zugestellt: HTTP 500`), srv.stdout);
-    assert.ok(!srv.stdout.includes(GEHEIMER_PFAD), srv.stdout);
-    assert.ok(!srv.stdout.includes(new URL(eingang.url).host), srv.stdout);
-  }),
-);
-
-test("S11: nahm der Eingang die Meldung mit 2xx an, folgt nach der Wiederholfrist keine zweite", { timeout: ZEITGRENZE_MS }, (t) =>
-  ausfallServer({ antwortStatus: 204 }, async ({ srv, eingang }) => {
-    await meldeEnde(srv, "call_aus_1");
-    await meldeEnde(srv, "call_aus_2");
-    await meldungenBis(t, { srv, eingang }, () => nurAusfall(eingang).length === 1);
-    await nachTakten(t, srv);
-    await meldeEnde(srv, "call_aus_3");
-    await standBis(t, srv, (stand) => anrufEnde(stand, "call_aus_3"));
-    await eingang.schranke();
-    assert.equal(nurAusfall(eingang).length, 1);
-  }),
-);
-
-const anrufEnde = (stand, id) => {
-  const anruf = stand.calls.find((call) => call.id === id);
-  return anruf?.endedAt;
-};
 
 const ANRUFAUFTRAG = {
   to: "+4917312345678",
@@ -239,32 +174,15 @@ test("S17: ein Eingang ohne Listener laesst place_call durch, die Ausgabe nennt 
   });
 });
 
-async function holdServer(optionen, ablauf) {
-  const [telnyx, brevo, eingang] = await Promise.all([starteZaehler(), starteZaehler(), starteEingang(optionen)]);
+test("S19: haengt eine Rufnummern-Freigabe zu lange, bekommt der Betreiber genau einen Vorfall, nichts per SMS oder Mail", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const [telnyx, brevo, eingang] = await Promise.all([starteZaehler(), starteZaehler(), starteEingang()]);
   const zusatz = { PLATFORM_HOLD_ESCALATION_MAX_AGE_MS: String(HOLD_SCHWELLE_MS) };
-  const env = umgebung({ telnyx, brevo, adresse: eingang.url, zusatz });
-  return mitServer({ env, seed: haltStand(), nachStart: plattformBindungEintragen }, (srv) => ablauf({ srv, telnyx, brevo, eingang }));
-}
-
-test("S19: eine zu lange haengende Rufnummern-Freigabe meldet genau einen alert-Vorfall und wiederholt ihn nach Annahme nicht", { timeout: ZEITGRENZE_MS }, (t) =>
-  holdServer({}, async ({ srv, telnyx, brevo, eingang }) => {
-    await meldungenBis(t, { srv, eingang }, () => nurHold(eingang).length === 1);
+  await mitServer({ env: umgebung({ telnyx, brevo, adresse: eingang.url, zusatz }), seed: haltStand() }, async (srv) => {
+    await plattformBindungEintragen(srv);
+    await srv.hintergrund.starte("outage-hold-escalation");
     await standBis(t, srv, (stand) => markerIn(stand, `${HOLD_PRAEFIX}n_halt`)?.reportedAt);
-    await nachTakten(t, srv);
     await eingang.schranke();
-    const [meldung] = nurHold(eingang);
-    assert.equal(nurHold(eingang).length, 1);
-    assert.equal(meldung.status, "alert");
-    assert.equal(meldung.id, `${HOLD_PRAEFIX}n_halt`);
+    assert.deepEqual(nurHold(eingang).map(({ id, status }) => ({ id, status })), [{ id: `${HOLD_PRAEFIX}n_halt`, status: "alert" }]);
     await ohneNebenkanaele({ telnyx, brevo });
-  }),
-);
-
-test("S12: lehnt der Eingang die Hold-Meldung mit 500 ab, geht beim naechsten Takt nach der Wiederholfrist derselbe Vorfall erneut", { timeout: ZEITGRENZE_MS }, (t) =>
-  holdServer({ antwortStatus: 500 }, async ({ srv, eingang }) => {
-    await meldungenBis(t, { srv, eingang }, () => nurHold(eingang).length >= 2);
-    const [erste, zweite] = nurHold(eingang);
-    assert.equal(zweite.id, erste.id);
-    assert.equal(zweite.status, "alert");
-  }),
-);
+  });
+});

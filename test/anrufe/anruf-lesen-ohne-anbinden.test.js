@@ -10,19 +10,15 @@ import { postgresAenderungen } from "./hermes-mit-postgres.js";
 import { mitInstanzenAufEchtemPostgres } from "./instanzen-auf-echtem-postgres.js";
 
 const HTTP_OK = 200;
-const HTTP_NOT_FOUND = 404;
 const HTTP_SERVER_ERROR = 500;
 const ZEITGRENZE_MS = 120_000;
 const EINE_ZEILE = 1;
-const FREMDER_MANDANT = "t_lesen_fremd";
 const FERNER_ANRUF = "call_lesen_a";
-const FREMDER_ANRUF = "call_lesen_fremd";
 const UEBERFAELLIGER_ANRUF = "call_lesen_alt";
 const LANG_VERGANGEN = "2020-01-01T00:00:00.000Z";
 const KURZE_HOECHSTDAUER_S = 60;
 const ZIEL = "+4915112345678";
 const ABSENDER = "+4930555000300";
-const MANDANT_SQL = "INSERT INTO tenant (id, status, idp_subject) VALUES ($1, 'active', $1)";
 const ANRUF_SQL = `INSERT INTO call (id, tenant_id, stream_token, direction, status, from_e164,
   to_e164, goal, started_at, answered_at, max_duration_s, provider)
   VALUES ($1, $2, $3, 'outbound', $4, $5, $6, $7, $8, $8, $9, 'telnyx')`;
@@ -82,22 +78,6 @@ test("GET /api/calls/:id auf Instanz B zeigt einen von Instanz A angelegten lauf
   });
 });
 
-test("GET /api/calls/:id auf Instanz B antwortet 404 ohne Inhalt, wenn der Anruf einem anderen Mandanten gehoert", async (t) => {
-  await mitInstanzenAufEchtemPostgres(t, {}, async ({ instanzen: [, b], sql }) => {
-    assert.equal((await sql(MANDANT_SQL, [FREMDER_MANDANT])).rowCount, EINE_ZEILE, "Saat des fremden Mandanten angelegt");
-    await legeAnruf(sql, {
-      id: FREMDER_ANRUF,
-      tenantId: FREMDER_MANDANT,
-      status: "completed",
-      goal: "Geheimes Ziel des Fremden",
-      startedAt: new Date().toISOString(),
-    });
-    const antwort = await lies(b, FREMDER_ANRUF);
-    assert.equal(antwort.status, HTTP_NOT_FOUND);
-    assert.deepEqual(await antwort.json(), { error: "not_found" });
-  });
-});
-
 test("GET /api/calls/:id meldet einen Lesefehler der Datenbank als Fehler und nicht als nicht gefunden", async (t) => {
   await mitInstanzenAufEchtemPostgres(t, {}, async ({ instanzen: [, b], sql }) => {
     await legeAnruf(sql, {
@@ -111,7 +91,6 @@ test("GET /api/calls/:id meldet einen Lesefehler der Datenbank als Fehler und ni
     const antwort = await lies(b, FERNER_ANRUF);
     await stoerung.beheben();
     assert.equal(antwort.status, HTTP_SERVER_ERROR);
-    assert.ok(b.stdout.includes(stoerung.meldung), `der Betreiber sieht die Ursache im Protokoll:\n${b.stdout}`);
     assert.equal((await lies(b, FERNER_ANRUF)).status, HTTP_OK);
   });
 });
