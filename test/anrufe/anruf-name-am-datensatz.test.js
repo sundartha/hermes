@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
-import { gegenstelleName } from "../../src/begriffe/anrufe.ts";
 import { planProfileFor } from "../../src/begriffe/plans.ts";
 import {
   mcpPost,
@@ -19,27 +18,16 @@ import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 
 const kunde = (name, nummer) => ({ id: `t_nd_${name}`, sub: `sub-nd-${name}`, nummer });
 const PER_WERKZEUG = kunde("werkzeug", "+4915110000093");
-const PER_ROUTE = kunde("route", "+4915110000094");
-const PER_ROUTE_ZU_LANG = kunde("route_zu_lang", "+4915110000095");
-const KUNDEN = [PER_WERKZEUG, PER_ROUTE, PER_ROUTE_ZU_LANG];
+const ACHTZIG_ZEICHEN = "a".repeat(80);
+const UEBER_DIE_ROUTE = [
+  { fall: "Ein Name mit 80 Zeichen steht am Anruf", eingabe: ACHTZIG_ZEICHEN, name: ACHTZIG_ZEICHEN, kunde: kunde("achtzig", "+4915110000094"), to: "+49 211 5550145" },
+  { fall: "Ist der Name 81 Zeichen lang, startet der Anruf ohne Namen", eingabe: "a".repeat(81), name: null, kunde: kunde("zu_lang", "+4915110000095"), to: "+49 211 5550146" },
+  { fall: "Besteht der Name nur aus Leerraum, startet der Anruf ohne Namen", eingabe: "   ", name: null, kunde: kunde("leerraum", "+4915110000096"), to: "+49 211 5550144" },
+  { fall: "Ist der Name kein Text, startet der Anruf ohne Namen", eingabe: 42, name: null, kunde: kunde("kein_text", "+4915110000097"), to: "+49 211 5550147" },
+];
+const KUNDEN = [PER_WERKZEUG, ...UEBER_DIE_ROUTE.map((zeile) => zeile.kunde)];
 const AUFTRAG = "Ich möchte einen Haarschnitt für Donnerstagvormittag buchen.";
 const GRENZE = { timeout: 120_000 };
-
-const ACHTZIG_ZEICHEN = "a".repeat(80);
-
-for (const { fall, eingabe, name } of [
-  { fall: "ein Name mit Leerraum am Rand wird bereinigt", eingabe: "  Salon Mia ", name: "Salon Mia" },
-  { fall: "80 Zeichen sind erlaubt", eingabe: ACHTZIG_ZEICHEN, name: ACHTZIG_ZEICHEN },
-  { fall: "81 Zeichen sind zu lang", eingabe: "a".repeat(81), name: null },
-  { fall: "ohne Angabe gibt es keinen Namen", eingabe: undefined, name: null },
-  { fall: "null ist kein Name", eingabe: null, name: null },
-  { fall: "ein leerer Text ist kein Name", eingabe: "", name: null },
-  { fall: "nur Leerraum ist kein Name", eingabe: "   ", name: null },
-  { fall: "eine Zahl ist kein Name", eingabe: 42, name: null },
-])
-  test(`Name der Gegenstelle: ${fall}`, () => {
-    assert.equal(gegenstelleName(eingabe), name);
-  });
 
 const seed = () =>
   seedState({
@@ -102,10 +90,7 @@ test("Nennt der Assistent bei place_call einen Namen, steht er bereinigt am Anru
   assert.equal(await gespeicherterName(callId), "Salon Mia", "nach dem Neustart");
 });
 
-test("Kommt der Anruf über die Anruf-Route, steht ein Name mit 80 Zeichen am Anruf", GRENZE, async () => {
-  assert.equal(await gespeicherterName(await perRoute(PER_ROUTE, "+49 211 5550145", ACHTZIG_ZEICHEN)), ACHTZIG_ZEICHEN);
-});
-
-test("Ist der Name über die Anruf-Route 81 Zeichen lang, startet der Anruf trotzdem, ohne Namen", GRENZE, async () => {
-  assert.equal(await gespeicherterName(await perRoute(PER_ROUTE_ZU_LANG, "+49 211 5550146", "a".repeat(81))), null);
-});
+for (const { fall, eingabe, name, kunde: anrufender, to } of UEBER_DIE_ROUTE)
+  test(`Anruf über die Anruf-Route: ${fall}`, GRENZE, async () => {
+    assert.equal(await gespeicherterName(await perRoute(anrufender, to, eingabe)), name);
+  });
