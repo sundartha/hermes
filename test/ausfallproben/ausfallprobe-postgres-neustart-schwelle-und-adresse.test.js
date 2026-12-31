@@ -6,7 +6,10 @@ import { fileURLToPath } from "node:url";
 import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
 import { POSTGRES_VARIABLE } from "../gemeinsam/postgres-datenbank.js";
 import { lokaleDatenbank } from "../../scripts/ausfallproben/datenbank.mjs";
-import { warteAufWiederkehr } from "../../scripts/ausfallproben/proben/postgres-neustart.mjs";
+import {
+  rotOhneWiederkehr,
+  warteAufWiederkehr,
+} from "../../scripts/ausfallproben/proben/postgres-neustart.mjs";
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const SCHWELLE = { wiederBereitMs: 30_000, messTaktMs: 500 };
@@ -110,22 +113,53 @@ test("postgres-neustart: ein ?host= in der Postgres-Adresse ist rot, ohne dorthi
   assert.equal(lauf.zeile.grund, "Postgres ist nicht lokal (nur 127.0.0.1 oder localhost)");
 });
 
-test("postgres-neustart: das Rot-Ergebnis nennt Status und Schaden der letzten /healthz-Antwort", async () => {
-  const u = uhr();
-  const letzte = {};
-  const gemessen = await warteAufWiederkehr(LEBT, "x", {
-    schwelle: SCHWELLE,
-    messe: async () => {
-      u.vor(100);
-      return { status: 503, schaden: "fehler" };
-    },
-    jetzt: u.jetzt,
-    pause: u.pause,
-    letzte,
+const ROT_BELEGE = [
+  {
+    fall: "nach drei 503-Antworten nennt das Rot-Ergebnis Status und Schaden der letzten und die Zahl der Messungen",
+    schwelle: { wiederBereitMs: 1500, messTaktMs: 500 },
+    letzteAntwort: { status: 503, schaden: "fehler" },
+    messungen: 3,
+  },
+  {
+    fall: "ohne eine einzige Messung nennt das Rot-Ergebnis keine Antwort und 0 Messungen",
+    schwelle: { wiederBereitMs: 0, messTaktMs: 500 },
+    letzteAntwort: null,
+    messungen: 0,
+  },
+];
+
+for (const { fall, schwelle, letzteAntwort, messungen } of ROT_BELEGE) {
+  test(`postgres-neustart: ${fall}`, async () => {
+    const u = uhr();
+    const kind = { ...LEBT, ausgabe: { text: "kind-ausgabe" } };
+    const letzte = {};
+    await warteAufWiederkehr(kind, "x", {
+      schwelle,
+      messe: async () => ({ status: 503, schaden: "fehler" }),
+      jetzt: u.jetzt,
+      pause: u.pause,
+      letzte,
+    });
+    const zaehler = { angenommen: 4, gekappt: 2, abgewiesen: 7, abweisenMs: 10_000 };
+    assert.deepEqual(rotOhneWiederkehr(kind, schwelle, { beleg: zaehler, letzte }), {
+      ergebnis: "rot",
+      schwelle: schwelle.wiederBereitMs,
+      gemessen: null,
+      grund: "/healthz kam nach dem Neustart nicht zurueck",
+      beleg: {
+        angenommen: 4,
+        gekappt: 2,
+        abgewiesen: 7,
+        abweisenMs: 10_000,
+        letzteAntwort,
+        messungen,
+        wiederbereitNachStoerungMs: null,
+        kindAusgabe: "kind-ausgabe",
+      },
+      kindAusgabeVoll: "kind-ausgabe",
+    });
   });
-  assert.equal(gemessen, null);
-  assert.deepEqual(letzte.antwort, { status: 503, schaden: "fehler" });
-});
+}
 
 test("postgres-neustart: ohne Antwort bleibt die letzte Antwort leer und der Status null", async () => {
   const u = uhr();

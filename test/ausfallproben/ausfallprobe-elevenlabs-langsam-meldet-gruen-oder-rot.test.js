@@ -5,12 +5,13 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
 import { POSTGRES_VARIABLE } from "../gemeinsam/postgres-datenbank.js";
+import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { starteAnbieterWeiche } from "../../scripts/ausfallproben/weiche.mjs";
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const SCHWELLE_MS = 2000;
 const VERZUG_MS = 1000;
 const UNTERGRENZE_MS = 900;
-const OBERGRENZE_MS = 1900;
 const OHNE_POSTGRES = `kein Postgres, uebersprungen (${POSTGRES_VARIABLE} fehlt)`;
 
 function fuehreAus(args, zusatz = {}) {
@@ -49,15 +50,37 @@ test("elevenlabs-langsam: Hermes bleibt bei fuenffach langsamem Anbieter binnen 
   assert.ok(lauf.zeile.grund.length > 0);
 });
 
-test("elevenlabs-langsam: die Weiche hat mindestens einen Aufruf gesehen und erst nach etwa 1000 ms beantwortet", async (t) => {
+test("elevenlabs-langsam: die Weiche hat mindestens einen Aufruf gesehen und nicht sofort beantwortet", async (t) => {
   if (!process.env[POSTGRES_VARIABLE]) return t.skip(OHNE_POSTGRES);
   const { beleg } = (await gruen()).zeile;
   assert.ok(beleg.anbieterAufrufe >= 1);
   assert.equal(beleg.antwortVerzugMs, VERZUG_MS);
   assert.ok(
-    beleg.langsamsteAntwortMs >= UNTERGRENZE_MS && beleg.langsamsteAntwortMs <= OBERGRENZE_MS,
-    `langsamste Antwort ${beleg.langsamsteAntwortMs}`,
+    beleg.langsamsteAntwortMs >= UNTERGRENZE_MS,
+    `langsamste Antwort nach ${beleg.langsamsteAntwortMs} ms, erwartet mindestens ${UNTERGRENZE_MS} ms`,
   );
+});
+
+test("elevenlabs-langsam: der gestoerte Anbieter antwortet erst, wenn genau 1000 ms abgelaufen sind", async () => {
+  const geplant = Promise.withResolvers();
+  const weiche = await starteAnbieterWeiche({
+    verzugMs: 1000,
+    jetzt: () => 0,
+    plane: (antworte, ms) => geplant.resolve({ ereignis: "eingeplant", antworte, ms }),
+  });
+  try {
+    const antwort = abrufMitFrist(`${weiche.url}/v1/x`);
+    const zuerst = await Promise.race([
+      geplant.promise,
+      antwort.then(({ status }) => ({ ereignis: `sofort mit ${status} beantwortet` })),
+    ]);
+    assert.equal(zuerst.ereignis, "eingeplant");
+    assert.equal(zuerst.ms, 1000);
+    zuerst.antworte();
+    assert.equal((await antwort).status, 503);
+  } finally {
+    await weiche.beende();
+  }
 });
 
 test("elevenlabs-langsam: ohne HERMES_TEST_POSTGRES_URL ist die Probe rot mit Grund, Exit 1", async () => {

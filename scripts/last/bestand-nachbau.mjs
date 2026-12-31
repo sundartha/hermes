@@ -54,13 +54,17 @@ async function warteAufNacharbeit({ datenbank, teile }, { fristS, signal }) {
   }
 }
 
-async function zaehleGenau({ datenbankAlsHermes }, { stufe, sollKunden, wann }) {
-  const { kunden, ohneAnruf, anrufe } = await mitVerbindung(datenbankAlsHermes, zaehleBestand);
-  const soll = { kunden: sollKunden, anrufe: sollKunden * STUFEN[stufe].anrufe };
-  if (kunden !== soll.kunden || ohneAnruf !== 0 || anrufe !== soll.anrufe) {
-    throw new Error(`Der Bestand ${stufe} ist ${wann} unvollständig: ${kunden} von ${soll.kunden} Testkunden, davon ${ohneAnruf} ohne Anruf, ${anrufe} von ${soll.anrufe} Anrufen`);
-  }
-  return { kunden, anrufe };
+export function unvollstaendig({ kunden, ohneAnruf, anrufe }, { stufe, sollKunden, wann }) {
+  const sollAnrufe = sollKunden * STUFEN[stufe].anrufe;
+  if (kunden === sollKunden && ohneAnruf === 0 && anrufe === sollAnrufe) return undefined;
+  return `Der Bestand ${stufe} ist ${wann} unvollständig: ${kunden} von ${sollKunden} Testkunden, davon ${ohneAnruf} ohne Anruf, ${anrufe} von ${sollAnrufe} Anrufen`;
+}
+
+async function zaehleGenau({ datenbankAlsHermes }, erwartet) {
+  const gezaehlt = await mitVerbindung(datenbankAlsHermes, zaehleBestand);
+  const meldung = unvollstaendig(gezaehlt, erwartet);
+  if (meldung !== undefined) throw new Error(meldung);
+  return { kunden: gezaehlt.kunden, anrufe: gezaehlt.anrufe };
 }
 
 async function fuelleOrdner(ordner, aufbau, { stufe, abschnitt, k6Befehl, fristS, signal }) {

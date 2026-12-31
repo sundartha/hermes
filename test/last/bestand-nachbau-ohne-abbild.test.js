@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { unvollstaendig } from "../../scripts/last/bestand-nachbau.mjs";
 import { baueBestand, mailSql, pruefeOhneAbbild } from "./bestand-nachbau-hilfe.js";
 import { echtesDockerMitEingriff, ohneDocker } from "./nachbau-hilfe.js";
 
@@ -9,23 +10,37 @@ const EXIT_SIGTERM = 143;
 const KURZE_FRIST_S = "5";
 const SIGNAL_WAEHREND_PG_DUMP_HAENGT = '"exec "*pg_dump*) echo "halbes Abbild"; kill -TERM "$PPID"; exec sleep 3600 ;;';
 
-const UNVOLLSTAENDIG = [
-  { fall: "fehlt ein Kunde", danach: ["DELETE FROM call WHERE tenant_id = 'bestand-7'", "DELETE FROM account WHERE tenant_id = 'bestand-7'"], nennt: [/\b999\b/, /\b1000\b/] },
-  { fall: "hat ein Kunde keinen Anruf, obwohl die Summe stimmt", danach: ["UPDATE call SET tenant_id = 'bestand-8' WHERE tenant_id = 'bestand-7'"], nennt: [/ohne Anruf\D*\b1\b|\b1\b[^\d\n]*ohne Anruf/i] },
-  { fall: "fehlt ein einziger Anruf", danach: ["DELETE FROM call WHERE id = 'bestand-7-anruf-3'"], nennt: [/\b49999\b/, /\b50000\b/] },
-];
-
-for (const { fall, danach, nennt } of UNVOLLSTAENDIG) {
-  test(`Bestand im Nachbau: ${fall}, gibt es kein Abbild, und Protokoll und Zusammenfassung nennen Ist und Soll`, { timeout: ZEITGRENZE_MS }, async (t) => {
-    if (ohneDocker(t)) return;
-    const lauf = await baueBestand(t, { auftrag: { danach } });
-    assert.notEqual(lauf.status, 0, `ein unvollständiger Bestand ist kein Erfolg:\n${lauf.ausgabe}`);
-    pruefeOhneAbbild(lauf);
-    for (const [ort, text] of Object.entries({ Protokoll: lauf.ausgabe, Zusammenfassung: lauf.zusammenfassung })) {
-      for (const zahl of nennt) assert.match(text.replace(/(\d)\.(?=\d{3}\b)/g, "$1"), zahl, `${ort} nennt ${zahl}`);
-    }
+for (const { fall, gezaehlt, meldung } of [
+  { fall: "alle 1000 Kunden mit je 50 Anrufen", gezaehlt: { kunden: 1000, ohneAnruf: 0, anrufe: 50_000 }, meldung: undefined },
+  {
+    fall: "fehlt ein Kunde",
+    gezaehlt: { kunden: 999, ohneAnruf: 0, anrufe: 50_000 },
+    meldung: "Der Bestand S1 ist nach Teil 0 unvollständig: 999 von 1000 Testkunden, davon 0 ohne Anruf, 50000 von 50000 Anrufen",
+  },
+  {
+    fall: "hat ein Kunde keinen Anruf, obwohl die Summe stimmt",
+    gezaehlt: { kunden: 1000, ohneAnruf: 1, anrufe: 50_000 },
+    meldung: "Der Bestand S1 ist nach Teil 0 unvollständig: 1000 von 1000 Testkunden, davon 1 ohne Anruf, 50000 von 50000 Anrufen",
+  },
+  {
+    fall: "fehlt ein einziger Anruf",
+    gezaehlt: { kunden: 1000, ohneAnruf: 0, anrufe: 49_999 },
+    meldung: "Der Bestand S1 ist nach Teil 0 unvollständig: 1000 von 1000 Testkunden, davon 0 ohne Anruf, 49999 von 50000 Anrufen",
+  },
+]) {
+  test(`Zählung des Bestands S1, ${fall}: ${meldung ? "die Meldung nennt Ist und Soll" : "nichts fehlt"}`, () => {
+    assert.equal(unvollstaendig(gezaehlt, { stufe: "S1", sollKunden: 1000, wann: "nach Teil 0" }), meldung);
   });
 }
+
+test("Bestand im Nachbau: fehlt ein Kunde, gibt es kein Abbild, und Protokoll und Zusammenfassung nennen Ist und Soll", { timeout: ZEITGRENZE_MS }, async (t) => {
+  if (ohneDocker(t)) return;
+  const lauf = await baueBestand(t, { auftrag: { danach: ["DELETE FROM call WHERE tenant_id = 'bestand-7'", "DELETE FROM account WHERE tenant_id = 'bestand-7'"] } });
+  assert.notEqual(lauf.status, 0, `ein unvollständiger Bestand ist kein Erfolg:\n${lauf.ausgabe}`);
+  pruefeOhneAbbild(lauf);
+  assert.match(lauf.ausgabe, /\b999 von 1000 Testkunden/);
+  assert.match(lauf.zusammenfassung, /\b999 von 1000 Testkunden/);
+});
 
 const OFFENE_ARBEIT = [
   { was: "laufende Anrufe", wort: "laufend", anzahl: 2, sql: "SELECT set_config('app.current_tenant', 'bestand-1', false); UPDATE call SET status = 'active', ended_at = NULL WHERE id IN ('bestand-1-anruf-1', 'bestand-1-anruf-2')" },
