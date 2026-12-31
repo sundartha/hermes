@@ -305,14 +305,21 @@ const NO_AMOUNT = amount("0,00 €");
 export const TAX_NEEDS_ADDRESS = "requires_billing_address";
 export const TAX_READY = "ready";
 
-export function lineItem({ name, net, tax, gross, recurring = false }) {
+export function discountAmount(value, recurring) {
+  return { ...value, displayName: "Gutschein von König Midas", promotionCode: "MIDAS", recurring, percentOff: null };
+}
+
+const amountOff = (discount) => (discount ? { amount: discount.amount, minorUnitsAmount: discount.minorUnitsAmount } : NO_AMOUNT);
+
+export function lineItem({ name, net, tax, gross, discount = null, recurring = false }) {
   return {
     id: `li_${name}`,
     name,
     quantity: 1,
     unitAmount: net,
     subtotal: net,
-    discount: NO_AMOUNT,
+    discount: amountOff(discount),
+    discountAmounts: discount && [discount],
     taxExclusive: tax ?? NO_AMOUNT,
     taxInclusive: NO_AMOUNT,
     total: gross ?? net,
@@ -320,7 +327,14 @@ export function lineItem({ name, net, tax, gross, recurring = false }) {
   };
 }
 
-export function stripeSession(lineItems, { total, subtotal = total, taxStatus = TAX_NEEDS_ADDRESS, taxExclusive = NO_AMOUNT, taxInclusive = NO_AMOUNT }) {
+function monthlyBilling(lineItems, dueNext) {
+  const monthly = lineItems.find((item) => item.recurring);
+  if (!monthly) return null;
+  const { interval, intervalCount } = monthly.recurring;
+  return { interval, intervalCount, dueNext: { total: dueNext ?? monthly.total }, trial: null };
+}
+
+export function stripeSession(lineItems, { total, subtotal = total, discount = null, dueNext, taxStatus = TAX_NEEDS_ADDRESS, taxExclusive = NO_AMOUNT, taxInclusive = NO_AMOUNT }) {
   return {
     id: "cs_test_attrappe",
     currency: "eur",
@@ -329,7 +343,9 @@ export function stripeSession(lineItems, { total, subtotal = total, taxStatus = 
     email: null,
     nameCollection: { individualName: null, businessName: null },
     lineItems,
+    discountAmounts: discount && [discount],
+    recurring: monthlyBilling(lineItems, dueNext),
     tax: { status: taxStatus },
-    total: { subtotal, taxExclusive, taxInclusive, total },
+    total: { subtotal, discount: amountOff(discount), taxExclusive, taxInclusive, total },
   };
 }
