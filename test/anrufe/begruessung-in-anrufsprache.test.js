@@ -5,6 +5,7 @@ import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { OWNER_TEST_FIRST_NAME, OWNER_TEST_LAST_NAME, TELNYX_TEST_OWNER_NUMBER, TELNYX_TEST_PEER_NUMBER, seedState } from "../helpers.js";
 import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { beinLegtAuf, elGewaehlt } from "../gemeinsam/vorspann-fahrzeug.js";
 import { ENGLISCHE_SAETZE, JAPANISCH, JAPANISCH_NAME_VOR_OWNER, PORTUGIESISCH, UEBERSETZER, starteBegruessungsUebersetzer, wahlenAn } from "../helpers/begruessung-uebersetzer.js";
@@ -202,13 +203,16 @@ describe("Deutsch, Englisch und Franzoesisch brauchen nie eine Uebersetzung", ()
 
   it("faellt das Lesen von texte_erzeugt aus, bleiben de und fr in ihrer Sprache", { timeout: ZEITGRENZE_MS }, async (t) => {
     await mitServer({}, async ({ srv, modell }) => {
-      await srv.stoeren.mitFehler(/FROM texte_erzeugt/);
+      const stoerung = await stoereDatenbank(t, srv.sql, { tabelle: "texte_erzeugt", bei: "lesen" });
       for (const sprache of ["de", "fr"]) {
         const { dynamic_variables: variablen } = await anrufUndAuflegen(t, srv, { to: HEUTE[sprache].to, language: sprache, grund: HEUTE[sprache].grund });
         assert.equal(variablen.eroeffnung_gesagt, HEUTE[sprache].eroeffnung, sprache);
         assert.equal(variablen.voicemail_line, HEUTE[sprache].mailbox, sprache);
       }
       assert.equal(modell.begruessungsAnfragen().length, 0, "auch bei einem Datenbankfehler wird de und fr nicht uebersetzt");
+      await anrufen(srv, { language: "pt", grund: GRUND_PT });
+      assert.ok((await stoerung.treffer()) > 0, "die Stoerung ist wirksam: ein Anruf auf pt liest texte_erzeugt und scheitert daran");
+      await stoerung.beheben();
     });
   });
 });
