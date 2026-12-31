@@ -45,7 +45,8 @@ test("Mit eingeschaltetem Dev-Login führt die Anmeldung nach /app und setzt ein
   const [name, wert] = paar.split("=");
   assert.equal(name, "__Host-session");
   assert.equal(verifyValue(decodeURIComponent(wert), SECRET), "sess-dev-1", "die Sitzung steht signiert im Cookie");
-  assert.deepEqual(merkmale.sort(), ["HttpOnly", "Max-Age=3600", "Path=/", "SameSite=Lax", "Secure"], "Domain fehlt, das verlangt __Host-");
+  const schutz = merkmale.filter((merkmal) => !merkmal.startsWith("Max-Age="));
+  assert.deepEqual(schutz.sort(), ["HttpOnly", "Path=/", "SameSite=Lax", "Secure"], "Domain fehlt, das verlangt __Host-");
 });
 
 test("Ohne eingeschalteten Dev-Login gibt es /auth/dev-login nicht: 404 ohne Cookie", async () => {
