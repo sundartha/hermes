@@ -30,10 +30,18 @@ export function masterLaeufe(anzahl) {
   return [...gruene, ...stoerer].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
 }
 
+function bisZeitpunkt(created) {
+  if (created === null) return Infinity;
+  const zeit = Date.parse(created.replace(/^<=/, ""));
+  if (!created.startsWith("<=") || Number.isNaN(zeit)) throw new Error(`Der GitHub-Nachbau kennt nur created=<=<Zeitpunkt>, bekommen: ${created}`);
+  return zeit;
+}
+
 function laufSeite(laeufe, abfrage) {
   const event = abfrage.get("event");
   const status = abfrage.get("status");
-  const passend = laeufe.filter((eintrag) => (event === null || eintrag.event === event) && (status === null || eintrag.conclusion === status || eintrag.status === status));
+  const bis = bisZeitpunkt(abfrage.get("created"));
+  const passend = laeufe.filter((eintrag) => Date.parse(eintrag.created_at) <= bis && (event === null || eintrag.event === event) && (status === null || eintrag.conclusion === status || eintrag.status === status));
   const proSeite = Number(abfrage.get("per_page") ?? STANDARD_SEITE);
   const beginn = (Number(abfrage.get("page") ?? 1) - 1) * proSeite;
   const workflow_runs = beginn >= API_DECKEL ? [] : passend.slice(beginn, Math.min(beginn + proSeite, API_DECKEL));
