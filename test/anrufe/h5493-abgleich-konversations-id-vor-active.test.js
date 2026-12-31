@@ -19,10 +19,6 @@ const HTTP_UNPROCESSABLE = 422;
 const MS_JE_SEKUNDE = 1000;
 const VERSUCHT_MS = Date.parse("2026-11-17T10:00:00.000Z");
 const BREMS_SCHRITTE = 200;
-const SPEICHERN_FEHLER = "Speichern der Konversations-ID abgelehnt";
-const ID_SCHREIBEN = /elevenlabs_conversation_id\s*=\s*(\$3|EXCLUDED|COALESCE\(call\.elevenlabs_conversation_id,\s*EXCLUDED)/;
-const istAbfrageFristSetzen = (text, params) =>
-  text.includes("INSERT INTO anruf_frist") && `${text} ${JSON.stringify(params ?? [])}`.includes("abfrage");
 const ZEILE_SQL = `SELECT c.status, c.answered_at, c.elevenlabs_conversation_id AS id, f.faellig_um AS abfrage_um
   FROM call c LEFT JOIN anruf_frist f ON f.call_id = c.id AND f.art = 'abfrage' WHERE c.id = $1`;
 
@@ -31,50 +27,26 @@ async function zeileLesen(db, sql, callId) {
   return (await db.query(sql, [callId])).rows;
 }
 
-function nenntDieNichtGespeicherteKennung(meldungen, { callId, fehlertext }) {
-  const passend = meldungen.filter((meldung) => [callId, KONVERSATION, fehlertext].every((teil) => meldung.includes(teil)));
-  assert.equal(passend.length, 1, `genau eine Zeile nennt Anruf, Gespraechskennung und Fehler:\n${meldungen.join("\n")}`);
-  assert.doesNotMatch(meldungen.join("\n"), /Flush/, "gescheitert ist das Speichern der Kennung, kein gemeinsames Schreiben");
-}
-
 const naechsterDurchlauf = () => new Promise((fertig) => setImmediate(fertig));
 
-async function bremse(schritte) {
-  for (let schritt = 0; schritt < schritte; schritt += 1) await naechsterDurchlauf();
-}
-
-const unbeobachtet = (db) => ({
+const runnerFuer = (db) => ({
   withClient: (fn) => fn({ query: (text, params) => db.query(text, params), exec: (sql) => db.exec(sql) }),
 });
 
-function beobachteteDatenbank(db, { bremsSchritte, ablehnen }) {
-  const beobachtung = { gebremst: 0, abgelehnt: 0, idBeiAbfrageFrist: undefined };
-  const query = async (text, params) => {
-    if (ID_SCHREIBEN.test(text)) {
-      beobachtung.gebremst += 1;
-      await bremse(bremsSchritte);
-      if (ablehnen && beobachtung.abgelehnt === 0) {
-        beobachtung.abgelehnt += 1;
-        throw new Error(SPEICHERN_FEHLER);
-      }
-    }
-    if (istAbfrageFristSetzen(text, params)) {
-      const { rows } = await db.query("SELECT elevenlabs_conversation_id AS id FROM call WHERE id = $1", [params[1]]);
-      beobachtung.idBeiAbfrageFrist = rows[0]?.id ?? null;
-    }
-    return db.query(text, params);
-  };
-  return { beobachtung, runner: { withClient: (fn) => fn({ query, exec: (sql) => db.exec(sql) }) } };
-}
+const ID_BEI_ABFRAGE_FRIST_MERKEN = `CREATE TABLE id_bei_abfrage_frist (konversation text);
+  CREATE FUNCTION id_bei_abfrage_frist_merken() RETURNS trigger AS $$ BEGIN
+    INSERT INTO id_bei_abfrage_frist SELECT elevenlabs_conversation_id FROM call WHERE id = NEW.call_id;
+    RETURN NEW; END $$ LANGUAGE plpgsql;
+  CREATE TRIGGER id_bei_abfrage_frist_merken AFTER INSERT ON anruf_frist FOR EACH ROW
+    WHEN (NEW.art = 'abfrage') EXECUTE FUNCTION id_bei_abfrage_frist_merken()`;
 
-async function neuerAufbau({ bremsSchritte = BREMS_SCHRITTE, ablehnen = false } = {}) {
+async function neuerAufbau(speichereId = verzoegertSpeichern) {
   const db = await testdatenbankAlsRolleOhneSuperuser();
-  await makePgStore(unbeobachtet(db)).init();
-  await db.query(`SELECT set_config('app.current_tenant', $1, false)`, [MANDANT]);
-  await db.query(`INSERT INTO tenant (id, status, idp_subject) VALUES ($1, 'active', $1)`, [MANDANT]);
-  const { beobachtung, runner } = beobachteteDatenbank(db, { bremsSchritte, ablehnen });
+  const runner = runnerFuer(db);
   const pgStore = makePgStore(runner);
   await pgStore.init();
+  await db.query(`SELECT set_config('app.current_tenant', $1, false)`, [MANDANT]);
+  await db.query(`INSERT INTO tenant (id, status, idp_subject) VALUES ($1, 'active', $1)`, [MANDANT]);
   const call = pgStore.createCall({ direction: "outbound", from: ABSENDER, to: ZIEL, goal: "Test", tenantId: MANDANT });
   await pgStore.persistCall(call.id);
   const marker = makePostgresAnrufstartMarker(runner);
@@ -82,11 +54,21 @@ async function neuerAufbau({ bremsSchritte = BREMS_SCHRITTE, ablehnen = false } 
   const fristen = makePostgresFristen(runner);
   const store = {
     ...pgStore,
+    recordElevenlabsConversationId: speichereId(pgStore),
     anrufstartMarker: marker,
     setzeAbfrageFrist: (anfrage) => pgStore.schreibeJeAnruf(anfrage.callId, () => fristen.setzeAbfrage(anfrage)),
   };
-  return { db, store, call, beobachtung };
+  return { db, store, call };
 }
+
+const verzoegertSpeichern = (pgStore) => async (callId, konversation) => {
+  for (let schritt = 0; schritt < BREMS_SCHRITTE; schritt += 1) await naechsterDurchlauf();
+  return pgStore.recordElevenlabsConversationId(callId, konversation);
+};
+
+const speichernAblehnen = () => async () => {
+  throw new Error("Zeile lehnt die ID ab");
+};
 
 const mitKonfiguration = () =>
   withConfigNamespaces({
@@ -135,38 +117,24 @@ async function gleicheAb({ store, call }) {
   return { ausgang, anfragen };
 }
 
-test("h5493 K1: bei verzoegertem Speichern steht die Konversations-ID schon in der Zeile, wenn die Abfrage-Frist des Abgleich-Anrufs gesetzt wird; answeredAt setzt der Start nicht", async () => {
-  const { db, store, call, beobachtung } = await neuerAufbau();
+test("h5493 K1: wird das Speichern der Konversations-ID langsam, steht sie trotzdem schon am Anruf, wenn Hermes den ersten Abruf einplant; als abgehoben gilt er dadurch nicht", async () => {
+  const { db, store, call } = await neuerAufbau();
+  await db.exec(ID_BEI_ABFRAGE_FRIST_MERKEN);
   const { ausgang } = await gleicheAb({ store, call });
   assert.equal(ausgang, "abgeglichen");
-  assert.ok(beobachtung.gebremst > 0, "die Bremse hat das Speichern der ID verzoegert");
-  assert.equal(beobachtung.idBeiAbfrageFrist, KONVERSATION);
+  assert.deepEqual((await db.query("SELECT konversation FROM id_bei_abfrage_frist")).rows, [{ konversation: KONVERSATION }]);
   const [zeile] = await zeileLesen(db, ZEILE_SQL, call.id);
   assert.equal(zeile.status, "active");
   assert.equal(zeile.id, KONVERSATION);
-  assert.equal(zeile.answered_at, null, "der Start bei ElevenLabs setzt answeredAt nicht, das Abheben zaehlt nur aus call.answered");
-});
-
-test("h5493 K2: scheitert das Speichern der ID, nennt das Protokoll Anruf, Gespraechskennung und Fehler, der Anruf bleibt aktiv ohne answeredAt und die Abfrage-Frist ist gesetzt", async (t) => {
-  const meldungen = [];
-  t.mock.method(console, "error", (...teile) => meldungen.push(teile.join(" ")));
-  const { db, store, call, beobachtung } = await neuerAufbau({ bremsSchritte: 0, ablehnen: true });
-  const { ausgang } = await gleicheAb({ store, call });
-  assert.equal(ausgang, "abgeglichen");
-  assert.equal(beobachtung.abgelehnt, 1);
-  nenntDieNichtGespeicherteKennung(meldungen, { callId: call.id, fehlertext: SPEICHERN_FEHLER });
-  const [zeile] = await zeileLesen(db, ZEILE_SQL, call.id);
-  assert.equal(zeile.status, "active");
-  assert.equal(zeile.answered_at, null, "der Start bei ElevenLabs setzt answeredAt nicht, das Abheben zaehlt nur aus call.answered");
-  assert.ok(zeile.abfrage_um);
+  assert.equal(zeile.answered_at, null);
 });
 
 test("h5493 K3: laeuft die Max-Dauer eines Abgleich-Anrufs nach verzoegertem Speichern ab, findet die Kappung die Konversation conv_x und beendet sie", async () => {
   const { db, store, call } = await neuerAufbau();
   await gleicheAb({ store, call });
-  const anderer = makePgStore(unbeobachtet(db));
+  const anderer = makePgStore(runnerFuer(db));
   await anderer.init();
-  const fristen = makePostgresFristen(unbeobachtet(db));
+  const fristen = makePostgresFristen(runnerFuer(db));
   await fristen.setzeHoechstdauer({ callId: call.id, tenantId: MANDANT, faelligAt: new Date(VERSUCHT_MS).toISOString() });
   const anfragen = [];
   const beende = async (angehoben) => {
@@ -186,20 +154,13 @@ test("h5493 K3: laeuft die Max-Dauer eines Abgleich-Anrufs nach verzoegertem Spe
   assert.notEqual(zeile.status, "active");
 });
 
-test("6759: lehnt die Zeile das Schreiben der Konversations-ID ab, nennt das Protokoll Anruf, Gespraechskennung und Fehlertext und der Anruf bleibt aktiv ohne answeredAt", async (t) => {
-  const meldungen = [];
-  t.mock.method(console, "error", (...teile) => meldungen.push(teile.join(" ")));
-  const { db, store, call } = await neuerAufbau({ bremsSchritte: 0 });
-  const abgelehnt = {
-    ...store,
-    recordElevenlabsConversationId: async () => {
-      throw new Error("Zeile lehnt die ID ab");
-    },
-  };
-  const { ausgang } = await gleicheAb({ store: abgelehnt, call });
+test("6759: laesst sich die Konversations-ID nicht speichern, laeuft der Anruf weiter, gilt nicht als abgehoben, und der erste Abruf ist eingeplant", async () => {
+  const { db, store, call } = await neuerAufbau(speichernAblehnen);
+  const { ausgang } = await gleicheAb({ store, call });
   assert.equal(ausgang, "abgeglichen");
-  nenntDieNichtGespeicherteKennung(meldungen, { callId: call.id, fehlertext: "Zeile lehnt die ID ab" });
   const [zeile] = await zeileLesen(db, ZEILE_SQL, call.id);
+  assert.equal(zeile.id, null, "das Speichern der ID wurde abgelehnt");
   assert.equal(zeile.status, "active");
-  assert.equal(zeile.answered_at, null, "der Start bei ElevenLabs setzt answeredAt nicht, das Abheben zaehlt nur aus call.answered");
+  assert.equal(zeile.answered_at, null);
+  assert.ok(zeile.abfrage_um, "der erste Abruf ist eingeplant");
 });

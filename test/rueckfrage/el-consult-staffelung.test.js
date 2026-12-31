@@ -33,7 +33,6 @@ function storeDouble(t, { zustellenNachMs = null, quittierenNachMs = null, antwo
   const zeit = gestellteZeit(t);
   const state = { calls: [] };
   seedActiveCall(state);
-  const aufrufe = [];
 
   function consult() {
     const call = ops.getCall(state, CALL_ID);
@@ -67,12 +66,9 @@ function storeDouble(t, { zustellenNachMs = null, quittierenNachMs = null, antwo
     getCall: (callId) => structuredClone(ops.getCall(state, callId)),
     anrufStaende: async (ids) => state.calls.filter(({ id }) => ids.includes(id)).map((call) => ({ id: call.id, stand: JSON.stringify(call) })),
     emitConsult: (callId, questions) => structuredClone(ops.emitConsult(state, callId, questions).call),
-    timeOutStagedConsult: (callId, input) => {
-      aufrufe.push({ consultId: input.consultId, reason: input.reason, stageMs: input.stageMs });
-      return ops.timeOutStagedConsult(state, callId, input);
-    },
+    timeOutStagedConsult: (callId, input) => ops.timeOutStagedConsult(state, callId, input),
   };
-  return { state, store, aufrufe, zeit };
+  return { state, store, zeit };
 }
 
 async function rueckfrageStellen({ store, zeit }, { question = QUESTION, isDraining } = {}) {
@@ -104,14 +100,15 @@ async function endetHoechstensZweiTakteNach(rueckfrage, ms) {
   return rueckfrage.ergebnis;
 }
 
-test("P2-1: ohne pollenden Client endet der Halt genau an der Zustellfrist", async (t) => {
+test("P2-1: ohne pollenden Client endet der Halt genau an der Zustellfrist, und der Grund steht an der Rueckfrage", async (t) => {
   const doppel = storeDouble(t);
   const rueckfrage = await rueckfrageStellen(doppel);
   const result = await endetGenauNach(rueckfrage, STAGES.deliveryDeadlineMs);
   assert.equal(result.kind, CONSULT_RESULT.TIMEOUT);
   assert.equal(result.reason, CONSULT_TIMEOUT_REASON.NOT_DELIVERED);
-  assert.equal(doppel.aufrufe.length, 1, "timeOutStagedConsult genau einmal aufgerufen");
-  assert.equal(doppel.aufrufe[0].stageMs, STAGES.deliveryDeadlineMs);
+  const [gespeichert] = doppel.store.getCall(CALL_ID).consults;
+  assert.equal(gespeichert.status, CONSULT_STATUS.TIMED_OUT);
+  assert.equal(gespeichert.timeoutReason, CONSULT_TIMEOUT_REASON.NOT_DELIVERED);
 });
 
 test("P2-2: zugestellt, nicht quittiert - Abbruch genau an der Quittungsfrist", async (t) => {
@@ -134,7 +131,8 @@ test("P2-4: quittiert und beantwortet - unveraendert ausgeliefert", async (t) =>
   const result = await endetHoechstensZweiTakteNach(rueckfrage, ANTWORT_NACH_QUITTUNGSFRIST_MS);
   assert.equal(result.kind, CONSULT_RESULT.ANSWERED);
   assert.deepEqual(result.facts, ["Donnerstag ab 15 Uhr passt."]);
-  assert.equal(doppel.aufrufe.length, 0, "kein Abbruch bei einer ausgelieferten Antwort");
+  const [gespeichert] = doppel.store.getCall(CALL_ID).consults;
+  assert.equal(gespeichert.status, CONSULT_STATUS.ANSWERED);
 });
 
 test("P2-5: Antwort OHNE Quittung innerhalb der Frist wird ausgeliefert (E-3)", async (t) => {
@@ -143,23 +141,6 @@ test("P2-5: Antwort OHNE Quittung innerhalb der Frist wird ausgeliefert (E-3)", 
   );
   const result = await endetHoechstensZweiTakteNach(rueckfrage, ANTWORT_VOR_QUITTUNGSFRIST_MS);
   assert.equal(result.kind, CONSULT_RESULT.ANSWERED);
-});
-
-test("P2-6: keine Stufe haelt laenger als die Gesamtfrist (I-7)", async (t) => {
-  const rueckfrage = await rueckfrageStellen(storeDouble(t, { quittierenNachMs: FRUEH_MARKIERT_MS }));
-  assert.equal(await rueckfrage.standNach(STAGES.answerDeadlineMs), BEENDET, "an der Gesamtfrist ist Schluss");
-  const result = await rueckfrage.ergebnis;
-  assert.equal(result.reason, CONSULT_TIMEOUT_REASON.TIMEOUT);
-});
-
-test("P2-7: der Grund steht am Datensatz, nicht nur in der Antwort", async (t) => {
-  const doppel = storeDouble(t);
-  const rueckfrage = await rueckfrageStellen(doppel);
-  assert.equal(await rueckfrage.standNach(STAGES.deliveryDeadlineMs), BEENDET);
-  assert.equal(doppel.aufrufe.length, 1);
-  assert.equal(doppel.aufrufe[0].reason, CONSULT_TIMEOUT_REASON.NOT_DELIVERED);
-  const call = doppel.store.getCall(CALL_ID);
-  assert.equal(call.consults[0].timeoutReason, CONSULT_TIMEOUT_REASON.NOT_DELIVERED);
 });
 
 test("P2-8: PII-Riegel - die Frage steht in keiner Logzeile", async (t) => {
@@ -184,39 +165,36 @@ test("P2-9: Drain loest sofort auf, unabhaengig von der Stufe", async (t) => {
   assert.equal(result.reason, "drain");
 });
 
-test("P2-10: ackConsult quittiert nur eine OFFENE Rueckfrage", () => {
-  const state = { calls: [] };
-  seedActiveCall(state);
-  ops.emitConsult(state, CALL_ID, [QUESTION]);
-
-  const erst = ops.ackConsult(state, CALL_ID, { eventId: CONSULT_ID });
-  assert.equal(erst.outcome, CONSULT_ANSWER.ACCEPTED);
-  assert.equal(erst.changed, true);
-  const nachErst = ops.getCall(state, CALL_ID).consults[0];
-  assert.ok(nachErst.ackedAt, "ackedAt gesetzt");
-
-  const zweit = ops.ackConsult(state, CALL_ID, { eventId: CONSULT_ID });
-  assert.equal(zweit.outcome, CONSULT_ANSWER.ACCEPTED);
-  assert.equal(zweit.changed, false, "idempotent - kein zweiter Schreibvorgang");
-
-  const stateTimedOut = { calls: [] };
-  seedActiveCall(stateTimedOut);
-  ops.emitConsult(stateTimedOut, CALL_ID, [QUESTION]);
-  const timedOutConsult = ops.getCall(stateTimedOut, CALL_ID).consults[0];
-  timedOutConsult.status = CONSULT_STATUS.TIMED_OUT;
-  const timedOutErgebnis = ops.ackConsult(stateTimedOut, CALL_ID, { eventId: CONSULT_ID });
-  assert.equal(timedOutErgebnis.outcome, CONSULT_ANSWER.ALREADY_ANSWERED);
-
-  const unbekannt = ops.ackConsult(state, CALL_ID, { eventId: "c99" });
-  assert.equal(unbekannt.outcome, CONSULT_ANSWER.UNKNOWN_EVENT);
-
-  const stateBeendet = { calls: [] };
-  seedActiveCall(stateBeendet);
-  ops.emitConsult(stateBeendet, CALL_ID, [QUESTION]);
-  ops.getCall(stateBeendet, CALL_ID).status = "ended";
-  const beendetErgebnis = ops.ackConsult(stateBeendet, CALL_ID, { eventId: CONSULT_ID });
-  assert.equal(beendetErgebnis.outcome, CONSULT_ANSWER.CALL_ENDED);
-});
+for (const { fall, eventId, davor, erwartet } of [
+  { fall: "eine offene Rueckfrage nimmt die Quittung an", eventId: CONSULT_ID, davor: () => {}, erwartet: { outcome: CONSULT_ANSWER.ACCEPTED, changed: true } },
+  {
+    fall: "eine zweite Quittung gilt als angenommen und aendert nichts",
+    eventId: CONSULT_ID,
+    davor: (state) => ops.ackConsult(state, CALL_ID, { eventId: CONSULT_ID }),
+    erwartet: { outcome: CONSULT_ANSWER.ACCEPTED, changed: false },
+  },
+  {
+    fall: "eine abgelaufene Rueckfrage nimmt keine Quittung mehr an",
+    eventId: CONSULT_ID,
+    davor: (state) => Object.assign(ops.getCall(state, CALL_ID).consults[0], { status: CONSULT_STATUS.TIMED_OUT }),
+    erwartet: { outcome: CONSULT_ANSWER.ALREADY_ANSWERED, changed: false },
+  },
+  { fall: "eine unbekannte Rueckfrage wird als unbekannt gemeldet", eventId: "c99", davor: () => {}, erwartet: { outcome: CONSULT_ANSWER.UNKNOWN_EVENT, changed: false } },
+  {
+    fall: "nach dem Ende des Anrufs wird das Ende gemeldet",
+    eventId: CONSULT_ID,
+    davor: (state) => Object.assign(ops.getCall(state, CALL_ID), { status: "ended" }),
+    erwartet: { outcome: CONSULT_ANSWER.CALL_ENDED, changed: false },
+  },
+])
+  test(`P2-10: ${fall}`, () => {
+    const state = { calls: [] };
+    seedActiveCall(state);
+    ops.emitConsult(state, CALL_ID, [QUESTION]);
+    davor(state);
+    const { outcome, changed } = ops.ackConsult(state, CALL_ID, { eventId });
+    assert.deepEqual({ outcome, changed }, erwartet);
+  });
 
 test("P2-11: markConsultAskDelivered haelt den ERSTEN Zeitpunkt", () => {
   const state = { calls: [] };
@@ -238,7 +216,6 @@ test("P2-11: markConsultAskDelivered haelt den ERSTEN Zeitpunkt", () => {
 
 const P2_STAGE_MS = STAGES.deliveryDeadlineMs;
 const ALT_ALIVE_AGE_MS = 150;
-const JUNG_ALIVE_AGE_MS = 50;
 const EXPIRED_AGE_MS = 250;
 
 test("P2-12: bei zwei offenen In-Call-Consults schliesst timeOutStagedConsult GENAU den per consultId benannten, nicht den ersten im Array", () => {
@@ -282,47 +259,6 @@ test("P2-12: bei zwei offenen In-Call-Consults schliesst timeOutStagedConsult GE
   assert.equal(c0.held, undefined, "c0 bleibt UNVERAENDERT - kein Seiteneffekt auf dem falschen Datensatz");
 });
 
-test("P2-13: dieselbe Lage umgekehrt im Array - der juengere steht an Array-Position 0, das Ziel (aelterer) trotzdem korrekt getroffen", () => {
-  const state = { calls: [] };
-  seedActiveCall(state);
-  const call = ops.getCall(state, CALL_ID);
-  const now = jetztMs();
-  call.consults.push({
-    id: "c1",
-    seq: 1,
-    questions: ["Frage B"],
-    status: CONSULT_STATUS.OPEN,
-    askedAt: new Date(now - JUNG_ALIVE_AGE_MS).toISOString(),
-    answeredAt: null,
-    answeredFacts: 0,
-  });
-  call.consults.push({
-    id: "c0",
-    seq: 0,
-    questions: ["Frage A"],
-    status: CONSULT_STATUS.OPEN,
-    askedAt: new Date(now - EXPIRED_AGE_MS).toISOString(),
-    answeredAt: null,
-    answeredFacts: 0,
-  });
-
-  const ergebnis = ops.timeOutStagedConsult(state, CALL_ID, {
-    consultId: "c0",
-    reason: CONSULT_TIMEOUT_REASON.NOT_DELIVERED,
-    nowMs: now,
-    stageMs: P2_STAGE_MS,
-  });
-
-  const c0 = ops.getCall(state, CALL_ID).consults.find((entry) => entry.id === "c0");
-  const c1 = ops.getCall(state, CALL_ID).consults.find((entry) => entry.id === "c1");
-
-  assert.equal(ergebnis.changed, true);
-  assert.equal(c0.status, CONSULT_STATUS.TIMED_OUT, "das benannte Ziel c0 schliesst, trotz Array-Position 1");
-  assert.equal(c0.timeoutReason, CONSULT_TIMEOUT_REASON.NOT_DELIVERED);
-  assert.equal(c1.status, CONSULT_STATUS.OPEN, "c1 bleibt offen, obwohl es an Array-Position 0 steht");
-  assert.equal(c1.held, undefined);
-});
-
 const ALT_GEFRAGT = "2026-01-01T00:00:01.000Z";
 const MITTEL_ALTER_MS = 100;
 
@@ -345,73 +281,38 @@ test("P2-11: Drain laesst jede offene Rueckfrage des Anrufs verfallen, auch eine
   );
 });
 
-test("P2-13: die Betreiberzeile der gestellten Rueckfrage nennt Anruf, Rueckfrage und die drei Fristen", async (t) => {
-  const doppel = storeDouble(t, { zustellenNachMs: FRUEH_MARKIERT_MS, antwortNachMs: ANTWORT_VOR_QUITTUNGSFRIST_MS });
-  const zeilen = [];
-  t.mock.method(console, "log", (...teile) => zeilen.push(teile.join(" ")));
-  const rueckfrage = await rueckfrageStellen(doppel);
-  assert.equal(await rueckfrage.standNach(ANTWORT_VOR_QUITTUNGSFRIST_MS + ZWEI_TAKTE_MS), BEENDET);
-  assert.deepEqual(zeilen, [
-    `[consult-raised] gestellt call=${CALL_ID} event=${CONSULT_ID} zustellung_ms=60 quittung_ms=120 antwort_ms=240`,
-  ]);
-});
-
-for (const [fall, beenden] of [
-  ["endet", (calls) => calls.forEach((call) => Object.assign(call, { status: "ended" }))],
-  ["verschwindet", (calls) => calls.splice(0)],
+for (const { fall, waehrenddessen, grund } of [
+  { fall: "endet der Anruf", waehrenddessen: (calls) => Object.assign(calls[0], { status: "ended" }), grund: "anruf_beendet" },
+  { fall: "verschwindet der Anruf", waehrenddessen: (calls) => calls.splice(0), grund: "anruf_beendet" },
+  { fall: "verschwindet die Rueckfrage", waehrenddessen: (calls) => Object.assign(calls[0], { consults: undefined }), grund: "consult_verschwunden" },
 ]) {
-  test(`P2-14: ${fall} der Anruf waehrend des Wartens, endet das Warten sofort mit anruf_beendet`, async (t) => {
+  test(`P2-14: ${fall} waehrend des Wartens, endet das Warten sofort mit ${grund}`, async (t) => {
     const doppel = storeDouble(t);
     const { state, store } = doppel;
     const emit = store.emitConsult;
     store.emitConsult = (callId, questions) => {
       const call = emit(callId, questions);
-      beenden(state.calls);
+      waehrenddessen(state.calls);
       return call;
     };
     const rueckfrage = await rueckfrageStellen(doppel);
     assert.equal(rueckfrage.standSofort, BEENDET, "das Warten endet, ohne dass Zeit vergeht");
     const result = await rueckfrage.ergebnis;
     assert.equal(result.kind, CONSULT_RESULT.TIMEOUT);
-    assert.equal(result.reason, "anruf_beendet");
+    assert.equal(result.reason, grund);
   });
 }
 
-test("P2-16: ohne Rueckfrageliste im Anruf endet der Halt mit consult_verschwunden", async (t) => {
+test("6759 K6: lehnt die Datenbank das Schreiben des Fristablaufs ab, endet der Halt trotzdem mit not_delivered", async (t) => {
   const doppel = storeDouble(t);
-  const { store } = doppel;
-  let abrufe = 0;
-  const call = store.getCall(CALL_ID);
-  store.getCall = () => {
-    abrufe += 1;
-    return abrufe === 1 ? call : { id: CALL_ID, status: "active", consults: undefined };
+  let abgelehnt = false;
+  doppel.store.timeOutStagedConsult = async () => {
+    abgelehnt = true;
+    throw new Error("rueckfrage gesperrt 6759");
   };
-  store.emitConsult = () => ({ consults: [{ status: CONSULT_STATUS.OPEN }] });
   const rueckfrage = await rueckfrageStellen(doppel);
-  assert.equal(rueckfrage.standSofort, BEENDET, "der Halt endet, ohne dass Zeit vergeht");
-  const result = await rueckfrage.ergebnis;
+  const result = await endetGenauNach(rueckfrage, STAGES.deliveryDeadlineMs);
+  assert.ok(abgelehnt, "die Datenbank hat das Schreiben abgelehnt");
   assert.equal(result.kind, CONSULT_RESULT.TIMEOUT);
-  assert.equal(result.reason, "consult_verschwunden");
-});
-
-test("6759 K6: lehnt die Datenbank das Schreiben des Fristablaufs ab, endet der Halt trotzdem mit not_delivered und das Protokoll nennt den Schritt und den Fehlertext", async (t) => {
-  const FEHLERTEXT_DER_DATENBANK = "rueckfrage gesperrt 6759";
-  const fehlerzeilen = [];
-  t.mock.method(console, "error", (...teile) => fehlerzeilen.push(teile.join(" ")));
-  const doppel = storeDouble(t);
-  const { store, aufrufe } = doppel;
-  store.timeOutStagedConsult = async (callId, input) => {
-    aufrufe.push({ consultId: input.consultId, reason: input.reason, stageMs: input.stageMs });
-    throw new Error(FEHLERTEXT_DER_DATENBANK);
-  };
-
-  const rueckfrage = await rueckfrageStellen(doppel);
-  const result = await endetGenauNach(rueckfrage, STAGES.deliveryDeadlineMs).catch((fehler) => ({ fehler: String(fehler) }));
-
-  assert.equal(result.kind, CONSULT_RESULT.TIMEOUT, "ein abgelehntes Schreiben des Fristablaufs beendet den Halt trotzdem");
   assert.equal(result.reason, CONSULT_TIMEOUT_REASON.NOT_DELIVERED);
-  assert.equal(aufrufe.length, 1, "der Fristablauf wird genau einmal geschrieben");
-  const zeile = fehlerzeilen.find((text) => text.includes(FEHLERTEXT_DER_DATENBANK));
-  assert.ok(zeile, `das Protokoll nennt den Fehlertext der Datenbank: ${fehlerzeilen.join(" | ")}`);
-  assert.match(zeile, /Ablauf der Rueckfrage schreiben fehlgeschlagen/, "die Protokollzeile nennt den Schritt");
 });

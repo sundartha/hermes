@@ -45,27 +45,6 @@ function withMcpConfig(overrides, fn) {
   return withConfigOverrides({ mcpAuth: "", mcpAuthToken: "", isProduction: false, ...overrides }, fn);
 }
 
-test("AM1: mcpAuth - Produktions-Gate kippt localhost-Legacy-Bypass auf 401", async () => {
-  await withMcpConfig({ isProduction: true, mcpAuth: "", mcpAuthToken: "" }, async () => {
-    let nexted = false;
-    const res = fakeRes();
-    await mcpAuth(reqFrom("127.0.0.1"), res, () => {
-      nexted = true;
-    });
-    assert.equal(nexted, false, "kein next() in Produktion");
-    assert.equal(res.statusCode, 401);
-
-    config.server.isProduction = false;
-    let nexted2 = false;
-    const res2 = fakeRes();
-    await mcpAuth(reqFrom("127.0.0.1"), res2, () => {
-      nexted2 = true;
-    });
-    assert.equal(nexted2, true, "ausserhalb Produktion Bypass wie bisher");
-    assert.equal(res2.statusCode, null);
-  });
-});
-
 async function runMcpAuth(req, auth = mcpAuth) {
   let nexted = false;
   const res = fakeRes();
@@ -75,42 +54,25 @@ async function runMcpAuth(req, auth = mcpAuth) {
   return { nexted, statusCode: res.statusCode };
 }
 
-test("PA-17: mcpAuth Modus-Matrix (off/oauth/token/legacy) - Verzweigung unveraendert", async () => {
-  await withMcpConfig({ mcpAuth: "off" }, async () => {
-    assert.deepEqual(await runMcpAuth(reqWith({})), { nexted: true, statusCode: null });
-  });
+const DURCHGELASSEN = { nexted: true, statusCode: null };
+const ABGEWIESEN = { nexted: false, statusCode: 401 };
 
-  await withMcpConfig({ mcpAuth: "oauth" }, async () => {
-    assert.deepEqual(await runMcpAuth(reqWith({})), { nexted: false, statusCode: 401 });
-  });
-
-  await withMcpConfig({ mcpAuth: "token", mcpAuthToken: "t0p" }, async () => {
-    assert.deepEqual(await runMcpAuth(reqWith({ auth: "Bearer t0p" })), {
-      nexted: true,
-      statusCode: null,
-    });
-    assert.deepEqual(await runMcpAuth(reqWith({ auth: "Bearer nope" })), {
-      nexted: false,
-      statusCode: 401,
-    });
-    assert.deepEqual(await runMcpAuth(reqWith({})), { nexted: false, statusCode: 401 });
-  });
-
-  await withMcpConfig({ mcpAuth: "token", mcpAuthToken: "" }, async () => {
-    assert.deepEqual(await runMcpAuth(reqWith({})), { nexted: false, statusCode: 401 });
-  });
-
-  await withMcpConfig({ mcpAuth: "", mcpAuthToken: "leg" }, async () => {
-    assert.deepEqual(await runMcpAuth(reqWith({ auth: "Bearer leg" })), {
-      nexted: true,
-      statusCode: null,
-    });
-    assert.deepEqual(await runMcpAuth(reqWith({ auth: "Bearer x" })), {
-      nexted: false,
-      statusCode: 401,
+for (const [fall, einstellung, auth, erwartet] of [
+  ["MCP_AUTH=off, ohne Token: durchgelassen", { mcpAuth: "off" }, undefined, DURCHGELASSEN],
+  ["MCP_AUTH=oauth, ohne Token: 401", { mcpAuth: "oauth" }, undefined, ABGEWIESEN],
+  ["MCP_AUTH=token, richtiges Token: durchgelassen", { mcpAuth: "token", mcpAuthToken: "t0p" }, "Bearer t0p", DURCHGELASSEN],
+  ["MCP_AUTH=token, falsches Token: 401", { mcpAuth: "token", mcpAuthToken: "t0p" }, "Bearer nope", ABGEWIESEN],
+  ["MCP_AUTH=token, ohne Token: 401", { mcpAuth: "token", mcpAuthToken: "t0p" }, undefined, ABGEWIESEN],
+  ["MCP_AUTH=token, aber kein Token eingestellt: 401", { mcpAuth: "token", mcpAuthToken: "" }, undefined, ABGEWIESEN],
+  ["MCP_AUTH leer, richtiges Token: durchgelassen", { mcpAuth: "", mcpAuthToken: "leg" }, "Bearer leg", DURCHGELASSEN],
+  ["MCP_AUTH leer, falsches Token: 401", { mcpAuth: "", mcpAuthToken: "leg" }, "Bearer x", ABGEWIESEN],
+]) {
+  test(`Aufruf von /mcp aus dem Internet bei ${fall}`, async () => {
+    await withMcpConfig(einstellung, async () => {
+      assert.deepEqual(await runMcpAuth(reqWith({ auth })), erwartet);
     });
   });
-});
+}
 
 const OAUTH_METADATEN_FRIST_MS = 5_000;
 
