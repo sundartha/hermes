@@ -29,6 +29,9 @@ const SMS = Object.freeze({ id: "12", eingegangenAt: "2026-12-28T14:10:00.000Z",
 const KALENDER = Object.freeze({ id: "11", eingegangenAt: "2026-12-27T08:05:00.000Z", wunsch: "Please add <b>my</b> calendar.", email: null, sprache: "en" });
 const ALT = Object.freeze({ id: "3", eingegangenAt: "2026-12-01T08:05:00.000Z", wunsch: "Ein älterer Wunsch.", email: null, sprache: "de" });
 
+const AUS_DEM_CHAT = Object.freeze({ id: "14", eingegangenAt: "2026-12-31T09:00:00.000Z", wunsch: "Die Karte ist klasse.", email: null, sprache: "de", herkunft: "chat" });
+const AUS_DEM_CHAT_SPANISCH = Object.freeze({ ...AUS_DEM_CHAT, id: "13", wunsch: "Más idiomas, por favor.", sprache: "es-MX" });
+
 const seite = (wuensche, weitere = false) => () => json(HTTP_OK, { wuensche, weitere });
 
 const GEZEIGT = `(() => { ${IN_PAGE};
@@ -98,6 +101,14 @@ describe("Kundenwünsche für Betreiber: lesen und löschen", { skip: SKIP }, ()
       assert.equal(erster.mail, "mailto:erika@kunde.example");
       assert.deepEqual(zweiter.text.slice(1), ["auf der englischen Seite geschrieben", "Please add <b>my</b> calendar.", "Ohne E-Mail-Adresse"]);
       assert.equal(zweiter.mail, null);
+    });
+  });
+
+  test("Bei Feedback aus dem Chat liest der Betreiber, woher es kommt, und die Sprache, wenn es nicht deutsch ist", async () => {
+    await aufDerSeite({ lesen: seite([AUS_DEM_CHAT, AUS_DEM_CHAT_SPANISCH, { ...SMS, herkunft: "startseite" }]) }, async (tab) => {
+      await steht(tab, "SMS schreiben.");
+      const ohneZeit = (await tab.evaluate(GEZEIGT)).map(({ text }) => text.slice(1, -1));
+      assert.deepEqual(ohneZeit, [["aus dem Chat", "Die Karte ist klasse."], ["aus dem Chat, auf Spanisch", "Más idiomas, por favor."], ["Hermes soll auch SMS schreiben."]]);
     });
   });
 
@@ -179,6 +190,33 @@ describe("Kundenwünsche für Betreiber: Zugang, Ausfall und Größen", { skip: 
   });
 
   for (const { name, size } of GROESSEN) {
+    test(`${name}: Der Betreiber liest den neuesten Wunsch, ohne zu scrollen`, async () => {
+      await aufDerSeite({ lesen: seite([SMS, KALENDER]), size }, async (tab) => {
+        await steht(tab, "SMS schreiben.");
+        const unterkante = await tab.evaluate(`document.querySelector("main li [data-text]").getBoundingClientRect().bottom`);
+        assert.ok(unterkante <= size.height, `Der Text endet bei ${unterkante} px, das Fenster bei ${size.height} px`);
+      });
+    });
+
+    test(`${name}: Überschrift und Weg zum Dashboard stehen ganz sichtbar über den Wünschen`, async () => {
+      await aufDerSeite({ lesen: seite([SMS, KALENDER]), size }, async (tab) => {
+        await steht(tab, "SMS schreiben.");
+        const verdeckt = await tab.evaluate(`(() => {
+          const rand = document.querySelector("main").getBoundingClientRect();
+          const links = document.querySelector("main li").getBoundingClientRect().left;
+          return ["h1", "header a[href='/app']"].filter((wahl) => {
+            const ziel = document.querySelector(wahl);
+            const { left, right, top, bottom } = ziel.getBoundingClientRect();
+            const oben = document.elementFromPoint((left + right) / 2, (top + bottom) / 2);
+            const text = document.createRange();
+            text.selectNodeContents(ziel);
+            return oben !== ziel || bottom > rand.top || text.getBoundingClientRect().right > innerWidth - links;
+          });
+        })()`);
+        assert.deepEqual(verdeckt, []);
+      });
+    });
+
     test(`${name}: Auch ein sehr langes Wort und eine lange Adresse ragen nicht über den Rand`, async () => {
       const lang = { ...SMS, wunsch: "Donaudampfschifffahrtsgesellschaft".repeat(OFT), email: `${"langername".repeat(OFT)}@kunde.example` };
       await aufDerSeite({ lesen: seite([lang]), size }, async (tab) => {

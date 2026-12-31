@@ -17,7 +17,8 @@
         "get_call_status",
         "list_action_items",
         "list_calls",
-        "place_call"
+        "place_call",
+        "send_feedback"
       ],
       "sicherheitsschemata": {},
       "widgets": {},
@@ -35,7 +36,8 @@
         "get_call_status",
         "list_action_items",
         "list_calls",
-        "place_call"
+        "place_call",
+        "send_feedback"
       ],
       "sicherheitsschemata": {},
       "widgets": {},
@@ -51,7 +53,8 @@
         "get_call_status",
         "list_action_items",
         "list_calls",
-        "place_call"
+        "place_call",
+        "send_feedback"
       ],
       "sicherheitsschemata": {},
       "widgets": {
@@ -89,7 +92,8 @@
         "get_call_status",
         "list_action_items",
         "list_calls",
-        "place_call"
+        "place_call",
+        "send_feedback"
       ],
       "sicherheitsschemata": {},
       "widgets": {},
@@ -105,7 +109,8 @@
         "get_call_status",
         "list_action_items",
         "list_calls",
-        "place_call"
+        "place_call",
+        "send_feedback"
       ],
       "sicherheitsschemata": {
         "place_call": [
@@ -189,6 +194,16 @@
           }
         ],
         "get_agent_status": [
+          {
+            "type": "oauth2",
+            "scopes": [
+              "openid",
+              "email",
+              "offline_access"
+            ]
+          }
+        ],
+        "send_feedback": [
           {
             "type": "oauth2",
             "scopes": [
@@ -214,7 +229,8 @@
         "get_call_status",
         "list_action_items",
         "list_calls",
-        "place_call"
+        "place_call",
+        "send_feedback"
       ],
       "sicherheitsschemata": {
         "place_call": [
@@ -318,6 +334,16 @@
           }
         ],
         "get_agent_status": [
+          {
+            "type": "oauth2",
+            "scopes": [
+              "openid",
+              "email",
+              "offline_access"
+            ]
+          }
+        ],
+        "send_feedback": [
           {
             "type": "oauth2",
             "scopes": [
@@ -343,7 +369,8 @@
         "get_call_status",
         "list_action_items",
         "list_calls",
-        "place_call"
+        "place_call",
+        "send_feedback"
       ],
       "sicherheitsschemata": {
         "place_call": [
@@ -447,6 +474,16 @@
           }
         ],
         "get_agent_status": [
+          {
+            "type": "oauth2",
+            "scopes": [
+              "openid",
+              "email",
+              "offline_access"
+            ]
+          }
+        ],
+        "send_feedback": [
           {
             "type": "oauth2",
             "scopes": [
@@ -492,7 +529,8 @@
         "get_call_status",
         "list_action_items",
         "list_calls",
-        "place_call"
+        "place_call",
+        "send_feedback"
       ],
       "sicherheitsschemata": {
         "place_call": [
@@ -576,6 +614,16 @@
           }
         ],
         "get_agent_status": [
+          {
+            "type": "oauth2",
+            "scopes": [
+              "openid",
+              "email",
+              "offline_access"
+            ]
+          }
+        ],
+        "send_feedback": [
           {
             "type": "oauth2",
             "scopes": [
@@ -621,7 +669,8 @@
         "get_call_status",
         "list_action_items",
         "list_calls",
-        "place_call"
+        "place_call",
+        "send_feedback"
       ],
       "sicherheitsschemata": {
         "place_call": [
@@ -705,6 +754,16 @@
           }
         ],
         "get_agent_status": [
+          {
+            "type": "oauth2",
+            "scopes": [
+              "openid",
+              "email",
+              "offline_access"
+            ]
+          }
+        ],
+        "send_feedback": [
           {
             "type": "oauth2",
             "scopes": [
@@ -728,7 +787,8 @@
         "get_call_status",
         "list_action_items",
         "list_calls",
-        "place_call"
+        "place_call",
+        "send_feedback"
       ],
       "sicherheitsschemata": {
         "place_call": [
@@ -812,6 +872,16 @@
           }
         ],
         "get_agent_status": [
+          {
+            "type": "oauth2",
+            "scopes": [
+              "openid",
+              "email",
+              "offline_access"
+            ]
+          }
+        ],
+        "send_feedback": [
           {
             "type": "oauth2",
             "scopes": [
@@ -857,7 +927,8 @@
         "get_call_status",
         "list_action_items",
         "list_calls",
-        "place_call"
+        "place_call",
+        "send_feedback"
       ],
       "sicherheitsschemata": {},
       "widgets": {},
@@ -873,7 +944,8 @@
         "get_call_status",
         "list_action_items",
         "list_calls",
-        "place_call"
+        "place_call",
+        "send_feedback"
       ],
       "sicherheitsschemata": {},
       "widgets": {},
@@ -889,7 +961,8 @@
         "get_call_status",
         "list_action_items",
         "list_calls",
-        "place_call"
+        "place_call",
+        "send_feedback"
       ],
       "sicherheitsschemata": {},
       "widgets": {
@@ -2037,6 +2110,55 @@
       "ausfuehrung": {
         "taskSupport": "forbidden"
       }
+    },
+    "send_feedback": {
+      "eingabe": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "feedback",
+          "language"
+        ],
+        "properties": {
+          "feedback": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "language": {
+            "type": "string",
+            "minLength": 1
+          },
+          "reply_by_email": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ausgabe": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "received",
+          "reply_by_email"
+        ],
+        "properties": {
+          "received": {
+            "type": "boolean"
+          },
+          "reply_by_email": {
+            "type": "boolean"
+          }
+        }
+      },
+      "hinweise": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "ausfuehrung": {
+        "taskSupport": "forbidden"
+      }
     }
   },
   "veroeffentlichung": null,
@@ -2568,6 +2690,12 @@
       "art": "bruch",
       "begruendung": "#9915: place_call gibt die neuen Ausgabefelder plan_minutes_per_call_minute und max_call_minutes zurueck, damit der Assistent dem Kunden sagt, wie schnell der Anruf Minuten verbraucht. Noch nichts veroeffentlicht.",
       "stand_sha256": "a980bb87c4e5c865027c0bb84470905ab2284ff45d478ec3e008f8cff4246655"
+    },
+    {
+      "datum": "2026-12-31",
+      "art": "additiv",
+      "begruendung": "Neues Werkzeug send_feedback: Der Assistent schickt auf Wunsch des Kunden Feedback an das Hermes-Team. Bestehende Werkzeuge bleiben unveraendert. Noch nichts veroeffentlicht.",
+      "stand_sha256": "53bca1cd48a97775fdbe3bd7a1700e3ed7b7040323efccddbeeaa47bcf93a33f"
     }
   ]
 }

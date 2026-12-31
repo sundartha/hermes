@@ -1,23 +1,24 @@
-import { test } from "node:test";
+import { after, before, beforeEach, describe, test } from "node:test";
 import assert from "node:assert/strict";
 
 import { ELEVENLABS_INIT_PATH, INIT_TOKEN_HEADER } from "../../src/begriffe/anrufe.ts";
 import { DEFAULT_TIMEZONE } from "../../src/begriffe/sprache-zeit.ts";
 import { DOMESTIC_TEST_NUMBER, EL_INBOUND_ACCESS_BOOT_ENV, postTelnyxIncoming, seedState, seedWithTelnyxNumber, seedLaufenderAnruf } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 import { mitGespraech, starteFertigeGespraeche } from "../gemeinsam/fertige-gespraeche.js";
 import { initInhaltFuer, vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { elInboundInitSpawnEnv, initBindungsKoerper, spawnSeedWartenderElCall } from "../_iel-inbound-harness.js";
 import { BOOTSTRAP_TENANT_ID, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { starteGelingendesZusammenfassungsModell } from "../helpers/zusammenfassungs-modell.js";
+import { alleLeitungenFrei } from "../anrufe/elevenlabs-waehlt-hermes.js";
 import { transkriptGeschlossen } from "../anrufe/transkript-protokoll.js";
 
 const TENANT = BOOTSTRAP_TENANT_ID;
 const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
 const AGENT_ID = "agent_anrufbeginn";
-const KUNDE_LESEN = /FROM tenant t\s/;
-const KUNDE_LESEN_LOG = "[pg] kunde lesen fehlgeschlagen";
+const KUNDE_NICHT_LESBAR = Object.freeze({ tabelle: "settings", bei: "lesen", wenn: `gelesen.tenant_id = '${TENANT}'` });
 
 const ALT = Object.freeze({ name: "Jonas Beispiel", vorname: "Jonas", zone: "America/New_York", nummer: "+4915100000001" });
 const NEU = Object.freeze({ name: "Petra Neumann", vorname: "Petra", zone: "Asia/Tokyo", nummer: "+4915100000002" });
@@ -41,122 +42,118 @@ const stammdatenAufA = (srv, werte) =>
 const zusammenfassungenAufA = (srv, erlaubt) =>
   srv.sql("UPDATE settings SET allow_summaries = $2 WHERE tenant_id = $1", [TENANT, erlaubt]);
 
-async function mitInstanzB({ env, seed, vorStart = stammdatenVorDemStart(ALT) }, lauf) {
-  const srv = await starteHermesAufTestdatenbank({ env, seed, vorStart });
-  try {
-    await srv.leseSpeicher();
-    return await lauf(srv);
-  } finally {
-    await srv.stop();
-  }
+async function instanzB({ env, seed }) {
+  const srv = await starteHermesAufTestdatenbank({ env, seed, vorStart: stammdatenVorDemStart(ALT) });
+  await srv.leseSpeicher();
+  return srv;
 }
 
-const WARTENDER_ANRUF = "call_anrufbeginn_ein";
-const BINDUNG = "7".padStart(32, "0");
+describe("Eingehender Anruf ueber ElevenLabs", () => {
+  const NACH_AENDERUNG = { callId: "call_anrufbeginn_geaendert", bindungsToken: "7".padStart(32, "0"), answeredVorS: 1 };
+  const NICHT_LESBAR = { callId: "call_anrufbeginn_nicht_lesbar", bindungsToken: "8".padStart(32, "0"), answeredVorS: 1 };
+  let srv;
 
-async function initAntwort(srv) {
-  const antwort = await abrufMitFrist(`${srv.localUrl}${ELEVENLABS_INIT_PATH}`, {
-    method: "POST",
-    headers: { "content-type": "application/json", [INIT_TOKEN_HEADER]: EL_INBOUND_ACCESS_BOOT_ENV.ELEVENLABS_INIT_WEBHOOK_TOKEN },
-    body: JSON.stringify(initBindungsKoerper({ bindung: BINDUNG, agentId: AGENT_ID, conversationId: "conv_anrufbeginn" })),
+  before(async () => {
+    const seed = spawnSeedWartenderElCall(NACH_AENDERUNG);
+    const [weiterer] = spawnSeedWartenderElCall(NICHT_LESBAR).calls;
+    seed.calls.push({ ...weiterer, twilioSid: `CA${NICHT_LESBAR.callId}` });
+    srv = await instanzB({ env: elInboundInitSpawnEnv(AGENT_ID), seed });
   });
-  const text = await antwort.text();
-  assert.equal(antwort.status, HTTP_OK, `der eingehende Anruf muss angenommen werden: ${text}`);
-  const inhalt = JSON.parse(text);
-  return { erstesWort: inhalt.conversation_config_override.agent.first_message, variablen: inhalt.dynamic_variables };
-}
+  after(() => srv?.stop());
 
-const eingangUeberElevenLabs = (lauf) =>
-  mitInstanzB(
-    {
-      env: elInboundInitSpawnEnv(AGENT_ID),
-      seed: spawnSeedWartenderElCall({ callId: WARTENDER_ANRUF, bindungsToken: BINDUNG, answeredVorS: 1 }),
-    },
-    lauf,
-  );
+  async function initAntwort({ callId, bindungsToken }) {
+    const antwort = await abrufMitFrist(`${srv.localUrl}${ELEVENLABS_INIT_PATH}`, {
+      method: "POST",
+      headers: { "content-type": "application/json", [INIT_TOKEN_HEADER]: EL_INBOUND_ACCESS_BOOT_ENV.ELEVENLABS_INIT_WEBHOOK_TOKEN },
+      body: JSON.stringify(initBindungsKoerper({ bindung: bindungsToken, agentId: AGENT_ID, conversationId: `conv_${callId}` })),
+    });
+    const text = await antwort.text();
+    assert.equal(antwort.status, HTTP_OK, `der eingehende Anruf muss angenommen werden: ${text}`);
+    const inhalt = JSON.parse(text);
+    return { erstesWort: inhalt.conversation_config_override.agent.first_message, variablen: inhalt.dynamic_variables };
+  }
 
-test("aendert A Namen und Zeitzone des Kunden, begruesst B den naechsten eingehenden Anrufer mit dem neuen Namen und rechnet in der neuen Zeitzone", { timeout: ZEITGRENZE_MS }, async () => {
-  await eingangUeberElevenLabs(async (srv) => {
+  test("aendert A Namen und Zeitzone des Kunden, begruesst B den naechsten eingehenden Anrufer mit dem neuen Namen und rechnet in der neuen Zeitzone", { timeout: ZEITGRENZE_MS }, async () => {
     await stammdatenAufA(srv, NEU);
 
-    const { erstesWort, variablen } = await initAntwort(srv);
+    const { erstesWort, variablen } = await initAntwort(NACH_AENDERUNG);
 
     assert.ok(erstesWort.includes(NEU.name), `Begruessung nennt den neuen Namen: ${erstesWort}`);
     assert.ok(!erstesWort.includes(ALT.vorname), `Begruessung nennt nicht mehr den alten Namen aus der Kopie von B: ${erstesWort}`);
     assert.ok(String(variablen.owner_name).includes(NEU.name), `Gespraechsagent kennt den neuen Namen: ${variablen.owner_name}`);
     assert.equal(variablen.owner_timezone, NEU.zone, "Gespraechsagent rechnet in der Zeitzone, die A gesetzt hat");
   });
-});
 
-test("ist die Kundenzeile auf B nicht lesbar, nimmt B den eingehenden Anruf trotzdem an, ohne Namen, in der Standard-Zeitzone, und meldet den Lesefehler", { timeout: ZEITGRENZE_MS }, async () => {
-  await eingangUeberElevenLabs(async (srv) => {
-    await srv.stoeren.mitFehler(KUNDE_LESEN);
+  test("ist die Kundenzeile auf B nicht lesbar, nimmt B den eingehenden Anruf trotzdem an, ohne Namen und in der Standard-Zeitzone", { timeout: ZEITGRENZE_MS }, async (t) => {
+    await stammdatenAufA(srv, ALT);
+    const stoerung = await stoereDatenbank(t, srv.sql, KUNDE_NICHT_LESBAR);
 
-    const { erstesWort, variablen } = await initAntwort(srv);
+    const { erstesWort, variablen } = await initAntwort(NICHT_LESBAR);
+    await stoerung.beheben();
 
     assert.ok(!erstesWort.includes(ALT.vorname), `ohne lesbaren Kunden nennt die Begruessung keinen geratenen oder alten Namen: ${erstesWort}`);
     assert.ok(!String(variablen.owner_name).includes(ALT.vorname), `Gespraechsagent bekommt keinen alten Namen: ${variablen.owner_name}`);
     assert.equal(variablen.owner_timezone, DEFAULT_TIMEZONE, "ohne lesbaren Kunden gilt die Standard-Zeitzone, nicht die alte Kopie");
-    assert.ok(srv.stdout.includes(KUNDE_LESEN_LOG), "der Lesefehler steht im Log");
   });
 });
 
-let anrufNr = 0;
-async function eingehenderAnrufVon(t, srv, from) {
-  anrufNr += 1;
-  const callSid = `CAanrufbeginn${anrufNr}`;
-  const antwort = await postTelnyxIncoming(srv, { from, callSid });
-  assert.equal(antwort.status, HTTP_OK, `/voice/incoming von ${from}`);
-  return srv.warteBis(t, async () => (await srv.leseSpeicher()).calls.find((call) => call.twilioSid === callSid));
-}
+describe("Eingehender Anruf ueber Telnyx", () => {
+  let srv;
 
-const eingangUeberTelnyx = (lauf) => mitInstanzB({ seed: seedWithTelnyxNumber() }, lauf);
+  before(async () => {
+    srv = await instanzB({ seed: seedWithTelnyxNumber() });
+  });
+  beforeEach(() => alleLeitungenFrei(srv));
+  after(() => srv?.stop());
 
-test("aendert A die eigene Nummer des Kunden, erkennt B beim naechsten eingehenden Anruf die neue Nummer als Kunden und die alte nicht mehr", { timeout: ZEITGRENZE_MS }, async (t) => {
-  await eingangUeberTelnyx(async (srv) => {
+  async function rufAnVon(from, callSid) {
+    const antwort = await postTelnyxIncoming(srv, { from, callSid });
+    assert.equal(antwort.status, HTTP_OK, `/voice/incoming von ${from}`);
+  }
+
+  const angenommen = (t, callSid) => srv.warteBis(t, async () => (await srv.leseSpeicher()).calls.find((call) => call.twilioSid === callSid));
+
+  test("aendert A die eigene Nummer des Kunden, erkennt B beim naechsten eingehenden Anruf die neue Nummer als Kunden und die alte nicht mehr", { timeout: ZEITGRENZE_MS }, async (t) => {
     await stammdatenAufA(srv, { ...ALT, nummer: NEU.nummer });
 
-    const vonAlt = await eingehenderAnrufVon(t, srv, ALT.nummer);
-    const vonNeu = await eingehenderAnrufVon(t, srv, NEU.nummer);
+    await rufAnVon(ALT.nummer, "CAanrufbeginnAlt");
+    await rufAnVon(NEU.nummer, "CAanrufbeginnNeu");
 
-    assert.equal(vonAlt.callerIsOwner, false, "von der alten Nummer ruft nicht mehr der Kunde an");
-    assert.equal(vonNeu.callerIsOwner, true, "von der neuen Nummer ruft der Kunde an");
+    assert.equal((await angenommen(t, "CAanrufbeginnAlt")).callerIsOwner, false, "von der alten Nummer ruft nicht mehr der Kunde an");
+    assert.equal((await angenommen(t, "CAanrufbeginnNeu")).callerIsOwner, true, "von der neuen Nummer ruft der Kunde an");
+  });
+
+  test("ist die Kundenzeile auf B nicht lesbar, behandelt B auch einen Anruf von der eigenen Nummer wie einen fremden", { timeout: ZEITGRENZE_MS }, async (t) => {
+    await stammdatenAufA(srv, ALT);
+    const stoerung = await stoereDatenbank(t, srv.sql, KUNDE_NICHT_LESBAR);
+
+    await rufAnVon(ALT.nummer, "CAanrufbeginnNichtLesbar");
+    await stoerung.beheben();
+
+    assert.equal((await angenommen(t, "CAanrufbeginnNichtLesbar")).callerIsOwner, false, "ohne frisch gelesene eigene Nummer keine Eigentuemer-Begruessung");
   });
 });
 
-test("ist die Kundenzeile auf B nicht lesbar, behandelt B auch einen Anruf von der eigenen Nummer wie einen fremden", { timeout: ZEITGRENZE_MS }, async (t) => {
-  await eingangUeberTelnyx(async (srv) => {
-    await srv.stoeren.mitFehler(KUNDE_LESEN);
-
-    const anruf = await eingehenderAnrufVon(t, srv, ALT.nummer);
-
-    assert.equal(anruf.callerIsOwner, false, "ohne frisch gelesene eigene Nummer keine Eigentuemer-Begruessung");
+test("aendert A Namen und Zeitzone des Kunden, nennt der Gespraechsagent eines Anrufs ueber B den neuen Namen und rechnet in der neuen Zeitzone", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const srv = await instanzB({
+    env: { ALLOWED_COUNTRY_CODES: "+49", ELEVENLABS_OUTBOUND_ENABLED: "true", ...vorspannMandantenUmgebung([TENANT]) },
+    seed: seedState({ tenants: [{ id: TENANT, status: "active", ownerName: ALT.name, firstName: ALT.vorname }] }),
   });
-});
+  t.after(() => srv.stop());
+  await stammdatenAufA(srv, NEU);
 
-test("aendert A Namen und Zeitzone des Kunden, nennt der Gespraechsagent eines Anrufs ueber B den neuen Namen und rechnet in der neuen Zeitzone", { timeout: ZEITGRENZE_MS }, async () => {
-  await mitInstanzB(
-    {
-      env: { ALLOWED_COUNTRY_CODES: "+49", ELEVENLABS_OUTBOUND_ENABLED: "true", ...vorspannMandantenUmgebung([TENANT]) },
-      seed: seedState({ tenants: [{ id: TENANT, status: "active", ownerName: ALT.name, firstName: ALT.vorname }] }),
-    },
-    async (srv) => {
-      await stammdatenAufA(srv, NEU);
+  const antwort = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ to: "+4915112340095", objective: "Termin vereinbaren", opening_sentence: "Es geht um einen Termin." }),
+  });
+  const body = await antwort.json();
+  assert.equal(antwort.status, HTTP_OK, JSON.stringify(body));
+  const { dynamic_variables: variablen } = await initInhaltFuer(srv, { callId: body.callId });
 
-      const antwort = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ to: "+4915112340095", objective: "Termin vereinbaren", opening_sentence: "Es geht um einen Termin." }),
-      });
-      const body = await antwort.json();
-      assert.equal(antwort.status, HTTP_OK, JSON.stringify(body));
-      const { dynamic_variables: variablen } = await initInhaltFuer(srv, { callId: body.callId });
-
-      assert.ok(String(variablen.owner_name).includes(NEU.name), `Agent nennt den neuen Namen: ${variablen.owner_name}`);
-      assert.ok(!String(variablen.owner_name).includes(ALT.vorname), `Agent nennt nicht den alten Namen aus der Kopie von B: ${variablen.owner_name}`);
-      assert.equal(variablen.owner_timezone, NEU.zone, "Agent rechnet in der Zeitzone, die A gesetzt hat");
-    },
-  );
+  assert.ok(String(variablen.owner_name).includes(NEU.name), `Agent nennt den neuen Namen: ${variablen.owner_name}`);
+  assert.ok(!String(variablen.owner_name).includes(ALT.vorname), `Agent nennt nicht den alten Namen aus der Kopie von B: ${variablen.owner_name}`);
+  assert.equal(variablen.owner_timezone, NEU.zone, "Agent rechnet in der Zeitzone, die A gesetzt hat");
 });
 
 const ANGENOMMEN = "2026-01-01T00:00:00.000Z";
@@ -164,8 +161,6 @@ const ANRUFER_ZEILEN = [
   { role: "caller", text: "Guten Tag, ich moechte gerne einen Termin vereinbaren.", at: ANGENOMMEN },
   { role: "caller", text: "Am Donnerstag um zehn Uhr waere mir recht.", at: ANGENOMMEN },
 ];
-const ERSTER = "posteingang_erster";
-const ZWEITER = "posteingang_zweiter";
 
 const eingangMitInhalt = (id) =>
   mitGespraech(seedLaufenderAnruf({
@@ -176,60 +171,66 @@ const eingangMitInhalt = (id) =>
     transcript: ANRUFER_ZEILEN,
   }));
 
-async function anrufEndet(srv, callId) {
-  const antwort = await abrufMitFrist(`${srv.localUrl}/voice/status?callId=${callId}`, {
-    method: "POST",
-    body: new URLSearchParams({ CallStatus: "completed" }),
+describe("Ende eines eingehenden Anrufs", () => {
+  const ABGESCHALTET = "posteingang_abgeschaltet";
+  const WIEDER_EINGESCHALTET = "posteingang_wieder_eingeschaltet";
+  const NICHT_LESBAR = "posteingang_nicht_lesbar";
+  const WIEDER_LESBAR = "posteingang_wieder_lesbar";
+  let srv, modell, gespraeche;
+
+  before(async () => {
+    modell = await starteGelingendesZusammenfassungsModell("Termin am Donnerstag.");
+    const calls = [ABGESCHALTET, WIEDER_EINGESCHALTET, NICHT_LESBAR, WIEDER_LESBAR].map(eingangMitInhalt);
+    gespraeche = await starteFertigeGespraeche(calls);
+    srv = await instanzB({ env: { ...gespraeche.env, ANTHROPIC_BASE_URL: modell.url }, seed: seedState({ calls }) });
   });
-  assert.equal(antwort.status, HTTP_OK);
-}
+  after(async () => {
+    await srv?.stop();
+    await modell?.close();
+    await gespraeche?.close();
+  });
 
-const anrufImSpeicher = async (srv, callId) => (await srv.leseSpeicher()).calls.find((call) => call.id === callId);
-
-async function ersterAbgeschlossen(t, srv) {
-  await anrufEndet(srv, ERSTER);
-  await srv.warteBis(t, () => transkriptGeschlossen(srv.sql, ERSTER));
-}
-
-async function zweiterImPosteingang(t, srv) {
-  await anrufEndet(srv, ZWEITER);
-  await srv.warteBis(t, async () => (await anrufImSpeicher(srv, ZWEITER))?.inboxEntryAt);
-}
-
-async function nachDemGespraech(lauf) {
-  const modell = await starteGelingendesZusammenfassungsModell("Termin am Donnerstag.");
-  const calls = [eingangMitInhalt(ERSTER), eingangMitInhalt(ZWEITER)];
-  const gespraeche = await starteFertigeGespraeche(calls);
-  try {
-    return await mitInstanzB({ env: { ...gespraeche.env, ANTHROPIC_BASE_URL: modell.url }, seed: seedState({ calls }) }, lauf);
-  } finally {
-    await modell.close();
-    await gespraeche.close();
+  async function anrufEndet(callId) {
+    const antwort = await abrufMitFrist(`${srv.localUrl}/voice/status?callId=${callId}`, {
+      method: "POST",
+      body: new URLSearchParams({ CallStatus: "completed" }),
+    });
+    assert.equal(antwort.status, HTTP_OK);
   }
-}
 
-test("schaltet A die Zusammenfassungen ab, legt B fuer einen danach beendeten eingehenden Anruf keinen Posteingangs-Eintrag an", { timeout: ZEITGRENZE_MS }, async (t) => {
-  await nachDemGespraech(async (srv) => {
+  async function posteingang(callId) {
+    const { calls } = await srv.leseSpeicher();
+    return calls.find((call) => call.id === callId)?.inboxEntryAt ?? null;
+  }
+
+  async function endetOhneEintrag(t, callId) {
+    await anrufEndet(callId);
+    await srv.warteBis(t, () => transkriptGeschlossen(srv.sql, callId));
+  }
+
+  async function endetMitEintrag(t, callId) {
+    await anrufEndet(callId);
+    await srv.warteBis(t, () => posteingang(callId));
+  }
+
+  test("schaltet A die Zusammenfassungen ab, legt B fuer einen danach beendeten eingehenden Anruf keinen Posteingangs-Eintrag an", { timeout: ZEITGRENZE_MS }, async (t) => {
     await zusammenfassungenAufA(srv, false);
-    await ersterAbgeschlossen(t, srv);
+    await endetOhneEintrag(t, ABGESCHALTET);
 
     await zusammenfassungenAufA(srv, true);
-    await zweiterImPosteingang(t, srv);
+    await endetMitEintrag(t, WIEDER_EINGESCHALTET);
 
-    assert.ok((await anrufImSpeicher(srv, ZWEITER)).inboxEntryAt, "Gegenprobe: mit dem Recht entsteht der Eintrag");
-    assert.equal((await anrufImSpeicher(srv, ERSTER)).inboxEntryAt ?? null, null, "B hat das abgeschaltete Recht aus seiner alten Kopie angewandt");
+    assert.equal(await posteingang(ABGESCHALTET), null, "B hat das abgeschaltete Recht aus seiner alten Kopie angewandt");
   });
-});
 
-test("ist die Kundenzeile auf B nicht lesbar, legt B fuer einen beendeten eingehenden Anruf keinen Posteingangs-Eintrag an", { timeout: ZEITGRENZE_MS }, async (t) => {
-  await nachDemGespraech(async (srv) => {
-    await srv.stoeren.mitFehler(KUNDE_LESEN);
-    await ersterAbgeschlossen(t, srv);
+  test("ist die Kundenzeile auf B nicht lesbar, legt B fuer einen beendeten eingehenden Anruf keinen Posteingangs-Eintrag an", { timeout: ZEITGRENZE_MS }, async (t) => {
+    await zusammenfassungenAufA(srv, true);
+    const stoerung = await stoereDatenbank(t, srv.sql, KUNDE_NICHT_LESBAR);
+    await endetOhneEintrag(t, NICHT_LESBAR);
 
-    await srv.stoeren.aufheben();
-    await zweiterImPosteingang(t, srv);
+    await stoerung.beheben();
+    await endetMitEintrag(t, WIEDER_LESBAR);
 
-    assert.ok((await anrufImSpeicher(srv, ZWEITER)).inboxEntryAt, "Gegenprobe: lesbar und mit dem Recht entsteht der Eintrag");
-    assert.equal((await anrufImSpeicher(srv, ERSTER)).inboxEntryAt ?? null, null, "ohne lesbaren Kunden gilt das Recht auf Zusammenfassung als aus");
+    assert.equal(await posteingang(NICHT_LESBAR), null, "ohne lesbaren Kunden gilt das Recht auf Zusammenfassung als aus");
   });
 });

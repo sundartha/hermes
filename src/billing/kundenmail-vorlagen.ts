@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { KONTAKT_ADRESSE, EINRICHTUNG_RUFNUMMER, findPlan } from "../begriffe/eingang.ts";
 import { datumFormat } from "./mail-hilfen.ts";
 import { aboEnde, kuendigung, ruecknahme, tarifwechsel, zahlungsproblem } from "./kundenmail-abo-vorlagen.ts";
@@ -24,6 +25,7 @@ const WORTE = {
     tarif: (name: string) => ["Tarif", `Hermes ${name}`] as const,
     datum: (datum: string) => ["Vertragsschluss", datum] as const,
     einrichtung: (preis: string) => ["Einrichtung, einmalig", preis] as const,
+    heute: (summe: string) => ["Heute bezahlt", summe] as const,
     rufnummer: (anzahl: number) => `${String(anzahl)} Rufnummer`,
     laufzeit: ["Laufzeit", "1 Monat, verlängert sich monatlich"],
     kuendigen: ["Kündigen", "jederzeit zum Ende des Zeitraums"],
@@ -40,6 +42,7 @@ const WORTE = {
     tarif: (name: string) => ["Plan", `Hermes ${name}`] as const,
     datum: (datum: string) => ["Date of contract", datum] as const,
     einrichtung: (preis: string) => ["Set-up, one-off", preis] as const,
+    heute: (summe: string) => ["Paid today", summe] as const,
     rufnummer: (anzahl: number) => `${String(anzahl)} phone number`,
     laufzeit: ["Term", "1 month, renews monthly"],
     kuendigen: ["Cancellation", "any time, effective at the end of the billing period"],
@@ -47,6 +50,17 @@ const WORTE = {
     knopf: "Go to your account",
   },
 } as const;
+
+const CENT = z.number().int();
+const CENT_ODER_LEER = CENT.nullish().catch(null);
+const KAUF_DATEN = z.object({ einrichtungCents: CENT_ODER_LEER, heuteCents: CENT_ODER_LEER });
+
+function kaufzeilen(daten: Record<string, unknown>, sprache: Sprache): readonly (readonly [string, string])[] {
+  const { einrichtungCents, heuteCents } = KAUF_DATEN.parse(daten);
+  const { einrichtung, heute } = WORTE[sprache];
+  const einmalig = einrichtung(betrag(einrichtungCents ?? EINRICHTUNG_RUFNUMMER.amountCents, sprache));
+  return heuteCents == null ? [einmalig] : [einmalig, heute(betrag(heuteCents, sprache))];
+}
 
 export function vertragsbestaetigung({ sprache, planSlug, vertragsschlussAt, daten }: VertragsDaten): Mailtext {
   const plan = planSlug ? findPlan(planSlug) : null;
@@ -68,7 +82,7 @@ export function vertragsbestaetigung({ sprache, planSlug, vertragsschlussAt, dat
           worte.tarif(plan.name),
           worte.datum(datumFormat(sprache, false).format(vertragsschlussAt)),
           ...preiszeile(daten, sprache),
-          worte.einrichtung(betrag(EINRICHTUNG_RUFNUMMER.amountCents, sprache)),
+          ...kaufzeilen(daten, sprache),
           ...enthaltenzeile({ plan, daten }, sprache, [worte.rufnummer(plan.numberCount)]),
           worte.laufzeit,
           worte.kuendigen,

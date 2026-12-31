@@ -288,6 +288,7 @@ const FULL_GATEWAY = {
   "GET /api/state?language=en": AGENT_STATE,
   "GET /api/state?result_language=en": AGENT_STATE,
   "POST /api/inbox/poll": { entries: [], remaining: 0 },
+  "POST /api/feedback": { received: true, reply_by_email: false },
 };
 
 async function withGatewayTable(table, run) {
@@ -433,6 +434,7 @@ test("[NIE1] Werkzeuge und Widget-Ressourcen erscheinen in der festen Folge, mit
     "tool list_action_items",
     "resource agent-status",
     "tool get_agent_status",
+    "tool send_feedback",
   ]);
 
   assert.deepEqual(captureRegistrationOrder({ uiHost: { enabled: true }, consultAllowed: false }), [
@@ -449,6 +451,7 @@ test("[NIE1] Werkzeuge und Widget-Ressourcen erscheinen in der festen Folge, mit
     "tool list_action_items",
     "resource agent-status",
     "tool get_agent_status",
+    "tool send_feedback",
   ]);
 });
 
@@ -465,6 +468,7 @@ const EXPECTED_GATEWAY_ROUTES = [
   "POST /api/inbox/poll",
   "GET /api/state",
   "GET /api/state?language=en",
+  "POST /api/feedback",
 ];
 
 async function callAllTools(handlers) {
@@ -481,6 +485,7 @@ async function callAllTools(handlers) {
     await handlers.get("check_inbox")({}),
     await handlers.get("list_action_items")(),
     await handlers.get("get_agent_status")({ language: "en" }),
+    await handlers.get("send_feedback")({ feedback: "Mehr Sprachen bitte.", language: "en" }),
   ];
 }
 
@@ -495,7 +500,7 @@ function gatewayTrafficOfAllTools({ identity, scopedTenant }) {
 const expectedRequests = (identity, tenant) =>
   EXPECTED_GATEWAY_ROUTES.map((route) => ({ route, identity, tenant }));
 
-test("[NIE2] jeder Gateway-Aufruf der elf Werkzeuge traegt Identitaet und Mandant des Aufrufs", async () => {
+test("[NIE2] jeder Gateway-Aufruf der zwölf Werkzeuge traegt Identitaet und Mandant des Aufrufs", async () => {
   const { errors, requests } = await gatewayTrafficOfAllTools({
     identity: "user-ident-7",
     scopedTenant: "tenant-42",
@@ -525,6 +530,7 @@ const TOOLS_IN_ORDER_WITH_CONSULT = [
   "check_inbox",
   "list_action_items",
   "get_agent_status",
+  "send_feedback",
 ];
 
 const RESOURCE_RIGHT_BEFORE_TOOL = {

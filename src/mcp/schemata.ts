@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { RECIPIENT_NAME_MAX_LENGTH, openingSentenceSchema } from "../begriffe/eingang.ts";
+import { RECIPIENT_NAME_MAX_LENGTH, WUNSCH_MAX_ZEICHEN, openingSentenceSchema } from "../begriffe/eingang.ts";
 import { sprachangabeField } from "../i18n/eingang.ts";
 
 const CALL_SUBJECT_OUTPUT = {
@@ -302,6 +302,24 @@ export function answerConsultInputSchema(begriffe: { CONSULT_ANSWER_MODE: { WORK
       .describe(
         "One short answer per open question, in the order the questions were given. " +
           'Required unless status is "working".',
+      ),
+  };
+}
+
+export const SEND_FEEDBACK_OUTPUT = { received: z.boolean(), reply_by_email: z.boolean() };
+
+export function sendFeedbackInputSchema(): z.ZodRawShape {
+  const text = z.string().min(1).max(WUNSCH_MAX_ZEICHEN);
+  return {
+    feedback: text.describe("The feedback exactly as the user approved it, in the language the user writes in."),
+    language: sprachangabeField().describe(
+      "REQUIRED. The language the feedback is written in - any language code, e.g. es or pt-br. A malformed code is REJECTED with an error.",
+    ),
+    reply_by_email: z
+      .boolean()
+      .optional()
+      .describe(
+        "true ONLY if the user said that the Hermes team may answer by email. The team then sees the email address of the user's Hermes account. Without it nobody can reply.",
       ),
   };
 }

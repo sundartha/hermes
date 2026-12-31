@@ -82,6 +82,14 @@ export const BESCHRIFTUNGEN_DE = Object.freeze({
   "Budget used up": "Budget aufgebraucht",
   "Result being evaluated": "Wird ausgewertet",
   "No longer updating": "Nicht mehr aktualisiert",
+  "Send feedback": "Feedback senden",
+  "Back": "Zurück",
+  "What would you like to tell us?": "Was möchtest du uns sagen?",
+  "You may answer me by email": "Ihr dürft mir per E-Mail antworten",
+  "Send": "Senden",
+  "Not sent. Please try again later, and leave out passwords and card numbers.": "Nicht gesendet. Bitte versuch es später noch einmal und lass Passwörter und Kartennummern weg.",
+  "Thank you.": "Danke dir.",
+  "Your feedback has reached the Hermes team.": "Dein Feedback ist beim Hermes-Team angekommen.",
 });
 
 export const BESCHRIFTUNGEN_FR = Object.freeze({
@@ -165,6 +173,14 @@ export const BESCHRIFTUNGEN_FR = Object.freeze({
   "Budget used up": "Budget épuisé",
   "Result being evaluated": "Évaluation en cours",
   "No longer updating": "Plus de mise à jour",
+  "Send feedback": "Envoyer un avis",
+  "Back": "Retour",
+  "What would you like to tell us?": "Que souhaitez-vous nous dire ?",
+  "You may answer me by email": "Vous pouvez me répondre par e-mail",
+  "Send": "Envoyer",
+  "Not sent. Please try again later, and leave out passwords and card numbers.": "Non envoyé. Réessayez plus tard, sans mot de passe ni numéro de carte.",
+  "Thank you.": "Merci.",
+  "Your feedback has reached the Hermes team.": "Votre avis est bien arrivé chez l'équipe Hermes.",
 });
 
 export const BESCHRIFTUNGEN = Object.freeze({ de: BESCHRIFTUNGEN_DE, fr: BESCHRIFTUNGEN_FR });

@@ -193,6 +193,7 @@ const ROUTE_FINGERPRINT = [
   "POST /api/calls/:id/cancel",
   "POST /api/calls/:id/consult/answer",
   "POST /api/cookie-consent",
+  "POST /api/feedback",
   "POST /api/inbox/poll",
   "POST /api/onboard",
   "POST /api/onboard/retry",

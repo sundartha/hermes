@@ -1,9 +1,11 @@
 const WUENSCHE_JE_SEITE = 50;
-const ANLEGEN_SQL = "INSERT INTO kundenwunsch (eingegangen_at, wunsch, email, sprache) VALUES ($1, $2, $3, $4)";
-const SEITE_SQL = `SELECT id::text AS id, eingegangen_at, wunsch, email, sprache FROM kundenwunsch
+const ANLEGEN_SQL = "INSERT INTO kundenwunsch (eingegangen_at, wunsch, email, sprache, herkunft) VALUES ($1, $2, $3, $4, $5)";
+const SEITE_SQL = `SELECT id::text AS id, eingegangen_at, wunsch, email, sprache, herkunft FROM kundenwunsch
   WHERE $1::bigint IS NULL OR id < $1 ORDER BY kundenwunsch.id DESC LIMIT $2`;
 const LOESCHEN_SQL = "DELETE FROM kundenwunsch WHERE id = $1 RETURNING id";
 const ABGELAUFENE_LOESCHEN_SQL = "DELETE FROM kundenwunsch WHERE eingegangen_at < $1::timestamptz - interval '12 months'";
+
+export type Herkunft = "startseite" | "chat";
 
 interface Zeile {
   id: string;
@@ -11,6 +13,7 @@ interface Zeile {
   wunsch: string;
   email: string | null;
   sprache: string;
+  herkunft: Herkunft;
 }
 
 interface Client {
@@ -23,8 +26,9 @@ export interface Runner {
 
 export interface NeuerWunsch {
   wunsch: string;
-  email: string;
+  email: string | null;
   sprache: string;
+  herkunft: Herkunft;
 }
 
 export interface GespeicherterWunsch {
@@ -33,6 +37,7 @@ export interface GespeicherterWunsch {
   wunsch: string;
   email: string | null;
   sprache: string;
+  herkunft: Herkunft;
 }
 
 export interface WunschAblage {
@@ -47,8 +52,8 @@ const alsWunsch = ({ eingegangen_at, ...zeile }: Zeile): GespeicherterWunsch => 
 export function makeWunschAblage(runner: Runner): WunschAblage {
   const frage = async (sql: string, werte: unknown[]): Promise<Zeile[]> => (await runner.withClient((client) => client.query(sql, werte))).rows;
   return {
-    async anlegen({ wunsch, email, sprache }, jetzt) {
-      await frage(ANLEGEN_SQL, [jetzt, wunsch, email || null, sprache]);
+    async anlegen({ wunsch, email, sprache, herkunft }, jetzt) {
+      await frage(ANLEGEN_SQL, [jetzt, wunsch, email === "" ? null : email, sprache, herkunft]);
     },
     async seite(vor) {
       const zeilen = await frage(SEITE_SQL, [vor, WUENSCHE_JE_SEITE + 1]);

@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import express from "express";
+import { weltDerDatei } from "../gemeinsam/datei-kontext.js";
 import { stripeKundenWarteschlangeFuer } from "../gemeinsam/stripe-kunden-warteschlange.js";
 import { importNachUmgebung } from "../gemeinsam/umgebung-import.js";
 import { andereInstanzHaeltSperre, sperreFuerAndereInstanzen } from "../gemeinsam/fremde-abrechnungssperre.js";
@@ -12,7 +13,6 @@ import { PREIS_JE_TARIF, stripeAbo } from "../helpers/abo-abgleich-mit-liste.js"
 const KONTO_LOESCHEN = "konto-loeschen";
 const ABGLEICH = "abgleich";
 const WEBHOOK_PFAD = "/webhooks/stripe";
-const KASSE = "cs_wiederzahlung";
 const WORKOS_BASIS = "https://api.workos.test";
 const WORKOS_VERWALTUNG = "wm-wiederzahlung";
 const TELNYX_BASIS = "https://api.telnyx.test";
@@ -23,22 +23,17 @@ const HTTP_NICHT_DA = 404;
 const MS_PER_S = 1000;
 const AUDIT_AKTION = "konto_geloescht_nach_frist";
 
-const SUB = "wiederzahlung-kunde";
-const TENANT = `t_${SUB}`;
-const MAIL = "kunde@wiederzahlung.invalid";
-const STRIPE_KUNDE = "cus_wiederzahlung";
-const ERSTES_ABO = "sub_wiederzahlung_erst";
-const NEUES_ABO = "sub_wiederzahlung_neu";
-const NUMMER_ID = "num_wiederzahlung";
-const ANBIETER_NUMMER_ID = "pnum_wiederzahlung";
-
-const START = "2025-06-01T10:00:00.000Z";
-const ERSTE_SPERRE = "2025-12-24T10:00:00.000Z";
-const WIEDER_BEZAHLT = "2026-03-24T10:00:00.000Z";
-const NEUES_ABO_ENDET = "2026-06-24T10:00:00.000Z";
-const ZWOELF_MONATE_NACH_ERSTER_SPERRE = "2026-12-24T10:00:00.000Z";
-const TAG_VOR_ABLAUF_DER_NEUEN_SPERRE = "2027-06-23T10:00:00.000Z";
-const ZWOELF_MONATE_NACH_NEUER_SPERRE = "2027-06-24T10:00:00.000Z";
+function zeitplanAb(jahr) {
+  return {
+    BEGINN: `${jahr}-06-01T10:00:00.000Z`,
+    ERSTE_SPERRE: `${jahr}-12-24T10:00:00.000Z`,
+    WIEDER_BEZAHLT: `${jahr + 1}-03-24T10:00:00.000Z`,
+    NEUES_ABO_ENDET: `${jahr + 1}-06-24T10:00:00.000Z`,
+    ZWOELF_MONATE_NACH_ERSTER_SPERRE: `${jahr + 1}-12-24T10:00:00.000Z`,
+    TAG_VOR_ABLAUF_DER_NEUEN_SPERRE: `${jahr + 2}-06-23T10:00:00.000Z`,
+    ZWOELF_MONATE_NACH_NEUER_SPERRE: `${jahr + 2}-06-24T10:00:00.000Z`,
+  };
+}
 
 const [{ config }, { wireWebLogin }, { installGlobalMiddleware }, webAuth, { makePgStoreMitSperre, oeffneFassadeAufTestdatenbank, testdatenbankAlsRolleOhneSuperuser }, { nummernFreigabe, runNummernAbgleich }, { steuereTestUhr, jetztMs }] =
   await importNachUmgebung(
@@ -73,58 +68,72 @@ function stelleUhr(zeitpunkt) {
 }
 
 function anbieterAttrappe() {
-  const stand = { abos: [stripeAbo({ id: ERSTES_ABO })], sitzungen: [], ereignisse: [], anfragen: [], beimWorkosLoeschen: async () => {} };
-  stand.setzeAbos = (liste) => {
-    stand.abos = liste;
-  };
-  stand.setzeEreignisse = (liste) => {
-    stand.ereignisse = liste;
-  };
-  stand.setzeSitzungen = (liste) => {
-    stand.sitzungen = liste;
-  };
-  stand.waehrendWorkosLoescht = (arbeit) => {
-    stand.beimWorkosLoeschen = arbeit;
-  };
-  stand.workosLoeschungen = () =>
-    stand.anfragen.filter((a) => a.origin === WORKOS_BASIS && a.methode === "DELETE").map((a) => decodeURIComponent(a.pfad.slice(NUTZER_PFAD.length)));
+  const beiStripe = new Map();
+  const workosLoeschungen = [];
+  const beimWorkosLoeschen = new Map();
+  let ereignisse = [];
   const liste = (daten) => Response.json({ object: "list", data: daten, has_more: false });
-  const anmeldungLoeschen = async () => {
-    await stand.beimWorkosLoeschen();
+  const bestandVon = (ziel) => beiStripe.get(ziel.searchParams.get("customer")) ?? { abos: [], sitzungen: [] };
+  const anmeldungLoeschen = async (ziel) => {
+    const sub = decodeURIComponent(ziel.pathname.slice(NUTZER_PFAD.length));
+    workosLoeschungen.push(sub);
+    await beimWorkosLoeschen.get(sub)?.();
     return new Response(null, { status: HTTP_OK });
   };
   const wege = [
-    { passt: (z, m) => m === "GET" && z.pathname === "/v1/subscriptions", antwort: () => liste(stand.abos) },
-    { passt: (z, m) => m === "GET" && z.pathname === "/v1/checkout/sessions", antwort: () => liste(stand.sitzungen) },
-    { passt: (z, m) => m === "GET" && z.pathname === "/v1/events", antwort: () => liste(stand.ereignisse) },
+    { passt: (z, m) => m === "GET" && z.pathname === "/v1/subscriptions", antwort: (ziel) => liste(bestandVon(ziel).abos) },
+    { passt: (z, m) => m === "GET" && z.pathname === "/v1/checkout/sessions", antwort: (ziel) => liste(bestandVon(ziel).sitzungen) },
+    { passt: (z, m) => m === "GET" && z.pathname === "/v1/events", antwort: () => liste(ereignisse) },
     { passt: (z, m) => z.origin === TELNYX_BASIS && m === "DELETE", antwort: () => Response.json({}, { status: HTTP_OK }) },
     { passt: (z, m) => z.origin === WORKOS_BASIS && m === "DELETE", antwort: anmeldungLoeschen },
   ];
-  stand.fetch = async (url, optionen = {}) => {
-    const ziel = new URL(String(url));
-    const methode = (optionen.method ?? "GET").toUpperCase();
-    stand.anfragen.push({ origin: ziel.origin, methode, pfad: ziel.pathname });
-    const weg = wege.find((eintrag) => eintrag.passt(ziel, methode));
-    return weg ? weg.antwort(ziel) : new Response("{}", { status: HTTP_NICHT_DA });
+  return {
+    setzeEreignisse(neue) {
+      ereignisse = neue;
+    },
+    fuer: ({ sub, stripeKunde }) => ({
+      setzeBestand: ({ abos, sitzungen = [] }) => beiStripe.set(stripeKunde, { abos, sitzungen }),
+      waehrendWorkosLoescht: (arbeit) => beimWorkosLoeschen.set(sub, arbeit),
+      workosLoeschungen: () => workosLoeschungen.filter((geloescht) => geloescht === sub),
+    }),
+    fetch: async (url, optionen = {}) => {
+      const ziel = new URL(String(url));
+      const methode = (optionen.method ?? "GET").toUpperCase();
+      const weg = wege.find((eintrag) => eintrag.passt(ziel, methode));
+      return weg ? weg.antwort(ziel) : new Response("{}", { status: HTTP_NICHT_DA });
+    },
   };
-  return stand;
 }
 
-async function kundeMitAboUndNummer({ db, store, runner }) {
-  await db.query(`SELECT set_config('app.current_tenant', $1, false)`, [TENANT]);
-  await db.query(`INSERT INTO tenant (id, status, idp_subject) VALUES ($1, 'active', $2)`, [TENANT, SUB]);
-  await db.query(`INSERT INTO number (id, tenant_id, e164, provider, status, provider_number_id) VALUES ($1, $2, '+4930555000881', 'telnyx', 'active', $3)`, [
-    NUMMER_ID,
-    TENANT,
-    ANBIETER_NUMMER_ID,
+function kundeNamens(name, nummer) {
+  const sub = `wiederzahlung-${name}`;
+  return {
+    sub,
+    mandant: `t_${sub}`,
+    email: `${sub}@wiederzahlung.invalid`,
+    stripeKunde: `cus_${name}`,
+    erstesAbo: `sub_${name}_erst`,
+    neuesAbo: `sub_${name}_neu`,
+    kasse: `cs_${name}`,
+    nummer: `+49305550008${nummer}`,
+  };
+}
+
+async function kundeMitAboUndNummer({ db, store, runner }, { sub, mandant, email, stripeKunde, erstesAbo, nummer }) {
+  await db.query(`SELECT set_config('app.current_tenant', $1, false)`, [mandant]);
+  await db.query(`INSERT INTO tenant (id, status, idp_subject) VALUES ($1, 'active', $2)`, [mandant, sub]);
+  await db.query(`INSERT INTO number (id, tenant_id, e164, provider, status, provider_number_id) VALUES ($1, $2, $3, 'telnyx', 'active', $4)`, [
+    `num_${sub}`,
+    mandant,
+    nummer,
+    `pnum_${sub}`,
   ]);
-  await store.init();
-  await store.setTenantSubscription(TENANT, { dauerhaft: true, zustand: "aktiv", planSlug: "starter", subscriptionId: ERSTES_ABO, cancelAtPeriodEnd: false });
+  await store.setTenantSubscription(mandant, { dauerhaft: true, zustand: "aktiv", planSlug: "starter", subscriptionId: erstesAbo, cancelAtPeriodEnd: false });
   const accounts = webAuth.makeAccounts(runner);
-  const { tenantId } = await accounts.upsertOnFirstLogin({ sub: SUB, email: MAIL });
-  if (tenantId !== TENANT) throw new Error(`Testaufbau: Konto zeigt auf ${tenantId} statt ${TENANT}`);
-  await store.setTenantStripe(TENANT, { customerId: STRIPE_KUNDE });
-  await accounts.setStatus(TENANT, "active");
+  const { tenantId } = await accounts.upsertOnFirstLogin({ sub, email });
+  if (tenantId !== mandant) throw new Error(`Testaufbau: Konto zeigt auf ${tenantId} statt ${mandant}`);
+  await store.setTenantStripe(mandant, { customerId: stripeKunde });
+  await accounts.setStatus(mandant, "active");
 }
 
 function anfrageSenden(basis, { pfad, methode, kopf = {}, rumpf }) {
@@ -147,14 +156,14 @@ function signiertSenden(basis, ereignis) {
   return anfrageSenden(basis, { pfad: WEBHOOK_PFAD, methode: "POST", kopf, rumpf });
 }
 
-const meldung = (typ, objekt) => ({
+const meldung = ({ stripeKunde, mandant }, typ, objekt) => ({
   id: `evt_wiederzahlung_${crypto.randomUUID()}`,
   type: typ,
   created: Math.floor(jetztMs() / MS_PER_S),
-  data: { object: { customer: STRIPE_KUNDE, metadata: { tenant_ref: TENANT }, ...objekt } },
+  data: { object: { customer: stripeKunde, metadata: { tenant_ref: mandant }, ...objekt } },
 });
-const aboEndet = (kennung) => meldung("customer.subscription.deleted", { object: "subscription", id: kennung, status: "canceled" });
-const checkoutBezahlt = () => meldung("checkout.session.completed", { object: "checkout.session", id: KASSE, subscription: NEUES_ABO, status: "complete" });
+const aboEndet = (kunde, kennung) => meldung(kunde, "customer.subscription.deleted", { object: "subscription", id: kennung, status: "canceled" });
+const checkoutBezahlt = (kunde) => meldung(kunde, "checkout.session.completed", { object: "checkout.session", id: kunde.kasse, subscription: kunde.neuesAbo, status: "complete" });
 
 async function hermesStarten({ db, store, runner }) {
   const app = express();
@@ -192,171 +201,175 @@ async function hermesStarten({ db, store, runner }) {
   };
 }
 
-async function mandantszeile(db) {
-  const { rows } = await db.query(`SELECT status, abo_zustand, suspended_at FROM tenant WHERE id = $1`, [TENANT]);
-  return rows[0] ?? null;
-}
+const anbieter = anbieterAttrappe();
 
-async function anmeldungen(db) {
-  const { rows } = await db.query(`SELECT sub FROM account WHERE tenant_id = $1`, [TENANT]);
-  return rows.map((zeile) => zeile.sub);
-}
-
-async function auditZeilen(db) {
-  const { rows } = await db.query(`SELECT tenant_id FROM audit_log WHERE action = $1 AND tenant_id = $2`, [AUDIT_AKTION, TENANT]);
-  return rows;
-}
-
-const WEGE = [
-  {
-    name: "Stripe-Webhook (customer.subscription.deleted, checkout.session.completed)",
-    aboEnde: (h, kennung) => h.sende(aboEndet(kennung)),
-    wiederBezahlt: (h) => h.sende(checkoutBezahlt()),
-  },
-  {
-    name: "Abgleich abgleich (Ereignisliste von Stripe)",
-    aboEnde: (h, kennung) => h.abgleich([aboEndet(kennung)]),
-    wiederBezahlt: (h) => h.abgleich([checkoutBezahlt()]),
-  },
-];
-
-function mitHermes(ablauf) {
-  const anbieter = anbieterAttrappe();
+async function oeffneWelt(_kontext, ablauf) {
   return withStripeStub(anbieter.fetch, async () => {
-    stelleUhr(START);
     const db = await testdatenbankAlsRolleOhneSuperuser();
     const runner = { withClient: (fn) => fn({ query: (t, p) => db.query(t, p), exec: (sql) => db.exec(sql) }) };
     const store = makePgStoreMitSperre(runner);
     store.stripeEreignisRegister = fassade.stripeEreignisRegister;
     await store.init();
     const hermes = await hermesStarten({ db, store, runner });
-    const melde = async (ereignis) => {
-      const antwort = await signiertSenden(hermes.basis, ereignis);
-      await hermes.arbeiteStripeKundenAb();
-      return antwort;
-    };
     try {
-      await kundeMitAboUndNummer({ db, store, runner });
-      return await ablauf({
-        db,
-        anbieter,
-        sende: async (ereignis) => {
-          const antwort = await melde(ereignis);
-          assert.equal(antwort.status, HTTP_OK, `der Stripe-Webhook nimmt ${ereignis.type} an`);
-        },
-        abgleich: async (ereignisse) => {
-          anbieter.setzeEreignisse(ereignisse);
-          await hermes.lauf(ABGLEICH);
-          anbieter.setzeEreignisse([]);
-        },
-        kontoLoeschLauf: async (zeitpunkt) => {
-          stelleUhr(zeitpunkt);
-          await hermes.lauf(KONTO_LOESCHEN);
-        },
-      });
+      return await ablauf({ db, store, runner, hermes });
     } finally {
       await hermes.schliessen();
     }
   });
 }
 
-async function bleibtErhalten(h, wann) {
-  assert.ok(await mandantszeile(h.db), `${wann}: der Mandant ist noch da`);
-  assert.deepEqual(await anmeldungen(h.db), [SUB], `${wann}: die Anmeldung ist noch da`);
-  assert.deepEqual(h.anbieter.workosLoeschungen(), [], `${wann}: kein DELETE an WorkOS`);
-  assert.deepEqual(await auditZeilen(h.db), [], `${wann}: keine Löschung im audit_log`);
+const { db, store, runner, hermes } = await weltDerDatei(oeffneWelt);
+
+async function sende(ereignis) {
+  const antwort = await signiertSenden(hermes.basis, ereignis);
+  await hermes.arbeiteStripeKundenAb();
+  assert.equal(antwort.status, HTTP_OK, `der Stripe-Webhook nimmt ${ereignis.type} an`);
 }
 
-for (const weg of WEGE) {
-  test(`K2 über ${weg.name}: zahlt der Kunde 3 Monate nach dem Abo-Ende wieder, wird nichts gelöscht; endet das neue Abo, zählen die 12 Monate ab diesem Ende neu`, async () => {
-    await mitHermes(async (h) => {
-      stelleUhr(ERSTE_SPERRE);
-      h.anbieter.setzeAbos([stripeAbo({ id: ERSTES_ABO, status: "canceled" })]);
-      await weg.aboEnde(h, ERSTES_ABO);
-      assert.deepEqual(
-        await mandantszeile(h.db),
-        { status: "suspended", abo_zustand: "beendet", suspended_at: ERSTE_SPERRE },
-        "Ausgangslage: das erste Abo ist beendet, die Sperre beginnt am 2025-12-24",
-      );
+async function gleicheAb(ereignis) {
+  anbieter.setzeEreignisse([ereignis]);
+  await hermes.lauf(ABGLEICH);
+  anbieter.setzeEreignisse([]);
+}
 
-      stelleUhr(WIEDER_BEZAHLT);
-      h.anbieter.setzeAbos([stripeAbo({ id: ERSTES_ABO, status: "canceled" }), stripeAbo({ id: NEUES_ABO })]);
-      await weg.wiederBezahlt(h);
-      assert.deepEqual(await mandantszeile(h.db), { status: "active", abo_zustand: "aktiv", suspended_at: null }, "nach der Wiederzahlung ist das Konto aktiv und ohne Sperre");
+async function kontoLoeschLauf(zeitpunkt) {
+  stelleUhr(zeitpunkt);
+  await hermes.lauf(KONTO_LOESCHEN);
+}
 
-      stelleUhr(NEUES_ABO_ENDET);
-      h.anbieter.setzeAbos([stripeAbo({ id: ERSTES_ABO, status: "canceled" }), stripeAbo({ id: NEUES_ABO, status: "canceled" })]);
-      await weg.aboEnde(h, NEUES_ABO);
-      assert.deepEqual(
-        await mandantszeile(h.db),
-        { status: "suspended", abo_zustand: "beendet", suspended_at: NEUES_ABO_ENDET },
-        "das Ende des neuen Abos beginnt eine neue Sperre am 2026-06-24",
-      );
+async function zahlenderKunde(name, { nummer, jahr }) {
+  const kunde = kundeNamens(name, nummer);
+  const zeiten = zeitplanAb(jahr);
+  const beiAnbietern = anbieter.fuer(kunde);
+  stelleUhr(zeiten.BEGINN);
+  beiAnbietern.setzeBestand({ abos: [stripeAbo({ id: kunde.erstesAbo })] });
+  await kundeMitAboUndNummer({ db, store, runner }, kunde);
+  return { ...kunde, zeiten, beiAnbietern, beendet: (abo) => stripeAbo({ id: abo, status: "canceled" }) };
+}
 
-      await h.kontoLoeschLauf(ZWOELF_MONATE_NACH_ERSTER_SPERRE);
-      await bleibtErhalten(h, "12 Monate nach der ersten Sperre");
+async function mandantszeile({ mandant }) {
+  const { rows } = await db.query(`SELECT status, abo_zustand, suspended_at FROM tenant WHERE id = $1`, [mandant]);
+  return rows[0] ?? null;
+}
 
-      await h.kontoLoeschLauf(TAG_VOR_ABLAUF_DER_NEUEN_SPERRE);
-      await bleibtErhalten(h, "einen Tag bevor die neue Sperre 12 Monate alt ist");
+async function anmeldungen({ mandant }) {
+  const { rows } = await db.query(`SELECT sub FROM account WHERE tenant_id = $1`, [mandant]);
+  return rows.map((zeile) => zeile.sub);
+}
 
-      await h.kontoLoeschLauf(ZWOELF_MONATE_NACH_NEUER_SPERRE);
-      assert.equal(await mandantszeile(h.db), null, "12 Monate nach der neuen Sperre ist der Mandant gelöscht");
-      assert.deepEqual(await anmeldungen(h.db), [], "die Anmeldung ist gelöscht");
-      assert.deepEqual(h.anbieter.workosLoeschungen(), [SUB], "WorkOS bekommt genau ein DELETE für die Anmeldung");
-      assert.equal((await auditZeilen(h.db)).length, 1, "die Löschung steht einmal im audit_log");
-    });
+async function auditZeilen({ mandant }) {
+  const { rows } = await db.query(`SELECT tenant_id FROM audit_log WHERE action = $1 AND tenant_id = $2`, [AUDIT_AKTION, mandant]);
+  return rows;
+}
+
+const WEGE = [
+  { name: "Stripe-Webhook (customer.subscription.deleted, checkout.session.completed)", kennung: "webhook", nummer: 1, jahr: 2025, melde: sende },
+  { name: "Abgleich abgleich (Ereignisliste von Stripe)", kennung: "abgleich", nummer: 2, jahr: 2029, melde: gleicheAb },
+];
+
+async function bleibtErhalten(kunde, wann) {
+  assert.ok(await mandantszeile(kunde), `${wann}: der Mandant ist noch da`);
+  assert.deepEqual(await anmeldungen(kunde), [kunde.sub], `${wann}: die Anmeldung ist noch da`);
+  assert.deepEqual(kunde.beiAnbietern.workosLoeschungen(), [], `${wann}: kein DELETE an WorkOS`);
+  assert.deepEqual(await auditZeilen(kunde), [], `${wann}: keine Löschung im audit_log`);
+}
+
+for (const { name, kennung, nummer, jahr, melde } of WEGE) {
+  test(`K2 über ${name}: zahlt der Kunde 3 Monate nach dem Abo-Ende wieder, wird nichts gelöscht; endet das neue Abo, zählen die 12 Monate ab diesem Ende neu`, async () => {
+    const kunde = await zahlenderKunde(kennung, { nummer, jahr });
+    const { zeiten, beiAnbietern, beendet, erstesAbo, neuesAbo } = kunde;
+
+    stelleUhr(zeiten.ERSTE_SPERRE);
+    beiAnbietern.setzeBestand({ abos: [beendet(erstesAbo)] });
+    await melde(aboEndet(kunde, erstesAbo));
+    assert.deepEqual(
+      await mandantszeile(kunde),
+      { status: "suspended", abo_zustand: "beendet", suspended_at: zeiten.ERSTE_SPERRE },
+      "Ausgangslage: das erste Abo ist beendet, die Sperre beginnt am 24.12.",
+    );
+
+    stelleUhr(zeiten.WIEDER_BEZAHLT);
+    beiAnbietern.setzeBestand({ abos: [beendet(erstesAbo), stripeAbo({ id: neuesAbo })] });
+    await melde(checkoutBezahlt(kunde));
+    assert.deepEqual(await mandantszeile(kunde), { status: "active", abo_zustand: "aktiv", suspended_at: null }, "nach der Wiederzahlung ist das Konto aktiv und ohne Sperre");
+
+    stelleUhr(zeiten.NEUES_ABO_ENDET);
+    beiAnbietern.setzeBestand({ abos: [beendet(erstesAbo), beendet(neuesAbo)] });
+    await melde(aboEndet(kunde, neuesAbo));
+    assert.deepEqual(
+      await mandantszeile(kunde),
+      { status: "suspended", abo_zustand: "beendet", suspended_at: zeiten.NEUES_ABO_ENDET },
+      "das Ende des neuen Abos beginnt am 24.06. des Folgejahres eine neue Sperre",
+    );
+
+    await kontoLoeschLauf(zeiten.ZWOELF_MONATE_NACH_ERSTER_SPERRE);
+    await bleibtErhalten(kunde, "12 Monate nach der ersten Sperre");
+
+    await kontoLoeschLauf(zeiten.TAG_VOR_ABLAUF_DER_NEUEN_SPERRE);
+    await bleibtErhalten(kunde, "einen Tag bevor die neue Sperre 12 Monate alt ist");
+
+    await kontoLoeschLauf(zeiten.ZWOELF_MONATE_NACH_NEUER_SPERRE);
+    assert.equal(await mandantszeile(kunde), null, "12 Monate nach der neuen Sperre ist der Mandant gelöscht");
+    assert.deepEqual(await anmeldungen(kunde), [], "die Anmeldung ist gelöscht");
+    assert.deepEqual(beiAnbietern.workosLoeschungen(), [kunde.sub], "WorkOS bekommt genau ein DELETE für die Anmeldung");
+    assert.equal((await auditZeilen(kunde)).length, 1, "die Löschung steht einmal im audit_log");
   });
 }
 
-async function erstesAboBeenden(h) {
-  stelleUhr(ERSTE_SPERRE);
-  h.anbieter.setzeAbos([stripeAbo({ id: ERSTES_ABO, status: "canceled" })]);
-  await h.sende(aboEndet(ERSTES_ABO));
-  assert.equal((await mandantszeile(h.db)).suspended_at, ERSTE_SPERRE, "Ausgangslage: die 12 Monate beginnen mit dem Ende des Abos");
+async function kundeMitBeendetemAbo(name, angaben) {
+  const kunde = await zahlenderKunde(name, angaben);
+  const { zeiten, beiAnbietern, beendet, erstesAbo } = kunde;
+  stelleUhr(zeiten.ERSTE_SPERRE);
+  beiAnbietern.setzeBestand({ abos: [beendet(erstesAbo)] });
+  await sende(aboEndet(kunde, erstesAbo));
+  assert.equal((await mandantszeile(kunde)).suspended_at, zeiten.ERSTE_SPERRE, "Ausgangslage: die 12 Monate beginnen mit dem Ende des Abos");
+  return kunde;
 }
 
-for (const { waehrend, sperre, danachBeiStripe } of [
+for (const { waehrend, name, nummer, jahr, vorgang, danachBeiStripe } of [
   {
     waehrend: "Öffnet der Kunde auf einem anderen Server gerade seine Kasse",
-    sperre: `checkout:${TENANT}`,
-    danachBeiStripe: { abos: [stripeAbo({ id: ERSTES_ABO, status: "canceled" })], sitzungen: [{ id: KASSE, object: "checkout.session", status: "open" }] },
+    name: "kasse",
+    nummer: 3,
+    jahr: 2033,
+    vorgang: "checkout",
+    danachBeiStripe: ({ beendet, erstesAbo, kasse }) => ({ abos: [beendet(erstesAbo)], sitzungen: [{ id: kasse, object: "checkout.session", status: "open" }] }),
   },
   {
     waehrend: "Verarbeitet ein anderer Server gerade die Zahlung des Kunden",
-    sperre: `abgleich:${TENANT}`,
-    danachBeiStripe: { abos: [stripeAbo({ id: ERSTES_ABO, status: "canceled" }), stripeAbo({ id: NEUES_ABO })], sitzungen: [] },
+    name: "zahlung",
+    nummer: 4,
+    jahr: 2037,
+    vorgang: "abgleich",
+    danachBeiStripe: ({ beendet, erstesAbo, neuesAbo }) => ({ abos: [beendet(erstesAbo), stripeAbo({ id: neuesAbo })] }),
   },
 ]) {
   test(`${waehrend}, wenn der Löschlauf sein abgelaufenes Konto erreicht, bleiben Konto und WorkOS-Anmeldung`, async (t) => {
-    await mitHermes(async (h) => {
-      await erstesAboBeenden(h);
-      const andereInstanz = await andereInstanzHaeltSperre(t, sperrDatenbank, sperre);
-      const loeschlauf = h.kontoLoeschLauf(ZWOELF_MONATE_NACH_ERSTER_SPERRE);
-      await andereInstanz.bisHermesDaranWartet(loeschlauf);
+    const kunde = await kundeMitBeendetemAbo(name, { nummer, jahr });
+    const andereInstanz = await andereInstanzHaeltSperre(t, sperrDatenbank, `${vorgang}:${kunde.mandant}`);
+    const loeschlauf = kontoLoeschLauf(kunde.zeiten.ZWOELF_MONATE_NACH_ERSTER_SPERRE);
+    await andereInstanz.bisHermesDaranWartet(loeschlauf);
 
-      h.anbieter.setzeAbos(danachBeiStripe.abos);
-      h.anbieter.setzeSitzungen(danachBeiStripe.sitzungen);
-      await andereInstanz.freigeben();
-      await loeschlauf;
+    kunde.beiAnbietern.setzeBestand(danachBeiStripe(kunde));
+    await andereInstanz.freigeben();
+    await loeschlauf;
 
-      await bleibtErhalten(h, "nach dem Löschlauf");
-      await andereInstanz.beheben();
-    });
+    await bleibtErhalten(kunde, "nach dem Löschlauf");
+    await andereInstanz.beheben();
   });
 }
 
 test("Während WorkOS die Anmeldung eines abgelaufenen Kontos löscht, kann kein anderer Server eine Zahlung dieses Kunden verarbeiten: Es bleibt kein bezahltes Konto ohne Anmeldung", async () => {
-  await mitHermes(async (h) => {
-    await erstesAboBeenden(h);
-    const sperreJeLoeschung = [];
-    h.anbieter.waehrendWorkosLoescht(async () => {
-      sperreJeLoeschung.push(await sperreFuerAndereInstanzen(sperrDatenbank, `abgleich:${TENANT}`));
-    });
-
-    await h.kontoLoeschLauf(ZWOELF_MONATE_NACH_ERSTER_SPERRE);
-
-    assert.deepEqual(h.anbieter.workosLoeschungen(), [SUB], "Ausgangslage: der Löschlauf löscht die Anmeldung bei WorkOS");
-    assert.deepEqual(sperreJeLoeschung, ["belegt"], `die Sperre abgleich:${TENANT}, solange WorkOS löscht`);
-    assert.equal(await mandantszeile(h.db), null, "danach ist auch der Mandant gelöscht");
+  const kunde = await kundeMitBeendetemAbo("waehrend-workos", { nummer: 5, jahr: 2041 });
+  const sperreJeLoeschung = [];
+  kunde.beiAnbietern.waehrendWorkosLoescht(async () => {
+    sperreJeLoeschung.push(await sperreFuerAndereInstanzen(sperrDatenbank, `abgleich:${kunde.mandant}`));
   });
+
+  await kontoLoeschLauf(kunde.zeiten.ZWOELF_MONATE_NACH_ERSTER_SPERRE);
+
+  assert.deepEqual(kunde.beiAnbietern.workosLoeschungen(), [kunde.sub], "Ausgangslage: der Löschlauf löscht die Anmeldung bei WorkOS");
+  assert.deepEqual(sperreJeLoeschung, ["belegt"], `die Sperre abgleich:${kunde.mandant}, solange WorkOS löscht`);
+  assert.equal(await mandantszeile(kunde), null, "danach ist auch der Mandant gelöscht");
 });

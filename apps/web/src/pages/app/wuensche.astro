@@ -1,5 +1,6 @@
 ---
-// Kundenwünsche für Betreiber: liest, was über „Was wünschst du dir?“ eingeht. Nur für uns, darum nur deutsch.
+// Kundenwünsche für Betreiber: liest, was über „Was wünschst du dir?“ und als Feedback aus dem Chat eingeht.
+// Nur für uns, darum nur deutsch.
 // Die Seite selbst enthält keine Daten, die liefert der Server nur angemeldeten Betreibern. Füllt wuensche.js.
 import "../../styles/gestaltung/schriften.css";
 import "../../styles/gestaltung/grundlage.css";
@@ -21,7 +22,7 @@ import { ACCOUNT_PATH, LOGIN_URL } from "../../lib/routes.js";
     <link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2" sizes="180x180" />
   </head>
-  <body class="kb">
+  <body class="kb kw">
     <header class="kb-band">
       <div class="kb-streifen" aria-hidden="true"></div>
       <div class="kb-innen">
@@ -34,7 +35,12 @@ import { ACCOUNT_PATH, LOGIN_URL } from "../../lib/routes.js";
         </div>
         <div class="kb-kopf">
           <h1 class="kb-titel" tabindex="-1" data-titel>Kundenwünsche</h1>
-          <img class="kb-bueste" src="/mail/bueste-caesar.png" alt="" width="470" height="600" />
+        </div>
+        <div class="kb-buehne">
+          <picture class="kb-bueste">
+            <source srcset="/assets/gestaltung/kundenbereich/caesar.webp" media="(min-width: 560px)" />
+            <img src="/assets/gestaltung/kundenbereich/caesar-klein.webp" alt="" width="332" height="550" />
+          </picture>
         </div>
       </div>
     </header>
@@ -60,7 +66,7 @@ import { ACCOUNT_PATH, LOGIN_URL } from "../../lib/routes.js";
 
       <section class="kw-hinweis" data-zustand="leer" hidden>
         <h2>Noch keine Wünsche.</h2>
-        <p>Sobald jemand auf der Startseite etwas schickt, steht es hier.</p>
+        <p>Sobald jemand auf der Startseite oder im Chat etwas schickt, steht es hier.</p>
       </section>
 
       <div data-zustand="liste" hidden>
@@ -72,7 +78,7 @@ import { ACCOUNT_PATH, LOGIN_URL } from "../../lib/routes.js";
 
       <template data-vorlage>
         <li class="kw-wunsch">
-          <p class="kw-kopf"><time></time><span data-sprache hidden>auf der englischen Seite geschrieben</span></p>
+          <p class="kw-kopf"><time></time><span data-herkunft hidden></span></p>
           <p class="kw-text" data-text></p>
           <div class="kw-fuss">
             <a data-antwort hidden></a>

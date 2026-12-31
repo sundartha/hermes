@@ -26,10 +26,12 @@ interface Offen {
 export class Werkzeuge {
   private readonly fenster: WerkzeugFenster;
   private readonly offen = new Map<unknown, Offen>();
+  private readonly kennung: string;
   private laufnummer = 0;
 
-  constructor(fenster: WerkzeugFenster) {
+  constructor(fenster: WerkzeugFenster, kennung = "call-widget") {
     this.fenster = fenster;
+    this.kennung = kennung;
   }
 
   rufe(werkzeug: string, argumente: object, beantwortet: (antwort: Antwort) => void): boolean {
@@ -37,7 +39,7 @@ export class Werkzeuge {
     const eltern = this.fenster.parent;
     if (!eltern || typeof eltern.postMessage !== "function") return false;
     this.laufnummer += 1;
-    const id = `call-widget-${String(this.laufnummer)}`;
+    const id = `${this.kennung}-${String(this.laufnummer)}`;
     this.offen.set(id, { gesendetMs: jetztMs(), beantwortet });
     postToHost({ parent: eltern }, { jsonrpc: "2.0", id, method: METHOD_TOOLS_CALL, params: { name: werkzeug, arguments: argumente } });
     return true;

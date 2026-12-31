@@ -1,6 +1,6 @@
 import { Router, type Express, type Request, type RequestHandler, type Response } from "express";
 import { z } from "zod";
-import { KONTAKT_ADRESSE, WUENSCHE_BETREIBER_PATH, WUENSCHE_SEITE, WUNSCH_PATH } from "../begriffe/eingang.ts";
+import { WUENSCHE_BETREIBER_PATH, WUNSCH_PATH } from "../begriffe/eingang.ts";
 import { erlaubeWebsite, fehlerKennung } from "../billing/eingang.ts";
 import {
   HTTP_BAD_REQUEST,
@@ -16,9 +16,9 @@ import {
   operatorRoutes,
   type ZaehleVersuch,
 } from "../utils/eingang.ts";
+import { WUNSCH_TEXT, meldeEingang, type Hinweisversand } from "./kundenwunsch-eingang.ts";
 import { makeWunschAblage, type Runner, type WunschAblage } from "./kundenwunsch-ablage.ts";
 
-const WUNSCH_MAX = 2000;
 const EMAIL_MAX = 254;
 const FALLE_MAX = 200;
 const VERSUCHE_JE_FENSTER = 5;
@@ -31,11 +31,9 @@ const INTERNER_FEHLER = "internal_error";
 const UNBEKANNT = "not_found";
 
 const EMAIL = z.string().max(EMAIL_MAX).email();
-const TEXT = z.string().min(1).max(WUNSCH_MAX);
-const mitEinheitlichenZeilen = (text: string): string => text.replace(/\r\n/g, "\n").trim();
 
 const WUNSCH = z.object({
-  wunsch: z.string().transform(mitEinheitlichenZeilen).pipe(TEXT),
+  wunsch: WUNSCH_TEXT,
   email: z.union([z.literal(""), EMAIL]).default(""),
   sprache: z.enum(["de", "en"]).default("de"),
   website: z.string().max(FALLE_MAX).default(""),
@@ -43,27 +41,14 @@ const WUNSCH = z.object({
 
 const NUMMER = z.string().regex(/^[1-9]\d{0,17}$/);
 
-interface Mailer {
-  sendMail: (mail: { to: string; subject: string; text: string }) => Promise<unknown>;
-}
-
-interface Dienste {
+interface Dienste extends Hinweisversand {
   ablage: WunschAblage;
-  mailer: Mailer | null;
-  publicUrl: string;
 }
 
-async function melde({ mailer, publicUrl }: Dienste): Promise<void> {
-  try {
-    await mailer?.sendMail({
-      to: KONTAKT_ADRESSE,
-      subject: "Neuer Kundenwunsch",
-      text: `Über „Was wünschst du dir?“ auf der Startseite ist ein neuer Wunsch eingegangen.\n\nHier könnt ihr ihn lesen:\n${publicUrl}${WUENSCHE_SEITE}`,
-    });
-  } catch (err) {
-    console.error(`[wunsch] gespeichert, Hinweis nicht verschickt: ${fehlerKennung(err)}`);
-  }
-}
+const HINWEIS = {
+  subject: "Neuer Kundenwunsch",
+  einleitung: "Über „Was wünschst du dir?“ auf der Startseite ist ein neuer Wunsch eingegangen.\n\nHier könnt ihr ihn lesen:",
+};
 
 function annahme(dienste: Dienste, zaehleVersuch: ZaehleVersuch): RequestHandler {
   const tagesgrenze = createGeteilterRateLimiter({
@@ -75,9 +60,9 @@ function annahme(dienste: Dienste, zaehleVersuch: ZaehleVersuch): RequestHandler
   });
 
   async function speichere(wunsch: z.infer<typeof WUNSCH>, res: Response): Promise<void> {
-    await dienste.ablage.anlegen(wunsch, jetztDatum());
+    await dienste.ablage.anlegen({ ...wunsch, herkunft: "startseite" }, jetztDatum());
     res.status(HTTP_NO_CONTENT).end();
-    await melde(dienste);
+    await meldeEingang(dienste, HINWEIS);
   }
 
   return (req, res, next) => {
@@ -121,11 +106,9 @@ export function mountKundenwunsch({
 }: {
   app: Express;
   runner: Runner;
-  mailer: Mailer | null;
-  publicUrl: string;
   zaehleVersuch: ZaehleVersuch;
   operatorAuth: { webAuthMw: RequestHandler; adminMw: RequestHandler };
-}): () => Promise<void> {
+} & Hinweisversand): () => Promise<void> {
   const router = Router();
   const ablage = makeWunschAblage(runner);
   const betreiber = operatorRoutes({ router, operatorAuth });

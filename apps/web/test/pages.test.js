@@ -228,6 +228,13 @@ test("Die Startseite nennt Starter für €7.99, Plus für €14.99 und Pro für
   }
 });
 
+for (const page of ["index.html", GERMAN_HOME]) {
+  test(`${page}: Die Startseite nennt bei keinem Tarif eine Minutenzahl`, () => {
+    const text = pageDocument(page).documentElement.textContent;
+    assert.deepEqual(text.match(/\d+\s*(?:minutes|Minuten)/g) ?? [], []);
+  });
+}
+
 const FORMER_PRICE = /(?<![\d.,])(?:4|9|19|36)[.,]99(?:\s|&nbsp;|&#160;)*(?:€|&euro;|EUR)|(?:€|&euro;|EUR)(?:\s|&nbsp;|&#160;)*(?:4|9|19|36)[.,]99(?!\d)|"(?:4|9|19|36)\.99"/;
 
 for (const { text, former } of [

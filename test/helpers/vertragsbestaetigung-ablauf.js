@@ -4,6 +4,7 @@ import { EventEmitter } from "node:events";
 import { readFileSync } from "node:fs";
 import express from "express";
 import { importNachUmgebung } from "../gemeinsam/umgebung-import.js";
+import { aboWieStripe, expandZuTief } from "../gemeinsam/stripe-kaufrechnung.js";
 import { stripeKundenWarteschlange } from "../gemeinsam/stripe-kunden-warteschlange.js";
 import request from "../gemeinsam/testserver-anfrage.mjs";
 import anfrageMitFrist from "../gemeinsam/anfrage-mit-frist.mjs";
@@ -121,21 +122,30 @@ export function gekauftesAbo({
 }
 
 export function aboAngelegt(abo, id = `evt_vertrag_${crypto.randomUUID()}`) {
-  return { id, type: "customer.subscription.created", created: abo.created, data: { object: abo } };
+  return { id, type: "customer.subscription.created", created: abo.created, data: { object: aboWieStripe(abo) } };
 }
 
 export function aboGeaendert(abo, id = `evt_vertrag_${crypto.randomUUID()}`) {
-  return { id, type: "customer.subscription.updated", created: abo.created, data: { object: abo } };
+  return { id, type: "customer.subscription.updated", created: abo.created, data: { object: aboWieStripe(abo) } };
 }
 
 export function aboBeendet(abo, id = `evt_vertrag_${crypto.randomUUID()}`) {
-  return { id, type: "customer.subscription.deleted", created: abo.created, data: { object: abo } };
+  return { id, type: "customer.subscription.deleted", created: abo.created, data: { object: aboWieStripe(abo) } };
 }
 
 function stripeListe(stand, ziel) {
   if (ziel.pathname === EREIGNIS_LISTE) return stand.ereignisse;
   if (ziel.pathname !== ABO_LISTE) return null;
-  return ziel.searchParams.get("customer") === KAUF.stripeKunde ? stand.abos : [];
+  return ziel.searchParams.get("customer") === KAUF.stripeKunde ? stand.abos.map((abo) => aboWieStripe(abo, ziel)) : [];
+}
+
+function stripeAntwort(stand, ziel) {
+  if (expandZuTief(ziel))
+    return Response.json({ error: { code: "property_expansion_max_depth" } }, { status: HTTP_UNGUELTIGE_ANFRAGE });
+  const liste = stripeListe(stand, ziel);
+  return liste
+    ? Response.json({ object: "list", data: liste, has_more: false })
+    : Response.json({}, { status: HTTP_NICHT_DA });
 }
 
 const BREVO_STOERUNGEN = Object.freeze({
@@ -222,10 +232,8 @@ function anbieterAttrappe(abos, aenderungen) {
       aenderungen.emit("aenderung", "vorfall");
       return Response.json({}, { status: HTTP_OK });
     }
-    const liste =
-      ziel.origin === STRIPE_BASIS && methode === "GET" ? stripeListe(stand, ziel) : null;
-    return liste
-      ? Response.json({ object: "list", data: liste, has_more: false })
+    return ziel.origin === STRIPE_BASIS && methode === "GET"
+      ? stripeAntwort(stand, ziel)
       : Response.json({}, { status: HTTP_NICHT_DA });
   };
   return stand;

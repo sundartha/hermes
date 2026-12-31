@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { dateiKontext } from "../gemeinsam/datei-kontext.js";
 import { LEERE_PREISLISTE, leerePreisliste, preislisteSaat } from "../gemeinsam/preisliste-saat.js";
 import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { KOPFZEILE, sendeGanz, starteTelnyxMitPreisliste } from "./preisliste-anbieter.js";
@@ -39,7 +40,11 @@ const GESPEICHERTE_PREISE = [
 ];
 const OHNE_BESCHREIBUNG_SQL = `INSERT INTO telnyx_preis (land, zielvorwahl, herkunft, mikro_usd, genau) VALUES ('IT', '39', '{}', 10100, false)`;
 const PREISE_NICHT_LESBAR_SQL = "ALTER TABLE telnyx_preis RENAME COLUMN herkunft TO herkunft_nicht_lesbar";
-const PREISE_WIEDER_LESBAR_SQL = "ALTER TABLE telnyx_preis RENAME COLUMN herkunft_nicht_lesbar TO herkunft";
+const PREISE_LESBAR_SICHERN_SQL = `DO $$ BEGIN
+  IF EXISTS (SELECT FROM information_schema.columns WHERE table_name = 'telnyx_preis' AND column_name = 'herkunft_nicht_lesbar') THEN
+    ALTER TABLE telnyx_preis RENAME COLUMN herkunft_nicht_lesbar TO herkunft;
+  END IF;
+END $$`;
 const FRANZOESISCHE_VORWAHLEN = Array.from({ length: 1_200 }, (_, nummer) => ({
   land: "FR",
   zielvorwahl: String(330_000 + nummer),
@@ -48,16 +53,22 @@ const FRANZOESISCHE_VORWAHLEN = Array.from({ length: 1_200 }, (_, nummer) => ({
   mikroUsd: 10_100,
 }));
 
+let fassungen = 0;
+
 async function speicherePreise(srv, preise) {
+  fassungen += 1;
   for (const { text, werte } of preislisteSaat(preise)) await srv.sql(text, werte);
+  await srv.sql("UPDATE telnyx_preisliste SET link = $1", [`https://preisliste.invalid/fassung-${fassungen}.csv`]);
 }
 
-async function starteHermes(t, { env = { TELNYX_API_KEY: "" }, vorStart }) {
+async function starteHermes(t, { env = { TELNYX_API_KEY: "" }, vorStart = LEERE_PREISLISTE } = {}) {
   const srv = await starteHermesAufTestdatenbank({ env, vorStart });
   t.after(() => srv.stop());
   await srv.hintergrund.abwarten();
   return srv;
 }
+
+const gemeinsam = await starteHermes(dateiKontext());
 
 const rufeAb = (srv) =>
   abrufMitFrist(`${srv.localUrl}/api/minutenverbrauch`, { headers: { Origin: "https://sundartha.com", "X-Forwarded-For": "203.0.113.7" } });
@@ -67,14 +78,7 @@ async function antwortVon(srv) {
   return { status: antwort.status, inhalt: await antwort.json().catch(() => "kein JSON") };
 }
 
-test("Wer nicht angemeldet ist, erfährt nach dem Start von Hermes je Land nur den Minutenverbrauch, keinen Preis: Italien, Handy, Nummer aus den USA: 3", ZEITGRENZE, async (t) => {
-  const { umgebung } = await starteTelnyxMitPreisliste(t, sendeGanz(ITALIEN_VOM_28_12_2026));
-  const srv = await starteHermes(t, { env: umgebung, vorStart: LEERE_PREISLISTE });
-
-  assert.deepEqual(await antwortVon(srv), { status: 200, inhalt: UEBERSICHT_VOM_28_12_2026 });
-});
-
-test("Nennt Telnyx nach einem Tag eine neue Preisliste, zeigt die Übersicht ohne Neustart die neuen Werte", ZEITGRENZE, async (t) => {
+test("Wer nicht angemeldet ist, erfährt je Land nur den Minutenverbrauch, keinen Preis: Italien, Handy, Nummer aus den USA: 3, und sobald Telnyx nach einem Tag eine neue Preisliste nennt, ohne Neustart 4", ZEITGRENZE, async (t) => {
   const { umgebung, nenneNeueFassung } = await starteTelnyxMitPreisliste(t, sendeGanz(ITALIEN_VOM_28_12_2026));
   const srv = await starteHermes(t, { env: umgebung, vorStart: LEERE_PREISLISTE });
   await srv.hintergrund.anhalten();
@@ -105,19 +109,20 @@ const AUSFAELLE = [
   },
   {
     was: "nicht lesbar",
-    falleAus: async (srv) => {
+    falleAus: async (srv, t) => {
       await speicherePreise(srv, GESPEICHERTE_PREISE);
       await srv.sql(PREISE_NICHT_LESBAR_SQL);
+      t.after(() => srv.sql(PREISE_LESBAR_SICHERN_SQL));
     },
-    behebe: (srv) => srv.sql(PREISE_WIEDER_LESBAR_SQL),
+    behebe: (srv) => srv.sql(PREISE_LESBAR_SICHERN_SQL),
   },
 ];
 
 for (const { was, falleAus, behebe } of AUSFAELLE) {
   test(`Ist die Preisliste ${was}, meldet die Übersicht „nicht verfügbar“ statt einer leeren Tabelle, und sobald sie wieder da ist, kommen die Werte`, ZEITGRENZE, async (t) => {
-    const srv = await starteHermes(t, { vorStart: preislisteSaat(GESPEICHERTE_PREISE) });
+    const srv = gemeinsam;
 
-    await falleAus(srv);
+    await falleAus(srv, t);
     assert.deepEqual(await antwortVon(srv), NICHT_VERFUEGBAR);
 
     await behebe(srv);
@@ -133,22 +138,24 @@ test("Schon der erste Besucher nach dem Start bekommt die fertig berechneten Wer
   assert.deepEqual(await antwortVon(srv), { status: 200, inhalt: UEBERSICHT_VOM_28_12_2026 });
 });
 
-test("Stehen in der Preisliste 1.200 französische Vorwahlen vor Italien, nennt die Übersicht beide Länder", ZEITGRENZE, async (t) => {
-  const srv = await starteHermes(t, { vorStart: preislisteSaat([...FRANZOESISCHE_VORWAHLEN, ...GESPEICHERTE_PREISE]) });
+test("Stehen in der Preisliste 1.200 französische Vorwahlen vor Italien, nennt die Übersicht beide Länder", ZEITGRENZE, async () => {
+  await speicherePreise(gemeinsam, [...FRANZOESISCHE_VORWAHLEN, ...GESPEICHERTE_PREISE]);
 
-  const { status, inhalt } = await antwortVon(srv);
+  const { status, inhalt } = await antwortVon(gemeinsam);
 
   assert.deepEqual({ status, laender: inhalt.laender?.map(({ land }) => land) }, { status: 200, laender: ["FR", "IT"] });
 });
 
 const FREIGABEN = [
-  { lage: "mit Werten", vorStart: preislisteSaat(GESPEICHERTE_PREISE), status: 200 },
-  { lage: "„nicht verfügbar“", vorStart: LEERE_PREISLISTE, status: 503 },
+  { lage: "mit Werten", herstellen: () => speicherePreise(gemeinsam, GESPEICHERTE_PREISE), status: 200 },
+  { lage: "„nicht verfügbar“", herstellen: () => leerePreisliste(gemeinsam.sql), status: 503 },
 ];
 
-for (const { lage, vorStart, status } of FREIGABEN) {
-  test(`Die Website auf sundartha.com darf die Antwort ${lage} lesen, ohne Cookies`, ZEITGRENZE, async (t) => {
-    const antwort = await rufeAb(await starteHermes(t, { vorStart }));
+for (const { lage, herstellen, status } of FREIGABEN) {
+  test(`Die Website auf sundartha.com darf die Antwort ${lage} lesen, ohne Cookies`, ZEITGRENZE, async () => {
+    await herstellen();
+
+    const antwort = await rufeAb(gemeinsam);
 
     assert.deepEqual(
       {
@@ -161,11 +168,10 @@ for (const { lage, vorStart, status } of FREIGABEN) {
   });
 }
 
-test("Fragen zwei Besucher gleichzeitig als Erste nach einer neuen Preisliste, bekommen beide dieselben richtigen Werte", ZEITGRENZE, async (t) => {
-  const srv = await starteHermes(t, { vorStart: LEERE_PREISLISTE });
-  await speicherePreise(srv, GESPEICHERTE_PREISE);
+test("Fragen zwei Besucher gleichzeitig als Erste nach einer neuen Preisliste, bekommen beide dieselben richtigen Werte", ZEITGRENZE, async () => {
+  await speicherePreise(gemeinsam, GESPEICHERTE_PREISE);
 
-  const antworten = await Promise.all([antwortVon(srv), antwortVon(srv)]);
+  const antworten = await Promise.all([antwortVon(gemeinsam), antwortVon(gemeinsam)]);
 
   const richtig = { status: 200, inhalt: UEBERSICHT_VOM_28_12_2026 };
   assert.deepEqual(antworten, [richtig, richtig]);

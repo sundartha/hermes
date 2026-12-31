@@ -1,10 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { starteBetterStackAttrappe } from "../gemeinsam/better-stack-attrappe.mjs";
+import { dateiKontext } from "../gemeinsam/datei-kontext.js";
 import { ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
-import { LEERE_PREISLISTE } from "../gemeinsam/preisliste-saat.js";
-import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import {
   KOPFZEILE,
   PREISLISTE_ERFRAGEN,
@@ -12,11 +10,10 @@ import {
   sendeGanz,
   sendeNacheinander,
   sendeNichtGefunden,
-  starteTelnyxMitPreisliste,
 } from "./preisliste-anbieter.js";
+import { starteHermesFuerPreislisten } from "./preisliste-hermes.js";
 
 const ZEITGRENZE = Object.freeze({ timeout: 120_000 });
-const LAUF = "preisliste";
 const KENNUNG = "preisliste:laden";
 const STUNDE_MS = 3_600_000;
 const TAG_MS = 24 * STUNDE_MS;
@@ -37,25 +34,13 @@ CA,Canada,,1XXX411,Canada - N11,60,60,0.7500,,NO
 `;
 const PREIS_IN_WORTEN = `${DREI_NEUE_PREISE}AT,Austria,,43,Festnetz,60,60,einsfünfzig,,NO\n`;
 
-async function starteMitPreisliste(t, sende, env = {}) {
-  const betterStack = await starteBetterStackAttrappe();
-  t.after(() => betterStack.close());
-  const telnyx = await starteTelnyxMitPreisliste(t, sende);
-  const srv = await starteHermesAufTestdatenbank({ vorStart: LEERE_PREISLISTE, env: { ...telnyx.umgebung, BETTERSTACK_ALERT_URL: betterStack.url, ...env } });
-  t.after(() => srv.stop());
-  await srv.hintergrund.abwarten();
-  await srv.hintergrund.anhalten();
-  await srv.uhr.anhalten();
-  return { srv, telnyx, betterStack };
-}
+const gemeinsam = await starteHermesFuerPreislisten(dateiKontext());
 
-async function laufNach({ srv }, ms) {
-  await srv.uhr.vorstellen(ms);
-  await Promise.allSettled([srv.hintergrund.starte(LAUF)]);
-}
-
-const vorfaelle = ({ betterStack }) => betterStack.meldungen.map(({ id, status }) => ({ id, status }));
-const texte = ({ betterStack }) => betterStack.meldungen.map(({ text }) => text).join("\n");
+const vorfaelle = ({ meldungen }) => meldungen().map(({ id, status }) => ({ id, status }));
+const texte = ({ meldungen }) =>
+  meldungen()
+    .map(({ text }) => text)
+    .join("\n");
 
 async function geltendeListe({ srv }) {
   const stand = await srv.preislisteStand();
@@ -80,11 +65,11 @@ const FEHLER = [
 
 for (const { was, stoere, grund } of FEHLER) {
   test(`Die alten Preise gelten weiter und der Betreiber erfährt den Grund, wenn ${was}`, ZEITGRENZE, async (t) => {
-    const hermes = await starteMitPreisliste(t, sendeGanz(DREI_PREISE));
+    const hermes = await gemeinsam.geladen(t, sendeGanz(DREI_PREISE));
     const vorher = await geltendeListe(hermes);
     await stoere(t, hermes);
 
-    await laufNach(hermes, TAG_MS);
+    await hermes.laufNach(TAG_MS);
 
     assert.equal(vorher.preis, PREIS_ALT);
     assert.deepEqual(await geltendeListe(hermes), vorher);
@@ -94,14 +79,15 @@ for (const { was, stoere, grund } of FEHLER) {
 }
 
 test("Die alten Preise gelten weiter und der Betreiber erfährt den Grund, wenn Telnyx zehn Sekunden lang nicht antwortet", ZEITGRENZE, async (t) => {
-  const hermes = await starteMitPreisliste(t, sendeGanz(DREI_PREISE));
+  const hermes = await gemeinsam.geladen(t, sendeGanz(DREI_PREISE));
   const { srv, telnyx } = hermes;
   const vorher = await geltendeListe(hermes);
+  const bisherigeFragen = (await telnyx.nachbau.anfragen(PREISLISTE_ERFRAGEN)).length;
   await telnyx.zurueckziehen();
   await telnyx.nachbau.bestelle({ ...PREISLISTE_ERFRAGEN, ausbleibt: true });
 
-  const lauf = laufNach(hermes, TAG_MS);
-  await telnyx.nachbau.warteAufAnfragen(t, PREISLISTE_ERFRAGEN, 2);
+  const lauf = hermes.laufNach(TAG_MS);
+  await telnyx.nachbau.warteAufAnfragen(t, PREISLISTE_ERFRAGEN, bisherigeFragen + 1);
   await srv.uhr.vorstellen(FRIST_FUER_DEN_LINK_MS);
   await lauf;
 
@@ -110,40 +96,36 @@ test("Die alten Preise gelten weiter und der Betreiber erfährt den Grund, wenn 
   assert.match(texte(hermes), /timeout|Frist/i);
 });
 
-test("Scheitert schon das erste Laden der Preisliste, gibt es keinen Preis, und der Betreiber erfährt den Grund", ZEITGRENZE, async (t) => {
-  const hermes = await starteMitPreisliste(t, sendeNichtGefunden);
+test("Scheitert schon das erste Laden der Preisliste, gibt es keinen Preis, und der Betreiber erfährt den Grund einmal, auch wenn es innerhalb von zwei Stunden dreimal scheitert", ZEITGRENZE, async (t) => {
+  const hermes = await gemeinsam.ohnePreise(t, sendeNichtGefunden);
 
+  await hermes.laufNach(0);
+  await hermes.laufNach(STUNDE_MS);
+  await hermes.laufNach(STUNDE_MS);
+
+  const { datei } = hermes.telnyx;
+  assert.equal(datei.anfragen.length, 3, "Hermes hat dreimal versucht, die Datei zu laden");
   assert.equal(await hermes.srv.preisJeMinute(ITALIEN), null);
   assert.deepEqual(vorfaelle(hermes), [{ id: KENNUNG, status: "alert" }]);
   assert.match(texte(hermes), /HTTP 404/);
 });
 
-test("Scheitert das Laden der Preisliste dreimal innerhalb von zwei Stunden, bekommt der Betreiber eine Meldung", ZEITGRENZE, async (t) => {
-  const hermes = await starteMitPreisliste(t, sendeNichtGefunden);
-
-  await laufNach(hermes, STUNDE_MS);
-  await laufNach(hermes, STUNDE_MS);
-
-  const { datei } = hermes.telnyx;
-  assert.equal(datei.anfragen.length, 3, "Hermes hat dreimal versucht, die Datei zu laden");
-  assert.deepEqual(vorfaelle(hermes), [{ id: KENNUNG, status: "alert" }]);
-});
-
 test("Gelingt das Laden der Preisliste wieder, erfährt der Betreiber, dass der Vorfall behoben ist, und der nächste Fehler wird sofort neu gemeldet", ZEITGRENZE, async (t) => {
   const laengerAlsDerTest = String(7 * TAG_MS);
-  const hermes = await starteMitPreisliste(t, sendeNacheinander(sendeNichtGefunden, sendeGanz(DREI_PREISE)), {
-    OUTAGE_ALERT_DEBOUNCE_MS: laengerAlsDerTest,
+  const hermes = await starteHermesFuerPreislisten(t, {
+    beimStart: sendeNacheinander(sendeNichtGefunden, sendeGanz(DREI_PREISE)),
+    env: { OUTAGE_ALERT_DEBOUNCE_MS: laengerAlsDerTest },
   });
-  await laufNach(hermes, STUNDE_MS);
+  await hermes.laufNach(STUNDE_MS);
   assert.deepEqual(vorfaelle(hermes), [
     { id: KENNUNG, status: "alert" },
     { id: KENNUNG, status: "resolved" },
   ]);
-  const [, entwarnung] = hermes.betterStack.meldungen;
+  const [, entwarnung] = hermes.meldungen();
   assert.match(entwarnung.text, /Preisliste von Telnyx wieder erfolgreich geprüft/);
 
   await hermes.telnyx.nenneNeueFassung(sendeNichtGefunden);
-  await laufNach(hermes, TAG_MS);
+  await hermes.laufNach(TAG_MS);
 
   assert.deepEqual(vorfaelle(hermes), [
     { id: KENNUNG, status: "alert" },
@@ -153,14 +135,15 @@ test("Gelingt das Laden der Preisliste wieder, erfährt der Betreiber, dass der 
 });
 
 test("Nimmt Better Stack die Entwarnung zur Preisliste nicht an, kommt sie eine Stunde später noch einmal und danach nicht mehr", ZEITGRENZE, async (t) => {
-  const hermes = await starteMitPreisliste(t, sendeNacheinander(sendeNichtGefunden, sendeGanz(DREI_NEUE_PREISE)));
-  hermes.betterStack.antworteMit(500);
-  await laufNach(hermes, STUNDE_MS);
+  const hermes = await gemeinsam.ohnePreise(t, sendeNacheinander(sendeNichtGefunden, sendeGanz(DREI_NEUE_PREISE)));
+  await hermes.laufNach(0);
+  hermes.betterStackAntwortet(500);
+  await hermes.laufNach(STUNDE_MS);
   assert.equal(await hermes.srv.preisJeMinute(ITALIEN), PREIS_NEU, "die Preisliste ist geladen");
-  hermes.betterStack.antworteMit(200);
+  hermes.betterStackAntwortet(200);
 
-  await laufNach(hermes, STUNDE_MS);
-  await laufNach(hermes, STUNDE_MS);
+  await hermes.laufNach(STUNDE_MS);
+  await hermes.laufNach(STUNDE_MS);
 
   assert.deepEqual(vorfaelle(hermes), [
     { id: KENNUNG, status: "alert" },
@@ -171,7 +154,9 @@ test("Nimmt Better Stack die Entwarnung zur Preisliste nicht an, kommt sie eine 
 
 test("Die Meldung zu einer fehlerhaften Preisliste enthält weder den Telnyx-Schlüssel noch Inhalt der Datei", ZEITGRENZE, async (t) => {
   const mitSchluessel = `${KOPFZEILE}AT,Austria,,43,${ERSATZ_ZUGANG_TESTWERT},60,60,einsfünfzig,,NO\n`;
-  const hermes = await starteMitPreisliste(t, sendeGanz(mitSchluessel));
+  const hermes = await gemeinsam.ohnePreise(t, sendeGanz(mitSchluessel));
+
+  await hermes.laufNach(0);
 
   assert.deepEqual(vorfaelle(hermes), [{ id: KENNUNG, status: "alert" }]);
   assert.doesNotMatch(texte(hermes), new RegExp(`${ERSATZ_ZUGANG_TESTWERT}|einsfünfzig|Austria`));

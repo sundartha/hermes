@@ -97,6 +97,7 @@ Rely on your own `tools/list` — some tools only appear when the account suppor
 | `check_inbox` | Incoming calls that finished since the last check: who called, when, and the same result as `get_call_result`. **Consuming** — returned entries will not appear again, except those with `result_pending=true`: they come back until their result is there. |
 | `list_calls` | Recent calls (incoming and outgoing) with status and the same result as `get_call_result`. Use this to re-read history. |
 | `list_action_items` | Open action items from all calls. |
+| `send_feedback` | Sends the user's feedback about Hermes to the team that builds it. Show the user the exact text first and send it only once they agree. Allow a reply by email only if the user said so. |
 
 ## Placing a call
 

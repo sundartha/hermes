@@ -55,4 +55,5 @@
   .hud-cancel:disabled{opacity:.6;cursor:default}
   .w[data-still] :is(.glow,.wing,.wing-inner){animation-play-state:paused}
   .w[data-still] :is(.sheet,.lens){-webkit-backdrop-filter:none;backdrop-filter:none}
+  .w:not(.ph-done,.ph-fail,.ph-cancel) .feedback-tuer{display:none}
   .slot-hidden{display:none}

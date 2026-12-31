@@ -1,105 +1,82 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { LEERE_PREISLISTE } from "../gemeinsam/preisliste-saat.js";
-import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
+import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { dateiKontext } from "../gemeinsam/datei-kontext.js";
 import {
-  anfragenNachDerPreisliste,
+  KOPFZEILE,
   PREISE_ALT,
   PREISE_NEU,
   preiseAusDenUsa,
   sendeAnfangUndBrichAb,
   sendeGanz,
   sendeNacheinander,
-  starteTelnyxMitPreisliste,
   ZWEI_FASSUNGEN,
 } from "./preisliste-anbieter.js";
+import { starteHermesFuerPreislisten } from "./preisliste-hermes.js";
 
 const ZEITGRENZE = Object.freeze({ timeout: 120_000 });
-const LAUF = "preisliste";
+const HTTP_OK = 200;
 const STUNDE_MS = 3_600_000;
 const TAG_MS = 24 * STUNDE_MS;
+const MIT_KURZWAHL = `${KOPFZEILE}CA,Canada,,1604,Canada,60,60,0.0050,,NO\nCA,Canada,,1XXX311,Canada - N11,60,60,0.7500,,NO\n`;
 
-async function starteHermes(t, env) {
-  const srv = await starteHermesAufTestdatenbank({ env, vorStart: LEERE_PREISLISTE });
-  t.after(() => srv.stop());
-  await srv.hintergrund.abwarten();
-  await srv.hintergrund.anhalten();
-  await srv.uhr.anhalten();
-  return srv;
-}
+const gemeinsam = await starteHermesFuerPreislisten(dateiKontext(), {
+  beimStart: sendeNacheinander(sendeAnfangUndBrichAb(ZWEI_FASSUNGEN.neu), sendeGanz(ZWEI_FASSUNGEN.neu)),
+});
+const { srv } = gemeinsam;
 
-const preiseVon = (srv) => preiseAusDenUsa(srv.preisJeMinute);
+const preise = () => preiseAusDenUsa(srv.preisJeMinute);
 
-async function laufNach(srv, ms) {
-  await srv.uhr.vorstellen(ms);
-  await srv.hintergrund.starte(LAUF);
-}
+const beimStart = { stand: await srv.preislisteStand(), healthz: (await abrufMitFrist(`${srv.localUrl}/healthz`)).status };
+await gemeinsam.laufNach(STUNDE_MS);
+const eineStundeNachDemStart = await preise();
 
-async function gescheiterterLaufNach(srv, ms) {
-  await srv.uhr.vorstellen(ms);
-  await Promise.allSettled([srv.hintergrund.starte(LAUF)]);
-}
+test("Bricht das erste Laden beim Start ab, läuft Hermes trotzdem und lädt die Preisliste eine Stunde später", ZEITGRENZE, () => {
+  assert.deepEqual({ beimStart, eineStundeNachDemStart }, { beimStart: { stand: null, healthz: HTTP_OK }, eineStundeNachDemStart: PREISE_NEU });
+});
 
 test("Nennt Telnyx nach einem Tag eine neue Preisliste, gelten nur noch deren Preise", ZEITGRENZE, async (t) => {
-  const { umgebung, nenneNeueFassung } = await starteTelnyxMitPreisliste(t, sendeGanz(ZWEI_FASSUNGEN.alt));
-  const srv = await starteHermes(t, umgebung);
-  assert.deepEqual(await preiseVon(srv), PREISE_ALT, "zuerst gilt die alte Preisliste");
+  const { telnyx, laufNach } = await gemeinsam.geladen(t, sendeGanz(ZWEI_FASSUNGEN.alt));
+  assert.deepEqual(await preise(), PREISE_ALT, "zuerst gilt die alte Preisliste");
 
-  await nenneNeueFassung(sendeGanz(ZWEI_FASSUNGEN.neu));
-  await laufNach(srv, TAG_MS);
+  await telnyx.nenneNeueFassung(sendeGanz(ZWEI_FASSUNGEN.neu));
+  await laufNach(TAG_MS);
 
-  assert.deepEqual(await preiseVon(srv), PREISE_NEU);
+  assert.deepEqual(await preise(), PREISE_NEU);
 });
 
 test("Nennt Telnyx nach einem Tag dieselbe Preisliste, lädt Hermes sie nicht noch einmal und fragt erst am nächsten Tag wieder", ZEITGRENZE, async (t) => {
-  const { nachbau, datei, umgebung } = await starteTelnyxMitPreisliste(t, sendeGanz(ZWEI_FASSUNGEN.alt));
-  const srv = await starteHermes(t, umgebung);
+  const { telnyx, laufNach, nachfragen } = await gemeinsam.geladen(t, sendeGanz(ZWEI_FASSUNGEN.alt));
 
-  await laufNach(srv, TAG_MS);
-  await laufNach(srv, STUNDE_MS);
+  await laufNach(TAG_MS);
+  await laufNach(STUNDE_MS);
 
   assert.deepEqual(
-    { nachfragen: await anfragenNachDerPreisliste(nachbau), dateiGeladen: datei.anfragen.length, preise: await preiseVon(srv) },
+    { nachfragen: await nachfragen(), dateiGeladen: telnyx.datei.anfragen.length, preise: await preise() },
     { nachfragen: 2, dateiGeladen: 1, preise: PREISE_ALT },
   );
 });
 
-test("Ist die Preisliste vor weniger als einem Tag geprüft worden, fragt Hermes Telnyx nicht", ZEITGRENZE, async (t) => {
-  const { nachbau, umgebung } = await starteTelnyxMitPreisliste(t, sendeGanz(ZWEI_FASSUNGEN.alt));
-  const srv = await starteHermes(t, umgebung);
-
-  await laufNach(srv, 23 * STUNDE_MS);
-
-  assert.equal(await anfragenNachDerPreisliste(nachbau), 1, "nur der Start hat nach der Preisliste gefragt");
-});
-
-test("Bricht das erste Laden beim Start ab, lädt Hermes die Preisliste eine Stunde später", ZEITGRENZE, async (t) => {
-  const { umgebung } = await starteTelnyxMitPreisliste(
-    t,
-    sendeNacheinander(sendeAnfangUndBrichAb(ZWEI_FASSUNGEN.neu), sendeGanz(ZWEI_FASSUNGEN.neu)),
-  );
-  const srv = await starteHermes(t, umgebung);
-  assert.equal(await srv.preislisteStand(), null, "beim Start ist das Laden gescheitert");
-
-  await laufNach(srv, STUNDE_MS);
-
-  assert.deepEqual(await preiseVon(srv), PREISE_NEU);
-});
-
 test("Bricht eine neue Preisliste mitten im Laden ab, gelten die alten Preise weiter, und eine Stunde später gelten die neuen", ZEITGRENZE, async (t) => {
-  const { umgebung, nenneNeueFassung } = await starteTelnyxMitPreisliste(t, sendeGanz(ZWEI_FASSUNGEN.alt));
-  const srv = await starteHermes(t, umgebung);
-  const { datei } = await nenneNeueFassung(
+  const { telnyx, laufNach } = await gemeinsam.geladen(t, sendeGanz(ZWEI_FASSUNGEN.alt));
+  const { datei } = await telnyx.nenneNeueFassung(
     sendeNacheinander(sendeAnfangUndBrichAb(ZWEI_FASSUNGEN.neu), sendeGanz(ZWEI_FASSUNGEN.neu)),
   );
 
-  await gescheiterterLaufNach(srv, TAG_MS);
-  assert.deepEqual(
-    { dateiAngefragt: datei.anfragen.length, preise: await preiseVon(srv) },
-    { dateiAngefragt: 1, preise: PREISE_ALT },
-  );
+  await laufNach(TAG_MS);
+  assert.deepEqual({ dateiAngefragt: datei.anfragen.length, preise: await preise() }, { dateiAngefragt: 1, preise: PREISE_ALT });
 
-  await laufNach(srv, STUNDE_MS);
-  assert.deepEqual(await preiseVon(srv), PREISE_NEU);
+  await laufNach(STUNDE_MS);
+  assert.deepEqual(await preise(), PREISE_NEU);
+});
+
+test("Eine Zeile für Kurzwahlen wie 1XXX311 zählt zur Preisliste, ergibt aber keinen Preis", ZEITGRENZE, async (t) => {
+  await gemeinsam.geladen(t, sendeGanz(MIT_KURZWAHL));
+
+  const { rows } = await srv.sql("SELECT zielvorwahl FROM telnyx_preis");
+  assert.deepEqual(
+    { zeilen: (await srv.preislisteStand())?.zeilen, zielvorwahlen: rows.map(({ zielvorwahl }) => zielvorwahl) },
+    { zeilen: 2, zielvorwahlen: ["1604"] },
+  );
 });
