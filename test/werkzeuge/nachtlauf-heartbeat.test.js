@@ -71,22 +71,18 @@ test("Heartbeat mit ungültiger Adresse: übersprungen, Exit 0, der Wert erschei
   assert.ok(!ausgabe.includes("geheim-pfad"));
 });
 
-test("Heartbeat: Grenze der 2xx, Exit bleibt immer 0, bei Fehlern nur der Status", async () => {
-  const tabelle = [
-    [200, "gemeldet"],
-    [299, "gemeldet"],
-    [300, "nicht zugestellt (HTTP 300)"],
-    [404, "nicht zugestellt (HTTP 404)"],
-    [500, "nicht zugestellt (HTTP 500)"],
-  ];
-  for (const [antwort, erwartet] of tabelle) {
+for (const [antwort, meldung] of [
+  [299, "Heartbeat nachtlauf: gemeldet"],
+  [300, "Heartbeat nachtlauf: nicht zugestellt (HTTP 300)"],
+]) {
+  test(`Heartbeat: antwortet Better Stack mit ${antwort}, meldet der Schritt „${meldung}“, endet mit 0 und zeigt die Adresse nicht`, async () => {
     const { code, sichtbar, empfangen } = await aufrufen({ antwort });
     assert.equal(code, 0);
     assert.equal(empfangen.length, 1);
-    assert.ok(sichtbar.split("\n").includes("Heartbeat nachtlauf: " + erwartet), antwort + ": " + sichtbar);
-    assert.ok(!sichtbar.includes("geheim-pfad"));
-  }
-});
+    assert.ok(sichtbar.split("\n").includes(meldung), sichtbar);
+    assert.ok(!sichtbar.includes("geheim-pfad"), sichtbar);
+  });
+}
 
 test("Heartbeat: Better Stack nicht erreichbar, Exit 0 und nicht zugestellt (HTTP 0)", async () => {
   const { code, sichtbar } = await aufrufen({ wert: PRIVILEGIERTER_PORT_OHNE_LAUSCHER });

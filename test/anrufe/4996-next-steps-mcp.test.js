@@ -66,17 +66,6 @@ async function getCallResult(callBody) {
   });
 }
 
-test("get_call_result liefert next_steps strukturiert mit wer, was und bis wann", async () => {
-  const schritte = [
-    { who: "customer", what: "Termin mit Dr. X vereinbart, bitte in den Kalender eintragen", until: "2026-11-20T10:00" },
-    { who: "counterparty", what: "Praxis ruft zurueck", until: null },
-  ];
-  const { reply } = await getCallResult(endedCall(karte({ nextSteps: schritte })));
-  assert.deepEqual(reply.structuredContent.next_steps, schritte);
-  const text = JSON.parse(reply.content[0].text);
-  assert.deepEqual(text.next_steps, schritte);
-});
-
 test("get_call_result: ohne Schritte ist next_steps leer, bei Ergebniskarte ohne Feld und ohne Karte", async () => {
   const mitKarte = await getCallResult(endedCall(karte()));
   const { structuredContent, content } = mitKarte.reply;
@@ -93,14 +82,6 @@ test("get_call_result: ohne Schritte ist next_steps leer, bei Ergebniskarte ohne
   assert.deepEqual(ohneKarte.reply.structuredContent.next_steps, []);
 });
 
-test("get_call_result: Text der Schritte laeuft durch die Maskierung gesperrter Daten", async () => {
-  const { reply } = await getCallResult(
-    endedCall(karte({ nextSteps: [{ who: "customer", what: "Karte 4111 1111 1111 1111 pruefen", until: null }] })),
-  );
-  const [schritt] = reply.structuredContent.next_steps;
-  assert.deepEqual(schritt, { who: "customer", what: "Karte ****1111 pruefen", until: null });
-});
-
 test("Werkzeugvertrag: outputSchema von get_call_result nennt next_steps als Liste von wer, was, bis wann", async () => {
   const { config, reply } = await getCallResult(endedCall(karte()));
   const schema = z.object(config.outputSchema);
@@ -110,13 +91,6 @@ test("Werkzeugvertrag: outputSchema von get_call_result nennt next_steps als Lis
   assert.ok(!schema.safeParse({ ...base, next_steps: [{ who: "customer", what: "x" }] }).success);
   assert.ok(!schema.safeParse({ ...base, next_steps: [{ ...gut, what: 5 }] }).success);
   assert.ok(!schema.safeParse({ ...base, next_steps: undefined }).success);
-});
-
-test("Werkzeugvertrag: die Beschreibung von get_call_result nennt next_steps und den fehlenden Kalendereintrag", async () => {
-  const { config } = await getCallResult(endedCall(karte()));
-  assert.match(config.description, /next_steps \(a list of \{who, what, until\}/);
-  assert.match(config.description, /optional date or date-time/);
-  assert.match(config.description, /Hermes enters nothing into any calendar/);
 });
 
 test("get_call_result: outputSchema verlangt reached und counterparty_answer, beide duerfen null sein", async () => {

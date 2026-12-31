@@ -282,7 +282,7 @@ const STRIPE_ANSWERS = {
   [STRIPE_FRAME]: () => ({ headers: { "Content-Type": "text/html; charset=utf-8" }, body: PAYMENT_FIELD }),
   [STRIPE_SESSION]: answerWithSession,
   [STRIPE_PROMOTION]: answerToPromotion,
-  [STRIPE_CONFIRMATION]: () => ({ headers: CORS }),
+  [STRIPE_CONFIRMATION]: ({ confirmationReply }) => confirmationReply ?? { headers: CORS },
 };
 
 export function answerAsStripe({ url }, session, promotion) {

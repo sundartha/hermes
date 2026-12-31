@@ -185,7 +185,7 @@ test("Der Betreiber löscht einen Wunsch: Er ist weg, die anderen bleiben; ein z
   assert.deepEqual(await loesche(id), { status: 404, inhalt: { error: "not_found" } });
 });
 
-for (const nummer of ["abc", "1abc", "abc1", "0", "1234567890123456789"]) {
+for (const nummer of ["1abc", "abc1", "0", "1234567890123456789"]) {
   test(`„${nummer}“ ist keine Nummer eines Wunsches: Löschen findet nichts, Blättern wird abgelehnt`, async () => {
     assert.deepEqual(await loesche(nummer), { status: 404, inhalt: { error: "not_found" } });
     assert.deepEqual(await frage(`${BETREIBER_PFAD}?vor=${nummer}`), { status: 400, inhalt: { error: "invalid_body" } });
@@ -197,9 +197,11 @@ test("Vor dem ersten Wunsch gibt es keinen älteren", async () => {
 });
 
 test("Die Datenbank fällt beim Löschen aus: Der Betreiber bekommt 500 und weiß, dass der Wunsch noch da ist", async (t) => {
+  assert.equal((await wuensche({ wunsch: "Bleibt trotz Ausfall" })).status, 204);
+  const [{ id }] = await gespeichertMit("Bleibt trotz Ausfall");
   await stoereDatenbank(t, srv.sql, { tabelle: "kundenwunsch", bei: "DELETE" });
-  const [{ id }] = await gespeichertMit("");
   assert.deepEqual(await loesche(id), { status: 500, inhalt: { error: "internal_error" } });
+  assert.equal((await gespeichertMit("Bleibt trotz Ausfall")).length, 1);
 });
 
 test("Der 6. Wunsch desselben Anschlusses in 15 Minuten bekommt 429, andere sind nicht betroffen; danach geht es wieder", async () => {
@@ -215,6 +217,7 @@ test("Der 6. Wunsch desselben Anschlusses in 15 Minuten bekommt 429, andere sind
 });
 
 test("Mehr als 60 Wünsche am Tag werden nicht angenommen; am nächsten Tag geht es wieder. Der Betreiber blättert vom neuesten zum ältesten durch alle", async () => {
+  await srv.sql("DELETE FROM kundenwunsch");
   await uhrVorstellen(srv, STUNDEN_25_MS);
   for (let nummer = 1; nummer <= WUENSCHE_AM_TAG; nummer += 1) assert.equal((await wuensche({ wunsch: `Flut ${nummer}` })).status, 204, `Wunsch ${nummer}`);
   assert.equal((await wuensche({ wunsch: "Einer zu viel" })).status, 429);
@@ -223,9 +226,9 @@ test("Mehr als 60 Wünsche am Tag werden nicht angenommen; am nächsten Tag geht
   assert.deepEqual(erste.wuensche.map(({ wunsch }) => wunsch), Array.from({ length: WUENSCHE_JE_SEITE }, (_, stelle) => `Flut ${WUENSCHE_AM_TAG - stelle}`));
   assert.equal(erste.weitere, true);
   const { inhalt: zweite } = await frage(`${BETREIBER_PFAD}?vor=${erste.wuensche.at(-1).id}`);
-  assert.deepEqual(zweite.wuensche.slice(0, 11).map(({ wunsch }) => wunsch), ["Flut 10", "Flut 9", "Flut 8", "Flut 7", "Flut 6", "Flut 5", "Flut 4", "Flut 3", "Flut 2", "Flut 1", "Wieder da"]);
+  assert.deepEqual(zweite.wuensche.map(({ wunsch }) => wunsch), ["Flut 10", "Flut 9", "Flut 8", "Flut 7", "Flut 6", "Flut 5", "Flut 4", "Flut 3", "Flut 2", "Flut 1"]);
   assert.equal(zweite.weitere, false);
-  const mitGenau50Aelteren = erste.wuensche[zweite.wuensche.length - 1];
+  const mitGenau50Aelteren = erste.wuensche.find(({ wunsch }) => wunsch === "Flut 51");
   const { inhalt: genauEineSeite } = await frage(`${BETREIBER_PFAD}?vor=${mitGenau50Aelteren.id}`);
   assert.deepEqual({ anzahl: genauEineSeite.wuensche.length, weitere: genauEineSeite.weitere }, { anzahl: WUENSCHE_JE_SEITE, weitere: false });
 

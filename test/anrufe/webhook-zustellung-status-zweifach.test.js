@@ -27,7 +27,6 @@ const ZEILEN = [
 const GESPRAECHE = [ANRUF, ...ZAUN_ANRUFE].map((id) => mitGespraech({ id, direction: "outbound", transcript: ZEILEN }));
 const GESPRAECH_SQL = "UPDATE call SET cost_profile = $2, elevenlabs_conversation_id = $3, bridged_at = answered_at::timestamptz WHERE id = $1";
 const STATUS_SQL = "SELECT status FROM call WHERE id = $1";
-const OHNE_ERKENNUNG = "[webhook-idempotenz] wiederholte_zustellung weg=status art=ohne_erkennung grund=frist";
 
 function signierterEndstatus(signer, callId) {
   const rumpf = new URLSearchParams({ CallStatus: "completed", CallSid: `CA_${callId}` }).toString();
@@ -50,6 +49,9 @@ const senden = async (instanz, zustellung) => {
   const antwort = await abrufMitFrist(`${instanz.localUrl}${zustellung.pfad}`, zustellung.optionen);
   return { status: antwort.status, text: await antwort.text() };
 };
+
+const sendenWieTelnyx = (instanz, { pfad, optionen }) =>
+  senden(instanz, { pfad, optionen: { ...optionen, signal: AbortSignal.timeout(PROVIDER_WEBHOOK_HARDCUT_MS) } });
 
 test("Status-Endzustellung gleichzeitig an zwei Instanzen: dieselbe Antwort, die Zusammenfassung entsteht genau einmal", { timeout: ZEITGRENZE_MS }, async (t) => {
   const gespraeche = await starteFertigeGespraeche(GESPRAECHE);
@@ -77,14 +79,11 @@ test("Status-Endzustellung gleichzeitig an zwei Instanzen: dieselbe Antwort, die
   );
 });
 
-test("Endstatus bei hängender Datenbank: die Instanz antwortet rechtzeitig mit 503, und die nächste Zustellung beendet den Anruf", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Endstatus bei hängender Datenbank: die Instanz antwortet mit 503, bevor Telnyx nach 15 Sekunden abbricht, und die nächste Zustellung beendet den Anruf", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitInstanzHinterRelais(t, { anrufe: [ANRUF_HAENGT], aenderungen: true }, async ({ a, sql, signer, relais, aenderungen }) => {
     relais.anhalten();
-    const beginn = Date.now();
-    const antwort = await senden(a, signierterEndstatus(signer, ANRUF_HAENGT));
+    const antwort = await sendenWieTelnyx(a, signierterEndstatus(signer, ANRUF_HAENGT));
     assert.equal(antwort.status, HTTP_NICHT_ERREICHBAR);
-    assert.ok(Date.now() - beginn < PROVIDER_WEBHOOK_HARDCUT_MS);
-    assert.ok(a.stdout.includes(OHNE_ERKENNUNG), a.stdout);
     relais.fortsetzen();
     assert.equal((await senden(a, signierterEndstatus(signer, ANRUF_HAENGT))).status, HTTP_OK);
     const stand = await warteBis(t, { quellen: [aenderungen] }, async () => {

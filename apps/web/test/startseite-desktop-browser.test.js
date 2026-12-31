@@ -26,17 +26,20 @@ const CHROME = findChrome();
 const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 
 const SAME_IN_BOTH_LANGUAGES = ["Starter", "Plus", "Pro", "Claude", "ChatGPT", "Gemini", "Muse", "9:41", "Gaius J. Caesar"];
-const TO = Object.freeze({ starter: `${APP}/app/bezahlen?tarif=starter`, plus: `${APP}/app/bezahlen?tarif=plus`, pro: `${APP}/app/bezahlen?tarif=business` });
+const TO = Object.freeze({
+  en: { starter: `${APP}/app/bezahlen?tarif=starter&sprache=en`, plus: `${APP}/app/bezahlen?tarif=plus&sprache=en`, pro: `${APP}/app/bezahlen?tarif=business&sprache=en` },
+  de: { starter: `${APP}/app/bezahlen?tarif=starter&sprache=de`, plus: `${APP}/app/bezahlen?tarif=plus&sprache=de`, pro: `${APP}/app/bezahlen?tarif=business&sprache=de` },
+});
 const PLANS = {
   en: [
-    { button: "Choose Starter", href: TO.starter, says: ["STARTER €7.99 a month", "Prices include VAT. One-time setup fee: €2 Some destinations use more minutes."] },
-    { button: "Choose Plus", href: TO.plus, says: ["PLUS RECOMMENDED €14.99 a month", "Prices include VAT. One-time setup fee: €2 Some destinations use more minutes."] },
-    { button: "Choose Pro", href: TO.pro, says: ["PRO €27.99 a month", "Prices include VAT. One-time setup fee: €2 Some destinations use more minutes."] },
+    { button: "Choose Starter", href: TO.en.starter, says: ["STARTER €7.99 a month", "Prices include VAT. One-time setup fee: €2 Some destinations use more minutes."] },
+    { button: "Choose Plus", href: TO.en.plus, says: ["PLUS RECOMMENDED €14.99 a month", "Prices include VAT. One-time setup fee: €2 Some destinations use more minutes."] },
+    { button: "Choose Pro", href: TO.en.pro, says: ["PRO €27.99 a month", "Prices include VAT. One-time setup fee: €2 Some destinations use more minutes."] },
   ],
   de: [
-    { button: "Starter wählen", href: TO.starter, says: ["STARTER 7,99 € im Monat", "Inkl. MwSt. Einmalige Setup-Gebühr: 2 € Manche Ziele verbrauchen mehr Minuten."] },
-    { button: "Plus wählen", href: TO.plus, says: ["PLUS EMPFOHLEN 14,99 € im Monat", "Inkl. MwSt. Einmalige Setup-Gebühr: 2 € Manche Ziele verbrauchen mehr Minuten."] },
-    { button: "Pro wählen", href: TO.pro, says: ["PRO 27,99 € im Monat", "Inkl. MwSt. Einmalige Setup-Gebühr: 2 € Manche Ziele verbrauchen mehr Minuten."] },
+    { button: "Starter wählen", href: TO.de.starter, says: ["STARTER 7,99 € im Monat", "Inkl. MwSt. Einmalige Setup-Gebühr: 2 € Manche Ziele verbrauchen mehr Minuten."] },
+    { button: "Plus wählen", href: TO.de.plus, says: ["PLUS EMPFOHLEN 14,99 € im Monat", "Inkl. MwSt. Einmalige Setup-Gebühr: 2 € Manche Ziele verbrauchen mehr Minuten."] },
+    { button: "Pro wählen", href: TO.de.pro, says: ["PRO 27,99 € im Monat", "Inkl. MwSt. Einmalige Setup-Gebühr: 2 € Manche Ziele verbrauchen mehr Minuten."] },
   ],
 };
 const PLAN_CARDS = "#preise article, #preise label";

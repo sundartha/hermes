@@ -23,6 +23,18 @@ test("Ein Merge deployt Staging erst nach dem laufenden Lastlauf und bricht ihn 
   assert.equal(brichtAb(LASTTEST.concurrency, REIHE), false, "der Lastlauf darf den laufenden Deploy nicht abbrechen");
 });
 
+for (const was of ["nacht", "kurz", "last", "spitze", "stress", "dauer", "ausfall", "aufraeumen", "grenzen", "skalieren"]) {
+  test(`Auch ein Lastlauf ${was} belegt Staging, solange er läuft`, () => {
+    assert.equal(gruppe(LASTTEST.concurrency, VON_HAND(was)), stagingGruppe("staging", PUSH), "ohne dieselbe Gruppe rollt ein Merge Staging mitten in der Messung neu aus");
+  });
+}
+
+for (const was of ["vergleich", "ansturm"]) {
+  test(`Ein Lasttest ${was} läuft ohne Staging, darum wartet kein Deploy auf ihn`, () => {
+    assert.notEqual(gruppe(LASTTEST.concurrency, VON_HAND(was)), stagingGruppe("staging", PUSH));
+  });
+}
+
 for (const [name, kontext] of [["Nachtlauf", NACHTLAUF], ["Handstart", HANDSTART]]) {
   test(`Auch der Deploy im ${name} wartet, bis Staging frei ist, und bricht nichts ab`, () => {
     assert.equal(stagingGruppe("staging", kontext), gruppe(LASTTEST.concurrency, REIHE), `der Deploy im ${name} muss dieselbe Gruppe belegen wie der Lastlauf`);

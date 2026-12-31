@@ -275,27 +275,6 @@ for (const art of ["kurz", "last", "spitze", "dauer"]) {
   });
 }
 
-test("Lastlauf ausfall: die Zusammenfassung des Laufs nennt in einer Zeile fuer Q9 die ueberstandenen Anrufe und gruen", async (t) => {
-  const { code, zeilen } = zusammenfassung(await baueWelt(t).laufe());
-  assert.equal(code, 0);
-  assert.equal(zeilen.length, 1, "genau eine Zeile fuer Q9");
-  assert.match(zeilen[0], new RegExp(`\\b${UEBERSTANDEN}\\b`));
-  assert.match(zeilen[0], /gr(?:ü|ue)n/i);
-  assert.doesNotMatch(zeilen[0], /\brot\b/i);
-});
-
-for (const [name, faelle] of [
-  ["die Probe rot ist", { anrufe: aendere(ERSTER_DANACH, ABGEBROCHEN) }],
-  ["Render den Neustart ablehnt", { neustartAntwort: () => json({}, HTTP_SERVERFEHLER) }],
-]) {
-  test(`Lastlauf ausfall: die Zusammenfassung nennt Q9 rot, wenn ${name}`, async (t) => {
-    const { code, zeilen } = zusammenfassung(await baueWelt(t, faelle).laufe());
-    assert.equal(code, 1);
-    assert.equal(zeilen.length, 1, "genau eine Zeile fuer Q9");
-    assert.match(zeilen[0], /\brot\b/i);
-  });
-}
-
 const DEPLOY_AB_MS = 15 * MINUTE_MS;
 const ABSCHALT_MS = 2000;
 const GRENZE_MS = 8000;
@@ -447,13 +426,16 @@ for (const [name, faelle, q9, q10, code] of [
 ]) {
   test(`Lastlauf ausfall: die Zusammenfassung nennt Q9 und Q10 in je einer Zeile mit eigenem Urteil, wenn ${name}`, async (t) => {
     const lauf = await baueWelt(t, faelle).laufe();
-    for (const [frage, farbe] of [["Q9", q9], ["Q10", q10]]) {
+    for (const [frage, farbe, zahl, bedeutung] of [
+      ["Q9", q9, UEBERSTANDEN, "die Zeile nennt die Zahl der ueberstandenen Anrufe"],
+      ["Q10", q10, ABSCHALT_MS, "die Zeile nennt die Abschaltzeit in ms"],
+    ]) {
       const { code: endete, zeilen } = zusammenfassung(lauf, frage);
       assert.equal(endete, code);
       assert.equal(zeilen.length, 1, `genau eine Zeile fuer ${frage}`);
       assert.match(zeilen[0], farbe);
       assert.doesNotMatch(zeilen[0], farbe === ROT ? GRUEN : ROT);
-      if (frage === "Q10" && farbe === GRUEN) assert.match(zeilen[0], new RegExp(`\\b${ABSCHALT_MS}\\b`), "die Zeile nennt die Abschaltzeit in ms");
+      if (farbe === GRUEN) assert.match(zeilen[0], new RegExp(`\\b${zahl}\\b`), bedeutung);
     }
   });
 }

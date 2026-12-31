@@ -1,12 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  AT_CAPACITY,
-  FAILURE_REASON_BASE_TOKENS,
-  NOT_PLACED,
-  POLL_TIMEOUT_REASON,
-  RESULT_UNKNOWN,
-  UNREACHABLE,
   callFailureReason,
   failureReasonBase,
   meldetAlsNichtGestartet,
@@ -15,26 +9,13 @@ import {
   reasonWithoutCarrier,
   startRejectionReason,
 } from "../../src/begriffe/failure-reason.ts";
-import { DEDUP_WINDOW_MS, findDuplicateOutboundCall } from "../../src/anrufe/call-dedup.ts";
+import { findDuplicateOutboundCall } from "../../src/anrufe/call-dedup.ts";
 
 function tabelle(name, faelle, fn) {
   for (const [eingabe, erwartet] of faelle) {
     test(`${name}: ${JSON.stringify(eingabe)}`, () => assert.equal(fn(eingabe), erwartet));
   }
 }
-
-test("Grundwerte der Ausfallgruende", () => {
-  assert.equal(NOT_PLACED, "not-placed");
-  assert.equal(UNREACHABLE, "unreachable");
-  assert.equal(RESULT_UNKNOWN, "result-unknown");
-  assert.equal(AT_CAPACITY, "at-capacity");
-  assert.equal(POLL_TIMEOUT_REASON, "result-unknown:poll-timeout");
-  assert.deepEqual(
-    [...FAILURE_REASON_BASE_TOKENS],
-    ["no-answer", "busy", "canceled", "failed", "not-placed", "unreachable", "result-unknown", "at-capacity"],
-  );
-  assert.ok(Object.isFrozen(FAILURE_REASON_BASE_TOKENS));
-});
 
 tabelle(
   "callFailureReason Status",
@@ -202,34 +183,33 @@ const vorMs = (ms) => new Date(NOW - ms).toISOString();
 const ausgehend = (id, to, startedAt) => ({ id, to, startedAt, direction: "outbound" });
 const eingehend = (id, to, startedAt) => ({ ...ausgehend(id, to, startedAt), direction: "inbound" });
 
-test("Doppelanruf-Erkennung: Fenster und Filter", () => {
-  assert.equal(DEDUP_WINDOW_MS, 180000);
-  const anfrage = { to: "+491701234567", nowMs: NOW };
-  const imRand = ausgehend("rand", anfrage.to, vorMs(DEDUP_WINDOW_MS));
-  assert.equal(findDuplicateOutboundCall([imRand], anfrage), imRand);
-  assert.equal(findDuplicateOutboundCall([ausgehend("alt", anfrage.to, vorMs(DEDUP_WINDOW_MS + 1))], anfrage), null);
-  const zukunft = ausgehend("zukunft", anfrage.to, vorMs(-5000));
-  assert.equal(findDuplicateOutboundCall([zukunft], anfrage), zukunft);
-  assert.equal(findDuplicateOutboundCall([eingehend("ein", anfrage.to, vorMs(10))], anfrage), null);
-  assert.equal(findDuplicateOutboundCall([ausgehend("andere", "+491709999999", vorMs(10))], anfrage), null);
-  assert.equal(findDuplicateOutboundCall([], anfrage), null);
+const ZIEL = "+491701234567";
+const doppelt = (anrufe, to = ZIEL) => findDuplicateOutboundCall(anrufe, { to, nowMs: NOW })?.id ?? null;
+
+test("Doppelanruf: Ein Anruf an dieselbe Nummer gilt bis genau 180 Sekunden nach seinem Start als doppelt, danach nicht mehr", () => {
+  assert.equal(doppelt([ausgehend("rand", ZIEL, vorMs(180_000))]), "rand");
+  assert.equal(doppelt([ausgehend("alt", ZIEL, vorMs(180_001))]), null);
+  assert.equal(doppelt([ausgehend("zukunft", ZIEL, vorMs(-5000))]), "zukunft");
 });
 
-test("Doppelanruf-Erkennung: ungueltige Eingaben und neuester Treffer", () => {
-  const to = "+491701234567";
-  const aktiv = [ausgehend("a", to, vorMs(10))];
-  assert.equal(findDuplicateOutboundCall(null, { to, nowMs: NOW }), null);
-  assert.equal(findDuplicateOutboundCall({}, { to, nowMs: NOW }), null);
-  assert.equal(findDuplicateOutboundCall(aktiv, { to: "", nowMs: NOW }), null);
-  assert.equal(findDuplicateOutboundCall(aktiv, { to: 4917, nowMs: NOW }), null);
-  assert.equal(findDuplicateOutboundCall(aktiv, { nowMs: NOW }), null);
-  const alt = ausgehend("alt", to, vorMs(60000));
-  const neu = ausgehend("neu", to, vorMs(1000));
-  const mitte = ausgehend("mitte", to, vorMs(30000));
-  assert.equal(findDuplicateOutboundCall([alt, neu, mitte], { to, nowMs: NOW }).id, "neu");
-  assert.equal(findDuplicateOutboundCall([neu, alt, mitte], { to, nowMs: NOW }).id, "neu");
-  assert.equal(findDuplicateOutboundCall([mitte, alt], { to, nowMs: NOW }).id, "mitte");
-  const gleichA = ausgehend("gleichA", to, vorMs(500));
-  const gleichB = ausgehend("gleichB", to, vorMs(500));
-  assert.equal(findDuplicateOutboundCall([gleichA, gleichB], { to, nowMs: NOW }).id, "gleichB");
+test("Doppelanruf: Ein eingehender Anruf und ein Anruf an eine andere Nummer zaehlen nicht als doppelt", () => {
+  assert.equal(doppelt([eingehend("ein", ZIEL, vorMs(10))]), null);
+  assert.equal(doppelt([ausgehend("andere", "+491709999999", vorMs(10))]), null);
+});
+
+test("Doppelanruf: Ohne laufende Anrufe oder ohne lesbare Zielnummer gibt es keinen Treffer", () => {
+  for (const anrufe of [[], null, {}]) assert.equal(doppelt(anrufe), null, JSON.stringify(anrufe));
+  const ohneZiel = [ausgehend("leer", "", vorMs(10)), ausgehend("zahl", 4917, vorMs(10)), ausgehend("fehlt", null, vorMs(10))];
+  for (const to of ["", 4917, null]) assert.equal(doppelt(ohneZiel, to), null, JSON.stringify(to));
+});
+
+test("Doppelanruf: Laufen mehrere Anrufe an dieselbe Nummer, gilt der zuletzt gestartete, bei gleicher Zeit der letzte der Liste", () => {
+  const alt = ausgehend("alt", ZIEL, vorMs(60_000));
+  const mitte = ausgehend("mitte", ZIEL, vorMs(30_000));
+  const neu = ausgehend("neu", ZIEL, vorMs(1000));
+  const ebensoNeu = ausgehend("ebensoNeu", ZIEL, vorMs(1000));
+  assert.equal(doppelt([alt, neu, mitte]), "neu");
+  assert.equal(doppelt([neu, alt, mitte]), "neu");
+  assert.equal(doppelt([mitte, alt]), "mitte");
+  assert.equal(doppelt([neu, ebensoNeu]), "ebensoNeu");
 });

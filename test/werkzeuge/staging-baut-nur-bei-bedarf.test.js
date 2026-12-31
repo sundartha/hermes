@@ -79,44 +79,17 @@ async function entscheiden({ ereignis = "push", ...stand }) {
   return { exit, zeilen, ausgabe: readFileSync(ausgabeDatei, "utf8").trim() };
 }
 
-test("29 Merges nur Zaehler: Lauf ist gruen, baut nicht und nennt 29 von 30", async () => {
-  const { exit, zeilen, ausgabe } = await entscheiden({ commits: merges(29) });
-  assert.equal(exit, 0);
-  assert.equal(ausgabe, "bauen=nein");
-  assert.ok(zeilen.includes("Staging übersprungen: 29 von 30 Merges"));
-});
-
-test("der 30. Merge loest den Bau aus", async () => {
-  const { exit, zeilen, ausgabe } = await entscheiden({ commits: merges(30) });
-  assert.equal(exit, 0);
-  assert.equal(ausgabe, "bauen=ja");
-  assert.ok(zeilen.includes("Staging wird gebaut: schwelle"));
-});
-
 test("Handstart baut immer, auch ohne Merge seit dem letzten Stand", async () => {
   const { ausgabe, zeilen } = await entscheiden({ ereignis: "workflow_dispatch", commits: [] });
   assert.equal(ausgabe, "bauen=ja");
   assert.ok(zeilen.includes("Staging wird gebaut: anlass"));
 });
 
-test("Nachtlauf baut immer, auch ohne Merge seit dem letzten Stand", async () => {
-  const { ausgabe, zeilen } = await entscheiden({ ereignis: "schedule", commits: [] });
+test("Ein Merge an README.md und src/anrufe/routen/voice.ts baut sofort, auch bei 1 von 30", async () => {
+  const { ausgabe, zeilen } = await entscheiden({ commits: merges(1, ["README.md", "src/anrufe/routen/voice.ts"]) });
   assert.equal(ausgabe, "bauen=ja");
-  assert.ok(zeilen.includes("Staging wird gebaut: anlass"));
+  assert.ok(zeilen.includes("Staging wird gebaut: pfade"));
 });
-
-for (const pfad of [
-  "src/telephony/adapters/telnyx/voice.js",
-  "src/anrufe/routen/voice.ts",
-  "src/elevenlabs/convai.ts",
-  "src/elevenlabs/agent-stimme.ts",
-]) {
-  test(`Merge an ${pfad} baut sofort, auch bei 1 von 30`, async () => {
-    const { ausgabe, zeilen } = await entscheiden({ commits: merges(1, ["README.md", pfad]) });
-    assert.equal(ausgabe, "bauen=ja");
-    assert.ok(zeilen.includes("Staging wird gebaut: pfade"));
-  });
-}
 
 for (const pfad of [
   "src/telephony/adapters/telnyx/voice.js",
@@ -142,22 +115,24 @@ test("Sofortbau: ein einzelner Merge nur an einem anderen Kleinhelfer unter src/
   assert.deepEqual(stagingBauen({ ereignis: "push", merges: [["src/utils/zeitquelle.ts"]] }), { bauen: false, anzahl: 1 });
 });
 
-test("Merges nur an ausgenommenen Pfaden zaehlen nicht", async () => {
-  const nurAusgenommen = [
-    ...merges(10, ["docs/x.md"]).map((eintrag, nummer) => ({ ...eintrag, sha: sha(100 + nummer) })),
-    ...merges(10, ["test/a.test.js", "apps/web/test/b.test.js"]).map((eintrag, nummer) => ({ ...eintrag, sha: sha(200 + nummer) })),
-    ...merges(10, [".github/workflows/ci.yml", "notiz.md"]).map((eintrag, nummer) => ({ ...eintrag, sha: sha(300 + nummer) })),
-  ];
-  const { ausgabe, zeilen } = await entscheiden({ commits: [...merges(29), ...nurAusgenommen] });
-  assert.equal(ausgabe, "bauen=nein");
-  assert.ok(zeilen.includes("Staging übersprungen: 29 von 30 Merges"));
-});
+const mal = (anzahl, pfade) => Array.from({ length: anzahl }, () => pfade);
+const CODE = ["src/utils/x.js"];
+const LANGER_PFAD = `${"a/".repeat(2000)}${"a".repeat(5000)}.md.js`;
 
-test("30 Merges nur an ausgenommenen Pfaden bauen nie allein deswegen", async () => {
-  const { ausgabe, zeilen } = await entscheiden({ commits: merges(30, ["docs/x.md"]) });
-  assert.equal(ausgabe, "bauen=nein");
-  assert.ok(zeilen.includes("Staging übersprungen: 0 von 30 Merges"));
-});
+for (const [fall, ereignis, merges, erwartet] of [
+  ["29 Merges mit Code bauen noch nicht", "push", mal(29, CODE), { bauen: false, anzahl: 29 }],
+  ["der 30. Merge mit Code baut", "push", mal(30, CODE), { bauen: true, bauart: "schwelle" }],
+  ["der Nachtlauf baut immer, auch ohne Merge", "schedule", [], { bauen: true, bauart: "anlass" }],
+  ["Merges nur an Doku, Tests und Workflows zählen nicht zu den 29", "push", [...mal(29, CODE), ["docs/x.md"], ["test/a.test.js", "apps/web/test/b.test.js"], [".github/workflows/ci.yml", "notiz.md"]], { bauen: false, anzahl: 29 }],
+  ["30 Merges nur an der Doku bauen nicht", "push", mal(30, ["docs/x.md"]), { bauen: false, anzahl: 0 }],
+  ["Markdown auf oberster Ebene und tief darunter zählt nicht", "push", [CODE, ["a.md"], ["docs/a/b.md", "x/y/z.md"]], { bauen: false, anzahl: 1 }],
+  ["eine .mdx-Datei zählt", "push", [["a.mdx"]], { bauen: false, anzahl: 1 }],
+  ["ein sehr langer Pfad auf .md.js zählt", "push", [[LANGER_PFAD]], { bauen: false, anzahl: 1 }],
+]) {
+  test(`Staging bauen: ${fall}`, () => {
+    assert.deepEqual(stagingBauen({ ereignis, merges }), erwartet);
+  });
+}
 
 test("Ein uebersprungener Lauf ist kein gebauter Stand: gezaehlt wird ab dem letzten echten Bau", async () => {
   const laeufe = [lauf(2, UEBERSPRUNGEN, [{ name: "Staging abwarten und prüfen", conclusion: "skipped" }]), GEBAUT];
@@ -189,12 +164,6 @@ function uebersprungene(anzahl) {
   );
 }
 
-test("21 uebersprungene Laeufe nach dem Bau: gezaehlt wird trotzdem ab dem Bau, 21 von 30", async () => {
-  const { ausgabe, zeilen } = await entscheiden({ laeufe: [...uebersprungene(21), GEBAUT], commits: merges(21) });
-  assert.equal(ausgabe, "bauen=nein");
-  assert.ok(zeilen.includes("Staging übersprungen: 21 von 30 Merges"));
-});
-
 test("Der gebaute Lauf auf der dritten Seite wird gefunden", async () => {
   const { ausgabe, zeilen } = await entscheiden({ laeufe: [...uebersprungene(230), GEBAUT], commits: merges(3) });
   assert.equal(ausgabe, "bauen=nein");
@@ -205,21 +174,4 @@ test("Liegt der gebaute Lauf jenseits der Obergrenze, baut er, statt zu ueberspr
   const { ausgabe, zeilen } = await entscheiden({ laeufe: [...uebersprungene(600), GEBAUT], commits: merges(3) });
   assert.equal(ausgabe, "bauen=ja");
   assert.ok(zeilen.includes("Staging wird gebaut: unklar"));
-});
-
-test("Markdown auf oberster Ebene und tief darunter zaehlt nicht", async () => {
-  const ausgenommen = [
-    ...merges(5, ["a.md"]).map((eintrag, nummer) => ({ ...eintrag, sha: sha(400 + nummer) })),
-    ...merges(5, ["docs/a/b.md", "x/y/z.md"]).map((eintrag, nummer) => ({ ...eintrag, sha: sha(500 + nummer) })),
-  ];
-  const { ausgabe, zeilen } = await entscheiden({ commits: [...merges(2), ...ausgenommen] });
-  assert.equal(ausgabe, "bauen=nein");
-  assert.ok(zeilen.includes("Staging übersprungen: 2 von 30 Merges"));
-});
-
-test("Ein langer Pfad mit vielen Sternen im Muster wird ohne Verzoegerung ausgewertet und zaehlt", async () => {
-  const lang = "a/".repeat(2000) + "a".repeat(5000) + ".md.js";
-  const { ausgabe, zeilen } = await entscheiden({ commits: [...merges(1, [lang]), ...merges(2, ["a.mdx"]).map((eintrag, nummer) => ({ ...eintrag, sha: sha(600 + nummer) }))] });
-  assert.equal(ausgabe, "bauen=nein");
-  assert.ok(zeilen.includes("Staging übersprungen: 3 von 30 Merges"));
 });

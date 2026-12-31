@@ -18,6 +18,7 @@ const MS_JE_SEKUNDE = 1000;
 const STUNDE_MS = 3_600_000;
 const ZWEI_STUNDEN_MS = 2 * STUNDE_MS;
 const VIER_WOCHEN_MS = 28 * 24 * STUNDE_MS;
+const EINUNDDREISSIG_TAGE_MS = 31 * 24 * STUNDE_MS;
 
 let vergangenMs = 0;
 function zeitVergeht(ms) {
@@ -135,4 +136,11 @@ test("Meldet sich ein Kunde nach Ablauf seiner Sitzung ab, bleibt im Browser kei
   await browser.meldeAb();
 
   assert.equal(browser.kenntSitzung(), false);
+});
+
+test("31 Tage nach der Anmeldung hat der Browser eines Kunden, der sich nie abgemeldet hat, das Sitzungs-Cookie vergessen", async () => {
+  const browser = await angemeldeterBrowser();
+  zeitVergeht(EINUNDDREISSIG_TAGE_MS);
+
+  assert.equal(browser.kenntSitzung(), false, "true heißt, das Cookie bleibt auf dem Gerät, obwohl Hermes die Sitzung nur 30 Tage nach ihrem Ablauf aufbewahrt");
 });

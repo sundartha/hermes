@@ -46,12 +46,15 @@ test(`Anrufe-Eingang: ${WAEHLENDE_ROUTE} darf Anrufe starten`, async () => {
   assert.deepEqual(gefunden.map(({ message }) => message), [], "die Anrufroute ist der eine erlaubte Ort");
 });
 
-test(`Anrufe-Eingang: Date.now() oder eine modulweite Map in ${FRISTEN_LAUF} meldet ESLint`, async () => {
+test(`Anrufe-Eingang: Date.now() in ${FRISTEN_LAUF} meldet ESLint, die Uhr kommt als Wert`, async () => {
   const uhr = await regelMeldungen("no-restricted-properties")(FRISTEN_LAUF, "export const jetzt = () => Date.now();\n");
-  assert.equal(uhr.length, 1, `Date.now() in ${FRISTEN_LAUF} meldet ESLint`);
+  assert.equal(uhr.length, 1, JSON.stringify(uhr));
   assert.match(uhr[0].message, /Uhr als Wert übergeben/);
+});
+
+test(`Anrufe-Eingang: eine modulweite Map in ${FRISTEN_LAUF} meldet ESLint, Fristen liegen in der Datenbank`, async () => {
   const sammlung = await regelMeldungen("hermes/modulweite-sammlung")(FRISTEN_LAUF, "const offen = new Map();\n");
-  assert.equal(sammlung.length, 1, `new Map() auf Modulebene in ${FRISTEN_LAUF} meldet ESLint`);
+  assert.equal(sammlung.length, 1, JSON.stringify(sammlung));
 });
 
 async function architekturVerstoesse(t, dateien) {

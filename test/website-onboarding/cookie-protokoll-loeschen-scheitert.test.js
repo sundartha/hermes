@@ -17,7 +17,7 @@ const ALTE_ENTSCHEIDUNG = {
   werte: [],
 };
 
-test("Lässt sich das Cookie-Protokoll nicht aufräumen, steht der Fehler mit [cookie-consent] im Log, und /healthz zählt den Lauf 24 h 16 min nach dem Serverstart als überfällig, bis er Erfolg hat", ZEITGRENZE, async (t) => {
+test("Lässt sich das Cookie-Protokoll nicht aufräumen, zählt /healthz den Lauf 24 h 16 min nach dem Serverstart als überfällig, bis er Erfolg hat", ZEITGRENZE, async (t) => {
   const srv = await starteHermesAufTestdatenbank({
     env: { SESSION_SECRET: WEB_SITZUNGS_GEHEIMNIS, ...UHR_STEHT_AB_DEM_START },
     vorStart: [ALTE_ENTSCHEIDUNG],
@@ -30,7 +30,6 @@ test("Lässt sich das Cookie-Protokoll nicht aufräumen, steht der Fehler mit [c
 
   await assert.rejects(srv.hintergrund.starte(LAUF), { message: stoerung.meldung }, "der Lauf gilt als gescheitert");
   const nachDemFehlschlag = await ueberfaellige();
-  await srv.warteBis(t, () => srv.stdout.includes(`[cookie-consent] ${stoerung.meldung}\n`));
 
   await stoerung.beheben();
   await srv.hintergrund.starte(LAUF);

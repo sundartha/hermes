@@ -3,11 +3,12 @@ import { test } from "node:test";
 import pg from "pg";
 
 import { starteWeiche } from "../gemeinsam/einfrierbare-leitung.js";
+import { warteAufErgebnis } from "../gemeinsam/instanz-ausgabe.js";
 import { SYSTEM_LESER } from "../gemeinsam/system-leser.js";
 import { mitSchritten } from "../../src/store/eingang.js";
 import { steuereTestUhr } from "../../src/utils/zeitquelle.ts";
 import { befuellteDatenbank } from "../last/bestand-welt.js";
-import { liesUeberAlleKunden } from "../pg-helpers.js";
+import { liesUeberAlleKunden, warteBis } from "../pg-helpers.js";
 
 const ZWEI_KUNDEN = [
   { mandant: "kunde-a", konten: [], anrufe: 1 },
@@ -20,12 +21,6 @@ const FEHLENDES_RECHT = "42501";
 const ABFRAGE_ABGEBROCHEN = "57014";
 const FRIST_MS = 200;
 const LAENGST_ABGELAUFEN_MS = 10 * FRIST_MS;
-const RUNDEN_BIS_ALLES_ANGEKOMMEN = 10;
-
-async function rundenVergehen() {
-  for (let runde = 0; runde < RUNDEN_BIS_ALLES_ANGEKOMMEN; runde += 1) await new Promise((fertig) => setImmediate(fertig));
-}
-
 const sendet = (client) => (text, werte) => client.query(text, werte);
 
 function ohneRollback(client) {
@@ -150,17 +145,15 @@ test("Antwortet die Datenbank mehrmals nacheinander gar nicht, gibt jede Abfrage
     for (let runde = 0; runde < 3; runde += 1) {
       const { rows: andere } = await pool.query("SELECT 'andere Anfrage läuft' AS lage");
       verlauf.push(andere[0].lage);
+      const vorher = leitung.zurueckgehalten();
       leitung.einfrieren();
-      let ausgang = "hält die Verbindung fest";
-      liesUeberAlleKunden(runnerFuer(pool, sendet), ANRUFE_SQL, { werte: ["completed"], fristMs: FRIST_MS }).then(
-        () => (ausgang = "gelesen"),
-        () => (ausgang = "gescheitert"),
+      const ausgang = liesUeberAlleKunden(runnerFuer(pool, sendet), ANRUFE_SQL, { werte: ["completed"], fristMs: FRIST_MS }).then(
+        () => "gelesen",
+        () => "gescheitert",
       );
-      await rundenVergehen();
+      await warteBis(t, { quellen: [leitung.ereignisse] }, () => leitung.zurueckgehalten() > vorher);
       steuereTestUhr({ art: "vorstellen", ms: LAENGST_ABGELAUFEN_MS });
-      await rundenVergehen();
-      verlauf.push(ausgang);
-      if (ausgang !== "gescheitert") break;
+      verlauf.push(await warteAufErgebnis(() => `das Ende der hängenden Abfrage ${runde + 1} von 3, deren Frist abgelaufen ist`, () => ausgang, t.signal));
       leitung.auftauen();
     }
     assert.deepEqual(verlauf, ["andere Anfrage läuft", "gescheitert", "andere Anfrage läuft", "gescheitert", "andere Anfrage läuft", "gescheitert"]);

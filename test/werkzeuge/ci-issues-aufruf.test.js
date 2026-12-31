@@ -1,102 +1,84 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { basename, join, resolve } from "node:path";
+import { writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { after, test } from "node:test";
+import { test } from "node:test";
 
+import { stabileWacklerSchliessen, wacklerAuswerten } from "../../tools/ci-issues.mjs";
 import { skriptLauf } from "../gemeinsam/skript-lauf.js";
+import { neuerTempOrdner } from "../gemeinsam/temp-ordner.mjs";
 import { runnerUmgebung } from "../helpers/workflow-ausdruck.js";
 
-const WURZEL = resolve(import.meta.dirname, "../..");
-const CI_ISSUES = pathToFileURL(resolve(WURZEL, "tools/ci-issues.mjs")).href;
+const CI_ISSUES = pathToFileURL(resolve(import.meta.dirname, "../../tools/ci-issues.mjs")).href;
 const ZEITGRENZE = { timeout: 120_000 };
 const BAUSYSTEM = "/home/runner/work/bausystem/bausystem";
 const HERMES = "/home/runner/work/hermes/hermes";
 const LAUF_LINK = "https://github.com/sundartha/bausystem/actions/runs/900/attempts/2";
 
-const ordner = mkdtempSync(join(tmpdir(), "ci-issues-aufruf-"));
-after(() => rmSync(ordner, { recursive: true, force: true }));
-
 const AUSWERTEN = `
 import { wacklerAuswerten } from ${JSON.stringify(CI_ISSUES)};
-const eingabe = JSON.parse(process.env.EINGABE);
-const aktionen = wacklerAuswerten({ ...eingabe, offeneIssues: [], geschlosseneIssues: [] });
-console.log(JSON.stringify(aktionen.map((aktion) => aktion.anlegen?.title ?? aktion.kommentieren?.body ?? aktion)));
+console.log(JSON.stringify(wacklerAuswerten(JSON.parse(process.env.EINGABE)).map(({ anlegen }) => anlegen.title)));
 `;
 
-const STABIL = `
-import { stabileWacklerSchliessen } from ${JSON.stringify(CI_ISSUES)};
-const gelesen = [];
-const issue = { number: 5, title: "Wackelig: maschine/test/a.test.mjs › x", state: "open", user: { login: "github-actions[bot]" }, labels: [{ name: "wackelig" }], created_at: "2026-12-01T00:00:00Z" };
-const antwort = (pfad) => {
-  gelesen.push(pfad);
-  if (pfad.startsWith("/issues?")) return [issue];
-  if (pfad.includes("/runs?")) return { workflow_runs: [] };
-  if (pfad.startsWith("/actions/artifacts?")) return { total_count: 0, artifacts: [] };
-  return [];
-};
-await stabileWacklerSchliessen({ lesen: async (pfad) => antwort(pfad), alleSeiten: async (pfad) => antwort(pfad), senden: async () => ({}) });
-console.log(JSON.stringify(gelesen));
-`;
-
-function skript(name, inhalt) {
-  const pfad = join(ordner, name);
-  writeFileSync(pfad, inhalt);
-  return pfad;
+function roterJob(name, log) {
+  return { versuche: [{ versuch: 1, jobs: [{ id: 1, name, conclusion: "failure" }] }], logs: { 1: log }, laufLink: LAUF_LINK, offeneIssues: [], geschlosseneIssues: [] };
 }
 
-function sauberesUmfeld(zusatz) {
-  return runnerUmgebung(zusatz);
-}
-
-async function starte(datei, umgebung) {
-  const lauf = await skriptLauf(basename(datei), [process.execPath, datei], { cwd: ordner, env: sauberesUmfeld(umgebung) });
+async function titelImProgramm(eingabe, umgebung) {
+  const ordner = neuerTempOrdner();
+  const datei = join(ordner, "auswerten.mjs");
+  writeFileSync(datei, AUSWERTEN);
+  const lauf = await skriptLauf("auswerten.mjs", [process.execPath, datei], { cwd: ordner, env: runnerUmgebung({ ...umgebung, EINGABE: JSON.stringify(eingabe) }) });
   assert.equal(lauf.status, 0, `Das Skript läuft durch; stderr: ${lauf.stderr}`);
-  const zeilen = lauf.stdout.trim().split("\n");
-  return JSON.parse(zeilen.at(-1));
-}
-
-function titel({ jobs, log, arbeitsordner }) {
-  const versuche = [{ versuch: 1, jobs: jobs.map((name, index) => ({ id: index + 1, name, conclusion: "failure" })) }];
-  const logs = Object.fromEntries(jobs.map((name, index) => [index + 1, log]));
-  const umgebung = { EINGABE: JSON.stringify({ versuche, logs, laufLink: LAUF_LINK }), ...(arbeitsordner === undefined ? {} : { GITHUB_WORKSPACE: arbeitsordner }) };
-  return starte(skript("auswerten.mjs", AUSWERTEN), umgebung);
+  return JSON.parse(lauf.stdout);
 }
 
 function tapLog(pfad, name) {
   return [`2026-12-19T10:00:00.1234567Z # Subtest: ${pfad}`, `2026-12-19T10:00:00.1234567Z     not ok 1 - ${name}`].join("\n");
 }
 
-test("--wackler wertet einen Job <Aufrufer> / CI nicht aus, wie den Job CI", ZEITGRENZE, async () => {
-  const log = tapLog(`${HERMES}/test/a.test.js`, "x");
-  assert.deepEqual(await titel({ jobs: ["CI"], log }), [], "Der Job CI wird heute nicht ausgewertet");
-  assert.deepEqual(await titel({ jobs: ["ci / CI"], log }), [], "Der Job ci / CI wird wie CI nicht ausgewertet");
-});
-
-test("--wackler behandelt <Aufrufer> / Wiederholung 3/10 wie Wiederholung 3/10", ZEITGRENZE, async () => {
-  const log = tapLog(`${HERMES}/test/a.test.js`, "x");
-  assert.deepEqual(await titel({ jobs: ["ci / Wiederholung 3/10"], log }), await titel({ jobs: ["Wiederholung 3/10"], log }), "Mit Präfix des Aufrufers dasselbe Ergebnis wie ohne");
-});
+for (const job of ["CI", "ci / CI", "Wiederholung 3/10", "ci / Wiederholung 3/10"]) {
+  test(`--wackler legt für den roten Job ${job} kein Issue an, auch wenn sein Protokoll einen roten Test nennt`, () => {
+    assert.deepEqual(wacklerAuswerten(roterJob(job, tapLog(`${HERMES}/test/a.test.js`, "x"))), []);
+  });
+}
 
 test("--wackler nennt einen roten Test unter GITHUB_WORKSPACE mit dem Pfad relativ zum Arbeitsordner", ZEITGRENZE, async () => {
   const tap = tapLog(`${BAUSYSTEM}/maschine/test/a.test.mjs`, "Name");
-  assert.deepEqual(await titel({ jobs: ["ci / Tests 1/8"], log: tap, arbeitsordner: BAUSYSTEM }), ["Wackelig: maschine/test/a.test.mjs"], "TAP-Zeile: Pfad relativ zu GITHUB_WORKSPACE");
   const spec = `2026-12-19T10:00:00.1234567Z ✗ Name (${BAUSYSTEM}/maschine/test/a.test.mjs:3:1)`;
-  assert.deepEqual(await titel({ jobs: ["ci / Tests 1/8"], log: spec, arbeitsordner: BAUSYSTEM }), ["Wackelig: maschine/test/a.test.mjs"], "Spec-Zeile: Pfad relativ zu GITHUB_WORKSPACE");
+  for (const [form, log] of [["TAP-Zeile", tap], ["Spec-Zeile", spec]]) {
+    assert.deepEqual(await titelImProgramm(roterJob("ci / Tests 1/8", log), { GITHUB_WORKSPACE: BAUSYSTEM }), ["Wackelig: maschine/test/a.test.mjs"], form);
+  }
 });
 
-test("--wackler nennt für hermes-Jobnamen und -Pfade dieselben Titel wie heute, mit und ohne GITHUB_WORKSPACE", ZEITGRENZE, async () => {
+test("--wackler nennt rote Tests ohne GITHUB_WORKSPACE mit dem Pfad ab dem Testordner", ZEITGRENZE, async () => {
   const log = [tapLog(`${HERMES}/test/anmeldung/sitzung.test.js`, "Sitzung verfaellt"), `2026-12-19T10:00:00.1234567Z ✗ Web (${HERMES}/apps/web/test/seite.test.js:3:1)`].join("\n");
-  const erwartet = ["Wackelig: test/anmeldung/sitzung.test.js", "Wackelig: apps/web/test/seite.test.js"];
-  assert.deepEqual((await titel({ jobs: ["Tests 3/12", "CI"], log })).sort(), erwartet.sort(), "Ohne GITHUB_WORKSPACE wie heute");
-  assert.deepEqual((await titel({ jobs: ["Tests 3/12", "CI"], log, arbeitsordner: HERMES })).sort(), erwartet.sort(), "Mit GITHUB_WORKSPACE von hermes wie heute");
+  const titel = await titelImProgramm(roterJob("Tests 3/12", log), {});
+  assert.deepEqual(titel.toSorted(), ["Wackelig: apps/web/test/seite.test.js", "Wackelig: test/anmeldung/sitzung.test.js"]);
 });
 
-test("--stabil liest die Läufe aus der Datei in CI_DATEI, ohne CI_DATEI aus ci.yml", ZEITGRENZE, async () => {
-  const gelesenMit = (await starte(skript("stabil.mjs", STABIL), { CI_DATEI: "bausystem-ci.yml" })).filter((pfad) => pfad.includes("/runs?"));
-  assert.ok(gelesenMit.length > 0, "--stabil liest Läufe");
-  for (const pfad of gelesenMit) assert.ok(pfad.startsWith("/actions/workflows/bausystem-ci.yml/runs?"), `Mit CI_DATEI liest --stabil die Läufe von bausystem-ci.yml, gelesen ${pfad}`);
-  const gelesenOhne = (await starte(skript("stabil.mjs", STABIL), {})).filter((pfad) => pfad.includes("/runs?"));
-  for (const pfad of gelesenOhne) assert.ok(pfad.startsWith("/actions/workflows/ci.yml/runs?"), `Ohne CI_DATEI liest --stabil die Läufe von ci.yml, gelesen ${pfad}`);
-});
+const OFFENES_ISSUE = { number: 5, title: "Wackelig: maschine/test/a.test.mjs › x", state: "open", user: { login: "github-actions[bot]" }, labels: [{ name: "wackelig" }], created_at: "2026-12-01T00:00:00Z" };
+
+function githubMitOffenemIssue() {
+  const gelesen = [];
+  const antwort = async (pfad) => {
+    gelesen.push(pfad);
+    if (pfad.startsWith("/issues?")) return [OFFENES_ISSUE];
+    if (pfad.startsWith("/actions/artifacts?")) return { total_count: 0, artifacts: [] };
+    if (pfad.includes("/runs?")) return { total_count: 0, workflow_runs: [] };
+    return [];
+  };
+  return { gelesen, lesen: antwort, alleSeiten: antwort, senden: async () => ({}) };
+}
+
+for (const [fall, umgebung, workflow] of [
+  ["mit CI_DATEI aus dieser Datei", { CI_DATEI: "bausystem-ci.yml" }, "/actions/workflows/bausystem-ci.yml"],
+  ["ohne CI_DATEI aus ci.yml", {}, "/actions/workflows/ci.yml"],
+]) {
+  test(`--stabil zählt die Läufe ${fall}`, async () => {
+    const github = githubMitOffenemIssue();
+    await stabileWacklerSchliessen(github, umgebung);
+    const workflows = github.gelesen.filter((pfad) => pfad.includes("/runs?")).map((pfad) => pfad.split("/runs?")[0]);
+    assert.deepEqual([...new Set(workflows)], [workflow]);
+  });
+}

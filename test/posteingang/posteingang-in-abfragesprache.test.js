@@ -18,11 +18,6 @@ const START = { timeout: 120_000 };
 const GRENZE = { timeout: 60_000 };
 const WARTEZEIT_MS = 20_000;
 const EINGETRAGEN = "2026-12-24T09:06:00.000Z";
-const FORMFALSCH = [
-  { language: "de_DE", id: "call_formfalsch_unterstrich" },
-  { language: "x!", id: "call_formfalsch_zeichen" },
-  { language: "", id: "call_formfalsch_leer" },
-];
 const ZU_ZWEIT = ["call_zu_zweit_1", "call_zu_zweit_2", "call_zu_zweit_3"];
 
 const MIT_FRISTEN = eingehenderAnruf("call_fristen", {
@@ -43,8 +38,7 @@ let srv;
 before(async () => {
   modell = await starteUebersetzer();
   srv = await starteHermes(modell, [
-    ...["call_deutsch_gefragt", "call_ohne_sprache", "call_modell_faellt_aus", "call_modell_schweigt", "call_wird_uebersetzt", "call_ablage_unlesbar"].map((id) => eingehenderAnruf(id)),
-    ...FORMFALSCH.map(({ id }) => eingehenderAnruf(id)),
+    ...["call_deutsch_gefragt", "call_ohne_sprache", "call_modell_faellt_aus", "call_modell_schweigt", "call_wird_uebersetzt", "call_ablage_unlesbar", "call_formfalsch"].map((id) => eingehenderAnruf(id)),
     ...ZU_ZWEIT.map((id) => eingehenderAnruf(id)),
     deutschGespeichert("call_deutsch_gespeichert"),
     eingehenderAnruf("call_in_auswertung", { auswertung: "offen" }),
@@ -140,13 +134,12 @@ test("Nennt der Assistent keine Sprache, kommt ein englisch gespeicherter Anruf 
   assert.equal(modell.ergebnisAnfragen().length - vorher, 0, "Anfragen an das Modell");
 });
 
-for (const { language, id } of FORMFALSCH)
-  test(`check_inbox lehnt die formfalsche Sprache ${JSON.stringify(language)} ab, und der neue Anruf kommt beim nächsten Abruf`, GRENZE, async () => {
-    await kommenInDenPosteingang(id);
-    const antwort = await readToolResult(await mcpPost(`${srv.localUrl}/mcp`, null, toolCall("check_inbox", { language })));
-    assert.equal(antwort.isError, true, `statt einer Ablehnung kam ${JSON.stringify(antwort)}`);
-    assert.deepEqual(ergebnisseZu(await posteingang({ language: "en" }), id), [ERGEBNIS_ENGLISCH]);
-  });
+test("check_inbox lehnt die formfalsche Sprache de_DE ab, und der neue Anruf kommt beim nächsten Abruf", GRENZE, async () => {
+  await kommenInDenPosteingang("call_formfalsch");
+  const antwort = await readToolResult(await mcpPost(`${srv.localUrl}/mcp`, null, toolCall("check_inbox", { language: "de_DE" })));
+  assert.equal(antwort.isError, true, `statt einer Ablehnung kam ${JSON.stringify(antwort)}`);
+  assert.deepEqual(ergebnisseZu(await posteingang({ language: "en" }), "call_formfalsch"), [ERGEBNIS_ENGLISCH]);
+});
 
 test("Fällt das Übersetzungsmodell aus, kommt der Anruf in der gespeicherten Sprache und danach nicht noch einmal", GRENZE, async (t) => {
   await kommenInDenPosteingang("call_modell_faellt_aus");

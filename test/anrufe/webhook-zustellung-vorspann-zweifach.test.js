@@ -42,8 +42,6 @@ const ZEILEN = [
   { role: "agent", text: "Gern, wann passt es Ihnen?" },
 ];
 const STATUS_SQL = "SELECT status FROM call WHERE id = $1";
-const WIEDERHOLT_LOG = /\[webhook-idempotenz\] wiederholte_zustellung weg=vorspann art=antwort_wiederholt/;
-const OHNE_ERKENNUNG = "[webhook-idempotenz] wiederholte_zustellung weg=vorspann art=ohne_erkennung grund=frist";
 
 function verwaltungsAdresse(rollenAdresse) {
   const url = new URL(process.env[POSTGRES_VARIABLE]);
@@ -72,6 +70,9 @@ function signiertesAuflegen(signer, callId) {
 
 const senden = async (instanz, zustellung) =>
   (await abrufMitFrist(`${instanz.localUrl}${zustellung.pfad}`, zustellung.optionen)).status;
+
+const sendenWieTelnyx = (instanz, { pfad, optionen }) =>
+  senden(instanz, { pfad, optionen: { ...optionen, signal: AbortSignal.timeout(PROVIDER_WEBHOOK_HARDCUT_MS) } });
 
 function starteTelnyxAttrappe(auflegen) {
   return starteAttrappe((anfrage, antwort) => {
@@ -121,12 +122,12 @@ test("Auflegen des Vorspann-Anrufs gleichzeitig an zwei Instanzen: genau eine Zu
     const [vonA, vonB] = await Promise.all([senden(a, zustellung), senden(b, zustellung)]);
     assert.equal(vonA, HTTP_OK);
     assert.equal(vonB, HTTP_OK);
-    const quellen = { quellen: [aenderungen, telnyx.ereignisse, a.ereignisse, b.ereignisse] };
-    await warteBis(t, quellen, () => modell.count() - vorher >= EINMAL);
-    await warteBis(t, quellen, () => WIEDERHOLT_LOG.test(a.stdout + b.stdout) && auflegen.some((pfad) => pfad.includes(EL_BEIN)));
+    const elAufgelegt = () => auflegen.filter((pfad) => pfad.includes(EL_BEIN)).length;
+    const quellen = [aenderungen, telnyx.ereignisse, a.ereignisse, b.ereignisse];
+    await warteBis(t, { quellen }, () => modell.count() - vorher >= EINMAL && elAufgelegt() >= EINMAL);
+    await Promise.all([a.hintergrund.abwarten(), b.hintergrund.abwarten()]);
     assert.equal(modell.count() - vorher, EINMAL);
-    assert.equal(auflegen.filter((pfad) => pfad.includes(EL_BEIN)).length, EINMAL);
-    assert.match(a.stdout + b.stdout, WIEDERHOLT_LOG);
+    assert.equal(elAufgelegt(), EINMAL);
   });
 });
 
@@ -161,14 +162,11 @@ async function mitHaengenderAblage(t, lauf) {
   }
 }
 
-test("Auflegen bei hängender Datenbank: die Instanz antwortet rechtzeitig mit 503, und die nächste Zustellung beendet den Anruf", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Auflegen bei hängender Datenbank: die Instanz antwortet mit 503, bevor Telnyx nach 15 Sekunden abbricht, und die nächste Zustellung beendet den Anruf", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitHaengenderAblage(t, async ({ a, sql, signer, relais, aenderungen }) => {
     relais.anhalten();
-    const beginn = Date.now();
-    const status = await senden(a, signiertesAuflegen(signer, ANRUF_HAENGT));
+    const status = await sendenWieTelnyx(a, signiertesAuflegen(signer, ANRUF_HAENGT));
     assert.equal(status, HTTP_NICHT_ERREICHBAR);
-    assert.ok(Date.now() - beginn < PROVIDER_WEBHOOK_HARDCUT_MS);
-    assert.ok(a.stdout.includes(OHNE_ERKENNUNG), a.stdout);
     relais.fortsetzen();
     assert.equal(await senden(a, signiertesAuflegen(signer, ANRUF_HAENGT)), HTTP_OK);
     const stand = await warteBis(t, { quellen: [aenderungen] }, async () => {

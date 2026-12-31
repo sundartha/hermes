@@ -1,32 +1,23 @@
 import assert from "node:assert/strict";
-import { EventEmitter } from "node:events";
 import { test } from "node:test";
 import { makeFristenLauf, starteFristenTakt } from "../../src/anrufe/eingang.ts";
-import { warteBis } from "../pg-helpers.js";
+import { offeneArbeitAbwarten } from "../../src/utils/eingang.ts";
 
-const ZEITGRENZE_MS = 120_000;
 const TAKT_MS = 15000;
 const LIMIT = 5;
 const ANRUF = "call_vorspann_takt";
 const MANDANT = "tenant_vorspann_takt";
+const FAELLIGE_FRIST = Object.freeze({ callId: ANRUF, tenantId: MANDANT, frist: "elBein", faelligAt: "x", versuche: 1 });
 
-function makeBetrieb(frist = "wiedergabe") {
-  const betrieb = { geholt: [], behandelt: [], geleert: [], lesenScheitert: false, behandelnScheitert: false, leerenScheitert: false, keinTreffer: false };
-  const aenderungen = new EventEmitter();
+function makeBetrieb() {
+  const betrieb = { behandelt: [], geleert: [], behandelnScheitert: false, leerenScheitert: false };
   const store = {
-    faelligeFristen: async (anfrage) => {
-      betrieb.geholt.push(anfrage);
-      aenderungen.emit("aenderung");
-      if (betrieb.lesenScheitert) throw new Error("db nicht erreichbar");
-      if (betrieb.keinTreffer) return [];
-      return [{ callId: ANRUF, tenantId: MANDANT, frist, faelligAt: "x", versuche: betrieb.geholt.length }];
-    },
+    faelligeFristen: async ({ art }) => (art === "vorspann" && betrieb.geleert.length === 0 ? [FAELLIGE_FRIST] : []),
     attachActiveCall: async () => null,
     getCall: () => null,
-    setzeUebergabeFrist: async () => {},
-    leereVorspannFrist: async (anfrage) => {
+    leereVorspannFrist: async (frist) => {
       if (betrieb.leerenScheitert) throw new Error("schreiben verweigert");
-      betrieb.geleert.push(anfrage);
+      betrieb.geleert.push(frist);
     },
   };
   const vorspann = {
@@ -35,154 +26,92 @@ function makeBetrieb(frist = "wiedergabe") {
       betrieb.behandelt.push(treffer);
     },
   };
-  const lauf = (zusatz = {}) => makeFristenLauf({ store, beende: async () => {}, limitJeMandant: LIMIT, leaseMs: TAKT_MS, vorspann, ...zusatz });
-  return { betrieb, store, vorspann, lauf, aenderungen };
+  return { betrieb, lauf: makeFristenLauf({ store, beende: async () => {}, limitJeMandant: LIMIT, leaseMs: TAKT_MS, vorspann }) };
 }
 
-async function mitFehlerzeilen(t, body) {
-  const zeilen = [];
-  t.mock.method(console, "error", (...teile) => zeilen.push(teile.join(" ")));
-  await body();
-  return zeilen.filter((zeile) => zeile.startsWith("[fristen]"));
-}
+const GELEERT = { callId: ANRUF, tenantId: MANDANT, frist: "elBein" };
 
-test("Vorspann-Lauf: eine faellige Frist wird behandelt und danach geleert, der Takt liest die Art vorspann mit Limit und Lease", async () => {
-  const { betrieb, lauf } = makeBetrieb("elBein");
-  assert.deepEqual(await lauf().vorspannTakt(), { beendet: 0, offen: 0, gelesen: true });
-  assert.deepEqual(betrieb.geholt, [{ art: "vorspann", limitJeMandant: LIMIT, leaseMs: TAKT_MS }]);
-  assert.deepEqual(betrieb.behandelt, [{ callId: ANRUF, tenantId: MANDANT, frist: "elBein", faelligAt: "x", versuche: 1 }]);
-  assert.deepEqual(betrieb.geleert, [{ callId: ANRUF, tenantId: MANDANT, frist: "elBein" }]);
-});
-
-test("Vorspann-Lauf: die anderen Runden lesen keine Vorspann-Fristen", async () => {
+test("Vorspann-Lauf: eine faellige Frist wird behandelt und danach geleert", async () => {
   const { betrieb, lauf } = makeBetrieb();
-  await lauf().takt();
-  await lauf().uebergabeTakt();
-  assert.deepEqual(betrieb.geholt.map((anfrage) => anfrage.art), ["hoechstdauer"]);
-  assert.deepEqual(betrieb.behandelt, []);
+  await lauf.vorspannTakt();
+  assert.deepEqual(betrieb.behandelt, [FAELLIGE_FRIST]);
+  assert.deepEqual(betrieb.geleert, [GELEERT]);
 });
 
-test("Vorspann-Lauf: ohne Vorspann-Verdrahtung liest der Takt keine Vorspann-Fristen", async () => {
-  const { betrieb, lauf } = makeBetrieb();
-  assert.deepEqual(await lauf({ vorspann: undefined }).vorspannTakt(), { beendet: 0, offen: 0, gelesen: true });
-  assert.deepEqual(betrieb.geholt, []);
-});
-
-test("Vorspann-Lauf: ohne faellige Zeile passiert nichts", async () => {
-  const { betrieb, lauf } = makeBetrieb();
-  betrieb.keinTreffer = true;
-  assert.deepEqual(await lauf().vorspannTakt(), { beendet: 0, offen: 0, gelesen: true });
-  assert.deepEqual(betrieb.behandelt, []);
-  assert.deepEqual(betrieb.geleert, []);
-});
-
-test("Vorspann-Lauf: ein Lesefehler steht im Log, der Takt meldet ihn und behandelt nichts", async (t) => {
-  const { betrieb, lauf } = makeBetrieb();
-  betrieb.lesenScheitert = true;
-  let ergebnis;
-  const zeilen = await mitFehlerzeilen(t, async () => {
-    ergebnis = await lauf().vorspannTakt();
-  });
-  assert.deepEqual(ergebnis, { beendet: 0, offen: 0, gelesen: false });
-  assert.deepEqual(zeilen, ["[fristen] Takt: faellige Fristen lesen fehlgeschlagen: db nicht erreichbar"]);
-  assert.deepEqual(betrieb.behandelt, []);
-});
-
-test("Vorspann-Lauf: scheitert das Behandeln, steht der Fehler mit Anruf-ID im Log, die Frist bleibt stehen und ab dem dritten Versuch kommt die Meldung", async (t) => {
+test("Vorspann-Lauf: scheitert das Behandeln, bleibt die Frist stehen, und der naechste Takt erledigt sie", async (t) => {
+  t.mock.method(console, "error", () => {});
   const { betrieb, lauf } = makeBetrieb();
   betrieb.behandelnScheitert = true;
-  const eins = lauf();
-  const zeilen = await mitFehlerzeilen(t, async () => {
-    for (let versuch = 1; versuch <= 3; versuch++) assert.deepEqual(await eins.vorspannTakt(), { beendet: 0, offen: 1, gelesen: true });
-  });
-  assert.deepEqual(zeilen, [
-    "[fristen] Vorspann-Frist behandeln fehlgeschlagen: call_vorspann_takt Error: behandeln verweigert",
-    "[fristen] Vorspann-Frist behandeln fehlgeschlagen: call_vorspann_takt Error: behandeln verweigert",
-    "[fristen] Vorspann-Frist behandeln fehlgeschlagen: call_vorspann_takt Error: behandeln verweigert",
-    "[fristen] Beenden nach 3 Versuchen nicht gelungen: call_vorspann_takt",
-  ]);
+  await lauf.vorspannTakt();
   assert.deepEqual(betrieb.geleert, []);
+
+  betrieb.behandelnScheitert = false;
+  await lauf.vorspannTakt();
+  assert.deepEqual(betrieb.behandelt, [FAELLIGE_FRIST]);
+  assert.deepEqual(betrieb.geleert, [GELEERT]);
 });
 
-test("Vorspann-Lauf: scheitert nur das Leeren der Frist, bleibt die Zeile offen", async (t) => {
+test("Vorspann-Lauf: scheitert nur das Leeren der Frist, bricht der Takt nicht ab, und der naechste leert sie", async (t) => {
+  t.mock.method(console, "error", () => {});
   const { betrieb, lauf } = makeBetrieb();
   betrieb.leerenScheitert = true;
-  let ergebnis;
-  const zeilen = await mitFehlerzeilen(t, async () => {
-    ergebnis = await lauf().vorspannTakt();
-  });
-  assert.deepEqual(ergebnis, { beendet: 0, offen: 1, gelesen: true });
-  assert.deepEqual(zeilen, ["[fristen] Vorspann-Frist behandeln fehlgeschlagen: call_vorspann_takt Error: schreiben verweigert"]);
+  await lauf.vorspannTakt();
+  assert.deepEqual(betrieb.behandelt, [FAELLIGE_FRIST]);
+
+  betrieb.leerenScheitert = false;
+  await lauf.vorspannTakt();
+  assert.deepEqual(betrieb.geleert, [GELEERT]);
 });
 
-test("Fristentakt: ein Takt ruft nach der Uebergabe auch die Vorspann-Runde, auch wenn eine frueher fehlschlaegt", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const { betrieb, store, vorspann, aenderungen } = makeBetrieb();
-  const handles = [];
-  const uhr = {
-    setzeTakt: (aufgabe) => {
-      const handle = { aufgabe, unref: () => {} };
-      handles.push(handle);
-      return handle;
-    },
-    loescheTakt: () => {},
-  };
-  t.mock.method(console, "error", () => {});
-  betrieb.lesenScheitert = true;
-  starteFristenTakt({ store, beende: async () => {}, limitJeMandant: LIMIT, leaseMs: TAKT_MS, taktMs: TAKT_MS, uhr, vorspann, uebergabe: { umleiten: async () => {} }, abfrage: { pollen: async () => {} } });
-  handles[0].aufgabe();
-  await warteBis(t, { quellen: [aenderungen] }, () => betrieb.geholt.length >= 4);
-  assert.deepEqual(betrieb.geholt.map((anfrage) => anfrage.art), ["hoechstdauer", "abfrage", "uebergabe", "vorspann"]);
-});
-
-function takt({ hierKaputt, aenderungen = new EventEmitter() }) {
-  const handles = [];
-  const gelesen = [];
-  const uhr = { setzeTakt: (aufgabe) => (handles.push(aufgabe), { unref: () => {} }), loescheTakt: () => {} };
+function taktgeber(abhaengigkeiten) {
+  let aufgabe;
+  const uhr = { setzeTakt: (rueckruf) => ((aufgabe = rueckruf), { unref: () => {} }), loescheTakt: () => {} };
+  const erledigt = { abgefragt: [], umgeleitet: [], behandelt: [] };
   const store = {
-    faelligeFristen: async (anfrage) => {
-      gelesen.push(anfrage.art);
-      aenderungen.emit("aenderung");
-      if (anfrage.art === "hoechstdauer") throw new Error("db weg");
-      return [];
+    faelligeFristen: async ({ art }) => {
+      if (art === "hoechstdauer") throw new Error("db nicht erreichbar");
+      return ["abfrage", "uebergabe", "vorspann"].includes(art) ? [FAELLIGE_FRIST] : [];
     },
     attachActiveCall: async () => null,
     getCall: () => null,
     setzeUebergabeFrist: async () => {},
     leereVorspannFrist: async () => {},
   };
-  const abgelaufeneHier = () => {
-    if (hierKaputt) throw new Error("hier kaputt");
-    return [];
+  starteFristenTakt({
+    store,
+    beende: async () => {},
+    limitJeMandant: LIMIT,
+    leaseMs: TAKT_MS,
+    taktMs: TAKT_MS,
+    uhr,
+    abfrage: { pollen: async (callId) => erledigt.abgefragt.push(callId) },
+    uebergabe: { umleiten: async (callId) => erledigt.umgeleitet.push(callId) },
+    vorspann: { bei: async ({ callId }) => erledigt.behandelt.push(callId) },
+    ...abhaengigkeiten,
+  });
+  const takt = async () => {
+    aufgabe();
+    await offeneArbeitAbwarten();
   };
-  starteFristenTakt({ store, beende: async () => {}, abgelaufeneHier, limitJeMandant: 1, leaseMs: 1, taktMs: 1, uhr, vorspann: { bei: async () => {} } });
-  return { tick: handles[0], gelesen };
+  return { takt, erledigt };
 }
 
-const nachRunde = () => new Promise((erfuellen) => setImmediate(erfuellen));
-
-test("Fristentakt: laufen alle Runden ohne Abbruch, steht kein Abbruch im Log", async (t) => {
-  const zeilen = [];
-  t.mock.method(console, "error", (...teile) => zeilen.push(teile.join(" ")));
-  const { tick } = takt({ hierKaputt: false });
-  tick();
-  await nachRunde();
-  tick();
-  await nachRunde();
-  assert.deepEqual(zeilen.filter((zeile) => zeile.startsWith("[fristen] Takt abgebrochen")), []);
+test("Fristentakt: sind die Hoechstdauer-Fristen nicht lesbar, laufen Abfrage, Uebergabe und Vorspann im selben Takt trotzdem", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const { takt, erledigt } = taktgeber();
+  await takt();
+  assert.deepEqual(erledigt, { abgefragt: [ANRUF], umgeleitet: [ANRUF], behandelt: [ANRUF] });
 });
 
-test("Fristentakt: wirft die erste Runde, steht der Abbruch mit ihrem Fehler im Log und die Vorspann-Runde laeuft trotzdem", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const zeilen = [];
-  const aenderungen = new EventEmitter();
-  t.mock.method(console, "error", (...teile) => {
-    zeilen.push(teile.join(" "));
-    aenderungen.emit("aenderung");
-  });
-  const { tick, gelesen } = takt({ hierKaputt: true, aenderungen });
-  tick();
-  await nachRunde();
-  tick();
-  await warteBis(t, { quellen: [aenderungen] }, () => zeilen.some((zeile) => zeile.startsWith("[fristen] Takt abgebrochen")) && gelesen.filter((art) => art === "vorspann").length >= 2);
-  assert.deepEqual(zeilen.filter((zeile) => zeile.startsWith("[fristen] Takt abgebrochen")), ["[fristen] Takt abgebrochen: Error: hier kaputt"]);
-  assert.equal(gelesen.filter((art) => art === "vorspann").length, 2);
+test("Fristentakt: bricht die Hoechstdauer-Runde mit einem Fehler ab, laeuft der Vorspann im selben Takt trotzdem, und der naechste Takt laeuft wieder", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const abgelaufeneHier = () => {
+    throw new Error("hier kaputt");
+  };
+  const { takt, erledigt } = taktgeber({ abgelaufeneHier });
+  await takt();
+  await takt();
+  assert.deepEqual(erledigt.behandelt, [ANRUF, ANRUF], "ab dem zweiten Lesefehler bricht die Hoechstdauer-Runde ab");
+  await takt();
+  assert.deepEqual(erledigt.behandelt, [ANRUF, ANRUF, ANRUF]);
 });
