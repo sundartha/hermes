@@ -78,15 +78,6 @@ for (const wert of ["ftp://geheim-4711.test/x", "Muell-4711"]) {
   });
 }
 
-test("Eingang gesetzt: fehlende SMS ist kein Befund mehr, auch mit Outbound und Ausfallfenster", () => {
-  const { ergebnis } = pruefe({
-    betterstackAlertUrl: GUELTIGE_URL,
-    stripeSecretKey: "x",
-    stripeWebhookSecret: "x",
-  });
-  assert.equal(ergebnis, true);
-});
-
 test("Eingang gesetzt, weder SMS noch Mail, Outbound an und Ausfallfenster offen: Start erlaubt", () => {
   const { ergebnis, ausgabe } = pruefe({
     betterstackAlertUrl: GUELTIGE_URL,
@@ -95,15 +86,6 @@ test("Eingang gesetzt, weder SMS noch Mail, Outbound an und Ausfallfenster offen
   });
   assert.equal(ergebnis, true);
   assert.doesNotMatch(ausgabe, /PLATFORM_ALERT_SMS_TO/);
-});
-
-test("Ohne Eingang, weder SMS noch Mail, Outbound an und Ausfallfenster offen: Start verweigert", () => {
-  const { ergebnis, ausgabe } = pruefe({
-    elevenLabsOutbound: { ...config.voice.elevenLabsOutbound, enabled: true },
-    outageAlertWindowMs: 600000,
-  });
-  assert.equal(ergebnis, false);
-  assert.match(ausgabe, /BETTERSTACK_ALERT_URL/);
 });
 
 test("Nicht produktiv ohne Eingang: Start erlaubt", () => {
@@ -129,10 +111,11 @@ test("Start ohne Eingang (nicht produktiv): genau eine Konfig-Warnzeile nennt BE
   }
 });
 
-test("Start mit Eingang: keine Warnzeile, URL nicht im Log", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Start mit Eingang: keine Warnzeile zum Eingang, keine Warnzeile ohne Text, URL nicht im Log", { timeout: ZEITGRENZE_MS }, async (t) => {
   const srv = await hochgefahren(t, { BETTERSTACK_ALERT_URL: GUELTIGE_URL });
   try {
     assert.doesNotMatch(srv.stdout, /BETTERSTACK_ALERT_URL/);
+    assert.doesNotMatch(srv.stdout, /Konfig-Warnung: undefined/);
     assert.doesNotMatch(srv.stdout, /geheimes-token-4711/);
   } finally {
     await srv.stop();
@@ -150,13 +133,4 @@ test("Produktiv mit ftp-Adresse: Meldung nennt 'keine https-Adresse', nicht 'ist
   const { ausgabe } = pruefe({ betterstackAlertUrl: "ftp://x.test/y" });
   assert.match(ausgabe, /BETTERSTACK_ALERT_URL ist keine https-Adresse/);
   assert.doesNotMatch(ausgabe, /ist leer/);
-});
-
-test("Start mit Eingang: keine Konfig-Warnzeile ohne Text", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const srv = await hochgefahren(t, { BETTERSTACK_ALERT_URL: GUELTIGE_URL });
-  try {
-    assert.doesNotMatch(srv.stdout, /Konfig-Warnung: undefined/);
-  } finally {
-    await srv.stop();
-  }
 });

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { entferneKlammern } from "../../src/i18n/eingang.ts";
 import { seedState } from "../helpers.js";
 import { oeffneFassadeAufTestdatenbank } from "../pg-helpers.js";
 import { saeeBestand } from "./testdatenbank-bestand.js";
@@ -33,12 +34,18 @@ const FAELLE = [
 ];
 
 for (const [eingabe, erwartet] of FAELLE) {
-  test(`Transkript speichert ${JSON.stringify(eingabe)} als ${JSON.stringify(erwartet)}`, async () => {
-    const call = neuerAnruf();
-    await store.addTranscript(call.id, "agent", eingabe);
-    assert.equal((await ersterEintrag(call)).text, erwartet);
+  test(`Aus ${JSON.stringify(eingabe)} wird im Transkript ${JSON.stringify(erwartet)}`, () => {
+    assert.equal(entferneKlammern(eingabe), erwartet);
   });
 }
+
+test("Transkript: Klammern von Hermes werden nicht gespeichert", async () => {
+  const call = neuerAnruf();
+  await store.addTranscript(call.id, "agent", "[calm] Guten Tag.");
+  const eintrag = await ersterEintrag(call);
+  assert.equal(eintrag.text, "Guten Tag.");
+  assert.equal(eintrag.role, "agent");
+});
 
 test("Transkript: Klammern des Gegenübers werden nicht gespeichert", async () => {
   const call = neuerAnruf();

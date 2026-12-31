@@ -18,22 +18,10 @@ function befunde(env) {
   return JSON.parse(ausgabe);
 }
 
-test("Fristen-Einstellungen: ein ungueltiger FRISTEN_TAKT_MS wird beim Namen genannt", () => {
-  const liste = befunde({ FRISTEN_TAKT_MS: "abc" });
-  assert.ok(liste.some((b) => b.startsWith('FRISTEN_TAKT_MS="abc" ist keine gueltige Zahl')));
-});
+const UNGUELTIG = /^(\w+)="abc" ist keine gueltige Zahl/;
 
-test("Fristen-Einstellungen: ein ungueltiges FRISTEN_LIMIT_JE_MANDANT wird beim Namen genannt", () => {
-  const liste = befunde({ FRISTEN_LIMIT_JE_MANDANT: "abc" });
-  assert.ok(
-    liste.some((b) => b.startsWith('FRISTEN_LIMIT_JE_MANDANT="abc" ist keine gueltige Zahl')),
-  );
-});
-
-test("Fristen-Einstellungen: ein ungueltiger ERGEBNIS_WARTEZEIT_MS wird beim Namen genannt", () => {
-  const liste = befunde({ ERGEBNIS_WARTEZEIT_MS: "abc" });
-  assert.ok(
-    liste.some((b) => b.startsWith('ERGEBNIS_WARTEZEIT_MS="abc" ist keine gueltige Zahl')),
-    `Kein Startfehler nennt ERGEBNIS_WARTEZEIT_MS: ${JSON.stringify(liste)}`,
-  );
+test("Fristen-Einstellungen: Hermes nennt beim Start jede ungültige Zahl beim Namen", () => {
+  const liste = befunde({ FRISTEN_TAKT_MS: "abc", FRISTEN_LIMIT_JE_MANDANT: "abc", ERGEBNIS_WARTEZEIT_MS: "abc" });
+  const genannt = liste.flatMap((befund) => befund.match(UNGUELTIG)?.[1] ?? []);
+  assert.deepEqual(genannt.sort(), ["ERGEBNIS_WARTEZEIT_MS", "FRISTEN_LIMIT_JE_MANDANT", "FRISTEN_TAKT_MS"]);
 });

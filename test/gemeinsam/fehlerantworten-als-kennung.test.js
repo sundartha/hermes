@@ -220,25 +220,16 @@ async function mitAntwortendemGateway(koerper, lauf) {
 }
 
 const MCP_FAELLE = [
-  {
-    ausloeser: "400 mit einem Satz statt einer Kennung",
-    koerper: { error: "language muss ein Sprachcode sein" },
-    mcpText: MCP_ANFRAGE_ABGELEHNT,
-  },
-  {
-    ausloeser: "400 mit einer Kennung ohne Eintrag",
-    koerper: { error: "voellig_neue_kennung" },
-    mcpText: MCP_ANFRAGE_ABGELEHNT,
-  },
+  { ausloeser: "einen Satz statt einer Kennung", kennung: "language muss ein Sprachcode sein" },
+  { ausloeser: "eine Kennung ohne eigenen Text", kennung: "voellig_neue_kennung" },
 ];
 
-test("MCP check_inbox: ein 400 ohne bekannte Kennung zeigt den allgemeinen Text, nie den Satz oder die rohe Kennung", async () => {
-  for (const fall of MCP_FAELLE) {
-    await mitAntwortendemGateway(fall.koerper, async (handlers) => {
+for (const { ausloeser, kennung } of MCP_FAELLE) {
+  test(`MCP check_inbox: Antwortet der Server mit 400 und liefert ${ausloeser}, liest der Assistent nur den allgemeinen Text`, async () => {
+    await mitAntwortendemGateway({ error: kennung }, async (handlers) => {
       const ergebnis = await handlers.get("check_inbox")({ include_seen: true });
-      const text = ergebnis.content.map((teil) => teil.text).join("\n");
-      assert.equal(ergebnis.isError, true, `${fall.ausloeser}: ${text}`);
-      assert.equal(text, fall.mcpText, `${fall.ausloeser}: MCP zeigt "${fall.mcpText}"`);
+      assert.equal(ergebnis.isError, true);
+      assert.equal(ergebnis.content.map((teil) => teil.text).join("\n"), MCP_ANFRAGE_ABGELEHNT);
     });
-  }
-});
+  });
+}
