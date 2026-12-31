@@ -137,3 +137,44 @@ test("Nachfrage nach einer TeXML-Leitung: eine Antwort, die kein JSON ist, ist e
   global.fetch = async () => new Response("<html>Wartung</html>", { status: 200 });
   await assert.rejects(() => voice.texmlStand("CA_1"));
 });
+
+for (const { antwort, json, erwartet } of [
+  { antwort: "is_alive true", json: { data: { is_alive: true } }, erwartet: { stand: "lebt" } },
+  {
+    antwort: "is_alive false mit Endezeit",
+    json: { data: { is_alive: false, end_time: "2026-12-31T09:15:30Z" } },
+    erwartet: { stand: "beendet", endeUm: "2026-12-31T09:15:30.000Z" },
+  },
+  { antwort: "is_alive false ohne Endezeit", json: { data: { is_alive: false } }, erwartet: { stand: "unbekannt" } },
+  { antwort: "is_alive false mit unlesbarer Endezeit", json: { data: { is_alive: false, end_time: "gestern" } }, erwartet: { stand: "unbekannt" } },
+])
+  test(`Nachfrage nach einer Call-Control-Leitung: Telnyx antwortet ${antwort}, die Leitung gilt als ${erwartet.stand}`, async () => {
+    stubFetch({ json });
+    assert.deepEqual(await voice.leitungsstand("v3:leitung"), erwartet);
+  });
+
+for (const [bedeutung, code] of [["kennt Telnyx sie nicht", "90015"], ["ist sie laut Telnyx schon beendet", "90018"]])
+  test(`Nachfrage nach einer Call-Control-Leitung: ${bedeutung} (422 mit ${code}), gilt sie als unbekannt`, async () => {
+    stubFetch({ ok: false, status: 422, json: { errors: [{ code, title: "Fehler" }] } });
+    assert.deepEqual(await voice.leitungsstand("v3:leitung"), { stand: "unbekannt" });
+  });
+
+for (const [status, code] of [[401, "10009"], [403, "10010"], [404, "10005"], [429, "10011"], [500, "10000"], [503, "10000"]])
+  test(`Nachfrage nach einer Call-Control-Leitung: HTTP ${status} ist ein Fehler mit diesem Status, keine Aussage zur Leitung`, async () => {
+    stubFetch({ ok: false, status, json: { errors: [{ code, title: "Fehler" }] } });
+    await assert.rejects(() => voice.leitungsstand("v3:leitung"), { providerStatus: status });
+  });
+
+for (const { antwort, json } of [
+  { antwort: "ohne is_alive", json: { data: {} } },
+  { antwort: "mit is_alive als Text", json: { data: { is_alive: "false" } } },
+])
+  test(`Nachfrage nach einer Call-Control-Leitung: eine Antwort ${antwort} ist ein Fehler, keine Aussage zur Leitung`, async () => {
+    stubFetch({ json });
+    await assert.rejects(() => voice.leitungsstand("v3:leitung"), { message: "Telnyx leitungsstand: Antwort ohne is_alive" });
+  });
+
+test("Nachfrage nach einer Call-Control-Leitung: eine Antwort, die kein JSON ist, ist ein Fehler, keine Aussage zur Leitung", async () => {
+  global.fetch = async () => new Response("<html>Wartung</html>", { status: 200 });
+  await assert.rejects(() => voice.leitungsstand("v3:leitung"));
+});

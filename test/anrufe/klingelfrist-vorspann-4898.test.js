@@ -16,6 +16,11 @@ const HTTP_OK = 200;
 const KLINGELFRIST_STEHT = "SELECT 1 FROM anruf_frist WHERE call_id = $1 AND art = 'klingel'";
 const ANSAGE_BEENDET = "SELECT 1 FROM vorspann_zustand WHERE call_id = $1 AND stand->'WIEDERGABE' IS NOT NULL";
 
+const STOERUNG_ANLEGEN_SQL = "CREATE FUNCTION klingelfrist_stoeren() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'Klingelfrist nicht speicherbar'; END $$";
+const KLINGELFRIST_STOEREN_SQL =
+  "CREATE TRIGGER klingelfrist_stoeren BEFORE INSERT ON anruf_frist FOR EACH ROW WHEN (NEW.art = 'klingel') EXECUTE FUNCTION klingelfrist_stoeren()";
+const KLINGELFRIST_BEHEBEN_SQL = "DROP FUNCTION IF EXISTS klingelfrist_stoeren() CASCADE";
+
 const umgebung = {};
 const attrappeGeaendert = new EventEmitter();
 let testUhrMs = nowSeconds() * MS_JE_S;
@@ -154,5 +159,18 @@ test("4898: ist der Anruf vor Ablauf der Klingelfrist abgebrochen, bleibt er abg
   const { status, failureReason } = await anrufIn(callId);
   assert.equal(status, "cancelled");
   assert.equal(failureReason ?? null, null);
+  assert.equal(auflegungen(callId), 1);
+});
+
+test("4898: kann Hermes die Klingelfrist nicht speichern, legt es sofort auf und meldet no-answer, statt endlos klingeln zu lassen", GRENZE, async (t) => {
+  await umgebung.srv.sql("DELETE FROM leitungsplatz");
+  t.after(() => umgebung.srv.sql(KLINGELFRIST_BEHEBEN_SQL));
+  await umgebung.srv.sql(STOERUNG_ANLEGEN_SQL);
+  await umgebung.srv.sql(KLINGELFRIST_STOEREN_SQL);
+  const callId = await legeAnruf(umgebung.srv, neueAnrufNummer((nummer += 1)));
+  await warteAuf(t, () => beendet(callId));
+
+  const { status, failureReason, answeredAt } = await anrufIn(callId);
+  assert.deepEqual({ status, failureReason, answeredAt: answeredAt ?? null }, { status: "failed", failureReason: "no-answer", answeredAt: null });
   assert.equal(auflegungen(callId), 1);
 });

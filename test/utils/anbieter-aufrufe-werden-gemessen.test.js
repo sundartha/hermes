@@ -319,6 +319,20 @@ test("Ein Fehlerwert ohne Eigenschaften wird unveraendert weitergeworfen und als
   ]);
 });
 
+const waehle = () => voiceControl("telnyx").dialCallControl({ to: "+12025550100", from: "+12025550101" });
+const telnyxLehntAb = (status) => () => exportNachFehlschlag({ status, koerper: { errors: [{ code: "10000", title: "abgelehnt" }] } }, waehle);
+const anfrageScheitert = (fehler) => async () => (await mitFetchFehler(fehler, waehle)).exporte;
+
+for (const { fall, scheitere, ergebnis } of [
+  { fall: "lehnt Telnyx mit 429 ab", scheitere: telnyxLehntAb(429), ergebnis: "429" },
+  { fall: "lehnt Telnyx mit 503 ab", scheitere: telnyxLehntAb(503), ergebnis: "fehler" },
+  { fall: "bricht Telnyx die Verbindung ab", scheitere: anfrageScheitert(new TypeError("fetch failed")), ergebnis: "fehler" },
+  { fall: "antwortet Telnyx nicht rechtzeitig", scheitere: anfrageScheitert(new DOMException("Frist", "TimeoutError")), ergebnis: "zeitueberschreitung" },
+])
+  test(`Waehlen gescheitert: ${fall}, meldet Hermes genau einen Versuch mit dem Ergebnis ${ergebnis}`, async () => {
+    assert.deepEqual(zaehlerPunkte(await scheitere()), [{ anbieter: "telnyx", vorgang: "anruf-waehlen", ergebnis, wert: 1 }]);
+  });
+
 test("Drosselcode: beim Nummernkauf zaehlt 429 mit Telnyx-Code 10011 (ohne Status am Fehler) als 429, ohne den Code als fehler", async () => {
   const kaufen = () => numberProvisioning("telnyx").orderNumber({ e164: "+12025550100", customerReference: "hermes-num_x" });
   const mitCode = await exportNachFehlschlag({ status: HTTP_ZU_VIELE, koerper: { errors: [{ code: "10011", title: "Rate limit" }] } }, kaufen);

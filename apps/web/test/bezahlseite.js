@@ -73,6 +73,14 @@ export const HALF_OFF_FOR_THREE_MONTHS = Object.freeze({
   recurring: { type: "repeating", durationInMonths: 3 },
 });
 
+export const HALF_OFF_FOR_THREE_MONTHS_EN = Object.freeze({
+  first: { month: amount("€2.55"), setup: amount("€2.22"), today: amount("€4.77") },
+  off: { month: amount("€2.56"), setup: amount("€0.00"), today: amount("€2.56") },
+  next: amount("€2.55"),
+  recurring: { type: "repeating", durationInMonths: 3 },
+  regular: STARTER_EN,
+});
+
 export function discountedSession({ first, off, next, recurring, regular = STARTER }) {
   const discount = (part) => discountAmount(off[part], recurring);
   return stripeSession(
@@ -173,6 +181,13 @@ function whatIsShown() {
   };
 }
 export const SHOWN = `(${whatIsShown})()`;
+
+const isSentence = (row) => row.startsWith("Hermes ");
+
+export function orderIn({ amounts }) {
+  const rows = amounts.map(({ row }) => row);
+  return { card: rows.filter((row) => !isSentence(row)), sentence: rows.find(isSentence) };
+}
 
 export const inOneLine = ({ amount: text }) => text.replace(/\s+/g, " ");
 
@@ -306,7 +321,7 @@ export function paymentPage() {
       const atGateway = gatewayServesWebsite && origin === APP;
       const elsewhere = answerFromElsewhere(request, answers);
       if (elsewhere) return elsewhere;
-      if (origin !== server.origin && !atGateway) return answerAsStripe(request, answers.session);
+      if (origin !== server.origin && !atGateway) return answerAsStripe(request, answers.session, answers);
       const reply = own[pathname]?.({ method: request.method, body: JSON.parse(request.postData ?? "null"), language: searchParams.get("sprache"), plan: searchParams.get("plan") }) ?? null;
       return reply ?? (atGateway ? fetchedFrom(server.origin, address) : null);
     };
@@ -389,7 +404,7 @@ export async function shownMessage(tab) {
 }
 
 function findField(which) {
-  const labels = { name: /^name/i, email: /^e-?mail/i };
+  const labels = { name: /^name/i, email: /^e-?mail/i, voucher: /^(?:gutscheincode|voucher code)/i };
   const inputs = [...document.querySelectorAll("main input")];
   const candidates = inputs.filter((input) => input.checkVisibility());
   const labelOf = (input) => input.ariaLabel ?? input.labels[0]?.innerText ?? "";
@@ -423,6 +438,27 @@ export async function fill(tab, { name, email, consent }) {
     await tab.type(text);
   }
   if (consent) assert.equal(await tab.evaluate(`(() => { const box = ${field("consent")}; box?.click(); return box?.checked ?? false; })()`), true, "Der Haken für die Zustimmung fehlt oder lässt sich nicht setzen");
+}
+
+export const VOUCHER = Object.freeze({
+  de: { open: /^Gutschein einlösen$/, redeem: /^Einlösen$/, remove: /^Entfernen$/ },
+  en: { open: /^Redeem a voucher$/, redeem: /^Redeem$/, remove: /^Remove$/ },
+});
+
+export async function clickOnControl(tab, pattern) {
+  assert.ok(await tab.evaluate(`Boolean(${visibleControl(pattern)})`), `Auf der Seite fehlt der Knopf ${pattern}`);
+  await tab.clickOn(`Knopf ${pattern}`, visibleControl(pattern));
+}
+
+export async function typeVoucher(tab, code, lang = "de") {
+  if (!(await tab.evaluate(`Boolean(${field("voucher")})`))) await clickOnControl(tab, VOUCHER[lang].open);
+  assert.equal(await tab.evaluate(`(() => { const input = ${field("voucher")}; input?.focus(); input?.select(); return Boolean(input); })()`), true, "Das Feld für den Gutscheincode mit sichtbarer Beschriftung fehlt");
+  await tab.type(code);
+}
+
+export async function redeemVoucher(tab, code, lang = "de") {
+  await typeVoucher(tab, code, lang);
+  await clickOnControl(tab, VOUCHER[lang].redeem);
 }
 
 export async function buy(tab, lang = "de") {

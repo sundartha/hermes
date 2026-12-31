@@ -558,6 +558,38 @@
   font-size: max(0.9375rem, 12px);
 }
 
+.kauf .gutschein {
+  min-width: 0;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  border: 0;
+}
+
+.kauf .gutschein label {
+  margin-bottom: 0.3125rem;
+  font-size: max(0.875rem, 12px);
+  font-weight: 500;
+  line-height: 1.2;
+}
+
+.gutschein-zeile {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.gutschein-zeile input {
+  flex: 1;
+  min-width: 0;
+}
+
+#gutscheinStand {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: max(0.9375rem, 12px);
+  font-weight: 600;
+}
+
 .kauf .kurz {
   margin-top: 1.25rem;
   padding-top: 1.125rem;
@@ -626,6 +658,27 @@
   cursor: pointer;
 }
 
+.kasse .gutschein-zeile button {
+  flex: none;
+  width: auto;
+  min-height: max(2.875rem, 44px);
+  font-size: max(1rem, 12px);
+}
+
+/* Ein Knopf, der nicht vom Kauf ablenkt: sieht aus wie ein Verweis, bleibt für den Finger hoch genug. */
+.kasse .schlicht {
+  width: auto;
+  min-height: 44px;
+  padding: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--tinte);
+  font: 500 max(0.9375rem, 12px) / 1.2 var(--sans);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+}
+
 .kauf #kaufen {
   margin-top: 1.125rem;
 }
@@ -636,10 +689,21 @@
   box-shadow: 0 0.125rem 0 rgba(0, 0, 0, 0.28);
 }
 
-.kasse button:disabled {
+.kasse button:is(:disabled, [aria-busy="true"]) {
   background: var(--leise);
   box-shadow: none;
   cursor: progress;
+}
+
+.kasse .schlicht:is(:hover:enabled, :disabled, [aria-busy="true"]) {
+  transform: none;
+  background: none;
+  box-shadow: none;
+}
+
+.kasse .schlicht:is(:disabled, [aria-busy="true"]) {
+  color: var(--text);
+  text-decoration: none;
 }
 
 @media (prefers-reduced-motion: no-preference) {

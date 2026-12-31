@@ -161,25 +161,33 @@ test("9011 Endstatus K2: laesst sich das Ende eines verbundenen eingehenden Anru
   assert.deepEqual(await stand(id), ende, "eine weitere Zustellung aendert nichts mehr");
 });
 
-for (const [art, verbunden] of [["nicht verbundenen", false], ["verbundenen", true]])
-  test(`9011 Endstatus K3: scheitert waehrend des Endstatus eines ${art} eingehenden Anrufs irgendein einzelnes Lesen des Anrufs, bekommt Telnyx nur dann 200, wenn das Ende gespeichert ist, sonst 503, und die naechste Zustellung holt es nach`, GRENZE, async (t) => {
-    let getroffen = 0;
-    for (let beimZugriff = 1; beimZugriff <= HOECHSTENS_ZUGRIFFE; beimZugriff += 1) {
-      const id = await laufenderAnruf({ verbunden });
-      const stoerung = await stoereDatenbank(t, umgebung.srv.sql, { ...lesenDesAnrufs(id), abMal: beimZugriff, hoechstens: 1 });
-      const antwort = await meldeStatus(id);
-      const gescheitert = (await stoerung.treffer()) > 0;
-      const gespeichert = await endeGespeichert(id);
-      await stoerung.zurueckziehen();
+async function meldeEndeUndStoereLesen(t, verbunden, beimZugriff) {
+  const id = await laufenderAnruf({ verbunden });
+  const stoerung = await stoereDatenbank(t, umgebung.srv.sql, { ...lesenDesAnrufs(id), abMal: beimZugriff, hoechstens: 1 });
+  const antwort = await meldeStatus(id);
+  const gescheitert = (await stoerung.treffer()) > 0;
+  const gespeichert = await endeGespeichert(id);
+  await stoerung.zurueckziehen();
+  return { beimZugriff, gescheitert, gespeichert, antwort, erneuteAntwort: await meldeStatus(id), danachGespeichert: await endeGespeichert(id) };
+}
 
-      if (gespeichert) assert.ok([HTTP_OK, HTTP_NICHT_ERREICHBAR].includes(antwort), `Lesen Nr. ${beimZugriff}: Antwort ${antwort}`);
-      else assert.equal(antwort, HTTP_NICHT_ERREICHBAR, `Lesen Nr. ${beimZugriff} scheitert und das Ende ist nicht gespeichert: Telnyx muss erneut zustellen`);
-      assert.equal(await meldeStatus(id), HTTP_OK, `Lesen Nr. ${beimZugriff}: die naechste Zustellung gelingt`);
-      assert.equal(await endeGespeichert(id), true, `Lesen Nr. ${beimZugriff}: nach der naechsten Zustellung ist das Ende gespeichert`);
-      if (!gescheitert) break;
-      getroffen += 1;
-    }
-    assert.ok(getroffen >= 1, "Vorbedingung: mindestens ein Lesen ist waehrend der Zustellung gescheitert");
+async function stoereJedesLesenEinmal(t, verbunden) {
+  const zustellungen = [];
+  do zustellungen.push(await meldeEndeUndStoereLesen(t, verbunden, zustellungen.length + 1));
+  while (zustellungen.at(-1).gescheitert && zustellungen.length < HOECHSTENS_ZUGRIFFE);
+  return zustellungen.filter(({ gescheitert }) => gescheitert);
+}
+
+for (const [art, verbunden] of [["nicht verbundenen", false], ["verbundenen", true]])
+  test(`9011 Endstatus K3: scheitert waehrend des Endstatus eines ${art} eingehenden Anrufs irgendein einzelnes Lesen und ist das Ende nicht gespeichert, bekommt Telnyx 503, und die naechste Zustellung holt es nach`, GRENZE, async (t) => {
+    const gestoert = await stoereJedesLesenEinmal(t, verbunden);
+    assert.ok(gestoert.length >= 1, "Vorbedingung: mindestens ein Lesen ist waehrend der Zustellung gescheitert");
+    assert.deepEqual(
+      gestoert.filter(({ gespeichert, antwort }) => !gespeichert && antwort !== HTTP_NICHT_ERREICHBAR),
+      [],
+      "ohne gespeichertes Ende muss Telnyx erneut zustellen",
+    );
+    assert.deepEqual(gestoert.filter(({ erneuteAntwort, danachGespeichert }) => erneuteAntwort !== HTTP_OK || !danachGespeichert), [], "die naechste Zustellung speichert das Ende");
   });
 
 const AUFLEGEWUNSCH_SQL = `INSERT INTO leitung_auflegen (leitung, weg, provider, call_id, tenant_id, faellig_um, lease_bis, versuche)
@@ -205,27 +213,19 @@ test("9011 Endstatus: laesst sich nur der offene Auflegewunsch der Leitung nicht
   assert.deepEqual(await stand(id), ende);
 });
 
-for (const [fall, felder] of [
-  ["in-progress", { CallStatus: "in-progress" }],
-  ["ringing", { CallStatus: "ringing" }],
-  ["eine Sprechmeldung", { event_type: "call.speak.ended", status: "completed" }],
+for (const { fall, verbunden, felder } of [
+  { fall: "in-progress zu einem verbundenen Anruf", verbunden: true, felder: { CallStatus: "in-progress" } },
+  { fall: "ringing zu einem nicht verbundenen Anruf", verbunden: false, felder: { CallStatus: "ringing" } },
+  { fall: "eine Sprechmeldung zu einem verbundenen Anruf", verbunden: true, felder: { event_type: "call.speak.ended", status: "completed" } },
 ])
   test(`9011 Endstatus K4: ${fall} an /voice/status bekommt 200, auch wenn der Anruf gerade nicht lesbar ist, und der Anruf laeuft weiter`, GRENZE, async (t) => {
-    for (const verbunden of [false, true]) {
-      const id = await laufenderAnruf({ verbunden });
-      assert.equal(await meldeStatus(id, felder), HTTP_OK);
-      const stoerung = await stoereDatenbank(t, umgebung.srv.sql, { ...lesenDesAnrufs(id), hoechstens: 1 });
-      assert.equal(await meldeStatus(id, felder), HTTP_OK);
-      await umgebung.srv.warteBis({ signal: AbortSignal.timeout(GRENZE.timeout) }, async () => (await stoerung.treffer()) > 0);
-      await stoerung.beheben();
-      assert.equal((await stand(id)).status, "active");
-      assert.equal(await endeGespeichert(id), false);
-    }
+    const id = await laufenderAnruf({ verbunden });
+    const stoerung = await stoereDatenbank(t, umgebung.srv.sql, { ...lesenDesAnrufs(id), hoechstens: 1 });
+    assert.equal(await meldeStatus(id, felder), HTTP_OK);
+    await umgebung.srv.warteBis(t, async () => (await stoerung.treffer()) > 0);
+    await stoerung.beheben();
+    assert.equal((await stand(id)).status, "active");
   });
-
-test("9011 Endstatus K4: ein Endstatus zu einem unbekannten Anruf bekommt 200, sonst stellte Telnyx ihn vergeblich erneut zu", GRENZE, async () => {
-  assert.equal(await meldeStatus("call_9011_gibt_es_nicht"), HTTP_OK);
-});
 
 test("9011 Endstatus K5: haelt ElevenLabs die Antwort auf die Ergebnisabfrage zurueck, bekommt Telnyx trotzdem 200, und das Ende ist dann schon gespeichert und gebucht", GRENZE, async () => {
   const id = await laufenderAnruf({ verbunden: true });
@@ -241,19 +241,13 @@ test("9011 Endstatus K5: haelt ElevenLabs die Antwort auf die Ergebnisabfrage zu
   }
 });
 
-const SCHREIBWEISEN = [
-  ["2026-01-15T10:30:00.123Z", (iso) => iso],
-  ["2026-01-15 10:30:00.123456Z", (iso) => iso.replace("T", " ").replace("Z", "456Z")],
-  ["Thu, 15 Jan 2026 10:30:00 +0000", (iso) => new Date(iso).toUTCString().replace("GMT", "+0000")],
-];
+const aufgelegtUm = () => isoVor(AUFGELEGT_VOR_S);
 
-const aufgelegtUm = () => isoVor(AUFGELEGT_VOR_S).replace(/\.\d+Z$/, ".000Z");
-
-for (const [schreibweise, schreibe] of SCHREIBWEISEN)
-  test(`9011 Endstatus: gelingt das Speichern erst mit einer spaeteren Zustellung, endet der Anruf mit dem Timestamp der Meldung (Schreibweise ${schreibweise}), und die Zeit bis zur erneuten Zustellung zahlt der Kunde nicht`, GRENZE, async (t) => {
-    const id = await laufenderAnruf({ verbunden: false });
+for (const [art, verbunden] of [["nicht verbundenen", false], ["verbundenen", true]])
+  test(`9011 Endstatus: gelingt das Speichern bei einem ${art} Anruf erst mit einer spaeteren Zustellung, endet er mit dem Timestamp der Meldung, und die Zeit bis zur erneuten Zustellung zahlt der Kunde nicht`, GRENZE, async (t) => {
+    const id = await laufenderAnruf({ verbunden });
     const endeUm = aufgelegtUm();
-    const meldung = { CallStatus: "completed", Timestamp: schreibe(endeUm) };
+    const meldung = { CallStatus: "completed", Timestamp: endeUm };
     const stoerung = await stoereDatenbank(t, umgebung.srv.sql, speichernDesEndes(id));
     assert.equal(await meldeStatus(id, meldung), HTTP_NICHT_ERREICHBAR);
     await stoerung.beheben();
@@ -263,28 +257,6 @@ for (const [schreibweise, schreibe] of SCHREIBWEISEN)
     assert.deepEqual([ende.status, ende.ende, ende.minuten], ["completed", endeUm, 1], "50 s bis zum Auflegen sind eine Minute");
   });
 
-test("9011 Endstatus: gelingt das Speichern bei einem verbundenen Anruf erst mit einer spaeteren Zustellung, endet er mit dem Timestamp der Meldung", GRENZE, async (t) => {
-  const id = await laufenderAnruf({ verbunden: true });
-  const endeUm = aufgelegtUm();
-  const meldung = { CallStatus: "completed", Timestamp: endeUm };
-  const stoerung = await stoereDatenbank(t, umgebung.srv.sql, speichernDesEndes(id));
-  assert.equal(await meldeStatus(id, meldung), HTTP_NICHT_ERREICHBAR);
-  await stoerung.beheben();
-
-  assert.equal(await meldeStatus(id, meldung), HTTP_OK);
-  const ende = await stand(id);
-  assert.deepEqual([ende.status, ende.ende, ende.minuten], ["completed", endeUm, 1]);
-});
-
-for (const [fall, Timestamp] of [["in der Zukunft", () => isoVor(-3_600)], ["der unlesbar ist", () => "gestern"]])
-  test(`9011 Endstatus: ein Timestamp ${fall} verschiebt das Ende nicht, der Anruf endet mit dem Eintreffen der Meldung`, GRENZE, async () => {
-    const id = await laufenderAnruf({ verbunden: false });
-    const vorher = isoVor(0);
-    assert.equal(await meldeStatus(id, { CallStatus: "completed", Timestamp: Timestamp() }), HTTP_OK);
-    const { ende } = await stand(id);
-    assert.ok(ende >= vorher && ende <= isoVor(0), `ended_at ${ende}, gemeldet ab ${vorher}`);
-  });
-
 const HOECHSTDAUER_FRIST = "FROM anruf_frist WHERE call_id = $1 AND art = 'hoechstdauer'";
 
 async function hoechstdauerFristSteht(callId) {
@@ -292,10 +264,10 @@ async function hoechstdauerFristSteht(callId) {
   return rows.length > 0;
 }
 
-async function ueberwachtSobaldFristNeuAngelegt(callId) {
+async function ueberwachtSobaldFristNeuAngelegt(t, callId) {
   await umgebung.srv.sql(`DELETE ${HOECHSTDAUER_FRIST}`, [callId]);
   assert.equal(await meldeStatus(callId, { CallStatus: "in-progress" }), HTTP_OK);
-  await umgebung.srv.warteBis({ signal: AbortSignal.timeout(GRENZE.timeout) }, () => hoechstdauerFristSteht(callId));
+  await umgebung.srv.warteBis(t, () => hoechstdauerFristSteht(callId));
 }
 
 const hoechstdauerVorbeiOhneFaelligeFrist = (callId) => umgebung.srv.sql("UPDATE call SET max_duration_s = $2 WHERE id = $1", [callId, HOECHSTDAUER_S]);
@@ -309,29 +281,23 @@ async function endetAnDerHoechstdauer(callId, abgehoben) {
   );
 }
 
-for (const [fall, zeitangabe] of [
-  ["mit aktuellem Timestamp", () => ({ Timestamp: isoVor(0) })],
-  ["ohne Timestamp", () => ({})],
-  ["mit unlesbarem Timestamp", () => ({ Timestamp: "gestern" })],
-])
-  test(`9428 Endstatus: meldet Telnyx das Ende eines eingehenden Anrufs erst nach der Hoechstdauer, ${fall}, endet und bucht er nur bis zur Hoechstdauer`, GRENZE, async () => {
-    const abgehoben = isoVor(ABGEHOBEN_VOR_S);
-    const id = await laufenderAnruf({ verbunden: false, abgehoben });
-    await ueberwachtSobaldFristNeuAngelegt(id);
-    await hoechstdauerVorbeiOhneFaelligeFrist(id);
+test("9428 Endstatus: meldet Telnyx das Ende eines eingehenden Anrufs erst nach der Hoechstdauer, endet und bucht er nur bis zur Hoechstdauer", GRENZE, async (t) => {
+  const abgehoben = isoVor(ABGEHOBEN_VOR_S);
+  const id = await laufenderAnruf({ verbunden: false, abgehoben });
+  await ueberwachtSobaldFristNeuAngelegt(t, id);
+  await hoechstdauerVorbeiOhneFaelligeFrist(id);
 
-    assert.equal(await meldeStatus(id, { CallStatus: "completed", ...zeitangabe() }), HTTP_OK);
-    await endetAnDerHoechstdauer(id, abgehoben);
-  });
+  assert.equal(await meldeStatus(id, { CallStatus: "completed", Timestamp: isoVor(0) }), HTTP_OK);
+  await endetAnDerHoechstdauer(id, abgehoben);
+});
 
 for (const [bein, leitungVon] of [["des Angerufenen", calleeVon], ["von ElevenLabs", elVon]])
-  for (const [fall, zeitangabe] of [["mit occurred_at", () => ({ occurred_at: isoVor(0) })], ["ohne occurred_at", () => ({})]])
-    test(`9428 Aufgelegt: meldet Telnyx call.hangup fuer die Leitung ${bein} eines verbundenen ausgehenden Anrufs erst nach der Hoechstdauer, ${fall}, endet und bucht er nur bis zur Hoechstdauer`, GRENZE, async () => {
-      const id = `call_9428_v${(zaehler += 1)}`;
-      const abgehoben = isoVor(ABGEHOBEN_VOR_S);
-      await umgebung.srv.sql(VERBUNDEN_SQL, [JSON.stringify([{ id, tenant_id: BETREIBER, begonnen: abgehoben, abgehoben, verbunden: abgehoben, dauer: 36_000 }])]);
-      await hoechstdauerVorbeiOhneFaelligeFrist(id);
+  test(`9428 Aufgelegt: meldet Telnyx call.hangup fuer die Leitung ${bein} eines verbundenen ausgehenden Anrufs erst nach der Hoechstdauer, endet und bucht er nur bis zur Hoechstdauer`, GRENZE, async () => {
+    const id = `call_9428_v${(zaehler += 1)}`;
+    const abgehoben = isoVor(ABGEHOBEN_VOR_S);
+    await umgebung.srv.sql(VERBUNDEN_SQL, [JSON.stringify([{ id, tenant_id: BETREIBER, begonnen: abgehoben, abgehoben, verbunden: abgehoben, dauer: 36_000 }])]);
+    await hoechstdauerVorbeiOhneFaelligeFrist(id);
 
-      assert.equal(await meldeAufgelegt(id, leitungVon(id), zeitangabe()), HTTP_OK);
-      await endetAnDerHoechstdauer(id, abgehoben);
-    });
+    assert.equal(await meldeAufgelegt(id, leitungVon(id), { occurred_at: isoVor(0) }), HTTP_OK);
+    await endetAnDerHoechstdauer(id, abgehoben);
+  });

@@ -314,42 +314,6 @@ const WERKZEUG_ARGUMENTE = {
   cancel_call: { call_id: BEENDET.id },
 };
 
-test("Kriterium 5: kein MCP-Werkzeug gibt das Transkript eines beendeten Anrufs aus", async () => {
-  const optionen = mitTexterzeugung({ consultAllowed: true, uiHost: { enabled: true }, language: "de" });
-  const gateway = http.createServer((req, res) => {
-    res.setHeader("content-type", "application/json");
-    const body = req.url.endsWith("/cancel")
-      ? { status: "cancelled" }
-      : { ...BEENDET, calls: [BEENDET], callId: BEENDET.id, event: "done", entries: [] };
-    res.end(JSON.stringify(body));
-  });
-  await new Promise((resolve) => gateway.listen(0, "127.0.0.1", resolve));
-  const vorher = process.env.GATEWAY_URL;
-  process.env.GATEWAY_URL = `http://127.0.0.1:${gateway.address().port}`;
-  const server = new McpServer({ name: "hermes-gv", version: "0.0.0" });
-  registerTools(server, optionen);
-  const [serverTransport, clientTransport] = InMemoryTransport.createLinkedPair();
-  const client = new Client({ name: "hermes-gv-client", version: "0.0.0" });
-  await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
-  try {
-    const { tools } = await client.listTools();
-    assert.ok(tools.length > 0);
-    for (const tool of tools) {
-      const antwort = await client.callTool({ name: tool.name, arguments: WERKZEUG_ARGUMENTE[tool.name] ?? {} });
-      const modellSichtbar = JSON.stringify({ content: antwort.content, structuredContent: antwort.structuredContent });
-      assert.doesNotMatch(modellSichtbar, new RegExp(MARKER), `${tool.name}: kein Transkript`);
-    }
-    const status = await client.callTool({ name: "get_call_status", arguments: { call_id: BEENDET.id, language: "de" } });
-    assert.deepEqual(status.structuredContent.last_transcript_lines, []);
-  } finally {
-    if (vorher === undefined) delete process.env.GATEWAY_URL;
-    else process.env.GATEWAY_URL = vorher;
-    await client.close();
-    await server.close();
-    await new Promise((resolve) => gateway.close(resolve));
-  }
-});
-
 test("#8555 K5.1: kein MCP-Werkzeug trägt den Gesprächsinhalt eines beendeten Anrufs irgendwo im Ergebnis, auch nicht im _meta; get_call_result hat im _meta nur hermes/locale und hermes/labels", async () => {
   const optionen = mitTexterzeugung({ consultAllowed: true, uiHost: { enabled: true }, language: "de" });
   const gateway = http.createServer((req, res) => {

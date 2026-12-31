@@ -7,6 +7,7 @@ import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { BASE_ENV, seedCall, seedState, TELNYX_TEST_SIGNATURE_HEADERS } from "../helpers.js";
 import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 import { setzeFrist } from "../gemeinsam/frist-setzen.js";
 import { INBOUND_FROM, INBOUND_TO, TRAEGER_SID, elInboundInitSpawnEnv, isoVor } from "../_iel-inbound-harness.js";
 
@@ -185,6 +186,22 @@ test("Meldet sich die KI nach dem Abheben 8 Sekunden lang nicht, wird der Anrufe
       await post(srv, `/voice/el-bein?callId=${WARTET_ID}`, { CallStatus: ANGENOMMEN });
       await srv.hintergrund.abwarten();
       await srv.uhr.vorstellen(NACH_DER_BINDUNGSFRIST_S * 1000);
+      await srv.hintergrund.starte("fristen");
+      await srv.hintergrund.abwarten();
+      assert.deepEqual(anfragen, [umleitungVon(WARTET_ID)]);
+    }, env);
+  });
+});
+
+test("Lässt sich die 8-Sekunden-Frist nach dem Abheben der KI nicht speichern, wird der wartende Anrufer nach der Frist umgeleitet, die seit dem Verbinden läuft", { timeout: ZEITGRENZE_MS }, async (t) => {
+  await mitTraegerAnbieter(async ({ anfragen, env }) => {
+    await mitServer([eingehend(WARTET_ID)], async (srv) => {
+      await srv.hintergrund.anhalten();
+      await setzeFrist(srv.sql, { callId: WARTET_ID, art: "uebergabe", um: isoVor(JUNG_S) });
+      const stoerung = await stoereDatenbank(t, srv.sql, { tabelle: "anruf_frist", bei: "INSERT", wenn: "NEW.art = 'uebergabe'" });
+      await post(srv, `/voice/el-bein?callId=${WARTET_ID}`, { CallStatus: ANGENOMMEN });
+      await srv.warteBis(t, async () => (await stoerung.treffer()) > 0);
+      await stoerung.beheben();
       await srv.hintergrund.starte("fristen");
       await srv.hintergrund.abwarten();
       assert.deepEqual(anfragen, [umleitungVon(WARTET_ID)]);

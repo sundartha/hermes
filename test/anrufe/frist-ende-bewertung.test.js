@@ -17,7 +17,7 @@ const NICHT_ERREICHBAR = "http://127.0.0.1:9";
 
 const anruf = (id, zusatz) => seedCall({ id, answeredAt: new Date().toISOString(), maxDurationS: MAX_DAUER_S, ...zusatz });
 
-test("Frist-Ende Bewertung: ein nach dem Start abgelaufener Anruf endet an der Hoechstdauer bei jeder Anrufart als completed", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Frist-Ende Bewertung: erreicht ein Anruf seine Hoechstdauer, endet er bei jeder Anrufart regulaer, ein- wie ausgehend, und nennt die Hoechstdauer als Grund", { timeout: ZEITGRENZE_MS }, async (t) => {
   const srv = await starteHermesAufTestdatenbank({
     env: { FRISTEN_TAKT_MS: "40", ANTHROPIC_BASE_URL: NICHT_ERREICHBAR, ANTHROPIC_API_KEY: "test-frist-ende-key" },
     seed: seedState({
@@ -25,6 +25,7 @@ test("Frist-Ende Bewertung: ein nach dem Start abgelaufener Anruf endet an der H
         anruf("call_el_mit", { costProfile: KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI, transcript: ZEILEN }),
         anruf("call_el_ohne", { costProfile: KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI, transcript: [] }),
         anruf("call_fremd", { transcript: ZEILEN }),
+        anruf("call_eingehend", { direction: "inbound", transcript: CALLER_ZEILEN }),
       ],
     }),
   });
@@ -33,29 +34,13 @@ test("Frist-Ende Bewertung: ein nach dem Start abgelaufener Anruf endet an der H
       const s = await srv.leseSpeicher();
       return s.calls.every((c) => c.status !== "active") && s;
     });
-    const statusVon = (id) => stand.calls.find((c) => c.id === id).status;
-    assert.equal(statusVon("call_el_mit"), "completed");
-    assert.equal(statusVon("call_el_ohne"), "completed");
-    assert.equal(statusVon("call_fremd"), "completed");
-    for (const c of stand.calls) assert.equal(c.failureReason, "max-duration-cap");
-  } finally {
-    await srv.stop();
-  }
-});
-
-test("Frist-Ende Bewertung: ein eingehender Anruf mit Anrufer-Zeilen endet an der Hoechstdauer als completed", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const srv = await starteHermesAufTestdatenbank({
-    env: { FRISTEN_TAKT_MS: "40", ANTHROPIC_BASE_URL: NICHT_ERREICHBAR, ANTHROPIC_API_KEY: "test-frist-ende-key" },
-    seed: seedState({ calls: [anruf("call_eingehend", { direction: "inbound", transcript: CALLER_ZEILEN })] }),
-  });
-  try {
-    const stand = await srv.warteBis(t, async () => {
-      const s = await srv.leseSpeicher();
-      return s.calls.every((c) => c.status !== "active") && s;
-    });
-    const eingehend = stand.calls.find((c) => c.id === "call_eingehend");
-    assert.equal(eingehend.status, "completed");
-    assert.equal(eingehend.failureReason, "max-duration-cap");
+    const enden = stand.calls.map(({ id, status, failureReason }) => ({ id, status, failureReason })).sort((a, b) => a.id.localeCompare(b.id));
+    assert.deepEqual(enden, [
+      { id: "call_eingehend", status: "completed", failureReason: "max-duration-cap" },
+      { id: "call_el_mit", status: "completed", failureReason: "max-duration-cap" },
+      { id: "call_el_ohne", status: "completed", failureReason: "max-duration-cap" },
+      { id: "call_fremd", status: "completed", failureReason: "max-duration-cap" },
+    ]);
   } finally {
     await srv.stop();
   }

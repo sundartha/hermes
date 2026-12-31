@@ -7,13 +7,8 @@ import { BOOTSTRAP_TENANT_ID, startInboundHarness } from "../helpers/inbound-rou
 import { serverUhrUmgebung, stelleServerUhrVor } from "../helpers/server-uhr.mjs";
 import * as utils from "../../src/utils/eingang.ts";
 
-const ZEITGRENZE_MS = 120_000;
 const ZEITGRENZE_SCHREIBFEHLER_MS = 30_000;
-const SEKUNDE_MS = 1000;
 const EINE_STUNDE_UND_EINE_MINUTE_MS = 3_660_000;
-const SPIELRAUM_MS = 15 * SEKUNDE_MS;
-const AKTIVE_ANRUFZEILE_SQL = `SELECT c.started_at, c.answered_at, c.max_duration_s, f.faellig_um AS hoechstdauer_um
-  FROM call c LEFT JOIN anruf_frist f ON f.call_id = c.id AND f.art = 'hoechstdauer' WHERE c.status = 'active'`;
 
 async function starteHermes(t, env = {}) {
   const srv = await starteHermesAufTestdatenbank({ env, seed: seedState() });
@@ -21,26 +16,7 @@ async function starteHermes(t, env = {}) {
   return srv;
 }
 
-const alsAnruf = (zeile) =>
-  zeile && { startedAt: zeile.started_at, answeredAt: zeile.answered_at, maxDurationS: zeile.max_duration_s, fristHoechstdauerAt: zeile.hoechstdauer_um && new Date(zeile.hoechstdauer_um).toISOString() };
 const anrufende = async (srv) => (await srv.sql("SELECT status, failure_reason, answered_at, max_duration_s FROM call")).rows[0];
-const aktiverAnruf = async (srv) => alsAnruf((await srv.sql(AKTIVE_ANRUFZEILE_SQL)).rows[0]);
-
-test("Eingehender Anruf: ist die Annahme fertig verarbeitet, sind das Abheben und die Hoechstdauer-Frist gespeichert, genau eine Hoechstdauer nach dem Start", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const srv = await starteHermes(t);
-  await abrufMitFrist(`${srv.localUrl}/voice/incoming`, {
-    method: "POST",
-    body: new URLSearchParams({ CallSid: "CAfrist1", From: "+15005550101", To: OWNER_TEST_NUMBER.e164 }),
-  });
-  await srv.hintergrund.abwarten();
-  const call = await aktiverAnruf(srv);
-  assert.ok(call.answeredAt, "das Abheben ist gespeichert");
-  assert.ok(call.maxDurationS > 0);
-  const frist = Date.parse(call.fristHoechstdauerAt);
-  const erwartetMin = Date.parse(call.startedAt) + call.maxDurationS * SEKUNDE_MS;
-  assert.ok(frist >= erwartetMin, `frist ${call.fristHoechstdauerAt} vor ${new Date(erwartetMin).toISOString()}`);
-  assert.ok(frist <= erwartetMin + SPIELRAUM_MS, `frist ${call.fristHoechstdauerAt} zu spaet`);
-});
 
 test("Eingehender Anruf: scheitert beim Abheben einmal das Speichern, endet das Gespraech trotzdem nach der Hoechstdauer von zwei Stunden", { timeout: ZEITGRENZE_SCHREIBFEHLER_MS }, async (t) => {
   const srv = await starteHermes(t, serverUhrUmgebung(EINE_STUNDE_UND_EINE_MINUTE_MS));

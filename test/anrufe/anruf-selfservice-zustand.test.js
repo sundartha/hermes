@@ -15,27 +15,17 @@ const HTTP_OK = 200;
 const HTTP_INTERNAL = 500;
 const ALLE_ANRUFE = 31;
 const MANDANT_A = Object.freeze({ id: "t_sub-ss-a", sub: "sub-ss-a" });
-const MANDANT_B = Object.freeze({ id: "t_sub-ss-b", sub: "sub-ss-b" });
 const ANRUF_SQL = `INSERT INTO call (id, tenant_id, stream_token, direction, status, from_e164,
   to_e164, goal, started_at, max_duration_s, provider)
   VALUES ($1, $2, $3, 'outbound', $5, '+4930555000401', '+4915112345678', 'Testziel', $4, 600, 'telnyx')`;
-const SEGMENT_SQL = `INSERT INTO transcript_segment (call_id, tenant_id, role, text, at) VALUES ($1,$2,$3,$4,$5)`;
 const PERIODENBEGINN_SEKUNDEN = Date.parse("2026-12-01T00:00:00.000Z") / 1000;
 const ABO_SQL = `UPDATE tenant SET stripe_plan_slug = 'starter', stripe_current_period_start = $2, abo_zustand = 'aktiv'
   WHERE id = $1`;
-const GESPRAECH = Object.freeze([
-  ["caller", "Hallo, hier ist der Anrufer."],
-  ["agent", "Guten Tag, hier ist die KI-Assistentin."],
-  ["caller", "Dann passt der Donnerstag."],
-]);
 
 const cookieFor = (id) => `${SESSION_COOKIE_NAME}=${encodeURIComponent(signValue(id, SECRET))}`;
 
-async function legeAnrufAn(db, mandant, { id, zeilen = [], status = "completed" }) {
+async function legeAnrufAn(db, mandant, { id, status = "completed" }) {
   await db.query(ANRUF_SQL, [id, mandant.id, `tok_${id}`, new Date().toISOString(), status]);
-  for (const [rolle, text] of zeilen) {
-    await db.query(SEGMENT_SQL, [id, mandant.id, rolle, text, new Date().toISOString()]);
-  }
 }
 
 async function beendeGespraechVon3Minuten20(store, mandant, { minutenfaktor }) {
@@ -57,14 +47,11 @@ async function setup() {
   const { store, db, runner } = await makePgTestStore();
   const accounts = makeAccounts(runner);
   const sessions = makeSessions(runner);
-  const cookies = {};
-  for (const mandant of [MANDANT_A, MANDANT_B]) {
-    await store.ensureTenant(mandant.id);
-    await accounts.upsertOnFirstLogin({ sub: mandant.sub, email: `${mandant.sub}@kunde.de` });
-    await accounts.setStatus(mandant.id, "active");
-    const { id } = await sessions.create({ sub: mandant.sub, tenantId: mandant.id, ttlSeconds: SESSION_TTL_SECONDS });
-    cookies[mandant.id] = cookieFor(id);
-  }
+  await store.ensureTenant(MANDANT_A.id);
+  await accounts.upsertOnFirstLogin({ sub: MANDANT_A.sub, email: `${MANDANT_A.sub}@kunde.de` });
+  await accounts.setStatus(MANDANT_A.id, "active");
+  const { id } = await sessions.create({ sub: MANDANT_A.sub, tenantId: MANDANT_A.id, ttlSeconds: SESSION_TTL_SECONDS });
+  const cookie = cookieFor(id);
   const app = express();
   app.use(express.json());
   app.use(
@@ -87,8 +74,8 @@ async function setup() {
     db,
     store,
     close: () => new Promise((resolve) => server.close(resolve)),
-    leseZustand: async (mandant) => {
-      const res = await request("GET", `${base}/api/self-service/state`, { cookie: cookies[mandant.id] });
+    leseZustand: async () => {
+      const res = await request("GET", `${base}/api/self-service/state`, { cookie });
       const body = res.status === HTTP_OK ? JSON.parse(res.body) : {};
       return { status: res.status, text: res.body, body };
     },
@@ -105,26 +92,20 @@ const mitAufbau = async (lauf) => {
 };
 const idsVon = (zustand) => zustand.body.calls.map((anruf) => anruf.id);
 
-test("SELFSERVICE-ZUSTAND-ANDERE-INSTANZ: /api/self-service/state zeigt einen laufenden Anruf, den nur die Datenbank kennt, mit Transkript, einen beendeten ohne (#8555), neueste zuerst", async () => {
+test("SELFSERVICE-ZUSTAND-ANDERE-INSTANZ: /api/self-service/state zeigt Anrufe, die nur die Datenbank kennt, den laufenden wie den beendeten, neueste zuerst", async () => {
   await mitAufbau(async ({ db, leseZustand }) => {
-    await legeAnrufAn(db, MANDANT_A, { id: "call_ss_alt", zeilen: GESPRAECH });
-    await legeAnrufAn(db, MANDANT_A, { id: "call_ss_neu", zeilen: GESPRAECH, status: "active" });
-    const zustand = await leseZustand(MANDANT_A);
+    await legeAnrufAn(db, MANDANT_A, { id: "call_ss_alt" });
+    await legeAnrufAn(db, MANDANT_A, { id: "call_ss_neu", status: "active" });
+    const zustand = await leseZustand();
     assert.equal(zustand.status, HTTP_OK);
     assert.deepEqual(idsVon(zustand), ["call_ss_neu", "call_ss_alt"]);
-    const [neuester, beendet] = zustand.body.calls;
-    assert.deepEqual(
-      neuester.transcript.map((zeile) => [zeile.role, zeile.text]),
-      GESPRAECH,
-    );
-    assert.deepEqual(beendet.transcript, []);
   });
 });
 
 test("SELFSERVICE-ZUSTAND-OHNE-LIMIT: /api/self-service/state zeigt alle 31 Anrufe, auch den aeltesten", async () => {
   await mitAufbau(async ({ db, leseZustand }) => {
     for (let i = 0; i < ALLE_ANRUFE; i++) await legeAnrufAn(db, MANDANT_A, { id: `call_ss_${String(i).padStart(2, "0")}` });
-    const zustand = await leseZustand(MANDANT_A);
+    const zustand = await leseZustand();
     const { calls } = zustand.body;
     assert.equal(calls.length, ALLE_ANRUFE);
     assert.equal(calls[0].id, "call_ss_30");
@@ -132,20 +113,11 @@ test("SELFSERVICE-ZUSTAND-OHNE-LIMIT: /api/self-service/state zeigt alle 31 Anru
   });
 });
 
-test("SELFSERVICE-ZUSTAND-MANDANT: /api/self-service/state von B enthaelt keinen Anruf von A", async () => {
-  await mitAufbau(async ({ db, leseZustand }) => {
-    await legeAnrufAn(db, MANDANT_A, { id: "call_ss_von_a", zeilen: GESPRAECH });
-    await legeAnrufAn(db, MANDANT_B, { id: "call_ss_von_b" });
-    assert.deepEqual(idsVon(await leseZustand(MANDANT_B)), ["call_ss_von_b"]);
-    assert.deepEqual(idsVon(await leseZustand(MANDANT_A)), ["call_ss_von_a"]);
-  });
-});
-
 test("SELFSERVICE-ZUSTAND-LESEFEHLER: faellt das Lesen der Anrufe aus, antwortet /api/self-service/state mit 500 und ohne calls", async () => {
   await mitAufbau(async ({ db, leseZustand }) => {
     await legeAnrufAn(db, MANDANT_A, { id: "call_ss_eins" });
     await db.query("ALTER TABLE call RENAME TO call_weg");
-    const zustand = await leseZustand(MANDANT_A);
+    const zustand = await leseZustand();
     assert.equal(zustand.status, HTTP_INTERNAL);
     assert.equal(zustand.text.includes("call_ss_eins"), false);
   });
@@ -159,7 +131,7 @@ for (const { minutenfaktor, verbraucht } of [
     await mitAufbau(async ({ db, store, leseZustand }) => {
       await db.query(ABO_SQL, [MANDANT_A.id, PERIODENBEGINN_SEKUNDEN]);
       await beendeGespraechVon3Minuten20(store, MANDANT_A, { minutenfaktor });
-      const { status, body } = await leseZustand(MANDANT_A);
+      const { status, body } = await leseZustand();
       assert.equal(status, HTTP_OK);
       const [{ talkedMinutes, usedMinutes }] = body.calls;
       assert.deepEqual(

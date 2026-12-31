@@ -3,6 +3,7 @@ import { applyStaticTranslations, fuelleText, t } from "../../lib/i18n.js";
 import { ladeStripe, stripeAussehen } from "../../lib/stripe-laden.js";
 import { landNamen, ordnungszahl, talkTimeSentence } from "../../lib/subscribe.js";
 import { meldeFokusWieEinEigenesFeld } from "./benutzung.js";
+import { bereiteGutscheinVor, zeigeGutschein } from "./gutschein.js";
 import { fuehrtVomKaufWeg, nachAblehnung } from "./hindernisse.js";
 import { bereiteFormularVor, melde } from "./kaufformular.js";
 import { betraege } from "./preise.js";
@@ -85,12 +86,14 @@ async function bestaetige(kauf, { name, email }, gezeigt) {
 async function bezahle(kauf, angaben) {
   const { actions } = kauf;
   const gezeigt = kauf.gezeigterPreis();
+  await kauf.gutschein.fertig();
+  if (kauf.verworfen()) return false;
   const karte = await actions.validateElements();
   if (kauf.verworfen()) return false;
   if (karte.type === "error") return melde("zahlungsHinweis", karte.error.message);
   const ablehnung = await haltZustimmungFest(actions, { kasse: kauf.kasse, email: angaben.email, fassung: kauf.fassung() });
   if (kauf.verworfen()) return false;
-  if (ablehnung) return nachAblehnung(ablehnung, { kauf, ansicht: kauf.ansicht, neueKasse: () => buchen(kauf.ansicht) });
+  if (ablehnung) return nachAblehnung(ablehnung, { kauf, ansicht: kauf.ansicht, neueKasse: kauf.neueKasse });
   return bestaetige(kauf, angaben, gezeigt);
 }
 
@@ -126,6 +129,7 @@ async function zeigeBestellung(plan, sitzung, ansicht) {
     }
     trageEin(werte);
     gezeigt = werte;
+    zeigeGutschein(stand);
     trageKurzsatzEin({ plan, werte, steuer: steuerZusatz(stand) });
     return true;
   };
@@ -133,11 +137,16 @@ async function zeigeBestellung(plan, sitzung, ansicht) {
   if (!zeige(geladen.actions.getSession())) return;
 
   let { fassung } = zustimmung;
+  const { actions } = geladen;
+  const istVerworfen = () => verworfen;
+  const neueKasse = () => buchen(ansicht);
   const kauf = {
-    actions: geladen.actions,
+    actions,
+    neueKasse,
+    gutschein: bereiteGutscheinVor({ actions, neueKasse, verworfen: istVerworfen }),
     zeige,
     gezeigterPreis: () => JSON.stringify(gezeigt),
-    verworfen: () => verworfen,
+    verworfen: istVerworfen,
     ansicht,
     kasse,
     fassung: () => fassung,

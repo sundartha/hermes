@@ -39,7 +39,6 @@ export const MCP_SUMMARY = "Der Termin am Donnerstag um zehn Uhr ist vereinbart.
 const POLL_TAKT_MS = 300;
 const HOECHSTDAUER_S = 120;
 export const HALTEZEIT_MS = 22000;
-export const LANGSAMER_START_MS = 5000;
 const SERVER_RUNDEN = 10;
 
 const gespraech = (status) => ({
@@ -85,7 +84,7 @@ function uhrBisZumUrteilVorstellen(t, srv, urteil) {
   return srv.warteBis(t, urteilBegonnen, [urteil]);
 }
 
-export async function mitEndendemAnruf(t, { startVerzoegerungMs = 0 }, run) {
+export async function mitEndendemAnruf(t, run) {
   const urteil = Object.assign(new EventEmitter(), { begonnen: false });
   const urteilTor = neuesTor();
   const modell = await lausche((req, res) => {
@@ -104,7 +103,7 @@ export async function mitEndendemAnruf(t, { startVerzoegerungMs = 0 }, run) {
     res.setHeader("content-type", "application/json");
     res.end(JSON.stringify(gespraech(beendet ? "done" : "processing")));
   });
-  const angelegtAm = new Date(nowSeconds() * MS_JE_S - startVerzoegerungMs).toISOString();
+  const angelegtAm = new Date(nowSeconds() * MS_JE_S).toISOString();
   const srv = await starteHermesAufTestdatenbank({
     env: {
       ...ENV,

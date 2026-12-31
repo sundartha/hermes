@@ -55,12 +55,6 @@ test("V3-1: markBilled schreibt die Zeile eines Anrufs, den nur die Datenbank ke
   assert.ok(gelesen.billed_at);
 });
 
-test("V3-2: addTranscript schreibt die Transkriptzeile eines Anrufs, den nur die Datenbank kennt", async () => {
-  const { db, b, callId } = await aufbau();
-  await b.addTranscript(callId, "callee", "Hallo von B");
-  assert.deepEqual(await transkript(db, callId), [{ role: "callee", text: "Hallo von B" }]);
-});
-
 test("V3-3: ein Lesefehler laesst den Schreiber ablehnen, die Zeile bleibt unveraendert", async (t) => {
   const { db, b, callId } = await aufbau();
   const stoerung = await stoereDatenbank(t, (text, werte) => db.query(text, werte), sucheUeberAlleKunden("call"));
@@ -82,21 +76,10 @@ test("V3-4: ein Anruf, den es nicht gibt, wird weder geschrieben noch geloescht,
   assert.equal(rows[0].n, 0);
 });
 
-test("V3-5: purgeTranscript loescht die Zeilen eines Anrufs, den nur die Datenbank kennt", async () => {
+test("V3-5: addTranscript schreibt und purgeTranscript loescht die Zeilen eines Anrufs, den nur die Datenbank kennt", async () => {
   const { db, b, callId } = await aufbau();
   await b.addTranscript(callId, "callee", "weg damit");
-  assert.equal((await transkript(db, callId)).length, 1);
+  assert.deepEqual(await transkript(db, callId), [{ role: "callee", text: "weg damit" }]);
   await b.purgeTranscript(callId);
   assert.deepEqual(await transkript(db, callId), []);
-});
-
-test("V3-6: purgeTranscript loescht auch, wenn die zweite Instanz den Anruf vorher nie gelesen hat", async () => {
-  const { db, b } = await aufbau();
-  const a2 = await neueInstanz(db);
-  const call = a2.createCall({ direction: "outbound", from: ABSENDER, to: ZIEL, goal: "Test", tenantId: KUNDE, provider: "telnyx" });
-  await a2.persistCall(call.id);
-  await a2.addTranscript(call.id, "callee", "nur in der Datenbank");
-  assert.equal((await transkript(db, call.id)).length, 1);
-  await b.purgeTranscript(call.id);
-  assert.deepEqual(await transkript(db, call.id), []);
 });

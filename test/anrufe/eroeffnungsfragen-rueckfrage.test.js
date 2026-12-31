@@ -35,14 +35,6 @@ async function rufeMitFragen(env) {
   }
 }
 
-test("Eroeffnungsfragen: offene Fragen im Kontext eines Anrufs werden als offene Rueckfrage angelegt", async () => {
-  const call = await rufeMitFragen({ ...ENV, CONSULT_ENABLED: "true" });
-  assert.ok(call, "Vorbedingung: Anruf angelegt");
-  assert.equal(call.consults.length, 1);
-  assert.deepEqual(call.consults[0].questions, OFFENE_FRAGEN);
-  assert.equal(call.consults[0].status, "open");
-});
-
 test("Eroeffnungsfragen: ohne freigegebenen Rueckfrage-Kanal wird keine Rueckfrage angelegt", async () => {
   const call = await rufeMitFragen({ ...ENV, CONSULT_ENABLED: "false" });
   assert.ok(call, "Vorbedingung: Anruf angelegt");

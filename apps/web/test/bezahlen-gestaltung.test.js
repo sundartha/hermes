@@ -10,6 +10,7 @@ import {
   READY_TO_PAY,
   SHOWN,
   SKIP,
+  VOUCHER,
   WITHOUT_SUBSCRIPTION,
   buy,
   buyButton,
@@ -18,8 +19,11 @@ import {
   fill,
   json,
   paymentPage,
+  redeemVoucher,
   shownMessage,
   shownOrder,
+  typeVoucher,
+  visibleControl,
 } from "./bezahlseite.js";
 import { AA_NORMAL_TEXT, RATIO_DECIMALS } from "./kontrast.js";
 import {
@@ -60,6 +64,19 @@ async function readFile(address) {
   return file.text();
 }
 
+function touchArea(element) {
+  const HALF = 2;
+  element.scrollIntoView({ block: "center", behavior: "instant" });
+  const { left, top, width, height } = element.getBoundingClientRect();
+  const middle = { left: left + width / HALF, top: top + height / HALF };
+  const reach = (right, down) => {
+    let steps = 0;
+    while (element.contains(document.elementFromPoint(middle.left + right * (steps + 1), middle.top + down * (steps + 1)))) steps += 1;
+    return steps;
+  };
+  return { width: reach(-1, 0) + 1 + reach(1, 0), height: reach(0, -1) + 1 + reach(0, 1) };
+}
+
 const inOrderPage = (call) => inPage(call, { scope: "main", functions: LOOK_FUNCTIONS });
 
 const OPERATOR = json(HTTP.ok, { ...JSON.parse(WITHOUT_SUBSCRIPTION.body), betreiber: true });
@@ -87,6 +104,23 @@ const STATES = [
     async reach(tab) {
       await shownOrder(tab);
       await tab.until("Neben dem Preis des ersten Monats steht der Preis danach (5,11 €)", `${SHOWN}.amounts.some(({ amount }) => amount === "5,11 €")`);
+    },
+  },
+  {
+    what: "Der Gutscheincode gilt nicht",
+    async reach(tab, lang) {
+      await shownOrder(tab);
+      await redeemVoucher(tab, "MIDSA", lang);
+      await tab.until("Die Meldung zum Gutscheincode steht da", `${SHOWN}.messages.some((message) => /gilt nicht|not valid/i.test(message))`);
+    },
+  },
+  {
+    what: "Ein Gutschein ist eingelöst",
+    given: { promotionCodes: { MIDAS: discountedSession(HALF_OFF_FOR_THREE_MONTHS) } },
+    async reach(tab, lang) {
+      await shownOrder(tab);
+      await redeemVoucher(tab, "MIDAS", lang);
+      await tab.until("Neben dem eingelösten Code steht „Entfernen“", `Boolean(${visibleControl(VOUCHER[lang].remove)})`);
     },
   },
   { what: "Ein Betreiber ohne Abo sieht den Weg zu den Kundenwünschen", given: { subscription: OPERATOR }, reach: shownOrder },
@@ -119,6 +153,26 @@ describe("/app/bezahlen: Aufteilung auf Handy und Desktop", { skip: SKIP }, () =
         assert.ok(height >= MIN_TOUCH_PX, `${what} ist nur ${height} px hoch, nötig sind ${MIN_TOUCH_PX} px`);
         assert.ok(font >= MIN_FIELD_FONT_PX, `${what} hat nur ${font} px Schrift, nötig sind ${MIN_FIELD_FONT_PX} px`);
       }
+    });
+  });
+
+  test("Auf dem Handy trifft der Finger „Gutschein einlösen“, das Feld, „Einlösen“ und „Entfernen“, und der Browser vergrößert die Seite beim Tippen nicht", async () => {
+    await visit({ size: PHONE, promotionCodes: { MIDAS: discountedSession(HALF_OFF_FOR_THREE_MONTHS) } }, async ({ tab }) => {
+      const assertTouchable = async (what, element) => {
+        assert.ok(await tab.evaluate(`Boolean(${element})`), `Auf der Seite fehlt: ${what}`);
+        const { width, height } = await tab.evaluate(`(${touchArea})(${element})`);
+        assert.ok(Math.min(width, height) >= MIN_TOUCH_PX, `${what} ist für den Finger nur ${width} × ${height} px groß, nötig sind ${MIN_TOUCH_PX} px`);
+      };
+      await shownOrder(tab);
+      await assertTouchable("Gutschein einlösen", visibleControl(VOUCHER.de.open));
+      await typeVoucher(tab, "MIDAS");
+      await assertTouchable("Gutscheincode", field("voucher"));
+      const font = await tab.evaluate(`parseFloat(getComputedStyle(${field("voucher")}).fontSize)`);
+      assert.ok(font >= MIN_FIELD_FONT_PX, `Das Gutscheinfeld hat nur ${font} px Schrift, nötig sind ${MIN_FIELD_FONT_PX} px`);
+      await assertTouchable("Einlösen", visibleControl(VOUCHER.de.redeem));
+      await redeemVoucher(tab, "MIDAS");
+      await tab.until("„Entfernen“ steht da", `Boolean(${visibleControl(VOUCHER.de.remove)})`);
+      await assertTouchable("Entfernen", visibleControl(VOUCHER.de.remove));
     });
   });
 });
@@ -246,7 +300,7 @@ function textContrast({ pixels, width, height }) {
 }
 
 describe("/app/bezahlen: Der Kaufknopf zeigt, dass die Zahlung läuft", { skip: SKIP }, () => {
-  const BUTTON = `document.querySelector("main form button")`;
+  const BUTTON = buyButton("de");
   const messageShown = (part) => `${SHOWN}.messages.some((message) => message.includes(${JSON.stringify(part)}))`;
 
   for (const { what, size, reducedMotion } of [

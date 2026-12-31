@@ -3,28 +3,22 @@ import { describe, test } from "node:test";
 import {
   EMAIL,
   HALF_OFF_FOR_THREE_MONTHS,
+  HALF_OFF_FOR_THREE_MONTHS_EN,
   NAME,
   SHOWN,
   SKIP,
   STARTER,
-  STARTER_EN,
   buy,
   confirmedPurchases,
   discountedSession,
   fill,
+  orderIn,
   paymentPage,
   sessionOf,
   shownOrder,
 } from "./bezahlseite.js";
 import { TAX_READY, amount, changeAtStripe, seenByStripe } from "./stripe-attrappe.js";
 
-const HALF_OFF_FOR_THREE_MONTHS_EN = {
-  first: { month: amount("€2.55"), setup: amount("€2.22"), today: amount("€4.77") },
-  off: { month: amount("€2.56"), setup: amount("€0.00"), today: amount("€2.56") },
-  next: amount("€2.55"),
-  recurring: { type: "repeating", durationInMonths: 3 },
-  regular: STARTER_EN,
-};
 const FIRST_MONTH_FREE = {
   first: { month: amount("0,00 €"), setup: amount("2,22 €"), today: amount("2,22 €") },
   off: { month: amount("5,11 €"), setup: amount("0,00 €"), today: amount("5,11 €") },
@@ -45,12 +39,6 @@ const HALF_OFF_THEN_DEARER = {
 };
 
 const visit = paymentPage();
-const isSentence = (row) => row.startsWith("Hermes ");
-
-function orderIn({ amounts }) {
-  const rows = amounts.map(({ row }) => row);
-  return { card: rows.filter((row) => !isSentence(row)), sentence: rows.find(isSentence) };
-}
 
 describe("/app/bezahlen: Mit Rabatt nennt die Bestellung den Preis des ersten Monats und den Preis danach", { skip: SKIP }, () => {
   for (const { what, browserLanguage, discount, card, says, neverSays } of [

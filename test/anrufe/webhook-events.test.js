@@ -109,6 +109,17 @@ for (const { fall, typ, start_time, occurred_at, gewaehltUm } of [
     assert.equal(telnyxWebhookEvents.parseCallControlEvent(meldung).gewaehltUm, gewaehltUm);
   });
 
+for (const [schreibweise, Timestamp, gemeldetUm] of [
+  ["nach ISO", "2026-01-15T10:30:00.123Z", "2026-01-15T10:30:00.123Z"],
+  ["mit Leerzeichen und Mikrosekunden", "2026-01-15 10:30:00.123456Z", "2026-01-15T10:30:00.123Z"],
+  ["nach RFC 2822", "Thu, 15 Jan 2026 10:30:00 +0000", "2026-01-15T10:30:00.000Z"],
+  ["als unlesbares Wort", "gestern", undefined],
+  ["gar nicht", undefined, undefined],
+])
+  test(`Telnyx nennt in der Statusmeldung den Zeitpunkt ${schreibweise}: gemeldet ist ${gemeldetUm}`, () => {
+    assert.equal(telnyxWebhookEvents.parseLifecycleEvent({ CallStatus: "completed", Timestamp }).gemeldetUm, gemeldetUm);
+  });
+
 test("Telnyx parseLifecycleEvent: Ursache als Zahl, Array, Objekt, null -> kein Feld; Text wird getrimmt", () => {
   for (const wert of [5, ["x"], { a: 1 }, null, undefined]) {
     const { diagnostics } = telnyxWebhookEvents.parseLifecycleEvent({ CallStatus: "completed", HangupCause: wert });
