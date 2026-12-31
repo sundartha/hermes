@@ -71,9 +71,10 @@ test("V3-3: ein Lesefehler laesst den Schreiber ablehnen, die Zeile bleibt unver
   assert.deepEqual(await transkript(db, callId), []);
 });
 
-test("V3-4: ein Anruf, den es nicht gibt, wird nicht geschrieben", async () => {
+test("V3-4: ein Anruf, den es nicht gibt, wird weder geschrieben noch geloescht, und niemand bekommt einen Fehler", async () => {
   const { db, b } = await aufbau();
   assert.equal(await b.addTranscript("call_gibt_es_nicht", "callee", "x"), undefined);
+  assert.equal(await b.purgeTranscript("call_gibt_es_nicht"), undefined);
   const { call } = { call: await b.markBilled("call_gibt_es_nicht") };
   assert.ok(!call?.billedAt);
   await kontext(db, KUNDE);

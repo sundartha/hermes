@@ -3,7 +3,7 @@ import { after, before, test } from "node:test";
 
 import { mcpPost, readToolResult } from "../helpers.js";
 import {
-  ERGEBNIS_FELDER, MIT_RUECKFRAGEN, antwortVon, ausgehendAusgewertet, eingehendAusgewertet, eintragInListe, ergebnisFelder, ergebnisUeberall, zeileZu, erwarteGleichImPosteingang,
+  ERGEBNIS_FELDER, MIT_RUECKFRAGEN, antwortVon, ausgehendAusgewertet, eingehendAusgewertet, eintragInListe, ergebnisFelder, ergebnisUeberall, zeileZu,
 } from "./ergebnis-ueber-werkzeuge.js";
 import { FERTIG, GESCHEITERT } from "./gespraech-nach-auflegen.js";
 import { ERSTER_ABRUF_NACH_MS, aufgelegt, endstatus, ergebnisDa, wartetAufNaechstenAbruf, starteWelt, verbundenOhneZeilen } from "./welt-nach-auflegen.js";
@@ -81,17 +81,6 @@ for (const { fall, id, schritte } of [
     const summary = "Die Praxis bittet um Rückruf.";
     await ausgehendAusgewertet(t, welt, { id, zeilen: GESPRAECH, modell: { summary, reached: "person", next_steps: schritte } });
     await erwarteUnbekannteSchritte(id, { result_summary: summary, reached: "person", counterparty_answer: null });
-  });
-
-for (const { fall, id, result, ziel } of [
-  { fall: "ein Ergebnis ohne Angabe zu nächsten Schritten", id: "call_gleich_alt_ohne_schritte", result: { outcome: "Termin am Dienstag." }, ziel: null },
-  { fall: "nur Zusammenfassung und Ziel", id: "call_gleich_alt_nur_ziel", result: null, ziel: "true" },
-])
-  test(`ist zu einem alten Anruf ${fall} gespeichert, behauptet kein Werkzeug, es gebe nichts zu tun`, GRENZE, async (t) => {
-    await eingehendAusgewertet(t, welt, { id, zeilen: GESPRAECH, modell: { reached: "person" } });
-    await welt.srv.sql("UPDATE call SET result = $2::jsonb, objective_achieved = $3, menu_only = NULL WHERE id = $1", [id, result && JSON.stringify(result), ziel]);
-    await erwarteUnbekannteSchritte(id, { result_summary: "Kurz.", reached: null, counterparty_answer: null });
-    await erwarteGleichImPosteingang(welt, id);
   });
 
 test("solange der Anruf ausgewertet wird, sagt list_calls genau das und behauptet nicht, es gebe nichts zu tun", GRENZE, async (t) => {

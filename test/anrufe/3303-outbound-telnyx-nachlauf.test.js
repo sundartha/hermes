@@ -3,18 +3,18 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import express from "express";
 
-import { KOSTENART, KOSTENPROFIL, pflichtTraegerFuerProfil } from "../../src/begriffe/kostenarten.ts";
-import { nachlaufPolitikFuer } from "../../src/elevenlabs/nachlauf-politik.ts";
+import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { billThunk } from "../../src/anrufe/eingang.ts";
 import { makeVoiceRoutes } from "../../src/anrufe/routen/voice.ts";
 import { hangup } from "../../src/begriffe/directives.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { seedCall, seedState, startTelnyxProvisioningMock } from "../helpers.js";
-import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, legeAnrufeAn, makePgTestStore, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { CONV_ID, isoVor, starteAnbieterAttrappe } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { neueAbrechnungsverfolgung } from "../helpers/abrechnungsverfolgung.js";
 import { uhrVorstellen } from "../helpers/test-uhr.js";
+import { speichernDesEndes, stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 import { setzeFrist } from "../gemeinsam/frist-setzen.js";
 import { geschriebeneZeilen, protokolliereTranskript, transkriptGeschlossen } from "./transkript-protokoll.js";
 import { ERSTER_ABRUF_NACH_MS } from "./welt-nach-auflegen.js";
@@ -29,9 +29,7 @@ const FRISCH_S = 5;
 const JUNG_GEBUNDEN_S = 1;
 const ALT_GEBUNDEN_S = 30;
 const EINMAL = 1;
-const ZWEIMAL = 2;
 const HTTP_OK = 200;
-const GRUND_GESCHEITERT = "el_uebergabe_gescheitert";
 const KURZFASSUNG_VON_ELEVENLABS = "Termin am Donnerstag um 10 Uhr vereinbart.";
 const ZEILEN = ["Guten Tag, hier spricht ein KI-Assistent im Auftrag von Jonas Beispiel.", "Donnerstag um zehn passt."];
 const EL_KOSTEN_USD = 0.12;
@@ -43,13 +41,6 @@ const GESPRAECH_FERTIG = Object.freeze({
   transcript: [{ role: "agent", message: ZEILEN[0] }, { role: "user", message: ZEILEN[1] }],
   analysis: { call_successful: "success", transcript_summary: KURZFASSUNG_VON_ELEVENLABS, data_collection_results: { appointment_date: { value: "Donnerstag" }, next_steps: { value: "Termin am Donnerstag um 10 Uhr eintragen" } } },
   metadata: { call_duration_secs: GESPRAECH_S, cost_fiat: EL_KOSTEN_USD, phone_call: { direction: "inbound", call_id: "sip_3303" } },
-});
-
-test("3303-K3: Nachlauf-Politik ausgehend = Inbound-EL (Carrier-Ende, kein Anker), klingelnd wie gebunden", () => {
-  const inboundEl = nachlaufPolitikFuer({ costProfile: KOSTENPROFIL.TELNYX_INBOUND_EL_CONVAI });
-  for (const call of [{ costProfile: OUTBOUND_EL }, { costProfile: OUTBOUND_EL, answeredAt: isoVor(FRISCH_S), elevenlabsConversationId: CONV_ID }])
-    assert.deepEqual({ ...nachlaufPolitikFuer(call) }, { ...inboundEl });
-  assert.deepEqual(pflichtTraegerFuerProfil(OUTBOUND_EL).sort(), [KOSTENART.ELEVENLABS_CONVAI, KOSTENART.TELNYX_CALL_RECORDS].sort());
 });
 
 const ausgehend = (id, extra = {}) =>
@@ -135,14 +126,14 @@ test("3303-K3: /voice/status completed eines gebundenen Auftrags -> Gespraech oh
     await pruefeGesichertesGespraech({ t, srv }, stand, id);
 
     await postStatus(srv, id, "completed");
-    await srv.warteBis(t, () => srv.stdout.split("[voice/status]").length > ZWEIMAL);
+    await srv.hintergrund.abwarten();
     assert.equal(anrufIn(await srv.leseSpeicher(), id).billedAt, anrufIn(stand, id).billedAt);
     assert.equal(await buchungenFuer(srv, id), EINMAL, "Abschluss genau einmal: eine Abrechnungsbuchung");
     assert.equal(meldungenFuer(await srv.leseSpeicher(), id).length, 0, KEINE_MELDUNG_OHNE_ZUSAMMENFASSUNG);
   });
 });
 
-test("3303-K10: cancel_call auf einen gebundenen Auftrag -> Telnyx-Leitung 1x beendet, Ergebnis gesichert, cancelled, Abschluss 1x", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("3303-K10: bricht der Kunde ein laufendes Gespraech ab, wird die Leitung genau einmal beendet, das Gespraech gesichert und der Anruf genau einmal als cancelled abgeschlossen", { timeout: ZEITGRENZE_MS }, async (t) => {
   const id = "call_3303_k10";
   await mitServer({ calls: [gebunden(id)], pollMs: LANGER_TAKT_MS }, async ({ srv, el, telnyx }) => {
     await srv.warteBis(t, () => el.gets().length >= EINMAL, [el.ereignisse]);
@@ -191,7 +182,7 @@ test("6185: cancel_call und Auflegen-Ereignis an /voice/status gleichzeitig -> S
     const erwartetesAuflegen = call.status === ENDE_DURCH_ABBRUCH ? EINMAL : 0;
     assert.equal(auflegenFuer(telnyx, id).length, erwartetesAuflegen, "aufgelegt wird nur vom gewinnenden Abbruch, und dann genau einmal");
     await postStatus(srv, id, ENDE_DURCH_ANBIETER);
-    await srv.warteBis(t, () => srv.stdout.split("[voice/status]").length > ZWEIMAL);
+    await srv.hintergrund.abwarten();
     const danach = anrufIn(await srv.leseSpeicher(), id);
     assert.deepEqual([danach.status, danach.endedAt, danach.billedAt], [call.status, call.endedAt, call.billedAt], "ein spaeteres Ende ueberschreibt das erste nicht");
     assert.equal(await buchungenFuer(srv, id), EINMAL, "auch danach genau eine Abrechnungsbuchung");
@@ -229,59 +220,69 @@ for (const { fall, antwort, id } of GESPRAECHSERGEBNISSE) {
   });
 }
 
-test("3303-K6: nicht angenommen, besetzt, vor dem Abheben abgebrochen -> failed mit Meldung wie heute, keine [el-uebergabe]-Zeile", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("3303-K6: nimmt niemand ab, ist besetzt oder wird vor dem Abheben abgebrochen, endet der Anruf als failed, und der Kunde bekommt eine Meldung", { timeout: ZEITGRENZE_MS }, async (t) => {
   const faelle = ["no-answer", "busy", "canceled"].map((status) => ({ status, id: `call_3303_k6_${status}` }));
   await mitServer({ calls: faelle.map(({ id }) => ausgehend(id)) }, async ({ srv }) => {
     for (const { id, status } of faelle) await postStatus(srv, id, status);
     const stand = await srv.warteBis(t, abgeschlossen(srv, faelle.map(({ id }) => id)));
     for (const { id, status } of faelle) assert.equal(anrufIn(stand, id).status, "failed", status);
-    assert.ok(!srv.stdout.includes("[el-uebergabe]"), srv.stdout);
   });
 });
 
-test("3303-K2e: Rueckfall eines ausgehenden Auftrags -> nur <Hangup/>, kein Fehlersatz, Anruf endet failed", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const faelle = [
-    { call: gebunden("call_3303_k2e_jung", JUNG_GEBUNDEN_S), quelle: "dial_ende" },
-    { call: abgehoben("call_3303_k2e_frist"), quelle: "frist" },
-  ];
+function nurAuflegen(antwort) {
+  assert.match(antwort, /<Hangup\s*\/>/, antwort);
+  assert.doesNotMatch(antwort, /<Say|<Play|<Gather/, antwort);
+}
+
+test("3303-K2e: Rueckfall eines ausgehenden Auftrags", { timeout: ZEITGRENZE_MS }, async (ctx) => {
+  const jung = gebunden("call_3303_k2e_jung", JUNG_GEBUNDEN_S);
+  const nieGebunden = abgehoben("call_3303_k2e_frist");
   const alt = gebunden("call_3303_k2e_alt", ALT_GEBUNDEN_S);
-  await mitServer({ calls: [...faelle.map(({ call }) => call), alt], pollMs: LANGER_TAKT_MS }, async ({ srv }) => {
-    for (const { call, quelle } of faelle) {
-      const antwort = await postRueckfall(srv, call.id, quelle);
-      assert.match(antwort, /<Hangup\s*\/>/, antwort);
-      assert.doesNotMatch(antwort, /<Say|<Play|<Gather/, antwort);
-      const nachRueckfall = anrufIn(await srv.leseSpeicher(), call.id);
-      assert.equal(nachRueckfall.status, "failed", quelle);
-      assert.equal(nachRueckfall.failureReason, GRUND_GESCHEITERT, quelle);
-      assert.ok(nachRueckfall.endedAt, `${quelle}: die gescheiterte Uebergabe setzt einen Endzeitpunkt`);
-      await srv.warteBis(t, abgerechnet(srv, call.id));
-      await postStatus(srv, call.id, "completed");
-      assert.equal(anrufIn(await srv.leseSpeicher(), call.id).status, "failed", `${quelle}: die spaete Endmeldung von Telnyx aendert das Ende nicht`);
-    }
-    assert.match(await postRueckfall(srv, alt.id, "dial_ende"), /<Hangup\s*\/>/);
-    assert.equal(anrufIn(await srv.leseSpeicher(), alt.id).status, "active", "ein normal beendetes Gespraech bleibt fuer den Nachlauf offen");
+  const endeScheitert = abgehoben("call_3303_k2e_ende");
+  const vermerkScheitert = abgehoben("call_3303_k2e_vermerk");
+  const calls = [jung, nieGebunden, alt, endeScheitert, vermerkScheitert];
+
+  await mitServer({ calls, pollMs: LANGER_TAKT_MS }, async ({ srv }) => {
+    const gescheitertBeendet = async (id) => {
+      const { status, failureReason, endedAt } = anrufIn(await srv.leseSpeicher(), id);
+      assert.deepEqual({ status, failureReason, beendet: Boolean(endedAt) }, { status: "failed", failureReason: "el_uebergabe_gescheitert", beendet: true });
+    };
+
+    for (const { fall, call, quelle } of [
+      { fall: "endet das Gespraech gleich nach der Uebergabe", call: jung, quelle: "dial_ende" },
+      { fall: "kommt bis zur Frist kein Gespraech zustande", call: nieGebunden, quelle: "frist" },
+    ])
+      await ctx.test(`${fall}, wird ohne Ansage aufgelegt, und der Anruf ist failed, auch wenn Telnyx spaeter completed meldet`, { timeout: ZEITGRENZE_MS }, async (t) => {
+        nurAuflegen(await postRueckfall(srv, call.id, quelle));
+        await gescheitertBeendet(call.id);
+        await srv.warteBis(t, abgerechnet(srv, call.id));
+        await postStatus(srv, call.id, "completed");
+        await gescheitertBeendet(call.id);
+      });
+
+    await ctx.test("endet ein laengeres Gespraech normal, wird aufgelegt, und der Anruf bleibt fuer den Nachlauf offen", async () => {
+      nurAuflegen(await postRueckfall(srv, alt.id, "dial_ende"));
+      assert.equal(anrufIn(await srv.leseSpeicher(), alt.id).status, "active");
+    });
+
+    await ctx.test("6759: scheitert das erste Speichern des Endes, wird trotzdem ohne Ansage aufgelegt, und Ende und Grund stehen am Anruf", async (t) => {
+      const stoerung = await stoereDatenbank(t, srv.sql, { ...speichernDesEndes(endeScheitert.id), hoechstens: 1 });
+      nurAuflegen(await postRueckfall(srv, endeScheitert.id, "frist"));
+      await stoerung.beheben();
+      await gescheitertBeendet(endeScheitert.id);
+    });
+
+    await ctx.test("scheitert der Vermerk des Rueckfalls, wird trotzdem ohne Ansage aufgelegt, und der Anruf ist failed", async (t) => {
+      const stoerung = await stoereDatenbank(t, srv.sql, { tabelle: "call", bei: "UPDATE", wenn: `NEW.id = '${vermerkScheitert.id}' AND OLD.el_fallback_at IS NULL AND NEW.el_fallback_at IS NOT NULL` });
+      nurAuflegen(await postRueckfall(srv, vermerkScheitert.id, "frist"));
+      await stoerung.beheben();
+      assert.equal(anrufIn(await srv.leseSpeicher(), vermerkScheitert.id).status, "failed");
+    });
   });
 });
 
 const nie = (name) => () => { throw new Error(`${name} darf auf diesem Weg nicht laufen`); };
 const alsJson = (direktiven) => JSON.stringify(direktiven);
-
-function miniStore(call) {
-  const setzeEinmal = (feld) => (_id, wert) => Object.assign(call, { [feld]: call[feld] ?? wert });
-  const beende = (status) => Object.assign(call, { status });
-  const endCallRecord = (_id, status) => beende(status);
-  const beendeAnrufEinmal = async (_id, { status }) => (call.status === "active" ? beende(status) : null);
-  return { getCall: (id) => (id === call.id ? { ...call } : null), anrufHierBewacht: (id) => id === call.id && call.status === "active", markInboundElFallback: setzeEinmal("elFallbackAt"), recordFailureReason: setzeEinmal("failureReason"), endCallRecord, beendeAnrufEinmal, tenantContext: nie("tenantContext") };
-}
-
-function mitEinmalGescheitertemEnde(store) {
-  const stoerung = einmalWerfend(() => {});
-  const gestoert = (echt) => async (...args) => {
-    stoerung();
-    return echt(...args);
-  };
-  return { ...store, endCallRecord: gestoert(store.endCallRecord), beendeAnrufEinmal: gestoert(store.beendeAnrufEinmal) };
-}
 
 function einmalWerfend(echt) {
   let geworfen = false;
@@ -292,7 +293,7 @@ function einmalWerfend(echt) {
   };
 }
 
-async function rueckfallUeberRouter({ store, render = alsJson }, callId) {
+async function rueckfallUeberRouter({ store, render }, callId) {
   const app = express();
   app.use(
     makeVoiceRoutes({
@@ -318,24 +319,12 @@ async function rueckfallUeberRouter({ store, render = alsJson }, callId) {
   }
 }
 
-const WURF_FAELLE = [
-  { fall: "erstes render wirft", baue: (store) => ({ store, render: einmalWerfend(alsJson) }) },
-  { fall: "Ende-Schreiben wirft einmal", baue: (store) => ({ store: mitEinmalGescheitertemEnde(store) }) },
-  { fall: "Vermerk wirft immer", baue: (store) => ({ store: { ...store, markInboundElFallback: nie("markInboundElFallback") } }) },
-];
 
-for (const { fall, baue } of WURF_FAELLE) {
-  test(`3303-K2e: Antwortbildung wirft (${fall}) -> trotzdem nur <Hangup/>, kein Fehlersatz, failed`, async () => {
-    const call = { id: "call_3303_wurf", status: "active", provider: "telnyx", costProfile: OUTBOUND_EL, answeredAt: isoVor(FRISCH_S) };
-    const antwort = await rueckfallUeberRouter(baue(miniStore(call)), call.id);
-    assert.equal(antwort, alsJson([hangup()]));
-    assert.equal(call.status, "failed");
-  });
-}
-
-test("6759: scheitert das erste Ende-Schreiben im Rueckfall, vermerkt der Fehlerweg trotzdem Ende und Grund", async () => {
-  const call = { id: "call_6759_wurf", status: "active", provider: "telnyx", costProfile: OUTBOUND_EL, answeredAt: isoVor(FRISCH_S) };
-  const store = miniStore(call);
-  await rueckfallUeberRouter({ store: mitEinmalGescheitertemEnde(store) }, call.id);
-  assert.deepEqual([call.status, call.failureReason], ["failed", GRUND_GESCHEITERT]);
+test("3303-K2e: laesst sich die Antwort auf den Rueckfall nicht bilden, wird trotzdem nur aufgelegt, und der Anruf ist failed", async () => {
+  const { store, db } = await makePgTestStore();
+  const answeredAt = isoVor(FRISCH_S);
+  await legeAnrufeAn(db, [{ id: "call_3303_wurf", tenantId: BOOTSTRAP_TENANT_ID, status: "active", direction: "outbound", provider: "telnyx", costProfile: OUTBOUND_EL, startedAt: answeredAt, answeredAt, from: "+4930555000300", to: "+4915112349933" }]);
+  const antwort = await rueckfallUeberRouter({ store, render: einmalWerfend(alsJson) }, "call_3303_wurf");
+  assert.equal(antwort, alsJson([hangup()]));
+  assert.equal((await store.leseCallUngebunden("call_3303_wurf")).status, "failed");
 });

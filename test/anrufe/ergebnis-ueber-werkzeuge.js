@@ -87,7 +87,7 @@ export async function ergebnisTeile(welt, callId) {
   return { ...teile(ergebnis), summary: ergebnis.result_summary };
 }
 
-export async function erwarteGleichImPosteingang(welt, callId) {
+async function erwarteGleichImPosteingang(welt, callId) {
   const { structuredContent } = await antwortVon(welt, "get_call_result", { call_id: callId, language: "de" });
   const eintrag = await eintragImPosteingang(welt, callId);
   assert.deepEqual(ergebnisFelder("check_inbox", eintrag), ergebnisFelder("get_call_result", structuredContent), "check_inbox sagt dasselbe wie get_call_result");

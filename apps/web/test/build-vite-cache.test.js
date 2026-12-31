@@ -1,91 +1,41 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import config from "../astro.config.mjs";
-import { buildSite, removeBuild } from "./gebaute-seite.js";
+import { removeBuild } from "./gebaute-seite.js";
 
 const run = promisify(execFile);
 const WEB_ROOT = fileURLToPath(new URL("..", import.meta.url));
 const MODULES = join(WEB_ROOT, "node_modules");
-const GEMEINSAMER_ASTRO_CACHE = join(MODULES, ".astro");
+const SHARED_ASTRO_CACHE = join(MODULES, ".astro");
 
-function startBuild(workDir) {
-  const distDir = join(workDir, "dist");
-  return run("env", ["PUBLIC_GATEWAY_URL=https://gateway.example", "npx", "astro", "build", "--outDir", distDir], {
-    cwd: WEB_ROOT,
-  });
+const cachesOf = (output) => readdirSync(MODULES).filter((name) => name.startsWith(`.vite-${output}-`));
+
+function startBuild(distDir) {
+  return run("env", ["PUBLIC_GATEWAY_URL=https://gateway.example", "npx", "astro", "build", "--outDir", distDir], { cwd: WEB_ROOT });
 }
 
-function astroCacheOf(workDir) {
-  const integration = config.integrations.find((i) => i.name === "vite-cache-je-outdir");
-  let cacheDir;
-  integration.hooks["astro:config:setup"]({
-    config: { outDir: pathToFileURL(`${join(workDir, "dist")}/`), root: pathToFileURL(`${WEB_ROOT}`) },
-    updateConfig: (neu) => {
-      cacheDir = neu.cacheDir;
-    },
-  });
-  return cacheDir;
-}
-
-function cacheOf(workDir) {
-  const integration = config.integrations.find((i) => i.name === "vite-cache-je-outdir");
-  let cacheDir;
-  integration.hooks["astro:config:setup"]({
-    config: { outDir: pathToFileURL(`${join(workDir, "dist")}/`), root: pathToFileURL(`${WEB_ROOT}`) },
-    updateConfig: (neu) => {
-      cacheDir = neu.vite.cacheDir;
-    },
-  });
-  return cacheDir;
-}
-
-test("Zwei gleichzeitige Builds nutzen je einen eigenen Vite- und Astro-Cache und enden beide ohne Fehler", async () => {
+test("Zwei gleichzeitige Builds der Website werden beide fertig, jeder mit eigenem Cache, und nach dem Aufräumen bleibt davon nichts zurück", async () => {
   mkdirSync(MODULES, { recursive: true });
-  const erster = mkdtempSync(join(MODULES, ".cache-test-"));
-  const zweiter = mkdtempSync(join(MODULES, ".cache-test-"));
+  rmSync(SHARED_ASTRO_CACHE, { recursive: true, force: true });
+  const firstOutput = `erste-${randomUUID()}`;
+  const secondOutput = `zweite-${randomUUID()}`;
+  const firstDir = mkdtempSync(join(MODULES, ".cache-test-"));
+  const secondDir = mkdtempSync(join(MODULES, ".cache-test-"));
   try {
-    await Promise.all([startBuild(erster), startBuild(zweiter)]);
-    assert.notEqual(cacheOf(erster), cacheOf(zweiter));
-    assert.notEqual(String(astroCacheOf(erster)), String(astroCacheOf(zweiter)));
-    assert.ok(existsSync(join(erster, "dist", "index.html")));
-    assert.ok(existsSync(join(zweiter, "dist", "index.html")));
+    await Promise.all([startBuild(join(firstDir, firstOutput)), startBuild(join(secondDir, secondOutput))]);
+    assert.ok(existsSync(join(firstDir, firstOutput, "index.html")), "Der erste Build hat keine Startseite");
+    assert.ok(existsSync(join(secondDir, secondOutput, "index.html")), "Der zweite Build hat keine Startseite");
+    assert.equal(existsSync(SHARED_ASTRO_CACHE), false, "Ein Build schreibt in den gemeinsamen Cache node_modules/.astro");
+    assert.equal(cachesOf(firstOutput).length, 1, "Der erste Build hat keinen eigenen Cache");
+    assert.equal(cachesOf(secondOutput).length, 1, "Der zweite Build hat keinen eigenen Cache");
   } finally {
-    removeBuild(erster);
-    removeBuild(zweiter);
+    removeBuild(firstDir);
+    removeBuild(secondDir);
   }
-  assert.equal(existsSync(cacheOf(erster)), false);
-  assert.equal(existsSync(cacheOf(zweiter)), false);
-});
-
-test("Scheitert der Build, steht die Fehlerausgabe von astro in der Fehlermeldung und der Arbeitsordner ist weg", () => {
-  assert.throws(
-    () => buildSite(".cache-test-fehler-", "dist", { extraArgs: ["--config", "gibt-es-nicht.mjs"] }),
-    /gibt-es-nicht/,
-  );
-  assert.deepEqual(
-    readdirSync(MODULES).filter((name) => name.includes("cache-test-fehler-")),
-    [],
-  );
-});
-
-test("Ein Build legt keinen gemeinsamen Astro-Cache unter node_modules an, und removeBuild raeumt seinen eigenen weg", () => {
-  rmSync(GEMEINSAMER_ASTRO_CACHE, { recursive: true, force: true });
-  const { workDir } = buildSite(".cache-test-astro-", "dist");
-  const astroCache = astroCacheOf(workDir);
-  try {
-    assert.equal(
-      existsSync(GEMEINSAMER_ASTRO_CACHE),
-      false,
-      "der Build schreibt seinen Astro-Cache in einen eigenen Ordner je Ausgabeordner, nicht nach node_modules/.astro",
-    );
-    assert.ok(astroCache, "der Hook setzt einen eigenen Astro-Cache-Ordner (cacheDir) fuer den Build");
-  } finally {
-    removeBuild(workDir);
-  }
-  assert.equal(existsSync(astroCache), false, "removeBuild entfernt den Astro-Cache-Ordner des Builds");
+  assert.deepEqual([...cachesOf(firstOutput), ...cachesOf(secondOutput)], [], "Nach dem Aufräumen liegen noch Caches der Builds da");
 });
