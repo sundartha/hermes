@@ -72,3 +72,21 @@ test("das Belegen der zwei Plaetze eines ausgehenden Anrufs bricht nach 5 Sekund
   const fristen = (await beobachtet(db)).map(({ anweisung, sperre }) => ({ anweisung, sperre }));
   assert.deepEqual(fristen, [{ anweisung: "5s", sperre: "5s" }, { anweisung: "5s", sperre: "5s" }]);
 });
+
+test("das Anlegen eines ausgehenden Anrufs bricht nach 5 Sekunden ab, statt den Kunden auf eine gehaltene Sperre warten zu lassen", async () => {
+  const db = await datenbankMitKunde(KUNDE);
+  const { store } = await instanzAuf(db);
+  await db.exec(beobachtungSql("INSERT ON call"));
+
+  const ergebnis = await store.beanspruecheAnruf({
+    felder: { direction: "outbound", from: "+4930555000901", to: "+4915112340901", goal: "Termin", tenantId: KUNDE, provider: "telnyx" },
+    tenantId: KUNDE,
+    platz: { tenantId: KUNDE, weg: "telnyx", hoechstzahlKunde: 5 },
+    wartet: false,
+    pruefe: async () => null,
+    messung: { stoppeSperre: () => {}, teil: (_name, lauf) => lauf() },
+  });
+
+  assert.equal(ergebnis.call?.to, "+4915112340901", "der Anruf ist angelegt");
+  assert.deepEqual(await beobachtet(db), FUENF_SEKUNDEN_ALS_KUNDE);
+});

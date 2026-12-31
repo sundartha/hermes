@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { warteBis } from "../pg-helpers.js";
+import { ersterAbrufNachAuflegen } from "./erster-abruf-nach-auflegen.js";
 import { postgresVorhanden } from "./hermes-mit-postgres.js";
 import { brecheAb, mitZweiInstanzenUndGespraechsende, sendeEnde } from "./zwei-instanzen-kernwege-hilfen.js";
 
@@ -14,12 +15,15 @@ const GESPRAECH = Object.freeze([
 ]);
 
 const ZEILEN_SQL = "SELECT count(*)::int AS anzahl FROM transcript_segment WHERE call_id = $1";
+const VERBUNDEN_SQL = "SELECT count(bridged_at)::int AS anzahl FROM call WHERE id = $1";
 const BENACHRICHTIGUNG_SQL = "SELECT count(*)::int AS anzahl FROM notification WHERE call_id = $1";
 
 const anzahlBis = (t, { sql, aenderungen }, { abfrage, callId, mindestens }) =>
   warteBis(t, { quellen: [aenderungen] }, async () => (await sql(abfrage, [callId])).rows[0].anzahl >= mindestens);
 
 const vorspannGesprochen = (t, hermes, callId) => anzahlBis(t, hermes, { abfrage: ZEILEN_SQL, callId, mindestens: 1 });
+
+const verbunden = (t, hermes, callId) => anzahlBis(t, hermes, { abfrage: VERBUNDEN_SQL, callId, mindestens: 1 });
 
 const endeVerarbeitet = (t, hermes, { callId, mindestens }) =>
   anzahlBis(t, hermes, { abfrage: BENACHRICHTIGUNG_SQL, callId, mindestens });
@@ -61,8 +65,10 @@ test("T9 Ende auf A, danach Abbruch auf B: der beendete Anruf bleibt beendet und
   await mitZweiInstanzenUndGespraechsende(t, async ({ a, b, sql, rufeAn, beendeGespraech, aenderungen }) => {
     const callId = await rufeAn(a);
     await vorspannGesprochen(t, { sql, aenderungen }, callId);
+    await verbunden(t, { sql, aenderungen }, callId);
     beendeGespraech(`conv_${callId}`, GESPRAECH);
     await sendeEnde(a, callId);
+    await ersterAbrufNachAuflegen(t, { instanzen: [a, b], sql, aenderungen, callId });
     await endeVerarbeitet(t, { sql, aenderungen }, { callId, mindestens: 1 });
     const nachEnde = await zeile(sql, callId);
     assert.notEqual(nachEnde.status, "active");

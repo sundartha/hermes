@@ -75,7 +75,6 @@ const ZWEIMAL = 2;
 const ALT_GEBUNDEN_S = 10;
 const JUNG_VORSPRUNG_MS = 60_000;
 const SCHNELLER_POLL_MS = 100;
-const RUHE_NACH_BOOT_MS = 600;
 const FRIST_UEBERSCHRITTEN_MS = EL_BRIDGE_START_DEADLINE_MS + MS_PER_SECOND;
 const HANGUP_XML = `<?xml version="1.0" encoding="UTF-8"?><Response><Hangup/></Response>`;
 const LEERES_DOKUMENT_XML = `<?xml version="1.0" encoding="UTF-8"?><Response></Response>`;
@@ -675,8 +674,10 @@ test("IEL-B8-21: Neustart waehrend RUECKFALL - erneute Rueckfall-Zustellung legt
   await mitAttrappen({ modellText: MODELL_ZUSAMMENFASSUNG }, async ({ env, attrappe, modell }) => {
     await mitNeustart({ env, vorbereiten: (srv) => bindeUndFalleZurueck(srv, t) }, async (srv) => {
       const { id } = await einzigerCall(srv, t);
-      await new Promise((resolve) => setTimeout(resolve, RUHE_NACH_BOOT_MS));
-      assert.equal(attrappe.gets().length, 0, "der Boot re-armiert fuer einen Rueckfall keinen Ergebnisabruf");
+      await srv.hintergrund.anhalten();
+      await srv.hintergrund.starte("fristen");
+      await srv.hintergrund.abwarten();
+      assert.deepEqual(attrappe.gets(), [], "ein Anruf im Rueckfall wird nach dem Neustart nicht bei ElevenLabs abgefragt");
 
       assert.equal(await postRueckfall(srv, { callId: id, quelle: EL_RUECKFALL_QUELLE.FRIST }), HANGUP_XML);
 
@@ -687,7 +688,7 @@ test("IEL-B8-21: Neustart waehrend RUECKFALL - erneute Rueckfall-Zustellung legt
       assert.equal(modell.bodies.length, 0, "keine Zusammenfassung fuer eine gescheiterte Uebergabe");
       assert.equal(notifications.length, 0, "keine Notification fuer eine gescheiterte Uebergabe");
       await postStatus(srv, id);
-      await srv.warteBis(t, () => zeilenMit(srv, "[voice/status]") >= ZWEIMAL);
+      await srv.hintergrund.abwarten();
       assert.equal((await callsOf(srv))[0].billedAt, calls[0].billedAt);
     });
   });

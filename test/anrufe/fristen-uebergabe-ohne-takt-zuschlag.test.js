@@ -1,7 +1,6 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { BASE_ENV, TELNYX_TEST_SIGNATURE_HEADERS } from "../helpers.js";
-import { testdatenbankAenderungen } from "../gemeinsam/testdatenbank-instanz.js";
 import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { sitzungsSperre } from "../gemeinsam/sitzungs-sperre.js";
@@ -23,7 +22,8 @@ Object.assign(process.env, BASE_ENV, pgSpeicherUmgebung("postgres://uebergabe-oh
   TELNYX_ACCOUNT_SID: "AC_uebergabe_ohne_zuschlag",
   FRISTEN_TAKT_MS: STANDARD_TAKT_MS,
 });
-const { warteBis } = await import("../pg-helpers.js");
+const { jetztMs, offeneArbeitAbwarten } = await import("../../src/utils/eingang.ts");
+const { steuereTestUhr } = await import("../../src/utils/zeitquelle.ts");
 
 let store = null;
 const anlegen = aufraeumenVormerken(() => store);
@@ -67,7 +67,7 @@ after(() => {
 
 const UEBERGABE_FRIST_SQL = "SELECT faellig_um AS frist FROM anruf_frist WHERE call_id = $1 AND art = 'uebergabe'";
 
-test("Kriterium: die Uebergabe-Frist eines angenommenen Beins steht auf Annahme plus Bindungsfrist, ohne Zuschlag des Boot-Takts", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Kriterium: die Uebergabe-Frist eines angenommenen Beins steht genau 8 Sekunden nach der Annahme, ohne Zuschlag des Boot-Takts", { timeout: ZEITGRENZE_MS }, async () => {
   await imMandanten(
     `INSERT INTO call (id, tenant_id, stream_token, direction, status, started_at, answered_at, provider, max_duration_s,
        twilio_sid, cost_profile)
@@ -75,21 +75,19 @@ test("Kriterium: die Uebergabe-Frist eines angenommenen Beins steht auf Annahme 
        'telnyx', 600, 'CA_uebergabe_ohne_zuschlag', 'telnyx_inbound_el_convai')`,
     [ANRUF, MANDANT, `tok_${ANRUF}`],
   );
-  const vorher = Date.now();
+  steuereTestUhr({ art: "anhalten" });
+  const angenommenMs = jetztMs();
   const antwort = await abrufMitFrist(`http://127.0.0.1:${server.address().port}/voice/el-bein?callId=${ANRUF}`, {
     method: "POST",
     headers: TELNYX_TEST_SIGNATURE_HEADERS,
     body: new URLSearchParams({ CallStatus: ANGENOMMEN }),
   });
   assert.equal(antwort.status, 200);
-  await warteBis(
-    t,
-    { quellen: [testdatenbankAenderungen] },
-    async () => (await imMandanten(UEBERGABE_FRIST_SQL, [ANRUF])).length > 0,
+  await offeneArbeitAbwarten();
+
+  const fristen = await imMandanten(UEBERGABE_FRIST_SQL, [ANRUF]);
+  assert.deepEqual(
+    fristen.map(({ frist }) => new Date(frist).toISOString()),
+    [new Date(angenommenMs + EL_BINDING_AFTER_ANSWER_MS).toISOString()],
   );
-  const [zeile] = await imMandanten(UEBERGABE_FRIST_SQL, [ANRUF]);
-  const fristMs = new Date(zeile.frist).getTime();
-  const nachher = Date.now();
-  assert.ok(fristMs >= vorher + EL_BINDING_AFTER_ANSWER_MS, `frist=${zeile.frist}`);
-  assert.ok(fristMs <= nachher + EL_BINDING_AFTER_ANSWER_MS, `frist=${zeile.frist}`);
 });

@@ -15,14 +15,17 @@ const RUECKSETZEN = /pg_stat_statements_reset/;
 export const MESSUNG = /pg_stat_database/;
 export const statistikErlaubt = async () => ({ rows: [{ darf: true }] });
 
-export function gestellterBestand({ bereiche = [], notiere = () => {}, zaehlung, groesse = 0, statistik = statistikErlaubt } = {}) {
+export function gestellterBestand({ bereiche = [], notiere = () => {}, zaehlung, groesse = 0, statistik = statistikErlaubt, messung } = {}) {
   const kunden = bereiche.reduce((summe, bereich) => summe + bereich.kunden, 0);
   const bestand = { kunden, anrufe: kunden, ohneAnruf: 0, bereiche };
   return async (adresse) => {
     notiere(`geöffnet: ${adresse}`);
     return {
       abfrage: async (text) => {
-        if (MESSUNG.test(text)) throw new Error("der gestellte Bestand beantwortet keine Messung");
+        if (MESSUNG.test(text)) {
+          if (messung === undefined) throw new Error("der gestellte Bestand beantwortet keine Messung");
+          return { rows: [messung] };
+        }
         const [, spalte] = UHRZEIT.exec(text) ?? [];
         if (spalte !== undefined && !/\bFROM\b/i.test(text)) return { rows: [{ [spalte]: UHRZEIT_DER_DATENBANK }] };
         const antwort = await statistik(text);

@@ -11,9 +11,12 @@ const KOSTENPROFIL_OUTBOUND_EL = "telnyx_outbound_el_convai";
 const MANDANT = BOOTSTRAP_TENANT_ID;
 const ZEITGRENZE_MS = 120_000;
 const PLATTE_VOLL = "53100";
+const ERSTER_ABRUF_NACH_MS = 60_000;
 
 const laufendesHermes = await starteHermesImTestprozess({ alarmPostfach: "postfach@kv2.invalid", eingang: true });
 const store = await import("../../src/store/eingang.js");
+const { starteGeplantenLauf } = await import("../../src/utils/eingang.ts");
+const { steuereTestUhr } = await import("../../src/utils/zeitquelle.ts");
 const { warteBis } = await import("../pg-helpers.js");
 
 const CONVERSATION = {
@@ -59,6 +62,8 @@ test("Schreibfehler beim Sichern der erhobenen Angaben im ElevenLabs-Nachlauf wi
   let antwort;
   try {
     antwort = await hermes.anfrage(`/api/calls/${call.id}/cancel`, { method: "POST" });
+    steuereTestUhr({ art: "vorstellen", ms: ERSTER_ABRUF_NACH_MS });
+    await starteGeplantenLauf("fristen");
     await warteBis(t, { quellen: [fehlerzeilen] }, () => zeilen.some(nenntSchreibfehler));
   } finally {
     globalThis.fetch = fetchOrig;

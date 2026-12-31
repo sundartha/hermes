@@ -8,6 +8,7 @@ import { basename, join, resolve } from "node:path";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
 
+import { fristImKindUmgebung, lasseFristAblaufen } from "../gemeinsam/frist-im-kind.mjs";
 import { runnerUmgebung, workflow } from "../helpers/workflow-ausdruck.js";
 
 const TESTLAUF = resolve(import.meta.dirname, "../testbaenke-run.mjs");
@@ -37,7 +38,7 @@ const WORKFLOW_AUSDRUCK = pathToFileURL(resolve(import.meta.dirname, "../helpers
 const ABDECKUNG_IM_PLAN = pathToFileURL(resolve(import.meta.dirname, "../helpers/abdeckung-im-plan.mjs")).href;
 const TESTFRIST = { timeout: 180_000 };
 const ABSCHNITT = "Worauf gewartet wurde:";
-const LAUFGRENZE_MINUTEN = "0.2";
+const LAUFGRENZE_MS = 600_000;
 const LAUFGRENZE_NACH_SIGNAL_MINUTEN = "1";
 const LAUFGRENZE_FALLS_HERMES_WEITERLAEUFT = { HERMES_ZEITGRENZE_MINUTEN: "1" };
 const BASH_MIT_MAPFILE = 4;
@@ -145,17 +146,50 @@ test("wartet danach", { timeout: 1000 }, async (t) => {
   assert.match(abschnitt(ausgabe), /zuletzt gelesen: 0/, ausgabe);
 });
 
+const MELDET_SICH = `import { connect } from "node:net";
+const verbindung = connect(process.env.PROBE_ADRESSE);
+await new Promise((fertig) => verbindung.on("connect", fertig));
+`;
+
+function zweiHaengenUndEineIstBeendet(server) {
+  const lage = { gemeldet: 0, beendet: 0 };
+  return new Promise((fertig) => {
+    const pruefe = () => lage.gemeldet === 3 && lage.beendet === 1 && fertig();
+    server.on("connection", (verbindung) => {
+      lage.gemeldet += 1;
+      verbindung.resume().on("close", () => {
+        lage.beendet += 1;
+        pruefe();
+      });
+      pruefe();
+    });
+  });
+}
+
 test("Endet der Lauf an seiner Zeitgrenze, nennt er genau die noch laufenden Dateien und deren offene Wartestelle", TESTFRIST, async (t) => {
-  const { status, ausgabe, protokoll } = await testlauf(
-    t,
-    {
-      "fertig.test.js": 'import { test } from "node:test";\ntest("fertig", () => {});\n',
-      "haengt-im-before.test.js": HAENGT_IM_BEFORE,
-      "haengt-beim-laden.test.js": "setInterval(() => {}, 1000);\nawait new Promise(() => {});\n",
-    },
-    { HERMES_ZEITGRENZE_MINUTEN: LAUFGRENZE_MINUTEN },
-  );
+  const ordner = neuerOrdner(t);
+  const adresse = join(ordner, "s");
+  const server = createServer().listen(adresse);
+  t.after(() => server.close());
+  await once(server, "listening");
+  const pfade = schreibe(ordner, {
+    "fertig.test.js": `${MELDET_SICH}import { test } from "node:test";\ntest("fertig", () => {});\nverbindung.unref();\n`,
+    "haengt-im-before.test.js": HAENGT_IM_BEFORE,
+    "haengt-beim-laden.test.js": `${MELDET_SICH}await new Promise(() => {});\n`,
+  });
+  const bereit = zweiHaengenUndEineIstBeendet(server);
+  const { lauf, ende } = starte(t, [process.execPath, TESTLAUF, "regression", ...pfade, "--", "--test-concurrency=3"], {
+    cwd: ordner,
+    env: umgebung({ PROBE_ADRESSE: adresse, HERMES_ZEITGRENZE_MINUTEN: "", ...fristImKindUmgebung(LAUFGRENZE_MS) }),
+  });
+  const vorzeitig = ende.then(({ ausgabe }) => assert.fail(`Der Lauf endete, bevor beide Dateien hingen:\n${ausgabe}`));
+  await Promise.race([bereit, vorzeitig]);
+  vorzeitig.catch(() => {});
+  lasseFristAblaufen(lauf.pid);
+  const { status, ausgabe } = await ende;
+  const protokoll = readFileSync(join(ordner, ".pruefung", "regression.log"), "utf8");
   assert.equal(status, 1, ausgabe);
+  assert.match(ausgabe, /Zeitgrenze von 10 Minuten/);
   for (const text of [ausgabe, protokoll]) {
     const [gemeldet] = abschnitt(text).split("Zeitgrenze von");
     assert.match(gemeldet, STELLE_IM_BEFORE, `Die Wartestelle im before ist genannt:\n${text}`);

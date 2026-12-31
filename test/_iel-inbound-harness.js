@@ -8,7 +8,7 @@ import { elevenlabsOutbound } from "../src/elevenlabs/registry.ts";
 import * as ops from "../src/store/state-ops.js";
 import { BOOTSTRAP_TENANT_ID } from "../src/begriffe/mandant.ts";
 import { neueAbrechnungsverfolgung } from "./helpers/abrechnungsverfolgung.js";
-import { MS_PER_SECOND } from "../src/utils/eingang.ts";
+import { MS_PER_SECOND, jetztDatum, jetztMs as uhrMs } from "../src/utils/eingang.ts";
 import { withConfigNamespaces } from "./config-namespaces-helper.js";
 import { CONVERSATION_DONE_WITH_ANALYSIS, CONVERSATION_IN_PROGRESS } from "./fixtures/elevenlabs-conversations.js";
 import { kundenkontextAusZustand } from "./gemeinsam/kundenkontext-aus-zustand.js";
@@ -28,12 +28,12 @@ export const INBOUND_FROM = "+491701111111";
 export const INBOUND_TO = "+491700000000";
 export const FIXTURE_ZEILEN = CONVERSATION_DONE_WITH_ANALYSIS.transcript.length;
 
-export const isoVor = (sekunden, jetztMs = Date.now()) => new Date(jetztMs - sekunden * MS_PER_SECOND).toISOString();
+export const isoVor = (sekunden, jetztMs = uhrMs()) => new Date(jetztMs - sekunden * MS_PER_SECOND).toISOString();
 export const ruhe = (takte) => new Promise((resolve) => setTimeout(resolve, takte * POLL_MS));
 export const okAntwort = (conversation) => ({ ok: true, status: HTTP_OK, json: async () => conversation });
 export const fehlerAntwort = (envelope) => ({ ok: false, status: envelope.httpStatus, json: async () => envelope.body });
 
-export function seedWartenderElCall(state, { answeredVorS, jetztMs = Date.now() }) {
+export function seedWartenderElCall(state, { answeredVorS, jetztMs = uhrMs() }) {
   const call = ops.createCall(state, {
     direction: "inbound",
     from: INBOUND_FROM,
@@ -48,9 +48,9 @@ export function seedWartenderElCall(state, { answeredVorS, jetztMs = Date.now() 
 }
 
 export function seedInboundElCall(state, { answeredVorS }) {
-  const jetztMs = Date.now();
+  const jetztMs = uhrMs();
   const call = seedWartenderElCall(state, { answeredVorS, jetztMs });
-  ops.bindInboundElConversation(state, call.id, { conversationId: CONV_ID, nowIso: new Date().toISOString() });
+  ops.bindInboundElConversation(state, call.id, { conversationId: CONV_ID, nowIso: jetztDatum().toISOString() });
   return call;
 }
 
@@ -194,7 +194,7 @@ export function baueHarness(state) {
     endCarrierCall: (callId) => beobachtung.traegerAuflegen.push(callId),
   });
   const el = mitFristenlauf(echt, store);
-  return { el, store, callFinish, ...beobachtung };
+  return { el, einLauf: echt.abfrageDurchLauf, store, callFinish, ...beobachtung };
 }
 
 export function beendeAktiveCalls(state) {
