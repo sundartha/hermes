@@ -1,9 +1,15 @@
 import { fuelleText, t } from "../../lib/i18n.js";
 import { melde } from "./kaufformular.js";
+import { gewaehlterGutschein, merkeGutschein } from "./seite.js";
 
 const FRIST_MS = 10_000;
-const KEINE_ANTWORT = Symbol("Stripe antwortet nicht");
 const CODE_GILT_NICHT = ["invalidCode", "promotionCodeAmountInsufficient"];
+const NICHT_EINGELOEST = {
+  giltNicht: "buchen.gutscheinGiltNicht",
+  gescheitert: "buchen.gutscheinNichtGeprueft",
+  beendet: "buchen.gutscheinNichtGeprueft",
+  keineAntwort: "buchen.gutscheinNichtGeprueft",
+};
 
 const element = (id) => document.getElementById(id);
 
@@ -34,7 +40,7 @@ export function zeigeGutschein({ discountAmounts }) {
 async function mitFrist(anfrage) {
   let uhr = null;
   const frist = new Promise((laeuftAb) => {
-    uhr = setTimeout(laeuftAb, FRIST_MS, KEINE_ANTWORT);
+    uhr = setTimeout(laeuftAb, FRIST_MS, "keineAntwort");
   });
   try {
     return await Promise.race([anfrage, frist]);
@@ -43,10 +49,9 @@ async function mitFrist(anfrage) {
   }
 }
 
-async function frageStripe(anfrage) {
+async function sendeAnStripe(anfrage) {
   try {
-    const antwort = await mitFrist(anfrage());
-    if (antwort === KEINE_ANTWORT) return "keineAntwort";
+    const antwort = await anfrage();
     if (antwort.type === "success") return "geklappt";
     return CODE_GILT_NICHT.includes(antwort.error.code) ? "giltNicht" : "gescheitert";
   } catch (fehler) {
@@ -55,37 +60,71 @@ async function frageStripe(anfrage) {
   }
 }
 
+async function istNachNeuladenBeendet(actions) {
+  try {
+    await actions.runServerUpdate(async () => {});
+  } catch (fehler) {
+    console.error("[bezahlen]", fehler);
+  }
+  return actions.getSession().status.type === "expired";
+}
+
+async function frageStripe(actions, anfrage) {
+  const ergebnis = await sendeAnStripe(anfrage);
+  return ergebnis === "gescheitert" && (await istNachNeuladenBeendet(actions)) ? "beendet" : ergebnis;
+}
+
 function meldeGutschein(text, { codeFalsch = false } = {}) {
   melde("gutscheinMeldung", text);
   element("gutscheinCode").setAttribute("aria-invalid", String(codeFalsch));
 }
 
-async function ersetzeKasseGegenSpaeteAntwort(neueKasse) {
+async function ersetzeKasse(neueKasse) {
   const fokusWarHier = element("gutschein").contains(document.activeElement);
   await neueKasse();
   melde("zahlungsHinweis", t("buchen.mittelNochmal"));
   if (fokusWarHier) fokussiereSichtbarenTeil();
 }
 
-async function aendere({ verworfen, neueKasse }, { knopf, anfrage }) {
+async function aendere({ actions, verworfen }, { knopf, anfrage }) {
   meldeGutschein("");
   element(knopf).setAttribute("aria-busy", "true");
-  const ergebnis = await frageStripe(anfrage);
+  const ergebnis = await mitFrist(frageStripe(actions, anfrage));
   element(knopf).removeAttribute("aria-busy");
-  if (verworfen()) return null;
-  if (ergebnis === "keineAntwort") await ersetzeKasseGegenSpaeteAntwort(neueKasse);
-  return ergebnis;
+  return verworfen() ? null : ergebnis;
 }
 
-async function loeseEin(kasse, code) {
+async function loeseEin(kasse, code, { beimOeffnen }) {
   const ergebnis = await aendere(kasse, { knopf: "gutscheinEinloesen", anfrage: () => kasse.actions.applyPromotionCode(code) });
-  if (ergebnis === "giltNicht") meldeGutschein(t("buchen.gutscheinGiltNicht"), { codeFalsch: true });
-  if (ergebnis === "gescheitert" || ergebnis === "keineAntwort") meldeGutschein(t("buchen.gutscheinNichtGeprueft"));
+  if (!ergebnis) return;
+  const neueKasseLoestEin = ergebnis === "beendet" && !beimOeffnen;
+  merkeGutschein(ergebnis === "geklappt" || neueKasseLoestEin ? code : null);
+  if (neueKasseLoestEin) {
+    await ersetzeKasse(kasse.neueKasse);
+    return;
+  }
+  if (ergebnis === "keineAntwort") await (beimOeffnen ? kasse.neueKasse() : ersetzeKasse(kasse.neueKasse));
+  const meldung = NICHT_EINGELOEST[ergebnis];
+  if (meldung) meldeGutschein(t(meldung), { codeFalsch: ergebnis === "giltNicht" });
+}
+
+async function loeseAusDerAdresseEin(kasse) {
+  const code = gewaehlterGutschein();
+  if (!code) return;
+  element("gutscheinCode").value = code;
+  zeigeTeil("gutscheinEingabe");
+  await loeseEin(kasse, code, { beimOeffnen: true });
 }
 
 async function entferne(kasse) {
   const ergebnis = await aendere(kasse, { knopf: "gutscheinEntfernen", anfrage: () => kasse.actions.removePromotionCode() });
-  if (ergebnis === "gescheitert") meldeGutschein(t("buchen.gutscheinNichtEntfernt"));
+  if (!ergebnis) return;
+  if (ergebnis === "gescheitert") {
+    meldeGutschein(t("buchen.gutscheinNichtEntfernt"));
+    return;
+  }
+  merkeGutschein(null);
+  if (ergebnis !== "geklappt") await ersetzeKasse(kasse.neueKasse);
 }
 
 export function bereiteGutscheinVor(kasse) {
@@ -103,8 +142,8 @@ export function bereiteGutscheinVor(kasse) {
   element("gutscheinFormular").onsubmit = (ereignis) => {
     ereignis.preventDefault();
     const code = element("gutscheinCode").value.trim();
-    if (code) starte(() => loeseEin(kasse, code));
+    if (code) starte(() => loeseEin(kasse, code, { beimOeffnen: false }));
   };
   element("gutscheinEntfernen").onclick = () => starte(() => entferne(kasse));
-  return { fertig: () => laufend };
+  return { fertig: () => laufend, loeseAusDerAdresseEin: () => loeseAusDerAdresseEin(kasse) };
 }

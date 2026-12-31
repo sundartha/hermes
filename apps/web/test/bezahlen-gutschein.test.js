@@ -6,13 +6,16 @@ import {
   HALF_OFF_FOR_THREE_MONTHS,
   HALF_OFF_FOR_THREE_MONTHS_EN,
   HTTP,
+  KASSE,
   NAME,
   PHONE,
+  READY_TO_PAY,
   SHOWN,
   SKIP,
   STARTER,
   STARTER_EN,
   VOUCHER,
+  assertNoOrder,
   buy,
   buyButton,
   checkoutReady,
@@ -32,15 +35,19 @@ import {
   visibleControl,
 } from "./bezahlseite.js";
 import { NO_ANSWER } from "./neue-seite-im-browser.js";
-import { PROMOTION_REFUSAL, amount, promotionAccepted, promotionRefused, seenByStripe } from "./stripe-attrappe.js";
+import { PROMOTION_REFUSAL, amount, endSessionAtStripe, promotionAccepted, promotionRefused, seenByStripe } from "./stripe-attrappe.js";
 
 const STARTER_SEARCH = "?tarif=starter";
+const STARTER_WITH_CODE = "?tarif=starter&gutschein=MIDAS";
 const COMPLETE = { name: NAME, email: EMAIL, consent: true };
 const JUST_BEFORE_THE_LIMIT_MS = 9_000;
 const REST_OF_THE_LIMIT_MS = 1_000;
 const WITH_THE_NEW_SESSION = 2;
 const REDEEMED_AND_REMOVED = 2;
 const SECOND_KASSE = "cs_test_zweite";
+const SECOND_SECRET = `${SECOND_KASSE}_secret_attrappe`;
+const NEW_SESSION = checkoutReady(null, { kasse: SECOND_KASSE });
+const FIRST_SESSION_EXPIRED = ({ kasse }) => (kasse === KASSE ? json(HTTP.conflict, { error: "checkout_expired" }) : READY_TO_PAY);
 
 const HALF_OFF = discountedSession(HALF_OFF_FOR_THREE_MONTHS);
 const ALL_FREE_FOREVER = discountedSession({
@@ -84,6 +91,16 @@ async function messageLike(tab, pattern) {
 async function voucherIsRedeemed(tab, lang = "de") {
   await tab.until("Der Code ist eingelöst, daneben steht „Entfernen“", `Boolean(${visibleControl(VOUCHER[lang].remove)})`);
   await tab.settle();
+}
+
+async function voucherIsRemoved(tab) {
+  await tab.until("Die Zeile „Gutschein einlösen“ steht wieder da", `Boolean(${visibleControl(VOUCHER.de.open)})`);
+  await tab.settle();
+}
+
+async function newSessionIsShown(tab) {
+  await tab.until("Die Seite zeigt das Zahlungsfeld einer zweiten Sitzung", "window.__stripeAttrappe.paymentElements.length === 2");
+  await shownOrder(tab);
 }
 
 const removeVoucher = (tab) => clickOnControl(tab, VOUCHER.de.remove);
@@ -275,7 +292,7 @@ describe("/app/bezahlen: Stripe antwortet 10 Sekunden nicht auf den Gutschein", 
     const late = Promise.withResolvers();
     await atOrder({ testuhr: true, promotionReply: late.promise }, async ({ tab, orders, answerWith }) => {
       await fill(tab, COMPLETE);
-      answerWith({ checkout: checkoutReady(null, { kasse: SECOND_KASSE }) });
+      answerWith({ checkout: NEW_SESSION });
       await redeemVoucher(tab, "MIDAS");
       await stripeIsAsked(tab);
       await uhrVorstellen(tab, JUST_BEFORE_THE_LIMIT_MS);
@@ -295,7 +312,7 @@ describe("/app/bezahlen: Stripe antwortet 10 Sekunden nicht auf den Gutschein", 
       assert.deepEqual(await cardOf(tab), REGULAR_CARD, "Die späte Antwort ändert den Betrag");
       await buy(tab);
       assert.deepEqual(await paidTotals(tab), [STARTER.today.amount]);
-      assert.deepEqual((await seenByStripe(tab)).confirmedSecrets, [`${SECOND_KASSE}_secret_attrappe`]);
+      assert.deepEqual((await seenByStripe(tab)).confirmedSecrets, [SECOND_SECRET]);
     });
   });
 
@@ -399,6 +416,227 @@ describe("/app/bezahlen: Kaufen und Gutschein gleichzeitig", { skip: SKIP }, () 
       await removeVoucher(tab);
       await tab.until("Die Zeile „Gutschein einlösen“ steht wieder da", `Boolean(${visibleControl(VOUCHER.de.open)})`);
       assert.deepEqual(await cardOf(tab), REGULAR_CARD);
+    });
+  });
+});
+
+describe("/app/bezahlen: Der Gutscheincode steht im Link", { skip: SKIP }, () => {
+  test("Ein gültiger Code ist beim Öffnen eingelöst: Bis Stripe ihn geprüft hat, steht „Einen Moment …“ da, und der erste gezeigte Preis ist schon der mit Rabatt", async () => {
+    const check = Promise.withResolvers();
+    await visit({ search: STARTER_WITH_CODE, promotionCodes: { MIDAS: HALF_OFF }, promotionReply: check.promise }, async ({ tab, orders }) => {
+      await stripeIsAsked(tab);
+      await tab.settle();
+      const waiting = await tab.evaluate(SHOWN);
+      assert.match(waiting.text, /Einen Moment/);
+      assertNoOrder(waiting);
+
+      check.resolve(promotionAccepted(HALF_OFF));
+      const seen = await shownOrder(tab);
+      assert.deepEqual(orderIn(seen).card, HALF_OFF_CARD);
+      assert.match(seen.messages.join(" "), /\bMIDAS\b/, "Der eingelöste Code steht nicht da");
+      assert.deepEqual(await controlsShown(tab), { open: false, field: false, redeem: false, remove: true });
+      assert.equal(orders.length, 1, "Der Server legt eine zweite Sitzung an");
+      await fill(tab, COMPLETE);
+      await buy(tab);
+      assert.deepEqual(await paidTotals(tab), [HALF_OFF_FOR_THREE_MONTHS.first.today.amount]);
+    });
+  });
+
+  for (const { what, reply, message, marked } of [
+    { what: "Stripe kennt den Code nicht", reply: promotionRefused("invalidCode"), message: NOT_VALID, marked: "true" },
+    { what: "Stripe kann den Code gerade nicht prüfen", reply: promotionRefused(null), message: NOT_CHECKED, marked: "false" },
+  ]) {
+    test(`${what}: Der normale Preis und die passende Meldung stehen da, das Feld ist mit dem Code offen, und der Kauf geht`, async () => {
+      await visit({ search: STARTER_WITH_CODE, promotionReply: reply }, async ({ tab }) => {
+        await shownOrder(tab);
+        const seen = await messageLike(tab, message);
+        assert.deepEqual(orderIn(seen).card, REGULAR_CARD);
+        assert.equal(await typedCode(tab), "MIDAS");
+        assert.equal(await tab.evaluate(`${field("voucher")}.getAttribute("aria-invalid")`), marked);
+        await fill(tab, COMPLETE);
+        await buy(tab);
+        assert.deepEqual(await paidTotals(tab), [STARTER.today.amount]);
+      });
+    });
+  }
+
+  test("Ein leerer Code im Link stört nicht: Der normale Preis steht da, ohne Meldung und ohne offenes Feld", async () => {
+    await visit({ search: "?tarif=starter&gutschein=%20" }, async ({ tab }) => {
+      const seen = await shownOrder(tab);
+      assert.deepEqual(orderIn(seen).card, REGULAR_CARD);
+      assert.deepEqual(seen.messages, []);
+      assert.deepEqual(await controlsShown(tab), { open: true, field: false, redeem: false, remove: false });
+      assert.deepEqual((await seenByStripe(tab)).promotionRequests, []);
+    });
+  });
+
+  test("Stripe antwortet 10 Sekunden nicht: Mit genau einer neuen Sitzung geht es zum normalen Preis weiter, der Code bleibt im Feld, und eine späte Antwort ändert nichts mehr", async () => {
+    const late = Promise.withResolvers();
+    await visit({ search: STARTER_WITH_CODE, testuhr: true, promotionReply: late.promise }, async ({ tab, orders, answerWith }) => {
+      await tab.ruhe();
+      assert.deepEqual((await seenByStripe(tab)).promotionRequests, ["MIDAS"], "Der Code aus dem Link wird beim Öffnen nicht bei Stripe geprüft");
+      answerWith({ checkout: NEW_SESSION });
+      await uhrVorstellen(tab, JUST_BEFORE_THE_LIMIT_MS);
+      assertNoOrder(await tab.evaluate(SHOWN));
+      await uhrVorstellen(tab, REST_OF_THE_LIMIT_MS);
+
+      const seen = await shownOrder(tab);
+      assert.deepEqual(orderIn(seen).card, REGULAR_CARD);
+      assert.match(seen.messages.join(" "), NOT_CHECKED);
+      assert.equal(await typedCode(tab), "MIDAS");
+
+      late.resolve(promotionAccepted(HALF_OFF));
+      await uhrVorstellen(tab, JUST_BEFORE_THE_LIMIT_MS + REST_OF_THE_LIMIT_MS);
+      assert.deepEqual(await cardOf(tab), REGULAR_CARD, "Die späte Antwort ändert den Betrag");
+      assert.equal(orders.length, WITH_THE_NEW_SESSION, "Es gibt nicht genau eine neue Sitzung");
+      await fill(tab, COMPLETE);
+      await buy(tab);
+      assert.deepEqual(await paidTotals(tab), [STARTER.today.amount]);
+      assert.deepEqual((await seenByStripe(tab)).confirmedSecrets, [SECOND_SECRET]);
+    });
+  });
+});
+
+describe("/app/bezahlen: Der Gutschein beim Neuladen der Seite", { skip: SKIP }, () => {
+  test("Ein im Feld eingelöster Code ist nach dem Neuladen weiter eingelöst, und der gewählte Tarif bleibt", async () => {
+    await atOrder({}, async ({ tab, orders }) => {
+      await redeemVoucher(tab, "MIDAS");
+      await voucherIsRedeemed(tab);
+      await tab.reload();
+      assert.deepEqual(orderIn(await shownOrder(tab)).card, HALF_OFF_CARD);
+      assert.deepEqual(orders.map(({ body }) => body.plan), ["starter", "starter"]);
+    });
+  });
+
+  test("Ein entfernter Code aus dem Link bleibt nach dem Neuladen weg", async () => {
+    await atOrder({ search: STARTER_WITH_CODE }, async ({ tab }) => {
+      await voucherIsRedeemed(tab);
+      await removeVoucher(tab);
+      await voucherIsRemoved(tab);
+      await tab.reload();
+      assert.deepEqual(orderIn(await shownOrder(tab)).card, REGULAR_CARD);
+      assert.deepEqual(await controlsShown(tab), { open: true, field: false, redeem: false, remove: false });
+    });
+  });
+});
+
+describe("/app/bezahlen: Die Sitzung ist beim Kaufen abgelaufen, ein Gutschein war eingelöst", { skip: SKIP }, () => {
+  async function buyInExpiredSession({ tab, answerWith }) {
+    await fill(tab, COMPLETE);
+    answerWith({ checkout: NEW_SESSION });
+    await endSessionAtStripe(tab);
+    await buy(tab);
+    await newSessionIsShown(tab);
+    const seen = await messageLike(tab, ENTER_PAYMENT_AGAIN);
+    assert.deepEqual((await seenByStripe(tab)).confirmations, [], "Ohne neuen Klick wird bezahlt");
+    return seen;
+  }
+
+  async function assertNextClickPays(tab, total) {
+    await buy(tab);
+    assert.deepEqual(await paidTotals(tab), [total.amount]);
+    assert.deepEqual((await seenByStripe(tab)).confirmedSecrets, [SECOND_SECRET]);
+  }
+
+  for (const { what, search, redeem } of [
+    { what: "aus dem Link", search: STARTER_WITH_CODE, redeem: () => {} },
+    { what: "aus dem Feld", search: STARTER_SEARCH, redeem: (tab) => redeemVoucher(tab, "MIDAS") },
+  ]) {
+    test(`Ein Code ${what} ist in der neuen Sitzung wieder eingelöst, und der nächste Klick bezahlt den Preis mit Rabatt`, async () => {
+      await atOrder({ search, ready: FIRST_SESSION_EXPIRED }, async (visitor) => {
+        const { tab } = visitor;
+        await redeem(tab);
+        await voucherIsRedeemed(tab);
+        assert.deepEqual(orderIn(await buyInExpiredSession(visitor)).card, HALF_OFF_CARD);
+        await assertNextClickPays(tab, HALF_OFF_FOR_THREE_MONTHS.first.today);
+      });
+    });
+  }
+
+  test("Ein entfernter Code kommt in der neuen Sitzung nicht wieder", async () => {
+    await atOrder({ search: STARTER_WITH_CODE, ready: FIRST_SESSION_EXPIRED }, async (visitor) => {
+      const { tab } = visitor;
+      await voucherIsRedeemed(tab);
+      await removeVoucher(tab);
+      await voucherIsRemoved(tab);
+      assert.deepEqual(orderIn(await buyInExpiredSession(visitor)).card, REGULAR_CARD);
+      await assertNextClickPays(tab, STARTER.today);
+    });
+  });
+
+  test("Der Code gilt in der neuen Sitzung nicht mehr: Der normale Preis steht da, eine Meldung nennt den Gutschein, und erst ein neuer Klick kauft", async () => {
+    await atOrder({ ready: FIRST_SESSION_EXPIRED }, async (visitor) => {
+      const { tab, answerWith } = visitor;
+      await redeemVoucher(tab, "MIDAS");
+      await voucherIsRedeemed(tab);
+      answerWith({ promotionReply: promotionRefused("invalidCode") });
+      const seen = await buyInExpiredSession(visitor);
+      assert.deepEqual(orderIn(seen).card, REGULAR_CARD);
+      assert.match(seen.messages.join(" "), NOT_VALID);
+      assert.equal(await typedCode(tab), "MIDAS");
+      await assertNextClickPays(tab, STARTER.today);
+    });
+  });
+});
+
+describe("/app/bezahlen: Die Sitzung ist beim Einlösen oder Entfernen schon beendet", { skip: SKIP }, () => {
+  test("Beim Einlösen: In einer neuen Sitzung ist der Code eingelöst, die Angaben bleiben, und der Kauf geht mit Rabatt durch", async () => {
+    await atOrder({}, async ({ tab, orders, answerWith }) => {
+      await fill(tab, COMPLETE);
+      answerWith({ checkout: NEW_SESSION });
+      await endSessionAtStripe(tab);
+      await redeemVoucher(tab, "MIDAS");
+      await newSessionIsShown(tab);
+      const seen = await messageLike(tab, ENTER_PAYMENT_AGAIN);
+      assert.deepEqual(orderIn(seen).card, HALF_OFF_CARD);
+      assert.doesNotMatch(seen.text, NOT_CHECKED);
+      assert.deepEqual(await inputs(tab), COMPLETE);
+      await assertFocusIsVisible(tab);
+      assert.equal(orders.length, WITH_THE_NEW_SESSION, "Es gibt nicht genau eine neue Sitzung");
+      await buy(tab);
+      assert.deepEqual(await paidTotals(tab), [HALF_OFF_FOR_THREE_MONTHS.first.today.amount]);
+      assert.deepEqual((await seenByStripe(tab)).confirmedSecrets, [SECOND_SECRET]);
+    });
+  });
+
+  test("Beim Entfernen: Eine neue Sitzung ohne Code zum normalen Preis steht da", async () => {
+    await atOrder({}, async ({ tab, orders, answerWith }) => {
+      await redeemVoucher(tab, "MIDAS");
+      await voucherIsRedeemed(tab);
+      answerWith({ checkout: NEW_SESSION });
+      await endSessionAtStripe(tab);
+      await removeVoucher(tab);
+      await newSessionIsShown(tab);
+      const seen = await messageLike(tab, ENTER_PAYMENT_AGAIN);
+      assert.deepEqual(orderIn(seen).card, REGULAR_CARD);
+      assert.doesNotMatch(seen.text, NOT_REMOVED);
+      assert.equal((await controlsShown(tab)).remove, false, "Der Code steht noch als eingelöst da");
+      await assertFocusIsVisible(tab);
+      assert.equal(orders.length, WITH_THE_NEW_SESSION, "Es gibt nicht genau eine neue Sitzung");
+    });
+  });
+
+  test("Ist auch die neue Sitzung schon beendet, hört die Seite nach einem Versuch auf und sagt, dass sie den Gutschein nicht prüfen konnte", async () => {
+    await atOrder({}, async ({ tab, orders }) => {
+      await endSessionAtStripe(tab);
+      await redeemVoucher(tab, "MIDAS");
+      await newSessionIsShown(tab);
+      const seen = await messageLike(tab, NOT_CHECKED);
+      assert.deepEqual(orderIn(seen).card, REGULAR_CARD);
+      assert.equal(await typedCode(tab), "MIDAS");
+      assert.equal(orders.length, WITH_THE_NEW_SESSION, "Je Klick darf es höchstens eine neue Sitzung geben");
+    });
+  });
+
+  test("Bei einem gewöhnlichen Fehler von Stripe bleibt die Sitzung, und das Zahlungsmittel muss nicht noch einmal eingegeben werden", async () => {
+    await atOrder({ promotionReply: promotionRefused(null) }, async ({ tab, orders }) => {
+      await tab.evaluate(`void (window.paymentFieldBefore = document.querySelector("main iframe"))`);
+      await redeemVoucher(tab, "MIDAS");
+      const { text } = await messageLike(tab, NOT_CHECKED);
+      await tab.settle();
+      assert.doesNotMatch(text, ENTER_PAYMENT_AGAIN);
+      assert.equal(await tab.evaluate("window.paymentFieldBefore.isConnected"), true, "Das Zahlungsfeld mit den Eingaben ist weg");
+      assert.equal(orders.length, 1, "Der Server legt eine zweite Sitzung an");
     });
   });
 });
