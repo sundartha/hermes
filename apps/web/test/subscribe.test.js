@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { CANCEL_BUTTON_LABEL, CANCEL_BUTTON_LABEL_EN, landNamen, mehrverbrauch, paysTodaysPrice, quotaUsedPercent, talkTimeSentence } from "../src/lib/subscribe.js";
+import { CANCEL_BUTTON_LABEL, CANCEL_BUTTON_LABEL_EN, landNamen, mehrverbrauch, ordnungszahl, paysTodaysPrice, quotaUsedPercent, talkTimeSentence } from "../src/lib/subscribe.js";
 import { findPlan } from "../src/lib/plans.js";
 import { withLang } from "./lang-helper.js";
 
@@ -83,5 +83,23 @@ for (const { lang, codes, sentence } of [
 ]) {
   test(`${lang}: Gibt es eigene Landesnummern für ${codes.join(", ")}, liest der Käufer „${sentence}“`, () => {
     withLang(lang, () => assert.equal(landNamen(codes), sentence));
+  });
+}
+
+for (const { lang, number, text } of [
+  { lang: "de", number: 2, text: "2." },
+  { lang: "de", number: 4, text: "4." },
+  { lang: "de", number: 13, text: "13." },
+  { lang: "en", number: 2, text: "2nd" },
+  { lang: "en", number: 3, text: "3rd" },
+  { lang: "en", number: 4, text: "4th" },
+  { lang: "en", number: 11, text: "11th" },
+  { lang: "en", number: 12, text: "12th" },
+  { lang: "en", number: 13, text: "13th" },
+  { lang: "en", number: 21, text: "21st" },
+  { lang: "en", number: 22, text: "22nd" },
+]) {
+  test(`${lang}: Gilt ab Monat ${number} ein anderer Preis, liest der Käufer die Ordnungszahl „${text}“`, () => {
+    withLang(lang, () => assert.equal(ordnungszahl(number), text));
   });
 }

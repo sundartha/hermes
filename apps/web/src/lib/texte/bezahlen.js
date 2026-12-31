@@ -1,11 +1,28 @@
 const bold = (text) => ({ tag: "b", text });
 
-function kurzsatz(lang) {
-  const tarif = bold("Hermes {tarif}");
-  const [preis, setup, heute] = [bold("{preis}"), bold("{setup}"), bold("{heute}")];
-  return lang === "de"
-    ? [tarif, ": ", preis, " im Monat, einmalig ", setup, " Setup. Heute ", heute, "{steuer}. Verlängert sich jeden Monat, monatlich kündbar. ", { tag: "a", text: "Datenschutz", href: "/datenschutz" }]
-    : [tarif, ": ", preis, " a month, one-time setup fee ", setup, ". Today ", heute, "{steuer}. Renews every month, cancel monthly. ", { tag: "a", text: "Privacy", href: "/legal/privacy" }];
+const [PREIS, DANACH, SETUP, HEUTE] = ["{preis}", "{danach}", "{setup}", "{heute}"].map(bold);
+const PREISE = {
+  de: {
+    "buchen.kurz": [PREIS, " im Monat, einmalig "],
+    "buchen.kurzEinMonat": [PREIS, " im ersten Monat. Der Rabatt gilt nur für den ersten Monat, ab dem {abMonat} Monat ", DANACH, " im Monat. Einmalig "],
+    "buchen.kurzMonate": [PREIS, " im ersten Monat. Der Rabatt gilt {monate} Monate, ab dem {abMonat} Monat ", DANACH, " im Monat. Einmalig "],
+    "buchen.kurzDauerhaft": [PREIS, " im ersten Monat, ab dem {abMonat} Monat ", DANACH, " im Monat. Einmalig "],
+  },
+  en: {
+    "buchen.kurz": [PREIS, " a month, one-time setup fee "],
+    "buchen.kurzEinMonat": [PREIS, " for the first month. The discount applies to the first month only, from the {abMonat} month ", DANACH, " a month. One-time setup fee "],
+    "buchen.kurzMonate": [PREIS, " for the first month. The discount lasts {monate} months, from the {abMonat} month ", DANACH, " a month. One-time setup fee "],
+    "buchen.kurzDauerhaft": [PREIS, " for the first month, from the {abMonat} month ", DANACH, " a month. One-time setup fee "],
+  },
+};
+const NACH_DEM_SETUP = {
+  de: [" Setup. Heute ", HEUTE, "{steuer}. Verlängert sich jeden Monat, monatlich kündbar. ", { tag: "a", text: "Datenschutz", href: "/datenschutz" }],
+  en: [". Today ", HEUTE, "{steuer}. Renews every month, cancel monthly. ", { tag: "a", text: "Privacy", href: "/legal/privacy" }],
+};
+
+function kurzsaetze(lang) {
+  const ganz = (preise) => [bold("Hermes {tarif}"), ": ", ...preise, SETUP, ...NACH_DEM_SETUP[lang]];
+  return Object.fromEntries(Object.entries(PREISE[lang]).map(([key, preise]) => [key, ganz(preise)]));
 }
 
 export default {
@@ -17,13 +34,15 @@ export default {
     "buchen.wuensche": "View customer wishes",
     "buchen.titel": "Sign up and subscribe",
     "buchen.schonKonto": "Already have an account?",
-    "buchen.kurz": kurzsatz("en"),
+    ...kurzsaetze("en"),
     "buchen.nummernland": "Phone number from your country: {laender}. Otherwise, or if none is free: a US number.",
     "buchen.steuerEnthalten": " incl. VAT",
     "buchen.steuerOffen": " (final price)",
     "buchen.menge": "{verhaeltnis} times as much talk time as Starter, every month",
     "buchen.mengeStarter": "Talk time for every month",
     "buchen.jedenMonat": "Every month",
+    "buchen.ersterMonat": "First month",
+    "buchen.abMonat": "From the {monat} month",
     "buchen.setupZeile": "Setup fee, one-time",
     "buchen.heute": "Today",
     "buchen.name": "Name",
@@ -166,13 +185,15 @@ export default {
     "buchen.wuensche": "Kundenwünsche ansehen",
     "buchen.titel": "Konto anlegen und buchen",
     "buchen.schonKonto": "Schon ein Konto?",
-    "buchen.kurz": kurzsatz("de"),
+    ...kurzsaetze("de"),
     "buchen.nummernland": "Telefonnummer aus deinem Land: {laender}. Sonst, oder wenn keine frei ist: US-Nummer.",
     "buchen.steuerEnthalten": " inkl. MwSt",
     "buchen.steuerOffen": " (Endpreis)",
     "buchen.menge": "{verhaeltnis}-mal so viel Gesprächszeit wie Starter, jeden Monat",
     "buchen.mengeStarter": "Gesprächszeit für jeden Monat",
     "buchen.jedenMonat": "Jeden Monat",
+    "buchen.ersterMonat": "Erster Monat",
+    "buchen.abMonat": "Ab dem {monat} Monat",
     "buchen.setupZeile": "Setup-Gebühr, einmalig",
     "buchen.heute": "Heute",
     "buchen.name": "Name",

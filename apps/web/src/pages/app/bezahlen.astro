@@ -38,9 +38,13 @@ const CONTACT = "kontakt@sundartha.com";
         <span id="menge"></span>
       </p>
       <dl class="bestellung" data-ansicht="bestellung" hidden>
-        <div>
+        <div id="monatszeile">
           <dt data-i18n="buchen.jedenMonat">{t("buchen.jedenMonat", "en")}</dt>
           <dd id="betragMonat"></dd>
+        </div>
+        <div id="danachZeile" hidden>
+          <dt></dt>
+          <dd id="betragDanach"></dd>
         </div>
         <div>
           <dt data-i18n="buchen.setupZeile">{t("buchen.setupZeile", "en")}</dt>
