@@ -54,8 +54,8 @@ export function findPlan(slug) {
 const mostTalkTime = Math.max(...PLAN_CATALOG.map((plan) => plan.talkTimeRatio));
 const TALK_TIME_BARS = 10;
 
-export function formatTalkTimeRatio(plan, lang) {
-  const ratio = `${plan.talkTimeRatio}`;
+export function formatTalkTimeRatio(plan, lang, reference = PLAN_CATALOG[0]) {
+  const ratio = `${plan.talkTimeRatio / reference.talkTimeRatio}`;
   return lang === "en" ? ratio : ratio.replace(".", ",");
 }
 
