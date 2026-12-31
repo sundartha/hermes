@@ -3,11 +3,18 @@ import { after, before, describe, test } from "node:test";
 
 import { builtSite, removeBuild } from "./gebaute-seite.js";
 import { assertClean, clickByText, findChrome, gatewayCsp, serveSite, startBrowser } from "./neue-seite-im-browser.js";
-import { DESKTOP, IN_PAGE, LOGIN_TARGET, PHONE, SKIP, json, noConnection, serverError, signedOut, textIsShown } from "./neuer-kundenbereich-im-browser.js";
+import { DESKTOP, IN_PAGE, LOGIN_TARGET, PHONE, SKIP, account, json, linkIsShown, noConnection, serverError, signedOut, textIsShown } from "./neuer-kundenbereich-im-browser.js";
 
 const SEITE = "/app/wuensche";
 const HALBER_BILDSCHIRM = Object.freeze({ width: 900, height: 1043 });
 const API = "/api/admin/wuensche";
+const DASHBOARD = "/app";
+const DASHBOARD_STAND = "/api/self-service/state";
+const GROESSEN = [
+  { name: "Vollbild", size: DESKTOP },
+  { name: "halber Bildschirm", size: HALBER_BILDSCHIRM },
+  { name: "Handy", size: PHONE },
+];
 const OFT = 6;
 const LOESCHEN = /^\/api\/admin\/wuensche\/(\d+)\/loeschen$/;
 const HTTP_OK = 200;
@@ -37,7 +44,10 @@ let browser;
 let antworten;
 let geloescht;
 
+const dashboardFuer = (kennzeichen) => () => json(HTTP_OK, { ...JSON.parse(account().body), ...kennzeichen });
+
 function antworte({ method, path, query }) {
+  if (path === DASHBOARD_STAND) return antworten.dashboard();
   if (path === API) return antworten.lesen(query.get("vor"));
   const [, id] = (method === "POST" && LOESCHEN.exec(path)) || [];
   if (!id) return null;
@@ -57,12 +67,12 @@ async function beenden() {
   removeBuild(gebaut?.workDir);
 }
 
-async function aufDerSeite({ lesen, loeschen = entfernt, size = DESKTOP }, pruefe) {
-  antworten = { lesen, loeschen };
+async function aufDerSeite({ lesen, dashboard, loeschen = entfernt, size = DESKTOP, pfad = SEITE }, pruefe) {
+  antworten = { lesen, loeschen, dashboard };
   geloescht = [];
   const tab = await browser.openTab({ ...size, browserLanguage: "de-DE" });
   try {
-    assert.equal(await tab.open(SEITE), HTTP_OK);
+    assert.equal(await tab.open(pfad), HTTP_OK);
     await pruefe(tab);
     await assertClean(tab);
   } finally {
@@ -168,11 +178,7 @@ describe("Kundenwünsche für Betreiber: Zugang, Ausfall und Größen", { skip: 
     });
   });
 
-  for (const { name, size } of [
-    { name: "Vollbild", size: DESKTOP },
-    { name: "halber Bildschirm", size: HALBER_BILDSCHIRM },
-    { name: "Handy", size: PHONE },
-  ]) {
+  for (const { name, size } of GROESSEN) {
     test(`${name}: Auch ein sehr langes Wort und eine lange Adresse ragen nicht über den Rand`, async () => {
       const lang = { ...SMS, wunsch: "Donaudampfschifffahrtsgesellschaft".repeat(OFT), email: `${"langername".repeat(OFT)}@kunde.example` };
       await aufDerSeite({ lesen: seite([lang]), size }, async (tab) => {
@@ -182,4 +188,27 @@ describe("Kundenwünsche für Betreiber: Zugang, Ausfall und Größen", { skip: 
       });
     });
   }
+});
+
+describe("Kundenwünsche: der Weg aus dem Dashboard", { skip: SKIP }, () => {
+  before(starten);
+  after(beenden);
+
+  for (const { name, size } of GROESSEN) {
+    test(`${name}: Ein Betreiber kommt mit einem Klick im Fuß des Dashboards zu den Wünschen`, async () => {
+      await aufDerSeite({ pfad: DASHBOARD, dashboard: dashboardFuer({ betreiber: true }), lesen: seite([SMS]), size }, async (tab) => {
+        await steht(tab, "Kundenwünsche");
+        assert.equal(await tab.evaluate("document.documentElement.scrollWidth"), size.width);
+        await tab.evaluate(clickByText("footer a", "Kundenwünsche"));
+        await steht(tab, "SMS schreiben.");
+      });
+    });
+  }
+
+  test("Ein Kunde sieht im Dashboard keinen Verweis auf die Wünsche", async () => {
+    await aufDerSeite({ pfad: DASHBOARD, dashboard: dashboardFuer({}), lesen: GESPERRT }, async (tab) => {
+      await steht(tab, "Abmelden");
+      assert.equal(await tab.evaluate(linkIsShown(`${server.origin}${SEITE}`)), false);
+    });
+  });
 });

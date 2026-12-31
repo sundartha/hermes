@@ -5,7 +5,7 @@ import BiText from "../site/BiText.astro";
 import { LEGAL_CONTENT } from "../../lib/legal-content.js";
 import { legalFooterLinks } from "../../lib/legal.js";
 import { t } from "../../lib/i18n.js";
-import { CANCEL_PAGE_PATH, WIDERRUF_PAGE_PATH } from "../../lib/routes.js";
+import { CANCEL_PAGE_PATH, WIDERRUF_PAGE_PATH, WISHES_PAGE_PATH } from "../../lib/routes.js";
 import { CANCEL_BUTTON_LABEL, CANCEL_BUTTON_LABEL_EN } from "../../lib/subscribe.js";
 import { WIDERRUF_LABEL } from "../../lib/widerruf.js";
 
@@ -27,6 +27,7 @@ const legal = [
     {legal.map((item) => (
       <a href={item.href} data-href-de={item.hrefDe} data-i18n={item.key}>{t(item.key, "en")}</a>
     ))}
+    <a id="kb-wuensche" href={WISHES_PAGE_PATH} data-i18n="konto.wuensche" hidden>{t("konto.wuensche", "en")}</a>
   </nav>
   <div class="kb-sprache" role="group" aria-label="Language" data-i18n-attr="aria-label:sprache.wahl">
     <button type="button" data-lang="de" lang="de" aria-pressed="false">DE</button>
@@ -43,6 +44,12 @@ const legal = [
   import { hasRunningSubscription } from "../../lib/api.js";
   import { ACCOUNT_PATH, CANCEL_PAGE_PATH } from "../../lib/routes.js";
   import { CANCEL_HASH } from "../../lib/window-intent.js";
+
+  const wishes = document.getElementById("kb-wuensche");
+  section({
+    select: ({ data }) => Boolean(data?.betreiber),
+    draw: (operator) => (wishes.hidden = !operator),
+  });
 
   const cancel = document.getElementById("kb-kuendigen");
   section({
