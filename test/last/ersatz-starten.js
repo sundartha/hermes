@@ -105,9 +105,9 @@ export function unfertigeAnfrage(url, { pfad, kopf, teile }) {
   });
 }
 
-async function stelleEin(url, einstellungen) {
+export async function stelleEin(url, einstellungen) {
   const antwort = await abrufMitFrist(`${url}${EINSTELLUNGEN_PFAD}`, { method: "POST", headers: { "content-type": "application/json", ...ZUGANGS_KOPF }, body: JSON.stringify(einstellungen) });
-  assert.equal(antwort.status, HTTP_OK, `der Ersatz-Server nimmt nach dem Start die Einstellungen ${JSON.stringify(einstellungen)} an, bekam: ${await antwort.text()}`);
+  assert.equal(antwort.status, HTTP_OK, `der Ersatz-Server nimmt die Einstellungen ${JSON.stringify(einstellungen)} an, bekam: ${await antwort.text()}`);
 }
 
 export async function starteErsatz(t, umgebung = {}, einstellungen = undefined) {

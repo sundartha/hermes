@@ -15,6 +15,9 @@ const HERMES_FRIST_MS = 30_000;
 const ZUSTELLUNGEN_HOECHSTENS = 4;
 const ZUSTELL_PAUSE_MS = 1000;
 
+const PROZENT = 100;
+export const trifftEin = (prozent, zufall) => zufall * PROZENT < prozent;
+
 export const wartePause = (ms) => new Promise((fertig) => setTimeout(fertig, ms).unref());
 
 export function antworteRoh(antwort, status, inhalt) {
