@@ -204,7 +204,7 @@ while [ "$#" -gt 0 ]; do
 done
 echo "\${fassung%%/*}" > "$ziel"
 `,
-    sha256sum: "#!/bin/sh\nexit 0\n",
+    sha256sum: "#!/bin/sh\ncat > /dev/null\n",
     tar: `#!/bin/sh
 cat > "$4/gitleaks" <<EOF
 #!/bin/sh
