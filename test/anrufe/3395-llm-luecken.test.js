@@ -31,6 +31,7 @@ test("3395-1: Transient-Tabelle - jeder Transportcode, Statusgrenzen, Ursachenke
     [{ status: 500 }, true],
     [{ status: 407 }, false],
     [{ status: 408 }, true],
+    [{ status: 429 }, true],
     [{ status: "503", code: "EPIPE" }, true],
     [{ status: 404, code: "ECONNRESET" }, false],
     [{ status: 400, message: "Premature close" }, false],
@@ -40,6 +41,9 @@ test("3395-1: Transient-Tabelle - jeder Transportcode, Statusgrenzen, Ursachenke
     [selbst, false],
     [{ cause: undefined }, false],
     [undefined, false],
+    ["ECONNRESET", false],
+    [503, false],
+    [{ cause: 503 }, false],
   ];
   for (const [err, erwartet] of faelle)
     assert.equal(isTransient(err), erwartet, String(err?.code ?? err?.status ?? err?.message));

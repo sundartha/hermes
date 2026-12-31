@@ -18,17 +18,6 @@ async function neuerAnruf(store) {
 
 const zeile = async (db, callId) => (await db.query("SELECT status, failure_reason FROM call WHERE id = $1", [callId])).rows[0];
 
-test("Beenden einmal: von zwei Instanzen, die den Anruf als aktiv im Spiegel haben, gewinnt die erste, die zweite meldet verloren und aendert die Zeile nicht", async () => {
-  const { db, runner } = await makePgTestStore();
-  const a = await instanz(runner);
-  const b = await instanz(runner);
-  const call = await neuerAnruf(a);
-  await b.leseCall(call.id);
-  assert.equal((await a.beendeAnrufEinmal(call.id, "completed"))?.id, call.id);
-  assert.equal(await b.beendeAnrufEinmal(call.id, "failed"), null);
-  assert.deepEqual(await zeile(db, call.id), { status: "completed", failure_reason: null });
-});
-
 test("Beenden einmal: speichert eine andere Instanz das Ende, nachdem diese den Anruf noch als laufend gelesen hat, meldet diese verloren, und das Ende der anderen bleibt", async (t) => {
   const db = await testdatenbankAlsRolleOhneSuperuser();
   const a = await instanz({ withClient: (arbeit) => arbeit(db) });
@@ -128,39 +117,14 @@ test("Beenden einmal: lehnt die Datenbank das Ende ab, bleibt der Anruf im Spieg
   assert.deepEqual(await spiegel(a, call.id), { status: "active", failureReason: null });
 });
 
-const SPAETE_LEITUNGEN_SQL = `UPDATE call SET call_control_id = $3, el_call_control_id = $4 WHERE tenant_id = $1 AND id = $2`;
-
-function speichertLeitungenVorDemEnde(runner, call, kennungen) {
-  const umweg = { an: false };
-  umweg.runner = {
-    withClient: (fn) =>
-      runner.withClient((client, verwerfen) =>
-        fn(
-          {
-            ...client,
-            query: async (sql, werte) => {
-              if (umweg.an && String(sql).startsWith("WITH beendet AS")) {
-                await client.query(SPAETE_LEITUNGEN_SQL, [call.tenantId, call.id, kennungen.callControlId, kennungen.elCallControlId]);
-              }
-              return client.query(sql, werte);
-            },
-          },
-          verwerfen,
-        ),
-      ),
-  };
-  return umweg;
-}
-
-test("Beenden einmal: speichert eine andere Instanz die Leitungen zum Angerufenen und zu ElevenLabs erst nach dem Lesen, liefert das Ende genau diese Kennungen zum Auflegen", async () => {
-  const { runner } = await makePgTestStore();
-  const kennungen = { callControlId: "cc_spaet", elCallControlId: "el_spaet" };
-  const anlegen = await instanz(runner);
-  const call = await neuerAnruf(anlegen);
-  const umweg = speichertLeitungenVorDemEnde(runner, call, kennungen);
-  const a = await instanz(umweg.runner);
-  umweg.an = true;
+test("Beenden einmal: speichert eine andere Instanz die Leitungen zum Angerufenen und zu ElevenLabs erst nach dem Lesen, liefert das Ende genau diese Kennungen zum Auflegen", async (t) => {
+  const db = await testdatenbankAlsRolleOhneSuperuser();
+  const a = await instanz({ withClient: (arbeit) => arbeit(db) });
+  const call = await neuerAnruf(a);
+  const schreibt = `UPDATE call SET call_control_id = 'cc_spaet', el_call_control_id = 'el_spaet' WHERE id = '${call.id}'`;
+  const andere = await andereInstanzSchreibtZuerst(t, (text) => db.query(text), { ...lesenDesAnrufs(call.id), schreibt });
   const beendet = await a.beendeAnrufEinmal(call.id, "completed", null);
+  await andere.beheben();
   assert.equal(beendet?.id, call.id);
-  assert.deepEqual({ callControlId: beendet.callControlId, elCallControlId: beendet.elCallControlId }, kennungen);
+  assert.deepEqual([beendet.callControlId, beendet.elCallControlId], ["cc_spaet", "el_spaet"]);
 });

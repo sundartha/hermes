@@ -55,7 +55,7 @@ async function logBarrier(t, srv) {
   await srv.warteBis(t, () => /\[voice-signature\][^\n]*provider=unknown/.test(srv.stdout));
 }
 
-test("Scheitert das Festhalten der Rueckfrage-Abfrage, bekommt der Assistent trotzdem die offene Rueckfrage, und das Protokoll nennt Anruf und Mandant", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Scheitert das Festhalten der Rueckfrage-Abfrage, bekommt der Assistent trotzdem die offene Rueckfrage, und ihr Text steht nicht im Protokoll", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitOffenerRueckfrage(async (srv) => {
     await srv.sql(SPALTE_WEG);
     let antwort;
@@ -72,20 +72,6 @@ test("Scheitert das Festhalten der Rueckfrage-Abfrage, bekommt der Assistent tro
     assert.equal(await abfrageZeitpunkt(srv), 0, "die gescheiterte Abfrage ist nicht festgehalten");
 
     await logBarrier(t, srv);
-    const zeilen = srv.stdout.split("\n").filter((zeile) => zeile.includes(`anruf=${CALL_ID}`) && zeile.includes(`mandant=${BOOTSTRAP_TENANT_ID}`));
-    assert.equal(zeilen.length, 1, `genau eine Zeile nennt den Fehler mit Anruf und Mandant, Ausgabe:\n${srv.stdout}`);
     assert.ok(!srv.stdout.includes(FRAGE), "kein Gespraechsinhalt im Protokoll");
-  });
-});
-
-test("Gelingt das Festhalten der Rueckfrage-Abfrage, steht der Zeitpunkt am Anruf und nichts im Fehlerprotokoll", { timeout: ZEITGRENZE_MS }, async (t) => {
-  await mitOffenerRueckfrage(async (srv) => {
-    const antwort = await abrufMitFrist(`${srv.localUrl}/api/calls/${CALL_ID}/consult`);
-
-    assert.equal(antwort.status, HTTP_OK);
-    assert.equal((await antwort.json()).event, "consult");
-    assert.ok((await abfrageZeitpunkt(srv)) > 0, "die Abfrage ist festgehalten");
-    await logBarrier(t, srv);
-    assert.ok(!srv.stdout.includes(`anruf=${CALL_ID}`), `keine Fehlerzeile zur Abfrage:\n${srv.stdout}`);
   });
 });

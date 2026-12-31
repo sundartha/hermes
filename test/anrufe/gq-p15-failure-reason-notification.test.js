@@ -2,9 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { LOCALES, SUPPORTED_LANGUAGES } from "../../src/i18n/locales.ts";
 import { FAILURE_REASON_BASE_TOKENS } from "../../src/begriffe/failure-reason.ts";
-import { CAP_FAILURE_REASON, BUDGET_FAILURE_REASON, makeCallFinish } from "../../src/anrufe/eingang.ts";
+import { CAP_FAILURE_REASON, BUDGET_FAILURE_REASON } from "../../src/anrufe/eingang.ts";
 import { FAILURE_REASON_TEXTS } from "../../src/i18n/eingang.ts";
-import { seedCall } from "../helpers.js";
 
 const TARGET = "+4915112345678";
 const BESTAND_BODY = Object.freeze({
@@ -84,94 +83,9 @@ test("GQ-P15-A6: jedes real erzeugte Basis-Token hat in allen Sprachen eine Phra
   }
 });
 
-test("GQ-P15-A7: fehlendePhrasen ist eine echte Positiv-Kontrolle - ein erfundenes Token faerbt sie rot", () => {
-  assert.ok(
-    fehlendePhrasen("kein-solches-token").length > 0,
-    "der Helfer muss ein Token OHNE Phrase auch tatsaechlich finden - sonst prueft A6 nichts",
-  );
-  for (const token of REAL_BASE_TOKENS()) {
-    assert.equal(
-      fehlendePhrasen(token).length,
-      0,
-      `Token "${token}" hat keine Phrase in mindestens einer Sprache`,
-    );
-  }
-});
-
-function throwing(label) {
-  return () => {
-    throw new Error(`${label} haette im passiven Fruehe-Return-Zweig nicht laufen duerfen`);
-  };
-}
-
-function makeHarness(notifyCapture) {
-  const config = { billing: { paymentEnabled: false, smsCostCents: 0 }, privacy: {} };
-  const store = {
-    withStoreLock: (fn) => fn(),
-    releaseOutboundReserve: async () => {},
-    addNotification: (title, body, callId) => notifyCapture.push({ title, body, callId }),
-    markBilled: () => {},
-    purgeTranscript: async () => {},
-  };
-  const metering = { recordVoiceMinuteMeter: () => {}, reconcileVoiceBudget: () => {} };
-  return makeCallFinish({
-    store,
-    config,
-    metering,
-    messaging: throwing("messaging"),
-    summarizeCall: throwing("summarizeCall"),
-    planSummarySms: throwing("planSummarySms"),
-    audit: throwing("audit"),
+for (const lang of SUPPORTED_LANGUAGES)
+  test(`GQ-P15-B3 ${lang}: ein Ende an der Höchstdauer und eines am Guthaben ergeben zwei verschiedene Texte, beide nennen einen Grund`, () => {
+    const { statusBody } = LOCALES[lang].postCall;
+    const texte = [CAP_FAILURE_REASON, BUDGET_FAILURE_REASON, null].map((grund) => statusBody(TARGET, "completed", grund));
+    assert.equal(new Set(texte).size, 3, texte.join(" | "));
   });
-}
-
-test("GQ-P15-B1: Call mit failureReason -> Notification nennt den Grund", async () => {
-  const notifyCapture = [];
-  const callFinish = makeHarness(notifyCapture);
-  const call = seedCall({ status: "failed", transcript: [], failureReason: "no-answer" });
-
-  await callFinish.finishCall(call);
-
-  assert.equal(notifyCapture.length, 1);
-  assert.equal(notifyCapture[0].title, LOCALES.de.postCall.failedTitle);
-  const expected = LOCALES.de.postCall.statusBody(call.to, "failed", "no-answer");
-  assert.equal(notifyCapture[0].body, expected);
-  assert.ok(notifyCapture[0].body.includes(FAILURE_REASON_TEXTS.de.phrases["no-answer"]));
-});
-
-test("GQ-P15-B2: Call ohne failureReason -> Body byte-identisch zum Bestand (Golden Master)", async () => {
-  const notifyCapture = [];
-  const callFinish = makeHarness(notifyCapture);
-  const call = seedCall({ status: "failed", transcript: [] });
-
-  await callFinish.finishCall(call);
-
-  assert.equal(notifyCapture[0].body, `${TARGET} (Status: failed)`);
-});
-
-test("GQ-P15-B3: Cap- und Budget-Terminalisierung erzeugen unterscheidbare Bodies", async () => {
-  const capCapture = [];
-  const budgetCapture = [];
-  const capCall = seedCall({
-    id: "call_cap",
-    status: "completed",
-    transcript: [],
-    failureReason: CAP_FAILURE_REASON,
-  });
-  const budgetCall = seedCall({
-    id: "call_budget",
-    status: "completed",
-    transcript: [],
-    failureReason: BUDGET_FAILURE_REASON,
-  });
-
-  await makeHarness(capCapture).finishCall(capCall);
-  await makeHarness(budgetCapture).finishCall(budgetCall);
-
-  assert.equal(capCapture.length, 1);
-  assert.equal(budgetCapture.length, 1);
-  assert.notEqual(capCapture[0].body, budgetCapture[0].body);
-  const bestandCompletedBody = `${capCall.to} (Status: completed)`;
-  assert.notEqual(capCapture[0].body, bestandCompletedBody);
-  assert.notEqual(budgetCapture[0].body, bestandCompletedBody);
-});

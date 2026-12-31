@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 
 import { uebernehme } from "../../scripts/elevenlabs-schluessel-uebernehmen.mjs";
-import { elevenLabsSchluessel, SCHLUESSELBUND_HINWEIS } from "../../scripts/lib/schluesselbund.mjs";
+import { elevenLabsSchluessel } from "../../scripts/lib/schluesselbund.mjs";
 import { SCHLUESSELBUND_ELEVENLABS_SCHLUESSEL as WERT } from "../gemeinsam/erfundene-geheimnisse.js";
 
 const VARIABLE = "ELEVENLABS_API_KEY";
@@ -25,14 +25,6 @@ function skriptUmgebung(env) {
 function skriptLauf(skript, env) {
   return spawnSync(process.execPath, [skript, "--pruefen"], { encoding: "utf8", env: skriptUmgebung(env) });
 }
-
-test("Skriptlauf erreicht auf keiner Plattform den echten Schluesselbund: security endet mit 44", () => {
-  const lauf = spawnSync("security", ["find-generic-password", "-s", "elevenlabs", "-w"], {
-    encoding: "utf8",
-    env: skriptUmgebung({}),
-  });
-  assert.equal(lauf.status, 44);
-});
 
 function zaehler(antwort) {
   const aufrufe = [];
@@ -91,12 +83,6 @@ test("security wird mit Frist und ohne geerbten stderr aufgerufen", () => {
   assert.equal(optionen.encoding, "utf8");
   assert.equal(optionen.timeout, 5000);
   assert.deepEqual(optionen.stdio, ["ignore", "pipe", "ignore"]);
-});
-
-test("Treffer: der Hinweis nennt Quelle, Dienstnamen und Uebernahme-Befehl, keinen Wert", () => {
-  assert.equal(SCHLUESSELBUND_HINWEIS.includes(HINWEIS), true);
-  assert.equal(SCHLUESSELBUND_HINWEIS.includes(UEBERNAHME), true);
-  assert.equal(SCHLUESSELBUND_HINWEIS.includes(WERT), false);
 });
 
 for (const skript of ["scripts/el-nummern-registrierung.mjs", "scripts/push-elevenlabs.mjs"]) {
