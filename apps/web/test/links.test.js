@@ -75,7 +75,7 @@ test("kein toter In-Page-Anker (#product/#pricing) im Output", () => {
   }
 });
 
-const FILES_WITHOUT_ROUTE = ["/favicon.svg?v=2", "/favicon.ico?v=2", "/apple-touch-icon.png?v=2"];
+const FILES_WITHOUT_ROUTE = ["/favicon.svg?v=3", "/favicon.ico?v=3", "/apple-touch-icon.png?v=3"];
 
 function internalTargets(page) {
   const html = readFileSync(join(DIST_DIR, page), "utf8");
