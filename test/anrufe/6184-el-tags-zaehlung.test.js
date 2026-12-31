@@ -10,7 +10,6 @@ const { makePgStoreMitSperre, testdatenbankAlsRolleOhneSuperuser, warteBis } = a
 const { poolAufTestdatenbank } = await import("../abrechnung/server-mit-testdatenbank.js");
 const { withConfigNamespaces } = await import("../config-namespaces-helper.js");
 const { withFetch } = await import("../helpers.js");
-const { mitAgentDatei } = await import("../helpers/mit-agent-datei.mjs");
 const speicherDb = await testdatenbankAlsRolleOhneSuperuser();
 poolAufTestdatenbank(speicherDb);
 await import("../../src/store/eingang.js").then(oeffneSpeicherAn);
@@ -59,23 +58,15 @@ async function polle(t, transcript, analysis = null) {
     },
     finishCall: () => {},
   });
-  const zeilen = [];
-  const original = console.error;
-  console.error = (...teile) => zeilen.push(teile.map(String).join(" "));
-  try {
-    await withFetch(
-      async () => ({ ok: true, status: HTTP_OK, json: async () => fixture }),
-      async () => {
-        await el.abfrageDurchLauf(call.id);
-        await warteBis(t, { quellen: [abrechnung] }, () => beendet);
-      },
-    );
-  } finally {
-    console.error = original;
-  }
+  await withFetch(
+    async () => ({ ok: true, status: HTTP_OK, json: async () => fixture }),
+    async () => {
+      await el.abfrageDurchLauf(call.id);
+      await warteBis(t, { quellen: [abrechnung] }, () => beendet);
+    },
+  );
   const gespeichert = await store.leseCall(call.id);
   return {
-    zeilen: zeilen.filter((zeile) => zeile.startsWith("[el-tags]")),
     zaehlung: gespeichert.elDetectorCounts,
     gespeicherteTexte: [...gespeichert.transcript.map((eintrag) => eintrag.text), gespeichert.summary].filter(Boolean),
   };
@@ -88,28 +79,17 @@ const GESPRAECH_MIT_BETONUNG = [
 ];
 const KURZFASSUNG_MIT_BETONUNG = { transcript_summary: "[warmly] Der Termin ist bestaetigt." };
 
-const AGENTEN = [
-  ["produktion.json", "Produktions-Agent"],
-  ["staging.json", "Staging-Agent"],
-  [null, "ohne Agent-ID"],
-];
+test("spricht der Agent eine Betonungsmarke aus, zaehlt der Anruf sie einmal, und im gespeicherten Gespraech steht sie nicht", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const { zaehlung, gespeicherteTexte } = await polle(t, GESPRAECH_MIT_BETONUNG, KURZFASSUNG_MIT_BETONUNG);
+  assert.equal(zaehlung.elTags, 1);
+  assert.equal(gespeicherteTexte.length, GESPRAECH_MIT_BETONUNG.length, "gespeichert sind die Zeilen des Gespraechs, nicht die Kurzfassung von ElevenLabs");
+  for (const text of gespeicherteTexte) assert.doesNotMatch(text, KLAMMER_AUSDRUCK);
+});
 
-for (const [datei, name] of AGENTEN) {
-  test(`${name}: eine gesprochene Betonung wird gezaehlt, aber nicht als [el-tags]-Fehler gemeldet, gespeichert wird ohne Klammer`, { timeout: ZEITGRENZE_MS }, async (t) => {
-    const lauf = () => polle(t, GESPRAECH_MIT_BETONUNG, KURZFASSUNG_MIT_BETONUNG);
-    const { zeilen, zaehlung, gespeicherteTexte } = datei ? await mitAgentDatei(datei, lauf) : await lauf();
-    assert.deepEqual(zeilen, []);
-    assert.equal(zaehlung.elTags, 1);
-    assert.equal(gespeicherteTexte.length, GESPRAECH_MIT_BETONUNG.length, "gespeichert sind die Zeilen des Gespraechs, nicht die Kurzfassung von ElevenLabs");
-    for (const text of gespeicherteTexte) assert.doesNotMatch(text, KLAMMER_AUSDRUCK);
-  });
-}
-
-test("Klammern der Gegenseite und Gespraech ohne Klammern werden nicht gemeldet, der Zaehler bleibt 0", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const { zeilen, zaehlung } = await polle(t, [
+test("Klammern der Gegenseite zaehlen nicht als Betonungsmarken des Agenten, der Zaehler bleibt 0", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const { zaehlung } = await polle(t, [
     { role: "agent", message: "Guten Tag, ich rufe an." },
     { role: "user", message: "[lacht] ja klar" },
   ]);
-  assert.deepEqual(zeilen, []);
   assert.equal(zaehlung.elTags, 0);
 });

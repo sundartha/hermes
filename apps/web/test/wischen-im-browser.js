@@ -34,7 +34,7 @@ export async function swipeAndLetGo(tab, distanceDown) {
   return ask(tab, "whenScrollingRests()");
 }
 
-export async function flick(tab, distanceDown) {
+export async function flickWithoutWaiting(tab, distanceDown) {
   const { width, height } = await tab.evaluate("({ width: innerWidth, height: innerHeight })");
   const start = { "x": width * MIDDLE, "y": height * (distanceDown > 0 ? 1 - FLICK_FROM_EDGE : FLICK_FROM_EDGE) };
   const touch = (type, touchPoints) => tab.cdp("Input.dispatchTouchEvent", { type, touchPoints });
@@ -45,6 +45,10 @@ export async function flick(tab, distanceDown) {
   }
   sent.push(touch("touchEnd", []));
   await Promise.all(sent);
+}
+
+export async function flick(tab, distanceDown) {
+  await flickWithoutWaiting(tab, distanceDown);
   return ask(tab, "whenScrollingRests()");
 }
 

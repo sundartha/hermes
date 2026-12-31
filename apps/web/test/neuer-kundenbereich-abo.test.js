@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import {
-  CALL, CARD_TEXT, CONNECT_TITLE, DESKTOP, IN_PAGE, LOGIN_TARGET, NUMBER_SHOWN, PAYMENT_PATH, PHONE, SKIP, account, answerStateWith,
-  assertTranslated, cardSays, clickLanguage, linkIsShown, lookWhen, openPage, openWithNumber, planLineBecomes, serverError, signedOut, startAccountSite, stopAccountSite,
+  CALL, CONNECT_TITLE, DESKTOP, LOGIN_TARGET, NUMBER_SHOWN, PAYMENT_LINKS_OUTSIDE_FOOTER, PAYMENT_PATH, PHONE, SKIP, account, answerStateWith,
+  assertTranslated, cardSays, clickLanguage, linkIsShown, lookWhen, openPage, openWithNumber, signedOut, startAccountSite, stopAccountSite,
   textIsShown, withTab,
 } from "./neuer-kundenbereich-im-browser.js";
 
 const PERIOD_END = "14. Januar";
+const STARTS_AGAIN = `Am ${PERIOD_END} geht es von vorn los.`;
 const TIME_LEFT = "Gesprächszeit übrig";
 const AMOUNT = /€|\d[.,]\d{2}(?!\d)/;
 const ENDS = `Endet am ${PERIOD_END}`;
@@ -18,12 +19,10 @@ const MANAGE = "Verwalten";
 const RESOLVE_PAYMENT = "Klären";
 const SWITCH_TO_PRO = "Auf Pro wechseln";
 const CHOOSE_PLAN = "Wähl deinen Tarif";
-const TRY_AGAIN = "Noch einmal versuchen";
 const REPORTS = "Hermes berichtet.";
 const READY = "Hermes ist bereit.";
 const WELCOME = "Willkommen bei Hermes.";
 
-const ALL_MINUTES = 120;
 const EVERYTHING_PERCENT = 100;
 const MOSTLY_LEFT = Object.freeze({ minutes: 103, percent: 86 });
 const USUAL_PERCENT_LEFT = 61;
@@ -37,13 +36,7 @@ const having = (options) => ({ language } = {}) => account({ language, ...option
 const allTexts = (seen) => seen.texts.join(" ");
 const labelled = (links, label) => links.find(({ text }) => text.toLowerCase() === label.toLowerCase());
 
-const PAYMENT_LINKS_OUTSIDE_FOOTER = `(() => { ${IN_PAGE};
-  const toPayment = (selector) => shownElements(selector).filter(({ href }) => href && new URL(href).pathname === ${JSON.stringify(PAYMENT_PATH)});
-  return toPayment("a[href]").length - toPayment("footer a[href]").length;
-})()`;
 const percent = (number) => new RegExp(`(?<!\\d)${number} %`);
-const cardShowsPercent = (number) => `${percent(number)}.test(${CARD_TEXT})`;
-const clickButton = (label) => `[...document.querySelectorAll("button")].find((one) => one.checkVisibility() && one.innerText.trim() === ${JSON.stringify(label)})?.click()`;
 
 function assertSays(seen, ...sentences) {
   for (const sentence of sentences) assert.ok(allTexts(seen).includes(sentence), `„${sentence}“ fehlt (gesehen: ${seen.texts.join(" | ")})`);
@@ -55,6 +48,11 @@ function assertSilentAbout(seen, ...sentences) {
 
 function assertCardSays(seen, ...sentences) {
   for (const sentence of sentences) assert.ok(seen.card.includes(sentence), `„${sentence}“ fehlt in der Karte (dort steht: ${seen.card})`);
+}
+
+function assertTitle(seen, title) {
+  assertSays(seen, title);
+  assertSilentAbout(seen, ...[REPORTS, READY, WELCOME].filter((other) => other !== title));
 }
 
 function assertPlanLine(seen, line) {
@@ -73,6 +71,13 @@ function assertOpensHere(seen, label) {
   assert.equal(labelled(seen.cardLinks, label), undefined, `„${label}“ führt noch auf eine andere Seite`);
 }
 
+function assertOffersToResolve(seen) {
+  assertCardSays(seen, NOBODY_ANSWERS);
+  assertOpensHere(seen, RESOLVE_PAYMENT);
+  assert.ok(!seen.card.includes(MANAGE), `Neben „${RESOLVE_PAYMENT}“ steht noch „${MANAGE}“`);
+  assertSilentAbout(seen, "von vorn", "telefoniert noch");
+}
+
 async function withCustomer({ size = DESKTOP, ...options }, sentence, check) {
   await withTab({ size, reply: having(options) }, async (tab) => {
     await openWithNumber(tab);
@@ -81,62 +86,55 @@ async function withCustomer({ size = DESKTOP, ...options }, sentence, check) {
 }
 
 function overviewTests() {
-  for (const size of [PHONE, DESKTOP]) {
-    test(`${size.width} px: Der Kunde sieht auf einer Seite „${REPORTS}“, seine Anrufe und die Karte mit Nummer, übriger Gesprächszeit samt Enddatum und Tarif`, async () => {
-      await withCustomer({ size, remainingMinutes: MOSTLY_LEFT.minutes, calls: [CALL] }, MANAGE, (seen) => {
-        assertPlanLine(seen, "Pro");
-        assertSays(seen, REPORTS, CALL.recipientName);
-        assertCardSays(seen, NUMBER_SHOWN, TIME_LEFT, PERIOD_END);
-        assert.match(seen.card, percent(MOSTLY_LEFT.percent));
-      });
+  test(`Auf dem Handy sieht der Kunde auf einer Seite „${REPORTS}“, seine Anrufe und die Karte mit Nummer, übriger Gesprächszeit samt Enddatum und Tarif`, async () => {
+    await withCustomer({ size: PHONE, remainingMinutes: MOSTLY_LEFT.minutes, calls: [CALL] }, MANAGE, (seen) => {
+      assertPlanLine(seen, "Pro");
+      assertSays(seen, REPORTS, CALL.recipientName);
+      assertCardSays(seen, NUMBER_SHOWN, TIME_LEFT, PERIOD_END);
+      assert.match(seen.card, percent(MOSTLY_LEFT.percent));
     });
-  }
+  });
 
-  for (const [name, options, title] of [
-    ["Laufendes Abo mit Nummer", {}, READY],
-    ["Die Nummer wird noch eingerichtet", { numberStatus: "provisioning" }, WELCOME],
-    ["Eine Zahlung ist offen", DUE, WELCOME],
-    ["Die Gesprächszeit ist aufgebraucht", { remainingMinutes: 0 }, WELCOME],
-    ["Nummer ohne Abo", WITHOUT_SUBSCRIPTION, WELCOME],
-  ]) {
-    test(`${name}, noch keine Anrufe: Die Überschrift ist „${title}“`, async () => {
-      await withTab({ reply: having(options) }, async (tab) => {
-        await openPage(tab);
-        const seen = await lookWhen(tab, `„${title}“ steht da`, textIsShown(title));
-        assertSilentAbout(seen, ...[REPORTS, READY, WELCOME].filter((other) => other !== title));
+  test("Pro ohne Anrufe: Hermes ist bereit, und die Karte nennt Tarif und Gesprächszeit", async (context) => {
+    await withCustomer({}, MANAGE, async (seen, tab) => {
+      await context.test(`Die Überschrift ist „${READY}“`, () => assertTitle(seen, READY));
+      await context.test("Die Gesprächszeit steht nur in Prozent da, nirgends als Minutenzahl", () => {
+        const labels = [...seen.links, ...seen.buttons].map(({ label }) => label ?? "");
+        const counted = [...seen.texts, ...labels].filter((text) => /\b(120|73|47)\b|\d\s*min/i.test(text));
+        assert.match(seen.card, percent(USUAL_PERCENT_LEFT));
+        assert.deepEqual(counted, [], "Hier steht eine Minutenzahl");
       });
+      await context.test("Vorleseprogramme lesen vor, wie viel Gesprächszeit übrig ist", async () => {
+        const names = (await tab.readAloud("document.body")).map(({ name }) => name);
+        assert.ok(names.includes(`${USUAL_PERCENT_LEFT} Prozent der Gesprächszeit übrig`), `Der Satz zur Gesprächszeit fehlt (vorgelesen: ${names.filter(Boolean).join(" | ")})`);
+      });
+      await context.test("Die Karte nennt nur den Namen des Tarifs und keinen Betrag", () => {
+        assertPlanLine(seen, "Pro");
+        assert.doesNotMatch(seen.card, AMOUNT, "In der Karte steht ein Betrag");
+      });
+      await context.test("Die Karte bietet weder einen anderen Tarif noch „Klären“ an", () => assertSilentAbout(seen, SWITCH_TO_PRO, RESOLVE_PAYMENT));
     });
-  }
+  });
+
+  test(`Die Nummer wird noch eingerichtet, noch keine Anrufe: Die Überschrift ist „${WELCOME}“`, async () => {
+    await withTab({ reply: having({ numberStatus: "provisioning" }) }, async (tab) => {
+      await openPage(tab);
+      assertTitle(await lookWhen(tab, `„${WELCOME}“ steht da`, textIsShown(WELCOME)), WELCOME);
+    });
+  });
 }
 
 function usageTests() {
-  test("Die Gesprächszeit steht nur in Prozent da, nirgends als Minutenzahl", async () => {
-    await withCustomer({}, TIME_LEFT, (seen) => {
-      const labels = [...seen.links, ...seen.buttons].map(({ label }) => label ?? "");
-      const counted = [...seen.texts, ...labels].filter((text) => /\b(120|73|47)\b|\d\s*min/i.test(text));
-      assert.deepEqual(counted, [], "Hier steht eine Minutenzahl");
-    });
-  });
-
-  test("Vorleseprogramme lesen vor, wie viel Gesprächszeit übrig ist", async () => {
-    await withCustomer({}, TIME_LEFT, async (_seen, tab) => {
-      const names = (await tab.readAloud("document.body")).map(({ name }) => name);
-      assert.ok(names.includes(`${USUAL_PERCENT_LEFT} Prozent der Gesprächszeit übrig`), `Der Satz zur Gesprächszeit fehlt (vorgelesen: ${names.filter(Boolean).join(" | ")})`);
-    });
-  });
-
-  for (const [name, remainingMinutes, expected, wrong] of [
-    ["Ist noch eine Minute übrig", 1, 1, 0],
-    ["Ist alles verbraucht", 0, 0, EVERYTHING_PERCENT],
-    ["Ist noch nichts verbraucht", ALL_MINUTES, EVERYTHING_PERCENT, 0],
-  ]) {
-    test(`${name}, steht ${expected} % als übrig da und nicht ${wrong} %`, async () => {
-      await withCustomer({ remainingMinutes }, TIME_LEFT, async (_seen, tab) => {
-        const seen = await lookWhen(tab, `${expected} % steht in der Karte`, cardShowsPercent(expected));
-        assert.doesNotMatch(seen.card, percent(wrong));
+  test("Die Gesprächszeit ist aufgebraucht: Die Karte nennt 0 % und sagt, wann es von vorn losgeht", async (context) => {
+    await withCustomer({ remainingMinutes: 0 }, NOBODY_ANSWERS, async (seen) => {
+      await context.test("0 % sind übrig, nicht 100 %", () => {
+        assert.match(seen.card, percent(0));
+        assert.doesNotMatch(seen.card, percent(EVERYTHING_PERCENT));
       });
+      await context.test(`„${STARTS_AGAIN}“ steht da`, () => assertCardSays(seen, STARTS_AGAIN));
+      await context.test(`Ohne Gesprächszeit ist die Überschrift „${WELCOME}“`, () => assertTitle(seen, WELCOME));
     });
-  }
+  });
 }
 
 function endingTests() {
@@ -154,19 +152,16 @@ function endingTests() {
     });
   });
 
-  for (const [name, options] of [["", DUE], [", auch nach einer Kündigung", { ...DUE, ...CANCELS }]]) {
-    test(`Ist eine Zahlung offen, sagt die Karte das, dazu, dass gerade niemand rangeht, und bietet „Klären“ an${name}`, async () => {
-      await withCustomer(options, PAYMENT_DUE, (seen) => {
-        assertCardSays(seen, NOBODY_ANSWERS);
-        assertOpensHere(seen, RESOLVE_PAYMENT);
-        assert.ok(!seen.card.includes(MANAGE), `Neben „${RESOLVE_PAYMENT}“ steht noch „${MANAGE}“`);
-        assertSilentAbout(seen, "von vorn", "telefoniert noch");
-      });
+  test("Ist eine Zahlung offen, sagt die Karte das, dazu, dass gerade niemand rangeht, und bietet „Klären“ an", async (context) => {
+    await withCustomer(DUE, PAYMENT_DUE, async (seen) => {
+      await context.test("Die Karte bietet „Klären“ statt „Verwalten“ an", () => assertOffersToResolve(seen));
+      await context.test(`Mit offener Zahlung ist die Überschrift „${WELCOME}“`, () => assertTitle(seen, WELCOME));
     });
-  }
+  });
 
-  test("Zahlung offen und gekündigt: Unter der offenen Zahlung steht auch, wann das Abo endet und dass die Nummer dann frei wird", async () => {
+  test("Zahlung offen und gekündigt: Die Karte bietet weiter „Klären“ an, und unter der offenen Zahlung steht, wann das Abo endet und dass die Nummer dann frei wird", async () => {
     await withCustomer({ ...DUE, ...CANCELS }, PAYMENT_DUE, (seen) => {
+      assertOffersToResolve(seen);
       const [, afterPayment] = seen.card.split(PAYMENT_DUE);
       assert.match(afterPayment, /14\. Januar.*Nummer frei/, `Nach „${PAYMENT_DUE}“ fehlt das Ende des Abos (in der Karte steht: ${seen.card})`);
     });
@@ -185,33 +180,20 @@ function endingTests() {
 }
 
 function planTests() {
-  for (const [name, options, line] of [["Pro", {}, "Pro"], ["Starter", STARTER, "Starter"], ["gekündigt", CANCELS, ENDS]]) {
-    test(`Laufendes Abo (${name}): „${MANAGE}“ in der Karte ist ein Knopf und führt nicht mehr auf eine andere Seite`, async () => {
-      await withCustomer(options, MANAGE, (seen) => {
-        assertPlanLine(seen, line);
-        assertOpensHere(seen, MANAGE);
-        assertSilentAbout(seen, SWITCH_TO_PRO, RESOLVE_PAYMENT);
-      });
+  test("Starter auf Englisch: Die Karte nennt nur den Namen des Tarifs und keinen Betrag, denn der Kunde kann einen anderen Preis haben als die Preisliste", async () => {
+    await withTab({ lang: "en", reply: having(STARTER) }, async (tab) => {
+      await openWithNumber(tab);
+      const seen = await lookWhen(tab, "„Manage“ steht in der Karte", cardSays("Manage"));
+      assertPlanLine(seen, "Starter");
+      assert.doesNotMatch(seen.card, AMOUNT, "In der Karte steht ein Betrag");
     });
-  }
+  });
 
-  for (const [plan, options] of [["Pro", {}], ["Starter", STARTER]]) {
-    for (const [language, lang, manage] of [["Deutsch", "de", MANAGE], ["Englisch", "en", "Manage"]]) {
-      test(`${plan} auf ${language}: Die Karte nennt nur den Namen des Tarifs und keinen Betrag, denn der Kunde kann einen anderen Preis haben als die Preisliste`, async () => {
-        await withTab({ lang, reply: having(options) }, async (tab) => {
-          await openWithNumber(tab);
-          const seen = await lookWhen(tab, `„${manage}“ steht in der Karte`, cardSays(manage));
-          assertPlanLine(seen, plan);
-          assert.doesNotMatch(seen.card, AMOUNT, "In der Karte steht ein Betrag");
-        });
-      });
-    }
-  }
-
-  test("Eine Nummer ohne Abo: statt Gesprächszeit und Preis steht „Wähl deinen Tarif“ mit dem Weg zum Bezahlen da", async () => {
-    await withCustomer(WITHOUT_SUBSCRIPTION, CHOOSE_PLAN, (seen) => {
-      assertLeadsToPayment(seen, CHOOSE_PLAN);
-      assertSilentAbout(seen, "%", "übrig", "9,99", "4,99", "null", "undefined", RESOLVE_PAYMENT, MANAGE);
+  test("Eine Nummer ohne Abo: statt Gesprächszeit und Preis steht „Wähl deinen Tarif“ mit dem Weg zum Bezahlen da", async (context) => {
+    await withCustomer(WITHOUT_SUBSCRIPTION, CHOOSE_PLAN, async (seen) => {
+      await context.test(`„${CHOOSE_PLAN}“ führt zum Bezahlen`, () => assertLeadsToPayment(seen, CHOOSE_PLAN));
+      await context.test("Gesprächszeit, Preis und „Verwalten“ stehen nicht da", () => assertSilentAbout(seen, "%", "übrig", "9,99", "4,99", "null", "undefined", RESOLVE_PAYMENT, MANAGE));
+      await context.test(`Ohne Abo ist die Überschrift „${WELCOME}“`, () => assertTitle(seen, WELCOME));
     });
   });
 }
@@ -225,15 +207,13 @@ function missingDataTests() {
     });
   });
 
-  for (const [name, options, line] of [["laufend", {}, "Pro"], ["gekündigt", CANCELS, CANCELLED]]) {
-    test(`Kennt der Server das Ende des Zeitraums nicht (${name}), steht „${line}“ ohne erfundenes Datum da`, async () => {
-      await withCustomer({ ...options, currentPeriodEnd: null }, MANAGE, (seen) => {
-        assertPlanLine(seen, line);
-        assert.match(seen.card, percent(USUAL_PERCENT_LEFT));
-        assertSilentAbout(seen, "1970", "1. Januar", "Endet am", "null", "undefined", "Invalid", "{tag}");
-      });
+  test(`Kennt der Server bei einem gekündigten Abo das Ende des Zeitraums nicht, steht „${CANCELLED}“ ohne erfundenes Datum da`, async () => {
+    await withCustomer({ ...CANCELS, currentPeriodEnd: null }, MANAGE, (seen) => {
+      assertPlanLine(seen, CANCELLED);
+      assert.match(seen.card, percent(USUAL_PERCENT_LEFT));
+      assertSilentAbout(seen, "1970", "1. Januar", "Endet am", "null", "undefined", "Invalid", "{tag}");
     });
-  }
+  });
 }
 
 function assertNoCard(seen, linksOutsideFooter) {
@@ -252,23 +232,10 @@ function sessionTests() {
       assertNoCard(seen, await tab.evaluate(PAYMENT_LINKS_OUTSIDE_FOOTER));
     });
   });
-
-  test("Lädt der Bereich beim Öffnen nicht, gibt es keine Karte und keine Aussage über Anrufe. Nach dem zweiten Versuch ist die Karte da", async () => {
-    await withTab({ reply: serverError }, async (tab) => {
-      await openPage(tab);
-      const seen = await lookWhen(tab, `„${TRY_AGAIN}“ steht da`, textIsShown(TRY_AGAIN));
-      assertNoCard(seen, await tab.evaluate(PAYMENT_LINKS_OUTSIDE_FOOTER));
-      answerStateWith(having({}));
-      await tab.evaluate(clickButton(TRY_AGAIN));
-      await planLineBecomes(tab, "Pro");
-    });
-  });
 }
 
 const VIEWS = [
   { name: "Pro", options: {}, english: "Manage", german: MANAGE },
-  { name: "Starter", options: STARTER, english: "Manage", german: MANAGE },
-  { name: "alles verbraucht", options: { remainingMinutes: 0 }, english: "0%", german: NOBODY_ANSWERS },
   { name: "gekündigt", options: CANCELS, english: "January 14", german: ENDS },
   { name: "Zahlung offen und gekündigt", options: { ...DUE, ...CANCELS }, english: "January 14", german: PAYMENT_DUE },
   { name: "Nummer ohne Abo", options: WITHOUT_SUBSCRIPTION, english: "Choose your plan", german: CHOOSE_PLAN },

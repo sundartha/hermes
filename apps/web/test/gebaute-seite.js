@@ -10,11 +10,11 @@ export const GATEWAY_URL = "https://app.sundartha.com";
 const WEB_ROOT = fileURLToPath(new URL("..", import.meta.url));
 const WORK_PARENT = join(WEB_ROOT, "node_modules");
 
-export function buildSite(prefix, buildDir, { extraArgs = [], env, webRoot = WEB_ROOT } = {}) {
+export function buildSite(prefix, buildDir, { env, webRoot = WEB_ROOT } = {}) {
   const workDir = mkdtempSync(join(WORK_PARENT, prefix));
   const distDir = join(workDir, buildDir);
   try {
-    execFileSync("npx", ["astro", "build", "--outDir", distDir, ...extraArgs], { cwd: webRoot, stdio: "pipe", env });
+    execFileSync("npx", ["astro", "build", "--outDir", distDir], { cwd: webRoot, stdio: "pipe", env });
   } catch (error) {
     const stderrMsg = error.stderr ? error.stderr.toString() : "";
     const stdoutMsg = error.stdout ? error.stdout.toString() : "";

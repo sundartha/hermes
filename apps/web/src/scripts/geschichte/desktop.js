@@ -7,7 +7,8 @@ export function lassAbspielen({ gleiteZurSzene }) {
   if (geschichte) geschichte.fahreZu = gleiteZurSzene;
 }
 export const haltepunkte = () => geschichte?.haltepunkte() ?? [];
-export const behalteRichtung = () => geschichte?.behalteRichtung();
+export const behalteRichtung = (stelle) => geschichte?.behalteRichtung(stelle);
+export const setzeRichtung = (rauf) => geschichte?.setzeRichtung(rauf);
 export const buehne = {
   schiebe: () => geschichte?.schiebeBuehne(),
   spiele: () => geschichte?.lies(),
