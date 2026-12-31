@@ -491,24 +491,55 @@ function tableOfContentsTests(visit) {
 const LAPTOP = Object.freeze({ width: 1366, height: 650 });
 const FULL_SCREEN = Object.freeze({ width: 1440, height: 900 });
 const HALF_SCREEN = Object.freeze({ width: 803, height: 1000 });
+const WIDER_THAN_HALF = Object.freeze({ width: 1144, height: 997 });
+const WIDER_THAN_HALF_AND_LOWER = Object.freeze({ width: 1028, height: 896 });
+const TABLET_SIDEWAYS = Object.freeze({ width: 1194, height: 752 });
+const TABLET_UPRIGHT = Object.freeze({ width: 1032, height: 1294 });
+const WINDOWS = Object.freeze([LAPTOP, FULL_SCREEN, HALF_SCREEN, WIDER_THAN_HALF, WIDER_THAN_HALF_AND_LOWER, TABLET_SIDEWAYS, TABLET_UPRIGHT]);
 
 const PAST_THE_EDGE = `(() => {
-  const isPast = (element) => element.checkVisibility() && element.getBoundingClientRect().bottom > innerHeight;
-  const parts = ["main .rt-blatt", "main details[open] a", ...(location.pathname === "/impressum" ? ["main .rt-blatt p", "main .rt-blatt h2"] : [])];
+  const lowestVisible = (element) => Math.min(innerHeight, element.closest("details")?.parentElement.getBoundingClientRect().bottom ?? innerHeight);
+  const isPast = (element) => element.checkVisibility() && Math.floor(element.getBoundingClientRect().bottom) > lowestVisible(element);
+  const parts = ["main .rt-blatt", "main details[open] a", "footer a", "footer button", ...(location.pathname === "/impressum" ? ["main .rt-blatt p", "main .rt-blatt h2"] : [])];
   return parts.flatMap((part) => [...document.querySelectorAll(part)].filter(isPast).map((element) => element.innerText.slice(0, 40)));
+})()`;
+
+const HIDDEN_IMPRINT_LINES = `(() => {
+  const sheet = document.querySelector("main .rt-text").getBoundingClientRect();
+  return [...document.querySelectorAll("main .rt-text :is(h2, p)")]
+    .filter((line) => line.checkVisibility() && line.getBoundingClientRect().bottom > sheet.bottom)
+    .map((line) => line.innerText.slice(0, 40));
+})()`;
+
+const WING_OVER_BORDER_PX = `(() => {
+  const wing = document.querySelector("main .rt-fluegel");
+  if (!wing.checkVisibility()) return 0;
+  return Math.max(0, Math.round(wing.getBoundingClientRect().bottom - document.querySelector("main > .borte").getBoundingClientRect().top));
 })()`;
 
 function windowFitTests(visit) {
   for (const path of Object.keys(LEGAL_PAGES)) {
     for (const { lang, browserLanguage } of LANGUAGES) {
-      for (const size of [LAPTOP, FULL_SCREEN, HALF_SCREEN]) {
-        test(`${path} bei ${size.width} × ${size.height} px, Browser spricht „${lang}“: Beim Öffnen ist nichts an der Fensterkante angeschnitten`, () =>
+      for (const size of WINDOWS) {
+        test(`${path} bei ${size.width} × ${size.height} px, Browser spricht „${lang}“: Bogen, Inhaltsverzeichnis und Fuß stehen ohne Scrollen ganz im Fenster`, () =>
           visit(path, { ...size, browserLanguage }, async (tab) => {
             await clickButton(tab, "[data-consent-root]", WORDS[lang].necessaryOnly);
-            await tab.until("Bogen und Inhaltsverzeichnis enden im Fenster", `${PAST_THE_EDGE}.length === 0`).catch(() => null);
+            await tab.until("Bogen, Inhaltsverzeichnis und Fuß enden im Fenster", `${PAST_THE_EDGE}.length === 0`).catch(() => null);
             assert.deepEqual(await tab.evaluate(PAST_THE_EDGE), [], `${path}: ragt unten aus dem Fenster`);
           }));
       }
+    }
+  }
+
+  for (const { lang, browserLanguage } of LANGUAGES) {
+    for (const size of WINDOWS) {
+      test(`/impressum bei ${size.width} × ${size.height} px, Browser spricht „${lang}“: Alle Angaben stehen ohne Scrollen auf dem Bogen, der Flügel verdeckt die Borte nicht`, () =>
+        visit("/impressum", { ...size, browserLanguage }, async (tab) => {
+          await clickButton(tab, "[data-consent-root]", WORDS[lang].necessaryOnly);
+          await tab.until("Alle Angaben stehen auf dem Bogen", `${HIDDEN_IMPRINT_LINES}.length === 0`).catch(() => null);
+          assert.deepEqual(await tab.evaluate(HIDDEN_IMPRINT_LINES), [], "Diese Angaben sieht man erst nach dem Scrollen");
+          assert.equal(await tab.evaluate(WING_OVER_BORDER_PX), 0, "So viele Pixel ragt der Flügel über die Borte");
+        }));
     }
   }
 
@@ -516,7 +547,7 @@ function windowFitTests(visit) {
     visit("/agb", { ...FULL_SCREEN, browserLanguage: "de-DE", reducedMotion: true }, async (tab) => {
       const button = `document.querySelector("main .rt-weiter")`;
       await clickButton(tab, "[data-consent-root]", WORDS.de.necessaryOnly);
-      await tab.clickOn("Haftung", `[...document.querySelectorAll("main details a")].find((link) => link.checkVisibility() && link.innerText.trim() === "Haftung")`);
+      await tab.clickOn("Änderung dieser Bedingungen", `[...document.querySelectorAll("main details a")].find((link) => link.checkVisibility() && link.innerText.trim() === "Änderung dieser Bedingungen")`);
       await tab.clickOn("Weiterlesen", button);
       await tab.until("„Weiterlesen“ ist weg, der letzte Absatz steht im Fenster", `(() => {
         const last = [...document.querySelectorAll("main .rt-blatt p")].filter((line) => line.checkVisibility()).at(-1);
