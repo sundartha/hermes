@@ -1,4 +1,4 @@
-import { UI_READY_EVENT, UI_READY_FLAG } from "./bruecke-host.ts";
+import { UI_READY_EVENT } from "./bruecke-host.ts";
 import { Werkzeuge, type WerkzeugFenster } from "./werkzeuge.ts";
 import { loescheWecker, MS_PER_SECOND, stelleWecker } from "./zeitquelle.ts";
 
@@ -17,8 +17,8 @@ const GESCHEITERT = "Not sent. Please try again later, and leave out passwords a
 
 interface Fenster extends WerkzeugFenster {
   readonly document: Document;
-  addEventListener(art: string, hoerer: (ereignis: { data?: unknown } | null) => void, optionen?: { once: boolean }): void;
-  HermesI18n?: WerkzeugFenster["HermesI18n"] & { uebersetze?: (schluessel: string) => string };
+  addEventListener(art: string, hoerer: (ereignis: { data?: unknown }) => void): void;
+  HermesI18n?: WerkzeugFenster["HermesI18n"] & { uebersetze: (schluessel: string) => string };
 }
 
 type Beschriften = (knoten: HTMLElement, schluessel: string) => void;
@@ -27,7 +27,7 @@ function beschrifter(fenster: Fenster): Beschriften {
   return (knoten, schluessel) => {
     const ziel = knoten;
     ziel.setAttribute("data-i18n", schluessel);
-    ziel.textContent = fenster.HermesI18n?.uebersetze?.(schluessel) ?? schluessel;
+    ziel.textContent = fenster.HermesI18n?.uebersetze(schluessel) ?? schluessel;
   };
 }
 
@@ -50,7 +50,7 @@ class Blatt {
   private readonly fuss: HTMLElement;
   private readonly meldung: HTMLElement;
   private readonly dank: HTMLElement;
-  private frist: ReturnType<typeof stelleWecker> | null = null;
+  private frist: ReturnType<typeof stelleWecker> | undefined;
 
   constructor(fenster: Fenster, angekommen: () => void) {
     this.fenster = fenster;
@@ -83,7 +83,7 @@ class Blatt {
       this.schicke();
     });
     fenster.addEventListener("message", (ereignis) => {
-      this.werkzeuge.empfange(ereignis?.data);
+      this.werkzeuge.empfange(ereignis.data);
     });
   }
 
@@ -114,7 +114,7 @@ class Blatt {
   }
 
   private schicke(): void {
-    if (this.frist !== null) return;
+    if (this.frist !== undefined) return;
     leere(this.meldung);
     const feedback = this.text.value.trim();
     if (!feedback) {
@@ -122,15 +122,11 @@ class Blatt {
       return;
     }
     const angaben = { feedback, language: this.fenster.HermesI18n?.locale ?? "en", reply_by_email: this.antwortErlaubt.checked };
-    const unterwegs = this.werkzeuge.rufe(TOOL_SEND_FEEDBACK, angaben, ({ fehler }) => {
+    this.werkzeuge.rufe(TOOL_SEND_FEEDBACK, angaben, ({ fehler }) => {
       this.gibFrei();
       if (fehler) this.beschrifte(this.meldung, GESCHEITERT);
       else this.bedanke();
     });
-    if (!unterwegs) {
-      this.beschrifte(this.meldung, GESCHEITERT);
-      return;
-    }
     this.senden.setAttribute("aria-disabled", "true");
     this.text.readOnly = true;
     this.frist = stelleWecker(() => {
@@ -140,8 +136,8 @@ class Blatt {
   }
 
   private gibFrei(): void {
-    if (this.frist !== null) loescheWecker(this.frist);
-    this.frist = null;
+    loescheWecker(this.frist);
+    this.frist = undefined;
     this.senden.removeAttribute("aria-disabled");
     this.text.readOnly = false;
   }
@@ -204,6 +200,5 @@ export function feedbackAnbieten(fenster: Fenster): void {
     const marke = fenster.document.querySelector(".marke");
     if (karte && marke) haengeTuerEin(fenster, karte, marke);
   };
-  if (fenster[UI_READY_FLAG]) zeige();
-  else fenster.addEventListener(UI_READY_EVENT, zeige, { once: true });
+  fenster.addEventListener(UI_READY_EVENT, zeige);
 }

@@ -291,7 +291,7 @@ const FULL_GATEWAY = {
   "POST /api/feedback": { received: true, reply_by_email: false },
 };
 
-async function withGatewayTable(table, run) {
+async function withGatewayTable(table, run, status = HTTP_OK) {
   const requests = [];
   const server = http.createServer((req, res) => {
     requests.push({
@@ -300,7 +300,7 @@ async function withGatewayTable(table, run) {
       tenant: req.headers["x-internal-tenant"] ?? null,
     });
     const key = `${req.method} ${req.url}`;
-    res.writeHead(HTTP_OK, { "content-type": "application/json" });
+    res.writeHead(status, { "content-type": "application/json" });
     res.end(JSON.stringify(key in table ? table[key] : {}));
   });
   const mock = await listen(server);
@@ -317,9 +317,11 @@ async function withGatewayTable(table, run) {
 
 const CONSULT_ANSWER_ROUTE = `POST /api/calls/${CALL_ID}/consult/answer`;
 
-function callTool(table, { tool, args, consultAllowed = false }) {
-  return withGatewayTable(table, () =>
-    captureTools({ identity: null, consultAllowed }).get(tool)(args),
+function callTool(table, { tool, args, consultAllowed = false, status = HTTP_OK }) {
+  return withGatewayTable(
+    table,
+    () => captureTools({ identity: null, consultAllowed }).get(tool)(args),
+    status,
   );
 }
 
@@ -626,3 +628,50 @@ test("list_calls: Zeile mit Ergebnis nennt die Zusammenfassung nach dem Startzei
   assert.ok(first.includes("Termin am Dienstag"), first);
   assert.deepEqual(others, [`[c2] <- +4930987654 | completed | ${withoutResult.startedAt}`]);
 });
+
+for (const { fall, status, antwort, text } of [
+  {
+    fall: "ist angekommen, eine Antwort per E-Mail ist möglich",
+    status: 200,
+    antwort: { received: true, reply_by_email: true },
+    text: "The Hermes team has received the feedback. They may answer to the email address of the user's Hermes account.",
+  },
+  {
+    fall: "ist angekommen, ohne E-Mail-Adresse ist keine Antwort möglich",
+    status: 200,
+    antwort: { received: true, reply_by_email: false },
+    text: "The Hermes team has received the feedback. They cannot answer, because no email address was passed on.",
+  },
+  {
+    fall: "ist über der Tagesgrenze",
+    status: 429,
+    antwort: { error: "rate_limited" },
+    text: "Not sent: a lot of feedback has already arrived today. Please try again tomorrow.",
+  },
+  {
+    fall: "trifft auf ein Hermes ohne Web-Login, das kein Feedback annimmt",
+    status: 404,
+    antwort: { error: "not_found" },
+    text: "The phone agent is currently unavailable. Please try again later.",
+  },
+  {
+    fall: "besteht nur aus Leerzeichen",
+    status: 400,
+    antwort: { error: "invalid_body" },
+    text: "The request was rejected. Please check the input and try again.",
+  },
+  {
+    fall: "ließ sich nicht speichern",
+    status: 503,
+    antwort: { error: "not_saved" },
+    text: "The phone agent is currently unavailable. Please try again later.",
+  },
+]) {
+  test(`Das Feedback ${fall}: Der Assistent liest, was er dem Kunden sagen soll`, async () => {
+    const ergebnis = await callTool(
+      { "POST /api/feedback": antwort },
+      { tool: "send_feedback", args: { feedback: "Mehr Sprachen bitte.", language: "en" }, status },
+    );
+    assert.equal(toolText(ergebnis), text);
+  });
+}
