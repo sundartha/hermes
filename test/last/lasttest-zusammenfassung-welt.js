@@ -11,7 +11,7 @@ import { COMMIT, ZUGAENGE } from "./staging-zugaenge.js";
 const WURZEL = fileURLToPath(new URL("../..", import.meta.url));
 const VORSPANN = new URL("./github-jobs-vorspann.mjs", import.meta.url).href;
 const AUSFUEHRBAR = 0o755;
-const LAUF_TOKEN = "lauf-token-nur-im-test";
+export const LAUF_TOKEN = "lauf-token-nur-im-test";
 const ERSTER_ART_JOB = 100;
 const ERSTER_ANDERER_JOB = 900;
 const { STAGING_METRIK_URL, STAGING_METRIK_TOKEN } = ZUGAENGE;
@@ -59,7 +59,7 @@ function nameDerErgebnisdatei(ablauf, lage) {
   return basename(umgebungImSchritt({ ablauf, job, schritt: lastlaufSchritt(job) }, lage).ERGEBNIS_DATEI);
 }
 
-function bereiteRunnerVor({ ablauf, lage, ordner, github, produktion, grafana }) {
+export function bereiteRunnerVor({ ablauf, lage, ordner, github, produktion, grafana }) {
   const programme = join(ordner, "programme");
   mkdirSync(programme);
   writeFileSync(join(programme, "node"), `#!/bin/sh\nskript="$1"\nshift\nexec '${process.execPath}' --import '${VORSPANN}' "${WURZEL}/$skript" "$@"\n`, { mode: AUSFUEHRBAR });

@@ -15,11 +15,13 @@ const HTTP_OK = 200;
 const JE_WEG = 5;
 const GLEICHZEITIGE = 10;
 const EINE_MELDUNG = 1;
-const ENDSTAENDE = Object.freeze(["cancelled", "completed"]);
+const EINE_BUCHUNG = 1;
+const ENDSTAENDE = Object.freeze(["cancelled", "failed"]);
 const ZEILE_SQL = "SELECT status, ended_at FROM call WHERE id = $1";
 const UNBEANTWORTET_SQL = "UPDATE call SET answered_at = NULL WHERE id = $1";
 const STATUS_ZEILE = "[voice/status]";
 const MELDUNGEN_SQL = "SELECT count(*)::int AS anzahl FROM notification WHERE call_id = $1";
+const BUCHUNGEN_SQL = "SELECT count(*)::int AS anzahl FROM usage_event WHERE call_id = $1 AND kind = 'voice_minute'";
 const AKTIVE_SQL = "SELECT count(*)::int AS anzahl FROM call WHERE id = ANY($1) AND status = 'active'";
 const ENDE_SPEICHERN_SQL = "UPDATE call SET status = $2, ended_at = now()::text WHERE id = $1 AND status = 'active'";
 const DATENBANK_SQL = "SELECT current_database() AS name";
@@ -78,6 +80,8 @@ function beendeteZeile(warten, callId) {
 
 const meldungenZu = async (sql, callId) => (await sql(MELDUNGEN_SQL, [callId])).rows[0].anzahl;
 
+const buchungenZu = async (sql, callId) => (await sql(BUCHUNGEN_SQL, [callId])).rows[0].anzahl;
+
 const bisGemeldet = (warten, callId) => sqlBis(warten, async () => (await meldungenZu(warten.sql, callId)) >= EINE_MELDUNG);
 
 async function pruefeEndstand({ instanzen, warten }, callId, erwartet) {
@@ -114,7 +118,7 @@ test(
 );
 
 test(
-  "Anrufende auf zwei Prozessen: Abbruch auf A und Meldung completed auf B zugleich ergeben genau ein Ende, das keiner der Prozesse als aktiv zeigt",
+  "Anrufende auf zwei Prozessen: Abbruch auf A und Meldung failed auf B zugleich ergeben ein Ende, eine Meldung an den Kunden und eine Buchung",
   { timeout: ZEITGRENZE_MS },
   async (t) => {
     const anrufe = kennungen("zugleich", GLEICHZEITIGE);
@@ -124,13 +128,18 @@ test(
       const warten = await wartenAuf(t, sql);
       await Promise.all(
         anrufe.map(async (callId) => {
-          await Promise.all([brecheAb(a, callId), melde({ instanz: b, signer }, callId, "completed")]);
+          await Promise.all([brecheAb(a, callId), melde({ instanz: b, signer }, callId, "failed")]);
           const zeile = await beendeteZeile(warten, callId);
           assert.ok(ENDSTAENDE.includes(zeile.status), `${callId} endet als ${zeile.status}`);
           assert.ok(zeile.ended_at, `${callId} ohne ended_at`);
           for (const instanz of instanzen) assert.notEqual(await angezeigterStatus(instanz, callId), "active", callId);
         }),
       );
+      for (const instanz of instanzen) await instanz.hintergrund.abwarten();
+      for (const callId of anrufe) {
+        const ergebnis = { meldungen: await meldungenZu(sql, callId), buchungen: await buchungenZu(sql, callId) };
+        assert.deepEqual(ergebnis, { meldungen: EINE_MELDUNG, buchungen: EINE_BUCHUNG }, callId);
+      }
     });
   },
 );
