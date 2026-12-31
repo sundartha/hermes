@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { uhrVorstellen } from "../../../test/helpers/test-uhr.js";
 import { CLIPBOARD_ALLOWED, CLIPBOARD_REFUSED } from "./neue-seite-im-browser.js";
-import { inPage } from "./neuer-kundenbereich-blatt.js";
+import { NO_SHEET, WINDOW_OPEN, inPage } from "./neuer-kundenbereich-blatt.js";
 import {
   CALL, NUMBER_SHOWN, SKIP, account, cardSays, lookWhen, openPage, startAccountSite, stopAccountSite, textIsShown, withTab,
 } from "./neuer-kundenbereich-im-browser.js";
@@ -12,19 +12,25 @@ const LOW_WINDOW = Object.freeze({ width: 1000, height: 700 });
 const UPRIGHT_TABLET = Object.freeze({ width: 1024, height: 1366 });
 const A_BIT_LOWER = Object.freeze({ width: 1024, height: 1356 });
 const SMALL_UPRIGHT_TABLET = Object.freeze({ width: 820, height: 1106 });
-const FILLED_WINDOWS = Object.freeze([
-  TABLET_SIDEWAYS,
-  { width: 1194, height: 752 },
-  { width: 1376, height: 940 },
-  { width: 1144, height: 997 },
-]);
+const HALF_SCREEN = Object.freeze({ width: 900, height: 1043 });
+const LARGE_TABLET_SIDEWAYS = Object.freeze({ width: 1376, height: 940 });
+const WINDOWS_WITH_FLAT_HEAD = Object.freeze([TABLET_SIDEWAYS, { width: 1194, height: 752 }, { width: 1144, height: 997 }]);
 const TWO = 2;
 const THREE = 3;
 const FOUR = 4;
+const SIX = 6;
+const SEVEN = 7;
+const TWELVE = 12;
 const FEW_CALLS = Object.freeze([1, TWO, THREE, FOUR]);
-const CASES = Object.freeze(FILLED_WINDOWS.flatMap((size) => ["de", "en"].flatMap((lang) => FEW_CALLS.map((calls) => ({ size, lang, calls })))));
+const casesFor = (sizes, counts) => sizes.flatMap((size) => ["de", "en"].flatMap((lang) => counts.map((calls) => ({ size, lang, calls }))));
+const CASES = Object.freeze([...casesFor(WINDOWS_WITH_FLAT_HEAD, [...FEW_CALLS, TWELVE]), ...casesFor([LARGE_TABLET_SIDEWAYS], FEW_CALLS)]);
 
-const NAMES = Object.freeze(["Agrippa", "Brutus", "Cicero", "Drusus"]);
+const NEWEST_FOUR = Object.freeze(["Agrippa", "Brutus", "Cicero", "Drusus"]);
+const NEWEST_SIX = Object.freeze([...NEWEST_FOUR, "Ennius", "Fabius"]);
+const NAMES = Object.freeze([...NEWEST_SIX, "Galba", "Hadrian", "Iulia", "Livia", "Marius", "Nerva"]);
+const SEVENTH = "Galba";
+const TWELFTH = "Nerva";
+const MORE = "Ältere Anrufe";
 const PACKS = Object.freeze([{ id: "klein", minutes: 20, amountCents: 499, currency: "eur" }]);
 
 const IDEAS = Object.freeze([
@@ -42,10 +48,20 @@ const MOST_EMPTY_PX = 80;
 const SAME_HEIGHT_PX = 2;
 const ROUNDING_PX = 1;
 
+const NEWEST_DAY = 20;
+const onDay = (time, index) => time.replace("2027-01-10", `2027-01-${NEWEST_DAY - index}`);
+const callFrom = (name, index) => ({
+  ...CALL,
+  id: `call_${name}`,
+  recipientName: name,
+  startedAt: onDay(CALL.startedAt, index),
+  answeredAt: onDay(CALL.answeredAt, index),
+  endedAt: onDay(CALL.endedAt, index),
+});
 const customerWith = (count) => ({ language }) =>
   account({
     language,
-    calls: NAMES.slice(0, count).map((name) => ({ ...CALL, id: `call_${name}`, recipientName: name })),
+    calls: NAMES.slice(0, count).map(callFrom),
     privateNumber: "+491701234567",
     minutePacks: { packs: PACKS },
   });
@@ -57,6 +73,7 @@ const LEFT_COLUMN = `
     .map((one) => (one.matches("img") ? one.parentElement : one).getBoundingClientRect());
   const ideas = inLeftColumn("main li").filter((one) => one.querySelector("q"));
   const calls = inLeftColumn("main li").filter((one) => !one.querySelector("q"));
+  const nameOf = (call) => oneLine(call.querySelector("b").textContent);
   const sentenceOf = (idea) => oneLine(idea.querySelector("q").textContent);
 `;
 const readLeftColumn = (expression) => inPage(`(() => { ${LEFT_COLUMN}; return ${expression}; })()`);
@@ -67,9 +84,13 @@ const ENDS = readLeftColumn(`{
   card: shownCard().getBoundingClientRect().bottom,
 }`);
 const CALLS_AND_IDEAS = readLeftColumn(`{
-  calls: calls.map((call) => oneLine(call.querySelector("b").textContent)),
+  calls: calls.map(nameOf),
   ideas: ideas.map((idea) => ({ sentence: sentenceOf(idea), button: oneLine([...idea.querySelectorAll("button")].find(isShown)?.innerText ?? "") })),
 }`);
+const CALLS_AND_MORE = readLeftColumn(`{ calls: calls.map(nameOf), more: Boolean(shownButton("${MORE}")) }`);
+const CALL_WITH_FOCUS = readLeftColumn("calls.filter((call) => call.contains(document.activeElement)).map(nameOf)");
+const MORE_BUTTON = inPage(`shownButton("${MORE}")`);
+const rowOf = (name) => inPage(`callRow("${name}")`);
 const ROW_HEIGHTS = readLeftColumn("calls.map((call) => call.getBoundingClientRect().height)");
 const STACK = readLeftColumn(`{
   parts: inLeftColumn("main h2, main h3, main p, main li").map((one) => {
@@ -93,7 +114,7 @@ const caseName = ({ size, lang, calls }) => `${size.width} × ${size.height} px,
 async function withCalls({ size, lang = "de", calls, ...options }, check) {
   await withTab({ size, lang, reply: customerWith(calls), ...options }, async (tab) => {
     await openPage(tab);
-    await tab.until("Die Anrufe stehen da", textIsShown(NAMES[calls - 1]));
+    await tab.until("Die Anrufe stehen da", textIsShown(NAMES[0]));
     await lookWhen(tab, `Die Karte zeigt die Nummer „${NUMBER_SHOWN}“`, cardSays(NUMBER_SHOWN));
     await check(tab);
   });
@@ -156,6 +177,94 @@ function filledColumnTests() {
   });
 }
 
+async function assertCallsShown(tab, expected, message) {
+  assert.deepEqual(await tab.evaluate(CALLS_AND_MORE), expected, message);
+}
+
+async function showOlderCalls(tab) {
+  await tab.clickOn(`„${MORE}“`, MORE_BUTTON);
+  await tab.settle();
+}
+
+async function openAndCloseCall(tab, name) {
+  await tab.clickOn(`Die Zeile von „${name}“`, rowOf(name));
+  await tab.until(`Der Anruf „${name}“ ist offen`, WINDOW_OPEN);
+  await tab.press("Escape");
+  await tab.until(`Der Anruf „${name}“ ist zu`, NO_SHEET);
+  await tab.settle();
+}
+
+function asManyCallsAsFitTests() {
+  test("1180 × 746 px: Von zwölf Anrufen stehen die sechs neuesten da, so viele wie neben die Karte passen, und darunter „Ältere Anrufe“", async () => {
+    await withCalls({ size: TABLET_SIDEWAYS, calls: TWELVE }, async (tab) => {
+      await assertCallsShown(tab, { calls: NEWEST_SIX, more: true });
+      assert.deepEqual(await tab.evaluate(SHOWN_IDEAS), [], "Vorschläge nehmen den Anrufen den Platz weg");
+    });
+  });
+
+  test("1180 × 746 px: Sieben Anrufe passen neben die Karte und stehen alle da, ohne „Ältere Anrufe“", async () => {
+    await withCalls({ size: TABLET_SIDEWAYS, calls: SEVEN }, async (tab) => {
+      await assertCallsShown(tab, { calls: [...NEWEST_SIX, SEVENTH], more: false });
+      await assertColumnEndsWithCard(tab);
+    });
+  });
+
+  test("1180 × 746 px: Die sechs Zeilen neben der Karte teilen sich den Platz gleichmäßig und sind gleich hoch", async () => {
+    await withCalls({ size: TABLET_SIDEWAYS, calls: TWELVE }, async (tab) => {
+      const heights = await tab.evaluate(ROW_HEIGHTS);
+      assert.equal(heights.length, SIX, `Es stehen ${heights.length} Zeilen da, sechs sollen es sein`);
+      assert.ok(Math.max(...heights) - Math.min(...heights) <= SAME_HEIGHT_PX, `Die Zeilen sind verschieden hoch: ${heights.join(", ")} px`);
+    });
+  });
+
+  test("1376 × 940 px: Alle zwölf Anrufe stehen in der Liste, und ganz nach unten gescrollt endet sie mit der Karte", async () => {
+    await withCalls({ size: LARGE_TABLET_SIDEWAYS, calls: TWELVE }, async (tab) => {
+      await assertCallsShown(tab, { calls: NAMES, more: false });
+      await tab.evaluate(`${rowOf(TWELFTH)}.scrollIntoView({ block: "end", behavior: "instant" })`);
+      await assertColumnEndsWithCard(tab);
+    });
+  });
+
+  test("Wird das Fenster von 1180 × 746 auf 900 × 1043 px gezogen, stehen vier von sechs Anrufen da, und zurück wieder alle sechs", async () => {
+    await withCalls({ size: TABLET_SIDEWAYS, calls: SIX }, async (tab) => {
+      await assertCallsShown(tab, { calls: NEWEST_SIX, more: false }, "1180 × 746 px, vor dem Ziehen");
+      await tab.resize(HALF_SCREEN);
+      await assertCallsShown(tab, { calls: NEWEST_FOUR, more: true }, "900 × 1043 px");
+      await tab.resize(TABLET_SIDEWAYS);
+      await assertCallsShown(tab, { calls: NEWEST_SIX, more: false }, "1180 × 746 px, nach dem Zurückziehen");
+    });
+  });
+}
+
+function olderCallsTests() {
+  test("1180 × 746 px: „Ältere Anrufe“ zeigt alle zwölf vom neuesten zum ältesten, verschwindet und setzt den Fokus auf den siebten", async () => {
+    await withCalls({ size: TABLET_SIDEWAYS, calls: TWELVE }, async (tab) => {
+      await showOlderCalls(tab);
+      await assertCallsShown(tab, { calls: NAMES, more: false });
+      assert.deepEqual(await tab.evaluate(CALL_WITH_FOCUS), [SEVENTH], "Der Fokus steht nicht auf dem ersten Anruf, der dazugekommen ist");
+    });
+  });
+
+  test("1180 × 746 px: Wer nach „Ältere Anrufe“ den zwölften Anruf öffnet und schließt, sieht weiter alle und ist wieder auf dessen Zeile", async () => {
+    await withCalls({ size: TABLET_SIDEWAYS, calls: TWELVE }, async (tab) => {
+      await showOlderCalls(tab);
+      await openAndCloseCall(tab, TWELFTH);
+      await assertCallsShown(tab, { calls: NAMES, more: false });
+      assert.deepEqual(await tab.evaluate(CALL_WITH_FOCUS), [TWELFTH], "Der Fokus steht nicht auf der Zeile des geschlossenen Anrufs");
+    });
+  });
+
+  test("Wird das Fenster von 1376 × 940 auf 1180 × 746 px gezogen, bleibt der zuletzt geöffnete zwölfte Anruf stehen, und die Spalte endet mit der Karte", async () => {
+    await withCalls({ size: LARGE_TABLET_SIDEWAYS, calls: TWELVE }, async (tab) => {
+      await openAndCloseCall(tab, TWELFTH);
+      await tab.resize(TABLET_SIDEWAYS);
+      await assertCallsShown(tab, { calls: ["Agrippa", "Brutus", "Cicero", "Drusus", "Ennius", TWELFTH], more: true });
+      assert.deepEqual(await tab.evaluate(CALL_WITH_FOCUS), [TWELFTH], "Der Fokus steht nicht mehr auf der Zeile des zuletzt geöffneten Anrufs");
+      await assertColumnEndsWithCard(tab);
+    });
+  });
+}
+
 async function copyFirstIdea(tab, hint) {
   const ideas = await tab.evaluate(SHOWN_IDEAS);
   assert.equal(ideas[0], IDEAS[0], "Unter den vier Anrufen steht der erste Vorschlag nicht");
@@ -190,10 +299,12 @@ function copyTests() {
   });
 }
 
-describe("Neuer Kundenbereich /app: Bei wenigen Anrufen ist die linke Spalte auf dem iPad quer bis unten gefüllt", { skip: SKIP }, () => {
+describe("Neuer Kundenbereich /app: Die linke Spalte ist auf dem iPad quer bis unten gefüllt, egal wie viele Anrufe es gibt", { skip: SKIP }, () => {
   before(startAccountSite);
   after(stopAccountSite);
 
   filledColumnTests();
+  asManyCallsAsFitTests();
+  olderCallsTests();
   copyTests();
 });
