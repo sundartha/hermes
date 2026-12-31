@@ -125,9 +125,10 @@ test("Anrufende: Rueckgabe und Kopie der Instanz zeigen nach dem Ende dieselben 
   const { db, a } = await mitKunde();
   const callId = await legeAn(a);
   await a.emitConsult(callId, ["Passt Donnerstag?"]);
+  assert.equal((await a.leseCall(callId)).status, "active", "Testaufbau: die Instanz hat den laufenden Anruf gelesen");
   const beendet = await a.endCallRecord(callId, "failed", { grund: "busy" });
   const gespeichert = await zeile(db, callId);
-  for (const [herkunft, anruf] of [["Rueckgabe", beendet]]) {
+  for (const [herkunft, anruf] of [["Rueckgabe", beendet], ["Kopie", await a.leseCall(callId)]]) {
     assert.equal(anruf.status, "failed", `${herkunft}: Status nach dem Ende`);
     assert.equal(anruf.endedAt, gespeichert.ended_at, `${herkunft}: Endzeitpunkt wie auf der Zeile`);
     assert.equal(anruf.consults[0].status, "expired", `${herkunft}: offene Rueckfrage ist verfallen`);
