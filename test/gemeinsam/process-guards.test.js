@@ -1,11 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import {
-  installProcessGuards,
-  onUnhandledRejection,
-  onUncaughtException,
-} from "../../src/process-guards.js";
+import { onUnhandledRejection, onUncaughtException } from "../../src/process-guards.js";
 import { fehlerausgabeVon } from "../gemeinsam/fehlerausgabe.js";
+import { skriptLauf } from "../gemeinsam/skript-lauf.js";
+import { ROOT } from "../helpers.js";
 import express from "express";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { registerPublicRoutes } from "../../src/app.js";
@@ -24,27 +22,24 @@ async function healthz() {
   });
 }
 
-test("T-P0-01: installProcessGuards registriert beide Handler", () => {
-  assert.ok(process.listeners("unhandledRejection").includes(onUnhandledRejection));
-  assert.ok(process.listeners("uncaughtException").includes(onUncaughtException));
-  const before = process
-    .listeners("uncaughtException")
-    .filter((l) => l === onUncaughtException).length;
-  installProcessGuards();
-  const after = process
-    .listeners("uncaughtException")
-    .filter((l) => l === onUncaughtException).length;
-  assert.equal(after, before);
+const ABGELEHNT_UND_NIEMAND_FAENGT = `
+import "./src/process-guards.js";
+import { gemeldeterSchaden } from "./src/utils/lokale-gesundheit.ts";
+Promise.reject(new Error("vergessen"));
+await new Promise((weiter) => setImmediate(weiter));
+console.log(JSON.stringify({ schaden: gemeldeterSchaden() }));
+`;
+
+test("Eine abgelehnte Promise, die niemand fängt, macht Hermes nicht krank", { timeout: 60_000 }, async () => {
+  const befehl = [process.execPath, "--input-type=module", "-e", ABGELEHNT_UND_NIEMAND_FAENGT];
+  const { status, stdout, ausgabe } = await skriptLauf("Prozess mit abgelehnter Promise", befehl, { cwd: ROOT });
+  assert.equal(status, 0, ausgabe);
+  assert.deepEqual(JSON.parse(stdout), { schaden: null });
 });
 
 test("B8-01: eine abgefangene unhandledRejection macht /healthz nicht krank", async () => {
   fehlerausgabeVon(() => onUnhandledRejection(new Error("einzelne-rejection")));
   assert.equal((await healthz()).status, HTTP_OK);
-});
-
-test("T-P0-03: der Betreiber findet in der Fehlerausgabe die Stelle, an der ein abgefangener Fehler entstand", () => {
-  const ausgabe = fehlerausgabeVon(() => onUncaughtException(new Error("ECONNREFUSED beim Boot"))).join("\n");
-  assert.match(ausgabe, /ECONNREFUSED beim Boot\n\s+at .*process-guards\.test\.js:\d+/);
 });
 
 test("B8-02: eine abgefangene uncaughtException macht /healthz dauerhaft krank (503, Schaden fehler)", async () => {

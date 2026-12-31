@@ -23,11 +23,23 @@ export const AUFRUF_EINGABEN = {
   ci_datei: "ci.yml",
 };
 
+function geschlossenerPr(merged) {
+  return {
+    event_name: "pull_request",
+    sha: KOPF,
+    run_attempt: "1",
+    repository: "sundartha/hermes",
+    event: { repository: REPO_IM_EREIGNIS, action: "closed", pull_request: { number: PR_NUMMER, title: "Titel", merged, merge_commit_sha: "gemergt", head: { sha: KOPF }, base: { sha: "basis", ref: "master" } } },
+  };
+}
+
 export const EREIGNISSE = {
   pull_request: { event_name: "pull_request", sha: KOPF, run_attempt: "1", repository: "sundartha/hermes", event: { repository: REPO_IM_EREIGNIS, action: "synchronize", pull_request: { number: PR_NUMMER, title: "Titel", head: { sha: KOPF }, base: { sha: "basis" } } } },
   merge_group: { event_name: "merge_group", sha: KOPF, run_attempt: "1", repository: "sundartha/hermes", event: { repository: REPO_IM_EREIGNIS, action: "checks_requested", merge_group: { base_sha: "basis", head_commit: { message: "Titel" } } } },
   push: { event_name: "push", sha: KOPF, run_attempt: "1", repository: "sundartha/hermes", ref: "refs/heads/master", event: { repository: REPO_IM_EREIGNIS, before: "vorher", after: KOPF } },
   schedule: { event_name: "schedule", sha: KOPF, run_attempt: "1", repository: "sundartha/hermes", ref: "refs/heads/master", event: { repository: REPO_IM_EREIGNIS, schedule: "41 3 * * *" } },
+  pull_request_gemergt: geschlossenerPr(true),
+  pull_request_ohne_merge_geschlossen: geschlossenerPr(false),
 };
 
 export const PR = PR_NUMMER;

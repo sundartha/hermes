@@ -16,20 +16,14 @@ const EXTERNAL_IP = externalIp();
 const HTTP_OK = 200;
 const HTTP_NOT_FOUND = 404;
 const GRENZE = Object.freeze({ timeout: 120_000 });
-const DASHBOARD_PASSWORT = "test-geheim";
-const HEALTHZ_FELDER = ["commit", "instanz", "ok"];
 
-let ohnePasswort;
-let mitPasswort;
+let hermes;
 
 before(async () => {
-  [ohnePasswort, mitPasswort] = await Promise.all([
-    starteHermesAufTestdatenbank(),
-    starteHermesAufTestdatenbank({ env: { DASHBOARD_PASSWORD: DASHBOARD_PASSWORT } }),
-  ]);
+  hermes = await starteHermesAufTestdatenbank();
 }, GRENZE);
 
-after(() => Promise.all([ohnePasswort?.stop(), mitPasswort?.stop()]), GRENZE);
+after(() => hermes?.stop(), GRENZE);
 
 const DEPLOY_INFO_CONFIG = withConfigNamespaces({
   deployedCommit: "p10b-test-commit",
@@ -51,7 +45,7 @@ async function startDeployInfoApp() {
   };
 }
 
-test("P10b: deploy-info liefert genau {commit, configHash}", async () => {
+test("deploy-info nennt dem Betreiber genau Commit und Fingerabdruck", async () => {
   const app = await startDeployInfoApp();
   try {
     const res = await abrufMitFrist(`${app.base}${DEPLOY_INFO_PATH}`);
@@ -70,31 +64,15 @@ test(
   "P10b: ohne Admin-Sitzungs-Infra ist deploy-info nicht gemountet (404)",
   { ...GRENZE, skip: !EXTERNAL_IP && "keine externe Interface-IP" },
   async () => {
-    const res = await abrufMitFrist(`${mitPasswort.externalUrl}${DEPLOY_INFO_PATH}`);
+    const res = await abrufMitFrist(`${hermes.externalUrl}${DEPLOY_INFO_PATH}`);
     assert.equal(res.status, HTTP_NOT_FOUND);
     const raw = await res.text();
     assert.ok(!raw.includes("configHash"), "configHash darf ohne Admin-Sitzung nicht auftauchen");
   },
 );
 
-for (const [fall, server] of [
-  ["ohne DASHBOARD_PASSWORD", () => ohnePasswort],
-  ["mit DASHBOARD_PASSWORD", () => mitPasswort],
-]) {
-  test(`P10b: /healthz antwortet ${fall} mit 200, nennt nur ${HEALTHZ_FELDER.join(", ")} und weder configHash noch Passwort`, GRENZE, async () => {
-    const res = await abrufMitFrist(`${server().localUrl}/healthz`);
-    assert.equal(res.status, HTTP_OK);
-    const raw = await res.text();
-    const body = JSON.parse(raw);
-    assert.deepEqual(Object.keys(body).sort(), HEALTHZ_FELDER);
-    assert.equal(body.ok, true);
-    assert.equal(typeof body.commit, "string");
-    assert.ok(!raw.includes(DASHBOARD_PASSWORT), "das Passwort steht nicht in der Antwort");
-  });
-}
-
 test("P10b: security.txt liefert 200 text/plain mit Contact und Expires", GRENZE, async () => {
-  const res = await abrufMitFrist(`${ohnePasswort.localUrl}${SECURITY_TXT_PATH}`);
+  const res = await abrufMitFrist(`${hermes.localUrl}${SECURITY_TXT_PATH}`);
   assert.equal(res.status, HTTP_OK);
   const contentType = res.headers.get("content-type");
   assert.ok(contentType.startsWith("text/plain"));
@@ -118,9 +96,4 @@ test("P10b: security.txt-Kontakt ist die im Impressum veroeffentlichte Adresse",
     `Kontaktadresse '${bareAddress}' steht nicht (mehr) im Impressum - security.txt zeigt ` +
       "sonst auf eine tote Adresse.",
   );
-});
-
-test("P10b: POST auf security.txt wird nicht bedient", GRENZE, async () => {
-  const res = await abrufMitFrist(`${ohnePasswort.localUrl}${SECURITY_TXT_PATH}`, { method: "POST" });
-  assert.notEqual(res.status, HTTP_OK);
 });

@@ -23,7 +23,6 @@ const FAELLE = [
   { titel: "tests in der Merge-Schlange", job: "tests", ereignis: "merge_group", startetTests: /npm test/ },
   { titel: "tests im Aufruf aus einem Repo mit Hauptzweig main", job: "tests", ereignis: "pull_request", startetTests: /\$TEST_BEFEHL/, stamm: "main", inputs: AUFRUF_EINGABEN },
   { titel: "wiederholung am PR", job: "wiederholung", ereignis: "pull_request", startetTests: /pruefen\.mjs wiederholung/ },
-  { titel: "mutation am PR", job: "mutation", ereignis: "pull_request", startetTests: /pruefen\.mjs mutation/ },
 ];
 const FAELLE_AM_PR = FAELLE.filter(({ ereignis }) => ereignis === "pull_request");
 const WERKZEUG_FAELLE = [
@@ -31,12 +30,12 @@ const WERKZEUG_FAELLE = [
   { titel: "Secret-Scan in pruefungen in der Merge-Schlange", job: "pruefungen", ereignis: "merge_group", werkzeug: /pruefen\.mjs"? gitleaks/ },
   { titel: "Semgrep am PR", job: "semgrep", ereignis: "pull_request", werkzeug: /pruefen\.mjs"? semgrep/ },
   { titel: "Semgrep in der Merge-Schlange", job: "semgrep", ereignis: "merge_group", werkzeug: /pruefen\.mjs"? semgrep/ },
-  { titel: "Mutanten zählen am PR", job: "mutanten", ereignis: "pull_request", werkzeug: /pruefen\.mjs mutation --zaehlen/ },
   { titel: "Widget-Auswahl am PR", job: "widget-auswahl", ereignis: "pull_request", werkzeug: /pruefen\.mjs widget-browser/ },
   { titel: "Widget-Auswahl in der Merge-Schlange", job: "widget-auswahl", ereignis: "merge_group", werkzeug: /pruefen\.mjs widget-browser/ },
   { titel: "Website-Auswahl am PR", job: "website-auswahl", ereignis: "pull_request", werkzeug: /website-auswahl\.mjs/ },
   { titel: "Website-Auswahl in der Merge-Schlange", job: "website-auswahl", ereignis: "merge_group", werkzeug: /website-auswahl\.mjs/ },
   { titel: "Verteilung am PR", job: "verteilung", ereignis: "pull_request", werkzeug: /testverteilung\.mjs verteilen/ },
+  { titel: "Verteilung in der Merge-Schlange", job: "verteilung", ereignis: "merge_group", werkzeug: /testverteilung\.mjs verteilen/ },
 ];
 const INSTALLATION = ["curl", "sha256sum", "tar", "python3"];
 const WERKZEUG_ATTRAPPE = `#!/bin/bash

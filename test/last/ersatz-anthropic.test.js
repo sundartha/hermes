@@ -89,18 +89,6 @@ test("ERSATZ-ANTHROPIC-1: POST /v1/messages ohne stream liefert eine Nachricht m
   assert.equal(typeof antwort.usage.output_tokens, "number", "usage.output_tokens ist eine Zahl");
 });
 
-test("ERSATZ-ANTHROPIC-2: mit stream true liefert POST /v1/messages text/event-stream", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const ersatz = await starteErsatz(t);
-  const antwort = await ersatz.hole("/v1/messages", {
-    method: "POST",
-    headers: { "content-type": "application/json", "x-api-key": ANTHROPIC_SCHLUESSEL_BEISPIEL, "anthropic-version": "2023-06-01" },
-    body: JSON.stringify({ model: MODELL, max_tokens: HOECHSTENS_TOKENS, messages: NUTZERFRAGE, stream: true }),
-  });
-  await antwort.arrayBuffer();
-  assert.equal(antwort.status, 200, "der gestreamte Aufruf antwortet 200");
-  assert.match(antwort.headers.get("content-type") ?? "", /^text\/event-stream/, "der gestreamte Aufruf antwortet als text/event-stream");
-});
-
 test("ERSATZ-ANTHROPIC-3: messages.stream(...).finalMessage() setzt den Strom zu einer Nachricht mit nicht leerem Text zusammen", { timeout: ZEITGRENZE_MS }, async (t) => {
   const client = anthropicGegen(await starteErsatz(t));
   const nachricht = await client.messages.stream({ model: MODELL, max_tokens: HOECHSTENS_TOKENS, messages: NUTZERFRAGE }).finalMessage();

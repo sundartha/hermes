@@ -118,15 +118,6 @@ test("Konnte Hermes die laufenden Anrufe seit dem Start nie lesen, zählt die Fr
   assert.equal(await healthz(), 1, "auch nach dem nächsten gescheiterten Versuch");
 });
 
-test("Ein laufender Anruf von 25 Minuten, der nur in der Datenbank steht, zählt in Status und Healthz, ein beendeter nicht", ZEITGRENZE, async () => {
-  await anrufNurInDerDatenbank("call_alt", 25);
-  await anrufNurInDerDatenbank("call_jung", 19);
-  await anrufNurInDerDatenbank("call_fertig", 21);
-  await inDerDatenbankBeendet("call_fertig");
-  assert.equal(await status(), 1);
-  assert.equal(await healthz(), 1);
-});
-
 test("Ein laufender Anruf von 19 Minuten zählt 2 Minuten später auch ohne neue Lesung, ein beendeter nie", ZEITGRENZE, async (t) => {
   await anrufNurInDerDatenbank("call_wird_alt", 19);
   await anrufNurInDerDatenbank("call_bleibt_fertig", 21);

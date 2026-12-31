@@ -318,7 +318,6 @@ const STEUERFELDER = {
   "automatic_tax[enabled]": "true",
   billing_address_collection: "auto",
   "customer_update[address]": "auto",
-  "customer_update[name]": "auto",
 };
 
 function werteVon(body, felder) {
@@ -330,7 +329,7 @@ test("Stripe-Anfrage: Buchung ohne Einrichtungsposition und ohne locale lässt S
   assert.deepEqual(
     werteVon(body, STEUERFELDER),
     STEUERFELDER,
-    "Stripe berechnet die Steuer, fragt nur die dafür nötigen Adressfelder ab und speichert Adresse und Name am Kunden",
+    "Stripe berechnet die Steuer, fragt nur die dafür nötigen Adressfelder ab und speichert die Adresse am Kunden",
   );
 });
 
@@ -350,6 +349,25 @@ test("Stripe-Anfrage: Buchung mit Einrichtungsposition und locale=de lässt Stri
     "Stripe berechnet die Steuer auch mit Einrichtungsposition; Positionen und Sprache bleiben erhalten",
   );
 });
+
+for (const { satz, kaeufer, erwartet } of [
+  {
+    satz: "Kauft ein Kunde mit Konto, ändert Stripe seinen Kundennamen nicht, auch wenn die Karte auf jemand anderen läuft",
+    kaeufer: { tenantRef: "tenant_a", customerId: "cus_1" },
+    erwartet: {},
+  },
+  {
+    satz: "Kauft ein Besucher ohne Konto, nimmt Stripe seinen Namen getrennt vom Namen auf der Karte an, und er darf fehlen",
+    kaeufer: { tenantRef: undefined, customerId: undefined },
+    erwartet: { "name_collection[individual][enabled]": "true", "name_collection[individual][optional]": "true" },
+  },
+]) {
+  test(satz, async () => {
+    const body = await widerrufBody(kaeufer);
+    const namensfelder = Object.fromEntries([...body].filter(([feld]) => feld.startsWith("name_collection[") || feld === "customer_update[name]"));
+    assert.deepEqual(namensfelder, erwartet, "Diese Angaben zum Kundennamen schickt Hermes beim Öffnen der Kasse an Stripe");
+  });
+}
 
 const OFFENE_LISTE = (data, weitere = false) => okJson({ object: "list", data, has_more: weitere });
 

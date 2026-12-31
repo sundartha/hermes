@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { speicherBereiche } from "../../src/store/eingang.js";
+import { withInboundNotice } from "../../src/i18n/eingang.ts";
 import { LOCALES } from "../../src/i18n/locales.ts";
 import { makePgStoreMitSperre, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
 import { starteSelfServiceApp } from "../gemeinsam/self-service-app.js";
@@ -112,13 +113,31 @@ test("Kriterium 10: der Start schreibt die Begrüßung nicht nach, die Zeile beh
   assert.equal(await begruessungInDerZeile(db, tenant), OHNE_HINWEIS);
 });
 
-for (const sprache of ["de", "fr", "en"]) {
-  test(`Kriterium 10 (Schutz): eine Begrüßung, die schon den Hinweis auf ${sprache} trägt, liest das Portal unverändert`, async () => {
-    const kunde = await neueDatenbankMitKunde();
-    const speicher = await instanz(kunde.runner);
-    const mitHinweis = `${LOCALES[sprache].inboundNotice} ${OHNE_HINWEIS}`;
-    await begruessungPerSql(kunde.db, kunde.tenant, mitHinweis);
+const HINWEIS = "Please note: you are speaking to an AI, and this call is transcribed and summarised.";
 
-    assert.equal(await begruessungImPortal(speicher, kunde.runner, kunde), mitHinweis);
+for (const [lage, begruessung, gelesen] of [
+  [
+    "mit deutschem KI-Hinweis bleibt, wie sie ist",
+    "Hinweis: Sie sprechen mit einer KI, das Gespräch wird transkribiert und zusammengefasst. Hallo, hier ist Hermes.",
+    "Hinweis: Sie sprechen mit einer KI, das Gespräch wird transkribiert und zusammengefasst. Hallo, hier ist Hermes.",
+  ],
+  [
+    "mit englischem KI-Hinweis bleibt, wie sie ist",
+    "Please note: you are speaking to an AI, and this call is transcribed and summarised. Hallo, hier ist Hermes.",
+    "Please note: you are speaking to an AI, and this call is transcribed and summarised. Hallo, hier ist Hermes.",
+  ],
+  [
+    "mit französischem KI-Hinweis bleibt, wie sie ist",
+    "Information : vous parlez à une IA, cet appel est transcrit et résumé. Hallo, hier ist Hermes.",
+    "Information : vous parlez à une IA, cet appel est transcrit et résumé. Hallo, hier ist Hermes.",
+  ],
+  [
+    "ohne KI-Hinweis bekommt ihn vorangestellt",
+    "Hallo, hier ist Hermes.",
+    "Please note: you are speaking to an AI, and this call is transcribed and summarised. Hallo, hier ist Hermes.",
+  ],
+]) {
+  test(`Kriterium 10 (Schutz): eine Begrüßung ${lage}`, () => {
+    assert.equal(withInboundNotice(begruessung, HINWEIS), gelesen);
   });
 }

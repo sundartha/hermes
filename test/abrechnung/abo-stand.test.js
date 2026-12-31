@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 
-import { starteHermesMitNachbau } from "../gemeinsam/abo-kunde-am-nachbau.js";
+import { mailadresseVon, starteHermesMitNachbau } from "../gemeinsam/abo-kunde-am-nachbau.js";
 import { ERSATZ_ZUGANG_TESTWERT, STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH } from "../gemeinsam/erfundene-geheimnisse.js";
 import { schweigeBisZurFrist } from "../gemeinsam/nachbau.js";
 import { FOLGEPERIODE, PERIODE, PRO, STARTER, aboVon, kennungenVon, rechnungVon, starterBestand } from "../gemeinsam/stripe-bestand.js";
@@ -19,7 +19,7 @@ const RECHNUNGEN = Object.freeze({ methode: "GET", pfad: "/v1/invoices" });
 const VORSCHAU = Object.freeze({ methode: "POST", pfad: "/v1/invoices/create_preview" });
 const aboLesen = (name) => ({ methode: "GET", pfad: `/v1/subscriptions/${kennungenVon(name).abo}` });
 
-test("Laufendes Starter-Abo: der Kunde sieht Tarif, Preis, nächste Abbuchung, Karte und Rechnungen, und bei Stripe bleibt alles, wie es war", async () => {
+test("Laufendes Starter-Abo: der Kunde sieht seine E-Mail-Adresse, Tarif, Preis, nächste Abbuchung, Karte und Rechnungen, und bei Stripe bleibt alles, wie es war", async () => {
   const rechnungen = [
     rechnungVon("erfolg"),
     rechnungVon("erfolg", { id: "in_guthaben", created: VORMONAT, amount_due: 0, invoice_pdf: "https://pay.stripe.test/in_guthaben/pdf" }),
@@ -46,6 +46,7 @@ test("Laufendes Starter-Abo: der Kunde sieht Tarif, Preis, nächste Abbuchung, K
         { createdAt: VORMONAT, amountCents: 594, currency: "eur", status: "paid", pdfUrl: "https://pay.stripe.test/in_guthaben/pdf", dueCents: null },
       ],
       publishableKey: STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH,
+      email: mailadresseVon("erfolg"),
     },
   });
   assert.deepEqual(await beiStripe("erfolg"), vorher, "Ansehen ändert bei Stripe nichts");
@@ -88,6 +89,7 @@ test("Abo beendet: der Kunde sieht kein Abo mehr, seine alten Rechnungen aber we
       paymentMethod: null,
       invoices: [{ createdAt: PERIODE.beginn, amountCents: 594, currency: "eur", status: "paid", pdfUrl: "https://pay.stripe.test/in_beendet/pdf", dueCents: null }],
       publishableKey: STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH,
+      email: mailadresseVon("beendet"),
     },
   });
 });
@@ -154,7 +156,7 @@ test("Noch nie gekauft: der Kunde sieht einen leeren Stand, und bei Stripe kommt
 
   assert.deepEqual(await besucher.hole(STAND), {
     status: 200,
-    body: { subscription: null, paymentMethod: null, invoices: [], publishableKey: STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH },
+    body: { subscription: null, paymentMethod: null, invoices: [], publishableKey: STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH, email: mailadresseVon("nie_gekauft") },
   });
   assert.deepEqual(await nachbau.anfragen(), vorher);
 });

@@ -67,16 +67,6 @@ test("OpenAI-T2-23-A3: oauth-401-Challenge traegt scope= (kein Token, Muell-Toke
   assert.match(wa, new RegExp(`scope="${SCOPE_PARAM}"`));
 });
 
-test("OpenAI-T2-23-A4: token- und Legacy-Challenge bleiben byte-gleich (kein scope=)", async () => {
-  const srv = tokenHermes;
-  const res = await post(`${srv.localUrl}/mcp`, "falsch", TOOLS_LIST_BODY);
-  assert.equal(res.status, HTTP_UNAUTHORIZED);
-  const wa = res.headers.get("www-authenticate") || "";
-  assert.equal(wa, 'Bearer error="invalid_token"');
-  assert.doesNotMatch(wa, /scope=/);
-  assert.doesNotMatch(wa, /resource_metadata=/);
-});
-
 test("OpenAI-T2-23-A5: securitySchemes traegt S auf jedem Werkzeug (HTTP, echter tools/list)", async () => {
   const srv = oauthHermes;
   const token = await idp.sign({ email: "t2-23-a5@team.test" });

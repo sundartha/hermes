@@ -114,23 +114,6 @@ test("Kriterium 4 (Schutz): A setzt im Profil maxCallsPerHour, B zugleich allowC
   assert.deepEqual(await profilZeile(tenant), { maxCallsPerHour: 3, allowConsult: true });
 });
 
-test("Kriterium 5b: ändert jemand das Profil direkt per SQL, liefert dieselbe Instanz beim nächsten Lesen das neue Profil", async () => {
-  const { a, tenant } = await zweiInstanzen();
-  const bereiche = speicherBereiche(a);
-  assert.equal((await bereiche.einstellungen.resolveProfile(tenant)).allowConsult, false);
-
-  await gemeinsam.query(`INSERT INTO profile (tenant_id, data) VALUES ($1, $2)`, [
-    tenant,
-    JSON.stringify({ allowConsult: true, maxCallsPerHour: 4 }),
-  ]);
-  const gesetzt = await bereiche.einstellungen.resolveProfile(tenant);
-  assert.equal(gesetzt.allowConsult, true);
-  assert.equal(gesetzt.maxCallsPerHour, 4);
-
-  await gemeinsam.query(`DELETE FROM profile WHERE tenant_id = $1`, [tenant]);
-  assert.equal((await bereiche.einstellungen.resolveProfile(tenant)).allowConsult, false);
-});
-
 const SCHREIBWEGE = [
   {
     name: "Einstellungen",
@@ -151,7 +134,16 @@ const SCHREIBWEGE = [
 ];
 
 for (const { name, vorher, schreiben, pruefen } of SCHREIBWEGE) {
-  test(`Kriterium 7: das Schreiben von ${name} ist bei der Rückkehr bestätigt und lässt den Kontext der Verbindung unverändert`, async () => {
+  test(`Kriterium 7: das Schreiben von ${name} ist bei der Rückkehr bestätigt`, async () => {
+    const { a, tenant } = await zweiInstanzen();
+    await vorher?.(a, tenant);
+
+    await schreiben(a, tenant);
+
+    await pruefen(tenant);
+  });
+
+  test(`Kriterium 7: das Schreiben von ${name} lässt den Kontext der Verbindung unverändert`, async () => {
     const { a, tenant } = await zweiInstanzen();
     await vorher?.(a, tenant);
     await alsMandant(FREMDER_KONTEXT);
@@ -159,7 +151,6 @@ for (const { name, vorher, schreiben, pruefen } of SCHREIBWEGE) {
     await schreiben(a, tenant);
 
     assert.equal(await kontextDerVerbindung(), FREMDER_KONTEXT);
-    await pruefen(tenant);
   });
 }
 

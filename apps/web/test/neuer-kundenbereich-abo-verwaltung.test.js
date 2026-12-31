@@ -95,6 +95,17 @@ const PAYMENT_METHODS = [
 
 const ENDING_OR_CHANGE = [
   {
+    what: "Gratis-Testphase ohne Zahlungsmittel: Tarif, „aktiv“ und Rechnungen stehen da, ohne nächste Abbuchung und ohne Fehlermeldung",
+    given: { nextCharge: null, paymentMethod: null, invoices: PAID_INVOICES },
+    check({ title, text, messages }) {
+      assert.match(title, /\bStarter\b/, "Der Tarif des Abos fehlt");
+      assert.match(text, /\baktiv\b/i, "Es steht nicht da, dass das Abo aktiv ist");
+      for (const { day, amount } of [DECEMBER, NOVEMBER]) assert.ok(invoiceRow(text, { day }).includes(amount), `Die Rechnung vom ${day} über ${amount} fehlt (gesehen: ${text})`);
+      assert.doesNotMatch(text, /Abbuchung|15\. Januar/i, "Die Seite kündigt eine Abbuchung an, die es nicht gibt");
+      assert.deepEqual(messages, [], "Die Seite zeigt eine Meldung, obwohl alles in Ordnung ist");
+    },
+  },
+  {
     what: "Gekündigt: Das Ende steht da und keine weitere Abbuchung",
     given: CANCELLED,
     check({ text }) {

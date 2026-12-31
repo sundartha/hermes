@@ -298,16 +298,15 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
     if (customerId) {
       body.set("customer", customerId);
       body.set("customer_update[address]", CUSTOMER_UPDATE_AUTO);
-      body.set("customer_update[name]", CUSTOMER_UPDATE_AUTO);
       body.set("metadata[tenant_ref]", tenantRef);
       body.set("subscription_data[metadata][tenant_ref]", tenantRef);
     } else {
       body.set(`metadata[${KAUF_OHNE_KONTO_MERKMAL}]`, "1");
+      body.set("name_collection[individual][enabled]", "true");
+      body.set("name_collection[individual][optional]", "true");
     }
     body.set("ui_mode", "elements");
     body.set("return_url", returnUrl);
-    body.set("name_collection[individual][enabled]", "true");
-    body.set("name_collection[individual][optional]", "true");
     if (einrichtungPriceId) {
       body.set("line_items[1][price]", einrichtungPriceId);
       body.set("line_items[1][quantity]", "1");

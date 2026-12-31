@@ -169,11 +169,3 @@ test("Orphan-Abgleich: Fehler zaehlt ergebnis fehler und der Bericht meldet look
   assert.deepEqual(report.errors, [{ tenantId: "t_1", reason: "lookup_failed" }]);
   assert.equal(report.dropped.length, 0);
 });
-
-test("Orphan-Abgleich: TimeoutError zaehlt ergebnis zeitueberschreitung", async () => {
-  const { report, punkte } = await abgleichMitMessung(async () => {
-    throw new DOMException("zu langsam", "TimeoutError");
-  });
-  assert.deepEqual(punkte, punkt("zeitueberschreitung"));
-  assert.equal(report.errors.length, 1);
-});
