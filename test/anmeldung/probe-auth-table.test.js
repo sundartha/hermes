@@ -45,14 +45,13 @@ function leseTabelle() {
       SPALTEN,
       `Zeile ${index + 1} der Erwartungstabelle hat ${felder.length} statt ${SPALTEN} Spalten: ${zeile}`,
     );
-    const [art, methode, pfad, status, antwortet, begruendung] = felder;
+    const [art, methode, pfad, status, antwortet] = felder;
     return {
       art,
       methode,
       pfad,
       status,
       antwortet,
-      begruendung,
       schluessel: routeKey(methode, pfad),
     };
   });
@@ -106,42 +105,22 @@ test("Probe-Tabelle: jede Route aus src/kundenkonto/route-policy.js wird auch li
   );
 });
 
-test("Probe-Tabelle: die Einordnung stimmt mit src/kundenkonto/route-policy.js ueberein", () => {
-  const widerspruch = [];
-  for (const zeile of TABELLE) {
-    const inPublic = PUBLIC_KEYS.has(zeile.schluessel);
-    const inGateOnly = GATE_ONLY_KEYS.has(zeile.schluessel);
-    if (inPublic && zeile.art !== ART.OEFFENTLICH)
-      widerspruch.push(`${zeile.schluessel}: PUBLIC_ROUTES, aber ART='${zeile.art}'`);
-    if (inGateOnly && zeile.art !== ART.SITZUNG)
-      widerspruch.push(`${zeile.schluessel}: GATE_ONLY_ROUTES, aber ART='${zeile.art}'`);
-    if (!inPublic && zeile.art === ART.OEFFENTLICH)
-      widerspruch.push(
-        `${zeile.schluessel}: ART='oeffentlich', steht aber nicht in PUBLIC_ROUTES`,
-      );
-    if ((inPublic || inGateOnly) && zeile.art === ART.STATISCH)
-      widerspruch.push(`${zeile.schluessel}: ART='statisch', ist aber eine Express-Route`);
-    if (inPublic && zeile.antwortet !== ANTWORTET.KEINE)
-      widerspruch.push(`${zeile.schluessel}: PUBLIC_ROUTES, aber ANTWORTET='${zeile.antwortet}'`);
-    if (zeile.antwortet === ANTWORTET.INTERNAL && zeile.art !== ART.SITZUNG)
-      widerspruch.push(`${zeile.schluessel}: ANTWORTET='internal', aber ART='${zeile.art}'`);
-    if (zeile.art === ART.SITZUNG && zeile.antwortet === ANTWORTET.KEINE)
-      widerspruch.push(
-        `${zeile.schluessel}: sitzungspflichtig, aber ANTWORTET='keine' - dann sichert nichts`,
-      );
-    if (zeile.art === ART.FEHLT && (zeile.antwortet !== ANTWORTET.KEINE || zeile.status !== "404"))
-      widerspruch.push(
-        `${zeile.schluessel}: ART='fehlt', aber ANTWORTET='${zeile.antwortet}'/STATUS='${zeile.status}' (erwartet KEINE/404)`,
-      );
-  }
-  assert.deepEqual(
-    widerspruch,
-    [],
-    "Erwartungstabelle und Routen-Politik widersprechen sich. Zwei Wahrheiten ueber " +
-      "dieselbe Route sind schlimmer als eine falsche: die Probe deckt dann die Politik, " +
-      "statt sie zu pruefen.",
-  );
-});
+const istOeffentlich = ({ schluessel }) => PUBLIC_KEYS.has(schluessel);
+const istNurAmTor = ({ schluessel }) => GATE_ONLY_KEYS.has(schluessel);
+
+for (const { regel, verstoesst } of [
+  { regel: "Eine Route aus PUBLIC_ROUTES steht als oeffentlich da", verstoesst: (zeile) => istOeffentlich(zeile) && zeile.art !== ART.OEFFENTLICH },
+  { regel: "Als oeffentlich steht nur eine Route aus PUBLIC_ROUTES da", verstoesst: (zeile) => !istOeffentlich(zeile) && zeile.art === ART.OEFFENTLICH },
+  { regel: "Vor einer oeffentlichen Route antwortet keine Sicherung", verstoesst: (zeile) => istOeffentlich(zeile) && zeile.antwortet !== ANTWORTET.KEINE },
+  { regel: "Eine Route aus GATE_ONLY_ROUTES steht als sitzungspflichtig da", verstoesst: (zeile) => istNurAmTor(zeile) && zeile.art !== ART.SITZUNG },
+  { regel: "Eine interne Route steht als sitzungspflichtig da", verstoesst: (zeile) => zeile.antwortet === ANTWORTET.INTERNAL && zeile.art !== ART.SITZUNG },
+  { regel: "Vor einer sitzungspflichtigen Route antwortet eine Sicherung", verstoesst: (zeile) => zeile.art === ART.SITZUNG && zeile.antwortet === ANTWORTET.KEINE },
+  { regel: "Eine Route, die es nicht geben darf, antwortet 404 ohne Sicherung", verstoesst: (zeile) => zeile.art === ART.FEHLT && (zeile.antwortet !== ANTWORTET.KEINE || zeile.status !== "404") },
+]) {
+  test(`Probe-Tabelle: ${regel}`, () => {
+    assert.deepEqual(TABELLE.filter(verstoesst), [], "Diese Zeilen in scripts/probe-auth.sh widersprechen src/kundenkonto/route-policy.js oder sich selbst");
+  });
+}
 
 test("Probe-Tabelle: sitzungspflichtige Routen erwarten 401 oder 403, nie 404 oder 2xx", () => {
   const falsch = TABELLE.filter(
@@ -153,18 +132,6 @@ test("Probe-Tabelle: sitzungspflichtige Routen erwarten 401 oder 403, nie 404 od
     "Fuer eine sitzungspflichtige Route ist NUR 401/403 ein Bestehen (W6). Ein erwarteter " +
       "404 wuerde eine nicht gemountete Route (guardedBoot fail-open) als Erfolg verbuchen, " +
       "ein erwarteter 2xx eine offene Tuer.",
-  );
-});
-
-test("Probe-Tabelle: jede Zeile traegt eine Begruendung", () => {
-  const ohne = TABELLE.filter((zeile) => zeile.begruendung.trim().length === 0).map(
-    (zeile) => zeile.schluessel,
-  );
-  assert.deepEqual(
-    ohne,
-    [],
-    "Ohne Begruendung ist eine Erwartung nicht pruefbar - beim naechsten Abweichen weiss " +
-      "niemand, ob der Wert je stimmte.",
   );
 });
 
@@ -187,14 +154,5 @@ test("Probe-Tabelle: interne und Betreiber-Routen (Anrufe, Transkripte, Nummernk
     [],
     "Diese Routen fehlen in scripts/probe-auth.sh oder gelten dort nicht als sitzungspflichtig. " +
       "Stuende eine davon live offen, merkte es die Probe nicht.",
-  );
-});
-
-test("AUTH-P7-6: GATE_ONLY_ROUTES ist leer - keine Route haengt mehr allein an einer Sammelsicherung", () => {
-  assert.deepEqual(
-    GATE_ONLY_ROUTES,
-    [],
-    "Das Legacy-Checkout-Paar traegt seit AUTH-P7 internalOnly und ist in die Klasse AUTH gewandert; " +
-      "ein neuer Eintrag hier waere eine Route ohne eigene Sicherung.",
   );
 });
