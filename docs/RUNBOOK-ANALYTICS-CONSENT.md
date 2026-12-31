@@ -23,11 +23,12 @@ das notwendige Sitzungs-Cookie.
   `/#preise` kommt, sieht die Frage erst oben auf der Seite; bis dahin laeuft nur Notwendiges.
 - "Nur notwendige" und "Alle akzeptieren" sehen gleich aus: Ablehnen ist so leicht wie Zustimmen.
 - **Widerruf:** wird eine Kategorie abgewaehlt, deren Skript auf der Seite schon laeuft,
-  laedt die Seite neu (ein geladenes Skript laesst sich nicht entladen).
+  laedt die Seite neu (ein geladenes Skript laesst sich nicht entladen). Pirsch laedt kein
+  Skript, dort endet das Zaehlen sofort und ohne Neuladen.
 - Notwendig (ohne Einwilligung, § 25 Abs. 2 Nr. 2 TDDDG): `hermes.lang.v2`
   (Sprachwahl), `hermes.consent` (die Entscheidung selbst), Sitzungs-Cookie im Kundenbereich.
-- Statistik / Marketing: heute KEIN Dienst aktiv. Der Banner ist die Vorsorge,
-  damit ein spaeterer Dienst nicht ohne Einwilligung startet.
+- Statistik: Pirsch (Emvi Software GmbH, Deutschland), nur mit Einwilligung und nur, wenn beim
+  Build `PUBLIC_PIRSCH_CODE` gesetzt ist. Marketing: kein Dienst.
 
 ## Einwilligungs-Protokoll (Nachweis, Art. 7 Abs. 1 DSGVO)
 
@@ -63,7 +64,7 @@ SELECT at, version, statistics, marketing, site
   FROM cookie_consent_log WHERE consent_id = '<id>' ORDER BY at;
 ```
 
-## Wie ein Dienst angebunden wird
+## Wie ein Dienst mit eigenem Skript angebunden wird
 
 Skripte, die Einwilligung brauchen, stehen als Platzhalter im HTML:
 
@@ -78,48 +79,52 @@ mit. Inline-Code geht NICHT (CSP `script-src 'self'`) — nur `data-src`.
 Zusaetzlich: `document`-Event `hermes:consent` (detail = Entscheidung) und
 `window.hermesConsent.get()` / `.open()`.
 
-## Reichweitenmessung einschalten (Plausible oder Umami)
+## Besucherzaehlung mit Pirsch
 
-`components/site/AnalyticsSlot.astro` rendert den Platzhalter aus drei
-Build-Zeit-Variablen (Astro inlinet `PUBLIC_*`). Ohne sie wird nichts gerendert.
+`components/site/AnalyticsSlot.astro` und `scripts/statistik.js` (reine Entscheidungen in
+`scripts/statistik-core.js`). Es laeuft kein fremdes Skript: Die Seite schickt selbst
+`GET https://api.pirsch.io/hit` je Seitenaufruf und `POST https://api.pirsch.io/event` je
+gezaehltem Klick, mit denselben Feldern wie das npm-Paket `pirsch-sdk` 2.10.1 (`web.js`).
 
-1. Konto beim Anbieter anlegen (datenschutzfreundlich, kein Cookie: Plausible
-   oder Umami; beide EU-Hosting-Optionen). Website-Kennung notieren.
-2. Beim Static-Service (erst `hermes-web-staging` in `render-staging.yaml`, dann
-   `hermes-web` in `render.yaml`) unter `envVars` ergaenzen:
-   ```yaml
-   - key: PUBLIC_ANALYTICS_PROVIDER
-     value: plausible            # oder umami
-   - key: PUBLIC_ANALYTICS_HOST
-     value: https://plausible.io # Umami: https://cloud.umami.is oder eigener Host
-   - key: PUBLIC_ANALYTICS_ID
-     value: sundartha.com        # Plausible: data-domain; Umami: Website-ID
-   ```
-3. **CSP nachziehen** (sonst blockiert der Browser das Skript still): im selben
-   Service unter `headers` den Host (z. B. `https://plausible.io`) in `script-src`
-   UND `connect-src` anhaengen. Alle vorhandenen Adressen bleiben stehen: der Gateway
-   fuer das Einwilligungs-Protokoll, ElevenLabs fuer das Gespraech auf der Startseite.
-4. Datenschutzerklaerung (`src/data/legal/privacy.de.json`, Abschnitt "Cookies und
-   lokale Speicherung"): den Satz "Statistik- oder Marketing-Dienste ... setzen wir
-   derzeit nicht ein" durch den konkreten Anbieter ersetzen (Name, Sitz, Zweck,
-   Datenkategorien, Rechtsgrundlage Art. 6 Abs. 1 lit. a DSGVO, Widerruf ueber
-   "Cookie-Einstellungen"). Anbieter in "Empfaenger" und "Drittlaender" ergaenzen.
-5. Banner-Texte nachziehen und neu fragen: in `lib/i18n.js` (Praefix `ck`, DE und EN) "Noch nicht
-   aktiv" durch den Anbieter ersetzen, dann `CONSENT_VERSION` in
-   `scripts/consent-core.js` um 1 erhoehen. Grund: wer frueher "Alle akzeptieren"
-   geklickt hat, stimmte einem Dienst zu, den es noch nicht gab - das ist keine
-   informierte Einwilligung fuer den konkreten Anbieter. Die hoehere Version verwirft
-   alle alten Entscheidungen, jeder wird neu gefragt (und neu protokolliert).
-6. Auf staging pruefen: Banner ablehnen -> kein Request an den Host; "Alle
-   akzeptieren" -> Skript laedt (Network-Tab), Seitenaufruf erscheint beim Anbieter;
-   in beiden Faellen eine Meldung an `/api/cookie-consent` (204). Statistik danach in
-   "Cookie-Einstellungen" abwaehlen -> Seite laedt neu, Skript laedt nicht mehr.
-   Dann Live nach Lab->Live-Runbook.
+- **Gezaehlt wird nur auf sundartha.com** (Host aus `site` in `astro.config.mjs`). Dasselbe
+  Build unter app.sundartha.com und im Labor zaehlt nicht.
+- **Adressen gehen gekuerzt raus:** nur `utm_*` bleibt, alles andere hinter `?` und alles hinter
+  `#` faellt weg, auch bei der Herkunft. Bildschirmgroesse schicken wir nicht mit.
+- **Klicks:** `data-statistik-ereignis="<Name>"` an einem Link zaehlt ihn, heute "Anmelden" und
+  "Tarif gewählt" (mit `data-statistik-tarif`).
+- Seiten mit `statistik={false}` (Widerruf rueckgaengig, Schluessel in der Adresse) und `schmal`
+  (Bezahlen) zaehlen nicht.
+- Wer erst auf einer spaeteren Seite zustimmt, wird ab dort gezaehlt, ohne die Kampagne des
+  ersten Links.
+
+Einschalten auf `hermes-web`. Beides wird im Render-Dashboard eingetragen, `render.yaml` allein
+wirkt nicht:
+
+1. `PUBLIC_PIRSCH_CODE` = "Identification Code" aus Pirsch (32 Zeichen, steht oeffentlich im HTML).
+   In Pirsch muss die Domain sundartha.com eingetragen sein.
+2. Header `Content-Security-Policy` aus `render.yaml` uebernehmen (`https://api.pirsch.io` in
+   `connect-src`, `script-src` bleibt `'self'`).
+3. Ausliefern nach `RUNBOOK-LAB-LIVE.md`, dann auf sundartha.com pruefen: "Nur notwendige" ->
+   keine Anfrage an api.pirsch.io; "Alle akzeptieren" -> eine, und der Besuch steht in Pirsch.
+   Die Antwort ist fuer die Seite nicht lesbar (`no-cors`), einen falschen Code sieht man nur
+   daran, dass in Pirsch nichts ankommt.
+4. Vertrag zur Auftragsverarbeitung mit Pirsch abschliessen (https://docs.pirsch.io/privacy).
+
+Ausschalten: `PUBLIC_PIRSCH_CODE` loeschen und neu ausliefern.
+
+Wechselt der Anbieter oder der Zweck: Datenschutzerklaerung (`src/data/legal/privacy.*.json`),
+Banner-Texte (`lib/i18n.js`, Praefix `ck`) und `CONSENT_VERSION` in `scripts/consent-core.js`
+gemeinsam aendern. Die hoehere Version fragt alle neu, denn eine alte Zustimmung galt nicht fuer
+den neuen Dienst.
+
+Soll ohne Frage gezaehlt werden (Entscheidung eines Menschen, siehe unten): nur `mayCount` in
+`scripts/statistik-core.js` entscheidet das. Dazu die Schalter und Texte der Cookie-Frage und die
+Rechtsgrundlage im Datenschutztext aendern.
 
 ## Hinweis zur Rechtslage (kein Rechtsrat)
 
-Ein cookieloser Zaehler (Plausible/Umami ohne Cookie) braucht nach
-herrschender Meinung weiterhin eine Einwilligung, weil das Skript auf das
-Endgeraet zugreift (§ 25 Abs. 1 TDDDG) — deshalb laeuft er hier hinter der
+Auch ohne Cookies ist offen, ob das Zaehlen eine Einwilligung braucht: Die Seite liest Adresse,
+Titel und Herkunft im Browser aus und schickt sie an einen Dienstleister (§ 25 Abs. 1 TDDDG).
+Ohne Einwilligung ist es vertretbar, aber nicht sicher. Deshalb laeuft es hier hinter der
 Kategorie "Statistik". Die Einwilligung muss vor dem ersten Laden vorliegen,
 Ablehnen muss so leicht sein wie Zustimmen (beides ist im Banner so gebaut).
