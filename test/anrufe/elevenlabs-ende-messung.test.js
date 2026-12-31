@@ -118,10 +118,12 @@ test("EL-Ende S7/S15/S25: beendete Anrufe ohne Gespraech zaehlen als failed mit 
     conv_abgelehnt: gespraech("abgelehnt", "done", { error: FEHLER_403 }),
   };
   const ids = ["null_a", "null_b", "abgelehnt"];
-  await mitAnbieter({ gespraeche, anrufe: ids.map((id) => elAnruf(id, 5, { answeredAt: null })) }, async ({ srv, empfaenger }) => {
-    for (const id of ids) await beendet(t, srv, id);
-    await exportNachJetzt(t, empfaenger);
-    const gezaehlt = summenVon(empfaenger.exporte.at(-1), ENDE).toSorted((a, b) => a.labels.grund.localeCompare(b.labels.grund));
+  await mitAnbieter({ gespraeche, anrufe: ids.map((id) => elAnruf(id, 5, { answeredAt: null })) }, async ({ empfaenger }) => {
+    const enden = await exportBis(t, empfaenger, (e) => {
+      const punkte = summenVon(e, ENDE);
+      return punkte.reduce((summe, { wert }) => summe + wert, 0) >= ids.length ? punkte : [];
+    });
+    const gezaehlt = enden.toSorted((a, b) => a.labels.grund.localeCompare(b.labels.grund));
     assert.deepEqual(gezaehlt, [
       { labels: { direction: "outbound", ergebnis: "failed", grund: "no-answer" }, wert: 2 },
       { labels: { direction: "outbound", ergebnis: "failed", grund: "not-placed" }, wert: 1 },
