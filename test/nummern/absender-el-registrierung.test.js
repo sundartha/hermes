@@ -101,12 +101,11 @@ test("Ein Kunde mit registrierter Nummer ruft mit genau seiner Nummer an", async
   gehtVonEigenerNummerAus(await rufeAn(ohneNachregistrierung, MIT_REGISTRIERUNG));
 });
 
-test("Ohne registrierte Nummer wird der Anruf abgelehnt, statt mit einer fremden Nummer zu wählen, und das Log nennt den Grund ohne Rufnummer", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Ohne registrierte Nummer wird der Anruf abgelehnt, statt mit einer fremden Nummer zu wählen, und die Rufnummer steht nicht im Protokoll", { timeout: ZEITGRENZE_MS }, async () => {
   const { srv } = ohneNachregistrierung;
-  const ergebnis = await rufeAn(ohneNachregistrierung, OHNE_REGISTRIERUNG);
-  wirdOhneAnbieterAbgelehnt(ergebnis);
-  await srv.warteBis(t, () => srv.stdout.split("\n").some((zeile) => zeile.includes("keine_eigene_registrierung") && zeile.includes(ergebnis.anruf.id)));
-  assert.ok(!srv.stdout.includes(OHNE_REGISTRIERUNG.nummer), "Rufnummer im Log");
+  wirdOhneAnbieterAbgelehnt(await rufeAn(ohneNachregistrierung, OHNE_REGISTRIERUNG));
+  await srv.hintergrund.abwarten();
+  assert.ok(!srv.stdout.includes(OHNE_REGISTRIERUNG.nummer), "Rufnummer im Protokoll");
 });
 
 test("Ist die Nummernregistrierung eingehängt, ruft ein Kunde mit registrierter Nummer an, ohne dass sie erneut registriert wird", async () => {

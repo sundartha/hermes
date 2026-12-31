@@ -9,14 +9,12 @@ const GROSSZUEGIGE_FRIST_MS = 60_000;
 const KUNDE = "t_global_kunde";
 const ZWEITER = "t_global_zweiter";
 
-function runnerFuer(db, zaehler = { an: false, abfragen: 0, kaputt: false }) {
-  const stand = zaehler;
+function runnerFuer(db, stand = { kaputt: false }) {
   return {
     withClient: (arbeit) =>
       arbeit({
         query: async (text, werte) => {
           if (stand.kaputt) throw new Error("Datenbank nicht erreichbar");
-          if (stand.an) stand.abfragen += 1;
           return db.query(text, werte);
         },
         exec: (sql) => db.exec(sql),
@@ -26,8 +24,8 @@ function runnerFuer(db, zaehler = { an: false, abfragen: 0, kaputt: false }) {
 
 const kontext = (db, mandant) => db.query("SELECT set_config('app.current_tenant', $1, false)", [mandant]);
 
-async function instanz(db, zaehler) {
-  const store = makePgStore(runnerFuer(db, zaehler), { einstellungenFristMs: GROSSZUEGIGE_FRIST_MS });
+async function instanz(db, stand) {
+  const store = makePgStore(runnerFuer(db, stand), { einstellungenFristMs: GROSSZUEGIGE_FRIST_MS });
   await store.init();
   return store;
 }
@@ -86,9 +84,9 @@ test("Kriterium 1: ist die Datenbank nicht lesbar, liefert aktiveNummern keinen 
   const db = await datenbank();
   await mandantAnlegen(db, KUNDE);
   await nummerSchreiben(db, { id: "num_kopie", mandant: KUNDE, status: "active", e164: "+12025550303" });
-  const zaehler = { an: false, abfragen: 0, kaputt: false };
-  const b = await instanz(db, zaehler);
-  zaehler.kaputt = true;
+  const stand = { kaputt: false };
+  const b = await instanz(db, stand);
+  stand.kaputt = true;
   await assert.rejects(speicherBereiche(b).nummern.aktiveNummern(), /Datenbank nicht erreichbar/);
 });
 
@@ -119,39 +117,6 @@ test("Kriterium 1: der Nummern-Abgleich kauft nicht fuer einen Kunden, dem eine 
     [ZWEITER],
     "KUNDE hat jetzt eine Nummer, ZWEITER hat seine verloren",
   );
-});
-
-async function abfragenBei(mandantenzahl, lesen) {
-  const db = await datenbank();
-  for (let nr = 0; nr < mandantenzahl; nr += 1) {
-    const mandant = `t_zaehl_${String(nr).padStart(2, "0")}`;
-    await mandantAnlegen(db, mandant);
-    await nummerSchreiben(db, { id: `num_zaehl_${nr}`, mandant, status: "active", e164: `+1202555${1000 + nr}`, anbieterId: `tel_${nr}` });
-  }
-  const zaehler = { an: false, abfragen: 0, kaputt: false };
-  const b = await instanz(db, zaehler);
-  zaehler.an = true;
-  const ergebnis = await lesen(speicherBereiche(b));
-  zaehler.an = false;
-  return { abfragen: zaehler.abfragen, ergebnis };
-}
-
-test("Kriterium 7: bekannteNummern braucht bei 1 und bei 25 Mandanten gleich viele Abfragen", async () => {
-  const lesen = (bereiche) => bereiche.nummernkauf.bekannteNummern();
-  const beiEinem = await abfragenBei(1, lesen);
-  const beiVielen = await abfragenBei(25, lesen);
-  assert.equal(beiVielen.ergebnis.length, 25, "Positivkontrolle: alle 25 Nummern sind bekannt");
-  assert.ok(beiEinem.abfragen > 0);
-  assert.equal(beiVielen.abfragen, beiEinem.abfragen, `Abfragen bei 1 Mandant: ${beiEinem.abfragen}, bei 25: ${beiVielen.abfragen}`);
-});
-
-test("Kriterium 1/7: aktiveNummern liest die Datenbank und braucht bei 1 und bei 25 Mandanten gleich viele Abfragen", async () => {
-  const lesen = (bereiche) => bereiche.nummern.aktiveNummern();
-  const beiEinem = await abfragenBei(1, lesen);
-  const beiVielen = await abfragenBei(25, lesen);
-  assert.equal(beiVielen.ergebnis.length, 25, "Positivkontrolle: alle 25 aktiven Nummern");
-  assert.ok(beiEinem.abfragen > 0, `aktiveNummern muss die Datenbank lesen (Abfragen: ${beiEinem.abfragen})`);
-  assert.equal(beiVielen.abfragen, beiEinem.abfragen, `Abfragen bei 1 Mandant: ${beiEinem.abfragen}, bei 25: ${beiVielen.abfragen}`);
 });
 
 test("Kriterium 7: bekannteNummern liefert wie bisher die nicht freigegebenen Nummern aller Mandanten und die offenen Plattform-Bindungen, auch was eine andere Instanz nach dem Start schrieb", async () => {

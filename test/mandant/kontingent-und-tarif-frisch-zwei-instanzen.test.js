@@ -202,8 +202,6 @@ async function bezahltAn(speicher, kunde) {
     created: Math.floor(jetztMs() / MS_JE_SEKUNDE),
     data: { object: { object: "subscription", id: `sub_${kunde}`, customer: kunde } },
   });
-  const audits = [];
-  const profile = [];
   const antwort = {};
   const res = {
     status(code) {
@@ -216,21 +214,13 @@ async function bezahltAn(speicher, kunde) {
       return this;
     },
   };
-  const store = Object.create(speicher, {
-    setProfile: {
-      value: async (tenant, tier) => {
-        profile.push([tenant, tier]);
-        return speicher.setProfile(tenant, tier);
-      },
-    },
-  });
   const { route } = stripeRouteMitVerarbeitung({
-    mandantFuerStripeKunde: (kunde) => store.findTenantByCustomer(kunde),
+    mandantFuerStripeKunde: (gesucht) => speicher.findTenantByCustomer(gesucht),
     config: { billing: STRIPE_KONFIG, server: { publicUrl: "https://kontingent-frisch.invalid" } },
-    store,
+    store: speicher,
     messaging: null,
     sendeAlarm: () => {},
-    audit: (aktion, _req, detail) => audits.push(`${aktion} ${detail}`),
+    audit: () => {},
     billing: stripeAboAttrappe((gesucht) => (gesucht === kunde ? [businessAbo(kunde)] : [])),
     accounts: { setStatus: async () => {} },
     sessions: { invalidateByTenant: async () => {} },
@@ -240,23 +230,25 @@ async function bezahltAn(speicher, kunde) {
     auditStore: { record: async () => {} },
   });
   await route({ rawBody: Buffer.from(rumpf), headers: { "stripe-signature": signatur } }, res);
-  return { ...antwort, audits, profile };
+  return antwort;
 }
 
-test("Aktivierung auf A fuer einen Kunden, dessen Stripe-Kunde B nach dem Start von A eingetragen hat: das Tarifprofil kommt aus dem Tarif business in der Datenbank", GRENZE, async () => {
+const gespeichertesProfil = async ({ db, tenant }) => (await db.query("SELECT data FROM profile WHERE tenant_id = $1", [tenant])).rows.map(({ data }) => data);
+
+test("Zahlt ein Kunde auf A, dessen Stripe-Kunde B nach dem Start von A eingetragen hat, gelten danach der Tarif business und dessen Profil: Rueckfragen erlaubt, kein eigenes Stundenlimit", GRENZE, async () => {
   const k = await kundeMitAbo({ plan: "starter", periodenbeginnIso: ALTER_PERIODENBEGINN_ISO });
   const kunde = `cus_${k.tenant}`;
   await k.db.query("UPDATE tenant SET kyc_level = NULL, abo_zustand = 'zahlung_offen', stripe_plan_slug = NULL WHERE id = $1", [k.tenant]);
   await k.b.setTenantStripe(k.tenant, { customerId: kunde });
+  assert.deepEqual(await gespeichertesProfil(k), [], "Ausgangslage: der Kunde hat noch kein Profil");
 
   const ergebnis = await bezahltAn(k.a, kunde);
 
   assert.equal(ergebnis.status, HTTP_OK, JSON.stringify(ergebnis.koerper));
-  const aktivierung = ergebnis.audits.find((zeile) => zeile.startsWith("stripe_webhook_activate"));
-  assert.ok(aktivierung, `erwartet eine Aktivierung, Audits: ${ergebnis.audits.join(" | ")}`);
-  assert.match(aktivierung, /profile=ok:/, "das Tarifprofil wird gesetzt, nicht profile=skip:no_plan");
-  assert.equal(ergebnis.profile.length, 1, "genau ein Tarifprofil geschrieben");
-  assert.equal(ergebnis.profile[0][0], k.tenant);
   const { rows } = await k.db.query("SELECT stripe_plan_slug FROM tenant WHERE id = $1", [k.tenant]);
   assert.equal(rows[0].stripe_plan_slug, "business", "der Tarif aus der Abo-Liste von Stripe steht in der Datenbank");
+  assert.deepEqual(
+    (await gespeichertesProfil(k)).map(({ allowConsult, maxCallsPerHour }) => ({ allowConsult, maxCallsPerHour })),
+    [{ allowConsult: true, maxCallsPerHour: null }],
+  );
 });
