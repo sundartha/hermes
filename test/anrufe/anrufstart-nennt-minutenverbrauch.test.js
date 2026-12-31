@@ -33,7 +33,7 @@ const SATZ_FAKTOR_3_BIS_10_MINUTEN = "Each minute of this call uses 3 minutes of
 const SATZ_FAKTOR_5_BIS_1_MINUTE = "Each minute of this call uses 5 minutes of the user's plan, so it can last up to 1 minute. Tell the user.";
 
 const PAKET_AUFGEBRAUCHT =
-  "The call minutes included in your plan are used up. No call was placed. For more minutes right away, upgrade your plan under “Your subscription” in the Hermes dashboard.";
+  "The call minutes included in your plan are used up. No call was placed. You can see your remaining minutes in the Hermes dashboard.";
 
 const kundenMitUsNummer = vorspannMandanten({
   kennung: "minutenverbrauch",

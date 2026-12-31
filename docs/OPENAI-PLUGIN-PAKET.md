@@ -1,6 +1,6 @@
 # OpenAI-Plugin-Paket (ChatGPT-Plugin-Verzeichnis)
 
-Stand: 2026-11-17. Quelle aller Feldregeln: https://developers.openai.com/plugins/deploy/submission
+Stand: 2026-12-31. Quelle aller Feldregeln: https://developers.openai.com/plugins/deploy/submission
 (Abschnitt "Automatically provide submission and review information") und
 https://developers.openai.com/plugins/build/plugins (Abschnitt "Configure MCP authentication").
 
@@ -43,6 +43,11 @@ verlangt die Auth-Angabe genau dort (`extensions["com.openai"].auth`). Das Paket
 OpenAI-Quelle. Lehnt der Upload `mcp.json` deswegen ab: den Block `extensions` entfernen; die
 OAuth-Erkennung läuft dann über `/.well-known/oauth-protected-resource` und den 401 mit
 `WWW-Authenticate` (`src/kundenkonto/auth.js`).
+
+`authorizationUrl` und `tokenUrl` stehen in `mcp.json`, weil die Quelle beide für `oauth` verlangt,
+auch wenn der Anbieter sie veröffentlicht. Die Werte kommen aus
+`https://fearless-network-26.authkit.app/.well-known/oauth-authorization-server` (abgerufen
+2026-12-31). Ändert sich die Anmeldeadresse, müssen sie hier mit.
 
 `category` ist `Productivity`; eine Liste der zulässigen Kategorien nennt die Quelle nicht
 ("category title from the dashboard"). Im Dashboard prüfen.
