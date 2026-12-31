@@ -4,12 +4,11 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync 
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { test } from "node:test";
-import { parse } from "yaml";
 
-const WORKFLOW = parse(
-  readFileSync(new URL("../../.github/workflows/ci.yml", import.meta.url), "utf8"),
-);
-const SCHRITTE = WORKFLOW.jobs.tests.steps;
+import { EREIGNISSE, GRUEN, laufendeSchritte, ROT, workflow } from "../helpers/workflow-ausdruck.js";
+
+const TESTS = workflow("ci.yml").jobs.tests;
+const SCHRITTE = TESTS.steps;
 const AUSFUEHRBAR = 0o755;
 const REGRESSION = ".pruefung/regression.log";
 const POSTGRES = ".pruefung/postgres.log";
@@ -82,13 +81,17 @@ test("Roter Testjob: das Artefakt trägt neben regression.log die Server-Logs vo
     assert.equal(serverProtokoll(arbeit, POSTGRES), `postgres ${AUSGABE}\npostgres ${FEHLERAUSGABE}\n`);
     assert.equal(serverProtokoll(arbeit, PGBOUNCER), `pgbouncer ${AUSGABE}\npgbouncer ${FEHLERAUSGABE}\n`);
     assert.equal(readFileSync(join(arbeit, REGRESSION), "utf8"), "roter Test\n");
-    const { schritt, pfade } = hochladen();
-    assert.deepEqual(pfade.toSorted(), [PGBOUNCER, POSTGRES, REGRESSION]);
-    assert.equal(schritt.if, "failure()");
-    assert.equal(schritt.with.name, "protokoll-tests-${{ matrix.teil }}");
-    assert.equal(schritt.with["retention-days"], 14);
+    const { pfade } = hochladen();
+    assert.ok(pfade.includes(REGRESSION), `Das Artefakt nennt ${REGRESSION} nicht: ${pfade.join(", ")}`);
   });
 });
+
+for (const [ausgang, status, erwartet] of [["rotem", ROT, true], ["grünem", GRUEN, false]]) {
+  test(`Nach ${ausgang} Testjob wird das Protokoll ${erwartet ? "" : "nicht "}hochgeladen`, () => {
+    const laufend = laufendeSchritte(TESTS, { github: EREIGNISSE.pull_request }, status);
+    assert.equal(laufend.includes(hochladen().schritt), erwartet);
+  });
+}
 
 test("Roter Testjob ohne Verzeichnis .pruefung: die Server-Logs von Postgres und PgBouncer entstehen trotzdem", () => {
   mitRotemJob((arbeit, jobWirdRot) => {

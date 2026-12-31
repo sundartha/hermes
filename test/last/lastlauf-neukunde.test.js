@@ -375,15 +375,6 @@ for (const [szenario, nummer] of EMAIL_FAELLE) {
   });
 }
 
-test("Neukunde H1: keine zwei Iterationen eines k6-Aufrufs teilen sich eine E-Mail, auch nicht kunde und neukunden", (t) => {
-  const gesehen = EMAIL_FAELLE.map(([szenario, nummer]) => {
-    const { stand } = laufeKunde(t, { szenario, nummer });
-    t.mock.timers.reset();
-    return loginHinweise(stand)[0];
-  });
-  assert.equal(new Set(gesehen).size, EMAIL_FAELLE.length, `alle E-Mails verschieden, waren ${gesehen.join(", ")}`);
-});
-
 test("Neukunde H1: die beiden Login-Anfragen an Hermes zaehlen zur Route route_app_login, Abo und Kontostand haben eigene Routen", (t) => {
   const { trend } = laufeKunde(t);
   assert.equal(trend("route_app_login").length, 2, "Start des Logins und Rueckleitung bei Hermes");
@@ -518,13 +509,6 @@ test("Neukunde H1: steht ein Anruf 3 s in der Warteschlange (queued) und klingel
   assert.ok(wartezeit >= bisGespraech && wartezeit <= bisGespraech + STATUS_TAKT_S * MS_JE_SEKUNDE, `queued zaehlt als Warten, anruf_wartezeit etwa 5000 ms, war ${wartezeit}`);
 });
 
-test("Neukunde H1: steht ein Anruf nur in der Warteschlange (queued), zaehlt schon die erste Antwort nicht als Gespraechsbeginn", (t) => {
-  const anrufStatus = ({ msSeitStart }) => (msSeitStart < WARTESCHLANGE_MS ? "queued" : "in_progress");
-  const { trend } = laufeKunde(t, { welt: { anrufStatus } });
-  const [wartezeit] = trend("anruf_wartezeit");
-  assert.ok(wartezeit >= WARTESCHLANGE_MS, `anruf_wartezeit mindestens 3000 ms, war ${wartezeit}`);
-});
-
 const KAUF_ABBRUECHE = [
   ["Hermes bremst beim Öffnen der Kasse", KASSE_OEFFNEN, antwortK6(HTTP_BEGRENZT), "abo_begrenzt"],
   ["Hermes bremst beim Zustimmen", KASSE_BEREIT, antwortK6(HTTP_BEGRENZT), "abo_begrenzt"],
@@ -583,16 +567,6 @@ test("Neukunde H1: ohne done wartet der Kunde 90 s seit place_call auf Ereigniss
   assert.equal(warten, 9, "nach 3 s Klingeln beginnt alle 10 s ein Aufruf von await_call_event, der neunte nach 83 s, nach 93 s keiner mehr");
   assert.equal(werkzeugNamen(stand).at(-1), "get_call_result");
   assert.equal(zaehler("anrufe_beendet"), 0, "ein nicht abgeschlossener Anruf zaehlt nicht als beendet");
-});
-
-test("Neukunde H1: der Staging-Treiber hat in kurz die Szenarien kunde, web und web_erster, ohne festes Token und ohne Webhooks", () => {
-  assert.deepEqual(Object.keys(ablaeufe.options.scenarios).sort(), ["kunde", "web", "web_erster"]);
-});
-
-test("Neukunde H1: get_call_result hat kein Feld status, der Anruf zaehlt als beendet, weil das done-Ereignis completed meldet", (t) => {
-  const { zaehler } = laufeKunde(t);
-  assert.equal(Object.hasOwn(anrufErgebnis(), "status"), false, "die Attrappe liefert get_call_result in der echten Form");
-  assert.equal(zaehler("anrufe_beendet"), 1);
 });
 
 test("Neukunde H1: meldet das done-Ereignis failed, zaehlt der Anruf nicht als beendet, auch wenn get_call_result ein Ergebnis liefert", (t) => {

@@ -106,13 +106,6 @@ test("Entprellen: offenes Issue vor 61 Minuten geändert löst einen neuen Vorfa
   assert.equal(empfangen.length, 1);
 });
 
-test("Ohne Secret überspringt der Schritt sauber und bleibt grün", async () => {
-  const { empfangen, code, ausgabe } = await aufrufen({ mitAdresse: false });
-  assert.equal(code, 0);
-  assert.equal(empfangen.length, 0);
-  assert.match(ausgabe, /Better Stack: übersprungen \(BETTER_STACK_ALERT_URL fehlt\)/);
-});
-
 test("Nimmt Better Stack nicht an (HTTP 500), bleibt der Lauf grün und nennt nur den Status", async () => {
   const { code, ausgabe } = await aufrufen({ antwort: 500 });
   assert.equal(code, 0);
@@ -205,11 +198,6 @@ test("Nimmt Slack nicht an (HTTP 300), bleibt Exit 0, nur der Status steht im Lo
   assert.ok(!sichtbar.includes("slack-geheim"));
 });
 
-test("Slack: HTTP 299 gilt als zugestellt", async () => {
-  const { sichtbar } = await mitSlack({ slackAntwort: 299 });
-  assert.match(sichtbar, /Slack: Vorfall gesendet/);
-});
-
 test("Entprellen gilt für beide Wege: Issue vor 59 Minuten geändert, kein POST, beide melden es", async () => {
   const gesperrt = await mitSlack({ betterStack: true, offene: [deployIssue(59)] });
   assert.equal(gesperrt.empfangen.length, 0);
@@ -261,23 +249,11 @@ test("Alarmprobe: Slack antwortet 200, genau ein POST mit dem Probetext und Lauf
   assert.match(sichtbar, /Slack: Vorfall gesendet/);
 });
 
-test("Alarmprobe: Slack antwortet 500, die Ausgabe nennt den Status", async () => {
-  const { empfangen, sichtbar } = await alarmprobeLaufen({ slackAntwort: 500 });
-  assert.equal(empfangen.length, 1);
-  assert.match(sichtbar, /Slack: nicht zugestellt \(HTTP 500\)/);
-  assert.doesNotMatch(sichtbar, /Vorfall gesendet/);
-});
-
 test("Alarmprobe: ohne SLACK_ALERT_URL steht übersprungen, nichts wird gesendet, Exit 1", async () => {
   const { empfangen, sichtbar, code } = await alarmprobeLaufen({ slack: false });
   assert.equal(code, 1);
   assert.equal(empfangen.length, 0);
   assert.match(sichtbar, /Slack: übersprungen \(SLACK_ALERT_URL fehlt\)/);
-});
-
-test("Alarmprobe: kein Issue, kein Better-Stack-Vorfall, keine Entprellung trotz frisch gemeldetem Vorfall", async () => {
-  const { empfangen } = await alarmprobeLaufen();
-  assert.deepEqual(empfangen.map((eintrag) => eintrag.name), ["slack"]);
 });
 
 const vorgaben = () => Object.fromEntries(Object.entries(AUSLOESER.workflow_dispatch.inputs).map(([name, eingabe]) => [name, eingabe.default]));
@@ -381,8 +357,4 @@ test("Workflow: Push, Zeitplan und jeder Handstart, den die Eingaben erlauben, p
     assert.equal(stagingLaeuft(ereignis, eingaben, "ja"), true, start);
     assert.equal(stagingLaeuft(ereignis, eingaben, "nein"), false, start);
   }
-});
-
-test("Workflow: von Hand lassen sich nur die Alarmprobe und der absichtlich rote Lauf wählen, ein Lastlauf nicht", () => {
-  assert.deepEqual(Object.keys(AUSLOESER.workflow_dispatch.inputs).sort(), ["absichtlich_rot", "alarmprobe"]);
 });

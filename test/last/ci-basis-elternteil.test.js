@@ -4,9 +4,10 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { parse } from "yaml";
 
-const WORKFLOW = parse(readFileSync(new URL("../../.github/workflows/ci.yml", import.meta.url), "utf8"));
+import { EREIGNISSE, laeuft, textMitAusdruecken, workflow } from "../helpers/workflow-ausdruck.js";
+
+const WORKFLOW = workflow("ci.yml");
 const JOBS_MIT_BASIS = ["pruefungen", "semgrep", "wiederholung", "widget-auswahl", "website-auswahl"];
 
 function schrittBasis(job) {
@@ -67,9 +68,10 @@ for (const job of JOBS_MIT_BASIS) {
     }
   });
 
-  test(`ci-basis-elternteil: ${job} lässt BASIS auf merge_group unverändert`, () => {
+  test(`ci-basis-elternteil: ${job} sucht den Elternteil nur auf pull_request, in der Merge-Schlange bleibt BASIS der Stand vor der Gruppe`, () => {
     const { schritt } = schrittBasis(job);
-    assert.equal(String(schritt.if).replace(/\s/g, ""), "github.event_name=='pull_request'");
+    assert.equal(laeuft(schritt.if, { github: EREIGNISSE.pull_request }), true, "auf pull_request");
+    assert.equal(laeuft(schritt.if, { github: EREIGNISSE.merge_group }), false, "auf merge_group");
   });
 
   test(`ci-basis-elternteil: ${job} setzt BASIS vor dem ersten Schritt, der es benutzt`, () => {
@@ -79,6 +81,8 @@ for (const job of JOBS_MIT_BASIS) {
   });
 }
 
-test("ci-basis-elternteil: Workflow-env behält base.sha und merge_group.base_sha als Rückfall", () => {
-  assert.equal(WORKFLOW.env.BASIS, "${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}");
-});
+for (const ereignis of ["pull_request", "merge_group"]) {
+  test(`ci-basis-elternteil: auf ${ereignis} ist BASIS von Anfang an der Stand, auf dem die Änderung aufsetzt`, () => {
+    assert.equal(textMitAusdruecken(WORKFLOW.env.BASIS, { github: EREIGNISSE[ereignis] }), "basis");
+  });
+}
