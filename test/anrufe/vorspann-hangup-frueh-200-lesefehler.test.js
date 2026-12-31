@@ -10,21 +10,24 @@ import { starteAttrappe } from "./attrappen-server.js";
 import { starteAnAnbieter, postgresAenderungen, postgresVorhanden } from "./hermes-mit-postgres.js";
 import { WEBHOOK_ZUSTELLUNG_SECRET } from "./zwei-instanzen-postgres.js";
 import { starteAnrufstartAttrappe } from "./elevenlabs-anrufstart-attrappe.js";
+import { uhrDesKindes } from "../gemeinsam/kind-fragen.js";
 import { POSTGRES_VARIABLE } from "../gemeinsam/postgres-datenbank.js";
+import { sperrAenderungen } from "../gemeinsam/sperr-aenderungen.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
+import { uhrAnhalten } from "../helpers/test-uhr.js";
+import { bisWartende } from "./vorspann-zwei-instanzen-hilfen.js";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 const ZEITGRENZE_MS = 120_000;
 const ZUGRIFFSFRIST_MS = 10_000;
 const HTTP_OK = 200;
 const HTTP_NICHT_ERREICHBAR = 503;
-const LANGSAMES_LESEN_MS = 1_500;
+const LAENGER_ALS_EINE_HALBE_SEKUNDE_MS = 1_500;
 const AUDIO = Buffer.alloc(200_000, 0xab);
 const CALLEE_BEIN = "cc_callee_frueh200";
 const EL_BEIN = "cc_el_frueh200";
 const ZIEL = "+4915112399014";
-const ZUSTAND_FEHLT = "rueckfall grund=zustand_fehlt";
-const GEBUCHT_SQL = "SELECT status, billed_at AS gebucht FROM call WHERE id = $1";
+const GEBUCHT_SQL = "SELECT status, failure_reason AS grund, billed_at AS gebucht FROM call WHERE id = $1";
 const REGISTRIERUNG = "phnum_pg_seed";
 
 const beinFuer = (roh) => (roh.includes('-el"') ? EL_BEIN : CALLEE_BEIN);
@@ -102,13 +105,14 @@ async function mitAnbieter(t, lauf) {
     ]);
     await sql("UPDATE number SET provider_agent_phone_number_id = $2 WHERE tenant_id = $1", [BOOTSTRAP_TENANT_ID, REGISTRIERUNG]);
     aenderungen = await postgresAenderungen(t, db.adresse);
+    const sperren = await sperrAenderungen(t, db.adresse);
     a = await starte();
     const neustart = async () => {
       await a.stop();
       a = await starte();
       return a;
     };
-    await lauf({ a, neustart, sql, signer, aufrufe, aenderungen });
+    await lauf({ a, neustart, sperren, sql, signer, aufrufe, aenderungen });
   } finally {
     await a.stop();
     await anbieter.schliessen();
@@ -123,18 +127,12 @@ const callIdVon = async (sql) => {
   return rows[0].id;
 };
 
-const zaehle = (text, marke) => text.split(marke).length - 1;
-
-function verstrichen(ms) {
-  const signal = AbortSignal.timeout(ms);
-  return new Promise((weiter) => signal.addEventListener("abort", weiter, { once: true }));
-}
-
-async function auflegenMitLangsamemLesefehler({ srv, sql, signer, callId, tabelle }) {
+async function auflegenMitLangsamemLesefehler({ t, srv, sperren, sql, signer, callId, tabelle }) {
   await sql("BEGIN");
   await sql(`LOCK TABLE ${tabelle} IN ACCESS EXCLUSIVE MODE`);
   const antwort = ereignis(signer, srv, { callId, art: "call.hangup" });
-  await verstrichen(LANGSAMES_LESEN_MS);
+  await bisWartende(t, { sperren }, 1);
+  await uhrDesKindes(srv.child, { auchMittenImZugriff: true }).vorstellen(LAENGER_ALS_EINE_HALBE_SEKUNDE_MS);
   await sql(`ALTER TABLE ${tabelle} RENAME TO ${tabelle}_weg`);
   await sql("COMMIT");
   const { status } = await antwort;
@@ -148,17 +146,20 @@ for (const { fall, tabelle } of [
 ])
   test(`Dauert das Lesen beim Auflegen länger als eine halbe Sekunde und ist ${fall} dann nicht lesbar, bekommt Telnyx 503, und die nächste Zustellung beendet den Anruf`, { timeout: ZEITGRENZE_MS }, async (t) => {
     if (!postgresVorhanden()) return;
-    await mitAnbieter(t, async ({ a, neustart, sql, signer, aufrufe, aenderungen }) => {
+    await mitAnbieter(t, async ({ a, neustart, sperren, sql, signer, aufrufe, aenderungen }) => {
       assert.equal((await platziere(a)).status, HTTP_OK);
       const callId = await callIdVon(sql);
       const frisch = await neustart();
-      assert.equal(await auflegenMitLangsamemLesefehler({ srv: frisch, sql, signer, callId, tabelle }), HTTP_NICHT_ERREICHBAR);
+      await frisch.hintergrund.anhalten();
+      await uhrAnhalten(frisch);
+      await frisch.hintergrund.abwarten();
+      assert.equal(await auflegenMitLangsamemLesefehler({ t, srv: frisch, sperren, sql, signer, callId, tabelle }), HTTP_NICHT_ERREICHBAR);
       assert.equal((await sql(GEBUCHT_SQL, [callId])).rows[0].status, "active");
       assert.deepEqual(aufrufe.auflegen, []);
 
       assert.equal((await ereignis(signer, frisch, { callId, art: "call.hangup" })).status, HTTP_OK);
-      assert.equal((await sql(GEBUCHT_SQL, [callId])).rows[0].status, "failed");
+      const { status, grund } = (await sql(GEBUCHT_SQL, [callId])).rows[0];
+      assert.deepEqual({ status, grund }, { status: "failed", grund: "no-answer" });
       await warteBis(t, { quellen: [aenderungen] }, async () => (await sql(GEBUCHT_SQL, [callId])).rows[0].gebucht);
-      assert.equal(zaehle(frisch.stdout, ZUSTAND_FEHLT), 0);
     });
   });

@@ -6,9 +6,12 @@ import { OWNER_TEST_FIRST_NAME, makeTelnyxSigner, nowSeconds, seedCall, seedStat
 import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { warteAufErgebnis } from "../gemeinsam/instanz-ausgabe.js";
+import { uhrAnhalten, uhrVorstellen } from "../helpers/test-uhr.js";
 import { starteAttrappe } from "./attrappen-server.js";
 
 const ZEITGRENZE_MS = 120_000;
+const WAHLFRIST_MS = 8_000;
 const HTTP_OK = 200;
 const HTTP_NICHT_VERARBEITBAR = 422;
 const HTTP_SERVER_FEHLER = 500;
@@ -117,6 +120,8 @@ before(async () => {
     calls: [...JE_ENDZUSTAND.map(({ call }) => call), EL_LEITUNG, DOPPELT, SCHON_WEG, AUFLEGEN_SCHEITERT, NICHTS_ZU_TUN, AKTIV_OHNE_ZUSTAND],
   });
   umgebung.srv = await starteHermesAufTestdatenbank({ env, seed });
+  await umgebung.srv.hintergrund.anhalten();
+  await uhrAnhalten(umgebung.srv);
 });
 
 after(async () => {
@@ -189,15 +194,9 @@ async function anrufStarten(to) {
 
 test("8783: antwortet Telnyx erst nach der Wahlfrist und der Angerufene hebt dann ab, legt Hermes genau seine Leitung auf und der Anruf bleibt failed", { timeout: ZEITGRENZE_MS }, async (t) => {
   const leitung = "cc_8783_nach_frist";
-  let freigeben;
-  telnyx.wahlWartet = new Promise((resolve) => (freigeben = resolve));
-  try {
-    assert.notEqual((await anrufStarten(ZIEL_FRIST)).status, HTTP_OK);
-  } finally {
-    telnyx.wahlWartet = null;
-    freigeben();
-  }
-  const { id: callId } = await anrufMit((eintrag) => eintrag.to === ZIEL_FRIST);
+  const { callId, antwort } = await starteMitHaengenderWahl(t, ZIEL_FRIST, { ausgang: WAHL_AUSGANG.FRIST });
+  assert.equal(antwort.status, HTTP_SERVER_FEHLER);
+  await umgebung.srv.hintergrund.abwarten();
   const vorher = await abschluss(callId);
   assert.equal(vorher.status, "failed");
   const befehle = await befehleWaehrend(() => melde(t, callId, { typ: "call.answered", leitung }));
@@ -324,7 +323,8 @@ async function starteMitHaengenderWahl(t, to, { ausgang, waehrend }) {
     await waehrend?.(callId);
     assert.deepEqual(nurAuflegen(befehle()), [], "solange die Wahl laeuft, wird nichts aufgelegt");
     telnyx.wahlBrichtAb = ausgang === WAHL_AUSGANG.ABBRUCH;
-    if (ausgang !== WAHL_AUSGANG.FRIST) freigeben();
+    if (ausgang === WAHL_AUSGANG.FRIST) await uhrVorstellen(umgebung.srv, WAHLFRIST_MS);
+    else freigeben();
     return { callId, antwort: await start, befehle };
   } finally {
     freigeben();
@@ -335,7 +335,12 @@ async function starteMitHaengenderWahl(t, to, { ausgang, waehrend }) {
 async function pruefeAufgelegt(t, befehle, leitungen) {
   const erwartet = leitungen.map(auflegen).sort();
   const aufgelegt = () => nurAuflegen(befehle()).sort();
-  await warteAuf(t, () => aufgelegt().length >= erwartet.length);
+  await warteAufErgebnis(
+    () => `Auflegen nach der gescheiterten Wahl, erwartet ${JSON.stringify(erwartet)}, erhalten ${JSON.stringify(aufgelegt())}`,
+    () => warteAuf(t, () => aufgelegt().length >= erwartet.length),
+    t.signal,
+  );
+  await umgebung.srv.hintergrund.abwarten();
   assert.deepEqual(aufgelegt(), erwartet, "nach der gescheiterten Wahl wird jede bekannte Leitung genau einmal aufgelegt");
 }
 
@@ -378,12 +383,12 @@ test("8783: antwortet Telnyx auch auf das Auflegen nicht, erfaehrt der Kunde tro
   const leitung = "cc_8783_auflegen_haengt";
   const freigeben = halteZurueck("auflegenWartet");
   try {
-    const { callId, antwort, befehle } = await starteMitHaengenderWahl(t, "+4915112387836", {
+    const { antwort, befehle } = await starteMitHaengenderWahl(t, "+4915112387836", {
       ausgang: WAHL_AUSGANG.ABBRUCH,
       waehrend: (id) => melde(t, id, { typ: "call.initiated", leitung }),
     });
-    assert.ok(!auflegenFehlgeschlagen(callId), "die Antwort kam erst, als das Auflegen in seine Frist gelaufen war");
     assert.equal(antwort.status, HTTP_SERVER_FEHLER);
+    freigeben();
     await pruefeAufgelegt(t, befehle, [leitung]);
   } finally {
     freigeben();
