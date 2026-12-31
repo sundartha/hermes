@@ -1,7 +1,7 @@
 /* Impressum, Datenschutz und AGB (components/site/Rechtstext.astro) im Look der Startseite: Band mit Überschrift, darunter die Wand
    mit dem Zettel, gebaut wie auf der Seite Minutenverbrauch, und der Fuß als Tafel (startseite/desktop/fuss.css).
    Gastgeber ist die Büste aus dem Fuß. Schmal steht sie oben im Band auf der Borte. Ab 1000 px, wenn das Fenster hoch genug ist,
-   steht sie links in einer Nische (--nische), im Band ist dann der Flügel.
+   steht sie links in einer Nische, im Band ist dann der Flügel.
    Die Regeln nennen .titelband oder .seite mit, damit sie unterseiten.css und rahmen.css in jeder Reihenfolge überstimmen. */
 body:has(.rt) > .kopf,
 .rt-band,
@@ -102,7 +102,8 @@ body:has(.rt) > .kopf {
 }
 
 .rt-imprint .rt-wand,
-.rt-nische {
+.rt-nische,
+.rt-weiter {
   display: none;
 }
 
@@ -183,8 +184,10 @@ body:has(.rt) > .kopf {
 
 .rt-blatt {
   position: relative;
+  --polster: 1.125rem;
+  --polster-oben: 1.5rem;
   margin: 1.25rem 0.875rem 2.25rem 0.625rem;
-  padding: 1.5rem 1.125rem 1.75rem;
+  padding: var(--polster-oben) var(--polster) 0;
   border-top: 0.375rem solid var(--ocker);
   background: var(--papier) var(--korn-hell);
   color: var(--text);
@@ -192,6 +195,19 @@ body:has(.rt) > .kopf {
   line-height: 1.6;
   overflow-wrap: break-word;
   box-shadow: 0.375rem 0.375rem 0 rgba(30, 10, 8, 0.34);
+}
+
+/* Der Text läuft an der Fensterkante aus, statt mitten in einer Zeile zu enden. Am Ende des Bogens liegt der Auslauf im leeren Rand. */
+.rt-blatt::after {
+  content: "";
+  position: sticky;
+  bottom: 0;
+  display: block;
+  height: 3.5rem;
+  margin-inline: calc(-1 * var(--polster));
+  background: var(--papier) var(--korn-hell);
+  mask-image: linear-gradient(transparent, #000 80%);
+  pointer-events: none;
 }
 
 .rt-blatt section {
@@ -221,7 +237,15 @@ body:has(.rt) > .kopf {
   margin: 0 0 1em;
 }
 
-.rt-blatt .rechtstext > :last-child {
+.seite .rt-imprint .rt-blatt p {
+  margin-bottom: 0.25em;
+}
+
+.seite .rt-imprint .rt-blatt .rt-hinweis {
+  margin-bottom: 1rem;
+}
+
+.seite .rt-blatt .rechtstext > :last-child {
   margin-bottom: 0;
 }
 
@@ -266,7 +290,8 @@ body:has(.rt) > .kopf {
   white-space: nowrap;
 }
 
-.rt-blatt a:focus-visible {
+.rt-blatt :is(a, button):focus-visible,
+.rt-text:focus-visible {
   outline-color: var(--rot);
 }
 
@@ -316,19 +341,8 @@ body:has(.rt) > .kopf {
     padding-top: 1.75rem;
   }
 
-  /* Das Verzeichnis ist hier immer zu sehen, auch bevor scripts/rechtstext.js es öffnet. */
-  .rt-inhalt::details-content {
-    display: block;
-    content-visibility: visible;
-  }
-
   .rt-inhalt summary {
     font-size: 1.75rem;
-    cursor: default;
-  }
-
-  .rt-inhalt summary::after {
-    content: none;
   }
 
   .rt-inhalt ul {
@@ -346,8 +360,9 @@ body:has(.rt) > .kopf {
   }
 
   .rt-blatt {
+    --polster: clamp(1.5rem, 5vw, 3.5rem);
+    --polster-oben: 2.25rem;
     margin: 1.75rem var(--rand) 3rem;
-    padding: 2.25rem clamp(1.5rem, 5vw, 3.5rem) 2.75rem;
     border-top-width: 0.4375rem;
     font-size: 1.125rem;
     box-shadow: 0.5625rem 0.5625rem 0 rgba(30, 10, 8, 0.34);
@@ -363,7 +378,7 @@ body:has(.rt) > .kopf {
   }
 }
 
-/* ---------------------------------------------------------------- Ab 1000 px: links die Wand, rechts der Zettel */
+/* ---------------------------------------------------------------- Ab 1000 px */
 @media (min-width: 1000px) {
   /* Dieselben Kanten wie die Startseite und ihr Fuß (.wrap in startseite/desktop/grund.css). */
   body:has(.rt) > .kopf,
@@ -381,47 +396,14 @@ body:has(.rt) > .kopf {
     height: 12rem;
   }
 
-  .seite > .rt {
-    display: grid;
-    grid-template-columns: minmax(17rem, 30%) minmax(0, 1fr);
-    column-gap: clamp(2rem, 4vw, 5rem);
-    padding: 2.25rem var(--rand) 4.5rem;
-  }
-
-  /* In niedrigen Fenstern hat das Impressum keine Nische, der Zettel bekommt dann die ganze Breite. */
-  .seite > .rt.rt-imprint {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .rt-wand,
-  .rt-blatt {
-    margin: 0;
-    padding-inline: 0;
-  }
-
-  .rt-wand {
-    padding-top: 0;
-  }
-
-  .rt-fest {
-    position: sticky;
-    top: 2rem;
-    max-height: calc(100vh - 3rem);
-    overflow-y: auto;
-    scrollbar-width: none;
-  }
-
-  .rt-inhalt ul {
-    columns: auto;
-  }
-
-  .seite .rt-inhalt a {
-    min-height: 1.875rem;
-    font-size: clamp(0.9375rem, 1.05vw, 1.125rem);
+  /* Einzeilig passt die Überschrift der AGB schon hier. */
+  .seite .titelband.rt-band > h1 {
+    font-size: clamp(3rem, 5.6vw, 5rem);
   }
 
   .rt-blatt {
-    padding: 2.5rem clamp(2rem, 4vw, 4.5rem) 3rem;
+    --polster: clamp(2rem, 4vw, 4.5rem);
+    --polster-oben: 2.5rem;
     font-size: clamp(1.0625rem, 1.2vw, 1.375rem);
   }
 
@@ -430,77 +412,286 @@ body:has(.rt) > .kopf {
   }
 }
 
-/* Das Impressum ist kurz: Wie auf einer Visitenkarte stehen die Angaben zu zweit nebeneinander und passen neben die Nische. */
-@media (min-width: 1000px) {
-  .rt-imprint .rt-blatt {
-    display: grid;
-    align-content: center;
-  }
-
-  .rt-imprint .rt-blatt > div {
+/* Das Impressum ist kurz: Wie auf einer Visitenkarte stehen die Angaben zu zweit nebeneinander. */
+@media (min-width: 660px) {
+  .rt-imprint .rt-text > div {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     column-gap: clamp(2rem, 4vw, 4.5rem);
   }
 
-  .rt-imprint .rt-blatt :is(.rt-hinweis, section:last-of-type) {
+  .rt-imprint .rt-text :is(.rt-hinweis, section:last-of-type) {
     grid-column: 1 / -1;
   }
 
-  .rt-imprint .rt-blatt section:nth-of-type(2) {
+  .rt-imprint .rt-text section:nth-of-type(2) {
     margin-top: 0;
     padding-top: 0;
     background: none;
   }
 }
 
-/* Die Büste zieht vom Band in die Nische. Sie bekommt die Höhe, die das Verzeichnis im Fenster übrig lässt. */
-@media (min-width: 1000px) and (min-height: 760px) {
-  .rt-imprint {
-    --nische: clamp(18rem, 100vh - 27rem, 40rem);
+/* ---------------------------------------------------------------- Alles bis zum Fuß passt ins Fenster, nichts ist an der Kante angeschnitten */
+
+/* Band, Verzeichnis und Bogen füllen zusammen genau das Fenster, der Text scrollt im Bogen und läuft unten aus.
+   --oben: was über dem Inhalt steht, Kopfleiste und beim ersten Besuch die Cookie-Frage (scripts/rechtstext.js). */
+@media screen and (min-width: 560px) and (min-height: 760px), screen and (min-width: 1000px) and (min-height: 640px) {
+  .seite:has(> .rt) {
+    display: flex;
+    flex-direction: column;
+    height: calc(100svh - var(--oben, 3.5rem) + var(--ueber-koepfen));
+    min-height: 34rem;
+    /* Die höchsten Köpfe an der Tafel ragen über ihren Streifen hinaus und sollen erst nach dem Scrollen zu sehen sein. */
+    --ueber-koepfen: 2.5rem;
   }
 
-  .rt-privacy {
-    --nische: clamp(11rem, 100vh - 40rem, 32rem);
+  .seite > :is(.rt-band, .borte) {
+    flex: none;
+    width: auto;
+    margin-inline: 0;
   }
 
-  .rt-terms {
-    --nische: clamp(11rem, 100vh - 46rem, 32rem);
+  .seite > .rt {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
   }
 
-  .titelband.rt-band {
-    padding-block: 1.75rem 0.25rem;
+  /* Das Verzeichnis klappt über den Bogen, damit der Bogen seinen Platz behält. */
+  .rt-inhalt {
+    position: relative;
+    z-index: 1;
   }
 
-  .rt-band > .rt-gast {
+  .rt-blatt {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    margin-bottom: calc(2.25rem + var(--ueber-koepfen));
+    padding: 0;
+  }
+
+  .rt-blatt::after {
+    content: none;
+  }
+
+  .rt-text {
+    flex: 1;
+    min-height: 0;
+    padding: var(--polster-oben) var(--polster) 2.5rem;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(201, 153, 63, 0.7) transparent;
+    /* Oben und unten läuft der Text aus, solange dort noch welcher steht. */
+    mask-image: linear-gradient(transparent, #000 var(--auslauf-oben, 0px), #000 calc(100% - var(--auslauf, 0px)), transparent calc(100% - var(--auslauf, 0px) * 0.27));
+  }
+
+  .rt-blatt[data-davor] {
+    --auslauf-oben: 1.5rem;
+  }
+
+  .rt-blatt[data-mehr] {
+    --auslauf: 6.5rem;
+  }
+
+  .rt-weiter:not([hidden]) {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    gap: 0.75rem;
+    min-height: 3.25rem;
+    margin: 0 var(--polster);
+    border: 0;
+    border-top: 1px solid rgba(201, 153, 63, 0.7);
+    background: none;
+    color: var(--rot);
+    font: italic 400 1.375rem/1 var(--serif);
+    cursor: pointer;
+  }
+
+  .rt-weiter::after {
+    content: "";
+    width: 0.5rem;
+    height: 0.5rem;
+    margin-top: -0.25rem;
+    border: solid currentColor;
+    border-width: 0 0.125rem 0.125rem 0;
+    rotate: 45deg;
+  }
+
+  .rt-blatt:not([data-mehr]) .rt-weiter {
+    visibility: hidden;
+  }
+
+  .rt-imprint .rt-blatt:not([data-mehr]) .rt-weiter {
     display: none;
   }
 
-  .titelband.rt-band > .rt-fluegel {
+  /* Das Impressum steht ganz im Bogen: Schrift und Abstände richten sich nach der Höhe des Fensters. */
+  .rt-imprint .rt-blatt {
+    --polster-oben: clamp(1.125rem, 3vh, 4rem);
+    font-size: clamp(1rem, min(2.1vw, 1.95vh), 1.375rem);
+    line-height: 1.45;
+  }
+
+  .seite .rt-imprint .rt-blatt .rt-hinweis {
+    margin-bottom: 0.5rem;
+    font-size: 1.0625em;
+  }
+
+  .rt-imprint .rt-text {
+    display: grid;
+    align-content: safe center;
+    padding-bottom: var(--polster-oben);
+  }
+
+  .seite .rt-imprint .rt-blatt h2 {
+    margin-bottom: 0.4rem;
+    font-size: clamp(1.75rem, min(4.7vw, 3.9vh), 3.25rem);
+  }
+
+  .seite .rt-imprint .rt-blatt p {
+    max-width: none;
+  }
+
+  .rt-imprint .rt-text section + section {
+    margin-top: clamp(0.75rem, 1.5vh, 2.25rem);
+    padding-top: clamp(1.5rem, 3.2vh, 3.5rem);
+  }
+
+  .rt-imprint .rt-text section:nth-of-type(2) {
+    margin-top: 0;
+    padding-top: 0;
+  }
+}
+
+@media screen and (min-width: 560px) and (max-width: 999.98px) and (min-height: 760px) {
+  .titelband.rt-band {
+    padding-top: clamp(0.75rem, 2.4vh, 1.75rem);
+  }
+
+  .rt-band > .rt-gast {
+    height: clamp(8rem, min(23vw, 15.5vh), 14rem);
+  }
+
+  .rt-inhalt ul {
+    position: absolute;
+    inset: 100% 0 auto;
+    padding: 0.75rem 1.25rem 1.25rem;
+    background: var(--aubergine) var(--korn-dunkel);
+    box-shadow: 0 1rem 2rem rgba(20, 6, 10, 0.6);
+  }
+}
+
+/* --reihe: Höhe eines Eintrags, damit alle zusammen die Wand neben dem Bogen füllen (12 beim Datenschutz, 15 bei den AGB). */
+.rt-privacy {
+  --reihe: calc((100vh - 25rem) / 12);
+}
+
+.rt-terms {
+  --reihe: calc((100vh - 25rem) / 15);
+}
+
+/* Rechts der Bogen, links über dieselbe Höhe die Wand: Das Verzeichnis ist immer ganz zu sehen. */
+@media screen and (min-width: 1000px) and (min-height: 640px) {
+  .titelband.rt-band {
+    padding-top: 0.75rem;
+  }
+
+  .seite .titelband.rt-band > h1 {
+    font-size: clamp(2.75rem, min(5.6vw, 9vh), 5rem);
+  }
+
+  .seite .titelband.rt-band > .rt-wozu {
+    padding: clamp(0.125rem, 0.9vh, 0.5rem) 0 clamp(0.875rem, 3.4vh, 2rem);
+    font-size: clamp(1.5rem, min(3.6vw, 4.4vh), 2.5rem);
+  }
+
+  .rt-band > .rt-gast {
+    height: clamp(7rem, 18vh, 14rem);
+  }
+
+  .seite > .rt {
+    display: grid;
+    grid-template: minmax(0, 1fr) / minmax(17rem, 30%) minmax(0, 1fr);
+    column-gap: clamp(2rem, 4vw, 5rem);
+    padding: clamp(1.25rem, 2.8vh, 2.25rem) var(--rand) calc(clamp(1.5rem, 3.6vh, 2.5rem) + var(--ueber-koepfen));
+  }
+
+  .rt-wand {
+    padding: 0;
+  }
+
+  .rt-blatt {
+    margin: 0;
+  }
+
+  .rt-fest {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    overflow-y: auto;
+    scrollbar-width: none;
+  }
+
+  .rt-inhalt {
+    flex: none;
+  }
+
+  /* Das Verzeichnis ist hier immer zu sehen, auch bevor scripts/rechtstext.js es öffnet. */
+  .rt-inhalt::details-content {
     display: block;
+    content-visibility: visible;
+  }
+
+  .rt-inhalt summary {
+    min-height: clamp(2rem, 5vh, 2.75rem);
+    cursor: default;
+  }
+
+  .rt-inhalt summary::after {
+    content: none;
+  }
+
+  .rt-inhalt ul {
+    columns: auto;
+    padding-top: clamp(0.25rem, 1.2vh, 0.75rem);
+  }
+
+  .seite .rt-inhalt a {
+    min-height: clamp(1.4375rem, var(--reihe), 2.375rem);
+    font-size: clamp(0.9375rem, 1.05vw, 1.125rem);
+  }
+}
+
+/* Die Nische nimmt die Höhe, die das Verzeichnis oder der Knopf an der Wand übrig lässt. */
+@media screen and (min-width: 1000px) and (min-height: 640px) {
+  .titelband.rt-band > .rt-fluegel {
     grid-area: gast;
     align-self: end;
-    width: clamp(5rem, 7.4vw, 9rem);
+    width: clamp(5rem, min(7.4vw, 12vh), 9rem);
     height: auto;
     margin-bottom: -1.625rem;
   }
 
-  .seite > .rt.rt-imprint {
-    grid-template-columns: minmax(17rem, 30%) minmax(0, 1fr);
-  }
-
-  .rt-imprint .rt-wand {
-    display: block;
-  }
-
   .rt-nische {
+    flex: 1;
+    place-items: end center;
+    min-height: 0;
+    margin-bottom: 2rem;
+    container-type: size;
+  }
+
+  .rt-bogen {
     position: relative;
     display: flex;
     align-items: flex-end;
     justify-content: center;
-    width: min(100% - 1.75rem, 1.05 * var(--nische));
-    height: var(--nische);
-    margin: 0 auto 2rem;
+    width: min(100cqw - 1.75rem, 105cqh);
+    height: 100cqh;
     border: 0.125rem solid var(--ocker);
     border-bottom: 0;
     border-radius: 50vw 50vw 0 0;
@@ -508,7 +699,7 @@ body:has(.rt) > .kopf {
   }
 
   /* Das Brett, auf dem die Büste steht. */
-  .rt-nische::after {
+  .rt-bogen::after {
     content: "";
     position: absolute;
     inset: 100% -0.875rem auto;
@@ -518,8 +709,114 @@ body:has(.rt) > .kopf {
     box-shadow: 0 0.25rem 0.5rem rgba(20, 6, 10, 0.5);
   }
 
-  .rt-nische > .rt-gast {
+  .rt-bogen > .rt-gast {
     height: 82%;
+  }
+
+  .rt-imprint .rt-wand {
+    display: block;
+  }
+
+  .rt-imprint .rt-blatt {
+    font-size: clamp(1rem, min(1.2vw, 1.95vh), 1.375rem);
+  }
+
+  .seite .rt-imprint .rt-blatt h2 {
+    font-size: clamp(1.75rem, min(2.8vw, 3.9vh), 3.25rem);
+  }
+
+  .rt-imprint > .rt-gast {
+    display: none;
+  }
+
+  .titelband.rt-imprint > .rt-fluegel {
+    display: block;
+  }
+
+  .rt-imprint .rt-nische {
+    display: grid;
+  }
+}
+
+/* Beim Datenschutz und bei den AGB zieht die Büste erst vom Band in die Nische, wenn das Verzeichnis ihr genug Höhe lässt. */
+@media screen and (min-width: 1000px) and (min-height: 1000px) {
+  .rt-privacy {
+    --reihe: 2rem;
+  }
+
+  .rt-privacy > .rt-gast {
+    display: none;
+  }
+
+  .titelband.rt-privacy > .rt-fluegel {
+    display: block;
+  }
+
+  .rt-privacy .rt-nische {
+    display: grid;
+  }
+}
+
+@media screen and (min-width: 1000px) and (min-height: 1200px) {
+  .rt-terms {
+    --reihe: 2rem;
+  }
+
+  .rt-terms > .rt-gast {
+    display: none;
+  }
+
+  .titelband.rt-terms > .rt-fluegel {
+    display: block;
+  }
+
+  .rt-terms .rt-nische {
+    display: grid;
+  }
+}
+
+/* Kurz und nicht sehr breit: Der Bogen bekommt die ganze Breite, die Büste steht wieder oben im Band. */
+@media screen and (min-width: 1000px) and (max-width: 1249.98px) and (min-height: 640px) and (max-height: 859.98px) {
+  .seite > .rt.rt-imprint {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .rt-imprint .rt-wand,
+  .titelband.rt-imprint > .rt-fluegel {
+    display: none;
+  }
+
+  .rt-imprint > .rt-gast {
+    display: block;
+  }
+}
+
+/* Kurz und breit: Die Angaben stehen zu dritt nebeneinander. */
+@media screen and (min-width: 1250px) and (min-height: 640px) and (max-height: 759.98px) {
+  .rt-imprint .rt-text > div {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    column-gap: clamp(1.5rem, 2.4vw, 3rem);
+  }
+
+  .rt-imprint .rt-text section:nth-of-type(3) {
+    margin-top: 0;
+    padding-top: 0;
+    background: none;
+  }
+
+  .rt-imprint .rt-text section:last-of-type {
+    grid-column: 2 / -1;
+  }
+}
+
+/* Noch niedriger, etwa am Handy im Querformat, fließt der Text mit der Seite und steht in der Mitte des Bogens. */
+@media (min-width: 1000px) and (max-height: 639.98px) {
+  .rt:not(.rt-imprint) .rt-blatt {
+    --polster: max(4vw, 50% - 23rem);
+  }
+
+  .rt-blatt::after {
+    margin-inline: 0;
   }
 }
 
@@ -549,7 +846,8 @@ body:has(.rt) > .kopf {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  html:has(.rt) {
+  html:has(.rt),
+  .rt-text {
     scroll-behavior: smooth;
   }
 }
