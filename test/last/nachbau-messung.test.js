@@ -65,19 +65,21 @@ function datenbankwerte({ ressourcen }) {
   return ressourcen.datenbank;
 }
 
-async function pruefeAbbruecheUndDeadlock(aufbau) {
-  const { abgebrocheneTransaktionen, deadlocks } = datenbankwerte(await messe(aufbau, { ...KLEINE_LAST, kennung: "abbrueche", abbrueche: ABBRUECHE, deadlock: true }));
-  assert.ok(abgebrocheneTransaktionen.wert >= ABBRUECHE, `${ABBRUECHE} Transaktionen brachen während der Last ab, gemeldet: ${JSON.stringify(abgebrocheneTransaktionen)}`);
-  assert.deepEqual(deadlocks, { wert: 1 }, "während der Last gab es einen Deadlock");
+async function pruefeFehlerNurInIhrerLast(aufbau) {
+  const mitFehlern = datenbankwerte(await messe(aufbau, { ...KLEINE_LAST, kennung: "abbrueche", abbrueche: ABBRUECHE, deadlock: true }));
+  assert.ok(mitFehlern.abgebrocheneTransaktionen.wert >= ABBRUECHE, `${ABBRUECHE} Transaktionen brachen während der Last ab, gemeldet: ${JSON.stringify(mitFehlern.abgebrocheneTransaktionen)}`);
+  assert.deepEqual(mitFehlern.deadlocks, { wert: 1 }, "während der Last gab es einen Deadlock");
+
+  const danach = datenbankwerte(await messe(aufbau, { ...KLEINE_LAST, kennung: "nach-abbruechen" }));
+  assert.ok(danach.abgebrocheneTransaktionen.wert < ABBRUECHE, `die Abbrüche der vorigen Last zählen nicht mit, gemeldet: ${JSON.stringify(danach.abgebrocheneTransaktionen)}`);
+  assert.deepEqual(danach.deadlocks, { wert: 0 }, "der Deadlock der vorigen Last zählt nicht mit");
 }
 
 async function pruefeSperre(aufbau) {
   const ergebnis = await messe(aufbau, { ...KLEINE_LAST, kennung: "sperre", sperreMs: SPERRE_MS });
-  const { verbindungenWartend, laengsteTransaktionS, abgebrocheneTransaktionen, deadlocks } = datenbankwerte(ergebnis);
+  const { verbindungenWartend, laengsteTransaktionS } = datenbankwerte(ergebnis);
   assert.ok(verbindungenWartend.hoechst >= 1, `eine Verbindung wartete ${SPERRE_MS} ms auf eine Sperre, gemeldet: ${JSON.stringify(verbindungenWartend)}`);
   assert.ok(laengsteTransaktionS.hoechst >= MINDESTENS_OFFEN_S, `eine Transaktion blieb ${SPERRE_MS} ms offen, gemeldet in Sekunden: ${JSON.stringify(laengsteTransaktionS)}`);
-  assert.ok(abgebrocheneTransaktionen.wert < ABBRUECHE, `die Abbrüche der vorigen Last zählen nicht mit, gemeldet: ${JSON.stringify(abgebrocheneTransaktionen)}`);
-  assert.deepEqual(deadlocks, { wert: 0 }, "der Deadlock der vorigen Last zählt nicht mit");
   pruefeOhneVerwaltung(ergebnis);
 }
 
@@ -112,7 +114,7 @@ test("Nachbau: jede Last auf demselben Aufbau nennt nur ihre eigenen Anrufe, Anw
   const ohneAnruf = await messe(aufbau, { kennung: "ohne-anruf", anrufe: 0, anweisungen: WENIGE, fremdeAnweisungen: 0, rechenMs: 0 });
   assert.deepEqual(ohneAnruf.jeAnruf, Object.fromEntries(JE_ANRUF.map((feld) => [feld, null])), "ohne Anruf gibt es keinen Wert je Anruf");
 
-  await t.test("bricht eine Last Transaktionen ab und verklemmt zwei, nennt ihr Ergebnis die Abbrüche und den Deadlock", () => pruefeAbbruecheUndDeadlock(aufbau));
-  await t.test("wartet in der nächsten Last eine Verbindung auf eine Sperre, nennt das Ergebnis sie und die lange offene Transaktion, aber keine Fehler der vorigen Last", () => pruefeSperre(aufbau));
+  await t.test("bricht eine Last Transaktionen ab und verklemmt zwei, nennt ihr Ergebnis die Abbrüche und den Deadlock, das der nächsten Last nicht mehr", () => pruefeFehlerNurInIhrerLast(aufbau));
+  await t.test("wartet in einer Last eine Verbindung auf eine Sperre, nennt das Ergebnis sie und die lange offene Transaktion", () => pruefeSperre(aufbau));
   await t.test("wird die Verbindung der Messung während der Last getrennt, endet der Lauf trotzdem mit allen Kennzahlen und nennt die gescheiterte Ablesung", () => pruefeGetrennteMessung(aufbau));
 });
