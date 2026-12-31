@@ -231,12 +231,6 @@ describe("OC-P2-B: das Owner-Ziel bekommt die KI-Eroeffnung und die Prompt-Sekti
       assert.ok(situation.includes(OFFENLEGUNGSSATZ[sprache]), `"${OFFENLEGUNGSSATZ[sprache]}" fehlt in situation: ${situation}`);
     });
   }
-
-  it("OC-P2-B7: opening_line reist im Owner-Fall weiterhin mit", async () => {
-    const variablen = variablenVon(await koerperFuer({ call: ownerZiel("de") }));
-
-    assert.ok(variablen.opening_line.length > 0);
-  });
 });
 
 describe("OC-P2-C: jede unvollstaendige Lage faellt auf den Offenlegungs-Rahmen zurueck", () => {

@@ -128,7 +128,7 @@ function signiert(meldung, zeit) {
   return { rumpf, signatur: `t=${zeit},v1=${pruefsumme}` };
 }
 
-test("Kriterium 8: nach einer weiteren Meldung ist die Kopie wieder aktiv und der Anruf wird nicht mehr wegen abo abgelehnt", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Kriterium 8: nach einer weiteren Meldung ist die Kopie wieder aktiv und der Anruf wird angenommen", { timeout: ZEITGRENZE_MS }, async (t) => {
   const stripe = await starteStripeAttrappe();
   const env = {
     SESSION_SECRET: WEB_SITZUNGS_GEHEIMNIS,
@@ -165,7 +165,8 @@ test("Kriterium 8: nach einer weiteren Meldung ist die Kopie wieder aktiv und de
       await srv.warteBis(t, () => stripeKundeVerarbeitet(srv.sql, STRIPE_KUNDE));
       assert.equal(await kopieLesen(srv, "t-zurueck"), "aktiv", "die Kopie ist nach der Meldung wieder aktiv");
       const danach = await rufe(srv, "zurueck");
-      assert.notEqual(danach.body.reason, "abo", `nach der Meldung nicht mehr wegen abo abgelehnt: ${JSON.stringify(danach.body)}`);
+      assert.equal(danach.status, HTTP_OK, `nach der Meldung wird der Anruf angenommen: ${JSON.stringify(danach.body)}`);
+      assert.deepEqual((await anrufeVon(srv, "zurueck")).map(({ id }) => id), [danach.body.callId], "genau dieser eine Anruf ist entstanden, der abgelehnte nicht");
     });
   } finally {
     await stripe.schliessen();

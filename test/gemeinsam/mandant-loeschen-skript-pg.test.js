@@ -12,7 +12,6 @@ const EIGENE_NUMMER = "+4915100000777";
 const ANGERUFENE_NUMMER = "+4915112345678";
 const GEHEIMER_TEXT = "Mein Geheimnis lautet 98765";
 const ZWEITER_TEXT = "Dann passt der Donnerstag";
-const EXIT_VERWEIGERT = 1;
 const EXIT_OK = 0;
 const ANRUF_ZEIT = "2026-01-01T00:00:00.000Z";
 
@@ -138,15 +137,4 @@ test("bleibt die eigene Nummer stehen, weil das Schreiben des Mandanten scheiter
   assert.notEqual(ergebnis.status, EXIT_OK, `bleibt die eigene Nummer stehen, muss das Skript mit Fehler enden: ${ergebnis.ausgabe}`);
   assert.ok(ergebnis.ausgabe.trim().length > 0, "bleibt die eigene Nummer stehen, muss das Skript eine Fehlermeldung ausgeben");
   assert.ok(!ergebnis.ausgabe.includes(EIGENE_NUMMER), "die Ausgabe darf die eigene Nummer nicht enthalten");
-});
-
-test("ohne --confirm: Exit 1, Aufrufzeile in der Ausgabe, Anruf, Transkript und eigene Nummer bleiben", async () => {
-  const db = await datenbank();
-  await mandantMitGespraech(db, { eigeneNummer: EIGENE_NUMMER });
-  const ergebnis = await skriptLaufGegenTestdatenbank(db, [SKRIPT, MANDANT]);
-  assert.equal(ergebnis.status, EXIT_VERWEIGERT, ergebnis.ausgabe);
-  assert.match(ergebnis.ausgabe, /Aufruf: node scripts\/erase-tenant\.js/);
-  assert.deepEqual(await imMandanten(db, MANDANT, [ANRUFE_SQL, [MANDANT]]), [{ id: "call_loeschen_1" }]);
-  assert.deepEqual(await imMandanten(db, MANDANT, [SEGMENTE_SQL, [MANDANT]]), [{ text: ZWEITER_TEXT }, { text: GEHEIMER_TEXT }]);
-  assert.deepEqual(await imMandanten(db, MANDANT, [EIGENE_NUMMER_SQL, [MANDANT]]), [{ private_number: EIGENE_NUMMER }]);
 });

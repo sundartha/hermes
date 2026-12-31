@@ -58,6 +58,14 @@ test("Eine Meldung nennt das Abo gekündigt, beendet und auf Pro, bei Stripe lä
   assert.match(statusLine, /^Aktiv ·/);
 });
 
+test("Eine Meldung nennt keine Abo-Kennung: sie ist angenommen, und der Kunde ist freigeschaltet, weil sein Abo bei Stripe läuft", async () => {
+  const kunde = await gesperrterKunde("ohne_kennung", starterBestand("ohne_kennung"));
+  const ohneKennung = aboVon("ohne_kennung", { id: undefined });
+
+  assert.deepEqual(await stelleZu(stripeEreignis("customer.subscription.updated", ohneKennung)), ANGENOMMEN);
+  assert.deepEqual(await standVon(kunde), FREIGESCHALTET);
+});
+
 test("Stripe stellt dieselbe Meldung zweimal zu: beide sind angenommen, und der Kunde sieht danach dasselbe wie nach der ersten", async () => {
   const kunde = await gesperrterKunde("doppelt", starterBestand("doppelt"));
   const meldung = stripeEreignis("customer.subscription.created", aboVon("doppelt"));

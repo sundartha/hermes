@@ -28,12 +28,14 @@ const DATENBANK_ADRESSE = "postgres://nachbuchlauf.invalid/hermes";
 const MANDANT_SETZEN_SQL = "SELECT set_config('app.current_tenant', $1, false)";
 const MANDANT_ANLEGEN_SQL = `INSERT INTO tenant (id, status, owner_name, first_name, kyc_level)
   VALUES ($1, 'active', 'Mandant Test', 'Mandant', 'card')`;
-const FEHLER_FUNKTION_SQL = `CREATE FUNCTION schreiben_weg() RETURNS trigger LANGUAGE plpgsql AS $$
-  BEGIN RAISE EXCEPTION 'Datenbank weg'; END $$`;
+const FEHLER_FUNKTION_SQL = `CREATE SEQUENCE gestoerte_schreibversuche;
+  CREATE FUNCTION schreiben_weg() RETURNS trigger LANGUAGE plpgsql AS $$
+  BEGIN PERFORM nextval('gestoerte_schreibversuche'); RAISE EXCEPTION 'Datenbank weg'; END $$`;
 const EREIGNISSE_SQL = `SELECT id, kind, call_id, quantity::int AS quantity, cost_cents::int AS cost_cents, occurred_at
   FROM usage_event WHERE tenant_id = $1 AND call_id = $2 ORDER BY id`;
 const ANRUF_SQL = `SELECT ended_at, billed_at IS NOT NULL AS abgerechnet, estimated_cost_cents::int AS kosten
   FROM call WHERE tenant_id = $1 AND id = $2`;
+const VERSUCHE_SQL = (sequenz) => `SELECT CASE WHEN is_called THEN last_value ELSE 0 END::int AS anzahl FROM ${sequenz}`;
 const NUTZUNG_SQL = "SELECT spend_month_cost_cents::int AS cent FROM usage WHERE tenant_id = $1";
 
 export const ereignisStoerung = (mandant) => `CREATE TRIGGER ereignis_weg BEFORE INSERT ON usage_event
@@ -145,6 +147,8 @@ export async function instanz(t, { ordner, abzug }) {
   const anbindung = kindAnbinden(kind);
   const lies = (mandant, sql, werte) => anbindung.auftrag({ art: "lies", mandant, text: sql, werte });
   const basis = `http://127.0.0.1:${await anbindung.port()}`;
+  const gestoertSeit = (kontext, sequenz, anzahl) =>
+    anbindung.warteBis(kontext, async () => (await lies(MANDANT_A, VERSUCHE_SQL(sequenz), []))[0].anzahl >= anzahl);
   const anrufZeile = async ({ mandant, callId }) => (await lies(mandant, ANRUF_SQL, [mandant, callId]))[0];
   return {
     ausgabe: anbindung.ausgabe,
@@ -154,6 +158,8 @@ export async function instanz(t, { ordner, abzug }) {
     ereignisse: ({ mandant, callId }) => lies(mandant, EREIGNISSE_SQL, [mandant, callId]),
     nutzung: async (mandant) => (await lies(mandant, NUTZUNG_SQL, [mandant]))[0].cent,
     abgerechnet: (kontext, anruf) => anbindung.warteBis(kontext, async () => (await anrufZeile(anruf)).abgerechnet),
+    schreibenGestoert: (kontext) => gestoertSeit(kontext, "gestoerte_schreibversuche", 1),
+    lesenGestoert: (kontext, anzahl) => gestoertSeit(kontext, "gestoerte_leseversuche", anzahl),
     fuehreAus: (sql) => anbindung.auftrag({ art: "fuehreAus", text: sql }),
     zieheAb: () => anbindung.auftrag({ art: "zieheAb", ziel: abzug }),
     takt: () => kind.kill("SIGUSR2"),

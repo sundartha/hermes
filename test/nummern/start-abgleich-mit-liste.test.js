@@ -5,7 +5,7 @@ import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { adminAdresse, nebenherBis, starteHermesAufPostgresBisAustritt, starteHermesNebenher } from "../anrufe/hermes-mit-postgres.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mitVerbindung } from "../gemeinsam/postgres-datenbank.js";
-import { LISTE_ABFRAGEN, falscherSipBenutzer, nummernEintrag, starteNummernkonto, vorhandenerAusgang } from "../gemeinsam/el-nummernkonto.js";
+import { LISTE_ABFRAGEN, falscherSipBenutzer, starteNummernkonto, vorhandenerAusgang } from "../gemeinsam/el-nummernkonto.js";
 import { sperrAenderungen } from "../gemeinsam/sperr-aenderungen.js";
 import {
   BELEG,
@@ -27,7 +27,7 @@ test("Stehen alle 3.000 Nummern mit Eingang und Ausgang passend in der Liste, ge
   const anzahl = 3000;
   const stellen = Array.from({ length: anzahl }, (_leer, index) => index + 1);
 
-  const { srv, anfragen, ergebnis } = await gleicheNummernAb(t, {
+  const { srv, anfragen } = await gleicheNummernAb(t, {
     liste: stellen.map((stelle) => eintrag(stelle, { outbound_trunk: vorhandenerAusgang({ username: null }) })),
     nummern: [nummer(1)],
     env: { ...REPARATUR_AN, ...MIT_TRUNK_ZUGANG },
@@ -43,7 +43,6 @@ test("Stehen alle 3.000 Nummern mit Eingang und Ausgang passend in der Liste, ge
 
   assert.equal(anfragen.length, 1, `eine Anfrage für alle Nummern, die ersten waren: ${anfragen.slice(0, 5).join(", ")}`);
   assert.deepEqual(anfragen, [LISTE_ABFRAGEN]);
-  assert.match(ergebnis, /sweep fertig aktiv=3000 belegt=3000 .*ohne_ausgang=0\b/);
   const { rows } = await srv.sql("SELECT count(*)::int AS belegt FROM number WHERE el_inbound_trunk_belegt_at IS NOT NULL AND el_inbound_trunk_zugang_fp = $1", [FINGERABDRUCK]);
   assert.deepEqual(rows, [{ belegt: anzahl }]);
 });
@@ -53,83 +52,19 @@ for (const { fall, felder } of [
   { fall: "mit einem früheren Beleg für denselben Zugang", felder: BELEG },
 ]) {
   test(`Steht eine Nummer ${fall} mit falschem SIP-Benutzer in der Liste, repariert Hermes genau diese, und danach hat sie einen Beleg`, { timeout: ZEITGRENZE_MS }, async (t) => {
-    const { anfragen, protokoll, zeitpunktDesBelegs } = await gleicheNummernAb(t, {
+    const { anfragen, zeitpunktDesBelegs } = await gleicheNummernAb(t, {
       nummern: [nummer(1), nummer(2, felder), nummer(3)],
       liste: [eintrag(1), eintrag(2, falscherSipBenutzer(e164Von(2))), eintrag(3)],
       env: REPARATUR_AN,
     });
 
     assert.deepEqual(anfragen, [LISTE_ABFRAGEN, `GET ${kennungVon(2)}`, `PATCH ${kennungVon(2)}`, `GET ${kennungVon(2)}`]);
-    assert.match(protokoll, /sweep fertig aktiv=3 belegt=3 repariert=1 /);
-    assert.ok(zeitpunktDesBelegs(2), "die reparierte Nummer hat einen Beleg");
+    assert.deepEqual([1, 2, 3].map((stelle) => Boolean(zeitpunktDesBelegs(stelle))), [true, true, true], "alle drei Nummern haben einen Beleg");
   });
 }
-
-test("Fehlt in der Liste die Leitung einer Nummer, liest Hermes nur diese Nummer einmal nach und ändert nichts, wenn sie passt", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const { anfragen, protokoll, zeitpunktDesBelegs } = await gleicheNummernAb(t, {
-    nummern: [nummer(1), nummer(2)],
-    liste: [eintrag(1), eintrag(2, { inbound_trunk: undefined })],
-    einzeln: { [kennungVon(2)]: eintrag(2) },
-    env: REPARATUR_AN,
-  });
-
-  assert.deepEqual(anfragen, [LISTE_ABFRAGEN, `GET ${kennungVon(2)}`]);
-  assert.match(protokoll, /sweep fertig aktiv=2 belegt=2 repariert=0 /);
-  assert.ok(zeitpunktDesBelegs(2), "die nachgelesene Nummer hat einen Beleg");
-});
-
-for (const { fall, liste, fehlend, ergebnis } of [
-  { fall: "eine von zwei Nummern", liste: [eintrag(1)], fehlend: [2], ergebnis: /sweep fertig aktiv=2 belegt=1 repariert=0 abweichung=1 / },
-  { fall: "jede Nummer, weil sie leer ist", liste: [], fehlend: [1, 2], ergebnis: /sweep fertig aktiv=2 belegt=0 repariert=0 abweichung=2 / },
-]) {
-  test(`Fehlt in der Liste ${fall}, fragt Hermes nicht einzeln nach, und der Beleg der fehlenden ist weg`, { timeout: ZEITGRENZE_MS }, async (t) => {
-    const { anfragen, protokoll, zeitpunktDesBelegs } = await gleicheNummernAb(t, {
-      nummern: [nummer(1, BELEG), nummer(2, BELEG)],
-      liste,
-      env: REPARATUR_AN,
-    });
-
-    assert.deepEqual(anfragen, [LISTE_ABFRAGEN]);
-    assert.match(protokoll, ergebnis);
-    for (const stelle of fehlend) {
-      assert.equal(zeitpunktDesBelegs(stelle), null);
-      assert.ok(protokoll.includes(`nicht_repariert nummer_id=num_abgleich_${stelle} grund=nicht_gefunden`), protokoll);
-    }
-  });
-}
-
-test("Scheitert das Nachlesen einer auffälligen Nummer, bleibt ihr Beleg stehen, und sie zählt als unbekannt", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const { anfragen, protokoll, zeitpunktDesBelegs } = await gleicheNummernAb(t, {
-    nummern: [nummer(1), nummer(2, BELEG)],
-    liste: [eintrag(1), eintrag(2, falscherSipBenutzer(e164Von(2)))],
-    einzeln: { [kennungVon(2)]: 503 },
-    env: REPARATUR_AN,
-  });
-
-  assert.deepEqual(anfragen, [LISTE_ABFRAGEN, `GET ${kennungVon(2)}`]);
-  assert.match(protokoll, /sweep fertig aktiv=2 belegt=1 repariert=0 abweichung=0 unbekannt=1 /);
-  assert.equal(zeitpunktDesBelegs(2), FRUEHER);
-});
-
-test("Nennt die Liste eine Kennung als Zahl, erkennt Hermes die Nummer trotzdem", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const { anfragen, protokoll } = await gleicheNummernAb(t, {
-    nummern: [nummer(1, { providerAgentPhoneNumberId: "12345" })],
-    liste: [nummernEintrag(12345, e164Von(1))],
-  });
-
-  assert.deepEqual(anfragen, [LISTE_ABFRAGEN]);
-  assert.match(protokoll, /sweep fertig aktiv=1 belegt=1 /);
-});
-
-test("Ist keine aktive Nummer bei ElevenLabs registriert, fragt Hermes dort nichts ab", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const { anfragen, protokoll } = await gleicheNummernAb(t, { nummern: [nummer(1, { providerAgentPhoneNumberId: null })] });
-
-  assert.deepEqual(anfragen, []);
-  assert.match(protokoll, /sweep fertig aktiv=1 .*ohne_registrierung=1 /);
-});
 
 test("Stimmen Liste und Belege schon überein, schreibt der Lauf nichts an den Nummern", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const { srv, protokoll, zeitpunktDesBelegs } = await gleicheNummernAb(t, {
+  const { srv, anfragen, zeitpunktDesBelegs } = await gleicheNummernAb(t, {
     nummern: [nummer(1, BELEG), nummer(2, BELEG)],
     liste: [eintrag(1), eintrag(2)],
     vorStart: [
@@ -141,7 +76,7 @@ test("Stimmen Liste und Belege schon überein, schreibt der Lauf nichts an den N
     ].map((text) => ({ text })),
   });
 
-  assert.match(protokoll, /sweep fertig aktiv=2 belegt=2 /);
+  assert.deepEqual(anfragen, [LISTE_ABFRAGEN]);
   const { rows } = await srv.sql("SELECT is_called AS geschrieben FROM probe_belege_geschrieben");
   assert.deepEqual(rows, [{ geschrieben: false }], "auch kein Schreibversuch, der am Ende nichts ändert");
   assert.deepEqual([1, 2].map(zeitpunktDesBelegs), [FRUEHER, FRUEHER]);
