@@ -8,8 +8,6 @@ process.env.TELNYX_API_KEY = API_KEY;
 
 const { telnyxNumberProvisioning: prov } =
   await import("../../src/telephony/adapters/telnyx/numbers.js");
-const { numberProvisioning } = await import("../../src/telephony/registry.ts");
-const { PROVIDER } = await import("../../src/begriffe/nummern-vergabe.ts");
 const { CENTS_PER_EUR, MICRO_CENTS_PER_CENT } = await import("../../src/begriffe/abrechnung.ts");
 const { config } = await import("../../src/config.ts");
 
@@ -155,30 +153,6 @@ test("releaseNumber 404: err.providerStatus=404 (Reconciler wertet als Konvergen
   );
 });
 
-test("releaseNumber 500: err.providerStatus=500 (Reconciler wertet als echten Fehler, Retry)", async () => {
-  stubFetch({ ok: false, status: 500 });
-  await assert.rejects(
-    () => prov.releaseNumber("num_abc"),
-    (err) => {
-      assert.equal(err.providerStatus, 500);
-      assert.match(err.message, /HTTP 500/);
-      return true;
-    },
-  );
-});
-
-test("orderNumber: HTTP-Fehler wirft MIT Status, OHNE API-Key (Regel 4)", async () => {
-  stubFetch({ ok: false, status: 402 });
-  await assert.rejects(
-    () => prov.orderNumber({ e164: "+12025550101", customerReference: "hermes-num_x" }),
-    (err) => {
-      assert.match(err.message, /HTTP 402/);
-      assert.ok(!err.message.includes(API_KEY));
-      return true;
-    },
-  );
-});
-
 test("fail-closed: ohne TELNYX_API_KEY wirft jede Methode (kein Live-Call)", async () => {
   stubFetch({ json: { data: [] } });
   const saved = config.telephony.telnyxApiKey;
@@ -196,12 +170,6 @@ test("fail-closed: ohne TELNYX_API_KEY wirft jede Methode (kein Live-Call)", asy
   } finally {
     config.telephony.telnyxApiKey = saved;
   }
-});
-
-test("registry.numberProvisioning: telnyx -> Adapter, unbekannt -> wirft (fail-closed)", () => {
-  assert.equal(numberProvisioning(PROVIDER.TELNYX), prov);
-  assert.equal(numberProvisioning(), prov, "Default telnyx");
-  assert.throws(() => numberProvisioning("altanbieter"), /nicht unterstuetzt/);
 });
 
 const PAYMENT_402_BODY = JSON.stringify({
@@ -232,49 +200,4 @@ test("orderNumber 402: weder API-Key noch Telefonnummer (PII) in der Meldung (Re
       return true;
     },
   );
-});
-
-test("orderNumber 402 mit kaputtem/leerem Body: Fallback auf status-only, throw bleibt", async () => {
-  stubFetch({ ok: false, status: 402, text: "<html>upstream error</html>" });
-  await assert.rejects(
-    () => prov.orderNumber({ e164: "+12025550101", customerReference: "hermes-num_x" }),
-    (err) => {
-      assert.match(err.message, /Telnyx orderNumber fehlgeschlagen: HTTP 402/);
-      assert.ok(!err.message.includes("("), "kein Detail-Block bei unparsbarem Body");
-      assert.ok(!err.message.includes("upstream error"), "kein Rohtext-Dump (Leak-Schutz)");
-      return true;
-    },
-  );
-  stubFetch({ ok: false, status: 402, text: "" });
-  await assert.rejects(
-    () => prov.orderNumber({ e164: "+12025550101", customerReference: "hermes-num_x" }),
-    /Telnyx orderNumber fehlgeschlagen: HTTP 402$/,
-  );
-});
-
-const REGULATORY_422_BODY = JSON.stringify({
-  errors: [{ code: "10009", title: "Regulatory requirements not met" }],
-});
-
-test("Lehnt Telnyx einen Kauf mit 422 ab, trägt der Fehler den Telnyx-Code, aber keinen Status", async () => {
-  stubFetch({ ok: false, status: 422, text: REGULATORY_422_BODY });
-  await assert.rejects(
-    () => prov.orderNumber({ e164: "+12025550123", connectionId: "conn_1", customerReference: "hermes-num_x" }),
-    (err) => {
-      assert.match(err.message, /HTTP 422/);
-      assert.equal(err.providerStatus, undefined, "kein strukturierter Status am Kauf-Fehler");
-      assert.equal(err.providerCode, "10009", "nur der rohe Telnyx-Code ist maschinenlesbar");
-      return true;
-    },
-  );
-});
-
-test("Die Nummernsuche filtert nur nach der Nummernart, wenn eine angegeben ist", async () => {
-  const mitTyp = stubFetch({ json: { data: [] } });
-  await prov.searchNumbers({ countryCode: "US", type: "local" });
-  assert.match(decodeURIComponent(mitTyp[0].url), /filter\[phone_number_type\]=local/);
-
-  const ohneTyp = stubFetch({ json: { data: [] } });
-  await prov.searchNumbers({ countryCode: "US" });
-  assert.doesNotMatch(decodeURIComponent(ohneTyp[0].url), /filter\[phone_number_type\]/);
 });

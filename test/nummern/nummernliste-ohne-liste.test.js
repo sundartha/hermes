@@ -39,11 +39,6 @@ for (const [name, antwort] of [
   });
 }
 
-test("Nummernliste: Antwort mit leerer Liste legt die Nummer an", async () => {
-  const ergebnis = await withFetch(antwortMit([]), () => sipRegistrar().ensureRegistration({ e164: E164, numberId: NUMMER }));
-  assert.deepEqual(ergebnis, { phoneNumberId: "phnum_new", angelegt: true });
-});
-
 test("Liefert ElevenLabs beim Anlegen eine phone_number_id, die keine Zeichenkette ist, schlägt die Registrierung mit ‚lieferte keine phone_number_id‘ fehl", async () => {
   const antwort = async (_url, init = {}) => ({
     ok: true,

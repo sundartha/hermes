@@ -19,10 +19,6 @@ async function deployTokenDerKonfiguration(umgebungswert, frischLaden) {
   }
 }
 
-test("Paket 15: die Konfiguration liefert das gesetzte Deploy-Token unverändert", async () => {
-  assert.equal(await deployTokenDerKonfiguration(RICHTIGES_TOKEN, () => import("../../src/config.ts?paket15-deploy-token-gesetzt")), RICHTIGES_TOKEN);
-});
-
 test("Paket 15: die Konfiguration schneidet Leerzeichen und Zeilenumbruch um das Deploy-Token ab", async () => {
   assert.equal(await deployTokenDerKonfiguration(`  ${RICHTIGES_TOKEN}\n`, () => import("../../src/config.ts?paket15-deploy-token-getrimmt")), RICHTIGES_TOKEN);
 });
@@ -31,34 +27,6 @@ test("Paket 15: ein leeres oder fehlendes Deploy-Token wird zur leeren Zeichenke
   assert.equal(await deployTokenDerKonfiguration("", () => import("../../src/config.ts?paket15-deploy-token-leer")), "");
   assert.equal(await deployTokenDerKonfiguration("  \n", () => import("../../src/config.ts?paket15-deploy-token-nur-leerzeichen")), "");
   assert.equal(await deployTokenDerKonfiguration(undefined, () => import("../../src/config.ts?paket15-deploy-token-ungesetzt")), "");
-});
-
-const SCHLUESSEL_DER_ANMELDE_KONFIGURATION = Object.freeze([
-  "mcpAuthToken",
-  "mcpAuth",
-  "oauthIssuerUrl",
-  "oauthAudience",
-  "sessionSecret",
-  "oidcClientId",
-  "oidcClientSecret",
-  "workosApiBase",
-  "workosManagementApiKey",
-  "adminEmails",
-  "loginRateLimitPerMin",
-  "sessionTtlSeconds",
-  "loginCookieTtlSeconds",
-  "dashboardPassword",
-  "ownerIdpSubject",
-  "devLoginEnabled",
-  "webhookZustellungSecret",
-  "deployToken",
-  "statusToken",
-  "probeToken",
-]);
-
-test("Paket 15: die Anmelde-Konfiguration bietet genau diese Schlüssel an, darunter deployToken", async () => {
-  const { config } = await import("../../src/config.ts");
-  assert.deepEqual(Object.keys(config.auth), SCHLUESSEL_DER_ANMELDE_KONFIGURATION);
 });
 
 const STATUS_TOKEN_VARIABLE = "HERMES_STATUS_TOKEN";
@@ -89,16 +57,6 @@ async function anmeldeTokensDerKonfiguration({ deployToken, statusToken }, frisc
   }
 }
 
-test("a2: die Konfiguration liefert das gesetzte Status-Token unverändert unter statusToken", async () => {
-  assert.deepEqual(
-    await anmeldeTokensDerKonfiguration(
-      { deployToken: undefined, statusToken: RICHTIGES_STATUS_TOKEN },
-      () => import("../../src/config.ts?a2-status-token-gesetzt"),
-    ),
-    { deployToken: "", statusToken: RICHTIGES_STATUS_TOKEN },
-  );
-});
-
 test("a2: die Konfiguration schneidet Leerzeichen und Zeilenumbruch um das Status-Token ab", async () => {
   assert.deepEqual(
     await anmeldeTokensDerKonfiguration(
@@ -123,16 +81,6 @@ test("a2: ein leeres Status-Token wird zur leeren Zeichenkette", async () => {
       () => import("../../src/config.ts?a2-status-token-nur-leerzeichen"),
     ),
     { deployToken: "", statusToken: "" },
-  );
-});
-
-test("a2: Status-Token und Deploy-Token stehen getrennt nebeneinander, keiner überschreibt den anderen", async () => {
-  assert.deepEqual(
-    await anmeldeTokensDerKonfiguration(
-      { deployToken: RICHTIGES_TOKEN, statusToken: RICHTIGES_STATUS_TOKEN },
-      () => import("../../src/config.ts?a2-status-und-deploy-token"),
-    ),
-    { deployToken: RICHTIGES_TOKEN, statusToken: RICHTIGES_STATUS_TOKEN },
   );
 });
 

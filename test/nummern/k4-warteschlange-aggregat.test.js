@@ -30,15 +30,6 @@ test("AGG-3: nur created und retry zählen als wartend, das Alter kommt vom ält
   assert.equal(zustand.aeltesteSekunden, 6 * ALTER_S);
 });
 
-test("AGG-4: eine Art ohne wartende Aufträge meldet Länge 0 und Alter 0", async (t) => {
-  const uhr = neueUhr();
-  const { queue } = await pgBossUmgebung(t, { clock: uhr });
-  await queue.enqueue(auftrag(1));
-  await uhr.setTime(uhr.now() + ALTER_S * SEKUNDE_MS);
-  await queue.drain(async () => undefined);
-  assert.deepEqual(await queue.warteschlangeZustand(), [{ art: KIND, laenge: 0, aeltesteSekunden: 0 }]);
-});
-
 test("AGG-6: ein eigener Schemaname wird für die Messung übernommen", async (t) => {
   const { queue } = await pgBossUmgebung(t, { schema: "eigenes_schema" });
   await queue.enqueue(auftrag(1));

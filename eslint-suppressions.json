@@ -334,11 +334,6 @@
       "count": 1
     }
   },
-  "test/gemeinsam/b4a-model-prices.test.js": {
-    "no-restricted-syntax": {
-      "count": 2
-    }
-  },
   "test/gemeinsam/b5-llm-registry.test.js": {
     "no-restricted-syntax": {
       "count": 3
@@ -366,7 +361,7 @@
   },
   "test/gemeinsam/rls-with-check.test.js": {
     "no-restricted-syntax": {
-      "count": 2
+      "count": 1
     }
   },
   "test/gemeinsam/store-pg.test.js": {
@@ -381,11 +376,6 @@
   },
   "test/gemeinsam/usage-spend-month-axis.test.js": {
     "no-restricted-syntax": {
-      "count": 1
-    }
-  },
-  "test/gemeinsam/voice-speak-status.test.js": {
-    "max-params": {
       "count": 1
     }
   },

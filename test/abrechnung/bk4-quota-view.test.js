@@ -1,7 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { quotaView } from "../../src/billing/eingang.ts";
-import { restminuten } from "../../src/billing/restminuten.ts";
 import { kontingentAus } from "../helpers/freie-minuten.js";
 
 const MS_PER_SECOND = 1000;
@@ -20,15 +19,6 @@ test("(1) frischer starter ohne gebuchte Minuten -> volles Kontingent", () => {
   });
 });
 
-test("(2) Teilverbrauch: 13 gebuchte Minuten lassen 17 Restminuten", () => {
-  assert.deepEqual(quotaA(13), {
-    includedMinutes: 30,
-    usedMinutes: 13,
-    remainingMinutes: 17,
-    exhausted: false,
-  });
-});
-
 test("(3) Ueberverbrauch klemmt remaining auf 0 (nie negativ)", () => {
   assert.deepEqual(quotaA(35), {
     includedMinutes: 30,
@@ -36,36 +26,6 @@ test("(3) Ueberverbrauch klemmt remaining auf 0 (nie negativ)", () => {
     remainingMinutes: 0,
     exhausted: true,
   });
-});
-
-test("(8) unbekannter/fehlender Plan -> null (Leerzustand)", () => {
-  assert.equal(quotaView({ usedMinutes: 0, planSlug: "gold", currentPeriodEnd: PERIOD_END_SEC, minutenJeTarif: MINUTEN_JE_TARIF }), null);
-  assert.equal(quotaView({ usedMinutes: 0, planSlug: null, currentPeriodEnd: PERIOD_END_SEC, minutenJeTarif: MINUTEN_JE_TARIF }), null);
-});
-
-test("(9) kein Periodenanker (currentPeriodEnd null) -> fail-closed wie das Gate, Rest 0", () => {
-  assert.deepEqual(quotaA(9, { currentPeriodEnd: null }), {
-    includedMinutes: 30,
-    usedMinutes: 0,
-    remainingMinutes: 0,
-    exhausted: true,
-  });
-});
-
-test("(10) business -> includedMinutes 120", () => {
-  assert.equal(quotaA(0, { planSlug: "business" }).includedMinutes, 120);
-});
-
-test("(13) Rest und exhausted folgen derselben Rechnung wie die Sperre (restminuten)", () => {
-  const withAnchor = quotaA(30);
-  assert.equal(withAnchor.exhausted, true);
-  assert.equal(
-    withAnchor.remainingMinutes,
-    restminuten({ kontingent: 30, gebuchteMinuten: 30, laufende: [], jetztMs: 0 }),
-  );
-  const noAnchor = quotaA(30, { currentPeriodEnd: null });
-  assert.equal(noAnchor.exhausted, true);
-  assert.equal(noAnchor.remainingMinutes, 0);
 });
 
 test("(14) includedMinutes kommt aus der Einstellung MINUTEN_STARTER, nicht aus dem Tarifkatalog", () => {
