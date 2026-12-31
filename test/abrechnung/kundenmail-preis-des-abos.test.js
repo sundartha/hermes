@@ -101,6 +101,48 @@ for (const { fall, staende, preis } of [
   });
 }
 
+const BIS_MAERZ = { ...DAUERHAFT, end: Date.UTC(2027, 2, 24, 10, 0) / 1000 };
+const HALBER_MONAT = kaufrechnung({ ...PERIODE, monat: { cent: 799, rabatt: 400 }, faellig: 599 });
+const GRATISMONAT = kaufrechnung({ ...PERIODE, monat: { cent: 799, rabatt: 799 }, faellig: 200 });
+const VOLLER_MONAT = kaufrechnung({ ...PERIODE, faellig: 999 });
+const angabenZurAbbuchung = ({ text }) => text.split("\n").filter((zeile) => /^(Preis|Price|Nächste Abbuchung|Next payment): /.test(zeile));
+
+for (const { fall, sprache = "de", rechnung, beimKauf, beiRuecknahme = beimKauf, angaben } of [
+  {
+    fall: "mit dauerhaft 50 % Rabatt (Englisch): die Mail nennt 3,99 € statt des Listenpreises 7,99 €",
+    sprache: "en",
+    rechnung: HALBER_MONAT,
+    beimKauf: [DAUERHAFT],
+    angaben: ["Price: €3.99 per month", "Next payment: 24 Jan 2027"],
+  },
+  {
+    fall: "mit 50 % Rabatt bis zum 24.03.2027: die Mail nennt 3,99 € bis dahin und danach 7,99 €",
+    rechnung: HALBER_MONAT,
+    beimKauf: [BIS_MAERZ],
+    angaben: ["Preis: 3,99 € im Monat bis 24.03.2027, danach 7,99 € im Monat", "Nächste Abbuchung: 24.01.2027"],
+  },
+  {
+    fall: "nach einem Gratismonat, dessen Gutschein verbraucht ist: die Mail nennt 7,99 €, denn so viel kostet die nächste Abbuchung",
+    rechnung: GRATISMONAT,
+    beimKauf: [],
+    angaben: ["Preis: 7,99 € im Monat", "Nächste Abbuchung: 24.01.2027"],
+  },
+  {
+    fall: "mit einem Rabatt, der erst nach der letzten Rechnung dazukam: die Mail nennt keinen Preis, denn 7,99 € wäre falsch",
+    rechnung: VOLLER_MONAT,
+    beimKauf: [],
+    beiRuecknahme: [DAUERHAFT],
+    angaben: ["Nächste Abbuchung: 24.01.2027"],
+  },
+]) {
+  test(`Kündigung zurückgenommen ${fall}`, { timeout: ZEITGRENZE_MS }, async (t) => {
+    const abo = (felder) => starter({ ...PERIODE, sprache, betrag: 799, latest_invoice: rechnung, discounts: beimKauf, ...felder });
+    const mails = await mailsNach(t, [abo(), abo({ cancel_at_period_end: true, canceled_at: KUENDIGUNG_S }), abo({ discounts: beiRuecknahme })]);
+    assert.equal(mails.length, 3, "Bestellung, Kündigung und Rücknahme werden je einmal bestätigt");
+    assert.deepEqual(angabenZurAbbuchung(mails[2]), angaben);
+  });
+}
+
 for (const { fall, betrag, preise } of [
   { fall: "für 7,77 €: die Vertragsmail nennt Pro und 7,77 €", betrag: PREIS_ABWEICHEND_VOM_KATALOG, preise: ["Preis: 7,77 € im Monat"] },
   { fall: "ohne festen Betrag bei Stripe: die Vertragsmail nennt Pro und keinen Preis", betrag: null, preise: [] },
