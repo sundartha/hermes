@@ -39,6 +39,7 @@ export const MCP_ERROR_CODE = Object.freeze({
   NOT_PERMITTED: "not_permitted",
   REQUEST_REJECTED: "request_rejected",
   TOO_MANY_REQUESTS: "too_many_requests",
+  FEEDBACK_LIMIT: "feedback_limit",
   CALL_START_REJECTED: "call_start_rejected",
   RESTRICTED_PAYMENT_CARD: "restricted_payment_card",
   RESTRICTED_GOVERNMENT_ID: "restricted_government_id",
@@ -83,6 +84,8 @@ export const MCP_TEXTS = Object.freeze({
         "The request was rejected. Please check the input and try again.",
       [MCP_ERROR_CODE.TOO_MANY_REQUESTS]:
         "Too many requests in a short time. Please try again in a minute.",
+      [MCP_ERROR_CODE.FEEDBACK_LIMIT]:
+        "Not sent: a lot of feedback has already arrived today. Please try again tomorrow.",
       [MCP_ERROR_CODE.CALL_START_REJECTED]:
         "The call could not be started. Please check the status with list_calls before " +
         "calling again.",
@@ -128,6 +131,11 @@ export const MCP_TEXTS = Object.freeze({
       "Answer rejected (format or length). The question stays open - please answer more briefly.",
     consultNoLongerOpen: "This question is no longer open (already answered or the call ended).",
     emptyActionItems: "No open action items.",
+    feedback: Object.freeze({
+      received: "The Hermes team has received the feedback.",
+      replyByEmail: "They may answer to the email address of the user's Hermes account.",
+      noReply: "They cannot answer, because no email address was passed on.",
+    }),
     appointmentPrefix: "(Appointment) ",
     agentStatus: Object.freeze({
       number: "Agent number",

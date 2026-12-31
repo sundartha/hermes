@@ -1,7 +1,7 @@
 # Hermes MCP tool inventory (for the OpenAI reviewer)
 
-> **Purpose.** The set of tools Hermes registers varies by transport and consult capability (9
-> or 11 tools). A reviewer who sees one set must not assume every user sees the same one. This
+> **Purpose.** The set of tools Hermes registers varies by transport and consult capability (10
+> or 12 tools). A reviewer who sees one set must not assume every user sees the same one. This
 > document records that variance - the exact name set per configuration - and, per tool, the
 > reasoning behind each of the three required annotations (`readOnlyHint`, `destructiveHint`,
 > `openWorldHint`) and the optional `idempotentHint`.
@@ -20,7 +20,7 @@
 > The reasoning below describes what each tool does, and it says the same thing as the tool's
 > own `description` in `tools/list`. File#name references point into this repository.
 
-## Table A - all 11 tools, in registration order
+## Table A - all 12 tools, in registration order
 
 Registration order: `src/mcp/mcp-tools.js#registerTools` (the `uiTool(...)` calls inside
 `registerTools()`). Condition column: "always" (registered unconditionally) or "consult"
@@ -42,6 +42,7 @@ Registration order: `src/mcp/mcp-tools.js#registerTools` (the `uiTool(...)` call
 | check_inbox | Check inbox | always | false | false | false | false |
 | list_action_items | List action items | always | true | false | false | - |
 | get_agent_status | Get agent status | always | true | false | false | - |
+| send_feedback | Send feedback | always | false | false | false | false |
 
 `-` = hint not set. The values come from `TOOL_ANNOTATIONS` (`src/mcp/mcp-tools.js#TOOL_ANNOTATIONS`), the
 single source every registration draws from (each `uiTool(...)` call sets `annotations: TOOL_ANNOTATIONS.<name>`, e.g. `src/mcp/mcp-tools.js#uiTool("place_call")`); the title is
@@ -62,6 +63,7 @@ list_calls|List calls|always|true|false|false|-
 check_inbox|Check inbox|always|false|false|false|false
 list_action_items|List action items|always|true|false|false|-
 get_agent_status|Get agent status|always|true|false|false|-
+send_feedback|Send feedback|always|false|false|false|false
 TABLE-A-END
 ```
 
@@ -86,7 +88,7 @@ forwarding of the old name).
 OpenAI requires `readOnlyHint`, `destructiveHint` and `openWorldHint` on every tool. The MCP
 specification lists all annotation fields as optional (in the MCP SDK's
 `ToolAnnotationsSchema`, every field is `.optional()`); where the two differ, Hermes follows
-OpenAI and sets all three on all 11 tools, including `destructiveHint: false` on the read-only
+OpenAI and sets all three on all 12 tools, including `destructiveHint: false` on the read-only
 tools (`src/mcp/mcp-tools.js#TOOL_ANNOTATIONS`). `idempotentHint` is optional in both; Hermes sets it only on
 tools that write (`src/mcp/mcp-tools.js#TOOL_ANNOTATIONS`) - per the MCP specification it is meaningful only
 when `readOnlyHint` is false. The hints are hints; each tool's `description` states its effects
@@ -251,6 +253,21 @@ to an external party on at least one path is `true`, even if some invocations se
     and permissions and writes nothing.
   - `openWorldHint: false` (O3) - own store only.
   - `idempotentHint` not set - read-only tool.
+- **send_feedback** (registered `src/mcp/feedback.ts#registerSendFeedback`, REST
+  `POST /api/feedback`, `src/kundenkonto/feedback.ts#makeFeedbackRoutes`).
+  - `readOnlyHint: false` - it stores one feedback text for the team that builds Hermes.
+  - `destructiveHint: false` - it only adds a row; it changes nothing in the account and places
+    no call. The description tells the model to show the user the exact text first and to send
+    it only once the user agrees; the server cannot check that.
+  - `openWorldHint: false` (O3) - the text stays in Hermes' own database, where only the
+    operators read it. The operators get an email that something arrived, without the text and
+    without an address.
+  - `idempotentHint: false` - a repeat stores the text a second time. Limits: 10 per account and
+    60 in total per day.
+  - `reply_by_email` (optional, default false) - only with `true` is the email address of the
+    account stored with the text. Otherwise the row names neither the user nor the account.
+  - The user can also send feedback from the Hermes cards ("Send feedback"); the card calls this
+    same tool (`src/ui/widgets/gemeinsam/feedback.ts`).
 
 ### No confirmation step before placing a call
 
@@ -349,15 +366,15 @@ The counts are **measured on the real wire** (HTTP `/mcp` and the stdio child pr
 
 | K | transport | identity/profile | switches | count |
 |---|---|---|---|---|
-| K1 | HTTP | Bootstrap owner (`src/begriffe/profil.ts#OWNER_PROFILE`) | Consult + AssistantContext on | 11 |
-| K2 | HTTP | Bootstrap owner | Consult off | 9 |
-| K3 | HTTP (OAuth) | Account without a stored profile (`src/begriffe/profil.ts#DEFAULT_PROFILE`) | Consult on | 9 |
-| K4 | HTTP (OAuth) | Account with the paid-plan profile (`planProfileFor("starter")`, `src/begriffe/plans.ts#PAID_PLAN_PROFILE`, `#planProfileFor`) | Consult on | 11 |
-| K5 | HTTP (OAuth) | Account with the same paid-plan profile | Consult off | 9 |
-| K6 | stdio (`src/mcp-server.js`) | no account (defaults `consultAllowed = false`, `src/mcp/mcp-tools.js#registerTools`) | not applicable (stdio never registers the consult tools) | 9 |
+| K1 | HTTP | Bootstrap owner (`src/begriffe/profil.ts#OWNER_PROFILE`) | Consult + AssistantContext on | 12 |
+| K2 | HTTP | Bootstrap owner | Consult off | 10 |
+| K3 | HTTP (OAuth) | Account without a stored profile (`src/begriffe/profil.ts#DEFAULT_PROFILE`) | Consult on | 10 |
+| K4 | HTTP (OAuth) | Account with the paid-plan profile (`planProfileFor("starter")`, `src/begriffe/plans.ts#PAID_PLAN_PROFILE`, `#planProfileFor`) | Consult on | 12 |
+| K5 | HTTP (OAuth) | Account with the same paid-plan profile | Consult off | 10 |
+| K6 | stdio (`src/mcp-server.js`) | no account (defaults `consultAllowed = false`, `src/mcp/mcp-tools.js#registerTools`) | not applicable (stdio never registers the consult tools) | 10 |
 
 The count still depends on exactly one thing: whether the consult channel is available.
-K1 and K4 both have it and both count 11; K2, K3, K5 and K6 all lack it and all count 9 -
+K1 and K4 both have it and both count 12; K2, K3, K5 and K6 all lack it and all count 10 -
 four different reasons (owner with consult switched off, no stored profile, paid plan with
 consult switched off, stdio never registers the consult tools) landing on the identical name
 set. place_call is registered unconditionally, in EVERY configuration.
@@ -366,12 +383,12 @@ Machine-readable block (`K|transport|count|comma-separated tool names in Table A
 
 ```text
 TABLE-B-BEGIN
-K1|http|11|place_call,await_call_event,answer_consult,get_call_status,get_call_result,cancel_call,get_agent_number,list_calls,check_inbox,list_action_items,get_agent_status
-K2|http|9|place_call,get_call_status,get_call_result,cancel_call,get_agent_number,list_calls,check_inbox,list_action_items,get_agent_status
-K3|http-oauth|9|place_call,get_call_status,get_call_result,cancel_call,get_agent_number,list_calls,check_inbox,list_action_items,get_agent_status
-K4|http-oauth|11|place_call,await_call_event,answer_consult,get_call_status,get_call_result,cancel_call,get_agent_number,list_calls,check_inbox,list_action_items,get_agent_status
-K5|http-oauth|9|place_call,get_call_status,get_call_result,cancel_call,get_agent_number,list_calls,check_inbox,list_action_items,get_agent_status
-K6|stdio|9|place_call,get_call_status,get_call_result,cancel_call,get_agent_number,list_calls,check_inbox,list_action_items,get_agent_status
+K1|http|12|place_call,await_call_event,answer_consult,get_call_status,get_call_result,cancel_call,get_agent_number,list_calls,check_inbox,list_action_items,get_agent_status,send_feedback
+K2|http|10|place_call,get_call_status,get_call_result,cancel_call,get_agent_number,list_calls,check_inbox,list_action_items,get_agent_status,send_feedback
+K3|http-oauth|10|place_call,get_call_status,get_call_result,cancel_call,get_agent_number,list_calls,check_inbox,list_action_items,get_agent_status,send_feedback
+K4|http-oauth|12|place_call,await_call_event,answer_consult,get_call_status,get_call_result,cancel_call,get_agent_number,list_calls,check_inbox,list_action_items,get_agent_status,send_feedback
+K5|http-oauth|10|place_call,get_call_status,get_call_result,cancel_call,get_agent_number,list_calls,check_inbox,list_action_items,get_agent_status,send_feedback
+K6|stdio|10|place_call,get_call_status,get_call_result,cancel_call,get_agent_number,list_calls,check_inbox,list_action_items,get_agent_status,send_feedback
 TABLE-B-END
 ```
 
@@ -380,15 +397,15 @@ TABLE-B-END
 The set of tools a reviewer or user sees depends on which account and transport they connect
 with - it is not a fixed catalog:
 
-- The full set of 11 tools is reached by the bootstrap owner account (`OWNER_PROFILE`) with
+- The full set of 12 tools is reached by the bootstrap owner account (`OWNER_PROFILE`) with
   both `CONSULT_ENABLED` and `ASSISTANT_CONTEXT_ENABLED` on (K1), and equally by any account on
   a paid plan (`starter`, `plus` or `business`, `src/begriffe/plans.ts#PLAN_PROFILE`) with the consult channel
   available (K4) - the two no longer differ, since `get_calendar` (the one tool that used to
   depend on the account's profile rather than on the consult switch) is gone.
 - Every account without the consult channel available - no stored profile, a paid plan with
-  consult switched off, or the bootstrap owner with consult switched off - reaches 9.
+  consult switched off, or the bootstrap owner with consult switched off - reaches 10.
 - The stdio entry point (Claude Desktop, or any local MCP client that launches
-  `src/mcp-server.js`) never registers the two consult tools and so always reaches 9. The
+  `src/mcp-server.js`) never registers the two consult tools and so always reaches 10. The
   reasons in the code: stdio has no client model that polls (`src/mcp/mcp-tools.js#registerTools`), the
   process calls `registerTools()` without `consultAllowed` (default `false`), and it has no
   store from which an account's consult permission could be resolved

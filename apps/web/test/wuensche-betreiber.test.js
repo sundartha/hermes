@@ -29,6 +29,9 @@ const SMS = Object.freeze({ id: "12", eingegangenAt: "2026-12-28T14:10:00.000Z",
 const KALENDER = Object.freeze({ id: "11", eingegangenAt: "2026-12-27T08:05:00.000Z", wunsch: "Please add <b>my</b> calendar.", email: null, sprache: "en" });
 const ALT = Object.freeze({ id: "3", eingegangenAt: "2026-12-01T08:05:00.000Z", wunsch: "Ein älterer Wunsch.", email: null, sprache: "de" });
 
+const AUS_DEM_CHAT = Object.freeze({ id: "14", eingegangenAt: "2026-12-31T09:00:00.000Z", wunsch: "Die Karte ist klasse.", email: null, sprache: "de", herkunft: "chat" });
+const AUS_DEM_CHAT_SPANISCH = Object.freeze({ ...AUS_DEM_CHAT, id: "13", wunsch: "Más idiomas, por favor.", sprache: "es-MX" });
+
 const seite = (wuensche, weitere = false) => () => json(HTTP_OK, { wuensche, weitere });
 
 const GEZEIGT = `(() => { ${IN_PAGE};
@@ -98,6 +101,14 @@ describe("Kundenwünsche für Betreiber: lesen und löschen", { skip: SKIP }, ()
       assert.equal(erster.mail, "mailto:erika@kunde.example");
       assert.deepEqual(zweiter.text.slice(1), ["auf der englischen Seite geschrieben", "Please add <b>my</b> calendar.", "Ohne E-Mail-Adresse"]);
       assert.equal(zweiter.mail, null);
+    });
+  });
+
+  test("Bei Feedback aus dem Chat liest der Betreiber, woher es kommt, und die Sprache, wenn es nicht deutsch ist", async () => {
+    await aufDerSeite({ lesen: seite([AUS_DEM_CHAT, AUS_DEM_CHAT_SPANISCH, { ...SMS, herkunft: "startseite" }]) }, async (tab) => {
+      await steht(tab, "SMS schreiben.");
+      const ohneZeit = (await tab.evaluate(GEZEIGT)).map(({ text }) => text.slice(1, -1));
+      assert.deepEqual(ohneZeit, [["aus dem Chat", "Die Karte ist klasse."], ["aus dem Chat, auf Spanisch", "Más idiomas, por favor."], ["Hermes soll auch SMS schreiben."]]);
     });
   });
 
