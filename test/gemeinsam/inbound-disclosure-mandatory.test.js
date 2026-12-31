@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { makePgTestStore } from "../pg-helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { INBOUND_NOTICES } from "../../src/i18n/eingang.ts";
+import { einstellungenPatch } from "../../src/store/zustand/einstellungen.ts";
 
 test("Inbound-Pflichtsatz: updateSettings verwirft NUR das Greeting ohne Marker, der Rest des Patches laeuft durch (ex GAP-14 b)", async () => {
   const { store } = await makePgTestStore();
@@ -18,10 +19,7 @@ test("Inbound-Pflichtsatz: updateSettings verwirft NUR das Greeting ohne Marker,
   assert.ok(!changed.includes("greeting"), "greeting DARF NICHT in changed stehen");
 });
 
-test("Inbound-Pflichtsatz: ein Greeting MIT Marker wird angenommen (Gegenprobe)", async () => {
-  const { store } = await makePgTestStore();
-  const withMarker = `${INBOUND_NOTICES.de} Hallo, hier spricht Hermes.`;
-  const { changed } = await store.updateSettings(BOOTSTRAP_TENANT_ID, { greeting: withMarker });
-  assert.equal((await store.kunde(BOOTSTRAP_TENANT_ID)).settings.greeting, withMarker);
-  assert.ok(changed.includes("greeting"));
+test("Inbound-Pflichtsatz: eine Begrüßung mit Pflichtsatz wird angenommen", () => {
+  const greeting = `${INBOUND_NOTICES.de} Hallo, hier spricht Hermes.`;
+  assert.deepEqual(einstellungenPatch({ greeting: "vorher" }, { greeting }), { settings: { greeting }, changed: ["greeting"] });
 });

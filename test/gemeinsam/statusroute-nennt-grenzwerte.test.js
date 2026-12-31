@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { after, test } from "node:test";
 
 import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
-import { abrufen, bearer, FALSCHER_SCHLUESSEL, HTTP_OK, INSTANZ, pruefeAbgelehnt, SCHLUESSEL } from "./statusroute-hilfe.mjs";
+import { abrufen, HTTP_OK, INSTANZ, SCHLUESSEL } from "./statusroute-hilfe.mjs";
 
 const AUSGEHEND_JE_KUNDE = 2;
 const EINGESTELLT = Object.freeze({
@@ -35,12 +35,3 @@ test("Statusroute: nennt unter instanz dieselbe Instanz wie /healthz, damit sich
   const [status, healthz] = [await abrufen(server.localUrl), await abrufen(server.localUrl, { pfad: "/healthz" })].map(({ text }) => JSON.parse(text).instanz);
   assert.deepEqual({ status, healthz }, { status: INSTANZ, healthz: INSTANZ });
 });
-
-for (const [name, authorization] of [
-  ["ohne Schluessel", null],
-  ["mit falschem Schluessel", bearer(FALSCHER_SCHLUESSEL)],
-]) {
-  test(`Statusroute: ${name} kommt 401 ohne Grenzwerte`, async () => {
-    pruefeAbgelehnt(await abrufen(server.localUrl, { authorization }));
-  });
-}

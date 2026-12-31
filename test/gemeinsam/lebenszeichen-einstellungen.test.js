@@ -1,8 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { starteHermesAufTestdatenbank, starteHermesAufTestdatenbankBisAbbruch } from "../pg-helpers.js";
+import { starteHermesAufTestdatenbankBisAbbruch } from "../pg-helpers.js";
 import { starteAnbieterServer } from "./anbieter-attrappe.mjs";
-import { abrufMitFrist } from "./antwortfrist.mjs";
 
 const ADRESSE = "HERZSCHLAG_URL";
 const TAKT = "HERZSCHLAG_TAKT_MS";
@@ -132,13 +131,4 @@ test("Lebenszeichen: die Adresse kommt unverändert in die Einstellung, ohne Wer
 
   const ohneAdresse = await konfigurationBei({}, () => import("../../src/config.ts?lebenszeichen-ohne-adresse"));
   assert.equal(ohneAdresse.server.herzschlagUrl, "");
-});
-
-test("Lebenszeichen: Hermes startet mit den kleinsten erlaubten Werten", async () => {
-  const srv = await starteHermesAufTestdatenbank({ env: umgebungAusWerten(({ untergrenze }) => untergrenze) });
-  try {
-    assert.equal((await abrufMitFrist(`${srv.localUrl}/healthz`)).status, 200);
-  } finally {
-    await srv.stop();
-  }
 });

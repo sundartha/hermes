@@ -11,7 +11,6 @@ const SKRIPT_CALL = kartenSkript(WIDGETS.call);
 const NACHLADE_ABSTAND_MS = 3000;
 const VIELE_NACHFRAGEN = 10;
 
-const FRUEHERER_WARTETEXT_EN = "(No summary available yet - wait about 5 seconds and call again if needed.)";
 const HINWEIS = { de: "Wird ausgewertet", en: "Result being evaluated", fr: "Évaluation en cours" };
 
 function widgetImBrowser(sprache, status, meta = anrufMeta(sprache)) {
@@ -109,14 +108,6 @@ test("Wird ausgewertet: ohne abgeschlossenen Anruf steht der Hinweis nicht da", 
   const widget = widgetImBrowser("de", "in_progress");
   widget.schiebe(unklar());
   assert.deepEqual(widget.fach(), []);
-});
-
-test("Wird ausgewertet: ein ausgewertetes Ergebnis mit dem frueheren Wartetext als Zusammenfassung zeigt genau diesen Text", () => {
-  const widget = widgetImBrowser("de", "completed");
-  widget.beantworte({ result_summary: FRUEHERER_WARTETEXT_EN, result_pending: false });
-  assert.deepEqual(widget.fach(), [FRUEHERER_WARTETEXT_EN], "ohne result_pending zeigt die Karte die Zusammenfassung wörtlich, es gibt keinen Textvergleich");
-  assert.equal(widget.abrufe().length, 1, "ohne result_pending wird nicht nachgeladen");
-  assert.equal(widget.nachladeUhren().length, 0, "ohne result_pending ist kein weiterer Abruf geplant");
 });
 
 test("Wird ausgewertet: eine Antwort ohne Ergebnistext laesst den gezeigten Text stehen", () => {

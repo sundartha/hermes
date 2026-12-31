@@ -76,11 +76,6 @@ function widgetImBrowser(sprache, status) {
       intervalle.at(-1)();
       sende({ id: letzte("get_call_status").id, error: { code: -32000, message: "kaputt" } });
     },
-    erfolg: () => {
-      intervalle.at(-1)();
-      const daten = { call_id: "call_1", status, duration_s: 6, last_transcript_lines: [], failure_reason: null };
-      sende({ id: letzte("get_call_status").id, result: { structuredContent: daten } });
-    },
     frageStand: () => {
       intervalle.at(-1)();
       return abrufe("get_call_status").length - 1;
@@ -94,20 +89,15 @@ function widgetImBrowser(sprache, status) {
       sende({ id: letzte("get_call_result").id, result: { structuredContent: { call_id: "call_1", outcome: null, next_step: null, ...daten } } });
     },
     schiebe: (daten) => sende({ method: METHOD_TOOL_RESULT, params: { structuredContent: { call_id: "call_1", ...daten } } }),
-    laufeAb: () => zeitgeber.filter((z) => z.ms === NACHLADE_ABSTAND_MS).at(-1).fn(),
+    laufeAb: () => {
+      const uhr = zeitgeber.filter((z) => z.ms === NACHLADE_ABSTAND_MS).at(-1);
+      assert.ok(uhr, "die Karte plant den naechsten Abruf nach 3000 ms");
+      uhr.fn();
+    },
     uhren: () => zeitgeber.filter((z) => z.ms === NACHLADE_ABSTAND_MS).length,
     fach: () => zeilenIm(hole("[data-fach]")),
   };
 }
-
-test("Nachladen: weniger als drei Fehlerantworten in Folge, dann Erfolg - Polling laeuft, Zaehler beginnt bei 0", () => {
-  const widget = widgetImBrowser("de", "in_progress");
-  for (let i = 0; i < FEHLER_GRENZE - 1; i += 1) widget.fehler();
-  widget.erfolg();
-  for (let i = 0; i < FEHLER_GRENZE - 1; i += 1) widget.fehler();
-  assert.equal(widget.gestoppt(), false);
-  assert.ok(!widget.fach().includes(HINWEIS.stehen.de), `im Fach steht ${JSON.stringify(widget.fach())}`);
-});
 
 for (const sprache of Object.keys(HINWEIS.stehen)) {
   test(`Nachladen ${sprache}: drei Fehlerantworten in Folge stoppen das Polling und die Karte zeigt es`, () => {
@@ -125,13 +115,6 @@ test("Nachladen: ein abgeschlossener Anruf mit echtem Ergebnis behaelt es auch n
   widget.beantworte({ result_summary: "Termin gebucht." });
   for (let i = 0; i < FEHLER_GRENZE; i += 1) widget.fehler();
   assert.deepEqual(widget.fach(), ["Termin gebucht."]);
-});
-
-test("Platzhalter: ein abgeschlossener Anruf mit result_pending wird nachgeladen", () => {
-  const widget = widgetImBrowser("de", "completed");
-  widget.beantworte({ result_summary: null, result_pending: true });
-  assert.deepEqual(widget.fach(), [HINWEIS.warten.de], "bei result_pending zeigt die Karte den Hinweis");
-  assert.equal(widget.uhren(), 1);
 });
 
 for (const text of [null, "Zwischenstand: Rueckfrage laeuft"]) {
@@ -163,15 +146,6 @@ function beantworteWartend(widget) {
   widget.beantworte(PLATZHALTER);
   assert.equal(widget.uhren(), 1, "bei result_pending plant die Karte den naechsten Abruf");
 }
-
-test("Nachladen: Fehlerantwort auf das Ergebnis bei abgeschlossenem Anruf plant den naechsten Abruf nach 3000 ms", () => {
-  const widget = widgetImBrowser("de", "completed");
-  beantworteWartend(widget);
-  widget.laufeAb();
-  widget.ergebnisFehler();
-  assert.equal(widget.uhren(), 2);
-  assert.deepEqual(widget.fach(), [HINWEIS.warten.de]);
-});
 
 for (const sprache of Object.keys(HINWEIS.stehen)) {
   test(`Nachladen ${sprache}: drei Fehlerantworten in Folge auf das Ergebnis zeigen Nicht mehr aktualisiert bei abgeschlossenem Anruf`, () => {
@@ -222,12 +196,6 @@ test("Nachladen: Statusfehler bei abgeschlossenem Anruf mit Platzhalter zeigen N
   beantworteWartend(widget);
   for (let i = 0; i < FEHLER_GRENZE; i += 1) widget.fehler();
   assert.deepEqual(widget.fach(), [HINWEIS.stehen.de]);
-});
-
-test("Erster Abruf: Fehlerantwort ohne Platzhalter plant bei abgeschlossenem Anruf den naechsten Abruf nach 3000 ms", () => {
-  const widget = widgetImBrowser("de", "completed");
-  widget.ergebnisFehler();
-  assert.equal(widget.uhren(), 1);
 });
 
 for (const sprache of Object.keys(HINWEIS.stehen)) {

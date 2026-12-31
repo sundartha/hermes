@@ -356,6 +356,7 @@ const KLEINE_GESETZT = {
   ELEVENLABS_PLAETZE: "10",
   ELEVENLABS_PLAETZE_RESERVE: "3",
   WEBHOOK_ZUSTELLUNG_LOESCHTAKT_MS: "500",
+  WEBHOOK_ZUSTELLUNG_ZUGRIFF_FRIST_MS: "5000",
   RETENTION_DAYS: "11",
   DIAGNOSTIC_RETENTION_DAYS: "12",
   EVIDENCE_RETENTION_DAYS: "13",
@@ -404,7 +405,7 @@ const KLEINE_ERWARTET = {
     telnyxPlaetze: 100,
     telnyxPlaetzeReserve: 10,
     webhookZustellungLoeschtaktMs: 500,
-    webhookZustellungZugriffFristMs: 1000,
+    webhookZustellungZugriffFristMs: 5000,
   },
   privacy: {
     retentionDays: 11, evidenceRetentionDays: 13,
@@ -453,6 +454,7 @@ const ROHWERTE_AM_MINIMUM = {
   RESEARCH_SEARCH_FEE_CENTS: "0",
   LOOKUP_SEARCH_FEE_CENTS: "0",
   WEBHOOK_ZUSTELLUNG_LOESCHTAKT_MS: "100",
+  WEBHOOK_ZUSTELLUNG_ZUGRIFF_FRIST_MS: "1000",
   RETENTION_DAYS: "0",
   SMTP_PORT: "1",
   PORT: "0",
@@ -468,6 +470,7 @@ test("Rohwerte kleine Namensraeume: genau am Minimum gilt der Wert ohne Befund",
   assert.equal(ist.research.researchSearchFeeCents, 0);
   assert.equal(ist.research.lookupSearchFeeCents, 0);
   assert.equal(ist.store.webhookZustellungLoeschtaktMs, 100);
+  assert.equal(ist.store.webhookZustellungZugriffFristMs, 1000);
   assert.equal(ist.privacy.retentionDays, 0);
   assert.equal(ist.mail.smtpPort, 1);
   assert.equal(ist.server.port, 0);
@@ -482,6 +485,7 @@ test("Rohwerte kleine Namensraeume: unter dem Minimum gilt der Standardwert mit 
     RESEARCH_SEARCH_FEE_CENTS: "-1",
     LOOKUP_SEARCH_FEE_CENTS: "-1",
     WEBHOOK_ZUSTELLUNG_LOESCHTAKT_MS: "99",
+    WEBHOOK_ZUSTELLUNG_ZUGRIFF_FRIST_MS: "999",
     RETENTION_DAYS: "-1",
     DIAGNOSTIC_RETENTION_DAYS: "-1",
     EVIDENCE_RETENTION_DAYS: "-1",
@@ -495,6 +499,7 @@ test("Rohwerte kleine Namensraeume: unter dem Minimum gilt der Standardwert mit 
   assert.equal(ist.research.researchSearchFeeCents, 1);
   assert.equal(ist.research.lookupSearchFeeCents, 1);
   assert.equal(ist.store.webhookZustellungLoeschtaktMs, 60000);
+  assert.equal(ist.store.webhookZustellungZugriffFristMs, 1000);
   assert.deepEqual(ist.privacy, { retentionDays: 30, evidenceRetentionDays: 0 });
   assert.equal(ist.mail.smtpPort, 465);
   assert.equal(ist.server.port, 3000);
@@ -502,7 +507,7 @@ test("Rohwerte kleine Namensraeume: unter dem Minimum gilt der Standardwert mit 
   assert.equal(ist.server.herzschlagTaktMs, 60000);
   assert.equal(ist.server.herzschlagVerzugGrenzeMs, 2000);
   assert.equal(ist.server.herzschlagFristMs, 5000);
-  assert.equal(ist.fehler.length, 11);
+  assert.equal(ist.fehler.length, 12);
   for (const name of Object.keys({ ...ROHWERTE_AM_MINIMUM, EVIDENCE_RETENTION_DAYS: 0 })) {
     assert.equal(ist.fehler.filter((befund) => befund.startsWith(`${name}=`)).length, 1, name);
   }
@@ -512,6 +517,7 @@ test("Rohwerte kleine Namensraeume: unter dem Minimum gilt der Standardwert mit 
 test("Rohwerte kleine Namensraeume: ueber dem Maximum gilt das Maximum, am Maximum der Wert", () => {
   const ueber = ladeRohwerte({
     WEBHOOK_ZUSTELLUNG_LOESCHTAKT_MS: "60001",
+    WEBHOOK_ZUSTELLUNG_ZUGRIFF_FRIST_MS: "10001",
     SHUTDOWN_DRAIN_TIMEOUT_MS: "110001",
     HERZSCHLAG_TAKT_MS: "3600001",
     HERZSCHLAG_VERZUG_GRENZE_MS: "60001",
@@ -519,18 +525,21 @@ test("Rohwerte kleine Namensraeume: ueber dem Maximum gilt das Maximum, am Maxim
   });
   assert.deepEqual(ueber.fehler, []);
   assert.equal(ueber.store.webhookZustellungLoeschtaktMs, 60000);
+  assert.equal(ueber.store.webhookZustellungZugriffFristMs, 10000);
   assert.equal(ueber.server.shutdownDrainTimeoutMs, 110000);
   assert.equal(ueber.server.herzschlagTaktMs, 3600000);
   assert.equal(ueber.server.herzschlagVerzugGrenzeMs, 60000);
   assert.equal(ueber.server.herzschlagFristMs, 60000);
   const genau = ladeRohwerte({
     WEBHOOK_ZUSTELLUNG_LOESCHTAKT_MS: "60000",
+    WEBHOOK_ZUSTELLUNG_ZUGRIFF_FRIST_MS: "10000",
     SHUTDOWN_DRAIN_TIMEOUT_MS: "110000",
     HERZSCHLAG_TAKT_MS: "3600000",
     HERZSCHLAG_VERZUG_GRENZE_MS: "60000",
     HERZSCHLAG_FRIST_MS: "60000",
   });
   assert.equal(genau.store.webhookZustellungLoeschtaktMs, 60000);
+  assert.equal(genau.store.webhookZustellungZugriffFristMs, 10000);
   assert.equal(genau.server.shutdownDrainTimeoutMs, 110000);
   assert.equal(genau.server.herzschlagTaktMs, 3600000);
   assert.equal(genau.server.herzschlagVerzugGrenzeMs, 60000);

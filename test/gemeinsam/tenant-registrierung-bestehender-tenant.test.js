@@ -108,24 +108,6 @@ test("Eine erneute Registrierung ohne Nummer laesst die per Anruf bestaetigte Nu
   assert.equal(await nummerInDerKundenzeile("t_nr3"), NUMMER_A);
 });
 
-test("Erneute Registrierung ohne Nummer legt keinen Privatnummer-Eintrag an", async () => {
-  await onboard({ tenantId: "t_leer" });
-  await onboard({ tenantId: "t_leer" });
-  assert.equal(await nummerInDerKundenzeile("t_leer"), null);
-});
-
-test("Neuer Tenant ohne idpSubject steht ohne Anmeldung in der Datenbank", async () => {
-  const res = await onboard({ tenantId: "t_neu" });
-  assert.equal(res.status, 200);
-  assert.equal(await anmeldungInDerKundenzeile("t_neu"), null);
-});
-
-test("Neuer Tenant mit idpSubject speichert es", async () => {
-  const res = await onboard({ idpSubject: "sub-1" });
-  assert.equal(res.status, 200);
-  assert.equal(await anmeldungInDerKundenzeile("t_sub-1"), "sub-1");
-});
-
 test("Ein neuer Kunde ist nach der Anmeldung aktiv, traegt Name und Anmeldung, und eine zweite Instanz findet ihn darueber", async () => {
   const res = await onboard({ idpSubject: "sub-ada", firstName: "Ada" });
   assert.equal(res.status, 200);

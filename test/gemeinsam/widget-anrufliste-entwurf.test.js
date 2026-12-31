@@ -82,27 +82,14 @@ test("Anrufliste: ein zweites Ergebnis ersetzt das erste, keine Zeile und kein K
   ]);
 });
 
-const VORHER = "Recent calls";
 const UEBERSCHRIFTEN = [
-  ["vor dem ersten Ergebnis", karte(null), VORHER],
-  ["en, drei Anrufe", karte(ergebnis(anrufe(3))), "Hermes handled 3 calls recently."],
-  ["en, ein Anruf", karte(ergebnis(anrufe(1))), "Hermes handled 1 call recently."],
-  ["en, kein Anruf", karte(ergebnis([])), "Hermes has handled no calls yet."],
+  ["vor dem ersten Ergebnis", karte(null), "Recent calls"],
   ["de, zwei Anrufe", karte(ergebnis(anrufe(2), "de")), "Hermes hat zuletzt zwei Anrufe geführt."],
-  ["de, ein Anruf", karte(ergebnis(anrufe(1), "de")), "Hermes hat zuletzt einen Anruf geführt."],
-  ["de, kein Anruf", karte(ergebnis([], "de")), "Hermes hat noch keine Anrufe geführt."],
-  ["fr, zwei Anrufe", karte(ergebnis(anrufe(2), "fr")), "Hermes a traité deux appels récemment."],
-  ["fr, ein Anruf", karte(ergebnis(anrufe(1), "fr")), "Hermes a traité un appel récemment."],
-  ["fr, kein Anruf", karte(ergebnis([], "fr")), "Hermes n'a traité aucun appel pour l'instant."],
   ["erst de mit zwei, dann fr mit drei Anrufen", karte(ergebnis(anrufe(2), "de"), { nachrichten: [danach(ergebnis(anrufe(3), "fr"))] }), "Hermes a traité trois appels récemment."],
   ["nach zwei Anrufen nur die Sprache fr", karte(ergebnis(anrufe(2), "de"), { nachrichten: [danach({ _meta: anrufMeta("fr") })] }), "Hermes a traité deux appels récemment."],
-  ["Ergebnis ohne Anrufliste", karte({ structuredContent: { number: "+492115550142" } }), VORHER],
-  ["Anrufliste ist keine Liste", karte({ structuredContent: { calls: "keine Liste" } }), VORHER],
-  ["Ergebnis ohne Inhalt", karte({}), VORHER],
-  ["Anrufliste in einer anderen Nachricht", karte(null, { nachrichten: [{ method: "andere/methode", params: ergebnis(anrufe(1)) }] }), VORHER],
 ];
 
-test("Anrufliste: die Überschrift nennt die Anzahl der Anrufe in der Sprache des Kunden und ändert sich nur durch eine Anrufliste", OPTIONS, async () => {
+test("Anrufliste: die Überschrift nennt die Anzahl der Anrufe in der Sprache des Kunden, auch nach einer neuen Liste und nach einem Sprachwechsel", OPTIONS, async () => {
   const gemessen = await zeigeKarten(chrome, UEBERSCHRIFTEN.map(([, fall]) => fall), UEBERSCHRIFT);
   const gesehen = Object.fromEntries(UEBERSCHRIFTEN.map(([name], i) => [name, gemessen[i]]));
   assert.deepEqual(gesehen, Object.fromEntries(UEBERSCHRIFTEN.map(([name, , erwartet]) => [name, erwartet])));

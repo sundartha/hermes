@@ -200,6 +200,10 @@ test("Doppelanruf: Ein eingehender Anruf und ein Anruf an eine andere Nummer zae
   assert.equal(doppelt([ausgehend("andere", "+491709999999", vorMs(10))]), null);
 });
 
+test("Doppelanruf: Ein Anruf ohne lesbaren Startzeitpunkt zaehlt nicht als doppelt", () => {
+  for (const startedAt of ["quatsch", "", null]) assert.equal(doppelt([ausgehend("unlesbar", ZIEL, startedAt)]), null, JSON.stringify(startedAt));
+});
+
 test("Doppelanruf: Ohne laufende Anrufe oder ohne lesbare Zielnummer gibt es keinen Treffer", () => {
   for (const anrufe of [[], null, {}]) assert.equal(doppelt(anrufe), null, JSON.stringify(anrufe));
   const ohneZiel = [ausgehend("leer", "", vorMs(10)), ausgehend("zahl", 4917, vorMs(10)), ausgehend("fehlt", null, vorMs(10))];

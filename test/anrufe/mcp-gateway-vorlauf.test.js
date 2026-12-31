@@ -120,16 +120,21 @@ for (const { status, body, roh, erwartet } of STATUS_FAELLE) {
   });
 }
 
-test("mcp-gateway-vorlauf: Zeitablauf und Abbruch beim Anrufstart melden CALL_START_UNCONFIRMED, ein Fehler ohne Namen nicht", async () => {
-  for (const name of ["TimeoutError", "AbortError"]) {
+const ABBRUCH_FAELLE = [
+  { name: "TimeoutError", language: "en", erwartet: FEHLERTEXT[MCP_ERROR_CODE.CALL_START_UNCONFIRMED] },
+  { name: "TimeoutError", language: "de", erwartet: FEHLERTEXT[MCP_ERROR_CODE.CALL_START_UNCONFIRMED] },
+  { name: "AbortError", language: "en", erwartet: FEHLERTEXT[MCP_ERROR_CODE.CALL_START_UNCONFIRMED] },
+  { name: "SonstigerFehler", language: "en", erwartet: FEHLERTEXT[MCP_ERROR_CODE.UPSTREAM_UNREACHABLE] },
+  { name: "SonstigerFehler", language: "de", erwartet: FEHLERTEXT[MCP_ERROR_CODE.UPSTREAM_UNREACHABLE] },
+];
+
+test("mcp-gateway-vorlauf: Zeitablauf und Abbruch beim Anrufstart melden CALL_START_UNCONFIRMED, ein anderer Fehler nicht, auch bei deutschem Auftrag auf Englisch", async () => {
+  for (const { name, language, erwartet } of ABBRUCH_FAELLE) {
     antwort = { haengen: true };
-    const result = await mitAbbruch(name, platziere);
-    assert.equal(result.isError, true, name);
-    assert.equal(result.content[0].text, FEHLERTEXT[MCP_ERROR_CODE.CALL_START_UNCONFIRMED], name);
+    const result = await mitAbbruch(name, () => platziere({ ...PLACE_ARGS, language }));
+    assert.equal(result.isError, true, `${name}, ${language}`);
+    assert.equal(result.content[0].text, erwartet, `${name}, ${language}`);
   }
-  antwort = { haengen: true };
-  const andere = await mitAbbruch("SonstigerFehler", platziere);
-  assert.equal(andere.content[0].text, FEHLERTEXT[MCP_ERROR_CODE.UPSTREAM_UNREACHABLE]);
 });
 
 test("mcp-gateway-vorlauf: place_call sendet den Koerper als JSON, ein Abbruch ohne Koerper sendet keinen", async () => {

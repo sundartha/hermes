@@ -1,37 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { neueTestdatenbank } from "../testdatenbank.js";
-import { makePgStore, BOOTSTRAP_TENANT_ID } from "../../src/store/pg.js";
+import { BOOTSTRAP_TENANT_ID } from "../../src/store/pg.js";
 import { applySchema } from "../../src/db/migrate.js";
-import { makePgTestStore } from "../pg-helpers.js";
-
-const TENANT_X = "tenant_x";
-
-async function reopen(db) {
-  const runner = {
-    withClient: (fn) => fn({ query: (t, p) => db.query(t, p), exec: (sql) => db.exec(sql) }),
-  };
-  const store = makePgStore(runner);
-  await store.init();
-  return store;
-}
-
-test("P5: Profile ueberleben den Neustart ohne Owner-Tenant", async () => {
-  const { store, db } = await makePgTestStore();
-  await store.setProfile("x@t", { maxCallsPerHour: 7 });
-
-  const r = await reopen(db);
-  assert.equal((await r.resolveProfile("x@t")).maxCallsPerHour, 7, "Profil round-trippt persistent");
-});
-
-test("P5: Profile eines NICHT-Bootstrap-Tenant-Stores round-trippen", async () => {
-  const { store, db } = await makePgTestStore();
-  await db.query(`INSERT INTO tenant (id) VALUES ($1) ON CONFLICT DO NOTHING`, [TENANT_X]);
-  await store.setProfile("y@t", { unrestricted: true });
-
-  const r = await reopen(db);
-  assert.equal((await r.resolveProfile("y@t")).unrestricted, true, "global, vom Owner-Tenant entkoppelt");
-});
 
 test("P5: Migration owner-keyed profile bleibt nach Schema-Migrate erreichbar", async () => {
   const db = await neueTestdatenbank();

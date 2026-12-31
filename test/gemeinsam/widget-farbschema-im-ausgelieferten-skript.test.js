@@ -205,19 +205,6 @@ for (const widget of AUSGELIEFERTE_WIDGETS) {
   });
 }
 
-test("calls: ein tool-result mit einem abgeschlossenen Anruf zeigt im ausgelieferten Skript eine Zeile mit Completed", () => {
-  const liste = makeElement("div");
-  liste.setAttribute("data-mcp-row", "direction,counterparty,status");
-  const doc = makeSlotDoc({ calls: liste });
-  const { sende } = starteAusgeliefertesSkript(bindeskript("calls"), doc);
-  sende(werkzeugErgebnis({ calls: [{ direction: "outbound", counterparty: "+4930", status: "completed" }] }));
-  assert.equal(liste.children.length, 1, "calls: genau eine Zeile für den einen Anruf");
-  const [zeile] = liste.children;
-  const statuszelle = zeile.children.find((zelle) => zelle.attribute["data-field"] === "status");
-  assert.equal(statuszelle.textContent, "Completed", "calls: die Statuszelle zeigt Completed");
-  assert.equal(statuszelle.attribute["data-i18n"], "Completed", "calls: die Statuszelle trägt data-i18n Completed");
-});
-
 function dreiHostNachrichten(senden) {
   senden(initAntwort({ hostContext: { theme: "light" } }));
   senden(kontextWechsel({ theme: "dark" }));

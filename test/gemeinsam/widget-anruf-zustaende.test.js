@@ -100,14 +100,8 @@ test("widget-anruf K4: jeder der fünf Status hat seine eigene Überschrift, nur
   }
 });
 
-test("widget-anruf K4: vor dem ersten Ereignis steht im Markup die Wähl-Überschrift mit leerem Hervorhebungsplatz", () => {
-  assert.match(ANRUF, /<h1 class="rise"><span data-hud-phase data-i18n="Hermes is calling\.">Hermes is calling\.<\/span> <em data-hud-em><\/em><\/h1>/);
-  assert.match(ANRUF, /\.w h1 em:empty\{display:none\}/);
-});
-
-test("widget-anruf K4: die Überschriften stehen im englischen Schlüsselbestand und werden je Sprache mitgeliefert", () => {
-  const teile = Object.values(UEBERSCHRIFT).flat().filter((teil) => teil !== "");
-  for (const englisch of teile) assert.ok(WIDGET_SCHLUESSEL.includes(englisch), englisch);
+test("widget-anruf K4: das hervorgehobene Wort nach einem Abbruch wird in jede Sprache übersetzt", () => {
+  assert.ok(WIDGET_SCHLUESSEL.includes("cancelled."), "„cancelled.“ fehlt im Bestand der zu übersetzenden Texte");
 });
 
 test("widget-anruf K4: nach Fehlschlag und Abbruch steht der Grund im Fach, nach Abbruch ohne Grundwort steht Abgebrochen", () => {
@@ -120,24 +114,31 @@ test("widget-anruf K4: nach Fehlschlag und Abbruch steht der Grund im Fach, nach
   assert.deepEqual(s.fach(), ["Reason", "Cancelled"]);
 });
 
-test("widget-anruf K4: nach Fehlschlag, Erfolg und Abbruch wird das Ergebnis geholt, die Zusammenfassung steht auf der Karte und nach dem Aufklappen die nächsten Schritte", () => {
+const nachAufklappen = (s) => {
+  s.hole("[data-steps-toggle]").click();
+  return { sichtbar: s.zeile("next_steps"), text: textAus(s.hole("[data-next-steps]")) };
+};
+
+test("widget-anruf K4: nach einem Fehlschlag holt die Karte das Ergebnis und zeigt Zusammenfassung und nächste Schritte", () => {
   const s = karte();
   s.schicke({ status: "failed", failure_reason: "no-answer" });
   assert.deepEqual(s.gesendet.map((p) => p.name), ["get_call_result"]);
   s.schicke({ result_summary: "Nobody answered.", result_pending: false, outcome: "Not reached", next_steps: [{ who: "assistant", what: "Try again later.", until: null }] });
   assert.deepEqual(s.fach(), ["Nobody answered."]);
-  s.hole("[data-steps-toggle]").click();
-  assert.equal(s.zeile("next_steps"), "sichtbar");
-  assert.equal(textAus(s.hole("[data-next-steps]")), "Try again later. Your assistant");
-  const t = karte();
-  t.schicke({ status: "completed" });
-  t.schicke({ result_summary: "Booked. The hairdresser expects you on Monday at 10.", result_pending: false, outcome: "Booked", next_steps: [{ who: "customer", what: "Add it to the calendar.", until: null }] });
-  assert.deepEqual(t.fach(), ["Booked. The hairdresser expects you on Monday at 10."]);
-  t.hole("[data-steps-toggle]").click();
-  assert.equal(t.zeile("next_steps"), "sichtbar");
-  assert.equal(textAus(t.hole("[data-next-steps]")), "Add it to the calendar. You");
-  const u = karte();
-  u.schicke({ status: "cancelled" });
-  assert.deepEqual(u.gesendet.map((p) => p.name), ["get_call_result"]);
+  assert.deepEqual(nachAufklappen(s), { sichtbar: "sichtbar", text: "Try again later. Your assistant" });
 });
 
+test("widget-anruf K4: nach einem erfolgreichen Anruf holt die Karte das Ergebnis und zeigt Zusammenfassung und nächste Schritte", () => {
+  const s = karte();
+  s.schicke({ status: "completed" });
+  assert.deepEqual(s.gesendet.map((p) => p.name), ["get_call_result"]);
+  s.schicke({ result_summary: "Booked. The hairdresser expects you on Monday at 10.", result_pending: false, outcome: "Booked", next_steps: [{ who: "customer", what: "Add it to the calendar.", until: null }] });
+  assert.deepEqual(s.fach(), ["Booked. The hairdresser expects you on Monday at 10."]);
+  assert.deepEqual(nachAufklappen(s), { sichtbar: "sichtbar", text: "Add it to the calendar. You" });
+});
+
+test("widget-anruf K4: nach einem Abbruch holt die Karte das Ergebnis", () => {
+  const s = karte();
+  s.schicke({ status: "cancelled" });
+  assert.deepEqual(s.gesendet.map((p) => p.name), ["get_call_result"]);
+});

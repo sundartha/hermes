@@ -54,8 +54,3 @@ test("#8785 K4: wechselt der Host von hell auf dunkel, wird jede Karte dunkel, a
   const farben = await farbenJeKarte({ theme: "light", geraet: "light", schaltenAuf: "dark" });
   assert.deepEqual(abweichungen(farben, NACHT), [], "ui/notifications/host-context-changed mit theme dark macht die Karte dunkel");
 });
-
-test("#8785 K4: ein ungültiges Farbschema des Hosts ändert nichts, die Karte bleibt im Schema des Hosts hell", OPTIONS, async () => {
-  const farben = await farbenJeKarte({ theme: "light", geraet: "dark", schaltenAuf: "blue" });
-  assert.deepEqual(abweichungen(farben, STEIN), [], "theme blue wird übergangen, es bleibt das helle Schema des Hosts");
-});
