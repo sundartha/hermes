@@ -103,6 +103,13 @@
   }
 }
 
+/* Am Handy bekommt das Feld die ganze Breite, damit die E-Mail-Adresse hineinpasst. Der Knopf steht darunter. */
+@media (max-width: 559.98px) {
+  .kb-form input {
+    flex-basis: 100%;
+  }
+}
+
 .kb .kb-waehlen {
   margin-top: 16px;
 }

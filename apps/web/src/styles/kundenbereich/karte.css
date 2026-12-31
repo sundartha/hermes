@@ -67,6 +67,11 @@
   overflow-wrap: anywhere;
 }
 
+/* Der Teil ab dem @ bleibt zusammen. Eine zu lange Adresse bricht so zuerst vor dem @ um. */
+#kb-email-wert > span {
+  display: inline-block;
+}
+
 .kb .kb-tun {
   display: inline-flex;
   grid-area: 1 / 2 / 3 / 3;
