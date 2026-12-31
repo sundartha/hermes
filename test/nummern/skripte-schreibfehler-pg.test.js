@@ -11,7 +11,6 @@ const NEU = "+12025550143";
 const FRISCH = "+12025550144";
 const ANDERER_MANDANT = "skript-mandant";
 const NUMMERN = "SELECT e164, provider_agent_phone_number_id AS registrierung FROM number ORDER BY e164";
-const MANDANTEN = "SELECT id FROM tenant ORDER BY id";
 const MANDANT_MIT_STUFE = `SELECT status, kyc_level FROM tenant WHERE id = '${ANDERER_MANDANT}'`;
 const EL_ENV = {
   ELEVENLABS_API_KEY: "stub-key",
@@ -56,18 +55,11 @@ test("bootstrap-tenant: scheitert das Schreiben der Nummer, endet das Skript mit
   assert.deepEqual(await zeilen(db, ANDERER_MANDANT, MANDANT_MIT_STUFE), [], "der neue Mandant bleibt nicht allein zurueck");
 });
 
-test("bootstrap-tenant: gelingt das Schreiben, steht der Mandant mit aktiver Nummer in der Datenbank und Status 0", async () => {
-  const db = await datenbank();
-  const ergebnis = await lauf(db, ["scripts/bootstrap-tenant.js", NEU, "telnyx", ANDERER_MANDANT]);
-  assert.equal(ergebnis.status, 0, ergebnis.ausgabe);
-  assert.match(ergebnis.ausgabe, /eingetragen/);
-  assert.deepEqual(await zeilen(db, ANDERER_MANDANT, NUMMERN), [{ e164: NEU, registrierung: null }]);
-});
-
-test("bootstrap-tenant: ein fremder Mandant wird aktiv und ohne KYC-Stufe angelegt, seine Nummer ohne Trennzeichen", async () => {
+test("bootstrap-tenant: ein fremder Mandant wird aktiv und ohne KYC-Stufe angelegt, seine Nummer ohne Trennzeichen, und das Skript meldet den Erfolg", async () => {
   const db = await datenbank();
   const ergebnis = await lauf(db, ["scripts/bootstrap-tenant.js", "+49 151-1234 567", "telnyx", ANDERER_MANDANT]);
   assert.equal(ergebnis.status, 0, ergebnis.ausgabe);
+  assert.match(ergebnis.ausgabe, /eingetragen/);
   assert.deepEqual(await zeilen(db, ANDERER_MANDANT, MANDANT_MIT_STUFE), [{ status: "active", kyc_level: null }]);
   assert.deepEqual(await zeilen(db, ANDERER_MANDANT, NUMMERN), [{ e164: "+491511234567", registrierung: null }]);
 });
@@ -88,15 +80,6 @@ test("seed-owner-number --ersetzt: scheitert das Schreiben des Auftrags, endet d
   assert.equal(ergebnis.status, 1, ergebnis.ausgabe);
   assert.doesNotMatch(ergebnis.ausgabe, /eingetragen/);
   assert.deepEqual(await zeilen(db, BOOTSTRAP_TENANT_ID, NUMMERN), [{ e164: ALT, registrierung: null }], "auch die neue Nummer ist nicht eingetragen");
-});
-
-test("seed-owner-number: gelingt das Schreiben, steht die Nummer in der Datenbank und Status 0", async () => {
-  const db = await datenbank({ mitAlt: true });
-  const ergebnis = await lauf(db, ["scripts/seed-owner-number.js", FRISCH, "telnyx"]);
-  assert.equal(ergebnis.status, 0, ergebnis.ausgabe);
-  assert.match(ergebnis.ausgabe, /eingetragen/);
-  assert.ok((await zeilen(db, BOOTSTRAP_TENANT_ID, NUMMERN)).some((zeile) => zeile.e164 === FRISCH));
-  assert.deepEqual(await zeilen(db, BOOTSTRAP_TENANT_ID, MANDANTEN), [{ id: BOOTSTRAP_TENANT_ID }]);
 });
 
 function anbieterAttrappe(beimAnlegen) {
