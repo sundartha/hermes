@@ -19,6 +19,7 @@ import taverne from "./welt/taverne.html?raw";
 import taverneVorn from "./welt/taverne-vorn.html?raw";
 import senat from "./welt/senat.html?raw";
 import senatVorn from "./welt/senat-vorn.html?raw";
+import senatBank from "./welt/senat-bank.html?raw";
 import garten from "./welt/garten.html?raw";
 import gartenVorn from "./welt/garten-vorn.html?raw";
 import sterne from "./welt/sterne.html?raw";
@@ -52,6 +53,7 @@ const dachVon = (ort) => ({ ...daecher[ort], ziegel: eigen("fZg") });
         {figuren.orte["ort-senat"].map((figur) => <Figur figur={figur} />)}
         <span class="f-zzz f-zk" style="left:9.6em;top:15.4em">z<i>z</i><em>z</em></span>
         <Telefon teil="telefon-kleopatra" lage={telefone["ort-senat"]} nameSchluessel="tag.kleopatra" unter="Alexandria" live="tag.sprichtFuerDich" bild="bueste-cleopatra.png" rund ton="#1f5a5c" uhr="14:20" />
+        <svg class="f-svg f-vorn f-bank" viewBox="0 0 160 100"><Fragment set:html={senatBank} /></svg>
       </Ort>
       <Ort teil="ort-garten" x={810} hinten={eigen(garten)} vorn={eigen(gartenVorn)}>
         {figuren.orte["ort-garten"].map((figur) => <Figur figur={figur} />)}

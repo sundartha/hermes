@@ -28,7 +28,7 @@ function ortInDerWelt(lage, stand) {
 
 function verschiebung(lage, kamera, stand) {
   const { em } = kamera.mass;
-  if (!stehtInDerWelt(lage)) return [0, ((lage.tief ?? 0) + (1 - kamera.zoomBei(stand)) * KOEPFE_HOCH) * em];
+  if (!stehtInDerWelt(lage)) return [0, ((lage.tief ?? 0) + (1 - kamera.zoomBei(stand)) * KOEPFE_HOCH + kamera.tiefBei(stand)) * em];
   return kamera.imBild(stand, ...ortInDerWelt(lage, stand)).map((wert) => wert * em);
 }
 
