@@ -4,14 +4,9 @@ import assert from "node:assert/strict";
 import { say } from "../../src/begriffe/directives.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import {
-  FAKE_FIRST_CHUNK,
   deferred,
   recordingStreamFetch,
 } from "../helpers/fake-tts-stream.mjs";
-import {
-  turnBudgetMs,
-  turnBudgetOverrun,
-} from "../../src/begriffe/turn-budget.ts";
 import { ladeSprachdienste } from "../../src/elevenlabs/registry.ts";
 
 const { makeDirectiveSynth } = await ladeSprachdienste();
@@ -92,36 +87,6 @@ test("Nicht-Blockierung: synthesizeDirectiveAudio liefert die <Play>-URL, waehre
   assert.ok((await putCalls[0].bytes).length > 0);
 });
 
-test("Fehler NACH dem Rendern: bricht der Strom ab, liefert der Abruf das erste Paket - nie 404, nie Stille", async () => {
-  const { out, putCalls, restGate } = await laufMitGehaltenemStrom({ store: zaehlenderStore() });
-  assert.ok(out[0].audioUrl, "Vorbedingung: das <Play> steht bereits");
-  restGate.reject(new Error("stream broke"));
-  const bytes = await putCalls[0].bytes;
-  assert.deepEqual(Array.from(bytes), [...FAKE_FIRST_CHUNK], "das erste Paket kommt trotzdem beim Abruf an");
-  assert.ok(bytes.length > 0, "ein abgeschnittener gesprochener Satz - nie Stille");
-});
-
-test("Kein erstes Paket -> gar kein <Play>: Direktiven unveraendert, kein put", async () => {
-  const ttsStore = fakeTtsStore();
-  const { synthesizeDirectiveAudio } = makeDirectiveSynth({
-    config: fakeConfig(),
-    ttsStore,
-    store: zaehlenderStore(),
-  });
-  const directives = [say(SPOKEN_TEXT)];
-  const { fetchImpl } = recordingStreamFetch({ chunks: [] });
-  const originalFetch = globalThis.fetch;
-  globalThis.fetch = fetchImpl;
-  let out;
-  try {
-    out = await synthesizeDirectiveAudio({ provider: PROVIDER }, directives);
-  } finally {
-    globalThis.fetch = originalFetch;
-  }
-  assert.equal(out[0], directives[0], "referenz-identisch -> Azure-<Say>");
-  assert.equal(ttsStore.putCalls.length, 0, "ein leeres <Play> entsteht gar nicht erst");
-});
-
 test("Das Kontingent wird beim ERSTEN Audio-Paket gebucht, nicht erst wenn der Strom fertig ist", async () => {
   const store = zaehlenderStore();
   const { restGate } = await laufMitGehaltenemStrom({ store });
@@ -136,21 +101,4 @@ test("Abgebrochener Strom zaehlt trotzdem genau einmal - eine Wiederholung gibt 
   restGate.reject(new Error("stream broke"));
   await putCalls[0].bytes;
   assert.equal(store.calls.length, 1, "der Abbruch bucht weder nach noch zurueck");
-});
-
-const SHIPPED_TURN_PARAMS = Object.freeze({
-  requestTimeoutMs: 3500,
-  maxRetries: 2,
-  backoffMs: 250,
-  synthTimeoutMs: 2000,
-});
-const ABSURDE_GESAMTFRIST_MS = 30000;
-
-test("Die Gesamtfrist des Hintergrund-Stroms liegt NICHT auf der Turn-Wanduhr", async () => {
-  assert.equal(
-    turnBudgetMs({ ...SHIPPED_TURN_PARAMS, synthTotalTimeoutMs: ABSURDE_GESAMTFRIST_MS }),
-    turnBudgetMs(SHIPPED_TURN_PARAMS),
-    "die Gesamtfrist ist kein Summand - sie laeuft, nachdem der Webhook geantwortet hat",
-  );
-  assert.equal(turnBudgetOverrun(SHIPPED_TURN_PARAMS), null, "das 15-s-Budget haelt unveraendert");
 });

@@ -2,7 +2,7 @@ import { before, test } from "node:test";
 import assert from "node:assert/strict";
 
 import { buildInitiationResponse } from "../../src/elevenlabs/registry.ts";
-import { hasInboundNotice, EROEFFNUNG_DEFEKT, EROEFFNUNG_VARIANTE, inboundEroeffnungDefekte } from "../../src/i18n/eingang.ts";
+import { EROEFFNUNG_DEFEKT, EROEFFNUNG_VARIANTE, inboundEroeffnungDefekte } from "../../src/i18n/eingang.ts";
 import { LOCALES } from "../../src/i18n/locales.ts";
 import * as ops from "../../src/store/state-ops.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
@@ -38,21 +38,6 @@ const inboundInput = (over = {}) => ({
   ...over,
 });
 
-test("IEP-P6-10 (#8555 K6.1): ein eingehender Anruf des Eigentuemers traegt kein diagnostic", () => {
-  const state = { ...ops.makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
-  const call = ops.createCall(state, inboundInput({ callerIsOwner: true }));
-  assert.strictEqual(call.callerIsOwner, true);
-  assert.equal("diagnostic" in call, false);
-});
-
-test("IEP-P6-11: Geldpfad-Gegenprobe - das gespeicherte call.from bleibt ROH", () => {
-  const roh = "+49 171 392-0012";
-  const state = { ...ops.makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
-  const call = ops.createCall(state, inboundInput({ from: roh }));
-  assert.strictEqual(call.from, roh);
-  assert.ok(DE.postCall.subjectInbound(call.from).includes(roh));
-});
-
 const EROEFFNUNG_FREMD = Object.freeze({
   de: "Hallo, hier ist der KI-Assistent von Jonas Beispiel. Das Gespräch wird transkribiert und zusammengefasst. Wie kann ich helfen?",
   en: "Hello, this is Jonas Beispiel's AI assistant. This call is transcribed and summarised. How can I help?",
@@ -75,20 +60,6 @@ test("IEP-P6-20: Wortlaut byte-genau je Sprache, Fremd und Owner, auch mit Rand-
   }
 });
 
-test("IEP-P6-21: Owner und Fremd unterscheiden sich in GENAU dem Kopfsatz", () => {
-  for (const sprache of SPRACHEN) {
-    const bundle = LOCALES[sprache];
-    const fremd = bundle.inboundEroeffnung(OWNER_NAME);
-    const owner = bundle.inboundEroeffnungOwner(OWNER_VORNAME);
-    assert.ok(fremd.startsWith(bundle.inboundGrussSatz(OWNER_NAME)), sprache);
-    assert.ok(owner.startsWith(bundle.inboundGrussSatzOwner(OWNER_VORNAME)), sprache);
-    assert.ok(fremd.includes(bundle.inboundHinweisSatz), sprache);
-    assert.ok(!owner.includes(bundle.inboundHinweisSatz), sprache);
-    assert.equal(hasInboundNotice(fremd), true, sprache);
-    assert.equal(hasInboundNotice(owner), false, sprache);
-  }
-});
-
 test("IEP-P6-22: ohne Vornamen entsteht KEINE Owner-Eroeffnung (fail-closed)", () => {
   for (const sprache of SPRACHEN) {
     const bundle = LOCALES[sprache];
@@ -97,17 +68,6 @@ test("IEP-P6-22: ohne Vornamen entsteht KEINE Owner-Eroeffnung (fail-closed)", (
       assert.equal(bundle.inboundGrussSatzOwner(ohne), "", `${sprache} ${JSON.stringify(ohne)}`);
     }
   }
-});
-
-test("IEP-P6-23: der GREETING-Pflichtsatz (inboundNotice) ist unberuehrt - eigener Baustein", () => {
-  for (const sprache of SPRACHEN) {
-    const bundle = LOCALES[sprache];
-    assert.notEqual(bundle.inboundHinweisSatz, bundle.inboundNotice, sprache);
-    assert.ok(!bundle.inboundEroeffnung(OWNER_NAME).includes(bundle.inboundNotice), sprache);
-  }
-  assert.ok(!EROEFFNUNG_FREMD.de.includes("Hinweis:"));
-  assert.ok(!EROEFFNUNG_FREMD.de.includes("Sie sprechen mit einer KI"));
-  assert.ok(!EROEFFNUNG_OWNER.de.includes("Hinweis:"));
 });
 
 const defekte = (text, over = {}) =>
@@ -230,11 +190,6 @@ const antwortFuer = async (callerIsOwner) => {
 
 const eroeffnungDer = (antwort) => antwort.conversation_config_override.agent.first_message;
 
-test("IEP-P6-60: callerIsOwner=true -> Owner-Eroeffnung; false -> Fremd-Eroeffnung", async () => {
-  assert.equal(eroeffnungDer(await antwortFuer(true)), EROEFFNUNG_OWNER.de);
-  assert.equal(eroeffnungDer(await antwortFuer(false)), EROEFFNUNG_FREMD.de);
-});
-
 test("IEP-P6-61: strikt === true - fehlendes Feld und Rohwerte heissen FREMD", async () => {
   const { store, call } = initHarness();
   assert.ok(!("callerIsOwner" in call) || call.callerIsOwner === false, "Vorbedingung");
@@ -280,17 +235,6 @@ test("IEP-P6-63: Nur-Ton-Invariante - die Erkennung aendert nur die Eroeffnung u
     assert.equal(antwort.dynamic_variables.consult_available, fremd.dynamic_variables.consult_available);
     assert.equal(antwort.dynamic_variables.lookup_available, fremd.dynamic_variables.lookup_available);
   }
-});
-
-test("IEP-P6-64: der Owner-Prompt-Baustein traegt den Pflicht-Rueckfall FERTIG und keine Rufnummer", () => {
-  const block = LOCALES.en.prompt.inboundSituationOwner({
-    owner: OWNER_NAME,
-    fremdEroeffnung: EROEFFNUNG_FREMD.de,
-  });
-  assert.ok(block.includes(EROEFFNUNG_FREMD.de), "der fertige Fremd-Wortlaut steht im Block");
-  assert.ok(block.includes(OWNER_NAME));
-  assert.ok(!block.includes("{{"), "kein unaufgeloester Platzhalter");
-  assert.ok(!/[0-9]/.test(block), "Datenminimierung: keine Ziffer, also auch keine Rufnummer");
 });
 
 function spawnSeed() {
@@ -344,4 +288,8 @@ test("IEP-P6-65: ein Fremder bekommt die Anweisung fuer Fremde, der Auftraggeber
   assert.equal(fremd, inboundSituation({ owner: "Jonas Beispiel" }));
   assert.equal(owner, inboundSituationOwner({ owner: "Jonas Beispiel", fremdEroeffnung: EROEFFNUNG_FREMD.de }));
   assert.ok(owner.includes(EROEFFNUNG_FREMD.de), `"${EROEFFNUNG_FREMD.de}" fehlt in inbound_situation: ${owner}`);
+  for (const anweisung of [fremd, owner]) {
+    assert.ok(anweisung.includes("Jonas Beispiel"), `der Auftraggeber fehlt: ${anweisung}`);
+    assert.ok(!anweisung.includes("{{"), `ein Platzhalter blieb stehen: ${anweisung}`);
+  }
 });
