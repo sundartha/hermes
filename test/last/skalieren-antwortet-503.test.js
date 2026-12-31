@@ -29,6 +29,7 @@ for (const [fall, istPassiert] of [
   ["in der ersten Stufe", ({ stufen }) => stufen >= 1],
   ["zwischen der letzten Stufe und der Schrumpfphase", ({ auftraege }) => auftraege >= 2],
   ["in der Schrumpfphase", ({ schrumpfphasen }) => schrumpfphasen >= 1],
+  ["erst 30 s nach dem Ende der Last, so lange wartet der Ersatz-Server auf eine Antwort,", ({ seitLastendeMs }) => seitLastendeMs >= 30_000],
 ]) {
   test(`Skalieren: beantwortet Hermes ${fall} drei Aufrufe der Anbieter mit 503, ist der Lauf rot und nennt Zahl und Pfade, ohne die 503 von vorher`, async (t) => {
     const { code, urteil, seite } = await laufeBisZumErgebnis(t, { ersatzStatus: (stand) => ({ fehlerVonHermes: istPassiert(stand) ? DREI_MEHR : VOR_DEM_LAUF }) });
@@ -49,6 +50,7 @@ test("Skalieren: hat Hermes den Anbietern nur vor dem Lauf mit 503 geantwortet, 
 
 for (const [fall, ersatzStatus] of [
   ["nennt der Ersatz-Server die Fehler von Hermes nicht", () => ({ fehlerVonHermes: undefined })],
+  ["startet der Ersatz-Server mitten im Lauf neu und zählt wieder ab null", ({ schrumpfphasen }) => ({ startkennung: schrumpfphasen === 0 ? "erster-start" : "zweiter-start", fehlerVonHermes: [] })],
   ["antwortet der Ersatz-Server ab der Schrumpfphase nicht mehr lesbar", ({ schrumpfphasen }) => (schrumpfphasen === 0 ? {} : Response.json({}, { status: 500 }))],
 ]) {
   test(`Skalieren: ${fall}, ist der Lauf rot mit „503-Antworten nicht gemessen“`, async (t) => {

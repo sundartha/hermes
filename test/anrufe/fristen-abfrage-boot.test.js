@@ -93,6 +93,7 @@ const abrufMeldungen = new EventEmitter();
 const fristenBeimAbruf = [];
 umgebungSetzen();
 const { warteBis } = await import("../pg-helpers.js");
+const { offeneArbeitAbwarten } = await import("../../src/utils/eingang.ts");
 const db = await datenbankAnlegen(() => store);
 const echtesError = console.error.bind(console);
 console.error = (...teile) => {
@@ -169,6 +170,7 @@ test("Kriterium 5: scheitert das Schreiben der Frist, steht der Fehler mit Anruf
 });
 
 const frischFaellig = async (db, id) => {
+  await offeneArbeitAbwarten();
   await imMandanten(db, "UPDATE call SET status = 'active' WHERE id = $1", [id]);
   await alsMandant(db, (sql) => setzeFrist(sql, { callId: id, art: "abfrage", inZeit: "-1 minute" }));
 };
@@ -184,7 +186,7 @@ test("Kriterium 5: fuehrt dieser Prozess die Abfrage-Kette eines Anrufs schon, s
   assert.equal(abrufeVon(ANRUF_KETTE), 2);
 });
 
-test("Kriterium 5: ist die Abfrage-Kette eines Anrufs in diesem Prozess zu Ende, fragt der Boot-Takt bei erneut faelliger Frist wieder ab", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Kriterium 5: ist die Abfrage-Kette eines Anrufs in diesem Prozess zu Ende, fragt der Boot-Takt bei erneut faelliger Frist genau ein zweites Mal ab", { timeout: ZEITGRENZE_MS }, async (t) => {
   await fremderAnruf(db, ANRUF_NEU);
   await warteBis(t, { quellen: [testdatenbankAenderungen] }, async () => {
     const [gelesen] = await imMandanten(db, "SELECT status, billed_at FROM call WHERE id = $1", [ANRUF_NEU]);
@@ -194,7 +196,10 @@ test("Kriterium 5: ist die Abfrage-Kette eines Anrufs in diesem Prozess zu Ende,
   (await store.leseCall(ANRUF_NEU)).status = "active";
   await frischFaellig(db, ANRUF_NEU);
   await abgerufen(t, () => abrufeVon(ANRUF_NEU) === 2);
+  await einenTaktAbwarten(t, "sonde_g");
+  await einenTaktAbwarten(t, "sonde_h");
   await beenden(db, ANRUF_NEU);
+  assert.equal(abrufeVon(ANRUF_NEU), 2);
 });
 
 test("Kriterium 5: ist der Anruf einer faelligen Abfrage beim Start der Abfrage schon aus der Datenbank verschwunden, fragt der Boot-Takt nicht an und meldet keinen Fehler", { timeout: ZEITGRENZE_MS }, async (t) => {

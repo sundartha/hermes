@@ -49,7 +49,6 @@ const GESPRAECH_S = 240;
 const ENDE_NACH_S = 90;
 const CAP_S = 400;
 const EINMAL = 1;
-const ZWEIMAL = 2;
 
 function seedBudgetInboundCall(state, { answeredVorS }) {
   const call = ops.createCall(state, {
@@ -73,7 +72,7 @@ function seedWartenderInboundCall(state) {
 
 function seedRueckfallCall(state) {
   const call = seedInboundElCall(state, { answeredVorS: GESPRAECH_S });
-  ops.markInboundElFallback(state, call.id, new Date().toISOString());
+  ops.markInboundElFallback(state, call.id, jetztDatum().toISOString());
   return call;
 }
 
@@ -325,8 +324,10 @@ const FRISTEN_TAKT_MS = 40;
 const FRISCH_BEANTWORTET_S = 5;
 const KURZE_FRIST_S = 3600;
 
-function gebundenerSeed({ answeredVorS = FRISCH_BEANTWORTET_S, maxDurationS = KURZE_FRIST_S, extra = {} } = {}) {
-  const answeredAt = isoVor(answeredVorS);
+function seedImRueckfall() {
+  const jetztMs = Date.now();
+  const answeredAt = isoVor(FRISCH_BEANTWORTET_S, jetztMs);
+  const zurueckgefallenUm = isoVor(0, jetztMs);
   return seedState({
     settings: { allowSummaries: false },
     calls: [
@@ -339,12 +340,12 @@ function gebundenerSeed({ answeredVorS = FRISCH_BEANTWORTET_S, maxDurationS = KU
         twilioSid: TRAEGER_SID,
         answeredAt,
         startedAt: answeredAt,
-        maxDurationS,
+        maxDurationS: KURZE_FRIST_S,
         costProfile: EL_INBOUND,
         elevenlabsConversationId: CONV_ID,
-        elBoundAt: new Date().toISOString(),
+        elBoundAt: answeredAt,
+        elFallbackAt: zurueckgefallenUm,
         fristAbfrageAt: answeredAt,
-        ...extra,
       }),
     ],
   });
@@ -375,15 +376,18 @@ const postSpawnStatus = (srv, status) =>
     headers: { "content-type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({ CallStatus: status }).toString(),
   });
-const zeilenMit = (srv, marke) => srv.stdout.split(marke).length - EINMAL;
 
 test("IEL-B5-18: Neustart waehrend RUECKFALL - Status-Callback schliesst wie heute ab, kein Abruf, kein Marker", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const seed = gebundenerSeed({ extra: { elFallbackAt: new Date().toISOString() } });
-  await mitServer({ env: {}, seed }, async ({ srv, attrappe }) => {
+  await mitServer({ env: {}, seed: seedImRueckfall() }, async ({ srv, attrappe }) => {
+    await srv.hintergrund.anhalten();
+    await srv.hintergrund.starte("fristen");
+    await srv.hintergrund.abwarten();
+    assert.deepEqual(attrappe.gets(), [], "ein Anruf im Rueckfall wird nicht bei ElevenLabs abgefragt, obwohl seine Abfrage faellig ist");
+
     await postSpawnStatus(srv, "completed");
     const erster = spawnCall(await srv.warteBis(t, standMit(srv, (state) => Boolean(spawnCall(state).billedAt))));
     await postSpawnStatus(srv, "completed");
-    await srv.warteBis(t, () => zeilenMit(srv, "[voice/status]") >= ZWEIMAL);
+    await srv.hintergrund.abwarten();
 
     const call = spawnCall(await srv.leseSpeicher());
     assert.equal(attrappe.gets().length, 0);

@@ -424,6 +424,40 @@ jobs:
       ART: skalieren
     steps: *art_fahren
 
+  skalieren_kommentar:
+    name: Ergebnis von skalieren an Issue 10370 schreiben
+    needs: skalieren
+    if: ${{ always() && needs.skalieren.result != 'skipped' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Node 22 und npm ci
+        uses: ./.github/actions/node-npm-ci
+        with:
+          web: "false"
+
+      - name: Ergebnis von skalieren laden
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: lasttest-skalieren
+          path: lasttest-ergebnis
+
+      - name: Bericht oder Grund des Abbruchs als Kommentar senden
+        env:
+          AUSGANG: ${{ needs.skalieren.result }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/last/skalieren-kommentar.mjs lasttest-ergebnis
+
   zurueckstellen:
     name: Staging in den Normalmodus zurückstellen
     needs: [reihe, kurz, last, spitze, stress, dauer, ausfall, aufraeumen, grenzen, skalieren]
