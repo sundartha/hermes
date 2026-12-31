@@ -48,7 +48,7 @@ If a call reports a `failure_reason` starting with `not-placed`, do not retry. T
 
 ## Feedback
 
-`send_feedback` sends a wish, a problem or praise about Hermes to the team that builds it. Show the user the exact text first and send it only once they agree. Set `reply_by_email` to true only if the user said that the team may answer by email.
+`send_feedback` sends a wish, a problem or praise about Hermes to the team that builds it. Show the user the exact text first and send it only once they agree. Allow a reply by email only if the user said so.
 
 ## Pricing
 
