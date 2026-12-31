@@ -11,6 +11,9 @@ const KOPF_IM_SCHLAFZIMMER = 0.62;
 const SCHLAFZIMMER_ZOOM_MINDESTENS = 0.72;
 const HANDY_SCHMALER_ALS_PX = 520;
 const KOPF_AM_HANDY = 0.78;
+const GESPRAECH_GROSS_BIS = 28;
+const GESPRAECH_KLEINER_JE = 0.015;
+const GESPRAECH_ZOOM_MINDESTENS = 0.68;
 
 export function ankerAmTitel({ breite, fensterBreite, vonDerMitteZumTelefon, telefonBreite }) {
   const luft = LUFT * fensterBreite;
@@ -40,6 +43,8 @@ export function kopfAmBett({ fensterPx, breite }, { links, telefonBreite, kopf }
   return passtDaneben && fensterPx >= HANDY_SCHMALER_ALS_PX ? kopf : Math.min(kopf, links + KOPF_AM_HANDY * breite);
 }
 
+export const zoomBeimGespraech = (tasten) => Math.min(1, Math.max(GESPRAECH_ZOOM_MINDESTENS, 1 - (tasten - GESPRAECH_GROSS_BIS) * GESPRAECH_KLEINER_JE));
+
 export function ankerBeiDerRede({ breite, ortX }, { mitte, mittigBis, linksHoechstens, rechts }) {
   const mittig = mitte + breite / HALB;
   const rechterRand = mittig >= mittigBis ? mittig : (rechts.find((rand) => rand - breite <= linksHoechstens) ?? rechts.at(-1));
@@ -67,7 +72,8 @@ export function gemesseneAnker({ orte, lage }) {
   };
   return {
     bettRuecktUm: (mass) => (lage.bett ? kopfBei(mass) - lage.bett.kopf : 0),
-    rede: ({ breite }, ortX) => ankerBeiDerRede({ breite, ortX }, lage.senat),
+    gespraech: ({ tasten }) => ({ "zoom": zoomBeimGespraech(tasten) }),
+    rede: ({ breite, tasten }, ortX) => ankerBeiDerRede({ "breite": breite / zoomBeimGespraech(tasten), ortX }, lage.senat),
     tafel: ({ breite }) => tafelImBild(lage.tafel, breite),
     titel({ em, breite }, mitteX) {
       const { links, telefonBreite } = telefonAufDerSaeule(em);

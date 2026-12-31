@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { ankerAmTitel, ankerBeiDerRede, ankerImSchlafzimmer, kopfAmBett, zoomImSchlafzimmer } from "../src/scripts/geschichte/anker.js";
+import { ankerAmTitel, ankerBeiDerRede, ankerImSchlafzimmer, kopfAmBett, zoomBeimGespraech, zoomImSchlafzimmer } from "../src/scripts/geschichte/anker.js";
+import { hebung } from "../src/scripts/geschichte/kamera.js";
 import { istNieAngeschnitten } from "../src/scripts/geschichte/statisten.js";
 import { tafelImBild } from "../src/scripts/geschichte/tafel.js";
 
@@ -39,6 +40,24 @@ describe("Geschichte: Ein Telefon ist ganz zu sehen oder gar nicht", () => {
     { name: "Im halben Fenster passen beide ohnehin ins Bild: Das Bett bleibt an seinem Platz", windowPx: 900, width: 110, head: 90 },
   ]) {
     test(name, () => assert.equal(rounded(kopfAmBett({ fensterPx: windowPx, breite: width }, { links: 10, telefonBreite: 16, kopf: 90 })), head));
+  }
+});
+
+describe("Geschichte: Personen und Telefone stehen über den Tasten", () => {
+  for (const { name, buttons, table, lift } of [
+    { name: "Die Tasten enden unter der Tischkante: Die Szene bleibt stehen", buttons: 12, table: 20, lift: 0 },
+    { name: "Die Tasten reichen genau bis zur Tischkante: Die Szene bleibt stehen", buttons: 20, table: 20, lift: 0 },
+    { name: "Safaris Leiste schiebt die Tasten über die Tischkante: Die Szene steigt um den Rest", buttons: 33, table: 20, lift: 13 },
+  ]) {
+    test(name, () => assert.equal(hebung(buttons, table), lift));
+  }
+
+  for (const { name, buttons, zoom } of [
+    { name: "Die Tasten liegen tief: Taverne und Senat bleiben in voller Größe", buttons: 28, zoom: 1 },
+    { name: "Die Tasten liegen höher: Taverne und Senat werden kleiner, damit das Gespräch über den Köpfen Platz hat", buttons: 38, zoom: 0.85 },
+    { name: "Die Tasten liegen sehr hoch: Kleiner als 68 Prozent werden Taverne und Senat nicht", buttons: 60, zoom: 0.68 },
+  ]) {
+    test(name, () => assert.equal(rounded(zoomBeimGespraech(buttons)), zoom));
   }
 });
 

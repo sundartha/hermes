@@ -112,9 +112,9 @@
 }
 
 /* Der Boden geht unter dem Rahmen weiter, so weit wie der Rand der Bühne (--bu). Eine Einheit der Zeichnung ist größer als 1px,
-   --bu Einheiten decken den Rand also immer. */
+   --bu Einheiten decken den Rand also immer. Die 30px darüber hinaus füllen den Platz, um den kamera.js die Szene über die Tasten hebt. */
 .f-boden {
-  height: calc(10px + var(--bu, 0px));
+  height: calc(40px + var(--bu, 0px));
 }
 
 .f-vorn {

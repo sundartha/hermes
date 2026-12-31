@@ -1,7 +1,7 @@
 {
   "halte": [
-    [0, -90, "titel", 1, 0], [0.03, -90, "titel", 1, 0], [0.1, 82.5, 0.5, 1, 0], [0.28, 82.5, 0.5, 1, 0], [0.35, 352.5, 0.5, 1, 0],
-    [0.5, 352.5, 0.5, 1, 0], [0.584, 620, 0.5, 1, 0], [0.78, 620, 0.5, 1, 0], [0.85, 890.5, 0.5, 0.885, 0], [1, 890.5, 0.5, 0.885, 0]
+    [0, -90, "titel", 1, 74.4], [0.03, -90, "titel", 1, 74.4], [0.1, 82.5, 0.5, 1, 84], [0.28, 82.5, 0.5, 1, 84], [0.35, 352.5, 0.5, 1, 80],
+    [0.5, 352.5, 0.5, 1, 80], [0.584, 620, 0.5, 1, 89], [0.78, 620, 0.5, 1, 89], [0.85, 890.5, 0.5, 0.885, 86], [0.952, 890.5, 0.5, 0.885, 86], [1, 890.5, 0.5, 0.885, 86]
   ],
   "schildHoehe": 7.2,
   "sonne": { "x": [[0, 98], [0, 138]], "zug": [0, 1], "weich": false, "tief": -16, "hub": 66, "start": 0.1, "bogen": 0.9 },
@@ -49,10 +49,10 @@
   ],
   "hoch": {
     "halte": [
-      [0, -70, 0.5, 1, 0], [0.03, -70, 0.5, 1, 0], [0.1, "telefonAmBett", "telefonAmBett", "telefonAmBett", 0], [0.184, "telefonAmBett", "telefonAmBett", "telefonAmBett", 0],
-      [0.236, "telefonAmBett", "telefonAmBett", "telefonAmBett", 0], [0.266, "telefonAmBett", "telefonAmBett", "telefonAmBett", 0],
-      [0.35, 336.4, 0.13, 1, 0], [0.494, 336.4, 0.13, 1, 0], [0.584, 614, "rede", 1, 0],
-      [0.778, 614, "rede", 1, 0], [0.85, "tafel", 0.506, "tafel", 0], [1, "tafel", 0.494, "tafel", 0]
+      [0, -70, 0.5, 1, 74.4], [0.03, -70, 0.5, 1, 74.4], [0.1, "telefonAmBett", "telefonAmBett", "telefonAmBett", 84], [0.184, "telefonAmBett", "telefonAmBett", "telefonAmBett", 84],
+      [0.236, "telefonAmBett", "telefonAmBett", "telefonAmBett", 84], [0.266, "telefonAmBett", "telefonAmBett", "telefonAmBett", 84],
+      [0.35, 336.4, 0.13, "gespraech", 80], [0.494, 336.4, 0.13, "gespraech", 80], [0.584, 614, "rede", "gespraech", 81.6],
+      [0.778, 614, "rede", "gespraech", 81.6], [0.85, "tafel", 0.506, "tafel", 86], [0.952, "tafel", 0.506, "tafel", 86], [1, "tafel", 0.494, "tafel", 86]
     ],
     "bett": { "kopf": 110 },
     "senat": { "mitte": 620, "mittigBis": 700, "linksHoechstens": 590, "rechts": [691, 684, 664] },
