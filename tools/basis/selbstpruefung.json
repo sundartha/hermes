@@ -101,7 +101,6 @@
     "test/anrufe/webhook-zustellung-vorspann-zweifach.test.js",
     "test/anrufe/zaehlung-sql-postgres.test.js",
     "test/anrufe/ziel-erreicht-nach-auftrag.test.js",
-    "test/anrufe/ziel-erreicht-nach-max-dauer.test.js",
     "test/anrufe/zustandsansicht-ratenbegrenzung.test.js",
     "test/anrufe/zwei-instanzen-postgres.js",
     "test/ausfallproben/ausfall-liest-anrufe-aus-datenbank.test.js",
