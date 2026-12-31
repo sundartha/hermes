@@ -1,54 +1,47 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { makeCallFinish } from "../../src/anrufe/eingang.ts";
-import { LOCALES, SUPPORTED_LANGUAGES } from "../../src/i18n/locales.ts";
-import { seedCall } from "../helpers.js";
+import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
+import { LOCALES } from "../../src/i18n/locales.ts";
+import { makePgTestStore } from "../pg-helpers.js";
 
-function makeHarness({ summarizeCall, planSummarySms, smsCapture, notifyCapture }) {
-  const config = { billing: { paymentEnabled: false, smsCostCents: 0 }, privacy: {} };
-  const store = {
-    withStoreLock: (fn) => fn(),
-    releaseOutboundReserve: async () => {},
-    addNotification: (title, body, callId) => notifyCapture.push({ title, body, callId }),
-    purgeTranscript: () => {},
-    tenantContext: () => ({ settings: { agentName: "Hermes" } }),
-    recordUsageEventBestaetigt: async () => {},
-    markSummarySmsSent: () => {},
-    markBilled: () => {},
-    markInboxEntry: () => {},
-  };
-  return makeCallFinish({
+const ZIEL = "+4915112345678";
+const MELDUNGEN_SQL = "SELECT title, body FROM notification WHERE call_id = $1";
+
+const abschluss = (store) =>
+  makeCallFinish({
     store,
-    config,
-    metering: { recordVoiceMinuteMeter: () => {}, reconcileVoiceBudget: () => {} },
-    messaging: () => ({
-      sendSms: async ({ body }) => smsCapture.push(body),
-    }),
-    summarizeCall,
-    planSummarySms,
+    config: { billing: { paymentEnabled: false, smsCostCents: 0 }, privacy: {} },
+    metering: { recordVoiceMinuteMeter: async () => {}, reconcileVoiceBudget: async () => {} },
+    messaging: () => ({ sendSms: async () => {} }),
+    summarizeCall: async () => null,
+    planSummarySms: () => ({ send: false, reason: null }),
     audit: () => {},
   });
+
+async function abgebrochenerAnruf(store, language) {
+  const { id } = store.createCall({ direction: "outbound", from: "+15005550006", to: ZIEL, goal: "Termin", tenantId: BOOTSTRAP_TENANT_ID, provider: "telnyx", language });
+  await store.persistCall(id);
+  await store.endCallRecord(id, "cancelled");
+  return store.leseCall(id);
 }
 
-for (const lang of SUPPORTED_LANGUAGES) {
-  test(`P11-P1 ${lang}: abgebrochener Call -> Notification-Titel aus LOCALES[lang].postCall`, async () => {
-    const notifyCapture = [];
-    const call = seedCall({ language: lang, status: "cancelled", transcript: [] });
-    const callFinish = makeHarness({
-      summarizeCall: async () => null,
-      planSummarySms: () => ({ send: false, reason: null }),
-      smsCapture: [],
-      notifyCapture,
+const ABBRUCH_JE_SPRACHE = [
+  { sprache: "de", titel: "Anruf abgebrochen", text: "+4915112345678 (Status: cancelled)" },
+  { sprache: "fr", titel: "Appel annulé", text: "+4915112345678 (statut : cancelled)" },
+  { sprache: "en", titel: "Call cancelled", text: "+4915112345678 (status: cancelled)" },
+];
+
+test("P11-P1: Wird ein Anruf abgebrochen, bekommt der Kunde genau eine Meldung in der Sprache des Anrufs", async (t) => {
+  const { store, db } = await makePgTestStore();
+  for (const { sprache, titel, text } of ABBRUCH_JE_SPRACHE)
+    await t.test(sprache, async () => {
+      const call = await abgebrochenerAnruf(store, sprache);
+      await abschluss(store).finishCall(call);
+      const { rows } = await db.query(MELDUNGEN_SQL, [call.id]);
+      assert.deepEqual(rows, [{ title: titel, body: text }]);
     });
-    await callFinish.finishCall(call);
-    assert.equal(notifyCapture.length, 1);
-    assert.equal(notifyCapture[0].title, LOCALES[lang].postCall.cancelledTitle);
-    assert.equal(
-      notifyCapture[0].body,
-      LOCALES[lang].postCall.statusBody(call.to, "cancelled"),
-    );
-  });
-}
+});
 
 test("P11-P3 DE-Gegenprobe byte-genau: cancelledTitle/subjectOutbound/summaryTitle", () => {
   const t = LOCALES.de.postCall;

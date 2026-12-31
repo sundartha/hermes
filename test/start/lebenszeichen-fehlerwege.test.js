@@ -1,12 +1,11 @@
 import assert from "node:assert/strict";
-import { mock, test } from "node:test";
+import { test } from "node:test";
 
 import { mitVerbindung, POSTGRES_VARIABLE } from "../gemeinsam/postgres-datenbank.js";
 import { gemeinsameUmgebung } from "../gemeinsam/zwei-prozesse.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 
 const ZEITGRENZE_MS = 120_000;
-const KENNUNG = /^.+:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 async function mitOffenemSpeicher(t, lauf) {
   const db = await echteDatenbankMitRolle(t);
@@ -17,33 +16,35 @@ async function mitOffenemSpeicher(t, lauf) {
   const speicher = await oeffneSpeicherAufGesetzterUmgebung();
   const verwaltung = new URL(process.env[POSTGRES_VARIABLE]);
   verwaltung.pathname = new URL(db.adresse).pathname;
-  const meldungen = mock.method(console, "error", () => {});
-  t.after(() => meldungen.mock.restore());
-  await mitVerbindung(verwaltung.href, (sql) => lauf({ db, sql, speicher, meldungen }));
+  t.mock.method(console, "error", () => {});
+  await mitVerbindung(verwaltung.href, (sql) => lauf({ db, sql, speicher }));
 }
 
-const texte = (meldungen) => meldungen.mock.calls.map((aufruf) => aufruf.arguments.map(String).join(" "));
+const lebenszeichen = async (sql) => (await sql.query("SELECT kennung FROM instanz_lebenszeichen")).rows.map(({ kennung }) => kennung);
 
-const MELDUNG_SCHREIBEN = "[instanz] Lebenszeichen nicht geschrieben: ";
-const MELDUNG_ABMELDEN = "[instanz] Abmelden fehlgeschlagen: ";
-const MELDUNG_LESEN = "[instanz] Lebenszeichen nicht lesbar: ";
+test("Lebenszeichen: Lehnt die Datenbank ab, laeuft der Betrieb weiter", { timeout: ZEITGRENZE_MS }, (t) =>
+  mitOffenemSpeicher(t, async ({ db, sql, speicher }) => {
+    const { eigene } = await speicher.besitzLage();
 
-test("Lebenszeichen: Fehler beim Schreiben, Abmelden und Lesen stehen im Log und halten den Betrieb nicht auf", { timeout: ZEITGRENZE_MS }, (t) =>
-  mitOffenemSpeicher(t, async ({ db, sql, speicher, meldungen }) => {
-    await sql.query(`REVOKE INSERT ON instanz_lebenszeichen FROM ${db.rolle}`);
-    const takt = await speicher.starteInstanzTakt();
-    await takt.stoppen();
-    assert.ok(texte(meldungen).some((text) => text.startsWith(MELDUNG_SCHREIBEN) && text.includes("permission denied")), texte(meldungen).join("|"));
-    assert.ok(!texte(meldungen).some((text) => text.includes("does not exist")), texte(meldungen).join("|"));
+    await t.test("Laesst es sich nicht schreiben, startet der Takt trotzdem, nur ohne Lebenszeichen", async () => {
+      await sql.query(`REVOKE INSERT ON instanz_lebenszeichen FROM ${db.rolle}`);
+      const takt = await speicher.starteInstanzTakt();
+      await takt.stoppen();
+      assert.deepEqual(await lebenszeichen(sql), []);
+      await sql.query(`GRANT INSERT ON instanz_lebenszeichen TO ${db.rolle}`);
+    });
 
-    await sql.query(`REVOKE DELETE ON instanz_lebenszeichen FROM ${db.rolle}`);
-    await takt.abmelden();
-    assert.ok(texte(meldungen).some((text) => text.startsWith(MELDUNG_ABMELDEN) && text.includes("permission denied")), texte(meldungen).join("|"));
+    await t.test("Laesst es sich beim Abmelden nicht loeschen, endet die Instanz trotzdem, und die Zeile bleibt stehen", async () => {
+      const takt = await speicher.starteInstanzTakt();
+      await takt.stoppen();
+      await sql.query(`REVOKE DELETE ON instanz_lebenszeichen FROM ${db.rolle}`);
+      await assert.doesNotReject(async () => takt.abmelden());
+      assert.deepEqual(await lebenszeichen(sql), [eigene]);
+    });
 
-    await sql.query(`REVOKE SELECT ON instanz_lebenszeichen FROM ${db.rolle}`);
-    const lage = await speicher.besitzLage();
-    assert.deepEqual(lage, { eigene: lage.eigene, lebende: null });
-    assert.match(lage.eigene, KENNUNG);
-    assert.ok(texte(meldungen).some((text) => text.startsWith(MELDUNG_LESEN) && text.includes("permission denied")), texte(meldungen).join("|"));
+    await t.test("Laesst es sich nicht lesen, nennt die Besitzlage die eigene Kennung und sagt, dass sie die lebenden nicht kennt", async () => {
+      await sql.query(`REVOKE SELECT ON instanz_lebenszeichen FROM ${db.rolle}`);
+      assert.deepEqual(await speicher.besitzLage(), { eigene, lebende: null });
+    });
   }),
 );

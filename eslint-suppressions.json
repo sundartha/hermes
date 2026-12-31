@@ -314,14 +314,6 @@
       "count": 1
     }
   },
-  "test/anmeldung/probe-auth-table.test.js": {
-    "complexity": {
-      "count": 1
-    },
-    "no-restricted-syntax": {
-      "count": 1
-    }
-  },
   "test/anmeldung/web-auth-pg.test.js": {
     "no-restricted-syntax": {
       "count": 12

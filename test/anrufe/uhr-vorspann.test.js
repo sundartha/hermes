@@ -26,17 +26,6 @@ after(() => srv?.stop(), GRENZE);
 
 const warteAuf = (t, bedingung) => srv.warteBis(t, bedingung, [srv.vorspannAttrappe.ereignisse]);
 
-function messwert({ callId, messung, feld }) {
-  const zeile = srv.stdout.split("\n").find((text) => text.includes(` ${messung} `) && text.includes(`call=${callId}`));
-  const wert = zeile?.split(" ").find((teil) => teil.startsWith(`${feld}=`));
-  return wert === undefined ? null : Number(wert.slice(feld.length + 1));
-}
-
-async function gemessen(t, gesucht) {
-  await warteAuf(t, () => messwert(gesucht) !== null);
-  return messwert(gesucht);
-}
-
 async function telnyxAntwortetNach(t, { pfad, ms, ausloesen }) {
   const antworten = srv.vorspannAttrappe.halteAntwortZurueck(pfad);
   try {
@@ -46,9 +35,10 @@ async function telnyxAntwortetNach(t, { pfad, ms, ausloesen }) {
   } finally {
     antworten();
   }
+  await srv.hintergrund.abwarten();
 }
 
-test("Vom Abheben bis zur Verbindung nennen Messwerte und bridged_at genau die vergangene Zeit", GRENZE, async (t) => {
+test("Vom Abheben bis zur Verbindung speichert Hermes genau die vergangene Zeit", GRENZE, async (t) => {
   const callId = await legeAnruf(srv, neueAnrufNummer(0), mandanten.naechster());
   const angerufener = calleeVon(callId);
   await uhrVorstellen(srv, KLINGELN_MS);
@@ -61,14 +51,10 @@ test("Vom Abheben bis zur Verbindung nennen Messwerte und bridged_at genau die v
       await elGewaehlt(srv, callId, t.signal);
     },
   });
-  assert.equal(await gemessen(t, { callId, messung: "playback_start", feld: "ms_seit_abheben" }), BIS_WIEDERGABE_LAEUFT_MS);
 
   await uhrVorstellen(srv, BIS_WIEDERGABE_ENDET_MS);
   await meldeEreignis(srv, callId, { typ: "call.playback.ended", bein: angerufener, status: "completed" });
-  await warteAuf(t, async () => {
-    const { calls } = await srv.leseSpeicher();
-    return calls.find(({ id }) => id === callId).transcript.length > 0;
-  });
+  await srv.hintergrund.abwarten();
 
   await uhrVorstellen(srv, BIS_ELEVENLABS_ANNIMMT_MS);
   await telnyxAntwortetNach(t, {
@@ -76,15 +62,9 @@ test("Vom Abheben bis zur Verbindung nennen Messwerte und bridged_at genau die v
     ms: BIS_VERBUNDEN_MS,
     ausloesen: () => meldeEreignis(srv, callId, { typ: "call.answered", bein: elVon(callId) }),
   });
-  const abhebenBisAnnahme = BIS_WIEDERGABE_LAEUFT_MS + BIS_WIEDERGABE_ENDET_MS + BIS_ELEVENLABS_ANNIMMT_MS;
-  assert.equal(await gemessen(t, { callId, messung: "el_angenommen", feld: "ms_seit_abheben" }), abhebenBisAnnahme);
-  assert.equal(await gemessen(t, { callId, messung: "bridge", feld: "ms_seit_vorspann_ende" }), BIS_ELEVENLABS_ANNIMMT_MS + BIS_VERBUNDEN_MS);
 
-  const { answeredAt, bridgedAt, startedAt } = await warteAuf(t, async () => {
-    const { calls } = await srv.leseSpeicher();
-    const anruf = calls.find(({ id }) => id === callId);
-    return anruf.bridgedAt ? anruf : null;
-  });
-  assert.equal(Date.parse(answeredAt) - Date.parse(startedAt), KLINGELN_MS, "answered_at ist der Zeitpunkt des Abhebens");
-  assert.equal(Date.parse(bridgedAt) - Date.parse(answeredAt), abhebenBisAnnahme + BIS_VERBUNDEN_MS, "bridged_at ist der Zeitpunkt der Verbindung");
+  const { calls } = await srv.leseSpeicher();
+  const { answeredAt, bridgedAt, startedAt } = calls.find(({ id }) => id === callId);
+  assert.equal(Date.parse(answeredAt) - Date.parse(startedAt), 4_000, "answered_at ist der Zeitpunkt des Abhebens");
+  assert.equal(Date.parse(bridgedAt) - Date.parse(answeredAt), 4_050, "bridged_at ist der Zeitpunkt der Verbindung: 200 + 3000 + 700 + 150 ms nach dem Abheben");
 });

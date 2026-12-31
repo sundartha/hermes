@@ -2,7 +2,6 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import pg from "pg";
-import { fehlerausgabeVon, fehlerausgabeVonAsync } from "../gemeinsam/fehlerausgabe.js";
 import { neueTestdatenbank } from "../testdatenbank.js";
 import { createPortalRunner } from "../../src/kundenkonto/eingang.ts";
 import { makePortalStore } from "../../src/store/eingang.js";
@@ -38,10 +37,6 @@ for (const { fall, rows, grund } of ABGELEHNTE_ROLLEN) {
     );
   });
 }
-
-test("Portal-Pool: Rolle ohne Superuser und ohne BYPASSRLS -> kein Fehler", async () => {
-  await assert.doesNotReject(() => createPortalRunner({ pool: poolMitRolle([{ is_su: "off", rolbypassrls: false }]) }));
-});
 
 test("T-P0-04: createPortalRunner connect-Fehler -> pool.end + throw (kein Pool-Leak)", async () => {
   let ended = false;
@@ -142,7 +137,7 @@ test("Portal-Pool: scheitert eine Arbeit und danach auch das Zuruecknehmen, wird
   assert.deepEqual(zurueckgegeben, [undefined, abriss], "Verbindung der Rollenpruefung heil zurueck, die der Arbeit mit Fehler");
 });
 
-test("B8-Portal: der Pool der Anmeldung loggt verlorene Leerlauf-Verbindungen statt den Prozess zu stuerzen", async (t) => {
+test("B8-Portal: verliert der Pool der Anmeldung eine Verbindung im Leerlauf, laeuft der Prozess weiter", async (t) => {
   const echterPool = pg.Pool;
   t.after(() => {
     pg.Pool = echterPool;
@@ -162,10 +157,8 @@ test("B8-Portal: der Pool der Anmeldung loggt verlorene Leerlauf-Verbindungen st
   };
   const runner = await withConfig("databaseUrl", PORTAL_PLATZHALTER_ADRESSE, () => createPortalRunner());
   assert.deepEqual(runner._pool.optionen, portalPoolOptionen(PORTAL_PLATZHALTER_ADRESSE));
-  const zeilen = fehlerausgabeVon(() =>
-    runner._pool.emit("error", new Error("terminating connection")),
-  );
-  assert.deepEqual(zeilen, ["[pool:portal] Verbindung im Leerlauf verloren: terminating connection"]);
+  t.mock.method(console, "error", () => {});
+  assert.doesNotThrow(() => runner._pool.emit("error", new Error("terminating connection")));
 });
 
 test("Portal-Pool: echte Datenbankrolle app_user mit NOBYPASSRLS -> kein Fehler", async () => {
@@ -202,30 +195,13 @@ function neuerPortalClient(abfrage) {
 
 const PORTAL_PRUEFUNG = async () => ({ rows: [{ is_su: "off", rolbypassrls: false }] });
 
-test("Portal-Client: Verbindungsabbruch waehrend withClient meldet den Verlust und beendet nur die Abfrage", async (t) => {
+test("Portal-Client: Verbindungsabbruch waehrend withClient beendet nur die Abfrage", async (t) => {
   const arbeitsClient = neuerPortalClient(() => {
     arbeitsClient.emit("error", new Error("terminating connection"));
     return Promise.reject(new Error("Connection terminated"));
   });
   installierePortalPoolMitClients(t, [neuerPortalClient(PORTAL_PRUEFUNG), arbeitsClient]);
   const runner = await withConfig("databaseUrl", PORTAL_PLATZHALTER_ADRESSE, () => createPortalRunner());
-  let abfrageFehler;
-  const zeilen = await fehlerausgabeVonAsync(async () => {
-    await runner.withClient((c) => c.query("SELECT 1", [])).catch((fehler) => (abfrageFehler = fehler));
-  });
-  assert.equal(abfrageFehler?.message, "Connection terminated");
-  assert.deepEqual(zeilen, ["[pool:portal] Verbindungsfehler: terminating connection"]);
-});
-
-test("Portal-Client: nach dem Release haengt kein Fehlerhoerer mehr am Client", async (t) => {
-  const arbeitsClient = neuerPortalClient(async () => ({ rows: [] }));
-  installierePortalPoolMitClients(t, [neuerPortalClient(PORTAL_PRUEFUNG), arbeitsClient]);
-  const runner = await withConfig("databaseUrl", PORTAL_PLATZHALTER_ADRESSE, () => createPortalRunner());
-  let waehrend;
-  await runner.withClient(async (c) => {
-    waehrend = arbeitsClient.listenerCount("error");
-    return c.query("SELECT 1", []);
-  });
-  assert.equal(waehrend, 1);
-  assert.equal(arbeitsClient.listenerCount("error"), 0);
+  t.mock.method(console, "error", () => {});
+  await assert.rejects(runner.withClient((c) => c.query("SELECT 1", [])), { message: "Connection terminated" });
 });

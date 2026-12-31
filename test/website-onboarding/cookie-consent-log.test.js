@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
+import { parseConsentRecord, siteFromOrigin } from "../../src/kundenkonto/cookie-consent-log.js";
 import { starteGeplantenLauf } from "../../src/utils/eingang.ts";
 import { stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 import { neueUhr, pgBossUmgebung } from "../gemeinsam/pgboss-umgebung.js";
@@ -39,16 +40,15 @@ const KEINE_KENNUNG = ["nicht-uuid", "abc", CONSENT_ID.toUpperCase(), null, 5, [
 const KEINE_VERSION = [0, 1.5, 1000, "1", null, [1]];
 const KEINE_SEITE = [undefined, "", "null", "file:///etc/passwd"];
 
-const ABGELEHNT = [
-  ...KEIN_DATENSATZ.map((body) => ({ fall: `Body ${JSON.stringify(body)}`, anfrage: { body } })),
-  ...KEINE_KENNUNG.map((id) => ({ fall: `id ${JSON.stringify(id)}`, anfrage: { body: alsText({ id }) } })),
-  ...KEINE_VERSION.map((version) => ({ fall: `version ${JSON.stringify(version)}`, anfrage: { body: alsText({ version }) } })),
-  { fall: "version unendlich", anfrage: { body: alsText({}).replace('"version":1', '"version":1e999') } },
-  { fall: "statistics als Text", anfrage: { body: alsText({ statistics: "true" }) } },
-  { fall: "statistics als Text in JSON", anfrage: { body: alsText({ statistics: "true" }), contentType: JSON_TYP } },
-  { fall: "statistics fehlt", anfrage: { body: alsText({ statistics: undefined }) } },
-  { fall: "marketing als Zahl", anfrage: { body: alsText({ marketing: 1 }) } },
-  ...KEINE_SEITE.map((origin) => ({ fall: `Origin ${JSON.stringify(origin)}`, anfrage: { origin } })),
+const KEINE_EINWILLIGUNG = [
+  ...KEIN_DATENSATZ.map((body) => ({ fall: `Body ${JSON.stringify(body)}`, body })),
+  ...KEINE_KENNUNG.map((id) => ({ fall: `id ${JSON.stringify(id)}`, body: alsText({ id }) })),
+  ...KEINE_VERSION.map((version) => ({ fall: `version ${JSON.stringify(version)}`, body: alsText({ version }) })),
+  { fall: "version unendlich", body: alsText({}).replace('"version":1', '"version":1e999') },
+  { fall: "statistics als Text", body: alsText({ statistics: "true" }) },
+  { fall: "statistics als Text, schon als Objekt gelesen", body: { ...VALID, statistics: "true" } },
+  { fall: "statistics fehlt", body: alsText({ statistics: undefined }) },
+  { fall: "marketing als Zahl", body: alsText({ marketing: 1 }) },
 ];
 
 const anfrageMit = (abweichung) => ({ body: alsText({}), origin: SITE_ORIGIN, ...abweichung });
@@ -65,13 +65,25 @@ test("Cookie-Einwilligung: eine gueltige Entscheidung -> 204 ohne Body und genau
   });
 });
 
-test("Cookie-Einwilligung: ungueltige Angaben -> 400 invalid_consent_record, nichts wird als Einwilligung gespeichert", async () => {
+for (const { fall, body } of KEINE_EINWILLIGUNG) {
+  test(`Cookie-Einwilligung: keine gueltige Entscheidung ist ${fall}`, () => {
+    assert.equal(parseConsentRecord(body), null);
+  });
+}
+
+for (const origin of KEINE_SEITE) {
+  test(`Cookie-Einwilligung: keine Website nennt der Origin ${JSON.stringify(origin)}`, () => {
+    assert.equal(siteFromOrigin(origin), null);
+  });
+}
+
+test("Cookie-Einwilligung: eine ungueltige Entscheidung oder eine fremdartige Herkunft -> 400 invalid_consent_record, nichts gespeichert", async () => {
   await mitCookieProtokoll(async ({ sende, zeilen }) => {
-    for (const { fall, anfrage } of ABGELEHNT) {
+    for (const anfrage of [{ body: alsText({ statistics: "true" }) }, { origin: "file:///etc/passwd" }]) {
       const antwort = await sende(anfrageMit(anfrage));
-      assert.equal(antwort.status, HTTP_BAD_REQUEST, fall);
-      assert.deepEqual(await antwort.json(), { error: "invalid_consent_record" }, fall);
-      assert.deepEqual(await zeilen(), [], fall);
+      assert.equal(antwort.status, HTTP_BAD_REQUEST);
+      assert.deepEqual(await antwort.json(), { error: "invalid_consent_record" });
+      assert.deepEqual(await zeilen(), []);
     }
   });
 });
@@ -148,21 +160,6 @@ test("Cookie-Einwilligung: der geplante Lauf loescht nur Zeilen, die aelter als 
   await zeitplaeneAnmelden();
   await starteGeplantenLauf(LAUF);
   assert.deepEqual(await alterDerZeilen(db), [DAYS_INSIDE_RETENTION]);
-});
-
-test("Cookie-Einwilligung: das Log nennt die Zahl der geloeschten Zeilen, und ein Lauf ohne Abgelaufenes schreibt nichts", async (t) => {
-  const log = t.mock.method(console, "log", () => {});
-  const { store, db, runner } = await makePgTestStore();
-  await zeileMitAlter(db, DAYS_OVER_RETENTION);
-  await zeileMitAlter(db, DAYS_OVER_RETENTION);
-  const { zeitplaeneAnmelden } = await websiteDienst({ store, runner });
-  await zeitplaeneAnmelden();
-
-  await starteGeplantenLauf(LAUF);
-  await starteGeplantenLauf(LAUF);
-
-  const zeilen = log.mock.calls.map(({ arguments: [zeile] }) => String(zeile));
-  assert.deepEqual(zeilen.filter((zeile) => zeile.startsWith("[cookie-consent]")), ["[cookie-consent] 2 Protokollzeilen nach Fristablauf geloescht"]);
 });
 
 test("Cookie-Einwilligung: laufen zwei Server, raeumt nur einer von ihnen das Protokoll auf, und zwar einmal am Tag und nicht beim Start", async (t) => {

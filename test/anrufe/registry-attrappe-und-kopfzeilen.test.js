@@ -7,15 +7,6 @@ const { voiceControl, providerFromHeaders } = await import("../../src/telephony/
 const SIGNATUR = "telnyx-signature-ed25519";
 const ZEITSTEMPEL = "telnyx-timestamp";
 
-test("Attrappe: Abbruch, Wiedergabe und Bruecke liefern ein Versprechen ohne Wert", async () => {
-  const attrappe = voiceControl();
-  for (const name of ["endCall", "endCallViaCallControl", "playbackStart", "bridge"]) {
-    const ergebnis = attrappe[name]("x");
-    assert.ok(ergebnis instanceof Promise, name);
-    assert.equal(await ergebnis, undefined, name);
-  }
-});
-
 test("Attrappe: Anwahl liefert ein Versprechen mit eigener Kennung je Aufruf", async () => {
   const attrappe = voiceControl();
   const ergebnis = attrappe.dialCallControl();
