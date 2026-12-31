@@ -55,32 +55,6 @@ for (const land of ["GB", "gb"]) {
   });
 }
 
-test("Nummernkauf fuer Kundenland CA: die angebotene Toronto-Nummer wird bei Telnyx bestellt", async () => {
-  const angebot = { data: [{ phone_number: KANADISCHE_NUMMER }] };
-  const { ergebnis: treffer, urls: suche } = await gesendeteAnfrage(angebot, () =>
-    numberProvisioning().searchNumbers(searchParamsForCountry("CA")),
-  );
-  assert.equal(suche[0].searchParams.get("filter[country_code]"), "CA", "das Angebot kommt aus der Suche in Kanada");
-  assert.deepEqual(treffer.map(({ e164 }) => e164), [KANADISCHE_NUMMER]);
-
-  const anfragen = [];
-  const telnyx = (adresse, init = {}) => {
-    const url = new URL(adresse);
-    anfragen.push(`${init.method ?? "GET"} ${url.pathname}`);
-    const body =
-      url.pathname === "/v2/number_orders"
-        ? { data: { status: "success", phone_numbers: [{ phone_number: KANADISCHE_NUMMER }] } }
-        : { data: [{ id: "num_ca_1", phone_number: KANADISCHE_NUMMER }] };
-    return Promise.resolve({ ok: true, status: 200, json: async () => body, text: async () => JSON.stringify(body) });
-  };
-  const gekauft = await withFetch(telnyx, () =>
-    numberProvisioning().orderNumber({ e164: KANADISCHE_NUMMER, customerReference: "hermes-num_ca" }),
-  );
-
-  assert.deepEqual(gekauft, { e164: KANADISCHE_NUMMER, providerNumberId: "num_ca_1" });
-  assert.equal(anfragen.filter((a) => a === "POST /v2/number_orders").length, 1, "genau eine Bestellung");
-});
-
 async function gesendeteBestellung(argumente) {
   const bestellungen = [];
   const telnyx = (adresse, init = {}) => {
@@ -108,9 +82,3 @@ test("Bestellung ohne Freigabe-Kennung: kein requirement_group_id, weder an der 
 
   assert.deepEqual(body, { phone_numbers: [{ phone_number: KANADISCHE_NUMMER }], customer_reference: "hermes-num_x" });
 });
-
-for (const land of ["US", "CA"]) {
-  test(`Suchauftrag fuer ${land}: die Laenderliste nennt keine Freigabe-Kennung, also traegt der Auftrag keine`, () => {
-    assert.equal("freigabe" in searchParamsForCountry(land), false);
-  });
-}

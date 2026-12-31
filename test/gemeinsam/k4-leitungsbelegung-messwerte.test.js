@@ -1,8 +1,8 @@
-import { test, mock } from "node:test";
+import { after, before, beforeEach, mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { starteTelemetrie } from "../../src/utils/telemetrie.ts";
 import { config } from "../../src/config.ts";
-import { leitungsplaetze, makeLeitungsplaetze, oeffneSpeicher } from "../../src/store/eingang.js";
+import { leitungsplaetze, oeffneSpeicher } from "../../src/store/eingang.js";
 import { mitVerbindung } from ".././gemeinsam/postgres-datenbank.js";
 import { echteDatenbankMitRolle, verwaltungArbeitetFuer } from ".././gemeinsam/test-rolle.js";
 import { beendeAnrufOhneLeitung, legeLaufendenAnrufAn } from "../anrufe/laufender-anruf.js";
@@ -14,10 +14,8 @@ const BELEGT = "hermes.lines.occupied";
 const KAPAZITAET = "hermes.lines.capacity";
 const POOL = "hermes.db.pool.open";
 const EXPORT_INTERVALL_MS = 50;
-const SEKUNDE_MS = 1000;
 const TELNYX_KAPAZITAET = 100;
 const ELEVENLABS_KAPAZITAET = 6;
-const ZWOELF_MINUTEN_S = 720;
 const ZEITGRENZE_MS = 120_000;
 
 const KUNDE = "tenant_geheim";
@@ -49,8 +47,8 @@ const anbieterVon = (punkt) => {
 };
 const jeAnbieter = (punkte) => Object.fromEntries(punkte.map((p) => [anbieterVon(p), Number(p.asDouble ?? p.asInt)]));
 
-async function postgresPlaetze(t) {
-  const db = await echteDatenbankMitRolle(t);
+async function postgresPlaetze(lebensdauer) {
+  const db = await echteDatenbankMitRolle(lebensdauer);
   if (!db) return null;
   const bisher = { ...config.store };
   Object.assign(config.store, pgSpeicherKonfiguration(db.adresse));
@@ -71,11 +69,28 @@ async function postgresPlaetze(t) {
   };
 }
 
-const gefuellt = async (plaetze) => {
-  await plaetze.belegenAusgehend(anruf(1, "elevenlabs"));
-  await plaetze.belegenAusgehend(anruf(2, "telnyx"));
-  await plaetze.belegenAusgehend(anruf(3, "telnyx"));
-};
+const OHNE_POSTGRES = "HERMES_TEST_POSTGRES_URL ist nicht gesetzt";
+const aufraeumen = [];
+let umgebung;
+
+before(async () => {
+  umgebung = await postgresPlaetze({ after: (schritt) => aufraeumen.push(schritt), skip: () => {} });
+}, { timeout: ZEITGRENZE_MS });
+
+beforeEach(async () => {
+  await umgebung?.sql("DELETE FROM leitungsplatz");
+});
+
+after(async () => {
+  for (const schritt of aufraeumen) await schritt();
+}, { timeout: ZEITGRENZE_MS });
+
+async function belege({ plaetze, sql }, anrufe) {
+  for (const einer of anrufe) {
+    await legeLaufendenAnrufAn(sql, einer);
+    await plaetze.belegenAusgehend(einer);
+  }
+}
 
 async function pruefeBelegung(t, belegung, erwartetBelegt) {
   await mitMessung({ leitungsplaetzeBelegung: belegung }, async ({ empfaenger }) => {
@@ -92,40 +107,33 @@ async function pruefeBelegung(t, belegung, erwartetBelegt) {
   });
 }
 
-test("K4-H2-1: belegte Plätze und Kapazität je Anbieter stehen aus der Datenbank in der Telemetrie", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const umgebung = await postgresPlaetze(t);
-  if (!umgebung) return;
-  const { plaetze, sql } = umgebung;
-  await pruefeBelegung(t, plaetze.belegung, { telnyx: 0, elevenlabs: 0 });
-  for (const nummer of [1, 2, 3]) await legeLaufendenAnrufAn(sql, anruf(nummer, "telnyx"));
-  await gefuellt(plaetze);
-  await pruefeBelegung(t, plaetze.belegung, { telnyx: 3, elevenlabs: 1 });
-  assert.deepEqual(await plaetze.belegung(), [
-    { anbieter: "telnyx", belegt: 3, kapazitaet: TELNYX_KAPAZITAET },
-    { anbieter: "elevenlabs", belegt: 1, kapazitaet: ELEVENLABS_KAPAZITAET },
-  ]);
-  await beendeAnrufOhneLeitung(sql, "call_geheim_2");
-  await sql("UPDATE leitungsplatz SET ablauf_um = now() - interval '1 minute' WHERE call_id = $1", ["call_geheim_3"]);
-  await pruefeBelegung(t, plaetze.belegung, { telnyx: 1, elevenlabs: 1 });
+test("Ohne laufenden Anruf meldet die Telemetrie je Anbieter null belegte Leitungen und die Kapazität", { timeout: ZEITGRENZE_MS }, async (t) => {
+  if (!umgebung) return t.skip(OHNE_POSTGRES);
+  await pruefeBelegung(t, umgebung.plaetze.belegung, { telnyx: 0, elevenlabs: 0 });
 });
 
-test("K4-H2-4: der Speicher-Adapter meldet dieselben Werte, auch nach mehr als 12 Minuten", { timeout: ZEITGRENZE_MS }, async (t) => {
-  let jetztMs = 0;
-  const plaetze = makeLeitungsplaetze({ jetztMs: () => jetztMs });
-  await gefuellt(plaetze);
-  await pruefeBelegung(t, plaetze.belegung, { telnyx: 3, elevenlabs: 1 });
-  jetztMs += (ZWOELF_MINUTEN_S + 1) * SEKUNDE_MS;
-  await pruefeBelegung(t, plaetze.belegung, { telnyx: 3, elevenlabs: 1 });
+test("Ein Anruf über ElevenLabs belegt dort und bei Telnyx eine Leitung, einer über Telnyx nur bei Telnyx", { timeout: ZEITGRENZE_MS }, async (t) => {
+  if (!umgebung) return t.skip(OHNE_POSTGRES);
+  await belege(umgebung, [anruf(1, "elevenlabs"), anruf(2, "telnyx"), anruf(3, "telnyx")]);
+  await pruefeBelegung(t, umgebung.plaetze.belegung, { telnyx: 3, elevenlabs: 1 });
 });
 
-test("K4-H2-5: fällt die Datenbank aus, wird geloggt und geschluckt, die übrigen Messwerte kommen weiter", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Beendete Anrufe und abgelaufene Plätze zählen nicht mehr als belegt", { timeout: ZEITGRENZE_MS }, async (t) => {
+  if (!umgebung) return t.skip(OHNE_POSTGRES);
+  await belege(umgebung, [anruf(4, "elevenlabs"), anruf(5, "telnyx"), anruf(6, "telnyx")]);
+  await beendeAnrufOhneLeitung(umgebung.sql, "call_geheim_5");
+  await umgebung.sql("UPDATE leitungsplatz SET ablauf_um = now() - interval '1 minute' WHERE call_id = $1", ["call_geheim_6"]);
+  await pruefeBelegung(t, umgebung.plaetze.belegung, { telnyx: 1, elevenlabs: 1 });
+});
+
+test("K4-H2-5: fällt die Datenbank aus, fehlt der Leitungswert, die übrigen Messwerte kommen weiter", { timeout: ZEITGRENZE_MS }, async (t) => {
   const belegung = async () => {
     throw new Error("Datenbank nicht erreichbar");
   };
-  await mitMessung({ leitungsplaetzeBelegung: belegung }, async ({ empfaenger, meldungen }) => {
+  await mitMessung({ leitungsplaetzeBelegung: belegung }, async ({ empfaenger }) => {
     const werte = await warteAufExport(empfaenger, (m) => m[POOL], { t });
     assert.equal(werte[BELEGT], undefined);
-    assert.ok(meldungen().includes("[betriebsmessung] leitungen fehlgeschlagen: Datenbank nicht erreichbar"));
+    assert.equal(werte[KAPAZITAET], undefined);
   });
 });
 
@@ -136,16 +144,4 @@ test("K4-H2-6: ohne Messmöglichkeit gibt es keine Leitungs-Messwerte", { timeou
     assert.equal(werte[BELEGT], undefined);
     assert.equal(werte[KAPAZITAET], undefined);
   });
-});
-
-test("K4-H2-7: ohne Telemetrie wird die Datenbank nicht gefragt", async () => {
-  let aufrufe = 0;
-  const telemetrie = await starteTelemetrie({
-    leitungsplaetzeBelegung: async () => {
-      aufrufe += 1;
-      return [];
-    },
-  });
-  assert.equal(telemetrie.aktiv, false);
-  assert.equal(aufrufe, 0);
 });

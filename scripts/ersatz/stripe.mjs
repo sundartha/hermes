@@ -229,7 +229,7 @@ export function erzeugeStripe(umgebung, { werte, abgewieseneAufrufe, abgewiesene
   const aboWege = erzeugeAbos({ abos, wechsleTarif: tarifwechsel.wechsle, verweise });
   const zeitplanWege = erzeugeZeitplaene({ abos, zeitplaene });
   const wechsleMonat = erzeugeMonatswechsel({ abos, zeitplaene, preisZu, loeseZeitplan: zeitplanWege.loeseZeitplan });
-  const rechnungsWege = erzeugeRechnungen({ abos, zeitplaene, rechnungen, zahlungen, preisZu, wechselvorschau: tarifwechsel.vorschau });
+  const rechnungsWege = erzeugeRechnungen({ kunden: kunden.speicher, abos, zeitplaene, rechnungen, zahlungen, preisZu, wechselvorschau: tarifwechsel.vorschau });
   const legeBestandAn = erzeugeAnfangsbestand({
     preise: { speicher: preise, neu: preisNeu },
     zahlungsmittel: { speicher: zahlungsmittel, neu: zahlungsmittelNeu },

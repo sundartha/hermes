@@ -24,3 +24,12 @@ for (const { fall, databaseUrl, poolerUrl, erwartet } of [
     assert.equal(laufendeAdresse({ databaseUrl, poolerUrl }), erwartet);
   });
 }
+
+for (const { fall, poolerUrl } of [
+  { fall: "ist unlesbar", poolerUrl: "verteiler 6432" },
+  { fall: "nennt keinen Port", poolerUrl: "postgres://a:x@db/hermes" },
+]) {
+  test(`Die Verteileradresse ${fall}: Hermes arbeitet nicht weiter und nennt die Einstellung DATABASE_POOLER_URL`, () => {
+    assert.throws(() => laufendeAdresse({ databaseUrl: DIREKT, poolerUrl }), { message: "fehlt/ungueltig: DATABASE_POOLER_URL" });
+  });
+}

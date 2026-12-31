@@ -1,7 +1,8 @@
-import { test, mock } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import pg from "pg";
 import { makePgTestStore, makePgStore } from "../pg-helpers.js";
+import { stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 import { echteDatenbank } from "../gemeinsam/postgres-datenbank.js";
 
 const ZEITGRENZE_MS = 120_000;
@@ -11,21 +12,6 @@ const ZEICHEN_JE_BUCHUNG = 10;
 const ZEICHEN_BEIDER_INSTANZEN = 400;
 
 const summen = async (db) => (await db.query(SUMME_SQL)).rows.map((zeile) => Number(zeile.kostenstelle_zeichen));
-
-async function zweiInstanzen() {
-  const { store: a, runner, db } = await makePgTestStore();
-  const b = makePgStore(runner);
-  await b.init();
-  return { a, b, db, runner };
-}
-
-test("Zeichen von Instanz A und Instanz B addieren sich in der Kostenstelle", async () => {
-  const { a, b, db } = await zweiInstanzen();
-  await a.recordTtsCharacters(100);
-  await b.recordTtsCharacters(50);
-  await a.recordTtsCharacters(25);
-  assert.deepEqual(await summen(db), [175]);
-});
 
 async function instanzMitEigenemPool(t, adresse) {
   const pool = new pg.Pool({ connectionString: adresse });
@@ -67,23 +53,11 @@ for (const { lage, vorher } of [
   });
 }
 
-test("Ein Fehler beim Buchen wird gemeldet und an den Aufrufer weitergegeben", async () => {
-  const { runner } = await zweiInstanzen();
-  const store = makePgStore({
-    withClient: (arbeit) =>
-      runner.withClient((client) =>
-        arbeit({
-          ...client,
-          query: (text, parameter) =>
-            text.includes("platform_tts_usage")
-              ? Promise.reject(new Error("Tabelle weg"))
-              : client.query(text, parameter),
-        }),
-      ),
-  });
-  await store.init();
-  const meldungen = [];
-  mock.method(console, "error", (...teile) => meldungen.push(teile.join(" ")));
-  await assert.rejects(store.recordTtsCharacters(10), /Tabelle weg/);
-  assert.ok(meldungen.includes("[pg] tts-zaehler fehlgeschlagen: Tabelle weg"));
+test("Lassen sich gesprochene Zeichen nicht buchen, bekommt der Aufrufer den Fehler", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const { store, db } = await makePgTestStore();
+  const stoerung = await stoereDatenbank(t, (text, werte) => db.query(text, werte), { tabelle: "platform_tts_usage", bei: "INSERT" });
+
+  await assert.rejects(store.recordTtsCharacters(10), { message: stoerung.meldung });
+  await stoerung.beheben();
 });

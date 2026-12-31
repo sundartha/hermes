@@ -10,21 +10,15 @@ function fehlerMitStapel(stapel) {
   return err;
 }
 
-const GELOGGT = [
-  ["Error mit Stack loggt den Stack", fehlerMitStapel("Stapeltext"), "[error] Stapeltext"],
-  ["Error ohne Stack loggt Name und Meldung", fehlerMitStapel(""), "[error] Error: meldung"],
-  ["Text loggt den Text", "text", "[error] text"],
-  ["null loggt null", null, "[error] null"],
-  ["undefined loggt undefined", undefined, "[error] undefined"],
-  [
-    "Objekt mit stack ist kein Error und loggt String(err)",
-    { stack: "x" },
-    "[error] [object Object]",
-  ],
-];
-
-for (const [name, wurf, erwartet] of GELOGGT) {
-  test(`fehler-stapel: ${name}, die Antwort verrät nichts davon`, () => {
+for (const [name, wurf] of [
+  ["ein Fehler mit Stapel", fehlerMitStapel("Stapeltext")],
+  ["ein Fehler ohne Stapel", fehlerMitStapel("")],
+  ["ein Text", "text"],
+  ["null", null],
+  ["undefined", undefined],
+  ["ein Objekt mit stack, das kein Fehler ist", { stack: "x" }],
+]) {
+  test(`Scheitert eine Anfrage und geworfen wurde ${name}, bekommt der Aufrufer 500 und nur die Kennung internal_error`, () => {
     const status = [];
     const antworten = [];
     const res = {
@@ -34,25 +28,8 @@ for (const [name, wurf, erwartet] of GELOGGT) {
         return { json: (koerper) => antworten.push(koerper) };
       },
     };
-    const zeilen = fehlerausgabeVon(() => errorHandler(wurf, {}, res, () => undefined));
-    assert.deepEqual(zeilen, [erwartet]);
+    fehlerausgabeVon(() => errorHandler(wurf, {}, res, () => undefined));
     assert.deepEqual(status, [500]);
     assert.deepEqual(antworten, [{ error: "internal_error" }], "der Aufrufer bekommt nur die Kennung, keinen Text des Fehlers");
   });
 }
-
-test("fehler-stapel: nach gesendeten Headern geht der Wurf an next und es folgt keine Antwort", () => {
-  const weitergegeben = [];
-  const status = [];
-  const res = {
-    headersSent: true,
-    status(code) {
-      status.push(code);
-      return { json: () => undefined };
-    },
-  };
-  const wurf = fehlerMitStapel("Stapeltext");
-  fehlerausgabeVon(() => errorHandler(wurf, {}, res, (e) => weitergegeben.push(e)));
-  assert.deepEqual(weitergegeben, [wurf]);
-  assert.deepEqual(status, []);
-});

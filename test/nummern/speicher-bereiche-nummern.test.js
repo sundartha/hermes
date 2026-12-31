@@ -2,63 +2,64 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { speicherBereiche } from "../../src/store/eingang.js";
+import { speicherMitNummern } from "../pg-helpers.js";
 
-const SICHT_MANDANT = "t_sicht";
 const SICHT_FAELLE = [
   {
-    fall: "aktive Nummer",
-    numbers: [{ id: "n_1", tenantId: SICHT_MANDANT, status: "active", e164: "+4930111000001" }],
-    erwartet: { number: "+4930111000001", numberStatus: "active", numberCountry: null },
+    fall: "aktive deutsche Nummer, das Land kommt aus der Vorwahl",
+    tenantId: "t_aktiv",
+    numbers: [{ id: "n_aktiv", status: "active", e164: "+4930111000001" }],
+    erwartet: { number: "+4930111000001", numberStatus: "active", numberCountry: "DE" },
   },
   {
     fall: "aktive US-Nummer",
-    numbers: [{ id: "n_1", tenantId: SICHT_MANDANT, status: "active", e164: "+14155550123", country: "US" }],
+    tenantId: "t_us",
+    numbers: [{ id: "n_us", status: "active", e164: "+14155550123", country: "US" }],
     erwartet: { number: "+14155550123", numberStatus: "active", numberCountry: "US" },
   },
   {
     fall: "nach dem Tausch die Ersatznummer mit ihrem Land",
+    tenantId: "t_tausch",
     numbers: [
-      { id: "n_alt", tenantId: SICHT_MANDANT, status: "active", e164: "+14155550123", country: "US" },
-      { id: "n_neu", tenantId: SICHT_MANDANT, status: "active", e164: "+14165550123", country: "CA" },
+      { id: "n_alt", status: "active", e164: "+14155550124", country: "US" },
+      { id: "n_neu", status: "active", e164: "+14165550123", country: "CA" },
     ],
-    provisioningJobs: [{ id: "j_1", tenantId: SICHT_MANDANT, kind: "number_swap", numberId: "n_neu", idempotencyKey: "tausch_n_alt", status: "done" }],
+    provisioningJobs: [{ id: "j_tausch", kind: "number_swap", numberId: "n_neu", idempotencyKey: "tausch_n_alt", status: "done" }],
     erwartet: { number: "+14165550123", numberStatus: "active", numberCountry: "CA" },
   },
-  { fall: "Kauf laeuft", numbers: [{ id: "n_1", tenantId: SICHT_MANDANT, status: "provisioning", e164: null, country: "US" }], erwartet: { number: "", numberStatus: "provisioning", numberCountry: null } },
-  { fall: "Kauf aufgegeben", numbers: [{ id: "n_1", tenantId: SICHT_MANDANT, status: "failed", e164: null, country: "US" }], erwartet: { number: "", numberStatus: "failed", numberCountry: null } },
-  { fall: "freigegeben", numbers: [{ id: "n_1", tenantId: SICHT_MANDANT, status: "released", e164: null }], erwartet: { number: "", numberStatus: "none", numberCountry: null } },
-  { fall: "keine Nummer", numbers: [], erwartet: { number: "", numberStatus: "none", numberCountry: null } },
+  {
+    fall: "Kauf laeuft",
+    tenantId: "t_kauf",
+    numbers: [{ id: "n_kauf", status: "provisioning", e164: null, country: "US" }],
+    erwartet: { number: "", numberStatus: "provisioning", numberCountry: null },
+  },
+  {
+    fall: "Kauf aufgegeben",
+    tenantId: "t_aufgegeben",
+    numbers: [{ id: "n_aufgegeben", status: "failed", e164: null, country: "US" }],
+    erwartet: { number: "", numberStatus: "failed", numberCountry: null },
+  },
+  {
+    fall: "freigegeben",
+    tenantId: "t_frei",
+    numbers: [{ id: "n_frei", status: "released", e164: null }],
+    erwartet: { number: "", numberStatus: "none", numberCountry: null },
+  },
+  { fall: "keine Nummer", tenantId: "t_ohne", numbers: [], erwartet: { number: "", numberStatus: "none", numberCountry: null } },
 ];
 
-for (const { fall, numbers, provisioningJobs = [], erwartet } of SICHT_FAELLE) {
-  test(`nummern: nummernsicht rechnet auf dem frisch gelesenen Nummernbild (${fall})`, async () => {
-    const gelesen = [];
-    const speicher = {
-      nummernbildVon: async (tenantId) => {
-        gelesen.push(tenantId);
-        return { numbers, provisioningJobs };
-      },
-    };
-    assert.deepEqual(await speicherBereiche(speicher).nummern.nummernsicht(SICHT_MANDANT), erwartet);
-    assert.deepEqual(gelesen, [SICHT_MANDANT], "das Nummernbild wird genau einmal je Sicht gelesen");
+const beimKunden = (bereich) => SICHT_FAELLE.flatMap(({ tenantId, [bereich]: zeilen = [] }) => zeilen.map((zeile) => ({ tenantId, ...zeile })));
+const { store } = await speicherMitNummern({ numbers: beimKunden("numbers"), provisioningJobs: beimKunden("provisioningJobs") });
+
+for (const { fall, tenantId, erwartet } of SICHT_FAELLE) {
+  test(`Der Kunde sieht Nummer, Zustand und Land seiner Nummer: ${fall}`, async () => {
+    assert.deepEqual(await speicherBereiche(store).nummern.nummernsicht(tenantId), erwartet);
   });
 }
 
-test("nummern: ist das Nummernbild nicht lesbar, lehnt nummernsicht ab statt einen veralteten Stand zu liefern", async () => {
-  const speicher = {
-    nummernbildVon: async () => {
-      throw new Error("nummern nicht lesbar");
-    },
-    load: () => ({ tenants: [{ id: SICHT_MANDANT }], numbers: [{ id: "n_kopie", tenantId: SICHT_MANDANT, status: "active", e164: "+4930111000009" }], provisioningJobs: [] }),
-  };
-  await assert.rejects(speicherBereiche(speicher).nummern.nummernsicht(SICHT_MANDANT), /nummern nicht lesbar/);
-});
+test("Sind die Nummern nicht lesbar, bekommt der Aufrufer den Fehler statt „keine Nummer“", async () => {
+  const { store: ausgefallen, db } = await speicherMitNummern({ numbers: [{ id: "n_ausfall", tenantId: "t_ausfall", status: "active", e164: "+14155550125" }] });
+  await db.query("ALTER TABLE number RENAME TO number_ausgefallen");
 
-test("nummern: ein Wurf der Speicherfunktion wird zur Ablehnung", async () => {
-  const speicher = {
-    ersatzAnfordern: () => {
-      throw new Error("kaputt");
-    },
-  };
-  await assert.rejects(speicherBereiche(speicher).nummern.ersatzAnfordern({ tenantId: "t_x", oldNumberId: "x", lauf: "lauf_x" }), /kaputt/);
+  await assert.rejects(speicherBereiche(ausgefallen).nummern.nummernsicht("t_ausfall"), /relation "number" does not exist/);
 });

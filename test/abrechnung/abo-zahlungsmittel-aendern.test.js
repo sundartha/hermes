@@ -10,6 +10,7 @@ import {
   PERIODE,
   PRO,
   STARTER,
+  aboVon,
   bestandMitZeitplan,
   gekuendigteKopieVon,
   kennungenVon,
@@ -108,6 +109,24 @@ test("Neue Karte: bis zur Übernahme gilt die alte, danach die neue, ohne Abbuch
   assert.deepEqual(await standVon(kunde), STARTER_MIT_NEUER_KARTE);
   assert.deepEqual((await beiStripe("wechsel")).rechnungen, rechnungen);
   assert.deepEqual(await mailsAn("wechsel"), []);
+});
+
+test("Gratis-Testphase ohne Zahlungsmittel, danach würde das Abo pausieren: der Kunde sieht sein Abo ohne nächste Abbuchung, hinterlegt eine Karte und sieht danach Karte und nächste Abbuchung", async () => {
+  const testphase = aboVon("testphase", { status: "trialing", default_payment_method: null, trial_settings: { end_behavior: { missing_payment_method: "pause" } } });
+  const kunde = await angemeldeterKunde("testphase", mitNeuerKarte("testphase", starterBestand("testphase", { abos: [testphase] })), kopieVon("testphase"));
+  const gezeigt = async () => {
+    const { status, body } = await kunde.hole(STAND);
+    assert.equal(status, 200, `der Kunde bekommt den Stand seines Abos, Antwort: ${JSON.stringify(body)}`);
+    const { planSlug: tarif, zustand, nextCharge: abbuchung } = body.subscription;
+    return { tarif, zustand, abbuchung, karte: body.paymentMethod?.last4 ?? null, rechnungen: body.invoices.map(({ amountCents }) => amountCents) };
+  };
+
+  assert.deepEqual(await gezeigt(), { tarif: "starter", zustand: "aktiv", abbuchung: null, karte: null, rechnungen: [594] });
+
+  const einrichtung = await nachbau.gibZahlungsmittelEin({ clientSecret: await beginne(kunde), zahlungsmittel: kennungenVon("testphase").neueKarte });
+  assert.deepEqual(await uebernimm(kunde, einrichtung), ERLEDIGT);
+
+  assert.deepEqual(await gezeigt(), { tarif: "starter", zustand: "aktiv", abbuchung: { amountCents: 594, currency: "eur", at: PERIODE.ende }, karte: NEUE_KARTE, rechnungen: [594] });
 });
 
 test("Zahlungsmittel beginnen: Stripe richtet es für den angemeldeten Kunden und für spätere Abbuchungen ein, auch wenn die Anfrage einen fremden Kunden nennt; die Zahlungsarten kommen aus dem Dashboard", async () => {

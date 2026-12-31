@@ -1,5 +1,6 @@
 import { fuelleText, t } from "../../lib/i18n.js";
 import { melde } from "./kaufformular.js";
+import { nimmGutscheinMit } from "./kontowechsel.js";
 import { gewaehlterGutschein, merkeGutschein } from "./seite.js";
 
 const FRIST_MS = 10_000;
@@ -98,6 +99,7 @@ async function loeseEin(kasse, code, { beimOeffnen }) {
   const ergebnis = await aendere(kasse, { knopf: "gutscheinEinloesen", anfrage: () => kasse.actions.applyPromotionCode(code) });
   if (!ergebnis) return;
   const neueKasseLoestEin = ergebnis === "beendet" && !beimOeffnen;
+  if (ergebnis === "geklappt") nimmGutscheinMit(code);
   merkeGutschein(ergebnis === "geklappt" || neueKasseLoestEin ? code : null);
   if (neueKasseLoestEin) {
     await ersetzeKasse(kasse.neueKasse);
@@ -123,6 +125,7 @@ async function entferne(kasse) {
     meldeGutschein(t("buchen.gutscheinNichtEntfernt"));
     return;
   }
+  nimmGutscheinMit(null);
   merkeGutschein(null);
   if (ergebnis !== "geklappt") await ersetzeKasse(kasse.neueKasse);
 }

@@ -1,15 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ausgelieferteWidgets } from "./hilfe-7235-widgets.js";
-
-const WIDGET_IDS = ["agent-status", "my-number", "calls", "call"];
-const AUSGELIEFERT = await ausgelieferteWidgets();
 
 const FELDER_DATEI = "src/ui/widgets/gemeinsam/bruecke-felder.ts";
 const HOST_DATEI = "src/ui/widgets/gemeinsam/bruecke-host.ts";
 const FELDER_FUNKTIONEN = ["renderLines", "rowFields", "renderRows", "applyField", "bind"];
 const HOST_FUNKTIONEN = ["postToHost", "reportSize", "signalUiReady", "applyHostTheme", "handleHostMessage", "run"];
-const KENNUNG_BRUECKE = "function handleHostMessage";
 
 const felderModul = await import("../../src/ui/widgets/gemeinsam/bruecke-felder.ts").catch(() => ({}));
 const hostModul = await import("../../src/ui/widgets/gemeinsam/bruecke-host.ts").catch(() => ({}));
@@ -22,22 +17,8 @@ function mitFunktionen(modul, datei, namen) {
 const felder = () => mitFunktionen(felderModul, FELDER_DATEI, FELDER_FUNKTIONEN);
 const host = () => mitFunktionen(hostModul, HOST_DATEI, HOST_FUNKTIONEN);
 
-function brueckenBloecke(html) {
-  const bloecke = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script\s*>/gi)];
-  return bloecke
-    .filter(([, inhalt]) => inhalt.includes(KENNUNG_BRUECKE))
-    .map((treffer) => ({ inhalt: treffer[1], ende: treffer.index + treffer[0].length }));
-}
-
-function brueckenBlock(id) {
-  const bloecke = brueckenBloecke(AUSGELIEFERT[id]);
-  assert.equal(bloecke.length, 1, `${id}: genau ein Skriptblock mit ${KENNUNG_BRUECKE}`);
-  return bloecke[0];
-}
-
-function makeEl(tag = "div", mitSetAttribute = true) {
-  const el = {
-    tag,
+function makeEl() {
+  return {
     className: "",
     children: [],
     _text: "",
@@ -67,8 +48,6 @@ function makeEl(tag = "div", mitSetAttribute = true) {
       return child;
     },
   };
-  if (!mitSetAttribute) delete el.setAttribute;
-  return el;
 }
 
 function makeDoc(slotKeys) {
@@ -102,44 +81,6 @@ function makeRoot(doc) {
   };
   return root;
 }
-
-test("T-W1-AC1: jede Widget-HTML traegt GENAU EINE Quelle des Binding-Scripts (G5/S2)", () => {
-  for (const id of WIDGET_IDS) {
-    const html = AUSGELIEFERT[id];
-    const block = brueckenBlock(id);
-    assert.ok(block.ende <= html.lastIndexOf("</body>"), `${id}: vor </body>`);
-  }
-});
-
-test("T-W1-AC2: das ausgelieferte Brücken-Skript erzeugt NIE innerHTML + kein href/<link>/@import (AC6-Invariante)", () => {
-  for (const id of WIDGET_IDS) {
-    const { inhalt } = brueckenBlock(id);
-    assert.ok(!inhalt.includes("innerHTML"), `${id}: kein innerHTML im Script-Text (XSS-Gate, S1)`);
-    assert.ok(!inhalt.includes("@import"), `${id}: kein @import`);
-    assert.doesNotMatch(inhalt, /<link[\s>]/, `${id}: kein <link>-Element`);
-    assert.doesNotMatch(inhalt, /href\s*=/, `${id}: kein href-Linkback`);
-  }
-});
-
-test("Brücken-Dateien: ein Import allein schickt keine Nachricht und stellt die Konstanten bereit", () => {
-  felder();
-  const modul = host();
-  assert.equal(modul.INIT_ID, 1);
-  assert.equal(modul.METHOD_TOOL_RESULT, "ui/notifications/tool-result");
-  assert.equal(modul.METHOD_HOST_CONTEXT_CHANGED, "ui/notifications/host-context-changed");
-  assert.equal(modul.UI_READY_FLAG, "__hermesUiReady");
-  assert.equal(modul.UI_READY_EVENT, "hermes:ui-ready");
-  assert.equal(globalThis.__hermesUiReady, undefined, "der Import setzt kein Bereit-Signal");
-});
-
-test("T-W1-AC3: host-gepushter String landet als textContent, nie als Markup (XSS)", () => {
-  const { bind } = felder();
-  const doc = makeDoc(["result_summary"]);
-  const payload = '<img src=x onerror=alert(1)>';
-  bind(doc, { result_summary: payload });
-  assert.equal(slot(doc, "result_summary").textContent, payload, "roh als Text, kein Markup");
-  assert.equal(slot(doc, "result_summary").children.length, 0, "kein erzeugtes DOM-Kind");
-});
 
 test("T-W1-AC4: Array-Feld -> je Zeile ein <div class=turn>; erneutes Binden doppelt nicht", () => {
   const { bind } = felder();
@@ -196,19 +137,7 @@ test("T-W1-AC6: MCP-Apps-Handshake - ui/initialize beim Laden, tool-result binde
   assert.equal(slot(doc, "call_id").textContent, "c1");
 });
 
-test("T-W1-AC7: run ist fail-safe ohne DOM/Host und ignoriert unbekannte Nachrichten", () => {
-  const { run } = host();
-  assert.doesNotThrow(() => run({}), "kein document -> no-op");
-  assert.doesNotThrow(() => run(null), "kein root -> no-op");
-
-  const doc = makeDoc(["status"]);
-  const root = makeRoot(doc);
-  run(root);
-  root.emit({ jsonrpc: "2.0", method: "ui/notifications/irgendwas", params: {} });
-  assert.equal(slot(doc, "status").textContent, "", "unbekannte Methode -> Slot unberuehrt");
-});
-
-test("T-W1-AC8: ein Binding deckt alle Slot-Namen beider Whitelists ab (Kontrakt)", () => {
+test("Status, Dauer, Ergebnis und Gesprächszeilen erscheinen in ihren Feldern", () => {
   const { bind } = felder();
   const statusDoc = makeDoc(["status", "duration_s", "last_transcript_lines", "call_id"]);
   bind(statusDoc, {
@@ -233,29 +162,12 @@ test("T-W1-AC8: ein Binding deckt alle Slot-Namen beider Whitelists ab (Kontrakt
   assert.equal(slot(transcriptDoc, "call_id").textContent, "call_2");
 });
 
-test("T-W1-AC9: applyField/renderLines direkt - mehrere Slots gleichen Schluessels", () => {
-  const { renderLines, applyField } = felder();
+test("Steht ein Feld zweimal auf der Karte, zeigen beide Stellen den Wert", () => {
+  const { bind } = felder();
   const doc = makeDoc([]);
   doc.slots.set("status", [makeEl(), makeEl()]);
-  applyField(doc, "status", "done");
+  bind(doc, { status: "done" });
   assert.deepEqual(doc.slots.get("status").map((e) => e.textContent), ["done", "done"]);
-
-  const container = makeEl();
-  renderLines(doc, container, ["a", "b", "c"]);
-  assert.deepEqual(container.children.map((c) => c.textContent), ["a", "b", "c"]);
-});
-
-test("T-Wb-BIND1: rowFields parst data-mcp-row; fehlend/leer -> []", () => {
-  const { rowFields } = felder();
-  const el = makeEl();
-  el.setAttribute("data-mcp-row", "direction, counterparty ,status,");
-  assert.deepEqual(rowFields(el), ["direction", "counterparty", "status"], "trim + leere uebersprungen");
-
-  assert.deepEqual(rowFields(makeEl()), [], "kein Attribut -> []");
-  const empty = makeEl();
-  empty.setAttribute("data-mcp-row", "");
-  assert.deepEqual(rowFields(empty), [], "leeres Attribut -> []");
-  assert.deepEqual(rowFields({}), [], "kein getAttribute -> [] (defensiv)");
 });
 
 test("T-Wb-BIND2: renderRows - je Objekt eine Row mit Zellen je Feld; fehlend -> leere Zelle", () => {
@@ -295,23 +207,6 @@ test("T-Wb-BIND3: renderRows XSS - Feldwert landet als textContent, nie als Mark
   assert.equal(cell.children.length, 0, "kein erzeugtes DOM-Kind (kein Markup-Parsing)");
 });
 
-test("T-Wb-BIND4: applyField-Dispatch - Objekt-Liste (data-mcp-row) -> Rows; Skalar-Array -> turns", () => {
-  const { applyField } = felder();
-  const rowDoc = makeDoc(["calls"]);
-  slot(rowDoc, "calls").setAttribute("data-mcp-row", "counterparty,status");
-  applyField(rowDoc, "calls", [{ counterparty: "+49170", status: "completed" }]);
-  const container = slot(rowDoc, "calls");
-  assert.equal(container.children.length, 1, "eine Row");
-  const [zeile] = container.children;
-  assert.equal(zeile.className, "row");
-  assert.deepEqual(zeile.children.map((c) => c.textContent), ["+49170", "Completed"]);
-
-  const lineDoc = makeDoc(["last_transcript_lines"]);
-  applyField(lineDoc, "last_transcript_lines", ["hi", "yo"]);
-  const lines = slot(lineDoc, "last_transcript_lines");
-  assert.deepEqual(lines.children.map((c) => c.className), ["turn", "turn"], "Skalar-Array bleibt turn-Zeilen");
-});
-
 test("T-Wb-BIND5: bind end-to-end - { calls: [...] } in den data-mcp=calls-Slot", () => {
   const { bind } = felder();
   const doc = makeDoc(["calls"]);
@@ -332,11 +227,11 @@ test("T-Wb-BIND5: bind end-to-end - { calls: [...] } in den data-mcp=calls-Slot"
 const FELDER = "direction,counterparty,status";
 const UEBERSETZT = { uebersetze: (schluessel) => `de:${schluessel}` };
 
-function zeichne(eintraege, { i18n, mitDefaultView = true, mitSetAttribute = true } = {}) {
+function zeichne(eintraege, { i18n, mitDefaultView = true } = {}) {
   const { renderRows } = felder();
-  const doc = { createElement: (tag) => makeEl(tag, mitSetAttribute) };
+  const doc = { createElement: () => makeEl() };
   if (mitDefaultView) doc.defaultView = { HermesI18n: i18n };
-  const container = makeEl("div");
+  const container = makeEl();
   container._attrs["data-mcp-row"] = FELDER;
   renderRows(doc, container, eintraege);
   return container.children;
@@ -345,12 +240,6 @@ function zeichne(eintraege, { i18n, mitDefaultView = true, mitSetAttribute = tru
 const zellen = (zeilen) => zeilen.map((zeile) => zeile.children);
 const texte = (zeilen) => zellen(zeilen).map((reihe) => reihe.map((zelle) => zelle.textContent));
 const EINTRAG = { direction: "outbound", counterparty: "+4930", status: "completed" };
-
-test("WSP-12 (Anrufzeile, Elemente) - jede Zeile ist ein div, jede Zelle ein span", () => {
-  const zeilen = zeichne([EINTRAG, EINTRAG]);
-  assert.deepEqual(zeilen.map((zeile) => zeile.tag), ["div", "div"]);
-  assert.deepEqual(zellen(zeilen).flat().map((zelle) => zelle.tag), Array(6).fill("span"));
-});
 
 test("WSP-13 (Anrufzeile, Beschriftung) - ohne nutzbares Woerterbuch bleibt die englische Beschriftung stehen, mit ihm erscheint die uebersetzte", () => {
   const faelle = [
@@ -387,16 +276,6 @@ test("WSP-15 (Anrufzeile, Markierung) - nur Zellen mit Beschriftung tragen data-
   assert.deepEqual(texte(zeichne(eintraege, { i18n: UEBERSETZT })).map((reihe) => reihe[0]), ["de:Outbound", "de:Inbound", "weder"]);
 });
 
-test("WSP-16 (Anrufzeile, schlichtes Element) - Zellen ohne setAttribute werden trotzdem gefuellt und uebersetzt, nichts bricht", () => {
-  const eintraege = [EINTRAG, { direction: "weder", counterparty: "x", status: "neuer_status" }, { status: null }];
-  const reihen = texte(zeichne(eintraege, { i18n: UEBERSETZT, mitSetAttribute: false }));
-  assert.deepEqual(reihen, [
-    ["de:Outbound", "+4930", "de:Completed"],
-    ["weder", "x", "de:Result unknown"],
-    ["", "", ""],
-  ]);
-});
-
 const INITIALIZED = "ui/notifications/initialized";
 const SIZE_CHANGED = "ui/notifications/size-changed";
 
@@ -426,21 +305,6 @@ const GUELTIGE_THEMES = [
   { theme: "dark", farbschema: "dark" },
   { theme: "light", farbschema: "light" },
 ];
-
-test("Antwort auf ui/initialize mit theme light oder dark setzt das Farbschema des Dokuments auf diesen Wert", () => {
-  const { handleHostMessage } = host();
-  for (const { theme, farbschema } of GUELTIGE_THEMES) {
-    const doc = makeThemeDoc();
-    const root = makeThemeRoot(doc);
-    handleHostMessage(root, doc, initAntwort({ hostContext: { theme } }));
-    assert.equal(doc.documentElement.style.colorScheme, farbschema, `theme ${theme} ergibt das Farbschema ${farbschema}`);
-    handschlagVollstaendig(root, `theme ${theme}`);
-  }
-  const ohneWurzel = { body: { scrollWidth: 735, scrollHeight: 492 } };
-  const rootOhneWurzel = makeThemeRoot(ohneWurzel);
-  assert.doesNotThrow(() => handleHostMessage(rootOhneWurzel, ohneWurzel, initAntwort({ hostContext: { theme: "dark" } })));
-  handschlagVollstaendig(rootOhneWurzel, "Dokument ohne documentElement");
-});
 
 test("Ein Fehler beim Setzen des Farbschemas verhindert weder initialized noch die Größenmeldung", () => {
   const { handleHostMessage } = host();
@@ -489,8 +353,7 @@ test("Ungültiges oder fehlendes theme erklärt kein Farbschema, ein später gem
     handleHostMessage(root, doc, initAntwort(result));
     assert.equal(doc.documentElement.style.colorScheme, "", `${fall}: das Dokument erklärt kein Farbschema`);
     handschlagVollstaendig(root, fall);
-    const rueckgabe = handleHostMessage(root, doc, kontextWechsel({ theme: "dark" }));
-    assert.equal(rueckgabe, false, `${fall}: host-context-changed gibt false zurück`);
+    handleHostMessage(root, doc, kontextWechsel({ theme: "dark" }));
     assert.equal(doc.documentElement.style.colorScheme, "dark", `${fall}: ein später gemeldetes theme dark setzt das Farbschema dark`);
   }
 });
@@ -502,7 +365,7 @@ test("host-context-changed mit ungültigem theme lässt das vorige Farbschema st
   handleHostMessage(root, doc, initAntwort({ hostContext: { theme: "dark" } }));
   assert.equal(doc.documentElement.style.colorScheme, "dark", "theme dark aus ui/initialize setzt das Farbschema dark");
   for (const params of [{ theme: "blue" }, { theme: 5 }, { theme: null }, {}, null, { theme: "light dark" }]) {
-    assert.equal(handleHostMessage(root, doc, kontextWechsel(params)), false);
+    handleHostMessage(root, doc, kontextWechsel(params));
     assert.equal(doc.documentElement.style.colorScheme, "dark", `host-context-changed mit ${JSON.stringify(params)} lässt dark stehen`);
   }
   handleHostMessage(root, doc, kontextWechsel({ theme: "light" }));

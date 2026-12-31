@@ -206,6 +206,21 @@ test("Hält das Modell 10 von 30 Übersetzungen fest, kommt die Liste nach 20 Se
   assert.equal(modellFuerViele.ergebnisAnfragenAuf("es").length, 30, "Anfragen insgesamt, eine je Anruf");
 });
 
+test("Hat eine andere Instanz die Übersetzungen gespeichert, während 20 von 30 Anrufen noch warten, kommt die Liste in diesem Wortlaut, und das Modell übersetzt die wartenden nicht noch einmal", GRENZE, async (t) => {
+  await srvMitVielen.uhr.anhalten();
+  halteAntwortenFest(t, modellFuerViele);
+  const abfrage = listeAuf("pl", srvMitVielen);
+  assert.equal(await bisAngefragt(t, { hermes: srvMitVielen, uebersetzer: modellFuerViele, liste: abfrage, anzahl: 10 }), 10, "festgehaltene Anfragen");
+
+  await srvMitVielen.sql(
+    "INSERT INTO zusammenfassung_uebersetzt (call_id, tenant_id, sprache, texte) SELECT id, tenant_id, 'pl', $2::jsonb FROM call WHERE id = ANY($1)",
+    [DREISSIG, JSON.stringify(DEUTSCH)],
+  );
+  modellFuerViele.freigeben();
+  assert.deepEqual(alleErgebnisseIn(await abfrage), dreissigMal(ERGEBNIS_DEUTSCH), "der Wortlaut der anderen Instanz");
+  assert.equal(modellFuerViele.ergebnisAnfragenAuf("pl").length, 10, "Anfragen an das Modell, keine für die 20 wartenden Anrufe");
+});
+
 test("Fragt ein zweiter Assistent 10 Sekunden nach dem ersten dieselbe Liste ab, werden die wartenden Anrufe auch nach Ablauf der ersten Wartezeit noch für ihn übersetzt", GRENZE, async (t) => {
   await srvMitVielen.uhr.anhalten();
   halteAntwortenFest(t, modellFuerViele);

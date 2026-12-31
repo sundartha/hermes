@@ -22,46 +22,17 @@ test("BK3-T1 Aktivierung fragt genau eine Dry-Run-Nummer an", () => {
   assert.equal(r.wert.number.tenantId, "t1");
 });
 
-test("BK3 Tenant ohne Geo -> Kaufland immer US ueber kauflandFuer", () => {
-  const s = bildMitKunde("t_us");
-  const r = requestNumberForPaidTenant(s, { tenantId: "t_us", tenantCountry: null, maxNumbersPerTenant: HIGH });
-  assert.equal(r.ok, true);
-  assert.equal(r.wert.number.country, "US");
-});
-
-test("BK3 Webhook-/Aktivierungspfad legt die Nummer ohne Sprache an (ex DID-03)", () => {
-  const s = bildMitKunde("t_us_lang");
-  const r = requestNumberForPaidTenant(s, {
-    tenantId: "t_us_lang",
-    tenantCountry: null,
-    maxNumbersPerTenant: HIGH,
+for (const { lage, tenantCountry } of [
+  { lage: "ohne Land", tenantCountry: null },
+  { lage: "aus Deutschland", tenantCountry: "DE" },
+]) {
+  test(`Ein Kunde ${lage} bekommt eine US-Nummer`, () => {
+    const s = bildMitKunde("t_kaufland");
+    const r = requestNumberForPaidTenant(s, { tenantId: "t_kaufland", tenantCountry, maxNumbersPerTenant: HIGH });
+    assert.equal(r.ok, true);
+    assert.equal(r.wert.number.country, "US");
   });
-  assert.equal(r.ok, true);
-  assert.equal("language" in r.wert.number, false);
-});
-
-test("BK3 Tenant mit Geo DE -> Kaufland immer US ueber kauflandFuer, Sprache bleibt am Herkunftsland (DE)", () => {
-  const s = bildMitKunde("t_force");
-  const r = requestNumberForPaidTenant(s, {
-    tenantId: "t_force",
-    tenantCountry: "DE",
-    maxNumbersPerTenant: HIGH,
-  });
-  assert.equal(r.ok, true);
-  assert.equal(r.wert.number.country, "US", "Kaufland ist US ueber kauflandFuer");
-  assert.equal("language" in r.wert.number, false, "die Nummer traegt keine Sprache");
-});
-
-test("requestNumberForPaidTenant: Tenant MIT Geo DE -> Sprache 'de'", () => {
-  const s = bildMitKunde("t_geo_de");
-  const r = requestNumberForPaidTenant(s, {
-    tenantId: "t_geo_de",
-    tenantCountry: "DE",
-    maxNumbersPerTenant: HIGH,
-  });
-  assert.equal(r.ok, true);
-  assert.equal("language" in r.wert.number, false, "die Nummer traegt keine Sprache");
-});
+}
 
 test("BK3-T2 zweiter Trigger -> already_provisioned", () => {
   const s = bildMitKunde("t2");

@@ -383,3 +383,19 @@ describe("/app/bezahlen: Kaufen als angemeldeter Kunde ohne Abo", { skip: SKIP }
     });
   });
 });
+
+describe("/app/bezahlen: Name auf der Karte", { skip: SKIP }, () => {
+  for (const { who, given } of [
+    { who: "Besucher ohne Konto", given: {} },
+    { who: "Angemeldeter Kunde ohne Abo", given: { subscription: WITHOUT_SUBSCRIPTION, checkout: checkoutReady(ACCOUNT_EMAIL) } },
+  ]) {
+    test(`${who}: Das Zahlungsfeld von Stripe fragt bei der Karte immer nach dem Namen auf der Karte`, async () => {
+      await visit({ ...STARTER_SEARCH, ...given }, async ({ tab }) => {
+        await shownOrder(tab);
+        const { paymentElements } = await seenByStripe(tab);
+        const cardholderName = paymentElements.map(({ fields }) => fields?.card?.billingDetails?.name ?? "nicht verlangt");
+        assert.deepEqual(cardholderName, ["always"], "Stripe soll das Feld „Name auf der Karte“ immer zeigen");
+      });
+    });
+  }
+});

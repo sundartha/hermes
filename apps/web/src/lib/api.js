@@ -56,8 +56,8 @@ export function fetchTenantState() {
   return apiRequest(`/api/self-service/state?sprache=${encodeURIComponent(getLang())}`);
 }
 
-export async function logout() {
-  const result = await apiRequest("/auth/logout", { method: "POST" });
+export async function logout(auswahl) {
+  const result = await apiRequest("/auth/logout", { method: "POST", body: auswahl });
   return result && typeof result.logoutUrl === "string" ? result.logoutUrl : null;
 }
 

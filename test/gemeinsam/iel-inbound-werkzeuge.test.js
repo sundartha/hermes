@@ -1,4 +1,4 @@
-import { test } from "node:test";
+import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
@@ -8,7 +8,7 @@ import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mandantenTokenFuer } from "../gemeinsam/mandanten-token.js";
 
-const ZEITGRENZE_MS = 120_000;
+const GRENZE = { timeout: 120_000 };
 const HTTP_BAD_REQUEST = 400;
 const HTTP_NOT_FOUND = 404;
 
@@ -23,7 +23,6 @@ const INBOUND_CONV_ID = "conv_b6_inbound";
 const OUTBOUND_CALL_ID = "call_b6_outbound";
 const OUTBOUND_CONV_ID = "conv_b6_outbound";
 const QUESTION = "Darf ich den Termin zusagen?";
-const QUERY = "opening hours of the town hall";
 
 const WERKZEUG_ENV = Object.freeze({
   ELEVENLABS_TOOL_TOKEN: TOOL_TOKEN,
@@ -56,64 +55,54 @@ function werkzeugSeed() {
   });
 }
 
-async function mitWerkzeugServer(tenantTokenRequired, run) {
-  const srv = await starteHermesAufTestdatenbank({
-    env: { ...WERKZEUG_ENV, ELEVENLABS_TENANT_TOKEN_REQUIRED: String(tenantTokenRequired) },
+const starteHermes = ({ nachweisPflicht }) =>
+  starteHermesAufTestdatenbank({
+    env: { ...WERKZEUG_ENV, ELEVENLABS_TENANT_TOKEN_REQUIRED: String(nachweisPflicht) },
     seed: werkzeugSeed(),
   });
-  try {
-    await run(srv);
-  } finally {
-    await srv.stop();
-  }
-}
 
-const werkzeugAufruf = (srv, pfad, body) =>
-  abrufMitFrist(`${srv.localUrl}${pfad}`, {
+let srv;
+
+before(async () => {
+  srv = await starteHermes({ nachweisPflicht: false });
+}, GRENZE);
+
+after(() => srv?.stop(), GRENZE);
+
+async function werkzeugAufruf(pfad, body, hermes = srv) {
+  const antwort = await abrufMitFrist(`${hermes.localUrl}${pfad}`, {
     method: "POST",
     headers: { "content-type": "application/json", [TOOL_TOKEN_HEADER]: TOOL_TOKEN },
     body: JSON.stringify(body),
   });
-
-async function assertInboundConsultGesperrt(t, srv, logGrund) {
-  const consult = await werkzeugAufruf(srv, CONSULT_PATH, { conversation_id: INBOUND_CONV_ID, question: QUESTION, tenant_token: "" });
-  assert.equal(consult.status, HTTP_NOT_FOUND);
-  await srv.warteBis(t, () => new RegExp(`\\[el-consult\\] abgelehnt grund=${logGrund} call=${INBOUND_CALL_ID}`).test(srv.stdout));
+  return { status: antwort.status, body: await antwort.json() };
 }
 
-async function assertInboundLookupGesperrt(t, srv, logGrund) {
-  const lookup = await werkzeugAufruf(srv, LOOKUP_PATH, { conversation_id: INBOUND_CONV_ID, query: QUERY, tenant_token: "" });
-  assert.equal(lookup.status, HTTP_NOT_FOUND);
-  await srv.warteBis(t, () => new RegExp(`\\[el-lookup\\] abgelehnt grund=${logGrund} call=${INBOUND_CALL_ID}`).test(srv.stdout));
-}
+test("Ein eingehender Anruf darf den Kunden nichts zurückfragen, ein ausgehender schon", GRENZE, async () => {
+  const eingehend = await werkzeugAufruf(CONSULT_PATH, { conversation_id: INBOUND_CONV_ID, question: QUESTION, tenant_token: "" });
+  assert.equal(eingehend.status, HTTP_NOT_FOUND);
+  const { calls } = await srv.leseSpeicher();
+  assert.deepEqual(calls.find(({ id }) => id === INBOUND_CALL_ID).consults ?? [], [], "am Anruf entsteht keine Rückfrage");
 
-async function assertInboundLookupErreichtNutzlast(srv) {
-  const lookup = await werkzeugAufruf(srv, LOOKUP_PATH, { conversation_id: INBOUND_CONV_ID, tenant_token: "" });
-  assert.equal(lookup.status, HTTP_BAD_REQUEST, "das Nachschlagen ist eingehend freigegeben und prueft die Nutzlast");
-  assert.deepEqual(await lookup.json(), { error: "keine_anfrage" });
-}
-
-async function assertOutboundErreichtNutzlast(srv) {
-  const consult = await werkzeugAufruf(srv, CONSULT_PATH, { conversation_id: OUTBOUND_CONV_ID, tenant_token: OUTBOUND_TENANT_TOKEN });
-  const lookup = await werkzeugAufruf(srv, LOOKUP_PATH, { conversation_id: OUTBOUND_CONV_ID, tenant_token: OUTBOUND_TENANT_TOKEN });
-  assert.equal(consult.status, HTTP_BAD_REQUEST);
-  assert.deepEqual(await consult.json(), { error: "keine_frage" });
-  assert.equal(lookup.status, HTTP_BAD_REQUEST);
-  assert.deepEqual(await lookup.json(), { error: "keine_anfrage" });
-}
-
-test("IEL-B6-30: scharfer Schalter - Inbound mit tenant_token \"\" -> 404 an Stufe 2 (mandant_fehlt); Positiv-Kontrolle 400", { timeout: ZEITGRENZE_MS }, async (t) => {
-  await mitWerkzeugServer(true, async (srv) => {
-    await assertInboundConsultGesperrt(t, srv, "mandant_fehlt");
-    await assertInboundLookupGesperrt(t, srv, "mandant_fehlt");
-    await assertOutboundErreichtNutzlast(srv);
-  });
+  const ausgehend = await werkzeugAufruf(CONSULT_PATH, { conversation_id: OUTBOUND_CONV_ID, tenant_token: OUTBOUND_TENANT_TOKEN });
+  assert.deepEqual(ausgehend, { status: HTTP_BAD_REQUEST, body: { error: "keine_frage" } }, "ausgehend fehlt nur noch die Frage");
 });
 
-test("IEL-B6-31 (#8549): Uebergangs-Schalter - Inbound mit tenant_token \"\": Rueckfrage 404 an der Richtung (kanal_nicht_freigegeben), Nachschlagen erreicht die Nutzlast (400); Positiv-Kontrolle 400", { timeout: ZEITGRENZE_MS }, async (t) => {
-  await mitWerkzeugServer(false, async (srv) => {
-    await assertInboundConsultGesperrt(t, srv, "kanal_nicht_freigegeben");
-    await assertInboundLookupErreichtNutzlast(srv);
-    await assertOutboundErreichtNutzlast(srv);
-  });
+test("Nachschlagen darf Hermes im eingehenden wie im ausgehenden Anruf, ohne Suchtext antwortet es mit keine_anfrage", GRENZE, async () => {
+  const ohneSuchtext = { status: HTTP_BAD_REQUEST, body: { error: "keine_anfrage" } };
+  assert.deepEqual(await werkzeugAufruf(LOOKUP_PATH, { conversation_id: INBOUND_CONV_ID, tenant_token: "" }), ohneSuchtext, "eingehend");
+  assert.deepEqual(await werkzeugAufruf(LOOKUP_PATH, { conversation_id: OUTBOUND_CONV_ID, tenant_token: OUTBOUND_TENANT_TOKEN }), ohneSuchtext, "ausgehend");
+});
+
+test("Ist der Nachweis des Kunden Pflicht, wird eine Rückfrage ohne ihn abgewiesen und erreicht den Kunden nicht", GRENZE, async (t) => {
+  const streng = await starteHermes({ nachweisPflicht: true });
+  t.after(() => streng.stop());
+
+  const ohneNachweis = await werkzeugAufruf(CONSULT_PATH, { conversation_id: OUTBOUND_CONV_ID, question: QUESTION, tenant_token: "" }, streng);
+  assert.deepEqual(ohneNachweis, { status: HTTP_NOT_FOUND, body: { error: "kein_laufender_anruf" } });
+  const { calls } = await streng.leseSpeicher();
+  assert.deepEqual(calls.find(({ id }) => id === OUTBOUND_CALL_ID).consults ?? [], [], "am Anruf entsteht keine Rückfrage");
+
+  const mitNachweis = await werkzeugAufruf(CONSULT_PATH, { conversation_id: OUTBOUND_CONV_ID, tenant_token: OUTBOUND_TENANT_TOKEN }, streng);
+  assert.deepEqual(mitNachweis, { status: HTTP_BAD_REQUEST, body: { error: "keine_frage" } }, "mit Nachweis fehlt nur noch die Frage");
 });

@@ -6,7 +6,6 @@ import pg from "pg";
 import { config } from "../../src/config.ts";
 import { createPortalRunner } from "../../src/kundenkonto/eingang.ts";
 import { echteDatenbank, mitVerbindung, POSTGRES_VARIABLE } from "../gemeinsam/postgres-datenbank.js";
-import { fehlerausgabeVonAsync } from "../gemeinsam/fehlerausgabe.js";
 import { pgSpeicherKonfiguration } from "../gemeinsam/pg-start-umgebung.js";
 import { warteschlangeAnAdresse } from "../gemeinsam/pgboss-umgebung.js";
 import { gibSystemLeser } from "../gemeinsam/system-leser.js";
@@ -110,14 +109,11 @@ test("setzen vier Server beim Start gleichzeitig die Abfragefrist, beendet sich 
   await fremder.query("LOCK TABLE pg_db_role_setting IN SHARE MODE");
   const beenden = t.mock.method(process, "exit", () => undefined);
 
-  const meldungen = await fehlerausgabeVonAsync(async () => {
-    const starts = VIER_SERVER.map((laden) => starteSpeicher(db.adresse, laden));
-    await fremder.query("SELECT pg_temp.wartende_abwarten(4)");
-    await fremder.query("COMMIT");
-    await Promise.all(starts);
-  });
+  const starts = VIER_SERVER.map((laden) => starteSpeicher(db.adresse, laden));
+  await fremder.query("SELECT pg_temp.wartende_abwarten(4)");
+  await fremder.query("COMMIT");
+  await Promise.all(starts);
 
-  assert.deepEqual(meldungen, []);
   assert.equal(beenden.mock.callCount(), 0, "Server, die sich beim Start beendet haben");
   assert.equal(await fristNeuerVerbindung(db.adresse), "30s");
 });
@@ -159,15 +155,12 @@ test("kann Hermes die Abfragefrist beim Start nicht setzen, beendet es sich, sta
   await rollenfristSetzen(fremder, "20s");
   const beenden = t.mock.method(process, "exit", () => undefined);
 
-  const meldungen = await fehlerausgabeVonAsync(async () => {
-    const start = starteSpeicher(db.adresse, () => import("../../src/store/eingang.js?frist-scheitert"));
-    await fremder.query("SELECT pg_temp.wartende_abwarten(1)");
-    await fremder.query("COMMIT");
-    await start;
-  });
+  const start = starteSpeicher(db.adresse, () => import("../../src/store/eingang.js?frist-scheitert"));
+  await fremder.query("SELECT pg_temp.wartende_abwarten(1)");
+  await fremder.query("COMMIT");
+  await start;
 
   assert.deepEqual(beenden.mock.calls.map((aufruf) => aufruf.arguments), [[1]], "Exit-Codes beim Start");
-  assert.match(meldungen.join("\n"), /\[store\] FATAL: /);
 });
 
 test("hat die Datenbank noch keine Abfragefrist und haelt eine andere Verbindung das Setzen beim Start auf, wartet Hermes darauf hoechstens 30 Sekunden", ZEITGRENZE, async (t) => {

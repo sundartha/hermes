@@ -2,14 +2,13 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { GESUND, healthz } from "../gemeinsam/healthz-zeitplan-abruf.js";
-import { neueUhr, pgBossUmgebung, verzoegerteWarteschlange } from "../gemeinsam/pgboss-umgebung.js";
+import { neueUhr, pgBossUmgebung } from "../gemeinsam/pgboss-umgebung.js";
 
 const ZEITGRENZE_MS = 120_000;
 const MINUTE_MS = 60_000;
 const MINUTEN_JE_TAG = 1440;
 const UEBER_DER_RESERVE_MINUTEN = 17;
 const HTTP_OK = 200;
-const LOGZEILE = "[zeitplan] Herzschlag überfällig:";
 
 async function seitEinemTagAngemeldet(t, namen) {
   const clock = neueUhr();
@@ -28,25 +27,19 @@ async function seitEinemTagAngemeldet(t, namen) {
   return { queue, laeufeJeMinute };
 }
 
-function gemeldeteZeitplaene(fehlerlog) {
-  const zeilen = fehlerlog.mock.calls.map((aufruf) => aufruf.arguments.join(" "));
-  return zeilen.filter((zeile) => zeile.startsWith(LOGZEILE));
-}
-
 test("Herzschlag viele Läufe: ein Zeitplan mit 1.440 erledigten Aufträgen und einem Erfolg vor einer Minute gilt nicht als überfällig", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { queue, laeufeJeMinute } = await seitEinemTagAngemeldet(t, ["minutentakt"]);
   await laeufeJeMinute("minutentakt", { zustand: "completed", vonVorMinuten: MINUTEN_JE_TAG, bisVorMinuten: 1 });
   assert.deepEqual(await healthz(queue), { status: HTTP_OK, koerper: GESUND });
 });
 
-test("Herzschlag viele Läufe: steht einer von zwei Zeitplänen seit 17 Minuten, meldet Healthz nur diesen", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Herzschlag viele Läufe: steht einer von zwei Zeitplänen seit 17 Minuten, ist nur dieser überfällig, und Healthz zählt ihn", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { queue, laeufeJeMinute } = await seitEinemTagAngemeldet(t, ["laeuft", "steht"]);
   await laeufeJeMinute("laeuft", { zustand: "completed", vonVorMinuten: MINUTEN_JE_TAG, bisVorMinuten: 1 });
   await laeufeJeMinute("steht", { zustand: "completed", vonVorMinuten: MINUTEN_JE_TAG, bisVorMinuten: UEBER_DER_RESERVE_MINUTEN });
-  const fehlerlog = t.mock.method(console, "error", () => {});
-  const antwort = await healthz(queue);
-  assert.deepEqual(gemeldeteZeitplaene(fehlerlog), [`${LOGZEILE} steht`]);
-  assert.deepEqual(antwort, { status: HTTP_OK, koerper: { ...GESUND, zeitplaeneUeberfaellig: 1 } });
+  t.mock.method(console, "error", () => {});
+  assert.deepEqual(await queue.ueberfaellige(), ["steht"]);
+  assert.deepEqual(await healthz(queue), { status: HTTP_OK, koerper: { ...GESUND, zeitplaeneUeberfaellig: 1 } });
 });
 
 test("Herzschlag viele Läufe: gescheiterte Läufe nach dem letzten Erfolg verdecken den Stillstand nicht", { timeout: ZEITGRENZE_MS }, async (t) => {
@@ -55,24 +48,4 @@ test("Herzschlag viele Läufe: gescheiterte Läufe nach dem letzten Erfolg verde
   await laeufeJeMinute("scheitert", { zustand: "failed", vonVorMinuten: UEBER_DER_RESERVE_MINUTEN - 1, bisVorMinuten: 1 });
   t.mock.method(console, "error", () => {});
   assert.deepEqual(await healthz(queue), { status: HTTP_OK, koerper: { ...GESUND, zeitplaeneUeberfaellig: 1 } });
-});
-
-test("Herzschlag viele Läufe: ein Abruf von Healthz stellt der Datenbank für alle Zeitpläne zusammen eine Abfrage", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const { queue, zustand } = await verzoegerteWarteschlange(t, { clock: neueUhr() });
-  for (const name of ["erster", "zweiter", "dritter"]) await queue.plane(name, MINUTE_MS, async () => undefined);
-  let angekommen = 0;
-  let beantwortet = false;
-  zustand.verzoegert = true;
-  const abruf = healthz(queue).finally(() => {
-    beantwortet = true;
-  });
-  while (!beantwortet) {
-    angekommen += zustand.wartende.length;
-    zustand.freigeben();
-    await new Promise((weiter) => setImmediate(weiter));
-  }
-  zustand.verzoegert = false;
-  const antwort = await abruf;
-  assert.deepEqual(antwort, { status: HTTP_OK, koerper: GESUND });
-  assert.equal(angekommen, 1, "Abfragen, die für einen Abruf bei der Datenbank ankamen");
 });

@@ -139,8 +139,9 @@ export const PUBLIC_ROUTES = Object.freeze([
     method: "POST",
     path: "/auth/logout",
     reason:
-      "Beendet ausschliesslich die Session des Aufrufers. Ohne gueltige Session ist der Aufruf " +
-      "wirkungslos; ein Auth-Zwang wuerde nur das Aufraeumen einer kaputten Session verhindern.",
+      "Beendet ausschliesslich die Session des Aufrufers und merkt in seinem Browser Tarif und " +
+      "Gutschein fuer die naechste Anmeldung. Ohne Session bleibt nur dieses Merken; ein " +
+      "Auth-Zwang wuerde nur das Aufraeumen einer kaputten Session verhindern.",
   },
   {
     method: "POST",

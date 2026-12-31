@@ -18,7 +18,7 @@ for (const { angabe, sprache } of ANGENOMMEN)
     assert.deepEqual(sprachangabeOf(angabe), { ok: true, wert: sprache });
   });
 
-for (const angabe of ["zz9", "x", "deutsch bitte", "de_DE", "de-", "abcd", "en-x", "zh-hans12345", 42])
+for (const angabe of ["zz9", "x", "deutsch bitte", "de_DE", "de-", "abcd", "en-x", "zh-hans12345", "x!", "", 42])
   test(`Keine Anrufsprache ist ${JSON.stringify(angabe)}`, () => {
     assert.equal(sprachangabeOf(angabe).ok, false);
   });

@@ -135,6 +135,7 @@ function clearCookies(res, names) {
 
 export const SESSION_COOKIE_NAME = "__Host-session";
 export const KAUF_COOKIE = "__Host-kauf";
+const AUSWAHL_COOKIE = "__Host-auswahl";
 
 const LOGIN_FLOW_COOKIE_NAMES = ["pkce_verifier", "oauth_state", "oidc_nonce"];
 
@@ -148,6 +149,16 @@ export function setzeSitzungsCookie(res, { id, secret, ttlSeconds }) {
 export function readSignedCookie(req, name, secret) {
   const raw = readCookie(req, name);
   return raw ? verifyValue(raw, secret) : null;
+}
+
+function auswahlFuerAnmeldung(req, secret) {
+  const ausDemLink = gepruefteAuswahl(req.query);
+  return ausDemLink.tarif ? ausDemLink : AUSWAHL_IM_STATE.parse(readSignedCookie(req, AUSWAHL_COOKIE, secret));
+}
+
+function merkeAuswahl(res, auswahl, { secret, ttlSeconds }) {
+  const wert = auswahl.tarif ? signValue(stateMitAuswahl("", auswahl), secret) : null;
+  setCookies(res, [[AUSWAHL_COOKIE, wert, ttlSeconds]]);
 }
 
 function rejectCsrf(res) {
@@ -181,7 +192,7 @@ export function makeWebAuthRoutes(deps) {
   router.get(LOGIN_ROUTE, begrenzer, async (req, res) => {
     const { verifier, challenge } = makePkce();
     const stateToken = crypto.randomBytes(RANDOM_BYTES).toString("base64url");
-    const gewaehlt = stateMitAuswahl(stateToken, gepruefteAuswahl(req.query));
+    const gewaehlt = stateMitAuswahl(stateToken, auswahlFuerAnmeldung(req, secret));
     const state = req.query[RETRY_PARAM] === "1" ? markRetryState(gewaehlt) : gewaehlt;
     const nonce = crypto.randomBytes(RANDOM_BYTES).toString("base64url");
     setCookies(res, [
@@ -228,9 +239,8 @@ export function makeWebAuthRoutes(deps) {
         sprache: claims.sprache,
         workosSessionId,
       });
-      clearCookies(res, LOGIN_FLOW_COOKIE_NAMES);
-
       await audit.record({ actorSub: claims.sub, tenantId, action: "login" });
+      clearCookies(res, [...LOGIN_FLOW_COOKIE_NAMES, AUSWAHL_COOKIE]);
       res.redirect(HTTP_FOUND, zielNachAnmeldung(AUSWAHL_IM_STATE.parse(stateFromCookie)));
     } catch {
       clearCookies(res, LOGIN_FLOW_COOKIE_NAMES);
@@ -247,6 +257,7 @@ export function makeWebAuthRoutes(deps) {
       await sessions.invalidateById(sessionId);
     }
     clearCookies(res, [SESSION_COOKIE_NAME, KAUF_COOKIE]);
+    merkeAuswahl(res, gepruefteAuswahl(req.body ?? {}), { secret, ttlSeconds: loginCookieTtlSeconds });
     if (!workosSessionId) return res.status(HTTP_NO_CONTENT).end();
     res
       .status(HTTP_OK)

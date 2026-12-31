@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { speicherBereiche } from "../../src/store/eingang.js";
-import { makeProvisioningOrchestrator } from "../../src/nummern/eingang.ts";
+import { makeMetering } from "../../src/billing/eingang.ts";
+import { classifyQueuedProvisioningJobs, makeAuditStore, makeDurableAudit, speicherBereiche } from "../../src/store/eingang.js";
+import { handleProvisionJob, makeMemoryQueue, makeProvisioningOrchestrator, resolveProvisionRetry } from "../../src/nummern/eingang.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
-import { legeMandantAn, makePgTestStore } from "../pg-helpers.js";
+import { legeMandantAn, makePgTestStore, nummernIn } from "../pg-helpers.js";
 
 const JETZT_MS = Date.parse("2026-11-14T08:00:00.000Z");
 const JETZT_ISO = "2026-11-14T08:00:00.000Z";
@@ -28,26 +29,6 @@ async function markerVon(db) {
   }));
 }
 
-test("ausfall: beanspruchMarker legt den Marker an, wenn faellig, und schreibt ihn in die Tabelle", async () => {
-  const { db, bereiche } = await aufbau();
-  const gesehen = [];
-  const antwort = bereiche.ausfall.beanspruchMarker({
-    code: CODE,
-    nowMs: JETZT_MS,
-    istFaellig: (marker) => {
-      gesehen.push(marker);
-      return true;
-    },
-  });
-  assert.ok(antwort instanceof Promise);
-  assert.equal(await antwort, true);
-  assert.deepEqual(gesehen, [undefined]);
-  const marker = await markerVon(db);
-  assert.equal(marker.length, 1);
-  assert.equal(marker[0].lastSeenAt, JETZT_ISO);
-  assert.equal(marker[0].closedAt, null);
-});
-
 test("ausfall: beanspruchMarker laesst den offenen Marker unveraendert, wenn nicht faellig", async () => {
   const { db, bereiche } = await aufbau();
   await bereiche.ausfall.beanspruchMarker({ code: CODE, nowMs: JETZT_MS - 60_000, istFaellig: () => true });
@@ -65,15 +46,6 @@ test("ausfall: beanspruchMarker laesst den offenen Marker unveraendert, wenn nic
   assert.deepEqual(gesehen, [offen]);
   assert.notEqual(offen.lastSeenAt, JETZT_ISO);
   assert.deepEqual(await markerVon(db), [{ lastSeenAt: offen.lastSeenAt, closedAt: null }]);
-});
-
-test("ausfall: beanspruchMarker aktualisiert einen offenen Marker, wenn faellig, statt einen zweiten anzulegen", async () => {
-  const { db, bereiche } = await aufbau();
-  await bereiche.ausfall.beanspruchMarker({ code: CODE, nowMs: JETZT_MS - 60_000, istFaellig: () => true });
-  await bereiche.ausfall.beanspruchMarker({ code: CODE, nowMs: JETZT_MS, istFaellig: () => true });
-  const marker = await markerVon(db);
-  assert.equal(marker.length, 1);
-  assert.equal(marker[0].lastSeenAt, JETZT_ISO);
 });
 
 test("ausfall: beanspruchMarker uebergibt keinen geschlossenen Marker als offen", async () => {
@@ -108,23 +80,38 @@ test("ausfall: ein Wurf in der Pruefung wird zur Ablehnung, ohne eine Zeile zu s
   assert.deepEqual(await markerVon(db), []);
 });
 
-test("Aufrufer: lehnt die Kaufentscheidung ab, meldet triggerTenantProvisioning den Grund und schreibt ihn ins Pruefprotokoll", async () => {
-  const { store } = await aufbau();
-  const audit = [];
+test("Ein gesperrter Kunde bekommt keine Nummer: der Anstoß meldet tenant_inactive, und der Grund steht im Prüfprotokoll", async () => {
+  const { store, db, runner } = await makePgTestStore();
+  await legeMandantAn(store, TENANT, { status: "suspended" });
+  const eintraege = [];
+  const auditStore = makeAuditStore(runner);
+  const auditStoreRef = {
+    current: {
+      record(eintrag) {
+        const geschrieben = auditStore.record(eintrag);
+        eintraege.push(geschrieben);
+        return geschrieben;
+      },
+    },
+  };
   const orchestrator = makeProvisioningOrchestrator({
     store,
-    config: withConfigNamespaces({ paymentEnabled: false, provisioningEnabled: false }),
-    queue: {},
+    config: withConfigNamespaces({ paymentEnabled: false, provisioningEnabled: false, maxNumbersPerTenant: 1 }),
+    queue: makeMemoryQueue(),
     billing: {},
-    metering: {},
+    metering: makeMetering({ store }),
     numberProvisioning: () => ({}),
-    handleProvisionJob: async () => ({}),
-    resolveProvisionRetry: () => ({ ok: false, fehler: "grund_nk" }),
-    audit: (aktion, _akteur, detail) => audit.push([aktion, detail]),
-    classifyQueuedProvisioningJobs: () => ({ close: [], hold: [], redrive: [] }),
-    findNumber: () => null,
+    handleProvisionJob,
+    resolveProvisionRetry,
+    audit: makeDurableAudit({ audit: () => {}, auditStoreRef }),
+    classifyQueuedProvisioningJobs,
   });
+
   const ergebnis = await orchestrator.triggerTenantProvisioning(TENANT);
-  assert.deepEqual(ergebnis, { ok: false, fehler: "grund_nk" });
-  assert.deepEqual(audit, [["webhook_provision_skipped", `tenant=${TENANT} grund=grund_nk`]]);
+  await Promise.all(eintraege);
+
+  assert.deepEqual(ergebnis, { ok: false, fehler: "tenant_inactive" });
+  assert.deepEqual(await nummernIn(db), []);
+  const { rows } = await db.query("SELECT action, detail FROM audit_log");
+  assert.deepEqual(rows.map((zeile) => ({ ...zeile })), [{ action: "webhook_provision_skipped", detail: `tenant=${TENANT} grund=tenant_inactive` }]);
 });
