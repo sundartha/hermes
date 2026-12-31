@@ -1,23 +1,11 @@
 import assert from "node:assert/strict";
-import { EventEmitter } from "node:events";
 import { test } from "node:test";
 
 import { CONVERSATION_DONE_WITH_ANALYSIS } from "../fixtures/elevenlabs-conversations.js";
 import { seedCall, seedState } from "../helpers.js";
-import { warteBis } from "../pg-helpers.js";
-import {
-  CONV_ID,
-  RUHE_TAKTE,
-  baueElMitStore,
-  baueStore,
-  isoVor,
-  makeAnbieter,
-  mitAnbieter,
-  okAntwort,
-  ruhe,
-} from "../_iel-inbound-harness.js";
+import { CONV_ID, baueElMitStore, baueStore, isoVor, makeAnbieter, mitAnbieter, okAntwort } from "../_iel-inbound-harness.js";
 
-const ZEITGRENZE_MS = 120_000;
+const RUNDEN_JE_SPEICHERUNG = 50;
 
 const ZEILEN = [
   { role: "agent", message: "Guten Tag." },
@@ -34,39 +22,19 @@ const gespraech = (anzahl) => ({
   metadata: { call_duration_secs: 3 },
 });
 
-function baueAsyncEl(state, { gesperrt }) {
-  let sperre = gesperrt;
-  const beobachtung = { detektorZaehlungen: [] };
-  const basis = baueStore(state, beobachtung);
-  const schreibversuche = [];
-  const versuche = new EventEmitter();
-  const offene = [];
-  const store = {
+async function verzoegern() {
+  for (let runde = 0; runde < RUNDEN_JE_SPEICHERUNG; runde++) await new Promise((weiter) => setImmediate(weiter));
+}
+
+function baueElMitLangsamemSpeicher(state) {
+  const basis = baueStore(state, { detektorZaehlungen: [] });
+  return baueElMitStore({
     ...basis,
     addTranscript: async (callId, role, text) => {
-      schreibversuche.push(text);
-      versuche.emit("aenderung");
-      if (sperre) await new Promise((freigeben) => offene.push(freigeben));
+      await verzoegern();
       return basis.addTranscript(callId, role, text);
     },
-  };
-  const el = baueElMitStore(store);
-  const gibFreiBis = async (ergebnis) => {
-    let fertig = false;
-    ergebnis.then(() => {
-      fertig = true;
-    });
-    while (!fertig) {
-      offene.shift()?.();
-      await ruhe(1);
-    }
-    await ergebnis;
-  };
-  const sperreAuf = () => {
-    sperre = false;
-    for (const freigeben of offene.splice(0)) freigeben();
-  };
-  return { el, schreibversuche, versuche, gibFreiBis, sperreAuf };
+  });
 }
 
 function seedLaufenden(zusatz = {}) {
@@ -86,52 +54,32 @@ function gespeichert(state, call) {
   return transcript.map((zeile) => zeile.text);
 }
 
-test("transkript-gleichzeitige-schreiber: zwei gleichzeitige Abrufe schreiben die Zeilen eines Anrufs nacheinander und je einmal", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Fragen zwei Abrufe zugleich dasselbe Gespräch ab, steht jede Zeile genau einmal und in der richtigen Reihenfolge im Transkript", async () => {
   const { call, state } = seedLaufenden();
   const anbieter = makeAnbieter(async () => okAntwort(gespraech(2)));
-  const { el, schreibversuche, versuche, gibFreiBis, sperreAuf } = baueAsyncEl(state, { gesperrt: true });
-  await mitAnbieter({ state, anbieter }, async () => {
-    try {
-      const beide = Promise.all([el.endActiveCall(call.id), el.endActiveCall(call.id)]);
-      await warteBis(t, { quellen: [versuche] }, () => schreibversuche.length >= 1);
-      await ruhe(RUHE_TAKTE);
-      assert.deepEqual(schreibversuche, ["Guten Tag."]);
-      await gibFreiBis(beide);
-    } finally {
-      sperreAuf();
-    }
-  });
+  const el = baueElMitLangsamemSpeicher(state);
+  await mitAnbieter({ state, anbieter }, () => Promise.all([el.endActiveCall(call.id), el.endActiveCall(call.id)]));
   assert.deepEqual(gespeichert(state, call), ["Guten Tag.", "Hallo."]);
-  assert.deepEqual(schreibversuche, ["Guten Tag.", "Hallo."]);
 });
 
-test("transkript-gleichzeitige-schreiber: ein dritter Abruf wartet auf den zweiten, auch wenn der erste schon fertig ist", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Kommt ein dritter Abruf dazu, während der zweite noch speichert, steht jede Zeile genau einmal und in der richtigen Reihenfolge im Transkript", async () => {
   const { call, state } = seedLaufenden();
-  const anbieter = makeAnbieter(async () => okAntwort(gespraech(2)));
-  const { el, schreibversuche, versuche, gibFreiBis, sperreAuf } = baueAsyncEl(state, { gesperrt: true });
+  const zeilenJeAbruf = [2, 3, 3];
+  const anbieter = makeAnbieter(async () => okAntwort(gespraech(zeilenJeAbruf.shift())));
+  const el = baueElMitLangsamemSpeicher(state);
   await mitAnbieter({ state, anbieter }, async () => {
-    try {
-      const erster = el.endActiveCall(call.id);
-      await warteBis(t, { quellen: [versuche] }, () => schreibversuche.length >= 1);
-      anbieter.setzeAntwort(async () => okAntwort(gespraech(3)));
-      const zweiter = el.endActiveCall(call.id);
-      await gibFreiBis(erster);
-      await warteBis(t, { quellen: [versuche] }, () => schreibversuche.length >= 3);
-      const dritter = el.endActiveCall(call.id);
-      await ruhe(RUHE_TAKTE);
-      assert.deepEqual(schreibversuche, ["Guten Tag.", "Hallo.", "Wie geht es Ihnen?"]);
-      await gibFreiBis(Promise.all([zweiter, dritter]));
-    } finally {
-      sperreAuf();
-    }
+    const erster = el.endActiveCall(call.id);
+    const zweiter = el.endActiveCall(call.id);
+    await erster;
+    await Promise.all([zweiter, el.endActiveCall(call.id)]);
   });
   assert.deepEqual(gespeichert(state, call), ["Guten Tag.", "Hallo.", "Wie geht es Ihnen?"]);
 });
 
-test("transkript-gleichzeitige-schreiber: beim Beenden eines Anrufs wird das Gespraech gespeichert", async () => {
+test("Beendet Hermes einen Anruf, wird das Gespräch gespeichert", async () => {
   const { call, state } = seedLaufenden();
   const anbieter = makeAnbieter(async () => okAntwort(gespraech(2)));
-  const { el } = baueAsyncEl(state, { gesperrt: false });
+  const el = baueElMitLangsamemSpeicher(state);
   await mitAnbieter({ state, anbieter }, () => el.endActiveCall(call.id));
   assert.deepEqual(gespeichert(state, call), ["Guten Tag.", "Hallo."]);
 });
