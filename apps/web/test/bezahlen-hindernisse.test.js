@@ -286,6 +286,63 @@ describe("/app/bezahlen: Der Server ist beim Klick gestört", { skip: SKIP }, ()
   }
 });
 
+describe("/app/bezahlen: Ein Kauf endet, und die Seite bleibt offen", { skip: SKIP }, () => {
+  test("Die Verbindung zu Stripe bricht beim Bezahlen ab: Eine Meldung bittet um einen neuen Versuch, die Eingaben bleiben, und der nächste Klick bezahlt", async () => {
+    await visit({ ...STARTER_SEARCH, confirmationReply: NO_ANSWER }, async ({ tab, readyRequests, answerWith }) => {
+      await shownOrder(tab);
+      await fill(tab, COMPLETE);
+      await buy(tab);
+      await messageLike(tab, "Die Meldung bittet um einen neuen Versuch", /nicht geklappt.*noch einmal/i);
+      await answered(tab, readyRequests);
+      assert.deepEqual(await inputs(tab), COMPLETE);
+
+      answerWith({ confirmationReply: null });
+      await buy(tab);
+      await tab.until("Stripe bekommt den zweiten Versuch", "window.__stripeAttrappe.confirmations.length === 2");
+      await tab.settle();
+      assert.deepEqual((await tab.evaluate(SHOWN)).messages, [], "Die alte Meldung steht beim neuen Versuch noch da");
+    });
+  });
+
+  test("Scheitert ein Kauf erst, wenn auf der neu geladenen Kasse schon der nächste läuft, bleibt der Kaufknopf gesperrt, und niemand zahlt doppelt", async () => {
+    const firstPurchase = Promise.withResolvers();
+    const secondPurchase = Promise.withResolvers();
+    const ready = ({ kasse }) => (kasse === KASSE ? firstPurchase.promise : secondPurchase.promise);
+    await visit({ ...STARTER_SEARCH, ready }, async ({ tab, readyRequests, answerWith }) => {
+      await shownOrder(tab);
+      await fill(tab, COMPLETE);
+      await buy(tab);
+      await failPaymentField(tab);
+      await assertRetryIsOffered(tab);
+      answerWith({ checkout: checkoutReady(null, { kasse: SECOND_KASSE }) });
+      await pressWithKeyboard(tab, /erneut/i);
+      await shownOrder(tab);
+      assert.deepEqual(await inputs(tab), COMPLETE);
+      await buy(tab);
+
+      firstPurchase.resolve(json(HTTP.unavailable, {}));
+      await tab.until("Der erste Kauf ist gescheitert", `window.__stripeAttrappe.serverUpdates.includes("error")`);
+      await tab.settle();
+      assert.deepEqual((await tab.evaluate(SHOWN)).messages, [], "Das Scheitern des alten Kaufs steht am neuen");
+      await buy(tab);
+      secondPurchase.resolve(READY_TO_PAY);
+      await confirmedPurchases(tab);
+      assert.deepEqual((await seenByStripe(tab)).confirmedSecrets, [`${SECOND_KASSE}_secret_attrappe`]);
+      assert.deepEqual(readyRequests.map(({ body }) => body.kasse), [KASSE, SECOND_KASSE], "Der gesperrte Kaufknopf startet einen dritten Kauf");
+    });
+  });
+
+  test("Nach einer gescheiterten Zahlung verschwindet deren Meldung beim nächsten Klick, auch wenn noch Angaben fehlen", async () => {
+    await visit({ search: "?tarif=starter&sub=failed" }, async ({ tab }) => {
+      await shownOrder(tab);
+      await messageLike(tab, "Die Meldung zur gescheiterten Zahlung steht da", /zahlung.*nicht geklappt/i);
+      await buy(tab);
+      await tab.until("Das Feld name hat den Fokus", `document.activeElement === ${field("name")}`);
+      assert.doesNotMatch((await tab.evaluate(SHOWN)).text, /zahlung.*nicht geklappt/i);
+    });
+  });
+});
+
 describe("/app/bezahlen: Schon bezahlt oder schon ein Abo", { skip: SKIP }, () => {
   test("Schon bezahlt, beim Öffnen gemeldet: Der Browser geht zur Rückkehr-Adresse, ohne Zahlungsfeld", async () => {
     await visit({ ...STARTER_SEARCH, checkout: ALREADY_PAID }, async ({ tab }) => {
