@@ -36,7 +36,10 @@ function stripeSessionActions({ seen, handlers, clientSecret, confirmationUrl, s
     return seen.cardComplete ? null : refuse(cardIncomplete);
   }
   const readWithCode = async (url, code) => (await fetch(code === null ? url : `${url}?code=${encodeURIComponent(code)}`)).json();
-  const load = async () => take(await readWithCode(sessionUrl, promotionCode));
+  async function load() {
+    const next = await readWithCode(sessionUrl, promotionCode);
+    take(isEnded() ? { ...next, status: { type: "expired" } } : next);
+  }
   const change = (next) => {
     take(next);
     for (const handler of handlers) handler(session);
