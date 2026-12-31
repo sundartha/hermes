@@ -7,6 +7,7 @@ const CHROME = findChrome();
 const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 const DESKTOP = Object.freeze({ width: 1440, height: 900 });
 const PHONE = Object.freeze({ width: 320, height: 568 });
+const GERMAN_PHONE = Object.freeze({ width: 402, height: 714, browserLanguage: "de-DE", touch: true });
 const GERMAN = Object.freeze({ browserLanguage: "de-DE" });
 const NEXT_TO_THE_CARD = 20;
 const CONTACT = "kontakt@sundartha.com";
@@ -55,6 +56,33 @@ const WHERE_CONTACT_STANDS = [
   { where: "im Fuß des Impressums", path: "/impressum", link: IN_THE_FOOTER },
   { where: "in den AGB", path: "/agb", link: IN_THE_TEXT },
   { where: "auf der Hilfeseite", path: "/support", link: IN_THE_TEXT },
+];
+
+const BESIDE_PAGE = "getComputedStyle(document.body).backgroundColor";
+const DIMMED_BURGUNDY = "rgb(47, 18, 26)";
+const BURGUNDY = "rgb(85, 34, 46)";
+const FOOTER_CREAM = "rgb(239, 231, 216)";
+
+const OPENED_ON_THE_PHONE = [
+  { where: "im Fuß der Startseite", path: "/", link: IN_THE_FOOTER },
+  { where: "im Fuß der AGB", path: "/agb", link: IN_THE_FOOTER },
+  { where: "im Fuß des Impressums", path: "/impressum", link: IN_THE_FOOTER },
+  { where: "im Text der AGB", path: "/agb", link: IN_THE_TEXT },
+];
+
+const closeWithCross = (tab) => tab.clickOn("Schließen", `document.querySelector('dialog[open] [aria-label="Schließen"]')`);
+
+async function tapNextToTheCard(tab) {
+  await tab.settle();
+  await tab.cdp("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ "x": NEXT_TO_THE_CARD, "y": NEXT_TO_THE_CARD }] });
+  await tab.cdp("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+}
+
+const CLOSED_ON_THE_PHONE = [
+  { way: "dem Kreuz", where: "im Fuß", link: IN_THE_FOOTER, close: closeWithCross, before: FOOTER_CREAM },
+  { way: "Escape", where: "im Fuß", link: IN_THE_FOOTER, close: (tab) => tab.press("Escape"), before: FOOTER_CREAM },
+  { way: "einem Fingertipp daneben", where: "im Fuß", link: IN_THE_FOOTER, close: tapNextToTheCard, before: FOOTER_CREAM },
+  { way: "einem Fingertipp daneben", where: "im Text", link: IN_THE_TEXT, close: tapNextToTheCard, before: BURGUNDY },
 ];
 
 describe("Kontakt: Die Karte „Schreib uns“", { skip: SKIP }, () => {
@@ -123,7 +151,7 @@ describe("Kontakt: Die Karte „Schreib uns“", { skip: SKIP }, () => {
     visit("/impressum", GERMAN, async (tab) => {
       const ways = {
         Escape: () => tab.press("Escape"),
-        Kreuz: () => tab.clickOn("Schließen", `document.querySelector('dialog[open] [aria-label="Schließen"]')`),
+        Kreuz: () => closeWithCross(tab),
         daneben: () => tab.clickAt(NEXT_TO_THE_CARD, NEXT_TO_THE_CARD),
       };
       for (const [way, close] of Object.entries(ways)) {
@@ -133,4 +161,26 @@ describe("Kontakt: Die Karte „Schreib uns“", { skip: SKIP }, () => {
         assert.equal(await tab.evaluate("document.activeElement.innerText"), "Kontakt", `${way}: Der Fokus ist verloren`);
       }
     }));
+
+  for (const { where, path, link } of OPENED_ON_THE_PHONE) {
+    test(`Wer am Handy ${where} auf „Kontakt“ tippt, sieht auch die Fläche neben der Seite abgedunkelt, die Safari hinter der Uhr zeigt`, () =>
+      visit(path, GERMAN_PHONE, async (tab) => {
+        await openCard(tab, link);
+        await tab.settle();
+        assert.equal(await tab.evaluate(BESIDE_PAGE), DIMMED_BURGUNDY);
+      }));
+  }
+
+  for (const { way, where, link, close, before: colorBefore } of CLOSED_ON_THE_PHONE) {
+    test(`Wer die Karte am Handy ${where} der AGB öffnet und mit ${way} schließt, sieht neben der Seite wieder die Farbe von vorher`, () =>
+      visit("/agb", GERMAN_PHONE, async (tab) => {
+        await openCard(tab, link);
+        await tab.settle();
+        assert.equal(await tab.evaluate(BESIDE_PAGE), DIMMED_BURGUNDY, "Bei offener Karte");
+        await close(tab);
+        await tab.until("Die Karte ist zu", `!(${CARD_OPEN})`);
+        await tab.settle();
+        assert.equal(await tab.evaluate(BESIDE_PAGE), colorBefore, "Nach dem Schließen");
+      }));
+  }
 });
