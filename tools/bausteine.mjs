@@ -18,7 +18,7 @@ const TYPESCRIPT = /\.([cm]?)ts$/;
 const JAVASCRIPT = /\.[cm]?js$/;
 const MAX_AUSGABE = 268_435_456;
 
-export function javascriptPfad(datei) {
+function javascriptPfad(datei) {
   return datei.replace(TYPESCRIPT, ".$1js");
 }
 
@@ -55,14 +55,6 @@ export function karteAus(roh) {
   const altlast = new Set(roh.altlast.map(({ von, nach }) => paar(von, nach)));
   const javascriptBestand = new Set(roh.javascriptBestand ?? []);
   return { bausteine, nachName: new Map(bausteine.map((eintrag) => [eintrag.baustein, eintrag])), altlast, javascriptBestand };
-}
-
-export function testZugaenge(roh) {
-  return roh?.testEingaenge ?? [];
-}
-
-export function fachlogikVon(roh, baustein) {
-  return roh?.bausteine?.find((eintrag) => eintrag.baustein === baustein)?.fachlogik ?? [];
 }
 
 export function zuordnung(karte, pfad) {
@@ -139,7 +131,7 @@ function javascriptBefunde(karte, dateien) {
   const vorhanden = new Set(dateien);
   const neu = dateien
     .filter((pfad) => JAVASCRIPT.test(pfad) && !karte.javascriptBestand.has(pfad))
-    .map((pfad) => `Neue .js-Datei ${pfad} nicht erlaubt: neue Dateien nur .ts. Leg sie mit npm run neu -- <route|fachdatei|test> <baustein oder bereich> <name> als .ts an; die Bestandsliste javascriptBestand in ${KARTE} wächst nie.`);
+    .map((pfad) => `Neue .js-Datei ${pfad} nicht erlaubt: neue Dateien nur .ts. Leg sie als .ts in den Ordner des Bausteins, zu dessen Zweck sie gehört (Zweck und Ordner stehen in ${KARTE}); die Bestandsliste javascriptBestand wächst nie.`);
   const verwaist = [...karte.javascriptBestand]
     .filter((pfad) => !vorhanden.has(pfad))
     .map((pfad) => `Eintrag ${pfad} steht in javascriptBestand in ${KARTE}, die Datei gibt es nicht mehr als .js: aus der Liste streichen (die Liste sinkt nur).`);
