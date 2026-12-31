@@ -12,6 +12,7 @@ const BROWSERDATEIEN = ["test/gemeinsam/widget-ergebnis-im-rahmen.test.js", "tes
 const TESTPFAD = /test\/[\w./-]+?\.test\.[cm]?[jt]s/g;
 const RELATIVER_IMPORT = /(?:from|import)\s*["'](\.{1,2}\/[^"']+)["']/g;
 const QUELLDATEI = /\.(?:[cm]?js|ts)$/;
+const STAND_DIREKT_DAVOR = "HEAD^1";
 const LIEST_RESSOURCE = ["resources", "read"].join("/");
 
 const BESTAND = {
@@ -122,18 +123,18 @@ function mitProbe(ablauf) {
     mkdirSync(join(ordner, "node_modules/.bin"), { recursive: true });
     attrappe(join(ordner, "node_modules/.bin/depcruise"), `/bin/cat "${graphDatei}"`);
     writeFileSync(join(ordner, ".git/info/exclude"), "node_modules\n");
-    const auswahl = (aenderung = () => {}) => {
+    const auswahl = (aenderung = () => {}, gegen = basis) => {
       aenderung(ordner);
       writeFileSync(graphDatei, JSON.stringify(abhaengigkeitsgraph(ordner)));
       git(ordner, "add", "-A", "--", ".");
       git(ordner, "commit", "-q", "--allow-empty", "-m", "aenderung");
-      const lauf = spawnSync(process.execPath, [PRUEFEN, "widget-browser", "--basis", basis], {
+      const lauf = spawnSync(process.execPath, [PRUEFEN, "widget-browser", "--basis", gegen], {
         cwd: ordner,
         encoding: "utf8",
         env: { ...gitUmgebung(), GITHUB_ACTIONS: "true", PATH: `${attrappen}:${dirname(execFileSync("which", ["git"], { encoding: "utf8" }).trim())}:/usr/bin:/bin` },
       });
       const dateien = [...new Set(lauf.stdout.match(TESTPFAD) ?? [])].sort();
-      return { code: lauf.status, dateien, ausgabe: `${lauf.stdout}${lauf.stderr}` };
+      return { code: lauf.status, dateien, stdout: lauf.stdout, ausgabe: `${lauf.stdout}${lauf.stderr}` };
     };
     return ablauf({ ordner, auswahl });
   } finally {
@@ -170,21 +171,23 @@ test("Der Bestand bleibt grün: widget-im-rahmen.js, Hilfen mit importiertem fin
   mitProbe(({ auswahl }) => {
     const ergebnis = auswahl(aendere("README.md"));
     assert.equal(ergebnis.code, 0, `Der Bestand soll die Auswahl nicht rot machen, Ausgabe:\n${ergebnis.ausgabe}`);
-    assert.deepEqual(ergebnis.dateien, [], `Eine Änderung an README.md ist nicht widget-relevant, Ausgabe:\n${ergebnis.ausgabe}`);
+    assert.deepEqual(JSON.parse(ergebnis.stdout), { betroffen: false, dateien: [] });
   });
 });
 
 test("Ändert ein PR nur eine Datei, die Einrichtung, Auswahl oder Prüfung trägt, laufen alle Widget-Browserdateien", () => {
   const traeger = [".github/actions/chromium/fest.json", ".github/actions/chromium/action.yml", ".github/actions/ffmpeg/fest.json", ".github/actions/ffmpeg/action.yml", ".github/workflows/ci.yml", "tools/pruefen.mjs", "test/testbaenke-run.mjs"];
-  for (const pfad of traeger) {
-    mitProbe(({ auswahl }) => erwarteAlleBrowserdateien(auswahl(aendere(pfad)), `nur ${pfad} geändert`));
-  }
+  mitProbe(({ auswahl }) => {
+    for (const pfad of traeger) erwarteAlleBrowserdateien(auswahl(aendere(pfad), STAND_DIREKT_DAVOR), `nur ${pfad} geändert`);
+  });
 });
 
 test("Ändert ein PR eine Browserdatei, widget-im-rahmen.js oder eine Hilfsdatei, laufen alle Widget-Browserdateien", () => {
-  for (const pfad of ["test/gemeinsam/widget-rahmen.test.js", RAHMEN, "test/gemeinsam/widget-anruffolge.mjs"]) {
-    mitProbe(({ auswahl }) => erwarteAlleBrowserdateien(auswahl(aendere(pfad)), `nur ${pfad} geändert`));
-  }
+  mitProbe(({ auswahl }) => {
+    for (const pfad of ["test/gemeinsam/widget-rahmen.test.js", RAHMEN, "test/gemeinsam/widget-anruffolge.mjs"]) {
+      erwarteAlleBrowserdateien(auswahl(aendere(pfad), STAND_DIREKT_DAVOR), `nur ${pfad} geändert`);
+    }
+  });
 });
 
 test("Wird widget-im-rahmen.js verschoben, ist die Auswahl rot und nennt widget-im-rahmen.js", () => {
@@ -216,21 +219,20 @@ test("Lädt keine Testdatei mehr widget-im-rahmen.js, ist die Liste leer und die
   });
 });
 
-const EIGENE_SUCHE = [
-  ["eine Hilfsdatei mit eigener Funktion findChrome", "test/gemeinsam/eigener-browser.mjs", `import { existsSync } from "node:fs";\n\nexport function findChrome() {\n  return existsSync("/usr/bin/google-chrome") ? "/usr/bin/google-chrome" : null;\n}\n`],
-  ["eine Hilfsdatei mit findChrome als Pfeilfunktion", "test/gemeinsam/eigener-browser.mjs", `export const findChrome = () => "/usr/bin/google-chrome";\n`],
-  ["eine Hilfsdatei, die process.env.CHROME_BIN liest", "test/gemeinsam/browser-start.mjs", `import { spawn } from "node:child_process";\n\nexport function starte() {\n  return spawn(process.env.CHROME_BIN, ["--headless"]);\n}\n`],
-  ["eine Hilfsdatei, die process.env[\"CHROME_BIN\"] liest", "test/gemeinsam/browser-start.mjs", `export const browser = process.env["CHROME_BIN"];\n`],
-  ["eine Hilfsdatei, die process.env['CHROME_BIN'] liest", "test/gemeinsam/browser-start.mjs", `export const browser = process.env['CHROME_BIN'];\n`],
-  ["eine Hilfsdatei, die process.env[`CHROME_BIN`] liest", "test/gemeinsam/browser-start.mjs", "export const browser = process.env[`CHROME_BIN`];\n"],
-  ["eine Testdatei mit eigener Kopie von findChrome", "test/gemeinsam/eigener-browser.test.js", `import { test } from "node:test";\n\nfunction findChrome() {\n  return "/usr/bin/chromium";\n}\n\ntest("eigener Browser", () => findChrome());\n`],
-];
+const EIGENE_SUCHE = {
+  "test/gemeinsam/eigene-funktion.mjs": `import { existsSync } from "node:fs";\n\nexport function findChrome() {\n  return existsSync("/usr/bin/google-chrome") ? "/usr/bin/google-chrome" : null;\n}\n`,
+  "test/gemeinsam/eigene-kopie.test.js": `import { test } from "node:test";\n\nfunction findChrome() {\n  return "/usr/bin/chromium";\n}\n\ntest("eigener Browser", () => findChrome());\n`,
+  "test/gemeinsam/eigene-pfeilfunktion.mjs": `export const findChrome = () => "/usr/bin/google-chrome";\n`,
+  "test/gemeinsam/liest-mit-anfuehrung.mjs": `export const browser = process.env["CHROME_BIN"];\n`,
+  "test/gemeinsam/liest-mit-apostroph.mjs": `export const browser = process.env['CHROME_BIN'];\n`,
+  "test/gemeinsam/liest-mit-backtick.mjs": "export const browser = process.env[`CHROME_BIN`];\n",
+  "test/gemeinsam/liest-mit-punkt.mjs": `import { spawn } from "node:child_process";\n\nexport function starte() {\n  return spawn(process.env.CHROME_BIN, ["--headless"]);\n}\n`,
+};
 
-for (const [fall, pfad, inhalt] of EIGENE_SUCHE) {
-  test(`Sucht ${fall} selbst einen Browser, ist die Auswahl rot und nennt die Datei`, () => {
-    mitProbe(({ auswahl }) => {
-      assert.equal(auswahl(aendere("README.md")).code, 0, "Ohne eigene Browsersuche ist die Auswahl grün");
-      erwarteRot(auswahl(aendere(pfad, inhalt)), fall, pfad);
-    });
+test("Suchen Dateien selbst einen Browser, statt widget-im-rahmen.js zu nutzen, ist die Auswahl rot und nennt jede: eigenes findChrome als Funktion, Pfeilfunktion oder Kopie, CHROME_BIN in jeder Schreibweise", () => {
+  mitProbe(({ auswahl }) => {
+    const { code, ausgabe } = auswahl((ordner) => schreibe(ordner, EIGENE_SUCHE));
+    assert.notEqual(code, 0, ausgabe);
+    assert.deepEqual(/zu nutzen: (.*)/.exec(ausgabe)?.[1].split(", "), Object.keys(EIGENE_SUCHE), ausgabe);
   });
-}
+});

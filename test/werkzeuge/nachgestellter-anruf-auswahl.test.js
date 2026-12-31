@@ -28,13 +28,8 @@ const BESTAND = {
   "docs/notiz.md": "Notiz\n",
   "package.json": `${JSON.stringify({ type: "module" })}\n`,
   "src/anrufe/call-finish.ts": "export const ende = 1;\n",
-  "src/telephony/adapters/telnyx/signature.ts": "export const signatur = 1;\n",
-  "src/elevenlabs/convai.ts": "export const konversation = 1;\n",
   "src/anrufe/start/texte-erzeugen.ts": "export const texte = 1;\n",
   "src/billing/kostenarten.ts": "export const kosten = 1;\n",
-  "src/begriffe/number-denylist.ts": "export const gesperrt = 1;\n",
-  "src/begriffe/kontakt.ts": "export const kontakt = 1;\n",
-  "tools/nachgestellter-anruf.mjs": "export {};\n",
   [ANRUF_HILFE]: 'export { ende } from "../../src/anrufe/call-finish.ts";\n',
   [SZENARIO_HILFE]: "export const hilfe = 1;\n",
   [SZENARIO_DATEIEN[1]]: `import { test } from "node:test";
@@ -161,24 +156,14 @@ function erwarteRot(lauf, anlass) {
 }
 
 const BETROFFEN = [
-  ["src/anrufe/call-finish.ts (Baustein anrufe) geändert", aendere("src/anrufe/call-finish.ts")],
-  ["src/telephony/adapters/telnyx/signature.ts (Baustein telefonie) geändert", aendere("src/telephony/adapters/telnyx/signature.ts")],
-  ["src/elevenlabs/convai.ts (Baustein elevenlabs) geändert", aendere("src/elevenlabs/convai.ts")],
-  ["eine neue Datei unter src/anrufe/ angelegt", (ordner) => schreibe(ordner, { "src/anrufe/neu.ts": "export const neu = 1;\n" })],
+  ["src/anrufe/call-finish.ts geändert", aendere("src/anrufe/call-finish.ts")],
   ["eine Datei aus src/anrufe/ gelöscht", loesche("src/anrufe/start/texte-erzeugen.ts")],
-  ["eine Szenario-Datei geändert", aendere(SZENARIO_DATEIEN[0])],
-  ["eine Hilfe im Szenario-Ordner geändert", aendere(SZENARIO_HILFE)],
-  ["das Werkzeug tools/nachgestellter-anruf.mjs geändert", aendere("tools/nachgestellter-anruf.mjs")],
-  [`nur ${ANRUF_HILFE} geändert, das eine Szenario-Datei laut betroffeneTests erreicht`, aendere(ANRUF_HILFE)],
-  ["nur src/begriffe/number-denylist.ts geändert, die Denylist am neuen Ort unter src/begriffe/", aendere("src/begriffe/number-denylist.ts")],
+  [`nur ${ANRUF_HILFE} geändert, das eine Szenario-Datei importiert`, aendere(ANRUF_HILFE)],
 ];
 
 const NICHT_BETROFFEN = [
   ["nur src/billing/kostenarten.ts geändert, auch wenn eine Szenario-Datei es importiert", aendere("src/billing/kostenarten.ts")],
-  ["nur docs/ geändert", aendere("docs/notiz.md")],
-  ["nur src/begriffe/kontakt.ts geändert, ein Begriff außerhalb der Anruf-Begriffe", aendere("src/begriffe/kontakt.ts")],
   [`nur ${ANDERER_TEST} geändert, der keine Szenario-Datei erreicht`, aendere(ANDERER_TEST)],
-  ["keine Datei geändert", () => {}],
 ];
 
 for (const [anlass, aenderung] of BETROFFEN) {
@@ -259,8 +244,18 @@ for (const pfad of ANRUF_BEGRIFFE) {
   });
 }
 
-for (const pfad of ANDERE_BEGRIFFE) {
+for (const pfad of ["src/telephony/adapters/telnyx/signature.ts", "src/elevenlabs/convai.ts", "src/anrufe/neue-datei.ts", SZENARIO_DATEIEN[0], SZENARIO_HILFE, "tools/nachgestellter-anruf.mjs"]) {
+  test(`Nachgestellter Anruf, Auswahl: eine Änderung nur an ${pfad} betrifft den Anrufbereich`, () => {
+    assert.equal(nachgestellterAnrufBetroffen([pfad], echteKarte()), true);
+  });
+}
+
+for (const pfad of [...ANDERE_BEGRIFFE, "docs/notiz.md"]) {
   test(`Nachgestellter Anruf, Auswahl: eine Änderung nur an ${pfad} betrifft den Anrufbereich nicht`, () => {
     assert.equal(nachgestellterAnrufBetroffen([pfad], echteKarte()), false);
   });
 }
+
+test("Nachgestellter Anruf, Auswahl: ohne geänderte Datei ist der Anrufbereich nicht betroffen", () => {
+  assert.equal(nachgestellterAnrufBetroffen([], echteKarte()), false);
+});

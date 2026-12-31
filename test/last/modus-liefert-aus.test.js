@@ -163,23 +163,27 @@ for (const [name, unlesbar] of NICHT_LESBAR) {
     }
   });
 
-  test(`Umstellen: stimmt alles bei Render, bleibt Staging aber länger als eine Minute nicht lesbar (${name}), wird ausgeliefert, und grün endet der Befehl nur, wenn Staging danach die Werte meldet`, async (t) => {
+  test(`Umstellen: stimmt alles bei Render, bleibt Staging aber länger als eine Minute nicht lesbar (${name}), wird ausgeliefert, und meldet Staging danach die Werte, endet der Befehl grün`, async (t) => {
     for (const { auftrag: verlangt, ziel } of [ZU_LAST, ZU_NORMAL]) {
       let ausgeliefert = false;
       const stoerung = (anfrage) => {
         ausgeliefert ||= anfrage.startsWith("POST ");
       };
-      const heilt = await starteRender(t, { start: ziel, stoerung, status: () => (ausgeliefert ? undefined : unlesbar()) });
-      pruefeGruen(await stelleHer(heilt, verlangt));
-      assert.deepEqual(auftraegeAn(heilt), NUR_STAGING);
-      assert.deepEqual(heilt.aenderungen(), []);
-      assert.ok(auftragUm(heilt) > MINUTE_MS, `ausgeliefert wird erst nach mehr als einer Minute, war ${auftragUm(heilt)} ms`);
+      const render = await starteRender(t, { start: ziel, stoerung, status: () => (ausgeliefert ? undefined : unlesbar()) });
+      pruefeGruen(await stelleHer(render, verlangt));
+      assert.deepEqual(auftraegeAn(render), NUR_STAGING);
+      assert.deepEqual(render.aenderungen(), []);
+      assert.ok(auftragUm(render) > MINUTE_MS, `ausgeliefert wird erst nach mehr als einer Minute, war ${auftragUm(render)} ms`);
+    }
+  });
 
-      const bleibt = await starteRender(t, { start: ziel, status: unlesbar });
-      const lauf = await stelleHer(bleibt, verlangt);
+  test(`Umstellen: bleibt Staging auch nach dem Ausliefern nicht lesbar (${name}), endet der Befehl 20 Minuten nach dem Auftrag rot`, async (t) => {
+    for (const { auftrag: verlangt, ziel } of [ZU_LAST, ZU_NORMAL]) {
+      const render = await starteRender(t, { start: ziel, status: unlesbar });
+      const lauf = await stelleHer(render, verlangt);
       pruefeRot(lauf, /hermes-staging/);
-      assert.deepEqual(auftraegeAn(bleibt), NUR_STAGING);
-      pruefeZeit(lauf.endeUm - auftragUm(bleibt), FRIST_MS, "rot nach dem Auftrag");
+      assert.deepEqual(auftraegeAn(render), NUR_STAGING);
+      pruefeZeit(lauf.endeUm - auftragUm(render), FRIST_MS, "rot nach dem Auftrag");
     }
   });
 }

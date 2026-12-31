@@ -22,22 +22,24 @@ function laufen(quelltext) {
   }
 }
 
-test("Eine beim Laden abbrechende Testdatei zeigt ihre Fehlermeldung in der Ausgabe und bleibt rot", () => {
-  const { ausgabe, status } = laufen('throw new Error("Datenbank antwortet nicht: ECONNRESET");\n');
-  assert.match(ausgabe, /Datenbank antwortet nicht: ECONNRESET/);
-  assert.notEqual(status, 0);
-});
-
-test("Von der stderr-Ausgabe erscheinen höchstens die letzten 20 Zeilen mit höchstens 200 Zeichen", () => {
-  const { ausgabe } = laufen(
-    'for (let i = 1; i <= 30; i++) console.error("zeile-" + i + "-" + "x".repeat(300));\nthrow new Error("ende");\n',
-  );
-  assert.doesNotMatch(ausgabe, /zeile-10-/);
-  assert.match(ausgabe, /zeile-30-/);
-  assert.doesNotMatch(ausgabe, /x{201}/);
+test("Eine beim Laden abbrechende Testdatei nach 30 langen Zeilen auf stderr", async (t) => {
+  const { ausgabe, status } = laufen('for (let i = 1; i <= 30; i++) console.error("zeile-" + i + "-" + "x".repeat(300));\nthrow new Error("Datenbank antwortet nicht: ECONNRESET");\n');
   const block = ausgabe.split("\n").filter((zeile) => zeile.startsWith("    "));
-  assert.equal(block.length, 20);
-  assert.equal(Math.max(...block.map((zeile) => zeile.length)), 204);
+
+  await t.test("bleibt rot und zeigt ihre Fehlermeldung", () => {
+    assert.notEqual(status, 0);
+    assert.match(ausgabe, /Datenbank antwortet nicht: ECONNRESET/);
+  });
+
+  await t.test("zeigt höchstens die letzten 20 Zeilen, nicht die ersten", () => {
+    assert.equal(block.length, 20);
+    assert.match(ausgabe, /zeile-30-/);
+    assert.doesNotMatch(ausgabe, /zeile-10-/);
+  });
+
+  await t.test("kürzt jede Zeile auf 200 Zeichen hinter dem Einzug", () => {
+    assert.equal(Math.max(...block.map((zeile) => zeile.length)), 204);
+  });
 });
 
 test("Eine rote Datei mit eigener Testmeldung bekommt keinen stderr-Block", () => {

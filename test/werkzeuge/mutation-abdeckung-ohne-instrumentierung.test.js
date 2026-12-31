@@ -4,11 +4,10 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { pathToFileURL } from "node:url";
 
 import { Instrumenter } from "@stryker-mutator/instrumenter";
 
-const SCHUTZAUFRUF = /stryMutAct_\w+\("(\d+)"\)/g;
+import { ausgefuehrteStellen } from "../../tools/pruefen.mjs";
 
 const QUELLE = [
   "export function gerufen(wert) {",
@@ -81,9 +80,17 @@ const NIE_GELADEN = ["export function fremd(wert) {", "  return wert === 1 ? 2 :
 
 const QUELLEN = { "src/quelle.mjs": QUELLE, "src/getypt.ts": QUELLE_TS, "src/nie-geladen.mjs": NIE_GELADEN };
 
-const TESTDATEIEN = {
-  "nur-laden": ['import "../src/quelle.mjs";'],
-  "einzelne-zweige": [
+const STELLEN = {
+  "src/quelle.mjs": ["wert + 1", "wert - 1", "wert * 2", "wert * 3", "wert / 2", "wert % 2", "wert > 0) {", '"positiv"', '"nicht positiv"', '"ja"', '"nein"', "rechts > 1", "rechts < 1", "rechts + 1", '"früh"', '"spät"', "JSON.parse(text)", '"kaputt"', "1 + 1", "2 - 1", "liste.map", "eintrag + 1", "eintrag > 2"],
+  "src/getypt.ts": ["wert > 0", '"groß"', '"klein"', "wert * 4"],
+  "src/nie-geladen.mjs": ["wert === 1", "2 : 3"],
+};
+
+const TESTDATEIEN = [
+  ["die die Quelle nur lädt", ['import "../src/quelle.mjs";'], []],
+  ["die keine Quelle lädt", ["process.exitCode = 0;"], []],
+  ["die getypten Code ruft", ['import { getypt } from "../src/getypt.ts";', "getypt(1);"], ["wert > 0", '"groß"']],
+  ["die nur einzelne Zweige nimmt", [
     'import * as quelle from "../src/quelle.mjs";',
     "quelle.gerufen(1);",
     "quelle.verzweigung(1);",
@@ -93,8 +100,8 @@ const TESTDATEIEN = {
     'quelle.versuch("1");',
     "new quelle.Zaehler().gerufen();",
     "quelle.rueckruf([]);",
-  ],
-  "alles-gerufen": [
+  ], ["wert + 1", "wert > 0) {", '"positiv"', '"ja"', "rechts < 1", '"früh"', "JSON.parse(text)", "1 + 1", "liste.map"]],
+  ["die alles ruft und die anderen Zweige nimmt", [
     'import * as quelle from "../src/quelle.mjs";',
     "quelle.gerufen(1);",
     "quelle.nieGerufen(1);",
@@ -110,10 +117,8 @@ const TESTDATEIEN = {
     'quelle.versuch("{");',
     "new quelle.Zaehler().nie();",
     "quelle.rueckruf([5]);",
-  ],
-  "getypt": ['import { getypt } from "../src/getypt.ts";', "getypt(1);"],
-  "laedt-nichts": ["process.exitCode = 0;"],
-};
+  ], ["wert + 1", "wert - 1", "wert * 2", "wert * 3", "wert / 2", "wert % 2", "wert > 0) {", '"nicht positiv"', '"nein"', "rechts > 1", "rechts < 1", "rechts + 1", '"spät"', "JSON.parse(text)", '"kaputt"', "2 - 1", "liste.map", "eintrag + 1", "eintrag > 2"]],
+];
 
 const stumm = () => {};
 const PROTOKOLL = { debug: stumm, info: stumm, warn: stumm, error: stumm, trace: stumm, fatal: stumm, isDebugEnabled: () => false, isTraceEnabled: () => false, isInfoEnabled: () => false, isWarnEnabled: () => false, isErrorEnabled: () => false, isFatalEnabled: () => false };
@@ -128,44 +133,24 @@ function offsetAus(text, { line, column }) {
   return zeilen.reduce((summe, zeile) => summe + zeile.length + 1, 0) + column;
 }
 
-function stand(ordner, quellen) {
-  mkdirSync(join(ordner, "src"), { recursive: true });
-  mkdirSync(join(ordner, "test"), { recursive: true });
+function standAnlegen(ordner, zeilen) {
+  mkdirSync(join(ordner, "src"));
+  mkdirSync(join(ordner, "test"));
   writeFileSync(join(ordner, "package.json"), JSON.stringify({ type: "module" }));
-  for (const [name, inhalt] of Object.entries(quellen)) writeFileSync(join(ordner, name), inhalt);
-  for (const [name, zeilen] of Object.entries(TESTDATEIEN)) writeFileSync(join(ordner, `test/${name}.test.mjs`), [...zeilen, ""].join("\n"));
+  for (const [name, inhalt] of Object.entries(QUELLEN)) writeFileSync(join(ordner, name), inhalt);
+  writeFileSync(join(ordner, "test/probe.test.mjs"), [...zeilen, ""].join("\n"));
   return realpathSync(ordner);
 }
 
-function abdeckungJeTestdatei(ordner) {
-  return Object.fromEntries(Object.keys(TESTDATEIEN).map((name) => {
-    const ziel = join(ordner, "abdeckung", name);
-    const lauf = spawnSync(process.execPath, [join(ordner, `test/${name}.test.mjs`)], { cwd: ordner, env: { PATH: process.env.PATH, NODE_V8_COVERAGE: ziel }, encoding: "utf8" });
-    assert.equal(lauf.status, 0, lauf.stderr);
-    return [name, readdirSync(ziel).map((datei) => JSON.parse(readFileSync(join(ziel, datei), "utf8")).result)];
-  }));
+function abdeckungVon(ordner, datei) {
+  const ziel = join(ordner, "abdeckung");
+  const lauf = spawnSync(process.execPath, [join(ordner, datei)], { cwd: ordner, env: { PATH: process.env.PATH, NODE_V8_COVERAGE: ziel }, encoding: "utf8" });
+  assert.equal(lauf.status, 0, lauf.stderr);
+  return readdirSync(ziel).map((name) => JSON.parse(readFileSync(join(ziel, name), "utf8")).result);
 }
 
-function bisherAusgefuehrt(prozesse, ordner, instrumentiert) {
-  const ausgefuehrt = new Set();
-  for (const { name, content } of instrumentiert) {
-    const adresse = pathToFileURL(join(ordner, name)).href;
-    const erste = new Map([...content.matchAll(SCHUTZAUFRUF)].reverse().map(({ 1: kennung, index }) => [kennung, index]));
-    const skripte = prozesse.flat().filter(({ url }) => url.replace(/[?#].*$/, "") === adresse);
-    const luecke = (offset) => ({ ranges }) => ranges.some(({ count, startOffset, endOffset }) => count === 0 && startOffset <= offset && offset < endOffset);
-    for (const [kennung, offset] of erste) if (skripte.some(({ functions }) => !functions.some(luecke(offset)))) ausgefuehrt.add(kennung);
-  }
-  return ausgefuehrt;
-}
-
-function stellenAus(mutanten, ordner) {
-  return Object.fromEntries(mutanten.map(({ id, fileName, location }) => [id, { datei: join(ordner, fileName), offset: offsetAus(QUELLEN[fileName], location.start) }]));
-}
-
-async function neueZuordnung() {
-  const werkzeug = await import("../../tools/pruefen.mjs");
-  assert.equal(typeof werkzeug.ausgefuehrteStellen, "function", "tools/pruefen.mjs bietet ausgefuehrteStellen(prozesse, stellen): die Zuordnung Testdatei → Mutant aus der Abdeckung am unveränderten Code, Stellen als { [kennung]: { datei, offset } } mit dem Anfang des Mutanten in der unveränderten Datei");
-  return werkzeug.ausgefuehrteStellen;
+function stellenIn(ordner) {
+  return Object.fromEntries(Object.entries(STELLEN).flatMap(([name, texte]) => texte.map((text) => [text, { datei: join(ordner, name), offset: QUELLEN[name].indexOf(text) }])));
 }
 
 function mitOrdner(ablauf) {
@@ -173,27 +158,14 @@ function mitOrdner(ablauf) {
   return ablauf(ordner).finally(() => rmSync(ordner, { recursive: true, force: true }));
 }
 
-test("Die Zuordnung aus der Abdeckung am unveränderten Code enthält je Testdatei jeden Mutanten, den die bisherige Messung am instrumentierten Code ihr zuordnet", () => mitOrdner(async (ordner) => {
-  const ausgefuehrteStellen = await neueZuordnung();
-  const { files, mutants } = await instrumentieren(QUELLEN);
-  const instrumentiert = stand(join(ordner, "instrumentiert"), Object.fromEntries(files.map(({ name, content }) => [name, content])));
-  const unveraendert = stand(join(ordner, "unveraendert"), QUELLEN);
-  const bisher = abdeckungJeTestdatei(instrumentiert);
-  const neu = abdeckungJeTestdatei(unveraendert);
-  const stellen = stellenAus(mutants, unveraendert);
-  const beschreibung = Object.fromEntries(mutants.map(({ id, fileName, mutatorName, location }) => [id, `${fileName}:${location.start.line + 1}:${location.start.column} ${mutatorName}`]));
-  for (const name of Object.keys(TESTDATEIEN)) {
-    const alt = bisherAusgefuehrt(bisher[name], instrumentiert, files);
-    const jetzt = new Set(ausgefuehrteStellen(neu[name], stellen));
-    const fehlend = [...alt].filter((kennung) => !jetzt.has(kennung)).map((kennung) => beschreibung[kennung]);
-    assert.deepEqual(fehlend, [], `${name}: die neue Zuordnung muss jeden Mutanten enthalten, den die bisherige Messung zuordnet`);
-  }
-  assert.ok(bisherAusgefuehrt(bisher["einzelne-zweige"], instrumentiert, files).size < bisherAusgefuehrt(bisher["alles-gerufen"], instrumentiert, files).size, "die Fälle mit nur einem gelaufenen Zweig haben in der bisherigen Messung weniger Mutanten als der Lauf, der alles ruft");
-  assert.equal(bisherAusgefuehrt(bisher["laedt-nichts"], instrumentiert, files).size, 0, "eine Testdatei, die keine Quelle lädt, hat bisher keinen Mutanten");
-}));
+for (const [fall, zeilen, ausgefuehrt] of TESTDATEIEN) {
+  test(`Einer Testdatei, ${fall}, ordnet die Messung genau die ausgeführten Stellen zu`, () => mitOrdner(async (ordner) => {
+    const wurzel = standAnlegen(ordner, zeilen);
+    assert.deepEqual(ausgefuehrteStellen(abdeckungVon(wurzel, "test/probe.test.mjs"), stellenIn(wurzel)), ausgefuehrt);
+  }));
+}
 
 test("Eine nie gerufene Pfeilfunktion auf Modulebene: der Mutant ArrowFunction gilt als ausgeführt, der Mutant ArithmeticOperator in ihrem Rumpf nicht", () => mitOrdner(async (ordner) => {
-  const ausgefuehrteStellen = await neueZuordnung();
   const quelle = "export const cb = (y) => y * 2;\n";
   const { mutants } = await instrumentieren({ "src/cb.mjs": quelle });
   const wurzel = realpathSync(ordner);
@@ -201,9 +173,7 @@ test("Eine nie gerufene Pfeilfunktion auf Modulebene: der Mutant ArrowFunction g
   mkdirSync(join(wurzel, "src"));
   writeFileSync(join(wurzel, "src/cb.mjs"), quelle);
   writeFileSync(join(wurzel, "laedt.mjs"), 'import "./src/cb.mjs";\n');
-  const ziel = join(wurzel, "abdeckung");
-  assert.equal(spawnSync(process.execPath, [join(wurzel, "laedt.mjs")], { env: { PATH: process.env.PATH, NODE_V8_COVERAGE: ziel } }).status, 0);
-  const prozesse = readdirSync(ziel).map((datei) => JSON.parse(readFileSync(join(ziel, datei), "utf8")).result);
+  const prozesse = abdeckungVon(wurzel, "laedt.mjs");
   const kennung = (mutator) => mutants.find(({ mutatorName }) => mutatorName === mutator).id;
   const stellen = Object.fromEntries(mutants.map(({ id, location }) => [id, { datei: join(wurzel, "src/cb.mjs"), offset: offsetAus(quelle, location.start) }]));
   const ausgefuehrt = ausgefuehrteStellen(prozesse, stellen);
@@ -226,8 +196,7 @@ const REGELN = [
   ["ein Prozess der Testdatei führt ihn aus, ein anderer nicht: ausgeführt", [prozess(QUELLE_URL, nullBereich(MUTANT_ANFANG - 1, BEREICH_ENDE)), prozess(QUELLE_URL, nullBereich(BEREICH_ENDE, BEREICH_ENDE + 1))], MUTANT_ANFANG, true],
 ];
 
-test("Regel der Zuordnung: ein Mutant fehlt nur, wenn sein Anfang echt innerhalb eines Bereichs mit Zählwert 0 liegt, oder die Datei nicht geladen ist", async () => {
-  const ausgefuehrteStellen = await neueZuordnung();
+test("Regel der Zuordnung: ein Mutant fehlt nur, wenn sein Anfang echt innerhalb eines Bereichs mit Zählwert 0 liegt, oder die Datei nicht geladen ist", () => {
   for (const [fall, prozesse, offset, erwartet] of REGELN) {
     assert.deepEqual(ausgefuehrteStellen(prozesse, { 7: { datei: "/quelle.mjs", offset } }), erwartet ? ["7"] : [], fall);
   }

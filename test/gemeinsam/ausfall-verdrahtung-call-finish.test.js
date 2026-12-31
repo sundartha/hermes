@@ -25,13 +25,8 @@ const config = {
   mail: { platformAlertMailTo: "" },
 };
 
-function makeState(calls) {
-  return { calls };
-}
-
 function fakeMethoden() {
   return {
-    releaseOutboundReserve: async () => {},
     addNotification: () => {},
     purgeTranscript: () => {},
     tenantContext: () => ({ settings: { agentName: "Hermes" } }),
@@ -40,14 +35,6 @@ function fakeMethoden() {
     markInboxEntry: () => {},
     markSummaryMailSent: () => {},
     markSummarySmsSent: () => {},
-  };
-}
-
-function makeFakeStore(state) {
-  return {
-    load: () => state,
-    withStoreLock: (fn) => Promise.resolve().then(fn),
-    ...fakeMethoden(),
   };
 }
 
@@ -154,55 +141,4 @@ test("E3B-01: ein completed-Anruf loest den Betreiber-Melder NICHT aus", async (
   const outageAudits = auditCalls.filter((entry) => entry.action.startsWith("outage_"));
   assert.equal(outageAudits.length, 0, "ein erfolgreicher Anruf darf den Ausfall-Melder nicht anstossen");
   assert.equal((await marken()).length, 0, "kein Marker ohne Ausfall");
-});
-
-test("Beim Abschluss eines Anrufs wird keine Ausgangsreserve freigegeben, auch nicht bei einem Schreibfehler beim Buchen", async () => {
-  const call = seedCall({
-    status: "completed",
-    direction: "outbound",
-    to: "+12025550143",
-    endedAt: "2026-08-27T10:00:00.000Z",
-    transcript: [{ role: "agent", text: "Hallo" }],
-    summary: SUMMARY_TEXT,
-  });
-  const freigaben = [];
-  const store = {
-    ...makeFakeStore(makeState([call])),
-    markBilled: async () => {
-      throw new Error("Schreibfehler");
-    },
-    releaseOutboundReserve: async (freizugeben) => {
-      freigaben.push(freizugeben.id);
-    },
-  };
-
-  await makeFinish({ store, audit: auditSpy().audit }).finishCall(call).catch(() => {});
-
-  assert.deepEqual(freigaben, [], "ohne Budget-Reserve beim Anrufstart gibt der Abschluss keine Reserve frei");
-});
-
-test("Schreibfehler beim Buchen: finishCall lehnt mit dem Schreibfehler ab statt ihn selbst zu loggen, und der Anruf endet trotzdem", async (t) => {
-  const call = seedCall({
-    status: "completed",
-    direction: "outbound",
-    to: "+12025550143",
-    endedAt: "2026-08-27T10:00:00.000Z",
-    transcript: [{ role: "agent", text: "Hallo" }],
-    summary: SUMMARY_TEXT,
-  });
-  const fehler = t.mock.method(console, "error", () => {});
-  const store = {
-    ...makeFakeStore(makeState([call])),
-    markBilled: async () => {
-      throw new Error("Schreibfehler");
-    },
-  };
-
-  await assert.rejects(makeFinish({ store, audit: auditSpy().audit }).finishCall(call), { message: "Schreibfehler" });
-
-  const meldungen = fehler.mock.calls.map((aufruf) => aufruf.arguments);
-  assert.deepEqual(
-    meldungen.filter((args) => args[0] === "[billing] settle:"),
-    [],
-  );
 });

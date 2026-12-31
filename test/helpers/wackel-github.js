@@ -1,4 +1,6 @@
 const API_DECKEL = 1000;
+const GROESSTE_SEITE = 100;
+const ARTEFAKT_PFAD = "/actions/artifacts";
 const STANDARD_SEITE = 30;
 const STUNDE = 3_600_000;
 const HALBE_STUNDE = 1_800_000;
@@ -48,6 +50,16 @@ function laufSeite(laeufe, abfrage) {
   return { total_count: passend.length, workflow_runs };
 }
 
+function artefaktSeite(laeufe, mitAuswahl, abfrage) {
+  const name = abfrage.get("name");
+  const gekennzeichnet = laeufe.filter(({ id, event, conclusion }) => event === "merge_group" && conclusion === "success" && mitAuswahl.includes(id));
+  const passend = name === null || name === "tests-auswahl" ? gekennzeichnet : [];
+  const proSeite = Math.min(Number(abfrage.get("per_page") ?? STANDARD_SEITE), GROESSTE_SEITE);
+  const beginn = (Number(abfrage.get("page") ?? 1) - 1) * proSeite;
+  const artifacts = passend.slice(beginn, beginn + proSeite).map(({ id, created_at }) => ({ name: "tests-auswahl", created_at: new Date(Date.parse(created_at) + MINUTE).toISOString(), workflow_run: { id } }));
+  return { total_count: passend.length, artifacts };
+}
+
 export function issue({ number, title = TITEL, autor = BOT, state = "open", state_reason = null, angelegt = vorLaeufen(0), labels = ["wackelig"] }) {
   return { number, title, state, state_reason, user: { login: autor }, labels: labels.map((name) => ({ name })), created_at: angelegt };
 }
@@ -59,12 +71,13 @@ function issueListe(issues, abfrage) {
   return issues.filter((eintrag) => (state === "all" || eintrag.state === state) && (autor === null || eintrag.user.login === autor) && (label === null || eintrag.labels.some(({ name }) => name === label)));
 }
 
-export function fakeGithub({ issues = [], kommentare = {}, ereignisse = {}, laeufe = [] }) {
+export function fakeGithub({ issues = [], kommentare = {}, ereignisse = {}, laeufe = [], mitAuswahl = [] }) {
   const gesendet = [];
   const antwort = (pfad) => {
     const adresse = new URL(pfad, "https://api.invalid");
     const { pathname, searchParams } = adresse;
     if (pathname === LAUF_PFAD) return laufSeite(laeufe, searchParams);
+    if (pathname === ARTEFAKT_PFAD) return artefaktSeite(laeufe, mitAuswahl, searchParams);
     if (pathname === "/issues") return issueListe(issues, searchParams);
     if (pathname === "/actions/runs/900/attempts/1/jobs") return { jobs: [ROTER_JOB, { id: 13, name: "CI", conclusion: "failure" }] };
     const issueTreffer = /^\/issues\/(\d+)(\/comments|\/events|\/timeline)?$/.exec(pathname);
