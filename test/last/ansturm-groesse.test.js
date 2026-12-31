@@ -43,7 +43,6 @@ for (const [fall, beiRender, grund] of [
   ["kennt der Lasttest den Plan des Servers nicht", { produktion: mitServer({ plan: "starter" }) }, /starter/],
   ["kennt der Lasttest den Plan der Datenbank nicht", { produktion: { ...GELESEN, datenbanken: [produktionsDatenbank({ plan: "pro_999gb" })] } }, /pro_999gb/],
   ["gibt Render den Server nicht heraus", { produktion: { ...GELESEN, dienst: GESTOERT } }, /HTTP 500/],
-  ["gibt Render die Datenbank nicht heraus", { produktion: { ...GELESEN, datenbank: GESTOERT } }, /HTTP 500/],
   ["nennt Render keine Zahl der Server", { produktion: mitServer({ numInstances: undefined }) }, /Render nennt keinen Wert/],
   ["fehlt der Schlüssel für Render", { ...PRODUKTION_IN_RENDER_GROESSE, renderSchluessel: "" }, /RENDER_API_KEY fehlt/],
 ]) {

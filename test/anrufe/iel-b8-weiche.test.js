@@ -491,8 +491,9 @@ test("IEL-B8-21: Neustart waehrend RUECKFALL - erneute Rueckfall-Zustellung legt
       assert.equal(await postRueckfall(srv, { callId: id, quelle: EL_RUECKFALL_QUELLE.FRIST }), HANGUP_XML);
 
       await postStatus(srv, id);
-      await anrufeSobald(srv, t, ([call]) => Boolean(call.billedAt));
+      await srv.hintergrund.abwarten();
       const { calls, notifications } = await srv.leseSpeicher();
+      assert.deepEqual({ status: calls[0].status, gebucht: Boolean(calls[0].billedAt) }, { status: "completed", gebucht: true }, "die Endemeldung beendet und bucht den Anruf");
       assert.equal(attrappe.gets().length, 0);
       assert.equal(modell.bodies.length, 0, "keine Zusammenfassung fuer eine gescheiterte Uebergabe");
       assert.equal(notifications.length, 0, "keine Notification fuer eine gescheiterte Uebergabe");

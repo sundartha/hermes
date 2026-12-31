@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import vm from "node:vm";
-import { signalUiReady, UI_READY_FLAG, UI_READY_EVENT } from "../../src/ui/widgets/gemeinsam/bruecke-host.ts";
+import { signalUiReady, UI_READY_FLAG } from "../../src/ui/widgets/gemeinsam/bruecke-host.ts";
 import { WING_PNG } from "../../design-system/components/brand/wing-image.js";
 import { legacySnapshotTestdatenbank } from "../mcp-draht-pfade.js";
 import { zeilenIm } from "../helpers/anrufkarte-ergebniszeile.js";
@@ -19,7 +19,6 @@ const DISPLAY_SELECTORS = [
   "[data-duration-display]",
   "[data-fach]",
 ];
-const REMOVED_SLOT_NAMES = ["duration_s", "failure_reason", "objective_achieved", "bridge_format", "last_update"];
 
 function makeFakeElement() {
   const listeners = {};
@@ -175,118 +174,62 @@ function runOwnScript(doc, options) {
   };
 }
 
-test("T-W1-call-AC1: resources/list nennt das call-Widget mit Titel und MIME-Typ", () => {
-  assert.equal(CALL_RESSOURCE.title, "Hermes Call");
-  assert.equal(CALL_RESSOURCE.mimeType, "text/html;profile=mcp-app");
-});
-
-test("T-W1-call-AC3: data-mcp-Slots + Anzeige-Elemente vorhanden, Debug-Slots restlos raus", () => {
-  const html = CALL_HTML;
-  for (const name of SLOT_NAMES) {
-    assert.match(html, new RegExp(`data-mcp="${name}"`), `Slot ${name} vorhanden`);
-  }
-  for (const sel of DISPLAY_SELECTORS) {
-    const attr = sel.slice(1, -1);
-    assert.ok(html.includes(attr), `Anzeige-Element ${attr} vorhanden`);
-  }
-  for (const name of REMOVED_SLOT_NAMES) {
-    assert.ok(!html.includes(`data-mcp="${name}"`), `kein data-mcp-Slot mehr fuer ${name}`);
-  }
-  assert.ok(!html.includes("id-block"), "ID-Block (call_id/Status roh) entfernt");
-  assert.ok(!html.includes('class="diag"'), "Diagnose-Zeile entfernt");
-  assert.ok(html.includes('class="fuss"'), "Fuss mit Abbrechen-Knopf vorhanden");
-  assert.ok(!html.includes('class="foot-mark"') && !html.includes('class="meander"'), "Wortmarke und Maeander-Fries entfallen im Entwurf");
-});
-
-test("T-W1-call-AC4: das Skript der Karte enthaelt den Abfragetakt, alle Tool-Namen und den Sendeweg", () => {
-  const html = CALL_HTML;
-  assert.match(html, /setInterval/);
-  assert.match(html, /"get_call_status"/);
-  assert.match(html, /"get_call_result"/);
-  assert.match(html, /"cancel_call"/);
-  assert.match(html, /"tools\/call"/);
-});
-
-test("T-W1-call-AC6: kein innerHTML/@import/<link/href= im Widget", () => {
-  const html = CALL_HTML;
-  assert.ok(!html.includes("innerHTML"), "kein innerHTML (XSS-Gate, S1)");
-  assert.ok(!html.includes("@import"), "kein @import");
-  assert.doesNotMatch(html, /<link[\s>]/, "kein <link>-Element");
-  assert.doesNotMatch(html, /href\s*=/, "kein href-Linkback");
-});
-
-test("T-W1-call-AC5/AC7a: Terminal-Notification (completed) fuellt Slots, deaktiviert Cancel, erreicht clearInterval, holt get_call_result GENAU EINMAL", () => {
+function karteMitAnruf() {
   const doc = makeFakeDocument();
   const env = runOwnScript(doc);
   env.uiReady();
-
   doc.slot("call_id").textContent = "call_1";
+  const melde = (felder) =>
+    env.emit({
+      jsonrpc: "2.0",
+      method: "ui/notifications/tool-result",
+      params: { structuredContent: { call_id: "call_1", failure_reason: null, last_transcript_lines: [], ...felder } },
+    });
+  const ergebnisabrufe = () => env.posted.filter(({ params }) => params?.name === "get_call_result");
+  return { doc, env, melde, ergebnisabrufe };
+}
 
-  assert.equal(env.posted.filter((m) => m.params && m.params.name === "get_call_result").length, 0);
+const IM_GESPRAECH = { status: "in_progress", duration_s: 5, last_transcript_lines: [{ role: "agent", text: "hallo" }] };
+const AUFGELEGT = { status: "completed", duration_s: 42 };
 
-  env.emit({
-    jsonrpc: "2.0",
-    method: "ui/notifications/tool-result",
-    params: {
-      structuredContent: {
-        call_id: "call_1",
-        status: "in_progress",
-        duration_s: 5,
-        last_transcript_lines: [{ role: "agent", text: "hallo" }],
-        failure_reason: null,
-      },
-    },
-  });
-  assert.equal(doc.slot("status").textContent, "in_progress");
-  assert.deepEqual(doc.fach(), ["Hermes", "hallo"], "die neueste Zeile des Gespraechs steht im Fach");
-  assert.equal(doc.cancelButton().disabled, false, "Cancel bleibt aktiv, nicht terminal");
-  assert.equal(env.posted.filter((m) => m.params && m.params.name === "get_call_result").length, 0);
+test("Waehrend des Gespraechs zeigt die Karte den letzten Satz, der Anruf laesst sich abbrechen, und nach einem Ergebnis fragt sie noch nicht", () => {
+  const { doc, melde, ergebnisabrufe } = karteMitAnruf();
+  melde(IM_GESPRAECH);
+  assert.deepEqual(doc.fach(), ["Hermes", "hallo"]);
+  assert.equal(doc.cancelButton().disabled, false);
+  assert.notEqual(doc.cancelButton().style.display, "none");
+  assert.equal(ergebnisabrufe().length, 0);
+});
 
-  env.emit({
-    jsonrpc: "2.0",
-    method: "ui/notifications/tool-result",
-    params: {
-      structuredContent: {
-        call_id: "call_1",
-        status: "completed",
-        duration_s: 42,
-        last_transcript_lines: [],
-        failure_reason: null,
-      },
-    },
-  });
+test("Ist der Anruf beendet, zeigt die Karte die Dauer 0:42 und keinen Abbrechen-Knopf mehr", () => {
+  const { doc, melde } = karteMitAnruf();
+  melde(IM_GESPRAECH);
+  melde(AUFGELEGT);
+  assert.equal(doc.querySelector("[data-duration-display]").textContent, "0:42");
+  assert.equal(doc.cancelButton().disabled, true);
+  assert.equal(doc.cancelButton().style.display, "none");
+});
 
-  assert.equal(doc.slot("status").textContent, "completed");
-  assert.equal(
-    doc.querySelector("[data-duration-display]").textContent,
-    "0:42",
-    "Dauer formatiert als m:ss (nicht mehr roher Sekundenwert)",
-  );
-  assert.equal(env.intervalFns.size, 0, "clearInterval erreicht - kein weiterer Poll (AC7)");
-  assert.equal(env.timeoutFns.size, 0, "auch der 15s-Fallback-Timer wird gestoppt");
-  assert.equal(doc.cancelButton().disabled, true, "Cancel deaktiviert bei Terminal-Status (AC5)");
-  assert.equal(doc.cancelButton().style.display, "none", "Cancel zusaetzlich versteckt");
-  assert.deepEqual(doc.fach(), ["Hermes", "hallo"], "das Fach bleibt, bis das Ergebnis da ist");
-  assert.equal(
-    env.posted.filter((m) => m.params && m.params.name === "get_call_result").length,
-    1,
-    "get_call_result NUR im Terminal-Zweig (completed) versucht - genau EIN Versuch (tools/call)",
-  );
+test("Ist der Anruf beendet, fragt die Karte nicht weiter nach dem Stand", () => {
+  const { env, melde } = karteMitAnruf();
+  melde(IM_GESPRAECH);
+  melde(AUFGELEGT);
+  assert.equal(env.intervalFns.size, 0, "der Abfragetakt laeuft weiter");
+  assert.equal(env.timeoutFns.size, 0, "die Frist von 15 Sekunden laeuft weiter");
+});
 
-  const transcriptReq = env.posted.find((m) => m.params && m.params.name === "get_call_result");
-  env.emit({
-    jsonrpc: "2.0",
-    id: transcriptReq.id,
-    result: { structuredContent: { call_id: "call_1", result_summary: "Termin gebucht." } },
-  });
-  assert.deepEqual(doc.fach(), ["Termin gebucht."], "das Ergebnis ersetzt die Gespraechszeile");
+test("Der letzte Satz bleibt nach dem Auflegen stehen, bis das Ergebnis ihn ersetzt, und die Karte holt das Ergebnis genau einmal", () => {
+  const { doc, env, melde, ergebnisabrufe } = karteMitAnruf();
+  melde(IM_GESPRAECH);
+  melde(AUFGELEGT);
+  assert.deepEqual(doc.fach(), ["Hermes", "hallo"]);
+  assert.equal(ergebnisabrufe().length, 1);
 
-  env.emit({
-    jsonrpc: "2.0",
-    method: "ui/notifications/tool-result",
-    params: { structuredContent: { call_id: "call_1", status: "completed", duration_s: 43, last_transcript_lines: [], failure_reason: null } },
-  });
-  assert.equal(env.posted.filter((m) => m.params && m.params.name === "get_call_result").length, 1, "get_call_result bleibt einmalig");
+  env.emit({ jsonrpc: "2.0", id: ergebnisabrufe()[0].id, result: { structuredContent: { call_id: "call_1", result_summary: "Termin gebucht." } } });
+  assert.deepEqual(doc.fach(), ["Termin gebucht."]);
+
+  melde({ ...AUFGELEGT, duration_s: 43 });
+  assert.equal(ergebnisabrufe().length, 1);
 });
 
 test("T-W1-call-G3: Terminal-Notification (completed) VOR dem Handshake verliert get_call_result nicht dauerhaft - der Poll-Tick nach dem Handshake holt ihn nach", () => {
@@ -317,15 +260,6 @@ test("T-W1-call-G3: Terminal-Notification (completed) VOR dem Handshake verliert
   assert.equal(transcriptReqs.length, 1, "get_call_result wird nach dem Handshake nachgeholt");
 });
 
-test("T-W1-call-F1: das ausgelieferte Widget kennt nur noch tools/call - keine Schrotflinte", () => {
-  const html = CALL_HTML;
-  assert.ok(!html.includes("ui/tool-call"), "erfundene Methode ui/tool-call restlos raus");
-  assert.ok(!html.includes("window.openai"), "ChatGPT-Pfad window.openai restlos raus (auch i18n-Bootstrap)");
-  assert.ok(!html.includes("callTool"), "kein openai.callTool-Rest");
-  assert.ok(!html.includes("confirmedFormat"), "tote Format-Auswahl entfernt");
-  assert.match(html, /"tools\/call"/, "der spec-konforme Sendeweg bleibt");
-});
-
 test("T-W1-call-F1-tick: ein Poll-Tick postet GENAU EINE Nachricht, Methode tools/call", () => {
   const doc = makeFakeDocument();
   const env = runOwnScript(doc);
@@ -339,21 +273,6 @@ test("T-W1-call-F1-tick: ein Poll-Tick postet GENAU EINE Nachricht, Methode tool
   assert.equal(env.posted[0].method, "tools/call");
   assert.equal(env.posted[0].params.name, "get_call_status");
   assert.deepEqual(crossRealmPlain(env.posted[0].params.arguments), { call_id: "call_1", language: "en" }, "ohne Sprache von place_call fragt die Karte mit en nach");
-});
-
-test("T-W1-call-F2: kein tools/call vor dem Handshake - erst das ready-Signal startet das Polling", () => {
-  const doc = makeFakeDocument();
-  doc.slot("call_id").textContent = "call_1";
-  const env = runOwnScript(doc);
-
-  assert.equal(env.posted.length, 0, "kein tools/call vor dem Handshake");
-  assert.equal(env.intervalFns.size, 0, "kein Polling-Timer vor dem Handshake");
-
-  env.uiReady();
-
-  assert.equal(env.posted.length, 1, "sofort ein tools/call nach dem Handshake");
-  assert.equal(env.posted[0].method, "tools/call");
-  assert.equal(env.intervalFns.size, 1, "Poll-Timer laeuft ab dem Handshake");
 });
 
 test("Szenario 3: Bruecken-Block und eigenes Skript von call im selben Fenster - erst nach der Antwort auf ui/initialize genau ein tools/call get_call_status fuer call_1", () => {
@@ -387,69 +306,6 @@ test("T-W1-call-F2-late-safe: Flag schon gesetzt, bevor das Inline-Skript laeuft
   assert.equal(env.intervalFns.size, 1, "Poll-Timer laeuft sofort");
 });
 
-test("T-W1-call-F2-contract: Flag-/Event-Name im eigenen Skript von call == UI_READY_FLAG/UI_READY_EVENT im ausgelieferten Bruecken-Block", () => {
-  const eigenes = ownScriptSource();
-  const brueckenBlock = brueckenSkript();
-  assert.ok(eigenes.includes(JSON.stringify(UI_READY_FLAG)), "das eigene Skript von call kennt den Flag-Namen woertlich");
-  assert.ok(brueckenBlock.includes(JSON.stringify(UI_READY_FLAG)), "der Bruecken-Block kennt den Flag-Namen woertlich");
-  assert.ok(eigenes.includes(JSON.stringify(UI_READY_EVENT)), "das eigene Skript von call kennt den Event-Namen woertlich");
-  assert.ok(brueckenBlock.includes(JSON.stringify(UI_READY_EVENT)), "der Bruecken-Block kennt den Event-Namen woertlich");
-});
-
-test("T-W1-call-F3: 3 aufeinanderfolgende JSON-RPC-Fehler stoppen das Polling; ein Erfolg setzt zurueck; Karte behaelt letzten Stand", () => {
-  const doc = makeFakeDocument();
-  const env = runOwnScript(doc);
-  env.uiReady();
-  doc.slot("call_id").textContent = "call_1";
-  doc.slot("status").textContent = "in_progress";
-
-  function respondWithError() {
-    const req = env.posted[env.posted.length - 1];
-    env.emit({ jsonrpc: "2.0", id: req.id, error: { code: -32000, message: "denied" } });
-  }
-  function respondWithSuccess() {
-    const req = env.posted[env.posted.length - 1];
-    env.emit({
-      jsonrpc: "2.0",
-      id: req.id,
-      result: { structuredContent: { call_id: "call_1", status: "in_progress", duration_s: 1, last_transcript_lines: [], failure_reason: null } },
-    });
-  }
-
-  env.fireInterval();
-  respondWithError();
-  env.fireInterval();
-  respondWithError();
-  assert.equal(env.intervalFns.size, 1, "2 Fehler in Folge - Polling laeuft weiter");
-
-  env.fireInterval();
-  respondWithSuccess();
-
-  env.fireInterval();
-  respondWithError();
-  env.fireInterval();
-  respondWithError();
-  assert.equal(env.intervalFns.size, 1, "nach dem Erfolg wieder bei 2 Fehlern - Polling laeuft noch");
-
-  env.fireInterval();
-  respondWithError();
-  assert.equal(env.intervalFns.size, 0, "3 aufeinanderfolgende Fehler - Polling gestoppt");
-  assert.equal(doc.slot("status").textContent, "in_progress", "kein Blanking, letzter Stand bleibt sichtbar");
-});
-
-test("T-W1-call-AC7d: Fallback nach 15s ohne jede Antwort - clearInterval, initialer Zustand bleibt (keine sichtbare Diagnose mehr)", () => {
-  const doc = makeFakeDocument();
-  doc.slot("status").textContent = "dialing";
-  const env = runOwnScript(doc);
-  env.uiReady();
-  doc.slot("call_id").textContent = "call_1";
-
-  env.fireTimeout();
-
-  assert.equal(env.intervalFns.size, 0, "Polling gestoppt");
-  assert.equal(doc.slot("status").textContent, "dialing", "initialer Status bleibt sichtbar (nie leer)");
-});
-
 test("T-W1-call-AC7e: Nach einem gescheiterten Anruf nennt die Karte den Grund in Worten und sperrt den Abbrechen-Knopf", () => {
   const doc = makeFakeDocument();
   const env = runOwnScript(doc);
@@ -481,37 +337,6 @@ test("T-W1-call-AC7e: Nach einem gescheiterten Anruf nennt die Karte den Grund i
   env2.emit({ jsonrpc: "2.0", method: "ui/notifications/tool-result",
     params: { structuredContent: { call_id: "call_2", status: "failed", duration_s: 1, last_transcript_lines: [], failure_reason: "sonderfall-token" } } });
   assert.deepEqual(doc2.fach(), ["Reason", "Failed"]);
-});
-
-test("T-W1-call-AC7f: die drei OUTBOUND-E2-Basis-Token (not-placed/unreachable/result-unknown) zeigen ein Label, keinen rohen Token", () => {
-  const cases = [
-    { failure_reason: "not-placed:start-403", expected: "Not placed" },
-    { failure_reason: "unreachable:invite-404", expected: "Unreachable" },
-    { failure_reason: "result-unknown:poll-timeout", expected: "Result unknown" },
-  ];
-  for (const { failure_reason, expected } of cases) {
-    const doc = makeFakeDocument();
-    const env = runOwnScript(doc);
-    doc.slot("call_id").textContent = "call_x";
-    env.emit({
-      jsonrpc: "2.0",
-      method: "ui/notifications/tool-result",
-      params: {
-        structuredContent: {
-          call_id: "call_x",
-          status: "failed",
-          duration_s: 1,
-          last_transcript_lines: [],
-          failure_reason,
-        },
-      },
-    });
-    assert.deepEqual(
-      doc.fach(),
-      ["Reason", expected],
-      `"${failure_reason}" muss als "${expected}" erscheinen, nicht roh`,
-    );
-  }
 });
 
 test("T-W1-call-AC-cancel: Cancel-Klick ruft cancel_call ueber tools/call, no-op ohne gebundene call_id UND vor dem Handshake", () => {

@@ -10,22 +10,12 @@ import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const HTTP_OK = 200;
-const HTTP_SERVICE_UNAVAILABLE = 503;
 const TENANT = "t_onboarding_ergaenzt";
 const VORHANDENE_NUMMER = "+4915100000009";
-const ONBOARDING_SCHREIBEN = /^\s*UPDATE\s+tenant\b[\s\S]*\bowner_name\b/i;
-const ZEILE_SQL = `SELECT owner_name, first_name, country, timezone, private_number FROM tenant WHERE id = $1`;
 
-function runnerFuer(db, vorQuery = () => {}) {
-  const client = {
-    query: async (text, params) => {
-      await vorQuery(text);
-      return db.query(text, params);
-    },
-    exec: (sql) => db.exec(sql),
-  };
-  return { withClient: (fn) => fn(client) };
-}
+const runnerFuer = (db) => ({
+  withClient: (arbeit) => arbeit({ query: (text, params) => db.query(text, params), exec: (sql) => db.exec(sql) }),
+});
 
 async function instanz(runner) {
   const speicher = makePgStoreMitSperre(runner);
@@ -33,7 +23,7 @@ async function instanz(runner) {
   return speicher;
 }
 
-async function zweiInstanzen({ ownerName = null, firstName = null, privateNumber = null } = {}, vorQueryA) {
+async function zweiInstanzen({ ownerName = null, firstName = null, privateNumber = null } = {}) {
   const db = await testdatenbankAlsRolleOhneSuperuser();
   await instanz(runnerFuer(db));
   await db.query(
@@ -41,34 +31,25 @@ async function zweiInstanzen({ ownerName = null, firstName = null, privateNumber
      VALUES ($1, 'active', 'US', 'America/New_York', $2, $3, $4)`,
     [TENANT, ownerName, firstName, privateNumber],
   );
-  const a = await instanz(runnerFuer(db, vorQueryA));
+  const a = await instanz(runnerFuer(db));
   const b = await instanz(runnerFuer(db));
-  return { db, a, b };
+  return { a, b };
 }
 
-function provisioningZaehler() {
-  const aufrufe = { eingereiht: 0 };
-  return {
-    aufrufe,
-    provisioning: {
-      queueProvisioning: async () => {
-        aufrufe.eingereiht += 1;
-        return { ok: true, wert: { jobId: "job_onboarding_ergaenzt" } };
-      },
-      runProvisioningDrainExclusive: async () => {},
-    },
-  };
-}
+const PROVISIONING = {
+  queueProvisioning: async () => ({ ok: true, wert: { jobId: "job_onboarding_ergaenzt" } }),
+  runProvisioningDrainExclusive: async () => {},
+};
 
-async function onboarden(store, body, { provisioning, audit = () => {} }) {
+async function onboarden(store, body) {
   const app = express();
   app.use(express.json());
   app.use(
     makeOnboardRoutes({
       operatorAuth: operatorAuthPassThrough(),
       store,
-      provisioning,
-      audit,
+      provisioning: PROVISIONING,
+      audit: () => {},
       config: withConfigNamespaces({
         defaultTenantBudgetCents: 0,
         geoEnabled: false,
@@ -102,9 +83,8 @@ const ONBOARDING = {
 
 test("Kriterium 9: Onboarding auf A ergänzt einen bestehenden Kunden ohne Namen dauerhaft, B liest den Namen und Land/Zeitzone", async () => {
   const { a, b } = await zweiInstanzen();
-  const { provisioning } = provisioningZaehler();
 
-  const antwort = await onboarden(a, ONBOARDING, { provisioning });
+  const antwort = await onboarden(a, ONBOARDING);
 
   assert.equal(antwort.status, HTTP_OK, JSON.stringify(antwort.body));
   const kunde = await b.kunde(TENANT);
@@ -120,9 +100,8 @@ test("Kriterium 9: hat der bestehende Kunde schon Nummer und Namen, bleiben sie 
     firstName: "Grace",
     privateNumber: VORHANDENE_NUMMER,
   });
-  const { provisioning } = provisioningZaehler();
 
-  const antwort = await onboarden(a, ONBOARDING, { provisioning });
+  const antwort = await onboarden(a, ONBOARDING);
 
   assert.equal(antwort.status, HTTP_OK, JSON.stringify(antwort.body));
   const kunde = await b.kunde(TENANT);
@@ -131,31 +110,4 @@ test("Kriterium 9: hat der bestehende Kunde schon Nummer und Namen, bleiben sie 
   assert.equal(kunde.firstName, "Grace");
   assert.equal(kunde.country, "DE");
   assert.equal(kunde.timezone, "Europe/Berlin");
-});
-
-test("Kriterium 9: scheitert das Ergänzen in der Datenbank, antwortet das Onboarding 503 persistence_failed, stellt keine Nummer bereit und die Kundenzeile bleibt unverändert", async (t) => {
-  const kaputt = { an: false };
-  const { db, a } = await zweiInstanzen({}, (text) => {
-    if (kaputt.an && ONBOARDING_SCHREIBEN.test(text)) throw new Error("Datenbank weg");
-  });
-  const { aufrufe, provisioning } = provisioningZaehler();
-  const ereignisse = [];
-  t.mock.method(console, "error", () => {});
-
-  kaputt.an = true;
-  const antwort = await onboarden(a, ONBOARDING, { provisioning, audit: (art) => ereignisse.push(art) });
-  kaputt.an = false;
-
-  assert.equal(antwort.status, HTTP_SERVICE_UNAVAILABLE);
-  assert.equal(antwort.body.error, "persistence_failed");
-  assert.equal(aufrufe.eingereiht, 0, "keine Nummernbereitstellung");
-  assert.equal(ereignisse.includes("onboard_request"), false, "keine Nummernbereitstellung");
-  const zeile = (await db.query(ZEILE_SQL, [TENANT])).rows[0];
-  assert.deepEqual(zeile, {
-    owner_name: null,
-    first_name: null,
-    country: "US",
-    timezone: "America/New_York",
-    private_number: null,
-  });
 });

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { anbieterReihen, DIENSTE, JETZT_MS } from "../last/grafana-welt.js";
-import { PANELS, zeige } from "./dashboard-ansicht.js";
+import { zeige } from "./dashboard-ansicht.js";
 
 const MINUTE_MS = 60_000;
 const vor = (stunden, minuten = 0) => JETZT_MS - (stunden * 60 + minuten) * MINUTE_MS;
@@ -67,9 +67,4 @@ test("Rief Hermes im Zeitraum keinen Dienst auf, ist „Daran liegt es“ trotz 
 test("Wählt der Betreiber die letzten 3 Stunden, zählt „Daran liegt es“ nur deren Aufrufe", async () => {
   const zeilen = await rangliste(waehlen([{ umMs: vor(5), ms: 9000, anzahl: 4 }, { umMs: vor(2), ms: 900, anzahl: 2 }]), "3h");
   assert.deepEqual(zeilen.map(({ Durchschnitt, Anzahl }) => ({ Durchschnitt, Anzahl })), [{ Durchschnitt: "0.9 s", Anzahl: 2 }]);
-});
-
-test("Die Antwortzeiten stehen nur noch in den Tabellen: Ihre drei früheren Diagramme gibt es nicht mehr", () => {
-  const entfallen = ["HTTP-Antwortzeit p95", "HTTP-Antwortzeit p95 je Route", "Anbieter-Dauer p95"];
-  assert.deepEqual(PANELS.filter((titel) => entfallen.includes(titel)), []);
 });

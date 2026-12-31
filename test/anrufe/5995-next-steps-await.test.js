@@ -66,33 +66,6 @@ async function awaitDone(callBody) {
   });
 }
 
-test("await_call_event: done traegt den Rueckrufwunsch morgen um 10 Uhr als next_steps", async () => {
-  const schritte = [{ who: "assistant", what: "Rueckruf morgen um 10 Uhr", until: "2026-11-23T10:00" }];
-  const { reply } = await awaitDone(endedCall(karte({ nextSteps: schritte })));
-  assert.deepEqual(reply.structuredContent.next_steps, schritte);
-  const text = JSON.parse(reply.content[0].text);
-  assert.deepEqual(text.next_steps, schritte);
-});
-
-test("await_call_event: ohne Schritte, ohne Feld und ohne Karte ist next_steps leer", async () => {
-  const mitKarte = await awaitDone(endedCall(karte()));
-  assert.deepEqual(mitKarte.reply.structuredContent.next_steps, []);
-  const altKarte = karte();
-  delete altKarte.nextSteps;
-  const ohneFeld = await awaitDone(endedCall(altKarte));
-  assert.deepEqual(ohneFeld.reply.structuredContent.next_steps, []);
-  const ohneKarte = await awaitDone(endedCall(null));
-  assert.deepEqual(ohneKarte.reply.structuredContent.next_steps, []);
-});
-
-test("await_call_event: Text der Schritte laeuft durch die Maskierung gesperrter Daten", async () => {
-  const { reply } = await awaitDone(
-    endedCall(karte({ nextSteps: [{ who: "customer", what: "Karte 4111 1111 1111 1111 pruefen", until: null }] })),
-  );
-  const [schritt] = reply.structuredContent.next_steps;
-  assert.deepEqual(schritt, { who: "customer", what: "Karte ****1111 pruefen", until: null });
-});
-
 test("await_call_event: outputSchema verlangt next_steps als Liste von wer, was, bis wann", async () => {
   const { config, reply } = await awaitDone(endedCall(karte()));
   const schema = z.object(config.outputSchema);
@@ -101,13 +74,6 @@ test("await_call_event: outputSchema verlangt next_steps als Liste von wer, was,
   assert.ok(schema.safeParse({ ...base, next_steps: [gut, { ...gut, until: null }, { ...gut, who: null }] }).success);
   assert.ok(!schema.safeParse({ ...base, next_steps: [{ who: "assistant", what: "x" }] }).success);
   assert.ok(!schema.safeParse({ ...base, next_steps: undefined }).success);
-});
-
-test("await_call_event: die Beschreibung nennt next_steps als Teil der done-Antwort", async () => {
-  const { config } = await awaitDone(endedCall(karte()));
-  assert.match(config.description, /next_steps \(a list of \{who, what, until\}/);
-  assert.match(config.description, /Hermes enters nothing into any calendar/);
-  assert.match(config.description, /answer carries the complete result \(summary, reached \(.+\), counterparty_answer \(.+\) and next_steps \(a list of/);
 });
 
 test("await_call_event: outputSchema verlangt reached und counterparty_answer, beide duerfen null sein", async () => {

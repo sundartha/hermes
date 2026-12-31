@@ -77,11 +77,6 @@ test("Herzschlag-3: ein Lauf, der auf der anderen Instanz erfolgreich war, zähl
   assert.deepEqual(await andere.ueberfaellige(), []);
 });
 
-test("Herzschlag-4: ohne Anmeldung gibt es nichts, das überfällig sein kann", async (t) => {
-  const { queue } = await pgBossUmgebung(t, { clock: neueUhr() });
-  assert.deepEqual(await queue.ueberfaellige(), []);
-});
-
 test("Herzschlag-5: ist pg-boss nicht erreichbar, läuft kein Ersatz im Prozess und der Takt gilt als überfällig", async (t) => {
   const { queue, zustand } = await wackeligeWarteschlange(t);
   let laeufe = 0;

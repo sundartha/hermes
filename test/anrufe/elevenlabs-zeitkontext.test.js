@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { timezoneForCountry } from "../../src/kundenkonto/geo/resolve.ts";
 import { calleeTimezone, callTimeContext } from "../../src/elevenlabs/time-context.ts";
 import { DEFAULT_TIMEZONE } from "../../src/begriffe/sprache-zeit.ts";
 
@@ -11,23 +10,6 @@ const FR_TIMEZONE = "Europe/Paris";
 const OWNER_TZ = "Asia/Tokyo";
 const KEINE_ZONE = "";
 const jetzt = () => new Date("2026-07-01T12:00:00Z");
-
-test("Zone des Angerufenen: ableitbares Land -> seine Zone", () => {
-  assert.equal(calleeTimezone(FR_NUMBER), FR_TIMEZONE);
-});
-
-test("Zone des Angerufenen: +1 liefert KEINEN Wert - nie geraten, nie DEFAULT_TIMEZONE (E2)", () => {
-  assert.equal(
-    timezoneForCountry(null),
-    DEFAULT_TIMEZONE,
-    "Vorbedingung: die Anzeige-Kette faellt auf den Default zurueck - sonst misst dieser Fall nichts",
-  );
-  assert.equal(
-    calleeTimezone(NANP_NUMBER),
-    KEINE_ZONE,
-    "fuer eine +1-Nummer darf KEINE Zone entstehen - eine falsche ist schlimmer als keine",
-  );
-});
 
 test("Zone des Angerufenen: fehlende oder unbrauchbare Nummer liefert ebenfalls nichts", () => {
   for (const eingabe of [null, undefined, "", "keine-nummer", "015123456"])

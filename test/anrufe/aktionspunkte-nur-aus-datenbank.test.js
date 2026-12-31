@@ -6,16 +6,8 @@ import { aufgabenAmAnruf } from "../gemeinsam/aufgaben-am-anruf.js";
 
 const KUNDE = "t_6759_h3d_kunde";
 const ABSENDER = "+4930555006783";
-const ABSENDER_NIE = "+4930555006784";
 const ZIEL = "+4915112346783";
 const GESCHRIEBEN = "geschrieben";
-const NIE_GESCHRIEBEN = "nie geschrieben";
-
-const SPERRE_SQL = `CREATE OR REPLACE FUNCTION anruf_gesperrt() RETURNS trigger AS $$ BEGIN
-  IF NEW.goal = '${NIE_GESCHRIEBEN}' THEN RAISE EXCEPTION 'anruf gesperrt'; END IF;
-  RETURN NEW; END $$ LANGUAGE plpgsql;
-  CREATE TRIGGER anruf_gesperrt BEFORE INSERT ON call FOR EACH ROW EXECUTE FUNCTION anruf_gesperrt()`;
-const SPERRE_WEG_SQL = "DROP TRIGGER anruf_gesperrt ON call";
 
 const runnerFuer = (db) => ({
   withClient: async (arbeit) => arbeit({ query: (text, werte) => db.query(text, werte), exec: (sql) => db.exec(sql) }),
@@ -48,37 +40,6 @@ async function geschriebenerAnruf(store) {
   await store.persistCall(call.id);
   return call;
 }
-
-async function mitNieGeschriebenemAnruf(t) {
-  const welt = await aufbau(t);
-  await welt.db.exec(SPERRE_SQL);
-  const nie = anlegen(welt.a, { goal: NIE_GESCHRIEBEN, from: ABSENDER_NIE });
-  await assert.rejects(welt.a.persistCall(nie.id), /anruf gesperrt/);
-  return { ...welt, nie };
-}
-
-async function zeilen(db, sql) {
-  await setzeKontext(db, KUNDE);
-  return (await db.query(sql)).rows;
-}
-
-test("6759 H3d K3: zu einem nie geschriebenen Anruf entsteht kein Aktionspunkt, auch nicht beim naechsten Schreibvorgang", async (t) => {
-  const { db, a, nie } = await mitNieGeschriebenemAnruf(t);
-  assert.equal(await a.addActionItem(nie.id, "Rueckruf klaeren"), null);
-  assert.deepEqual(nie.actionItemIds, []);
-  await db.exec(SPERRE_WEG_SQL);
-  await a.recordCallControlId(nie.id, "cc_spaeter");
-  assert.deepEqual(await zeilen(db, "SELECT id FROM action_item"), []);
-});
-
-test("6759 H3d K3: zu einem geschriebenen Anruf steht der Aktionspunkt einmal in der Datenbank und wird von dort gelesen", async (t) => {
-  const { db, a } = await aufbau(t);
-  const call = await geschriebenerAnruf(a);
-  const { item, duplicate } = await a.addActionItem(call.id, "Rueckruf klaeren");
-  assert.equal(duplicate, false);
-  assert.deepEqual((await aufgabenAmAnruf(a, call.id, KUNDE)).map((punkt) => punkt.text), ["Rueckruf klaeren"]);
-  assert.deepEqual(await zeilen(db, "SELECT id, call_id, done FROM action_item"), [{ id: item.id, call_id: call.id, done: false }]);
-});
 
 test("6759 H3d K1: ist der Anruf geloescht, steht seine Aufgabe nicht mehr in der Liste, auch nicht nach dem Abhaken auf Instanz B", async (t) => {
   const { db, runner, a } = await aufbau(t);

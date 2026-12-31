@@ -46,13 +46,9 @@ describe("Katalog über HTTP", () => {
   });
   after(() => srv?.stop());
 
-  async function assertKatalog(headers) {
-    const res = await abrufMitFrist(`${srv.localUrl}/api/plans`, { headers });
+  test("Wer nicht angemeldet ist, sieht von außen Starter für 7,99 €, Plus für 14,99 € mit 2,5-mal und Pro für 27,99 € mit 5-mal so viel Gesprächszeit, aber keine Minuten", async () => {
+    const res = await abrufMitFrist(`${srv.localUrl}/api/plans`, { headers: VON_AUSSEN });
     assert.equal(res.status, HTTP_OK);
     assert.deepEqual(await res.json(), OEFFENTLICHE_TARIFE);
-  }
-
-  test("GET /api/plans nennt ohne Anmeldung Starter für 7,99 €, Plus für 14,99 € mit 2,5-mal und Pro für 27,99 € mit 5-mal so viel Gesprächszeit, aber keine Minuten", () => assertKatalog({}));
-
-  test("GET /api/plans liefert denselben Katalog auch von außen ohne Anmeldung", () => assertKatalog(VON_AUSSEN));
+  });
 });

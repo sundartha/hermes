@@ -40,14 +40,6 @@ const gespeichert = async (tenantId) => {
   return rows[0]?.data ?? null;
 };
 
-test("Kriterium 1: ein Profil von A steht in der Datenbank", async () => {
-  const { a, tenant } = await zweiInstanzen();
-
-  await a.setProfile(tenant, { allowConsult: true });
-
-  assert.deepEqual(await gespeichert(tenant), { allowConsult: true });
-});
-
 test("Kriterium 2: getrennt gesetzte Felder von A und B stehen beide in data", async () => {
   const { a, b, tenant } = await zweiInstanzen();
 

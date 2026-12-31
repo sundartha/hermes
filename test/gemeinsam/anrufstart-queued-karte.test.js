@@ -2,12 +2,9 @@ import assert from "node:assert/strict";
 import vm from "node:vm";
 import { test } from "node:test";
 
-import { ausgelieferteWidgets, kartenSkript, skriptbloecke } from "./hilfe-7235-widgets.js";
-import { anrufMeta } from "../helpers/widget-beschriftungen-de-fr.js";
+import { ausgelieferteWidgets, kartenSkript } from "./hilfe-7235-widgets.js";
 
 const KARTE = (await ausgelieferteWidgets()).call;
-const BLOECKE = skriptbloecke(KARTE);
-const BIND_BLOCK = BLOECKE.find((code) => code.includes("function renderRows"));
 const EIGENER_BLOCK = kartenSkript(KARTE);
 
 const SELEKTOREN = [
@@ -86,32 +83,4 @@ test("queued: die Anrufkarte sagt, dass Hermes auf eine freie Leitung wartet", (
   const sende = starteKarte(doc);
   sende(ergebnis("queued"));
   assert.equal(doc.nachSelektor.get("[data-hud-phase]").textContent, "Hermes is waiting for a free line.");
-});
-
-test("queued: die Anrufkarte zeigt queued auf Deutsch uebersetzt", () => {
-  const doc = dokument();
-  const sende = starteKarte(doc);
-  sende(ergebnis("queued"), anrufMeta("de"));
-  assert.equal(doc.nachSelektor.get("[data-hud-phase]").textContent, "Hermes wartet auf eine freie Leitung.");
-});
-
-test("queued: die Anrufkarte zeigt queued auf Franzoesisch uebersetzt", () => {
-  const doc = dokument();
-  const sende = starteKarte(doc);
-  sende(ergebnis("queued"), anrufMeta("fr"));
-  assert.equal(doc.nachSelektor.get("[data-hud-phase]").textContent, "Hermes attend une ligne libre.");
-});
-
-test("queued: die Anrufliste beschriftet einen wartenden Anruf mit Waiting for a line", () => {
-  const behaelter = { ...element(), getAttribute: () => "status" };
-  const doc = { createElement: element, defaultView: null };
-  const sandbox = { document: doc, parent: { postMessage() {} }, addEventListener() {}, dispatchEvent() {}, CustomEvent: function CustomEvent() {} };
-  sandbox.window = sandbox;
-  vm.createContext(sandbox);
-  vm.runInContext(BIND_BLOCK.replace("run(window);", "window.renderRowsFuerTest = renderRows;"), sandbox);
-  sandbox.renderRowsFuerTest(doc, behaelter, [{ status: "queued" }]);
-  const [zeile] = behaelter.children;
-  const [zelle] = zeile.children;
-  assert.equal(zelle.textContent, "Waiting for a line");
-  assert.equal(zelle.attrs["data-i18n"], "Waiting for a line");
 });

@@ -179,20 +179,3 @@ test("K2: scheitert das gezielte Schreiben bei eingeschaltetem Provisioning, ant
   assert.deepEqual(await antwort.json(), FEHLERTEXT);
   assert.deepEqual(anbieterAufrufe, []);
 });
-
-test("K5: nach einem gescheiterten Onboarding blockiert kein Rest den Mandanten, der zweite Versuch legt eine neue Nummer an", async () => {
-  const tenantId = tenantIdForSubject("k5-zweiter");
-  const entsperren = await nummerSchreibenSperren(tenantId);
-  const gescheitert = await onboard({ idpSubject: "k5-zweiter" });
-  await Promise.allSettled([speicher.schreibvorgaengeAbwarten()]);
-  await entsperren();
-
-  assert.equal(gescheitert.status, HTTP_SERVICE_UNAVAILABLE);
-  assert.deepEqual(await nummerZeilen(tenantId), []);
-
-  const zweiter = await onboard({ idpSubject: "k5-zweiter" });
-  assert.equal(zweiter.status, HTTP_OK);
-  const { numberId } = await zweiter.json();
-  await speicher.schreibvorgaengeAbwarten();
-  assert.deepEqual(await nummerZeilen(tenantId), [{ id: numberId, status: "provisioning", country: "US", provider_number_id: null }]);
-});

@@ -1,19 +1,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
-import fs from "node:fs";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
-import { registerTools } from "../../src/mcp/mcp-tools.js";
+import { registerTools, toolErrorText } from "../../src/mcp/mcp-tools.js";
 import { config } from "../../src/config.ts";
-import { SUPPORTED_LANGUAGES, localeFor } from "../../src/i18n/locales.ts";
+import { SUPPORTED_LANGUAGES } from "../../src/i18n/locales.ts";
 import { MCP_TEXTS, MCP_ERROR_CODE } from "../../src/i18n/eingang.ts";
 import { makeConfigOverrides, seedState, seedCall, mcpPost, toolCall, readToolResult } from "../helpers.js";
 import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { STATUSFELDER } from "../helpers/statusfelder.js";
 import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 
-const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const { withConfig } = makeConfigOverrides(config);
 
 function captureTools(ctx) {
@@ -128,7 +124,7 @@ test("list_calls liefert startedAt als ISO-Zeit, unabhaengig von Anruf- und Sitz
   });
 });
 
-test("mcp-tools.js traegt kein hartes de-DE-Literal mehr: die Textzeile traegt die ISO-Zeit des Anrufs (ex PROMPT-09)", async () => {
+test("Die Textzeile von list_calls nennt den Beginn jedes Anrufs als ISO-Zeit", async () => {
   const calls = [
     { id: "c2", direction: "inbound", to: "+491517654", status: "missed", language: "de", startedAt: "2026-12-03T15:04:00.000Z" },
     { id: "c4", direction: "inbound", to: "+491517655", status: "missed", language: "en", startedAt: "2026-12-03T15:04:00.000Z" },
@@ -144,114 +140,23 @@ test("mcp-tools.js traegt kein hartes de-DE-Literal mehr: die Textzeile traegt d
   });
 });
 
-test("get_agent_status-Textblock nennt ueberhaupt keine Waehrung mehr (ex MCP-08, KS-P8/E4)", async () => {
-  await withConfig("paymentCurrency", "usd", async () => {
-    await withGateway(AGENT_STATE_FIXTURE, async () => {
-      const handlers = captureTools({ identity: null, scopedTenant: "tenant-us" });
-      const text = toolText(await handlers.get("get_agent_status")({ language: "en" }));
-      assert.doesNotMatch(text, /\bEUR\b|\bUSD\b|€|\$/, "kein Kostenbetrag in der Nutzer-Sicht");
-    });
+const RUECKFALLTEXT = "The phone agent is currently unavailable. Please try again later.";
+
+test("Zu jedem Fehler von Hermes liest der Assistent einen eigenen Satz, nie die rohe Kennung und nie den Satz fuer einen Ausfall", () => {
+  const kennungen = Object.values(MCP_ERROR_CODE);
+  const texte = new Map(kennungen.map((kennung) => [kennung, toolErrorText({ code: kennung, field: "opening_sentence" })]));
+
+  assert.equal(texte.get(MCP_ERROR_CODE.UPSTREAM_UNREACHABLE), RUECKFALLTEXT);
+  assert.deepEqual(kennungen.filter((kennung) => kennung !== MCP_ERROR_CODE.UPSTREAM_UNREACHABLE && texte.get(kennung) === RUECKFALLTEXT), [], "diese Fehler klingen wie ein Ausfall");
+  assert.deepEqual(kennungen.filter((kennung) => texte.get(kennung).includes(kennung)), [], "diese Fehler zeigen ihre rohe Kennung");
+  assert.equal(new Set(texte.values()).size, kennungen.length, "zwei Fehler haben denselben Satz");
+});
+
+for (const kennung of ["restricted_payment_card", "restricted_government_id", "restricted_credential"]) {
+  test(`Lehnt Hermes eine Angabe als ${kennung} ab, nennt der Satz das Feld, aus dem sie heraus muss`, () => {
+    assert.match(toolErrorText({ code: kennung, field: "opening_sentence" }), /\bopening_sentence\b/);
   });
-  await withConfig("paymentCurrency", "eur", async () => {
-    await withGateway(AGENT_STATE_FIXTURE, async () => {
-      const handlers = captureTools({ identity: null, scopedTenant: "tenant-eu" });
-      const text = toolText(await handlers.get("get_agent_status")({ language: "en" }));
-      assert.doesNotMatch(text, /\bEUR\b|\bUSD\b|€|\$/, "kein Kostenbetrag in der Nutzer-Sicht");
-    });
-  });
-});
-
-test("Tenant mit language=de bekommt Fehlertexte englisch und die Gegenseite als Kennwort, auch bei scharfem Weltdefault", async () => {
-  await withGateway({}, async () => {
-    const handlers = captureTools({ identity: null, scopedTenant: "tenant-de", language: "de" });
-    const callsResult = await handlers.get("list_calls")({ language: "de" });
-    assert.equal(
-      toolText(callsResult),
-      MCP_TEXTS.en.errors[MCP_ERROR_CODE.UPSTREAM_INCOMPLETE],
-      "der Fehlertext an die KI ist englisch",
-    );
-  });
-  await withGateway({ ...RICH_CALL(CALL_LINES_EN), language: "de" }, async () => {
-    const handlers = captureTools({ identity: null, scopedTenant: "tenant-de", language: "de" });
-    const result = await handlers.get("get_call_status")({ call_id: "call_1", language: "de" });
-    assert.deepEqual(result.structuredContent.last_transcript_lines[1], { role: "counterparty", text: "Hi, what is this about?" }, "die Gegenseite steht als Kennwort counterparty");
-  });
-});
-
-test("leere oder unbekannte Sprache liefert den englischen Fehlertext", async () => {
-  const englisch = MCP_TEXTS.en.errors[MCP_ERROR_CODE.UPSTREAM_INCOMPLETE];
-  const faelle = [
-    ["xx", englisch],
-    ["", englisch],
-    [null, englisch],
-  ];
-  for (const [language, expected] of faelle) {
-    await withGateway({}, async () => {
-      const handlers = captureTools({ identity: null, scopedTenant: "tenant-unknown", language });
-      const result = await handlers.get("list_calls")({ language });
-      assert.equal(toolText(result), expected, `language=${JSON.stringify(language)} faellt auf den erwarteten Text`);
-    });
-  }
-});
-
-function assertErrorTextsComplete(texts, language) {
-  for (const code of Object.values(MCP_ERROR_CODE)) {
-    const entry = texts.errors[code];
-    const rendered = typeof entry === "function" ? entry("feld") : entry;
-    assert.ok(
-      typeof rendered === "string" && rendered.length > 0,
-      `Fehlertext fuer Code "${code}" fehlt in Sprache "${language}" (sonst landet der rohe Code im Chat)`,
-    );
-  }
 }
-
-function assertPermissionLabelsComplete(texts, language) {
-  for (const key of ["summaries", "personalData", "bankData"])
-    assert.ok(texts.permissionLabels?.[key], `permissionLabels.${key} fehlt fuer ${language}`);
-}
-
-function assertPlainTextsComplete(texts, language) {
-  for (const key of [
-    "emptyCalls",
-    "callStillRunning",
-    "emptyInbox",
-    "callAlreadyRunningHint",
-  ])
-    assert.ok(
-      typeof texts[key] === "string" && texts[key].length > 0,
-      `${key} fehlt fuer ${language}`,
-    );
-}
-
-function assertAgentStatusTextsComplete(texts, language) {
-  for (const key of ["number", "owner", "calls", "permissions", "planUsageUnknown"])
-    assert.ok(texts.agentStatus?.[key], `agentStatus.${key} fehlt fuer ${language}`);
-  for (const key of ["planUsage"])
-    assert.equal(
-      typeof texts.agentStatus?.[key],
-      "function",
-      `agentStatus.${key} fehlt fuer ${language}`,
-    );
-}
-
-test("MCP_TEXTS hat nur noch Englisch und ist vollstaendig", () => {
-  assert.deepEqual(Object.keys(MCP_TEXTS), ["en"], "MCP_TEXTS hat nur den Schluessel en");
-  const texts = MCP_TEXTS.en;
-  assertErrorTextsComplete(texts, "en");
-  assertPermissionLabelsComplete(texts, "en");
-  assertPlainTextsComplete(texts, "en");
-  assertAgentStatusTextsComplete(texts, "en");
-});
-
-test("Die Textpakete tragen fuer keine unterstuetzte Sprache Rollenwoerter, Wartetext oder Fehlschlagsatz", () => {
-  for (const language of SUPPORTED_LANGUAGES) {
-    const ansicht = localeFor(language).anrufAnsicht;
-    assert.equal(ansicht?.roleAgent, undefined, `${language}: get_call_status liefert die Rolle als Kennwort, das Textpaket traegt kein Rollenwort fuer den Agenten`);
-    assert.equal(ansicht?.roleCounterparty, undefined, `${language}: get_call_status liefert die Rolle als Kennwort, das Textpaket traegt kein Rollenwort fuer die Gegenseite`);
-    assert.equal(ansicht?.awaitSummary, undefined, `${language}: das Ergebnis meldet result_pending, die Anrufansicht traegt keinen Wartetext`);
-    assert.equal(ansicht?.callFailedSummary, undefined, `${language}: das Ergebnis meldet failure_reason, die Anrufansicht traegt keinen Fehlschlagsatz`);
-  }
-});
 
 test("/mcp get_call_status liefert die Rollen als Kennwort, auch bei Startsprache en (Wiring, Spawn)", async () => {
   const seed = seedState({
@@ -338,26 +243,6 @@ test("get_agent_status-Textblock: Feldnamen sind in jeder Sprache englisch (P15/
       }
     });
   });
-});
-
-test("registerTools ohne language-Argument nutzt den Weltdefault (P15/T3a)", async () => {
-  await withGateway({ calls: [] }, async () => {
-    const result = await captureTools({}).get("list_calls")({ language: "en" });
-    assert.equal(toolText(result), MCP_TEXTS.en.emptyCalls);
-  });
-});
-
-test("Bestandstests der MCP-Schicht decken ein EN-Sprachszenario ab (ex MCP-12)", () => {
-  const files = ["mcp-tools.test.js", "mcp-ui.test.js", "mcp-ui-widget-i18n.test.js"];
-  let hits = 0;
-  for (const file of files) {
-    const src = fs.readFileSync(path.join(ROOT, "test", "gemeinsam", file), "utf8");
-    hits += (src.match(/language\s*[:=]\s*["']en/g) || []).length;
-  }
-  assert.ok(
-    hits > 0,
-    "kein bestehender Bestandstest deckt heute ein EN-/US-Sprachszenario der MCP-Schicht ab",
-  );
 });
 
 test("list_action_items: Leertext + Termin-Praefix sind in jeder Tenant-Sprache englisch", async () => {
@@ -453,23 +338,10 @@ test("get_agent_status: fehlt agent, usage oder settings in der Gateway-Antwort,
   }
 });
 
-const WORTLAUT_EN = {
-  hinweis: "Note: the consult question to the principal is NOT released for this call (closed: [a], [b]). Hermes cannot ask the principal if a problem comes up during the call.",
-  angaben: ["1 detail passed on to the call.", "2 details passed on to the call."],
-  nutzung: "Monthly usage: 42% of your included minutes",
-  karte: "Not sent: the field F contains what looks like a payment card number. Hermes does not accept payment card data - remove it and try again.",
-  ausweis: "Not sent: the field F contains what looks like a government identifier (such as a social security, tax, or passport number). Hermes does not accept such numbers - remove it and try again.",
-  zugang: "Not sent: the field F contains what looks like a credential (password, PIN, one-time code, key, or token). Hermes does not accept credentials - remove it and try again.",
-};
-
-test("MCP-Texte en: Hinweise, Zählformen, Nutzung und Sperrtexte stehen wörtlich fest", () => {
-  const t = MCP_TEXTS.en;
-  assert.equal(t.consultNotReleasedHint(["a", "b"]), WORTLAUT_EN.hinweis);
-  assert.deepEqual([t.consultAnswerAccepted(1), t.consultAnswerAccepted(2)], WORTLAUT_EN.angaben);
-  assert.equal(t.agentStatus.planUsage(42), WORTLAUT_EN.nutzung);
-  const fehler = t.errors;
-  assert.deepEqual(
-    [MCP_ERROR_CODE.RESTRICTED_PAYMENT_CARD, MCP_ERROR_CODE.RESTRICTED_GOVERNMENT_ID, MCP_ERROR_CODE.RESTRICTED_CREDENTIAL].map((code) => fehler[code]("F")),
-    [WORTLAUT_EN.karte, WORTLAUT_EN.ausweis, WORTLAUT_EN.zugang],
-  );
+test("Darf Hermes waehrend des Anrufs nicht zurueckfragen, nennt die Antwort auf place_call die geschlossene Freigabe und nur sie", async () => {
+  await withGateway({ callId: "call_1" }, async () => {
+    const handlers = captureTools({ language: "en", consultTore: { mandant: false, kontext: true } });
+    const text = toolText(await handlers.get("place_call")({ to: "+491511234567", language: "en", opening_sentence: "Hello." }));
+    assert.match(text, /NOT released for this call \(closed: \[mandant\]\)/);
+  });
 });

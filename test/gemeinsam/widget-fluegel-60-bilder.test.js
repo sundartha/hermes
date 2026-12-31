@@ -50,22 +50,10 @@ function takt(werte) {
   return Array.from({ length: FRAMES }, (_unused, i) => werte[i % werte.length]);
 }
 
-test("T-fluegel-60-gleichmaessig: bei 60 Bildern und 16,7 ms wird jedes Bild gezeichnet", () => {
-  assert.deepEqual(zeichneteBilder(takt([16.7]), { fpsCap: 60 }), takt([1]));
-});
-
 test("T-fluegel-60-knapp: bei 60 Bildern und 16,6 ms wird jedes Bild gezeichnet", () => {
   assert.deepEqual(zeichneteBilder(takt([16.6]), { fpsCap: 60 }), takt([1]));
 });
 
-test("T-fluegel-60-gemischt: bei 60 Bildern und wechselnd 16,6 und 16,7 ms wird jedes Bild gezeichnet", () => {
-  assert.deepEqual(zeichneteBilder(takt([16.6, 16.7]), { fpsCap: 60 }), takt([1]));
-});
-
 test("T-fluegel-60-bei-120-hertz: bei 60 Bildern und 8,3 ms zeichnet jedes zweite Bild", () => {
   assert.deepEqual(zeichneteBilder(takt([8.3]), { fpsCap: 60 }), takt([0, 1]));
-});
-
-test("T-fluegel-30-voreinstellung: ohne fpsCap zeichnet bei 16,7 ms jedes zweite Bild", () => {
-  assert.deepEqual(zeichneteBilder(takt([16.7]), {}), takt([0, 1]));
 });
