@@ -6,6 +6,7 @@ import { OWNER_TEST_FIRST_NAME, makeTelnyxSigner, nowSeconds, seedCall, seedStat
 import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { warteAufErgebnis } from "../gemeinsam/instanz-ausgabe.js";
 import { uhrAnhalten, uhrVorstellen } from "../helpers/test-uhr.js";
 import { starteAttrappe } from "./attrappen-server.js";
 
@@ -331,9 +332,16 @@ async function starteMitHaengenderWahl(t, to, { ausgang, waehrend }) {
   }
 }
 
-async function pruefeAufgelegt(befehle, leitungen) {
+async function pruefeAufgelegt(t, befehle, leitungen) {
+  const erwartet = leitungen.map(auflegen).sort();
+  const aufgelegt = () => nurAuflegen(befehle()).sort();
+  await warteAufErgebnis(
+    () => `Auflegen nach der gescheiterten Wahl, erwartet ${JSON.stringify(erwartet)}, erhalten ${JSON.stringify(aufgelegt())}`,
+    () => warteAuf(t, () => aufgelegt().length >= erwartet.length),
+    t.signal,
+  );
   await umgebung.srv.hintergrund.abwarten();
-  assert.deepEqual(nurAuflegen(befehle()).sort(), leitungen.map(auflegen).sort(), "nach der gescheiterten Wahl wird jede bekannte Leitung genau einmal aufgelegt");
+  assert.deepEqual(aufgelegt(), erwartet, "nach der gescheiterten Wahl wird jede bekannte Leitung genau einmal aufgelegt");
 }
 
 test("8783: meldet Telnyx die Leitung als angelegt und laeuft die Wahl dann in die Frist, wird genau diese Leitung einmal aufgelegt und der Anruf ist failed", { timeout: ZEITGRENZE_MS }, async (t) => {
@@ -343,7 +351,7 @@ test("8783: meldet Telnyx die Leitung als angelegt und laeuft die Wahl dann in d
     waehrend: (id) => melde(t, id, { typ: "call.initiated", leitung }),
   });
   assert.equal(antwort.status, HTTP_SERVER_FEHLER);
-  await pruefeAufgelegt(befehle, [leitung]);
+  await pruefeAufgelegt(t, befehle, [leitung]);
   await melde(t, callId, { typ: "call.hangup", leitung });
   assert.deepEqual(befehle(), [WAHL_PFAD, auflegen(leitung)]);
   assert.equal((await anrufIn(callId)).status, "failed");
@@ -359,7 +367,7 @@ test("8783: hat der Angerufene schon abgehoben, wenn die Wahl scheitert, werden 
     },
   });
   assert.equal(antwort.status, HTTP_SERVER_FEHLER);
-  await pruefeAufgelegt(befehle, [leitung, elevenLabsVon(callId)]);
+  await pruefeAufgelegt(t, befehle, [leitung, elevenLabsVon(callId)]);
   assert.equal((await anrufIn(callId)).status, "failed");
 });
 
@@ -381,7 +389,7 @@ test("8783: antwortet Telnyx auch auf das Auflegen nicht, erfaehrt der Kunde tro
     });
     assert.equal(antwort.status, HTTP_SERVER_FEHLER);
     freigeben();
-    await pruefeAufgelegt(befehle, [leitung]);
+    await pruefeAufgelegt(t, befehle, [leitung]);
   } finally {
     freigeben();
   }
@@ -477,7 +485,7 @@ test("9467: liess sich die als angelegt gemeldete Leitung erst nicht merken und 
       await melde(t, id, { typ: "call.initiated", ...ziel });
     },
   });
-  await pruefeAufgelegt(befehle, [ziel.leitung]);
+  await pruefeAufgelegt(t, befehle, [ziel.leitung]);
   assert.equal((await anrufIn(callId)).status, "failed");
 });
 
@@ -491,6 +499,6 @@ test("8823: meldet Telnyx angelegt erst ohne Leitungskennung und dann mit Leitun
     },
   });
   assert.equal(antwort.status, HTTP_SERVER_FEHLER);
-  await pruefeAufgelegt(befehle, [leitung]);
+  await pruefeAufgelegt(t, befehle, [leitung]);
   assert.equal((await anrufIn(callId)).status, "failed");
 });
