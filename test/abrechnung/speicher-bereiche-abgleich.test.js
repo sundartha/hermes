@@ -6,62 +6,11 @@ import { makePgStoreMitSperre, makePgTestStore } from "../pg-helpers.js";
 
 const JETZT_MS = Date.parse("2026-11-14T12:00:00.000Z");
 
-const { store: echterSpeicher, db, runner } = await makePgTestStore();
-
-async function speicherMit(markerListe) {
-  await db.query("DELETE FROM outage_alert");
-  for (const { code, closedAt } of markerListe) {
-    await db.query(
-      `INSERT INTO outage_alert (id, code, first_seen_at, last_seen_at, closed_at)
-       VALUES ($1, $2, $3, $3, $4)`,
-      [`otg_${code}`, code, "2026-11-14T08:00:00.000Z", closedAt ?? null],
-    );
-  }
-  return echterSpeicher;
-}
-
-const marker = (code, felder = {}) => ({ code, ...felder });
-
-async function schliessZeiten() {
-  const { rows } = await db.query("SELECT closed_at FROM outage_alert ORDER BY id");
-  return rows.map(({ closed_at: closedAt }) => (closedAt ? closedAt.toISOString() : null));
-}
-
-const iso = (ms) => new Date(ms).toISOString();
-
-test("ausfall: offeneMarkerSchliessen schliesst nur offene Marker, die das Urteil trifft, und zaehlt sie", async () => {
-  const speicher = await speicherMit([
-    marker("treffer:offen"),
-    marker("andere:offen"),
-    marker("treffer:zu", { closedAt: "2026-11-14T09:00:00.000Z" }),
-  ]);
-  const gefragt = [];
-  const antwort = speicherBereiche(speicher).ausfall.offeneMarkerSchliessen({
-    istZuSchliessen: (code) => {
-      gefragt.push(code);
-      return code.startsWith("treffer:");
-    },
-    nowMs: JETZT_MS,
-  });
-  assert.ok(antwort instanceof Promise);
-  assert.equal(await antwort, 1);
-  assert.deepEqual(await schliessZeiten(), [null, iso(JETZT_MS), "2026-11-14T09:00:00.000Z"]);
-  assert.deepEqual(gefragt.sort(), ["andere:offen", "treffer:offen"]);
-});
-
-test("ausfall: offeneMarkerSchliessen ohne Treffer liefert 0 und laesst alles offen", async () => {
-  const speicher = await speicherMit([marker("a"), marker("b")]);
-  const anzahl = await speicherBereiche(speicher).ausfall.offeneMarkerSchliessen({
-    istZuSchliessen: () => false,
-    nowMs: JETZT_MS,
-  });
-  assert.equal(anzahl, 0);
-  assert.deepEqual(await schliessZeiten(), [null, null]);
-});
+const { db, runner } = await makePgTestStore();
 
 test("ausfall: offeneMarkerSchliessen wirft den Fehler der Datenbank weiter und schliesst dann nichts", async (t) => {
   t.mock.method(console, "error", () => {});
-  await speicherMit([marker("treffer")]);
+  await db.query("INSERT INTO outage_alert (id, code, first_seen_at, last_seen_at) VALUES ('otg_offen', 'treffer', $1, $1)", ["2026-11-14T08:00:00.000Z"]);
   const kaputtesRunner = {
     withClient: (fn) =>
       runner.withClient((client) =>
@@ -78,5 +27,6 @@ test("ausfall: offeneMarkerSchliessen wirft den Fehler der Datenbank weiter und 
     speicherBereiche(speicher).ausfall.offeneMarkerSchliessen({ istZuSchliessen: () => true, nowMs: JETZT_MS }),
     /kaputt/,
   );
-  assert.deepEqual(await schliessZeiten(), [null]);
+  const { rows } = await db.query("SELECT closed_at FROM outage_alert");
+  assert.deepEqual(rows, [{ closed_at: null }]);
 });

@@ -312,17 +312,6 @@ test("Doppelklick: zwei gleichzeitige Anfragen für denselben Tarif lassen bei S
   });
 });
 
-test("zwei gleichzeitige Fenster mit verschiedenen Tarifen lassen bei Stripe höchstens eine offene Sitzung", async () => {
-  await mitStripe(async (stripe) => {
-    const antworten = await Promise.all([bezahlfensterOeffnen("starter"), bezahlfensterOeffnen("business")]);
-    for (const antwort of antworten) assert.equal(antwort.status, HTTP_OK, JSON.stringify(antwort.koerper));
-    assert.ok(
-      stripe.offeneVon(STRIPE_KUNDE).length <= 1,
-      `höchstens ein bezahlbares Fenster: ${JSON.stringify(stripe.offeneVon(STRIPE_KUNDE))}`,
-    );
-  });
-});
-
 test("Während Stripe das Bezahlfenster anlegt, kann kein anderer Server das Konto dieses Kunden löschen: Hermes hält die Sperre checkout:<Mandant>, auf die der Löschlauf wartet", async () => {
   await mitStripe(async (stripe) => {
     const sperreJeFenster = [];

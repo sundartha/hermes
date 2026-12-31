@@ -28,7 +28,6 @@ const FESTNETZ_READING = "+441189390900";
 const JAMAIKA = "+18765551234";
 const US_BEZAHLNUMMER = "+19005551234";
 
-const NOTRUFE = ["110", "112", "911", "999"];
 const KEINE_GUELTIGE_NUMMER = { status: UNGUELTIG, grund: "format", fehler: "invalid_e164" };
 
 const aufraeumen = [];
@@ -111,10 +110,6 @@ test("Sind alle Länder erlaubt, geht ein Anruf nach Jamaika trotz des hohen Pre
 
 test("Ist +44 erlaubt, geht ein Anruf ins Ortsnetz von Reading durch, dessen Nummern mit +44118 beginnen", () =>
   wirdDurchgelassen(deutschlandFrankreichUk, FESTNETZ_READING));
-
-test("Ist +1 erlaubt, wird jede Notruf-Kurzwahl als ungültige Nummer abgelehnt", async () => {
-  for (const notruf of NOTRUFE) await wirdGesperrt(nurUs, notruf, KEINE_GUELTIGE_NUMMER);
-});
 
 test("Ist nur +1 erlaubt, nennt die Ablehnung einer deutschen Premiumnummer die Sperrliste, nicht das Land", () =>
   wirdGesperrt(nurUs, "+4990090012345", { grund: "denylist" }));

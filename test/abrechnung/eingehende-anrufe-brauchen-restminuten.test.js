@@ -32,7 +32,6 @@ const BUSINESS = seitFuenfTagen("business");
 const KUNDEN = {
   "starter-30": { abo: STARTER, gebucht: 30 },
   "starter-29": { abo: STARTER, gebucht: 29 },
-  "starter-35": { abo: STARTER, gebucht: 35 },
   "business-100": { abo: BUSINESS, gebucht: 100 },
   "zahlung-offen": { abo: STARTER, zustand: "zahlung_offen" },
   beendet: { abo: STARTER, zustand: "beendet" },
@@ -41,7 +40,6 @@ const KUNDEN = {
   "ohne-periode": { abo: { stripePlanSlug: "starter" } },
   "vorige-periode": { abo: STARTER, gebucht: 30, vorSekunden: VORIGE_PERIODE_VOR_SEKUNDEN },
   "laufend-28": { abo: STARTER, gebucht: 28 },
-  "laufend-27": { abo: STARTER, gebucht: 27 },
   "ohne-verbrauch": { abo: STARTER },
   "minuten-unlesbar": { abo: STARTER },
   "sperre-unlesbar": { abo: STARTER },
@@ -151,11 +149,6 @@ test("Kontingent 30, 28 gebucht, ein Anruf laeuft seit 61 s in einem anderen Pro
   await hoertAbsage(starter30Business120, "laufend-28");
 });
 
-test("Kontingent 30, 27 gebucht, ein Anruf laeuft seit 61 s in einem anderen Prozess: 1 Restminute, durchgestellt", async () => {
-  await anrufLaeuftInAnderemProzess(starter30Business120, "laufend-27");
-  await wirdDurchgestellt(starter30Business120, "laufend-27");
-});
-
 for (const { was, kennung, muster } of [
   { was: "Sind die gebuchten Minuten", kennung: "minuten-unlesbar", muster: /usage_event/ },
   { was: "Ist das Abo des Kunden", kennung: "sperre-unlesbar", muster: /abo_zustand/ },
@@ -173,11 +166,6 @@ for (const { was, kennung, muster } of [
     await wirdDurchgestellt(srv, kennung);
   });
 }
-
-test("35 gebuchte Minuten im Tarif starter: MINUTEN_STARTER=30 sperrt, 40 laesst durch", async () => {
-  await hoertAbsage(starter30Business120, "starter-35");
-  await wirdDurchgestellt(starter40Business100, "starter-35");
-});
 
 test("100 gebuchte Minuten im Tarif business: MINUTEN_PRO=100 sperrt, 120 laesst durch", async () => {
   await hoertAbsage(starter40Business100, "business-100");

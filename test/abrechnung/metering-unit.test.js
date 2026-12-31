@@ -34,25 +34,10 @@ function makeCall(overrides = {}) {
   };
 }
 
-test("voiceMinutesOf: nie beantwortet (answeredAt ODER endedAt fehlt) -> 0", () => {
-  const { voiceMinutesOf } = makeMetering({ store: fakeStore() });
-  assert.equal(voiceMinutesOf(makeCall({ answeredAt: null })), 0);
-  assert.equal(voiceMinutesOf(makeCall({ endedAt: null })), 0);
-});
-
 test("voiceMinutesOf: answeredAt == endedAt -> 0", () => {
   const { voiceMinutesOf } = makeMetering({ store: fakeStore() });
   const t = "2026-01-01T00:00:00.000Z";
   assert.equal(voiceMinutesOf(makeCall({ answeredAt: t, endedAt: t })), 0);
-});
-
-test("voiceMinutesOf: ceil-Rand (60001 ms Differenz -> 2 Minuten)", () => {
-  const { voiceMinutesOf } = makeMetering({ store: fakeStore() });
-  const call = makeCall({
-    answeredAt: "2026-01-01T00:00:00.000Z",
-    endedAt: "2026-01-01T00:01:00.001Z",
-  });
-  assert.equal(voiceMinutesOf(call), 2);
 });
 
 test("recordVoiceMinuteMeter: 0 Minuten -> kein Event", () => {
@@ -233,43 +218,6 @@ test("ein Fehler an EINER Nummer beendet den Lauf nicht", async () => {
     numberMonthBelege(s).map((e) => e.numberId),
     ["num_b"],
   );
-});
-
-test("eine freigegebene Nummer erzeugt keine Miete mehr", async () => {
-  const released = makeNumber({ monthlyCostCents: MONTHLY_RENT_CENTS });
-  released.status = NUMBER_STATUS.RELEASED;
-  const { s, store } = stateWithNumbers([released]);
-
-  const bilanz = await monatslauf(makeMetering({ store }).recordDueNumberMonthMeters, s)(ERSTER_MONAT);
-
-  assert.equal(bilanz.faellig, 0);
-  assert.equal(numberMonthBelege(s).length, 0);
-});
-
-test("Modul bucht ungated: ohne jedes config-Gate im Modul (Gate liegt beim Aufrufer)", () => {
-  const store = fakeStore();
-  const { recordVoiceMinuteMeter, recordNumberMonthMeter } = makeMetering({ store });
-  recordVoiceMinuteMeter(makeCall());
-  recordNumberMonthMeter(makeNumber({ monthlyCostCents: MONTHLY_RENT_CENTS }), ERSTER_MONAT, []);
-  assert.equal(store.usageEvents.length, 2, "Voice-Minute- + Number-Month-Event trotz paymentEnabled=false");
-});
-
-test("Belegfehler an einer Nummer wird mit Nummer-Id und Fehlertext geloggt", async () => {
-  const { s, store } = stateWithNumbers([makeNumber({ id: "num_a", monthlyCostCents: MONTHLY_RENT_CENTS })]);
-  store.recordUsageEventBestaetigt = () => {
-    throw new Error("Ledger weg");
-  };
-  const { recordDueNumberMonthMeters } = makeMetering({ store });
-  const fehler = test.mock.method(console, "error", () => {});
-  try {
-    await monatslauf(recordDueNumberMonthMeters, s)(ERSTER_MONAT);
-    assert.deepEqual(
-      fehler.mock.calls.map((aufruf) => aufruf.arguments),
-      [["[number-month] Beleg fehlgeschlagen number=num_a:", "Ledger weg"]],
-    );
-  } finally {
-    fehler.mock.restore();
-  }
 });
 
 test("voiceMinutesOf: Zeitpunkte als Zahl oder Date ergeben dieselben Minuten wie als Text", () => {

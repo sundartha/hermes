@@ -51,6 +51,7 @@ test("Der Ausgang des Nummern-Ausloesers entscheidet ueber Klaerung und Pruefpro
     [{ ok: true, wert: { reason: "ein_frei_erfundener_grund" } }, false, "provision=withheld:ein_frei_erfundener_grund"],
     [{ ok: false, fehler: { reason: "tenant_cap" } }, false, "provision=withheld:tenant_cap"],
     [{ ok: true, wert: {} }, false, "provision=none"],
+    [{}, false, "provision=none"],
     [null, false, "provision=none"],
     [undefined, false, "provision=none"],
   ];
