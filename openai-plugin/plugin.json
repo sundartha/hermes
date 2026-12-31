@@ -65,9 +65,9 @@
             },
             {
               "description": "Place a call to the review test number and report the status",
-              "prompt": "Call the test number from the review instructions and ask whether they are open on Saturday.",
+              "prompt": "Call the test number from the review instructions and leave a message that I will arrive at 3 pm on Saturday.",
               "tools_triggered": "place_call, get_call_status, get_call_result",
-              "expected_behavior": "Places one call to the test number; the agent's first sentence says that an AI is speaking; the assistant tracks the call with get_call_status and, once it has ended, reports the answer from get_call_result."
+              "expected_behavior": "Places one call to the test number; the agent's first sentence says that an AI is speaking; the assistant tracks the call with get_call_status and, once it has ended, reports from get_call_result whether the message was passed on."
             }
           ],
           "negative": [
