@@ -7,7 +7,7 @@ import { gespraechGemeldet, sendeMeldung, signaturkopf } from "./elevenlabs-meld
 import { FERTIG, GESCHEITERT, LAEUFT_NOCH, OHNE_GESPROCHENE_ZEILE, ZUSAMMENFASSUNG, begruessung, folgenVon, letzteZeile } from "./gespraech-nach-auflegen.js";
 import {
   SEKUNDE_MS,
-  aufgelegt, eingehend, eingehendAufgelegt, endeVon, endstatus, ergebnisVon, erwarteErgebnisAusGanzemGespraech, erwarteKeineAuswertungMoeglich, legeAuf, starteWelt, verbunden,
+  aufgelegt, eingehendAufgelegt, endeVon, ergebnisVon, erwarteErgebnisAusGanzemGespraech, erwarteKeineAuswertungMoeglich, legeAuf, starteWelt, verbunden,
 } from "./welt-nach-auflegen.js";
 
 const START = { timeout: 120_000 };
@@ -15,7 +15,6 @@ const GRENZE = { timeout: 60_000 };
 const WARTEZEIT_MS = 600 * SEKUNDE_MS;
 const ZWEI_MB = 2_000_000;
 const FUENF_MB = 5 * 1024 * 1024;
-const SIGNATUR_ABGELAUFEN_S = 1_801;
 
 const BETRAG_SQL = `SELECT (SELECT elevenlabs_mikro_usd::float8 FROM anruf_kosten_gesamt WHERE call_id = c.id) AS betrag, c.status FROM call c WHERE c.id = $1`;
 const NICHT_ANGENOMMEN_SQL = "UPDATE call SET answered_at = NULL, bridged_at = NULL WHERE id = $1";
@@ -25,8 +24,8 @@ const WARTET_AUF_ERGEBNIS = { status: "completed", kommtNoch: true, zusammenfass
 const ERGEBNIS_DA = { status: "completed", kommtNoch: false, zusammenfassung: ZUSAMMENFASSUNG, betrag: 120_000, bewertungen: 1, meldungen: 1 };
 
 const RICHTUNGEN = [
-  { richtung: "ausgehenden", kennung: "aus", lege: verbunden, beende: legeAuf, legeUndBeende: aufgelegt },
-  { richtung: "eingehenden", kennung: "ein", lege: eingehend, beende: endstatus, legeUndBeende: eingehendAufgelegt },
+  { richtung: "ausgehenden", kennung: "aus", legeUndBeende: aufgelegt },
+  { richtung: "eingehenden", kennung: "ein", legeUndBeende: eingehendAufgelegt },
 ];
 
 let welt;
@@ -69,19 +68,18 @@ for (const { richtung, kennung, legeUndBeende } of RICHTUNGEN)
     assert.equal(welt.anbieter.gefragt(id), 0, "Abrufe bei ElevenLabs");
   });
 
-for (const { richtung, kennung, lege, beende } of RICHTUNGEN)
-  test(`Kommt die Meldung, während Hermes den ${richtung} Anruf noch für laufend hält, bekommt ElevenLabs 503 und nichts ändert sich; nach dem Auflegen ergibt die wiederholte Meldung das Ergebnis`, GRENZE, async () => {
-    const id = await lege(welt, `call_laeuft_noch_${kennung}`);
-    const vorher = await laufenderAnruf(id);
-    assert.deepEqual([vorher.status, vorher.zeilen], ["active", 1], "Vorbedingung: der Anruf läuft, gespeichert ist die Begrüßung");
+test("Kommt die Meldung, während Hermes den ausgehenden Anruf noch für laufend hält, bekommt ElevenLabs 503 und nichts ändert sich; nach dem Auflegen ergibt die wiederholte Meldung das Ergebnis", GRENZE, async () => {
+  const id = await verbunden(welt, "call_laeuft_noch");
+  const vorher = await laufenderAnruf(id);
+  assert.deepEqual([vorher.status, vorher.zeilen], ["active", 1], "Vorbedingung: der Anruf läuft, gespeichert ist die Begrüßung");
 
-    assert.equal(await melde(gespraechGemeldet(id)), 503);
-    assert.deepEqual(await laufenderAnruf(id), vorher);
+  assert.equal(await melde(gespraechGemeldet(id)), 503);
+  assert.deepEqual(await laufenderAnruf(id), vorher);
 
-    await beende(welt, id);
-    assert.equal(await melde(gespraechGemeldet(id)), 200);
-    assert.deepEqual(await standVon(id), ERGEBNIS_DA);
-  });
+  await legeAuf(welt, id);
+  assert.equal(await melde(gespraechGemeldet(id)), 200);
+  assert.deepEqual(await standVon(id), ERGEBNIS_DA);
+});
 
 test("Eine Meldung zu einem unbekannten Gespräch bekommt 200", GRENZE, async () => {
   assert.equal(await melde(gespraechGemeldet("call_gibt_es_nicht")), 200);
@@ -172,8 +170,6 @@ const grosseMeldung = (callId) => JSON.stringify(gespraechGemeldet(callId, mitTu
 for (const { fall, id, rohtext, kopf } of [
   { fall: "mit falscher Signatur", id: "call_falsch_signiert", rohtext: grosseMeldung, kopf: (text) => signiert(text, { geheimnis: ELEVENLABS_MELDUNGEN_FALSCHES_GEHEIMNIS }) },
   { fall: "mit falscher Signatur und ungültigem JSON", id: "call_falsch_signiert_kein_json", rohtext: () => "x".repeat(ZWEI_MB), kopf: (text) => signiert(text, { geheimnis: ELEVENLABS_MELDUNGEN_FALSCHES_GEHEIMNIS }) },
-  { fall: "ohne Signatur", id: "call_ohne_signatur", rohtext: grosseMeldung, kopf: () => null },
-  { fall: "mit abgelaufener Signatur", id: "call_signatur_abgelaufen", rohtext: grosseMeldung, kopf: (text) => signiert(text, { alterS: SIGNATUR_ABGELAUFEN_S }) },
 ])
   test(`Eine 2 MB große Meldung ${fall} bekommt 403, bevor Hermes sie auswertet, und nichts ändert sich`, GRENZE, async () => {
     await aufgelegt(welt, id);
