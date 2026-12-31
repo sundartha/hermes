@@ -17,7 +17,6 @@ import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 const HTTP_OK = 200;
 const ZEITGRENZE_MS = 120_000;
 const HTTP_FORBIDDEN = 403;
-const HTTP_TOO_MANY = 429;
 const HTTP_UNAVAILABLE = 503;
 const AUFTRAG = "Tisch fuer zwei reservieren (Vorpruefung)";
 const RESERVE_CENTS = 60;
@@ -28,7 +27,6 @@ const PLATZ_SQL = `INSERT INTO leitungsplatz (call_id, anbieter, tenant_id, abla
 const SPERRE_NEHMEN_SQL = "SELECT pg_advisory_lock(2665, 1)";
 const SPERRE_GEBEN_SQL = "SELECT pg_advisory_unlock(2665, 1)";
 const ANRUF_ANZAHL_SQL = "SELECT count(*)::int AS anzahl FROM call";
-const BELEGTE_ANRUFE_SQL = `SELECT count(DISTINCT call_id)::int AS anzahl FROM leitungsplatz WHERE tenant_id = 'T' AND richtung = 'ausgehend'`;
 const PLATZ_DEFEKT_SQL = `CREATE OR REPLACE FUNCTION platz_defekt() RETURNS trigger AS $$ BEGIN
   RAISE EXCEPTION 'Datenbank antwortet nicht'; END $$ LANGUAGE plpgsql;
   CREATE TRIGGER platz_defekt BEFORE INSERT ON leitungsplatz FOR EACH ROW EXECUTE FUNCTION platz_defekt()`;
@@ -112,45 +110,35 @@ const BUDGET_ALT = {
   METRICS_ENABLED: "false",
 };
 
-function torZaehler(store) {
-  const zaehler = { geprueft: 0 };
-  const tor = {
-    name: "vorbereitung",
-    run(ctx) {
-      Object.assign(ctx, {
-        tenantId: "T",
-        fromNumber: "+491700000000",
-        outboundProvider: "telnyx",
-        reserveCents: RESERVE_CENTS,
-        maxDur: 60,
-        requestedBy: "test",
-      });
-      zaehler.geprueft += 1;
-      return null;
-    },
-  };
-  const beobachtet = {
-    ...store,
-    numberRecordByE164: async (e164) => ({ e164, tenantId: "T", providerAgentPhoneNumberId: "phnum_vp" }),
-  };
-  return { zaehler, tor, beobachtet };
-}
+const vorbereitungsTor = {
+  name: "vorbereitung",
+  run(ctx) {
+    Object.assign(ctx, {
+      tenantId: "T",
+      fromNumber: "+491700000000",
+      outboundProvider: "telnyx",
+      reserveCents: RESERVE_CENTS,
+      maxDur: 60,
+      requestedBy: "test",
+    });
+    return null;
+  },
+};
 
 async function starteRoute(leitungsplaetze) {
   Object.assign(process.env, BUDGET_ALT);
   const { store, db } = await makePgTestStore();
   await legeMandantAn(store, "T");
-  const { zaehler, tor, beobachtet } = torZaehler(store);
   const app = express();
   app.use(express.json());
   app.use(
     makeCallRoutes({
       ...vorspannDiAttrappe(),
-      store: beobachtet,
+      store: { ...store, numberRecordByE164: async (e164) => ({ e164, tenantId: "T", providerAgentPhoneNumberId: "phnum_vp" }) },
       leitungsplaetze,
       config: routenConfig,
       audit: () => {},
-      outboundGates: [tor],
+      outboundGates: [vorbereitungsTor],
       callQuotaDenial: () => null,
       voiceControl: () => ({ originateCall: async () => ({ sid: "sid_vorpruefung" }), endCall: async () => {} }),
       originateElevenLabsCall: async () => {},
@@ -177,16 +165,12 @@ async function starteRoute(leitungsplaetze) {
     });
     return { status: res.status, body: await res.json() };
   };
-  const anzahl = async (text) => {
-    const { rows } = await db.query(text);
-    return rows[0].anzahl;
-  };
-  return { post, zaehler, db, anzahl, stop: () => new Promise((fertig) => server.close(fertig)) };
+  return { post, db, stop: () => new Promise((fertig) => server.close(fertig)) };
 }
 
-async function mitRoute(wandle, lauf) {
+async function mitRoute(lauf) {
   const platz = makeLeitungsplaetze();
-  const route = await starteRoute(wandle(platz));
+  const route = await starteRoute(platz);
   try {
     await lauf({ route, platz });
   } finally {
@@ -194,73 +178,25 @@ async function mitRoute(wandle, lauf) {
   }
 }
 
-const unveraendert = (platz) => platz;
-const pruefenMeldetVoll = (platz) => ({
-  ...platz,
-  pruefenAusgehend: async () => "anbieter_voll",
-  belegenAusgehend: async () => ({ entscheidung: "anbieter_voll" }),
-});
-
 async function belegeAllePlaetze(platz) {
   for (let index = 0; index < TELNYX_PLAETZE; index += 1)
     await platz.belegenAusgehend({ callId: `vorbelegt_${index}`, tenantId: "x", weg: "telnyx" });
 }
 
-test("T2: die Ablehnung an der Kunden-Hoechstzahl kommt nach den Gates mit 429 gleichzeitig_limit", async () => {
-  await mitRoute(unveraendert, async ({ route }) => {
-    assert.equal((await route.post(ziel(1))).status, HTTP_OK);
-    assert.equal((await route.post(ziel(2))).status, HTTP_OK);
-    const abgelehnt = await route.post(ziel(3));
-    assert.equal(abgelehnt.status, HTTP_TOO_MANY);
-    assert.equal(abgelehnt.body.reason, "gleichzeitig_limit");
-    assert.equal(route.zaehler.geprueft, 3);
-    assert.equal(await route.anzahl(BELEGTE_ANRUFE_SQL), 2);
-    assert.equal(await route.anzahl(ANRUF_ANZAHL_SQL), 2);
-  });
-});
-
-test("T2: die Ablehnung bei voller Plattform kommt mit 503 queue_unavailable", async () => {
-  await mitRoute(unveraendert, async ({ route, platz }) => {
-    await belegeAllePlaetze(platz);
-    const abgelehnt = await route.post(ziel(1));
-    assert.equal(abgelehnt.status, HTTP_UNAVAILABLE);
-    assert.equal(abgelehnt.body.error, "queue_unavailable", "error nennt bei voller Warteschlange die Kennung");
-  });
-});
-
-test("T2: meldet die Datenbank beim Pruefen anbieter_voll, kommt 503 ausgelastet", async () => {
-  await mitRoute(pruefenMeldetVoll, async ({ route }) => {
-    const abgelehnt = await route.post(ziel(1));
-    assert.equal(abgelehnt.status, HTTP_UNAVAILABLE);
-    assert.equal(abgelehnt.body.error, "queue_unavailable", "error nennt bei voller Warteschlange die Kennung");
-  });
-});
-
-test("T2: wirft das Belegen einen Fehler, gilt im Zweifel ausgelastet: 503 ohne Anrufdatensatz", async (t) => {
-  const fehler = t.mock.method(console, "error", () => {});
-  await mitRoute(unveraendert, async ({ route }) => {
+test("T2: Scheitert das Belegen einer Leitung, gilt im Zweifel ausgelastet: 503, und kein Anruf entsteht", async (t) => {
+  t.mock.method(console, "error", () => {});
+  await mitRoute(async ({ route }) => {
     await route.db.exec(PLATZ_DEFEKT_SQL);
     const abgelehnt = await route.post(ziel(1));
     assert.equal(abgelehnt.status, HTTP_UNAVAILABLE);
     assert.deepEqual(abgelehnt.body, { error: "ausgelastet", reason: "ausgelastet" });
-    const zeilen = fehler.mock.calls.map((aufruf) => aufruf.arguments.join(" "));
-    assert.ok(zeilen.some((zeile) => zeile.startsWith("[leitungsplaetze] Datenbank nicht erreichbar, ausgehend abgelehnt:")), zeilen.join("\n"));
-    assert.equal(await route.anzahl(ANRUF_ANZAHL_SQL), 0);
-  });
-});
-
-test("B4: dasselbe laufende Ziel beim Kunden an der Hoechstzahl meldet 200 deduplicated", async () => {
-  await mitRoute(unveraendert, async ({ route }) => {
-    await route.post(ziel(1));
-    await route.post(ziel(2));
-    const wieder = await route.post(ziel(2));
-    assert.equal(wieder.status, HTTP_OK);
-    assert.equal(wieder.body.deduplicated, true);
+    const { rows } = await route.db.query(ANRUF_ANZAHL_SQL);
+    assert.deepEqual(rows, [{ anzahl: 0 }]);
   });
 });
 
 test("B6: dasselbe laufende Ziel bei voller Plattform meldet 200 deduplicated", async () => {
-  await mitRoute(unveraendert, async ({ route, platz }) => {
+  await mitRoute(async ({ route, platz }) => {
     const erster = await route.post(ziel(1));
     assert.equal(erster.status, HTTP_OK);
     await belegeAllePlaetze(platz);

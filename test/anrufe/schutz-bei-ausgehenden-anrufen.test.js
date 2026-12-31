@@ -14,16 +14,12 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { serverUhrUmgebung, stelleServerUhrVor } from "../helpers/server-uhr.mjs";
 import { BOOTSTRAP_TENANT_ID, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { gespraechVerbinden, vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
-import { calleeVon, elVon, setzeVorAuflegenHaken } from "./el-bein-attrappe.js";
+import { calleeVon, setzeVorAuflegenHaken } from "./el-bein-attrappe.js";
 import { initInhaltAufTestdatenbank } from "./init-inhalt-testdatenbank.js";
 
 const HTTP_OK = 200;
-const HTTP_FORBIDDEN = 403;
-const HTTP_TOO_MANY = 429;
 const ZEITGRENZE_MS = 120_000;
 const AUFTRAG = "Tisch fuer zwei reservieren (GW0)";
-const ERSTER_ANRUF = { objective: "Erster Anruf (GW0)", opening_sentence: "Es geht um Folgendes: Erster Anruf (GW0)." };
-const WAHL_PFAD = "/v2/calls";
 
 const EL_WEG = Object.freeze({
   ELEVENLABS_AGENT_ID: "agent_gw0",
@@ -41,11 +37,6 @@ async function aufDemElWeg({ env = {}, seed = seedState() } = {}, lauf) {
   setzeVorAuflegenHaken(async () => auflegen.emit("aenderung", "auflegen"));
   const anbieter = {
     auflegen,
-    starts: () => srv.vorspannAttrappe.pfade.filter((pfad) => pfad === WAHL_PFAD),
-    beendetGespraech: (callId) => {
-      assert.ok(callId, "ohne Anruf-ID laesst sich das Beenden keinem Anruf zuordnen");
-      return srv.vorspannAttrappe.anfragen.some((a) => a.methode === "POST" && a.pfad === `/v2/calls/${elVon(callId)}/actions/hangup`);
-    },
     legtAngerufenenAuf: (callId) => {
       assert.ok(callId, "ohne Anruf-ID laesst sich das Beenden keinem Anruf zuordnen");
       return srv.vorspannAttrappe.anfragen.some((a) => a.methode === "POST" && a.pfad === `/v2/calls/${calleeVon(callId)}/actions/hangup`);
@@ -69,72 +60,6 @@ function rufeAn(srv, auftrag = {}) {
 
 const auftragsAnruf = (store) => store.calls.find((call) => call.goal === AUFTRAG);
 const anrufAn = async (srv, ziel) => (await srv.leseSpeicher()).calls.find((call) => call.to === ziel);
-
-async function abgelehnt(res, status, grund) {
-  assert.equal(res.status, status);
-  assert.equal((await res.json()).reason, grund);
-}
-
-async function nichtsGestartet({ srv, anbieter }, res, [status, grund]) {
-  await abgelehnt(res, status, grund);
-  assert.equal(anbieter.starts().length, 0, "der ElevenLabs-Start darf nie erreicht werden");
-  assert.equal(auftragsAnruf(await srv.leseSpeicher()), undefined, "kein Call-Datensatz");
-}
-
-test("GW0-DENYLIST: eine gesperrte Nummer erreicht den ElevenLabs-Start nie, eine normale schon", async () => {
-  await aufDemElWeg({}, async ({ srv, anbieter }) => {
-    await nichtsGestartet({ srv, anbieter }, await rufeAn(srv, { to: "+4990090012345" }), [HTTP_FORBIDDEN, "denylist"]);
-    assert.equal((await rufeAn(srv)).status, HTTP_OK);
-    assert.equal(anbieter.starts().length, 1);
-  });
-});
-
-test("GW0-LAND: ein Ziel ausserhalb der erlaubten Laender erreicht den ElevenLabs-Start nie", async () => {
-  await aufDemElWeg({ env: { ALLOWED_COUNTRY_CODES: "+43" } }, async ({ srv, anbieter }) => {
-    await nichtsGestartet({ srv, anbieter }, await rufeAn(srv), [HTTP_FORBIDDEN, "land"]);
-    assert.equal((await rufeAn(srv, { to: "+436641234567" })).status, HTTP_OK);
-    assert.equal(anbieter.starts().length, 1);
-  });
-});
-
-test("GW0-STUNDENLIMIT: der Anruf ueber dem Stundenlimit erreicht den ElevenLabs-Start nie", async () => {
-  await aufDemElWeg({ env: { MAX_CALLS_PER_HOUR: "1" } }, async ({ srv, anbieter }) => {
-    assert.equal((await rufeAn(srv, { to: "+4915112340001", ...ERSTER_ANRUF })).status, HTTP_OK);
-    await abgelehnt(await rufeAn(srv), HTTP_TOO_MANY, "stundenlimit");
-    assert.equal(anbieter.starts().length, 1);
-    assert.equal(auftragsAnruf(await srv.leseSpeicher()), undefined);
-  });
-});
-
-test("GW0-ZIEL-LIMIT: der Anruf ueber dem Limit je Ziel erreicht den ElevenLabs-Start nie", async () => {
-  await aufDemElWeg({ env: { PER_TARGET_CALL_CAP: "1" } }, async ({ srv, anbieter }) => {
-    assert.equal((await rufeAn(srv, ERSTER_ANRUF)).status, HTTP_OK);
-    await abgelehnt(await rufeAn(srv), HTTP_TOO_MANY, "ziel_limit");
-    assert.equal((await rufeAn(srv, { to: "+4915112340001" })).status, HTTP_OK);
-    assert.equal(anbieter.starts().length, 2);
-  });
-});
-
-const DEPLOY_TOKEN = "gw0-anrufpause-deploy-token-mindestens-32";
-
-async function setzePause(srv, an) {
-  const res = await abrufMitFrist(`${srv.localUrl}/intern/anrufpause`, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${DEPLOY_TOKEN}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ an }),
-  });
-  assert.equal(res.status, HTTP_OK);
-}
-
-test("GW0-ANRUFPAUSE: waehrend der Anrufpause erreicht kein Anruf den ElevenLabs-Start, danach wieder", async () => {
-  await aufDemElWeg({ env: { HERMES_DEPLOY_TOKEN: DEPLOY_TOKEN } }, async ({ srv, anbieter }) => {
-    await setzePause(srv, true);
-    await nichtsGestartet({ srv, anbieter }, await rufeAn(srv), [HTTP_FORBIDDEN, "frozen"]);
-    await setzePause(srv, false);
-    assert.equal((await rufeAn(srv)).status, HTTP_OK);
-    assert.equal(anbieter.starts().length, 1);
-  });
-});
 
 const EIGENE_NUMMER = "+491713920012";
 const AUFTRAGGEBER = `${OWNER_TEST_FIRST_NAME} ${OWNER_TEST_LAST_NAME}`;

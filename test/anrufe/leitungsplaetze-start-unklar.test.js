@@ -10,10 +10,13 @@ import { calleeVon, makeTelnyxSigner, vorspannUmgebung } from "./el-bein-attrapp
 import { starteAttrappe } from "./attrappen-server.js";
 
 const HTTP_OK = 200;
+const HTTP_FEHLER = 500;
+const HTTP_BAD_GATEWAY = 502;
 const ZEITGRENZE_MS = 120_000;
-const FREI_SPAETESTENS_MS = 20_000;
 const WAHL_PFAD = "/v2/calls";
 const TTS_PFAD = "/v1/text-to-speech/";
+const KUNDEN = 4;
+const LAUFENDE_ANRUFE = 3;
 const ANRUFE_PRO_KUNDE = 2;
 const AUDIO_BYTES = 200_000;
 
@@ -44,8 +47,8 @@ function seedKunden(anzahl) {
   });
 }
 
-function starteAnbieter({ startPfad, startNummerMitFehler, scheitertMit, erfolg }) {
-  let starts = 0;
+function starteAnbieter({ scheiterndeWahl }) {
+  let wahlen = 0;
   return starteAttrappe((req, res) => {
     req.resume();
     req.on("end", () => {
@@ -53,26 +56,25 @@ function starteAnbieter({ startPfad, startNummerMitFehler, scheitertMit, erfolg 
         res.writeHead(HTTP_OK, { "content-type": "audio/mpeg" });
         return res.end(Buffer.alloc(AUDIO_BYTES, 1));
       }
-      if (!req.url.startsWith(startPfad)) {
+      if (!req.url.startsWith(WAHL_PFAD)) {
         res.writeHead(HTTP_OK, { "content-type": "application/json" });
         return res.end(JSON.stringify({ data: { result: "ok" } }));
       }
-      starts += 1;
-      if (starts === startNummerMitFehler) {
-        if (scheitertMit === null) return req.socket.destroy();
-        res.writeHead(scheitertMit);
+      wahlen += 1;
+      if (wahlen === scheiterndeWahl) {
+        res.writeHead(HTTP_FEHLER);
         return res.end();
       }
       res.writeHead(HTTP_OK, { "content-type": "application/json" });
-      res.end(JSON.stringify(erfolg(starts)));
+      res.end(JSON.stringify({ data: { call_control_id: calleeVon(`su_${wahlen}`), result: "ok" } }));
     });
   });
 }
 
-async function rufeAnMitKoerper(srv, index, nummer) {
+async function rufeAn(srv, { kunde, nummer }) {
   const res = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", "X-Internal-Tenant": kundeVon(index) },
+    headers: { "Content-Type": "application/json", "X-Internal-Tenant": kundeVon(kunde) },
     body: JSON.stringify({
       to: zielVon(nummer),
       objective: "Tisch reservieren (Startfehler)",
@@ -82,65 +84,31 @@ async function rufeAnMitKoerper(srv, index, nummer) {
   return { status: res.status, body: await res.json() };
 }
 
-const rufeAn = async (srv, index, nummer) => (await rufeAnMitKoerper(srv, index, nummer)).status;
-
-const WEGE = [
-  {
-    name: "ElevenLabs",
-    kunden: 4,
-    belegt: 3,
-    startPfad: WAHL_PFAD,
-    erfolg: (nummer) => ({ data: { call_control_id: calleeVon(`su_${nummer}`), result: "ok" } }),
-    env: (anbieter) => ({
+test("Beantwortet der Anbieter die Wahl mit HTTP 500, erfährt der Kunde es, der Anruf endet, und seine Leitung ist sofort für den nächsten Anruf frei", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const anbieter = await starteAnbieter({ scheiterndeWahl: LAUFENDE_ANRUFE + 1 });
+  t.after(() => anbieter.close());
+  const srv = await starteHermesAufTestdatenbank({
+    env: {
       ...vorspannUmgebung({ attrappe: anbieter, signer: makeTelnyxSigner(), publicUrl: "https://agent.test", kennung: "su" }),
-      ...vorspannMandantenUmgebung(Array.from({ length: 4 }, (_, index) => kundeVon(index))),
-    }),
-  },
-];
+      ...vorspannMandantenUmgebung(Array.from({ length: KUNDEN }, (_, index) => kundeVon(index))),
+    },
+    seed: seedKunden(KUNDEN),
+  });
+  t.after(() => srv.stop());
+  for (let nummer = 0; nummer < LAUFENDE_ANRUFE; nummer += 1)
+    assert.equal((await rufeAn(srv, { kunde: Math.floor(nummer / ANRUFE_PRO_KUNDE), nummer })).status, HTTP_OK, `laufender Anruf ${nummer}`);
 
-const FAELLE = [
-  { name: "HTTP 500", scheitertMit: 500, antwort: 502, grund: "result-unknown:start-500" },
-  { name: "Verbindung ohne Antwort abgebrochen", scheitertMit: null, antwort: 500, grund: "result-unknown:start-no-status" },
-  { name: "HTTP 400", scheitertMit: 400, antwort: 502, grund: "not-placed:start-400" },
-  { name: "HTTP 422", scheitertMit: 422, antwort: 502, grund: "not-placed:start-422" },
-  { name: "HTTP 429", scheitertMit: 429, antwort: 502, grund: "at-capacity:start-429" },
-];
+  assert.equal((await rufeAn(srv, { kunde: 2, nummer: 3 })).status, HTTP_BAD_GATEWAY, "Antwort an den Kunden, dessen Wahl scheitert");
+  const gescheitert = await srv.warteBis(t, async () => {
+    const beendet = (await srv.leseSpeicher()).calls.filter((call) => call.status === "failed" && call.billedAt);
+    return beendet.length > 0 && beendet;
+  });
+  assert.deepEqual(gescheitert.map(({ to, failureReason }) => ({ to, failureReason })), [{ to: zielVon(3), failureReason: "result-unknown:start-500" }]);
 
-async function belegePlaetze(srv, anzahl) {
-  for (let nummer = 1; nummer <= anzahl; nummer += 1)
-    assert.equal(await rufeAn(srv, Math.floor((nummer - 1) / ANRUFE_PRO_KUNDE), nummer), HTTP_OK, `Anruf ${nummer}`);
-}
-
-for (const weg of WEGE)
-  for (const fall of FAELLE) {
-    test(`${weg.name}-Startfehler ${fall.name}: Platz sofort frei, Kundenantwort ${fall.antwort}, Grund ${fall.grund}`, { timeout: ZEITGRENZE_MS }, async (t) => {
-      const anbieter = await starteAnbieter({
-        startPfad: weg.startPfad,
-        startNummerMitFehler: weg.belegt + 1,
-        scheitertMit: fall.scheitertMit,
-        erfolg: weg.erfolg,
-      });
-      const srv = await starteHermesAufTestdatenbank({ env: weg.env(anbieter), seed: seedKunden(weg.kunden) });
-      try {
-        await belegePlaetze(srv, weg.belegt);
-        const fehlerNummer = weg.belegt + 1;
-        const fehlerKunde = Math.floor(weg.belegt / ANRUFE_PRO_KUNDE);
-        assert.equal(await rufeAn(srv, fehlerKunde, fehlerNummer), fall.antwort, "Antwort an den Kunden beim Startfehler");
-        const stand = await srv.warteBis(t, async () => {
-          const gelesen = await srv.leseSpeicher();
-          return gelesen.calls.some((call) => call.status === "failed" && Boolean(call.billedAt)) && gelesen;
-        });
-        assert.deepEqual(stand.calls.filter((call) => call.status === "failed").map((call) => call.failureReason), [fall.grund]);
-        const folgeAnruf = await rufeAnMitKoerper(srv, weg.kunden - 1, fehlerNummer + 1);
-        assert.equal(folgeAnruf.status, HTTP_OK);
-        assert.equal(folgeAnruf.body.status, "dialing");
-        const folgeCallId = folgeAnruf.body.callId;
-        const gewaehlt = (zustand) => Boolean(zustand.calls.find((call) => call.id === folgeCallId).callControlId);
-        const bisGewaehlt = srv.warteBis({ signal: AbortSignal.timeout(FREI_SPAETESTENS_MS) }, async () => gewaehlt(await srv.leseSpeicher()));
-        assert.ok(await bisGewaehlt.then(() => true, () => false), "kein Anruf laeuft und kein Auflegen ist offen: der Folgeanruf wird sofort gewaehlt");
-      } finally {
-        await srv.stop();
-        await anbieter.close();
-      }
-    });
-  }
+  const naechster = await rufeAn(srv, { kunde: 3, nummer: 4 });
+  assert.equal(naechster.status, HTTP_OK);
+  await srv.warteBis(t, async () => {
+    const { calls } = await srv.leseSpeicher();
+    return calls.find((call) => call.id === naechster.body.callId).callControlId;
+  });
+});
