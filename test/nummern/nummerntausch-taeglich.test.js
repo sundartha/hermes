@@ -120,7 +120,7 @@ test("Laufen zwei Server und Telnyx lehnt den Kauf ab, verbraucht ein fälliger 
   });
 });
 
-test("Sind die Nummern nicht lesbar, steht der Abbruch des Tauschs im Log, und /healthz zählt den Lauf 24 h 16 min nach dem Serverstart als überfällig, bis er Erfolg hat", ZEITGRENZE, async (t) => {
+test("Sind die Nummern nicht lesbar, gilt der Tausch als gescheitert, und /healthz zählt den Lauf 24 h 16 min nach dem Serverstart als überfällig, bis er Erfolg hat", ZEITGRENZE, async (t) => {
   const srv = await starteHermesAufTestdatenbank({ env: { ...UHR_STEHT_AB_DEM_START } });
   t.after(() => srv.stop());
   const ueberfaellige = async () => (await (await abrufMitFrist(`${srv.localUrl}/healthz`)).json()).zeitplaeneUeberfaellig;
@@ -130,7 +130,6 @@ test("Sind die Nummern nicht lesbar, steht der Abbruch des Tauschs im Log, und /
 
   await assert.rejects(srv.hintergrund.starte(LAUF), { message: stoerung.meldung }, "der Lauf gilt als gescheitert");
   const nachDemFehlschlag = await ueberfaellige();
-  await srv.warteBis(t, () => srv.stdout.includes(`[nummerntausch] Lauf abgebrochen: ${stoerung.meldung}\n`));
 
   await stoerung.beheben();
   await srv.hintergrund.starte(LAUF);

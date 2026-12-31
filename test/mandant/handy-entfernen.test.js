@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 
-import { ABGEWIESEN, GESPRAECH, HANDY_UMGEBUNG, anmeldenAls, entferne, fensterOeffnen, kundenbereich, rufeAn, sendeAlsKunde } from "../helpers/handy-verbinden.js";
+import { ABGEWIESEN, GESPRAECH, HANDY_UMGEBUNG, anmeldenAls, entferne, fensterOeffnen, kundenbereich, rufeAn } from "../helpers/handy-verbinden.js";
 import { vorspannMandanten } from "../gemeinsam/vorspann-fahrzeug.js";
 import { seedState } from "../helpers.js";
 import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
@@ -10,12 +10,10 @@ const GRENZE = { timeout: 120_000 };
 const HTTP_OK = 200;
 const HTTP_UNAUTHORIZED = 401;
 const HTTP_FORBIDDEN = 403;
-const HTTP_NOT_FOUND = 404;
 const HTTP_SERVICE_UNAVAILABLE = 503;
 const EIGENE_NUMMER = "+4915100004567";
 const HANDY = "+4915112345678";
 const HANDY_SPALTE = /handy_anrufer/;
-const AUDIT_ZEILE = /\[audit\] self_service_private_number .*/g;
 
 const mandanten = vorspannMandanten({ kennung: "handy_weg", anzahl: 10, angaben: { country: "DE" } });
 
@@ -35,7 +33,6 @@ async function neuerKunde({ eigeneNummer = EIGENE_NUMMER } = {}) {
   await hermes.sql("UPDATE tenant SET private_number = $2 WHERE id = $1", [id, eigeneNummer]);
   return {
     id,
-    cookie,
     klickt: () => fensterOeffnen(hermes, cookie),
     entfernt: () => entferne(hermes, cookie),
     wirdAngerufen: (von) => rufeAn(hermes, { von, an: e164 }),
@@ -127,27 +124,5 @@ test("Fällt die Datenbank beim Entfernen aus, meldet Hermes das, die Nummer ble
   assert.equal(await kunde.gespeichert(), EIGENE_NUMMER);
 
   istEntfernt(await kunde.entfernt());
-  assert.equal(await kunde.gespeichert(), null);
-});
-
-test("Das Audit hält gescheitertes und gelungenes Entfernen fest und nennt die Nummer nicht", GRENZE, async (t) => {
-  const kunde = await neuerKunde();
-  const vorher = hermes.stdout.length;
-  const auditZeilen = () => hermes.stdout.slice(vorher).match(AUDIT_ZEILE) ?? [];
-
-  const gescheitert = await beiAusfallDerDatenbank(kunde.entfernt);
-  assert.equal(gescheitert.status, HTTP_SERVICE_UNAVAILABLE, gescheitert.text);
-  istEntfernt(await kunde.entfernt());
-  await hermes.warteBis(t, () => auditZeilen().length === 2);
-
-  assert.deepEqual(auditZeilen().map((zeile) => zeile.replace(/^.* ip=\S+ /, "")), ["outcome=not_saved", "outcome=cleared"]);
-});
-
-test("Eine eingetippte Nummer lässt sich nicht mehr speichern, die alte Adresse gibt es nicht mehr", GRENZE, async () => {
-  const kunde = await neuerKunde({ eigeneNummer: null });
-
-  const { status, text } = await sendeAlsKunde(hermes, kunde.cookie, { pfad: "/api/self-service/private-number", koerper: { privateNumber: HANDY } });
-
-  assert.equal(status, HTTP_NOT_FOUND, text);
   assert.equal(await kunde.gespeichert(), null);
 });

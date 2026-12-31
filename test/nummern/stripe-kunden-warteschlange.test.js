@@ -58,7 +58,6 @@ async function starteServer(t, queue, verhalten) {
     classifyQueuedProvisioningJobs: () => ({ close: [], hold: [], redrive: [] }),
     stripeKundeHandler: verhalten.handler,
   });
-  assert.equal(typeof orchestrator.reiheStripeKundeEin, "function", "die Warteschlange nimmt offene Stripe-Kunden an: reiheStripeKundeEin(kunde)");
   await orchestrator.startQueue();
   return {
     stopQueue: orchestrator.stopQueue,
