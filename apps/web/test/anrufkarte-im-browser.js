@@ -88,6 +88,14 @@ export const goToScene = (tab, scene) => askCard(tab, `scrollStoryTo(${scene / L
 
 export const letStoryRun = (tab) => tab.evaluate("window.storyHoldsWhen = () => false; window.storyHolds = false;");
 
+const TITLE_IS_READABLE = `(${isShown})(document.querySelector('[data-geschichte] [data-teil="titel"] h2'))`;
+export const untilTitleIsReadable = (tab) => tab.until("Der Titel steht da", TITLE_IS_READABLE);
+
+export async function rewindStory(tab) {
+  await letStoryRun(tab);
+  await untilTitleIsReadable(tab);
+}
+
 export const holdStoryWhen = (tab, condition) => tab.evaluate(`window.storyHolds = false; window.storyHoldsWhen = () => ${condition};`);
 export const untilStoryHolds = (tab, what) => tab.until(what, "window.storyHolds");
 

@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+import { uhrVorstellen } from "../../../test/helpers/test-uhr.js";
 import { DESKTOP, EMAIL, NAME, SKIP, fill, paymentPage } from "./bezahlseite.js";
 import { assertContrast, tooSmall } from "./lesbarkeit.js";
+import { ZEITGRENZE_MS } from "./neuer-kundenbereich-nach-kauf.js";
 import { assertReadable } from "./startseite-im-browser.js";
 import { CARD_INCOMPLETE, cardAtStripe, declineAtStripe } from "./stripe-attrappe.js";
 import { LANGUAGES, clickInto, focusOn, inCall, nameOfSize, orderingOn, shownNow, throughTheCall, untilShows } from "./telefonat-im-browser.js";
@@ -12,6 +14,7 @@ const LARGE_DESKTOP = Object.freeze({ width: 1920, height: 1080 });
 const LOWEST_WINDOW_PX = 360;
 const HIGHEST_WINDOW_PX = 840;
 const WINDOW_STEP_PX = 40;
+const LONGER_THAN_ONE_SENTENCE_MS = 4000;
 const DECLINED = "Deine Karte wurde abgelehnt.";
 
 const ordering = orderingOn(paymentPage());
@@ -19,13 +22,14 @@ const ordering = orderingOn(paymentPage());
 describe("/app/bezahlen: Die Sätze des Telefonats verdecken nichts", { skip: SKIP }, () => {
   for (const size of [DESKTOP, SMALL_DESKTOP, LAPTOP, LARGE_DESKTOP]) {
     for (const [lang, browserLanguage] of Object.entries(LANGUAGES)) {
-      test(`${nameOfSize(size)} (${lang}): Kein Satz liegt auf der Bestellkarte, jeder ist ganz zu sehen und lesbar`, async () => {
-        await ordering({ size, browserLanguage }, async ({ tab }) => {
+      test(`${nameOfSize(size)} (${lang}): Kein Satz liegt auf der Bestellkarte, jeder ist ganz zu sehen und lesbar`, { timeout: ZEITGRENZE_MS }, async () => {
+        await ordering({ size, browserLanguage, testuhr: true }, async ({ tab }) => {
           await throughTheCall(tab, focusOn, async (number) => {
             const where = `Satz ${number}`;
             const [place] = await tab.evaluate(inCall("sentencePlaces()"));
             assert.ok(place.top >= place.cardBottom, `${where} liegt auf der Bestellkarte: ${JSON.stringify(place)}`);
             assert.ok(place.inWindow && !place.covered, `${where} ist verdeckt oder ragt aus dem Fenster: ${JSON.stringify(place)}`);
+            await uhrVorstellen(tab, LONGER_THAN_ONE_SENTENCE_MS);
           });
           const seen = await tab.evaluate(inCall("whatIsShown()"));
           assertReadable(seen, "Satz 6");

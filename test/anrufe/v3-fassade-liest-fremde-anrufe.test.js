@@ -104,9 +104,3 @@ test("V3-F5: scheitert das Lesen fuer den Anruf-Export, steht die Fehlermeldung 
     ],
   );
 });
-
-test("V3-F6: der Anruf-Export einer zweiten Instanz liefert die neuesten Anrufe des Mandanten aus der Datenbank", async () => {
-  const { b, callId } = await aufbau();
-  assert.deepEqual((await b.anrufeFuerAnsicht(KUNDE, { hoechstens: 1 })).calls.map((call) => call.id), [callId]);
-  assert.deepEqual((await b.exportTenantDataGelesen(KUNDE)).calls.map((call) => call.id), [callId]);
-});

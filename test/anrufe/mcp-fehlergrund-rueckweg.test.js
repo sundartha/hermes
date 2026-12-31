@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import { registerTools, pickTranscript } from "../../src/mcp/mcp-tools.js";
 import { FAILURE_REASON_TEXTS } from "../../src/i18n/eingang.ts";
-import { MCP_CONSULT_INSTRUCTIONS } from "../../src/mcp/mcp-server-info.js";
+import { mcpServerOptions } from "../../src/mcp/mcp-server-info.js";
 import { NOT_PLACED, failureReasonBase } from "../../src/begriffe/failure-reason.ts";
 import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 
@@ -165,20 +165,15 @@ test("6b: AWAIT_EVENT_OUTPUT-Kontrakt bleibt additiv - alle Bestandsfelder sind 
   assert.ok(Object.hasOwn(data, "failure_reason"));
 });
 
-test("7: MCP_CONSULT_INSTRUCTIONS traegt den not-placed-Wiederhol-Riegel (mit Positiv-Kontrolle)", () => {
-  assert.ok(
-    MCP_CONSULT_INSTRUCTIONS.includes("await_call_event"),
-    "Positiv-Kontrolle: bekannter Bestandssatz nicht gefunden - Pruefkommando taugt nichts"
-  );
-  assert.ok(
-    MCP_CONSULT_INSTRUCTIONS.includes(NOT_PLACED),
-    "das Basis-Token NOT_PLACED fehlt in der Instruktion"
-  );
-  assert.ok(
-    MCP_CONSULT_INSTRUCTIONS.includes("Do NOT retry the call"),
-    "die Nicht-Wiederholungs-Anweisung fehlt in der Instruktion"
-  );
-});
+for (const { fall, consultLoop } of [
+  { fall: "mit Rückfrage-Kanal", consultLoop: true },
+  { fall: "ohne Rückfrage-Kanal", consultLoop: false },
+])
+  test(`7: Verbindet sich ein KI-Assistent ${fall}, sagt ihm Hermes, einen Anruf mit not-placed nicht zu wiederholen`, () => {
+    const { instructions } = mcpServerOptions({ uiEnabled: false, consultLoop });
+    const fehlend = ['failure_reason starting with "not-placed"', "Do NOT retry the call"].filter((teil) => !instructions.includes(teil));
+    assert.deepEqual(fehlend, [], "diese Teile fehlen in der ausgelieferten Anweisung, der Assistent könnte denselben Menschen erneut anrufen lassen");
+  });
 
 test("8: abgeschlossener Anruf mit ausstehender Auswertung meldet result_pending statt eines Warte-Platzhalters", () => {
   const completedCall = finishedCall({ status: "completed", auswertung: "offen", summary: null, failureReason: null });

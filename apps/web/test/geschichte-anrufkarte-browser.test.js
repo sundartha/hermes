@@ -2,9 +2,10 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { WIDGET_SCHLUESSEL } from "../../../src/ui/widgets/gemeinsam/woerterbuch.ts";
 import {
-  askCard, askMotion, assertCardShows, assertWingRests, cardExpression, DESKTOP, EVERY_FRAME_TAKES_16_MS, goToScene, letStoryRun, PHONE, readCard, scrollsFromLoad, SENATE, shownCard, STORY_CLOCK, TAVERN,
+  askCard, askMotion, assertCardShows, assertWingRests, cardExpression, DESKTOP, EVERY_FRAME_TAKES_16_MS, goToScene, letStoryRun, PHONE, readCard, rewindStory, scrollsFromLoad, SENATE, shownCard, STORY_CLOCK, TAVERN,
   fastForwardUntilCardReads, untilCard, untilCardMoves, untilCardReads, whatCoversOnCard, whenCardRests,
 } from "./anrufkarte-im-browser.js";
+import { sharedPages } from "./gemeinsame-seite.js";
 import { builtSite, removeBuild } from "./gebaute-seite.js";
 import { assertClean, findChrome, isShown, serveSite, startBrowser } from "./neue-seite-im-browser.js";
 import { chooseLanguage, HALF } from "./startseite-im-browser.js";
@@ -129,10 +130,15 @@ let site;
 let served;
 let browser;
 
-async function openTavern(context, { screen = DESKTOP, lang = "en", clock = STORY_CLOCK, beforeScripts = [], reducedMotion = false } = {}) {
-  const tab = await browser.openTab({ ...screen, browserLanguage: BROWSER_LANGUAGE[lang], beforeScripts: [clock, ...beforeScripts], reducedMotion });
-  context.after(() => tab.close());
+async function openHome({ lang = "en", clock = STORY_CLOCK, beforeScripts = [], ...options }) {
+  const tab = await browser.openTab({ browserLanguage: BROWSER_LANGUAGE[lang], beforeScripts: [clock, ...beforeScripts], ...options });
   await tab.open("/");
+  return tab;
+}
+
+async function openTavern(context, { screen = DESKTOP, ...options } = {}) {
+  const tab = await openHome({ ...screen, ...options });
+  context.after(() => tab.close());
   await goToScene(tab, TAVERN);
   return tab;
 }
@@ -234,20 +240,31 @@ function sentenceInOtherLanguage() {
   });
 }
 
-function placeAndPolicy() {
-  for (const [name, screen, width] of [["Handy", PHONE, CARD_WIDTH_ON_PHONE_PX], ["Desktop", DESKTOP, CARD_WIDTH_ON_DESKTOP_PX]]) {
-    test(`Die Karte ist am ${name} (${screen.width} px) ${width} px breit`, async (context) => {
-      const tab = await openTavern(context, { screen });
+function readingWhileHermesDials() {
+  const { onShared, describePages } = sharedPages(openHome);
+
+  function whileDialing(name, screen, check) {
+    onShared(name, screen, async (tab) => {
+      await rewindStory(tab);
+      await goToScene(tab, TAVERN);
       await assertCardShows(tab, screen === PHONE ? onPhone(CARD.en.dialing) : CARD.en.dialing, "beim Wählen");
+      await check(tab);
+    });
+  }
+
+  for (const [name, screen, width] of [["Handy", PHONE, CARD_WIDTH_ON_PHONE_PX], ["Desktop", DESKTOP, CARD_WIDTH_ON_DESKTOP_PX]]) {
+    whileDialing(`Die Karte ist am ${name} (${screen.width} px) ${width} px breit`, screen, async (tab) => {
       const place = await askCard(tab, "placeOnScreen()", [placeOnScreen, whenCardRests]);
       assert.ok(Math.abs(place.width - width) <= ROUNDING_PX, `Die Karte ist ${place.width} px breit, erwartet sind ${width} px`);
     });
   }
 
+  whileDialing("Ein Vorleseprogramm liest von der Karte nichts vor", DESKTOP, async (tab) => {
+    assert.deepEqual(await tab.readAloud(cardExpression), []);
+  });
+
   for (const screen of [PHONE, TABLET, DESKTOP]) {
-    test(`Die Karte liegt bei ${screen.width} px Breite ganz im Bild, ohne waagrechten Überlauf, Skriptfehler oder Verstoß gegen die Inhaltsrichtlinie`, async (context) => {
-      const tab = await openTavern(context, { screen });
-      await assertCardShows(tab, screen === PHONE ? onPhone(CARD.en.dialing) : CARD.en.dialing, "beim Wählen");
+    whileDialing(`Die Karte liegt bei ${screen.width} px Breite ganz im Bild, ohne waagrechten Überlauf, Skriptfehler oder Verstoß gegen die Inhaltsrichtlinie`, screen, async (tab) => {
       const { outside } = await askCard(tab, "placeOnScreen()", [placeOnScreen, whenCardRests]);
       assert.deepEqual(outside, { "links": 0, "oben": 0, "rechts": 0, "unten": 0 }, "So viele Pixel der Karte liegen außerhalb des Bildes");
       for (let step = 0; step <= WALK_STEPS; step += 1) {
@@ -258,6 +275,8 @@ function placeAndPolicy() {
       assert.deepEqual(tab.scriptErrors, [], "Skriptfehler beim Durchscrollen");
     });
   }
+
+  describePages();
 }
 
 function ornament() {
@@ -267,12 +286,6 @@ function ornament() {
     assert.ok(await askCard(tab, "focusSkipButtonBeforeCard()", [focusSkipButtonBeforeCard]), "Testaufbau: „Skip“ hat den Fokus");
     await tab.press("Tab");
     assert.equal(await tab.evaluate(`document.activeElement.getAttribute("aria-label")`), NEXT_STOP, "Hier steht der Fokus nach Tab");
-  });
-
-  test("Ein Vorleseprogramm liest von der Karte nichts vor", async (context) => {
-    const tab = await openTavern(context);
-    await assertCardShows(tab, CARD.en.dialing, "beim Wählen");
-    assert.deepEqual(await tab.readAloud(cardExpression), []);
   });
 
   test("Ein Klick auf „Cancel call“ geht durch die Karte hindurch", async (context) => {
@@ -473,7 +486,7 @@ describe("Anrufkarte in der Geschichte der Startseite", { skip: SKIP }, () => {
   resultOnPhone();
   waitingAndLanguage();
   sentenceInOtherLanguage();
-  placeAndPolicy();
+  readingWhileHermesDials();
   ornament();
   stillWhileScrolling();
   wingFollowsTheCall();

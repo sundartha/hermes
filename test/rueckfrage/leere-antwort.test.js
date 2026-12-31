@@ -216,6 +216,6 @@ test("POST /api/calls: language als Zahl und Array antwortet 400 vor den Gates",
   for (const sprache of [7, ["de"]]) {
     const antwort = await sendeAnJson("/api/calls", JSON.stringify({ to: ZIEL, objective: "x", opening_sentence: satzAusAuftrag("x"), language: sprache }));
     assert.equal(antwort.status, HTTP_BAD_REQUEST, String(sprache));
-    assert.match((await antwort.json()).error, /./);
+    assert.equal((await antwort.json()).error, "invalid_language", `language ${JSON.stringify(sprache)}`);
   }
 });

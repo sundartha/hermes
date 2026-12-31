@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { describeHome } from "./halte-im-browser.js";
-import { whenScrollingRests } from "./neue-seite-im-browser.js";
+import { FAST_ANIMATIONS, whenScrollingRests } from "./neue-seite-im-browser.js";
 import { DESKTOP_VERSION, HALF, inPage, sceneStops } from "./startseite-im-browser.js";
 
 const LAPTOP = Object.freeze({ width: 1440, height: 900 });
@@ -90,4 +90,6 @@ function keyTests(onComputer) {
     }));
 }
 
-describeHome("Startseite am Desktop: Mit der Tastatur von Halt zu Halt", keyTests);
+describeHome("Startseite am Desktop: Mit der Tastatur von Halt zu Halt", (inTab) => {
+  keyTests((size, check) => inTab({ ...size, ...FAST_ANIMATIONS }, check));
+});

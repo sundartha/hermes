@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
+import { sharedPages } from "./gemeinsame-seite.js";
 import { builtSite, removeBuild } from "./gebaute-seite.js";
 import { clickByText, findChrome, isShown, serveSite, startBrowser } from "./neue-seite-im-browser.js";
 
@@ -230,15 +231,14 @@ async function colorAtLeftEdge(tab, top) {
 
 const inPage = (call) => `(() => { ${[isShown, headingBelowTopEdge, placeOfSection, meanColor, planPlaces, largestGapInPlans, linesOfSmallPrint, filledShareOfWindow, answersThatMakeQuestionsTallerThanWindow, tallerThanWindow, closingWithFooterIsTallerThanWindowBy, closingOnPhone, bubbleBoxes, wrongAboutWingInClosing, wingAboveScreenPx, footerFields, contractButtonsOnSeveralLines, closingHeading, widthsWithoutOwnLineForHighlight].map(String).join("\n")} return ${call}; })()`;
 
-function halfWindowAndQuestionTests(onHome) {
+function halfWindowAndQuestionTests({ onHome, onShared }) {
   for (const size of HALF_WINDOWS) {
     for (const browserLanguage of LANGUAGES) {
       for (const name of ["Tarife", "Fragen"]) {
-        test(`${size.width}×${size.height}, ${browserLanguage}: Im halben Computerfenster füllen die ${name} fast die ganze Höhe`, () =>
-          onHome({ ...size, browserLanguage }, async (tab) => {
-            const share = await tab.evaluate(inPage(`filledShareOfWindow(${JSON.stringify(SECTIONS[name])})`));
-            assert.ok(share >= FILLED_AT_LEAST, `Die ${name} füllen ${share} der Fensterhöhe, mindestens ${FILLED_AT_LEAST} sollen es sein`);
-          }));
+        onShared(`${size.width}×${size.height}, ${browserLanguage}: Im halben Computerfenster füllen die ${name} fast die ganze Höhe`, { ...size, browserLanguage }, async (tab) => {
+          const share = await tab.evaluate(inPage(`filledShareOfWindow(${JSON.stringify(SECTIONS[name])})`));
+          assert.ok(share >= FILLED_AT_LEAST, `Die ${name} füllen ${share} der Fensterhöhe, mindestens ${FILLED_AT_LEAST} sollen es sein`);
+        });
       }
     }
   }
@@ -254,55 +254,50 @@ function halfWindowAndQuestionTests(onHome) {
 
   for (const size of HALF_WINDOWS.filter(({ width }) => width >= NARROWEST_WITH_NOTE_IN_ONE_LINE)) {
     for (const browserLanguage of LANGUAGES) {
-      test(`${size.width}×${size.height}, ${browserLanguage}: Im halben Computerfenster steht das Kleingedruckte der Tarife in einer Zeile`, () =>
-        onHome({ ...size, browserLanguage }, async (tab) => {
-          assert.equal(await tab.evaluate(inPage("linesOfSmallPrint()")), 1);
-        }));
+      onShared(`${size.width}×${size.height}, ${browserLanguage}: Im halben Computerfenster steht das Kleingedruckte der Tarife in einer Zeile`, { ...size, browserLanguage }, async (tab) => {
+        assert.equal(await tab.evaluate(inPage("linesOfSmallPrint()")), 1);
+      });
     }
   }
 }
 
-function headingHeightTests(onHome) {
+function headingHeightTests(onShared) {
   for (const { names, ...size } of SAME_HEADING_HEIGHT) {
     for (const browserLanguage of LANGUAGES) {
-      test(`${size.width}×${size.height}, ${browserLanguage}: Die Überschriften von ${names.join(", ")} beginnen auf gleicher Höhe`, () =>
-        onHome({ ...size, browserLanguage }, async (tab) => {
-          const heights = await Promise.all(names.map((name) => tab.evaluate(inPage(`headingBelowTopEdge(${JSON.stringify(SECTIONS[name] ?? null)}, ${ABOVE_CAPITALS_EM})`))));
-          const step = Math.max(...heights) - Math.min(...heights);
-          assert.ok(step <= LARGEST_HEADING_STEP_PX, `${names.join(", ")} beginnen ${heights.join(", ")} px unter dem oberen Rand, höchstens ${LARGEST_HEADING_STEP_PX} px Unterschied sind erlaubt`);
-        }));
+      onShared(`${size.width}×${size.height}, ${browserLanguage}: Die Überschriften von ${names.join(", ")} beginnen auf gleicher Höhe`, { ...size, browserLanguage }, async (tab) => {
+        const heights = await Promise.all(names.map((name) => tab.evaluate(inPage(`headingBelowTopEdge(${JSON.stringify(SECTIONS[name] ?? null)}, ${ABOVE_CAPITALS_EM})`))));
+        const step = Math.max(...heights) - Math.min(...heights);
+        assert.ok(step <= LARGEST_HEADING_STEP_PX, `${names.join(", ")} beginnen ${heights.join(", ")} px unter dem oberen Rand, höchstens ${LARGEST_HEADING_STEP_PX} px Unterschied sind erlaubt`);
+      });
     }
   }
 }
 
-function bubbleTests(onHome) {
+function bubbleTests(onShared) {
   for (const browserLanguage of LANGUAGES) {
     for (const size of PHONES) {
-      test(`${size.width}×${size.height}, ${browserLanguage}: Am Handy sind im Schutz die Kästen von Frage und Antwort mit allen Rändern im Bild`, () =>
-        onHome({ ...size, touch: true, browserLanguage }, async (tab) => {
-          const boxes = await tab.evaluate(inPage("bubbleBoxes()"));
-          assert.equal(boxes.length, BUBBLES_IN_PROTECTION, "So viele Kästen hat das Bild zum Schutz");
-          boxes.forEach(({ left, right }) => assert.ok(left >= 0 && right <= size.width, `Ein Kasten reicht von ${Math.round(left)} bis ${Math.round(right)} px, das Bild von 0 bis ${size.width} px`));
-        }));
+      onShared(`${size.width}×${size.height}, ${browserLanguage}: Am Handy sind im Schutz die Kästen von Frage und Antwort mit allen Rändern im Bild`, { ...size, touch: true, browserLanguage }, async (tab) => {
+        const boxes = await tab.evaluate(inPage("bubbleBoxes()"));
+        assert.equal(boxes.length, BUBBLES_IN_PROTECTION, "So viele Kästen hat das Bild zum Schutz");
+        boxes.forEach(({ left, right }) => assert.ok(left >= 0 && right <= size.width, `Ein Kasten reicht von ${Math.round(left)} bis ${Math.round(right)} px, das Bild von 0 bis ${size.width} px`));
+      });
     }
   }
 }
 
-function closingHeadingTests(onHome) {
+function closingHeadingTests({ onHome, onShared }) {
   for (const browserLanguage of LANGUAGES) {
     for (const size of COMPUTERS) {
-      test(`${size.width}×${size.height}, ${browserLanguage}: Am Computer steht die Überschrift im Schluss in zwei Zeilen`, () =>
-        onHome({ ...size, browserLanguage }, async (tab) => {
-          assert.deepEqual((await tab.evaluate(inPage("closingHeading()"))).lines, CLOSING_LINES[browserLanguage]);
-        }));
+      onShared(`${size.width}×${size.height}, ${browserLanguage}: Am Computer steht die Überschrift im Schluss in zwei Zeilen`, { ...size, browserLanguage }, async (tab) => {
+        assert.deepEqual((await tab.evaluate(inPage("closingHeading()"))).lines, CLOSING_LINES[browserLanguage]);
+      });
     }
 
     for (const size of HIGH_COMPUTERS) {
-      test(`${size.width}×${size.height}, ${browserLanguage}: Am Computer reicht die Überschrift im Schluss nach rechts bis nah an den Flügel`, () =>
-        onHome({ ...size, browserLanguage }, async (tab) => {
-          const { shareOfWayToWing } = await tab.evaluate(inPage("closingHeading()"));
-          assert.ok(shareOfWayToWing >= HEADING_REACHES_AT_LEAST, `Sie endet bei ${shareOfWayToWing.toFixed(DIGITS)} des Wegs zum Flügel, erwartet mindestens ${HEADING_REACHES_AT_LEAST}`);
-        }));
+      onShared(`${size.width}×${size.height}, ${browserLanguage}: Am Computer reicht die Überschrift im Schluss nach rechts bis nah an den Flügel`, { ...size, browserLanguage }, async (tab) => {
+        const { shareOfWayToWing } = await tab.evaluate(inPage("closingHeading()"));
+        assert.ok(shareOfWayToWing >= HEADING_REACHES_AT_LEAST, `Sie endet bei ${shareOfWayToWing.toFixed(DIGITS)} des Wegs zum Flügel, erwartet mindestens ${HEADING_REACHES_AT_LEAST}`);
+      });
     }
 
     test(`${HALF_WINDOW_WITH_NARROW_COLUMN.width}×${HALF_WINDOW_WITH_NARROW_COLUMN.height}, ${browserLanguage}: Der farbige Teil der Überschrift im Schluss steht allein in einer Zeile, egal wie breit ein Browser ihre Schrift zeichnet`, () =>
@@ -312,60 +307,54 @@ function closingHeadingTests(onHome) {
   }
 }
 
-function closingOnPhoneTests(onHome) {
+function closingOnPhoneTests(onShared) {
   for (const size of PHONES) {
     for (const browserLanguage of LANGUAGES) {
-      test(`${size.width}×${size.height}, ${browserLanguage}: Am Handy bleibt unter dem Preis im Schluss höchstens ein Zehntel des Bildschirms leer`, () =>
-        onHome({ ...size, browserLanguage }, async (tab) => {
-          const { emptyBelowPricePx, windowHeight } = await tab.evaluate(inPage("closingOnPhone()"));
-          const allowedPx = Math.round(windowHeight * LARGEST_EMPTY_SHARE_BELOW_CLOSING);
-          assert.ok(emptyBelowPricePx <= allowedPx, `Unter dem Preis sind ${emptyBelowPricePx} px leer, erlaubt sind ${allowedPx} px`);
-        }));
+      onShared(`${size.width}×${size.height}, ${browserLanguage}: Am Handy bleibt unter dem Preis im Schluss höchstens ein Zehntel des Bildschirms leer`, { ...size, browserLanguage }, async (tab) => {
+        const { emptyBelowPricePx, windowHeight } = await tab.evaluate(inPage("closingOnPhone()"));
+        const allowedPx = Math.round(windowHeight * LARGEST_EMPTY_SHARE_BELOW_CLOSING);
+        assert.ok(emptyBelowPricePx <= allowedPx, `Unter dem Preis sind ${emptyBelowPricePx} px leer, erlaubt sind ${allowedPx} px`);
+      });
 
-      test(`${size.width}×${size.height}, ${browserLanguage}: Am Handy ist der Knopf im Schluss so breit wie die Textspalte`, () =>
-        onHome({ ...size, browserLanguage }, async (tab) => {
-          const { buttonNarrowerThanTextColumnPx } = await tab.evaluate(inPage("closingOnPhone()"));
-          assert.ok(buttonNarrowerThanTextColumnPx <= ROUNDING_PX, `Der Knopf ist ${buttonNarrowerThanTextColumnPx} px schmaler als die Textspalte`);
-        }));
+      onShared(`${size.width}×${size.height}, ${browserLanguage}: Am Handy ist der Knopf im Schluss so breit wie die Textspalte`, { ...size, browserLanguage }, async (tab) => {
+        const { buttonNarrowerThanTextColumnPx } = await tab.evaluate(inPage("closingOnPhone()"));
+        assert.ok(buttonNarrowerThanTextColumnPx <= ROUNDING_PX, `Der Knopf ist ${buttonNarrowerThanTextColumnPx} px schmaler als die Textspalte`);
+      });
     }
   }
 }
 
-function footerOnPhoneTests(onHome) {
+function footerOnPhoneTests({ onHome, onShared }) {
   for (const size of PHONES) {
     for (const browserLanguage of LANGUAGES) {
-      test(`${size.width}×${size.height}, ${browserLanguage}: Am Handy sind die sechs Verweise im Fuß gleich breite Felder, groß genug für den Finger`, () =>
-        onHome({ ...size, browserLanguage }, async (tab) => {
-          const fields = await tab.evaluate(inPage('footerFields("nav a")'));
-          assert.equal(fields.length, LINKS_IN_FOOTER, JSON.stringify(fields));
-          const widths = fields.map(({ width }) => width);
-          assert.ok(Math.max(...widths) - Math.min(...widths) <= ROUNDING_PX, `Verschieden breit: ${JSON.stringify(fields)}`);
-          assert.deepEqual(fields.filter(({ height }) => height < FINGER_PX), [], `Niedriger als ${FINGER_PX} px`);
-        }));
+      onShared(`${size.width}×${size.height}, ${browserLanguage}: Am Handy sind die sechs Verweise im Fuß gleich breite Felder, groß genug für den Finger`, { ...size, browserLanguage }, async (tab) => {
+        const fields = await tab.evaluate(inPage('footerFields("nav a")'));
+        assert.equal(fields.length, LINKS_IN_FOOTER, JSON.stringify(fields));
+        const widths = fields.map(({ width }) => width);
+        assert.ok(Math.max(...widths) - Math.min(...widths) <= ROUNDING_PX, `Verschieden breit: ${JSON.stringify(fields)}`);
+        assert.deepEqual(fields.filter(({ height }) => height < FINGER_PX), [], `Niedriger als ${FINGER_PX} px`);
+      });
     }
   }
 
   for (const size of [...PHONES, PHONE_HELD_SIDEWAYS]) {
-    test(`${size.width}×${size.height}: Am Handy sind „Verträge hier kündigen“ und „Vertrag widerrufen“ im Fuß groß genug für den Finger`, () =>
-      onHome({ ...size, browserLanguage: "de-DE" }, async (tab) => {
-        const buttons = await tab.evaluate(inPage('footerFields(".fu-recht a")'));
-        assert.equal(buttons.length, CONTRACT_BUTTONS, JSON.stringify(buttons));
-        assert.deepEqual(buttons.filter(({ height }) => height < FINGER_PX), [], `Niedriger als ${FINGER_PX} px`);
-      }));
+    onShared(`${size.width}×${size.height}: Am Handy sind „Verträge hier kündigen“ und „Vertrag widerrufen“ im Fuß groß genug für den Finger`, { ...size, browserLanguage: "de-DE" }, async (tab) => {
+      const buttons = await tab.evaluate(inPage('footerFields(".fu-recht a")'));
+      assert.equal(buttons.length, CONTRACT_BUTTONS, JSON.stringify(buttons));
+      assert.deepEqual(buttons.filter(({ height }) => height < FINGER_PX), [], `Niedriger als ${FINGER_PX} px`);
+    });
   }
 
   for (const size of PHONES) {
-    test(`${size.width}×${size.height}: Am Handy stehen „Cancel contracts here“ und „Withdraw from contract“ im Fuß je in einer Zeile`, () =>
-      onHome({ ...size, browserLanguage: "en-US" }, async (tab) => {
-        assert.deepEqual(await tab.evaluate(inPage("contractButtonsOnSeveralLines()")), []);
-      }));
+    onShared(`${size.width}×${size.height}: Am Handy stehen „Cancel contracts here“ und „Withdraw from contract“ im Fuß je in einer Zeile`, { ...size, browserLanguage: "en-US" }, async (tab) => {
+      assert.deepEqual(await tab.evaluate(inPage("contractButtonsOnSeveralLines()")), []);
+    });
   }
 
-  test("Das Tuch im Fuß am Handy hat unter seiner Kante dieselbe Farbe wie unten", () =>
-    onHome({ width: 390, height: 664, browserLanguage: "de-DE", touch: true }, async (tab) => {
-      const { belowHem, bottom } = await tab.evaluate(`(() => { const footer = document.querySelector("body > footer"); return { belowHem: footer.querySelector("nav").getBoundingClientRect().top + scrollY, bottom: footer.getBoundingClientRect().bottom + scrollY }; })()`);
-      assert.deepEqual(await colorAtLeftEdge(tab, belowHem + ROUNDING_PX), await colorAtLeftEdge(tab, bottom - STRIP_HEIGHT_PX));
-    }));
+  onShared("Das Tuch im Fuß am Handy hat unter seiner Kante dieselbe Farbe wie unten", { width: 390, height: 664, browserLanguage: "de-DE", touch: true }, async (tab) => {
+    const { belowHem, bottom } = await tab.evaluate(`(() => { const footer = document.querySelector("body > footer"); return { belowHem: footer.querySelector("nav").getBoundingClientRect().top + scrollY, bottom: footer.getBoundingClientRect().bottom + scrollY }; })()`);
+    assert.deepEqual(await colorAtLeftEdge(tab, belowHem + ROUNDING_PX), await colorAtLeftEdge(tab, bottom - STRIP_HEIGHT_PX));
+  });
 
   for (const { width, height } of [{ width: 390, height: 664 }, { width: 440, height: 796 }]) {
     test(`${width}×${height}: Klappt Safari am iPhone seine Leiste ein und aus, ragt der Flügel im Schluss trotzdem nicht oben aus dem Bildschirm`, () =>
@@ -377,7 +366,7 @@ function footerOnPhoneTests(onHome) {
   }
 }
 
-function edgeColorTests(onHome) {
+function edgeColorTests(onShared) {
   const EDGES = [
     { name: "Schutz", where: "hinter der Uhr", edgeAndInside: ({ top }) => [top, top + BEHIND_CLOCK_PX] },
     { name: "Tarife", where: "hinter der Uhr", edgeAndInside: ({ top }) => [top, top + BEHIND_CLOCK_PX] },
@@ -386,13 +375,12 @@ function edgeColorTests(onHome) {
     { name: "Wünsche", where: "hinter der Leiste des Browsers", edgeAndInside: ({ bottom }) => [bottom - STRIP_HEIGHT_PX, bottom - STRIP_HEIGHT_PX - BEHIND_BAR_PX] },
   ];
   for (const { name, where, edgeAndInside } of EDGES) {
-    test(`${name} am Handy: Der Streifen ${where} hat dieselbe Farbe wie die Seite daneben`, () =>
-      onHome({ width: 390, height: 664, browserLanguage: "de-DE", touch: true }, async (tab) => {
-        const [edge, inside] = edgeAndInside(await tab.evaluate(inPage(`placeOfSection(${JSON.stringify(SECTIONS[name])})`)));
-        const [atEdge, atInside] = [await colorAtLeftEdge(tab, edge), await colorAtLeftEdge(tab, inside)];
-        const step = Math.max(...atEdge.map((value, channel) => Math.abs(value - atInside[channel])));
-        assert.ok(step <= LARGEST_COLOR_STEP, `Der Streifen hat die Farbe ${atEdge}, die Seite daneben ${atInside}`);
-      }));
+    onShared(`${name} am Handy: Der Streifen ${where} hat dieselbe Farbe wie die Seite daneben`, { width: 390, height: 664, browserLanguage: "de-DE", touch: true }, async (tab) => {
+      const [edge, inside] = edgeAndInside(await tab.evaluate(inPage(`placeOfSection(${JSON.stringify(SECTIONS[name])})`)));
+      const [atEdge, atInside] = [await colorAtLeftEdge(tab, edge), await colorAtLeftEdge(tab, inside)];
+      const step = Math.max(...atEdge.map((value, channel) => Math.abs(value - atInside[channel])));
+      assert.ok(step <= LARGEST_COLOR_STEP, `Der Streifen hat die Farbe ${atEdge}, die Seite daneben ${atInside}`);
+    });
   }
 }
 
@@ -431,84 +419,86 @@ describe("Startseite: nichts ist angeschnitten", { skip: SKIP }, () => {
     removeBuild(site?.workDir);
   });
 
-  async function onHome(options, visit) {
+  async function openHome(options) {
     const tab = await browser.openTab({ ...options, reducedMotion: true });
+    assert.equal(await tab.open(HOME), HTTP_OK, "Die gebaute Website hat keine Startseite");
+    const necessary = options.browserLanguage === "de-DE" ? "Nur notwendige" : "Necessary only";
+    assert.ok(await tab.evaluate(clickByText("[data-consent-root] button", necessary)), `Die Cookie-Frage hat keinen Knopf „${necessary}“`);
+    await tab.settle();
+    return tab;
+  }
+
+  async function onHome(options, visit) {
+    const tab = await openHome(options);
     try {
-      assert.equal(await tab.open(HOME), HTTP_OK, "Die gebaute Website hat keine Startseite");
-      const necessary = options.browserLanguage === "de-DE" ? "Nur notwendige" : "Necessary only";
-      assert.ok(await tab.evaluate(clickByText("[data-consent-root] button", necessary)), `Die Cookie-Frage hat keinen Knopf „${necessary}“`);
-      await tab.settle();
-      return await visit(tab);
+      await visit(tab);
     } finally {
       await tab.close();
     }
   }
 
+  const { onShared, describePages } = sharedPages(openHome);
+
   for (const size of PHONES) {
     for (const browserLanguage of LANGUAGES) {
-      test(`${size.width}×${size.height}, ${browserLanguage}: Die drei Sanduhren stehen nebeneinander und sind samt dem Knopf der gewählten ganz im Bild`, () =>
-        onHome({ ...size, browserLanguage }, async (tab) => {
-          const { clocks, buttons } = await tab.evaluate(inPage("planPlaces()"));
-          assert.deepEqual(clocks.map(({ inWindow }) => inWindow), [true, true, true], `Nicht ganz im Fenster: ${JSON.stringify(clocks)}`);
-          assert.deepEqual(buttons.map(({ inWindow }) => inWindow), [true], `Nicht genau ein Knopf ganz im Fenster: ${JSON.stringify(buttons)}`);
-          assert.ok(clocks[0].right <= clocks[1].left && clocks[1].right <= clocks[2].left, `Die Sanduhren stehen nicht nebeneinander: ${JSON.stringify(clocks)}`);
-        }));
+      onShared(`${size.width}×${size.height}, ${browserLanguage}: Die drei Sanduhren stehen nebeneinander und sind samt dem Knopf der gewählten ganz im Bild`, { ...size, browserLanguage }, async (tab) => {
+        const { clocks, buttons } = await tab.evaluate(inPage("planPlaces()"));
+        assert.deepEqual(clocks.map(({ inWindow }) => inWindow), [true, true, true], `Nicht ganz im Fenster: ${JSON.stringify(clocks)}`);
+        assert.deepEqual(buttons.map(({ inWindow }) => inWindow), [true], `Nicht genau ein Knopf ganz im Fenster: ${JSON.stringify(buttons)}`);
+        assert.ok(clocks[0].right <= clocks[1].left && clocks[1].right <= clocks[2].left, `Die Sanduhren stehen nicht nebeneinander: ${JSON.stringify(clocks)}`);
+      });
 
-      test(`${size.width}×${size.height}, ${browserLanguage}: Überschrift, Sanduhren und Sätze der Tarife verteilen sich über den Bildschirm, nirgends bleibt eine große Lücke`, () =>
-        onHome({ ...size, browserLanguage }, async (tab) => {
-          const gap = await tab.evaluate(inPage("largestGapInPlans()"));
-          assert.ok(gap <= LARGEST_GAP_IN_WINDOWS, `Die größte Lücke ist ${gap} Bildschirme hoch, erlaubt sind ${LARGEST_GAP_IN_WINDOWS}`);
-        }));
+      onShared(`${size.width}×${size.height}, ${browserLanguage}: Überschrift, Sanduhren und Sätze der Tarife verteilen sich über den Bildschirm, nirgends bleibt eine große Lücke`, { ...size, browserLanguage }, async (tab) => {
+        const gap = await tab.evaluate(inPage("largestGapInPlans()"));
+        assert.ok(gap <= LARGEST_GAP_IN_WINDOWS, `Die größte Lücke ist ${gap} Bildschirme hoch, erlaubt sind ${LARGEST_GAP_IN_WINDOWS}`);
+      });
 
-      test(`${size.width}×${size.height}, ${browserLanguage}: Ablauf, Schutz, Tarife, Fragen und Wünsche passen je ganz ins Fenster`, () =>
-        onHome({ ...size, browserLanguage }, async (tab) => {
-          assert.deepEqual(await tab.evaluate(inPage(`tallerThanWindow(${JSON.stringify(SECTIONS)}, ${ROUNDING_PX})`)), []);
-        }));
+      onShared(`${size.width}×${size.height}, ${browserLanguage}: Ablauf, Schutz, Tarife, Fragen und Wünsche passen je ganz ins Fenster`, { ...size, browserLanguage }, async (tab) => {
+        assert.deepEqual(await tab.evaluate(inPage(`tallerThanWindow(${JSON.stringify(SECTIONS)}, ${ROUNDING_PX})`)), []);
+      });
     }
   }
 
   for (const size of [...HALF_SCREENS_AND_TABLETS, ...COMPUTERS]) {
     for (const browserLanguage of LANGUAGES) {
-      test(`${size.width}×${size.height}, ${browserLanguage}: Ablauf, Schutz, Tarife, Fragen und Wünsche passen je ganz ins Fenster`, () =>
-        onHome({ ...size, browserLanguage }, async (tab) => {
-          assert.deepEqual(await tab.evaluate(inPage(`tallerThanWindow(${JSON.stringify(SECTIONS)}, ${ROUNDING_PX})`)), []);
-        }));
+      onShared(`${size.width}×${size.height}, ${browserLanguage}: Ablauf, Schutz, Tarife, Fragen und Wünsche passen je ganz ins Fenster`, { ...size, browserLanguage }, async (tab) => {
+        assert.deepEqual(await tab.evaluate(inPage(`tallerThanWindow(${JSON.stringify(SECTIONS)}, ${ROUNDING_PX})`)), []);
+      });
     }
   }
 
-  halfWindowAndQuestionTests(onHome);
-  edgeColorTests(onHome);
+  halfWindowAndQuestionTests({ onHome, onShared });
+  edgeColorTests(onShared);
   colorBesidePageTests(onHome);
-  headingHeightTests(onHome);
-  bubbleTests(onHome);
+  headingHeightTests(onShared);
+  bubbleTests(onShared);
 
   for (const size of [...PHONES, ...HALF_SCREENS_AND_TABLETS, ...COMPUTERS].filter(({ width }) => width <= WIDEST_PHONE || width >= NARROWEST_WITH_FOOTER_IN_ROWS)) {
     for (const browserLanguage of LANGUAGES) {
-      test(`${size.width}×${size.height}, ${browserLanguage}: Schluss und Fuß der Seite passen zusammen ganz ins Fenster`, () =>
-        onHome({ ...size, browserLanguage }, async (tab) => {
-          const tooTall = await tab.evaluate(inPage("closingWithFooterIsTallerThanWindowBy()"));
-          assert.ok(tooTall <= ROUNDING_PX, `Schluss und Fuß sind zusammen ${tooTall} px höher als das Fenster`);
-        }));
+      onShared(`${size.width}×${size.height}, ${browserLanguage}: Schluss und Fuß der Seite passen zusammen ganz ins Fenster`, { ...size, browserLanguage }, async (tab) => {
+        const tooTall = await tab.evaluate(inPage("closingWithFooterIsTallerThanWindowBy()"));
+        assert.ok(tooTall <= ROUNDING_PX, `Schluss und Fuß sind zusammen ${tooTall} px höher als das Fenster`);
+      });
     }
   }
 
-  closingOnPhoneTests(onHome);
-  closingHeadingTests(onHome);
-  footerOnPhoneTests(onHome);
+  closingOnPhoneTests(onShared);
+  closingHeadingTests({ onHome, onShared });
+  footerOnPhoneTests({ onHome, onShared });
 
   for (const browserLanguage of LANGUAGES) {
-    test(`${SMALLEST_PHONE.width}×${SMALLEST_PHONE.height}, ${browserLanguage}: Auch auf dem kleinsten Handy passt der Ablauf ganz ins Fenster`, () =>
-      onHome({ ...SMALLEST_PHONE, browserLanguage }, async (tab) => {
-        assert.deepEqual(await tab.evaluate(inPage(`tallerThanWindow(${JSON.stringify({ Ablauf: SECTIONS.Ablauf })}, ${ROUNDING_PX})`)), []);
-      }));
+    onShared(`${SMALLEST_PHONE.width}×${SMALLEST_PHONE.height}, ${browserLanguage}: Auch auf dem kleinsten Handy passt der Ablauf ganz ins Fenster`, { ...SMALLEST_PHONE, browserLanguage }, async (tab) => {
+      assert.deepEqual(await tab.evaluate(inPage(`tallerThanWindow(${JSON.stringify({ Ablauf: SECTIONS.Ablauf })}, ${ROUNDING_PX})`)), []);
+    });
   }
 
   for (const size of PHONES_AND_COMPUTERS) {
     for (const browserLanguage of LANGUAGES) {
-      test(`${size.width}×${size.height}, ${browserLanguage}: Der Flügel im Schluss ist ganz zu sehen und liegt weder auf Knopf noch Text`, () =>
-        onHome({ ...size, browserLanguage }, async (tab) => {
-          assert.deepEqual(await tab.evaluate(inPage("wrongAboutWingInClosing()")), { outsidePx: 0, covered: [] });
-        }));
+      onShared(`${size.width}×${size.height}, ${browserLanguage}: Der Flügel im Schluss ist ganz zu sehen und liegt weder auf Knopf noch Text`, { ...size, browserLanguage }, async (tab) => {
+        assert.deepEqual(await tab.evaluate(inPage("wrongAboutWingInClosing()")), { outsidePx: 0, covered: [] });
+      });
     }
   }
+
+  describePages();
 });

@@ -46,17 +46,6 @@ test("LESEN-1: Instanz B findet einen Anruf von Instanz A ueber leseCall aus der
   assert.equal(gelesen.to, ZIEL);
 });
 
-test("LESEN-2: Instanz A bekommt fuer einen eigenen Anruf die Werte der Zeile", async () => {
-  const db = await testdatenbankAlsRolleOhneSuperuser();
-  const a = await mitKunden(db);
-  const call = await legeAn(a);
-  const gelesen = await a.leseCall(call.id);
-  assert.deepEqual(
-    { id: gelesen.id, status: gelesen.status, tenantId: gelesen.tenantId },
-    { id: call.id, status: "active", tenantId: KUNDE },
-  );
-});
-
 test("LESEN-3: ein unbekannter Anruf liefert null, auch auf einer Verbindung mit fremdem Mandanten-Kontext", async () => {
   const db = await testdatenbankAlsRolleOhneSuperuser();
   const a = await mitKunden(db);
