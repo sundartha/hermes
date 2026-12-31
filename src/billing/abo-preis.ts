@@ -46,8 +46,13 @@ export interface Monatspreis {
   rabattBis?: string;
 }
 
-export function preisNachRabatt({ listenpreisCents, monatCents, rabattEnden, periodenende }: Rabattstand): Monatspreis {
-  const laufende = rabattEnden.filter((ende) => ende == null || ende > (periodenende ?? 0));
+function laufendeRabatte({ rabattEnden, periodenende }: Rabattstand): (number | null)[] {
+  return rabattEnden.filter((ende) => ende == null || ende > (periodenende ?? 0));
+}
+
+export function preisNachRabatt(stand: Rabattstand): Monatspreis {
+  const { listenpreisCents, monatCents } = stand;
+  const laufende = laufendeRabatte(stand);
   if (listenpreisCents == null) return { preisCents: null };
   if (monatCents == null) return { preisCents: laufende.length > 0 ? null : listenpreisCents };
   if (monatCents >= listenpreisCents) return { preisCents: listenpreisCents };
@@ -55,4 +60,11 @@ export function preisNachRabatt({ listenpreisCents, monatCents, rabattEnden, per
   const enden = laufende.filter((ende) => ende != null);
   if (enden.length === 0) return { preisCents: monatCents };
   return { preisCents: monatCents, danachCents: listenpreisCents, rabattBis: new Date(Math.min(...enden) * MS_PER_SECOND).toISOString() };
+}
+
+export function preisAbNaechsterAbbuchung(stand: Rabattstand): Monatspreis {
+  const { listenpreisCents, monatCents } = stand;
+  if (laufendeRabatte(stand).length === 0) return { preisCents: listenpreisCents };
+  const rabattNochNichtBerechnet = listenpreisCents != null && monatCents != null && monatCents >= listenpreisCents;
+  return rabattNochNichtBerechnet ? { preisCents: null } : preisNachRabatt(stand);
 }
