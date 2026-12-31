@@ -2,9 +2,6 @@
   "befunde": [
     "test/_iel-inbound-harness.js|2aeec76ad93fe643",
     "test/anmeldung/auth-p6-operator-routes.test.js|dd923882a8c32c86",
-    "test/anmeldung/web-login-verdrahtung.test.js|450530670be70d03",
-    "test/anmeldung/web-login-verdrahtung.test.js|a704b1c9809cc308",
-    "test/anmeldung/web-login-verdrahtung.test.js|e2019fa3e0623428",
     "test/anrufe/al-p11-result-card.test.js|2aeec76ad93fe643",
     "test/nummern/e5-01-sipregistrar-produktionspfad.test.js|2aeec76ad93fe643",
     "test/gemeinsam/gap-35-metrics-country.test.js|2aeec76ad93fe643",

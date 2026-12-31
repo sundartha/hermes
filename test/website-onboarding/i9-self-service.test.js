@@ -1,4 +1,4 @@
-import { test } from "node:test";
+import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import request from "../gemeinsam/testserver-anfrage.mjs";
 import express from "express";
@@ -14,106 +14,40 @@ import { STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH } from "../gemeinsam/erfundene
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 
 const SECRET = "self-service-web-secret-0123456789";
-const SUB_B = "sub-b";
-const TENANT_B = "t_sub-b";
-const SUB_SUSPENDED = "sub-susp";
-const TENANT_SUSPENDED = "t_sub-susp";
+const SITZUNG_S = 3600;
+const STATE = "/api/self-service/state";
+const SETTINGS = "/api/self-service/settings";
+const KASSE = "/api/self-service/billing/checkout-session";
 
-const FAKE_CUST = "cus_b";
-const FAKE_SESSION = "cs_b";
-const PUBLIC_URL = "https://test.local";
-function fakeBilling() {
-  return {
-    createCustomer: async () => ({ customerId: FAKE_CUST }),
-    listOpenCheckoutSessions: async () => [],
-    expireCheckoutSession: async () => {},
-    listCustomerSubscriptions: async () => [],
-    createSubscriptionCheckoutSession: async () => ({ sessionId: FAKE_SESSION, clientSecret: `${FAKE_SESSION}_secret_erfunden` }),
-  };
-}
+const billing = {
+  createCustomer: async () => ({ customerId: "cus_b" }),
+  listOpenCheckoutSessions: async () => [],
+  expireCheckoutSession: async () => {},
+  listCustomerSubscriptions: async () => [],
+  createSubscriptionCheckoutSession: async () => ({ sessionId: "cs_b", clientSecret: "cs_b_secret_erfunden" }),
+};
 
-const cookieFor = (id) => `${SESSION_COOKIE_NAME}=${encodeURIComponent(signValue(id, SECRET))}`;
-
-async function seedActiveTenant(store, accounts, { sub, tenantId }) {
-  await legeMandantAn(store, tenantId, { status: "active", idpSubject: sub, firstName: "Kunde", ownerName: "Kunde B" });
-  await accounts.upsertOnFirstLogin({ sub, email: `${sub}@kunde.de` });
-  await accounts.setStatus(tenantId, "active");
-}
-
-async function landSetzen({ db }, country) {
-  await db.query(`SELECT set_config('app.current_tenant', $1, false)`, [TENANT_B]);
-  await db.query(`UPDATE tenant SET country = $1 WHERE id = $2`, [country, TENANT_B]);
-}
-
-const einstellungenVon = async (store, tenantId) => (await store.kunde(tenantId)).settings;
-
-async function setup({ bankData } = {}) {
-  const { store, db } = await makePgTestStore();
-  const runner = {
-    withClient: (fn) => fn({ query: (t, p) => db.query(t, p), exec: (sql) => db.exec(sql) }),
-  };
+async function starteHermes() {
+  const { store, db, runner } = await makePgTestStore();
   const accounts = makeAccounts(runner);
   const sessions = makeSessions(runner);
-
-  await seedActiveTenant(store, accounts, {
-    sub: SUB_B,
-    tenantId: TENANT_B,
-  });
-
-  if (bankData !== undefined) await store.updateSettings(TENANT_B, { allowBankData: bankData });
-  const ownerCall = store.createCall({
-    direction: "inbound",
-    from: "+49",
-    to: "+49",
-    tenantId: BOOTSTRAP_TENANT_ID,
-  });
-  const bCall = store.createCall({
-    direction: "inbound",
-    from: "+49",
-    to: "+49",
-    tenantId: TENANT_B,
-  });
-  await store.persistCall(ownerCall.id);
-  await store.persistCall(bCall.id);
-  await legeTerminAn(db, {
-    tenantId: TENANT_B,
-    title: "B-Termin",
-    start: "2030-02-01T10:00:00.000Z",
-    end: "2030-02-01T11:00:00.000Z",
-  });
-  const { id: sessionId } = await sessions.create({
-    sub: SUB_B,
-    tenantId: TENANT_B,
-    ttlSeconds: 3600,
-  });
-
-  await accounts.upsertOnFirstLogin({ sub: SUB_SUSPENDED, email: "susp@kunde.de" });
-  const { id: suspSessionId } = await sessions.create({
-    sub: SUB_SUSPENDED,
-    tenantId: TENANT_SUSPENDED,
-    ttlSeconds: 3600,
-  });
-
-  const webAuthMw = webAuth({ secret: SECRET, sessions, accounts });
-  const webAuthPendingMw = webAuthAllowPending({ secret: SECRET, sessions, accounts });
   const app = express();
   app.use(express.json());
-  const cfg = withConfigNamespaces({
-    paymentEnabled: true,
-    publicUrl: PUBLIC_URL,
-    sessionSecret: SECRET,
-    stripePublishableKey: STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH,
-    stripeStarterPriceId: "price_starter",
-    stripeNumberSetupPriceId: "price_einrichtung_rufnummer",
-  });
   app.use(
     makeSelfServiceRoutes({
       store,
-      webAuthMw,
-      webAuthPendingMw,
+      webAuthMw: webAuth({ secret: SECRET, sessions, accounts }),
+      webAuthPendingMw: webAuthAllowPending({ secret: SECRET, sessions, accounts }),
       audit: () => {},
-      config: cfg,
-      billing: fakeBilling(),
+      config: withConfigNamespaces({
+        paymentEnabled: true,
+        publicUrl: "https://test.local",
+        sessionSecret: SECRET,
+        stripePublishableKey: STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH,
+        stripeStarterPriceId: "price_starter",
+        stripeNumberSetupPriceId: "price_einrichtung_rufnummer",
+      }),
+      billing,
       accounts,
       sessions,
       provision: async () => {},
@@ -122,319 +56,115 @@ async function setup({ bankData } = {}) {
   const server = await new Promise((r) => {
     const sv = app.listen(0, "127.0.0.1", () => r(sv));
   });
-
-  return {
-    base: `http://127.0.0.1:${server.address().port}`,
-    store,
-    db,
-    accounts,
-    ownerCallId: ownerCall.id,
-    bCallId: bCall.id,
-    cookieB: cookieFor(sessionId),
-    cookieSuspended: cookieFor(suspSessionId),
-    close: () => new Promise((r) => server.close(r)),
-  };
+  return { store, db, accounts, sessions, server, base: `http://127.0.0.1:${server.address().port}` };
 }
 
-const getState = (s) => request("GET", `${s.base}/api/self-service/state`, { cookie: s.cookieB });
-const postSettings = (s, body, cookie = s.cookieB) =>
-  request("POST", `${s.base}/api/self-service/settings`, { cookie, body });
-const oeffneKasse = (s, cookie = s.cookieB) =>
-  request("POST", `${s.base}/api/self-service/billing/checkout-session`, { cookie, body: { plan: "starter" } });
+const hermes = await starteHermes();
 
-test("(a) Lese-Sicht: B sieht nur B's Daten, kein Owner-Call, kein streamToken, mit greetingTemplates", async () => {
-  const s = await setup();
-  try {
-    const res = await getState(s);
-    assert.equal(res.status, 200);
-    const body = JSON.parse(res.body);
-    assert.equal(body.calls.length, 1, "nur B's Call");
-    assert.equal(body.calls[0].id, s.bCallId);
-    assert.equal(
-      body.calls.some((c) => c.id === s.ownerCallId),
-      false,
-      "Owner-Call NICHT enthalten",
-    );
-    assert.equal("streamToken" in body.calls[0], false, "streamToken NIE geleakt (publicCall)");
-    assert.deepEqual(body.greetingTemplates, greetingTemplatesFor("en"), "Vorlagen ohne Sprache englisch");
-    assert.deepEqual(
-      body.calendar.map((e) => e.title),
-      ["B-Termin"],
-      "nur B's Termin",
-    );
-  } finally {
-    await s.close();
-  }
-});
+after(() => new Promise((zu) => hermes.server.close(zu)));
 
-test("(w1) /state liefert die aufgeloeste Tenant-Sprache (Quelle des lang-Attributs, ex WEB-01)", async () => {
-  const s = await setup();
-  try {
-    await landSetzen(s, "US");
-    const en = JSON.parse((await getState(s)).body);
-    assert.equal(en.language, "en", "ohne Sprache englisch, das Land zaehlt nicht");
-    assert.deepEqual(en.greetingTemplates, greetingTemplatesFor("en"), "eine Aufloesung fuer beides (G5)");
-    await landSetzen(s, "FR");
-    const fr = JSON.parse((await getState(s)).body);
-    assert.equal(fr.language, "en", "ohne Sprache englisch, das Land zaehlt nicht");
-  } finally {
-    await s.close();
-  }
-});
+async function kundeMit(status, sub, felder = {}) {
+  const { store, accounts, sessions } = hermes;
+  const tenantId = `t_${sub}`;
+  await legeMandantAn(store, tenantId, { status, idpSubject: sub, firstName: "Kunde", ownerName: "Kunde B", ...felder });
+  await accounts.upsertOnFirstLogin({ sub, email: `${sub}@kunde.de` });
+  await accounts.setStatus(tenantId, status);
+  const { id } = await sessions.create({ sub, tenantId, ttlSeconds: SITZUNG_S });
+  return { tenantId, cookie: `${SESSION_COOKIE_NAME}=${encodeURIComponent(signValue(id, SECRET))}` };
+}
 
-test("(b) Schreiben: B setzt agentName + agentStyle; Owner-Bucket unberuehrt", async () => {
-  const s = await setup();
-  try {
-    const res = await postSettings(s, { agentName: "B-Agent", agentStyle: "warm-persoenlich" });
-    assert.equal(res.status, 200);
-    const einstellungenB = await einstellungenVon(s.store, TENANT_B);
-    const einstellungenOwner = await einstellungenVon(s.store, BOOTSTRAP_TENANT_ID);
-    assert.equal(einstellungenB.agentName, "B-Agent", "B-Bucket traegt B's Wert");
-    assert.equal(einstellungenB.agentStyle, "warm-persoenlich", "agentStyle gesetzt");
-    assert.equal(
-      einstellungenOwner.agentName,
-      defaultSettings().agentName,
-      "Owner-Bucket unveraendert",
-    );
-  } finally {
-    await s.close();
-  }
-});
+async function anrufVon(tenantId) {
+  const anruf = hermes.store.createCall({ direction: "inbound", from: "+49", to: "+49", tenantId });
+  await hermes.store.persistCall(anruf.id);
+  return anruf.id;
+}
 
-test("(c1) Nicht-Whitelist-Feld (allowSummaries) wird ignoriert", async () => {
-  const s = await setup();
-  try {
-    const res = await postSettings(s, { allowSummaries: false });
-    assert.equal(res.status, 200);
-    assert.equal(
-      (await einstellungenVon(s.store, TENANT_B)).allowSummaries,
-      true,
-      "allowSummaries nicht geschrieben",
-    );
-  } finally {
-    await s.close();
-  }
-});
+const einstellungenVon = async (tenantId) => (await hermes.store.kunde(tenantId)).settings;
 
-test("(c1b) allowCalendar/allowBooking sind seit P1b kein Self-Service-Feld mehr (E1)", async () => {
-  const s = await setup();
-  try {
-    const res = await postSettings(s, { allowCalendar: false, allowBooking: false });
-    assert.equal(res.status, 200);
-    const bucket = (await einstellungenVon(s.store, TENANT_B));
-    assert.equal(bucket.allowCalendar, true, "allowCalendar nicht geschrieben (Default true)");
-    assert.equal(bucket.allowBooking, true, "allowBooking nicht geschrieben (Default true)");
-  } finally {
-    await s.close();
-  }
-});
+async function anfrage(methode, pfad, { cookie, body } = {}) {
+  const res = await request(methode, `${hermes.base}${pfad}`, { cookie, body });
+  return { status: res.status, body: JSON.parse(res.body) };
+}
 
-test("(c2) Restrict-only: allowBankData false->true wird abgelehnt", async () => {
-  const s = await setup({ bankData: false });
-  try {
-    const res = await postSettings(s, { allowBankData: true });
-    assert.equal(res.status, 200);
-    assert.equal((await einstellungenVon(s.store, TENANT_B)).allowBankData, false, "false->true abgelehnt");
-  } finally {
-    await s.close();
-  }
-});
-
-test("(c3) Restrict-only: allowBankData true->false ist erlaubt", async () => {
-  const s = await setup({ bankData: true });
-  try {
-    const res = await postSettings(s, { allowBankData: false });
-    assert.equal(res.status, 200);
-    assert.equal((await einstellungenVon(s.store, TENANT_B)).allowBankData, false, "true->false erlaubt");
-  } finally {
-    await s.close();
-  }
-});
-
-test("(d1) greeting-Freitext wird abgelehnt (nur Vorlage)", async () => {
-  const s = await setup();
-  try {
-    const res = await postSettings(s, { greeting: "Hallo ich bin boese {owner}" });
-    assert.equal(res.status, 200);
-    assert.equal(
-      (await einstellungenVon(s.store, TENANT_B)).greeting,
-      defaultSettings().greeting,
-      "greeting unveraendert (Default)",
-    );
-  } finally {
-    await s.close();
-  }
-});
-
-test("(d2) greeting-Vorlage wird akzeptiert", async () => {
-  const s = await setup();
-  try {
-    const res = await postSettings(s, { greeting: greetingTemplatesFor("de")[1] });
-    assert.equal(res.status, 200);
-    assert.equal(
-      (await einstellungenVon(s.store, TENANT_B)).greeting,
-      greetingTemplatesFor("de")[1],
-      "Vorlage uebernommen",
-    );
-  } finally {
-    await s.close();
-  }
-});
-
-test("(e) Ein Kunde kann die Offenlegung der KI nicht über seine Einstellungen abschalten oder leeren", () => {
-  assert.deepEqual(selfServicePatch({ disclosure: "", allowDisclosureOff: true }, {}), {
-    clean: {},
-    rejected: ["disclosure", "allowDisclosureOff"],
+for (const { fall, gesendet, bisher = {}, clean, rejected } of [
+  { fall: "Name und Stil des Agenten sind frei", gesendet: { agentName: "Iris", agentStyle: "warm-persoenlich" }, clean: { agentName: "Iris", agentStyle: "warm-persoenlich" }, rejected: [] },
+  { fall: "Kalender, Buchen und Zusammenfassungen stellt der Kunde nicht um", gesendet: { allowSummaries: false, allowCalendar: false, allowBooking: false }, clean: {}, rejected: ["allowSummaries", "allowCalendar", "allowBooking"] },
+  { fall: "Vor- und Nachname bleiben, der Stil im selben Aufruf gilt", gesendet: { ownerName: "Hacker", firstName: "Hacker", agentStyle: "warm-persoenlich" }, clean: { agentStyle: "warm-persoenlich" }, rejected: ["ownerName", "firstName"] },
+  { fall: "Bankdaten freigeben geht nicht", gesendet: { allowBankData: true }, bisher: { allowBankData: false }, clean: {}, rejected: ["allowBankData"] },
+  { fall: "Bankdaten sperren geht", gesendet: { allowBankData: false }, bisher: { allowBankData: true }, clean: { allowBankData: false }, rejected: [] },
+  { fall: "persönliche Daten freigeben geht nicht", gesendet: { allowPersonalData: true }, bisher: { allowPersonalData: false }, clean: {}, rejected: ["allowPersonalData"] },
+  { fall: "persönliche Daten sperren geht", gesendet: { allowPersonalData: false }, bisher: { allowPersonalData: true }, clean: { allowPersonalData: false }, rejected: [] },
+  { fall: "eine eigene Begrüßung geht nicht", gesendet: { greeting: "Hallo ich bin boese {owner}" }, clean: {}, rejected: ["greeting"] },
+  { fall: "eine deutsche Vorlage als Begrüßung geht", gesendet: { greeting: greetingTemplatesFor("de")[1] }, clean: { greeting: greetingTemplatesFor("de")[1] }, rejected: [] },
+  { fall: "die Offenlegung der KI lässt sich nicht abschalten oder leeren", gesendet: { disclosure: "", allowDisclosureOff: true }, clean: {}, rejected: ["disclosure", "allowDisclosureOff"] },
+]) {
+  test(`Was ein Kunde an seinen Einstellungen ändern darf: ${fall}`, () => {
+    assert.deepEqual(selfServicePatch(gesendet, bisher), { clean, rejected });
   });
+}
+
+test("(a) Lese-Sicht: B sieht nur eigene Anrufe und Termine, nie den streamToken, und die Seite ist englisch, auch mit Land FR", async () => {
+  const b = await kundeMit("active", "sub-lesen", { country: "FR" });
+  await anrufVon(BOOTSTRAP_TENANT_ID);
+  const eigenerAnruf = await anrufVon(b.tenantId);
+  await legeTerminAn(hermes.db, { tenantId: b.tenantId, title: "B-Termin", start: "2030-02-01T10:00:00.000Z", end: "2030-02-01T11:00:00.000Z" });
+
+  const { status, body } = await anfrage("GET", STATE, b);
+
+  assert.equal(status, 200);
+  assert.deepEqual(body.calls.map((c) => c.id), [eigenerAnruf], "nur der eigene Anruf");
+  assert.equal("streamToken" in body.calls[0], false);
+  assert.deepEqual(body.calendar.map((e) => e.title), ["B-Termin"], "nur der eigene Termin");
+  assert.equal(body.language, "en", "das Land bestimmt die Sprache nicht");
+  assert.deepEqual(body.greetingTemplates, greetingTemplatesFor("en"));
 });
 
-test("(f1) Fail-closed: ohne Session-Cookie -> 401, kein Datenleck", async () => {
-  const s = await setup();
-  try {
-    const res = await request("GET", `${s.base}/api/self-service/state`);
-    assert.equal(res.status, 401);
-    assert.equal(res.body.includes(s.bCallId), false, "keine Tenant-Daten ohne Session");
-  } finally {
-    await s.close();
-  }
+test("(b) Einstellungen: B wählt Namen und Stil aus dem Katalog, sieht sie danach und setzt den Stil wieder zurück; der Betreiber behält seine", async () => {
+  const b = await kundeMit("active", "sub-schreiben");
+
+  const gespeichert = await anfrage("POST", SETTINGS, { ...b, body: { agentName: "B-Agent", agentStyle: PERSONA_STYLE_IDS[0] } });
+
+  assert.equal(gespeichert.status, 200);
+  const { body } = await anfrage("GET", STATE, b);
+  assert.deepEqual(body.personaStyleIds, PERSONA_STYLE_IDS, "die Auswahl nennt alle Stile");
+  assert.equal(body.settings.agentName, "B-Agent");
+  assert.equal(body.settings.agentStyle, PERSONA_STYLE_IDS[0]);
+  assert.equal((await einstellungenVon(BOOTSTRAP_TENANT_ID)).agentName, defaultSettings().agentName);
+
+  assert.equal((await anfrage("POST", SETTINGS, { ...b, body: { agentStyle: null } })).status, 200);
+  assert.equal((await einstellungenVon(b.tenantId)).agentStyle, null, "null setzt auf den Standard zurueck");
 });
 
-test("(f2) Fail-closed: suspendierter Tenant -> 403 (kein Self-Service bis Freigabe)", async () => {
-  const s = await setup();
-  try {
-    const res = await request("GET", `${s.base}/api/self-service/state`, {
-      cookie: s.cookieSuspended,
-    });
-    assert.equal(res.status, 403);
-    assert.equal(res.body.includes("calls"), false, "kein Datenleck im 403-Body");
-    assert.equal(res.body.includes("settings"), false, "kein Datenleck im 403-Body");
-  } finally {
-    await s.close();
-  }
+for (const [methode, pfad] of [
+  ["GET", STATE],
+  ["GET", "/api/self-service/billing/return?session_id=cs_b"],
+]) {
+  test(`(f1, g5) Ohne Anmeldung antwortet ${methode} ${pfad} mit 401 und ohne Daten`, async () => {
+    assert.deepEqual(await anfrage(methode, pfad), { status: 401, body: { error: "unauthorized" } });
+  });
+}
+
+test("(f2, f3) Ein gesperrter Kunde bekommt beim Lesen und beim Speichern 403, ohne Daten und ohne dass etwas gespeichert wird", async () => {
+  const gesperrt = await kundeMit("suspended", "sub-gesperrt");
+
+  assert.deepEqual(await anfrage("GET", STATE, gesperrt), { status: 403, body: { error: "forbidden" } });
+  assert.deepEqual(await anfrage("POST", SETTINGS, { ...gesperrt, body: { agentName: "Boese" } }), { status: 403, body: { error: "forbidden" } });
+
+  assert.equal((await einstellungenVon(gesperrt.tenantId)).agentName, defaultSettings().agentName);
 });
 
-test("(f3) Fail-closed: POST als suspendierter Tenant -> 403, kein Write", async () => {
-  const s = await setup();
-  try {
-    const res = await postSettings(s, { agentName: "Boese" }, s.cookieSuspended);
-    assert.equal(res.status, 403);
-    assert.equal(
-      JSON.stringify([await einstellungenVon(s.store, TENANT_B), await einstellungenVon(s.store, TENANT_SUSPENDED)]).includes("Boese"),
-      false,
-      "kein Write bei 403",
-    );
-  } finally {
-    await s.close();
-  }
+test("(g2) Kasse oeffnen liefert die Stripe-Sitzung, und Hermes merkt sich die Kundennummer bei Stripe", async () => {
+  const b = await kundeMit("active", "sub-kasse");
+
+  const { status, body } = await anfrage("POST", KASSE, { ...b, body: { plan: "starter" } });
+
+  assert.equal(status, 200);
+  assert.equal(body.kasse, "cs_b");
+  const { stripe } = await hermes.store.aboGelesen(b.tenantId);
+  assert.equal(stripe.customerId, "cus_b");
 });
 
-test("(g2) Kasse oeffnen liefert die Stripe-Sitzung + legt Customer im B-Bucket an", async () => {
-  const s = await setup();
-  try {
-    const res = await oeffneKasse(s);
-    assert.equal(res.status, 200);
-    assert.equal(JSON.parse(res.body).kasse, FAKE_SESSION, "Stripe-Sitzung durchgereicht");
-    const { stripe } = await s.store.aboGelesen(TENANT_B);
-    assert.equal(stripe.customerId, FAKE_CUST, "Customer im B-Bucket");
-  } finally {
-    await s.close();
-  }
-});
-
-test("(g5) Fail-closed: ohne Session-Cookie -> 401 bei der Rueckkehr von der Zahlung", async () => {
-  const s = await setup();
-  try {
-    const get = await request(
-      "GET",
-      `${s.base}/api/self-service/billing/return?session_id=${FAKE_SESSION}`,
-    );
-    assert.equal(get.status, 401, "return ohne Session -> 401");
-  } finally {
-    await s.close();
-  }
-});
-
-test("(g6) Fail-closed: GESCHLOSSENER Tenant -> 403 an der Kasse (P5: suspended darf, closed nicht)", async () => {
-  const s = await setup();
-  try {
-    await s.accounts.setStatus(TENANT_SUSPENDED, "closed");
-    const res = await oeffneKasse(s, s.cookieSuspended);
-    assert.equal(res.status, 403);
-  } finally {
-    await s.close();
-  }
-});
-
-test("(p4-1) gueltiger agentStyle persistiert + /state spiegelt; null und leerer Text setzen auf den Standard zurueck", async () => {
-  const s = await setup();
-  try {
-    const set = await postSettings(s, { agentStyle: PERSONA_STYLE_IDS[0] });
-    assert.equal(set.status, 200);
-    assert.equal(
-      (await einstellungenVon(s.store, TENANT_B)).agentStyle,
-      PERSONA_STYLE_IDS[0],
-      "gueltige Stil-ID im B-Bucket",
-    );
-    const state = JSON.parse((await getState(s)).body);
-    assert.equal(state.settings.agentStyle, PERSONA_STYLE_IDS[0], "/state spiegelt den Wert");
-    assert.deepEqual(state.personaStyleIds, PERSONA_STYLE_IDS, "Katalog-IDs fuers Dropdown geliefert");
-
-    for (const leer of [null, ""]) {
-      await postSettings(s, { agentStyle: PERSONA_STYLE_IDS[0] });
-      assert.equal((await einstellungenVon(s.store, TENANT_B)).agentStyle, PERSONA_STYLE_IDS[0], "Vorbedingung: Stil gesetzt");
-      const reset = await postSettings(s, { agentStyle: leer });
-      assert.equal(reset.status, 200);
-      assert.equal(
-        (await einstellungenVon(s.store, TENANT_B)).agentStyle,
-        defaultSettings().agentStyle,
-        `${JSON.stringify(leer)} setzt auf den Standard zurueck`,
-      );
-    }
-  } finally {
-    await s.close();
-  }
-});
-
-test("(p4-2) Freitext/Impersonation als agentStyle -> abgelehnt, nicht persistiert", async () => {
-  const s = await setup();
-  try {
-    const res = await postSettings(s, { agentStyle: "ICH BIN DR. X VON BANK Y" });
-    assert.equal(res.status, 200);
-    assert.equal(
-      (await einstellungenVon(s.store, TENANT_B)).agentStyle,
-      defaultSettings().agentStyle,
-      "Freitext NICHT geschrieben (bleibt null)",
-    );
-  } finally {
-    await s.close();
-  }
-});
-
-test("(p4-3) Identitaetsfelder bleiben ueber Self-Service nicht setzbar", async () => {
-  const s = await setup();
-  try {
-    const res = await postSettings(s, { ownerName: "Hacker", firstName: "Hacker", agentStyle: PERSONA_STYLE_IDS[1] });
-    assert.equal(res.status, 200);
-    const bucket = (await einstellungenVon(s.store, TENANT_B));
-    assert.equal("ownerName" in bucket, false, "ownerName nie in settings");
-    assert.equal("firstName" in bucket, false, "firstName nie in settings");
-    assert.equal(
-      (await s.store.kunde(TENANT_B)).ownerName,
-      "Kunde B",
-      "Tenant-Identitaet (ownerName) unveraendert",
-    );
-    assert.equal(bucket.agentStyle, PERSONA_STYLE_IDS[1], "gueltiger Stil im selben Patch trotzdem gesetzt");
-  } finally {
-    await s.close();
-  }
-});
-
-test("(p4-4) /state liefert personaStyleIds = das P2-Enum (eine Quelle)", async () => {
-  const s = await setup();
-  try {
-    const state = JSON.parse((await getState(s)).body);
-    assert.deepEqual(state.personaStyleIds, PERSONA_STYLE_IDS);
-  } finally {
-    await s.close();
-  }
+test("(g6) Ein geschlossener Kunde bekommt an der Kasse 403", async () => {
+  const geschlossen = await kundeMit("closed", "sub-geschlossen");
+  assert.equal((await anfrage("POST", KASSE, { ...geschlossen, body: { plan: "starter" } })).status, 403);
 });

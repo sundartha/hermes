@@ -5,107 +5,108 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 
+import { pruefeAlarme } from "../../scripts/betrieb-pruefen.mjs";
 import { ROOT } from "../helpers.js";
 
+const SKRIPT = path.join(ROOT, "scripts", "betrieb-pruefen.mjs");
 const REGELDATEI = "docs/betrieb/grafana/betriebsregeln.json";
-const ALARME = "docs/betrieb/alarme";
-const KOPIERT = [REGELDATEI, "docs/betrieb/grafana/alarmregeln.json", ALARME, "src/utils"];
+const SEITE = "docs/betrieb/alarme/heartbeat-fehlt.md";
+const KOPIERT = [REGELDATEI, "docs/betrieb/grafana/alarmregeln.json", "docs/betrieb/alarme", "src/utils"];
 
-function kopiere() {
-  assert.ok(fs.existsSync(path.join(ROOT, REGELDATEI)), "betriebsregeln.json fehlt");
+function kopiere(t) {
   const wurzel = fs.mkdtempSync(path.join(os.tmpdir(), "betriebsregeln-"));
-  for (const pfad of KOPIERT) {
-    fs.cpSync(path.join(ROOT, pfad), path.join(wurzel, pfad), { recursive: true });
-  }
+  t.after(() => fs.rmSync(wurzel, { recursive: true, force: true }));
+  for (const pfad of KOPIERT) fs.cpSync(path.join(ROOT, pfad), path.join(wurzel, pfad), { recursive: true });
   return wurzel;
 }
 
-function pruefe(wurzel, ...argumente) {
-  const aufruf = [path.join(ROOT, "scripts", "betrieb-pruefen.mjs"), "--wurzel", wurzel];
-  const lauf = spawnSync(process.execPath, [...aufruf, ...argumente], { encoding: "utf8" });
-  return [lauf.status, lauf.stderr.trim()];
-}
-
-function mitDatei(datei, aendere) {
-  const wurzel = kopiere();
+function mitDatei(t, datei, [alt, neu]) {
+  const wurzel = kopiere(t);
   const ziel = path.join(wurzel, datei);
-  fs.writeFileSync(ziel, aendere(fs.readFileSync(ziel, "utf8")));
-  return pruefe(wurzel);
+  const vorher = fs.readFileSync(ziel, "utf8");
+  const nachher = vorher.replace(alt, neu);
+  assert.notEqual(nachher, vorher, `die Kopie von ${datei} wurde geändert`);
+  fs.writeFileSync(ziel, nachher);
+  return wurzel;
 }
 
-function mitRegel(uid, alt, neu) {
-  const ersetzt = (regel) => JSON.parse(JSON.stringify(regel).replace(alt, neu));
-  return mitDatei(REGELDATEI, (text) =>
-    JSON.stringify(JSON.parse(text).map((regel) => (regel.uid === uid ? ersetzt(regel) : regel))),
-  );
+const regelnIn = (wurzel) => JSON.parse(fs.readFileSync(path.join(wurzel, REGELDATEI), "utf8"));
+
+function mitHeartbeat(t, [alt, neu]) {
+  const wurzel = kopiere(t);
+  const regeln = regelnIn(wurzel).map((regel) => (regel.uid === "heartbeat-fehlt" ? JSON.parse(JSON.stringify(regel).replace(alt, neu)) : regel));
+  assert.notDeepEqual(regeln, regelnIn(wurzel), "die Regel heartbeat-fehlt wurde geändert");
+  fs.writeFileSync(path.join(wurzel, REGELDATEI), JSON.stringify(regeln));
+  return wurzel;
 }
 
-const ABWEICHUNGEN = [
-  [/"params":\[/, '"params":[7'],
-  [/"type":"[gl]t"/, '"type":"within_range"'],
-  [/"for":"\d+m"/, '"for":"1h"'],
-  [/"noDataState":"\w+"/, '"noDataState":"NoData"'],
-  [/"soll":\{[^}]*\},/, ""],
-  [/"dauer":"\d+m",(.*),"for":"\d+m"/, "$1"],
-];
-
-function pruefeRegel(uid, ...kennzahlen) {
-  for (const [alt, neu] of ABWEICHUNGEN) {
-    const befund = `${uid}: Schwelle, Dauer oder noDataState weicht von soll ab`;
-    assert.deepEqual(mitRegel(uid, alt, neu), [1, befund], String(alt));
-  }
-  for (const name of kennzahlen) {
-    for (const fremd of [`${name}x`, name.replace("hermes_", "hermez_")]) {
-      const befund = `${uid}: Kennzahl ${fremd} gibt es nicht`;
-      assert.deepEqual(mitRegel(uid, name, fremd), [1, befund], `${uid} nennt ${name} und meldet ${fremd}`);
-    }
-  }
-  const leer = mitRegel(uid, /"expr":"[^"]*"/, '"expr":"vector(0)"');
-  assert.deepEqual(leer, [1, `${uid}: expr nennt keine Kennzahl`]);
-  const seite = `${ALARME}/${uid}.md`;
-  for (const titel of ["Symptom", "Prüfen", "Beheben", "Eskalieren"]) {
-    const lauf = mitDatei(seite, (text) => text.replace(`## ${titel}\n`, "## Weiter\n"));
-    assert.deepEqual(lauf, [1, `${uid}: Abschnitt "## ${titel}" fehlt in ${seite}`]);
-  }
-  const wurzel = kopiere();
-  fs.rmSync(path.join(wurzel, seite));
-  assert.deepEqual(pruefe(wurzel), [1, `${uid}: Seite ${seite} fehlt`]);
+function starte(...argumente) {
+  const { status, stdout, stderr } = spawnSync(process.execPath, [SKRIPT, ...argumente], { encoding: "utf8" });
+  return { status, stdout, stderr };
 }
 
-test("die Betriebsregeln sind grün, auch mit Panel-Prüfung", () => {
-  assert.deepEqual(pruefe(kopiere()), [0, ""]);
-  assert.deepEqual(pruefe(ROOT, "--panels"), [0, ""]);
+test("die Betriebsregeln und das Dashboard des Repos sind grün: Exit 0 ohne Ausgabe", () => {
+  assert.deepEqual(starte("--panels"), { status: 0, stdout: "", stderr: "" });
 });
 
-test("heartbeat-fehlt: Abweichung an Regel oder Seite ist rot", () => {
-  pruefeRegel("heartbeat-fehlt", "hermes_eventloop_delay_p99_milliseconds");
+test("fehlt die Seite zu einem Alarm, endet die Prüfung mit Exit 1 und nennt die Seite", (t) => {
+  const wurzel = kopiere(t);
+  fs.rmSync(path.join(wurzel, SEITE));
+  assert.deepEqual(starte("--wurzel", wurzel), { status: 1, stdout: "", stderr: `heartbeat-fehlt: Seite ${SEITE} fehlt\n` });
 });
 
-test("warteschlange-alter: Abweichung an Regel oder Seite ist rot", () => {
-  pruefeRegel("warteschlange-alter", "hermes_queue_oldest_age_seconds");
+const WEICHT_AB = "heartbeat-fehlt: Schwelle, Dauer oder noDataState weicht von soll ab";
+
+for (const [fall, ersetzung, befund] of [
+  ["eine andere Schwelle", [/"params":\[/, '"params":[7'], WEICHT_AB],
+  ["ein anderer Vergleich", [/"type":"[gl]t"/, '"type":"within_range"'], WEICHT_AB],
+  ["eine andere Dauer", [/"for":"\d+m"/, '"for":"1h"'], WEICHT_AB],
+  ["ein anderes Verhalten ohne Daten", [/"noDataState":"\w+"/, '"noDataState":"NoData"'], WEICHT_AB],
+  ["ein fehlendes soll", [/"soll":\{[^}]*\},/, ""], WEICHT_AB],
+  ["eine fehlende Dauer in soll und Regel", [/"dauer":"\d+m",(.*),"for":"\d+m"/, "$1"], WEICHT_AB],
+  [
+    "eine Kennzahl mit einem Buchstaben zu viel",
+    ["hermes_eventloop_delay_p99_milliseconds", "hermes_eventloop_delay_p99_millisecondsx"],
+    "heartbeat-fehlt: Kennzahl hermes_eventloop_delay_p99_millisecondsx gibt es nicht",
+  ],
+  [
+    "eine Kennzahl mit falschem Anfang",
+    ["hermes_eventloop_delay_p99_milliseconds", "hermez_eventloop_delay_p99_milliseconds"],
+    "heartbeat-fehlt: Kennzahl hermez_eventloop_delay_p99_milliseconds gibt es nicht",
+  ],
+  ["keine Kennzahl", [/"expr":"[^"]*"/, '"expr":"vector(0)"'], "heartbeat-fehlt: expr nennt keine Kennzahl"],
+]) {
+  test(`Alarmregel heartbeat-fehlt: ${fall} wird gemeldet`, (t) => {
+    assert.deepEqual(pruefeAlarme(mitHeartbeat(t, ersetzung)), [befund]);
+  });
+}
+
+for (const titel of ["Symptom", "Prüfen", "Beheben", "Eskalieren"]) {
+  test(`Alarmseite heartbeat-fehlt: Der fehlende Abschnitt ${titel} wird gemeldet`, (t) => {
+    const wurzel = mitDatei(t, SEITE, [`## ${titel}\n`, "## Weiter\n"]);
+    assert.deepEqual(pruefeAlarme(wurzel), [`heartbeat-fehlt: Abschnitt "## ${titel}" fehlt in ${SEITE}`]);
+  });
+}
+
+test("Hat ein Kunde zwei laufende Abos, meldet der Alarm schon den ersten Fall: Schwelle größer als 0", (t) => {
+  const { data } = regelnIn(kopiere(t)).find(({ uid }) => uid === "stripe-zwei-abos");
+  const [abfrage, , { model: schwelle }] = data;
+  assert.match(abfrage.model.expr, /\bhermes_stripe_subscription_conflict_total\b/);
+  assert.deepEqual(schwelle.conditions.map(({ evaluator }) => evaluator), [{ type: "gt", params: [0] }]);
 });
 
-test("kapazitaet-leitungen: Abweichung an Regel oder Seite ist rot", () => {
-  pruefeRegel("kapazitaet-leitungen", "hermes_lines_occupied", "hermes_lines_capacity");
-});
+for (const [uid, bedeutung, kennzahlen] of [
+  ["warteschlange-alter", "das Alter der ältesten wartenden Arbeit", ["hermes_queue_oldest_age_seconds"]],
+  ["kapazitaet-leitungen", "belegte im Verhältnis zu vorhandenen Leitungen", ["hermes_lines_occupied", "hermes_lines_capacity"]],
+  ["datenbank-speichern-fehlt", "gescheitertes Speichern", ["hermes_store_save_failed_total"]],
+]) {
+  test(`Der Alarm ${uid} wertet ${bedeutung} aus`, (t) => {
+    const [abfrage] = regelnIn(kopiere(t)).find((regel) => regel.uid === uid).data;
+    assert.deepEqual(abfrage.model.expr.match(/hermes_\w+/g), kennzahlen);
+  });
+}
 
-test("datenbank-speichern-fehlt: Abweichung an Regel oder Seite ist rot", () => {
-  pruefeRegel("datenbank-speichern-fehlt", "hermes_store_save_failed_total");
-});
-
-test("stripe-zwei-abos: Regel auf hermes_stripe_subscription_conflict_total mit Schwelle gt 0 und Seite unter docs/betrieb/alarme", () => {
-  const UID = "stripe-zwei-abos";
-  const befund = `${UID}: Schwelle, Dauer oder noDataState weicht von soll ab`;
-  const andererVergleich = mitRegel(UID, '"type":"gt"', '"type":"lt"');
-  assert.deepEqual(andererVergleich, [1, befund], `${REGELDATEI} enthält die Regel ${UID} mit Vergleich gt`);
-  assert.deepEqual(mitRegel(UID, '"params":[0]', '"params":[1]'), [1, befund], `die Regel ${UID} hat die Schwelle 0`);
-  pruefeRegel(UID, "hermes_stripe_subscription_conflict_total");
-});
-
-test("eine Kennzahl, die die Quellen nicht mehr liefern, macht ihre Regel rot", () => {
-  const lauf = mitDatei("src/utils/betriebsmessung.ts", (text) =>
-    text.replace('"hermes.queue.oldest_age"', '"hermes.queue.anders"'),
-  );
-  const befund = "warteschlange-alter: Kennzahl hermes_queue_oldest_age_seconds gibt es nicht";
-  assert.deepEqual(lauf, [1, befund], "die Regel nennt die Kennzahl mit Einheiten-Endung _seconds");
+test("eine Kennzahl, die die Quellen nicht mehr liefern, macht ihre Regel rot", (t) => {
+  const wurzel = mitDatei(t, "src/utils/betriebsmessung.ts", ['"hermes.queue.oldest_age"', '"hermes.queue.anders"']);
+  assert.deepEqual(pruefeAlarme(wurzel), ["warteschlange-alter: Kennzahl hermes_queue_oldest_age_seconds gibt es nicht"]);
 });

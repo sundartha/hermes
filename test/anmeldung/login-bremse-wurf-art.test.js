@@ -6,29 +6,32 @@ import { createGeteilterRateLimiter, mcpErlaubteOrigins } from "../../src/utils/
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const HTTP_OK = 200;
+const HTTP_TOO_MANY = 429;
 const HTTP_UNAVAILABLE = 503;
 const GRENZE = 10;
 
-async function anfrage(geworfen) {
-  const zeilen = [];
-  const { error } = console;
-  console.error = (...teile) => zeilen.push(teile.join(" "));
+async function loginMitZaehlung(zaehlen) {
   const app = express();
-  const bremse = createGeteilterRateLimiter({
-    zaehlen: () => Promise.reject(geworfen),
-    zweck: "login",
-    limit: GRENZE,
-  });
-  app.get("/login", bremse, (_req, res) => res.json({ ok: true }));
+  app.get("/login", createGeteilterRateLimiter({ zaehlen, zweck: "login", limit: GRENZE }), (_req, res) => res.json({ ok: true }));
   const server = await new Promise((resolve) => {
     const laufend = app.listen(0, "127.0.0.1", () => resolve(laufend));
   });
   try {
     const antwort = await abrufMitFrist(`http://127.0.0.1:${server.address().port}/login`);
-    return { antwort, koerper: await antwort.json(), zeilen };
+    return { antwort, koerper: await antwort.json() };
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+}
+
+async function anfrage(geworfen) {
+  const zeilen = [];
+  const { error } = console;
+  console.error = (...teile) => zeilen.push(teile.join(" "));
+  try {
+    return { ...(await loginMitZaehlung(() => Promise.reject(geworfen))), zeilen };
   } finally {
     console.error = error;
-    await new Promise((resolve) => server.close(resolve));
   }
 }
 
@@ -50,23 +53,24 @@ for (const [art, geworfen, text] of WUERFE) {
 }
 
 test("Login-Bremse: ohne Ausfall der Zählung läuft die Anfrage durch", async () => {
-  const app = express();
-  const bremse = createGeteilterRateLimiter({
-    zaehlen: () => Promise.resolve({ anzahl: 1, beginnMs: Date.now() }),
-    zweck: "login",
-    limit: GRENZE,
-  });
-  app.get("/login", bremse, (_req, res) => res.json({ ok: true }));
-  const server = await new Promise((resolve) => {
-    const laufend = app.listen(0, "127.0.0.1", () => resolve(laufend));
-  });
-  try {
-    const antwort = await abrufMitFrist(`http://127.0.0.1:${server.address().port}/login`);
-    assert.equal(antwort.status, HTTP_OK);
-  } finally {
-    await new Promise((resolve) => server.close(resolve));
-  }
+  const { antwort } = await loginMitZaehlung(async () => ({ anzahl: 1, beginnMs: Date.now() }));
+  assert.equal(antwort.status, HTTP_OK);
 });
+
+for (const [fall, vergangenMs, sekunden] of [
+  ["sofort nach Beginn der Minute", 0, "60"],
+  ["nach 29,5 Sekunden, die angefangene Sekunde zählt", 29_500, "31"],
+  ["nach 30 Sekunden", 30_000, "30"],
+  ["kurz vor Ende der Minute", 59_999, "1"],
+  ["genau am Ende der Minute", 60_000, "1"],
+]) {
+  test(`Login-Bremse: Wer zu oft kommt, wartet ${fall} noch ${sekunden} Sekunden`, async (t) => {
+    t.mock.timers.enable({ apis: ["Date"], now: 1_800_000_000_000 });
+    const { antwort } = await loginMitZaehlung(async () => ({ anzahl: GRENZE + 1, beginnMs: Date.now() - vergangenMs }));
+    assert.equal(antwort.status, HTTP_TOO_MANY);
+    assert.equal(antwort.headers.get("retry-after"), sekunden);
+  });
+}
 
 const ORIGIN_FAELLE = [
   [

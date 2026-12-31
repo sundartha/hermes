@@ -41,7 +41,7 @@ const LOOKUP_ON_ENV = Object.freeze({
   MULTI_TENANT: "true",
 });
 
-const ANZAHL_FAELLE = 15;
+const ANZAHL_FAELLE = 16;
 const mandanten = vorspannMandanten({ kennung: "nachschlagen", anzahl: ANZAHL_FAELLE });
 const anrufe = [];
 const verbrauch = {};
@@ -77,6 +77,7 @@ const FALL = Object.freeze({
   suchdienstMeldetFehler: neuerFall(),
   buchungScheitert: neuerFall(),
   buchungGelingt: neuerFall(),
+  falscherToken: neuerFall(),
 });
 
 const suchdienstTrifft = (res) => {
@@ -328,6 +329,14 @@ test("EL-LOOKUP 3479-5c: tenant_token kein Text gilt als fehlend - im Pflichtmod
       assert.equal(res.status, HTTP_OK);
     });
   }
+});
+
+test("EL-LOOKUP SEC-P4-6: ein vorgelegter falscher tenant_token wird auch ohne Pflicht mit 404 abgelehnt, Suchdienst nie gerufen", async () => {
+  const suchen = exa.suchenAbJetzt();
+  const res = await nachschlagen({ conversation_id: FALL.falscherToken.conversationId, query: QUERY, tenant_token: "voellig-anderer-wert" });
+  assert.equal(res.status, HTTP_NOT_FOUND);
+  assert.deepEqual(await res.json(), { error: "kein_laufender_anruf" });
+  assert.deepEqual(suchen(), []);
 });
 
 test("EL-LOOKUP 3479-5d: laufender Anruf mit leerer Gespraechs-ID wird ohne conversation_id nie getroffen -> 404, Suchdienst nie gerufen", async () => {

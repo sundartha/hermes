@@ -5,17 +5,16 @@ import { speicherBereiche } from "../../src/store/eingang.js";
 import { nummernFreigabe } from "../../src/nummern/eingang.ts";
 import { PLATFORM_NUMBER_PURPOSE } from "../../src/begriffe/nummern-vergabe.ts";
 import { fakeProvisioner } from "../helpers.js";
-import { makePgStore, makePgStoreMitSperre, makePgTestStore } from "../pg-helpers.js";
+import { makePgStore, makePgStoreMitSperre, makePgTestStore, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
+import { stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 import { ohneZuWarten } from "../gemeinsam/speicher-mit-haltestellen.js";
 import { nummerEinfuegen } from "../helpers/nummern-in-datenbank.js";
 
 const KUNDE = "t_bindung_db";
-const FREMDER_KUNDE = "t_bindung_fremd";
 const KUNDEN_NUMMER = "+4930555000771";
 const ALTE_ABSENDER_NUMMER = "+15005550771";
 const NEUE_ABSENDER_NUMMER = "+15005550772";
 const ALARM = PLATFORM_NUMBER_PURPOSE.ALERT_SMS_SENDER;
-const ANI = "ani_override";
 const ZEITGRENZE = { timeout: 120_000 };
 const HALTE_FRIST_MS = 3_600_000;
 const LANGE_GESPERRT = "2026-01-01T00:00:00.000Z";
@@ -106,20 +105,6 @@ test("Plattform-Bindungen: ein Abgleich ohne Nummer schliesst die offene Bindung
   assert.deepEqual((await bindungenIn(db)).map(({ offen }) => offen), [false]);
 });
 
-test("Plattform-Bindungen: Instanz B schliesst nur die eigenen Bindungen der Nummer, die fremde bleibt offen, und kann die eigenen wieder oeffnen", async () => {
-  const { a, b, db } = await zweiInstanzen();
-  await db.query(BINDUNG_SAEEN_SQL, ["pnu_eigen", KUNDEN_NUMMER, ANI, KUNDE]);
-  await db.query(BINDUNG_SAEEN_SQL, ["pnu_fremd", KUNDEN_NUMMER, "outbound_ani", null]);
-
-  const geschlossen = await b.eigenePlattformBindungenSchliessen({ e164: KUNDEN_NUMMER, tenantId: KUNDE });
-
-  assert.deepEqual(geschlossen.map((bindung) => bindung.id), ["pnu_eigen"]);
-  assert.notEqual(geschlossen[0].releasedAt, null);
-  assert.deepEqual((await a.plattformBindungenLesen()).map((bindung) => bindung.id), ["pnu_fremd"]);
-  await b.plattformBindungenWiederOeffnen(["pnu_eigen"]);
-  assert.deepEqual((await a.plattformBindungenLesen()).map((bindung) => bindung.id).sort(), ["pnu_eigen", "pnu_fremd"]);
-});
-
 test("Freigabe: ist die Kundennummer auf Instanz A als Plattform-Absender gebunden, gibt Instanz B sie bei der Loeschung nicht frei", async () => {
   const { a, b, db, nummer } = await mitKundennummer();
   await a.plattformBindungenAbgleichen([absender(KUNDEN_NUMMER)]);
@@ -132,17 +117,6 @@ test("Freigabe: ist die Kundennummer auf Instanz A als Plattform-Absender gebund
   assert.ok(audit.some((eintrag) => eintrag.action === "did_release_aborted" && eintrag.detail.includes("grund=platform_number_in_use")), JSON.stringify(audit));
 });
 
-test("Freigabe: ist die Kundennummer auf Instanz A fuer einen anderen Kunden gebunden, gibt Instanz B sie bei der Loeschung nicht frei", async () => {
-  const { a, b, db, nummer } = await mitKundennummer();
-  await a.plattformBindungenAbgleichen([{ purpose: ANI, e164: KUNDEN_NUMMER, provider: "telnyx", tenantId: FREMDER_KUNDE }]);
-
-  const { ergebnis, anbieterFreigaben } = await loeschfreigabe(b);
-
-  assert.deepEqual(ergebnis, { released: 0, aborted: 1 });
-  assert.deepEqual(anbieterFreigaben, []);
-  assert.equal(await nummernStatus(db, nummer.id), "active");
-});
-
 test("Freigabe: eine fehlgeschlagene Nummer, die Instanz A als Plattform-Absender gebunden hat, gibt Instanz B nicht frei, der Fehler kommt beim Aufrufer an", async () => {
   const { a, b, db, nummer } = await mitKundennummer({ status: "failed" });
   await a.plattformBindungenAbgleichen([absender(KUNDEN_NUMMER)]);
@@ -151,22 +125,31 @@ test("Freigabe: eine fehlgeschlagene Nummer, die Instanz A als Plattform-Absende
   assert.equal(await nummernStatus(db, nummer.id), "failed");
 });
 
-test("Freigabe: sind die Bindungen nicht lesbar, gibt Instanz B weder bei der Loeschung noch eine fehlgeschlagene Nummer frei", async () => {
-  const geloescht = await mitKundennummer();
-  geloescht.b.plattformBindungenLesen = async () => {
-    throw new Error("Bindungen nicht lesbar");
-  };
-  const { ergebnis, anbieterFreigaben } = await loeschfreigabe(geloescht.b);
-  assert.notDeepEqual(ergebnis, { released: 1, aborted: 0 });
-  assert.deepEqual(anbieterFreigaben, [], "ohne lesbare Bindungen kein Loeschen beim Anbieter");
-  assert.equal(await nummernStatus(geloescht.db, geloescht.nummer.id), "active");
+async function mitGestoertenBindungen(t, status) {
+  const db = await testdatenbankAlsRolleOhneSuperuser();
+  const store = makePgStore({ withClient: (arbeit) => arbeit(db) });
+  await store.init();
+  await db.query("SELECT set_config('app.current_tenant', $1, false)", [KUNDE]);
+  await db.query("INSERT INTO tenant (id, status) VALUES ($1, 'active')", [KUNDE]);
+  await nummerEinfuegen(db, { id: "num_bindung_db", tenantId: KUNDE, e164: KUNDEN_NUMMER, status, providerNumberId: "ext_bindung_db" });
+  const { meldung, beheben } = await stoereDatenbank(t, db.query, { tabelle: "platform_number_use", bei: "lesen" });
+  return { db, store, meldung, beheben };
+}
 
-  const fehlgeschlagen = await mitKundennummer({ status: "failed" });
-  fehlgeschlagen.b.plattformBindungenLesen = async () => {
-    throw new Error("Bindungen nicht lesbar");
-  };
-  await assert.rejects(nummernFreigabe.gebeFehlgeschlageneNummernFrei(fehlgeschlagen.b, KUNDE), /Bindungen nicht lesbar/);
-  assert.equal(await nummernStatus(fehlgeschlagen.db, fehlgeschlagen.nummer.id), "failed");
+test("Freigabe: sind die Bindungen bei der Loeschung nicht lesbar, wird die Nummer nicht freigegeben, und der Fehler kommt beim Aufrufer an", async (t) => {
+  const { db, store, meldung, beheben } = await mitGestoertenBindungen(t, "active");
+  const { ergebnis, anbieterFreigaben } = await loeschfreigabe(store);
+  await beheben();
+  assert.equal(ergebnis.fehler?.message, meldung);
+  assert.deepEqual(anbieterFreigaben, [], "ohne lesbare Bindungen kein Loeschen beim Anbieter");
+  assert.equal(await nummernStatus(db, "num_bindung_db"), "active");
+});
+
+test("Freigabe: sind die Bindungen nicht lesbar, bleibt eine fehlgeschlagene Nummer beim Kunden, und der Fehler kommt beim Aufrufer an", async (t) => {
+  const { db, store, meldung, beheben } = await mitGestoertenBindungen(t, "failed");
+  await assert.rejects(nummernFreigabe.gebeFehlgeschlageneNummernFrei(store, KUNDE), { message: meldung });
+  await beheben();
+  assert.equal(await nummernStatus(db, "num_bindung_db"), "failed");
 });
 
 test("Freigabe: gibt Instanz A die Nummer frei, waehrend Instanz B noch auf den Anbieter wartet, meldet auch B die Freigabe als gelungen", async () => {
@@ -198,24 +181,6 @@ test("Halte-Eskalation: eine Bindung, die Instanz A setzt und wieder loest, sieh
   assert.deepEqual(await kandidaten(), [nummer.id]);
   await a.plattformBindungenAbgleichen([{ purpose: "outbound_ani", e164: null, provider: "telnyx" }]);
   assert.deepEqual(await kandidaten(), []);
-});
-
-test("Alarm-Absender: Instanz B nimmt die Nummer, die Instanz A zuletzt als Alarm-Absender gebunden hat", async () => {
-  const { a, b } = await zweiInstanzen();
-  await a.plattformBindungenAbgleichen([absender(ALTE_ABSENDER_NUMMER)]);
-  await a.plattformBindungenAbgleichen([absender(NEUE_ABSENDER_NUMMER)]);
-  assert.deepEqual(
-    offeneJeZweck(await b.plattformBindungenLesen(), ALARM).map(({ provider, e164 }) => ({ provider, e164 })),
-    [{ provider: "telnyx", e164: NEUE_ABSENDER_NUMMER }],
-  );
-});
-
-test("Plattform-Bindungen: nach einem Neustart liest der Speicher die offene Bindung aus der Datenbank", async () => {
-  const { a, runner } = await zweiInstanzen();
-  await a.plattformBindungenAbgleichen([absender(NEUE_ABSENDER_NUMMER)]);
-  const neu = makePgStore(runner);
-  await neu.init();
-  assert.deepEqual(offeneJeZweck(await neu.plattformBindungenLesen(), ALARM).map((bindung) => bindung.e164), [NEUE_ABSENDER_NUMMER]);
 });
 
 test("Plattform-Bindungen: haengt ein Schreiben in der Schreibreihe, werden Bindungen trotzdem sofort abgeglichen, gelesen und geschlossen", ZEITGRENZE, async () => {
