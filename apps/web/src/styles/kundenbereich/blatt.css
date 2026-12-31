@@ -103,7 +103,8 @@ html:has(.kb-zettel[open]) {
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 16px 20px calc(30px + env(safe-area-inset-bottom, 0px));
+  --unten: calc(30px + env(safe-area-inset-bottom, 0px));
+  padding: 16px 20px var(--unten);
 }
 
 .kb-zettel-zu svg {
