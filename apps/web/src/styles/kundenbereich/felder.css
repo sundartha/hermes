@@ -89,11 +89,18 @@
 }
 
 .kb-code code {
-  flex: 1;
-  min-width: 0;
-  overflow-wrap: anywhere;
+  flex: 1 0 auto;
   font: 500 16px/1.45 var(--sans);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* „Kopieren“ und „Kopiert“ sind verschieden breit. Mit gleicher Breite springt der Knopf beim Tippen nicht zwischen „neben“ und „unter“ dem Code. */
+@media (max-width: 559.98px) {
+  .kb-code .kb-knopf {
+    justify-content: center;
+    min-width: 120px;
+  }
 }
 
 .kb .kb-waehlen {
