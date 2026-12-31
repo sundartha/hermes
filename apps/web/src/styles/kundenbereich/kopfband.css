@@ -57,7 +57,9 @@
   gap: 0.25rem 1.75rem;
 }
 
+/* Liegt beim Tippen über dem Textkasten der Überschrift, der darüberragt. */
 .kb .kb-marke {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 0.42em;
@@ -160,6 +162,19 @@
 
 .kb-anmelden .kb-knopf {
   margin-top: 1.375rem;
+}
+
+/* Trefferfläche: 44 px hoch. Der kleinere Abstand gleicht die höhere Zeile aus. */
+@media (pointer: coarse) {
+  .kb-nach-kauf a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+
+  .kb-nach-kauf p:has(> a) {
+    margin-top: 0.25rem;
+  }
 }
 
 /* Der Flügel schwebt neben der Überschrift und berührt weder Text noch Büste. */
