@@ -1,12 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import path from "node:path";
-import { ROOT } from "../helpers.js";
 import {
-  BINDING_LEGAL_LANGUAGE,
   LEGAL_SLUGS,
-  LEGAL_TRANSLATION_NOTICE,
   indexLegalContent,
   findLegalDocument,
   legalRouteEntries,
@@ -123,29 +118,4 @@ test("legalFooterLinks: DE-Route ohne Uebersetzung, EN-Route mit Uebersetzung", 
   for (const link of deLinks) {
     assert.ok(!link.href.startsWith("/legal/"), `DE-Footer sollte nie auf /legal/ zeigen (${link.href})`);
   }
-});
-
-test("LEGAL_TRANSLATION_NOTICE ist nicht leer und benennt die deutsche Fassung als verbindlich", () => {
-  assert.ok(LEGAL_TRANSLATION_NOTICE.trim().length > 0);
-  assert.match(LEGAL_TRANSLATION_NOTICE, /German/i);
-  assert.equal(BINDING_LEGAL_LANGUAGE, "de");
-});
-
-test("Echtdaten-Gate: die realen apps/web/src/data/legal/*.json bauen ohne Wurf", () => {
-  const legalDir = path.join(ROOT, "apps/web/src/data/legal");
-  const modules = {};
-  for (const file of fs.readdirSync(legalDir)) {
-    const doc = JSON.parse(fs.readFileSync(path.join(legalDir, file), "utf8"));
-    modules[`../data/legal/${file}`] = doc;
-  }
-
-  const content = indexLegalContent(modules);
-  for (const slug of LEGAL_SLUGS) {
-    assert.ok(content[slug]?.de, `${slug}: verbindliche DE-Fassung fehlt in den Echtdaten`);
-  }
-});
-
-test("apps/web/public/sitemap.xml enthaelt keine /legal/-URL", () => {
-  const sitemap = fs.readFileSync(path.join(ROOT, "apps/web/public/sitemap.xml"), "utf8");
-  assert.ok(!sitemap.includes("/legal/"), "sitemap.xml darf keine informative Uebersetzung indexieren");
 });

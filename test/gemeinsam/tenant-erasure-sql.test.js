@@ -1,27 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { neueTestdatenbank } from "../testdatenbank.js";
-import { makePgStore, BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
+import { makePgTestStore, BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
 
 const OTHER = "other";
 
-function runnerFuer(db, vorQuery) {
-  return {
-    withClient: (fn) =>
-      fn({
-        query: (text, params) => {
-          vorQuery(text);
-          return db.query(text, params);
-        },
-        exec: (sql) => db.exec(sql),
-      }),
-  };
-}
-
-async function aufbau(vorQuery = () => {}) {
-  const db = await neueTestdatenbank();
-  const store = makePgStore(runnerFuer(db, vorQuery));
-  await store.init();
+async function aufbau() {
+  const { store, db } = await makePgTestStore();
   await db.query(`INSERT INTO tenant (id) VALUES ($1) ON CONFLICT DO NOTHING`, [OTHER]);
   return { store, db };
 }
@@ -62,25 +46,19 @@ test("Mandant loeschen: Anrufe nur einer anderen Instanz verschwinden aus der Da
   assert.equal(await anzahl(db, "transcript_segment", OTHER), 1);
 });
 
-test("Mandant loeschen: ein Datenbankfehler wirft und laesst Zustand und Anrufe unveraendert", async () => {
-  let kaputt = false;
-  const { store, db } = await aufbau((text) => {
-    if (kaputt && text.includes("DELETE FROM call")) throw new Error("Datenbank weg");
-  });
-  const eigener = store.createCall({ direction: "inbound", from: "+49", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
-  await store.persistCall(eigener.id);
+async function loeschenVerbieten(db) {
+  await db.exec(`CREATE FUNCTION verboten() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'verboten'; END $$;
+    CREATE TRIGGER call_gesperrt BEFORE DELETE ON call FOR EACH ROW EXECUTE FUNCTION verboten();`);
+}
 
-  kaputt = true;
-  await assert.rejects(() => store.eraseTenantData(BOOTSTRAP_TENANT_ID), /Datenbank weg/);
-  kaputt = false;
+test("Mandant loeschen: verweigert die Datenbank das Loeschen, meldet Hermes den Fehler, und Anruf und Gespraechstext sind noch vollstaendig da", async () => {
+  const { store, db } = await aufbau();
+  await anrufEinfuegen(db, { tenantId: BOOTSTRAP_TENANT_ID, id: "call_bleibt", texte: ["eins", "zwei"] });
+  await loeschenVerbieten(db);
+
+  await assert.rejects(() => store.eraseTenantData(BOOTSTRAP_TENANT_ID), /verboten/);
 
   assert.equal(await anzahl(db, "call", BOOTSTRAP_TENANT_ID), 1);
-  assert.ok(await store.leseCall(eigener.id));
-});
-
-test("Mandant loeschen: ohne Anrufe zaehlt die Datenbank null", async () => {
-  const { store } = await aufbau();
-  const removed = await store.eraseTenantData(BOOTSTRAP_TENANT_ID);
-  assert.equal(removed.calls, 0);
-  assert.equal(removed.transcriptSegments, 0);
+  assert.equal(await anzahl(db, "transcript_segment", BOOTSTRAP_TENANT_ID), 2);
+  assert.equal((await store.leseCall("call_bleibt")).id, "call_bleibt");
 });

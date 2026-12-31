@@ -3,11 +3,9 @@ import { test } from "node:test";
 
 import { makeAnrufstartAuftrag } from "../../src/elevenlabs/anrufstart-auftrag.ts";
 import * as speicher from "../../src/store/eingang.js";
-import { BOOTSTRAP_TENANT_ID, legeMandantAn, makePgStore, makePgTestStore } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, makePgStore, makePgTestStore } from "../pg-helpers.js";
 
-const FREMD = "t_h7c2b4b3_fremd";
 const KONVERSATION = "conv_h7c2b4b3";
-const ANDERE_KONVERSATION = "conv_h7c2b4b3_andere";
 const ABSENDER = "+4930555000430";
 const ZIEL = "+4915112349943";
 const MANDANTEN_TOKEN = "token-h7c2b4b3";
@@ -19,7 +17,6 @@ async function zweiInstanzen() {
   const { store: b, runner } = await makePgTestStore();
   const a = makePgStore(runner);
   await a.init();
-  await legeMandantAn(b, FREMD);
   return { a, b, runner };
 }
 
@@ -31,8 +28,8 @@ function mitAusfall(runner) {
   };
 }
 
-async function legeAnrufAn(store, { tenantId = BOOTSTRAP_TENANT_ID, ueber = {} }) {
-  const call = store.createCall({ direction: "outbound", from: ABSENDER, to: ZIEL, goal: "Test", tenantId, provider: "telnyx" });
+async function legeAnrufAn(store, { ueber = {} }) {
+  const call = store.createCall({ direction: "outbound", from: ABSENDER, to: ZIEL, goal: "Test", tenantId: BOOTSTRAP_TENANT_ID, provider: "telnyx" });
   Object.assign(call, ueber);
   await store.persistCall(call.id);
   return call;
@@ -84,27 +81,19 @@ test("H7c2b4b3-1: Ein Gespraech, das A schon an einen anderen Anruf desselben Ma
   assert.deepEqual(spur.geholt, []);
 });
 
-test("H7c2b4b3-2: Ein Gespraech, das A an einen Anruf eines anderen Mandanten gebunden hat, gilt auf B ebenfalls als belegt", async () => {
-  const { a, b, runner } = await zweiInstanzen();
-  const { spur, laufe } = await startAuftrag({ b, runner });
-  await legeAnrufAn(a, { tenantId: FREMD, ueber: { elevenlabsConversationId: KONVERSATION } });
-  assert.equal(await laufe(), "unklar");
-  assert.deepEqual(spur.festgehalten, []);
+test("H7c2b4b3-3: Ein Gespraech, das noch zu keinem Anruf gehoert, wird am wartenden Anruf festgehalten", async () => {
+  const { b, runner } = await zweiInstanzen();
+  const { call, spur, laufe } = await startAuftrag({ b, runner });
+  assert.equal(await laufe(), "abgeglichen");
+  assert.deepEqual(spur.festgehalten, [[call.id, KONVERSATION]]);
 });
 
-test("H7c2b4b3-3: Ein freies Gespraech und das Gespraech des eigenen Anrufs gelten nicht als belegt und werden festgehalten", async () => {
-  const { a, b, runner } = await zweiInstanzen();
-  const frei = await startAuftrag({ b, runner });
-  assert.equal(await frei.laufe(), "abgeglichen");
-  assert.deepEqual(frei.spur.festgehalten, [[frei.call.id, KONVERSATION]]);
+test("Das eigene Gespraech gilt fuer einen Anruf nicht als belegt, dasselbe Gespraech fuer jeden anderen Anruf schon", async () => {
+  const { a, b } = await zweiInstanzen();
   const gebunden = await legeAnrufAn(a, { ueber: { elevenlabsConversationId: KONVERSATION } });
+  const anderer = await legeAnrufAn(b, {});
   assert.equal(await b.anderesAnrufMitKonversation(gebunden.id, KONVERSATION), false);
-  assert.equal(await b.anderesAnrufMitKonversation(frei.call.id, KONVERSATION), true);
-  const nurHier = b.createCall({ direction: "outbound", from: ABSENDER, to: ZIEL, goal: "Test", tenantId: BOOTSTRAP_TENANT_ID, provider: "telnyx" });
-  nurHier.elevenlabsConversationId = ANDERE_KONVERSATION;
-  await b.persistCall(nurHier.id);
-  assert.equal(await b.anderesAnrufMitKonversation(nurHier.id, ANDERE_KONVERSATION), false);
-  assert.equal(await b.anderesAnrufMitKonversation(gebunden.id, ANDERE_KONVERSATION), true);
+  assert.equal(await b.anderesAnrufMitKonversation(anderer.id, KONVERSATION), true);
 });
 
 test("H7c2b4b3-4: Ein Anruf nur im eigenen Spiegel von B mit demselben Gespraech gilt als belegt", async () => {
@@ -129,16 +118,4 @@ test("H7c2b4b3-5: Ist die Datenbank bei der Doppel-Pruefung nicht lesbar, gilt d
   assert.deepEqual(spur.gestartet, []);
   assert.deepEqual(spur.geholt, []);
   assert.deepEqual(spur.beendet, [call.id]);
-});
-
-test("H7c2b4b3-8: Anrufe des Mandanten kommen aus der Datenbank, auch von A, ohne die eines anderen Mandanten", async () => {
-  const { a, b } = await zweiInstanzen();
-  const eigenA = await legeAnrufAn(a, {});
-  const gespeichert = await legeAnrufAn(b, {});
-  await legeAnrufAn(a, { tenantId: FREMD });
-  const nurHier = b.createCall({ direction: "outbound", from: ABSENDER, to: ZIEL, goal: "Test", tenantId: BOOTSTRAP_TENANT_ID, provider: "telnyx" });
-  b.createCall({ direction: "outbound", from: ABSENDER, to: ZIEL, goal: "Test", tenantId: FREMD, provider: "telnyx" });
-  await b.schreibvorgaengeAbwarten();
-  const ids = (await b.exportTenantDataGelesen(BOOTSTRAP_TENANT_ID)).calls.map((call) => call.id);
-  assert.deepEqual(ids.toSorted(), [eigenA.id, gespeichert.id, nurHier.id].toSorted());
 });

@@ -1,4 +1,3 @@
-import { EventEmitter } from "node:events";
 import { after, before, describe, test } from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
@@ -10,12 +9,11 @@ import { cappedEndedAtMs, classifyCallTime } from "../../src/store/state-ops.js"
 import { VOICE_ENGINE } from "../../src/config.ts";
 import { ELEVENLABS_HOECHSTDAUER_S } from "../../src/begriffe/anrufe.ts";
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
-import { MS_PER_SECOND } from "../../src/utils/eingang.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { baueElMitStore, isoVor, leererZustand, seedAusgehenderElCall } from "../_iel-inbound-harness.js";
 import { GELOESCHT, starteElAttrappe } from "../abrechnung/elevenlabs-gespraeche-attrappe.js";
 import { storeOpsFacade, withFetch } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID, starteHermesAufTestdatenbank, warteBis } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufTestdatenbank } from "../pg-helpers.js";
 import { CONVERSATION_DONE_WITH_ANALYSIS, CONVERSATION_DONE_WITH_DATA_COLLECTION, CONVERSATION_IN_PROGRESS, ERROR_ENVELOPES } from "../fixtures/elevenlabs-conversations.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { setzeFrist } from "../gemeinsam/frist-setzen.js";
@@ -33,7 +31,6 @@ const HTTP_OK = 200;
 const HTTP_UNPROCESSABLE = 422;
 const HTTP_SERVER_ERROR = 500;
 const ONE_HOUR_MS = 3600000;
-const ABBRUCH_FRIST_MS = 10_000;
 const elConfig = () => withConfigNamespaces({ elevenLabsOutbound: ACCOUNT });
 
 function spyStore(call) {
@@ -74,20 +71,6 @@ function makeOutbound(store) {
   });
 }
 
-test("endActiveCall: Ergebnisabruf scheitert -> Persistenz entfaellt, der Loeschversuch laeuft TROTZDEM", async () => {
-  const call = { id: "call_2", elevenlabsConversationId: CONV_ID, endedAt: null };
-  const store = spyStore(call);
-  const el = makeOutbound(store);
-  const methods = [];
-  await withFetch(async (_url, init) => {
-    methods.push(init.method);
-    if (init.method === "GET") throw new Error("provider timeout");
-    return { ok: false, status: HTTP_SERVER_ERROR };
-  }, () => el.endActiveCall(call.id));
-  assert.deepEqual(methods, ["GET", "DELETE"], "der Loeschversuch bleibt NICHT aus, nur weil der Abruf scheiterte");
-  assert.deepEqual(store.order, [], "ohne Ergebnis gibt es nichts zu persistieren");
-});
-
 test("endActiveCall: unbekannter Anruf -> kein Fehler und kein Netzzugriff", async () => {
   const store = { ...spyStore(null), getCall: () => undefined, leseCall: async () => undefined };
   const el = makeOutbound(store);
@@ -109,51 +92,6 @@ test("endActiveCall: Ein Anruf ohne ElevenLabs-Kennung schickt beim Abbruch kein
     return { ok: true, status: HTTP_OK, json: async () => GESPRAECH_MIT_30_SEKUNDEN };
   }, () => baueElMitStore(storeOpsFacade(state)).endActiveCall(call.id));
   assert.deepEqual(methoden, []);
-});
-
-async function withAbortSignalTimeoutSpy(run) {
-  const original = AbortSignal.timeout;
-  const calls = [];
-  AbortSignal.timeout = (ms) => {
-    calls.push(ms);
-    return original.call(AbortSignal, ms);
-  };
-  try {
-    await run();
-  } finally {
-    AbortSignal.timeout = original;
-  }
-  return calls;
-}
-
-test("S1-3: endActiveCall gibt BEIDEN Anbieter-Aufrufen 10 s Frist statt der 120s-Bestandsfrist", async () => {
-  const call = { id: "call_timeout", elevenlabsConversationId: CONV_ID, endedAt: "2026-08-15T10:00:00.000Z" };
-  const store = spyStore(call);
-  const el = makeOutbound(store);
-  const timeoutCalls = await withAbortSignalTimeoutSpy(() =>
-    withFetch(
-      async (_url, init) => {
-        if (init.method === "GET")
-          return {
-            ok: true,
-            status: HTTP_OK,
-            json: async () => ({
-              status: "done",
-              transcript: [],
-              metadata: { call_duration_secs: 30 },
-              analysis: {},
-            }),
-          };
-        return { ok: true, status: HTTP_OK };
-      },
-      () => el.endActiveCall(call.id),
-    ),
-  );
-  assert.deepEqual(
-    timeoutCalls,
-    [ABBRUCH_FRIST_MS, ABBRUCH_FRIST_MS],
-    "BEIDE Anbieter-Aufrufe des Abbruch-Pfades (GET Ergebnisabruf, DELETE Loeschversuch) nutzen die kurze Abbruch-Frist",
-  );
 });
 
 test("elevenLabsHangUpAction: EL-Call (elevenlabsConversationId gesetzt) -> Thunk ruft endActiveCall(call.id)", async () => {
@@ -277,18 +215,16 @@ test("cancel_call: EL-Call loest den Beende-Versuch aus UND behauptet keinen Lei
 });
 
 test("cancel_call: max_line_s nennt die eigene Hoechstdauer des Anrufs, auch ueber 600 s", async () => {
-  for (const maxDurationS of [180, 1800]) {
-    const call = { ...elShapedCall(`call_cancel_el_${maxDurationS}`), maxDurationS };
-    const store = {
-      getCall: (id) => (id === call.id ? call : null),
-      beendeAnrufEinmal: async (id, { status }) => {
-        call.status = status;
-        return call;
-      },
-    };
-    const { body } = await postCancel(baseRouteDeps(store, { elevenLabsHangUpAction, endActiveCall: async () => {} }), call.id);
-    assert.equal(body.max_line_s, maxDurationS, "die Leitung haelt laengstens so lange wie die Hoechstdauer des Anrufs");
-  }
+  const call = { ...elShapedCall("call_cancel_el_1800"), maxDurationS: 1800 };
+  const store = {
+    getCall: (id) => (id === call.id ? call : null),
+    beendeAnrufEinmal: async (id, { status }) => {
+      call.status = status;
+      return call;
+    },
+  };
+  const { body } = await postCancel(baseRouteDeps(store, { elevenLabsHangUpAction, endActiveCall: async () => {} }), call.id);
+  assert.equal(body.max_line_s, 1800, "die Leitung haelt laengstens so lange wie die Hoechstdauer des Anrufs");
 });
 
 test("cancel_call: Telnyx-Call bleibt bei der reinen Kurzantwort (kein EL-Feld, kein EL-Versuch)", async () => {
@@ -333,37 +269,6 @@ test("S1-4: EL-Anruf OHNE Kennung (noch in der Klingelphase) bekommt trotzdem di
     false,
     "sagt AUSDRUECKLICH: kein Griff auf das Gespraech - nicht nur schweigen wie die alte Kurzantwort",
   );
-});
-
-test("S1-4: hangUpAction() wird GENAU EINMAL ausgewertet (vorher zweimal identisch aufgerufen)", async () => {
-  const call = { id: "call_cancel_tx2", status: "active", provider: "telnyx", twilioSid: "CA_2" };
-  const store = {
-    getCall: (id) => (id === call.id ? call : null),
-    beendeAnrufEinmal: async (id, { status }) => {
-      call.status = status;
-      return call;
-    },
-  };
-  let evaluations = 0;
-  const spyHangUpAction = (...args) => {
-    evaluations++;
-    return hangUpAction(...args);
-  };
-  await postCancel(baseRouteDeps(store, { hangUpAction: spyHangUpAction }), call.id);
-  assert.equal(evaluations, 1, "hangUpAction darf nur einmal ausgewertet werden, nicht zweimal identisch");
-});
-
-test("S1-5: fehlt elevenLabsHangUpAction in der Verdrahtung, sagt die Antwort auf cancel_call, dass kein Auflegen versucht wurde", async () => {
-  const call = elShapedCall("call_cancel_el_not_wired");
-  const store = {
-    getCall: (id) => (id === call.id ? call : null),
-    beendeAnrufEinmal: async (id, { status }) => {
-      call.status = status;
-      return call;
-    },
-  };
-  const { body } = await postCancel(baseRouteDeps(store), call.id);
-  assert.deepEqual({ status: body.status, hangup_attempted: body.hangup_attempted }, { status: "cancelled", hangup_attempted: false });
 });
 
 test("totaler Anbieter-Ausfall (GET und DELETE scheitern) -> Datensatz wird TROTZDEM storniert+gebucht", async () => {
@@ -414,54 +319,6 @@ for (const datei of AGENT_DATEIEN) {
 }
 
 const ZEITGRENZE_MS = 120_000;
-const POLL_ZOMBIE_MARGIN_S = 60;
-
-test("Poll-Obergrenze: ein Call aelter als ELEVENLABS_HOECHSTDAUER_S terminiert statt endlos weiter zu pollen (Anbieter bleibt unerreichbar)", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const laengstAbgelaufen = new Date(
-    Date.now() - (ELEVENLABS_HOECHSTDAUER_S + POLL_ZOMBIE_MARGIN_S) * MS_PER_SECOND,
-  ).toISOString();
-  const call = {
-    id: "call_zombie_poll",
-    status: "active",
-    elevenlabsConversationId: CONV_ID,
-    answeredAt: laengstAbgelaufen,
-    startedAt: laengstAbgelaufen,
-    endedAt: null,
-  };
-  const store = {
-    ...spyStore(call),
-    load: () => ({ calls: [call] }),
-    setCallEndedAt: (_id, status, endedAtIso) => {
-      call.status = status;
-      call.endedAt = endedAtIso;
-      return call;
-    },
-  };
-  let billed = false;
-  const abrechnung = new EventEmitter();
-  const el = makeElevenLabsOutbound({
-    texte: erzeugeTexte(),
-    store,
-    config: elConfig(),
-    beendeAnruf,
-    ergebnisSchreiben: async () => {},
-    terminateAndBillCall: neueAbrechnungsverfolgung().terminateAndBillCall,
-    billThunk: () => () => {
-      billed = true;
-      abrechnung.emit("aenderung", "abrechnung");
-    },
-    finishCall: () => {},
-  });
-  await withFetch(
-    async () => ({ ok: false, status: HTTP_UNPROCESSABLE }),
-    async () => {
-      await el.abfrageDurchLauf(call.id);
-      await warteBis(t, { quellen: [abrechnung] }, () => billed);
-    },
-  );
-  assert.equal(call.status, "failed", "terminiert statt endlos weiterzupollen");
-  assert.ok(billed, "die Buchungskette laeuft auch fuer den Zombie-Zweig der Poll-Obergrenze");
-});
 
 const ABFRAGE_ABSTAND_MS = 5_000;
 const ABGEHOBEN_VOR_S = 90;

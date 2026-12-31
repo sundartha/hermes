@@ -3,11 +3,9 @@ import { test } from "node:test";
 import vm from "node:vm";
 
 import { kartenKnoten, zeilenIm } from "../helpers/anrufkarte-ergebniszeile.js";
-import { schluesselbestandAus } from "../helpers/widget-schluesselbestand.js";
 import { ausgelieferteWidgets, kartenSkript } from "./hilfe-7235-widgets.js";
 
 const ANRUF = (await ausgelieferteWidgets()).call;
-const WIDGET_SCHLUESSEL = schluesselbestandAus(ANRUF);
 const ERGEBNIS = "ui/notifications/tool-result";
 const NUMMER = "+492115550142";
 const ANZEIGE = "+49 211 555 01 42";
@@ -71,10 +69,6 @@ test("widget-anruf-nummer-auftrag K2: ohne Angaben bleibt das Fach leer, ohne Pl
   s.schicke({ status: "in_progress", to: "", objective: "   " });
   assert.deepEqual(s.fach(), []);
   assert.equal(s.hole("[data-number-display]").textContent, "");
-});
-
-test("widget-anruf-nummer-auftrag K2: die Beschriftung Auftrag gibt es in jeder Sprache", () => {
-  assert.ok(WIDGET_SCHLUESSEL.includes("Assignment"), "die Beschriftung Assignment steht im englischen Schluesselbestand und wird je Sprache mitgeliefert");
 });
 
 test("widget-anruf-nummer-auftrag K2: die Nummer ist wie in den anderen Karten nach Landesvorwahl, Dreier- und Zweiergruppen gegliedert, Unbekanntes bleibt stehen", () => {

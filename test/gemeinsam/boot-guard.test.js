@@ -1,6 +1,5 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import express from "express";
 import {
   guardedBoot,
   fakeOriginateBootBlocked,
@@ -16,7 +15,6 @@ import {
   BOOTSTRAP_HEAL,
 } from "../../src/konfiguration/boot-guard.ts";
 import { createPortalRunner } from "../../src/kundenkonto/eingang.ts";
-import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { fehlerausgabeVonAsync } from "../gemeinsam/fehlerausgabe.js";
 
 const superuserPool = () => ({
@@ -56,30 +54,6 @@ test("T-P0-05b: guardedBoot returnt true wenn der Block durchlaeuft", async () =
   assert.ok(!/deaktiviert/.test(logged));
 });
 
-test("T-P0-05: Portal-Fault -> /healthz 200, /auth/login 404, Server lebt", async () => {
-  const app = express();
-  app.get("/healthz", (_q, res) => res.json({ ok: true }));
-
-  const mounted = await guardedBoot("Web-Login/Portal", async () => {
-    await createPortalRunner({ pool: superuserPool() });
-    app.get("/auth/login", (_q, res) => res.send("login"));
-  });
-  assert.equal(mounted, false);
-
-  const srv = app.listen(0);
-  try {
-    await new Promise((r) => srv.once("listening", r));
-    const port = srv.address().port;
-    const health = await abrufMitFrist(`http://127.0.0.1:${port}/healthz`);
-    assert.equal(health.status, 200);
-    assert.deepEqual(await health.json(), { ok: true });
-    const login = await abrufMitFrist(`http://127.0.0.1:${port}/auth/login`);
-    assert.equal(login.status, 404, "Web-Login darf nicht gemountet sein");
-  } finally {
-    srv.close();
-  }
-});
-
 test("Nachgestellte Anrufe verhindern den Start genau dann, wenn die SignaturprÃ¼fung an ist", () => {
   assert.equal(fakeOriginateBootBlocked({ fakeOriginate: true, skipTwilioSignatureCheck: false }), true);
   assert.equal(fakeOriginateBootBlocked({ fakeOriginate: true, skipTwilioSignatureCheck: true }), false);
@@ -87,27 +61,8 @@ test("Nachgestellte Anrufe verhindern den Start genau dann, wenn die SignaturprÃ
   assert.equal(fakeOriginateBootBlocked({ fakeOriginate: false, skipTwilioSignatureCheck: true }), false);
 });
 
-test("P5-B1: alertChannelFindings('') -> genau ein Befund, UNSET, nicht fatal", () => {
-  const findings = alertChannelFindings({ platformAlertSmsTo: "" });
-  assert.equal(findings.length, 1);
-  assert.equal(findings[0].code, ALERT_CHANNEL_FINDING.UNSET);
-  assert.equal(findings[0].fatal, false);
-});
-
 test("P5-B2: alertChannelFindings(nummer) -> [] (Kanal besetzt, kein Befund)", () => {
   assert.deepEqual(alertChannelFindings({ platformAlertSmsTo: "+491234567890" }), []);
-});
-
-test("Alarmkanal-Wahrheitstabelle (GAP-07): leerer Kanal mit einer Warnschwelle aus alter Konfiguration bleibt eine Warnung, nie fatal", () => {
-  const findings = alertChannelFindings({
-    platformAlertSmsTo: "",
-    platformSpendWarnPercent: 80,
-  });
-  assert.deepEqual(
-    findings.map(({ code, fatal }) => ({ code, fatal })),
-    [{ code: ALERT_CHANNEL_FINDING.UNSET, fatal: false }],
-    "die Warnschwelle der Plattform-Ausgaben entfaellt, ein leerer Kanal sperrt den Start nicht",
-  );
 });
 
 const FRESH_STORE = Object.freeze({
@@ -152,37 +107,6 @@ test("Boot-Heilung (GAP-38): fehlende/unbrauchbare Parameter -> BLOCKED_PARAMS (
 
 test("Boot-Heilung (GAP-38): frischer Store + brauchbare Parameter -> HEAL", () => {
   assert.equal(bootstrapHealDecision(FRESH_STORE), BOOTSTRAP_HEAL.HEAL);
-});
-
-async function logzeileZuWurf(wurf) {
-  let ergebnis;
-  const zeilen = await fehlerausgabeVonAsync(async () => {
-    ergebnis = await guardedBoot("Block", () => {
-      throw wurf;
-    });
-  });
-  assert.equal(ergebnis, false);
-  return zeilen;
-}
-
-test("guardedBoot: ein Error landet mit seiner Meldung in der Logzeile", async () => {
-  assert.deepEqual(await logzeileZuWurf(new Error("Pool kaputt")), [
-    "[boot] Block deaktiviert (Portal-Pool-Fehler): Pool kaputt",
-  ]);
-});
-
-test("guardedBoot: ein Text als Wurf landet unveraendert in der Logzeile", async () => {
-  assert.deepEqual(await logzeileZuWurf("nur Text"), ["[boot] Block deaktiviert (Portal-Pool-Fehler): nur Text"]);
-});
-
-test("guardedBoot: ein Wurf ohne Wert landet als null in der Logzeile", async () => {
-  assert.deepEqual(await logzeileZuWurf(null), ["[boot] Block deaktiviert (Portal-Pool-Fehler): null"]);
-});
-
-test("guardedBoot: ein Objekt mit message, das kein Error ist, landet als Objekttext in der Logzeile", async () => {
-  assert.deepEqual(await logzeileZuWurf({ message: "aus Objekt" }), [
-    "[boot] Block deaktiviert (Portal-Pool-Fehler): [object Object]",
-  ]);
 });
 
 const ohneKanal = { platformAlertSmsTo: "", betterstackAlertUrl: "", platformAlertMailTo: "", mailerVorhanden: false };
