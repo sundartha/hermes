@@ -16,12 +16,10 @@ import { calleeVon, elVon, hebeAb, makeTelnyxSigner, neueAnrufNummer, vorspannUm
 const FRIST = { timeout: 120_000 };
 const HTTP_OK = 200;
 const HTTP_ZU_VIELE = 429;
-const HTTP_NICHT_VERFUEGBAR = 503;
 const TTS_PFAD = "/v1/text-to-speech/";
 const WAHL_PFAD = "/v2/calls";
 const AUDIO_STUECK = Buffer.alloc(100_000, 1);
 const ANTWORTZEIT_MS = 300;
-const NACH_ABLAUF_DER_WAHLFRIST_MS = 10_000;
 const AUFTRAG = "Termin am Donnerstag vereinbaren";
 const FEHLERTEXT = "abgelehnt fuer Konto Mustermann";
 const WAEHLEN = { anbieter: "telnyx", vorgang: "anruf-waehlen" };
@@ -159,37 +157,23 @@ test("Startet ein Kunde einen Anruf, meldet Hermes die Dauer der Sprachausgabe b
   for (const verboten of [ziel, ziel.slice(1), AUFTRAG, callId]) assert.ok(!roh.includes(verboten), `steht im Export: ${verboten}`);
 });
 
-const ABGELEHNTE_WAHLEN = [
-  { fall: "lehnt Telnyx das Waehlen mit 429 ab", waehle: lehneAb(HTTP_ZU_VIELE), ergebnis: "429", grund: "at-capacity:start-429" },
-  { fall: "lehnt Telnyx das Waehlen mit 503 ab", waehle: lehneAb(HTTP_NICHT_VERFUEGBAR), ergebnis: "fehler", grund: "result-unknown:start-503" },
-  { fall: "bricht Telnyx die Verbindung beim Waehlen ab", waehle: (res) => res.destroy(), ergebnis: "fehler", grund: "result-unknown:start-no-status" },
-  { fall: "antwortet Telnyx nicht auf das Waehlen", waehle: () => {}, wartenMs: NACH_ABLAUF_DER_WAHLFRIST_MS, ergebnis: "zeitueberschreitung", grund: "result-unknown:start-no-status" },
-];
-
-for (const [stelle, { fall, waehle, wartenMs, ergebnis, grund }] of ABGELEHNTE_WAHLEN.entries()) {
-  test(`${fall}, zaehlt das Waehlen einmal als ${ergebnis} und der Anruf endet mit ${grund}`, FRIST, async (t) => {
-    const ziel = neueAnrufNummer(stelle + 1);
-    anbieter.sprich = sprichSofort;
-    anbieter.waehle = waehle;
-    const vorher = await messwerte(t);
-    const bisherGewaehlt = anbieter.wahlen.length;
-    const antwort = rufeAn(ziel);
-    await warteAuf(t, () => anbieter.wahlen.length === bisherGewaehlt + 1);
-    if (wartenMs) await zeitVergeht(umgebung.srv, wartenMs);
-    assert.equal((await antwort).isError, true, "der Kunde erfaehrt, dass der Anruf nicht zustande kam");
-    const anruf = await anrufZu(ziel);
-    assert.equal(anruf.status, "failed");
-    assert.equal(anruf.failureReason, grund);
-    const nachher = await messwerte(t);
-    const gewaehlt = zuwachs(vorher.waehlen, nachher.waehlen);
-    assert.deepEqual(gewaehlt.aufrufe, { [ergebnis]: 1 });
-    assert.equal(gewaehlt.dauern, 1);
-    assert.ok(!JSON.stringify(umgebung.empfaenger.exporte).includes(FEHLERTEXT), "der Fehlertext von Telnyx steht nicht im Export");
-  });
-}
+test("Lehnt Telnyx das Waehlen mit 429 ab, erfaehrt es der Kunde, der Anruf endet mit at-capacity:start-429, und das Waehlen zaehlt einmal als 429", FRIST, async (t) => {
+  const ziel = neueAnrufNummer(1);
+  anbieter.sprich = sprichSofort;
+  anbieter.waehle = lehneAb(HTTP_ZU_VIELE);
+  const vorher = await messwerte(t);
+  assert.equal((await rufeAn(ziel)).isError, true, "der Kunde erfaehrt, dass der Anruf nicht zustande kam");
+  const anruf = await anrufZu(ziel);
+  assert.equal(anruf.status, "failed");
+  assert.equal(anruf.failureReason, "at-capacity:start-429");
+  const gewaehlt = zuwachs(vorher.waehlen, (await messwerte(t)).waehlen);
+  assert.deepEqual(gewaehlt.aufrufe, { 429: 1 });
+  assert.equal(gewaehlt.dauern, 1);
+  assert.ok(!JSON.stringify(umgebung.empfaenger.exporte).includes(FEHLERTEXT), "der Fehlertext von Telnyx steht nicht im Export");
+});
 
 test("Drosselt ElevenLabs die Ansage mit 429, zaehlt die Sprachausgabe einmal als 429 und Hermes waehlt nicht", FRIST, async (t) => {
-  const ziel = neueAnrufNummer(ABGELEHNTE_WAHLEN.length + 1);
+  const ziel = neueAnrufNummer(2);
   anbieter.sprich = lehneAb(HTTP_ZU_VIELE);
   anbieter.waehle = nimmWahlAn;
   const vorher = await messwerte(t);

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import http from "node:http";
-import { test } from "node:test";
+import { after, before, test } from "node:test";
 import express from "express";
 
 import { planProfileFor } from "../../src/begriffe/plans.ts";
@@ -22,8 +22,6 @@ import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 const TENANT = "t_startsprache";
 const SUB = "sub-startsprache";
 const SENDER = "+4915110000092";
-const PEER = "+4915112340092";
-const ZIEL_OHNE_LANDESSPRACHE = "+819012345678";
 const GESPEICHERT = "fr";
 const VORSPANN_ENV = Object.freeze({
   ELEVENLABS_OUTBOUND_ENABLED: "true",
@@ -55,59 +53,58 @@ function seed() {
   };
 }
 
-async function mitServer(lauf) {
-  const idp = await startIdp();
-  const srv = await starteHermesAufTestdatenbank({
+let idp;
+let srv;
+
+before(async () => {
+  idp = await startIdp();
+  srv = await starteHermesAufTestdatenbank({
     env: { MCP_AUTH: "oauth", OAUTH_ISSUER_URL: idp.issuer, MULTI_TENANT: "true", ...VORSPANN_ENV, ...vorspannMandantenUmgebung([TENANT]) },
     seed: seed(),
   });
-  const toMcp = async (body) => readToolResult(await mcpPost(`${srv.localUrl}/mcp`, await idp.sign({ sub: SUB }), body));
-  try {
-    await lauf({ srv, toMcp });
-  } finally {
-    await srv.stop();
-    await idp.close();
-  }
+});
+
+after(async () => {
+  await srv?.stop();
+  await idp?.close();
+});
+
+async function rufeAn(ziel, sprache) {
+  const eingabe = { to: ziel, objective: "Termin vereinbaren", opening_sentence: satzAusAuftrag("Termin vereinbaren", sprache), ...(sprache && { language: sprache }) };
+  return readToolResult(await mcpPost(`${srv.localUrl}/mcp`, await idp.sign({ sub: SUB }), toolCall("place_call", eingabe)));
 }
 
-async function anrufStarten({ srv, toMcp }, { sprache, ziel = PEER } = {}) {
-  const eingabe = { to: ziel, objective: "Termin vereinbaren", opening_sentence: satzAusAuftrag("Termin vereinbaren", sprache), ...(sprache === undefined ? {} : { language: sprache }) };
-  const result = await toMcp(toolCall("place_call", eingabe));
+const anrufeAn = async (ziel) => (await srv.leseSpeicher()).calls.filter((call) => call.to === ziel);
+
+async function gespraechsbeginn(ziel, sprache) {
+  const result = await rufeAn(ziel, sprache);
   assert.notEqual(result.isError, true, JSON.stringify(result));
   return initInhaltAufTestdatenbank(srv, { callId: result.structuredContent.call_id });
 }
 
-test("SA-1: place_call ohne language wird abgelehnt, mit de startet er auf Deutsch, egal was fuer Mandant und Nummer gespeichert ist", async () => {
-  await mitServer(async ({ srv, toMcp }) => {
-    const abgelehnt = await toMcp(toolCall("place_call", { to: PEER, objective: "Termin vereinbaren", opening_sentence: satzAusAuftrag("Termin vereinbaren") }));
-    assert.equal(abgelehnt.isError, true, `place_call ohne language muss abgelehnt werden: ${JSON.stringify(abgelehnt)}`);
-    assert.equal((await srv.leseSpeicher()).calls.length, 0, "ohne language wird kein Anruf angelegt");
-    const inhalt = await anrufStarten({ srv, toMcp }, { sprache: "de" });
-    assert.equal(inhalt.conversation_config_override.agent.language, "de");
-    assert.match(inhalt.dynamic_variables.eroeffnung_gesagt, /KI-Assistent/);
-  });
+test("SA-1: place_call ohne language wird abgelehnt, und es entsteht kein Anruf", async () => {
+  const ziel = "+4915112340090";
+  const abgelehnt = await rufeAn(ziel);
+  assert.equal(abgelehnt.isError, true, `place_call ohne language muss abgelehnt werden: ${JSON.stringify(abgelehnt)}`);
+  assert.deepEqual(await anrufeAn(ziel), []);
 });
 
-test("SA-3: mit language de und ohne Landessprache des Ziels sprechen Anbietersprache und Offenlegung Deutsch", async () => {
-  await mitServer(async ({ srv, toMcp }) => {
-    const inhalt = await anrufStarten({ srv, toMcp }, { sprache: "de", ziel: ZIEL_OHNE_LANDESSPRACHE });
-    assert.equal(inhalt.conversation_config_override.agent.language, "de");
-    assert.match(inhalt.dynamic_variables.eroeffnung_gesagt, /KI-Assistent/);
-  });
+test("SA-1: place_call mit language de beginnt auf Deutsch, auch bei einem Ziel in Japan", async () => {
+  const inhalt = await gespraechsbeginn("+819012345678", "de");
+  assert.equal(inhalt.conversation_config_override.agent.language, "de");
+  assert.match(inhalt.dynamic_variables.eroeffnung_gesagt, /KI-Assistent/);
 });
 
 test("SA-2: place_call mit language es startet in der Anbietersprache es", async () => {
-  await mitServer(async ({ srv, toMcp }) => {
-    const inhalt = await anrufStarten({ srv, toMcp }, { sprache: "es" });
-    assert.equal(inhalt.conversation_config_override.agent.language, "es");
-    const { calls } = await srv.leseSpeicher();
-    assert.equal(calls.at(-1).language, "es");
-    const eroeffnung = inhalt.dynamic_variables.eroeffnung_gesagt;
-    assert.ok(eroeffnung.startsWith("Hello, this is Hermes. "), `ohne erreichbare Uebersetzung kommt der englische Dritt-Satz: ${JSON.stringify(eroeffnung)}`);
-    assert.match(eroeffnung, / – I am the AI assistant of /, JSON.stringify(eroeffnung));
-    assert.doesNotMatch(eroeffnung, /KI-Assistent/);
-    assert.ok(!eroeffnung.includes(disclosurePrefixFor("fr")), JSON.stringify(eroeffnung));
-  });
+  const ziel = "+4915112340092";
+  const inhalt = await gespraechsbeginn(ziel, "es");
+  assert.equal(inhalt.conversation_config_override.agent.language, "es");
+  assert.deepEqual((await anrufeAn(ziel)).map((call) => call.language), ["es"]);
+  const eroeffnung = inhalt.dynamic_variables.eroeffnung_gesagt;
+  assert.ok(eroeffnung.startsWith("Hello, this is Hermes. "), `ohne erreichbare Uebersetzung kommt der englische Dritt-Satz: ${JSON.stringify(eroeffnung)}`);
+  assert.match(eroeffnung, / – I am the AI assistant of /, JSON.stringify(eroeffnung));
+  assert.doesNotMatch(eroeffnung, /KI-Assistent/);
+  assert.ok(!eroeffnung.includes(disclosurePrefixFor("fr")), JSON.stringify(eroeffnung));
 });
 
 const HTTP_OK = 200;

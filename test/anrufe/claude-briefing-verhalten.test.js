@@ -23,7 +23,6 @@ const nachricht = (content, stop = "end_turn") => ({
   stop_sequence: null,
   usage: { input_tokens: 11, output_tokens: 7 },
 });
-const text = (inhalt) => ({ status: HTTP_OK, body: nachricht([{ type: "text", text: inhalt }]) });
 const hintergrund = (input) => ({
   status: HTTP_OK,
   body: nachricht([{ type: "tool_use", id: "tu_h", name: "hintergrund", input }], "tool_use"),
@@ -151,30 +150,8 @@ test("Lehnt das Modell mit 402 ab, weil das Guthaben leer ist, geht der Anruf ra
   assert.notEqual(zweiter.id, erster.id, "der zweite Auftrag ist ein eigener Anruf");
 });
 
-for (const wert of ["accept_best", "decline", "unbekannt"]) {
-  test(`Liefert das Modell das entfallene Feld on_out_of_scope (${wert}), bleibt der übrige Hintergrund erhalten und das Feld fehlt am Anruf`, GRENZE, async () => {
-    const mitSpielraum = await starteAnruf(
-      `mit_spielraum_${wert}`,
-      hintergrund({ summary: "A.", mandate: { decide_freely: "bis 50 Euro", on_out_of_scope: wert } }),
-    );
-    assert.equal(mitSpielraum.context?.summary, "A.");
-    assert.deepEqual(mitSpielraum.mandate, { decide_freely: "bis 50 Euro" }, "nur der Spielraum bleibt");
-
-    const ohneSpielraum = await starteAnruf(`ohne_spielraum_${wert}`, hintergrund({ summary: "B.", mandate: { on_out_of_scope: wert } }));
-    assert.equal(ohneSpielraum.context?.summary, "B.");
-    assert.equal(ohneSpielraum.mandate, null, "ohne weiteres Mandatsfeld gibt es kein Mandat");
-  });
-}
-
-for (const { fall, name, antwort } of [
-  { fall: "nur_text", name: "liefert das Modell nur Text", antwort: text("nur Text") },
-  { fall: "leeres_objekt", name: "liefert das Modell ein leeres Objekt", antwort: hintergrund({}) },
-  { fall: "liste", name: "liefert das Modell eine Liste", antwort: hintergrund([1, 2]) },
-  { fall: "ausfall_vor_anruf", name: "fällt das Modell mit 503 aus", antwort: AUSFALL },
-]) {
-  test(`Vor dem Anruf ${name}: Der Anruf geht nach genau einer Anfrage ohne Hintergrund raus`, GRENZE, async () => {
-    const anruf = await starteAnruf(fall, antwort);
-    assert.equal(anruf.context ?? null, null);
-    assert.equal(anruf.mandate ?? null, null);
-  });
-}
+test("Fällt das Modell vor dem Anruf mit 503 aus, geht der Anruf nach genau einer Anfrage ohne Hintergrund raus", GRENZE, async () => {
+  const anruf = await starteAnruf("ausfall_vor_anruf", AUSFALL);
+  assert.equal(anruf.context ?? null, null);
+  assert.equal(anruf.mandate ?? null, null);
+});

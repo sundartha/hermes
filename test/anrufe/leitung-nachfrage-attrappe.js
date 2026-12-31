@@ -19,10 +19,8 @@ export const LEBT = Object.freeze(leitungsdaten({ is_alive: true }));
 export const BEENDET_OHNE_ZEIT = Object.freeze(leitungsdaten({ is_alive: false }));
 export const OHNE_ANGABE = Object.freeze(leitungsdaten({}));
 export const beendetUm = (endeUm) => leitungsdaten({ is_alive: false, end_time: endeUm });
-export const lebtLaut = (wert) => leitungsdaten({ is_alive: wert });
 export const fehler = (status, code = "10000") => ({ status, rumpf: JSON.stringify({ errors: [{ code, title: "Fehler" }] }) });
 export const unbekannt = (code) => fehler(HTTP_NICHT_VERARBEITBAR, code);
-export const KEIN_JSON = Object.freeze({ status: HTTP_OK, rumpf: "<html>Wartung</html>" });
 export const KEINE_ANTWORT = Object.freeze({ haelt: true });
 
 const texmlDaten = (felder) => ({ status: HTTP_OK, rumpf: JSON.stringify({ account_sid: "acct", ...felder }) });

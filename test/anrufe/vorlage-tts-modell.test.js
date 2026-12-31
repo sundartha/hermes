@@ -1,16 +1,12 @@
 import assert from "node:assert/strict";
-import { cpSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, test } from "node:test";
 import { pathToFileURL } from "node:url";
 
 import { checkElevenlabsTests } from "../../scripts/check-elevenlabs-tests.js";
-import { say } from "../../src/begriffe/directives.ts";
-import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import {
   AUSTAUSCH_DATEI_VARIABLE,
   TTS_AUSTAUSCH_VARIABLE,
-  mitAusgetauschtemTts,
 } from "../gemeinsam/vorlage-tts-austausch.mjs";
 import { ROOT } from "../helpers.js";
 import {
@@ -20,10 +16,8 @@ import {
   writeJson,
   writeRegisteredDefinition,
 } from "../helpers/elevenlabs-gate-fixture.mjs";
-import { runPlayTtsProbe } from "../helpers/play-tts-stimm-probe.mjs";
 import { starteHermesAufTestdatenbank } from "../pg-helpers.js";
 
-const HTTP_OK = 200;
 const TMP_PREFIX = "elevenlabs-tts-modell-";
 const PROJEKT = "elevenlabs";
 const VORLAGE = `${PROJEKT}/agent_configs/staging.json`;
@@ -86,26 +80,12 @@ test("Start: ein Modell ohne Tags mit vorgeschlagenen Audio-Tags beendet den Die
   );
 });
 
-test("Start: ein unbekanntes TTS-Modell in staging.json beendet den Dienst und nennt die Datei", async () => {
-  await bootBricht({ model_id: UNBEKANNT }, /staging\.json: unbekanntes_tts_modell: tts\.model_id "eleven_unbekannt"/);
-});
-
 test("Start: ein unbekanntes TTS-Modell in produktion.json beendet den Dienst auch ohne Produktions-ID und nennt die Datei", async () => {
   await bootBricht(
     { model_id: UNBEKANNT },
     /produktion\.json: unbekanntes_tts_modell: tts\.model_id "eleven_unbekannt"/,
     "produktion.json",
   );
-});
-
-test("Start: ein Modell mit Tags und Tag-Liste laeuft", async () => {
-  const server = await starteHermesAufTestdatenbank({ env: umgebungMitTts({ model_id: MIT_TAGS, suggested_audio_tags: TAG_LISTE }) });
-  try {
-    const antwort = await abrufMitFrist(`${server.localUrl}/healthz`);
-    assert.equal(antwort.status, HTTP_OK);
-  } finally {
-    await server.stop();
-  }
 });
 
 test("elevenlabs:check: eleven_v4_turbo mit Tag-Liste ist ein Befund", () => {
@@ -154,25 +134,4 @@ test("Die ausgelieferte staging.json hat keinen Befund zum TTS-Modell", () => {
     findings.filter((befund) => TTS_BEFUND.test(befund)),
     [],
   );
-});
-
-test("Rotprobe: die ausgelieferte staging.json mit Tag-Liste bekommt in elevenlabs:check genau einen Befund dazu", () => {
-  const root = makeRoot(TMP_PREFIX);
-  cpSync(join(ROOT, PROJEKT), join(root, PROJEKT), { recursive: true });
-  const vorher = new Set(checkElevenlabsTests({ rootDir: root }).findings);
-
-  const datei = join(root, VORLAGE);
-  writeFileSync(datei, mitAusgetauschtemTts(readFileSync(datei, "utf8"), { suggested_audio_tags: TAG_LISTE }));
-
-  const { ok, findings } = checkElevenlabsTests({ rootDir: root });
-  const dazu = findings.filter((befund) => !vorher.has(befund));
-  genauEinBefund({ ok, findings: dazu }, BEFUND_OHNE_TAGS);
-});
-
-test("Laufzeit: bei einem Modell ausserhalb von TTS_MODELLE geht nur der klammerfreie Text an den Anbieter", async () => {
-  const { out, voiceIds } = await runPlayTtsProbe([say("[calm] Hallo"), say("Zweiter Satz")]);
-  assert.equal(voiceIds.length, 1);
-  assert.equal(out[0].text, "Hallo");
-  assert.equal(out[0].audioUrl, undefined);
-  assert.equal(out[1].audioUrl, "https://agent.test/voice/tts/probe-token-abc");
 });

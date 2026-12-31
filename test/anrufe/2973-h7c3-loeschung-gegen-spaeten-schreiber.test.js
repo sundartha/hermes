@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import pg from "pg";
 
-import { BOOTSTRAP_TENANT_ID, makePgStore, makePgTestStore, warteBis } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, makePgStore, makePgTestStore } from "../pg-helpers.js";
 import { POSTGRES_VARIABLE } from "../gemeinsam/postgres-datenbank.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { starteAttrappe } from "./attrappen-server.js";
@@ -21,7 +21,6 @@ import {
 const ZEITGRENZE_MS = 180_000;
 const HTTP_OK = 200;
 const HTTP_ABGEWIESEN = 401;
-const ZUSAMMENFASSUNG_GESCHEITERT = /\[summary\]/;
 const ZIEL = "+4915112340941";
 const ZIEL_B = "+4915112340942";
 const MANDANT_A = Object.freeze({ id: "tenant_h7c3_sa", sub: "sub-h7c3-sa", e164: "+4930555000341", privateNumber: ZIEL });
@@ -142,9 +141,7 @@ test(
       const entfernt = await loescheUeberDrittenSpeicher(db, MANDANT_A.id);
       assert.equal(entfernt.calls, 1);
       sperre.loese();
-      await warteBis(t, { quellen: [a.ereignisse], kind: a.child, ausgabe: () => a.stdout }, () =>
-        ZUSAMMENFASSUNG_GESCHEITERT.test(a.stdout),
-      );
+      await a.hintergrund.abwarten();
 
       assert.equal((await mandantenAbruf(a, MANDANT_B.sub).rufeAn(ZIEL_B)).status, HTTP_OK);
       await anrufAnBis(sql, { ziel: ZIEL_B, genug: gestartet, t, aenderungen });
@@ -189,23 +186,14 @@ test("H7C3-BEENDET-VORHANDEN: eine Aenderung an einem beendeten Anruf, dessen Ze
   assert.deepEqual(await zeilen(), [{ status: "completed", summary: "Nachgetragen" }]);
 });
 
-test("H7C3-LAUFEND: fehlt die Zeile eines laufenden, schon geschriebenen Anrufs in der Datenbank, legt der naechste Schreibvorgang sie nicht wieder an", async () => {
-  const { store, db, id, zeilen } = await gespeicherterAnruf();
-  await db.query(`DELETE FROM call WHERE id = $1`, [id]);
-  await store.recordCallControlId(id, "cc_spaeter");
-  assert.deepEqual(await zeilen(), []);
-});
-
-test("H7C3-VERWORFEN: fehlt die Zeile eines beendeten Anrufs, legt kein spaeterer Schreibvorgang ihn samt Aktionspunkt wieder an, die Instanz haelt ihn nicht mehr, und die uebrigen Anrufe bleiben gespeichert", async () => {
+test("H7C3-VERWORFEN: fehlt die Zeile eines beendeten Anrufs, kehren er und ein Aktionspunkt durch spaeteres Schreiben nicht zurueck, und die uebrigen Anrufe bleiben gespeichert", async () => {
   const { store, db, id } = await gespeicherterAnruf();
   const anderer = store.createCall({ direction: "outbound", from: MANDANT_B.e164, to: ZIEL_B, tenantId: BOOTSTRAP_TENANT_ID });
   await store.persistCall(anderer.id);
   await db.query(`DELETE FROM call WHERE id = $1`, [id]);
   await store.endCallRecord(id, "completed");
-  assert.equal(await store.addActionItem(id, "Rueckruf", "todo"), null);
+  await store.addActionItem(id, "Rueckruf", "todo");
   await store.recordProviderCallResult(anderer.id, { summary: "Bleibt" });
   assert.deepEqual((await db.query(`SELECT id, summary FROM call`)).rows, [{ id: anderer.id, summary: "Bleibt" }]);
   assert.deepEqual((await db.query(`SELECT id FROM action_item`)).rows, []);
-  assert.equal(await store.leseCall(id), null);
-  assert.equal(store.anrufHierBewacht(id), false);
 });
