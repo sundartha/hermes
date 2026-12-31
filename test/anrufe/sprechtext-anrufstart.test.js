@@ -46,6 +46,7 @@ const NAME_SAUBER = "Jonas Beispiel";
 const NAME_MIT_KLAMMER = "Jonas [calm] Beispiel";
 const VORNAME_MIT_KLAMMER = "[calm]Jonas";
 const ZEILE_MIT_KLAMMER = "Ich rufe an [calm] wegen eines Termins.";
+const ZEILE_OHNE_KLAMMER = "Ich rufe an wegen eines Termins.";
 const INIT_PFAD = "/webhooks/elevenlabs/init";
 
 const WERKZEUG_TEXT_EN =
@@ -198,36 +199,45 @@ async function init(srv, call, calledNumber) {
   return { status: antwort.status, body: await antwort.json() };
 }
 
-const INIT_FAELLE = Object.freeze({
+const anlasszeile = (zeile) => ({
+  openingLine: zeile,
+  openingLineSha256: createHash("sha256").update(zeile, "utf8").digest("hex"),
+});
+
+const INIT_MIT_KLAMMER = Object.freeze({
   mailbox: ausgehenderAnruf(1, "t_name", { calleeIsOwner: true }),
   eroeffnung: ausgehenderAnruf(2, "t_vorname"),
-  anlasszeile: ausgehenderAnruf(3, "t_sauber", {
-    openingLine: ZEILE_MIT_KLAMMER,
-    openingLineSha256: createHash("sha256").update(ZEILE_MIT_KLAMMER, "utf8").digest("hex"),
-  }),
+  anlasszeile: ausgehenderAnruf(3, "t_sauber", anlasszeile(ZEILE_MIT_KLAMMER)),
+});
+
+const INIT_OHNE_KLAMMER = Object.freeze({
+  mailbox: ausgehenderAnruf(7, "t_sauber", { calleeIsOwner: true }),
+  eroeffnung: ausgehenderAnruf(4, "t_sauber"),
+  anlasszeile: ausgehenderAnruf(8, "t_sauber", anlasszeile(ZEILE_OHNE_KLAMMER)),
 });
 
 test("ausgehend: der Init-Webhook gibt keine Klammer in Eroeffnung, Anlasszeile oder Mailbox-Nachricht an den Anbieter", { timeout: ZEITGRENZE_MS }, async () => {
-  const sauber = ausgehenderAnruf(4, "t_sauber");
-  const seed = { ...wahlSeed(), calls: [...Object.values(INIT_FAELLE), sauber] };
+  const seed = { ...wahlSeed(), calls: [...Object.values(INIT_MIT_KLAMMER), ...Object.values(INIT_OHNE_KLAMMER)] };
   await mitServer({ env: () => elInboundInitSpawnEnv(AGENT_ID), seed }, async ({ srv }) => {
-    for (const [fall, call] of Object.entries(INIT_FAELLE)) {
+    for (const [fall, call] of Object.entries(INIT_MIT_KLAMMER)) {
       const antwort = await init(srv, call, call.from);
       assert.deepEqual(antwort.body, { error: "intern" }, fall);
       assert.equal(antwort.status, HTTP_SERVER_ERROR, fall);
     }
-    const ok = await init(srv, sauber, sauber.from);
-    assert.equal(ok.status, HTTP_OK, JSON.stringify(ok.body));
+    for (const [fall, call] of Object.entries(INIT_OHNE_KLAMMER)) {
+      const antwort = await init(srv, call, call.from);
+      assert.equal(antwort.status, HTTP_OK, `${fall} ohne Klammer: ${JSON.stringify(antwort.body)}`);
+    }
   });
 });
 
-const eingehenderAnruf = (nummer, language) => {
+const eingehenderAnruf = (nummer, language, tenantId = "owner") => {
   const [call] = spawnSeedWartenderElCall({
-    callId: `call_klammer_in_${language}`,
+    callId: `call_klammer_in_${tenantId}_${language}`,
     bindungsToken: token(nummer),
     answeredVorS: ANNAHME_VOR_S,
   }).calls;
-  return { ...call, language };
+  return { ...call, language, tenantId };
 };
 
 async function rueckfall(srv, call) {
@@ -244,11 +254,12 @@ async function rueckfall(srv, call) {
 
 test("eingehend: Klammer in der Begruessung bricht den Webhook nicht ab, es spricht der technische Abbruchsatz mit KI-Kennzeichnung zuerst", { timeout: ZEITGRENZE_MS }, async () => {
   const calls = [eingehenderAnruf(5, "de"), eingehenderAnruf(6, "en")];
+  const ohneKlammer = eingehenderAnruf(9, "de", "t_sauber");
   const seed = {
     ...seedState({
-      tenants: [{ id: "owner", status: "active", ownerName: NAME_MIT_KLAMMER, firstName: "Jonas" }],
+      tenants: [{ id: "owner", status: "active", ownerName: NAME_MIT_KLAMMER, firstName: "Jonas" }, mandant("t_sauber", {})],
     }),
-    calls,
+    calls: [...calls, ohneKlammer],
   };
   const env = (anbieterEnv) => ({
     ...elInboundInitSpawnEnv(AGENT_ID),
@@ -269,6 +280,8 @@ test("eingehend: Klammer in der Begruessung bricht den Webhook nicht ab, es spri
       anfragen.filter((pfad) => pfad.startsWith(TTS_PFAD)),
       [],
     );
+    const angenommen = await init(srv, ohneKlammer, ohneKlammer.to);
+    assert.equal(angenommen.status, HTTP_OK, `ohne Klammer: ${JSON.stringify(angenommen.body)}`);
   });
 });
 
