@@ -25,6 +25,14 @@ export const ERSATZ_VORGABEN = Object.freeze({
   PORT: "0",
 });
 
+const HUNDERTMAL_SCHNELLER = (pausenMs) =>
+  `const echt = globalThis.setTimeout; globalThis.setTimeout = (schritt, ms, ...rest) => echt(schritt, ${JSON.stringify(pausenMs)}.includes(ms) ? ms / 100 : ms, ...rest);`;
+
+const nurDiesePausenKuerzen = (...pausenMs) => ({ NODE_OPTIONS: `--import=data:text/javascript,${encodeURIComponent(HUNDERTMAL_SCHNELLER(pausenMs))}` });
+
+export const KURZE_ZUSTELLPAUSEN = Object.freeze(nurDiesePausenKuerzen(1000));
+export const KURZE_STRIPE_PAUSEN = Object.freeze(nurDiesePausenKuerzen(50, 500, 2000, 5000, 15_000));
+
 const beendet = (kind) => kind.exitCode !== null || kind.signalCode !== null;
 
 function beende(kind) {
