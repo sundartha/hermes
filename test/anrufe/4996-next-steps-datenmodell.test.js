@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { normalizeCallResult } from "../../src/begriffe/call-result.ts";
+import { aufgabenText, normalizeCallResult } from "../../src/begriffe/call-result.ts";
 
 const HOECHSTENS_SCHRITTE = 8;
 const HOECHSTENS_ZEICHEN = 200;
@@ -92,3 +92,12 @@ for (const [eingabe, erwartet] of zeitpunkte) {
     assert.equal(card.nextSteps[0].until, erwartet);
   });
 }
+
+for (const { angabe, until, erwartet } of [
+  { angabe: "ohne Frist", until: null, erwartet: "Papiere abgeben." },
+  { angabe: "mit einem Tag", until: "2026-03-06", erwartet: "Papiere abgeben. (2026-03-06)" },
+  { angabe: "mit Tag und Uhrzeit", until: "2026-03-10T14:30", erwartet: "Papiere abgeben. (2026-03-10 14:30)" },
+])
+  test(`Die Aufgabe zu einem naechsten Schritt ${angabe} lautet „${erwartet}“`, () => {
+    assert.equal(aufgabenText({ what: "Papiere abgeben.", until }), erwartet);
+  });

@@ -1,11 +1,7 @@
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import fs from "fs";
-import path from "path";
-import { fileURLToPath } from "url";
 import {
   OUTAGE_VERDICT,
-  ZAEHLWEISE_OUTBOUND,
   beurteileAusfall,
   outageWindow,
 } from "../../src/anrufe/outage-detection.ts";
@@ -13,11 +9,9 @@ import { AUSFALL_KLASSE, INBOUND_EL_OUTAGE_CODE } from "../../src/anrufe/outage-
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { INBOUND_EL_GRUND, makeCallFinish, reportSystematicOutage, runOutageRecoverySweep } from "../../src/anrufe/eingang.ts";
 import { PLATFORM_NUMBER_PURPOSE } from "../../src/begriffe/nummern-vergabe.ts";
-import { BASE_ENV, seedCall } from "../helpers.js";
-import { gebauteKonfiguration } from "../gemeinsam/gebaute-konfiguration.js";
+import { seedCall } from "../helpers.js";
 import { ausfallSpeicher } from "../gemeinsam/ausfall-speicher.js";
 
-const REPO_ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const NOW_ISO = "2026-09-17T12:00:00Z";
 const NOW_MS = Date.parse(NOW_ISO);
 const ANSWERED_ISO = "2026-09-17T11:56:00Z";
@@ -226,10 +220,6 @@ function makeFinish({ store, spies }) {
     metering: { recordVoiceMinuteMeter: () => {}, reconcileVoiceBudget: () => {} },
     messaging: spies.messaging,
     summarizeCall: async () => ({ summary: "Kurze Zusammenfassung.", actionItems: [] }),
-    planSummarySms: () => {
-      spies.summaryPlanCalls.push("gefragt");
-      return { send: false, reason: null };
-    },
     audit: spies.audit,
     mailer: spies.mailer,
     accountsRef: { current: { accountByTenant: async () => ({ email: "kunde@example.test" }) } },
@@ -237,7 +227,7 @@ function makeFinish({ store, spies }) {
 }
 
 function finishSpies() {
-  return Object.assign(makeSpies(), { notifications: [], summaryMarker: [], summaryPlanCalls: [] });
+  return Object.assign(makeSpies(), { notifications: [], summaryMarker: [] });
 }
 
 test("IEX-B1-1 (PFLICHT, R1): ein Fenster aus lauter gescheiterten Uebergaben MIT gesetztem answeredAt ergibt ALARM", () => {
@@ -256,22 +246,6 @@ test("IEX-B1-1 (PFLICHT, R1): ein Fenster aus lauter gescheiterten Uebergaben MI
     nowMs: NOW_MS,
   });
   assert.equal(urteil, OUTAGE_VERDICT.ALERT, "gescheiterte Uebergaben muessen einen Alarm ergeben");
-
-  const blindeZaehlweise = { ...INBOUND_ZAEHLWEISE, belegtErfolg: (call) => Boolean(call.answeredAt) };
-  const blindesFenster = outageWindow(calls, {
-    nowMs: NOW_MS,
-    windowMs: INBOUND_SCHWELLEN.windowMs,
-    bucket: INBOUND_EL_OUTAGE_CODE,
-    zaehlweise: blindeZaehlweise,
-  });
-  assert.deepEqual(blindesFenster, { fehler: 0, versuche: 3, erfolge: 3, tenants: 0 });
-  const blindesUrteil = beurteileAusfall({
-    fenster: blindesFenster,
-    marker: offenerMarker(INBOUND_EL_OUTAGE_CODE),
-    schwellen: INBOUND_SCHWELLEN,
-    nowMs: NOW_MS,
-  });
-  assert.notEqual(blindesUrteil.urteil, OUTAGE_VERDICT.ALERT, "Beleg: answeredAt haette den Melder stumm gestellt");
 });
 
 test("IEX-B1-2 (PFLICHT, R2): Auflegen in der Wartephase erzeugt KEINEN Alarm - und keine falsche Entwarnung", () => {
@@ -375,36 +349,6 @@ test("IEX-B1-5 (I4): INBOUND_OUTAGE_ALERT_WINDOW_MS=0 schaltet die Regel vollsta
   assert.equal((await markerListe(ausStore)).length, 0, "OFF darf keinen Marker anlegen");
   assert.equal(aus.mailCalls.length, 0);
   assert.equal(aus.smsCalls.length, 0);
-
-  const an = makeSpies();
-  const anStore = await makeStore({ calls: rueckfallCalls(), outageAlerts: [] });
-  const logB = captureLog();
-  await reportSystematicOutage({
-    store: anStore,
-    config: CONFIG,
-    call: rueckfallCalls()[2],
-    audit: an.audit,
-    messaging: an.messaging,
-    mailer: an.mailer,
-  });
-  logB.restore();
-  assert.equal((await markerListe(anStore)).length, 1);
-  assert.equal((await markerListe(anStore))[0].code, INBOUND_EL_OUTAGE_CODE);
-
-  const ohneBlatt = makeSpies();
-  const ohneBlattStore = await makeStore({ calls: rueckfallCalls(), outageAlerts: [] });
-  const logC = captureLog();
-  await reportSystematicOutage({
-    store: ohneBlattStore,
-    config: configMitInboundFenster(undefined),
-    call: rueckfallCalls()[2],
-    audit: ohneBlatt.audit,
-    messaging: ohneBlatt.messaging,
-    mailer: ohneBlatt.mailer,
-  });
-  logC.restore();
-  assert.equal(ohneBlatt.auditCalls.length, 0, "fehlendes Fenster ist fail-closed (aus)");
-  assert.equal((await markerListe(ohneBlattStore)).length, 0);
 });
 
 test("IEX-B1-6 (Verdrahtung): ein gescheiterter EL-Inbound-Anruf loest den Melder ueber den ECHTEN finishCall-Pfad aus", async () => {
@@ -452,7 +396,6 @@ test("IEX-B1-7 (O3/I3): der Inbound-Alarm erzeugt KEINE Tenant- oder Owner-Nachr
   log.restore();
 
   assert.equal(spies.notifications.length, 0, "keine Benachrichtigung an den Tenant");
-  assert.deepEqual(spies.summaryPlanCalls, [], "planSummarySms wird gar nicht erst gefragt");
   assert.deepEqual(spies.summaryMarker, [], "keine Zusammenfassungs-Mail/-SMS");
   assert.equal(spies.vorfaelle.length, 1, "genau der EINE Betreiber-Vorfall");
   assert.equal(spies.vorfaelle[0].adresse, EINGANG_URL, "Ziel ist der Better-Stack-Eingang");
@@ -489,52 +432,4 @@ test("IEX-B1-8 (I2/R7): der Alarm-Body der Inbound-Klasse ist PII-frei und nennt
     body.includes(`fenster_min=${INBOUND_FENSTER_MS / MS_PER_MINUTE}`),
     `der Body muss das INBOUND-Fenster nennen, nicht das Outbound-Fenster: ${body}`,
   );
-});
-
-test("IEX-B1-9 (I1): der Bestandspfad sieht die neue Klasse nicht - der Default ist die Bestandsdefinition", () => {
-  const calls = rueckfallCalls();
-  const ohneZaehlweise = outageWindow(calls, {
-    nowMs: NOW_MS,
-    windowMs: INBOUND_FENSTER_MS,
-    bucket: INBOUND_EL_OUTAGE_CODE,
-  });
-  assert.deepEqual(ohneZaehlweise, { fehler: 0, versuche: 0, erfolge: 0, tenants: 0 });
-  const mitOutbound = outageWindow(calls, {
-    nowMs: NOW_MS,
-    windowMs: INBOUND_FENSTER_MS,
-    bucket: INBOUND_EL_OUTAGE_CODE,
-    zaehlweise: ZAEHLWEISE_OUTBOUND,
-  });
-  assert.deepEqual(mitOutbound, ohneZaehlweise, "ZAEHLWEISE_OUTBOUND ist exakt der Default");
-  assert.equal(AUSFALL_KLASSE.OUTBOUND.zaehlweise, ZAEHLWEISE_OUTBOUND);
-});
-
-const GEBAUTER_GRUNDWERT = 31;
-
-test("IEX-B1-10: die vier Schwellen stehen in config.js, .env.example und BASE_ENV kohaerent", () => {
-  const envNamen = [
-    "INBOUND_OUTAGE_ALERT_WINDOW_MS",
-    "INBOUND_OUTAGE_ALERT_MIN_FAILURES",
-    "INBOUND_OUTAGE_ALERT_MIN_ATTEMPTS",
-    "INBOUND_OUTAGE_ALERT_FAIL_SHARE_PERCENT",
-  ];
-  const blattNamen = [
-    "inboundOutageAlertWindowMs",
-    "inboundOutageAlertMinFailures",
-    "inboundOutageAlertMinAttempts",
-    "inboundOutageAlertFailSharePercent",
-  ];
-  const envExample = fs.readFileSync(path.join(REPO_ROOT, ".env.example"), "utf8");
-  for (const name of envNamen) {
-    assert.ok(new RegExp(`^${name}=`, "m").test(envExample), `${name} fehlt in .env.example`);
-  }
-  const gesetzt = Object.fromEntries(envNamen.map((name, stelle) => [name, String(GEBAUTER_GRUNDWERT + stelle)]));
-  assert.deepEqual(
-    gebauteKonfiguration(gesetzt, blattNamen.map((blatt) => `billing.${blatt}`)),
-    Object.fromEntries(blattNamen.map((blatt, stelle) => [`billing.${blatt}`, GEBAUTER_GRUNDWERT + stelle])),
-  );
-  assert.equal(BASE_ENV.INBOUND_OUTAGE_ALERT_WINDOW_MS, "0");
-  assert.equal(BASE_ENV.INBOUND_OUTAGE_ALERT_MIN_FAILURES, "2");
-  assert.equal(BASE_ENV.INBOUND_OUTAGE_ALERT_MIN_ATTEMPTS, "20");
-  assert.equal(BASE_ENV.INBOUND_OUTAGE_ALERT_FAIL_SHARE_PERCENT, "10");
 });

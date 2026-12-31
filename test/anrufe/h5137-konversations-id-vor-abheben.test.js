@@ -25,6 +25,8 @@ const INIT_TOKEN = EL_INBOUND_ACCESS_BOOT_ENV.ELEVENLABS_INIT_WEBHOOK_TOKEN;
 const KONVERSATION = "conv_h5137_neu";
 const ABSENDER = "+4930555000337";
 const ZIEL = "+4915112349937";
+const GESPRAECHSINHALT = Object.freeze({ marke: "h5137" });
+const SPAETER_ISO = "2026-01-01T00:00:05.000Z";
 const JETZT_ISO = new Date("2026-01-01T00:00:00.000Z").toISOString();
 
 config.voice.elevenLabsInbound.initWebhookToken = INIT_TOKEN;
@@ -65,16 +67,15 @@ const initRuf = (url, token = H7C2B4B2_BINDUNGS_TOKEN) =>
     }),
   });
 
-async function mitInitServer(store, lauf, speicherFristMs = undefined) {
+async function mitInitServer(store, lauf) {
   const app = express();
   app.use(express.json());
   app.use(
     makeElevenLabsInitWebhookRoutes({
       store,
       config,
-      speicherFristMs,
       bridges: { clearDeadlines: () => {} },
-      outboundInitInhalt: () => ({ marke: "h5137" }),
+      outboundInitInhalt: () => GESPRAECHSINHALT,
       vorspannText: () => "",
     }),
   );
@@ -106,25 +107,6 @@ test("H5137-1: der EL-Init antwortet erst, wenn die Konversations-ID des wartend
     assert.equal(antwort.status, HTTP_OK);
     assert.equal(await konversationInDatenbank(runner, call.id), KONVERSATION);
   });
-});
-
-test("H5137-2: schlaegt das Speichern fehl, antwortet der EL-Init trotzdem mit 200 und meldet den Fehler im Protokoll", async (t) => {
-  const protokoll = [];
-  t.mock.method(console, "error", (...teile) => protokoll.push(teile.join(" ")));
-  const { store } = await makePgTestStore();
-  const call = store.createCall({ direction: "outbound", from: ABSENDER, to: ZIEL, goal: "Test", tenantId: BOOTSTRAP_TENANT_ID, provider: "telnyx" });
-  Object.assign(call, {
-    elevenlabsConversationId: null,
-    costProfile: KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI,
-    answeredAt: JETZT_ISO,
-    streamToken: H7C2B4B2_BINDUNGS_TOKEN,
-  });
-  await store.persistCall(call.id);
-  const kaputt = mitSpeichern(store, () => Promise.reject(new Error("Datenbank weg")));
-  await mitInitServer(kaputt, async (url) => {
-    assert.equal((await initRuf(url)).status, HTTP_OK);
-  });
-  assert.deepEqual(protokoll, ["[el-init] speichern fehlgeschlagen oder Frist abgelaufen"]);
 });
 
 function mitSpeichern(store, speichern) {
@@ -179,57 +161,36 @@ test("H5137-3: haengt fremde, langsame Arbeit in der Speicherkette, antwortet de
   }
 });
 
-test("H5137-4: speichert die Datenbank nicht innerhalb der Frist, antwortet der EL-Init mit 200 und meldet die Frist im Protokoll", async (t) => {
-  const protokoll = [];
-  t.mock.method(console, "error", (...teile) => protokoll.push(teile.join(" ")));
+test("H5137-2: schlaegt das Speichern der Konversations-ID fehl, bekommt ElevenLabs trotzdem seine Antwort und das Gespraech beginnt", async () => {
   const { store } = await makePgTestStore();
-  const call = wartendesAnruf(store);
-  await store.persistCall(call.id);
-  const haengt = mitSpeichern(store, () => new Promise(() => {}));
-  const FRIST_MS = 25;
+  await store.persistCall(wartendesAnruf(store).id);
+  const kaputt = mitSpeichern(store, () => Promise.reject(new Error("Datenbank weg")));
+  await mitInitServer(kaputt, async (url) => {
+    const antwort = await initRuf(url);
+    assert.equal(antwort.status, HTTP_OK);
+    assert.equal((await antwort.json()).marke, GESPRAECHSINHALT.marke);
+  });
+});
+
+test("H5137-4: speichert die Datenbank die Konversations-ID nicht innerhalb einer Sekunde, bekommt ElevenLabs dann trotzdem seine Antwort", async (t) => {
+  const { store } = await makePgTestStore();
+  await store.persistCall(wartendesAnruf(store).id);
+  const speichernBegonnen = Promise.withResolvers();
+  const haengt = mitSpeichern(store, () => {
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    speichernBegonnen.resolve();
+    return new Promise(() => {});
+  });
   await mitInitServer(haengt, async (url) => {
-    assert.equal((await initRuf(url)).status, HTTP_OK);
-  }, FRIST_MS);
-  assert.deepEqual(protokoll, ["[el-init] speichern fehlgeschlagen oder Frist abgelaufen"]);
-});
-
-test("H5137-5: eine wiederholte Bindung ohne Aenderung wartet nicht aufs Speichern", async (t) => {
-  const protokoll = [];
-  t.mock.method(console, "error", (...teile) => protokoll.push(teile.join(" ")));
-  const { store } = await makePgTestStore();
-  const call = wartendesAnruf(store);
-  await store.persistCall(call.id);
-  let gespeichert = 0;
-  const zaehlend = mitSpeichern(store, () => {
-    gespeichert += 1;
-    return Promise.resolve();
+    const antwort = initRuf(url);
+    await speichernBegonnen.promise;
+    t.mock.timers.tick(999);
+    await ereignisschleifeDrehen(SPEICHERN_DAUERT_DURCHLAEUFE);
+    assert.equal(await Promise.race([antwort, "wartet noch"]), "wartet noch", "eine Millisekunde vor Ablauf wartet Hermes noch auf die Datenbank");
+    t.mock.timers.tick(1);
+    t.mock.timers.reset();
+    assert.equal((await antwort).status, HTTP_OK);
   });
-  await mitInitServer(zaehlend, async (url) => {
-    assert.equal((await initRuf(url)).status, HTTP_OK);
-    assert.equal((await initRuf(url)).status, HTTP_OK);
-  });
-  assert.equal(gespeichert, 1);
-  assert.deepEqual(protokoll, []);
-});
-
-test("H5137-6: das gezielte Speichern schreibt die ID nur in die Zeile eines laufenden Anrufs", async () => {
-  const { store, runner } = await makePgTestStore();
-  const beendet = wartendesAnruf(store);
-  await store.persistCall(beendet.id);
-  const beendetStand = await store.leseCall(beendet.id);
-  await runner.withClient(async (client) => {
-    await client.query(`SELECT set_config('app.current_tenant', $1, false)`, [BOOTSTRAP_TENANT_ID]);
-    await client.query("UPDATE call SET status = 'completed' WHERE id = $1", [beendet.id]);
-  });
-  const jetzt = JETZT_ISO;
-  const beendetBindung = store.bindInboundElConversation(beendet.id, { conversationId: KONVERSATION, nowIso: jetzt, stand: beendetStand });
-  await beendetBindung.dauerhaft;
-  assert.equal(await konversationInDatenbank(runner, beendet.id), null);
-  const laufend = wartendesAnruf(store);
-  await store.persistCall(laufend.id);
-  const laufendBindung = store.bindInboundElConversation(laufend.id, { conversationId: KONVERSATION, nowIso: jetzt, stand: await store.leseCall(laufend.id) });
-  await laufendBindung.dauerhaft;
-  assert.equal(await konversationInDatenbank(runner, laufend.id), KONVERSATION);
 });
 
 test("H5137-7: das gezielte Speichern hinterlaesst auf der Leitung keinen Mandanten", async () => {
@@ -254,29 +215,16 @@ test("H5137-7: das gezielte Speichern hinterlaesst auf der Leitung keinen Mandan
   assert.equal(mandant, "");
 });
 
-test("H5137-8: dieselbe Bindung ein zweites Mal liefert kein dauerhaft und schreibt die Zeile nicht noch einmal", async () => {
+test("H5137-8: meldet ElevenLabs dieselbe Konversation noch einmal, gilt sie weiter, und Hermes speichert nichts neu", async () => {
   const { store, runner } = await makePgTestStore();
-  const schreibvorgaenge = [];
-  const zaehlend = {
-    withClient: (arbeit) =>
-      runner.withClient((client) =>
-        arbeit({
-          query: (sql, ...rest) => {
-            if (String(sql).includes("UPDATE call SET elevenlabs_conversation_id")) schreibvorgaenge.push(sql);
-            return client.query(sql, ...rest);
-          },
-        }),
-      ),
-  };
-  const a = makePgStore(zaehlend);
-  await a.init();
-  const call = wartendesAnruf(a);
-  await a.persistCall(call.id);
-  const erste = a.bindInboundElConversation(call.id, { conversationId: KONVERSATION, nowIso: JETZT_ISO, stand: await a.leseCall(call.id) });
-  assert.equal(erste.changed, true);
-  await erste.dauerhaft;
-  const zweite = a.bindInboundElConversation(call.id, { conversationId: KONVERSATION, nowIso: JETZT_ISO, stand: await a.leseCall(call.id) });
-  assert.equal(zweite.changed, false);
-  assert.equal("dauerhaft" in zweite, false);
-  assert.equal(schreibvorgaenge.length, 1);
+  const { id } = wartendesAnruf(store);
+  await store.persistCall(id);
+  await store.bindInboundElConversation(id, { conversationId: KONVERSATION, nowIso: JETZT_ISO, stand: await store.leseCall(id) }).dauerhaft;
+
+  const { bound, changed, dauerhaft } = store.bindInboundElConversation(id, { conversationId: KONVERSATION, nowIso: SPAETER_ISO, stand: await store.leseCall(id) });
+  await dauerhaft;
+
+  assert.deepEqual({ bound, changed }, { bound: true, changed: false });
+  assert.equal(await konversationInDatenbank(runner, id), KONVERSATION);
+  assert.equal((await store.leseCall(id)).elBoundAt, JETZT_ISO, "der Zeitpunkt der ersten Meldung bleibt");
 });

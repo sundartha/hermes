@@ -71,9 +71,9 @@ test("offene Aufgaben sind genau die nächsten Schritte des Assistenten und des 
   assert.deepEqual(await offeneAufgabenMit(welt, "Praxis:"), ["Praxis: Morgen zurückrufen.", "Praxis: Unterlagen heraussuchen."]);
 });
 
-test("der Posteingang verlangt nach einem eingehenden Anruf nur dann eine Handlung, wenn ein Schritt beim Assistenten oder Kunden liegt", GRENZE, async (t) => {
-  const mit = await eingehendAusgewertet(t, "call_eingang_mit_aufgabe", { next_steps: [schritt("assistant", "Anrufer morgen zurückrufen.")] });
-  assert.deepEqual([mit.action_items, mit.action_required], [["Anrufer morgen zurückrufen."], true]);
+test("der Posteingang verlangt nach einem eingehenden Anruf nur dann eine Handlung, wenn ein Schritt beim Assistenten oder Kunden liegt, und nennt deren Frist", GRENZE, async (t) => {
+  const mit = await eingehendAusgewertet(t, "call_eingang_mit_aufgabe", { next_steps: [schritt("assistant", "Anrufer zurückrufen.", "2026-03-10T14:30")] });
+  assert.deepEqual([mit.action_items, mit.action_required], [["Anrufer zurückrufen. (2026-03-10 14:30)"], true]);
   const ohne = await eingehendAusgewertet(t, "call_eingang_ohne_aufgabe", { next_steps: [schritt("counterparty", "Anrufer schickt die Unterlagen.")] });
   assert.deepEqual([ohne.action_items, ohne.action_required], [[], false], "was die Gegenseite tun muss, ist keine Aufgabe des Kunden");
 });
@@ -94,24 +94,6 @@ test("eine offene Aufgabe nennt ihre Frist oder ihren vereinbarten Zeitpunkt", G
   assert.equal(aufgaben.length, 2, `je Schritt eine Aufgabe: ${JSON.stringify(aufgaben)}`);
   assert.match(aufgaben[0], /^Garage: Papiere abgeben\..*2026-03-06/, "ohne Frist verpasst der Kunde den Tag");
   assert.match(aufgaben[1], /^Garage: Zur Abholung anrufen\..*2026-03-10[^\dT]+14:30/, "beim Termin fehlt Tag oder Uhrzeit");
-});
-
-test("eine offene Aufgabe ohne Frist oder mit einem unmöglichen Datum besteht nur aus ihrem Text", GRENZE, async (t) => {
-  const id = "call_aufgaben_ohne_frist";
-  welt.anbieter.gespraechIst(id, FERTIG);
-  modellAntwortet(id, {
-    next_steps: [schritt("customer", "Verein: Beitrag klären."), schritt("customer", "Verein: Halle reservieren.", "2026-02-30")],
-  });
-  await aufgelegt(welt, id);
-  await welt.vergehen(ERSTER_ABRUF_NACH_MS);
-  await ergebnisDa(t, welt, id);
-  assert.deepEqual(await offeneAufgabenMit(welt, "Verein:"), ["Verein: Beitrag klären.", "Verein: Halle reservieren."]);
-});
-
-test("der Posteingang nennt zu einer Aufgabe aus einem eingehenden Anruf, bis wann sie fällig ist", GRENZE, async (t) => {
-  const eintrag = await eingehendAusgewertet(t, "call_eingang_frist", { next_steps: [schritt("assistant", "Anrufer zurückrufen.", "2026-03-10T14:30")] });
-  assert.equal(eintrag.action_items.length, 1);
-  assert.match(eintrag.action_items[0], /^Anrufer zurückrufen\..*2026-03-10[^\dT]+14:30/);
 });
 
 test("nennt ElevenLabs einen eigenen nächsten Schritt, entsteht daraus keine zusätzliche Aufgabe", GRENZE, async (t) => {

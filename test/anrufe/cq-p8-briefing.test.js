@@ -70,6 +70,11 @@ server = http.createServer((req, res) => {
       );
       return;
     }
+    if (mode === "nurText") {
+      res.setHeader("content-type", "application/json");
+      res.end(JSON.stringify({ ...anthropicToolMessage({}, nextUsage), content: [{ type: "text", text: "nur Text" }], stop_reason: "end_turn" }));
+      return;
+    }
     if (mode === "schweigt") {
       anfrageAngekommen.resolve();
       return;
@@ -184,7 +189,19 @@ test("B6 D8: das entfallene Feld on_out_of_scope fällt aus dem Mandat; war es d
   nextToolInput = { ...FULL_BRIEFING_INPUT, mandate: { on_out_of_scope: "accept_best" } };
   const onlyAcceptBest = await fetchPrecallBriefing(briefingArgs());
   assert.equal(onlyAcceptBest.mandate, null);
+  assert.equal(onlyAcceptBest.context.summary, FULL_BRIEFING_INPUT.summary, "der uebrige Hintergrund bleibt erhalten");
 });
+
+for (const { name, antwort } of [
+  { name: "nur Text", antwort: { mode: "nurText" } },
+  { name: "ein leeres Objekt", antwort: { input: {} } },
+  { name: "eine Liste", antwort: { input: [1, 2] } },
+])
+  test(`Antwortet das Modell mit ${name}, gibt es keinen Hintergrund`, async () => {
+    mode = antwort.mode ?? "toolUse";
+    nextToolInput = antwort.input;
+    assert.equal(await fetchPrecallBriefing(briefingArgs()), null);
+  });
 
 test("B7 Kostenbuchung (P7a): 1M Input-Token buchen zur Sonnet-Rate, nicht zur Haiku-Rate", async () => {
   nextUsage = { input_tokens: 1_000_000, output_tokens: 0 };

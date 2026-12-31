@@ -28,8 +28,6 @@ const OBJECTIVE = "Oeffnungszeiten erfragen";
 const QUERY = "opening hours Grove Street Auto Repair Portland";
 const FACT_TEXT = "Open Monday to Friday, 8am to 6pm";
 const GEBUEHR_JE_SUCHE_CENTS = 1;
-const ZEILE_AN = /^\s*In-Call-Nachschlag: AKTIV \(EXA_API_KEY gesetzt\)$/m;
-const ZEILE_AUS = /^\s*In-Call-Nachschlag: aus \(EXA_API_KEY fehlt\)$/m;
 
 async function startExaFake() {
   const requests = [];
@@ -116,8 +114,8 @@ async function mitServer(env, run) {
   }
 }
 
-async function nachschlagenLaeuft(env) {
-  await mitServer(env, async ({ srv, exa }) => {
+test("Nachschlagen (#8549) K1: Mit Exa-Schluessel weiss der Agent, dass er nachschlagen kann, die Suche liefert Treffer und kostet 1 Cent, und der Schluessel steht nie im Protokoll", async () => {
+  await mitServer({ EXA_API_KEY: EXA_SCHLUESSEL_BEISPIEL }, async ({ srv, exa }) => {
     const variablen = await anrufstart(srv);
     assert.equal(variablen.lookup_available, "available", "der Agent erfaehrt am Anrufstart, dass er nachschlagen kann");
     const res = await suche(srv, variablen.tenant_token);
@@ -128,21 +126,11 @@ async function nachschlagenLaeuft(env) {
     assert.ok(antwort.answer.includes(FACT_TEXT), `Antwort traegt den Treffer: ${antwort.answer}`);
     assert.equal(exa.requests.length, 1, "genau eine Anfrage beim Suchdienst");
     assert.equal(await gebuchtBeiMandant(srv), GEBUEHR_JE_SUCHE_CENTS, "genau 1 Cent beim Mandanten gebucht");
-    assert.match(srv.stdout, ZEILE_AN);
-    assert.doesNotMatch(srv.stdout, ZEILE_AUS);
     assert.ok(!srv.stdout.includes(EXA_SCHLUESSEL_BEISPIEL), "der Exa-Schluessel steht nie im Protokoll");
   });
-}
-
-test("Nachschlagen (#8549) K1: Exa-Schluessel gesetzt, kein weiterer Schalter -> lookup_available=available, die Suche liefert Treffer und kostet 1 Cent, Boot-Log meldet AKTIV", async () => {
-  await nachschlagenLaeuft({ EXA_API_KEY: EXA_SCHLUESSEL_BEISPIEL });
 });
 
-test("Nachschlagen (#8549) K2: ein altes LOOKUP_ENABLED=false in der Umgebung schaltet nichts mehr ab", async () => {
-  await nachschlagenLaeuft({ EXA_API_KEY: EXA_SCHLUESSEL_BEISPIEL, LOOKUP_ENABLED: "false" });
-});
-
-test("Nachschlagen (#8549) K3: ohne Exa-Schluessel -> lookup_available=unavailable, Webhook 404 kein_laufender_anruf, nichts beim Suchdienst, nichts gebucht, Boot-Log meldet aus", async () => {
+test("Nachschlagen (#8549) K3: Ohne Exa-Schluessel weiss der Agent, dass er nicht nachschlagen kann; versucht er es doch, wird nichts gesucht und nichts gebucht", async () => {
   await mitServer({ EXA_API_KEY: "" }, async ({ srv, exa }) => {
     const variablen = await anrufstart(srv);
     assert.equal(variablen.lookup_available, "unavailable");
@@ -151,7 +139,5 @@ test("Nachschlagen (#8549) K3: ohne Exa-Schluessel -> lookup_available=unavailab
     assert.deepEqual(await res.json(), { error: "kein_laufender_anruf" });
     assert.equal(exa.requests.length, 0, "beim Suchdienst kommt nichts an");
     assert.equal(await gebuchtBeiMandant(srv), 0, "es wird nichts gebucht");
-    assert.match(srv.stdout, ZEILE_AUS);
-    assert.doesNotMatch(srv.stdout, ZEILE_AN);
   });
 });

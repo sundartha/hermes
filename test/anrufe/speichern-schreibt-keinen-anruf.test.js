@@ -8,7 +8,7 @@ const MANDANT = "t_6759_h5_speichern";
 const MANDANT_SETZEN_SQL = "SELECT set_config('app.current_tenant', $1, false)";
 const ZEILE_SQL = `SELECT status, twilio_sid, answered_at, ended_at, assistant_id, telnyx_conversation_id,
   answered_unclear_reason, bridged_at, summary, call_control_id, el_call_control_id,
-  elevenlabs_conversation_id, sip_call_id, from_actual_e164, from_source, lookup_log FROM call WHERE id = $1`;
+  elevenlabs_conversation_id, sip_call_id, el_fallback_at, from_actual_e164, from_source, lookup_log FROM call WHERE id = $1`;
 
 const KOPIE_AENDERUNG = Object.freeze({
   twilioSid: "CA-nur-in-der-kopie",
@@ -21,6 +21,7 @@ const KOPIE_AENDERUNG = Object.freeze({
   elCallControlId: "cc-el-nur-in-der-kopie",
   elevenlabsConversationId: "conv-nur-in-der-kopie",
   sipCallId: "otb_nur_in_der_kopie",
+  elFallbackAt: "2026-12-10T08:03:00.000Z",
   fromActualE164: "+4930555026760",
   fromSource: "provider_measured",
   lookupLog: [{ seq: 0, query: "nur in der Kopie", dauerMs: null, ok: null, factCount: null }],
@@ -169,4 +170,3 @@ test("Speichern H5-8: fehlt die Zeile des Anrufs beim Speichern der Auflege-Kenn
   await a.recordCallControlId(callId, AUFLEGE_KENNUNG);
   assert.equal(a.anrufHierBewacht(callId), false);
 });
-

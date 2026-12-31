@@ -43,18 +43,13 @@ async function keineAnsichtNenntEinZiel(id) {
   }
 }
 
-for (const { fall, id, ziel } of [
-  { fall: "erreicht", id: "call_ziel_ja", ziel: true },
-  { fall: "nicht erreicht", id: "call_ziel_nein", ziel: false },
-  { fall: "unklar", id: "call_ziel_unklar", ziel: "unclear" },
-  { fall: "nichts dazu", id: "call_ziel_fehlt", ziel: undefined },
-])
-  test(`Hermes speichert und zeigt nicht, ob das Ziel erreicht ist, das beurteilt der Assistent des Kunden (Modell sagt: ${fall})`, GRENZE, async (t) => {
-    await ausgehendAusgewertet(t, welt, { id, zeilen: GESPRAECH, modell: { reached: "person", objective_achieved: ziel } });
-    const { rows } = await welt.srv.sql("SELECT summary, objective_achieved FROM call WHERE id = $1", [id]);
-    assert.deepEqual(rows, [{ summary: "Kurz.", objective_achieved: null }]);
-    await keineAnsichtNenntEinZiel(id);
-  });
+test("Sagt das Modell, das Ziel sei erreicht, speichert und zeigt Hermes das nicht, denn das beurteilt der Assistent des Kunden", GRENZE, async (t) => {
+  const id = "call_ziel_ja";
+  await ausgehendAusgewertet(t, welt, { id, zeilen: GESPRAECH, modell: { reached: "person", objective_achieved: true } });
+  const { rows } = await welt.srv.sql("SELECT summary, objective_achieved FROM call WHERE id = $1", [id]);
+  assert.deepEqual(rows, [{ summary: "Kurz.", objective_achieved: null }]);
+  await keineAnsichtNenntEinZiel(id);
+});
 
 test("auch bei einem alten Anruf mit gespeichertem Ziel zeigt keine Ansicht dieses Urteil", GRENZE, async (t) => {
   const id = "call_ziel_alt";

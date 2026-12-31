@@ -7,7 +7,7 @@ import { mitEndendemAnruf, rundenDerAbfrage, MCP_ANRUF, MCP_SUMMARY, HALTEZEIT_M
 const ZEITGRENZE_MS = 120_000;
 
 test("zusammenfassung-bei-done: await_call_event antwortet nach der Haltezeit von 22 s auf der Test-Uhr mit none und meldet beim naechsten Abruf done mit Zusammenfassung", { timeout: ZEITGRENZE_MS }, async (t) => {
-  await mitEndendemAnruf(t, {}, async ({ srv, abfrage, beendeAnruf, gibUrteilFrei }) => {
+  await mitEndendemAnruf(t, async ({ srv, abfrage, beendeAnruf, gibUrteilFrei }) => {
     const runden = await rundenDerAbfrage(srv, MCP_ANRUF);
     const ersteAbfrage = abfrage();
     await runden.abwarten(t, 1);
