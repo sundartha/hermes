@@ -21,6 +21,7 @@ const BOT_AUTOR = "github-actions[bot]";
 const TITEL_PRAEFIX = "Wackelig: ";
 const PR_JOBTITEL = /^Wackelig: (?:Abdeckung \d+\/\d+|Mutation \d+\/\d+|Wiederholung \d+\/\d+|Rotprobe)$/;
 const LAEUFE_PRO_SEITE = 100;
+const ARTEFAKTE_PRO_SEITE = 100;
 const ZEITSTEMPEL = /^\S+Z /;
 const DATEI_ZEILE = /^# Subtest: (.+\.test\.[cm]?[jt]s)$/;
 const TEST_ZEILE = /^(\s+)not ok \d+ - (.+?)(?: # .*)?$/;
@@ -156,12 +157,13 @@ function letzterVorfall({ issue, kommentare, ereignisse }) {
   return Math.max(...zeiten.map((zeit) => Date.parse(zeit)));
 }
 
-export function stabilAuswerten({ kandidaten, laeufe, schwelle = STABIL_SCHWELLE }) {
-  const zeiten = laeufe.map(({ created_at }) => Date.parse(created_at));
+export function stabilAuswerten({ kandidaten, laeufe, mitAuswahl, schwelle = STABIL_SCHWELLE }) {
+  const seit = (liste, vorfall) => liste.filter(({ created_at }) => Date.parse(created_at) > vorfall).length;
+  const volle = laeufe.filter(({ id }) => !mitAuswahl.has(id));
   return kandidaten.flatMap(({ nummer, vorfall }) => {
-    const anzahl = zeiten.filter((zeit) => zeit > vorfall).length;
+    const anzahl = seit(volle, vorfall);
     if (anzahl < schwelle) return [];
-    const zahl = anzahl === zeiten.length ? `mindestens ${anzahl}` : String(anzahl);
+    const zahl = seit(laeufe, vorfall) === laeufe.length ? `mindestens ${anzahl}` : String(anzahl);
     return [{ nummer, body: `Stabil: ${zahl} grüne Läufe auf master seit dem letzten Vorfall (Schwellwert ${schwelle}).` }];
   });
 }
@@ -182,6 +184,15 @@ async function masterLaeufe(github, bis, umgebung) {
   }
 }
 
+async function laeufeMitAuswahl(github, bis) {
+  const laeufe = new Set();
+  for (let seite = 1; ; seite += 1) {
+    const { artifacts } = await github.lesen(`/actions/artifacts?name=tests-auswahl&per_page=${ARTEFAKTE_PRO_SEITE}&page=${seite}`);
+    for (const { workflow_run: lauf } of artifacts) laeufe.add(lauf.id);
+    if (artifacts.length === 0 || artifacts.some(({ created_at }) => Date.parse(created_at) <= bis)) return laeufe;
+  }
+}
+
 async function stabilKandidat(github, issue) {
   const [kommentare, ereignisse] = await Promise.all([github.alleSeiten(`/issues/${issue.number}/comments`), github.alleSeiten(`/issues/${issue.number}/events`)]);
   return { nummer: issue.number, vorfall: letzterVorfall({ issue, kommentare, ereignisse }) };
@@ -192,8 +203,10 @@ export async function stabileWacklerSchliessen(github, umgebung = env) {
   const anwaerter = offene.filter((issue) => istBotWackelIssue(issue) && !PR_JOBTITEL.test(issue.title));
   if (anwaerter.length === 0) return;
   const kandidaten = await Promise.all(anwaerter.map((issue) => stabilKandidat(github, issue)));
-  const laeufe = await masterLaeufe(github, Math.min(...kandidaten.map(({ vorfall }) => vorfall)), umgebung);
-  for (const { nummer, body } of stabilAuswerten({ kandidaten, laeufe })) {
+  const bis = Math.min(...kandidaten.map(({ vorfall }) => vorfall));
+  const laeufe = await masterLaeufe(github, bis, umgebung);
+  const mitAuswahl = await laeufeMitAuswahl(github, bis);
+  for (const { nummer, body } of stabilAuswerten({ kandidaten, laeufe, mitAuswahl })) {
     await github.senden(`/issues/${nummer}/comments`, "POST", { body });
     await github.senden(`/issues/${nummer}`, "PATCH", { state: "closed", state_reason: "completed" });
   }
