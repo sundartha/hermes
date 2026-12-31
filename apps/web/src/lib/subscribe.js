@@ -107,6 +107,10 @@ export function wishTime(timestamp) {
   return new Date(timestamp).toLocaleString("de-DE", { dateStyle: "long", timeStyle: "short" });
 }
 
+export function languageName(code) {
+  return new Intl.DisplayNames("de", { type: "language" }).of(code.split("-")[0]);
+}
+
 export function mehrverbrauch({ talkedMinutes, usedMinutes }) {
   if (!(usedMinutes > talkedMinutes)) return "";
   const key = talkedMinutes === 1 ? "konto.mehrverbrauch1" : "konto.mehrverbrauchN";

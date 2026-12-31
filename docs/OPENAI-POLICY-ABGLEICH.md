@@ -570,6 +570,7 @@ alle 6 Stunden, nicht beim Start (`src/zeitsteuerung.js#RETENTION_SWEEP_INTERVAL
 | Eingangs-Eintraege eingehender Anrufe: Anrufernummer, Anliegen | Anruf-Datensatz, `inbox_entry_at` (`src/db/migrations/0001_ausgang.sql#call`), Gesehen-Markierung (`src/store/posteingang-anrufe-sql.ts#abrufen`) | Anruf-Eingang | mit dem Anruf-Datensatz (30 Tage) | OpenAI/ChatGPT (`check_inbox`) |
 | Nutzung und Kosten | Tabellen `usage` (`src/db/migrations/0001_ausgang.sql#usage`), `usage_event` (`src/db/migrations/0001_ausgang.sql#usage_event`), `call_cost_evidence` (`src/db/migrations/0001_ausgang.sql#call_cost_evidence`) (nur Bestand, Hermes schreibt nichts mehr hinein) | Abrechnung, Kostendecke | keine Frist im Code | Zahlungsanbieter (Abrechnung); OpenAI/ChatGPT ueber `get_agent_status`: Zahl der Anrufe (Feld `calls`, `src/mcp/mcp-tools.js#pickAgentStatus.calls`) und Monatsnutzung in Prozent (Feld `planUsagePercent`, `src/mcp/mcp-tools.js#pickAgentStatus.planUsagePercent`), kein Geldbetrag |
 | Kalender | Tabelle `calendar_event` (`src/db/migrations/0001_ausgang.sql#calendar_event`) | Anzeige der naechsten Termine | keine Frist im Code | keiner mehr - das MCP-Kalender-Werkzeug ist entfallen, die Daten bleiben im Store, gehen aber ueber kein Werkzeug mehr nach aussen |
+| Feedback: Text, Sprache, Zeitpunkt; die E-Mail-Adresse des Kontos nur, wenn der Nutzer eine Antwort erlaubt | Tabelle `kundenwunsch` (`src/db/migrations/20261231112015_kundenwunsch_herkunft.sql`), Eingang ueber `send_feedback` (`src/kundenkonto/feedback.ts#makeFeedbackAnnahme`) | Hermes verbessern, Antwort auf Wunsch | 12 Monate, taeglicher Lauf `kundenwunsch` (`docs/AUFBEWAHRUNG.md`) | nur die Betreiber ueber `/app/wuensche`; der Hinweis per E-Mail an sie enthaelt weder Text noch Adresse |
 | Audit-Log | Tabelle `audit_log` (`src/db/migrations/0001_ausgang.sql#audit_log`), append-only (`src/store/audit-store.js#makeAuditStore`) | Nachvollziehbarkeit sicherheitsrelevanter Aktionen | keine Frist im Code | - |
 
 ### Empfaenger laut Code
@@ -616,6 +617,7 @@ im Abschnitt "Minimale Antworten" behandelt.
 | `check_inbox` | je Eintrag `call_id`, `caller`, `at`, `result_summary`, `result_pending`, `reached`, `counterparty_answer`, `next_steps`, `no_next_steps`, `action_items`, `action_required`; dazu `remaining` (`src/store/state-ops.js#inboxEntryView`) | Eingangs-Eintraege, Zusammenfassung und Ergebnis, Aufgaben |
 | `list_action_items` | Text je offener Aufgabe (`src/mcp/mcp-tools.js#actionItemsText`) | Aufgaben |
 | `get_agent_status` | `number`, `owner`, `calls`, `planUsagePercent`, `permissions` (`src/mcp/mcp-tools.js#pickAgentStatus`) | Rufnummer des Assistenten, Mandant (Name des Auftraggebers), Nutzung und Kosten, Einstellungen |
+| `send_feedback` | `received`, `reply_by_email` (`src/mcp/feedback.ts#registerSendFeedback`) | keine personenbezogenen Daten in der Antwort; die Eingabe ist unter Feedback erfasst |
 
 `get_agent_status` nennt jetzt jedes Feld der Antwort beim Namen, einschliesslich des Namens
 des Auftraggebers (Feld `owner`):

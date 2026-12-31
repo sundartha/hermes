@@ -46,6 +46,10 @@ If a call reports a `failure_reason` starting with `not-placed`, do not retry. T
 - `list_calls`: call history.
 - `list_action_items`: open to-dos from calls.
 
+## Feedback
+
+`send_feedback` sends a wish, a problem or praise about Hermes to the team that builds it. Show the user the exact text first and send it only once they agree. Set `reply_by_email` to true only if the user said that the team may answer by email.
+
 ## Pricing
 
 Starter, Plus and Pro, billed monthly, cancel any month, plus a one-time setup fee of €2.00. All plans make and answer calls; they differ only in the talk time per month. Current prices and talk time compared to Starter: https://sundartha.com/llms.txt

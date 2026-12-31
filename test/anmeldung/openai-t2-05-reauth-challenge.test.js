@@ -54,6 +54,7 @@ const GUELTIGE_ARGUMENTE = {
   check_inbox: {},
   list_action_items: {},
   get_agent_status: { language: "en" },
+  send_feedback: { feedback: "Mehr Sprachen bitte.", language: "en" },
 };
 
 const werkzeugNamen = (tools) => tools.map((tool) => tool.name).sort();

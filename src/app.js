@@ -43,6 +43,7 @@ import { makeReadRoutes } from "./anrufe/routen/api-read.ts";
 import { makeInboxRoutes } from "./routes/api-inbox.ts";
 import { makeBillingRoutes } from "./routes/api-billing.ts";
 import { makeCallRoutes } from "./anrufe/routen/api-calls.ts";
+import { makeFeedbackRoutes } from "./kundenkonto/eingang.ts";
 import { makeOnboardRoutes } from "./kundenkonto/routen/api-onboard.js";
 import { makeDeployInfoRoutes } from "./routes/api-deploy-info.js";
 import { sendBootstrapAlertSms, sendeVorfall } from "./anrufe/eingang.ts";
@@ -313,6 +314,8 @@ export function registerApiRoutes({ app, deps, operatorAuth }) {
       tenant: { requireTenant },
     }),
   );
+
+  app.use(makeFeedbackRoutes({ annahme: operatorAuth?.feedbackAnnahme, tenant: { requestTenant, requireTenant } }));
 
   app.use(
     makeBillingRoutes({

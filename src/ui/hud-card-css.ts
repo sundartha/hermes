@@ -96,5 +96,25 @@ export const HUD_CARD_CSS = `
   .schritt .wer,.schritt .wann{font-size:13px;color:var(--fg2)}
   .schritt .wer+.wann::before{content:"·";margin-right:8px}
   .chat-titel{margin:12px 0 4px;font-size:13px;color:var(--fg2)}
+  .feedback-tuer{height:44px;margin-left:auto;padding:0;border:0;background:none;color:var(--fg2);font:inherit;font-size:13px;white-space:nowrap;cursor:pointer}
+  .feedback-tuer:hover{color:var(--fg)}
+  .klein[data-feedback]{height:400px}
+  .w[data-feedback]>:not(.szene,.marke,.feedback,.rimcard){visibility:hidden}
+  .w>.feedback{position:absolute;inset:72px 24px 12px;display:flex;flex-direction:column}
+  .klein>.feedback{inset-block-start:92px}
+  .w>.feedback[hidden],.feedback .feedback-fuss[hidden]{display:none}
+  .feedback-titel{margin:0;font-family:var(--font-serif);font-weight:400;font-size:40px;line-height:42px;letter-spacing:-0.01em;text-wrap:balance;overflow-wrap:anywhere}
+  .w>.feedback>.feedback-bogen{flex:1 1 auto;min-height:0;margin-top:20px;padding:12px;display:flex;flex-direction:column}
+  .feedback-bogen textarea{flex:1 1 auto;min-height:0;margin:0;padding:0;border:0;outline:0;resize:none;background:none;color:var(--fg);font:inherit;font-size:16px;line-height:23px;scrollbar-width:thin;scrollbar-color:var(--line2) transparent}
+  .feedback-meldung,.feedback-dank{margin:0;font-size:14px;line-height:20px;color:var(--fg2)}
+  .feedback-dank{padding:12px 0;border-top:1px solid var(--hair)}
+  .feedback-meldung:not(:empty){padding:8px 0;color:var(--fg)}
+  .feedback-meldung:empty,.feedback-dank:empty{display:none}
+  .feedback-fuss{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:12px;border-top:1px solid var(--hair)}
+  .feedback-wahl{display:flex;align-items:center;gap:10px;min-height:44px;font-size:13px;line-height:18px;color:var(--fg2);cursor:pointer}
+  .feedback-wahl input{flex:none;width:16px;height:16px;margin:0;accent-color:var(--accent)}
+  .feedback button.quiet{height:44px;flex-shrink:0;padding:0 20px;border:0;border-radius:999px;color:var(--fg);font:inherit;font-size:14px;font-weight:500;white-space:nowrap;cursor:pointer}
+  .feedback button.quiet[aria-disabled="true"]{opacity:.6;cursor:default}
+  :is(.feedback-tuer,.feedback button.quiet,.feedback-wahl input):focus-visible{outline:2px solid var(--color-accent-light);outline-offset:2px}
   @media (prefers-reduced-motion:reduce){.rise,.glow{animation:none !important}.glow{transition:none}}
 `;

@@ -61,7 +61,7 @@ test("Ein Besucher schickt einen Wunsch mit E-Mail-Adresse: Der Betreiber liest 
   const [{ id, eingegangenAt, ...wunsch }] = await gespeichertMit("SMS schreiben");
   assert.match(id, /^\d+$/);
   assert.equal(eingegangenAt.slice(0, 16), "2026-12-23T14:10");
-  assert.deepEqual(wunsch, { wunsch: "Hermes soll auch\nSMS schreiben.", email: "erika@kunde.example", sprache: "en" });
+  assert.deepEqual(wunsch, { wunsch: "Hermes soll auch\nSMS schreiben.", email: "erika@kunde.example", sprache: "en", herkunft: "startseite" });
 });
 
 test("Zu jedem Wunsch bekommen wir eine Mail mit dem Link zur Ansicht; Text und Adresse stehen weder in der Mail noch im Log", async (t) => {

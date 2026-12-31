@@ -174,7 +174,7 @@ Du gehst nicht ran → Agent übernimmt → du bekommst SMS mit Summary + Action
 | `cancel_call`     | `call_id`                                                                                                                                                        | `{status:"cancelled"}`                                                                                                                                             |
 | `get_agent_number`   | `language`                                                                                                                                                       | `{number}`                                                                                                                                                         |
 
-Bonus-Tools für die Hermes-Demo: `list_calls`, `list_action_items`, `get_agent_status`. `list_calls` und `get_agent_status` verlangen wie die übrigen Lese-Werkzeuge der Tabelle `language`, die Sprache der Anzeige (Quelle: `src/mcp/schemata.ts#anzeigeSpracheField`).
+Bonus-Tools für die Hermes-Demo: `list_calls`, `list_action_items`, `get_agent_status`. `send_feedback` schickt dem Hermes-Team Feedback des Kunden, siehe [`docs/funktionen/feedback.md`](docs/funktionen/feedback.md). `list_calls` und `get_agent_status` verlangen wie die übrigen Lese-Werkzeuge der Tabelle `language`, die Sprache der Anzeige (Quelle: `src/mcp/schemata.ts#anzeigeSpracheField`).
 
 ## Demo-Drehbuch (5 Minuten)
 
