@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { makePgTestStore } from "../pg-helpers.js";
+import { mandantZuAnmeldungIn } from "../helpers/mandant-zu-anmeldung.js";
 
 const { store, db } = await makePgTestStore();
 await db.query(`INSERT INTO tenant (id, status, idp_subject) VALUES ('B', 'active', 'sub-b'), ('C', 'active', 'sub-c')`);
@@ -18,6 +19,6 @@ for (const [fall, sub, erwartet] of [
   ["Zuordnung der Anmeldung hat Vorrang vor idp_subject", "sub-c", "B"],
 ]) {
   test(`mandantZuAnmeldung liest aus der Datenbank: ${fall} -> ${erwartet}, nie der Betreiber`, async () => {
-    assert.equal(await store.mandantZuAnmeldung(sub), erwartet);
+    assert.equal(await mandantZuAnmeldungIn(store)(sub), erwartet);
   });
 }

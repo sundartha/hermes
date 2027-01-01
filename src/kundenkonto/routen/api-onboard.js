@@ -134,7 +134,7 @@ async function nummerBereitstellen({ config, audit, provisioning }, { req, res }
   void provisioning.runProvisioningDrainExclusive();
 }
 
-export function makeOnboardRoutes({ store, config, audit, provisioning, operatorAuth }) {
+export function makeOnboardRoutes({ store, mandantZuAnmeldung, config, audit, provisioning, operatorAuth }) {
   const router = Router();
   const operator = operatorRoutes({ router, operatorAuth });
 
@@ -152,7 +152,7 @@ export function makeOnboardRoutes({ store, config, audit, provisioning, operator
       onboardGuardHit = await checkSubAlreadyMerged({
         sub,
         tenantId,
-        mandantZuAnmeldung: store.mandantZuAnmeldung,
+        mandantZuAnmeldung,
       });
     } catch (ursache) {
       persistFehler(ursache);

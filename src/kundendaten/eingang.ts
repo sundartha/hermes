@@ -6,6 +6,7 @@ import { macheMandantSql } from "./mandant-sql.ts";
 
 export {
   anmeldungHinterlegen,
+  kaufBestaetigen,
   kontoAnlegen,
   kontoEmailSetzen,
   kontoEntfernen,
@@ -13,7 +14,6 @@ export {
   kundenstatusSetzen,
   stripeKundeEintragen,
 } from "./konto-sql.ts";
-export { kaufBestaetigen } from "./mandant-sql.ts";
 export { kundeZurAnmeldungAnlegen } from "./stammdaten.ts";
 export type { Laeufer, Verbindung } from "./verbindung.ts";
 
@@ -70,7 +70,6 @@ export function macheKundendaten({ lesend, schreibend, nachLaufendenSchreibern, 
     setTenantSubscription: mandant.setTenantSubscription,
     setContractEndCleanupPending: mandant.setContractEndCleanupPending,
     stripeKundeSetzenFallsLeer: mandant.stripeKundeSetzenFallsLeer,
-    mandantZuAnmeldung: mandant.mandantZuAnmeldung,
   };
 }
 

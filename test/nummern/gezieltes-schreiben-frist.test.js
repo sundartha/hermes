@@ -59,6 +59,7 @@ Object.assign(process.env, pgSpeicherUmgebung(ADRESSE));
 const speicher = await import("../../src/store/eingang.js").then(oeffneSpeicherAn);
 const { warteBis } = await import("../pg-helpers.js");
 const { makeOnboardRoutes } = await import("../../src/kundenkonto/eingang.ts");
+const { mandantZuAnmeldungIn } = await import("../helpers/mandant-zu-anmeldung.js");
 const { OHNE_EL_ZUGANG, withConfigNamespaces } = await import("../config-namespaces-helper.js");
 
 const runde = () => new Promise((fertig) => setImmediate(fertig));
@@ -176,6 +177,7 @@ for (const { was, haengt } of [
     const app = await startRouterApp(
       makeOnboardRoutes({
         store: speicher,
+        mandantZuAnmeldung: mandantZuAnmeldungIn(speicher),
         config: withConfigNamespaces({
           ...OHNE_EL_ZUGANG,
           provisioningEnabled: false,

@@ -11,7 +11,7 @@ const SPIELRAUM = "bis 60 Euro";
 const AUSSERHALB_DES_RAHMENS =
   "Outside this frame the agent commits to nothing and takes a message; WITHOUT this field that applies to every proposal.";
 const SENSIBLE_THEMEN =
-  "For contracts, loans, insurance, tenancy, employment or legal matters, let decide_freely cover appointment times only, so the agent agrees to no terms there.";
+  "In calls about contracts, loans, insurance, tenancy, employment or legal matters it is meant to cover appointment times only.";
 
 const ALTES_FELD = [
   ["neben einem Spielraum", { decide_freely: SPIELRAUM, on_out_of_scope: "accept_best" }, { decide_freely: SPIELRAUM }],
@@ -56,7 +56,7 @@ const WEGE = [
 const hinweiseIn = (text) => text.split(SENSIBLE_THEMEN).length - 1;
 
 for (const [weg, leseWerkzeuge] of WEGE) {
-  test(`place_call (${weg}) bietet im Mandat nur an, was am Telefon wirkt, sagt, was außerhalb des Rahmens geschieht, und warnt als einziges Werkzeug genau einmal vor sensiblen Themen`, async () => {
+  test(`place_call (${weg}) bietet im Mandat nur an, was am Telefon wirkt, sagt, was außerhalb des Rahmens geschieht, und nennt als einziges Werkzeug genau einmal, dass es bei sensiblen Themen nur um Termine geht`, async () => {
     const tools = await leseWerkzeuge();
     const placeCall = tools.find((tool) => tool.name === "place_call");
     assert.ok(placeCall, "place_call fehlt in tools/list");
@@ -64,7 +64,8 @@ for (const [weg, leseWerkzeuge] of WEGE) {
     const felder = mandate.properties;
     assert.deepEqual(Object.keys(felder).toSorted(), ["decide_freely", "fallback_order"]);
     assert.ok(felder.decide_freely.description.includes(AUSSERHALB_DES_RAHMENS), felder.decide_freely.description);
-    assert.equal(hinweiseIn(placeCall.description), 1, placeCall.description);
+    assert.equal(hinweiseIn(felder.decide_freely.description), 1, felder.decide_freely.description);
+    assert.equal(hinweiseIn(JSON.stringify(placeCall)), 1, "der Hinweis steht in place_call nur an einer Stelle");
     const mitHinweis = tools.filter((tool) => hinweiseIn(JSON.stringify(tool)) > 0);
     assert.deepEqual(mitHinweis.map((tool) => tool.name), ["place_call"]);
     assert.doesNotMatch(JSON.stringify(tools), /on_out_of_scope|accept_best/);

@@ -4,6 +4,7 @@ import { neueTestdatenbank } from "../testdatenbank.js";
 import { config } from "../../src/config.ts";
 import { KYC_LEVEL } from "../../src/begriffe/mandant.ts";
 import { BOOTSTRAP_TENANT_ID, makePgStore } from "../pg-helpers.js";
+import { mandantZuAnmeldungIn } from "../helpers/mandant-zu-anmeldung.js";
 
 const OWNER_SUB = "owner-sub-1";
 const ANDERE_ANMELDUNG = "owner-sub-2";
@@ -64,11 +65,11 @@ beforeEach(async () => {
 
 test("Die Anmeldung aus OWNER_IDP_SUBJECT führt nach jedem Start zum Betreiber, Leerzeichen drumherum gehören nicht dazu", async () => {
   const store = await starte(db, `  ${OWNER_SUB}  `);
-  assert.equal(await store.mandantZuAnmeldung(OWNER_SUB), BOOTSTRAP_TENANT_ID, "aus der Datenbank aufloesbar");
+  assert.equal(await mandantZuAnmeldungIn(store)(OWNER_SUB), BOOTSTRAP_TENANT_ID, "aus der Datenbank aufloesbar");
   assert.equal(await dbIdpSubject(db), OWNER_SUB, "idp_subject in der DB persistiert");
 
   const reopened = await starte(db, OWNER_SUB);
-  assert.equal(await reopened.mandantZuAnmeldung(OWNER_SUB), BOOTSTRAP_TENANT_ID, "nach dem Neustart aufloesbar");
+  assert.equal(await mandantZuAnmeldungIn(reopened)(OWNER_SUB), BOOTSTRAP_TENANT_ID, "nach dem Neustart aufloesbar");
   assert.deepEqual(await eintraege(db), [OWNER_SUB], "der zweite Start traegt die Anmeldung nicht noch einmal ein");
 });
 
@@ -90,7 +91,7 @@ test("Ist OWNER_IDP_SUBJECT leer oder nur Leerzeichen, trägt der Start keine An
   assert.equal(await dbIdpSubject(db), null);
   const store = await starte(db, "   ");
   assert.equal(await dbIdpSubject(db), null);
-  assert.equal(await store.mandantZuAnmeldung("irgendwas"), null, "ohne Bindung loest nichts auf");
+  assert.equal(await mandantZuAnmeldungIn(store)("irgendwas"), null, "ohne Bindung loest nichts auf");
 });
 
 test("Starten zwei Instanzen gleichzeitig, wird die Anmeldung des Betreibers genau einmal eingetragen, und die spaetere Instanz ueberschreibt die der frueheren nicht", async () => {

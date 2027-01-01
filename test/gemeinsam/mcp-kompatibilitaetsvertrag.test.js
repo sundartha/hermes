@@ -264,7 +264,7 @@ const VERHALTENSREGELN = [
   ],
   ["mit Rueckfragen", "einen Anruf bis zum Ergebnis begleitet, auch waehrend es noch ausgewertet wird", [/keep calling await_call_event [^.]*until it returns event="done"/i, /event="evaluating" means [^.]*keep calling/i]],
   ["mit Rueckfragen", "eine Rueckfrage sofort quittiert", [/the instant a consult arrives, call answer_consult once with status="working"/i]],
-  ["mit Rueckfragen", "nach einer Rueckfrage deren event_id mitgibt, damit sie nicht doppelt kommt", [/after a consult, pass its event_id as after_event_id/i]],
+  ["mit Rueckfragen", "nach einer beantworteten Rueckfrage deren event_id mitgibt, damit eine offene nicht verschwindet", [/once a consult is answered, pass its event_id as after_event_id/i]],
   [
     "ohne Rueckfragen",
     "einen Anruf bis zum Endstand verfolgt und dann das Ergebnis holt",
@@ -287,6 +287,35 @@ test("Kompatibilitaetsvertrag: die Anweisungen sind so kurz, dass kein Assistent
     .filter(([, draht]) => draht.instructions.length > ANWEISUNGEN_HOECHSTENS)
     .map(([profilId, draht]) => `${profilId}: ${draht.instructions.length} Zeichen`);
   assert.deepEqual(zuLang, []);
+});
+
+const AUFFORDERUNGEN = [
+  /\bALWAYS\b/,
+  /\b[Dd]o NOT\b/,
+  /call this/i,
+  /call it again/i,
+  /keep calling/i,
+  /start calling/i,
+  /ask the user/i,
+  /tell the user/i,
+  /decide that yourself/i,
+];
+
+test("Kompatibilitaetsvertrag: keine Werkzeugbeschreibung fordert den Assistenten zu etwas auf, sie nennt nur Tatsachen", () => {
+  const befunde = alleGemessenen().flatMap(([profilId, draht]) =>
+    draht.tools.flatMap(({ name, description }) =>
+      AUFFORDERUNGEN.flatMap((muster) => description.match(muster)?.[0] ?? []).map((wort) => `${profilId}: ${name} enthaelt "${wort}"`),
+    ),
+  );
+  assert.deepEqual(befunde, []);
+});
+
+test("Kompatibilitaetsvertrag: mit Rueckfragen sagt place_call, dass die Frage des Agenten ueber await_call_event kommt", () => {
+  const ohneHinweis = profileDerGruppe("mit Rueckfragen").flatMap(([profilId, draht]) => {
+    const placeCall = draht.tools.find(({ name }) => name === "place_call");
+    return /question is delivered by await_call_event/i.test(placeCall.description) ? [] : [`${profilId}: ${placeCall.description}`];
+  });
+  assert.deepEqual(ohneHinweis, []);
 });
 
 const ANFANG_DER_ANWEISUNGEN = {

@@ -111,7 +111,7 @@ const FOLLOW_BY_STATUS =
 const CONSULT_BLOCK =
   "While a call placed with place_call is running, keep calling await_call_event with " +
   "that call_id and language (the language the user writes in), again and again, until it returns event=\"done\"; " +
-  "after a consult, pass its event_id as after_event_id. " +
+  "once a consult is answered, pass its event_id as after_event_id. " +
   "event=\"evaluating\" means the call has ended and its result is still being evaluated: " +
   "keep calling, and if it drags on, tell the user and ask later with get_call_result " +
   "instead of waiting in the loop. " +

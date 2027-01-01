@@ -529,12 +529,12 @@ Einstellung, die etwas anderes verspricht, gibt es nicht:
 Werkzeugtext (place_call): "Outside this frame the agent commits to nothing and takes a message; WITHOUT this field that applies to every proposal."
 
 **Sensible Bereiche.** Kein Code verhindert ein Mandat in den gelisteten Bereichen (Wohnen,
-Arbeit, Kredit, Versicherung, Recht, Medizin). Es gibt nur einen Hinweis an das Modell: die
-Beschreibung von `place_call` beschraenkt bei Vertraegen, Krediten, Versicherungen, Miete,
-Arbeit und Rechtsfragen den Rahmen auf Terminzeiten
-(`src/mcp/beschreibungen.ts#PLACE_CALL_DESCRIPTION`; der Satz stand bis #3265 in der
-Beschreibung von `prepare_call` und ist mit #3280 nach `place_call` gewandert):
-Werkzeugtext (place_call): "For contracts, loans, insurance, tenancy, employment or legal matters, let decide_freely cover appointment times only, so the agent agrees to no terms there."
+Arbeit, Kredit, Versicherung, Recht, Medizin). Es gibt nur einen Hinweis an das Modell: Bei
+Vertraegen, Krediten, Versicherungen, Miete, Arbeit und Rechtsfragen ist der Rahmen nur fuer
+Terminzeiten gedacht. Das steht als Angabe im Feld `mandate.decide_freely` von `place_call`
+(`src/mcp/schemata.ts#mandateFields`) und als Regel in den Server-Anweisungen
+(`src/mcp/mcp-server-info.js#WORKING_RULES`):
+Werkzeugtext (place_call): "In calls about contracts, loans, insurance, tenancy, employment or legal matters it is meant to cover appointment times only."
 
 **Bewertung.** Die Entscheidung trifft der Mensch vorab (Rahmen aus seinen Worten); die Zusage
 ist muendlich, nichts wird gebucht; ohne Mandat sagt der Agent nichts zu. Das ist eine
@@ -626,7 +626,7 @@ Werkzeugtext (get_agent_status): "the status of the phone agent with these field
 `get_agent_number` liefert genau die Nummer, die die Beschreibung nennt:
 Werkzeugtext (get_agent_number): "Returns the phone number of the phone agent."
 Ob das Ziel des Anrufs erreicht ist, beurteilt Hermes nicht, das sagt auch die Beschreibung:
-Werkzeugtext (get_call_result): "Hermes does not judge whether the objective of the call was achieved: decide that yourself from these facts. The next_steps may stem from what the other party said on the phone and may already be done: suggest them to the user and carry them out only once the user agrees."
+Werkzeugtext (get_call_result): "Hermes does not judge whether the objective of the call was achieved. The next_steps may stem from what the other party said on the phone and may already be done."
 Einen vereinbarten Termin nennen `result_summary`, `counterparty_answer` und `next_steps`.
 Das Anruf-Widget haengt an die Zusammenfassung hoechstens einen festen Satz an: warum der Sprachdienst
 den Anruf beendet hat oder dass keine Person erreicht wurde (`src/ui/widgets/call/ergebnis.ts#resultLine`).
@@ -724,9 +724,9 @@ bestehende Durchsetzung.
 5. **Keine Sperre fuer Mandate in sensiblen Bereichen** (Wohnen, Arbeit, Kredit, Versicherung,
    Recht, Medizin) (`src/mcp/mcp-tools.js#PLACE_CALL_REQUEST_SCHEMA.mandate.decide_freely`); es gibt nur
    einen Hinweis an das Modell, dort den Rahmen auf Terminzeiten zu beschraenken,
-   in der Beschreibung von `place_call`
-   (`src/mcp/beschreibungen.ts#PLACE_CALL_DESCRIPTION`), den kein Code durchsetzt:
-   Werkzeugtext (place_call): "For contracts, loans, insurance, tenancy, employment or legal matters, let decide_freely cover appointment times only, so the agent agrees to no terms there."
+   im Feld `mandate.decide_freely` von `place_call` (`src/mcp/schemata.ts#mandateFields`) und in den
+   Server-Anweisungen (`src/mcp/mcp-server-info.js#WORKING_RULES`), den kein Code durchsetzt:
+   Werkzeugtext (place_call): "In calls about contracts, loans, insurance, tenancy, employment or legal matters it is meant to cover appointment times only."
    Klausel: "automation of
    high-stakes decisions in sensitive areas without human review".
    Ziel: Entscheidung des Betreibers: ob eine serverseitige Sperre fuer Mandate in diesen
@@ -974,7 +974,7 @@ place_call | Starts a real phone call by the AI agent to a phone number, pursuin
 place_call | it is read out VERBATIM to the called party right after the disclosure
 place_call | Never invent one: take the frame from what the user has already said, otherwise leave the field out.
 place_call | Outside this frame the agent commits to nothing and takes a message; WITHOUT this field that applies to every proposal.
-place_call | For contracts, loans, insurance, tenancy, employment or legal matters, let decide_freely cover appointment times only, so the agent agrees to no terms there.
+place_call | In calls about contracts, loans, insurance, tenancy, employment or legal matters it is meant to cover appointment times only.
 place_call | Through this the agent books NOTHING and gets NO calendar access - it only commits verbally to what the user allowed in advance.
 place_call | Set it to false ONLY when the user explicitly does not want that transcript kept.
 check_inbox | Re-read entries that were already marked as seen. Changes NO marker.

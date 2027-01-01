@@ -68,7 +68,7 @@ to Hermes; Hermes itself has no password login and no MFA step for this path.
    required expiry claim and the required scopes (src/kundenkonto/auth.ts#verifyOauth), then takes the account
    identity from the `sub` claim (src/kundenkonto/auth.ts#verifyOauth).
 5. Hermes looks up the existing Hermes account for that identity (src/kundenkonto/request-tenant.ts#makeRequestTenant.mandantAufloesen,
-   src/kundendaten/mandant-sql.ts#mandantZuAnmeldung). The account is connected; no further step follows. Operator
+   src/kundenkonto/mandant-zu-anmeldung.ts#mandantZuAnmeldung). The account is connected; no further step follows. Operator
    commitment, not a code fact: the identity in the access token is the same as for the web
    sign-up of the reviewer account; the operator checks this with exactly these credentials
    before submission.
@@ -83,7 +83,7 @@ to Hermes; Hermes itself has no password login and no MFA step for this path.
   regular subscription. Only the paid activation sets the verification level and requests a
   phone number (src/billing/activation.ts#activatePaidTenant).
 - Connecting through ChatGPT only reads: the lookup in step 5 never creates an account and never
-  requests a phone number (src/kundenkonto/request-tenant.ts#makeRequestTenant.mandantAufloesen, src/kundendaten/mandant-sql.ts#mandantZuAnmeldung).
+  requests a phone number (src/kundenkonto/request-tenant.ts#makeRequestTenant.mandantAufloesen, src/kundenkonto/mandant-zu-anmeldung.ts#mandantZuAnmeldung).
 - If no Hermes account matched the identity, every tool call would return the error "No Hermes
   account is linked to this login" with a sign-in challenge (src/mcp/routen/mcp.js#router.post("/mcp"),
   src/mcp/mcp-no-tenant.js#NO_TENANT_DESCRIPTION). This is not expected for the reviewer account, because the operator
@@ -134,8 +134,9 @@ Operator commitment: no administrator override is set for this account. Every ou
 - a maximum call duration (src/anrufe/outbound-gates.ts#gate "compute_reserve").
 
 There is no confirmation step: `place_call` starts the call as soon as it is called, and its
-description tells the model to call it only once the user has asked for this call
-(src/mcp/beschreibungen.ts#PLACE_CALL_DESCRIPTION). The checks above run before every call.
+description says that it is meant for a call the user has asked for
+(src/mcp/beschreibungen.ts#PLACE_CALL_DESCRIPTION). The server instructions tell the model to place
+calls only when the user asks for them (src/mcp/mcp-server-info.js#CALL_PURPOSE_RULE). The checks above run before every call.
 
 ### 7. Test calls
 
@@ -215,7 +216,7 @@ und keinen MFA-Schritt.
    Zielgruppe, den Pflicht-Ablaufclaim und die Pflicht-Scopes (src/kundenkonto/auth.ts#verifyOauth) und entnimmt die
    Kontoidentitaet dem `sub`-Claim (src/kundenkonto/auth.ts#verifyOauth).
 5. Hermes sucht das bestehende Hermes-Konto zu dieser Identitaet (src/kundenkonto/request-tenant.ts#makeRequestTenant.mandantAufloesen,
-   src/kundendaten/mandant-sql.ts#mandantZuAnmeldung). Das Konto ist verbunden; es folgt kein weiterer Schritt. Zusage
+   src/kundenkonto/mandant-zu-anmeldung.ts#mandantZuAnmeldung). Das Konto ist verbunden; es folgt kein weiterer Schritt. Zusage
    des Betreibers, keine Code-Tatsache: die Identitaet im Access-Token ist dieselbe wie bei der
    Web-Anmeldung des Reviewer-Kontos; der Betreiber prueft das vor der Einreichung mit genau
    diesen Zugangsdaten.
@@ -230,7 +231,7 @@ und keinen MFA-Schritt.
   regulaeres Abo abgeschlossen. Erst die bezahlte Aktivierung setzt die Verifikationsstufe und
   fordert eine Telefonnummer an (src/billing/activation.ts#activatePaidTenant).
 - Die Verbindung ueber ChatGPT liest nur: die Suche aus Schritt 5 legt nie ein Konto an und
-  fordert nie eine Telefonnummer an (src/kundenkonto/request-tenant.ts#makeRequestTenant.mandantAufloesen, src/kundendaten/mandant-sql.ts#mandantZuAnmeldung).
+  fordert nie eine Telefonnummer an (src/kundenkonto/request-tenant.ts#makeRequestTenant.mandantAufloesen, src/kundenkonto/mandant-zu-anmeldung.ts#mandantZuAnmeldung).
 - Passte kein Hermes-Konto zur Identitaet, lieferte jeder Werkzeugaufruf den Fehler "No Hermes
   account is linked to this login" mit einer Anmelde-Challenge (src/mcp/routen/mcp.js#router.post("/mcp"),
   src/mcp/mcp-no-tenant.js#NO_TENANT_DESCRIPTION). Beim Reviewer-Konto ist das nicht zu erwarten, weil der Betreiber
@@ -284,8 +285,9 @@ jedem Kunden:
 - eine maximale Gespraechsdauer (src/anrufe/outbound-gates.ts#gate "compute_reserve").
 
 Es gibt keinen Bestaetigungsschritt: `place_call` startet den Anruf, sobald es aufgerufen wird, und
-seine Beschreibung weist das Modell an, es nur aufzurufen, wenn der Nutzer diesen Anruf verlangt hat
-(src/mcp/beschreibungen.ts#PLACE_CALL_DESCRIPTION). Die Pruefungen oben laufen vor jedem Anruf.
+seine Beschreibung sagt, dass es fuer einen Anruf gedacht ist, den der Nutzer verlangt hat
+(src/mcp/beschreibungen.ts#PLACE_CALL_DESCRIPTION). Die Server-Anweisungen weisen das Modell an, nur
+anzurufen, wenn der Nutzer es verlangt (src/mcp/mcp-server-info.js#CALL_PURPOSE_RULE). Die Pruefungen oben laufen vor jedem Anruf.
 
 ### 7. Testanrufe
 
@@ -311,8 +313,8 @@ src/kundenkonto/auth.ts#verifyOauth | requiredClaims: ["exp"],
 src/kundenkonto/auth.ts#verifyOauth | Object.assign(req, { auth: { sub, email: nichtLeererString(email), claims: payload } });
 src/kundenkonto/auth.ts#doc.authorization_servers | authorization_servers: authorizationServers,
 src/kundenkonto/auth.ts#app.get("/.well-known/oauth-protected-resource") | app.get("/.well-known/oauth-protected-resource", (_q, res) => res.json(doc()));
-src/kundenkonto/request-tenant.ts#makeRequestTenant.mandantAufloesen | aufgeloest.set(req, await store.mandantZuAnmeldung(anmeldung, { geprueft: Boolean(req.auth?.sub) }));
-src/kundendaten/mandant-sql.ts#mandantZuAnmeldung | async mandantZuAnmeldung(sub, { geprueft = false } = {}) {
+src/kundenkonto/request-tenant.ts#makeRequestTenant.mandantAufloesen | aufgeloest.set(req, await mandantZuAnmeldung(anmeldung, { geprueft: Boolean(req.auth?.sub) }));
+src/kundenkonto/mandant-zu-anmeldung.ts#mandantZuAnmeldung | return async function mandantZuAnmeldung(sub, { geprueft = false } = {}) {
 src/kundenkonto/web-auth.js#claimsFromPayload | const email = payload.email_verified === true ? (payload.email ?? null) : null;
 src/kundenkonto/konten-ablage.ts#makeAccounts.upsertOnFirstLogin | throw new Error("login rejected: verified email required");
 src/kundendaten/stammdaten.ts#KUNDE_ANLEGEN_SQL | VALUES ($1, '${TENANT_STATUS.SUSPENDED}', $2, $3, $4)

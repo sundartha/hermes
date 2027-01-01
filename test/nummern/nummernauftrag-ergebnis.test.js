@@ -11,6 +11,7 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { makeConfigOverrides } from "../helpers.js";
 import { operatorAuthPassThrough, startRouterApp } from "../operator-route-app.js";
 import { auftraegeIn, legeNummernAn, makePgTestStore, nummernIn } from "../pg-helpers.js";
+import { mandantZuAnmeldungIn } from "../helpers/mandant-zu-anmeldung.js";
 
 const { withConfigOverrides } = makeConfigOverrides(basisKonfiguration);
 const MANDANT = "t_nummernauftrag";
@@ -63,6 +64,7 @@ async function aufnehmen(t, umgebung) {
   router.use(
     makeOnboardRoutes({
       store: umgebung.store,
+      mandantZuAnmeldung: mandantZuAnmeldungIn(umgebung.store),
       config: umgebung.config,
       audit: (aktion, _anfrage, detail) => pruefprotokoll.push([aktion, detail]),
       provisioning: umgebung.orchestrator,
