@@ -8,7 +8,7 @@ import {
 import { playTtsVoiceIdsFor } from "../helpers/play-tts-stimm-probe.mjs";
 import { begruessungszeile } from "../helpers.js";
 import { elevenlabsOutbound } from "../../src/elevenlabs/registry.ts";
-import { consultAllowedForCall } from "../../src/consult/gate.ts";
+import { consultAllowedForCall } from "../../src/consult/eingang.ts";
 import { LOCALES } from "../../src/i18n/locales.ts";
 
 const { makeElevenLabsOutbound } = elevenlabsOutbound();

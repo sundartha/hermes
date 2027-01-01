@@ -137,14 +137,6 @@ export function ackConsult(bestand: Anrufbestand, callId: string, { eventId }: {
   return { call, changed: true, outcome: CONSULT_ANSWER.ACCEPTED };
 }
 
-export function markConsultAskDelivered(bestand: Anrufbestand, callId: string, eventId: string): Feldaenderung {
-  const call = getCall(bestand, callId);
-  const consult = rueckfrageMit(call, eventId);
-  if (!call || consult?.status !== CONSULT_STATUS.OPEN || consult.askDeliveredAt) return { call, changed: false };
-  call.consults = rueckfragenMit(call, [consult], { askDeliveredAt: jetztIso() });
-  return { call, changed: true };
-}
-
 export function timeOutStagedConsult(bestand: Anrufbestand, callId: string, { consultId, reason, nowMs, stageMs }: Stufe): Fristablauf {
   const call = getCall(bestand, callId);
   const consult = rueckfrageMit(call, consultId);

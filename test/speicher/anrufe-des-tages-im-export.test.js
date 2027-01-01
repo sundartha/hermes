@@ -319,3 +319,13 @@ test("Gesprächsdauer und Kosten nennen im Export nur die Richtung, Rückfragen 
   );
   assert.equal(JSON.stringify(export_).includes("Frau Beispiel"), false, "Text der Rückfrage im Export");
 });
+
+test("Trägt ein beendeter Anruf aus dem Bestand einen unbekannten Status, kommen die Anrufzahlen trotzdem an, und er zählt als sonstige", ZEITGRENZE, async (t) => {
+  stelleUhrAuf("2027-03-20T12:00:00.000Z");
+  await db.query("ALTER TABLE call DROP CONSTRAINT call_status_zustand_check");
+  t.after(() => db.query("ALTER TABLE call ADD CONSTRAINT call_status_zustand_check CHECK (status IN ('active', 'completed', 'failed', 'cancelled')) NOT VALID"));
+  await legeAnrufAn({ id: "unbekannter-status", beginn: "2027-03-20T09:00:00.000Z", ende: "2027-03-20T09:05:00.000Z", status: "neu" });
+  const naechsterExport = await starteServerMessung(t);
+
+  assert.deepEqual(gezaehlt(await naechsterExport()), { "outbound sonstige": 1 });
+});

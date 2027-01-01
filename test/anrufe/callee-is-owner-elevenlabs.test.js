@@ -15,7 +15,7 @@ process.env.CONSULT_ENABLED = "true";
 process.env.ASSISTANT_CONTEXT_ENABLED = "true";
 const { elevenlabsOutbound } = await import("../../src/elevenlabs/registry.ts");
 const { makeElevenLabsOutbound, makeVorspannErzeuger } = elevenlabsOutbound();
-const { consultAllowedForCall } = await import("../../src/consult/gate.ts");
+const { consultAllowedForCall } = await import("../../src/consult/eingang.ts");
 const { LOCALES } = await import("../../src/i18n/locales.ts");
 const { OVERRIDE_ALLOWED_LEAF_PATHS, assertEroeffnungGeprueft } =
   await import("../../src/elevenlabs/eroeffnungs-waechter.ts");

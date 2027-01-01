@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { consultAllowedForCall } from "../../src/consult/gate.ts";
+import { consultAllowedForCall } from "../../src/consult/eingang.ts";
 import { LOCALES } from "../../src/i18n/locales.ts";
 import { elevenlabsOutbound } from "../../src/elevenlabs/registry.ts";
 import { enthaeltBisAufErstenBuchstaben } from "../gemeinsam/erster-buchstabe.mjs";

@@ -196,24 +196,6 @@ for (const { fall, eventId, davor, erwartet } of [
     assert.deepEqual({ outcome, changed }, erwartet);
   });
 
-test("P2-11: markConsultAskDelivered haelt den ERSTEN Zeitpunkt", () => {
-  const state = { calls: [] };
-  seedActiveCall(state);
-  ops.emitConsult(state, CALL_ID, [QUESTION]);
-
-  const erst = ops.markConsultAskDelivered(state, CALL_ID, CONSULT_ID);
-  assert.equal(erst.changed, true);
-  const consult = ops.getCall(state, CALL_ID).consults[0];
-  const ersterZeitpunkt = consult.askDeliveredAt;
-  assert.ok(ersterZeitpunkt);
-
-  const zweit = ops.markConsultAskDelivered(state, CALL_ID, CONSULT_ID);
-  assert.equal(zweit.changed, false, "der zweite Aufruf aendert askDeliveredAt nicht");
-  assert.equal(consult.askDeliveredAt, ersterZeitpunkt);
-
-  assert.equal(consult.deliveredAt, undefined);
-});
-
 const P2_STAGE_MS = STAGES.deliveryDeadlineMs;
 const ALT_ALIVE_AGE_MS = 150;
 const EXPIRED_AGE_MS = 250;
