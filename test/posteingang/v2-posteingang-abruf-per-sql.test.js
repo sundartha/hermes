@@ -177,3 +177,30 @@ test("Setzt eine andere Instanz zwischen Lesen und Markieren die Marke, liefert 
   await db.query("SELECT set_config('app.current_tenant', $1, false)", [BOOTSTRAP_TENANT_ID]);
   assert.equal(await markeVon(db, call.id), "2001-01-02T00:00:00.000Z");
 });
+
+test("Solange die Uebersetzung laeuft, haelt der Abruf keine Datenbankverbindung, damit ein langsames Sprachmodell andere Kunden nicht aufhaelt", async () => {
+  const { store: a, runner } = await makePgTestStore();
+  const call = a.createCall({ direction: "inbound", from: "+4915112345678", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
+  await a.persistCall(call.id);
+  await a.markInboxEntry(call.id, true);
+  let gehalten = 0;
+  const b = makePgStore({
+    withClient: async (fn) => {
+      gehalten += 1;
+      try {
+        return await runner.withClient(fn);
+      } finally {
+        gehalten -= 1;
+      }
+    },
+  });
+  await b.init();
+  const waehrendDerUebersetzung = [];
+  const uebersetzen = async (anrufe) => {
+    waehrendDerUebersetzung.push(gehalten);
+    return anrufe;
+  };
+  const { entries } = await b.takeInboxEntries(BOOTSTRAP_TENANT_ID, { limit: 5, includeSeen: false, uebersetzen });
+  assert.deepEqual(entries.map((eintrag) => eintrag.call_id), [call.id]);
+  assert.deepEqual(waehrendDerUebersetzung, [0], "gehaltene Verbindungen, je Uebersetzung");
+});
