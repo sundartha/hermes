@@ -11,7 +11,9 @@ import {
   EL_OUTBOUND_BOOT_ENV,
 } from "../helpers.js";
 import { abrufMitFrist, mitAntwortfrist } from "./antwortfrist.mjs";
+import { OTLP_MESSWERTE_TOKEN } from "./erfundene-geheimnisse.js";
 import { haengendeAnfrage } from "./haengende-anfrage.mjs";
+import { metrikenVon, startEmpfaenger } from "./otlp-empfaenger.js";
 import { starteErfolgreicheAttrappe } from "./vorspann-fahrzeug.js";
 import { kontingentSaat } from "./kontingent-saat.js";
 
@@ -68,10 +70,34 @@ async function herunterfahrenMitOffenerAnfrage(t, srv, waehrenddessen) {
   }
 }
 
+const gemesseneAntworten = (export_) =>
+  metrikenVon(export_)
+    .filter((metrik) => metrik.name === "hermes.http.server.duration")
+    .flatMap((metrik) => metrik.histogram.dataPoints)
+    .map(({ attributes, count }) => ({
+      ...Object.fromEntries(attributes.map((a) => [a.key, a.value.stringValue])),
+      anzahl: Number(count),
+    }));
+const zaehltDreiErfolge = (antworten) =>
+  antworten.some((a) => a.route === "/healthz" && a.status_class === "2xx" && a.anzahl === 3);
+
+const aufgelaufeneMesswerteBisZumLetztenAufruf = (t, srv, empfaenger) =>
+  srv.warteBis(t, () => empfaenger.exporte.map(gemesseneAntworten).find(zaehltDreiErfolge), [empfaenger.ereignisse]);
+
 let vorher;
 let nachher;
 before(async (t) => {
-  const srv = await starteHermesAufTestdatenbank({ env: { SHUTDOWN_DRAIN_TIMEOUT_MS: String(GESAMTFRIST_MS) } });
+  const empfaenger = await startEmpfaenger();
+  t.after(() => empfaenger.stop());
+  const srv = await starteHermesAufTestdatenbank({
+    env: {
+      SHUTDOWN_DRAIN_TIMEOUT_MS: String(GESAMTFRIST_MS),
+      METRIKEN_OTLP_URL: empfaenger.url,
+      METRIKEN_OTLP_BENUTZER: "123456",
+      METRIKEN_OTLP_TOKEN: OTLP_MESSWERTE_TOKEN,
+      METRIKEN_INTERVALL_MS: "50",
+    },
+  });
   t.after(() => {
     if (srv.child.exitCode === null) srv.child.kill("SIGKILL");
   });
@@ -86,6 +112,7 @@ before(async (t) => {
       }),
     ),
     intern: await antwortVon(await abrufMitFrist(`${srv.localUrl}/healthz`)),
+    gemessen: await aufgelaufeneMesswerteBisZumLetztenAufruf(t, srv, empfaenger),
   }));
 }, GRENZE);
 
@@ -110,6 +137,12 @@ test("nach SIGTERM darf niemand die Abweisung mit 503 zwischenspeichern, und sie
 test("nach SIGTERM bekommt POST /mcp von aussen 503 und keine Anmeldeaufforderung", GRENZE, () => {
   assert.equal(nachher.mcp.status, STATUS_NICHT_VERFUEGBAR);
   assert.equal(nachher.mcp.kopf.get("www-authenticate"), null);
+});
+
+test("nach SIGTERM stehen die Abweisungen mit 503 nicht in den Messwerten, nur die drei beantworteten Aufrufe von /healthz", GRENZE, () => {
+  assert.equal(nachher.aussen.status, STATUS_NICHT_VERFUEGBAR);
+  assert.equal(nachher.mcp.status, STATUS_NICHT_VERFUEGBAR);
+  assert.deepEqual(nachher.gemessen, [{ route: "/healthz", method: "GET", status_class: "2xx", anzahl: 3 }]);
 });
 
 test("nach SIGTERM beantwortet GET /healthz ueber Loopback ohne Weiterleitungs-Kopfzeile weiter mit 200", GRENZE, () => {
