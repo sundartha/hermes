@@ -4,7 +4,7 @@ import { COLOR_BESIDE_PAGE, meanColorOnPage } from "./farbe-im-browser.js";
 import { builtSite, removeBuild } from "./gebaute-seite.js";
 import { openCardWith } from "./kontakt-karte-im-browser.js";
 import { AA_NORMAL_TEXT, contrastOf, RATIO_DECIMALS } from "./kontrast.js";
-import { findChrome, serveSite, startBrowser, statusExpectedAt, UNKNOWN_ADDRESS } from "./neue-seite-im-browser.js";
+import { clickByText, findChrome, isShown, serveSite, startBrowser, statusExpectedAt, UNKNOWN_ADDRESS } from "./neue-seite-im-browser.js";
 
 const CHROME = findChrome();
 const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
@@ -28,6 +28,10 @@ const CONTACT_IN_THE_FOOTER = `document.querySelector('footer a[href^="mailto:"]
 const END_OF_PAGE = "document.documentElement.scrollHeight";
 const START_OF_PAGE = "0";
 const WHOLE_PAGE_IN_WINDOW = "document.documentElement.scrollHeight <= innerHeight";
+const SCROLLABLE_PX = "document.documentElement.scrollHeight - innerHeight";
+const BARELY_SCROLLABLE_PX = 40;
+const NECESSARY_ONLY = "Nur notwendige";
+const COOKIE_QUESTION_GONE = `!(${isShown})(document.querySelector("[data-consent-root]"))`;
 const SIGN_IN_COLOR = `getComputedStyle([...document.querySelectorAll("header a")].find((link) => link.innerText.trim() === "Anmelden")).color`;
 const EMPTY_PART_OF_THE_HEADER = Object.freeze({ left: 600, top: 5, width: 300, height: 40 });
 
@@ -91,6 +95,21 @@ describe("Seiten mit dem Fuß der Startseite: Die Farbe neben der Seite, die Saf
         assert.equal(await tab.evaluate(COLOR_BESIDE_PAGE), DIMMED_FOOTER_CLOTH);
       }));
   }
+
+  test("Ist die Cookie-Frage beantwortet und die Seite für unbekannte Adressen am Handy nur noch wenig höher als das Fenster, ist die Fläche ganz oben aubergine und erst am Ende hell wie der Fuß", () =>
+    visit(UNKNOWN_ADDRESS, PHONE, async (tab) => {
+      assert.ok(await tab.evaluate(clickByText("[data-consent-root] button", NECESSARY_ONLY)), `In der Cookie-Frage fehlt der Knopf „${NECESSARY_ONLY}“`);
+      await tab.until("Die Cookie-Frage ist weg", COOKIE_QUESTION_GONE);
+      await tab.settle();
+      const scrollable = await tab.evaluate(SCROLLABLE_PX);
+      assert.ok(scrollable > 0 && scrollable <= BARELY_SCROLLABLE_PX, `Die Seite lässt sich ${scrollable} px rollen statt 1 bis ${BARELY_SCROLLABLE_PX}, der Fall kommt so nicht vor`);
+
+      assert.equal(await tab.evaluate(COLOR_BESIDE_PAGE), AUBERGINE, "Ganz oben");
+      await scrollTo(tab, END_OF_PAGE);
+      assert.equal(await tab.evaluate(COLOR_BESIDE_PAGE), FOOTER_CLOTH, "Am Seitenende");
+      await scrollTo(tab, START_OF_PAGE);
+      assert.equal(await tab.evaluate(COLOR_BESIDE_PAGE), AUBERGINE, "Zurück am Anfang");
+    }));
 
   test("Passt die Seite für unbekannte Adressen am Rechner ganz ins Fenster, steht „Anmelden“ im Kopf trotzdem lesbar auf Aubergine", () =>
     visit(UNKNOWN_ADDRESS, DESKTOP, async (tab) => {
