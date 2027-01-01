@@ -285,8 +285,9 @@ const elVorBruecke = ({ vomElBein, stand }: { vomElBein: boolean; stand: Stand }
 
 const endStatusVon = ({ abgehoben, aufzeichnung }: { abgehoben: boolean | undefined; aufzeichnung: Anruf }): AnrufZustand => (abgehoben && !aufzeichnung.elFallbackAt && !aufzeichnung.failureReason ? "completed" : "failed");
 
-async function pruefeWahl({ call, ausgehendGesperrt }: { call: Anruf; ausgehendGesperrt: Abhaengigkeiten["ausgehendGesperrt"] }) {
-  const grund = wahlSperrGrund({ aktiv: call.status === ANRUF_AKTIV, gesperrt: await ausgehendGesperrt() });
+async function pruefeWahl({ call, store, ausgehendGesperrt }: { call: Pick<Anruf, "id">; store: Speicher; ausgehendGesperrt: Abhaengigkeiten["ausgehendGesperrt"] }) {
+  const gelesen = gelesenOder(await store.leseCall(call.id), null);
+  const grund = wahlSperrGrund({ aktiv: gelesen?.status === ANRUF_AKTIV, gesperrt: await ausgehendGesperrt() });
   if (grund) meldeVorspannRueckfall({ callId: call.id, grund });
   if (grund === VORSPANN_WAHL_GRUND.GESPERRT)
     throw new Error("Ausgehende Anrufe sind gesperrt (OUTBOUND_FROZEN oder Anrufpause)");
@@ -417,10 +418,6 @@ async function frischOderBisher(store: Speicher, call: Bezug): Promise<Bezug> {
   }
 }
 
-async function aktuellFuerWahl(store: Speicher, call: Anruf): Promise<Anruf> {
-  return gelesenOder<Anruf>(await store.leseCall(call.id), { ...call, status: "cancelled" });
-}
-
 export function makeVorspannAblauf({
   voiceControl,
   store,
@@ -523,5 +520,5 @@ export function makeVorspannAblauf({
     }
   }
 
-  return { pruefe: async ({ call }) => pruefeWahl({ call: await aktuellFuerWahl(store, call), ausgehendGesperrt }), waehle, beiFrist: beiVorspannFristVon({ store, inboundBridges, now, ladeZustand, beineAuf: (call, zustand) => legeBeideBeineAufMitUhr({ call, zustand }), beiKlingel: klingelfrist }), behandle: async (args) => behandleNachArt({ args: await mitGemeldetemElBein(store, args), behandle, auflegen, vorspannZustand, now }), gesagterText: (callId, tenantId) => vorspannZustand.leseText({ tenantId, callId }) };
+  return { pruefe: async ({ call }) => pruefeWahl({ call, store, ausgehendGesperrt }), waehle, beiFrist: beiVorspannFristVon({ store, inboundBridges, now, ladeZustand, beineAuf: (call, zustand) => legeBeideBeineAufMitUhr({ call, zustand }), beiKlingel: klingelfrist }), behandle: async (args) => behandleNachArt({ args: await mitGemeldetemElBein(store, args), behandle, auflegen, vorspannZustand, now }), gesagterText: (callId, tenantId) => vorspannZustand.leseText({ tenantId, callId }) };
 }
