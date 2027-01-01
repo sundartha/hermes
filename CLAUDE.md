@@ -40,6 +40,7 @@ Erfundene Schlüssel kommen aus `test/gemeinsam/erfundene-geheimnisse.js`.
 - `SKIP_TWILIO_SIGNATURE_CHECK` schaltet trotz des Namens die Prüfung aller `/voice`-Webhooks ab, nicht nur für Twilio.
 - `ALLOWED_NUMBERS` liest der Code nicht mehr.
 - Eine neue Umgebungsvariable gehört in `src/config.ts` und `.env.example`, in `render.yaml` nur, wenn bei Render ein Wert gesetzt wird. Der Standardwert steht nur im Code.
+- In die Produktion geht nur ein Commit, der auf `master` steht, auch wenn es eilt. Was tun, wenn etwas dort noch nicht live darf oder kaputt ist: `docs/RUNBOOK-LAB-LIVE.md`, „Ablauf“, Schritt 4.
 - Vor Arbeit an der Website `docs/RUNBOOK-LAB-LIVE.md` lesen.
 - Eine neue Migration heißt `src/db/migrations/$(date -u +%Y%m%d%H%M%S)_<name>.sql`. Hermes liest den Ordner, keine Liste. Hängt sie von einer später gemergten ab, bekommt sie einen neuen Zeitpunkt.
 - Eine neue Endlosbewegung der Anrufkarte gehört in die Regel `.w[data-still]` in `src/ui/widgets/call/aussehen.css`, sonst läuft sie auf der Website beim Scrollen weiter. Einmalige Bewegungen gehören nicht hinein, neue Zeilen blieben sonst unsichtbar.
