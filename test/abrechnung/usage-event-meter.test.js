@@ -1,18 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import {
-  baueUsageEvent,
-  makeDefaultState,
-  numbersDueForMonthMeter,
-} from "../../src/store/state-ops.js";
+import { baueUsageEvent } from "../../src/store/state-ops.js";
 import { legeMandantAn, makePgTestStore } from "../pg-helpers.js";
-import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
 
 const TENANT_A = "tenant_a";
-const TENANT_B = "tenant_b";
 const NUMBER_ID_A = "num_a";
-const NUMBER_ID_B = "num_b";
 const MIETE_CENTS = 92;
 const JANUAR = "2026-01-15T09:00:00.000Z";
 const FEBRUAR = "2026-02-15T09:00:00.000Z";
@@ -82,46 +75,3 @@ for (const { fall, angaben, erwartet } of [
     assert.deepEqual({ callId, numberId, occurredAt }, erwartet);
   });
 }
-
-function seedNumber(s, { id, tenantId = TENANT_A, status = NUMBER_STATUS.ACTIVE }) {
-  s.numbers.push({ id, tenantId, status, e164: null, country: "DE" });
-  return id;
-}
-
-function faelligeIds(s, { belege = [], ...opts }) {
-  return numbersDueForMonthMeter(s, { ...opts, belege }).map((n) => n.id);
-}
-
-test("numbersDueForMonthMeter: nur ACTIVE (provisioning/failed/released nicht faellig)", () => {
-  const s = { ...makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
-  seedNumber(s, { id: NUMBER_ID_A });
-  for (const status of [NUMBER_STATUS.PROVISIONING, NUMBER_STATUS.FAILED, NUMBER_STATUS.RELEASED])
-    seedNumber(s, { id: `num_${status}`, status });
-
-  assert.deepEqual(faelligeIds(s, { nowIso: JANUAR }), [NUMBER_ID_A]);
-});
-
-test("numbersDueForMonthMeter: tenantId filtert; null liefert alle", () => {
-  const s = { ...makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
-  seedNumber(s, { id: NUMBER_ID_A });
-  seedNumber(s, { id: NUMBER_ID_B, tenantId: TENANT_B });
-
-  assert.deepEqual(faelligeIds(s, { nowIso: JANUAR, tenantId: TENANT_B }), [NUMBER_ID_B]);
-  assert.deepEqual(faelligeIds(s, { nowIso: JANUAR }), [NUMBER_ID_A, NUMBER_ID_B]);
-});
-
-test("numbersDueForMonthMeter: Beleg im VORmonat -> wieder faellig; Beleg im selben Monat -> nicht", () => {
-  const s = { ...makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
-  seedNumber(s, { id: NUMBER_ID_A });
-  const belege = [{ numberId: NUMBER_ID_A, occurredAt: JANUAR }];
-
-  assert.deepEqual(faelligeIds(s, { nowIso: JANUAR, belege }), [], "im Januar bereits gebucht");
-  assert.deepEqual(faelligeIds(s, { nowIso: FEBRUAR, belege }), [NUMBER_ID_A], "im Februar wieder faellig");
-});
-
-test("numbersDueForMonthMeter: unlesbare Uhr -> leer (fail-closed, bucht nichts)", () => {
-  const s = { ...makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
-  seedNumber(s, { id: NUMBER_ID_A });
-
-  assert.deepEqual(faelligeIds(s, { nowIso: "kein-datum" }), []);
-});

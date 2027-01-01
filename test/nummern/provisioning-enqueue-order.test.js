@@ -2,7 +2,7 @@ import { EventEmitter } from "node:events";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { handleProvisionJob, makeMemoryQueue, makeProvisioningOrchestrator, resolveProvisionRetry } from "../../src/nummern/eingang.ts";
-import { findNumber } from "../../src/store/state-ops.js";
+import { findNumber } from "../../src/begriffe/eingang.ts";
 import { NUMBER_STATUS, PROVISIONING_JOB_STATUS } from "../../src/begriffe/nummern.ts";
 import { PROVISION_NUMBER_JOB } from "../../src/begriffe/nummern-vergabe.ts";
 import { config } from "../../src/config.ts";

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { tenantHasLiveNumber } from "../../src/store/eingang.js";
+import { tenantHasLiveNumber } from "../../src/begriffe/eingang.ts";
 
 const nummer = (status, tenantId = "t_kunde") => ({ id: `num_${status}`, tenantId, e164: "+4930123456", provider: "telnyx", country: "DE", status, providerNumberId: null });
 
