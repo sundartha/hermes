@@ -217,6 +217,18 @@ const antworteAufKauf = ({ bestellung, aufloesung }) => {
 
 const kaufe = () => prov.orderNumber({ e164: NUMMER, customerReference: "hermes-num_x" });
 
+const mitLaufenderUhr = async (t, vorgang) => {
+  let fertig = false;
+  const ende = vorgang.finally(() => {
+    fertig = true;
+  });
+  while (!fertig) {
+    await new Promise((resolve) => setImmediate(resolve));
+    t.mock.timers.tick(1000);
+  }
+  return ende;
+};
+
 for (const antwort of ["null", '{"data":"x"}', '{"data":{}}', '{"data":[null]}'])
   test(`Nummernsuche: antwortet Telnyx mit ${antwort}, scheitert die Suche, statt Treffer oder „nichts frei“ zu melden`, async () => {
     antworteMit(antwort);
@@ -240,6 +252,30 @@ for (const aufloesung of ["null", '{"data":"x"}', '{"data":{}}', '{"data":[null]
     antworteAufKauf({ bestellung: ANGENOMMENE_BESTELLUNG, aufloesung });
     await assert.rejects(kaufe, { bestellungOffen: true });
   });
+
+test("Nummernkauf: nennt Telnyx zuerst eine andere Nummer und dann die gekaufte, gehört die gemerkte ID zur gekauften", async () => {
+  antworteAufKauf({
+    bestellung: ANGENOMMENE_BESTELLUNG,
+    aufloesung: '{"data":[{"id":"num_nachbar","phone_number":"+120255501012"},{"id":"num_abc","phone_number":"+12025550101"}]}',
+  });
+  assert.deepEqual(await kaufe(), { e164: "+12025550101", providerNumberId: "num_abc" });
+});
+
+test("Nummernkauf: nennt Telnyx immer nur eine andere Nummer, gilt die Bestellung als offen und die fremde ID wird nicht übernommen", async (t) => {
+  antworteAufKauf({
+    bestellung: ANGENOMMENE_BESTELLUNG,
+    aufloesung: '{"data":[{"id":"num_nachbar","phone_number":"+120255501012"}]}',
+  });
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const ausgang = await mitLaufenderUhr(
+    t,
+    kaufe().then(
+      (gekauft) => ({ gekauft }),
+      ({ bestellungOffen }) => ({ bestellungOffen }),
+    ),
+  );
+  assert.deepEqual(ausgang, { bestellungOffen: true });
+});
 
 test("Nummernkauf: antwortet Telnyx auf die Bestellung mit JSON null, scheitert der Kauf und gilt nicht als offen", async () => {
   antworteAufKauf({ bestellung: "null", aufloesung: GEFUNDENE_NUMMER });
