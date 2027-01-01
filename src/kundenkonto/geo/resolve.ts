@@ -5,7 +5,7 @@ export { normCountry, tenantGeoForCountry, timezoneForCountry } from "../../begr
 interface OnboardCountryEingabe {
   userCountry?: unknown;
   proposedCountry?: unknown;
-  fallbackCountry?: string;
+  fallbackCountry?: string | undefined;
 }
 
 export function resolveOnboardCountry({
