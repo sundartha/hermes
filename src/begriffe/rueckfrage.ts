@@ -51,12 +51,12 @@ const KENNUNG_MUSTER = /^c\d+$/;
 
 export const rueckfrageKennung = (seq: number): string => `${KENNUNG_ANFANG}${String(seq)}`;
 
-export function isConsultEventId(eventId: unknown): boolean {
-  return typeof eventId === "string" && KENNUNG_MUSTER.test(eventId);
+function folgeNummer(kennung: unknown): number | null {
+  return typeof kennung === "string" && KENNUNG_MUSTER.test(kennung) ? Number(kennung.slice(KENNUNG_ANFANG.length)) : null;
 }
 
-function folgeNummer(kennung: string | null | undefined): number | null {
-  return typeof kennung === "string" && isConsultEventId(kennung) ? Number(kennung.slice(KENNUNG_ANFANG.length)) : null;
+export function isConsultEventId(eventId: unknown): boolean {
+  return folgeNummer(eventId) !== null;
 }
 
 export function offeneRueckfrage(
