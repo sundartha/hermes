@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
+import { resizablePages } from "./gemeinsame-seite.js";
 import { CLIPBOARD_ALLOWED } from "./neue-seite-im-browser.js";
 import { inPage } from "./neuer-kundenbereich-blatt.js";
 import {
-  CALL, CONNECT_TITLE, NUMBER_SHOWN, PHONE, SKIP, account, lookWhen, openPage, startAccountSite, stopAccountSite, textIsShown, withTab,
+  CALL, CONNECT_TITLE, NUMBER_SHOWN, PHONE, SKIP, account, lookWhen, openAccountTab, openPage, startAccountSite, stopAccountSite, textIsShown, withTab,
 } from "./neuer-kundenbereich-im-browser.js";
 
 const MAC = Object.freeze({ width: 1470, height: 777 });
@@ -39,11 +40,6 @@ const NEIGHBOURS = Object.freeze({
   de: ["Dein Handy", "Abo", "Wenn du nicht rangehst"],
   en: ["Your phone", "Subscription", "When you don’t pick up"],
 });
-const TITLES = Object.freeze({
-  "Hermes berichtet.": { calls: [CALL] },
-  "Hermes ist bereit.": { calls: [] },
-  "Willkommen bei Hermes.": { calls: [], numberStatus: "provisioning" },
-});
 const TALK_TIME = "Gesprächszeit übrig";
 const INCLUDED = 100;
 const HALF_LEFT = 53;
@@ -54,7 +50,24 @@ const EXAMPLE_LINES = 3;
 const FITTING_A_LOW_WINDOW = 2;
 const HALF = 0.5;
 const PACKS = Object.freeze([{ id: "klein", minutes: 20, amountCents: 499, currency: "eur" }]);
-const having = (options) => ({ language }) => account({ language, ...options });
+const withTalkTimeLeft = (remainingMinutes) => ({ calls: [CALL], privateNumber: "+491701234567", includedMinutes: INCLUDED, remainingMinutes, minutePacks: { packs: PACKS } });
+const CUSTOMERS = Object.freeze({
+  "kein Anruf": { calls: [] },
+  "ein Anruf": { calls: [CALL] },
+  "zwei Anrufe": { calls: TWO_CALLS },
+  "zwei Anrufe mit zweizeiligem Anliegen": { calls: TWO_LONG_CALLS },
+  "drei Anrufe": { calls: THREE_CALLS },
+  "ein Anruf, Handy verbunden": { calls: [CALL], privateNumber: "+491701234567" },
+  "die Nummer wird eingerichtet": { calls: [], numberStatus: "provisioning" },
+  "53 % übrig": withTalkTimeLeft(HALF_LEFT),
+  "100 % übrig": withTalkTimeLeft(INCLUDED),
+});
+const TITLES = Object.freeze({
+  "Hermes berichtet.": "ein Anruf",
+  "Hermes ist bereit.": "kein Anruf",
+  "Willkommen bei Hermes.": "die Nummer wird eingerichtet",
+});
+const having = (situation) => ({ language }) => account({ language, ...CUSTOMERS[situation] });
 
 const ideaBoxes = inPage(`(() => {
   const ideas = [...document.querySelectorAll("main li")].filter((idea) => isShown(idea) && idea.querySelector("q"));
@@ -142,16 +155,17 @@ const exampleLines = inPage(`(() => {
 
 const copyExample = (example) => `[...document.querySelectorAll("main q")].find((one) => one.checkVisibility() && one.innerText.includes(${JSON.stringify(example)})).parentElement.querySelector("button").click()`;
 
-async function withDashboard({ size, lang, shown, scripts, ...options }, check) {
-  await withTab({ size, lang, reply: having(options), beforeScripts: scripts }, async (tab) => {
-    await openPage(tab);
+const { onResized, describePages } = resizablePages(async ({ size, lang, situation }) => {
+  const tab = await openAccountTab({ size, lang, reply: having(situation) });
+  await openPage(tab);
+  return tab;
+});
+
+const onDashboard = (name, { shown, lang = "de", ...view }, check) =>
+  onResized(name, { lang, ...view }, async (tab) => {
     await lookWhen(tab, `„${shown}“ steht da`, textIsShown(shown));
     await check(tab);
   });
-}
-
-const CUSTOMERS = Object.freeze({ "kein Anruf": { calls: [] }, "ein Anruf": { calls: [CALL] } });
-const onDashboard = (name, { situation, ...view }, check) => test(name, () => withDashboard({ ...view, ...CUSTOMERS[situation] }, check));
 
 function stackedIdeaTests() {
   for (const size of [MAC, LARGE_SCREEN, HALF_SCREEN]) {
@@ -164,22 +178,20 @@ function stackedIdeaTests() {
     });
   }
 
-  for (const [size, calls, under] of [
-    [MAC, [CALL], "einem Anruf"],
-    [LARGE_SCREEN, [CALL], "einem Anruf"],
-    [WIDE_WINDOW, THREE_CALLS, "drei Anrufen"],
-    [SMALL_NOTEBOOK, [CALL], "einem Anruf"],
-    [SMALL_NOTEBOOK, TWO_LONG_CALLS, "zwei Anrufen mit zweizeiligem Anliegen"],
+  for (const [size, situation, under] of [
+    [MAC, "ein Anruf", "einem Anruf"],
+    [LARGE_SCREEN, "ein Anruf", "einem Anruf"],
+    [WIDE_WINDOW, "drei Anrufe", "drei Anrufen"],
+    [SMALL_NOTEBOOK, "ein Anruf", "einem Anruf"],
+    [SMALL_NOTEBOOK, "zwei Anrufe mit zweizeiligem Anliegen", "zwei Anrufen mit zweizeiligem Anliegen"],
   ]) {
-    test(`${size.width} × ${size.height} px: Die Ideen füllen den Platz unter ${under} bis zum Fuß, ohne dass die Seite scrollt`, async () => {
-      await withDashboard({ size, shown: IDEAS[0], calls }, async (tab) => {
-        const { boxes, footerTop, pageScrolls } = await tab.evaluate(ideaBoxes);
-        const last = boxes.at(-1);
-        const emptyBelow = footerTop - last.bottom;
-        const oneBubble = last.bottom - last.top;
-        assert.ok(emptyBelow >= 0 && emptyBelow < oneBubble, `Unter der letzten Idee sind ${emptyBelow} px frei, eine Sprechblase ist ${oneBubble} px hoch`);
-        assert.equal(pageScrolls, false, "Die Seite scrollt");
-      });
+    onDashboard(`${size.width} × ${size.height} px: Die Ideen füllen den Platz unter ${under} bis zum Fuß, ohne dass die Seite scrollt`, { size, shown: IDEAS[0], situation }, async (tab) => {
+      const { boxes, footerTop, pageScrolls } = await tab.evaluate(ideaBoxes);
+      const last = boxes.at(-1);
+      const emptyBelow = footerTop - last.bottom;
+      const oneBubble = last.bottom - last.top;
+      assert.ok(emptyBelow >= 0 && emptyBelow < oneBubble, `Unter der letzten Idee sind ${emptyBelow} px frei, eine Sprechblase ist ${oneBubble} px hoch`);
+      assert.equal(pageScrolls, false, "Die Seite scrollt");
     });
   }
 }
@@ -187,32 +199,26 @@ function stackedIdeaTests() {
 function halfScreenTests() {
   for (const size of [HALF_OF_A_MAC, UPRIGHT_TABLET]) {
     for (const lang of ["de", "en"]) {
-      test(`${size.width} × ${size.height} px, ${lang}: Unter zwei Anrufen sind alle drei Ideen samt Knopf zum Kopieren ganz zu sehen, ohne zu scrollen`, async () => {
-        await withDashboard({ size, lang, shown: FIRST_IDEA[lang], calls: TWO_CALLS }, async (tab) => {
-          const { boxes } = await tab.evaluate(ideaBoxes);
-          assert.equal(boxes.length, IDEAS.length);
-          assert.ok(boxes.at(-1).bottom <= size.height, `Die dritte Idee endet bei ${boxes.at(-1).bottom} px, das Fenster ist ${size.height} px hoch`);
-        });
+      onDashboard(`${size.width} × ${size.height} px, ${lang}: Unter zwei Anrufen sind alle drei Ideen samt Knopf zum Kopieren ganz zu sehen, ohne zu scrollen`, { size, lang, shown: FIRST_IDEA[lang], situation: "zwei Anrufe" }, async (tab) => {
+        const { boxes } = await tab.evaluate(ideaBoxes);
+        assert.equal(boxes.length, IDEAS.length);
+        assert.ok(boxes.at(-1).bottom <= size.height, `Die dritte Idee endet bei ${boxes.at(-1).bottom} px, das Fenster ist ${size.height} px hoch`);
       });
     }
   }
 
   for (const size of [HALF_OF_A_MAC, HALF_SCREEN]) {
     for (const lang of ["de", "en"]) {
-      test(`${size.width} × ${size.height} px, ${lang}: Handynummer, Tarif und Umleitung stehen nebeneinander auf einer Höhe`, async () => {
-        await withDashboard({ size, lang, shown: NUMBER_SHOWN, calls: [CALL], privateNumber: "+491701234567" }, async (tab) => {
-          const [phone, plan, forwarding] = await tab.evaluate(valuesUnder(NEIGHBOURS[lang]));
-          assert.deepEqual({ plan, forwarding }, { plan: phone, forwarding: phone }, `Die Handynummer beginnt bei ${phone} px`);
-        });
+      onDashboard(`${size.width} × ${size.height} px, ${lang}: Handynummer, Tarif und Umleitung stehen nebeneinander auf einer Höhe`, { size, lang, shown: NUMBER_SHOWN, situation: "ein Anruf, Handy verbunden" }, async (tab) => {
+        const [phone, plan, forwarding] = await tab.evaluate(valuesUnder(NEIGHBOURS[lang]));
+        assert.deepEqual({ plan, forwarding }, { plan: phone, forwarding: phone }, `Die Handynummer beginnt bei ${phone} px`);
       });
     }
   }
 
-  test(`${UPRIGHT_TABLET.width} × ${UPRIGHT_TABLET.height} px: Ohne Anrufe steht der Beispielsatz in höchstens drei Zeilen in seiner Sprechblase`, async () => {
-    await withDashboard({ size: UPRIGHT_TABLET, shown: CONNECT_TITLE, calls: [] }, async (tab) => {
-      const lines = await tab.evaluate(exampleLines);
-      assert.ok(lines <= EXAMPLE_LINES, `Der Beispielsatz hat ${lines} Zeilen, höchstens ${EXAMPLE_LINES} sollen es sein`);
-    });
+  onDashboard(`${UPRIGHT_TABLET.width} × ${UPRIGHT_TABLET.height} px: Ohne Anrufe steht der Beispielsatz in höchstens drei Zeilen in seiner Sprechblase`, { size: UPRIGHT_TABLET, shown: CONNECT_TITLE, situation: "kein Anruf" }, async (tab) => {
+    const lines = await tab.evaluate(exampleLines);
+    assert.ok(lines <= EXAMPLE_LINES, `Der Beispielsatz hat ${lines} Zeilen, höchstens ${EXAMPLE_LINES} sollen es sein`);
   });
 }
 
@@ -245,7 +251,7 @@ function exampleTests() {
 
   for (const [size, example] of [[PHONE, EXAMPLES[0]], [MAC, EXAMPLES[0]], [MAC, EXAMPLES[1]], [MAC, EXAMPLES[2]]]) {
     test(`${size.width} px: Ohne Anrufe legt „${COPY}“ neben „${example}“ genau diesen Satz in die Zwischenablage und sagt, was damit zu tun ist`, async () => {
-      await withTab({ size, reply: having({ calls: [] }), beforeScripts: [CLIPBOARD_ALLOWED] }, async (tab) => {
+      await withTab({ size, reply: having("kein Anruf"), beforeScripts: [CLIPBOARD_ALLOWED] }, async (tab) => {
         await openPage(tab);
         await lookWhen(tab, `„${CONNECT_TITLE}“ steht da`, textIsShown(CONNECT_TITLE));
         await tab.evaluate(copyExample(example));
@@ -258,13 +264,11 @@ function exampleTests() {
 
 function wingTests() {
   for (const size of [SMALL_NOTEBOOK, MAC, LARGE_SCREEN]) {
-    for (const [title, customer] of Object.entries(TITLES)) {
-      test(`${size.width} × ${size.height} px: Der Flügel schwebt auf Höhe von „${title}“ rechts daneben und berührt die Überschrift nicht`, async () => {
-        await withDashboard({ size, shown: title.split(" ").at(-1), ...customer }, async (tab) => {
-          const { wingMiddle, titleTop, titleBottom, roomBesideTitle } = await tab.evaluate(wingAndTitle);
-          assert.ok(wingMiddle > titleTop && wingMiddle < titleBottom, `Die Mitte des Flügels liegt bei ${wingMiddle} px, die Überschrift reicht von ${titleTop} bis ${titleBottom} px`);
-          assert.ok(roomBesideTitle >= BREATHING_ROOM_PX, `Zwischen Überschrift und Flügel sind ${roomBesideTitle} px, mindestens ${BREATHING_ROOM_PX} px sollen es sein`);
-        });
+    for (const [title, situation] of Object.entries(TITLES)) {
+      onDashboard(`${size.width} × ${size.height} px: Der Flügel schwebt auf Höhe von „${title}“ rechts daneben und berührt die Überschrift nicht`, { size, shown: title.split(" ").at(-1), situation }, async (tab) => {
+        const { wingMiddle, titleTop, titleBottom, roomBesideTitle } = await tab.evaluate(wingAndTitle);
+        assert.ok(wingMiddle > titleTop && wingMiddle < titleBottom, `Die Mitte des Flügels liegt bei ${wingMiddle} px, die Überschrift reicht von ${titleTop} bis ${titleBottom} px`);
+        assert.ok(roomBesideTitle >= BREATHING_ROOM_PX, `Zwischen Überschrift und Flügel sind ${roomBesideTitle} px, mindestens ${BREATHING_ROOM_PX} px sollen es sein`);
       });
     }
   }
@@ -272,13 +276,11 @@ function wingTests() {
 
 function talkTimeTests() {
   for (const [size, left] of [[TALL_PHONE, HALF_LEFT], [PHONE, HALF_LEFT], [TALL_PHONE, INCLUDED], [PHONE, INCLUDED]]) {
-    test(`${size.width} × ${size.height} px, ${left} % übrig: Die Sanduhr beginnt gleich unter „${TALK_TIME}“, die Zahl steht auf ihrer halben Höhe, und die Karte ist so breit wie die daneben`, async () => {
-      await withDashboard({ size, shown: NUMBER_SHOWN, calls: [CALL], privateNumber: "+491701234567", includedMinutes: INCLUDED, remainingMinutes: left, minutePacks: { packs: PACKS } }, async (tab) => {
-        const { gapAboveHourglass, shareBelowMiddle, wider } = await tab.evaluate(talkTimeCard);
-        assert.ok(gapAboveHourglass <= HEADING_TO_HOURGLASS_PX, `Zwischen Überschrift und Sanduhr sind ${gapAboveHourglass} px frei, höchstens ${HEADING_TO_HOURGLASS_PX} px sollen es sein`);
-        assert.ok(Math.abs(shareBelowMiddle) <= ALIGNED_PX, `Die Zahl steht ${shareBelowMiddle} px unter der Mitte der Sanduhr, höchstens ${ALIGNED_PX} px Abweichung sollen es sein`);
-        assert.equal(wider, 0, "Die Karte mit der Gesprächszeit ist breiter als die Karte daneben");
-      });
+    onDashboard(`${size.width} × ${size.height} px, ${left} % übrig: Die Sanduhr beginnt gleich unter „${TALK_TIME}“, die Zahl steht auf ihrer halben Höhe, und die Karte ist so breit wie die daneben`, { size, shown: NUMBER_SHOWN, situation: `${left} % übrig` }, async (tab) => {
+      const { gapAboveHourglass, shareBelowMiddle, wider } = await tab.evaluate(talkTimeCard);
+      assert.ok(gapAboveHourglass <= HEADING_TO_HOURGLASS_PX, `Zwischen Überschrift und Sanduhr sind ${gapAboveHourglass} px frei, höchstens ${HEADING_TO_HOURGLASS_PX} px sollen es sein`);
+      assert.ok(Math.abs(shareBelowMiddle) <= ALIGNED_PX, `Die Zahl steht ${shareBelowMiddle} px unter der Mitte der Sanduhr, höchstens ${ALIGNED_PX} px Abweichung sollen es sein`);
+      assert.equal(wider, 0, "Die Karte mit der Gesprächszeit ist breiter als die Karte daneben");
     });
   }
 }
@@ -292,4 +294,5 @@ describe("Neuer Kundenbereich /app: Sprechblasen, Flügel und Gesprächszeit fü
   exampleTests();
   wingTests();
   talkTimeTests();
+  describePages();
 });

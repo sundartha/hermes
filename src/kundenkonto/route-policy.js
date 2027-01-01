@@ -78,6 +78,15 @@ export const PUBLIC_ROUTES = Object.freeze([
       "Kasse, mit Herkunftspruefung und ohne Sitzung mit eigener Drossel je IP. Meldet niemanden an.",
   },
   {
+    method: "POST",
+    path: "/api/self-service/billing/checkout-pruefung",
+    reason:
+      "Kauf ohne Anmeldung (#10819): fragt vor Apple Pay, ob dem Kauf etwas entgegensteht. Dieselbe Pruefung mit " +
+      "denselben Antworten wie checkout-bereit, auch account_exists, und dieselbe Drossel je IP im selben Topf. " +
+      "Nur mit dem signierten Kauf-Cookie und mit Herkunftspruefung. Haelt keine Zustimmung fest und aendert " +
+      "nichts an der Kasse.",
+  },
+  {
     method: "GET",
     path: "/healthz",
     reason:

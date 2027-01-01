@@ -25,6 +25,7 @@ const SIGN_IN = "/auth/login";
 const SIGN_OUT = "/auth/logout";
 export const WORKOS_LOGOUT = `https://api.workos.com/user_management/sessions/logout?session_id=session_attrappe&return_to=${encodeURIComponent(`${APP}${SIGN_IN}`)}`;
 const READY = "/api/self-service/billing/checkout-bereit";
+const PRECHECK = "/api/self-service/billing/checkout-pruefung";
 const STATE = "/api/self-service/state";
 const BILLING_STATUS = "/api/self-service/billing/status";
 const CHANGE_EMAIL = "/api/self-service/konto-email";
@@ -184,7 +185,7 @@ function whatIsShown() {
     links: inArea("a").map(link),
     buttons: inArea("button").map(words),
     messages: inArea('[role="alert"], [role="status"], [aria-live]').map(words).filter(Boolean),
-    paymentFields: inArea("iframe").filter((frame) => new URL(frame.src).origin === "https://js.stripe.com").length,
+    paymentFields: inArea("iframe").filter((frame) => new URL(frame.src).origin === "https://js.stripe.com" && frame.title !== "Apple Pay").length,
     overflow: document.documentElement.scrollWidth - innerWidth,
     lang: document.documentElement.lang,
     noindex: document.querySelector('meta[name="robots"]')?.content ?? "",
@@ -233,6 +234,21 @@ const phoneRoutes = (answers) => ({
   [REMOVE_PHONE]: () => answerFrom(answers.removePhone),
 });
 
+const purchaseRoutes = (answers, { orders, precheckRequests, readyRequests }) => ({
+  [CHECKOUT](sent) {
+    recordIn(orders, sent);
+    return answers.checkout;
+  },
+  [PRECHECK](sent) {
+    recordIn(precheckRequests, sent);
+    return answerFrom(answers.precheck, sent.body);
+  },
+  [READY](sent) {
+    recordIn(readyRequests, sent);
+    return answerFrom(answers.ready, sent.body);
+  },
+});
+
 const accountRoutes = (answers, { logoutRequests, emailRequests }) => ({
   [SIGN_OUT](sent) {
     recordIn(logoutRequests, sent);
@@ -275,9 +291,10 @@ export function paymentPage() {
   });
 
   return async function visit({ search = "", page = PAGE, size = DESKTOP, browserLanguage = "de-DE", reducedMotion = false, contrastTheme = null, cutout = 0, beforeScripts, gatewayServesWebsite = false, testuhr = false, ...given }, check) {
-    const answers = { subscription: ANONYMOUS, signIn: SERVER_PAGE, returnPage: SERVER_PAGE, workosLogout: SERVER_PAGE, checkout: checkoutReady(), ready: READY_TO_PAY, cancel: DONE, resume: DONE, session: sessionOf(STARTER), ...given };
+    const answers = { subscription: ANONYMOUS, signIn: SERVER_PAGE, returnPage: SERVER_PAGE, workosLogout: SERVER_PAGE, checkout: checkoutReady(), precheck: READY_TO_PAY, ready: READY_TO_PAY, cancel: DONE, resume: DONE, session: sessionOf(STARTER), ...given };
     const answerWith = (next) => Object.assign(answers, next);
     const orders = [];
+    const precheckRequests = [];
     const readyRequests = [];
     const logoutRequests = [];
     const emailRequests = [];
@@ -327,14 +344,7 @@ export function paymentPage() {
       },
       [STATE]: ({ language }) => (answers.state === undefined ? accountMatching(answerFrom(answers.subscription), language) : answerFrom(answers.state, language)),
       [BILLING_STATUS]: () => answerFrom(answers.billingStatus),
-      [CHECKOUT](sent) {
-        recordIn(orders, sent);
-        return answers.checkout;
-      },
-      [READY](sent) {
-        recordIn(readyRequests, sent);
-        return answerFrom(answers.ready, sent.body);
-      },
+      ...purchaseRoutes(answers, { orders, precheckRequests, readyRequests }),
       ...accountRoutes(answers, { logoutRequests, emailRequests }),
       ...phoneRoutes(answers),
     };
@@ -351,7 +361,7 @@ export function paymentPage() {
     const tab = await browser.openTab({ ...size, browserLanguage, reducedMotion, contrastTheme, cutout, beforeScripts, answer });
     try {
       await openGivenPage(tab, { page, search, testuhr });
-      await check({ tab, orders, readyRequests, logoutRequests, emailRequests, cancelRequests, resumeRequests, upgradeRequests, downgradeRequests, abortRequests, keepProRequests, setupRequests, methodRequests, answerWith });
+      await check({ tab, orders, precheckRequests, readyRequests, logoutRequests, emailRequests, cancelRequests, resumeRequests, upgradeRequests, downgradeRequests, abortRequests, keepProRequests, setupRequests, methodRequests, answerWith });
     } finally {
       await tab.close();
     }

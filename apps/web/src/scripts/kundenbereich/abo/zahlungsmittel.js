@@ -1,7 +1,8 @@
 import { HTTP_UNAUTHORIZED, confirmPaymentMethod, startPaymentMethodSetup } from "../../../lib/api.js";
-import { NAME_AUF_DER_KARTE, ladeStripe, stripeAussehen } from "../../../lib/stripe-laden.js";
+import { ZAHLUNGSFELD_OPTIONEN, ladeStripe, stripeAussehen } from "../../../lib/stripe-laden.js";
 import { beiRueckkehrAusZwischenspeicher } from "../../zurueck-taste.js";
 import { bankGibtFrei } from "./bankfreigabe.js";
+import { zeigeApplePayKnopf } from "../../bezahlen/apple-pay-knopf.js";
 import { ANGEKUENDIGT, adresseOhneRueckkehr, merkeEinrichtung } from "../../bezahlen/einrichtung.js";
 import { melde, verbergeMeldung } from "./meldung.js";
 import { imAuftrag } from "./sperre.js";
@@ -27,7 +28,13 @@ function zeigeKnoepfeZumAendern(sichtbar) {
   for (const knopf of knoepfeZumAendern) knopf.hidden = !sichtbar;
 }
 
+function sperreSpeichern(gesperrt) {
+  element("mittelSpeichern").disabled = gesperrt;
+  element("applePay").inert = gesperrt;
+}
+
 function schliesseFeld() {
+  feld?.applePay?.verwirf();
   feld?.zahlungsfeld.destroy();
   feld = null;
   versuchOffen = null;
@@ -103,11 +110,20 @@ async function ladeFeld(versuch) {
   if (versuch !== versuchOffen) return;
   const stripe = Stripe(gezeigterStand().publishableKey);
   const elements = stripe.elements({ clientSecret, ...stripeAussehen() });
-  const zahlungsfeld = elements.create("payment", { wallets: { link: "never" }, fields: NAME_AUF_DER_KARTE });
+  const zahlungsfeld = elements.create("payment", ZAHLUNGSFELD_OPTIONEN);
   feld = { stripe, elements, zahlungsfeld };
   zahlungsfeld.on("loaderror", ({ error }) => gibFeldAuf(versuch, error));
   zahlungsfeld.mount(element("mittelfeld"));
-  element("mittelSpeichern").disabled = false;
+  feld.applePay = zeigeApplePayKnopf({
+    erzeuge: (optionen) => elements.create("expressCheckout", optionen),
+    art: "plain",
+    nachbarknopf: element("mittelSpeichern"),
+    auftragBeginntBei: "click",
+    beginne: beginneSpeichern,
+    fuehreAus: (auftrag, fenster) => speichere(auftrag, (bestaetige) => fenster.bestaetige(bestaetige, { mussNochGeschlossenWerden: () => false })),
+    beiAbbruch: () => sperreSpeichern(false),
+  });
+  sperreSpeichern(false);
 }
 
 async function oeffneFeld() {
@@ -116,7 +132,7 @@ async function oeffneFeld() {
   versuchOffen = versuch;
   verbergeMeldung();
   element("mittelHinweis").textContent = "";
-  element("mittelSpeichern").disabled = true;
+  sperreSpeichern(true);
   zeigeKnoepfeZumAendern(false);
   const bereich = element("aboMittelNeu");
   bereich.hidden = false;
@@ -129,9 +145,9 @@ async function oeffneFeld() {
   }
 }
 
-async function richteEin({ stripe, elements }, announcedCents) {
+async function richteEin({ stripe, elements }, announcedCents, beiStripe) {
   try {
-    return await stripe.confirmSetup({ elements, confirmParams: { return_url: rueckkehrAdresse(announcedCents) }, redirect: "if_required" });
+    return await beiStripe(() => stripe.confirmSetup({ elements, confirmParams: { return_url: rueckkehrAdresse(announcedCents) }, redirect: "if_required" }));
   } catch (error) {
     return { error };
   }
@@ -144,24 +160,28 @@ function rueckkehrAdresse(announcedCents) {
   return adresse.href;
 }
 
-async function speichere() {
-  const versuch = versuchOffen;
-  const announcedCents = faelligeCents(gezeigterStand());
-  element("mittelSpeichern").disabled = true;
+function beginneSpeichern() {
+  if (element("mittelSpeichern").matches(":disabled")) return null;
+  sperreSpeichern(true);
   element("mittelHinweis").textContent = "";
+  return { announcedCents: faelligeCents(gezeigterStand()) };
+}
+
+async function speichere({ announcedCents }, beiStripe) {
+  const versuch = versuchOffen;
   speichert = true;
-  const { error, setupIntent } = await richteEin(feld, announcedCents);
+  const { error, setupIntent } = await richteEin(feld, announcedCents, beiStripe);
   if (versuch !== versuchOffen) return;
   if (!error) return uebernimmZahlungsmittel({ setupIntentId: setupIntent.id, announcedCents });
   console.error("[bezahlen]", error);
   speichert = false;
   meldeAuftragsende();
   element("mittelHinweis").textContent = error.message;
-  element("mittelSpeichern").disabled = false;
+  sperreSpeichern(false);
 }
 
 for (const knopf of knoepfeZumAendern) knopf.addEventListener("click", oeffneFeld);
-element("mittelSpeichern").addEventListener("click", speichere);
+element("mittelSpeichern").addEventListener("click", () => speichere(beginneSpeichern(), (bestaetige) => bestaetige()));
 element("mittelAbbrechen").addEventListener("click", () => {
   schliesseFeld();
   element("mittelAendern").focus();

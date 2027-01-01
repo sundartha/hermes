@@ -1,0 +1,14 @@
+---
+// „oder“ und der Apple-Pay-Knopf. scripts/bezahlen/apple-pay-knopf.js füllt ihn und zeigt ihn erst, wenn Stripe Apple Pay als verfügbar meldet.
+// Was im Slot steht, liegt über dem Knopf.
+import { t } from "../../lib/i18n.js";
+import "../../styles/bezahlen/apple-pay.css";
+---
+
+<div id="applePay" class="apple-pay">
+  <p class="oder" data-i18n="buchen.oder">{t("buchen.oder", "en")}</p>
+  <div class="platz">
+    <div id="applePayKnopf"></div>
+    <slot />
+  </div>
+</div>

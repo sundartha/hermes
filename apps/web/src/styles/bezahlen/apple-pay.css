@@ -1,0 +1,65 @@
+/* Bis Stripe Apple Pay meldet, nimmt der Bereich keinen Platz ein. Mit display: none könnte Stripe darin nichts anzeigen. */
+.apple-pay:not(.verfuegbar) {
+  visibility: hidden;
+  height: 0;
+  overflow: hidden;
+}
+
+.apple-pay[inert] {
+  opacity: 0.4;
+}
+
+.apple-pay .oder {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-block: 1.125rem 0.875rem;
+  color: var(--text);
+  font-size: max(0.9375rem, 12px);
+  line-height: 1.2;
+}
+
+.apple-pay .oder::before,
+.apple-pay .oder::after {
+  content: "";
+  flex: 1;
+  border-top: 1px solid var(--linie);
+}
+
+/* Stripe rückt seinen Knopf an jeder Seite 4 px hinaus. Auf 100 % begrenzt, endete er rechts 8 px zu früh. */
+#applePayKnopf iframe {
+  max-width: calc(100% + 8px);
+}
+
+.apple-pay .platz {
+  position: relative;
+}
+
+#applePayStatus {
+  font-size: max(0.9375rem, 12px);
+  font-weight: 600;
+}
+
+#applePayStatus:not(:empty) {
+  margin-top: 0.75rem;
+}
+
+/* Solange Angaben fehlen oder das Ja des Servers aussteht, fängt diese Schaltfläche den Klick ab. Zu sehen ist weiter Stripes Knopf darunter, von ihr nur der Fokusrahmen. */
+#applePayPruefung,
+#applePayPruefung:hover:enabled {
+  position: absolute;
+  inset: 0;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  transform: none;
+  forced-color-adjust: none;
+}
+
+@media (forced-colors: active) {
+  #applePayPruefung:focus-visible {
+    outline-color: CanvasText;
+  }
+}

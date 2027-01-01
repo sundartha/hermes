@@ -109,6 +109,7 @@ const SCHREIBROUTEN = [
   { path: "/api/self-service/konto-email", body: { email: "neu@kunde.de" } },
   { path: "/api/self-service/billing/checkout-session", body: { plan: "starter" } },
   { path: "/api/self-service/billing/checkout-bereit", body: { zustimmung: { fassung: "0000000000000000" } } },
+  { path: "/api/self-service/billing/checkout-pruefung", body: { zustimmung: { fassung: "0000000000000000" } } },
 ];
 
 const postRoute = (ctx, route, opts) =>
@@ -185,7 +186,7 @@ test("(u11) agentName als Zahl oder null -> 200, der gespeicherte Name bleibt (B
   }
 });
 
-test("(b1) fremder Origin -> 403 auf allen fuenf Schreibrouten, kein Zustandswechsel", async () => {
+test("(b1) fremder Origin -> 403 auf allen Schreibrouten, kein Zustandswechsel", async () => {
   const ctx = await dienst.kunde("fremder-origin");
   await eigeneNummerVerbinden(ctx.store, ctx.tenant, "+491701234561");
   for (const route of SCHREIBROUTEN) {
