@@ -40,7 +40,6 @@ export {
   emitConsult,
   expireOpenConsults,
   finishCallLookup,
-  markConsultAskDelivered,
   recordCallLookup,
   takeLateOpeningAnswer,
   takeOpeningAnswerOrWait,

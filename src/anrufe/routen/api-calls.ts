@@ -242,7 +242,6 @@ interface Bereiche {
     ) => Promise<{ outcome: string; mergedFacts: number }>;
     emitConsult: (callId: string, fragen: unknown[]) => Promise<unknown>;
     noteConsultPoll: (callId: string) => Promise<unknown>;
-    markConsultAskDelivered: (callId: string, eventId: string) => Promise<unknown>;
   };
   rueckfrageAbschluss: {
     zustellungSchreiben: (callId: string, tenantId: string | undefined, eventId: string) => Promise<unknown>;
@@ -1088,7 +1087,6 @@ async function liefereConsultEreignis(werk: Werk, req: Request<{ id: string }>, 
   const { eventId } = event;
   if (event.event === CONSULT_EVENT.CONSULT && eventId) {
     await bereiche.rueckfrageAbschluss.zustellungSchreiben(call.id, call.tenantId, eventId);
-    await bereiche.rueckfrage.markConsultAskDelivered(call.id, eventId);
   }
   return res.json(event);
 }
