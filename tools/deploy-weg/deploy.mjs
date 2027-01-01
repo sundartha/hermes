@@ -1,9 +1,13 @@
-import { statusWort } from "./ausgabe.mjs";
+import { Abbruch, DEPLOY_ID, statusWort } from "./ausgabe.mjs";
 import { notfallErlaubt } from "./herkunft.mjs";
 import { hermesZugang } from "./netz.mjs";
 import { abwarten, AUFWACHEN_TAKTE, ECHTE_UHR } from "./takt.mjs";
 
 const HTTP_OK = 200;
+const HTTP_ANGELEGT = 201;
+const HTTP_ABGELEHNT_AB = 400;
+const HTTP_SERVERFEHLER_AB = 500;
+const API = "api";
 const LIVE = "live";
 const ROTE_ENDZUSTAENDE = new Set([
   "build_failed",
@@ -46,6 +50,67 @@ export function statusBeobachter({ render, ausgabe }, { id }) {
     if (ROTE_ENDZUSTAENDE.has(zustand)) return { live: false, endzustand: zustand };
     return undefined;
   };
+}
+
+export async function deployEndeAbwarten({ render, ausgabe, uhr, takte }, { id, start = uhr.jetzt() }) {
+  const ergebnis = await abwarten({ uhr, ...takte.status, start }, statusBeobachter({ render, ausgabe }, { id }));
+  if (ergebnis.schutzgrenze) {
+    schutzgrenzeMelden(ausgabe, { schritt: "deploy_status", ergebnis });
+    return { live: false, offen: true };
+  }
+  const { live, endzustand } = ergebnis.wert;
+  if (!live) ausgabe.melde("deploy_gescheitert", { status: endzustand });
+  return { live, offen: false };
+}
+
+export function eindeutigAbgelehnt(status) {
+  return status >= HTTP_ABGELEHNT_AB && status < HTTP_SERVERFEHLER_AB;
+}
+
+function deploysAus(daten) {
+  return daten.map((eintrag) => eintrag?.deploy).filter((deploy) => DEPLOY_ID.test(deploy?.id ?? ""));
+}
+
+async function bekannteDeploys(render) {
+  const { status, daten } = await render.liste();
+  if (status !== HTTP_OK) throw new Abbruch("deploy_liste", status);
+  if (!Array.isArray(daten)) throw new Abbruch("deploy_liste");
+  return new Set(deploysAus(daten).map(({ id }) => id));
+}
+
+async function neuenDeploySuchen({ render, ausgabe, uhr, takte }, { dienst, commit, bekannt, start }) {
+  const ergebnis = await abwarten({ uhr, ...takte.status, start }, async () => {
+    const { status, daten } = await render.liste();
+    if (status !== HTTP_OK || !Array.isArray(daten)) return undefined;
+    const eigener = (deploy) => deploy.trigger === API && deploy.commit?.id === commit && !bekannt.has(deploy.id);
+    return deploysAus(daten).find(eigener)?.id;
+  });
+  if (!ergebnis.schutzgrenze) return ergebnis.wert;
+  schutzgrenzeMelden(ausgabe, { schritt: "deploy_suche", ergebnis });
+  ausgabe.melde("deploy_unauffindbar", { dienst, commit });
+  return null;
+}
+
+async function deployBeauftragen(kontext, { dienst, commit, bekannt, start }) {
+  const { status, daten } = await kontext.render.ausloesen(commit);
+  kontext.ausgabe.melde("deploy_beauftragt", { dienst, commit, http: status });
+  if (eindeutigAbgelehnt(status)) throw new Abbruch("deploy_auftrag", status);
+  if (status === HTTP_ANGELEGT && DEPLOY_ID.test(daten?.id ?? "")) return daten.id;
+  return neuenDeploySuchen(kontext, { dienst, commit, bekannt, start });
+}
+
+export async function dienstAusrollen(kontext, { dienst, commit }) {
+  const { render, ausgabe, uhr } = kontext;
+  const bekannt = await bekannteDeploys(render);
+  const start = uhr.jetzt();
+  const id = await deployBeauftragen(kontext, { dienst, commit, bekannt, start });
+  if (id === null) return false;
+  const { live, offen } = await deployEndeAbwarten(kontext, { id, start });
+  if (offen) {
+    const { status } = await render.abbrechen(id);
+    ausgabe.melde("deploy_abgebrochen", { id, http: status });
+  }
+  return live;
 }
 
 export async function produktionAbwarten(kontext, commit) {
