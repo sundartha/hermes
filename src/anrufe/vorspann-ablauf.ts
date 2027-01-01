@@ -113,7 +113,7 @@ async function legeBeinAuf(auflegen: LeitungAuflegen, call: Pick<Bezug, "id" | "
   }
 }
 
-const zustandsRef = (call: Bezug) => ({ tenantId: call.tenantId, callId: call.id });
+const zustandsRef = (call: Pick<Bezug, "id" | "tenantId">) => ({ tenantId: call.tenantId, callId: call.id });
 
 const zustandVon = (zeile: Zeile | null | undefined): Zustand | null | undefined => zeile && { ...zeile, stand: standAusObjekt(zeile.stand), aufgelegt: new Set(zeile.aufgelegt) };
 
@@ -418,7 +418,7 @@ async function frischOderBisher(store: Speicher, call: Bezug): Promise<Bezug> {
 }
 
 async function aktuellFuerWahl(store: Speicher, call: Anruf): Promise<Anruf> {
-  return gelesenOder(await store.leseCall(call.id), { ...call, status: "cancelled" });
+  return gelesenOder<Anruf>(await store.leseCall(call.id), { ...call, status: "cancelled" });
 }
 
 export function makeVorspannAblauf({

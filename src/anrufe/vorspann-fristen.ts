@@ -1,12 +1,8 @@
-import { ANRUF_AKTIV } from "../begriffe/eingang.ts";
+import { ANRUF_AKTIV, type GespeicherterAnruf } from "../begriffe/eingang.ts";
 import { STAND } from "./vorspann-bruecke.ts";
 import type { VorspannZustand } from "./vorspann-bruecke.ts";
 
-interface Anruf {
-  id: string;
-  tenantId: string;
-  status?: string;
-}
+type Anruf = Pick<GespeicherterAnruf, "id" | "tenantId" | "status">;
 
 interface FristenSpeicher {
   setzeVorspannFrist: (frist: { tenantId: string; callId: string; frist: string; faelligAt: string }) => Promise<unknown>;

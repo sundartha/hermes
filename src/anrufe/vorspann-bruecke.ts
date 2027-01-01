@@ -7,7 +7,7 @@ import {
   VORSPANN_WAHL_GRUND,
 } from "../elevenlabs/registry.ts";
 import type { MeldeErledigt } from "./ende-anspruch.ts";
-import type { Anruf } from "./vorspann-ablauf-typen.ts";
+import type { Anruf, Bezug } from "./vorspann-ablauf-typen.ts";
 
 export type Stand = Map<symbol | undefined, number>;
 
@@ -31,20 +31,12 @@ export interface VorspannZustand {
   text?: string;
 }
 
-interface BrueckenAnruf {
-  id: string;
-  tenantId: string;
-  provider?: string;
-  status?: string;
-  elCallControlId?: string;
-}
-
 interface Steuerung {
-  bridge: (calleeId: Bein, ziel: { zielId: string | undefined }) => Promise<unknown>;
+  bridge: (calleeId: Bein, ziel: { zielId: string | null | undefined }) => Promise<unknown>;
 }
 
 interface BrueckenAuftrag {
-  call: BrueckenAnruf;
+  call: Bezug;
   zustand: VorspannZustand;
 }
 
@@ -63,7 +55,7 @@ export interface VorspannBruecke {
 
 
 interface BrueckenAbhaengigkeiten {
-  voiceControl: (provider: string | undefined) => Steuerung;
+  voiceControl: (provider: string | null) => Steuerung;
   store: {
     leseCall: (callId: string) => Promise<Anruf>;
     recordBridgedAt: (callId: string, zeitpunkt: string) => Promise<unknown>;
@@ -74,8 +66,8 @@ interface BrueckenAbhaengigkeiten {
     beanspruecheMarke: (anfrage: { tenantId: string; callId: string; marke: string | undefined; ms: number }) => Promise<Record<string, number> | null | undefined>;
   };
   legeBeideBeineAuf: (auftrag: BrueckenAuftrag) => Promise<void>;
-  vermerkeElFehler: (call: BrueckenAnruf) => Promise<unknown>;
-  vermerkeNichtAbgespielt: (call: BrueckenAnruf) => unknown;
+  vermerkeElFehler: (call: Bezug) => Promise<unknown>;
+  vermerkeNichtAbgespielt: (call: Bezug) => unknown;
   logFehler: (schritt: string, callId: string, fehler: unknown) => void;
   now: () => number;
 }
@@ -94,7 +86,7 @@ const nameDerMarke = (marke: symbol | undefined): string | undefined => Object.e
 export const standNachObjekt = (stand: Stand): Record<string, number> => Object.fromEntries([...stand].map(([marke, ms]) => [String(nameDerMarke(marke)), ms]));
 export const standAusObjekt = (objekt: Record<string, number>): Stand => new Map(Object.entries(objekt).map(([name, ms]) => [STAND[name], ms]));
 
-export const elBeinVon = (call: BrueckenAnruf, zustand: VorspannZustand): string | undefined => call.elCallControlId ?? zustand.elBeinId;
+export const elBeinVon = (call: Pick<Bezug, "elCallControlId">, zustand: VorspannZustand): string | undefined => call.elCallControlId ?? zustand.elBeinId;
 
 const standName = (marke: symbol): string | undefined => nameDerMarke(marke);
 
