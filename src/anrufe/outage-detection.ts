@@ -1,18 +1,21 @@
 import { MS_PER_MINUTE } from "../utils/eingang.ts";
-import { reasonWithoutCarrier } from "../begriffe/eingang.ts";
+import { type GespeicherterAnruf, reasonWithoutCarrier } from "../begriffe/eingang.ts";
 
-interface Anruf {
-  direction?: string | undefined;
-  answeredAt?: string | null | undefined;
-  endedAt?: string | null | undefined;
-  failureReason?: string | null | undefined;
-  tenantId?: string | undefined;
-}
+export type AusfallAnruf = Pick<
+  GespeicherterAnruf,
+  | "tenantId"
+  | "direction"
+  | "costProfile"
+  | "answeredAt"
+  | "endedAt"
+  | "failureReason"
+  | "elevenlabsConversationId"
+> & { elFallbackAt: GespeicherterAnruf["elFallbackAt"] | Date };
 
 export interface Zaehlweise {
-  zaehltMit: (call: Anruf) => boolean;
-  belegtErfolg: (call: Anruf) => boolean;
-  belegtFehler: (call: Anruf, bucket: string) => boolean;
+  zaehltMit: (call: AusfallAnruf) => boolean;
+  belegtErfolg: (call: AusfallAnruf) => boolean;
+  belegtFehler: (call: AusfallAnruf, bucket: string) => boolean;
 }
 
 export interface AusfallFenster {
@@ -51,13 +54,13 @@ const PERCENT_BASE = 100;
 export const outageBucket = reasonWithoutCarrier;
 
 export const ZAEHLWEISE_OUTBOUND: Readonly<Zaehlweise> = Object.freeze({
-  zaehltMit: (call: Anruf) => call.direction === "outbound",
-  belegtErfolg: (call: Anruf) => Boolean(call.answeredAt),
-  belegtFehler: (call: Anruf, bucket: string) => outageBucket(call.failureReason) === bucket,
+  zaehltMit: (call: AusfallAnruf) => call.direction === "outbound",
+  belegtErfolg: (call: AusfallAnruf) => Boolean(call.answeredAt),
+  belegtFehler: (call: AusfallAnruf, bucket: string) => outageBucket(call.failureReason) === bucket,
 });
 
 export function outageWindow(
-  calls: Anruf[],
+  calls: AusfallAnruf[],
   {
     nowMs,
     windowMs,
@@ -66,7 +69,7 @@ export function outageWindow(
   }: { nowMs: number; windowMs: number; bucket: string; zaehlweise?: Zaehlweise },
 ): AusfallFenster {
   const zahlen: AusfallFenster = { fehler: 0, versuche: 0, erfolge: 0, tenants: 0 };
-  const betroffeneTenants = new Set<string | undefined>();
+  const betroffeneTenants = new Set<string>();
   for (const call of calls) {
     if (!zaehlweise.zaehltMit(call)) continue;
     const endedMs = Date.parse(call.endedAt ?? "");

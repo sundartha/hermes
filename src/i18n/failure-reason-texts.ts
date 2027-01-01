@@ -68,11 +68,11 @@ export function makeFailureSentence({ phrases }: FailureBundle) {
 
 export function makeStatusBody(statusLabel: string, bundle: FailureBundle) {
   const sentence = makeFailureSentence(bundle);
-  return (target: string, status: string, failureReason?: string | null): string => {
+  return (target: string | null, status: string, failureReason?: string | null): string => {
     const statusPart = `${statusLabel} ${status}`;
     const phrase = sentence(failureReason);
     return phrase
-      ? `${target} (${statusPart}, ${bundle.reasonLabel} ${phrase})`
-      : `${target} (${statusPart})`;
+      ? `${String(target)} (${statusPart}, ${bundle.reasonLabel} ${phrase})`
+      : `${String(target)} (${statusPart})`;
   };
 }

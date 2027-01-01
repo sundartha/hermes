@@ -1,4 +1,4 @@
-import { ANRUF_AKTIV, endeZwischenBeginnUndJetzt, fertigesAnbieterErgebnis } from "../begriffe/eingang.ts";
+import { ANRUF_AKTIV, endeZwischenBeginnUndJetzt, fertigesAnbieterErgebnis, type GespeicherterAnruf } from "../begriffe/eingang.ts";
 import { CALL_CONTROL_EREIGNIS } from "../telephony/registry.ts";
 import { MS_PER_SECOND } from "../utils/eingang.ts";
 
@@ -14,16 +14,10 @@ export interface Leitungsmeldung {
   sipHangupCause?: string;
 }
 
-export interface Anruf {
-  id: string;
-  tenantId: string;
-  provider?: string | null;
-  status?: string | undefined;
-  startedAt?: string | undefined;
-  answeredAt?: string | null | undefined;
-  maxDurationS?: number | null;
-  minutenfaktor: number;
-}
+export type Anruf = Pick<
+  GespeicherterAnruf,
+  "id" | "tenantId" | "provider" | "status" | "startedAt" | "answeredAt" | "maxDurationS" | "minutenfaktor"
+>;
 
 export const kommtVonEigenerVerbindung = ({ verbindung }: Leitungsmeldung, eigene: string | undefined): boolean =>
   Boolean(eigene) && verbindung === eigene;
@@ -41,7 +35,7 @@ export function folgeDerLeitungsmeldung({ anruf, elevenLabsWaehlt, ereignis }: {
   return elevenLabsWaehlt && !aufgelegt ? "auflegen" : "uebergehen";
 }
 
-export const abgehobenUm = ({ startedAt }: Pick<Anruf, "startedAt">, gemeldetUm: string | undefined): string | undefined =>
+export const abgehobenUm = ({ startedAt }: { startedAt: Anruf["startedAt"] | undefined }, gemeldetUm: string | undefined): string | undefined =>
   startedAt && gemeldetUm ? endeZwischenBeginnUndJetzt(startedAt, gemeldetUm) : gemeldetUm;
 
 export function standVon(call: Anruf | null | undefined): Anrufstand {

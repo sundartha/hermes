@@ -15,7 +15,7 @@ const ABFRAGE_MINDEST_LEASE_MS = 15_000;
 
 interface Anruf {
   id: string;
-  twilioSid: string;
+  twilioSid: string | null;
   status?: string;
   direction?: string;
   answeredAt?: string | null;

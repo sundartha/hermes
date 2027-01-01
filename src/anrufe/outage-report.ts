@@ -8,7 +8,7 @@ import {
   NUMBER_HOLD_REASON,
 } from "../begriffe/eingang.ts";
 import { outageBucket, outageWindow, beurteileAusfall, alarmZeile, meldeErlaubt, OUTAGE_VERDICT } from "./outage-detection.ts";
-import type { AusfallFenster, Zaehlweise } from "./outage-detection.ts";
+import type { AusfallAnruf, AusfallFenster, Zaehlweise } from "./outage-detection.ts";
 import { AUSFALL_KLASSE, INBOUND_EL_OUTAGE_CODE, OUTBOUND_EL_OUTAGE_CODE } from "./outage-classes.ts";
 import { sendeVorfall } from "./alert-sms.ts";
 import { jetztMs } from "../utils/eingang.ts";
@@ -21,18 +21,6 @@ interface Marker {
   closedAt: string | null;
   lastAttemptAt?: string | null;
   reportedAt?: string | null;
-}
-
-interface Anruf {
-  direction?: string | undefined;
-  failureReason?: string | null | undefined;
-  endedAt: string;
-  tenantId?: string | undefined;
-  status?: unknown;
-  costProfile?: unknown;
-  answeredAt?: string | null | undefined;
-  elFallbackAt?: unknown;
-  elevenlabsConversationId?: unknown;
 }
 
 interface Nummer {
@@ -84,11 +72,11 @@ interface Bereiche {
       bucket: string;
       nowMs: number;
       windowMs: number;
-      beurteile: (eingabe: { calls: Anruf[]; marker: Marker | null | undefined }) => { urteil: string; zahlen: AusfallFenster };
+      beurteile: (eingabe: { calls: AusfallAnruf[]; marker: Marker | null | undefined }) => { urteil: string; zahlen: AusfallFenster };
       istAlarm: (ergebnis: { urteil: string }) => boolean;
     }) => Promise<{ urteil: string; zahlen: AusfallFenster }>;
     offeneMarkerListe: () => Promise<Marker[]>;
-    anrufeImFenster: (fenster: { nowMs: number; windowMs: number }) => Promise<Anruf[]>;
+    anrufeImFenster: (fenster: { nowMs: number; windowMs: number }) => Promise<AusfallAnruf[]>;
     selbsttestClaimen: (auftrag: {
       bucket: string;
       nowMs: number;
@@ -316,7 +304,7 @@ interface Treffer {
   bucket: string;
 }
 
-function outboundTrefferAmAnrufEnde(call: Anruf): Treffer | null {
+function outboundTrefferAmAnrufEnde(call: AusfallAnruf): Treffer | null {
   if (bridgeStateOf(call) === BRIDGE_STATE.RUECKFALL && istOutboundElProfil(call))
     return { klasse: AUSFALL_KLASSE.OUTBOUND_EL, bucket: OUTBOUND_EL_OUTAGE_CODE };
   const bucket = outageBucket(call.failureReason);
@@ -325,7 +313,7 @@ function outboundTrefferAmAnrufEnde(call: Anruf): Treffer | null {
     : null;
 }
 
-function ausfallTrefferAmAnrufEnde(call: Anruf): Treffer | null {
+function ausfallTrefferAmAnrufEnde(call: AusfallAnruf): Treffer | null {
   if (call.direction === "outbound") return outboundTrefferAmAnrufEnde(call);
   return bridgeStateOf(call) === BRIDGE_STATE.RUECKFALL
     ? { klasse: AUSFALL_KLASSE.INBOUND_EL, bucket: INBOUND_EL_OUTAGE_CODE }
@@ -334,7 +322,7 @@ function ausfallTrefferAmAnrufEnde(call: Anruf): Treffer | null {
 
 async function urteilBleibtStumm({ store, call, bucket, schwellen, zaehlweise, nowMs }: {
   store: Speicher;
-  call: Anruf;
+  call: AusfallAnruf;
   bucket: string;
   schwellen: Schwellen;
   zaehlweise: Zaehlweise;
@@ -348,13 +336,13 @@ async function urteilBleibtStumm({ store, call, bucket, schwellen, zaehlweise, n
 }
 
 export async function reportSystematicOutage({ store, config, call, audit, messaging, mailer }: Omit<Sweep, "nowMs"> & {
-  call: Anruf;
+  call: AusfallAnruf;
 }): Promise<void> {
   try {
     const treffer = ausfallTrefferAmAnrufEnde(call);
     if (!treffer) return;
     const { klasse, bucket } = treffer;
-    const nowMs = Date.parse(call.endedAt) || jetztMs();
+    const nowMs = Date.parse(String(call.endedAt)) || jetztMs();
     const schwellen = klasse.schwellen(config);
     const { zaehlweise } = klasse;
     if (await urteilBleibtStumm({ store, call, bucket, schwellen, zaehlweise, nowMs })) return;

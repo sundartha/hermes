@@ -1,6 +1,7 @@
 import {
   AUSWERTUNG,
   type Auswertung,
+  type GespeicherterAnruf,
   AT_CAPACITY,
   FAILURE_REASON_BASE_TOKENS,
   failureReasonBase,
@@ -21,31 +22,29 @@ import { maskiereLogText } from "../sperrdaten/eingang.ts";
 import type { AlarmConfig } from "./outage-report.ts";
 
 
-interface Anruf {
-  id: string;
-  direction: string;
-  to: string;
-  from: string;
-  status: string;
-  failureReason?: string | null;
-  costProfile: unknown;
-  twilioSid: unknown;
-  callControlId: unknown;
-  elevenlabsConversationId: unknown;
-  elFallbackAt: unknown;
-  answeredUnclearReason: unknown;
-  answeredAt?: string | null;
-  bridgedAt?: string | null;
-  startedAt: string;
-  endedAt: string;
-  minutenfaktor: number;
-  tenantId: string;
-  summary?: string | null;
-  auswertung?: string | null;
-  billedAt: unknown;
-  language?: string | undefined;
-  transcript: { role?: string; text?: string }[];
-}
+type Anruf = Pick<
+  GespeicherterAnruf,
+  | "id"
+  | "tenantId"
+  | "direction"
+  | "from"
+  | "to"
+  | "status"
+  | "language"
+  | "costProfile"
+  | "failureReason"
+  | "answeredUnclearReason"
+  | "startedAt"
+  | "answeredAt"
+  | "bridgedAt"
+  | "endedAt"
+  | "billedAt"
+  | "minutenfaktor"
+  | "transcript"
+  | "auswertung"
+  | "elevenlabsConversationId"
+  | "elFallbackAt"
+>;
 
 interface Zusammenfassung {
   summary?: string | null;
