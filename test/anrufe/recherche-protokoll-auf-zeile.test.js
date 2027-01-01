@@ -105,19 +105,30 @@ test("6759 K1: B hat den Anruf vorher gelesen, A vermerkt danach eine Suche, und
   );
 });
 
-test("6759 K1: eine Instanz ohne Kopie schliesst die Suche von A ab; eine unbekannte Laufnummer aendert nichts und schreibt die Zeile nicht", async (t) => {
+test("10843: hat ein Anruf zwei Suchen und endet die zweite, bekommt nur sie ihr Ergebnis, auch von einer Instanz ohne Kopie des Anrufs", async () => {
   const { a, callId } = await mitAnruf();
   await a.recordCallLookup(callId, SUCHE_VON_A);
+  await a.recordCallLookup(callId, SUCHE_VON_B);
   const b = await neueInstanz();
 
-  const abgeschlossen = await b.finishCallLookup(callId, ERSTE_LAUFNUMMER, AUSGANG);
+  const abgeschlossen = await b.finishCallLookup(callId, ZWEITE_LAUFNUMMER, AUSGANG);
 
-  assert.equal(abgeschlossen, true, "B ohne Kopie findet die Suche von A auf der Zeile und schliesst sie ab");
-  const erwartet = [{ ...offeneSuche(ERSTE_LAUFNUMMER, SUCHE_VON_A), ...AUSGANG }];
-  assert.deepEqual(ohneFragezeit((await zeileVon(callId)).lookup_log), erwartet, "Ausgang, Fakten und Dauer der Suche stehen auf der Zeile");
+  assert.equal(abgeschlossen, true, "B ohne Kopie findet die zweite Suche auf der Zeile und schliesst sie ab");
+  assert.deepEqual(
+    ohneFragezeit((await zeileVon(callId)).lookup_log),
+    [offeneSuche(ERSTE_LAUFNUMMER, SUCHE_VON_A), { ...offeneSuche(ZWEITE_LAUFNUMMER, SUCHE_VON_B), ...AUSGANG }],
+    "die zweite Suche traegt Ausgang, Fakten und Dauer, die erste ist weiter offen",
+  );
+});
+
+test("6759 K1: eine unbekannte Laufnummer schliesst keine Suche ab und schreibt die Zeile nicht", async (t) => {
+  const { a, callId } = await mitAnruf();
+  await a.recordCallLookup(callId, SUCHE_VON_A);
   await sperren(t, { sql: JEDES_SCHREIBEN_GESPERRT_SQL, funktion: "zeile_gesperrt" });
 
-  assert.equal(await b.finishCallLookup(callId, UNBEKANNTE_LAUFNUMMER, AUSGANG), false, "eine unbekannte Laufnummer aendert nichts und schreibt die Zeile nicht");
+  const abgeschlossen = await a.finishCallLookup(callId, UNBEKANNTE_LAUFNUMMER, AUSGANG);
+
+  assert.equal(abgeschlossen, false, "zu einer unbekannten Laufnummer gibt es keine Suche, die enden koennte");
 });
 
 const ABGELEHNTE_SCHREIBER = [
