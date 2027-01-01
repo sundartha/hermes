@@ -4,6 +4,7 @@ import { test } from "node:test";
 
 import { beendeAnruf, erzeugeTexte } from "../../src/anrufe/eingang.ts";
 import { elevenlabsOutbound } from "../../src/elevenlabs/registry.ts";
+import { offeneArbeitAbwarten } from "../../src/utils/eingang.ts";
 import {
   CONV_ID,
   baueElMitStore,
@@ -28,6 +29,7 @@ const ENDE = "2026-08-15T10:00:00.000Z";
 const ZWEITES_GESPRAECH = "conv_zweiter_anruf";
 const ABRUFE_BIS_AUFGABE = 3;
 const ZEITGRENZE_MS = 120_000;
+const EINE_ANGEFANGENE_MINUTE = 1;
 
 const fertigesGespraech = (felder = {}) => ({ conversation_id: CONV_ID, status: "done", transcript: [], metadata: { call_duration_secs: ANBIETER_DAUER_S }, analysis: {}, ...felder });
 const laufendesGespraech = (felder = {}) => ({ conversation_id: CONV_ID, status: "in-progress", transcript: [], metadata: {}, ...felder });
@@ -160,6 +162,36 @@ test("Gesprochene Klammern und doppelte Ankuendigungen des Produktions-Agenten s
 
   assert.deepEqual(gespeichert.zaehlungen, [{ elTags: 3, elB1: 1 }]);
 });
+
+test("Liefert ElevenLabs das Transkript als Text statt als Liste, endet der Anruf trotzdem und wird genau einmal gebucht", { timeout: ZEITGRENZE_MS }, async () => {
+  const state = leererZustand();
+  const call = seedAusgehenderElCall(state, { answeredVorS: ANBIETER_DAUER_S, mitGespraech: true });
+  const { einLauf, gebucht } = baueHarness(state);
+
+  await beimAnbieter({ gespraech: fertigesGespraech({ transcript: "Guten Tag. Hallo." }) }, async () => {
+    await einLauf(call.id);
+    await offeneArbeitAbwarten();
+  });
+
+  assert.deepEqual({ status: call.status, gebuchteMinuten: gebucht }, { status: "completed", gebuchteMinuten: [EINE_ANGEFANGENE_MINUTE] });
+});
+
+for (const { fall, gespraech, grund } of [
+  { fall: "eine Dauer von 30 Sekunden", gespraech: { metadata: { call_duration_secs: 30 } }, grund: null },
+  { fall: "30 Sekunden zu einem noch laufenden Gespraech", gespraech: { status: "in-progress", metadata: { call_duration_secs: 30 } }, grund: null },
+  { fall: "die Dauer 0", gespraech: { metadata: { call_duration_secs: 0 } }, grund: "call_duration_secs_zero_not_answered" },
+  { fall: "die Dauer 0 mit einem Fehler", gespraech: { status: "failed", metadata: { call_duration_secs: 0, error: { code: 403, reason: "Forbidden" } } }, grund: "provider_rejected_before_answer" },
+  { fall: "keine Dauer", gespraech: { metadata: {} }, grund: "call_duration_secs_unusable" },
+  { fall: "gar keine Angaben zum Anruf", gespraech: { metadata: null }, grund: "call_duration_secs_unusable" },
+  { fall: "die Dauer als Text", gespraech: { metadata: { call_duration_secs: "30" } }, grund: "call_duration_secs_unusable" },
+  { fall: "eine negative Dauer", gespraech: { metadata: { call_duration_secs: -5 } }, grund: "call_duration_secs_unusable" },
+]) {
+  test(`Meldet ElevenLabs beim Beenden ${fall}, steht als Grund fuer die unklare Dauer am Anruf: ${grund ?? "keiner"}`, async () => {
+    const { call } = await beendeUeberAnbieter(fertigesGespraech(gespraech));
+
+    assert.equal(call.answeredUnclearReason, grund);
+  });
+}
 
 async function frageWiederholtAb(t, antwort) {
   const aufbauten = aufbau();

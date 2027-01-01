@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { type ErhobeneAngaben, erhobeneAngabe } from "./anbieter-gespraech.ts";
+
 export const DEFAULT_COUNTRY = "DE";
 
 export const DEFAULT_TIMEZONE = "Europe/Berlin";
@@ -57,6 +59,11 @@ export interface GemeldeteZeitzone {
   timezone: string;
   origin: string;
   confirmedAt: string;
+}
+
+export function gemeldeteZeitzoneAus(angaben: ErhobeneAngaben, confirmedAt: string): GemeldeteZeitzone | null {
+  const timezone = erhobeneAngabe(angaben, "confirmed_timezone");
+  return timezone ? { timezone, origin: "elevenlabs_data_collection", confirmedAt } : null;
 }
 
 export function bestaetigteZeitzoneAus({ timezone, origin, confirmedAt }: GemeldeteZeitzone): BestaetigteZeitzone {

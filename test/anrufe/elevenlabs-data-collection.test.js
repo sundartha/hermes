@@ -184,6 +184,12 @@ for (const { fall, kennung, analysis, erwartet } of [
     erwartet: { ...OHNE_ANGABEN, appointmentDate: "March 3", appointmentTime: "2:30 PM" },
   },
   {
+    fall: "Nennt das Gespräch den Betrag 0, steht 0 am Anruf und nicht „fehlt“",
+    kennung: "conv_betrag_null",
+    analysis: erhoben({ amount: 0, currency: "USD" }),
+    erwartet: { ...OHNE_ANGABEN, amount: "0", currency: "USD" },
+  },
+  {
     fall: "Schickt ElevenLabs leere Texte, zählen sie als fehlend",
     kennung: "conv_leere_texte",
     analysis: erhoben({ appointment_date: "", appointment_time: "", amount: "", currency: "", confirmed_timezone: "" }),

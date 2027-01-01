@@ -1,3 +1,4 @@
+import type { ErhobeneAngaben } from "../begriffe/eingang.ts";
 import { messeAufruf } from "../utils/eingang.ts";
 
 const CONVERSATION_PATH = "/v1/convai/conversations/";
@@ -17,7 +18,26 @@ export interface ConvaiKonto {
   apiKey: string;
 }
 
-interface ConvaiDaten {
+export interface ConvaiZeile {
+  role?: unknown;
+  message?: string | null;
+  time_in_call_secs?: unknown;
+}
+
+export interface ConvaiGespraech {
+  status?: unknown;
+  transcript?: (ConvaiZeile | null)[] | null;
+  metadata?: {
+    call_duration_secs?: unknown;
+    start_time_unix_secs?: unknown;
+    termination_reason?: unknown;
+    error?: { code?: number | string | null; reason?: unknown } | null;
+    phone_call?: { agent_number?: string | null; call_id?: string | null; call_sid?: unknown; phone_number_id?: string } | null;
+  } | null;
+  analysis?: { data_collection_results?: ErhobeneAngaben } | null;
+}
+
+interface ConvaiDaten extends ConvaiGespraech {
   conversation_id?: unknown;
   phone_number_id?: unknown;
   [schluessel: string]: unknown;

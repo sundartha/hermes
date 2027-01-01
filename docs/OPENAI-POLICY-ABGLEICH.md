@@ -264,7 +264,7 @@ nie gemessen.
     (`src/elevenlabs/research/lookup-guard.ts#LOOKUP_QUERY_MAX_CHARS`). Einen Namensfilter hat er nicht (`src/elevenlabs/research/lookup-guard.ts#sanitizeLookupQuery`),
     Gesundheits- oder Geldbegriffe prueft er nicht. Umschriebene Aussagen des Angerufenen
     koennen also an Exa gehen. Auf dem Sprach-Agenten-Weg schreibt der Server das Transkript
-    erst nach dem Anruf (`src/elevenlabs/outbound.js#persistProviderResult`); der Zitat-Filter vergleicht nur
+    erst nach dem Anruf (`src/elevenlabs/gespraech-sichern.ts#persistProviderResult`); der Zitat-Filter vergleicht nur
     mit gespeicherten Zeilen des Angerufenen (`src/utils/text.js#containsVerbatimQuote`) und hat dort
     waehrend des Anrufs nichts zum Vergleichen.
   - Das Roh-Transkript auf unserer Seite wird mit dem Speichern der Zusammenfassung geloescht,
@@ -916,7 +916,7 @@ src/elevenlabs/research/lookup-guard.ts#sanitizeLookupQuery | export function sa
 src/elevenlabs/research/lookup-guard.ts#LOOKUP_DIGIT_RUN_MAX | LOOKUP_DIGIT_RUN_MAX = 4
 src/elevenlabs/research/lookup-guard.ts#LOOKUP_QUERY_MAX_CHARS | LOOKUP_QUERY_MAX_CHARS = 120
 src/elevenlabs/research/lookup-guard.ts#sanitizeLookupQuery | hat aber KEINEN Namensfilter
-src/elevenlabs/outbound.js#persistProviderResult | store.addTranscript(callId, roleOf(zeile.role), zeile.message)
+src/elevenlabs/gespraech-sichern.ts#schreibeNeueAnbieterZeilenOnce | store.addTranscript(callId, roleOf(zeile.role), zeile.message)
 src/utils/text.js#containsVerbatimQuote | entry?.role === "caller"
 src/kundenkonto/workos-anmeldung.ts#makeOidc.exchange.claims | firstName: user.first_name
 src/kundenkonto/web-auth.ts#mintSession | await applyTenantIdentity(tenantId, { firstName, lastName })
