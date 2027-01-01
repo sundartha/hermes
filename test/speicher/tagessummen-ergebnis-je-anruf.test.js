@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { tagesergebnis } from "../../src/store/tagessummen.ts";
+import { tagesergebnis } from "../../src/betrieb/tagessummen.ts";
 
 const FAELLE = [
   { anruf: "Ein abgehobener und beendeter Anruf", abgehoben: true, beendet: true, status: "completed", grund: null, ergebnis: "angenommen" },

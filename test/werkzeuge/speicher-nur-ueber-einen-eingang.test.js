@@ -15,22 +15,22 @@ const START = "src/server.js";
 const INNENTEIL = "src/store/pg.js";
 const NUMMERN_UEBER_ALLE_KUNDEN = "src/nummern/ueber-alle-kunden.ts";
 const LESER_UEBER_ALLE_KUNDEN = [
+  "src/betrieb/anrufstaende.ts",
+  "src/betrieb/kundenkennzahlen-sql.ts",
+  "src/betrieb/tagessummen-sql.ts",
   NUMMERN_UEBER_ALLE_KUNDEN,
   "src/store/anruf-finden.ts",
-  "src/store/anruf-stand-sql.ts",
   "src/store/anrufkosten-sql.ts",
   "src/store/ausfall-sql.ts",
   "src/store/kunde-mit-faelligem.ts",
-  "src/store/kundenkennzahlen-sql.ts",
   "src/store/kundenmail-sql.ts",
   "src/store/leitung-auflegen-sql.ts",
   "src/store/offene-sprachminuten-sql.ts",
   INNENTEIL,
-  "src/store/tagessummen-sql.ts",
 ];
 const ZEITGRENZE = { timeout: 120_000 };
 const UEBER_ALLE_KUNDEN = "src/db/ueber-alle-kunden.ts";
-const GESPERRTE_WEGE = ["src/anrufe/routen/api-calls.ts", "src/mcp/eingang.ts", "src/kundenkonto/eingang.ts", "src/kundendaten/eingang.ts", "src/nummern/onboarding.ts", START];
+const GESPERRTE_WEGE = ["src/anrufe/routen/api-calls.ts", "src/mcp/eingang.ts", "src/kundenkonto/eingang.ts", "src/kundendaten/eingang.ts", "src/nummern/onboarding.ts", "src/betrieb/eingang.ts", START];
 
 const karte = karteAus(echteKarte());
 
@@ -74,7 +74,7 @@ test(`Lesen über alle Kunden: bei den Nummern darf nur ${NUMMERN_UEBER_ALLE_KUN
   assert.deepEqual(alleBefunde(NUMMERN_UEBER_ALLE_KUNDEN, UEBER_ALLE_KUNDEN), []);
 });
 
-test("Lesen über alle Kunden: in src/ importieren nur Anrufsuche, Anrufstand, Anrufkosten, Ausfall-Wächter, Aufräumläufe, Kundenkennzahlen, Kundenmails, Auflegen offener Leitungen, Nummern, Sprachminuten, Tagessummen und src/store/pg.js die Funktion, jeder weitere Nutzer wird hier bewusst eingetragen", ZEITGRENZE, async () => {
+test("Lesen über alle Kunden: in src/ importieren nur Anrufstände, Kundenkennzahlen und Tagessummen des Betriebs, Nummern, Anrufsuche, Anrufkosten, Ausfall-Wächter, Aufräumläufe, Kundenmails, Auflegen offener Leitungen, Sprachminuten und src/store/pg.js die Funktion, jeder weitere Nutzer wird hier bewusst eingetragen", ZEITGRENZE, async () => {
   const nutzer = (await moduleInSrc()).filter(({ dependencies }) => dependencies.some(({ resolved }) => resolved === UEBER_ALLE_KUNDEN));
   assert.deepEqual(nutzer.map(({ source }) => source).sort(), LESER_UEBER_ALLE_KUNDEN);
 });
