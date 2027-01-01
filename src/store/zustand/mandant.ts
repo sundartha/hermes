@@ -4,22 +4,22 @@ import {
   isKnownPlanSlug,
   SUBSCRIPTION_PATCH_FIELDS,
   type Abofeld,
+  type GespeicherterKunde,
   type KundenAbo,
   type KundenStripe,
   type Standort,
 } from "../../begriffe/eingang.ts";
-import { findTenant, type MandantZustand } from "./grundzugriffe.ts";
+import type { MandantZustand } from "./grundzugriffe.ts";
 
 export function standortAus(lies: (feld: keyof Standort) => string | null): Standort {
   return { country: lies("country"), timezone: lies("timezone") };
 }
 
-export function tenantStripe(state: MandantZustand, tenantId: string): KundenStripe {
-  const tenant = findTenant(state, tenantId);
+export function tenantStripe(kunde: Partial<GespeicherterKunde>): KundenStripe {
   return {
-    customerId: tenant?.stripeCustomerId ?? null,
-    paymentMethodId: tenant?.stripePaymentMethodId ?? null,
-    paymentMethodType: tenant?.stripePaymentMethodType ?? null,
+    customerId: kunde.stripeCustomerId ?? null,
+    paymentMethodId: kunde.stripePaymentMethodId ?? null,
+    paymentMethodType: kunde.stripePaymentMethodType ?? null,
   };
 }
 
@@ -29,9 +29,8 @@ export function assertKnownPlanSlugIfSet(planSlug: string | null | undefined): v
   }
 }
 
-export function tenantSubscription(state: MandantZustand, tenantId: string): KundenAbo {
-  const tenant = findTenant(state, tenantId);
-  const lies = <F extends Abofeld>(feld: F) => tenant?.[SUBSCRIPTION_PATCH_FIELDS[feld]] ?? null;
+export function tenantSubscription(kunde: Partial<GespeicherterKunde>): KundenAbo {
+  const lies = <F extends Abofeld>(feld: F) => kunde[SUBSCRIPTION_PATCH_FIELDS[feld]] ?? null;
   return {
     subscriptionId: lies("subscriptionId"),
     planSlug: lies("planSlug"),

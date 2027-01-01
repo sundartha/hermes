@@ -128,7 +128,7 @@ export function kontextAusKunde(tenantId: string, kunde: Identitaet & Pick<Geles
 const nichtGefunden = (name: string, tenantId: string): Error =>
   new Error(`${name}: Tenant ${tenantId} nicht gefunden`);
 
-type AboLesungAus = (tenantId: string, zeile: Zeile | undefined) => AboLesung;
+type AboLesungAus = (zeile: Zeile | undefined) => AboLesung;
 
 interface Optionen {
   runner: Runner;
@@ -175,7 +175,7 @@ function macheLeser({ runner, spalteJeFeld, aboSpalten, aboLesungAus, fristMs, p
     const zeile = await zeileLesen(tenantId, mitAboSql);
     return {
       ...kundeAusZeile(spalteJeFeld, zeile),
-      aboLesung: aboLesungAus(tenantId, zeile),
+      aboLesung: aboLesungAus(zeile),
       handyFenster: handyFensterAus(zeile),
       konten: zeile?.["konten"],
     };

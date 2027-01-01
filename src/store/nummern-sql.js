@@ -16,6 +16,7 @@ import { newId } from "./zustand/grundlagen.js";
 import { startnummer, swapKey } from "./zustand/nummern.ts";
 import { EIGENE_KENNUNG } from "./eigene-kennung.ts";
 import { findActiveNumber } from "./views.ts";
+import { mandantAnlegen } from "./mandant-anlegen-sql.ts";
 import { AUFTRAG_SPALTEN, alsAuftrag, offeneLesen } from "./offene-auftraege-sql.js";
 import { innerhalbSchreibfrist } from "./schreibfrist.ts";
 import { onboardingSchreiben } from "./kunde-sql.ts";
@@ -279,7 +280,7 @@ async function aktiveVorhandenLesen(client) {
   return zeile.vorhanden;
 }
 
-export function macheNummernSql({ freigabeSql, runner, schreiber = runner, anleger, belegSql, stammdatenSpalten, kennung = EIGENE_KENNUNG, fristMs = EINSTELLUNGEN_NACHLADEN_FRIST_MS }) {
+export function macheNummernSql({ freigabeSql, runner, schreiber = runner, belegSql, stammdatenSpalten, kennung = EIGENE_KENNUNG, fristMs = EINSTELLUNGEN_NACHLADEN_FRIST_MS }) {
   const schreiben = (arbeit) => schreiber.withClient((client, verwerfen) => innerhalbSchreibfrist(arbeit(client), verwerfen));
   const unterSperre = (tenantId, arbeit, vorher) =>
     schreiben((client) =>
@@ -301,13 +302,13 @@ export function macheNummernSql({ freigabeSql, runner, schreiber = runner, anleg
       unterSperre(
         eingabe.tenantId,
         (client, zeile) => anmelden(client, { kennung, stammdatenSpalten }, { zeile, eingabe }),
-        (client) => anleger.anlegen(client, { id: eingabe.tenantId, status: TENANT_STATUS.ACTIVE }),
+        (client) => mandantAnlegen(client, { id: eingabe.tenantId, status: TENANT_STATUS.ACTIVE }),
       ),
     startnummerAnlegen: async ({ mandant, ...eingabe }) => {
       const zeile = await unterSperre(
         eingabe.tenantId,
         (client) => startnummerAnlegen(client, eingabe),
-        mandant && ((client) => anleger.anlegen(client, mandant)),
+        mandant && ((client) => mandantAnlegen(client, mandant)),
       );
       return zeile ? zeileZuNummer(zeile) : null;
     },

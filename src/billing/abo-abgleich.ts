@@ -286,7 +286,7 @@ async function laeuftWieBisher(
 }
 
 async function kuendigungNachfuehren(auftrag: AbgleichAbhaengigkeiten, zustand: Kundenzustand, davor: Gelesen["abo"]): Promise<void> {
-  const warVorgemerkt = zustand.aboKennung === davor.subscriptionId && (davor.cancelAtPeriodEnd || davor.endetAm != null);
+  const warVorgemerkt = zustand.aboKennung === davor.subscriptionId && davor.cancelAtPeriodEnd;
   if (zustand.kuendigungVorgemerkt && !warVorgemerkt) await kuendigungVormerken(auftrag, zustand);
   if (!zustand.kuendigungVorgemerkt && warVorgemerkt) {
     await kuendigungVerwerfen(auftrag, zustand);
