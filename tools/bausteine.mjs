@@ -115,7 +115,7 @@ function istGenannterEingang(eingaenge, pfad) {
 function innereienBefund(karte, { von, nach }) {
   return karte.bausteine.flatMap(({ baustein, eingaenge, innereien }) =>
     innereien
-      .filter((sperre) => !istGenannterEingang(eingaenge, nach) && trifft(nach, sperre.pfad) && !sperre.nurAus.some((eintrag) => trifft(von, eintrag)))
+      .filter((sperre) => !(sperre.pfad.endsWith(ORDNER_ENDE) && istGenannterEingang(eingaenge, nach)) && trifft(nach, sperre.pfad) && !sperre.nurAus.some((eintrag) => trifft(von, eintrag)))
       .map((sperre) => `${von} → ${nach}: ${nach} gehört zu den Innereien von ${baustein} und ist nur aus ${sperre.nurAus.join(", ")} zu importieren. ${sperre.weg}`),
   );
 }

@@ -1,7 +1,5 @@
 import { z } from "zod";
 
-import type { Verbindung, Verwerfen } from "../db/arbeitsschritt.ts";
-import { imMandantenArbeit, inEigenerTransaktion, kundeFestlegen } from "../db/im-mandanten-arbeit.ts";
 import {
   NUMBER_STATUS,
   TENANT_STATUS,
@@ -15,21 +13,24 @@ import {
   type GespeicherterKunde,
   type Nummernauftrag,
 } from "../begriffe/eingang.ts";
+import {
+  anmeldungSetzenFallsLeer,
+  kundeAnlegen,
+  stammdatenErgaenzen,
+  type Laeufer,
+  type Stammdatenergaenzung,
+  type Verbindung,
+} from "../kundendaten/eingang.ts";
+import { imMandantenArbeit, inEigenerTransaktion, kundeFestlegen, newIdImZustand as newId } from "../store/eingang.js";
 import { fehler, fehlerText, jetztDatum, ok, type Ergebnis } from "../utils/eingang.ts";
-import { newId } from "./zustand/grundlagen.js";
-import { startnummer } from "./zustand/nummern.ts";
-import { EIGENE_KENNUNG } from "./eigene-kennung.ts";
-import { mandantAnlegen } from "./mandant-anlegen-sql.ts";
 import { zeileZuNummer } from "./nummern-lesen.ts";
-import { AUFTRAG_SPALTEN, alsAuftrag } from "./offene-auftraege-sql.ts";
+import { startnummer } from "./nummernkauf-regeln.ts";
+import { AUFTRAG_SPALTEN, alsAuftrag } from "./offene-auftraege.ts";
 import { innerhalbSchreibfrist } from "./schreibfrist.ts";
-import { onboardingSchreiben } from "./onboarding-sql.ts";
-import type { Runner } from "./schreibvorgaenge.ts";
 
 const SPERRE_GRUND = "Eine Ablehnung nimmt auch den neu angelegten Kunden zurueck";
 const FEHLER = "[pg] Nummern schreiben fehlgeschlagen:";
 export const SPERRE_SQL = `SELECT status, suspended_at, abo_zustand FROM tenant WHERE id = $1 FOR UPDATE`;
-const LOGIN_SETZEN_SQL = `UPDATE tenant SET idp_subject = COALESCE(idp_subject, $2) WHERE id = $1`;
 const LEBENDE_SQL = `SELECT count(*)::int AS anzahl FROM number WHERE tenant_id = $1 AND status <> ALL($2) AND id <> $3`;
 const NUMMER_SQL = `INSERT INTO number (id, tenant_id, provider, status, country)
   VALUES ($1, $2, $3, $4, $5) ON CONFLICT (id) DO NOTHING`;
@@ -87,14 +88,9 @@ type Ersatzspur = Ergebnis<null, ErsatzGrund>;
 type Angelegt = Ergebnis<{ job: Nummernauftrag | null }, "mandant">;
 type Angemeldet = Angelegt | Ergebnis<never, "inaktiv">;
 
-interface Optionen {
-  kennung: string;
-  standortSpalten: Readonly<Record<string, string>>;
-}
-
-interface Abhaengigkeiten extends Omit<Optionen, "kennung"> {
-  schreiber: Runner<[client: Verbindung, verwerfen: Verwerfen]>;
-  kennung?: string | undefined;
+interface Abhaengigkeiten {
+  schreibend: Laeufer;
+  eigeneKennung: () => Promise<string>;
 }
 
 interface Ziel {
@@ -107,15 +103,15 @@ interface Auftragsdaten {
   jetztIso: string;
 }
 
-interface Anlage {
+export interface Anlage {
   tenantId: string;
   number: NeueNummer;
   hoechstens: number;
   auftrag?: Auftragsdaten | null;
-  ergaenzung?: Record<string, unknown> | null;
+  ergaenzung?: Stammdatenergaenzung | null;
 }
 
-interface Anmeldung extends Anlage {
+export interface Anmeldung extends Anlage {
   idpSubject?: string | null;
 }
 
@@ -138,19 +134,14 @@ interface Markierung {
   tenantId: string;
   jobId: string;
   status: string;
-  lastError?: string | null;
+  lastError?: unknown;
 }
 
 interface Uebernahme {
   tenantId: string;
   jobId: string;
   alt?: string | null;
-  neu: string;
-}
-
-interface Uebernommen {
-  job: Nummernauftrag;
-  nummer: GespeicherteNummer | null;
+  neu: string | null;
 }
 
 export interface NummernSchreiben {
@@ -162,7 +153,6 @@ export interface NummernSchreiben {
   registrierungEintragen: (eingabe: Registrierung) => Promise<GespeicherteNummer>;
   auftragAnlegen: (eingabe: Ziel & Auftragsdaten) => Promise<Nummernauftrag>;
   auftragMarkieren: (eingabe: Markierung) => Promise<Nummernauftrag | null>;
-  auftragUebernommen: (eingabe: Uebernahme) => Promise<Uebernommen | null>;
   auftragUebernehmen: (eingabe: Uebernahme) => Promise<boolean>;
   nummerFreigeben: (eingabe: Ziel) => Promise<GespeicherteNummer | null>;
   trunkBelegSetzen: (eingabe: Ziel & { nowIso: string; zugangFp: string | null }) => Promise<GespeicherteNummer | null>;
@@ -200,22 +190,22 @@ const nummerEinfuegen = (client: Verbindung, tenantId: string, number: NeueNumme
     number.country,
   ]);
 
-async function nummerAnlegen(client: Verbindung, { kennung, standortSpalten }: Optionen, eingabe: Anlage): Promise<Angelegt> {
+async function nummerAnlegen(client: Verbindung, kennung: string, eingabe: Anlage): Promise<Angelegt> {
   const { tenantId, number, hoechstens, auftrag = null, ergaenzung = null } = eingabe;
   const [{ anzahl }] = ANZAHL.parse((await client.query(LEBENDE_SQL, [tenantId, NICHT_ZAEHLEND, number.id])).rows);
   if (anzahl >= hoechstens) return fehler("mandant");
-  if (ergaenzung) await onboardingSchreiben(client, { standortSpalten, tenantId, werte: ergaenzung });
+  if (ergaenzung) await stammdatenErgaenzen(client, tenantId, ergaenzung);
   await nummerEinfuegen(client, tenantId, number);
   const job = auftrag && (await auftragSchreiben(client, kennung, { ...auftrag, tenantId, numberId: number.id }));
   return ok({ job });
 }
 
-async function anmelden(client: Verbindung, optionen: Optionen, { zeile, eingabe }: { zeile: Sperrzeile; eingabe: Anmeldung }): Promise<Angemeldet> {
+async function anmelden(client: Verbindung, kennung: string, { zeile, eingabe }: { zeile: Sperrzeile; eingabe: Anmeldung }): Promise<Angemeldet> {
   const { tenantId, idpSubject } = eingabe;
   const gesperrt = { status: zeile.status, suspendedAt: zeile.suspended_at, stripeAboZustand: zeile.abo_zustand };
   if (!tenantMayRequestNumber(gesperrt)) return fehler("inaktiv");
-  const gebucht = await nummerAnlegen(client, optionen, eingabe);
-  if (idpSubject) await client.query(LOGIN_SETZEN_SQL, [tenantId, idpSubject]);
+  const gebucht = await nummerAnlegen(client, kennung, eingabe);
+  if (idpSubject) await anmeldungSetzenFallsLeer(client, { tenantId, sub: idpSubject });
   return gebucht;
 }
 
@@ -311,17 +301,14 @@ async function auftragMarkieren(
   return rows[0] ? alsAuftrag(rows[0]) : null;
 }
 
-const auftragUebernehmen = (client: Verbindung, { tenantId, jobId, alt, neu }: Uebernahme): Promise<Uebernommen | null> =>
+const auftragUebernehmen = (client: Verbindung, { tenantId, jobId, alt, neu }: Uebernahme): Promise<boolean> =>
   imMandantenArbeit(client, { tenantId }, async () => {
     const { rows } = await client.query(UEBERNEHMEN_SQL, [neu, tenantId, jobId, PROVISIONING_JOB_STATUS.QUEUED, alt ?? null]);
-    if (rows.length !== 1) return null;
-    const job = alsAuftrag(rows[0]);
-    const { rows: nummern } = await client.query(NUMMER_ZUM_AUFTRAG_SQL, [tenantId, job.numberId]);
-    return { job, nummer: nummern[0] ? zeileZuNummer(nummern[0]) : null };
+    return rows.length === 1;
   });
 
-export function macheNummernSchreiben({ schreiber, standortSpalten, kennung = EIGENE_KENNUNG }: Abhaengigkeiten): NummernSchreiben {
-  const schreiben = <T>(arbeit: (client: Verbindung) => Promise<T>): Promise<T> => schreiber.withClient((client, verwerfen) => innerhalbSchreibfrist(arbeit(client), verwerfen));
+export function macheNummernSchreiben({ schreibend, eigeneKennung }: Abhaengigkeiten): NummernSchreiben {
+  const schreiben = <T>(arbeit: (client: Verbindung) => Promise<T>): Promise<T> => schreibend.withClient((client, verwerfen) => innerhalbSchreibfrist(arbeit(client), verwerfen));
   const unterSperre = <T>(
     tenantId: string,
     arbeit: (client: Verbindung, zeile: Sperrzeile) => Promise<T>,
@@ -330,24 +317,28 @@ export function macheNummernSchreiben({ schreiber, standortSpalten, kennung = EI
     schreiben((client) =>
       unterMandantenSperre(client, { tenantId, vorher: vorher && (() => vorher(client)) }, (zeile) => arbeit(client, zeile)),
     );
-  const uebernehmen = (eingabe: Uebernahme): Promise<Uebernommen | null> => schreiber.withClient((client) => auftragUebernehmen(client, eingabe));
   const nummerAendern = async (tenantId: string, sql: string, werte: unknown[]): Promise<GespeicherteNummer | null> => {
     const { rows } = await schreiben((client) => imMandanten(client, { tenantId }, () => client.query(sql, werte)));
     return rows[0] ? zeileZuNummer(rows[0]) : null;
   };
   return {
-    nummerAnlegen: (eingabe) => unterSperre(eingabe.tenantId, (client) => nummerAnlegen(client, { kennung, standortSpalten }, eingabe)),
-    anmeldungEintragen: (eingabe) =>
-      unterSperre(
+    nummerAnlegen: async (eingabe) => {
+      const kennung = await eigeneKennung();
+      return unterSperre(eingabe.tenantId, (client) => nummerAnlegen(client, kennung, eingabe));
+    },
+    anmeldungEintragen: async (eingabe) => {
+      const kennung = await eigeneKennung();
+      return unterSperre(
         eingabe.tenantId,
-        (client, zeile) => anmelden(client, { kennung, standortSpalten }, { zeile, eingabe }),
-        (client) => mandantAnlegen(client, { id: eingabe.tenantId, status: TENANT_STATUS.ACTIVE }),
-      ),
+        (client, zeile) => anmelden(client, kennung, { zeile, eingabe }),
+        (client) => kundeAnlegen(client, { id: eingabe.tenantId, status: TENANT_STATUS.ACTIVE }),
+      );
+    },
     startnummerAnlegen: async ({ mandant, ...eingabe }) => {
       const zeile = await unterSperre(
         eingabe.tenantId,
         (client) => startnummerAnlegen(client, eingabe),
-        mandant && ((client) => mandantAnlegen(client, mandant)),
+        mandant && ((client) => kundeAnlegen(client, mandant)),
       );
       return zeile ? zeileZuNummer(zeile) : null;
     },
@@ -357,10 +348,12 @@ export function macheNummernSchreiben({ schreiber, standortSpalten, kennung = EI
       zeileZuNummer(
         await schreiben((client) => imMandanten(client, { tenantId: eingabe.tenantId }, () => registrierungEintragen(client, eingabe))),
       ),
-    auftragAnlegen: (eingabe) => unterSperre(eingabe.tenantId, (client) => auftragAnlegen(client, kennung, eingabe)),
-    auftragMarkieren: (eingabe) => schreiber.withClient((client) => auftragMarkieren(client, eingabe)),
-    auftragUebernommen: uebernehmen,
-    auftragUebernehmen: async (eingabe) => (await uebernehmen(eingabe)) !== null,
+    auftragAnlegen: async (eingabe) => {
+      const kennung = await eigeneKennung();
+      return unterSperre(eingabe.tenantId, (client) => auftragAnlegen(client, kennung, eingabe));
+    },
+    auftragMarkieren: (eingabe) => schreibend.withClient((client) => auftragMarkieren(client, eingabe)),
+    auftragUebernehmen: (eingabe) => schreibend.withClient((client) => auftragUebernehmen(client, eingabe)),
     nummerFreigeben: ({ tenantId, numberId }) => nummerAendern(tenantId, NUMMER_FREIGEBEN_SQL, [tenantId, numberId]),
     trunkBelegSetzen: async ({ tenantId, numberId, nowIso, zugangFp }) => {
       if (!nowIso || !zugangFp) throw new Error("trunkBelegSetzen: nowIso und zugangFp sind Pflicht");

@@ -1,16 +1,21 @@
+import { z } from "zod";
+
 import {
   NUMBER_STATUS,
   DEFAULT_PROVIDER,
   NUMBER_SWAP_JOB,
   kauflandFuer,
   swapKey,
+  type GespeicherteNummer,
 } from "../begriffe/eingang.ts";
+import type { Laeufer, Verbindung } from "../kundendaten/eingang.ts";
+import { newIdImZustand as newId } from "../store/eingang.js";
 import { jetztDatum, ok, type Ergebnis } from "../utils/eingang.ts";
-import { AUFTRAG_SPALTEN, alsAuftrag } from "./offene-auftraege-sql.ts";
+import { ersatzEntscheidung, type ErsatzLage } from "./ersatz-regeln.ts";
+import { zeileZuNummer } from "./nummern-lesen.ts";
 import { SPERRE_SQL, SPUR_SQL } from "./nummern-schreiben.ts";
-import { anspruchSetzen, inTransaktion, type Client, type Runner } from "./nummernkauf-anspruch-sql.ts";
-import { ersatzEntscheidung, type ErsatzLage } from "./zustand/nummern.ts";
-import { newId } from "./zustand/grundlagen.js";
+import { anspruchSetzen, inTransaktion } from "./nummernkauf-anspruch.ts";
+import { AUFTRAG_SPALTEN } from "./offene-auftraege.ts";
 
 const ALT_LESEN_SQL = `SELECT * FROM number WHERE tenant_id = $1 AND id = $2`;
 const SPUR_MIT_ZEILE_SQL = `SELECT ${AUFTRAG_SPALTEN} FROM provisioning_job
@@ -20,7 +25,9 @@ const ERSATZ_ANLEGEN_SQL = `INSERT INTO number (id, tenant_id, provider, status,
 const ERSATZ_WIEDER_OEFFNEN_SQL = `UPDATE number SET status = '${NUMBER_STATUS.PROVISIONING}' WHERE tenant_id = $1 AND id = $2 AND status IN ('${NUMBER_STATUS.FAILED}', '${NUMBER_STATUS.PROVISIONING}')`;
 const VERSUCH_SQL = `UPDATE provisioning_job SET attempts = attempts + 1 WHERE tenant_id = $1 AND id = $2 RETURNING ${AUFTRAG_SPALTEN}`;
 
-type Zeile = Record<string, unknown>;
+const ZEILEN = z.array(z.record(z.unknown()));
+
+type Zeile = z.infer<typeof ZEILEN>[number];
 
 interface Anspruchseingabe {
   tenantId: string;
@@ -28,13 +35,10 @@ interface Anspruchseingabe {
   lauf: string;
 }
 
-export interface Ersatz<N> {
-  ergebnis: Ergebnis<{ number: N; purchase: boolean }>;
-  auftrag?: ReturnType<typeof alsAuftrag> | undefined;
-}
+type Ersatz = Ergebnis<{ number: GespeicherteNummer; purchase: boolean }>;
 
-export interface ErsatzAnfordern<N> {
-  ersatzAnfordern: (eingabe: Anspruchseingabe) => Promise<Ersatz<N>>;
+export interface ErsatzAnfordern {
+  ersatzAnfordern: (eingabe: Anspruchseingabe) => Promise<Ersatz>;
 }
 
 function text(zeile: Zeile, spalte: string): string {
@@ -45,12 +49,8 @@ function text(zeile: Zeile, spalte: string): string {
 
 const textOderNull = (zeile: Zeile, spalte: string): string | null => (zeile[spalte] == null ? null : text(zeile, spalte));
 
-async function zeilen(client: Client, sql: string, werte: unknown[]): Promise<Zeile[]> {
-  return (await client.query(sql, werte)).rows;
-}
-
-async function erste(client: Client, sql: string, werte: unknown[]): Promise<Zeile | null> {
-  return (await zeilen(client, sql, werte))[0] ?? null;
+async function erste(client: Verbindung, sql: string, werte: unknown[]): Promise<Zeile | null> {
+  return ZEILEN.parse((await client.query(sql, werte)).rows)[0] ?? null;
 }
 
 interface Stand {
@@ -59,7 +59,7 @@ interface Stand {
   ersatz: Zeile | null;
 }
 
-async function liesStand(client: Client, { tenantId, oldNumberId }: Anspruchseingabe): Promise<Stand> {
+async function liesStand(client: Verbindung, { tenantId, oldNumberId }: Anspruchseingabe): Promise<Stand> {
   const alt = await erste(client, ALT_LESEN_SQL, [tenantId, oldNumberId]);
   if (!alt) throw new Error(`ersatzAnfordern: Nummer ${oldNumberId} nicht gefunden`);
   const spur = await erste(client, SPUR_MIT_ZEILE_SQL, [tenantId, swapKey(oldNumberId)]);
@@ -76,7 +76,7 @@ function lage({ alt, spur, ersatz }: Stand): ErsatzLage {
   };
 }
 
-async function legeErsatzAn(client: Client, { tenantId, lauf }: Anspruchseingabe, alt: Zeile) {
+async function legeErsatzAn(client: Verbindung, { tenantId, lauf }: Anspruchseingabe, alt: Zeile) {
   const ersatzId = newId("num");
   const alteId = text(alt, "id");
   const land = kauflandFuer(textOderNull(alt, "country") ?? undefined);
@@ -86,24 +86,24 @@ async function legeErsatzAn(client: Client, { tenantId, lauf }: Anspruchseingabe
   return { ersatzId, spur: await erste(client, SPUR_MIT_ZEILE_SQL, [tenantId, swapKey(alteId)]) };
 }
 
-async function setzeErsatzFort(client: Client, { tenantId, lauf }: Anspruchseingabe, spur: Zeile) {
+async function setzeErsatzFort(client: Verbindung, { tenantId, lauf }: Anspruchseingabe, spur: Zeile) {
   const ersatzId = text(spur, "number_id");
   if (!(await client.query(ERSATZ_WIEDER_OEFFNEN_SQL, [tenantId, ersatzId])).rowCount) return null;
   await anspruchSetzen(client, { tenantId, numberId: ersatzId, lauf });
   return { ersatzId, spur: await erste(client, VERSUCH_SQL, [tenantId, text(spur, "id")]) };
 }
 
-export function macheErsatzAnfordern<N>(runner: Runner, zeileZuNummer: (zeile: Zeile) => N): ErsatzAnfordern<N> {
-  async function anfordern(client: Client, eingabe: Anspruchseingabe): Promise<Ersatz<N>> {
+export function macheErsatzAnfordern(schreibend: Laeufer): ErsatzAnfordern {
+  async function anfordern(client: Verbindung, eingabe: Anspruchseingabe): Promise<Ersatz> {
     const { tenantId } = eingabe;
     await client.query(SPERRE_SQL, [tenantId]);
     const entscheide = async () => {
       const stand = await liesStand(client, eingabe);
       return { stand, entscheidung: ersatzEntscheidung(lage(stand)) };
     };
-    const fertig = ({ stand, entscheidung }: Awaited<ReturnType<typeof entscheide>>): Ersatz<N> | null => {
-      if (!entscheidung.ok) return { ergebnis: entscheidung };
-      if (entscheidung.wert === "fertig" && stand.ersatz) return { ergebnis: ok({ number: zeileZuNummer(stand.ersatz), purchase: false }) };
+    const fertig = ({ stand, entscheidung }: Awaited<ReturnType<typeof entscheide>>): Ersatz | null => {
+      if (!entscheidung.ok) return entscheidung;
+      if (entscheidung.wert === "fertig" && stand.ersatz) return ok({ number: zeileZuNummer(stand.ersatz), purchase: false });
       return null;
     };
     const erster = await entscheide();
@@ -118,9 +118,9 @@ export function macheErsatzAnfordern<N>(runner: Runner, zeileZuNummer: (zeile: Z
     }
     const nummer = await erste(client, ALT_LESEN_SQL, [tenantId, angelegt.ersatzId]);
     if (!nummer || !angelegt.spur) throw new Error("ersatzAnfordern: Ersatz nach dem Anlegen nicht lesbar");
-    return { ergebnis: ok({ number: zeileZuNummer(nummer), purchase: true }), auftrag: alsAuftrag(angelegt.spur) };
+    return ok({ number: zeileZuNummer(nummer), purchase: true });
   }
   return {
-    ersatzAnfordern: (eingabe) => inTransaktion(runner, eingabe.tenantId, (client) => anfordern(client, eingabe)),
+    ersatzAnfordern: (eingabe) => inTransaktion(schreibend, eingabe.tenantId, (client) => anfordern(client, eingabe)),
   };
 }

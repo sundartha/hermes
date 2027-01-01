@@ -10,7 +10,6 @@ import * as ops from "./state-ops.js";
 import {
   BOOTSTRAP_TENANT_ID,
   KYC_LEVEL,
-  TENANT_STATUS,
 
   NUTZUNG_DB_FRIST_MS,
 } from "../begriffe/eingang.ts";
@@ -18,12 +17,6 @@ import {
 import { macheNachLaufendenSchreibern } from "./nach-laufenden-schreibern.ts";
 import { macheLesefrist } from "./lesefrist.ts";
 import { findeAnrufZuKennung } from "./anruf-finden.ts";
-
-import { macheNummernLesen, zeileZuNummer } from "./nummern-lesen.ts";
-import { macheNummernSchreiben } from "./nummern-schreiben.ts";
-import { macheNummernkaufAnspruch } from "./nummernkauf-anspruch-sql.ts";
-import { macheNummernkaufSchreiben } from "./nummernkauf-schreiben-sql.ts";
-import { macheErsatzAnfordern } from "./ersatz-anfordern.ts";
 
 import {
   gebuehrBuchen,
@@ -61,9 +54,7 @@ export { liesUeberAlleKunden } from "../db/ueber-alle-kunden.ts";
 
 const { anlegenAbwarten, lesefristMs } = macheLesefrist(config.store);
 
-const STANDORT_SPALTEN = Object.freeze({ country: "country", timezone: "timezone" });
-
-export function makePgStore(runner, { prepareSchema = migrate, einstellungenFristMs, kennung, wache, schreibvorgaenge, schreibreihe }) {
+export function makePgStore(runner, { prepareSchema = migrate, einstellungenFristMs, wache, schreibvorgaenge, schreibreihe }) {
   const schreiber = schreibvorgaenge.laeufer(runner);
 
   async function init(startRunner = runner) {
@@ -74,28 +65,22 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
   const optionen = { runner, schreiber, fristMs: einstellungenFristMs };
   const anrufpause = macheAnrufpauseSql(optionen);
   const ausfallSql = macheAusfallSql(optionen);
-  const nummernSql = { ...macheNummernLesen(optionen), ...macheNummernSchreiben({ schreiber, standortSpalten: STANDORT_SPALTEN, kennung }) };
-  const nummernkaufSql = { ...macheNummernkaufAnspruch(schreiber), ...macheNummernkaufSchreiben(schreiber, zeileZuNummer), ...macheErsatzAnfordern(schreiber, zeileZuNummer) };
   const nutzungsereignisse = macheNutzungsereignisSql({ runner, schreiber });
   const ttsZaehler = macheTtsZaehlerSql({ schreiber });
 
-  const kontext = { runner, schreiber, ttsZaehler, kalender: macheKalenderSql({ runner }), nutzungsereignisse, posteingang: macheAktionspunkteSql({ runner, schreiber, findeAnrufZuKennung }), nummernSql };
+  const kontext = { runner, schreiber, ttsZaehler, kalender: macheKalenderSql({ runner }), nutzungsereignisse, posteingang: macheAktionspunkteSql({ runner, schreiber, findeAnrufZuKennung }) };
 
   return {
     init,
     schreibvorgaengeAbwarten: schreibvorgaenge.abwarten,
     imArbeitsschritt: macheArbeitsschritt({ runner, schreibreihe }),
 
-    ...meldungStartnummerMethoden(kontext),
+    ...meldungMethoden(kontext),
     ...aktionKalenderMethoden(kontext),
 
     newId: ops.newId,
     schreibeJeAnruf: schreibreihe.schreibeJeAnruf,
     nachLaufendenSchreibern: macheNachLaufendenSchreibern({ schreibvorgaenge, wache }),
-
-    nummernSql: () => nummernSql,
-    nummernkaufSql: () => nummernkaufSql,
-    ...nummerMethoden(nummernSql),
 
     ...kostenBudgetMethoden(kontext),
     ...nutzungsereignisMethoden(kontext),
@@ -127,14 +112,6 @@ function macheArbeitsschritt({ runner, schreibreihe }) {
   }
 
   return ({ tenantId, callId }, arbeit) => (callId === undefined ? zuKunde(tenantId, arbeit) : zuAnruf({ tenantId, callId }, arbeit));
-}
-
-function nummerMethoden(nummernSql) {
-  return {
-    nummernbildVon: (tenantId) => nummernSql.nummernbildVon(tenantId),
-    alleNummern: (optionen) => nummernSql.alleNummern(optionen),
-    aktiveNummerVorhanden: () => nummernSql.aktiveNummerVorhanden(),
-  };
 }
 
 function aktionKalenderMethoden({ posteingang, kalender }) {
@@ -183,27 +160,12 @@ function nutzungsereignisMethoden({ nutzungsereignisse }) {
   };
 }
 
-function startnummerEintragen({ nummernSql }, { e164, tenantId, provider, mandant }) {
-  const number = ops.startnummer(e164, { tenantId, provider });
-  return nummernSql.startnummerAnlegen({ tenantId, number, mandant });
-}
-
-function meldungStartnummerMethoden(kontext) {
-  const { posteingang } = kontext;
+function meldungMethoden({ posteingang }) {
   return {
     addNotification(title, body, bezug) {
       const { callId, reason = null } = bezug !== null && typeof bezug === "object" ? bezug : { callId: bezug };
       if (!callId) return Promise.reject(new Error("Meldung braucht eine Anrufkennung"));
       return posteingang.benachrichtigen({ title, body, callId, reason });
-    },
-
-    async seedBootstrapNumber(e164, tenantId, provider) {
-      await startnummerEintragen(kontext, { e164, tenantId, provider });
-    },
-
-    async bootstrapTenant(e164, tenantId, provider) {
-      const mandant = { id: tenantId, status: TENANT_STATUS.ACTIVE };
-      await startnummerEintragen(kontext, { e164, tenantId, provider, mandant });
     },
   };
 }

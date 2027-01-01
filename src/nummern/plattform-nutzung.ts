@@ -1,7 +1,8 @@
 import { z } from "zod";
 
-import { inEigenerTransaktion, newIdImZustand, type leseVerbindung } from "../store/eingang.js";
 import type { PlattformBindung } from "../begriffe/eingang.ts";
+import type { Laeufer, Verbindung } from "../kundendaten/eingang.ts";
+import { inEigenerTransaktion, newIdImZustand } from "../store/eingang.js";
 import { fehlerText, jetztDatum } from "../utils/eingang.ts";
 
 const GRUND = "Abgleich über mehrere Kunden";
@@ -11,9 +12,6 @@ const LESEN_SQL = `SELECT ${SPALTEN} FROM platform_number_use WHERE released_at 
 const ANLEGEN_SQL = `INSERT INTO platform_number_use (${SPALTEN}) VALUES ($1,$2,$3,$4,$5,$6,$7,NULL,$8) ON CONFLICT DO NOTHING`;
 const ZWECK_SCHLIESSEN_SQL = `UPDATE platform_number_use SET released_at = $3 WHERE purpose = $1 AND released_at IS NULL AND e164 IS DISTINCT FROM $2`;
 const EIGENE_SCHLIESSEN_SQL = `UPDATE platform_number_use SET released_at = $3 WHERE e164 = $1 AND tenant_id IS NOT DISTINCT FROM $2 AND released_at IS NULL RETURNING ${SPALTEN}`;
-
-type Laeufer = typeof leseVerbindung;
-type Verbindung = Parameters<Parameters<Laeufer["withClient"]>[0]>[0];
 
 export interface Verbindungen {
   lesend: Laeufer;

@@ -13,7 +13,9 @@ const EINGANG = "src/store/eingang.js";
 const NUTZER = "src/anrufe/eingang.ts";
 const START = "src/server.js";
 const INNENTEIL = "src/store/pg.js";
+const NUMMERN_UEBER_ALLE_KUNDEN = "src/nummern/ueber-alle-kunden.ts";
 const LESER_UEBER_ALLE_KUNDEN = [
+  NUMMERN_UEBER_ALLE_KUNDEN,
   "src/store/anruf-finden.ts",
   "src/store/anruf-stand-sql.ts",
   "src/store/anrufkosten-sql.ts",
@@ -22,8 +24,6 @@ const LESER_UEBER_ALLE_KUNDEN = [
   "src/store/kundenkennzahlen-sql.ts",
   "src/store/kundenmail-sql.ts",
   "src/store/leitung-auflegen-sql.ts",
-  "src/store/nummern-lesen.ts",
-  "src/store/offene-auftraege-sql.ts",
   "src/store/offene-sprachminuten-sql.ts",
   INNENTEIL,
   "src/store/start-sperre.js",
@@ -31,13 +31,13 @@ const LESER_UEBER_ALLE_KUNDEN = [
 ];
 const ZEITGRENZE = { timeout: 120_000 };
 const UEBER_ALLE_KUNDEN = "src/db/ueber-alle-kunden.ts";
-const KUNDENWEGE = ["src/anrufe/routen/api-calls.ts", "src/mcp/eingang.ts", "src/kundenkonto/eingang.ts"];
+const GESPERRTE_WEGE = ["src/anrufe/routen/api-calls.ts", "src/mcp/eingang.ts", "src/kundenkonto/eingang.ts", "src/kundendaten/eingang.ts", "src/nummern/onboarding.ts", START];
 
 const karte = karteAus(echteKarte());
 
-function importBefunde(von, nach) {
-  const { eingaenge, richtung } = bausteinPruefung(karte, { dateien: [von, nach], importe: [{ von, nach }] });
-  return [...eingaenge, ...richtung];
+function alleBefunde(von, nach) {
+  const { eingaenge, innereien, richtung } = bausteinPruefung(karte, { dateien: [von, nach], importe: [{ von, nach }] });
+  return [...eingaenge, ...innereien, ...richtung];
 }
 
 function sperrBefunde(von, nach) {
@@ -63,15 +63,19 @@ for (const von of [NUTZER, START]) {
   });
 }
 
-for (const von of KUNDENWEGE) {
+for (const von of GESPERRTE_WEGE) {
   test(`Lesen über alle Kunden: importiert ${von} die Funktion direkt, ist die Architekturprüfung rot`, () => {
-    const zeilen = importBefunde(von, UEBER_ALLE_KUNDEN);
+    const zeilen = alleBefunde(von, UEBER_ALLE_KUNDEN);
     assert.equal(zeilen.length, 1, `erwartet genau einen Befund, bekommen: ${JSON.stringify(zeilen)}`);
-    assert.match(zeilen[0], /ist kein Eingang von speicher/);
+    assert.ok(zeilen[0].includes(`${UEBER_ALLE_KUNDEN} gehört zu den Innereien von ${SPEICHER}`), zeilen[0]);
   });
 }
 
-test("Lesen über alle Kunden: in src/ importieren nur Anrufsuche, Anrufstand, Anrufkosten, Ausfall-Wächter, Aufräumläufe, Kundenkennzahlen, Kundenmails, Auflegen offener Leitungen, Nummernsuche, Auftragsabgleich, Sprachminuten, Startprüfung, Tagessummen und src/store/pg.js die Funktion, jeder weitere Nutzer wird hier bewusst eingetragen", ZEITGRENZE, async () => {
+test(`Lesen über alle Kunden: bei den Nummern darf nur ${NUMMERN_UEBER_ALLE_KUNDEN} die Funktion importieren`, () => {
+  assert.deepEqual(alleBefunde(NUMMERN_UEBER_ALLE_KUNDEN, UEBER_ALLE_KUNDEN), []);
+});
+
+test("Lesen über alle Kunden: in src/ importieren nur Anrufsuche, Anrufstand, Anrufkosten, Ausfall-Wächter, Aufräumläufe, Kundenkennzahlen, Kundenmails, Auflegen offener Leitungen, Nummern, Sprachminuten, Startprüfung, Tagessummen und src/store/pg.js die Funktion, jeder weitere Nutzer wird hier bewusst eingetragen", ZEITGRENZE, async () => {
   const nutzer = (await moduleInSrc()).filter(({ dependencies }) => dependencies.some(({ resolved }) => resolved === UEBER_ALLE_KUNDEN));
   assert.deepEqual(nutzer.map(({ source }) => source).sort(), LESER_UEBER_ALLE_KUNDEN);
 });

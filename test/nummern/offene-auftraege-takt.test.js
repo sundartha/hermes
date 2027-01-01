@@ -11,6 +11,8 @@ const runnerFuer = (db) => ({
   withClient: (arbeit) => arbeit({ query: (text, werte) => db.query(text, werte), exec: (sql) => db.exec(sql) }),
 });
 
+const offeneAuftraegeVon = async (store) => (await store.ladeFremdeOffeneAuftraege("inst_dieser_server")).kandidaten;
+
 const kontext = (db, mandant) => db.query("SELECT set_config('app.current_tenant', $1, false)", [mandant]);
 
 async function mandantenAnlegen(db, anzahl) {
@@ -36,15 +38,15 @@ async function aufbau(anzahl) {
   const store = makePgStore(runnerFuer(db), { einstellungenFristMs: GROSSZUEGIGE_FRIST_MS });
   await store.init();
   await mandantenAnlegen(db, anzahl);
-  return { db, sql: store.nummernSql() };
+  return { db, offeneAuftraege: () => offeneAuftraegeVon(store) };
 }
 
 test("offene Auftraege mehrerer Mandanten werden je mit dem richtigen Mandanten, der Nummer und der Instanz geliefert, erledigte nicht", async () => {
-  const { db, sql } = await aufbau(5);
-  assert.deepEqual(await sql.offene(), []);
+  const { db, offeneAuftraege } = await aufbau(5);
+  assert.deepEqual(await offeneAuftraege(), []);
   for (const mandant of MIT_AUFTRAG) await auftragAnlegen(db, mandant, { instanz: `inst_${mandant}` });
   await auftragAnlegen(db, "t_offen_4", { status: "done" });
-  const offene = await sql.offene();
+  const offene = await offeneAuftraege();
   assert.deepEqual(
     offene.map(({ job, nummer, instanz }) => [job.tenantId, job.id, job.status, nummer.id, instanz]).sort(),
     MIT_AUFTRAG.map((mandant) => [mandant, `job_${mandant}`, "queued", `num_${mandant}`, `inst_${mandant}`]),
@@ -52,14 +54,14 @@ test("offene Auftraege mehrerer Mandanten werden je mit dem richtigen Mandanten,
 });
 
 test("ein offener Auftrag kommt mit Versuchen, letztem Fehler und Zeitpunkt, auch wenn Instanz, Anbieter und Land der Nummer leer sind", async () => {
-  const { db, sql } = await aufbau(1);
+  const { db, offeneAuftraege } = await aufbau(1);
   await kontext(db, "t_offen_0");
   await db.query("INSERT INTO number (id, tenant_id, status) VALUES ('num_alt', 't_offen_0', 'provisioning')");
   await db.query(
     `INSERT INTO provisioning_job (id, tenant_id, number_id, kind, status, idempotency_key, attempts, last_error, created_at)
      VALUES ('job_alt', 't_offen_0', 'num_alt', 'provision_number', 'queued', 'key_alt', 2, 'Anbieter nicht erreichbar', '2026-11-02T10:00:00+01:00')`,
   );
-  assert.deepEqual(await sql.offene(), [
+  assert.deepEqual(await offeneAuftraege(), [
     {
       job: {
         id: "job_alt",
@@ -88,16 +90,16 @@ test("ein offener Auftrag kommt mit Versuchen, letztem Fehler und Zeitpunkt, auc
 });
 
 test("wechselt ein Auftrag von queued auf einen anderen Status, wird er nicht mehr geliefert", async () => {
-  const { db, sql } = await aufbau(3);
+  const { db, offeneAuftraege } = await aufbau(3);
   await auftragAnlegen(db, "t_offen_1");
-  assert.equal((await sql.offene()).length, 1);
+  assert.equal((await offeneAuftraege()).length, 1);
   await kontext(db, "t_offen_1");
   await db.query("UPDATE provisioning_job SET status = 'done' WHERE id = 'job_t_offen_1'");
-  assert.deepEqual(await sql.offene(), []);
+  assert.deepEqual(await offeneAuftraege(), []);
   await db.query("UPDATE provisioning_job SET status = 'queued' WHERE id = 'job_t_offen_1'");
-  assert.equal((await sql.offene()).length, 1);
+  assert.equal((await offeneAuftraege()).length, 1);
   await db.query("DELETE FROM provisioning_job WHERE id = 'job_t_offen_1'");
-  assert.deepEqual(await sql.offene(), []);
+  assert.deepEqual(await offeneAuftraege(), []);
 });
 
 test("ein anderer Mandant sieht den offenen Auftrag nicht, der eigene schon", async () => {
@@ -121,8 +123,8 @@ test("Bei 4.000 Auftraegen findet Hermes die Kunden mit offenem Auftrag ueber de
     FROM generate_series(1, 4000) AS n`);
   await db.query("ANALYZE provisioning_job");
   const { runner, gesendeteAbfragen } = mitschreibenderRunner(db);
-  const sql = makePgStore(runner, { einstellungenFristMs: GROSSZUEGIGE_FRIST_MS }).nummernSql();
-  const { ergebnis, abfragen } = await gesendeteAbfragen(() => sql.offene());
+  const store = makePgStore(runner, { einstellungenFristMs: GROSSZUEGIGE_FRIST_MS });
+  const { ergebnis, abfragen } = await gesendeteAbfragen(() => offeneAuftraegeVon(store));
   assert.deepEqual(ergebnis.map(({ job }) => [job.tenantId, job.id]), [["k-8", "job-7"], ["k-9", "job-8"]]);
   const [kundensuche] = await zugriffeDerAbfragen(db, abfragen, "provisioning_job");
   liestUeber([kundensuche], "provisioning_job_offen_tenant_idx", "Suche nach Kunden mit offenem Auftrag");

@@ -1,5 +1,7 @@
 import { NUMBER_STATUS, type GespeicherteNummer } from "../begriffe/eingang.ts";
-import { inTransaktion, type Runner } from "./nummernkauf-anspruch-sql.ts";
+import type { Laeufer } from "../kundendaten/eingang.ts";
+import { zeileZuNummer } from "./nummern-lesen.ts";
+import { inTransaktion } from "./nummernkauf-anspruch.ts";
 
 const PREIS_SQL = `
   UPDATE number SET monthly_cost_cents = $4, country = $5
@@ -22,18 +24,18 @@ interface Ziel {
   numberId: string;
 }
 
-export interface PreisEingabe extends Ziel {
+interface PreisEingabe extends Ziel {
   lauf: string;
   cents: number | null;
   land: string;
 }
 
-export interface AktivierEingabe extends Ziel {
+interface AktivierEingabe extends Ziel {
   e164: string;
   providerNumberId: string;
 }
 
-export interface ScheiterEingabe extends Ziel {
+interface ScheiterEingabe extends Ziel {
   lauf: string;
   aufgegebenAm: string | null;
 }
@@ -44,9 +46,9 @@ export interface NummernkaufSchreiben {
   nummerScheitern: (eingabe: ScheiterEingabe) => Promise<GespeicherteNummer | null>;
 }
 
-export function macheNummernkaufSchreiben(runner: Runner, zeileZuNummer: (zeile: unknown) => GespeicherteNummer): NummernkaufSchreiben {
+export function macheNummernkaufSchreiben(schreibend: Laeufer): NummernkaufSchreiben {
   const ersteNummer = async (tenantId: string, sql: string, werte: unknown[]): Promise<GespeicherteNummer | null> => {
-    const { rows } = await inTransaktion(runner, tenantId, (client) => client.query(sql, [tenantId, ...werte]));
+    const { rows } = await inTransaktion(schreibend, tenantId, (client) => client.query(sql, [tenantId, ...werte]));
     return rows[0] ? zeileZuNummer(rows[0]) : null;
   };
   return {

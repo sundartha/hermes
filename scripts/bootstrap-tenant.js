@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-import * as store from "../src/store/eingang.js";
+import { nummerndaten } from "../src/nummern/eingang.ts";
+import { oeffneSpeicher } from "../src/store/eingang.js";
 import { BOOTSTRAP_TENANT_ID } from "../src/begriffe/mandant.ts";
 import { PROVIDER } from "../src/begriffe/nummern-vergabe.ts";
 
@@ -16,8 +17,8 @@ if (!e164 || !validProviders.includes(provider)) {
   process.exit(1);
 }
 
-await store.oeffneSpeicher();
-await store.bootstrapTenant(e164, tenantId, provider);
+await oeffneSpeicher();
+await nummerndaten.bootstrapTenant(e164, tenantId, provider);
 console.log(
   `[bootstrap-tenant] Tenant ${tenantId} + aktive Nummer (${provider}) eingetragen (idempotent).`,
 );

@@ -131,6 +131,24 @@ for (const [eingabe, privateNumber] of [
   });
 }
 
+for (const [fall, namen, ownerName] of [
+  ["der Vorname eine Zahl", { firstName: 5, lastName: "Lovelace" }, "Lovelace"],
+  ["der Nachname eine Liste", { firstName: "Ada", lastName: ["Lovelace"] }, "Ada"],
+  ["der ganze Name leer (null)", { firstName: null, lastName: null }, null],
+]) {
+  test(`Ist bei der Anmeldung durch den Betreiber ${fall}, wird der Kunde trotzdem angelegt, und gespeichert wird nur, was Text ist`, async () => {
+    const app = await startOnboardApp();
+    try {
+      const res = await postJson(app, "/api/onboard", { tenantId: "t_name_kein_text", ...namen });
+      const antwort = await res.json();
+      assert.equal(res.status, 200, JSON.stringify(antwort));
+      assert.equal((await app.kunde("t_name_kein_text")).ownerName, ownerName);
+    } finally {
+      await app.close();
+    }
+  });
+}
+
 test("PROVISIONING_ENABLED: Route antwortet SOFORT 'queued', queueProvisioning bekommt numberId+tenantId, Drain angestossen", { timeout: ZEITGRENZE_MS }, async (t) => {
   const app = await startOnboardApp({ config: onboardConfig({ provisioningEnabled: true }) });
   try {

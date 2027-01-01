@@ -10,7 +10,7 @@ import { macheKundendaten } from "../src/kundendaten/eingang.ts";
 import * as pgSpeicher from "../src/store/pg.js";
 import { BOOTSTRAP_TENANT_ID } from "../src/store/pg.js";
 import { macheSchreibstand, macheSpeicherSperre } from "../src/store/pg.js";
-import { mitSchritten } from "../src/store/eingang.js";
+import { eigeneKennung, mitSchritten } from "../src/store/eingang.js";
 import { macheAnrufdaten } from "../src/anrufdaten/eingang.ts";
 import { macheNummerndaten } from "../src/nummern/eingang.ts";
 import { applySchema, schemaDdl } from "../src/db/migrate.js";
@@ -235,7 +235,7 @@ export const liesUeberAlleKunden = (...angaben) => pgSpeicher.liesUeberAlleKunde
 
 export { BOOTSTRAP_TENANT_ID };
 
-export function makePgStore(runner, { einstellungenFristMs, ...optionen } = {}) {
+export function makePgStore(runner, { einstellungenFristMs, kennung, ...optionen } = {}) {
   const schreibstand = macheSchreibstand();
   const speicher = pgSpeicher.makePgStore(runner, { ...optionen, ...schreibstand, einstellungenFristMs });
   speicher.withStoreLock = macheSpeicherSperre();
@@ -245,7 +245,14 @@ export function makePgStore(runner, { einstellungenFristMs, ...optionen } = {}) 
   const verbindungen = { lesend: leseVerbindung, schreibend: schreibVerbindung };
   const kundendaten = macheKundendaten({ ...verbindungen, nachLaufendenSchreibern, einstellungenFristMs });
   const anrufdaten = macheAnrufdaten({ ...verbindungen, ...schreibstand, nachLaufendenSchreibern });
-  const nummerndaten = macheNummerndaten({ ...speicher, ...anrufdaten, ...verbindungen, kundendaten });
+  const nummerndaten = macheNummerndaten({
+    ...speicher,
+    ...anrufdaten,
+    ...verbindungen,
+    kundendaten,
+    eigeneKennung: kennung === undefined ? eigeneKennung : async () => kennung,
+    fristMs: einstellungenFristMs,
+  });
   return { ...speicher, leseVerbindung, schreibVerbindung, ...kundendaten, ...anrufdaten, ...nummerndaten };
 }
 
