@@ -1,15 +1,12 @@
 import { cappedEndedAtMs, ELEVENLABS_HOECHSTDAUER_S, endeZwischenBeginnUndJetzt } from "../begriffe/eingang.ts";
-import type { AnrufZustand } from "../begriffe/eingang.ts";
+import type { AnrufZustand, GespeicherterAnruf } from "../begriffe/eingang.ts";
 import { jetztDatum } from "../utils/eingang.ts";
 import { persistEndMitErgebnis } from "./call-termination.ts";
 import { beanspruchtesEnde } from "./ende-anspruch.ts";
 import type { Anspruchsspeicher, Endefehler, MeldeErledigt } from "./ende-anspruch.ts";
 import type { AbrechnungsSchritt, BeendetesErgebnis, EndeSchritt, HangUp, HangUpFehler } from "./call-termination.ts";
 
-interface Anruf {
-  id: string;
-  status?: string;
-}
+type Anruf = Pick<GespeicherterAnruf, "id">;
 
 interface Ende {
   endstatus: AnrufZustand;
@@ -75,11 +72,7 @@ export function endeSchreiben<Beendet>(callId: string, { endstatus, zeitpunkt, g
   return store.setCallEndedAt(callId, endstatus, zeitpunkt);
 }
 
-interface Anrufzeiten {
-  answeredAt?: string | null | undefined;
-  startedAt?: string | null | undefined;
-  maxDurationS?: number | null | undefined;
-}
+type Anrufzeiten = Pick<GespeicherterAnruf, "answeredAt" | "startedAt" | "maxDurationS">;
 
 export function endeUmAus(call: Anrufzeiten, gemeldetUm: string | undefined): string {
   const seit = call.answeredAt ?? call.startedAt;

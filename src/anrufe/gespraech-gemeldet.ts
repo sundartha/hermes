@@ -1,16 +1,8 @@
-import { ANRUF_AKTIV, AUSWERTUNG, fertigesAnbieterErgebnis } from "../begriffe/eingang.ts";
+import { ANRUF_AKTIV, AUSWERTUNG, fertigesAnbieterErgebnis, type GespeicherterAnruf } from "../begriffe/eingang.ts";
 
-interface Lage {
-  status: string;
-  auswertung: string | null;
-  gespraechGesichert: boolean;
-}
+type Anruf = Pick<GespeicherterAnruf, "id" | "tenantId" | "status" | "auswertung" | "endedAt"> & { gespraechGesichert: boolean };
 
-interface Anruf extends Lage {
-  id: string;
-  tenantId: string;
-  endedAt: string;
-}
+type Lage = Pick<Anruf, "status" | "auswertung" | "gespraechGesichert">;
 
 export interface GemeldetesGespraech {
   conversation_id: string;

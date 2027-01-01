@@ -1,18 +1,10 @@
-import { type BeendeterAnruf, BRIDGE_STATE, bridgeStateOf, elevenLabsWaehlt } from "../begriffe/eingang.ts";
+import { type BeendeterAnruf, type GespeicherterAnruf, BRIDGE_STATE, bridgeStateOf, elevenLabsWaehlt } from "../begriffe/eingang.ts";
 import { imHintergrund } from "../utils/eingang.ts";
 import type { LeitungAuflegen } from "./leitung-auflegen.ts";
 
-interface CallRef {
-  id: string;
-  elevenlabsConversationId?: string | null;
-}
+type CallRef = Pick<GespeicherterAnruf, "id" | "costProfile" | "answeredAt" | "elevenlabsConversationId" | "elFallbackAt">;
 
-interface Call extends CallRef {
-  tenantId: string;
-  provider?: string | null;
-  callControlId: string | null;
-  elCallControlId: string | null;
-}
+type Call = Pick<GespeicherterAnruf, "id" | "tenantId" | "provider" | "callControlId" | "elCallControlId">;
 
 export type HangUp = ((beendet?: BeendetesErgebnis) => Promise<unknown>) | null | undefined;
 
@@ -154,7 +146,7 @@ export function hangUpAction(auflegen: LeitungAuflegen, call: Call, providerCall
   return null;
 }
 
-type Beine = Partial<Pick<BeendeterAnruf, "callControlId" | "elCallControlId">>;
+type Beine = Partial<Pick<GespeicherterAnruf, "callControlId" | "elCallControlId">>;
 
 export function auflegenNachEnde<Gelesen extends Beine>(call: Gelesen, wegFuer: (mitBeinen: Gelesen) => HangUp): NonNullable<HangUp> {
   return async (beendet) => {

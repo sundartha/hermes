@@ -8,7 +8,7 @@ import { makeKeyedSingleFlight, jetztMs } from "../utils/eingang.ts";
 
 interface AktiverAnruf {
   id: string;
-  twilioSid: string;
+  twilioSid: string | null;
   status?: string;
   answeredAt?: string | null;
   startedAt?: string | null;
@@ -18,10 +18,10 @@ interface AktiverAnruf {
 interface ReattachAbhaengigkeiten {
   attachActiveCall: (callId: string) => Promise<AktiverAnruf | null | undefined>;
   maxCallDurationS: number;
-  terminateCappedCall: (callId: string, sid: string, status: AnrufZustand) => Promise<unknown>;
-  scheduleMaxDurationEnd: (call: AktiverAnruf, sid: string, hoechstdauerMs: number) => unknown;
+  terminateCappedCall: (callId: string, sid: string | null, status: AnrufZustand) => Promise<unknown>;
+  scheduleMaxDurationEnd: (call: AktiverAnruf, sid: string | null, hoechstdauerMs: number) => unknown;
   budgetAxisFor: (call: AktiverAnruf) => unknown;
-  terminateOverBudgetCall: (callId: string, sid: string) => Promise<unknown>;
+  terminateOverBudgetCall: (callId: string, sid: string | null) => Promise<unknown>;
 }
 
 interface ReattachErgebnis {
