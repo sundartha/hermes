@@ -98,3 +98,7 @@ test("Fristen: scheitert das Holen, erfaehrt es der Aufrufer, und der naechste L
   const treffer = await speicher.faelligeFristen(ANFRAGE);
   assert.ok(ids(treffer).includes("f_kaputt"));
 });
+
+test("Fristen: fragt ein Lauf nach einer Art, die es nicht gibt, nennt der Fehler diese Art, statt dass der Lauf dauerhaft nichts findet", async () => {
+  await assert.rejects(speicher.faelligeFristen({ ...ANFRAGE, art: "mittagspause" }), { message: "unbekannte Frist: mittagspause" });
+});
