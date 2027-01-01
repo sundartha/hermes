@@ -11,6 +11,8 @@ KEINE_ANTWORT="000"
 ZEITLIMIT_S=30
 VERBINDUNGSLIMIT_S=10
 KENNUNG="hermes-probe-auth"
+OPENAI_PFAD="/.well-known/openai-apps-challenge"
+OPENAI_TOKEN_GESETZT="${OPENAI_TOKEN_GESETZT:-nein}"
 
 EXIT_ABWEICHUNG=1
 EXIT_ABBRUCH=2
@@ -117,7 +119,8 @@ abbruch() {
 
 if [ "$#" -lt 2 ] || [ "$#" -gt 3 ]; then
   echo "Aufruf: $0 <basis-url> <erwarteter-commit> [$MODUS_NACH_P7|$MODUS_IST_AUFNAHME]" >&2
-  echo "  Beispiel: $0 https://app.sundartha.com a1b2c3d $MODUS_NACH_P7" >&2
+  echo "  Beispiel: OPENAI_TOKEN_GESETZT=ja $0 https://app.sundartha.com a1b2c3d $MODUS_NACH_P7" >&2
+  echo "  OPENAI_TOKEN_GESETZT=ja|nein (Vorgabe nein): ob die Umgebung das OpenAI-Token ausliefert, in der Produktion ja" >&2
   exit "$EXIT_ABBRUCH"
 fi
 
@@ -128,6 +131,10 @@ MODUS="${3:-$MODUS_NACH_P7}"
 case "$MODUS" in
   "$MODUS_IST_AUFNAHME" | "$MODUS_NACH_P7") ;;
   *) abbruch "unbekannter Modus '$MODUS' (erlaubt: $MODUS_IST_AUFNAHME, $MODUS_NACH_P7)" ;;
+esac
+case "$OPENAI_TOKEN_GESETZT" in
+  ja | nein) ;;
+  *) abbruch "unbekannter Wert '$OPENAI_TOKEN_GESETZT' fuer OPENAI_TOKEN_GESETZT (erlaubt: ja, nein)" ;;
 esac
 if [ "${#ERWARTETER_COMMIT}" -lt "$MIN_SHA_LAENGE" ]; then
   abbruch "Commit '$ERWARTETER_COMMIT' ist kuerzer als $MIN_SHA_LAENGE Zeichen - zu unspezifisch fuer einen Ziel-Pin"
@@ -227,10 +234,12 @@ bewerte_challenge() {
 
 GEPRUEFT=0
 ABWEICHUNGEN=0
+ABWEICHUNGSZEILEN=""
 
 printf '%-11s %-6s %-46s %7s %6s %-8s %s\n' "ART" "METH" "PFAD" "ERWART" "IST" "ANTWORT" "BEFUND"
 while IFS='|' read -r art methode pfad erwartet antwortet grund; do
   [ -n "${art:-}" ] || continue
+  if [ "$pfad" = "$OPENAI_PFAD" ] && [ "$OPENAI_TOKEN_GESETZT" = "ja" ]; then erwartet=200; fi
   url="$BASIS_URL$(probe_pfad "$pfad")"
   ist="$(status_von "$methode" "$url")"
   if [ "$ist" = "$HTTP_RATE_LIMIT" ]; then
@@ -245,11 +254,15 @@ while IFS='|' read -r art methode pfad erwartet antwortet grund; do
   fi
 
   GEPRUEFT=$((GEPRUEFT + 1))
-  case "$befund" in OK) ;; *) ABWEICHUNGEN=$((ABWEICHUNGEN + 1)) ;; esac
+  if [ "$befund" != "OK" ]; then
+    ABWEICHUNGEN=$((ABWEICHUNGEN + 1))
+    ABWEICHUNGSZEILEN+="Abweichung: $methode $pfad erwartet $erwartet, ist $ist, $befund"$'\n'
+  fi
   printf '%-11s %-6s %-46s %7s %6s %-8s %s\n' \
     "$art" "$methode" "$pfad" "$erwartet" "$ist" "$antwortet" "$befund"
 done <<<"$ERWARTUNGEN"
 
 echo
 echo "$GEPRUEFT Routen geprueft, $ABWEICHUNGEN Abweichung(en)."
+printf '%s' "$ABWEICHUNGSZEILEN"
 [ "$ABWEICHUNGEN" -eq 0 ] || exit "$EXIT_ABWEICHUNG"

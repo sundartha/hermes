@@ -34,11 +34,11 @@ const HTTP_ANGENOMMEN = 202;
 const DEPLOYS_ANZEIGEN = 3;
 const STAGING_DIENSTE = Object.freeze(["hermes-staging", "hermes-web-staging"]);
 
-export function skriptStarten(pfad, argumente, ausgabe) {
+export function skriptMitAngabenStarten({ pfad, argumente, angaben, ausgabe }) {
   return new Promise((fertig) => {
     const kind = spawn("bash", [pfad, ...argumente], {
       stdio: ["ignore", "pipe", "pipe"],
-      env: { PATH: env.PATH ?? "" },
+      env: { PATH: env.PATH ?? "", ...angaben },
     });
     const standard = [];
     const fehler = [];
@@ -51,6 +51,10 @@ export function skriptStarten(pfad, argumente, ausgabe) {
       fertig(exit);
     });
   });
+}
+
+export function skriptStarten(pfad, argumente, ausgabe) {
+  return skriptMitAngabenStarten({ pfad, argumente, angaben: {}, ausgabe });
 }
 
 export function probeAuthStarten({ url, commit, ausgabe }) {

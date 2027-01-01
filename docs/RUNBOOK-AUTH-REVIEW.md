@@ -50,8 +50,12 @@ Zusaetzlich bei jedem Durchgang:
 tatsaechlich so antwortet, sagt nur `scripts/probe-auth.sh` (PLAN-AUTH-GATE P2):
 
 ```
-scripts/probe-auth.sh https://app.sundartha.com <commit-sha-aus-/healthz> nach-p7
+OPENAI_TOKEN_GESETZT=ja scripts/probe-auth.sh https://app.sundartha.com <commit-sha-aus-/healthz> nach-p7
 ```
+
+`OPENAI_TOKEN_GESETZT=ja` gilt fuer die Produktion: Dort ist das OpenAI-Token gesetzt, und
+`/.well-known/openai-apps-challenge` antwortet mit 200. Ohne die Angabe erwartet die Probe
+404, so wie auf Staging. Jede Abweichung steht am Ende noch einmal in einer eigenen Zeile.
 
 `nach-p7` ist seit AUTH-P7 der Vorgabe-Modus (auch ohne das dritte Argument) und gilt
 fuer jeden Deploy ab diesem Commit. `ist-aufnahme` bleibt gueltig, aber nur fuer den
