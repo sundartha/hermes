@@ -59,6 +59,16 @@ for (const [fall, name, quelltext] of [
     "nummernbildVon",
     `${SPEICHER_SELBST_IMPORTIERT}export const lies = (kunde) => store.nummernbildVon(kunde);\n`,
   ],
+  [
+    "die Startfrage, ob es schon eine Nummer gibt, am selbst importierten Speicher",
+    "nummernVorhanden",
+    `${SPEICHER_SELBST_IMPORTIERT}export const lies = () => store.nummernVorhanden();\n`,
+  ],
+  [
+    "die Startfrage nach dem Bestand des Betreibers am selbst importierten Speicher",
+    "startBestand",
+    `${SPEICHER_SELBST_IMPORTIERT}export const lies = () => store.startBestand();\n`,
+  ],
 ])
   test(`Lint lehnt ${fall} ab, denn im Betrieb fehlt sie dort`, async () => {
     const gefunden = await meldungen(quelltext);
