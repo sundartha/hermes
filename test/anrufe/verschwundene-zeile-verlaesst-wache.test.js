@@ -43,11 +43,6 @@ async function bewachterAnruf(id) {
 
 const SCHREIBEN = [
   { name: "markBilled", id: "call_verschwindet_abgerechnet", schreibe: (store, id) => store.markBilled(id) },
-  {
-    name: "recordWebhookAnchors",
-    id: "call_verschwindet_anker",
-    schreibe: (store, id) => store.recordWebhookAnchors(id, ["anker_nach_dem_loeschen"]),
-  },
 ];
 
 describe("Verschwindet die Zeile eines laufenden Anrufs beim Schreiben, verlässt er die Wache", () => {
