@@ -45,6 +45,15 @@ function muster(ausdruck) {
   return (wert) => ausdruck.test(wert);
 }
 
+function jsonObjekt(wert) {
+  try {
+    const daten = JSON.parse(wert);
+    return typeof daten === "object" && !Array.isArray(daten);
+  } catch {
+    return false;
+  }
+}
+
 export function standardOderLoopback(standard) {
   return (wert) => wert === standard || LOOPBACK.test(wert);
 }
@@ -82,6 +91,7 @@ const REGELN = new Map([
   ["PRODUKTION_URL", dienstAdresse],
   ["ABSICHTLICH_ROT", muster(/^(?:true|false)$/)],
   ["LOESCHEN_BESTAETIGT", muster(/^(?:true|false)$/)],
+  ["AUSROLLEN_STAND", jsonObjekt],
   ["RENDER_API_KEY", muster(/^\S{1,512}$/)],
   ["RENDER_API_URL", standardOderLoopback(RENDER_API_STANDARD)],
   ["RENDER_SERVICE_ID", muster(/^srv-[a-z0-9]{1,60}$/)],
@@ -163,7 +173,21 @@ const BEFEHLE = new Map([
     "ausrollen",
     {
       pflicht: [...GITHUB_PFLICHT, "PRODUKTION_URL", "RENDER_API_KEY"],
-      freiwillig: ["GITHUB_API_URL", "RENDER_API_URL", "GITHUB_WORKSPACE", "LOESCHEN_BESTAETIGT", ...NOTFALL_AKTEURE],
+      freiwillig: [
+        "GITHUB_API_URL",
+        "RENDER_API_URL",
+        "GITHUB_WORKSPACE",
+        "GITHUB_OUTPUT",
+        "LOESCHEN_BESTAETIGT",
+        ...NOTFALL_AKTEURE,
+      ],
+    },
+  ],
+  [
+    "ausrollen-melden",
+    {
+      pflicht: ["GITHUB_REPOSITORY", "GITHUB_RUN_ID", "AUSROLLEN_STAND"],
+      freiwillig: ["GITHUB_SERVER_URL", "SLACK_ALERT_URL"],
     },
   ],
   [
@@ -222,6 +246,7 @@ function werteBauen(umgebung) {
     produktionUrl: umgebung.PRODUKTION_URL && adresse(umgebung.PRODUKTION_URL),
     absichtlichRot: umgebung.ABSICHTLICH_ROT === "true",
     loeschenBestaetigt: umgebung.LOESCHEN_BESTAETIGT === "true",
+    ausrollenStand: umgebung.AUSROLLEN_STAND,
     renderUrl: adresse(umgebung.RENDER_API_URL, RENDER_API_STANDARD),
     renderSchluessel: umgebung.RENDER_API_KEY,
     serviceId: umgebung.RENDER_SERVICE_ID,

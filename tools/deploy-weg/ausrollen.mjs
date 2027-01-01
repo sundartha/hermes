@@ -1,15 +1,21 @@
 import { basename } from "node:path";
 
 import { ohneSqlKommentare } from "../pruefen.mjs";
-import { Abbruch, COMMIT_MUSTER } from "./ausgabe.mjs";
+import { Abbruch, ausgabenSchreiben, COMMIT_MUSTER } from "./ausgabe.mjs";
 import { aufweckenMelden, dienstAusrollen, dienstFrei, produktionAbwarten } from "./deploy.mjs";
 import { dateiAusCommit, gitLesen } from "./git.mjs";
 import { notfallErlaubt, stagingLaeufe, stagingUrteil } from "./herkunft.mjs";
+import { laufAdresse, vorfallSenden } from "./hoertest.mjs";
 import { githubZugang, hermesZugang, renderDienste } from "./netz.mjs";
 import { AUFWACHEN_TAKTE, DEPLOY_TAKTE, ECHTE_UHR } from "./takt.mjs";
 import { produktionPruefen } from "./zurueckrollen.mjs";
 
 const HTTP_OK = 200;
+const BEAUFTRAGT = "beauftragt";
+const LIVE = "live";
+const IN_ORDNUNG = "in_ordnung";
+const ABWEICHUNGEN = "abweichungen";
+const LEERER_STAND = Object.freeze({ commit: "", server: "", website: "", pruefung: "", abweichungen: "[]" });
 const DIENSTE = Object.freeze(["Hermes", "hermes-web"]);
 const MIGRATIONEN = ":(top)src/db/migrations";
 const AUF_MASTER = new Set(["ahead", "identical"]);
@@ -102,17 +108,74 @@ async function freieDienste(kontext) {
   return dienste;
 }
 
+async function serverAusrollen(kontext, server, commit) {
+  kontext.festhalten({ server: BEAUFTRAGT });
+  const live = (await dienstAusrollen(kontext, server, commit)) && (await produktionAbwarten(kontext, commit));
+  if (live) kontext.festhalten({ server: LIVE });
+  return live;
+}
+
+async function websiteAusrollen(kontext, website, commit) {
+  const frei = await dienstFrei(kontext, website);
+  if (frei === null) return false;
+  kontext.festhalten({ website: BEAUFTRAGT });
+  const live = await dienstAusrollen(kontext, frei, commit);
+  if (live) kontext.festhalten({ website: LIVE });
+  return live;
+}
+
+async function pruefen(kontext, commit) {
+  const { inOrdnung, abweichungen } = await produktionPruefen(kontext, commit);
+  if (inOrdnung) kontext.festhalten({ pruefung: IN_ORDNUNG });
+  else if (abweichungen.length > 0) kontext.festhalten({ pruefung: ABWEICHUNGEN, abweichungen: JSON.stringify(abweichungen) });
+  return inOrdnung;
+}
+
 async function diensteAusrollen(kontext, [server, website], commit) {
-  const serverLive = (await dienstAusrollen(kontext, server, commit)) && (await produktionAbwarten(kontext, commit));
-  if (!serverLive) return false;
-  const websiteLive = await dienstAusrollen(kontext, website, commit);
-  const inOrdnung = await produktionPruefen(kontext, commit);
+  if (!(await serverAusrollen(kontext, server, commit))) return false;
+  const websiteLive = await websiteAusrollen(kontext, website, commit);
+  const inOrdnung = await pruefen(kontext, commit);
   return websiteLive && inOrdnung;
 }
 
+function dienstText({ server, website }) {
+  if (server === "") return "Nicht ausgerollt, in der Produktion hat sich nichts geändert.";
+  if (server !== LIVE) return "Nicht ausgerollt: Der Server ist nicht als live bestätigt, die Website blieb unberührt.";
+  if (website !== LIVE) return "Nur der Server ist ausgerollt, die Website ist nicht als live bestätigt.";
+  return "Ausgerollt.";
+}
+
+function pruefungText({ server, pruefung, abweichungen }) {
+  if (server !== LIVE) return "";
+  if (pruefung === IN_ORDNUNG) return " Prüfung in Ordnung.";
+  if (pruefung !== ABWEICHUNGEN) return " Prüfung nicht abgeschlossen.";
+  return [" Die Prüfung fand Abweichungen:", ...abweichungen.map((zeile) => "- " + zeile)].join("\n");
+}
+
+export function ergebnisText({ commit, laufUrl, ...stand }) {
+  return [dienstText(stand) + pruefungText(stand), "Commit: " + (commit || "keiner gewählt"), "Lauf: " + laufUrl].join("\n");
+}
+
+export async function ausrollenMelden({ einstellungen, ausgabe }) {
+  if (einstellungen.slackUrl === null) {
+    ausgabe.melde("slack_uebersprungen");
+    return false;
+  }
+  const stand = { ...LEERER_STAND, ...JSON.parse(einstellungen.ausrollenStand) };
+  const abweichungen = JSON.parse(stand.abweichungen);
+  const text = ergebnisText({ ...stand, abweichungen, laufUrl: laufAdresse(einstellungen) });
+  const adresse = einstellungen.slackUrl;
+  return vorfallSenden({ adresse, koerper: { text }, vorsilbe: "slack", gesendet: "slack_ergebnis_gesendet", ausgabe });
+}
+
 export async function ausrollen({ einstellungen, commit, ausgabe, uhr = ECHTE_UHR }) {
+  const festhalten = (werte) => {
+    if (einstellungen.ausgabeDatei !== null) ausgabenSchreiben(einstellungen.ausgabeDatei, werte);
+  };
+  festhalten({ commit });
   if (!notfallErlaubt(einstellungen, ausgabe)) return false;
   const kontext = {
+    festhalten,
     github: githubZugang(einstellungen),
     hermes: hermesZugang(einstellungen.produktionUrl),
     einstellungen,

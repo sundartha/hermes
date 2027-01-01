@@ -63,7 +63,7 @@ function auftragsAblauf({ antwort = "201 mit Kennung", sichtbarNachMinuten = 0, 
 }
 
 export async function renderUndProduktion(t, welt) {
-  const { live, healthz, uhr = STEHENDE_UHR, dienste = Object.keys(DIENSTE), auftrag, website, weitereDeploys = [], gestoert, abweichend = {}, werkzeugliste, alteInstanzMinuten = 0 } = welt;
+  const { live, healthz, uhr = STEHENDE_UHR, dienste = Object.keys(DIENSTE), auftrag, website, weitereDeploys = [], gestoert, gestoertAbMinute = 0, beiAuftrag = () => {}, abweichend = {}, werkzeugliste, alteInstanzMinuten = 0 } = welt;
   const ablaeufe = { [SERVER]: auftragsAblauf(auftrag), [WEBSITE]: auftragsAblauf(website) };
   const auftraege = [];
   const verlauf = [];
@@ -87,6 +87,7 @@ export async function renderUndProduktion(t, welt) {
 
   function anlegen(name, { commitId }) {
     schreibend(`${name}: Deploy ${commitId}`);
+    beiAuftrag(name);
     const { antwort } = ablaeufe[name];
     if (antwort === ABGELEHNT) return ANTWORTEN[antwort]();
     neue.set(name, { id: NEUE_DEPLOYS[name], commit: commitId, trigger: "api", seit: uhr.jetzt() });
@@ -158,11 +159,10 @@ export async function renderUndProduktion(t, welt) {
   }
 
   const renderUrl = await aufLoopback(t, async (anfrage, antwort) => {
-    const koerper = await koerperLesen(anfrage);
     const adresse = new URL(anfrage.url, "http://127.0.0.1");
     if (anfrage.headers.authorization !== `Bearer ${RENDER_SCHLUESSEL_BEISPIEL}`) return antworten(antwort, [401, { message: "unauthorized" }]);
-    if (gestoert?.test(adresse.pathname)) return antworten(antwort, [500, { message: "internal server error" }]);
-    return antworten(antwort, anfrage.method === "GET" ? lesen(adresse) : schreiben(anfrage.method, adresse.pathname, koerper));
+    if (minuteSeit(beginn) >= gestoertAbMinute && gestoert?.test(adresse.pathname)) return antworten(antwort, [500, { message: "internal server error" }]);
+    return antworten(antwort, anfrage.method === "GET" ? lesen(adresse) : schreiben(anfrage.method, adresse.pathname, await koerperLesen(anfrage)));
   });
   const produktionUrl = await hermesAntwortetWieErwartet(t, { healthz: gesundheit, abweichend: { [OPENAI_ADRESSE]: 200, ...abweichend }, werkzeugliste });
   return {

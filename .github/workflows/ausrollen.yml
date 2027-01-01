@@ -44,6 +44,7 @@ jobs:
           node-version: 22
 
       - name: Ausrollen
+        id: ausrollen
         timeout-minutes: 110
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -52,3 +53,19 @@ jobs:
           COMMIT: ${{ inputs.commit }}
           LOESCHEN_BESTAETIGT: ${{ inputs.loeschen_bestaetigt }}
         run: node tools/deploy-weg.mjs ausrollen --commit "$COMMIT"
+
+      - name: Ergebnis in Slack melden
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 5
+        env:
+          SLACK_ALERT_URL: ${{ secrets.SLACK_ALERT_URL }}
+          AUSROLLEN_STAND: ${{ toJSON(steps.ausrollen.outputs) }}
+        run: |
+          if [ -f tools/deploy-weg.mjs ]; then
+            node tools/deploy-weg.mjs ausrollen-melden
+          else
+            lauf="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            printf '{"text":"Nicht ausgerollt, in der Produktion hat sich nichts geändert.\\nCommit: nicht geprüft, der Code ließ sich nicht laden\\nLauf: %s"}' "$lauf" |
+              curl -fsS --max-time 30 -H 'content-type: application/json' --data-binary @- "$SLACK_ALERT_URL"
+          fi

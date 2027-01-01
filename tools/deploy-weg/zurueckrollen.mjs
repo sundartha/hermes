@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { COMMIT_MUSTER, DEPLOY_ID } from "./ausgabe.mjs";
+import { COMMIT_MUSTER, DEPLOY_ID, zeileBauen } from "./ausgabe.mjs";
 import { deployEndeAbwarten, eindeutigAbgelehnt, produktionAbwarten } from "./deploy.mjs";
 import { dateiAusCommit } from "./git.mjs";
 import { notfallErlaubt } from "./herkunft.mjs";
@@ -185,7 +185,7 @@ async function ausliefernWiederherstellen(kontext, vorher) {
 
 export async function produktionPruefen({ hermes, ausgabe, uhr, einstellungen, probeAuth = zielProbeStarten }, commit) {
   const { produktionUrl: url, repoDir } = einstellungen;
-  const { exit } = await authProbieren({
+  const { exit, abweichungen } = await authProbieren({
     probeAuth: (angaben) => probeAuth({ ...angaben, repoDir }),
     umgebung: "Produktion",
     url,
@@ -195,12 +195,13 @@ export async function produktionPruefen({ hermes, ausgabe, uhr, einstellungen, p
   });
   if (exit === null) {
     ausgabe.melde("rot_probe_auth_fehlt");
-    return false;
+    return { inOrdnung: false, abweichungen };
   }
   ausgabe.melde("probe_auth_produktion", { exit });
   const http = await hermes.mcpOhneAnmeldung();
   ausgabe.melde("mcp_ohne_anmeldung", { http });
-  return exit === EXIT_OK && http === HTTP_NICHT_ANGEMELDET;
+  const mcp = http === HTTP_NICHT_ANGEMELDET ? [] : [zeileBauen("mcp_ohne_anmeldung", { http })];
+  return { inOrdnung: exit === EXIT_OK && mcp.length === 0, abweichungen: [...abweichungen, ...mcp] };
 }
 
 async function rollbackDurchfuehren(kontext, { vorher, gewaehlt, bekannt }) {
@@ -211,7 +212,7 @@ async function rollbackDurchfuehren(kontext, { vorher, gewaehlt, bekannt }) {
   if (!ausgeloest.bestaetigt || !gelaufen || !wiederhergestellt) return false;
   const ziel = { commit: gewaehlt.commit.id, repoDir: kontext.einstellungen.repoDir };
   if (!(await kontext.anrufpauseImZiel(ziel))) kontext.ausgabe.melde("ziel_ohne_anrufpause");
-  if (!(await produktionPruefen(kontext, ziel.commit))) return false;
+  if (!(await produktionPruefen(kontext, ziel.commit)).inOrdnung) return false;
   kontext.ausgabe.melde("probeanruf");
   return true;
 }

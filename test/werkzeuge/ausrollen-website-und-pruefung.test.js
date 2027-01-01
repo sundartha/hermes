@@ -73,6 +73,36 @@ for (const [fall, website, meldung, danach] of [
   });
 }
 
+for (const [fall, welt, meldung] of [
+  ["jemand dort inzwischen von Hand einen Deploy gestartet hat", { weitereDeploys: [{ id: "dep-vonhand", dienst: "hermes-web", minute: 2, commit: "b".repeat(40), trigger: "manual", status: "build_in_progress" }] }, /hermes-web: .*läuft noch ein Deploy/],
+  ["Render die Liste ihrer Deploys dann nicht liefert", { gestoert: /\/srv-hermesweb2\/deploys$/, gestoertAbMinute: 2 }, /Abbruch im Schritt deploy_liste: HTTP 500/],
+]) {
+  test(`Ist der Server live, bekommt die Website keinen Auftrag, die Produktion wird trotzdem geprüft, und Ausrollen endet rot, wenn ${fall}`, ZEITGRENZE, async (t) => {
+    const { commit, gruen, stand, auftraege, protokoll } = await ausrollen(t, { auftrag: { fertigNachMinuten: 5 }, ...welt });
+    assert.deepEqual(auftraege, [`Hermes: Deploy ${commit}`], protokoll);
+    assert.match(protokoll, meldung);
+    assert.match(protokoll, PROBE_OHNE_BEFUND);
+    assert.equal(stand.produktion, commit);
+    assert.equal(gruen, false, protokoll);
+  });
+}
+
+test("Ein Deploy der Website, der während des Server-Deploys begann und scheiterte, wird nicht mit dem eigenen verwechselt", ZEITGRENZE, async (t) => {
+  const github = repositoryAufGithub(t);
+  const live = github.stand();
+  const commit = github.commit();
+  const { gruen, stand, protokoll } = await ausrollenMitTestuhr(t, {
+    github,
+    live,
+    commit,
+    auftrag: { fertigNachMinuten: 5 },
+    website: { antwort: "202 ohne Inhalt", sichtbarNachMinuten: 2, fertigNachMinuten: 4 },
+    weitereDeploys: [{ id: "dep-fremd", dienst: "hermes-web", minute: 2, commit, trigger: "api", status: "build_failed" }],
+  });
+  assert.equal(gruen, true, protokoll);
+  assert.deepEqual(stand, { server: "live", produktion: commit, website: "live" });
+});
+
 test("Ändert der ausgerollte Commit, was eine Adresse antworten soll, prüft Ausrollen die Produktion nach diesem Commit", ZEITGRENZE, async (t) => {
   const neueProbe = readFileSync(PROBE_SKRIPT, "utf8").replace("oeffentlich|GET|/api/plans|200|", "fehlt|GET|/api/plans|410|");
   const { gruen, protokoll } = await ausrollen(t, { geaendert: { "scripts/probe-auth.sh": neueProbe }, abweichend: { "GET /api/plans": 410 } });

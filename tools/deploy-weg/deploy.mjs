@@ -1,4 +1,4 @@
-import { Abbruch, DEPLOY_ID, statusWort } from "./ausgabe.mjs";
+import { DEPLOY_ID, statusWort } from "./ausgabe.mjs";
 import { notfallErlaubt } from "./herkunft.mjs";
 import { hermesZugang } from "./netz.mjs";
 import { abwarten, AUFWACHEN_TAKTE, ECHTE_UHR } from "./takt.mjs";
@@ -77,8 +77,14 @@ function unfertig({ status }) {
 
 export async function dienstFrei({ ausgabe }, { name, render }) {
   const { status, daten } = await render.liste();
-  if (status !== HTTP_OK) throw new Abbruch("deploy_liste", status);
-  if (!Array.isArray(daten)) throw new Abbruch("deploy_liste");
+  if (status !== HTTP_OK) {
+    ausgabe.melde("abbruch_http", { schritt: "deploy_liste", http: status });
+    return null;
+  }
+  if (!Array.isArray(daten)) {
+    ausgabe.melde("abbruch", { schritt: "deploy_liste" });
+    return null;
+  }
   const deploys = deploysAus(daten);
   const laufend = deploys.find(unfertig);
   if (laufend === undefined) return { name, render, bekannt: new Set(deploys.map(({ id }) => id)) };

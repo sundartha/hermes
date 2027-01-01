@@ -116,13 +116,13 @@ function frischGemeldet(vorher, jetzt) {
   return Number.isFinite(geaendert) && jetzt - geaendert < VORFALL_ENTPRELLEN_MS;
 }
 
-async function vorfallSenden({ adresse, koerper, vorsilbe, ausgabe }) {
+export async function vorfallSenden({ adresse, koerper, vorsilbe, gesendet = vorsilbe + "_gesendet", ausgabe }) {
   const { status } = await anfrage(adresse, { methode: "POST", koerper });
   if (status < HTTP_OK || status >= HTTP_NICHT_OK_AB) {
     ausgabe.melde(vorsilbe + "_nicht_zugestellt", { http: status });
     return false;
   }
-  ausgabe.melde(vorsilbe + "_gesendet");
+  ausgabe.melde(gesendet);
   return true;
 }
 
@@ -176,7 +176,7 @@ export async function heartbeatMelden({ einstellungen, ausgabe }) {
   return true;
 }
 
-function laufAdresse({ serverUrl, repository, runId }) {
+export function laufAdresse({ serverUrl, repository, runId }) {
   return [serverUrl, repository, "actions/runs", runId].join("/");
 }
 
