@@ -12,7 +12,7 @@ async function meldungen(datei, anweisung) {
 }
 
 for (const [datei, anweisung] of [
-  ["src/store/webhook-zustellung.js", '"BEGIN"'],
+  ["src/store/webhook-zustellung.ts", '"BEGIN"'],
   ["src/anrufdaten/anruf-anspruch-sql.ts", '"BEGIN"'],
   ["src/store/zustand/grundzugriffe.ts", '"BEGIN"'],
   ["src/kundendaten/handy-verbinden.ts", '"BEGIN"'],
