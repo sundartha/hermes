@@ -1,5 +1,5 @@
 import { MINUTEN_LESEN_FRIST_MS, MINUTEN_WACHE_TAKT_MS } from "../../src/begriffe/anrufe.ts";
-import { AUSGEHEND_JE_KUNDE } from "../../src/store/leitungsplaetze.js";
+import { AUSGEHEND_JE_KUNDE } from "../../src/store/leitungsplaetze.ts";
 import { GRENZ_INSTANZEN, GRENZEN, KUNDEN_GRENZEN, RESTMINUTEN, vorabAnrufe } from "./arten.mjs";
 import { messeHoechstwert } from "./ressourcen-server.mjs";
 import { bewerteLauf } from "./schwellen.mjs";

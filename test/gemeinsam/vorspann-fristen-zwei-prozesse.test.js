@@ -11,8 +11,8 @@ import { echteDatenbankMitRolle } from "./test-rolle.js";
 
 const ZEITGRENZE_MS = 120_000;
 const A = "t_vfz_a";
-const SKRIPT = `const speicher = await import("./src/store/eingang.js");
-await speicher.oeffneSpeicher();
+const SKRIPT = `const { oeffneSpeicherAn } = await import("./test/gemeinsam/speicher-oeffnen.js");
+const speicher = await oeffneSpeicherAn(await import("./src/store/eingang.js"));
 const treffer = await speicher.faelligeFristen({ art: "vorspann", limitJeMandant: 10, leaseMs: 60000 });
 process.stdout.write("ERGEBNIS:" + JSON.stringify(treffer.map((eintrag) => eintrag.callId + ":" + eintrag.frist)));
 process.exit(0);`;

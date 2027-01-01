@@ -2,7 +2,7 @@
 
 Prüfliste: Kennungen K1 (Telnyx), K2 (ElevenLabs) und K3 (Anthropic) in `docs/betrieb/launch-pruefliste.md`. Die Schwelle je Kennung steht als `PFLICHT` in `scripts/launch-pruefliste.mjs`. Wert ist die Zahl gleichzeitiger Anrufe, die das Konto beim Anbieter nachweislich trägt.
 
-Neben der Zusage des Anbieters vergibt Hermes selbst nur eine begrenzte Zahl von Leitungsplätzen (`src/store/leitungsplaetze.js`): eine Kapazität je Anbieter, davon hält eine Reserve einen Teil von ausgehenden Anrufen frei (ElevenLabs: Einstellungen `ELEVENLABS_PLAETZE` und `ELEVENLABS_PLAETZE_RESERVE`, Standards in `src/konfiguration/rohwerte-store.ts`; Telnyx: `TELNYX_PLAETZE` und `TELNYX_PLAETZE_RESERVE`, beide zusammen setzen; die Reserve muss bei beiden Anbietern unter den Plätzen liegen, sonst startet Hermes nicht), und `BEDARF` sagt, welcher Weg Plätze bei welchen Anbietern belegt. Für Anthropic gibt es dort keinen Platz.
+Neben der Zusage des Anbieters vergibt Hermes selbst nur eine begrenzte Zahl von Leitungsplätzen (`src/store/leitungsplaetze.ts`): eine Kapazität je Anbieter, davon hält eine Reserve einen Teil von ausgehenden Anrufen frei (ElevenLabs: Einstellungen `ELEVENLABS_PLAETZE` und `ELEVENLABS_PLAETZE_RESERVE`, Standards in `src/konfiguration/rohwerte-store.ts`; Telnyx: `TELNYX_PLAETZE` und `TELNYX_PLAETZE_RESERVE`, beide zusammen setzen; die Reserve muss bei beiden Anbietern unter den Plätzen liegen, sonst startet Hermes nicht), und `BEDARF` sagt, welcher Weg Plätze bei welchen Anbietern belegt. Für Anthropic gibt es dort keinen Platz.
 
 ## Symptom
 
@@ -35,7 +35,7 @@ Werden Anrufe wegen Auslastung abgewiesen und lässt sich die Last nicht senken,
 
 ## Gleichzeitige Anrufe je Kunde
 
-Damit ein Kunde nicht alle Plätze belegt, laufen bei ihm höchstens zwei ausgehende (`AUSGEHEND_JE_KUNDE`) und höchstens zwei eingehende Anrufe (`EINGEHEND_JE_KUNDE`) gleichzeitig, beide Zahlen stehen in `src/store/leitungsplaetze.js`. Die Richtungen zählen getrennt, und die Grenzen gelten auch für den Betreiber-Mandanten.
+Damit ein Kunde nicht alle Plätze belegt, laufen bei ihm höchstens zwei ausgehende (`AUSGEHEND_JE_KUNDE`) und höchstens zwei eingehende Anrufe (`EINGEHEND_JE_KUNDE`) gleichzeitig, beide Zahlen stehen in `src/store/leitungsplaetze.ts`. Die Richtungen zählen getrennt, und die Grenzen gelten auch für den Betreiber-Mandanten.
 
 - Der dritte eingehende Anrufer hört „This line is currently unavailable. Please try again later. Goodbye.“, dann legt Hermes auf. Beim Kunden entsteht kein Anruf. Im Log steht `[inbound] gleichzeitig_eingehend to=…`, in `hermes.call.denied` der Grund `gleichzeitig_eingehend`.
 - Kann Hermes die Belegung nicht rechtzeitig lesen, nimmt es den eingehenden Anruf an, ohne ihn zu zählen. Im Log steht `[leitungsplaetze] Eingehend nicht gezaehlt:`.

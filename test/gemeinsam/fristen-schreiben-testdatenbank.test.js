@@ -70,6 +70,22 @@ test("Frist schreiben: ein Schreibfehler wirft und laesst keinen Mandanten-Konte
   assert.ok(!rows[0].k);
 });
 
+test("Lässt sich die Frist für die Höchstdauer nicht eintragen, behält der Anruf seine bisherige Höchstdauer, damit beide zusammenpassen", async () => {
+  await anruf(A, "s_ohne_frist");
+  await db.query("UPDATE call SET max_duration_s = 600 WHERE id = 's_ohne_frist'");
+  await db.exec(`CREATE FUNCTION frist_ablehnen() RETURNS trigger AS $$ BEGIN RAISE EXCEPTION 'Frist abgelehnt'; END $$ LANGUAGE plpgsql;
+    CREATE TRIGGER frist_ablehnen BEFORE INSERT ON anruf_frist FOR EACH ROW WHEN (NEW.call_id = 's_ohne_frist') EXECUTE FUNCTION frist_ablehnen();`);
+
+  await assert.rejects(
+    speicher.setzeHoechstdauerFrist({ callId: "s_ohne_frist", tenantId: A, faelligAt: "2031-05-06T07:08:09.000Z", maxDurationS: 300 }),
+    /Frist abgelehnt/,
+  );
+
+  await kontext(A);
+  const { rows } = await db.query("SELECT max_duration_s FROM call WHERE id = 's_ohne_frist'");
+  assert.deepEqual(rows, [{ max_duration_s: 600 }]);
+});
+
 test("Altzeile: der Abhebe-Zeitstempel wird als Zeitpunkt gelesen, nicht als Text, auch mit Zeitzonen-Versatz", async () => {
   const abgehobenVor = (STANDARD_S + 60) * SEKUNDE_MS;
   const versetzt = new Date(jetztMs() - abgehobenVor + NEUN_STUNDEN_MS).toISOString().replace("Z", "+09:00");

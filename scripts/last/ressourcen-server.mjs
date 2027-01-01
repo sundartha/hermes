@@ -1,4 +1,4 @@
-import { ANBIETER } from "../../src/store/leitungsplaetze.js";
+import { ANBIETER } from "../../src/store/leitungsplaetze.ts";
 import { istZahl, nichtGemessen } from "./messwert.mjs";
 import { EVENTLOOP_METRIK, fensterSeit, leseEndwert, leseHoechstwert, leseHoechstwerteJeAnbieter, leseZunahme, OHNE_REIHE } from "./metrik.mjs";
 import { LastlaufAbbruch } from "./ziel.mjs";

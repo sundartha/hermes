@@ -17,12 +17,13 @@ const AUFRUFE = [
     'fassade.leitungsplaetze.pruefenAusgehend({ tenantId: "t", weg: fassade.ANBIETER.ELEVENLABS, hoechstzahlKunde: fassade.AUSGEHEND_JE_KUNDE })',
   ],
   ["anrufstartMarker.lies", 'fassade.anrufstartMarker.lies("x")'],
-  ["vorspannZustand.lade", 'fassade.vorspannZustand.lade({ tenantId: "t", callId: "x" })'],
+  ["vorspannZustand.lade", 'anrufedaten.vorspannZustand.lade({ tenantId: "t", callId: "x" })'],
   ["speicherBereiche(fassade).ausfall.offeneMarkerListe", "fassade.speicherBereiche(fassade).ausfall.offeneMarkerListe()"],
 ];
 
 const KIND_CODE = `const fassade = await import("./src/store/eingang.js");
 const { anrufdaten } = await import("./src/anrufdaten/eingang.ts");
+const { anrufedaten } = await import("./src/anrufe/eingang.ts");
 const aufrufe = {
 ${AUFRUFE.map(([name, aufruf]) => `  ${JSON.stringify(name)}: () => ${aufruf},`).join("\n")}
 };
