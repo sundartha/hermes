@@ -45,7 +45,7 @@ type ElevenlabsKonfig = Parameters<ReturnType<typeof elevenlabsNummern>["sipRegi
 
 export interface WarteschlangenJob {
   idempotencyKey: string;
-  payload: { numberId: string; tenantId?: string };
+  payload: { numberId: string; tenantId: string };
 }
 
 export interface LaufAbhaengigkeiten {

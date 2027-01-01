@@ -120,8 +120,8 @@ test("Scheitert im selben Lauf der Kauf einer Nummer, wird die andere trotzdem g
     },
   });
 
-  const kaputt = queue.enqueue({ kind: PROVISION_NUMBER_JOB, payload: { numberId: "num2" }, idempotencyKey: "ohne_spur_2" });
-  const ok = queue.enqueue({ kind: PROVISION_NUMBER_JOB, payload: { numberId: "num1" }, idempotencyKey: "ohne_spur_1" });
+  const kaputt = queue.enqueue({ kind: PROVISION_NUMBER_JOB, payload: { numberId: "num2", tenantId: "t1" }, idempotencyKey: "ohne_spur_2" });
+  const ok = queue.enqueue({ kind: PROVISION_NUMBER_JOB, payload: { numberId: "num1", tenantId: "t1" }, idempotencyKey: "ohne_spur_1" });
   await orchestrator.runProvisioningDrainExclusive();
   await store.schreibvorgaengeAbwarten();
 

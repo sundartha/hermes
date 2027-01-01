@@ -17,6 +17,7 @@ for (const [datei, anweisung] of [
   ["src/store/zustand/grundzugriffe.ts", '"BEGIN"'],
   ["src/kundendaten/handy-verbinden.ts", '"BEGIN"'],
   ["src/anrufdaten/rueckfrage.ts", '"BEGIN"'],
+  ["src/consult/rueckfrage-lesen.ts", '"BEGIN"'],
   ["src/nummern/plattform-nutzung.ts", '"BEGIN"'],
   ["src/billing/widerruf-ablage.ts", '"BEGIN"'],
   ["src/kundenkonto/web-auth.ts", '"BEGIN"'],

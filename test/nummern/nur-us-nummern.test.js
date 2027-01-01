@@ -82,7 +82,7 @@ test("Ein Kunde in Deutschland bekommt auch bei Plattformland DE eine US-Nummer,
     const queue = createQueue();
     queue.enqueue({
       kind: AUFTRAGSART,
-      payload: { numberId: NUMMER_ID },
+      payload: { numberId: NUMMER_ID, tenantId: TENANT },
       idempotencyKey: `provision_${NUMMER_ID}`,
     });
     const anbieter = attrappe();
@@ -112,7 +112,7 @@ test("Hintergrundkauf fuer Nummer mit Land CA bei Plattformland DE: sucht in CA 
     const { store, db } = await speicherMitNummern({ numbers: [{ id: NUMMER_ID, tenantId: TENANT, status: NUMMER.IN_EINRICHTUNG, country: KANADA }] });
     store.setTenantStripe(TENANT, { customerId: "cus_nur_us", paymentMethodId: "pm_nur_us", paymentMethodType: ZAHLUNGSART_KARTE });
     const queue = createQueue();
-    queue.enqueue({ kind: AUFTRAGSART, payload: { numberId: NUMMER_ID }, idempotencyKey: `provision_${NUMMER_ID}` });
+    queue.enqueue({ kind: AUFTRAGSART, payload: { numberId: NUMMER_ID, tenantId: TENANT }, idempotencyKey: `provision_${NUMMER_ID}` });
     const anbieter = attrappe(KANADISCHE_NUMMER);
 
     await orchestratorFuer(store, queue, anbieter).runProvisioningDrainExclusive();
@@ -142,7 +142,7 @@ test("Hintergrundkauf fuer Nummer mit Land CA ohne kanadisches Angebot: weicht e
     const { store, db } = await speicherMitNummern({ numbers: [{ id: NUMMER_ID, tenantId: TENANT, status: NUMMER.IN_EINRICHTUNG, country: KANADA }] });
     store.setTenantStripe(TENANT, { customerId: "cus_nur_us", paymentMethodId: "pm_nur_us", paymentMethodType: ZAHLUNGSART_KARTE });
     const queue = createQueue();
-    queue.enqueue({ kind: AUFTRAGSART, payload: { numberId: NUMMER_ID }, idempotencyKey: `provision_${NUMMER_ID}` });
+    queue.enqueue({ kind: AUFTRAGSART, payload: { numberId: NUMMER_ID, tenantId: TENANT }, idempotencyKey: `provision_${NUMMER_ID}` });
     const anbieter = attrappeJeLand({ [KANADA]: [], [KAUFLAND]: [US_ANGEBOT] });
 
     await orchestratorFuer(store, queue, anbieter).runProvisioningDrainExclusive();
@@ -167,7 +167,7 @@ test("Ein Kunde aus Grossbritannien bekommt die angebotene britische Nummer, bes
   });
   store.setTenantStripe(TENANT, { customerId: "cus_nur_us", paymentMethodId: "pm_nur_us", paymentMethodType: ZAHLUNGSART_KARTE });
   const queue = createQueue();
-  queue.enqueue({ kind: AUFTRAGSART, payload: { numberId: NUMMER_ID }, idempotencyKey: `provision_${NUMMER_ID}` });
+  queue.enqueue({ kind: AUFTRAGSART, payload: { numberId: NUMMER_ID, tenantId: TENANT }, idempotencyKey: `provision_${NUMMER_ID}` });
   const anbieter = attrappeJeLand({ [GROSSBRITANNIEN]: [BRITISCHE_NUMMER], [KAUFLAND]: [US_ANGEBOT] });
 
   await orchestratorFuer(store, queue, anbieter).runProvisioningDrainExclusive();
@@ -187,7 +187,7 @@ test("Gibt es keine britische Nummer, bekommt der Kunde aus Grossbritannien eine
   });
   store.setTenantStripe(TENANT, { customerId: "cus_nur_us", paymentMethodId: "pm_nur_us", paymentMethodType: ZAHLUNGSART_KARTE });
   const queue = createQueue();
-  queue.enqueue({ kind: AUFTRAGSART, payload: { numberId: NUMMER_ID }, idempotencyKey: `provision_${NUMMER_ID}` });
+  queue.enqueue({ kind: AUFTRAGSART, payload: { numberId: NUMMER_ID, tenantId: TENANT }, idempotencyKey: `provision_${NUMMER_ID}` });
   const anbieter = attrappeJeLand({ [GROSSBRITANNIEN]: [], [KAUFLAND]: [US_ANGEBOT] });
 
   await orchestratorFuer(store, queue, anbieter).runProvisioningDrainExclusive();

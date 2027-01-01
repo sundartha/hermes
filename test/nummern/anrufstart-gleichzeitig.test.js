@@ -42,7 +42,7 @@ function haengendeWahl() {
 }
 
 const anrufAuftrag = (callId) => ({ kind: ANRUFSTART, payload: { callId }, idempotencyKey: callId });
-const kaufAuftrag = (numberId) => ({ kind: PROVISION, payload: { numberId }, idempotencyKey: `provision_${numberId}` });
+const kaufAuftrag = (numberId) => ({ kind: PROVISION, payload: { numberId, tenantId: "t_gleich" }, idempotencyKey: `provision_${numberId}` });
 
 const speicherQueue = () => withConfigOverrides({ queueBackend: "memory" }, () => createQueue());
 

@@ -32,7 +32,7 @@ export interface Kaufstand {
 }
 
 export interface NummernkaufAblage extends NummernkaufSchreiben, KaufAnspruch, Pick<NummernSchreiben, "auftragMarkieren"> {
-  kaufstand: (eingabe: { numberId: string; tenantId?: string | undefined; idempotencyKey: string }) => Promise<Kaufstand>;
+  kaufstand: (eingabe: { numberId: string; tenantId: string; idempotencyKey: string }) => Promise<Kaufstand>;
   legeAuftragAn: NummernSchreiben["auftragAnlegen"];
   uebernimmAuftrag: NummernSchreiben["auftragUebernehmen"];
   ladeFremdeOffeneAuftraege: (eigene: string | null) => Promise<{ tenants: Mandant[]; kandidaten: OffenerAuftrag[] }>;
@@ -46,15 +46,10 @@ export interface NummernkaufAblage extends NummernkaufSchreiben, KaufAnspruch, P
 export function macheNummernkaufAblage({ kundendaten, lesen, schreiben, anspruch, kaufschritte }: Kaufzugang & Abfragen): NummernkaufAblage {
   const alleKundenUndNummern = async () => ({ tenants: await kundendaten.mandantenSperren(), numbers: await lesen.alleNummern() });
 
-  const mandantDerNummer = async (numberId: string) =>
-    (await lesen.alleNummern()).find((nummer) => nummer.id === numberId)?.tenantId ?? null;
-
   return {
     kaufstand: async ({ numberId, tenantId, idempotencyKey }) => {
-      const mandant = tenantId ?? (await mandantDerNummer(numberId));
-      if (!mandant) return { number: null, job: null };
-      if (!(await kundendaten.ensureTenant(mandant))) throw new Error(`Kaufstand nicht lesbar: tenant=${mandant}`);
-      const bild = await lesen.nummernbildVon(mandant);
+      if (!(await kundendaten.ensureTenant(tenantId))) throw new Error(`Kaufstand nicht lesbar: tenant=${tenantId}`);
+      const bild = await lesen.nummernbildVon(tenantId);
       const number = bild.numbers.find((nummer) => nummer.id === numberId) ?? null;
       const job = bild.provisioningJobs.find((auftrag) => auftrag.idempotencyKey === idempotencyKey) ?? null;
       return { number, job };
@@ -65,17 +60,12 @@ export function macheNummernkaufAblage({ kundendaten, lesen, schreiben, anspruch
     nummerAktivieren: kaufschritte.nummerAktivieren,
     nummerScheitern: kaufschritte.nummerScheitern,
     auftragMarkieren: schreiben.auftragMarkieren,
-    legeAuftragAn: async (eingabe) => {
-      if (!(await kundendaten.ensureTenant(eingabe.tenantId))) throw new Error(`Auftrag nicht anlegbar: tenant=${eingabe.tenantId}`);
-      return schreiben.auftragAnlegen(eingabe);
-    },
+    legeAuftragAn: schreiben.auftragAnlegen,
     uebernimmAuftrag: schreiben.auftragUebernehmen,
     ladeFremdeOffeneAuftraege: async (eigene) => {
-      const fremde = (await lesen.offene()).filter(({ instanz }) => instanz !== eigene);
-      if (fremde.length === 0) return { tenants: [], kandidaten: [] };
-      const tenants = await kundendaten.mandantenSperren({ ids: [...new Set(fremde.map(({ job }) => job.tenantId))] });
-      const vorhanden = new Set(tenants.map(({ id }) => id));
-      return { tenants, kandidaten: fremde.filter(({ job }) => vorhanden.has(job.tenantId)) };
+      const kandidaten = (await lesen.offene()).filter(({ instanz }) => instanz !== eigene);
+      const tenants = await kundendaten.mandantenSperren({ ids: kandidaten.map(({ job }) => job.tenantId) });
+      return { tenants, kandidaten };
     },
     mandantenMitHaengenderNummer: async () => mandantenMitHaengenderNummer(await alleKundenUndNummern()),
     aktiveKundenOhneNummer: async () => aktiveKundenOhneNummer(await alleKundenUndNummern()),
