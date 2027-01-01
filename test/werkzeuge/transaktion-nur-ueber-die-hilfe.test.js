@@ -21,6 +21,7 @@ for (const [datei, anweisung] of [
   ["src/billing/widerruf-ablage.ts", '"BEGIN"'],
   ["src/kundenkonto/web-auth.ts", '"BEGIN"'],
   ["src/betrieb/tagessummen-sql.ts", '"BEGIN"'],
+  ["src/elevenlabs/tts/satz-ablage.ts", '"BEGIN"'],
   ["src/store/pg.js", "`BEGIN`"],
   ["src/store/pg.js", '"begin"'],
   ["src/store/pg.js", '"BEGIN ISOLATION LEVEL SERIALIZABLE"'],

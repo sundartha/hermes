@@ -7,8 +7,11 @@ import { stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 import { bisDatenbankRuhig, makePgStore, makePgTestStore } from "../pg-helpers.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { MICRO_CENTS_PER_CENT } from "../../src/begriffe/abrechnung.ts";
+import { ladeSprachdienste } from "../../src/elevenlabs/registry.ts";
 import { makeReadRoutes } from "../../src/anrufe/routen/api-read.ts";
 import { jetztDatum } from "../../src/utils/zeitquelle.ts";
+
+const { macheZeichenzaehler } = await ladeSprachdienste();
 
 const ZEITGRENZE_MS = 20_000;
 const GRENZE = { timeout: ZEITGRENZE_MS };
@@ -214,7 +217,8 @@ test("Haengt das Speichern, zaehlt die Kostenstelle die Zeichen der Sprachausgab
   const { db, a } = await zweiInstanzen();
   await speichernHaengt(t, a);
 
-  await vorDerFreigabe(t, a.store.recordTtsCharacters(238), "recordTtsCharacters");
+  const zeichenzaehler = macheZeichenzaehler({ schreibend: a.store.schreibVerbindung });
+  await vorDerFreigabe(t, zeichenzaehler.buchen(238), "Zeichen der Sprachausgabe buchen");
 
   assert.deepEqual((await db.query(TTS_ZEILE_SQL)).rows, [{ kostenstelle: 238 }]);
 });

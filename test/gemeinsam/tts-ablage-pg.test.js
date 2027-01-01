@@ -15,6 +15,7 @@ const ZEITGRENZE_MS = 120_000;
 const TTL_MS = 600_000;
 const TTL_S = 600;
 const STORE_URL = new URL("../../src/store/eingang.js", import.meta.url).href;
+const SPRACHAGENT_URL = new URL("../../src/elevenlabs/registry.ts", import.meta.url).href;
 const AUDIO = Buffer.from([0xff, 0xfb, 0x90, 0x00, 0x01, 0x02, 0x03]);
 const AUDIO_BASE64 = AUDIO.toString("base64");
 const TYP = "audio/mpeg";
@@ -26,6 +27,8 @@ const ALTE_ZEILE_SQL = "INSERT INTO tts_ablage (token_hash, content_type, bytes,
 const KIND_SKRIPT = `
 const speicher = await import(${JSON.stringify(STORE_URL)});
 await speicher.oeffneSpeicher();
+const { ladeSprachdienste } = await import(${JSON.stringify(SPRACHAGENT_URL)});
+const { ttsAblage } = await ladeSprachdienste();
 const befehl = JSON.parse(process.argv[1]);
 const bytes = () => Buffer.from(befehl.base64, "base64");
 if (befehl.aktion === "ablegen") {
@@ -37,14 +40,14 @@ if (befehl.aktion === "ablegen") {
         return bytes();
       });
   try {
-    const { fertig } = await speicher.ttsAblage.ablegen(befehl.token, { contentType: befehl.contentType, bytes: audio });
+    const { fertig } = await ttsAblage.ablegen(befehl.token, { contentType: befehl.contentType, bytes: audio });
     console.log("reserviert");
     console.log("fertig " + (await fertig));
   } catch (fehler) {
     console.log("abgelehnt");
   }
 } else {
-  const audio = await speicher.ttsAblage.holen(befehl.token);
+  const audio = await ttsAblage.holen(befehl.token);
   const wert = audio && { base64: audio.bytes.toString("base64"), contentType: audio.contentType };
   console.log("ergebnis " + JSON.stringify(wert));
 }
