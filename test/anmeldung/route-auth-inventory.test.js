@@ -165,6 +165,7 @@ const ROUTE_FINGERPRINT = [
   "POST /api/onboard",
   "POST /api/onboard/retry",
   "POST /api/self-service/billing/checkout-bereit",
+  "POST /api/self-service/billing/checkout-pruefung",
   "POST /api/self-service/billing/checkout-session",
   "POST /api/self-service/billing/minute-packs",
   "POST /api/self-service/billing/payment-method",
