@@ -105,6 +105,9 @@
 .kt-blatt .kt-hinweis {
   margin: 1rem 0 0;
   font: 400 1rem/1.4 var(--sans);
+  text-align: justify;
+  text-wrap: pretty;
+  hyphens: manual;
 }
 
 /* Nicht display: none, sonst fehlt der Statusbereich Bildschirmlesern, bis der Text kommt. */
