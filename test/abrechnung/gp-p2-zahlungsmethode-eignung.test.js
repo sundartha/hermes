@@ -60,7 +60,7 @@ const RACE_ABOS = Object.freeze([stripeAbo({ id: "sub_r", zahlungsart: "pm_r" })
 
 async function abgleichMitKarte({ stripeOnFile, retrieve }) {
   const { store } = await makePgTestStore();
-  await store.bootstrapTenant("+493055500977", "t_r");
+  await store.bootstrapTenant("+493055500977", "t_r", "telnyx");
   await store.setTenantStripe("t_r", stripeOnFile);
   const calls = { retrieve: [] };
   await abgleichMitAbos({
@@ -133,7 +133,7 @@ test("GP-P2: der Stale-Customer-Heal loescht auch den Typ (sonst bescheinigt er 
 
 test("GP-P2: der Typ ueberlebt einen Neustart des Speichers", async () => {
   const { store, db } = await makePgTestStore();
-  await store.bootstrapTenant("+493055500978", TENANT);
+  await store.bootstrapTenant("+493055500978", TENANT, "telnyx");
   await store.setTenantStripe(TENANT, {
     customerId: "cus_rt",
     paymentMethodId: "pm_rt",
