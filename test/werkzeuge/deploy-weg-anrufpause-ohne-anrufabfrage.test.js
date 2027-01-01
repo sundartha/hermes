@@ -7,6 +7,7 @@ import { ausgabeAnlegen } from "../../tools/deploy-weg/ausgabe.mjs";
 import { anrufpause } from "../../tools/deploy-weg/deploy.mjs";
 import { zielKenntAnrufpause } from "../../tools/deploy-weg/zurueckrollen.mjs";
 import { NACHKONTROLLE_LAUF_TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
+import { commitAll, probeRepository, runIn, writeFiles } from "../gemeinsam/umgebung.mjs";
 
 const SCHLAEFT = 503;
 const AUFWACH_GRENZE_MINUTEN = 5;
@@ -130,4 +131,27 @@ test("Anrufpause bei Produktion, die bis zur Zeitgrenze nicht aufwacht, endet ro
 
 test("Zurückrollen erkennt am heutigen Stand, dass er die Anrufpause kennt", async () => {
   assert.equal(await zielKenntAnrufpause({ commit: "HEAD", repoDir: resolve(import.meta.dirname, "../..") }), true);
+});
+
+test("Zurückrollen erkennt die Anrufpause an ihrer Adresse, egal in welcher Datei unter src sie steht", async (t) => {
+  const repoDir = probeRepository(t, {
+    "src/betrieb/routen/pause.ts": 'export const PFAD = "/intern/anrufpause";\n',
+  });
+  assert.equal(await zielKenntAnrufpause({ commit: "HEAD", repoDir }), true);
+});
+
+test("Zurückrollen meldet ein Ziel ohne Anrufpause, auch wenn ein neuerer Commit sie kennt", async (t) => {
+  const repoDir = probeRepository(t, { "src/app.js": 'export const PFAD = "/healthz";\n' });
+  const ziel = runIn(repoDir, "git", ["rev-parse", "HEAD"]).stdout.trim();
+  writeFiles(repoDir, { "src/app.js": 'export const PFAD = "/intern/anrufpause";\n' });
+  commitAll(repoDir, "Anrufpause");
+  assert.equal(await zielKenntAnrufpause({ commit: ziel, repoDir }), false);
+});
+
+test("Zurückrollen meldet ein Ziel ohne Anrufpause, wenn nur die Anleitung sie erwähnt", async (t) => {
+  const repoDir = probeRepository(t, {
+    "src/app.js": 'export const PFAD = "/healthz";\n',
+    "docs/RUNBOOK.md": "Notaus: POST /intern/anrufpause\n",
+  });
+  assert.equal(await zielKenntAnrufpause({ commit: "HEAD", repoDir }), false);
 });

@@ -47,7 +47,7 @@ export function starteLoopWache({
 }
 
 interface StauEinstellung {
-  zustand?: () => { wartend: number } | null | undefined;
+  zustand: (() => { wartend: number } | null | undefined) | undefined;
   grenzeMs: number;
   uhr: () => number;
 }

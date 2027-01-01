@@ -67,8 +67,9 @@ export function makeHealthzRoutes({
   router.get(HEALTHZ_PATH, (_req, res, next) => {
     const commit = config.server.deployedCommit;
     const grund = schaden();
-    if (grund) {
-      res.status(HTTP_SERVICE_UNAVAILABLE).json({ ok: false, schaden: grund, commit });
+    const gesund = grund === null;
+    if (!gesund) {
+      res.status(HTTP_SERVICE_UNAVAILABLE).json({ ok: gesund, schaden: grund, commit });
       return;
     }
     zeitplaene()

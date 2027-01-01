@@ -6,9 +6,8 @@ import {
   createRateLimiter,
   HTTP_OK,
   HTTP_SERVICE_UNAVAILABLE,
+  innerhalbFrist,
   jetztMs,
-  loescheWecker,
-  stelleWecker,
 } from "../utils/eingang.ts";
 import { bearerAbgewiesen } from "./bearer-schluessel.js";
 import { fruehwarnung as spiegelFruehwarnung } from "./intern-anrufe-laufend.js";
@@ -28,16 +27,11 @@ function statusSchluesselAbgewiesen(config, req, res) {
   return bearerAbgewiesen(schluessel, req, res);
 }
 
-function innerhalbDerFrist(versuch, fristMs) {
-  let zeitgeber;
-  const ablauf = new Promise((fertig) => {
-    zeitgeber = stelleWecker(() => fertig(false), fristMs);
-  });
-  const ergebnis = versuch.then(
+function antwortet(versuch) {
+  return versuch.then(
     () => true,
     () => false,
   );
-  return Promise.race([ergebnis, ablauf]).finally(() => loescheWecker(zeitgeber));
 }
 
 function eigeneAdresse(adresse, standard) {
@@ -46,7 +40,7 @@ function eigeneAdresse(adresse, standard) {
 
 async function anrufLage(config) {
   const { ELEVENLABS_API_BASE_STANDARD, TELNYX_API_BASE_STANDARD } = await import("../config.ts");
-  if (config.safety?.outboundFrozen === true) return "gesperrt";
+  if (config.safety.outboundFrozen) return "gesperrt";
   const elevenLabs = config.voice?.elevenLabsOutbound?.apiBase;
   const telnyx = config.telephony?.telnyxApiBase;
   const attrappe = eigeneAdresse(elevenLabs, ELEVENLABS_API_BASE_STANDARD) && eigeneAdresse(telnyx, TELNYX_API_BASE_STANDARD);
@@ -84,7 +78,7 @@ export function makeInternStatusRoutes({
   const probeDerDatenbank = makeKeyedSingleFlight(async () => store.pruefeVerbindung());
 
   async function zustand() {
-    const datenbank = await innerhalbDerFrist(probeDerDatenbank(), datenbankFristMs);
+    const datenbank = await innerhalbFrist(antwortet(probeDerDatenbank()), datenbankFristMs, () => undefined);
     const { inboundSignatureVerifier } = await import("../telephony/registry.ts");
     const telnyxSignaturSchluessel = inboundSignatureVerifier().schluesselGueltig(config.telephony?.telnyxPublicKey) ? "ok" : "fehlt";
     const grenzen = await wirksameGrenzen(config);
@@ -92,8 +86,8 @@ export function makeInternStatusRoutes({
   }
 
   router.get(STATUS_PATH, begrenzer, (req, res, next) => {
-    if (statusSchluesselAbgewiesen(config, req, res)) return undefined;
-    return zustand()
+    if (statusSchluesselAbgewiesen(config, req, res)) return;
+    zustand()
       .then(async (punkte) => {
         res.set(ANRUFE_KOPF, await anrufLage(config));
         res.status(punkte.datenbank ? HTTP_OK : HTTP_SERVICE_UNAVAILABLE).json(punkte);
