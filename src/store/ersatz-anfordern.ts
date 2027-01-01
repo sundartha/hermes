@@ -5,7 +5,8 @@ import {
   kauflandFuer,
 } from "../begriffe/eingang.ts";
 import { jetztDatum, ok, type Ergebnis } from "../utils/eingang.ts";
-import { AUFTRAG_SPALTEN, alsAuftrag } from "./offene-auftraege-sql.js";
+import { AUFTRAG_ZEILE } from "./nummern-lesen.ts";
+import { AUFTRAG_SPALTEN, alsAuftrag } from "./offene-auftraege-sql.ts";
 import { SPERRE_SQL, SPUR_SQL } from "./nummern-sql.js";
 import { anspruchSetzen, inTransaktion, type Client, type Runner } from "./nummernkauf-anspruch-sql.ts";
 import { ersatzEntscheidung, swapKey, type ErsatzLage } from "./zustand/nummern.ts";
@@ -117,7 +118,7 @@ export function macheErsatzAnfordern<N>(runner: Runner, zeileZuNummer: (zeile: Z
     }
     const nummer = await erste(client, ALT_LESEN_SQL, [tenantId, angelegt.ersatzId]);
     if (!nummer || !angelegt.spur) throw new Error("ersatzAnfordern: Ersatz nach dem Anlegen nicht lesbar");
-    return { ergebnis: ok({ number: zeileZuNummer(nummer), purchase: true }), auftrag: alsAuftrag(angelegt.spur) };
+    return { ergebnis: ok({ number: zeileZuNummer(nummer), purchase: true }), auftrag: alsAuftrag(AUFTRAG_ZEILE.parse(angelegt.spur)) };
   }
   return {
     ersatzAnfordern: (eingabe) => inTransaktion(runner, eingabe.tenantId, (client) => anfordern(client, eingabe)),
