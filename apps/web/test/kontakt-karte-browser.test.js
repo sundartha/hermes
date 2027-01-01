@@ -138,8 +138,8 @@ function topOfPageTests(visit) {
     assert.equal(await tab.evaluate("scrollY"), 0, "Die Seite steht bei offener Karte nicht mehr ganz oben");
   }
 
-  test("Öffnet jemand am Handy ganz oben auf den AGB die Karte, hat die Fläche vor dem Seitenanfang, die Safari hinter der Uhr zeigt, die Farbe der abgedunkelten Seite und nach dem Schließen wieder die alte", () =>
-    visit("/agb", GERMAN_PHONE, async (tab) => {
+  test("Öffnet jemand am Handy ganz oben auf der Hilfeseite die Karte, hat die Fläche vor dem Seitenanfang, die Safari hinter der Uhr zeigt, die Farbe der abgedunkelten Seite und nach dem Schließen wieder die alte", () =>
+    visit("/support", GERMAN_PHONE, async (tab) => {
       await tab.settle();
       await openCardAtTopOfPage(tab);
       assert.equal(await tab.evaluate(COLOR_BESIDE_PAGE), DIMMED_START_OF_PAGE, "Farbe vor dem Seitenanfang bei offener Karte");

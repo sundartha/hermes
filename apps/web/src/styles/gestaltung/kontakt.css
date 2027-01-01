@@ -37,9 +37,9 @@ body.neu:has(.kt[open])::after {
 }
 
 /* Vor dem Seitenanfang und unter dem Seitenende zeigt Safari die Farbe von body (fuss.css), sie liegt nicht unter dem Schleier:
-   hier Aubergine #55222e, am Seitenende das Tuch #efe7d8, jeweils so dunkel wie unter dem Schleier. */
+   hier die Farbe des Kopfes (--grund in rahmen.css), am Seitenende das Tuch #efe7d8, jeweils so dunkel wie unter dem Schleier. */
 body.neu:has(.kt[open]) {
-  background: #2f121a;
+  background: var(--grund-dunkel);
 }
 
 body.neu[data-am-fuss]:has(.kt[open]) {
@@ -52,7 +52,7 @@ body.neu:not([data-am-fuss]):has(.kt[open])::before {
   position: absolute;
   inset: 0;
   z-index: -1;
-  background: var(--aubergine);
+  background: var(--grund);
 }
 
 .kt-innen {
