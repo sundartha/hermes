@@ -2,7 +2,7 @@
 // Karte „Schreib uns“, einmal je Seite (scripts/gestaltung/kontakt.js). Sie geht auf, wenn jemand einen Verweis auf unsere
 // Mailadresse anklickt: Ist im Browser kein Mailprogramm eingestellt, tut ein mailto-Verweis allein sichtbar nichts.
 // Ohne JavaScript bleiben die Verweise schlichte mailto-Verweise.
-// Der Innenabstand liegt auf .kt-innen: Ein Klick auf den <dialog> selbst ist damit ein Klick daneben.
+// .kt-innen ist die sichtbare Karte: Ein Klick außerhalb davon ist ein Klick daneben und schließt sie.
 import Text from "../geschichte/Text.astro";
 import { CONTACT, CONTACT_WAYS } from "../../lib/kontakt.js";
 import { t } from "../../lib/i18n.js";
