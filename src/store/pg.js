@@ -1,5 +1,5 @@
 import { config } from "../config.ts";
-import { startFrist, jetztDatum } from "../utils/eingang.ts";
+import { startFrist } from "../utils/eingang.ts";
 import { migrate } from "../db/migrate.js";
 import { imMandantenArbeit } from "../db/im-mandanten-arbeit.ts";
 import { pruefeSystemLeserNichtGeerbt } from "../db/ueber-alle-kunden.ts";
@@ -18,13 +18,6 @@ import { macheNachLaufendenSchreibern } from "./nach-laufenden-schreibern.ts";
 import { macheLesefrist } from "./lesefrist.ts";
 import { findeAnrufZuKennung } from "./anruf-finden.ts";
 
-import {
-  gebuehrBuchen,
-  nutzungGelesen,
-  turnBuchen,
-} from "./nutzung-pg.ts";
-import { baueUsageEvent } from "./nutzung-regeln.ts";
-import { macheNutzungsereignisSql } from "./nutzungsereignis-sql.ts";
 import { macheMinutenpaketSql } from "./minutenpaket-sql.ts";
 import { makeStripeAbgleich } from "./stripe-abgleich-sql.ts";
 import { makeKundenmailAblage } from "./kundenmail-sql.ts";
@@ -62,9 +55,8 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
   }
 
   const ausfallSql = macheAusfallSql({ runner, schreiber, fristMs: einstellungenFristMs });
-  const nutzungsereignisse = macheNutzungsereignisSql({ runner, schreiber });
 
-  const kontext = { runner, schreiber, kalender: macheKalenderSql({ runner }), nutzungsereignisse, posteingang: macheAktionspunkteSql({ runner, schreiber, findeAnrufZuKennung }) };
+  const kontext = { kalender: macheKalenderSql({ runner }), posteingang: macheAktionspunkteSql({ runner, schreiber, findeAnrufZuKennung }) };
 
   return {
     init,
@@ -78,8 +70,6 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
     schreibeJeAnruf: schreibreihe.schreibeJeAnruf,
     nachLaufendenSchreibern: macheNachLaufendenSchreibern({ schreibvorgaenge, wache }),
 
-    ...kostenBudgetMethoden(kontext),
-    ...nutzungsereignisMethoden(kontext),
     ...minutenpaketMethoden({ runner, schreiber }),
     stripeAbgleich: makeStripeAbgleich({ runner, schreiber }),
     kundenmailVormerken: makeKundenmailAblage(schreiber).vormerken,
@@ -117,16 +107,6 @@ function aktionKalenderMethoden({ posteingang, kalender }) {
   };
 }
 
-function kostenBudgetMethoden({ runner, schreiber }) {
-  return {
-    trackUsage: (tenantId, tokens, cfg) =>
-      turnBuchen(schreiber, { tenantId, tokens, cfg, nowIso: jetztDatum().toISOString() }),
-    usageOf: (tenantId) => nutzungGelesen(runner, tenantId),
-    addResearchFeeCostCents: (tenantId, costCents) =>
-      gebuehrBuchen(schreiber, { tenantId, costCents, nowIso: jetztDatum().toISOString(), quelle: "addResearchFeeCostCents" }),
-  };
-}
-
 function minutenpaketMethoden({ runner, schreiber }) {
   const pakete = macheMinutenpaketSql({ runner, schreiber });
   return {
@@ -138,18 +118,6 @@ function minutenpaketMethoden({ runner, schreiber }) {
     minutenpaketStornieren: pakete.minutenpaketStornieren,
     zusatzminuten: pakete.zusatzminuten,
     paketrestMitnehmen: pakete.paketrestMitnehmen,
-  };
-}
-
-function nutzungsereignisMethoden({ nutzungsereignisse }) {
-  const schreiben = (eingabe) => nutzungsereignisse.schreibenPflicht(baueUsageEvent(eingabe));
-  return {
-    recordUsageEventBestaetigt: schreiben,
-    async recordUsageEventOhneVormerkung(eingabe) {
-      await nutzungsereignisse.schreibenEinmal(baueUsageEvent(eingabe));
-    },
-    gebuchteSprachminuten: (tenantId, abIso) => nutzungsereignisse.gebuchteMinuten(tenantId, abIso),
-    gebuchteNummernmonate: (tenantId, monatsKey) => nutzungsereignisse.gebuchteNummernmonate(tenantId, monatsKey),
   };
 }
 

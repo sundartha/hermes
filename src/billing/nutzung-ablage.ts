@@ -1,7 +1,5 @@
 import { z } from "zod";
 
-import type { Verbindung } from "../db/arbeitsschritt.ts";
-import { imMandantenArbeit } from "../db/im-mandanten-arbeit.ts";
 import {
   CENTS_PER_EUR,
   isBookableCents,
@@ -9,7 +7,9 @@ import {
   NUTZUNG_DB_FRIST_MS,
   USAGE_CORRUPT_REASON,
 } from "../begriffe/eingang.ts";
-import { fehlerText } from "../utils/eingang.ts";
+import type { Verbindung } from "../kundendaten/eingang.ts";
+import { imMandantenArbeit } from "../store/eingang.js";
+import { DATENBANKZAHL, fehlerText } from "../utils/eingang.ts";
 import {
   discardCorruptWrite,
   emptyUsage,
@@ -21,9 +21,10 @@ import {
   type Tokens,
   turnIncrementsBookable,
 } from "./nutzung-regeln.ts";
-import type { Runner } from "./schreibvorgaenge.ts";
 
-type Laeufer = Runner<[client: Verbindung]>;
+interface Laeufer {
+  withClient: <T>(arbeit: (client: Verbindung) => Promise<T>) => Promise<T>;
+}
 
 interface Zuwachs {
   inputTokens?: number;
@@ -43,17 +44,16 @@ interface Verlust {
 
 const LESEN_SQL = `SELECT * FROM usage WHERE tenant_id = $1`;
 
-const GANZZAHL = z.union([z.string(), z.number()]).transform(Number);
 const ZEILEN = z.array(
   z.object({
-    input_tokens: GANZZAHL,
-    output_tokens: GANZZAHL,
-    calls: GANZZAHL,
-    tts_characters: GANZZAHL,
+    input_tokens: DATENBANKZAHL,
+    output_tokens: DATENBANKZAHL,
+    calls: DATENBANKZAHL,
+    tts_characters: DATENBANKZAHL,
     cost_eur: z.unknown(),
-    cost_micro_cents_rem: GANZZAHL,
+    cost_micro_cents_rem: DATENBANKZAHL,
     spend_month_key: z.string().nullable(),
-    spend_month_cost_cents: GANZZAHL,
+    spend_month_cost_cents: DATENBANKZAHL,
   }),
 );
 const GEBUCHT = z.tuple([z.object({ gesperrt: z.boolean() })]);
