@@ -5,7 +5,7 @@ import {
   aiCostCents,
   tokenCostMicroCents,
   inputTokensOf,
-} from "../../src/store/state-ops.js";
+} from "../../src/store/nutzung-regeln.ts";
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
 import { PRICES, TEST_MODEL_CHEAP, tokensOf } from "../_prices.js";
 
