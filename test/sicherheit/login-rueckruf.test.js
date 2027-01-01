@@ -36,6 +36,7 @@ function loginRoutes() {
         return { id: `sess-sg04-${login.sessions.length}` };
       },
     },
+    applyTenantIdentity: async () => {},
     audit: { record: async () => {} },
   });
 }

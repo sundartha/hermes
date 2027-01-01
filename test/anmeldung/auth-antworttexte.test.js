@@ -12,6 +12,7 @@ import {
   signValue,
   SESSION_COOKIE_NAME,
 } from "../../src/kundenkonto/eingang.ts";
+import { errorHandler } from "../../src/utils/middleware.ts";
 import request from "../gemeinsam/testserver-anfrage.mjs";
 
 const SECRET = "antworttexte-secret-0123456789";
@@ -76,6 +77,7 @@ async function start(ueberschreibungen = {}) {
     }),
   );
   app.get("/probe", webAuthMw, (_req, res) => res.json({ ok: true }));
+  app.use(errorHandler);
   const server = await new Promise((resolve) => {
     const listener = app.listen(0, "127.0.0.1", () => resolve(listener));
   });
