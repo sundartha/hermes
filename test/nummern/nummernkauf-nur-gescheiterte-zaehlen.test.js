@@ -16,7 +16,7 @@ const { legeNummernAn, oeffneFassadeAufTestdatenbank } = await import("../pg-hel
 const { kaufAn } = await import("./kauf-hilfen.js");
 const { speicher, db } = await oeffneFassadeAufTestdatenbank();
 const kaufe = kaufAn(speicher);
-const { NUMBER_STATUS } = speicher;
+const { NUMBER_STATUS } = await import("../../src/begriffe/nummern.ts");
 
 const AUFGEGEBEN_ZAEHLER = "hermes.number_order.given_up";
 const EXPORT_INTERVALL_MS = 60_000;

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { TAUSCH_ERGEBNIS } from "../../src/store/eingang.js";
+import { TAUSCH_ERGEBNIS } from "../../src/begriffe/nummern-vergabe.ts";
 import { runNummerntausch } from "../../src/nummern/eingang.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { stoereDatenbank, sucheUeberAlleKunden } from "../gemeinsam/datenbank-stoerung.js";

@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { FROM_SOURCE, createCall, makeDefaultState, recordActualSender } from "../../src/store/state-ops.js";
+import { FROM_SOURCE } from "../../src/begriffe/ausgehender-anruf.ts";
+import { createCall, makeDefaultState, recordActualSender } from "../../src/store/state-ops.js";
 import { BOOTSTRAP_TENANT_ID as BOOTSTRAP, makePgTestStore } from "../pg-helpers.js";
 
 const { store } = await makePgTestStore();

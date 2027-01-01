@@ -18,7 +18,7 @@ const { legeNummernAn, oeffneFassadeAufTestdatenbank } = await import("../pg-hel
 const { kaufAn } = await import("./kauf-hilfen.js");
 const { speicher, db } = await oeffneFassadeAufTestdatenbank();
 const kaufe = kaufAn(speicher);
-const { NUMBER_STATUS } = speicher;
+const { NUMBER_STATUS } = await import("../../src/begriffe/nummern.ts");
 
 const E164 = "+12025550100";
 const GEKAUFTE_NUMMERN_ID = "pn_gekauft";

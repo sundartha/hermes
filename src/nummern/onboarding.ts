@@ -2,6 +2,8 @@ import {
   AUSWEICHZEILE,
   BESTELLSTATUS,
   KAUF_BESTELLUNGEN_JE_LAUF,
+  assertKaufbareRufnummer,
+  assertKaufbaresLand,
   kundenreferenz,
   type GespeicherteNummer,
   type RegistrierteNummer,
@@ -10,7 +12,6 @@ import { monthlyCostCentsForProviderPrice } from "./provisioning-geo.ts";
 import { TRUNK_BELEG } from "./inbound-trunk-beleg.ts";
 import type { NummernSchreiben } from "./nummern-schreiben.ts";
 import type { NummernkaufSchreiben } from "./nummernkauf-schreiben.ts";
-import { assertKaufbareRufnummer, assertKaufbaresLand } from "../store/eingang.js";
 import { fehlerText, jetztDatum, zaehleNummernkaufAufgegeben } from "../utils/eingang.ts";
 
 interface Ziel {

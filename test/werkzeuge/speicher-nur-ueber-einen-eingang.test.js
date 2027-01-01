@@ -26,7 +26,6 @@ const LESER_UEBER_ALLE_KUNDEN = [
   "src/store/leitung-auflegen-sql.ts",
   "src/store/offene-sprachminuten-sql.ts",
   INNENTEIL,
-  "src/store/start-sperre.js",
   "src/store/tagessummen-sql.ts",
 ];
 const ZEITGRENZE = { timeout: 120_000 };
@@ -75,7 +74,7 @@ test(`Lesen über alle Kunden: bei den Nummern darf nur ${NUMMERN_UEBER_ALLE_KUN
   assert.deepEqual(alleBefunde(NUMMERN_UEBER_ALLE_KUNDEN, UEBER_ALLE_KUNDEN), []);
 });
 
-test("Lesen über alle Kunden: in src/ importieren nur Anrufsuche, Anrufstand, Anrufkosten, Ausfall-Wächter, Aufräumläufe, Kundenkennzahlen, Kundenmails, Auflegen offener Leitungen, Nummern, Sprachminuten, Startprüfung, Tagessummen und src/store/pg.js die Funktion, jeder weitere Nutzer wird hier bewusst eingetragen", ZEITGRENZE, async () => {
+test("Lesen über alle Kunden: in src/ importieren nur Anrufsuche, Anrufstand, Anrufkosten, Ausfall-Wächter, Aufräumläufe, Kundenkennzahlen, Kundenmails, Auflegen offener Leitungen, Nummern, Sprachminuten, Tagessummen und src/store/pg.js die Funktion, jeder weitere Nutzer wird hier bewusst eingetragen", ZEITGRENZE, async () => {
   const nutzer = (await moduleInSrc()).filter(({ dependencies }) => dependencies.some(({ resolved }) => resolved === UEBER_ALLE_KUNDEN));
   assert.deepEqual(nutzer.map(({ source }) => source).sort(), LESER_UEBER_ALLE_KUNDEN);
 });

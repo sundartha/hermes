@@ -105,6 +105,8 @@ export function macheNummerndaten({
     nummernbildVon: ablage.nummernbildVon,
     alleNummern: ablage.alleNummern,
     aktiveNummerVorhanden: ablage.aktiveNummerVorhanden,
+    nummernVorhanden: ablage.nummernVorhanden,
+    startBestand: ablage.startBestand,
     ersatzSpurEintragen: ablage.ersatzSpurEintragen,
     ersatzSpurEntfernen: ablage.ersatzSpurEntfernen,
     seedBootstrapNumber: ablage.seedBootstrapNumber,

@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import {
+  BOOTSTRAP_TENANT_ID,
   EINSTELLUNGEN_NACHLADEN_FRIST_MS,
   NUMBER_STATUS,
   type BekannteNummer,
@@ -11,7 +12,7 @@ import { geltendeFristMs, imMandantenArbeit } from "../store/eingang.js";
 import { fehlerText, innerhalbFrist, POOL_GRENZEN } from "../utils/eingang.ts";
 import type { Nummernbild } from "./nummern-regeln.ts";
 import { AUFTRAG_SPALTEN, alsAuftrag, offeneLesen, type OffenerAuftrag } from "./offene-auftraege.ts";
-import { kundeZurNummer } from "./ueber-alle-kunden.ts";
+import { kundeZurNummer, nummernVorhanden } from "./ueber-alle-kunden.ts";
 
 const NACHLADEN_FEHLER = "[pg] nummer nachladen fehlgeschlagen:";
 const NACHLADEN_FRIST_ABGELAUFEN = "Frist abgelaufen";
@@ -22,6 +23,10 @@ const BEKANNTE_SQL = `SELECT id, status, provider_number_id, e164 FROM nummern_a
 const AKTIVE_VORHANDEN_SQL = `SELECT EXISTS (SELECT 1 FROM nummern_aller_mandanten() WHERE status = '${NUMBER_STATUS.ACTIVE}') AS vorhanden`;
 const ALLE_AKTIV_SQL = `SELECT * FROM nummern_aller_mandanten() WHERE ($1::text IS NULL OR status = $1::text) ORDER BY created_at, id`;
 const BINDUNGEN_SQL = `SELECT provider_number_id, e164 FROM platform_number_use WHERE released_at IS NULL`;
+const START_BESTAND_SQL = `SELECT
+  EXISTS (SELECT 1 FROM tenant WHERE id <> $1) AS fremder_kunde,
+  EXISTS (SELECT 1 FROM number WHERE tenant_id = $1) AS nummer,
+  EXISTS (SELECT 1 FROM call WHERE tenant_id = $1) AS anruf`;
 
 const ZEITPUNKT = z.union([z.date().transform((zeit) => zeit.toISOString()), z.string()]);
 const NUMMER = z.object({
@@ -41,6 +46,7 @@ const NUMMER = z.object({
 const BEKANNTE = z.array(NUMMER.pick({ id: true, status: true, provider_number_id: true, e164: true }));
 const BINDUNGEN = z.array(NUMMER.pick({ provider_number_id: true, e164: true }));
 const VORHANDEN = z.tuple([z.object({ vorhanden: z.boolean() })]);
+const START_BESTAND = z.tuple([z.object({ fremder_kunde: z.boolean(), nummer: z.boolean(), anruf: z.boolean() })]);
 
 interface Abhaengigkeiten {
   lesend: Laeufer;
@@ -51,11 +57,19 @@ interface NurUnter {
   mandant: string;
 }
 
+interface StartBestand {
+  numberPresent: boolean;
+  foreignTenantPresent: boolean;
+  callPresent: boolean;
+}
+
 export interface NummernLesen {
   nummerZurRufnummer: (e164: string, nurUnter?: NurUnter) => Promise<GespeicherteNummer | null>;
   nummernbildVon: (tenantId: string) => Promise<Nummernbild>;
   bekannte: () => Promise<BekannteNummer[]>;
   aktiveNummerVorhanden: () => Promise<boolean>;
+  nummernVorhanden: () => Promise<boolean>;
+  startBestand: () => Promise<StartBestand>;
   alleNummern: (auswahl?: { status?: string | undefined }) => Promise<GespeicherteNummer[]>;
   offene: () => Promise<OffenerAuftrag[]>;
 }
@@ -109,6 +123,14 @@ const macheNummernbild = (lesend: Laeufer): NummernLesen["nummernbildVon"] => (t
     }),
   );
 
+const startBestandLesen = (client: Verbindung): Promise<StartBestand> =>
+  imMandantenArbeit(client, { tenantId: BOOTSTRAP_TENANT_ID }, async () => {
+    const [{ fremder_kunde: foreignTenantPresent, nummer: numberPresent, anruf: callPresent }] = START_BESTAND.parse(
+      (await client.query(START_BESTAND_SQL, [BOOTSTRAP_TENANT_ID])).rows,
+    );
+    return { numberPresent, foreignTenantPresent, callPresent };
+  });
+
 async function bekannteLesen(client: Verbindung): Promise<BekannteNummer[]> {
   const nummern = BEKANNTE.parse((await client.query(BEKANNTE_SQL, [NUMBER_STATUS.RELEASED])).rows);
   const bindungen = BINDUNGEN.parse((await client.query(BINDUNGEN_SQL)).rows);
@@ -132,6 +154,8 @@ export function macheNummernLesen({ lesend, fristMs = EINSTELLUNGEN_NACHLADEN_FR
         const [{ vorhanden }] = VORHANDEN.parse((await client.query(AKTIVE_VORHANDEN_SQL)).rows);
         return vorhanden;
       }),
+    nummernVorhanden: () => nummernVorhanden(lesend),
+    startBestand: () => lesend.withClient(startBestandLesen),
     alleNummern: ({ status } = {}) =>
       lesend.withClient(async (client) => (await client.query(ALLE_AKTIV_SQL, [status ?? null])).rows.map(zeileZuNummer)),
     offene: () => offeneLesen(lesend, zeileZuNummer),

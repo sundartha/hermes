@@ -42,7 +42,7 @@ type Startnummer = [e164: string, tenantId: string, provider?: string];
 export interface NummernAblage
   extends Freigabespeicher,
     ErsatzAnfordern,
-    Pick<NummernLesen, "nummernbildVon" | "alleNummern" | "aktiveNummerVorhanden">,
+    Pick<NummernLesen, "nummernbildVon" | "alleNummern" | "aktiveNummerVorhanden" | "nummernVorhanden" | "startBestand">,
     Pick<NummernSchreiben, "registrierungEintragen" | "trunkBelegSetzen" | "trunkBelegLoeschen" | "ersatzSpurEintragen" | "ersatzSpurEntfernen"> {
   numberRecordByE164: (e164: string | null, nurUnter?: { mandant: string }) => Promise<GespeicherteNummer | null>;
   aktiveNummerVon: (tenantId: string) => Promise<GespeicherteNummer | null>;
@@ -82,6 +82,8 @@ export function macheNummernAblage({
     nummernbildVon: lesen.nummernbildVon,
     alleNummern: lesen.alleNummern,
     aktiveNummerVorhanden: lesen.aktiveNummerVorhanden,
+    nummernVorhanden: lesen.nummernVorhanden,
+    startBestand: lesen.startBestand,
     ersatzSpurEintragen: schreiben.ersatzSpurEintragen,
     ersatzSpurEntfernen: schreiben.ersatzSpurEntfernen,
     seedBootstrapNumber: (...nummer) => startnummerEintragen(nummer),
