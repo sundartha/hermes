@@ -3,6 +3,8 @@ import { t } from "../../lib/i18n.js";
 const FRIST_MS = 2000;
 const TEXT = "kontakt.nichtsAufgegangen";
 
+const mitFingerbedienung = matchMedia("(pointer: coarse)");
+
 export function mailhinweis({ verweis, hinweis }) {
   let frist;
 
@@ -24,8 +26,10 @@ export function mailhinweis({ verweis, hinweis }) {
     brichAb();
     frist = setTimeout(zeige, FRIST_MS);
   });
-  window.addEventListener("blur", brichAb);
-  document.addEventListener("visibilitychange", brichAb);
+  window.addEventListener("blur", () => {
+    if (!mitFingerbedienung.matches) brichAb();
+  });
+  document.addEventListener("visibilitychange", beruhige);
 
   return beruhige;
 }

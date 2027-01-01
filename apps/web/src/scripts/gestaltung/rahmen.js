@@ -3,5 +3,4 @@ import { faerbeUnterDemFuss } from "../startseite/fuss.js";
 
 wireSprachwahl();
 
-const tafelFuss = document.querySelector('body[data-fuss="tafel"] > .fu');
-if (tafelFuss) faerbeUnterDemFuss(tafelFuss);
+faerbeUnterDemFuss(document.querySelector("body > .fu"));
