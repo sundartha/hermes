@@ -37,7 +37,7 @@ interface Zuspeichern extends Gesprochenes {
 
 type Betragsmeldung = Awaited<ReturnType<typeof import("../billing/eingang.ts").gespraechskostenErfassen>>;
 
-interface GespraechSichern {
+export interface GespraechSichern {
   schreibeNeueAnbieterZeilen: (callId: string, zeilen: readonly Sprechzeile[]) => Promise<void>;
   persistProviderResult: (gespraech: Zuspeichern) => Promise<Betragsmeldung>;
 }

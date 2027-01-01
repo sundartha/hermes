@@ -20,7 +20,7 @@ interface Stand {
 
 type Beanspruchen = (call: Anruf, bis: string) => Promise<Stand | null>;
 
-interface ErgebnisWege<Art extends Gespraech> {
+export interface ErgebnisWege<Art extends Gespraech> {
   store: {
     ergebnisBeanspruchen: Beanspruchen;
     ergebnisFuerMeldungBeanspruchen: Beanspruchen;
@@ -100,12 +100,12 @@ export async function ergebnisSchritt<Art extends Gespraech>(wege: ErgebnisWege<
 }
 
 export async function sichereGemeldetesGespraech<Art extends Gespraech>(
-  wege: ErgebnisWege<Art>,
+  wege: Omit<ErgebnisWege<Art>, "holeGespraech">,
   call: Anruf,
   gespraech: Art,
 ): Promise<(() => Promise<void>) | null> {
   const stand = await wege.store.ergebnisFuerMeldungBeanspruchen(call, inMs(wege.schrittMs));
   const mitGespraech = { ...wege, holeGespraech: () => Promise.resolve(gespraech) };
   const ausgang = stand && (await sichereOderVerschiebe(mitGespraech, call, stand));
-  return ausgang && (() => schliesseAb(wege, call, ausgang));
+  return ausgang && (() => schliesseAb(mitGespraech, call, ausgang));
 }

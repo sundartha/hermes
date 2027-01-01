@@ -1,10 +1,7 @@
 import { endConversation, fetchConversation, fetchPhoneNumber } from "./convai.ts";
 import { ANSWERED_REASON_NOT_ANSWERED } from "./gespraech-auswerten.ts";
-import {
-  anrufSprechtextHatKlammer,
-  endeZeitpunktFuer,
-  makeElevenLabsOutbound,
-} from "./outbound.js";
+import { endeZeitpunktFuer } from "./gespraech-beenden.ts";
+import { anrufSprechtextHatKlammer, makeElevenLabsOutbound } from "./outbound.js";
 import { callLocaleOf, inboundElLocaleOf } from "./call-locale.ts";
 import { makeVorspannErzeuger } from "./outbound-vorspann.ts";
 import { probeAgentMaengel } from "./probe-agent-einstellung.ts";

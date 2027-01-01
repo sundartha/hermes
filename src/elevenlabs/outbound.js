@@ -1,32 +1,22 @@
 import {
-  HTTP_NOT_FOUND,
-  HTTP_UNAUTHORIZED,
   MS_PER_SECOND,
   anfrage as anfrageNachAussen,
-  fehlerKennung,
-  imHintergrund,
   jetztDatum,
   jetztMs,
 } from "../utils/eingang.ts";
 import {
   beendetMsAus,
   ersterAbrufMs,
-  fertigesAnbieterErgebnis,
-  AUSWERTUNG,
   anrufStart,
   elevenLabsWaehlt,
   eroeffnungsVariablen,
   offenlegungssatz,
   providerVoicemailMessage,
   callLimitMs,
-  cappedEndedAtMs,
-  classifyCallTime,
   openingLineHash,
   istKlingelRueckfrage,
   ELEVENLABS_HOECHSTDAUER_S,
-  POLL_TIMEOUT_REASON,
   START_UNKLAR_REASON,
-  pollProviderErrorReason,
   resolveProfileFrom,
 } from "../begriffe/eingang.ts";
 import { ergebnisWartezeitMs } from "../config.ts";
@@ -42,46 +32,23 @@ import {
   LOCALES,
   afterGreeting,
 } from "../i18n/eingang.ts";
-import { BEENDE_VERSUCH, ENDE_ANKER, nachlaufPolitikFuer, pollDarfWirken } from "./nachlauf-politik.ts";
 import { besitzerAnlassEroeffnung } from "./besitzer-anlass.ts";
 import { tenantToolToken } from "./tenant-tool-token.ts";
 import { assertEroeffnungGeprueft } from "./eroeffnungs-waechter.ts";
-import { REQUEST_TIMEOUT_MS, endConversation, fetchConversation, listConversations } from "./convai.ts";
+import { fetchConversation, listConversations } from "./convai.ts";
 import { makeAnrufBeauftragung } from "./anruf-beauftragen.ts";
 import { makeAnrufstartAuftrag } from "./anrufstart-auftrag.ts";
-import { medienwegZeilen } from "./medienweg.ts";
 import { spokenTimezoneName } from "./nanp-area-codes.ts";
 import { callTimeContext } from "./time-context.ts";
 import { begruessungHinweis } from "./begruessung-hinweis.ts";
 import { alsText, gespraechslage, mandatsRahmen, werkzeugTor } from "./gespraechslage.ts";
-import { ergebnisSchritt, sichereGemeldetesGespraech } from "./ergebnis-schritt.ts";
-import { permanentErrorStreakExceeded } from "./fehlerserie.ts";
-import {
-  ANSWERED_REASON_NOT_ANSWERED,
-  CALL_FAILED,
-  answeredAnchorOutcome,
-  clearAnchor,
-  endeEntscheidung,
-  keepAnchor,
-  spokenLines,
-} from "./gespraech-auswerten.ts";
+import { ABFRAGE_FRIST_FEHLER, macheGespraechAbfrage, macheGespraechAbruf } from "./gespraech-abrufen.ts";
+import { macheGespraechBeenden } from "./gespraech-beenden.ts";
 import { macheGespraechSichern } from "./gespraech-sichern.ts";
-import { NICHT_ANGENOMMEN_GRUND, nichtErreichtNachFrist } from "./nicht-erreicht-frist.ts";
 import { agentTtsModell } from "./agent-stimme.ts";
 import { KlammerImSprechtext, sprechtext } from "./sprechtext.ts";
 import { meldeBegruessung, meldeVorspannEroeffnung } from "./vorspann-erzeugen.ts";
 import { ermittleStimmenAnzahl } from "./wirksame-stimme.ts";
-
-const ANSWERED_UNCLEAR_REASON_PERMANENT_ERROR = "poll_permanent_provider_error";
-
-const PERMANENT_FETCH_STATUS = Object.freeze([HTTP_UNAUTHORIZED, HTTP_NOT_FOUND]);
-
-export { PERMANENT_ERROR_STREAK_LIMIT } from "./fehlerserie.ts";
-
-const ABFRAGE_UEBERNAHME_MS = 30_000;
-const ABFRAGE_FRIST_FEHLER = "[fristen] Abfrage-Frist schreiben fehlgeschlagen:";
-
-export const EL_ABORT_PROVIDER_TIMEOUT_MS = 10000;
 
 const EN_PROMPT = LOCALES.en.prompt;
 
@@ -362,172 +329,6 @@ export function anrufSprechtextHatKlammer({ ownerName, firstName, language }) {
   }
 }
 
-function gekapptesEndeIso(call, nowMs) {
-  return new Date(cappedEndedAtMs(call, nowMs, ELEVENLABS_HOECHSTDAUER_S)).toISOString();
-}
-
-const TRAEGER_ANKER_BLEIBT = keepAnchor(null);
-const ankerFuerPolitik = (politik, anbieterAnker) => (politik.ankerNachziehen ? anbieterAnker : TRAEGER_ANKER_BLEIBT);
-
-function pollFristAbgelaufen(call, nowMs, politik) {
-  return politik.beendeVersuch === BEENDE_VERSUCH.EL && classifyCallTime(call, nowMs, ELEVENLABS_HOECHSTDAUER_S).expired;
-}
-
-async function fehlerserieBeendet({ store, call, permanent }) {
-  return call.direction !== "inbound" && permanentErrorStreakExceeded({ store, call, permanent });
-}
-
-export function endeZeitpunktFuer({ store, callId, politik, nowMs }) {
-  if (politik.endeAnker !== ENDE_ANKER.CARRIER_ENDE) return undefined;
-  return async () => gekapptesEndeIso(await store.leseCall(callId), nowMs);
-}
-
-async function finishWithoutProviderResult({
-  store,
-  beendeAnruf,
-  terminateAndBillCall,
-  billThunk,
-  finishCall,
-  endActiveCall,
-  endCarrierCall,
-  callId,
-  nowMs,
-  failureReason,
-}) {
-  const call = await store.leseCall(callId);
-  if (!call) return;
-  const politik = nachlaufPolitikFuer(call);
-  const endedAtIso = gekapptesEndeIso(call, nowMs);
-  const ueberTraeger = politik.beendeVersuch === BEENDE_VERSUCH.TRAEGER;
-  const beenden = ueberTraeger ? endCarrierCall : endActiveCall;
-  await beendeAnruf(
-    { id: callId },
-    {
-      ende: { endstatus: CALL_FAILED, zeitpunkt: endedAtIso, fehlergrund: failureReason, ...(ueberTraeger ? { auflegenAusser: [] } : {}) },
-      auflegen: () => beenden(callId),
-    },
-    { store, finishCall, terminateAndBillCall, billThunk },
-  );
-}
-
-async function finishExpiredPoll(deps) {
-  await finishWithoutProviderResult({ ...deps, failureReason: POLL_TIMEOUT_REASON });
-}
-
-async function finishNichtErreicht(deps) {
-  await vermerkeAnkerGrund(deps.store, deps.callId, clearAnchor(ANSWERED_REASON_NOT_ANSWERED));
-  await finishWithoutProviderResult({ ...deps, failureReason: NICHT_ANGENOMMEN_GRUND });
-}
-
-async function finishOnPermanentError(deps) {
-  const politik = nachlaufPolitikFuer(await deps.store.leseCall(deps.callId));
-  await vermerkeAnkerGrund(deps.store, deps.callId, ankerFuerPolitik(politik, clearAnchor(ANSWERED_UNCLEAR_REASON_PERMANENT_ERROR)));
-  await finishWithoutProviderResult({ ...deps, failureReason: pollProviderErrorReason(deps.providerStatus) });
-}
-
-const wirksamerAnruf = (call) => (call && pollDarfWirken(call) ? call : null);
-
-const ERGEBNIS_SICHERN_FEHLER = "[el-nachlauf] Anbieter-Ergebnis nicht gesichert, Anruf wird trotzdem beendet und abgerechnet:";
-const abschluesseImGang = new Set();
-
-async function finishFromConversation(deps) {
-  if (abschluesseImGang.has(deps.callId)) return;
-  abschluesseImGang.add(deps.callId);
-  try {
-    await finishFromConversationOnce(deps);
-  } finally {
-    abschluesseImGang.delete(deps.callId);
-  }
-}
-
-async function finishFromConversationOnce({ store, beendeAnruf, terminateAndBillCall, billThunk, finishCall, persistProviderResult, stimmenAnzahlFuer, uebernimmGespraech, callId, nowMs, conversation }) {
-  const call = await store.leseCall(callId);
-  const politik = nachlaufPolitikFuer(call);
-  try {
-    await persistProviderResult({ callId, conversation, stimmenAnzahlFuer });
-  } catch (fehler) {
-    if (Reflect.get(Object(fehler), "frist")) throw fehler;
-    console.error(ERGEBNIS_SICHERN_FEHLER, `(call=${callId})`, fehlerKennung(fehler));
-  }
-  const vorlaeufig = ankerFuerPolitik(politik, answeredAnchorOutcome(new Date(nowMs).toISOString(), conversation));
-  const { grund, status } = endeEntscheidung(call, vorlaeufig, conversation);
-  await vermerkeAnkerGrund(store, callId, vorlaeufig);
-  const ende = { endstatus: status, zeitpunkt: endeZeitpunktFuer({ store, callId, politik, nowMs }), fehlergrund: grund };
-  await beendeAnruf({ id: callId }, { ende, auflegen: null }, { store, finishCall, terminateAndBillCall, billThunk });
-  const beendet = await store.leseCall(callId);
-  if (beendet?.auswertung === AUSWERTUNG.OFFEN) await uebernimmGespraech(beendet, conversation);
-}
-
-function meldeErgebnisabrufFehler(callId) {
-  return (fehler) => {
-    console.error(`[el-outbound] Ergebnisabruf unerwartet gescheitert (call=${callId}):`, Reflect.get(Object(fehler), "message"));
-  };
-}
-
-async function vermerkeAnkerGrund(store, callId, anchor) {
-  if (!anchor.unclearReason) return;
-  await store.recordAnsweredUnclearReason(callId, anchor.unclearReason);
-  console.error(`[el-outbound] Buchungsanker ohne Anbieter-Dauer (call=${callId}): ${anchor.unclearReason}`);
-}
-
-async function fetchConversationOutcome({ account, conversationId, callId, timeoutMs }) {
-  try {
-    const conversation = await fetchConversation({ fetchImpl: anfrageNachAussen, account, conversationId, timeoutMs });
-    return { conversation, permanent: false, providerStatus: null };
-  } catch (err) {
-    console.error(`[el-outbound] Ergebnisabruf fehlgeschlagen (call=${callId}):`, Reflect.get(Object(err), "message"));
-    const providerStatus = Reflect.get(Object(err), "providerStatus");
-    return {
-      conversation: null,
-      permanent: PERMANENT_FETCH_STATUS.includes(providerStatus),
-      providerStatus: providerStatus ?? null,
-    };
-  }
-}
-
-async function saveProviderResultIfFetched({ store, fetchConversationSoft, persistProviderResult, stimmenAnzahlFuer, callId }) {
-  const call = await store.leseCall(callId);
-  const conversationId = call?.elevenlabsConversationId;
-  if (!conversationId) return null;
-  const { conversation } = await fetchConversationSoft(conversationId, callId, EL_ABORT_PROVIDER_TIMEOUT_MS);
-  if (conversation) {
-    const politik = nachlaufPolitikFuer(call);
-    await persistProviderResult({ callId, conversation, stimmenAnzahlFuer });
-    await vermerkeAnkerGrund(store, callId, ankerFuerPolitik(politik, answeredAnchorOutcome(call.endedAt, conversation)));
-  }
-  return { callId, conversationId };
-}
-
-const MAX_GEMELDETE_GESPRAECHE = 1000;
-
-function makeMedienwegWache(erwartetFn) {
-  const gemeldet = new Set();
-  return function meldeMedienweg({ conversation, callId, conversationId }) {
-    try {
-      if (gemeldet.has(conversationId)) return;
-      const zeilen = medienwegZeilen({ conversation, callId, conversationId, erwartet: erwartetFn() });
-      if (zeilen === null) return;
-      if (gemeldet.size >= MAX_GEMELDETE_GESPRAECHE) gemeldet.delete(gemeldet.values().next().value);
-      gemeldet.add(conversationId);
-      console.log(zeilen.info);
-      if (zeilen.abweichung) console.warn(zeilen.abweichung);
-    } catch (err) {
-      console.error(`[el-medienweg] Wache gescheitert (call=${callId}):`, Reflect.get(Object(err), "message"));
-    }
-  };
-}
-
-async function deleteConversationAtProvider({ account, callId, conversationId }) {
-  const { accepted, status } = await endConversation({
-    fetchImpl: anfrageNachAussen,
-    account,
-    conversationId,
-    timeoutMs: EL_ABORT_PROVIDER_TIMEOUT_MS,
-  });
-  if (!accepted)
-    console.warn(`[el-outbound] Loeschversuch beim Anbieter fehlgeschlagen (call=${callId}) status=${String(status)}`);
-}
-
 function makeInhaltsAnfrage({ store, texte, config, consultAllowedForCall, lookupAvailableFor }) {
   return async function inhaltsAnfrageFor(call, kunde) {
     const { ownerName, firstName, timezone, profile } = kunde ?? (await store.tenantContext(call.tenantId));
@@ -627,7 +428,7 @@ function makeHaltAnrufStartFest({ store, planeNaechsteAbfrage, wendeStartfehlerA
   };
 }
 
-function macheAnrufstartAuftragMit(verbindung, { store, config, settings, haltAnrufStartFest, beende }) {
+function macheAnrufstartAuftragMit(verbindung, { store, config, settings, haltAnrufStartFest, finishWithoutProviderResult }) {
   return makeAnrufstartAuftrag({
     ...verbindung,
     store,
@@ -637,59 +438,9 @@ function macheAnrufstartAuftragMit(verbindung, { store, config, settings, haltAn
     },
     haltAnrufStartFest,
     beendeStartUnklar: (callId) =>
-      finishWithoutProviderResult({ store, ...beende, callId, nowMs: jetztMs(), failureReason: START_UNKLAR_REASON }),
+      finishWithoutProviderResult({ callId, nowMs: jetztMs(), failureReason: START_UNKLAR_REASON }),
     mandantenToken: (tenantId) => tenantToolToken({ secret: config.voice.elevenLabsToolToken, tenantId }),
     wartefristMs: settings().anrufstartWartefristMs,
-  });
-}
-
-function makeAbfrageFrist(store) {
-  return async function schreibeAbfrageFrist(call, abstandMs) {
-    const faelligAt = new Date(jetztMs() + abstandMs).toISOString();
-    try {
-      await store.setzeAbfrageFrist({ callId: call.id, tenantId: call.tenantId, faelligAt });
-    } catch (fehler) {
-      console.error(ABFRAGE_FRIST_FEHLER, call.id, String(fehler));
-    }
-  };
-}
-
-function makeFetchConversationSoft({ settings, meldeMedienweg }) {
-  return async function fetchConversationSoft(conversationId, callId, timeoutMs) {
-    const ausgang = await fetchConversationOutcome({ account: settings(), conversationId, callId, timeoutMs });
-    meldeMedienweg({ conversation: ausgang.conversation, callId, conversationId });
-    return ausgang;
-  };
-}
-
-const makeHoleGespraech = (fetchConversationSoft) => async ({ id, elevenlabsConversationId }) =>
-  elevenlabsConversationId ? (await fetchConversationSoft(elevenlabsConversationId, id, EL_ABORT_PROVIDER_TIMEOUT_MS)).conversation : null;
-
-async function meldeBetragFehlt(call, grund) {
-  const { gespraechskostenFehlen } = await import("../billing/eingang.ts");
-  await gespraechskostenFehlen({ tenantId: call.tenantId, callId: call.id, grund });
-}
-
-function ergebnisWege({ store, ergebnisSchreiben, holeGespraech, persistProviderResult, stimmenAnzahlFuer }) {
-  return {
-    store,
-    ergebnisSchreiben,
-    holeGespraech,
-    sichereGespraech: (call, conversation) =>
-      persistProviderResult({ callId: call.id, conversation, stimmenAnzahlFuer }),
-    meldeBetragFehlt,
-    hatGesprocheneZeile: (conversation) => spokenLines(conversation).length > 0,
-    schrittMs: EL_ABORT_PROVIDER_TIMEOUT_MS + ABFRAGE_UEBERNAHME_MS,
-  };
-}
-
-function makeUebernimmGespraech({ wege, meldeMedienweg, umhuelleAbschluss }) {
-  return umhuelleAbschluss(async (call, conversation) => {
-    meldeMedienweg({ conversation, callId: call.id, conversationId: conversation.conversation_id });
-    const schliesseAb = await sichereGemeldetesGespraech(wege, call, conversation);
-    if (!schliesseAb) return false;
-    imHintergrund(umhuelleAbschluss(schliesseAb), meldeErgebnisabrufFehler(call.id));
-    return true;
   });
 }
 
@@ -714,76 +465,38 @@ export function makeElevenLabsOutbound({
   const settings = () => config.voice.elevenLabsOutbound;
   const initInhaltFor = makeInitInhalt(makeInhaltsAnfrage({ store, texte, config, consultAllowedForCall, lookupAvailableFor }));
 
-  const meldeMedienweg = makeMedienwegWache(() => settings().erwarteterMedienweg);
-  const { schreibeNeueAnbieterZeilen, persistProviderResult } = macheGespraechSichern(store);
   const stimmenAnzahlFuer = (callId) => ermittleStimmenAnzahl({ store, config, callId });
-
-  const fetchConversationSoft = makeFetchConversationSoft({ settings, meldeMedienweg });
-  const holeGespraech = makeHoleGespraech(fetchConversationSoft);
-  const laufendeKetten = new Set();
-
-  async function pollConversationResult(callId, conversationId) {
-    laufendeKetten.add(callId);
-    try {
-      await pollTakt(callId, conversationId);
-    } finally {
-      laufendeKetten.delete(callId);
-    }
-  }
-
-  const schreibeAbfrageFrist = makeAbfrageFrist(store);
-  const planeNaechsteAbfrage = (call) => schreibeAbfrageFrist(call, settings().resultPollMs ?? 0);
+  const sichern = macheGespraechSichern(store);
+  const abruf = macheGespraechAbruf(settings);
+  const beenden = macheGespraechBeenden({
+    store,
+    konto: settings,
+    beendeAnruf,
+    finishCall,
+    terminateAndBillCall,
+    billThunk,
+    endCarrierCall,
+    persistProviderResult: sichern.persistProviderResult,
+    stimmenAnzahlFuer,
+    fetchConversationSoft: abruf.fetchConversationSoft,
+  });
+  const { planeNaechsteAbfrage, uebernimmGespraech, abfrageDurchLauf } = macheGespraechAbfrage({
+    store,
+    abfrageAbstandMs: () => settings().resultPollMs ?? 0,
+    abruf,
+    beenden,
+    sichern,
+    stimmenAnzahlFuer,
+    ergebnisSchreiben,
+    umhuelleAbschluss,
+  });
   const haltAnrufStartFest = makeHaltAnrufStartFest({ store, planeNaechsteAbfrage, wendeStartfehlerAn });
-  const wege = ergebnisWege({ store, ergebnisSchreiben, holeGespraech, persistProviderResult, stimmenAnzahlFuer });
-  const uebernimmGespraech = makeUebernimmGespraech({ wege, meldeMedienweg, umhuelleAbschluss });
-
-  async function abfrageDurchLauf(callId) {
-    const call = await store.leseCall(callId);
-    if (call?.auswertung === AUSWERTUNG.OFFEN) {
-      imHintergrund(umhuelleAbschluss(() => ergebnisSchritt(wege, call)), meldeErgebnisabrufFehler(callId));
-      return;
-    }
-    const conversationId = call?.elevenlabsConversationId;
-    if (!conversationId || laufendeKetten.has(callId)) return;
-    imHintergrund(() => pollConversationResult(callId, conversationId), meldeErgebnisabrufFehler(callId));
-  }
-
-  async function pollTakt(callId, conversationId) {
-    const call = wirksamerAnruf(await store.leseCall(callId));
-    if (!call) return;
-    const politik = nachlaufPolitikFuer(call);
-    const nowMs = jetztMs();
-    const finishDeps = { store, beendeAnruf, terminateAndBillCall, billThunk, finishCall, persistProviderResult, stimmenAnzahlFuer, uebernimmGespraech, endActiveCall, endCarrierCall, callId, nowMs };
-    if (pollFristAbgelaufen(call, nowMs, politik)) return finishExpiredPoll(finishDeps);
-    await schreibeAbfrageFrist(call, REQUEST_TIMEOUT_MS + ABFRAGE_UEBERNAHME_MS);
-    const { conversation, permanent, providerStatus } = await fetchConversationSoft(conversationId, callId);
-    if (politik.frischPruefenNachAbruf && !pollDarfWirken(await store.leseCall(callId))) return;
-    if (await fehlerserieBeendet({ store, call, permanent }))
-      return finishOnPermanentError({ ...finishDeps, providerStatus });
-    const fertig = fertigesAnbieterErgebnis(conversation);
-    if (!fertig) {
-      if (conversation && nichtErreichtNachFrist({ call, conversation, nowMs })) return finishNichtErreicht(finishDeps);
-      if (conversation) await schreibeNeueAnbieterZeilen(callId, spokenLines(conversation));
-      await planeNaechsteAbfrage(call);
-      return;
-    }
-    await finishFromConversation({ ...finishDeps, conversation: fertig });
-  }
-
-  async function endActiveCall(callId) {
-    const ohneStimmenAnzahl = () => Promise.resolve(null);
-    const conversationRef = await saveProviderResultIfFetched({
-      store, fetchConversationSoft, persistProviderResult, stimmenAnzahlFuer: ohneStimmenAnzahl, callId,
-    });
-    if (!conversationRef) return;
-    await deleteConversationAtProvider({ account: settings(), ...conversationRef });
-  }
 
   return {
     macheAnrufstartAuftrag: (verbindung) =>
       macheAnrufstartAuftragMit(verbindung, {
         store, config, settings, haltAnrufStartFest,
-        beende: { beendeAnruf, terminateAndBillCall, billThunk, finishCall, endActiveCall, endCarrierCall },
+        finishWithoutProviderResult: beenden.finishWithoutProviderResult,
       }),
     anrufBeauftragung: makeAnrufBeauftragung({
       store,
@@ -794,8 +507,8 @@ export function makeElevenLabsOutbound({
       haltAnrufStartFest,
     }),
     initInhaltFor,
-    endActiveCall,
-    holeGespraech,
+    endActiveCall: beenden.endActiveCall,
+    holeGespraech: abruf.holeGespraech,
     uebernimmGespraech,
     abfrageDurchLauf,
   };

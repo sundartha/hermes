@@ -93,7 +93,7 @@ test("anrufabschluss: der umgestellte Statusweg ruft nicht mehr selbst auf", asy
 });
 
 for (const [stelle, datei] of [
-  ["der Nachlauf der Anbieter-Abfrage", "src/elevenlabs/outbound.js"],
+  ["der Nachlauf der Anbieter-Abfrage", "src/elevenlabs/gespraech-beenden.ts"],
   ["der Vorspann-Ablauf", "src/anrufe/vorspann-ablauf.ts"],
   ["der Vorspann ohne Zustand", "src/anrufe/vorspann-ohne-zustand.ts"],
 ])

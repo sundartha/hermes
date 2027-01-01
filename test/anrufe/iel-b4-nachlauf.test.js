@@ -8,6 +8,7 @@ import { POLL_TIMEOUT_REASON } from "../../src/begriffe/failure-reason.ts";
 import {
   CONVERSATION_DONE_WITH_ANALYSIS,
   CONVERSATION_IN_PROGRESS,
+  ERROR_ENVELOPES,
 } from "../fixtures/elevenlabs-conversations.js";
 import { jetztDatum, offeneArbeitAbwarten } from "../../src/utils/eingang.ts";
 import { steuereTestUhr } from "../../src/utils/zeitquelle.ts";
@@ -18,6 +19,7 @@ import {
   INBOUND_TO,
   baueHarness,
   beendeSchleifen,
+  fehlerAntwort,
   isoVor,
   makeAnbieter,
   mitAnbieter,
@@ -101,7 +103,7 @@ test("IEL-B4-5O: ein vor 20 min abgehobener Outbound-EL-Call ohne eigene Hoechst
   });
 });
 
-test("IEL-B4-5P: Positiv-Kontrolle - Outbound-EL-Call ohne eigene Hoechstdauer schliesst 7200 s nach dem Abheben im ersten Takt ab", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("IEL-B4-5P: Positiv-Kontrolle - Outbound-EL-Call ohne eigene Hoechstdauer schliesst 7200 s nach dem Abheben im ersten Takt ab, und Hermes loescht das Gespraech bei ElevenLabs", { timeout: ZEITGRENZE_MS }, async (t) => {
   schleifeWachHalten(t);
   const state = ops.makeDefaultState();
   const call = seedOutboundElCall(state, { answeredVorS: ELEVENLABS_HOECHSTDAUER_S + FRIST_UEBERZUG_S });
@@ -115,6 +117,7 @@ test("IEL-B4-5P: Positiv-Kontrolle - Outbound-EL-Call ohne eigene Hoechstdauer s
 
   assert.notEqual(call.status, "active");
   assert.equal(call.failureReason, POLL_TIMEOUT_REASON);
+  assert.equal(anbieter.deletes, 1, "Loeschbefehle bei ElevenLabs");
 });
 
 async function zweiAbfragenImSelbenAbruf(t) {
@@ -131,19 +134,14 @@ async function zweiAbfragenImSelbenAbruf(t) {
     freigeben(okAntwort(INBOUND_DONE));
     await offeneArbeitAbwarten();
   });
-  return {
-    call,
-    gebuchteMinuten: [...erste.gebucht, ...zweite.gebucht],
-    detektorZaehlungen: [...erste.detektorZaehlungen, ...zweite.detektorZaehlungen],
-  };
+  return { call, gebuchteMinuten: [...erste.gebucht, ...zweite.gebucht] };
 }
 
 test("IEL-B4-10: sehen zwei Abfragen gleichzeitig dasselbe fertige Gespraech, endet der Anruf einmal und wird einmal gebucht", { timeout: ZEITGRENZE_MS }, async (t) => {
   schleifeWachHalten(t);
-  const { call, gebuchteMinuten, detektorZaehlungen } = await zweiAbfragenImSelbenAbruf(t);
+  const { call, gebuchteMinuten } = await zweiAbfragenImSelbenAbruf(t);
   assert.equal(call.status, "completed");
   assert.deepEqual(gebuchteMinuten, [4]);
-  assert.deepEqual(detektorZaehlungen, [call.id]);
 });
 
 test("IEL-B4-12: ein eingehender Anruf im Rueckfall wird nicht bei ElevenLabs abgefragt und dadurch weder beendet noch gebucht", { timeout: ZEITGRENZE_MS }, async () => {
@@ -185,6 +183,24 @@ test("IEL-B4-13: Rueckfall waehrend eines laufenden Abrufs -> kein Abschluss, ke
   assert.equal(call.billedAt, null);
   assert.deepEqual(harness.gebucht, []);
   assert.equal(anbieter.gets, 1, "auch der naechste Lauf fragt ElevenLabs nicht mehr");
+});
+
+test("Ein eingehender Anruf laeuft weiter und wird nicht gebucht, auch wenn ElevenLabs das Gespraech viermal nacheinander nicht findet", { timeout: ZEITGRENZE_MS }, async () => {
+  const state = ops.makeDefaultState();
+  const call = seedInboundElCall(state, { answeredVorS: GESPRAECH_S });
+  const harness = baueHarness(state);
+  const anbieter = makeAnbieter(async () => fehlerAntwort(ERROR_ENVELOPES.notFound));
+
+  await mitAnbieter({ state, anbieter }, async () => {
+    for (let lauf = 0; lauf < 4; lauf += 1) {
+      await harness.einLauf(call.id);
+      await offeneArbeitAbwarten();
+    }
+  });
+
+  assert.equal(call.status, "active");
+  assert.deepEqual(harness.gebucht, []);
+  assert.equal(anbieter.gets, 4, "Anfragen bei ElevenLabs");
 });
 
 test("IEL-B4-14: ein eingehender Anruf bleibt aktiv, bis ElevenLabs das Gespraech als fertig meldet, und endet dann einmal zu genau diesem Zeitpunkt", { timeout: ZEITGRENZE_MS }, async () => {

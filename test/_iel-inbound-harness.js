@@ -124,7 +124,6 @@ export function baueStore(state, beobachtung) {
     ...storeOpsFacade(state),
     setCallEndedAt: (id, status, iso) => ops.setCallEndedAt(state, id, status, iso).call,
     markAnswered: (id) => ops.markAnswered(state, id),
-    recordElDetectorCounts: (id) => beobachtung.detektorZaehlungen.push(id),
     purgeTranscript: (id) => {
       const call = state.calls.find((eintrag) => eintrag.id === id);
       if (call) call.transcript = [];
@@ -165,7 +164,7 @@ function mitFristenlauf(echt, store) {
 }
 
 export function baueHarness(state) {
-  const beobachtung = { gebucht: [], detektorZaehlungen: [], traegerAuflegen: [], ereignisse: new EventEmitter() };
+  const beobachtung = { gebucht: [], traegerAuflegen: [], ereignisse: new EventEmitter() };
   const store = baueStore(state, beobachtung);
   const callFinish = makeCallFinish({
     store,

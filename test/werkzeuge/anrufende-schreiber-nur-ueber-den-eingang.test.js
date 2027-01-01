@@ -6,7 +6,7 @@ import { regelMeldungen } from "../helpers/eslint-regel.js";
 const meldungen = regelMeldungen("hermes/wort-nur-in", "anrufende-schreiber");
 const ROUTEN = ["src/anrufe/routen/api-read.ts", "src/anrufe/routen/api-calls.ts", "src/anrufe/routen/voice.ts"];
 const TELEFONIE = ["src/anrufe/webhook-idempotenz.ts", "src/anrufe/call-lifecycle.ts", "src/anrufe/call-finish.ts"];
-const ANBIETER = ["src/elevenlabs/outbound.js", "src/anrufe/vorspann-ablauf.ts", "src/anrufe/vorspann-ohne-zustand.ts"];
+const ANBIETER = ["src/elevenlabs/gespraech-beenden.ts", "src/anrufe/vorspann-ablauf.ts", "src/anrufe/vorspann-ohne-zustand.ts"];
 const AUSSERHALB = [...ROUTEN, ...TELEFONIE, ...ANBIETER];
 const EINGANG = "src/anrufe/anruf-abschluss.ts";
 const SPEICHER = ["src/store/eingang.js", "src/store/pg.js", "src/store/anrufe.js", "src/store/state-ops.js", "src/anrufdaten/eingang.ts"];
