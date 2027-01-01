@@ -51,10 +51,10 @@ function findSeedCall(calls, entry) {
 }
 
 export async function leseSeedAuszug(store, tenantId) {
-  if (typeof store.exportTenantDataGelesen !== "function") {
-    throw new Error("Speicher ohne exportTenantDataGelesen: Beispieldaten brauchen den Datenbank-Auszug.");
+  if (typeof store.anrufeFuerAnsicht !== "function") {
+    throw new Error("Speicher ohne anrufeFuerAnsicht: Beispieldaten brauchen die Anrufliste aus der Datenbank.");
   }
-  return store.exportTenantDataGelesen(tenantId);
+  return store.anrufeFuerAnsicht(tenantId);
 }
 
 export async function leseSeedAnrufe(store, tenantId) {
