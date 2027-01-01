@@ -1,6 +1,8 @@
 import { createCipheriv, createDecipheriv, createHmac, hkdfSync, randomBytes } from "node:crypto";
+import { z } from "zod";
+
 import { ohneZeitpunkt } from "../db/antwortfrist.ts";
-import { MS_PER_SECOND, imHintergrund } from "../utils/eingang.ts";
+import { MS_PER_SECOND, imHintergrund, istFristfehler } from "../utils/eingang.ts";
 import { mitZeitgrenze } from "./zeitgrenze.ts";
 
 export const WEBHOOK_ZUSTELLUNG_SECRET_MIN_LENGTH = 32;
@@ -12,6 +14,19 @@ const CIPHER = "aes-256-gcm";
 const IV_BYTES = 12;
 const TAG_BYTES = 16;
 const KENNUNG_BYTES = 16;
+
+const BYTES = z.instanceof(Buffer).nullable();
+const ZEILE = z.object({
+  anker: z.string(),
+  kennung: z.string(),
+  status: z.number().nullable(),
+  content_type: z.string().nullable(),
+  iv: BYTES,
+  koerper: BYTES,
+  tag: BYTES,
+});
+const ZEILEN = z.array(ZEILE);
+const ANNAHMEN = z.array(ZEILE.extend({ alter_ms: z.number() }));
 
 export function leiteSchluesselAb(secret) {
   if (typeof secret !== "string" || secret.length < WEBHOOK_ZUSTELLUNG_SECRET_MIN_LENGTH) return null;
@@ -43,6 +58,10 @@ function entschluesseln(schluessel, { ankerHash, zeile, callSid }) {
   }
 }
 
+const wirfWeiter = (err) => {
+  throw err;
+};
+
 const nurEigeneAnnahme = (ergebnis) => ergebnis.eigen;
 
 const ABGELAUFENE_LOESCHEN_SQL = `DELETE FROM webhook_zustellung
@@ -64,17 +83,19 @@ const ALLE_ABGELAUFENEN_LOESCHEN_SQL = `DELETE FROM webhook_zustellung
 const FEHLERCODE_UNBEKANNT = "unbekannt";
 const FEHLERCODE_FRIST = "frist";
 
-const loeschFehlercode = (err) => err?.code ?? (err?.frist ? FEHLERCODE_FRIST : FEHLERCODE_UNBEKANNT);
+const loeschFehlercode = (err) =>
+  String(Reflect.get(Object(err), "code") ?? (istFristfehler(err) ? FEHLERCODE_FRIST : FEHLERCODE_UNBEKANNT));
 
 export function loescheAbgelaufene(runner) {
   return mitZeitgrenze(runner, { arbeit: (client) => client.query(ALLE_ABGELAUFENEN_LOESCHEN_SQL, [GUELTIGKEIT_S]) });
 }
 
 export async function planeLoeschtakt({ runner, taktMs, mitAblage, zeitplan }) {
-  const meldeFehler = (err) =>
+  const meldeFehler = (err) => {
     console.error(`[webhook-zustellung] loeschen_fehlgeschlagen code=${loeschFehlercode(err)}`);
+  };
   console.log(
-    `[webhook-zustellung] loeschtakt_ms=${taktMs} ablage=${mitAblage ? "datenbank" : "speicher"}`,
+    `[webhook-zustellung] loeschtakt_ms=${String(taktMs)} ablage=${mitAblage ? "datenbank" : "speicher"}`,
   );
   await zeitplan.plane("webhook-zustellung", taktMs, { lauf: () => loescheAbgelaufene(runner), beiFehler: meldeFehler });
 }
@@ -86,7 +107,7 @@ export function makeWebhookZustellung({ runner, schluessel }) {
   function antwortAus(zeile, { hashes, callSid }) {
     if (!hashes.includes(zeile.anker)) return null;
     const inhalt = entschluesseln(schluessel.koerper, { ankerHash: zeile.anker, zeile, callSid });
-    if (!inhalt) return null;
+    if (!inhalt || zeile.status === null) return null;
     return { status: zeile.status, contentType: zeile.content_type, body: inhalt };
   }
 
@@ -96,12 +117,13 @@ export function makeWebhookZustellung({ runner, schluessel }) {
     const { rowCount } = await client.query(ANNEHMEN_SQL, [hashes, kennung]);
     if (rowCount === hashes.length) return { eigen: true, kennung };
     const { rows } = await client.query(AELTESTE_ANNAHME_SQL, [hashes, MS_PER_SECOND]);
-    if (!rows.length) return { eigen: false, kennung: null, antwort: null };
+    const [aelteste] = ANNAHMEN.parse(rows);
+    if (!aelteste) return { eigen: false, kennung: null, antwort: null };
     return {
       eigen: false,
-      kennung: rows[0].kennung,
-      alterMs: rows[0].alter_ms,
-      antwort: antwortAus(rows[0], { hashes, callSid }),
+      kennung: aelteste.kennung,
+      alterMs: aelteste.alter_ms,
+      antwort: antwortAus(aelteste, { hashes, callSid }),
     };
   }
 
@@ -113,9 +135,10 @@ export function makeWebhookZustellung({ runner, schluessel }) {
   async function liesIn(client, { kennung, bindung }) {
     const hashes = hashesVon(bindung.anker);
     const { rows } = await client.query(LIES_SQL, [kennung, hashes]);
-    const antworten = rows.map((zeile) => antwortAus(zeile, { hashes, callSid: bindung.callSid }));
+    const zeilen = ZEILEN.parse(rows);
+    const antworten = zeilen.map((zeile) => antwortAus(zeile, { hashes, callSid: bindung.callSid }));
     const antwort = antworten.find(Boolean) ?? null;
-    return { antwort, offen: !antwort && rows.length > 0 && rows.every((zeile) => !zeile.koerper) };
+    return { antwort, offen: !antwort && zeilen.length > 0 && zeilen.every((zeile) => !zeile.koerper) };
   }
 
   async function beantwortenIn(client, { kennung, bindung: { anker, callSid }, antwort }) {
@@ -138,7 +161,7 @@ export function makeWebhookZustellung({ runner, schluessel }) {
   const freigebenHashes = (kennung, hashes) =>
     ohneZeitpunkt(() => mitZeitgrenze(runner, { arbeit: (client) => client.query(FREIGEBEN_SQL, [kennung, hashes]) }));
 
-  const spaetFreigeben = (hashes, { beiSpaeterFreigabe, beiSpaeterFehler }) => (ergebnis) => {
+  const spaetFreigeben = (hashes, { beiSpaeterFreigabe, beiSpaeterFehler = wirfWeiter }) => (ergebnis) => {
     if (ergebnis.eigen) imHintergrund(() => freigebenHashes(ergebnis.kennung, hashes).then(beiSpaeterFreigabe), beiSpaeterFehler);
   };
 

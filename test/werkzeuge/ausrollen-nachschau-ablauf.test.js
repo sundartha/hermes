@@ -63,18 +63,26 @@ async function echterSchritt(t, slack) {
   return { rot: status !== 0 && !verziehen, ausgabe };
 }
 
-test("Der Schritt im Ablauf schreibt neue Serverfehler nach einer Stunde in Slack und ist danach grün", ZEITGRENZE, async (t) => {
+test("Der Schritt im Ablauf schreibt neue Serverfehler sofort und nach einer Stunde in Slack und ist danach grün", ZEITGRENZE, async (t) => {
   const { adresse, nachrichten } = await slackKanal(t);
   const { rot, ausgabe } = await echterSchritt(t, adresse);
-  assert.deepEqual(nachrichten.map((text) => text.split("\n").slice(0, 2)), [["Eine Stunde nach dem Ausrollen: neue Serverfehler.", "- /api/calls: 1"]], ausgabe);
+  const anfaenge = nachrichten.map((text) => text.split("\n").slice(0, 2));
+  assert.deepEqual(
+    anfaenge,
+    [
+      ["Neue Serverfehler nach dem Ausrollen.", "- /api/calls: 1"],
+      ["Eine Stunde nach dem Ausrollen: neue Serverfehler.", "- /api/calls: 1"],
+    ],
+    ausgabe,
+  );
   assert.equal(rot, false, ausgabe);
 });
 
-test("Nimmt Slack die Abschlussmeldung nicht an, ist die Nachschau rot", ZEITGRENZE, async (t) => {
+test("Nimmt Slack weder die Sofortmeldung noch die Abschlussmeldung an, kommt jede nur einmal und die Nachschau ist rot", ZEITGRENZE, async (t) => {
   const { adresse, nachrichten } = await slackKanal(t, 500);
   const { rot, ausgabe } = await echterSchritt(t, adresse);
   assert.match(ausgabe, /Slack: nicht zugestellt \(HTTP 500\)/);
-  assert.deepEqual({ rot, nachrichten: nachrichten.length }, { rot: true, nachrichten: 1 }, ausgabe);
+  assert.deepEqual({ rot, nachrichten: nachrichten.length }, { rot: true, nachrichten: 2 }, ausgabe);
 });
 
 test("Fehlt die Adresse von Slack, ist die Nachschau rot und das Protokoll nennt den Grund", ZEITGRENZE, async (t) => {
