@@ -6,7 +6,7 @@ export function rohwertePrivacy(
     EVIDENCE_RETENTION_DAYS?: string | undefined;
   },
   { numEnv }: Pick<ReturnType<typeof umgebungMit>, "numEnv">,
-): { retentionDays: number | undefined; evidenceRetentionDays: number | undefined } {
+): { retentionDays: number; evidenceRetentionDays: number } {
   return {
     retentionDays: numEnv("RETENTION_DAYS", env.RETENTION_DAYS, { fallback: 30, min: 0 }),
     evidenceRetentionDays: numEnv("EVIDENCE_RETENTION_DAYS", env.EVIDENCE_RETENTION_DAYS, {
