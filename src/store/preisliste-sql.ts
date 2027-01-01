@@ -1,6 +1,10 @@
+import { z } from "zod";
+
 import { istKurzwahl, vorwahlenVon, waehlePreis, type BeschriebenePreiszeile, type Preiszeile } from "../begriffe/eingang.ts";
+import type { Verbindung } from "../db/arbeitsschritt.ts";
 import { inEigenerTransaktion } from "../db/im-mandanten-arbeit.ts";
-import { inPaketen } from "../utils/eingang.ts";
+import { DATENBANKZAHL, inPaketen } from "../utils/eingang.ts";
+import type { Runner } from "./schreibvorgaenge.ts";
 
 const PAKET_ZEILEN = 1000;
 const LESEPAKET_ZEILEN = 500;
@@ -25,23 +29,28 @@ const VORWAHLEN_OEFFNEN_SQL = `DECLARE vorwahlpreise NO SCROLL CURSOR FOR
   SELECT land, zielvorwahl, herkunft, mikro_usd, genau, beschreibung FROM telnyx_preis WHERE NOT genau ORDER BY zielvorwahl COLLATE "C"`;
 const VORWAHLEN_HOLEN_SQL = `FETCH ${String(LESEPAKET_ZEILEN)} FROM vorwahlpreise`;
 
-interface Zeile extends Omit<BeschriebenePreiszeile, "mikroUsd"> {
-  mikro_usd: string | number;
-  erhalten: boolean;
-  link: string;
-  zeilen: string | number;
-  geladen_am: string | Date;
-  geprueft_am: string | Date;
-  ohne_beschreibungen: boolean | null;
-}
-
-interface Client {
-  query: (sql: string, werte?: unknown[]) => Promise<{ rows: Zeile[] }>;
-}
-
-interface Runner {
-  withClient: <T>(arbeit: (client: Client) => Promise<T>) => Promise<T>;
-}
+const SPERRE = z.tuple([z.object({ erhalten: z.boolean() })]);
+const STAND = z.array(
+  z.object({
+    link: z.string(),
+    zeilen: DATENBANKZAHL,
+    geladen_am: z.date(),
+    geprueft_am: z.date(),
+    ohne_beschreibungen: z.boolean().nullable(),
+  }),
+);
+const PREISZEILEN = z.array(
+  z
+    .object({
+      land: z.string(),
+      zielvorwahl: z.string(),
+      herkunft: z.array(z.string()),
+      mikro_usd: DATENBANKZAHL,
+      genau: z.boolean(),
+      beschreibung: z.string().nullable(),
+    })
+    .transform(({ mikro_usd: mikroUsd, ...zeile }): BeschriebenePreiszeile => ({ ...zeile, mikroUsd })),
+);
 
 export interface PreislisteStand {
   link: string;
@@ -66,19 +75,19 @@ export interface Preisliste {
   uebernimm: (fassung: Fassung) => Promise<void>;
 }
 
-async function liesStand(client: Client): Promise<PreislisteStand | null> {
-  const [zeile] = (await client.query(STAND_SQL)).rows;
+async function liesStand(client: Verbindung): Promise<PreislisteStand | null> {
+  const [zeile] = STAND.parse((await client.query(STAND_SQL)).rows);
   if (!zeile) return null;
   return {
     link: zeile.link,
-    zeilen: Number(zeile.zeilen),
-    geladenAm: new Date(zeile.geladen_am).toISOString(),
-    geprueftAm: new Date(zeile.geprueft_am).toISOString(),
+    zeilen: zeile.zeilen,
+    geladenAm: zeile.geladen_am.toISOString(),
+    geprueftAm: zeile.geprueft_am.toISOString(),
     ohneBeschreibungen: zeile.ohne_beschreibungen === true,
   };
 }
 
-async function schreibePreise(client: Client, preiszeilen: AsyncIterable<BeschriebenePreiszeile>): Promise<number> {
+async function schreibePreise(client: Verbindung, preiszeilen: AsyncIterable<BeschriebenePreiszeile>): Promise<number> {
   let gelesen = 0;
   for await (const paket of inPaketen(preiszeilen, PAKET_ZEILEN)) {
     gelesen += paket.length;
@@ -88,9 +97,9 @@ async function schreibePreise(client: Client, preiszeilen: AsyncIterable<Beschri
   return gelesen;
 }
 
-async function uebernimmUnterSperre(client: Client, { link, preiszeilen, bisherGeprueftAtMs, geprueftAtMs }: Fassung): Promise<void> {
-  const [sperre] = (await client.query(SPERRE_SQL)).rows;
-  if (!sperre?.erhalten) return;
+async function uebernimmUnterSperre(client: Verbindung, { link, preiszeilen, bisherGeprueftAtMs, geprueftAtMs }: Fassung): Promise<void> {
+  const [{ erhalten }] = SPERRE.parse((await client.query(SPERRE_SQL)).rows);
+  if (!erhalten) return;
   const stand = await liesStand(client);
   const inzwischenGeprueft = (stand && Date.parse(stand.geprueftAm)) !== bisherGeprueftAtMs;
   if (inzwischenGeprueft) return;
@@ -104,25 +113,20 @@ async function uebernimmUnterSperre(client: Client, { link, preiszeilen, bisherG
   await client.query(STAND_SCHREIBEN_SQL, [link, zeilen, geprueftAm]);
 }
 
-function preiszeileAus({ land, zielvorwahl, herkunft, mikro_usd: mikroUsd, genau, beschreibung }: Zeile): BeschriebenePreiszeile {
-  return { land, zielvorwahl, herkunft, mikroUsd: Number(mikroUsd), genau, beschreibung };
+async function liesKandidaten(client: Verbindung, vorwahlen: string[]): Promise<Preiszeile[]> {
+  return PREISZEILEN.parse((await client.query(KANDIDATEN_SQL, [vorwahlen])).rows);
 }
 
-async function liesKandidaten(client: Client, vorwahlen: string[]): Promise<Preiszeile[]> {
-  const { rows } = await client.query(KANDIDATEN_SQL, [vorwahlen]);
-  return rows.map(preiszeileAus);
-}
-
-async function* liesVorwahlpreise(client: Client): AsyncGenerator<BeschriebenePreiszeile> {
+async function* liesVorwahlpreise(client: Verbindung): AsyncGenerator<BeschriebenePreiszeile> {
   await client.query(VORWAHLEN_OEFFNEN_SQL);
-  let gelesen: Zeile[];
+  let gelesen: BeschriebenePreiszeile[];
   do {
-    gelesen = (await client.query(VORWAHLEN_HOLEN_SQL)).rows;
-    yield* gelesen.map(preiszeileAus);
+    gelesen = PREISZEILEN.parse((await client.query(VORWAHLEN_HOLEN_SQL)).rows);
+    yield* gelesen;
   } while (gelesen.length === LESEPAKET_ZEILEN);
 }
 
-export function makePostgresPreisliste(runner: Runner): Preisliste {
+export function makePostgresPreisliste(runner: Runner<[client: Verbindung]>): Preisliste {
   return {
     stand: () => runner.withClient(liesStand),
     hatPreise: () => runner.withClient(async (client) => (await client.query(HAT_PREISE_SQL)).rows.length > 0),

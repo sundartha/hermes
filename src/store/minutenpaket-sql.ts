@@ -1,27 +1,33 @@
+import { z } from "zod";
+
 import { NUTZUNG_DB_FRIST_MS, type BestelltesPaket, type MinutenpaketSpeicher } from "../begriffe/eingang.ts";
+import type { Verbindung } from "../db/arbeitsschritt.ts";
 import { imMandantenArbeit } from "../db/im-mandanten-arbeit.ts";
+import { DATENBANKZAHL } from "../utils/eingang.ts";
+import type { Runner } from "./schreibvorgaenge.ts";
 
-interface Zeile {
-  tenant_id: string;
-  rechnung: string;
-  auftrag: string;
-  paket: string;
-  minuten: string;
-  preis_cents: string;
-  sprache: "de" | "en";
-  bestellt_at: Date;
-  bezahlt_at: Date | null;
-  storniert_at: Date | null;
-}
-
-interface Client {
-  query: (sql: string, werte?: unknown[]) => Promise<{ rows: Zeile[] }>;
-}
+type Laeufer = Runner<[client: Verbindung]>;
 
 interface Abhaengigkeiten {
-  runner: { withClient: <T>(arbeit: (client: Client) => Promise<T>) => Promise<T> };
-  schreiber: Abhaengigkeiten["runner"];
+  runner: Laeufer;
+  schreiber: Laeufer;
 }
+
+const PAKETE = z.array(
+  z.object({
+    rechnung: z.string(),
+    auftrag: z.string(),
+    paket: z.string(),
+    minuten: DATENBANKZAHL,
+    preis_cents: DATENBANKZAHL,
+    sprache: z.enum(["de", "en"]),
+    bestellt_at: z.date(),
+    bezahlt_at: z.date().nullable(),
+    storniert_at: z.date().nullable(),
+  }),
+);
+const KUNDEN = z.array(z.object({ tenant_id: z.string() }));
+const ZUSATZ = z.tuple([z.object({ minuten: DATENBANKZAHL })]);
 
 const SPALTEN = "rechnung, auftrag, paket, minuten, preis_cents, sprache, bestellt_at, bezahlt_at, storniert_at";
 const ANLEGEN_SQL = `INSERT INTO minutenpaket (rechnung, tenant_id, auftrag, paket, minuten, preis_cents, sprache, bestellt_at, zustimmung_wortlaut)
@@ -47,12 +53,12 @@ const REST_MITNEHMEN_SQL = `INSERT INTO minutenpaket_rest (tenant_id, zeitraum_a
   WHERE gekauft.minuten > 0
   ON CONFLICT (tenant_id, zeitraum_ab) DO UPDATE SET minuten = excluded.minuten`;
 
-const alsPaket = (zeile: Zeile): BestelltesPaket => ({
+const alsPaket = (zeile: z.infer<typeof PAKETE>[number]): BestelltesPaket => ({
   rechnung: zeile.rechnung,
   auftrag: zeile.auftrag,
   paket: zeile.paket,
-  minuten: Number(zeile.minuten),
-  preisCents: Number(zeile.preis_cents),
+  minuten: zeile.minuten,
+  preisCents: zeile.preis_cents,
   sprache: zeile.sprache,
   bestelltAt: zeile.bestellt_at,
   bezahltAt: zeile.bezahlt_at,
@@ -78,20 +84,19 @@ export function macheMinutenpaketSql({ runner, schreiber }: Abhaengigkeiten): Mi
       await schreibe(ANLEGEN_SQL, tenantId, werte);
     },
     async minutenpaketZumAuftrag(tenantId, auftrag) {
-      const [zeile] = await frage(ZUM_AUFTRAG_SQL, [tenantId, auftrag]);
+      const [zeile] = PAKETE.parse(await frage(ZUM_AUFTRAG_SQL, [tenantId, auftrag]));
       return zeile ? alsPaket(zeile) : null;
     },
-    offeneMinutenpakete: async (tenantId) => (await frage(OFFENE_SQL, [tenantId])).map(alsPaket),
+    offeneMinutenpakete: async (tenantId) => PAKETE.parse(await frage(OFFENE_SQL, [tenantId])).map(alsPaket),
     kundenMitOffenemMinutenpaket: async () =>
-      (await runner.withClient((client) => client.query(KUNDEN_MIT_OFFENEM_SQL))).rows.map(({ tenant_id: tenantId }) => tenantId),
+      KUNDEN.parse((await runner.withClient((client) => client.query(KUNDEN_MIT_OFFENEM_SQL))).rows).map(({ tenant_id: tenantId }) => tenantId),
     minutenpaketGutschreiben: async (tenantId, rechnung, jetzt) =>
       (await schreibe(GUTSCHREIBEN_SQL, tenantId, [tenantId, rechnung, jetzt])).length > 0,
     async minutenpaketStornieren(tenantId, rechnung, jetzt) {
       await schreibe(STORNIEREN_SQL, tenantId, [tenantId, rechnung, jetzt]);
     },
     async zusatzminuten(tenantId, abIso) {
-      const [zeile] = await frage(ZUSATZ_SQL, [tenantId, abIso]);
-      return Number(zeile?.minuten ?? 0);
+      return ZUSATZ.parse(await frage(ZUSATZ_SQL, [tenantId, abIso]))[0].minuten;
     },
     async paketrestMitnehmen(tenantId, { altAbIso, neuAbIso, kontingent, verbraucht }) {
       await schreibe(REST_MITNEHMEN_SQL, tenantId, [tenantId, altAbIso, neuAbIso, kontingent, verbraucht]);

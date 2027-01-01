@@ -414,7 +414,6 @@
     "src/store/leerzustaende.js",
     "src/store/leitungsplaetze-pg.js",
     "src/store/leitungsplaetze.js",
-    "src/store/nutzung-pg.js",
     "src/store/pg-runner.js",
     "src/store/pg.js",
     "src/store/sperre.js",
