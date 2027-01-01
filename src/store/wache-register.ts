@@ -87,7 +87,7 @@ export function macheWacheRegister(): WacheRegister {
     },
     abhebenMerken(id, answeredAt) {
       const eintrag = eintraege.get(id);
-      if (eintrag && !eintrag.answeredAt) eintrag.answeredAt = answeredAt;
+      if (eintrag) eintrag.answeredAt = answeredAt;
     },
     kennungenVon: (tenantId) => [...eintraege.values()].filter((eintrag) => eintrag.tenantId === tenantId).map((eintrag) => eintrag.id),
     kennungen: () => [...eintraege.keys()],
