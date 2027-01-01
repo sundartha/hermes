@@ -12,12 +12,15 @@ const HTTP_NOT_FOUND = 404;
 const AUDIO = Buffer.from([0xff, 0xfb, 0x90, 0x00, 0x01]);
 const TYP = "audio/mpeg";
 const STORE_URL = new URL("../../src/store/eingang.js", import.meta.url).href;
+const SPRACHAGENT_URL = new URL("../../src/elevenlabs/registry.ts", import.meta.url).href;
 const ABLAGE_TOKEN = "abruf-ueber-zweiten-prozess";
 
 const ABLEGEN_SKRIPT = `
 const speicher = await import(${JSON.stringify(STORE_URL)});
 await speicher.oeffneSpeicher();
-const { fertig } = await speicher.ttsAblage.ablegen(process.argv[1], {
+const { ladeSprachdienste } = await import(${JSON.stringify(SPRACHAGENT_URL)});
+const { ttsAblage } = await ladeSprachdienste();
+const { fertig } = await ttsAblage.ablegen(process.argv[1], {
   contentType: process.argv[2],
   bytes: Promise.resolve(Buffer.from(process.argv[3], "base64")),
 });

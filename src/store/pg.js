@@ -25,7 +25,6 @@ import {
 } from "./nutzung-pg.js";
 import { baueUsageEvent } from "./nutzung-regeln.ts";
 import { macheNutzungsereignisSql } from "./nutzungsereignis-sql.ts";
-import { macheTtsZaehlerSql } from "./tts-zaehler-sql.js";
 import { macheMinutenpaketSql } from "./minutenpaket-sql.ts";
 import { makeStripeAbgleich } from "./stripe-abgleich-sql.ts";
 import { makeKundenmailAblage } from "./kundenmail-sql.ts";
@@ -67,9 +66,8 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
   const anrufpause = macheAnrufpauseSql(optionen);
   const ausfallSql = macheAusfallSql(optionen);
   const nutzungsereignisse = macheNutzungsereignisSql({ runner, schreiber });
-  const ttsZaehler = macheTtsZaehlerSql({ schreiber });
 
-  const kontext = { runner, schreiber, ttsZaehler, kalender: macheKalenderSql({ runner }), nutzungsereignisse, posteingang: macheAktionspunkteSql({ runner, schreiber, findeAnrufZuKennung }) };
+  const kontext = { runner, schreiber, kalender: macheKalenderSql({ runner }), nutzungsereignisse, posteingang: macheAktionspunkteSql({ runner, schreiber, findeAnrufZuKennung }) };
 
   return {
     init,
@@ -124,14 +122,13 @@ function aktionKalenderMethoden({ posteingang, kalender }) {
   };
 }
 
-function kostenBudgetMethoden({ runner, schreiber, ttsZaehler }) {
+function kostenBudgetMethoden({ runner, schreiber }) {
   return {
     trackUsage: (tenantId, tokens, cfg) =>
       turnBuchen(schreiber, { tenantId, tokens, cfg, nowIso: jetztDatum().toISOString() }),
     usageOf: (tenantId) => nutzungGelesen(runner, tenantId),
     addResearchFeeCostCents: (tenantId, costCents) =>
       gebuehrBuchen(schreiber, { tenantId, costCents, nowIso: jetztDatum().toISOString(), quelle: "addResearchFeeCostCents" }),
-    recordTtsCharacters: (chars) => ttsZaehler.buchen(chars),
   };
 }
 

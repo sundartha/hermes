@@ -196,7 +196,7 @@ export const KOSTENARTEN = Object.freeze({
       "Kein Preis mehr; Ereignisse dieser Art entstehen nicht neu.",
   },
   [KOSTENART.EIGEN_TTS_ZEICHEN]: {
-    quelle: "eigen, recordTtsCharacters (tts-zaehler-sql.js), zaehlt Zeichen der Plattform-Kostenstelle",
+    quelle: "eigen, src/elevenlabs/tts/zeichen-zaehler.ts, zaehlt Zeichen der Plattform-Kostenstelle",
     waehrung: "USD",
     pflicht: false,
     preisquelle:

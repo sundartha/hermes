@@ -87,7 +87,7 @@ function ohneKlammern(direktive: Direktive, modell: string) {
   return { ...direktive, text: ohneKlammerzeichen(direktive.text) };
 }
 
-export function makeDirectiveSynth({ config, ttsStore, store }: DirektivenSynthAbhaengigkeiten): DirektivenSynth {
+export function makeDirectiveSynth({ config, ttsStore, store: { recordTtsCharacters } }: DirektivenSynthAbhaengigkeiten): DirektivenSynth {
   async function synthesizeDirectiveAudio(call: { provider: string }, directives: Direktive[], eingangMs = jetztMs()) {
     const cfg = config.voice.elevenLabsPlayTts;
     if (!cfg.enabled || !providerSupports(call.provider, CAPABILITY.PLAY_AUDIO_TTS)) return directives;
@@ -122,7 +122,7 @@ export function makeDirectiveSynth({ config, ttsStore, store }: DirektivenSynthA
       console.warn(`[play-tts] Synth fehlgeschlagen (${reason}${zusatz}) -> Azure-Fallback`);
       return null;
     }
-    await store.recordTtsCharacters(text.length);
+    await recordTtsCharacters(text.length);
     return ablage(result.wert);
   }
 
@@ -134,7 +134,7 @@ export function makeDirectiveSynth({ config, ttsStore, store }: DirektivenSynthA
     };
     const result = await synthesizeSpeechStream(sprechtext(text, stimme.model), synthOptionen(stimme));
     if (!result.ok) return result;
-    await store.recordTtsCharacters(text.length);
+    await recordTtsCharacters(text.length);
     return result;
   }
 

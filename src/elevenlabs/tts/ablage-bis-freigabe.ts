@@ -1,12 +1,4 @@
-interface TtsAudio {
-  bytes: PromiseLike<Uint8Array> | Uint8Array;
-  contentType: string;
-}
-
-interface TtsAbruf {
-  bytes: Uint8Array;
-  contentType: string;
-}
+import type { TtsAbruf, TtsAudio } from "./satz-ablage.ts";
 
 interface RohAblage {
   ablegen: (schluessel: string, audio: TtsAudio, optionen: { ttlMs: number }) => Promise<unknown>;

@@ -1,15 +1,20 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import pg from "pg";
+import { ladeSprachdienste } from "../../src/elevenlabs/registry.ts";
 import { makePgTestStore, makePgStore } from "../pg-helpers.js";
 import { stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 import { echteDatenbank } from "../gemeinsam/postgres-datenbank.js";
+
+const { macheZeichenzaehler } = await ladeSprachdienste();
 
 const ZEITGRENZE_MS = 120_000;
 const SUMME_SQL = "SELECT kostenstelle_zeichen FROM platform_tts_usage";
 const BUCHUNGEN_JE_INSTANZ = 20;
 const ZEICHEN_JE_BUCHUNG = 10;
 const ZEICHEN_BEIDER_INSTANZEN = 400;
+
+const zaehlerVon = (store) => macheZeichenzaehler({ schreibend: store.schreibVerbindung });
 
 const summen = async (db) => (await db.query(SUMME_SQL)).rows.map((zeile) => Number(zeile.kostenstelle_zeichen));
 
@@ -28,11 +33,11 @@ async function instanzMitEigenemPool(t, adresse) {
     },
   });
   await store.init();
-  return store;
+  return zaehlerVon(store);
 }
 
-const vielfachBuchen = (store) =>
-  Array.from({ length: BUCHUNGEN_JE_INSTANZ }, () => store.recordTtsCharacters(ZEICHEN_JE_BUCHUNG));
+const vielfachBuchen = (zaehler) =>
+  Array.from({ length: BUCHUNGEN_JE_INSTANZ }, () => zaehler.buchen(ZEICHEN_JE_BUCHUNG));
 
 for (const { lage, vorher } of [
   { lage: "ohne vorhandene Zeile", vorher: 0 },
@@ -58,6 +63,6 @@ test("Lassen sich gesprochene Zeichen nicht buchen, bekommt der Aufrufer den Feh
   const { store, db } = await makePgTestStore();
   const stoerung = await stoereDatenbank(t, (text, werte) => db.query(text, werte), { tabelle: "platform_tts_usage", bei: "INSERT" });
 
-  await assert.rejects(store.recordTtsCharacters(10), { message: stoerung.meldung });
+  await assert.rejects(zaehlerVon(store).buchen(10), { message: stoerung.meldung });
   await stoerung.beheben();
 });
