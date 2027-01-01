@@ -20,14 +20,14 @@ const GERMAN = Object.freeze({
   contact: "Kontakt",
   mailApp: "Mail-App",
   card: GERMAN_CARD,
-  hint: "Nichts passiert? Dann ist keine Mail\u2011App eingestellt. Nimm Gmail oder Outlook, oder kopier die Adresse.",
+  hint: "Nichts passiert? Dann ist in deinen Einstellungen keine Mail\u2011App als Standard festgelegt. Nimm Gmail oder Outlook, oder kopier die Adresse.",
 });
 const ENGLISH = Object.freeze({
   lang: "en",
   contact: "Contact",
   mailApp: "Mail app",
   card: ENGLISH_CARD,
-  hint: "Nothing opened? Then no mail app is set up here. Use Gmail or Outlook, or copy the address.",
+  hint: "Nothing opened? Then no default mail app is set in your settings. Use Gmail or Outlook, or copy the address.",
 });
 const LANGUAGES = [GERMAN, ENGLISH];
 const NO_HINT = "kein Hinweis";
