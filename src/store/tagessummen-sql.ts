@@ -1,7 +1,10 @@
+import { z } from "zod";
+
 import { KUNDENZUSTAND, TENANT_STATUS } from "../begriffe/eingang.ts";
 import { liesUeberAlleKunden } from "../db/ueber-alle-kunden.ts";
 import { MS_PER_DAY, jetztDatum } from "../utils/eingang.ts";
-import { tagesmesswerte, type Tagessummen, type Tageszeile } from "./tagessummen.ts";
+import { tagesmesswerte, type Tagessummen } from "./tagessummen.ts";
+import type { macheLaufendeVerbindung } from "./verbindung.ts";
 
 const FRIST_MS = 2000;
 
@@ -30,14 +33,30 @@ const TAGESSUMMEN_SQL = `SELECT
   (SELECT count(*)::int FROM (${NEUE_KUNDEN_DES_TAGES}) neu) AS anmeldungen,
   (SELECT COALESCE(json_agg(zeile), '[]') FROM (${LAUFENDE_ABOS}) zeile) AS abos`;
 
-type Laeufer = Parameters<typeof liesUeberAlleKunden<Tageszeile>>[0];
+const ANRUFE = z.array(
+  z.object({
+    richtung: z.string(),
+    abgehoben: z.boolean(),
+    beendet: z.boolean(),
+    status: z.string(),
+    grund: z.string().nullable(),
+    anzahl: z.number(),
+    gespraechSekunden: z.number(),
+    rueckfragen: z.number(),
+    kostenMikroUsd: z.number(),
+  }),
+);
+const ABOS = z.array(z.object({ tarif: z.string().nullable(), anzahl: z.number() }));
+const TAGESZEILEN = z.array(z.object({ anrufe: ANRUFE, anmeldungen: z.number(), abos: ABOS }));
+
+type Laeufer = ReturnType<typeof macheLaufendeVerbindung>;
 
 const utcTag = (zeitpunkt: Date): string => zeitpunkt.toISOString().slice(0, "JJJJ-MM-TT".length);
 
 export const macheTagessummen = (runner: Laeufer) => async (): Promise<Tagessummen> => {
   const jetzt = jetztDatum();
   const werte = [utcTag(jetzt), utcTag(new Date(jetzt.getTime() + MS_PER_DAY))];
-  const [zeile] = await liesUeberAlleKunden(runner, TAGESSUMMEN_SQL, { werte, fristMs: FRIST_MS });
+  const [zeile] = TAGESZEILEN.parse(await liesUeberAlleKunden(runner, TAGESSUMMEN_SQL, { werte, fristMs: FRIST_MS }));
   if (!zeile) throw new Error("Die Abfrage der Tagessummen lieferte keine Zeile");
   return tagesmesswerte(zeile);
 };
