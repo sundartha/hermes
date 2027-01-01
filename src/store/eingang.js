@@ -489,9 +489,6 @@ export function setzeAnrufpause(an) {
 
 export {
   SUBSCRIPTION_PATCH_FIELDS,
-  tenantActiveSubscriber as tenantActiveSubscriberImZustand,
-  tenantInactive as tenantInactiveImZustand,
-  tenantSubscription as tenantSubscriptionImZustand,
 
   newId as newIdImZustand,
   classifyCallTime,
@@ -500,10 +497,10 @@ export {
   requestNumber,
   kaufNummer,
   findNumber,
+  findTenant,
   numberBusyReason,
   kaufAufgegebenFuer,
   classifyQueuedProvisioningJobs,
-  tenantMayRequestNumber,
   tenantHasLiveNumber,
   tenantNumbersForErase,
 
@@ -541,7 +538,6 @@ export {
 export {
   DEFAULT_GREETING,
   defaultSettings,
-  defaultSettingsMap,
 
   emptyUsage,
 

@@ -14,8 +14,11 @@ import {
   BOOTSTRAP_TENANT_ID,
   hatKaufbareVorwahl,
   normNum,
+  tenantActiveSubscriber,
+  tenantMayRequestNumber,
   type GespeicherterAnruf,
   type KycStufe,
+  type Mandant,
   type Freigabevermerk,
 } from "../../begriffe/eingang.ts";
 import { ok, fehler, type Ergebnis } from "../../utils/eingang.ts";
@@ -23,17 +26,13 @@ import { newId, tenantsOf } from "./grundlagen.js";
 import { swapKey, ersatzZuAlterNummer } from "./tauschschluessel.ts";
 export { swapKey, ersatzZuAlterNummer } from "./tauschschluessel.ts";
 import { spendMonthKeyOf } from "./nutzung.js";
-import {
-  findNumber,
-  findTenant,
-  tenantActiveSubscriber,
-  tenantMayRequestNumber,
-  type Mandant,
-  type MandantZustand,
-  type Nummer,
-} from "./mandant.ts";
+import { findTenant, type MandantZustand } from "./grundzugriffe.ts";
 
-interface Nummernsatz extends Nummer {
+interface Nummernsatz {
+  id: string;
+  tenantId: string;
+  e164: string | null;
+  status: string;
   provider?: string;
   country?: string | undefined;
   providerNumberId?: string | null;
@@ -79,13 +78,17 @@ export interface MitNummern { numbers: Nummernsatz[] }
 interface MitJobs { provisioningJobs: Bereitstellung[] }
 interface MitBindungen { platformNumberUse: PlattformBindung[] }
 interface MitAnrufen { calls: NummernAnruf[] }
-type MandantUndNummern = Omit<MandantZustand, "numbers"> & MitNummern;
+type MandantUndNummern = MandantZustand & MitNummern;
 export type NummernZustand = MandantUndNummern &
   MitJobs &
   MitBindungen &
   MitAnrufen;
 
 type Kennung = string | null | undefined;
+
+export function findNumber(bild: MitNummern, id: string): Nummernsatz | null {
+  return bild.numbers.find((number) => number.id === id) ?? null;
+}
 
 function occupiesCapacity(number: Nummernsatz): boolean {
   return number.status !== NUMBER_STATUS.RELEASED && number.status !== NUMBER_STATUS.FAILED;
@@ -125,7 +128,7 @@ export function requestNumber(
     maxNumbersPerTenant: number;
   },
 ): Ergebnis<{ number: Nummernsatz }> {
-  if (!findTenant(bild, tenantId) || !tenantMayRequestNumber(bild, tenantId))
+  if (!tenantMayRequestNumber(findTenant(bild, tenantId)))
     return fehler(REQUEST_NUMBER_REASON.TENANT_INACTIVE);
   if (liveNumbers(bild, tenantId).length >= maxNumbersPerTenant)
     return fehler(REQUEST_NUMBER_REASON.TENANT_CAP);
@@ -162,7 +165,7 @@ function isPlatformNumber(bild: MitNummern & MitBindungen, number: Nummernsatz):
 function isSwapCandidate(bild: MandantUndNummern & MitJobs & MitBindungen, number: Nummernsatz): boolean {
   if (number.status !== NUMBER_STATUS.ACTIVE || !number.e164 || !number.providerNumberId) return false;
   if (hatKaufbareVorwahl(number.e164) || isPlatformNumber(bild, number)) return false;
-  if (!tenantMayRequestNumber(bild, number.tenantId)) return false;
+  if (!tenantMayRequestNumber(findTenant(bild, number.tenantId))) return false;
   return replacementNumberFor(bild, number.id) !== null || !hasActiveBuyableNumber(bild, number.tenantId);
 }
 
@@ -291,7 +294,7 @@ export function classifyQueuedProvisioningJobs(
       buckets.close.push(job);
       continue;
     }
-    if (!tenantActiveSubscriber(bild, job.tenantId, kycMinLevel)) {
+    if (!tenantActiveSubscriber(findTenant(bild, job.tenantId), kycMinLevel)) {
       buckets.hold.push({ job, reason: "no_active_subscriber" });
       continue;
     }

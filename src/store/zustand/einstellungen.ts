@@ -1,8 +1,6 @@
 import { defaultSettings } from "../leerzustaende.js";
 import { PERSONA_STYLE_IDS, hasInboundNotice } from "../../i18n/eingang.ts";
-import { newId } from "./grundlagen.js";
 import type { Kundeneinstellungen } from "../../begriffe/eingang.ts";
-import { jetztDatum } from "../../utils/eingang.ts";
 
 type Einstellungen = Record<string, unknown>;
 type Pruefung = (wert: unknown) => boolean;
@@ -55,16 +53,4 @@ export function einstellungenPatch(
     settings[key] = neu.value;
   }
   return { settings, changed };
-}
-
-export function neueBenachrichtigung({
-  title,
-  body,
-  reason = null,
-}: {
-  title: string;
-  body: string;
-  reason?: string | null;
-}): { id: string; title: string; body: string; reason: string | null; at: string } {
-  return { id: newId("nt"), title, body, reason, at: jetztDatum().toISOString() };
 }

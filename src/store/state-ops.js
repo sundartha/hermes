@@ -31,26 +31,8 @@ export {
 } from "../begriffe/eingang.ts";
 export { istKlingelRueckfrage };
 import { newId, getCall } from "./zustand/grundlagen.js";
-export { newId, tenantsOf, getCall } from "./zustand/grundlagen.js";
+export { newId, tenantsOf, findTenant, getCall } from "./zustand/grundlagen.js";
 export { SUBSCRIPTION_PATCH_FIELDS } from "../begriffe/eingang.ts";
-export {
-  canTransitionNumber,
-  findNumber,
-  findTenant,
-  applyOwnerIdentity,
-  setKycLevel,
-  kycReached,
-  tenantActiveSubscriber,
-  tenantInactive,
-  setSuspendedAtIfAbsent,
-  clearSuspendedAt,
-  tenantSuspendedAt,
-  setTenantStripe,
-  tenantStripe,
-  tenantSubscription,
-  findTenantByCustomer,
-  tenantMayRequestNumber,
-} from "./zustand/mandant.ts";
 export {
   tokenCostMicroCents,
   aiCostCents,
@@ -62,6 +44,7 @@ export {
 import {
 } from "./zustand/nummern.ts";
 export {
+  findNumber,
   tenantHasLiveNumber,
   startnummer,
   requestNumber,

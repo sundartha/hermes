@@ -2,7 +2,7 @@ import {
   tenantHasLiveNumber,
   requestNumber,
   kaufAufgegebenFuer,
-  tenantMayRequestNumber,
+  findTenant,
 } from "../store/eingang.js";
 import {
   PROVIDER,
@@ -12,10 +12,11 @@ import {
   NUMBER_STATUS,
   PROVISIONING_JOB_STATUS,
   kauflandFuer,
+  tenantMayRequestNumber,
 } from "../begriffe/eingang.ts";
 import { ok, fehler, type Ergebnis } from "../utils/eingang.ts";
 
-type Zustand = Parameters<typeof requestNumber>[0] & Parameters<typeof tenantMayRequestNumber>[0] & {
+type Zustand = Parameters<typeof requestNumber>[0] & {
   provisioningJobs: { id: string; numberId: string; kind?: string; status: string }[];
 };
 
@@ -58,7 +59,7 @@ export function resolveProvisionRetry(
 ): Ergebnis<Neuanfrage | Wiederaufnahme> {
   const stuck = findStuckProvision(bild, opts.tenantId);
   if (!stuck) return requestNumberForPaidTenant(bild, opts);
-  if (!tenantMayRequestNumber(bild, opts.tenantId)) return fehler(REQUEST_NUMBER_REASON.TENANT_INACTIVE);
+  if (!tenantMayRequestNumber(findTenant(bild, opts.tenantId))) return fehler(REQUEST_NUMBER_REASON.TENANT_INACTIVE);
   return ok({ reason: "redrive", numberId: stuck.number.id, jobId: stuck.job.id, job: stuck.job });
 }
 

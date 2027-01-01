@@ -6,8 +6,8 @@ import { SESSION_COOKIE_NAME, webAuth, adminOnly, makeAccounts, makeSessions, si
 import { makeBillingRoutes } from "../../src/routes/api-billing.ts";
 import { makeOnboardRoutes } from "../../src/kundenkonto/routen/api-onboard.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
-import { makeDefaultState, tenantActiveSubscriber } from "../../src/store/state-ops.js";
-import { TENANT_STATUS, KYC_LEVEL } from "../../src/begriffe/mandant.ts";
+import { makeDefaultState } from "../../src/store/state-ops.js";
+import { TENANT_STATUS, KYC_LEVEL, tenantActiveSubscriber } from "../../src/begriffe/eingang.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const SECRET = "auth-p6-web-secret-0123456789";
@@ -78,7 +78,8 @@ async function setup() {
     state,
     withStoreLock: (fn) => Promise.resolve().then(fn),
     mandantZuAnmeldung: async () => null,
-    tenantActiveSubscriber: (tenantId, minLevel) => tenantActiveSubscriber(state, tenantId, minLevel),
+    tenantActiveSubscriber: (tenantId, minLevel) =>
+      tenantActiveSubscriber(state.tenants.find(({ id }) => id === tenantId), minLevel),
     alleNummern: async ({ status } = {}) => state.numbers.filter((eintrag) => !status || eintrag.status === status),
   };
 

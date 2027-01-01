@@ -1,8 +1,8 @@
 import { imMandantenArbeit } from "../db/im-mandanten-arbeit.ts";
 import {
   EINSTELLUNGEN_NACHLADEN_FRIST_MS,
+  ownerIdentity,
   sanitizeProfile,
-  TENANT_STATUS,
   type AboLesung,
   type GespeicherterKunde,
   type Kundeneinstellungen,
@@ -14,7 +14,7 @@ import { innerhalbFrist } from "../utils/eingang.ts";
 import { einstellungenUpsert, rowToSettings } from "./einstellungen-sql.js";
 import { einstellungenPatch } from "./zustand/einstellungen.ts";
 import { defaultSettings } from "./leerzustaende.js";
-import { applyOwnerIdentity, standortAus, type Mandant } from "./zustand/mandant.ts";
+import { standortAus } from "./zustand/mandant.ts";
 
 const ERSTER_WERT_PLATZHALTER = 2;
 const LESEFEHLER = "[pg] kunde lesen fehlgeschlagen:";
@@ -198,14 +198,13 @@ export async function onboardingSchreiben(
   { spalteJeFeld, tenantId, werte }: { spalteJeFeld: Record<string, string>; tenantId: string; werte: Zeile },
 ): Promise<void> {
   const { firstName, lastName, ...standort } = werte;
-  const neu: Mandant = { id: tenantId, status: TENANT_STATUS.ACTIVE };
-  applyOwnerIdentity(neu, firstName, lastName);
+  const neu = ownerIdentity(firstName, lastName);
   const felder = Object.keys(standort).filter((feld) => spalteJeFeld[feld] !== undefined);
   const setzen = felder.map(
     (feld, index) => `, ${spalteJeFeld[feld] ?? ""} = $${String(index + ONBOARDING_ERSTER_STANDORT)}`,
   );
   const sql = `${ONBOARDING_SQL}${setzen.join("")} WHERE id = $1`;
-  const parameter = [tenantId, neu.ownerName ?? null, neu.firstName ?? null, ...felder.map((feld) => standort[feld])];
+  const parameter = [tenantId, neu.ownerName, neu.firstName, ...felder.map((feld) => standort[feld])];
   await client.query(sql, parameter);
 }
 
@@ -228,12 +227,10 @@ function macheSchreiber(schreiben: Schreiben, spalteJeFeld: Record<string, strin
   }
 
   function identitaetSetzenFallsLeer(tenantId: string, { firstName, lastName }: Zeile = {}): Promise<Identitaet | null> {
-    const neu: Mandant = { id: tenantId, status: TENANT_STATUS.ACTIVE };
-    applyOwnerIdentity(neu, firstName, lastName);
-    const ownerName = neu.ownerName ?? null;
-    if (ownerName === null || ownerName === "") return Promise.resolve(null);
+    const neu = ownerIdentity(firstName, lastName);
+    if (neu.ownerName === null) return Promise.resolve(null);
     return schreiben(tenantId, async (client) => {
-      const { rows } = await client.query(NAME_SETZEN_SQL, [tenantId, ownerName, neu.firstName ?? null]);
+      const { rows } = await client.query(NAME_SETZEN_SQL, [tenantId, neu.ownerName, neu.firstName]);
       const zeile = rows[0];
       if (zeile === undefined) return null;
       return { ownerName: text(zeile["owner_name"]), firstName: text(zeile["first_name"]) };

@@ -6,7 +6,7 @@ import {
 } from "../begriffe/eingang.ts";
 import { ersatzZuAlterNummer } from "./state-ops.js";
 import { omitKeys, jetztDatum } from "../utils/eingang.ts";
-import type { MandantZustand } from "./zustand/mandant.ts";
+import type { MandantZustand } from "./zustand/grundzugriffe.ts";
 
 interface Nummer {
   id: string;
@@ -17,7 +17,7 @@ interface Nummer {
   country?: string | null;
 }
 
-export type Zustand = Omit<MandantZustand, "numbers"> & { numbers: Nummer[] } & Parameters<
+export type Zustand = MandantZustand & { numbers: Nummer[] } & Parameters<
     typeof ersatzZuAlterNummer
   >[0];
 
