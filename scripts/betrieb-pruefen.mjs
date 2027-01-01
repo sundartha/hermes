@@ -2,6 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { HERMES_RENDER_SERVICE_ID } from "../src/elevenlabs/init-webhook-ziel.ts";
 
 const EXIT_ROT = 1;
 const ARGV_OFFSET = 2;
@@ -35,7 +36,9 @@ function befundeFuer(wurzel, regel) {
   );
 }
 
-const GESTARTET = "hermes_call_started_total";
+const NUR_PRODUKTION = `instance=~"${HERMES_RENDER_SERVICE_ID}-.+"`;
+const GESTARTET = `hermes_call_started_total{${NUR_PRODUKTION}}`;
+const KENNZAHL_MIT_FILTER = /(hermes_\w+)(\{(?:[^"}]|"[^"]*")*\})?/g;
 
 function optionaleRegeln(wurzel, name) {
   const datei = path.join(wurzel, name);
@@ -108,8 +111,22 @@ function hermesTokenBefunde(vorsatz, ausdruck, namen) {
     .map((wort) => `${vorsatz}: Kennzahl ${wort} gibt es nicht`);
 }
 
-function betriebBefunde(wurzel) {
-  return optionaleRegeln(wurzel, BETRIEBSREGELN).flatMap((regel) => [
+function nichtEingegrenzte(ausdruck) {
+  const erlaubt = [`{${NUR_PRODUKTION},`, `{${NUR_PRODUKTION}}`];
+  return [...ausdruck.matchAll(KENNZAHL_MIT_FILTER)]
+    .filter(([, , filter = ""]) => !erlaubt.some((anfang) => filter.startsWith(anfang)))
+    .map(([, name]) => name);
+}
+
+function produktionBefunde(regel) {
+  const namen = regel.data.flatMap(({ model }) => nichtEingegrenzte(model.expr ?? ""));
+  return [...new Set(namen)].map(
+    (name) => `${regel.uid}: Kennzahl ${name} ist nicht auf die Produktion eingegrenzt`,
+  );
+}
+
+function betriebBefunde(wurzel, regeln) {
+  return regeln.flatMap((regel) => [
     ...befundeFuer(wurzel, regel),
     ...sollBefund(regel),
     ...kennzahlBefunde(regel, kennzahlNamen(wurzel).namen),
@@ -128,13 +145,15 @@ function quellenBefunde(wurzel) {
 export function pruefeAlarme(wurzel) {
   const regeln = JSON.parse(fs.readFileSync(path.join(wurzel, REGELN), "utf8"));
   const anruf = anrufRegeln(wurzel);
+  const betrieb = optionaleRegeln(wurzel, BETRIEBSREGELN);
   return [
     ...quellenBefunde(wurzel),
     ...regeln.flatMap((regel) => befundeFuer(wurzel, regel)),
     ...ausdruckKennzahlBefunde(wurzel, regeln),
     ...anruf.flatMap((regel) => [...befundeFuer(wurzel, regel), ...ausdruckBefund(regel)]),
     ...ausdruckKennzahlBefunde(wurzel, anruf),
-    ...betriebBefunde(wurzel),
+    ...betriebBefunde(wurzel, betrieb),
+    ...[...regeln, ...anruf, ...betrieb].flatMap(produktionBefunde),
   ];
 }
 

@@ -21,6 +21,7 @@ const FASSE_ZUSAMMEN = {
   sum: (werte) => werte.reduce((summe, wert) => summe + wert, 0),
   max: (werte) => Math.max(...werte),
   min: (werte) => Math.min(...werte),
+  count: (werte) => werte.length,
 };
 const zunahme = (werte) => werte.slice(1).reduce((summe, wert, stelle) => summe + (wert < werte[stelle] ? wert : wert - werte[stelle]), 0);
 

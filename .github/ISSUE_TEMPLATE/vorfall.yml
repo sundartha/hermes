@@ -1,0 +1,34 @@
+name: Vorfall
+description: Ein Vorfall ist ein Fehler, der in der Produktion war und den ein Mensch bestätigt hat; die letzten beiden Felder werden nach der Reparatur im Issue-Text ergänzt.
+labels: ["vorfall"]
+body:
+  # Das Repo bausystem liest die vier Beschriftungen (label) wörtlich aus dem Issue-Text.
+  - type: textarea
+    id: kaputt
+    attributes:
+      label: Was war kaputt
+      description: Was ein Kunde erlebt hat. Dieses Issue ist öffentlich, also keine Namen, Rufnummern oder Zugangsdaten. Eine Sicherheitslücke bitte [vertraulich melden](https://github.com/sundartha/hermes/security/advisories/new).
+    validations:
+      required: true
+  - type: input
+    id: bemerkt
+    attributes:
+      label: Bemerkt um
+      description: Datum und Uhrzeit in MEZ, in der Form `2027-01-31 17:15`.
+      placeholder: "2027-01-31 17:15"
+    validations:
+      required: true
+  - type: input
+    id: verursacht
+    attributes:
+      label: Verursacht durch PR
+      description: Nummer des PR, der den Fehler eingebaut hat, oder „unklar“. Kommt nach der Reparatur dazu.
+    validations:
+      required: false
+  - type: input
+    id: behoben
+    attributes:
+      label: Behoben durch PR
+      description: Nummer des PR mit der Reparatur oder mit der Rücknahme. Kommt nach der Reparatur dazu.
+    validations:
+      required: false

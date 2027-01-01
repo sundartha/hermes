@@ -7,6 +7,9 @@ import { describe, it } from "node:test";
 
 import { pruefeAlarme, probeAnrufregeln } from "../../scripts/betrieb-pruefen.mjs";
 import { ROOT } from "../helpers.js";
+import { DIENSTE } from "../last/grafana-welt.js";
+import { werteAlarmAus } from "./alarm-auswertung.js";
+import { sendetVon } from "./hermes-reihen.js";
 
 const SKRIPT = path.join(ROOT, "scripts", "betrieb-pruefen.mjs");
 const ANRUFREGELN = path.join("docs", "betrieb", "grafana", "anrufregeln.json");
@@ -33,32 +36,9 @@ function fensterwerte(quote, anrufe) {
   return Object.fromEntries(["1h", "5m", "6h", "30m"].map((name) => [name, { quote, anrufe }]));
 }
 
-function ausdruck(uid) {
-  const lauf = spawnSync(process.execPath, [SKRIPT, "--wurzel", kopiere(), "--regeln"], { encoding: "utf8" });
-  assert.equal(lauf.status, 0, lauf.stderr);
-  return JSON.parse(lauf.stdout).find((regel) => regel.uid === uid).expr;
-}
-
-const VERGLEICHE = {
-  "=": (ist, soll) => ist === soll,
-  "!=": (ist, soll) => ist !== soll,
-  "=~": (ist, soll) => new RegExp(`^(?:${soll})$`).test(ist),
-  "!~": (ist, soll) => !new RegExp(`^(?:${soll})$`).test(ist),
-};
-
-function zaehlt(filter, anruf) {
-  return [...filter.matchAll(/(\w+)(=~|!~|!=|=)"([^"]*)"/g)].every(([, name, vergleich, soll]) =>
-    VERGLEICHE[vergleich](anruf[name] ?? "", soll),
-  );
-}
-
-function beendeteAnrufeJeQuote(expr) {
-  const summe = String.raw`sum\(increase\(hermes_call_ended_total(\{[^}]*\})?\[\w+\]\)\)`;
-  return [...expr.matchAll(new RegExp(`${summe} / ${summe}`, "g"))].map(([, fehler = "", gesamt = ""]) => ({
-    fehler,
-    gesamt,
-  }));
-}
+const { zaehler } = sendetVon(DIENSTE.produktion);
+const begonnen = (jeMinute) => zaehler("hermes_call_started_total", { direction: "outbound" }, jeMinute);
+const beendet = (jeMinute, ergebnis, grund) => zaehler("hermes_call_ended_total", { direction: "outbound", ergebnis, grund }, jeMinute);
 
 const jeAnrufregel = (fenster) => Object.fromEntries(UIDS.map((uid) => [uid, fenster]));
 const alleMelden = (fenster) => UIDS.map((uid) => ({ uid, fenster }));
@@ -124,24 +104,23 @@ describe("Anrufregeln: fehlende Daten und was als Fehler zählt", () => {
     assert.deepEqual(pruefeAlarme(wurzel), ["anruf-annahmezeit: noDataState muss OK sein"]);
   });
 
-  it("Erfolgsquote: nicht angenommene und besetzte Anrufe sind kein Fehler, gescheiterte schon", () => {
-    const quoten = beendeteAnrufeJeQuote(ausdruck("anruf-erfolgsquote"));
-    assert.equal(quoten.length, 4, "je Zeitfenster eine Fehlerquote der beendeten Anrufe");
-    const faelle = [
-      [{ ergebnis: "failed", grund: "no-answer" }, false],
-      [{ ergebnis: "failed", grund: "busy" }, false],
-      [{ ergebnis: "failed", grund: "keiner" }, false],
-      [{ ergebnis: "completed", grund: "keiner" }, false],
-      [{ ergebnis: "failed", grund: "not-placed" }, true],
-      [{ ergebnis: "failed", grund: "at-capacity" }, true],
-      [{ ergebnis: "failed", grund: "sonstig" }, true],
-    ];
-    for (const { fehler, gesamt } of quoten) {
-      for (const [anruf, istFehler] of faelle) {
-        const name = `${anruf.ergebnis}, ${anruf.grund}`;
-        assert.equal(zaehlt(fehler, anruf), istFehler, `${name}: als Fehler gezählt`);
-        assert.equal(zaehlt(gesamt, anruf), true, `${name}: unter allen beendeten Anrufen gezählt`);
-      }
-    }
-  });
+  for (const [lage, erwartet, reihen] of [
+    ["niemand nimmt ab", "meldet nicht", [begonnen(1), beendet(1, "failed", "no-answer")]],
+    ["alle Angerufenen sind besetzt", "meldet nicht", [begonnen(1), beendet(1, "failed", "busy")]],
+    ["alle Anrufe enden als gescheitert ohne Grund", "meldet nicht", [begonnen(1), beendet(1, "failed", "keiner")]],
+    ["alle Anrufe gelingen", "meldet nicht", [begonnen(1), beendet(1, "completed", "keiner")]],
+    ["kein Anruf kommt zustande", "meldet", [begonnen(1), beendet(1, "failed", "not-placed")]],
+    ["alle Anrufe scheitern an belegten Leitungen", "meldet", [begonnen(1), beendet(1, "failed", "at-capacity")]],
+    ["alle Anrufe scheitern aus einem sonstigen Grund", "meldet", [begonnen(1), beendet(1, "failed", "sonstig")]],
+    [
+      "5 von 100 Anrufen kommen nicht zustande, bei den anderen 95 nimmt niemand ab",
+      "meldet nicht",
+      [begonnen(100), beendet(5, "failed", "not-placed"), beendet(95, "failed", "no-answer")],
+    ],
+  ]) {
+    it(`Der Alarm zur Erfolgsquote ${erwartet}: ${lage}`, async () => {
+      const { ergebnis, gemessen } = await werteAlarmAus("anruf-erfolgsquote", reihen.flat());
+      assert.equal(ergebnis, erwartet, `Anteil gescheiterter Anrufe ${gemessen}`);
+    });
+  }
 });

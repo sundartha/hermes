@@ -4,7 +4,7 @@
     "title": "Heartbeat fehlt: keine Messwerte von Hermes",
     "condition": "C",
     "data": [
-      {"refId":"A","relativeTimeRange":{"from":600,"to":0},"datasourceUid":"grafanacloud-prom","model":{"refId":"A","expr":"count(hermes_eventloop_delay_p99_milliseconds) or vector(0)"}},
+      {"refId":"A","relativeTimeRange":{"from":600,"to":0},"datasourceUid":"grafanacloud-prom","model":{"refId":"A","expr":"count(hermes_eventloop_delay_p99_milliseconds{instance=~\"srv-d8m0fhflk1mc73bno570-.+\"}) or vector(0)"}},
       {"refId":"B","relativeTimeRange":{"from":0,"to":0},"datasourceUid":"__expr__","model":{"refId":"B","type":"reduce","expression":"A","reducer":"last","settings":{"mode":"dropNN"}}},
       {"refId":"C","relativeTimeRange":{"from":0,"to":0},"datasourceUid":"__expr__","model":{"refId":"C","type":"threshold","expression":"B","conditions":[{"evaluator":{"type":"lt","params":[1]}}]}}
     ],
@@ -19,7 +19,7 @@
     "title": "Warteschlange: ältester Auftrag wartet zu lange",
     "condition": "C",
     "data": [
-      {"refId":"A","relativeTimeRange":{"from":600,"to":0},"datasourceUid":"grafanacloud-prom","model":{"refId":"A","expr":"max by (art) (hermes_queue_oldest_age_seconds)"}},
+      {"refId":"A","relativeTimeRange":{"from":600,"to":0},"datasourceUid":"grafanacloud-prom","model":{"refId":"A","expr":"max by (art) (hermes_queue_oldest_age_seconds{instance=~\"srv-d8m0fhflk1mc73bno570-.+\"})"}},
       {"refId":"B","relativeTimeRange":{"from":0,"to":0},"datasourceUid":"__expr__","model":{"refId":"B","type":"reduce","expression":"A","reducer":"last","settings":{"mode":"dropNN"}}},
       {"refId":"C","relativeTimeRange":{"from":0,"to":0},"datasourceUid":"__expr__","model":{"refId":"C","type":"threshold","expression":"B","conditions":[{"evaluator":{"type":"gt","params":[900]}}]}}
     ],
@@ -34,7 +34,7 @@
     "title": "Leitungsplätze eines Anbieters werden knapp",
     "condition": "C",
     "data": [
-      {"refId":"A","relativeTimeRange":{"from":600,"to":0},"datasourceUid":"grafanacloud-prom","model":{"refId":"A","expr":"max by (anbieter) (hermes_lines_occupied) / max by (anbieter) (hermes_lines_capacity)"}},
+      {"refId":"A","relativeTimeRange":{"from":600,"to":0},"datasourceUid":"grafanacloud-prom","model":{"refId":"A","expr":"max by (anbieter) (hermes_lines_occupied{instance=~\"srv-d8m0fhflk1mc73bno570-.+\"}) / max by (anbieter) (hermes_lines_capacity{instance=~\"srv-d8m0fhflk1mc73bno570-.+\"})"}},
       {"refId":"B","relativeTimeRange":{"from":0,"to":0},"datasourceUid":"__expr__","model":{"refId":"B","type":"reduce","expression":"A","reducer":"last","settings":{"mode":"dropNN"}}},
       {"refId":"C","relativeTimeRange":{"from":0,"to":0},"datasourceUid":"__expr__","model":{"refId":"C","type":"threshold","expression":"B","conditions":[{"evaluator":{"type":"gt","params":[0.6]}}]}}
     ],
@@ -49,7 +49,7 @@
     "title": "Datenbank: Speichern scheitert",
     "condition": "C",
     "data": [
-      {"refId":"A","relativeTimeRange":{"from":600,"to":0},"datasourceUid":"grafanacloud-prom","model":{"refId":"A","expr":"sum(increase(hermes_store_save_failed_total[5m]))"}},
+      {"refId":"A","relativeTimeRange":{"from":600,"to":0},"datasourceUid":"grafanacloud-prom","model":{"refId":"A","expr":"sum(increase(hermes_store_save_failed_total{instance=~\"srv-d8m0fhflk1mc73bno570-.+\"}[5m]))"}},
       {"refId":"B","relativeTimeRange":{"from":0,"to":0},"datasourceUid":"__expr__","model":{"refId":"B","type":"reduce","expression":"A","reducer":"last","settings":{"mode":"dropNN"}}},
       {"refId":"C","relativeTimeRange":{"from":0,"to":0},"datasourceUid":"__expr__","model":{"refId":"C","type":"threshold","expression":"B","conditions":[{"evaluator":{"type":"gt","params":[0]}}]}}
     ],
@@ -64,7 +64,7 @@
     "title": "Stripe: Kunde hat zwei laufende Abos",
     "condition": "C",
     "data": [
-      {"refId":"A","relativeTimeRange":{"from":600,"to":0},"datasourceUid":"grafanacloud-prom","model":{"refId":"A","expr":"sum(increase(hermes_stripe_subscription_conflict_total[5m])) or vector(0)"}},
+      {"refId":"A","relativeTimeRange":{"from":600,"to":0},"datasourceUid":"grafanacloud-prom","model":{"refId":"A","expr":"sum(increase(hermes_stripe_subscription_conflict_total{instance=~\"srv-d8m0fhflk1mc73bno570-.+\"}[5m])) or vector(0)"}},
       {"refId":"B","relativeTimeRange":{"from":0,"to":0},"datasourceUid":"__expr__","model":{"refId":"B","type":"reduce","expression":"A","reducer":"last","settings":{"mode":"dropNN"}}},
       {"refId":"C","relativeTimeRange":{"from":0,"to":0},"datasourceUid":"__expr__","model":{"refId":"C","type":"threshold","expression":"B","conditions":[{"evaluator":{"type":"gt","params":[0]}}]}}
     ],
@@ -79,7 +79,7 @@
     "title": "Nummernkauf aufgegeben: drei Bestellungen gescheitert",
     "condition": "C",
     "data": [
-      {"refId":"A","relativeTimeRange":{"from":600,"to":0},"datasourceUid":"grafanacloud-prom","model":{"refId":"A","expr":"sum(increase(hermes_number_order_given_up_total[5m])) or vector(0)"}},
+      {"refId":"A","relativeTimeRange":{"from":600,"to":0},"datasourceUid":"grafanacloud-prom","model":{"refId":"A","expr":"sum(increase(hermes_number_order_given_up_total{instance=~\"srv-d8m0fhflk1mc73bno570-.+\"}[5m])) or vector(0)"}},
       {"refId":"B","relativeTimeRange":{"from":0,"to":0},"datasourceUid":"__expr__","model":{"refId":"B","type":"reduce","expression":"A","reducer":"last","settings":{"mode":"dropNN"}}},
       {"refId":"C","relativeTimeRange":{"from":0,"to":0},"datasourceUid":"__expr__","model":{"refId":"C","type":"threshold","expression":"B","conditions":[{"evaluator":{"type":"gt","params":[0]}}]}}
     ],
