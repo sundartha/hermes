@@ -6,7 +6,7 @@ import { WEB_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import { mitVerbindung } from "../gemeinsam/postgres-datenbank.js";
 import request from "../gemeinsam/testserver-anfrage.mjs";
 import { ANMELDEN, KUNDEN_AENDERN, NUTZER_AENDERN } from "../helpers/kauf-ohne-anmeldung-anbieter.js";
-import { aufbau, berichtige, bisAngehalten, bisEineAnfrageBlockiertIst, bisHinterDerSperreGewartetWird, EMAIL, KUNDE } from "../helpers/kauf-ohne-anmeldung-zwei-instanzen.js";
+import { aufbau, berichtige, bisAngehalten, bisEineAnfrageBlockiertIst, bisHinterDerSperreGewartetWird, EMAIL, KUNDE, SPERREN_ABLAUFEN_LASSEN } from "../helpers/kauf-ohne-anmeldung-zwei-instanzen.js";
 import { kaufCookie, meldetAn, ueberWorkosAnmelden, ZUSTAND, zurueckkehren } from "../helpers/rueckkehr-nach-kauf.js";
 
 const ZEITGRENZE = { timeout: 240_000 };
@@ -119,5 +119,28 @@ test("Berichtigt der K채ufer seine E-Mail an der anderen Instanz noch einmal, w�
     },
     { hermes: [NOCHMAL_NEU], workos: NOCHMAL_NEU, stripe: NOCHMAL_NEU },
     "unser Konto, WorkOS und Stripe kennen dieselbe E-Mail",
+  );
+});
+
+test("Berichtigt der K채ufer seine E-Mail noch einmal, w채hrend WorkOS so lange f체r die erste braucht, dass die Sperre je Kunde abl채uft, kennen Hermes und WorkOS beide die zweite", ZEITGRENZE, async (t) => {
+  const welt = await gekauft(t);
+  if (!welt) return;
+  const { a, b, anbieter, sql, sitzung } = welt;
+  const halt = anbieter.anhalten(NUTZER_AENDERN, { nachAusfuehrung: true });
+
+  const erste = berichtige(a, sitzung, NEU);
+  await bisAngehalten(halt, erste);
+  await sql(SPERREN_ABLAUFEN_LASSEN);
+  const zweite = berichtige(b, sitzung, NOCHMAL_NEU);
+  await bisEineAnfrageBlockiertIst(welt, zweite);
+  halt.weiter();
+  const antworten = await Promise.all([erste, zweite]);
+  const konten = await sql("SELECT email FROM account");
+
+  assert.deepEqual(antworten.map(({ status }) => status), [HTTP_OK, HTTP_OK], `${a.stdout}\n${b.stdout}`);
+  assert.deepEqual(
+    { hermes: konten.map(({ email }) => email), workos: anbieter.workos.mitKennung(KUNDE).email },
+    { hermes: [NOCHMAL_NEU], workos: NOCHMAL_NEU },
+    "unser Konto und WorkOS kennen dieselbe E-Mail",
   );
 });
