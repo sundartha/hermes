@@ -301,10 +301,14 @@ const AUFFORDERUNGEN = [
   /decide that yourself/i,
 ];
 
-test("Kompatibilitaetsvertrag: keine Werkzeugbeschreibung fordert den Assistenten zu etwas auf, sie nennt nur Tatsachen", () => {
+const beschreibungen = ({ description, inputSchema, outputSchema }) => [description, ...schemaTexte(inputSchema), ...schemaTexte(outputSchema)];
+
+test("Kompatibilitaetsvertrag: keine Werkzeug- und keine Feldbeschreibung fordert den Assistenten zu etwas auf, sie nennt nur Tatsachen", () => {
   const befunde = alleGemessenen().flatMap(([profilId, draht]) =>
-    draht.tools.flatMap(({ name, description }) =>
-      AUFFORDERUNGEN.flatMap((muster) => description.match(muster)?.[0] ?? []).map((wort) => `${profilId}: ${name} enthaelt "${wort}"`),
+    draht.tools.flatMap((werkzeug) =>
+      beschreibungen(werkzeug).flatMap((text) =>
+        AUFFORDERUNGEN.filter((muster) => muster.test(text)).map((muster) => `${profilId}: ${werkzeug.name} enthaelt ${muster} in "${text}"`),
+      ),
     ),
   );
   assert.deepEqual(befunde, []);

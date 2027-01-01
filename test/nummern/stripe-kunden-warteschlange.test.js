@@ -55,7 +55,6 @@ async function starteServer(t, queue, verhalten) {
     handleProvisionJob: async () => ({}),
     resolveProvisionRetry: () => ({ ok: false }),
     audit: () => {},
-    classifyQueuedProvisioningJobs: () => ({ close: [], hold: [], redrive: [] }),
     stripeKundeHandler: verhalten.handler,
   });
   await orchestrator.startQueue();

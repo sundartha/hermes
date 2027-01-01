@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { speicherBereiche } from "../../src/store/eingang.js";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { makePgStore, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
@@ -94,11 +93,11 @@ test("Kriterium 1: der stuendliche Abgleich sieht einen haengenden Kauf, den ein
   const db = await datenbank();
   await mandantAnlegen(db, KUNDE);
   const b = await instanz(db);
-  assert.deepEqual(await speicherBereiche(b).nummernkauf.mandantenMitHaengenderNummer(), [], "Ausgangslage: kein Kauf");
+  assert.deepEqual(await b.mandantenMitHaengenderNummer(), [], "Ausgangslage: kein Kauf");
 
   await nummerSchreiben(db, { id: "num_haengt", mandant: KUNDE, status: "provisioning" });
 
-  assert.deepEqual(await speicherBereiche(b).nummernkauf.mandantenMitHaengenderNummer(), [KUNDE]);
+  assert.deepEqual(await b.mandantenMitHaengenderNummer(), [KUNDE]);
 });
 
 test("Kriterium 1: der Nummern-Abgleich kauft nicht fuer einen Kunden, dem eine andere Instanz schon eine Nummer gegeben hat, und erkennt eine freigegebene", async () => {
@@ -107,13 +106,13 @@ test("Kriterium 1: der Nummern-Abgleich kauft nicht fuer einen Kunden, dem eine 
   await mandantAnlegen(db, ZWEITER);
   await nummerSchreiben(db, { id: "num_zweiter", mandant: ZWEITER, status: "active", e164: "+12025550304" });
   const b = await instanz(db);
-  assert.deepEqual(await speicherBereiche(b).nummernkauf.aktiveKundenOhneNummer(), [KUNDE], "Ausgangslage: nur KUNDE ohne Nummer");
+  assert.deepEqual(await b.aktiveKundenOhneNummer(), [KUNDE], "Ausgangslage: nur KUNDE ohne Nummer");
 
   await nummerSchreiben(db, { id: "num_kunde", mandant: KUNDE, status: "active", e164: "+12025550305" });
   await freigeben(db, { id: "num_zweiter", mandant: ZWEITER });
 
   assert.deepEqual(
-    await speicherBereiche(b).nummernkauf.aktiveKundenOhneNummer(),
+    await b.aktiveKundenOhneNummer(),
     [ZWEITER],
     "KUNDE hat jetzt eine Nummer, ZWEITER hat seine verloren",
   );
@@ -135,7 +134,7 @@ test("Kriterium 7: bekannteNummern liefert wie bisher die nicht freigegebenen Nu
             ('pnu_zu', '+12025550314', 'alert_sms_sender', 'telnyx', 'tel_plattform_alt', now())`,
   );
 
-  const bekannte = await speicherBereiche(b).nummernkauf.bekannteNummern();
+  const bekannte = await b.bekannteNummern();
   const sortiert = [...bekannte].sort((x, y) => String(x.anbieterId).localeCompare(String(y.anbieterId)));
   assert.deepEqual(sortiert, [
     { anbieterId: "tel_aktiv", e164: "+12025550311", offeneNummerId: null },

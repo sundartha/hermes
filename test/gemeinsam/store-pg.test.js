@@ -4,7 +4,7 @@ import { neueTestdatenbank } from "../testdatenbank.js";
 import { aufgabenAmAnruf } from "../gemeinsam/aufgaben-am-anruf.js";
 import { seedDefaults } from "../../src/db/migrate.js";
 import { config } from "../../src/config.ts";
-import { defaultSettings, demoCalendar, speicherBereiche } from "../../src/store/eingang.js";
+import { defaultSettings, demoCalendar } from "../../src/store/eingang.js";
 import { PROVIDER } from "../../src/begriffe/nummern-vergabe.ts";
 import { NUMBER_STATUS, PROVISIONING_JOB_STATUS } from "../../src/begriffe/nummern.ts";
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
@@ -359,7 +359,7 @@ test("provisioning_job ueberlebt Re-Hydrierung; ein erledigter Auftrag persistie
   assert.equal(persisted.attempts, 0);
   assert.equal(persisted.lastError, null, "ohne Fehler -> null (kein undefined-Drift)");
 
-  await speicherBereiche(store).nummernkauf.auftragMarkieren({ tenantId: BOOTSTRAP_TENANT_ID, jobId: job.id, status: PROVISIONING_JOB_STATUS.DONE });
+  await store.auftragMarkieren({ tenantId: BOOTSTRAP_TENANT_ID, jobId: job.id, status: PROVISIONING_JOB_STATUS.DONE });
   const r2 = await reopen(db);
   const after = (await r2.nummernbildVon(BOOTSTRAP_TENANT_ID)).provisioningJobs.find((j) => j.id === job.id);
   assert.equal(after.status, PROVISIONING_JOB_STATUS.DONE, "Endstatus persistiert");

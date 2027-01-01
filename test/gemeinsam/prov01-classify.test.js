@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { classifyQueuedProvisioningJobs } from "../../src/store/state-ops.js";
+import { classifyQueuedProvisioningJobs } from "../../src/nummern/nummernkauf-regeln.ts";
 import { NUMBER_STATUS, PROVISIONING_JOB_STATUS } from "../../src/begriffe/nummern.ts";
 import { PROVISION_NUMBER_JOB, PROVIDER } from "../../src/begriffe/nummern-vergabe.ts";
 import { TENANT_STATUS, KYC_LEVEL, KYC_OUTBOUND_MIN } from "../../src/begriffe/mandant.ts";

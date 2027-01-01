@@ -234,7 +234,7 @@
     },
     {
       "baustein": "nummern",
-      "zweck": "Nummern bestellen, binden und freigeben. Besitzt die Bindungen der Plattform-Nummern (Tabelle `platform_number_use`), jede Abfrage darauf gehört hierher. Ansicht, Freigabe, Tausch und Leitungsbeleg einer Nummer stehen in `macheNummerndaten`; der Start setzt sie mit dem Speicher zu einem `store` zusammen. Andere Bausteine importieren nur aus dem Eingang `src/nummern/eingang.ts`.",
+      "zweck": "Nummern bestellen, binden und freigeben. Besitzt die Bindungen der Plattform-Nummern (Tabelle `platform_number_use`), jede Abfrage darauf gehört hierher. Kauf, Kaufaufträge, Ansicht, Freigabe, Tausch und Leitungsbeleg einer Nummer stehen in `macheNummerndaten`; der Start setzt sie mit dem Speicher zu einem `store` zusammen. Andere Bausteine importieren nur aus dem Eingang `src/nummern/eingang.ts`.",
       "quellen": [
         "src/nummern/"
       ],
@@ -243,7 +243,7 @@
       ],
       "nutzt": ["abrechnung", "elevenlabs"],
       "fachlogik": [
-        "^src/nummern/(nummern-loeschauswahl|nummern-regeln)\\.[jt]s$"
+        "^src/nummern/(nummern-loeschauswahl|nummern-regeln|nummernkauf-regeln)\\.[jt]s$"
       ]
     },
     {
@@ -401,9 +401,6 @@
     "src/routes/intern-anrufpause.js",
     "src/routes/intern-status.js",
     "src/server.js",
-    "src/store/aktive-anrufe-sql.js",
-    "src/store/anruf-nummern-sql.js",
-    "src/store/anruf-suche-sql.js",
     "src/store/anrufe.js",
     "src/store/anrufpause-sql.js",
     "src/store/anrufstart-marker.js",

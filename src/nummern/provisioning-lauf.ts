@@ -8,10 +8,10 @@ import {
   ANRUFSTART_JOB,
   STRIPE_KUNDE_JOB,
   type GespeicherteNummer,
-  type Nummernauftrag,
 } from "../begriffe/eingang.ts";
 import { searchParamsForCountry } from "./provisioning-geo.ts";
 import { elevenlabsNummern } from "./nummern-port.ts";
+import type { Kaufstand, NummernkaufAblage } from "./nummernkauf-ablage.ts";
 import { loescheTakt, type stelleTakt } from "../utils/eingang.ts";
 
 const ABGESCHALTET_MELDUNG = "Warteschlange gestoppt - Auftrag wird zurueckgestellt";
@@ -48,18 +48,8 @@ export interface WarteschlangenJob {
   payload: { numberId: string; tenantId?: string };
 }
 
-export interface Kaufstand {
-  number: GespeicherteNummer | null;
-  job: Pick<Nummernauftrag, "id" | "tenantId"> | null;
-}
-
-export interface LaufNummernkauf extends Nummernkauf {
-  kaufstand: (eingabe: { numberId: string; tenantId?: string | undefined; idempotencyKey: string }) => Promise<Kaufstand>;
-  auftragMarkieren: (eingabe: { tenantId: string; jobId: string; status: string; lastError?: unknown }) => Promise<void>;
-}
-
 export interface LaufAbhaengigkeiten {
-  bereiche: { nummernkauf: LaufNummernkauf };
+  store: Nummernkauf & Pick<NummernkaufAblage, "kaufstand" | "auftragMarkieren">;
   config: ElevenlabsKonfig;
   queue: { drain: (handler: ((job: WarteschlangenJob) => unknown) | null, art?: string, optionen?: { gleichzeitig?: boolean | number; abbruch?: AbortSignal }) => Promise<unknown> };
   metering: { recordNumberMonthMeter: (nummer: GespeicherteNummer | undefined, jetztIso: string, bestaetigungen: Promise<void>[]) => unknown };
@@ -87,7 +77,7 @@ function istErledigt(result: JobErgebnis) {
 }
 
 export function makeProvisioningLauf({
-  bereiche,
+  store,
   config,
   queue,
   metering,
@@ -98,7 +88,7 @@ export function makeProvisioningLauf({
 }: LaufAbhaengigkeiten): () => Promise<void> {
   async function leseKaufstand({ payload, idempotencyKey }: WarteschlangenJob): Promise<Kaufstand> {
     try {
-      return await bereiche.nummernkauf.kaufstand({ numberId: payload.numberId, tenantId: payload.tenantId, idempotencyKey });
+      return await store.kaufstand({ numberId: payload.numberId, tenantId: payload.tenantId, idempotencyKey });
     } catch (fehler) {
       console.error("[provision-worker]", Reflect.get(Object(fehler), "message"));
       throw fehler;
@@ -117,7 +107,7 @@ export function makeProvisioningLauf({
 
   async function kaufe(queuedJob: WarteschlangenJob, { deps, stand }: { deps: LaufDeps; stand: Kaufstand }) {
     try {
-      return await handleProvisionJob(bereiche.nummernkauf, queuedJob, { ...deps, opts: jobOptionsFor(stand.number), number: stand.number });
+      return await handleProvisionJob(store, queuedJob, { ...deps, opts: jobOptionsFor(stand.number), number: stand.number });
     } catch (fehler) {
       const meldung: unknown = Reflect.get(Object(fehler), "message");
       console.error("[provision-worker]", meldung);
@@ -127,7 +117,7 @@ export function makeProvisioningLauf({
   }
 
   async function markiere({ job }: Kaufstand, status: string, lastError?: unknown) {
-    if (job) await bereiche.nummernkauf.auftragMarkieren({ tenantId: job.tenantId, jobId: job.id, status, lastError });
+    if (job) await store.auftragMarkieren({ tenantId: job.tenantId, jobId: job.id, status, lastError });
   }
 
   async function failSoft(was: string, schreiben: () => Promise<unknown>) {

@@ -3,10 +3,8 @@ import { fileURLToPath } from "url";
 import { config } from "../src/config.ts";
 import { provisionNumber } from "../src/nummern/eingang.ts";
 import { stripeBilling } from "../src/billing/eingang.ts";
-import {
-  makeDefaultState,
-  requestNumber,
-} from "../src/store/state-ops.js";
+import { requestNumber } from "../src/nummern/nummernkauf-regeln.ts";
+import { makeDefaultState } from "../src/store/state-ops.js";
 import { TENANT_STATUS } from "../src/begriffe/mandant.ts";
 import { NUMBER_STATUS } from "../src/begriffe/nummern.ts";
 import { kauflandFuer } from "../src/begriffe/rufnummern.ts";

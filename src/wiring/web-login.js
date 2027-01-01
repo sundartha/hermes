@@ -9,7 +9,7 @@ import {
   umhuelleAnbieter,
   zeitplanImProzess,
 } from "../utils/eingang.ts";
-import { kundenmailEintragen, makeKundenmailAblage, speicherBereiche } from "../store/eingang.js";
+import { kundenmailEintragen, makeKundenmailAblage } from "../store/eingang.js";
 import { numberProvisioning } from "../telephony/registry.ts";
 import { PROVIDER } from "../begriffe/eingang.ts";
 import {
@@ -214,7 +214,7 @@ async function anmeldenZeitplaene({ alarmieren, zeitplan, portalRunner, store, c
   await scheduleStripeOffen(zeitplan, offeneKunden);
   await scheduleKontoLoeschen(zeitplan, { store, billing: stripeBilling, config, workos, auditStore });
   await scheduleNummernAbgleich(zeitplan, {
-    bereiche: abgleich.bereiche,
+    store,
     provision: abgleich.provision,
     numberProvisioner: telnyxProvisioner,
     auditStore,
@@ -348,7 +348,6 @@ export async function wireWebLogin({
   console.log("[boot] Web-Login aktiv");
 
   const abgleich = {
-    bereiche: speicherBereiche(store),
     mandantFuerStripeKunde,
     provision,
   };

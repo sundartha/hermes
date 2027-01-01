@@ -45,7 +45,6 @@ async function aufbau(t, { auftragsspurScheitert = false } = {}) {
     numberProvisioning: () => ({}),
     handleProvisionJob: async () => ({}),
     audit: () => {},
-    classifyQueuedProvisioningJobs: () => ({ close: [], hold: [], redrive: [] }),
     findNumber: (zustand, id) => zustand.numbers.find((nummer) => nummer.id === id) ?? null,
   });
   return { store, db, config, orchestrator, queue };

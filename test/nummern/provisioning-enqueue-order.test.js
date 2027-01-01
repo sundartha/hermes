@@ -39,11 +39,9 @@ function meteringStub() {
 
 const ruhig = (t) => t.mock.method(console, "error", () => {});
 
-function warteschlangeFaelltAus(t, queue, { methode, mal = Infinity }) {
-  const original = queue[methode].bind(queue);
+function warteschlangeFaelltAus(t, queue, { methode }) {
   let ausfaelle = 0;
-  t.mock.method(queue, methode, async (...eingabe) => {
-    if (ausfaelle >= mal) return original(...eingabe);
+  t.mock.method(queue, methode, async () => {
     ausfaelle += 1;
     aenderungen.emit("aenderung");
     throw new Error("Warteschlange nicht erreichbar");
@@ -66,7 +64,6 @@ function makeOrchestrator(
     handleProvisionJob: kaufen = kaufeUndMelde,
     numberProvisioning = () => fakeProvisioner(),
     konfig = {},
-    redrive = [],
     resolveProvisionRetry: wiederaufnehmen = () => ({ ok: false }),
   } = {},
 ) {
@@ -85,7 +82,6 @@ function makeOrchestrator(
     handleProvisionJob: kaufen,
     resolveProvisionRetry: wiederaufnehmen,
     audit: () => {},
-    classifyQueuedProvisioningJobs: () => ({ close: [], hold: [], redrive }),
     findNumber,
   });
   return { orchestrator, queue, ausgang };
@@ -151,29 +147,32 @@ test("Laesst sich der erste Nummernmonat nicht buchen, bleibt die gekaufte Numme
   assert.deepEqual(await auftragZu(db, "num1"), ERLEDIGT, "der Kauf traegt keinen Fehlergrund");
 });
 
-test("Faellt die Warteschlange beim Start aus, bleibt der verwaiste Auftrag offen, und der naechste Abgleich kauft die Nummer genau einmal", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Faellt die Warteschlange beim Start aus, bleibt der verwaiste Auftrag offen, und der Abgleich nach dem naechsten Start kauft die Nummer genau einmal", { timeout: ZEITGRENZE_MS }, async (t) => {
   ruhig(t);
-  const verwaist = { id: "job_num1", numberId: "num1", tenantId: "t1", idempotencyKey: "provision_num1" };
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-11-24T08:15:00.000Z") });
+  const verwaist = { id: "job_num1", numberId: "num1", tenantId: "t1", idempotencyKey: "provision_num1", createdAt: "2026-11-24T08:00:00.000Z", instanz: "server_alt" };
   const { store, db } = await speicherMitNummern({ numbers: [makeNumber("num1", "t1")], provisioningJobs: [verwaist] });
-  store.besitzLage = undefined;
+  await db.query("UPDATE tenant SET kyc_level = 'card' WHERE id = 't1'");
   const provisioner = fakeProvisioner();
-  const { orchestrator, queue } = makeOrchestrator(store, {
-    konfig: { provisioningEnabled: true, provisioningRedriveMaxAgeMs: 3_600_000 },
-    redrive: [verwaist],
-    numberProvisioning: () => provisioner,
-  });
-  const ausgefallen = warteschlangeFaelltAus(t, queue, { methode: "enqueue", mal: 1 });
+  const starte = (kennung) =>
+    makeOrchestrator(
+      { ...store, besitzLage: async () => ({ eigene: kennung, lebende: [kennung] }) },
+      { konfig: { provisioningEnabled: true, provisioningRedriveMaxAgeMs: 3_600_000 }, numberProvisioning: () => provisioner },
+    );
+  const ersterStart = starte("server_1");
+  const ausgefallen = warteschlangeFaelltAus(t, ersterStart.queue, { methode: "enqueue" });
 
-  await orchestrator.reconcileOrphanedProvisioning();
+  await ersterStart.orchestrator.reconcileOrphanedProvisioning();
   await ausgefallen();
-  await orchestrator.runProvisioningDrainExclusive();
+  await ersterStart.orchestrator.runProvisioningDrainExclusive();
 
   assert.deepEqual(await auftragZu(db, "num1"), OFFEN);
   assert.deepEqual(provisioner.orderCalls, []);
 
-  await orchestrator.reconcileOrphanedProvisioning();
+  const zweiterStart = starte("server_2");
+  await zweiterStart.orchestrator.reconcileOrphanedProvisioning();
   await warteBis(t, { quellen: [aenderungen] }, async () => (await nummerInDatenbank(db, "num1")).status === NUMBER_STATUS.ACTIVE);
-  await orchestrator.runProvisioningDrainExclusive();
+  await zweiterStart.orchestrator.runProvisioningDrainExclusive();
   assert.equal(provisioner.orderCalls.length, 1);
 });
 

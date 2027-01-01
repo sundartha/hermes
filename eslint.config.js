@@ -280,7 +280,10 @@ const MONAT_MODUL = "src/utils/month.ts";
 const ERGEBNIS_MODUL = "src/utils/ergebnis.ts";
 const SPEICHER_FASSADE = {
   fassade: "src/store/eingang.js",
-  speicher: [{ datei: "src/store/pg.js", fabrik: "makePgStore" }],
+  speicher: [
+    { datei: "src/store/pg.js", fabrik: "makePgStore" },
+    { datei: "src/store/anruf-speicher.ts", fabrik: "macheAnrufSpeicher" },
+  ],
   dazu: [
     { datei: "src/kundendaten/eingang.ts", fabrik: "macheKundendaten" },
     { datei: "src/anrufdaten/eingang.ts", fabrik: "macheAnrufdaten" },

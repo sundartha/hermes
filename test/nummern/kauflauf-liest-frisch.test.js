@@ -3,7 +3,6 @@ import { test } from "node:test";
 
 import { config as basisKonfiguration } from "../../src/config.ts";
 import { createQueue, handleProvisionJob, makeProvisioningOrchestrator, resolveProvisionRetry } from "../../src/nummern/eingang.ts";
-import { classifyQueuedProvisioningJobs } from "../../src/store/eingang.js";
 import { findNumber } from "../../src/begriffe/eingang.ts";
 import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helper.js";
 import { mitAusgang } from "../gemeinsam/auftrag-ausgang.js";
@@ -88,7 +87,6 @@ async function aufbau(t) {
       handleProvisionJob,
       resolveProvisionRetry,
       audit: () => {},
-      classifyQueuedProvisioningJobs,
       findNumber,
     });
     return { store, orchestrator, queue, ausgang };
