@@ -9,21 +9,22 @@ import { clickByText, findChrome, isShown, serveSite, startBrowser, statusExpect
 const CHROME = findChrome();
 const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 const PHONE = Object.freeze({ width: 402, height: 714, browserLanguage: "de-DE", touch: true });
-const PHONE_BARELY_SHORTER_THAN_UNKNOWN_ADDRESS = Object.freeze({ ...PHONE, height: 735 });
-const DESKTOP = Object.freeze({ width: 1440, height: 900, browserLanguage: "de-DE" });
+const PHONE_BARELY_SHORTER_THAN_UNKNOWN_ADDRESS = Object.freeze({ ...PHONE, height: 810 });
+const DESKTOP_TALLER_THAN_UNKNOWN_ADDRESS = Object.freeze({ width: 1440, height: 1100, browserLanguage: "de-DE" });
 
 const AUBERGINE = "rgb(85, 34, 46)";
+const GRAINED_AUBERGINE = "rgb(76, 30, 41)";
 const FOOTER_CLOTH = "rgb(239, 231, 216)";
 const DIMMED_FOOTER_CLOTH = "rgb(100, 85, 83)";
 
-const PAGES = [
+const SUBPAGES = [
   { where: "der Hilfeseite", path: "/support" },
   { where: "der Seite zum Kündigen", path: "/kuendigen" },
   { where: "der Seite zum Widerruf", path: "/widerruf" },
   { where: "der Seite zum Zurücknehmen des Widerrufs", path: "/widerruf/rueckgaengig" },
   { where: "der Seite für unbekannte Adressen", path: UNKNOWN_ADDRESS },
-  { where: "der Seite zum Minutenverbrauch", path: "/minutenverbrauch" },
 ];
+const MINUTE_USAGE = { where: "der Seite zum Minutenverbrauch", path: "/minutenverbrauch" };
 
 const LEGAL_PAGES = [
   { where: "dem Impressum", path: "/impressum" },
@@ -59,11 +60,15 @@ async function scrollTo(tab, place) {
   await tab.settle();
 }
 
+function assertSameColor(actual, expected, message) {
+  const step = Math.max(...actual.map((value, channel) => Math.abs(value - expected[channel])));
+  assert.ok(step <= LARGEST_COLOR_STEP, `${message}: rgb(${actual}) statt rgb(${expected}). Das sind ${step} Stufen Unterschied, erlaubt sind ${LARGEST_COLOR_STEP}`);
+}
+
 async function assertSameColorAsHeader(tab, when) {
   const header = await meanColorOnPage(tab, await tab.evaluate(BETWEEN_LOGO_AND_SIGN_IN));
   const beside = channelsOf(await tab.evaluate(COLOR_BESIDE_PAGE));
-  const step = Math.max(...beside.map((value, channel) => Math.abs(value - header[channel])));
-  assert.ok(step <= LARGEST_COLOR_STEP, `${when}: Die Fläche hinter der Uhr ist rgb(${beside}), der Kopf darunter im Mittel rgb(${header}). Das sind ${step} Stufen Unterschied, erlaubt sind ${LARGEST_COLOR_STEP}`);
+  assertSameColor(beside, header, `${when}: Die Fläche hinter der Uhr hat nicht die Farbe des Kopfes darunter`);
 }
 
 async function openCardFromTopOfPage(tab) {
@@ -108,20 +113,20 @@ describe("Seiten mit dem Fuß der Startseite: Die Farbe neben der Seite, die Saf
     }
   }
 
-  for (const { where, path } of PAGES) {
-    test(`Steht jemand am Handy ganz oben auf ${where}, ist die Fläche hinter der Uhr aubergine wie der Kopf`, () =>
-      visit(path, PHONE, async (tab) => {
-        assert.equal(await tab.evaluate(COLOR_BESIDE_PAGE), AUBERGINE);
-      }));
+  test(`Steht jemand am Handy ganz oben auf ${MINUTE_USAGE.where}, ist die Fläche hinter der Uhr aubergine wie der Kopf`, () =>
+    visit(MINUTE_USAGE.path, PHONE, async (tab) => {
+      assert.equal(await tab.evaluate(COLOR_BESIDE_PAGE), AUBERGINE);
+    }));
 
-    test(`Rollt jemand am Handy ans Ende ${where}, hat die Fläche unter dem Fuß dessen Farbe, und zurück am Anfang ist sie wieder aubergine`, () =>
-      visit(path, PHONE, async (tab) => {
-        await scrollTo(tab, END_OF_PAGE);
-        assert.equal(await tab.evaluate(COLOR_BESIDE_PAGE), FOOTER_CLOTH, "Am Seitenende");
-        await scrollTo(tab, START_OF_PAGE);
-        assert.equal(await tab.evaluate(COLOR_BESIDE_PAGE), AUBERGINE, "Zurück am Anfang");
-      }));
+  test(`Rollt jemand am Handy ans Ende ${MINUTE_USAGE.where}, hat die Fläche unter dem Fuß dessen Farbe, und zurück am Anfang ist sie wieder aubergine`, () =>
+    visit(MINUTE_USAGE.path, PHONE, async (tab) => {
+      await scrollTo(tab, END_OF_PAGE);
+      assert.equal(await tab.evaluate(COLOR_BESIDE_PAGE), FOOTER_CLOTH, "Am Seitenende");
+      await scrollTo(tab, START_OF_PAGE);
+      assert.equal(await tab.evaluate(COLOR_BESIDE_PAGE), AUBERGINE, "Zurück am Anfang");
+    }));
 
+  for (const { where, path } of [...SUBPAGES, MINUTE_USAGE]) {
     test(`Öffnet jemand am Handy am Ende ${where} die Kontakt-Karte, ist die Fläche unter dem Fuß so dunkel wie der abgedunkelte Fuß`, () =>
       visit(path, PHONE, async (tab) => {
         await scrollTo(tab, END_OF_PAGE);
@@ -131,7 +136,7 @@ describe("Seiten mit dem Fuß der Startseite: Die Farbe neben der Seite, die Saf
       }));
   }
 
-  for (const { where, path } of LEGAL_PAGES) {
+  for (const { where, path } of [...SUBPAGES, ...LEGAL_PAGES]) {
     test(`Steht jemand am Handy ganz oben auf ${where}, hat die Fläche hinter der Uhr dieselbe Farbe wie der Kopf mit seinem Korn`, () =>
       visit(path, PHONE, (tab) => assertSameColorAsHeader(tab, "Ganz oben")));
 
@@ -152,7 +157,7 @@ describe("Seiten mit dem Fuß der Startseite: Die Farbe neben der Seite, die Saf
       }));
   }
 
-  test("Ist die Cookie-Frage beantwortet und die Seite für unbekannte Adressen am Handy nur noch wenig höher als das Fenster, ist die Fläche ganz oben aubergine und erst am Ende hell wie der Fuß", () =>
+  test("Ist die Cookie-Frage beantwortet und die Seite für unbekannte Adressen am Handy nur noch wenig höher als das Fenster, hat die Fläche ganz oben die Farbe des Kopfes und ist erst am Ende hell wie der Fuß", () =>
     visit(UNKNOWN_ADDRESS, PHONE_BARELY_SHORTER_THAN_UNKNOWN_ADDRESS, async (tab) => {
       assert.ok(await tab.evaluate(clickByText("[data-consent-root] button", NECESSARY_ONLY)), `In der Cookie-Frage fehlt der Knopf „${NECESSARY_ONLY}“`);
       await tab.until("Die Cookie-Frage ist weg", COOKIE_QUESTION_GONE);
@@ -160,20 +165,20 @@ describe("Seiten mit dem Fuß der Startseite: Die Farbe neben der Seite, die Saf
       const scrollable = await tab.evaluate(SCROLLABLE_PX);
       assert.ok(scrollable > 0 && scrollable <= BARELY_SCROLLABLE_PX, `Die Seite lässt sich ${scrollable} px rollen statt 1 bis ${BARELY_SCROLLABLE_PX}, der Fall kommt so nicht vor`);
 
-      assert.equal(await tab.evaluate(COLOR_BESIDE_PAGE), AUBERGINE, "Ganz oben");
+      await assertSameColorAsHeader(tab, "Ganz oben");
       await scrollTo(tab, END_OF_PAGE);
       assert.equal(await tab.evaluate(COLOR_BESIDE_PAGE), FOOTER_CLOTH, "Am Seitenende");
       await scrollTo(tab, START_OF_PAGE);
-      assert.equal(await tab.evaluate(COLOR_BESIDE_PAGE), AUBERGINE, "Zurück am Anfang");
+      await assertSameColorAsHeader(tab, "Zurück am Anfang");
     }));
 
   test("Passt die Seite für unbekannte Adressen am Rechner ganz ins Fenster, steht „Anmelden“ im Kopf trotzdem lesbar auf Aubergine", () =>
-    visit(UNKNOWN_ADDRESS, DESKTOP, async (tab) => {
+    visit(UNKNOWN_ADDRESS, DESKTOP_TALLER_THAN_UNKNOWN_ADDRESS, async (tab) => {
       assert.equal(await tab.evaluate(WHOLE_PAGE_IN_WINDOW), true, "Die Seite passt nicht ganz ins Fenster, der Fall kommt so nicht vor");
       const ground = await meanColorOnPage(tab, EMPTY_PART_OF_THE_HEADER);
       const text = channelsOf(await tab.evaluate(SIGN_IN_COLOR));
       const contrast = contrastOf({ backdrop: [], background: hexOf(ground), color: hexOf(text) });
       assert.ok(contrast >= AA_NORMAL_TEXT, `„Anmelden“ hat nur Kontrast ${contrast.toFixed(RATIO_DECIMALS)}, nötig ${AA_NORMAL_TEXT}`);
-      assert.deepEqual(ground, channelsOf(AUBERGINE), "Grund des Kopfs");
+      assertSameColor(ground, channelsOf(GRAINED_AUBERGINE), "Der Grund des Kopfs ist nicht das Aubergine mit Korn");
     }));
 });

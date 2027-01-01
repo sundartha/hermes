@@ -14,21 +14,80 @@
 
 .titelband {
   background: var(--aubergine);
-  padding: 2.75rem 0 2.25rem;
 }
 
-.seite > .lesespalte,
-.titelband > * {
-  /* Ersetzt den Innenabstand von .seite samt Platz für die Kamera-Aussparung im Querformat. */
-  width: min(100% - 2 * max(1.5rem, env(safe-area-inset-left), env(safe-area-inset-right)), 45rem);
+/* Beginnt auf der Linie von Logo und Überschrift (--rand, seitenkopf.css). */
+.seite > .lesespalte {
+  width: min(100% - 2 * var(--rand), 45rem);
   max-width: none;
-  margin-inline: auto;
+  margin-inline: var(--rand) auto;
 }
 
 .seite .titelband h1 {
   margin-block: 0;
   color: var(--wandweiss);
 }
+
+/* ---------------------------------------------------------------- Der Kopf der hellen Seiten (layouts/Unterseite.astro) */
+
+/* Was er anders macht als seitenkopf.css: Die Größen richten sich auch nach der Höhe des Fensters, damit der Anfang des Inhalts
+   ohne Rollen zu sehen ist. Die Regeln nennen .us-band mit, damit sie seitenkopf.css in jeder Reihenfolge überstimmen. */
+.us-caesar {
+  --kopf: url("/assets/home/gast-caesar.webp");
+  --seite: 342 / 560;
+}
+
+.us-aphrodite {
+  --kopf: url("/assets/home/gast-aphrodite.webp");
+  --seite: 321 / 560;
+}
+
+.us-socrates {
+  --kopf: url("/assets/home/gast-socrates.webp");
+  --seite: 293 / 560;
+}
+
+.us-alexander {
+  --kopf: url("/assets/home/gast-alexander.webp");
+  --seite: 319 / 560;
+}
+
+/* Hermes ist eine Zeichnung (WunschBild.astro). */
+.us-hermes {
+  --kopf: none;
+  --seite: 190 / 258;
+}
+
+.us-hermes > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.titelband.us-band > h1 {
+  text-wrap: balance;
+}
+
+.titelband.us-band > .seitenkopf-motiv {
+  margin-top: 0.25rem;
+}
+
+@media (min-width: 560px) {
+  .titelband.seitenkopf.us-band > h1 {
+    font-size: clamp(2.5rem, min(8vw, 11vh), 6.5rem);
+  }
+
+  .titelband.seitenkopf.us-band > .seitenkopf-zeile {
+    font-size: clamp(1.375rem, min(3.6vw, 4.4vh), 2.75rem);
+  }
+
+  .titelband.us-band > .seitenkopf-motiv {
+    height: clamp(6rem, min(23vw, 25vh), 16rem);
+    margin-top: 0;
+  }
+}
+
+/* ---------------------------------------------------------------- Inhalt */
 
 .lesespalte {
   padding: 2.75rem 0 4rem;
