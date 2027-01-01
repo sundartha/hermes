@@ -16,6 +16,7 @@ import {
 } from "./apple-pay-im-browser.js";
 import {
   ACCOUNT_EXISTS,
+  COMPLAINT,
   CONSENT,
   CONSENT_AFTER_NEW_TERMS,
   EMAIL,
@@ -38,6 +39,7 @@ import {
   buyButton,
   checkoutReady,
   clickOnControl,
+  complaintAtField,
   confirmedPurchases,
   discountedSession,
   field,
@@ -284,6 +286,33 @@ describe("/app/bezahlen mit Apple Pay: Auch bei den anderen Hindernissen bleibt 
       await uhrVorstellen(tab, ONE_MINUTE_MS);
       assert.equal(orders.length, TWICE, "So viele Kassen hat die Seite nach einer Minute bestellt");
       await assertAsked(tab, precheckRequests, 1);
+    });
+  });
+});
+
+describe("/app/bezahlen mit Apple Pay: Der Server nimmt die E-Mail ohne Klick nicht an", { skip: SKIP }, () => {
+  async function emailRejectedWhileTyping({ tab, precheckRequests }) {
+    await fill(tab, { name: NAME, consent: true });
+    await changeEmail(tab, EMAIL);
+    await assertAsked(tab, precheckRequests, 1);
+    assert.equal(await hasFocus(tab, field("email")), true, "Der Kunde steht nicht mehr im E-Mail-Feld");
+    assert.deepEqual(await complaintAtField(tab, "email"), COMPLAINT.email, "Nach der Ablehnung des Servers fehlt die Meldung");
+  }
+
+  test("Ist die neue Adresse erst halb getippt, bleibt die Meldung stehen", async () => {
+    await withApplePay({ precheck: EMAIL_INVALID }, async (visitor) => {
+      await emailRejectedWhileTyping(visitor);
+      await fill(visitor.tab, { email: "max@" });
+      assert.deepEqual(await complaintAtField(visitor.tab, "email"), COMPLAINT.email);
+    });
+  });
+
+  test("Verlässt der Kunde das Feld mit der Tabulatortaste, ohne etwas zu ändern, bleibt die Meldung stehen", async () => {
+    await withApplePay({ precheck: EMAIL_INVALID }, async (visitor) => {
+      await emailRejectedWhileTyping(visitor);
+      await visitor.tab.press("Tab");
+      assert.equal(await hasFocus(visitor.tab, field("email")), false, "Der Kunde steht noch im E-Mail-Feld");
+      assert.deepEqual(await complaintAtField(visitor.tab, "email"), COMPLAINT.email);
     });
   });
 });
