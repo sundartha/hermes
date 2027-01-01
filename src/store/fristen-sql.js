@@ -1,7 +1,16 @@
+import { z } from "zod";
+
 import { imMandantenArbeit } from "../db/im-mandanten-arbeit.ts";
 import { ANRUF_BEGINN_FRIST_MS } from "../begriffe/eingang.ts";
-import { angehalteneZeit } from "../utils/eingang.ts";
+import { angehalteneZeit, fehlerText } from "../utils/eingang.ts";
+import { imMandanten } from "./im-mandanten.ts";
 import { beanspruecheJeKunde } from "./kunde-mit-faelligem.ts";
+
+const ANRUFZEILEN = z.array(z.object({ id: z.string(), tenant_id: z.string(), instanz: z.string().nullable() }));
+const GEFUNDENE = z.array(z.object({ call_id: z.string(), art: z.string() }));
+const BEANSPRUCHTE = z.array(
+  z.object({ call_id: z.string(), art: z.string(), tenant_id: z.string(), faellig_um: z.coerce.date(), versuche: z.number() }),
+);
 
 const FEHLER = "[fristen] faellige Fristen lesen fehlgeschlagen:";
 const NUR_OHNE_LEBENDEN_BESITZER = Object.freeze(new Set(["abfrage", "uebergabe"]));
@@ -28,8 +37,8 @@ DELETE FROM anruf_frist f USING anruf WHERE f.call_id = anruf.id AND f.tenant_id
 const GRUND = "Beansprucht faellige Fristen mehrerer Kunden in einem Zug";
 const ohneArtSql = (art) =>
   ` AND NOT EXISTS (SELECT 1 FROM anruf_frist o WHERE o.call_id = anruf_frist.call_id AND o.art = '${art}')`;
-const faelligSql = ({ jetzt, fremde }, { versatzMs = 0, ohneArt = null }) =>
-  `faellig_um <= ${jetzt} - ${Number(versatzMs)} * interval '1 millisecond' AND (lease_bis IS NULL OR lease_bis <= ${jetzt})
+const faelligSql = ({ jetzt, fremde }, { versatzMs = 0, ohneArt }) =>
+  `faellig_um <= ${jetzt} - ${String(versatzMs)} * interval '1 millisecond' AND (lease_bis IS NULL OR lease_bis <= ${jetzt})
     AND NOT COALESCE(instanz = ANY(${fremde}::text[]), false)${ohneArt ? ohneArtSql(ohneArt) : ""}`;
 const jetztSql = (parameter) => `COALESCE(${parameter}::timestamptz, now())`;
 const suchenSql = (abfrage) => `SELECT call_id, art, tenant_id FROM (
@@ -44,19 +53,21 @@ UPDATE anruf_frist f SET lease_bis = ${jetztSql("$5")} + $4::double precision * 
 FROM gesperrt g WHERE f.call_id = g.call_id AND f.art = g.art
 RETURNING f.call_id, f.art, f.tenant_id, f.faellig_um, f.versuche::int AS versuche`;
 
-export async function holeFaellige(runner, { arten, limitJeMandant, leaseMs, jetzt = null, fremde = [], abfrage = {} }) {
+export async function holeFaellige(runner, { arten, limitJeMandant, leaseMs, jetzt, fremde = [], abfrage = {} }) {
   const zeilen = await beanspruecheJeKunde({ runner, schreiber: runner }, {
     grund: GRUND,
     suche: suchenSql(abfrage),
     werte: [arten, limitJeMandant, jetzt, fremde],
-    beanspruchen: (client, { tenantId, zeilen: gefunden }) =>
-      client.query(beanspruchenSql(abfrage), [tenantId, gefunden.map((zeile) => zeile.call_id), gefunden.map((zeile) => zeile.art), leaseMs, jetzt, fremde]),
+    beanspruchen: (client, { tenantId, zeilen: eigene }) => {
+      const gefunden = GEFUNDENE.parse(eigene);
+      return client.query(beanspruchenSql(abfrage), [tenantId, gefunden.map((zeile) => zeile.call_id), gefunden.map((zeile) => zeile.art), leaseMs, jetzt, fremde]);
+    },
   });
-  return zeilen.map((zeile) => ({
+  return BEANSPRUCHTE.parse(zeilen).map((zeile) => ({
     art: zeile.art,
     callId: zeile.call_id,
     tenantId: zeile.tenant_id,
-    faelligAt: new Date(zeile.faellig_um).toISOString(),
+    faelligAt: zeile.faellig_um.toISOString(),
     versuche: zeile.versuche,
   }));
 }
@@ -70,16 +81,13 @@ function pruefeArt(art) {
   if (!ARTEN.includes(art)) throw new Error(`unbekannte Frist: ${art}`);
 }
 
-export const imMandanten = (client, tenantId, anweisung) =>
-  imMandantenArbeit(client, { tenantId }, async () => (await client.query(...anweisung)).rows);
-
 export function macheFristenSql({ runner, besitzLage }) {
   return {
     setzeHoechstdauer: ({ callId, tenantId, faelligAt, maxDurationS = null }) =>
       runner.withClient((client) =>
         imMandantenArbeit(client, { tenantId }, async () => {
-          const { rows } = await client.query(SETZEN_HOECHSTDAUER_SQL, [tenantId, callId, maxDurationS]);
-          if (rows[0]) await client.query(EINTRAGEN_HOECHSTDAUER_SQL, [rows[0].id, rows[0].tenant_id, faelligAt, rows[0].instanz]);
+          const [anruf] = ANRUFZEILEN.parse((await client.query(SETZEN_HOECHSTDAUER_SQL, [tenantId, callId, maxDurationS])).rows);
+          if (anruf) await client.query(EINTRAGEN_HOECHSTDAUER_SQL, [anruf.id, anruf.tenant_id, faelligAt, anruf.instanz]);
         }),
       ),
     setzeGeld: ({ callId, tenantId, faelligAt }) =>
@@ -103,7 +111,7 @@ export function macheFristenSql({ runner, besitzLage }) {
         const gefunden = await holeFaellige(runner, { arten: [art], limitJeMandant, leaseMs, fremde, abfrage: beginn, jetzt });
         return gefunden.map(({ callId, tenantId, faelligAt, versuche }) => ({ callId, tenantId, faelligAt, versuche }));
       } catch (fehler) {
-        console.error(FEHLER, fehler.message);
+        console.error(FEHLER, fehlerText(fehler));
         throw fehler;
       }
     },

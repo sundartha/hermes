@@ -1,6 +1,12 @@
+import { z } from "zod";
+
 import { inEigenerTransaktion, inTransaktion, kundeFestlegen } from "../db/im-mandanten-arbeit.ts";
 import { LEITUNGSPLATZ_DB_FRIST_MS } from "../begriffe/eingang.ts";
 import { sha256Hex } from "../utils/eingang.ts";
+
+const VERSUCHE = z.array(z.object({ versucht_at: z.coerce.date() }));
+const ZUORDNUNGEN = z.array(z.object({ call_id: z.string(), tenant_id: z.string() }));
+const BEGONNENE = z.array(z.object({ started_at: z.string() }));
 
 const SETZEN_SQL = `INSERT INTO anrufstart_marker (call_id, tenant_id, versucht_at) VALUES ($1, $2, $3)
   ON CONFLICT (call_id) DO NOTHING`;
@@ -24,17 +30,17 @@ const LEITUNG_AM_ANRUF_SQL = `UPDATE call SET call_control_id = $3 WHERE tenant_
 
 const AUS_ZUORDNUNG_NEHMEN_SQL = `UPDATE anrufstart_marker SET nummern_hash = '' WHERE call_id = $1`;
 
-const nummernHash = ({ von, an }) => sha256Hex(`${von}|${an}`);
+const nummernHash = ({ von, an }) => sha256Hex(`${String(von)}|${String(an)}`);
 
 async function belegeNeuesten(client, { leitung, von, an, gemeldetUm }) {
   const paar = nummernHash({ von, an });
   await client.query(NUMMERNPAAR_SPERREN_SQL, [NUMMERNPAAR_SPERRE, paar]);
-  const [inzwischen] = (await client.query(LEITUNG_SUCHEN_SQL, [leitung])).rows;
+  const [inzwischen] = ZUORDNUNGEN.parse((await client.query(LEITUNG_SUCHEN_SQL, [leitung])).rows);
   if (inzwischen) return inzwischen;
-  const [belegt] = (await client.query(NEUESTEN_OHNE_LEITUNG_BELEGEN_SQL, [leitung, paar, gemeldetUm ?? null])).rows;
+  const [belegt] = ZUORDNUNGEN.parse((await client.query(NEUESTEN_OHNE_LEITUNG_BELEGEN_SQL, [leitung, paar, gemeldetUm ?? null])).rows);
   if (!belegt) return null;
   await kundeFestlegen(client, belegt.tenant_id);
-  const [anruf] = (await client.query(LEITUNG_AM_ANRUF_SQL, [belegt.tenant_id, belegt.call_id, leitung])).rows;
+  const [anruf] = BEGONNENE.parse((await client.query(LEITUNG_AM_ANRUF_SQL, [belegt.tenant_id, belegt.call_id, leitung])).rows);
   return { ...belegt, started_at: anruf?.started_at };
 }
 
@@ -49,7 +55,8 @@ export function makePostgresAnrufstartMarker(runner) {
     },
     async lies(callId) {
       const { rows } = await runner.withClient((client) => client.query(LESEN_SQL, [callId]));
-      return rows[0] ? new Date(rows[0].versucht_at).toISOString() : null;
+      const [versuch] = VERSUCHE.parse(rows);
+      return versuch ? versuch.versucht_at.toISOString() : null;
     },
     vermerkeAuftrag: ({ callId, tenantId, von, an, inhaltVonIso, jetztIso }) =>
       runner.withClient((client) =>
@@ -66,7 +73,7 @@ export function makePostgresAnrufstartMarker(runner) {
     },
     ordneLeitungZu: ({ leitung, von, an, gemeldetUm }) =>
       inSchritt(async (client) => {
-        const [bekannt] = (await client.query(LEITUNG_SUCHEN_SQL, [leitung])).rows;
+        const [bekannt] = ZUORDNUNGEN.parse((await client.query(LEITUNG_SUCHEN_SQL, [leitung])).rows);
         const zeile = bekannt ?? (von && an ? await belegeNeuesten(client, { leitung, von, an, gemeldetUm }) : null);
         return { callId: zeile?.call_id ?? null, beauftragtUm: zeile?.started_at ? new Date(zeile.started_at).toISOString() : null };
       }),

@@ -1,6 +1,25 @@
+import { z } from "zod";
+
 import { imMandantenArbeit } from "../db/im-mandanten-arbeit.ts";
 import { MS_PER_SECOND } from "../utils/eingang.ts";
 import { jeKundeMitFaelligem, wirfGesammelt } from "./kunde-mit-faelligem.ts";
+
+const STAND = z.record(z.string(), z.number());
+const TEXTE = z.array(z.object({ text: z.string() }));
+const ANGERUFENE = z.array(z.object({ callee_id: z.string().nullable() }));
+const STAENDE = z.array(z.object({ stand: STAND }));
+const ANSPRUCH = z.tuple([z.object({ beansprucht: z.boolean() })]);
+const ZEILEN = z.array(
+  z.object({
+    callee_id: z.string().nullable(),
+    token: z.string(),
+    text: z.string(),
+    stand: STAND,
+    aufgelegt: z.array(z.string()),
+    abgehoben: z.boolean(),
+    el_bein_id: z.string().nullish(),
+  }),
+);
 
 const ABGELAUFENE_LOESCHEN_SQL = `DELETE FROM vorspann_zustand WHERE expires_at <= now()`;
 const AUFRAEUMEN = {
@@ -24,7 +43,10 @@ const AUFGELEGT_ANLEGEN_SQL = `WITH alt AS (SELECT aufgelegt ? $2::text AS schon
   neu AS (UPDATE vorspann_zustand SET aufgelegt = aufgelegt || to_jsonb($2::text) WHERE call_id = $1 AND NOT aufgelegt ? $2::text RETURNING call_id)
   SELECT NOT COALESCE((SELECT schon FROM alt), false) AS beansprucht`;
 
-const zeileVon = (zeile) => zeile && { calleeId: zeile.callee_id, token: zeile.token, text: zeile.text, stand: zeile.stand, aufgelegt: zeile.aufgelegt, abgehoben: zeile.abgehoben, elBeinId: zeile.el_bein_id };
+const ersteZeile = (zeilen) => {
+  const [zeile] = ZEILEN.parse(zeilen);
+  return zeile && { calleeId: zeile.callee_id, token: zeile.token, text: zeile.text, stand: zeile.stand, aufgelegt: zeile.aufgelegt, abgehoben: zeile.abgehoben, elBeinId: zeile.el_bein_id };
+};
 
 export function makePostgresVorspannZustand({ runner, schreiber }) {
   const imMandanten = (tenantId, anweisungen) =>
@@ -47,20 +69,20 @@ export function makePostgresVorspannZustand({ runner, schreiber }) {
       const { fehler } = await jeKundeMitFaelligem({ runner, schreiber }, AUFRAEUMEN);
       wirfGesammelt("Vorspann-Aufräumen", fehler);
     },
-    leseText: async ({ tenantId, callId }) => (await imMandanten(tenantId, [[TEXT_SQL, [callId]]]))[0]?.text,
+    leseText: async ({ tenantId, callId }) => TEXTE.parse(await imMandanten(tenantId, [[TEXT_SQL, [callId]]]))[0]?.text,
     loesche: async ({ tenantId, callId }) => {
       await imMandanten(tenantId, [[LOESCHEN_SQL, [callId]]]);
     },
-    lade: async ({ tenantId, callId }) => zeileVon((await imMandanten(tenantId, [[LADEN_SQL, [callId]]]))[0]),
-    setzeCallee: async ({ tenantId, callId, calleeId }) => (await imMandanten(tenantId, [[CALLEE_SQL, [callId, calleeId]]]))[0]?.callee_id,
+    lade: async ({ tenantId, callId }) => ersteZeile(await imMandanten(tenantId, [[LADEN_SQL, [callId]]])),
+    setzeCallee: async ({ tenantId, callId, calleeId }) => ANGERUFENE.parse(await imMandanten(tenantId, [[CALLEE_SQL, [callId, calleeId]]]))[0]?.callee_id,
     beanspruecheAbgehoben: async ({ tenantId, callId }) => (await imMandanten(tenantId, [[ABGEHOBEN_SQL, [callId]]])).length === 1,
     beanspruecheMarke: async ({ tenantId, callId, marke, ms }) =>
-      (await imMandanten(tenantId, [[MARKE_SQL, [callId, marke, ms]]]))[0]?.stand,
-    entnimm: async ({ tenantId, callId }) => zeileVon((await imMandanten(tenantId, [[ENTNEHMEN_SQL, [callId]]]))[0]),
+      STAENDE.parse(await imMandanten(tenantId, [[MARKE_SQL, [callId, marke, ms]]]))[0]?.stand,
+    entnimm: async ({ tenantId, callId }) => ersteZeile(await imMandanten(tenantId, [[ENTNEHMEN_SQL, [callId]]])),
     speichere: async ({ tenantId, callId, stand, aufgelegt }) => {
       await imMandanten(tenantId, [[SPEICHERN_SQL, [callId, JSON.stringify(stand), aufgelegt && JSON.stringify(aufgelegt)]]]);
     },
-    legeAufgelegtAn: async ({ tenantId, callId, bein }) => (await imMandanten(tenantId, [[AUFGELEGT_ANLEGEN_SQL, [callId, bein]]]))[0].beansprucht,
+    legeAufgelegtAn: async ({ tenantId, callId, bein }) => ANSPRUCH.parse(await imMandanten(tenantId, [[AUFGELEGT_ANLEGEN_SQL, [callId, bein]]]))[0].beansprucht,
   };
 }
 

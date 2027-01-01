@@ -230,3 +230,40 @@ test("Kriterium 1: ein Setzer mit Mandant A und der Anruf-ID von B legt keine Fr
     assert.equal(await geholt(art, ohneFristen), undefined, `${art}: fremder Setzer hat eine faellige Frist fuer B angelegt`);
   }
 });
+
+async function begonnenUm(begonnenMs, tenantId = A) {
+  uhrAuf(begonnenMs);
+  const call = speicher.createCall({ direction: "outbound", from: ABSENDER, to: ZIEL, goal: "Termin", tenantId });
+  await speicher.persistCall(call.id);
+  return call.id;
+}
+
+test("Hebt niemand ab, ist der Anruf 268 Sekunden nach seinem Beginn faellig, vorher nicht", async () => {
+  const jetzt = await datenbankJetzt();
+  const nochNicht = await begonnenUm(jetzt - 238_000);
+  const faellig = await begonnenUm(jetzt - 269_000);
+  const runde = await holen("beginn");
+  assert.equal(runde(nochNicht), undefined, "238 Sekunden nach dem Beginn darf es noch klingeln");
+  assert.equal(runde(faellig)?.faelligAt, iso(jetzt - 269_000));
+});
+
+test("Ein laufendes Gespraech gilt auch lange nach dem Abheben nie als nicht abgehoben", async () => {
+  const callId = await abgehobenUm((await datenbankJetzt()) - 10 * MS_JE_MIN);
+  assert.equal(await geholt("beginn", callId), undefined);
+});
+
+test("Liess sich ein nicht abgehobener Anruf nicht beenden, kommt beim naechsten Mal zuerst der dran, den noch niemand versucht hat", async () => {
+  const kunde = "t_fv_reihenfolge";
+  await kontext(kunde);
+  await db.query("INSERT INTO tenant (id, status, idp_subject) VALUES ($1, 'active', $1)", [kunde]);
+  const jetzt = await datenbankJetzt();
+  const aelterer = await begonnenUm(jetzt - 20 * MS_JE_MIN, kunde);
+  const neuerer = await begonnenUm(jetzt - 10 * MS_JE_MIN, kunde);
+  assert.ok((await holen("beginn", 1))(aelterer), "Vorbedingung: der aeltere Anruf kommt zuerst dran");
+  await kontext(kunde);
+  await db.query("UPDATE anruf_frist SET lease_bis = now() - interval '1 second' WHERE call_id = $1 AND art = 'beginn'", [aelterer]);
+
+  const runde = await holen("beginn", 1);
+
+  assert.deepEqual({ aelterer: runde(aelterer) !== undefined, neuerer: runde(neuerer) !== undefined }, { aelterer: false, neuerer: true });
+});

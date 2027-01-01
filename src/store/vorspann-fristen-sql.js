@@ -1,7 +1,12 @@
+import { z } from "zod";
+
 import { ANRUF_AKTIV } from "../begriffe/eingang.ts";
-import { angehalteneZeit } from "../utils/eingang.ts";
+import { angehalteneZeit, fehlerText } from "../utils/eingang.ts";
 import { imMandantenArbeit } from "../db/im-mandanten-arbeit.ts";
-import { holeFaellige, imMandanten } from "./fristen-sql.js";
+import { holeFaellige } from "./fristen-sql.js";
+import { imMandanten } from "./im-mandanten.ts";
+
+const ANRUFZEILEN = z.array(z.object({ status: z.string(), instanz: z.string().nullable() }));
 
 const FEHLER = "[vorspann-fristen] faellige Fristen lesen fehlgeschlagen:";
 const ARTEN = Object.freeze(["klingel", "wiedergabe", "elBein"]);
@@ -15,12 +20,12 @@ ON CONFLICT (call_id, art) DO UPDATE SET faellig_um = EXCLUDED.faellig_um, versu
 const LEEREN_SQL = `DELETE FROM anruf_frist f USING vorspann_zustand v
 WHERE v.tenant_id = $1 AND v.call_id = $2 AND f.call_id = v.call_id AND f.tenant_id = v.tenant_id AND f.art = $3`;
 
-export function macheVorspannFristenSql({ runner, schreiber = runner }) {
+export function macheVorspannFristenSql({ runner, schreiber }) {
   return {
     setze: ({ tenantId, callId, frist, faelligAt }) =>
       schreiber.withClient((client) =>
         imMandantenArbeit(client, { tenantId }, async () => {
-          const [anruf] = (await client.query(ANRUF_SPERREN_SQL, [tenantId, callId])).rows;
+          const [anruf] = ANRUFZEILEN.parse((await client.query(ANRUF_SPERREN_SQL, [tenantId, callId])).rows);
           if (anruf && anruf.status !== ANRUF_AKTIV) return;
           await client.query(SETZEN_SQL, [tenantId, callId, frist, faelligAt, anruf?.instanz ?? null]);
         }),
@@ -33,7 +38,7 @@ export function macheVorspannFristenSql({ runner, schreiber = runner }) {
         const gefunden = await holeFaellige(runner, { arten: ARTEN, limitJeMandant, leaseMs, jetzt });
         return gefunden.map(({ art, ...treffer }) => ({ ...treffer, frist: art }));
       } catch (fehler) {
-        console.error(FEHLER, fehler.message);
+        console.error(FEHLER, fehlerText(fehler));
         throw fehler;
       }
     },
