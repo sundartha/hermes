@@ -1,6 +1,6 @@
 import { type GespeicherteNummer, type GespeicherterAnruf, USAGE_EVENT_KIND } from "../begriffe/eingang.ts";
-import { numbersDueForMonthMeter } from "../store/eingang.js";
 import { fehlerText, yearMonthKey, MS_PER_MINUTE } from "../utils/eingang.ts";
+import { monatsschluesselVon, numbersDueForMonthMeter, type GebuchterMonat } from "./nummernmonat.ts";
 
 type Minutenanruf = Pick<GespeicherterAnruf, "answeredAt" | "endedAt" | "minutenfaktor">;
 
@@ -36,7 +36,7 @@ interface Monatsbilanz {
 }
 
 interface Speicher {
-  gebuchteNummernmonate: (tenantId: string, monatsKey: string) => Promise<{ numberId: string; occurredAt: string }[]>;
+  gebuchteNummernmonate: (tenantId: string, monatsKey: string) => Promise<GebuchterMonat[]>;
   recordUsageEventBestaetigt: (ereignis: Verbrauchsereignis) => Promise<void>;
 }
 
@@ -87,7 +87,7 @@ function makeMonatsbelege(store: Speicher) {
     }
   }
 
-  const offene = (tenantId: string): { numberId: string; occurredAt: string }[] =>
+  const offene = (tenantId: string): GebuchterMonat[] =>
     [...unbestaetigt.values()].flatMap((beleg) =>
       beleg.tenantId === tenantId && beleg.numberId && beleg.occurredAt ? [{ numberId: beleg.numberId, occurredAt: beleg.occurredAt }] : [],
     );
@@ -152,7 +152,7 @@ export function makeMetering({ store }: { store: Speicher }): Messung {
     tenantId,
     bild,
   }: Parameters<Messung["recordDueNumberMonthMeters"]>[0]) {
-    const monatsKey = Number.isNaN(Date.parse(nowIso)) ? null : yearMonthKey(new Date(nowIso));
+    const monatsKey = monatsschluesselVon(nowIso);
     const belege = monatsKey === null ? [] : await store.gebuchteNummernmonate(tenantId, monatsKey);
     const bestaetigungen: Bestaetigungen = [];
     const faellige = numbersDueForMonthMeter(bild, { nowIso, tenantId, belege: [...belege, ...monatsbelege.offene(tenantId)] });

@@ -2,10 +2,10 @@ import {
   NUMBER_DISPLAY_STATUS,
   NUMBER_STATUS,
   ANRUF_AKTIV,
+  ersatzZuAlterNummer,
   type GespeicherteNummer,
   type GespeicherterAnruf,
 } from "../begriffe/eingang.ts";
-import { ersatzZuAlterNummer } from "./state-ops.js";
 import { omitKeys, jetztDatum } from "../utils/eingang.ts";
 import type { MandantZustand } from "./zustand/grundzugriffe.ts";
 

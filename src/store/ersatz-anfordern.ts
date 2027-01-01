@@ -3,12 +3,13 @@ import {
   DEFAULT_PROVIDER,
   NUMBER_SWAP_JOB,
   kauflandFuer,
+  swapKey,
 } from "../begriffe/eingang.ts";
 import { jetztDatum, ok, type Ergebnis } from "../utils/eingang.ts";
 import { AUFTRAG_SPALTEN, alsAuftrag } from "./offene-auftraege-sql.ts";
 import { SPERRE_SQL, SPUR_SQL } from "./nummern-schreiben.ts";
 import { anspruchSetzen, inTransaktion, type Client, type Runner } from "./nummernkauf-anspruch-sql.ts";
-import { ersatzEntscheidung, swapKey, type ErsatzLage } from "./zustand/nummern.ts";
+import { ersatzEntscheidung, type ErsatzLage } from "./zustand/nummern.ts";
 import { newId } from "./zustand/grundlagen.js";
 
 const ALT_LESEN_SQL = `SELECT * FROM number WHERE tenant_id = $1 AND id = $2`;

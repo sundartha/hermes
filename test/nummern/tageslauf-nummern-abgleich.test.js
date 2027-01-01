@@ -8,12 +8,11 @@ import { createQueue, makeProvisioningOrchestrator, handleProvisionJob, nummernF
 import { numberProvisioning } from "../../src/telephony/registry.ts";
 import {
   classifyQueuedProvisioningJobs,
-  findNumber,
   requestNumber,
-  tenantHasLiveNumber,
   kaufAufgegebenFuer,
   kauflandFuer,
 } from "../../src/store/eingang.js";
+import { findNumber, tenantHasLiveNumber } from "../../src/begriffe/eingang.ts";
 import { BESTELLSTATUS } from "../../src/begriffe/nummern-vergabe.ts";
 import { KUNDENZUSTAND } from "../../src/begriffe/abrechnung.ts";
 import { fakeBilling, makeConfigOverrides } from "../helpers.js";

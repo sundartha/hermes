@@ -1,10 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import {
-  makeDefaultState,
-  requestNumber,
-  findNumber,
-} from "../../src/store/state-ops.js";
+import { makeDefaultState, requestNumber } from "../../src/store/state-ops.js";
+import { findNumber } from "../../src/begriffe/eingang.ts";
 import { TENANT_STATUS } from "../../src/begriffe/mandant.ts";
 import { numberStatusFor, activeNumberFor } from "../../src/store/views.ts";
 
