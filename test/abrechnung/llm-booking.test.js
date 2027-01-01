@@ -23,16 +23,24 @@ const TENANT_ADAPTER = "b4a_adapter";
 const TENANT_LEDGER = "b4a_ledger";
 const TENANT_GATE = "b4a_gate";
 
-const [, { oeffneFassadeAufTestdatenbank }, { bookTokenUsage }, { createLlmProvider }] =
+const TENANT_RECHERCHE = "suchgebuehr_recherche";
+const TENANT_NACHSCHLAGEN = "suchgebuehr_nachschlagen";
+
+const [, { oeffneFassadeAufTestdatenbank }, { bookLookupSearchFee, bookResearchSearchFee, bookTokenUsage }, { createLlmProvider }] =
   await importNachUmgebung(
-    { PAYMENT_ENABLED: "true", PROVIDER_TO_BUCKET_RATE_MICRO: USD_TO_EUR_MICRO },
+    {
+      PAYMENT_ENABLED: "true",
+      PROVIDER_TO_BUCKET_RATE_MICRO: USD_TO_EUR_MICRO,
+      RESEARCH_SEARCH_FEE_CENTS: "7",
+      LOOKUP_SEARCH_FEE_CENTS: "9",
+    },
     () => import("../../src/config.ts"),
     () => import("../pg-helpers.js"),
     () => import("../../src/billing/eingang.ts"),
     () => import("../../src/elevenlabs/llm/registry.ts"),
   );
 const { speicher: store, db } = await oeffneFassadeAufTestdatenbank();
-for (const id of [TENANT_ADAPTER, TENANT_LEDGER, TENANT_GATE]) {
+for (const id of [TENANT_ADAPTER, TENANT_LEDGER, TENANT_GATE, TENANT_RECHERCHE, TENANT_NACHSCHLAGEN]) {
   await db.query(`INSERT INTO tenant (id, status) VALUES ($1, 'active')`, [id]);
   await store.ensureTenant(id);
 }
@@ -111,4 +119,16 @@ test("B4A-BUCH-4: der skalierte Betrag steht in GANZEN Cents im Verbrauch", asyn
     EXPECTED_GATE_CENTS,
     "dieselbe Sortenmischung, um 1e6 skaliert - der Betrag steht in GANZEN Cents",
   );
+});
+
+test("Drei Websuchen vor dem Anruf zu je 7 Cent erhöhen den Verbrauch des Kunden um 21 Cent", async () => {
+  await bookResearchSearchFee({ tenantId: TENANT_RECHERCHE, callId: null, searches: 3 });
+
+  assert.equal((await store.usageOf(TENANT_RECHERCHE)).costCents, 21);
+});
+
+test("Kostet Nachschlagen im Gespräch 9 Cent und eine Websuche vor dem Anruf 7 Cent, erhöht einmal Nachschlagen den Verbrauch um 9 Cent", async () => {
+  await bookLookupSearchFee({ tenantId: TENANT_NACHSCHLAGEN, callId: "suchgebuehr_anruf" });
+
+  assert.equal((await store.usageOf(TENANT_NACHSCHLAGEN)).costCents, 9);
 });

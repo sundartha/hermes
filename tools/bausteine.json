@@ -359,8 +359,6 @@
     "src/abschalten.js",
     "src/abschaltweiche.js",
     "src/app.js",
-    "src/billing/llm-usage.js",
-    "src/billing/meter.js",
     "src/boot.js",
     "src/db/migrate.js",
     "src/mcp-server.js",

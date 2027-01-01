@@ -35,7 +35,7 @@ interface Zuwachs {
   nowIso?: string;
 }
 
-interface Verlust {
+export interface Verlust {
   tenantId: string;
   callId?: string | null;
   kante: string;

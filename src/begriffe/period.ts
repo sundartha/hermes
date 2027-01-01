@@ -3,7 +3,7 @@ import { oneMonthBack, MS_PER_SECOND } from "../utils/eingang.ts";
 
 export { MS_PER_SECOND } from "../utils/eingang.ts";
 
-type PeriodSeconds = Partial<Pick<KundenAbo, "currentPeriodStart" | "currentPeriodEnd">>;
+type PeriodSeconds = { [Feld in "currentPeriodStart" | "currentPeriodEnd"]?: KundenAbo[Feld] | undefined };
 
 export function periodStartFromEnd(endSec: number): Date {
   return oneMonthBack(new Date(endSec * MS_PER_SECOND));

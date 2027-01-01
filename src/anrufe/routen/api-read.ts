@@ -1,7 +1,15 @@
 import { Router } from "express";
 import type { NextFunction, Request, RequestHandler, Response } from "express";
 import { ANRUF_AKTIV, type GespeicherterAnruf, type GespeicherterKunde, KUNDENPORTAL_PFAD, PREISUEBERSICHT_URL, type AboLesung } from "../../begriffe/eingang.ts";
-import { hatLaufendesAbo, statuszeileAusKopie, tarifFehlt, tenantQuotaView, planUsagePercent } from "../../billing/eingang.ts";
+import {
+  hatLaufendesAbo,
+  type Kontingentspeicher,
+  type Kontingentstand,
+  statuszeileAusKopie,
+  tarifFehlt,
+  tenantQuotaView,
+  planUsagePercent,
+} from "../../billing/eingang.ts";
 import {
   internalOnly,
   antworteFehler,
@@ -18,7 +26,7 @@ import { publicCall, speicherBereiche, upcomingCalendar } from "../../store/eing
 import type { MinutenJeTarif } from "../../config.ts";
 import { type ErgebnisseIn, leseUebersetzungen } from "../ergebnis-uebersetzen.ts";
 
-interface Speicher {
+interface Speicher extends Kontingentspeicher {
   imArbeitsschritt: <T>(zu: { tenantId: string; callId?: string }, arbeit: () => Promise<T>) => Promise<T>;
   kunde: (tenantId: string) => Promise<Pick<GespeicherterKunde, "privateNumber">>;
   exportTenantDataGelesen: (tenantId: string) => Promise<AnrufAuszug>;
@@ -71,7 +79,7 @@ function usageView({
   callsThisMonth,
 }: {
   usage: { inputTokens: number; outputTokens: number; calls: number };
-  quota: unknown;
+  quota: Kontingentstand | null;
   callsThisMonth: number;
 }): object {
   return {

@@ -4,7 +4,7 @@ import { gespraechsgrenzeS, kontingentFuerTarif, mitZusatzminuten, restminuten, 
 import type { LaufenderAnruf } from "./restminuten.ts";
 import type { MinutenJeTarif } from "../config.ts";
 
-type Abo = Pick<KundenAbo, "planSlug" | "preisKennung" | "currentPeriodStart" | "currentPeriodEnd">;
+export type Abo = Pick<KundenAbo, "planSlug" | "preisKennung" | "currentPeriodStart" | "currentPeriodEnd">;
 
 export interface NutzungsSpeicher {
   gebuchteSprachminuten: (tenantId: string, abIso: string) => Promise<number>;
