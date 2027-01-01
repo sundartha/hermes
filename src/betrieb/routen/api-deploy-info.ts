@@ -1,6 +1,6 @@
 import { Router } from "express";
-import { configFingerprint, operatorRoutes } from "../utils/eingang.ts";
-import type { config as Hermeskonfiguration } from "../config.ts";
+import { configFingerprint, operatorRoutes } from "../../utils/eingang.ts";
+import type { config as Hermeskonfiguration } from "../../config.ts";
 
 export const DEPLOY_INFO_PATH = "/api/admin/deploy-info";
 

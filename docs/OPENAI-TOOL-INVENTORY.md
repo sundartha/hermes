@@ -225,7 +225,7 @@ to an external party on at least one path is `true`, even if some invocations se
   - `openWorldHint: false` (O3) - own store only.
   - `idempotentHint` not set - read-only tool.
 - **check_inbox** (registered `src/mcp/mcp-tools.js#uiTool("check_inbox")`, REST `POST /api/inbox/poll`,
-  `src/routes/api-inbox.ts#router.post("/api/inbox/poll")`).
+  `src/posteingang/routen/api-inbox.ts#router.post("/api/inbox/poll")`).
   - `readOnlyHint: false` - in its default mode it marks every entry it returns as seen,
     except calls whose result is still being evaluated (`result_pending: true`)
     (`inboxSeenAt`, `src/posteingang/abruf-sql.ts#abrufen`); its description calls it "CONSUMING". With
@@ -237,7 +237,7 @@ to an external party on at least one path is `true`, even if some invocations se
     announces ("will NOT appear again").
   - `openWorldHint: false` (O3) - own store only.
   - `idempotentHint: false` - one call returns at most 20 unseen entries
-    (`src/routes/api-inbox.ts#INBOX_MAX_ENTRIES`) and marks those as seen that are no longer being evaluated. An identical
+    (`src/posteingang/routen/api-inbox.ts#INBOX_MAX_ENTRIES`) and marks those as seen that are no longer being evaluated. An identical
     second call therefore returns and marks the next entries (those reported as `remaining`)
     or calls that ended in between - each repeat can change state further.
   - `language` (optional) - the language the user writes in. The result texts and the action items
@@ -296,7 +296,7 @@ card round-trip there would let the call time out.
 ### Input fields of place_call
 
 The input schema is `src/mcp/mcp-tools.js#PLACE_CALL_REQUEST_SCHEMA`. Length limits per field are enforced server-side
-(`src/routes/_validation.ts#TEXT_LIMITS`); everything else in this section is the expected
+(`src/kundenkonto/routen/_validation.ts#TEXT_LIMITS`); everything else in this section is the expected
 content as the field description states it, not a server-side check.
 
 - `to` - the number to dial; checked by the outbound gates before dialling.

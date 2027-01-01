@@ -8,7 +8,6 @@ import {
   makeFixedWindowCounter,
   RATE_WINDOW_MS,
   RATE_SWEEP_INTERVAL_MS,
-  makeHealthzRoutes,
   uebernehmeBesucherAdresse,
   anfrageKennungMiddleware,
   anfrageMessung,
@@ -39,7 +38,7 @@ import {
 import { makeElevenLabsMeldungenRoute } from "./anrufe/routen/webhooks-elevenlabs-meldungen.ts";
 import { makeConsultRaised, makeOpeningWait } from "./consult/eingang.ts";
 import { makeReadRoutes } from "./anrufe/routen/api-read.ts";
-import { makeInboxRoutes } from "./routes/api-inbox.ts";
+import { makeInboxRoutes } from "./posteingang/routen/api-inbox.ts";
 import { makeBillingRoutes } from "./routes/api-billing.ts";
 import { makeCallRoutes } from "./anrufe/routen/api-calls.ts";
 import {
@@ -55,13 +54,14 @@ import {
   registerWellKnown,
   tenantOwnsCall,
 } from "./kundenkonto/eingang.ts";
-import { makeDeployInfoRoutes } from "./routes/api-deploy-info.ts";
+import { makeDeployInfoRoutes } from "./betrieb/routen/api-deploy-info.ts";
+import { makeHealthzRoutes } from "./betrieb/routen/healthz.ts";
 import { sendBootstrapAlertSms, sendeVorfall } from "./anrufe/eingang.ts";
-import { makeInternAnrufeLaufendRoutes } from "./routes/intern-anrufe-laufend.ts";
-import { makeInternAnrufpauseRoutes } from "./routes/intern-anrufpause.ts";
-import { makeInternStatusRoutes } from "./routes/intern-status.ts";
+import { makeInternAnrufeLaufendRoutes } from "./betrieb/routen/intern-anrufe-laufend.ts";
+import { makeInternAnrufpauseRoutes } from "./betrieb/routen/intern-anrufpause.ts";
+import { makeInternStatusRoutes } from "./betrieb/routen/intern-status.ts";
 import { makeMcpRoutes } from "./mcp/routen/mcp.js";
-import { bearerAbgewiesen } from "./routes/bearer-schluessel.ts";
+import { bearerAbgewiesen } from "./betrieb/routen/bearer-schluessel.ts";
 import { makeInternProbeMcpRoutes } from "./mcp/routen/intern-probe-mcp.js";
 import { wireWebLogin } from "./wiring/web-login.js";
 import { guardedBoot } from "./config.ts";

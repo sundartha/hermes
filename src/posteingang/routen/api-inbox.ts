@@ -1,8 +1,8 @@
 import { Router, type NextFunction, type Request, type Response } from "express";
-import { internalOnly, pruefeKoerper } from "../utils/eingang.ts";
+import { internalOnly, pruefeKoerper } from "../../utils/eingang.ts";
 import { z } from "zod";
-import type { UebersetzbarerAnruf } from "../begriffe/eingang.ts";
-import { sprachangabeField } from "../i18n/eingang.ts";
+import type { UebersetzbarerAnruf } from "../../begriffe/eingang.ts";
+import { sprachangabeField } from "../../i18n/eingang.ts";
 
 export const INBOX_MAX_ENTRIES = 20;
 

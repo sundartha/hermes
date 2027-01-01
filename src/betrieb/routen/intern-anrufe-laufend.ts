@@ -1,5 +1,5 @@
 import { Router, type Request, type Response } from "express";
-import { ANRUFE_LAUFEND_PATH, ANRUF_AKTIV, type GespeicherterAnruf, type classifyCallTime } from "../begriffe/eingang.ts";
+import { ANRUFE_LAUFEND_PATH, ANRUF_AKTIV, type GespeicherterAnruf, type classifyCallTime } from "../../begriffe/eingang.ts";
 import {
   AUTH_FAILED_GRUND,
   MS_PER_MINUTE,
@@ -11,7 +11,7 @@ import {
   fehlerText,
   innerhalbFrist,
   jetztMs,
-} from "../utils/eingang.ts";
+} from "../../utils/eingang.ts";
 import { bearerAbgewiesen } from "./bearer-schluessel.ts";
 
 export const DEPLOY_TOKEN_MIN_LENGTH = 32;
@@ -44,7 +44,7 @@ interface FruehwarnungQuelle extends WacheQuelle {
   laufendeAnrufBeginne: () => Promise<{ status: typeof ANRUF_AKTIV; answeredAt: string }[]>;
 }
 
-interface Fruehwarnung {
+export interface Fruehwarnung {
   webhooksAbgewiesen: number;
   anrufeUeberHoechstdauer: number;
 }

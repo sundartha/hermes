@@ -33,7 +33,7 @@ const UHR_MELDUNG =
   "Uhr als Wert übergeben: Fachlogik im Anrufbereich liest die Uhr nicht selbst (Date.now, new Date(), performance.now, setTimeout, setInterval, setImmediate, node:timers, sleep und defaultSetTimer aus utils/uhr-warten), sondern bekommt sie vom Aufrufer. Tests steuern die Zeit mit t.mock.timers oder einem übergebenen now-Wert.";
 const UHR_BESTAND = SELBSTPRUEFUNG.uhrBestand;
 const SPEICHER_ORDNER = ["store", "kundendaten", "anrufdaten", "nummern", "consult", "posteingang", "betrieb", "billing"];
-const UHR_QUELLEN_ORDNER = [...SPEICHER_ORDNER, "routes", "queue", "worker", "conversation", "anrufe/routen", "mcp/routen", "kundenkonto/routen"];
+const UHR_QUELLEN_ORDNER = [...SPEICHER_ORDNER, "routes", "queue", "worker", "conversation", "*/routen"];
 const UHR_QUELLEN_BESTAND = SELBSTPRUEFUNG.uhrQuellenBestand;
 const UHR_DATUM_REGEL = { selector: "NewExpression[callee.name='Date'][arguments.length=0]", message: UHR_MELDUNG };
 const SPEICHER_QUELLEN = SPEICHER_ORDNER.map((ordner) => `src/${ordner}/**/*.${ENDUNGEN}`);
@@ -330,7 +330,7 @@ const hermesBloecke = [
   {
     name: "hermes-modulweite-sammlung",
     files: [
-      ...["src/elevenlabs", "src/telephony", "src/routes", "src/mcp/routen", "src/kundenkonto/routen", "src/nummern", "src/anrufe", "src/begriffe"].map((ordner) => `${ordner}/**/*.${ENDUNGEN}`),
+      ...["src/elevenlabs", "src/telephony", "src/routes", "src/*/routen", "src/nummern", "src/anrufe", "src/begriffe"].map((ordner) => `${ordner}/**/*.${ENDUNGEN}`),
       `src/utils/ergebnis-oder-null.${ENDUNGEN}`,
       "src/kundenkonto/request-tenant.ts",
     ],
@@ -542,7 +542,7 @@ const HANDLER_EXPORT_SELECTOR = [
   "ExportSpecifier[exported.value=/Handler$/]",
 ].join(", ");
 const ROUTER_FORM_MELDUNG =
-  "Eine Route steht in Router-Form: `export function make<Name>Routes(…)` gibt einen `Router()` zurück (Muster: `src/routes/api-billing.ts`); Eingabe prüfst du mit einem Schema über den Helfer in `src/routes/_validation`.";
+  "Eine Route steht in Router-Form: `export function make<Name>Routes(…)` gibt einen `Router()` zurück (Muster: `src/posteingang/routen/api-inbox.ts`); Eingabe prüfst du mit einem Schema über den Helfer `pruefeKoerper`.";
 const CENT_SCHREIBSTELLEN = [`src/store/pg.${ENDUNGEN}`];
 const CENT_REGELN = [
   {
@@ -635,7 +635,7 @@ const dateiBloecke = [
   },
   {
     name: "route-in-router-form",
-    files: [`src/routes/**/*.${ENDUNGEN}`, `src/anrufe/routen/**/*.${ENDUNGEN}`, `src/mcp/routen/**/*.${ENDUNGEN}`, `src/kundenkonto/routen/**/*.${ENDUNGEN}`, "src/kundenkonto/request-tenant.ts"],
+    files: [`src/routes/**/*.${ENDUNGEN}`, `src/*/routen/**/*.${ENDUNGEN}`, "src/kundenkonto/request-tenant.ts"],
     rules: {
       "no-restricted-syntax": ["error", demeterRegel, ...ROUTE_REGELN],
     },
@@ -958,7 +958,7 @@ export default [
   },
   {
     name: "uhr-als-wert-quellen-routen",
-    files: [`src/routes/**/*.${ENDUNGEN}`, `src/anrufe/routen/**/*.${ENDUNGEN}`, `src/mcp/routen/**/*.${ENDUNGEN}`, `src/kundenkonto/routen/**/*.${ENDUNGEN}`, "src/kundenkonto/request-tenant.ts"],
+    files: [`src/routes/**/*.${ENDUNGEN}`, `src/*/routen/**/*.${ENDUNGEN}`, "src/kundenkonto/request-tenant.ts"],
     ignores: UHR_QUELLEN_BESTAND,
     rules: { "no-restricted-syntax": ["error", demeterRegel, ...ROUTE_REGELN, UHR_DATUM_REGEL] },
   },
