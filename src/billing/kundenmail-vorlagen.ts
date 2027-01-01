@@ -5,7 +5,7 @@ import { aboEnde, kuendigung, ruecknahme, tarifwechsel, zahlungsproblem } from "
 import { KUNDENBEREICH, absatz, betrag, enthaltenzeile, gestalteKundenmail, preiszeile, type Mailtext, type Sprache } from "./kundenmail-gestaltung.ts";
 import { minutenpaket } from "./kundenmail-minutenpaket.ts";
 import { hinweisAufRechtsanhang, rechtsanhang } from "./kundenmail-rechtsanhang.ts";
-import type { OffeneKundenmail } from "./kundenmail-lauf.ts";
+import type { OffeneKundenmail } from "./kundenmail-ablage.ts";
 
 interface VertragsDaten {
   sprache: Sprache;

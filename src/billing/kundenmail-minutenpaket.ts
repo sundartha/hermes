@@ -2,7 +2,7 @@ import { z } from "zod";
 import { datumFormat } from "./mail-hilfen.ts";
 import { KUNDENBEREICH, absatz, betrag, gestalteKundenmail, type Mailtext } from "./kundenmail-gestaltung.ts";
 import { hinweisAufRechtsanhang, rechtsanhang } from "./kundenmail-rechtsanhang.ts";
-import type { OffeneKundenmail } from "./kundenmail-lauf.ts";
+import type { OffeneKundenmail } from "./kundenmail-ablage.ts";
 
 const PAKET_DATEN = z.object({
   minuten: z.number().int().positive(),

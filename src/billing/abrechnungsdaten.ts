@@ -4,6 +4,7 @@ import { leseVerbindung, schreibVerbindung } from "../store/eingang.js";
 import { jetztDatum } from "../utils/eingang.ts";
 import type { StripeAbgleichSpeicher } from "./abgleich-ergebnis.ts";
 import { type Anrufkosten, macheAnrufkostenAblage } from "./anrufkosten-ablage.ts";
+import { type KundenmailAblage, makeKundenmailAblage } from "./kundenmail-ablage.ts";
 import { macheMinutenpaketAblage } from "./minutenpaket-ablage.ts";
 import type { GebuchterMonat } from "./nummernmonat.ts";
 import { gebuehrBuchen, nutzungGelesen, turnBuchen } from "./nutzung-ablage.ts";
@@ -28,11 +29,15 @@ interface Abrechnungsdaten extends MinutenpaketSpeicher {
   stripeEreignisRegister: StripeEreignisRegister;
   preisliste: Preisliste;
   anrufkosten: Anrufkosten;
+  kundenmailVormerken: KundenmailAblage["vormerken"];
+  kundenmailFreigeben: KundenmailAblage["freigeben"];
+  kundenmailVerwerfen: KundenmailAblage["verwerfen"];
 }
 
 export function macheAbrechnungsdaten({ runner, schreiber }: { runner: Laeufer; schreiber: Laeufer }): Abrechnungsdaten {
   const nutzungsereignisse = macheNutzungsereignisAblage({ runner, schreiber });
   const pakete = macheMinutenpaketAblage({ runner, schreiber });
+  const kundenmails = makeKundenmailAblage(schreiber);
   return {
     offeneSprachminuten: (seitIso) => offeneSprachminuten(runner, seitIso),
     trackUsage: (tenantId, tokens, cfg) =>
@@ -56,6 +61,9 @@ export function macheAbrechnungsdaten({ runner, schreiber }: { runner: Laeufer; 
     stripeEreignisRegister: makeStripeEreignisRegister(schreiber),
     preisliste: machePreislisteAblage(runner),
     anrufkosten: macheAnrufkostenAblage({ runner, schreiber }),
+    kundenmailVormerken: kundenmails.vormerken,
+    kundenmailFreigeben: kundenmails.freigeben,
+    kundenmailVerwerfen: kundenmails.verwerfen,
   };
 }
 

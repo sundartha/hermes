@@ -17,8 +17,6 @@ import {
 import { macheNachLaufendenSchreibern } from "./nach-laufenden-schreibern.ts";
 import { macheLesefrist } from "./lesefrist.ts";
 
-import { makeKundenmailAblage } from "./kundenmail-sql.ts";
-
 import { macheKalenderSql } from "./kalender-sql.js";
 
 import { macheAusfallSql } from "./ausfall-sql.ts";
@@ -61,10 +59,6 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
     newId: ops.newId,
     schreibeJeAnruf: schreibreihe.schreibeJeAnruf,
     nachLaufendenSchreibern: macheNachLaufendenSchreibern({ schreibvorgaenge, wache }),
-
-    kundenmailVormerken: makeKundenmailAblage(schreiber).vormerken,
-    kundenmailFreigeben: makeKundenmailAblage(schreiber).freigeben,
-    kundenmailVerwerfen: makeKundenmailAblage(schreiber).verwerfen,
 
     ausfallSql: () => ausfallSql,
   };

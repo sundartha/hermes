@@ -18,7 +18,7 @@ import { mitEinzelheiten } from "./abo-stand.ts";
 import { nacheinanderJeSchluessel, type SperreStore } from "./abrechnungs-sperre.ts";
 import { offenePaketeNachfuehren, type GutschriftDienste } from "./minutenpaket-gutschrift.ts";
 import { paketrestMitnehmen, type RestSpeicher } from "./minutenpaket-rest.ts";
-import type { KundenmailAuftrag } from "./kundenmail-lauf.ts";
+import type { KundenmailAuftrag, KundenmailFreigabe, KundenmailVerwurf } from "./kundenmail-ablage.ts";
 import { kontingentFuerTarif } from "./restminuten.ts";
 import { MS_PER_SECOND, jetztDatum, jetztMs, zaehleAboKonflikt } from "../utils/eingang.ts";
 
@@ -51,15 +51,8 @@ type Store = {
   setTenantGeo: (tenant: string, geo: ReturnType<typeof tenantGeoForCountry>) => Promise<unknown>;
   setSuspendedAtIfAbsent: (tenant: string) => Promise<unknown>;
   kundenmailVormerken: (auftrag: KundenmailAuftrag) => Promise<unknown>;
-  kundenmailVerwerfen: (verwurf: { thema: string; tenantId: string; aboKennung: string; jetzt: Date }) => Promise<unknown>;
-  kundenmailFreigeben: (freigabe: {
-    anlass: string;
-    tenantId: string;
-    aboKennung: string;
-    planSlug: string | null;
-    daten: Record<string, unknown>;
-    jetzt: Date;
-  }) => Promise<unknown>;
+  kundenmailVerwerfen: (verwurf: KundenmailVerwurf) => Promise<unknown>;
+  kundenmailFreigeben: (freigabe: KundenmailFreigabe) => Promise<unknown>;
   stripeEreignisRegister?: SperreStore["stripeEreignisRegister"];
   stripeAbgleich: Pick<StripeAbgleichSpeicher, "melde" | "uhr" | "ergebnisSeit" | "erledige" | "lage" | "vermerkeFehlversuch">;
 } & ActivationArgs["store"] &

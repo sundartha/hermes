@@ -185,10 +185,6 @@ export const {
 
   newId,
 
-  kundenmailVormerken,
-  kundenmailFreigeben,
-  kundenmailVerwerfen,
-
   faelligeFristen,
   setzeHoechstdauerFrist,
   setzeGeldFrist,
@@ -246,8 +242,6 @@ export { innerhalbVerbindungsfrist } from "../db/verbindungsfrist.ts";
 export { createPgPoolRunner };
 export { macheDatenbankzustand };
 export { speicherBereiche } from "./bereiche.js";
-
-export { kundenmailEintragen, makeKundenmailAblage } from "./kundenmail-sql.ts";
 
 export {
   ANBIETER,

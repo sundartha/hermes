@@ -78,6 +78,7 @@ export { mountWiderruf } from "./widerruf.ts";
 export { erlaubeWebsite } from "./widerruf-route.ts";
 export { fehlerKennung } from "./mail-hilfen.ts";
 export { gestalteKundenmail } from "./kundenmail-gestaltung.ts";
+export { kundenmailEintragen, makeKundenmailAblage } from "./kundenmail-ablage.ts";
 export { kundenmailLauf } from "./kundenmail-lauf.ts";
 export { makeStripeWebhookRoute } from "../routes/stripe-webhook.ts";
 export { minutenpaketAngebot } from "./minutenpaket-angebot.ts";

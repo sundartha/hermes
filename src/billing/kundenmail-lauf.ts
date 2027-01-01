@@ -1,61 +1,18 @@
 import { z } from "zod";
 import { jetztDatum } from "../utils/eingang.ts";
 import { fehlerKennung } from "./mail-hilfen.ts";
+import type { Festgeschrieben, KundenmailAblage, OffeneKundenmail, Ueberfaellig } from "./kundenmail-ablage.ts";
 import type { Anhang } from "./kundenmail-gestaltung.ts";
 import { VORLAGEN } from "./kundenmail-vorlagen.ts";
 
-export interface KundenmailAuftrag {
-  anlass: string;
-  thema?: string;
-  stand?: string;
-  tenantId: string;
-  aboKennung: string;
-  sprache: "de" | "en";
-  planSlug: string | null;
-  vertragsschlussAt: Date;
-  daten: Record<string, unknown>;
-  freigeben: boolean;
-  jetzt: Date;
-}
-
-export interface OffeneKundenmail extends Omit<KundenmailAuftrag, "freigeben" | "jetzt"> {
-  id: string;
-  empfaenger: string | null;
-  betreff: string | null;
-  text: string | null;
-  html: string | null;
-  anhang: Anhang | null;
-}
-
-type GescheiterteMail = Pick<OffeneKundenmail, "id" | "tenantId" | "anlass">;
-
-export interface KundenmailAblage {
-  vormerken: (auftrag: KundenmailAuftrag) => Promise<void>;
-  istEntfallen: (mail: OffeneKundenmail) => Promise<boolean>;
-  naechsteOffene: (jetzt: Date) => Promise<OffeneKundenmail | null>;
-  festschreiben: (mail: OffeneKundenmail, inhalt: Inhalt) => Promise<void>;
-  alsVersendetMerken: (mail: OffeneKundenmail, jetzt: Date, anbieterKennung: string | null) => Promise<void>;
-  ablegen: (mail: OffeneKundenmail, grund: string, jetzt: Date) => Promise<{ zuAlarmieren: boolean }>;
-  ueberfaelligeAlarmieren: (jetzt: Date, alarmieren: (mail: GescheiterteMail) => void) => Promise<void>;
-  abgelaufeneLoeschen: (jetzt: Date) => Promise<void>;
-}
-
 export interface KundenmailDienste {
-  ablage: KundenmailAblage;
+  ablage: Omit<KundenmailAblage, "vormerken" | "freigeben" | "verwerfen">;
   mailer: { sendMail: (mail: { to: string; subject: string; text: string; html: string | null; anhang: Anhang | null; idempotencyKey: string }) => Promise<unknown> } | null;
   alarmieren: (alarm: { prefix: string; detail: string }) => void;
   accounts: {
     accountByTenant: (tenantId: string) => Promise<{ email?: string | null } | null | undefined>;
     hatKonto: (tenantId: string) => Promise<boolean>;
   };
-}
-
-interface Inhalt {
-  empfaenger: string;
-  betreff: string;
-  text: string;
-  html: string | null;
-  anhang: Anhang | null;
 }
 
 export const ALARM_PRAEFIX = "[Hermes] Kundenmail nicht zugestellt: ";
@@ -77,7 +34,7 @@ async function empfaengerVon({ accounts }: KundenmailDienste, tenantId: string):
   throw Object.assign(new Error("Kein Empfänger"), { code: KEIN_EMPFAENGER });
 }
 
-async function inhaltVon(dienste: KundenmailDienste, auftrag: OffeneKundenmail): Promise<Inhalt> {
+async function inhaltVon(dienste: KundenmailDienste, auftrag: OffeneKundenmail): Promise<Festgeschrieben> {
   const { empfaenger, betreff, text, html, anhang } = auftrag;
   if (empfaenger && betreff && text) return { empfaenger, betreff, text, html, anhang };
   const vorlage = VORLAGEN[auftrag.anlass];
@@ -110,7 +67,7 @@ async function verschicken(dienste: KundenmailDienste, auftrag: OffeneKundenmail
   await ablage.alsVersendetMerken(auftrag, jetztDatum(), anbieterKennung(antwort));
 }
 
-function alarmiere({ alarmieren }: KundenmailDienste, { id, tenantId, anlass }: GescheiterteMail, zusatz = ""): void {
+function alarmiere({ alarmieren }: KundenmailDienste, { id, tenantId, anlass }: Ueberfaellig, zusatz = ""): void {
   alarmieren({ prefix: ALARM_PRAEFIX, detail: `id=${id} tenant=${tenantId} anlass=${anlass}${zusatz}` });
 }
 
