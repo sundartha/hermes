@@ -1,6 +1,5 @@
 import { z } from "zod";
 
-import { zeilenZuAnrufen } from "../anrufdaten/eingang.ts";
 import { ANRUF_AKTIV, type GespeicherterAnruf, USAGE_EVENT_KIND } from "../begriffe/eingang.ts";
 import { liesUeberAlleKunden } from "../db/ueber-alle-kunden.ts";
 import type { Laeufer } from "../kundendaten/eingang.ts";
@@ -14,6 +13,7 @@ const OFFENE_SQL = `SELECT call.*, EXISTS (SELECT 1 FROM usage_event
 const OFFENE = z.array(z.object({ ereignis_vorhanden: z.boolean() }).passthrough());
 
 export async function offeneSprachminuten(lesend: Laeufer, seitIso: string): Promise<OffenerAnruf<GespeicherterAnruf>[]> {
+  const { zeilenZuAnrufen } = await import("../anrufdaten/eingang.ts");
   const zeilen = OFFENE.parse(await liesUeberAlleKunden(lesend, OFFENE_SQL, { werte: [seitIso, USAGE_EVENT_KIND.VOICE_MINUTE, ANRUF_AKTIV] }));
   return zeilen.flatMap((zeile) =>
     zeilenZuAnrufen([zeile], [], []).map((call) => ({ call, ereignisVorhanden: zeile.ereignis_vorhanden })),
