@@ -10,7 +10,7 @@ test("publicCall aus der Fassade: interne Felder fallen weg, die Stimmenzahl ble
   const faelle = [
     [{ streamToken: "x", id: "c1" }, { id: "c1" }],
     [
-      { id: "c2", status: "done", actualCostMicroCents: 5, instanz: "i1" },
+      { id: "c2", status: "done", instanz: "i1" },
       { id: "c2", status: "done" },
     ],
     [
