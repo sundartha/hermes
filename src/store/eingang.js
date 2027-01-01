@@ -13,11 +13,11 @@ import { macheDatenbankzustand } from "./datenbankzustand-sql.ts";
 import { macheAnrufkostenFassade, makePostgresAnrufkosten } from "./anrufkosten-sql.ts";
 
 import { makePostgresLeitungsplaetze } from "./leitungsplaetze-pg.js";
-import { makePostgresAnrufstartMarker } from "./anrufstart-marker.js";
+import { makePostgresAnrufstartMarker } from "./anrufstart-marker.ts";
 import { makePostgresAnrufstartFehler } from "./anrufstart-fehler-sql.ts";
-import { makePostgresVorspannZustand } from "./vorspann-zustand.js";
-import { fristenEintraege, macheVorspannFristenSql } from "./vorspann-fristen-sql.js";
-import { macheFristenSql } from "./fristen-sql.js";
+import { makePostgresVorspannZustand } from "./vorspann-zustand.ts";
+import { fristenEintraege, macheVorspannFristenSql } from "./vorspann-fristen-sql.ts";
+import { macheFristenSql } from "./fristen-sql.ts";
 import { macheLeitungAuflegenSql } from "./leitung-auflegen-sql.ts";
 import { macheLeitungNachfrageSql } from "./leitung-nachfrage-sql.ts";
 import { macheTexteFassade, makePostgresTexteErzeugt } from "./texte-erzeugt.ts";
@@ -255,7 +255,19 @@ export { speicherBereiche } from "./bereiche.js";
 
 export { kundenmailEintragen, makeKundenmailAblage } from "./kundenmail-sql.ts";
 
-export { ANBIETER, AUSGEHEND_JE_KUNDE, LEITUNGSPLATZ_ENTSCHEIDUNG, WARTENDE_GESAMT, WARTENDE_JE_KUNDE, ladeGrenzen, makeLeitungsplaetze } from "./leitungsplaetze.js";
+export {
+  ANBIETER,
+  AUSGEHEND_JE_KUNDE,
+  BEDARF,
+  LEITUNGSPLATZ_ENTSCHEIDUNG,
+  WARTENDE_GESAMT,
+  WARTENDE_JE_KUNDE,
+  belegungAus,
+  entscheideAus,
+  entscheideEingehendAus,
+  entscheideWartendeAus,
+  ladeGrenzen,
+} from "./leitungsplaetze.js";
 export { makePostgresLeitungsplaetze, makePostgresAnrufstartMarker };
 
 export { PLATZART, PLATZ_FRIST_SQL, belegeAufVerbindung } from "./leitungsplaetze-pg.js";

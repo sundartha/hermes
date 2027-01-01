@@ -19,7 +19,8 @@ let makeLeitungsplaetze;
 
 before(async () => {
   schalteNebenkanaeleAb();
-  ({ speicher: { makeLeitungsplaetze } } = await oeffneFassadeAufTestdatenbank());
+  await oeffneFassadeAufTestdatenbank();
+  ({ makeLeitungsplaetze } = await import("../gemeinsam/leitungsplaetze-im-speicher.js"));
   ({ makeCallRoutes } = await import("../../src/anrufe/routen/api-calls.ts"));
 });
 

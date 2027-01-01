@@ -5,7 +5,7 @@ import express from "express";
 import { makePgTestStore } from "../pg-helpers.js";
 import { SESSION_COOKIE_NAME, webAuth, webAuthAllowPending, makeAccounts, makeSessions, signValue, mountSelfServiceRoutes } from "../../src/kundenkonto/eingang.ts";
 import { crossOriginRequest } from "../../src/utils/middleware.ts";
-import { promptLineRejection } from "../../src/routes/_validation.ts";
+import { promptLineRejection } from "../../src/kundenkonto/routen/_validation.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { eigeneNummerVerbinden } from "../helpers/eigene-nummer-verbinden.js";
 import { KONTINGENT_JE_TARIF } from "../helpers/freie-minuten.js";

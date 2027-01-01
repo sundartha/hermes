@@ -87,10 +87,11 @@ body:where([data-fuss="tafel"]) > :is(.borte, .fu) {
   }
 }
 
-/* Dieselben Kanten wie .wrap (grund.css). */
+/* --rand: dieselben Kanten wie .wrap (grund.css). --h: der Maßstab der Gäste (--hoch). */
 body:where([data-fuss="tafel"]) > :is(.borte, .fu) {
   --rand: max(1.5 * var(--e), 4.5vw, 50% - 46 * var(--e), env(safe-area-inset-left) + 0.5rem, env(safe-area-inset-right) + 0.5rem);
   --tuch: #efe7d8;
+  --h: calc((var(--tafel) + clamp(0px, var(--tafel) - 4 * var(--e), 0.75 * var(--e))) / 0.84);
 }
 
 /* Unter dem Seitenende zeigt Safari hinter seiner Leiste die Farbe von body. Solange das Seitenende im Bild ist
@@ -105,6 +106,12 @@ body.neu[data-fuss="tafel"][data-am-fuss] {
 body:where([data-fuss="tafel"]) > .borte {
   height: var(--tafel);
   background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 .25 0'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23n)'/%3E%3C/svg%3E"), var(--aubergine);
+}
+
+/* Auf den hellen Seiten (layouts/Unterseite.astro) sitzen die Gäste ganz vor dem Streifen, sonst wirken die Köpfe abgeschnitten.
+   Der höchste endet bei 0.839 * --h (--hoch minus Sockel), beim Überfahren bei 0.901, der Rest ist Luft. */
+body:where([data-fuss="tafel"]):has(.lesespalte) > .borte {
+  height: calc(0.96 * var(--h));
 }
 
 body:where([data-fuss="tafel"]) > .fu {
@@ -207,10 +214,10 @@ body:where([data-fuss="tafel"]) > .fu nav a[href^="mailto:"] {
    Die Bilder sind die Büsten der Geschichte, auf die Figur beschnitten und klein gerechnet (public/assets/home/gast-*.webp):
    --hoch ist ihre Höhe am alten Bild gemessen, damit alle im selben Maßstab bleiben, --seite ihr Seitenverhältnis,
    --mitte die Stelle, die über der Mitte des Platzes steht. Wer links sitzt, verdeckt den Hinterkopf des Nachbarn, nicht
-   der Nachbar sein Gesicht (--vorn). Die Köpfe ragen etwas über ihren Streifen in den Rand des Schlusses, nur nicht dort,
-   wo der Streifen am niedrigsten ist: Da stünde gleich die Preiszeile darüber. Antippen lässt sich nur die Karte. */
+   der Nachbar sein Gesicht (--vorn). Ist der Grund über dem Streifen dunkel, ragen die Köpfe etwas hinein, nur nicht dort,
+   wo der Streifen am niedrigsten ist: Auf der Startseite stünde da gleich die Preiszeile darüber. Antippen lässt sich nur
+   die Karte. */
 body:where([data-fuss="tafel"]) > .fu nav a::before {
-  --h: calc((var(--tafel) + clamp(0px, var(--tafel) - 4 * var(--e), 0.75 * var(--e))) / 0.84);
   --b: calc(var(--h) * var(--hoch) * var(--seite));
   --spalte: calc((100% - 2 * var(--rand) - var(--luecke) - var(--spalten-luecken) * var(--spalt)) / 6);
   content: "";

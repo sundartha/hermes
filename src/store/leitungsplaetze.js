@@ -1,5 +1,5 @@
 import { ANRUFSTART_WARTEFRIST_MAX_MS } from "../begriffe/eingang.ts";
-import { MS_PER_SECOND, jetztMs as zeitquelleMs } from "../utils/eingang.ts";
+import { MS_PER_SECOND } from "../utils/eingang.ts";
 
 export const ANBIETER = Object.freeze({ TELNYX: "telnyx", ELEVENLABS: "elevenlabs" });
 
@@ -66,58 +66,3 @@ export const belegungAus = (zeilen, { kapazitaet }) =>
     belegt: zeilen.filter((zeile) => zeile.anbieter === anbieter).length,
     kapazitaet: kapazitaet[anbieter],
   }));
-
-export function makeLeitungsplaetze({ jetztMs = zeitquelleMs } = {}) {
-  const zeilen = new Map();
-
-  const aktuelleZeilen = () => {
-    const jetzt = jetztMs();
-    for (const [schluessel, zeile] of zeilen) if (zeile.ablaufMs <= jetzt) zeilen.delete(schluessel);
-    return [...zeilen.values()];
-  };
-
-  const entscheide = (anfrage, grenzen) => entscheideAus(aktuelleZeilen(), anfrage, grenzen);
-
-  async function pruefenAusgehend(anfrage) {
-    const grenzen = await ladeGrenzen();
-    return entscheide(anfrage, grenzen);
-  }
-
-  async function belegenAusgehend({ callId, tenantId, weg, hoechstzahlKunde }) {
-    const grenzen = await ladeGrenzen();
-    const entscheidung = entscheide({ tenantId, weg, hoechstzahlKunde }, grenzen);
-    if (entscheidung !== LEITUNGSPLATZ_ENTSCHEIDUNG.FREI) return { entscheidung };
-    zeilen.delete(`${callId}|${WARTE_ANBIETER}`);
-    for (const anbieter of BEDARF[weg])
-      zeilen.set(`${callId}|${anbieter}`, { anbieter, callId, tenantId, ablaufMs: Infinity, richtung: RICHTUNG.AUSGEHEND });
-    return { entscheidung };
-  }
-
-  async function belegenEingehend({ callId, tenantId, weg }) {
-    for (const anbieter of BEDARF[weg])
-      zeilen.set(`${callId}|${anbieter}`, { anbieter, callId, tenantId, ablaufMs: Infinity, richtung: RICHTUNG.EINGEHEND });
-  }
-
-  function freigeben(callId) {
-    for (const [schluessel, zeile] of zeilen) if (zeile.callId === callId) zeilen.delete(schluessel);
-  }
-
-  async function belegung() {
-    const grenzen = await ladeGrenzen();
-    return belegungAus(aktuelleZeilen(), grenzen);
-  }
-
-  async function belegteAnrufe(callIds) {
-    const gesucht = new Set(callIds);
-    return new Set(
-      aktuelleZeilen()
-        .filter((zeile) => zeile.richtung !== RICHTUNG.WARTEND)
-        .map((zeile) => zeile.callId)
-        .filter((callId) => gesucht.has(callId)),
-    );
-  }
-
-  return { pruefenAusgehend, belegenAusgehend, belegenEingehend, freigeben, belegung, belegteAnrufe };
-}
-
-export const leitungsplaetze = makeLeitungsplaetze();

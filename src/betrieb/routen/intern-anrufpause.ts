@@ -1,7 +1,7 @@
 import { Router, type Response } from "express";
-import { ANRUFPAUSE_PATH } from "../begriffe/eingang.ts";
+import { ANRUFPAUSE_PATH } from "../../begriffe/eingang.ts";
 import { z } from "zod";
-import { audit, anrufpauseGilt, pruefeKoerper, HTTP_SERVICE_UNAVAILABLE, antworteFehler, type PausenSpeicher } from "../utils/eingang.ts";
+import { audit, anrufpauseGilt, pruefeKoerper, HTTP_SERVICE_UNAVAILABLE, antworteFehler, type PausenSpeicher } from "../../utils/eingang.ts";
 import { deployTokenAbgewiesen } from "./intern-anrufe-laufend.ts";
 
 const NICHT_GESPEICHERT = "persist_failed";

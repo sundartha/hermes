@@ -20,8 +20,7 @@ export const STAGING_BAU_SCHWELLE = 30;
 export const STAGING_SOFORT_PFADE = Object.freeze([
   "src/telephony/**",
   "src/routes/**",
-  "src/mcp/routen/**",
-  "src/kundenkonto/routen/**",
+  "src/*/routen/**",
   "src/kundenkonto/request-tenant.ts",
   "src/elevenlabs/**",
   "src/consult/**",

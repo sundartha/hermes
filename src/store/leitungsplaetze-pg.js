@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 import { LEITUNGSPLATZ_DB_FRIST_MS } from "../begriffe/eingang.ts";
 import {
   BEDARF,
@@ -12,7 +14,10 @@ import {
   ladeGrenzen,
 } from "./leitungsplaetze.js";
 import { inEigenerTransaktion, kundeFestlegen, inTransaktion as imSchrittOderTransaktion } from "../db/im-mandanten-arbeit.ts";
-import { loescheWecker, stelleWecker } from "../utils/eingang.ts";
+import { fehlerText, loescheWecker, stelleWecker } from "../utils/eingang.ts";
+
+const PLATZZEILEN = z.array(z.object({ anbieter: z.string(), callId: z.string(), tenantId: z.string(), richtung: z.string() }));
+const BELEGTE = z.array(z.object({ callId: z.string() }));
 
 const GRUND = "Eine Sperre fuer alle Kunden darf nur kurz gehalten werden";
 export const PLATZ_FRIST_SQL = `SELECT set_config('statement_timeout', $1, true), set_config('lock_timeout', $1, true)`;
@@ -40,21 +45,21 @@ export async function belegeAufVerbindung({ client, art, anfrage, grenzen }) {
   if (!(await verhindereEndeFallsAnrufLaeuft(client, anfrage.callId))) return LEITUNGSPLATZ_ENTSCHEIDUNG.ANBIETER_VOLL;
   await client.query(SPERRE_SQL);
   await client.query(ABGELAUFENE_LOESCHEN_SQL);
-  const { rows } = await client.query(ZEILEN_SQL);
+  const belegt = PLATZZEILEN.parse((await client.query(ZEILEN_SQL)).rows);
   const { callId, tenantId, weg, hoechstzahlKunde } = anfrage;
   if (art === PLATZART.WARTEND) {
-    const entscheidung = entscheideWartendeAus(rows, { tenantId });
+    const entscheidung = entscheideWartendeAus(belegt, { tenantId });
     if (entscheidung === LEITUNGSPLATZ_ENTSCHEIDUNG.FREI)
       await client.query(BELEGEN_SQL, [callId, tenantId, [WARTE_ANBIETER], WARTE_ABLAUF_S, RICHTUNG.WARTEND]);
     return entscheidung;
   }
   if (art === PLATZART.EINGEHEND) {
-    const entscheidung = entscheideEingehendAus(rows, { tenantId });
+    const entscheidung = entscheideEingehendAus(belegt, { tenantId });
     if (entscheidung === LEITUNGSPLATZ_ENTSCHEIDUNG.FREI)
       await client.query(BELEGEN_SQL, [callId, tenantId, BEDARF[weg], OHNE_ABLAUF, RICHTUNG.EINGEHEND]);
     return entscheidung;
   }
-  const entscheidung = entscheideAus(rows, { tenantId, weg, hoechstzahlKunde }, grenzen);
+  const entscheidung = entscheideAus(belegt, { tenantId, weg, hoechstzahlKunde }, grenzen);
   if (entscheidung === LEITUNGSPLATZ_ENTSCHEIDUNG.FREI) {
     await client.query(WARTEPLATZ_LOESCHEN_SQL, [callId, RICHTUNG.WARTEND]);
     await client.query(BELEGEN_SQL, [callId, tenantId, BEDARF[weg], OHNE_ABLAUF, RICHTUNG.AUSGEHEND]);
@@ -76,7 +81,7 @@ function macheInTransaktion(runner) {
 
   const spaetFreigeben = (client, callId) =>
     client.query(FREIGEBEN_SQL, [callId]).catch((fehler) => {
-      console.error("[leitungsplaetze] Platz nach spaetem COMMIT nicht freigegeben, bleibt bis zum Ende des Anrufs belegt:", fehler.message);
+      console.error("[leitungsplaetze] Platz nach spaetem COMMIT nicht freigegeben, bleibt bis zum Ende des Anrufs belegt:", fehlerText(fehler));
     });
 
   const inTransaktion = (arbeit, callId) => {
@@ -85,12 +90,14 @@ function macheInTransaktion(runner) {
     const frist = new Promise((aufgeloest, abgelehnt) => {
       timer = stelleWecker(() => {
         abbruch.abgelaufen = true;
-        abgelehnt(new Error(`Frist von ${LEITUNGSPLATZ_DB_FRIST_MS} ms ueberschritten`));
+        abgelehnt(new Error(`Frist von ${String(LEITUNGSPLATZ_DB_FRIST_MS)} ms ueberschritten`));
       }, LEITUNGSPLATZ_DB_FRIST_MS);
     });
     const lauf = transaktion(arbeit, abbruch, callId);
-    lauf.catch(() => {});
-    return Promise.race([lauf, frist]).finally(() => loescheWecker(timer));
+    lauf.catch(() => undefined);
+    return Promise.race([lauf, frist]).finally(() => {
+      loescheWecker(timer);
+    });
   };
   return inTransaktion;
 }
@@ -99,14 +106,14 @@ export function makePostgresLeitungsplaetze(runner) {
   const inTransaktion = macheInTransaktion(runner);
 
   const imZweifelVoll = (fehler) => {
-    console.error("[leitungsplaetze] Datenbank nicht erreichbar, ausgehend abgelehnt:", fehler.message);
+    console.error("[leitungsplaetze] Datenbank nicht erreichbar, ausgehend abgelehnt:", fehlerText(fehler));
     return { entscheidung: LEITUNGSPLATZ_ENTSCHEIDUNG.ANBIETER_VOLL };
   };
 
   async function pruefenAusgehend(anfrage) {
     try {
       const { rows } = await inTransaktion((client) => client.query(AKTUELLE_ZEILEN_SQL));
-      return entscheideAus(rows, anfrage, await ladeGrenzen());
+      return entscheideAus(PLATZZEILEN.parse(rows), anfrage, await ladeGrenzen());
     } catch (fehler) {
       return imZweifelVoll(fehler).entscheidung;
     }
@@ -128,7 +135,7 @@ export function makePostgresLeitungsplaetze(runner) {
 
   async function belegung() {
     const { rows } = await inTransaktion((client) => client.query(AKTUELLE_ZEILEN_SQL));
-    return belegungAus(rows, await ladeGrenzen());
+    return belegungAus(PLATZZEILEN.parse(rows), await ladeGrenzen());
   }
 
   async function belegteAnrufe(callIds) {
@@ -137,7 +144,7 @@ export function makePostgresLeitungsplaetze(runner) {
         client.query(BELEGTE_ANRUFE_SQL, [callIds, RICHTUNG.WARTEND]),
       ),
     );
-    return new Set(rows.map((zeile) => zeile.callId));
+    return new Set(BELEGTE.parse(rows).map((zeile) => zeile.callId));
   }
 
   return { pruefenAusgehend, belegenAusgehend, belegung, belegteAnrufe };

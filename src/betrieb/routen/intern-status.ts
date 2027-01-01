@@ -1,5 +1,5 @@
 import { Router, type Request, type Response } from "express";
-import { STATUS_PATH } from "../begriffe/eingang.ts";
+import { STATUS_PATH } from "../../begriffe/eingang.ts";
 import {
   AUTH_FAILED_GRUND,
   makeKeyedSingleFlight,
@@ -8,10 +8,10 @@ import {
   HTTP_SERVICE_UNAVAILABLE,
   innerhalbFrist,
   jetztMs,
-} from "../utils/eingang.ts";
+} from "../../utils/eingang.ts";
 import { bearerAbgewiesen } from "./bearer-schluessel.ts";
-import { fruehwarnung as spiegelFruehwarnung } from "./intern-anrufe-laufend.ts";
-import { AUSGEHEND_JE_KUNDE } from "../store/eingang.js";
+import { fruehwarnung as spiegelFruehwarnung, type Fruehwarnung } from "./intern-anrufe-laufend.ts";
+import { AUSGEHEND_JE_KUNDE } from "../../store/eingang.js";
 
 export const ANRUFE_KOPF = "x-hermes-anrufe";
 const STATUS_TOKEN_MIN_LENGTH = 32;
@@ -43,8 +43,6 @@ interface Statuskonfiguration extends Grenzkonfiguration {
   telephony?: { telnyxApiBase?: string; telnyxPublicKey?: string };
 }
 
-type Fruehwarnung = ReturnType<typeof spiegelFruehwarnung>;
-
 interface Abhaengigkeiten {
   config: Statuskonfiguration;
   store: Parameters<typeof spiegelFruehwarnung>[0] & { pruefeVerbindung: () => Promise<unknown> };
@@ -73,7 +71,7 @@ function eigeneAdresse(adresse: string | undefined, standard: string): boolean {
 }
 
 async function anrufLage(config: Statuskonfiguration): Promise<"gesperrt" | "attrappe" | "echt"> {
-  const { ELEVENLABS_API_BASE_STANDARD, TELNYX_API_BASE_STANDARD } = await import("../config.ts");
+  const { ELEVENLABS_API_BASE_STANDARD, TELNYX_API_BASE_STANDARD } = await import("../../config.ts");
   if (config.safety.outboundFrozen) return "gesperrt";
   const elevenLabs = config.voice?.elevenLabsOutbound?.apiBase;
   const telnyx = config.telephony?.telnyxApiBase;
@@ -82,7 +80,7 @@ async function anrufLage(config: Statuskonfiguration): Promise<"gesperrt" | "att
 }
 
 async function wirksameGrenzen({ safety, billing, store: anbieterPlaetze, auth }: Grenzkonfiguration) {
-  const { fristenEinstellungen } = await import("../config.ts");
+  const { fristenEinstellungen } = await import("../../config.ts");
   return {
     MAX_CALLS_PER_HOUR: safety.maxCallsPerHour,
     PER_TARGET_CALL_CAP: safety.perTargetCallCap,
@@ -113,7 +111,7 @@ export function makeInternStatusRoutes({
 
   async function zustand() {
     const datenbank = await innerhalbFrist(antwortet(probeDerDatenbank()), datenbankFristMs, () => undefined);
-    const { inboundSignatureVerifier } = await import("../telephony/registry.ts");
+    const { inboundSignatureVerifier } = await import("../../telephony/registry.ts");
     const telnyxSignaturSchluessel = inboundSignatureVerifier().schluesselGueltig(config.telephony?.telnyxPublicKey) ? "ok" : "fehlt";
     const grenzen = await wirksameGrenzen(config);
     return { datenbank, commit: config.server.deployedCommit, instanz: config.telemetry.telemetryInstanceId, telnyxSignaturSchluessel, grenzen, ...(await Promise.resolve(fruehwarnung())) };

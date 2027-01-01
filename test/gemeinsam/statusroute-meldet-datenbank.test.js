@@ -78,7 +78,7 @@ function datenbankStellen(verhalten = echteVerbindung) {
 }
 
 async function mitStatusroute(einstellung, aufruf) {
-  const { makeInternStatusRoutes } = await import("../../src/routes/intern-status.ts");
+  const { makeInternStatusRoutes } = await import("../../src/betrieb/routen/intern-status.ts");
   return mitStatusrouteMit({ speicher, makeInternStatusRoutes }, einstellung, aufruf);
 }
 

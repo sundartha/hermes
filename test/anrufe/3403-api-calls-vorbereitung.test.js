@@ -183,6 +183,7 @@ const TENANT = "T";
 schalteNebenkanaeleAb();
 const { speicher, db } = await oeffneFassadeAufTestdatenbank();
 await db.query("INSERT INTO tenant (id, status) VALUES ($1, 'active')", [TENANT]);
+const { makeLeitungsplaetze } = await import("../gemeinsam/leitungsplaetze-im-speicher.js");
 const { makeCallRoutes } = await import("../../src/anrufe/routen/api-calls.ts");
 
 let zielZaehler = 0;
@@ -232,7 +233,7 @@ async function mitRoute(t, { store = speicher, gates = [freieFahrt()], ...abhaen
     makeCallRoutes({
       ...vorspannDiAttrappe(),
       store,
-      leitungsplaetze: speicher.makeLeitungsplaetze(),
+      leitungsplaetze: makeLeitungsplaetze(),
       config: konfiguration(),
       audit: () => {},
       outboundGates: gates,

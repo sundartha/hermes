@@ -22,7 +22,7 @@ import {
 import { config, type MinutenJeTarif } from "../../config.ts";
 import { greetingTemplatesFor, PERSONA_STYLE_IDS, localeFor, nummerStatusText } from "../../i18n/eingang.ts";
 import type { kundendaten } from "../../kundendaten/eingang.ts";
-import { promptLineRejection } from "../../routes/_validation.ts";
+import { promptLineRejection } from "./_validation.ts";
 import { publicCall, upcomingCalendar } from "../../store/eingang.js";
 import {
   antworteFehler,

@@ -14,7 +14,7 @@ import {
   jetztMs,
   type Ergebnis,
 } from "../../utils/eingang.ts";
-import { validIdentity } from "../../routes/_validation.ts";
+import { validIdentity } from "./_validation.ts";
 import { checkSubAlreadyMerged } from "../onboard-guard.ts";
 import { geoLookupAdapter } from "../geo/registry.ts";
 import { resolveOnboardCountry, tenantGeoForCountry } from "../geo/resolve.ts";

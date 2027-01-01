@@ -166,7 +166,7 @@ nie gemessen.
   "Eingeschraenkte und besonders schutzwuerdige Daten") - nie wegen seines Zwecks. Beleg:
   `grep -ciE 'telemarket|advertis|cold.?call|sales|political|campaign|marketing' <datei>`
   liefert je Datei 0 in `src/anrufe/outbound-gates.ts` (Gate-Kette),
-  `src/anrufe/routen/api-calls.ts` (Anrufroute) und `src/routes/_validation.ts` (Eingabepruefung).
+  `src/anrufe/routen/api-calls.ts` (Anrufroute) und `src/kundenkonto/routen/_validation.ts` (Eingabepruefung).
   Gegenprobe mit demselben Muster:
   in `src/mcp/mcp-server-info.js`, wo die Anweisungstexte entstehen, liefert es Treffer; und
   `grep -ciE 'gate' <datei>` liefert in jeder der drei Dateien Treffer. Folgt ein Modell der
@@ -523,7 +523,7 @@ den Rahmen nur aus den Worten des Nutzers nimmt, prueft der Server nicht - er ka
 **Was darf der Agent?** Nur muendlich zusagen. Das Mandat oeffnet keinen Buchungs- oder
 Kalenderpfad (`src/elevenlabs/auftragstexte.ts#mandateText`).
 Werkzeugtext (place_call): "Through this the agent books NOTHING and gets NO calendar access - it only commits verbally to what the user allowed in advance."
-Der Rahmen ist auf 1000 Zeichen begrenzt (`src/routes/_validation.ts#TEXT_LIMITS["mandate.decide_freely"]`).
+Der Rahmen ist auf 1000 Zeichen begrenzt (`src/kundenkonto/routen/_validation.ts#TEXT_LIMITS["mandate.decide_freely"]`).
 
 **Ausserhalb des Rahmens.** Der Agent sagt nichts zu und nimmt eine Nachricht auf; eine
 Einstellung, die etwas anderes verspricht, gibt es nicht:
@@ -838,7 +838,7 @@ src/db/migrations/0001_ausgang.sql#audit_log | CREATE TABLE IF NOT EXISTS audit_
 src/kundenkonto/audit-store.ts#makeAuditStore | Append-only Audit-Log-Schreiber
 src/elevenlabs/precall-briefing.ts#briefingTool | const briefingTool
 src/elevenlabs/precall-briefing.ts#sanitizedBriefing | mandate: mandate.value
-src/routes/_validation.ts#TEXT_LIMITS["mandate.decide_freely"] | "mandate.decide_freely": 1000
+src/kundenkonto/routen/_validation.ts#TEXT_LIMITS["mandate.decide_freely"] | "mandate.decide_freely": 1000
 src/anrufe/outbound-weg.ts#outboundWegFuer | export function outboundWegFuer
 src/anrufe/routen/api-calls.ts#router.post("/api/calls") | const wahl = outboundWegFuer(
 src/elevenlabs/auftragstexte.ts#mandateText | function mandateText(mandate

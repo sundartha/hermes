@@ -1,13 +1,14 @@
 import { Router } from "express";
-import { HTTP_SERVICE_UNAVAILABLE } from "./http.ts";
 import {
+  HTTP_SERVICE_UNAVAILABLE,
   SCHADEN_EVENT_LOOP,
   SCHADEN_POOL,
   gemeldeterSchaden,
   macheStauPruefung,
+  monotonMs,
   starteLoopWache,
-} from "./lokale-gesundheit.ts";
-import { monotonMs } from "./zeitquelle.ts";
+} from "../../utils/eingang.ts";
+import type { Fruehwarnung } from "./intern-anrufe-laufend.ts";
 
 const HEALTHZ_PATH = "/healthz";
 
@@ -20,11 +21,6 @@ const HEALTHZ_SCHWELLEN = Object.freeze({
 });
 
 const MONOTONE_UHR = () => monotonMs();
-
-interface Fruehwarnung {
-  webhooksAbgewiesen: number;
-  anrufeUeberHoechstdauer: number;
-}
 
 interface Abhaengigkeiten {
   config: { server: { deployedCommit: string }; telemetry?: { telemetryInstanceId: string } };

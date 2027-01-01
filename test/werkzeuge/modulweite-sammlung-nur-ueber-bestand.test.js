@@ -15,7 +15,7 @@ const REGEL = "hermes/modulweite-sammlung";
 const BESTAND = "tools/basis/modulweite-sammlung.json";
 const meldungen = regelMeldungen(REGEL);
 
-const IN_DEN_ORDNERN = ["src/elevenlabs/registry.ts", "src/anrufe/call-lifecycle.ts", "src/routes/stripe-webhook.ts", "src/anrufe/routen/api-calls.ts"];
+const IN_DEN_ORDNERN = ["src/elevenlabs/registry.ts", "src/anrufe/call-lifecycle.ts", "src/routes/stripe-webhook.ts", "src/anrufe/routen/api-calls.ts", "src/betrieb/routen/intern-status.ts", "src/posteingang/routen/api-inbox.ts"];
 const WEITERE_ENDUNGEN = ["src/elevenlabs/neu.mts", "src/telephony/neu.mts", "src/routes/neu.mts", "src/telephony/neu.mjs", "src/telephony/neu.cts", "src/telephony/neu.cjs"];
 const AUSSERHALB = ["src/billing/abrechnung-nachholen.ts", "src/store/anruf-ende.ts"];
 const EINGEFRORENE_DATEI = "src/elevenlabs/erfunden.ts";
@@ -35,7 +35,7 @@ const ERLAUBTE_SAMMLUNGEN = [
   "export const neueSammlung = () => new Set<string>();\n",
 ];
 
-test("modulweite-sammlung: eine neue Map oder ein neues Set auf Modulebene unter elevenlabs, telephony, routes und anrufe/routen ist rot", async () => {
+test("modulweite-sammlung: eine neue Map oder ein neues Set auf Modulebene unter elevenlabs, anrufe, routes und in den routen-Ordnern der Bereiche ist rot", async () => {
   for (const datei of IN_DEN_ORDNERN) {
     for (const quelltext of NEUE_SAMMLUNGEN) {
       const gefunden = await meldungen(datei, quelltext);

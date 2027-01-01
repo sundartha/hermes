@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { config } from "../../src/config.ts";
-import { makeLeitungsplaetze } from "../../src/store/eingang.js";
+import { makeLeitungsplaetze } from "../gemeinsam/leitungsplaetze-im-speicher.js";
 import { makeConfigOverrides } from "../helpers.js";
 
 const FREI = "frei";
@@ -51,7 +51,7 @@ const telnyxBelegung = async (plaetze) => (await plaetze.belegung()).find((zeile
 
 test("Telnyx-Plaetze aus der Einstellung: ohne Angabe bekommen von 91 ausgehenden Telnyx-Anrufen 90 einen Platz, Kapazitaet 100", async () => {
   einstellungVorhanden();
-  const plaetze = makeLeitungsplaetze({ jetztMs: () => 0 });
+  const plaetze = makeLeitungsplaetze();
   const entscheidungen = await ausgehendeEntscheidungen(plaetze, 91, "telnyx");
   assert.deepEqual(entscheidungen, [...Array(90).fill(FREI), VOLL]);
   assert.equal((await telnyxBelegung(plaetze)).kapazitaet, STANDARD_PLAETZE);
@@ -77,7 +77,7 @@ const TABELLE = [
 for (const { name, einstellung, weg, erwartet, kapazitaet } of TABELLE) {
   test(`Telnyx-Plaetze aus der Einstellung: ${name}`, async () => {
     await mitEinstellung(einstellung, async () => {
-      const plaetze = makeLeitungsplaetze({ jetztMs: () => 0 });
+      const plaetze = makeLeitungsplaetze();
       assert.deepEqual(await ausgehendeEntscheidungen(plaetze, erwartet.length, weg), erwartet, `Entscheidungen fuer ${name}`);
       assert.equal((await telnyxBelegung(plaetze)).kapazitaet, kapazitaet, `telnyx meldet Kapazitaet ${kapazitaet}`);
     });
@@ -102,7 +102,7 @@ const RESERVE_TABELLE = [
 for (const { name, einstellung, erwartet, belegung } of RESERVE_TABELLE) {
   test(`Telnyx-Reserve fuer eingehende: ${name}`, async () => {
     await mitEinstellung(einstellung, async () => {
-      const plaetze = makeLeitungsplaetze({ jetztMs: () => 0 });
+      const plaetze = makeLeitungsplaetze();
       assert.deepEqual(await ausgehendeEntscheidungen(plaetze, erwartet.length, "telnyx"), erwartet, `Entscheidungen fuer ${name}`);
       await plaetze.belegenEingehend(anruf("ein", 1, "telnyx"));
       assert.deepEqual(await telnyxBelegung(plaetze), belegung);
@@ -126,7 +126,7 @@ const EINGEHEND_ZUERST_TABELLE = [
 for (const { name, einstellung, eingehend, belegung } of EINGEHEND_ZUERST_TABELLE) {
   test(`Telnyx-Reserve fuer eingehende: ${name}`, async () => {
     await mitEinstellung(einstellung, async () => {
-      const plaetze = makeLeitungsplaetze({ jetztMs: () => 0 });
+      const plaetze = makeLeitungsplaetze();
       await eingehendeBelegen(plaetze, eingehend);
       assert.deepEqual(await telnyxBelegung(plaetze), belegung, `eingehende gezaehlt fuer ${name}`);
       assert.deepEqual(await ausgehendeEntscheidungen(plaetze, 1, "telnyx"), [VOLL], `ausgehend fuer ${name}`);

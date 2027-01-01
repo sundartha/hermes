@@ -9,6 +9,7 @@ import { clickByText, findChrome, isShown, serveSite, startBrowser, statusExpect
 const CHROME = findChrome();
 const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 const PHONE = Object.freeze({ width: 402, height: 714, browserLanguage: "de-DE", touch: true });
+const PHONE_BARELY_SHORTER_THAN_UNKNOWN_ADDRESS = Object.freeze({ ...PHONE, height: 735 });
 const DESKTOP = Object.freeze({ width: 1440, height: 900, browserLanguage: "de-DE" });
 
 const AUBERGINE = "rgb(85, 34, 46)";
@@ -152,7 +153,7 @@ describe("Seiten mit dem Fuß der Startseite: Die Farbe neben der Seite, die Saf
   }
 
   test("Ist die Cookie-Frage beantwortet und die Seite für unbekannte Adressen am Handy nur noch wenig höher als das Fenster, ist die Fläche ganz oben aubergine und erst am Ende hell wie der Fuß", () =>
-    visit(UNKNOWN_ADDRESS, PHONE, async (tab) => {
+    visit(UNKNOWN_ADDRESS, PHONE_BARELY_SHORTER_THAN_UNKNOWN_ADDRESS, async (tab) => {
       assert.ok(await tab.evaluate(clickByText("[data-consent-root] button", NECESSARY_ONLY)), `In der Cookie-Frage fehlt der Knopf „${NECESSARY_ONLY}“`);
       await tab.until("Die Cookie-Frage ist weg", COOKIE_QUESTION_GONE);
       await tab.settle();
