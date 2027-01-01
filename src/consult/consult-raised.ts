@@ -150,7 +150,7 @@ function consultById(call: Anrufstand, consultId: string): Rueckfrage | null {
 
 function answeredFacts(call: Anrufstand, consult: Rueckfrage): string[] {
   const from = consult.answeredFactsFrom;
-  return from === undefined ? [] : keyFactsOf(call).slice(from, from + consult.answeredFacts);
+  return keyFactsOf(call).slice(from, from + consult.answeredFacts);
 }
 
 function beurteile({ call }: Lesung, consultId: string, { ageMs, stages }: { ageMs: number; stages: Stufen }): Ausgang | null {
