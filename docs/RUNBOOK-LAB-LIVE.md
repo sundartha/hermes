@@ -124,6 +124,16 @@ ohne die Var bricht der Build ab).
    - Die Ursache mit `git revert` auf einem eigenen Branch per Pull Request
      beheben; der Revert geht denselben Weg wie oben. Die Korrektur geht mit
      dem naechsten Handstart in die Produktion.
+   - **Vorfall anlegen:** Hat ein Mensch bestaetigt, dass der Fehler in der
+     Produktion war, ein Issue mit der Vorlage "Vorfall" anlegen.
+     `gh issue create` kennt das Formular nicht: Dort `--label vorfall` setzen
+     und die vier Beschriftungen aus `.github/ISSUE_TEMPLATE/vorfall.yml`
+     woertlich und in dieser Reihenfolge als `###`-Ueberschriften schreiben,
+     unter leere Felder `_No response_` wie beim Formular. Nach der Reparatur
+     ergaenzt die Sitzung, die repariert hat, beide PR-Nummern im Issue-Text:
+     Sie ersetzt `_No response_` und laesst die Ueberschriften stehen. Den
+     Verursacher belegt sie am Code; geht das nicht, traegt sie "unklar" ein,
+     statt zu raten.
 7. **Token wechseln** (`HERMES_DEPLOY_TOKEN`): neuen Wert an beiden Stellen
    eintragen (GitHub-Environment `produktion` und Render `Hermes`).
    Render uebernimmt den neuen Wert erst mit einem Deploy. Danach deployt Antonio den Commit, den
