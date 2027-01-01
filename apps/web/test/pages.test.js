@@ -43,7 +43,7 @@ const IN_BOTH_LANGUAGES = ["index.html", ...MARKETING_PAGES, ...LEGAL_PAGES, ...
 const ALL_PAGES = [...IN_BOTH_LANGUAGES, GERMAN_HOME, ...FOR_OPERATORS];
 
 function readDist(relativePath) {
-  return readFileSync(join(DIST_DIR, relativePath), "utf8");
+  return readFileSync(join(DIST_DIR, relativePath), "utf8").replaceAll("\u00AD", "");
 }
 
 after(() => removeBuild(workDir));
