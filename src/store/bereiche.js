@@ -6,8 +6,6 @@ import {
   hatKaufbareVorwahl,
 } from "../begriffe/eingang.ts";
 
-import { kontextAusKunde } from "./kunde-sql.ts";
-
 import { activeNumberFor, findActiveNumber, numberStatusFor } from "./views.ts";
 import {
   aktiveKundenOhneNummer,
@@ -222,10 +220,7 @@ export function speicherBereiche(speicher) {
       recordCostProfile: async (callId, profil) => speicher.recordCostProfile(callId, profil),
     },
     mandant: {
-      tenantContext: async (tenantId) => {
-        const kunde = await speicher.kundeOderRueckfall(tenantId);
-        return { ...kontextAusKunde(tenantId, kunde), profile: kunde.profile };
-      },
+      tenantContext: async (tenantId) => speicher.tenantContext(tenantId),
       kunde: async (tenantId) => speicher.kunde(tenantId),
     },
     mandantProfil: mandantProfilBereich(speicher),
