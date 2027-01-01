@@ -1,6 +1,62 @@
+import { z } from "zod";
+
+import type { Verbindung } from "../db/arbeitsschritt.ts";
 import { imMandantenArbeit } from "../db/im-mandanten-arbeit.ts";
 import { MS_PER_SECOND } from "../utils/eingang.ts";
+import type { Anweisung } from "./im-mandanten.ts";
 import { jeKundeMitFaelligem, wirfGesammelt } from "./kunde-mit-faelligem.ts";
+
+interface Laeufer {
+  withClient: <T>(arbeit: (client: Verbindung) => Promise<T>) => Promise<T>;
+}
+
+interface Ref {
+  tenantId: string;
+  callId: string;
+}
+
+interface Vorspannzeile {
+  calleeId: string | null;
+  token: string;
+  text: string;
+  stand: Record<string, number>;
+  aufgelegt: string[];
+  abgehoben: boolean;
+  elBeinId: string | null | undefined;
+}
+
+type NeueZeile = Ref & Pick<Vorspannzeile, "token" | "text"> & Partial<Pick<Vorspannzeile, "calleeId" | "stand" | "aufgelegt" | "abgehoben">> & { ttlMs: number };
+
+export interface VorspannZustandAblage {
+  anlegen: (zeile: NeueZeile) => Promise<void>;
+  raeumeAbgelaufene: () => Promise<void>;
+  leseText: (ref: Ref) => Promise<string | undefined>;
+  loesche: (ref: Ref) => Promise<void>;
+  lade: (ref: Ref) => Promise<Vorspannzeile | undefined>;
+  setzeCallee: (ref: Ref & { calleeId: string }) => Promise<string | undefined>;
+  beanspruecheAbgehoben: (ref: Ref) => Promise<boolean>;
+  beanspruecheMarke: (ref: Ref & { marke: string | undefined; ms: number }) => Promise<Record<string, number> | undefined>;
+  entnimm: (ref: Ref) => Promise<Vorspannzeile | undefined>;
+  speichere: (ref: Ref & { stand: Record<string, number>; aufgelegt?: string[] | undefined }) => Promise<void>;
+  legeAufgelegtAn: (ref: Ref & { bein: string | null | undefined }) => Promise<boolean>;
+}
+
+const STAND = z.record(z.string(), z.number());
+const TEXTE = z.array(z.object({ text: z.string() }));
+const ANGERUFENE = z.array(z.object({ callee_id: z.string() }));
+const STAENDE = z.array(z.object({ stand: STAND }));
+const ANSPRUCH = z.tuple([z.object({ beansprucht: z.boolean() })]);
+const ZEILEN = z.array(
+  z.object({
+    callee_id: z.string().nullable(),
+    token: z.string(),
+    text: z.string(),
+    stand: STAND,
+    aufgelegt: z.array(z.string()),
+    abgehoben: z.boolean(),
+    el_bein_id: z.string().nullish(),
+  }),
+);
 
 const ABGELAUFENE_LOESCHEN_SQL = `DELETE FROM vorspann_zustand WHERE expires_at <= now()`;
 const AUFRAEUMEN = {
@@ -24,13 +80,16 @@ const AUFGELEGT_ANLEGEN_SQL = `WITH alt AS (SELECT aufgelegt ? $2::text AS schon
   neu AS (UPDATE vorspann_zustand SET aufgelegt = aufgelegt || to_jsonb($2::text) WHERE call_id = $1 AND NOT aufgelegt ? $2::text RETURNING call_id)
   SELECT NOT COALESCE((SELECT schon FROM alt), false) AS beansprucht`;
 
-const zeileVon = (zeile) => zeile && { calleeId: zeile.callee_id, token: zeile.token, text: zeile.text, stand: zeile.stand, aufgelegt: zeile.aufgelegt, abgehoben: zeile.abgehoben, elBeinId: zeile.el_bein_id };
+const ersteZeile = (zeilen: unknown[]): Vorspannzeile | undefined => {
+  const [zeile] = ZEILEN.parse(zeilen);
+  return zeile && { calleeId: zeile.callee_id, token: zeile.token, text: zeile.text, stand: zeile.stand, aufgelegt: zeile.aufgelegt, abgehoben: zeile.abgehoben, elBeinId: zeile.el_bein_id };
+};
 
-export function makePostgresVorspannZustand({ runner, schreiber }) {
-  const imMandanten = (tenantId, anweisungen) =>
+export function makePostgresVorspannZustand({ runner, schreiber }: { runner: Laeufer; schreiber: Laeufer }): VorspannZustandAblage {
+  const imMandanten = (tenantId: string, anweisungen: Anweisung[]) =>
     schreiber.withClient((client) =>
       imMandantenArbeit(client, { tenantId }, async () => {
-        let rows = [];
+        let rows: unknown[] = [];
         for (const anweisung of anweisungen) ({ rows } = await client.query(...anweisung));
         return rows;
       }),
@@ -47,20 +106,20 @@ export function makePostgresVorspannZustand({ runner, schreiber }) {
       const { fehler } = await jeKundeMitFaelligem({ runner, schreiber }, AUFRAEUMEN);
       wirfGesammelt("Vorspann-Aufräumen", fehler);
     },
-    leseText: async ({ tenantId, callId }) => (await imMandanten(tenantId, [[TEXT_SQL, [callId]]]))[0]?.text,
+    leseText: async ({ tenantId, callId }) => TEXTE.parse(await imMandanten(tenantId, [[TEXT_SQL, [callId]]]))[0]?.text,
     loesche: async ({ tenantId, callId }) => {
       await imMandanten(tenantId, [[LOESCHEN_SQL, [callId]]]);
     },
-    lade: async ({ tenantId, callId }) => zeileVon((await imMandanten(tenantId, [[LADEN_SQL, [callId]]]))[0]),
-    setzeCallee: async ({ tenantId, callId, calleeId }) => (await imMandanten(tenantId, [[CALLEE_SQL, [callId, calleeId]]]))[0]?.callee_id,
+    lade: async ({ tenantId, callId }) => ersteZeile(await imMandanten(tenantId, [[LADEN_SQL, [callId]]])),
+    setzeCallee: async ({ tenantId, callId, calleeId }) => ANGERUFENE.parse(await imMandanten(tenantId, [[CALLEE_SQL, [callId, calleeId]]]))[0]?.callee_id,
     beanspruecheAbgehoben: async ({ tenantId, callId }) => (await imMandanten(tenantId, [[ABGEHOBEN_SQL, [callId]]])).length === 1,
     beanspruecheMarke: async ({ tenantId, callId, marke, ms }) =>
-      (await imMandanten(tenantId, [[MARKE_SQL, [callId, marke, ms]]]))[0]?.stand,
-    entnimm: async ({ tenantId, callId }) => zeileVon((await imMandanten(tenantId, [[ENTNEHMEN_SQL, [callId]]]))[0]),
+      STAENDE.parse(await imMandanten(tenantId, [[MARKE_SQL, [callId, marke, ms]]]))[0]?.stand,
+    entnimm: async ({ tenantId, callId }) => ersteZeile(await imMandanten(tenantId, [[ENTNEHMEN_SQL, [callId]]])),
     speichere: async ({ tenantId, callId, stand, aufgelegt }) => {
       await imMandanten(tenantId, [[SPEICHERN_SQL, [callId, JSON.stringify(stand), aufgelegt && JSON.stringify(aufgelegt)]]]);
     },
-    legeAufgelegtAn: async ({ tenantId, callId, bein }) => (await imMandanten(tenantId, [[AUFGELEGT_ANLEGEN_SQL, [callId, bein]]]))[0].beansprucht,
+    legeAufgelegtAn: async ({ tenantId, callId, bein }) => ANSPRUCH.parse(await imMandanten(tenantId, [[AUFGELEGT_ANLEGEN_SQL, [callId, bein]]]))[0].beansprucht,
   };
 }
 
