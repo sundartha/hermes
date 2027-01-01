@@ -117,7 +117,6 @@ const WORT_NUR_IN_EINTRAEGE = [
       "src/store/eingang.js",
       "src/store/kundenkennzahlen-sql.ts",
       "src/begriffe/sprache-zeit.js",
-      "src/store/pg.js",
       "src/store/state-ops.js",
       "src/kundendaten/stammdaten.ts",
     ],
@@ -127,13 +126,13 @@ const WORT_NUR_IN_EINTRAEGE = [
   {
     name: "trunk-beleg-felder",
     nurIn: [
-      "src/store/nummern-lesen.ts",
-      "src/store/nummern-schreiben.ts",
+      "src/nummern/nummern-lesen.ts",
+      "src/nummern/nummern-schreiben.ts",
       "src/begriffe/nummern.ts",
       "src/begriffe/inbound-path-decision.js",
     ],
     meldung:
-      "Die Beleg-Felder des Inbound-Trunks stehen nur im Store und in der Weiche (IEX-A8). Andere Module lesen und schreiben sie über die Store-Operationen (trunkBelegSetzen, trunkBelegLoeschen).",
+      "Die Beleg-Felder des Inbound-Trunks stehen nur in den Nummern-Abfragen und in der Weiche (IEX-A8). Andere Module lesen und schreiben sie über den zusammengesetzten store (trunkBelegSetzen, trunkBelegLoeschen).",
   },
   {
     name: "anthropic-vokabular",
@@ -280,7 +279,10 @@ const MONAT_MODUL = "src/utils/month.ts";
 const ERGEBNIS_MODUL = "src/utils/ergebnis.ts";
 const SPEICHER_FASSADE = {
   fassade: "src/store/eingang.js",
-  speicher: [{ datei: "src/store/pg.js", fabrik: "makePgStore" }],
+  speicher: [
+    { datei: "src/store/pg.js", fabrik: "makePgStore" },
+    { datei: "src/store/anruf-speicher.ts", fabrik: "macheAnrufSpeicher" },
+  ],
   dazu: [
     { datei: "src/kundendaten/eingang.ts", fabrik: "macheKundendaten" },
     { datei: "src/anrufdaten/eingang.ts", fabrik: "macheAnrufdaten" },

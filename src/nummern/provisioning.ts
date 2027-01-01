@@ -1,21 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { provisionNumber, richteNummerEin, type KaufSchreiben } from "./onboarding.ts";
+import type { KaufAnspruch, KaufAnspruchEingabe } from "./nummernkauf-anspruch.ts";
 import { NUMBER_STATUS, KAUF_LAEUFT_STATUS, type GespeicherteNummer } from "../begriffe/eingang.ts";
 
 type ProvisionArgs = Parameters<typeof provisionNumber>;
 type ProvisionDeps = ProvisionArgs[1];
 type ProvisionAuftrag = ProvisionArgs extends [unknown, unknown, infer Auftrag] ? Auftrag : never;
 
-interface KaufAnspruchEingabe {
-  tenantId: string;
-  numberId: string;
-  lauf: string;
-}
-
-export interface Nummernkauf extends KaufSchreiben {
-  kaufBeanspruchen: (eingabe: KaufAnspruchEingabe) => Promise<boolean>;
-  kaufFreigeben: (eingabe: KaufAnspruchEingabe) => Promise<void>;
-}
+export type Nummernkauf = KaufSchreiben & KaufAnspruch;
 
 interface ProvisionJob {
   payload: { numberId: string };

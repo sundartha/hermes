@@ -2,7 +2,6 @@ import { abfragefristAnRolleSetzen } from "../db/abfragefrist.ts";
 import { laufendeAdresse } from "../utils/eingang.ts";
 import { createPgPoolRunner, mitDirekterVerbindung } from "./pg-runner.js";
 import { macheLaufendeVerbindung } from "./verbindung.ts";
-import { macheSchreibreihe } from "./schreibreihe.ts";
 import { macheSchreibvorgaenge } from "./schreibvorgaenge.ts";
 import { macheSpeicherSperre } from "./sperre.js";
 import {
@@ -10,8 +9,6 @@ import {
   makeInstanzTakt,
 } from "./instanz-besitz.js";
 import { macheDatenbankzustand } from "./datenbankzustand-sql.ts";
-
-import { macheWacheRegister } from "./wache-register.ts";
 
 import { macheAnrufkostenFassade, makePostgresAnrufkosten } from "./anrufkosten-sql.ts";
 import { makePostgresPreisliste } from "./preisliste-sql.ts";
@@ -30,10 +27,8 @@ import { macheAnrufStaende } from "./anruf-stand-sql.ts";
 import { macheTagessummen } from "./tagessummen-sql.ts";
 import { macheKundenkennzahlen } from "./kundenkennzahlen-sql.ts";
 
-async function oeffnePgSpeicher(makePgStore, { runner, schreibvorgaenge, direkt }) {
-  const wache = macheWacheRegister();
-  const schreibreihe = macheSchreibreihe(schreibvorgaenge);
-  const store = makePgStore(runner, { wache, schreibvorgaenge, schreibreihe });
+async function oeffnePgSpeicher(macheSpeicher, { runner, schreibvorgaenge, direkt }) {
+  const store = macheSpeicher(runner, { schreibvorgaenge });
   await direkt(async (startRunner) => {
     await startRunner.withClient(abfragefristAnRolleSetzen);
     await store.init(startRunner);
@@ -56,7 +51,7 @@ export const eigeneKennung = async () => (await import("./eigene-kennung.ts")).E
 
 async function createPgBackend() {
   const [{ config }, kennung] = await Promise.all([import("../config.ts"), eigeneKennung()]);
-  const { makePgStore } = await import("./pg.js");
+  const { macheSpeicher } = await import("./pg.js");
   const { leiteSchluesselAb, makeWebhookZustellung, planeLoeschtakt } = await import("./webhook-zustellung.js");
   const startSperre = await import("./start-sperre.js");
   const { makeStripeEreignisRegister } = await import("./stripe-ereignis-register.js");
@@ -65,7 +60,7 @@ async function createPgBackend() {
   const direkt = (arbeit) => mitDirekterVerbindung(config.store.databaseUrl, arbeit);
   const schreibvorgaenge = macheSchreibvorgaenge();
   const schreiber = schreibvorgaenge.laeufer(runner);
-  const store = await oeffnePgSpeicher(makePgStore, { runner, schreibvorgaenge, direkt });
+  const store = await oeffnePgSpeicher(macheSpeicher, { runner, schreibvorgaenge, direkt });
   const zustellungsSchluessel = leiteSchluesselAb(config.auth.webhookZustellungSecret);
   const webhookZustellung = zustellungsSchluessel
     ? makeWebhookZustellung({ runner: schreiber, schluessel: zustellungsSchluessel })
@@ -316,12 +311,6 @@ export const {
   finishCallLookup,
   pruneOldData,
 
-  aktiveNummerVorhanden,
-  alleNummern,
-  nummernbildVon,
-  seedBootstrapNumber,
-  bootstrapTenant,
-
   trackUsage,
   usageOf,
   addResearchFeeCostCents,
@@ -391,14 +380,6 @@ export const {
   kundenkennzahlen,
   kundenkennzahlenFesthalten,
 } = backend;
-
-export function nummernSql() {
-  return backend.nummernSql();
-}
-
-export function nummernkaufSql() {
-  return backend.nummernkaufSql();
-}
 
 export function bewachteAnrufe() {
   return backend.bewachteAnrufe();
@@ -493,9 +474,10 @@ export {
 
 export { arbeitGehoertLebenderFremder } from "./zustand/besitz.js";
 
-export { bisZeitpunkt } from "../db/antwortfrist.ts";
+export { bisZeitpunkt, geltendeFristMs } from "../db/antwortfrist.ts";
 export { mitSchritten } from "../db/arbeitsschritt.ts";
-export { imMandantenArbeit, inEigenerTransaktion } from "../db/im-mandanten-arbeit.ts";
+export { imMandantenArbeit, inEigenerTransaktion, kundeFestlegen } from "../db/im-mandanten-arbeit.ts";
+export { innerhalbVerbindungsfrist } from "../db/verbindungsfrist.ts";
 export { createPgPoolRunner };
 export { macheDatenbankzustand };
 export { speicherBereiche } from "./bereiche.js";

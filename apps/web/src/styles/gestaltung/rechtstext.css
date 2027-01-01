@@ -278,16 +278,11 @@ body:has(.rt) > .kopf {
   margin-inline: auto;
 }
 
-/* Sätze stehen im Blocksatz. Kein text-wrap: pretty: Safari trennt damit keine Silben mehr, dann reißen große Lücken. Die kurzen Angaben im Impressum (Anschrift, Telefon) bleiben linksbündig, dort risse er Lücken. */
+/* Sätze stehen im Blocksatz und trennen nur an den Stellen aus lib/silben.js, damit jeder Browser gleich umbricht. Kein text-wrap: pretty: Safari trennt damit keine Silben mehr, dann reißen große Lücken. Die kurzen Angaben im Impressum (Anschrift, Telefon) bleiben linksbündig, dort risse er Lücken. */
 .rt:not(.rt-imprint) .rechtstext :is(p, li),
 .rt-imprint section:last-of-type .rechtstext p {
   text-align: justify;
-  hyphens: auto;
-}
-
-/* Ein unsichtbares Wort: Chrome trennt das letzte Wort eines Absatzes nie und reißt lieber die Zeile davor auseinander. */
-.rt-satzende::after {
-  content: " \200b";
+  hyphens: manual;
 }
 
 /* Der Innenabstand macht einen Verweis in der Zeile mindestens 24 px hoch, ohne die Zeilen zu verschieben. */

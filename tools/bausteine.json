@@ -100,13 +100,19 @@
         "src/db/"
       ],
       "eingaenge": [
-        "src/store/eingang.js"
+        "src/store/eingang.js",
+        "src/db/ueber-alle-kunden.ts"
       ],
       "innereien": [
         {
           "pfad": "src/store/",
           "nurAus": ["src/store/"],
           "weg": "Innereien aus src/store/ nicht direkt importieren, sondern über die Speicher-Fassade src/store/eingang.js."
+        },
+        {
+          "pfad": "src/db/ueber-alle-kunden.ts",
+          "nurAus": ["src/store/", "src/db/", "src/nummern/ueber-alle-kunden.ts"],
+          "weg": "Lesen über alle Kunden nur mit festen Abfragen in einer hier namentlich genannten Datei, bei den Nummern src/nummern/ueber-alle-kunden.ts."
         }
       ],
       "nutzt": [],
@@ -115,7 +121,6 @@
         "^src/store/tagessummen\\.[jt]s$",
         "^src/store/tote-zeilen\\.[jt]s$",
         "^src/store/kundenkennzahlen\\.[jt]s$",
-        "^src/store/zustand/nummern\\.[jt]s$",
         "^src/db/(arbeitsschritt-regeln|migrationen-lesen)\\.[jt]s$"
       ]
     },
@@ -234,7 +239,7 @@
     },
     {
       "baustein": "nummern",
-      "zweck": "Nummern bestellen, binden und freigeben. Besitzt die Bindungen der Plattform-Nummern (Tabelle `platform_number_use`), jede Abfrage darauf gehört hierher. Kauf, Kaufaufträge, Ansicht, Freigabe, Tausch und Leitungsbeleg einer Nummer stehen in `macheNummerndaten`; der Start setzt sie mit dem Speicher zu einem `store` zusammen. Andere Bausteine importieren nur aus dem Eingang `src/nummern/eingang.ts`.",
+      "zweck": "Nummern bestellen, binden und freigeben. Besitzt Nummern, Kaufaufträge und die Bindungen der Plattform-Nummern (Tabellen `number`, `provisioning_job` und `platform_number_use`), jede Abfrage darauf gehört hierher. Über alle Kunden liest nur `src/nummern/ueber-alle-kunden.ts`; Felder am Kunden schreibt `src/kundendaten` auf der laufenden Verbindung. Kauf, Kaufaufträge, Ansicht, Freigabe, Tausch und Leitungsbeleg einer Nummer stehen in `macheNummerndaten`; der Start setzt sie mit dem Speicher zu einem `store` zusammen. Andere Bausteine importieren nur aus dem Eingang `src/nummern/eingang.ts`.",
       "quellen": [
         "src/nummern/"
       ],
@@ -243,7 +248,7 @@
       ],
       "nutzt": ["abrechnung", "elevenlabs"],
       "fachlogik": [
-        "^src/nummern/(nummern-loeschauswahl|nummern-regeln|nummernkauf-regeln)\\.[jt]s$"
+        "^src/nummern/(ersatz-regeln|nummern-loeschauswahl|nummern-regeln|nummernkauf-regeln)\\.[jt]s$"
       ]
     },
     {
@@ -401,9 +406,6 @@
     "src/routes/intern-anrufpause.js",
     "src/routes/intern-status.js",
     "src/server.js",
-    "src/store/aktive-anrufe-sql.js",
-    "src/store/anruf-nummern-sql.js",
-    "src/store/anruf-suche-sql.js",
     "src/store/anrufe.js",
     "src/store/anrufpause-sql.js",
     "src/store/anrufstart-marker.js",

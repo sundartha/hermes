@@ -13,7 +13,7 @@ import { ohneZeitpunkt, pruefeZeitpunkt } from "../db/antwortfrist.ts";
 import type { Verbindung } from "../db/arbeitsschritt.ts";
 import { inEigenerTransaktion, kundeFestlegen } from "../db/im-mandanten-arbeit.ts";
 import { fehlerText } from "../utils/eingang.ts";
-import { AKTIVE_SQL } from "./aktive-anrufe-sql.js";
+import { AKTIVE_SQL } from "./aktive-anrufe-sql.ts";
 import { zaehleAusgehendMitVerbindung } from "./ausgehende-zaehlen-sql.ts";
 import { PLATZART, PLATZ_FRIST_SQL, belegeAufVerbindung } from "./leitungsplaetze-pg.js";
 import { LEITUNGSPLATZ_ENTSCHEIDUNG, ladeGrenzen } from "./leitungsplaetze.js";

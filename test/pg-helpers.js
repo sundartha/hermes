@@ -236,7 +236,7 @@ export const liesUeberAlleKunden = (...angaben) => pgSpeicher.liesUeberAlleKunde
 export { BOOTSTRAP_TENANT_ID };
 
 export function makePgStore(runner, { schreibvorgaenge = macheSchreibvorgaenge(), einstellungenFristMs, kennung, ...optionen } = {}) {
-  const speicher = pgSpeicher.makePgStore(runner, { ...optionen, einstellungenFristMs, schreibvorgaenge });
+  const speicher = pgSpeicher.macheSpeicher(runner, { ...optionen, einstellungenFristMs, schreibvorgaenge });
   speicher.withStoreLock = macheSpeicherSperre();
   const { nachLaufendenSchreibern } = speicher;
   const leseVerbindung = runner;

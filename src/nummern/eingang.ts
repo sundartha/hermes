@@ -2,15 +2,19 @@ import type { AbgleichAbhaengigkeiten } from "../billing/eingang.ts";
 import { kundendaten } from "../kundendaten/eingang.ts";
 import {
   bewachteAnrufe,
+  eigeneKennung,
   leseVerbindung,
   numberHasActiveCall,
-  nummernkaufSql,
-  nummernSql,
   schreibVerbindung,
   withStoreLock,
 } from "../store/eingang.js";
+import { macheErsatzAnfordern } from "./ersatz-anfordern.ts";
 import { macheNummernAblage, type NummernAblage, type Speicherzugang } from "./nummern-ablage.ts";
+import { macheNummernLesen } from "./nummern-lesen.ts";
+import { macheNummernSchreiben } from "./nummern-schreiben.ts";
 import { macheNummernkaufAblage, type Kaufzugang, type NummernkaufAblage } from "./nummernkauf-ablage.ts";
+import { macheNummernkaufAnspruch } from "./nummernkauf-anspruch.ts";
+import { macheNummernkaufSchreiben } from "./nummernkauf-schreiben.ts";
 import { machePlattformNutzung, type PlattformNutzung, type Verbindungen } from "./plattform-nutzung.ts";
 import { gebeFehlgeschlageneNummernFrei, releaseTenantNumbersOnErase } from "./release-reconcile.ts";
 
@@ -58,32 +62,54 @@ export const nummernFreigabe = {
   releaseTenantNumbersOnErase,
 } satisfies NonNullable<AbgleichAbhaengigkeiten["deps"]["nummernFreigabe"]>;
 
+interface Zugang extends Verbindungen, Speicherzugang {
+  kundendaten: Speicherzugang["kundendaten"] & Kaufzugang["kundendaten"];
+  eigeneKennung: () => Promise<string>;
+  fristMs?: number | undefined;
+}
+
 export function macheNummerndaten({
   lesend,
   schreibend,
   kundendaten,
-  nummernSql,
-  nummernkaufSql,
+  eigeneKennung,
+  fristMs,
   bewachteAnrufe,
   numberHasActiveCall,
   withStoreLock,
-}: Verbindungen & Speicherzugang & Kaufzugang): PlattformNutzung & NummernAblage & NummernkaufAblage {
+}: Zugang): PlattformNutzung & NummernAblage & NummernkaufAblage {
   const plattformNutzung = machePlattformNutzung({ lesend, schreibend });
+  const lesen = macheNummernLesen({ lesend, fristMs });
+  const schreiben = macheNummernSchreiben({ schreibend, eigeneKennung });
   const ablage = macheNummernAblage({
     kundendaten,
-    nummernSql,
-    nummernkaufSql,
+    lesen,
+    schreiben,
+    ersatzAnfordern: macheErsatzAnfordern(schreibend).ersatzAnfordern,
     bewachteAnrufe,
     numberHasActiveCall,
     withStoreLock,
     plattformBindungenLesen: plattformNutzung.plattformBindungenLesen,
     eigenePlattformBindungenSchliessen: plattformNutzung.eigenePlattformBindungenSchliessen,
   });
-  const kauf = macheNummernkaufAblage({ kundendaten, nummernSql, nummernkaufSql });
+  const kauf = macheNummernkaufAblage({
+    kundendaten,
+    lesen,
+    schreiben,
+    anspruch: macheNummernkaufAnspruch(schreibend),
+    kaufschritte: macheNummernkaufSchreiben(schreibend),
+  });
   return {
     plattformBindungenLesen: plattformNutzung.plattformBindungenLesen,
     plattformBindungenAbgleichen: plattformNutzung.plattformBindungenAbgleichen,
     eigenePlattformBindungenSchliessen: plattformNutzung.eigenePlattformBindungenSchliessen,
+    nummernbildVon: ablage.nummernbildVon,
+    alleNummern: ablage.alleNummern,
+    aktiveNummerVorhanden: ablage.aktiveNummerVorhanden,
+    ersatzSpurEintragen: ablage.ersatzSpurEintragen,
+    ersatzSpurEntfernen: ablage.ersatzSpurEntfernen,
+    seedBootstrapNumber: ablage.seedBootstrapNumber,
+    bootstrapTenant: ablage.bootstrapTenant,
     numberRecordByE164: ablage.numberRecordByE164,
     aktiveNummerVon: ablage.aktiveNummerVon,
     aktiveNummern: ablage.aktiveNummern,
@@ -120,8 +146,7 @@ export const nummerndaten = macheNummerndaten({
   lesend: leseVerbindung,
   schreibend: schreibVerbindung,
   kundendaten,
-  nummernSql,
-  nummernkaufSql,
+  eigeneKennung,
   bewachteAnrufe,
   numberHasActiveCall,
   withStoreLock,

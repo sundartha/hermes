@@ -574,6 +574,152 @@ function lineBreakTests(visit) {
   }
 }
 
+const PHONE_UPRIGHT = Object.freeze({ width: 402, height: 714 });
+const WIDEST_GAP_PX = 28;
+const CALM_GAP_PX = 15;
+const MOST_RESTLESS_PERCENT = 3;
+const PHONE_WIDTHS = [{ width: 336 }, { width: 360 }, { width: 400 }, { width: 404 }, { width: 440 }];
+const PERCENT = 100;
+
+function widestGapPerLine() {
+  const invisible = ["\u00AD", "\u200B"];
+  const justified = [...document.querySelectorAll(".rechtstext :is(p, li)")].filter((text) => text.checkVisibility() && getComputedStyle(text).textAlign === "justify");
+  return justified.flatMap((text) => {
+    const lines = [];
+    const walker = document.createTreeWalker(text, NodeFilter.SHOW_TEXT);
+    const letter = document.createRange();
+    let previous = null;
+    let afterSpace = false;
+    while (walker.nextNode()) {
+      const node = walker.currentNode;
+      for (let index = 0; index < node.length; index += 1) {
+        const sign = node.data[index];
+        if (invisible.includes(sign)) continue;
+        if (/\s/.test(sign)) {
+          afterSpace = true;
+          continue;
+        }
+        letter.setStart(node, index);
+        letter.setEnd(node, index + 1);
+        const { left, right } = letter.getBoundingClientRect();
+        if (!previous || left < previous.left) lines.push({ text: "", gap: 0 });
+        else if (afterSpace) {
+          lines.at(-1).gap = Math.max(lines.at(-1).gap, left - previous.right);
+          lines.at(-1).text += " ";
+        }
+        lines.at(-1).text += sign;
+        previous = { left, right };
+        afterSpace = false;
+      }
+    }
+    return lines.filter((line) => line.text.includes(" "));
+  });
+}
+
+function splitAbbreviations() {
+  const lettersBefore = 25;
+  const shown = [...document.querySelectorAll(".rechtstext :is(p, li)")].filter((text) => text.checkVisibility());
+  const found = shown.flatMap((text) => {
+    const walker = document.createTreeWalker(text, NodeFilter.SHOW_TEXT);
+    const places = [];
+    while (walker.nextNode()) {
+      const node = walker.currentNode;
+      for (const { index, 0: word } of node.data.matchAll(/D\u00AD?S\u00AD?G\u00AD?V\u00AD?O/g)) {
+        const range = document.createRange();
+        range.setStart(node, index);
+        range.setEnd(node, index + word.length);
+        const tops = new Set([...range.getClientRects()].map(({ top }) => Math.round(top)));
+        places.push({ around: node.data.slice(Math.max(0, index - lettersBefore), index + word.length), lines: tops.size });
+      }
+    }
+    return places;
+  });
+  return { count: found.length, split: found.filter(({ lines }) => lines > 1).map(({ around }) => around) };
+}
+
+const ADDRESSES_IN_LEGAL_TEXTS = [
+  "+49 173 7252163 → tel:+491737252163",
+  "+49 176 23921591 → tel:+4917623921591",
+  "https://sundartha.com/minutenverbrauch → https://sundartha.com/minutenverbrauch",
+  "https://sundartha.com/widerruf → https://sundartha.com/widerruf",
+  "kontakt@sundartha.com → mailto:kontakt@sundartha.com",
+];
+
+const ADDRESSES_SHOWN = `[...document.querySelectorAll(".rechtstext a")].filter((link) => link.checkVisibility())
+  .map((link) => link.textContent.replaceAll("\\u00AD", "·") + " → " + link.getAttribute("href"))`;
+
+const LONG_WORD = "Datenschutzniveau";
+const PARAGRAPH_WITH_LONG_WORD = `[...document.querySelectorAll(".rechtstext :is(p, li)")]
+  .find((text) => text.checkVisibility() && text.textContent.replaceAll("\\u00AD", "").includes(${JSON.stringify(LONG_WORD)}))`;
+
+async function pressEditingKey(tab, { key, code, windowsVirtualKeyCode, command }) {
+  const stroke = { key, code, windowsVirtualKeyCode, modifiers: 2 };
+  await tab.cdp("Input.dispatchKeyEvent", { ...stroke, type: "keyDown", commands: [command] });
+  await tab.cdp("Input.dispatchKeyEvent", { ...stroke, type: "keyUp" });
+}
+
+async function copyAndPaste(tab, element) {
+  await tab.evaluate(`getSelection().selectAllChildren(${element})`);
+  await pressEditingKey(tab, { key: "c", code: "KeyC", windowsVirtualKeyCode: 67, command: "copy" });
+  await tab.evaluate(`(() => {
+    const field = document.createElement("textarea");
+    field.id = "eingefuegt";
+    document.body.append(field);
+    field.focus();
+  })()`);
+  await pressEditingKey(tab, { key: "v", code: "KeyV", windowsVirtualKeyCode: 86, command: "paste" });
+  await tab.until("Der kopierte Text ist eingefügt", `document.querySelector("#eingefuegt").value !== ""`);
+  return tab.evaluate(`document.querySelector("#eingefuegt").value`);
+}
+
+function syllableTests(visit) {
+  for (const { lang, browserLanguage } of LANGUAGES) {
+    test(`Impressum, Datenschutz und AGB am Handy (402 px), Browser spricht „${lang}“: Keine Wortlücke ist über ${WIDEST_GAP_PX} px, höchstens ${MOST_RESTLESS_PERCENT} von 100 Zeilen haben eine über ${CALM_GAP_PX} px`, async () => {
+      const lines = [];
+      for (const path of Object.keys(LEGAL_PAGES)) {
+        const measured = await visit(path, { ...PHONE_UPRIGHT, browserLanguage }, (tab) => tab.evaluate(`(${widestGapPerLine})()`));
+        assert.ok(measured.length > 0, `${path}: keine Zeile im Blocksatz gefunden, der Test misst nichts`);
+        lines.push(...measured.map((line) => ({ ...line, path })));
+      }
+      const over = (limit) => lines.filter(({ gap }) => gap > limit).map(({ path, text, gap }) => `${path}: ${gap.toFixed(1)} px in „${text}“`);
+      assert.deepEqual(over(WIDEST_GAP_PX), [], `Wortlücken über ${WIDEST_GAP_PX} px:\n${over(WIDEST_GAP_PX).join("\n")}`);
+      const restless = over(CALM_GAP_PX);
+      const percent = (restless.length / lines.length) * PERCENT;
+      assert.ok(percent <= MOST_RESTLESS_PERCENT, `${restless.length} von ${lines.length} Zeilen (${percent.toFixed(1)} %) haben eine Lücke über ${CALM_GAP_PX} px, erlaubt sind ${MOST_RESTLESS_PERCENT} %:\n${restless.join("\n")}`);
+    });
+
+    test(`Impressum, Datenschutz und AGB, Browser spricht „${lang}“: Mail- und Webadressen und Telefonnummern stehen ohne Trennstelle da und führen ans richtige Ziel`, async () => {
+      const shown = [];
+      for (const path of Object.keys(LEGAL_PAGES)) {
+        shown.push(...(await visit(path, { ...PHONE_UPRIGHT, browserLanguage }, (tab) => tab.evaluate(ADDRESSES_SHOWN))));
+      }
+      assert.deepEqual([...new Set(shown)].sort(), ADDRESSES_IN_LEGAL_TEXTS);
+    });
+  }
+
+  for (const { width } of PHONE_WIDTHS) {
+    test(`/datenschutz bei ${width} px: „DSGVO“ steht immer ganz in einer Zeile`, () =>
+      visit("/datenschutz", { ...PHONE_UPRIGHT, width, browserLanguage: "de-DE" }, async (tab) => {
+        const { count, split } = await tab.evaluate(`(${splitAbbreviations})()`);
+        assert.ok(count > 0, "Kein „DSGVO“ auf der Seite gefunden, der Test misst nichts");
+        assert.deepEqual(split, [], `Hier ist „DSGVO“ auf zwei Zeilen verteilt: ${split.join(" | ")}`);
+      }));
+  }
+
+  test("/datenschutz: Wer einen Absatz kopiert und einfügt, bekommt genau den Wortlaut ohne unsichtbare Trennzeichen", () =>
+    visit("/datenschutz", { ...PHONE_UPRIGHT, browserLanguage: "de-DE" }, async (tab) => {
+      const wording = legalDocument("privacy", "de").sections.flatMap(absaetzeVon).find((line) => line.includes(LONG_WORD));
+      const pasted = await copyAndPaste(tab, PARAGRAPH_WITH_LONG_WORD);
+      assert.equal(pasted.replaceAll("\u00AD", "·").replace(/\s+/g, " ").trim(), wording);
+    }));
+
+  test(`/datenschutz: Die Suche im Browser findet „${LONG_WORD}“ im Text`, () =>
+    visit("/datenschutz", { ...PHONE_UPRIGHT, browserLanguage: "de-DE" }, async (tab) => {
+      assert.equal(await tab.evaluate(`window.find(${JSON.stringify(LONG_WORD)})`), true, `Die Suche findet „${LONG_WORD}“ nicht`);
+      assert.equal(await tab.evaluate(`${PARAGRAPH_WITH_LONG_WORD}.contains(getSelection().anchorNode)`), true, "Die Fundstelle liegt nicht im Absatz mit dem Wort");
+    }));
+}
+
 function openCookieQuestionTests(visit) {
   for (const path of ["/agb", "/datenschutz"]) {
     for (const { lang, browserLanguage } of LANGUAGES) {
@@ -840,6 +986,7 @@ describe("Unterseiten im Browser", { skip: SKIP }, () => {
   openCookieQuestionTests(visit);
   windowFitTests(visit);
   lineBreakTests(visit);
+  syllableTests(visit);
   withdrawalPageTests({ visit, onShared });
   cancelPageTests({ look, onShared }, () => server.origin);
   supportPageTests(onShared, () => server.origin);

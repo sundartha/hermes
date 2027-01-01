@@ -7,6 +7,7 @@ import {
   KUNDENZUSTAND,
   findNumber,
   liveNumbers,
+  normNum,
   tenantHasLiveNumber,
   tenantActiveSubscriber,
   tenantMayRequestNumber,
@@ -29,6 +30,27 @@ export function kaufNummer({ tenantId, provider, country }: { tenantId: string; 
     provider,
     country,
     status: NUMBER_STATUS.PROVISIONING,
+    providerNumberId: null,
+  };
+}
+
+export function startnummer(
+  e164: string,
+  {
+    tenantId,
+    provider = DEFAULT_PROVIDER,
+    country = DEFAULT_COUNTRY,
+  }: { tenantId: string; provider?: string | undefined; country?: string },
+): GespeicherteNummer | null {
+  const norm = normNum(e164);
+  if (!norm) return null;
+  return {
+    id: newId("num"),
+    e164: norm,
+    tenantId,
+    provider,
+    country,
+    status: NUMBER_STATUS.ACTIVE,
     providerNumberId: null,
   };
 }

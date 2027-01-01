@@ -6,7 +6,7 @@ import { regelMeldungen } from "../helpers/eslint-regel.js";
 const pruefe = regelMeldungen("hermes-kontext/nur-in-der-transaktion");
 const DATEIEN = [
   "src/anrufdaten/rueckfrage.ts",
-  "src/store/aktive-anrufe-sql.js",
+  "src/store/aktive-anrufe-sql.ts",
   "src/store/anruf-export-sql.ts",
   "src/store/anrufe.js",
   "src/store/anrufkosten-sql.ts",

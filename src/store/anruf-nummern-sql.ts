@@ -1,8 +1,13 @@
 import { fehlerText } from "../utils/eingang.ts";
+import type { AnrufFinden } from "./anruf-finden.ts";
 
 const FEHLER = "[pg] anruf-nummern lesen fehlgeschlagen:";
 
-export function macheAnrufNummernSql({ anrufFinden }) {
+interface AnrufNummern {
+  aktivBelegt: (e164: string | null | undefined) => Promise<boolean>;
+}
+
+export function macheAnrufNummernSql({ anrufFinden }: { anrufFinden: Pick<AnrufFinden, "nummerImAnruf"> }): AnrufNummern {
   return {
     async aktivBelegt(e164) {
       if (!e164) return false;
