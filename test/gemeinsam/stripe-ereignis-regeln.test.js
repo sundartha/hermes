@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { wartenBisFrei } from "../../src/store/stripe-ereignis-regeln.ts";
+import { wartenBisFrei } from "../../src/billing/stripe-ereignis-regeln.ts";
 import { jumpClock } from "../fake-clock.js";
 
 const HOECHSTENS_VERSUCHE = 300;

@@ -37,7 +37,7 @@ const LAST_OR_FULL = ", or ";
 const LAST_OR_SHORT = " or ";
 export function listWithOr(items, lastSeparator) {
   if (items.length <= 1) return items.join("");
-  return items.slice(0, -1).join(LIST_SEPARATOR) + lastSeparator + items.at(-1);
+  return items.slice(0, -1).join(LIST_SEPARATOR) + lastSeparator + items.slice(-1).join("");
 }
 
 export const CALL_PURPOSE_RULE =
@@ -130,8 +130,8 @@ export const MCP_BASE_INSTRUCTIONS = `${instructionsCore(false)} ${BASE_DETAILS}
 export const MCP_CONSULT_INSTRUCTIONS = `${instructionsCore(true)} ${BASE_DETAILS} ${WORKING_RULES} ${CONSULT_BLOCK}`;
 
 export function mcpServerOptions({ uiEnabled, consultLoop }) {
-  const options = {};
-  if (uiEnabled) options.capabilities = { extensions: uiServerExtension() };
-  options.instructions = consultLoop ? MCP_CONSULT_INSTRUCTIONS : MCP_BASE_INSTRUCTIONS;
-  return options;
+  return {
+    ...(uiEnabled ? { capabilities: { extensions: uiServerExtension() } } : {}),
+    instructions: consultLoop ? MCP_CONSULT_INSTRUCTIONS : MCP_BASE_INSTRUCTIONS,
+  };
 }

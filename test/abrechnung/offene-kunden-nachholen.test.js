@@ -123,6 +123,18 @@ test("Die Uhr der Datenbank springt zurück, und die Meldung eines Kunden liegt 
   assert.equal((await nachbau.anfragen(ABOS_AUFLISTEN)).length - bisher, 1);
 });
 
+test("Ein Kunde wechselt auf Pro, und sein früher gespeichertes Abgleich-Ergebnis stammt aus einer anderen Version und ist nicht mehr lesbar: Hermes gleicht ihn trotzdem ab, und er hat nach einer Minute Pro", ZEITGRENZE, async (t) => {
+  alleErledigen(t);
+  const { kasse } = await kauftUndKehrtZurueck("ergebnis_nicht_lesbar");
+  await sql("UPDATE stripe_kunde_abgleich SET ergebnis = $2::jsonb WHERE kunde = $1", [kasse.customer, JSON.stringify({ form: "andere Version" })]);
+  await aboWird(kasse, { items: postenZu(PRO) });
+  await vermerkeMeldung(kasse.customer);
+
+  await minutenVergehen(1);
+
+  assert.deepEqual(await tarifVon(kasse), ["business"]);
+});
+
 test("Ein Kunde ist zum Nachholen eingereiht, wird aber vorher durch eine neue Meldung erledigt: Hermes ruft Stripe für ihn nicht noch einmal auf", ZEITGRENZE, async (t) => {
   alleErledigen(t);
   const { kasse } = await kauft("schon_erledigt");

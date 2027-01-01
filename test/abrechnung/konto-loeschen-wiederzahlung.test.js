@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import express from "express";
+import { mitAntwortHalt } from "../gemeinsam/antwort-halt.js";
 import { weltDerDatei } from "../gemeinsam/datei-kontext.js";
 import { stripeKundenWarteschlangeFuer } from "../gemeinsam/stripe-kunden-warteschlange.js";
 import { importNachUmgebung } from "../gemeinsam/umgebung-import.js";
@@ -35,7 +36,7 @@ function zeitplanAb(jahr) {
   };
 }
 
-const [{ config }, { wireWebLogin }, { installGlobalMiddleware }, webAuth, { makePgStoreMitSperre, oeffneFassadeAufTestdatenbank, testdatenbankAlsRolleOhneSuperuser }, { nummernFreigabe, runNummernAbgleich }, { steuereTestUhr, jetztMs }] =
+const [{ config }, { wireWebLogin }, { installGlobalMiddleware }, webAuth, { makePgStoreMitSperre, testdatenbankAlsRolleOhneSuperuser }, { nummernFreigabe, runNummernAbgleich }, { steuereTestUhr, jetztMs }] =
   await importNachUmgebung(
     { VOICE_TARIFF_DEFAULT_CENTS: "6" },
     () => import("../../src/config.ts"),
@@ -60,7 +61,6 @@ Object.assign(config.tenancy, { selfServiceEnabled: true, multiTenant: true });
 Object.assign(config.auth, { sessionSecret: WEB_SITZUNGS_GEHEIMNIS, workosApiBase: WORKOS_BASIS, workosManagementApiKey: WORKOS_VERWALTUNG });
 Object.assign(config.telephony, { telnyxApiKey: TELNYX_RESERVIERUNG_SCHLUESSEL, telnyxApiBase: TELNYX_BASIS });
 const withStripeStub = makeStripeStub(config, STRIPE_ABGLEICH_SCHLUESSEL);
-const { speicher: fassade, db: sperrDatenbank } = await oeffneFassadeAufTestdatenbank();
 
 function stelleUhr(zeitpunkt) {
   steuereTestUhr({ art: "anhalten" });
@@ -206,9 +206,9 @@ const anbieter = anbieterAttrappe();
 async function oeffneWelt(_kontext, ablauf) {
   return withStripeStub(anbieter.fetch, async () => {
     const db = await testdatenbankAlsRolleOhneSuperuser();
-    const runner = { withClient: (fn) => fn({ query: (t, p) => db.query(t, p), exec: (sql) => db.exec(sql) }) };
+    const senden = (text, werte, onNotice) => db.query(text, werte, { onNotice });
+    const runner = { withClient: (fn) => fn({ query: mitAntwortHalt(senden).query, exec: (sql) => db.exec(sql) }) };
     const store = makePgStoreMitSperre(runner);
-    store.stripeEreignisRegister = fassade.stripeEreignisRegister;
     await store.init();
     const hermes = await hermesStarten({ db, store, runner });
     try {
@@ -347,7 +347,7 @@ for (const { waehrend, name, nummer, jahr, vorgang, danachBeiStripe } of [
 ]) {
   test(`${waehrend}, wenn der Löschlauf sein abgelaufenes Konto erreicht, bleiben Konto und WorkOS-Anmeldung`, async (t) => {
     const kunde = await kundeMitBeendetemAbo(name, { nummer, jahr });
-    const andereInstanz = await andereInstanzHaeltSperre(t, sperrDatenbank, `${vorgang}:${kunde.mandant}`);
+    const andereInstanz = await andereInstanzHaeltSperre(t, db, `${vorgang}:${kunde.mandant}`);
     const loeschlauf = kontoLoeschLauf(kunde.zeiten.ZWOELF_MONATE_NACH_ERSTER_SPERRE);
     await andereInstanz.bisHermesDaranWartet(loeschlauf);
 
@@ -364,7 +364,7 @@ test("Während WorkOS die Anmeldung eines abgelaufenen Kontos löscht, kann kein
   const kunde = await kundeMitBeendetemAbo("waehrend-workos", { nummer: 5, jahr: 2041 });
   const sperreJeLoeschung = [];
   kunde.beiAnbietern.waehrendWorkosLoescht(async () => {
-    sperreJeLoeschung.push(await sperreFuerAndereInstanzen(sperrDatenbank, `abgleich:${kunde.mandant}`));
+    sperreJeLoeschung.push(await sperreFuerAndereInstanzen(db, `abgleich:${kunde.mandant}`));
   });
 
   await kontoLoeschLauf(kunde.zeiten.ZWOELF_MONATE_NACH_ERSTER_SPERRE);

@@ -1,12 +1,9 @@
 import { z } from "zod";
 import { makeKeyedChainMutex } from "../utils/eingang.ts";
-
-interface Register {
-  mitSchluessel: <T>(key: string, fn: () => Promise<T>) => Promise<T>;
-}
+import type { StripeEreignisRegister } from "./stripe-ereignis-register.ts";
 
 export interface SperreStore {
-  stripeEreignisRegister?: Register | null | undefined;
+  stripeEreignisRegister?: StripeEreignisRegister | null | undefined;
 }
 
 const FUNKTION = z.instanceof(Function);

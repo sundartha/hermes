@@ -5,14 +5,12 @@ import { bindPaymentMethodOnTenant, hasCardOnFile } from "./card-setup.ts";
 import { attemptContractEndCleanup } from "./contract-end-cleanup.ts";
 import { KUNDENZUSTAND, kundenzustandAus, type Kundenzustand } from "./kundenzustand.ts";
 import {
-  ABGLEICH_ERGEBNIS,
   tenantGeoForCountry,
   tenantHasLiveNumber,
-  type AbgleichErgebnis,
   type KundenAbo,
   type KundenStripe,
-  type StripeAbgleichSpeicher,
 } from "../begriffe/eingang.ts";
+import { ABGLEICH_ERGEBNIS, type AbgleichErgebnis, type StripeAbgleichSpeicher } from "./abgleich-ergebnis.ts";
 import { tarifZuPreis } from "./subscribe.ts";
 import { vertragsdatum } from "./abo-entscheidung.ts";
 import { vorgemerkterWechsel } from "./abo-lage.ts";
