@@ -1,6 +1,6 @@
 import { endConversation, fetchConversation, fetchPhoneNumber } from "./convai.ts";
+import { ANSWERED_REASON_NOT_ANSWERED } from "./gespraech-auswerten.ts";
 import {
-  ANSWERED_REASON_NOT_ANSWERED,
   anrufSprechtextHatKlammer,
   endeZeitpunktFuer,
   makeElevenLabsOutbound,
