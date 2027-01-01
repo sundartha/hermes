@@ -104,3 +104,41 @@ for (const von of ["src/wege/neu.ts", "src/server.js"]) {
     });
   }
 }
+
+const DATEI_IM_EINGANG_WEG = "Eine Abfrage über alle Kunden gehört in src/wege/alle-kunden.ts.";
+
+const KARTE_MIT_GESPERRTEM_EINGANG = karteAus({
+  schichten: [["depot"], ["wege"], ["start"]],
+  bausteine: [
+    { baustein: "start", quellen: ["src/server.js"], eingaenge: [], importiertJedeDatei: true },
+    { baustein: "wege", quellen: ["src/wege/"], eingaenge: [] },
+    {
+      baustein: "depot",
+      quellen: ["src/depot/"],
+      eingaenge: ["src/depot/eingang.js", "src/depot/alle-kunden.ts"],
+      innereien: [
+        { pfad: "src/depot/", nurAus: ["src/depot/"], weg: EINGANG_WEG },
+        { pfad: "src/depot/alle-kunden.ts", nurAus: ["src/depot/", "src/wege/alle-kunden.ts"], weg: DATEI_IM_EINGANG_WEG },
+      ],
+    },
+  ],
+  altlast: [],
+});
+
+for (const von of ["src/wege/neu.ts", "src/server.js"]) {
+  test(`Eingang mit eigener Sperre: ${von} → src/depot/alle-kunden.ts bleibt gesperrt, genau ein Befund nennt den erlaubten Weg`, () => {
+    const befunde = Object.values(pruefe(von, "src/depot/alle-kunden.ts", KARTE_MIT_GESPERRTEM_EINGANG)).flat();
+    assert.equal(befunde.length, 1, `erwartet genau einen Befund, bekommen: ${JSON.stringify(befunde)}`);
+    assert.ok(befunde[0].startsWith(`${von} → src/depot/alle-kunden.ts: `) && befunde[0].endsWith(DATEI_IM_EINGANG_WEG), befunde[0]);
+  });
+}
+
+for (const [von, nach] of [
+  ["src/wege/alle-kunden.ts", "src/depot/alle-kunden.ts"],
+  ["src/depot/lesen.ts", "src/depot/alle-kunden.ts"],
+  ["src/wege/neu.ts", "src/depot/eingang.js"],
+]) {
+  test(`Eingang mit eigener Sperre: ${von} → ${nach} ist erlaubt und ergibt keinen Befund`, () => {
+    assert.deepEqual(Object.values(pruefe(von, nach, KARTE_MIT_GESPERRTEM_EINGANG)).flat(), []);
+  });
+}

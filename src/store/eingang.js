@@ -311,12 +311,6 @@ export const {
   finishCallLookup,
   pruneOldData,
 
-  aktiveNummerVorhanden,
-  alleNummern,
-  nummernbildVon,
-  seedBootstrapNumber,
-  bootstrapTenant,
-
   trackUsage,
   usageOf,
   addResearchFeeCostCents,
@@ -386,14 +380,6 @@ export const {
   kundenkennzahlen,
   kundenkennzahlenFesthalten,
 } = backend;
-
-export function nummernSql() {
-  return backend.nummernSql();
-}
-
-export function nummernkaufSql() {
-  return backend.nummernkaufSql();
-}
 
 export function bewachteAnrufe() {
   return backend.bewachteAnrufe();
@@ -488,9 +474,10 @@ export {
 
 export { arbeitGehoertLebenderFremder } from "./zustand/besitz.js";
 
-export { bisZeitpunkt } from "../db/antwortfrist.ts";
+export { bisZeitpunkt, geltendeFristMs } from "../db/antwortfrist.ts";
 export { mitSchritten } from "../db/arbeitsschritt.ts";
-export { imMandantenArbeit, inEigenerTransaktion } from "../db/im-mandanten-arbeit.ts";
+export { imMandantenArbeit, inEigenerTransaktion, kundeFestlegen } from "../db/im-mandanten-arbeit.ts";
+export { innerhalbVerbindungsfrist } from "../db/verbindungsfrist.ts";
 export { createPgPoolRunner };
 export { macheDatenbankzustand };
 export { speicherBereiche } from "./bereiche.js";

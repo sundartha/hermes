@@ -14,7 +14,13 @@ export {
   kundenstatusSetzen,
   stripeKundeEintragen,
 } from "./konto-sql.ts";
-export { kundeZurAnmeldungAnlegen } from "./stammdaten.ts";
+export {
+  anmeldungSetzenFallsLeer,
+  kundeAnlegen,
+  kundeZurAnmeldungAnlegen,
+  stammdatenErgaenzen,
+  type Stammdatenergaenzung,
+} from "./stammdaten.ts";
 export type { Laeufer, Verbindung } from "./verbindung.ts";
 
 type Kundendaten = ReturnType<typeof macheHandyVerbinden> &

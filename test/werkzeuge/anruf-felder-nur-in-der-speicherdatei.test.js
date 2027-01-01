@@ -24,8 +24,6 @@ const FREIE_PAARE = [
   ["src/nummern/queue/adapters/memory/queue.ts", "job"],
   ["src/store/pg.js", "present"],
   ["src/store/pg.js", "raced"],
-  ["src/store/zustand/nummern.ts", "number"],
-  ["src/store/zustand/nummern.ts", "job"],
 ].map(([datei, objekt]) => [heutigerPfad(datei), objekt]);
 
 const inFunktion = (anweisung) => `export const a = (call, alt, feld, entry, machWas, Foo) => {\n  ${anweisung};\n};\n`;

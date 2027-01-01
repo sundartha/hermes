@@ -207,7 +207,7 @@ async function kundeMitNummer({ sql, tenantId }, status) {
   const numberId = `num_${tenantId}`;
   const e164 = status === "active" ? `+4930555${String(kundenZaehler).padStart(6, "0")}` : null;
   await sql("INSERT INTO number (id, tenant_id, e164, provider, status, country) VALUES ($1, $2, $3, 'telnyx', $4, 'DE')", [numberId, tenantId, e164, status]);
-  return { numberId };
+  return { numberId, e164 };
 }
 
 const NUMMER_IN_EINRICHTUNG = (umfeld) => kundeMitNummer(umfeld, "provisioning");
@@ -220,7 +220,7 @@ const NUMMERNKAUF = {
   ohneAnruf: true,
   vorher: NUMMER_IN_EINRICHTUNG,
   starte: ({ store, tenantId, numberId }) =>
-    store.nummernkaufSql().nummerAktivieren({ tenantId, numberId, e164: gekaufteNummer(), providerNumberId: `anbieter_${numberId}` }),
+    store.nummerAktivieren({ tenantId, numberId, e164: gekaufteNummer(), providerNumberId: `anbieter_${numberId}` }),
   beweis: ({ sql, numberId }) => zeileDa(sql, "SELECT 1 FROM number WHERE id = $1 AND status = 'active' AND provider_number_id = 'anbieter_' || id", [numberId]),
 };
 
@@ -240,7 +240,7 @@ const NUMMERN_SCHREIBER = [
     schreibt: "number",
     ohneAnruf: true,
     vorher: NUMMER_IN_EINRICHTUNG,
-    starte: ({ store, tenantId, numberId }) => store.nummernkaufSql().beanspruchen({ tenantId, numberId, lauf: "lauf_1" }),
+    starte: ({ store, tenantId, numberId }) => store.kaufBeanspruchen({ tenantId, numberId, lauf: "lauf_1" }),
     beweis: ({ sql, numberId }) => zeileDa(sql, "SELECT 1 FROM number WHERE id = $1 AND kauf_lauf = 'lauf_1'", [numberId]),
   },
   {
@@ -257,7 +257,7 @@ const NUMMERN_SCHREIBER = [
     ohneAnruf: true,
     vorher: NUMMER_IN_EINRICHTUNG,
     starte: ({ store, tenantId, numberId }) =>
-      store.nummernSql().auftragAnlegen({ tenantId, numberId, idempotencyKey: `auftrag_${numberId}`, jetztIso: ZEITPUNKT }),
+      store.legeAuftragAn({ tenantId, numberId, idempotencyKey: `auftrag_${numberId}`, jetztIso: ZEITPUNKT }),
     beweis: ({ sql, numberId }) => zeileDa(sql, "SELECT 1 FROM provisioning_job WHERE number_id = $1", [numberId]),
   },
   {
@@ -267,10 +267,10 @@ const NUMMERN_SCHREIBER = [
     vorher: async (umfeld) => {
       const { numberId } = await NUMMER_IN_EINRICHTUNG(umfeld);
       const { tenantId, store } = umfeld;
-      const { id: jobId } = await store.nummernSql().auftragAnlegen({ tenantId, numberId, idempotencyKey: `auftrag_${numberId}`, jetztIso: ZEITPUNKT });
+      const { id: jobId } = await store.legeAuftragAn({ tenantId, numberId, idempotencyKey: `auftrag_${numberId}`, jetztIso: ZEITPUNKT });
       return { jobId };
     },
-    starte: ({ store, tenantId, jobId }) => store.nummernSql().auftragMarkieren({ tenantId, jobId, status: "done" }),
+    starte: ({ store, tenantId, jobId }) => store.auftragMarkieren({ tenantId, jobId, status: "done" }),
     beweis: ({ sql, jobId }) => zeileDa(sql, "SELECT 1 FROM provisioning_job WHERE id = $1 AND status = 'done'", [jobId]),
   },
   {
@@ -278,7 +278,7 @@ const NUMMERN_SCHREIBER = [
     schreibt: "number",
     ohneAnruf: true,
     vorher: NUMMER_AKTIV,
-    starte: ({ store, tenantId, numberId }) => store.nummernSql().nummerFreigeben({ tenantId, numberId }),
+    starte: ({ store, tenantId, numberId, e164 }) => store.nummerFreigeben({ id: numberId, tenantId, e164 }),
     beweis: ({ sql, numberId }) => zeileDa(sql, "SELECT 1 FROM number WHERE id = $1 AND status = 'released'", [numberId]),
   },
 ];

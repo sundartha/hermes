@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-import * as store from "../src/store/eingang.js";
+import { nummerndaten } from "../src/nummern/eingang.ts";
+import { oeffneSpeicher } from "../src/store/eingang.js";
 import { BOOTSTRAP_TENANT_ID } from "../src/begriffe/mandant.ts";
 import { PROVIDER } from "../src/begriffe/nummern-vergabe.ts";
 
@@ -19,10 +20,9 @@ if (!aufrufOk) {
   process.exit(1);
 }
 
-await store.oeffneSpeicher();
+await oeffneSpeicher();
 if (mitErsatz || mitRueckbau) {
-  const sql = store.nummernSql();
-  const aufgabe = mitErsatz ? sql.ersatzSpurEintragen : sql.ersatzSpurEntfernen;
+  const aufgabe = mitErsatz ? nummerndaten.ersatzSpurEintragen : nummerndaten.ersatzSpurEntfernen;
   const ergebnis = await aufgabe({ e164, alteE164, tenantId: BOOTSTRAP_TENANT_ID, provider });
   if (!ergebnis.ok) {
     console.error(`[seed-owner-number] Abbruch (${ergebnis.fehler}): ${option} ${alteE164} mit ${e164} nicht moeglich, nichts geschrieben.`);
@@ -33,6 +33,6 @@ if (mitErsatz || mitRueckbau) {
     process.exit(0);
   }
 } else {
-  await store.seedBootstrapNumber(e164, BOOTSTRAP_TENANT_ID, provider);
+  await nummerndaten.seedBootstrapNumber(e164, BOOTSTRAP_TENANT_ID, provider);
 }
 console.log(`[seed-owner-number] Owner-Nummer (${provider}) eingetragen/bestaetigt (idempotent).`);

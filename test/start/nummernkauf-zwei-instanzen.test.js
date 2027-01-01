@@ -176,7 +176,7 @@ test("Nummernkauf: der Auftrag wechselt nur aus dem erwarteten Zustand und nur e
   const a = await auftragVonA(umgebung);
   const b = await instanz(umgebung, KENNUNG_B);
   const [{ id: jobId }] = (await a.store.nummernbildVon(MANDANT)).provisioningJobs;
-  const uebernehmen = (eingabe) => b.store.nummernSql().auftragUebernehmen({ tenantId: MANDANT, jobId, neu: KENNUNG_B, ...eingabe });
+  const uebernehmen = (eingabe) => b.store.uebernimmAuftrag({ tenantId: MANDANT, jobId, neu: KENNUNG_B, ...eingabe });
   assert.equal(await uebernehmen({ alt: KENNUNG_C }), false);
   assert.equal(await uebernehmen({ alt: null }), false);
   assert.equal(await besitzerDesAuftrags(umgebung.db), KENNUNG_A);

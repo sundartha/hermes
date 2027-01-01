@@ -327,7 +327,7 @@ describe("Ersatz-Spur: Entscheidung an der Datenbank", () => {
 
   const rufeAuf = (aufruf, { e164, mandant }) => {
     const aufgabe = { eintragen: "ersatzSpurEintragen", entfernen: "ersatzSpurEntfernen" }[aufruf];
-    return speicher.nummernSql()[aufgabe]({ e164: e164.neu, alteE164: e164.alt, tenantId: mandant.eigen, provider: "telnyx" });
+    return speicher[aufgabe]({ e164: e164.neu, alteE164: e164.alt, tenantId: mandant.eigen, provider: "telnyx" });
   };
 
   async function inhalt({ mandant }) {
