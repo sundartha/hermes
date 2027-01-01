@@ -124,6 +124,18 @@ test("Nimmt ElevenLabs den Auftrag an, steht die Gesprächskennung am laufenden 
   assert.equal(anbieter.gespraechsabfragen("conv_angenommen"), 0, "das Vergleichsgespräch der heutigen Methode wurde dreimal abgefragt, conv_angenommen darf nie abgefragt werden");
 });
 
+test("Kann Hermes die Gesprächskennung nicht speichern, nachdem ElevenLabs den Auftrag angenommen hat, läuft der Anruf weiter, und ElevenLabs bekommt keinen zweiten Auftrag", ZEITGRENZE, async (t) => {
+  const ziel = neuesZiel();
+  const stoerung = await stoereDatenbank(t, hermes.sql, { tabelle: "call", bei: "UPDATE", wenn: `NEW.to_e164 = '${ziel}' AND NEW.elevenlabs_conversation_id IS NOT NULL` });
+
+  const antwort = await platziereErfolgreich(hermes, ziel);
+  await stoerung.beheben();
+
+  const { id, status, elevenlabsConversationId } = await anrufAn(hermes, ziel);
+  assert.deepEqual({ id, status, kennung: elevenlabsConversationId ?? null }, { id: antwort.call_id, status: "active", kennung: null });
+  assert.equal(auftraegeAn(ziel).length, 1, "Aufträge an ElevenLabs");
+});
+
 test("Werden ausgehende Anrufe nach der Annahme, aber vor der Wahl gesperrt, bekommt kein Anbieter einen Auftrag, und der Anruf endet", ZEITGRENZE, async (t) => {
   const ziel = neuesZiel();
   t.after(async () => {
