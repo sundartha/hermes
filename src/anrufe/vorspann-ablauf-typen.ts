@@ -1,4 +1,5 @@
 import type { setzeHoechstdauerOderFehler } from "../billing/eingang.ts";
+import type { GespeicherterAnruf } from "../begriffe/eingang.ts";
 import type { MinutenJeTarif } from "../config.ts";
 import type { Endespeicher } from "./anruf-abschluss.ts";
 import type { MeldeErledigt } from "./ende-anspruch.ts";
@@ -9,24 +10,24 @@ import type { Vorspann, setzeInstanzKennung } from "../elevenlabs/registry.ts";
 import type { beiVorspannFrist, setzeKlingelfrist } from "./vorspann-fristen.ts";
 import type { behandleOhneZustand } from "./vorspann-ohne-zustand.ts";
 
-export interface Anruf {
-  id: string;
-  tenantId: string;
-  status?: string;
-  provider?: string;
-  to: string;
-  from: string;
-  startedAt: string;
-  streamToken: unknown;
-  maxDurationS?: number;
-  minutenfaktor: number;
-  callControlId: string;
-  elCallControlId: string;
-  bridgedAt?: string | null;
-  elFallbackAt?: string | null;
-  failureReason?: string | null;
-  elevenlabsConversationId?: string | null;
-}
+export type Anruf = Pick<
+  GespeicherterAnruf,
+  | "id"
+  | "tenantId"
+  | "status"
+  | "provider"
+  | "to"
+  | "from"
+  | "startedAt"
+  | "streamToken"
+  | "maxDurationS"
+  | "minutenfaktor"
+  | "callControlId"
+  | "elCallControlId"
+  | "bridgedAt"
+  | "elFallbackAt"
+  | "failureReason"
+>;
 
 export interface Zustand extends VorspannZustand {
   abgehoben: boolean;
@@ -54,10 +55,10 @@ export interface Zugang {
   password: string;
 }
 
-export type Bezug = Pick<Anruf, "id" | "tenantId" | "status" | "provider"> & { elCallControlId?: string };
+export type Bezug = Pick<Anruf, "id" | "tenantId" | "status" | "provider" | "elCallControlId">;
 
 export interface Steuerung {
-  bridge: (calleeId: Bein, ziel: { zielId: string | undefined }) => Promise<unknown>;
+  bridge: (calleeId: Bein, ziel: { zielId: string | null | undefined }) => Promise<unknown>;
   dialCallControl: (anfrage: object) => Promise<{ callControlId?: string | null }>;
   playbackStart: (calleeId: Bein, wiedergabe: { audioUrl: string }) => Promise<unknown>;
   endCall: (providerCallSid: string) => Promise<unknown>;
@@ -116,7 +117,7 @@ export interface ZustandsAblage {
 export type Uebergabe = Parameters<typeof vermerkeUebergabeGescheitert>[1]["inboundBridges"];
 
 export type Abhaengigkeiten = Omit<Behandlung, "voiceControl" | "store" | "logFehler" | "call" | "beiAufgelegt" | "ereignis" | "vomElBein" | "now"> & {
-  voiceControl: (provider: string | undefined) => Steuerung;
+  voiceControl: (provider: string | null) => Steuerung;
   store: Speicher;
   config: Konfiguration;
   ttsStore: TtsAblage;
@@ -181,7 +182,7 @@ export interface Anfrage {
   endeUm?: string | undefined;
 }
 
-export type LadeZustand = (call: Bezug) => Promise<Zustand | null | undefined>;
+export type LadeZustand = (call: Pick<Bezug, "id" | "tenantId">) => Promise<Zustand | null | undefined>;
 
 export interface VorspannAblauf {
   pruefe: (anfrage: { call: Anruf }) => Promise<{ grund: string | null }>;

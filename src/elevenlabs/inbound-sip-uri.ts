@@ -12,9 +12,9 @@ function pruefeToken(token: unknown) {
   return token;
 }
 
-export function elSipZiel(did: string): string {
+export function elSipZiel(did: string | null): string {
   if (!istE164(did)) throw new Error("elSipZiel: Absender ist keine E.164-Nummer");
-  return `sip:${did}@${EL_SIP_HOST}`;
+  return `sip:${String(did)}@${EL_SIP_HOST}`;
 }
 
 export function elSipUri({ did, token }: { did: string | null; token: unknown }): string {

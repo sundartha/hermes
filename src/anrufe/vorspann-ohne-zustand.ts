@@ -1,4 +1,4 @@
-import { ANRUF_AKTIV } from "../begriffe/eingang.ts";
+import { ANRUF_AKTIV, type GespeicherterAnruf } from "../begriffe/eingang.ts";
 import { beendeAnruf } from "./anruf-abschluss.ts";
 import type { Abschlusswege, Endespeicher } from "./anruf-abschluss.ts";
 import { CALL_CONTROL_EREIGNIS } from "../telephony/registry.ts";
@@ -8,15 +8,7 @@ import { STAND } from "./vorspann-bruecke.ts";
 import type { VorspannZustand } from "./vorspann-bruecke.ts";
 import { meldeVorspannRueckfall, VORSPANN_WAHL_GRUND } from "../elevenlabs/registry.ts";
 
-interface Anruf {
-  id: string;
-  tenantId: string;
-  status?: string;
-  callControlId: string;
-  elCallControlId: string;
-  provider?: string;
-  bridgedAt?: string | null;
-}
+type Anruf = Pick<GespeicherterAnruf, "id" | "tenantId" | "status" | "callControlId" | "elCallControlId" | "provider" | "bridgedAt">;
 
 type LogFehler = (schritt: string, callId: string, fehler: unknown) => void;
 
@@ -27,7 +19,7 @@ interface Ereignis {
 
 type Speicher = Endespeicher &
   Anspruchsspeicher & {
-    leseCallAusDatenbank: (callId: string) => Promise<{ status?: string } | null | undefined>;
+    leseCallAusDatenbank: (callId: string) => Promise<Pick<GespeicherterAnruf, "status"> | null | undefined>;
   };
 
 type Abrechnung = Abschlusswege<unknown, Speicher>;
