@@ -53,7 +53,7 @@ export const eigeneKennung = async () => (await import("./eigene-kennung.ts")).E
 async function createPgBackend() {
   const [{ config }, kennung] = await Promise.all([import("../config.ts"), eigeneKennung()]);
   const { makePgStore } = await import("./pg.js");
-  const { leiteSchluesselAb, makeWebhookZustellung, planeLoeschtakt } = await import("./webhook-zustellung.js");
+  const { leiteSchluesselAb, makeWebhookZustellung, planeLoeschtakt } = await import("./webhook-zustellung.ts");
   const startSperre = await import("./start-sperre.js");
   const { makeStripeEreignisRegister } = await import("./stripe-ereignis-register.js");
   const { makePostgresTtsAblage } = await import("./tts-ablage.js");

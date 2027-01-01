@@ -33,7 +33,7 @@ import { macheKalenderSql } from "./kalender-sql.js";
 
 import { macheAktionspunkteSql } from "./posteingang-sql.ts";
 
-import { macheAnrufpauseSql } from "./anrufpause-sql.js";
+import { macheAnrufpauseSql } from "./anrufpause-sql.ts";
 import { macheAusfallSql } from "./ausfall-sql.ts";
 
 export { BOOTSTRAP_TENANT_ID };
