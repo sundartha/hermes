@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 
 import { MIKRO_USD_JE_USD } from "../begriffe/eingang.ts";
-import { anrufkosten } from "../store/eingang.js";
 import { KOSTEN_QUELLE, zaehleKostenFehlend, fehlerText } from "../utils/eingang.ts";
+import { abrechnungsdaten } from "./abrechnungsdaten.ts";
 
 interface Erfassung {
   tenantId: string;
@@ -22,7 +22,7 @@ export async function sucheKostenErfassen({ tenantId, callId, kostenUsd }: Erfas
       zaehleKostenFehlend(KOSTEN_QUELLE.suche);
       return;
     }
-    await anrufkosten.sucheAblegen({ id: randomUUID(), tenantId, callId, kostenMikroUsd });
+    await abrechnungsdaten.anrufkosten.sucheAblegen({ id: randomUUID(), tenantId, callId, kostenMikroUsd });
   } catch (err) {
     console.warn(`[suche-kosten] ablegen fehlgeschlagen call=${callId}: ${fehlerText(err)}`);
     zaehleKostenFehlend(KOSTEN_QUELLE.suche);

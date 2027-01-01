@@ -10,8 +10,6 @@ import {
 } from "./instanz-besitz.js";
 import { macheDatenbankzustand } from "./datenbankzustand-sql.ts";
 
-import { macheAnrufkostenFassade, makePostgresAnrufkosten } from "./anrufkosten-sql.ts";
-
 import { makePostgresLeitungsplaetze } from "./leitungsplaetze-pg.js";
 import { makePostgresAnrufstartMarker } from "./anrufstart-marker.ts";
 import { makePostgresAnrufstartFehler } from "./anrufstart-fehler-sql.ts";
@@ -75,8 +73,6 @@ async function createPgBackend() {
     starteInstanzTakt,
     datenbankzustand: macheDatenbankzustand(runner),
 
-    anrufkosten: makePostgresAnrufkosten(runner, schreiber),
-
     leitungsplaetze: makePostgresLeitungsplaetze(schreiber),
     anrufstartMarker: makePostgresAnrufstartMarker(schreiber),
     anrufstartFehler: makePostgresAnrufstartFehler(schreiber),
@@ -130,8 +126,6 @@ export const leseVerbindung = macheLaufendeVerbindung(() => geoeffnetesBackend()
 export const schreibVerbindung = macheLaufendeVerbindung(() => geoeffnetesBackend().schreiber);
 
 export const withStoreLock = macheSpeicherSperre();
-
-export const anrufkosten = macheAnrufkostenFassade(() => geoeffnetesBackend().anrufkosten);
 
 const aktiveLeitungsplaetze = () => geoeffnetesBackend().leitungsplaetze;
 

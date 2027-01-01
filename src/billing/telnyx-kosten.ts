@@ -1,5 +1,5 @@
-import { anrufkosten } from "../store/eingang.js";
 import { KOSTEN_QUELLE, zaehleKostenFehlend } from "../utils/eingang.ts";
+import { abrechnungsdaten } from "./abrechnungsdaten.ts";
 
 export interface Kostenmeldung {
   betraege: { bein: string; kostenMikroUsd: number }[];
@@ -13,8 +13,8 @@ interface Erfassung {
 }
 
 export async function telnyxKostenErfassen({ tenantId, callId, meldung: { betraege, fehlend } }: Erfassung): Promise<void> {
-  await anrufkosten.telnyxAblegen({ tenantId, callId, betraege });
+  await abrechnungsdaten.anrufkosten.telnyxAblegen({ tenantId, callId, betraege });
   if (fehlend === 0) return;
   console.warn(`[telnyx-kosten] Betrag unbrauchbar call=${callId} fehlend=${String(fehlend)}`);
-  if (await anrufkosten.telnyxFehltVermerken({ tenantId, callId })) zaehleKostenFehlend(KOSTEN_QUELLE.telnyx);
+  if (await abrechnungsdaten.anrufkosten.telnyxFehltVermerken({ tenantId, callId })) zaehleKostenFehlend(KOSTEN_QUELLE.telnyx);
 }

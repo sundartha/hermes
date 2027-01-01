@@ -6,8 +6,8 @@ import {
   parseDecimalToMicroCents,
   pflichtTraegerFuerProfil,
 } from "../begriffe/eingang.ts";
-import { anrufkosten } from "../store/eingang.js";
 import { KOSTEN_QUELLE, fehlerText } from "../utils/eingang.ts";
+import { abrechnungsdaten } from "./abrechnungsdaten.ts";
 import { meldeFehlt, meldeSpeicherfehler } from "./kosten-fehlen.ts";
 
 interface Anruf {
@@ -77,7 +77,7 @@ export async function gespraechskostenErfassen({ tenantId, callId, gespraech }: 
   const kosten = gespraechskosten(gespraech.metadata);
   if ("ablehnung" in kosten) return { grund: kosten.ablehnung, nachholbar: false };
   try {
-    await anrufkosten.ablegen({ tenantId, callId, elevenlabsMikroUsd: kosten.mikroUsd, elevenlabsLoeschenOffen: kosten.loeschen });
+    await abrechnungsdaten.anrufkosten.ablegen({ tenantId, callId, elevenlabsMikroUsd: kosten.mikroUsd, elevenlabsLoeschenOffen: kosten.loeschen });
     return null;
   } catch (fehler) {
     console.error(`[anrufkosten] Betrag von ElevenLabs nicht gespeichert call=${callId}: ${fehlerText(fehler)}`);
@@ -87,7 +87,7 @@ export async function gespraechskostenErfassen({ tenantId, callId, gespraech }: 
 
 export async function gespraechskostenFehlen({ tenantId, callId, grund }: Anruf & { grund: string }): Promise<void> {
   try {
-    if (await anrufkosten.elevenlabsFehltVermerken({ tenantId, callId })) meldeFehlt(KOSTEN_QUELLE.elevenlabs, grund, callId);
+    if (await abrechnungsdaten.anrufkosten.elevenlabsFehltVermerken({ tenantId, callId })) meldeFehlt(KOSTEN_QUELLE.elevenlabs, grund, callId);
   } catch (fehler) {
     meldeSpeicherfehler(fehler, callId);
   }

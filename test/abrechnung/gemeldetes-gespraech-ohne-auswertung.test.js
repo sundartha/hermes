@@ -172,3 +172,16 @@ test("Nennt ElevenLabs zum Gespräch eines Anrufs mit Fehlersatz keinen Betrag, 
     { antworten: [200, 200], betrag: null, alsFehlendGezaehlt: 1, geloescht: 0 },
   );
 });
+
+test("Hat ElevenLabs den Betrag eines Anrufs mit Fehlersatz schon genannt und fehlt er in einer weiteren Meldung, gilt er nicht als fehlend und bleibt stehen", GRENZE, async (t) => {
+  const id = "call_betrag_schon_da";
+  await mitFehlersatzBeendet(id);
+  const vorher = await gezaehltAlsFehlend(t);
+
+  const antworten = [await melde(id), await melde(id, OHNE_BETRAG)];
+
+  assert.deepEqual(
+    { antworten, betrag: await betragVon(id), alsFehlendGezaehlt: (await gezaehltAlsFehlend(t)) - vorher },
+    { antworten: [200, 200], betrag: 120_000, alsFehlendGezaehlt: 0 },
+  );
+});

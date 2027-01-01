@@ -23,7 +23,6 @@ const LESER_UEBER_ALLE_KUNDEN = [
   RUECKFRAGE_UEBER_ALLE_KUNDEN,
   NUMMERN_UEBER_ALLE_KUNDEN,
   "src/store/anruf-finden.ts",
-  "src/store/anrufkosten-sql.ts",
   "src/store/ausfall-sql.ts",
   "src/store/kunde-mit-faelligem.ts",
   "src/store/kundenmail-sql.ts",
@@ -82,7 +81,7 @@ for (const [bereich, datei] of [
   });
 }
 
-test("Lesen über alle Kunden: in src/ importieren nur Kundenkennzahlen und Tagessummen des Betriebs, Sprachminuten der Abrechnung, Rückfrage, Nummern, Anrufsuche, Anrufkosten, Ausfall-Wächter, Aufräumläufe, Kundenmails, Auflegen offener Leitungen und src/store/pg.js die Funktion, jeder weitere Nutzer wird hier bewusst eingetragen", ZEITGRENZE, async () => {
+test("Lesen über alle Kunden: in src/ importieren nur Kundenkennzahlen und Tagessummen des Betriebs, Sprachminuten und Anrufkosten der Abrechnung, Rückfrage, Nummern, Anrufsuche, Ausfall-Wächter, Aufräumläufe, Kundenmails, Auflegen offener Leitungen und src/store/pg.js die Funktion, jeder weitere Nutzer wird hier bewusst eingetragen", ZEITGRENZE, async () => {
   const nutzer = (await moduleInSrc()).filter(({ dependencies }) => dependencies.some(({ resolved }) => resolved === UEBER_ALLE_KUNDEN));
   assert.deepEqual(nutzer.map(({ source }) => source).sort(), LESER_UEBER_ALLE_KUNDEN);
 });
