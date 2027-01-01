@@ -99,6 +99,14 @@ test("SG-26 Anfrage mit Weiterleitungs-Kopfzeile bekommt nach SIGTERM 503 mit Re
   assert.equal(await nachher.ende, 0);
 });
 
+test("nach SIGTERM darf niemand die Abweisung mit 503 zwischenspeichern, und sie traegt die Sicherheits-Kopfzeilen", GRENZE, () => {
+  const { status, kopf } = nachher.aussen;
+  assert.equal(status, STATUS_NICHT_VERFUEGBAR);
+  assert.equal(kopf.get("cache-control"), "no-store");
+  assert.equal(kopf.get("x-content-type-options"), "nosniff");
+  assert.equal(kopf.get("x-frame-options"), "DENY");
+});
+
 test("nach SIGTERM bekommt POST /mcp von aussen 503 und keine Anmeldeaufforderung", GRENZE, () => {
   assert.equal(nachher.mcp.status, STATUS_NICHT_VERFUEGBAR);
   assert.equal(nachher.mcp.kopf.get("www-authenticate"), null);
