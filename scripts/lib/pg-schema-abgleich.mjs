@@ -80,6 +80,6 @@ function schemaCheck(expected) {
 export async function openPgStoreWithoutMigration(runner, expected) {
   const store = makePgStore(runner, { prepareSchema: schemaCheck(expected) });
   await store.init();
-  const { nachLaufendenSchreibern, anrufeDesKundenLoeschen } = store;
-  return { ...store, ...macheKundendaten({ lesend: runner, schreibend: runner, nachLaufendenSchreibern, anrufeDesKundenLoeschen }) };
+  const { nachLaufendenSchreibern } = store;
+  return { ...store, ...macheKundendaten({ lesend: runner, schreibend: runner, nachLaufendenSchreibern }) };
 }

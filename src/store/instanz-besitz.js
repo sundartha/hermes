@@ -1,4 +1,3 @@
-import { imMandantenArbeit } from "../db/im-mandanten-arbeit.ts";
 import {
   LEBENSZEICHEN_FRIST_S,
   LEBENSZEICHEN_LOESCHALTER_MIN,
@@ -14,19 +13,6 @@ export const LEBENDE_SQL = `
   SELECT kennung FROM instanz_lebenszeichen WHERE gemeldet_um > now() - make_interval(secs => $1)`;
 const AUFRAEUMEN_SQL = `
   DELETE FROM instanz_lebenszeichen WHERE gemeldet_um < now() - make_interval(mins => $1)`;
-
-const UEBERNEHMEN_SQL = `
-  UPDATE call SET instanz = $1
-  WHERE tenant_id = $2 AND id = $3 AND status = 'active' AND instanz IS NOT DISTINCT FROM $4`;
-
-export function uebernimmAnruf(runner, { callId, tenantId, alt, kennung }) {
-  return runner.withClient((client) =>
-    imMandantenArbeit(client, { tenantId }, async () => {
-      const { rowCount } = await client.query(UEBERNEHMEN_SQL, [kennung, tenantId, callId, alt ?? null]);
-      return rowCount === 1;
-    }),
-  );
-}
 
 export async function besitzLage(runner, kennung) {
   try {

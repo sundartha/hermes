@@ -5,22 +5,12 @@ import { imMandantenArbeit, type leseVerbindung } from "../store/eingang.js";
 
 type Laeufer = typeof leseVerbindung;
 
-interface GeloeschteAnrufdaten {
-  calls: number;
-  transcriptSegments: number;
-  actionItems: number;
-  notifications: number;
-}
-
 export interface LoeschAbhaengigkeiten {
   lesend: Laeufer;
   nachLaufendenSchreibern: <Ergebnis>(tenantId: string, loeschen: () => Promise<Ergebnis>) => Promise<Ergebnis>;
-  anrufeDesKundenLoeschen: (tenantId: string) => Promise<GeloeschteAnrufdaten>;
-  privateNummerLoeschen: (tenantId: string) => Promise<number>;
 }
 
 interface KontoLoeschen {
-  eraseTenantData: (tenantId: string) => Promise<GeloeschteAnrufdaten & { privateNumber: number }>;
   kontoLoeschKandidaten: () => Promise<KontoLoeschKandidat[]>;
   kontoLoeschStand: (tenantId: string) => Promise<KontoLoeschStand | null>;
   kontoLoeschen: (tenantId: string, suspendedAt: KontoLoeschKandidat["suspendedAt"]) => Promise<boolean>;
@@ -52,14 +42,8 @@ const KONTEN_SQL = `SELECT sub FROM account WHERE tenant_id = $1
     AND NOT EXISTS (SELECT 1 FROM account a WHERE a.sub = t.idp_subject AND a.tenant_id <> t.id)
     AND NOT EXISTS (SELECT 1 FROM tenant anderer WHERE anderer.idp_subject = t.idp_subject AND anderer.id <> t.id)`;
 
-export function macheKontoLoeschen({ lesend, nachLaufendenSchreibern, anrufeDesKundenLoeschen, privateNummerLoeschen }: LoeschAbhaengigkeiten): KontoLoeschen {
+export function macheKontoLoeschen({ lesend, nachLaufendenSchreibern }: LoeschAbhaengigkeiten): KontoLoeschen {
   return {
-    eraseTenantData: (tenantId) =>
-      nachLaufendenSchreibern(tenantId, async () => {
-        const privateNumber = await privateNummerLoeschen(tenantId);
-        return { ...(await anrufeDesKundenLoeschen(tenantId)), privateNumber };
-      }),
-
     async kontoLoeschKandidaten() {
       const { rows } = await lesend.withClient((client) => client.query(KANDIDATEN_SQL));
       return KANDIDATEN.parse(rows).map((zeile) => ({ id: zeile.id, suspendedAt: zeile.suspended_at }));

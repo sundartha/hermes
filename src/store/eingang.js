@@ -8,8 +8,6 @@ import { macheSpeicherSperre } from "./sperre.js";
 import {
   besitzLage as besitzLageVon,
   makeInstanzTakt,
-
-  uebernimmAnruf as uebernimmAnrufVon,
 } from "./instanz-besitz.js";
 import { macheDatenbankzustand } from "./datenbankzustand-sql.ts";
 
@@ -50,7 +48,6 @@ function fristenSchreiber({ runner, store }) {
     setzeHoechstdauerFrist: jeAnruf("setzeHoechstdauer"),
     setzeGeldFrist: jeAnruf("setzeGeld"),
     setzeAbfrageFrist: jeAnruf("setzeAbfrage"),
-    fortschreibeFehlerserie: jeAnruf("fortschreibeFehlerserie"),
     setzeUebergabeFrist: jeAnruf("setzeUebergabe"),
   };
 }
@@ -83,7 +80,6 @@ async function createPgBackend() {
   const mitStartSperre = (routine, arbeit) => direkt((startRunner) => startSperre.mitStartSperre(startRunner, routine, arbeit));
   const nummernVorhanden = () => startSperre.nummernVorhanden(runner);
   const startBestand = () => startSperre.startBestand(runner);
-  const uebernimmAnruf = (anfrage) => uebernimmAnrufVon(schreiber, { ...anfrage, kennung });
   const starteInstanzTakt = async (optionen) => {
     const takt = makeInstanzTakt(runner, { ...optionen, kennung });
     await takt.starten();
@@ -102,8 +98,6 @@ async function createPgBackend() {
     besitzLage: () => besitzLageVon(runner, kennung),
     starteInstanzTakt,
     datenbankzustand: macheDatenbankzustand(runner),
-
-    uebernimmAnruf,
 
     stripeEreignisRegister: makeStripeEreignisRegister(schreiber),
     anrufkosten: makePostgresAnrufkosten(runner, schreiber),
