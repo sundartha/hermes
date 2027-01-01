@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { AUSWERTUNG } from "../../src/begriffe/auswertung.ts";
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
-import { macheFristenSql } from "../../src/store/fristen-sql.js";
+import { makePostgresFristen } from "../../src/store/eingang.js";
 import { jetztMs, steuereTestUhr } from "../../src/utils/zeitquelle.ts";
 import { BOOTSTRAP_TENANT_ID, makePgTestStore } from "../pg-helpers.js";
 
@@ -30,7 +30,7 @@ const ergebnis = ({ summary = ERSTES_ERGEBNIS, actionItems = [], imPosteingang =
 const aufgabenTexte = async (store) => (await store.exportTenantDataGelesen(BOOTSTRAP_TENANT_ID)).actionItems.map(({ text }) => text);
 
 async function offeneAbfragen(runner) {
-  const fristen = macheFristenSql({ runner, besitzLage: async () => ({ eigene: null, lebende: [] }) });
+  const fristen = makePostgresFristen(runner);
   const faellig = await fristen.faellige({ art: "abfrage", limitJeMandant: 10, leaseMs: SEKUNDE_MS });
   return faellig.map(({ callId }) => callId);
 }
