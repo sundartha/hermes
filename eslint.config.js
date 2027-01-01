@@ -130,6 +130,7 @@ const WORT_NUR_IN_EINTRAEGE = [
     nurIn: [
       "src/store/zustand/nummern.ts",
       "src/store/pg.js",
+      "src/store/nummern-lesen.ts",
       "src/store/nummern-sql.js",
       "src/begriffe/nummern.ts",
       "src/begriffe/inbound-path-decision.js",

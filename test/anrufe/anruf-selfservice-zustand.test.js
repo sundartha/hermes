@@ -4,8 +4,7 @@ import express from "express";
 
 import request from "../gemeinsam/testserver-anfrage.mjs";
 import { makePgTestStore } from "../pg-helpers.js";
-import { SESSION_COOKIE_NAME, webAuth, webAuthAllowPending, makeAccounts, makeSessions, signValue } from "../../src/kundenkonto/web-auth.js";
-import { makeSelfServiceRoutes } from "../../src/kundenkonto/routen/self-service-routes.js";
+import { SESSION_COOKIE_NAME, webAuth, webAuthAllowPending, makeAccounts, makeSessions, signValue, makeSelfServiceRoutes } from "../../src/kundenkonto/eingang.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { KONTINGENT_JE_TARIF } from "../helpers/freie-minuten.js";
 

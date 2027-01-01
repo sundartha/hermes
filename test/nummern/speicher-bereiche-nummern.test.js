@@ -28,6 +28,21 @@ const SICHT_FAELLE = [
     erwartet: { number: "+14165550123", numberStatus: "active", numberCountry: "CA" },
   },
   {
+    fall: "alte Nummer ohne Anbieter, Land und Registrierung",
+    tenantId: "t_alt",
+    numbers: [{ id: "n_nur_pflicht", status: "active", e164: "+14155550126", provider: null, country: null }],
+    erwartet: { number: "+14155550126", numberStatus: "active", numberCountry: null },
+  },
+  {
+    fall: "aktive Nummer neben einer alten Zeile mit dem frueheren Zustand requested",
+    tenantId: "t_requested",
+    numbers: [
+      { id: "n_requested", status: "requested", e164: null },
+      { id: "n_daneben", status: "active", e164: "+14155550127", country: "US" },
+    ],
+    erwartet: { number: "+14155550127", numberStatus: "active", numberCountry: "US" },
+  },
+  {
     fall: "Kauf laeuft",
     tenantId: "t_kauf",
     numbers: [{ id: "n_kauf", status: "provisioning", e164: null, country: "US" }],

@@ -4,15 +4,7 @@ import request from "../gemeinsam/testserver-anfrage.mjs";
 import express from "express";
 import { makePgTestStore } from "../pg-helpers.js";
 import { SMOKE_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
-import {
-  webAuth,
-  webAuthAllowPending,
-  makeAccounts,
-  makeSessions,
-  signValue,
-  SESSION_COOKIE_NAME,
-} from "../../src/kundenkonto/web-auth.js";
-import { makeSelfServiceRoutes } from "../../src/kundenkonto/routen/self-service-routes.js";
+import { webAuth, webAuthAllowPending, makeAccounts, makeSessions, signValue, SESSION_COOKIE_NAME, makeSelfServiceRoutes } from "../../src/kundenkonto/eingang.ts";
 import { abgleichMitAbos, stripeAbo } from "../helpers/abo-abgleich-mit-liste.js";
 import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";

@@ -53,12 +53,12 @@ import {
   metrics,
 } from "./elevenlabs/registry.ts";
 import {
-  makeRequestTenant,
   internalIdentity,
+  makeDurableAudit,
+  makeRequestTenant,
   OWNER_ID,
   TENANT_REJECT,
-} from "./kundenkonto/request-tenant.js";
-import { makeDurableAudit } from "./kundenkonto/eingang.ts";
+} from "./kundenkonto/eingang.ts";
 import { CONSULT_POLL_TICK_MS, makeAnrufAenderungen, makeConsultDelivery } from "./consult/eingang.ts";
 import { consultAllowedForCall } from "./consult/gate.ts";
 import { buildApp } from "./app.js";

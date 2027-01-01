@@ -1,7 +1,7 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
-import { webAuth, adminOnly } from "../../src/kundenkonto/web-auth.js";
+import { webAuth, adminOnly } from "../../src/kundenkonto/eingang.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import {
   seedState,

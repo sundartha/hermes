@@ -33,7 +33,7 @@ import {
 } from "../kauf-entscheidung.ts";
 import { gekuerzteNummer } from "../nummer-kuerzen.ts";
 import { selfServicePatch, lockedSelfServiceKeys } from "../self-service.js";
-import { greetingTemplatesFor, PERSONA_STYLE_IDS, localeFor, widerrufZustimmung, nummerStatusText } from "../../i18n/eingang.ts";
+import { greetingTemplatesFor, PERSONA_STYLE_IDS, localeFor, nummerStatusText } from "../../i18n/eingang.ts";
 import {
   neueCheckoutSitzung,
   requirePublicUrl,
@@ -41,6 +41,7 @@ import {
   hasActiveSubscription,
   seitenSprache,
   aboAbgleichen,
+  aboZustimmung,
   machUngueltig,
   profileAuditDetail,
   provisionAuditDetail,
@@ -406,7 +407,7 @@ function kasseAusgeben(req, res, { config, session, locale }) {
     clientSecret: session.clientSecret,
     publishableKey,
     email,
-    zustimmung: widerrufZustimmung(locale),
+    zustimmung: aboZustimmung(locale).gezeigt,
     nummernlaender: kauflaender(),
   });
 }
@@ -466,12 +467,12 @@ async function meldeBereit(dienste, req, { res, haeltFest }) {
   const { billing, config, store } = dienste;
   const tenant = req.tenant?.tenantId;
   const { kasse: gezeigt, email, sprache, zustimmung } = pruefeKoerper(res, { schema: BEREIT_KOERPER }, req.body);
-  const aktuell = widerrufZustimmung(seitenSprache(sprache));
+  const { gezeigt: aktuell, wortlaut } = aboZustimmung(seitenSprache(sprache));
   const zustimmungFehlt = zustimmungHindernis(zustimmung, aktuell);
   if (zustimmungFehlt) return res.status(zustimmungFehlt.status).json(zustimmungFehlt.koerper);
   const vorhanden = tenant && (await aboLautKopie(store, tenant));
   if (vorhanden) return aboVorhanden(res, vorhanden.zustand);
-  const eintrag = haeltFest ? zustimmungsEintrag(aktuell.text, jetztDatum()) : null;
+  const eintrag = haeltFest ? zustimmungsEintrag(wortlaut, jetztDatum()) : null;
   const { kasse, hindernis } = tenant
     ? { kasse: await kasseDesBrowsers(dienste, req) }
     : await kasseDesBesuchers(dienste, req, { gezeigt, email, eintrag });

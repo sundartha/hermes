@@ -13,6 +13,7 @@ import {
   SKIP,
   STARTER,
   STARTER_EN,
+  TERMS_AT_CONSENT,
   WITHOUT_SUBSCRIPTION,
   assertAmounts,
   assertNothingSent,
@@ -25,6 +26,7 @@ import {
   inOneLine,
   paymentPage,
   sessionOf,
+  shownConsent,
   shownOrder,
   wordsAtField,
 } from "./bezahlseite.js";
@@ -128,20 +130,18 @@ const readyRequest = (sprache) => ({ method: "POST", body: { kasse: KASSE, email
 const purchase = (more) => ({ email: EMAIL, name: NAME, billingAddress: null, total: STARTER.today.amount, serverUpdates: ["success"], ...more });
 
 describe("/app/bezahlen: Kaufen ohne Anmeldung", { skip: SKIP }, () => {
-  test("Der Haken ist nicht vorausgewählt, daneben steht der Zustimmungstext vom Server und der Verweis auf die AGB", async () => {
-    await visit(STARTER_SEARCH, async ({ tab }) => {
-      const { footerLinks } = await shownOrder(tab);
-      const consent = await tab.evaluate(`(() => {
-        const box = ${field("consent")};
-        return box && { checked: box.checked, words: ${wordsAtField("consent")}, links: [...box.labels].flatMap((label) => [...label.querySelectorAll("a")]).map(({ href }) => href) };
-      })()`);
-      assert.ok(consent, "Es gibt keinen Haken für die Zustimmung");
-      assert.equal(consent.checked, false, "Der Haken ist vorausgewählt");
-      assert.ok(consent.words.includes(CONSENT.text), `Der Zustimmungstext des Servers fehlt am Haken (gesehen: „${consent.words}“)`);
-      const terms = footerLinks.find(({ text }) => text === "AGB");
-      assert.ok(consent.links.includes(terms.href), "Am Haken fehlt der Verweis auf die AGB");
+  for (const { lang, browserLanguage } of [
+    { lang: "de", browserLanguage: "de-DE" },
+    { lang: "en", browserLanguage: "en-US" },
+  ]) {
+    const { sentence, link } = TERMS_AT_CONSENT[lang];
+    test(`Es gibt einen einzigen Haken, er ist nicht vorausgewählt, und daneben steht „${sentence}“ mit Link auf ${link.path}, dann der Zustimmungstext vom Server`, async () => {
+      await visit({ ...STARTER_SEARCH, browserLanguage }, async ({ tab }) => {
+        await shownOrder(tab);
+        assert.deepEqual(await shownConsent(tab), { checked: false, text: `${sentence} ${CONSENT.text}`, links: [link], boxes: 1 });
+      });
     });
-  });
+  }
 
   for (const { what, size, browserLanguage, lang, amounts } of [
     { what: "Deutsch am Rechner", lang: "de", browserLanguage: "de-DE", amounts: STARTER },

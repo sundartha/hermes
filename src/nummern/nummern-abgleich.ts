@@ -1,18 +1,11 @@
 import { jetztMs, fehlerText } from "../utils/eingang.ts";
-import { kundenreferenz } from "../begriffe/eingang.ts";
+import { kundenreferenz, type BekannteNummer } from "../begriffe/eingang.ts";
 import { HOECHSTENS_LOESCHEN_JE_LAUF, zuLoeschendeNummern, type TelnyxNummer } from "./nummern-loeschauswahl.ts";
 
 const AUDIT_OHNE_KONTO = "nummer_ohne_konto_geloescht";
 const BEFEHL_FUER_DIE_LISTE = "npm run nummern:ohne-konto";
 
-interface BekannteNummer {
-  anbieterId: string | null;
-  e164: string | null;
-}
-
-interface HermesNummer extends BekannteNummer {
-  offeneNummerId: string | null;
-}
+type Anbieternummer = Pick<BekannteNummer, "anbieterId" | "e164">;
 
 interface Logger {
   warn: (message: string) => void;
@@ -22,7 +15,7 @@ interface Abhaengigkeiten {
   bereiche: {
     nummernkauf: {
       aktiveKundenOhneNummer: () => Promise<string[]>;
-      bekannteNummern: () => Promise<HermesNummer[] | null>;
+      bekannteNummern: () => Promise<BekannteNummer[] | null>;
     };
   };
   provision: (tenantId: string) => Promise<unknown>;
@@ -49,9 +42,9 @@ async function kaufenSchritt({ bereiche, provision, logger }: Required<Abhaengig
 
 async function bestellteNummern(
   numberProvisioner: NonNullable<Abhaengigkeiten["numberProvisioner"]>,
-  bekannte: HermesNummer[],
-): Promise<BekannteNummer[]> {
-  const bestellt: BekannteNummer[] = [];
+  bekannte: BekannteNummer[],
+): Promise<Anbieternummer[]> {
+  const bestellt: Anbieternummer[] = [];
   for (const { offeneNummerId } of bekannte) {
     if (!offeneNummerId) continue;
     const bestellungen = await numberProvisioner.bestellungenZurReferenz(kundenreferenz(offeneNummerId));
@@ -64,7 +57,7 @@ export async function nummernOhneKonto({
   bekannteNummern,
   numberProvisioner,
 }: {
-  bekannteNummern: () => Promise<HermesNummer[] | null>;
+  bekannteNummern: () => Promise<BekannteNummer[] | null>;
   numberProvisioner: NonNullable<Abhaengigkeiten["numberProvisioner"]>;
 }): Promise<TelnyxNummer[]> {
   const telnyx = await numberProvisioner.alleNummern();

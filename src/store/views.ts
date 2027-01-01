@@ -46,7 +46,7 @@ export function publicCall(call: AnrufSicht): Record<string, unknown> {
 }
 
 export function findActiveNumber(
-  state: Zustand,
+  state: Omit<Zustand, keyof MandantZustand>,
   tenantId: string,
   provider?: string,
 ): GespeicherteNummer | undefined {

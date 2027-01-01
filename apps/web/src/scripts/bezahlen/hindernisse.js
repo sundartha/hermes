@@ -19,10 +19,8 @@ const AM_KNOPF = {
   account_exists() {
     element("kontoHindernis").hidden = false;
   },
-  consent_outdated({ fehler, kauf }) {
-    const { text, fassung } = fehler.body.zustimmung;
-    kauf.merkeFassung(fassung);
-    setzeZustimmung(text);
+  consent_outdated({ fehler }) {
+    setzeZustimmung(fehler.body.zustimmung);
     melde("kaufMeldung", t("buchen.zustimmungNeu"));
   },
   email_invalid({ darfFokusSetzen = true }) {

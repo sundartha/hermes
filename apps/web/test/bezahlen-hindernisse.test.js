@@ -5,6 +5,7 @@ import {
   ACCOUNT_EXISTS,
   CLIENT_SECRET,
   CONSENT,
+  CONSENT_AFTER_NEW_TERMS,
   EMAIL,
   HTTP,
   KASSE,
@@ -50,8 +51,11 @@ const TWO_VISITS = 2;
 const DECLINED = "Deine Karte wurde abgelehnt (Wortlaut von Stripe).";
 const NEW_CONSENT = Object.freeze({ text: "Neuer Wortlaut der Zustimmung vom Server.", fassung: "fedcba9876543210" });
 const SECOND_KASSE = "cs_test_zweite";
+const CONSENT_CHANGED = "Der Zustimmungstext hat sich geändert. Bitte lies ihn und setz den Haken neu.";
+const SESSION_EXPIRED = "Deine Sitzung war abgelaufen. Bitte gib dein Zahlungsmittel noch einmal ein.";
 
 const CONSENT_OUTDATED = json(HTTP.conflict, { error: "consent_outdated", zustimmung: NEW_CONSENT });
+const TERMS_CHANGED = json(HTTP.conflict, { error: "consent_outdated", zustimmung: CONSENT_AFTER_NEW_TERMS });
 const CHECKOUT_EXPIRED = json(HTTP.conflict, { error: "checkout_expired" });
 const ALREADY_PAID = json(HTTP.conflict, { error: "already_paid", rueckkehr: RETURN_URL });
 const EMAIL_INVALID = json(HTTP.badRequest, { error: "email_invalid" });
@@ -183,6 +187,24 @@ describe("/app/bezahlen: Nach dem Klick geht etwas schief, der Käufer kommt wei
     });
   });
 
+  test("Nur die AGB haben sich geändert, der Text am Haken ist gleich geblieben: Nichts wird bezahlt, der Haken ist weg, eine Meldung bittet um einen neuen, und damit klappt der Kauf", async () => {
+    await visit({ ...STARTER_SEARCH, ready: TERMS_CHANGED }, async ({ tab, readyRequests, answerWith }) => {
+      await shownOrder(tab);
+      await fill(tab, COMPLETE);
+      await buy(tab);
+      await answered(tab, readyRequests);
+      assert.deepEqual((await tab.evaluate(SHOWN)).messages, [CONSENT_CHANGED]);
+      assert.deepEqual(await inputs(tab), { ...COMPLETE, consent: false });
+      assertNotPaid(tab);
+
+      answerWith({ ready: READY_TO_PAY });
+      await fill(tab, { consent: true });
+      await buy(tab);
+      assert.equal((await confirmedPurchases(tab)).length, 1);
+      assert.deepEqual(readyRequests.map(({ body }) => body.zustimmung.fassung), [CONSENT.fassung, CONSENT_AFTER_NEW_TERMS.fassung]);
+    });
+  });
+
   test("Der Server hält die E-Mail für ungültig: Fokus und Hinweis stehen am E-Mail-Feld, nach der Berichtigung klappt der Kauf", async () => {
     await visit({ ...STARTER_SEARCH, ready: EMAIL_INVALID }, async ({ tab, readyRequests, answerWith }) => {
       await shownOrder(tab);
@@ -228,6 +250,18 @@ describe("/app/bezahlen: Die Sitzung ist beim Klick abgelaufen", { skip: SKIP },
       const { clientSecrets, confirmedSecrets } = await seenByStripe(tab);
       const secondSecret = `${SECOND_KASSE}_secret_attrappe`;
       assert.deepEqual({ clientSecrets, confirmedSecrets }, { clientSecrets: [CLIENT_SECRET, secondSecret], confirmedSecrets: [secondSecret] });
+    });
+  });
+
+  test("Die Sitzung ist abgelaufen, und inzwischen haben sich die AGB geändert: An der neuen Sitzung ist der Haken weg, obwohl der Text daneben gleich ist, und bezahlt wird nichts", async () => {
+    await visit({ ...STARTER_SEARCH, ready: CHECKOUT_EXPIRED }, async ({ tab, answerWith }) => {
+      await shownOrder(tab);
+      await fill(tab, COMPLETE);
+      answerWith({ checkout: checkoutReady(null, { kasse: SECOND_KASSE, zustimmung: CONSENT_AFTER_NEW_TERMS }) });
+      await buy(tab);
+      await tab.until("Die Seite meldet die abgelaufene Sitzung", `${SHOWN}.messages.includes(${JSON.stringify(SESSION_EXPIRED)})`);
+      assert.deepEqual(await inputs(tab), { ...COMPLETE, consent: false });
+      assertNotPaid(tab);
     });
   });
 

@@ -36,7 +36,8 @@ import { findeAnrufZuKennung, macheAnrufFinden } from "./anruf-finden.ts";
 import { wirfGesammelt } from "./kunde-mit-faelligem.ts";
 
 import { macheAnrufNummernSql } from "./anruf-nummern-sql.js";
-import { macheNummernSql, zeileZuNummer } from "./nummern-sql.js";
+import { zeileZuNummer } from "./nummern-lesen.ts";
+import { macheNummernSql } from "./nummern-sql.js";
 import { macheNummernkaufAnspruch } from "./nummernkauf-anspruch-sql.ts";
 import { macheNummernkaufSchreiben } from "./nummernkauf-schreiben-sql.ts";
 import { macheErsatzAnfordern } from "./ersatz-anfordern.ts";

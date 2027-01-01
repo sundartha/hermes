@@ -5,7 +5,7 @@ import { createRateLimiter } from "../../src/utils/middleware.ts";
 import http from "node:http";
 import { neueTestdatenbank } from "../testdatenbank.js";
 import { applySchema } from "../../src/db/migrate.js";
-import { makeAccounts, adminOnly } from "../../src/kundenkonto/web-auth.js";
+import { makeAccounts, adminOnly } from "../../src/kundenkonto/eingang.ts";
 import { mitAntwortfrist } from "../gemeinsam/antwortfrist.mjs";
 
 async function setup() {

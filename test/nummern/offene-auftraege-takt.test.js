@@ -51,6 +51,42 @@ test("offene Auftraege mehrerer Mandanten werden je mit dem richtigen Mandanten,
   );
 });
 
+test("ein offener Auftrag kommt mit Versuchen, letztem Fehler und Zeitpunkt, auch wenn Instanz, Anbieter und Land der Nummer leer sind", async () => {
+  const { db, sql } = await aufbau(1);
+  await kontext(db, "t_offen_0");
+  await db.query("INSERT INTO number (id, tenant_id, status) VALUES ('num_alt', 't_offen_0', 'provisioning')");
+  await db.query(
+    `INSERT INTO provisioning_job (id, tenant_id, number_id, kind, status, idempotency_key, attempts, last_error, created_at)
+     VALUES ('job_alt', 't_offen_0', 'num_alt', 'provision_number', 'queued', 'key_alt', 2, 'Anbieter nicht erreichbar', '2026-11-02T10:00:00+01:00')`,
+  );
+  assert.deepEqual(await sql.offene(), [
+    {
+      job: {
+        id: "job_alt",
+        tenantId: "t_offen_0",
+        numberId: "num_alt",
+        kind: "provision_number",
+        status: "queued",
+        idempotencyKey: "key_alt",
+        attempts: 2,
+        lastError: "Anbieter nicht erreichbar",
+        createdAt: "2026-11-02T09:00:00.000Z",
+      },
+      nummer: {
+        id: "num_alt",
+        tenantId: "t_offen_0",
+        e164: null,
+        status: "provisioning",
+        provider: null,
+        country: null,
+        providerNumberId: null,
+        providerAgentPhoneNumberId: null,
+      },
+      instanz: null,
+    },
+  ]);
+});
+
 test("wechselt ein Auftrag von queued auf einen anderen Status, wird er nicht mehr geliefert", async () => {
   const { db, sql } = await aufbau(3);
   await auftragAnlegen(db, "t_offen_1");

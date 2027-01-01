@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { signValue, readSignedCookie } from "../../src/kundenkonto/web-auth.js";
+import { signValue, readSignedCookie } from "../../src/kundenkonto/eingang.ts";
 
 const SECRET = "test-session-secret-readsignedcookie";
 

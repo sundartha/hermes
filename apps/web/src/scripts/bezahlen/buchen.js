@@ -8,7 +8,7 @@ import { meldeFokusWieEinEigenesFeld } from "./benutzung.js";
 import { mitFrist } from "./frist.js";
 import { bereiteGutscheinVor, zeigeGutschein } from "./gutschein.js";
 import { fuehrtVomKaufWeg, nachAblehnung } from "./hindernisse.js";
-import { bereiteFormularVor, emailDerBestellung, gibApplePayFrei, istGesperrt, kaufLaeuft, melde, raeumeAblehnungAb, sindAngabenVollstaendig } from "./kaufformular.js";
+import { bereiteFormularVor, emailDerBestellung, fassungDerZustimmung, gibApplePayFrei, istGesperrt, kaufLaeuft, melde, raeumeAblehnungAb, sindAngabenVollstaendig } from "./kaufformular.js";
 import { betraege } from "./preise.js";
 import { gewaehlterTarif, setzeAnmeldeVerweise, zeichneTarif } from "./seite.js";
 import { bereiteVorpruefungVor } from "./vorpruefung.js";
@@ -92,7 +92,7 @@ async function frageVorab(kauf, angaben) {
 
 const legeVorpruefungAn = (kauf, { nurNachKlick }) =>
   bereiteVorpruefungVor({
-    angaben: () => ({ kasse: kauf.kasse, email: emailDerBestellung(), fassung: kauf.fassung(), sprache: getLang() }),
+    angaben: () => ({ kasse: kauf.kasse, email: emailDerBestellung(), fassung: fassungDerZustimmung(), sprache: getLang() }),
     istVollstaendig: sindAngabenVollstaendig,
     darfVonSelbstFragen: () => istApplePayVerfuegbar() && !istGesperrt(),
     istGesperrt,
@@ -101,7 +101,6 @@ const legeVorpruefungAn = (kauf, { nurNachKlick }) =>
     zeigeWarten: (wartet) => melde("applePayStatus", wartet ? t("buchen.applePayWirdGeprueft") : ""),
     zeigeAblehnung: (ablehnung, { darfFokusSetzen }) =>
       nachAblehnung(ablehnung, {
-        kauf,
         ansicht: kauf.ansicht,
         neueKasse: () => buchen(kauf.ansicht, { nurNachKlick: true, fokus: document.activeElement }),
         darfFokusSetzen,
@@ -140,11 +139,11 @@ async function bezahle(kauf, auftrag) {
   const pruefung = await zahlungsmittel.pruefe(actions);
   if (kauf.verworfen()) return false;
   if (pruefung.type === "error") return melde("zahlungsHinweis", pruefung.error.message);
-  const ablehnung = await haltZustimmungFest(actions, { kasse: kauf.kasse, email: angaben.email, fassung: kauf.fassung() });
+  const ablehnung = await haltZustimmungFest(actions, { kasse: kauf.kasse, email: angaben.email, fassung: fassungDerZustimmung() });
   if (kauf.verworfen()) return false;
   if (ablehnung) {
     kauf.vorpruefung.kaufAbgelehnt();
-    return nachAblehnung(ablehnung, { kauf, ansicht: kauf.ansicht, neueKasse: kauf.neueKasse });
+    return nachAblehnung(ablehnung, { ansicht: kauf.ansicht, neueKasse: kauf.neueKasse });
   }
   return bestaetige(kauf, auftrag);
 }
@@ -246,7 +245,6 @@ async function zeigeBestellung(plan, sitzung, { ansicht, nurNachKlick, fokus }) 
   await gutschein.loeseAusDerAdresseEin();
   if (!zeige(actions.getSession())) return;
 
-  let { fassung } = zustimmung;
   const kauf = {
     actions,
     neueKasse,
@@ -256,10 +254,6 @@ async function zeigeBestellung(plan, sitzung, { ansicht, nurNachKlick, fokus }) 
     verworfen: istVerworfen,
     ansicht,
     kasse,
-    fassung: () => fassung,
-    merkeFassung: (neue) => {
-      fassung = neue;
-    },
   };
   vorpruefung = legeVorpruefungAn(kauf, { nurNachKlick });
   kauf.vorpruefung = vorpruefung;
@@ -267,7 +261,7 @@ async function zeigeBestellung(plan, sitzung, { ansicht, nurNachKlick, fokus }) 
   const formular = bereiteFormularVor({
     kontoEmail: email,
     aboBeendet: Boolean(email) && email === ansicht.kontoMitBeendetemAbo,
-    zustimmungText: zustimmung.text,
+    zustimmung,
     bezahle: (angaben) => bezahle(kauf, { angaben, gezeigt: kauf.gezeigterPreis(), zahlungsmittel: ZAHLUNGSFELD }),
     nachKaufversuch: erneuereApplePayBeiNeuemBetrag,
     fokussiereApplePay: () => applePay?.knopf.fokussiere(),

@@ -6,7 +6,7 @@ import request from "../gemeinsam/testserver-anfrage.mjs";
 import { webLoginBasisKonfiguration } from "../gemeinsam/web-login-konfiguration.js";
 import { BREVO_ABO_MESSUNG_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
 import { makePgStoreMitSperre, makePgTestStore } from "../pg-helpers.js";
-import { SESSION_COOKIE_NAME } from "../../src/kundenkonto/web-auth.js";
+import { SESSION_COOKIE_NAME } from "../../src/kundenkonto/eingang.ts";
 import { steuereTestUhr } from "../../src/utils/zeitquelle.ts";
 import { wireWebLogin } from "../../src/wiring/web-login.js";
 

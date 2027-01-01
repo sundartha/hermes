@@ -64,7 +64,6 @@ const ABODATEN = z.object({
   stripeEndetAm: ZAHL,
   numberReleasePending: JA_NEIN,
 });
-const ABODATEN_FELDER = ABODATEN.keyof().options;
 const ZEILEN = z.array(z.record(z.unknown()));
 const KENNUNGEN = z.array(z.object({ id: z.string() }));
 const KUNDENZEILEN = z.array(z.object({ id: z.string() }).passthrough());
@@ -106,11 +105,10 @@ interface MandantLeser {
   tenantSuspendedAt: (tenantId: string) => Promise<GespeicherterKunde["suspendedAt"]>;
   aboGelesen: (tenantId: string) => Promise<AboLesung>;
   tenantSubscription: (tenantId: string) => Promise<KundenAbo>;
-  contractEndCleanupPending: (tenantId: string) => Promise<Freigabevermerk>;
   mandantenSperren: (auswahl?: { ids?: string[] | null }) => Promise<KundeMitAbodaten[]>;
   bestandsKundennummern: () => Promise<string[]>;
   tenantsPendingContractEndCleanup: () => Promise<{ id: string }[]>;
-  findTenantByCustomer: (customerId: string | null | undefined) => Promise<{ id: string } | null>;
+  findTenantByCustomer: (customerId: string) => Promise<{ id: string } | null>;
 }
 
 interface MandantSchreiber {
@@ -130,12 +128,6 @@ interface MandantAnmeldung {
 function aboAusZeile(zeile: Zeile): Abodaten {
   const werte = Object.entries(SPALTE_JE_SCHLUESSEL).map(([schluessel, spalte]) => [schluessel, zeile[spalte] ?? null]);
   return ABODATEN.parse({ status: zeile["status"], ...Object.fromEntries(werte) });
-}
-
-function ohneLeere(kunde: Abodaten | null): AboLesung["felder"] {
-  const felder: AboLesung["felder"] = { ...kunde };
-  for (const feld of ABODATEN_FELDER) if (felder[feld] === null) Reflect.deleteProperty(felder, feld);
-  return felder;
 }
 
 const OHNE_ABO = aboAusZeile({ status: "" });
@@ -159,7 +151,7 @@ export function aboLesungAus(zeile: Zeile | undefined): AboLesung {
       paymentMethodId: kunde.stripePaymentMethodId,
       paymentMethodType: kunde.stripePaymentMethodType,
     },
-    felder: ohneLeere(gelesen),
+    felder: gelesen ?? {},
   };
 }
 
@@ -202,9 +194,6 @@ function macheLeser(runner: Laeufer): MandantLeser {
     tenantSuspendedAt: async (tenantId) => (await mandantSperreGelesen(tenantId)).suspendedAt(),
     aboGelesen,
     tenantSubscription: async (tenantId) => (await aboGelesen(tenantId)).abo,
-    contractEndCleanupPending: async (tenantId) => ({
-      numberReleasePending: (await aboGelesen(tenantId)).felder.numberReleasePending ?? false,
-    }),
     mandantenSperren,
     async bestandsKundennummern() {
       const offen = (await mandantenSperren()).filter(
@@ -216,7 +205,6 @@ function macheLeser(runner: Laeufer): MandantLeser {
     tenantsPendingContractEndCleanup: async () =>
       KENNUNGEN.parse(await lesen("SELECT id FROM tenant WHERE number_release_pending = true")),
     async findTenantByCustomer(customerId) {
-      if (!customerId) return null;
       const kunden = KENNUNGEN.parse(await lesen("SELECT id FROM tenant WHERE stripe_customer_id = $1 LIMIT 2", [customerId]));
       if (kunden.length > 1) throw new Error("[stripe-webhook] Kundennummer mehrfach in der Datenbank");
       return kunden[0] ?? null;

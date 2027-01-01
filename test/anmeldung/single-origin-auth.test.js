@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
-import { makeWebAuthRoutes, verifyValue } from "../../src/kundenkonto/web-auth.js";
+import { makeWebAuthRoutes, verifyValue } from "../../src/kundenkonto/eingang.ts";
 import request from "../gemeinsam/testserver-anfrage.mjs";
 
 const SECRET = "test-session-secret-0123456789";

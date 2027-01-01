@@ -5,6 +5,7 @@ export { ZAHLUNG_GESCHEITERT } from "./rechnung-ergebnis.ts";
 export type { AboAuftrag, AboSchreiber } from "./abo-auftrag.ts";
 export { EINRICHTUNG_NICHT_GEFUNDEN } from "./abo-entscheidung.ts";
 export { einrichtungBeginnen } from "./zahlungsmittel-wechsel.ts";
+export { aboZustimmung } from "./abo-zustimmung.ts";
 export { aboStandFuer } from "./abo-stand.ts";
 export type { AboLeser } from "./abo-stand.ts";
 export { profileAuditDetail } from "./activation.ts";

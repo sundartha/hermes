@@ -229,7 +229,7 @@
       ],
       "nutzt": [],
       "fachlogik": [
-        "^src/billing/(abo-entscheidung|abo-lage|abo-preis|call-leg-ref|cost-ledger-map|decline|errors|kundenmail-vorlagen|kundenzustand|offene-kunden|pause-vor-versuch|payment-gate|plan-profile-resolver|preisliste-csv|provider-enum|provision-outcome|rechnung-ergebnis|restminuten|statuszeile|wechselgutschrift|widerruf-eingaben|widerruf-mailtexte)\\.[jt]s$"
+        "^src/billing/(abo-entscheidung|abo-lage|abo-preis|agb-zustimmung|call-leg-ref|cost-ledger-map|decline|errors|kundenmail-vorlagen|kundenzustand|offene-kunden|pause-vor-versuch|payment-gate|plan-profile-resolver|preisliste-csv|provider-enum|provision-outcome|rechnung-ergebnis|restminuten|statuszeile|wechselgutschrift|widerruf-eingaben|widerruf-mailtexte)\\.[jt]s$"
       ]
     },
     {
@@ -427,7 +427,6 @@
     "src/store/leitungsplaetze.js",
     "src/store/nummern-sql.js",
     "src/store/nutzung-pg.js",
-    "src/store/offene-auftraege-sql.js",
     "src/store/pg-runner.js",
     "src/store/pg.js",
     "src/store/sperre.js",
