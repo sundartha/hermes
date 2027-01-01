@@ -69,6 +69,56 @@ for (const { fall, zugang, smtpPruefungen, anfragen } of [
   });
 }
 
+const abgelehnt = (fehler) => async () => {
+  throw fehler;
+};
+
+for (const { fall, zugang, antwort = { ok: true, status: 200 }, verify = async () => true, erwartet } of [
+  {
+    fall: "Nimmt Brevo den Zugang an, liest der Betreiber beim Start den Absender und ok",
+    zugang: BREVO,
+    erwartet: { log: ["[mail] Brevo (HTTP) konfiguriert (from=kuendigung@sundartha.example) - Verbindung/Anmeldung ok"], logError: [] },
+  },
+  {
+    fall: "Ist MAIL_FROM leer, liest der Betreiber beim Start, dass der Absender fehlt",
+    zugang: { ...BREVO, mailFrom: "" },
+    erwartet: { log: ["[mail] Brevo (HTTP) konfiguriert (from=fehlt) - Verbindung/Anmeldung ok"], logError: [] },
+  },
+  {
+    fall: "Lehnt Brevo den Schlüssel ab, liest der Betreiber beim Start den Statuscode",
+    zugang: BREVO,
+    antwort: { ok: false, status: 401 },
+    erwartet: {
+      log: [],
+      logError: ["[mail] Brevo (HTTP) konfiguriert (from=kuendigung@sundartha.example) - Verbindung/Anmeldung fehlgeschlagen (code=http_401, name=Error)"],
+    },
+  },
+  {
+    fall: "Scheitert die SMTP-Anmeldung mit Fehlercode, liest der Betreiber beim Start Server und Code",
+    zugang: SMTP,
+    verify: abgelehnt(Object.assign(new Error("abgelehnt"), { code: "EAUTH" })),
+    erwartet: {
+      log: [],
+      logError: ["[mail] SMTP konfiguriert (host=smtp.zoho.eu:465, from=kuendigung@sundartha.example) - Verbindung/Anmeldung fehlgeschlagen (code=EAUTH, name=Error)"],
+    },
+  },
+  {
+    fall: "Scheitert die SMTP-Anmeldung ohne Fehlercode, liest der Betreiber beim Start ein Fragezeichen und den Fehlernamen",
+    zugang: SMTP,
+    verify: abgelehnt(new TypeError("kaputt")),
+    erwartet: {
+      log: [],
+      logError: ["[mail] SMTP konfiguriert (host=smtp.zoho.eu:465, from=kuendigung@sundartha.example) - Verbindung/Anmeldung fehlgeschlagen (code=?, name=TypeError)"],
+    },
+  },
+]) {
+  test(fall, async () => {
+    const { log, logError, logLines, errorLines } = fakeLogger();
+    await probeMailBoot(mailConfig(zugang), { _nodemailer: fakeNodemailer({ verify }), _fetch: fakeFetch(antwort), log, logError });
+    assert.deepEqual({ log: logLines, logError: errorLines }, erwartet);
+  });
+}
+
 test("Pflichttest 6: SMTP-Passwort erscheint in keiner Zeile - weder bei Erfolg noch bei Fehlschlag", async () => {
   const passwordLeakingError = new Error(
     `535 authentication failed for user kuendigung@sundartha.example with password ${SECRET_PASSWORD} to smtp.zoho.eu`,
