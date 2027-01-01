@@ -18,7 +18,7 @@ export async function oeffneSpeicherAn(modul) {
     posteingangGesehen: anrufdaten.posteingangGesehen,
     zusammenfassungSchreiben: anrufdaten.zusammenfassungSchreiben,
   });
-  const betriebsdaten = macheBetriebsdaten({ lesend, eigeneKennung });
+  const betriebsdaten = macheBetriebsdaten({ lesend, schreibend, eigeneKennung });
   const abrechnungsdaten = macheAbrechnungsdaten({ runner: lesend, schreiber: schreibend });
   return { ...modul, ...kundendaten, ...anrufdaten, ...nummerndaten, ...rueckfragedaten, ...posteingangsdaten, ...betriebsdaten, ...abrechnungsdaten };
 }

@@ -30,7 +30,6 @@ import { makeKundenmailAblage } from "./kundenmail-sql.ts";
 
 import { macheKalenderSql } from "./kalender-sql.js";
 
-import { macheAnrufpauseSql } from "./anrufpause-sql.ts";
 import { macheAusfallSql } from "./ausfall-sql.ts";
 
 export { BOOTSTRAP_TENANT_ID };
@@ -59,9 +58,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
     await startRunner.withClient((client) => mitStartFrist(client, () => aufbauen(client, prepareSchema)));
   }
 
-  const optionen = { runner, schreiber, fristMs: einstellungenFristMs };
-  const anrufpause = macheAnrufpauseSql(optionen);
-  const ausfallSql = macheAusfallSql(optionen);
+  const ausfallSql = macheAusfallSql({ runner, schreiber, fristMs: einstellungenFristMs });
   const nutzungsereignisse = macheNutzungsereignisSql({ runner, schreiber });
 
   const kontext = { runner, schreiber, nutzungsereignisse };
@@ -85,8 +82,6 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
     kundenmailFreigeben: makeKundenmailAblage(schreiber).freigeben,
     kundenmailVerwerfen: makeKundenmailAblage(schreiber).verwerfen,
 
-    anrufpauseGelesen: anrufpause.lesen,
-    anrufpauseSetzen: anrufpause.schreiben,
     ausfallSql: () => ausfallSql,
   };
 }

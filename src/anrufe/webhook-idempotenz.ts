@@ -14,7 +14,7 @@ interface Anfrage {
 
 interface Antwort {
   status: number;
-  contentType?: string | undefined;
+  contentType?: string | null | undefined;
   body: string | Buffer;
 }
 

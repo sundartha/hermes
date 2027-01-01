@@ -134,8 +134,7 @@ test("OpenAI-T2-23-B3b: Token ohne ein erzwungenes Element (email fehlt) -> 403 
   const res = await post(`${srv.localUrl}/mcp`, token, TOOLS_LIST_BODY);
   assert.equal(res.status, HTTP_FORBIDDEN);
   assertInsufficientScopeChallenge(res.headers.get("www-authenticate") || "");
-  const body = await res.json();
-  assert.equal(body.jsonrpc, undefined, "kein jsonrpc-Feld - kein Tool-Aufruf durchgelassen");
+  assert.deepEqual(await res.json(), { error: "insufficient_scope" });
   await assertAuditLoggedWithoutTokenLeak(t, srv, { token, email, logVorher });
 });
 

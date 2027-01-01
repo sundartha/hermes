@@ -185,7 +185,7 @@
     },
     {
       "baustein": "betrieb",
-      "zweck": "Interne Betriebsrouten (Deploy-Info, Anrufpause, laufende Anrufe), Mailversand über Brevo und SMTP, das Lebenszeichen und die Abfragen für den Betrieb: Kundenkennzahlen und Tagessummen. `macheBetriebsdaten` in `src/betrieb/eingang.ts` schreibt jeden angebotenen Namen aus; der Start setzt sie mit dem Speicher zu einem `store` zusammen.",
+      "zweck": "Interne Betriebsrouten (Deploy-Info, Anrufpause, laufende Anrufe), Mailversand über Brevo und SMTP, das Lebenszeichen und die Abfragen für den Betrieb: Kundenkennzahlen, Tagessummen, Webhook-Zustellung und Anrufpause. `macheBetriebsdaten` in `src/betrieb/eingang.ts` schreibt jeden angebotenen Namen aus; der Start setzt sie mit dem Speicher zu einem `store` zusammen.",
       "quellen": [
         "src/betrieb/",
         "src/routes/api-deploy-info.js",

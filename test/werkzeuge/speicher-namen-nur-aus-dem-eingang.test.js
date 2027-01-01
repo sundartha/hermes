@@ -21,6 +21,8 @@ for (const [fall, quelltext] of [
   ["die Nummernansicht des Kunden am übergebenen store", "export const lies = (store, kunde) => store.nummernsicht(kunde);\n"],
   ["das Eintragen einer Ersatznummer am übergebenen store", "export const ersetze = (store, ersatz) => store.ersatzSpurEintragen(ersatz);\n"],
   ["die Tageszahlen des Betriebs am übergebenen store", "export const lies = (store) => store.tagessummen();\n"],
+  ["das Setzen der Anrufpause am übergebenen store", "export const pausiere = (store) => store.setzeAnrufpause(true);\n"],
+  ["die Annahme einer Webhook-Meldung am übergebenen store", "export const nimmAn = (store, meldung) => store.webhookZustellung.annehmen(meldung);\n"],
   ["eine Verbindung am selbst importierten Speicher", `${SPEICHER_SELBST_IMPORTIERT}export const verbindung = store.leseVerbindung;\n`],
 ])
   test(`Lint erlaubt ${fall}, denn im Betrieb ist sie dort vorhanden`, async () => {
@@ -108,6 +110,21 @@ for (const [fall, name, quelltext] of [
     "die Tageszahlen des Betriebs am selbst importierten Speicher",
     "tagessummen",
     `${SPEICHER_SELBST_IMPORTIERT}export const lies = () => store.tagessummen();\n`,
+  ],
+  [
+    "das Lesen der Anrufpause am selbst importierten Speicher",
+    "anrufpauseGelesen",
+    `${SPEICHER_SELBST_IMPORTIERT}export const lies = () => store.anrufpauseGelesen();\n`,
+  ],
+  [
+    "das Setzen der Anrufpause am selbst importierten Speicher",
+    "setzeAnrufpause",
+    `${SPEICHER_SELBST_IMPORTIERT}export const pausiere = () => store.setzeAnrufpause(true);\n`,
+  ],
+  [
+    "die Annahme einer Webhook-Meldung am selbst importierten Speicher",
+    "webhookZustellung",
+    `${SPEICHER_SELBST_IMPORTIERT}export const nimmAn = (meldung) => store.webhookZustellung.annehmen(meldung);\n`,
   ],
 ])
   test(`Lint lehnt ${fall} ab, denn im Betrieb fehlt sie dort`, async () => {

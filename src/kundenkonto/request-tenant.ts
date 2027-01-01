@@ -56,12 +56,8 @@ const mandantOderAblehnung = (tenantId: string | null | undefined): string => {
   return tenantId;
 };
 
-const anmeldungVon = (req: Anfrage): string | null => {
-  if (!req.auth) return internalIdentity(req);
-  const { sub } = req.auth;
-  if (!sub) return null;
-  return sub;
-};
+const anmeldungVon = (req: Anfrage): string | null | undefined =>
+  req.auth ? req.auth.sub : internalIdentity(req);
 
 export function makeRequestTenant({ mandantZuAnmeldung }: Zuordnung): Mandantenzuordnung {
   async function mandantAufloesen(req: Anfrage, res: Response, next: NextFunction): Promise<void> {
