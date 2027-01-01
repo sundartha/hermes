@@ -32,7 +32,7 @@ import {
   zustimmungsEintrag,
 } from "../kauf-entscheidung.ts";
 import { gekuerzteNummer } from "../nummer-kuerzen.ts";
-import { selfServicePatch, lockedSelfServiceKeys } from "../self-service.js";
+import { selfServicePatch, lockedSelfServiceKeys } from "../self-service.ts";
 import { greetingTemplatesFor, PERSONA_STYLE_IDS, localeFor, nummerStatusText } from "../../i18n/eingang.ts";
 import {
   neueCheckoutSitzung,
@@ -81,7 +81,7 @@ import {
   speicherBereiche,
   upcomingCalendar,
 } from "../../store/eingang.js";
-import { CHECKOUT_RETURN, rueckkehrZiel } from "../portal-paths.js";
+import { CHECKOUT_RETURN, rueckkehrZiel } from "../portal-paths.ts";
 
 function agentView({ number, numberStatus, numberCountry }, { ownerName, sprache }) {
   return {

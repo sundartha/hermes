@@ -4,7 +4,7 @@ import { seedState } from "../helpers.js";
 import { makePgStore, makePgTestStore, oeffneFassadeAufTestdatenbank } from "../pg-helpers.js";
 import { saeeBestand } from "../gemeinsam/testdatenbank-bestand.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
-import { selfServicePatch } from "../../src/kundenkonto/self-service.js";
+import { selfServicePatch } from "../../src/kundenkonto/self-service.ts";
 
 const OWNER = "Jonas Beispiel";
 

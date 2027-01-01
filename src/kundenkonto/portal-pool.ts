@@ -1,6 +1,7 @@
 import pg from "pg";
 import { z } from "zod";
 import { config } from "../config.ts";
+import type { Laeufer, Verbindung } from "../kundendaten/eingang.ts";
 import { mitSchritten } from "../store/eingang.js";
 import { laufendeAdresse, poolFehlerZeile, portalPoolOptionen, ueberwacheClients } from "../utils/eingang.ts";
 
@@ -8,7 +9,7 @@ const IS_SUPERUSER_ON = "on";
 
 const ROLLEN = z.array(z.object({ rolname: z.string().optional(), is_su: z.string(), rolbypassrls: z.boolean() }));
 
-export async function assertNoBypassRls(client) {
+export async function assertNoBypassRls(client: Pick<Verbindung, "query">): Promise<void> {
   const { rows } = await client.query(
     `SELECT current_user                   AS rolname,
             current_setting('is_superuser') AS is_su,
@@ -40,7 +41,7 @@ export async function assertNoBypassRls(client) {
   }
 }
 
-function neuerPortalPool() {
+function neuerPortalPool(): pg.Pool {
   const pool = new pg.Pool(portalPoolOptionen(laufendeAdresse(config.store)));
   pool.on("error", (err) => {
     console.error(poolFehlerZeile("portal", err));
@@ -49,8 +50,8 @@ function neuerPortalPool() {
   return pool;
 }
 
-export async function createPortalRunner({ pool = neuerPortalPool() } = {}) {
-  let client;
+export async function createPortalRunner({ pool = neuerPortalPool() }: { pool?: pg.Pool } = {}): Promise<Laeufer & { _pool: pg.Pool }> {
+  let client: pg.PoolClient | undefined;
   try {
     client = await pool.connect();
     await assertNoBypassRls(client);
@@ -63,7 +64,7 @@ export async function createPortalRunner({ pool = neuerPortalPool() } = {}) {
   const runner = mitSchritten({
     withClient: async (fn) => {
       const verbindung = await pool.connect();
-      let verworfen;
+      let verworfen: Error | true | undefined;
       try {
         return await fn({ query: (text, params) => verbindung.query(text, params) }, (fehler) => {
           verworfen = fehler instanceof Error ? fehler : true;

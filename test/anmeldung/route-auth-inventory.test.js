@@ -206,7 +206,7 @@ test("Routen-Inventar: jede Route verlangt selbst eine Anmeldung oder steht mit 
     unprotected,
     [],
     "Diese Routen tragen keine Auth-Middleware und stehen nicht in PUBLIC_ROUTES in " +
-      "src/kundenkonto/route-policy.js. Entweder eine Auth-Middleware davorsetzen oder den Eintrag mit " +
+      "src/kundenkonto/route-policy.ts. Entweder eine Auth-Middleware davorsetzen oder den Eintrag mit " +
       "Begruendung ergaenzen (Absolute Regel 3).",
   );
 });
@@ -218,7 +218,7 @@ test("Routen-Inventar: keine verwaisten Eintraege in Oeffentlich-Liste und Gate-
   assert.deepEqual(
     stale,
     [],
-    "Diese Eintraege in src/kundenkonto/route-policy.js zeigen auf Routen, die es nicht mehr gibt. " +
+    "Diese Eintraege in src/kundenkonto/route-policy.ts zeigen auf Routen, die es nicht mehr gibt. " +
       "Eine verwaiste Ausnahme ist eine Ausnahme, die beim naechsten gleichnamigen " +
       "Endpunkt still wieder greift - loeschen.",
   );
@@ -236,7 +236,7 @@ test("Routen-Inventar: der Routen-Fingerprint ist unveraendert", () => {
     [...PROD_KEYS].sort(),
     ROUTE_FINGERPRINT,
     "Der Routenbestand hat sich geaendert. Das ist erlaubt - aber nur bewusst: Liste hier " +
-      "nachziehen UND die neue/entfallene Route in src/kundenkonto/route-policy.js einordnen.",
+      "nachziehen UND die neue/entfallene Route in src/kundenkonto/route-policy.ts einordnen.",
   );
 });
 

@@ -663,7 +663,7 @@ function diffZeilen(basis) {
 const REASON_FELD = String.raw`(?:reason:|(?:export )?const \w*_REASON =)`;
 const PREISQUELLE_FELD = "preisquelle:";
 const DOKU_FELDER = {
-  "src/kundenkonto/route-policy.js": REASON_FELD,
+  "src/kundenkonto/route-policy.ts": REASON_FELD,
   "src/billing/cost-ledger-map.ts": PREISQUELLE_FELD,
   "src/begriffe/kostenarten.ts": PREISQUELLE_FELD,
 };

@@ -4,7 +4,7 @@ import request from "../gemeinsam/testserver-anfrage.mjs";
 import express from "express";
 import { legeMandantAn, legeTerminAn, makePgTestStore } from "../pg-helpers.js";
 import { SESSION_COOKIE_NAME, webAuth, webAuthAllowPending, makeAccounts, makeSessions, signValue, makeSelfServiceRoutes } from "../../src/kundenkonto/eingang.ts";
-import { selfServicePatch } from "../../src/kundenkonto/self-service.js";
+import { selfServicePatch } from "../../src/kundenkonto/self-service.ts";
 import { greetingTemplatesFor } from "../../src/i18n/eingang.ts";
 import { PERSONA_STYLE_IDS } from "../../src/i18n/locales.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";

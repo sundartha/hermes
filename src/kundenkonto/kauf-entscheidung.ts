@@ -2,7 +2,7 @@ import { z } from "zod";
 import { isKnownPlanSlug, KAUF_OHNE_KONTO_MERKMAL, KUNDENZUSTAND } from "../begriffe/eingang.ts";
 import type { Kundenzustand } from "../billing/eingang.ts";
 import { HTTP_BAD_REQUEST, HTTP_CONFLICT, normalizeEmail } from "../utils/eingang.ts";
-import { CHECKOUT_RETURN } from "./portal-paths.js";
+import { CHECKOUT_RETURN } from "./portal-paths.ts";
 
 const PLAN_TEXT = z.string().refine(isKnownPlanSlug);
 export const BEKANNTER_PLAN = PLAN_TEXT.nullable().catch(null);

@@ -6,14 +6,17 @@ export const SELF_SERVICE_RESTRICT_ONLY_FIELDS = ["allowPersonalData", "allowBan
 
 export const SELF_SERVICE_LOCKED_FIELDS = ["country"];
 
-export function lockedSelfServiceKeys(patch) {
+export function lockedSelfServiceKeys(patch: object | null | undefined): string[] {
   return Object.keys(patch ?? {}).filter((k) => SELF_SERVICE_LOCKED_FIELDS.includes(k));
 }
 
-export function selfServicePatch(patch, current) {
-  const clean = {};
-  const rejected = [];
-  for (const [key, value] of Object.entries({ ...patch })) {
+export function selfServicePatch(
+  patch: object | null | undefined,
+  current: Readonly<Record<string, unknown>>,
+): { clean: Record<string, unknown>; rejected: string[] } {
+  const clean: Record<string, unknown> = {};
+  const rejected: string[] = [];
+  for (const [key, value] of Object.entries<unknown>({ ...patch })) {
     if (SELF_SERVICE_FREE_FIELDS.includes(key)) {
       clean[key] = value;
     } else if (key === "greeting") {

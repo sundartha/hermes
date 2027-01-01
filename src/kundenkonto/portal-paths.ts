@@ -13,11 +13,11 @@ export const CHECKOUT_RETURN = Object.freeze({
   SUB_ACCOUNT_EXISTS: `${BEZAHL_PFAD}?sub=account_exists`,
 });
 
-export function bezahlseitenPfad(auswahl) {
+export function bezahlseitenPfad(auswahl: Record<string, string>): string {
   return `${BEZAHL_PFAD}?${new URLSearchParams(auswahl).toString()}`;
 }
 
-export function rueckkehrZiel(ziel, tarif) {
+export function rueckkehrZiel(ziel: string, tarif: string | undefined): string {
   return tarif ? `${ziel}&${new URLSearchParams({ tarif }).toString()}` : ziel;
 }
 
