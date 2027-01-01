@@ -13,7 +13,7 @@
         "datasourceUid": "grafanacloud-prom",
         "model": {
           "refId": "A",
-          "expr": "(sum(increase(hermes_call_ended_total{ergebnis=\"failed\",grund!~\"no-answer|busy|keiner\"}[1h])) / sum(increase(hermes_call_ended_total[1h])) > 0.144 and sum(increase(hermes_call_ended_total{ergebnis=\"failed\",grund!~\"no-answer|busy|keiner\"}[5m])) / sum(increase(hermes_call_ended_total[5m])) > 0.144 and sum(increase(hermes_call_started_total[1h])) >= 20) or (sum(increase(hermes_call_ended_total{ergebnis=\"failed\",grund!~\"no-answer|busy|keiner\"}[6h])) / sum(increase(hermes_call_ended_total[6h])) > 0.06 and sum(increase(hermes_call_ended_total{ergebnis=\"failed\",grund!~\"no-answer|busy|keiner\"}[30m])) / sum(increase(hermes_call_ended_total[30m])) > 0.06 and sum(increase(hermes_call_started_total[6h])) >= 20)"
+          "expr": "(sum(increase(hermes_call_ended_total{instance=~\"srv-d8m0fhflk1mc73bno570-.+\",ergebnis=\"failed\",grund!~\"no-answer|busy|keiner\"}[1h])) / sum(increase(hermes_call_ended_total{instance=~\"srv-d8m0fhflk1mc73bno570-.+\"}[1h])) > 0.144 and sum(increase(hermes_call_ended_total{instance=~\"srv-d8m0fhflk1mc73bno570-.+\",ergebnis=\"failed\",grund!~\"no-answer|busy|keiner\"}[5m])) / sum(increase(hermes_call_ended_total{instance=~\"srv-d8m0fhflk1mc73bno570-.+\"}[5m])) > 0.144 and sum(increase(hermes_call_started_total{instance=~\"srv-d8m0fhflk1mc73bno570-.+\"}[1h])) >= 20) or (sum(increase(hermes_call_ended_total{instance=~\"srv-d8m0fhflk1mc73bno570-.+\",ergebnis=\"failed\",grund!~\"no-answer|busy|keiner\"}[6h])) / sum(increase(hermes_call_ended_total{instance=~\"srv-d8m0fhflk1mc73bno570-.+\"}[6h])) > 0.06 and sum(increase(hermes_call_ended_total{instance=~\"srv-d8m0fhflk1mc73bno570-.+\",ergebnis=\"failed\",grund!~\"no-answer|busy|keiner\"}[30m])) / sum(increase(hermes_call_ended_total{instance=~\"srv-d8m0fhflk1mc73bno570-.+\"}[30m])) > 0.06 and sum(increase(hermes_call_started_total{instance=~\"srv-d8m0fhflk1mc73bno570-.+\"}[6h])) >= 20)"
         }
       },
       {
@@ -62,8 +62,8 @@
         ["6h", "30m", 6]
       ],
       "mindestAnrufe": 20,
-      "gesamt": "hermes_call_ended_total",
-      "fehler": "hermes_call_ended_total{ergebnis=\"failed\",grund!~\"no-answer|busy|keiner\"}"
+      "gesamt": "hermes_call_ended_total{instance=~\"srv-d8m0fhflk1mc73bno570-.+\"}",
+      "fehler": "hermes_call_ended_total{instance=~\"srv-d8m0fhflk1mc73bno570-.+\",ergebnis=\"failed\",grund!~\"no-answer|busy|keiner\"}"
     },
     "noDataState": "OK",
     "for": "2m",
@@ -89,7 +89,7 @@
         "datasourceUid": "grafanacloud-prom",
         "model": {
           "refId": "A",
-          "expr": "((sum(increase(hermes_call_answer_time_seconds_count{direction=\"inbound\"}[1h])) - sum(increase(hermes_call_answer_time_seconds_bucket{le=\"5\",direction=\"inbound\"}[1h]))) / sum(increase(hermes_call_answer_time_seconds_count{direction=\"inbound\"}[1h])) > 0.144 and (sum(increase(hermes_call_answer_time_seconds_count{direction=\"inbound\"}[5m])) - sum(increase(hermes_call_answer_time_seconds_bucket{le=\"5\",direction=\"inbound\"}[5m]))) / sum(increase(hermes_call_answer_time_seconds_count{direction=\"inbound\"}[5m])) > 0.144 and sum(increase(hermes_call_started_total{direction=\"inbound\"}[1h])) >= 20) or ((sum(increase(hermes_call_answer_time_seconds_count{direction=\"inbound\"}[6h])) - sum(increase(hermes_call_answer_time_seconds_bucket{le=\"5\",direction=\"inbound\"}[6h]))) / sum(increase(hermes_call_answer_time_seconds_count{direction=\"inbound\"}[6h])) > 0.06 and (sum(increase(hermes_call_answer_time_seconds_count{direction=\"inbound\"}[30m])) - sum(increase(hermes_call_answer_time_seconds_bucket{le=\"5\",direction=\"inbound\"}[30m]))) / sum(increase(hermes_call_answer_time_seconds_count{direction=\"inbound\"}[30m])) > 0.06 and sum(increase(hermes_call_started_total{direction=\"inbound\"}[6h])) >= 20)"
+          "expr": "((sum(increase(hermes_call_answer_time_seconds_count{instance=~\"srv-d8m0fhflk1mc73bno570-.+\",direction=\"inbound\"}[1h])) - sum(increase(hermes_call_answer_time_seconds_bucket{instance=~\"srv-d8m0fhflk1mc73bno570-.+\",le=\"5\",direction=\"inbound\"}[1h]))) / sum(increase(hermes_call_answer_time_seconds_count{instance=~\"srv-d8m0fhflk1mc73bno570-.+\",direction=\"inbound\"}[1h])) > 0.144 and (sum(increase(hermes_call_answer_time_seconds_count{instance=~\"srv-d8m0fhflk1mc73bno570-.+\",direction=\"inbound\"}[5m])) - sum(increase(hermes_call_answer_time_seconds_bucket{instance=~\"srv-d8m0fhflk1mc73bno570-.+\",le=\"5\",direction=\"inbound\"}[5m]))) / sum(increase(hermes_call_answer_time_seconds_count{instance=~\"srv-d8m0fhflk1mc73bno570-.+\",direction=\"inbound\"}[5m])) > 0.144 and sum(increase(hermes_call_started_total{instance=~\"srv-d8m0fhflk1mc73bno570-.+\",direction=\"inbound\"}[1h])) >= 20) or ((sum(increase(hermes_call_answer_time_seconds_count{instance=~\"srv-d8m0fhflk1mc73bno570-.+\",direction=\"inbound\"}[6h])) - sum(increase(hermes_call_answer_time_seconds_bucket{instance=~\"srv-d8m0fhflk1mc73bno570-.+\",le=\"5\",direction=\"inbound\"}[6h]))) / sum(increase(hermes_call_answer_time_seconds_count{instance=~\"srv-d8m0fhflk1mc73bno570-.+\",direction=\"inbound\"}[6h])) > 0.06 and (sum(increase(hermes_call_answer_time_seconds_count{instance=~\"srv-d8m0fhflk1mc73bno570-.+\",direction=\"inbound\"}[30m])) - sum(increase(hermes_call_answer_time_seconds_bucket{instance=~\"srv-d8m0fhflk1mc73bno570-.+\",le=\"5\",direction=\"inbound\"}[30m]))) / sum(increase(hermes_call_answer_time_seconds_count{instance=~\"srv-d8m0fhflk1mc73bno570-.+\",direction=\"inbound\"}[30m])) > 0.06 and sum(increase(hermes_call_started_total{instance=~\"srv-d8m0fhflk1mc73bno570-.+\",direction=\"inbound\"}[6h])) >= 20)"
         }
       },
       {
@@ -138,9 +138,9 @@
         ["6h", "30m", 6]
       ],
       "mindestAnrufe": 20,
-      "menge": "hermes_call_started_total{direction=\"inbound\"}",
-      "gesamt": "hermes_call_answer_time_seconds_count{direction=\"inbound\"}",
-      "gut": "hermes_call_answer_time_seconds_bucket{le=\"5\",direction=\"inbound\"}"
+      "menge": "hermes_call_started_total{instance=~\"srv-d8m0fhflk1mc73bno570-.+\",direction=\"inbound\"}",
+      "gesamt": "hermes_call_answer_time_seconds_count{instance=~\"srv-d8m0fhflk1mc73bno570-.+\",direction=\"inbound\"}",
+      "gut": "hermes_call_answer_time_seconds_bucket{instance=~\"srv-d8m0fhflk1mc73bno570-.+\",le=\"5\",direction=\"inbound\"}"
     },
     "noDataState": "OK",
     "for": "2m",
@@ -166,7 +166,7 @@
         "datasourceUid": "grafanacloud-prom",
         "model": {
           "refId": "A",
-          "expr": "(sum(increase(hermes_call_ended_total{grund=~\"canceled|result-unknown\"}[1h])) / sum(increase(hermes_call_ended_total[1h])) > 0.144 and sum(increase(hermes_call_ended_total{grund=~\"canceled|result-unknown\"}[5m])) / sum(increase(hermes_call_ended_total[5m])) > 0.144 and sum(increase(hermes_call_started_total[1h])) >= 20) or (sum(increase(hermes_call_ended_total{grund=~\"canceled|result-unknown\"}[6h])) / sum(increase(hermes_call_ended_total[6h])) > 0.06 and sum(increase(hermes_call_ended_total{grund=~\"canceled|result-unknown\"}[30m])) / sum(increase(hermes_call_ended_total[30m])) > 0.06 and sum(increase(hermes_call_started_total[6h])) >= 20)"
+          "expr": "(sum(increase(hermes_call_ended_total{instance=~\"srv-d8m0fhflk1mc73bno570-.+\",grund=~\"canceled|result-unknown\"}[1h])) / sum(increase(hermes_call_ended_total{instance=~\"srv-d8m0fhflk1mc73bno570-.+\"}[1h])) > 0.144 and sum(increase(hermes_call_ended_total{instance=~\"srv-d8m0fhflk1mc73bno570-.+\",grund=~\"canceled|result-unknown\"}[5m])) / sum(increase(hermes_call_ended_total{instance=~\"srv-d8m0fhflk1mc73bno570-.+\"}[5m])) > 0.144 and sum(increase(hermes_call_started_total{instance=~\"srv-d8m0fhflk1mc73bno570-.+\"}[1h])) >= 20) or (sum(increase(hermes_call_ended_total{instance=~\"srv-d8m0fhflk1mc73bno570-.+\",grund=~\"canceled|result-unknown\"}[6h])) / sum(increase(hermes_call_ended_total{instance=~\"srv-d8m0fhflk1mc73bno570-.+\"}[6h])) > 0.06 and sum(increase(hermes_call_ended_total{instance=~\"srv-d8m0fhflk1mc73bno570-.+\",grund=~\"canceled|result-unknown\"}[30m])) / sum(increase(hermes_call_ended_total{instance=~\"srv-d8m0fhflk1mc73bno570-.+\"}[30m])) > 0.06 and sum(increase(hermes_call_started_total{instance=~\"srv-d8m0fhflk1mc73bno570-.+\"}[6h])) >= 20)"
         }
       },
       {
@@ -215,8 +215,8 @@
         ["6h", "30m", 6]
       ],
       "mindestAnrufe": 20,
-      "gesamt": "hermes_call_ended_total",
-      "fehler": "hermes_call_ended_total{grund=~\"canceled|result-unknown\"}"
+      "gesamt": "hermes_call_ended_total{instance=~\"srv-d8m0fhflk1mc73bno570-.+\"}",
+      "fehler": "hermes_call_ended_total{instance=~\"srv-d8m0fhflk1mc73bno570-.+\",grund=~\"canceled|result-unknown\"}"
     },
     "noDataState": "OK",
     "for": "2m",

@@ -5,13 +5,16 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 
-import { pruefeAlarme } from "../../scripts/betrieb-pruefen.mjs";
+import { burnrateAusdruck, pruefeAlarme } from "../../scripts/betrieb-pruefen.mjs";
 import { ROOT } from "../helpers.js";
+import { DIENSTE } from "../last/grafana-welt.js";
 
 const SKRIPT = path.join(ROOT, "scripts", "betrieb-pruefen.mjs");
 const REGELDATEI = "docs/betrieb/grafana/betriebsregeln.json";
+const ALARMREGELN = "docs/betrieb/grafana/alarmregeln.json";
+const ANRUFREGELN = "docs/betrieb/grafana/anrufregeln.json";
 const SEITE = "docs/betrieb/alarme/heartbeat-fehlt.md";
-const KOPIERT = [REGELDATEI, "docs/betrieb/grafana/alarmregeln.json", "docs/betrieb/alarme", "src/utils"];
+const KOPIERT = [REGELDATEI, ALARMREGELN, ANRUFREGELN, "docs/betrieb/alarme", "src/utils"];
 
 function kopiere(t) {
   const wurzel = fs.mkdtempSync(path.join(os.tmpdir(), "betriebsregeln-"));
@@ -39,6 +42,19 @@ function mitHeartbeat(t, [alt, neu]) {
   fs.writeFileSync(path.join(wurzel, REGELDATEI), JSON.stringify(regeln));
   return wurzel;
 }
+
+function mitRegel(t, { datei, uid }, aendere) {
+  const wurzel = kopiere(t);
+  const ziel = path.join(wurzel, datei);
+  const regeln = JSON.parse(fs.readFileSync(ziel, "utf8"));
+  fs.writeFileSync(ziel, JSON.stringify(regeln.map((regel) => (regel.uid === uid ? aendere(regel) : regel))));
+  return wurzel;
+}
+
+const mitAbfrage = (expr) => (regel) => {
+  const [abfrage, ...weitere] = regel.data;
+  return { ...regel, data: [{ ...abfrage, model: { ...abfrage.model, expr } }, ...weitere] };
+};
 
 function starte(...argumente) {
   const { status, stdout, stderr } = spawnSync(process.execPath, [SKRIPT, ...argumente], { encoding: "utf8" });
@@ -74,7 +90,7 @@ for (const [fall, ersetzung, befund] of [
     ["hermes_eventloop_delay_p99_milliseconds", "hermez_eventloop_delay_p99_milliseconds"],
     "heartbeat-fehlt: Kennzahl hermez_eventloop_delay_p99_milliseconds gibt es nicht",
   ],
-  ["keine Kennzahl", [/"expr":"[^"]*"/, '"expr":"vector(0)"'], "heartbeat-fehlt: expr nennt keine Kennzahl"],
+  ["keine Kennzahl", [/"expr":"(?:[^"\\]|\\.)*"/, '"expr":"vector(0)"'], "heartbeat-fehlt: expr nennt keine Kennzahl"],
 ]) {
   test(`Alarmregel heartbeat-fehlt: ${fall} wird gemeldet`, (t) => {
     assert.deepEqual(pruefeAlarme(mitHeartbeat(t, ersetzung)), [befund]);
@@ -110,3 +126,63 @@ test("eine Kennzahl, die die Quellen nicht mehr liefern, macht ihre Regel rot", 
   const wurzel = mitDatei(t, "src/utils/betriebsmessung.ts", ['"hermes.queue.oldest_age"', '"hermes.queue.anders"']);
   assert.deepEqual(pruefeAlarme(wurzel), ["warteschlange-alter: Kennzahl hermes_queue_oldest_age_seconds gibt es nicht"]);
 });
+
+const PRODUKTION = `instance=~"${DIENSTE.produktion}-.+"`;
+const STAGING = `instance=~"${DIENSTE.test}-.+"`;
+const HEARTBEAT = { datei: REGELDATEI, uid: "heartbeat-fehlt" };
+const HEARTBEAT_ZAEHLT_STAGING_MIT = "heartbeat-fehlt: Kennzahl hermes_eventloop_delay_p99_milliseconds ist nicht auf die Produktion eingegrenzt";
+
+test("zählt eine Alarmregel auch Staging mit, endet die Prüfung mit Exit 1 und nennt Regel und Kennzahl", (t) => {
+  const wurzel = mitRegel(t, HEARTBEAT, mitAbfrage("count(hermes_eventloop_delay_p99_milliseconds) or vector(0)"));
+  assert.deepEqual(starte("--wurzel", wurzel), { status: 1, stdout: "", stderr: `${HEARTBEAT_ZAEHLT_STAGING_MIT}\n` });
+});
+
+for (const [fall, regel, aendere, befund] of [
+  [
+    "heartbeat-fehlt zählt Staging statt der Produktion",
+    HEARTBEAT,
+    mitAbfrage(`count(hermes_eventloop_delay_p99_milliseconds{${STAGING}}) or vector(0)`),
+    HEARTBEAT_ZAEHLT_STAGING_MIT,
+  ],
+  [
+    "heartbeat-fehlt zählt alles außer der Produktion",
+    HEARTBEAT,
+    mitAbfrage(`count(hermes_eventloop_delay_p99_milliseconds{instance!~"${DIENSTE.produktion}-.+"}) or vector(0)`),
+    HEARTBEAT_ZAEHLT_STAGING_MIT,
+  ],
+  [
+    "heartbeat-fehlt bekommt eine zweite Abfrage, die Staging mitzählt",
+    HEARTBEAT,
+    (regel) => {
+      const eingegrenzt = mitAbfrage(`count(hermes_eventloop_delay_p99_milliseconds{${PRODUKTION}}) or vector(0)`)(regel);
+      const zweite = { refId: "D", model: { refId: "D", expr: "count(hermes_eventloop_delay_p99_milliseconds)" } };
+      return { ...eingegrenzt, data: [...eingegrenzt.data, zweite] };
+    },
+    HEARTBEAT_ZAEHLT_STAGING_MIT,
+  ],
+  [
+    "kapazitaet-leitungen teilt die belegten Leitungen der Produktion durch die vorhandenen beider Umgebungen",
+    { datei: REGELDATEI, uid: "kapazitaet-leitungen" },
+    mitAbfrage(`max by (anbieter) (hermes_lines_occupied{${PRODUKTION}}) / max by (anbieter) (hermes_lines_capacity)`),
+    "kapazitaet-leitungen: Kennzahl hermes_lines_capacity ist nicht auf die Produktion eingegrenzt",
+  ],
+  [
+    "http-dauer-p95 misst auch die Antworten von Staging",
+    { datei: ALARMREGELN, uid: "http-dauer-p95" },
+    mitAbfrage("histogram_quantile(0.95, sum by (le) (rate(hermes_http_server_duration_milliseconds_bucket[5m])))"),
+    "http-dauer-p95: Kennzahl hermes_http_server_duration_milliseconds_bucket ist nicht auf die Produktion eingegrenzt",
+  ],
+  [
+    "anruf-abbruchrate zählt in burnrate und expr die beendeten Anrufe beider Umgebungen",
+    { datei: ANRUFREGELN, uid: "anruf-abbruchrate" },
+    (regel) => {
+      const burnrate = { ...regel.burnrate, gesamt: "hermes_call_ended_total" };
+      return mitAbfrage(burnrateAusdruck(burnrate))({ ...regel, burnrate });
+    },
+    "anruf-abbruchrate: Kennzahl hermes_call_ended_total ist nicht auf die Produktion eingegrenzt",
+  ],
+]) {
+  test(`Die Prüfung meldet genau eine Kennzahl ohne Eingrenzung: ${fall}`, (t) => {
+    assert.deepEqual(pruefeAlarme(mitRegel(t, regel, aendere)), [befund]);
+  });
+}

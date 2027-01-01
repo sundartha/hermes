@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 
 import ALARMREGELN from "../../docs/betrieb/grafana/alarmregeln.json" with { type: "json" };
 import ANRUFREGELN from "../../docs/betrieb/grafana/anrufregeln.json" with { type: "json" };
+import BETRIEBSREGELN from "../../docs/betrieb/grafana/betriebsregeln.json" with { type: "json" };
 import { JETZT_MS } from "../last/grafana-welt.js";
 import { prometheus } from "../last/prometheus-nachbau.js";
 
@@ -13,8 +14,8 @@ const SEKUNDEN_JE = { s: 1, m: MINUTE_S };
 const sekunden = (dauer) => Number(dauer.slice(0, -1)) * SEKUNDEN_JE[dauer.at(-1)];
 
 function liesRegel(uid) {
-  const regel = [...ALARMREGELN, ...ANRUFREGELN].find((eintrag) => eintrag.uid === uid);
-  assert.ok(regel, `docs/betrieb/grafana/alarmregeln.json und anrufregeln.json haben keine Regel ${uid}: Grafana meldet dazu nichts`);
+  const regel = [...ALARMREGELN, ...ANRUFREGELN, ...BETRIEBSREGELN].find((eintrag) => eintrag.uid === uid);
+  assert.ok(regel, `alarmregeln.json, anrufregeln.json und betriebsregeln.json in docs/betrieb/grafana haben keine Regel ${uid}: Grafana meldet dazu nichts`);
   const teil = (refId) => regel.data.find((eintrag) => eintrag.refId === refId);
   const { relativeTimeRange: fenster, model: abfrage } = teil("A");
   const [{ evaluator }] = teil("C").model.conditions;
