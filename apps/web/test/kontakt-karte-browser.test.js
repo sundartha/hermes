@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { COLOR_BESIDE_PAGE, meanColorOnPage } from "./farbe-im-browser.js";
 import { builtSite, removeBuild } from "./gebaute-seite.js";
-import { CARD, CARD_OPEN, CONTACT, COPY, ENGLISH_CARD, FOCUSED_LINK, GERMAN_CARD, WAYS_TO_CLOSE_CARD, assertDimmedOnce, openCardWith } from "./kontakt-karte-im-browser.js";
+import { CARD, CARD_OPEN, CONTACT, COPY, CROSS, ENGLISH_CARD, FOCUSED_LINK, GERMAN_CARD, WAYS_TO_CLOSE_CARD, assertDimmedOnce, openCardWith } from "./kontakt-karte-im-browser.js";
 import { CLIPBOARD_ALLOWED, CLIPBOARD_REFUSED, findChrome, isShown, serveSite, startBrowser } from "./neue-seite-im-browser.js";
 
 const CHROME = findChrome();
@@ -42,13 +42,17 @@ const HEADING_AND_NEXT_TO_THE_CARD = `(() => {
   return { heading: { left: left + 5, top: middle }, beside: { left: 20, top: middle } };
 })()`;
 
+async function tapAt(tab, finger) {
+  await tab.cdp("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [finger] });
+  await tab.cdp("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+}
+
 async function tapWithoutScrolling(tab, element) {
   const finger = await tab.evaluate(`(() => {
     const { left, top, width, height } = ${element}.getBoundingClientRect();
     return { "x": left + width / 2, "y": top + height / 2 };
   })()`);
-  await tab.cdp("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [finger] });
-  await tab.cdp("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await tapAt(tab, finger);
 }
 const tapOnPrivacyNextToTheCard = (tab) => tapWithoutScrolling(tab, PRIVACY_IN_THE_FOOTER);
 
@@ -154,6 +158,65 @@ function topOfPageTests(visit) {
     }));
 }
 
+const SAFARI_SHOWS_FRAME_AFTER_CLOSING = `(() => {
+  const close = HTMLDialogElement.prototype.close;
+  HTMLDialogElement.prototype.close = function () {
+    close.call(this);
+    const opener = document.activeElement;
+    opener.blur();
+    opener.focus({ preventScroll: true, focusVisible: true });
+  };
+})()`;
+const FOCUS_AND_FRAME = `(() => {
+  const { outlineStyle, outlineColor } = getComputedStyle(document.activeElement);
+  return { focus: ${FOCUSED_LINK}, frame: outlineStyle === "none" ? "kein Rahmen" : outlineStyle + " " + outlineColor };
+})()`;
+
+function frameAfterClosingTests(visit) {
+  const tapOnLink = (tab) => tapWithoutScrolling(tab, IN_THE_TEXT);
+  const clickOnLink = (tab) => tab.clickOn(CONTACT, IN_THE_TEXT);
+  async function enterOnLink(tab) {
+    await tab.evaluate(`${IN_THE_TEXT}.focus()`);
+    await tab.press("Enter");
+  }
+  const tapOnCross = (tab) => tapWithoutScrolling(tab, CROSS);
+  const tapBeside = (tab) => tapAt(tab, { "x": 20, "y": 20 });
+  async function enterOnCross(tab) {
+    await tab.press("Tab");
+    await tab.until("Der Fokus steht auf dem Kreuz", `document.activeElement === ${CROSS}`);
+    await tab.press("Enter");
+  }
+
+  const closing = (open, close, expected) =>
+    visit("/agb", { ...GERMAN_PHONE, beforeScripts: [SAFARI_SHOWS_FRAME_AFTER_CLOSING] }, async (tab) => {
+      await tab.evaluate(`${IN_THE_TEXT}.scrollIntoView({ block: "center", behavior: "instant" })`);
+      await tab.settle();
+      await open(tab);
+      await tab.until("Die Karte „Schreib uns“ ist offen", CARD_OPEN);
+      await tab.settle();
+      await close(tab);
+      await tab.until("Die Karte ist zu", `!(${CARD_OPEN})`);
+      assert.deepEqual(await tab.evaluate(FOCUS_AND_FRAME), expected);
+    });
+
+  for (const { way, open, close } of [
+    { way: "mit dem Finger öffnet und mit dem Kreuz schließt", open: tapOnLink, close: tapOnCross },
+    { way: "mit dem Finger öffnet und mit einem Tipp daneben schließt", open: tapOnLink, close: tapBeside },
+    { way: "mit der Maus öffnet und mit dem Kreuz schließt", open: clickOnLink, close: closeWithCross },
+  ]) {
+    test(`Wer die Karte in Safari ${way}, sieht danach keinen Rahmen um den Verweis, der Fokus steht trotzdem auf ihm`, () =>
+      closing(open, close, { focus: "kontakt@sundartha.com", frame: "kein Rahmen" }));
+  }
+
+  for (const { way, close } of [
+    { way: "Escape", close: closeWithEscape },
+    { way: "Enter auf dem Kreuz", close: enterOnCross },
+  ]) {
+    test(`Wer die Karte mit der Tastatur öffnet und mit ${way} schließt, sieht am Rahmen, dass der Fokus wieder auf dem Verweis steht`, () =>
+      closing(enterOnLink, close, { focus: "kontakt@sundartha.com", frame: "solid rgb(143, 58, 44)" }));
+  }
+}
+
 describe("Kontakt: Die Karte „Schreib uns“", { skip: SKIP }, () => {
   let site;
   let server;
@@ -255,4 +318,5 @@ describe("Kontakt: Die Karte „Schreib uns“", { skip: SKIP }, () => {
 
   phoneTests(visit);
   topOfPageTests(visit);
+  frameAfterClosingTests(visit);
 });

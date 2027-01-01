@@ -32,7 +32,7 @@ const NAME_SETZEN_SQL = `UPDATE tenant SET owner_name = $2, first_name = COALESC
 
 const EINSTELLUNGEN_SPERREN_SQL = "SELECT * FROM settings WHERE tenant_id = $1 FOR UPDATE";
 const PROFIL_AENDERN_SQL = `INSERT INTO profile (tenant_id, data) VALUES ($1, $2)
-  ON CONFLICT (tenant_id) DO UPDATE SET data = profile.data || EXCLUDED.data RETURNING data`;
+  ON CONFLICT (tenant_id) DO UPDATE SET data = profile.data || EXCLUDED.data`;
 const PROFIL_LOESCHEN_SQL = "DELETE FROM profile WHERE tenant_id = $1 RETURNING tenant_id";
 
 type Zeile = Record<string, unknown>;
@@ -233,7 +233,7 @@ function macheSchreiber(schreiben: Schreiben): {
 
 function macheEinstellungsSchreiber(schreiben: Schreiben): {
   updateSettings: (tenantId: string, patch: Zeile | null | undefined) => Promise<{ settings: Kundeneinstellungen; changed: string[] }>;
-  setProfile: (tenantId: string, patch: Zeile) => Promise<{ profile: Zeile; changed: string[] }>;
+  setProfile: (tenantId: string, patch: Zeile) => Promise<{ changed: string[] }>;
   deleteProfile: (tenantId: string) => Promise<boolean>;
 } {
   function updateSettings(tenantId: string, patch: Zeile | null | undefined) {
@@ -249,10 +249,10 @@ function macheEinstellungsSchreiber(schreiben: Schreiben): {
   }
 
   function setProfile(tenantId: string, patch: Zeile) {
-    const sauber = alsZeile(sanitizeProfile(patch)) ?? {};
+    const sauber = sanitizeProfile(patch);
     return schreiben(tenantId, async (client) => {
-      const { rows } = await client.query(PROFIL_AENDERN_SQL, [tenantId, JSON.stringify(sauber)]);
-      return { profile: alsZeile(alsZeile(rows[0])?.["data"]) ?? {}, changed: Object.keys(sauber) };
+      await client.query(PROFIL_AENDERN_SQL, [tenantId, JSON.stringify(sauber)]);
+      return { changed: Object.keys(sauber) };
     });
   }
 

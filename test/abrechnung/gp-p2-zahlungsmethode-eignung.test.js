@@ -47,7 +47,7 @@ function fakeStore({
     setTenantStripe: (_t, patch) => Object.assign(state.stripe, patch),
     setTenantSubscription: (_t, patch) => Object.assign(state.subscription, patch),
     setKycLevel: () => {},
-    setProfile: () => ({ profile: {}, changed: [] }),
+    setProfile: () => ({ changed: [] }),
     clearSuspendedAt: () => {},
     clearBillingHold: () => {},
     billingHoldActive: () => null,

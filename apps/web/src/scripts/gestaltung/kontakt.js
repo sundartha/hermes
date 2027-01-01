@@ -6,6 +6,12 @@ const VERWEIS = `a[href="${CONTACT_WAYS.mailApp}"]`;
 
 const mitZusatztaste = ({ metaKey, ctrlKey, shiftKey, altKey }) => metaKey || ctrlKey || shiftKey || altKey;
 
+function nimmSafariDenTastaturrahmen() {
+  const verweis = document.activeElement;
+  verweis.blur();
+  verweis.focus({ preventScroll: true, focusVisible: false });
+}
+
 export function wireKontakt() {
   const karte = document.querySelector("dialog.kt");
   const liegtDaneben = (ziel) => !karte.querySelector(".kt-innen").contains(ziel);
@@ -21,7 +27,11 @@ export function wireKontakt() {
   document.addEventListener("click", (event) => {
     const { target } = event;
     if (karte.open) {
-      if ((danebenGedrueckt && liegtDaneben(target)) || target.closest("[data-kontakt-zu]")) karte.close();
+      const schliesst = (danebenGedrueckt && liegtDaneben(target)) || target.closest("[data-kontakt-zu]");
+      if (!schliesst) return;
+      karte.close();
+      const mitZeigegeraet = event.detail > 0;
+      if (mitZeigegeraet) nimmSafariDenTastaturrahmen();
       return;
     }
     const verweis = target.closest(VERWEIS);
