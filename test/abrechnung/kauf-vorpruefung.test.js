@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { format } from "node:util";
 
-import { widerrufZustimmung } from "../../src/i18n/eingang.ts";
 import { mailadresseVon, OEFFENTLICHE_ADRESSE } from "../gemeinsam/abo-kunde-am-nachbau.js";
 import { aboVon } from "../gemeinsam/stripe-bestand.js";
+import { festgehalteneZustimmung } from "./abo-zustimmung-erwartet.js";
 import { FEHLER_VON_STRIPE, ohneAbo, zustimmungenAn } from "./bezahlseite-ablauf.js";
 import {
   ABGELAUFEN, BEREIT, EMAIL_UNGUELTIG, FEHLER_VON_WORKOS, KONTO_VORHANDEN, STRIPE_GESTOERT, SUCHE_BEI_WORKOS, kurz, starteKaufOhneAnmeldung,
@@ -34,7 +34,7 @@ async function kundeMitKasse(name) {
 }
 
 test("Dem Kauf eines Besuchers steht nichts entgegen: Die Vorprüfung sagt ja, ohne an der Kasse etwas zu ändern; erst der Knopf hält die Zustimmung fest", async () => {
-  const { browser, kasse, zustimmung } = await browserMitKasse();
+  const { browser, kasse } = await browserMitKasse();
   const vorher = await merkmale(kasse);
 
   assert.deepEqual(kurz(await browser.pruefeVorab()), BEREIT);
@@ -43,10 +43,11 @@ test("Dem Kauf eines Besuchers steht nichts entgegen: Die Vorprüfung sagt ja, o
   assert.deepEqual(zustimmungenAn(danach), {}, "er hat noch nicht zugestimmt");
 
   assert.deepEqual(kurz(await browser.drueckeKnopf()), BEREIT);
-  assert.deepEqual(Object.values(zustimmungenAn(await kasseBeiStripe(kasse))), [zustimmung.text]);
+  assert.deepEqual(Object.values(zustimmungenAn(await kasseBeiStripe(kasse))), [festgehalteneZustimmung("de")]);
 });
 
 const ohneVorbereitung = () => {};
+const { koerper: englischeKasse } = await neuerBrowser().oeffneKasse("starter", { sprache: "en" });
 
 for (const { lage, vorbereiten, angaben, erwartet } of [
   {
@@ -66,7 +67,7 @@ for (const { lage, vorbereiten, angaben, erwartet } of [
     lage: "er hat auf der englischen Seite nur dem deutschen Wortlaut zugestimmt",
     vorbereiten: ohneVorbereitung,
     angaben: { sprache: "en" },
-    erwartet: { status: 409, koerper: { error: "consent_outdated", zustimmung: widerrufZustimmung("en") } },
+    erwartet: { status: 409, koerper: { error: "consent_outdated", zustimmung: englischeKasse.zustimmung } },
   },
   {
     lage: "er hat nicht zugestimmt",

@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 
-import { widerrufZustimmung } from "../../src/i18n/eingang.ts";
 import { angehalteneZeit, steuereTestUhr } from "../../src/utils/zeitquelle.ts";
 import { mailadresseVon, OEFFENTLICHE_ADRESSE } from "../gemeinsam/abo-kunde-am-nachbau.js";
+import { festgehalteneZustimmung } from "./abo-zustimmung-erwartet.js";
 import { FEHLER_VON_STRIPE, zustimmungenAn } from "./bezahlseite-ablauf.js";
 import { ABGELAUFEN, BEREIT, FEHLER_VON_WORKOS, STRIPE_GESTOERT, SUCHE_BEI_WORKOS, kurz, starteKaufOhneAnmeldung } from "./kauf-ohne-anmeldung-ablauf.js";
 
@@ -33,8 +33,8 @@ test("Ein Besucher mit gültiger E-Mail drückt auf Bezahlen: Er kann bezahlen, 
   assert.deepEqual((await aufrufeBeiStripe()).slice(bisher), [`POST /v1/checkout/sessions/${koerper.kasse}`]);
 });
 
-test("Ein Besucher stimmt auf der deutschen Seite zu und fünf Minuten später auf der englischen: An der Kasse stehen beide Zeitpunkte, jeder mit dem Wortlaut, der ihm gezeigt wurde", async () => {
-  const [deutsch, englisch] = [widerrufZustimmung("de"), widerrufZustimmung("en")];
+test("Ein Besucher stimmt auf der deutschen Seite zu und fünf Minuten später auf der englischen: An der Kasse stehen beide Zeitpunkte, jeder mit den Sätzen zu AGB und Widerruf in der Sprache, die ihm gezeigt wurde", async () => {
+  const { koerper: englisch } = await neuerBrowser().oeffneKasse("starter", { sprache: "en" });
   const browser = neuerBrowser();
   const { koerper } = await browser.oeffneKasse();
   steuereTestUhr({ art: "anhalten" });
@@ -43,9 +43,9 @@ test("Ein Besucher stimmt auf der deutschen Seite zu und fünf Minuten später a
   steuereTestUhr({ art: "vorstellen", ms: FUENF_MINUTEN_MS });
   const danach = angehalteneZeit();
 
-  assert.deepEqual(kurz(await browser.drueckeKnopf({ sprache: "en", zustimmung: { fassung: englisch.fassung } })), BEREIT);
+  assert.deepEqual(kurz(await browser.drueckeKnopf({ sprache: "en", zustimmung: { fassung: englisch.zustimmung.fassung } })), BEREIT);
 
-  assert.deepEqual(zustimmungenAn(await kasseBeiStripe(koerper.kasse)), { [`zustimmung_${zuerst}`]: deutsch.text, [`zustimmung_${danach}`]: englisch.text });
+  assert.deepEqual(zustimmungenAn(await kasseBeiStripe(koerper.kasse)), { [`zustimmung_${zuerst}`]: festgehalteneZustimmung("de"), [`zustimmung_${danach}`]: festgehalteneZustimmung("en") });
 });
 
 for (const { fall, name, vorbereiten } of [
@@ -63,7 +63,7 @@ for (const { fall, name, vorbereiten } of [
     assert.deepEqual(kurz(await browser.drueckeKnopf({ email: mailadresseVon(name) })), schonBezahlt(kasse.id), "mit der E-Mail, die jetzt ein Konto hat");
     assert.deepEqual(kurz(await browser.drueckeKnopf()), schonBezahlt(kasse.id), "mit einer freien E-Mail");
 
-    assert.equal(zustimmungenAn(await kasseBeiStripe(kasse.id))[vorDemBezahlen], widerrufZustimmung("de").text);
+    assert.equal(zustimmungenAn(await kasseBeiStripe(kasse.id))[vorDemBezahlen], festgehalteneZustimmung("de"));
   });
 }
 

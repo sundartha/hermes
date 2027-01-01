@@ -6,6 +6,7 @@ import { STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH } from "../gemeinsam/erfundene
 import { STARTER } from "../gemeinsam/stripe-bestand.js";
 import request from "../gemeinsam/testserver-anfrage.mjs";
 import { LAENDER_MIT_EIGENER_NUMMER } from "../helpers/laender-mit-eigener-nummer.js";
+import { festgehalteneZustimmung } from "./abo-zustimmung-erwartet.js";
 import { KASSE_OEFFNEN, zustimmungenAn } from "./bezahlseite-ablauf.js";
 import { BEREIT, kurz, starteKaufOhneAnmeldung } from "./kauf-ohne-anmeldung-ablauf.js";
 
@@ -40,9 +41,9 @@ test("Ein Besucher öffnet die Kasse und drückt den Knopf: Er kann bezahlen, se
   const browser = neuerBrowser();
 
   const { koerper, setCookie } = await browser.oeffneKasse("starter");
-  const { zustimmung, nummernlaender, ...zahlungsfelder } = koerper;
+  const { nummernlaender, ...zahlungsfelder } = koerper;
   const geoeffnet = await kasseBeiStripe(koerper.kasse);
-  assert.deepEqual(zahlungsfelder, { kasse: koerper.kasse, clientSecret: geoeffnet.client_secret, publishableKey: STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH, email: null });
+  assert.deepEqual(zahlungsfelder, { kasse: koerper.kasse, clientSecret: geoeffnet.client_secret, publishableKey: STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH, email: null, zustimmung: koerper.zustimmung });
   assert.deepEqual(nummernlaender.toSorted(), LAENDER_MIT_EIGENER_NUMMER, "er erfährt vor dem Bezahlen, in welchen Ländern es eine eigene Landesnummer gibt");
   assert.deepEqual(zustimmungenAn(geoeffnet), {}, "beim Öffnen hat er noch nicht zugestimmt");
   const [, ...schutz] = setCookie.find((zeile) => zeile.startsWith("__Host-kauf=")).split("; ");
@@ -50,7 +51,7 @@ test("Ein Besucher öffnet die Kasse und drückt den Knopf: Er kann bezahlen, se
 
   assert.deepEqual(kurz(await browser.drueckeKnopf({ email })), BEREIT);
   const freigegeben = await kasseBeiStripe(koerper.kasse);
-  assert.deepEqual(Object.values(zustimmungenAn(freigegeben)), [zustimmung.text]);
+  assert.deepEqual(Object.values(zustimmungenAn(freigegeben)), [festgehalteneZustimmung("de")]);
   assert.equal(freigegeben.customer, null, "die Kasse hat noch keinen Stripe-Kunden");
   assert.deepEqual({ mandanten: await mandanten(), stripeKunden: await neueStripeKunden() }, vorher);
   assert.deepEqual(await kontenZu(email), []);
