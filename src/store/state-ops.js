@@ -31,7 +31,6 @@ export {
   recordFailureReason,
   recordProviderCollectedFields,
   recordSipCallId,
-  recordWebhookAnchors,
 } from "./anruf-felder.ts";
 import { expireOpenConsults } from "./anruf-rueckfragen.ts";
 export {
@@ -88,8 +87,9 @@ export function endCallRecord(state, callId, status = "completed") {
 
 export function endCallRecordMitGrund(state, callId, { status, grund, endedAt, abgehobenUm }) {
   const ergebnis = endedAt === undefined ? endCallRecord(state, callId, status) : setCallEndedAt(state, callId, status, endedAt);
-  if (ergebnis.changed && grund && !ergebnis.call.failureReason) ergebnis.call.failureReason = grund;
-  if (ergebnis.changed && abgehobenUm) setzeEinmal(ergebnis.call, "answeredAt", abgehobenUm);
+  if (!ergebnis.changed) return ergebnis;
+  setzeEinmal(ergebnis.call, "failureReason", grund);
+  setzeEinmal(ergebnis.call, "answeredAt", abgehobenUm);
   return ergebnis;
 }
 

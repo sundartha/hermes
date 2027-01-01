@@ -75,7 +75,6 @@ type Anruf = Pick<GespeicherterAnruf, "tenantId" | "provider" | "language" | "co
 interface WebhookStore {
   webhookZustellung?: Ablage | null;
   leseCallUngebunden: (id: string) => Promise<Anruf | null | undefined>;
-  recordWebhookAnchors: (callId: unknown, anchors: Anker) => unknown;
 }
 
 interface Zeitgeber {

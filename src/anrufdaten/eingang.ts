@@ -87,7 +87,6 @@ export function macheAnrufdaten(abhaengigkeiten: Abhaengigkeiten): Anrufdaten {
     recordElDetectorCounts: marken.recordElDetectorCounts,
     recordBridgedAt: marken.recordBridgedAt,
     markBilled: marken.markBilled,
-    recordWebhookAnchors: marken.recordWebhookAnchors,
     markInboxEntry: marken.markInboxEntry,
     noteConsultPoll: marken.noteConsultPoll,
     fortschreibeFehlerserie: marken.fortschreibeFehlerserie,
