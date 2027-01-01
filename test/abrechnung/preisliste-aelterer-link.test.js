@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { makePostgresPreisliste } from "../../src/store/eingang.js";
+import { macheAbrechnungsdaten } from "../../src/billing/eingang.ts";
 import { leerePreisliste } from "../gemeinsam/preisliste-saat.js";
 import { neueHermesDatenbank } from "../pg-helpers.js";
 
@@ -17,7 +17,8 @@ async function* preisFuerItalien(mikroUsd) {
 test("Hat ein Server noch den alten Link geholt und ein anderer inzwischen die neue Preisliste geladen, gelten weiter die neuen Preise", async () => {
   const db = await neueHermesDatenbank();
   await leerePreisliste((text, werte) => db.query(text, werte));
-  const preisliste = makePostgresPreisliste({ withClient: (arbeit) => arbeit(db, () => {}) });
+  const runner = { withClient: (arbeit) => arbeit(db, () => {}) };
+  const { preisliste } = macheAbrechnungsdaten({ runner, schreiber: runner });
   const alt = { link: "https://preise.test/alt.csv", preiszeilen: preisFuerItalien(250_100) };
   const neu = { link: "https://preise.test/neu.csv", preiszeilen: preisFuerItalien(260_000) };
   await preisliste.uebernimm({ ...alt, bisherGeprueftAtMs: null, geprueftAtMs: GESTERN });

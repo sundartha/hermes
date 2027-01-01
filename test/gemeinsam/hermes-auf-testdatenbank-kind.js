@@ -178,12 +178,12 @@ const AUFTRAEGE = Object.freeze({
     return true;
   },
   async preislisteStand() {
-    const { preisliste } = await import("../../src/store/eingang.js");
-    return preisliste.stand();
+    const { abrechnungsdaten } = await import("../../src/billing/eingang.ts");
+    return abrechnungsdaten.preisliste.stand();
   },
   async preisJeMinute(_datenbank, { von, nach }) {
-    const { preisliste } = await import("../../src/store/eingang.js");
-    return preisliste.preisJeMinute({ von, nach });
+    const { abrechnungsdaten } = await import("../../src/billing/eingang.ts");
+    return abrechnungsdaten.preisliste.preisJeMinute({ von, nach });
   },
   haltAnzahl: async (_datenbank, { name }) => haltAnzahl(name),
   async haltFreigeben(_datenbank, { name }) {
