@@ -1,3 +1,5 @@
+import type { GespeicherterAnruf } from "./anruf.ts";
+
 export const WAEHRUNG_HART: readonly string[] = Object.freeze(["USD", "EUR"]);
 
 export const KOSTENART = Object.freeze({
@@ -358,16 +360,12 @@ export function pflichttypenFuerProfil(profil: unknown, envPflichttypen: string[
   return Array.isArray(eintrag) ? eintrag : PFLICHTTYPEN_UNGEMESSEN;
 }
 
-export function legacyKostenprofil({ sipCallId, direction }: { sipCallId?: unknown; direction?: unknown }): string {
+export function legacyKostenprofil({ sipCallId, direction }: Partial<Pick<GespeicherterAnruf, "sipCallId" | "direction">>): string {
   if (sipCallId) return KOSTENPROFIL.EL_CONVAI_SIP;
   return direction === RICHTUNG_INBOUND ? KOSTENPROFIL.TELNYX_INBOUND_BUDGET : KOSTENPROFIL.TELNYX_BUDGET;
 }
 
-interface AnrufKostenprofil {
-  readonly costProfile?: string | null | undefined;
-  readonly sipCallId?: unknown;
-  readonly direction?: unknown;
-}
+type AnrufKostenprofil = Pick<GespeicherterAnruf, "costProfile" | "sipCallId" | "direction">;
 
 export function kostenprofilFuerAnruf(call: AnrufKostenprofil | null | undefined): string {
   const costProfile = call?.costProfile;

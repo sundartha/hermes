@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { lastDayOfMonth } from "../utils/eingang.ts";
 import { ANRUF_AKTIV } from "./anruf-zustand.ts";
+import type { GespeicherterAnruf, Transkriptzeile } from "./anruf.ts";
 import { AUSWERTUNG } from "./auswertung.ts";
 
 const RESULT_TEXT_MAX_CHARS = 200;
@@ -152,14 +153,16 @@ export function ergebnisAusBestand(zeile: Bestandszeile): AnrufErgebnis | null {
   return { ...urteil, nextSteps: schritteAusBestand(result) };
 }
 
-export function mapStatus(call: { status: string; answeredAt?: string | null; queued?: boolean }): string {
+export function mapStatus(call: Pick<GespeicherterAnruf, "status" | "answeredAt"> & { queued?: boolean }): string {
   if (call.status === ANRUF_AKTIV) return call.answeredAt ? "in_progress" : call.queued ? "queued" : "dialing";
   return call.status;
 }
 
 const AGENT_ROLE = "agent";
 
-export function gegenseitenTexte(transcript: readonly { role?: string; text?: string }[]): string[] {
+export type Gespraechstext = readonly Pick<Transkriptzeile, "role" | "text">[];
+
+export function gegenseitenTexte(transcript: Gespraechstext): string[] {
   const texte: string[] = [];
   for (const zeile of transcript) {
     if (zeile.role !== AGENT_ROLE && typeof zeile.text === "string" && zeile.text.trim() !== "") texte.push(zeile.text);
@@ -167,21 +170,18 @@ export function gegenseitenTexte(transcript: readonly { role?: string; text?: st
   return texte;
 }
 
-export function nurTelefonmenue(transcript: readonly { role?: string; text?: string }[]): boolean {
+export function nurTelefonmenue(transcript: Gespraechstext): boolean {
   return transcript.length > 0 && gegenseitenTexte(transcript).length === 0;
 }
 
-export interface AnrufMitErgebnis {
-  status?: string;
-  direction?: string;
-  answeredAt?: unknown;
-  auswertung?: string | null;
-  menuOnly?: boolean | null;
-  summary?: unknown;
-  result?: Partial<AnrufErgebnis> | null;
-}
+export type AnrufMitErgebnis = Pick<
+  GespeicherterAnruf,
+  "status" | "direction" | "answeredAt" | "auswertung" | "menuOnly" | "summary" | "result"
+>;
 
-const gespraechUnvollstaendig = ({ auswertung }: { auswertung?: string | null }): boolean =>
+export type UebersetzbarerAnruf = AnrufMitErgebnis & Pick<GespeicherterAnruf, "id" | "language">;
+
+const gespraechUnvollstaendig = ({ auswertung }: Pick<AnrufMitErgebnis, "auswertung">): boolean =>
   auswertung === AUSWERTUNG.OFFEN || auswertung === AUSWERTUNG.NICHT_MOEGLICH;
 
 function werErreicht(call: AnrufMitErgebnis): Erreicht | null {

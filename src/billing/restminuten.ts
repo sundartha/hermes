@@ -1,12 +1,8 @@
-import { ELEVENLABS_HOECHSTDAUER_S } from "../begriffe/eingang.ts";
+import { ELEVENLABS_HOECHSTDAUER_S, type GespeicherterAnruf } from "../begriffe/eingang.ts";
 import type { MinutenJeTarif } from "../config.ts";
 import { MS_PER_MINUTE, MS_PER_SECOND } from "../utils/eingang.ts";
 
-export interface LaufenderAnruf {
-  id?: string | undefined;
-  answeredAt?: string | number | null | undefined;
-  minutenfaktor: number;
-}
+export type LaufenderAnruf = Pick<GespeicherterAnruf, "answeredAt" | "minutenfaktor"> & Partial<Pick<GespeicherterAnruf, "id">>;
 
 export interface RestEingabe {
   kontingent: number | undefined;

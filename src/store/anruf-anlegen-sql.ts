@@ -1,11 +1,10 @@
+import type { GespeicherterAnruf } from "../begriffe/eingang.ts";
 import { makeKeyedChainMutex, messeSpeichern } from "../utils/eingang.ts";
 import type { Schreibvorgaenge } from "./schreibvorgaenge.ts";
 
 const FEHLER = "[pg] Schreiben zu einem Anruf fehlgeschlagen";
 
-interface Anruf {
-  id: string;
-}
+type Anruf = Pick<GespeicherterAnruf, "id">;
 
 interface Abhaengigkeiten<Zeile extends Anruf> {
   merke: Schreibvorgaenge["merke"];

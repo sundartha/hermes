@@ -1,6 +1,6 @@
 import { Router } from "express";
 import type { NextFunction, Request, RequestHandler, Response } from "express";
-import { ANRUF_AKTIV, KUNDENPORTAL_PFAD, PREISUEBERSICHT_URL } from "../../begriffe/eingang.ts";
+import { ANRUF_AKTIV, type GespeicherterAnruf, KUNDENPORTAL_PFAD, PREISUEBERSICHT_URL } from "../../begriffe/eingang.ts";
 import { hatLaufendesAbo, statuszeileAusKopie, tarifFehlt, tenantQuotaView, planUsagePercent } from "../../billing/eingang.ts";
 import {
   internalOnly,
@@ -16,9 +16,7 @@ import { z } from "zod";
 import { nummerStatusText } from "../../i18n/eingang.ts";
 import { publicCall, speicherBereiche, upcomingCalendar } from "../../store/eingang.js";
 import type { MinutenJeTarif } from "../../config.ts";
-import { type ErgebnisseIn, leseUebersetzungen, type UebersetzbarerAnruf } from "../ergebnis-uebersetzen.ts";
-
-type AnrufSicht = Parameters<typeof publicCall>[0];
+import { type ErgebnisseIn, leseUebersetzungen } from "../ergebnis-uebersetzen.ts";
 
 interface AboLesung {
   abo: {
@@ -39,14 +37,12 @@ interface Speicher {
   getCalendar: (tenantId: string) => { end: string }[] | Promise<{ end: string }[]>;
   usageOf: (tenantId: string) => Promise<{ inputTokens: number; outputTokens: number; calls: number }>;
   getCall: (id: string | undefined) => unknown;
-  anrufFuerAnsicht: (callId: string, nurUnter: { mandant: string }) => Promise<(AnrufSicht & UebersetzbarerAnruf) | null>;
+  anrufFuerAnsicht: (callId: string, nurUnter: { mandant: string }) => Promise<GespeicherterAnruf | null>;
   leitungsplaetze?: { belegteAnrufe: (callIds: string[]) => Promise<Set<string>> };
 }
 
-type AnrufAnsicht = AnrufSicht;
-
 interface AnrufAuszug {
-  calls: (AnrufSicht & UebersetzbarerAnruf)[];
+  calls: GespeicherterAnruf[];
   actionItems: unknown[];
   notifications: unknown[];
 }
@@ -103,10 +99,12 @@ function usageView({
   };
 }
 
-const anrufKennung = (anruf: AnrufAnsicht): string => String(anruf["id"]);
+type AnrufAnsicht = Pick<GespeicherterAnruf, "id" | "direction" | "status" | "answeredAt" | "callControlId">;
+
+const anrufKennung = (anruf: AnrufAnsicht): string => anruf.id;
 
 const wartetMoeglich = (anruf: AnrufAnsicht): boolean =>
-  anruf["direction"] === "outbound" && anruf["status"] === ANRUF_AKTIV && !anruf["answeredAt"] && !anruf["callControlId"];
+  anruf.direction === "outbound" && anruf.status === ANRUF_AKTIV && !anruf.answeredAt && !anruf.callControlId;
 
 async function markiereWartende<T extends AnrufAnsicht>(store: Speicher, anrufe: T[]): Promise<T[]> {
   const kandidaten = anrufe.filter(wartetMoeglich).map(anrufKennung);

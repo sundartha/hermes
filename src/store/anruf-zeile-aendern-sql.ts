@@ -1,5 +1,5 @@
 import { inTransaktion, kundeFestlegen } from "../db/im-mandanten-arbeit.ts";
-import { LEITUNGSPLATZ_DB_FRIST_MS } from "../begriffe/eingang.ts";
+import { type GespeicherterAnruf, LEITUNGSPLATZ_DB_FRIST_MS } from "../begriffe/eingang.ts";
 
 const SPERREN_SQL = `SELECT * FROM call WHERE tenant_id = $1 AND id = $2 FOR UPDATE`;
 const SPALTEN = Object.freeze({
@@ -17,7 +17,7 @@ const SPALTEN = Object.freeze({
 type Feld = keyof typeof SPALTEN;
 
 const ERSTER_WERT = 3;
-export type Spaltenpaar = readonly [spalte: string, eigenschaft: string, wandeln?: (wert: unknown) => unknown];
+export type Spaltenpaar = readonly [spalte: string, eigenschaft: keyof GespeicherterAnruf, wandeln?: (wert: unknown) => unknown];
 const schreibenSql = (spalten: readonly Spaltenpaar[]) =>
   `UPDATE call SET ${spalten.map(([spalte], index) => `${spalte} = $${String(index + ERSTER_WERT)}`).join(", ")} WHERE tenant_id = $1 AND id = $2`;
 
@@ -25,17 +25,12 @@ interface Client {
   query: (sql: string, werte?: unknown[]) => Promise<{ rows: unknown[] }>;
 }
 
-interface Anruf {
-  id: string;
-  [eigenschaft: string]: unknown;
-}
-
 type Ziel = { feld: Feld; spalten?: never } | { spalten: readonly Spaltenpaar[]; feld?: never };
 
 type Aenderung = Ziel & {
   callId: string;
-  kopie?: Anruf | null | undefined;
-  anwenden: (bestand: { calls: Anruf[] }, callId: string) => unknown;
+  kopie?: GespeicherterAnruf | null | undefined;
+  anwenden: (bestand: { calls: GespeicherterAnruf[] }, callId: string) => unknown;
 };
 
 interface Fundstelle {
@@ -46,13 +41,13 @@ interface Fundstelle {
 interface Abhaengigkeiten {
   schreibeMitVerbindung: <T>(callId: string, arbeit: (client: Client) => Promise<T>) => Promise<T>;
   findeAnrufZuKennung: (client: Client, kennung: string, rahmen: { fristMs: number }) => Promise<Fundstelle | null>;
-  anrufAusZeile: (client: Client, zeile: unknown) => Promise<Anruf>;
+  anrufAusZeile: (client: Client, zeile: unknown) => Promise<GespeicherterAnruf>;
 }
 
-export type AnrufZeileAendern = (aenderung: Aenderung) => Promise<Anruf | null>;
+export type AnrufZeileAendern = (aenderung: Aenderung) => Promise<GespeicherterAnruf | null>;
 
 export function macheAnrufZeileAendern({ schreibeMitVerbindung, findeAnrufZuKennung, anrufAusZeile }: Abhaengigkeiten): AnrufZeileAendern {
-  async function gesperrtAendern(client: Client, { tenantId, callId }: Fundstelle, aenderung: Aenderung): Promise<Anruf | null> {
+  async function gesperrtAendern(client: Client, { tenantId, callId }: Fundstelle, aenderung: Aenderung): Promise<GespeicherterAnruf | null> {
     const { anwenden, kopie } = aenderung;
     await kundeFestlegen(client, tenantId);
     const [zeile] = (await client.query(SPERREN_SQL, [tenantId, callId])).rows;

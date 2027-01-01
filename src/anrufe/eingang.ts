@@ -9,7 +9,7 @@ export { makeCallFinish } from "./call-finish.ts";
 export { reattachActiveCall } from "./reattach.ts";
 export { erzeugeTexte, pruefeUebersetzung } from "./texte-erzeugen.ts";
 export type { Bestand, Texterzeugung } from "./texte-erzeugen.ts";
-export type { ErgebnisseIn, UebersetzbarerAnruf } from "./ergebnis-uebersetzen.ts";
+export type { ErgebnisseIn } from "./ergebnis-uebersetzen.ts";
 export { placeCallHopFristMs } from "./anruf-fristen.ts";
 export { isSubstantialCallerText } from "./anrufertext.ts";
 export {

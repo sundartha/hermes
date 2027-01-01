@@ -1,5 +1,5 @@
 import { fehlerText } from "../utils/eingang.ts";
-import { ANRUF_AKTIV } from "../begriffe/eingang.ts";
+import { ANRUF_AKTIV, type GespeicherterAnruf } from "../begriffe/eingang.ts";
 import { imMandantenArbeit } from "../db/im-mandanten-arbeit.ts";
 
 const ANRUFE_SQL = `SELECT * FROM call WHERE tenant_id = $1 ORDER BY seq DESC`;
@@ -46,7 +46,7 @@ interface Runner {
   withClient: <T>(arbeit: (client: Client) => Promise<T>) => Promise<T>;
 }
 
-type ZeilenZuAnrufen = (anrufe: Zeile[], segmente: Zeile[], punkte: Zeile[]) => { id: string }[];
+type ZeilenZuAnrufen = (anrufe: Zeile[], segmente: Zeile[], punkte: Zeile[]) => GespeicherterAnruf[];
 
 interface Abhaengigkeiten {
   runner: Runner;
@@ -64,7 +64,7 @@ interface Aufgabe {
 }
 
 interface AnrufeMitAufgaben {
-  calls: { id: string }[];
+  calls: GespeicherterAnruf[];
   actionItems: Aufgabe[];
 }
 
@@ -85,7 +85,7 @@ interface AnrufExport {
   lies: (tenantId: string) => Promise<AnrufeMitAufgaben>;
   zaehleSeit: (tenantId: string, seitIso: string) => Promise<number>;
   fuerAnsicht: (tenantId: string, optionen?: { hoechstens?: number }) => Promise<AnrufeFuerAnsicht>;
-  einzelnFuerAnsicht: (tenantId: string, kennung: string) => Promise<{ id: string } | null>;
+  einzelnFuerAnsicht: (tenantId: string, kennung: string) => Promise<GespeicherterAnruf | null>;
 }
 
 function zeileZuAufgabe({ id, call_id: callId, text, type, done, created_at: createdAt }: Zeile): Aufgabe {

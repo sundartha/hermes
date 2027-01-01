@@ -1,3 +1,4 @@
+import type { GespeicherterAnruf } from "../begriffe/eingang.ts";
 import {
   KOSTEN_QUELLE,
   zaehleKostenFehlend,
@@ -16,11 +17,9 @@ const FENSTER_MS = FENSTER_STUNDEN * MS_PER_HOUR;
 
 export const ANRUFKOSTEN_TAKT_MS = MS_PER_MINUTE;
 
-interface OffenerAnruf {
-  id: string;
-  tenantId: string;
-  elevenlabsConversationId: string;
-}
+type OffenerAnruf = Pick<GespeicherterAnruf, "id" | "tenantId"> & {
+  elevenlabsConversationId: NonNullable<GespeicherterAnruf["elevenlabsConversationId"]>;
+};
 
 interface Zeitraum {
   seitIso: string;
@@ -30,7 +29,7 @@ interface Zeitraum {
 interface Anrufkosten {
   offeneKiAntworten: () => Promise<OffeneKiAntwort[]>;
   kiAntwortAblegen: (antwort: OffeneKiAntwort, kostenMikroUsd: number) => Promise<void>;
-  telnyxFehlende: (anfrage: Zeitraum) => Promise<{ id: string; tenantId: string }[]>;
+  telnyxFehlende: (anfrage: Zeitraum) => Promise<Pick<GespeicherterAnruf, "id" | "tenantId">[]>;
   telnyxFehltVermerken: (anruf: { tenantId: string; callId: string }) => Promise<boolean>;
   offeneAnrufe: (anfrage: Zeitraum) => Promise<OffenerAnruf[]>;
   gespraechGeloescht: (anruf: { tenantId: string; callId: string }) => Promise<void>;

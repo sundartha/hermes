@@ -1,7 +1,7 @@
 import { Router, type NextFunction, type Request, type Response } from "express";
 import { internalOnly, pruefeKoerper } from "../utils/eingang.ts";
 import { z } from "zod";
-import type { AnrufMitErgebnis } from "../begriffe/eingang.ts";
+import type { UebersetzbarerAnruf } from "../begriffe/eingang.ts";
 import { sprachangabeField } from "../i18n/eingang.ts";
 
 export const INBOX_MAX_ENTRIES = 20;
@@ -10,8 +10,6 @@ const POLL_KOERPER = z.preprocess(
   (koerper) => (Array.isArray(koerper) ? {} : koerper),
   z.object({ include_seen: z.unknown(), language: sprachangabeField().optional() }).default({}),
 );
-
-type UebersetzbarerAnruf = AnrufMitErgebnis & { id: string; language?: unknown };
 
 type AnrufeUebersetzen = (anrufe: UebersetzbarerAnruf[]) => Promise<UebersetzbarerAnruf[]>;
 
