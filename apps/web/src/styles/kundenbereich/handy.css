@@ -127,7 +127,7 @@
     margin: 0;
   }
 
-  .kb .kb-ideen .kb-idee:not(:first-child) {
+  .kb :is(.kb-ideen, .kb-probe) .kb-idee:not(:first-child) {
     display: none;
   }
 
@@ -193,8 +193,7 @@
     font-size: 0.9375rem;
   }
 
-  .kb .kb-probe .kb-idee {
-    max-width: none;
+  .kb .kb-probe ul {
     margin-top: calc(0.375rem + var(--hoch) * 0.03);
   }
 
