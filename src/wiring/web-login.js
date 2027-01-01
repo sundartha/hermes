@@ -25,7 +25,7 @@ import { bezahlseitenPfad } from "../kundenkonto/portal-paths.js";
 import { createPortalRunner as defaultCreatePortalRunner } from "../kundenkonto/portal-pool.js";
 import { mountCookieConsentLog } from "../kundenkonto/cookie-consent-log.js";
 import { mountSelfServiceRoutes } from "../kundenkonto/routen/self-service-routes.js";
-import { kundenmailEintragen, makeAuditStore, makeKundenmailAblage, makeLoginBremse, makePortalStore, speicherBereiche } from "../store/eingang.js";
+import { kundenmailEintragen, makeKundenmailAblage, speicherBereiche } from "../store/eingang.js";
 import { numberProvisioning } from "../telephony/registry.ts";
 import { PROVIDER } from "../begriffe/eingang.ts";
 import {
@@ -45,7 +45,17 @@ import {
 } from "../billing/eingang.ts";
 import { config as globaleConfig, isSelfServiceLive, mailerKonstruierbar } from "../config.ts";
 import { makeSmtpMailer, makeBrevoMailer } from "../betrieb/eingang.ts";
-import { makeEmailBerichtigen, makeEmailHatKonto, makeFeedbackAnnahme, makeKaufKonto, makeWorkosManagement, mountKundenwunsch } from "../kundenkonto/eingang.ts";
+import {
+  makeAuditStore,
+  makeEmailBerichtigen,
+  makeEmailHatKonto,
+  makeFeedbackAnnahme,
+  makeKaufKonto,
+  makeLoginBremse,
+  makePortalStore,
+  makeWorkosManagement,
+  mountKundenwunsch,
+} from "../kundenkonto/eingang.ts";
 import { scheduleSessionRetention } from "../kundenkonto/session-aufbewahrung.ts";
 
 function verdrahteWiderruf({ app, runner, store, mailer, webAuthPendingMw, zaehleVersuch }) {

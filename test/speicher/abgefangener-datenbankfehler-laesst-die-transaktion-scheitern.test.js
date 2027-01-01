@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { inEigenerTransaktion, makePortalStore } from "../../src/store/eingang.js";
+import { imMandantenArbeit, inEigenerTransaktion } from "../../src/store/eingang.js";
 import { neueTestdatenbank } from "../testdatenbank.js";
 
 const KUNDE = "t_abgefangener_fehler";
 const GRUND = "Die Testnotiz muss sofort sichtbar sein";
 
-const alsKunde = (db, arbeit) => makePortalStore({ withClient: (lauf) => lauf(db) }).withTenant(KUNDE, () => arbeit(db));
+const alsKunde = (db, arbeit) => imMandantenArbeit(db, { tenantId: KUNDE }, () => arbeit(db));
 const alsEigeneTransaktion = (db, arbeit) => inEigenerTransaktion(db, { grund: GRUND }, () => arbeit(db));
 
 const WEGE = [
