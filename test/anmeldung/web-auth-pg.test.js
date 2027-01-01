@@ -271,3 +271,17 @@ test("Review-Blocker Runde 3 (G3/S1): closed-Alt-Account wird uebersprungen, jue
   );
   assert.equal((await db.query(`SELECT count(*)::int AS n FROM tenant`)).rows[0].n, 2);
 });
+
+test("Gibt es zu einer E-Mail zwei offene Kunden, landet eine neue Anmeldung beim älteren, auch wenn sie die E-Mail anders schreibt", async () => {
+  const { db, accounts } = await setup();
+  await db.query("INSERT INTO tenant (id, status) VALUES ('t_neuer', 'active'), ('t_aelter', 'active')");
+  await db.query(
+    `INSERT INTO account (sub, tenant_id, email, role, created_at)
+     VALUES ('neuer', 't_neuer', 'shared@x', 'member', '2026-02-01T00:00:00Z'),
+            ('aelter', 't_aelter', 'shared@x', 'member', '2026-01-01T00:00:00Z')`,
+  );
+
+  const angemeldet = await accounts.upsertOnFirstLogin({ sub: "dritte", email: " Shared@X " });
+
+  assert.deepEqual(angemeldet, { tenantId: "t_aelter", status: "active", role: "member" });
+});
