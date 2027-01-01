@@ -30,7 +30,6 @@ export { istKlingelRueckfrage };
 import { neuerAnruf } from "./neuer-anruf.ts";
 import { getCall } from "./zustand/grundlagen.js";
 export { newId, tenantsOf, findTenant, getCall } from "./zustand/grundlagen.js";
-export { SUBSCRIPTION_PATCH_FIELDS } from "../begriffe/eingang.ts";
 export {
   tokenCostMicroCents,
   aiCostCents,

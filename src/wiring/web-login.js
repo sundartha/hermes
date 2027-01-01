@@ -161,10 +161,9 @@ function willkommenVormerken(client, { tenantId, sprache }) {
 }
 
 function makeApplyTenantIdentity(store) {
-  const bereiche = speicherBereiche(store);
   return async (tenantId, identity) => {
     try {
-      await bereiche.mandantProfil.identitaetSetzen(tenantId, identity);
+      await store.identitaetSetzenFallsLeer(tenantId, identity);
     } catch (error) {
       console.error("[web-auth] applyTenantIdentity fehlgeschlagen:", error.message);
     }

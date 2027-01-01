@@ -454,8 +454,6 @@ export function setzeAnrufpause(an) {
 }
 
 export {
-  SUBSCRIPTION_PATCH_FIELDS,
-
   newId as newIdImZustand,
   classifyCallTime,
   hasPrunedSomething,

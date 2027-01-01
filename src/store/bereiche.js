@@ -1,7 +1,5 @@
 import {
   BOOTSTRAP_TENANT_ID,
-  resolveProfileFrom,
-
   NUMBER_STATUS,
   hatKaufbareVorwahl,
 } from "../begriffe/eingang.ts";
@@ -14,15 +12,6 @@ import {
 } from "./zustand/nummern.ts";
 
 import * as ausfall from "./zustand/ausfall.ts";
-
-function mandantProfilBereich(speicher) {
-  return {
-    tenantGeo: async (tenantId) => ({ country: (await speicher.kunde(tenantId)).country }),
-    identitaetSetzen: async (tenantId, identitaet) => {
-      await speicher.identitaetSetzenFallsLeer(tenantId, identitaet);
-    },
-  };
-}
 
 function ausfallBereich(speicher) {
   const ueberSql = (name) => async (...eingabe) => {
@@ -54,21 +43,6 @@ function ausfallBereich(speicher) {
         },
         eingabe,
       ),
-  };
-}
-
-function abgleichBereich(speicher) {
-  return {
-    bestandsKundennummern: async () => speicher.bestandsKundennummern(),
-
-    kundenMitOffenemMinutenpaket: async () => speicher.kundenMitOffenemMinutenpaket(),
-  };
-}
-
-function kuendigungBereich(speicher) {
-  return {
-    setTenantSubscription: async (tenantId, patch) =>
-      speicher.setTenantSubscription(tenantId, patch),
   };
 }
 
@@ -211,32 +185,6 @@ function anzahlAnrufeSeitVon(speicher) {
 
 export function speicherBereiche(speicher) {
   return {
-    einstellungen: {
-      resolveProfile: async (tenantId) =>
-        resolveProfileFrom(tenantId, (await speicher.kundeOderRueckfall(tenantId)).profile),
-      setProfile: async (tenantId, tier) => speicher.setProfile(tenantId, tier),
-      updateSettings: async (tenantId, patch) => speicher.updateSettings(tenantId, patch),
-
-      recordCostProfile: async (callId, profil) => speicher.recordCostProfile(callId, profil),
-    },
-    mandant: {
-      tenantContext: async (tenantId) => speicher.tenantContext(tenantId),
-      kunde: async (tenantId) => speicher.kunde(tenantId),
-    },
-    mandantProfil: mandantProfilBereich(speicher),
-    konto: {
-      exportTenantDataGelesen: async (tenantId) => speicher.exportTenantDataGelesen(tenantId),
-
-      tenantPrivateNumber: async (tenantId) => (await speicher.kunde(tenantId)).privateNumber,
-      handyFensterOeffnen: async (tenantId) => speicher.handyFensterOeffnen(tenantId),
-      handyAnruferMerken: async (tenantId, anrufer) => speicher.handyAnruferMerken(tenantId, anrufer),
-      handyBestaetigen: async (tenantId, nummer) => speicher.handyBestaetigen(tenantId, nummer),
-      privateNummerLoeschen: async (tenantId) => speicher.privateNummerLoeschen(tenantId),
-      tenantStripe: async (tenantId) => (await speicher.aboGelesen(tenantId)).stripe,
-      tenantSubscription: async (tenantId) => (await speicher.aboGelesen(tenantId)).abo,
-    },
-    kuendigung: kuendigungBereich(speicher),
-
     anrufe: {
       numberRecordByE164: async (e164) => speicher.numberRecordByE164(e164),
     },
@@ -250,8 +198,6 @@ export function speicherBereiche(speicher) {
 
     nummern: nummernBereich(speicher),
     nummernkauf: nummernkaufBereich(speicher),
-
-    abgleich: abgleichBereich(speicher),
 
     zustandAnrufe: { auszugFuerZustand: auszugFuerZustandVon(speicher), anzahlSeit: anzahlAnrufeSeitVon(speicher) },
 

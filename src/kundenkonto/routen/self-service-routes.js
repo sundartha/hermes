@@ -142,14 +142,14 @@ const PRIVATE_NUMBER_KOERPER = koerperMit({ privateNumber: z.unknown() });
 const KONTO_EMAIL_KOERPER = koerperMit({ email: z.unknown() });
 const AGENT_NAME_KOERPER = koerperMit({ agentName: z.unknown() });
 
-async function verbindeHandy({ bereiche, audit }, req, res) {
+async function verbindeHandy({ bereiche, store, audit }, req, res) {
   const tenant = req.tenant.tenantId;
   try {
     if (!(await bereiche.nummern.aktiveNummerVon(tenant))) {
       audit("self_service_private_number", req, "outcome=connect_no_number");
       return res.status(HTTP_CONFLICT).json({ error: "no_active_number" });
     }
-    await bereiche.konto.handyFensterOeffnen(tenant);
+    await store.handyFensterOeffnen(tenant);
   } catch (fehler) {
     console.error("[self-service] Handy verbinden nicht gestartet:", fehler.message);
     audit("self_service_private_number", req, "outcome=not_saved");
@@ -159,11 +159,11 @@ async function verbindeHandy({ bereiche, audit }, req, res) {
   res.json({ ok: true });
 }
 
-async function bestaetigeHandy({ bereiche, audit }, req, res) {
+async function bestaetigeHandy({ store, audit }, req, res) {
   const { privateNumber } = pruefeKoerper(res, { schema: PRIVATE_NUMBER_KOERPER }, req.body);
   let bestaetigt;
   try {
-    bestaetigt = await bereiche.konto.handyBestaetigen(req.tenant.tenantId, privateNumber);
+    bestaetigt = await store.handyBestaetigen(req.tenant.tenantId, privateNumber);
   } catch (fehler) {
     console.error("[self-service] Handy nicht bestätigt:", fehler.message);
     audit("self_service_private_number", req, "outcome=not_saved");
@@ -174,9 +174,9 @@ async function bestaetigeHandy({ bereiche, audit }, req, res) {
   res.json({ ok: true, privateNumber: gekuerzteNummer(privateNumber) });
 }
 
-async function entferneHandy({ bereiche, audit }, req, res) {
+async function entferneHandy({ store, audit }, req, res) {
   try {
-    await bereiche.konto.privateNummerLoeschen(req.tenant.tenantId);
+    await store.privateNummerLoeschen(req.tenant.tenantId);
   } catch (fehler) {
     console.error("[self-service] eigene Nummer nicht entfernt:", fehler.message);
     audit("self_service_private_number", req, "outcome=not_saved");
@@ -186,12 +186,12 @@ async function entferneHandy({ bereiche, audit }, req, res) {
   res.json({ ok: true });
 }
 
-async function berichtigeEmail({ bereiche, emailBerichtigen, audit }, req, res) {
+async function berichtigeEmail({ store, emailBerichtigen, audit }, req, res) {
   const email = KAEUFER_EMAIL.safeParse(pruefeKoerper(res, { schema: KONTO_EMAIL_KOERPER }, req.body).email);
   if (!email.success) return res.status(HTTP_BAD_REQUEST).json({ error: "email_invalid" });
   const { sub, tenantId } = req.tenant;
   try {
-    const { customerId } = await bereiche.konto.tenantStripe(tenantId);
+    const { customerId } = (await store.aboGelesen(tenantId)).stripe;
     const hindernis = await emailBerichtigen({ sub, tenantId, email: email.data, stripeKunde: customerId });
     audit("self_service_email", req, `tenant=${tenantId} outcome=${hindernis ?? "ok"}`);
     if (hindernis) return res.status(HTTP_CONFLICT).json({ error: hindernis });
@@ -270,18 +270,18 @@ async function leseZustand({ bereiche, config, store }, { tenant, sprache, email
   };
 }
 
-async function speichereEinstellungen({ bereiche, audit }, req, res) {
+async function speichereEinstellungen({ store, audit }, req, res) {
   const tenant = req.tenant.tenantId;
   const locked = lockedSelfServiceKeys(req.body);
   if (locked.length) {
     audit("self_service_settings_denied", req, `locked=${locked}`);
     return res.status(HTTP_CONFLICT).json({ error: "country_change_unsupported", remedy: "contact_support" });
   }
-  const current = (await bereiche.mandant.tenantContext(tenant)).settings;
+  const current = (await store.tenantContext(tenant)).settings;
   const { clean, rejected } = selfServicePatch(req.body || {}, current);
   let ergebnis;
   try {
-    ergebnis = await bereiche.einstellungen.updateSettings(tenant, clean);
+    ergebnis = await store.updateSettings(tenant, clean);
   } catch (err) {
     console.error("[self-service] Einstellungen nicht gespeichert:", err.message);
     return res.status(HTTP_SERVICE_UNAVAILABLE).json({ error: "settings_not_saved" });
@@ -451,8 +451,8 @@ function gibBesucherFrei(res, { kasse, hindernis }) {
 }
 
 async function gibKundenFrei(dienste, req, { res, kasse, eintrag }) {
-  const { bereiche, billing } = dienste;
-  const { customerId } = await bereiche.konto.tenantStripe(req.tenant.tenantId);
+  const { store, billing } = dienste;
+  const { customerId } = (await store.aboGelesen(req.tenant.tenantId)).stripe;
   if (kasse.customerId !== customerId) return kasseAbgelaufen(res);
   if (kasse.status === "complete") {
     if (!(await aboLaeuftBeiStripe(billing, customerId))) return kasseAbgelaufen(res);
@@ -481,8 +481,8 @@ async function meldeBereit(dienste, req, res) {
   return gibKundenFrei(dienste, req, { res, kasse, eintrag });
 }
 
-async function eigenerKaufAbgeschlossen({ bereiche, billing }, tenant, sessionId) {
-  const { customerId } = await bereiche.konto.tenantStripe(tenant);
+async function eigenerKaufAbgeschlossen({ store, billing }, tenant, sessionId) {
+  const { customerId } = (await store.aboGelesen(tenant)).stripe;
   if (!customerId) return false;
   return istEigenerKauf(await leseKaufSitzung(billing, sessionId), customerId);
 }
@@ -588,38 +588,38 @@ export function makeSelfServiceRoutes({
     store, billing, config, accounts, sessions, provision, numberProvisioner, nummernFreigabe, auditStore, sipRegistrar, audit, req, mailer,
   });
 
-  router.use(makeAboVerwaltenRoutes({ webAuthPendingMw, adminEmails, store, konto: bereiche.konto, billing, config, abgleichDienste }));
-  router.use(makeMinutenpaketRoute({ webAuthMw, konto: bereiche.konto, dienste: { store, billing, config }, audit }));
+  router.use(makeAboVerwaltenRoutes({ webAuthPendingMw, adminEmails, store, billing, config, abgleichDienste }));
+  router.use(makeMinutenpaketRoute({ webAuthMw, dienste: { store, billing, config }, audit }));
 
   router.get("/api/self-service/state", webAuthMw, (req, res, next) => {
     zeigeZustand({ bereiche, config, store, adminEmails }, req, res).catch(next);
   });
 
   router.post("/api/self-service/settings", webAuthMw, (req, res) =>
-    speichereEinstellungen({ bereiche, audit }, req, res),
+    speichereEinstellungen({ store, audit }, req, res),
   );
 
   router.post("/api/self-service/private-number/connect", webAuthMw, (req, res, next) => {
-    verbindeHandy({ bereiche, audit }, req, res).catch(next);
+    verbindeHandy({ bereiche, store, audit }, req, res).catch(next);
   });
 
   router.post("/api/self-service/private-number/confirm", webAuthMw, (req, res, next) => {
-    bestaetigeHandy({ bereiche, audit }, req, res).catch(next);
+    bestaetigeHandy({ store, audit }, req, res).catch(next);
   });
 
   router.post("/api/self-service/private-number/remove", webAuthMw, (req, res, next) => {
-    entferneHandy({ bereiche, audit }, req, res).catch(next);
+    entferneHandy({ store, audit }, req, res).catch(next);
   });
 
   router.post("/api/self-service/konto-email", webAuthPendingMw, (req, res, next) => {
-    berichtigeEmail({ bereiche, emailBerichtigen, audit }, req, res).catch(next);
+    berichtigeEmail({ store, emailBerichtigen, audit }, req, res).catch(next);
   });
 
   router.get("/api/self-service/billing/status", webAuthPendingMw, (req, res, next) => {
     zeigeBillingStatus({ bereiche, config, store }, req, res).catch(next);
   });
 
-  const kassenDienste = { bereiche, billing, config, store, audit, abgleichDienste, emailHatKonto };
+  const kassenDienste = { billing, config, store, audit, abgleichDienste, emailHatKonto };
   const kassenZugang = [
     webAuthOderBesucher({ secret: config.auth.sessionSecret, sessions, accounts }),
     besucherBremse(zaehleVersuch),
@@ -644,7 +644,7 @@ export function makeSelfServiceRoutes({
     },
     webAuthPendingMw,
     asyncBilling(
-      (req, res) => beendeRueckkehr({ bereiche, billing, audit, abgleichDienste }, req, res),
+      (req, res) => beendeRueckkehr({ store, billing, audit, abgleichDienste }, req, res),
       (res, req) => res.redirect(rueckkehrZiel(CHECKOUT_RETURN.SUB_PENDING, RUECKKEHR_ABFRAGE.safeParse(req.query).data?.plan)),
     ),
   );
