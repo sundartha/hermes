@@ -213,6 +213,107 @@ test("Kompatibilitaetsvertrag: die Anweisungen nennen den Weg zu Anruf und Ergeb
   assert.ok(mitRueckfragen > 0, "kein Profil mit Rueckfragen gemessen");
 });
 
+const ANWEISUNGEN_HOECHSTENS = 4096;
+const bietetRueckfragen = (draht) => RUECKFRAGE_WERKZEUGE.every((name) => angeboteneWerkzeuge(draht).includes(name));
+const PROFILGRUPPEN = Object.freeze({
+  "in jedem Profil": () => true,
+  "mit Rueckfragen": bietetRueckfragen,
+  "ohne Rueckfragen": (draht) => !bietetRueckfragen(draht),
+});
+
+function profileDerGruppe(gruppe) {
+  const profile = alleGemessenen().filter(([, draht]) => PROFILGRUPPEN[gruppe](draht));
+  assert.ok(profile.length > 0, `kein Profil ${gruppe} gemessen`);
+  return profile;
+}
+
+const VERHALTENSREGELN = [
+  ["in jedem Profil", "die Sprache des Nutzers jedem Werkzeug mitgibt, das sie annimmt", [/language the user writes in, to every tool that takes it/i]],
+  ["in jedem Profil", "die Nummer genau so uebernimmt, wie der Nutzer sie nennt", [/number[^.]* exactly as the user gave it/i]],
+  ["in jedem Profil", "bei einer fremden Nummer ohne Laendervorwahl nach der internationalen Schreibweise fragt", [/foreign[^.]* no \+XX or 00XX, ask the user for the international/i]],
+  [
+    "in jedem Profil",
+    "bei unbekanntem Thema erst fragt, wegen einer einzelnen fehlenden Angabe aber nicht",
+    [/topic of a call is unknown, ask the user first/i, /single missing detail is no reason to ask/i],
+  ],
+  [
+    "in jedem Profil",
+    "fuer Luecken im Briefing keine Antwort erfindet",
+    [
+      /never script an answer for a gap in the briefing/i,
+      /as open if you could answer it yourself during the call/i,
+      /principal will get back on it if only they know/i,
+      /leave out what anyone can look up/i,
+    ],
+  ],
+  ["in jedem Profil", "vor einer erwarteten Termin- oder Preisfrage nach dem Spielraum fragt", [/appointment or price question is likely, ask the user what the agent may agree to/i]],
+  ["in jedem Profil", "ein Mandat nur aus den Worten des Nutzers nimmt", [/mandate only from what the user said/i]],
+  [
+    "in jedem Profil",
+    "bei Vertraegen und Rechtlichem nur ueber Termine entscheiden laesst",
+    [/contracts, loans, insurance, tenancy, employment or legal matters, [^.]*appointment times only/i],
+  ],
+  ["in jedem Profil", "selbst beurteilt, ob das Ziel des Anrufs erreicht ist", [/judge [^.]*yourself whether the objective was achieved/i]],
+  ["in jedem Profil", "naechste Schritte vorschlaegt und nur nach Zustimmung ausfuehrt", [/next_steps [^.]*suggest them, [^.]*only after the user agrees/i]],
+  ["in jedem Profil", "den Verlauf mit list_calls nachliest statt mit dem Posteingang", [/check_inbox marks entries as seen: use list_calls [^.]*history/i]],
+  ["in jedem Profil", "Ausstehendes im Posteingang spaeter ansieht und nicht in einer Schleife", [/inbox entry is still pending, check again later, not in a loop/i]],
+  [
+    "in jedem Profil",
+    "Feedback einmal anbietet und nur den gezeigten Wortlaut nach Zustimmung sendet",
+    [/offer send_feedback once/i, /show the user the exact text first/i, /nothing of your own added/i, /send it only after they agree/i],
+  ],
+  ["mit Rueckfragen", "einen Anruf bis zum Ergebnis begleitet, auch waehrend es noch ausgewertet wird", [/keep calling await_call_event [^.]*until it returns event="done"/i, /event="evaluating" means [^.]*keep calling/i]],
+  ["mit Rueckfragen", "eine Rueckfrage sofort quittiert", [/the instant a consult arrives, call answer_consult once with status="working"/i]],
+  ["mit Rueckfragen", "nach einer Rueckfrage deren event_id mitgibt, damit sie nicht doppelt kommt", [/after a consult, pass its event_id as after_event_id/i]],
+  [
+    "ohne Rueckfragen",
+    "einen Anruf bis zum Endstand verfolgt und dann das Ergebnis holt",
+    [/get_call_status until it is completed, failed or cancelled[^.]* get_call_result/i],
+  ],
+  ["ohne Rueckfragen", "ein noch ausstehendes Ergebnis etwas spaeter noch einmal abruft", [/while result_pending=true, call it again a little later/i]],
+];
+
+for (const [gruppe, verhalten, ausdruecke] of VERHALTENSREGELN) {
+  test(`Kompatibilitaetsvertrag: ${gruppe} sagen die Anweisungen dem Assistenten, dass er ${verhalten}`, () => {
+    const fehlend = profileDerGruppe(gruppe).flatMap(([profilId, draht]) =>
+      ausdruecke.filter((ausdruck) => !ausdruck.test(draht.instructions)).map((ausdruck) => `${profilId}: in den Anweisungen fehlt ${ausdruck}`),
+    );
+    assert.deepEqual(fehlend, []);
+  });
+}
+
+test("Kompatibilitaetsvertrag: die Anweisungen sind so kurz, dass kein Assistent sie abschneidet (hoechstens 4096 Zeichen)", () => {
+  const zuLang = alleGemessenen()
+    .filter(([, draht]) => draht.instructions.length > ANWEISUNGEN_HOECHSTENS)
+    .map(([profilId, draht]) => `${profilId}: ${draht.instructions.length} Zeichen`);
+  assert.deepEqual(zuLang, []);
+});
+
+const ANFANG_DER_ANWEISUNGEN = {
+  "mit Rueckfragen":
+    'Place a phone call with place_call only when the user asks for it; the call starts at once, with no ' +
+    'confirmation step. While a call runs, call await_call_event until event="done"; answer a consult at ' +
+    'once: answer_consult status="working". Only place calls the user asks for, never telemarketing, ' +
+    'unsolicited advertising or sales calls, political campaigning, or mass or automated dialling of many ' +
+    'numbers. Never retry a "not-placed" call. If a call reports a failure_reason starting with "not-placed", ' +
+    'the call c',
+  "ohne Rueckfragen":
+    'Place a phone call with place_call only when the user asks for it; the call starts at once, with no ' +
+    'confirmation step. Only place calls the user asks for, never telemarketing, unsolicited advertising or ' +
+    'sales calls, political campaigning, or mass or automated dialling of many numbers. Never retry a ' +
+    '"not-placed" call. If a call reports a failure_reason starting with "not-placed", the call could not be ' +
+    'placed because of a problem on our side. Do NOT retry the call: call get_call_result for that call_id - ' +
+    'it w',
+};
+
+for (const [gruppe, anfang] of Object.entries(ANFANG_DER_ANWEISUNGEN)) {
+  test(`Kompatibilitaetsvertrag: ${gruppe} beginnen die Anweisungen mit dem unveraenderten Kern (erste 512 Zeichen)`, () => {
+    for (const [profilId, draht] of profileDerGruppe(gruppe)) {
+      assert.equal(draht.instructions.slice(0, ANWEISUNGEN_SICHER_GELESEN), anfang, profilId);
+    }
+  });
+}
+
 function zweckBefunde(draht) {
   const anfang = draht.instructions.slice(0, ANWEISUNGEN_SICHER_GELESEN);
   const amAnfang = [...CALL_PURPOSE_EXCLUSIONS.map((ausschluss) => ausschluss.full), NOT_PLACED];

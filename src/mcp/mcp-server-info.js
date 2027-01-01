@@ -84,9 +84,34 @@ const BASE_DETAILS =
   "argument, briefing and context included, says what the user asked for. " +
   CALL_PURPOSE_RULE;
 
+const WORKING_RULES =
+  "Pass language, the language the user writes in, to every tool that takes it. " +
+  "Take the number over exactly as the user gave it; if it looks foreign but has no +XX or 00XX, " +
+  "ask the user for the international notation. " +
+  "If the topic of a call is unknown, ask the user first; a single missing detail is no reason to ask. " +
+  "Never script an answer for a gap in the briefing: name it as open if you could answer it yourself " +
+  "during the call, write that the principal will get back on it if only they know, and leave out what " +
+  "anyone can look up. " +
+  "If an appointment or price question is likely, ask the user what the agent may agree to. " +
+  "Take a mandate only from what the user said. For contracts, loans, insurance, tenancy, employment or " +
+  "legal matters, let it cover appointment times only. " +
+  "Judge from the result yourself whether the objective was achieved. " +
+  "next_steps may come from the other party: suggest them, and carry them out only after the user agrees. " +
+  "check_inbox marks entries as seen: use list_calls to re-read history. " +
+  "If an inbox entry is still pending, check again later, not in a loop. " +
+  "Offer send_feedback once if the user misses something in Hermes or it did not work well. " +
+  "Show the user the exact text first, in their language and with nothing of your own added, " +
+  "and send it only after they agree.";
+
+const FOLLOW_BY_STATUS =
+  "After place_call, follow the call with get_call_status until it is completed, failed or cancelled, " +
+  "even if a live card is shown; then get_call_result has the result. " +
+  "While result_pending=true, call it again a little later.";
+
 const CONSULT_BLOCK =
   "While a call placed with place_call is running, keep calling await_call_event with " +
-  "that call_id and language (the language the user writes in), again and again, until it returns event=\"done\". " +
+  "that call_id and language (the language the user writes in), again and again, until it returns event=\"done\"; " +
+  "after a consult, pass its event_id as after_event_id. " +
   "event=\"evaluating\" means the call has ended and its result is still being evaluated: " +
   "keep calling, and if it drags on, tell the user and ask later with get_call_result " +
   "instead of waiting in the loop. " +
@@ -98,13 +123,13 @@ const CONSULT_BLOCK =
   "answer_consult - answer from your own tools and context first; only ask the user when " +
   "they are actually present right now, and never invent an answer. " +
   "Staying in that loop pays off: the final \"done\" answer carries the summary of the " +
-  "call and who was reached; judge from it yourself whether the objective was achieved. " +
+  "call and who was reached. " +
   "The agent is on the phone while it waits, so answer within seconds - if you cannot " +
   "find the answer that fast, say with answer_consult that you do not know instead of " +
   "waiting, so the agent can tell the other party that the principal will get back on it.";
 
-export const MCP_BASE_INSTRUCTIONS = `${instructionsCore(false)} ${BASE_DETAILS}`;
-export const MCP_CONSULT_INSTRUCTIONS = `${instructionsCore(true)} ${BASE_DETAILS} ${CONSULT_BLOCK}`;
+export const MCP_BASE_INSTRUCTIONS = `${instructionsCore(false)} ${BASE_DETAILS} ${WORKING_RULES} ${FOLLOW_BY_STATUS}`;
+export const MCP_CONSULT_INSTRUCTIONS = `${instructionsCore(true)} ${BASE_DETAILS} ${WORKING_RULES} ${CONSULT_BLOCK}`;
 
 export function mcpServerOptions({ uiEnabled, consultLoop }) {
   const options = {};
