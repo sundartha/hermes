@@ -29,6 +29,7 @@ import { resolveOnboardCountry, tenantGeoForCountry } from "./geo/resolve.ts";
 import { config } from "../config.ts";
 import { istBetreiber, istEingetragen } from "./betreiber.ts";
 import { SESSION_AUFBEWAHRUNG_TAGE } from "./session-aufbewahrung.ts";
+import { sitzungEintragen } from "./sitzungen-ablage.ts";
 
 const GRUND = "Der Kunde entsteht erst in dieser Transaktion, eine Ablehnung nimmt ihn zurück";
 const RANDOM_BYTES = 16;
@@ -434,16 +435,6 @@ async function kontoAusKaufSchreiben(client, { sub, email, stripeKunde, sprache 
   return { tenantId };
 }
 
-async function sitzungEintragen(client, { sub, tenantId, ttlSeconds, workosSessionId = null }) {
-  const id = crypto.randomUUID();
-  await client.query(
-    `INSERT INTO session (id, sub, tenant_id, expires_at, workos_session_id)
-     VALUES ($1, $2, $3, now() + ($4 || ' seconds')::interval, $5)`,
-    [id, sub, tenantId, String(ttlSeconds), workosSessionId],
-  );
-  return { id };
-}
-
 async function sitzungAusKaufSchreiben(client, { tenantId, ttlSeconds }) {
   const { rows } = await client.query(
     "SELECT sub FROM account WHERE tenant_id = $1 AND kauf_unbestaetigt ORDER BY created_at, sub LIMIT 1 FOR UPDATE",
@@ -703,42 +694,4 @@ export function makeAdminRoutes({ accounts, sessions, audit, webAuthMw, adminMw,
     }
   });
   return router;
-}
-
-export function makeSessions(runner) {
-  return {
-    async create(angaben) {
-      return runner.withClient((client) => sitzungEintragen(client, angaben));
-    },
-
-    async get(id) {
-      return runner.withClient(async (client) => {
-        const { rows } = await client.query(
-          `SELECT id, sub, tenant_id AS "tenantId", expires_at, invalidated_at,
-                  workos_session_id AS "workosSessionId"
-           FROM session WHERE id = $1`,
-          [id],
-        );
-        return rows[0] || null;
-      });
-    },
-
-    async invalidateById(id) {
-      return runner.withClient((client) =>
-        client.query(
-          `UPDATE session SET invalidated_at = now() WHERE id = $1 AND invalidated_at IS NULL`,
-          [id],
-        ),
-      );
-    },
-
-    async invalidateByTenant(tenantId) {
-      return runner.withClient((client) =>
-        client.query(
-          `UPDATE session SET invalidated_at = now() WHERE tenant_id = $1 AND invalidated_at IS NULL`,
-          [tenantId],
-        ),
-      );
-    },
-  };
 }
