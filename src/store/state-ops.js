@@ -11,6 +11,7 @@ import {
   CONSULT_ANSWER,
   CONSULT_WAIT,
   istKlingelRueckfrage,
+  rueckfrageKennung,
   openingLineHash,
   istBekanntesKostenprofil,
   BRIDGE_STATE,
@@ -398,19 +399,6 @@ export function recordCalleeConfirmedTimezone(state, callId, { timezone, origin,
   return { call, changed: true };
 }
 
-const CONSULT_ID_PREFIX = "c";
-const CONSULT_ID_PATTERN = /^c(\d+)$/;
-const consultIdOf = (seq) => `${CONSULT_ID_PREFIX}${seq}`;
-
-function consultSeqOf(eventId) {
-  const match = typeof eventId === "string" ? eventId.match(CONSULT_ID_PATTERN) : null;
-  return match ? Number(match[1]) : null;
-}
-
-export function isConsultEventId(eventId) {
-  return typeof eventId === "string" && CONSULT_ID_PATTERN.test(eventId);
-}
-
 function cleanQuestions(questions) {
   return Array.isArray(questions) ? questions.filter((question) => typeof question === "string" && question) : [];
 }
@@ -421,7 +409,7 @@ export function emitConsult(state, callId, questions) {
   if (!call || !asked.length) return { call: call || null, changed: false, consult: null };
   const chain = (call.consults ||= []);
   const consult = {
-    id: consultIdOf(chain.length),
+    id: rueckfrageKennung(chain.length),
     seq: chain.length,
     questions: asked,
     status: CONSULT_STATUS.OPEN,
@@ -431,17 +419,6 @@ export function emitConsult(state, callId, questions) {
   };
   chain.push(consult);
   return { call, changed: true, consult };
-}
-
-export function pendingConsult(state, callId, afterEventId) {
-  const call = getCall(state, callId);
-  if (!call || !Array.isArray(call.consults)) return null;
-  const afterSeq = consultSeqOf(afterEventId);
-  return (
-    call.consults.find(
-      (consult) => consult.status === CONSULT_STATUS.OPEN && (afterSeq === null || consult.seq > afterSeq),
-    ) ?? null
-  );
 }
 
 function keyFactsCount(call) {

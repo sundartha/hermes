@@ -1,6 +1,7 @@
-import { macheKundendaten } from "../../src/kundendaten/eingang.ts";
-
 export async function oeffneSpeicherAn(modul) {
   await modul.oeffneSpeicher();
-  return { ...modul, ...macheKundendaten({ lesend: modul.leseVerbindung, schreibend: modul.schreibVerbindung }) };
+  const { macheKundendaten } = await import("../../src/kundendaten/eingang.ts");
+  const { macheAnrufdaten } = await import("../../src/anrufdaten/eingang.ts");
+  const verbindungen = { lesend: modul.leseVerbindung, schreibend: modul.schreibVerbindung };
+  return { ...modul, ...macheKundendaten(verbindungen), ...macheAnrufdaten(verbindungen) };
 }

@@ -11,6 +11,7 @@ const meldungen = async (quelltext) => (await meldungenIn(DATEI, quelltext)).map
 
 for (const [fall, quelltext] of [
   ["eine Funktion der Kundendaten am übergebenen store", "export const oeffne = (store, kunde) => store.handyFensterOeffnen(kunde);\n"],
+  ["eine Funktion der Anrufdaten am übergebenen store", 'export const lies = (store) => store.rueckfrageGelesen("call_1", "kunde_1", null);\n'],
   ["eine Verbindung am selbst importierten Speicher", `${SPEICHER_SELBST_IMPORTIERT}export const verbindung = store.leseVerbindung;\n`],
 ])
   test(`Lint erlaubt ${fall}, denn im Betrieb ist sie dort vorhanden`, async () => {
@@ -23,6 +24,11 @@ for (const [fall, name, quelltext] of [
     "eine Funktion der Kundendaten am selbst importierten Speicher",
     "handyFensterOeffnen",
     `${SPEICHER_SELBST_IMPORTIERT}export const oeffne = (kunde) => store.handyFensterOeffnen(kunde);\n`,
+  ],
+  [
+    "eine Funktion der Anrufdaten am selbst importierten Speicher",
+    "rueckfrageGelesen",
+    `${SPEICHER_SELBST_IMPORTIERT}export const lies = () => store.rueckfrageGelesen("call_1", "kunde_1", null);\n`,
   ],
 ])
   test(`Lint lehnt ${fall} ab, denn im Betrieb fehlt sie dort`, async () => {

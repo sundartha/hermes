@@ -70,7 +70,8 @@ export async function oeffneSpeicherMitHaltestellen(t, konfiguration = {}) {
     },
     () => import("../../src/store/eingang.js"),
   );
-  const store = await oeffneSpeicherAn(modul);
+  const { anrufdaten } = await import("../../src/anrufdaten/eingang.ts");
+  const store = { ...(await oeffneSpeicherAn(modul)), ...anrufdaten };
   const verwaltung = await db.verbinden();
   verwaltung.on("error", () => {});
   return { store, db, sql: (text, werte) => verwaltung.query(text, werte) };

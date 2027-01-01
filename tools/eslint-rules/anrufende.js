@@ -31,7 +31,7 @@ export const anrufendeEintraege = (speicherDateien) => [
     name: "anrufende-schreiber",
     nurIn: [ABSCHLUSS, ...speicherDateien],
     meldung:
-      "endCallRecord, setCallEndedAt und recordProviderCallResult nennen außerhalb von src/store/ nur src/anrufe/anruf-abschluss.ts; rufe beendeAnruf von dort auf und beziehe den Speichertyp als Endespeicher von dort.",
+      "endCallRecord, setCallEndedAt und recordProviderCallResult nennen außerhalb von src/store/ und src/anrufdaten/ nur src/anrufe/anruf-abschluss.ts; rufe beendeAnruf von dort auf und beziehe den Speichertyp als Endespeicher von dort.",
   },
 ];
 

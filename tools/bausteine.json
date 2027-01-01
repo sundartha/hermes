@@ -6,7 +6,7 @@
     ["sperrdaten"],
     ["texte"],
     ["speicher"],
-    ["kundendaten"],
+    ["kundendaten", "anrufdaten"],
     [
       "rueckfrage",
       "posteingang",
@@ -126,6 +126,14 @@
       "quellen": ["src/kundendaten/"],
       "eingaenge": ["src/kundendaten/eingang.ts"],
       "nutzt": []
+    },
+    {
+      "baustein": "anrufdaten",
+      "zweck": "Besitzt Anruf und Gesprächsverlauf (Tabellen `call` und `transcript_segment`). Alles, was diese Tabellen ändert, gehört hierher. Eine Abfrage, die nur ein Bereich liest, gehört in diesen Bereich. Andere Bausteine importieren nur aus dem Eingang `src/anrufdaten/eingang.ts`.",
+      "quellen": ["src/anrufdaten/"],
+      "eingaenge": ["src/anrufdaten/eingang.ts"],
+      "nutzt": [],
+      "fachlogik": []
     },
     {
       "baustein": "texte",
@@ -347,6 +355,7 @@
     "^src/mcp/routen/[^_/][^/]*\\.[jt]s$",
     "^src/store/eingang\\.[jt]s$",
     "^src/kundendaten/eingang\\.ts$",
+    "^src/anrufdaten/eingang\\.ts$",
     "^src/config\\.[jt]s$",
     "^src/konfiguration/boot-guard\\.[jt]s$",
     "^src/betrieb/eingang\\.ts$",
@@ -427,7 +436,6 @@
     "src/store/pg-runner.js",
     "src/store/pg.js",
     "src/store/portal.js",
-    "src/store/rueckfrage-sql.js",
     "src/store/sperre.js",
     "src/store/start-sperre.js",
     "src/store/state-ops.js",
