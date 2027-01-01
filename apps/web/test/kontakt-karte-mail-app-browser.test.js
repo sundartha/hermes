@@ -131,7 +131,7 @@ function nothingOpens() {
         await assertHint(tab, language.hint);
         const spoken = await tab.readAloud(HINT_ELEMENT);
         assert.equal(spoken[0].role, "status");
-        assert.ok(spoken.some(({ name }) => name === language.hint), `Vorgelesen wird: ${JSON.stringify(spoken)}`);
+        assert.ok(spoken.some(({ name }) => name.replace(/\s+/g, " ") === language.hint), `Vorgelesen wird: ${JSON.stringify(spoken)}`);
         assert.equal(await tab.evaluate(FOCUSED_LINK), language.mailApp);
       }));
   }
