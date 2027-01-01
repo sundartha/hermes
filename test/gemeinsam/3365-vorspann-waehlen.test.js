@@ -14,7 +14,7 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { pruefeUhrVorAnrufstart, vorspannMandanten } from "./vorspann-fahrzeug.js";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
-const MANDANTEN_ANZAHL = 7;
+const MANDANTEN_ANZAHL = 8;
 const HTTP_OK = 200;
 const HTTP_CONFLICT = 409;
 const HTTP_BAD_GATEWAY = 502;
@@ -227,6 +227,26 @@ test("3365-B4: cancel_call waehrend des TTS-Wartens -> keine Wahl, kein TeXML, 4
     assert.equal(wahlen(attrappe, call.id).length, 0);
     assert.equal(nachPfad(attrappe, TEXML_PFAD).length, texmlVorher);
     assert.equal((await anrufIn(call.id)).status, "cancelled");
+  });
+});
+
+test("Wird der Anruf geloescht, waehrend die Ansage noch erzeugt wird, wird niemand angerufen, und die Antwort nennt den Abbruch", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const { attrappe, srv } = umgebung;
+  let freigeben;
+  const ttsWartet = new Promise((resolve) => (freigeben = resolve));
+  const to = naechsteNummer();
+  const ttsVorher = ttsAnfragen(attrappe).length;
+  await mitSteuerung({ ttsWartet }, async () => {
+    const start = anrufStarten(to);
+    await warteAuf(t, () => ttsAnfragen(attrappe).length > ttsVorher);
+    const { id } = await anrufZu(to);
+    await srv.sql("DELETE FROM call WHERE id = $1", [id]);
+    freigeben();
+    const antwort = await start;
+    assert.deepEqual(
+      { status: antwort.status, inhalt: await antwort.json(), wahlen: wahlen(attrappe, id).length },
+      { status: 409, inhalt: { error: "call_aborted_before_dial", callId: id }, wahlen: 0 },
+    );
   });
 });
 
