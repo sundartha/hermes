@@ -332,7 +332,7 @@ export const routeKey = (method: string, path: string): string => `${method.toUp
 const PUBLIC_KEYS = new Set(PUBLIC_ROUTES.map((route) => routeKey(route.method, route.path)));
 const GATE_ONLY_KEYS = new Set(GATE_ONLY_ROUTES.map((route) => routeKey(route.method, route.path)));
 
-export function classifyRoute({ method, path, handlerNames = [] }: { method: string; path: string; handlerNames?: string[] }): string {
+export function classifyRoute({ method, path, handlerNames }: { method: string; path: string; handlerNames: string[] }): string {
   if (handlerNames.some((name) => AUTH_MIDDLEWARE_NAMES.includes(name))) return ROUTE_CLASS.AUTH;
   const key = routeKey(method, path);
   if (PUBLIC_KEYS.has(key)) return ROUTE_CLASS.PUBLIC;
