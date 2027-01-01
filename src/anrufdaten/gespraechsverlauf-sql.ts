@@ -1,12 +1,6 @@
 import { z } from "zod";
 import { AUSWERTUNG, type AnrufErgebnis, type Auswertung, type GespeicherterAnruf, type Transkriptzeile, nurTelefonmenue } from "../begriffe/eingang.ts";
-import {
-  aktionspunktEinfuegen,
-  anrufFelder,
-  faelligeInPortionen,
-  imMandantenArbeit,
-  neuerAktionspunkt,
-} from "../store/eingang.js";
+import { anrufFelder, faelligeInPortionen, imMandantenArbeit } from "../store/eingang.js";
 import { MS_PER_SECOND, angehalteneZeit, fehlerText, jetztDatum, jetztMs, loescheWecker, stelleWecker } from "../utils/eingang.ts";
 import type { Laeufer, Schreibreihe, Verbindung } from "./typen.ts";
 
@@ -64,9 +58,10 @@ type Anrufkennung = Pick<GespeicherterAnruf, "id" | "tenantId">;
 interface Zusammenfassung {
   summary?: string | null;
   result?: AnrufErgebnis | null;
-  actionItems: string[];
   imPosteingang: boolean;
 }
+
+type Vorher = (client: Verbindung, call: GespeicherterAnruf) => Promise<void>;
 
 interface Stand {
   gespraechGesichert: boolean;
@@ -100,7 +95,7 @@ interface Gespraechsverlauf {
   transkriptGeschlossen: (callId: string) => Promise<boolean>;
   zusammenfassungBelegen: (callId: string) => Promise<boolean>;
   zusammenfassungVerbraucht: (callId: string) => Promise<boolean>;
-  zusammenfassungAbschliessen: (callId: string, zusammenfassung: Zusammenfassung) => Promise<boolean>;
+  zusammenfassungSchreiben: (callId: string, zusammenfassung: Zusammenfassung, vorher: Vorher) => Promise<boolean>;
   ergebnisBeanspruchen: (call: Anrufkennung, bis: string) => Promise<Stand | null>;
   ergebnisFuerMeldungBeanspruchen: (call: Anrufkennung, bis: string) => Promise<Stand | null>;
   ergebnisVerschieben: (call: Anrufkennung, faelligAt: string) => Promise<void>;
@@ -217,15 +212,12 @@ function macheVersuche(amGelesenenAnruf: AmGelesenenAnruf): Pick<Gespraechsverla
   };
 }
 
-async function zusammenfassungSchreiben(
+async function zusammenfassungSpeichern(
   client: Verbindung,
   call: GespeicherterAnruf,
-  { callId, summary, result, actionItems, imPosteingang }: Zusammenfassung & { callId: string },
+  { callId, summary, result, imPosteingang }: Zusammenfassung & { callId: string },
 ): Promise<void> {
   const { tenantId } = call;
-  for (const text of actionItems) {
-    await aktionspunktEinfuegen(client, { callId, tenantId }, neuerAktionspunkt(callId, { text, type: "todo" }));
-  }
   const werte = [tenantId, callId, summary ?? null, result ? JSON.stringify(result) : null, imPosteingang ? jetztDatum().toISOString() : null];
   const [gespeichert] = AUSGEWERTET.parse((await client.query(ZUSAMMENFASSUNG_SQL, werte)).rows);
   if (!gespeichert) throw SCHON_ABGESCHLOSSEN;
@@ -233,9 +225,12 @@ async function zusammenfassungSchreiben(
   await transkriptSchliessenIn(client, call);
 }
 
-async function zusammenfassungEinmal(client: Verbindung, call: GespeicherterAnruf, zusammenfassung: Zusammenfassung & { callId: string }): Promise<boolean> {
+async function zusammenfassungEinmal(client: Verbindung, call: GespeicherterAnruf, { vorher, ...zusammenfassung }: Zusammenfassung & { callId: string; vorher: Vorher }): Promise<boolean> {
   try {
-    await imMandantenArbeit(client, { tenantId: call.tenantId }, () => zusammenfassungSchreiben(client, call, zusammenfassung));
+    await imMandantenArbeit(client, { tenantId: call.tenantId }, async () => {
+      await vorher(client, call);
+      await zusammenfassungSpeichern(client, call, zusammenfassung);
+    });
     return true;
   } catch (fehler) {
     if (fehler === SCHON_ABGESCHLOSSEN) return false;
@@ -282,7 +277,7 @@ export function macheGespraechsverlauf(abhaengigkeiten: Abhaengigkeiten): Gespra
     ...macheTranskript(abhaengigkeiten, amGelesenenAnruf),
     ...macheVersuche(amGelesenenAnruf),
     ...macheErgebnisschritte(abhaengigkeiten),
-    zusammenfassungAbschliessen: async (callId, zusammenfassung) =>
-      (await amGelesenenAnruf(callId, (client, call) => zusammenfassungEinmal(client, call, { ...zusammenfassung, callId }))) ?? false,
+    zusammenfassungSchreiben: async (callId, zusammenfassung, vorher) =>
+      (await amGelesenenAnruf(callId, (client, call) => zusammenfassungEinmal(client, call, { ...zusammenfassung, callId, vorher }))) ?? false,
   };
 }

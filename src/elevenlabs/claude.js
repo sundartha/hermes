@@ -1,7 +1,7 @@
 import { createSecondaryLlmClient } from "./llm/registry.ts";
 import { config } from "../config.ts";
 import { kundendaten } from "../kundendaten/eingang.ts";
-import { anrufdaten } from "../anrufdaten/eingang.ts";
+import { posteingangsdaten } from "../posteingang/eingang.ts";
 import {
   aufgabenText,
   resolveTimezone,
@@ -99,7 +99,7 @@ export async function summarizeCall(call, kunde, { imPosteingang = false } = {})
   const result = normalizeCallResult(parsed, gegenseitenUrteil(parsed, call.transcript));
   let gespeichert;
   try {
-    gespeichert = await anrufdaten.zusammenfassungAbschliessen(call.id, {
+    gespeichert = await posteingangsdaten.zusammenfassungAbschliessen(call.id, {
       summary: parsed.summary,
       result,
       actionItems: aufgabenAus(result),

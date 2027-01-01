@@ -2,7 +2,6 @@ import type { GespeicherterAnruf } from "../begriffe/eingang.ts";
 import { config, ergebnisWartezeitMs } from "../config.ts";
 import {
   findeAnrufZuKennung,
-  macheAktionspunkteSql,
   macheAnrufFinden,
   macheAnrufendeSql,
   wirfGesammelt,
@@ -112,7 +111,6 @@ function macheAufbewahrung({ lesend, schreibend, wache }: Abhaengigkeiten) {
 
 function macheAnsichten({ lesend, schreibend, wache }: Abhaengigkeiten) {
   const anrufExport = macheAnrufExport({ runner: lesend, zeilenZuAnrufen, ansichtSpalten: ANSICHT_SPALTEN });
-  const posteingang = macheAktionspunkteSql({ runner: lesend, schreiber: schreibend, findeAnrufZuKennung });
   return {
     fuerAnsicht: anrufExport.fuerAnsicht,
     zaehleSeit: anrufExport.zaehleSeit,
@@ -123,14 +121,14 @@ function macheAnsichten({ lesend, schreibend, wache }: Abhaengigkeiten) {
     },
     export: async (tenantId: string) => {
       const { calls, actionItems } = await anrufExport.lies(tenantId);
-      const notifications = await posteingang.meldungenLesen(tenantId);
+      const notifications = await anrufExport.meldungen(tenantId);
       const callIds = new Set<unknown>(calls.map((call) => call.id));
       return {
         tenantId,
         exportedAt: jetztDatum().toISOString(),
         calls,
         actionItems: actionItems.filter((punkt) => callIds.has(punkt.callId)),
-        notifications: notifications.filter((meldung) => callIds.has(meldung["callId"])),
+        notifications: notifications.filter((meldung) => callIds.has(meldung.callId)),
       };
     },
     posteingangGesehen: machePosteingangGesehen(schreibend),

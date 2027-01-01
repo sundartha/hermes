@@ -108,16 +108,6 @@ export function countOutboundCallsSince(
   ).length;
 }
 
-const ACTION_ITEM_TRAILING_PUNCTUATION = /[.,;:!?\s]+$/;
-
-export function actionItemKey(text) {
-  return String(text ?? "")
-    .replace(/\s+/g, " ")
-    .trim()
-    .toLowerCase()
-    .replace(ACTION_ITEM_TRAILING_PUNCTUATION, "");
-}
-
 export function hasPrunedSomething(removed) {
   return Object.values(removed).some((count) => count > 0);
 }

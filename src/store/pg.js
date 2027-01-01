@@ -16,7 +16,6 @@ import {
 
 import { macheNachLaufendenSchreibern } from "./nach-laufenden-schreibern.ts";
 import { macheLesefrist } from "./lesefrist.ts";
-import { findeAnrufZuKennung } from "./anruf-finden.ts";
 
 import {
   gebuehrBuchen,
@@ -31,8 +30,6 @@ import { makeStripeAbgleich } from "./stripe-abgleich-sql.ts";
 import { makeKundenmailAblage } from "./kundenmail-sql.ts";
 
 import { macheKalenderSql } from "./kalender-sql.js";
-
-import { macheAktionspunkteSql } from "./posteingang-sql.ts";
 
 import { macheAnrufpauseSql } from "./anrufpause-sql.ts";
 import { macheAusfallSql } from "./ausfall-sql.ts";
@@ -69,15 +66,14 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
   const nutzungsereignisse = macheNutzungsereignisSql({ runner, schreiber });
   const ttsZaehler = macheTtsZaehlerSql({ schreiber });
 
-  const kontext = { runner, schreiber, ttsZaehler, kalender: macheKalenderSql({ runner }), nutzungsereignisse, posteingang: macheAktionspunkteSql({ runner, schreiber, findeAnrufZuKennung }) };
+  const kontext = { runner, schreiber, ttsZaehler, nutzungsereignisse };
 
   return {
     init,
     schreibvorgaengeAbwarten: schreibvorgaenge.abwarten,
     imArbeitsschritt: macheArbeitsschritt({ runner, schreibreihe }),
 
-    ...meldungMethoden(kontext),
-    ...aktionKalenderMethoden(kontext),
+    getCalendar: macheKalenderSql({ runner }).liste,
 
     newId: ops.newId,
     schreibeJeAnruf: schreibreihe.schreibeJeAnruf,
@@ -115,15 +111,6 @@ function macheArbeitsschritt({ runner, schreibreihe }) {
   return ({ tenantId, callId }, arbeit) => (callId === undefined ? zuKunde(tenantId, arbeit) : zuAnruf({ tenantId, callId }, arbeit));
 }
 
-function aktionKalenderMethoden({ posteingang, kalender }) {
-  return {
-    addActionItem: async (callId, text, type = "todo") => posteingang.anlegen(callId, { text, type }),
-    toggleActionItem: (tenantId, id) => posteingang.umschalten(tenantId, id),
-
-    getCalendar: (tenantId) => kalender.liste(tenantId),
-  };
-}
-
 function kostenBudgetMethoden({ runner, schreiber, ttsZaehler }) {
   return {
     trackUsage: (tenantId, tokens, cfg) =>
@@ -158,16 +145,6 @@ function nutzungsereignisMethoden({ nutzungsereignisse }) {
     },
     gebuchteSprachminuten: (tenantId, abIso) => nutzungsereignisse.gebuchteMinuten(tenantId, abIso),
     gebuchteNummernmonate: (tenantId, monatsKey) => nutzungsereignisse.gebuchteNummernmonate(tenantId, monatsKey),
-  };
-}
-
-function meldungMethoden({ posteingang }) {
-  return {
-    addNotification(title, body, bezug) {
-      const { callId, reason = null } = bezug !== null && typeof bezug === "object" ? bezug : { callId: bezug };
-      if (!callId) return Promise.reject(new Error("Meldung braucht eine Anrufkennung"));
-      return posteingang.benachrichtigen({ title, body, callId, reason });
-    },
   };
 }
 

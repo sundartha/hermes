@@ -207,9 +207,6 @@
     },
     "max-params": {
       "count": 2
-    },
-    "no-restricted-syntax": {
-      "count": 1
     }
   },
   "src/telephony/adapters/telnyx/errors.ts": {
