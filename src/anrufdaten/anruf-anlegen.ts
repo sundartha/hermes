@@ -123,7 +123,7 @@ export function macheAnrufAnlegen({ runner, schreiber, wache, schreibreihe, schr
     baueAnruf: eigenerAnruf,
     uebernehme: (call) => {
       wache.eintragen(call, true);
-      return { gezaehlt: ohneZeitpunkt(() => anrufZaehlen(schreiber, call.tenantId)) };
+      ohneZeitpunkt(() => anrufZaehlen(schreiber, call.tenantId)).catch(schreibvorgaenge.meldeVerlust);
     },
     zuruecknehmen,
     schreibeJeAnruf: schreibreihe.schreibeJeAnruf,
