@@ -68,10 +68,6 @@ interface FehltInDerAnsicht {
   stream_token?: string;
   inbox_entry_at?: string | null;
   inbox_seen_at?: string | null;
-  actual_cost_micro_cents?: string | null;
-  cost_trued_at?: string | null;
-  cost_trued_source?: string | null;
-  cost_truing_attempts?: number;
   telnyx_conversation_id?: string | null;
   instanz?: string | null;
   cost_profile?: string | null;
@@ -88,8 +84,6 @@ type Zustandsspalten = { status: typeof ANRUF_AKTIV; ended_at: null } | { status
 export type Anrufzeile = ImmerGelesen & FehltInDerAnsicht & Zustandsspalten;
 
 type NichtAusDenSpalten = BestaetigteZeitzone & Pick<GespeicherterAnruf, "transcript" | "actionItemIds">;
-
-const zahlOderNull = (wert: string | null | undefined) => (wert === null || wert === undefined ? null : Number(wert));
 
 const isoOderNull = (wert: Date | null | undefined) => wert?.toISOString() ?? null;
 
@@ -154,15 +148,6 @@ function abschlussFelder(zeile: Anrufzeile) {
   };
 }
 
-function kostenFelder(zeile: Anrufzeile) {
-  return {
-    actualCostMicroCents: zahlOderNull(zeile.actual_cost_micro_cents),
-    costTruedAt: zeile.cost_trued_at ?? null,
-    costTruedSource: zeile.cost_trued_source ?? null,
-    costTruingAttempts: zeile.cost_truing_attempts ?? 0,
-  };
-}
-
 function kennungenFelder(zeile: Anrufzeile) {
   return {
     telnyxConversationId: zeile.telnyx_conversation_id ?? null,
@@ -201,7 +186,6 @@ export function anrufAusSpalten(zeile: Anrufzeile, dazu: NichtAusDenSpalten): Ge
     ...zustandsFelder(zeile),
     ...verlaufFelder(zeile),
     ...abschlussFelder(zeile),
-    ...kostenFelder(zeile),
     ...kennungenFelder(zeile),
     ...leitungsFelder(zeile),
     ...dazu,
