@@ -41,6 +41,7 @@ const MS_PER_MINUTE = 60_000;
 export const NAME = "Max Muster";
 export const EMAIL = "max@kunde.example";
 export const CONSENT = Object.freeze({ text: "Ich will, dass es sofort losgeht (Wortlaut vom Server).", fassung: "0123456789abcdef" });
+export const CONSENT_AFTER_NEW_TERMS = Object.freeze({ text: CONSENT.text, fassung: "00112233445566ff" });
 export const PHONE = Object.freeze({ width: 320, height: 640 });
 export const PAYMENT_PAGE_AT_GATEWAY = `${APP}${PAGE}`;
 export const RETURN_URL = `${APP}/api/self-service/billing/return?session_id=${KASSE}`;
@@ -454,6 +455,22 @@ function wordsAt(input) {
   return visible.map((element) => element.innerText.trim()).join(" ");
 }
 export const wordsAtField = (which) => `(${wordsAt})(${field(which)})`;
+
+function consentShown(box) {
+  const [label] = box.labels;
+  return {
+    checked: box.checked,
+    text: label.innerText.replace(/\s+/g, " ").trim(),
+    links: [...label.querySelectorAll("a")].map(({ innerText, href }) => ({ text: innerText, path: new URL(href).pathname })),
+    boxes: [...document.querySelectorAll('main input[type="checkbox"]')].filter((input) => input.checkVisibility()).length,
+  };
+}
+export const shownConsent = (tab) => tab.evaluate(`(${consentShown})(${field("consent")})`);
+
+export const TERMS_AT_CONSENT = Object.freeze({
+  de: { sentence: "Ich stimme den AGB mit Widerrufsbelehrung zu.", link: { text: "AGB mit Widerrufsbelehrung", path: "/agb" } },
+  en: { sentence: "I accept the terms and withdrawal policy.", link: { text: "terms and withdrawal policy", path: "/legal/terms" } },
+});
 
 export const visibleControl = (pattern) => `[...${AREA}.querySelectorAll("a, button")].find((control) => control.checkVisibility() && ${pattern}.test(control.innerText.trim()))`;
 

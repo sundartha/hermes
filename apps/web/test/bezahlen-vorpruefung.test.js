@@ -17,6 +17,7 @@ import {
 import {
   ACCOUNT_EXISTS,
   CONSENT,
+  CONSENT_AFTER_NEW_TERMS,
   EMAIL,
   HALF_OFF_FOR_THREE_MONTHS,
   HTTP,
@@ -29,6 +30,7 @@ import {
   SHOWN,
   SKIP,
   STARTER,
+  TERMS_AT_CONSENT,
   VOUCHER,
   WITHOUT_SUBSCRIPTION,
   assertAmounts,
@@ -44,6 +46,7 @@ import {
   paymentPage,
   redeemVoucher,
   sessionOf,
+  shownConsent,
   shownManagement,
   shownOrder,
   visibleControl,
@@ -211,6 +214,23 @@ describe("/app/bezahlen mit Apple Pay: Auch bei den anderen Hindernissen bleibt 
       assert.equal(await tab.evaluate(`${field("consent")}.checked`), false, "Der Haken gilt noch für den alten Text");
       await clickApplePayArea(tab);
       await assertSheet(tab, "closed", "ohne Haken am neuen Text");
+
+      await fill(tab, { consent: true });
+      await assertAsked(tab, precheckRequests, TWICE);
+      await assertOneClickOpens(tab);
+    });
+  });
+
+  test("Nur die AGB haben sich geändert, der Text am Haken ist gleich geblieben: Der Haken ist weg, ein Hinweis bittet um einen neuen, und damit öffnet ein einziger Klick Apple Pay", async () => {
+    const precheck = ({ zustimmung }) => (zustimmung.fassung === CONSENT_AFTER_NEW_TERMS.fassung ? READY_TO_PAY : consentOutdated(CONSENT_AFTER_NEW_TERMS));
+    await withApplePay({ precheck }, async ({ tab, precheckRequests }) => {
+      await fill(tab, COMPLETE);
+      await assertAsked(tab, precheckRequests, 1);
+      await assertShown(tab, CONSENT_CHANGED);
+      assert.equal(await tab.evaluate(`${field("consent")}.checked`), false, "Der Haken gilt noch für die alten AGB");
+      await clickApplePayArea(tab);
+      await assertSheet(tab, "closed", "ohne neuen Haken");
+      await assertNotPaid(tab);
 
       await fill(tab, { consent: true });
       await assertAsked(tab, precheckRequests, TWICE);
@@ -520,7 +540,7 @@ describe("/app/bezahlen mit Apple Pay: Die Angaben ändern sich, während der Se
     });
   });
 
-  test("Der Kunde stellt nach dem Ja in einem zweiten Tab auf Englisch um: Apple Pay geht zu, der englische Zustimmungstext steht ohne Haken mit Hinweis da, und nach dem neuen Haken öffnet ein einziger Klick", async () => {
+  test("Der Kunde stellt nach dem Ja in einem zweiten Tab auf Englisch um: Apple Pay geht zu, am Haken stehen nur noch der englische Satz mit Link auf die englischen AGB und der englische Zustimmungstext, ohne Haken und mit Hinweis, und nach dem neuen Haken öffnet ein einziger Klick", async () => {
     const precheck = ({ sprache, zustimmung }) => (sprache === "en" && zustimmung.fassung !== ENGLISH_CONSENT.fassung ? consentOutdated(ENGLISH_CONSENT) : READY_TO_PAY);
     await withApplePay({ precheck }, async ({ tab, precheckRequests }) => {
       await fill(tab, COMPLETE);
@@ -531,8 +551,8 @@ describe("/app/bezahlen mit Apple Pay: Die Angaben ändern sich, während der Se
       assert.equal(chosen, true, "Im zweiten Tab fehlt der Knopf „EN“");
       await assertAsked(tab, precheckRequests, TWICE);
       await assertShown(tab, CONSENT_CHANGED_EN);
-      await assertShown(tab, ENGLISH_CONSENT.text);
-      assert.equal(await tab.evaluate(`${field("consent")}.checked`), false, "Der Haken gilt noch für den deutschen Text");
+      const { sentence, link } = TERMS_AT_CONSENT.en;
+      assert.deepEqual(await shownConsent(tab), { checked: false, text: `${sentence} ${ENGLISH_CONSENT.text}`, links: [link], boxes: 1 });
       await clickApplePayArea(tab);
       await assertSheet(tab, "closed", "ohne Haken am englischen Text");
 

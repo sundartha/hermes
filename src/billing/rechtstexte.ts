@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { z } from "zod";
+import { agbKennung } from "./agb-zustimmung.ts";
 
 const ABSCHNITT = z.object({ heading: z.string(), text: z.string() });
 const RECHTSTEXT = z.object({ title: z.string(), sections: z.array(ABSCHNITT) });
@@ -12,7 +13,7 @@ const DREI_TEILE = z.tuple([z.string(), z.string(), z.string(), z.string(), z.st
 
 export interface Rechtstexte {
   belehrung: readonly Abschnitt[];
-  agb: { title: string; abschnitte: readonly Abschnitt[] };
+  agb: { title: string; kennung: string; abschnitte: readonly Abschnitt[] };
 }
 
 const ORDNER = new URL("../../apps/web/src/data/legal/", import.meta.url);
@@ -43,7 +44,7 @@ function laden(sprache: Sprache): Rechtstexte {
       { heading: folgen, text: folgenText },
       { heading: muster, text: musterText },
     ],
-    agb: { title, abschnitte: sections.filter((eintrag) => eintrag.heading !== abschnitt) },
+    agb: { title, kennung: agbKennung({ title, sections }), abschnitte: sections.filter((eintrag) => eintrag.heading !== abschnitt) },
   };
 }
 
