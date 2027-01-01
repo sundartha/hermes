@@ -14,11 +14,11 @@ import { macheAnrufkostenFassade, makePostgresAnrufkosten } from "./anrufkosten-
 import { makePostgresPreisliste } from "./preisliste-sql.ts";
 
 import { makePostgresLeitungsplaetze } from "./leitungsplaetze-pg.js";
-import { makePostgresAnrufstartMarker } from "./anrufstart-marker.ts";
+import { makePostgresAnrufstartMarker } from "./anrufstart-marker.js";
 import { makePostgresAnrufstartFehler } from "./anrufstart-fehler-sql.ts";
-import { makePostgresVorspannZustand } from "./vorspann-zustand.ts";
-import { fristenEintraege, macheVorspannFristenSql } from "./vorspann-fristen-sql.ts";
-import { macheFristenSql } from "./fristen-sql.ts";
+import { makePostgresVorspannZustand } from "./vorspann-zustand.js";
+import { fristenEintraege, macheVorspannFristenSql } from "./vorspann-fristen-sql.js";
+import { macheFristenSql } from "./fristen-sql.js";
 import { macheLeitungAuflegenSql } from "./leitung-auflegen-sql.ts";
 import { macheLeitungNachfrageSql } from "./leitung-nachfrage-sql.ts";
 import { macheTexteFassade, makePostgresTexteErzeugt } from "./texte-erzeugt.ts";

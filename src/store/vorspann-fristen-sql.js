@@ -3,28 +3,8 @@ import { z } from "zod";
 import { ANRUF_AKTIV } from "../begriffe/eingang.ts";
 import { angehalteneZeit, fehlerText } from "../utils/eingang.ts";
 import { imMandantenArbeit } from "../db/im-mandanten-arbeit.ts";
-import { holeFaellige, type FaelligeFrist, type Fristanfrage, type Laeufer } from "./fristen-sql.ts";
+import { holeFaellige } from "./fristen-sql.js";
 import { imMandanten } from "./im-mandanten.ts";
-
-interface Vorspannfrist {
-  tenantId: string;
-  callId: string;
-  frist: string;
-}
-
-type FaelligeVorspannfrist = FaelligeFrist & { frist: string };
-
-interface VorspannFristenSpeicher {
-  setze: (frist: Vorspannfrist & { faelligAt: string }) => Promise<void>;
-  leere: (frist: Vorspannfrist) => Promise<unknown>;
-  faellige: (anfrage: Omit<Fristanfrage, "art">) => Promise<FaelligeVorspannfrist[]>;
-}
-
-export interface Fristeneintraege {
-  faelligeFristen: (anfrage: Fristanfrage) => Promise<(FaelligeFrist | FaelligeVorspannfrist)[]>;
-  setzeVorspannFrist: VorspannFristenSpeicher["setze"];
-  leereVorspannFrist: VorspannFristenSpeicher["leere"];
-}
 
 const ANRUFZEILEN = z.array(z.object({ status: z.string(), instanz: z.string().nullable() }));
 
@@ -40,7 +20,7 @@ ON CONFLICT (call_id, art) DO UPDATE SET faellig_um = EXCLUDED.faellig_um, versu
 const LEEREN_SQL = `DELETE FROM anruf_frist f USING vorspann_zustand v
 WHERE v.tenant_id = $1 AND v.call_id = $2 AND f.call_id = v.call_id AND f.tenant_id = v.tenant_id AND f.art = $3`;
 
-export function macheVorspannFristenSql({ runner, schreiber }: { runner: Laeufer; schreiber: Laeufer }): VorspannFristenSpeicher {
+export function macheVorspannFristenSql({ runner, schreiber }) {
   return {
     setze: ({ tenantId, callId, frist, faelligAt }) =>
       schreiber.withClient((client) =>
@@ -65,7 +45,7 @@ export function macheVorspannFristenSql({ runner, schreiber }: { runner: Laeufer
   };
 }
 
-export const fristenEintraege = ({ vorspann, uebrige }: { vorspann: VorspannFristenSpeicher; uebrige: (anfrage: Fristanfrage) => Promise<FaelligeFrist[]> }): Fristeneintraege => ({
+export const fristenEintraege = ({ vorspann, uebrige }) => ({
   faelligeFristen: (anfrage) => (anfrage.art === "vorspann" ? vorspann.faellige(anfrage) : uebrige(anfrage)),
   setzeVorspannFrist: vorspann.setze,
   leereVorspannFrist: vorspann.leere,
