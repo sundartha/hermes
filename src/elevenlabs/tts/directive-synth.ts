@@ -6,6 +6,7 @@ import {
   CAPABILITY,
   DIRECTIVE,
   type DialSipDirective,
+  type GespeicherterAnruf,
   type HangupDirective,
   type RedirectDirective,
   type SayMitStimme,
@@ -58,7 +59,7 @@ interface DirektivenSynthAbhaengigkeiten {
 }
 
 interface DirektivenSynth {
-  synthesizeDirectiveAudio: (call: { provider: string }, directives: Direktive[], eingangMs?: number) => Promise<unknown[]>;
+  synthesizeDirectiveAudio: (call: Pick<GespeicherterAnruf, "provider">, directives: Direktive[], eingangMs?: number) => Promise<unknown[]>;
   synthesizeVorspann: (text: string, voiceId: string) => Promise<SynthErgebnis>;
 }
 
@@ -88,9 +89,9 @@ function ohneKlammern(direktive: Direktive, modell: string) {
 }
 
 export function makeDirectiveSynth({ config, ttsStore, store: { recordTtsCharacters } }: DirektivenSynthAbhaengigkeiten): DirektivenSynth {
-  async function synthesizeDirectiveAudio(call: { provider: string }, directives: Direktive[], eingangMs = jetztMs()) {
+  async function synthesizeDirectiveAudio(call: Pick<GespeicherterAnruf, "provider">, directives: Direktive[], eingangMs = jetztMs()) {
     const cfg = config.voice.elevenLabsPlayTts;
-    if (!cfg.enabled || !providerSupports(call.provider, CAPABILITY.PLAY_AUDIO_TTS)) return directives;
+    if (!cfg.enabled || !providerSupports(call.provider ?? "", CAPABILITY.PLAY_AUDIO_TTS)) return directives;
     const beendetAnruf = directives.some((direktive: Direktive) => direktive.kind === DIRECTIVE.HANGUP);
     const abgabeMs = eingangMs + PROVIDER_WEBHOOK_HARDCUT_MS - TURN_NETWORK_RESERVE_MS;
     const ablage = beendetAnruf ? (result: Synthese) => ablegenVollstaendig(result, abgabeMs) : (result: Synthese) => ablegenStreamend(result, abgabeMs);
