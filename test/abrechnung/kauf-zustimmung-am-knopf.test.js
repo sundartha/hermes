@@ -3,6 +3,7 @@ import { after, test } from "node:test";
 
 import { widerrufZustimmung } from "../../src/i18n/eingang.ts";
 import { angehalteneZeit, steuereTestUhr } from "../../src/utils/zeitquelle.ts";
+import { festgehalteneZustimmung } from "./abo-zustimmung-erwartet.js";
 import { BEREIT, FEHLER_VON_STRIPE, KASSE_ABGELAUFEN, NICHT_VERFUEGBAR, kaufCookieMit, starteBezahlseite, zustimmungenAn } from "./bezahlseite-ablauf.js";
 
 const { nachbau, drueckt, kasseBeiStripe, kundeOhneAbo, offeneKasse } = await starteBezahlseite({ after });
@@ -13,7 +14,7 @@ const zustimmungBeiStripe = async ({ kasse }) => zustimmungenAn(await kasseBeiSt
 
 const NICHT_FESTGEHALTEN = Object.freeze({});
 
-test("Kunde drückt „Zahlungspflichtig abonnieren“: der gezeigte Wortlaut und der Zeitpunkt des Knopfdrucks stehen an seiner Kasse bei Stripe, und er kann bezahlen", async () => {
+test("Kunde drückt „Zahlungspflichtig abonnieren“: der Satz zu den AGB mit der Kennung ihrer Fassung, der Satz zum Widerruf und der Zeitpunkt des Knopfdrucks stehen an seiner Kasse bei Stripe, und er kann bezahlen", async () => {
   const kunde = await kundeOhneAbo("zugestimmt");
   const offen = await offeneKasse(kunde);
   assert.deepEqual(await zustimmungBeiStripe(offen), NICHT_FESTGEHALTEN, "beim Öffnen hat er noch nicht zugestimmt");
@@ -21,7 +22,7 @@ test("Kunde drückt „Zahlungspflichtig abonnieren“: der gezeigte Wortlaut un
 
   assert.deepEqual(await drueckt(kunde, offen), BEREIT);
 
-  assert.deepEqual(await zustimmungBeiStripe(offen), { [`zustimmung_${angehalteneZeit()}`]: offen.zustimmung.text });
+  assert.deepEqual(await zustimmungBeiStripe(offen), { [`zustimmung_${angehalteneZeit()}`]: festgehalteneZustimmung("de") });
 });
 
 test("Knopf ohne Zustimmung: 400 consent_required, an der Kasse steht keine", async () => {
@@ -42,6 +43,17 @@ test("Zustimmung zum deutschen Wortlaut auf der englischen Seite: 409 consent_ou
 
   assert.deepEqual(antwort, { status: 409, body: { error: "consent_outdated", zustimmung: englisch.zustimmung } });
   assert.deepEqual(await zustimmungBeiStripe(englisch), NICHT_FESTGEHALTEN);
+});
+
+test("Der Haken gilt nur dem Satz zum Widerruf, etwa auf einer vor der Umstellung geöffneten Seite oder aus dem Kauf eines Minutenpakets: 409 consent_outdated, der Satz zu den AGB kommt nicht doppelt, an der Kasse steht keine Zustimmung", async () => {
+  const kunde = await kundeOhneAbo("haken_ohne_agb");
+  const offen = await offeneKasse(kunde);
+  const nurWiderruf = widerrufZustimmung("de");
+
+  const antwort = await drueckt(kunde, { ...offen, zustimmung: nurWiderruf });
+
+  assert.deepEqual(antwort, { status: 409, body: { error: "consent_outdated", zustimmung: { text: nurWiderruf.text, fassung: offen.zustimmung.fassung } } });
+  assert.deepEqual(await zustimmungBeiStripe(offen), NICHT_FESTGEHALTEN);
 });
 
 for (const { fall, name, methode } of [
@@ -88,8 +100,12 @@ test("Im Kauf-Cookie steht eine von Hermes signierte Kennung, die Stripe nicht k
 });
 
 for (const sprache of ["de", "en"]) {
-  test(`Der Wortlaut der Zustimmung (${sprache}) passt in ein Metadatenfeld von Stripe, sonst ließe sich der Kauf nie freigeben`, () => {
-    const { length: zeichen } = widerrufZustimmung(sprache).text;
+  test(`Die ganze festgehaltene Zustimmung (${sprache}) passt in ein Metadatenfeld von Stripe, sonst ließe sich der Kauf nie freigeben`, async () => {
+    const kunde = await kundeOhneAbo(`laenge_${sprache}`);
+    const offen = await offeneKasse(kunde, { sprache });
+    assert.deepEqual(await drueckt(kunde, offen, sprache), BEREIT);
+
+    const [{ length: zeichen }] = Object.values(await zustimmungBeiStripe(offen));
     assert.ok(zeichen <= STRIPE_METADATEN_HOECHSTLAENGE, `${zeichen} Zeichen, Stripe erlaubt ${STRIPE_METADATEN_HOECHSTLAENGE}`);
   });
 }

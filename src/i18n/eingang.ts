@@ -1,3 +1,4 @@
+export { agbZustimmungText } from "./agb-zustimmung-text.ts";
 export { eingabefehlerKoerper, invalidText, validateAssistantContext, validateMandate } from "./anruf-eingabe-texte.ts";
 export type { Eingabefehler } from "./anruf-eingabe-texte.ts";
 export { entferneKlammern } from "./audio-tags.ts";

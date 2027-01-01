@@ -1,4 +1,4 @@
-import { fuelleText, t } from "../../lib/i18n.js";
+import { applyStaticTranslations, fuelleText, t } from "../../lib/i18n.js";
 
 const element = (id) => document.getElementById(id);
 
@@ -45,10 +45,16 @@ export function melde(id, text) {
   return false;
 }
 
-export function setzeZustimmung(text) {
-  if (element("zustimmungText").textContent === text) return;
+let gezeigteFassung = null;
+
+export const fassungDerZustimmung = () => gezeigteFassung;
+
+export function setzeZustimmung({ text, fassung }) {
+  if (gezeigteFassung === fassung) return;
+  gezeigteFassung = fassung;
   element("zustimmung").checked = false;
   element("zustimmungText").textContent = text;
+  applyStaticTranslations(element("zustimmung").closest(".haken"));
   pruefeVorab();
 }
 
@@ -88,13 +94,13 @@ function raeumeMeldungenAb() {
   element("kontoHindernis").hidden = true;
 }
 
-export function bereiteFormularVor({ kontoEmail, aboBeendet, zustimmungText, bezahle, nachKaufversuch, fokussiereApplePay, vorpruefung }) {
+export function bereiteFormularVor({ kontoEmail, aboBeendet, zustimmung, bezahle, nachKaufversuch, fokussiereApplePay, vorpruefung }) {
   fokussiereApplePayKnopf = fokussiereApplePay;
   pruefeVorab = vorpruefung.pruefe;
   sperre("kauf", false);
   raeumeMeldungenAb();
   setzeKonto(kontoEmail, aboBeendet);
-  setzeZustimmung(zustimmungText);
+  setzeZustimmung(zustimmung);
   const formular = element("kauf");
   const pruefeAngaben = () => {
     if (istGesperrt()) return false;
