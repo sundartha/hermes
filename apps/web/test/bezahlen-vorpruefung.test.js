@@ -18,6 +18,7 @@ import {
   ACCOUNT_EXISTS,
   CONSENT,
   EMAIL,
+  HALF_OFF_FOR_THREE_MONTHS,
   HTTP,
   KASSE,
   NAME,
@@ -27,15 +28,22 @@ import {
   RUNNING_SUBSCRIPTION,
   SHOWN,
   SKIP,
+  STARTER,
+  VOUCHER,
   WITHOUT_SUBSCRIPTION,
+  assertAmounts,
   buy,
   buyButton,
   checkoutReady,
+  clickOnControl,
   confirmedPurchases,
+  discountedSession,
   field,
   fill,
   json,
   paymentPage,
+  redeemVoucher,
+  sessionOf,
   shownManagement,
   shownOrder,
   visibleControl,
@@ -43,7 +51,7 @@ import {
 } from "./bezahlseite.js";
 import { NO_ANSWER, clickByText } from "./neue-seite-im-browser.js";
 import { ZEITGRENZE_MS } from "./neuer-kundenbereich-nach-kauf.js";
-import { APPLE_PAY_BUTTONS, STRIPE_CONFIRMATION, applePayAtStripe, applePaySheet, applePaySheetIs, declineAtStripe } from "./stripe-attrappe.js";
+import { APPLE_PAY_BUTTONS, STRIPE_CONFIRMATION, applePayAtStripe, applePaySheet, applePaySheetIs, declineAtStripe, promotionAccepted } from "./stripe-attrappe.js";
 
 const COMPLETE = { name: NAME, email: EMAIL, consent: true };
 const OTHER_EMAIL = "moritz@kunde.example";
@@ -615,6 +623,72 @@ describe("/app/bezahlen mit Apple Pay: Ein Kauf beginnt, während der Server noc
       });
     });
   }
+});
+
+describe("/app/bezahlen mit Apple Pay: Die Vorprüfung nennt die Kasse abgelaufen, während der Kunde noch einen Gutschein einlöst oder entfernt", { skip: SKIP }, () => {
+  const HALF_OFF = discountedSession(HALF_OFF_FOR_THREE_MONTHS);
+  const REDEEMED = "Gutschein MIDAS eingelöst";
+
+  async function checkoutExpiresDuring(changeVoucher, { search = "?tarif=starter", ready = READY_TO_PAY }, check) {
+    const precheck = Promise.withResolvers();
+    const voucher = Promise.withResolvers();
+    const given = { search, ready, promotionCodes: { MIDAS: HALF_OFF }, precheck: ({ kasse }) => (kasse === SECOND_KASSE ? READY_TO_PAY : precheck.promise) };
+    await withApplePay(given, async (visitor) => {
+      const { tab, precheckRequests, answerWith } = visitor;
+      await fill(tab, { name: NAME, email: EMAIL });
+      answerWith({ checkout: NEW_SESSION, promotionReply: voucher.promise });
+      await changeVoucher(tab);
+      await tab.ruhe();
+      answerWith({ promotionReply: undefined });
+      await fill(tab, { consent: true });
+      await assertAsked(tab, precheckRequests, 1);
+      precheck.resolve(CHECKOUT_EXPIRED);
+      await tab.ruhe();
+      await check({ ...visitor, voucher });
+    });
+  }
+
+  async function newCheckout({ tab, orders }) {
+    await messagesInclude(tab, SESSION_EXPIRED);
+    await tab.ruhe();
+    const seen = await shownOrder(tab);
+    assert.equal(orders.length, TWICE, "So viele Kassen hat die Seite bestellt");
+    return seen;
+  }
+
+  const redeem = (tab) => redeemVoucher(tab, "MIDAS");
+
+  test("Der Code gilt: In der neuen Kasse ist er eingelöst, und der Preis mit Rabatt steht da", async () => {
+    await checkoutExpiresDuring(redeem, {}, async ({ tab, orders, voucher }) => {
+      voucher.resolve(promotionAccepted(HALF_OFF));
+      const seen = await newCheckout({ tab, orders });
+      assertAmounts(seen, { today: HALF_OFF_FOR_THREE_MONTHS.first.today });
+      await assertShown(tab, REDEEMED);
+    });
+  });
+
+  test("Der Kunde entfernt den Code: In der neuen Kasse kommt er nicht wieder, und der normale Preis steht da", async () => {
+    const remove = (tab) => clickOnControl(tab, VOUCHER.de.remove);
+    await checkoutExpiresDuring(remove, { search: "?tarif=starter&gutschein=MIDAS" }, async ({ tab, orders, voucher }) => {
+      voucher.resolve(promotionAccepted(sessionOf(STARTER)));
+      const seen = await newCheckout({ tab, orders });
+      assertAmounts(seen, { today: STARTER.today });
+      await assertNotShown(tab, REDEEMED);
+    });
+  });
+
+  test("Der Kunde klickt vor der Antwort zum Gutschein noch auf den Kaufknopf: Es gibt genau eine neue Kasse mit eingelöstem Code, und bezahlt ist nichts", async () => {
+    const ready = ({ kasse }) => (kasse === SECOND_KASSE ? READY_TO_PAY : CHECKOUT_EXPIRED);
+    await checkoutExpiresDuring(redeem, { ready }, async ({ tab, orders, voucher }) => {
+      assert.equal(orders.length, 1, "So viele Kassen hat die Seite bestellt, bevor Stripe zum Gutschein geantwortet hat");
+      await buy(tab);
+      await tab.ruhe();
+      voucher.resolve(promotionAccepted(HALF_OFF));
+      const seen = await newCheckout({ tab, orders });
+      assertAmounts(seen, { today: HALF_OFF_FOR_THREE_MONTHS.first.today });
+      await assertNotPaid(tab);
+    });
+  });
 });
 
 describe("/app/bezahlen mit Apple Pay: Der Server lehnt erst den Kauf selbst ab", { skip: SKIP }, () => {
