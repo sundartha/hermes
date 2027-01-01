@@ -484,7 +484,6 @@ export function storeOpsFacade(state) {
       return call.permanentFehlerSerie;
     },
     addTranscript: (id, rolle, text) => stateOps.addTranscript(state, id, rolle, text),
-    recordProviderCallResult: (id, ergebnis) => stateOps.recordProviderCallResult(state, id, ergebnis),
     recordProviderCollectedFields: (id, felder) => stateOps.recordProviderCollectedFields(state, id, felder),
     recordCalleeConfirmedTimezone: (id, zone) => stateOps.recordCalleeConfirmedTimezone(state, id, zone),
     recordSipCallId: () => {},

@@ -41,7 +41,6 @@ function spyStore(call) {
     unklarGruende,
     leseCall: async () => call,
     addTranscript: () => order.push("addTranscript"),
-    recordProviderCallResult: () => order.push("recordProviderCallResult"),
     recordProviderCollectedFields: () => order.push("recordProviderCollectedFields"),
     recordCalleeConfirmedTimezone: () => {},
     recordSipCallId: () => {},

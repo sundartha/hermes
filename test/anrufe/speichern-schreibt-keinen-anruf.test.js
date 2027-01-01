@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
-import { legeMandantAn, makePgStore, makePgTestStore } from "../pg-helpers.js";
+import { legeMandantAn, makePgStore, makePgTestStore, setzeZusammenfassung } from "../pg-helpers.js";
 
 const MANDANT = "t_6759_h5_speichern";
 const MANDANT_SETZEN_SQL = "SELECT set_config('app.current_tenant', $1, false)";
@@ -76,7 +76,7 @@ test("Speichern H5-3: B hat den Anruf von A gelesen und aendert ihre Kopie; nach
   const b = await instanzAuf(runner);
   const kopieVonB = await b.leseCall(callId);
   assert.equal(kopieVonB?.id, callId, "B hat den Anruf von A gelesen");
-  await a.recordProviderCallResult(callId, { summary: "Termin am Freitag bestaetigt" });
+  await setzeZusammenfassung(db, { tenantId: MANDANT, callId, summary: "Termin am Freitag bestaetigt" });
   await a.endCallRecord(callId, "completed");
   const nachEnde = await zeileLesen(db, callId);
   assert.equal(nachEnde.status, "completed");
@@ -93,7 +93,7 @@ test("Speichern H5-4: fehlt die Zeile eines eigenen Anrufs beim bestaetigten Sch
   await db.query(MANDANT_SETZEN_SQL, [MANDANT]);
   await db.query("DELETE FROM call WHERE id = $1", [callId]);
 
-  assert.equal(await a.recordProviderCallResult(callId, { summary: "zu spaet" }), null);
+  assert.equal(await a.recordProviderCollectedFields(callId, { amount: "49.90" }), null);
 
   assert.equal(a.anrufHierBewacht(callId), false, "ein Schreiben, das die Zeile eines bestaetigt angelegten Anrufs fehlend findet, loest die Bewachung sofort");
   await speichern(a, callId);
@@ -108,7 +108,7 @@ const ZEILE_LOESCHEN_SQL = "DELETE FROM call WHERE id = $1";
 const FREMDES_ENDE_SQL = "UPDATE call SET status = 'completed', ended_at = $2 WHERE id = $1";
 const FREMDES_ENDE_AT = "2026-12-10T08:05:00.000Z";
 const AUFLEGE_KENNUNG = "cc-h5-kennung";
-const ANBIETER_ERGEBNIS = Object.freeze({ outcome: "completed", reason: "h5" });
+const ANBIETER_ERGEBNIS = Object.freeze({ amount: "49.90" });
 
 async function zeileLoeschen(db, callId) {
   await db.query(MANDANT_SETZEN_SQL, [MANDANT]);
@@ -147,7 +147,7 @@ test("Speichern H5-7: ist das Anlegen gescheitert, legen Schreiber aus anrufe.js
   await Promise.allSettled([a.schreibvorgaengeAbwarten()]);
 
   await a.markAnswered(call.id);
-  await a.recordProviderCallResult(call.id, ANBIETER_ERGEBNIS);
+  await a.recordProviderCollectedFields(call.id, ANBIETER_ERGEBNIS);
   await a.recordCallControlId(call.id, AUFLEGE_KENNUNG);
 
   await assert.rejects(a.persistCall(call.id), ANLEGEN_GESPERRT);
