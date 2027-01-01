@@ -56,7 +56,6 @@ async function createPgBackend() {
   const { leiteSchluesselAb, makeWebhookZustellung, planeLoeschtakt } = await import("./webhook-zustellung.js");
   const startSperre = await import("./start-sperre.js");
   const { makeStripeEreignisRegister } = await import("./stripe-ereignis-register.js");
-  const { makePostgresTtsAblage } = await import("./tts-ablage.js");
   const { runner, poolZustand } = await createPgPoolRunner(laufendeAdresse(config.store));
   const direkt = (arbeit) => mitDirekterVerbindung(config.store.databaseUrl, arbeit);
   const schreiber = schreibvorgaenge.laeufer(runner);
@@ -93,8 +92,6 @@ async function createPgBackend() {
     stripeEreignisRegister: makeStripeEreignisRegister(schreiber),
     anrufkosten: makePostgresAnrufkosten(runner, schreiber),
     preisliste: makePostgresPreisliste(runner),
-
-    ttsAblage: makePostgresTtsAblage(runner, { ttlMs: config.voice.elevenLabsPlayTts.tokenTtlMs }),
 
     leitungsplaetze: makePostgresLeitungsplaetze(schreiber),
     anrufstartMarker: makePostgresAnrufstartMarker(schreiber),
@@ -194,13 +191,6 @@ export let stripeEreignisRegister = null;
 export let recordUsageEventBestaetigt = null;
 export let recordUsageEventOhneVormerkung = null;
 
-export const ttsAblage = {
-  ablegen: (token, audio, optionen) => offenesBackend.ttsAblage.ablegen(token, audio, optionen),
-  holen: (token) => offenesBackend.ttsAblage.holen(token),
-  lesen: (token) => offenesBackend.ttsAblage.lesen(token),
-  freigeben: (token) => offenesBackend.ttsAblage.freigeben(token),
-};
-
 const aktiveLeitungsplaetze = () => geoeffnetesBackend().leitungsplaetze;
 
 export const leitungsplaetze = {
@@ -264,7 +254,6 @@ export const {
   trackUsage,
   usageOf,
   addResearchFeeCostCents,
-  recordTtsCharacters,
   gebuchteSprachminuten,
   gebuchteNummernmonate,
   minutenpaketAnlegen,

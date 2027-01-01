@@ -603,7 +603,7 @@ const dateiBloecke = [
   },
   {
     name: "transaktion-nur-ueber-die-hilfe",
-    files: [...SPEICHER_ORDNER, "kundenkonto"].map((baustein) => `src/${baustein}/**/*.${ENDUNGEN}`),
+    files: [...SPEICHER_ORDNER, "kundenkonto", "elevenlabs"].map((baustein) => `src/${baustein}/**/*.${ENDUNGEN}`),
     plugins: { "hermes-transaktion": { rules: { "nur-ueber-die-hilfe": builtinRules.get("no-restricted-syntax") } } },
     rules: {
       "hermes-transaktion/nur-ueber-die-hilfe": [

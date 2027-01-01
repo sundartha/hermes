@@ -1,17 +1,8 @@
 import crypto from "node:crypto";
 import { imHintergrund, loescheWecker, stelleWecker } from "../../utils/eingang.ts";
+import type { TtsAbruf, TtsAudio } from "./satz-ablage.ts";
 
 const TOKEN_BYTES = 32;
-
-interface TtsAudio {
-  bytes: PromiseLike<Uint8Array> | Uint8Array;
-  contentType: string;
-}
-
-interface TtsAbruf {
-  bytes: Uint8Array;
-  contentType: string;
-}
 
 interface TtsAblage {
   ablegen: (token: string, audio: TtsAudio) => Promise<unknown>;

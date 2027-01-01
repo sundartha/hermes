@@ -4,9 +4,7 @@
     "test/gemeinsam/rls-with-check.test.js|1c645a1d6ccba33a"
   ],
   "uhrBestand": [],
-  "uhrQuellenBestand": [
-    "src/store/tts-ablage.js"
-  ],
+  "uhrQuellenBestand": [],
   "uhrTestsBestand": [
     "test/_iel-inbound-harness.js",
     "test/abrechnung/nur-us-nummern-zahlung.test.js",
