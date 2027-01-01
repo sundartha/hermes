@@ -12,6 +12,8 @@ const KAUF_BESTAETIGEN_SQL =
 const ENTFERNEN_SQL = "DELETE FROM account WHERE sub = $1 RETURNING sub";
 const ANMELDUNG_SQL = "UPDATE tenant SET idp_subject = $1 WHERE id = $2 RETURNING id";
 const STATUS_SQL = "UPDATE tenant SET status = $1 WHERE id = $2 RETURNING id";
+const PAKET_OFFEN_SQL = `UPDATE tenant SET minutenpaket_offen = EXISTS (
+  SELECT 1 FROM minutenpaket WHERE tenant_id = $1 AND bezahlt_at IS NULL AND storniert_at IS NULL) WHERE id = $1`;
 const ROLLE_SQL = "UPDATE account SET role = $1 WHERE email = $2 RETURNING sub";
 
 interface KontoAngaben {
@@ -63,6 +65,10 @@ export function kundenstatusSetzen(
   { tenantId, status }: { tenantId: string; status: GespeicherterKunde["status"] },
 ): Promise<boolean> {
   return trifft(client, STATUS_SQL, [status, tenantId]);
+}
+
+export async function offenesMinutenpaketVermerken(client: Verbindung, tenantId: string): Promise<void> {
+  await client.query(PAKET_OFFEN_SQL, [tenantId]);
 }
 
 export function kontoRolleSetzen(client: Verbindung, { email, role }: { email: string; role: string }): Promise<boolean> {

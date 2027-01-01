@@ -1,7 +1,8 @@
-import type { GespeicherterAnruf } from "../begriffe/eingang.ts";
+import type { GespeicherterAnruf, MinutenpaketSpeicher } from "../begriffe/eingang.ts";
 import type { Laeufer } from "../kundendaten/eingang.ts";
 import { leseVerbindung, schreibVerbindung } from "../store/eingang.js";
 import { jetztDatum } from "../utils/eingang.ts";
+import { macheMinutenpaketAblage } from "./minutenpaket-ablage.ts";
 import type { GebuchterMonat } from "./nummernmonat.ts";
 import { gebuehrBuchen, nutzungGelesen, turnBuchen } from "./nutzung-ablage.ts";
 import { baueUsageEvent, type NeuesEreignis, type Nutzung, type Preise, type Tokens } from "./nutzung-regeln.ts";
@@ -9,7 +10,7 @@ import { macheNutzungsereignisAblage } from "./nutzungsereignis-ablage.ts";
 import type { OffenerAnruf } from "./sprachminute-nachbuchen.ts";
 import { offeneSprachminuten } from "./ueber-alle-kunden.ts";
 
-interface Abrechnungsdaten {
+interface Abrechnungsdaten extends MinutenpaketSpeicher {
   offeneSprachminuten: (seitIso: string) => Promise<OffenerAnruf<GespeicherterAnruf>[]>;
   trackUsage: (tenantId: string, tokens: Tokens, cfg: Preise) => Promise<void>;
   usageOf: (tenantId: string) => Promise<Nutzung>;
@@ -22,6 +23,7 @@ interface Abrechnungsdaten {
 
 export function macheAbrechnungsdaten({ runner, schreiber }: { runner: Laeufer; schreiber: Laeufer }): Abrechnungsdaten {
   const nutzungsereignisse = macheNutzungsereignisAblage({ runner, schreiber });
+  const pakete = macheMinutenpaketAblage({ runner, schreiber });
   return {
     offeneSprachminuten: (seitIso) => offeneSprachminuten(runner, seitIso),
     trackUsage: (tenantId, tokens, cfg) =>
@@ -33,6 +35,14 @@ export function macheAbrechnungsdaten({ runner, schreiber }: { runner: Laeufer; 
     recordUsageEventOhneVormerkung: async (eingabe) => nutzungsereignisse.schreibenEinmal(baueUsageEvent(eingabe)),
     gebuchteSprachminuten: (tenantId, abIso) => nutzungsereignisse.gebuchteMinuten(tenantId, abIso),
     gebuchteNummernmonate: (tenantId, monatsKey) => nutzungsereignisse.gebuchteNummernmonate(tenantId, monatsKey),
+    minutenpaketAnlegen: pakete.minutenpaketAnlegen,
+    minutenpaketZumAuftrag: pakete.minutenpaketZumAuftrag,
+    offeneMinutenpakete: pakete.offeneMinutenpakete,
+    kundenMitOffenemMinutenpaket: pakete.kundenMitOffenemMinutenpaket,
+    minutenpaketGutschreiben: pakete.minutenpaketGutschreiben,
+    minutenpaketStornieren: pakete.minutenpaketStornieren,
+    zusatzminuten: pakete.zusatzminuten,
+    paketrestMitnehmen: pakete.paketrestMitnehmen,
   };
 }
 

@@ -12,6 +12,7 @@ export {
   kontoEntfernen,
   kontoRolleSetzen,
   kundenstatusSetzen,
+  offenesMinutenpaketVermerken,
   stripeKundeEintragen,
 } from "./konto-sql.ts";
 export {

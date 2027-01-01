@@ -277,6 +277,20 @@ test("Die Karte ist belastet, aber die Datenbank fällt beim Gutschreiben aus: d
   assert.deepEqual(betreffe, ["Deine Bestellbestätigung: 10 Minuten für Hermes"]);
 });
 
+test("Die Karte ist belastet, aber Hermes kann am Kunden nicht vermerken, dass kein Paket mehr offen ist: er sieht einen Fehler und keine neuen Minuten, der zweite Klick bringt sie ohne zweite Abbuchung", async (t) => {
+  const kunde = await kundeMitStarter("vermerk_scheitert");
+  const auftrag = randomUUID();
+  const ausfall = await stoereDatenbank(t, sql, { tabelle: "tenant", bei: "UPDATE", wenn: `NEW.id = '${mandantVon("vermerk_scheitert")}' AND OLD.minutenpaket_offen AND NOT NEW.minutenpaket_offen` });
+
+  assert.deepEqual(await kaufe(kunde, { auftrag }), NICHT_VERFUEGBAR);
+  assert.deepEqual(await minutenVon(kunde), NUR_TARIF);
+  await ausfall.beheben();
+  assert.deepEqual(await kaufe(kunde, { auftrag }), ERLEDIGT_10);
+
+  assert.deepEqual(await rechnungenVon("vermerk_scheitert"), EINMAL_599);
+  assert.deepEqual(await minutenVon(kunde), MIT_10_MEHR);
+});
+
 test("Stripe bucht ab, die Antwort geht verloren, und der Kunde bestellt neu statt zu wiederholen: er bekommt die bezahlten Minuten und zahlt kein zweites Mal", async () => {
   const kunde = await kundeMitStarter("neu_bestellt");
   await nachbau.bestelle({ ...RECHNUNG_BEZAHLEN, ...AUSFALL, wirkt: "sofort" });

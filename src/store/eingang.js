@@ -228,14 +228,6 @@ export const {
 
   newId,
 
-  minutenpaketAnlegen,
-  minutenpaketZumAuftrag,
-  offeneMinutenpakete,
-  kundenMitOffenemMinutenpaket,
-  minutenpaketGutschreiben,
-  minutenpaketStornieren,
-  zusatzminuten,
-  paketrestMitnehmen,
   kundenmailVormerken,
   kundenmailFreigeben,
   kundenmailVerwerfen,
