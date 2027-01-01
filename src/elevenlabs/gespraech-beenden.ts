@@ -54,7 +54,7 @@ interface Abschlusswege {
 interface Abhaengigkeiten extends Abschlusswege {
   store: Speicher;
   konto: () => ConvaiKonto;
-  beendeAnruf: (call: { id: string }, grund: Abschlussgrund, wege: Abschlusswege & { store: Speicher }) => Promise<void>;
+  beendeAnruf: (call: Pick<GespeicherterAnruf, "id">, grund: Abschlussgrund, wege: Abschlusswege & { store: Speicher }) => Promise<void>;
   endCarrierCall: Auflegen;
   persistProviderResult: GespraechSichern["persistProviderResult"];
   stimmenAnzahlFuer: (callId: string) => Promise<number | null>;

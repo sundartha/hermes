@@ -303,17 +303,17 @@
         {
           "pfad": "src/elevenlabs/convai.ts",
           "nurAus": ["src/elevenlabs/"],
-          "weg": "ElevenLabs-Adapter-Code aus src/elevenlabs/convai.ts, outbound.js und outbound-vorspann.ts nur über die Registry ansprechen: die Ports elevenlabsConvai und elevenlabsOutbound aus src/elevenlabs/registry.ts holen."
+          "weg": "ElevenLabs-Adapter-Code aus src/elevenlabs/convai.ts, outbound.ts und outbound-vorspann.ts nur über die Registry ansprechen: die Ports elevenlabsConvai und elevenlabsOutbound aus src/elevenlabs/registry.ts holen."
         },
         {
-          "pfad": "src/elevenlabs/outbound.js",
+          "pfad": "src/elevenlabs/outbound.ts",
           "nurAus": ["src/elevenlabs/"],
-          "weg": "ElevenLabs-Adapter-Code aus src/elevenlabs/convai.ts, outbound.js und outbound-vorspann.ts nur über die Registry ansprechen: die Ports elevenlabsConvai und elevenlabsOutbound aus src/elevenlabs/registry.ts holen."
+          "weg": "ElevenLabs-Adapter-Code aus src/elevenlabs/convai.ts, outbound.ts und outbound-vorspann.ts nur über die Registry ansprechen: die Ports elevenlabsConvai und elevenlabsOutbound aus src/elevenlabs/registry.ts holen."
         },
         {
           "pfad": "src/elevenlabs/outbound-vorspann.ts",
           "nurAus": ["src/elevenlabs/"],
-          "weg": "ElevenLabs-Adapter-Code aus src/elevenlabs/convai.ts, outbound.js und outbound-vorspann.ts nur über die Registry ansprechen: die Ports elevenlabsConvai und elevenlabsOutbound aus src/elevenlabs/registry.ts holen."
+          "weg": "ElevenLabs-Adapter-Code aus src/elevenlabs/convai.ts, outbound.ts und outbound-vorspann.ts nur über die Registry ansprechen: die Ports elevenlabsConvai und elevenlabsOutbound aus src/elevenlabs/registry.ts holen."
         }
       ],
       "nutzt": ["abrechnung", "posteingang"],
@@ -364,7 +364,6 @@
     "src/billing/meter.js",
     "src/boot.js",
     "src/db/migrate.js",
-    "src/elevenlabs/outbound.js",
     "src/mcp-server.js",
     "src/mcp/mcp-no-tenant.js",
     "src/mcp/mcp-rate-limit.js",
