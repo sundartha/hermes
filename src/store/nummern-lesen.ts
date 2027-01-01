@@ -41,18 +41,6 @@ const NUMMER = z.object({
   el_inbound_trunk_zugang_fp: z.string().nullable(),
   kauf_aufgegeben_at: ZEITPUNKT.nullable(),
 });
-export const AUFTRAG_ZEILE = z.object({
-  id: z.string(),
-  tenant_id: z.string(),
-  number_id: z.string(),
-  kind: z.string(),
-  status: z.string(),
-  idempotency_key: z.string(),
-  attempts: z.number(),
-  last_error: z.string().nullable(),
-  created_at: z.union([z.date(), z.string()]),
-  instanz: z.string().nullable(),
-});
 const KUNDEN = z.array(NUMMER.pick({ tenant_id: true }));
 const BEKANNTE = z.array(NUMMER.pick({ id: true, status: true, provider_number_id: true, e164: true }));
 const BINDUNGEN = z.array(NUMMER.pick({ provider_number_id: true, e164: true }));
@@ -132,7 +120,7 @@ const macheNummernbild = (runner: Laeufer): NummernLesen["nummernbildVon"] => (t
     imMandantenArbeit(client, { tenantId, fristMs: POOL_GRENZEN.statementTimeoutMs }, async () => {
       const { rows: nummern } = await client.query(ALLE_NUMMERN_SQL, [tenantId]);
       const { rows: auftraege } = await client.query(ALLE_AUFTRAEGE_SQL, [tenantId]);
-      return { numbers: nummern.map(zeileZuNummer), provisioningJobs: auftraege.map((zeile) => alsAuftrag(AUFTRAG_ZEILE.parse(zeile))) };
+      return { numbers: nummern.map(zeileZuNummer), provisioningJobs: auftraege.map(alsAuftrag) };
     }),
   );
 
