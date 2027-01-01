@@ -1,6 +1,6 @@
 # Alarm transkript-ueberfaellig
 
-Regel: `docs/betrieb/grafana/alarmregeln.json`, Eintrag `transkript-ueberfaellig` (Schwelle und Fenster stehen nur dort). Messgröße: `hermes.transcript.overdue`. Der Lauf `transkript` (`src/store/anrufe.js`, geplant in `src/zeitsteuerung.js`) läuft jede Minute und zählt um die Zahl der Anrufe hoch, deren fälliges Transkript er nicht löschen konnte. Kann er die fälligen Transkripte gar nicht lesen, zählt er um 1 hoch.
+Regel: `docs/betrieb/grafana/alarmregeln.json`, Eintrag `transkript-ueberfaellig` (Schwelle und Fenster stehen nur dort). Messgröße: `hermes.transcript.overdue`. Der Lauf `transkript` (`src/store/gespraechsverlauf-sql.ts`, geplant in `src/zeitsteuerung.js`) läuft jede Minute und zählt um die Zahl der Anrufe hoch, deren fälliges Transkript er nicht löschen konnte. Kann er die fälligen Transkripte gar nicht lesen, zählt er um 1 hoch.
 
 ## Symptom
 

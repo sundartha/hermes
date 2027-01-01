@@ -1,3 +1,5 @@
+import { z } from "zod";
+import type { Verbindung } from "../db/arbeitsschritt.ts";
 import * as ops from "./state-ops.js";
 import { MAX_NOTIFICATIONS } from "../begriffe/eingang.ts";
 import { inMandantTransaktion } from "./nutzung-pg.js";
@@ -20,6 +22,8 @@ const UMSCHALTEN_SQL = `UPDATE action_item SET done = NOT done WHERE tenant_id =
   RETURNING id, call_id AS "callId", text, type, done, created_at AS "createdAt"`;
 const MELDUNG_KUERZEN_SQL = `DELETE FROM notification WHERE tenant_id = $1 AND id NOT IN
   (SELECT id FROM notification WHERE tenant_id = $1 ORDER BY seq DESC LIMIT $2)`;
+
+const VORHANDENE = z.array(z.object({ id: z.string(), text: z.string() }).passthrough());
 
 interface Zeile {
   id: string;
@@ -87,9 +91,9 @@ async function meldungEinfuegen(client: Client, anruf: Anruf, meldung: Meldung):
   return rows.length > 0;
 }
 
-export async function einfuegen(client: Client, anruf: Anruf, item: Aktionspunkt): Promise<{ zeile: Zeile | null; angelegt?: boolean }> {
+export async function einfuegen(client: Verbindung, anruf: Anruf, item: Aktionspunkt): Promise<{ zeile: Zeile | null; angelegt?: boolean }> {
   await client.query(SPERRE_SQL, [anruf.callId]);
-  const { rows: vorhanden } = await client.query(LESEN_SQL, [anruf.tenantId, anruf.callId]);
+  const vorhanden = VORHANDENE.parse((await client.query(LESEN_SQL, [anruf.tenantId, anruf.callId])).rows);
   const schluessel = aktionspunktSchluessel(item.text);
   const gleich = vorhanden.find((zeile) => aktionspunktSchluessel(zeile.text) === schluessel);
   if (gleich) return { zeile: gleich };

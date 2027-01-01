@@ -4,7 +4,6 @@ import {
   ANRUF_AKTIV,
   ergebnisAnsicht,
 } from "../begriffe/eingang.ts";
-import { entferneKlammern } from "../i18n/eingang.ts";
 import { setzeEnde } from "./anruf-ende.ts";
 export {
   callStartAnchorMs,
@@ -17,7 +16,7 @@ export {
   isInCallConsult,
   istKlingelRueckfrage,
 } from "../begriffe/eingang.ts";
-import { setzeEinmal, zeitpunktDer } from "./anruf-felder.ts";
+import { neueTranskriptzeile, setzeEinmal, zeitpunktDer } from "./anruf-felder.ts";
 export {
   bindInboundElConversation,
   markAnswered,
@@ -102,7 +101,7 @@ export function createCall(s, felder) {
 export function addTranscript(s, callId, role, text) {
   const call = getCall(s, callId);
   if (!call) return false;
-  call.transcript.push({ role, text: entferneKlammern(text), at: zeitpunktDer(s) });
+  call.transcript.push(neueTranskriptzeile({ role, text, at: zeitpunktDer(s) }));
   return true;
 }
 
