@@ -54,7 +54,7 @@ import {
   gesprocheneMinuten,
   voiceMinutesOf,
 } from "../../billing/eingang.ts";
-import { LOGIN_ROUTE, resolveWebSession, webAuthOderBesucher } from "../web-auth.js";
+import { LOGIN_ROUTE, resolveWebSession, webAuthOderBesucher } from "../web-auth.ts";
 import { KAUF_COOKIE, readSignedCookie, setCookies, setzeSitzungsCookie, signValue } from "../sitzungs-cookie.ts";
 import { newestAccountIfUnanimousEmail } from "../konten-ablage.ts";
 import { betreiberKennzeichen } from "../betreiber.ts";
