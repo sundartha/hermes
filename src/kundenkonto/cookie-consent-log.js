@@ -1,6 +1,6 @@
-import { HTTP_BAD_REQUEST, HTTP_NO_CONTENT, HTTP_SERVER_ERROR } from "../utils/eingang.ts";
 import express from "express";
 import { z } from "zod";
+import { fehlerText, HTTP_BAD_REQUEST, HTTP_NO_CONTENT, HTTP_SERVER_ERROR } from "../utils/eingang.ts";
 
 export const COOKIE_CONSENT_PATH = "/api/cookie-consent";
 
@@ -14,7 +14,6 @@ const MAX_CONSENT_VERSION = 999;
 const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const WEB_PROTOCOLS = new Set(["https:", "http:"]);
 
-
 const TEXT = z.string();
 const GANZZAHL = z.number().int();
 const VERSION = GANZZAHL.min(1).max(MAX_CONSENT_VERSION);
@@ -26,9 +25,10 @@ const CONSENT_SCHEMA = z.object({
 });
 
 function bodyAsObject(body) {
-  if (!TEXT.safeParse(body).success) return body;
+  const text = TEXT.safeParse(body);
+  if (!text.success) return body;
   try {
-    return JSON.parse(body);
+    return JSON.parse(text.data);
   } catch {
     return null;
   }
@@ -76,24 +76,27 @@ export function makeCookieConsentLog(runner) {
 
 async function loescheAbgelaufene(consentLog) {
   const removed = await consentLog.pruneOlderThanDays(COOKIE_CONSENT_RETENTION_DAYS);
-  if (removed > 0) console.log(`[cookie-consent] ${removed} Protokollzeilen nach Fristablauf geloescht`);
+  if (removed > 0) console.log(`[cookie-consent] ${String(removed)} Protokollzeilen nach Fristablauf geloescht`);
 }
 
 export function makeCookieConsentRoutes({ consentLog }) {
   const router = express.Router();
-  async function recordCookieConsent(req, res) {
+  async function speichere(eintrag, res) {
+    await consentLog.record(eintrag);
+    res.status(HTTP_NO_CONTENT).end();
+  }
+  function recordCookieConsent(req, res) {
     res.set("Access-Control-Allow-Origin", "*");
     const site = siteFromOrigin(req.get("origin"));
     const record = parseConsentRecord(req.body);
-    if (!site || !record)
-      return res.status(HTTP_BAD_REQUEST).json({ error: "invalid_consent_record" });
-    try {
-      await consentLog.record({ ...record, site });
-      res.status(HTTP_NO_CONTENT).end();
-    } catch (err) {
-      console.error("[cookie-consent] Protokoll-Schreibfehler:", err.message);
-      res.status(HTTP_SERVER_ERROR).json({ error: "internal_error" });
+    if (!site || !record) {
+      res.status(HTTP_BAD_REQUEST).json({ error: "invalid_consent_record" });
+      return;
     }
+    speichere({ ...record, site }, res).catch((err) => {
+      console.error("[cookie-consent] Protokoll-Schreibfehler:", fehlerText(err));
+      res.status(HTTP_SERVER_ERROR).json({ error: "internal_error" });
+    });
   }
   router.post(
     COOKIE_CONSENT_PATH,
