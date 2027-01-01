@@ -1,12 +1,9 @@
 import { z } from "zod";
 
 import { NUTZUNG_DB_FRIST_MS, type BestelltesPaket, type MinutenpaketSpeicher } from "../begriffe/eingang.ts";
-import type { Verbindung } from "../db/arbeitsschritt.ts";
-import { imMandantenArbeit } from "../db/im-mandanten-arbeit.ts";
+import { offenesMinutenpaketVermerken, type Laeufer } from "../kundendaten/eingang.ts";
+import { imMandantenArbeit } from "../store/eingang.js";
 import { DATENBANKZAHL } from "../utils/eingang.ts";
-import type { Runner } from "./schreibvorgaenge.ts";
-
-type Laeufer = Runner<[client: Verbindung]>;
 
 interface Abhaengigkeiten {
   runner: Laeufer;
@@ -36,8 +33,6 @@ const ZUM_AUFTRAG_SQL = `SELECT ${SPALTEN} FROM minutenpaket WHERE tenant_id = $
 const OFFENE_SQL = `SELECT ${SPALTEN} FROM minutenpaket
   WHERE tenant_id = $1 AND bezahlt_at IS NULL AND storniert_at IS NULL ORDER BY bestellt_at`;
 const KUNDEN_MIT_OFFENEM_SQL = "SELECT id AS tenant_id FROM tenant WHERE minutenpaket_offen ORDER BY id";
-const OFFEN_VERMERKEN_SQL = `UPDATE tenant SET minutenpaket_offen = EXISTS (
-  SELECT 1 FROM minutenpaket WHERE tenant_id = $1 AND bezahlt_at IS NULL AND storniert_at IS NULL) WHERE id = $1`;
 const GUTSCHREIBEN_SQL = `UPDATE minutenpaket SET bezahlt_at = $3, storniert_at = NULL
   WHERE tenant_id = $1 AND rechnung = $2 AND bezahlt_at IS NULL RETURNING ${SPALTEN}`;
 const STORNIEREN_SQL = `UPDATE minutenpaket SET storniert_at = $3
@@ -65,7 +60,7 @@ const alsPaket = (zeile: z.infer<typeof PAKETE>[number]): BestelltesPaket => ({
   storniertAt: zeile.storniert_at,
 });
 
-export function macheMinutenpaketSql({ runner, schreiber }: Abhaengigkeiten): MinutenpaketSpeicher {
+export function macheMinutenpaketAblage({ runner, schreiber }: Abhaengigkeiten): MinutenpaketSpeicher {
   const frage = (sql: string, [tenantId, ...werte]: [string, ...unknown[]]) =>
     runner.withClient((client) =>
       imMandantenArbeit(client, { tenantId, fristMs: NUTZUNG_DB_FRIST_MS }, async () => (await client.query(sql, [tenantId, ...werte])).rows),
@@ -74,7 +69,7 @@ export function macheMinutenpaketSql({ runner, schreiber }: Abhaengigkeiten): Mi
     schreiber.withClient((client) =>
       imMandantenArbeit(client, { tenantId, fristMs: NUTZUNG_DB_FRIST_MS }, async () => {
         const { rows } = await client.query(sql, werte);
-        await client.query(OFFEN_VERMERKEN_SQL, [tenantId]);
+        await offenesMinutenpaketVermerken(client, tenantId);
         return rows;
       }),
     );

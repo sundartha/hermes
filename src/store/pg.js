@@ -17,7 +17,6 @@ import {
 import { macheNachLaufendenSchreibern } from "./nach-laufenden-schreibern.ts";
 import { macheLesefrist } from "./lesefrist.ts";
 
-import { macheMinutenpaketSql } from "./minutenpaket-sql.ts";
 import { makeStripeAbgleich } from "./stripe-abgleich-sql.ts";
 import { makeKundenmailAblage } from "./kundenmail-sql.ts";
 
@@ -64,7 +63,6 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
     schreibeJeAnruf: schreibreihe.schreibeJeAnruf,
     nachLaufendenSchreibern: macheNachLaufendenSchreibern({ schreibvorgaenge, wache }),
 
-    ...minutenpaketMethoden({ runner, schreiber }),
     stripeAbgleich: makeStripeAbgleich({ runner, schreiber }),
     kundenmailVormerken: makeKundenmailAblage(schreiber).vormerken,
     kundenmailFreigeben: makeKundenmailAblage(schreiber).freigeben,
@@ -90,20 +88,6 @@ function macheArbeitsschritt({ runner, schreibreihe }) {
   }
 
   return ({ tenantId, callId }, arbeit) => (callId === undefined ? zuKunde(tenantId, arbeit) : zuAnruf({ tenantId, callId }, arbeit));
-}
-
-function minutenpaketMethoden({ runner, schreiber }) {
-  const pakete = macheMinutenpaketSql({ runner, schreiber });
-  return {
-    minutenpaketAnlegen: pakete.minutenpaketAnlegen,
-    minutenpaketZumAuftrag: pakete.minutenpaketZumAuftrag,
-    offeneMinutenpakete: pakete.offeneMinutenpakete,
-    kundenMitOffenemMinutenpaket: pakete.kundenMitOffenemMinutenpaket,
-    minutenpaketGutschreiben: pakete.minutenpaketGutschreiben,
-    minutenpaketStornieren: pakete.minutenpaketStornieren,
-    zusatzminuten: pakete.zusatzminuten,
-    paketrestMitnehmen: pakete.paketrestMitnehmen,
-  };
 }
 
 async function betreiberAnmeldungEintragen(client) {
