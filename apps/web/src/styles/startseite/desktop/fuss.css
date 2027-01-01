@@ -93,8 +93,9 @@ body:where([data-fuss="tafel"]) > :is(.borte, .fu) {
   --tuch: #efe7d8;
 }
 
-/* Unter dem Seitenende zeigt Safari hinter seiner Leiste die Farbe von body. Solange der Fuß im Bild ist (scripts/startseite/fuss.js),
-   ist es die des Tuchs, sonst stünde ein weinroter Streifen darunter. Oben bleibt es die des Startbildschirms. */
+/* Unter dem Seitenende zeigt Safari hinter seiner Leiste die Farbe von body. Solange das Seitenende im Bild ist
+   (scripts/startseite/fuss.js), ist es die des Tuchs, sonst stünde ein weinroter Streifen darunter. Der Fuß allein reicht nicht:
+   Auf kurzen Seiten ist er schon ganz oben zu sehen, und hinter der Uhr stünde ein heller Streifen. */
 body.neu[data-am-fuss] {
   background: #efe7d8;
 }
