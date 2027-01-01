@@ -6,7 +6,7 @@ import { angehalteneZeit, steuereTestUhr } from "../../src/utils/zeitquelle.ts";
 import { festgehalteneZustimmung } from "./abo-zustimmung-erwartet.js";
 import { BEREIT, FEHLER_VON_STRIPE, KASSE_ABGELAUFEN, NICHT_VERFUEGBAR, kaufCookieMit, starteBezahlseite, zustimmungenAn } from "./bezahlseite-ablauf.js";
 
-const { nachbau, drueckt, kasseBeiStripe, kundeOhneAbo, offeneKasse } = await starteBezahlseite({ after });
+const { nachbau, angemeldeterBesucher, drueckt, kasseBeiStripe, kundeOhneAbo, offeneKasse } = await starteBezahlseite({ after });
 
 const STRIPE_METADATEN_HOECHSTLAENGE = 500;
 
@@ -76,6 +76,14 @@ test("Im selben Browser meldet sich ein anderer Kunde an und drückt den Knopf: 
   const anderer = await kundeOhneAbo("anderer_kunde");
 
   assert.deepEqual(await drueckt(anderer, offen), KASSE_ABGELAUFEN);
+  assert.deepEqual(await zustimmungBeiStripe(offen), NICHT_FESTGEHALTEN);
+});
+
+test("Im selben Browser meldet sich jemand an, der bei Stripe noch kein Kunde ist, und drückt den Knopf: 409 checkout_expired statt einer Störung, an der Kasse des ersten ändert sich nichts", async () => {
+  const offen = await offeneKasse(await kundeOhneAbo("erster_vor_neuem"));
+  const neuer = await angemeldeterBesucher("neu_ohne_stripe_kunden");
+
+  assert.deepEqual(await drueckt(neuer, offen), KASSE_ABGELAUFEN);
   assert.deepEqual(await zustimmungBeiStripe(offen), NICHT_FESTGEHALTEN);
 });
 
