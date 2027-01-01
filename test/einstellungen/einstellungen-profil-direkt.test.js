@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { speicherBereiche } from "../../src/store/eingang.js";
 import { makePgStoreMitSperre, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 const FREMDER_KONTEXT = "t_fremd";
@@ -70,25 +69,23 @@ async function zweiInstanzen() {
 
 test("Kriterium 1: setzt A über die Fassade ein Profil, liefert B beim nächsten Lesen ohne Neustart das Profil von A", async () => {
   const { a, b, tenant } = await zweiInstanzen();
-  const bereicheB = speicherBereiche(b);
-  assert.equal((await bereicheB.einstellungen.resolveProfile(tenant)).allowConsult, false, "Ausgang: Standardprofil");
+  assert.equal((await b.resolveProfile(tenant)).allowConsult, false, "Ausgang: Standardprofil");
 
-  await speicherBereiche(a).einstellungen.setProfile(tenant, { maxCallsPerHour: 3, allowConsult: true });
+  await a.setProfile(tenant, { maxCallsPerHour: 3, allowConsult: true });
 
-  const profil = await bereicheB.einstellungen.resolveProfile(tenant);
+  const profil = await b.resolveProfile(tenant);
   assert.equal(profil.maxCallsPerHour, 3);
   assert.equal(profil.allowConsult, true);
 });
 
 test("Kriterium 1: löscht A das Profil, liefert B beim nächsten Lesen wieder das Standardprofil", async () => {
   const { a, b, tenant } = await zweiInstanzen();
-  const bereicheB = speicherBereiche(b);
-  await speicherBereiche(a).einstellungen.setProfile(tenant, { maxCallsPerHour: 3, allowConsult: true });
-  assert.equal((await bereicheB.einstellungen.resolveProfile(tenant)).allowConsult, true, "B sah das Profil");
+  await a.setProfile(tenant, { maxCallsPerHour: 3, allowConsult: true });
+  assert.equal((await b.resolveProfile(tenant)).allowConsult, true, "B sah das Profil");
 
   assert.equal(await a.deleteProfile(tenant), true);
 
-  const profil = await bereicheB.einstellungen.resolveProfile(tenant);
+  const profil = await b.resolveProfile(tenant);
   assert.equal(profil.allowConsult, false);
   assert.equal(profil.maxCallsPerHour, STANDARD_ANRUFE_JE_STUNDE);
 });
@@ -159,7 +156,7 @@ test("Kriterium 7: das Lesen des Profils über die Fassade lässt den Kontext de
   await gemeinsam.query(`INSERT INTO profile (tenant_id, data) VALUES ($1, $2)`, [tenant, JSON.stringify({ allowConsult: true })]);
   await alsMandant(FREMDER_KONTEXT);
 
-  const profil = await speicherBereiche(a).einstellungen.resolveProfile(tenant);
+  const profil = await a.resolveProfile(tenant);
 
   assert.equal(profil.allowConsult, true);
   assert.equal(await kontextDerVerbindung(), FREMDER_KONTEXT);

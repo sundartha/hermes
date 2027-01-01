@@ -10,10 +10,8 @@ interface Logger {
 
 interface Abhaengigkeiten {
   mandantFuerStripeKunde: MandantFuerStripeKunde;
-  bereiche: {
-    abgleich: { bestandsKundennummern: () => Promise<string[]>; kundenMitOffenemMinutenpaket: () => Promise<string[]> };
-    nummernkauf: { mandantenMitHaengenderNummer: () => Promise<string[]> };
-  };
+  store: { bestandsKundennummern: () => Promise<string[]>; kundenMitOffenemMinutenpaket: () => Promise<string[]> };
+  bereiche: { nummernkauf: { mandantenMitHaengenderNummer: () => Promise<string[]> } };
   provision: (tenantId: string) => Promise<unknown>;
   billing: { listEvents: (abfrage: { seitSekunden: number }) => Promise<unknown[]> };
   abgleichDeps: AbgleichAbhaengigkeiten["deps"];
@@ -49,13 +47,13 @@ async function stripeSchritt(deps: Required<Abhaengigkeiten>): Promise<void> {
 }
 
 async function bestandSchritt(deps: Required<Abhaengigkeiten>): Promise<void> {
-  for (const kunde of await deps.bereiche.abgleich.bestandsKundennummern()) {
+  for (const kunde of await deps.store.bestandsKundennummern()) {
     await mandantAbgleichen(kunde, deps);
   }
 }
 
-async function minutenpaketeSchritt({ bereiche, abgleichDeps, logger }: Required<Abhaengigkeiten>): Promise<void> {
-  for (const tenant of await bereiche.abgleich.kundenMitOffenemMinutenpaket()) {
+async function minutenpaketeSchritt({ store, abgleichDeps, logger }: Required<Abhaengigkeiten>): Promise<void> {
+  for (const tenant of await store.kundenMitOffenemMinutenpaket()) {
     try {
       await aboAbgleichen({ tenant, deps: abgleichDeps });
     } catch (err) {

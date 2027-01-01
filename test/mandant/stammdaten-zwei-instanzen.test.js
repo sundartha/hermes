@@ -1,7 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { speicherBereiche } from "../../src/store/eingang.js";
 import { eigeneNummerVerbinden } from "../helpers/eigene-nummer-verbinden.js";
 import { makePgStoreMitSperre, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
@@ -42,7 +41,7 @@ async function zweiInstanzen(vorQuery) {
 const zeile = async (tenantId) => (await gemeinsam.query(STAMMDATEN_SQL, [tenantId])).rows[0];
 const ganzeZeile = async (tenantId) => (await gemeinsam.query("SELECT * FROM tenant WHERE id = $1", [tenantId])).rows[0];
 const nameSetzen = (speicher, tenantId) =>
-  speicherBereiche(speicher).mandantProfil.identitaetSetzen(tenantId, { firstName: "Ada", lastName: "Lovelace" });
+  speicher.identitaetSetzenFallsLeer(tenantId, { firstName: "Ada", lastName: "Lovelace" });
 
 const stammdatenVon = async (speicher, tenantId) => {
   const { ownerName, firstName, country, timezone, privateNumber } = await speicher.kunde(tenantId);
@@ -145,7 +144,7 @@ test("Kriterium 2: ein schon gesetzter Name bleibt bei der nächsten Anmeldung m
   const { a, tenant } = await zweiInstanzen();
   await nameSetzen(a, tenant);
 
-  await speicherBereiche(a).mandantProfil.identitaetSetzen(tenant, { firstName: "Neu", lastName: "Name" });
+  await a.identitaetSetzenFallsLeer(tenant, { firstName: "Neu", lastName: "Name" });
 
   const { owner_name: name, first_name: vorname } = await zeile(tenant);
   assert.deepEqual({ name, vorname }, { name: "Ada Lovelace", vorname: "Ada" });

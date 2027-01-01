@@ -33,8 +33,7 @@ type Vorschaufrage = Parameters<typeof wechselvorschauFuer>[0];
 interface Abhaengigkeiten {
   webAuthPendingMw: RequestHandler;
   adminEmails: readonly string[];
-  store: Vorschaufrage["store"];
-  konto: { tenantStripe: (tenant: string) => Promise<Pick<KundenStripe, "customerId">> };
+  store: Vorschaufrage["store"] & { aboGelesen: (tenant: string) => Promise<{ stripe: Pick<KundenStripe, "customerId"> }> };
   billing: AboSchreiber;
   config: Vorschaufrage["config"] & { billing: { stripePublishableKey: string } };
   abgleichDienste: (req: Request) => AbgleichAbhaengigkeiten["deps"] & Pick<Vorschaufrage, "store" | "config"> & { billing: AboSchreiber };
@@ -62,9 +61,9 @@ const ANGEMELDET = z.object({
   }),
 });
 
-async function stripeKunde({ konto }: Abhaengigkeiten, req: Request) {
+async function stripeKunde({ store }: Abhaengigkeiten, req: Request) {
   const tenant = ANGEMELDET.parse(req).tenant.tenantId;
-  const { customerId } = await konto.tenantStripe(tenant);
+  const { customerId } = (await store.aboGelesen(tenant)).stripe;
   return { tenant, customerId };
 }
 
