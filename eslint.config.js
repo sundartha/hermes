@@ -119,7 +119,7 @@ const WORT_NUR_IN_EINTRAEGE = [
       "src/begriffe/sprache-zeit.js",
       "src/store/pg.js",
       "src/store/state-ops.js",
-      "src/store/zustand/mandant.js",
+      "src/kundendaten/stammdaten.ts",
       "src/kundenkonto/web-auth.js",
     ],
     meldung:
