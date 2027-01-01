@@ -76,7 +76,7 @@ ohne die Var bricht der Build ab).
    Handstart-Lauf (`workflow_dispatch`, ohne `alarmprobe`) von `staging` fuer genau den
    Commit, den Staging zeigt, startet der Deploy von Hand im
    Render-Dashboard -> `Hermes` -> "Manual Deploy" -> den Commit
-   waehlen. "Manual Deploy" nimmt die bei Render gespeicherten Werte, nicht die
+   waehlen (nur von `master`, siehe unten). "Manual Deploy" nimmt die bei Render gespeicherten Werte, nicht die
    aus `render.yaml`: Zeigt der Diff aus "Einen Wert der Produktion aendern"
    eine noch nicht freigegebene Aenderung, zuerst diesen Abschnitt gehen, dann
    ausliefern. Ausgenommen ist der Verbindungsverteiler: Ohne ihn spricht Hermes
@@ -89,6 +89,17 @@ ohne die Var bricht der Build ab).
    (`update_in_progress`) nicht ab, kann aber gekappt werden: Die Produktion
    laeuft mit zwei Instanzen, #3375 (Anrufe ueberleben den Deploy ueber mehrere
    Instanzen) ist aber weiter offen.
+   - **Nur von `master`:** In die Produktion (`Hermes` und `hermes-web`) geht
+     nur ein Commit, der in `master` enthalten ist, auch wenn es eilt. Render
+     nimmt jeden Commit des Repos an, und der Workflow `staging` laesst sich auf
+     jedem Branch starten. Deshalb vorher pruefen:
+     `git fetch origin && git merge-base --is-ancestor <Commit> origin/master && echo "auf master"`.
+     Erscheint "auf master" nicht, geht der Commit nicht live.
+     - Darf etwas auf `master` noch nicht sichtbar sein, steht es dort
+       ausgeschaltet hinter einem Schalter. Er wird eingeschaltet, sobald es
+       live darf, und entfaellt danach.
+     - Ist etwas auf `master` kaputt, nimmt es ein Revert-PR zurueck
+       (Schritt 6). Danach geht `master` live.
    - **Aufwachen:** Die Produktion laeuft auf einem bezahlten Plan und
      schlaeft nicht ein. Ein Dienst auf Render Free schlaeft nach 15 Minuten
      ohne Verkehr ein; das Aufwachen dauert etwa eine Minute, solange zeigt
@@ -170,8 +181,8 @@ Merge-Commit; `git revert` des Commits als neuer PR nimmt ihn zurueck.
 - Der Branch `staging` wird nicht mehr benutzt: keine Pushes, keine Merges
   von dort. Loeschen darf ihn nur Antonio, erst nachdem dieses Runbook auf
   `master` ist und das Website-Labor nachweislich aus `master` baut.
-- Die Produktion bekommt nur einen Commit, dessen Handstart-Lauf von `staging` gruen
-  war, per Handstart im Render-Dashboard. Ein Deploy desselben Commits von
+- Die Produktion bekommt nur einen Commit von `master` ("Ablauf", Schritt 4),
+  dessen Handstart-Lauf von `staging` gruen war, per Handstart im Render-Dashboard. Ein Deploy desselben Commits von
   Hand nach einem Token-Wechsel (Schritt 7) ist ebenso erlaubt: Render
   uebernimmt den neuen Wert erst mit einem Deploy, bis dahin lehnt die
   Produktion die Anrufpause von `notfall` ab.
@@ -278,7 +289,8 @@ Auto-Deploy steht bei Render seit dem 2026-12-24 auf "Off", wie `autoDeploy` in
 1. Im Labor pruefen. Ist der Stand dort noch nicht gebaut: GitHub -> Actions ->
    Workflow `staging` -> "Run workflow" auf `master`, ohne Alarmprobe.
 2. Render-Dashboard -> `hermes-web` -> "Deploys" -> "Manual Deploy" -> "Deploy a
-   specific commit" und den im Labor geprueften Commit waehlen.
+   specific commit" und den im Labor geprueften Commit waehlen, nur von
+   `master` ("Ablauf", Schritt 4).
 
 **Ruecknahme:** Pull Request, der `autoDeploy` bei `hermes-web` in `render.yaml`
 auf `true` setzt und den Test
