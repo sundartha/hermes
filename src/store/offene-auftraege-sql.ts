@@ -1,8 +1,5 @@
-import { z } from "zod";
-
-import type { Verbindung } from "../db/arbeitsschritt.ts";
 import { imMandantenArbeit } from "../db/im-mandanten-arbeit.ts";
-import { liesUeberAlleKunden } from "../db/ueber-alle-kunden.ts";
+import { liesUeberAlleKunden, type Leser } from "../db/ueber-alle-kunden.ts";
 import { PROVISIONING_JOB_STATUS, type GespeicherteNummer, type Nummernauftrag } from "../begriffe/eingang.ts";
 import type { Runner } from "./schreibvorgaenge.ts";
 
@@ -11,22 +8,21 @@ const KUNDEN_MIT_OFFENEM_AUFTRAG_SQL = `SELECT DISTINCT tenant_id FROM provision
 const OFFENE_SQL = `SELECT ${AUFTRAG_SPALTEN} FROM provisioning_job WHERE tenant_id = $1 AND status = $2 ORDER BY id`;
 const NUMMERN_ZU_AUFTRAEGEN_SQL = `SELECT * FROM number WHERE tenant_id = $1 AND id = ANY($2)`;
 
-export const ZEITPUNKT = z.union([z.date().transform((zeit) => zeit.toISOString()), z.string()]);
-const KUNDEN = z.array(z.object({ tenant_id: z.string() }));
-const AUFTRAG = z.object({
-  id: z.string(),
-  tenant_id: z.string(),
-  number_id: z.string(),
-  kind: z.string(),
-  status: z.string(),
-  idempotency_key: z.string(),
-  attempts: z.number(),
-  last_error: z.string().nullable(),
-  created_at: ZEITPUNKT,
-});
-const INSTANZ = z.object({ instanz: z.string().nullable() });
+interface AuftragZeile {
+  id: string;
+  tenant_id: string;
+  number_id: string;
+  kind: string;
+  status: string;
+  idempotency_key: string;
+  attempts: number;
+  last_error: string | null;
+  created_at: Date | string;
+  instanz: string | null;
+}
 
-export type Laeufer = Runner<[client: Verbindung]>;
+type Client = Leser<AuftragZeile>;
+export type Laeufer = Runner<[client: Client]>;
 type ZeileZuNummer = (zeile: unknown) => GespeicherteNummer;
 
 export interface OffenerAuftrag {
@@ -35,8 +31,12 @@ export interface OffenerAuftrag {
   instanz: string | null;
 }
 
-export function alsAuftrag(gelesen: unknown): Nummernauftrag {
-  const zeile = AUFTRAG.parse(gelesen);
+interface Auswahl {
+  mandanten: Pick<AuftragZeile, "tenant_id">[];
+  zeileZuNummer: ZeileZuNummer;
+}
+
+export function alsAuftrag(zeile: AuftragZeile): Nummernauftrag {
   return {
     id: zeile.id,
     tenantId: zeile.tenant_id,
@@ -45,27 +45,31 @@ export function alsAuftrag(gelesen: unknown): Nummernauftrag {
     status: zeile.status,
     idempotencyKey: zeile.idempotency_key,
     attempts: zeile.attempts,
-    lastError: zeile.last_error,
-    createdAt: zeile.created_at,
+    lastError: zeile.last_error ?? null,
+    createdAt: zeile.created_at instanceof Date ? zeile.created_at.toISOString() : zeile.created_at,
   };
 }
 
-async function auftraegeDesKundenLesen(client: Verbindung, tenantId: string, zeileZuNummer: ZeileZuNummer): Promise<OffenerAuftrag[]> {
-  const { rows } = await client.query(OFFENE_SQL, [tenantId, PROVISIONING_JOB_STATUS.QUEUED]);
-  if (rows.length === 0) return [];
-  const auftraege = rows.map((zeile) => ({ job: alsAuftrag(zeile), instanz: INSTANZ.parse(zeile).instanz }));
-  const nummern = (await client.query(NUMMERN_ZU_AUFTRAEGEN_SQL, [tenantId, auftraege.map(({ job }) => job.numberId)])).rows.map(zeileZuNummer);
-  return auftraege.map(({ job, instanz }) => ({ job, nummer: nummern.find(({ id }) => id === job.numberId) ?? null, instanz }));
+async function auftraegeDerKundenLesen(client: Client, { mandanten, zeileZuNummer }: Auswahl): Promise<OffenerAuftrag[]> {
+  const gefunden: OffenerAuftrag[] = [];
+  for (const { tenant_id: id } of mandanten) {
+    const { auftraege, nummern } = await imMandantenArbeit(client, { tenantId: id }, async () => {
+      const { rows } = await client.query(OFFENE_SQL, [id, PROVISIONING_JOB_STATUS.QUEUED]);
+      const zugehoerige = rows.length
+        ? (await client.query(NUMMERN_ZU_AUFTRAEGEN_SQL, [id, rows.map((zeile) => zeile.number_id)])).rows
+        : [];
+      return { auftraege: rows, nummern: zugehoerige };
+    });
+    for (const zeile of auftraege) {
+      const nummer = nummern.find((eine) => eine.id === zeile.number_id);
+      gefunden.push({ job: alsAuftrag(zeile), nummer: nummer ? zeileZuNummer(nummer) : null, instanz: zeile.instanz ?? null });
+    }
+  }
+  return gefunden;
 }
 
 export async function offeneLesen(runner: Laeufer, zeileZuNummer: ZeileZuNummer): Promise<OffenerAuftrag[]> {
-  const mandanten = KUNDEN.parse(await liesUeberAlleKunden(runner, KUNDEN_MIT_OFFENEM_AUFTRAG_SQL));
+  const mandanten = await liesUeberAlleKunden(runner, KUNDEN_MIT_OFFENEM_AUFTRAG_SQL);
   if (mandanten.length === 0) return [];
-  return runner.withClient(async (client) => {
-    const gefunden: OffenerAuftrag[] = [];
-    for (const { tenant_id: tenantId } of mandanten) {
-      gefunden.push(...(await imMandantenArbeit(client, { tenantId }, () => auftraegeDesKundenLesen(client, tenantId, zeileZuNummer))));
-    }
-    return gefunden;
-  });
+  return runner.withClient((client) => auftraegeDerKundenLesen(client, { mandanten, zeileZuNummer }));
 }

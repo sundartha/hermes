@@ -12,7 +12,7 @@ import {
   type Nummernauftrag,
 } from "../begriffe/eingang.ts";
 import { fehlerText, innerhalbFrist, POOL_GRENZEN } from "../utils/eingang.ts";
-import { AUFTRAG_SPALTEN, ZEITPUNKT, alsAuftrag, offeneLesen, type Laeufer, type OffenerAuftrag } from "./offene-auftraege-sql.ts";
+import { AUFTRAG_SPALTEN, alsAuftrag, offeneLesen, type Laeufer, type OffenerAuftrag } from "./offene-auftraege-sql.ts";
 import { findActiveNumber } from "./views.ts";
 
 const NACHLADEN_FEHLER = "[pg] nummer nachladen fehlgeschlagen:";
@@ -26,6 +26,7 @@ const AKTIVE_VORHANDEN_SQL = `SELECT EXISTS (SELECT 1 FROM nummern_aller_mandant
 const ALLE_AKTIV_SQL = `SELECT * FROM nummern_aller_mandanten() WHERE ($1::text IS NULL OR status = $1::text) ORDER BY created_at, id`;
 const BINDUNGEN_SQL = `SELECT provider_number_id, e164 FROM platform_number_use WHERE released_at IS NULL`;
 
+const ZEITPUNKT = z.union([z.date().transform((zeit) => zeit.toISOString()), z.string()]);
 const NUMMER = z.object({
   id: z.string(),
   tenant_id: z.string(),
@@ -39,6 +40,18 @@ const NUMMER = z.object({
   el_inbound_trunk_belegt_at: ZEITPUNKT.nullable(),
   el_inbound_trunk_zugang_fp: z.string().nullable(),
   kauf_aufgegeben_at: ZEITPUNKT.nullable(),
+});
+export const AUFTRAG_ZEILE = z.object({
+  id: z.string(),
+  tenant_id: z.string(),
+  number_id: z.string(),
+  kind: z.string(),
+  status: z.string(),
+  idempotency_key: z.string(),
+  attempts: z.number(),
+  last_error: z.string().nullable(),
+  created_at: z.union([z.date(), z.string()]),
+  instanz: z.string().nullable(),
 });
 const KUNDEN = z.array(NUMMER.pick({ tenant_id: true }));
 const BEKANNTE = z.array(NUMMER.pick({ id: true, status: true, provider_number_id: true, e164: true }));
@@ -119,7 +132,7 @@ const macheNummernbild = (runner: Laeufer): NummernLesen["nummernbildVon"] => (t
     imMandantenArbeit(client, { tenantId, fristMs: POOL_GRENZEN.statementTimeoutMs }, async () => {
       const { rows: nummern } = await client.query(ALLE_NUMMERN_SQL, [tenantId]);
       const { rows: auftraege } = await client.query(ALLE_AUFTRAEGE_SQL, [tenantId]);
-      return { numbers: nummern.map(zeileZuNummer), provisioningJobs: auftraege.map(alsAuftrag) };
+      return { numbers: nummern.map(zeileZuNummer), provisioningJobs: auftraege.map((zeile) => alsAuftrag(AUFTRAG_ZEILE.parse(zeile))) };
     }),
   );
 
