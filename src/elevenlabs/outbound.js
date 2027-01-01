@@ -127,7 +127,7 @@ async function persistCollectedFields({ store, callId, conversation }) {
   const collected = collectedFieldsOf(conversation);
   await store.recordProviderCollectedFields(callId, collected);
   if (collected.confirmedTimezone) {
-    await store.recordCalleeConfirmedTimezone(callId, {
+    await store.merkeBestaetigteZeitzone(callId, {
       timezone: collected.confirmedTimezone,
       origin: CALLEE_TIMEZONE_ORIGIN_ELEVENLABS,
       confirmedAt: jetztDatum().toISOString(),

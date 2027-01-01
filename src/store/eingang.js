@@ -318,7 +318,7 @@ export const {
   recordElDetectorCounts,
   recordBridgedAt,
   recordProviderCollectedFields,
-  recordCalleeConfirmedTimezone,
+  merkeBestaetigteZeitzone,
   recordCallLookup,
   finishCallLookup,
   pruneOldData,

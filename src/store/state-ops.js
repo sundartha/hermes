@@ -2,18 +2,12 @@ import { jetztDatum } from "../utils/eingang.ts";
 import {
   BOOTSTRAP_TENANT_ID,
   TENANT_STATUS,
-  WEBHOOK_ANCHOR_HISTORY,
-  E164,
   ANRUF_AKTIV,
   CONSULT_STATUS,
   CONSULT_ANSWER,
   CONSULT_WAIT,
   istKlingelRueckfrage,
   rueckfrageKennung,
-  istBekanntesKostenprofil,
-  BRIDGE_STATE,
-  bridgeStateOf,
-  isTelnyxSipCallId,
   ergebnisAnsicht,
 } from "../begriffe/eingang.ts";
 import { entferneKlammern } from "../i18n/eingang.ts";
@@ -27,6 +21,24 @@ export {
   openingLineHash,
 } from "../begriffe/eingang.ts";
 export { istKlingelRueckfrage };
+import { setzeEinmal } from "./anruf-felder.ts";
+export {
+  bindInboundElConversation,
+  markInboundElFallback,
+  merkeBestaetigteZeitzone,
+  recordActualSender,
+  recordAnsweredUnclearReason,
+  recordBridgedAt,
+  recordCallControlId,
+  recordCostProfile,
+  recordElCallControlId,
+  recordElDetectorCounts,
+  recordElevenlabsConversationId,
+  recordFailureReason,
+  recordProviderCollectedFields,
+  recordSipCallId,
+  recordWebhookAnchors,
+} from "./anruf-felder.ts";
 import { neuerAnruf } from "./neuer-anruf.ts";
 import { getCall } from "./zustand/grundlagen.js";
 export { newId, tenantsOf, findTenant, getCall } from "./zustand/grundlagen.js";
@@ -85,17 +97,8 @@ export function addTranscript(s, callId, role, text) {
   return true;
 }
 
-function setOnceTimestamp(call, fieldName, atIso = jetztDatum().toISOString()) {
-  let changed = false;
-  if (call && !call[fieldName]) {
-    call[fieldName] = atIso;
-    changed = true;
-  }
-  return { call, changed };
-}
-
 export function markAnswered(state, callId, abgehobenUm = zeitpunktDer(state)) {
-  return setOnceTimestamp(getCall(state, callId), "answeredAt", abgehobenUm);
+  return setzeEinmal(getCall(state, callId), "answeredAt", abgehobenUm);
 }
 
 export function setCallEndedAt(s, callId, status, endedAtIso) {
@@ -117,66 +120,17 @@ export function endCallRecord(state, callId, status = "completed") {
 export function endCallRecordMitGrund(state, callId, { status, grund, endedAt, abgehobenUm }) {
   const ergebnis = endedAt === undefined ? endCallRecord(state, callId, status) : setCallEndedAt(state, callId, status, endedAt);
   if (ergebnis.changed && grund && !ergebnis.call.failureReason) ergebnis.call.failureReason = grund;
-  if (ergebnis.changed && abgehobenUm) setOnceTimestamp(ergebnis.call, "answeredAt", abgehobenUm);
+  if (ergebnis.changed && abgehobenUm) setzeEinmal(ergebnis.call, "answeredAt", abgehobenUm);
   return ergebnis;
 }
 
 export function markBilled(state, callId) {
-  return setOnceTimestamp(getCall(state, callId), "billedAt", zeitpunktDer(state));
-}
-
-function istKanonischerIsoZeitpunkt(wert) {
-  if (typeof wert !== "string" || Number.isNaN(Date.parse(wert))) return false;
-  return new Date(wert).toISOString() === wert;
-}
-
-export function markInboundElFallback(state, callId, atIso) {
-  const call = getCall(state, callId);
-  if (!istKanonischerIsoZeitpunkt(atIso)) return { call, changed: false };
-  return setOnceTimestamp(call, "elFallbackAt", atIso);
-}
-
-const BRUECKENFELDER = Object.freeze(["answeredAt", "elevenlabsConversationId", "elBoundAt"]);
-
-function uebernehmeBrueckenstand(call, stand) {
-  if (!call || !stand) return;
-  const fehlend = BRUECKENFELDER.filter((feld) => !call[feld]);
-  Object.assign(call, Object.fromEntries(fehlend.map((feld) => [feld, stand[feld]])));
-}
-
-export function bindInboundElConversation(state, callId, { conversationId, nowIso, stand }) {
-  const call = getCall(state, callId);
-  const eingabeGueltig =
-    typeof conversationId === "string" && conversationId !== "" && istKanonischerIsoZeitpunkt(nowIso);
-  if (!eingabeGueltig) return { call, changed: false, bound: false };
-  uebernehmeBrueckenstand(call, stand);
-  const zustand = bridgeStateOf(call);
-  if (zustand === BRIDGE_STATE.GEBUNDEN) {
-    return { call, changed: false, bound: call.elevenlabsConversationId === conversationId };
-  }
-  if (zustand !== BRIDGE_STATE.WARTET) return { call, changed: false, bound: false };
-  call.elevenlabsConversationId = conversationId;
-  call.elBoundAt = nowIso;
-  return { call, changed: true, bound: true };
-}
-
-export function uebernehmeGehalteneBindung(call, { conversationId, boundAt }) {
-  Object.assign(call, { elevenlabsConversationId: conversationId, elBoundAt: boundAt ? new Date(boundAt).toISOString() : null });
-}
-
-export function recordWebhookAnchors(state, callId, anchors) {
-  const call = getCall(state, callId);
-  if (!call) return { call: null, changed: false };
-  const known = call.webhookAnchors ?? [];
-  const fresh = anchors.filter((anchor) => !known.includes(anchor));
-  if (!fresh.length) return { call, changed: false };
-  call.webhookAnchors = [...known, ...fresh].slice(-WEBHOOK_ANCHOR_HISTORY);
-  return { call, changed: true };
+  return setzeEinmal(getCall(state, callId), "billedAt", zeitpunktDer(state));
 }
 
 export function markInboxEntry(state, callId, qualifies) {
   if (!qualifies) return { call: null, changed: false };
-  return setOnceTimestamp(getCall(state, callId), "inboxEntryAt", zeitpunktDer(state));
+  return setzeEinmal(getCall(state, callId), "inboxEntryAt", zeitpunktDer(state));
 }
 
 export function inboxEntryView(call, actionItemTexts) {
@@ -188,93 +142,6 @@ export function inboxEntryView(call, actionItemTexts) {
     action_items: actionItemTexts,
     action_required: actionItemTexts.length > 0,
   };
-}
-
-export function recordFailureReason(state, callId, reason) {
-  const call = getCall(state, callId);
-  let changed = false;
-  if (call && reason && !call.failureReason) {
-    call.failureReason = reason;
-    changed = true;
-  }
-  return { call, changed };
-}
-
-const recordProviderHandleOnce = (field) => (state, callId, handle) => {
-  const call = getCall(state, callId);
-  let changed = false;
-  if (call && handle && !call[field]) {
-    call[field] = handle;
-    changed = true;
-  }
-  return { call, changed };
-};
-
-export const recordElevenlabsConversationId = recordProviderHandleOnce(
-  "elevenlabsConversationId",
-);
-
-export const recordCallControlId = recordProviderHandleOnce("callControlId");
-
-export const recordElCallControlId = recordProviderHandleOnce("elCallControlId");
-
-const setSipCallIdOnce = recordProviderHandleOnce("sipCallId");
-
-export function recordSipCallId(state, callId, sipCallId) {
-  if (sipCallId && !isTelnyxSipCallId(sipCallId)) {
-    console.error(
-      `[join-schluessel] verworfen grund=keine_telnyx_sip_call_id call=${callId} wert=${sipCallId}`,
-    );
-    return { call: getCall(state, callId), changed: false, verworfen: true };
-  }
-  return setSipCallIdOnce(state, callId, sipCallId);
-}
-
-const setCostProfileOnce = recordProviderHandleOnce("costProfile");
-
-export function recordCostProfile(state, callId, profil) {
-  if (!profil) {
-    console.warn(`[kostenprofil] fehlt call=${callId} - Anruf entsteht trotzdem, kein Settlement`);
-    return { call: getCall(state, callId), changed: false };
-  }
-  if (!istBekanntesKostenprofil(profil)) {
-    throw new Error(`recordCostProfile: unbekanntes Kostenprofil '${profil}'`);
-  }
-  return setCostProfileOnce(state, callId, profil);
-}
-
-export const recordAnsweredUnclearReason = recordProviderHandleOnce("answeredUnclearReason");
-
-export const recordElDetectorCounts = recordProviderHandleOnce("elDetectorCounts");
-
-export const recordBridgedAt = recordProviderHandleOnce("bridgedAt");
-
-export function recordActualSender(state, callId, { e164, source }) {
-  const call = getCall(state, callId);
-  if (!call || call.direction !== "outbound" || call.fromActualE164) return { call, changed: false };
-  if (!e164 || !E164.test(e164)) return { call, changed: false };
-  call.fromActualE164 = e164;
-  call.fromSource = source;
-  return { call, changed: true };
-}
-
-export function recordProviderCollectedFields(state, callId, { appointmentDate, appointmentTime, amount, currency }) {
-  const call = getCall(state, callId);
-  if (!call) return { call: null, changed: false };
-  call.appointmentDate = appointmentDate ?? null;
-  call.appointmentTime = appointmentTime ?? null;
-  call.amount = amount ?? null;
-  call.currency = currency ?? null;
-  return { call, changed: true };
-}
-
-export function recordCalleeConfirmedTimezone(state, callId, { timezone, origin, confirmedAt }) {
-  const call = getCall(state, callId);
-  if (!call) return { call: null, changed: false };
-  call.calleeConfirmedTimezone = timezone;
-  call.calleeConfirmedTimezoneOrigin = origin;
-  call.calleeConfirmedTimezoneAt = confirmedAt;
-  return { call, changed: true };
 }
 
 function cleanQuestions(questions) {
