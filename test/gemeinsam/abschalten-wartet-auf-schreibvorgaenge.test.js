@@ -193,6 +193,14 @@ const SCHREIBER = [
     starte: ({ store, tenantId }) => store.eraseTenantData(tenantId),
     beweis: async ({ sql, tenantId }) => !(await zeileDa(sql, "SELECT 1 FROM call WHERE tenant_id = $1", [tenantId])),
   },
+  {
+    name: "das Löschen eines abgelaufenen Kontos,",
+    schreibt: "tenant",
+    vorher: ({ sql, tenantId }) =>
+      sql("UPDATE tenant SET status = 'suspended', abo_zustand = 'beendet', suspended_at = $2 WHERE id = $1", [tenantId, ZEITPUNKT]).then(() => ({})),
+    starte: ({ store, tenantId }) => store.kontoLoeschen(tenantId, ZEITPUNKT),
+    beweis: async ({ sql, tenantId }) => !(await zeileDa(sql, "SELECT 1 FROM tenant WHERE id = $1", [tenantId])),
+  },
 ];
 
 async function kundeMitNummer({ sql, tenantId }, status) {

@@ -29,7 +29,6 @@ import { macheMandantAnleger } from "./mandant-anlegen-sql.ts";
 import { ABO_SPALTEN, aboLesungAus, macheMandantSql, SPALTE_JE_SCHLUESSEL } from "./mandant-sql.js";
 import { assertKnownPlanSlugIfSet } from "./zustand/mandant.ts";
 import { macheKundeSql, kontextAusKunde } from "./kunde-sql.ts";
-import * as kontoLoeschSql from "./konto-loeschen-sql.ts";
 
 import { macheWacheRegister } from "./wache-register.ts";
 import { macheAnrufeSql, ENDE_NACHTRAG_SQL, ENDE_NACHTRAG_WERTE } from "./anrufe.js";
@@ -747,7 +746,6 @@ function mandantEinstellungenMethoden(kontext) {
     kundeMitAbo: (tenantId) => kunde.lesenMitAbo(tenantId),
     kundeOderRueckfall: (tenantId) => kunde.lesenOderRueckfall(tenantId),
 
-    privateNummerLoeschen: (tenantId) => kunde.privateNummerLoeschen(tenantId),
     tenantPrivateNumber: async (tenantId) => (await kunde.lesenOderRueckfall(tenantId)).privateNumber ?? null,
 
     setTenantGeo: (tenantId, patch) => kunde.stammdatenSetzen(tenantId, { country: patch.country, timezone: patch.timezone }),
@@ -770,12 +768,17 @@ function mandantEinstellungenMethoden(kontext) {
   };
 }
 
-function nachLaufendenSchreibern({ schreibvorgaenge, wache, tenantId }, loeschen) {
+function nachLaufendenSchreibern({ schreibvorgaenge, wache }, tenantId, loeschen) {
   const vorher = schreibvorgaenge.momentaufnahme((callId) => {
     const mandant = callId === undefined ? undefined : wache.mandantVon(callId);
     return mandant === undefined || mandant === tenantId;
   });
-  return schreibvorgaenge.merke(vorher.then(loeschen));
+  const loeschenUndAustragen = async () => {
+    const ergebnis = await loeschen();
+    if (ergebnis !== false) for (const callId of wache.kennungenVon(tenantId)) wache.austragen(callId);
+    return ergebnis;
+  };
+  return schreibvorgaenge.merke(vorher.then(loeschenUndAustragen));
 }
 
 function verwaltungMethoden({ wache, schreibvorgaenge, runner, anrufe, anrufExport, posteingang, kunde }) {
@@ -797,15 +800,8 @@ function verwaltungMethoden({ wache, schreibvorgaenge, runner, anrufe, anrufExpo
       return geloescht;
     },
 
-    eraseTenantData(tenantId) {
-      return nachLaufendenSchreibern({ schreibvorgaenge, wache, tenantId }, async () => {
-        const nummern = await kunde.privateNummerLoeschen(tenantId);
-        const geloescht = await anrufe.mandantLoeschen(tenantId);
-        const removed = { ...geloescht, privateNumber: nummern };
-        for (const callId of wache.kennungenVon(tenantId)) wache.austragen(callId);
-        return removed;
-      });
-    },
+    nachLaufendenSchreibern: (tenantId, loeschen) => nachLaufendenSchreibern({ schreibvorgaenge, wache }, tenantId, loeschen),
+    anrufeDesKundenLoeschen: (tenantId) => anrufe.mandantLoeschen(tenantId),
     anrufeFuerAnsicht: (tenantId, optionen) => anrufExport.fuerAnsicht(tenantId, optionen),
 
     zaehleAnrufeSeit: (tenantId, seitIso) => anrufExport.zaehleSeit(tenantId, seitIso),
@@ -834,17 +830,6 @@ function verwaltungMethoden({ wache, schreibvorgaenge, runner, anrufe, anrufExpo
     ensureTenant: (tenantId) => kundeVorhanden(runner, tenantId),
     setProfile: (tenantId, patch) => kunde.profilAendern(tenantId, patch),
     deleteProfile: (tenantId) => kunde.profilLoeschen(tenantId),
-
-    kontoLoeschKandidaten: () => runner.withClient((client) => kontoLoeschSql.kontoLoeschKandidaten(client)),
-    kontoLoeschStand: (tenantId) => runner.withClient((client) => kontoLoeschSql.kontoLoeschStand(client, { tenantId })),
-    kontoLoeschen(tenantId, suspendedAt) {
-      return nachLaufendenSchreibern({ schreibvorgaenge, wache, tenantId }, async () => {
-        const geloescht = await runner.withClient((client) => kontoLoeschSql.kontoLoeschen(client, { tenantId }, suspendedAt));
-        if (!geloescht) return false;
-        for (const callId of wache.kennungenVon(tenantId)) wache.austragen(callId);
-        return true;
-      });
-    },
   };
 }
 

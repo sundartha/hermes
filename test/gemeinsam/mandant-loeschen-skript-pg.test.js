@@ -9,6 +9,7 @@ const SKRIPT = "scripts/erase-tenant.js";
 const MANDANT = "t_loeschen";
 const ANDERER_MANDANT = "t_bleibt";
 const EIGENE_NUMMER = "+4915100000777";
+const EIGENE_NUMMER_DES_ANDEREN = "+4915100000888";
 const ANGERUFENE_NUMMER = "+4915112345678";
 const GEHEIMER_TEXT = "Mein Geheimnis lautet 98765";
 const ZWEITER_TEXT = "Dann passt der Donnerstag";
@@ -81,15 +82,16 @@ test("mit --confirm: Anruf und zwei Transkriptzeilen sind aus der Datenbank gelo
   ohnePersonendaten(ergebnis.ausgabe);
 });
 
-test("mit --confirm: der Anruf eines anderen Mandanten bleibt beim Loeschen des ersten unberuehrt", async () => {
+test("mit --confirm: Anruf, Gespraechstext und eigene Nummer eines anderen Mandanten bleiben beim Loeschen des ersten unberuehrt", async () => {
   const db = await datenbank();
-  await mandantMitGespraech(db);
-  await mandantMitAnruf(db, ANDERER_MANDANT, { anrufId: "call_bleibt_1", zeilen: [["caller", ZWEITER_TEXT]] });
+  await mandantMitGespraech(db, { eigeneNummer: EIGENE_NUMMER });
+  await mandantMitAnruf(db, ANDERER_MANDANT, { anrufId: "call_bleibt_1", eigeneNummer: EIGENE_NUMMER_DES_ANDEREN, zeilen: [["caller", ZWEITER_TEXT]] });
   const ergebnis = await skriptLaufGegenTestdatenbank(db, [SKRIPT, MANDANT, "--confirm"]);
   assert.equal(ergebnis.status, EXIT_OK, ergebnis.ausgabe);
   assert.match(ergebnis.ausgabe, /calls=1 transcriptSegments=2/, `nur der Anruf des geloeschten Mandanten wird gezaehlt: ${ergebnis.ausgabe}`);
   assert.deepEqual(await imMandanten(db, ANDERER_MANDANT, [ANRUFE_SQL, [ANDERER_MANDANT]]), [{ id: "call_bleibt_1" }]);
   assert.deepEqual(await imMandanten(db, ANDERER_MANDANT, [SEGMENTE_SQL, [ANDERER_MANDANT]]), [{ text: ZWEITER_TEXT }]);
+  assert.deepEqual(await imMandanten(db, ANDERER_MANDANT, [EIGENE_NUMMER_SQL, [ANDERER_MANDANT]]), [{ private_number: EIGENE_NUMMER_DES_ANDEREN }]);
 });
 
 test("ohne Argumente oder ohne --confirm löscht das Skript nichts, nennt seinen Aufruf und endet mit 1", async (t) => {

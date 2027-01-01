@@ -20,8 +20,6 @@ const ERSTER_WERT_PLATZHALTER = 2;
 const LESEFEHLER = "[pg] kunde lesen fehlgeschlagen:";
 const FRIST_ABGELAUFEN = "Frist abgelaufen";
 
-const NUMMER_LOESCHEN_SQL = `UPDATE tenant SET private_number = NULL, handy_fenster_bis = NULL, handy_anrufer = NULL
-  WHERE id = $1 AND (private_number IS NOT NULL OR handy_fenster_bis IS NOT NULL OR handy_anrufer IS NOT NULL) RETURNING id`;
 const HANDY_FENSTER_SPALTEN = ["handy_fenster_bis", "handy_anrufer"].map(
   (spalte) => `CASE WHEN t.handy_fenster_bis > now() THEN t.${spalte} END AS ${spalte}`,
 );
@@ -214,7 +212,6 @@ export async function onboardingSchreiben(
 function macheSchreiber(schreiben: Schreiben, spalteJeFeld: Record<string, string>): {
   stammdatenSetzen: (tenantId: string, patch: Zeile) => Promise<Zeile>;
   identitaetSetzenFallsLeer: (tenantId: string, identitaet?: Zeile) => Promise<Identitaet | null>;
-  privateNummerLoeschen: (tenantId: string) => Promise<number>;
 } {
   function stammdatenSetzen(tenantId: string, patch: Zeile): Promise<Zeile> {
     const felder = Object.keys(patch).filter((feld) => spalteJeFeld[feld] !== undefined && patch[feld] !== undefined);
@@ -243,15 +240,9 @@ function macheSchreiber(schreiben: Schreiben, spalteJeFeld: Record<string, strin
     });
   }
 
-  async function privateNummerLoeschen(tenantId: string): Promise<number> {
-    const { rows } = await schreiben(tenantId, (client) => client.query(NUMMER_LOESCHEN_SQL, [tenantId]));
-    return rows.length;
-  }
-
   return {
     stammdatenSetzen,
     identitaetSetzenFallsLeer,
-    privateNummerLoeschen,
   };
 }
 

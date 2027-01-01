@@ -230,8 +230,10 @@ export { BOOTSTRAP_TENANT_ID };
 
 export function makePgStore(runner, { schreibvorgaenge = macheSchreibvorgaenge(), ...optionen } = {}) {
   const speicher = pgSpeicher.makePgStore(runner, { ...optionen, schreibvorgaenge });
+  const { nachLaufendenSchreibern, anrufeDesKundenLoeschen } = speicher;
   const verbindungen = { lesend: runner, schreibend: schreibvorgaenge.laeufer(runner) };
-  return { ...speicher, ...macheKundendaten(verbindungen), ...macheAnrufdaten(verbindungen) };
+  const kundendaten = macheKundendaten({ ...verbindungen, nachLaufendenSchreibern, anrufeDesKundenLoeschen });
+  return { ...speicher, ...kundendaten, ...macheAnrufdaten(verbindungen) };
 }
 
 export function makePgStoreMitSperre(runner, optionen) {
