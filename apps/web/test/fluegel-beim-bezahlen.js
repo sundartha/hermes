@@ -43,12 +43,12 @@ function gapBetween(one, other) {
 }
 
 function isAt(target) {
-  const TOUCHING_PX = 12;
+  const BESIDE_PX = 30;
   if (wings().length !== 1 || !isShown(target)) return false;
   const wing = wings()[0].getBoundingClientRect();
   const gapTo = (element) => gapBetween(wing, element.getBoundingClientRect());
   const others = [...document.querySelectorAll("main :is(input, button, iframe)")].filter(isShown);
-  return gapTo(target) <= TOUCHING_PX && others.every((other) => gapTo(target) <= gapTo(other));
+  return gapTo(target) <= BESIDE_PX && others.every((other) => gapTo(target) <= gapTo(other));
 }
 
 function innerPlace(input) {
@@ -88,6 +88,15 @@ function landing() {
   };
 }
 
+function besideBox(box) {
+  const wing = wings()[0].getBoundingClientRect();
+  const place = box.getBoundingClientRect();
+  return {
+    gap: Math.round(Math.max(place.left - wing.right, wing.left - place.right)),
+    belowMiddle: Math.round(middleOf(wing).top - middleOf(place).top),
+  };
+}
+
 function offsetFrom(target) {
   const wing = middleOf(wings()[0].getBoundingClientRect());
   const place = target.getBoundingClientRect();
@@ -108,7 +117,7 @@ function record() {
   look();
 }
 
-const FUNCTIONS = [wings, logo, middleOf, isInLogo, onlyWingInLogo, gapBetween, isAt, innerPlace, hiddenByWing, landing, offsetFrom, record, isInWindow];
+const FUNCTIONS = [wings, logo, middleOf, isInLogo, onlyWingInLogo, gapBetween, isAt, innerPlace, hiddenByWing, landing, besideBox, offsetFrom, record, isInWindow];
 export const ofWing = (call) => inPage(call, { scope: "main", functions: FUNCTIONS });
 
 export async function untilWing(tab, where, condition) {
@@ -127,6 +136,14 @@ export async function assertHidesNothing(tab, where) {
   assert.deepEqual(hides, [], `${where}: Der Flügel liegt darauf`);
   assert.equal(isSeen, true, `${where}: Der Flügel ist verdeckt oder ragt aus dem Fenster`);
   assert.equal(catchesClicks, false, `${where}: Der Flügel fängt Klicks ab`);
+}
+
+export async function assertCentredBeside(tab, where, target) {
+  const LEAST_GAP_PX = 8;
+  const CENTRED_WITHIN_PX = 1;
+  const { gap, belowMiddle } = await tab.evaluate(ofWing(`besideBox(${target})`));
+  assert.ok(gap >= LEAST_GAP_PX, `${where}: Zwischen Flügel und Kasten sind ${gap} px, erwartet mindestens ${LEAST_GAP_PX} px`);
+  assert.ok(Math.abs(belowMiddle) <= CENTRED_WITHIN_PX, `${where}: Der Flügel sitzt ${belowMiddle} px unter der Mitte des Kastens, erwartet höchstens ${CENTRED_WITHIN_PX} px daneben`);
 }
 
 async function startRecording(tab) {
