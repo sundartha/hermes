@@ -69,6 +69,7 @@ test("Ließ sich das Abheben nicht speichern und übernimmt Hermes den Anruf dan
 });
 
 const ERGEBNISSE_VOR_DEM_ENDE = [
+  { ergebnis: "die Zählung der Betonungsmarken", speichern: (callId) => store.recordElDetectorCounts(callId, { elTags: 2, elB1: 1 }) },
   { ergebnis: "der vereinbarte Betrag", speichern: (callId) => store.recordProviderCollectedFields(callId, { amount: "49.90", currency: "EUR" }) },
   {
     ergebnis: "die bestätigte Zeitzone",
