@@ -6,7 +6,7 @@ import { kundendaten } from "./kundendaten/eingang.ts";
 import { anrufdaten } from "./anrufdaten/eingang.ts";
 import { macheBetriebsdaten } from "./betrieb/eingang.ts";
 import { macheFruehwarnung } from "./routes/intern-anrufe-laufend.js";
-import { qualifiesAsInboxEntry } from "./posteingang/inbox-entry.ts";
+import { posteingangsdaten, qualifiesAsInboxEntry } from "./posteingang/eingang.ts";
 import { makeNachholliste } from "./billing/abrechnung-nachholen.ts";
 import { makeVorspannAblauf } from "./anrufe/vorspann-ablauf.ts";
 import { makeLeitungAuflegen } from "./anrufe/leitung-auflegen.ts";
@@ -74,7 +74,7 @@ import { zaehleAbschluesse } from "./abschalten.js";
 
 await speicher.oeffneSpeicher();
 const betriebsdaten = macheBetriebsdaten({ lesend: speicher.leseVerbindung, eigeneKennung: speicher.eigeneKennung });
-const store = { ...speicher, ...kundendaten, ...anrufdaten, ...nummerndaten, ...rueckfragedaten, ...betriebsdaten, ...abrechnungsdaten };
+const store = { ...speicher, ...kundendaten, ...anrufdaten, ...nummerndaten, ...rueckfragedaten, ...posteingangsdaten, ...betriebsdaten, ...abrechnungsdaten };
 
 const { makeDirectiveSynth, createTtsStore, makeAblageBisFreigabe, summarizeCall } = await ladeSprachdienste();
 

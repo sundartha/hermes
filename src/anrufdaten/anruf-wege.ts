@@ -1,4 +1,4 @@
-import type { GespeicherterAnruf, UebersetzbarerAnruf } from "../begriffe/eingang.ts";
+import type { GespeicherterAnruf } from "../begriffe/eingang.ts";
 import { config, ergebnisWartezeitMs } from "../config.ts";
 import {
   findeAnrufZuKennung,
@@ -22,7 +22,7 @@ import { abgelaufenesAufraeumen, anrufeDesKundenLoeschen } from "./anrufe-loesch
 import { macheAusgehendeZaehlen } from "./ausgehende-zaehlen-sql.ts";
 import { faelligeTranskripteLoeschen, macheGespraechsverlauf } from "./gespraechsverlauf-sql.ts";
 import { mitLeseFristWarten } from "./lesefrist.ts";
-import { macheAnrufePosteingangSql } from "./posteingang-anrufe-sql.ts";
+import { machePosteingangGesehen } from "./posteingang-gesehen-sql.ts";
 import { macheRueckfragen } from "./rueckfragen-schreiben.ts";
 import type { Laeufer, Schreibreihe, Schreibvorgaenge, Verbindung, WacheRegister } from "./typen.ts";
 
@@ -52,12 +52,6 @@ type Endeschritt = (kontext: { abgehoben: string | null }, callId: string, ende:
 interface Anrufende {
   beende: Endeschritt;
   beendeEinmal: Endeschritt;
-}
-
-interface Posteingangsabruf {
-  limit: number;
-  includeSeen: boolean;
-  uebersetzen?: (anrufe: UebersetzbarerAnruf[]) => Promise<UebersetzbarerAnruf[]>;
 }
 
 function macheBeenden(anrufende: Anrufende, wache: WacheRegister) {
@@ -119,7 +113,6 @@ function macheAufbewahrung({ lesend, schreibend, wache }: Abhaengigkeiten) {
 function macheAnsichten({ lesend, schreibend, wache }: Abhaengigkeiten) {
   const anrufExport = macheAnrufExport({ runner: lesend, zeilenZuAnrufen, ansichtSpalten: ANSICHT_SPALTEN });
   const posteingang = macheAktionspunkteSql({ runner: lesend, schreiber: schreibend, findeAnrufZuKennung });
-  const posteingangAnrufe = macheAnrufePosteingangSql({ runner: lesend, schreiber: schreibend, zeilenZuAnrufen });
   return {
     fuerAnsicht: anrufExport.fuerAnsicht,
     zaehleSeit: anrufExport.zaehleSeit,
@@ -140,15 +133,7 @@ function macheAnsichten({ lesend, schreibend, wache }: Abhaengigkeiten) {
         notifications: notifications.filter((meldung) => callIds.has(meldung["callId"])),
       };
     },
-    posteingangAbrufen: async (tenantId: string, optionen: Posteingangsabruf) => {
-      const aufgaben = await posteingang.aufgabenLesen(tenantId);
-      const offeneTexte = (callId: string): string[] =>
-        aufgaben
-          .filter((punkt) => punkt["callId"] === callId && !punkt["done"])
-          .reverse()
-          .map((punkt) => punkt.text);
-      return posteingangAnrufe.abrufen(tenantId, { ...optionen, offeneTexte, uhr: () => jetztDatum() });
-    },
+    posteingangGesehen: machePosteingangGesehen(schreibend),
   };
 }
 

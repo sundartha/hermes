@@ -1,27 +1,25 @@
 import { z } from "zod";
 
 import { aufgabenWieSchritte, AUSWERTUNG, ergebnisAnsicht, NUTZUNG_DB_FRIST_MS, type GespeicherterAnruf, type UebersetzbarerAnruf } from "../begriffe/eingang.ts";
-import { imMandantenArbeit } from "../store/eingang.js";
-import { fehlerText } from "../utils/eingang.ts";
-import type { Laeufer, Verbindung } from "./typen.ts";
+import { zeilenZuAnrufen } from "../anrufdaten/eingang.ts";
+import { findeAnrufZuKennung, imMandantenArbeit, type leseVerbindung, macheAktionspunkteSql } from "../store/eingang.js";
+import { fehlerText, jetztDatum } from "../utils/eingang.ts";
 
 const GELESEN = z.array(z.object({ id: z.string().nullable(), offen_anzahl: z.number() }).passthrough());
-const MARKIERT = z.array(z.object({ id: z.string() }));
 
+type Laeufer = typeof leseVerbindung;
 type AnrufeUebersetzen = (anrufe: UebersetzbarerAnruf[]) => Promise<UebersetzbarerAnruf[]>;
 
-interface Abhaengigkeiten {
-  runner: Laeufer;
-  schreiber: Laeufer;
-  zeilenZuAnrufen: (anrufe: unknown[], segmente: unknown[], punkte: unknown[]) => GespeicherterAnruf[];
+export interface Abhaengigkeiten {
+  lesend: Laeufer;
+  schreibend: Laeufer;
+  posteingangGesehen: (tenantId: string, callIds: string[], zeitpunkt: string) => Promise<string[]>;
 }
 
 interface AbrufOptionen {
   limit: number;
   includeSeen: boolean;
-  offeneTexte: (callId: string) => string[];
   uebersetzen?: AnrufeUebersetzen;
-  uhr: () => Date;
 }
 
 interface Abruf {
@@ -30,7 +28,7 @@ interface Abruf {
   marked: number;
 }
 
-interface PosteingangAnrufe {
+export interface PosteingangAbruf {
   abrufen: (tenantId: string, optionen: AbrufOptionen) => Promise<Abruf>;
 }
 
@@ -39,7 +37,6 @@ const OFFENE_ZULETZT = `(NOT $2 AND auswertung IS NOT DISTINCT FROM '${AUSWERTUN
 const LESEN_SQL = `WITH wahl AS (SELECT * FROM call WHERE ${OFFEN_BEDINGUNG} ORDER BY ${OFFENE_ZULETZT}, started_at COLLATE "C", seq LIMIT $3)
   SELECT wahl.*, (SELECT count(*)::int FROM call WHERE ${OFFEN_BEDINGUNG}) AS offen_anzahl
   FROM (SELECT 1) AS anker LEFT JOIN wahl ON true ORDER BY ${OFFENE_ZULETZT}, wahl.started_at COLLATE "C", wahl.seq`;
-const MARKIEREN_SQL = `UPDATE call SET inbox_seen_at = $1 WHERE tenant_id = $2 AND id = ANY($3) AND inbox_seen_at IS NULL RETURNING id`;
 const FEHLER = "[pg] posteingang lesen fehlgeschlagen:";
 
 const inAuswertung = (anruf: UebersetzbarerAnruf): boolean => anruf.auswertung === AUSWERTUNG.OFFEN;
@@ -58,29 +55,34 @@ function inboxEntryView(gespeichert: GespeicherterAnruf, uebersetzt: Uebersetzba
   };
 }
 
-export function macheAnrufePosteingangSql({ runner, schreiber, zeilenZuAnrufen }: Abhaengigkeiten): PosteingangAnrufe {
-  const gemeldet = <T>(verbindung: Laeufer, arbeit: (client: Verbindung) => Promise<T>): Promise<T> =>
-    verbindung.withClient(arbeit).catch((err: unknown) => {
+export function machePosteingangAbruf({ lesend, schreibend, posteingangGesehen }: Abhaengigkeiten): PosteingangAbruf {
+  const { aufgabenLesen } = macheAktionspunkteSql({ runner: lesend, schreiber: schreibend, findeAnrufZuKennung });
+  const lesen = async (tenantId: string, { includeSeen, limit }: AbrufOptionen) => {
+    try {
+      return await lesend.withClient((client) =>
+        imMandantenArbeit(client, { tenantId, fristMs: NUTZUNG_DB_FRIST_MS }, async () => {
+          const alle = GELESEN.parse((await client.query(LESEN_SQL, [tenantId, includeSeen, limit])).rows);
+          return { rows: alle.filter((zeile) => zeile.id), anzahl: alle[0]?.offen_anzahl ?? 0 };
+        }));
+    } catch (err) {
       console.error(FEHLER, fehlerText(err));
       throw err;
-    });
-  const lesen = (tenantId: string, { includeSeen, limit }: { includeSeen: boolean; limit: number }) =>
-    gemeldet(runner, (client) =>
-      imMandantenArbeit(client, { tenantId, fristMs: NUTZUNG_DB_FRIST_MS }, async () => {
-        const alle = GELESEN.parse((await client.query(LESEN_SQL, [tenantId, includeSeen, limit])).rows);
-        return { rows: alle.filter((zeile) => zeile.id), anzahl: alle[0]?.offen_anzahl ?? 0 };
-      }));
-  const markieren = (tenantId: string, ids: string[], atIso: string) =>
-    gemeldet(schreiber, (client) =>
-      imMandantenArbeit(client, { tenantId, fristMs: NUTZUNG_DB_FRIST_MS }, async () =>
-        MARKIERT.parse((await client.query(MARKIEREN_SQL, [atIso, tenantId, ids])).rows).map((zeile) => zeile.id)));
+    }
+  };
   return {
-    async abrufen(tenantId, { limit, includeSeen, offeneTexte, uebersetzen = unveraendert, uhr }) {
-      const gelesen = await lesen(tenantId, { includeSeen, limit });
+    async abrufen(tenantId, optionen) {
+      const { includeSeen, uebersetzen = unveraendert } = optionen;
+      const aufgaben = await aufgabenLesen(tenantId);
+      const offeneTexte = (callId: string): string[] =>
+        aufgaben
+          .filter((punkt) => punkt["callId"] === callId && !punkt["done"])
+          .reverse()
+          .map((punkt) => punkt.text);
+      const gelesen = await lesen(tenantId, optionen);
       const anrufe = zeilenZuAnrufen(gelesen.rows, [], []);
       const uebersetzt = new Map((await uebersetzen(anrufe)).map((call) => [call.id, call]));
       const zuMarkieren = includeSeen ? [] : anrufe.filter((call) => !inAuswertung(call)).map((call) => call.id);
-      const markiert = new Set(zuMarkieren.length > 0 ? await markieren(tenantId, zuMarkieren, uhr().toISOString()) : []);
+      const markiert = new Set(zuMarkieren.length > 0 ? await posteingangGesehen(tenantId, zuMarkieren, jetztDatum().toISOString()) : []);
       const entries = anrufe
         .filter((call) => includeSeen || inAuswertung(call) || markiert.has(call.id))
         .map((call) => inboxEntryView(call, uebersetzt.get(call.id) ?? call, offeneTexte(call.id)));
