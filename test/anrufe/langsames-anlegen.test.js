@@ -4,6 +4,7 @@ import { after, before, beforeEach, test } from "node:test";
 
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { LOCALES } from "../../src/i18n/locales.ts";
+import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { halteDatenbankAn, sucheUeberAlleKunden } from "../gemeinsam/datenbank-stoerung.js";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { vorspannMandantenUmgebung, vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
@@ -14,10 +15,12 @@ const GRENZE = { timeout: 60_000 };
 const KEINE_ANTWORT_NACH_MS = 15_000;
 const HTTP_OK = 200;
 const ANRUFER = "+12025557001";
+const ANGERUFENER = "+4930000000002";
 const STOERUNGSANSAGE = LOCALES.en.turnErrorSpeech;
 const NUMMERNSUCHE = sucheUeberAlleKunden("number");
 const SPEICHERN_BESTAETIGEN = { tabelle: "call", bei: "INSERT" };
 const ANRUF_SCHREIBEN = /^\s*INSERT INTO call\b/;
+const ZAEHLEN_IN_DER_NUTZUNG = /^\s*INSERT INTO usage\b/;
 const SCHREIBEN_NACH_DEM_SPEICHERN = /^\s*(INSERT INTO usage|UPDATE call)\b/;
 
 const BETREIBER = { id: BOOTSTRAP_TENANT_ID, nummer: OWNER_TEST_NUMBER.e164 };
@@ -25,7 +28,8 @@ const SCHREIBEN_HAENGT = { id: "t_schreiben_haengt", nummer: "+12025553301" };
 const SPAET_BESTAETIGT = { id: "t_spaet_bestaetigt", nummer: "+12025553302" };
 const DANACH_HAENGT = { id: "t_danach_haengt", nummer: "+12025553303" };
 const LANGSAM = { id: "t_anlegen_langsam", nummer: "+12025553304" };
-const KUNDEN = [SCHREIBEN_HAENGT, SPAET_BESTAETIGT, DANACH_HAENGT, LANGSAM];
+const ZAEHLEN_HAENGT = { id: "t_zaehlen_haengt", nummer: "+12025553305" };
+const KUNDEN = [SCHREIBEN_HAENGT, SPAET_BESTAETIGT, DANACH_HAENGT, LANGSAM, ZAEHLEN_HAENGT];
 const KUNDEN_IDS = KUNDEN.map(({ id }) => id);
 
 const umgebung = {};
@@ -36,6 +40,10 @@ before(async () => {
       ...vorspannMandantenUmgebung([...KUNDEN_IDS, BETREIBER.id]),
       MULTI_TENANT: "true",
       ELEVENLABS_AGENT_ID: "agent_langsames_anlegen",
+      ELEVENLABS_OUTBOUND_ENABLED: "false",
+      FAKE_ORIGINATE: "true",
+      PRECALL_BRIEFING_ENABLED: "false",
+      ALLOWED_COUNTRY_CODES: "+49,+1",
     },
     seed: seedState({
       tenants: [
@@ -43,6 +51,7 @@ before(async () => {
         ...KUNDEN_IDS.map((id) => ({ id, status: "active", idpSubject: `sub-${id}`, kycLevel: "card", ownerName: "Eve Example", country: "US", ...kontingentSaat() })),
       ],
       numbers: [BETREIBER, ...KUNDEN].map(({ id, nummer }) => vorspannSeedNummer({ tenantId: id, nummer })),
+      profiles: { [ZAEHLEN_HAENGT.id]: { maxCallsPerHour: null } },
     }),
     vorStart: [{ text: "UPDATE tenant SET abo_zustand = 'aktiv' WHERE id = ANY($1)", werte: [KUNDEN_IDS] }],
   });
@@ -56,13 +65,22 @@ async function rufeAn({ id, nummer }, wievielter = 1) {
   return { status: antwort.status, texml: await antwort.text() };
 }
 
+async function laesstAnrufen({ id }) {
+  const antwort = await abrufMitFrist(`${umgebung.srv.localUrl}/api/calls`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Internal-Tenant": id },
+    body: JSON.stringify({ to: ANGERUFENER, objective: "Test", opening_sentence: "Es geht um Folgendes: Test." }),
+  });
+  return { status: antwort.status, body: await antwort.json() };
+}
+
 beforeEach((t) => {
   t.after(() => umgebung.srv.stoeren.aufheben());
 });
 
-async function antwortWaehrendDieDatenbankHaengt(anruf) {
+async function antwortWaehrendDieDatenbankHaengt(anruf, wer = "der Anrufer") {
   const keineAntwort = once(AbortSignal.timeout(KEINE_ANTWORT_NACH_MS), "abort").then(() =>
-    assert.fail("der Anrufer soll eine Antwort bekommen, solange die Datenbank noch hängt, bekommen: keine"),
+    assert.fail(`${wer} soll eine Antwort bekommen, solange die Datenbank noch hängt, bekommen: keine`),
   );
   return Promise.race([anruf, keineAntwort]);
 }
@@ -155,6 +173,18 @@ test("Hängt die Datenbank direkt nach dem Speichern des Anrufs, wird er trotzde
   await umgebung.srv.warteBis(t, async () => (await gezaehlteAnrufeVon(DANACH_HAENGT)) > 0);
   assert.equal(await gezaehlteAnrufeVon(DANACH_HAENGT), 1);
   assert.deepEqual(await anrufeVon(DANACH_HAENGT), [{ status: "active", from_e164: ANRUFER, to_e164: DANACH_HAENGT.nummer }]);
+});
+
+test("Hängt bei einem ausgehenden Anruf nur das Zählen in der Nutzung, startet der Anruf für den Kunden trotzdem und zählt nach der Störung genau einmal", GRENZE, async (t) => {
+  const zaehlen = await datenbankHaengtBei(t, ZAEHLEN_IN_DER_NUTZUNG);
+
+  const { status, body } = await antwortWaehrendDieDatenbankHaengt(laesstAnrufen(ZAEHLEN_HAENGT), "der Kunde");
+  assert.equal(status, HTTP_OK, JSON.stringify(body));
+  await zaehlen.erreicht();
+  await zaehlen.antwortetWieder();
+
+  await umgebung.srv.warteBis(t, async () => (await gezaehlteAnrufeVon(ZAEHLEN_HAENGT)) > 0);
+  assert.equal(await gezaehlteAnrufeVon(ZAEHLEN_HAENGT), 1);
 });
 
 test("Dauert das Schreiben des Anrufs 3 Sekunden, wird er angenommen", GRENZE, async (t) => {
