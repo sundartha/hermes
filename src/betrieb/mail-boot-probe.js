@@ -12,9 +12,11 @@ async function pruefeUndMelde({ art, info, pruefen, log, logError }) {
     await pruefen();
     log(`[mail] ${art} konfiguriert (${info}) - Verbindung/Anmeldung ok`);
   } catch (err) {
+    const code = Reflect.get(Object(err), "code") ?? "?";
+    const name = Reflect.get(Object(err), "name");
     logError(
       `[mail] ${art} konfiguriert (${info}) - Verbindung/Anmeldung fehlgeschlagen ` +
-        `(code=${err.code ?? "?"}, name=${err.name})`,
+        `(code=${String(code)}, name=${String(name)})`,
     );
   }
 }
@@ -24,7 +26,7 @@ export async function probeMailBoot(
   { _nodemailer = nodemailer, _fetch = anfrage, log = console.log, logError = console.error } = {},
 ) {
   const { brevoApiKey, smtpHost, smtpPort, mailFrom } = config.mail;
-  const von = `from=${mailFrom || "fehlt"}`;
+  const von = `from=${mailFrom === "" ? "fehlt" : mailFrom}`;
 
   if (brevoApiKey) {
     await pruefeUndMelde({
@@ -37,7 +39,7 @@ export async function probeMailBoot(
   } else if (smtpHost) {
     await pruefeUndMelde({
       art: "SMTP",
-      info: `host=${smtpHost}:${smtpPort}, ${von}`,
+      info: `host=${smtpHost}:${String(smtpPort)}, ${von}`,
       pruefen: () => buildTransporter(config, _nodemailer).verify(),
       log,
       logError,

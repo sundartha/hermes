@@ -26,7 +26,7 @@ export function makeSmtpMailer(config, { _nodemailer = nodemailer } = {}) {
         ...(html && { html }),
         ...(anhang && { attachments: [{ filename: anhang.name, content: anhang.inhalt, encoding: "base64" }] }),
       });
-      return { messageId: info.messageId ?? null };
+      return { messageId: info.messageId };
     },
   };
 }
