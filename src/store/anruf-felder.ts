@@ -5,7 +5,6 @@ import {
   type Transkriptzeile,
   BRIDGE_STATE,
   E164,
-  WEBHOOK_ANCHOR_HISTORY,
   bestaetigteZeitzoneAus,
   bridgeStateOf,
   isTelnyxSipCallId,
@@ -28,11 +27,6 @@ export interface Feldaenderung {
 
 export interface Bindung extends Feldaenderung {
   bound: boolean;
-}
-
-export interface GehalteneBindung {
-  conversationId: string;
-  boundAt: Date | null;
 }
 
 interface ErfassteFelder {
@@ -126,16 +120,6 @@ export const recordActualSender: Feldregel<{ e164?: Leerbar<string>; source: str
   return { call, changed: true };
 };
 
-export const recordWebhookAnchors: Feldregel<string[]> = (bestand, callId, anchors) => {
-  const call = getCall(bestand, callId);
-  if (!call) return { call, changed: false };
-  const bekannt = call.webhookAnchors;
-  const neu = anchors.filter((anker) => !bekannt.includes(anker));
-  if (neu.length === 0) return { call, changed: false };
-  call.webhookAnchors = [...bekannt, ...neu].slice(-WEBHOOK_ANCHOR_HISTORY);
-  return { call, changed: true };
-};
-
 export const recordProviderCollectedFields: Feldregel<ErfassteFelder> = (bestand, callId, felder) =>
   ueberschreibe(bestand, callId, {
     appointmentDate: felder.appointmentDate ?? null,
@@ -163,15 +147,11 @@ export function bindInboundElConversation(
   const call = getCall(bestand, callId);
   const unveraendert = { call, changed: false, bound: false };
   const gebundenUm = kanonischerIsoZeitpunkt(nowIso);
-  if (typeof conversationId !== "string" || conversationId === "" || gebundenUm === null) return unveraendert;
+  if (!call || typeof conversationId !== "string" || conversationId === "" || gebundenUm === null) return unveraendert;
   const zustand = bridgeStateOf(call);
-  if (zustand === BRIDGE_STATE.GEBUNDEN) return { ...unveraendert, bound: call?.elevenlabsConversationId === conversationId };
-  if (!call || zustand !== BRIDGE_STATE.WARTET) return unveraendert;
+  if (zustand === BRIDGE_STATE.GEBUNDEN) return { ...unveraendert, bound: call.elevenlabsConversationId === conversationId };
+  if (zustand !== BRIDGE_STATE.WARTET) return unveraendert;
   call.elevenlabsConversationId = conversationId;
   call.elBoundAt = gebundenUm;
   return { call, changed: true, bound: true };
-}
-
-export function uebernehmeGehalteneBindung(call: GespeicherterAnruf, { conversationId, boundAt }: GehalteneBindung): void {
-  Object.assign(call, { elevenlabsConversationId: conversationId, elBoundAt: boundAt?.toISOString() ?? null });
 }

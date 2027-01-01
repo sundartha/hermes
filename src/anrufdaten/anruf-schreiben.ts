@@ -7,7 +7,6 @@ import type { Anrufbestand, Feldaenderung, Laeufer, Schreibreihe } from "./typen
 
 const ZEILE_VORHANDEN_SQL = `SELECT 1 FROM call WHERE tenant_id = $1 AND id = $2`;
 const ABFRAGE_SQL = `UPDATE call SET consult_polled_at_ms = $3 WHERE tenant_id = $1 AND id = $2`;
-const WEBHOOK_ANKER_SQL = `UPDATE call SET webhook_anchors = $3 WHERE tenant_id = $1 AND id = $2`;
 const FEHLERSERIE_SQL =
   "UPDATE call SET permanent_fehler_serie = CASE WHEN $3::boolean THEN permanent_fehler_serie + 1 ELSE 0 END WHERE tenant_id = $1 AND id = $2 AND status = 'active' AND ($3::boolean OR permanent_fehler_serie <> 0) RETURNING permanent_fehler_serie";
 const einmalSql = (spalte: string): string => `UPDATE call SET ${spalte} = $3 WHERE tenant_id = $1 AND id = $2 AND ${spalte} IS NULL`;
@@ -43,7 +42,6 @@ interface AnrufMarken {
   recordAnsweredUnclearReason: (callId: string, grund: string | null | undefined) => Gespeichert;
   recordBridgedAt: (callId: string, zeitpunkt: string | null | undefined) => Gespeichert;
   recordElDetectorCounts: (callId: string, zaehlung: Detektorzahlen | null | undefined) => Gespeichert;
-  recordWebhookAnchors: (callId: string, anker: string[]) => Gespeichert;
   markBilled: (callId: string) => Gespeichert;
   markInboxEntry: (callId: string, gehoertHinein: boolean) => Gespeichert;
   noteConsultPoll: (callId: string) => Promise<void>;
@@ -120,13 +118,6 @@ export function macheAnrufMarken({
           werte: (call) => [JSON.stringify(call.elDetectorCounts)],
         }),
       ),
-    recordWebhookAnchors: (callId, anker) =>
-      marke({
-        callId,
-        sql: WEBHOOK_ANKER_SQL,
-        aendern: (bestand, id) => regeln.recordWebhookAnchors(bestand, id, anker),
-        werte: (call) => [JSON.stringify(call.webhookAnchors)],
-      }),
     markBilled: (callId) => marke({ callId, sql: einmalSql("billed_at"), aendern: regeln.markBilled, werte: (call) => [call.billedAt] }),
     markInboxEntry: (callId, gehoertHinein) =>
       marke({

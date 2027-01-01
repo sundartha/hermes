@@ -3,12 +3,12 @@ import { z } from "zod";
 import { type GespeicherterAnruf, BESTAETIGTE_ZEITZONE_PAARE } from "../begriffe/eingang.ts";
 import { anrufFelder as regeln, imMandantenArbeit } from "../store/eingang.js";
 import type { AnrufZeileAendern, Feld, Spaltenpaar } from "./anruf-zeile-aendern-sql.ts";
-import type { Bindung, Feldaenderung, Feldregel, GehalteneBindung, Verbindung, WacheRegister } from "./typen.ts";
+import type { Bindung, Feldaenderung, Feldregel, Verbindung, WacheRegister } from "./typen.ts";
 
-const KONVERSATION_SPEICHERN_SQL = `WITH vorher AS (SELECT elevenlabs_conversation_id AS id, el_bound_at AS bound_at FROM call WHERE tenant_id = $1 AND id = $2),
+const KONVERSATION_SPEICHERN_SQL = `WITH vorher AS (SELECT elevenlabs_conversation_id AS id FROM call WHERE tenant_id = $1 AND id = $2),
   neu AS (UPDATE call SET elevenlabs_conversation_id = $3, el_bound_at = COALESCE(el_bound_at, $4) WHERE tenant_id = $1 AND id = $2 AND status = 'active' AND (elevenlabs_conversation_id IS NULL OR elevenlabs_conversation_id = $3) RETURNING 1)
-  SELECT (SELECT count(*) FROM neu)::int AS geschrieben, vorher.id, vorher.bound_at FROM vorher`;
-const KONVERSATION_ZEILEN = z.array(z.object({ geschrieben: z.number(), id: z.string().nullable(), bound_at: z.date().nullable() }));
+  SELECT (SELECT count(*) FROM neu)::int AS geschrieben, vorher.id FROM vorher`;
+const KONVERSATION_ZEILEN = z.array(z.object({ geschrieben: z.number(), id: z.string().nullable() }));
 
 const ERFASSTE_FELDER: readonly Spaltenpaar[] = [
   ["appointment_date", "appointmentDate"],
@@ -19,7 +19,7 @@ const ERFASSTE_FELDER: readonly Spaltenpaar[] = [
 const UEBERGABE_RUECKFALL: readonly Spaltenpaar[] = [["el_fallback_at", "elFallbackAt"]];
 
 type Gebunden = Pick<GespeicherterAnruf, "id" | "tenantId" | "elevenlabsConversationId" | "elBoundAt">;
-type Speicherstand = "gespeichert" | "nicht-geschrieben" | GehalteneBindung;
+type Speicherstand = "gespeichert" | "nicht-geschrieben" | Pick<GespeicherterAnruf, "elevenlabsConversationId">;
 
 interface Abhaengigkeiten {
   wache: WacheRegister;
@@ -93,14 +93,14 @@ function konversationSpeichern(client: Verbindung, call: Gebunden): Promise<Spei
     const gehalten = KONVERSATION_ZEILEN.parse(rows)[0];
     if (gehalten?.geschrieben === 1) return "gespeichert";
     if (!gehalten?.id || gehalten.id === call.elevenlabsConversationId) return "nicht-geschrieben";
-    return { conversationId: gehalten.id, boundAt: gehalten.bound_at };
+    return { elevenlabsConversationId: gehalten.id };
   });
 }
 
 function macheBindung({ wache, schreibeMitVerbindung }: Abhaengigkeiten): AnrufFelder["bindInboundElConversation"] {
   async function speichern(call: GespeicherterAnruf, neu: Gebunden): Promise<boolean> {
     const stand = await schreibeMitVerbindung(neu.id, (client) => konversationSpeichern(client, neu));
-    if (typeof stand === "object") regeln.uebernehmeGehalteneBindung(call, stand);
+    if (typeof stand === "object") Object.assign(call, stand);
     else if (stand === "gespeichert") Object.assign(call, neu);
     wache.nachfuehren(call);
     return typeof stand !== "object";

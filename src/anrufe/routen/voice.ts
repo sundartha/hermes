@@ -149,7 +149,6 @@ interface Speicher extends Endespeicher {
   anrufstartMarker: Leitungsspeicher["anrufstartMarker"];
   markInboundElFallback: (callId: string, zeitpunkt: string) => unknown;
   numberRecordByE164: (e164: string) => Promise<NummernBeleg | null | undefined>;
-  recordWebhookAnchors: (callId: unknown, anchors: string[]) => unknown;
 }
 
 interface Ereignisse {
