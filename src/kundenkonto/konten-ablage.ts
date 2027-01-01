@@ -202,7 +202,7 @@ export function newestAccountIfUnanimousEmail(konten: readonly Adresse[]): Adres
   return { sub: newest.sub, email: newest.email };
 }
 
-export function makeAccounts(runner: Laeufer, { defaultCountry = "", willkommenVormerken }: Einstellungen = {}): Kontenablage {
+export function makeAccounts(runner: Laeufer, { defaultCountry, willkommenVormerken }: Einstellungen = {}): Kontenablage {
   const anlage: Anlage = {
     geo: tenantGeoForCountry(resolveOnboardCountry({ fallbackCountry: defaultCountry })),
     willkommenVormerken,
