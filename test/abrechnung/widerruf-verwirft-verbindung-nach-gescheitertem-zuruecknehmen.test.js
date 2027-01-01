@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { Router } from "express";
 
 import { mountWiderruf } from "../../src/billing/eingang.ts";
-import { makeLoginBremse } from "../../src/store/eingang.js";
+import { makeLoginBremse } from "../../src/kundenkonto/eingang.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { WEB_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import { runnerMitAbrissBeimZuruecknehmen } from "../helpers/abriss-beim-zuruecknehmen.js";

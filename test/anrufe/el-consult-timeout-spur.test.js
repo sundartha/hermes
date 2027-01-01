@@ -12,7 +12,7 @@ process.env.IN_CALL_CONSULT_ENABLED = "true";
 
 const { makeElevenLabsWebhookRoutes } = await import("../../src/anrufe/routen/webhooks-elevenlabs.ts");
 const { CONSULT_RESULT, makeAnrufAenderungen, makeConsultRaised } = await import("../../src/consult/eingang.ts");
-const { makeDurableAudit } = await import("../../src/store/eingang.js");
+const { makeDurableAudit } = await import("../../src/kundenkonto/eingang.ts");
 const ops = await import("../../src/store/state-ops.js");
 const { CONSULT_TIMEOUT_REASON } = await import("../../src/begriffe/rueckfrage.ts");
 const { config } = await import("../../src/config.ts");
