@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 
 import { billThunk, hangUpAction, makeCallLifecycle } from "../../src/anrufe/eingang.ts";
 import { fruehwarnung } from "../../src/routes/intern-anrufe-laufend.js";
-import { cappedEndedAtMs, classifyCallTime } from "../../src/store/state-ops.js";
+import { cappedEndedAtMs, classifyCallTime } from "../../src/begriffe/eingang.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { andereInstanzSchreibtZuerst, lesenDesAnrufs } from "../gemeinsam/datenbank-stoerung.js";
 import { neueAbrechnungsverfolgung } from "../helpers/abrechnungsverfolgung.js";
