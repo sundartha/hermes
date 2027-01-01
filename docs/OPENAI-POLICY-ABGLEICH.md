@@ -819,7 +819,7 @@ src/anrufe/call-finish.ts#finishCall | if (call.status !== "completed" || !call.
 src/anrufe/call-finish.ts#finishCall | return;
 src/anrufe/call-finish.ts#finishCall | if (uebergabeGescheitert(call)) {
 src/anrufe/routen/api-calls.ts#router.post("/api/calls/:id/cancel") | status: "cancelled"
-src/elevenlabs/outbound.js#finishFromConversation | billThunk(finishCall, store, callId)
+src/elevenlabs/gespraech-beenden.ts#macheGespraechBeenden | beendeAnruf({ id: callId }, grund, { store, finishCall, terminateAndBillCall, billThunk })
 src/mcp/mcp-tools.js#pickCallStatus.last_transcript_lines | last_transcript_lines: c.transcript
 src/mcp/mcp-tools.js#pickCallStatus.last_transcript_lines | .slice(-LAST_TRANSCRIPT_LINES)
 src/mcp/mcp-tools.js#callStatusResult | pickCallStatus(call_id, c, loc.mcp)

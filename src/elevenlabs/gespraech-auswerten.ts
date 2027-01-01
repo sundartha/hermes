@@ -1,5 +1,6 @@
 import {
   ANBIETER_GESPRAECH_DONE,
+  type AnrufZustand,
   type GespeicherterAnruf,
   anbieterAbbruchGrund,
   busyAware,
@@ -51,7 +52,7 @@ export function collectedFieldsOf(conversation: ConvaiGespraech): ErhobeneFelder
 
 export const roleOf = (role: unknown): string => (role === AGENT_ROLE ? AGENT_ROLE : CALLER_ROLE);
 
-const endStatusOf = (conversation: ConvaiGespraech): string =>
+const endStatusOf = (conversation: ConvaiGespraech): AnrufZustand =>
   conversation.status === ANBIETER_GESPRAECH_DONE ? CALL_COMPLETED : CALL_FAILED;
 
 const anchorFromProviderDuration = (answeredAtIso: string): Anker => ({
@@ -95,7 +96,7 @@ export function endeEntscheidung(
   call: Pick<GespeicherterAnruf, "direction"> | null,
   vorlaeufig: Anker,
   conversation: ConvaiGespraech,
-): { grund: string | null; status: string } {
+): { grund: string | null; status: AnrufZustand } {
   const endeGrund = endeGrundFuer(vorlaeufig, conversation);
   const abbruch = call?.direction === "outbound" && !endeGrund ? anbieterAbbruchGrund(conversation) : null;
   const grund = endeGrund ?? abbruch;
