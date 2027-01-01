@@ -2,10 +2,12 @@ import { APPROVERS } from "../github.mjs";
 import { Abbruch } from "./ausgabe.mjs";
 
 const HTTP_OK = 200;
-export const STAGING_LAEUFE = "/actions/workflows/staging.yml/runs";
+const STAGING_LAEUFE = "/actions/workflows/staging.yml/runs";
 const STAGING_JOB = "Staging abwarten und prüfen";
 const STAGING_PRUEFSCHRITT = "Staging abwarten und prüfen (Proben in tools/deploy-weg/staging.mjs)";
-const LAEUFE_JE_COMMIT = "100";
+const LAEUFE_JE_SEITE = 100;
+const LAEUFE_SEITEN_HOECHSTENS = 5;
+export const LAEUFE_HOECHSTENS = LAEUFE_JE_SEITE * LAEUFE_SEITEN_HOECHSTENS;
 const LAUF_SEITE = "20";
 const GEBAUT = ["success", "failure"];
 
@@ -29,6 +31,15 @@ export async function jobGelaufen(github, laufId) {
   return status === HTTP_OK && jobs.some((job) => job?.name === STAGING_JOB && GEBAUT.includes(job.conclusion));
 }
 
+export async function* stagingLaeufeAufMaster(github) {
+  for (let seite = 1; seite <= LAEUFE_SEITEN_HOECHSTENS; seite++) {
+    const filter = new URLSearchParams({ branch: "master", status: "completed", per_page: String(LAEUFE_JE_SEITE), page: String(seite) });
+    const antwort = await github.lesen(STAGING_LAEUFE + "?" + filter.toString());
+    yield antwort;
+    if (antwort.daten?.workflow_runs?.length !== LAEUFE_JE_SEITE) return;
+  }
+}
+
 function listeOderAbbruch({ status, daten }, name) {
   if (status !== HTTP_OK) throw new Abbruch("staging_lauf", status);
   if (!Array.isArray(daten?.[name])) throw new Abbruch("staging_lauf");
@@ -36,7 +47,7 @@ function listeOderAbbruch({ status, daten }, name) {
 }
 
 export async function stagingLaeufe(github, commit) {
-  const filter = new URLSearchParams({ head_sha: commit, status: "completed", per_page: LAEUFE_JE_COMMIT });
+  const filter = new URLSearchParams({ head_sha: commit, status: "completed", per_page: String(LAEUFE_JE_SEITE) });
   const laeufe = listeOderAbbruch(await github.lesen(STAGING_LAEUFE + "?" + filter.toString()), "workflow_runs");
   const mitJobs = [];
   for (const { id } of laeufe) mitJobs.push({ jobs: listeOderAbbruch(await jobsLesen(github, id), "jobs") });
@@ -52,4 +63,17 @@ export function stagingUrteil(laeufe) {
   const neuestes = laeufe.map(pruefungsErgebnis).find((ergebnis) => GEBAUT.includes(ergebnis));
   if (neuestes === undefined) return "kein_beweis";
   return neuestes === "success" ? "gruen" : "rot";
+}
+
+export async function neuesterGruenerCommit(github) {
+  const rot = new Set();
+  for await (const antwort of stagingLaeufeAufMaster(github)) {
+    for (const { id, head_sha: commit } of listeOderAbbruch(antwort, "workflow_runs")) {
+      if (rot.has(commit)) continue;
+      const urteil = stagingUrteil([{ jobs: listeOderAbbruch(await jobsLesen(github, id), "jobs") }]);
+      if (urteil === "gruen") return commit;
+      if (urteil === "rot") rot.add(commit);
+    }
+  }
+  return null;
 }

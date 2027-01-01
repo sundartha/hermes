@@ -29,6 +29,8 @@ const ABBRUCH_ANTWORTEN = Object.freeze({
   409: () => [409, { message: "deploy is not cancelable" }],
   500: () => [500, { message: "internal server error" }],
   "gar nicht": () => null,
+  "200, Deploy schon live": (deploy) => [200, { ...deploy, status: "live" }],
+  "200, Deploy noch im Bau": (deploy) => [200, { ...deploy, status: "build_in_progress" }],
 });
 
 function antworten(antwort, ergebnis) {
@@ -63,7 +65,7 @@ function auftragsAblauf({ antwort = "201 mit Kennung", sichtbarNachMinuten = 0, 
 }
 
 export async function renderUndProduktion(t, welt) {
-  const { live, healthz, uhr = STEHENDE_UHR, dienste = Object.keys(DIENSTE), auftrag, website, weitereDeploys = [], gestoert, gestoertAbMinute = 0, beiAuftrag = () => {}, abweichend = {}, werkzeugliste, alteInstanzMinuten = 0 } = welt;
+  const { live, liveDeploys = {}, healthz, uhr = STEHENDE_UHR, dienste = Object.keys(DIENSTE), auftrag, website, weitereDeploys = [], gestoert, gestoertAbMinute = 0, beiAuftrag = () => {}, abweichend = {}, werkzeugliste, alteInstanzMinuten = 0 } = welt;
   const ablaeufe = { [SERVER]: auftragsAblauf(auftrag), [WEBSITE]: auftragsAblauf(website) };
   const auftraege = [];
   const verlauf = [];
@@ -99,7 +101,7 @@ export async function renderUndProduktion(t, welt) {
     schreibend(`Abbruch ${id} nach ${minuteSeit(neu?.seit ?? beginn)} Minuten`);
     if (id !== neu?.id) return NICHT_GEFUNDEN;
     const { abbruchAntwort } = ablaeufe[name];
-    if (abbruchAntwort !== undefined) return ABBRUCH_ANTWORTEN[abbruchAntwort]();
+    if (abbruchAntwort !== undefined) return ABBRUCH_ANTWORTEN[abbruchAntwort](neuerDeploy(name));
     neu.abgebrochen = true;
     return [200, neuerDeploy(name)];
   }
@@ -109,7 +111,7 @@ export async function renderUndProduktion(t, welt) {
   }
 
   function deploysListen(name) {
-    const bisher = { id: BISHERIGE_DEPLOYS[name], minute: EIN_TAG_VORHER, commit: live, trigger: "manual", status: neuerStatus(name) === "live" ? "deactivated" : "live" };
+    const bisher = { id: BISHERIGE_DEPLOYS[name], minute: EIN_TAG_VORHER, commit: live, trigger: "manual", status: neuerStatus(name) === "live" ? "deactivated" : "live", ...liveDeploys[name] };
     const fremde = weitereDeploys.filter(({ dienst = SERVER }) => dienst === name);
     const weitere = [bisher, ...fremde].map(weitererDeploy).filter(({ seit }) => seit <= uhr.jetzt());
     const neu = neue.get(name);

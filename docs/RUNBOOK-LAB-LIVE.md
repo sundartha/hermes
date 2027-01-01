@@ -2,8 +2,8 @@
 
 Zweck: Jede Aenderung geht ueber einen Pull Request auf `master`. Nach dem
 Merge prueft der Workflow `staging` den Staging-Dienst; die Produktion
-bekommt einen Commit per Handstart im Render-Dashboard, nachdem der
-`staging`-Lauf dieses Commits gruen war. Der Branch `staging` wird nicht mehr
+bekommt einen Commit ueber den Workflow `ausrollen`, den ein Mensch startet,
+nachdem der `staging`-Lauf dieses Commits gruen war. Der Branch `staging` wird nicht mehr
 benutzt.
 
 ## Services (Render)
@@ -11,15 +11,15 @@ benutzt.
 | Rolle | Service | Quelle | Deploy |
 |---|---|---|---|
 | Staging (Gateway) | `hermes-staging` (Plan: im Render-Dashboard) | `master` | gebaut vom Workflow `staging` ueber die Render-API (`staging-bauen` in `tools/deploy-weg.mjs`); Auto-Deploy bei Render aus (im Dashboard nachgesehen am 2026-12-23) |
-| Produktion (Gateway) | `Hermes` (srv-d8m0fhflk1mc73bno570, Plan `0.5c-512mb` laut `render.yaml`) | `master` | nur per Handstart des Commits im Render-Dashboard nach gruenem Handstart-Lauf von `staging` (Auto-Deploy bei Render aus) |
+| Produktion (Gateway) | `Hermes` (srv-d8m0fhflk1mc73bno570, Plan `0.5c-512mb` laut `render.yaml`) | `master` | nur von Hand ueber den Workflow `ausrollen` nach gruenem Staging-Lauf ("Ablauf", Schritt 4); Auto-Deploy bei Render aus |
 | Labor (Website) | `hermes-web-staging` (srv-d93r4jnlk1mc739s504g) | `master` | gebaut vom Workflow `staging`; dazu baut Render selbst bei jedem Commit (Auto-Deploy "On Commit", im Dashboard nachgesehen am 2026-12-23; umstellen: "Auto-Deploy bei Render") |
-| Website live | `hermes-web` (srv-d8tbfghkh4rs73bs63pg) | `master` | nur per Handstart im Render-Dashboard; Auto-Deploy bei Render aus (seit dem 2026-12-24) |
+| Website live | `hermes-web` (srv-d8tbfghkh4rs73bs63pg) | `master` | nur von Hand ueber den Workflow `ausrollen`, zusammen mit `Hermes`; Auto-Deploy bei Render aus (seit dem 2026-12-24) |
 
 Die Adressen und die Dienst-ID sind oeffentlich und stehen fest in den
 Workflows, nicht als GitHub-Variablen: `STAGING_URL` =
 `https://hermes-staging-erpv.onrender.com` (staging.yml), `PRODUKTION_URL` =
-`https://app.sundartha.com` und `RENDER_SERVICE_ID` =
-`srv-d8m0fhflk1mc73bno570` (notfall.yml). Aendert sich einer dieser Werte, geht
+`https://app.sundartha.com` (notfall.yml, ausrollen.yml) und
+`RENDER_SERVICE_ID` = `srv-d8m0fhflk1mc73bno570` (notfall.yml). Aendert sich einer dieser Werte, geht
 die Aenderung als Pull Request in die Workflow-Datei. Beide Dienste melden
 unter `/healthz` den Commit, der gerade laeuft.
 
@@ -35,7 +35,7 @@ Server oder passt es nicht zum Muster, lehnt die Produktion die Anfragen von
 
 Der Gateway baut und serviert das Website-Build mit (`app.sundartha.com`).
 Eine Aenderung unter `apps/web/` geht deshalb auch mit dem naechsten
-Produktions-Deploy (Handstart im Render-Dashboard) hinaus.
+Produktions-Deploy (Workflow `ausrollen`) hinaus.
 
 Das Labor traegt `X-Robots-Tag: noindex` (kein SEO-Leak) und spiegelt die
 Live-CSP (`default-src 'self'; script-src 'self'; ...`) — was im Labor
@@ -72,27 +72,76 @@ ohne die Var bricht der Build ab).
    - meldet Staging schon einen neueren master-Commit, endet der Lauf rot
      ("ueberholt"). Kommen zwei Merges kurz hintereinander, bricht der
      aeltere Lauf ab; in die Produktion geht dann nur der neuere Commit.
-4. **Produktions-Deploy** (nur Antonio20045 oder jonas986): Nach einem gruenen
-   Handstart-Lauf (`workflow_dispatch`, ohne `alarmprobe`) von `staging` fuer genau den
-   Commit, den Staging zeigt, startet der Deploy von Hand im
-   Render-Dashboard -> `Hermes` -> "Manual Deploy" -> den Commit
-   waehlen (nur von `master`, siehe unten). "Manual Deploy" nimmt die bei Render gespeicherten Werte, nicht die
-   aus `render.yaml`: Zeigt der Diff aus "Einen Wert der Produktion aendern"
-   eine noch nicht freigegebene Aenderung, zuerst diesen Abschnitt gehen, dann
-   ausliefern. Ausgenommen ist der Verbindungsverteiler: Ohne ihn spricht Hermes
-   direkt mit der Datenbank, er darf offen bleiben und wird nur nach
-   "Verbindungsverteiler einschalten" freigegeben. Danach mit `/healthz` pruefen, dass die Produktion den Commit
-   meldet. Der gruene Lauf prueft keinen echten Anruf: Ob Anrufe
-   funktionieren, sagt er nicht. Vor dem ersten Produktions-Deploy, der Stripe Tax im Checkout
-   enthaelt, die Checkliste in `docs/RUNBOOK-STRIPE-LIVE.md`, Abschnitt
-   "Stripe Tax", abhaken. Ein laufender Anruf bricht den Deploy auch beim Umschalten
-   (`update_in_progress`) nicht ab, kann aber gekappt werden: Die Produktion
-   laeuft mit zwei Instanzen, #3375 (Anrufe ueberleben den Deploy ueber mehrere
-   Instanzen) ist aber weiter offen.
+4. **Produktions-Deploy** (nur Antonio20045 oder jonas986): Der Workflow
+   `ausrollen` bringt `Hermes` und `hermes-web` auf denselben Commit, prueft
+   danach die Produktion und meldet das Ergebnis in Slack.
+   - **Vorher:** Zeigt der Diff aus "Einen Wert der Produktion aendern" eine
+     noch nicht freigegebene Aenderung, zuerst diesen Abschnitt gehen: Ein
+     Deploy nimmt die bei Render gespeicherten Werte, nicht die aus
+     `render.yaml`. Ausgenommen ist der Verbindungsverteiler: Ohne ihn spricht
+     Hermes direkt mit der Datenbank, er darf offen bleiben und wird nur nach
+     "Verbindungsverteiler einschalten" freigegeben. Vor dem ersten
+     Produktions-Deploy, der Stripe Tax im Checkout enthaelt, die Checkliste in
+     `docs/RUNBOOK-STRIPE-LIVE.md`, Abschnitt "Stripe Tax", abhaken.
+   - **Starten:** GitHub -> Actions -> `ausrollen` -> "Run workflow" auf
+     `master`. Das Feld fuer den Commit leer lassen: Dann nimmt der Ablauf den
+     neuesten Commit auf `master` mit gruenem Staging-Lauf. Oder einen Commit
+     mit 40 Zeichen eintragen. Danach im Lauf die Umgebung `produktion`
+     freigeben ("Review deployments" -> "Approve and deploy").
+   - **Bestimmten Stand geprueft?** Dann genau diesen Commit eintragen, zum
+     Beispiel nach dem Hoertest (Schritt 5) oder dem Diff aus "Vorher". Beim
+     leeren Feld waehlt der Ablauf erst nach der Freigabe, und inzwischen kann
+     ein neuerer Commit gruen sein.
+   - **Was er ablehnt**, bevor Render einen Auftrag bekommt: einen Commit, der
+     nicht auf `master` steht, dessen letzter Staging-Lauf mit Pruefung nicht
+     gruen war oder der aelter ist als die Produktion. Ebenso, solange bei
+     einem der beiden Dienste noch ein Deploy laeuft. Ein Staging-Lauf mit
+     `absichtlich_rot` sperrt den Commit bis zum naechsten gruenen.
+   - **Loeschende Migration:** Loescht oder benennt eine Migration Tabellen oder
+     Spalten um, haelt der Ablauf an und nennt die Dateien. Das Haekchen nur
+     setzen, wenn der Code, der jetzt in der Produktion laeuft (Commit aus
+     `/healthz`), das Geloeschte weder liest noch schreibt. Im Zweifel zuerst
+     einen Stand ausrollen, der es nicht mehr benutzt. Das Haekchen gilt nur
+     zusammen mit einem eingetragenen Commit.
+   - **Ergebnis in Slack:** Es nennt den Commit, was live ist, das Ergebnis der
+     Pruefung und den Lauf. Zurueck rollt der Ablauf nie von selbst.
+     - "Nicht ausgerollt": Den Grund nennt der Lauf.
+     - "Unklar, ob ausgerollt": Bei Render nachsehen, ob der Deploy von `Hermes`
+       noch laeuft oder schon live ist.
+     - "Nur der Server ist ausgerollt": `hermes-web` von Hand mit demselben
+       Commit ausrollen ("Website live bringen"), auch wenn die Website gar
+       keinen Auftrag bekam. Ein neuer Lauf wuerde auch den Server neu
+       ausliefern und koennte Gespraeche kappen.
+     - Abweichungen: Den Lauf lesen und bei einem Schaden nach Schritt 6
+       zurueckrollen.
+   - **Nach einem roten Ausrollen den Agenten pruefen:** Der ElevenLabs-Agent
+     wird vor dem Start des neuen Codes uebertragen. Scheitert der Deploy danach,
+     laeuft der neue Agent mit dem alten Code. Hat sich
+     `elevenlabs/agent_configs/produktion.json` geaendert, den Commit noch einmal
+     ausrollen, den `/healthz` meldet. Steht er nicht auf `master`, geht das nur
+     von Hand bei Render.
+   - **Ein echter Anruf wird nicht geprueft**, weder auf Staging noch danach. Ob
+     Anrufe funktionieren, sagt ein gruener Lauf nicht.
+   - **Laufende Anrufe:** Ein Anruf bricht den Deploy auch beim Umschalten
+     (`update_in_progress`) nicht ab, kann aber gekappt werden: Die Produktion
+     laeuft mit zwei Instanzen, #3375 (Anrufe ueberleben den Deploy ueber mehrere
+     Instanzen) ist aber weiter offen.
+   - **Website:** Sie geht immer auf den gewaehlten Commit, auch wenn sie vorher
+     einen neueren hatte.
+   - **Ersatz: Handstart bei Render.** Nur wenn GitHub ausfaellt oder `/healthz`
+     der Produktion einen Schaden meldet und der Ablauf deshalb den laufenden
+     Stand nicht lesen kann. Bei einem Schaden zuerst Schritt 6 erwaegen.
+     Render-Dashboard -> `Hermes` -> "Manual Deploy" -> den Commit waehlen,
+     danach ebenso `hermes-web`. Render prueft nichts davon: Selbst nachsehen,
+     dass der Commit auf `master` steht (naechster Punkt), sein Staging-Lauf gruen
+     war, er nicht aelter ist als die Produktion und keine Migration etwas
+     loescht, das die laufende Version noch liest. Danach mit `/healthz` pruefen,
+     dass die Produktion den Commit meldet, und die Probe aus
+     `docs/RUNBOOK-AUTH-REVIEW.md` fahren.
    - **Nur von `master`:** In die Produktion (`Hermes` und `hermes-web`) geht
-     nur ein Commit, der in `master` enthalten ist, auch wenn es eilt. Render
-     nimmt jeden Commit des Repos an, und der Workflow `staging` laesst sich auf
-     jedem Branch starten. Deshalb vorher pruefen:
+     nur ein Commit, der in `master` enthalten ist, auch wenn es eilt. `ausrollen`
+     prueft das selbst. Render nimmt beim Handstart jeden Commit des Repos an,
+     deshalb dort vorher pruefen:
      `git fetch origin && git merge-base --is-ancestor <Commit> origin/master && echo "auf master"`.
      Erscheint "auf master" nicht, geht der Commit nicht live.
      - Darf etwas auf `master` noch nicht sichtbar sein, steht es dort
@@ -112,8 +161,11 @@ ohne die Var bricht der Build ab).
 5. **Hoertest:** Aendert ein Deploy den Prompt, die Sprach-Bausteine oder die
    Agent-Datei, vorher einen Testanruf ueber Staging machen: klingt der
    Agent richtig, sagt er das Richtige, in der richtigen Sprache und Stimme?
-   Erst danach den Handstart aus Schritt 4.
+   Erst danach nach Schritt 4 ausrollen und genau diesen Commit eintragen.
 6. **Rollback:**
+   - **Vorher `ausrollen` anhalten:** Einen laufenden oder wartenden Lauf von
+     `ausrollen` auf GitHub abbrechen. Einen schon beauftragten Deploy stoppt das
+     nicht, deshalb bei Render nachsehen und ihn dort abbrechen.
    - Workflow `notfall` mit `zurueckrollen` (Anrufpause und Aufwecken wie im
      Workflow beschrieben), oder Render-Dashboard -> `Hermes` ->
      Deploys -> den frueheren Deploy waehlen -> "Rollback" -> "Rollback to
@@ -121,9 +173,20 @@ ohne die Var bricht der Build ab).
      Render-Workspace (https://render.com/docs/rollbacks). Render schaltet
      dabei Auto-Deploy ab; bei `Hermes` ist es ohnehin aus. Danach mit `/healthz` pruefen,
      welcher Commit in der Produktion laeuft.
+   - **Danach wieder ausrollen:** Nach einem Rollback verlangt `ausrollen` einen
+     eingetragenen Commit, und zwar den mit der Korrektur. Mit leerem Feld haelt
+     er an, sonst ginge der kaputte Stand wieder live.
+     Das gilt fuer einen Rollback von `Hermes` und von `hermes-web`, und zwar bis
+     dort ein anderer Commit live ist. Denselben Stand neu auszuliefern hebt es
+     nicht auf.
    - **Aeltester Stand:** Nicht vor `2539ee5a8` zurueckrollen, sonst koennen alle
      Gespraeche abbrechen. Grund: `docs/RUNBOOK-OUTBOUND.md`, "Ältere Stände in
      der Produktion".
+   - **Rotes Ende trotz richtigem Stand:** Auf einem Ziel-Commit, der
+     `OPENAI_TOKEN_GESETZT` in `scripts/probe-auth.sh` noch nicht kennt, endet
+     `zurueckrollen` immer rot, weil die alte Probe bei
+     `/.well-known/openai-apps-challenge` 404 erwartet. Das Protokoll nennt diese
+     Ursache nicht. Dann `/healthz` pruefen und den Probeanruf selbst machen.
    - **Zahl der Instanzen:** Ein Rollback nimmt die Umgebungswerte des
      Ziel-Deploys, aber nicht dessen Instanzzahl. Fehlt dem Ziel-Deploy
      `QUEUE_BACKEND`, `Hermes` direkt danach im Render-Dashboard auf eine
@@ -134,7 +197,7 @@ ohne die Var bricht der Build ab).
      404 zuerst ausschalten, siehe "Edge Caching bei Render".
    - Die Ursache mit `git revert` auf einem eigenen Branch per Pull Request
      beheben; der Revert geht denselben Weg wie oben. Die Korrektur geht mit
-     dem naechsten Handstart in die Produktion.
+     dem naechsten Ausrollen in die Produktion.
    - **Vorfall anlegen:** Hat ein Mensch bestaetigt, dass der Fehler in der
      Produktion war, ein Issue mit der Vorlage "Vorfall" anlegen.
      `gh issue create` kennt das Formular nicht: Dort `--label vorfall` setzen
@@ -147,9 +210,10 @@ ohne die Var bricht der Build ab).
      statt zu raten.
 7. **Token wechseln** (`HERMES_DEPLOY_TOKEN`): neuen Wert an beiden Stellen
    eintragen (GitHub-Environment `produktion` und Render `Hermes`).
-   Render uebernimmt den neuen Wert erst mit einem Deploy. Danach deployt Antonio den Commit, den
-   `/healthz` der Produktion gerade meldet, einmal von Hand im
-   Render-Dashboard; so kommt kein neuer Code live. Bis dahin lehnt die
+   Render uebernimmt den neuen Wert erst mit einem Deploy. Danach `ausrollen` mit dem Commit
+   starten, den `/healthz` der Produktion gerade meldet; so kommt kein neuer
+   Servercode live. Steht er nicht auf `master`, ihn von Hand im
+   Render-Dashboard ausliefern. Bis dahin lehnt die
    Produktion die Anrufpause von `notfall` mit HTTP 401 ab.
 
 ## Abhaengigkeits-Updates (Issue #3458)
@@ -157,8 +221,8 @@ ohne die Var bricht der Build ab).
 Zweck: npm-Pakete im Wurzelpaket und in `apps/web`, GitHub Actions und die
 Node-Hauptversion werden erkannt und nach einer Wartezeit als PR geoeffnet.
 Update-PRs werden nicht automatisch gemergt: Sie bleiben offen, bis Antonio sie
-ansieht; GitHub fragt ihn ueber `.github/CODEOWNERS` als Pruefer an. Der Deploy geht den ueblichen Weg (`staging`, dann Handstart der
-Produktion); es gibt keinen Sonderweg und keine neue Umgebungsvariable an Hermes.
+ansieht; GitHub fragt ihn ueber `.github/CODEOWNERS` als Pruefer an. Der Deploy geht den ueblichen Weg (`staging`, dann
+`ausrollen`); es gibt keinen Sonderweg und keine neue Umgebungsvariable an Hermes.
 Keine Pruefung wird dafuer gelockert.
 
 **Regeln je Art.** Die Art eines Update-PRs folgt aus dem hoechsten
@@ -192,8 +256,8 @@ Merge-Commit; `git revert` des Commits als neuer PR nimmt ihn zurueck.
   von dort. Loeschen darf ihn nur Antonio, erst nachdem dieses Runbook auf
   `master` ist und das Website-Labor nachweislich aus `master` baut.
 - Die Produktion bekommt nur einen Commit von `master` ("Ablauf", Schritt 4),
-  dessen Handstart-Lauf von `staging` gruen war, per Handstart im Render-Dashboard. Ein Deploy desselben Commits von
-  Hand nach einem Token-Wechsel (Schritt 7) ist ebenso erlaubt: Render
+  dessen Staging-Lauf gruen war, ueber den Workflow `ausrollen`. Der Handstart im
+  Render-Dashboard ist nur der Ersatz. Ein Deploy desselben Commits nach einem Token-Wechsel (Schritt 7) ist ebenso erlaubt: Render
   uebernimmt den neuen Wert erst mit einem Deploy, bis dahin lehnt die
   Produktion die Anrufpause von `notfall` ab.
 - Agent-Konfiguration: je Umgebung eine Datei, `elevenlabs/agent_configs/staging.json`
@@ -238,7 +302,7 @@ Merge-Commit; `git revert` des Commits als neuer PR nimmt ihn zurueck.
   Anrufe ausgeloest werden; erst danach Dienst stoppen oder Schalter setzen.
 - `hermes-web` baut nicht bei jedem Merge: eine Aenderung unter `apps/web/` oder
   `src/ui/` (von dort kommt die Anrufkarte der Startseite) geht auf der
-  Live-Website erst mit einem Handstart live, auch ein Abhaengigkeits-Update
+  Live-Website erst mit dem naechsten Ausrollen live, auch ein Abhaengigkeits-Update
   oder dessen Ruecknahme. Stand und Ruecknahme: "Auto-Deploy bei Render".
 - Welche Pfade bei Render keinen Bau ausloesen, steht in `render.yaml` unter
   `buildFilter` bei `Hermes` und `hermes-web`; die Liste ist
@@ -298,9 +362,13 @@ Auto-Deploy steht bei Render seit dem 2026-12-24 auf "Off", wie `autoDeploy` in
 
 1. Im Labor pruefen. Ist der Stand dort noch nicht gebaut: GitHub -> Actions ->
    Workflow `staging` -> "Run workflow" auf `master`, ohne Alarmprobe.
-2. Render-Dashboard -> `hermes-web` -> "Deploys" -> "Manual Deploy" -> "Deploy a
-   specific commit" und den im Labor geprueften Commit waehlen, nur von
-   `master` ("Ablauf", Schritt 4).
+2. Den Workflow `ausrollen` mit dem im Labor geprueften Commit starten ("Ablauf",
+   Schritt 4). Er bringt Server und Website zusammen live.
+
+**Nur die Website von Hand**, wenn sie beim Ausrollen gescheitert ist oder GitHub
+ausfaellt: Render-Dashboard -> `hermes-web` -> "Deploys" -> "Manual Deploy" -> "Deploy a
+specific commit" und denselben Commit wie beim Server waehlen, nur von `master`
+("Ablauf", Schritt 4).
 
 **Ruecknahme:** Pull Request, der `autoDeploy` bei `hermes-web` in `render.yaml`
 auf `true` setzt und den Test

@@ -126,6 +126,7 @@ const BEFEHLE = new Map([
     "ausrollen",
     {
       argumente: ["--commit"],
+      prueftSelbst: true,
       ausfuehren: ({ einstellungen, werte, ausgabe }) =>
         ausrollen({ einstellungen, commit: werte.get("--commit"), ausgabe }),
     },
@@ -152,13 +153,13 @@ const BEFEHLE = new Map([
   ],
 ]);
 
-function argumenteLesen(rest, { argumente }) {
+function argumenteLesen(rest, { argumente, prueftSelbst = false }) {
   if (rest.length % PAAR !== 0) return null;
   const werte = new Map();
   for (let i = 0; i < rest.length; i += PAAR) {
     const name = rest[i];
     if (!argumente.includes(name) || werte.has(name)) return null;
-    const wert = ARGUMENTE.get(name)(rest[i + 1]);
+    const wert = prueftSelbst ? rest[i + 1] : ARGUMENTE.get(name)(rest[i + 1]);
     if (wert === null) return null;
     werte.set(name, wert);
   }
