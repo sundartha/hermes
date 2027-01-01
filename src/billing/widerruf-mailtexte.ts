@@ -1,3 +1,4 @@
+import type { KundenAbo } from "../begriffe/eingang.ts";
 import { MS_PER_DAY } from "../utils/eingang.ts";
 import { datumFormat } from "./mail-hilfen.ts";
 import { absatz, gestalteKundenmail, type Mailtext } from "./kundenmail-gestaltung.ts";
@@ -13,11 +14,8 @@ interface MailInhalt {
   text: string;
 }
 
-export interface VertragsLage {
+export interface VertragsLage extends Pick<KundenAbo, "planSlug" | "subscriptionId" | "zustand"> {
   tenantId: string;
-  planSlug: string | null;
-  subscriptionId: string | null;
-  zustand: string | null;
 }
 
 const ERSTATTUNG_TAGE = 14;

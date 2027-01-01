@@ -51,6 +51,51 @@ export interface GespeicherterKunde extends Standort {
   numberReleasePending: boolean | null;
 }
 
+export const SUBSCRIPTION_PATCH_FIELDS = Object.freeze({
+  subscriptionId: "stripeSubscriptionId",
+  planSlug: "stripePlanSlug",
+  preisKennung: "stripePreisKennung",
+  currentPeriodEnd: "stripeCurrentPeriodEnd",
+  currentPeriodStart: "stripeCurrentPeriodStart",
+  cancelAtPeriodEnd: "stripeCancelAtPeriodEnd",
+  zustand: "stripeAboZustand",
+  endetAm: "stripeEndetAm",
+} as const satisfies Record<string, keyof GespeicherterKunde>);
+
+type Abozuordnung = typeof SUBSCRIPTION_PATCH_FIELDS;
+export type Abofeld = keyof Abozuordnung;
+type GespeichertesAbo = { -readonly [F in Abofeld]: GespeicherterKunde[Abozuordnung[F]] };
+
+export interface KundenAbo extends Omit<GespeichertesAbo, "cancelAtPeriodEnd"> {
+  cancelAtPeriodEnd: NonNullable<GespeichertesAbo["cancelAtPeriodEnd"]>;
+}
+
+export interface KundenStripe {
+  customerId: GespeicherterKunde["stripeCustomerId"];
+  paymentMethodId: GespeicherterKunde["stripePaymentMethodId"];
+  paymentMethodType: GespeicherterKunde["stripePaymentMethodType"];
+}
+
+export interface AboLesung {
+  abo: KundenAbo;
+  stripe: KundenStripe;
+  felder: Partial<GespeicherterKunde>;
+}
+
+export interface Freigabevermerk {
+  numberReleasePending: NonNullable<GespeicherterKunde["numberReleasePending"]>;
+}
+
+export interface KontoLoeschKandidat extends Pick<GespeicherterKunde, "id"> {
+  suspendedAt: NonNullable<GespeicherterKunde["suspendedAt"]>;
+}
+
+export interface KontoLoeschStand
+  extends Pick<KontoLoeschKandidat, "suspendedAt">,
+    Pick<GespeicherterKunde, "stripeCustomerId" | "stripeSubscriptionId"> {
+  workosKennungen: string[];
+}
+
 export interface Kundeneinstellungen {
   agentName: string;
   greeting: string;

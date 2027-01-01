@@ -1,16 +1,10 @@
-import { resolvePeriodStartIso, type MinutenpaketSpeicher } from "../begriffe/eingang.ts";
+import { resolvePeriodStartIso, type MinutenpaketSpeicher, type KundenAbo } from "../begriffe/eingang.ts";
 import type { MinutenJeTarif } from "../config.ts";
 import { MS_PER_SECOND, jetztMs } from "../utils/eingang.ts";
 import { kontingentFuerTarif, laufendeMinuten } from "./restminuten.ts";
 import type { RestminutenSpeicher } from "./restminuten-lesen.ts";
 
-interface AboStand {
-  subscriptionId?: string | null | undefined;
-  planSlug?: string | null | undefined;
-  preisKennung?: string | null | undefined;
-  currentPeriodStart?: number | null | undefined;
-  currentPeriodEnd?: number | null | undefined;
-}
+type AboStand = Pick<KundenAbo, "subscriptionId" | "planSlug" | "preisKennung" | "currentPeriodStart" | "currentPeriodEnd">;
 
 export type RestSpeicher = Pick<MinutenpaketSpeicher, "paketrestMitnehmen"> & Pick<RestminutenSpeicher, "gebuchteSprachminuten" | "activeCallsForSql">;
 

@@ -1,10 +1,5 @@
 import type { GespeicherterAnruf } from "../../begriffe/eingang.ts";
 
-export interface MandantRef {
-  id: string;
-  idpSubject?: string | null;
-}
-
 export type AnrufRef = Pick<GespeicherterAnruf, "id" | "twilioSid">;
 
 export const tenantsOf = <T>(state: { tenants?: T[] }): T[] => state.tenants ?? [];

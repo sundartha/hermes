@@ -1,5 +1,5 @@
 import { imMandantenArbeit } from "../db/im-mandanten-arbeit.ts";
-import { BOOTSTRAP_TENANT_ID, KUNDENZUSTAND } from "../begriffe/eingang.ts";
+import { BOOTSTRAP_TENANT_ID, KUNDENZUSTAND, type KontoLoeschKandidat, type KontoLoeschStand } from "../begriffe/eingang.ts";
 
 interface Zeile {
   id: string;
@@ -12,13 +12,6 @@ interface Zeile {
 
 interface Verbindung {
   query: (sql: string, werte?: unknown[]) => Promise<{ rows: Zeile[] }>;
-}
-
-export interface KontoLoeschStand {
-  suspendedAt: string;
-  stripeCustomerId: string | null;
-  stripeSubscriptionId: string | null;
-  workosKennungen: string[];
 }
 
 interface Konto {
@@ -40,7 +33,7 @@ const KONTEN_SQL = `SELECT sub FROM account WHERE tenant_id = $1 ORDER BY sub`;
 const IDP_FREI_SQL = `SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM account WHERE sub = $2 AND tenant_id <> $1)
   AND NOT EXISTS (SELECT 1 FROM tenant WHERE idp_subject = $2 AND id <> $1)`;
 
-export async function kontoLoeschKandidaten(client: Verbindung): Promise<{ id: string; suspendedAt: string }[]> {
+export async function kontoLoeschKandidaten(client: Verbindung): Promise<KontoLoeschKandidat[]> {
   const { rows } = await client.query(KANDIDATEN_SQL);
   return rows.map((zeile) => ({ id: zeile.id, suspendedAt: zeile.suspended_at }));
 }
@@ -62,7 +55,7 @@ export function kontoLoeschStand(client: Verbindung, konto: Konto): Promise<Kont
   });
 }
 
-export function kontoLoeschen(client: Verbindung, konto: Konto, suspendedAt: string): Promise<boolean> {
+export function kontoLoeschen(client: Verbindung, konto: Konto, suspendedAt: KontoLoeschKandidat["suspendedAt"]): Promise<boolean> {
   const { tenantId } = konto;
   return imMandantenArbeit(client, konto, async () => {
     if ((await client.query(SPERREN_SQL, [tenantId, suspendedAt])).rows.length === 0) return false;
