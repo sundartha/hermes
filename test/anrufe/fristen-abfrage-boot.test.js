@@ -7,6 +7,7 @@ import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { setzeFrist } from "../gemeinsam/frist-setzen.js";
 import { stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 import { sitzungsSperre } from "../gemeinsam/sitzungs-sperre.js";
+import { oeffneSpeicherAn } from "../gemeinsam/speicher-oeffnen.js";
 import { CONVERSATION_FAILED_UNVERIFIED_ORIGINATION } from "../fixtures/elevenlabs-conversations.js";
 import { aufraeumenVormerken, vorlage } from "../testdatenbank.js";
 import { poolAufTestdatenbank, serverImportieren, zwischenAusleihen } from "../abrechnung/server-mit-testdatenbank.js";
@@ -104,8 +105,7 @@ globalThis.fetch = async (url) => {
       : { status: "in-progress", transcript: [], metadata: {} };
   return new Response(JSON.stringify(antwort), { status: 200 });
 };
-store = await import("../../src/store/eingang.js");
-await store.oeffneSpeicher();
+store = await import("../../src/store/eingang.js").then(oeffneSpeicherAn);
 const { legeMandantAn, legeNummernAn } = await import("../pg-helpers.js");
 await legeMandantAn(db, MANDANT, { kycLevel: "card", ownerName: "Abfrage Boot", ...kontingentSaat() });
 await db.query("SELECT set_config('app.current_tenant', '', false)");

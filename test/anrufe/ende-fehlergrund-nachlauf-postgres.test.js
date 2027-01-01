@@ -4,6 +4,7 @@ import pg from "pg";
 
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { starteHermesImTestprozess, LOGIN_SUB } from "../abrechnung/server-mit-testdatenbank.js";
+import { oeffneSpeicherAn } from "../gemeinsam/speicher-oeffnen.js";
 
 const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
@@ -16,7 +17,7 @@ process.env.ELEVENLABS_OUTBOUND_ENABLED = "true";
 process.env.FRISTEN_TAKT_MS = "40";
 
 const laufendesHermes = await starteHermesImTestprozess({ alarmPostfach: "" });
-const speicher = await import("../../src/store/eingang.js");
+const speicher = await import("../../src/store/eingang.js").then(oeffneSpeicherAn);
 const { makePgStore, testdatenbankAlsRolleOhneSuperuser } = await import("../pg-helpers.js");
 
 const GRUND_ALLEIN_ABGELEHNT_SQL = `CREATE FUNCTION grund_allein_abgelehnt() RETURNS trigger AS $$ BEGIN

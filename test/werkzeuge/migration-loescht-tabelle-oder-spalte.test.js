@@ -18,6 +18,7 @@ for (const sql of [
   "ALTER TABLE a RENAME TO c;",
   "ALTER TABLE a RENAME COLUMN b TO c;",
   "ALTER TABLE a RENAME b TO c;",
+  "ALTER TABLE a SET SCHEMA b;",
   "CREATE TABLE c (id int);\nDROP TABLE a;",
   "SELECT '--'; DROP TABLE a;",
 ]) {

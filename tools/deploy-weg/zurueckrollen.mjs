@@ -3,11 +3,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { COMMIT_MUSTER, DEPLOY_ID } from "./ausgabe.mjs";
-import { produktionAbwarten, statusBeobachter } from "./deploy.mjs";
+import { deployEndeAbwarten, eindeutigAbgelehnt, produktionAbwarten } from "./deploy.mjs";
 import { dateiAusCommit } from "./git.mjs";
 import { notfallErlaubt } from "./herkunft.mjs";
 import { hermesZugang, renderZugang } from "./netz.mjs";
-import { abwarten, DEPLOY_TAKTE, ECHTE_UHR } from "./takt.mjs";
+import { DEPLOY_TAKTE, ECHTE_UHR } from "./takt.mjs";
 import { skriptMitAngabenStarten } from "./staging.mjs";
 
 const PROBE_PFAD = "scripts/probe-auth.sh";
@@ -33,9 +33,7 @@ export async function zielProbeStarten({ url, commit, repoDir, ausgabe }) {
 
 const HTTP_OK = 200;
 const HTTP_ANGELEGT = 201;
-const HTTP_ABGELEHNT_AB = 400;
 const HTTP_NICHT_ANGEMELDET = 401;
-const HTTP_SERVERFEHLER_AB = 500;
 const EXIT_OK = 0;
 const LIVE = "live";
 const ABGELOEST = "deactivated";
@@ -131,10 +129,6 @@ async function umgebungPruefen({ render, ausgabe }, ziel) {
   ausgabe.melde("umgebung_save_only");
 }
 
-function eindeutigAbgelehnt(status) {
-  return status >= HTTP_ABGELEHNT_AB && status < HTTP_SERVERFEHLER_AB;
-}
-
 function neuerRollback(daten, bekannt) {
   const eintraege = Array.isArray(daten) ? daten.map((eintrag) => eintrag?.deploy) : [];
   return eintraege.find(
@@ -170,21 +164,10 @@ async function rollbackAusloesen(kontext, { gewaehlt, bekannt }) {
   return { id: await rollbackNachsehen(kontext, bekannt), bestaetigt: false };
 }
 
-async function rollbackVerfolgen({ render, ausgabe, uhr, takte }, id) {
-  const beobachter = statusBeobachter({ render, ausgabe }, { id });
-  const ergebnis = await abwarten({ uhr, ...takte.status }, beobachter);
-  if (ergebnis.schutzgrenze) {
-    ausgabe.melde("schutzgrenze", { schritt: "deploy_status", minuten: ergebnis.minuten });
-    return false;
-  }
-  const { live, endzustand } = ergebnis.wert;
-  if (!live) ausgabe.melde("deploy_gescheitert", { status: endzustand });
-  return live;
-}
-
 async function rollbackLaufen(kontext, { id, commit }) {
   if (id === "") return false;
-  if (!(await rollbackVerfolgen(kontext, id))) return false;
+  const { live } = await deployEndeAbwarten(kontext, { id });
+  if (!live) return false;
   return produktionAbwarten(kontext, commit);
 }
 

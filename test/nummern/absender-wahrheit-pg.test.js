@@ -12,7 +12,7 @@ before(async () => {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "hermes-absender-wahrheit-pg-"));
   process.env.DATA_DIR = dataDir;
   await import("../../src/config.ts");
-  ({ makePgStore } = await import("../../src/store/pg.js"));
+  ({ makePgStore } = await import("../pg-helpers.js"));
   ({ BOOTSTRAP_TENANT_ID: BOOTSTRAP } = await import("../../src/begriffe/mandant.ts"));
 });
 

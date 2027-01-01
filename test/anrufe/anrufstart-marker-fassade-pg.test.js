@@ -5,6 +5,7 @@ import test from "node:test";
 import { POSTGRES_VARIABLE } from "../gemeinsam/postgres-datenbank.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { pgSpeicherKonfiguration } from "../gemeinsam/pg-start-umgebung.js";
+import { oeffneSpeicherAn } from "../gemeinsam/speicher-oeffnen.js";
 import { importNachKonfiguration } from "../gemeinsam/umgebung-import.js";
 import { postgresVorhanden, starteHermesAufEchtemPostgres } from "./hermes-mit-postgres.js";
 
@@ -20,12 +21,12 @@ test("Mit Postgres schreibt die Fassade den Anrufstart-Marker in die Datenbank",
   verwaltung.on("error", () => {});
   await verwaltung.connect();
   t.after(() => verwaltung.end().catch(() => {}));
-  const [{ anrufstartMarker, createCall, oeffneSpeicher, persistCall }] = await importNachKonfiguration(
+  const [modul] = await importNachKonfiguration(
     {},
     { store: pgSpeicherKonfiguration(db.adresse) },
     () => import("../../src/store/eingang.js"),
   );
-  await oeffneSpeicher();
+  const { anrufstartMarker, createCall, persistCall } = await oeffneSpeicherAn(modul);
   await verwaltung.query("SELECT set_config('app.current_tenant', $1, false)", [MANDANT]);
   await verwaltung.query("INSERT INTO tenant (id, status, idp_subject) VALUES ($1, 'active', $1)", [MANDANT]);
   const call = createCall({ direction: "outbound", from: "+4930555000402", to: "+4915112340012", goal: "Test", tenantId: MANDANT });

@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { starteHermesImTestprozess } from "../abrechnung/server-mit-testdatenbank.js";
 import { stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
+import { oeffneSpeicherAn } from "../gemeinsam/speicher-oeffnen.js";
 
 const HTTP_OK = 200;
 const CONVERSATION_ID = "conv_nachlauf_schreibfehler_4739";
@@ -13,7 +14,7 @@ const ZEITGRENZE_MS = 120_000;
 const ERSTER_ABRUF_NACH_MS = 60_000;
 
 const laufendesHermes = await starteHermesImTestprozess({ alarmPostfach: "postfach@kv2.invalid", eingang: true });
-const store = await import("../../src/store/eingang.js");
+const store = await import("../../src/store/eingang.js").then(oeffneSpeicherAn);
 const { offeneArbeitAbwarten, starteGeplantenLauf } = await import("../../src/utils/eingang.ts");
 const { steuereTestUhr } = await import("../../src/utils/zeitquelle.ts");
 

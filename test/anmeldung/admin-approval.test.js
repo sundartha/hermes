@@ -165,6 +165,24 @@ test("Admin -> 200 + listet alle Tenants (id/status, keine PII)", async () => {
   }
 });
 
+test("Der Betreiber sieht seine Kunden in der Reihenfolge, in der sie dazukamen", async () => {
+  const s = await setup();
+  try {
+    await s.db.query("DELETE FROM tenant WHERE id NOT IN ('t_admin1', 't_cust1')");
+    await s.db.query("UPDATE tenant SET created_at = '2026-01-01T00:00:00Z' WHERE id = 't_cust1'");
+    await s.db.query("UPDATE tenant SET created_at = '2026-02-01T00:00:00Z' WHERE id = 't_admin1'");
+
+    const res = await get(`${s.base}/api/admin/tenants`, s.adminSession);
+
+    assert.deepEqual(JSON.parse(res.body).tenants, [
+      { id: "t_cust1", status: "active", createdAt: "2026-01-01T00:00:00.000Z" },
+      { id: "t_admin1", status: "active", createdAt: "2026-02-01T00:00:00.000Z" },
+    ]);
+  } finally {
+    await s.close();
+  }
+});
+
 test("Nicht-Admin -> 403 bei tenant-list", async () => {
   const s = await setup();
   try {

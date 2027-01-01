@@ -69,10 +69,13 @@ const SCHRITTE = new Set([
   "pflicht_checks",
   "check_runs",
   "produktion",
+  "produktion_dienst",
   "master",
   "issue_suche",
   "issue_schreiben",
   "deploy_liste",
+  "deploy_auftrag",
+  "deploy_suche",
   "deploy_status",
   "healthz",
   "rollback",
@@ -105,7 +108,7 @@ const EINSTELLUNGEN = new Set([
   "SLACK_ALERT_URL",
   "GITHUB_ACTIONS",
 ]);
-const STAGING_DIENSTE = new Set(["hermes-staging", "hermes-web-staging", "hermes-ersatz"]);
+const DIENSTE = new Set(["hermes-staging", "hermes-web-staging", "hermes-ersatz", "Hermes", "hermes-web"]);
 const AUTODEPLOY_ZUSTAENDE = new Set(["off", "commit"]);
 const BAUARTEN = new Set(["anlass", "pfade", "schwelle", "unklar"]);
 const AUSLIEFERN = new Set(["commit", "checksPass", "off"]);
@@ -193,6 +196,9 @@ const KATALOG = new Map([
   ["pruefung_nicht_zugestellt", "Rot: Probe-Alarm Schicht {schicht} nicht zugestellt (HTTP {http})"],
   ["pruefung_zeit", "Zeit bis Alarm Schicht {schicht}: {ms} ms"],
   ["deploy_status", "Deploy-Status: {status}"],
+  ["deploy_beauftragt", "{dienst}: Deploy von Commit {commit} bei Render beauftragt (HTTP {http})"],
+  ["deploy_unauffindbar", "Rot: {dienst}: kein neuer Deploy in der Liste, der Auftrag für {commit} kann bei Render noch laufen"],
+  ["deploy_abgebrochen", "Abbruch von Deploy {id} bei Render angefordert: HTTP {http}"],
   ["deploy_gescheitert", "Rot: der Deploy endet mit {status}"],
   ["live", "Produktion fährt jetzt {commit}"],
   ["ausliefern_vorher", "Automatisches Ausliefern bei Render vor dem Rollback: {ausliefern}"],
@@ -269,7 +275,7 @@ const PRUEFER = new Map([
   ["ereignis", ausMenge(EREIGNISSE)],
   ["ausliefern", ausMenge(AUSLIEFERN)],
   ["bauart", ausMenge(BAUARTEN)],
-  ["dienst", ausMenge(STAGING_DIENSTE)],
+  ["dienst", ausMenge(DIENSTE)],
   ["zustand", ausMenge(AUTODEPLOY_ZUSTAENDE)],
   ["zeit", istText(ZEITPUNKT)],
   ["schwelle", ganzeZahl],

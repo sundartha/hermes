@@ -5,7 +5,7 @@ import { neueTestdatenbank } from "../testdatenbank.js";
 let makePgStore, BOOTSTRAP, WEBHOOK_ANCHOR_HISTORY;
 before(async () => {
   await import("../../src/config.ts");
-  ({ makePgStore } = await import("../../src/store/pg.js"));
+  ({ makePgStore } = await import("../pg-helpers.js"));
   ({ BOOTSTRAP_TENANT_ID: BOOTSTRAP } = await import("../../src/begriffe/mandant.ts"));
   ({ WEBHOOK_ANCHOR_HISTORY } = await import("../../src/begriffe/speicher.ts"));
 });

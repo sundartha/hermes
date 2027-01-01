@@ -2,23 +2,25 @@ import { basename } from "node:path";
 
 import { ohneSqlKommentare } from "../pruefen.mjs";
 import { Abbruch, COMMIT_MUSTER } from "./ausgabe.mjs";
-import { aufweckenMelden } from "./deploy.mjs";
+import { aufweckenMelden, dienstAusrollen, produktionAbwarten } from "./deploy.mjs";
 import { dateiAusCommit, gitLesen } from "./git.mjs";
 import { notfallErlaubt, stagingLaeufe, stagingUrteil } from "./herkunft.mjs";
-import { githubZugang, hermesZugang } from "./netz.mjs";
-import { AUFWACHEN_TAKTE, ECHTE_UHR } from "./takt.mjs";
+import { githubZugang, hermesZugang, renderKonto, renderZugang } from "./netz.mjs";
+import { AUFWACHEN_TAKTE, DEPLOY_TAKTE, ECHTE_UHR } from "./takt.mjs";
 
 const HTTP_OK = 200;
-const MIGRATIONEN = "src/db/migrations";
+const SERVER = "Hermes";
+const MIGRATIONEN = ":(top)src/db/migrations";
 const AUF_MASTER = new Set(["ahead", "identical"]);
 const VERGLEICHBAR = new Set(["ahead", "identical", "behind", "diverged"]);
 const DROP_MIT_VERLUST =
   /\bDROP\b(?!\s+(?:(?:TRIGGER|FUNCTION|INDEX|POLICY|CONSTRAINT)\s+[\w"]|NOT\s+NULL\b|DEFAULT\b))/i;
 const UMBENENNEN = /\bRENAME\b(?!\s+CONSTRAINT\s+[\w"])/i;
+const VERSCHIEBEN = /\bSET\s+SCHEMA\b/i;
 
 export function loeschtTabelleOderSpalte(sql) {
   const anweisungen = ohneSqlKommentare(sql);
-  return DROP_MIT_VERLUST.test(anweisungen) || UMBENENNEN.test(anweisungen);
+  return [DROP_MIT_VERLUST, UMBENENNEN, VERSCHIEBEN].some((muster) => muster.test(anweisungen));
 }
 
 async function vergleichen(github, { schritt, basis, kopf }) {
@@ -89,6 +91,15 @@ async function nachfolgerErlaubt(kontext, commit) {
   return migrationenErlaubt(kontext, { vorgaenger, commit });
 }
 
+async function serverAusrollen(kontext, commit) {
+  const { einstellungen } = kontext;
+  const serviceId = await renderKonto(einstellungen).dienstId(SERVER);
+  if (serviceId === null) throw new Abbruch("produktion_dienst");
+  const render = renderZugang({ ...einstellungen, serviceId });
+  if (!(await dienstAusrollen({ ...kontext, render }, { dienst: SERVER, commit }))) return false;
+  return produktionAbwarten(kontext, commit);
+}
+
 export async function ausrollen({ einstellungen, commit, ausgabe, uhr = ECHTE_UHR }) {
   if (!notfallErlaubt(einstellungen, ausgabe)) return false;
   const kontext = {
@@ -97,9 +108,10 @@ export async function ausrollen({ einstellungen, commit, ausgabe, uhr = ECHTE_UH
     einstellungen,
     ausgabe,
     uhr,
+    takte: DEPLOY_TAKTE,
   };
   if (!(await aufMaster(kontext, commit)) || !(await stagingGruen(kontext, commit))) return false;
   if (!(await nachfolgerErlaubt(kontext, commit))) return false;
   ausgabe.melde("darf_ausrollen", { commit });
-  return true;
+  return serverAusrollen(kontext, commit);
 }

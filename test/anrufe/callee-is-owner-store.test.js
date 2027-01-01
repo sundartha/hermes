@@ -11,7 +11,7 @@ let createCall, makePgStore;
 before(async () => {
   await import("../../src/config.ts");
   ({ createCall } = await import("../../src/store/state-ops.js"));
-  ({ makePgStore } = await import("../../src/store/pg.js"));
+  ({ makePgStore } = await import("../pg-helpers.js"));
 });
 
 const newCallInput = (over = {}) => ({

@@ -162,8 +162,8 @@ const BEFEHLE = new Map([
   [
     "ausrollen",
     {
-      pflicht: [...GITHUB_PFLICHT, "PRODUKTION_URL"],
-      freiwillig: ["GITHUB_API_URL", "GITHUB_WORKSPACE", "LOESCHEN_BESTAETIGT", ...NOTFALL_AKTEURE],
+      pflicht: [...GITHUB_PFLICHT, "PRODUKTION_URL", "RENDER_API_KEY"],
+      freiwillig: ["GITHUB_API_URL", "RENDER_API_URL", "GITHUB_WORKSPACE", "LOESCHEN_BESTAETIGT", ...NOTFALL_AKTEURE],
     },
   ],
   [

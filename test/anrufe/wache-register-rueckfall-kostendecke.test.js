@@ -4,6 +4,7 @@ import { BASE_ENV } from "../helpers.js";
 import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 import { setzeFrist } from "../gemeinsam/frist-setzen.js";
+import { oeffneSpeicherAn } from "../gemeinsam/speicher-oeffnen.js";
 import { aufraeumenVormerken, vorlage } from "../testdatenbank.js";
 import { poolAufTestdatenbank, sqlWieHermes } from "../abrechnung/server-mit-testdatenbank.js";
 
@@ -51,8 +52,7 @@ const MANDANT = { id: "t_rk_warnung", nummer: "+4915799990186" };
 let store = null;
 umgebungSetzen();
 const db = await datenbankAnlegen(() => store);
-store = await import("../../src/store/eingang.js");
-await store.oeffneSpeicher();
+store = await import("../../src/store/eingang.js").then(oeffneSpeicherAn);
 await mandantAnlegen(MANDANT);
 const { macheFruehwarnung } = await import("../../src/routes/intern-anrufe-laufend.js");
 

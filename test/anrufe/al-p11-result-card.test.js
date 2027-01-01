@@ -78,7 +78,7 @@ after(async () => {
 });
 
 test("AL-P11-11: pg-Durchstich - result ueberlebt den Neustart UND den naechsten Schreibvorgang der neuen Instanz", async () => {
-  const { makePgTestStore } = await import("../pg-helpers.js");
+  const { makePgStore, makePgTestStore } = await import("../pg-helpers.js");
   const { store: pgStore, db } = await makePgTestStore();
   const call = pgStore.createCall({ direction: "outbound", from: "+49", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
   await pgStore.persistCall(call.id);
@@ -86,7 +86,6 @@ test("AL-P11-11: pg-Durchstich - result ueberlebt den Neustart UND den naechsten
   await pgStore.zusammenfassungAbschliessen(call.id, { summary: "Termin vereinbart.", result, actionItems: [] });
 
   const runner1 = { withClient: (fn) => fn({ query: (t, p) => db.query(t, p), exec: (sql) => db.exec(sql) }) };
-  const { makePgStore } = await import("../../src/store/pg.js");
   const reopened1 = makePgStore(runner1);
   await reopened1.init();
   assert.deepEqual((await reopened1.leseCall(call.id)).result, result, "result ueberlebt den ersten Neustart");
