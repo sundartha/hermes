@@ -5,7 +5,7 @@ ElevenLabs schickt zwei Ereignisse an `POST /webhooks/elevenlabs/meldungen`:
 | Ereignis in der Agent-Datei | Meldung | Was Hermes damit macht | Ohne die Meldung |
 |---|---|---|---|
 | `call_initiation_failure` | `call_initiation_failure`: Telnyx hat einen Anruf schon beim Wählen abgelehnt | beendet den Anruf sofort mit dem Grund (besetzt, keine Antwort, abgelehnt) | Der Anruf endet erst über die Frist von 268 Sekunden |
-| `transcript` | `post_call_transcription`: das fertige Gespräch samt Kosten | speichert Gespräch und Betrag und erstellt sofort das Ergebnis | Hermes liest das Gespräch selbst bei ElevenLabs, frühestens 60 Sekunden nach dem Auflegen |
+| `transcript` | `post_call_transcription`: das fertige Gespräch samt Kosten | speichert Gespräch und Betrag und erstellt sofort das Ergebnis; gibt es nichts auszuwerten, speichert es nur den Betrag und merkt das Löschen bei ElevenLabs vor | Hermes liest das Gespräch selbst bei ElevenLabs, frühestens 60 Sekunden nach dem Auflegen; gibt es nichts auszuwerten, fehlt der Betrag und Hermes löscht das Gespräch dort nicht |
 
 Das Ereignis `audio` bleibt aus: Hermes bekommt keine Tonaufnahmen. Ohne diese Einrichtung startet Hermes normal.
 
@@ -40,12 +40,13 @@ Keine Zeile enthält Gesprächstext.
 | Zeile | Bedeutung |
 |---|---|
 | `[el-meldung] gespraech uebernommen call=…` | Gespräch gespeichert, das Ergebnis entsteht |
+| `[el-meldung] kosten uebernommen call=…` | Der Anruf wird nicht oder nicht noch einmal ausgewertet. Hermes hat nur die Kosten verarbeitet: Der Betrag steht da, oder er fehlt in der Meldung und ist bei einem angenommenen Anruf als fehlend vermerkt (`docs/betrieb/alarme/anrufkosten-fehlen.md`) |
 | `[el-meldung] gespraech spaeter call=… grund=anruf_laeuft` | Der Anruf ist bei Hermes noch nicht beendet. Antwort 503, das ist normal: ElevenLabs schickt die Meldung erneut |
-| `[el-meldung] gespraech spaeter call=… grund=nicht_gesichert` | Das Speichern ist gescheitert, oder Hermes bearbeitet das Ergebnis gerade. Antwort 503 |
+| `[el-meldung] gespraech spaeter call=… grund=nicht_gesichert` | Das Speichern des Gesprächs oder des Betrags ist gescheitert, oder Hermes bearbeitet das Ergebnis gerade. Antwort 503 |
 | `[el-meldung] uebergangen grund=gespraech_nicht_fertig` | Die Meldung nennt kein beendetes Gespräch. Antwort 200 ohne Wirkung |
 | `[el-meldung] uebergangen grund=unbekannte_form` | Anderes Ereignis oder unlesbarer Inhalt. Antwort 200 ohne Wirkung |
 
-Ist das Gespräch unbekannt oder das Ergebnis schon erledigt, antwortet Hermes mit 200 und schreibt nichts.
+Ist das Gespräch unbekannt, antwortet Hermes mit 200 und schreibt nichts.
 
 ## Es kommt nichts an
 

@@ -42,7 +42,7 @@ import {
   nummerndaten,
   resolveProvisionRetry,
 } from "./nummern/eingang.ts";
-import { abrechnungsdaten, macheMinutenverbrauch } from "./billing/eingang.ts";
+import { abrechnungsdaten, gemeldeteKostenUebernehmen, macheMinutenverbrauch } from "./billing/eingang.ts";
 import { stripeBilling } from "./billing/stripe.ts";
 import { makeMetering } from "./billing/metering.ts";
 import {
@@ -217,7 +217,11 @@ const lifecycle = makeCallLifecycle({
 });
 
 const startGescheitert = makeStartGescheitert({ store, beendeGescheitertenStart: lifecycle.beendeGescheitertenStart });
-const gespraechGemeldet = makeGespraechGemeldet({ store, uebernimmGespraech: elevenLabsOutbound.uebernimmGespraech });
+const gespraechGemeldet = makeGespraechGemeldet({
+  store,
+  uebernimmGespraech: elevenLabsOutbound.uebernimmGespraech,
+  uebernimmKosten: gemeldeteKostenUebernehmen,
+});
 
 const inboundBridges = makeInboundBridges({
   store,
