@@ -10,7 +10,7 @@ import { makePgTestStore, setzeZusammenfassung, starteHermesAufTestdatenbank } f
 import { WEB_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import { SESSION_COOKIE_NAME, webAuth, webAuthAllowPending, makeAccounts, makeSessions, signValue, makeSelfServiceRoutes } from "../../src/kundenkonto/eingang.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
-import { registerTools } from "../../src/mcp/mcp-tools.js";
+import { registerTools } from "../../src/mcp/mcp-tools.ts";
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { seedCall, seedState } from "../helpers.js";
 import { CONV_ID, isoVor, starteAnbieterAttrappe } from "../_iel-inbound-harness.js";

@@ -4,7 +4,7 @@ import { after, test } from "node:test";
 
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { EL_CALL_BINDING_SIP_HEADER } from "../../src/elevenlabs/inbound-sip-uri.ts";
-import { toolErrorText } from "../../src/mcp/mcp-tools.js";
+import { toolErrorText } from "../../src/mcp/mcp-tools.ts";
 import {
   elInboundInitSpawnEnv,
   isoVor,

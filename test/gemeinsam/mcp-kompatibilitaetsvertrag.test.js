@@ -6,7 +6,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { NOT_PLACED } from "../../src/begriffe/failure-reason.ts";
-import { CALL_PURPOSE_EXCLUSIONS, CALL_PURPOSE_RULE, CALL_PURPOSE_SHORT_RULE } from "../../src/mcp/mcp-server-info.js";
+import { CALL_PURPOSE_EXCLUSIONS, CALL_PURPOSE_RULE, CALL_PURPOSE_SHORT_RULE } from "../../src/mcp/mcp-server-info.ts";
 import { ROOT } from "../helpers.js";
 import { commitAll, probeDirectory, probeRepository, runIn } from "./umgebung.mjs";
 import {

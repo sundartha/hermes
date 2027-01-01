@@ -1,14 +1,14 @@
-import { Router } from "express";
+import { Router, type Request, type Response } from "express";
 import { z } from "zod";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { feld } from "../fehler.ts";
-import { alsWerkzeugServer } from "../kontext.ts";
-import { registerTools } from "../mcp-tools.js";
-import { HERMES_SERVER_INFO, MCP_BASE_INSTRUCTIONS } from "../mcp-server-info.js";
-import { applyToolSecuritySchemes } from "../mcp-security-schemes.js";
+import { alsWerkzeugServer, type WerkzeugServer, type Werkzeugoptionen } from "../kontext.ts";
+import { registerTools } from "../mcp-tools.ts";
+import { HERMES_SERVER_INFO, MCP_BASE_INSTRUCTIONS } from "../mcp-server-info.ts";
+import { applyToolSecuritySchemes } from "../mcp-security-schemes.ts";
 import { beantworteZustandslos } from "../zustandslos.ts";
 import { AUTH_FAILED_GRUND, createRateLimiter, pruefeKoerper } from "../../utils/eingang.ts";
-import { BOOTSTRAP_TENANT_ID, PROBE_MANGEL, PROBE_VORAB_METHODE } from "../../begriffe/eingang.ts";
+import { BOOTSTRAP_TENANT_ID, PROBE_MANGEL, PROBE_VORAB_METHODE, type Kundenkontext } from "../../begriffe/eingang.ts";
 import { elevenlabsConvai } from "../../elevenlabs/registry.ts";
 
 export const PROBE_MCP_PATH = "/intern/probe/mcp";
@@ -33,7 +33,33 @@ const VORAB_ANFRAGE = z
   })
   .strict();
 
-function nurProbeWerkzeuge(server) {
+type Soll = z.infer<typeof VORAB_ANFRAGE>["params"];
+
+interface Probespeicher {
+  tenantContext: (tenantId: string) => Promise<Pick<Kundenkontext, "ownerName" | "firstName">>;
+  tenantInactive: (tenantId: string) => boolean | Promise<boolean>;
+}
+
+interface Probekonfiguration {
+  auth: { probeToken: string };
+  voice: { elevenLabsOutbound: Parameters<ReturnType<typeof elevenlabsConvai>["probeAgentMaengel"]>[0] };
+}
+
+interface Vorabdienste {
+  config: Probekonfiguration;
+  store: Probespeicher;
+}
+
+interface Abhaengigkeiten extends Vorabdienste {
+  bearerAbgewiesen: (
+    schluessel: { erwartet: string; mindestLaenge: number; grund: string },
+    req: Request,
+    res: Response,
+  ) => boolean;
+  texte: NonNullable<Werkzeugoptionen["texte"]>;
+}
+
+function nurProbeWerkzeuge(server: WerkzeugServer): WerkzeugServer {
   return {
     registerTool: (name, ...rest) => {
       if (PROBE_WERKZEUGE.includes(name)) server.registerTool(name, ...rest);
@@ -42,9 +68,9 @@ function nurProbeWerkzeuge(server) {
   };
 }
 
-const weichtAb = (ist, soll) => ist.trim() !== soll.trim();
+const weichtAb = (ist: string, soll: string): boolean => ist.trim() !== soll.trim();
 
-async function mandantMaengel(store, soll) {
+async function mandantMaengel(store: Probespeicher, soll: Soll): Promise<string[]> {
   const { ownerName, firstName } = await store.tenantContext(BOOTSTRAP_TENANT_ID);
   const befunde = {
     [PROBE_MANGEL.MANDANT_NICHT_AKTIV]: await store.tenantInactive(BOOTSTRAP_TENANT_ID),
@@ -55,7 +81,7 @@ async function mandantMaengel(store, soll) {
   return Object.values(PROBE_MANGEL).filter((mangel) => befunde[mangel]);
 }
 
-async function vorabBeantworten({ store, config }, req, res) {
+async function vorabBeantworten({ store, config }: Vorabdienste, req: Request, res: Response): Promise<Response | undefined> {
   const anfrage = pruefeKoerper(res, { schema: VORAB_ANFRAGE }, req.body);
   if (anfrage === undefined) return undefined;
   const agent = await elevenlabsConvai().probeAgentMaengel(config.voice.elevenLabsOutbound);
@@ -63,7 +89,7 @@ async function vorabBeantworten({ store, config }, req, res) {
   return res.json({ jsonrpc: "2.0", id: anfrage.id, result: { maengel } });
 }
 
-export function makeInternProbeMcpRoutes({ config, store, bearerAbgewiesen, texte }) {
+export function makeInternProbeMcpRoutes({ config, store, bearerAbgewiesen, texte }: Abhaengigkeiten): Router {
   const router = Router();
   const begrenzer = createRateLimiter(ABRUFE_PRO_MINUTE);
   const schluessel = () => ({
@@ -72,7 +98,7 @@ export function makeInternProbeMcpRoutes({ config, store, bearerAbgewiesen, text
     grund: AUTH_FAILED_GRUND.PROBE_TOKEN,
   });
 
-  async function bediene(req, res) {
+  async function bediene(req: Request, res: Response): Promise<void> {
     const server = new McpServer(HERMES_SERVER_INFO, { instructions: MCP_BASE_INSTRUCTIONS });
     registerTools(nurProbeWerkzeuge(alsWerkzeugServer(server)), {
       texte,

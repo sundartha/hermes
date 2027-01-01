@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { findRestrictedData, maskRestrictedText, firstRestrictedField } from "../../src/sperrdaten/restricted-data.ts";
 import { MCP_TEXTS, MCP_ERROR_CODE } from "../../src/i18n/eingang.ts";
-import { toolErrorText } from "../../src/mcp/mcp-tools.js";
+import { toolErrorText } from "../../src/mcp/mcp-tools.ts";
 import {
   startIdp,
   mcpPost,

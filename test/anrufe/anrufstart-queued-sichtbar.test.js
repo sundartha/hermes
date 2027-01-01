@@ -7,7 +7,7 @@ import express from "express";
 import { makeReadRoutes } from "../../src/anrufe/routen/api-read.ts";
 import { mapStatus } from "../../src/begriffe/call-result.ts";
 import * as speicher from "../../src/store/eingang.js";
-import { registerTools } from "../../src/mcp/mcp-tools.js";
+import { registerTools } from "../../src/mcp/mcp-tools.ts";
 import { seedState } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { makeLeitungsplaetze } from "../gemeinsam/leitungsplaetze-im-speicher.js";

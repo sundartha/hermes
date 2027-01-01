@@ -5,7 +5,7 @@ import express from "express";
 import { makeReadRoutes } from "../../src/anrufe/routen/api-read.ts";
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { ANRUFSTART_AUSGANG, makeAnrufstartAuftrag } from "../../src/elevenlabs/anrufstart-auftrag.ts";
-import { registerTools } from "../../src/mcp/mcp-tools.js";
+import { registerTools } from "../../src/mcp/mcp-tools.ts";
 import { angehalteneZeit, steuereTestUhr } from "../../src/utils/zeitquelle.ts";
 import {
   bisAngehalten,

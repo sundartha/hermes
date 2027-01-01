@@ -11,7 +11,7 @@ import { SESSION_COOKIE_NAME, webAuth, webAuthAllowPending, makeAccounts, makeSe
 import { makeReadRoutes } from "../../src/anrufe/routen/api-read.ts";
 import { NUMBER_DISPLAY_STATUS } from "../../src/begriffe/eingang.ts";
 import { nummerStatusText } from "../../src/i18n/eingang.ts";
-import { registerTools } from "../../src/mcp/mcp-tools.js";
+import { registerTools } from "../../src/mcp/mcp-tools.ts";
 
 const SECRET = "nummer-satz-web-secret-0123456789";
 const SITZUNG_SEKUNDEN = 3600;

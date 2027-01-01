@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
-import { registerTools, toolErrorText } from "../../src/mcp/mcp-tools.js";
+import { registerTools, toolErrorText } from "../../src/mcp/mcp-tools.ts";
 import { config } from "../../src/config.ts";
 import { SUPPORTED_LANGUAGES } from "../../src/i18n/locales.ts";
 import { MCP_TEXTS, MCP_ERROR_CODE } from "../../src/i18n/eingang.ts";

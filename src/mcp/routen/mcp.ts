@@ -1,12 +1,13 @@
-import { Router } from "express";
+import { Router, type NextFunction, type Request, type RequestHandler, type Response } from "express";
 import { z } from "zod";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { feld } from "../fehler.ts";
-import { alsWerkzeugServer } from "../kontext.ts";
-import { registerTools } from "../mcp-tools.js";
-import { registerNoTenantStubs } from "../mcp-no-tenant.js";
-import { HERMES_SERVER_INFO, mcpServerOptions } from "../mcp-server-info.js";
-import { applyToolSecuritySchemes } from "../mcp-security-schemes.js";
+import { alsWerkzeugServer, type Werkzeugoptionen } from "../kontext.ts";
+import { registerTools } from "../mcp-tools.ts";
+import type { McpDrosseln } from "../mcp-rate-limit.ts";
+import { registerNoTenantStubs } from "../mcp-no-tenant.ts";
+import { HERMES_SERVER_INFO, mcpServerOptions } from "../mcp-server-info.ts";
+import { applyToolSecuritySchemes } from "../mcp-security-schemes.ts";
 import { zaehleWerkzeugaufrufe } from "../werkzeug-zaehlung.ts";
 import { beantworteZustandslos } from "../zustandslos.ts";
 import { consultAllowedFor, consultToreFor } from "../../consult/eingang.ts";
@@ -28,24 +29,48 @@ import { isChatGptEgressIp } from "../../ui/chatgpt-egress.ts";
 
 const WERKZEUGNAME = z.string().min(1);
 
-export function mcpRequestLabel(body) {
+interface Anmeldung {
+  auth?: { sub?: string | undefined; email?: string | null | undefined } | undefined;
+}
+
+type Anfrage = Pick<Request, "ip" | "body"> & Anmeldung;
+
+interface Mandantlocals extends Record<string, unknown> {
+  scopedTenant: string;
+}
+
+interface Abhaengigkeiten {
+  config: {
+    server: { publicUrl: string };
+    safety: { mcpAllowedOrigins: string[]; mcpOriginEnforce: boolean };
+    tenancy: { mcpUiEnabled: boolean };
+  };
+  store: { resolveProfile: (tenantId: string) => Promise<unknown> };
+  requestTenant: (req: Request) => string;
+  mandantAufloesen: RequestHandler;
+  mcpDrosseln: McpDrosseln;
+  bodyParsers: RequestHandler[];
+  texte: NonNullable<Werkzeugoptionen["texte"]>;
+}
+
+export function mcpRequestLabel(body: unknown): unknown {
   const method = feld(body, "method");
   const werkzeug = WERKZEUGNAME.safeParse(method === "tools/call" ? feld(feld(body, "params"), "name") : null);
   return werkzeug.success ? `tools/call ${werkzeug.data}` : method ?? "";
 }
 
-function auditNoTenant(scopedTenant, req) {
+function auditNoTenant(scopedTenant: string, req: Anfrage): void {
   if (scopedTenant !== TENANT_REJECT) return;
   audit("auth_failed", req, "path=/mcp grund=kein_tenant");
 }
 
-function rejectIfNoTenant(scopedTenant, req, res) {
+function rejectIfNoTenant(scopedTenant: string, req: Anfrage, res: Response): boolean {
   if (scopedTenant !== TENANT_REJECT || req.auth) return false;
   res.status(HTTP_FORBIDDEN).json({ error: "no_tenant_linked" });
   return true;
 }
 
-function logAndResolveIdentity({ req, scopedTenant }) {
+function logAndResolveIdentity({ req, scopedTenant }: { req: Anfrage; scopedTenant: string }): string | null {
   if (req.auth)
     console.log(
       "[mcp]",
@@ -56,15 +81,15 @@ function logAndResolveIdentity({ req, scopedTenant }) {
   return req.auth ? [req.auth.email, req.auth.sub].find(Boolean) ?? ANON_IDENTITY : null;
 }
 
-export function makeMcpRoutes({ config, store, requestTenant, mandantAufloesen, mcpDrosseln, bodyParsers, texte }) {
+export function makeMcpRoutes({ config, store, requestTenant, mandantAufloesen, mcpDrosseln, bodyParsers, texte }: Abhaengigkeiten): Router {
   const router = Router();
   const anmeldungPruefen = makeMcpAuth({ ablehnungsDrossel: mcpDrosseln.ablehnung, ipSperre: mcpDrosseln.ipSperre });
 
-  function mcpAuth(req, res, next) {
+  function mcpAuth(req: Request, res: Response, next: NextFunction): void {
     anmeldungPruefen(req, res, next).catch(next);
   }
 
-  function mandantDrossel(req, res, next) {
+  function mandantDrossel(req: Request, res: Response, next: NextFunction): void {
     const scopedTenant = requestTenant(req);
     Object.assign(res.locals, { scopedTenant });
     const { allowed, retryAfterS } = mcpDrosseln.mandant(req, { scopedTenant });
@@ -72,7 +97,7 @@ export function makeMcpRoutes({ config, store, requestTenant, mandantAufloesen, 
     else respondTooManyRequests(res, { retryAfterS, body: RATE_LIMIT_BODY });
   }
 
-  async function bediene(req, res) {
+  async function bediene(req: Request, res: Response<unknown, Mandantlocals>): Promise<void> {
     const scopedTenant = res.locals.scopedTenant;
     auditNoTenant(scopedTenant, req);
     if (rejectIfNoTenant(scopedTenant, req, res)) return;
@@ -129,7 +154,7 @@ export function makeMcpRoutes({ config, store, requestTenant, mandantAufloesen, 
     }),
   );
 
-  router.post("/mcp", mcpAuth, mandantAufloesen, mandantDrossel, ...bodyParsers, (req, res, next) => {
+  router.post("/mcp", mcpAuth, mandantAufloesen, mandantDrossel, ...bodyParsers, (req: Request, res: Response<unknown, Mandantlocals>, next: NextFunction) => {
     bediene(req, res).catch(next);
   });
   router.get("/mcp", (_req, res) =>
