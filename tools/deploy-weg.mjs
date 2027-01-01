@@ -7,7 +7,7 @@ import {
   COMMIT_MUSTER,
   TEIL_MUSTER,
 } from "./deploy-weg/ausgabe.mjs";
-import { ausrollen } from "./deploy-weg/ausrollen.mjs";
+import { ausrollen, ausrollenMelden } from "./deploy-weg/ausrollen.mjs";
 import { anrufpause } from "./deploy-weg/deploy.mjs";
 import { einstellungenLesen } from "./deploy-weg/einstellungen.mjs";
 import {
@@ -130,6 +130,7 @@ const BEFEHLE = new Map([
         ausrollen({ einstellungen, commit: werte.get("--commit"), ausgabe }),
     },
   ],
+  ["ausrollen-melden", { argumente: [], ausfuehren: ausrollenMelden }],
   [
     "zurueckrollen",
     {
