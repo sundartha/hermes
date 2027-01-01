@@ -1,6 +1,6 @@
 import { anfrage } from "../utils/eingang.ts";
 import { elevenlabsNummernKonto } from "../elevenlabs/registry.ts";
-import { e164Endung, istNichtLeererString, zugangsFingerabdruck } from "../begriffe/eingang.ts";
+import { e164Endung, istNichtLeererString, zugangsFingerabdruck, type RegistrierteNummer } from "../begriffe/eingang.ts";
 import { ausgangsTrunkKoerper, type AusgangsTrunkKoerper, type TrunkZugang } from "./ausgangs-trunk.ts";
 import { leseTrunkBeleg, trunkSweepHindernis } from "./inbound-trunk-beleg.ts";
 
@@ -39,12 +39,6 @@ interface Registrierungsdaten {
   [schluessel: string]: unknown;
 }
 
-interface SchreibNummer {
-  id: string;
-  e164: string;
-  providerAgentPhoneNumberId: string;
-}
-
 type TrunkSweepVoice = Parameters<typeof trunkSweepHindernis>[0];
 
 interface SipRegistrar {
@@ -66,8 +60,8 @@ interface InboundTrunkKoerper {
 }
 
 interface TrunkSchreiber {
-  ensureInboundTrunk: (number: SchreibNummer, gelesenerEingang?: GelesenerEingang | null) => Promise<string>;
-  schreibeAusgang?: (number: SchreibNummer) => Promise<boolean>;
+  ensureInboundTrunk: (number: RegistrierteNummer, gelesenerEingang?: GelesenerEingang | null) => Promise<string>;
+  schreibeAusgang?: (number: RegistrierteNummer) => Promise<boolean>;
   zugangFp: string | null;
 }
 
@@ -295,7 +289,7 @@ export function makeInboundTrunkSchreiber({
   const lies = (phoneNumberId: string | null | undefined) =>
     elevenlabsNummernKonto().fetchPhoneNumber({ fetchImpl, account: el, phoneNumberId: String(phoneNumberId) });
 
-  async function ensureInboundTrunk(number: SchreibNummer, gelesenerEingang?: GelesenerEingang | null) {
+  async function ensureInboundTrunk(number: RegistrierteNummer, gelesenerEingang?: GelesenerEingang | null) {
     const body = inboundTrunkKoerper({
       benutzer: zugang.sipUser,
       passwort: zugang.sipPassword,
@@ -307,7 +301,7 @@ export function makeInboundTrunkSchreiber({
     return beleg;
   }
 
-  async function schreibeOhneWurf(number: SchreibNummer, body: InboundTrunkKoerper | AusgangsTrunkKoerper): Promise<boolean> {
+  async function schreibeOhneWurf(number: RegistrierteNummer, body: InboundTrunkKoerper | AusgangsTrunkKoerper): Promise<boolean> {
     try {
       await elevenlabsNummernKonto().patchPhoneNumber({ fetchImpl, account: el, phoneNumberId: number.providerAgentPhoneNumberId, body });
       return true;
@@ -322,7 +316,7 @@ export function makeInboundTrunkSchreiber({
   return {
     ensureInboundTrunk,
     ...(ausgang.outbound_trunk_config && {
-      schreibeAusgang: (number: SchreibNummer) => schreibeOhneWurf(number, ausgang),
+      schreibeAusgang: (number: RegistrierteNummer) => schreibeOhneWurf(number, ausgang),
     }),
     zugangFp: zugangsFingerabdruck(zugang.sipUser),
   };

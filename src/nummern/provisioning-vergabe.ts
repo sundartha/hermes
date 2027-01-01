@@ -1,7 +1,7 @@
-import { type GespeicherterKunde, PROVISION_NUMBER_JOB, kaufSchluessel } from "../begriffe/eingang.ts";
+import { type GespeicherteNummer, type GespeicherterKunde, type Nummernauftrag, PROVISION_NUMBER_JOB, kaufSchluessel } from "../begriffe/eingang.ts";
 import { PROVISION_REASON } from "../billing/eingang.ts";
 import { makeKeyedChainMutex, fehler as ablehnung, ok, type Ergebnis } from "../utils/eingang.ts";
-import type { Bereitstellung, Nummer, Zustand } from "./provisioning-abgleich.ts";
+import type { Zustand } from "./provisioning-abgleich.ts";
 
 export interface Auftrag {
   kind: string;
@@ -19,7 +19,7 @@ export type JobSpur = Ergebnis<{ jobId: string }>;
 
 export interface VergabeNummernkauf {
   nummernbild: (tenantId: string) => Promise<Zustand>;
-  legeAuftragAn: (eingabe: JobEingabe & { jetztIso: string }) => Promise<Bereitstellung>;
+  legeAuftragAn: (eingabe: JobEingabe & { jetztIso: string }) => Promise<Nummernauftrag>;
 }
 
 interface Monatsbilanz {
@@ -45,7 +45,7 @@ export interface Vergabe {
 }
 
 interface VergabeDeps {
-  bereiche: { nummernkauf: VergabeNummernkauf; nummern: { aktiveNummern: () => Promise<Nummer[]> } };
+  bereiche: { nummernkauf: VergabeNummernkauf; nummern: { aktiveNummern: () => Promise<GespeicherteNummer[]> } };
   metering: VergabeMessung;
   stelleEin: (auftrag: Auftrag) => unknown;
   jetzt: () => number;
@@ -127,24 +127,24 @@ export function makeProvisioningVergabe({
 }
 
 type Wiederaufnahme = Ergebnis<
-  | { reason: "redrive"; numberId: string; jobId: string; job: Bereitstellung }
-  | { reason?: undefined; number: Nummer }
+  | { reason: "redrive"; numberId: string; jobId: string; job: Nummernauftrag }
+  | { reason?: undefined; number: GespeicherteNummer }
 >;
 
 type Triggerergebnis = Ergebnis<{ reason: string; numberId: string; jobId?: string }>;
 
-type Kaufentscheid = Ergebnis<{ numberId: string; job?: Bereitstellung | undefined; wiederaufnahme: boolean }>;
+type Kaufentscheid = Ergebnis<{ numberId: string; job?: Nummernauftrag | undefined; wiederaufnahme: boolean }>;
 
 interface Anlage {
   tenantId: string;
-  number: Nummer;
+  number: GespeicherteNummer;
   hoechstens: number;
   auftrag: { idempotencyKey: string; jetztIso: string } | null;
 }
 
 export interface AusloeserNummernkauf {
   kaufbild: (tenantId: string) => Promise<Zustand>;
-  legeNummerAn: (eingabe: Anlage) => Promise<{ ok: boolean; grund?: "mandant"; job?: Bereitstellung }>;
+  legeNummerAn: (eingabe: Anlage) => Promise<{ ok: boolean; grund?: "mandant"; job?: Nummernauftrag }>;
 }
 
 export interface Ausloeser {
@@ -166,8 +166,8 @@ export interface AusloeserDeps extends Pick<Vergabe, "settleDueNumberMonthMeters
     eingabe: { tenantId: string; maxNumbersPerTenant: number; tenantCountry: string | null | undefined },
   ) => Wiederaufnahme;
   audit: (aktion: string, kennung: string | null, detail: string) => unknown;
-  reiheKaufEin: (job: Bereitstellung) => unknown;
-  redriveProvisioningJobs: (jobs: Bereitstellung[]) => void;
+  reiheKaufEin: (job: Nummernauftrag) => unknown;
+  redriveProvisioningJobs: (jobs: Nummernauftrag[]) => void;
   runProvisioningDrainExclusive: () => Promise<unknown>;
   jetzt: () => number;
 }
@@ -184,7 +184,7 @@ export function makeProvisioningAusloeser({
   runProvisioningDrainExclusive,
   jetzt,
 }: AusloeserDeps): Ausloeser {
-  async function bucheNummer(tenantId: string, number: Nummer): Promise<Kaufentscheid> {
+  async function bucheNummer(tenantId: string, number: GespeicherteNummer): Promise<Kaufentscheid> {
     const auftrag = config.provisioning.provisioningEnabled
       ? { idempotencyKey: kaufSchluessel(number.id), jetztIso: new Date(jetzt()).toISOString() }
       : null;
@@ -211,7 +211,7 @@ export function makeProvisioningAusloeser({
     return ok({ numberId: retry.wert.numberId, job: retry.wert.job, wiederaufnahme: true });
   }
 
-  async function reiheNeuenKaufEin(job: Bereitstellung | undefined): Promise<Ergebnis<{ jobId: string }>> {
+  async function reiheNeuenKaufEin(job: Nummernauftrag | undefined): Promise<Ergebnis<{ jobId: string }>> {
     try {
       if (!job) throw new Error("Nummer ohne Auftrag angelegt");
       await reiheKaufEin(job);

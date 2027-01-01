@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { inEigenerTransaktion, newIdImZustand, type leseVerbindung } from "../store/eingang.js";
+import type { PlattformBindung } from "../begriffe/eingang.ts";
 import { fehlerText, jetztDatum } from "../utils/eingang.ts";
 
 const GRUND = "Abgleich über mehrere Kunden";
@@ -10,18 +11,6 @@ const LESEN_SQL = `SELECT ${SPALTEN} FROM platform_number_use WHERE released_at 
 const ANLEGEN_SQL = `INSERT INTO platform_number_use (${SPALTEN}) VALUES ($1,$2,$3,$4,$5,$6,$7,NULL,$8) ON CONFLICT DO NOTHING`;
 const ZWECK_SCHLIESSEN_SQL = `UPDATE platform_number_use SET released_at = $3 WHERE purpose = $1 AND released_at IS NULL AND e164 IS DISTINCT FROM $2`;
 const EIGENE_SCHLIESSEN_SQL = `UPDATE platform_number_use SET released_at = $3 WHERE e164 = $1 AND tenant_id IS NOT DISTINCT FROM $2 AND released_at IS NULL RETURNING ${SPALTEN}`;
-
-export interface Bindung {
-  id: string;
-  e164: string;
-  purpose: string;
-  provider: string;
-  tenantId?: string | null;
-  providerNumberId?: string | null;
-  boundAt: string | null;
-  releasedAt?: string | null | undefined;
-  note?: string | null;
-}
 
 type Laeufer = typeof leseVerbindung;
 type Verbindung = Parameters<Parameters<Laeufer["withClient"]>[0]>[0];
@@ -47,23 +36,19 @@ const ZEILEN = z.array(
 );
 type Zeile = z.infer<typeof ZEILEN>[number];
 
-export interface Gewuenscht {
-  purpose: string;
+export interface Gewuenscht extends Pick<PlattformBindung, "purpose" | "provider">, Partial<Pick<PlattformBindung, "tenantId" | "note">> {
   e164: string | null;
-  provider: string;
-  tenantId?: string | null;
-  note?: string | null;
 }
 
 export interface PlattformNutzung {
-  plattformBindungenLesen: () => Promise<Bindung[]>;
-  plattformBindungenAbgleichen: (gewuenscht: Gewuenscht[]) => Promise<Bindung[]>;
-  eigenePlattformBindungenSchliessen: (nummer: { e164: string | null | undefined; tenantId: string }) => Promise<Bindung[]>;
+  plattformBindungenLesen: () => Promise<PlattformBindung[]>;
+  plattformBindungenAbgleichen: (gewuenscht: Gewuenscht[]) => Promise<PlattformBindung[]>;
+  eigenePlattformBindungenSchliessen: (nummer: { e164: string | null | undefined; tenantId: string }) => Promise<PlattformBindung[]>;
 }
 
-const alsIso = (zeit: Zeile["released_at"]): string | null => (zeit instanceof Date ? zeit.toISOString() : zeit);
+const alsIso = (zeit: Zeile["bound_at"]): string => (zeit instanceof Date ? zeit.toISOString() : zeit);
 
-function zeileZuBindung(zeile: Zeile): Bindung {
+function zeileZuBindung(zeile: Zeile): PlattformBindung {
   return {
     id: zeile.id,
     e164: zeile.e164,
@@ -72,13 +57,13 @@ function zeileZuBindung(zeile: Zeile): Bindung {
     tenantId: zeile.tenant_id,
     providerNumberId: zeile.provider_number_id,
     boundAt: alsIso(zeile.bound_at),
-    releasedAt: alsIso(zeile.released_at),
+    releasedAt: zeile.released_at && alsIso(zeile.released_at),
     note: zeile.note,
   };
 }
 
-const bindungenAus = (zeilen: unknown[]): Bindung[] => ZEILEN.parse(zeilen).map(zeileZuBindung);
-const offene = async (client: Verbindung): Promise<Bindung[]> => bindungenAus((await client.query(LESEN_SQL)).rows);
+const bindungenAus = (zeilen: unknown[]): PlattformBindung[] => ZEILEN.parse(zeilen).map(zeileZuBindung);
+const offene = async (client: Verbindung): Promise<PlattformBindung[]> => bindungenAus((await client.query(LESEN_SQL)).rows);
 
 async function ausfuehren<T>(arbeit: () => Promise<T>): Promise<T> {
   try {
