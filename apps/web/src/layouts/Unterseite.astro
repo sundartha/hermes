@@ -1,11 +1,21 @@
 ---
+// Helle Unterseite mit gestaltetem Kopf. zeile: Schlüssel der goldenen Zeile unter der Überschrift.
+// motiv: die Figur auf der Borte (.us-… in unterseiten.css); eine Zeichnung statt eines Bildes kommt in den Slot „motiv“.
 import Rahmen from "./Rahmen.astro";
+import Text from "../components/geschichte/Text.astro";
 import "../styles/gestaltung/unterseiten.css";
 import "../styles/startseite/desktop/fuss.css";
+import "../styles/gestaltung/seitenkopf.css";
+
+const { zeile, motiv, ...rahmen } = Astro.props;
 ---
 
-<Rahmen fussAlsTafel {...Astro.props}>
-  <div class="titelband"><slot name="titel" /></div>
+<Rahmen fussAlsTafel {...rahmen}>
+  <div class="titelband seitenkopf us-band">
+    <slot name="titel" />
+    <Text tag="div" class="seitenkopf-zeile" schluessel={zeile} />
+    <span class={`seitenkopf-motiv us-${motiv}`} aria-hidden="true"><slot name="motiv" /></span>
+  </div>
   <div class="borte" aria-hidden="true"></div>
   <div class="lesespalte"><slot /></div>
 </Rahmen>
