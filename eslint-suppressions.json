@@ -203,7 +203,7 @@
   },
   "src/store/pg.js": {
     "id-length": {
-      "count": 3
+      "count": 2
     }
   },
   "src/store/portal.js": {

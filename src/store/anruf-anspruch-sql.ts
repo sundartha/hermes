@@ -1,8 +1,8 @@
 import {
-  type Anruf,
   type AnspruchAnfrage,
   type AnspruchErgebnis,
   type EingehendAnfrage,
+  type GespeicherterAnruf,
   type Leser,
   type Platzanfrage,
   ANRUF_SPERRE_FRIST_MS,
@@ -25,6 +25,8 @@ const ZURUECK_SQL = "ROLLBACK TO SAVEPOINT platz";
 const PLATZ_FEHLER = "[leitungsplaetze] Datenbank nicht erreichbar, ausgehend abgelehnt:";
 const EINGEHEND_FEHLER = "[leitungsplaetze] Eingehend nicht gezaehlt:";
 const AKTIVE_FEHLER = "[pg] aktive anrufe lesen fehlgeschlagen:";
+
+type Anruf = Pick<GespeicherterAnruf, "id" | "tenantId">;
 
 interface Verbindung {
   query: (text: string, werte?: unknown[]) => Promise<{ rows: Record<string, unknown>[] }>;

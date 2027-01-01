@@ -13,6 +13,12 @@ export const TIMEZONE_FOR_COUNTRY = Object.freeze<Record<string, string>>({
   CA: "America/Toronto",
 });
 
+export interface BestaetigteZeitzone {
+  calleeConfirmedTimezone: string | null;
+  calleeConfirmedTimezoneOrigin: string | null;
+  calleeConfirmedTimezoneAt: string | null;
+}
+
 export function resolveTimezone(timezone: unknown): string {
   if (typeof timezone !== "string" || !timezone.trim()) return DEFAULT_TIMEZONE;
   try {

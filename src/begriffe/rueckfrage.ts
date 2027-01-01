@@ -5,6 +5,21 @@ export const CONSULT_STATUS = Object.freeze({
   TIMED_OUT: "timed_out",
 });
 
+export interface GespeicherteRueckfrage {
+  id: string;
+  seq: number;
+  questions: string[];
+  status: (typeof CONSULT_STATUS)[keyof typeof CONSULT_STATUS];
+  askedAt: string;
+  answeredAt: string | null;
+  answeredFacts: number;
+  answeredFactsFrom?: number;
+  askDeliveredAt?: string;
+  ackedAt?: string;
+  deliveredAt?: string;
+  openingAwaitedAt?: string;
+}
+
 export const CONSULT_WAIT = Object.freeze({
   NONE: "none",
   TIMED_OUT: "timed_out",
