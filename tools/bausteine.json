@@ -6,6 +6,7 @@
     ["sperrdaten"],
     ["texte"],
     ["speicher"],
+    ["kundendaten"],
     [
       "rueckfrage",
       "posteingang",
@@ -118,6 +119,13 @@
         "^src/store/zustand/nummern\\.[jt]s$",
         "^src/db/(arbeitsschritt-regeln|migrationen-lesen)\\.[jt]s$"
       ]
+    },
+    {
+      "baustein": "kundendaten",
+      "zweck": "Ändert alles, was zum Kunden gehört: Kunde, Konto, Profil und Einstellungen. `macheKundendaten` in `src/kundendaten/eingang.ts` schreibt jeden angebotenen Namen aus; der Start setzt sie mit dem Speicher zu einem `store` zusammen. Der Speicher importiert nie von hier.",
+      "quellen": ["src/kundendaten/"],
+      "eingaenge": ["src/kundendaten/eingang.ts"],
+      "nutzt": []
     },
     {
       "baustein": "texte",
@@ -338,6 +346,7 @@
     "^src/mcp/mcp-server-info\\.[jt]s$",
     "^src/mcp/routen/[^_/][^/]*\\.[jt]s$",
     "^src/store/eingang\\.[jt]s$",
+    "^src/kundendaten/eingang\\.ts$",
     "^src/config\\.[jt]s$",
     "^src/konfiguration/boot-guard\\.[jt]s$",
     "^src/betrieb/eingang\\.ts$",
