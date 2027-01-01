@@ -456,6 +456,24 @@ function wordsAt(input) {
 }
 export const wordsAtField = (which) => `(${wordsAt})(${field(which)})`;
 
+export const COMPLAINT = Object.freeze({
+  name: Object.freeze({ message: "Bitte gib deinen Namen an.", ariaInvalid: "true" }),
+  email: Object.freeze({ message: "Bitte prüf deine E-Mail-Adresse.", ariaInvalid: "true" }),
+  consent: Object.freeze({ message: "Bitte setz den Haken, dann geht es weiter.", ariaInvalid: "true" }),
+});
+export const NO_COMPLAINT = Object.freeze({ message: "", ariaInvalid: "false" });
+
+function complaintAt(input) {
+  const hint = document.getElementById(input.getAttribute("aria-describedby"));
+  return { message: hint.checkVisibility() ? hint.innerText.trim() : "", ariaInvalid: input.getAttribute("aria-invalid") ?? "false" };
+}
+export const complaintAtField = (tab, which) => tab.evaluate(`(${complaintAt})(${field(which)})`);
+export const complaints = async (tab) => ({
+  name: await complaintAtField(tab, "name"),
+  email: await complaintAtField(tab, "email"),
+  consent: await complaintAtField(tab, "consent"),
+});
+
 function consentShown(box) {
   const [label] = box.labels;
   return {

@@ -4,12 +4,14 @@ import { uhrVorstellen } from "../../../test/helpers/test-uhr.js";
 import {
   ACCOUNT_EXISTS,
   CLIENT_SECRET,
+  COMPLAINT,
   CONSENT,
   CONSENT_AFTER_NEW_TERMS,
   EMAIL,
   HTTP,
   KASSE,
   NAME,
+  NO_COMPLAINT,
   PHONE,
   READY_TO_PAY,
   RETURN_URL,
@@ -24,6 +26,7 @@ import {
   buy,
   buyButton,
   checkoutReady,
+  complaintAtField,
   confirmedPurchases,
   field,
   fill,
@@ -221,6 +224,19 @@ describe("/app/bezahlen: Nach dem Klick geht etwas schief, der Käufer kommt wei
       await buy(tab);
       const [{ email }] = await confirmedPurchases(tab);
       assert.equal(email, OTHER_EMAIL);
+    });
+  });
+
+  test("Der Server hält die E-Mail für ungültig: Trägt der Kunde eine andere gültige Adresse ein, verschwindet die Meldung schon vor dem nächsten Klick", async () => {
+    await visit({ ...STARTER_SEARCH, ready: EMAIL_INVALID }, async ({ tab, readyRequests }) => {
+      await shownOrder(tab);
+      await fill(tab, COMPLETE);
+      await buy(tab);
+      await answered(tab, readyRequests);
+      assert.deepEqual(await complaintAtField(tab, "email"), COMPLAINT.email, "Nach der Ablehnung des Servers fehlt die Meldung");
+
+      await fill(tab, { email: OTHER_EMAIL });
+      assert.deepEqual(await complaintAtField(tab, "email"), NO_COMPLAINT);
     });
   });
 });

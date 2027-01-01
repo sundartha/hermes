@@ -29,6 +29,11 @@ function ersteLuecke() {
   return erste ? element(erste.id) : null;
 }
 
+function raeumeErledigteMeldungAb(id) {
+  const angabe = PFLICHT.find((pflicht) => pflicht.id === id);
+  if (angabe && !fehlt(angabe)) markiere(id, false);
+}
+
 let fokussiereApplePayKnopf = () => {};
 let pruefeVorab = () => {};
 
@@ -85,7 +90,7 @@ function setzeKonto(email, aboBeendet) {
 export function raeumeAblehnungAb() {
   melde("kaufMeldung", "");
   element("kontoHindernis").hidden = true;
-  markiere("email", false);
+  raeumeErledigteMeldungAb("email");
 }
 
 function raeumeMeldungenAb() {
@@ -141,6 +146,7 @@ export function bereiteFormularVor({ kontoEmail, aboBeendet, zustimmung, bezahle
   };
   formular.onsubmit = absenden;
   formular.oninput = ({ target }) => {
+    raeumeErledigteMeldungAb(target.id);
     if (target !== element("email")) return vorpruefung.pruefe();
     element("kontoHindernis").hidden = true;
     vorpruefung.beimTippenDerEmail();
