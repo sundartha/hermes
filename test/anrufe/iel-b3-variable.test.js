@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { elevenlabsOutbound } from "../../src/elevenlabs/registry.ts";
-import { consultAllowedForCall } from "../../src/consult/gate.ts";
+import { consultAllowedForCall } from "../../src/consult/eingang.ts";
 import { pinCallMitZeile, pinStore, sendeAnrufstart } from "../helpers/elevenlabs-anrufstart-attrappe.mjs";
 
 const { makeElevenLabsOutbound } = elevenlabsOutbound();

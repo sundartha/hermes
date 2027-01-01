@@ -21,9 +21,7 @@ const { db: datenbank, speicher } = await oeffneFassadeAufTestdatenbank();
 
 let ops;
 let defaults;
-let delivery;
-let makeAnrufAenderungen;
-let gate;
+let rueckfrage;
 let makeCallRoutes;
 let captureToolHandlers;
 let mitTexterzeugung;
@@ -36,10 +34,8 @@ before(async () => {
     { withConfigNamespaces },
     ops,
     defaults,
-    delivery,
-    gate,
+    rueckfrage,
     { makeCallRoutes },
-    { makeAnrufAenderungen },
     mcpServerInfo,
     mcpRoutes,
   ] = await importNachUmgebung(
@@ -51,10 +47,8 @@ before(async () => {
       ...(await import("../../src/begriffe/anrufe.ts")),
       ...(await import("../../src/begriffe/mandant.ts")),
     }),
-    () => import("../../src/consult/delivery.ts"),
-    () => import("../../src/consult/gate.ts"),
-    () => import("../../src/anrufe/routen/api-calls.ts"),
     () => import("../../src/consult/eingang.ts"),
+    () => import("../../src/anrufe/routen/api-calls.ts"),
     () => import("../../src/mcp/mcp-server-info.js"),
     () => import("../../src/mcp/routen/mcp.js"),
   );
@@ -208,7 +202,7 @@ test("AL-P13-10: eine Antwort wird vollstaendig uebernommen, auch wenn das Brief
 });
 
 const zustellungFuer = ({ store, tickMs, ...rest }) =>
-  delivery.makeConsultDelivery({ store, tickMs, aenderungen: makeAnrufAenderungen({ liesStaende: store.anrufStaende, tickMs }), ...rest });
+  rueckfrage.makeConsultDelivery({ store, tickMs, aenderungen: rueckfrage.makeAnrufAenderungen({ liesStaende: store.anrufStaende, tickMs }), ...rest });
 
 async function mountCallRoutes(store, { holdMs = 60, tickMs = 5 } = {}) {
   const app = express();
@@ -734,12 +728,12 @@ for (const { lage, tore, erlaubt } of [
     t.after(() => Object.assign(config.tenancy, vorher));
     const { allowConsult, ...schalter } = { ...JA, ...tore };
     Object.assign(config.tenancy, schalter);
-    assert.equal(gate.consultAllowedFor({ allowConsult }), erlaubt);
+    assert.equal(rueckfrage.consultAllowedFor({ allowConsult }), erlaubt);
   });
 
 for (const profil of [null, undefined, "x"])
   test(`Rueckfragen waehrend des Anrufs sind nicht erlaubt: das Profil des Kunden ist ${String(profil)}`, () => {
-    assert.equal(gate.consultAllowedFor(profil), false);
+    assert.equal(rueckfrage.consultAllowedFor(profil), false);
   });
 
 for (const { lage, tore, fehlend } of [
@@ -755,6 +749,6 @@ for (const { lage, tore, fehlend } of [
     t.after(() => Object.assign(config.tenancy, vorher));
     const { allowConsult, ...schalter } = { ...JA, inCallConsultEnabled: true, ...tore };
     Object.assign(config.tenancy, schalter);
-    const freigaben = gate.consultToreFor({ allowConsult });
+    const freigaben = rueckfrage.consultToreFor({ allowConsult });
     assert.deepEqual(Object.keys(freigaben).filter((name) => !freigaben[name]), fehlend);
   });
