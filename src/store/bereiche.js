@@ -8,7 +8,6 @@ import {
   hatKaufbareVorwahl,
 } from "../begriffe/eingang.ts";
 
-import { bestandsKundennummern } from "./zustand/mandant.ts";
 import { kontextAusKunde } from "./kunde-sql.ts";
 
 import { activeNumberFor, findActiveNumber, numberStatusFor } from "./views.ts";
@@ -90,7 +89,7 @@ function ausfallBereich(speicher) {
 
 function abgleichBereich(speicher) {
   return {
-    bestandsKundennummern: async () => bestandsKundennummern({ tenants: await speicher.mandantenSperren() }),
+    bestandsKundennummern: async () => speicher.bestandsKundennummern(),
 
     kundenMitOffenemMinutenpaket: async () => speicher.kundenMitOffenemMinutenpaket(),
   };
