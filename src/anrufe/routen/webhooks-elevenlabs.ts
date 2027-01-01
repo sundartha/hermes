@@ -2,8 +2,7 @@ import { ANRUF_AKTIV, type GespeicherterAnruf } from "../../begriffe/eingang.ts"
 import { Router } from "express";
 import type { NextFunction, Request, Response } from "express";
 import { z } from "zod";
-import { consultAllowedForCall } from "../../consult/gate.ts";
-import { CONSULT_RESULT } from "../../consult/eingang.ts";
+import { CONSULT_RESULT, consultAllowedForCall } from "../../consult/eingang.ts";
 import {
   TENANT_TOKEN_VERDICT,
   tenantTokenVerdict,

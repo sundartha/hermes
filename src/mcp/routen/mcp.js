@@ -7,7 +7,7 @@ import { registerNoTenantStubs } from "../mcp-no-tenant.js";
 import { HERMES_SERVER_INFO, mcpServerOptions } from "../mcp-server-info.js";
 import { applyToolSecuritySchemes } from "../mcp-security-schemes.js";
 import { zaehleWerkzeugaufrufe } from "../werkzeug-zaehlung.ts";
-import { consultAllowedFor, consultToreFor } from "../../consult/gate.ts";
+import { consultAllowedFor, consultToreFor } from "../../consult/eingang.ts";
 import { ANON_IDENTITY, makeMcpAuth, TENANT_REJECT } from "../../kundenkonto/eingang.ts";
 import {
   audit,

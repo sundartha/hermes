@@ -4,7 +4,7 @@ import { once } from "node:events";
 import http from "node:http";
 import { MCP_HOP_TIMEOUT_MS } from "../../src/mcp/mcp-tools.js";
 import { MCP_TEXTS, MCP_ERROR_CODE } from "../../src/i18n/eingang.ts";
-import { CONSULT_EVENT } from "../../src/consult/delivery.ts";
+import { CONSULT_EVENT } from "../../src/consult/eingang.ts";
 import { captureToolHandlers } from "../gemeinsam/werkzeug-registrierung.js";
 import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 import { steuereTestUhr } from "../../src/utils/zeitquelle.ts";

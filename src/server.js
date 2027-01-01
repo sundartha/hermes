@@ -59,8 +59,12 @@ import {
   OWNER_ID,
   TENANT_REJECT,
 } from "./kundenkonto/eingang.ts";
-import { CONSULT_POLL_TICK_MS, makeAnrufAenderungen, makeConsultDelivery } from "./consult/eingang.ts";
-import { consultAllowedForCall } from "./consult/gate.ts";
+import {
+  CONSULT_POLL_TICK_MS,
+  consultAllowedForCall,
+  makeAnrufAenderungen,
+  makeConsultDelivery,
+} from "./consult/eingang.ts";
 import { buildApp } from "./app.js";
 import { makeAbschaltweiche } from "./abschaltweiche.js";
 import { bootServer } from "./boot.js";
