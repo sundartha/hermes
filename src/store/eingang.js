@@ -113,7 +113,7 @@ async function createPgBackend() {
     starteZustellungsLoeschtakt,
     anrufStaende: macheAnrufStaende(runner),
     tagessummen: macheTagessummen(runner),
-    ...macheKundenkennzahlen(runner, { kennung, aufbewahrungTage: config.privacy.retentionDays }),
+    ...macheKundenkennzahlen(runner, { eigeneKennung, aufbewahrungTage: config.privacy.retentionDays }),
   };
 }
 

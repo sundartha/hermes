@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 import {
   ANRUF_AKTIV,
   AUSWERTUNG,
@@ -12,7 +14,7 @@ import {
   USAGE_EVENT_KIND,
   type Erreicht,
 } from "../begriffe/eingang.ts";
-import { liesUeberAlleKunden, type Leser } from "../db/ueber-alle-kunden.ts";
+import { liesUeberAlleKunden } from "../db/ueber-alle-kunden.ts";
 import { MS_PER_DAY, MS_PER_HOUR, MS_PER_SECOND, fehlerText, jetztDatum, monthStart } from "../utils/eingang.ts";
 import { LEBENDE_SQL } from "./instanz-besitz.js";
 import {
@@ -28,6 +30,7 @@ import {
 } from "./kundenkennzahlen.ts";
 import { ANZAHL_RUECKFRAGEN } from "./tagessummen-sql.ts";
 import { ABGEBROCHEN, SONSTIGE } from "./tagessummen.ts";
+import type { macheLaufendeVerbindung } from "./verbindung.ts";
 
 const EXPORT_FRIST_MS = 2000;
 const EXPORT_WOCHEN = 12;
@@ -267,42 +270,34 @@ const FUER_EXPORT_SQL = `WITH wochen AS (
   ) auswahl
   WHERE nenner > 0 AND $2 = (SELECT min(kennung) FROM (${LEBENDE_SQL}) lebende)`;
 
-interface Summe {
-  merkmal: string;
-  auspraegung: string;
-  zaehler: number;
-  nenner: number;
-}
+const OFFENE_ANRUFE = z.array(z.object({ anzahl: z.number() }));
+const SUMME = z.object({ merkmal: z.string(), auspraegung: z.string(), zaehler: z.number(), nenner: z.number() });
+const SUMMEN = z.array(SUMME);
+const FESTGEHALTENE = z.array(z.object({ kennzahl: z.string(), zeitraum: z.string() }));
+const KUNDENKENNZAHLEN = z.array(SUMME.extend({ zeitraum: z.string(), kennzahl: z.string() }));
 
-export interface Kundenkennzahl extends Summe {
-  zeitraum: string;
-  kennzahl: string;
-}
-
-interface Laeufer {
-  withClient: <T, Zeile>(arbeit: (client: Leser<Zeile>) => Promise<T>) => Promise<T>;
-}
+type Laeufer = ReturnType<typeof macheLaufendeVerbindung>;
 
 export interface Kundenkennzahlen {
-  kundenkennzahlen: () => Promise<Kundenkennzahl[]>;
+  kundenkennzahlen: () => Promise<z.infer<typeof KUNDENKENNZAHLEN>>;
   kundenkennzahlenFesthalten: () => Promise<void>;
 }
 
 interface Angaben {
-  kennung: string;
+  eigeneKennung: () => Promise<string>;
   aufbewahrungTage: number;
 }
 
 const grenzen = ({ beginn, ende }: Zeitraum): string[] => [beginn.toISOString(), ende.toISOString()];
 
 async function zaehleOffeneAnrufe(runner: Laeufer, zeitraum: Zeitraum): Promise<number> {
-  const [zeile] = await liesUeberAlleKunden<{ anzahl: number }>(runner, OFFENE_ANRUFE_SQL, { werte: grenzen(zeitraum) });
+  const [zeile] = OFFENE_ANRUFE.parse(await liesUeberAlleKunden(runner, OFFENE_ANRUFE_SQL, { werte: grenzen(zeitraum) }));
   if (!zeile) throw new Error("Die Abfrage der offenen Anrufe lieferte keine Zeile");
   return zeile.anzahl;
 }
 
 async function halteFest(runner: Laeufer, zeitraum: Zeitraum, { name, sql }: Kennzahl): Promise<void> {
-  const summen = await liesUeberAlleKunden<Summe>(runner, sql, { werte: grenzen(zeitraum) });
+  const summen = SUMMEN.parse(await liesUeberAlleKunden(runner, sql, { werte: grenzen(zeitraum) }));
   await runner.withClient((client) => client.query(FESTHALTEN_SQL, [utcTag(zeitraum.beginn), name, JSON.stringify(summen)]));
 }
 
@@ -315,7 +310,7 @@ async function halteFestWennReif(runner: Laeufer, zeitraum: Zeitraum, { kennzahl
 
 async function festhalten(runner: Laeufer, aufbewahrungTage: number): Promise<void> {
   const jetzt = jetztDatum();
-  const festgehalten = await liesUeberAlleKunden<{ kennzahl: string; zeitraum: string }>(runner, FESTGEHALTEN_SQL);
+  const festgehalten = FESTGEHALTENE.parse(await liesUeberAlleKunden(runner, FESTGEHALTEN_SQL));
   const gescheitert: string[] = [];
   for (const kennzahl of KENNZAHLEN) {
     const erledigt = festgehalten.filter((zeile) => zeile.kennzahl === kennzahl.name).map((zeile) => zeile.zeitraum);
@@ -329,8 +324,10 @@ async function festhalten(runner: Laeufer, aufbewahrungTage: number): Promise<vo
   if (gescheitert.length > 0) throw new Error(gescheitert.join("; "));
 }
 
-export const macheKundenkennzahlen = (runner: Laeufer, { kennung, aufbewahrungTage }: Angaben): Kundenkennzahlen => ({
-  kundenkennzahlen: () =>
-    liesUeberAlleKunden<Kundenkennzahl>(runner, FUER_EXPORT_SQL, { werte: [LEBENSZEICHEN_FRIST_S, kennung, EXPORT_WOCHEN, EXPORT_STARTMONATE], fristMs: EXPORT_FRIST_MS }),
+export const macheKundenkennzahlen = (runner: Laeufer, { eigeneKennung, aufbewahrungTage }: Angaben): Kundenkennzahlen => ({
+  kundenkennzahlen: async () => {
+    const werte = [LEBENSZEICHEN_FRIST_S, await eigeneKennung(), EXPORT_WOCHEN, EXPORT_STARTMONATE];
+    return KUNDENKENNZAHLEN.parse(await liesUeberAlleKunden(runner, FUER_EXPORT_SQL, { werte, fristMs: EXPORT_FRIST_MS }));
+  },
   kundenkennzahlenFesthalten: () => festhalten(runner, aufbewahrungTage),
 });
