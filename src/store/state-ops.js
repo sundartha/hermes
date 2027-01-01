@@ -1,10 +1,8 @@
-import crypto from "crypto";
 import { jetztDatum } from "../utils/eingang.ts";
 import {
   BOOTSTRAP_TENANT_ID,
   TENANT_STATUS,
   WEBHOOK_ANCHOR_HISTORY,
-  DEFAULT_PROVIDER,
   E164,
   ANRUF_AKTIV,
   CONSULT_STATUS,
@@ -12,14 +10,13 @@ import {
   CONSULT_WAIT,
   istKlingelRueckfrage,
   rueckfrageKennung,
-  openingLineHash,
   istBekanntesKostenprofil,
   BRIDGE_STATE,
   bridgeStateOf,
   isTelnyxSipCallId,
   ergebnisAnsicht,
 } from "../begriffe/eingang.ts";
-import { RUECKFALL_SPRACHE, entferneKlammern } from "../i18n/eingang.ts";
+import { entferneKlammern } from "../i18n/eingang.ts";
 import { setzeEnde } from "./anruf-ende.ts";
 export {
   callStartAnchorMs,
@@ -30,7 +27,8 @@ export {
   openingLineHash,
 } from "../begriffe/eingang.ts";
 export { istKlingelRueckfrage };
-import { newId, getCall } from "./zustand/grundlagen.js";
+import { neuerAnruf } from "./neuer-anruf.ts";
+import { getCall } from "./zustand/grundlagen.js";
 export { newId, tenantsOf, findTenant, getCall } from "./zustand/grundlagen.js";
 export { SUBSCRIPTION_PATCH_FIELDS } from "../begriffe/eingang.ts";
 export {
@@ -69,102 +67,6 @@ export function makeDefaultState() {
     calls: [],
     tenants: [{ id: BOOTSTRAP_TENANT_ID, status: TENANT_STATUS.ACTIVE }],
     reservations: {},
-  };
-}
-
-function requireTenantId(tenantId) {
-  if (!tenantId) throw new Error("createCall: tenantId ist Pflicht (kein Default-Tenant)");
-  return tenantId;
-}
-
-function ownerMarkierungen({ calleeIsOwner, callerIsOwner }) {
-  return { calleeIsOwner: calleeIsOwner === true, callerIsOwner: callerIsOwner === true };
-}
-
-export function neuerAnruf(
-  {
-    direction,
-    from,
-    to,
-    goal, recipientName,
-    openingLine,
-    twilioSid,
-    briefing,
-    constraints,
-    context,
-    mandate,
-    language, languageExplicit,
-    maxDurationS,
-    requestedBy,
-    tenantId,
-    provider,
-    reserveCents,
-    calleeIsOwner,
-    callerIsOwner, instanz, id, costProfile,
-    minutenfaktor = 1,
-  },
-) {
-  return {
-    id: id || newId("call"),
-    streamToken: crypto.randomBytes(16).toString("hex"),
-    twilioSid: twilioSid || null,
-    provider: provider || DEFAULT_PROVIDER,
-    direction,
-    from,
-    to,
-    goal: goal || null, recipientName: recipientName || null,
-    openingLine: openingLine || null,
-    openingLineSha256: openingLine ? openingLineHash(openingLine) : null,
-    briefing: briefing || null,
-    constraints: constraints || null,
-    context: context || null,
-    mandate: mandate || null,
-    callerName: null,
-    language: language || RUECKFALL_SPRACHE,
-    languageExplicit: languageExplicit === true,
-    maxDurationS: maxDurationS || null,
-    minutenfaktor,
-    requestedBy: requestedBy || null,
-    tenantId: requireTenantId(tenantId),
-    status: ANRUF_AKTIV,
-    startedAt: jetztDatum().toISOString(),
-    answeredAt: null,
-    answeredUnclearReason: null,
-    endedAt: null,
-    transcript: [],
-    summary: null,
-    result: null,
-    consults: null,
-    lookupLog: null,
-    elDetectorCounts: null,
-    failureReason: null,
-    billedAt: null,
-    callControlId: null,
-    assistantId: null,
-    ...ownerMarkierungen({ calleeIsOwner, callerIsOwner }),
-    reserveCents: reserveCents || 0,
-    reserveReleased: false,
-    noSpeechStreak: 0,
-    consultPolledAtMs: 0,
-    telnyxConversationId: null,
-    elevenlabsConversationId: null,
-    elBoundAt: null, elFallbackAt: null,
-    sipCallId: null, instanz: instanz || null,
-    costProfile: costProfile || null,
-    appointmentDate: null,
-    appointmentTime: null,
-    amount: null,
-    currency: null,
-    calleeConfirmedTimezone: null,
-    calleeConfirmedTimezoneOrigin: null,
-    calleeConfirmedTimezoneAt: null,
-    callerTurns: 0,
-    inboxEntryAt: null,
-    inboxSeenAt: null,
-    fromActualE164: null,
-    fromSource: null,
-    webhookAnchors: [],
-    actionItemIds: [],
   };
 }
 

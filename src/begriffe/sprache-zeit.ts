@@ -37,6 +37,16 @@ export function bestaetigteZeitzone(zeile: z.infer<typeof BESTAETIGTE_ZEITZONE_Z
   };
 }
 
+export const OHNE_BESTAETIGTE_ZEITZONE: BestaetigteZeitzone = Object.freeze({
+  calleeConfirmedTimezone: null,
+  calleeConfirmedTimezoneOrigin: null,
+  calleeConfirmedTimezoneAt: null,
+});
+
+export function bestaetigteZeitzoneWerte(anruf: BestaetigteZeitzone): (string | null)[] {
+  return [anruf.calleeConfirmedTimezone, anruf.calleeConfirmedTimezoneOrigin, anruf.calleeConfirmedTimezoneAt];
+}
+
 export interface Ortszeit {
   timezone: string | null;
 }
