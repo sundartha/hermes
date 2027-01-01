@@ -8,7 +8,7 @@ import { MS_PER_SECOND, fehlerText, imHintergrund, stelleWecker } from "../../ut
 
 type Laeufer = typeof leseVerbindung;
 type Client = Parameters<Parameters<Laeufer["withClient"]>[0]>[0];
-type Synthese = Promise<{ bytes: Uint8Array } | { fehler: unknown }>;
+type Synthese = Promise<[PromiseSettledResult<Uint8Array>]>;
 
 export interface TtsAudio {
   bytes: PromiseLike<Uint8Array> | Uint8Array;
@@ -71,9 +71,9 @@ export function macheTtsAblage({ lesend, ttlMs }: { lesend: Laeufer; ttlMs: numb
 
   async function fuellenOderVerwerfen(token: string, contentType: string, synthese: Synthese): Promise<boolean> {
     try {
-      const ergebnis = await synthese;
-      if ("fehler" in ergebnis) throw ergebnis.fehler;
-      return await fuellen(token, { bytes: ergebnis.bytes, contentType });
+      const [ergebnis] = await synthese;
+      if (ergebnis.status === "rejected") throw ergebnis.reason;
+      return await fuellen(token, { bytes: ergebnis.value, contentType });
     } catch (fehler) {
       meldeNichtAbgelegt(fehler);
       await verwerfen(token);
@@ -82,22 +82,19 @@ export function macheTtsAblage({ lesend, ttlMs }: { lesend: Laeufer; ttlMs: numb
   }
 
   const ablegen: SatzAblage["ablegen"] = async (token, audio, { ttlMs: eigeneTtlMs = ttlMs } = {}) => {
-    const synthese: Synthese = Promise.resolve(audio.bytes).then(
-      (bytes) => ({ bytes }),
-      (fehler: unknown) => ({ fehler }),
-    );
+    const synthese: Synthese = Promise.allSettled([audio.bytes]);
     await inTransaktion((client) => client.query(RESERVIEREN_SQL, [hashVon(token), eigeneTtlMs / MS_PER_SECOND]));
     const fertig = fuellenOderVerwerfen(token, audio.contentType, synthese);
     imHintergrund(() => fertig, meldeNichtAbgelegt);
     return { fertig };
   };
 
-  async function entnehmenOderPruefen(token: string, abrufSql: string): Promise<{ audio?: TtsAbruf; wartet: boolean }> {
+  async function entnehmenOderPruefen(token: string, abrufSql: string): Promise<{ audio?: TtsAbruf; wartet?: boolean }> {
     return inTransaktion(async (client) => {
       await client.query(ABGELAUFENE_LOESCHEN_SQL);
       const { rows } = await client.query(abrufSql, [hashVon(token)]);
       const [audio] = ZEILEN.parse(rows);
-      if (audio) return { audio, wartet: false };
+      if (audio) return { audio };
       const gueltig = await client.query(NOCH_GUELTIG_SQL, [hashVon(token)]);
       return { wartet: gueltig.rows.length === 1 };
     });
