@@ -66,7 +66,7 @@ const IMMER_GELESEN = z.object({
   consults: z.custom<GespeicherteRueckfrage[] | null>(),
   lookup_log: z.custom<Nachschlageeintrag[] | null>(),
   no_speech_streak: ganzzahl,
-  consult_polled_at_ms: ganzzahl,
+  consult_polled_at_ms: ganzzahl.default(0),
   from_actual_e164: textOderLeer,
   from_source: textOderLeer,
   el_detector_counts: z.custom<Detektorzahlen | null>(),
