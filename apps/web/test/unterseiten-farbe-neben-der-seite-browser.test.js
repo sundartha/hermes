@@ -1,0 +1,104 @@
+import assert from "node:assert/strict";
+import { after, before, describe, test } from "node:test";
+import { COLOR_BESIDE_PAGE, meanColorOnPage } from "./farbe-im-browser.js";
+import { builtSite, removeBuild } from "./gebaute-seite.js";
+import { openCardWith } from "./kontakt-karte-im-browser.js";
+import { AA_NORMAL_TEXT, contrastOf, RATIO_DECIMALS } from "./kontrast.js";
+import { findChrome, serveSite, startBrowser, statusExpectedAt, UNKNOWN_ADDRESS } from "./neue-seite-im-browser.js";
+
+const CHROME = findChrome();
+const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
+const PHONE = Object.freeze({ width: 402, height: 714, browserLanguage: "de-DE", touch: true });
+const DESKTOP = Object.freeze({ width: 1440, height: 900, browserLanguage: "de-DE" });
+
+const AUBERGINE = "rgb(85, 34, 46)";
+const FOOTER_CLOTH = "rgb(239, 231, 216)";
+const DIMMED_FOOTER_CLOTH = "rgb(100, 85, 83)";
+
+const PAGES = [
+  { where: "der Hilfeseite", path: "/support" },
+  { where: "der Seite zum Kündigen", path: "/kuendigen" },
+  { where: "der Seite zum Widerruf", path: "/widerruf" },
+  { where: "der Seite zum Zurücknehmen des Widerrufs", path: "/widerruf/rueckgaengig" },
+  { where: "der Seite für unbekannte Adressen", path: UNKNOWN_ADDRESS },
+  { where: "der Seite zum Minutenverbrauch", path: "/minutenverbrauch" },
+];
+
+const CONTACT_IN_THE_FOOTER = `document.querySelector('footer a[href^="mailto:"]')`;
+const END_OF_PAGE = "document.documentElement.scrollHeight";
+const START_OF_PAGE = "0";
+const WHOLE_PAGE_IN_WINDOW = "document.documentElement.scrollHeight <= innerHeight";
+const SIGN_IN_COLOR = `getComputedStyle([...document.querySelectorAll("header a")].find((link) => link.innerText.trim() === "Anmelden")).color`;
+const EMPTY_PART_OF_THE_HEADER = Object.freeze({ left: 600, top: 5, width: 300, height: 40 });
+
+const HEX_RADIX = 16;
+const HEX_DIGITS = 2;
+const channelsOf = (color) => color.match(/\d+/g).map(Number);
+const hexOf = (channels) => `#${channels.map((value) => value.toString(HEX_RADIX).padStart(HEX_DIGITS, "0")).join("")}`;
+
+async function scrollTo(tab, place) {
+  await tab.evaluate(`scrollTo({ top: ${place}, behavior: "instant" })`);
+  await tab.settle();
+}
+
+describe("Seiten mit dem Fuß der Startseite: Die Farbe neben der Seite, die Safari hinter Uhr und Leiste zeigt", { skip: SKIP }, () => {
+  let site;
+  let server;
+  let browser;
+
+  before(async () => {
+    site = builtSite();
+    server = await serveSite(site.distDir);
+    browser = await startBrowser(CHROME, server.origin);
+  });
+
+  after(async () => {
+    await browser?.stop();
+    await server?.close();
+    removeBuild(site?.workDir);
+  });
+
+  async function visit(path, options, check) {
+    const tab = await browser.openTab({ ...options, reducedMotion: true });
+    try {
+      assert.equal(await tab.open(path), statusExpectedAt(path), `Die gebaute Website hat keine Seite ${path}`);
+      await tab.settle();
+      await check(tab);
+    } finally {
+      await tab.close();
+    }
+  }
+
+  for (const { where, path } of PAGES) {
+    test(`Steht jemand am Handy ganz oben auf ${where}, ist die Fläche hinter der Uhr aubergine wie der Kopf`, () =>
+      visit(path, PHONE, async (tab) => {
+        assert.equal(await tab.evaluate(COLOR_BESIDE_PAGE), AUBERGINE);
+      }));
+
+    test(`Rollt jemand am Handy ans Ende ${where}, hat die Fläche unter dem Fuß dessen Farbe, und zurück am Anfang ist sie wieder aubergine`, () =>
+      visit(path, PHONE, async (tab) => {
+        await scrollTo(tab, END_OF_PAGE);
+        assert.equal(await tab.evaluate(COLOR_BESIDE_PAGE), FOOTER_CLOTH, "Am Seitenende");
+        await scrollTo(tab, START_OF_PAGE);
+        assert.equal(await tab.evaluate(COLOR_BESIDE_PAGE), AUBERGINE, "Zurück am Anfang");
+      }));
+
+    test(`Öffnet jemand am Handy am Ende ${where} die Kontakt-Karte, ist die Fläche unter dem Fuß so dunkel wie der abgedunkelte Fuß`, () =>
+      visit(path, PHONE, async (tab) => {
+        await scrollTo(tab, END_OF_PAGE);
+        await openCardWith(tab, "Kontakt", CONTACT_IN_THE_FOOTER);
+        await tab.settle();
+        assert.equal(await tab.evaluate(COLOR_BESIDE_PAGE), DIMMED_FOOTER_CLOTH);
+      }));
+  }
+
+  test("Passt die Seite für unbekannte Adressen am Rechner ganz ins Fenster, steht „Anmelden“ im Kopf trotzdem lesbar auf Aubergine", () =>
+    visit(UNKNOWN_ADDRESS, DESKTOP, async (tab) => {
+      assert.equal(await tab.evaluate(WHOLE_PAGE_IN_WINDOW), true, "Die Seite passt nicht ganz ins Fenster, der Fall kommt so nicht vor");
+      const ground = await meanColorOnPage(tab, EMPTY_PART_OF_THE_HEADER);
+      const text = channelsOf(await tab.evaluate(SIGN_IN_COLOR));
+      const contrast = contrastOf({ backdrop: [], background: hexOf(ground), color: hexOf(text) });
+      assert.ok(contrast >= AA_NORMAL_TEXT, `„Anmelden“ hat nur Kontrast ${contrast.toFixed(RATIO_DECIMALS)}, nötig ${AA_NORMAL_TEXT}`);
+      assert.deepEqual(ground, channelsOf(AUBERGINE), "Grund des Kopfs");
+    }));
+});
