@@ -681,7 +681,7 @@
   }
 
   [data-fassung="desktop"] .bett-rueckt .f-wandbild {
-    transform: translate(-13px, calc(-87px + var(--hebt, 0) * 1px)) scale(0.7);
+    transform: translate(-13px, calc(-91px + var(--hebt, 0) * 1px)) scale(0.58);
   }
 
   /* Zettel und Sprechblasen sind niedriger, damit im Senat beide zwischen Uhr und Caesar passen. */
@@ -733,6 +733,24 @@
 
   [data-fassung="desktop"] .fa-wer {
     margin-bottom: 0.1em;
+  }
+}
+
+/* Am Handy sind die Tasten klein, antippen lassen sie sich auf 44px Höhe. Zwischen ihnen und den Telefonen bleibt Luft, damit Säule und Theke zu
+   sehen sind: viel auf hohen Handys, wenig auf den kleinsten iPhones, dort fehlt sonst oben der Platz. */
+@media (max-aspect-ratio: 5/4) and (max-width: 519.98px) {
+  [data-fassung="desktop"] .fahrt {
+    --taste: max(8.5px, 0.78 * var(--o));
+    --taste-hoch: 34px;
+    --taste-titel: calc(var(--taste-hoch) + 6.4 * var(--taste));
+    --taste-luft: max(10px, 0.14 * (var(--voll) - var(--leiste-hoechstens)) - 64px);
+    --platz-szene: calc(var(--leiste-hoechstens) + var(--taste-rand) + var(--taste-hoch) + var(--taste-luft));
+  }
+
+  [data-fassung="desktop"] .fa-skip::after {
+    content: "";
+    position: absolute;
+    inset: calc((100% - 44px) / 2) 0;
   }
 }
 

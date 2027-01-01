@@ -18,6 +18,10 @@ const BEDROOM = 1;
 const TAVERN = 2;
 const SENATE = 3;
 const BANQUET = 4;
+const IPHONES_WITH_BAR = [
+  { device: "Großes iPhone mit Safaris Leiste", space: 40, width: 440, height: 796, bar: 98, touch: true },
+  { device: "iPhone mini mit Safaris Leiste", space: 20, width: 375, height: 652, bar: 98, touch: true },
+];
 const ASSISTANT_SPEAKS = [BEDROOM, bubbleIsShown("a1"), "Der Assistent spricht"];
 const HERMES_TALKS_TO_COOK = [TAVERN, cooksPhoneIsConnected, "Hermes spricht mit dem Koch"];
 const HERMES_ANSWERS_CLEOPATRA = [SENATE, bubbleIsShown("c5"), "Hermes antwortet Kleopatra"];
@@ -43,6 +47,20 @@ function topOfButtons() {
 function coveredPart(selector) {
   const { bottom } = document.querySelector(`[data-geschichte] ${selector}`).getBoundingClientRect();
   return Math.max(0, Math.round(bottom - topOfButtons()));
+}
+
+function spaceBelow(selector) {
+  const { bottom } = document.querySelector(`[data-geschichte] ${selector}`).getBoundingClientRect();
+  return Math.round(topOfButtons() - bottom);
+}
+
+function buttonSizes({ half, reach }) {
+  const reacts = (button, across, down) => document.elementFromPoint(across, down)?.closest("button") === button;
+  return [...document.querySelectorAll("[data-geschichte] .fa-skip")].map((button) => {
+    const { left, top, width, height } = button.getBoundingClientRect();
+    const [centre, middle] = [left + width * half, top + height * half];
+    return { "sichtbar": Math.round(height), "antippbar": [-reach, reach].every((away) => reacts(button, centre, middle + away)) };
+  });
 }
 
 function coveredBehindFrontOf(selector) {
@@ -79,7 +97,7 @@ describe("Startseite: Die Tasten der Geschichte liegen auf keinem Telefon und au
     return tab;
   }
 
-  const measure = (tab, call) => tab.evaluate(inPage(call, { functions: [isShown, topOfButtons, coveredPart, coveredBehindFrontOf] }));
+  const measure = (tab, call) => tab.evaluate(inPage(call, { functions: [isShown, topOfButtons, coveredPart, spaceBelow, buttonSizes, coveredBehindFrontOf] }));
 
   async function playUntil(tab, [scene, arrived, what]) {
     await holdStoryWhen(tab, arrived);
@@ -110,6 +128,33 @@ describe("Startseite: Die Tasten der Geschichte liegen auf keinem Telefon und au
     });
   }
 
+  for (const { device, space, ...size } of IPHONES_WITH_BAR) {
+    test(`${device} (${size.width}×${size.height}): Zwischen jedem Telefon und den Tasten bleiben mindestens ${space} Pixel Luft`, async (context) => {
+      const tab = await openStory(context, size);
+      await playUntil(tab, ASSISTANT_SPEAKS);
+      const bedroom = await measure(tab, `spaceBelow('[data-teil="tagesplan"]')`);
+      await playUntil(tab, HERMES_TALKS_TO_COOK);
+      const tavern = await measure(tab, `spaceBelow('[data-teil="telefon-koch"]')`);
+      await playUntil(tab, HERMES_ANSWERS_CLEOPATRA);
+      const senate = await measure(tab, `spaceBelow('[data-teil="telefon-kleopatra"]')`);
+      assert.ok(Math.min(bedroom, tavern, senate) >= space, `Luft in Pixeln: Schlafzimmer ${bedroom}, Taverne ${tavern}, Senat ${senate}`);
+    });
+
+    test(`${device} (${size.width}×${size.height}): Die Tasten sind 34 Pixel hoch und lassen sich auch knapp daneben antippen`, async (context) => {
+      const tab = await openStory(context, size);
+      await playUntil(tab, ASSISTANT_SPEAKS);
+      const button = { "sichtbar": 34, "antippbar": true };
+      assert.deepEqual(await measure(tab, "buttonSizes({ half: 0.5, reach: 21 })"), [button, button, button]);
+    });
+
+    test(`${device} (${size.width}×${size.height}): Die Begrüßung des Assistenten verdeckt das Wandbild nicht`, async (context) => {
+      const tab = await openStory(context, size);
+      await playUntil(tab, ASSISTANT_SPEAKS);
+      const [picture, greeting] = await tab.evaluate(`[".f-wandbild", '[data-blase="a1"]'].map((selector) => document.querySelector("[data-geschichte] " + selector).getBoundingClientRect().toJSON())`);
+      assert.equal(Math.max(0, Math.round(picture.bottom - greeting.top)), 0, "So viele Pixel sind verdeckt");
+    });
+  }
+
   for (const { device, ...size } of [
     { device: "iPhone quer", width: 874, height: 330, bar: 40, touch: true },
     { device: "Computer", width: 1800, height: 1043, bar: 0, touch: false },
@@ -121,10 +166,7 @@ describe("Startseite: Die Tasten der Geschichte liegen auf keinem Telefon und au
     });
   }
 
-  for (const { device, ...size } of [
-    { device: "Großes iPhone mit Safaris Leiste", width: 440, height: 796, bar: 98, touch: true },
-    { device: "iPhone mini mit Safaris Leiste", width: 375, height: 652, bar: 98, touch: true },
-  ]) {
+  for (const { device, ...size } of IPHONES_WITH_BAR) {
     test(`${device} (${size.width}×${size.height}): Im Senat hängt der Zettel nicht auf der Antwort von Hermes`, async (context) => {
       const tab = await openStory(context, size);
       await playUntil(tab, HERMES_ANSWERS_CLEOPATRA);
