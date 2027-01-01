@@ -158,7 +158,6 @@ export async function makePgTestStore({ mitHalt = false } = {}) {
   });
   offeneArbeitJeLaeufer.set(runner, offen);
   store = makePgStore(runner);
-  store.setzeAnrufpause = (an) => store.anrufpauseSetzen(an);
   await store.init();
   datenbankJeSpeicher.set(store, db);
   return { store, db, runner };
@@ -260,7 +259,7 @@ export function makePgStore(runner, { einstellungenFristMs, kennung, ...optionen
     eigeneKennung: kennungLesen,
     fristMs: einstellungenFristMs,
   });
-  const betriebsdaten = macheBetriebsdaten({ lesend: leseVerbindung, eigeneKennung: kennungLesen });
+  const betriebsdaten = macheBetriebsdaten({ ...verbindungen, eigeneKennung: kennungLesen });
   const abrechnungsdaten = macheAbrechnungsdaten({ runner: leseVerbindung, schreiber: schreibVerbindung });
   return { ...speicher, leseVerbindung, schreibVerbindung, ...kundendaten, ...anrufdaten, ...nummerndaten, ...rueckfragedaten, ...posteingangsdaten, ...betriebsdaten, ...abrechnungsdaten };
 }

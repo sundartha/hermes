@@ -1,8 +1,6 @@
 import { z } from "zod";
 
-import type { macheLaufendeVerbindung } from "./verbindung.ts";
-
-type Laeufer = ReturnType<typeof macheLaufendeVerbindung>;
+import type { Laeufer } from "../kundendaten/eingang.ts";
 
 interface Anrufpause {
   lesen: () => Promise<boolean>;
@@ -15,16 +13,16 @@ const SCHREIBEN_SQL = `INSERT INTO platform_anrufpause (id, an) VALUES (1, $1)
 
 const ZEILEN = z.array(z.object({ an: z.boolean() }));
 
-export function macheAnrufpauseSql({ runner, schreiber = runner }: { runner: Laeufer; schreiber?: Laeufer }): Anrufpause {
+export function macheAnrufpauseSql({ lesend, schreibend }: { lesend: Laeufer; schreibend: Laeufer }): Anrufpause {
   return {
     lesen: () =>
-      runner.withClient(async (client) => {
+      lesend.withClient(async (client) => {
         const { rows } = await client.query(LESEN_SQL);
         const [zeile] = ZEILEN.parse(rows);
         return zeile?.an === true;
       }),
     schreiben: (an) =>
-      schreiber.withClient(async (client) => {
+      schreibend.withClient(async (client) => {
         await client.query(SCHREIBEN_SQL, [an]);
         return an;
       }),

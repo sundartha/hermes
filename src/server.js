@@ -73,7 +73,11 @@ import { bootServer } from "./boot.js";
 import { zaehleAbschluesse } from "./abschalten.js";
 
 await speicher.oeffneSpeicher();
-const betriebsdaten = macheBetriebsdaten({ lesend: speicher.leseVerbindung, eigeneKennung: speicher.eigeneKennung });
+const betriebsdaten = macheBetriebsdaten({
+  lesend: speicher.leseVerbindung,
+  schreibend: speicher.schreibVerbindung,
+  eigeneKennung: speicher.eigeneKennung,
+});
 const store = { ...speicher, ...kundendaten, ...anrufdaten, ...nummerndaten, ...rueckfragedaten, ...posteingangsdaten, ...betriebsdaten, ...abrechnungsdaten };
 
 const { makeDirectiveSynth, createTtsStore, makeAblageBisFreigabe, summarizeCall, ttsAblage, zeichenzaehler } = await ladeSprachdienste();
