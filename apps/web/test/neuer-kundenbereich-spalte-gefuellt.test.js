@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { uhrVorstellen } from "../../../test/helpers/test-uhr.js";
+import { resizablePages } from "./gemeinsame-seite.js";
 import { CLIPBOARD_ALLOWED, CLIPBOARD_REFUSED } from "./neue-seite-im-browser.js";
 import { NO_SHEET, WINDOW_OPEN, inPage } from "./neuer-kundenbereich-blatt.js";
 import {
-  CALL, NUMBER_SHOWN, SKIP, account, cardSays, lookWhen, openPage, startAccountSite, stopAccountSite, textIsShown, withTab,
+  CALL, NUMBER_SHOWN, SKIP, account, cardSays, lookWhen, openAccountTab, openPage, startAccountSite, stopAccountSite, textIsShown, withTab,
 } from "./neuer-kundenbereich-im-browser.js";
 
 const TABLET_SIDEWAYS = Object.freeze({ width: 1180, height: 746 });
@@ -111,14 +112,26 @@ const IDEA_WITH_FOCUS = readLeftColumn(`ideas.filter((idea) => idea.querySelecto
 
 const caseName = ({ size, lang, calls }) => `${size.width} × ${size.height} px, ${lang}, ${calls} ${calls === 1 ? "Anruf" : "Anrufe"}`;
 
-async function withCalls({ size, lang = "de", calls, ...options }, check) {
-  await withTab({ size, lang, reply: customerWith(calls), ...options }, async (tab) => {
-    await openPage(tab);
-    await tab.until("Die Anrufe stehen da", textIsShown(NAMES[0]));
-    await lookWhen(tab, `Die Karte zeigt die Nummer „${NUMBER_SHOWN}“`, cardSays(NUMBER_SHOWN));
+async function showCalls(tab) {
+  await openPage(tab);
+  await tab.until("Die Anrufe stehen da", textIsShown(NAMES[0]));
+  await lookWhen(tab, `Die Karte zeigt die Nummer „${NUMBER_SHOWN}“`, cardSays(NUMBER_SHOWN));
+}
+
+async function withCalls({ size, calls, ...options }, check) {
+  await withTab({ size, reply: customerWith(calls), ...options }, async (tab) => {
+    await showCalls(tab);
     await check(tab);
   });
 }
+
+const { onResized, describePages } = resizablePages(async ({ size, lang, calls }) => {
+  const tab = await openAccountTab({ size, lang, reply: customerWith(calls) });
+  await showCalls(tab);
+  return tab;
+});
+
+const onCalls = (name, { size, lang = "de", calls }, check) => onResized(name, { situation: `${calls} Anrufe`, size, lang, calls }, check);
 
 async function assertColumnEndsWithCard(tab) {
   const { content, boxes, card } = await tab.evaluate(ENDS);
@@ -128,52 +141,40 @@ async function assertColumnEndsWithCard(tab) {
 
 function filledColumnTests() {
   for (const one of CASES) {
-    test(`${caseName(one)}: Die linke Spalte ist bis zum Ende der Karte rechts gefüllt und ragt nicht darüber hinaus`, async () => {
-      await withCalls(one, assertColumnEndsWithCard);
-    });
+    onCalls(`${caseName(one)}: Die linke Spalte ist bis zum Ende der Karte rechts gefüllt und ragt nicht darüber hinaus`, one, assertColumnEndsWithCard);
 
-    test(`${caseName(one)}: Anrufe und Vorschläge stehen untereinander, ohne einander oder die Karte zu überdecken oder seitlich überzulaufen`, async () => {
-      await withCalls(one, async (tab) => {
-        const { parts, cardLeft, sideways } = await tab.evaluate(STACK);
-        const overlapping = parts.slice(1).filter(({ top }, index) => top < parts[index].bottom - ROUNDING_PX);
-        const intoCard = parts.filter(({ right }) => right > cardLeft);
-        assert.deepEqual(overlapping, [], "Diese Teile beginnen, bevor der Teil darüber zu Ende ist");
-        assert.deepEqual(intoCard, [], `Diese Teile ragen in die Karte, die bei ${cardLeft} px beginnt`);
-        assert.equal(sideways, 0, `Die Seite lässt sich um ${sideways} px zur Seite schieben`);
-      });
+    onCalls(`${caseName(one)}: Anrufe und Vorschläge stehen untereinander, ohne einander oder die Karte zu überdecken oder seitlich überzulaufen`, one, async (tab) => {
+      const { parts, cardLeft, sideways } = await tab.evaluate(STACK);
+      const overlapping = parts.slice(1).filter(({ top }, index) => top < parts[index].bottom - ROUNDING_PX);
+      const intoCard = parts.filter(({ right }) => right > cardLeft);
+      assert.deepEqual(overlapping, [], "Diese Teile beginnen, bevor der Teil darüber zu Ende ist");
+      assert.deepEqual(intoCard, [], `Diese Teile ragen in die Karte, die bei ${cardLeft} px beginnt`);
+      assert.equal(sideways, 0, `Die Seite lässt sich um ${sideways} px zur Seite schieben`);
     });
   }
 
-  test("1180 × 746 px: Unter drei Anrufen stehen alle drei Vorschläge, jeder mit „Satz kopieren“", async () => {
-    await withCalls({ size: TABLET_SIDEWAYS, calls: THREE }, async (tab) => {
-      assert.deepEqual(await tab.evaluate(CALLS_AND_IDEAS), {
-        calls: ["Agrippa", "Brutus", "Cicero"],
-        ideas: IDEAS.map((sentence) => ({ sentence, button: COPY })),
-      });
+  onCalls("1180 × 746 px: Unter drei Anrufen stehen alle drei Vorschläge, jeder mit „Satz kopieren“", { size: TABLET_SIDEWAYS, calls: THREE }, async (tab) => {
+    assert.deepEqual(await tab.evaluate(CALLS_AND_IDEAS), {
+      calls: ["Agrippa", "Brutus", "Cicero"],
+      ideas: IDEAS.map((sentence) => ({ sentence, button: COPY })),
     });
   });
 
-  test("1180 × 746 px: Drei Anrufe teilen sich den Platz gleichmäßig, ihre Zeilen sind gleich hoch", async () => {
-    await withCalls({ size: TABLET_SIDEWAYS, calls: THREE }, async (tab) => {
-      const heights = await tab.evaluate(ROW_HEIGHTS);
-      assert.equal(heights.length, THREE);
-      assert.ok(Math.max(...heights) - Math.min(...heights) <= SAME_HEIGHT_PX, `Die Zeilen sind verschieden hoch: ${heights.join(", ")} px`);
-    });
+  onCalls("1180 × 746 px: Drei Anrufe teilen sich den Platz gleichmäßig, ihre Zeilen sind gleich hoch", { size: TABLET_SIDEWAYS, calls: THREE }, async (tab) => {
+    const heights = await tab.evaluate(ROW_HEIGHTS);
+    assert.equal(heights.length, THREE);
+    assert.ok(Math.max(...heights) - Math.min(...heights) <= SAME_HEIGHT_PX, `Die Zeilen sind verschieden hoch: ${heights.join(", ")} px`);
   });
 
-  test("1000 × 700 px: Passen unter vier Anrufe nicht alle Vorschläge, stehen nur so viele da, wie neben die Karte passen", async () => {
-    await withCalls({ size: LOW_WINDOW, calls: FOUR }, async (tab) => {
-      const { calls, ideas } = await tab.evaluate(CALLS_AND_IDEAS);
-      assert.deepEqual(calls, ["Agrippa", "Brutus", "Cicero", "Drusus"]);
-      assert.ok(ideas.length >= 1 && ideas.length < IDEAS.length, `Es stehen ${ideas.length} Vorschläge da, einer oder zwei sollen es sein`);
-      await assertColumnEndsWithCard(tab);
-    });
+  onCalls("1000 × 700 px: Passen unter vier Anrufe nicht alle Vorschläge, stehen nur so viele da, wie neben die Karte passen", { size: LOW_WINDOW, calls: FOUR }, async (tab) => {
+    const { calls, ideas } = await tab.evaluate(CALLS_AND_IDEAS);
+    assert.deepEqual(calls, ["Agrippa", "Brutus", "Cicero", "Drusus"]);
+    assert.ok(ideas.length >= 1 && ideas.length < IDEAS.length, `Es stehen ${ideas.length} Vorschläge da, einer oder zwei sollen es sein`);
+    await assertColumnEndsWithCard(tab);
   });
 
-  test("820 × 1106 px: Auf dem iPad hochkant stehen drei Anrufe ohne Vorschläge da", async () => {
-    await withCalls({ size: SMALL_UPRIGHT_TABLET, calls: THREE }, async (tab) => {
-      assert.deepEqual(await tab.evaluate(CALLS_AND_IDEAS), { calls: ["Agrippa", "Brutus", "Cicero"], ideas: [] });
-    });
+  onCalls("820 × 1106 px: Auf dem iPad hochkant stehen drei Anrufe ohne Vorschläge da", { size: SMALL_UPRIGHT_TABLET, calls: THREE }, async (tab) => {
+    assert.deepEqual(await tab.evaluate(CALLS_AND_IDEAS), { calls: ["Agrippa", "Brutus", "Cicero"], ideas: [] });
   });
 }
 
@@ -195,34 +196,26 @@ async function openAndCloseCall(tab, name) {
 }
 
 function asManyCallsAsFitTests() {
-  test("1180 × 746 px: Von zwölf Anrufen stehen die sechs neuesten da, so viele wie neben die Karte passen, und darunter „Ältere Anrufe“", async () => {
-    await withCalls({ size: TABLET_SIDEWAYS, calls: TWELVE }, async (tab) => {
-      await assertCallsShown(tab, { calls: NEWEST_SIX, more: true });
-      assert.deepEqual(await tab.evaluate(SHOWN_IDEAS), [], "Vorschläge nehmen den Anrufen den Platz weg");
-    });
+  onCalls("1180 × 746 px: Von zwölf Anrufen stehen die sechs neuesten da, so viele wie neben die Karte passen, und darunter „Ältere Anrufe“", { size: TABLET_SIDEWAYS, calls: TWELVE }, async (tab) => {
+    await assertCallsShown(tab, { calls: NEWEST_SIX, more: true });
+    assert.deepEqual(await tab.evaluate(SHOWN_IDEAS), [], "Vorschläge nehmen den Anrufen den Platz weg");
   });
 
-  test("1180 × 746 px: Sieben Anrufe passen neben die Karte und stehen alle da, ohne „Ältere Anrufe“", async () => {
-    await withCalls({ size: TABLET_SIDEWAYS, calls: SEVEN }, async (tab) => {
-      await assertCallsShown(tab, { calls: [...NEWEST_SIX, SEVENTH], more: false });
-      await assertColumnEndsWithCard(tab);
-    });
+  onCalls("1180 × 746 px: Sieben Anrufe passen neben die Karte und stehen alle da, ohne „Ältere Anrufe“", { size: TABLET_SIDEWAYS, calls: SEVEN }, async (tab) => {
+    await assertCallsShown(tab, { calls: [...NEWEST_SIX, SEVENTH], more: false });
+    await assertColumnEndsWithCard(tab);
   });
 
-  test("1180 × 746 px: Die sechs Zeilen neben der Karte teilen sich den Platz gleichmäßig und sind gleich hoch", async () => {
-    await withCalls({ size: TABLET_SIDEWAYS, calls: TWELVE }, async (tab) => {
-      const heights = await tab.evaluate(ROW_HEIGHTS);
-      assert.equal(heights.length, SIX, `Es stehen ${heights.length} Zeilen da, sechs sollen es sein`);
-      assert.ok(Math.max(...heights) - Math.min(...heights) <= SAME_HEIGHT_PX, `Die Zeilen sind verschieden hoch: ${heights.join(", ")} px`);
-    });
+  onCalls("1180 × 746 px: Die sechs Zeilen neben der Karte teilen sich den Platz gleichmäßig und sind gleich hoch", { size: TABLET_SIDEWAYS, calls: TWELVE }, async (tab) => {
+    const heights = await tab.evaluate(ROW_HEIGHTS);
+    assert.equal(heights.length, SIX, `Es stehen ${heights.length} Zeilen da, sechs sollen es sein`);
+    assert.ok(Math.max(...heights) - Math.min(...heights) <= SAME_HEIGHT_PX, `Die Zeilen sind verschieden hoch: ${heights.join(", ")} px`);
   });
 
-  test("1376 × 940 px: Alle zwölf Anrufe stehen in der Liste, und ganz nach unten gescrollt endet sie mit der Karte", async () => {
-    await withCalls({ size: LARGE_TABLET_SIDEWAYS, calls: TWELVE }, async (tab) => {
-      await assertCallsShown(tab, { calls: NAMES, more: false });
-      await tab.evaluate(`${rowOf(TWELFTH)}.scrollIntoView({ block: "end", behavior: "instant" })`);
-      await assertColumnEndsWithCard(tab);
-    });
+  onCalls("1376 × 940 px: Alle zwölf Anrufe stehen in der Liste, und ganz nach unten gescrollt endet sie mit der Karte", { size: LARGE_TABLET_SIDEWAYS, calls: TWELVE }, async (tab) => {
+    await assertCallsShown(tab, { calls: NAMES, more: false });
+    await tab.evaluate(`${rowOf(TWELFTH)}.scrollIntoView({ block: "end", behavior: "instant" })`);
+    await assertColumnEndsWithCard(tab);
   });
 
   test("Wird das Fenster von 1180 × 746 auf 900 × 1043 px gezogen, stehen vier von sechs Anrufen da, und zurück wieder alle sechs", async () => {
@@ -283,8 +276,7 @@ function copyTests() {
       assert.deepEqual(await tab.evaluate(IDEA_WITH_FOCUS), [IDEAS[0]], "Der Fokus liegt nicht mehr auf dem Knopf des kopierten Vorschlags");
 
       await uhrVorstellen(tab, LONGER_THAN_FEEDBACK_STAYS_MS);
-      await tab.until(`„${RESTING_HINT}“ steht wieder da`, textIsShown(RESTING_HINT));
-      await tab.settle();
+      assert.ok(await tab.evaluate(textIsShown(RESTING_HINT)), `„${RESTING_HINT}“ steht nach der Bestätigung nicht wieder da`);
       assert.deepEqual(await tab.evaluate(SHOWN_IDEAS), ideas, "Nach der Bestätigung stehen andere Vorschläge da als vorher");
     });
   });
@@ -307,4 +299,5 @@ describe("Neuer Kundenbereich /app: Die linke Spalte ist auf dem iPad quer bis u
   asManyCallsAsFitTests();
   olderCallsTests();
   copyTests();
+  describePages();
 });

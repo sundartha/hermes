@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
-import { after, before, describe, test } from "node:test";
+import { after, before, describe } from "node:test";
 import { widerrufZustimmung } from "../../../src/i18n/widerruf-zustimmung-text.ts";
+import { resizablePages } from "./gemeinsame-seite.js";
 import { inPage } from "./neuer-kundenbereich-blatt.js";
 import {
-  CALL, NUMBER_SHOWN, PAGE, SKIP, account, json, lookWhen, notActivated, signedOut, startAccountSite, stopAccountSite, textIsShown, withTab,
+  CALL, NUMBER_SHOWN, PAGE, SKIP, account, json, lookWhen, notActivated, openAccountTab, signedOut, startAccountSite, stopAccountSite, textIsShown,
 } from "./neuer-kundenbereich-im-browser.js";
 import { PENDING, SUBSCRIPTION_ENDED } from "./neuer-kundenbereich-nach-kauf.js";
 
@@ -76,14 +77,14 @@ const TAPPABLE_HEIGHTS = inPage(`[...document.querySelectorAll("header a, header
   return { name: oneLine(target.textContent), height: rows.filter((hit) => hit?.closest("a, button") === target).length };
 })`);
 
-async function onIpad({ page, given, shown }, { size, lang }, check) {
-  await withTab({ ...given, size, lang, touch: true }, async (tab) => {
-    assert.equal(await tab.open(page), HTTP_OK);
-    assert.equal(await tab.evaluate(TOUCH_SCREEN), true, "Der Browser stellt keinen Touchscreen nach, der Test misst nichts");
-    await lookWhen(tab, `„${shown[lang]}“ steht da`, textIsShown(shown[lang]));
-    await check(tab);
-  });
-}
+const { onResized, describePages } = resizablePages(async ({ size, lang, touch, situation }) => {
+  const { page, given, shown } = SITUATIONS.find(({ name }) => name === situation);
+  const tab = await openAccountTab({ ...given, size, lang, touch });
+  assert.equal(await tab.open(page), HTTP_OK);
+  assert.equal(await tab.evaluate(TOUCH_SCREEN), true, "Der Browser stellt keinen Touchscreen nach, der Test misst nichts");
+  await lookWhen(tab, `„${shown[lang]}“ steht da`, textIsShown(shown[lang]));
+  return tab;
+});
 
 describe("Kundenbereich /app auf dem iPad: Der Finger trifft jeden Knopf und Verweis in Kopf, Anrufen und Karte", { skip: SKIP }, () => {
   before(startAccountSite);
@@ -94,23 +95,23 @@ describe("Kundenbereich /app auf dem iPad: Der Finger trifft jeden Knopf und Ver
       for (const lang of ["de", "en"]) {
         const where = `${situation.name}, ${size.width} × ${size.height} px (${lang})`;
 
-        test(`${where}: Jeder Knopf und Verweis ist mindestens ${FINGER_PX} px hoch antippbar`, async () => {
-          await onIpad(situation, { size, lang }, async (tab) => {
-            const found = await tab.evaluate(TAPPABLE_HEIGHTS);
-            const expected = situation.targets[lang];
-            const present = found.map(({ name }) => expected.find((wanted) => name.includes(wanted))).filter(Boolean);
-            assert.deepEqual(present.sort(), [...expected].sort(), "Diese Knöpfe und Verweise müssen auf der Seite stehen, sonst misst der Test sie nicht");
-            const tooSmall = found.filter(({ height }) => height < FINGER_PX).map(({ name, height }) => `„${name}“: ${height} px`);
-            assert.deepEqual(tooSmall, [], `Zu klein für den Finger, erwartet sind mindestens ${FINGER_PX} px`);
-          });
+        const view = { situation: situation.name, lang, touch: true, size };
+
+        onResized(`${where}: Jeder Knopf und Verweis ist mindestens ${FINGER_PX} px hoch antippbar`, view, async (tab) => {
+          const found = await tab.evaluate(TAPPABLE_HEIGHTS);
+          const expected = situation.targets[lang];
+          const present = found.map(({ name }) => expected.find((wanted) => name.includes(wanted))).filter(Boolean);
+          assert.deepEqual(present.sort(), [...expected].sort(), "Diese Knöpfe und Verweise müssen auf der Seite stehen, sonst misst der Test sie nicht");
+          const tooSmall = found.filter(({ height }) => height < FINGER_PX).map(({ name, height }) => `„${name}“: ${height} px`);
+          assert.deepEqual(tooSmall, [], `Zu klein für den Finger, erwartet sind mindestens ${FINGER_PX} px`);
         });
 
-        test(`${where}: Die Seite lässt sich nicht seitlich schieben`, async () => {
-          await onIpad(situation, { size, lang }, async (tab) => {
-            assert.equal(await tab.evaluate(SIDEWAYS_PX), 0, "So viele px ragt die Seite seitlich über das Fenster hinaus");
-          });
+        onResized(`${where}: Die Seite lässt sich nicht seitlich schieben`, view, async (tab) => {
+          assert.equal(await tab.evaluate(SIDEWAYS_PX), 0, "So viele px ragt die Seite seitlich über das Fenster hinaus");
         });
       }
     }
   }
+
+  describePages();
 });

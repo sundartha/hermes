@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
+import { resizablePages } from "./gemeinsame-seite.js";
 import { AA_NORMAL_TEXT, RATIO_DECIMALS } from "./kontrast.js";
 import { colorBytes, contrastBetween, pictureOfArea } from "./lesbarkeit.js";
 import { inPage, wheelDownOver } from "./neuer-kundenbereich-blatt.js";
 import {
-  CALL, DESKTOP, EMAIL, NUMBER_SHOWN, PHONE, SKIP, account, lookWhen, openPage, startAccountSite, stopAccountSite, textIsShown, withTab,
+  CALL, DESKTOP, EMAIL, NUMBER_SHOWN, PHONE, SKIP, account, lookWhen, openAccountTab, openPage, startAccountSite, stopAccountSite, textIsShown,
 } from "./neuer-kundenbereich-im-browser.js";
 
 const SIGN_OUT = "Abmelden";
@@ -70,25 +71,33 @@ const FOOTER_LINES = inPage(`(() => {
   return lines.map((line) => ({ texts: line.texts.join(" "), middle: (line.left + line.right) / 2 }));
 })()`);
 
-async function withFullAccount({ size, lang = "de" }, check) {
-  await withTab({ size, lang, reply: fullAccount }, async (tab) => {
-    await openPage(tab);
-    await lookWhen(tab, `Die Nummer steht als „${NUMBER_SHOWN}“ da`, textIsShown(NUMBER_SHOWN));
-    await check(tab);
-  });
+async function openFullAccount({ size, lang = "de" }) {
+  const tab = await openAccountTab({ size, lang, reply: fullAccount });
+  await openPage(tab);
+  await lookWhen(tab, `Die Nummer steht als „${NUMBER_SHOWN}“ da`, textIsShown(NUMBER_SHOWN));
+  return tab;
 }
+
+async function withFullAccount(view, check) {
+  const tab = await openFullAccount(view);
+  try {
+    await check(tab);
+  } finally {
+    await tab.close();
+  }
+}
+
+const { onResized, describePages } = resizablePages(openFullAccount);
 
 describe("Neuer Kundenbereich /app: Am Rechner ist alles auf einen Blick zu sehen", { skip: SKIP }, () => {
   before(startAccountSite);
   after(stopAccountSite);
 
   for (const size of [SMALL_LAPTOP, DESKTOP, FULL_HD]) {
-    test(`${size.width} × ${size.height} px: Die Seite scrollt nicht. Die Karte bis „${LAST_IN_CARD}“ und der Fuß bis „${WITHDRAW}“ sind ganz zu sehen`, async () => {
-      await withFullAccount({ size }, async (tab) => {
-        assert.equal(await tab.evaluate(PAGE_OVERFLOW), 0, "Die Seite ist höher als das Fenster");
-        for (const name of [ADD_MINUTES, LAST_IN_CARD]) assert.ok(await tab.evaluate(inFullView(cardButton(name))), `„${name}“ in der Karte ist nicht ganz zu sehen`);
-        assert.ok(await tab.evaluate(inFullView(footerLink(WITHDRAW))), `„${WITHDRAW}“ im Fuß ist nicht ganz zu sehen`);
-      });
+    onResized(`${size.width} × ${size.height} px: Die Seite scrollt nicht. Die Karte bis „${LAST_IN_CARD}“ und der Fuß bis „${WITHDRAW}“ sind ganz zu sehen`, { lang: "de", size }, async (tab) => {
+      assert.equal(await tab.evaluate(PAGE_OVERFLOW), 0, "Die Seite ist höher als das Fenster");
+      for (const name of [ADD_MINUTES, LAST_IN_CARD]) assert.ok(await tab.evaluate(inFullView(cardButton(name))), `„${name}“ in der Karte ist nicht ganz zu sehen`);
+      assert.ok(await tab.evaluate(inFullView(footerLink(WITHDRAW))), `„${WITHDRAW}“ im Fuß ist nicht ganz zu sehen`);
     });
   }
 
@@ -104,13 +113,11 @@ describe("Neuer Kundenbereich /app: Am Rechner ist alles auf einen Blick zu sehe
     });
   });
 
-  test("1280 px: E-Mail und „Abmelden“ stehen über der Karte, nicht auf ihr", async () => {
-    await withFullAccount({ size: DESKTOP }, async (tab) => {
-      const { signOut, email } = await tab.evaluate(STANDING);
-      const cardTop = await tab.evaluate(CARD_TOP);
-      assert.ok(signOut.bottom <= cardTop, `„${SIGN_OUT}“ reicht bis ${signOut.bottom} px, die Karte beginnt bei ${cardTop} px`);
-      assert.ok(email.bottom <= cardTop, `Die E-Mail reicht bis ${email.bottom} px, die Karte beginnt bei ${cardTop} px`);
-    });
+  onResized("1280 px: E-Mail und „Abmelden“ stehen über der Karte, nicht auf ihr", { lang: "de", size: DESKTOP }, async (tab) => {
+    const { signOut, email } = await tab.evaluate(STANDING);
+    const cardTop = await tab.evaluate(CARD_TOP);
+    assert.ok(signOut.bottom <= cardTop, `„${SIGN_OUT}“ reicht bis ${signOut.bottom} px, die Karte beginnt bei ${cardTop} px`);
+    assert.ok(email.bottom <= cardTop, `Die E-Mail reicht bis ${email.bottom} px, die Karte beginnt bei ${cardTop} px`);
   });
 
   test("1280 × 640 px: In einem sehr niedrigen Fenster scrollt die Seite, und das Konto scrollt mit, statt über der Karte zu liegen", async () => {
@@ -125,24 +132,22 @@ describe("Neuer Kundenbereich /app: Am Rechner ist alles auf einen Blick zu sehe
 
   for (const size of [SMALL_LAPTOP, FULL_HD]) {
     for (const text of [EMAIL, SIGN_OUT]) {
-      test(`${size.width} × ${size.height} px: „${text}“ steht oben rechts über den Zetteln auf der dunkelroten Wand und hebt sich an jeder Stelle mit mindestens ${AA_NORMAL_TEXT}:1 vom Grund ab`, async () => {
-        await withFullAccount({ size }, async (tab) => {
-          const { color, area } = await tab.evaluate(writingWithoutLetters(text));
-          const { pixels } = await pictureOfArea(tab, area);
-          const weakest = Math.min(...pixels.map((ground) => contrastBetween(color, ground)));
-          assert.ok(pixels.length > 0 && weakest >= AA_NORMAL_TEXT, `Schwächste Stelle unter der Schrift: ${weakest.toFixed(RATIO_DECIMALS)}:1`);
-        });
+      onResized(`${size.width} × ${size.height} px: „${text}“ steht oben rechts über den Zetteln auf der dunkelroten Wand und hebt sich an jeder Stelle mit mindestens ${AA_NORMAL_TEXT}:1 vom Grund ab`, { situation: `Farbe der Schrift bei ${size.width} px`, lang: "de", size }, async (tab) => {
+        const { color, area } = await tab.evaluate(writingWithoutLetters(text));
+        const { pixels } = await pictureOfArea(tab, area);
+        const weakest = Math.min(...pixels.map((ground) => contrastBetween(color, ground)));
+        assert.ok(pixels.length > 0 && weakest >= AA_NORMAL_TEXT, `Schwächste Stelle unter der Schrift: ${weakest.toFixed(RATIO_DECIMALS)}:1`);
       });
     }
   }
 
   for (const [lang, size] of [["de", PHONE], ["en", PHONE], ["de", HALF_SCREEN], ["en", HALF_SCREEN], ["de", DESKTOP], ["en", DESKTOP]]) {
-    test(`Fuß (${lang}, ${size.width} px): Jede Zeile steht mittig im schwarzen Balken`, async () => {
-      await withFullAccount({ size, lang }, async (tab) => {
-        const lines = await tab.evaluate(FOOTER_LINES);
-        const offCentre = lines.filter((line) => Math.abs(line.middle - size.width * HALF) > CENTRED_WITHIN_PX);
-        assert.deepEqual(offCentre, [], `Mitte des Fensters bei ${size.width * HALF} px`);
-      });
+    onResized(`Fuß (${lang}, ${size.width} px): Jede Zeile steht mittig im schwarzen Balken`, { size, lang }, async (tab) => {
+      const lines = await tab.evaluate(FOOTER_LINES);
+      const offCentre = lines.filter((line) => Math.abs(line.middle - size.width * HALF) > CENTRED_WITHIN_PX);
+      assert.deepEqual(offCentre, [], `Mitte des Fensters bei ${size.width * HALF} px`);
     });
   }
+
+  describePages();
 });

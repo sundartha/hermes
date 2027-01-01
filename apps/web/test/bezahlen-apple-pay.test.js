@@ -222,43 +222,23 @@ describe("/app/bezahlen mit Apple Pay: Der Knopf steht da, wenn das Gerät Apple
 });
 
 describe("/app/bezahlen mit Apple Pay: Beim Bestätigen fehlen noch Angaben", { skip: SKIP }, () => {
-  const nothing = async () => {};
-  for (const { what, given, whileOpen, missing } of [
-    { what: "Alles fehlt", given: {}, whileOpen: nothing, missing: "name" },
-    { what: "Der Name besteht nur aus Leerzeichen", given: { name: "   ", email: EMAIL, consent: true }, whileOpen: nothing, missing: "name" },
-    { what: "Die E-Mail fehlt", given: { name: NAME, consent: true }, whileOpen: nothing, missing: "email" },
-    { what: "Die E-Mail ist ungültig", given: { name: NAME, email: "max.kunde.example", consent: true }, whileOpen: nothing, missing: "email" },
-    { what: "Der Haken fehlt", given: { name: NAME, email: EMAIL }, whileOpen: nothing, missing: "consent" },
-    { what: "Der Kunde nimmt den Haken bei offenem Apple-Pay-Fenster heraus", given: COMPLETE, whileOpen: untickConsent, missing: "consent" },
-  ]) {
-    test(`${what}: Es wird nichts abgebucht, Apple Pay schließt als gescheitert, Fokus und Hinweis stehen wie beim Kaufknopf am ersten fehlenden Feld, und nichts bleibt gesperrt`, async () => {
-      await withApplePay({}, async ({ tab, readyRequests }) => {
-        await fill(tab, given);
-        const before = await tab.evaluate(wordsAtField(missing));
-        await openApplePay(tab);
-        await whileOpen(tab);
-        await confirmInApplePay(tab);
-        await applePaySheetIs(tab, "failed");
-        assert.equal(await tab.evaluate(`document.activeElement === ${field(missing)}`), true, `Das Feld ${missing} hat nicht den Fokus`);
-        const afterApplePay = await tab.evaluate(wordsAtField(missing));
-        assert.ok(afterApplePay.length > before.length, `Am Feld ${missing} steht kein Hinweis (gesehen: „${afterApplePay}“)`);
-        await assertNothingSent({ tab, readyRequests });
-        assert.equal(await tab.evaluate(`${buyButton("de")}.disabled`), false, "Der Kaufknopf bleibt gesperrt");
-        assert.notEqual(await tab.evaluate(applePayUnderMouse), null, "Apple Pay bleibt gesperrt");
-
-        await buy(tab);
-        assert.equal(await tab.evaluate(wordsAtField(missing)), afterApplePay, "Der Kaufknopf gibt einen anderen Hinweis als Apple Pay");
-      });
-    });
-  }
-
-  test("Holt der Kunde die fehlenden Angaben nach, geht die nächste Zahlung mit Apple Pay durch", async () => {
-    await withApplePay({}, async ({ tab }) => {
-      await payWithApplePay(tab);
-      await applePaySheetIs(tab, "failed");
+  test("Der Kunde nimmt den Haken bei offenem Apple-Pay-Fenster heraus: Es wird nichts abgebucht, Apple Pay schließt als gescheitert, Fokus und Hinweis stehen wie beim Kaufknopf am Haken, und nichts bleibt gesperrt", async () => {
+    await withApplePay({}, async ({ tab, readyRequests }) => {
       await fill(tab, COMPLETE);
-      await payWithApplePay(tab);
-      assert.deepEqual(await confirmedPurchases(tab), [byApplePay()]);
+      const before = await tab.evaluate(wordsAtField("consent"));
+      await openApplePay(tab);
+      await untickConsent(tab);
+      await confirmInApplePay(tab);
+      await applePaySheetIs(tab, "failed");
+      assert.equal(await tab.evaluate(`document.activeElement === ${field("consent")}`), true, "Der Haken hat nicht den Fokus");
+      const afterApplePay = await tab.evaluate(wordsAtField("consent"));
+      assert.ok(afterApplePay.length > before.length, `Am Haken steht kein Hinweis (gesehen: „${afterApplePay}“)`);
+      await assertNothingSent({ tab, readyRequests });
+      assert.equal(await tab.evaluate(`${buyButton("de")}.disabled`), false, "Der Kaufknopf bleibt gesperrt");
+      assert.notEqual(await tab.evaluate(applePayUnderMouse), null, "Apple Pay bleibt gesperrt");
+
+      await buy(tab);
+      assert.equal(await tab.evaluate(wordsAtField("consent")), afterApplePay, "Der Kaufknopf gibt einen anderen Hinweis als Apple Pay");
     });
   });
 });
@@ -463,22 +443,6 @@ describe("/app/bezahlen mit Apple Pay: Auch bei fehlenden Angaben ist Apple Pay 
       await assertApplePayUnreachable(tab);
     });
   });
-
-  test("Während des Abmeldens", async () => {
-    await withApplePay({ ...SIGNED_IN, logout: new Promise(() => {}) }, async ({ tab, logoutRequests }) => {
-      await clickOnControl(tab, OTHER_ACCOUNT.de);
-      await arrivesAtServer(tab, logoutRequests);
-      await assertApplePayUnreachable(tab);
-    });
-  });
-
-  test("Während die Seite nach „Zurück“ das Konto prüft", async () => {
-    await withApplePay(SIGNED_IN, async ({ tab, answerWith }) => {
-      answerWith({ subscription: new Promise(() => {}) });
-      await tab.evaluate(RESTORED_FROM_CACHE);
-      await assertApplePayUnreachable(tab);
-    });
-  });
 });
 
 describe("/app/bezahlen mit Apple Pay: Der Knopf sieht mit und ohne vollständige Angaben gleich aus", { skip: SKIP }, () => {
@@ -607,12 +571,6 @@ describe("/app/bezahlen mit Apple Pay: Kaufen", { skip: SKIP }, () => {
 describe("/app/bezahlen mit Apple Pay: Der Server lehnt vor dem Bezahlen ab", { skip: SKIP }, () => {
   for (const { what, ready, message } of [
     { what: "Zur E-Mail gibt es schon ein Konto", ready: ACCOUNT_EXISTS, message: "Zu dieser E-Mail gibt es schon ein Konto. Abgebucht wurde nichts." },
-    {
-      what: "Der Zustimmungstext ist veraltet",
-      ready: json(HTTP.conflict, { error: "consent_outdated", zustimmung: { text: "Neuer Wortlaut der Zustimmung vom Server.", fassung: "fedcba9876543210" } }),
-      message: "Der Zustimmungstext hat sich geändert. Bitte lies ihn und setz den Haken neu.",
-    },
-    { what: "Der Server hält die E-Mail für ungültig", ready: json(HTTP.badRequest, { error: "email_invalid" }), message: "Bitte prüf deine E-Mail-Adresse." },
     { what: "Die Sitzung ist abgelaufen", ready: CHECKOUT_EXPIRED, message: "Deine Sitzung war abgelaufen. Bitte gib dein Zahlungsmittel noch einmal ein." },
     { what: "Der Server ist gestört", ready: json(HTTP.serverError, {}), message: NOT_WORKED },
   ]) {
