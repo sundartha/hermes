@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { speicherBereiche } from "../../src/store/eingang.js";
 import { nummernFreigabe } from "../../src/nummern/eingang.ts";
 import { PLATFORM_NUMBER_PURPOSE } from "../../src/begriffe/nummern-vergabe.ts";
 import { fakeProvisioner } from "../helpers.js";
@@ -175,7 +174,7 @@ test("Halte-Eskalation: eine Bindung, die Instanz A setzt und wieder loest, sieh
   const { a, b, db, nummer } = await mitKundennummer();
   await db.query(MANDANT_IN_RUECKGABE_SQL, [KUNDE, LANGE_GESPERRT]);
   const kandidaten = async () =>
-    (await speicherBereiche(b).ausfall.holdKandidaten({ nowMs: JETZT_MS, maxAgeMs: HALTE_FRIST_MS })).map((eintrag) => eintrag.id);
+    (await b.holdKandidaten({ nowMs: JETZT_MS, maxAgeMs: HALTE_FRIST_MS })).map((eintrag) => eintrag.id);
 
   await a.plattformBindungenAbgleichen([{ purpose: "outbound_ani", e164: KUNDEN_NUMMER, provider: "telnyx" }]);
   assert.deepEqual(await kandidaten(), [nummer.id]);

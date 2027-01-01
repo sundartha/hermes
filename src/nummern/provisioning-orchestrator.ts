@@ -19,6 +19,7 @@ import {
   type Ausloeser,
   type AusloeserDeps,
   type Vergabe,
+  type VergabeDeps,
   type VergabeMessung,
 } from "./provisioning-vergabe.ts";
 import {
@@ -37,7 +38,7 @@ type Konfiguration = LaufAbhaengigkeiten["config"] & {
   };
 };
 
-type Speicher = AusloeserDeps["store"] & { besitzLage?: () => Promise<Besitzlage> };
+type Speicher = AusloeserDeps["store"] & VergabeDeps["store"] & { besitzLage?: () => Promise<Besitzlage> };
 
 type StripeKundeHandler = (kunde: string) => unknown;
 
@@ -107,6 +108,7 @@ export function makeProvisioningOrchestrator({
   }
 
   const { queueProvisioning, settleDueNumberMonthMeters } = makeProvisioningVergabe({
+    store,
     bereiche,
     metering,
     stelleEin,

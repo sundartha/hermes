@@ -76,7 +76,7 @@ import type { Leitungsmeldung } from "../elevenlabs-waehlt.ts";
 import { beendeNachAuflegen, verarbeiteLeitungsmeldung } from "../leitungsmeldung.ts";
 import type { Leitungsspeicher } from "../leitungsmeldung.ts";
 import { calleeIsOwner } from "../callee-is-owner.ts";
-import { ANBIETER, bisZeitpunkt, speicherBereiche } from "../../store/eingang.js";
+import { ANBIETER, bisZeitpunkt } from "../../store/eingang.js";
 import { abgehobenAtVon, liesRestminutenOderFehler, telnyxKostenErfassen } from "../../billing/eingang.ts";
 import type { Kostenmeldung, RestminutenSpeicher } from "../../billing/eingang.ts";
 import type { MinutenJeTarif } from "../../config.ts";
@@ -148,13 +148,8 @@ interface Speicher extends Endespeicher {
   markAnswered: Leitungsspeicher["markAnswered"];
   anrufstartMarker: Leitungsspeicher["anrufstartMarker"];
   markInboundElFallback: (callId: string, zeitpunkt: string) => unknown;
+  numberRecordByE164: (e164: string) => Promise<NummernBeleg | null | undefined>;
   recordWebhookAnchors: (callId: unknown, anchors: string[]) => unknown;
-}
-
-interface Bereiche {
-  anrufe: {
-    numberRecordByE164: (e164: string) => Promise<NummernBeleg | null | undefined>;
-  };
 }
 
 interface Ereignisse {
@@ -196,7 +191,6 @@ type Protokoll = (aktion: string, req: Aufruf, detail: string) => unknown;
 
 interface VoiceDeps {
   store: Speicher;
-  bereiche: Bereiche;
   config: Konfiguration;
   lifecycle: Lebenszyklus;
   webhookEvents: (provider: string | null | undefined) => Ereignisse;
@@ -407,7 +401,7 @@ type Nachgeschlagen =
   | { art: "Gespraech"; numberRecord: NummernBeleg; maxDurationS: number };
 
 async function schlageNach({ to, from }: { to: string; from: unknown }, deps: VoiceDeps): Promise<Nachgeschlagen> {
-  const numberRecord = await deps.bereiche.anrufe.numberRecordByE164(to);
+  const numberRecord = await deps.store.numberRecordByE164(to);
   if (!numberRecord) return { art: "unbekannte Nummer" };
   const { tenantId } = numberRecord;
   if (await istBestaetigungsanruf({ tenantId, from }, deps)) return { art: "Bestaetigungsanruf" };
@@ -989,7 +983,7 @@ function baueVoiceDeps({ store, config, voiceRender, directiveSynth, lifecycle, 
     res.type("text/xml").send(render(audio, call.provider));
   };
   return {
-    store, bereiche: speicherBereiche(store), config, lifecycle, webhookEvents, inboundBridges, directiveSynth,
+    store, config, lifecycle, webhookEvents, inboundBridges, directiveSynth,
     render, sendVoiceXml, vorspannAblauf, auflegen, finishCall, terminateAndBillCall, billThunk,
   };
 }

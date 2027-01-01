@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { speicherBereiche } from "../../src/store/eingang.js";
 import { passendeLeitung, sweepeLeitungen } from "../gemeinsam/trunk-sweep-lauf.js";
 import { legeNummernAn, makePgTestStore } from "../pg-helpers.js";
 
@@ -43,7 +42,7 @@ async function pruefe({ liste, einzeln = {} }) {
   const anfragen = [];
   const repariert = [];
   await sweepeLeitungen({
-    nummern: speicherBereiche(store).nummern,
+    nummern: store,
     elRead: {
       listPhoneNumbers: async () => {
         anfragen.push("Liste");

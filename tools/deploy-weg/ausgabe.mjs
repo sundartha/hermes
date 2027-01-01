@@ -4,6 +4,7 @@ import { stdout } from "node:process";
 export const COMMIT_MUSTER = /^[0-9a-f]{40}$/;
 export const TEIL_MUSTER = /^[A-Za-z][\w.:/-]{0,79}$/;
 export const DEPLOY_ID = /^dep-[a-z0-9]{1,60}$/;
+const MIGRATION_MUSTER = /^[\w.-]{1,150}$/;
 const CHECK_MUSTER = /^[\p{L}\p{N}][\p{L}\p{N} .:_()/-]{0,99}$/u;
 const AUSGABE_NAME = /^[a-z]{1,20}(?:_[a-z]{1,20})?$/;
 const PLATZHALTER = /\{(\w+)\}/g;
@@ -94,6 +95,7 @@ const EINSTELLUNGEN = new Set([
   "STAGING_URL",
   "PRODUKTION_URL",
   "ABSICHTLICH_ROT",
+  "LOESCHEN_BESTAETIGT",
   "RENDER_API_KEY",
   "RENDER_API_URL",
   "RENDER_SERVICE_ID",
@@ -112,7 +114,7 @@ const EREIGNISSE = new Set(["workflow_run", "workflow_dispatch"]);
 const KATALOG = new Map([
   [
     "aufruf",
-    "Aufruf: node tools/deploy-weg.mjs staging --commit <sha> | hoertest --anlass nachtlauf|staginglauf --commit <sha> --teile <namen> | zurueckrollen --ziel vorher|<sha> | anrufpause --an ja|nein | heartbeat --name nachtlauf | pruefung",
+    "Aufruf: node tools/deploy-weg.mjs staging --commit <sha> | hoertest --anlass nachtlauf|staginglauf --commit <sha> --teile <namen> | ausrollen --commit <sha> | zurueckrollen --ziel vorher|<sha> | anrufpause --an ja|nein | heartbeat --name nachtlauf | pruefung",
   ],
   ["betterstack_adresse_verworfen", "{name} zeigt nicht auf Better Stack und gilt als fehlend"],
   ["einstellung_ungueltig", "Einstellung fehlt oder ist ungültig: {name}"],
@@ -147,6 +149,19 @@ const KATALOG = new Map([
   ["ereignis", "Ereignis: {ereignis}"],
   ["kandidat", "Kandidat: {commit}"],
   ["produktion", "Produktion fährt: {commit}"],
+  ["produktion_nicht_auf_master", "Hinweis: {commit} läuft in der Produktion, steht nicht auf master und wird beim Ausrollen ersetzt"],
+  ["darf_ausrollen", "Commit {commit} darf in die Produktion"],
+  ["rot_nicht_auf_master", "Rot: Commit {commit} steht nicht auf master"],
+  ["rot_staging_lauf", "Rot: der letzte Staging-Lauf mit Prüfung war für Commit {commit} nicht grün"],
+  ["rot_staging_ohne_beweis", "Rot: kein abgeschlossener Staging-Lauf hat Commit {commit} geprüft"],
+  ["rot_aelter_als_produktion", "Rot: Commit {commit} ist älter als die Produktion; zurück geht es nur mit dem Ablauf notfall"],
+  ["rot_migrationen_unlesbar", "Rot: die Migrationen bis Commit {commit} lassen sich nicht aus Git lesen"],
+  ["migration_loescht", "Migration {migration} löscht oder benennt Tabellen oder Spalten um, oder sie ist nicht lesbar"],
+  ["loeschung_bestaetigt", "Für Commit {commit} ist bestätigt, dass die laufende Version das Gelöschte nicht mehr liest"],
+  [
+    "rot_loeschung_unbestaetigt",
+    "Rot: Commit {commit} braucht die Bestätigung (LOESCHEN_BESTAETIGT), dass die laufende Version das Gelöschte nicht mehr liest",
+  ],
   ["frisch_geweckt", "Produktion hat geschlafen und ist frisch geweckt"],
   [
     "rot_aufwachen_zeitgrenze",
@@ -246,6 +261,7 @@ const PRUEFER = new Map([
   ["teil", istText(TEIL_MUSTER)],
   ["zeile", istText(FREMDE_ZEILE)],
   ["id", istText(DEPLOY_ID)],
+  ["migration", istText(MIGRATION_MUSTER)],
   ["check", istText(CHECK_MUSTER)],
   ["status", ausMenge(STATUS_WOERTER)],
   ["schritt", ausMenge(SCHRITTE)],

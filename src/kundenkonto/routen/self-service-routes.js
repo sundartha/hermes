@@ -58,13 +58,13 @@ import {
   cookieAttrs,
   KAUF_COOKIE,
   LOGIN_ROUTE,
-  newestAccountIfUnanimousEmail,
   readSignedCookie,
   resolveWebSession,
   setzeSitzungsCookie,
   signValue,
   webAuthOderBesucher,
 } from "../web-auth.js";
+import { newestAccountIfUnanimousEmail } from "../konten-ablage.ts";
 import { betreiberKennzeichen } from "../betreiber.ts";
 import { asyncBilling, billingUnavailable } from "./billing-fehler.ts";
 import { makeAboVerwaltenRoutes } from "./abo-verwalten.ts";
@@ -78,7 +78,6 @@ import {
 } from "../../begriffe/eingang.ts";
 import {
   publicCall,
-  speicherBereiche,
   upcomingCalendar,
 } from "../../store/eingang.js";
 import { CHECKOUT_RETURN, rueckkehrZiel } from "../portal-paths.ts";
@@ -143,10 +142,10 @@ const PRIVATE_NUMBER_KOERPER = koerperMit({ privateNumber: z.unknown() });
 const KONTO_EMAIL_KOERPER = koerperMit({ email: z.unknown() });
 const AGENT_NAME_KOERPER = koerperMit({ agentName: z.unknown() });
 
-async function verbindeHandy({ bereiche, store, audit }, req, res) {
+async function verbindeHandy({ store, audit }, req, res) {
   const tenant = req.tenant.tenantId;
   try {
-    if (!(await bereiche.nummern.aktiveNummerVon(tenant))) {
+    if (!(await store.aktiveNummerVon(tenant))) {
       audit("self_service_private_number", req, "outcome=connect_no_number");
       return res.status(HTTP_CONFLICT).json({ error: "no_active_number" });
     }
@@ -203,12 +202,12 @@ async function berichtigeEmail({ store, emailBerichtigen, audit }, req, res) {
   }
 }
 
-async function zeigeBillingStatus({ bereiche, config, store }, req, res) {
+async function zeigeBillingStatus({ config, store }, req, res) {
   const abfrage = pruefeAbfrage(res, { schema: ZUSTAND_ABFRAGE }, req.query);
   if (!abfrage) return;
   const tenant = req.tenant.tenantId;
   const aboLesung = await store.aboGelesen(tenant);
-  const nummernsicht = await bereiche.nummern.nummernsicht(tenant);
+  const nummernsicht = await store.nummernsicht(tenant);
   const { statusLine, hasCard, subscription } = await paymentView(
     { config, store },
     { tenant, sprache: abfrage.sprache, aboLesung, nummernsicht },
@@ -240,10 +239,10 @@ const anrufMitMinuten = (call) => ({
   usedMinutes: voiceMinutesOf(call),
 });
 
-async function leseZustand({ bereiche, config, store }, { tenant, sprache, emailBerichtigbar }) {
+async function leseZustand({ config, store }, { tenant, sprache, emailBerichtigbar }) {
   const data = await store.anrufeFuerAnsicht(tenant);
   const kunde = await store.kundeMitAbo(tenant);
-  const nummernsicht = await bereiche.nummern.nummernsicht(tenant);
+  const nummernsicht = await store.nummernsicht(tenant);
   const ctx = { settings: kunde.settings, ownerName: kunde.ownerName ?? "" };
   const language = localeFor(sprache).language;
   return {
@@ -584,7 +583,6 @@ export function makeSelfServiceRoutes({
   adminEmails = [],
 }) {
   const router = Router();
-  const bereiche = speicherBereiche(store);
   const abgleichDienste = (req) => ({
     store, billing, config, accounts, sessions, provision, numberProvisioner, nummernFreigabe, auditStore, sipRegistrar, audit, req, mailer,
   });
@@ -593,7 +591,7 @@ export function makeSelfServiceRoutes({
   router.use(makeMinutenpaketRoute({ webAuthMw, dienste: { store, billing, config }, audit }));
 
   router.get("/api/self-service/state", webAuthMw, (req, res, next) => {
-    zeigeZustand({ bereiche, config, store, adminEmails }, req, res).catch(next);
+    zeigeZustand({ config, store, adminEmails }, req, res).catch(next);
   });
 
   router.post("/api/self-service/settings", webAuthMw, (req, res) =>
@@ -601,7 +599,7 @@ export function makeSelfServiceRoutes({
   );
 
   router.post("/api/self-service/private-number/connect", webAuthMw, (req, res, next) => {
-    verbindeHandy({ bereiche, store, audit }, req, res).catch(next);
+    verbindeHandy({ store, audit }, req, res).catch(next);
   });
 
   router.post("/api/self-service/private-number/confirm", webAuthMw, (req, res, next) => {
@@ -617,7 +615,7 @@ export function makeSelfServiceRoutes({
   });
 
   router.get("/api/self-service/billing/status", webAuthPendingMw, (req, res, next) => {
-    zeigeBillingStatus({ bereiche, config, store }, req, res).catch(next);
+    zeigeBillingStatus({ config, store }, req, res).catch(next);
   });
 
   const kassenDienste = { billing, config, store, audit, abgleichDienste, emailHatKonto };

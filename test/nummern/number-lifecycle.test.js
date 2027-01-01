@@ -47,20 +47,15 @@ test("requestNumber: eine gescheiterte oder freigegebene Nummer belegt keinen Pl
   assert.equal(anfragen().fehler, "tenant_cap");
 });
 
-import {
-  redriveAgeHoldReason,
-  setContractEndCleanupPending,
-  contractEndCleanupPending,
-  tenantsPendingContractEndCleanup,
-  platformHoldEscalationCandidates,
-} from "../../src/store/state-ops.js";
+import { redriveAgeHoldReason } from "../../src/store/state-ops.js";
+import { platformHoldEscalationCandidates } from "../../src/nummern/nummern-regeln.ts";
 
 const MAX_AGE_MS = 120_000;
 const BEZUGSZEIT_ISO = "2026-01-01T00:00:00.000Z";
 const BEZUGSZEIT_MS = Date.parse(BEZUGSZEIT_ISO);
 
-const sperreSeitBezugszeit = (zustand, tenantId) =>
-  Object.assign(zustand.tenants.find(({ id }) => id === tenantId), { suspendedAt: BEZUGSZEIT_ISO });
+const sperreSeitBezugszeit = (zustand, tenantId, vermerk) =>
+  Object.assign(zustand.tenants.find(({ id }) => id === tenantId), { suspendedAt: BEZUGSZEIT_ISO, ...vermerk });
 
 const aktiveNummer = (zustand, tenantId, e164) => {
   seedTenant(zustand, tenantId);
@@ -79,53 +74,19 @@ test("redriveAgeHoldReason: fehlender oder unlesbarer Zeitstempel, zu alt, Grenz
   assert.equal(redriveAgeHoldReason(vor(MAX_AGE_MS), nowMs, MAX_AGE_MS), null);
 });
 
-test("Vertragsende-Aufraeumen: setzen, nur genannte Felder aendern, Standard false", () => {
-  const zustand = bildOhneBindungen();
-  assert.equal(
-    setContractEndCleanupPending(zustand, "t_unbekannt", { numberReleasePending: true }),
-    null,
-  );
-  const keineFlags = { numberReleasePending: false };
-  assert.deepEqual(contractEndCleanupPending(zustand, "t_unbekannt"), keineFlags, "es gibt nur noch den Vermerk zur Nummern-Freigabe");
-  seedTenant(zustand, "t_cleanup");
-  assert.deepEqual(contractEndCleanupPending(zustand, "t_cleanup"), keineFlags);
-  assert.equal(setContractEndCleanupPending(zustand, "t_cleanup").id, "t_cleanup");
-  setContractEndCleanupPending(zustand, "t_cleanup", { numberReleasePending: true });
-  assert.deepEqual(contractEndCleanupPending(zustand, "t_cleanup"), { numberReleasePending: true });
-  setContractEndCleanupPending(zustand, "t_cleanup", { numberReleasePending: false });
-  assert.deepEqual(contractEndCleanupPending(zustand, "t_cleanup"), { numberReleasePending: false });
-});
-
-test("tenantsPendingContractEndCleanup: genau die Mandanten mit offener Nummern-Freigabe, ein alter Vermerk zur Login-Löschung zählt nicht", () => {
-  const zustand = bildOhneBindungen();
-  seedTenant(zustand, "t_nummer");
-  seedTenant(zustand, "t_workos");
-  seedTenant(zustand, "t_nichts");
-  setContractEndCleanupPending(zustand, "t_nummer", { numberReleasePending: true });
-  setContractEndCleanupPending(zustand, "t_workos", { workosDeletePending: true });
-  assert.deepEqual(
-    tenantsPendingContractEndCleanup(zustand).map((tenant) => tenant.id),
-    ["t_nummer"],
-    "nur der offene Vermerk zur Nummern-Freigabe zählt",
-  );
-});
-
 test("platformHoldEscalationCandidates: nur Nummer-Freigabe, alt genug, Halt durch Plattform-Nutzung", () => {
   const zustand = bildOhneBindungen();
   const nowMs = BEZUGSZEIT_MS + MAX_AGE_MS;
   const festgehalten = aktiveNummer(zustand, "t_halt", "+4915755500108");
-  sperreSeitBezugszeit(zustand, "t_halt");
-  setContractEndCleanupPending(zustand, "t_halt", { numberReleasePending: true });
+  sperreSeitBezugszeit(zustand, "t_halt", { numberReleasePending: true });
   zustand.platformNumberUse.push(fremdeBindung(festgehalten.e164, "p"));
 
   const nurWorkos = aktiveNummer(zustand, "t_workos", "+4915755500109");
-  sperreSeitBezugszeit(zustand, "t_workos");
-  setContractEndCleanupPending(zustand, "t_workos", { workosDeletePending: true });
+  sperreSeitBezugszeit(zustand, "t_workos", { workosDeletePending: true });
   zustand.platformNumberUse.push(fremdeBindung(nurWorkos.e164, "p"));
 
   const imGespraech = aktiveNummer(zustand, "t_call", "+4915755500110");
-  sperreSeitBezugszeit(zustand, "t_call");
-  setContractEndCleanupPending(zustand, "t_call", { numberReleasePending: true });
+  sperreSeitBezugszeit(zustand, "t_call", { numberReleasePending: true });
   zustand.calls.push({ id: "call_x", status: "active", from: imGespraech.e164, to: "+4915700000000" });
 
   const ids = (grenze) =>

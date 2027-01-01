@@ -127,7 +127,6 @@ const WORT_NUR_IN_EINTRAEGE = [
   {
     name: "trunk-beleg-felder",
     nurIn: [
-      "src/store/zustand/nummern.ts",
       "src/store/nummern-lesen.ts",
       "src/store/nummern-schreiben.ts",
       "src/begriffe/nummern.ts",

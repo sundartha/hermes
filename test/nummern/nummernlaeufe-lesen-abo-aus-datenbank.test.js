@@ -199,7 +199,7 @@ test("7d: eine Nummer ist kein Tauschkandidat mehr, wenn eine andere Instanz das
 
   await instanzBBeendetAbo(db, KUNDE);
 
-  assert.deepEqual(ids(await a.bereiche.nummern.nummerntauschKandidaten()), [], "fuer einen gekuendigten Kunden wird keine Nummer getauscht");
+  assert.deepEqual(ids(await a.store.nummerntauschKandidaten()), [], "fuer einen gekuendigten Kunden wird keine Nummer getauscht");
 });
 
 test("7d Gegenprobe: mit laufendem Abo ist die Nummer ausserhalb der kaufbaren Vorwahl ein Tauschkandidat", async () => {
@@ -207,7 +207,7 @@ test("7d Gegenprobe: mit laufendem Abo ist die Nummer ausserhalb der kaufbaren V
   await tauschkandidatAnlegen(db);
   const a = await instanzA(db);
 
-  assert.deepEqual(ids(await a.bereiche.nummern.nummerntauschKandidaten()), ["num_tausch"]);
+  assert.deepEqual(ids(await a.store.nummerntauschKandidaten()), ["num_tausch"]);
 });
 
 async function gehalteneNummerAnlegen(db) {
@@ -224,7 +224,7 @@ test("7e: die HOLD-Eskalation sieht eine Nummer, deren Rueckgabe eine andere Ins
 
   await instanzBGibtNummerZurueck(db, KUNDE);
 
-  const kandidaten = await a.bereiche.ausfall.holdKandidaten({ nowMs: NOW_MS, maxAgeMs: MAX_AGE_MS });
+  const kandidaten = await a.store.holdKandidaten({ nowMs: NOW_MS, maxAgeMs: MAX_AGE_MS });
   assert.deepEqual(ids(kandidaten), ["num_hold"], "die am Plattform-Hold haengende Nummer des gekuendigten Kunden wird eskaliert");
 });
 
@@ -318,10 +318,10 @@ test("7h: der stuendliche Abgleich setzt nur den haengenden Kauf des Kunden mit 
 });
 
 test("7h: getauscht wird nur die deutsche Nummer des Kunden mit Abo, nicht die eines nicht freigeschalteten Mandanten ohne Abo-Angabe und keine, die die Plattform selbst nutzt", async () => {
-  assert.deepEqual(ids(await lageMitUndOhneAbo.bereiche.nummern.nummerntauschKandidaten()), ["num_abo_tausch"]);
+  assert.deepEqual(ids(await lageMitUndOhneAbo.store.nummerntauschKandidaten()), ["num_abo_tausch"]);
 });
 
 test("7h: eskaliert wird nur die Nummer, deren Rueckgabe vorgemerkt ist, nicht die eines Mandanten ohne Abo-Angabe", async () => {
-  const kandidaten = await lageMitUndOhneAbo.bereiche.ausfall.holdKandidaten({ nowMs: NOW_MS, maxAgeMs: MAX_AGE_MS });
+  const kandidaten = await lageMitUndOhneAbo.store.holdKandidaten({ nowMs: NOW_MS, maxAgeMs: MAX_AGE_MS });
   assert.deepEqual(ids(kandidaten), ["num_abo_beendet_hold"]);
 });

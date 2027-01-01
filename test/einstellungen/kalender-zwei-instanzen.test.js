@@ -97,7 +97,7 @@ const JETZT = "2030-03-01T12:00:00.000Z";
 async function kalenderAmZustand(t, termine) {
   const store = mitAboGelesen({
     load: () => ({ calls: [], actionItems: [], notifications: [], numbers: [], usageEvents: [] }),
-    nummernbildVon: async () => ({ numbers: [], provisioningJobs: [] }),
+    nummernsicht: async () => ({ number: "", numberStatus: "none", numberCountry: null }),
     gebuchteSprachminuten: async () => 0,
     zusatzminuten: async () => 0,
     tenantContext: () => ({ settings: {}, ownerName: "Jonas" }),

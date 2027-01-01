@@ -17,7 +17,6 @@ import {
   SIP_PASSWORD_MIN_LENGTH,
   zugangsFingerabdruck,
 } from "../../src/begriffe/inbound-path-decision.ts";
-import { speicherBereiche } from "../../src/store/eingang.js";
 import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
 import { fakeProvisioner } from "../helpers.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
@@ -314,12 +313,12 @@ const aktiveNummer = ({ id = "num_a10_1", e164 = DID_A, leitung = LEITUNG, beleg
 });
 
 async function sweepe({ numbers = [aktiveNummer()], el, reparaturAn = true }) {
-  const { nummern } = speicherBereiche((await speicherMitNummern({ numbers })).store);
+  const { store } = await speicherMitNummern({ numbers });
   const logger = fakeLogger();
   const reparatur = reparaturAn ? schreiberFuer({ fetchImpl: el.fetchImpl, logger }) : undefined;
-  await makeTrunkSweep({ store: nummern, config: schreibConfig(), elRead: elReadVon(el.fetchImpl), reparatur, logger, jetzt: () => new Date(T0_ISO) }).pruefeNummern();
+  await makeTrunkSweep({ store, config: schreibConfig(), elRead: elReadVon(el.fetchImpl), reparatur, logger, jetzt: () => new Date(T0_ISO) }).pruefeNummern();
   const belege = Object.fromEntries(
-    (await nummern.aktiveNummern()).map(({ id, elInboundTrunkBelegtAt, elInboundTrunkZugangFp }) => [
+    (await store.aktiveNummern()).map(({ id, elInboundTrunkBelegtAt, elInboundTrunkZugangFp }) => [
       id,
       { zeitpunkt: elInboundTrunkBelegtAt ?? null, fingerabdruck: elInboundTrunkZugangFp ?? null },
     ]),

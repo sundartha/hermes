@@ -175,9 +175,21 @@ test("Orphan-Abgleich: Fehler zaehlt ergebnis fehler und der Bericht meldet look
 const WORKOS_SCHLUESSEL = "workos-schluessel-abgleich-erfunden";
 const WORKOS_KONFIGURATION = { auth: { workosApiBase: "https://api.workos.test", workosManagementApiKey: WORKOS_SCHLUESSEL } };
 
-async function kundeOhneHinterlegteAnmeldung() {
+async function abgleichAmNachbau() {
   const { store, db, runner } = await makePgTestStore();
   const anbieter = anbieterMitKaeufen({ workosSchluessel: WORKOS_SCHLUESSEL });
+  const abgleichen = () =>
+    reconcileOrphanAccounts({
+      accounts: makeAccounts(runner),
+      workos: makeWorkosManagement(WORKOS_KONFIGURATION, { _fetch: anbieter.fetchAttrappe }),
+      apply: true,
+      logger: quiet,
+    });
+  return { store, db, anbieter, abgleichen };
+}
+
+async function kundeOhneHinterlegteAnmeldung() {
+  const { store, db, anbieter, abgleichen } = await abgleichAmNachbau();
   const lebend = anbieter.workos.anlegen({ email: "anna@kunde.example" }).id;
   await legeMandantAn(store, "t_anna", { idpSubject: null });
   await db.query(
@@ -186,13 +198,6 @@ async function kundeOhneHinterlegteAnmeldung() {
             ($1, 'anna@kunde.example', 't_anna', '2026-02-01T00:00:00Z')`,
     [lebend],
   );
-  const abgleichen = () =>
-    reconcileOrphanAccounts({
-      accounts: makeAccounts(runner),
-      workos: makeWorkosManagement(WORKOS_KONFIGURATION, { _fetch: anbieter.fetchAttrappe }),
-      apply: true,
-      logger: quiet,
-    });
   const gespeichert = async () => {
     const konten = await db.query("SELECT sub FROM account WHERE tenant_id = 't_anna' ORDER BY created_at");
     const kunde = await db.query("SELECT idp_subject FROM tenant WHERE id = 't_anna'");
@@ -236,4 +241,42 @@ test("Orphan-Abgleich: Antwortet WorkOS mit einer Störung, bleiben alle Konten 
 
   assert.deepEqual(await gespeichert(), { konten: ["user_geloescht", lebend], anmeldung: null });
   assert.deepEqual(bericht.errors, [{ tenantId: "t_anna", reason: "lookup_failed" }]);
+});
+
+test("Orphan-Abgleich: Ist bei einem Kunden mit nur einem Konto eine fremde Anmeldung hinterlegt, wird die seines Kontos hinterlegt", async () => {
+  const { store, db, anbieter, abgleichen } = await abgleichAmNachbau();
+  const { id: lebend } = anbieter.workos.anlegen({ email: "clara@kunde.example" });
+  await legeMandantAn(store, "t_clara", { idpSubject: "user_von_frueher" });
+  await db.query("INSERT INTO account (sub, email, tenant_id) VALUES ($1, 'clara@kunde.example', 't_clara')", [lebend]);
+
+  await abgleichen();
+
+  const { rows } = await db.query("SELECT idp_subject FROM tenant WHERE id = 't_clara'");
+  assert.deepEqual(rows, [{ idp_subject: lebend }]);
+});
+
+test("Orphan-Abgleich: Kennt WorkOS keine Anmeldung eines Kunden mehr, bleibt sein ältestes Konto stehen", async () => {
+  const { store, db, abgleichen } = await abgleichAmNachbau();
+  await legeMandantAn(store, "t_dora", { idpSubject: "user_alt" });
+  await db.query(
+    `INSERT INTO account (sub, email, tenant_id, created_at)
+     VALUES ('user_neu', 'dora@kunde.example', 't_dora', '2026-02-01T00:00:00Z'),
+            ('user_alt', 'dora@kunde.example', 't_dora', '2026-01-01T00:00:00Z')`,
+  );
+
+  await abgleichen();
+
+  const { rows } = await db.query("SELECT sub FROM account WHERE tenant_id = 't_dora'");
+  assert.deepEqual(rows, [{ sub: "user_alt" }]);
+});
+
+test("Orphan-Abgleich: Ein Kunde mit einem Konto und passender Anmeldung steht nicht im Bericht", async () => {
+  const { store, db, anbieter, abgleichen } = await abgleichAmNachbau();
+  const { id: lebend } = anbieter.workos.anlegen({ email: "emil@kunde.example" });
+  await legeMandantAn(store, "t_emil", { idpSubject: lebend });
+  await db.query("INSERT INTO account (sub, email, tenant_id) VALUES ($1, 'emil@kunde.example', 't_emil')", [lebend]);
+
+  const bericht = await abgleichen();
+
+  assert.deepEqual(bericht, { apply: true, scanned: 0, dropped: [], alive: [], keptLast: [], anchors: [], errors: [] });
 });

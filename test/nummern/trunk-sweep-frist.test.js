@@ -1,7 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { elevenlabsConvai, elevenlabsNummernKonto } from "../../src/elevenlabs/registry.ts";
-import { speicherBereiche } from "../../src/store/eingang.js";
 import { fristSignal, steuereTestUhr } from "../../src/utils/zeitquelle.ts";
 import { starteAnbieterServer } from "../gemeinsam/anbieter-attrappe.mjs";
 import { abweichendeLeitung, sweepeLeitungen } from "../gemeinsam/trunk-sweep-lauf.js";
@@ -66,7 +65,7 @@ async function pruefeLeitung(t, { nummer, beantworte, fristMs }) {
   t.after(() => attrappe.close());
   const { anfragen, ereignisse } = attrappe;
   let ergebnis = null;
-  const lauf = sweepeLeitungen({ nummern: speicherBereiche(store).nummern, elRead: leseclient(attrappe.url), jetztIso: GEPRUEFT_AM }).then((fertig) => {
+  const lauf = sweepeLeitungen({ nummern: store, elRead: leseclient(attrappe.url), jetztIso: GEPRUEFT_AM }).then((fertig) => {
     ergebnis = fertig;
     ereignisse.emit("aenderung");
   });

@@ -320,7 +320,7 @@ test("number-Lifecycle (status/provider_number_id/e164=null) ueberlebt Re-Hydrie
     assert.equal(act.providerNumberId, "ext_1", "provider_number_id ueberlebt");
     assert.equal((await r1.numberRecordByE164("+4915700000001"))?.tenantId ?? null, BOOTSTRAP_TENANT_ID, "active routet");
 
-    await speicherBereiche(store).nummern.nummerFreigeben(act);
+    await store.nummerFreigeben(act);
     const r2 = await reopen(db);
     assert.equal((await r2.nummernbildVon(BOOTSTRAP_TENANT_ID)).numbers.find((n) => n.id === "num_act").status, NUMBER_STATUS.RELEASED);
     assert.equal(

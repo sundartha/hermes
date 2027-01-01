@@ -1,10 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { findActiveNumber } from "../../src/store/views.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { PROVIDER } from "../../src/begriffe/nummern-vergabe.ts";
-import { makePgStore } from "../../src/store/pg.js";
-import { makePgTestStore } from ".././pg-helpers.js";
+import { makePgStore, makePgTestStore } from ".././pg-helpers.js";
 import { neueTestdatenbank } from ".././testdatenbank.js";
 
 const TELNYX_NR = "+13125550100";
@@ -23,7 +21,7 @@ test("pg: ueber die Fassade geseedete Telnyx-Nummer ueberlebt Re-Hydrierung, pro
   await store1.seedBootstrapNumber(TELNYX_NR, BOOTSTRAP_TENANT_ID, PROVIDER.TELNYX);
   const store2 = pgStoreOn(db);
   await store2.init();
-  const num = findActiveNumber(await store2.nummernbildVon(BOOTSTRAP_TENANT_ID), BOOTSTRAP_TENANT_ID, PROVIDER.TELNYX);
+  const num = await store2.aktiveNummerVon(BOOTSTRAP_TENANT_ID);
   assert.ok(num, "Telnyx-Nummer nach Re-Hydrierung vorhanden");
   assert.equal(num.e164, TELNYX_NR);
   assert.equal(num.provider, PROVIDER.TELNYX);

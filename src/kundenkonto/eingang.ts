@@ -15,11 +15,9 @@ export {
   adminOnly,
   claimsFromPayload,
   LOGIN_ROUTE,
-  makeAccounts,
   makeAdminRoutes,
   makeOidc,
   makeWebAuthRoutes,
-  newestAccountIfUnanimousEmail,
   nurEingetragene,
   readSignedCookie,
   SESSION_COOKIE_NAME,
@@ -39,6 +37,7 @@ export {
 } from "./portal-paths.ts";
 export { mountCookieConsentLog } from "./cookie-consent-log.ts";
 export { scheduleSessionRetention } from "./session-aufbewahrung.ts";
+export { makeAccounts, newestAccountIfUnanimousEmail } from "./konten-ablage.ts";
 export { makeSessions } from "./sitzungen-ablage.ts";
 export { makePortalStore } from "./portal.ts";
 export { makeLoginBremse } from "./login-bremse.ts";
