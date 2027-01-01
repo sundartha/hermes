@@ -453,13 +453,15 @@ test("IEX-A2-9e: Synthese wirft bei englischem Anruf -> Fehlersatz ohne Aufloesu
 test("IEX-A2-9f: /voice/incoming scheitert nach dem Anlegen bei deutschem Anruf -> technischer Abbruchsatz in der Sprache des Anrufs", async () => {
   const state = baueRouteState();
   const fassade = baueRouteStore(state);
+  const kundeNichtLesbar = async () => {
+    throw new Error("kunde nicht lesbar");
+  };
   const store = {
     ...fassade,
     tenantPrivateNumber: () => null,
     beanspruecheEingehend: async ({ felder }) => ops.createCall(state, { ...felder, language: "de" }),
-    kundeOderRueckfall: async () => {
-      throw new Error("kunde nicht lesbar");
-    },
+    kundeOderRueckfall: kundeNichtLesbar,
+    tenantContext: kundeNichtLesbar,
   };
   const ohneElZugang = withConfigNamespaces({ skipTwilioSignatureCheck: true, publicUrl: PUBLIC_URL, ...OHNE_EL_ZUGANG });
   await mitKonsole(async () => {
