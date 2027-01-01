@@ -5,13 +5,13 @@ import { regelMeldungen } from "../helpers/eslint-regel.js";
 
 const meldungen = regelMeldungen("hermes/wort-nur-in", "zustand-aktiv");
 const AUSSERHALB_JS = [
-  "src/kundenkonto/web-auth.js",
   "src/store/eingang.js",
   "src/store/state-ops.js",
   "src/elevenlabs/outbound.js",
   "src/anrufe/call-finish.js",
 ];
 const AUSSERHALB_TS = [
+  "src/kundenkonto/web-auth.ts",
   "src/billing/activation.ts",
   "src/anrufe/routen/api-calls.ts",
   "src/store/anruf-ende.ts",

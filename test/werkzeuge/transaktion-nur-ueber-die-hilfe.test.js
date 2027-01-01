@@ -19,7 +19,7 @@ for (const [datei, anweisung] of [
   ["src/anrufdaten/rueckfrage.ts", '"BEGIN"'],
   ["src/nummern/plattform-nutzung.ts", '"BEGIN"'],
   ["src/billing/widerruf-ablage.ts", '"BEGIN"'],
-  ["src/kundenkonto/web-auth.js", '"BEGIN"'],
+  ["src/kundenkonto/web-auth.ts", '"BEGIN"'],
   ["src/store/pg.js", "`BEGIN`"],
   ["src/store/pg.js", '"begin"'],
   ["src/store/pg.js", '"BEGIN ISOLATION LEVEL SERIALIZABLE"'],

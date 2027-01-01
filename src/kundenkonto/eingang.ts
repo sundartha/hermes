@@ -19,11 +19,11 @@ export {
   nurEingetragene,
   webAuth,
   webAuthAllowPending,
-} from "./web-auth.js";
+} from "./web-auth.ts";
 export { readSignedCookie, SESSION_COOKIE_NAME, signValue, verifyValue } from "./sitzungs-cookie.ts";
 export { claimsFromPayload, makeOidc } from "./workos-anmeldung.ts";
 export { makeSelfServiceRoutes, mountSelfServiceRoutes } from "./routen/self-service-routes.js";
-export { makeOnboardRoutes } from "./routen/api-onboard.js";
+export { makeOnboardRoutes } from "./routen/api-onboard.ts";
 export {
   APP_ALIAS_PATHS,
   APP_PATH,

@@ -210,8 +210,8 @@ nie gemessen.
 - Der hinterlegte Auftraggeber-Name wird gegen keinen Identitaetsnachweis geprueft. Beim
   Web-Login uebernimmt der Server Vor- und Nachname aus dem Profil des Login-Anbieters
   (`src/kundenkonto/workos-anmeldung.ts#makeOidc.exchange.claims`) und schreibt sie an den Mandanten, wenn dort noch keiner steht
-  (`src/kundenkonto/web-auth.js#mintSession`). Im Onboarding durch den Betreiber sind beide Felder Freitext
-  (`src/kundenkonto/routen/api-onboard.js#operator.post("/api/onboard")`). Wie die Namensfelder beim Login-Anbieter entstehen,
+  (`src/kundenkonto/web-auth.ts#mintSession`). Im Onboarding durch den Betreiber sind beide Felder Freitext
+  (`src/kundenkonto/routen/api-onboard.ts#operator.post("/api/onboard")`). Wie die Namensfelder beim Login-Anbieter entstehen,
   belegt der Code nicht. Die Pruefstufe fuer ausgehende Anrufe ist die hinterlegte Karte
   (`src/begriffe/mandant.ts#KYC_OUTBOUND_MIN`), keine Identitaetspruefung; die hoehere Stufe "Identitaet
   geprueft" vergibt der Code nur beim Start an den Mandanten des Betreibers, ohne
@@ -762,7 +762,7 @@ bestehende Durchsetzung.
    Messung an Anrufen umgesetzt, nicht zusammen mit der Werkzeugschnittstelle.
 10. **Auftraggeber-Name nicht identitaetsgeprueft**: der Name im Offenlegungssatz stammt aus
     dem Profil des Login-Anbieters (`src/kundenkonto/workos-anmeldung.ts#makeOidc.exchange.claims`) bzw. aus Freitext im
-    Betreiber-Onboarding (`src/kundenkonto/routen/api-onboard.js#operator.post("/api/onboard")`); die Pruefstufe fuer ausgehende
+    Betreiber-Onboarding (`src/kundenkonto/routen/api-onboard.ts#operator.post("/api/onboard")`); die Pruefstufe fuer ausgehende
     Anrufe ist die Karte (`src/begriffe/mandant.ts#KYC_OUTBOUND_MIN`). Klauseln: "impersonation",
     "Identity theft, impersonation".
     Ziel: Entscheidung des Betreibers: ob der Auftraggeber-Name vor ausgehenden Anrufen
@@ -919,8 +919,8 @@ src/elevenlabs/research/lookup-guard.ts#sanitizeLookupQuery | hat aber KEINEN Na
 src/elevenlabs/outbound.js#persistProviderResult | store.addTranscript(callId, roleOf(zeile.role), zeile.message)
 src/utils/text.js#containsVerbatimQuote | entry?.role === "caller"
 src/kundenkonto/workos-anmeldung.ts#makeOidc.exchange.claims | firstName: user.first_name
-src/kundenkonto/web-auth.js#mintSession | await applyTenantIdentity(tenantId, { firstName, lastName })
-src/kundenkonto/routen/api-onboard.js#operator.post("/api/onboard") | Freitext
+src/kundenkonto/web-auth.ts#mintSession | await applyTenantIdentity(tenantId, { firstName, lastName })
+src/kundenkonto/routen/api-onboard.ts#operator.post("/api/onboard") | Freitext
 src/store/state-ops.js#seedBootstrapKyc | setKycLevel(s, tenantId, KYC_LEVEL.ID_VERIFIED);
 src/mcp/mcp-tools.js#pickAgentStatus | function pickAgentStatus(s, texts)
 src/mcp/mcp-tools.js#pickAgentStatus.number | number: s.agent.number ?? null

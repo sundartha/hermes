@@ -95,7 +95,7 @@ for (const pfad of [
   "src/telephony/adapters/telnyx/voice.js",
   "src/routes/stripe-webhook.ts",
   "src/mcp/routen/mcp.js",
-  "src/kundenkonto/routen/api-onboard.js",
+  "src/kundenkonto/routen/api-onboard.ts",
   "src/kundenkonto/request-tenant.ts",
   "src/elevenlabs/convai.ts",
   "src/consult/consult-raised.ts",
