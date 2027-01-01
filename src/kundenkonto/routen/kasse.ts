@@ -19,7 +19,6 @@ import {
   createGeteilterRateLimiter,
   fehlerText,
   jetztDatum,
-  pruefeKoerper,
   HTTP_BAD_REQUEST,
   HTTP_CONFLICT,
   HTTP_NOT_FOUND,
@@ -237,8 +236,7 @@ async function starteEigeneKasse(dienste: KassenDienste, req: Request, res: Resp
   const { config, audit } = dienste;
   if (!requirePublicUrl(res, config)) return;
   const tenant = kundeVon(req)?.tenantId;
-  const koerper = pruefeKoerper(res, { schema: CHECKOUT_KOERPER }, req.body);
-  if (!koerper) return;
+  const koerper = CHECKOUT_KOERPER.parse(req.body);
   const { fehler, planSlug, priceId } = kassenVoraussetzungen(config, { planSlug: koerper.plan, tenant });
   if (fehler) {
     lehneAb(res, fehler);
@@ -345,8 +343,7 @@ async function gibKasseFrei(
 
 async function meldeBereit(dienste: KassenDienste, req: Request, { res, haeltFest }: { res: Response; haeltFest: boolean }): Promise<unknown> {
   const tenant = kundeVon(req)?.tenantId;
-  const koerper = pruefeKoerper(res, { schema: BEREIT_KOERPER }, req.body);
-  if (!koerper) return undefined;
+  const koerper = BEREIT_KOERPER.parse(req.body);
   const { kasse: gezeigt, email, sprache, zustimmung } = koerper;
   const { gezeigt: aktuell, wortlaut } = aboZustimmung(seitenSprache(sprache));
   const zustimmungFehlt = zustimmungHindernis(zustimmung, aktuell);

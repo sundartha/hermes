@@ -82,6 +82,20 @@ BACKGROUND (for your information only):
 Open question to your principal, still unanswered: Welcher Werktag passt?; Ist Abholung erlaubt?. Your principal could not be asked this; say openly that this content is missing and do not make anything up.
 This background is for you; only pass on what the task requires.`,
   },
+  {
+    fall: "Eine nur aus der Vorwahl vermutete Zeitzone lässt er sich bestätigen, bevor er eine Uhrzeit nennt",
+    variable: "callee_timezone",
+    auftrag: { to: "+12125550147" },
+    liest:
+      '\nThe person you are calling is probably in the America/New_York time zone. That is an assumption derived from their area code, it is not confirmed, and it may be wrong. Before you name any specific time, confirm it in one short sentence, for example: "I have you down as Eastern time - is that right?" Once they have confirmed it, convert every time you agree between those two zones and say which zone you mean.',
+  },
+  {
+    fall: "Bei unbekannter Zeitzone rät er keine und nennt keine Uhrzeit",
+    variable: "callee_timezone",
+    auftrag: { to: "+18005550147" },
+    liest:
+      '\nYou do not know which time zone the person you are calling is in, and you must not guess one. Never name an absolute time while the zone is unknown - no specific time, no clock time. Stay vague instead ("tomorrow morning") and let them name the exact time; then repeat it back together with the time zone they used.',
+  },
 ];
 
 for (const { fall, variable, auftrag, rueckfrageErlaubt = false, liest } of FAELLE)

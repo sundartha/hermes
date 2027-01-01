@@ -40,6 +40,9 @@ export interface ConvaiGespraech {
 interface ConvaiDaten extends ConvaiGespraech {
   conversation_id?: unknown;
   phone_number_id?: unknown;
+  conversations?: { conversation_id: string }[];
+  has_more?: boolean;
+  conversation_initiation_client_data?: { dynamic_variables?: { callee?: unknown; tenant_token?: unknown } };
   [schluessel: string]: unknown;
 }
 
