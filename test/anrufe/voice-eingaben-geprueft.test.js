@@ -23,7 +23,7 @@ async function mitTtsAbruf(run, entnimm = async () => ({ contentType: "audio/mpe
   const app = express();
   app.use(
     makeVoiceRoutes({
-      store: { leseCall: async () => null, leseCallUngebunden: async () => null, anrufHierBewacht: () => false, save: () => {}, recordWebhookAnchors: () => {} },
+      store: { leseCall: async () => null, leseCallUngebunden: async () => null, anrufHierBewacht: () => false, save: () => {} },
       config: withConfigNamespaces({ skipTwilioSignatureCheck: true, machineDetection: { enabled: false, timeoutS: 25 } }),
       audit: () => {},
       voiceRender: { render: () => "<Response/>", turnDirectives: () => [], sayInCallVoice: () => [], followupTurnDirectives: () => [] },

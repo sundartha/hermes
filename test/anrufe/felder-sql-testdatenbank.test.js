@@ -40,8 +40,7 @@ async function zeile(db, tenantId, callId) {
   await setzeKontext(db, tenantId);
   const { rows } = await db.query(
     `SELECT summary_sms_sent_at, summary_mail_sent_at, not_placed_mail_sent_at, billed_at, inbox_entry_at,
-            webhook_anchors, estimated_cost_cents,
-            cost_truing_attempts, actual_cost_micro_cents, cost_trued_source, cost_trued_at, el_detector_counts
+            estimated_cost_cents, cost_truing_attempts, actual_cost_micro_cents, cost_trued_source, cost_trued_at, el_detector_counts
        FROM call WHERE id = $1`,
     [callId],
   );
@@ -57,16 +56,6 @@ test("FELDER-2: markInboxEntry schreibt nur fuer einen Anruf, der in den Postein
   const ergebnis = await a.markInboxEntry(call.id, true);
   assert.equal((await zeile(db, KUNDE, call.id)).inbox_entry_at, ergebnis.inboxEntryAt);
   assert.match(ergebnis.inboxEntryAt, ISO);
-});
-
-test("FELDER-3: recordWebhookAnchors haengt neue Anker an, ohne Doppelte, und die Datenbank hat sie", async () => {
-  const db = await testdatenbankAlsRolleOhneSuperuser();
-  const a = await mitKunden(db);
-  const call = await legeAn(a);
-  await a.recordWebhookAnchors(call.id, ["anker-1"]);
-  await a.recordWebhookAnchors(call.id, ["anker-1", "anker-2"]);
-  assert.deepEqual((await zeile(db, KUNDE, call.id)).webhook_anchors, ["anker-1", "anker-2"]);
-  assert.deepEqual((await a.leseCall(call.id)).webhookAnchors, ["anker-1", "anker-2"]);
 });
 
 test("FELDER-6: recordElDetectorCounts steht in der Datenbank, und weder ein zweites noch ein anderes Schreiben aendert den ersten Wert", async () => {
@@ -101,16 +90,15 @@ test("FELDER-8: ein Schreibfehler wirft und laesst jedes Feld der Zeile leer", a
   await db.exec("ALTER TABLE call RENAME TO call_versteckt");
   await assert.rejects(a.markBilled(call.id));
   await assert.rejects(a.markInboxEntry(call.id, true));
-  await assert.rejects(a.recordWebhookAnchors(call.id, ["anker-1"]));
   await assert.rejects(a.recordElDetectorCounts(call.id, { elTags: 1, elB1: 1 }));
   await db.exec("ALTER TABLE call_versteckt RENAME TO call");
   const danach = await a.leseCall(call.id);
   assert.deepEqual(
     [
       danach.summarySmsSentAt, danach.summaryMailSentAt, danach.notPlacedMailSentAt, danach.billedAt, danach.inboxEntryAt,
-      danach.webhookAnchors, danach.elDetectorCounts,
+      danach.elDetectorCounts,
     ].map((wert) => wert ?? null),
-    [null, null, null, null, null, [], null],
+    [null, null, null, null, null, null],
   );
 });
 
@@ -118,7 +106,6 @@ test("FELDER-9: ein unbekannter Anruf liefert wie bisher nichts und schreibt nic
   const db = await testdatenbankAlsRolleOhneSuperuser();
   const a = await mitKunden(db);
   assert.equal(await a.markBilled("call_unbekannt"), null);
-  assert.equal(await a.recordWebhookAnchors("call_unbekannt", ["x"]), null);
   assert.equal(await a.recordElDetectorCounts("call_unbekannt", { elTags: 1, elB1: 1 }), null);
 });
 

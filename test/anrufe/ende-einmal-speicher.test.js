@@ -91,7 +91,8 @@ test("Beenden einmal: ein vor dem Ende gesetzter failureReason bleibt beim Gewin
   const a = await instanz(runner);
   const call = await neuerAnruf(a);
   await a.recordFailureReason(call.id, "el_nicht_angenommen");
-  assert.equal((await a.beendeAnrufEinmal(call.id, "failed", "zustand_fehlt"))?.id, call.id);
+  const beendet = await a.beendeAnrufEinmal(call.id, "failed", "zustand_fehlt");
+  assert.equal(beendet?.failureReason, "el_nicht_angenommen", "die Nachricht an den Kunden nennt den zuerst gespeicherten Grund");
   assert.deepEqual(await spiegel(a, call.id), { status: "failed", failureReason: "el_nicht_angenommen" });
   assert.deepEqual(await zeile(db, call.id), { status: "failed", failure_reason: "el_nicht_angenommen" });
 });

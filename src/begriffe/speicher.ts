@@ -2,8 +2,6 @@ import type { GespeicherterAnruf } from "./anruf.ts";
 
 export const MAX_NOTIFICATIONS = 50;
 
-export const WEBHOOK_ANCHOR_HISTORY = 6;
-
 export const START_SPERRE_NAMENSRAUM = 1_212_369_235;
 
 export const STRIPE_EREIGNIS_SPERRE_ABLAUF_MS = 30_000;

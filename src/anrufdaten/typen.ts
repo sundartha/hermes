@@ -22,5 +22,4 @@ export type Anrufschluessel = Parameters<AnrufFinden["nachSchluessel"]>[0];
 export type Anrufbestand = Parameters<typeof anrufFelder.markBilled>[0];
 export type Feldaenderung = ReturnType<typeof anrufFelder.markBilled>;
 export type Bindung = ReturnType<typeof anrufFelder.bindInboundElConversation>;
-export type GehalteneBindung = Parameters<typeof anrufFelder.uebernehmeGehalteneBindung>[1];
 export type Feldregel<Wert> = (bestand: Anrufbestand, callId: string, wert: Wert) => Feldaenderung;
