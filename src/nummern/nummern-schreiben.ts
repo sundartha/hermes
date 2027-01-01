@@ -112,7 +112,7 @@ export interface Anlage {
 }
 
 export interface Anmeldung extends Anlage {
-  idpSubject?: string | null;
+  idpSubject: string | null;
 }
 
 interface Startnummer {
@@ -205,7 +205,7 @@ async function anmelden(client: Verbindung, kennung: string, { zeile, eingabe }:
   const gesperrt = { status: zeile.status, suspendedAt: zeile.suspended_at, stripeAboZustand: zeile.abo_zustand };
   if (!tenantMayRequestNumber(gesperrt)) return fehler("inaktiv");
   const gebucht = await nummerAnlegen(client, kennung, eingabe);
-  if (idpSubject) await anmeldungSetzenFallsLeer(client, { tenantId, sub: idpSubject });
+  await anmeldungSetzenFallsLeer(client, { tenantId, sub: idpSubject });
   return gebucht;
 }
 
@@ -231,7 +231,7 @@ async function ersatzSpurEintragen(
 ): Promise<Ersatzspur> {
   const alt = await aktiveSperren(client, tenantId, alteE164);
   if (!alt) return fehler(ERSATZ_GRUND.ALTE_NICHT_AKTIV);
-  await startnummerAnlegen(client, { tenantId, number: startnummer(e164, { tenantId, provider }) });
+  await startnummerAnlegen(client, { tenantId, number: startnummer(e164, provider) });
   const neu = await aktiveSperren(client, tenantId, e164);
   if (!neu) return fehler(ERSATZ_GRUND.NEUE_NICHT_AKTIV);
   const spur = await spurLesen(client, tenantId, alt);
