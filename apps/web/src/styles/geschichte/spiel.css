@@ -125,6 +125,21 @@
   }
 }
 
+/* Auf schmalen Handys sind die Tasten so klein wie auf großen, im Verhältnis zum Bild. Die Schrift bleibt lesbar, dafür stehen die Buchstaben enger. */
+@media (max-width: 429.98px) and (max-aspect-ratio: 5/4) {
+  [data-fassung] .fa-leiste > .fa-skip {
+    letter-spacing: 0.08em;
+  }
+
+  [data-fassung] .fa-leiste > .fa-spiel.beim-titel {
+    height: 10vw;
+  }
+
+  .fa-spiel.beim-titel > span > span {
+    font-size: 1.4em;
+  }
+}
+
 @keyframes ton-erscheint {
   from {
     opacity: 0;
