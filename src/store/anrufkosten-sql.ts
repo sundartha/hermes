@@ -1,6 +1,11 @@
+import { z } from "zod";
+
 import { ANRUF_AKTIV, AUSWERTUNG, type GespeicherterAnruf } from "../begriffe/eingang.ts";
+import type { Verbindung } from "../db/arbeitsschritt.ts";
 import { imMandantenArbeit } from "../db/im-mandanten-arbeit.ts";
 import { liesUeberAlleKunden } from "../db/ueber-alle-kunden.ts";
+import { DATENBANKZAHL } from "../utils/eingang.ts";
+import type { Runner } from "./schreibvorgaenge.ts";
 
 const OFFENE_SQL = `SELECT call.id, call.tenant_id, call.elevenlabs_conversation_id
   FROM call JOIN anruf_kosten ON anruf_kosten.call_id = call.id
@@ -36,33 +41,27 @@ const ELEVENLABS_FEHLT_VERMERKEN_SQL = `UPDATE call SET elevenlabs_kosten_fehlen
     AND NOT EXISTS (SELECT 1 FROM anruf_kosten WHERE anruf_kosten.call_id = call.id) RETURNING id`;
 const KI_OFFEN_SQL = `SELECT ${KI_FELDER}, grund, erfasst_am FROM anruf_ki_offen ORDER BY tenant_id, erfasst_am`;
 
-interface KiZeile {
-  id: string;
-  tenant_id: string;
-  call_id: string;
-  zweck: KiZweck;
-  modell: string;
-  eingabe_tokens: string | number;
-  cache_schreib_tokens: string | number;
-  cache_lese_tokens: string | number;
-  ausgabe_tokens: string | number;
-  grund: KiGrund;
-  erfasst_am: string | Date;
-}
+const KI_ZWECK = z.enum(["zusammenfassung", "uebersetzung", "briefing"]);
+const KI_GRUND = z.enum(["speicher", "preis", "nutzung"]);
+const OFFENE = z.array(z.object({ id: z.string(), tenant_id: z.string(), elevenlabs_conversation_id: z.string() }));
+const TELNYX_FEHLENDE = z.array(z.object({ id: z.string(), tenant_id: z.string() }));
+const KI_OFFENE = z.array(
+  z.object({
+    id: z.string(),
+    tenant_id: z.string(),
+    call_id: z.string(),
+    zweck: KI_ZWECK,
+    modell: z.string(),
+    eingabe_tokens: DATENBANKZAHL,
+    cache_schreib_tokens: DATENBANKZAHL,
+    cache_lese_tokens: DATENBANKZAHL,
+    ausgabe_tokens: DATENBANKZAHL,
+    grund: KI_GRUND,
+    erfasst_am: z.date(),
+  }),
+);
 
-interface Zeile {
-  id: string;
-  tenant_id: string;
-  elevenlabs_conversation_id: string;
-}
-
-interface Client {
-  query: (sql: string, werte?: unknown[]) => Promise<{ rows: (Zeile & KiZeile)[] }>;
-}
-
-interface Runner {
-  withClient: <T>(arbeit: (client: Client) => Promise<T>) => Promise<T>;
-}
+type Laeufer = Runner<[client: Verbindung]>;
 
 export type OffenerAnruf = Pick<GespeicherterAnruf, "id" | "tenantId"> & {
   elevenlabsConversationId: NonNullable<GespeicherterAnruf["elevenlabsConversationId"]>;
@@ -80,8 +79,8 @@ export interface KostenZeile {
   elevenlabsLoeschenOffen: boolean;
 }
 
-export type KiZweck = "zusammenfassung" | "uebersetzung" | "briefing";
-export type KiGrund = "speicher" | "preis" | "nutzung";
+export type KiZweck = z.infer<typeof KI_ZWECK>;
+export type KiGrund = z.infer<typeof KI_GRUND>;
 
 export interface KiAntwort {
   id: string;
@@ -137,7 +136,7 @@ export interface Anrufkosten {
   gespraechGeloescht: (anruf: AnrufKennung) => Promise<void>;
 }
 
-const zuAnruf = (zeile: Zeile): OffenerAnruf => ({
+const zuAnruf = (zeile: z.infer<typeof OFFENE>[number]): OffenerAnruf => ({
   id: zeile.id,
   tenantId: zeile.tenant_id,
   elevenlabsConversationId: zeile.elevenlabs_conversation_id,
@@ -148,21 +147,21 @@ const kiWerte = (antwort: KiAntwort): unknown[] => [
   antwort.eingabeTokens, antwort.cacheSchreibTokens, antwort.cacheLeseTokens, antwort.ausgabeTokens,
 ];
 
-const zuKiAntwort = (zeile: KiZeile): OffeneKiAntwort => ({
+const zuKiAntwort = (zeile: z.infer<typeof KI_OFFENE>[number]): OffeneKiAntwort => ({
   id: zeile.id,
   tenantId: zeile.tenant_id,
   callId: zeile.call_id,
   zweck: zeile.zweck,
   modell: zeile.modell,
-  eingabeTokens: Number(zeile.eingabe_tokens),
-  cacheSchreibTokens: Number(zeile.cache_schreib_tokens),
-  cacheLeseTokens: Number(zeile.cache_lese_tokens),
-  ausgabeTokens: Number(zeile.ausgabe_tokens),
+  eingabeTokens: zeile.eingabe_tokens,
+  cacheSchreibTokens: zeile.cache_schreib_tokens,
+  cacheLeseTokens: zeile.cache_lese_tokens,
+  ausgabeTokens: zeile.ausgabe_tokens,
   grund: zeile.grund,
-  erfasstAm: new Date(zeile.erfasst_am).toISOString(),
+  erfasstAm: zeile.erfasst_am.toISOString(),
 });
 
-export function makePostgresAnrufkosten(runner: Runner, schreiber: Runner = runner): Anrufkosten {
+export function makePostgresAnrufkosten(runner: Laeufer, schreiber: Laeufer = runner): Anrufkosten {
   const imKontext = (tenantId: string, abfrage: string, werte: unknown[]) =>
     schreiber.withClient((client) => imMandantenArbeit(client, { tenantId }, async () => {
         await client.query(abfrage, werte);
@@ -181,7 +180,7 @@ export function makePostgresAnrufkosten(runner: Runner, schreiber: Runner = runn
     telnyxAblegen: ({ tenantId, callId, betraege }) =>
       inTransaktion(tenantId, betraege.map(({ bein, kostenMikroUsd }) => [TELNYX_ABLEGEN_SQL, [callId, bein, tenantId, kostenMikroUsd]])),
     telnyxFehlende: async ({ seitIso, bisIso }) =>
-      (await liesUeberAlleKunden(runner, TELNYX_FEHLENDE_SQL, { werte: [ANRUF_AKTIV, seitIso, bisIso] })).map(
+      TELNYX_FEHLENDE.parse(await liesUeberAlleKunden(runner, TELNYX_FEHLENDE_SQL, { werte: [ANRUF_AKTIV, seitIso, bisIso] })).map(
         ({ id, tenant_id: tenantId }) => ({ id, tenantId }),
       ),
     telnyxFehltVermerken: vermerkeEinmal(TELNYX_FEHLT_VERMERKEN_SQL),
@@ -194,9 +193,9 @@ export function makePostgresAnrufkosten(runner: Runner, schreiber: Runner = runn
         [KI_VERMERK_LOESCHEN_SQL, [antwort.id, antwort.tenantId]],
       ]),
     kiAntwortVormerken: (antwort, grund) => imKontext(antwort.tenantId, KI_VORMERKEN_SQL, [...kiWerte(antwort), grund]),
-    offeneKiAntworten: async () => (await liesUeberAlleKunden(runner, KI_OFFEN_SQL)).map(zuKiAntwort),
+    offeneKiAntworten: async () => KI_OFFENE.parse(await liesUeberAlleKunden(runner, KI_OFFEN_SQL)).map(zuKiAntwort),
     offeneAnrufe: async ({ seitIso, bisIso }) =>
-      (await liesUeberAlleKunden(runner, OFFENE_SQL, { werte: [ANRUF_AKTIV, seitIso, bisIso] })).map(zuAnruf),
+      OFFENE.parse(await liesUeberAlleKunden(runner, OFFENE_SQL, { werte: [ANRUF_AKTIV, seitIso, bisIso] })).map(zuAnruf),
     ablegen: async (zeile) => {
       await imKontext(zeile.tenantId, ABLEGEN_SQL, [
         zeile.callId, zeile.tenantId, zeile.elevenlabsMikroUsd, zeile.elevenlabsLoeschenOffen,

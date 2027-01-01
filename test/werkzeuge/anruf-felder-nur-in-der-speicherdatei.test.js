@@ -11,14 +11,14 @@ const meldungen = regelMeldungen("hermes/anruf-felder-nur-in");
 const ROUTEN = ["src/anrufe/routen/api-read.ts", "src/anrufe/routen/api-calls.ts", "src/anrufe/routen/voice.ts"];
 const SPEICHER = ["src/store/eingang.js", "src/store/pg.js", "src/store/state-ops.js", "src/store/anrufe.js"];
 const TELEFONIE = ["src/anrufe/anruf-abschluss.ts", "src/anrufe/call-lifecycle.ts", "src/anrufe/call-finish.ts"];
-const ANBIETER = ["src/elevenlabs/outbound.js", "src/anrufe/vorspann-ablauf.ts", "src/elevenlabs/claude.js"];
+const ANBIETER = ["src/elevenlabs/outbound.js", "src/anrufe/vorspann-ablauf.ts", "src/elevenlabs/claude.ts"];
 const heutigerPfad = (datei) => (existsSync(resolve(WURZEL, datei)) ? datei : datei.replace(/\.js$/, ".ts"));
 const ANRUF_LESEN = heutigerPfad("src/mcp/anruf-lesen.js");
 const ALLE_ORDNER = [...ROUTEN, ...SPEICHER, ...TELEFONIE, ...ANBIETER, ANRUF_LESEN, "src/elevenlabs/llm/adapters/openai-kompatibel.ts"];
 const SPEICHERDATEI = "src/store/anruf-ende.ts";
 const FELDER = ["status", "endedAt", "summary"];
 const FREIE_PAARE = [
-  ["src/elevenlabs/claude.js", "parsed"],
+  ["src/elevenlabs/claude.ts", "parsed"],
   ["src/elevenlabs/llm/adapters/openai-kompatibel.ts", "Error"],
   [ANRUF_LESEN, "entry"],
   ["src/nummern/queue/adapters/memory/queue.ts", "job"],
@@ -103,7 +103,7 @@ test("anruf-felder: Object.assign auf ein Literal als Ziel ist rot", async () =>
 });
 
 test("anruf-felder: entry.summary ausserhalb von src/mcp/anruf-lesen.js ist rot", async () => {
-  await istRot(["src/anrufe/routen/api-read.ts", "src/store/state-ops.js", "src/elevenlabs/claude.js"], `entry.summary = "x"`);
+  await istRot(["src/anrufe/routen/api-read.ts", "src/store/state-ops.js", "src/elevenlabs/claude.ts"], `entry.summary = "x"`);
 });
 
 test("anruf-felder: Object.assign auf einen neuen Error ausserhalb von openai-kompatibel.ts ist rot", async () => {
