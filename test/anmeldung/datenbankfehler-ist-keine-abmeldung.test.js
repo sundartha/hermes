@@ -5,9 +5,11 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { anmelden, startHermesMitAnmeldung } from "../sicherheit/hermes-mit-anmeldung.js";
 
 const HTTP_OK = 200;
+const HTTP_NO_CONTENT = 204;
 const HTTP_UNAUTHORIZED = 401;
 const HTTP_SERVER_ERROR = 500;
 const KUNDENSTAND = { pfad: "/api/self-service/state" };
+const ABMELDEN = { pfad: "/auth/logout", method: "POST" };
 const KASSE = {
   pfad: "/api/self-service/billing/checkout-bereit",
   method: "POST",
@@ -57,3 +59,19 @@ for (const { was, tabelle, anfrage } of AUSFAELLE) {
     assert.equal((await abrufen(hermes, KUNDENSTAND, cookie)).status, HTTP_OK, "nach der Störung gilt dieselbe Anmeldung weiter");
   });
 }
+
+test("Kann die Datenbank die Sitzung beim Abmelden nicht beenden, bekommt der Kunde einen Serverfehler, und nach der Störung klappt das Abmelden", async (t) => {
+  const hermes = await startHermesMitAnmeldung(t);
+  const cookie = await anmelden(hermes);
+  fehlerlogMitlesen(t);
+  await umbenennen(hermes, "session", "session_weg");
+
+  const gestoert = await abrufen(hermes, ABMELDEN, cookie);
+
+  assert.equal(gestoert.status, HTTP_SERVER_ERROR);
+  assert.deepEqual(JSON.parse(gestoert.text), { error: "internal_error" }, "weder Kundendaten noch Datenbankdetails");
+  await umbenennen(hermes, "session_weg", "session");
+  assert.equal((await abrufen(hermes, KUNDENSTAND, cookie)).status, HTTP_OK, "die Sitzung gilt noch, der Serverfehler war also richtig");
+  assert.equal((await abrufen(hermes, ABMELDEN, cookie)).status, HTTP_NO_CONTENT);
+  assert.equal((await abrufen(hermes, KUNDENSTAND, cookie)).status, HTTP_UNAUTHORIZED, "nach dem Abmelden gilt die Sitzung nicht mehr");
+});

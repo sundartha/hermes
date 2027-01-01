@@ -288,6 +288,19 @@ test("Sperrt der Betreiber einen Kunden, ist der Kunde gesperrt, und das Prüfpr
   assert.deepEqual(rows, [{ actor_sub: "chef", action: "tenant_suspend" }]);
 });
 
+test("Schaltet der Betreiber einen Kunden frei, ist der Kunde aktiv, und das Prüfprotokoll nennt, wer es war", async () => {
+  const { session } = await devLogin(dienst.url, { sub: "chef-schaltet-frei", email: CHEF });
+  await freischalten(dienst, "chef-schaltet-frei");
+  await devLogin(dienst.url, { sub: "freizuschalten" });
+
+  const antwort = await abrufMitFrist(`${dienst.url}/api/admin/tenants/t_freizuschalten/approve`, { method: "POST", headers: { cookie: session } });
+
+  assert.equal(antwort.status, 200, await antwort.text());
+  assert.deepEqual((await dienst.sql("SELECT status FROM tenant WHERE id = 't_freizuschalten'")).rows, [{ status: "active" }]);
+  const { rows } = await dienst.sql("SELECT actor_sub, action FROM audit_log WHERE tenant_id = 't_freizuschalten' AND action = 'tenant_approve'");
+  assert.deepEqual(rows, [{ actor_sub: "chef-schaltet-frei", action: "tenant_approve" }]);
+});
+
 test("Sperrt der Betreiber einen Kunden, bleibt ein anderer Kunde angemeldet", async () => {
   const { session: betreiber } = await devLogin(dienst.url, { sub: "chef-sperrt", email: CHEF });
   await freischalten(dienst, "chef-sperrt");
