@@ -167,9 +167,7 @@ async function verbindeHandy({ store, audit }: Bereichsdienste, req: Request, re
 }
 
 async function bestaetigeHandy({ store, audit }: Bereichsdienste, req: Request, res: Response): Promise<void> {
-  const eingabe = pruefeKoerper(res, { schema: PRIVATE_NUMBER_KOERPER }, req.body);
-  if (!eingabe) return;
-  const { privateNumber } = eingabe;
+  const { privateNumber } = PRIVATE_NUMBER_KOERPER.parse(req.body);
   let bestaetigt: boolean;
   try {
     bestaetigt = await store.handyBestaetigen(angemeldeterKunde(req).tenantId, privateNumber);
@@ -296,8 +294,7 @@ async function leseZustand(
 
 async function speichereEinstellungen({ store, audit }: Bereichsdienste, req: Request, res: Response): Promise<void> {
   const tenant = angemeldeterKunde(req).tenantId;
-  const koerper = pruefeKoerper(res, { schema: EINSTELLUNGEN_KOERPER }, req.body);
-  if (!koerper) return;
+  const koerper = EINSTELLUNGEN_KOERPER.parse(req.body);
   const locked = lockedSelfServiceKeys(koerper);
   if (locked.length > 0) {
     audit("self_service_settings_denied", req, `locked=${locked.join(",")}`);
@@ -407,10 +404,7 @@ export function mountSelfServiceRoutes(deps: Abhaengigkeiten & { config: { safet
 
 function rejectInvalidAgentName(audit: Bereichsdienste["audit"]): RequestHandler {
   return function agentNameLimitMiddleware(req, res, next): void {
-    const rejection = promptLineRejection(
-      "agentName",
-      pruefeKoerper(res, { schema: AGENT_NAME_KOERPER }, req.body)?.agentName,
-    );
+    const rejection = promptLineRejection("agentName", AGENT_NAME_KOERPER.parse(req.body).agentName);
     if (!rejection) {
       next();
       return;
