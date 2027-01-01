@@ -124,8 +124,8 @@ async function kuendigen(t, store) {
   const antwort = { status: () => antwort, json: () => antwort };
   await handler({ headers: anfrage.headers, rawBody: Buffer.from(anfrage.body) }, antwort);
   await store.schreibvorgaengeAbwarten();
-  const mandant = await store.contractEndCleanupPending(KUNDE);
-  return { freigaben: provisioner.log.filter((zeile) => zeile.startsWith("release:")), mandant };
+  const freigabeOffen = (await store.tenantsPendingContractEndCleanup()).some(({ id }) => id === KUNDE);
+  return { freigaben: provisioner.log.filter((zeile) => zeile.startsWith("release:")), freigabeOffen };
 }
 
 test("Eine Bindung, die Instanz A geloest hat, haelt die Freigabe beim Vertragsende auf Instanz B nicht mehr auf", async (t) => {
@@ -133,9 +133,9 @@ test("Eine Bindung, die Instanz A geloest hat, haelt die Freigabe beim Vertragse
   await nummerAnlegen(b);
   assert.deepEqual((await b.plattformBindungenLesen()).map((bindung) => bindung.id), ["pnu_alt"]);
   await schliessen(db, "pnu_alt");
-  const { freigaben, mandant } = await kuendigen(t, b);
+  const { freigaben, freigabeOffen } = await kuendigen(t, b);
   assert.deepEqual(freigaben, [`release:ext_${KUNDEN_NUMMER}`]);
-  assert.equal(mandant.numberReleasePending, false);
+  assert.equal(freigabeOffen, false, "nach der Freigabe ist keine mehr offen");
 });
 
 test("Die Freigabe beim Vertragsende schliesst nur die eigene Bindung der Nummer in der Tabelle, eine fremde bleibt offen", async (t) => {
@@ -157,10 +157,10 @@ test("Ist die Tabelle der Bindungen nicht lesbar, bleibt die Nummer beim Vertrag
   await db.exec("ALTER TABLE platform_number_use RENAME TO platform_number_use_weg");
   t.mock.method(console, "error", () => {});
 
-  const { freigaben, mandant } = await kuendigen(t, b);
+  const { freigaben, freigabeOffen } = await kuendigen(t, b);
 
   assert.deepEqual(freigaben, []);
-  assert.equal(mandant.numberReleasePending, true, "ein spaeterer Lauf versucht die Freigabe erneut");
+  assert.equal(freigabeOffen, true, "ein spaeterer Lauf versucht die Freigabe erneut");
   assert.equal(await nummernStatus(db, nummer), "active");
 });
 
