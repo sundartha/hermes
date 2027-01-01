@@ -12,6 +12,7 @@ import { mandantenAbruf, mitZweiHermesAufPostgres } from "../anrufe/hermes-mit-p
 const ZEITGRENZE_MS = 240_000;
 const HTTP_OK = 200;
 const HTTP_FOUND = 302;
+const HTTP_UNAUTHORIZED = 401;
 const HTTP_FORBIDDEN = 403;
 const HTTP_CONFLICT = 409;
 const HTTP_UNAVAILABLE = 503;
@@ -76,6 +77,27 @@ async function betreiberCookie(sql) {
     BOOTSTRAP_TENANT_ID,
   ]);
   return `${SESSION_COOKIE_NAME}=${encodeURIComponent(signValue(BETREIBER.sitzung, WEB_SITZUNGS_GEHEIMNIS))}`;
+}
+
+async function kaufOhneBestaetigung(sql, name) {
+  const kauf = { sub: `sub-${name}`, kunde: `t_${name}`, sitzung: `sitzung-${name}` };
+  await sql("INSERT INTO tenant (id, status) VALUES ($1, 'active')", [kauf.kunde]);
+  await sql("INSERT INTO account (sub, tenant_id, email, role, kauf_unbestaetigt) VALUES ($1, $2, $3, 'member', true)", [
+    kauf.sub,
+    kauf.kunde,
+    `${name}@anmeldung.invalid`,
+  ]);
+  await sql("INSERT INTO session (id, sub, tenant_id, expires_at) VALUES ($1, $2, $3, now() + interval '1 hour')", [
+    kauf.sitzung,
+    kauf.sub,
+    kauf.kunde,
+  ]);
+  return kauf;
+}
+
+async function portalStatus(srv, sitzung) {
+  const cookie = `${SESSION_COOKIE_NAME}=${encodeURIComponent(signValue(sitzung, WEB_SITZUNGS_GEHEIMNIS))}`;
+  return (await abrufMitFrist(`${srv.localUrl}/api/portal/state`, { headers: { cookie } })).status;
 }
 
 const onboarden = (srv, cookie, koerper) =>
@@ -176,4 +198,24 @@ test("6d: /api/onboard mit einer Anmeldung, die schon einem anderen Kunden zugeo
   }
   const angelegt = await sql("SELECT id FROM tenant WHERE id = $1", [tenantIdForSubject("sub-6d-zweit")]);
   assert.equal(angelegt.rows.length, 0, "für die schon zugeordnete Anmeldung entsteht kein zweiter Kunde");
+});
+
+test("Ruft der Käufer /mcp mit gültigem Token auf, endet die Sitzung, die nur aus dem Kauf stammt", { timeout: ZEITGRENZE_MS }, async () => {
+  const { a, idp, sql } = paar;
+  const { sub, sitzung } = await kaufOhneBestaetigung(sql, "kauf-mit-token");
+  assert.equal(await portalStatus(a, sitzung), HTTP_OK, "Ausgangslage: die Sitzung aus dem Kauf gilt");
+
+  assert.equal((await mcpWerkzeugFuer(a, idp, sub)).status, HTTP_OK);
+
+  assert.equal(await portalStatus(a, sitzung), HTTP_UNAUTHORIZED, "wer nur bezahlt hat, liest nach der geprüften Anmeldung nicht mehr mit");
+});
+
+test("Nennt nur ein interner Aufruf die Kennung des Käufers, ohne geprüftes Token, gilt die Sitzung aus dem Kauf weiter", { timeout: ZEITGRENZE_MS }, async () => {
+  const { a, sql } = paar;
+  const { sub, kunde, sitzung } = await kaufOhneBestaetigung(sql, "kauf-ohne-token");
+
+  const { status, koerper } = await exportFuer(a, sub);
+
+  assert.deepEqual({ status, kunde: koerper.tenantId }, { status: HTTP_OK, kunde }, "der interne Aufruf findet den Kunden");
+  assert.equal(await portalStatus(a, sitzung), HTTP_OK, "nur ein geprüftes Token bestätigt den Kauf");
 });
