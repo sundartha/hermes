@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { makePgTestStore } from "../pg-helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { INBOUND_NOTICES } from "../../src/i18n/eingang.ts";
-import { einstellungenPatch } from "../../src/store/zustand/einstellungen.ts";
+import { einstellungenPatch } from "../../src/kundendaten/einstellungen.ts";
 
 test("Inbound-Pflichtsatz: updateSettings verwirft NUR das Greeting ohne Marker, der Rest des Patches laeuft durch (ex GAP-14 b)", async () => {
   const { store } = await makePgTestStore();

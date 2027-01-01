@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { oeffneSpeicherAn } from "../gemeinsam/speicher-oeffnen.js";
 
 const MANDANT_SICHERN_BESTELL = "t_f1_sichern_bestell";
 const MANDANT_SICHERN_AUFTRAG = "t_f1_sichern_auftrag";
@@ -9,7 +10,7 @@ const laufendesHermes = await starteHermesImTestprozess({ alarmPostfach: "postfa
 const { OHNE_EL_ZUGANG, withConfigNamespaces } = await import("../config-namespaces-helper.js");
 const { fakeBilling, fakeProvisioner } = await import("../helpers.js");
 const { legeNummernAn } = await import("../pg-helpers.js");
-const speicher = await import("../../src/store/eingang.js");
+const speicher = await import("../../src/store/eingang.js").then(oeffneSpeicherAn);
 const { makeProvisioningOrchestrator } = await import("../../src/nummern/eingang.ts");
 const { handleProvisionJob } = await import("../../src/nummern/eingang.ts");
 

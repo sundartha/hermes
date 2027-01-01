@@ -94,7 +94,7 @@ process.env.ASSISTANT_CONTEXT_ENABLED = "true";
 process.env.LLM_BREAKER_THRESHOLD = "10";
 process.env.RESEARCH_ENABLED = "true";
 process.env.RESEARCH_SEARCH_FEE_CENTS = "1";
-const { oeffneFassadeAufTestdatenbank } = await import("../pg-helpers.js");
+const { legeMandantAn, oeffneFassadeAufTestdatenbank } = await import("../pg-helpers.js");
 const { saeeBestand } = await import("../gemeinsam/testdatenbank-bestand.js");
 const { speicher, db } = await oeffneFassadeAufTestdatenbank();
 await saeeBestand(
@@ -175,6 +175,16 @@ test("AL-P10-5 Schnittmenge: global AN, Tenant AUS -> Bestandspfad, keine Gebueh
   } finally {
     await store.updateSettings(BOOTSTRAP_TENANT_ID, { allowResearch: true });
   }
+});
+
+test("Hat ein Kunde die Websuche nicht erlaubt, sucht Hermes vor seinem Anruf nicht im Web, auch wenn ein anderer Kunde sie erlaubt", async () => {
+  await legeMandantAn(db, "t_ohne_websuche", { settings: { allowResearch: false } });
+
+  await fetchPrecallBriefing(briefingArgs({ tenantId: "t_ohne_websuche" }));
+  assert.deepEqual(lastRequest.tools.map(({ name }) => name), ["hintergrund"]);
+
+  await fetchPrecallBriefing(briefingArgs({ tenantId: BOOTSTRAP_TENANT_ID }));
+  assert.deepEqual(lastRequest.tools.map(({ name }) => name), ["hintergrund", "web_search"]);
 });
 
 async function belegeSeit(bekannte) {

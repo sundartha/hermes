@@ -1,7 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { makePgTestStore } from "../pg-helpers.js";
-import { makePgStore } from "../../src/store/pg.js";
+import { makePgStore, makePgTestStore } from "../pg-helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 
 test("pg: frischer Owner-Bucket traegt den Default true", async () => {

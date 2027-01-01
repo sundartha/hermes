@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { neueTestdatenbank } from "../testdatenbank.js";
 import { config } from "../../src/config.ts";
 import { KYC_LEVEL } from "../../src/begriffe/mandant.ts";
-import { makePgStore, BOOTSTRAP_TENANT_ID } from "../../src/store/pg.js";
+import { BOOTSTRAP_TENANT_ID, makePgStore } from "../pg-helpers.js";
 
 const OWNER_SUB = "owner-sub-1";
 const ANDERE_ANMELDUNG = "owner-sub-2";
