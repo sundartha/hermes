@@ -13,6 +13,7 @@ import { macheSchreibstand, macheSpeicherSperre } from "../src/store/pg.js";
 import { eigeneKennung, mitSchritten } from "../src/store/eingang.js";
 import { macheAnrufdaten } from "../src/anrufdaten/eingang.ts";
 import { macheNummerndaten } from "../src/nummern/eingang.ts";
+import { macheRueckfragedaten } from "../src/consult/eingang.ts";
 import { applySchema, schemaDdl } from "../src/db/migrate.js";
 import { migrate } from "../src/db/migrate.js";
 import { offeneArbeitAbwarten } from "../src/utils/eingang.ts";
@@ -245,6 +246,7 @@ export function makePgStore(runner, { einstellungenFristMs, kennung, ...optionen
   const verbindungen = { lesend: leseVerbindung, schreibend: schreibVerbindung };
   const kundendaten = macheKundendaten({ ...verbindungen, nachLaufendenSchreibern, einstellungenFristMs });
   const anrufdaten = macheAnrufdaten({ ...verbindungen, ...schreibstand, nachLaufendenSchreibern });
+  const rueckfragedaten = macheRueckfragedaten({ lesend: leseVerbindung });
   const nummerndaten = macheNummerndaten({
     ...speicher,
     ...anrufdaten,
@@ -253,7 +255,7 @@ export function makePgStore(runner, { einstellungenFristMs, kennung, ...optionen
     eigeneKennung: kennung === undefined ? eigeneKennung : async () => kennung,
     fristMs: einstellungenFristMs,
   });
-  return { ...speicher, leseVerbindung, schreibVerbindung, ...kundendaten, ...anrufdaten, ...nummerndaten };
+  return { ...speicher, leseVerbindung, schreibVerbindung, ...kundendaten, ...anrufdaten, ...nummerndaten, ...rueckfragedaten };
 }
 
 export const makePgStoreMitSperre = makePgStore;

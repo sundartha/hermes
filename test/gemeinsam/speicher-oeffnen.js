@@ -3,9 +3,11 @@ export async function oeffneSpeicherAn(modul) {
   const { macheKundendaten } = await import("../../src/kundendaten/eingang.ts");
   const { macheAnrufdaten } = await import("../../src/anrufdaten/eingang.ts");
   const { macheNummerndaten } = await import("../../src/nummern/eingang.ts");
+  const { macheRueckfragedaten } = await import("../../src/consult/eingang.ts");
   const { leseVerbindung: lesend, schreibVerbindung: schreibend, nachLaufendenSchreibern, schreibvorgaenge, schreibreihe, wache } = modul;
   const kundendaten = macheKundendaten({ lesend, schreibend, nachLaufendenSchreibern });
   const anrufdaten = macheAnrufdaten({ lesend, schreibend, schreibvorgaenge, schreibreihe, wache, nachLaufendenSchreibern });
   const nummerndaten = macheNummerndaten({ ...modul, ...anrufdaten, lesend, schreibend, kundendaten });
-  return { ...modul, ...kundendaten, ...anrufdaten, ...nummerndaten };
+  const rueckfragedaten = macheRueckfragedaten({ lesend });
+  return { ...modul, ...kundendaten, ...anrufdaten, ...nummerndaten, ...rueckfragedaten };
 }
