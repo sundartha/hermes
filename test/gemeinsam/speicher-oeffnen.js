@@ -1,8 +1,8 @@
-import { macheKundendaten } from "../../src/kundendaten/eingang.ts";
-
 export async function oeffneSpeicherAn(modul) {
   await modul.oeffneSpeicher();
-  const { leseVerbindung, schreibVerbindung, nachLaufendenSchreibern, anrufeDesKundenLoeschen } = modul;
-  const kundendaten = macheKundendaten({ lesend: leseVerbindung, schreibend: schreibVerbindung, nachLaufendenSchreibern, anrufeDesKundenLoeschen });
-  return { ...modul, ...kundendaten };
+  const { macheKundendaten } = await import("../../src/kundendaten/eingang.ts");
+  const { macheAnrufdaten } = await import("../../src/anrufdaten/eingang.ts");
+  const { leseVerbindung: lesend, schreibVerbindung: schreibend, nachLaufendenSchreibern, anrufeDesKundenLoeschen } = modul;
+  const kundendaten = macheKundendaten({ lesend, schreibend, nachLaufendenSchreibern, anrufeDesKundenLoeschen });
+  return { ...modul, ...kundendaten, ...macheAnrufdaten({ lesend, schreibend }) };
 }

@@ -218,12 +218,13 @@ test("6759 K1: eine Instanz ohne Kopie liest die offene Rueckfrage von A von der
   const b = await neueInstanz();
   await sperren(t, { sql: JEDES_SCHREIBEN_GESPERRT_SQL, funktion: "zeile_gesperrt" });
 
-  const erste = await b.pendingConsult(callId, null);
-  const nachDerErsten = await b.pendingConsult(callId, "c0");
+  const { consult: erste } = await b.rueckfrageGelesen(callId, KUNDE, null);
+  const { consult: nachDerErsten } = await b.rueckfrageGelesen(callId, KUNDE, "c0");
 
   assert.equal(erste?.id, "c0", "B ohne Kopie liest die erste offene Rueckfrage von A von der Zeile");
   assert.equal(nachDerErsten?.id, "c1", "nach der Rueckfrage c0 liefert B die naechste offene Rueckfrage der Zeile");
-  assert.equal(await b.pendingConsult("call_gibt_es_nicht_6759", null), null, "fuer einen unbekannten Anruf gibt es keine offene Rueckfrage");
+  const { consult: unbekannt } = await b.rueckfrageGelesen("call_gibt_es_nicht_6759", KUNDE, null);
+  assert.equal(unbekannt, null, "fuer einen unbekannten Anruf gibt es keine offene Rueckfrage");
 });
 
 test("6759 K1: die Rueckfrage-Schreiber liefern fuer einen unbekannten Anruf das Ergebnis ohne Anruf und schreiben nichts", async (t) => {

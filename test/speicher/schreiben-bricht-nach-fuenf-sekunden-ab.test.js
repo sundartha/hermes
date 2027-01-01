@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { makePostgresAnrufstartMarker, makePostgresLeitungsplaetze } from "../../src/store/eingang.js";
-import { macheRueckfrageSql } from "../pg-helpers.js";
 import { alsKunde, datenbankMitKunde, gespeicherterAnruf, instanzAuf } from "../helpers/anruf-lesen-speicher.js";
 
 const KUNDE = "t_schreibfrist";
@@ -37,8 +36,7 @@ test("die Zustellung einer Rueckfrage wird unter dem Kunden des Anrufs vermerkt,
   await db.exec(beobachtungSql("UPDATE ON call"));
   await alsKunde(db, ANDERER);
 
-  const rueckfragen = macheRueckfrageSql({ runner: { withClient: (arbeit) => arbeit(db) } });
-  await rueckfragen.zustellungSetzen(callId, KUNDE, "c1");
+  await store.zustellungSchreiben(callId, KUNDE, "c1");
 
   assert.deepEqual(await beobachtet(db), FUENF_SEKUNDEN_ALS_KUNDE);
 });

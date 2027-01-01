@@ -27,8 +27,6 @@ import { macheLeitungAuflegenSql } from "./leitung-auflegen-sql.ts";
 import { macheLeitungNachfrageSql } from "./leitung-nachfrage-sql.ts";
 import { macheTexteFassade, makePostgresTexteErzeugt } from "./texte-erzeugt.ts";
 
-import { rueckfrageLeser } from "./rueckfrage-sql.js";
-
 import { macheAnrufStaende } from "./anruf-stand-sql.ts";
 import { macheTagessummen } from "./tagessummen-sql.ts";
 import { macheKundenkennzahlen } from "./kundenkennzahlen-sql.ts";
@@ -59,10 +57,7 @@ export const eigeneKennung = async () => (await import("./eigene-kennung.ts")).E
 
 async function createPgBackend() {
   const [{ config }, kennung] = await Promise.all([import("../config.ts"), eigeneKennung()]);
-  const {
-    makePgStore,
-    macheRueckfrageSql,
-  } = await import("./pg.js");
+  const { makePgStore } = await import("./pg.js");
   const { leiteSchluesselAb, makeWebhookZustellung, planeLoeschtakt } = await import("./webhook-zustellung.js");
   const startSperre = await import("./start-sperre.js");
   const { makeStripeEreignisRegister } = await import("./stripe-ereignis-register.js");
@@ -123,8 +118,6 @@ async function createPgBackend() {
     ...fristenEintraege({ vorspann: macheVorspannFristenSql({ runner, schreiber }), uebrige: makePostgresFristen(runner).faellige }),
     ...fristenSchreiber({ runner, store }),
     texteErzeugt: makePostgresTexteErzeugt(runner),
-
-    ...rueckfrageLeser(macheRueckfrageSql({ runner, schreiber })),
 
     webhookZustellung,
     starteZustellungsLoeschtakt,
@@ -271,9 +264,6 @@ export const vorspannZustand = {
 export const makePostgresFristen = (runner) => macheFristenSql({ runner, besitzLage: async () => besitzLageVon(runner, await eigeneKennung()) });
 
 export const texteErzeugt = macheTexteFassade(() => offenesBackend?.texteErzeugt);
-
-export const zustellungSchreiben = async (...argumente) =>
-  geoeffnetesBackend().zustellungSchreiben?.(...argumente);
 
 export let webhookZustellung = null;
 
@@ -429,7 +419,6 @@ export const {
   exportTenantDataGelesen,
   getCalendar,
 
-  rueckfrageGelesen,
   emitConsult,
   answerConsult,
   markConsultAskDelivered,
@@ -438,7 +427,6 @@ export const {
   ackConsult,
   timeOutStagedConsult,
   expireOpenConsults,
-  pendingConsult,
   noteConsultPoll,
 
   addActionItem,
@@ -529,7 +517,6 @@ export {
 
   takeOpeningAnswerOrWait as takeOpeningAnswerOrWaitImZustand,
   hasOpenInCallConsult,
-  isConsultEventId,
 } from "./state-ops.js";
 
 export {

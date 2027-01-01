@@ -68,8 +68,6 @@ import { macheAnrufSucheSql } from "./anruf-suche-sql.js";
 
 import { macheKalenderSql } from "./kalender-sql.js";
 
-import { macheRueckfrageSql } from "./rueckfrage-sql.js";
-
 import { macheAktionspunkteSql } from "./posteingang-sql.ts";
 import { macheAnrufePosteingangSql } from "./posteingang-anrufe-sql.ts";
 
@@ -98,7 +96,6 @@ async function mitStartFrist(client, arbeit) {
   }
 }
 
-export { macheRueckfrageSql };
 export { liesUeberAlleKunden } from "../db/ueber-alle-kunden.ts";
 
 const NUMMER_FREIGEBEN_SQL = `UPDATE number SET status = '${NUMBER_STATUS.RELEASED}', e164 = NULL, provider_agent_phone_number_id = NULL,
@@ -584,10 +581,6 @@ function rueckfrageRechercheMethoden({ anrufe, anrufZeileAendern }) {
     timeOutStagedConsult: abgelaufen,
     async expireOpenConsults(callId) {
       return (await verfallen(callId)).call;
-    },
-    async pendingConsult(callId, afterEventId) {
-      const anruf = await anrufZeileAendern({ callId, spalten: rueckfragen, anwenden: () => false });
-      return anruf ? ops.pendingConsult({ calls: [anruf] }, callId, afterEventId) : null;
     },
     noteConsultPoll: (callId) => anrufe.noteConsultPoll(callId),
 

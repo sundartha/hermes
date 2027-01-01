@@ -11,6 +11,7 @@ import * as pgSpeicher from "../src/store/pg.js";
 import { BOOTSTRAP_TENANT_ID } from "../src/store/pg.js";
 import { macheSchreibvorgaenge, macheSpeicherSperre } from "../src/store/pg.js";
 import { mitSchritten } from "../src/store/eingang.js";
+import { macheAnrufdaten } from "../src/anrufdaten/eingang.ts";
 import { applySchema, schemaDdl } from "../src/db/migrate.js";
 import { migrate } from "../src/db/migrate.js";
 import { offeneArbeitAbwarten } from "../src/utils/eingang.ts";
@@ -223,8 +224,6 @@ export async function testdatenbankAlsRolleOhneSuperuser() {
   return { query: (...argumente) => db.query(...argumente), exec: (...argumente) => db.exec(...argumente) };
 }
 
-export const macheRueckfrageSql = (optionen) => pgSpeicher.macheRueckfrageSql(optionen);
-
 export const liesUeberAlleKunden = (...angaben) => pgSpeicher.liesUeberAlleKunden(...angaben);
 
 export { BOOTSTRAP_TENANT_ID };
@@ -232,8 +231,9 @@ export { BOOTSTRAP_TENANT_ID };
 export function makePgStore(runner, { schreibvorgaenge = macheSchreibvorgaenge(), ...optionen } = {}) {
   const speicher = pgSpeicher.makePgStore(runner, { ...optionen, schreibvorgaenge });
   const { nachLaufendenSchreibern, anrufeDesKundenLoeschen } = speicher;
-  const schreibend = schreibvorgaenge.laeufer(runner);
-  return { ...speicher, ...macheKundendaten({ lesend: runner, schreibend, nachLaufendenSchreibern, anrufeDesKundenLoeschen }) };
+  const verbindungen = { lesend: runner, schreibend: schreibvorgaenge.laeufer(runner) };
+  const kundendaten = macheKundendaten({ ...verbindungen, nachLaufendenSchreibern, anrufeDesKundenLoeschen });
+  return { ...speicher, ...kundendaten, ...macheAnrufdaten(verbindungen) };
 }
 
 export function makePgStoreMitSperre(runner, optionen) {

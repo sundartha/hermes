@@ -7,7 +7,7 @@ import { makeReadRoutes } from "../../src/anrufe/routen/api-read.ts";
 import { config } from "../../src/config.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { lesenDesAnrufs, stoereDatenbank, sucheUeberAlleKunden } from "../gemeinsam/datenbank-stoerung.js";
-import { makePgStore, macheRueckfrageSql, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
+import { makePgStore, testdatenbankAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 config.tenancy.consultEnabled = true;
 config.tenancy.assistantContextEnabled = true;
@@ -21,7 +21,7 @@ async function instanzAuf(db) {
   const runner = { withClient: (arbeit) => arbeit({ query: (text, werte) => db.query(text, werte), exec: (sql) => db.exec(sql) }) };
   const store = makePgStore(runner);
   await store.init();
-  return Object.assign(store, { rueckfrageGelesen: macheRueckfrageSql({ runner }).lesen });
+  return store;
 }
 
 async function zweiInstanzenUndZweiKunden() {

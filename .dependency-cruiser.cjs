@@ -40,9 +40,9 @@ module.exports = {
       name: "anrufe-fachlogik-ohne-aussenwelt",
       severity: "error",
       comment:
-        "Fachlogik der Anrufbereiche (Listen fachlogik der Bausteine anrufe, telefonie, elevenlabs und begriffe in tools/bausteine.json) rechnet nur und importiert keine Datenbank, kein Netz und keinen Adapter: nicht src/store/, src/db/, src/utils/anfrage.ts, nicht src/utils/uhr-warten.ts und nicht src/telephony/adapters/. Was Datenbank, Netz oder Uhr braucht, gehört in eine Datei außerhalb der Liste, die das Ergebnis an die Fachlogik übergibt.",
+        "Fachlogik der Anrufbereiche (Listen fachlogik der Bausteine anrufe, telefonie, elevenlabs und begriffe in tools/bausteine.json) rechnet nur und importiert keine Datenbank, kein Netz und keinen Adapter: nicht src/store/, src/anrufdaten/, src/db/, src/utils/anfrage.ts, nicht src/utils/uhr-warten.ts und nicht src/telephony/adapters/. Was Datenbank, Netz oder Uhr braucht, gehört in eine Datei außerhalb der Liste, die das Ergebnis an die Fachlogik übergibt.",
       from: { path: ANRUFE_FACHLOGIK },
-      to: { path: "^src/(store/|db/|utils/anfrage\\.[jt]s$|utils/uhr-warten\\.[jt]s$|telephony/adapters/)" },
+      to: { path: "^src/(store/|anrufdaten/|db/|utils/anfrage\\.[jt]s$|utils/uhr-warten\\.[jt]s$|telephony/adapters/)" },
     },
     {
       name: "src-nicht-nach-apps-web",
