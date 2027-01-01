@@ -143,7 +143,12 @@ const accountsEinTenant = {
 
 async function abgleichMitMessung(userExists) {
   return mitTelemetrie(starteTelemetrie, async ({ telemetrie, exporte }) => {
-    const report = await reconcileOrphanAccounts({ accounts: accountsEinTenant, workos: { userExists }, logger: quiet });
+    const report = await reconcileOrphanAccounts({
+      accounts: accountsEinTenant,
+      workos: { userExists },
+      apply: false,
+      logger: quiet,
+    });
     await telemetrie.spuele();
     return { report, punkte: zaehlerPunkte(exporte) };
   });
