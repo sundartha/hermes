@@ -1,6 +1,6 @@
 const AUCH_HOEHER_ALS_DAS_FENSTER = "1000%";
-const KURZ_VOR_DEM_ANSCHLAG = "40px";
-const SEITENENDE_IM_BILD = { rootMargin: `${AUCH_HOEHER_ALS_DAS_FENSTER} ${KURZ_VOR_DEM_ANSCHLAG} ${KURZ_VOR_DEM_ANSCHLAG}`, threshold: 1 };
+const BRUCHTEILE_EINES_PIXELS = "1px";
+const SEITENENDE_IM_BILD = { rootMargin: `${AUCH_HOEHER_ALS_DAS_FENSTER} ${BRUCHTEILE_EINES_PIXELS} ${BRUCHTEILE_EINES_PIXELS}`, threshold: 1 };
 
 export function faerbeUnterDemFuss(fuss) {
   new IntersectionObserver((eintraege) => {
