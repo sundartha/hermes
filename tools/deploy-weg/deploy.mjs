@@ -10,6 +10,7 @@ const HTTP_SERVERFEHLER_AB = 500;
 const API = "api";
 const LIVE = "live";
 const ABGEBROCHEN = "canceled";
+export const ABGELOEST = "deactivated";
 export const ROLLBACK = "rollback";
 export const AUSGANG = Object.freeze({ live: LIVE, gescheitert: "gescheitert", offen: "offen" });
 const ROTE_ENDZUSTAENDE = new Set([
@@ -17,7 +18,7 @@ const ROTE_ENDZUSTAENDE = new Set([
   "update_failed",
   ABGEBROCHEN,
   "pre_deploy_failed",
-  "deactivated",
+  ABGELOEST,
 ]);
 
 function schutzgrenzeMelden(ausgabe, { schritt, ergebnis }) {
@@ -78,6 +79,12 @@ function unfertig({ status }) {
   return status !== LIVE && !ROTE_ENDZUSTAENDE.has(status);
 }
 
+function laeuftNachRollback(deploys) {
+  const laufend = deploys.find(({ status }) => status === LIVE)?.commit?.id;
+  const gelungen = ({ status, trigger }) => trigger === ROLLBACK && (status === LIVE || status === ABGELOEST);
+  return deploys.some((deploy) => gelungen(deploy) && deploy.commit?.id === laufend);
+}
+
 export async function dienstFrei({ ausgabe }, { name, render }) {
   const { status, daten } = await render.liste();
   if (status !== HTTP_OK) {
@@ -91,8 +98,7 @@ export async function dienstFrei({ ausgabe }, { name, render }) {
   const deploys = deploysAus(daten);
   const laufend = deploys.find(unfertig);
   if (laufend === undefined) {
-    const zurueckgerollt = deploys.some((deploy) => deploy.status === LIVE && deploy.trigger === ROLLBACK);
-    return { name, render, zurueckgerollt, bekannt: new Set(deploys.map(({ id }) => id)) };
+    return { name, render, zurueckgerollt: laeuftNachRollback(deploys), bekannt: new Set(deploys.map(({ id }) => id)) };
   }
   ausgabe.melde("rot_deploy_laeuft", { dienst: name, status: statusWort(laufend.status) });
   return null;

@@ -195,8 +195,8 @@ async function commitBestimmen(kontext, eingabe) {
   return null;
 }
 
-function wahlErlaubt({ ausgabe, selbstGewaehlt }, [server], commit) {
-  if (!selbstGewaehlt || !server.zurueckgerollt) return true;
+function wahlErlaubt({ ausgabe, selbstGewaehlt }, dienste, commit) {
+  if (!selbstGewaehlt || !dienste.some(({ zurueckgerollt }) => zurueckgerollt)) return true;
   ausgabe.melde("rot_zurueckgerollt", { commit });
   return false;
 }

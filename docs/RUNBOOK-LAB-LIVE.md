@@ -176,6 +176,9 @@ ohne die Var bricht der Build ab).
    - **Danach wieder ausrollen:** Nach einem Rollback verlangt `ausrollen` einen
      eingetragenen Commit, und zwar den mit der Korrektur. Mit leerem Feld haelt
      er an, sonst ginge der kaputte Stand wieder live.
+     Das gilt fuer einen Rollback von `Hermes` und von `hermes-web`, und zwar bis
+     dort ein anderer Commit live ist. Denselben Stand neu auszuliefern hebt es
+     nicht auf.
    - **Aeltester Stand:** Nicht vor `2539ee5a8` zurueckrollen, sonst koennen alle
      Gespraeche abbrechen. Grund: `docs/RUNBOOK-OUTBOUND.md`, "Ältere Stände in
      der Produktion".
