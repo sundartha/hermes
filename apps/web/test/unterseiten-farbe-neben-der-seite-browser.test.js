@@ -9,7 +9,7 @@ import { clickByText, findChrome, isShown, serveSite, startBrowser, statusExpect
 const CHROME = findChrome();
 const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 const PHONE = Object.freeze({ width: 402, height: 714, browserLanguage: "de-DE", touch: true });
-const PHONE_BARELY_SHORTER_THAN_UNKNOWN_ADDRESS = Object.freeze({ ...PHONE, height: 810 });
+const PHONE_BARELY_SHORTER_THAN_UNKNOWN_ADDRESS = Object.freeze({ ...PHONE, height: 850 });
 const DESKTOP_TALLER_THAN_UNKNOWN_ADDRESS = Object.freeze({ width: 1440, height: 1100, browserLanguage: "de-DE" });
 
 const AUBERGINE = "rgb(85, 34, 46)";
